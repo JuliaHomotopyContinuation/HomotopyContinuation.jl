@@ -3,22 +3,14 @@ const MS = MixedSubdivisions
 
 @testset "Binomial System Test" begin
 
-    if Sys.iswindows()
-        @testset "GMP set Int64 on 32-bit systems" begin
-            x = BigInt()
-            a = round(UInt64, rand() * typemax(Int32))
-            for y in [a, a + typemax(Int32), a + UInt64(4) * typemax(UInt32)]
-                HC.set_ui64!(x, y)
-                @test x == y
-                HC.set_si64!(x, Int64(y))
-                @test x == Int64(y)
-                HC.set_si64!(x, -Int64(y))
-                @test x == -Int64(y)
-            end
-            HC.set_si64!(x, Int64(typemin(Int32)))
-            @test x == typemin(Int32)
-            HC.set_si64!(x, typemin(Int64))
-            @test x == typemin(Int64)
+    @testset "BigInt fallback" begin
+        # U[1, 4] = -m^3 loses its low bit in Float64 for the first m and
+        # overflows Int64 for the second. Both systems have the same unique solution.
+        for m in (2^18 + 1, 2^21 + 1)
+            A = [1 m 0 0; 0 1 m 0; 0 0 1 m; 0 0 0 1]
+            b = [-1, 1, 1, 1]
+            X = HC.solve!(HC.BinomialSystemSolver(A, b))
+            @test X ≈ fill(-1, 4, 1)
         end
     end
 
