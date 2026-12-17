@@ -1,0 +1,12 @@
+CONFIG
+TRACKTYPE: 1;
+MPTYPE: 2;
+WITNESSGENTYPE: 2;
+RANDOMSEED: 17;
+END;
+INPUT
+variable_group x,y;
+function f,g;
+f = (x^2+y^2-9)*(x+y-3);
+g = (x^2+y^2-9)*(x-y-1);
+END;

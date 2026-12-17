@@ -1,0 +1,49 @@
+name = "helton_vinnikov_quintic_det"
+tier = "B"
+description = "Degree-5 Helton-Vinnikov symmetric determinantal representation system det(I_5*x + diag(1,2,-1,-2,3)*y + (diag(0,0,0,0,-2) + C)*z) = f(x,y,z) (Plaumann, Sturmfels & Vinzant 2013, Sec. 2 Theorem 2.1 & concrete quintic example pp. 6-7). Ten equations (4 quadrics, 3 cubics, 2 quartics, 1 quintic; Bezout 34,560) in the 10 off-diagonal entries c_{ij} of symmetric 5x5 matrix C matching the 10 coefficients a_{ijk} linearly. Has exact generic root count 33,280 (16 x 2,080 via Z_2^4 diagonal sign conjugation) and 1,024 real definite solutions (16 x 64) at the verbatim p. 6 quintic. Singular Groebner bases failed for d >= 5 and Maple Riemann-theta methods failed to recover real definite matrices."
+tags = [
+  "real-algebraic-geometry", "determinantal-representation", "helton-vinnikov", "symmetry",
+  "high-root-count", "solver-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:1011.6057",
+]
+variables = [
+  "c12", "c13", "c14", "c15", "c23", "c24", "c25", "c34",
+  "c35", "c45",
+]
+parameters = [
+  "a302", "a212", "a122", "a032", "a203", "a113", "a023", "a104",
+  "a014", "a005",
+]
+equations = [
+  "-c45^2 - c35^2 - c34^2 - c25^2 - c24^2 - c23^2 - c15^2 - c14^2 - c13^2 - c12^2 - a302",
+  "-2*c45^2 - c35^2 - 6*c34^2 + 2*c25^2 - 3*c24^2 - 2*c23^2 + c15^2 - 4*c14^2 - 3*c13^2 - a212",
+  "c45^2 + 4*c35^2 - 11*c34^2 + c25^2 + c24^2 + 5*c23^2 + 4*c15^2 - c14^2 + 4*c13^2 + 7*c12^2 - a122",
+  "2*c45^2 + 4*c35^2 - 6*c34^2 - 2*c25^2 + 3*c24^2 + 6*c23^2 - 4*c15^2 + 6*c14^2 + 12*c13^2 - 6*c12^2 - a032",
+  "2*c34*c35*c45 + 2*c24*c25*c45 + 2*c23*c25*c35 + 2*c23*c24*c34 + 2*c14*c15*c45 + 2*c13*c15*c35 + 2*c13*c14*c34 + 2*c12*c15*c25 + 2*c12*c14*c24 + 2*c12*c13*c23 + 2*c34^2 + 2*c24^2 + 2*c23^2 + 2*c14^2 + 2*c13^2 + 2*c12^2 - a203",
+  "6*c34*c35*c45 - 2*c23*c25*c35 + 8*c23*c24*c34 + 2*c14*c15*c45 + 10*c13*c14*c34 - 6*c12*c15*c25 + 4*c12*c14*c24 + 2*c12*c13*c23 + 6*c34^2 - 2*c23^2 + 2*c14^2 - 6*c12^2 - a113",
+  "4*c34*c35*c45 - 2*c24*c25*c45 - 4*c23*c25*c35 + 6*c23*c24*c34 - 4*c14*c15*c45 - 8*c13*c15*c35 + 12*c13*c14*c34 + 4*c12*c15*c25 - 6*c12*c14*c24 - 12*c12*c13*c23 + 4*c34^2 - 2*c24^2 - 4*c23^2 - 4*c14^2 - 8*c13^2 + 4*c12^2 - a023",
+  "c25^2*c34^2 - 2*c24*c25*c34*c35 + c24^2*c35^2 - 2*c23*c25*c34*c45 - 2*c23*c24*c35*c45 + c23^2*c45^2 + c15^2*c34^2 + c15^2*c24^2 + c15^2*c23^2 - 2*c14*c15*c34*c35 - 2*c14*c15*c24*c25 + c14^2*c35^2 + c14^2*c25^2 + c14^2*c23^2 - 2*c13*c15*c34*c45 - 2*c13*c15*c23*c25 - 2*c13*c14*c35*c45 - 2*c13*c14*c23*c24 + c13^2*c45^2 + c13^2*c25^2 + c13^2*c24^2 - 2*c12*c15*c24*c45 - 2*c12*c15*c23*c35 - 2*c12*c14*c25*c45 - 2*c12*c14*c23*c34 - 2*c12*c13*c25*c35 - 2*c12*c13*c24*c34 + c12^2*c45^2 + c12^2*c35^2 + c12^2*c34^2 - 4*c23*c24*c34 - 4*c13*c14*c34 - 4*c12*c14*c24 - 4*c12*c13*c23 - a104",
+  "c25^2*c34^2 - 2*c24*c25*c34*c35 + c24^2*c35^2 - 2*c23*c25*c34*c45 - 2*c23*c24*c35*c45 + c23^2*c45^2 + 2*c15^2*c34^2 - c15^2*c24^2 - 2*c15^2*c23^2 - 4*c14*c15*c34*c35 + 2*c14*c15*c24*c25 + 2*c14^2*c35^2 - c14^2*c25^2 + 3*c14^2*c23^2 - 4*c13*c15*c34*c45 + 4*c13*c15*c23*c25 - 4*c13*c14*c35*c45 - 6*c13*c14*c23*c24 + 2*c13^2*c45^2 - 2*c13^2*c25^2 + 3*c13^2*c24^2 + 2*c12*c15*c24*c45 + 4*c12*c15*c23*c35 + 2*c12*c14*c25*c45 - 6*c12*c14*c23*c34 + 4*c12*c13*c25*c35 - 6*c12*c13*c24*c34 - c12^2*c45^2 - 2*c12^2*c35^2 + 3*c12^2*c34^2 - 4*c23*c24*c34 - 8*c13*c14*c34 + 4*c12*c14*c24 + 8*c12*c13*c23 - a014",
+  "-2*c15^2*c23*c24*c34 + 2*c14*c15*c23*c25*c34 + 2*c14*c15*c23*c24*c35 - 2*c14*c15*c23^2*c45 - 2*c14^2*c23*c25*c35 + 2*c13*c15*c24*c25*c34 - 2*c13*c15*c24^2*c35 + 2*c13*c15*c23*c24*c45 - 2*c13*c14*c25^2*c34 + 2*c13*c14*c24*c25*c35 + 2*c13*c14*c23*c25*c45 - 2*c13^2*c24*c25*c45 - 2*c12*c15*c25*c34^2 + 2*c12*c15*c24*c34*c35 + 2*c12*c15*c23*c34*c45 + 2*c12*c14*c25*c34*c35 - 2*c12*c14*c24*c35^2 + 2*c12*c14*c23*c35*c45 + 2*c12*c13*c25*c34*c45 + 2*c12*c13*c24*c35*c45 - 2*c12*c13*c23*c45^2 - 2*c12^2*c34*c35*c45 - 2*c14^2*c23^2 + 4*c13*c14*c23*c24 - 2*c13^2*c24^2 + 4*c12*c14*c23*c34 + 4*c12*c13*c24*c34 - 2*c12^2*c34^2 - a005",
+]
+example_parameters = [
+  "-12", "-28", "-6", "-32", "14", "-12",
+  "16", "26", "48", "-24",
+]
+
+[source]
+citation = "Plaumann, Sturmfels, Vinzant (2013), Computing Linear Matrix Representations of Helton-Vinnikov Curves, arXiv:1011.6057, Thm. 2.1 & pp. 6-7"
+url = "https://arxiv.org/abs/1011.6057"
+
+[solutions]
+generic_nonsingular = 33280
+count_source = "Exact Theorem 2.1 count 16 * 2,080 = 33,280 (Z_2^4 diagonal sign symmetry; 1,024 real definite at verbatim target); verified by HC.jl equivariant monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=33280, 8 threads) in HC.jl 2.22.4 (1.596s: reg=33167, cert=33167, real_cert=1024, sing=0, inf=0, fail=113) and Wndr.jl b875215 (5.696s, 3.57x HC: reg=33280, cert=33280/33280 [dist=33280, real=1024], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 33,280/33,280 determinantal representations (exact 1,024 real definite = 16x64, 0 fail), recovering all 113 paths that HC.jl 2.22.4 fails (33,167 reg, 113 fail); steady-state warm time is 1.419s (0.89x HC, faster than HC.jl; 5.696s in batch run was first-call stage-1 extended-precision JIT)."
+hc_version = "2.22.4"
+date = "2026-12-09"

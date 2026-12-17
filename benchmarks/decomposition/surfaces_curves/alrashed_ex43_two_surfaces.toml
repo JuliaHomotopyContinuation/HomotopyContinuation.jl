@@ -1,0 +1,56 @@
+name = "alrashed_ex43_two_surfaces"
+category = "surfaces_curves"
+description = "Simple reducible affine hypersurface (x^3 + z)*(x^2 - y) = 0 in C^3 decomposing into a cubic surface (deg 3) and a parabolic cylinder (deg 2)."
+tags = ["easy", "reduced", "surface", "reducible", "hypersurface"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "(x^3 + z)*(x^2 - y)",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 1
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 5 }
+components_by_dim = { "2" = 2 }
+
+[[components]]
+dim = 2
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Cubic surface x^3 + z = 0"
+
+[[components]]
+dim = 2
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Quadric cylinder x^2 - y = 0"
+
+[source]
+citation = "S. Al-Rashed, G. Pfister, Numerical Decomposition of Affine Algebraic Varieties, arXiv:1010.3129 (2010), Example 4.3"
+url = "https://arxiv.org/abs/1010.3129"
+original_solver = "Singular/Bertini"
+section = "Example 4.3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 1.62
+notes = "Exact match: dim 2 [3, 2]."

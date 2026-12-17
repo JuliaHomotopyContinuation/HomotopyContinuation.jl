@@ -1,0 +1,42 @@
+name = "three_rpr_intrinsic_7var"
+tier = "B"
+description = "Intrinsic Green-Lagrange bar-strain-energy singularity distance Lagrangian system G^triangle_rigid for a planar 3-RPR parallel manipulator with deformable pin-jointed platform and rigid base (Kapilavai-Nawratil 2023, Sec. 2-3 Eqs. (2),(4),(11),(23) & Table 5). Seven cubic/quartic equations in (c4, d4, c5, d5, c6, d6, lam) with BKK = 1,845 and 858 generic finite complex solutions; example_parameters evaluate the exact Sec. 5.1 motion pose phi = 1.20015899154 rad (Table 9)."
+tags = [
+  "robotics", "kinematics", "3-rpr", "singularity-distance",
+  "parameter-homotopy", "paper-extracted", "arxiv:2307.14721",
+]
+variables = ["c4", "d4", "c5", "d5", "c6", "d6", "lam"]
+parameters = [
+  "L1", "L2", "L3", "L4", "L5", "L6", "w1", "w2",
+  "w3", "w4", "w5", "w6",
+]
+equations = [
+  "12*c4*c5^2*w4 + 12*c4*c6^2*w6 - 8*c4*d4*d5*w4 - 8*c4*d4*d6*w6 + 4*c4*d4^2*w1 + 4*c4*d4^2*w4 + 4*c4*d4^2*w6 + 4*c4*d5^2*w4 + 4*c4*d6^2*w6 - 12*c4^2*c5*w4 - 12*c4^2*c6*w6 + 4*c4^3*w1 + 4*c4^3*w4 + 4*c4^3*w6 + 8*c5*d4*d5*w4 - 4*c5*d4^2*w4 - 4*c5*d5^2*w4 - 4*c5^3*w4 + 8*c6*d4*d6*w6 - 4*c6*d4^2*w6 - 4*c6*d6^2*w6 - 4*c6^3*w6 - 4*L1*c4*w1 - 4*L4*c4*w4 + 4*L4*c5*w4 - 4*L6*c4*w6 + 4*L6*c6*w6 - 7*c6*d5*lam - 6*d5*d6*lam + 77*d5*lam",
+  "-8*c4*c5*d4*w4 + 8*c4*c5*d5*w4 - 8*c4*c6*d4*w6 + 8*c4*c6*d6*w6 + 4*c4^2*d4*w1 + 4*c4^2*d4*w4 + 4*c4^2*d4*w6 - 4*c4^2*d5*w4 - 4*c4^2*d6*w6 + 4*c5^2*d4*w4 - 4*c5^2*d5*w4 + 4*c6^2*d4*w6 - 4*c6^2*d6*w6 + 12*d4*d5^2*w4 + 12*d4*d6^2*w6 - 12*d4^2*d5*w4 - 12*d4^2*d6*w6 + 4*d4^3*w1 + 4*d4^3*w4 + 4*d4^3*w6 - 4*d5^3*w4 - 4*d6^3*w6 - 4*L1*d4*w1 - 4*L4*d4*w4 + 4*L4*d5*w4 - 4*L6*d4*w6 + 4*L6*d6*w6 + 7*c5*c6*lam - 5*c5*d6*lam + 11*c6*d5*lam - 77*c6*lam - 55*d5*lam + 55*d6*lam",
+  "-12*c4*c5^2*w4 + 8*c4*d4*d5*w4 - 4*c4*d4^2*w4 - 4*c4*d5^2*w4 + 12*c4^2*c5*w4 - 4*c4^3*w4 + 12*c5*c6^2*w5 - 8*c5*d4*d5*w4 + 4*c5*d4^2*w4 - 8*c5*d5*d6*w5 + 4*c5*d5^2*w2 + 4*c5*d5^2*w4 + 4*c5*d5^2*w5 + 4*c5*d6^2*w5 - 12*c5^2*c6*w5 + 4*c5^3*w2 + 4*c5^3*w4 + 4*c5^3*w5 + 8*c6*d5*d6*w5 - 4*c6*d5^2*w5 - 4*c6*d6^2*w5 - 4*c6^3*w5 - 4*L2*c5*w2 + 4*L4*c4*w4 - 4*L4*c5*w4 - 4*L5*c5*w5 + 4*L5*c6*w5 - 132*c5^2*w2 + 7*c6*d4*lam - 5*d4*d6*lam - 44*d5^2*w2 + 44*L2*w2 + 1452*c5*w2 - 5324*w2",
+  "8*c4*c5*d4*w4 - 8*c4*c5*d5*w4 - 4*c4^2*d4*w4 + 4*c4^2*d5*w4 - 8*c5*c6*d5*w5 + 8*c5*c6*d6*w5 - 4*c5^2*d4*w4 + 4*c5^2*d5*w2 + 4*c5^2*d5*w4 + 4*c5^2*d5*w5 - 4*c5^2*d6*w5 + 4*c6^2*d5*w5 - 4*c6^2*d6*w5 - 12*d4*d5^2*w4 + 12*d4^2*d5*w4 - 4*d4^3*w4 + 12*d5*d6^2*w5 - 12*d5^2*d6*w5 + 4*d5^3*w2 + 4*d5^3*w4 + 4*d5^3*w5 - 4*d6^3*w5 - 4*L2*d5*w2 + 4*L4*d4*w4 - 4*L4*d5*w4 - 4*L5*d5*w5 + 4*L5*d6*w5 - 7*c4*c6*lam - 6*c4*d6*lam - 88*c5*d5*w2 + 11*c6*d4*lam + 77*c4*lam - 55*d4*lam + 484*d5*w2",
+  "-12*c4*c6^2*w6 + 8*c4*d4*d6*w6 - 4*c4*d4^2*w6 - 4*c4*d6^2*w6 + 12*c4^2*c6*w6 - 4*c4^3*w6 - 12*c5*c6^2*w5 + 8*c5*d5*d6*w5 - 4*c5*d5^2*w5 - 4*c5*d6^2*w5 + 12*c5^2*c6*w5 - 4*c5^3*w5 - 8*c6*d4*d6*w6 + 4*c6*d4^2*w6 - 8*c6*d5*d6*w5 + 4*c6*d5^2*w5 + 4*c6*d6^2*w3 + 4*c6*d6^2*w5 + 4*c6*d6^2*w6 + 4*c6^3*w3 + 4*c6^3*w5 + 4*c6^3*w6 - 4*L3*c6*w3 + 4*L5*c5*w5 - 4*L5*c6*w5 + 4*L6*c4*w6 - 4*L6*c6*w6 - 7*c4*d5*lam + 7*c5*d4*lam - 56*c6*d6*w3 - 60*c6^2*w3 + 11*d4*d5*lam - 20*d6^2*w3 + 20*L3*w3 + 496*c6*w3 - 77*d4*lam + 280*d6*w3 - 1480*w3",
+  "8*c4*c6*d4*w6 - 8*c4*c6*d6*w6 - 4*c4^2*d4*w6 + 4*c4^2*d6*w6 + 8*c5*c6*d5*w5 - 8*c5*c6*d6*w5 - 4*c5^2*d5*w5 + 4*c5^2*d6*w5 - 4*c6^2*d4*w6 - 4*c6^2*d5*w5 + 4*c6^2*d6*w3 + 4*c6^2*d6*w5 + 4*c6^2*d6*w6 - 12*d4*d6^2*w6 + 12*d4^2*d6*w6 - 4*d4^3*w6 - 12*d5*d6^2*w5 + 12*d5^2*d6*w5 - 4*d5^3*w5 + 4*d6^3*w3 + 4*d6^3*w5 + 4*d6^3*w6 - 4*L3*d6*w3 + 4*L5*d5*w5 - 4*L5*d6*w5 + 4*L6*d4*w6 - 4*L6*d6*w6 - 6*c4*d5*lam - 5*c5*d4*lam - 40*c6*d6*w3 - 28*c6^2*w3 - 84*d6^2*w3 + 28*L3*w3 + 280*c6*w3 + 55*d4*lam + 688*d6*w3 - 2072*w3",
+  "-7*c4*c6*d5 - 6*c4*d5*d6 + 7*c5*c6*d4 - 5*c5*d4*d6 + 11*c6*d4*d5 + 77*c4*d5 - 77*c6*d4 - 55*d4*d5 + 55*d4*d6",
+]
+example_parameters = [
+  "8.22529489221", "66.0640437311", "33.6708857268", "9", "8", "5",
+  "0.00529886429458", "0.000232788908226", "0.000639776379251", "0.00462962962963", "0.00552427172802", "0.0111803398875",
+]
+
+[source]
+citation = "A. Kapilavai, G. Nawratil, 'Singularity Distance Computations for 3-RPR Manipulators Using Intrinsic Metrics', arXiv:2307.14721 (2023), Sec. 2-3 & 5.1, Table 5 & Table 9."
+url = "https://arxiv.org/abs/2307.14721"
+
+[solutions]
+generic_nonsingular = 858
+count_source = "Kapilavai-Nawratil 2023 Table 5: 858 generic complex finite solutions (BKK = 1,845)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on 854/858 cached generic starts (batch6_starts.jls) at pose phi=1.20015899154 rad. HC.jl 2.22.4: 852/852 certified nonsingular (24 real, max_cond=3.92e6), 2 fail in 0.069s track + 0.029s cert (8t). Wndr.jl: 854/854 certified distinct (24 real, +2 vs HC.jl, max||F||=1.35e-6), 0 fail in 0.022s total (4.5x faster total, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

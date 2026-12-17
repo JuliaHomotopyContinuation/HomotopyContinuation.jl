@@ -1,0 +1,60 @@
+name = "harris_complex_planes_real_circle"
+category = "mixed_dim"
+description = "Reduced mixed-dimensional system in C^3 with non-real top dimension: two complex-conjugate planes x = +/- i (dim 2) and one real circle {x^2+y^2+z^2=1, x+y+z=1} (dim 1, deg 2)."
+tags = ["easy", "reduced", "mixed-dim", "surface", "curve", "real-vs-complex"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "(x^2 + 1)*(x^2 + y^2 + z^2 - 1)",
+    "(x^2 + 1)*(x + y + z - 1)",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 1
+degrees_by_dim = { "2" = 2, "1" = 2 }
+components_by_dim = { "2" = 2, "1" = 1 }
+
+[[components]]
+dim = 2
+degree = 1
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two complex-conjugate planes x = i and x = -i (no real points)"
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Real circle V(x^2 + y^2 + z^2 - 1, x + y + z - 1)"
+
+[geometry]
+real_dim = 1
+
+[source]
+citation = "K. Harris, J. D. Hauenstein, A. Szanto, Smooth Points on Semi-algebraic Sets, arXiv:2002.04707 (2023), Example 11.4"
+url = "https://arxiv.org/abs/2002.04707"
+original_solver = "Bertini"
+section = "Example 11.4"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.87
+notes = "Exact match: dim 2 [1, 1], dim 1 [2]."

@@ -1,0 +1,44 @@
+name = "cluster_scattering_f4"
+tier = "B"
+description = "Cluster configuration space scattering (saddle-point) equations for finite type F_4 in worldsheet-like coordinates (z3, z4, z5, z9) (He-Wang-Zhang-Zhao 2021, Sec. 2.4 & Sec. 3.2). Four rational log-derivative equations over all 28 polynomial alphabet letters Phi_{F_4} (degrees up to 5) with 28 linear kinematic exponents c1..c28 and exact Euler characteristic / solution count 2,411."
+tags = [
+  "physics", "scattering-equations", "cluster-algebra", "rational",
+  "likelihood", "parameter-homotopy", "paper-extracted", "arxiv:2109.13900",
+]
+variables = ["z3", "z4", "z5", "z9"]
+parameters = [
+  "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+  "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16",
+  "c17", "c18", "c19", "c20", "c21", "c22", "c23", "c24",
+  "c25", "c26", "c27", "c28",
+]
+equations = [
+  "c1*(1)/(z3) + c5*(1)/(z3 + 1) + c9*(1)/(-z4 + z3) + c10*(1)/(-z5 + z3) + c11*(1)/(-z9 + z3) + c15*(2*z3)/(z3^2 + z5) + c16*(z4)/(z3*z4 + z5) + c18*(2*z3)/(-z5*z9 + z3^2) + c19*(z4)/(-z5*z9 + z3*z4) + c21*(-2*z3*z9 + 2*z3*z4 + z5 + z4 - 2*z3)/(-z3^2*z9 + z3^2*z4 - z5*z9 + z3*z5 + z3*z4 - z3^2) + c22*(-2*z3*z9 + 2*z3*z5 + 2*z5 - 2*z3)/(-z3^2*z9 + z3^2*z5 - z5*z9 + 2*z3*z5 - z3^2) + c23*(-z4*z9 + z4^2 + z5 - z4)/(-z3*z4*z9 + z3*z4^2 - z5*z9 + z4^2 + z3*z5 - z3*z4) + c24*(-z4*z9 + z4*z5 + z5 - z4)/(-z3*z4*z9 + z3*z4*z5 - z5*z9 + z4*z5 + z3*z5 - z3*z4) + c26*(-2*z3*z5*z9 + 2*z3*z4^2 + 2*z4*z5 - 2*z3*z5)/(-z3^2*z5*z9 + z3^2*z4^2 - z5^2*z9 + 2*z3*z4*z5 - z3^2*z5) + c27*(2*z3*z9^2 - 4*z3*z4*z9 + 2*z3*z4^2 - 2*z5*z9 + 2*z4^2 + 2*z3*z9 + 2*z3*z5 - 4*z3*z4)/(z3^2*z9^2 - 2*z3^2*z4*z9 + z3^2*z4^2 + z5*z9^2 - z4^2*z9 - 2*z3*z5*z9 + 2*z3*z4^2 + z3^2*z9 + z3^2*z5 - 2*z3^2*z4) + c28*(-2*z3*z4^2*z9 + 2*z3*z4^2*z5 - 2*z4*z5*z9 + 2*z4^2*z5 + 2*z3*z5^2 - 2*z3*z4^2 + 2*z5^2 - 2*z4*z5)/(-z3^2*z4^2*z9 + z3^2*z4^2*z5 - 2*z3*z4*z5*z9 + 2*z3*z4^2*z5 + z3^2*z5^2 - z3^2*z4^2 - z5^2*z9 + z4^2*z5 + 2*z3*z5^2 - 2*z3*z4*z5)",
+  "c2*(1)/(z4) + c6*(1)/(z4 + 1) + c9*(-1)/(-z4 + z3) + c12*(1)/(-z5 + z4) + c13*(1)/(-z9 + z4) + c16*(z3)/(z3*z4 + z5) + c17*(2*z4)/(z4^2 + z5) + c19*(z3)/(-z5*z9 + z3*z4) + c20*(2*z4)/(-z5*z9 + z4^2) + c21*(z3^2 + z3)/(-z3^2*z9 + z3^2*z4 - z5*z9 + z3*z5 + z3*z4 - z3^2) + c23*(-z3*z9 + 2*z3*z4 + 2*z4 - z3)/(-z3*z4*z9 + z3*z4^2 - z5*z9 + z4^2 + z3*z5 - z3*z4) + c24*(-z3*z9 + z3*z5 + z5 - z3)/(-z3*z4*z9 + z3*z4*z5 - z5*z9 + z4*z5 + z3*z5 - z3*z4) + c25*(-2*z4*z9 + 2*z4*z5 + 2*z5 - 2*z4)/(-z4^2*z9 + z4^2*z5 - z5*z9 + 2*z4*z5 - z4^2) + c26*(2*z3^2*z4 + 2*z3*z5)/(-z3^2*z5*z9 + z3^2*z4^2 - z5^2*z9 + 2*z3*z4*z5 - z3^2*z5) + c27*(-2*z3^2*z9 + 2*z3^2*z4 - 2*z4*z9 + 4*z3*z4 - 2*z3^2)/(z3^2*z9^2 - 2*z3^2*z4*z9 + z3^2*z4^2 + z5*z9^2 - z4^2*z9 - 2*z3*z5*z9 + 2*z3*z4^2 + z3^2*z9 + z3^2*z5 - 2*z3^2*z4) + c28*(-2*z3^2*z4*z9 + 2*z3^2*z4*z5 - 2*z3*z5*z9 + 4*z3*z4*z5 - 2*z3^2*z4 + 2*z4*z5 - 2*z3*z5)/(-z3^2*z4^2*z9 + z3^2*z4^2*z5 - 2*z3*z4*z5*z9 + 2*z3*z4^2*z5 + z3^2*z5^2 - z3^2*z4^2 - z5^2*z9 + z4^2*z5 + 2*z3*z5^2 - 2*z3*z4*z5)",
+  "c3*(1)/(z5) + c7*(1)/(z5 + 1) + c10*(-1)/(-z5 + z3) + c12*(-1)/(-z5 + z4) + c14*(1)/(-z9 + z5) + c15*(1)/(z3^2 + z5) + c16*(1)/(z3*z4 + z5) + c17*(1)/(z4^2 + z5) + c18*(-z9)/(-z5*z9 + z3^2) + c19*(-z9)/(-z5*z9 + z3*z4) + c20*(-z9)/(-z5*z9 + z4^2) + c21*(-z9 + z3)/(-z3^2*z9 + z3^2*z4 - z5*z9 + z3*z5 + z3*z4 - z3^2) + c22*(z3^2 - z9 + 2*z3)/(-z3^2*z9 + z3^2*z5 - z5*z9 + 2*z3*z5 - z3^2) + c23*(-z9 + z3)/(-z3*z4*z9 + z3*z4^2 - z5*z9 + z4^2 + z3*z5 - z3*z4) + c24*(z3*z4 - z9 + z4 + z3)/(-z3*z4*z9 + z3*z4*z5 - z5*z9 + z4*z5 + z3*z5 - z3*z4) + c25*(z4^2 - z9 + 2*z4)/(-z4^2*z9 + z4^2*z5 - z5*z9 + 2*z4*z5 - z4^2) + c26*(-z3^2*z9 - 2*z5*z9 + 2*z3*z4 - z3^2)/(-z3^2*z5*z9 + z3^2*z4^2 - z5^2*z9 + 2*z3*z4*z5 - z3^2*z5) + c27*(z9^2 - 2*z3*z9 + z3^2)/(z3^2*z9^2 - 2*z3^2*z4*z9 + z3^2*z4^2 + z5*z9^2 - z4^2*z9 - 2*z3*z5*z9 + 2*z3*z4^2 + z3^2*z9 + z3^2*z5 - 2*z3^2*z4) + c28*(z3^2*z4^2 - 2*z3*z4*z9 + 2*z3*z4^2 + 2*z3^2*z5 - 2*z5*z9 + z4^2 + 4*z3*z5 - 2*z3*z4)/(-z3^2*z4^2*z9 + z3^2*z4^2*z5 - 2*z3*z4*z5*z9 + 2*z3*z4^2*z5 + z3^2*z5^2 - z3^2*z4^2 - z5^2*z9 + z4^2*z5 + 2*z3*z5^2 - 2*z3*z4*z5)",
+  "c4*(1)/(z9) + c8*(1)/(z9 + 1) + c11*(-1)/(-z9 + z3) + c13*(-1)/(-z9 + z4) + c14*(-1)/(-z9 + z5) + c18*(-z5)/(-z5*z9 + z3^2) + c19*(-z5)/(-z5*z9 + z3*z4) + c20*(-z5)/(-z5*z9 + z4^2) + c21*(-z3^2 - z5)/(-z3^2*z9 + z3^2*z4 - z5*z9 + z3*z5 + z3*z4 - z3^2) + c22*(-z3^2 - z5)/(-z3^2*z9 + z3^2*z5 - z5*z9 + 2*z3*z5 - z3^2) + c23*(-z3*z4 - z5)/(-z3*z4*z9 + z3*z4^2 - z5*z9 + z4^2 + z3*z5 - z3*z4) + c24*(-z3*z4 - z5)/(-z3*z4*z9 + z3*z4*z5 - z5*z9 + z4*z5 + z3*z5 - z3*z4) + c25*(-z4^2 - z5)/(-z4^2*z9 + z4^2*z5 - z5*z9 + 2*z4*z5 - z4^2) + c26*(-z3^2*z5 - z5^2)/(-z3^2*z5*z9 + z3^2*z4^2 - z5^2*z9 + 2*z3*z4*z5 - z3^2*z5) + c27*(2*z3^2*z9 - 2*z3^2*z4 + 2*z5*z9 - z4^2 - 2*z3*z5 + z3^2)/(z3^2*z9^2 - 2*z3^2*z4*z9 + z3^2*z4^2 + z5*z9^2 - z4^2*z9 - 2*z3*z5*z9 + 2*z3*z4^2 + z3^2*z9 + z3^2*z5 - 2*z3^2*z4) + c28*(-z3^2*z4^2 - 2*z3*z4*z5 - z5^2)/(-z3^2*z4^2*z9 + z3^2*z4^2*z5 - 2*z3*z4*z5*z9 + 2*z3*z4^2*z5 + z3^2*z5^2 - z3^2*z4^2 - z5^2*z9 + z4^2*z5 + 2*z3*z5^2 - 2*z3*z4*z5)",
+]
+example_parameters = [
+  "1.5917", "2.3066", "1.8963", "1.5634", "1.8607", "1.7459",
+  "2.8605", "2.2792", "1.9828", "1.8538", "1.8939", "2.6336",
+  "2.7907", "1.2114", "1.1108", "2.9385", "2.8921", "1.5006",
+  "2.4013", "2.8266", "2.5015", "2.3887", "2.0259", "1.0067",
+  "2.6014", "1.784", "2.7654", "1.3441",
+]
+
+[source]
+citation = "S. He, Y. Wang, Y. Zhang, P. Zhao, 'Notes on Worldsheet-Like Variables for Cluster Configuration Spaces', arXiv:2109.13900 (2021), Sec. 2.4 Eq. (2.11) & Sec. 3.2."
+url = "https://arxiv.org/abs/2109.13900"
+
+[solutions]
+generic_nonsingular = 2411
+count_source = "He-Wang-Zhang-Zhao 2021 Sec. 3.2: exact solution count 2,411 for type F_4."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 2,411 cached generic monodromy starts (batch5_starts.jls). HC.jl 2.22.4: 2,411/2,411 certified nonsingular (1,241 real, max_cond=1.59e15), 0 fail in 0.082s track + 0.054s cert (8t). Wndr.jl: 2,411 regular (1,241 real), 2,410/2,411 certified (1,240 real, max||F||=9.16e-6) in 0.183s (0.128s with tearing=:none, still 2,410/2,411); root #1955 (||x||=61.1, cond=8.61e14, ||F||=9.16e-6) fails certify=:mild (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

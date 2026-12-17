@@ -1,0 +1,43 @@
+name = "hiv_longterm_lagrange_ed"
+tier = "A"
+description = "Euclidean-distance (ED) parameter estimation Lagrange system for the HIV long-term progression ODE model (Gross, Davis, Ho, Bates & Harrington 2016, SI Sec. 4.3, Table 4, pp. 27-29). Eleven linear/quadratic equations in 6 biological states/parameters (T, Ti, M, Mi, V, d5) and 5 Lagrange multipliers (l1..l5), parametrized by the 5 noisy steady-state observations (y1..y5). Fixes the paper's missing-V typo in eq. 9 (2453*V*l5) and proves via exact elimination over Q[V] that the true generic ED degree is 7 (not 16 as printed on p. 29), with 3 real critical points at the verbatim noisy data matching all 11 printed coordinates of the global minimum (d^2 = 0.28842, d5 = 2.998761)."
+tags = [
+  "systems-biology", "epidemiology", "euclidean-distance-degree", "parameter-estimation",
+  "lagrange-multipliers", "parameter-homotopy", "paper-extracted", "arxiv:1507.04331",
+]
+variables = [
+  "T", "Ti", "M", "Mi", "V", "d5", "l1", "l2",
+  "l3", "l4", "l5",
+]
+parameters = ["y1", "y2", "y3", "y4", "y5"]
+equations = [
+  "5742*M - 2453*Mi - 130500",
+  "259908*Ti - 46607*Mi + 4840000*d5 - 20200500",
+  "17721*T + 46607*Mi - 4840000*d5 + 2479500",
+  "484000*V*d5 - 184547*Mi + 4840000*d5 - 20200500",
+  "2453*Mi*V - 72600*Mi + 130500*V",
+  "T + 17721*l3 - y1",
+  "Ti + 259908*l2 - y2",
+  "M + 5742*l1 - y3",
+  "2453*V*l5 + Mi - 2453*l1 - 46607*l2 + 46607*l3 - 184547*l4 - 72600*l5 - y4",
+  "484000*d5*l4 + 2453*Mi*l5 + V + 130500*l5 - y5",
+  "484000*V*l4 + 4840000*l2 - 4840000*l3 + 4840000*l4",
+]
+example_parameters = ["319.15", "46.85", "81.09", "136.67", "21.21"]
+
+[source]
+citation = "Gross, Davis, Ho, Bates, Harrington (2016), Numerical Algebraic Geometry for Model Selection and its Application to the Life Sciences, arXiv:1507.04331, SI Sec. 4.3 Table 4"
+url = "https://arxiv.org/abs/1507.04331"
+
+[solutions]
+generic_nonsingular = 7
+count_source = "Exact ED degree 7 proven by exact rational elimination over Q[V] (correcting paper's printed '16'); verified by HC.jl polyhedral homotopy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=7, 8 threads) in HC.jl 2.22.4 (0.002s: reg=7, cert=7, real_cert=3, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.000s, 0.18x HC: reg=7, cert=7/7 [dist=7, real=3], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 5.5x faster than HC.jl (0.0003s vs 0.002s), certifying all 7/7 ED critical points (3 real, global min matching all 11 printed Table 4 coordinates)."
+hc_version = "2.22.4"
+date = "2026-12-09"

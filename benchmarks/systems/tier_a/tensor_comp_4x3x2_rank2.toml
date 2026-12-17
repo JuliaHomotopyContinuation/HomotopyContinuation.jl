@@ -1,0 +1,53 @@
+name = "tensor_comp_4x3x2_rank2"
+tier = "A"
+description = "Minimal rank-2 4x3x2 tensor completion system from 14 observed coordinate entries (Breiding, Gesmundo, Michałek, Vannieuwenhoven 2021, Sec. 6 Eq. (PS)). Fourteen sparse equations (2 linear, 3 quadratic, 9 cubic) in affine CP factor coordinates (a1, a2, b1, b2, c1, c2) with 14 observation parameters y_1..y_14. Has exactly 6 generic complex solutions (= 3 tensors x 2 factor-swap symmetry); at the verbatim integer target y, 4 solutions are real corresponding to the exact integer tensor T_1 (cond ~ 11.6) and an ill-conditioned competing tensor T_2 (cond ~ 1908)."
+tags = [
+  "signal-processing", "tensor-completion", "compressed-sensing", "sparse",
+  "cubic", "parameter-homotopy", "paper-extracted", "arxiv:2108.13208",
+]
+variables = [
+  "a1_1", "a1_2", "a1_3", "a2_1", "a2_2", "a2_3", "b1_1", "b1_2",
+  "b2_1", "b2_2", "c1_1", "c1_2", "c2_1", "c2_2",
+]
+parameters = [
+  "y1", "y2", "y3", "y4", "y5", "y6", "y7", "y8",
+  "y9", "y10", "y11", "y12", "y13", "y14",
+]
+equations = [
+  "a1_1*b1_1*c1_1 + a2_1*b2_1*c2_1 - y1",
+  "a1_1*c1_1 + a2_1*c2_1 - y2",
+  "a1_2*b1_1*c1_1 + a2_2*b2_1*c2_1 - y3",
+  "a1_3*b1_1*c1_1 + a2_3*b2_1*c2_1 - y4",
+  "a1_3*b1_2*c1_1 + a2_3*b2_2*c2_1 - y5",
+  "b1_2*c1_1 + b2_2*c2_1 - y6",
+  "c1_1 + c2_1 - y7",
+  "a1_1*b1_2*c1_2 + a2_1*b2_2*c2_2 - y8",
+  "a1_2*b1_1*c1_2 + a2_2*b2_1*c2_2 - y9",
+  "a1_2*b1_2*c1_2 + a2_2*b2_2*c2_2 - y10",
+  "a1_3*b1_1*c1_2 + a2_3*b2_1*c2_2 - y11",
+  "a1_3*b1_2*c1_2 + a2_3*b2_2*c2_2 - y12",
+  "b1_1*c1_2 + b2_1*c2_2 - y13",
+  "c1_2 + c2_2 - y14",
+]
+example_parameters = [
+  "-32", "-24", "72", "-104", "40", "16",
+  "0", "10", "-57", "27", "-11", "1",
+  "-1", "-7",
+]
+
+[source]
+citation = "Breiding, Gesmundo, Michałek, Vannieuwenhoven (2021), Algebraic compressed sensing, arXiv:2108.13208, Sec. 6 Eq. (PS)"
+url = "https://arxiv.org/abs/2108.13208"
+
+[solutions]
+generic_nonsingular = 6
+count_source = "Exact fiber degree 6 = 3 tensors x 2 swap symmetry (verified by HC.jl monodromy; matches 4 real solutions T_1, T_2 in Breiding et al. 2021 Sec. 6)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in HC.jl 2.22.4 (0.002s: reg=6, cert=6, real_cert=4, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.000s, 0.17x HC: reg=6, cert=6/6 [dist=6, real=4], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 6/6 solutions certified (4 real = exact integer T_1 and ill-conditioned T_2 with cond~1908) in <1ms."
+hc_version = "2.22.4"
+date = "2026-12-09"

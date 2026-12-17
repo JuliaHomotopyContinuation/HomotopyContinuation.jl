@@ -1,0 +1,45 @@
+name = "three_prism_flexible_kinematic"
+tier = "C"
+description = "Generically rigid planar 3-prism (Desargues/Laman) bar-joint framework: at unit lengths [1..1] develops a paradoxical 1D continuous parallelogram flex (8 singular paths + 16 regular, 0 inf); at alternative Ex. 4.6 lengths [3,3,3,12,12,12,1,1,1] exhibits 2 isolated real mult-2 second-order rigid equilibria + 8 isotropic infinity paths."
+tags = ["kinematics", "rigidity_theory", "positive_dimensional", "continuous_flex"]
+variables = ["x2", "y2", "x3", "y3", "x5", "y5", "x6", "y6"]
+parameters = [
+  "s12", "s13", "s23", "s45", "s46", "s56", "s25", "s36",
+  "d14",
+]
+equations = [
+  "x2^2 + y2^2 - s12",
+  "x3^2 + y3^2 - s13",
+  "(x2 - x3)^2 + (y2 - y3)^2 - s23",
+  "(x5 - d14)^2 + y5^2 - s45",
+  "(x6 - d14)^2 + y6^2 - s46",
+  "(x5 - x6)^2 + (y5 - y6)^2 - s56",
+  "(x2 - x5)^2 + (y2 - y5)^2 - s25",
+  "(x3 - x6)^2 + (y3 - y6)^2 - s36",
+]
+target_parameters = [
+  "1", "1", "1", "1", "1", "1",
+  "1", "1", "1",
+]
+alternative_target_parameters = [
+  "3", "3", "3", "12", "12", "12",
+  "1", "1", "1",
+]
+
+[source]
+citation = "M. Adrian-Himmelmann, Approximating Continuous Motions of Geometric Constraint Systems, arXiv:2602.08016v2 (2026), Sec. 4.5 Fig. 5(l), Fig. 8 & Example 4.6."
+url = "https://arxiv.org/abs/2602.08016"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact generic realization count of planar 3-prism = 24."
+target_endpoints = "16 isolated regular realizations + 8 finite corank-1 paths on 1D continuous parallelogram flex, 0 at infinity (alt Ex. 4.6 target: 12 reg + 2 isolated real mult-2 2nd-order rigid + 8 isotropic infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=16, cert=16, real_cert=16, sing=8, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 1.36x HC: reg=16, cert=16/16 [dist=16, real=16], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact kinematic-mobility match: certifies all 16/16 real regular assembly modes (all 16 real!) and classifies all 8/8 endpoints on the 1D flexible motion curve as isolated=false (noniso=8/8, 0 fail) in 0.002s."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,202 @@
+export nid, numerical_irreducible_decomposition, NumericalIrreducibleDecomposition,
+    witness_sets, witness_set, WitnessSet, regeneration, EndgameOptions
+
+# A chart is part of the coordinate convention, not a component of the
+# variety. Keep the unpatched system and the equations used for proofs.
+struct WitnessSet
+    native::HomotopyContinuation.WitnessSet
+    system::System
+    projective::Bool
+    records::Vector{HomotopyContinuation.PathRecord}
+end
+WitnessSet(W, F, proj) = WitnessSet(W, F, proj, HomotopyContinuation.PathRecord[])
+struct NumericalIrreducibleDecomposition
+    native::NumericalDecomposition
+    system::System
+    projective::Bool
+    seed::Union{Nothing,Integer}
+end
+seed(D::NumericalIrreducibleDecomposition) = D.seed
+system(W::Union{WitnessSet,NumericalIrreducibleDecomposition}) = W.system
+HomotopyContinuation.degrees(D::NumericalIrreducibleDecomposition; only_irreducible = true, kwargs...) =
+    degrees(D.native; only_irreducible, kwargs...)
+HomotopyContinuation.ncomponents(D::NumericalIrreducibleDecomposition, args...; only_irreducible = true, kwargs...) =
+    ncomponents(D.native, args...; only_irreducible, kwargs...)
+HomotopyContinuation.dim(W::WitnessSet) = dim(W.native)
+HomotopyContinuation.codim(W::WitnessSet) = codim(W.native) - Int(W.projective)
+HomotopyContinuation.ambient_dim(W::WitnessSet) = ambient_dim(W.native)
+HomotopyContinuation.degree(W::WitnessSet) = degree(W.native)
+HomotopyContinuation.solutions(W::WitnessSet) = solutions(W.native)
+HomotopyContinuation.certification(W::WitnessSet) = certification(W.native)
+HomotopyContinuation.results(W::WitnessSet) = W.records
+is_irreducible(W::WitnessSet) = is_irreducible(W.native)
+Base.show(io::IO, W::WitnessSet) = show(io, W.native)
+Base.show(io::IO, D::NumericalIrreducibleDecomposition) = show(io, D.native)
+
+function _geometry(F, projective, seed)
+    sys = HomotopyContinuation._slice_system(F)
+    hom = projective === :auto ? ModelKit.is_polynomial(sys) && is_homogeneous(sys) : projective
+    hom || return sys, sys, false
+    groups = ModelKit.variable_groups(sys)
+    !isnothing(groups) && length(groups) > 1 &&
+        throw(ArgumentError("use projective_witness_sets for a product of projective spaces"))
+    chart = HomotopyContinuation._homogeneous_chart(sys, nothing, seed)
+    sys, System([chart.rows; chart.patches], chart.vars, sys.parameters), true
+end
+function _limit(max_codim, projective)
+    max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
+    max_codim == typemax(Int) ? max_codim : max_codim + Int(projective)
+end
+function EndgameOptions(; max_endgame_steps = nothing, kwargs...)
+    isnothing(max_endgame_steps) && return HomotopyContinuation.EndgameOptions(; kwargs...)
+    max_endgame_steps >= 0 || throw(ArgumentError("negative endgame budget"))
+    # Trackers have a positive per-segment step cap. A zero total budget
+    # stops the calculation before any tracker enters the endgame.
+    cap = max(1, max_endgame_steps)
+    HomotopyContinuation.EndgameOptions(; finish_budget = cap, segment_budget = cap,
+        confirm_budget = cap, max_total_cost = max_endgame_steps, kwargs...)
+end
+function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
+        max_codim = typemax(Int), sorted = true, monodromy_options = nothing,
+        show_monodromy_progress = false, warning = true, kwargs...)
+    rngseed = isnothing(seed) ? rand(UInt64) : seed
+    original, sys, proj = _geometry(F, projective, rngseed)
+    method = get(kwargs, :method, :slices)
+    n_patch = proj ? (length(sys) - length(original)) : 0
+    rows_sys = inline_defs(sys)
+    if sorted === :randomized
+        body_end = length(rows_sys) - n_patch
+        perm = Random.randperm(Random.Xoshiro(rngseed), body_end)
+        ordered = method in (:regeneration, :u_generation) ?
+            vcat(rows_sys[(body_end + 1):end], rows_sys[perm]) :
+            vcat(rows_sys[perm], rows_sys[(body_end + 1):end])
+        sys = System(ordered, variables(sys), parameters(sys))
+    elseif sorted === false
+        if n_patch > 0 && method in (:regeneration, :u_generation)
+            body_end = length(rows_sys) - n_patch
+            sys = System(vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
+                variables(sys), parameters(sys))
+        end
+    elseif sorted !== true
+        throw(ArgumentError("expected true, false or :randomized for sorted"))
+    end
+    opts_pairs = Pair{Symbol,Any}[]
+    if !isnothing(monodromy_options)
+        hasproperty(monodromy_options, :trace_tol) &&
+            push!(opts_pairs, :trace_tol => monodromy_options.trace_tol)
+        hasproperty(monodromy_options, :max_loops_no_progress) &&
+            push!(opts_pairs, :max_loops_no_progress => monodromy_options.max_loops_no_progress)
+    end
+    if method in (:regeneration, :u_generation) && (sorted === false || sorted === :randomized)
+        push!(opts_pairs, :order => :input)
+    elseif method === :slices && n_patch > 0
+        push!(opts_pairs, :fixed_rows => n_patch)
+    end
+    D = HomotopyContinuation.nid(sys; seed = rngseed, max_codim = _limit(max_codim, proj),
+        (; opts_pairs...)..., kwargs...)
+    NumericalIrreducibleDecomposition(D, original, proj, seed)
+end
+const nid = numerical_irreducible_decomposition
+function witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
+    groups = HomotopyContinuation._components_by_dimension(D.native, dim, dims; only_irreducible)
+    Dict(k => [WitnessSet(W, D.system, D.projective) for W in group] for (k, group) in groups)
+end
+witness_sets(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
+witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing) =
+    HomotopyContinuation._components_by_dimension(D, dim, dims)
+
+function regeneration(F; max_codim = typemax(Int), projective = :auto, seed = 0, kwargs...)
+    original, sys, proj = _geometry(F, projective, seed)
+    if proj
+        # Place projective chart rows first so `sorted = false` and `max_codim` keep the chart.
+        rows_sys = inline_defs(sys)
+        n_patch = length(sys) - length(original)
+        body_end = length(rows_sys) - n_patch
+        sys = System(vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
+            variables(sys), parameters(sys))
+    end
+    sets = HomotopyContinuation.regeneration(sys; seed, max_codim = _limit(max_codim, proj), kwargs...)
+    [WitnessSet(W, original, proj) for W in sets]
+end
+function HomotopyContinuation.decompose(W::WitnessSet; kwargs...)
+    D = decompose(W.native; kwargs...)
+    [WitnessSet(V, W.system, W.projective) for V in components(D)]
+end
+HomotopyContinuation.decompose(sets::AbstractVector{WitnessSet}; kwargs...) =
+    reduce(vcat, (decompose(W; kwargs...) for W in sets); init = WitnessSet[])
+
+function witness_set(F, L::LinearSubspace, points::AbstractVector; kwargs...)
+    sys = HomotopyContinuation._slice_system(F)
+    WitnessSet(HomotopyContinuation.witness_set(sys, L, points; kwargs...), sys, false)
+end
+WitnessSet(F, L::LinearSubspace, points::AbstractVector) = witness_set(F, L, points)
+
+function witness_set(F; dim = nothing, codim = nothing, projective = :auto,
+        seed = 0, threading = nothing, workers = nothing, show_progress = false, kwargs...)
+    isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
+    original, sys, proj = _geometry(F, projective, seed)
+    d = isnothing(dim) ? nvariables(sys) - Int(proj) - something(codim, length(original)) : dim
+    d >= 0 || throw(ArgumentError("specify a nonnegative dimension"))
+    D = witness_superset(sys; seed, dimensions = (d,), workers = HomotopyContinuation._worker_count(workers, threading),
+        progress = show_progress, kwargs...)
+    W = only(D.sets)
+    # Only expose records retained by the slice calculation.
+    records = HomotopyContinuation.PathRecord[]
+    for report in D.reports
+        report.stage === :slice || continue
+        append!(records, (r for r in report.result.records if r.x in W.points))
+    end
+    WitnessSet(W, original, proj, records)
+end
+
+function _patch(W)
+    vars = variables(W.system)
+    patch = only(f for f in inline_defs(W.native.system) if !is_homogeneous(f, vars)) + 1
+    ComplexF64.(System([differentiate(patch, x) for x in vars], vars)(zeros(length(vars))))
+end
+function linear_subspace(W::WitnessSet)
+    L = W.native.slice
+    !W.projective || is_linear(L) ? L : LinearSubspace(L.A - L.b * transpose(_patch(W)))
+end
+function witness_set(W::WitnessSet, L::LinearSubspace;
+        threading = nothing, workers = nothing, show_progress = false, kwargs...)
+    W.projective && !is_linear(L) && error("a projective slice must be linear")
+    V = move_slice(W.native, L; workers = HomotopyContinuation._worker_count(workers, threading), kwargs...)
+    WitnessSet(V, W.system, W.projective)
+end
+function HomotopyContinuation.membership(x::AbstractVector{<:Number}, W::WitnessSet; kwargs...)
+    if W.projective
+        a = transpose(_patch(W)) * x
+        iszero(a) && return missing
+        x = x ./ a
+    end
+    membership(x, W.native; kwargs...)
+end
+HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet; kwargs...) =
+    [membership(x, W; kwargs...) for x in xs]
+
+trace_test(W::WitnessSet, args...; kwargs...) = trace_test(W.native, args...; kwargs...)
+
+function _cut(W, h; show_progress = false, kwargs...)
+    vars = variables(W.system)
+    @assert issubset(variables(h), vars) "different ambient spaces"
+    W.projective && !is_homogeneous(h, vars) &&
+        throw(ArgumentError("expected a homogeneous equation"))
+    D = intersect_hypersurface(W.native, h; kwargs...)
+    F = System([inline_defs(W.system); h], vars)
+    [WitnessSet(V, F, W.projective) for V in D.sets]
+end
+function Base.intersect(W::WitnessSet, h::Symbolic; kwargs...)
+    parts = _cut(W, h; kwargs...)
+    length(parts) == 1 ? only(parts) : parts
+end
+function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwargs...)
+    @assert variables(X.system) == variables(Y.system) && X.projective == Y.projective "different ambient spaces"
+    if length(Y.system) == 1 && Y.native.trace_status === :untested
+        return _cut(X, only(inline_defs(Y.system)); show_progress, kwargs...)
+    end
+    X.projective && throw(ArgumentError("use a common chart before intersecting components"))
+    result = intersect_witness_sets(X.native, Y.native; progress = show_progress, kwargs...)
+    isempty(result.unresolved) || error("inconclusive intersection membership")
+    [WitnessSet(W, W.system, false) for W in result.components]
+end

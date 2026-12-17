@@ -1,0 +1,38 @@
+name = "harmonic_balance_n1_m5"
+tier = "B"
+description = "Harmonic balance stationary-state equations for N = 1 nonlinear resonator with M = 5 leading frequencies from Betti-Borovik-Homs (arXiv:2506.06264 Example 5.1 & Table 2; SagbiHomotopy.jl oscillators_solve.jl). 10 cubic equations in 10 Fourier amplitudes (u1..u5, v1..v5) with 80 coefficients. Exact generic solution count is 5^5 = 3,125 (1 real for typical positive parameters), yet standard polyhedral homotopy in HomotopyContinuation.jl tracks 59,049 paths (19x excess, taking 196-435s vs 6s for SAGBI homotopy)."
+tags = ["physics", "nonlinear-dynamics", "harmonic-balance", "excess-paths", "polyhedral-slow", "paper-extracted", "arxiv:2506.06264"]
+variables = ["u1", "u2", "u3", "u4", "u5", "v1", "v2", "v3", "v4", "v5"]
+parameters = ["c1_1", "c1_2", "c1_3", "c1_4", "c1_5", "c1_6", "c1_7", "c1_8", "c2_1", "c2_2", "c2_3", "c2_4", "c2_5", "c2_6", "c2_7", "c2_8", "c3_1", "c3_2", "c3_3", "c3_4", "c3_5", "c3_6", "c3_7", "c3_8", "c4_1", "c4_2", "c4_3", "c4_4", "c4_5", "c4_6", "c4_7", "c4_8", "c5_1", "c5_2", "c5_3", "c5_4", "c5_5", "c5_6", "c5_7", "c5_8", "c6_1", "c6_2", "c6_3", "c6_4", "c6_5", "c6_6", "c6_7", "c6_8", "c7_1", "c7_2", "c7_3", "c7_4", "c7_5", "c7_6", "c7_7", "c7_8", "c8_1", "c8_2", "c8_3", "c8_4", "c8_5", "c8_6", "c8_7", "c8_8", "c9_1", "c9_2", "c9_3", "c9_4", "c9_5", "c9_6", "c9_7", "c9_8", "c10_1", "c10_2", "c10_3", "c10_4", "c10_5", "c10_6", "c10_7", "c10_8"]
+equations = [
+  "c1_1 + c1_2*u1 + c1_3*v1 + c1_4*u1*(u1^2 + v1^2) + c1_5*u1*(u2^2 + v2^2) + c1_6*u1*(u3^2 + v3^2) + c1_7*u1*(u4^2 + v4^2) + c1_8*u1*(u5^2 + v5^2)",
+  "c2_1 + c2_2*u1 + c2_3*v1 + c2_4*v1*(u1^2 + v1^2) + c2_5*v1*(u2^2 + v2^2) + c2_6*v1*(u3^2 + v3^2) + c2_7*v1*(u4^2 + v4^2) + c2_8*v1*(u5^2 + v5^2)",
+  "c3_1 + c3_2*u2 + c3_3*v2 + c3_4*u2*(u1^2 + v1^2) + c3_5*u2*(u2^2 + v2^2) + c3_6*u2*(u3^2 + v3^2) + c3_7*u2*(u4^2 + v4^2) + c3_8*u2*(u5^2 + v5^2)",
+  "c4_1 + c4_2*u2 + c4_3*v2 + c4_4*v2*(u1^2 + v1^2) + c4_5*v2*(u2^2 + v2^2) + c4_6*v2*(u3^2 + v3^2) + c4_7*v2*(u4^2 + v4^2) + c4_8*v2*(u5^2 + v5^2)",
+  "c5_1 + c5_2*u3 + c5_3*v3 + c5_4*u3*(u1^2 + v1^2) + c5_5*u3*(u2^2 + v2^2) + c5_6*u3*(u3^2 + v3^2) + c5_7*u3*(u4^2 + v4^2) + c5_8*u3*(u5^2 + v5^2)",
+  "c6_1 + c6_2*u3 + c6_3*v3 + c6_4*v3*(u1^2 + v1^2) + c6_5*v3*(u2^2 + v2^2) + c6_6*v3*(u3^2 + v3^2) + c6_7*v3*(u4^2 + v4^2) + c6_8*v3*(u5^2 + v5^2)",
+  "c7_1 + c7_2*u4 + c7_3*v4 + c7_4*u4*(u1^2 + v1^2) + c7_5*u4*(u2^2 + v2^2) + c7_6*u4*(u3^2 + v3^2) + c7_7*u4*(u4^2 + v4^2) + c7_8*u4*(u5^2 + v5^2)",
+  "c8_1 + c8_2*u4 + c8_3*v4 + c8_4*v4*(u1^2 + v1^2) + c8_5*v4*(u2^2 + v2^2) + c8_6*v4*(u3^2 + v3^2) + c8_7*v4*(u4^2 + v4^2) + c8_8*v4*(u5^2 + v5^2)",
+  "c9_1 + c9_2*u5 + c9_3*v5 + c9_4*u5*(u1^2 + v1^2) + c9_5*u5*(u2^2 + v2^2) + c9_6*u5*(u3^2 + v3^2) + c9_7*u5*(u4^2 + v4^2) + c9_8*u5*(u5^2 + v5^2)",
+  "c10_1 + c10_2*u5 + c10_3*v5 + c10_4*v5*(u1^2 + v1^2) + c10_5*v5*(u2^2 + v2^2) + c10_6*v5*(u3^2 + v3^2) + c10_7*v5*(u4^2 + v4^2) + c10_8*v5*(u5^2 + v5^2)",
+]
+target_parameters = ["0.9577", "0.834722", "0.015417", "0.179151", "0.676304", "0.809387", "0.103684", "0.744923", "0.808821", "0.424015", "0.899591", "0.741003", "0.596817", "0.191318", "0.996542", "0.527378", "0.863408", "0.378352", "0.402468", "0.900908", "0.70199", "0.819434", "0.685318", "0.189809", "0.555202", "0.564354", "0.78333", "0.088105", "0.28131", "0.500676", "0.918736", "0.238325", "0.291463", "0.023101", "0.595058", "0.283905", "0.89417", "0.154998", "0.883497", "0.176425", "0.935137", "0.414327", "0.736135", "0.970549", "0.508438", "0.420831", "0.352132", "0.996237", "0.387552", "0.053194", "0.270443", "0.986319", "0.169806", "0.42938", "0.413093", "0.309603", "0.823489", "0.187906", "0.9022", "0.366751", "0.911982", "0.436732", "0.812298", "0.495714", "0.349081", "0.780648", "0.413471", "0.745433", "0.274743", "0.931969", "0.370465", "0.009123", "0.833183", "0.403253", "0.777287", "0.886858", "0.198508", "0.470876", "0.905536", "0.908568"]
+
+[source]
+citation = "B. Betti, V. Borovik, R. Homs, 'The SagbiHomotopy.jl package for solving polynomial systems', arXiv:2506.06264 (2025), Example 5.1 & Table 2 (p. 14); code in https://github.com/Barbarabetti/SagbiHomotopy.jl (examples/Oscillators/oscillators_solve.jl)."
+url = "https://github.com/Barbarabetti/SagbiHomotopy.jl"
+file = "SagbiHomotopy.jl:examples/Oscillators/oscillators_solve.jl:4-46"
+
+[solutions]
+generic_nonsingular = 3125
+count_source = "arXiv:2506.06264 Example 5.1 & Table 2 (p. 14): 5^5 = 3,125 nonsingular complex solutions (vs 59,049 polyhedral paths)."
+target_endpoints = "3,125 isolated nonsingular complex solutions at seeded Float64 target parameters."
+expected_outcome = "All 3,125 distinct nonsingular solutions tracked cleanly."
+
+[parametrization]
+kind = "explicit"
+description = "80 coefficients c_{r}_{k} of the 10 harmonic-balance equations; target_parameters is a fixed seeded real vector in (0, 1)."
+
+[verification]
+status = "verified"
+method = "Generated verbatim from SagbiHomotopy.jl oscillators_solve.jl (N=1, M=5). Live HC.jl 2.22.4 (monodromy from linear start pair: 3,125/3,125 in 12.17s; p0->target in 1.63s: 3,125/3,125 nonsing, 1 real, 0 failed). Live Wndr.jl (p0->target, 3,125 paths, 3.392s): 3,125/3,125 regular, 3,125/3,125 certified distinct (1 real), 0 failed."

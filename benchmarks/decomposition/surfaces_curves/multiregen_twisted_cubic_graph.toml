@@ -1,0 +1,54 @@
+name = "multiregen_twisted_cubic_graph"
+category = "surfaces_curves"
+description = "Biprojective twisted cubic graph in P^3 x P^1 cut out by 3 bilinear equations: irreducible curve of multidegree 3*w^(1,0) + 1*w^(0,1) (Segre degree 4)."
+tags = ["easy", "reduced", "curve", "multiprojective", "multidegree", "bilinear", "complete-intersection"]
+
+ambient_space = "multiprojective"
+variables = ["x0", "x1", "x2", "x3", "y0", "y1"]
+variable_groups = [["x0", "x1", "x2", "x3"], ["y0", "y1"]]
+parameters = []
+equations = [
+    "x0*y0 + x1*y1",
+    "x1*y0 + x2*y1",
+    "x2*y0 + x3*y1",
+]
+
+[structure]
+n_vars = 6
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degree_convention = "segre"
+degrees_by_dim = { "1" = 4 }
+components_by_dim = { "1" = 1 }
+
+[structure.multidegrees_by_dim]
+"1" = { "1,0" = 3, "0,1" = 1 }
+
+[[components]]
+dim = 1
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "1,0" = 3, "0,1" = 1 }
+description = "Irreducible biprojective twisted cubic graph in P^3 x P^1 (Segre deg 4)"
+
+[source]
+citation = "C. Crowley, J. I. Rodriguez, J. Weiker, J. Zoromski, Multiregeneration for Polynomial System Solving, arXiv:1912.04394 (2019), Sections 1.3 & 2.1"
+url = "https://arxiv.org/abs/1912.04394"
+original_solver = "Bertini"
+section = "Sections 1.3 & 2.1"
+
+[verification]
+status = "verified"
+method = "Multilinear slice verification via HC.jl 2.22.4 solve"
+hcjl_nid_matches = false
+notes = "Multiprojective system; live slices verified e=(1,0)->3 and e=(0,1)->1 nonsingular witness points (Segre deg 4)."

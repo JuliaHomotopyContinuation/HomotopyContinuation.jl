@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>HomotopyContinuation · Homotopy solver</title>
+<style>
+:root{--ink:#152b2a;--muted:#576865;--paper:#f5f6f2;--line:#dce1dc;--green:#00695a;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.45 system-ui,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input[type=range]{cursor:pointer}
+button,select{border:1px solid var(--line);border-radius:8px;background:white;padding:8px 13px;font-size:13px;font-weight:550}
+button:hover,select:hover{background:#edf1ee}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #e29b39;outline-offset:3px}
+h1,h2,p{margin:0}
+h1{font-size:17px;font-weight:530;letter-spacing:-.4px}
+h2{font-size:21px;font-weight:610;letter-spacing:-.65px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+nav,main{width:min(1190px,93%);margin:auto}
+nav,.row,.brand,.controls,.toggles,footer{display:flex;align-items:center;gap:12px}
+nav,.row,footer{justify-content:space-between}
+nav{height:74px}
+.brand b{font-size:31px;letter-spacing:-1.9px;line-height:1}
+.brand svg{color:var(--green);width:39px}
+.brand h1{padding-left:20px;margin-left:10px;border-left:1px solid #cdd6d0}
+.small,footer{font-size:13px;color:var(--muted)}
+.offline{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:540}
+.offline:before{content:'';width:8px;height:8px;background:#1a946e;border-radius:50%}
+main{padding:30px 0}
+.workspace{display:grid;grid-template-columns:355px minmax(0,1fr);gap:22px}
+form,section,dialog{background:white;border:1px solid var(--line);border-radius:17px;min-width:0}
+form{padding:24px;display:flex;flex-direction:column;gap:16px}
+#examples{width:100%;font-size:14px;padding:10px;background:#f7f8f6}
+label,legend{font-size:14px;font-weight:600;margin-bottom:7px;display:block;padding:0}
+textarea{width:100%;resize:vertical;min-height:105px;border:1px solid #cbd6d1;border-radius:9px;font:18px/1.75 var(--mono);padding:11px 15px;display:block;margin-bottom:6px;white-space:pre}
+fieldset{padding:0;margin:0;border:0;min-width:0}
+.methods,.toggles{display:flex;gap:3px;background:#eef1ee;padding:4px;border-radius:10px}
+.methods label{flex:1;position:relative;text-align:center;margin:0;cursor:pointer;font-size:13px;font-weight:550}
+.methods input{position:absolute;opacity:0}
+.methods span{display:block;border-radius:7px;padding:7px 3px;color:var(--muted)}
+.methods input:checked+span{background:white;box-shadow:0 1px 3px #152b2a25;color:var(--green)}
+.methods input:focus-visible+span{outline:3px solid #e29b39}
+#hint{margin-top:8px;min-height:39px}
+.seed{margin:0;display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px;font-weight:500}
+.seed select{padding:3px 6px;font-size:13px}
+.seed input{padding:3px 6px;border:1px solid var(--line);border-radius:6px;width:94px;font:13px var(--mono)}
+#solve{display:flex;align-items:center;justify-content:center;gap:11px;margin-top:auto;border:none;background:var(--green);color:white;padding:13px;font-size:16px;font-weight:580}
+#solve:hover{background:#005146}
+#error{font-size:14px;color:#a33c13}
+#plot{background:#101f28;color:#f6faf8;display:flex;flex-direction:column;overflow:hidden;border:0}
+#plot .row{padding:18px 22px 10px}
+#plot .row .controls{min-width:0}
+#axes{min-width:0;overflow-x:auto}
+#axes button{flex:none}
+#plot h2{font-size:19px}
+#plot button{border:0;background:transparent;color:#c5d7da;padding:6px 11px}
+#plot button:hover{background:#30444d}
+#plot .toggles{background:#263740;padding:3px}
+#plot .toggles button{font:italic 18px Georgia,serif;padding:3px 11px}
+#plot .toggles button[aria-pressed=true]{color:#10232b;background:#c6f7e6}
+#plot .small{color:#aac0c8}
+#viewport{flex:1;min-height:360px;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#plot>.controls{border-top:1px solid #2b3c45;padding:10px 17px}
+#scrub{flex:1;min-width:50px;height:4px;accent-color:#74e4c4}
+#plot #play{min-width:80px;text-align:left}
+#plot #fit{border:1px solid #435761;font-size:13px}
+#plotnote{font:12px var(--mono);color:#c3d6dc}
+#results{margin-top:22px;overflow:hidden}
+#results>.row{padding:20px 24px;flex-wrap:wrap}
+#summary{font-size:14px;margin-top:3px;color:var(--muted)}
+#quality{font-size:13px;color:var(--green);font-weight:600}
+#quality.warn{color:#9e4b21}
+.table{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;font:14px var(--mono)}
+th,td{border-top:1px solid #e7ebe8;padding:11px 23px}
+th{font:550 13px system-ui,sans-serif;color:var(--muted);background:#f8faf8}
+tbody tr{cursor:pointer}
+tbody tr:hover,tbody tr.chosen{background:#e8f6f0}
+td button{font:inherit;padding:0;border:none;background:none;display:flex;align-items:center;gap:10px}
+.dot{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+#note{padding:13px 24px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+footer{padding:18px 3px;flex-wrap:wrap}
+dialog{max-width:min(510px,92vw);color:var(--ink);padding:24px}
+dialog p{margin:14px 0}
+dialog::backdrop{background:#0b1c2499}
+[hidden]{display:none!important}
+@media(max-width:850px){
+.workspace{grid-template-columns:1fr;gap:15px}
+form{gap:13px;padding:18px}
+#hint{min-height:0}
+#viewport{min-height:340px}
+main{padding:16px 0}
+#results{margin-top:16px}
+#results>.row,#note,td,th{padding:12px 15px}
+.offline{display:none}
+}
+@media(max-width:500px){
+nav{height:60px}
+.brand{gap:6px}.brand b{font-size:24px}.brand svg{width:30px}
+.brand h1{font-size:14px;padding-left:9px;margin-left:4px}
+#plot .row{padding:12px 14px 5px}
+#plot .controls{gap:6px;padding:10px}
+#plot .row .small,#plotnote{display:none}
+#plot #play{padding-left:6px;min-width:70px}
+}
+</style>
+</head>
+<body>
+<header><nav>
+<div class="brand">
+<svg viewBox="0 0 42 38" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
+<ellipse cx="21" cy="19" rx="8" ry="19" transform="rotate(52 21 19)"/>
+<ellipse cx="21" cy="19" rx="8" ry="19" transform="rotate(-52 21 19)"/>
+<circle cx="21" cy="19" r="2" fill="currentColor"/></svg>
+<b>HomotopyContinuation</b><h1>Homotopy solver</h1></div>
+<div class="controls"><span class="offline">Offline · WasmGC</span><button id="info">Guide</button></div>
+</nav></header>
+<main>
+<div class="workspace">
+<form id="editor">
+<h2>Polynomial system</h2>
+<select id="examples" aria-label="Example system">
+<option>Coupled cubics</option><option>One cubic</option><option>Three cubics</option>
+<option>Circle and hyperbola</option><option>Complex coefficients</option><option>Repeated root</option>
+<option>Four variables and a quartic</option><option>Circle witness set</option>
+<option>Sphere witness set</option><option disabled>Custom system</option>
+</select>
+<div>
+<label for="equations">Equations</label>
+<textarea id="equations" spellcheck="false" autocapitalize="off" rows="2" maxlength="65536">x^3 - y = 0
+y^3 - x = 0</textarea>
+<p class="small">Use names such as x, y, x1 or x2. Enter one equation per line.</p>
+</div>
+<fieldset>
+<legend>Solve method</legend>
+<div class="methods">
+<label><input type="radio" name="mode" value="monodromy" checked><span>Monodromy</span></label>
+<label><input type="radio" name="mode" value="total"><span>Total degree</span></label>
+<label><input type="radio" name="mode" value="witness"><span>Witness set</span></label>
+</div>
+<p class="small" id="hint"></p>
+</fieldset>
+<div class="row"><label class="seed">Seed <input id="seed" type="number" value="17" min="0" max="4294967295" required></label></div>
+<p id="error" role="alert" hidden></p>
+<button id="solve" type="submit">Solve system <span aria-hidden="true">→</span></button>
+</form>
+<section id="plot" aria-label="Complex plane">
+<div class="row"><h2>Segment endpoints</h2><div class="controls"><span class="small">Coordinate</span><div class="toggles" id="axes"></div></div></div>
+<div id="viewport"><canvas id="chart" aria-label="Projection of the segment endpoints on the complex plane. Select a root in the table for details."></canvas></div>
+<div class="controls">
+<button id="play">▶ Replay</button><input id="scrub" aria-label="Path replay position" type="range" min="0" max="1000" value="1000">
+<span id="plotnote"></span><button id="fit">Fit paths</button>
+</div>
+</section>
+</div>
+<section id="results">
+<div class="row"><div aria-live="polite"><h2 id="count">Solving…</h2><p id="summary"></p></div>
+<div class="controls"><span id="quality"></span><button id="save" disabled>Export JSON</button></div></div>
+<div class="table"><table aria-label="Numerical solutions"><thead></thead><tbody></tbody></table></div>
+<p id="note">Select a solution to isolate its path.</p>
+</section>
+<footer><span>HomotopyContinuation · WasmCodegen · Lines connect segment endpoints</span><span>{{PRECISION}} · Krawczyk endpoint checks</span></footer>
+</main>
+<dialog id="guide">
+<div class="row"><h2>Solver guide</h2><button id="close">Close</button></div>
+<p>Use one equation per variable for a square system. Use fewer equations for a witness set. The default path budget is 10,000 starts.</p>
+<p>Use <code>^</code> for powers and <code>i</code> for the imaginary unit. You can use parentheses, decimals and fractions. An expression without an equals sign has a right side of zero.</p>
+<p><strong>Monodromy</strong> starts with one solution. Each loop changes the coefficients and then returns to the original system. A path can end at another solution. The solver tries up to 24 loops.</p>
+<p><strong>Witness set</strong> adds generic complex linear equations and finds isolated intersections. The trace error checks the sample on two parallel slices. A small error does not prove completeness.</p>
+<p><strong>Deflation</strong> adds Jacobian minors at singular points. The rank sequence describes the augmented equations. This check does not certify a multiple root.</p>
+<p><strong>Total degree</strong> starts with all combinations of roots of unity. It tracks each start to your system.</p>
+<p>Lines connect the start and end of each segment. Replay shows the endpoints only.</p>
+<p>The degree bound is the product of the equation degrees. Singular roots, roots at infinity and failed paths can reduce the count. The browser checks each endpoint with complex interval arithmetic. A certificate proves that one root exists in the reported box and that it is unique there. The check applies to the expanded equations with the stored double-precision coefficients. It does not certify the path.</p>
+<p>A full result requires disjoint certified boxes and a root count equal to the degree bound. A failed check gives no conclusion about that root.</p>
+<p>The HomotopyContinuation tracker runs on one thread in this tab.</p>
+<p>The solver runs on this device. Export saves the full numerical results and segment endpoints in a JSON file.</p>
+</dialog>
+<script type="module">/*BUNDLE*/</script>
+</body></html>

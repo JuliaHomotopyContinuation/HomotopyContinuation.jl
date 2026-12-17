@@ -1,0 +1,43 @@
+name = "phi4_lattice_3x3_bifurcation"
+tier = "C"
+description = "Stationary point equations grad V(q) = 0 of the 2D nearest-neighbor phi^4 lattice model on a 3x3 periodic square lattice (lambda = 3/5, mu^2 = 2; Mehta-Hauenstein-Kastner 2012, Eqs. (1), (7)-(8), cleared by factor 10). Nine sparse cubic equations with exact Bezout count 3^9 = 19,683 (all real at J = 0), tracked to the smallest positive bifurcation coupling J* = 0.12907111675504207 where 18 symmetry-related pairs of real stationary points coalesce simultaneously into saddle-node folds (min singular value ~ 6.1e-11)."
+tags = [
+  "physics", "statistical-mechanics", "energy-landscape", "bifurcation",
+  "fold", "large-scale", "parameter-homotopy", "paper-extracted",
+  "arxiv:1202.3320",
+]
+variables = [
+  "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8",
+  "q9",
+]
+parameters = ["J"]
+equations = [
+  "q1^3 - 20*q1 + 10*J*(4*q1 - q4 - q7 - q2 - q3)",
+  "q2^3 - 20*q2 + 10*J*(4*q2 - q5 - q8 - q3 - q1)",
+  "q3^3 - 20*q3 + 10*J*(4*q3 - q6 - q9 - q1 - q2)",
+  "q4^3 - 20*q4 + 10*J*(4*q4 - q7 - q1 - q5 - q6)",
+  "q5^3 - 20*q5 + 10*J*(4*q5 - q8 - q2 - q6 - q4)",
+  "q6^3 - 20*q6 + 10*J*(4*q6 - q9 - q3 - q4 - q5)",
+  "q7^3 - 20*q7 + 10*J*(4*q7 - q1 - q4 - q8 - q9)",
+  "q8^3 - 20*q8 + 10*J*(4*q8 - q2 - q5 - q9 - q7)",
+  "q9^3 - 20*q9 + 10*J*(4*q9 - q3 - q6 - q7 - q8)",
+]
+target_parameters = ["0.12907111675504207"]
+
+[source]
+citation = "D. Mehta, J. D. Hauenstein, M. Kastner, 'Energy landscape analysis of the two-dimensional nearest-neighbor phi^4 model', Phys. Rev. E 85, 061103 / arXiv:1202.3320 (2012), Eqs. (1), (7)-(8) & Sec. IV-A."
+url = "https://arxiv.org/abs/1202.3320"
+
+[solutions]
+generic_nonsingular = 19683
+count_source = "Mehta-Hauenstein-Kastner 2012 Sec. III & IV-A: exact 3^9 = 19,683 complex stationary points; smallest positive bifurcation J* ~ 0.12907 (18 simultaneous real folds)."
+target_endpoints = "At Float64-rounded bifurcation coupling J* = 0.12907111675504207 (splitting 18 simultaneous real saddle-node folds by ~1e-8), HC.jl 2.22.4 merges them into 18 mult-2 singular roots (19,647 reg + 18 sing) while Wndr.jl resolves and certifies all 19,683/19,683 distinct real roots."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 19,683 cached generic starts (batch5_starts.jls). HC.jl 2.22.4: 19,647/19,647 certified nonsingular + 18 mult-2 singular (all real), 0 fail in 0.053s track + 0.161s cert (0.214s total, 8t). Wndr.jl: 19,683/19,683 certified distinct real roots (max||F||=6.97e-14), 0 fail in 0.116s total (1.84x faster than HC.jl track+cert, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

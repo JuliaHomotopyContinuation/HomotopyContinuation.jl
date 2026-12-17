@@ -1,0 +1,34 @@
+name = "imbach_sec51_cluster_g"
+tier = "B"
+description = "Extreme multiscale root-clustering triangular system g = (f, g2) = 0 from Imbach-Pan-Yap (arXiv:1806.10164, Section 5.1 Eq. (5), p. 15): f(z1) = z1^30 - (s*z1 - 1)^10 and g2(z1, z2) = z2^10 * z1^10 - 1, with parameter s = 2^delta. All 300 complex solutions are simple (multiplicity 1), splitting into 100 tightly clustered roots near z1 = 1/s (10 z1-roots in a disk of radius ~ s^(-31/10) = 2^(-3.1*delta), with |z2| ~ s) and 200 roots with |z1| ~ s^(1/2), |z2| ~ s^(-1/2). The paper sets delta = 128 (cluster radius 2^-397, needing 1,696-bit precision, which overflows Float64 since 2^1280 > floatmax(Float64)); here target_parameters sets s = 2^24 = 16777216 (cluster radius ~ 4e-23 << Float64 eps, requiring DD/QD/Arb), and parameter s allows sweeping delta from 8 up to 30 in Float64."
+tags = ["root-cluster", "multiscale", "high-precision", "triangular", "ill-conditioned", "paper-extracted", "arxiv:1806.10164"]
+variables = ["z1", "z2"]
+parameters = ["s"]
+equations = [
+  "z1^30 - (s*z1 - 1)^10",
+  "z2^10 * z1^10 - 1",
+]
+example_parameters = ["256.0"]
+target_parameters = ["16777216.0"]
+
+[source]
+citation = "R. Imbach, V. Y. Pan, C. Yap, 'Clustering Complex Zeros of Triangular Systems of Polynomials', arXiv:1806.10164 (2018), Section 5.1 Eq. (5) (p. 15) and Table 1."
+url = "https://arxiv.org/abs/1806.10164"
+file = "arXiv:1806.10164 Section 5.1 Eq. (5) p. 15"
+
+[solutions]
+generic_nonsingular = 300
+count_source = "Exact triangular product: 30 simple roots of f(z1) = 0, each yielding 10 distinct nonzero roots of z2^10 = z1^(-10) -> 300 simple solutions."
+target_endpoints = "300 simple complex roots at s = 2^24: 100 in tight clusters of radius ~4e-23 near z1 = 2^-24 (with |z2| ~ 2^24) and 200 at |z1| ~ 2^12, |z2| ~ 2^-12."
+expected_outcome = "All 300 distinct simple solutions (cannot be separated in 53-bit Float64 alone)."
+
+[parametrization]
+kind = "explicit"
+description = "Cluster-tightness parameter s = 2^delta (generic complex s ~ O(1) has 300 well-separated simple roots; s = 2^24 creates 2^-74 clusters)."
+
+[verification]
+status = "partial"
+method = "HC.jl 2.22.4: generic polyhedral gives 300 nonsingular (0 inf, 0 failed); at s = 2^24, parameter homotopy p0 -> target gets 0 nonsingular, 200 falsely marked singular, and 100 FAILED (65 :terminated_max_steps, 33 :terminated_step_size_too_small, 2 :terminated_accuracy_limit), while direct target polyhedral gets 0 solutions (100 inf, 200 failed). Wndr.jl (p0 -> target): 200/200 certified regular (4 real), 100 FAILED on the 2^-74-separated cluster around (2^-24, 2^-48) (44.15s)."
+hc_version = "2.22.4"
+verified_count = 300
+date = "2026-12-09"

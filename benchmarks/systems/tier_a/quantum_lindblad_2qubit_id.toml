@@ -1,0 +1,33 @@
+name = "quantum_lindblad_2qubit_id"
+tier = "A"
+description = "Open two-qubit dissipative energy-transfer Lindblad master equation parameter identification from single-qubit Laplace transfer function observables (Mode 1); exact generic root count 48 with Z_2 x Z_2 sign symmetry."
+tags = ["quantum_physics", "system_identification", "symmetry"]
+variables = ["nu1", "nu2", "gams", "mu1", "mu2", "d1", "wd"]
+parameters = ["p4", "p3", "p2", "q3", "q2", "q1", "q0"]
+equations = [
+  "4*nu1 + 4*nu2 + 2*gams - p4",
+  "4*d1^2 + 5*nu1^2 + 14*nu1*nu2 + 6*nu1*gams + 5*nu2^2 + 6*nu2*gams + gams^2 + wd^2 - p3",
+  "8*d1^2*nu1 + 8*d1^2*nu2 + 4*d1^2*gams + 2*nu1^3 + 14*nu1^2*nu2 + 4*nu1^2*gams + 14*nu1*nu2^2 + 16*nu1*nu2*gams + 2*nu1*gams^2 + 2*nu1*wd^2 + 2*nu2^3 + 4*nu2^2*gams + 2*nu2*gams^2 + 2*nu2*wd^2 - p2",
+  "mu1 + 2*nu1 + 4*nu2 + 2*gams - q3",
+  "2*d1^2 + nu1^2 + 6*nu1*nu2 + 2*nu1*gams + 2*mu1*nu1 + 5*nu2^2 + 6*nu2*gams + 4*mu1*nu2 + gams^2 + 2*mu1*gams + wd^2 - q2",
+  "2*d1^2*mu1 + 2*d1^2*mu2 + 2*d1^2*nu1 + 2*d1^2*nu2 + 2*d1^2*gams + mu1*nu1^2 + 5*mu1*nu2^2 + 4*nu1*nu2^2 + 2*nu1^2*nu2 + mu1*gams^2 + 2*nu2*gams^2 + 4*nu2^2*gams + mu1*wd^2 + 2*nu2*wd^2 + 2*nu2^3 + 6*mu1*nu1*nu2 + 2*mu1*nu1*gams + 6*mu1*nu2*gams + 4*nu1*nu2*gams - q1",
+  "2*mu1*nu2^3 + 2*d1^2*mu1*gams + 2*d1^2*mu2*gams + 4*mu1*nu1*nu2^2 + 2*mu1*nu1^2*nu2 + 2*mu1*nu2*gams^2 + 4*mu1*nu2^2*gams + 2*mu1*nu2*wd^2 + 2*d1^2*mu1*nu1 + 2*d1^2*mu1*nu2 + 2*d1^2*mu2*nu1 + 2*d1^2*mu2*nu2 + 4*mu1*nu1*nu2*gams - q0",
+]
+example_parameters = ["0.3624", "2.2569", "0.3243", "0.2702", "1.7302", "0.072", "-0.0034"]
+
+[source]
+citation = "J. Zhang, M. Sarovar, Identification of open quantum systems from observable time traces, Phys. Rev. A 91, 052121 (2015), arXiv:1503.06918, Sec. IV Eqs. (25)-(27) & Table I."
+url = "https://arxiv.org/abs/1503.06918"
+
+[solutions]
+generic_nonsingular = 48
+count_source = "Exact generic count 48 = 4 * 12 (Z_2 x Z_2 sign flips in d1, wd)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in HC.jl 2.22.4 (0.004s: reg=48, cert=48, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.43x HC: reg=48, cert=48/48 [dist=48, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Open 2-qubit Lindblad system ID: Wndr.jl is 2.33x faster than HC.jl (0.002s vs 0.004s), certifying all 48/48 roots (8 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

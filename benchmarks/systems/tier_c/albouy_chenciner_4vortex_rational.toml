@@ -1,0 +1,33 @@
+name = "albouy_chenciner_4vortex_rational"
+tier = "C"
+description = "Genuine rational 4-vortex relative-equilibrium Albouy-Chenciner system (Sec. 6.1 Eq. 7, fixing the missing k!=i,j exclusion) at equal vorticity [1,1,1,1]: 0 regular roots survive, splitting into 15 rational 1/0 collision poles (s_ij=0), 12 paths on 3 intersecting 1D lines, 12 at corank-2 bifurcations, and 2 at the corank-3 triple intersection (1,...,1)."
+tags = ["rational", "rational_pole", "positive_dimensional", "vortex_equilibria"]
+variables = ["s12", "s13", "s14", "s23", "s24", "s34"]
+parameters = ["g1", "g2", "g3", "g4"]
+equations = [
+  "g3*((1/s13 - 1)*(s23 - s13 - s12) + (1/s23 - 1)*(s13 - s23 - s12)) + g4*((1/s14 - 1)*(s24 - s14 - s12) + (1/s24 - 1)*(s14 - s24 - s12))",
+  "g2*((1/s12 - 1)*(s23 - s12 - s13) + (1/s23 - 1)*(s12 - s23 - s13)) + g4*((1/s14 - 1)*(s34 - s14 - s13) + (1/s34 - 1)*(s14 - s34 - s13))",
+  "g2*((1/s12 - 1)*(s24 - s12 - s14) + (1/s24 - 1)*(s12 - s24 - s14)) + g3*((1/s13 - 1)*(s34 - s13 - s14) + (1/s34 - 1)*(s13 - s34 - s14))",
+  "g1*((1/s12 - 1)*(s13 - s12 - s23) + (1/s13 - 1)*(s12 - s13 - s23)) + g4*((1/s24 - 1)*(s34 - s24 - s23) + (1/s34 - 1)*(s24 - s34 - s23))",
+  "g1*((1/s12 - 1)*(s14 - s12 - s24) + (1/s14 - 1)*(s12 - s14 - s24)) + g3*((1/s23 - 1)*(s34 - s23 - s24) + (1/s34 - 1)*(s23 - s34 - s24))",
+  "g1*((1/s13 - 1)*(s14 - s13 - s34) + (1/s14 - 1)*(s13 - s14 - s34)) + g2*((1/s23 - 1)*(s24 - s23 - s34) + (1/s24 - 1)*(s23 - s24 - s34))",
+]
+target_parameters = ["1", "1", "1", "1"]
+
+[source]
+citation = "A. Jensen, J. Sommars, J. Verschelde, Computing Tropical Prevarieties in Parallel, arXiv:1705.00720v2 (2017), Sec. 6.1 Eq. (7) & Table 3."
+url = "https://arxiv.org/abs/1705.00720"
+
+[solutions]
+generic_nonsingular = 41
+count_source = "Cleared-denominator polyhedral solve + non-pole filter = 41 generic roots."
+target_endpoints = "0 regular; 15 rational 1/0 collision poles (s_ij=0) + 12 on 3 intersecting 1D lines (corank 1) + 12 at corank-2 bifurcations + 2 at corank-3 triple intersection (1,1,1,1,1,1)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=41, 8 threads) in HC.jl 2.22.4 (0.014s: reg=0, cert=0, real_cert=0, sing=38, inf=0, fail=3) and Wndr.jl b875215 (0.035s, 2.50x HC: reg=0, cert=0/0 [dist=0, real=0], sing=26 [clusters=19, iso=0, noniso=0, unk=19, incon=0], inf=15, fail=0, conf=0, uns=0). Huge rational-pole win over HC.jl 2.22.4 (which fails 3 paths and misclassifies 12/15 1/0 collision poles as singular): Wndr.jl cleanly rejects ALL 15/15 1/0 collision poles (inf=15, 0 fail) and recovers the exact 26 singular endpoints on the 1D central-configuration curve (clusters=19, unk=19 since rational systems skip deflation)."
+hc_version = "2.22.4"
+date = "2026-12-09"

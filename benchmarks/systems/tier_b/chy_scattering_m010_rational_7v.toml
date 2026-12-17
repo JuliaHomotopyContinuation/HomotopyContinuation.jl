@@ -1,0 +1,45 @@
+name = "chy_scattering_m010_rational_7v"
+tier = "B"
+description = "Genuine rational 7-variable 10-point CHY scattering equations on M_{0,10} with 28 pole hyperplanes x_i=0, 1, x_j; exact generic root count 7! = 5,040 (clearing denominators produces degree-8 polynomials with 416x deficit and diagonal excess)."
+tags = ["physics", "scattering_amplitudes", "rational", "high_root_count"]
+variables = ["x3", "x4", "x5", "x6", "x7", "x8", "x9"]
+parameters = [
+  "s1_3", "s1_4", "s1_5", "s1_6", "s1_7", "s1_8", "s1_9", "s2_3",
+  "s2_4", "s2_5", "s2_6", "s2_7", "s2_8", "s2_9", "s3_4", "s3_5",
+  "s3_6", "s3_7", "s3_8", "s3_9", "s4_5", "s4_6", "s4_7", "s4_8",
+  "s4_9", "s5_6", "s5_7", "s5_8", "s5_9", "s6_7", "s6_8", "s6_9",
+  "s7_8", "s7_9", "s8_9",
+]
+equations = [
+  "s1_3/x3 + s2_3/(x3 - 1) + s3_4/(x3 - x4) + s3_5/(x3 - x5) + s3_6/(x3 - x6) + s3_7/(x3 - x7) + s3_8/(x3 - x8) + s3_9/(x3 - x9)",
+  "s1_4/x4 + s2_4/(x4 - 1) + s3_4/(x4 - x3) + s4_5/(x4 - x5) + s4_6/(x4 - x6) + s4_7/(x4 - x7) + s4_8/(x4 - x8) + s4_9/(x4 - x9)",
+  "s1_5/x5 + s2_5/(x5 - 1) + s3_5/(x5 - x3) + s4_5/(x5 - x4) + s5_6/(x5 - x6) + s5_7/(x5 - x7) + s5_8/(x5 - x8) + s5_9/(x5 - x9)",
+  "s1_6/x6 + s2_6/(x6 - 1) + s3_6/(x6 - x3) + s4_6/(x6 - x4) + s5_6/(x6 - x5) + s6_7/(x6 - x7) + s6_8/(x6 - x8) + s6_9/(x6 - x9)",
+  "s1_7/x7 + s2_7/(x7 - 1) + s3_7/(x7 - x3) + s4_7/(x7 - x4) + s5_7/(x7 - x5) + s6_7/(x7 - x6) + s7_8/(x7 - x8) + s7_9/(x7 - x9)",
+  "s1_8/x8 + s2_8/(x8 - 1) + s3_8/(x8 - x3) + s4_8/(x8 - x4) + s5_8/(x8 - x5) + s6_8/(x8 - x6) + s7_8/(x8 - x7) + s8_9/(x8 - x9)",
+  "s1_9/x9 + s2_9/(x9 - 1) + s3_9/(x9 - x3) + s4_9/(x9 - x4) + s5_9/(x9 - x5) + s6_9/(x9 - x6) + s7_9/(x9 - x7) + s8_9/(x9 - x8)",
+]
+example_parameters = [
+  "-0.3534", "0.6429", "2.364", "0.1054", "-0.2323", "-0.8278", "0.9645", "0.0923",
+  "0.8973", "0.5868", "0.9276", "-0.6061", "1.4816", "0.5478", "0.4895", "-0.7164",
+  "0.4665", "-0.7675", "1.1102", "-0.6385", "1.1109", "-1.567", "-0.0458", "-1.0542",
+  "-2.1281", "0.4219", "0.6832", "-1.275", "-0.3623", "-0.495", "0.1159", "0.3227",
+  "-1.3573", "0.4937", "0.5313",
+]
+
+[source]
+citation = "Y. El Maazouz, A. Pfister, B. Sturmfels, Spinor-Helicity Varieties, arXiv:2406.17331 (2024), Sec. 6 Eq. (6.5) & Thm. 6.3."
+url = "https://arxiv.org/abs/2406.17331"
+
+[solutions]
+generic_nonsingular = 5040
+count_source = "Exact count (n - 3)! = 7! = 5,040 on M_{0,10} (Thm. 6.3)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (0.213s: reg=5040, cert=5040, real_cert=1572, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.092s, 0.43x HC: reg=5040, cert=5040/5040 [dist=5040, real=1572], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7-variable 10-point CHY scattering equations on M_{0,10} (5,040 = 7! roots, 28 pole hyperplanes): Wndr.jl is 2.31x faster than HC.jl (0.092s vs 0.213s), certifying ALL 5,040/5,040 roots (1,572 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,48 @@
+name = "higgs_2hdm_5singlets"
+tier = "A"
+description = "Partially broken electroweak symmetry stationarity system for the general Two-Higgs-Doublet Model (2HDM) extended with n_s = 5 real scalar singlets (Maniatis & Mehta 2012, Eq. (5) & corrected Eq. (11)). Ten polynomial equations in Minkowski bilinear coordinates (K1..K4), singlet fields (phi1..phi5), and lightcone Lagrange multiplier u, parametrized by the 9 linear tadpole couplings (xi1..xi4, a1..a5) with fixed bounded-from-below quadratic/cubic/quartic couplings. Achieves exact generic complex root count 6 * 3^5 = 1,458 (Bezout 7,776; Groebner bases become intractable for n_s > 2, and Bertini/HOM4PS2 took ~4 hours at n_s = 5)."
+tags = [
+  "particle-physics", "higgs-potential", "optimization", "cubic",
+  "parameter-homotopy", "paper-extracted", "arxiv:1203.0409",
+]
+variables = [
+  "K1", "K2", "K3", "K4", "phi1", "phi2", "phi3", "phi4",
+  "phi5", "u",
+]
+parameters = [
+  "xi1", "xi2", "xi3", "xi4", "a1", "a2", "a3", "a4",
+  "a5",
+]
+equations = [
+  "-2*K1*u + phi2^2 - 2*phi3^2 + 2*phi4^2 - phi5^2 + 8*K1 + 6*K2 - 4*K3 + 4*K4 + 2*phi1 + phi2 - 2*phi3 - phi4 + xi1",
+  "2*K2*u - 2*phi1^2 - 2*phi2^2 - phi4^2 + 2*phi5^2 + 6*K1 + 16*K2 - 8*K3 + 2*K4 + phi1 + phi2 - phi3 - 2*phi4 + xi2",
+  "2*K3*u - 2*phi1^2 - 2*phi2^2 + phi3^2 + 2*phi4^2 - 4*K1 - 8*K2 + 12*K3 - 4*K4 + 2*phi1 - phi2 - phi3 - 2*phi4 + 2*phi5 + xi3",
+  "2*K4*u - phi1^2 + 2*phi2^2 - phi3^2 + 2*phi4^2 - phi5^2 + 4*K1 + 2*K2 - 4*K3 + 20*K4 + phi1 - phi2 + 2*phi3 - phi4 - phi5 + xi4",
+  "2*phi1*phi2^2 + 2*phi1*phi4^2 + 4*phi1^3 - 4*K2*phi1 - 4*K3*phi1 - 2*K4*phi1 - 6*phi1^2 + 2*K1 + K2 + 2*K3 + K4 + a1 + 4*phi1 + 8*phi2 - 6*phi4 - 2*phi5",
+  "2*phi1^2*phi2 - 2*phi2*phi3^2 - 2*phi2*phi4^2 + 8*phi2^3 + 2*K1*phi2 - 4*K2*phi2 - 4*K3*phi2 + 4*K4*phi2 + 6*phi2^2 + K1 + K2 - K3 - K4 + a2 + 8*phi1 + 6*phi3 + 2*phi5",
+  "-2*phi2^2*phi3 + 12*phi3^3 - 4*K1*phi3 + 2*K3*phi3 - 2*K4*phi3 + 3*phi3^2 - 2*K1 - K2 - K3 + 2*K4 + a3 + 6*phi2 - 8*phi3 - 4*phi5",
+  "2*phi1^2*phi4 - 2*phi2^2*phi4 + 8*phi4^3 + 4*K1*phi4 - 2*K2*phi4 + 4*K3*phi4 + 4*K4*phi4 - K1 - 2*K2 - 2*K3 - K4 + a4 - 6*phi1",
+  "8*phi5^3 - 2*K1*phi5 + 4*K2*phi5 - 2*K4*phi5 + 2*K3 - K4 + a5 - 2*phi1 + 2*phi2 - 4*phi3 - 8*phi5",
+  "K1^2 - K2^2 - K3^2 - K4^2",
+]
+example_parameters = [
+  "-4.213", "0.137", "-1.749", "-0.932", "-0.6", "-2.065",
+  "4.606", "-6.729", "-10.436",
+]
+
+[source]
+citation = "Maniatis, Mehta (2012), Minimizing Higgs Potentials via Numerical Polynomial Homotopy Continuation, arXiv:1203.0409, Eq. (5), Eq. (11) & Table I"
+url = "https://arxiv.org/abs/1203.0409"
+
+[solutions]
+generic_nonsingular = 1458
+count_source = "Exact generic root count 6 * 3^{n_s} = 1,458 for n_s = 5 (Maniatis & Mehta 2012, Table I); verified by HC.jl polyhedral homotopy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=1458, 8 threads) in HC.jl 2.22.4 (0.017s: reg=1458, cert=1458, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.021s, 1.27x HC: reg=1458, cert=1458/1458 [dist=1458, real=6], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 1,458/1,458 solutions (6 real) certified cleanly in 0.021s (6*3^5 exact count)."
+hc_version = "2.22.4"
+date = "2026-12-09"

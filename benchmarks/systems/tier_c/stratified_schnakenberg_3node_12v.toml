@@ -1,0 +1,45 @@
+name = "stratified_schnakenberg_3node_12v"
+tier = "C"
+description = "Sparse 12-variable 3-node reaction-diffusion equilibrium system for stratified Schnakenberg kinetics (reactive surface coupled via permeability eta to an inert bulk layer). At exact dyadic eta=0 and surface Turing threshold, all 19 equilibria expand into 2D affine bulk planes (rank 10/12) with an embedded corank-3 (rank 9/12) pitchfork plane."
+tags = [
+  "reaction-diffusion", "turing-bifurcation", "positive-dimensional", "embedded-singularity", "corank-3",
+]
+variables = [
+  "uS1", "uS2", "uS3", "vS1", "vS2", "vS3", "uB1", "uB2",
+  "uB3", "vB1", "vB2", "vB3",
+]
+parameters = ["g", "a", "b", "dSu", "dSv", "eta", "DBu", "DBv"]
+equations = [
+  "dSu*(uS2 - uS1) + g*(a - uS1 + uS1^2*vS1) - eta*(uS1 - uB1)",
+  "dSu*(uS1 - 2*uS2 + uS3) + g*(a - uS2 + uS2^2*vS2) - eta*(uS2 - uB2)",
+  "dSu*(uS2 - uS3) + g*(a - uS3 + uS3^2*vS3) - eta*(uS3 - uB3)",
+  "dSv*(vS2 - vS1) + g*(b - uS1^2*vS1) - eta*(vS1 - vB1)",
+  "dSv*(vS1 - 2*vS2 + vS3) + g*(b - uS2^2*vS2) - eta*(vS2 - vB2)",
+  "dSv*(vS2 - vS3) + g*(b - uS3^2*vS3) - eta*(vS3 - vB3)",
+  "DBu*(uB2 - uB1) + eta*(uS1 - uB1)",
+  "DBu*(uB1 - 2*uB2 + uB3) + eta*(uS2 - uB2)",
+  "DBu*(uB2 - uB3) + eta*(uS3 - uB3)",
+  "DBv*(vB2 - vB1) + eta*(vS1 - vB1)",
+  "DBv*(vB1 - 2*vB2 + vB3) + eta*(vS2 - vB2)",
+  "DBv*(vB2 - vB3) + eta*(vS3 - vB3)",
+]
+target_parameters = ["1", "0.25", "0.75", "0.25", "5", "0", "0.125", "13.5"]
+alternative_target_parameters = ["1", "0.125", "0.875", "0.25", "0.25", "4.5", "0.125", "13.5"]
+
+[source]
+citation = "A. L. Krause, V. Klika, J. Halatek, P. K. Grant, T. E. Woolley, N. Dalchau, E. A. Gaffney, Turing Patterning in Stratified Domains, arXiv:2006.06619 (2020), Sec. 2 Eqs. (8)-(12) & Sec. 4-5."
+url = "https://arxiv.org/abs/2006.06619"
+
+[solutions]
+generic_nonsingular = 19
+count_source = "Verified via HC.jl polyhedral solve (19 nonsingular roots, 0 singular)."
+target_endpoints = "0 isolated regular roots; all 19 paths collapse onto 2D excess affine bulk planes (rank 10/12) intersecting an embedded corank-3 (rank 9/12) Turing pitchfork."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=19) in HC.jl 2.22.4 (t=0.0049s, reg=0, cert=0, real=0, sing=17, inf=0, fail=0) and Wndr.jl (t=0.038s, reg=0, cert=0/0, real=0, sing=19[cl=17,iso=0,non=17,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact match: resolves all 19/19 paths onto the 2D affine bulk planes (16 singletons + 1 embedded corank-3 mult-3 pitchfork cluster [3 => 1]) and classifies ALL 17/17 clusters as isolated=false (noniso=17/17, 0 fail); warm time 0.035s (7.1x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

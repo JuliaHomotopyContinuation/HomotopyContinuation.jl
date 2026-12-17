@@ -1,0 +1,38 @@
+name = "lotka_volterra_exp_taylor_n4"
+tier = "C"
+description = "Discrete-time 4-species Lotka-Volterra exponential Taylor (degree N = 4) parameter estimation subsystem (Berman, Forrest, Grote, Ovchinnikov, Rueda 2024, Example 12 & Sec. 7.4). Five degree-4 equations in (r, a_1..a_4) with 5 observation-ratio parameters y_1..y_5 and exact generic count 4^5 = 1,024 (hiding a rank-1 linear composition; HC.jl crashed with OverflowError at n=7, N=5). At the near-critical target y_k = 0.270394765205185 (+3.92e-16 above the irrational algebraic minimum c* of T_4(z)), 256-bit BigFloat verification confirms all 1,024 roots are mathematically distinct simple roots (32 real) arranged in a complete binary-power near-singular cluster ladder [1=>32, 2=>80, 4=>80, 8=>40, 16=>10, 32=>1] with pairwise separation Delta = 6.80e-8 — causing HC.jl 2.22.4 to misclassify 961/1,024 simple roots as singular (63/1,024 certified) while Wndr.jl resolves and certifies all 1,024/1,024 (32 real)."
+tags = [
+  "systems-biology", "lotka-volterra", "near-singular", "cluster-ladder",
+  "ill-conditioned", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2401.16220",
+]
+variables = ["r", "a1", "a2", "a3", "a4"]
+parameters = ["y1", "y2", "y3", "y4", "y5"]
+equations = [
+  "24 + 24*(2*a1 + a3 + a4 + r) + 12*(2*a1 + a3 + a4 + r)^2 + 4*(2*a1 + a3 + a4 + r)^3 + (2*a1 + a3 + a4 + r)^4 - 24*y1",
+  "24 + 24*(2*a1 - a2 - 2*a3 - 2*a4 + r) + 12*(2*a1 - a2 - 2*a3 - 2*a4 + r)^2 + 4*(2*a1 - a2 - 2*a3 - 2*a4 + r)^3 + (2*a1 - a2 - 2*a3 - 2*a4 + r)^4 - 24*y2",
+  "24 + 24*(-2*a2 + a4 + r) + 12*(-2*a2 + a4 + r)^2 + 4*(-2*a2 + a4 + r)^3 + (-2*a2 + a4 + r)^4 - 24*y3",
+  "24 + 24*(-a1 - a2 - 2*a3 + 2*a4 + r) + 12*(-a1 - a2 - 2*a3 + 2*a4 + r)^2 + 4*(-a1 - a2 - 2*a3 + 2*a4 + r)^3 + (-a1 - a2 - 2*a3 + 2*a4 + r)^4 - 24*y4",
+  "24 + 24*(-2*a1 - 2*a4 + r) + 12*(-2*a1 - 2*a4 + r)^2 + 4*(-2*a1 - 2*a4 + r)^3 + (-2*a1 - 2*a4 + r)^4 - 24*y5",
+]
+target_parameters = [
+  "0.270394765205185", "0.270394765205185", "0.270394765205185", "0.270394765205185", "0.270394765205185",
+]
+
+[source]
+citation = "Berman, Forrest, Grote, Ovchinnikov, Rueda (2024), Symbolic-numeric algorithm for parameter estimation in discrete-time models with exp, arXiv:2401.16220, Ex. 12 & Sec. 7.4"
+url = "https://arxiv.org/abs/2401.16220"
+
+[solutions]
+generic_nonsingular = 1024
+count_source = "Exact generic root count 4^5 = 1,024 (Berman et al. 2024, Sec. 7.4); verified by HC.jl polyhedral homotopy."
+target_endpoints = "1,024 mathematically distinct simple roots (32 real) in a Delta=6.80e-8 binary-power near-singular cluster ladder [1=>32, 2=>80, 4=>80, 8=>40, 16=>10, 32=>1] (HC.jl 2.22.4 falsely collapses 961/1,024 as singular; Wndr.jl certifies all 1,024/1,024)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=1024, 8 threads) in HC.jl 2.22.4 (0.016s: reg=63, cert=63, real_cert=31, sing=211, inf=0, fail=0) and Wndr.jl d7c50fc (0.016s, 1.00x HC: reg=1024, cert=1024/1024 [dist=1024, real=32], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl resolves and certifies ALL 1,024/1,024 distinct simple roots (32 real, prec=53) of the Delta=6.80e-8 binary-power cluster ladder in 0.016s (verified in 256-bit BigFloat), whereas HC.jl 2.22.4 falsely collapses 961/1,024 simple roots into 211 singular clusters (63/1,024 certified)."
+hc_version = "2.22.4"
+date = "2026-12-09"

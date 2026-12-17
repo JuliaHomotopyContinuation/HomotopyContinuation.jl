@@ -1,0 +1,76 @@
+name = "svw_classic_mixed_dim"
+category = "mixed_dim"
+description = "Classic Sommese-Verschelde-Wampler mixed-dimensional benchmark in C^3: unit sphere (dim 2, deg 2), twisted cubic (dim 1, deg 3), 3 lines (dim 1, deg 1 each), and 1 isolated point (0.5, 0.5, 0.5)."
+tags = ["easy", "reduced", "mixed-dim", "surface", "curve", "cascade", "equation-by-equation", "classic"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "(y - x^2)*(x^2 + y^2 + z^2 - 1)*(x - 1/2)",
+    "(z - x^3)*(x^2 + y^2 + z^2 - 1)*(y - 1/2)",
+    "(y - x^2)*(z - x^3)*(x^2 + y^2 + z^2 - 1)*(z - 1/2)",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 0
+degrees_by_dim = { "2" = 2, "1" = 6, "0" = 1 }
+components_by_dim = { "2" = 1, "1" = 4, "0" = 1 }
+
+[[components]]
+dim = 2
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Unit sphere x^2 + y^2 + z^2 - 1 = 0"
+
+[[components]]
+dim = 1
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Twisted cubic y - x^2 = 0, z - x^3 = 0"
+
+[[components]]
+dim = 1
+degree = 1
+count = 3
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Three lines: (x=1/2, z=1/8) and (x=+/-sqrt(1/2), y=1/2)"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated point (1/2, 1/2, 1/2)"
+
+[source]
+citation = "A. J. Sommese, J. Verschelde, C. W. Wampler, Solving Polynomial Systems Equation by Equation, arXiv:math/0503688 (2005), Section 2.1 & 4.1"
+url = "https://arxiv.org/abs/math/0503688"
+original_solver = "PHCpack"
+section = "Sections 2.1 & 4.1, eq. (1)-(2)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 4.46
+notes = "Exact match on all 6 components: dim 2 [2], dim 1 [3, 1, 1, 1], dim 0 [1]."

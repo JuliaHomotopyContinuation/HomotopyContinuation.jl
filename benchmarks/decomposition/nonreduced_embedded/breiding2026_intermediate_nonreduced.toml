@@ -1,0 +1,49 @@
+name = "breiding2026_intermediate_nonreduced"
+category = "nonreduced_embedded"
+description = "Minimal equation-order failure test for u-regeneration: V((x-1)^2, x-1) is the reduced line x = 1 overall, but the first equation alone is non-reduced of multiplicity 2, breaking unsorted u-regeneration."
+tags = ["reduced", "nonreduced-intermediate", "u-regeneration-trap", "curve", "hcjl-nid-benchmark"]
+
+ambient_space = "affine"
+variables = ["x", "y"]
+parameters = []
+equations = [
+    "(x - 1)^2",
+    "x - 1 + 0*y",
+]
+
+[structure]
+n_vars = 2
+n_eqs = 2
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 1 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Reduced line x = 1 in C^2 (appears non-reduced if eq 1 is processed first without sorting/randomization)"
+
+[source]
+citation = "P. Breiding, Numerical Irreducible Decomposition in Julia, arXiv:2608.01966 (2026), Examples 5.2 & 5.4"
+url = "https://arxiv.org/abs/2608.01966"
+original_solver = "HomotopyContinuation.jl"
+section = "Examples 5.2 & 5.4"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (sorted = :randomized)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.94
+hcjl_nid_sorted = "randomized"
+notes = "HC.jl nid returns EMPTY [] with default sorted=true (descending degree puts (x-1)^2 first); recovers [1 => [1]] with sorted=:randomized or sorted=false."

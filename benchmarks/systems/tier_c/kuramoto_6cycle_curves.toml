@@ -1,0 +1,42 @@
+name = "kuramoto_6cycle_curves"
+tier = "C"
+description = "Homogeneous 6-cycle algebraic Kuramoto network rational Laurent system (Chen 2023, Sec. 6.2 & 6.4). Five rational Laurent equations in (x1..x5) (with x0 = 1) have exact BKK = 60 generic nonsingular torus roots; at the frustrated homogeneous target w = 0, k = (-1, 1, 1, 1, 1, 1), ten 1D positive-dimensional curves emerge alongside isolated and singular embedded points, causing 8 path failures in HC.jl 2.22.4."
+tags = [
+  "kuramoto", "laurent", "rational", "positive-dimensional",
+  "singular", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2304.08598",
+]
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = [
+  "w1", "w2", "w3", "w4", "w5", "k1", "k2", "k3",
+  "k4", "k5", "k6",
+]
+equations = [
+  "w1 - k1*(x1/1 - 1/x1) - k2*(x1/x2 - x2/x1)",
+  "w2 - k2*(x2/x1 - x1/x2) - k3*(x2/x3 - x3/x2)",
+  "w3 - k3*(x3/x2 - x2/x3) - k4*(x3/x4 - x4/x3)",
+  "w4 - k4*(x4/x3 - x3/x4) - k5*(x4/x5 - x5/x4)",
+  "w5 - k5*(x5/x4 - x4/x5) - k6*(x5/1 - 1/x5)",
+]
+target_parameters = [
+  "0.0", "0.0", "0.0", "0.0", "0.0", "-1.0",
+  "1.0", "1.0", "1.0", "1.0", "1.0",
+]
+
+[source]
+citation = "T. Chen, 'A Stratified Polyhedral Homotopy Method for Sampling Positive-Dimensional Zero Sets of Polynomial Systems', arXiv:2304.08598 (2023), Sec. 6.2 & 6.4."
+url = "https://arxiv.org/abs/2304.08598"
+
+[solutions]
+generic_nonsingular = 60
+count_source = "Chen 2023 Sec. 6.4: exact BKK = 60 generic torus roots (verified by monodromy)."
+target_endpoints = "16 isolated nonsingular equilibria (12 real) plus 44 paths landing on the ten emergent 1D curves and singular embedded points (resolved by Wndr.jl into 22 consistent clusters with 0 failures vs 20 failures in HC.jl 2.22.4)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 60 cached generic monodromy starts (batch6_starts.jls) targeting w=0, k=(-1,1,1,1,1,1). HC.jl 2.22.4: 16/16 certified (12 real), 22 sing, 20 FAILED in 0.006s (8t). Wndr.jl: 16/16 certified distinct (12 real, max||F||=3.85e-16), 44 sing in 22 consistent clusters (0 inconsistent, top mults [12, 12, 1, ...]), 0 fail in 0.018s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

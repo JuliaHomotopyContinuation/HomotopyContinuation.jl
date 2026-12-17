@@ -1,0 +1,39 @@
+name = "linear_pentapod_case3b_singdist"
+tier = "A"
+description = "Architecture singularity distance KKT optimization system (Case 3b, planar base) for a linear pentapod parallel manipulator from Kapilavai-Nawratil (arXiv:2312.09160 Section 3 Eq. 7-8 & Appendix Table 6, pp. 4, 13). Eleven KKT equations in 11 unknowns minimizing extrinsic distance to collinear base / cross-ratio-preserving singular pentapod designs. In Table 6, HomotopyContinuation.jl suffered 38 to 57 path failures across 5 ab-initio runs (even with extended_precision=true and min_step_size=1e-30), whereas Bertini had 0-1 failures, both finding 98 finite complex solutions (88 valid + 10 degenerate)."
+tags = ["robotics", "kinematics", "parallel-manipulator", "kkt", "hcjl-failure", "bertini", "paper-extracted", "arxiv:2312.09160"]
+variables = ["mu", "Lam", "Del", "lam", "del", "x1", "y1", "x2", "y2", "r1", "r2"]
+parameters = ["X1", "Y1", "X2", "Y2", "X3", "Y3", "X4", "Y4", "R1", "R2", "R3", "R4"]
+equations = [
+  "Del*lam - Del*lam*del - Lam*del + Lam*lam*del + Lam*Del*del - Lam*Del*lam",
+  "-2*y2*Y3 - 2*x2*X3 + 2*y1*Y3 + 2*y1*y2 - 2*y1^2 + 2*x1*X3 + 2*x1*x2 - 2*x1^2 + 2*Lam*y2^2 + 2*Lam*x2^2 - 4*Lam*y1*y2 + 2*Lam*y1^2 - 4*Lam*x1*x2 + 2*Lam*x1^2 - mu*del + mu*lam*del + mu*Del*del - mu*Del*lam",
+  "-2*y2*Y4 - 2*x2*X4 + 2*y1*Y4 + 2*y1*y2 - 2*y1^2 + 2*x1*X4 + 2*x1*x2 - 2*x1^2 + 2*Del*y2^2 + 2*Del*x2^2 - 4*Del*y1*y2 + 2*Del*y1^2 - 4*Del*x1*x2 + 2*Del*x1^2 + mu*lam - mu*lam*del + mu*Lam*del - mu*Lam*lam",
+  "-2*r2*R3 + 2*r1*R3 + 2*r1*r2 - 2*r1^2 + 2*lam*r2^2 - 4*lam*r1*r2 + 2*lam*r1^2 + mu*Del - mu*Del*del + mu*Lam*del - mu*Lam*Del",
+  "-2*r2*R4 + 2*r1*R4 + 2*r1*r2 - 2*r1^2 + 2*del*r2^2 - 4*del*r1*r2 + 2*del*r1^2 - mu*Del*lam - mu*Lam + mu*Lam*lam + mu*Lam*Del",
+  "-2*X4 - 2*X3 - 2*X1 + 6*x1 + 2*Del*X4 + 2*Del*x2 - 4*Del*x1 - 2*Del^2*x2 + 2*Del^2*x1 + 2*Lam*X3 + 2*Lam*x2 - 4*Lam*x1 - 2*Lam^2*x2 + 2*Lam^2*x1",
+  "-2*Y4 - 2*Y3 - 2*Y1 + 6*y1 + 2*Del*Y4 + 2*Del*y2 - 4*Del*y1 - 2*Del^2*y2 + 2*Del^2*y1 + 2*Lam*Y3 + 2*Lam*y2 - 4*Lam*y1 - 2*Lam^2*y2 + 2*Lam^2*y1",
+  "-2*X2 + 2*x2 - 2*Del*X4 + 2*Del*x1 + 2*Del^2*x2 - 2*Del^2*x1 - 2*Lam*X3 + 2*Lam*x1 + 2*Lam^2*x2 - 2*Lam^2*x1",
+  "-2*Y2 + 2*y2 - 2*Del*Y4 + 2*Del*y1 + 2*Del^2*y2 - 2*Del^2*y1 - 2*Lam*Y3 + 2*Lam*y1 + 2*Lam^2*y2 - 2*Lam^2*y1",
+  "-2*R4 - 2*R3 - 2*R1 + 6*r1 + 2*del*R4 + 2*del*r2 - 4*del*r1 - 2*del^2*r2 + 2*del^2*r1 + 2*lam*R3 + 2*lam*r2 - 4*lam*r1 - 2*lam^2*r2 + 2*lam^2*r1",
+  "-2*R2 + 2*r2 - 2*del*R4 + 2*del*r1 + 2*del^2*r2 - 2*del^2*r1 - 2*lam*R3 + 2*lam*r1 + 2*lam^2*r2 - 2*lam^2*r1",
+]
+target_parameters = ["0.0", "2.0", "-1.5", "2.25", "-3.0", "1.0", "-1.0", "0.0", "0.0", "1.0", "2.0", "3.0"]
+
+[source]
+citation = "A. Kapilavai, G. Nawratil, 'Architecture Singularity Distance Computations for Linear Pentapods', arXiv:2312.09160 (2023), Section 3 Case 3b Eqs. (7)-(8), Section 5.1, Appendix A Table 6 (p. 13)."
+url = "https://arxiv.org/abs/2312.09160"
+file = "arXiv:2312.09160 Section 3 Case 3b & Table 6"
+
+[solutions]
+generic_nonsingular = 98
+count_source = "arXiv:2312.09160 Table 1 & Table 6 (pp. 6, 13): 98 finite complex solutions (88 valid Case 3b solutions + 10 degenerate leg-coincidence solutions)."
+target_endpoints = "98 finite complex solutions at the Section 5.1 planar-base pentapod design (M1=(0,2), M2=(-3/2,9/4), M3=(-3,1), M4=(-1,0), m=(0,1,2,3))."
+expected_outcome = "All 98 finite solutions tracked cleanly without the 38-57 path failures reported for HC.jl polyhedral ab-initio solves."
+
+[parametrization]
+kind = "explicit"
+description = "12 anchor coordinates (X1..X4, Y1..Y4, R1..R4) of the planar base and linear platform; target_parameters is Section 5.1's benchmark pentapod."
+
+[verification]
+status = "verified"
+method = "Derived symbolically from exact Lagrangian L_3b (Eqs. 5-8). Live HC.jl 2.22.4 (generic polyhedral, 3,808 paths, 9.63s: 98 nonsing + 3,667 inf + 43 FAILED [34 max_extended_steps, 3 accuracy_limit, 6 step_size_too_small] — exact live repro of Table 6's 38-57 HC.jl failures; direct target polyhedral: 98 nonsing [42 real] + 18 failed; p0->target in 1.60s: 98/98 nonsing, 42 real, 0 failed). Live Wndr.jl (p0->target, 98 paths, 0.011s — 145x faster): 98/98 certified distinct regular (42 real), 0 failed."

@@ -1,0 +1,50 @@
+name = "log_adisc_5cube_horn_collision"
+tier = "C"
+description = "Genuine rational logarithmic critical-point system for the 5-cube {0,1}^5 binary independence model specialized onto the logarithmic A-discriminant Lambda_A = 0 via Horn uniformization (Goertz, Sturmfels, Telen 2026, Eq. (9), Thm. 3.2 & Cor. 8.2). Five rational equations nu_j/t_j + s*(df_z/dt_j)/f_z = 0 with 38 parameters have exact generic count 5! = 120 (Lambda_A has bidegree (2400, 480)). At the exact integer Horn target (f_z(1)=700 != 0, all nu_j > 0, off the principal A-determinant), two interior Lefschetz-thimble critical points collide cleanly into an exact isolated multiplicity-2 singularity at t* = (1,1,1,1,1) (118 regular + 1 mult-2 = 120)."
+tags = [
+  "logarithmic-discriminant", "lefschetz-thimble", "rational", "singular",
+  "multiplicity-2", "interior-collision", "parameter-homotopy", "paper-extracted",
+  "arxiv:2610.29204",
+]
+variables = ["t1", "t2", "t3", "t4", "t5"]
+parameters = [
+  "z0", "z1", "z2", "z3", "z4", "z5", "z6", "z7",
+  "z8", "z9", "z10", "z11", "z12", "z13", "z14", "z15",
+  "z16", "z17", "z18", "z19", "z20", "z21", "z22", "z23",
+  "z24", "z25", "z26", "z27", "z28", "z29", "z30", "z31",
+  "s", "nu1", "nu2", "nu3", "nu4", "nu5",
+]
+equations = [
+  "nu1/t1 + s*(z1 + z3*t2 + z5*t3 + z7*t2*t3 + z9*t4 + z11*t2*t4 + z13*t3*t4 + z15*t2*t3*t4 + z17*t5 + z19*t2*t5 + z21*t3*t5 + z23*t2*t3*t5 + z25*t4*t5 + z27*t2*t4*t5 + z29*t3*t4*t5 + z31*t2*t3*t4*t5)/(z0 + z1*t1 + z2*t2 + z3*t1*t2 + z4*t3 + z5*t1*t3 + z6*t2*t3 + z7*t1*t2*t3 + z8*t4 + z9*t1*t4 + z10*t2*t4 + z11*t1*t2*t4 + z12*t3*t4 + z13*t1*t3*t4 + z14*t2*t3*t4 + z15*t1*t2*t3*t4 + z16*t5 + z17*t1*t5 + z18*t2*t5 + z19*t1*t2*t5 + z20*t3*t5 + z21*t1*t3*t5 + z22*t2*t3*t5 + z23*t1*t2*t3*t5 + z24*t4*t5 + z25*t1*t4*t5 + z26*t2*t4*t5 + z27*t1*t2*t4*t5 + z28*t3*t4*t5 + z29*t1*t3*t4*t5 + z30*t2*t3*t4*t5 + z31*t1*t2*t3*t4*t5)",
+  "nu2/t2 + s*(z2 + z3*t1 + z6*t3 + z7*t1*t3 + z10*t4 + z11*t1*t4 + z14*t3*t4 + z15*t1*t3*t4 + z18*t5 + z19*t1*t5 + z22*t3*t5 + z23*t1*t3*t5 + z26*t4*t5 + z27*t1*t4*t5 + z30*t3*t4*t5 + z31*t1*t3*t4*t5)/(z0 + z1*t1 + z2*t2 + z3*t1*t2 + z4*t3 + z5*t1*t3 + z6*t2*t3 + z7*t1*t2*t3 + z8*t4 + z9*t1*t4 + z10*t2*t4 + z11*t1*t2*t4 + z12*t3*t4 + z13*t1*t3*t4 + z14*t2*t3*t4 + z15*t1*t2*t3*t4 + z16*t5 + z17*t1*t5 + z18*t2*t5 + z19*t1*t2*t5 + z20*t3*t5 + z21*t1*t3*t5 + z22*t2*t3*t5 + z23*t1*t2*t3*t5 + z24*t4*t5 + z25*t1*t4*t5 + z26*t2*t4*t5 + z27*t1*t2*t4*t5 + z28*t3*t4*t5 + z29*t1*t3*t4*t5 + z30*t2*t3*t4*t5 + z31*t1*t2*t3*t4*t5)",
+  "nu3/t3 + s*(z4 + z5*t1 + z6*t2 + z7*t1*t2 + z12*t4 + z13*t1*t4 + z14*t2*t4 + z15*t1*t2*t4 + z20*t5 + z21*t1*t5 + z22*t2*t5 + z23*t1*t2*t5 + z28*t4*t5 + z29*t1*t4*t5 + z30*t2*t4*t5 + z31*t1*t2*t4*t5)/(z0 + z1*t1 + z2*t2 + z3*t1*t2 + z4*t3 + z5*t1*t3 + z6*t2*t3 + z7*t1*t2*t3 + z8*t4 + z9*t1*t4 + z10*t2*t4 + z11*t1*t2*t4 + z12*t3*t4 + z13*t1*t3*t4 + z14*t2*t3*t4 + z15*t1*t2*t3*t4 + z16*t5 + z17*t1*t5 + z18*t2*t5 + z19*t1*t2*t5 + z20*t3*t5 + z21*t1*t3*t5 + z22*t2*t3*t5 + z23*t1*t2*t3*t5 + z24*t4*t5 + z25*t1*t4*t5 + z26*t2*t4*t5 + z27*t1*t2*t4*t5 + z28*t3*t4*t5 + z29*t1*t3*t4*t5 + z30*t2*t3*t4*t5 + z31*t1*t2*t3*t4*t5)",
+  "nu4/t4 + s*(z8 + z9*t1 + z10*t2 + z11*t1*t2 + z12*t3 + z13*t1*t3 + z14*t2*t3 + z15*t1*t2*t3 + z24*t5 + z25*t1*t5 + z26*t2*t5 + z27*t1*t2*t5 + z28*t3*t5 + z29*t1*t3*t5 + z30*t2*t3*t5 + z31*t1*t2*t3*t5)/(z0 + z1*t1 + z2*t2 + z3*t1*t2 + z4*t3 + z5*t1*t3 + z6*t2*t3 + z7*t1*t2*t3 + z8*t4 + z9*t1*t4 + z10*t2*t4 + z11*t1*t2*t4 + z12*t3*t4 + z13*t1*t3*t4 + z14*t2*t3*t4 + z15*t1*t2*t3*t4 + z16*t5 + z17*t1*t5 + z18*t2*t5 + z19*t1*t2*t5 + z20*t3*t5 + z21*t1*t3*t5 + z22*t2*t3*t5 + z23*t1*t2*t3*t5 + z24*t4*t5 + z25*t1*t4*t5 + z26*t2*t4*t5 + z27*t1*t2*t4*t5 + z28*t3*t4*t5 + z29*t1*t3*t4*t5 + z30*t2*t3*t4*t5 + z31*t1*t2*t3*t4*t5)",
+  "nu5/t5 + s*(z16 + z17*t1 + z18*t2 + z19*t1*t2 + z20*t3 + z21*t1*t3 + z22*t2*t3 + z23*t1*t2*t3 + z24*t4 + z25*t1*t4 + z26*t2*t4 + z27*t1*t2*t4 + z28*t3*t4 + z29*t1*t3*t4 + z30*t2*t3*t4 + z31*t1*t2*t3*t4)/(z0 + z1*t1 + z2*t2 + z3*t1*t2 + z4*t3 + z5*t1*t3 + z6*t2*t3 + z7*t1*t2*t3 + z8*t4 + z9*t1*t4 + z10*t2*t4 + z11*t1*t2*t4 + z12*t3*t4 + z13*t1*t3*t4 + z14*t2*t3*t4 + z15*t1*t2*t3*t4 + z16*t5 + z17*t1*t5 + z18*t2*t5 + z19*t1*t2*t5 + z20*t3*t5 + z21*t1*t3*t5 + z22*t2*t3*t5 + z23*t1*t2*t3*t5 + z24*t4*t5 + z25*t1*t4*t5 + z26*t2*t4*t5 + z27*t1*t2*t4*t5 + z28*t3*t4*t5 + z29*t1*t3*t4*t5 + z30*t2*t3*t4*t5 + z31*t1*t2*t3*t4*t5)",
+]
+target_parameters = [
+  "1920", "-360", "-390", "60", "-210", "-40",
+  "40", "15", "-330", "60", "40", "15",
+  "-20", "30", "15", "-12", "-300", "40",
+  "20", "-15", "40", "15", "-15", "24",
+  "20", "-15", "30", "12", "-15", "24",
+  "12", "-10", "700", "157", "159", "107",
+  "144", "133",
+]
+
+[source]
+citation = "Goertz, Sturmfels, Telen (2026), The Logarithmic A-Discriminant, arXiv:2610.29204, Eq. (9), Thm. 3.2 & Cor. 8.2"
+url = "https://arxiv.org/abs/2610.29204"
+
+[solutions]
+generic_nonsingular = 120
+count_source = "Exact 5-cube normalized volume 5! = 120 (Goertz, Sturmfels, Telen 2026, Cor. 8.2); verified by HC.jl monodromy."
+target_endpoints = "118 finite regular critical points + 1 exact isolated interior multiplicity-2 collision at (1,1,1,1,1) (0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=120, 8 threads) in HC.jl 2.22.4 (0.011s: reg=118, cert=118, real_cert=50, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.007s, 0.62x HC: reg=118, cert=118/118 [dist=118, real=50], sing=2 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.6x faster than HC.jl (0.007s vs 0.011s) on genuine rational 5-cube log A-discriminant: exact 118/118 certified (50 real) + 1 consistent mult-2 collision [2=>1] at (1,1,1,1,1)."
+hc_version = "2.22.4"
+date = "2026-12-09"

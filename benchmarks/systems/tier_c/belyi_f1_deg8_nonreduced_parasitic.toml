@@ -1,0 +1,47 @@
+name = "belyi_f1_deg8_nonreduced_parasitic"
+tier = "C"
+description = "Coefficient-matching system for the obstructed degree-8 Belyi Galois orbit F1 (P^3 U + Q^3 V = x^4). At exact integer target c4=1 (all other c=0), 82 generic roots split across 4 isolated proper Belyi roots, a non-reduced corank-2/3 1D parasitic curve (p0=q0=0 common-factor cancellation), and pole blowups to infinity."
+tags = [
+  "belyi-functions", "number-theory", "non-reduced", "positive-dimensional", "divergence-to-infinity",
+]
+variables = [
+  "p0", "q1", "q0", "u2", "u1", "u0", "v2", "v1",
+  "v0",
+]
+parameters = [
+  "c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7",
+  "c8",
+]
+equations = [
+  "p0^3*u0 + q0^3*v0 - c0",
+  "p0^3*u1 + q0^3*v1 + 3*q0^2*q1*v0 + 3*p0^2*u0 - c1",
+  "p0^3*u2 + q0^3*v2 + 3*q0^2*q1*v1 + 3*q0*q1^2*v0 + 3*p0^2*u0 + 3*p0^2*u1 + 3*q0^2*v0 + 3*p0*u0 - c2",
+  "3*q0^2*q1*v2 + 3*q0*q1^2*v1 + q1^3*v0 + 3*p0^2*u1 + 3*p0^2*u2 + 3*q0^2*v1 + 6*q0*q1*v0 + 6*p0*u0 + 3*p0*u1 + u0 - c3",
+  "3*q0*q1^2*v2 + q1^3*v1 + 3*p0^2*u2 + 3*q0^2*v2 + 6*q0*q1*v1 + 3*q1^2*v0 + 3*p0*u0 + 6*p0*u1 + 3*p0*u2 + 3*q0*v0 + 3*u0 + u1 - c4",
+  "q1^3*v2 + 6*q0*q1*v2 + 3*q1^2*v1 + 3*p0*u1 + 6*p0*u2 + 3*q0*v1 + 3*q1*v0 + 3*u0 + 3*u1 + u2 - c5",
+  "3*q1^2*v2 + 3*p0*u2 + 3*q0*v2 + 3*q1*v1 + u0 + 3*u1 + 3*u2 + v0 - c6",
+  "3*q1*v2 + u1 + 3*u2 + v1 - c7",
+  "u2 + v2 - c8",
+]
+target_parameters = [
+  "0", "0", "0", "0", "1", "0", "0", "0",
+  "0",
+]
+
+[source]
+citation = "M. van Hoeij & R. Vidunas, Algorithms and differential relations for Belyi functions, arXiv:1305.7218 (2013), Sec. 2.4 & 3.4; also arXiv:1212.3803 Table 2."
+url = "https://arxiv.org/abs/1305.7218"
+
+[solutions]
+generic_nonsingular = 82
+count_source = "Verified via HC.jl polyhedral solve at generic complex c (82 nonsingular roots)."
+target_endpoints = "4 isolated proper Belyi roots (2 real) + 18 paths collapsing into the embedded q1=0 point (0,0,0,-3,1,0,3,8,6) (rk=6/9, windings 3 & 12) on the 1D non-reduced parasitic curve p0=q0=0 + 60 infinity divergences; HC.jl 2.22.4 fails 12/82 paths."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=82) in HC.jl 2.22.4 (t=0.0073s, reg=4, cert=4, real=2, sing=1, inf=60, fail=12) and Wndr.jl (t=0.363s, reg=4, cert=4/4, real=2, sing=18[cl=1,iso=1,non=0,unk=0,inc=0], inf=60, fail=0, max|F|=1.59e-14). Tracking win over HC.jl 2.22.4 (which fails 12/82 paths): Wndr.jl certifies all 4/4 proper Belyi roots (2 real), catches all 60/60 infinities, and resolves all 18 singular paths into [18 => 1] at (0,0,0,-3,1,0,3,8,6) (0 fail). WNDR ISSUE: falsely flags c.isolated = true (iso=1) even though the exact 1D non-reduced parasitic curve p0=q0=0 passes through q1=0 (|F|=1.24e-15 at q1=1e-3, rk=7/9 along curve), and warm runtime is 0.108s (14.8x HC's 0.0073s). ROOT CAUSE (src/deflation.jl:473-486, 718): _probe_embedded_positive_dim! probe #4 snaps onto the 1D curve (res=9.15e-14, dist=5.28e-4), but _passes_euler_residual rejects it (eul=false) because |u[i]| > 1e-9 * jr * dist on rows whose gradient vanishes to order 3 along the non-reduced curve."
+hc_version = "2.22.4"
+date = "2026-12-10"

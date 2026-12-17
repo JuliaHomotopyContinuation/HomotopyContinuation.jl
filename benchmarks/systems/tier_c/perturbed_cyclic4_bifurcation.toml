@@ -1,0 +1,36 @@
+name = "perturbed_cyclic4_bifurcation"
+tier = "C"
+description = "Perturbed cyclic-4 bifurcation and embedded ultrasingular benchmark from Z. Zeng (arXiv:2101.09180, Examples 8.2 & 9.1, pp. 23 & 30). For generic parameter t != 1 (including empirical perturbation t = 0.9999), the 4x4 system has 16 isolated nonsingular solutions. At t = 1 (exact cyclic-4), all 16 branches collapse onto two 1-dimensional curves {x1 = -x3, x2 = -x4, x3*x4 = +-1} containing 8 embedded ultrasingular points (+-1,+-1,+-1,+-1) and (+-i,+-i,+-i,+-i) where Jacobian rank drops from 3 to 2. Crucially, standard iterated deflation achieves full column rank (d == 0) at these 8 embedded points, tricking naive deflation solvers into falsely marking them as isolated = true!"
+tags = ["endgame", "nonisolated", "embedded-ultrasingular", "bifurcation", "deflation", "positive-dimensional", "paper-extracted", "arxiv:2101.09180"]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["t"]
+equations = [
+  "x1 + x2 + x3 + x4",
+  "t*x1*x2 + x2*x3 + x3*x4 + x4*x1",
+  "x1*x2*x3 + x2*x3*x4 + x3*x4*x1 + x4*x1*x2",
+  "x1*x2*x3*x4 - 1",
+]
+example_parameters = ["0.9999"]
+target_parameters = ["1.0"]
+
+[source]
+citation = "Z. Zeng, 'A Newton's Iteration Converges Quadratically to Nonisolated Solutions Too', Math. Comp. / arXiv:2101.09180 (2021), Example 8.2 Eq. (8.2) (p. 23) & Example 9.1 (p. 30)."
+url = "https://arxiv.org/abs/2101.09180"
+file = "arXiv:2101.09180 Example 8.2 Eq. (8.2) p. 23"
+
+[solutions]
+generic_nonsingular = 16
+count_source = "Mixed volume and direct solve at generic t != 1 give 16 nonsingular solutions (Section 8.1 p. 23)."
+target_endpoints = "At t = 1.0: two 1D curves {x1=-x3, x2=-x4, x3*x4=+-1} (semiregular rank 3) plus 8 embedded ultrasingular points (rank 2, all 16 paths collapse onto positive-dim components). At t = 0.9999: 16 ill-conditioned isolated roots."
+expected_outcome = "At t = 1.0: no false regular or false isolated=true verdicts on the embedded ultrasingular points; at t = 0.9999: all 16 isolated solutions."
+
+[parametrization]
+kind = "explicit"
+description = "Single homotopy/perturbation parameter t on the x1*x2 term of cyclic-4 (generic t != 1 -> 16 isolated roots; t = 1 -> positive-dim bifurcation)."
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4: generic polyhedral gives 16 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> t=1 gives 8 singular endpoints (4 real, 0 failed), while direct total-degree at t=1 fails 1/24 path (:terminated_max_extended_steps). Wndr.jl (p0 -> t=1): 16 paths collapse cleanly into 8 consistent singular clusters (each mult=2, winding=2) at the 8 ultrasingular points (+-1,+-1,+-1,+-1) and (+-i,+-i,+-i,+-i), 0 failed (0.59s)."
+hc_version = "2.22.4"
+verified_count = 16
+date = "2026-12-09"

@@ -1,0 +1,57 @@
+name = "randomized_twisted_cubic_cone"
+category = "surfaces_curves"
+description = "Randomized 2-equation complete intersection of the 3 quadrics defining the affine cone over the twisted cubic in C^4: decomposes into the degree-3 cone and a residual linear 2-plane."
+tags = ["easy", "reduced", "surface", "reducible", "randomization", "complete-intersection", "twisted-cubic"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "x2^2 - x3*x1 + 2*(x2*x4 - x3^2)",
+    "x2*x3 - x4*x1 - 3*(x2*x4 - x3^2)",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 2
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 4 }
+components_by_dim = { "2" = 2 }
+
+[[components]]
+dim = 2
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Affine cone over the twisted cubic curve (s^3, s^2*t, s*t^2, t^3)"
+
+[[components]]
+dim = 2
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Residual linear 2-plane 3*x1 + 7*x2 - 4*x4 = 0, x1 - 7*x3 - 6*x4 = 0"
+
+[source]
+citation = "E. Dufresne, P. B. Edwards, H. A. Harrington, J. D. Hauenstein, Sampling real algebraic varieties for topological data analysis, arXiv:1802.07716 (2018), Example 3.1"
+url = "https://arxiv.org/abs/1802.07716"
+original_solver = "Bertini"
+section = "Section 3, Example 3.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 9.42
+notes = "Homogeneous system; HC.jl nid reports projective dim 1, degs [3, 1] (affine cone dim 2, degs [3, 1])."

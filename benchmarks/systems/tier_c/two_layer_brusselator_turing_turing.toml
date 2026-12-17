@@ -1,0 +1,33 @@
+name = "two_layer_brusselator_turing_turing"
+tier = "C"
+description = "Coupled two-layer Brusselator codimension-2 Turing-Turing bifurcation system (4 variables, 24 generic roots): specializing to decoupled layers alpha=beta=0, K2=0.25 yields 8 exact dyadic real regular roots + 4 simultaneous isolated real corank-2 multiplicity-4 roots (HC.jl fails 12/24; alt alpha=8, beta=1 sends 16/24 paths to infinity)."
+tags = ["singularity", "corank_2", "multiplicity_4", "bifurcation", "reaction_diffusion"]
+variables = ["DU1", "DV1", "DU2", "DV2"]
+parameters = ["alpha", "beta", "K2", "r1", "rq"]
+equations = [
+  "alpha*(81*beta + beta^2*alpha - (-9 - DV1 - beta - r1)*(-9 - DV2 - beta - r1)*alpha) + (8 - DU1 - alpha - r1)*(-beta^2*(8 - DU2 - alpha - r1) + (-9 - DV1 - beta - r1)*(81 + (-9 - DV2 - beta - r1)*(8 - DU2 - alpha - r1))) - 9*(-9*beta*alpha - 9*(81 + (-9 - DV2 - beta - r1)*(8 - DU2 - alpha - r1)))",
+  "-DU1*(-beta^2*(8 - DU2 - alpha - r1) + (-9 - DV1 - beta - r1)*(81 + (-9 - DV2 - beta - r1)*(8 - DU2 - alpha - r1))) - 81*DU2*(-9 - DV2 - beta - r1) - 81*DV2*(8 - DU2 - alpha - r1) + (DV1*(-9 - DV2 - beta - r1)*alpha + DV2*(-9 - DV1 - beta - r1)*alpha)*alpha + (8 - DU1 - alpha - r1)*(DU2*beta^2 - DV1*(81 + (-9 - DV2 - beta - r1)*(8 - DU2 - alpha - r1)) + (-9 - DV1 - beta - r1)*(-DU2*(-9 - DV2 - beta - r1) - DV2*(8 - DU2 - alpha - r1)))",
+  "alpha*(81*beta + beta^2*alpha - alpha*(-9 - beta - rq - K2*DV2)*(-9 - beta - rq - K2*DV1)) + (-beta^2*(8 - alpha - rq - K2*DU2) + (-9 - beta - rq - K2*DV1)*(81 + (-9 - beta - rq - K2*DV2)*(8 - alpha - rq - K2*DU2)))*(8 - alpha - rq - K2*DU1) - 9*(-9*beta*alpha - 9*(81 + (-9 - beta - rq - K2*DV2)*(8 - alpha - rq - K2*DU2)))",
+  "-DU1*(-beta^2*(8 - alpha - rq - K2*DU2) + (-9 - beta - rq - K2*DV1)*(81 + (-9 - beta - rq - K2*DV2)*(8 - alpha - rq - K2*DU2))) - 81*DU2*(-9 - beta - rq - K2*DV2) - 81*DV2*(8 - alpha - rq - K2*DU2) + (DV1*alpha*(-9 - beta - rq - K2*DV2) + DV2*alpha*(-9 - beta - rq - K2*DV1))*alpha + (DU2*beta^2 - DV1*(81 + (-9 - beta - rq - K2*DV2)*(8 - alpha - rq - K2*DU2)) + (-9 - beta - rq - K2*DV1)*(-DU2*(-9 - beta - rq - K2*DV2) - DV2*(8 - alpha - rq - K2*DU2)))*(8 - alpha - rq - K2*DU1)",
+]
+example_parameters = ["1", "1", "0.25", "0", "0"]
+target_parameters = ["0", "0", "0.25", "0", "0"]
+alternative_target_parameters = ["8", "1", "0.25", "0", "0"]
+
+[source]
+citation = "J. Castelino, A. M. Rucklidge, A. R. Champneys, C. Venkataraman, Complex patterns in a two-layer Brusselator model, arXiv:2001.11730 (2020), Sec. 5 Eqs. (11)-(15) & Fig. 4."
+url = "https://arxiv.org/abs/2001.11730"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Sec. 5 p. 13 exact Bertini generic count 24."
+target_endpoints = "8 exact dyadic real regular roots + 4 isolated real corank-2 mult-4 roots; 0 at infinity (alt alpha=8,beta=1: 8 reg + 16 inf)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.003s: reg=8, cert=8, real_cert=8, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.008s, 2.54x HC: reg=8, cert=8/8 [dist=8, real=8], sing=16 [clusters=4, iso=4, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl certifies all 8/8 real regular roots and resolves ALL 4/4 simultaneous isolated real corank-2 mult-4 clusters [4 => 4] (iso=4/4, consistent=true, 0 fail) in 0.008s."
+hc_version = "2.22.4"
+date = "2026-12-09"

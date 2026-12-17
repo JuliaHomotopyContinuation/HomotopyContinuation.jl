@@ -1,0 +1,33 @@
+name = "beltran_leykin_tropical_multiscale"
+tier = "C"
+description = "Extreme tropical multiscale stress test inspired by Beltran-Leykin Sec. 9.1 condition-length and path-swapping families. At target (1e-6, 1e-10, 1e-8), all 12 roots remain finite and nonsingular yet split across 12 orders of magnitude: 6 roots in 3 near-singular pairs (sep = 2.95e-5, cond ~ 2.4e5), 4 false-infinity traps at |x| ~ (1e6, 1e3, 1e3) (cond = 1.0e8), and 2 extreme intra-root multiscale roots at |x| ~ (1e6, 1e-2, 2e-6) (cond = 5.0e7)."
+tags = [
+  "multiscale", "tropical", "ill_conditioned", "near_singular", "false_infinity",
+  "small",
+]
+variables = ["x1", "x2", "x3"]
+parameters = ["e1", "e2", "e3"]
+equations = [
+  "e1*x1^2 - x1 + 1 + e3*x2*x3",
+  "(x2 - x3)^2 - e2*(x1 + x2 + 1)",
+  "x3^3 - x1*x3 + x2 - 2",
+]
+target_parameters = ["1e-6", "1e-10", "1e-8"]
+
+[source]
+citation = "C. Beltran and A. Leykin, Robust Certified Numerical Homotopy Tracking, arXiv:1105.5992 (2011), Sec. 9.1 & Figs. 1-2"
+url = "https://arxiv.org/abs/1105.5992"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact Bezout bound 2 * 2 * 3 = 12 (all 12 finite nonsingular, verified by polyhedral solve)"
+target_endpoints = "12 regular finite (8 real): 6 in 3 near-singular pairs (sep 2.95e-5) + 4 false-infinity traps at |x1|~1e6 (cond 1e8) + 2 12-decade multiscale roots at (1e6, 1e-2, 2e-6) (cond 5e7)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.001s: reg=12, cert=12, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.396s, 405.81x HC: reg=8, cert=8/8 [dist=8, real=4], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=4, conf=0, uns=0). WNDR ISSUE (4/12 certified regular finite roots FAILED & 405x slowdown: 0.405s vs HC's 0.001s!): Wndr certifies 8/12 roots (4 real) but fails ALL 4 real false-infinity trap roots at |x|=(1e6, +-1e3, +-1e3) (cond=1e8) with :step_size_too_small at t=0.035-0.042, retrying the identical torn path twice. ROOT CAUSE: default tearing eliminates x2 = 2 + x1*x3 - x3^3 from eq 3 and substitutes this O(1e9)-O(1e9) cancellation into (x2 - x3)^2, destroying conditioning with no untorn fallback on failure. ABLATION: solve(...; tearing=:none) recovers ALL 12/12 certified regular roots (8 real, 0 fail) in 0.010s (40x faster)."
+hc_version = "2.22.4"
+date = "2026-12-10"

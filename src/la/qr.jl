@@ -1,0 +1,292 @@
+"""
+    SplitQR(m, n; equilibrate = true)
+
+Workspace for the Householder QR factorization of a complex `m × n` (`m ≥ n`) matrix
+with power-of-2 row equilibration (`D_r A = Q R`). Real and imaginary parts are stored
+as separate `Float64` matrices so inner dot-product and rank-2 reflector update loops
+vectorize cleanly over rows.
+"""
+struct SplitQR
+    m::Int
+    n::Int
+    equilibrate::Bool
+    re::Matrix{Float64}
+    im::Matrix{Float64}
+    τr::Vector{Float64}
+    τi::Vector{Float64}
+    invd::Vector{Float64}
+    br::Vector{Float64}
+    bi::Vector{Float64}
+    row_scale::Vector{Float64}
+    orth_res::Base.RefValue{Float64}
+    nonsingular::Base.RefValue{Bool}
+end
+
+function SplitQR(m::Integer, n::Integer; equilibrate::Bool = true)
+    mi, ni = Int(m), Int(n)
+    mi >= ni >= 0 || throw(ArgumentError("SplitQR requires m >= n >= 0, got ($mi, $ni)"))
+    SplitQR(
+        mi, ni, equilibrate,
+        zeros(mi, ni), zeros(mi, ni),
+        zeros(ni), zeros(ni), zeros(ni),
+        zeros(mi), zeros(mi),
+        ones(mi), Ref(0.0), Ref(false),
+    )
+end
+
+Base.size(F::SplitQR) = (F.m, F.n)
+LinearAlgebra.issuccess(F::SplitQR) = F.nonsingular[]
+@inline orth_residual(F::SplitQR) = F.orth_res[]
+@inline orth_residual(::Any) = 0.0
+
+# Shared scalar Householder reflector algebra (used by SplitQR and BatchQR).
+@inline function _householder_step_f64(ar::Float64, ai::Float64, ν::Float64)
+    β = -copysign(ν, ar)
+    v1r = ar - β
+    v1i = ai
+    v1a = muladd(v1r, v1r, v1i * v1i)
+    iv1r = v1r / v1a
+    iv1i = -v1i / v1a
+    inv_β = 1.0 / β
+    (β, iv1r, iv1i, (β - ar) * inv_β, ai * inv_β, inv_β)
+end
+
+@inline function _qr_apply_vec!(R, I, br, bi, k::Int, m::Int, tk_r::Float64, tk_i::Float64)
+    @inbounds begin
+        sr, si = br[k], bi[k]
+        @simd ivdep for i = (k + 1):m
+            ur, ui = R[i, k], I[i, k]
+            vr, vi = br[i], bi[i]
+            sr = muladd(ur, vr, muladd( ui, vi, sr))
+            si = muladd(ur, vi, muladd(-ui, vr, si))
+        end
+        wr = muladd(tk_r, sr, -tk_i * si)
+        wi = muladd(tk_r, si,  tk_i * sr)
+        br[k] -= wr
+        bi[k] -= wi
+        @simd ivdep for i = (k + 1):m
+            ur, ui = R[i, k], I[i, k]
+            br[i] = muladd(-ur, wr, muladd( ui, wi, br[i]))
+            bi[i] = muladd(-ur, wi, muladd(-ui, wr, bi[i]))
+        end
+    end
+end
+
+function _unpack_and_equilibrate_qr!(F::SplitQR, A::AbstractMatrix{<:Complex})
+    m, n = F.m, F.n
+    R, I, rs = F.re, F.im, F.row_scale
+    @inbounds for j = 1:n, i = 1:m
+        a = A[i, j]
+        R[i, j] = real(a)
+        I[i, j] = imag(a)
+    end
+    if !F.equilibrate || m == 0 || n == 0
+        fill!(rs, 1.0)
+        return F
+    end
+    @inbounds for i = 1:m
+        rm = 0.0
+        for j = 1:n
+            v = max(abs(R[i, j]), abs(I[i, j]))
+            v > rm && (rm = v)
+        end
+        if isfinite(rm) && rm > 0.0
+            sh = clamp(-exponent(rm), -950, 950)
+            rs[i] = ldexp(1.0, sh)
+            for j = 1:n
+                R[i, j] = ldexp(R[i, j], sh)
+                I[i, j] = ldexp(I[i, j], sh)
+            end
+        else
+            rs[i] = 1.0
+        end
+    end
+    F
+end
+
+@noinline function _qr_reflector_safe!(R, I, τr, τi, invd, k::Int, m::Int)
+    @inbounds begin
+        mmax = 0.0
+        for i = k:m
+            v = max(abs(R[i, k]), abs(I[i, k]))
+            if !isfinite(v)
+                τr[k] = 0.0; τi[k] = 0.0; invd[k] = 0.0
+                return false
+            end
+            v > mmax && (mmax = v)
+        end
+        if mmax == 0.0
+            τr[k] = 0.0; τi[k] = 0.0; invd[k] = 0.0
+            return false
+        end
+        sh = -exponent(mmax)
+        s = 0.0
+        for i = k:m
+            rr = ldexp(R[i, k], sh)
+            ii = ldexp(I[i, k], sh)
+            s = muladd(rr, rr, muladd(ii, ii, s))
+        end
+        β_s, iv1r, iv1i, tr, ti, inv_β_s =
+            _householder_step_f64(ldexp(R[k, k], sh), ldexp(I[k, k], sh), sqrt(s))
+        for i = (k + 1):m
+            rr = ldexp(R[i, k], sh)
+            ii = ldexp(I[i, k], sh)
+            R[i, k] = muladd(rr, iv1r, -ii * iv1i)
+            I[i, k] = muladd(rr, iv1i,  ii * iv1r)
+        end
+        β = ldexp(β_s, -sh)
+        inv_β = ldexp(inv_β_s, sh)
+        if !isfinite(β) || !isfinite(inv_β)
+            τr[k] = 0.0; τi[k] = 0.0; invd[k] = 0.0
+            return false
+        end
+        R[k, k] = β; I[k, k] = 0.0
+        τr[k] = tr; τi[k] = ti; invd[k] = inv_β
+    end
+    true
+end
+
+function factorize!(F::SplitQR, A::AbstractMatrix{<:Complex})
+    m, n = F.m, F.n
+    size(A) == (m, n) || _la_dimension_error("expected a ", m, " × ", n, " matrix, got ", size(A))
+    n == 0 && (F.nonsingular[] = true; F.orth_res[] = 0.0; return F)
+    _unpack_and_equilibrate_qr!(F, A)
+    _factorize_split_qr_inplace!(F)
+end
+
+function _factorize_split_qr_inplace!(F::SplitQR)
+    m, n = F.m, F.n
+    R, I = F.re, F.im
+    τr, τi, invd = F.τr, F.τi, F.invd
+    nonsingular = true
+    @inbounds for k = 1:n
+        s = 0.0
+        @simd ivdep for i = k:m
+            rr = R[i, k]; ii = I[i, k]
+            s = muladd(rr, rr, muladd(ii, ii, s))
+        end
+        if 1e-290 < s < 1e290
+            β, iv1r, iv1i, tr, ti, inv_β = _householder_step_f64(R[k, k], I[k, k], sqrt(s))
+            @simd ivdep for i = (k + 1):m
+                rr, ii = R[i, k], I[i, k]
+                R[i, k] = muladd(rr, iv1r, -ii * iv1i)
+                I[i, k] = muladd(rr, iv1i,  ii * iv1r)
+            end
+            R[k, k] = β; I[k, k] = 0.0
+            τr[k] = tr; τi[k] = ti; invd[k] = inv_β
+        else
+            if !_qr_reflector_safe!(R, I, τr, τi, invd, k, m)
+                nonsingular = false
+                continue
+            end
+        end
+
+        tk_r, tk_i = τr[k], τi[k]
+        j = k + 1
+        while j + 1 <= n
+            s1r, s1i = R[k, j],     I[k, j]
+            s2r, s2i = R[k, j + 1], I[k, j + 1]
+            @simd ivdep for i = (k + 1):m
+                ur, ui = R[i, k], I[i, k]
+                a1r, a1i = R[i, j],     I[i, j]
+                a2r, a2i = R[i, j + 1], I[i, j + 1]
+                s1r = muladd(ur, a1r, muladd( ui, a1i, s1r))
+                s1i = muladd(ur, a1i, muladd(-ui, a1r, s1i))
+                s2r = muladd(ur, a2r, muladd( ui, a2i, s2r))
+                s2i = muladd(ur, a2i, muladd(-ui, a2r, s2i))
+            end
+            w1r = muladd(tk_r, s1r, -tk_i * s1i); w1i = muladd(tk_r, s1i, tk_i * s1r)
+            w2r = muladd(tk_r, s2r, -tk_i * s2i); w2i = muladd(tk_r, s2i, tk_i * s2r)
+            R[k, j]     -= w1r; I[k, j]     -= w1i
+            R[k, j + 1] -= w2r; I[k, j + 1] -= w2i
+            @simd ivdep for i = (k + 1):m
+                ur, ui = R[i, k], I[i, k]
+                R[i, j]     = muladd(-ur, w1r, muladd( ui, w1i, R[i, j]))
+                I[i, j]     = muladd(-ur, w1i, muladd(-ui, w1r, I[i, j]))
+                R[i, j + 1] = muladd(-ur, w2r, muladd( ui, w2i, R[i, j + 1]))
+                I[i, j + 1] = muladd(-ur, w2i, muladd(-ui, w2r, I[i, j + 1]))
+            end
+            j += 2
+        end
+        if j == n
+            _qr_apply_vec!(R, I, view(R, :, j), view(I, :, j), k, m, tk_r, tk_i)
+        end
+    end
+    F.nonsingular[] = nonsingular
+    F.orth_res[] = 0.0
+    F
+end
+
+function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SplitQR, b::AbstractVector)
+    m, n = F.m, F.n
+    length(b) == m || _la_dimension_error("expected RHS of length ", m, ", got ", length(b))
+    length(x) == n || _la_dimension_error("expected output of length ", n, ", got ", length(x))
+    R, I = F.re, F.im
+    τr, τi, invd = F.τr, F.τi, F.invd
+    br, bi, rs = F.br, F.bi, F.row_scale
+    @inbounds begin
+        for i = 1:m
+            sc = rs[i]
+            bi_val = b[i]
+            br[i] = sc * real(bi_val)
+            bi[i] = sc * imag(bi_val)
+        end
+        for k = 1:n
+            _qr_apply_vec!(R, I, br, bi, k, m, τr[k], τi[k])
+        end
+        ores = 0.0
+        for i = (n + 1):m
+            v = hypot(br[i], bi[i])
+            v > ores && (ores = v)
+        end
+        F.orth_res[] = ores
+        for j = n:-1:1
+            id = invd[j]
+            yr = br[j] * id; yi = bi[j] * id
+            br[j] = yr; bi[j] = yi
+            @simd ivdep for i = 1:(j - 1)
+                ur, ui = R[i, j], I[i, j]
+                br[i] = muladd(-ur, yr, muladd( ui, yi, br[i]))
+                bi[i] = muladd(-ur, yi, muladd(-ui, yr, bi[i]))
+            end
+        end
+        for i = 1:n
+            x[i] = complex(br[i], bi[i])
+        end
+    end
+    x
+end
+
+function ldiv_adjoint!(y::AbstractVector{<:Complex}, F::SplitQR, ξ::AbstractVector)
+    m, n = F.m, F.n
+    length(ξ) == n || _la_dimension_error("expected input of length ", n, ", got ", length(ξ))
+    length(y) == m || _la_dimension_error("expected output of length ", m, ", got ", length(y))
+    R, I = F.re, F.im
+    τr, τi, invd = F.τr, F.τi, F.invd
+    br, bi, rs = F.br, F.bi, F.row_scale
+    @inbounds begin
+        for j = 1:n
+            v = ξ[j]
+            sr, si = real(v), imag(v)
+            for k = 1:(j - 1)
+                ur, ui = R[k, j], I[k, j]
+                zr, zi = br[k], bi[k]
+                sr = muladd(-ur, zr, muladd(-ui, zi, sr))
+                si = muladd(-ur, zi, muladd( ui, zr, si))
+            end
+            id = invd[j]
+            br[j] = sr * id; bi[j] = si * id
+        end
+        for i = (n + 1):m
+            br[i] = 0.0; bi[i] = 0.0
+        end
+        for k = n:-1:1
+            _qr_apply_vec!(R, I, br, bi, k, m, τr[k], -τi[k])
+        end
+        for i = 1:m
+            sc = rs[i]
+            y[i] = complex(sc * br[i], sc * bi[i])
+        end
+    end
+    y
+end

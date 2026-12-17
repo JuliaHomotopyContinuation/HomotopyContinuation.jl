@@ -1,0 +1,48 @@
+name = "rank1_kuramoto_n10_equidistant"
+tier = "C"
+description = "Rank-one coupled Kuramoto oscillator equilibrium equations for n = 10 oscillators with uniform coupling k_i = sqrt(1.5) and reference phase theta_10 = 0 (arXiv:1705.06568, Coss-Hauenstein-Hong-Molzahn 2017, Eq. (4) & Table 1, pp. 3, 16, 19). Eighteen sparse quadratic equations in (s1..s9, c1..c9) with generic complex root count 2^10 - 2 = 1022. At the paper's symmetric equidistant frequencies w_mu = -1 + (2*mu-1)/10 (where Macaulay2 took 10,784s and Bertini regeneration 486s), 46 solutions vanish at isotropic infinity (zero partial-frequency sums, Ex. 4.5), leaving 976 complex roots (4 real) and causing 39 live path failures in HC.jl 2.22.4."
+tags = ["kuramoto", "coupled-oscillators", "power-flow", "at-infinity", "symmetry", "hcjl-failure", "bertini", "paper-extracted", "arxiv:1705.06568"]
+variables = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]
+parameters = ["w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8", "w9"]
+equations = [
+  "w1 - (3/20)*(s1*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c1*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w2 - (3/20)*(s2*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c2*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w3 - (3/20)*(s3*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c3*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w4 - (3/20)*(s4*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c4*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w5 - (3/20)*(s5*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c5*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w6 - (3/20)*(s6*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c6*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w7 - (3/20)*(s7*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c7*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w8 - (3/20)*(s8*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c8*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "w9 - (3/20)*(s9*(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + 1) - c9*(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9))",
+  "s1^2 + c1^2 - 1",
+  "s2^2 + c2^2 - 1",
+  "s3^2 + c3^2 - 1",
+  "s4^2 + c4^2 - 1",
+  "s5^2 + c5^2 - 1",
+  "s6^2 + c6^2 - 1",
+  "s7^2 + c7^2 - 1",
+  "s8^2 + c8^2 - 1",
+  "s9^2 + c9^2 - 1",
+]
+target_parameters = ["-0.9", "-0.7", "-0.5", "-0.3", "-0.1", "0.1", "0.3", "0.5", "0.7"]
+
+[source]
+citation = "O. Coss, J. D. Hauenstein, H. Hong, D. K. Molzahn, 'Locating and counting equilibria of the Kuramoto model with rank one coupling', arXiv:1705.06568 (2017), Eq. (4), Table 1 & Example 4.5 (pp. 3, 16, 19)."
+url = "https://arxiv.org/abs/1705.06568"
+file = "arXiv:1705.06568 Eq. (4) & Table 1 (n=10) pp. 3, 16"
+
+[solutions]
+generic_nonsingular = 1022
+count_source = "Corollary 4.4 of arXiv:1705.06568 (generic root count 2^n - 2 = 1022 for n = 10); verified by HC.jl 2.22.4 monodromy."
+target_endpoints = "976 finite nonsingular complex solutions (4 real) matching Table 1, plus 46 paths escaping to isotropic infinity (where HC.jl 2.22.4 failed 39/46 paths)."
+expected_outcome = "976 distinct certified complex roots (4 real) + 46 diverging/at-infinity paths cleanly handled with 0 failures."
+
+[parametrization]
+kind = "explicit"
+description = "Natural frequencies w1..w9 (with w10 = -sum_{i=1}^9 w_i enforced automatically); target_parameters is the equidistant Table 1 vector w_mu = -1 + (2*mu-1)/10."
+
+[verification]
+status = "verified"
+method = "Live verified on exact 1022 cached generic monodromy starts (batch4_starts.jls) to equidistant Table 1 frequencies. HC.jl 2.22.4: 976 nonsing (4 real), 14 inf, 32 FAILED (17 max_extended_steps, 15 accuracy_limit) in 0.228s (8t). Wndr.jl: 976/976 certified distinct (4 real), 46/46 at_infinity, 0 fail in 0.867s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

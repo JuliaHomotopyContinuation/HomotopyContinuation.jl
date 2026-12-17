@@ -1,0 +1,48 @@
+name = "bisi_birational_pullback_surface"
+category = "surfaces_curves"
+description = "Pullback of a generic 2-plane in C^4 under the second iterate F^2 of the Bisi-Hauenstein-Truong birational map F(x1,x2,x3,x4) = (x2, -x4, x1 - x1*x2^2, -x3 + x1*x2*x4): irreducible surface of degree 9 (below the Bezout bound 20)."
+tags = ["reduced", "surface", "complex-dynamics", "birational-map", "degree-drop", "complete-intersection"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "2*(-x4) - 3*(x3 - x1*x2*x4) + 5*(x2 - x2*x4^2) - 7*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) + 11",
+    "3*(-x4) + 5*(x3 - x1*x2*x4) - 7*(x2 - x2*x4^2) + 2*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) - 13",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 9 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 9
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible surface F^{-2}(L) of degree d_2^(2) = 9 in C^4"
+
+[source]
+citation = "C. Bisi, J. D. Hauenstein, T. T. Truong, Some interesting birational morphisms of smooth affine quadric 3-folds, arXiv:2208.14327 (2024), Section 3"
+url = "https://arxiv.org/abs/2208.14327"
+original_solver = "Bertini"
+section = "Section 3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 27.26
+notes = "Exact match: 1 irreducible surface of degree 9 in C^4."

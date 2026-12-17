@@ -1,0 +1,37 @@
+name = "five_point_2view_depth"
+tier = "C"
+description = "Square 9x9 depth formulation of the 5-point 2-view relative pose problem from Hruby-Duff-Leykin-Pajdla (arXiv:2112.03424 Section 7.1 Eq. (1) & SM Section 14), obtained by setting lambda_11 = 1 and dropping pair (4,5). Even for generic data (and at real ETH3D anchor #1 from learning_minimal/5p2v/model/anchors.txt), the system has 96 isolated nonsingular solutions plus TWO isolated singular zero-depth solutions [0,0,0,0, +-a, 0,0,0,0] of extreme multiplicity 32 each (total 160 counted with multiplicities); real HC fails 71.9% of random-pair tracks."
+tags = ["vision", "minimal-problem", "relative-pose", "high-multiplicity", "singular-endpoint", "sparse", "paper-extracted", "arxiv:2112.03424"]
+variables = ["l21", "l31", "l41", "l51", "l12", "l22", "l32", "l42", "l52"]
+parameters = ["u11", "u21", "u31", "u41", "u51", "v11", "v21", "v31", "v41", "v51", "u12", "u22", "u32", "u42", "u52", "v12", "v22", "v32", "v42", "v52"]
+equations = [
+  "(u11 - l21*u21)^2 + (v11 - l21*v21)^2 + (1 - l21)^2 - ((l12*u12 - l22*u22)^2 + (l12*v12 - l22*v22)^2 + (l12 - l22)^2)",
+  "(u11 - l31*u31)^2 + (v11 - l31*v31)^2 + (1 - l31)^2 - ((l12*u12 - l32*u32)^2 + (l12*v12 - l32*v32)^2 + (l12 - l32)^2)",
+  "(u11 - l41*u41)^2 + (v11 - l41*v41)^2 + (1 - l41)^2 - ((l12*u12 - l42*u42)^2 + (l12*v12 - l42*v42)^2 + (l12 - l42)^2)",
+  "(u11 - l51*u51)^2 + (v11 - l51*v51)^2 + (1 - l51)^2 - ((l12*u12 - l52*u52)^2 + (l12*v12 - l52*v52)^2 + (l12 - l52)^2)",
+  "(l21*u21 - l31*u31)^2 + (l21*v21 - l31*v31)^2 + (l21 - l31)^2 - ((l22*u22 - l32*u32)^2 + (l22*v22 - l32*v32)^2 + (l22 - l32)^2)",
+  "(l21*u21 - l41*u41)^2 + (l21*v21 - l41*v41)^2 + (l21 - l41)^2 - ((l22*u22 - l42*u42)^2 + (l22*v22 - l42*v42)^2 + (l22 - l42)^2)",
+  "(l21*u21 - l51*u51)^2 + (l21*v21 - l51*v51)^2 + (l21 - l51)^2 - ((l22*u22 - l52*u52)^2 + (l22*v22 - l52*v52)^2 + (l22 - l52)^2)",
+  "(l31*u31 - l41*u41)^2 + (l31*v31 - l41*v41)^2 + (l31 - l41)^2 - ((l32*u32 - l42*u42)^2 + (l32*v32 - l42*v42)^2 + (l32 - l42)^2)",
+  "(l31*u31 - l51*u51)^2 + (l31*v31 - l51*v51)^2 + (l31 - l51)^2 - ((l32*u32 - l52*u52)^2 + (l32*v32 - l52*v52)^2 + (l32 - l52)^2)",
+]
+target_parameters = ["4.36111766267896e-19", "0.138259803780798", "-0.095105010865083", "-0.0224737934411503", "-0.0469747600295218", "-0.0880022083686032", "0.0491686737520535", "-0.0997355231764845", "0.0931726607717185", "0.0726036972859181", "-7.59268133729375e-17", "0.13468744302002", "-0.0780487936708398", "-0.026848891559258", "-0.0434874321714247", "-0.08463965210309", "0.0357817818078357", "-0.098691780984132", "0.0860527073870477", "0.0761854464290756"]
+
+[source]
+citation = "P. Hruby, T. Duff, A. Leykin, T. Pajdla, 'Learning to Solve Hard Minimal Problems', CVPR 2022 / arXiv:2112.03424 (2021), Section 7.1 Eq. (1) (pp. 9-10) & SM Section 14 (pp. 16-17); ETH3D anchor #1 from https://github.com/petrhruby97/learning_minimal (5p2v/model/anchors.txt)."
+url = "https://github.com/petrhruby97/learning_minimal"
+file = "learning_minimal:5p2v/model/anchors.txt:2"
+
+[solutions]
+generic_nonsingular = 96
+count_source = "arXiv:2112.03424 Section 7.1 (p. 10): 160 solutions counted with multiplicities = 96 isolated nonsingular solutions + 2 isolated singular zero-depth solutions of multiplicity 32 each."
+target_endpoints = "96 isolated nonsingular solutions at real ETH3D anchor #1 (note the two mult-32 singular roots exist for ALL parameters and are not reached from the 96 nonsingular generic starts)."
+expected_outcome = "All 96 nonsingular solutions tracked cleanly to the real ETH3D target instance."
+
+[parametrization]
+kind = "explicit"
+description = "20 image coordinates of 5 points in 2 calibrated cameras; target_parameters is ETH3D anchor #1."
+
+[verification]
+status = "verified"
+method = "Live HC.jl 2.22.4 (generic polyhedral: 512 paths -> 96 nonsing + 2 mult-32 sing + 352 inf, 0 failed; direct target polyhedral in 0.61s: 96 nonsing [32 real] + 2 mult-32 sing [2 real] + 352 inf; p0->target in 1.60s: 96/96 nonsing, 32 real, 0 failed). Live Wndr.jl (p0->target, 96 paths, 0.038s): 96/96 regular, 96/96 certified distinct (32 real), 0 failed."

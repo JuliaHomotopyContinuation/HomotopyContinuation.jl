@@ -1,0 +1,48 @@
+name = "brysiewicz_projected_sextic_curve"
+category = "surfaces_curves"
+description = "Space curve in C^3 whose coordinate projection to C^2 is an irreducible plane sextic curve (Newton polytope oracle benchmark)."
+tags = ["easy", "reduced", "curve", "complete-intersection", "newton-polytope"]
+
+ambient_space = "affine"
+variables = ["x", "y", "t"]
+parameters = []
+equations = [
+    "x*y*t - (x - y - t)^2 + 3*x + t",
+    "x + y^2 + t^2",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 6 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 6
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible degree-6 space curve in C^3"
+
+[source]
+citation = "T. Brysiewicz, Numerical Software to Compute Newton Polytopes and Tropical Membership, arXiv:1811.12279 (2018), Example 1"
+url = "https://arxiv.org/abs/1811.12279"
+original_solver = "Bertini/NumericalNP.m2"
+section = "Section 4, Example 1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.46
+notes = "Exact match: dim 1 [6]."

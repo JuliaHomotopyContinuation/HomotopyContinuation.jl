@@ -1,0 +1,36 @@
+name = "spin1_xxx_bethe_n4_m4"
+tier = "C"
+description = "Spin-1 isotropic XXX Bethe ansatz equations for chain length N = 4, magnetization M = 4 (arXiv:1312.2982, Nepomechie-Wang 2013, Eq. (1.5) & Tables 1-2), embedded in a constant-shift family F_i(l) - p_i = 0. Leading degree-7 terms cancel leaving 4 degree-6 equations with 1,242 generic finite nonsingular roots (54 of 6^4 = 1,296 at infinity). At target_parameters = [0, 0, 0, 0], endpoints split into 714 regular polynomial roots (containing the 96 ordered physical distinct-root solutions from 4 unordered sets) and 528 singular endpoints across 84 clusters (including exact-string unphysical singular roots and the 12 ordered physical 'strange' repeated-root solutions {+im, -im, 0, 0})."
+tags = ["physics", "bethe-ansatz", "singular-endpoint", "repeated-roots", "symmetric", "paper-extracted", "arxiv:1312.2982"]
+variables = ["l1", "l2", "l3", "l4"]
+parameters = ["p1", "p2", "p3", "p4"]
+equations = [
+  "(l1 + im)^4 * (l1 - l2 - im) * (l1 - l3 - im) * (l1 - l4 - im) - (l1 - im)^4 * (l1 - l2 + im) * (l1 - l3 + im) * (l1 - l4 + im) - p1",
+  "(l2 + im)^4 * (l2 - l1 - im) * (l2 - l3 - im) * (l2 - l4 - im) - (l2 - im)^4 * (l2 - l1 + im) * (l2 - l3 + im) * (l2 - l4 + im) - p2",
+  "(l3 + im)^4 * (l3 - l1 - im) * (l3 - l2 - im) * (l3 - l4 - im) - (l3 - im)^4 * (l3 - l1 + im) * (l3 - l2 + im) * (l3 - l4 + im) - p3",
+  "(l4 + im)^4 * (l4 - l1 - im) * (l4 - l2 - im) * (l4 - l3 - im) - (l4 - im)^4 * (l4 - l1 + im) * (l4 - l2 + im) * (l4 - l3 + im) - p4",
+]
+target_parameters = ["0.0", "0.0", "0.0", "0.0"]
+target_solution = ["0.0+1.0im", "0.0-1.0im", "0.0", "0.0"]
+
+[source]
+citation = "R. I. Nepomechie, C. Wang, 'Singular solutions, repeated roots and completeness for higher-spin chains', J. Phys. A / arXiv:1312.2982 (2013), Eq. (1.5) (p. 2) and Tables 1-2 (pp. 5-6)."
+url = "https://arxiv.org/abs/1312.2982"
+file = "arXiv:1312.2982 Eq. (1.5) p. 2"
+
+[solutions]
+generic_nonsingular = 1242
+count_source = "Verified by HC.jl 2.22.4 total-degree solve at generic constant shift p0: 1,296 = 6^4 paths yield 1,242 finite nonsingular roots + 54 at infinity (0 failed)."
+target_endpoints = "714 regular endpoints (including the 96 ordered physical distinct-root solutions from Table 1) + 528 singular endpoints forming 84 consistent clusters (including exact-string singular sets and the 12 ordered repeated-root 'strange' solutions {+im, -im, 0, 0})."
+expected_outcome = "714 distinct regular endpoints + 528 singular endpoints in 84 consistent clusters (including (+im, -im, 0, 0)), 0 failed paths."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family F_i(l) - p_i = 0 preserving exact degree 6 and tracking all 1,242 finite roots into the regular, exact-string, and repeated-root endpoints at p = 0."
+
+[verification]
+status = "partial"
+method = "Exact vanishing verified at (+im, -im, 0, 0). HC.jl 2.22.4: generic total-degree gives 1,242 nonsingular + 54 inf (0 failed), while generic polyhedral fails 12 paths; parameter homotopy p0 -> 0 gives 714 nonsingular + 150 singular + 123 FAILED (:terminated_accuracy_limit), and direct total-degree fails 137 paths. Wndr.jl (p0 -> 0): 714/714 certified regular + 528 singular in 84 consistent clusters (0 inconsistent, top cluster multiplicities 20), 0 failed (1.10s)."
+hc_version = "2.22.4"
+verified_count = 1242
+date = "2026-12-09"

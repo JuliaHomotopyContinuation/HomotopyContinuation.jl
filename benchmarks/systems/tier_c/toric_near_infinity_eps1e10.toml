@@ -1,0 +1,32 @@
+name = "toric_near_infinity_eps1e10"
+tier = "C"
+description = "Two-variable sparse torus system with a finite solution drifting to infinity as (-1/eps, 1/eps) (Bender-Telen 2020, Example 1 & Fig. 1). At eps = 1e-10, all 3 solutions are finite nonsingular, yet HomotopyContinuation.jl (both v2.5.7 in the paper and v2.22.4 live) prematurely truncates the large-norm root at ||x|| ~ 1.41e10 as diverging to infinity."
+tags = [
+  "near-infinity", "large-norm", "ill-conditioned", "hc-failure",
+  "parameter-homotopy", "paper-extracted", "arxiv:2006.10654",
+]
+variables = ["t1", "t2"]
+parameters = ["eps"]
+equations = [
+  "-1 + t1 + t1^2 + t2 + t1*t2",
+  "-2 + 2*t1 + (5 - 2*eps)*t1^2 + 4*t2 + 5*t1*t2",
+]
+target_parameters = ["1.0e-10"]
+
+[source]
+citation = "M. R. Bender, S. Telen, 'Toric Eigenvalue Methods for Solving Sparse Polynomial Systems', Math. Comp. / arXiv:2006.10654 (2020), Example 1 & Fig. 1."
+url = "https://arxiv.org/abs/2006.10654"
+
+[solutions]
+generic_nonsingular = 3
+count_source = "Bender-Telen 2020 Example 1: BKK = 3 finite nonsingular torus roots for all eps != 0."
+target_endpoints = "3 finite real nonsingular roots, including 1 large-norm root at (-1e10, 1e10) (||x||=1.41e10); HC.jl 2.22.4 falsely truncates it as at_infinity while Wndr.jl recovers and certifies all 3/3."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 3 cached generic starts (batch6_starts.jls). HC.jl 2.22.4: 2/2 certified real nonsingular + 1 FALSE at_infinity (prematurely truncating the finite (-1e10, 1e10) root, reproducing Fig. 1) in 0.001s (8t). Wndr.jl: 3/3 certified distinct real (including ||x||=1.41e10), 0 fail in 0.0003s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

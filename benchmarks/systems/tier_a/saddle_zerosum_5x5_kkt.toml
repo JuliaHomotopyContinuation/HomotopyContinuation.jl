@@ -1,0 +1,63 @@
+name = "saddle_zerosum_5x5_kkt"
+tier = "A"
+description = "Nonconvex-concave 2-player zero-sum quadratic game KKT system on Delta_5 x Delta_5 (Nie, Yang, Zhou 2018/2021, Example 6.10 & Table 1). Twelve equations (10 quadratic complementarity + 2 simplex constraints) in (x1..x5, y1..y5, l0, m0) parametrized by symmetric 5x5 matrices M1, M2 and 5x5 coupling B (55 parameters). Has exact generic root count 31^2 = 961 (one linear solution per nonempty support pair; Bezout 1,024). In Table 1, Maple Solve, quantifier elimination, and Bertini ALL timed out (> 6 hours). At the verbatim integer Example 6.10 target (2 Nash equilibria (e2,e1), (e2,e2)), degenerate integer sub-blocks induce singular and infinite faces (HC.jl 2.22.4 fails 1 path)."
+tags = [
+  "game-theory", "saddle-point", "nonconvex-optimization", "kkt",
+  "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:1809.01218",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "y1", "y2", "y3",
+  "y4", "y5", "l0", "m0",
+]
+parameters = [
+  "m1_11", "m1_12", "m1_13", "m1_14", "m1_15", "m1_22", "m1_23", "m1_24",
+  "m1_25", "m1_33", "m1_34", "m1_35", "m1_44", "m1_45", "m1_55", "m2_11",
+  "m2_12", "m2_13", "m2_14", "m2_15", "m2_22", "m2_23", "m2_24", "m2_25",
+  "m2_33", "m2_34", "m2_35", "m2_44", "m2_45", "m2_55", "b_11", "b_21",
+  "b_31", "b_41", "b_51", "b_12", "b_22", "b_32", "b_42", "b_52",
+  "b_13", "b_23", "b_33", "b_43", "b_53", "b_14", "b_24", "b_34",
+  "b_44", "b_54", "b_15", "b_25", "b_35", "b_45", "b_55",
+]
+equations = [
+  "x1*(b_11*y1 + b_12*y2 + b_13*y3 + b_14*y4 + b_15*y5 + m1_11*x1 + m1_12*x2 + m1_13*x3 + m1_14*x4 + m1_15*x5 - l0)",
+  "x2*(b_21*y1 + b_22*y2 + b_23*y3 + b_24*y4 + b_25*y5 + m1_12*x1 + m1_22*x2 + m1_23*x3 + m1_24*x4 + m1_25*x5 - l0)",
+  "x3*(b_31*y1 + b_32*y2 + b_33*y3 + b_34*y4 + b_35*y5 + m1_13*x1 + m1_23*x2 + m1_33*x3 + m1_34*x4 + m1_35*x5 - l0)",
+  "x4*(b_41*y1 + b_42*y2 + b_43*y3 + b_44*y4 + b_45*y5 + m1_14*x1 + m1_24*x2 + m1_34*x3 + m1_44*x4 + m1_45*x5 - l0)",
+  "x5*(b_51*y1 + b_52*y2 + b_53*y3 + b_54*y4 + b_55*y5 + m1_15*x1 + m1_25*x2 + m1_35*x3 + m1_45*x4 + m1_55*x5 - l0)",
+  "y1*(b_11*x1 + b_21*x2 + b_31*x3 + b_41*x4 + b_51*x5 + m2_11*y1 + m2_12*y2 + m2_13*y3 + m2_14*y4 + m2_15*y5 - m0)",
+  "y2*(b_12*x1 + b_22*x2 + b_32*x3 + b_42*x4 + b_52*x5 + m2_12*y1 + m2_22*y2 + m2_23*y3 + m2_24*y4 + m2_25*y5 - m0)",
+  "y3*(b_13*x1 + b_23*x2 + b_33*x3 + b_43*x4 + b_53*x5 + m2_13*y1 + m2_23*y2 + m2_33*y3 + m2_34*y4 + m2_35*y5 - m0)",
+  "y4*(b_14*x1 + b_24*x2 + b_34*x3 + b_44*x4 + b_54*x5 + m2_14*y1 + m2_24*y2 + m2_34*y3 + m2_44*y4 + m2_45*y5 - m0)",
+  "y5*(b_15*x1 + b_25*x2 + b_35*x3 + b_45*x4 + b_55*x5 + m2_15*y1 + m2_25*y2 + m2_35*y3 + m2_45*y4 + m2_55*y5 - m0)",
+  "x1 + x2 + x3 + x4 + x5 - 1",
+  "y1 + y2 + y3 + y4 + y5 - 1",
+]
+example_parameters = [
+  "-8", "7", "-3", "-1", "0", "8",
+  "3", "-8", "-4", "-4", "-1", "1",
+  "6", "-5", "-10", "-8", "2", "-2",
+  "3", "0", "-8", "3", "-7", "-2",
+  "2", "4", "3", "2", "1", "-4",
+  "-2", "0", "0", "1", "3", "-4",
+  "0", "-4", "-3", "-1", "-2", "2",
+  "-1", "-4", "-5", "-5", "4", "-5",
+  "0", "4", "3", "2", "3", "-3",
+  "-4",
+]
+
+[source]
+citation = "Nie, Yang, Zhou (2018/2021), The Saddle Point Problem of Polynomials, arXiv:1809.01218, Ex. 6.10 & Table 1"
+url = "https://arxiv.org/abs/1809.01218"
+
+[solutions]
+generic_nonsingular = 961
+count_source = "Exact complementarity support count (2^5 - 1)^2 = 961 (verified by exact linear solve on all 31x31 nonempty support pairs)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=961, 8 threads) in HC.jl 2.22.4 (0.048s: reg=887, cert=887, real_cert=887, sing=32, inf=7, fail=0) and Wndr.jl d7c50fc+wip (2.845s, 58.90x HC: reg=886, cert=886/886 [dist=886, real=886], sing=69 [clusters=33, incon=0], inf=6, fail=0, conf=0, uns=0). ISSUE: Wndr.jl misclassifies 1 well-conditioned regular root (path 4: hx=[1,0,0,0,0,0,0,1,0,0,-10,0], cond=198.2, ||F||=1.1e-19) as :singular (cl[3]: mult=1, isolated=true; 886/887 regular under certify=:mild and 884/887 under certify=:none); steady-state warm time is 0.060s (1.25x HC; 2.845s in batch run was first-call deflation/chart JIT)."
+hc_version = "2.22.4"
+date = "2026-12-09"

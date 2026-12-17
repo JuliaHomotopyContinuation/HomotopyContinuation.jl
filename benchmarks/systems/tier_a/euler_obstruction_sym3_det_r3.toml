@@ -1,0 +1,40 @@
+name = "euler_obstruction_sym3_det_r3"
+tier = "A"
+description = "Genuine rational 8x8 removal maximum likelihood equations computing the Euler obstruction invariant r_3(X_2, p_0) of the symmetric 3x3 determinantal hypersurface; exact degree 49 (paper: M2 took 1,620-2,002s, Bertini 90s)."
+tags = ["singularity_theory", "maximum_likelihood", "rational", "determinantal"]
+variables = ["x1", "x2", "x3", "x4", "x5", "lam1", "lam3", "lam4"]
+parameters = [
+  "b1", "b2", "b3", "mu1", "mu2", "mu3", "mu4", "mu5",
+  "mu6",
+]
+equations = [
+  "mu1/x1 + mu6/(x1 - 2*x2 + 3*x3 - x4 + 2*x5 - b1) + lam1*(x4 - x5^2) + 2*lam3 - lam4",
+  "mu2/x2 - 2*mu6/(x1 - 2*x2 + 3*x3 - x4 + 2*x5 - b1) + lam1*(2*x3*x5 - 2*x2) + lam3 + 3*lam4",
+  "mu3/x3 + 3*mu6/(x1 - 2*x2 + 3*x3 - x4 + 2*x5 - b1) + lam1*(2*x2*x5 - 2*x3*x4) - lam3 + 2*lam4",
+  "mu4/x4 - mu6/(x1 - 2*x2 + 3*x3 - x4 + 2*x5 - b1) + lam1*(x1 - x3^2) + 3*lam3 - 2*lam4",
+  "mu5/x5 + 2*mu6/(x1 - 2*x2 + 3*x3 - x4 + 2*x5 - b1) + lam1*(2*x2*x3 - 2*x1*x5) - 2*lam3 + lam4",
+  "x1*x4 + 2*x2*x3*x5 - x3^2*x4 - x2^2 - x1*x5^2",
+  "2*x1 + x2 - x3 + 3*x4 - 2*x5 - b2",
+  "-x1 + 3*x2 + 2*x3 - 2*x4 + x5 - b3",
+]
+example_parameters = [
+  "1.1", "4.232558", "-3.588372", "-0.027098", "0.677838", "-1.335933", "2.548257", "-0.418508",
+  "2.3",
+]
+
+[source]
+citation = "J. I. Rodriguez, Solving the Likelihood Equations to Compute Euler Obstruction Functions, arXiv:1804.10936 (2018), Sec. 2.2-2.3 & Sec. 5 Eq. (5.1) Table."
+url = "https://arxiv.org/abs/1804.10936"
+
+[solutions]
+generic_nonsingular = 49
+count_source = "Exact removal ML degree r_3(X_2, p_0) = 49 (Sec. 5 Table p. 7)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=49, 8 threads) in HC.jl 2.22.4 (0.004s: reg=49, cert=49, real_cert=21, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.66x HC: reg=49, cert=49/49 [dist=49, real=21], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 8x8 Euler obstruction removal ML system: Wndr.jl is 1.51x faster than HC.jl (0.002s vs 0.004s), certifying all 49/49 roots (21 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,92 @@
+using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
+@testset "Native quadratic parameter paths" begin
+    @var x p
+    a, b = 1 - 0.25im, -1 - 0.25im
+    F = InterpretedSystem(System([x^3 - p], [x], [p]))
+    v = ComplexF64[a^(1/3)]
+    y = track(Tracker(ParameterHomotopy(F, [a], [b])), v)
+    @test is_success(y)
+    H = ParameterHomotopy(F, [b], [a]; path = :arc, bend = 1)
+    @test_throws ArgumentError ParameterHomotopy(F, [b], [a]; bend = 1)
+    @test_throws ArgumentError ParameterHomotopy(F, [b], [a]; path = :arc, bend = Inf)
+    @test length(H.p) == length(H.q) == nparameters(F) == 1
+    @test HomotopyContinuation.can_batch_track(H, TrackerOptions())
+    @test HomotopyContinuation.worker_homotopy(H).bend !== H.bend
+    S = HomotopyContinuation.make_segment(H)
+    for r in (0., 0.25, 0.5, 0.75, 1.)
+        t = 1-r
+        val = b + (t + im*t*r)*(a-b)
+        @test only(HomotopyContinuation.parameters_at(H, r)) ≈ val
+        @test HomotopyContinuation.parameters_at(reverse(H), t) ≈ [val]
+        HomotopyContinuation.set_remaining!(S, H, r)
+        @test S.tp.data[:, 1] ≈ [val,(1+im*(2r-1))*(a-b),-im*(a-b),0]
+        for E in (HomotopyContinuation.ComplexDF64, HomotopyContinuation.ComplexQD)
+            B = HomotopyContinuation.Extended{E}(H, 1)
+            HomotopyContinuation.extended_parameters_at!(B.p,S,H,r,B.L)
+            HomotopyContinuation.extended_taylor_params!(B,S,H,r)
+            @test ComplexF64.(B.tp.data) ≈ S.tp.data
+            @test ComplexF64(only(B.p)) ≈ val
+        end
+    end
+    r = track(Tracker(H), y.x)
+    @test is_success(r) && r.x ≈ v .* cis(-2π/3)
+    @test track(Tracker(reverse(H)), r.x).x ≈ y.x
+    @test track(Tracker(H), HomotopyContinuation.ComplexDF64.(y.x)).x ≈ r.x
+    @test track(Tracker(H), HomotopyContinuation.ComplexQD.(y.x)).x ≈ r.x
+    for m in (8, 11, 48)
+        starts = [y.x .* cis(2π*k/3) for k = 1:m]
+        for (c,d) in ((1.,0.), (1.,0.625))
+            T = Tracker(H)
+            W = HomotopyContinuation.BatchWorkspace(H)
+            sink = HomotopyContinuation.MonodromyBatchSink(Vector{PathResult}(undef,m))
+            HomotopyContinuation.batch_track_chunk!(W,T,sink,starts,1:m,c,d,T.options.max_steps,false)
+            for k=1:m
+                rs = track(T, starts[k]; from=c,to=d)
+                @test is_success(rs) && is_success(sink.results[k])
+                @test sink.results[k].x ≈ rs.x
+                @test sink.results[k].accepted_steps == rs.accepted_steps
+            end
+        end
+    end
+end
+
+@testset "Monodromy retries a small step from the original solution" begin
+    @var x p
+    F = InterpretedSystem(System([x^2-p], [x], [p]))
+    a, b = ComplexF64[1], ComplexF64[2]
+    # Require one full step to sqrt(2). The correction cannot reach this
+    # tolerance in Float64. Defer the usual mid-step precision change.
+    options = TrackerOptions(initial_step=1.0, min_step=0.8, trust_region=false,
+        max_newton=8, newton_tol=1e-22, stall_factor=0.0, stall_rejections=100,
+        max_precision=:double_double)
+    H = ParameterHomotopy(F, a, b; path=:arc)
+    raw = track(Tracker(H; options), ComplexF64[1])
+    @test raw.status === :step_size_too_small
+    worker(opts) = only(HomotopyContinuation._make_monodromy_workers(F, a, opts, opts, false,
+        1, nothing, false; arc=true))
+    for cap in (:float64, :double_double)
+        w = worker(HomotopyContinuation.with_options(options; max_precision=cap))
+        @test w.can_batch_fast
+        for m in (1, HomotopyContinuation.BATCH_MIN_PATHS), strict in (false, true)
+            starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:m]
+            @test HomotopyContinuation._worker_track_chunk!(w, starts, a, b, strict) == m
+            for i in 1:m
+                r = w.sink.results[i]
+                if cap === :float64
+                    @test r.status === :step_size_too_small
+                else
+                    @test is_success(r)
+                    @test only(r.x) ≈ (isodd(i) ? sqrt(2) : -sqrt(2))
+                end
+            end
+        end
+    end
+
+    # A limit that rules out the very first step also blocks the retry.
+    # Record one retry and keep the original diagnostics.
+    w = worker(HomotopyContinuation.with_options(options; min_step=2.0))
+    @test_logs (:debug, "monodromy_precision_retry") min_level=Base.CoreLogging.Debug HomotopyContinuation._worker_track_chunk!(
+        w, [ComplexF64[1]], a, b, false, 2.0)
+    @test w.sink.results[1].status === :step_size_too_small
+    @test w.sink.results[1].t == 0.0
+end

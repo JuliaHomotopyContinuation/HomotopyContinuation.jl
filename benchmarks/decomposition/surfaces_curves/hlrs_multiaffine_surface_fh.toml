@@ -1,0 +1,53 @@
+name = "hlrs_multiaffine_surface_fh"
+category = "surfaces_curves"
+description = "Irreducible multiaffine surface V(f, h) in C_x x C_y x C_z x C_w with dense multilinear second equation h (4-group multidegree {1100:7, 1010:6, 1001:5, 0110:5, 0101:4, 0011:3}, sum 30; pairs with hlrs_multiaffine_surface_fg)."
+tags = ["medium", "reduced", "surface", "multiaffine", "multidegree", "complete-intersection"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z", "w"]
+variable_groups = [["x"], ["y"], ["z"], ["w"]]
+parameters = []
+equations = [
+    "1 + 2*x + 3*y^2 + 4*z^3 + 5*w^4",
+    "1 + 2*x + 3*y + 5*z + 7*w + 11*x*y + 13*x*z + 17*x*w + 19*y*z + 23*y*w + 29*z*w + 31*x*y*z + 37*x*y*w + 41*x*z*w + 43*y*z*w + 47*x*y*z*w",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 15 }
+components_by_dim = { "2" = 1 }
+
+[structure.multidegrees_by_dim]
+"2" = { "1,1,0,0" = 7, "1,0,1,0" = 6, "1,0,0,1" = 5, "0,1,1,0" = 5, "0,1,0,1" = 4, "0,0,1,1" = 3 }
+
+[[components]]
+dim = 2
+degree = 15
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "1,1,0,0" = 7, "1,0,1,0" = 6, "1,0,0,1" = 5, "0,1,1,0" = 5, "0,1,0,1" = 4, "0,0,1,1" = 3 }
+description = "Irreducible surface V(f, h) of affine degree 15 (Ex. 6.4) and 4-group multidegree sum 30"
+
+[source]
+citation = "J. D. Hauenstein, A. Leykin, J. I. Rodriguez, F. Sottile, A numerical toolkit for multiprojective varieties, Math. Comp. 89 (2020), arXiv:1908.00899, Examples 1.6 & 6.4"
+url = "https://arxiv.org/abs/1908.00899"
+original_solver = "Bertini"
+section = "Examples 1.6 & 6.4, Table 1"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + all 6 multiaffine slice checks"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.45
+notes = "nid matched affine deg 15; all 6 multiaffine slices matched {1100:7, 1010:6, 1001:5, 0110:5, 0101:4, 0011:3}."

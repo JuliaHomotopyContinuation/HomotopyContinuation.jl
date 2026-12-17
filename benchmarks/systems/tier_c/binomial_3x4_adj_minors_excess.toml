@@ -1,0 +1,45 @@
+name = "binomial_3x4_adj_minors_excess"
+tier = "C"
+description = "Adjacent 2x2 minors of a 3x4 matrix sliced by 6 generic integer hyperplanes with additive binomial perturbations a1..a6 -> 0. Intrinsic mixed-dimension affine coordinate-hyperplane binomial excess: 10 regular toric rank-1 roots (= deg Segre P^2 x P^3) mixed with 8 paths on a 2D coordinate excess plane (row 2 = 0, rank 10/12) and 18 paths on two 1D coordinate excess curves (col 2 = 0 and col 3 = 0, 9 paths each, rank 11/12)."
+tags = [
+  "binomial", "determinantal", "mixed_dim_excess", "positive_dim_excess", "high_dim",
+  "small",
+]
+variables = [
+  "x11", "x12", "x13", "x14", "x21", "x22", "x23", "x24",
+  "x31", "x32", "x33", "x34",
+]
+parameters = ["a1", "a2", "a3", "a4", "a5", "a6"]
+equations = [
+  "x11*x22 - x12*x21 + a1",
+  "x12*x23 - x13*x22 + a2",
+  "x13*x24 - x14*x23 + a3",
+  "x21*x32 - x22*x31 + a4",
+  "x22*x33 - x23*x32 + a5",
+  "x23*x34 - x24*x33 + a6",
+  "x11 + 2*x12 - x13 + 3*x14 + x22 + 2*x23 - 2*x24 + x31 - x32 + 2*x34 - 1",
+  "2*x11 - x12 + x13 + 3*x21 + x22 - x23 + 2*x24 + 2*x32 + x33 - x34 - 2",
+  "-x11 + x12 + 2*x13 + x14 + x21 - 2*x22 + x23 + 2*x31 + x32 - x33 + x34 + 1",
+  "x11 - 2*x13 + x14 + 2*x21 + x22 - x24 - x31 + 2*x32 + 3*x33 + x34 - 1",
+  "3*x12 + x13 - x14 - x21 + 2*x22 + 2*x23 + x24 + x31 - 2*x33 + 3*x34 + 2",
+  "2*x11 + x12 - 2*x14 + x21 - x23 + 3*x24 + 3*x31 - x32 + x33 - 3",
+]
+target_parameters = ["0", "0", "0", "0", "0", "0"]
+
+[source]
+citation = "D. Adrovic and J. Verschelde, Computing All Affine Solution Sets of Binomial Systems, arXiv:1405.0320 (2014), Sec. 4 pp. 9-12"
+url = "https://arxiv.org/abs/1405.0320"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact generic root count 36 (verified by polyhedral solve)"
+target_endpoints = "10 regular toric + 8 on 2D coord plane (row2=0, corank 2) + 9 on 1D coord curve (col2=0) + 9 on 1D coord curve (col3=0), 0 infinity (36 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.003s: reg=10, cert=10, real_cert=2, sing=26, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.006s, 2.50x HC: reg=10, cert=10/10 [dist=10, real=2], sing=26 [clusters=26, iso=0, noniso=26, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact mixed-dimension binomial match: certifies all 10/10 toric rank-1 roots (2 real) and classifies all 26/26 paths on the 2D row-2 plane (8) + two 1D col curves (9+9) as isolated=false (noniso=26/26, 0 fail) in 0.006s."
+hc_version = "2.22.4"
+date = "2026-12-10"

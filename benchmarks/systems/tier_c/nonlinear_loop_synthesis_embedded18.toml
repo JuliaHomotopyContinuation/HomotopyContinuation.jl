@@ -1,0 +1,36 @@
+name = "nonlinear_loop_synthesis_embedded18"
+tier = "C"
+description = "Nonlinear program loop-synthesis ideal sliced by a linear hyperplane; at c=0 all 60 paths collapse onto five 1D excess lines including a non-reduced corank-3 (rank 2/5) mult-6 line containing an embedded mult-18 origin (socle deg 9)."
+tags = [
+  "embedded_component", "nonreduced", "positive_dimensional", "corank_3", "program_synthesis",
+  "batch15",
+]
+variables = ["y1", "y2", "y3", "y4", "y5"]
+parameters = ["c1", "c2", "c3", "c4", "c5"]
+equations = [
+  "(y3 + y4)^2 - y1 - y2 - c1",
+  "y5^3 + 2*(y3 + y4)^2 - y1 - y2 - c2",
+  "2*(y4*(y3 + y4)^2 + (y1 + y2)*y3)^2 + (y1 + y2)^3*y5^3 - y1*(y1 + y2)^3 - y2*(y3 + y4)^2 - c3",
+  "(y4*(y3 + y4)^2 + (y1 + y2)*y3)^2 - y1*(y1 + y2)^3 - y2*(y3 + y4)^2 - c4",
+  "y1 + 2*y2 + 3*y3 + 5*y4 + 7*y5 - c5",
+]
+target_parameters = ["0", "0", "0", "0", "0"]
+alternative_target_parameters = ["0", "0", "0", "0", "1"]
+
+[source]
+citation = "Erdenebayar Bayarmagnai, Fatemeh Mohammadi, and Remi Prebet, Beyond Affine Loops: A Geometric Approach to Program Synthesis, arXiv:2505.00620v1 (2025), Examples 3, 4, and 5."
+url = "https://arxiv.org/abs/2505.00620"
+
+[solutions]
+generic_nonsingular = 60
+count_source = "Exact 60 (squarefree F_p resultant degree 60); verified 60/60 by HC.jl monodromy."
+target_endpoints = "At [0,0,0,0,0]: 0 regular; 5 excess 1D lines incl. non-reduced corank-3 mult-6 line containing embedded mult-18 origin (socle deg 9) + 30 infinities (HC.jl fails 18/60)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=60) in HC.jl 2.22.4 (warm t=0.0149s, reg=0, real=0, sing=12, inf=30, fail=18) and Wndr.jl (warm t=0.1004s, reg=0, cert=0/0, real=0, sing=30[cl=13,iso=1,non=12,unk=0,inc=0], inf=30, fail=0, max|F|=0.00e+00). 5x5 nonlinear loop-synthesis ideal at c=0 (HC.jl fails 18/60 paths!): Wndr.jl resolves all 60/60 paths with 0 fail (30 inf + [1=>12, 18=>1], marking all 12 off-origin excess line points as isolated=false). WNDR ISSUE (FALSE isolated=true on embedded mult-18 origin (0,0,0,0,0), r0=2/5): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:45, 251, 268), probes land on the non-reduced corank-3 mult-6 line Comp1 (res=6.8e-14..8.9e-13, r_cur=2/5) but fail both _passes_euler_residual (eul=false) and _is_semiregular_positive_dim! (corank 3 > dim 1)."
+hc_version = "2.22.4"
+date = "2026-12-10"

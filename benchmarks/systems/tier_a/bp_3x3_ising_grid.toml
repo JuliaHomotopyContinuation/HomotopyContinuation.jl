@@ -1,0 +1,66 @@
+name = "bp_3x3_ising_grid"
+tier = "A"
+description = "Loopy Belief Propagation (BP) fixed-point polynomial system on a 3x3 Ising spin-glass grid (Knoll 2022, Sec. 5.3 Eq. (5.6) & Sec. 5.6.2). Reduced 24x24 formulation in directed message probabilities m_k = mu_{i->j}(+1) parametrized by node fields H_i = exp(2*theta_i) and edge couplings W_e = exp(2*J_e). Features a 10^13x Bezout-to-BKK gap (BKK = 608 for general 2x2 edge factors; 520 generic nonsingular complex roots on the symmetric Ising subvariety)."
+tags = [
+  "graphical-models", "belief-propagation", "ising", "sparse",
+  "parameter-homotopy", "paper-extracted", "arxiv:2209.05464",
+]
+variables = [
+  "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8",
+  "m9", "m10", "m11", "m12", "m13", "m14", "m15", "m16",
+  "m17", "m18", "m19", "m20", "m21", "m22", "m23", "m24",
+]
+parameters = [
+  "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8",
+  "H9", "W1", "W2", "W3", "W4", "W5", "W6", "W7",
+  "W8", "W9", "W10", "W11", "W12",
+]
+equations = [
+  "m1*((W1*H1*m4 + (1 - m4)) + (H1*m4 + W1*(1 - m4))) - (W1*H1*m4 + (1 - m4))",
+  "m2*((W1*H2*m6*m8 + (1 - m6)*(1 - m8)) + (H2*m6*m8 + W1*(1 - m6)*(1 - m8))) - (W1*H2*m6*m8 + (1 - m6)*(1 - m8))",
+  "m3*((W2*H1*m2 + (1 - m2)) + (H1*m2 + W2*(1 - m2))) - (W2*H1*m2 + (1 - m2))",
+  "m4*((W2*H4*m12*m14 + (1 - m12)*(1 - m14)) + (H4*m12*m14 + W2*(1 - m12)*(1 - m14))) - (W2*H4*m12*m14 + (1 - m12)*(1 - m14))",
+  "m5*((W3*H2*m1*m8 + (1 - m1)*(1 - m8)) + (H2*m1*m8 + W3*(1 - m1)*(1 - m8))) - (W3*H2*m1*m8 + (1 - m1)*(1 - m8))",
+  "m6*((W3*H3*m10 + (1 - m10)) + (H3*m10 + W3*(1 - m10))) - (W3*H3*m10 + (1 - m10))",
+  "m7*((W4*H2*m1*m6 + (1 - m1)*(1 - m6)) + (H2*m1*m6 + W4*(1 - m1)*(1 - m6))) - (W4*H2*m1*m6 + (1 - m1)*(1 - m6))",
+  "m8*((W4*H5*m11*m16*m18 + (1 - m11)*(1 - m16)*(1 - m18)) + (H5*m11*m16*m18 + W4*(1 - m11)*(1 - m16)*(1 - m18))) - (W4*H5*m11*m16*m18 + (1 - m11)*(1 - m16)*(1 - m18))",
+  "m9*((W5*H3*m5 + (1 - m5)) + (H3*m5 + W5*(1 - m5))) - (W5*H3*m5 + (1 - m5))",
+  "m10*((W5*H6*m15*m20 + (1 - m15)*(1 - m20)) + (H6*m15*m20 + W5*(1 - m15)*(1 - m20))) - (W5*H6*m15*m20 + (1 - m15)*(1 - m20))",
+  "m11*((W6*H4*m3*m14 + (1 - m3)*(1 - m14)) + (H4*m3*m14 + W6*(1 - m3)*(1 - m14))) - (W6*H4*m3*m14 + (1 - m3)*(1 - m14))",
+  "m12*((W6*H5*m7*m16*m18 + (1 - m7)*(1 - m16)*(1 - m18)) + (H5*m7*m16*m18 + W6*(1 - m7)*(1 - m16)*(1 - m18))) - (W6*H5*m7*m16*m18 + (1 - m7)*(1 - m16)*(1 - m18))",
+  "m13*((W7*H4*m3*m12 + (1 - m3)*(1 - m12)) + (H4*m3*m12 + W7*(1 - m3)*(1 - m12))) - (W7*H4*m3*m12 + (1 - m3)*(1 - m12))",
+  "m14*((W7*H7*m22 + (1 - m22)) + (H7*m22 + W7*(1 - m22))) - (W7*H7*m22 + (1 - m22))",
+  "m15*((W8*H5*m7*m11*m18 + (1 - m7)*(1 - m11)*(1 - m18)) + (H5*m7*m11*m18 + W8*(1 - m7)*(1 - m11)*(1 - m18))) - (W8*H5*m7*m11*m18 + (1 - m7)*(1 - m11)*(1 - m18))",
+  "m16*((W8*H6*m9*m20 + (1 - m9)*(1 - m20)) + (H6*m9*m20 + W8*(1 - m9)*(1 - m20))) - (W8*H6*m9*m20 + (1 - m9)*(1 - m20))",
+  "m17*((W9*H5*m7*m11*m16 + (1 - m7)*(1 - m11)*(1 - m16)) + (H5*m7*m11*m16 + W9*(1 - m7)*(1 - m11)*(1 - m16))) - (W9*H5*m7*m11*m16 + (1 - m7)*(1 - m11)*(1 - m16))",
+  "m18*((W9*H8*m21*m24 + (1 - m21)*(1 - m24)) + (H8*m21*m24 + W9*(1 - m21)*(1 - m24))) - (W9*H8*m21*m24 + (1 - m21)*(1 - m24))",
+  "m19*((W10*H6*m9*m15 + (1 - m9)*(1 - m15)) + (H6*m9*m15 + W10*(1 - m9)*(1 - m15))) - (W10*H6*m9*m15 + (1 - m9)*(1 - m15))",
+  "m20*((W10*H9*m23 + (1 - m23)) + (H9*m23 + W10*(1 - m23))) - (W10*H9*m23 + (1 - m23))",
+  "m21*((W11*H7*m13 + (1 - m13)) + (H7*m13 + W11*(1 - m13))) - (W11*H7*m13 + (1 - m13))",
+  "m22*((W11*H8*m17*m24 + (1 - m17)*(1 - m24)) + (H8*m17*m24 + W11*(1 - m17)*(1 - m24))) - (W11*H8*m17*m24 + (1 - m17)*(1 - m24))",
+  "m23*((W12*H8*m17*m21 + (1 - m17)*(1 - m21)) + (H8*m17*m21 + W12*(1 - m17)*(1 - m21))) - (W12*H8*m17*m21 + (1 - m17)*(1 - m21))",
+  "m24*((W12*H9*m19 + (1 - m19)) + (H9*m19 + W12*(1 - m19))) - (W12*H9*m19 + (1 - m19))",
+]
+example_parameters = [
+  "2.47693769824", "0.20218613495", "0.185630625289", "0.90484953211", "0.265870641981", "7.302061158",
+  "0.502483695762", "4.18371280104", "0.325668631727", "4.58267586107", "0.658952975415", "2.09040818431",
+  "1.83754742106", "0.173637700242", "0.34735271748", "5.37108017518", "0.193550959465", "0.813297738577",
+  "4.57165859864", "2.75565449421", "0.493406752813",
+]
+
+[source]
+citation = "C. Knoll, 'Understanding the Behavior of Belief Propagation', PhD Thesis / arXiv:2209.05464 (2022), Sec. 5.3 Eq. (5.6) & Sec. 5.6.2."
+url = "https://arxiv.org/abs/2209.05464"
+
+[solutions]
+generic_nonsingular = 520
+count_source = "Verified by both polyhedral homotopy and monodromy in HC.jl 2.22.4: 520 generic nonsingular complex fixed points for symmetric 3x3 Ising couplings (out of BKK = 608 for general 2x2 factors)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 520 cached generic polyhedral starts (batch6_starts.jls). HC.jl 2.22.4: 520/520 certified nonsingular (92 real, max_cond=9.35e8), 0 fail in 0.190s track + 11.128s cert (11.318s total, 8t). Wndr.jl: 520/520 certified distinct (92 real, max||F||=1.02e-12), 0 fail in 0.065s total (174x faster total than HC.jl, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

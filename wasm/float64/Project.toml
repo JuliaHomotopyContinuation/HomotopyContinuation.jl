@@ -1,0 +1,12 @@
+[deps]
+HomotopyContinuation = "f213a82b-91d6-5c5d-acf7-10f1c761b327"
+WasmCodegen = "5b0f1d7e-3c2a-4e8b-9a61-7d2f4c8e1a93"
+WasmBuilder = "c3e9a8f2-6b1d-4f7a-8e25-1a9d3b7c4e60"
+
+[sources]
+HomotopyContinuation = {path = "../.."}
+WasmCodegen = {path = "../build/deps/WasmCodegen"}
+WasmBuilder = {path = "../build/deps/WasmBuilder"}
+
+[preferences.HomotopyContinuation]
+wasm_profile = "float64"

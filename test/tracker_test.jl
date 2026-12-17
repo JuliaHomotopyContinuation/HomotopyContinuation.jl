@@ -1,602 +1,545 @@
-struct CorrectorCountingHomotopy{H} <: HC.AbstractHomotopy
-    homotopy::H
-    evaluations::Base.RefValue{Int}
-    jacobians::Base.RefValue{Int}
-    extended_jacobians::Base.RefValue{Int}
-end
-CorrectorCountingHomotopy(H) = CorrectorCountingHomotopy(H, Ref(0), Ref(0), Ref(0))
-Base.size(H::CorrectorCountingHomotopy) = size(H.homotopy)
-HC.ModelKit.taylor!(u, v::Val, H::CorrectorCountingHomotopy, x, t, incremental::Bool) =
-    taylor!(u, v, H.homotopy, x, t, incremental)
-HC.extended_jacobian_supported(H::CorrectorCountingHomotopy) =
-    HC.extended_jacobian_supported(H.homotopy)
-function HC.ModelKit.evaluate!(u, H::CorrectorCountingHomotopy, x, t)
-    H.evaluations[] += 1
-    evaluate!(u, H.homotopy, x, t)
-end
-function HC.ModelKit.evaluate_and_jacobian!(u, U, H::CorrectorCountingHomotopy, x, t)
-    H.jacobians[] += 1
-    H.extended_jacobians[] += eltype(x) === HC.DoubleDouble.ComplexDF64
-    evaluate_and_jacobian!(u, U, H.homotopy, x, t)
-end
-
-@testset "Tracker" begin
-    @testset "tracking $mode - AD: $AD" for mode in [InterpretedSystem, CompiledSystem],
-        AD = 0:3
-
-        @var x a y b
-        F = System([x^2 - a, x * y - a + b], [x, y], [a, b])
-
-        tracker = Tracker(
-            ParameterHomotopy(mode(F), [1, 0], [2, 4]),
-            options = TrackerOptions(automatic_differentiation = AD),
-        )
-        s = [1, 1]
-        res = track(tracker, s, 1, 0)
-        @test is_success(res)
-        @test steps(res) ≤ 5
-        @test isa(solution(res), Vector{ComplexF64})
-        @test solution(res) ≈ [sqrt(2), -sqrt(2)]
-        @test length(solution(res)) == 2
-        @test is_success(track(tracker, res, 0, 1))
-
-        code = track!(tracker, s, 1, 0)
-        @test is_success(code)
-        s0 = copy(tracker.state.x)
-        @unpack μ, ω = tracker.state
-        @test is_success(track(tracker, s0, 0, 1))
-        @test is_success(track(tracker, s0, 0, 1, μ = μ, ω = ω))
+@testset "tracker" begin
+    @var x y a b
+    F = System([x^2 + y^2 - a, x * y - b], [x, y], [a, b])
+    p, q = ComplexF64[5, 2], ComplexF64[3 + 1im, -1 + 0.5im]
+    S = [ComplexF64[1, 2], ComplexF64[2, 1], ComplexF64[-1, -2], ComplexF64[-2, -1]]
+    @testset "$mode" for mode in (InterpretedSystem,)
+        T = Tracker(ParameterHomotopy(mode(F), p, q))
+        rs = [track(T, s) for s in S]
+        @test all(is_success, rs)
+        @test all(r -> norm(F(r.x, q)) < 1e-12, rs)
+        # four distinct endpoints: no path jumping
+        @test length(unique(r -> round.(r.x, digits = 8), rs)) == 4
+        @test all(r -> r.factorizations > 0 && r.accepted_steps > 0, rs)
     end
-
-    @testset "projective tracking $mode - AD: $AD" for mode in
-                                                       [InterpretedSystem, CompiledSystem],
-        AD = 0:3
-
-        @var x a y b z
-        F = System([x^2 - a * z^2, x * y + (b - a) * z^2], [x, y, z], [a, b])
-        H = ParameterHomotopy(mode(F), [1, 0], [2, 4])
-        tracker = Tracker(
-            on_affine_chart(H, (2,)),
-            options = TrackerOptions(automatic_differentiation = AD),
-        )
-
-        s = [1, 1, 1]
-        res = track(tracker, s, 1, 0)
-        @test is_success(res)
-        @test isa(solution(res), Vector{ComplexF64})
-        x₀ = abs(solution(res)[end])
-        @test affine_chart(PVector(solution(res))) ≈ [sqrt(2), -sqrt(2)] rtol = 1e-12 / x₀
-    end
-
-    @testset "Paths through zero" begin
-        @var y p
-        cases = (
-            (y * (p - y), 1 + im, 5, 0, 0),
-            ((y - 50) * (p - y), -1, -2, 50, 50),
-            (y - p, 1, -2, 1, -2),
-            (y - p^3, 1, -2, 1, -8),
-            # At the start, the first three derivatives vanish, but the path
-            # is not constant.
-            (y - p^4, 0, 1, 0, 1),
-        )
-        for (f, p_start, p_target, y_start, y_target) in cases
-            F = System([f], [y], [p])
-            tracker = Tracker(ParameterHomotopy(F, [p_start], [p_target]))
-            result = track(tracker, [y_start], 1, 0)
-            @test is_success(result)
-            @test norm(solution(result) - [y_target]) < 1e-10
-        end
-    end
-
-    @testset "Parameter solve with a zero solution" begin
-        @var y p
-        F = System([y * (p - y)], [y], [p])
-        S1 = solve(F; target_parameters = [1 + im], show_progress = false)
-        S2 = solve(
-            F,
-            S1;
-            start_parameters = [1 + im],
-            target_parameters = [5.0],
-            show_progress = false,
-        )
-        @test nsolutions(S2) == 2
-        @test all(is_success, S2)
-    end
-
-    @testset "iterator" begin
-        @var x a y b
-        F = System([x^2 - a, x * y - a + b], [x, y], [a, b])
-        tracker = Tracker(ParameterHomotopy(F, [1, 0], [2, 4]))
-        s = [1, 1]
-
-        # path iterator
-        typeof(first(iterator(tracker, s, 1.0, 0.0))) == Tuple{Vector{ComplexF64},Float64}
-
-        tracker.options.max_step_size = 0.01
-        @test length(collect(iterator(tracker, s, 1.0, 0.0))) ≥ 101
-
-        F = System([x - a], [x], [a])
-        ct = Tracker(
-            ParameterHomotopy(F, [1], [2]),
-            options = TrackerOptions(max_step_size = 0.015625),
-        )
-        Xs = Vector{ComplexF64}[]
-        for (x, t) in iterator(ct, [1.0], 1.0, 0.0)
-            push!(Xs, x)
-        end
-
-        @test length(Xs) ≥ length(1:0.015625:2)
-    end
-
-    @testset "path info" begin
-        @var x a y b
-        F = System([x^2 - a, x * y - a + b], [x, y], [a, b])
-        tracker = Tracker(ParameterHomotopy(F, [1, 0], [2, 4]))
-        info = path_info(tracker, [1, 1], 1, 0)
-        @test !isempty(sprint(show, info))
-    end
-
-    @testset "Change parameters" begin
-        @var x a y b
-        F = System([x^2 - a, x * y - a + b]; parameters = [a, b])
-        s = [1.0, 1.0 + 0im]
-        tracker = Tracker(ParameterHomotopy(F, [2.2, 3.2], [2.2, 3.2]))
-        start_parameters!(tracker, [1, 0])
-        target_parameters!(tracker, [2, 4])
-        res = track(tracker, s, 1.0, 0.0)
-        @test is_success(res)
-    end
-
-    @testset "Straight Line Homotopy" begin
-        @var x y
-        F = System([x^2 + y^2 - 2.3, 2x + 3y - 4], [x, y])
-        G = System((0.2 + 0.4im) .* [x^2 - 1, y - 1], [x, y])
-        H = StraightLineHomotopy(G, F)
-        S = [[1, 1], [-1, 1]]
-        tracker = Tracker(H, options = (automatic_differentiation = 3,))
-
-        @test is_success(track(tracker, S[1], 1, 0))
-        @test is_success(track(tracker, S[2], 1, 0))
-
-        @test is_invalid_startvalue(track(tracker, [100, -100], 1, 0))
-    end
-
-    @testset "Compiled/InterpretedHomotopy" begin
-        @var x y t γ
-        H = Homotopy(
-            t * γ * [x^2 - 1, y^2 - 1] + (1 - t) .* [2 * x^2 - 4 + 2x * y, y^2 - 5],
-            [x, y],
-            t,
-            [γ],
-        )
-        S = total_degree_start_solutions([2, 2])
-        for make in [CompiledHomotopy, InterpretedHomotopy]
-            tracker = Tracker(
-                fix_parameters(make(H), [randn(ComplexF64)]);
-                options = (automatic_differentiation = 3,),
-            )
-            @test all(is_success, track.(tracker, S))
-        end
-
-        # also test without parameters
-        γ = randn(ComplexF64)
-        H = Homotopy(
-            t * γ * [x^2 - 1, y^2 - 1] + (1 - t) .* [2 * x^2 - 4 + 2x * y, y^2 - 5],
-            [x, y],
-            t,
-        )
-        for make in [CompiledHomotopy, InterpretedHomotopy]
-            tracker = Tracker(make(H); options = (automatic_differentiation = 1,))
-            @test all(is_success, track.(tracker, S))
-        end
-    end
-
-    @testset "invalid_startvalue_singular_jacobian" begin
-        # https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/issues/454
-        p0 = [
-            0 0
-            1 0
-            1 1
-            2 1
-            3/2 1/2
-            3.0 1.0
-            4 1
-            5 1
-            9/2 1/2
-            5 0
-            6 0
-        ]
-        E = [
-            1 2
-            2 3
-            2 5
-            3 4
-            3 5
-            4 5
-            4 6
-            5 9
-            6 7
-            7 8
-            7 9
-            8 9
-            8 10
-            9 10
-            10 11
-        ]
-        pinnedvertices = [1; 6; 11]
-        freevertices = [2; 3; 4; 5; 7; 8; 9; 10]
-
-        @var x[1:size(p0)[1], 1:size(p0)[2]] # x[1:11, 1:2] # create all variables
-        xvarz_moving_frame = [Variable(:x, i, k) for i in freevertices for k = 1:2]
-
-        # create random, real-valued, linear equation in the moving frame variables
-        # created so that it passes through the initial configuration p0
-        a = randn(1, length(xvarz_moving_frame)) # random coefficients
-        a = [0 1.0 0 1.0 0 1.0 0 1.0 0 1.0 0 1.0 0 1.0 0 1.0]
-        b0 = evaluate(
-            a * xvarz_moving_frame,
-            [Variable(:x, i, k) => p0[i, k] for i in freevertices for k = 1:2]...,
-        )[1]
-        # the parameters to move linear "slice" later in a parameter homotopy, just move
-        # the constant term "b"
-        bvarz = [Variable(:b)]
-
-        # the linear equation with parameters
-        L = (a*xvarz_moving_frame)[1] .- Variable(:b)
-
-        ε = 1e-3 #1e-10
-        p1 = p0 + ε * randn(size(p0))
-
-        b1 = subs(
-            a * xvarz_moving_frame,
-            [Variable(:x, i, k) => p1[i, k] for i in freevertices for k = 1:2]...,
-        )[1]
-        b1 = to_number(b1) # Float64(b1) throws an error
-
-        function edge_equation(i, j)
-            eqn = sum([(x[i, k] - x[j, k])^2 for k = 1:2])
-            eqn += -sum([(p0[i, k] - p0[j, k])^2 for k = 1:2])
-        end
-        fs = [edge_equation(E[m, 1], E[m, 2]) for m = 1:size(E)[1]]
-
-        # pin the vertices by substitution
-        gs = [
-            subs(
-                fij,
-                [Variable(:x, i, k) => p0[i, k] for i in pinnedvertices for k = 1:2]...,
-            ) for fij in fs
-        ]
-
-        G = System(vcat(gs, L); variables = xvarz_moving_frame, parameters = bvarz)
-        startsolutions0 = [p0[i, k] for i in freevertices for k = 1:2]
-        tracker = Tracker(ParameterHomotopy(G, [b0], [b1]; compile = false))
-        result = track(tracker, startsolutions0, 1, 0)
-        @test is_invalid_startvalue(result)
-        @test result.return_code == :terminated_invalid_startvalue_singular_jacobian
-    end
-
-    @testset "Precision failure handling" begin
-        @var x t
-        H = CorrectorCountingHomotopy(InterpretedHomotopy(Homotopy([x - t], [x], t)))
-        T = Tracker(H)
-        T.corrector.full_extended_precision[] = true
-        z = ComplexF64[1]
-        HC.init_newton!(
-            similar(z),
-            T.corrector,
-            H,
-            z,
-            1.0,
-            T.state.jacobian,
-            T.state.norm;
-            a = 0.125,
-        )
-        @test H.jacobians[] == H.extended_jacobians[]
-
-        # A successful first escalation refreshes the ordinary workspace too.
-        regular = InterpretedHomotopy(Homotopy([x^2 - 1], [x], t))
-        NC = HC.NewtonCorrector(0.125, z, 1)
-        J = HC.Jacobian(zeros(ComplexF64, 1, 1))
-        NC.r .= 3
-        NC.Δx .= 0
-        HC.refine_newton_correction!(NC, regular, [2.0], 0.0, J, InfNorm(); tol = 1e-8)
-        @test NC.full_extended_precision[]
-        @test NC.Δx ≈ [0.75]
-        @test HC.matrix(J) == fill(4.0, 1, 1)
-        @test NC.r == [3.0]
-
-        singular = InterpretedHomotopy(Homotopy([x^2 - t], [x], t))
-        fill!(T.corrector.Δx, 1)
-        @test !HC.extended_newton_correction!(T.corrector, singular, [0.0], 0.0)
-        @test all(isnan, T.corrector.Δx)
-
-        T = Tracker(singular)
-        T.state.x .= 0
-        T.corrector.full_extended_precision[] = true
-        T.predictor.cond_H_ẋ = 123.0
-        HC.update_predictor!(T)
-        @test T.state.code == HC.TrackerCode.terminated_ill_conditioned
-        @test isnan(T.predictor.cond_H_ẋ)
-        @test all(isnan, T.predictor.tx³.data[2:4, :])
-        # A failed call must not contaminate a subsequent, regular expansion.
-        @test HC.extended_predictor!(T.predictor, singular, [1.0], 1.0, 3)
-        @test T.predictor.tx³[1, 2] ≈ 0.5
-    end
-
-    @testset "Newton correction at an unchanged point" begin
-        @var x y t
-        symbolic = Homotopy([x - 1 - t, 2 * (y - 1)], [x, y], t)
-        for mode in (InterpretedHomotopy, CompiledHomotopy, MixedHomotopy),
-            extended in (false, true),
-            weighted in (false, true),
-            δ in (0.0, 2.0^-60)
-
-            H = CorrectorCountingHomotopy(mode(symbolic))
-            start = ComplexF64[1, 1]
-            out = similar(start)
-            nc = HC.NewtonCorrector(0.125, start, 2)
-            J = HC.Jacobian(zeros(ComplexF64, 2, 2))
-            norm = weighted ? WeightedNorm(ones(2), InfNorm()) : InfNorm()
-            r = HC.newton!(
-                out,
-                nc,
-                H,
-                start,
-                δ,
-                J,
-                norm;
-                μ = eps(),
-                ω = 1.0,
-                extended_precision = extended,
-                first_correction = true,
-            )
-            @test HC.is_converged(r)
-            @test out == start
-            @test r.accuracy ≈ δ
-            @test r.iters == 2
-            @test H.jacobians[] == 1
-            @test J.factorizations[] == 1
-            @test H.evaluations[] == Int(extended)
-            extended && @test r.μ_low ≈ δ
-        end
-    end
-
-    @testset "Newton correction with changing iterates" begin
-        @var x y t
-        symbolic = Homotopy([x^2 - 2, y^2 - 3], [x, y], t)
-        for extended in (false, true), accurate in (false, true)
-            H = CorrectorCountingHomotopy(InterpretedHomotopy(symbolic))
-            start = ComplexF64[1.42, 1.74]
-            out = similar(start)
-            nc = HC.NewtonCorrector(0.125, start, 2)
-            J = HC.Jacobian(zeros(ComplexF64, 2, 2))
-            r = HC.newton!(
-                out,
-                nc,
-                H,
-                start,
-                0.0,
-                J,
-                InfNorm();
-                μ = eps(),
-                ω = 1.0,
-                extended_precision = extended,
-                accurate_μ = accurate,
-                first_correction = true,
-            )
-            @test HC.is_converged(r)
-            @test out ≈ [sqrt(2), sqrt(3)] atol = 1e-14
-            @test r.accuracy <= 1e-14
-            @test H.jacobians[] >= 2
-            @test all(isfinite, HC.matrix(J))
-        end
-
-        # Rejection and singularity must not become successful stagnation exits.
-        for H in (
-            InterpretedHomotopy(Homotopy([x^2 + 1, y^2 + 1], [x, y], t)),
-            InterpretedHomotopy(Homotopy([x + y - 1, x + y - 1], [x, y], t)),
-        )
-            start = ComplexF64[0.1, 0.1]
-            nc = HC.NewtonCorrector(0.125, start, 2)
-            r = HC.newton!(
-                similar(start),
-                nc,
-                H,
-                start,
-                0.0,
-                HC.Jacobian(zeros(ComplexF64, 2, 2)),
-                InfNorm();
-                μ = eps(),
-                ω = 1.0,
-            )
-            @test !HC.is_converged(r)
-        end
-    end
-
-    @testset "Persistent path precision" begin
-        @var x y p q
-        F = System(
-            [x + y - 1, x + y - 1 + p * ((1 + q) * y - 1)];
-            variables = [x, y],
-            parameters = [p, q],
-        )
-        for compile in (false, true, :mixed)
-            H = CorrectorCountingHomotopy(
-                ParameterHomotopy(F, [2.0^-60, 1], [2.0^-60, 0]; compile),
-            )
-            T = Tracker(H)
-            @test HC.init!(T, [0.5, 0.5])
-            @test T.corrector.full_extended_precision[]
-            @test T.predictor.used_extended_precision
-            low = H.jacobians[] - H.extended_jacobians[]
-            high = H.extended_jacobians[]
-            @test HC.step!(T)
-            @test H.extended_jacobians[] > high
-            # one Float64 Jacobian per step
-            # testing probe if Float64 suffices
-            @test H.jacobians[] - H.extended_jacobians[] == low + 1
-            @test T.corrector.full_extended_precision[]
-            @test T.state.used_extended_prec
-            HC.init!(T, 0.0)
-            @test T.corrector.full_extended_precision[]
-            P = T.predictor.extended_workspace
-            W = T.corrector.extended_workspace[]
-
-            # Supplying initial estimates bypasses Newton initialization, so
-            # here the predictor discovers the need for escalation first.
-            T2 = Tracker(H)
-            @test HC.init!(T2, [0.5, 0.5]; ω = 1.0, μ = eps())
-            @test T2.predictor.used_extended_precision
-            @test T2.corrector.full_extended_precision[]
-            @test T2.corrector.extended_workspace[] === nothing
-            low = H.jacobians[] - H.extended_jacobians[]
-            @test HC.step!(T2)
-            @test H.jacobians[] - H.extended_jacobians[] == low + 1
-            @test T2.corrector.extended_workspace[] !== nothing
-
-            HC.parameters!(H.homotopy, [1, 1], [1, 0])
-            @test HC.init!(T, [0.5, 0.5])
-            @test !T.corrector.full_extended_precision[]
-            @test !T.predictor.used_extended_precision
-            # the workspaces are kept, the per-path state of the corrector is reset
-            @test T.corrector.extended_workspace[] === W
-            @test !T.corrector.extended_attempted[]
-            @test T.predictor.extended_workspace === P
-
-            HC.parameters!(H.homotopy, [2.0^-60, 1], [2.0^-60, 0])
-            T.options.extended_precision = false
-            high = H.extended_jacobians[]
-            @test !HC.init!(T, [0.5, 0.5])
-            @test !T.corrector.full_extended_precision[]
-            @test H.extended_jacobians[] == high
-        end
-    end
-
-    @testset "Precision is lowered again when the path allows it" begin
-        # The Jacobian is singular in Float64 at the start (p = 2^-60) but
-        # well-conditioned at the end (p = 1), so full extended precision must be
-        # left again along the path.
-        @var x y p q
-        F = System(
-            [x + y - 1, x + y - 1 + p * ((1 + q) * y - 1)];
-            variables = [x, y],
-            parameters = [p, q],
-        )
-        for compile in (false, true, :mixed)
-            H = ParameterHomotopy(F, [2.0^-60, 1], [1.0, 0]; compile)
-            T = Tracker(H)
-            @test HC.init!(T, [0.5, 0.5])
-            @test T.corrector.full_extended_precision[]
-            went_low = false
-            while HC.is_tracking(T.state.code)
-                HC.step!(T)
-                went_low |= !T.corrector.full_extended_precision[]
+    @testset "Taylor coefficients of the path" begin
+        # x(t) = √(a(t)), y(t) = √(b(t)) with a, b linear in t: closed-form series
+        # √(a₀ + s a′) = √a₀ (1 + r/2 − r²/8 + r³/16 − …), r = s a′/a₀
+        G = System([x^2 - a, y^2 - b], [x, y], [a, b])
+        p₀, p₁ = ComplexF64[2 + 1im, -1 + 3im], ComplexF64[5 - 2im, 1 + 1im]
+        x₀ = sqrt.(p₀)
+        r = (p₁ .- p₀) ./ p₀
+        expected = [x₀ .* r ./ 2, -x₀ .* r .^ 2 ./ 8, x₀ .* r .^ 3 ./ 16]
+        @testset "$mode" for mode in (InterpretedSystem,)
+            T = Tracker(ParameterHomotopy(mode(G), p₀, p₁);
+                options = TrackerOptions(predictor_order = 3))
+            P = HomotopyContinuation.path_series(T, x₀, 1.0)
+            for k = 1:3
+                @test P.X[k+1, :] ≈ expected[k] rtol = 1e-12
             end
-            @test T.state.code == TrackerCode.success
-            @test went_low
-            @test !T.corrector.full_extended_precision[]
-            @test T.state.used_extended_prec
-            @test T.state.x ≈ [0.0, 1.0] atol = 1e-12
         end
     end
-
-    @testset "Stall detection in extended precision" begin
-        opts = TrackerOptions()
-        @test opts.extended_precision_stall_steps == 100
-        @test opts.extended_precision_stall_progress == 1e-8
-        @test_throws ArgumentError TrackerOptions(extended_precision_stall_steps = -1)
-        @test_throws ArgumentError TrackerOptions(extended_precision_stall_progress = 1.0)
-
-        # The window logic. The segment goes from 1 to 0 and `s` is the distance to the target.
-        @var x t
-        T = Tracker(InterpretedHomotopy(Homotopy([x - t], [x], t)))
-        state = T.state
-        seg = state.segment_stepper
-        HC.init!(seg, 1.0, 0.0)
-        state.last_steps_failed = 0
-        options = TrackerOptions(
-            extended_precision_stall_steps = 3,
-            extended_precision_stall_progress = 0.1,
-        )
-
-        # no progress during three steps in extended precision
-        state.extended_prec = true
-        @test !HC.update_stall!(state, options)
-        @test !HC.update_stall!(state, options)
-        @test HC.update_stall!(state, options)
-
-        # enough progress: a new window starts
-        seg.s = 1.0
-        state.stall_steps = 0
-        @test !HC.update_stall!(state, options)
-        seg.s = 0.95
-        @test !HC.update_stall!(state, options)
-        seg.s = 0.8 # 20% of the initial distance covered
-        @test !HC.update_stall!(state, options)
-        @test state.stall_steps == 0
-        # the next window starts at s = 0.8, 5% of that is not enough
-        @test !HC.update_stall!(state, options)
-        seg.s = 0.78
-        @test !HC.update_stall!(state, options)
-        seg.s = 0.77
-        @test HC.update_stall!(state, options)
-
-        # rejected steps do not count
-        seg.s = 0.5
-        state.stall_steps = 0
-        state.last_steps_failed = 1
-        for _ = 1:10
-            @test !HC.update_stall!(state, options)
-        end
-        @test state.stall_steps == 0
-        state.last_steps_failed = 0
-
-        # no check outside of extended precision, which also ends the current window
-        state.extended_prec = true
-        @test !HC.update_stall!(state, options)
-        state.extended_prec = false
-        for _ = 1:10
-            @test !HC.update_stall!(state, options)
-        end
-        @test state.stall_steps == 0
-
-        # disabled
-        state.extended_prec = true
-        off = TrackerOptions(extended_precision_stall_steps = 0)
-        for _ = 1:10
-            @test !HC.update_stall!(state, off)
-        end
-
-        # The path of this system needs extended precision all the way, see above.
-        @var a b p q
-        F = System(
-            [a + b - 1, a + b - 1 + p * ((1 + q) * b - 1)];
-            variables = [a, b],
-            parameters = [p, q],
-        )
-        for compile in (false, :mixed)
-            H = ParameterHomotopy(F, [2.0^-60, 1], [2.0^-60, 0]; compile)
-            T = Tracker(H; options = TrackerOptions(max_step_size = 0.02))
-            @test is_success(track(T, [0.5, 0.5]))
-            # 5 steps cover only 10% of the distance, less than the 50% asked for
-            T = Tracker(
-                H;
-                options = TrackerOptions(
-                    max_step_size = 0.02,
-                    extended_precision_stall_steps = 5,
-                    extended_precision_stall_progress = 0.5,
-                ),
-            )
-            r = track(T, [0.5, 0.5])
-            @test !is_success(r)
-            @test r.return_code == :terminated_step_size_too_small
-            @test r.accepted_steps <= 10
-            # and it can be switched off
-            T.options.extended_precision_stall_steps = 0
-            @test is_success(track(T, [0.5, 0.5]))
+    @testset "Padé(2,1) is exact on a simple pole" begin
+        # x(t) = 1 / (a(t)) with a linear in t: x₀ + h x₁ + h² x₂ / (1 − h x₃/x₂) = x(t + h)
+        G = System([a * x - 1, y - b], [x, y], [a, b])
+        p₀, p₁ = ComplexF64[2 + 1im, 1], ComplexF64[-1 + 0.5im, 2]
+        T = Tracker(ParameterHomotopy(InterpretedSystem(G), p₀, p₁))
+        x₀ = ComplexF64[1 / p₀[1], 1]
+        # h close to the radius of convergence |p₀₁|/|p₁₁ − p₀₁| ≈ 0.74 of the Taylor
+        # series, where Taylor-3 is far off but Padé(2,1) stays exact
+        h = 0.6
+        P = HomotopyContinuation.path_series(T, x₀, 1.0; h)
+        @test P.x̂[1] ≈ 1 / (p₀[1] + h * (p₁[1] - p₀[1])) rtol = 1e-12
+        @test P.x̂[2] ≈ 1 + h rtol = 1e-12
+        # trust region: the pole of x(t) = 1/a(t) is at distance |p₀₁| / |p₁₁ − p₀₁| in t
+        @test P.τ ≈ abs(p₀[1]) / abs(p₁[1] - p₀[1]) rtol = 1e-12
+    end
+    @testset "trust region skips a coordinate with subnormal coefficients" begin
+        # a coordinate converging to 0 (x₁ = 4e-320, x₂ = 0): λ² underflows, the
+        # negligibility test sees 0/0; it must skip the coordinate, not give τ = 0
+        X = zeros(ComplexF64, 4, 2) # rows x, x₁, x₂, x₃
+        X[2:4, 1] .= [1.0, 0.5, 0.25] # τ = 2 from the first coordinate
+        X[2:4, 2] .= [4.3e-320, 0.0, 1.2e-318]
+        @test HomotopyContinuation.pole_distance(X, ones(2)) == 2
+        # Exploding high-order cancelled term (|x₂| > |x₁|) must NEVER be skipped as NO_POLE,
+        # while tiny linear-path perturbation (|x₂| ≪ |x₁|) stays skipped.
+        X_exp = zeros(ComplexF64, 4, 1)
+        X_exp[2:4, 1] .= [1.67e7, 2.03e27, 4.46e48]
+        @test HomotopyContinuation.pole_distance(X_exp, [1.5e7]) ≈ 2.03e27 / 4.46e48 rtol = 1e-12
+        X_lin = zeros(ComplexF64, 4, 1)
+        X_lin[2:4, 1] .= [1.54e7, 1.48e-3, 29.95]
+        @test HomotopyContinuation.pole_distance(X_lin, [1.8e5]) == HomotopyContinuation.NO_POLE
+    end
+    @testset "path that moves within 1e-30 of the target" begin
+        # x = 1/a, a from 1 to 1e-30: x reaches 1e30 only in the last 1e-30 of t, far
+        # below the resolution of t near 1 (eps/2); the tracker steps in r = 1 - t
+        G = System([a * x - 1, y - b], [x, y], [a, b])
+        H = ParameterHomotopy(InterpretedSystem(G), ComplexF64[1, 1], ComplexF64[1e-30, 2])
+        r = track(Tracker(H), ComplexF64[1, 1])
+        @test is_success(r)
+        @test r.x[1] ≈ 1e30 rtol = 1e-10
+    end
+    @testset "path that moves within 1e-20 of the start" begin
+        G = System([x^2 - 1 - 1e20 * a], [x], [a])
+        T = Tracker(ParameterHomotopy(InterpretedSystem(G), [0.0], [1.0]))
+        for s in (-1.0, 1.0)
+            r = track(T, [s]; to = 0.2)
+            @test is_success(r)
+            @test only(r.x) ≈ s * sqrt(1 + 0.8e20) rtol = 1e-10
         end
     end
+    @testset "parameters below Float64 resolution" begin
+        # x = 1e30 (c - 1), c from 2 to 1: at r = 1e-30 the zero is x = 1, but c = 1 + 1e-30
+        # rounds to 1 in Float64 (x = 0). The double-double residual gets c to its own precision.
+        @var u c
+        G = InterpretedSystem(System([u - 1e30 * (c - 1)], [u], [c]))
+        for path in (:linear, :geometric)
+            H = ParameterHomotopy(G, ComplexF64[2], ComplexF64[1]; path)
+            r = track(Tracker(H; options = TrackerOptions(residual = :double_double)),
+                ComplexF64[1e30]; to = 1e-30)
+            @test is_success(r)
+            @test r.x[1] ≈ (path === :linear ? 1 : log(2)) rtol = 1e-6
+        end
+    end
+    @testset "double-double residual" begin
+        # Wilkinson's polynomial of degree 20 in monomial form: near x = 15 the Float64
+        # residual has rounding error far above the Newton tolerance
+        @var z c
+        W = System([expand(prod(z - j for j in 1:20)) - c], [z], [c])
+        H = ParameterHomotopy(InterpretedSystem(W), ComplexF64[0], ComplexF64[1e-3im])
+        r64 = track(Tracker(H; options = TrackerOptions(residual = :float64,
+            max_precision = :float64)), ComplexF64[15])
+        # the stall raises the precision of the whole corrector (residual included)
+        rup = track(Tracker(H; options = TrackerOptions(residual = :float64)), ComplexF64[15])
+        rdd = track(Tracker(H; options = TrackerOptions(residual = :double_double)), ComplexF64[15])
+        rad = track(Tracker(H; options = TrackerOptions(residual = :adaptive)), ComplexF64[15])
+        @test !is_success(r64)
+        @test is_success(rup)
+        @test rup.accuracy < 1e-12
+        @test is_success(rdd)
+        @test rdd.accuracy < 1e-12
+        @test is_success(rad)
+        @test rad.accuracy < 1e-12
+    end
+    @testset "start coordinate that is numerically zero" begin
+        # x(x − 1) = a, y² = b with a₀ = 0: the start x₀ = 1e-32 is a rounded 0 (as in
+        # katsura). Its own size is no scale for it; the start set gives one.
+        @var u v α β
+        G₀ = System([u * (u - 1) - α, v^2 - β], [u, v], [α, β])
+        q₀, q₁ = ComplexF64[0, 2 + 1im], ComplexF64[0.3 - 0.2im, 1 - 1im]
+        y₀ = sqrt(q₀[2])
+        S₀ = [ComplexF64[1e-32, y₀], ComplexF64[1e-32, -y₀], ComplexF64[1, y₀], ComplexF64[1, -y₀]]
+        T₀ = set_scale!(Tracker(ParameterHomotopy(InterpretedSystem(G₀), q₀, q₁)), S₀)
+        rs₀ = [track(T₀, s) for s in S₀]
+        @test all(is_success, rs₀)
+        @test all(r -> abs(r.x[1] * (r.x[1] - 1) - q₁[1]) < 1e-12, rs₀)
+    end
+    @testset "predictor_order = $K" for K in 1:3
+        T = Tracker(ParameterHomotopy(InterpretedSystem(F), p, q);
+            options = TrackerOptions(predictor = :taylor, predictor_order = K, trust_region = K == 3))
+        rs = [track(T, s) for s in S]
+        @test all(is_success, rs)
+        @test length(unique(r -> round.(r.x, digits = 8), rs)) == 4
+    end
+    @testset "invariant under row and column scaling, floor = $floor" for floor in
+            (:path_max, :start_set)
+        # G(u, v) = c .* F(d₁ u, d₂ v): same paths in scaled coordinates
+        c, d = [1e5, 1e-2], [1e4, 1e-3]
+        G = System(c .* subs(F.expressions, [x, y] => d .* [x, y]), [x, y], [a, b])
+        options = TrackerOptions(; floor)
+        T = set_scale!(Tracker(ParameterHomotopy(InterpretedSystem(F), p, q); options), S)
+        Tg = set_scale!(Tracker(ParameterHomotopy(InterpretedSystem(G), p, q); options),
+            [s ./ d for s in S])
+        for s in S
+            r, rg = track(T, s), track(Tg, s ./ d)
+            @test is_success(rg)
+            @test (rg.accepted_steps, rg.rejected_steps) == (r.accepted_steps, r.rejected_steps)
+            @test d .* rg.x ≈ r.x rtol = 1e-10
+        end
+    end
+    @testset "chords of remaining time" begin
+        T = Tracker(ParameterHomotopy(InterpretedSystem(F), p, q))
+        before = track(T, S[1])
+        for s in S
+            full = track(T, s)
+            # 1 → 0.3 → 0 ends where 1 → 0 ends
+            a = track(T, s; to = 0.3)
+            @test is_success(a) && a.t == 1.0
+            @test norm(F(a.x, q .+ 0.3 .* (p .- q))) < 1e-12
+            b = track(T, a.x; from = 0.3, to = 0.0)
+            @test is_success(b)
+            @test b.x ≈ full.x rtol = 1e-10
+            # a loop of radius 0.3 around c = 0 (no branch point inside): back at the start
+            y = a.x
+            for k = 1:6
+                y = track(T, y; from = 0.3 * cis(π * (k - 1) / 3), to = 0.3 * cis(π * k / 3)).x
+            end
+            @test y ≈ a.x rtol = 1e-10
+        end
+        # the default line is restored after a chord
+        after = track(T, S[1])
+        @test (after.accepted_steps, after.rejected_steps, after.x) ==
+            (before.accepted_steps, before.rejected_steps, before.x)
+        @test_throws ArgumentError track(T, S[1]; from = 0.5, to = 0.5)
+    end
+    @testset "resuming a chord preserves both clocks and the next step" begin
+        @var z u
+        G = InterpretedSystem(System([z^2-u], [z], [u]))
+        for (path, ca, cb, h) in ((:linear, 1, 0.25im, 1e-20),
+                (:geometric, 0.75, 0.25im, 0.05))
+            H = ParameterHomotopy(G, [1.0], [2.0]; path)
+            s = sqrt.(HomotopyContinuation.parameters_at(H, ca))
+            T = Tracker(H; options = TrackerOptions(initial_step = h))
+            replay = track(T, s; from = ca, to = cb)
+            @test is_success(replay)
+            HomotopyContinuation.set_segment!(T.seg, H, ca, cb)
+            prefix = HomotopyContinuation.track_line(T, s, 1, Val(true))
+            @test prefix isa HomotopyContinuation.TrackState
+            if path === :linear
+                @test prefix.start_clock && prefix.r == 1 && 0 < prefix.t < eps()
+            end
+            # Another tracker shares the immutable H on a different chord during the pause.
+            T2 = Tracker(H)
+            HomotopyContinuation.set_segment!(T2.seg, H, 0.5im, 0.25)
+            HomotopyContinuation.set_remaining!(T2.seg, H, 0.8)
+            resumed = HomotopyContinuation.drive_line(T, prefix, T.options.max_steps, Val(false))
+            @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(PathResult))
+        end
+    end
+    @testset "lazy extended buffers" begin
+        H = ParameterHomotopy(InterpretedSystem(F), p, q)
+        T = Tracker(H)
+        @test T.dd_res[] === nothing && T.dd_buf[] === nothing && T.qd_buf[] === nothing
+        r = track(T, S[1]; to = 0.2)
+        @test is_success(r)
+        # Pure Float64 path to boundary + final DD residual only allocates dd_res, not n×n dd_buf/qd_buf
+        @test T.dd_res[] !== nothing && T.dd_buf[] === nothing && T.qd_buf[] === nothing
+    end
+    @testset "transient near-pole pinch and tight cluster" begin
+        # Path x(p) = 1 / ((p - 0.5)^2 + 1e-12) peaks at |x| = 1e12 at p = 0.5, returns to 4 at p = 0.
+        @var z c
+        Gp = InterpretedSystem(System([((c - 0.5)^2 + 1e-12) * z - 1], [z], [c]))
+        Hp = ParameterHomotopy(Gp, ComplexF64[1.0], ComplexF64[0.0])
+        Tp = Tracker(Hp)
+        rp = track(Tp, ComplexF64[1 / (0.25 + 1e-12)])
+        @test is_success(rp)
+        @test abs(rp.x[1] - 4.0) < 1e-10
 
-    include("test_cases/steiner_higher_prec.jl")
-    include("test_cases/four_bar.jl")
+        # Tight regular cluster near 1: (w - 1)^3 - 1e-30 = 0 -> 1 + 1e-10 ω_k.
+        @var w
+        Gc = InterpretedSystem(System([(w - 1)^3 - c], [w], [c]))
+        Hc = ParameterHomotopy(Gc, ComplexF64[1.0], ComplexF64[1e-30])
+        Tc = Tracker(Hc)
+        sc = [ComplexF64[1.0 + cis(2π * k / 3)] for k = 0:2]
+        rc = [track(Tc, s) for s in sc]
+        @test all(is_success, rc)
+        @test all(k -> abs(rc[k].x[1] - (1.0 + 1e-10 * cis(2π * (k - 1) / 3))) < 1e-12, 1:3)
+    end
+    @testset "native extended state, hysteresis de-escalation, and extended derivatives" begin
+        # 1. Native DD state retains >53-bit accuracy below eps(15.0) on Wilkinson-20
+        @var u c
+        W20 = InterpretedSystem(System([expand(prod(u - j for j in 1:20)) - c], [u], [c]))
+        Hw = ParameterHomotopy(W20, ComplexF64[0.0], ComplexF64[1e-6])
+        Tw = Tracker(Hw; options = TrackerOptions(residual = :float64))
+        rw = track(Tw, ComplexF64[15.0])
+        @test is_success(rw)
+        @test Tw.rung[] == HomotopyContinuation.DOUBLE_DOUBLE
+        @test Tw.dd_buf[] !== nothing
+        res_dd = zeros(ComplexDF64, 1)
+        res_f64 = zeros(ComplexDF64, 1)
+        ModelKit.evaluate!(res_dd, W20, Tw.dd_buf[].x, ComplexDF64[1e-6])
+        ModelKit.evaluate!(res_f64, W20, ComplexDF64.(rw.x), ComplexDF64[1e-6])
+        # Native DD state achieves ~30-digit relative residual (<< Float64 truncation residual 1e-6)
+        @test Float64(abs(res_dd[1])) < 1e-6 * 0.5 && Float64(abs(res_dd[1])) / 15.0^20 < 1e-29
+        @test Float64(abs(res_dd[1])) < Float64(abs(res_f64[1]))
+
+        # 2. Hysteresis precision de-escalation: DD peak (1e30 cancellation at c=0.5) escalates
+        #    to DOUBLE_DOUBLE and steps cleanly back down to F64_DD_RESIDUAL by c = 0.
+        @var z w
+        F_dd = InterpretedSystem(System([
+            ((c - 0.5)^2 + 1e-10) * z - 1,
+            w^3 - 3 * w^2 * z + 3 * w * z^2 - z^3 - 1
+        ], [z, w], [c]))
+        H_dd = ParameterHomotopy(F_dd, ComplexF64[1.0], ComplexF64[0.0])
+        z0 = 1 / (0.25 + 1e-10)
+        T_dd = Tracker(H_dd)
+        r_dd = track(T_dd, ComplexF64[z0, z0 + 1])
+        @test is_success(r_dd)
+        @test T_dd.dd_buf[] !== nothing
+        @test T_dd.rung[] == HomotopyContinuation.F64_DD_RESIDUAL
+        @test norm(r_dd.x - [z0, z0 + 1]) < 1e-12
+
+        # 3. Hysteresis de-escalation from QUAD_DOUBLE: degree-6 peak (1e36 cancellation at c=0.5)
+        #    escalates all the way to QUAD_DOUBLE and de-escalates after exiting the peak.
+        F_qd = InterpretedSystem(System([
+            ((c - 0.5)^2 + 1e-6) * z - 1,
+            expand((w - z)^6 - 1)
+        ], [z, w], [c]))
+        H_qd = ParameterHomotopy(F_qd, ComplexF64[1.0], ComplexF64[0.0])
+        z0q = 1 / (0.25 + 1e-6)
+        T_qd = Tracker(H_qd)
+        r_qd = track(T_qd, ComplexF64[z0q, z0q + 1])
+        @test is_success(r_qd)
+        @test T_qd.qd_buf[] !== nothing
+        @test T_qd.rung[] < HomotopyContinuation.QUAD_DOUBLE
+        @test norm(r_qd.x - [z0q, z0q + 1]) < 1e-12
+
+        # 4. Extended op_expm1 preserves full DD/QD precision for tiny complex arguments
+        for E in (ComplexDF64, HomotopyContinuation.ComplexQD)
+            w_tiny = convert(E, 1e-30 + 2e-30im)
+            expected = w_tiny + (w_tiny * w_tiny) / 2
+            got = ModelKit.op_expm1(w_tiny)
+            @test Float64(abs(got - expected)) ≤ 1e-28 * Float64(abs(w_tiny))
+        end
+
+        # 5. refine_with_derivative! auto-upgrades to DD when Float64 LU is singular (κ ≈ 4e20)
+        #    and also preserves an active DD rung without truncating to Float64.
+        #    Pass d = 1e-20 as a parameter so SymEngine does not constant-fold 1 + 1e-20 -> 1.
+        @var v d
+        u_star = 1.25 + 0.5 * c
+        v_star = 0.75 + 0.25 * c
+        F_sing = InterpretedSystem(System([
+            (u - u_star) + (v - v_star),
+            (u - u_star) + (1 + (c - 0.5)^2 + d) * (v - v_star) + (u - u_star)^2
+        ], [u, v], [c, d]))
+        H_sing = ParameterHomotopy(F_sing, ComplexF64[1.0, 1e-20], ComplexF64[0.0, 1e-20])
+        T_sing = Tracker(H_sing)
+        L_sing = HomotopyContinuation.refine_with_derivative!(T_sing, ComplexF64[1.5, 0.875], 0.5)
+        @test L_sing !== nothing
+        @test norm(L_sing[1] - [1.5, 0.875]) < 1e-14
+        @test norm(L_sing[2] - [0.5, 0.25]) < 1e-12
+
+        # Active DD rung on non-dyadic point (Float64 has a noisy ~4e-16 pivot instead of 1e-20)
+        u_nd = 1.2 + 0.3 * c
+        v_nd = 0.8 + 0.2 * c
+        F_nd = InterpretedSystem(System([
+            (u - u_nd) + (v - v_nd),
+            (u - u_nd) + (1 + (c - 0.5)^2 + d) * (v - v_nd) + (u - u_nd)^2
+        ], [u, v], [c, d]))
+        T_nd = Tracker(ParameterHomotopy(F_nd, ComplexF64[1.0, 1e-20], ComplexF64[0.0, 1e-20]))
+        T_nd.rung[] = HomotopyContinuation.DOUBLE_DOUBLE
+        L_nd = HomotopyContinuation.refine_with_derivative!(T_nd, ComplexF64[1.35, 0.9], 0.5)
+        @test L_nd !== nothing
+        @test norm(L_nd[1] - [1.35, 0.9]) < 1e-14
+        @test norm(L_nd[2] - [0.3, 0.2]) < 1e-12
+
+        # 6. Cancellation-free complex-c derivatives at |c| = 1e-14 on :linear & :geometric
+        #    homotopies (the old (c + 1, c) chord lost >= 14 digits at |c| = 1e-14).
+        F_lin_c = InterpretedSystem(System([u^2 - (1 + c)], [u], [c]))
+        H_lin_c = ParameterHomotopy(F_lin_c, ComplexF64[1.0], ComplexF64[0.0]; path = :linear)
+        c_tiny = 1e-14 * cis(π / 3)
+        c_dd = ComplexDF64(c_tiny)
+        u_ex_dd = sqrt(one(ComplexDF64) + c_dd)
+        du_ex_dd = inv(2 * u_ex_dd)
+        c_du_ex_dd = c_dd * du_ex_dd
+        T_lc = Tracker(H_lin_c)
+        L_lc_f64 = HomotopyContinuation.refine_with_derivative!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
+            rung = HomotopyContinuation.F64_DD_RESIDUAL)
+        @test L_lc_f64 !== nothing
+        @test abs(L_lc_f64[2][1] - ComplexF64(du_ex_dd)) < 1e-14
+        L_lc_dd = HomotopyContinuation.refine_with_derivative_dd!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
+            rung = HomotopyContinuation.DOUBLE_DOUBLE)
+        @test L_lc_dd !== nothing
+        @test Float64(abs(L_lc_dd[3][1] - du_ex_dd)) < 1e-28
+        S_lc_dd = HomotopyContinuation.scaled_derivative_dd!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
+            rung = HomotopyContinuation.DOUBLE_DOUBLE)
+        @test S_lc_dd !== nothing
+        @test Float64(abs(S_lc_dd[3][1] - c_du_ex_dd)) < 1e-28 * abs(c_tiny)
+        # Zero-extra-LU reuse path immediately after tracking a chord to c_tiny
+        c_prev = 1e-14 * cis(π / 6)
+        r_lc = track(T_lc, ComplexF64[sqrt(1 + c_prev)]; from = c_prev, to = c_tiny)
+        @test is_success(r_lc)
+        S_lc_reuse = HomotopyContinuation.scaled_derivative_dd!(T_lc, r_lc.x, c_tiny;
+            rung = max(HomotopyContinuation.F64_DD_RESIDUAL, T_lc.rung[]), reuse_lu = true)
+        @test S_lc_reuse !== nothing
+        @test Float64(abs(S_lc_reuse[3][1] - c_du_ex_dd)) < 1e-13 * abs(c_tiny)
+
+        # Geometric homotopy: u^2 - p = 0, p0 = 2, q = 1 => u(c) = 2^(c/2), du/dc = (ln 2 / 2) * 2^(c/2)
+        F_geo_c = InterpretedSystem(System([u^2 - c], [u], [c]))
+        H_geo_c = ParameterHomotopy(F_geo_c, ComplexF64[2.0], ComplexF64[1.0]; path = :geometric)
+        c_gtiny = 1e-14 * cis(2π / 5)
+        c_gdd = ComplexDF64(c_gtiny)
+        ln2_dd = ModelKit.op_log(ComplexDF64(2.0))
+        ug_dd = ModelKit.op_exp((c_gdd * ln2_dd) / 2)
+        dug_dd = (ln2_dd / 2) * ug_dd
+        T_gc = Tracker(H_geo_c)
+        L_gc_f64 = HomotopyContinuation.refine_with_derivative!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
+            rung = HomotopyContinuation.F64_DD_RESIDUAL)
+        @test L_gc_f64 !== nothing
+        @test abs(L_gc_f64[2][1] - ComplexF64(dug_dd)) < 1e-14
+        L_gc_dd = HomotopyContinuation.refine_with_derivative_dd!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
+            rung = HomotopyContinuation.DOUBLE_DOUBLE)
+        @test L_gc_dd !== nothing
+        @test Float64(abs(L_gc_dd[3][1] - dug_dd)) < 1e-28
+        S_gc_dd = HomotopyContinuation.scaled_derivative_dd!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
+            rung = HomotopyContinuation.DOUBLE_DOUBLE)
+        @test S_gc_dd !== nothing
+        @test Float64(abs(S_gc_dd[3][1] - c_gdd * dug_dd)) < 1e-28 * abs(c_gtiny)
+    end
+    @testset "Rule A escalation gate and QD mixed-Taylor guard" begin
+        @var u v c d
+        # Moving quartic path with exact dyadic coefficients (so Float64/DD/QD agree identically)
+        # while the 3rd-order predictor has genuine O(h^4) error at every step.
+        u_path = 1.0 + 0.5 * c + 0.25 * c^4
+        v_path = 0.75 + 0.25 * c - 0.125 * c^4
+        eval_uv(cv) = ComplexF64[1.0 + 0.5 * cv + 0.25 * cv^4, 0.75 + 0.25 * cv - 0.125 * cv^4]
+
+        # 1. Abrupt κ jump from ~4e2 to singular/1e15+ in one step (previously hit same-step
+        #    F64 -> F64_DD_RESIDUAL lockout -> :step_size_too_small). The second root sits at
+        #    du = 1 (always distance √2 away), while J(u_*, v_*) has exact κ ≈ 4 / (d + (c - 0.5)^2).
+        for δ_pinch in (1e-18, 1e-15)
+            eps_c = d + (c - 0.5)^2
+            F_abrupt = InterpretedSystem(System([
+                (u - u_path) + (v - v_path),
+                (u - u_path) + (1 + eps_c) * (v - v_path) + eps_c * (u - u_path)^2
+            ], [u, v], [c, d]))
+            H_abrupt = ParameterHomotopy(F_abrupt, ComplexF64[0.51, δ_pinch],
+                ComplexF64[0.49, δ_pinch])
+            x0 = eval_uv(0.51)
+            x1_ex = eval_uv(0.49)
+            opts = TrackerOptions(; initial_step = 0.5, trust_region = false)
+            T_ab = Tracker(H_abrupt; options = opts)
+            r_ab = track(T_ab, x0)
+            @test is_success(r_ab)
+            @test norm(r_ab.x - x1_ex) < 1e-12
+            # Also verify 8-wide SIMD batch path (16 copies so BATCH_W=8 triggers)
+            R_batch = solve(H_abrupt, [copy(x0) for _ in 1:16];
+                options = opts, endgame = EndgameOptions(; confirm = :none),
+                certify = :none, workers = 1)
+            @test length(R_batch.records) == 16
+            @test all(pr -> pr.kind === :regular && norm(pr.x - x1_ex) < 1e-12, R_batch.records)
+        end
+
+        # 2. Ill-conditioned start point with κ(J(x₀, 0)) ≈ 1e18 (singular in Float64):
+        #    track_line and SIMD _fire_init! must escalate to DD instead of :terminated_nonfinite.
+        eps_init = d + (c - 1.0)^2
+        F_init = InterpretedSystem(System([
+            (u - u_path) + (v - v_path),
+            (u - u_path) + (1 + eps_init) * (v - v_path) + eps_init * (u - u_path)^2
+        ], [u, v], [c, d]))
+        H_init = ParameterHomotopy(F_init, ComplexF64[1.0, 1e-18], ComplexF64[0.0, 1e-18])
+        x0_init = eval_uv(1.0)
+        x1_init = eval_uv(0.0)
+        r_init = track(Tracker(H_init), x0_init)
+        @test is_success(r_init)
+        @test norm(r_init.x - x1_init) < 1e-12
+        R_init_batch = solve(H_init, [copy(x0_init) for _ in 1:16];
+            endgame = EndgameOptions(; confirm = :none), certify = :none, workers = 1)
+        @test all(pr -> pr.kind === :regular && norm(pr.x - x1_init) < 1e-12, R_init_batch.records)
+
+        # 3. High-κ QUAD_DOUBLE path (starts at κ ≈ 1e35 so init escalates to QD, then stays
+        #    at κ ≈ 4e14 > QD_MIXED_TAYLOR_COND): verify clean tracking with zero wasted
+        #    _qd_retry_mixed! rejections and proper _rule_a_violated detection on DD.
+        eps_qd = d + 1e-14 * (1 - c)^2
+        F_qd = InterpretedSystem(System([
+            (u - u_path) + (v - v_path),
+            (u - u_path) + (1 + eps_qd) * (v - v_path) + eps_qd * (u - u_path)^2
+        ], [u, v], [c, d]))
+        H_qd = ParameterHomotopy(F_qd, ComplexF64[1.0, 1e-35], ComplexF64[0.0, 1e-35])
+        T_qd = Tracker(H_qd)
+        r_qd = track(T_qd, x0_init)
+        @test is_success(r_qd)
+        @test norm(r_qd.x - x1_init) < 1e-12
+        @test r_qd.rejected_steps ≤ 2
+
+        # 4. Separate DD / QD step budgets cap extended-precision stalls far below max_steps.
+        r_dd_cap = track(Tracker(H_init; options = TrackerOptions(; max_dd_steps = 3)), x0_init)
+        @test r_dd_cap.status === :max_steps
+        @test r_dd_cap.accepted_steps + r_dd_cap.rejected_steps < 50
+        F_qd_stay = InterpretedSystem(System([
+            (u - u_path) + (v - v_path),
+            (u - u_path) + (1 + d) * (v - v_path) + d * (u - u_path)^2
+        ], [u, v], [c, d]))
+        H_qd_stay = ParameterHomotopy(F_qd_stay, ComplexF64[1.0, 1e-35], ComplexF64[0.0, 1e-35])
+        r_qd_cap = track(Tracker(H_qd_stay; options = TrackerOptions(; max_qd_steps = 3)), x0_init)
+        @test r_qd_cap.status === :max_steps
+        @test r_qd_cap.accepted_steps + r_qd_cap.rejected_steps < 50
+    end
+    @testset "WP-A6: tracker mode, structured reason, cost_units & checkpoint" begin
+        H = ParameterHomotopy(InterpretedSystem(F), p, q)
+        r_ok = track(Tracker(H), ComplexF64[1.0, 2.0])
+        @test is_success(r_ok)
+        @test r_ok.reason === :ok
+        @test r_ok.cost_units ≥ r_ok.accepted_steps + r_ok.rejected_steps
+        @test isnan(r_ok.chk_t) && r_ok.chk_x === nothing
+
+        # Explicit mode validation & with_options cost auto-flooring
+        for m in (:main, :endgame_sampler, :chart)
+            @test Tracker(H; options = TrackerOptions(; mode = m)).options.mode === m
+        end
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(; mode = :bogus))
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(; max_cost_units = 0))
+        o_base = TrackerOptions(:fast)
+        o_up = HomotopyContinuation.with_options(o_base; max_dd_steps = 2_000)
+        @test o_up.max_cost_units ≥ 2_000 * 15
+        o_explicit = HomotopyContinuation.with_options(o_base; max_dd_steps = 2_000, max_cost_units = 9_999)
+        @test o_explicit.max_cost_units == 9_999
+
+        # Progressing budget cap vs cost-unit cap
+        r_prog = track(Tracker(H; options = TrackerOptions(; max_steps = 2)), ComplexF64[1.0, 2.0])
+        @test r_prog.status === :max_steps
+        @test r_prog.reason === :budget_progressing
+        @test r_prog.cost_units ≥ 2
+
+        # Mid-path branch-point pinch at c = 0.5 - 1e-15im: stalls with :pinched_singularity
+        # and saves a clean pre-pinch checkpoint (chk_t, chk_x) with small residual on H.
+        @var xp cp
+        S_pinch = System([xp^2 - (cp - 0.5 + 1e-15im)], [xp], [cp])
+        F_pinch = InterpretedSystem(S_pinch)
+        H_pinch = ParameterHomotopy(F_pinch, ComplexF64[1.0], ComplexF64[0.0])
+        x0_p = ComplexF64[sqrt(0.5 + 1e-15im)]
+        r_pinch = track(Tracker(H_pinch; options = TrackerOptions(;
+            max_precision = :float64, max_steps = 80)), x0_p)
+        @test !is_success(r_pinch)
+        @test r_pinch.reason === :pinched_singularity
+        @test r_pinch.chk_x !== nothing && isfinite(r_pinch.chk_t)
+        @test 0.0 ≤ r_pinch.chk_t < r_pinch.t - 0.005
+        c_chk = 1.0 - r_pinch.chk_t
+        @test norm(evaluate(S_pinch, r_pinch.chk_x, ComplexF64[c_chk])) < 1e-8
+    end
+    @testset "invalid options" begin
+        H = ParameterHomotopy(InterpretedSystem(F), p, q)
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(floor = :startset))
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(residual = :dd))
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(max_precision = :qd))
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(max_steps = 0))
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(max_dd_steps = 0))
+        @test_throws ArgumentError Tracker(H; options = TrackerOptions(max_qd_steps = 0))
+    end
+end
+
+@testset "First-pass work limit across the batch threshold" begin
+    @var x p
+    H = ParameterHomotopy(InterpretedSystem(System([x^2 - p], [x], [p])), [1], [4])
+    opts = TrackerOptions(; max_cost_units = 1)
+    @test HomotopyContinuation.can_batch_track(H, opts)
+    for n in (7, 8, 9, 49)
+        starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:n]
+        records = HomotopyContinuation.first_pass([H], starts, opts, 0.1, Dict(:first => 0.0), true)
+        @test length(records) == n
+        @test all(r -> r.status === :max_steps && only(r.attempts).cost_units == 1, records)
+    end
+end
+
+@testset "Scalar retry preserves the stop and the expanded result" begin
+    @var x p
+    F = InterpretedSystem(System([x^2 - p], [x], [p]))
+    H = ParameterHomotopy(F, [1], [1e6]; path = :geometric)
+    start = ComplexF64[1]
+    run(o) = track(Tracker(H; options = o), start; to = 0.1)
+    same(a, b) = all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(PathResult))
+    full = run(TrackerOptions())
+    @test is_success(full)
+    n = full.accepted_steps + full.rejected_steps
+    # Leave two steps so that the second stop uses the same progress window.
+    @test n ≥ 3
+    for budget in ((max_steps = n - 2,), (max_cost_units = n - 2,))
+        o = TrackerOptions(; budget...)
+        original = run(o)
+        @test HomotopyContinuation._can_extend(original)
+        for limits in (HomotopyContinuation._expanded_limits(o), TrackerOptions(; max_steps = n - 1))
+            a, b = HomotopyContinuation._retry_with_extension(Tracker(H; options = o), start, 0.1, limits)
+            @test same(a, original)
+            @test b isa PathResult
+            @test a.x !== b.x
+            @test same(b, run(limits))
+            @test b.status === (limits.max_steps == n - 1 ? :max_steps : :success)
+        end
+    end
+    for o in (TrackerOptions(; max_steps = 1), TrackerOptions())
+        a, b = HomotopyContinuation._retry_with_extension(Tracker(H; options = o), start, 0.1,
+            HomotopyContinuation._expanded_limits(o))
+        @test same(a, run(o))
+        @test b === nothing
+    end
 end

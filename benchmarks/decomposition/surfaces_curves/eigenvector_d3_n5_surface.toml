@@ -1,0 +1,52 @@
+name = "eigenvector_d3_n5_surface"
+category = "surfaces_curves"
+description = "Eigenvector variety E(H) of a generic 3-dimensional space of 5x5 matrices in P^4: five determinantal quartics (4x4 minors of [H1*x | H2*x | H3*x | x]) cutting out a smooth aCM surface of degree C(5,3) = 10."
+tags = ["medium", "reduced", "surface", "projective", "smooth", "determinantal", "overdetermined-codim", "eigenvector-variety"]
+
+ambient_space = "projective"
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = []
+equations = [
+    "(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) + (x3)*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5)))) + ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))) - (x2)*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5))) + ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((-2*x1 + x2 + x3))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) + (x3)*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x2 + 2*x3 - x5))*(((x1 - x2 + x4 + 2*x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5)))) + ((2*x1 - x2 + x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))) - (x1)*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5))) + ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) + (x2)*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x2 + 2*x3 - x5))*(((2*x2 + x3 - x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x2)*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5)))) + ((2*x1 - x2 + x4 + x5))*(((2*x2 + x3 - x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x2)*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))) - (x1)*(((2*x2 + x3 - x5))*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5))) + ((-x1 + 2*x3 - x4))*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((x1 - x2 + 2*x4 + x5))*(((x2 - x3 + 2*x4 - x5))*(x5) - (x3)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((-2*x1 + x2 + x3))*(x5) - (x3)*((x1 + x3 - 2*x4 + 2*x5))) + (x2)*(((-2*x1 + x2 + x3))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x2 + 2*x3 - x5))*(((2*x2 + x3 - x5))*(((x2 - x3 + 2*x4 - x5))*(x5) - (x3)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*(x5) - (x3)*((2*x1 - x3 + x5))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x1 - x3 + x5)))) + ((2*x1 - x2 + x4 + x5))*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*(x5) - (x3)*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(x5) - (x3)*((2*x1 - x3 + x5))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)) - ((-2*x1 + x2 + x3))*((2*x1 - x3 + x5)))) - (x1)*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x1 - x3 + x5))) + ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)) - ((-2*x1 + x2 + x3))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((x1 - x2 + 2*x4 + x5))*(((x2 - x3 + 2*x4 - x5))*(x4) - (x3)*((x1 - x2 + 2*x5))) - ((-x1 + 2*x3 - x4))*(((-2*x1 + x2 + x3))*(x4) - (x3)*((2*x2 - x3 + x4 + x5))) + (x2)*(((-2*x1 + x2 + x3))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x2 - x3 + x4 + x5)))) - ((x2 + 2*x3 - x5))*(((2*x2 + x3 - x5))*(((x2 - x3 + 2*x4 - x5))*(x4) - (x3)*((x1 - x2 + 2*x5))) - ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*(x4) - (x3)*((-x1 + x2 + 2*x3 - x4))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((-x1 + x2 + 2*x3 - x4)))) + ((2*x1 - x2 + x4 + x5))*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*(x4) - (x3)*((2*x2 - x3 + x4 + x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(x4) - (x3)*((-x1 + x2 + 2*x3 - x4))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((2*x2 - x3 + x4 + x5)) - ((-2*x1 + x2 + x3))*((-x1 + x2 + 2*x3 - x4)))) - (x1)*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x2 - x3 + x4 + x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((-x1 + x2 + 2*x3 - x4))) + ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*((2*x2 - x3 + x4 + x5)) - ((-2*x1 + x2 + x3))*((-x1 + x2 + 2*x3 - x4)))))",
+]
+
+[structure]
+n_vars = 5
+n_eqs = 5
+is_square = true
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degree_convention = "projective"
+degrees_by_dim = { "2" = 10 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 10
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible aCM surface of degree C(5,3) = 10 in P^4 (sectional genus 11)"
+
+[source]
+citation = "S. Di Rocco, B. Sturmfels, S. Sverrisdottir, Eigenvector Varieties, arXiv:2606.20432 (2026), Theorem 1.4 & Proposition 2.2"
+url = "https://arxiv.org/abs/2606.20432"
+original_solver = "HomotopyContinuation.jl/Macaulay2"
+section = "Theorem 1.4, Proposition 2.2 (d=3, n=5)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 7.30
+notes = "Exact match in P^4: smooth overdetermined aCM surface (proj dim 2, deg 10)."

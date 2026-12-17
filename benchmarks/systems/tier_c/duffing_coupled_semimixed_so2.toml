@@ -1,0 +1,44 @@
+name = "duffing_coupled_semimixed_so2"
+tier = "C"
+description = "Slow-flow amplitude equations for two coupled nonlinear Duffing oscillators (Helminck, Henriksson & Ren 2024, Sec. 6.2 Eq. (6.2), fixing the paper's index typo a33 -> a43 in f4). Four cubics in (u1, v1, u2, v2) with 20 parameters exhibiting a 3.24x Bezout deficit (Bezout 81 vs exact generic count 25, Theorem 5.8). At the exact dyadic undamped physical target (gamma = 0), 5 paths converge to 5 isolated real equilibria while 20 paths collapse onto 5 real 1-dimensional SO(2) periodic-orbit circles (rank 3/4)."
+tags = [
+  "nonlinear-dynamics", "duffing-oscillators", "positive-dimensional", "so2-symmetry",
+  "mixed-dimension", "bezout-deficit", "singular", "parameter-homotopy",
+  "paper-extracted", "arxiv:2409.13288",
+]
+variables = ["u1", "v1", "u2", "v2"]
+parameters = [
+  "a10", "a11", "a12", "a13", "a14", "a20", "a21", "a22",
+  "a23", "a24", "a30", "a31", "a32", "a33", "a34", "a40",
+  "a41", "a42", "a43", "a44",
+]
+equations = [
+  "a10 + a11*u1 + a12*v1 + a13*u1*(u1^2 + v1^2) + a14*u1*(u2^2 + v2^2)",
+  "a20 + a21*u1 + a22*v1 + a23*v1*(u1^2 + v1^2) + a24*v1*(u2^2 + v2^2)",
+  "a30 + a31*u2 + a32*v2 + a33*u2*(u1^2 + v1^2) + a34*u2*(u2^2 + v2^2)",
+  "a40 + a41*u2 + a42*v2 + a43*v2*(u1^2 + v1^2) + a44*v2*(u2^2 + v2^2)",
+]
+target_parameters = [
+  "0", "-2", "0", "0.375", "0.75", "0",
+  "0", "-1", "0.375", "0.75", "0", "-1.5",
+  "0", "0.75", "0.375", "0", "0", "-1.5",
+  "0.75", "0.375",
+]
+
+[source]
+citation = "Helminck, Henriksson, Ren (2024), A Tropical Method for Solving Parametrized Polynomial Systems, arXiv:2409.13288, Sec. 6.2 Eq. (6.2)"
+url = "https://arxiv.org/abs/2409.13288"
+
+[solutions]
+generic_nonsingular = 25
+count_source = "Exact generic root count 25 (3.24x Bezout deficit vs 81; Thm. 5.8 & Sec. 6.2); verified by HC.jl polyhedral homotopy."
+target_endpoints = "5 isolated real regular equilibria + 20 singular paths collapsing onto 5 real 1D SO(2) periodic-orbit circles (rank 3/4; 0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=25, 8 threads) in HC.jl 2.22.4 (0.002s: reg=5, cert=5, real_cert=5, sing=20, inf=0, fail=0) and Wndr.jl b875215 (0.003s, 1.55x HC: reg=5, cert=5/5 [dist=5, real=5], sing=20 [clusters=20, iso=0, noniso=20, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 5/5 certified real regular equilibria + 20 singular paths on 5 real 1D SO(2) circles (all 20/20 properly classified isolated=false, 0 fail) in 0.003s."
+hc_version = "2.22.4"
+date = "2026-12-09"

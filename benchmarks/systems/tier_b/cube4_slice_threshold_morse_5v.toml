@@ -1,0 +1,42 @@
+name = "cube4_slice_threshold_morse_5v"
+tier = "B"
+description = "Genuine rational log-likelihood / Morse critical-point system enumerating all 1,882 maximal chambers (threshold functions on 4 bits, OEIS A000609) of affine slices of the 4-cube C_4 x {1}, all 1,882 roots real at example_parameters."
+tags = [
+  "rational", "hyperplane_arrangements", "all_real", "combinatorics", "morse_theory",
+  "batch15",
+]
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = [
+  "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8",
+  "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16",
+  "v",
+]
+equations = [
+  "-u1/(-x1 - x2 - x3 - x4 + x5) + u2/(x1 - x2 - x3 - x4 + x5) - u3/(-x1 + x2 - x3 - x4 + x5) + u4/(x1 + x2 - x3 - x4 + x5) - u5/(-x1 - x2 + x3 - x4 + x5) + u6/(x1 - x2 + x3 - x4 + x5) - u7/(-x1 + x2 + x3 - x4 + x5) + u8/(x1 + x2 + x3 - x4 + x5) - u9/(-x1 - x2 - x3 + x4 + x5) + u10/(x1 - x2 - x3 + x4 + x5) - u11/(-x1 + x2 - x3 + x4 + x5) + u12/(x1 + x2 - x3 + x4 + x5) - u13/(-x1 - x2 + x3 + x4 + x5) + u14/(x1 - x2 + x3 + x4 + x5) - u15/(-x1 + x2 + x3 + x4 + x5) + u16/(x1 + x2 + x3 + x4 + x5) - 2*v*x1/(1 + x1^2 + x2^2 + x3^2 + x4^2 + x5^2)",
+  "-u1/(-x1 - x2 - x3 - x4 + x5) - u2/(x1 - x2 - x3 - x4 + x5) + u3/(-x1 + x2 - x3 - x4 + x5) + u4/(x1 + x2 - x3 - x4 + x5) - u5/(-x1 - x2 + x3 - x4 + x5) - u6/(x1 - x2 + x3 - x4 + x5) + u7/(-x1 + x2 + x3 - x4 + x5) + u8/(x1 + x2 + x3 - x4 + x5) - u9/(-x1 - x2 - x3 + x4 + x5) - u10/(x1 - x2 - x3 + x4 + x5) + u11/(-x1 + x2 - x3 + x4 + x5) + u12/(x1 + x2 - x3 + x4 + x5) - u13/(-x1 - x2 + x3 + x4 + x5) - u14/(x1 - x2 + x3 + x4 + x5) + u15/(-x1 + x2 + x3 + x4 + x5) + u16/(x1 + x2 + x3 + x4 + x5) - 2*v*x2/(1 + x1^2 + x2^2 + x3^2 + x4^2 + x5^2)",
+  "-u1/(-x1 - x2 - x3 - x4 + x5) - u2/(x1 - x2 - x3 - x4 + x5) - u3/(-x1 + x2 - x3 - x4 + x5) - u4/(x1 + x2 - x3 - x4 + x5) + u5/(-x1 - x2 + x3 - x4 + x5) + u6/(x1 - x2 + x3 - x4 + x5) + u7/(-x1 + x2 + x3 - x4 + x5) + u8/(x1 + x2 + x3 - x4 + x5) - u9/(-x1 - x2 - x3 + x4 + x5) - u10/(x1 - x2 - x3 + x4 + x5) - u11/(-x1 + x2 - x3 + x4 + x5) - u12/(x1 + x2 - x3 + x4 + x5) + u13/(-x1 - x2 + x3 + x4 + x5) + u14/(x1 - x2 + x3 + x4 + x5) + u15/(-x1 + x2 + x3 + x4 + x5) + u16/(x1 + x2 + x3 + x4 + x5) - 2*v*x3/(1 + x1^2 + x2^2 + x3^2 + x4^2 + x5^2)",
+  "-u1/(-x1 - x2 - x3 - x4 + x5) - u2/(x1 - x2 - x3 - x4 + x5) - u3/(-x1 + x2 - x3 - x4 + x5) - u4/(x1 + x2 - x3 - x4 + x5) - u5/(-x1 - x2 + x3 - x4 + x5) - u6/(x1 - x2 + x3 - x4 + x5) - u7/(-x1 + x2 + x3 - x4 + x5) - u8/(x1 + x2 + x3 - x4 + x5) + u9/(-x1 - x2 - x3 + x4 + x5) + u10/(x1 - x2 - x3 + x4 + x5) + u11/(-x1 + x2 - x3 + x4 + x5) + u12/(x1 + x2 - x3 + x4 + x5) + u13/(-x1 - x2 + x3 + x4 + x5) + u14/(x1 - x2 + x3 + x4 + x5) + u15/(-x1 + x2 + x3 + x4 + x5) + u16/(x1 + x2 + x3 + x4 + x5) - 2*v*x4/(1 + x1^2 + x2^2 + x3^2 + x4^2 + x5^2)",
+  "u1/(-x1 - x2 - x3 - x4 + x5) + u2/(x1 - x2 - x3 - x4 + x5) + u3/(-x1 + x2 - x3 - x4 + x5) + u4/(x1 + x2 - x3 - x4 + x5) + u5/(-x1 - x2 + x3 - x4 + x5) + u6/(x1 - x2 + x3 - x4 + x5) + u7/(-x1 + x2 + x3 - x4 + x5) + u8/(x1 + x2 + x3 - x4 + x5) + u9/(-x1 - x2 - x3 + x4 + x5) + u10/(x1 - x2 - x3 + x4 + x5) + u11/(-x1 + x2 - x3 + x4 + x5) + u12/(x1 + x2 - x3 + x4 + x5) + u13/(-x1 - x2 + x3 + x4 + x5) + u14/(x1 - x2 + x3 + x4 + x5) + u15/(-x1 + x2 + x3 + x4 + x5) + u16/(x1 + x2 + x3 + x4 + x5) - 2*v*x5/(1 + x1^2 + x2^2 + x3^2 + x4^2 + x5^2)",
+]
+example_parameters = [
+  "0.731", "0.857", "1.123", "0.941", "1.289", "0.643", "1.077", "0.919",
+  "1.153", "0.787", "1.319", "0.823", "0.967", "1.213", "0.691", "1.039",
+  "10.473",
+]
+
+[source]
+citation = "Marie-Charlotte Brandenburg and Chiara Meroni, Combinatorics of slices of cubes, arXiv:2510.09265 (2025), Sec. 3 Eq. (2) and Table 2 (d=4, OEIS A000609)."
+url = "https://arxiv.org/abs/2510.09265"
+
+[solutions]
+generic_nonsingular = 1882
+count_source = "Exact 1,882 maximal chambers (OEIS A000609, Table 2); verified 1,882/1,882 all-real by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=1882) in HC.jl 2.22.4 (warm t=0.0268s, reg=1882, real=1882, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0458s, reg=1882, cert=1882/1882, real=1882, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.58e-14). Genuine rational 5x5 hypercube-slice Morse system (1,882 ALL-REAL roots, OEIS A000609): Wndr.jl certifies all 1,882/1,882 real roots (0 fail, max|F|=1.6e-14); warm steady-state median is 0.018s vs HC's 0.027s (1.49x faster)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,38 @@
+name = "sym3x3_rank2_ml_rational_embedded"
+tier = "C"
+description = "Genuine rational 7x7 Lagrange ML equations for symmetric 3x3 rank-2 covariance tables (ML degree 6, Galois group S_4 < S_6): specializing to rank-1 data u=(1,2,2,1,2,1) collapses all 6 paths onto a 1D excess line with 4 paths hitting an embedded corank-3 point at mu = 243/8 (alt u=(2,0,1,2,1,2): 3 reg + 3 removable 0/0 poles)."
+tags = [
+  "rational", "positive_dimensional", "embedded_singularity", "corank_3", "algebraic_statistics",
+]
+variables = ["p11", "p12", "p13", "p22", "p23", "p33", "mu"]
+parameters = ["u11", "u12", "u13", "u22", "u23", "u33"]
+equations = [
+  "u11/p11 - (u11 + u12 + u13 + u22 + u23 + u33) - mu*(8*p22*p33 - 2*p23^2)",
+  "u12/p12 - (u11 + u12 + u13 + u22 + u23 + u33) - mu*(2*p13*p23 - 4*p33*p12)",
+  "u13/p13 - (u11 + u12 + u13 + u22 + u23 + u33) - mu*(2*p12*p23 - 4*p22*p13)",
+  "u22/p22 - (u11 + u12 + u13 + u22 + u23 + u33) - mu*(8*p11*p33 - 2*p13^2)",
+  "u23/p23 - (u11 + u12 + u13 + u22 + u23 + u33) - mu*(2*p12*p13 - 4*p11*p23)",
+  "u33/p33 - (u11 + u12 + u13 + u22 + u23 + u33) - mu*(8*p11*p22 - 2*p12^2)",
+  "8*p11*p22*p33 + 2*p12*p13*p23 - 2*p11*p23^2 - 2*p22*p13^2 - 2*p33*p12^2",
+]
+example_parameters = ["1", "1", "1", "1", "1", "1"]
+target_parameters = ["1", "2", "2", "1", "2", "1"]
+alternative_target_parameters = ["2", "0", "1", "2", "1", "2"]
+
+[source]
+citation = "J. D. Hauenstein, J. I. Rodriguez, F. Sottile, Numerical computation of Galois groups, arXiv:1605.07806 (2016/2018), Sec. 5.3 Eq. (4)."
+url = "https://arxiv.org/abs/1605.07806"
+
+[solutions]
+generic_nonsingular = 6
+count_source = "Exact ML degree 6 for symmetric 3x3 rank-2 tables (Sec. 5.3)."
+target_endpoints = "0 regular + 2 paths on 1D excess line (corank 1) + 4 paths colliding at embedded corank-3 point mu=243/8 on the 1D line (alt [2,0,1,2,1,2]: 3 reg + 3 removable 0/0 poles)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in HC.jl 2.22.4 (0.003s: reg=0, cert=0, real_cert=0, sing=6, inf=0, fail=0) and Wndr.jl b875215 (0.006s, 2.19x HC: reg=0, cert=0/0 [dist=0, real=0], sing=6 [clusters=3, iso=0, noniso=0, unk=3, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7x7 embedded corank-3 on 1D line: Wndr.jl resolves all 6/6 paths into the exact [1 => 2, 4 => 1] clusters (2 on 1D line + 4 at embedded corank-3 point mu=243/8, 0 fail; unk=3 since rational systems skip deflation)."
+hc_version = "2.22.4"
+date = "2026-12-09"

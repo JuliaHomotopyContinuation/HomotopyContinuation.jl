@@ -1,0 +1,33 @@
+name = "belgian_chocolate_deg10"
+tier = "B"
+description = "Algebraic specification of the Blondel-Gevers Belgian Chocolate control-theory stabilization problem (deg(x) = 10, configuration [3,1], [2], [1]) from Charles-Boston (arXiv:1708.08114 Section 5 Eq. 5.1 & Figure 1, pp. 8-10). Equating coefficients of s^(2r) in (s^2 - 2*delta*s + 1)*(s^2 + 2*delta*s + 1)*(s^2 + A1)^3*(s^2 + A2) + (s^2 - 1)*k*(s^2 + B1)^2 = s^10*(s^2 + C1) gives 6 polynomial equations in 6 unknowns (delta, A1, A2, B1, C1, k) solved via PHCpack in the paper to certify optimal quasi-admissible stability margin delta = 0.9744993."
+tags = ["control-theory", "hurwitz-stability", "global-optimization", "phcpack", "symmetric", "paper-extracted", "arxiv:1708.08114"]
+variables = ["delta", "A1", "A2", "B1", "C1", "k"]
+parameters = []
+equations = [
+  "-B1^2*k + A1^3*A2",
+  "-2*B1*k + B1^2*k + 3*A1^2*A2 + A1^3 + 2*A1^3*A2 - 4*delta^2*A1^3*A2",
+  "-k + 2*B1*k + 3*A1*A2 + 3*A1^2 + 6*A1^2*A2 + 2*A1^3 + A1^3*A2 - 12*delta^2*A1^2*A2 - 4*delta^2*A1^3",
+  "k + A2 + 3*A1 + 6*A1*A2 + 6*A1^2 + 3*A1^2*A2 + A1^3 - 12*delta^2*A1*A2 - 12*delta^2*A1^2",
+  "1 + 2*A2 + 6*A1 + 3*A1*A2 + 3*A1^2 - 4*delta^2*A2 - 12*delta^2*A1",
+  "2 - C1 + A2 + 3*A1 - 4*delta^2",
+]
+
+[source]
+citation = "Z. Charles, N. Boston, 'Exploiting Algebraic Structure in Global Optimization and the Belgian Chocolate Problem', arXiv:1708.08114 (2017), Section 5 Eq. (5.1) & Figure 1 (pp. 8-10)."
+url = "https://arxiv.org/abs/1708.08114"
+file = "arXiv:1708.08114 Section 5 pp. 9-10 (config [3,1],[2],[1])"
+
+[solutions]
+generic_nonsingular = 32
+count_source = "Live HC.jl 2.22.4 polyhedral (56 paths -> 32 nonsing + 24 inf) & Wndr.jl certification: 32 isolated complex solutions (16 up to delta -> -delta symmetry), with unique positive real optimum delta = 0.9744993 matching Figure 1 (p. 10)."
+target_endpoints = "Isolated solutions including the unique optimal positive real configuration attaining delta = 0.9744993 (Figure 1, p. 10)."
+expected_outcome = "All finite solutions recovered and certified, including delta = 0.9744993 with A1, A2, B1, C1 > 0."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed Belgian Chocolate algebraic specification ([3,1],[2],[1]); coefficient-parameter family deforms the exact monomial support."
+
+[verification]
+status = "verified"
+method = "Expanded symbolically from exact Eq. (5.1) configuration [3,1],[2],[1]. Live HC.jl 2.22.4 (generic polyhedral: 56 paths -> 32 nonsing + 24 inf; p0->target in 1.21s: 32/32 nonsing, 12 real, unique positive real delta = 0.9744993 matching Figure 1 to all 7 printed digits, 0 failed). Live Wndr.jl (p0->target, 32 paths, 0.002s): 32/32 certified distinct (12 real), 0 failed."

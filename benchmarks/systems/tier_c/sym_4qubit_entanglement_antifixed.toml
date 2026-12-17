@@ -1,0 +1,31 @@
+name = "sym_4qubit_entanglement_antifixed"
+tier = "C"
+description = "Pure cubic anti-fixed-point system for geometric entanglement of symmetric 4-qubits (binary quartics); Example 6.1 symmetric target splits 81 paths into 1 origin + 32 on 4 exact 1D excess conics + 48 infinities."
+tags = ["quantum_entanglement", "positive_dimensional", "cubic", "infinity_drop", "batch15"]
+variables = ["y0", "y1", "w0", "w1"]
+parameters = ["s0", "s1", "s2", "s3", "s4"]
+equations = [
+  "s0*y0^3 + 3*s1*y0^2*y1 + 3*s2*y0*y1^2 + s3*y1^3 - w0",
+  "s1*y0^3 + 3*s2*y0^2*y1 + 3*s3*y0*y1^2 + s4*y1^3 - w1",
+  "s0*w0^3 + 3*s1*w0^2*w1 + 3*s2*w0*w1^2 + s3*w1^3 - y0",
+  "s1*w0^3 + 3*s2*w0^2*w1 + 3*s3*w0*w1^2 + s4*w1^3 - y1",
+]
+target_parameters = ["3", "0", "-1", "0", "3"]
+
+[source]
+citation = "Shmuel Friedland and Li Wang, The geometric measure of entanglement of symmetric d-qubits is computable, arXiv:1608.01354v2 (2017), Thm. 4.1 Eqs. (4.9)-(4.13) and Ex. 6.1."
+url = "https://arxiv.org/abs/1608.01354"
+
+[solutions]
+generic_nonsingular = 81
+count_source = "Exact 3^4 = 81 (Thm. 4.1; closed-form 81-root start at [1,0,0,0,1])."
+target_endpoints = "At [3,0,-1,0,3]: 1 isolated origin (0,0,0,0) + 32 paths on 4 distinct 1D excess conics (rank 3/4) + 48 infinities (1+32+48=81)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=81) in HC.jl 2.22.4 (warm t=0.0019s, reg=1, real=5, sing=32, inf=48, fail=0) and Wndr.jl (warm t=0.0200s, reg=1, cert=1/1, real=1, sing=32[cl=32,iso=0,non=32,unk=0,inc=0], inf=48, fail=0, max|F|=0.00e+00). 4x4 pure cubic symmetric 4-qubit entanglement system: Wndr.jl certifies the isolated origin (1/1), classifies all 32/32 paths on the 4 exact 1D excess conics as isolated=false (non=32/32), and detects all 48/48 infinities (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,47 @@
+name = "fdoa_geolocation_3d"
+tier = "A"
+description = "3D RF transmitter geolocation from Frequency Difference of Arrival (FDOA) measurements across 4 moving receivers (Cameron-Bates 2017, Sec. I-A2 & Sec. II-B, solved via Bertini inside FDOA-RANSAC). Seven quadratic equations in transmitter position (x,y,z) and auxiliary ranges (r1..r4); Bezout bound 128 splits into 44 isolated nonsingular solutions, a positive-dimensional complex light-cone component at r1=0 (48 singular paths), and 36 paths at infinity."
+tags = [
+  "signal-processing", "geolocation", "fdoa", "quadratic",
+  "parameter-homotopy", "paper-extracted", "arxiv:1712.01916",
+]
+variables = ["x", "y", "z", "r1", "r2", "r3", "r4"]
+parameters = [
+  "px1", "px2", "px3", "px4", "py1", "py2", "py3", "py4",
+  "pz1", "pz2", "pz3", "pz4", "vx1", "vx2", "vx3", "vx4",
+  "vy1", "vy2", "vy3", "vy4", "vz1", "vz2", "vz3", "vz4",
+  "f12", "f13", "f14",
+]
+equations = [
+  "r1*r2*f12 - r1*(vx2*(px2 - x) + vy2*(py2 - y) + vz2*(pz2 - z)) + r2*(vx1*(px1 - x) + vy1*(py1 - y) + vz1*(pz1 - z))",
+  "r1*r3*f13 - r1*(vx3*(px3 - x) + vy3*(py3 - y) + vz3*(pz3 - z)) + r3*(vx1*(px1 - x) + vy1*(py1 - y) + vz1*(pz1 - z))",
+  "r1*r4*f14 - r1*(vx4*(px4 - x) + vy4*(py4 - y) + vz4*(pz4 - z)) + r4*(vx1*(px1 - x) + vy1*(py1 - y) + vz1*(pz1 - z))",
+  "r1^2 - (x - px1)^2 - (y - py1)^2 - (z - pz1)^2",
+  "r2^2 - (x - px2)^2 - (y - py2)^2 - (z - pz2)^2",
+  "r3^2 - (x - px3)^2 - (y - py3)^2 - (z - pz3)^2",
+  "r4^2 - (x - px4)^2 - (y - py4)^2 - (z - pz4)^2",
+]
+target_parameters = [
+  "10.0", "85.0", "22.0", "70.0", "20.0", "12.0",
+  "90.0", "75.0", "15.0", "30.0", "65.0", "92.0",
+  "12.0", "-8.0", "6.0", "-10.0", "-5.0", "14.0",
+  "11.0", "-7.0", "3.0", "-2.0", "-9.0", "8.0",
+  "-8.721809342624434", "7.3279229133771375", "6.329367774351841",
+]
+
+[source]
+citation = "K. J. Cameron, D. J. Bates, 'Geolocation with FDOA Measurements via Polynomial Systems and RANSAC', arXiv:1712.01916 (2017), Sec. I-A2 & Sec. II."
+url = "https://arxiv.org/abs/1712.01916"
+
+[solutions]
+generic_nonsingular = 44
+count_source = "Verified in HC.jl 2.22.4: 44 isolated nonsingular solutions off the r1=0 null-cone component (Bezout 128)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 44 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 44/44 certified nonsingular (16 real, max||x||=2.25e3), 0 fail in 0.004s track + 0.009s cert (8t). Wndr.jl: 44/44 certified distinct (16 real, max||F||=2.16e-9), 0 fail in 0.003s total (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

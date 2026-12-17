@@ -1,0 +1,38 @@
+name = "graf_townsend_ex31_groebner_chain"
+tier = "B"
+description = "Cyclic quadratic chain x_i^2 - sigma*x_{i+1} = 0 (d = 6) from Graf & Townsend, 'Numerical Instability of Algebraic Rootfinding Methods' (arXiv:2408.02805, Example 3.1 p. 7 & Fig. 2). All 64 roots are simple and analytically known: (0,...,0) plus 63 nonzero roots x_1 = sigma * zeta (zeta^63 = 1), x_{i+1} = x_i^2 / sigma. Although (0,...,0) is completely well-conditioned (kappa_root = 1/sigma = 2 at sigma = 0.5), lexicographic Groebner basis elimination produces g(x_1) = x_1^64 - sigma^63 * x_1 with kappa_uni = sigma^(-63) ~ 1e19, losing ALL 15 digits of accuracy in double precision! At tiny sigma (e.g. 1e-3), the 63 nonzero roots form a tight cluster of radius 1e-3 around (0,...,0) while testing homotopy conditioning."
+tags = ["ill-conditioned", "groebner-instability", "root-cluster", "symmetric", "paper-extracted", "arxiv:2408.02805"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6"]
+parameters = ["sigma"]
+equations = [
+  "x1^2 - sigma*x2",
+  "x2^2 - sigma*x3",
+  "x3^2 - sigma*x4",
+  "x4^2 - sigma*x5",
+  "x5^2 - sigma*x6",
+  "x6^2 - sigma*x1",
+]
+example_parameters = ["0.5"]
+target_parameters = ["0.001"]
+
+[source]
+citation = "E. Graf, A. Townsend, 'Numerical Instability of Algebraic Rootfinding Methods', arXiv:2408.02805 (2024), Section 3 Example 3.1 (p. 7) & Fig. 2."
+url = "https://arxiv.org/abs/2408.02805"
+file = "arXiv:2408.02805 Example 3.1 p. 7"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Exact Bezout count 2^6 = 64: (0,...,0) plus 63 nonzero roots x1 = sigma*exp(2*pi*i*k/63), x_{j+1} = x_j^2/sigma."
+target_endpoints = "64 simple solutions (including (0,...,0) which breaks torus-only polyhedral solvers, and 63 roots on circle |x_i| = sigma)."
+expected_outcome = "All 64 exact simple solutions to full precision."
+
+[parametrization]
+kind = "explicit"
+description = "Single coupling/scale parameter sigma (sigma = 0.5 breaks lex Groebner elimination; sigma = 1e-3 clusters all 64 roots near the origin)."
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4: generic polyhedral gives 64 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> sigma=0.5 and direct polyhedral/total-degree all recover 64/64 nonsingular roots (2 real), 0 failed. Wndr.jl (p0 -> sigma=0.5): 64/64 certified distinct regular roots (2 real), 0 failed (0.001s)."
+hc_version = "2.22.4"
+verified_count = 64
+date = "2026-12-09"

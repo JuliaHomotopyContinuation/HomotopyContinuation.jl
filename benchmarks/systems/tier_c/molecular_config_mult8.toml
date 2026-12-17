@@ -1,0 +1,33 @@
+name = "molecular_config_mult8"
+tier = "C"
+description = "Three-variable 1-parameter molecular configuration polynomial system (Piret-Verschelde 2008, Sec. 6.1 Eq. (8)). Sharp multihomogeneous Bezout bound is 16 generic finite solutions; at the sweeping target lam = 0, 8 paths coalesce into a multiplicity-8 isolated singularity at the origin (0, 0, 0) while the other 8 paths diverge to infinity, causing HC.jl 2.22.4 to fail on all 16/16 paths."
+tags = [
+  "chemistry", "high-multiplicity", "singular", "infinity",
+  "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:0809.5281",
+]
+variables = ["x1", "x2", "x3"]
+parameters = ["lam"]
+equations = [
+  "(x2^2 + 4*x2*x3 + x3^2)/2 + lam*(x2^2*x3^2 - 1)",
+  "(x3^2 + 4*x3*x1 + x1^2)/2 + lam*(x3^2*x1^2 - 1)",
+  "(x1^2 + 4*x1*x2 + x2^2)/2 + lam*(x1^2*x2^2 - 1)",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "K. Piret, J. Verschelde, 'Sweeping Algebraic Curves for Singular Solutions', J. Comput. Appl. Math. / arXiv:0809.5281 (2008), Sec. 6.1 Eq. (8)."
+url = "https://arxiv.org/abs/0809.5281"
+
+[solutions]
+generic_nonsingular = 16
+count_source = "Piret-Verschelde 2008 Sec. 6.1: sharp multihomogeneous Bezout count = 16 generic solutions."
+target_endpoints = "8 paths coalescing into the multiplicity-8 isolated origin (0, 0, 0) (winding number 2) plus 8 paths diverging to infinity; HC.jl 2.22.4 fails on all 16/16 paths while Wndr.jl resolves 8 mult-8 singular + 8 at_infinity with 0 failures."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 16 cached generic starts (batch6_starts.jls) targeting lam=0. HC.jl 2.22.4: 0 reg, 0 sing, 0 inf, 16/16 FAILED in 0.002s (8t). Wndr.jl: 0 reg, 8 sing in 1 consistent cluster of exact mult=8 (winding=2, 0 inconsistent) at (0,0,0), 8 inf, 0 fail in 0.007s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,57 @@
+name = "eder_plane_and_line_c3"
+category = "mixed_dim"
+description = "Simplest possible reduced mixed-dimensional system [x*y, x*z] in C^3: decomposes into the coordinate plane V(x) (dim 2, deg 1) and the x-axis V(y, z) (dim 1, deg 1)."
+tags = ["easy", "reduced", "mixed-dim", "surface", "curve", "monomial", "smoke-test"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "x*y",
+    "x*z",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 1
+degrees_by_dim = { "2" = 1, "1" = 1 }
+components_by_dim = { "2" = 1, "1" = 1 }
+
+[[components]]
+dim = 2
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Coordinate plane x = 0"
+
+[[components]]
+dim = 1
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Coordinate line y = z = 0"
+
+[source]
+citation = "C. Eder, P. Lairez, R. Mohr, M. Safey El Din, A Direttissimo Algorithm for Equidimensional Decomposition, arXiv:2302.08174 (2023), Example 1.1"
+url = "https://arxiv.org/abs/2302.08174"
+original_solver = "Decomp.jl"
+section = "Example 1.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.10
+notes = "Exact match: dim 2 [1], dim 1 [1]."

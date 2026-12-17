@@ -1,0 +1,48 @@
+name = "lissajous_discriminant_c8"
+tier = "C"
+description = "Rational Laurent discriminant slicing system (Eq. (25) with Kirchhoff Matrix-Tree Jacobian determinant) for the 8-cycle Lissajous variety A(C_8) (Mascarin-Telen 2025, Example 6.9 & Table 1). Generic phase shifts b_j yield the tight volume bound 1,960 complex solutions; tracking to the special Kuramoto slice b = 1 (beta_j = -i) causes a sharp non-tight degree drop to 1,820 regular roots with 140 paths going to singularities and infinity (where HC.jl 2.22.4 fails on 2 paths)."
+tags = [
+  "kuramoto", "lissajous", "laurent", "rational",
+  "discriminant", "singular", "infinity", "hc-failure",
+  "parameter-homotopy", "paper-extracted", "arxiv:2509.06844",
+]
+variables = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "t"]
+parameters = [
+  "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8",
+  "w0_1", "w0_2", "w0_3", "w0_4", "w0_5", "w0_6", "w0_7", "w1_1",
+  "w1_2", "w1_3", "w1_4", "w1_5", "w1_6", "w1_7",
+]
+equations = [
+  "(b1*(v1/v2) + (v2/v1)/b1)/2 - (b8*(1/v1) + v1/b8)/2 - w0_1 + t*w1_1",
+  "(b2*(v2/v3) + (v3/v2)/b2)/2 - (b1*(v1/v2) + (v2/v1)/b1)/2 - w0_2 + t*w1_2",
+  "(b3*(v3/v4) + (v4/v3)/b3)/2 - (b2*(v2/v3) + (v3/v2)/b2)/2 - w0_3 + t*w1_3",
+  "(b4*(v4/v5) + (v5/v4)/b4)/2 - (b3*(v3/v4) + (v4/v3)/b3)/2 - w0_4 + t*w1_4",
+  "(b5*(v5/v6) + (v6/v5)/b5)/2 - (b4*(v4/v5) + (v5/v4)/b4)/2 - w0_5 + t*w1_5",
+  "(b6*(v6/v7) + (v7/v6)/b6)/2 - (b5*(v5/v6) + (v6/v5)/b5)/2 - w0_6 + t*w1_6",
+  "(b7*v7 + (1/v7)/b7)/2 - (b6*(v6/v7) + (v7/v6)/b6)/2 - w0_7 + t*w1_7",
+  "(b2*(v2/v3) - (v3/v2)/b2)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b7*v7 - (1/v7)/b7)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b7*v7 - (1/v7)/b7)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b2*(v2/v3) - (v3/v2)/b2)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b7*v7 - (1/v7)/b7)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b2*(v2/v3) - (v3/v2)/b2)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b7*v7 - (1/v7)/b7)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b2*(v2/v3) - (v3/v2)/b2)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b7*v7 - (1/v7)/b7)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b2*(v2/v3) - (v3/v2)/b2)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b7*v7 - (1/v7)/b7)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b2*(v2/v3) - (v3/v2)/b2)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b8*(1/v1) - v1/b8)/2 + (b1*(v1/v2) - (v2/v1)/b1)/2*(b2*(v2/v3) - (v3/v2)/b2)/2*(b3*(v3/v4) - (v4/v3)/b3)/2*(b4*(v4/v5) - (v5/v4)/b4)/2*(b5*(v5/v6) - (v6/v5)/b5)/2*(b6*(v6/v7) - (v7/v6)/b6)/2*(b7*v7 - (1/v7)/b7)/2",
+]
+target_parameters = [
+  "0.0 - 1.0im", "0.0 - 1.0im", "0.0 - 1.0im", "0.0 - 1.0im", "0.0 - 1.0im", "0.0 - 1.0im",
+  "0.0 - 1.0im", "0.0 - 1.0im", "-0.3913", "-0.8168", "0.2679", "-0.2839",
+  "-0.8238", "0.0671", "0.3347", "-1.0703", "-0.4081", "-0.5568",
+  "1.3278", "0.1738", "-1.1396", "0.9375",
+]
+
+[source]
+citation = "F. Mascarin, S. Telen, 'Lissajous Varieties', arXiv:2509.06844 (2025), Sec. 6 Eq. (25), Example 6.9 & Table 1."
+url = "https://arxiv.org/abs/2509.06844"
+
+[solutions]
+generic_nonsingular = 1960
+count_source = "Mascarin-Telen 2025 Table 1: delta = 1,960 for generic b, dropping sharply to 1,820 at Kuramoto b = 1."
+target_endpoints = "Sharp drop from 1,960 generic roots to 1,820 finite nonsingular Kuramoto discriminant solutions (max_cond=1.15e19) plus 140 paths diverging to infinity or the torus boundary v_i -> 0."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 1,960 cached generic monodromy starts (batch6_starts.jls) targeting Kuramoto b=1 (beta_j = -i). HC.jl 2.22.4: 1,820/1,820 certified nonsingular (max_cond=1.15e19), 16 sing (mult=2), 112 inf, 1 fail in 0.115s track + 0.044s cert (8t). Wndr.jl: 1,820/1,820 certified distinct, 140 inf (torus-boundary v_i->0 / infinity divergences), 0 fail in 0.583s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,62 @@
+name = "cyclic4_embedded_points"
+category = "nonreduced_embedded"
+description = "Iconic cyclic 4-roots system in C^4: decomposes into 2 reduced irreducible quadric curves (dim 1, deg 2 each) carrying 8 embedded 0-dimensional isosingular points where Jacobian rank drops from 3 to 2."
+tags = ["curve", "embedded", "cyclic-n", "primary-decomposition", "isosingular", "classic"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "x1 + x2 + x3 + x4",
+    "x1*x2 + x2*x3 + x3*x4 + x4*x1",
+    "x1*x2*x3 + x2*x3*x4 + x3*x4*x1 + x4*x1*x2",
+    "x1*x2*x3*x4 - 1",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 4
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = true
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 4 }
+components_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two reduced quadric curves {x1+x3=0, x2+x4=0, x3*x4 = +/- 1}"
+
+[[components]]
+dim = 0
+degree = 1
+count = 8
+multiplicity = 2
+reduced = false
+embedded = true
+embedded_in = "Curves C1 and C2 (4 points on each)"
+deflation_order = 1
+description = "8 embedded isosingular points (+-1,+-1,+-1,+-1) and (+-i,+-i,+-i,+-i) exposed at deflation order 1"
+
+[source]
+citation = "A. Leykin, Numerical primary decomposition, arXiv:0801.3105 (2008), Example 5.5; J. Verschelde, arXiv:1804.03807, Example 2.1"
+url = "https://arxiv.org/abs/0801.3105"
+original_solver = "PHCpack/Bertini"
+section = "Example 5.5"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (sorted = :randomized)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 6.81
+hcjl_nid_sorted = "randomized"
+notes = "HC.jl nid returns EMPTY [] with BOTH default sorted=true and sorted=false because V(f1,f2) has multiplicity 2; recovers [1 => [2, 2]] with sorted=:randomized. Ignores the 8 embedded singular points."

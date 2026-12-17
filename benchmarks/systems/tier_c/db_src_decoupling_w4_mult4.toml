@@ -1,0 +1,37 @@
+name = "db_src_decoupling_w4_mult4"
+tier = "C"
+description = "Genuine rational power-electronics steady-state system for a Dual-Bridge Series Resonant DC/DC Converter (DB-SRC) at the simultaneous fold (S1) and series-resonance (S2) decoupling singularity (Borisevich 2026, Sec. 14 Eqs. (71)-(77) & Tables 5-7). Three equations (with tank impedance pole 1/w at w = 0) in (cs, ss, w) parametrized by 7 converter quantities have exact generic count 8. At the Float64-represented target (G = cos(sigma) = 0.8, delta = 0, r2 = 1/36, Pload = 3317.76), 256-bit BigFloat verification confirms IEEE-754 rounding (-8.88e-17 in cs - 1) splits the two exact mult-4 w=4 fold+resonance singularities by |ss| = 1.33e-8 and |w - 1| = 1.11e-5 into 8 mathematically distinct near-singular simple roots (4 real, 4 complex) — causing HC.jl 2.22.4 to collapse them into broken singular clusters [1=>3, 4=>2] while Wndr.jl certifies all 8/8 distinct simple roots (4 real)."
+tags = [
+  "power-electronics", "decoupling-singularity", "rational", "near-singular",
+  "cluster", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2607.10436",
+]
+variables = ["cs", "ss", "w"]
+parameters = ["G", "csig", "ssig", "cdel", "sdel", "r2", "Pload"]
+equations = [
+  "4*G*((ssig*cdel + csig*sdel)*cs + (csig*cdel - ssig*sdel)*ss + (ssig*cdel + csig*sdel))*ssig - (8 - 4*G*((csig*cdel - ssig*sdel)*cs - (ssig*cdel + csig*sdel)*ss + (csig*cdel - ssig*sdel)))*csig",
+  "cs^2 + ss^2 - 1",
+  "Pload*(r2 + (w - 1/w)^2) - ((4*G*((ssig*cdel + csig*sdel)*cs + (csig*cdel - ssig*sdel)*ss + (ssig*cdel + csig*sdel)))^2 + (8 - 4*G*((csig*cdel - ssig*sdel)*cs - (ssig*cdel + csig*sdel)*ss + (csig*cdel - ssig*sdel)))^2)*(cdel*cs - sdel*ss + cdel)^2",
+]
+target_parameters = [
+  "0.8", "0.8", "0.6", "1.0", "0.0", "0.027777777777777776",
+  "3317.76",
+]
+
+[source]
+citation = "Borisevich (2026), Tracking Through Decoupling Singularities, arXiv:2607.10436, Sec. 14 Eqs. (71)-(77) & Tables 5-7"
+url = "https://arxiv.org/abs/2607.10436"
+
+[solutions]
+generic_nonsingular = 8
+count_source = "Exact algebraic degree 2 x 4 = 8 (verified by HC.jl monodromy)."
+target_endpoints = "8 mathematically distinct near-singular simple roots (4 real, 4 complex; |ss|=1.33e-8, |w-1|=1.11e-5) split by IEEE-754 Float64 rounding from two mult-4 fold+resonance singularities (HC.jl 2.22.4 collapses into broken [1=>3, 4=>2]; Wndr.jl certifies all 8/8)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=5, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.001s, 0.57x HC: reg=8, cert=8/8 [dist=8, real=4], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational DB-SRC system: Wndr.jl certifies ALL 8/8 distinct near-singular simple roots (4 real, |ss|=1.33e-8, |w-1|=1.11e-5; verified in 256-bit BigFloat) in 0.001s, beating HC.jl 2.22.4 which collapses them into broken [1=>3, 4=>2]."
+hc_version = "2.22.4"
+date = "2026-12-09"

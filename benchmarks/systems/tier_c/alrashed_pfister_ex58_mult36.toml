@@ -1,0 +1,30 @@
+name = "alrashed_pfister_ex58_mult36"
+tier = "C"
+description = "Isolated corank-3 (zero Jacobian) multiplicity-36 singularity at the origin with dual-space regularity degree 13 (Hilbert [1,3,5,6,6,5,3,1,1,1,1,1,1,1,0]) plus 39 regular roots; Bertini 1.2 took 3m29s-10m43s on 3 variables and HC.jl 2.22.4 fails 10/36 origin paths."
+tags = ["singularity", "corank_3", "high_multiplicity", "deflation"]
+variables = ["x", "y", "z"]
+parameters = ["e1", "e2", "e3"]
+equations = [
+  "(x^3 + z)*(x^2 - y) + x^4 + e1",
+  "(x^3 + y)*(x^2 - z) + y^3 + e2",
+  "(x^3 + z)*(x^3 + y)*(z^2 - y) + z^5 + e3",
+]
+target_parameters = ["0", "0", "0"]
+
+[source]
+citation = "M. Al-Rashed, G. Pfister, Computation of isolated singularities of polynomial systems, arXiv:1010.3129 (2010), Example 5.8 & Table 1."
+url = "https://arxiv.org/abs/1010.3129"
+
+[solutions]
+generic_nonsingular = 75
+count_source = "Exact stripped Sylvester resultant degree 75 (39 regular + 36 at isolated corank-3 origin)."
+target_endpoints = "39 isolated regular roots + 1 isolated corank-3 (rank 0/3) multiplicity-36 singularity at (0,0,0) (dual regularity deg 13), 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=75, 8 threads) in HC.jl 2.22.4 (0.010s: reg=39, cert=39, real_cert=5, sing=26, inf=0, fail=10) and Wndr.jl b875215 (0.019s, 1.98x HC: reg=39, cert=39/39 [dist=39, real=5], sing=36 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 10/36 origin paths): Wndr.jl certifies all 39/39 regular roots (5 real) and resolves ALL 36/36 singular paths into the exact isolated mult-36 origin cluster [36 => 1] (iso=true, consistent=true, 0 fail) in 0.019s."
+hc_version = "2.22.4"
+date = "2026-12-09"

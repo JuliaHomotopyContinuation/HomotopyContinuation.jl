@@ -1,0 +1,43 @@
+name = "spring_3d_k4"
+tier = "C"
+description = "3D complete-graph K4 linear translational spring network in inverse-length formulation (arXiv:2609.03143, Section 2.2 & Section 3.4 Fig. 7), using the standard rigid coordinate frame p1=(0,0,0), p2=(x2,0,0), p3=(x3,y3,0), p4=(x4,y4,z4) with force-balance equations (F2x, F3x, F3y, F4x, F4y, F4z). 12 degree-4 equations in 12 unknowns and 12 parameters (k_ij, l_ij) with 8,000 affine polyhedral paths (~880 generic nonsingular roots; monodromy from a single seed stalls at 50-204 due to disconnected incidence variety). At target_parameters (all k_ij = 0.5, l_ij = 1.0), 3D tetrahedron equilibria coexist with planar z4=0 singular equilibria and y3=0 degeneracies, causing massive path failures in HC.jl and false :at_infinity misclassification in Wndr.jl."
+tags = ["mechanics", "spring-network", "singular-endpoint", "dimensional-singularization", "excess-paths", "monodromy-disconnected", "paper-extracted", "arxiv:2609.03143"]
+variables = ["x2", "x3", "y3", "x4", "y4", "z4", "I12", "I13", "I14", "I23", "I24", "I34"]
+parameters = ["k12", "k13", "k14", "k23", "k24", "k34", "l12", "l13", "l14", "l23", "l24", "l34"]
+equations = [
+  "((x2)^2)*I12^2 - 1",
+  "((x3)^2 + (y3)^2)*I13^2 - 1",
+  "((x4)^2 + (y4)^2 + (z4)^2)*I14^2 - 1",
+  "(((x3 - x2))^2 + (y3)^2)*I23^2 - 1",
+  "(((x4 - x2))^2 + (y4)^2 + (z4)^2)*I24^2 - 1",
+  "(((x4 - x3))^2 + ((y4 - y3))^2 + (z4)^2)*I34^2 - 1",
+  "k12*(1 - l12*I12)*(-x2) + k23*(1 - l23*I23)*(x3 - x2) + k24*(1 - l24*I24)*(x4 - x2)",
+  "k13*(1 - l13*I13)*(-x3) + k23*(1 - l23*I23)*(x2 - x3) + k34*(1 - l34*I34)*(x4 - x3)",
+  "k13*(1 - l13*I13)*(-y3) + k23*(1 - l23*I23)*(-y3) + k34*(1 - l34*I34)*(y4 - y3)",
+  "k14*(1 - l14*I14)*(-x4) + k24*(1 - l24*I24)*(x2 - x4) + k34*(1 - l34*I34)*(x3 - x4)",
+  "k14*(1 - l14*I14)*(-y4) + k24*(1 - l24*I24)*(-y4) + k34*(1 - l34*I34)*(y3 - y4)",
+  "k14*(1 - l14*I14)*(-z4) + k24*(1 - l24*I24)*(-z4) + k34*(1 - l34*I34)*(-z4)",
+]
+target_parameters = ["0.5", "0.5", "0.5", "0.5", "0.5", "0.5", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0"]
+
+[source]
+citation = "Equilibria for Networks of Linear Translational Springs, arXiv:2609.03143 (2026), Section 2.2 Eqs. (2.4)-(2.5), Section 3.4 Fig. 7 & Table 5 (pp. 6, 24, 28)."
+url = "https://arxiv.org/abs/2609.03143"
+file = "arXiv:2609.03143 Section 2.2 & Fig. 7"
+
+[solutions]
+generic_nonsingular = 880
+count_source = "HC.jl 2.22.4 polyhedral solve at generic complex parameters (8,000 affine paths -> 880 nonsingular + 7,012 inf + 108 failed; lower bound if any failed paths were finite). Monodromy from a single seed finds only 50-204 roots due to disconnected incidence variety."
+target_endpoints = "344 nonsingular equilibria (104 real: 8 3D tetrahedra + 48 xy-plane + 48 xz-plane) + >=55-128 finite singular planar (z4=0) equilibria (norm ~4.3-131, residual ~1e-16) + diverging paths."
+expected_outcome = "344 distinct regular endpoints + accurate singular classification of the finite z4=0 planar equilibria (not misclassified as :at_infinity)."
+
+[parametrization]
+kind = "explicit"
+description = "6 spring stiffnesses k_ij and 6 rest lengths l_ij for the 6 edges of K4."
+
+[verification]
+status = "partial"
+method = "HC.jl 2.22.4: generic polyhedral tracks 8,000 paths -> 880 nonsingular + 7,012 inf + 108 FAILED; parameter homotopy p0 -> target (880 paths) gives 344 nonsingular (104 real) + 55 finite singular (z4=0, norm 4.3-131, residual 2.5e-16..4.5e-12) + 304 inf + 177 FAILED; direct target polyhedral gives 344 nonsingular + 128 singular + 173 FAILED. Wndr.jl (p0 -> target, 880 paths): 344/344 certified regular (104 real), 0 failed, but MISCLASSIFIES all 55+ finite singular endpoints as :at_infinity (sing=0, inf=536; 19.64s)."
+hc_version = "2.22.4"
+verified_count = 880
+date = "2026-12-09"

@@ -1,0 +1,39 @@
+name = "allee_3patch_nonreduced_pws"
+tier = "C"
+description = "Non-reduced discriminant pseudo-witness slice of the 3-patch Allee ecological population model (Breiding, Cobb, Englander, Farnsworth, Hauenstein, Henriksson, Johnson, Lopez Garcia & Mundayur 2026, Sec. 4.3 Eq. (4.1) & Fig. 7). Five equations (3 cubic steady-state ODEs, the exact Jacobian determinant det(J_z G), and a slicing line c1*a + c2*b = c0) in (a, b, z1, z2, z3) with exact generic count 123. Reproduces the paper's exact documented HomotopyContinuation.jl failure: at exact integer target [0,0,0,0,16,4,2], row 4 vanishes identically along the squared S_3-symmetric factor, yielding 42 regular points plus 81 singular paths clustering into 4 simultaneous corank-3 (rank 2/5) mult-8 clusters (including (1/16, 1/4, 1/4, 1/4, 1/4)), 15 mult-3 clusters, and 2 mult-2 clusters."
+tags = [
+  "mathematical-biology", "discriminant", "pseudo-witness-set", "non-reduced",
+  "corank-3", "multiplicity-8", "solver-failure", "singular",
+  "parameter-homotopy", "paper-extracted", "arxiv:2601.04383",
+]
+variables = ["a", "b", "z1", "z2", "z3"]
+parameters = ["e1", "e2", "e3", "e4", "c1", "c2", "c0"]
+equations = [
+  "z1*(1 - z1)*(z1 - b) + a*(z2 - z1) + a*(z3 - z1) - e1",
+  "z2*(1 - z2)*(z2 - b) + a*(z1 - z2) + a*(z3 - z2) - e2",
+  "z3*(1 - z3)*(z3 - b) + a*(z1 - z3) + a*(z2 - z3) - e3",
+  "(-3*z1^2 + 2*(1 + b)*z1 - b - 2*a)*(-3*z2^2 + 2*(1 + b)*z2 - b - 2*a)*(-3*z3^2 + 2*(1 + b)*z3 - b - 2*a) - a^2*((-3*z1^2 + 2*(1 + b)*z1 - b - 2*a) + (-3*z2^2 + 2*(1 + b)*z2 - b - 2*a) + (-3*z3^2 + 2*(1 + b)*z3 - b - 2*a)) + 2*a^3 - e4",
+  "c1*a + c2*b - c0",
+]
+target_parameters = [
+  "0", "0", "0", "0", "16", "4",
+  "2",
+]
+
+[source]
+citation = "Breiding et al. (2026), Numerical Elimination: Computing Complements of Real Hypersurfaces Using Pseudo-Witness Sets, arXiv:2601.04383, Sec. 4.3 Eq. (4.1) & Fig. 7"
+url = "https://arxiv.org/abs/2601.04383"
+
+[solutions]
+generic_nonsingular = 123
+count_source = "Exact generic root count 123 (MV = 123, 0 inf, 0 fail); verified by HC.jl polyhedral homotopy and monodromy."
+target_endpoints = "42 regular + 81 singular paths in 21 clusters: 4 corank-3 (rank 2/5) mult-8 clusters, 15 mult-3 clusters, 2 mult-2 clusters (0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=123, 8 threads) in HC.jl 2.22.4 (0.004s: reg=42, cert=42, real_cert=18, sing=81, inf=0, fail=0) and Wndr.jl b875215 (0.081s, 18.30x HC: reg=42, cert=42/42 [dist=42, real=18], sing=81 [clusters=21, iso=4, noniso=17, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 42/42 regular roots (18 real) and resolves all 81 singular paths into the exact 21 consistent clusters [2 => 2, 3 => 15, 8 => 4] (0 fail). ISSUE: deflate_clusters! falsely marks all 17 isolated 0D corank-1 clusters (2 mult-2 at (1/8,0,0,0,0) and (-1/8,1,1,1,1), plus 15 mult-3) as isolated=false (only the 4 corank-3 mult-8 clusters get isolated=true); direct deflate_singular! with sigma=ones(5) succeeds on the mult-2 clusters (res=6.1e-18) while failing on the mult-3 clusters (stages=3, coranks=[1,1,1], res=6.9e-3)."
+hc_version = "2.22.4"
+date = "2026-12-09"

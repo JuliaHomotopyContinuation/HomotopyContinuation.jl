@@ -1,0 +1,31 @@
+name = "spiral_endgame_path_interchange"
+tier = "C"
+description = "Spiral endgame path-interchange and false-winding benchmark (Cobian, Hauenstein, Wampler 2026, Sec. 6.2 Eq. (40) & Table 7). Degree-5 homotopy 64*(1 - t)*(z + 1)^3*(z^2 + 1/64) + 64*t*(z^5 - 1) = 0 tracks 5 roots as t -> 0 toward a multiplicity-3 (winding 3) root at z = -1 flanked by two tightly spaced nonsingular roots at z = +/- i/8. This shrinks the true endgame operating zone to |t| < 0.025, causing standard Cauchy endgames to suffer path interchanges at t = 0.1, 0.05 with false winding nu = 5 (tracking 364 total segments vs clean spiral detection)."
+tags = [
+  "singular", "endgame", "path-interchange", "false-winding",
+  "tiny-operating-zone", "parameter-homotopy", "paper-extracted", "arxiv:2609.26370",
+]
+variables = ["z"]
+parameters = ["t"]
+equations = [
+  "64*(1 - t)*(z + 1)^3*(z^2 + 1/64) + 64*t*(z^5 - 1)",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "Cobian, Hauenstein, Wampler (2026), Spiral Endgames for Computing Singular Endpoints of Homotopy Paths, arXiv:2609.26370, Sec. 6.2 Eq. (40) & Table 7"
+url = "https://arxiv.org/abs/2609.26370"
+
+[solutions]
+generic_nonsingular = 5
+count_source = "Exact degree 5 (Cobian, Hauenstein, Wampler 2026, Eq. (40))."
+target_endpoints = "2 tightly spaced regular roots z = +/- i/8 + 1 isolated mult-3 (w=3) singular root at z = -1."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=5, 8 threads) in HC.jl 2.22.4 (0.001s: reg=2, cert=2, real_cert=0, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.001s, 0.88x HC: reg=2, cert=2/2 [dist=2, real=0], sing=3 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 2/2 certified tight regular roots (+/- i/8) + 1 consistent mult-3 cluster [3=>1] at z=-1 in 0.001s (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

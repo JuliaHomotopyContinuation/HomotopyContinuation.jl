@@ -1,0 +1,39 @@
+name = "complex_quadric_excess_2d"
+tier = "C"
+description = "Modified Example 18 from Lasserre, Laurent, Rostalski (2008, Sec. 5) testing positive-dimensional complex-only excess components. Three equations h_j(x)*(1 + c_{j1}*x1^2 + c_{j2}*x2^2 + c_{j3}*x3^2) = 0 of degrees (4,5,4) have 74 generic regular affine solutions (Bezout 80); setting c_{jk} = 1 merges all three quadric factors into a shared 2-dimensional complex hypersurface 1 + x1^2 + x2^2 + x3^2 = 0 (with zero real points) absorbing 66 paths, leaving 8 isolated complex solutions (2 real)."
+tags = [
+  "positive-dimensional", "excess-intersection", "2d-surface", "real-variety",
+  "singular", "parameter-homotopy", "paper-extracted", "arxiv:0806.3874",
+]
+variables = ["x1", "x2", "x3"]
+parameters = [
+  "c11", "c12", "c13", "c21", "c22", "c23", "c31", "c32",
+  "c33",
+]
+equations = [
+  "(x1^2 - 2*x1*x3 + 5)*(1 + c11*x1^2 + c12*x2^2 + c13*x3^2)",
+  "(x1*x2^2 + x2*x3 + 1)*(1 + c21*x1^2 + c22*x2^2 + c23*x3^2)",
+  "(3*x2^2 - 8*x1*x3)*(1 + c31*x1^2 + c32*x2^2 + c33*x3^2)",
+]
+target_parameters = [
+  "1.0", "1.0", "1.0", "1.0", "1.0", "1.0",
+  "1.0", "1.0", "1.0",
+]
+
+[source]
+citation = "Lasserre, Laurent, Rostalski (2008), A prolongation-projection algorithm for computing the finite real variety of an ideal, arXiv:0806.3874, Ex. 18 (modified)"
+url = "https://arxiv.org/abs/0806.3874"
+
+[solutions]
+generic_nonsingular = 74
+count_source = "Exact generic affine count 74 -> 8 isolated (2 real) + 66 on 2D complex quadric surface (verified by HC.jl)."
+target_endpoints = "8 isolated regular solutions (2 real) + 66 paths collapsing onto 2D complex quadric surface 1 + x1^2 + x2^2 + x3^2 = 0."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=74, 8 threads) in HC.jl 2.22.4 (0.002s: reg=8, cert=8, real_cert=2, sing=66, inf=0, fail=0) and Wndr.jl d7c50fc (0.014s, 8.75x HC: reg=8, cert=8/8 [dist=8, real=2], sing=66 [clusters=66, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 8/8 certified isolated roots (2 real) + 66 consistent singular endpoints [1=>66] on 2D complex quadric surface, 0 fail; PERF ISSUE: 6x-8.7x slower (0.011s warm / 0.014s cold vs HC 0.002s) due to 512-bit arb_certify! invoked on all 66 rank-1 singular paths inside check_regular (69% of w=1 runtime)."
+hc_version = "2.22.4"
+date = "2026-12-09"

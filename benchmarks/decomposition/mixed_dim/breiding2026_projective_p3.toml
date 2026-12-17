@@ -1,0 +1,58 @@
+name = "breiding2026_projective_p3"
+category = "mixed_dim"
+description = "Homogeneous mixed-dimensional system in P^3 decomposing into a projective quartic surface (proj dim 2, deg 4) and a projective sextic space curve (proj dim 1, deg 6)."
+tags = ["easy", "reduced", "mixed-dim", "projective", "surface", "curve", "homogeneous", "hcjl-nid-benchmark"]
+
+ambient_space = "projective"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "(x1^2 + x2^2 + x3^2 + x4^2)*(x1^4 + 2*x2^4 + 4*x3^4 - x4^4)",
+    "(x1^3 + x2^3 + 2*x3^3 + 3*x4^3)*(x1^4 + 2*x2^4 + 4*x3^4 - x4^4)",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 2
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 1
+degree_convention = "projective"
+degrees_by_dim = { "2" = 4, "1" = 6 }
+components_by_dim = { "2" = 1, "1" = 1 }
+
+[[components]]
+dim = 2
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Quartic surface x1^4 + 2*x2^4 + 4*x3^4 - x4^4 = 0 in P^3"
+
+[[components]]
+dim = 1
+degree = 6
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Complete-intersection curve of quadric and cubic in P^3 (deg 6)"
+
+[source]
+citation = "P. Breiding, Numerical Irreducible Decomposition in Julia, arXiv:2608.01966 (2026), Section 5.3"
+url = "https://arxiv.org/abs/2608.01966"
+original_solver = "HomotopyContinuation.jl"
+section = "Section 5.3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 10.04
+notes = "Exact match in P^3: proj dim 2 [4], proj dim 1 [6]."

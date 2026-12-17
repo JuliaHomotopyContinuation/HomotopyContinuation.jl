@@ -1,0 +1,48 @@
+name = "cylinder_sphere_curve"
+category = "surfaces_curves"
+description = "Transverse intersection of a unit cylinder and shifted unit sphere in C^3: smooth irreducible quartic space curve (dim 1, deg 4)."
+tags = ["easy", "reduced", "curve", "smooth", "surface-intersection", "complete-intersection", "diagonal-homotopy"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "x^2 + y^2 - 1",
+    "(x + 1/2)^2 + y^2 + z^2 - 1",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 4 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible quartic space curve"
+
+[source]
+citation = "A. J. Sommese, J. Verschelde, C. W. Wampler, An intrinsic homotopy for intersecting algebraic varieties, J. Complexity (2004), arXiv:math/0404108, Section 3 Ex. (1)"
+url = "https://arxiv.org/abs/math/0404108"
+original_solver = "PHCpack"
+section = "Section 3, Example (1)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.72
+notes = "Exact match: dim 1 [4]."

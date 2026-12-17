@@ -1,0 +1,49 @@
+name = "mimo_pole_placement_n8_m3"
+tier = "A"
+description = "Static output feedback pole-placement system for the verbatim 8-state, 3-input, 3-output MIMO plant (A, B, C) of Wang (1996) Ex. 3.7 (Verschelde & Wang 2003, Sec. 2 & Sec. 6.2 Numeric Example B Eq. (33)). Eight characteristic-polynomial coefficient equations of det(s*I_8 - A - B*K*C) = s^8 + c7*s^7 + ... + c0 plus a 9th Schubert plane condition det(I_3 - K*M9) = 0 in the 9 feedback gains k_{ij}. Exhibits a 30.9x Bezout deficit (Bezout 1,296 vs exact Schubert degree deg Gr(3,6) = 42); Verschelde & Wang report 50s in PHCpack and closed-loop eigenvalue condition numbers up to 10^5."
+tags = [
+  "control-theory", "pole-placement", "schubert-calculus", "grassmannian",
+  "bezout-deficit", "parameter-homotopy", "paper-extracted", "arxiv:math/0306063",
+]
+variables = [
+  "k11", "k12", "k13", "k21", "k22", "k23", "k31", "k32",
+  "k33",
+]
+parameters = [
+  "c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7",
+  "m11", "m21", "m31", "m12", "m22", "m32", "m13", "m23",
+  "m33",
+]
+equations = [
+  "7 + k11 + 10*k12 + 12*k13 - 3*k21 - 2*k22 - k23 - 4*k31 + 9*k32 + 15*k33 + 4*(k11*k22 - k12*k21) + 5*(k11*k23 - k13*k21) + 2*(k12*k23 - k13*k22) + 7*(k11*k32 - k12*k31) + 9*(k11*k33 - k13*k31) + 6*(k12*k33 - k13*k32) - 5*(k21*k32 - k22*k31) - 7*(k21*k33 - k23*k31) - 3*(k22*k33 - k23*k32) + (k11*(k22*k33 - k23*k32) - k12*(k21*k33 - k23*k31) + k13*(k21*k32 - k22*k31)) - c0",
+  "-31 + k11 - 66*k12 - 58*k13 + 3*k21 + k22 - 7*k23 + 7*k31 - 81*k32 - 90*k33 - 15*(k11*k22 - k12*k21) - 9*(k11*k23 - k13*k21) - 10*(k12*k23 - k13*k22) - 27*(k11*k32 - k12*k31) - 16*(k11*k33 - k13*k31) - 30*(k12*k33 - k13*k32) + 19*(k21*k32 - k22*k31) + 11*(k21*k33 - k23*k31) + 12*(k22*k33 - k23*k32) - 2*(k11*(k22*k33 - k23*k32) - k12*(k21*k33 - k23*k31) + k13*(k21*k32 - k22*k31)) - c1",
+  "46 - 20*k11 + 142*k12 + 94*k13 - 7*k21 - 2*k22 - 9*k23 - 39*k31 + 168*k32 + 99*k33 + 12*(k11*k22 - k12*k21) + 5*(k11*k23 - k13*k21) + 14*(k12*k23 - k13*k22) + 24*(k11*k32 - k12*k31) + 7*(k11*k33 - k13*k31) + 42*(k12*k33 - k13*k32) - 12*(k21*k32 - k22*k31) - 5*(k21*k33 - k23*k31) - 18*(k22*k33 - k23*k32) - c2",
+  "-32 + 19*k11 - 118*k12 - 94*k13 - 9*k21 + 64*k22 + 42*k23 + 5*k31 - 9*k32 - 27*k33 + 6*(k11*k22 - k12*k21) + 3*(k11*k23 - k13*k21) - 10*(k12*k23 - k13*k22) + 10*(k11*k32 - k12*k31) + 6*(k11*k33 - k13*k31) - 24*(k12*k33 - k13*k32) - 10*(k21*k32 - k22*k31) - 7*(k21*k33 - k23*k31) + 21*(k22*k33 - k23*k32) + 2*(k11*(k22*k33 - k23*k32) - k12*(k21*k33 - k23*k31) + k13*(k21*k32 - k22*k31)) - c3",
+  "10 - 12*k11 + 66*k12 + 65*k13 + 19*k21 - 79*k22 - 46*k23 + 24*k31 - 86*k32 - 21*k33 - 8*(k11*k22 - k12*k21) - 5*(k11*k23 - k13*k21) + 4*(k12*k23 - k13*k22) - 16*(k11*k32 - k12*k31) - 10*(k11*k33 - k13*k31) + 9*(k12*k33 - k13*k32) + 8*(k21*k32 - k22*k31) + 7*(k21*k33 - k23*k31) - 8*(k22*k33 - k23*k32) - c4",
+  "-4 + 11*k11 - 39*k12 - 29*k13 - 2*k21 + 22*k22 + 31*k23 + 7*k31 + 5*k32 + 32*k33 + 4*(k11*k22 - k12*k21) + 8*(k11*k23 - k13*k21) - 12*(k12*k23 - k13*k22) + 8*(k11*k32 - k12*k31) + 16*(k11*k33 - k13*k31) - 24*(k12*k33 - k13*k32) - 4*(k21*k32 - k22*k31) - 8*(k21*k33 - k23*k31) + 12*(k22*k33 - k23*k32) - c5",
+  "9 - 2*k11 + 9*k12 + 8*k13 + 4*k21 - 13*k22 - 9*k23 + 6*k31 - 17*k32 - 10*k33 - 2*(k11*k22 - k12*k21) - 2*(k11*k23 - k13*k21) + 3*(k12*k23 - k13*k22) - 4*(k11*k32 - k12*k31) - 4*(k11*k33 - k13*k31) + 6*(k12*k33 - k13*k32) + 2*(k21*k32 - k22*k31) + 2*(k21*k33 - k23*k31) - 3*(k22*k33 - k23*k32) - c6",
+  "-5 - k12 - k13 - 2*k21 + 4*k22 + k23 - 4*k31 + 7*k32 + k33 - c7",
+  "(1 - k11*m11 - k12*m21 - k13*m31)*((1 - k21*m12 - k22*m22 - k23*m32)*(1 - k31*m13 - k32*m23 - k33*m33) - (-k21*m13 - k22*m23 - k23*m33)*(-k31*m12 - k32*m22 - k33*m32)) - (-k11*m12 - k12*m22 - k13*m32)*((-k21*m11 - k22*m21 - k23*m31)*(1 - k31*m13 - k32*m23 - k33*m33) - (-k21*m13 - k22*m23 - k23*m33)*(-k31*m11 - k32*m21 - k33*m31)) + (-k11*m13 - k12*m23 - k13*m33)*((-k21*m11 - k22*m21 - k23*m31)*(-k31*m12 - k32*m22 - k33*m32) - (1 - k21*m12 - k22*m22 - k23*m32)*(-k31*m11 - k32*m21 - k33*m31))",
+]
+example_parameters = [
+  "1", "5.3138", "14.118111", "24.019168", "28.472279", "24.019168",
+  "14.118111", "5.3138", "1", "-0.4", "0.6", "0.5",
+  "1.2", "-0.8", "-0.3", "0.7", "0.9",
+]
+
+[source]
+citation = "Verschelde, Wang (2003), Computing Dynamic Output Feedback Laws, arXiv:math/0306063, Sec. 2 & Sec. 6.2 Ex. B Eq. (33)"
+url = "https://arxiv.org/abs/math/0306063"
+
+[solutions]
+generic_nonsingular = 42
+count_source = "Exact Schubert degree deg Gr(3,6) = 42 (30.9x Bezout deficit vs 1,296); verified by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=42, 8 threads) in HC.jl 2.22.4 (0.012s: reg=41, cert=41, real_cert=7, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.010s, 0.77x HC: reg=42, cert=42/42 [dist=42, real=8], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 42/42 Schubert feedback laws (8 real, 0 fail) in 0.010s (1.3x faster than HC.jl), beating HC.jl 2.22.4 which fails 1/42 paths (41 reg, 7 real, 1 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

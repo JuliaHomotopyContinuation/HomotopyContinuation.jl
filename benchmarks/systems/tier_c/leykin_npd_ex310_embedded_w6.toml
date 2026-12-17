@@ -1,0 +1,30 @@
+name = "leykin_npd_ex310_embedded_w6"
+tier = "C"
+description = "Numerical primary decomposition benchmark exhibiting all 4 associated primes simultaneously at t=0: a 2D double plane (corank 2), two 1D embedded lines (corank 3, winding 2), and an order-3 embedded 0D origin with winding-6 fractional Puiseux cycle."
+tags = ["embedded_component", "non_reduced", "winding_number", "positive_dimensional"]
+variables = ["x1", "x2", "x3"]
+parameters = ["t"]
+equations = [
+  "x1^2 + t*(x2^2 + 2*x3^2 - 1)",
+  "x1*x2^2*x3 + t*(x1^4 + 2*x2^4 - 3*x3^4 - 1)",
+  "x1*x2*x3^2 + t*(2*x1^4 - x2^4 + x3^4 - 1)",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "A. Leykin, Numerical primary decomposition, arXiv:0801.3105 (2008), Example 3.10 (p. 8)."
+url = "https://arxiv.org/abs/0801.3105"
+
+[solutions]
+generic_nonsingular = 32
+count_source = "Exact full Bezout count 2*4*4 = 32."
+target_endpoints = "0 regular, 32 finite singular: 10 on 2D double plane V(x1) (corank 2) + 8 (4x2) on embedded line V(x1,x3) + 8 (4x2) on embedded line V(x1,x2) + 6 (winding-6) at order-3 embedded origin (0,0,0) (corank 3)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=32, inf=0, fail=0) and Wndr.jl b875215 (0.015s, 11.41x HC: reg=0, cert=0/0 [dist=0, real=0], sing=32 [clusters=19, iso=0, noniso=19, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact numerical primary decomposition across all 4 associated primes (0 regular, 32 singular): Wndr.jl resolves all 32/32 paths into 19 consistent non-isolated clusters [1 => 10, 2 => 8, 6 => 1] (including the embedded winding-6 origin, noniso=19/19, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

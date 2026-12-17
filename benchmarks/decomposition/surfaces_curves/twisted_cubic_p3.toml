@@ -1,0 +1,50 @@
+name = "twisted_cubic_p3"
+category = "surfaces_curves"
+description = "Projective twisted cubic curve in P^3 cut out by its 3 determinantal quadrics (non-complete-intersection, projective dim 1, deg 3)."
+tags = ["easy", "reduced", "curve", "projective", "overdetermined-codim", "homogeneous"]
+
+ambient_space = "projective"
+variables = ["x0", "x1", "x2", "x3"]
+parameters = []
+equations = [
+    "x1^2 - x0*x2",
+    "x2^2 - x1*x3",
+    "x0*x3 - x1*x2",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degree_convention = "projective"
+degrees_by_dim = { "1" = 3 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Projective twisted cubic curve [s^3 : s^2*t : s*t^2 : t^3] in P^3"
+
+[source]
+citation = "C. Crowley, J. I. Rodriguez, J. Weiker, J. Zoromski, Multiregeneration for Polynomial System Solving, arXiv:1912.04394 (2019), Section 1.2"
+url = "https://arxiv.org/abs/1912.04394"
+original_solver = "Bertini"
+section = "Section 1.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.20
+notes = "Exact match in P^3: proj dim 1 [3]."

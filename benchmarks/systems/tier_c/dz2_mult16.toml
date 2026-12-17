@@ -1,0 +1,32 @@
+name = "dz2_mult16"
+tier = "C"
+description = "Dayton-Zeng benchmark DZ2 (arXiv:1812.11534 Example 4, Example 8, Table 1 & VDSS/fun.m lines 25-35), embedded in a constant-shift family [x^4 - p1, x^2*y + y^4 - p2, z + z^2 - 7*x^3 - 8*x^2 - p3]. Its leading homogeneous parts have no roots at infinity, so generic constant shifts attain the exact Bezout bound 4*4*2 = 32 finite nonsingular roots. At target_parameters = [0, 0, 0], all 32 paths split equally into TWO isolated multiplicity-16 singular roots: (0, 0, -1) and (0, 0, 0), requiring 2nd-order derivatives/deflation (standard 1st-order deflation expands to 11 vars, 24 eqs)."
+tags = ["endgame", "singular-endpoint", "high-multiplicity", "deflation", "paper-extracted", "arxiv:1812.11534"]
+variables = ["x", "y", "z"]
+parameters = ["p1", "p2", "p3"]
+equations = [
+  "x^4 - p1",
+  "x^2*y + y^4 - p2",
+  "z + z^2 - 7*x^3 - 8*x^2 - p3",
+]
+target_parameters = ["0.0", "0.0", "0.0"]
+target_solution = ["0.0", "0.0", "-1.0"]
+
+[source]
+citation = "B. H. Dayton, Z. Zeng (2005); J. Cheng, X. Dou, J. Wen, 'A New Deflation Method For Verifying the Isolated Singular Zeros of Polynomial Systems', arXiv:1812.11534 (2018), Example 4 (p. 10), Example 8 (p. 17), Table 1 (p. 27) & VDSS/fun.m (lines 25-35)."
+url = "http://www.mmrc.iss.ac.cn/~jcheng/VDSS/fun.m"
+file = "VDSS/fun.m:25-35 (DZ2)"
+
+[solutions]
+generic_nonsingular = 32
+count_source = "Leading homogeneous parts [x^4, y^4, z^2] have no roots at infinity, so generic constant shifts attain the exact Bezout bound 4 * 4 * 2 = 32."
+target_endpoints = "Two isolated singular solutions (0, 0, -1) and (0, 0, 0), each of multiplicity 16 (all 32 paths end at these two points)."
+expected_outcome = "Two consistent singular clusters of multiplicity 16 each at (0, 0, -1) and (0, 0, 0)."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family f_i(x,y,z) - p_i = 0; generic p has 32 nonsingular roots splitting 16 + 16 into (0,0,-1) and (0,0,0) at p = 0."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from VDSS/fun.m lines 25-35. Live HC.jl 2.22.4 (generic total_degree: 48 paths -> 32 nonsing + 4 inf + 12 failed max_steps; p0->0: 32 paths -> 24 FAILED :terminated_step_size_too_small, only 2 sing records with mult 4 each instead of 16). Live Wndr.jl (p0->0, 32 paths, 0.368s): 0 failed, 2 consistent singular clusters of exact multiplicity 16 each (windings [4, 12]) at (0,0,0) and (0,0,-1)."

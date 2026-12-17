@@ -1,0 +1,58 @@
+name = "cobian_emergent_line_point"
+category = "mixed_dim"
+description = "Parametric 2x2 quadratic system in C^2 specialized on the exceptional line 2*p1 + p2 = 0 at (p1, p2) = (1, -2): generic 2 isolated roots degenerate into the reduced line x1 = -1 (dim 1) plus isolated point (2, 2) (dim 0)."
+tags = ["easy", "reduced", "mixed-dim", "curve", "parametric", "smoke-test"]
+
+ambient_space = "affine"
+variables = ["x1", "x2"]
+parameters = ["p1", "p2"]
+example_parameters = [1, -2]
+equations = [
+    "x1*x2 - 2*x1 + p1*x2 + p2",
+    "x1^2 - 2*x1 + p1*x1 + p2",
+]
+
+[structure]
+n_vars = 2
+n_eqs = 2
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 0
+degrees_by_dim = { "1" = 1, "0" = 1 }
+components_by_dim = { "1" = 1, "0" = 1 }
+
+[[components]]
+dim = 1
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Emergent reduced line x1 + 1 = 0"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated point (2, 2)"
+
+[source]
+citation = "E. R. Cobian, J. D. Hauenstein, C. W. Wampler, Robust Numerical Algebraic Geometry, arXiv:2403.18749 (2024), Section 5.2"
+url = "https://arxiv.org/abs/2403.18749"
+original_solver = "Bertini"
+section = "Section 5.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.94
+notes = "Exact match at (p1,p2)=(1,-2): dim 1 [1], dim 0 [1]."

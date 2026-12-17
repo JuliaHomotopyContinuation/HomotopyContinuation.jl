@@ -1,0 +1,44 @@
+name = "lowrank_zeros_4x4_r2_diag3_ed"
+tier = "A"
+description = "Euclidean distance critical points for approximating a generic 4x4 matrix by a rank-<=2 matrix with three prescribed diagonal zeros S = {(1,1),(2,2),(3,3)}, formulated in a birational graph chart with zero gauge symmetry and zero positive-dimensional loci. Genuine rational system with exact Frobenius ED degree 282."
+tags = ["low_rank", "euclidean_distance", "determinantal", "rational", "medium"]
+variables = [
+  "x12", "x13", "x14", "x21", "x23", "x24", "x31", "x41",
+  "x44",
+]
+parameters = [
+  "u12", "u13", "u14", "u21", "u23", "u24", "u31", "u32",
+  "u34", "u41", "u42", "u43", "u44",
+]
+equations = [
+  "-u12 + x12 + (-x41*x24 + x44*x21)*(-u42 + (-x41*x24 + x44*x21)*x12/(x21*x14))/(x21*x14) - x31*x23*(-u32 - x31*x23*x12/(x21*x13))/(x21*x13)",
+  "-u13 + x13 + (-u34 + (-x23*x14 + x24*x13)*x31/(x21*x13))*(-(-x23*x14 + x24*x13)*x31*x21 + x31*x24*x21*x13)/(x21^2*x13^2) + (-x41*x24 + x44*x21)*(-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))/(x21*x14) + x31*x23*x12*(-u32 - x31*x23*x12/(x21*x13))/(x21*x13^2)",
+  "-u14 + x14 + (-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))*(-x21*((-x41*x24 + x44*x21)*x13 + x41*x23*x14) + x41*x23*x21*x14)/(x21^2*x14^2) - x31*x23*(-u34 + (-x23*x14 + x24*x13)*x31/(x21*x13))/(x21*x13) - (-x41*x24 + x44*x21)*x12*(-u42 + (-x41*x24 + x44*x21)*x12/(x21*x14))/(x21*x14^2)",
+  "-u21 + x21 + (-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))*(-x14*((-x41*x24 + x44*x21)*x13 + x41*x23*x14) + x44*x21*x14*x13)/(x21^2*x14^2) + (-(-x41*x24 + x44*x21)*x14*x12 + x44*x21*x14*x12)*(-u42 + (-x41*x24 + x44*x21)*x12/(x21*x14))/(x21^2*x14^2) - (-x23*x14 + x24*x13)*x31*(-u34 + (-x23*x14 + x24*x13)*x31/(x21*x13))/(x21^2*x13) + x31*x23*x12*(-u32 - x31*x23*x12/(x21*x13))/(x21^2*x13)",
+  "-u23 + x23 + x41*(-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))/x21 - x31*x12*(-u32 - x31*x23*x12/(x21*x13))/(x21*x13) - x31*x14*(-u34 + (-x23*x14 + x24*x13)*x31/(x21*x13))/(x21*x13)",
+  "-u24 + x24 + x31*(-u34 + (-x23*x14 + x24*x13)*x31/(x21*x13))/x21 - x41*x12*(-u42 + (-x41*x24 + x44*x21)*x12/(x21*x14))/(x21*x14) - x41*x13*(-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))/(x21*x14)",
+  "-u31 + x31 + (-x23*x14 + x24*x13)*(-u34 + (-x23*x14 + x24*x13)*x31/(x21*x13))/(x21*x13) - x23*x12*(-u32 - x31*x23*x12/(x21*x13))/(x21*x13)",
+  "-u41 + x41 + (x23*x14 - x24*x13)*(-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))/(x21*x14) - x24*x12*(-u42 + (-x41*x24 + x44*x21)*x12/(x21*x14))/(x21*x14)",
+  "-u44 + x44 + x12*(-u42 + (-x41*x24 + x44*x21)*x12/(x21*x14))/x14 + x13*(-u43 + ((-x41*x24 + x44*x21)*x13 + x41*x23*x14)/(x21*x14))/x14",
+]
+example_parameters = [
+  "0.73", "-1.19", "0.41", "1.37", "-0.53", "0.89", "-0.67", "1.07",
+  "-1.31", "0.59", "-0.83", "1.23", "-0.47",
+]
+
+[source]
+citation = "K. Kubjas, L. Sodomaco, and E. Tsigaridas, Exact Solutions in Low-Rank Approximation with Zeros, arXiv:2010.15636 (2020), Sec. 5 Table 5 & Conjecture 5.2"
+url = "https://arxiv.org/abs/2010.15636"
+
+[solutions]
+generic_nonsingular = 282
+count_source = "Exact Frobenius ED degree 282 for 4x4 rank-2 with 3 diagonal zeros (Table 5 & Conj. 5.2, verified by monodromy)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=282, 8 threads) in HC.jl 2.22.4 (0.017s: reg=282, cert=282, real_cert=22, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.007s, 0.42x HC: reg=282, cert=282/282 [dist=282, real=22], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 9x9 structured rank-2 4x4 ED system with 3 diagonal zeros: Wndr.jl is 2.43x faster than HC.jl (0.007s vs 0.017s), certifying all 282/282 roots (22 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

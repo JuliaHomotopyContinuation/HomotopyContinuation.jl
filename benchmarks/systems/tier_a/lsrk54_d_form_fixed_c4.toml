@@ -1,0 +1,39 @@
+name = "lsrk54_d_form_fixed_c4"
+tier = "A"
+description = "2N-storage 5-stage 4th-order Runge-Kutta order conditions in d-form (arXiv:2506.08444, Appendix B Eqs. (B.1)-(B.7) & Appendix C, 2025). Seven degree-8 multilinear/polynomial order conditions in (c2, c3, c5, d2, d3, d4, d5) parameterized by the node c4 (e.g. c4 = 2/3 from Appendix C). Singular took 2-6 hours to triangularize this system for fixed c4 values, branches diverge to +-infinity poles along parameter continuation, and the authors ran Bertini/Newton at 1,000-bit MPFR precision. At c4 = 1/2 - sqrt(2)/8 + sqrt(24*sqrt(2)-30)/24 (~0.405579), Table 6 gives an exact radical double-degenerate real solution with d2=d3=d4=d5=2."
+tags = ["numerical-analysis", "runge-kutta", "high-precision", "high-degree", "diverging-branches", "paper-extracted", "arxiv:2506.08444"]
+variables = ["c2", "c3", "c5", "d2", "d3", "d4", "d5"]
+parameters = ["c4"]
+equations = [
+  "c2*(1-c2)*d2 + c3*(1-c3)*d3 + c4*(1-c4)*d4 + c5*(1-c5)*d5 - c2*(1-c3)*d2*d3 - c2*(1-c4)*d2*d4 - c2*(1-c5)*d2*d5 - c3*(1-c4)*d3*d4 - c3*(1-c5)*d3*d5 - c4*(1-c5)*d4*d5 + c2*(1-c4)*d2*d3*d4 + c2*(1-c5)*d2*d3*d5 + c2*(1-c5)*d2*d4*d5 + c3*(1-c5)*d3*d4*d5 - c2*(1-c5)*d2*d3*d4*d5 - 1/2",
+  "c2^2*(1-c2)*d2 + c3^2*(1-c3)*d3 + c4^2*(1-c4)*d4 + c5^2*(1-c5)*d5 - c2^2*(1-c3)*d2*d3 - c2^2*(1-c4)*d2*d4 - c2^2*(1-c5)*d2*d5 - c3^2*(1-c4)*d3*d4 - c3^2*(1-c5)*d3*d5 - c4^2*(1-c5)*d4*d5 + c2^2*(1-c4)*d2*d3*d4 + c2^2*(1-c5)*d2*d3*d5 + c2^2*(1-c5)*d2*d4*d5 + c3^2*(1-c5)*d3*d4*d5 - c2^2*(1-c5)*d2*d3*d4*d5 - 1/3",
+  "c2*(c3-c2)*(1-c3)*d2*d3 + c2*(c4-c2)*(1-c4)*d2*d4 + c2*(c5-c2)*(1-c5)*d2*d5 + c3*(c4-c3)*(1-c4)*d3*d4 + c3*(c5-c3)*(1-c5)*d3*d5 + c4*(c5-c4)*(1-c5)*d4*d5 - c2*(c4-c2)*(1-c4)*d2*d3*d4 - c2*(c5-c2)*(1-c5)*d2*d3*d5 - c2*(c5-c2)*(1-c5)*d2*d4*d5 - c3*(c5-c3)*(1-c5)*d3*d4*d5 + c2*(c5-c2)*(1-c5)*d2*d3*d4*d5 - 1/6",
+  "c2^3*(1-c2)*d2 + c3^3*(1-c3)*d3 + c4^3*(1-c4)*d4 + c5^3*(1-c5)*d5 - c2^3*(1-c3)*d2*d3 - c2^3*(1-c4)*d2*d4 - c2^3*(1-c5)*d2*d5 - c3^3*(1-c4)*d3*d4 - c3^3*(1-c5)*d3*d5 - c4^3*(1-c5)*d4*d5 + c2^3*(1-c4)*d2*d3*d4 + c2^3*(1-c5)*d2*d3*d5 + c2^3*(1-c5)*d2*d4*d5 + c3^3*(1-c5)*d3*d4*d5 - c2^3*(1-c5)*d2*d3*d4*d5 - 1/4",
+  "c2*c3*(c3-c2)*(1-c3)*d2*d3 + c2*c4*(c4-c2)*(1-c4)*d2*d4 + c2*c5*(c5-c2)*(1-c5)*d2*d5 + c3*c4*(c4-c3)*(1-c4)*d3*d4 + c3*c5*(c5-c3)*(1-c5)*d3*d5 + c4*c5*(c5-c4)*(1-c5)*d4*d5 - (c2*c3*(c3-c2)*(1-c4) + c2*c4*(c4-c3)*(1-c4))*d2*d3*d4 - (c2*c3*(c3-c2)*(1-c5) + c2*c5*(c5-c3)*(1-c5))*d2*d3*d5 - (c2*c4*(c4-c2)*(1-c5) + c2*c5*(c5-c4)*(1-c5))*d2*d4*d5 - (c3*c4*(c4-c3)*(1-c5) + c3*c5*(c5-c4)*(1-c5))*d3*d4*d5 + (c2*c3*(c3-c2)*(1-c5) + c2*c4*(c4-c3)*(1-c5) + c2*c5*(c5-c4)*(1-c5))*d2*d3*d4*d5 - 1/8",
+  "c2^2*(c3-c2)*(1-c3)*d2*d3 + c2^2*(c4-c2)*(1-c4)*d2*d4 + c2^2*(c5-c2)*(1-c5)*d2*d5 + c3^2*(c4-c3)*(1-c4)*d3*d4 + c3^2*(c5-c3)*(1-c5)*d3*d5 + c4^2*(c5-c4)*(1-c5)*d4*d5 - c2^2*(c4-c2)*(1-c4)*d2*d3*d4 - c2^2*(c5-c2)*(1-c5)*d2*d3*d5 - c2^2*(c5-c2)*(1-c5)*d2*d4*d5 - c3^2*(c5-c3)*(1-c5)*d3*d4*d5 + c2^2*(c5-c2)*(1-c5)*d2*d3*d4*d5 - 1/12",
+  "c2*(c3-c2)*(c4-c3)*(1-c4)*d2*d3*d4 + c2*(c3-c2)*(c5-c3)*(1-c5)*d2*d3*d5 + c2*(c5-c4)*(c4-c2)*(1-c5)*d2*d4*d5 + c3*(c4-c3)*(c5-c4)*(1-c5)*d3*d4*d5 - (c2*(c3-c2)*(c5-c3)*(1-c5) + c2*(c5-c4)*(c4-c3)*(1-c5))*d2*d3*d4*d5 - 1/24",
+]
+example_parameters = ["0.6666666666666666"]
+target_parameters = ["0.40557944734955697"]
+
+[source]
+citation = "2N-storage Runge-Kutta methods: c-reflection symmetry and factorization of the Butcher tableau, arXiv:2506.08444 (2025), Appendix B Eqs. (B.1)-(B.7), Table 6 & Appendix C (pp. 23, 32-34)."
+url = "https://arxiv.org/abs/2506.08444"
+file = "arXiv:2506.08444 Appendix B Eqs. (B.1)-(B.7) pp. 32-33"
+
+[solutions]
+generic_nonsingular = 60
+count_source = "Verified by HC.jl 2.22.4 polyhedral solve (4,673 paths -> 60 nonsingular) AND monodromy_solve from those 60 starts (60 solutions). At c4 = 2/3, 18 of the 60 solutions are real (note arXiv:2506.08444 Appendix C reports ~24 physical/distinct RK branches per c4)."
+target_endpoints = "60 isolated nonsingular complex solutions (18 real) at c4 = 2/3."
+expected_outcome = "All 60 distinct nonsingular solutions (18 real) at c4 = 2/3, 0 failed paths."
+
+[parametrization]
+kind = "explicit"
+description = "1-parameter RK node c4 family over the 7-variable d-form order conditions (B.1)-(B.7); target c4 = 2/3 from Appendix C."
+
+[verification]
+status = "partial"
+method = "Appendix B Eqs. (B.1)-(B.7) verified against Table 6 radical solutions (5,4)3 and (5,4)4 to 4.2e-16 and 2.2e-16. HC.jl 2.22.4: generic polyhedral tracks 4,673 paths yielding 60 nonsingular + 4,585 inf + 28 FAILED (monodromy confirms 60); direct target polyhedral at c4=2/3 gets 60 nonsingular (18 real) + 45 FAILED; parameter homotopy p0 -> 2/3 tracks all 60/60 cleanly (18 real, 0 failed). Wndr.jl (p0 -> 2/3): 60/60 certified distinct regular roots (18 real), 0 failed (0.225s)."
+hc_version = "2.22.4"
+verified_count = 60
+date = "2026-12-09"

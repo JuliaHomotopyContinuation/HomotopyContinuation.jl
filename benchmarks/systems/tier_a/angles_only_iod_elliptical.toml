@@ -1,0 +1,47 @@
+name = "angles_only_iod_elliptical"
+tier = "A"
+description = "Geometric angles-only Initial Orbit Determination (IOD) minimal problem for 5 elliptical bearing observations (Mancini, Duff, Leykin, Christian 2023, Prop. 1.1 & Eq. (25) with sign typo in rows 3-4 corrected). Seven equations (unit normal, orthogonality, and 5 dual-quadric tangency determinants det(A_i^T Q* A_i) = 0) in (w1..w3, g1..g3, beta = -1/b^2) with 30 observer-position and line-of-sight parameters. Has exact generic complex root count 132 = 2 * 66 (w <-> -w symmetry; Bezout 972). Example parameters are the verbatim AQUA spacecraft close-observations dataset (p. 27, 100 real roots), where the classical Double-R IOD solver fails to converge."
+tags = [
+  "astrodynamics", "orbit-determination", "computer-vision", "quadric-tangency",
+  "parameter-homotopy", "paper-extracted", "arxiv:2304.02157",
+]
+variables = ["w1", "w2", "w3", "g1", "g2", "g3", "beta"]
+parameters = [
+  "x1_1", "x2_1", "x3_1", "x1_2", "x2_2", "x3_2", "x1_3", "x2_3",
+  "x3_3", "x1_4", "x2_4", "x3_4", "x1_5", "x2_5", "x3_5", "u1_1",
+  "u2_1", "u3_1", "u1_2", "u2_2", "u3_2", "u1_3", "u2_3", "u3_3",
+  "u1_4", "u2_4", "u3_4", "u1_5", "u2_5", "u3_5",
+]
+equations = [
+  "w1^2 + w2^2 + w3^2 - 1",
+  "w1*g1 + w2*g2 + w3*g3",
+  "(u3_1^2*(1 - w1^2) + u1_1^2*(1 - w3^2) + (x3_1*u1_1 - x1_1*u3_1)^2*beta + 2*u3_1*u1_1*w1*w3 + 2*u3_1*(x3_1*u1_1 - x1_1*u3_1)*g1 - 2*u1_1*(x3_1*u1_1 - x1_1*u3_1)*g3)*(u3_1^2*(1 - w2^2) + u2_1^2*(1 - w3^2) + (x3_1*u2_1 - x2_1*u3_1)^2*beta + 2*u3_1*u2_1*w2*w3 + 2*u3_1*(x3_1*u2_1 - x2_1*u3_1)*g2 - 2*u2_1*(x3_1*u2_1 - x2_1*u3_1)*g3) - ((-u3_1^2*w1*w2 + u3_1*u2_1*w1*w3 + u3_1*u1_1*w2*w3 + u1_1*u2_1*(1 - w3^2) + u3_1*(x3_1*u2_1 - x2_1*u3_1)*g1 + u3_1*(x3_1*u1_1 - x1_1*u3_1)*g2 - (u1_1*(x3_1*u2_1 - x2_1*u3_1) + u2_1*(x3_1*u1_1 - x1_1*u3_1))*g3 + (x3_1*u1_1 - x1_1*u3_1)*(x3_1*u2_1 - x2_1*u3_1)*beta))^2",
+  "(u3_2^2*(1 - w1^2) + u1_2^2*(1 - w3^2) + (x3_2*u1_2 - x1_2*u3_2)^2*beta + 2*u3_2*u1_2*w1*w3 + 2*u3_2*(x3_2*u1_2 - x1_2*u3_2)*g1 - 2*u1_2*(x3_2*u1_2 - x1_2*u3_2)*g3)*(u3_2^2*(1 - w2^2) + u2_2^2*(1 - w3^2) + (x3_2*u2_2 - x2_2*u3_2)^2*beta + 2*u3_2*u2_2*w2*w3 + 2*u3_2*(x3_2*u2_2 - x2_2*u3_2)*g2 - 2*u2_2*(x3_2*u2_2 - x2_2*u3_2)*g3) - ((-u3_2^2*w1*w2 + u3_2*u2_2*w1*w3 + u3_2*u1_2*w2*w3 + u1_2*u2_2*(1 - w3^2) + u3_2*(x3_2*u2_2 - x2_2*u3_2)*g1 + u3_2*(x3_2*u1_2 - x1_2*u3_2)*g2 - (u1_2*(x3_2*u2_2 - x2_2*u3_2) + u2_2*(x3_2*u1_2 - x1_2*u3_2))*g3 + (x3_2*u1_2 - x1_2*u3_2)*(x3_2*u2_2 - x2_2*u3_2)*beta))^2",
+  "(u3_3^2*(1 - w1^2) + u1_3^2*(1 - w3^2) + (x3_3*u1_3 - x1_3*u3_3)^2*beta + 2*u3_3*u1_3*w1*w3 + 2*u3_3*(x3_3*u1_3 - x1_3*u3_3)*g1 - 2*u1_3*(x3_3*u1_3 - x1_3*u3_3)*g3)*(u3_3^2*(1 - w2^2) + u2_3^2*(1 - w3^2) + (x3_3*u2_3 - x2_3*u3_3)^2*beta + 2*u3_3*u2_3*w2*w3 + 2*u3_3*(x3_3*u2_3 - x2_3*u3_3)*g2 - 2*u2_3*(x3_3*u2_3 - x2_3*u3_3)*g3) - ((-u3_3^2*w1*w2 + u3_3*u2_3*w1*w3 + u3_3*u1_3*w2*w3 + u1_3*u2_3*(1 - w3^2) + u3_3*(x3_3*u2_3 - x2_3*u3_3)*g1 + u3_3*(x3_3*u1_3 - x1_3*u3_3)*g2 - (u1_3*(x3_3*u2_3 - x2_3*u3_3) + u2_3*(x3_3*u1_3 - x1_3*u3_3))*g3 + (x3_3*u1_3 - x1_3*u3_3)*(x3_3*u2_3 - x2_3*u3_3)*beta))^2",
+  "(u3_4^2*(1 - w1^2) + u1_4^2*(1 - w3^2) + (x3_4*u1_4 - x1_4*u3_4)^2*beta + 2*u3_4*u1_4*w1*w3 + 2*u3_4*(x3_4*u1_4 - x1_4*u3_4)*g1 - 2*u1_4*(x3_4*u1_4 - x1_4*u3_4)*g3)*(u3_4^2*(1 - w2^2) + u2_4^2*(1 - w3^2) + (x3_4*u2_4 - x2_4*u3_4)^2*beta + 2*u3_4*u2_4*w2*w3 + 2*u3_4*(x3_4*u2_4 - x2_4*u3_4)*g2 - 2*u2_4*(x3_4*u2_4 - x2_4*u3_4)*g3) - ((-u3_4^2*w1*w2 + u3_4*u2_4*w1*w3 + u3_4*u1_4*w2*w3 + u1_4*u2_4*(1 - w3^2) + u3_4*(x3_4*u2_4 - x2_4*u3_4)*g1 + u3_4*(x3_4*u1_4 - x1_4*u3_4)*g2 - (u1_4*(x3_4*u2_4 - x2_4*u3_4) + u2_4*(x3_4*u1_4 - x1_4*u3_4))*g3 + (x3_4*u1_4 - x1_4*u3_4)*(x3_4*u2_4 - x2_4*u3_4)*beta))^2",
+  "(u3_5^2*(1 - w1^2) + u1_5^2*(1 - w3^2) + (x3_5*u1_5 - x1_5*u3_5)^2*beta + 2*u3_5*u1_5*w1*w3 + 2*u3_5*(x3_5*u1_5 - x1_5*u3_5)*g1 - 2*u1_5*(x3_5*u1_5 - x1_5*u3_5)*g3)*(u3_5^2*(1 - w2^2) + u2_5^2*(1 - w3^2) + (x3_5*u2_5 - x2_5*u3_5)^2*beta + 2*u3_5*u2_5*w2*w3 + 2*u3_5*(x3_5*u2_5 - x2_5*u3_5)*g2 - 2*u2_5*(x3_5*u2_5 - x2_5*u3_5)*g3) - ((-u3_5^2*w1*w2 + u3_5*u2_5*w1*w3 + u3_5*u1_5*w2*w3 + u1_5*u2_5*(1 - w3^2) + u3_5*(x3_5*u2_5 - x2_5*u3_5)*g1 + u3_5*(x3_5*u1_5 - x1_5*u3_5)*g2 - (u1_5*(x3_5*u2_5 - x2_5*u3_5) + u2_5*(x3_5*u1_5 - x1_5*u3_5))*g3 + (x3_5*u1_5 - x1_5*u3_5)*(x3_5*u2_5 - x2_5*u3_5)*beta))^2",
+]
+example_parameters = [
+  "-0.39", "0.921", "0.007", "-0.378", "0.86", "-0.342",
+  "-0.392", "0.92", "0.007", "0.186", "0.979", "-0.087",
+  "-0.382", "0.858", "-0.342", "0.609", "0.348", "-0.712",
+  "0.746", "0.639", "0.188", "0.633", "0.372", "-0.679",
+  "-0.868", "0.267", "-0.419", "0.699", "0.621", "0.356",
+]
+
+[source]
+citation = "Mancini, Duff, Leykin, Christian (2023), Geometric Solution to the Angles-Only Initial Orbit Determination Problem, arXiv:2304.02157, Prop. 1.1 & Sec. 4"
+url = "https://arxiv.org/abs/2304.02157"
+
+[solutions]
+generic_nonsingular = 132
+count_source = "Exact count 132 = 2 * 66 disk quadrics (Mancini et al. 2023, Prop. 1.1); verified by HC.jl polyhedral homotopy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=132, 8 threads) in HC.jl 2.22.4 (0.040s: reg=129, cert=129, real_cert=97, sing=0, inf=0, fail=3) and Wndr.jl d7c50fc (0.155s, 3.90x HC: reg=132, cert=132/132 [dist=132, real=100], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 132/132 solutions (100 real, 0 fail; 0.037s steady-state vs 0.155s first-solve cert spike), outperforming HC.jl 2.22.4 which fails 3/132 paths (129/132 certified, 97 real) on the verbatim AQUA close-observations dataset."
+hc_version = "2.22.4"
+date = "2026-12-09"

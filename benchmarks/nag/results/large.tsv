@@ -1,0 +1,13 @@
+case	seed	status	components	witnesses	observed	points_ok	max_scaled_residual	trace	match	path_legs	monodromy_paths	loops	unresolved
+hilbert_scheme_gr26_p14	17	partial	1	14	8,14	true	6.362e-16	true	true	1134	112	2	singular=269
+hilbert_scheme_gr26_p14	29	partial	1	14	8,14	true	5.108e-16	true	true	1134	112	2	singular=269
+hilbert_scheme_y5_p14	17	partial	1	56	5,56	true	2.265e-15	true	true	1882	448	2	singular=414
+hilbert_scheme_y5_p14	29	partial	1	56	5,56	true	1.794e-15	true	true	1882	448	2	singular=414
+hilbert_scheme_hilb2_p2	17	partial	1	21	4,21	true	8.963e-15	true	true	7806	168	2	singular=1400
+hilbert_scheme_hilb2_p2	29	partial	1	21	4,21	true	2.928e-15	true	true	7806	168	2	singular=1400
+skew6_rank4_locus	17	partial	1	45	3,45	true	1.436e-15	true	true	2748	360	2	at_infinity=473,singular=170
+skew6_rank4_locus	29	partial	1	45	3,45	true	4.365e-15	true	true	2748	360	2	at_infinity=473,singular=170
+factor_analysis_mle_21	17	partial	5	12	0,1|0,1|0,1|0,1|1,8	true	7.697e-17	true	true	2616	280	11	at_infinity=1006,endgame_failed=10,singular=8
+factor_analysis_mle_21	29	partial	5	12	0,1|0,1|0,1|0,1|1,8	true	3.615e-16	true	true	2616	232	9	at_infinity=1007,endgame_failed=12,singular=8
+cubic_12bar_spherical_linkage	17	partial	44	436	1,4|1,4|1,4|1,4|1,4|1,4|1,6|1,6|2,4|2,4|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,16|2,20|2,20|2,20|2,20|2,24|3,8|3,8	true	2.303e-14	true	true	8620	8666	50	at_infinity=1468,singular=252
+cubic_12bar_spherical_linkage	29	partial	44	436	1,4|1,4|1,4|1,4|1,4|1,4|1,6|1,6|2,4|2,4|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,8|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,12|2,16|2,20|2,20|2,20|2,20|2,24|3,8|3,8	true	4.003e-14	true	true	8620	9278	102	at_infinity=1468,singular=252

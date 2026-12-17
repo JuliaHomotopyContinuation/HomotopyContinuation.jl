@@ -1,0 +1,54 @@
+name = "eigenvector_pencil_n4_sextic"
+category = "surfaces_curves"
+description = "Eigenvector variety E(H) of a generic pencil of 4x4 matrices in P^3: four determinantal cubics (3x3 minors of [H1*x | H2*x | x]) cutting out a smooth genus-3 sextic space curve (proj dim 1, deg C(4,2) = 6)."
+tags = ["easy", "reduced", "curve", "projective", "smooth", "determinantal", "overdetermined-codim", "eigenvector-variety"]
+
+ambient_space = "projective"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "(((-2*x2 + x3 + 3*x4))*(((-x1 + 2*x2 - x3 + x4))*(x4) - (x3)*((x1 - 2*x3 + 3*x4))) - ((3*x1 + x2 - 2*x4))*(((2*x1 + x3 - x4))*(x4) - (x3)*((-x1 + x2 + 2*x3 + 2*x4))) + (x2)*(((2*x1 + x3 - x4))*((x1 - 2*x3 + 3*x4)) - ((-x1 + 2*x2 - x3 + x4))*((-x1 + x2 + 2*x3 + 2*x4))))",
+    "(((x1 + 2*x2 - x3))*(((-x1 + 2*x2 - x3 + x4))*(x4) - (x3)*((x1 - 2*x3 + 3*x4))) - ((-x2 + 2*x3 + x4))*(((2*x1 + x3 - x4))*(x4) - (x3)*((-x1 + x2 + 2*x3 + 2*x4))) + (x1)*(((2*x1 + x3 - x4))*((x1 - 2*x3 + 3*x4)) - ((-x1 + 2*x2 - x3 + x4))*((-x1 + x2 + 2*x3 + 2*x4))))",
+    "(((x1 + 2*x2 - x3))*(((3*x1 + x2 - 2*x4))*(x4) - (x2)*((x1 - 2*x3 + 3*x4))) - ((-x2 + 2*x3 + x4))*(((-2*x2 + x3 + 3*x4))*(x4) - (x2)*((-x1 + x2 + 2*x3 + 2*x4))) + (x1)*(((-2*x2 + x3 + 3*x4))*((x1 - 2*x3 + 3*x4)) - ((3*x1 + x2 - 2*x4))*((-x1 + x2 + 2*x3 + 2*x4))))",
+    "(((x1 + 2*x2 - x3))*(((3*x1 + x2 - 2*x4))*(x3) - (x2)*((-x1 + 2*x2 - x3 + x4))) - ((-x2 + 2*x3 + x4))*(((-2*x2 + x3 + 3*x4))*(x3) - (x2)*((2*x1 + x3 - x4))) + (x1)*(((-2*x2 + x3 + 3*x4))*((-x1 + 2*x2 - x3 + x4)) - ((3*x1 + x2 - 2*x4))*((2*x1 + x3 - x4))))",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 4
+is_square = true
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degree_convention = "projective"
+degrees_by_dim = { "1" = 6 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 6
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible genus-3 sextic curve in P^3 (deg C(4,2) = 6)"
+
+[geometry]
+genus = 3
+
+[source]
+citation = "S. Di Rocco, B. Sturmfels, S. Sverrisdottir, Eigenvector Varieties, arXiv:2606.20432 (2026), Theorem 1.4 & Proposition 2.2"
+url = "https://arxiv.org/abs/2606.20432"
+original_solver = "HomotopyContinuation.jl/Macaulay2"
+section = "Theorem 1.4, Proposition 2.2 (d=2, n=4)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.18
+notes = "Exact match in P^3: smooth overdetermined genus-3 sextic curve (proj dim 1, deg 6)."

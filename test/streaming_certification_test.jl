@@ -1,0 +1,77 @@
+@testset "Spatial certification across batches" begin
+    @var x y
+    F = System([x - 1, y^16 - 1], [x,y])
+    roots = [ComplexF64[1,cispi(k/8)] for k in 0:15]
+    pts = [roots; reverse(roots); [ComplexF64[1,0]]]
+    for w in (1, 4)
+        C = certify(F, pts; workers = w, batch_size = 3)
+        @test ncertified(C) == 32
+        @test ndistinct_certified(C) == 16
+        @test distinctness_proven(C)
+        for batch_size in (1,2,7,64)
+            S = certify(F, pts; workers = w, batch_size, summary = true)
+            @test distinctness_proven(S)
+            @test ncertified(S) == 32 && nfailed(S) == 1
+            @test nreal_certified(S) == nreal_certified(C)
+            @test ndistinct_real_certified(S) == ndistinct_real_certified(C)
+            @test ndistinct_certified(S) == nduplicates(S) == 16
+            @test (S.file_bytes > 0) == (S.spilled > 0) == (batch_size < 16)
+        end
+    end
+    d = DistinctCertifiedSolutions(F)
+    for (i,p) in enumerate(pts)
+        add_solution!(d, p, i)
+    end
+    @test length(d) == nduplicates(d) == 16 && nfailed(d) == 1
+    @test distinctness_proven(d)
+    @test_throws ArgumentError certify(F, pts; batch_size = 0)
+    @test_throws ArgumentError certify(F, pts; workers = 0)
+    @test_throws DimensionMismatch certify(F, [[1.0,1.0], [1.0]]; workers = 4, summary = true)
+    @test ncertified(certify(F, roots[1:0]; summary = true)) == 0
+    # A threaded split in HC 2.24.1 can report three distinct roots for this input.
+    repeated = System([x^2-1], [x])
+    for _ in 1:10
+        S = certify(repeated, [[1.0], [-1.0], [1.0], [-1.0]];
+            summary = true, batch_size = 2, workers = 4)
+        @test distinctness_proven(S) && ndistinct_certified(S) == nduplicates(S) == 2
+    end
+    # Some of these certificates require Arb. Force those boxes to disk
+    # before the same points arrive again in reverse order.
+    wilkinson = System([expand(prod(x - k for k in 1:20))])
+    xs = [[k + 1e-9] for k in 1:20]
+    C = certify(wilkinson, [xs; reverse(xs)]; summary = true, batch_size = 3, workers = 4)
+    @test ncertified(C) == 40
+    @test distinctness_proven(C) && ndistinct_certified(C) == nduplicates(C) == 20
+    @test C.spilled >= 18
+    @testset "Hash collisions and unresolved proof boxes" begin
+        # Both intervals cross a cell boundary. Overlap alone cannot merge them.
+        G = System([x^2-1], [x])
+        A = DistinctCertifiedSolutions(G)
+        function box(i, center, radius)
+            b = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(ComplexF64(center), radius)]
+            HomotopyContinuation.Certificate(i, true, true, 53, ComplexF64[center], b, b)
+        end
+        a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
+        @test HomotopyContinuation._insert_certificate!(A,a)[2] == :certified_distinct
+        @test HomotopyContinuation._insert_certificate!(A,b)[2] == :undecided
+        @test length(A) == 2 && !distinctness_proven(A)
+        pool = HomotopyContinuation.FiberPool(1, ComplexF64[])
+        HomotopyContinuation._insert_pool_point!(pool, a.solution, a, HomotopyContinuation.NewtonEstimate(0.,0.,0.,Inf), 0, 0)
+        @test first(HomotopyContinuation._compare_certified!(pool, 1, b, nothing)) == :undecided
+        # A failed attempt at higher precision must preserve the open question.
+        singular = HomotopyContinuation.certify_cache(InterpretedSystem(System([x^2], [x])))
+        @test first(HomotopyContinuation._compare_certified!(pool, 1, b, singular)) == :undecided
+    end
+end
+
+@testset "Parallel witness checks" begin
+    @var x y
+    F = System([x^16-1], [x,y])
+    L = LinearSubspace([0.0 1.0], [0.0])
+    P = [ComplexF64[cispi(k/8),0] for k in 0:15]
+    W = witness_set(F,L,P; workers = 4)
+    @test W.points == P
+    @test degree(W) == ndistinct_certified(certification(W)) == 16
+    @test distinctness_proven(certification(W))
+    @test_throws ArgumentError witness_set(F,L,[P;P]; workers = 4)
+end

@@ -1,0 +1,41 @@
+name = "scranton_4pt_3view_depth"
+tier = "C"
+description = "Scranton relaxation of the 4-point 3-view calibrated relative pose problem in depth formulation from Hruby-Duff-Leykin-Pajdla (arXiv:2112.03424 Section 7.2 Eq. (2) & SM Section 15, CVPR 2022). 12 sparse quadratic equations in 11 normalized point depths (lambda_11 = 1) plus 1 line-relaxation variable ell, parametrized by 24 image coordinates from real ETH3D data (anchor #1 of learning_minimal/4p3v/model/anchors.txt). Even for generic data this square 12x12 system mixes 1,408 isolated nonsingular solutions with a 1D positive-dimensional zero-depth component and isolated singular zero-depth families; real HC fails 86.3% of random-pair tracks."
+tags = ["vision", "minimal-problem", "trifocal", "positive-dimensional-component", "singular-endpoint", "sparse", "paper-extracted", "arxiv:2112.03424"]
+variables = ["l21", "l31", "l41", "l12", "l22", "l32", "l42", "l13", "l23", "l33", "l43", "ell"]
+parameters = ["u11", "u21", "u31", "u41", "v11", "v21", "v31", "v41", "u12", "u22", "u32", "u42", "v12", "v22", "v32", "v42", "u13", "u23", "u33", "u43", "v13", "v23", "v33", "v43"]
+equations = [
+  "(u11 - l21*u21)^2 + ((v11 + ell) - l21*v21)^2 + (1 - l21)^2 - ((l12*u12 - l22*u22)^2 + (l12*v12 - l22*v22)^2 + (l12 - l22)^2)",
+  "(u11 - l31*u31)^2 + ((v11 + ell) - l31*v31)^2 + (1 - l31)^2 - ((l12*u12 - l32*u32)^2 + (l12*v12 - l32*v32)^2 + (l12 - l32)^2)",
+  "(u11 - l41*u41)^2 + ((v11 + ell) - l41*v41)^2 + (1 - l41)^2 - ((l12*u12 - l42*u42)^2 + (l12*v12 - l42*v42)^2 + (l12 - l42)^2)",
+  "(l21*u21 - l31*u31)^2 + (l21*v21 - l31*v31)^2 + (l21 - l31)^2 - ((l22*u22 - l32*u32)^2 + (l22*v22 - l32*v32)^2 + (l22 - l32)^2)",
+  "(l21*u21 - l41*u41)^2 + (l21*v21 - l41*v41)^2 + (l21 - l41)^2 - ((l22*u22 - l42*u42)^2 + (l22*v22 - l42*v42)^2 + (l22 - l42)^2)",
+  "(l31*u31 - l41*u41)^2 + (l31*v31 - l41*v41)^2 + (l31 - l41)^2 - ((l32*u32 - l42*u42)^2 + (l32*v32 - l42*v42)^2 + (l32 - l42)^2)",
+  "(l12*u12 - l22*u22)^2 + (l12*v12 - l22*v22)^2 + (l12 - l22)^2 - ((l13*u13 - l23*u23)^2 + (l13*v13 - l23*v23)^2 + (l13 - l23)^2)",
+  "(l12*u12 - l32*u32)^2 + (l12*v12 - l32*v32)^2 + (l12 - l32)^2 - ((l13*u13 - l33*u33)^2 + (l13*v13 - l33*v33)^2 + (l13 - l33)^2)",
+  "(l12*u12 - l42*u42)^2 + (l12*v12 - l42*v42)^2 + (l12 - l42)^2 - ((l13*u13 - l43*u43)^2 + (l13*v13 - l43*v43)^2 + (l13 - l43)^2)",
+  "(l22*u22 - l32*u32)^2 + (l22*v22 - l32*v32)^2 + (l22 - l32)^2 - ((l23*u23 - l33*u33)^2 + (l23*v23 - l33*v33)^2 + (l23 - l33)^2)",
+  "(l22*u22 - l42*u42)^2 + (l22*v22 - l42*v42)^2 + (l22 - l42)^2 - ((l23*u23 - l43*u43)^2 + (l23*v23 - l43*v43)^2 + (l23 - l43)^2)",
+  "(l32*u32 - l42*u42)^2 + (l32*v32 - l42*v42)^2 + (l32 - l42)^2 - ((l33*u33 - l43*u43)^2 + (l33*v33 - l43*v43)^2 + (l33 - l43)^2)",
+]
+target_parameters = ["-0.0228832162342779", "-0.0923757473592267", "-0.0855564805569129", "0.202471916287491", "0.082153084900745", "0.0882244287087215", "-0.172479942918039", "-3.66176171365447e-17", "-0.014315103248331", "-0.0981309397333", "-0.205022751878111", "0.323882425597389", "0.175911552293254", "0.0355647789656183", "-0.217736232202788", "9.7216287978759e-18", "-0.0263959355387582", "-0.112991723961583", "-0.180273401138935", "0.327482956907428", "0.159665811878068", "0.0621045991325781", "-0.228296117755532", "-3.27513179365507e-17"]
+target_solution = ["2.582126404244503", "1.2653823993445086", "0.8786482315456285", "0.6468235896386265", "2.236005396246843", "0.8662967696925131", "0.5119342934487923", "0.6472559543804342", "2.2328999195211043", "0.881807426322269", "0.5214912383092463", "0.0"]
+
+[source]
+citation = "P. Hruby, T. Duff, A. Leykin, T. Pajdla, 'Learning to Solve Hard Minimal Problems', CVPR 2022 / arXiv:2112.03424 (2021), Section 7.2 Eq. (2) (p. 10) & SM Section 15 (p. 17); ETH3D anchor #1 from https://github.com/petrhruby97/learning_minimal (4p3v/model/anchors.txt)."
+url = "https://github.com/petrhruby97/learning_minimal"
+file = "learning_minimal:4p3v/model/anchors.txt:2"
+
+[solutions]
+generic_nonsingular = 1408
+count_source = "arXiv:2112.03424 SM Section 15 (p. 17): 1,408 isolated nonsingular solutions for generic data (272 geometrically valid up to 4-fold sign symmetry and rotation check) alongside a 1D zero-depth component and isolated singular zero-depth families."
+target_endpoints = "1,408 nonsingular solutions at real ETH3D anchor #1 (including target_solution with residual 2.75e-14), coexisting with the 1D zero-depth component."
+expected_outcome = "All 1,408 isolated nonsingular solutions tracked cleanly to the real ETH3D target instance."
+
+[parametrization]
+kind = "explicit"
+description = "24 image coordinates of 4 points in 3 calibrated cameras; target_parameters is ETH3D anchor #1."
+
+[verification]
+status = "verified"
+method = "ETH3D anchor #1 residual across all 12 equations verified to 2.75e-14. Live HC.jl 2.22.4 (generic polyhedral: 4,096 paths -> 1,408 nonsing + 282 sing + 1,024 inf, 0 failed; direct target polyhedral in 7.37s: 1,408 nonsing [176 real] + 356 sing [from 1D zero-depth component] + 1,024 inf; p0->target in 2.64s: 1,408/1,408 nonsing, 176 real, 0 failed). Live Wndr.jl (p0->target, 1,408 paths, 0.496s): 1,408/1,408 regular, 1,408/1,408 certified distinct (176 real), 0 failed."

@@ -1,0 +1,79 @@
+name = "cpd_4x4x2_illcond_boundary"
+tier = "C"
+description = "Dehomogenized square canonical polyadic decomposition (CPD) system for a 4x4x2 tensor of generic rank r = 4 (Beltran-Breiding-Vannieuwenhoven 2019, Sec. 7 & Table 7.1, where E[kappa] = infinity and HC.jl suffered 325/389k failures). Thirty-two cubic equations in 32 variables with 4! = 24 permutation solutions, targeting an O(1)-norm tensor near the secant boundary with two nearly collinear large-norm rank-1 summands (||x|| ~ 1.3e4, Jacobian cond(J) ~ 4.66e17)."
+tags = [
+  "tensors", "tensor-decomposition", "ill-conditioned", "large-norm",
+  "symmetry", "parameter-homotopy", "paper-extracted", "arxiv:1903.05527",
+]
+variables = [
+  "a1_1", "a2_1", "a3_1", "a4_1", "a1_2", "a2_2", "a3_2", "a4_2",
+  "a1_3", "a2_3", "a3_3", "a4_3", "a1_4", "a2_4", "a3_4", "a4_4",
+  "b2_1", "b3_1", "b4_1", "b2_2", "b3_2", "b4_2", "b2_3", "b3_3",
+  "b4_3", "b2_4", "b3_4", "b4_4", "c2_1", "c2_2", "c2_3", "c2_4",
+]
+parameters = [
+  "t111", "t112", "t121", "t122", "t131", "t132", "t141", "t142",
+  "t211", "t212", "t221", "t222", "t231", "t232", "t241", "t242",
+  "t311", "t312", "t321", "t322", "t331", "t332", "t341", "t342",
+  "t411", "t412", "t421", "t422", "t431", "t432", "t441", "t442",
+]
+equations = [
+  "a1_1 + a1_2 + a1_3 + a1_4 - t111",
+  "a1_1*c2_1 + a1_2*c2_2 + a1_3*c2_3 + a1_4*c2_4 - t112",
+  "a1_1*b2_1 + a1_2*b2_2 + a1_3*b2_3 + a1_4*b2_4 - t121",
+  "a1_1*b2_1*c2_1 + a1_2*b2_2*c2_2 + a1_3*b2_3*c2_3 + a1_4*b2_4*c2_4 - t122",
+  "a1_1*b3_1 + a1_2*b3_2 + a1_3*b3_3 + a1_4*b3_4 - t131",
+  "a1_1*b3_1*c2_1 + a1_2*b3_2*c2_2 + a1_3*b3_3*c2_3 + a1_4*b3_4*c2_4 - t132",
+  "a1_1*b4_1 + a1_2*b4_2 + a1_3*b4_3 + a1_4*b4_4 - t141",
+  "a1_1*b4_1*c2_1 + a1_2*b4_2*c2_2 + a1_3*b4_3*c2_3 + a1_4*b4_4*c2_4 - t142",
+  "a2_1 + a2_2 + a2_3 + a2_4 - t211",
+  "a2_1*c2_1 + a2_2*c2_2 + a2_3*c2_3 + a2_4*c2_4 - t212",
+  "a2_1*b2_1 + a2_2*b2_2 + a2_3*b2_3 + a2_4*b2_4 - t221",
+  "a2_1*b2_1*c2_1 + a2_2*b2_2*c2_2 + a2_3*b2_3*c2_3 + a2_4*b2_4*c2_4 - t222",
+  "a2_1*b3_1 + a2_2*b3_2 + a2_3*b3_3 + a2_4*b3_4 - t231",
+  "a2_1*b3_1*c2_1 + a2_2*b3_2*c2_2 + a2_3*b3_3*c2_3 + a2_4*b3_4*c2_4 - t232",
+  "a2_1*b4_1 + a2_2*b4_2 + a2_3*b4_3 + a2_4*b4_4 - t241",
+  "a2_1*b4_1*c2_1 + a2_2*b4_2*c2_2 + a2_3*b4_3*c2_3 + a2_4*b4_4*c2_4 - t242",
+  "a3_1 + a3_2 + a3_3 + a3_4 - t311",
+  "a3_1*c2_1 + a3_2*c2_2 + a3_3*c2_3 + a3_4*c2_4 - t312",
+  "a3_1*b2_1 + a3_2*b2_2 + a3_3*b2_3 + a3_4*b2_4 - t321",
+  "a3_1*b2_1*c2_1 + a3_2*b2_2*c2_2 + a3_3*b2_3*c2_3 + a3_4*b2_4*c2_4 - t322",
+  "a3_1*b3_1 + a3_2*b3_2 + a3_3*b3_3 + a3_4*b3_4 - t331",
+  "a3_1*b3_1*c2_1 + a3_2*b3_2*c2_2 + a3_3*b3_3*c2_3 + a3_4*b3_4*c2_4 - t332",
+  "a3_1*b4_1 + a3_2*b4_2 + a3_3*b4_3 + a3_4*b4_4 - t341",
+  "a3_1*b4_1*c2_1 + a3_2*b4_2*c2_2 + a3_3*b4_3*c2_3 + a3_4*b4_4*c2_4 - t342",
+  "a4_1 + a4_2 + a4_3 + a4_4 - t411",
+  "a4_1*c2_1 + a4_2*c2_2 + a4_3*c2_3 + a4_4*c2_4 - t412",
+  "a4_1*b2_1 + a4_2*b2_2 + a4_3*b2_3 + a4_4*b2_4 - t421",
+  "a4_1*b2_1*c2_1 + a4_2*b2_2*c2_2 + a4_3*b2_3*c2_3 + a4_4*b2_4*c2_4 - t422",
+  "a4_1*b3_1 + a4_2*b3_2 + a4_3*b3_3 + a4_4*b3_4 - t431",
+  "a4_1*b3_1*c2_1 + a4_2*b3_2*c2_2 + a4_3*b3_3*c2_3 + a4_4*b3_4*c2_4 - t432",
+  "a4_1*b4_1 + a4_2*b4_2 + a4_3*b4_3 + a4_4*b4_4 - t441",
+  "a4_1*b4_1*c2_1 + a4_2*b4_2*c2_2 + a4_3*b4_3*c2_3 + a4_4*b4_4*c2_4 - t442",
+]
+target_parameters = [
+  "-1.3028663954509556", "1.0966054270258767", "-1.2627076850113772", "2.3661976154767093", "3.130807168616824", "0.8398561966865874",
+  "-1.8815147503828782", "-1.4451427200440154", "0.12664527531720915", "-0.8615172057541111", "0.8099056400325233", "-0.3801430534524868",
+  "2.5599608240050626", "0.22573954803493682", "0.25929840000868387", "-2.97976302406674", "0.47266014417655283", "-0.9750113316549022",
+  "2.677739829665737", "-1.658249738158049", "4.721819532406649", "-0.8022522799930438", "-0.31739022978156345", "-2.336994262808213",
+  "-0.849018718900402", "1.347333878756612", "-0.7334996675811951", "0.6557094776276463", "-0.23317684925895793", "-0.4068182821598903",
+  "-0.9400670901011584", "3.4737826775443565",
+]
+
+[source]
+citation = "C. Beltran, P. Breiding, N. Vannieuwenhoven, 'The average condition number of most tensor rank decomposition problems is infinite', FoCM / arXiv:1903.05527 (2019), Sec. 7 & Table 7.1."
+url = "https://arxiv.org/abs/1903.05527"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Beltran-Breiding-Vannieuwenhoven 2019 Sec. 7: 4x4x2 rank-4 is generically 4-identifiable, giving 4! = 24 permutation solutions."
+target_endpoints = "24 real permutation-symmetric nonsingular solutions at large norm ||x|| = 3.13e4 and extreme conditioning cond(J) ~ 2e17..5e19 near the secant boundary; HC.jl 2.22.4 falsely sends all 24/24 to infinity while Wndr.jl recovers all 24/24 finite real solutions (12/24 certified under default tearing=:auto vs 24/24 certified with tearing=:none)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 24 cached generic monodromy starts (batch5_starts.jls). HC.jl 2.22.4: 0/24 reg, 24/24 FALSE at_infinity (lost all 24 finite roots) in 0.023s (8t). Wndr.jl: recovers all 24/24 finite real solutions (max||F||=1.14e-11) in 0.071s (8t), exposing a tearing=:auto accuracy/certification bug: default tearing=:auto certifies 12/24 whereas tearing=:none certifies all 24/24 in 0.118s."
+hc_version = "2.22.4"
+date = "2026-12-09"

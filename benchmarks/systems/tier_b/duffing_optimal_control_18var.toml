@@ -1,0 +1,46 @@
+name = "duffing_optimal_control_18var"
+tier = "B"
+description = "18-variable nonlinear optimal control KKT system for a discretized Duffing oscillator with state box constraints from Bates-Brake-Hauenstein-Sommese-Wampler (Paramotopy, arXiv:1804.04183 Section 4.3 & Appendix A Input 3, p. 23, citing Fotiou et al. 2006). Combines cubic Duffing state dynamics with 8 bilinear KKT complementarity constraints mu_k * (+/- x_ij - 5) = 0, parametrized by initial state (x11, x21) in [-1, 1]^2."
+tags = ["optimal-control", "kkt", "complementarity", "bertini", "paramotopy", "paper-extracted", "arxiv:1804.04183"]
+variables = ["u1", "u2", "lambda1", "lambda2", "lambda3", "lambda4", "mu1", "mu2", "mu3", "mu4", "mu5", "mu6", "mu7", "mu8", "x12", "x13", "x22", "x23"]
+parameters = ["x11", "x21"]
+equations = [
+  "0.2*u1 + 0.05*lambda2",
+  "2.0*x12 - lambda1 + lambda3 + lambda4*(-0.05 - 0.15*x12^2) + mu1 - mu2",
+  "2.0*x22 - lambda2 + 0.05*lambda3 + 0.970*lambda4 + mu3 - mu4",
+  "0.2*u2 + 0.05*lambda4",
+  "2.0*x13 - lambda3 + mu5 - mu6",
+  "2.0*x23 - lambda4 + mu7 - mu8",
+  "x11 + 0.05*x21 - x12",
+  "-0.05*x11 + 0.970*x21 + 0.05*u1 - 0.05*x11^3 - x22",
+  "x12 + 0.05*x22 - x13",
+  "-0.05*x12 + 0.970*x22 + 0.05*u2 - 0.05*x12^3 - x23",
+  "mu1*(x12 - 5.0)",
+  "mu2*(-1.0*x12 - 5.0)",
+  "mu3*(x22 - 5.0)",
+  "mu4*(-1.0*x22 - 5.0)",
+  "mu5*(x13 - 5.0)",
+  "mu6*(-1.0*x13 - 5.0)",
+  "mu7*(x23 - 5.0)",
+  "mu8*(-1.0*x23 - 5.0)",
+]
+target_parameters = ["0.5", "-0.5"]
+
+[source]
+citation = "D. J. Bates, D. A. Brake, J. D. Hauenstein, A. J. Sommese, C. W. Wampler, 'Paramotopy: Parameter Homotopies in Parallel', arXiv:1804.04183 (2018), Section 4.3 & Appendix A Input 3 (p. 23)."
+url = "https://arxiv.org/abs/1804.04183"
+file = "arXiv:1804.04183 Appendix A Input 3 p. 23"
+
+[solutions]
+generic_nonsingular = 15
+count_source = "Live HC.jl 2.22.4 polyhedral & Wndr.jl certification: exact generic root count is 15 (active-set complementarity branches of the 18x18 KKT system)."
+target_endpoints = "Isolated complex KKT solutions (active-set branches with many zero multipliers mu_k = 0) at initial state (x11, x21) = (0.5, -0.5)."
+expected_outcome = "All generic KKT active-set solutions tracked and certified cleanly despite zero-multiplier coordinate hyperplanes."
+
+[parametrization]
+kind = "explicit"
+description = "2 initial state parameters (x11, x21) in [-1, 1]^2 (Input 3 mesh); target_parameters = [0.5, -0.5]."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:1804.04183 Appendix A Input 3. Live HC.jl 2.22.4 (generic polyhedral: 15/15 nonsing; p0->(0.5,-0.5) in 1.19s: 15/15 real nonsing, 0 failed). Live Wndr.jl (p0->(0.5,-0.5), 15 paths, 0.248s): 15/15 certified distinct real, 0 failed."

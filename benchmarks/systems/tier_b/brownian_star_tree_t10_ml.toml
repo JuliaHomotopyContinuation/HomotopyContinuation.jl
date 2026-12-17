@@ -1,0 +1,63 @@
+name = "brownian_star_tree_t10_ml"
+tier = "B"
+description = "Brownian motion star tree T_10 (11-leaf phylogenetic Gaussian linear covariance model) cleared-denominator quadratic score system F_10 (Coons-Cox-Maraj-Nometa 2024, Sec. 5 Eq. (27) & Thm. 1.2). Twelve sparse quadratic equations in (th1..th11, psi) with 55 pairwise squared-distance parameters c_{i,j} and exact proven complex solution count 2^{n+2} - 4n - 6 = 4,050 (2-to-1 over MLdeg = 2,025, with 46 roots at infinity)."
+tags = [
+  "phylogenetics", "algebraic-statistics", "gaussian-models", "maximum-likelihood",
+  "parameter-homotopy", "paper-extracted", "arxiv:2402.10322",
+]
+variables = [
+  "th1", "th2", "th3", "th4", "th5", "th6", "th7", "th8",
+  "th9", "th10", "th11", "psi",
+]
+parameters = [
+  "c_1_2", "c_1_3", "c_1_4", "c_1_5", "c_1_6", "c_1_7", "c_1_8", "c_1_9",
+  "c_1_10", "c_1_11", "c_2_3", "c_2_4", "c_2_5", "c_2_6", "c_2_7", "c_2_8",
+  "c_2_9", "c_2_10", "c_2_11", "c_3_4", "c_3_5", "c_3_6", "c_3_7", "c_3_8",
+  "c_3_9", "c_3_10", "c_3_11", "c_4_5", "c_4_6", "c_4_7", "c_4_8", "c_4_9",
+  "c_4_10", "c_4_11", "c_5_6", "c_5_7", "c_5_8", "c_5_9", "c_5_10", "c_5_11",
+  "c_6_7", "c_6_8", "c_6_9", "c_6_10", "c_6_11", "c_7_8", "c_7_9", "c_7_10",
+  "c_7_11", "c_8_9", "c_8_10", "c_8_11", "c_9_10", "c_9_11", "c_10_11",
+]
+equations = [
+  "1 + th1*(9*psi - (c_1_2*th2 + c_1_3*th3 + c_1_4*th4 + c_1_5*th5 + c_1_6*th6 + c_1_7*th7 + c_1_8*th8 + c_1_9*th9 + c_1_10*th10 + c_1_11*th11))",
+  "1 + th2*(9*psi - (c_1_2*th1 + c_2_3*th3 + c_2_4*th4 + c_2_5*th5 + c_2_6*th6 + c_2_7*th7 + c_2_8*th8 + c_2_9*th9 + c_2_10*th10 + c_2_11*th11))",
+  "1 + th3*(9*psi - (c_1_3*th1 + c_2_3*th2 + c_3_4*th4 + c_3_5*th5 + c_3_6*th6 + c_3_7*th7 + c_3_8*th8 + c_3_9*th9 + c_3_10*th10 + c_3_11*th11))",
+  "1 + th4*(9*psi - (c_1_4*th1 + c_2_4*th2 + c_3_4*th3 + c_4_5*th5 + c_4_6*th6 + c_4_7*th7 + c_4_8*th8 + c_4_9*th9 + c_4_10*th10 + c_4_11*th11))",
+  "1 + th5*(9*psi - (c_1_5*th1 + c_2_5*th2 + c_3_5*th3 + c_4_5*th4 + c_5_6*th6 + c_5_7*th7 + c_5_8*th8 + c_5_9*th9 + c_5_10*th10 + c_5_11*th11))",
+  "1 + th6*(9*psi - (c_1_6*th1 + c_2_6*th2 + c_3_6*th3 + c_4_6*th4 + c_5_6*th5 + c_6_7*th7 + c_6_8*th8 + c_6_9*th9 + c_6_10*th10 + c_6_11*th11))",
+  "1 + th7*(9*psi - (c_1_7*th1 + c_2_7*th2 + c_3_7*th3 + c_4_7*th4 + c_5_7*th5 + c_6_7*th6 + c_7_8*th8 + c_7_9*th9 + c_7_10*th10 + c_7_11*th11))",
+  "1 + th8*(9*psi - (c_1_8*th1 + c_2_8*th2 + c_3_8*th3 + c_4_8*th4 + c_5_8*th5 + c_6_8*th6 + c_7_8*th7 + c_8_9*th9 + c_8_10*th10 + c_8_11*th11))",
+  "1 + th9*(9*psi - (c_1_9*th1 + c_2_9*th2 + c_3_9*th3 + c_4_9*th4 + c_5_9*th5 + c_6_9*th6 + c_7_9*th7 + c_8_9*th8 + c_9_10*th10 + c_9_11*th11))",
+  "1 + th10*(9*psi - (c_1_10*th1 + c_2_10*th2 + c_3_10*th3 + c_4_10*th4 + c_5_10*th5 + c_6_10*th6 + c_7_10*th7 + c_8_10*th8 + c_9_10*th9 + c_10_11*th11))",
+  "1 + th11*(9*psi - (c_1_11*th1 + c_2_11*th2 + c_3_11*th3 + c_4_11*th4 + c_5_11*th5 + c_6_11*th6 + c_7_11*th7 + c_8_11*th8 + c_9_11*th9 + c_10_11*th10))",
+  "1 - psi*(th1 + th2 + th3 + th4 + th5 + th6 + th7 + th8 + th9 + th10 + th11)",
+]
+example_parameters = [
+  "2.13261", "2.91418", "2.53406", "2.73302", "2.90942", "2.68516",
+  "2.66091", "2.81196", "3.03666", "2.16222", "2.08685", "1.76865",
+  "1.85709", "2.08963", "1.75108", "1.81637", "1.93699", "2.10266",
+  "1.31292", "2.37169", "2.655", "2.72901", "2.64789", "2.61",
+  "2.81375", "2.97018", "2.0361", "2.33134", "2.38045", "2.4008",
+  "2.07127", "2.34245", "2.6068", "1.64575", "2.61266", "2.448",
+  "2.46545", "2.57906", "2.85616", "1.98162", "2.67212", "2.45755",
+  "2.7384", "2.95195", "2.12701", "2.39477", "2.48971", "2.6513",
+  "1.85728", "2.44089", "2.68859", "1.83767", "2.8002", "1.9981",
+  "2.19267",
+]
+
+[source]
+citation = "J. I. Coons, C. Cox, A. Maraj, I. Nometa, 'Maximum Likelihood Degrees of Brownian Motion Tree Models: Star Trees and Root Invariance', arXiv:2402.10322 (2024), Sec. 5 Eq. (27) & Thm. 1.2."
+url = "https://arxiv.org/abs/2402.10322"
+
+[solutions]
+generic_nonsingular = 4050
+count_source = "Coons-Cox-Maraj-Nometa 2024 Thm. 1.2 & Lemma 5.3: 2*(2^{n+1} - 2n - 3) = 4,050 for n = 10 (verified exactly by monodromy)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 4,050 cached generic monodromy starts (batch6_starts.jls). HC.jl 2.22.4: 4,050/4,050 certified nonsingular (2 real positive/negative star-tree MLE), 0 fail in 0.253s track + 10.772s cert (11.025s total, 8t). Wndr.jl: 4,050/4,050 certified distinct (2 real, max||F||=2.99e-15), 0 fail in 0.076s total (145x faster total than HC.jl, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

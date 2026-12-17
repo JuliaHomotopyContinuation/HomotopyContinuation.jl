@@ -1,0 +1,79 @@
+name = "dayton_ultrasingular_surface_c5"
+category = "nonreduced_embedded"
+description = "Barry Dayton's ultrasingular 2D surface system in C^5 (underlying 3x3 cubic system in (x1, u=x2*x4, v=x3*x5) with 15 regular + 3 mult-4 singular roots): pure dimension 2 with 21 irreducible surfaces (scheme degree 108 = 4*27): 14 reduced deg-4 surfaces, 2 reduced deg-2 surfaces (at x1=-1, u=0, v=-1), Dayton's target ultrasingular mult-4 deg-4 surface {(0,s,t,1/s,1/t)}, and 4 ultrasingular mult-4 deg-2 surfaces."
+tags = ["nonreduced", "ultrasingular", "surface", "deflation", "zero-smooth-points"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = []
+equations = [
+    "x2^2*x4^2 + x3^2*x5^2 + x1^3 - 2*x2*x4",
+    "x2^3*x4^3 - 3*x2^2*x4^2 + x3^2*x5^2 + x1^2 + 3*x2*x4 - 2",
+    "x3^3*x5^3 + x2^2*x4^2 + x1^2 - 2*x2*x4",
+]
+
+[structure]
+n_vars = 5
+n_eqs = 3
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = false
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 72 }
+components_by_dim = { "2" = 21 }
+scheme_degrees_by_dim = { "2" = 108 }
+
+[[components]]
+dim = 2
+degree = 4
+count = 14
+multiplicity = 1
+reduced = true
+embedded = false
+description = "14 reduced degree-4 surfaces from the 14 nonsingular roots with u != 0, v != 0"
+
+[[components]]
+dim = 2
+degree = 2
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2 reduced degree-2 surfaces {x1=-1, x2=0, x3*x5=-1} and {x1=-1, x4=0, x3*x5=-1} from nonsingular root (-1, 0, -1)"
+
+[[components]]
+dim = 2
+degree = 4
+count = 1
+multiplicity = 4
+reduced = false
+embedded = false
+deflation_order = 1
+description = "Dayton's ultrasingular deg-4 surface {x1 = 0, x2*x4 = 1, x3*x5 = 1} (mult 4, Jacobian rank 1 everywhere, nullity 4 > dim 2)"
+
+[[components]]
+dim = 2
+degree = 2
+count = 4
+multiplicity = 4
+reduced = false
+embedded = false
+deflation_order = 1
+description = "4 ultrasingular mult-4 deg-2 surfaces from (x1,u,v) = (1,1,0) and (0,2,0) splitting x3*x5 = 0"
+
+[source]
+citation = "Z. Zeng, Singular Algebraic Equations with Empirical Data, arXiv:2102.09496 (2021), Example 5"
+url = "https://arxiv.org/abs/2102.09496"
+original_solver = "NAClab"
+section = "Example 5"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + exact 27-root reduced (x1,u,v) solve + Jacobian SVD rank check"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 4.56
+notes = "Reduced-only HC.jl nid recovers all 16 reduced surfaces [14x4, 2x2] and drops all 5 mult-4 ultrasingular surfaces (including Dayton's target {x1=0, x2*x4=1, x3*x5=1} where svd(J)=[5.85, 7.8e-16, 3.7e-16])."

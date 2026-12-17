@@ -1,0 +1,45 @@
+name = "spring_2d_k5_minus_p3_u_e"
+tier = "C"
+description = "2D 5-node spring network K5 - (P3 U e) in inverse-length formulation (arXiv:2609.03143, Section 2.2, Fig. 6 & Table 4). 14 degree-4 equations in 7 node coordinates and 7 inverse lengths with 14 edge parameters (7 stiffnesses k_ij, 7 rest lengths l_ij). At target_parameters from Fig. 6, Table 4 reports 695 complex solutions (592 nonsingular, 248 real; 103 singular) out of 31,488 polyhedral paths (~45x excess path ratio, whereas the standard-length encoding explodes to 983,140 paths and 46,517 singular zero-length roots!)."
+tags = ["mechanics", "spring-network", "singular-endpoint", "excess-paths", "paper-extracted", "arxiv:2609.03143"]
+variables = ["x2", "x3", "y3", "x4", "y4", "x5", "y5", "I12", "I13", "I15", "I23", "I25", "I34", "I45"]
+parameters = ["k12", "k13", "k15", "k23", "k25", "k34", "k45", "l12", "l13", "l15", "l23", "l25", "l34", "l45"]
+equations = [
+  "((x2)^2)*I12^2 - 1",
+  "((x3)^2 + (y3)^2)*I13^2 - 1",
+  "((x5)^2 + (y5)^2)*I15^2 - 1",
+  "(((x3 - x2))^2 + (y3)^2)*I23^2 - 1",
+  "(((x5 - x2))^2 + (y5)^2)*I25^2 - 1",
+  "(((x4 - x3))^2 + ((y4 - y3))^2)*I34^2 - 1",
+  "(((x5 - x4))^2 + ((y5 - y4))^2)*I45^2 - 1",
+  "k12*(1 - l12*I12)*(-x2) + k23*(1 - l23*I23)*(x3 - x2) + k25*(1 - l25*I25)*(x5 - x2)",
+  "k13*(1 - l13*I13)*(-x3) + k23*(1 - l23*I23)*(x2 - x3) + k34*(1 - l34*I34)*(x4 - x3)",
+  "k13*(1 - l13*I13)*(-y3) + k23*(1 - l23*I23)*(-y3) + k34*(1 - l34*I34)*(y4 - y3)",
+  "k34*(1 - l34*I34)*(x3 - x4) + k45*(1 - l45*I45)*(x5 - x4)",
+  "k34*(1 - l34*I34)*(y3 - y4) + k45*(1 - l45*I45)*(y5 - y4)",
+  "k15*(1 - l15*I15)*(-x5) + k25*(1 - l25*I25)*(x2 - x5) + k45*(1 - l45*I45)*(x4 - x5)",
+  "k15*(1 - l15*I15)*(-y5) + k25*(1 - l25*I25)*(-y5) + k45*(1 - l45*I45)*(y4 - y5)",
+]
+target_parameters = ["1.0", "0.5", "0.5", "1.5", "1.5", "1.5", "1.5", "1.0", "1.5", "1.5", "0.5", "0.5", "0.5", "0.5"]
+
+[source]
+citation = "Equilibria for Networks of Linear Translational Springs, arXiv:2609.03143 (2026), Section 2.2, Fig. 6 & Table 4 (pp. 6, 23, 28)."
+url = "https://arxiv.org/abs/2609.03143"
+file = "arXiv:2609.03143 Section 2.2, Fig. 6 & Table 4"
+
+[solutions]
+generic_nonsingular = 1088
+count_source = "HC.jl 2.22.4 polyhedral solve at generic complex parameters: 31,488 paths (matching Table 4 verbatim!) -> 1,088 nonsingular + 26,967 inf + 3,433 failed (lower bound if any failed paths were finite). Monodromy from a single seed finds only 1 solution due to disconnected incidence variety."
+target_endpoints = "592 nonsingular (248 real, matching Table 4 verbatim!) + 103 singular solutions (695 total in Table 4) + paths diverging to infinity from generic p0."
+expected_outcome = "592 certified distinct regular endpoints + clean singular classification (no LAPACK crash or path failures)."
+
+[parametrization]
+kind = "explicit"
+description = "7 spring stiffnesses k_ij and 7 rest lengths l_ij for the 7 edges of K5 - (P3 u e)."
+
+[verification]
+status = "partial"
+method = "HC.jl 2.22.4: matches Table 4's exact 31,488 polyhedral paths and 592 target nonsingular solutions! Generic polyhedral: 1,088 nonsingular + 26,967 inf + 3,433 FAILED (monodromy finds only 1 solution); parameter homotopy p0 -> target (1,088 paths): 592 nonsingular (272 real total) + 44 singular + 250 inf + 176 FAILED. Wndr.jl (p0 -> target, 1,088 paths): CRASHES with ArgumentError('invalid argument #4 to LAPACK call') in cond(J) inside check_regular (src/endgame.jl:657) due to non-finite Jacobian entry."
+hc_version = "2.22.4"
+verified_count = 1088
+date = "2026-12-09"

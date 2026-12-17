@@ -1,0 +1,61 @@
+name = "quantum_dsf_tomography_19v"
+tier = "A"
+description = "High-temperature dynamical structure factor (DSF) Hamiltonian tomography for a 1D Z_2-symmetric spin-1/2 chain with length-<=3 Pauli couplings (Paul-Schuster-Alicea 2026, Appendix B.4 Eq. (B.47)). Nineteen equations (5 linear + 14 homogeneous quadratic) in 19 couplings with exact generic degree g = 2,328 (vs Bezout 2^14 = 16,384); example_parameters correspond to a planted real Hamiltonian coupling vector lambda* in [-1, 1]^19."
+tags = [
+  "quantum-physics", "hamiltonian-tomography", "spin-chain", "linear-tearing",
+  "parameter-homotopy", "paper-extracted", "arxiv:2611.15859",
+]
+variables = [
+  "lx", "lxx", "lyy", "lzy", "lyz", "lzz", "lxxx", "lxzz",
+  "lxyz", "lzxz", "lyxz", "lxzy", "lxyy", "lzxy", "lyxy", "lzzx",
+  "lyzx", "lzyx", "lyyx",
+]
+parameters = [
+  "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+  "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16",
+  "c17", "c18", "c19",
+]
+equations = [
+  "lxx - c1",
+  "lyy - c2",
+  "lzy - c3",
+  "lyz - c4",
+  "lzz - c5",
+  "4*lzxy*lyxz - 4*lyxy*lzxz - c6",
+  "4*lxzy*lxyz - 4*lxyy*lxzz + 4*lzyx*lyzx - 4*lyyx*lzzx + 4*lzy*lyz - 4*lyy*lzz - c7",
+  "4*(lxzz^2 + lxyz^2 + lzxz^2 + lyxz^2 + lxzy^2 + lxyy^2 + lzxy^2 + lyxy^2 + lzzx^2 + lyzx^2 + lzyx^2 + lyyx^2 + lzz^2 + lyz^2 + lzy^2 + lyy^2) - c8",
+  "4*lzzx*lxzz + 4*lzyx*lxyz - 4*lxxx*lzxz - c9",
+  "4*lzxz*lxzz + 4*lzxy*lxzy + 4*lzzx*lzxz + 4*lyzx*lyxz - 4*lxxx*lxzz - 4*lxxx*lzzx - 4*lxx*lzz - c10",
+  "6*lxzz^2 + 4*lxyz^2 + 6*lzxz^2 + 4*lyxz^2 + 4*lxzy^2 + 2*lxyy^2 + 4*lzxy^2 + 2*lyxy^2 + 6*lzzx^2 + 4*lyzx^2 + 4*lzyx^2 + 2*lyyx^2 + 6*lxxx^2 + 4*lzz^2 + 2*lyz^2 + 2*lzy^2 + 4*lxx^2 + 2*lx^2 - c11",
+  "-4*lyzx*lxzz - 4*lyyx*lxyz + 4*lxxx*lyxz - c12",
+  "-4*lyxz*lxzz - 4*lyxy*lxzy - 4*lzyx*lzxz - 4*lyyx*lyxz + 4*lxxx*lxyz + 4*lxxx*lyzx + 4*lxx*lyz - c13",
+  "-2*lxyz*lxzz - 2*lyxz*lzxz - 2*lxzy*lxzz - 2*lxyy*lxyz - 2*lxyy*lxzy - 2*lzxy*lzxz - 2*lyxy*lyxz - 2*lyxy*lzxy - 2*lyzx*lzzx - 2*lzyx*lzzx - 2*lyyx*lyzx - 2*lyyx*lzyx + 2*lzz*lxzz + 2*lzz*lzzx + 2*lyz*lxyz + 2*lyz*lyzx - 2*lyz*lzz + 2*lzy*lxzy + 2*lzy*lzyx - 2*lzy*lzz + 2*lyy*lxyy + 2*lyy*lyyx - 2*lyy*lyz - 2*lyy*lzy + 4*lxx*lxxx + 4*lx*lxx - c14",
+  "-4*lzxz*lxyz - 4*lzxy*lxyy - 4*lzzx*lzxy - 4*lyzx*lyxy + 4*lxxx*lxzy + 4*lxxx*lzyx + 4*lxx*lzy - c15",
+  "-4*lzzx*lxzy - 4*lzyx*lxyy + 4*lxxx*lzxy - c16",
+  "4*lyzx*lxzy + 4*lyyx*lxyy - 4*lxxx*lyxy - c17",
+  "4*lyxz*lxyz + 4*lyxy*lxyy + 4*lzyx*lzxy + 4*lyyx*lyxy - 4*lxxx*lxyy - 4*lxxx*lyyx - 4*lxx*lyy - c18",
+  "2*lxzz^2 + 4*lxyz^2 + 2*lzxz^2 + 4*lyxz^2 + 4*lxzy^2 + 6*lxyy^2 + 4*lzxy^2 + 6*lyxy^2 + 2*lzzx^2 + 4*lyzx^2 + 4*lzyx^2 + 6*lyyx^2 + 6*lxxx^2 + 2*lyz^2 + 2*lzy^2 + 4*lyy^2 + 4*lxx^2 + 2*lx^2 - c19",
+]
+example_parameters = [
+  "0.7382", "0.5487", "0.175", "0.3141", "0.72", "-0.55450956",
+  "-4.15907192", "17.62045948", "-0.60723956", "-0.671121", "20.6453149", "-1.35374124",
+  "-0.05737444", "-0.21935924", "0.85929228", "3.10048724", "2.18327444", "-1.06582504",
+  "15.34494126",
+]
+
+[source]
+citation = "N. Paul, T. Schuster, J. Alicea, 'Learning Quantum Hamiltonians from the Dynamical Structure Factor', arXiv:2611.15859 (2026), Appendix B.4 Eq. (B.47)."
+url = "https://arxiv.org/abs/2611.15859"
+
+[solutions]
+generic_nonsingular = 2328
+count_source = "Paul-Schuster-Alicea 2026 Prop. B.2 & App. B.4: exact generic degree g = 2,328 (verified by monodromy)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on 2,320/2,328 cached generic monodromy starts (batch6_starts.jls). HC.jl 2.22.4: 2,304/2,304 certified nonsingular (6 real, max_cond=1.68e9), 16 fail in 0.924s track + 0.080s cert (8t). Wndr.jl: 2,320/2,320 certified distinct (6 real, +16 vs HC.jl, max||F||=9.55e-9), 0 fail in 0.058s total (16x faster tracking, 17x faster total, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

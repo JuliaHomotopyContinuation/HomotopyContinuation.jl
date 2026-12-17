@@ -1,0 +1,54 @@
+name = "massless_momentum_i44"
+category = "high_dim_varieties"
+description = "Four-particle massless momentum conservation ideal I_{4,4} in 4D Minkowski spacetime (4 quadrics + 4 linear forms in C^16): prime complete intersection of dimension 8 and degree 16."
+tags = ["easy", "reduced", "high-dim", "physics", "scattering", "complete-intersection", "prime", "homogeneous"]
+
+ambient_space = "affine"
+variables = ["p11", "p12", "p13", "p14", "p21", "p22", "p23", "p24", "p31", "p32", "p33", "p34", "p41", "p42", "p43", "p44"]
+parameters = []
+equations = [
+    "-p11^2 + p12^2 + p13^2 + p14^2",
+    "-p21^2 + p22^2 + p23^2 + p24^2",
+    "-p31^2 + p32^2 + p33^2 + p34^2",
+    "-p41^2 + p42^2 + p43^2 + p44^2",
+    "p11 + p21 + p31 + p41",
+    "p12 + p22 + p32 + p42",
+    "p13 + p23 + p33 + p43",
+    "p14 + p24 + p34 + p44",
+]
+
+[structure]
+n_vars = 16
+n_eqs = 8
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 8
+min_dim = 8
+degrees_by_dim = { "8" = 16 }
+components_by_dim = { "8" = 1 }
+
+[[components]]
+dim = 8
+degree = 16
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Prime irreducible 8-fold of degree 2^4 = 16 in C^16"
+
+[source]
+citation = "A. Rajan, S. Sverrisdottir, B. Sturmfels, Kinematic Varieties for Massless Particles, arXiv:2408.16711 (2024), Theorem 2.1"
+url = "https://arxiv.org/abs/2408.16711"
+original_solver = "Macaulay2/HomotopyContinuation.jl"
+section = "Section 2, Theorem 2.1 (d=4, n=4)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 15.78
+notes = "Exact match: dim 8 [16]."

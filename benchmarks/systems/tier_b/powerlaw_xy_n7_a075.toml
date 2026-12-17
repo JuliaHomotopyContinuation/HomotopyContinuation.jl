@@ -1,0 +1,44 @@
+name = "powerlaw_xy_n7_a075"
+tier = "B"
+description = "1D periodic power-law XY (Kuramoto-type) potential energy landscape stationary-point system for N = 7 spins with gauge-fixing theta_7 = 0 (Mehta 2011, Eq. (1)). Pure quadratic 12x12 system in (s_1..s_6, c_1..c_6) with 3 circulant coupling parameters J_1, J_2, J_3. Has exact generic complex root count binomial(12, 6) = 924 (BKK = 3,712). At the paper's irrational power-law exponent alpha = 0.75 (J_j = j^{-0.75}, specifically chosen to defeat rational Groebner bases), all 924 complex roots remain regular with exactly 168 real stationary points."
+tags = [
+  "statistical-mechanics", "xy-model", "quadratic", "irrational-coefficients",
+  "parameter-homotopy", "paper-extracted", "arxiv:1104.5497",
+]
+variables = [
+  "s1", "s2", "s3", "s4", "s5", "s6", "c1", "c2",
+  "c3", "c4", "c5", "c6",
+]
+parameters = ["J1", "J2", "J3"]
+equations = [
+  "-J1*c1*s2 + J1*c2*s1 - J2*c1*s3 - J2*c1*s6 + J2*c3*s1 + J2*c6*s1 - J3*c1*s4 - J3*c1*s5 + J3*c4*s1 + J3*c5*s1 + J1*s1",
+  "s1^2 + c1^2 - 1",
+  "J1*c1*s2 - J1*c2*s1 - J1*c2*s3 + J1*c3*s2 - J2*c2*s4 + J2*c4*s2 - J3*c2*s5 - J3*c2*s6 + J3*c5*s2 + J3*c6*s2 + J2*s2",
+  "s2^2 + c2^2 - 1",
+  "J1*c2*s3 - J1*c3*s2 - J1*c3*s4 + J1*c4*s3 + J2*c1*s3 - J2*c3*s1 - J2*c3*s5 + J2*c5*s3 - J3*c3*s6 + J3*c6*s3 + J3*s3",
+  "s3^2 + c3^2 - 1",
+  "J1*c3*s4 - J1*c4*s3 - J1*c4*s5 + J1*c5*s4 + J2*c2*s4 - J2*c4*s2 - J2*c4*s6 + J2*c6*s4 + J3*c1*s4 - J3*c4*s1 + J3*s4",
+  "s4^2 + c4^2 - 1",
+  "J1*c4*s5 - J1*c5*s4 - J1*c5*s6 + J1*c6*s5 + J2*c3*s5 - J2*c5*s3 + J3*c1*s5 + J3*c2*s5 - J3*c5*s1 - J3*c5*s2 + J2*s5",
+  "s5^2 + c5^2 - 1",
+  "J1*c5*s6 - J1*c6*s5 + J2*c1*s6 + J2*c4*s6 - J2*c6*s1 - J2*c6*s4 + J3*c2*s6 + J3*c3*s6 - J3*c6*s2 - J3*c6*s3 + J1*s6",
+  "s6^2 + c6^2 - 1",
+]
+example_parameters = ["1", "0.594603557501361", "0.438691337650831"]
+
+[source]
+citation = "Mehta (2011), Finding All the Stationary Points of a Potential Energy Landscape via Numerical Polynomial Homotopy Continuation Method, arXiv:1104.5497, Eq. (1)"
+url = "https://arxiv.org/abs/1104.5497"
+
+[solutions]
+generic_nonsingular = 924
+count_source = "Exact complex stationary-point count binomial(2N-2, N-1) = 924; exact 168 real stationary points at alpha = 0.75 (Mehta 2011, p. 3; verified by HC.jl)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=924, 8 threads) in HC.jl 2.22.4 (0.021s: reg=924, cert=924, real_cert=168, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.012s, 0.57x HC: reg=924, cert=924/924 [dist=924, real=168], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.75x faster than HC.jl; exact 168 real stationary points certified at irrational alpha = 0.75."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,59 @@
+name = "cp5_hildebrand_boundary"
+tier = "B"
+description = "Line-slice intersection system for the Hildebrand algebraic boundary hypersurface V_Hi of the 5x5 completely positive matrix cone CP_5 (Pfeffer & Samper 2021, Def. 2.5 & Thm. 2.9). Consists of 15 quadratic factorization equations (Y*Y^T)_{ij} = (A_0)_{ij} + t*(A_1)_{ij} for sparse cyclic-band factor matrix Y in W plus the quintic Hildebrand locus equation y11*y22*y33*y44*y55 - y13*y24*y35*y41*y52 = 0 (16x16, 30 parameters). Has exactly 320 generic nonsingular complex solutions (10 distinct t-intersections times 2^5 = 32 column sign-flip symmetry orbits; Groebner bases yield no answer and HC.jl polyhedral homotopy fails 31/2,560 paths)."
+tags = [
+  "conic-optimization", "completely-positive", "symmetry", "quintic",
+  "parameter-homotopy", "paper-extracted", "arxiv:2108.11928",
+]
+variables = [
+  "y11", "y12", "y13", "y22", "y23", "y24", "y33", "y34",
+  "y35", "y41", "y44", "y45", "y51", "y52", "y55", "t",
+]
+parameters = [
+  "A0_1", "A0_2", "A0_3", "A0_4", "A0_5", "A0_6", "A0_7", "A0_8",
+  "A0_9", "A0_10", "A0_11", "A0_12", "A0_13", "A0_14", "A0_15", "A1_1",
+  "A1_2", "A1_3", "A1_4", "A1_5", "A1_6", "A1_7", "A1_8", "A1_9",
+  "A1_10", "A1_11", "A1_12", "A1_13", "A1_14", "A1_15",
+]
+equations = [
+  "-A1_1*t + y11^2 + y41^2 + y51^2 - A0_1",
+  "-A1_2*t + y11*y12 + y51*y52 - A0_2",
+  "-A1_3*t + y11*y13 - A0_3",
+  "-A1_4*t + y41*y44 - A0_4",
+  "-A1_5*t + y41*y45 + y51*y55 - A0_5",
+  "-A1_6*t + y12^2 + y22^2 + y52^2 - A0_6",
+  "-A1_7*t + y12*y13 + y22*y23 - A0_7",
+  "-A1_8*t + y22*y24 - A0_8",
+  "-A1_9*t + y52*y55 - A0_9",
+  "-A1_10*t + y13^2 + y23^2 + y33^2 - A0_10",
+  "-A1_11*t + y23*y24 + y33*y34 - A0_11",
+  "-A1_12*t + y33*y35 - A0_12",
+  "-A1_13*t + y24^2 + y34^2 + y44^2 - A0_13",
+  "-A1_14*t + y34*y35 + y44*y45 - A0_14",
+  "-A1_15*t + y35^2 + y45^2 + y55^2 - A0_15",
+  "y11*y22*y33*y44*y55 - y13*y24*y35*y41*y52",
+]
+example_parameters = [
+  "8.3635", "-0.1418", "-2.1156", "-0.0744", "-1.9998", "2.8725",
+  "0.7134", "0.758", "1.0377", "5.5615", "2.2654", "2.4153",
+  "5.7109", "1.9979", "5.4517", "0.1355", "0.8807", "-0.4986",
+  "0.5952", "0.1075", "-0.6759", "0.6496", "0.2965", "-0.0188",
+  "-0.5267", "0.3694", "-0.1483", "0.7927", "-0.3522", "0.8754",
+]
+
+[source]
+citation = "Pfeffer, Samper (2021), The cone of 5x5 completely positive matrices, arXiv:2108.11928, Def. 2.5, Thm. 2.9 & Cor. 2.10"
+url = "https://arxiv.org/abs/2108.11928"
+
+[solutions]
+generic_nonsingular = 320
+count_source = "Exact count 320 = 10 * 2^5 (verified by HC.jl polyhedral homotopy and Z_2^5-quotiented monodromy; matches Pfeffer & Samper 2021 Cor. 2.10)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=320, 8 threads) in HC.jl 2.22.4 (0.029s: reg=320, cert=320, real_cert=64, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.012s, 0.42x HC: reg=320, cert=320/320 [dist=320, real=64], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 2.4x faster than HC.jl (320/320 certified = 10 distinct t values x 2^5 column sign flips)."
+hc_version = "2.22.4"
+date = "2026-12-09"

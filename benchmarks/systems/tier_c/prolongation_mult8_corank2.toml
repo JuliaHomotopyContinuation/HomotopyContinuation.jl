@@ -1,0 +1,32 @@
+name = "prolongation_mult8_corank2"
+tier = "C"
+description = "Squared Example 19 from Lasserre, Laurent, Rostalski (2008, Sec. 5) with an isolated corank-2 multiplicity-8 singularity of local ideal (x1^2, x2^4) at the origin. Two degree-5 equations (7*h1 + 3*h2 - p1 = 0, 11*h3 - 5*h2 - p2 = 0) have 13 generic affine regular roots; tracking (p1, p2) -> (0, 0) yields 5 regular roots (including (1,2)) plus 8 paths colliding into the corank-2 multiplicity-8 origin (where complex prolongation-projection + reordered Schur failed numerically at order (7,5))."
+tags = [
+  "singular", "corank-2", "multiplicity-8", "prolongation-failure",
+  "parameter-homotopy", "paper-extracted", "arxiv:0806.3874",
+]
+variables = ["x1", "x2"]
+parameters = ["p1", "p2"]
+equations = [
+  "7*x1*x2^4 - 7*x2^4 + 3*x1^2*x2 + 21*x1^3 - 27*x1^2 - p1",
+  "22*x1*x2^4 - 22*x2^4 - 5*x1^2*x2 - 11*x1^3 + 21*x1^2 - p2",
+]
+target_parameters = ["0.0", "0.0"]
+
+[source]
+citation = "Lasserre, Laurent, Rostalski (2008), A prolongation-projection algorithm for computing the finite real variety of an ideal, arXiv:0806.3874, Ex. 19"
+url = "https://arxiv.org/abs/0806.3874"
+
+[solutions]
+generic_nonsingular = 13
+count_source = "Exact generic affine count 13 -> 5 regular + 1 corank-2 mult-8 singularity (verified by HC.jl)."
+target_endpoints = "5 finite regular solutions (including (1,2)) + 1 isolated corank-2 multiplicity-8 singularity at (0,0)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=13, 8 threads) in HC.jl 2.22.4 (0.001s: reg=5, cert=5, real_cert=1, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc (0.003s, 2.50x HC: reg=5, cert=5/5 [dist=5, real=1], sing=8 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 5/5 certified regular roots (1 real) + 1 consistent isolated corank-2 mult-8 cluster [8=>1] (incon=0, 0 fail) in 0.003s."
+hc_version = "2.22.4"
+date = "2026-12-09"

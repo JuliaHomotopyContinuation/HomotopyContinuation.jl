@@ -1,0 +1,48 @@
+name = "double_root_discriminant_elim"
+category = "surfaces_curves"
+description = "Double-root discriminant incidence system [a*x^2 + 2*a*x + c, 2*a*x + 2*a] in C^3: decomposes cleanly into two reduced lines {a = c = 0} and {x = -1, c = a}."
+tags = ["easy", "reduced", "curve", "reducible", "complete-intersection", "elimination"]
+
+ambient_space = "affine"
+variables = ["x", "a", "c"]
+parameters = []
+equations = [
+    "a*x^2 + 2*a*x + c",
+    "2*a*x + 2*a",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 2 }
+components_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 1
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two reduced lines: {a = 0, c = 0} and {x = -1, c = a}"
+
+[source]
+citation = "J. D. Hauenstein, Y.-H. He, D. Mehta, Numerical Analyses on Moduli Space of Vacua, arXiv:1210.6038 (2012), Example 5"
+url = "https://arxiv.org/abs/1210.6038"
+original_solver = "Bertini"
+section = "Section 3.5, Example 5"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.96
+notes = "Exact match: dim 1 [1, 1] (two lines {a=c=0} and {x=-1, c=a})."

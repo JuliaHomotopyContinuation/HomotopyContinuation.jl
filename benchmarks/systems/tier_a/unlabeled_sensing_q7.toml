@@ -1,0 +1,39 @@
+name = "unlabeled_sensing_q7"
+tier = "A"
+description = "Unlabeled sensing (shuffled linear regression) power-sum polynomial system Q_7 (Liang, Lu, Tsakiris, Zhi 2024, Eq. (4)) with m = 14 measurements and n = 7 unknowns. Written in compact unexpanded sum-of-powers form q_k(x) = sum_{j=1}^{14} (a_j' * x)^k - c_k = 0 (degrees 1..7) with fixed integer sensing matrix A in {-2..2}^{14x7} and 7 linear power-sum parameters c_1..c_7. Achieves the exact Bezout bound 7! = 5,040 generic nonsingular roots with zero Bezout deficit (Maple Groebner basis times out >24h even at Q_6; Bertini took 2,243s at Q_6). Example parameters correspond to a planted real ground-truth vector xi* = (1/8, ..., 7/8)."
+tags = [
+  "signal-processing", "unlabeled-sensing", "dense", "power-sums",
+  "slp", "parameter-homotopy", "paper-extracted", "arxiv:2405.16407",
+]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7"]
+parameters = ["c1", "c2", "c3", "c4", "c5", "c6", "c7"]
+equations = [
+  "(x1 - 2*x2 - x3 + 2*x5) + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7) + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7) + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6) + (-x1 + x2 - 2*x3 + x4 + 2*x5) + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7) + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7) + (x2 - 2*x3 + 2*x4 + 2*x6 + x7) + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7) + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7) + (x1 + 2*x2 + 2*x3 + x5 + x7) + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7) + (2*x1 - x2 + x3 + x4 - x7) + (2*x1 + x2 + 2*x5 - x6 - x7) - c1",
+  "(x1 - 2*x2 - x3 + 2*x5)^2 + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7)^2 + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7)^2 + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6)^2 + (-x1 + x2 - 2*x3 + x4 + 2*x5)^2 + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7)^2 + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7)^2 + (x2 - 2*x3 + 2*x4 + 2*x6 + x7)^2 + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7)^2 + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7)^2 + (x1 + 2*x2 + 2*x3 + x5 + x7)^2 + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7)^2 + (2*x1 - x2 + x3 + x4 - x7)^2 + (2*x1 + x2 + 2*x5 - x6 - x7)^2 - c2",
+  "(x1 - 2*x2 - x3 + 2*x5)^3 + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7)^3 + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7)^3 + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6)^3 + (-x1 + x2 - 2*x3 + x4 + 2*x5)^3 + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7)^3 + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7)^3 + (x2 - 2*x3 + 2*x4 + 2*x6 + x7)^3 + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7)^3 + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7)^3 + (x1 + 2*x2 + 2*x3 + x5 + x7)^3 + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7)^3 + (2*x1 - x2 + x3 + x4 - x7)^3 + (2*x1 + x2 + 2*x5 - x6 - x7)^3 - c3",
+  "(x1 - 2*x2 - x3 + 2*x5)^4 + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7)^4 + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7)^4 + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6)^4 + (-x1 + x2 - 2*x3 + x4 + 2*x5)^4 + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7)^4 + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7)^4 + (x2 - 2*x3 + 2*x4 + 2*x6 + x7)^4 + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7)^4 + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7)^4 + (x1 + 2*x2 + 2*x3 + x5 + x7)^4 + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7)^4 + (2*x1 - x2 + x3 + x4 - x7)^4 + (2*x1 + x2 + 2*x5 - x6 - x7)^4 - c4",
+  "(x1 - 2*x2 - x3 + 2*x5)^5 + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7)^5 + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7)^5 + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6)^5 + (-x1 + x2 - 2*x3 + x4 + 2*x5)^5 + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7)^5 + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7)^5 + (x2 - 2*x3 + 2*x4 + 2*x6 + x7)^5 + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7)^5 + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7)^5 + (x1 + 2*x2 + 2*x3 + x5 + x7)^5 + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7)^5 + (2*x1 - x2 + x3 + x4 - x7)^5 + (2*x1 + x2 + 2*x5 - x6 - x7)^5 - c5",
+  "(x1 - 2*x2 - x3 + 2*x5)^6 + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7)^6 + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7)^6 + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6)^6 + (-x1 + x2 - 2*x3 + x4 + 2*x5)^6 + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7)^6 + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7)^6 + (x2 - 2*x3 + 2*x4 + 2*x6 + x7)^6 + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7)^6 + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7)^6 + (x1 + 2*x2 + 2*x3 + x5 + x7)^6 + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7)^6 + (2*x1 - x2 + x3 + x4 - x7)^6 + (2*x1 + x2 + 2*x5 - x6 - x7)^6 - c6",
+  "(x1 - 2*x2 - x3 + 2*x5)^7 + (-x1 - x2 - x4 - 2*x5 - 2*x6 - 2*x7)^7 + (-x1 + x2 - x3 + x4 + 2*x5 + x6 - 2*x7)^7 + (x1 + 2*x2 + 2*x3 + x4 + 2*x5 + 2*x6)^7 + (-x1 + x2 - 2*x3 + x4 + 2*x5)^7 + (-x1 + 2*x2 + x4 + 2*x6 - 2*x7)^7 + (-2*x2 - x3 - x4 - 2*x5 + x6 - x7)^7 + (x2 - 2*x3 + 2*x4 + 2*x6 + x7)^7 + (x1 + x2 - 2*x3 - 2*x4 + x6 + 2*x7)^7 + (2*x1 + x2 - x3 - x4 - 2*x5 - x6 - x7)^7 + (x1 + 2*x2 + 2*x3 + x5 + x7)^7 + (x1 + x2 - x3 + x4 + x5 + 2*x6 + 2*x7)^7 + (2*x1 - x2 + x3 + x4 - x7)^7 + (2*x1 + x2 + 2*x5 - x6 - x7)^7 - c7",
+]
+example_parameters = [
+  "7.375", "107.515625", "23.130859375", "1967.47094726562", "-890.553619384766", "43658.4825172424",
+  "-55434.3592820168",
+]
+
+[source]
+citation = "Liang, Lu, Tsakiris, Zhi (2024), Unlabeled Sensing Using Rank-One Moment Matrix Completion, arXiv:2405.16407, Eq. (4) & Thm. 2"
+url = "https://arxiv.org/abs/2405.16407"
+
+[solutions]
+generic_nonsingular = 5040
+count_source = "Exact Bezout count n! = 7! = 5,040 (Liang et al. 2024, Thm. 2 & Rem. 3); verified by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (0.199s: reg=5040, cert=5040, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.108s, 0.54x HC: reg=5040, cert=5040/5040 [dist=5040, real=24], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.84x faster than HC.jl; max Float64 residual 5.88e-4 is machine-precision relative (~1.4e-18 at ||x||=30.6, deg 7), certified at prec=53."
+hc_version = "2.22.4"
+date = "2026-12-09"

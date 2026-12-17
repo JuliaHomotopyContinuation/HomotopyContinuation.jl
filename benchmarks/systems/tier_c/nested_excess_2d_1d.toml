@@ -1,0 +1,33 @@
+name = "nested_excess_2d_1d"
+tier = "C"
+description = "Nested distinguished positive-dimensional component benchmark (Chen 2023, Sec. 6.5, citing Sommese-Wampler). Three equations perturbed by additive constants c_1, c_2, c_3 have 8 generic affine regular solutions; at c = (0,0,0), the zero set decomposes into a 2D quadric surface Q = V(x*y - z), a nested multiplicity-2 1D curve C = V(x - y, x*y - z) embedded strictly inside Q, and exactly 1 isolated regular point P = (2/11, 10/11, 12/11) outside Q. Tests whether endgame/singular classification cleanly separates the unique isolated root from nested 2D/1D excess components."
+tags = [
+  "positive-dimensional", "nested-components", "excess-intersection", "singular",
+  "parameter-homotopy", "paper-extracted", "arxiv:2304.08598",
+]
+variables = ["x", "y", "z"]
+parameters = ["c1", "c2", "c3"]
+equations = [
+  "(x*y - z)*(x - y)*(x + y - z) + c1",
+  "(x*y - z)*(x*y - z + (x - y)*(x + 2*y - 3*z)) + c2",
+  "(x*y - z)*(x*y - z + (x - y)*(2*x - 3*y + z)) + c3",
+]
+target_parameters = ["0.0", "0.0", "0.0"]
+
+[source]
+citation = "Chen (2023), A stratified polyhedral homotopy method for sampling positive-dimensional zero sets of polynomial systems, arXiv:2304.08598, Sec. 6.5"
+url = "https://arxiv.org/abs/2304.08598"
+
+[solutions]
+generic_nonsingular = 8
+count_source = "Exact generic affine root count 8 under additive perturbation (verified by HC.jl polyhedral homotopy)."
+target_endpoints = "1 isolated regular root (2/11, 10/11, 12/11) + 7 paths collapsing onto nested 2D quadric Q > mult-2 1D curve C."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in HC.jl 2.22.4 (0.001s: reg=1, cert=1, real_cert=1, sing=3, inf=0, fail=0) and Wndr.jl b0fade6 (0.008s, 5.64x HC: reg=1, cert=1/1 [dist=1, real=1], sing=7 [clusters=3, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 1/1 certified isolated root (2/11, 10/11, 12/11) + 7 singular paths in 3 consistent clusters [1=>1, 2=>1, 4=>1] on nested 2D quadric > mult-2 1D curve."
+hc_version = "2.22.4"
+date = "2026-12-09"

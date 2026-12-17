@@ -1,0 +1,38 @@
+name = "h2_model_reduction_bad_locus"
+tier = "C"
+description = "Discrete-time H2-norm model order reduction Walsh critical equations (N = 6 -> n = 2) at a double-pole non-empty bad locus (arXiv:2611.00258, 2026, Section 2 Eq. (6), Corollary 4.3, Proposition 4.4 & Examples 5.2, 5.4, pp. 5, 16-19). Eight cubic equations in (a0, a1, b0, b1, g0..g3) with Thom-Porteous generic count 49 (matching Example 5.2's 49 complex / 11 real critical points). When the denominator c(z) acquires a double pole (z + 0.5)^2, 4 multiplicity-2 bad-locus points (deg B = 8) escape to infinity as rank B(a, c) drops, leaving exactly 41 = 49 - 8 finite critical points."
+tags = ["control-theory", "model-reduction", "bad-locus", "at-infinity", "determinantal", "paper-extracted", "arxiv:2611.00258"]
+variables = ["a0", "a1", "b0", "b1", "g0", "g1", "g2", "g3"]
+parameters = ["d0", "d1", "d2", "d3", "d4", "d5", "c0", "c1", "c2", "c3", "c4", "c5"]
+equations = [
+  "a0*d0 - b0*c0 - g0",
+  "a0*d1 + a1*d0 - 2*a1*g0 - b0*c1 - b1*c0 - g1",
+  "-a1^2*g0 + a0*d2 - 2*a0*g0 + a1*d1 - 2*a1*g1 - b0*c2 - b1*c1 + d0 - g2",
+  "-2*a0*a1*g0 - a1^2*g1 + a0*d3 - 2*a0*g1 + a1*d2 - 2*a1*g2 - b0*c3 - b1*c2 + d1 - g3",
+  "-a0^2*g0 - 2*a0*a1*g1 - a1^2*g2 + a0*d4 - 2*a0*g2 + a1*d3 - 2*a1*g3 - b0*c4 - b1*c3 + d2",
+  "-a0^2*g1 - 2*a0*a1*g2 - a1^2*g3 + a0*d5 - 2*a0*g3 + a1*d4 - b0*c5 - b1*c4 + d3",
+  "-a0^2*g2 - 2*a0*a1*g3 + a1*d5 - b1*c5 - b0 + d4",
+  "-a0^2*g3 - b1 + d5",
+]
+target_parameters = ["0.0219", "0.2250", "0.0211", "0.0013", "0.2368", "0.0448", "-0.0078125", "-0.0234375", "0.109375", "0.34375", "0.1875", "0.5"]
+
+[source]
+citation = "arXiv:2611.00258 (2026), 'Counting Critical Points in H2-Norm Model Order Reduction', Section 2 Eq. (6), Corollary 4.3, Proposition 4.4 & Examples 5.2, 5.4 (pp. 5, 16-19)."
+url = "https://arxiv.org/abs/2611.00258"
+file = "arXiv:2611.00258 Eq. (6), Prop. 4.4 & Ex. 5.2, 5.4 pp. 5, 16-19"
+
+[solutions]
+generic_nonsingular = 49
+count_source = "Theorem 3.10 & Example 5.2 of arXiv:2611.00258 (49 generic critical points for N=6, n=2); verified by HC.jl 2.22.4."
+target_endpoints = "41 isolated finite nonsingular critical points + 8 paths escaping to infinity into the 4 multiplicity-2 bad-locus points (verifying Corollary 4.3: deg D - deg B = 49 - 8 = 41)."
+expected_outcome = "41 distinct certified finite critical points + 8 paths cleanly detected at infinity."
+
+[parametrization]
+kind = "explicit"
+description = "Numerator coefficients d0..d5 and monic denominator coefficients c0..c5 of 6th-order discrete-time transfer function H(z); target_parameters pairs Example 5.2's d(z) with exact dyadic double-pole c(z) = (z+0.5)^2*(z-0.25)*(z+0.25)*(z^2-0.5z+0.5)."
+
+[verification]
+status = "verified"
+method = "Live verified on 49 cached generic starts (batch4_starts.jls) to exact dyadic double-pole c(z) = (z+0.5)^2*(z-0.25)*(z+0.25)*(z^2-0.5z+0.5). HC.jl 2.22.4: 41 nonsing (7 real) + 8 at_infinity, 0 fail in 0.692s. Wndr.jl: 41/41 certified distinct (7 real) + 8 at_infinity, 0 fail in 1.143s (8t). (Also exposed a Wndr.jl tearing=:auto lifting accuracy bug on the non-dyadic 9.5e17-norm near-double-pole variant: cert 41/49 vs 49/49 with tearing=:none.)"
+hc_version = "2.22.4"
+date = "2026-12-09"

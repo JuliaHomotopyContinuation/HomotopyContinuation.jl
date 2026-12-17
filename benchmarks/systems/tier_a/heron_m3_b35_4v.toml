@@ -1,0 +1,30 @@
+name = "heron_m3_b35_4v"
+tier = "A"
+description = "Tetrahedron reconstruction from 2 squared edges, 3 squared face areas, and squared volume (Heron matroid M_3 basis B_35 with unsolvable Galois group S_12)."
+tags = ["distance_geometry", "algebraic_matroid", "cayley_menger", "galois_s12", "batch15"]
+variables = ["x13", "x23", "x24", "x34"]
+parameters = ["p12", "p14", "A123", "A134", "A234", "V1234"]
+equations = [
+  "2*p12*x13 + 2*p12*x23 + 2*x13*x23 - p12^2 - x13^2 - x23^2 - A123",
+  "2*x13*p14 + 2*x13*x34 + 2*p14*x34 - x13^2 - p14^2 - x34^2 - A134",
+  "2*x23*x24 + 2*x23*x34 + 2*x24*x34 - x23^2 - x24^2 - x34^2 - A234",
+  "2*p12*x34*(x13 + p14 + x23 + x24 - p12 - x34) + 2*x13*x24*(p12 + p14 + x23 + x34 - x13 - x24) + 2*p14*x23*(p12 + x13 + x24 + x34 - p14 - x23) - 2*p12*x13*x23 - 2*p12*p14*x24 - 2*x13*p14*x34 - 2*x23*x24*x34 - V1234",
+]
+example_parameters = ["4.0000", "4.9700", "57.7600", "59.2296", "62.1896", "333.8528"]
+
+[source]
+citation = "Seth K. Asante, Taylor Brysiewicz, and Michelle Hatzel, The algebraic matroid of the Heron variety, arXiv:2401.06286v2 (2024), Sec. 4.2 Table 1 and Cor. 4.15 (B_35)."
+url = "https://arxiv.org/abs/2401.06286"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact degree 12 (Galois group S_12) from Cor. 4.15 & Table 1; verified 12/12 by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=12) in HC.jl 2.22.4 (warm t=0.0018s, reg=12, real=2, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0005s, reg=12, cert=12/12, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=9.61e-13). 4x4 Heron matroid basis B_35 (12 roots, unsolvable Galois group S_12): Wndr.jl is 3.4x faster than HC.jl (0.0005s vs 0.0018s), certifying all 12/12 roots (2 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

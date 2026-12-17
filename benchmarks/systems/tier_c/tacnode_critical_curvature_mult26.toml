@@ -1,0 +1,30 @@
+name = "tacnode_critical_curvature_mult26"
+tier = "C"
+description = "Critical curvature points of a perturbed plane tacnode x^4 - y^2 = 0 (2 variables): specializing (a,b,d)->(0,0,0) collapses ALL 26 finite paths into a single isolated corank-2 multiplicity-26 origin singularity of deflation depth >= 3 (HC.jl fails 25/26 paths)."
+tags = ["singularity", "high_multiplicity", "corank_2", "deflation_depth_3", "curvature"]
+variables = ["x", "y"]
+parameters = ["a", "b", "d"]
+equations = [
+  "b + a*x^2 + d*x*y + x^4 - y^2",
+  "-1536*d*x^10 - 6144*d*x^12 - 24*d^5*x^6 - 12*d^5*y^4 + 1536*x*y^5 - 4608*x^5*y^3 - 21504*x^7*y^3 + 3072*x^9*y + 18432*x^11*y - 2304*a*d*x^8 - 9216*a*d*x^10 - 192*a*d^3*x^6 - 768*a*d^3*x^8 - 96*a*d^3*y^4 - 12*a*d^5*x^4 - 3072*a*x^3*y^3 - 16896*a*x^5*y^3 + 4608*a*x^7*y + 30720*a*x^9*y - 1152*a^2*d*x^6 - 4608*a^2*d*x^8 - 192*a^2*d*y^4 - 96*a^2*d^3*x^4 - 384*a^2*d^3*x^6 - 384*a^2*x*y^3 - 3840*a^2*x^3*y^3 + 2304*a^2*x^5*y + 18432*a^2*x^7*y - 192*a^3*d*x^4 - 768*a^3*d*x^6 - 384*a^3*x*y^3 + 384*a^3*x^3*y + 4608*a^3*x^5*y + 384*a^4*x^3*y - 3840*d*x^2*y^4 - 3840*d*x^4*y^4 + 6912*d*x^6*y^2 + 32256*d*x^8*y^2 + 384*d^2*x*y^5 + 3072*d^2*x^3*y^3 + 2304*d^2*x^5*y^3 - 2304*d^2*x^7*y - 7680*d^2*x^9*y - 1152*d^3*x^2*y^4 - 768*d^3*x^4*y^2 + 2304*d^3*x^6*y^2 - 24*d^4*x*y^3 + 912*d^4*x^3*y^3 + 48*d^4*x^5*y - 672*d^4*x^7*y + 36*d^5*x^2*y^2 - 120*d^5*x^4*y^2 + 12*d^6*x*y^3 - 12*d^6*x^3*y - 768*a*d*x^2*y^4 + 4608*a*d*x^4*y^2 + 25344*a*d*x^6*y^2 - 192*a*d^2*x*y^3 - 1152*a*d^2*x^3*y^3 - 1152*a*d^2*x^5*y - 2304*a*d^2*x^7*y + 288*a*d^3*x^2*y^2 + 2880*a*d^3*x^4*y^2 + 72*a*d^4*x*y^3 - 72*a*d^4*x^3*y - 480*a*d^4*x^5*y + 36*a*d^5*x^2*y^2 + 576*a^2*d*x^2*y^2 + 5760*a^2*d*x^4*y^2 + 1152*a^2*d^2*x^5*y + 288*a^2*d^3*x^2*y^2 + 24*a^2*d^4*x^3*y + 576*a^3*d*x^2*y^2 + 192*a^3*d^2*x^3*y",
+]
+example_parameters = ["1", "1", "1"]
+target_parameters = ["0", "0", "0"]
+
+[source]
+citation = "M. Brandt, M. Weinstein, Voronoi cells in metric algebraic geometry of plane curves, arXiv:1906.11337 (2019), Fig. 7(d) & Sec. 6."
+url = "https://arxiv.org/abs/1906.11337"
+
+[solutions]
+generic_nonsingular = 26
+count_source = "Exact generic count 26 verified by mod-p Sylvester resultants and polyhedral homotopy."
+target_endpoints = "0 regular + 1 isolated corank-2 multiplicity-26 singularity at (0,0) (depth >= 3); 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=26, 8 threads) in HC.jl 2.22.4 (0.007s: reg=0, cert=0, real_cert=0, sing=26, inf=0, fail=0) and Wndr.jl b875215 (0.019s, 2.59x HC: reg=0, cert=0/0 [dist=0, real=0], sing=26 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact complete 26-to-1 collapse: Wndr.jl resolves ALL 26/26 paths into the single isolated corank-2 mult-26 origin cluster [26 => 1] with iso=1/1, consistent=true, 0 fail in 0.019s."
+hc_version = "2.22.4"
+date = "2026-12-09"

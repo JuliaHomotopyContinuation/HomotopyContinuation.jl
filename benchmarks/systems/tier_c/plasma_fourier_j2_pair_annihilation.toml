@@ -1,0 +1,41 @@
+name = "plasma_fourier_j2_pair_annihilation"
+tier = "C"
+description = "10-variable trigonometric Fourier-moment system for 3 electrons and 2 positrons on S^1; integer pair-annihilation target mixes 24 regular roots with 48 paths collapsing onto a 1D excess circle."
+tags = ["positive_dimensional", "physics", "fourier_moments", "circle_constraints", "batch15"]
+variables = [
+  "u1", "v1", "u2", "v2", "u3", "v3", "u4", "v4",
+  "u5", "v5",
+]
+parameters = ["c1", "c2", "c3", "s1", "s2"]
+equations = [
+  "u1^2 + v1^2 - 1",
+  "u2^2 + v2^2 - 1",
+  "u3^2 + v3^2 - 1",
+  "u4^2 + v4^2 - 1",
+  "u5^2 + v5^2 - 1",
+  "u1 - u2 + u3 - u4 + u5 - c1",
+  "(u1^2 - v1^2) - (u2^2 - v2^2) + (u3^2 - v3^2) - (u4^2 - v4^2) + (u5^2 - v5^2) - c2",
+  "(u1^3 - 3*u1*v1^2) - (u2^3 - 3*u2*v2^2) + (u3^3 - 3*u3*v3^2) - (u4^3 - 3*u4*v4^2) + (u5^3 - 3*u5*v5^2) - c3",
+  "v1 - v2 + v3 - v4 + v5 - s1",
+  "2*u1*v1 - 2*u2*v2 + 2*u3*v3 - 2*u4*v4 + 2*u5*v5 - s2",
+]
+target_parameters = ["2", "-1", "2", "1", "0"]
+alternative_target_parameters = ["1", "1", "1", "0", "0"]
+
+[source]
+citation = "Andrey Akhmeteli, Plasma-like Description for Elementary and Composite Quantum Particles, arXiv:2204.10294 (2022), Sec. 2.1 Eq. (9) (j=2)."
+url = "https://arxiv.org/abs/2204.10294"
+
+[solutions]
+generic_nonsingular = 72
+count_source = "Exact 6 * 3! * 2! = 72; verified 72/72 by HC.jl monodromy."
+target_endpoints = "At [2,-1,2,1,0]: 24 isolated regular roots + 48 paths onto 1D electron-positron pair-annihilation excess circle (rank 9/10). Alt [1,1,1,0,0]: 72/72 on 2D excess torus."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=72) in HC.jl 2.22.4 (warm t=0.0037s, reg=24, real=12, sing=36, inf=0, fail=0) and Wndr.jl (warm t=0.0283s, reg=24, cert=24/24, real=0, sing=48[cl=36,iso=0,non=36,unk=0,inc=0], inf=0, fail=0, max|F|=3.54e-15). 10x10 trigonometric Fourier-moment plasma system: Wndr.jl certifies all 24/24 regular roots and correctly classifies all 48 paths across 36 clusters on the 1D pair-annihilation excess circle as isolated=false (non=36/36, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

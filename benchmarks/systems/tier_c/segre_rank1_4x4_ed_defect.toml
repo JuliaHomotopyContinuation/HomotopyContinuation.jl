@@ -1,0 +1,50 @@
+name = "segre_rank1_4x4_ed_defect"
+tier = "C"
+description = "Euclidean distance degree defect on the Segre variety of rank-1 4x4 matrices (Maxim, Rodriguez, Wang 2019, Example 3.3 & Eq. (29)). Seven cubic gradient equations in affine chart y_1 = 1 (vars y_2..y_4, z_1..z_4) with 16 data entries u_{jk} and 16 weights w_{jk}. Moving weights from generic w to unit weights w = 1 triggers a 98.6% ED degree drop from gEDdeg = 284 to uEDdeg = 4 (Eckart-Young theorem, 4 real singular vectors), sending 280 paths to infinity along the positive-dimensional singular isotropic locus Z = {y^T y = 0} x {z^T z = 0}; HC.jl 2.22.4 fails 1-2 of the 280 diverging paths."
+tags = [
+  "euclidean-distance", "ed-defect", "degree-drop", "divergent-paths",
+  "segre", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:1905.06758",
+]
+variables = ["y2", "y3", "y4", "z1", "z2", "z3", "z4"]
+parameters = [
+  "u11", "u21", "u31", "u41", "u12", "u22", "u32", "u42",
+  "u13", "u23", "u33", "u43", "u14", "u24", "u34", "u44",
+  "w11", "w21", "w31", "w41", "w12", "w22", "w32", "w42",
+  "w13", "w23", "w33", "w43", "w14", "w24", "w34", "w44",
+]
+equations = [
+  "w21*y2*z1^2 + w22*y2*z2^2 + w23*y2*z3^2 + w24*y2*z4^2 - u21*w21*z1 - u22*w22*z2 - u23*w23*z3 - u24*w24*z4",
+  "w31*y3*z1^2 + w32*y3*z2^2 + w33*y3*z3^2 + w34*y3*z4^2 - u31*w31*z1 - u32*w32*z2 - u33*w33*z3 - u34*w34*z4",
+  "w41*y4*z1^2 + w42*y4*z2^2 + w43*y4*z3^2 + w44*y4*z4^2 - u41*w41*z1 - u42*w42*z2 - u43*w43*z3 - u44*w44*z4",
+  "w21*y2^2*z1 + w31*y3^2*z1 + w41*y4^2*z1 - u21*w21*y2 - u31*w31*y3 - u41*w41*y4 - u11*w11 + w11*z1",
+  "w22*y2^2*z2 + w32*y3^2*z2 + w42*y4^2*z2 - u22*w22*y2 - u32*w32*y3 - u42*w42*y4 - u12*w12 + w12*z2",
+  "w23*y2^2*z3 + w33*y3^2*z3 + w43*y4^2*z3 - u23*w23*y2 - u33*w33*y3 - u43*w43*y4 - u13*w13 + w13*z3",
+  "w24*y2^2*z4 + w34*y3^2*z4 + w44*y4^2*z4 - u24*w24*y2 - u34*w34*y3 - u44*w44*y4 - u14*w14 + w14*z4",
+]
+target_parameters = [
+  "2.76", "1.559", "-2.634", "-0.928", "-0.05", "-0.608",
+  "-3.404", "-1.314", "0.191", "2.743", "-1.403", "0.887",
+  "0.711", "-4.172", "-2.109", "4.386", "1.0", "1.0",
+  "1.0", "1.0", "1.0", "1.0", "1.0", "1.0",
+  "1.0", "1.0", "1.0", "1.0", "1.0", "1.0",
+  "1.0", "1.0",
+]
+
+[source]
+citation = "Maxim, Rodriguez, Wang (2019), Defect of Euclidean distance degree, arXiv:1905.06758, Ex. 3.3 & Eq. (29)"
+url = "https://arxiv.org/abs/1905.06758"
+
+[solutions]
+generic_nonsingular = 284
+count_source = "Exact gEDdeg = 284 -> uEDdeg = 4 (Maxim, Rodriguez, Wang 2019, Ex. 3.3); verified by HC.jl monodromy."
+target_endpoints = "4 finite regular real solutions (Eckart-Young rank-1 singular vectors) + 280 diverging paths (HC.jl 2.22.4 fails 1-2; Wndr.jl resolves all 280 with 0 failures)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=284, 8 threads) in HC.jl 2.22.4 (0.024s: reg=4, cert=4, real_cert=4, sing=0, inf=279, fail=1) and Wndr.jl d7c50fc (0.334s, 13.74x HC: reg=4, cert=4/4 [dist=4, real=4], sing=0 [clusters=0, incon=0], inf=280, fail=0, conf=0, uns=0). Wndr.jl resolves all 4/4 certified real Eckart-Young roots + 280 at_infinity with 0 fail (beating HC.jl fail=1); PERF ISSUE: 2.2x-13.8x slower (0.053s warm / 0.334s cold vs HC 0.024s; 138 MB w=8 vs 44 MB w=1) due to lock-free thundering-herd chart template rebuilds + eager certification_system in make_chart_bundle (68.7% of w=8 samples)."
+hc_version = "2.22.4"
+date = "2026-12-09"

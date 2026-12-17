@@ -10,12 +10,10 @@
     OP_CB # a ^ 3 TODO
     OP_ACOS # cos^-1(a)
     OP_ASIN # sin^-1(a)
-    OP_ATAN # tan^-1(a)
     OP_COS # cos(a)
     OP_COSH # cosh(a)
     OP_EXP # e^a
     OP_INV # 1 / a
-    OP_INV_NOT_ZERO # a ≂̸ 0 ? 1 / a : a
     OP_INVSQR # 1 / a^2
     OP_LOG # log(a)
     OP_NEG # -a
@@ -25,6 +23,13 @@
     OP_SQRT # √(a)
     OP_TAN # tan(a)
     OP_TANH # tanh(a)
+    OP_ATAN # atan(a)
+    OP_ASINH # asinh(a)
+    OP_ACOSH # acosh(a)
+    OP_ATANH # atanh(a)
+    OP_CBRT # cbrt(a)
+    OP_LOG1P # log1p(a)
+    OP_EXPM1 # expm1(a)
     OP_IDENTITY # a
 
     # Arity 2
@@ -50,142 +55,31 @@
     OP_MULMULSUB # a * b - c * d
 end
 
-function arity(op_type::OpType)
-    if op_type === OP_STOP
-        0
-    elseif op_type == OP_ACOS ||
-           op_type == OP_ASIN ||
-           op_type == OP_ATAN ||
-           op_type == OP_CB ||
-           op_type == OP_COS ||
-           op_type == OP_COSH ||
-           op_type == OP_EXP ||
-           op_type == OP_IDENTITY ||
-           op_type == OP_INV ||
-           op_type == OP_INV_NOT_ZERO ||
-           op_type == OP_INVSQR ||
-           op_type == OP_LOG ||
-           op_type == OP_NEG ||
-           op_type == OP_SIN ||
-           op_type == OP_SINH ||
-           op_type == OP_SQR ||
-           op_type == OP_SQRT ||
-           op_type == OP_TAN ||
-           op_type == OP_TANH
-        1
-    elseif op_type == OP_ADD ||
-           op_type == OP_DIV ||
-           op_type == OP_MUL ||
-           op_type == OP_SUB ||
-           op_type == OP_POW_INT ||
-           op_type == OP_POW
-        2
-    elseif op_type == OP_ADD3 ||
-           op_type == OP_MUL3 ||
-           op_type == OP_MULADD ||
-           op_type == OP_MULSUB ||
-           op_type == OP_SUBMUL
-        3
-    elseif op_type == OP_ADD4 ||
-           op_type == OP_MUL4 ||
-           op_type == OP_MULMULADD ||
-           op_type == OP_MULMULSUB
-        4
-    else
-        error("Unexpected OpType $(op_type)")
-    end
-end
+const _OP_SPEC = (
+    (OP_STOP, 0, :op_stop),
+    (OP_CB, 1, :op_cb), (OP_ACOS, 1, :op_acos), (OP_ASIN, 1, :op_asin),
+    (OP_COS, 1, :op_cos), (OP_COSH, 1, :op_cosh), (OP_EXP, 1, :op_exp),
+    (OP_INV, 1, :op_inv), (OP_INVSQR, 1, :op_invsqr), (OP_LOG, 1, :op_log),
+    (OP_NEG, 1, :op_neg), (OP_SIN, 1, :op_sin), (OP_SINH, 1, :op_sinh),
+    (OP_SQR, 1, :op_sqr), (OP_SQRT, 1, :op_sqrt), (OP_TAN, 1, :op_tan),
+    (OP_TANH, 1, :op_tanh), (OP_ATAN, 1, :op_atan), (OP_ASINH, 1, :op_asinh),
+    (OP_ACOSH, 1, :op_acosh), (OP_ATANH, 1, :op_atanh), (OP_CBRT, 1, :op_cbrt),
+    (OP_LOG1P, 1, :op_log1p), (OP_EXPM1, 1, :op_expm1), (OP_IDENTITY, 1, :op_identity),
+    (OP_ADD, 2, :op_add), (OP_DIV, 2, :op_div), (OP_MUL, 2, :op_mul),
+    (OP_SUB, 2, :op_sub), (OP_POW_INT, 2, :op_pow_int), (OP_POW, 2, :op_pow),
+    (OP_ADD3, 3, :op_add3), (OP_MUL3, 3, :op_mul3), (OP_MULADD, 3, :op_muladd),
+    (OP_MULSUB, 3, :op_mulsub), (OP_SUBMUL, 3, :op_submul),
+    (OP_ADD4, 4, :op_add4), (OP_MUL4, 4, :op_mul4),
+    (OP_MULMULADD, 4, :op_mulmuladd), (OP_MULMULSUB, 4, :op_mulmulsub),
+)
+const _OP_ARITY = ntuple(i -> _OP_SPEC[i][2], length(_OP_SPEC))
+const _OP_CALL  = ntuple(i -> _OP_SPEC[i][3], length(_OP_SPEC))
 
+@inline arity(op::OpType) = @inbounds _OP_ARITY[Int(op) + 1]
+@inline op_call(op::OpType) = @inbounds _OP_CALL[Int(op) + 1]
 
-function op_call(op_type::OpType)
-    if op_type == OP_STOP
-        :op_stop
-
-        # Arity 1
-    elseif op_type == OP_ACOS
-        :op_acos
-    elseif op_type == OP_ASIN
-        :op_asin
-    elseif op_type == OP_ATAN
-        :op_atan
-    elseif op_type == OP_CB
-        :op_cb
-    elseif op_type == OP_COS
-        :op_cos
-    elseif op_type == OP_COSH
-        :op_cosh
-    elseif op_type == OP_EXP
-        :op_exp
-    elseif op_type == OP_IDENTITY
-        :op_identity
-    elseif op_type == OP_INV
-        :op_inv
-    elseif op_type == OP_INV_NOT_ZERO
-        :op_inv_not_zero
-    elseif op_type == OP_INVSQR
-        :op_invsqr
-    elseif op_type == OP_LOG
-        :op_log
-    elseif op_type == OP_NEG
-        :op_neg
-    elseif op_type == OP_SIN
-        :op_sin
-    elseif op_type == OP_SINH
-        :op_sinh
-    elseif op_type == OP_SQR
-        :op_sqr
-    elseif op_type == OP_SQRT
-        :op_sqrt
-    elseif op_type == OP_TAN
-        :op_tan
-    elseif op_type == OP_TANH
-        :op_tanh
-
-
-        # Arity 2
-    elseif op_type == OP_ADD
-        :op_add
-    elseif op_type == OP_DIV
-        :op_div
-    elseif op_type == OP_MUL
-        :op_mul
-    elseif op_type == OP_SUB
-        :op_sub
-
-    elseif op_type == OP_POW_INT
-        :op_pow_int
-    elseif op_type == OP_POW
-        :op_pow
-
-        # Arity 3
-    elseif op_type == OP_ADD3
-        :op_add3
-    elseif op_type == OP_MUL3
-        :op_mul3
-    elseif op_type == OP_MULADD
-        :op_muladd
-    elseif op_type == OP_MULSUB
-        :op_mulsub
-    elseif op_type == OP_SUBMUL
-        :op_submul
-
-        # Arity 4
-    elseif op_type == OP_ADD4
-        :op_add4
-    elseif op_type == OP_MUL4
-        :op_mul4
-    elseif op_type == OP_MULMULADD
-        :op_mulmuladd
-    elseif op_type == OP_MULMULSUB
-        :op_mulmulsub
-    else
-        error("Unexpected OpType $(op_type)")
-    end
-end
-
-function should_use_index_not_reference(op::OpType, index::Integer)
-    (op == OP_POW_INT && index == 2)
-end
+@inline should_use_index_not_reference(op::OpType, index::Integer) =
+    op === OP_POW_INT && index == 2
 
 
 # arity 0
@@ -193,7 +87,6 @@ op_stop() = nothing
 # arity 1
 op_acos(x) = acos(x)
 op_asin(x) = asin(x)
-op_atan(x) = atan(x)
 
 # Generic fallback: 2 complex multiplications (8 real muls)
 op_cb(x) = x * x * x
@@ -215,21 +108,24 @@ op_exp(x) = exp(x)
 op_identity(x) = identity(x)
 op_inv(x) = inv(x)
 op_inv(x::Complex) = Base.FastMath.inv_fast(x)
-"""
-    op_inv_not_zero(x)
-
-Invert x unless it is 0, then return 0.
-"""
-op_inv_not_zero(x) = ifelse(is_zero(x), x, op_inv(x))
 op_invsqr(x) = op_sqr(op_inv(x))
 op_log(x) = log(x)
 op_neg(x) = -x
 op_sin(x) = sin(x)
+op_sincos(x) = sincos(x)
 op_sinh(x) = sinh(x)
 op_sqr(x) = x * x
 op_sqrt(x) = sqrt(x)
 op_tan(x) = tan(x)
 op_tanh(x) = tanh(x)
+op_atan(x) = atan(x)
+op_asinh(x) = asinh(x)
+op_acosh(x) = acosh(x)
+op_atanh(x) = atanh(x)
+op_cbrt(x) = cbrt(x)
+@inline op_cbrt(z::Complex) = _dag_cbrt(z)
+op_log1p(x) = log1p(x)
+op_expm1(x) = expm1(x)
 
 # arity 2
 op_add(a, b) = a + b
@@ -256,3 +152,39 @@ op_pow(x, y) = x^y
 @inline op_mul4(a, b, c, d) = a * b * c * d
 @inline op_mulmuladd(a, b, c, d) = a * b + c * d
 @inline op_mulmulsub(a, b, c, d) = a * b - c * d
+
+# Out-of-line kernels for heap-allocating arbitrary-precision GMP/MPFR types: each op costs
+# ~100–2000 ns of GMP/MPFR work, so a ~1 ns call avoids huge GC-root/allocation IR bloat
+# inside multi-op interpreter, Taylor, and directional-AD switches.
+for T in (BigInt, BigFloat, Rational{BigInt}, Complex{BigInt}, Complex{BigFloat}, Complex{Rational{BigInt}})
+    sqr_body = T <: Complex ?
+        :(begin a, b = reim(x); Complex((a + b) * (a - b), (a + a) * b) end) : :(x * x)
+    @eval begin
+        @noinline op_neg(x::$T) = -x
+        @noinline op_sqr(x::$T) = $sqr_body
+        @noinline op_cb(x::$T) = op_mul(op_sqr(x), x)
+        @noinline op_inv(x::$T) = inv(x)
+        @noinline op_invsqr(x::$T) = op_sqr(inv(x))
+        @noinline op_add(a::$T, b::$T) = a + b
+        @noinline op_sub(a::$T, b::$T) = a - b
+        @noinline op_mul(a::$T, b::$T) = a * b
+        @noinline op_div(a::$T, b::$T) = a / b
+        @noinline op_pow_int(x::$T, p::Integer) =
+            p > 0 ? Base.power_by_squaring(x, p) : inv(Base.power_by_squaring(x, -p))
+        @noinline op_pow(x::$T, y::$T) = x^y
+        @noinline op_add3(a::$T, b::$T, c::$T) = a + b + c
+        @noinline op_mul3(a::$T, b::$T, c::$T) = a * b * c
+        @noinline op_muladd(a::$T, b::$T, c::$T) = a * b + c
+        @noinline op_mulsub(a::$T, b::$T, c::$T) = a * b - c
+        @noinline op_submul(a::$T, b::$T, c::$T) = c - a * b
+        @noinline op_add4(a::$T, b::$T, c::$T, d::$T) = a + b + c + d
+        @noinline op_mul4(a::$T, b::$T, c::$T, d::$T) = a * b * c * d
+        @noinline op_mulmuladd(a::$T, b::$T, c::$T, d::$T) = a * b + c * d
+        @noinline op_mulmulsub(a::$T, b::$T, c::$T, d::$T) = a * b - c * d
+    end
+    for f in (:acos, :asin, :cos, :cosh, :exp, :log, :sin, :sincos, :sinh,
+              :sqrt, :tan, :tanh, :atan, :asinh, :acosh, :atanh, :log1p, :expm1)
+        @eval @noinline $(Symbol(:op_, f))(x::$T) = Base.$f(x)
+    end
+    @eval @noinline op_cbrt(x::$T) = $(T <: Complex ? :(_dag_cbrt(x)) : :(cbrt(x)))
+end

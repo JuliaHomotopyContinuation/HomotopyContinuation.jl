@@ -1,0 +1,49 @@
+name = "eder_three_planes_c4"
+category = "surfaces_curves"
+description = "Minimal 3-component equidimensional monomial ideal [x*y, z*w, x*z] in C^4 decomposing into three coordinate 2-planes."
+tags = ["easy", "reduced", "surface", "reducible", "monomial", "homogeneous"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z", "w"]
+parameters = []
+equations = [
+    "x*y",
+    "z*w",
+    "x*z",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 3 }
+components_by_dim = { "2" = 3 }
+
+[[components]]
+dim = 2
+degree = 1
+count = 3
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Three coordinate 2-planes {x=z=0}, {x=w=0}, and {y=z=0}"
+
+[source]
+citation = "C. Eder, P. Lairez, R. Mohr, M. Safey El Din, A Direttissimo Algorithm for Equidimensional Decomposition, arXiv:2302.08174 (2023), Example 2.1"
+url = "https://arxiv.org/abs/2302.08174"
+original_solver = "Decomp.jl/Bertini"
+section = "Example 2.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 3.61
+notes = "Exact match: dim 2 [1, 1, 1]."

@@ -1,0 +1,29 @@
+name = "dahan_bivariate_staircase_e5"
+tier = "C"
+description = "Dahan Family 1 bivariate local building block (mod x^5) exhibiting an exact simultaneous isolated multiplicity staircase {1, 2, 3, 4, 5} over x=0 with zero infinities."
+tags = ["singular", "high_multiplicity", "staircase", "bivariate", "batch15"]
+variables = ["x", "y"]
+parameters = ["c1", "c2"]
+equations = [
+  "y^5 + 3*x^4*y^4 + 4*x^3*y^4 + 5*x^2*y^4 + 5*x*y^4 + 10*y^4 + 45*x^4*y^3 + 49*x^3*y^3 + 49*x^2*y^3 + 40*x*y^3 + 35*y^3 + 204*x^4*y^2 + 190*x^3*y^2 + 156*x^2*y^2 + 105*x*y^2 + 50*y^2 + 331*x^4*y + 270*x^3*y + 179*x^2*y + 100*x*y + 24*y + 144*x^4 + 109*x^3 + 50*x^2 + 24*x + c1",
+  "y^5 + 2*x^4*y^4 + 3*x^3*y^4 + 4*x^2*y^4 + 6*x*y^4 + 10*y^4 + 34*x^4*y^3 + 41*x^3*y^3 + 44*x^2*y^3 + 50*x*y^3 + 35*y^3 + 175*x^4*y^2 + 180*x^3*y^2 + 160*x^2*y^2 + 140*x*y^2 + 50*y^2 + 340*x^4*y + 306*x^3*y + 225*x^2*y + 150*x*y + 24*y + 212*x^4 + 170*x^3 + 100*x^2 + 48*x + c2",
+]
+target_parameters = ["0", "0"]
+
+[source]
+citation = "Xavier Dahan, Lexicographic Grobner bases of bivariate polynomials modulo a univariate one, arXiv:2010.14775v3 (2021), Sec. 6.1 Table 1 row 1 (e_1=5)."
+url = "https://arxiv.org/abs/2010.14775"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact BKK mixed volume & deg(Res_y) = 36; verified 36/36 by HC.jl polyhedral solve."
+target_endpoints = "At [0,0]: 0 infinities; 22 simple roots + 4 simultaneous isolated corank-1 singularities at (0,-1),(0,-2),(0,-3),(0,-4) of multiplicities {2,3,4,5} (22+2+3+4+5=36)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=36) in HC.jl 2.22.4 (warm t=0.0036s, reg=22, real=11, sing=6, inf=0, fail=2) and Wndr.jl (warm t=0.0156s, reg=22, cert=22/22, real=6, sing=14[cl=4,iso=3,non=1,unk=0,inc=0], inf=0, fail=0, max|F|=1.22e-10). Bivariate multiplicity staircase {1,2,3,4,5} over x=0 (HC.jl fails 2/36 and splits the mult-5 root): Wndr.jl recovers all 22/22 regular roots + exact singular clusters [2=>1, 3=>1, 4=>1, 5=>1] (0 fail). WNDR ISSUE (FALSE isolated=false, dim=1 on isolated mult-5 root (0,-4)): _is_semiregular_positive_dim! (src/endgame/deflation.jl:25-135, 702) passes Step 1 (dx=1e-3, rel_res=1.31e-16) and Step 2 (dx=5e-3, rel_res=8.55e-13<1e-12, eul=1.71e-10<1e-9) along the order-5 tangential branch y=-4-x-x^2-x^3-x^4, skips has_tiny_row (jr/row_ref=3.3e-2>>1e-8), and falsely returns dim=1/isolated=false (dx=1e-2 immediately rejects with rel_res=2.77e-11, eul=2.77e-9). Also note deflation.jl:859 returns isolated=false instead of nothing when unconverged at max_stages=3 (mult-5 needs 4 LVZ stages)."
+hc_version = "2.22.4"
+date = "2026-12-10"

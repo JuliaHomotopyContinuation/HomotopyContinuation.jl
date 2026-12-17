@@ -1,0 +1,52 @@
+name = "eigenvalue_6x6_lines"
+category = "surfaces_curves"
+description = "Generic 6x6 matrix eigenvalue system lam*x - A*x = 0 in C^7: pure 1-dimensional variety decomposing into 7 irreducible lines (6 eigenvector lines + trivial axis x = 0), with sharp Bezout drop from 64 to 7."
+tags = ["easy", "reduced", "curve", "reducible", "eigenvalue", "degree-drop", "complete-intersection"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "lam"]
+parameters = []
+equations = [
+    "lam*x1 - ((2)*x1 + (-1)*x2 + (3)*x3 + (1)*x4 + (-2)*x5 + (1)*x6)",
+    "lam*x2 - ((1)*x1 + (4)*x2 + (-2)*x3 + (2)*x4 + (1)*x5 + (-3)*x6)",
+    "lam*x3 - ((-2)*x1 + (1)*x2 + (5)*x3 + (-1)*x4 + (3)*x5 + (2)*x6)",
+    "lam*x4 - ((3)*x1 + (-2)*x2 + (1)*x3 + (-3)*x4 + (2)*x5 + (1)*x6)",
+    "lam*x5 - ((-1)*x1 + (3)*x2 + (-2)*x3 + (4)*x4 + (1)*x5 + (-1)*x6)",
+    "lam*x6 - ((2)*x1 + (1)*x2 + (-3)*x3 + (2)*x4 + (-1)*x5 + (6)*x6)",
+]
+
+[structure]
+n_vars = 7
+n_eqs = 6
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 7 }
+components_by_dim = { "1" = 7 }
+
+[[components]]
+dim = 1
+degree = 1
+count = 7
+multiplicity = 1
+reduced = true
+embedded = false
+description = "6 eigenvector lines (for the 6 distinct eigenvalues of A) plus the trivial line x1=...=x6=0"
+
+[source]
+citation = "A. J. Sommese, J. Verschelde, C. W. Wampler, Solving Polynomial Systems Equation by Equation, arXiv:math/0503688 (2005), Section 4.3 & Table 2"
+url = "https://arxiv.org/abs/math/0503688"
+original_solver = "PHCpack"
+section = "Section 4.3, Table 2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 7.48
+notes = "Exact match: dim 1 7x[1] (Bezout 64 -> 7)."

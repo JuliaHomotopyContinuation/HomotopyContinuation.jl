@@ -1,0 +1,30 @@
+name = "chebyshev_cosine_laurent_d129"
+tier = "B"
+description = "Trigonometric / cosine Chebyshev polynomial system from Bel-Afia-Meroni-Telen (arXiv:2401.12140 Section 6.3 Example 6.5, pp. 23-24). Under v = exp(i*u), two cosine equations with exponent matrix A = [4 4 6 7 9 2; 8 4 1 2 6 7] become a Laurent system cleared by 2*v1^9*v2^8 to degree 32 in (v1, v2). Has exact BKK torus root count 2 * 129 = 258 (129 Z_2-inverse solution pairs (v, v^-1)); at target_parameters (C1, c01), 5 pairs are real in v and 64 pairs lie on the unit torus |v1|=|v2|=1 (corresponding to 128 real cosine roots u in [0, 2pi)^2)."
+tags = ["chebyshev", "trigonometric", "laurent", "symmetric", "monodromy", "high-degree", "paper-extracted", "arxiv:2401.12140"]
+variables = ["v1", "v2"]
+parameters = ["C1_1", "C1_2", "C1_3", "C1_4", "C1_5", "C1_6", "C2_1", "C2_2", "C2_3", "C2_4", "C2_5", "C2_6", "c01", "c02"]
+equations = [
+  "2*c01*v1^9*v2^8 + C1_1*(v1^13*v2^16 + v1^5) + C1_2*(v1^13*v2^12 + v1^5*v2^4) + C1_3*(v1^15*v2^9 + v1^3*v2^7) + C1_4*(v1^16*v2^10 + v1^2*v2^6) + C1_5*(v1^18*v2^14 + v2^2) + C1_6*(v1^11*v2^15 + v1^7*v2^1)",
+  "2*c02*v1^9*v2^8 + C2_1*(v1^13*v2^16 + v1^5) + C2_2*(v1^13*v2^12 + v1^5*v2^4) + C2_3*(v1^15*v2^9 + v1^3*v2^7) + C2_4*(v1^16*v2^10 + v1^2*v2^6) + C2_5*(v1^18*v2^14 + v2^2) + C2_6*(v1^11*v2^15 + v1^7*v2^1)",
+]
+target_parameters = ["1.0", "2.0", "3.0", "5.0", "-1.0", "-7.0", "-2.0", "-6.0", "5.0", "-3.0", "1.0", "4.0", "4.0", "-2.0"]
+
+[source]
+citation = "Z. Bel-Afia, C. Meroni, S. Telen, 'Chebyshev Varieties', arXiv:2401.12140 (2024), Section 6.3 Example 6.5 (pp. 23-24)."
+url = "https://arxiv.org/abs/2401.12140"
+file = "arXiv:2401.12140 Section 6.3 Example 6.5 pp. 23-24"
+
+[solutions]
+generic_nonsingular = 258
+count_source = "arXiv:2401.12140 Theorem 5.3 & Example 6.5 (pp. 23-24): deg X_{A,cos} = 129, giving 2 * 129 = 258 torus solutions (129 inverse pairs (v, v^-1))."
+target_endpoints = "258 isolated nonsingular torus solutions (129 pairs: 5 real in v, 64 unit-torus pairs giving 128 real cosine roots u)."
+expected_outcome = "All 258 distinct torus solutions tracked and certified cleanly despite high cleared degree (up to 32)."
+
+[parametrization]
+kind = "explicit"
+description = "14 cosine coefficients (C1_1..C2_6, c01, c02); target_parameters is the exact integer matrix C1 and vector c01 from Example 6.5."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:2401.12140 p. 24 (cleared by 2*v1^9*v2^8). Live HC.jl 2.22.4 (Z_2-symmetric monodromy: 129 orbit reps = 258 solutions; p0->target in 0.08s: 129/129 orbit reps, 5 real in v, 64 unit-torus pairs = 128 real cosine roots u — exact match to Example 6.5). Live Wndr.jl (p0->target on all 258 expanded starts, 0.011s): 258/258 certified distinct regular (10 real in v = 5 pairs), 0 failed."

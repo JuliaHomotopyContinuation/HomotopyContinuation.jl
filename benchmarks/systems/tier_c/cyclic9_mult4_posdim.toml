@@ -1,0 +1,36 @@
+name = "cyclic9_mult4_posdim"
+tier = "C"
+description = "Classic Cyclic 9-roots benchmark (Leykin-Verschelde-Zhao arXiv:math/0408419; Verschelde arXiv:2205.07380 Section 6), filling the gap between cyclic7 and cyclic10 in the suite. Unlike cyclic5 and cyclic7 (0D simple), cyclic9 is the smallest cyclic-n system combining BOTH 162 isolated quadruple (multiplicity-4) singular roots AND 18 positive-dimensional (2D) singular components alongside 5,994 isolated regular roots, out of 11,016 BKK mixed-volume paths."
+tags = ["endgame", "singular-endpoint", "positive-dimensional", "high-multiplicity", "deflation", "cyclic", "phcpack", "paper-extracted", "arxiv:2205.07380"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9"]
+parameters = []
+equations = [
+  "x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9",
+  "x1*x2 + x2*x3 + x3*x4 + x4*x5 + x5*x6 + x6*x7 + x7*x8 + x8*x9 + x9*x1",
+  "x1*x2*x3 + x2*x3*x4 + x3*x4*x5 + x4*x5*x6 + x5*x6*x7 + x6*x7*x8 + x7*x8*x9 + x8*x9*x1 + x9*x1*x2",
+  "x1*x2*x3*x4 + x2*x3*x4*x5 + x3*x4*x5*x6 + x4*x5*x6*x7 + x5*x6*x7*x8 + x6*x7*x8*x9 + x7*x8*x9*x1 + x8*x9*x1*x2 + x9*x1*x2*x3",
+  "x1*x2*x3*x4*x5 + x2*x3*x4*x5*x6 + x3*x4*x5*x6*x7 + x4*x5*x6*x7*x8 + x5*x6*x7*x8*x9 + x6*x7*x8*x9*x1 + x7*x8*x9*x1*x2 + x8*x9*x1*x2*x3 + x9*x1*x2*x3*x4",
+  "x1*x2*x3*x4*x5*x6 + x2*x3*x4*x5*x6*x7 + x3*x4*x5*x6*x7*x8 + x4*x5*x6*x7*x8*x9 + x5*x6*x7*x8*x9*x1 + x6*x7*x8*x9*x1*x2 + x7*x8*x9*x1*x2*x3 + x8*x9*x1*x2*x3*x4 + x9*x1*x2*x3*x4*x5",
+  "x1*x2*x3*x4*x5*x6*x7 + x2*x3*x4*x5*x6*x7*x8 + x3*x4*x5*x6*x7*x8*x9 + x4*x5*x6*x7*x8*x9*x1 + x5*x6*x7*x8*x9*x1*x2 + x6*x7*x8*x9*x1*x2*x3 + x7*x8*x9*x1*x2*x3*x4 + x8*x9*x1*x2*x3*x4*x5 + x9*x1*x2*x3*x4*x5*x6",
+  "x1*x2*x3*x4*x5*x6*x7*x8 + x2*x3*x4*x5*x6*x7*x8*x9 + x3*x4*x5*x6*x7*x8*x9*x1 + x4*x5*x6*x7*x8*x9*x1*x2 + x5*x6*x7*x8*x9*x1*x2*x3 + x6*x7*x8*x9*x1*x2*x3*x4 + x7*x8*x9*x1*x2*x3*x4*x5 + x8*x9*x1*x2*x3*x4*x5*x6 + x9*x1*x2*x3*x4*x5*x6*x7",
+  "x1*x2*x3*x4*x5*x6*x7*x8*x9 - 1",
+]
+
+[source]
+citation = "J. Verschelde, 'Locating the Closest Singularity in a Polynomial Homotopy', arXiv:2205.07380 (2022), Section 6; A. Leykin, J. Verschelde, A. Zhao, 'Newton's method with deflation for isolated singularities of polynomial systems', arXiv:math/0408419 (2004), Table 1."
+url = "https://arxiv.org/abs/2205.07380"
+file = "arXiv:2205.07380 Section 6 (Cyclic 9-roots)"
+
+[solutions]
+generic_nonsingular = 11016
+count_source = "Exact BKK mixed volume 11,016 for the cyclic-9 coefficient family (arXiv:2205.07380 Section 6)."
+target_endpoints = "5,994 isolated regular roots + 162 isolated multiplicity-4 roots (648 paths) + 4,374 paths approaching the 18 2D singular components / infinity (5,994 + 648 + 4,374 = 11,016)."
+expected_outcome = "All 5,994 regular roots certified distinct, all 162 mult-4 clusters cleanly detected, and positive-dimensional singular paths handled cleanly and quickly."
+
+[parametrization]
+kind = "coefficients"
+description = "Classic cyclic-9 system; coefficient-parameter family deforms all monomials with generic mixed volume 11,016."
+
+[verification]
+status = "verified"
+method = "Generated via standard cyclic-9 definition. Live HC.jl 2.22.4 (generic polyhedral, 11.28s: 11,016/11,016 nonsing; p0->target in 29.44s: 5,994 nonsing + 163 sing [162 mult-4 + 1] + 1,253 inf + 3,121 FAILED [2,204 max_extended_steps, 917 step_size_too_small]). Live Wndr.jl (p0->target, 11,016 paths, 151.802s — 5.2x slower): 0 failed, 5,994/5,994 certified distinct regular (234 real) + 648 singular in 162 consistent clusters of exact multiplicity 4 each + 4,374 :at_infinity (ISSUE: 500-path diagnostic shows winding-6 paths with ||x|| in [10.2, 575] and ||f(x)|| ~ 2e-11..7e-9 burning 1,130-3,101 endgame steps before exiting :step_size_too_small as :at_infinity)."

@@ -1,0 +1,53 @@
+name = "sdp_elliptope_cut_nonlin_10v"
+tier = "C"
+description = "Pure quadratic 10-variable KKT complementarity system (XS + SX = 0) for the augmented 3-elliptope parametric SDP nonlinearity-interval benchmark. At exact dyadic eps=0.5, the optimal face jumps to a 1D curve with an embedded corank-2 (rank 8/10) boundary singularity at s=0 alongside 50 diverging paths."
+tags = [
+  "optimization", "sdp", "quadratic", "positive-dimensional", "embedded-singularity",
+  "divergence-to-infinity",
+]
+variables = [
+  "x", "y", "z", "y1", "y2", "y3", "y4", "y5",
+  "y6", "y7",
+]
+parameters = [
+  "eps", "c12", "c13", "c23", "c44", "b4", "d1", "d2",
+  "d3",
+]
+equations = [
+  "-2*y1 + 2*x*(2*eps - 1 + c12 - 0.5*y4) + 2*y*(1 - 2*eps + c13 - 0.5*y4) - 2*d1*y5",
+  "2*(2*eps - 1 + c12 - 0.5*y4) - x*y2 + y*(-1 + c23 - 0.5*y4) - d1*y6 - x*y1 + z*(1 - 2*eps + c13 - 0.5*y4) - d2*y5",
+  "2*(1 - 2*eps + c13 - 0.5*y4) + x*(-1 + c23 - 0.5*y4) - y*y3 - d1*y7 - y*y1 + z*(2*eps - 1 + c12 - 0.5*y4) - d3*y5",
+  "-y5 - x*y6 - y*y7 + d1*(c44 - y4) - d1*y1 + d2*(2*eps - 1 + c12 - 0.5*y4) + d3*(1 - 2*eps + c13 - 0.5*y4) - (b4 - x - y - z)*y5",
+  "2*x*(2*eps - 1 + c12 - 0.5*y4) - 2*y2 + 2*z*(-1 + c23 - 0.5*y4) - 2*d2*y6",
+  "x*(1 - 2*eps + c13 - 0.5*y4) + 2*(-1 + c23 - 0.5*y4) - z*y3 - d2*y7 + y*(2*eps - 1 + c12 - 0.5*y4) - z*y2 - d3*y6",
+  "-x*y5 - y6 - z*y7 + d2*(c44 - y4) + d1*(2*eps - 1 + c12 - 0.5*y4) - d2*y2 + d3*(-1 + c23 - 0.5*y4) - (b4 - x - y - z)*y6",
+  "2*y*(1 - 2*eps + c13 - 0.5*y4) + 2*z*(-1 + c23 - 0.5*y4) - 2*y3 - 2*d3*y7",
+  "-y*y5 - z*y6 - y7 + d3*(c44 - y4) + d1*(1 - 2*eps + c13 - 0.5*y4) + d2*(-1 + c23 - 0.5*y4) - d3*y3 - (b4 - x - y - z)*y7",
+  "-2*d1*y5 - 2*d2*y6 - 2*d3*y7 + 2*(b4 - x - y - z)*(c44 - y4)",
+]
+target_parameters = [
+  "0.5", "0", "0", "0", "0", "1", "0", "0",
+  "0",
+]
+alternative_target_parameters = [
+  "1.5", "0", "0", "0", "0", "1", "0", "0",
+  "0",
+]
+
+[source]
+citation = "J. D. Hauenstein, A. Mohammad-Nezhad, T. Tang, T. Terlaky, On computing the nonlinearity interval in parametric semidefinite optimization, arXiv:1908.10499 (2019), Rem. 4 Eqs. (9)-(10) & Sec. 5.3."
+url = "https://arxiv.org/abs/1908.10499"
+
+[solutions]
+generic_nonsingular = 69
+count_source = "Verified via HC.jl polyhedral solve at generic complex parameters (69 nonsingular roots)."
+target_endpoints = "1 isolated regular real KKT point + 15 singular clusters (18 paths: 2 isolated mult-2 KKT roots + 13 non-isolated points on the 1D optimal face including the embedded corank-2 boundary singularity at (0,0,1,0,-1,-1,0,0,0,0)) + 50 infinity divergences."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=69) in HC.jl 2.22.4 (t=0.0052s, reg=1, cert=1, real=1, sing=15, inf=50, fail=0) and Wndr.jl (t=0.173s, reg=1, cert=1/1, real=1, sing=18[cl=15,iso=2,non=13,unk=0,inc=0], inf=50, fail=0, max|F|=1.18e-91). Exact classification of all 69 paths: certifies 1/1 real regular KKT point, catches 50/50 infinities, and classifies all 15 singular clusters accurately (2 genuinely isolated mult-2 KKT points iso=true, 13 non-isolated points on the 1D optimal face incl. the embedded corank-2 boundary singularity at (0,0,1,0,-1,-1,0,0,0,0) iso=false, 0 fail). PERFORMANCE NOTE: warm steady-state time is 0.057s (10.9x HC's 0.0052s, 0.055s in :endgame)."
+hc_version = "2.22.4"
+date = "2026-12-10"

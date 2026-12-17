@@ -1,0 +1,58 @@
+name = "pv_powerflow_c11_20v"
+tier = "B"
+description = "Lossless PV-bus power flow equations on the 11-bus odd cycle graph C_11 in algebraic (cos, sin) coordinates (20 pure quadratic equations). Exact count 11 * binomial(10,5) = 2,772 roots (378x drop from Bezout 2^20 = 1,048,576) with zero balanced bipartite infinity collisions."
+tags = ["power-flow", "quadratic", "high-dimension", "bezout-deficit"]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "x9", "x10", "y1", "y2", "y3", "y4", "y5", "y6",
+  "y7", "y8", "y9", "y10",
+]
+parameters = [
+  "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8",
+  "b9", "b10", "b11", "P1", "P2", "P3", "P4", "P5",
+  "P6", "P7", "P8", "P9", "P10",
+]
+equations = [
+  "-1 + x1^2 + y1^2",
+  "-P1 - y1*b11 + (x1*y2 - x2*y1)*b1",
+  "-1 + x2^2 + y2^2",
+  "-P2 + (-x1*y2 + x2*y1)*b1 + (x2*y3 - x3*y2)*b2",
+  "-1 + x3^2 + y3^2",
+  "-P3 + (-x2*y3 + x3*y2)*b2 + (x3*y4 - x4*y3)*b3",
+  "-1 + x4^2 + y4^2",
+  "-P4 + (-x3*y4 + x4*y3)*b3 + (x4*y5 - x5*y4)*b4",
+  "-1 + x5^2 + y5^2",
+  "-P5 + (-x4*y5 + x5*y4)*b4 + (x5*y6 - x6*y5)*b5",
+  "-1 + x6^2 + y6^2",
+  "-P6 + (-x5*y6 + x6*y5)*b5 + (x6*y7 - x7*y6)*b6",
+  "-1 + x7^2 + y7^2",
+  "-P7 + (-x6*y7 + x7*y6)*b6 + (x7*y8 - x8*y7)*b7",
+  "-1 + x8^2 + y8^2",
+  "-P8 + (-x7*y8 + x8*y7)*b7 + (x8*y9 - x9*y8)*b8",
+  "-1 + x9^2 + y9^2",
+  "-P9 + (-x8*y9 + x9*y8)*b8 + (x9*y10 - y9*x10)*b9",
+  "-1 + x10^2 + y10^2",
+  "-P10 - y10*b10 + (-x9*y10 + y9*x10)*b9",
+]
+example_parameters = [
+  "0.809", "1.755", "2.273", "2.137", "1.031", "2.246", "1.349", "0.746",
+  "2.328", "0.633", "1.592", "0.535", "-0.298", "-0.276", "0.686", "0.455",
+  "0.08", "-0.001", "-0.672", "-0.226", "-0.464",
+]
+
+[source]
+citation = "J. Lindberg, A. Zachariah, N. Boston, B. Lesieutre, The Distribution of the Number of Real Solutions to the Power Flow Equations, arXiv:2010.03069 (2020), Sec. II.B Eqs. (5)-(6), Sec. III & Table IV."
+url = "https://arxiv.org/abs/2010.03069"
+
+[solutions]
+generic_nonsingular = 2772
+count_source = "Exact cyclic power-flow count for C_11: 11 * binomial(10,5) = 2,772; verified via HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=2772) in HC.jl 2.22.4 (t=0.1544s, reg=2772, cert=2772, real=566, sing=0, inf=0, fail=0) and Wndr.jl (t=0.077s, reg=2772, cert=2772/2772, real=566, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.17e-06). 20-variable pure quadratic odd-cycle C_11 lossless PV-bus power flow system (2,772 roots, 378x Bezout deficit): Wndr.jl is 2.01x faster than HC.jl (0.077s vs 0.154s), certifying ALL 2,772/2,772 roots (566 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

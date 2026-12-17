@@ -1,0 +1,57 @@
+name = "chen_circle_plus_point"
+category = "mixed_dim"
+description = "Minimal nonlinear reduced mixed-dimensional benchmark in C^2: circle x1^2 + x2^2 - 9 = 0 (dim 1, deg 2) plus isolated point (2, 1) (dim 0)."
+tags = ["easy", "reduced", "mixed-dim", "curve", "smoke-test"]
+
+ambient_space = "affine"
+variables = ["x1", "x2"]
+parameters = []
+equations = [
+    "(x1^2 + x2^2 - 9)*(x1 + x2 - 3)",
+    "(x1^2 + x2^2 - 9)*(x1 - x2 - 1)",
+]
+
+[structure]
+n_vars = 2
+n_eqs = 2
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 0
+degrees_by_dim = { "1" = 2, "0" = 1 }
+components_by_dim = { "1" = 1, "0" = 1 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Circle x1^2 + x2^2 - 9 = 0"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated point (2, 1)"
+
+[source]
+citation = "T. Chen, A stratified polyhedral homotopy method for sampling positive-dimensional zero sets of polynomial systems, arXiv:2304.08598 (2025), Example 1.1 & Section 6.1"
+url = "https://arxiv.org/abs/2304.08598"
+original_solver = "libDH"
+section = "Example 1.1, Section 6.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.20
+notes = "Exact match: dim 1 [2], dim 0 [1]."

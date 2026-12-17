@@ -1,0 +1,39 @@
+name = "kss_n10_mult638"
+tier = "C"
+description = "Canonical KSS (n = 10) extreme-multiplicity isolated singular benchmark (Dayton-Zeng 2005, Leykin-Verschelde-Zhao 2006, Cheng-Dou-Wen arXiv:1812.11534 Table 1 p. 27), embedded in a constant-shift family f_i(x) - p_i = 0 where f_i(x) = x_i^2 - 2*x_i + sum_{j=1}^{10} x_j - 9 (note: VDSS/fun.m lines 130-139 inadvertently dropped x6..x10 from the sum, yielding decoupled mult 512; here we use the canonical fully-coupled 10-variable KSS(10) matching Table 1's mult 638). Ten quadratics attaining the full Bezout bound 2^10 = 1,024 finite nonsingular solutions for generic p (0 at infinity). At target_parameters = [0,...,0], exactly 386 paths converge to real integer regular roots and 638 paths collide into the single isolated singular root (1, 1, ..., 1) of extreme multiplicity mu = 638 (corank 9)."
+tags = ["endgame", "singular-endpoint", "high-multiplicity", "deflation", "symmetric", "paper-extracted", "arxiv:1812.11534"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10"]
+parameters = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10"]
+equations = [
+  "x1^2 - x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 - 9 - p1",
+  "x2^2 + x1 - x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 - 9 - p2",
+  "x3^2 + x1 + x2 - x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 - 9 - p3",
+  "x4^2 + x1 + x2 + x3 - x4 + x5 + x6 + x7 + x8 + x9 + x10 - 9 - p4",
+  "x5^2 + x1 + x2 + x3 + x4 - x5 + x6 + x7 + x8 + x9 + x10 - 9 - p5",
+  "x6^2 + x1 + x2 + x3 + x4 + x5 - x6 + x7 + x8 + x9 + x10 - 9 - p6",
+  "x7^2 + x1 + x2 + x3 + x4 + x5 + x6 - x7 + x8 + x9 + x10 - 9 - p7",
+  "x8^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 - x8 + x9 + x10 - 9 - p8",
+  "x9^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 - x9 + x10 - 9 - p9",
+  "x10^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 - x10 - 9 - p10",
+]
+target_parameters = ["0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0"]
+target_solution = ["1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0"]
+
+[source]
+citation = "J. Cheng, X. Dou, J. Wen, 'A New Deflation Method For Verifying the Isolated Singular Zeros of Polynomial Systems', arXiv:1812.11534 (2018), Table 1 (p. 27), citing canonical KSS(10) from Dayton-Zeng (2005) / Leykin-Verschelde-Zhao (2006)."
+url = "https://arxiv.org/abs/1812.11534"
+file = "Table 1 (p. 27, KSS n=10, mult=638)"
+
+[solutions]
+generic_nonsingular = 1024
+count_source = "Leading homogeneous parts are x_i^2 = 0 (no roots at infinity), so generic constant shifts attain the full Bezout bound 2^10 = 1,024."
+target_endpoints = "386 regular real integer solutions (with y_i = x_i - 1 = +/- (2k-10) for k != 5) plus 1 isolated singular solution (1, 1, ..., 1) of extreme multiplicity 638 (386 + 638 = 1,024)."
+expected_outcome = "Accurate detection and clustering of the multiplicity-638 singularity at (1,...,1) plus all remaining regular roots."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family f_i(x) - p_i = 0; generic p has 1,024 nonsingular roots, sending 638 paths into (1,...,1) at p = 0."
+
+[verification]
+status = "verified"
+method = "Canonical fully-coupled KSS(10) matching arXiv:1812.11534 Table 1 (mult 638; VDSS/fun.m lines 130-139 omitted x6..x10 giving mult 512). Live HC.jl 2.22.4 (generic TD: 1,024/1,024 nonsing; p0->0 in 1.88s: 386 nonsing + 49 fragmented singular records at (1,...,1) with mults [587, 3, 3, 1x45] summing to 638, accuracies down to 2.5e-7, 0 failed). Live Wndr.jl (p0->0, 1,024 paths, 5.037s): 386/386 certified distinct real regular + 1 consistent singular cluster at (1,...,1) of mult 629 (windings [2, 3, 5]) + 9 :endgame_failed paths (all 9 reached dist 3e-5..4.5e-5 of (1,...,1) at t=5.68e-15 with winding stuck at 1 and died with :step_size_too_small)."

@@ -1,0 +1,72 @@
+name = "ac_loadflow_pq_ring12_22v"
+tier = "B"
+description = "Full AC PQ-bus algebraic load flow equations on a 12-bus ring network C_12 (22 variables, sparse bilinears, distinct from PV/Kuramoto); exact generic root count 12*2^10 = 12,288 matching BKK and adjacency-polytope bounds (341x Bezout deficit)."
+tags = ["power_systems", "load_flow", "bilinear", "high_root_count", "sparse"]
+variables = [
+  "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8",
+  "v9", "v10", "v11", "u1", "u2", "u3", "u4", "u5",
+  "u6", "u7", "u8", "u9", "u10", "u11",
+]
+parameters = [
+  "Yd1", "Yd2", "Yd3", "Yd4", "Yd5", "Yd6", "Yd7", "Yd8",
+  "Yd9", "Yd10", "Yd11", "Yds1", "Yds2", "Yds3", "Yds4", "Yds5",
+  "Yds6", "Yds7", "Yds8", "Yds9", "Yds10", "Yds11", "Ye1", "Ye2",
+  "Ye3", "Ye4", "Ye5", "Ye6", "Ye7", "Ye8", "Ye9", "Ye10",
+  "Ye11", "Ye12", "Yes1", "Yes2", "Yes3", "Yes4", "Yes5", "Yes6",
+  "Yes7", "Yes8", "Yes9", "Yes10", "Yes11", "Yes12", "S1", "S2",
+  "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10",
+  "S11", "Ss1", "Ss2", "Ss3", "Ss4", "Ss5", "Ss6", "Ss7",
+  "Ss8", "Ss9", "Ss10", "Ss11",
+]
+equations = [
+  "v1*(Yes1*1 + Yds1*u1 + Yes2*u2) - S1",
+  "u1*(Ye1*1 + Yd1*v1 + Ye2*v2) - Ss1",
+  "v2*(Yes2*u1 + Yds2*u2 + Yes3*u3) - S2",
+  "u2*(Ye2*v1 + Yd2*v2 + Ye3*v3) - Ss2",
+  "v3*(Yes3*u2 + Yds3*u3 + Yes4*u4) - S3",
+  "u3*(Ye3*v2 + Yd3*v3 + Ye4*v4) - Ss3",
+  "v4*(Yes4*u3 + Yds4*u4 + Yes5*u5) - S4",
+  "u4*(Ye4*v3 + Yd4*v4 + Ye5*v5) - Ss4",
+  "v5*(Yes5*u4 + Yds5*u5 + Yes6*u6) - S5",
+  "u5*(Ye5*v4 + Yd5*v5 + Ye6*v6) - Ss5",
+  "v6*(Yes6*u5 + Yds6*u6 + Yes7*u7) - S6",
+  "u6*(Ye6*v5 + Yd6*v6 + Ye7*v7) - Ss6",
+  "v7*(Yes7*u6 + Yds7*u7 + Yes8*u8) - S7",
+  "u7*(Ye7*v6 + Yd7*v7 + Ye8*v8) - Ss7",
+  "v8*(Yes8*u7 + Yds8*u8 + Yes9*u9) - S8",
+  "u8*(Ye8*v7 + Yd8*v8 + Ye9*v9) - Ss8",
+  "v9*(Yes9*u8 + Yds9*u9 + Yes10*u10) - S9",
+  "u9*(Ye9*v8 + Yd9*v9 + Ye10*v10) - Ss9",
+  "v10*(Yes10*u9 + Yds10*u10 + Yes11*u11) - S10",
+  "u10*(Ye10*v9 + Yd10*v10 + Ye11*v11) - Ss10",
+  "v11*(Yes11*u10 + Yds11*u11 + Yes12*1) - S11",
+  "u11*(Ye11*v10 + Yd11*v11 + Ye12*1) - Ss11",
+]
+example_parameters = [
+  "-2.149", "-2.2977", "-2.1327", "-2.1562", "-2.4252", "-2.3356", "-2.3997", "-2.3525",
+  "-2.0475", "-2.432", "-2.3223", "-1.9974", "-2.3866", "-2.0696", "-2.0004", "-2.5941",
+  "-2.2628", "-2.2073", "-2.5748", "-1.8605", "-2.6033", "-2.224", "0.8849", "1.1567",
+  "1.1516", "0.8661", "0.8851", "0.9819", "1.0122", "1.0323", "1.018", "0.8331",
+  "1.099", "1.054", "1.0433", "1.1756", "1.1545", "0.7469", "0.6758", "0.935",
+  "0.968", "1.2205", "1.0752", "0.7593", "1.209", "0.9776", "-0.4066", "0.0475",
+  "0.376", "-0.1923", "0.1403", "0.4063", "-0.6525", "0.3369", "0.1975", "-0.35",
+  "-0.3503", "-0.4943", "-0.0316", "0.3308", "-0.2889", "0.0194", "0.6029", "-0.8036",
+  "0.3446", "0.2898", "-0.3412", "-0.0438",
+]
+
+[source]
+citation = "T. Chen, D. Mehta, On the network topology dependent solution count of the algebraic load flow equations, arXiv:1512.04987 (2015), Sec. 2 Eq. (5) & Table 2."
+url = "https://arxiv.org/abs/1512.04987"
+
+[solutions]
+generic_nonsingular = 12288
+count_source = "Table 2 exact BKK/AP count for C_12: 12 * 2^10 = 12,288."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=12288, 8 threads) in HC.jl 2.22.4 (4.376s: reg=12288, cert=12288, real_cert=1848, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.971s, 0.22x HC: reg=12288, cert=12288/12288 [dist=12288, real=1848], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 22-variable PQ-bus AC load flow on 12-bus ring C_12 (12,288 roots): Wndr.jl is 4.51x faster than HC.jl (0.971s vs 4.376s), certifying ALL 12,288/12,288 roots (1,848 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

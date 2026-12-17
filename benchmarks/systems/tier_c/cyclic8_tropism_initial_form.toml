@@ -1,0 +1,36 @@
+name = "cyclic8_tropism_initial_form"
+tier = "C"
+description = "Initial-form tropism system for cyclic-8 with slack variable s (Sec. 7.1 Eq. 28); target g=(0,...,0,1) exhibits simultaneous mixed-dimensional excess components of dimensions 1, 3 (rank 5/8), and 5 (rank 3/8)."
+tags = ["positive_dimensional", "mixed_dimension", "tropisms", "corank_5", "batch15"]
+variables = ["y2", "y3", "y4", "y5", "y6", "y7", "y8", "s"]
+parameters = ["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"]
+equations = [
+  "y3 + y6 + g1*s",
+  "y2*y3 + y5*y6 + y6*y7 + g2*s",
+  "y5*y6*y7 + y6*y7*y8 + g3*s",
+  "y3*y4*y5*y6 + y5*y6*y7*y8 + g4*s",
+  "y2*y3*y4*y5*y6 + y3*y4*y5*y6*y7 + g5*s",
+  "y2*y3*y4*y5*y6*y7 + y3*y4*y5*y6*y7*y8 + y6*y7*y8*y2*y3 + g6*s",
+  "y2*y3*y4*y5*y6*y7*y8 + y5*y6*y7*y8*y2*y3 + g7*s",
+  "y2*y3*y4*y5*y6*y7*y8 - 1 + g8*s",
+]
+target_parameters = ["0", "0", "0", "0", "0", "0", "0", "1"]
+alternative_target_parameters = ["0", "0", "0", "0", "0", "0", "0", "0"]
+
+[source]
+citation = "Jan Verschelde, Polyhedral Methods in Numerical Algebraic Geometry, arXiv:0810.2983v1 (2008), Sec. 7.1 Eqs. (28)-(29)."
+url = "https://arxiv.org/abs/0810.2983"
+
+[solutions]
+generic_nonsingular = 25
+count_source = "Exact mixed volume 25 = 8 (s=0) + 17 (s!=0); verified 25/25 by HC.jl polyhedral solve."
+target_endpoints = "At [0,0,0,0,0,0,0,1]: 0 regular; simultaneous 1D excess curve (rank 7/8), 3D excess linear space (rank 5/8), and 5D excess linear space (rank 3/8) + infinities."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=25) in HC.jl 2.22.4 (warm t=0.0021s, reg=0, real=0, sing=7, inf=18, fail=0) and Wndr.jl (warm t=0.0643s, reg=0, cert=0/0, real=0, sing=15[cl=15,iso=0,non=15,unk=0,inc=0], inf=10, fail=0, max|F|=0.00e+00). 8x8 cyclic-8 tropism initial-form system with simultaneous 1D, 3D, and 5D excess components: Wndr.jl resolves all 25/25 paths (0 fail), correctly classifying all 15 excess endpoints across the mixed-dim components as isolated=false (non=15/15); steady-state 0.019s (8.7x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,48 @@
+name = "ml_dual_rank4_5x5_rational"
+tier = "B"
+description = "Genuine rational primal-dual kernel equations for maximum likelihood estimation on the 5x5 rank-4 determinantal hypersurface det(P)=0 (ML dual to 5x5 rank-2 matrices). Packs 6,776 isolated critical points into just 9 variables with 25 bilinear rational pole denominators 1 + w_i*v_j."
+tags = ["algebraic-statistics", "determinantal", "ml-duality", "rational", "high-root-count"]
+variables = [
+  "v1", "v2", "v3", "v4", "w1", "w2", "w3", "w4",
+  "w5",
+]
+parameters = [
+  "u1_1", "u2_1", "u3_1", "u4_1", "u5_1", "u1_2", "u2_2", "u3_2",
+  "u4_2", "u5_2", "u1_3", "u2_3", "u3_3", "u4_3", "u5_3", "u1_4",
+  "u2_4", "u3_4", "u4_4", "u5_4", "u1_5", "u2_5", "u3_5", "u4_5",
+  "u5_5",
+]
+equations = [
+  "u1_5/(1 + w1) + v1*u1_1/(1 + v1*w1) + v2*u1_2/(1 + v2*w1) + v3*u1_3/(1 + v3*w1) + v4*u1_4/(1 + v4*w1)",
+  "u2_5/(1 + w2) + v1*u2_1/(1 + v1*w2) + v2*u2_2/(1 + v2*w2) + v3*u2_3/(1 + v3*w2) + v4*u2_4/(1 + v4*w2)",
+  "u3_5/(1 + w3) + v1*u3_1/(1 + v1*w3) + v2*u3_2/(1 + v2*w3) + v3*u3_3/(1 + v3*w3) + v4*u3_4/(1 + v4*w3)",
+  "u4_5/(1 + w4) + v1*u4_1/(1 + v1*w4) + v2*u4_2/(1 + v2*w4) + v3*u4_3/(1 + v3*w4) + v4*u4_4/(1 + v4*w4)",
+  "u5_5/(1 + w5) + v1*u5_1/(1 + v1*w5) + v2*u5_2/(1 + v2*w5) + v3*u5_3/(1 + v3*w5) + v4*u5_4/(1 + v4*w5)",
+  "w1*u1_1/(1 + v1*w1) + w2*u2_1/(1 + v1*w2) + w3*u3_1/(1 + v1*w3) + w4*u4_1/(1 + v1*w4) + w5*u5_1/(1 + v1*w5)",
+  "w1*u1_2/(1 + v2*w1) + w2*u2_2/(1 + v2*w2) + w3*u3_2/(1 + v2*w3) + w4*u4_2/(1 + v2*w4) + w5*u5_2/(1 + v2*w5)",
+  "w1*u1_3/(1 + v3*w1) + w2*u2_3/(1 + v3*w2) + w3*u3_3/(1 + v3*w3) + w4*u4_3/(1 + v3*w4) + w5*u5_3/(1 + v3*w5)",
+  "w1*u1_4/(1 + v4*w1) + w2*u2_4/(1 + v4*w2) + w3*u3_4/(1 + v4*w3) + w4*u4_4/(1 + v4*w4) + w5*u5_4/(1 + v4*w5)",
+]
+example_parameters = [
+  "8.273", "9.745", "3.566", "2.96", "1.285", "3.304", "6.327", "7.856",
+  "3.557", "9.042", "5.217", "9.481", "8.197", "2.156", "2.763", "1.265",
+  "7.53", "6.091", "8.816", "2.638", "8.403", "4.337", "1.79", "9.803",
+  "9.125",
+]
+
+[source]
+citation = "J. Draisma & J. Rodriguez, Maximum Likelihood Duality for Determinantal Varieties, Int. Math. Res. Not. (2014), arXiv:1211.3196, Thm. 1, Lem. 5 & Table 1."
+url = "https://arxiv.org/abs/1211.3196"
+
+[solutions]
+generic_nonsingular = 6776
+count_source = "Exact Theorem 1 / Table 1 ML degree of M_4(5x5) and M_2(5x5) = 6,776; verified via HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=6776) in HC.jl 2.22.4 (t=0.4323s, reg=6776, cert=6776, real=4, sing=0, inf=0, fail=0) and Wndr.jl (t=0.135s, reg=6776, cert=6776/6776, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.36e-13). Genuine rational 9x9 primal-dual kernel ML system for 5x5 rank-4 matrices (6,776 roots, 25 rational poles): Wndr.jl is 3.20x faster than HC.jl (0.135s vs 0.432s), certifying ALL 6,776/6,776 roots (4 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

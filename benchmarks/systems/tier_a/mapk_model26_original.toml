@@ -1,0 +1,48 @@
+name = "mapk_model26_original"
+tier = "A"
+description = "Full 11-species quadratic steady-state system for MAPK BioModel 26 (arXiv:1902.04882, Bradford et al. 2019, Section 2 Eqs. (1)-(6)): 8 independent steady-state ODEs (dropping the 3 conservation-redundant ODEs dx1, dx4, dx5) plus 3 linear conservation laws parameterized by (k17, k18, k19), with exact rationalized BioModels-26 rate constants. In Section 9.3.2 (Fig. 7 vs. Maple Fig. 8), Bertini v1.5.1 suffered numerous numerical errors across parameter grids, erroneously reporting 0 or 2 positive steady states instead of 1 or 3. Exact 6-digit reference positive steady states at k19 = 200 (1 positive root) and k19 = 500 (3 positive roots) are printed in Table 1."
+tags = ["chemistry", "reaction-network", "steady-states", "missed-solutions", "paper-extracted", "arxiv:1902.04882"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11"]
+parameters = ["k17", "k18", "k19"]
+equations = [
+  "-16*x2*x4 - 10*x2*x5 + 500*x10 + 5*x6 + 500*x7 + 500*x9",
+  "-9*x3*x5 + 3000*x7 + 200*x8",
+  "2*x1*x4 - 101*x6",
+  "4*x2*x4 - 2000*x7",
+  "45*x3*x5 - 1092*x8",
+  "5*x2*x5 + 46*x8 - 500*x9",
+  "x2*x5 - 150*x10",
+  "11*x1*x5 + 5000*x10 - 860*x11",
+  "-k17 + x5 + x8 + x9 + x10 + x11",
+  "-k18 + x4 + x6 + x7",
+  "-k19 + x1 + x2 + x3 + x6 + x7 + x8 + x9 + x10 + x11",
+]
+example_parameters = ["100.0", "50.0", "200.0"]
+target_parameters = ["100.0", "50.0", "500.0"]
+reference_positive_solutions_k19_500 = [
+  ["17.6392", "6.97675", "367.57", "36.6772", "5.50874", "12.811", "0.511775", "83.4416", "8.06095", "0.25622", "2.73253"],
+  ["122.034", "14.6721", "234.974", "14.5102", "7.16952", "35.064", "0.42579", "69.4223", "7.43877", "0.70128", "15.2681"],
+  ["323.761", "9.49621", "37.1013", "6.72938", "13.6295", "43.1428", "0.127807", "20.8381", "3.21139", "0.862856", "61.4581"],
+]
+
+[source]
+citation = "R. Bradford et al., 'Identifying the Parametric Occurrence of Multiple Steady States for some Biological Networks', arXiv:1902.04882 (2019), Section 2 Eqs. (1)-(6) and Table 1 (p. 13)."
+url = "https://arxiv.org/abs/1902.04882"
+file = "arXiv:1902.04882 Section 2.2 Eq. (6) pp. 8-9"
+
+[solutions]
+generic_nonsingular = 6
+count_source = "6 complex solutions (Table 1 verifies 1 positive real steady state at (100, 50, 200) and 3 positive real steady states at (100, 50, 500)); verified numerically below."
+target_endpoints = "At (k17,k18,k19)=(100,50,500): 3 positive real steady states (Table 1); at (100,50,200): 1 positive real steady state."
+expected_outcome = "All 6 complex solutions including the 3 positive real steady states at (100, 50, 500)."
+
+[parametrization]
+kind = "explicit"
+description = "Three conservation-law total concentration parameters (k17, k18, k19)."
+
+[verification]
+status = "verified"
+method = "All 4 Table 1 steady states verified to residual < 1e-10 (Table 1 rounding). HC.jl 2.22.4: generic polyhedral gives 6 nonsingular (6 paths, 0 inf, 0 failed); parameter homotopy p0 -> (100,100,500) gives 6 real nonsingular roots with exact 3 Table 1 positive steady states (x1 = 17.639, 122.034, 323.761). Wndr.jl (p0 -> target): 6/6 certified regular (6 real), 0 failed (0.31s)."
+hc_version = "2.22.4"
+verified_count = 6
+date = "2026-12-09"

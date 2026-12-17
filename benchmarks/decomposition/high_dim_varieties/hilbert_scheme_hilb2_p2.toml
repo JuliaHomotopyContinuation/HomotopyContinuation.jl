@@ -1,0 +1,92 @@
+name = "hilbert_scheme_hilb2_p2"
+category = "high_dim_varieties"
+description = "Explicit 45-quadric prime ideal I_4 in P^14 defining Hilb^2(P^2) inside Gr(2,6): extremely overdetermined (45 equations for codimension 10), prime, aCM, irreducible 4-fold of degree 21."
+tags = ["reduced", "high-dim", "projective", "overdetermined", "hilbert-scheme", "quadratic", "homogeneous"]
+
+ambient_space = "projective"
+variables = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
+parameters = []
+equations = [
+    "a*j - b*g + c*f",
+    "a*k - b*h + d*f",
+    "a*l - b*i + e*f",
+    "a*m - c*h + d*g",
+    "a*n - c*i + e*g",
+    "a*o - d*i + e*h",
+    "b*m - c*k + d*j",
+    "b*n - c*l + e*j",
+    "b*o - d*l + e*k",
+    "c*o - d*n + e*m",
+    "f*m - g*k + h*j",
+    "f*n - g*l + i*j",
+    "f*o - h*l + i*k",
+    "g*o - h*n + i*m",
+    "j*o - k*n + l*m",
+    "2*d*o - e*n - 2*f*o - 2*h*l + i*i - 2*j*l + 3*k*k",
+    "2*a*i - 2*a*k - 2*b*h + 2*b*j - c*e + d*d + 3*f*f",
+    "c*n - 2*d*m - 2*f*m - 2*g*i - 2*g*k + 3*h*h + j*j",
+    "a*n - 2*b*m - c*k + d*h + d*j - e*g + f*h - f*j",
+    "2*a*o - b*n - c*l + d*i + d*k - e*h + f*i - f*k",
+    "c*o - e*m - f*n - 2*g*l + h*i + h*k - i*j + j*k",
+    "a*d + a*f - b*c",
+    "a*e - b*d + b*f",
+    "g*n - h*m - j*m",
+    "c*m - g*h + g*j",
+    "e*o - i*l + k*l",
+    "i*o + k*o - l*n",
+    "3*a*i + a*k - b*h - 3*b*j - 2*d*f",
+    "2*a*k + b*h - 3*b*j - 3*c*e + 3*d*d - d*f - 6*f*f",
+    "2*a*l + b*i - 3*b*k - e*f",
+    "2*a*m + c*h - d*g - 3*f*g",
+    "a*n + 2*b*m - c*i + c*k + 3*d*h - d*j - 2*e*g - 6*f*h",
+    "2*b*o + d*l - e*k - 3*f*l",
+    "2*a*o + 3*b*n + d*i + 3*d*k - e*h - 3*e*j - 6*f*i - 6*f*k",
+    "2*b*m - 3*c*i + c*k + 6*d*h - d*j - 3*e*g - 6*f*h + 3*f*j",
+    "b*n - c*l + 3*d*k - 2*e*j - 3*f*i",
+    "3*c*n - 9*d*m + 5*f*m + 12*g*i - 2*g*k - 6*h*h - 7*h*j + 3*j*j",
+    "c*o + 2*d*n + e*m - 3*h*i + 3*j*k",
+    "3*d*m - f*m - 3*g*i + g*k + 2*h*j",
+    "2*d*o + e*n - h*l - i*i - i*k + j*l + 2*k*k",
+    "3*d*n + 3*e*m - f*n - 2*g*l - 6*h*i + 6*h*k - i*j + 3*j*k",
+    "3*e*n - 2*f*o - h*l - 3*i*i + i*k - 3*j*l + 6*k*k",
+    "2*g*o + h*n - i*m - 3*k*m",
+    "3*h*o + j*o - k*n - 2*l*m",
+    "3*a*h - a*j - 2*b*g - c*f",
+]
+
+[structure]
+n_vars = 15
+n_eqs = 45
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 4
+min_dim = 4
+degree_convention = "projective"
+degrees_by_dim = { "4" = 21 }
+components_by_dim = { "4" = 1 }
+
+[[components]]
+dim = 4
+degree = 21
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible smooth 4-fold Hilb^2(P^2) in P^14 of degree 21"
+
+[source]
+citation = "J. D. Hauenstein, L. Manivel, B. Szendroi, On the Equations Defining Some Hilbert Schemes, Exp. Math. (2021), arXiv:2103.16363, Proposition 1.2 & Appendix"
+url = "https://arxiv.org/abs/2103.16363"
+original_solver = "Bertini/Macaulay2"
+section = "Proposition 1.2 & Appendix"
+
+[verification]
+status = "verified"
+method = "Randomized codim-10 homogeneous slice (1024 paths -> 21 nonsing pts) + rank(J_45x15)=10"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 122.78
+notes = "HC.jl 2.22.4 nid FAILS (returns empty [] after 122.8s) because I_4 starts with I_5 whose singular locus is Y_4 = Hilb^2(P^2) and HC.jl disables sorted=:randomized on homogeneous systems. Verified independently via 10-eq randomized homogeneous slice (21 nonsingular pts, ||F||=2.6e-16, sv[10:11]=[1.05, 5.5e-16])."

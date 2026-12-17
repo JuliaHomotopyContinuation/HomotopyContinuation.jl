@@ -1,0 +1,49 @@
+name = "bisi_birational_pullback_curve_n2"
+category = "surfaces_curves"
+description = "Pullback of a generic line in C^4 under the second iterate F^2 of the Bisi-Hauenstein-Truong birational map: irreducible space curve of degree d_2^(3) = 7."
+tags = ["medium", "reduced", "curve", "complex-dynamics", "birational-map", "degree-drop"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "2*(-x4) - 3*(x3 - x1*x2*x4) + 5*(x2 - x2*x4^2) - 7*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) + 11",
+    "3*(-x4) + 5*(x3 - x1*x2*x4) - 7*(x2 - x2*x4^2) + 2*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) - 13",
+    "-5*(-x4) + 2*(x3 - x1*x2*x4) + 3*(x2 - x2*x4^2) + 11*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) + 7",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 3
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 7 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 7
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible curve F^{-2}(line) of degree d_2^(3) = 7 in C^4"
+
+[source]
+citation = "C. Bisi, J. D. Hauenstein, T. T. Truong, Some interesting birational morphisms of smooth affine quadric 3-folds, arXiv:2208.14327 (2024), Section 3"
+url = "https://arxiv.org/abs/2208.14327"
+original_solver = "Bertini"
+section = "Section 3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 3.74
+notes = "Exact match: dim 1 [7]."

@@ -1,0 +1,34 @@
+name = "cubic_surface_umbilics_salmon84_rev"
+tier = "C"
+description = "Algebraic umbilic-point system for a smooth cubic surface in 3-space (Salmon's 84 umbilics, Theorem 1.2). Specializing to the surface of revolution (a=-1, b=-1, e=0) collapses all 84 umbilics into a real non-reduced corank-2 (rank 5/7) 1D umbilic circle, an isolated corank-2 singular apex, and 30 paths diverging to infinity."
+tags = ["differential-geometry", "umbilics", "non-reduced", "positive-dimensional", "corank-2"]
+variables = ["x1", "x2", "x3", "y1", "v1", "v2", "v3"]
+parameters = ["a", "b", "e1", "e2", "e3", "e4", "e5"]
+equations = [
+  "x3 - x1^2 - x2^2 + a*(x1^2 + x2^2)*x3 + b*x3^3 + e1*x1^3 + e2*x2^3 + e3*x1*x2*x3 + e4*x1*x3^2 + e5*x2^2",
+  "-2 + 2*a*x3 + 6*e1*x1 - y1 - 2*v1*(-2*x1 + 2*a*x1*x3 + 3*e1*x1^2 + e3*x2*x3 + e4*x3^2)",
+  "-2 + 2*a*x3 + 6*e2*x2 + 2*e5 - y1 - 2*v2*(-2*x2 + 2*a*x2*x3 + 3*e2*x2^2 + e3*x1*x3 + 2*e5*x2)",
+  "6*b*x3 + 2*e4*x1 - y1 - 2*v3*(1 + a*(x1^2 + x2^2) + 3*b*x3^2 + e3*x1*x2 + 2*e4*x1*x3)",
+  "e3*x3 - v1*(-2*x2 + 2*a*x2*x3 + 3*e2*x2^2 + e3*x1*x3 + 2*e5*x2) - v2*(-2*x1 + 2*a*x1*x3 + 3*e1*x1^2 + e3*x2*x3 + e4*x3^2)",
+  "2*a*x1 + e3*x2 + 2*e4*x3 - v1*(1 + a*(x1^2 + x2^2) + 3*b*x3^2 + e3*x1*x2 + 2*e4*x1*x3) - v3*(-2*x1 + 2*a*x1*x3 + 3*e1*x1^2 + e3*x2*x3 + e4*x3^2)",
+  "2*a*x2 + e3*x1 - v2*(1 + a*(x1^2 + x2^2) + 3*b*x3^2 + e3*x1*x2 + 2*e4*x1*x3) - v3*(-2*x2 + 2*a*x2*x3 + 3*e2*x2^2 + e3*x1*x3 + 2*e5*x2)",
+]
+target_parameters = ["-1", "-1", "0", "0", "0", "0", "0"]
+
+[source]
+citation = "P. Breiding, K. Ranestad, M. Weinstein, Critical Curvature of Algebraic Surfaces in Three-Space, arXiv:2206.09130 (2022), Thm. 1.2 & Sec. 2.1 Eq. (3)."
+url = "https://arxiv.org/abs/2206.09130"
+
+[solutions]
+generic_nonsingular = 84
+count_source = "Exact Theorem 1.2 Salmon count 10*3^3 - 28*3^2 + 22*3 = 84; verified via HC.jl polyhedral solve."
+target_endpoints = "0 regular roots; 54 paths collapsing onto real/complex non-reduced corank-2 (rank 5/7) 1D umbilic circles and corank-2 apex + 30 paths diverging to infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=84) in HC.jl 2.22.4 (t=0.0049s, reg=0, cert=0, real=0, sing=54, inf=30, fail=0) and Wndr.jl (t=0.0423s, reg=0, cert=0/0, real=0, sing=54[cl=54,iso=0,non=54,unk=0,inc=0], inf=30, fail=0, max|F|=0.00e+00). Exact match: catches all 30/30 infinities and classifies all 54/54 singular paths on the non-reduced corank-2 (rank 5/7) 1D umbilic circles as isolated=false (noniso=54/54, 0 fail); warm time 0.024s (4.9x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

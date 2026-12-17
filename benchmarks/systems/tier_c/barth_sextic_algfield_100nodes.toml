@@ -1,0 +1,35 @@
+name = "barth_sextic_algfield_100nodes"
+tier = "C"
+description = "Polar-variety singularity system for the Barth sextic surface encoded exactly over the algebraic number field Q(phi) via r^2 - r - 1 = 0 in (x, y, z, r) (Chen, Wu & Feng 2019, Example 5.6, Fig. 16). Floating-point approximation of the golden ratio phi = (1+sqrt(5))/2 destroys all 50 exact nodes and causes curve jumping; lifting to R^4 preserves exact singularities at target [0, 0, 0, 0]. All 240 generic complex paths remain finite and split cleanly into 100 simultaneous isolated multiplicity-2 ordinary double points (50 real on r = phi + 50 real Galois conjugates on r = phi_bar, rank 3/4) plus 40 regular polar points."
+tags = [
+  "algebraic-surfaces", "barth-sextic", "algebraic-number-field", "many-singularities",
+  "multiplicity-2", "singular", "parameter-homotopy", "paper-extracted",
+  "arxiv:1912.07507",
+]
+variables = ["x", "y", "z", "r"]
+parameters = ["c0", "c1", "c2", "p"]
+equations = [
+  "4*(r^2*x^2 - y^2)*(r^2*y^2 - z^2)*(r^2*z^2 - x^2) - (1 + 2*r)*(x^2 + y^2 + z^2 - 1)^2 - c0",
+  "(4*((-2*y)*(r^2*y^2 - z^2)*(r^2*z^2 - x^2) + (r^2*x^2 - y^2)*(2*r^2*y)*(r^2*z^2 - x^2)) - 4*(1 + 2*r)*y*(x^2 + y^2 + z^2 - 1)) - 2*(4*(2*r^2*x*(r^2*y^2 - z^2)*(r^2*z^2 - x^2) + (r^2*x^2 - y^2)*(r^2*y^2 - z^2)*(-2*x)) - 4*(1 + 2*r)*x*(x^2 + y^2 + z^2 - 1)) - c1",
+  "(4*((r^2*x^2 - y^2)*(-2*z)*(r^2*z^2 - x^2) + (r^2*x^2 - y^2)*(r^2*y^2 - z^2)*(2*r^2*z)) - 4*(1 + 2*r)*z*(x^2 + y^2 + z^2 - 1)) - 3*(4*(2*r^2*x*(r^2*y^2 - z^2)*(r^2*z^2 - x^2) + (r^2*x^2 - y^2)*(r^2*y^2 - z^2)*(-2*x)) - 4*(1 + 2*r)*x*(x^2 + y^2 + z^2 - 1)) - c2",
+  "r^2 - r - 1 - p",
+]
+target_parameters = ["0", "0", "0", "0"]
+
+[source]
+citation = "Chen, Wu, Feng (2019), Visualizing Planar and Space Implicit Real Algebraic Curves with Singularities, arXiv:1912.07507, Ex. 5.6 & Fig. 16"
+url = "https://arxiv.org/abs/1912.07507"
+
+[solutions]
+generic_nonsingular = 240
+count_source = "Exact generic root count 2 * (6*5*5 - 30) = 240; verified by HC.jl polyhedral homotopy."
+target_endpoints = "40 regular + 200 singular paths collapsing 2-to-1 into exactly 100 isolated real mult-2 nodes (rank 3/4, 50 on r=phi and 50 on r=phi_bar; 0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=240, 8 threads) in HC.jl 2.22.4 (0.005s: reg=40, cert=40, real_cert=12, sing=200, inf=0, fail=0) and Wndr.jl b875215 (0.052s, 11.14x HC: reg=40, cert=40/40 [dist=40, real=12], sing=200 [clusters=100, iso=100, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 40/40 regular polar points (12 real) and resolves ALL 100/100 simultaneous isolated mult-2 nodes [2 => 100] (50 on r=phi + 50 on r=phi_bar, iso=100/100, consistent=true, 0 fail) in 0.052s."
+hc_version = "2.22.4"
+date = "2026-12-09"

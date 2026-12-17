@@ -1,0 +1,32 @@
+name = "log_voronoi_2binom_ml"
+tier = "A"
+description = "Maximum-likelihood score equations for the 3-dimensional mixture of two binomial distributions B(5, b2) and B(5, b3) with mixing weight b1 (second secant variety of the degree-5 rational normal curve in Delta_5). Genuine rational system with exact ML degree 39 doubled to 78 complex roots by Z_2 coin-swap symmetry."
+tags = [
+  "algebraic_statistics", "mixture_model", "log_voronoi", "ml_degree", "rational",
+  "small",
+]
+variables = ["b1", "b2", "b3"]
+parameters = ["u1", "u2", "u3", "u4", "u5", "u6"]
+equations = [
+  "(b2*(1 - b2)^4 - b3*(1 - b3)^4)*u2/(b2*b1*(1 - b2)^4 + b3*(1 - b1)*(1 - b3)^4) + (b2^2*(1 - b2)^3 - b3^2*(1 - b3)^3)*u3/(b2^2*b1*(1 - b2)^3 + b3^2*(1 - b1)*(1 - b3)^3) + (b2^3*(1 - b2)^2 - b3^3*(1 - b3)^2)*u4/(b2^3*b1*(1 - b2)^2 + b3^3*(1 - b1)*(1 - b3)^2) + (b2^4*(1 - b2) - b3^4*(1 - b3))*u5/(b2^4*b1*(1 - b2) + b3^4*(1 - b1)*(1 - b3)) + (b2^5 - b3^5)*u6/(b2^5*b1 + b3^5*(1 - b1)) + ((1 - b2)^5 - (1 - b3)^5)*u1/(b1*(1 - b2)^5 + (1 - b1)*(1 - b3)^5)",
+  "u2*(b1*(1 - b2)^4 - 4*b2*b1*(1 - b2)^3)/(b2*b1*(1 - b2)^4 + b3*(1 - b1)*(1 - b3)^4) + u5*(-b2^4*b1 + 4*b2^3*b1*(1 - b2))/(b2^4*b1*(1 - b2) + b3^4*(1 - b1)*(1 - b3)) + (2*b2*b1*(1 - b2)^3 - 3*b2^2*b1*(1 - b2)^2)*u3/(b2^2*b1*(1 - b2)^3 + b3^2*(1 - b1)*(1 - b3)^3) + (3*b2^2*b1*(1 - b2)^2 - 2*b2^3*b1*(1 - b2))*u4/(b2^3*b1*(1 - b2)^2 + b3^3*(1 - b1)*(1 - b3)^2) - 5*u1*b1*(1 - b2)^4/(b1*(1 - b2)^5 + (1 - b1)*(1 - b3)^5) + 5*u6*b2^4*b1/(b2^5*b1 + b3^5*(1 - b1))",
+  "u2*((1 - b1)*(1 - b3)^4 - 4*b3*(1 - b1)*(1 - b3)^3)/(b2*b1*(1 - b2)^4 + b3*(1 - b1)*(1 - b3)^4) + u4*(3*b3^2*(1 - b1)*(1 - b3)^2 - 2*b3^3*(1 - b1)*(1 - b3))/(b2^3*b1*(1 - b2)^2 + b3^3*(1 - b1)*(1 - b3)^2) + u5*(-b3^4*(1 - b1) + 4*b3^3*(1 - b1)*(1 - b3))/(b2^4*b1*(1 - b2) + b3^4*(1 - b1)*(1 - b3)) + (2*b3*(1 - b1)*(1 - b3)^3 - 3*b3^2*(1 - b1)*(1 - b3)^2)*u3/(b2^2*b1*(1 - b2)^3 + b3^2*(1 - b1)*(1 - b3)^3) - 5*u1*(1 - b1)*(1 - b3)^4/(b1*(1 - b2)^5 + (1 - b1)*(1 - b3)^5) + 5*u6*b3^4*(1 - b1)/(b2^5*b1 + b3^5*(1 - b1))",
+]
+example_parameters = ["0.071", "0.193", "0.311", "0.257", "0.129", "0.039"]
+
+[source]
+citation = "Y. Alexandr and A. Heaton, Logarithmic Voronoi Cells, arXiv:2006.09431 (2020), Sec. 4 Thm. 13 & Ex. 16"
+url = "https://arxiv.org/abs/2006.09431"
+
+[solutions]
+generic_nonsingular = 78
+count_source = "Exact ML degree 39 * 2 (Z_2 swap symmetry) = 78 (Sec. 4 Ex. 16, verified by monodromy)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=78, 8 threads) in HC.jl 2.22.4 (0.008s: reg=78, cert=78, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.010s, 1.31x HC: reg=78, cert=78/78 [dist=78, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 3x3 2-binomial mixture ML system (Z_2 swap symmetry): certifies all 78/78 roots (6 real, 0 fail) in 0.010s (1.31x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

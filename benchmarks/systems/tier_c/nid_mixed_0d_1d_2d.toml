@@ -1,0 +1,34 @@
+name = "nid_mixed_0d_1d_2d"
+tier = "C"
+description = "Official 10,000-run Numerical Irreducible Decomposition (NID) stress test from Breiding (2026, Example 1.1 Eq. (1.2) & Sec. 5.5). Three factored equations (deg 8, 8, 4; Bezout 256) with additive parameters (a1, a2, a3) have exact generic count 36 (0 at infinity). Tracking (a1, a2, a3) -> (0, 0, 0) collapses the 36 paths simultaneously across 11 irreducible components spanning ALL three dimensions: 8 regular isolated 0D points {3,5}^3 + 8+8 singular paths on two 1D degree-4 curves V(q, z-3), V(q, z-5) + 12 singular paths on the 2D degree-2 quadric surface V(p)."
+tags = [
+  "positive-dimensional", "mixed-dimension", "0d-1d-2d", "nid",
+  "excess-intersection", "singular", "parameter-homotopy", "paper-extracted",
+  "arxiv:2608.01966",
+]
+variables = ["x", "y", "z"]
+parameters = ["a1", "a2", "a3"]
+equations = [
+  "(x*y - x^2 - z + 1)*(x^4 + x^2 - y - 1)*(x - 3)*(x - 5) + a1",
+  "(x*y - x^2 - z + 1)*(x^4 + x^2 - y - 1)*(y - 3)*(y - 5) + a2",
+  "(x*y - x^2 - z + 1)*(z - 3)*(z - 5) + a3",
+]
+target_parameters = ["0.0", "0.0", "0.0"]
+
+[source]
+citation = "Breiding (2026), Numerical Irreducible Decomposition in Julia, arXiv:2608.01966, Ex. 1.1 Eq. (1.2) & Sec. 5.5"
+url = "https://arxiv.org/abs/2608.01966"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact generic count 36 = 8(0D) + 8(1D) + 8(1D) + 12(2D) (verified in 256-bit BigFloat and HC.jl)."
+target_endpoints = "8 isolated regular 0D points {3,5}^3 + 16 singular paths on two 1D deg-4 curves + 12 singular paths on a 2D deg-2 surface (0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.001s: reg=8, cert=8, real_cert=8, sing=28, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.002s, 1.14x HC: reg=8, cert=8/8 [dist=8, real=8], sing=28 [clusters=28, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 8/8 certified 0D regular roots + 28 consistent singular endpoints (16 on two 1D deg-4 curves + 12 on 2D quadric surface), 0 fail."
+hc_version = "2.22.4"
+date = "2026-12-09"

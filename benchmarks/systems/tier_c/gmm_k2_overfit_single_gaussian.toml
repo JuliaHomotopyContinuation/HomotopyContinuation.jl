@@ -1,0 +1,36 @@
+name = "gmm_k2_overfit_single_gaussian"
+tier = "C"
+description = "Pearson's method-of-moments polynomial system for a 2-component 1D Gaussian mixture evaluated at exact single standard-normal moments N(0,1) = (1,0,1,0,3,0). Textbook overfitted-mixture Fisher singularity: all 18 generic roots collapse (0 regular, 0 infinity) across three intersecting positive-dimensional excess components (10 paths on a non-reduced corank-3 1D line with winding-6 Puiseux points + 4 + 4 paths on two symmetric corank-2 2D planes)."
+tags = [
+  "algebraic_statistics", "mixture_model", "mixed_dim_excess", "non_reduced", "high_corank",
+  "high_winding", "small",
+]
+variables = ["l1", "l2", "u1", "u2", "s1", "s2"]
+parameters = ["m0", "m1", "m2", "m3", "m4", "m5"]
+equations = [
+  "l1 + l2 - m0",
+  "l1*u1 + l2*u2 - m1",
+  "l1*(u1^2 + s1) + l2*(u2^2 + s2) - m2",
+  "l1*(u1^3 + 3*u1*s1) + l2*(u2^3 + 3*u2*s2) - m3",
+  "l1*(u1^4 + 6*u1^2*s1 + 3*s1^2) + l2*(u2^4 + 6*u2^2*s2 + 3*s2^2) - m4",
+  "l1*(u1^5 + 10*u1^3*s1 + 15*u1*s1^2) + l2*(u2^5 + 10*u2^3*s2 + 15*u2*s2^2) - m5",
+]
+target_parameters = ["1", "0", "1", "0", "3", "0"]
+
+[source]
+citation = "C. Amendola, J. Lindberg, and J. I. Rodriguez, Solving Parameterized Polynomial Systems with Decomposable Projections, arXiv:1612.08807 (2016), Sec. 4.1 Eq. (4.1)"
+url = "https://arxiv.org/abs/1612.08807"
+
+[solutions]
+generic_nonsingular = 18
+count_source = "Exact generic root count 18 (= 2 * 9 by swap symmetry, verified by polyhedral solve)"
+target_endpoints = "0 regular, 0 infinity; 10 on non-reduced corank-3 1D line (incl. winding-6 points) + 4 on 2D plane (l1=0) + 4 on 2D plane (l2=0) (18 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=18, 8 threads) in HC.jl 2.22.4 (0.006s: reg=0, cert=0, real_cert=0, sing=9, inf=0, fail=9) and Wndr.jl e54dc52+dirty (0.021s, 3.24x HC: reg=0, cert=0/0 [dist=0, real=0], sing=18 [clusters=10, iso=0, noniso=10, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 9/18 paths): Wndr.jl resolves ALL 18/18 paths across the non-reduced corank-3 1D line and two 2D planes ([1 => 8, 5 => 2]) with noniso=10/10, 0 fail in 0.021s."
+hc_version = "2.22.4"
+date = "2026-12-10"

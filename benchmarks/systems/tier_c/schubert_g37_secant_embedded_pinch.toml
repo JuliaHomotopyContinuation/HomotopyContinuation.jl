@@ -1,0 +1,41 @@
+name = "schubert_g37_secant_embedded_pinch"
+tier = "C"
+description = "Secant-conjecture Schubert problem (3,1)^2 * box^4 = 12 on G(3,7) in elementary-symmetric secant parameters (4 trilinear equations): specializing to 4 overlapping secant flags sharing {1,-1} produces 5 regular real roots (2 near-curve with sv_min/sv_max ~ 2e-5) + 7 paths collapsing onto a 1D excess Schubert curve."
+tags = ["schubert_calculus", "positive_dimensional", "embedded_singularity", "corank_2"]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = [
+  "e11", "e12", "e13", "e14", "e21", "e22", "e23", "e24",
+  "e31", "e32", "e33", "e34", "e41", "e42", "e43", "e44",
+]
+equations = [
+  "(e14 - e13*x1)*((-e13 + e12*x2 - e11*x3)*(-e11 + x4) - (e14 - e13*x2 + e12*x3)) - (e12 - e11*x2 + x3)*(e14*x1)*(-e11 + x4)",
+  "(e24 - e23*x1)*((-e23 + e22*x2 - e21*x3)*(-e21 + x4) - (e24 - e23*x2 + e22*x3)) - (e22 - e21*x2 + x3)*(e24*x1)*(-e21 + x4)",
+  "(e34 - e33*x1)*((-e33 + e32*x2 - e31*x3)*(-e31 + x4) - (e34 - e33*x2 + e32*x3)) - (e32 - e31*x2 + x3)*(e34*x1)*(-e31 + x4)",
+  "(e44 - e43*x1)*((-e43 + e42*x2 - e41*x3)*(-e41 + x4) - (e44 - e43*x2 + e42*x3)) - (e42 - e41*x2 + x3)*(e44*x1)*(-e41 + x4)",
+]
+example_parameters = [
+  "10", "35", "50", "24", "26", "251", "1066", "1680",
+  "42", "659", "4578", "11880", "58", "1259", "12118", "43680",
+]
+target_parameters = [
+  "5", "5", "-5", "-6", "9", "19", "-9", "-20",
+  "13", "41", "-13", "-42", "8", "11", "-8", "-12",
+]
+
+[source]
+citation = "L. D. Garcia-Puente, N. Hein, C. Hillar, A. Martin del Campo, J. Ruffo, F. Sottile, Z. Teitler, The Secant Conjecture in the Real Schubert Calculus, arXiv:1010.0665 (2010/2012), Sec. 6.1-6.2 & Table 4."
+url = "https://arxiv.org/abs/1010.0665"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact Schubert intersection number (3,1)^2 * box^4 = 12 on G(3,7) (Table 4)."
+target_endpoints = "5 regular real roots (2 near-curve with sv_min/sv_max = 1.7e-5, 3.9e-5) + 7 on 1D excess Schubert curve (rk 3); 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.003s: reg=5, cert=5, real_cert=5, sing=7, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 0.52x HC: reg=5, cert=5/5 [dist=5, real=5], sing=7 [clusters=7, iso=0, noniso=7, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl is 1.91x faster than HC.jl (0.0015s vs 0.0028s), certifying all 5/5 real regular roots (including 2 near-curve roots with sv_min/sv_max = 1.7e-5, 3.9e-5) and classifying all 7/7 paths on the 1D excess Schubert curve as isolated=false (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

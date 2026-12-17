@@ -1,0 +1,33 @@
+name = "schnakenberg_double_turing_mult5"
+tier = "C"
+description = "Discretized 1D Schnakenberg reaction-diffusion PDE (n=2 Neumann grid) at exact dyadic codimension-2 double-Turing bifurcation (a=1/16, b=15/16, eta=32, d=8): 14 isolated regular roots + 1 isolated corank-2 multiplicity-5 mode-interaction singularity (Hilbert [1,2,1,1])."
+tags = ["bifurcation", "reaction_diffusion", "corank_2", "singularity"]
+variables = ["u1", "u2", "u3", "v1", "v2", "v3"]
+parameters = ["a", "b", "eta", "d"]
+equations = [
+  "4*(2*u2 - 2*u1) + eta*(a - u1 + u1^2*v1)",
+  "4*(u1 - 2*u2 + u3) + eta*(a - u2 + u2^2*v2)",
+  "4*(2*u2 - 2*u3) + eta*(a - u3 + u3^2*v3)",
+  "4*d*(2*v2 - 2*v1) + eta*(b - u1^2*v1)",
+  "4*d*(v1 - 2*v2 + v3) + eta*(b - u2^2*v2)",
+  "4*d*(2*v2 - 2*v3) + eta*(b - u3^2*v3)",
+]
+target_parameters = ["0.0625", "0.9375", "32", "8"]
+
+[source]
+citation = "W. Hao, C. Zheng, An adaptive homotopy method for computing bifurcations of nonlinear parametric systems, arXiv:2104.05667 (2021), Example 3 Eq. (28) (n=2)."
+url = "https://arxiv.org/abs/2104.05667"
+
+[solutions]
+generic_nonsingular = 19
+count_source = "Exact univariate resultant degree = 19 (0 at infinity)."
+target_endpoints = "14 isolated regular roots + 1 isolated corank-2 (rank 4/6) multiplicity-5 double-Turing bifurcation at (1,1,1,0.9375,0.9375,0.9375), 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=19, 8 threads) in HC.jl 2.22.4 (0.002s: reg=14, cert=14, real_cert=2, sing=5, inf=0, fail=0) and Wndr.jl b875215 (0.023s, 10.16x HC: reg=14, cert=14/14 [dist=14, real=2], sing=5 [clusters=1, iso=0, noniso=1, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 14/14 regular roots (2 real) and clusters all 5/5 singular paths onto the exact isolated 0D corank-2 mult-5 Turing point (1,1,1,15/16,15/16,15/16) (dist=4.79e-14, windings=[1,1,1,2,2], consistent=true, 0 fail). ISSUE: _solve_torn (tearing=:auto) falsely marks this proven isolated 0D cluster as isolated=false; with tearing=:none (or direct deflate_singular! on the full 6x6 system), 1-stage LVZ deflation immediately converges with coranks=[2], residual=4.77e-18, isolated=true."
+hc_version = "2.22.4"
+date = "2026-12-09"

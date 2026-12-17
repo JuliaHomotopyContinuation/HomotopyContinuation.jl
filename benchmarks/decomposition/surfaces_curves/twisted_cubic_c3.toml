@@ -1,0 +1,48 @@
+name = "twisted_cubic_c3"
+category = "surfaces_curves"
+description = "Classic affine twisted cubic curve (t, t^2, t^3) in C^3 as a complete intersection of two quadrics (dim 1, deg 3)."
+tags = ["easy", "reduced", "curve", "smooth", "complete-intersection", "smoke-test"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "x*y - z",
+    "x^2 - y",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 3 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Twisted cubic curve (t, t^2, t^3) in C^3"
+
+[source]
+citation = "J. Otto, A. Forbes, J. Verschelde, Solving Polynomial Systems with phcpy, arXiv:1907.00096 (2019), Section 3.3"
+url = "https://arxiv.org/abs/1907.00096"
+original_solver = "PHCpack"
+section = "Section 3.3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.00
+notes = "Exact match: dim 1 [3]."

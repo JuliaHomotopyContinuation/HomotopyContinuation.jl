@@ -1,0 +1,33 @@
+name = "quantum_xx_chain_4qubit_id"
+tier = "A"
+description = "Closed 4-qubit XX spin-chain Hamiltonian identification from single-end local observable transfer-function coefficients. Exact Z_2^3 coupling sign-flip symmetry (order 8) yields 160 = 20 * 8 roots (31.5x drop from Bezout bound 7! = 5,040)."
+tags = ["quantum-physics", "system-identification", "symmetry", "bezout-deficit"]
+variables = ["w1", "w2", "w3", "w4", "d1", "d2", "d3"]
+parameters = ["q6", "p6", "q4", "p4", "q2", "p2", "q0"]
+equations = [
+  "-q6 + w1",
+  "-p6 + 2*d1^2 + 2*d2^2 + 2*d3^2 + w1^2 + w2^2 + w3^2 + w4^2",
+  "-q4 + 2*w1*d2^2 + 2*w1*d3^2 + w1*w2^2 + w1*w3^2 + w1*w4^2 - w2*d1^2",
+  "-p4 + 2*d1^2*d2^2 + 4*d1^2*d3^2 + 2*d3^2*d2^2 + 2*w1^2*d2^2 + 2*w1^2*d3^2 + w1^2*w2^2 + w1^2*w3^2 + w1^2*w4^2 + 2*w2^2*d3^2 + w2^2*w3^2 + w2^2*w4^2 + 2*w3^2*d1^2 + w3^2*w4^2 + 2*w4^2*d1^2 + 2*w4^2*d2^2 - 2*w1*w2*d1^2 - 2*w2*w3*d2^2 - 2*w3*w4*d3^2 + d1^4 + d2^4 + d3^4",
+  "-q2 + w1*d2^4 + w1*d3^4 + 2*w1*d3^2*d2^2 + 2*w1*w2^2*d3^2 + w1*w2^2*w3^2 + w1*w2^2*w4^2 + w1*w3^2*w4^2 + 2*w1*w4^2*d2^2 - 2*w2*d1^2*d3^2 - w2*w3^2*d1^2 - w2*w4^2*d1^2 + w3*d1^2*d2^2 - 2*w1*w2*w3*d2^2 - 2*w1*w3*w4*d3^2",
+  "-p2 + 2*d1^2*d3^4 + 2*d1^4*d3^2 + w1^2*d2^4 + w1^2*d3^4 + w2^2*d3^4 + w3^2*d1^4 + w4^2*d1^4 + w4^2*d2^4 + 2*d1^2*d3^2*d2^2 + 2*w1^2*d3^2*d2^2 + 2*w1^2*w2^2*d3^2 + w1^2*w2^2*w3^2 + w1^2*w2^2*w4^2 + w1^2*w3^2*w4^2 + 2*w1^2*w4^2*d2^2 + w2^2*w3^2*w4^2 + 2*w3^2*w4^2*d1^2 + 2*w4^2*d1^2*d2^2 - 4*w1*w2*d1^2*d3^2 - 2*w1*w2*w3^2*d1^2 - 2*w1*w2*w4^2*d1^2 + 2*w1*w3*d1^2*d2^2 - 2*w1^2*w2*w3*d2^2 - 2*w1^2*w3*w4*d3^2 - 2*w2*w3*w4^2*d2^2 + 2*w2*w4*d3^2*d2^2 - 2*w2^2*w3*w4*d3^2 - 4*w3*w4*d1^2*d3^2",
+  "-q0 + w1*w2^2*d3^4 + w1*w4^2*d2^4 - w2*d1^2*d3^4 + w1*w2^2*w3^2*w4^2 - w2*w3^2*w4^2*d1^2 + w3*w4^2*d1^2*d2^2 - w4*d1^2*d3^2*d2^2 - 2*w1*w2*w3*w4^2*d2^2 + 2*w1*w2*w4*d3^2*d2^2 - 2*w1*w2^2*w3*w4*d3^2 + 2*w2*w3*w4*d1^2*d3^2",
+]
+example_parameters = ["0.65", "12.1075", "4.57025", "34.16971875", "5.57486156", "23.18692064", "3.44874075"]
+
+[source]
+citation = "J. Zhang & M. Sarovar, Quantum Hamiltonian identification from measurement time traces, Phys. Rev. Lett. 113, 080401 (2014), arXiv:1401.5780, Suppl. Eqs. (14)-(17)."
+url = "https://arxiv.org/abs/1401.5780"
+
+[solutions]
+generic_nonsingular = 160
+count_source = "Exact Jacobi transfer-function count (4+1)*2^(2*4-3) = 160; verified via HC.jl polyhedral solve."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=160) in HC.jl 2.22.4 (t=0.0126s, reg=160, cert=160, real=16, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0033s, reg=160, cert=160/160, real=16, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.46e-09). 7x7 closed 4-qubit XX spin-chain Hamiltonian ID system (Z_2^3 sign symmetry, 31.5x Bezout deficit): Wndr.jl is 3.82x faster than HC.jl (0.0033s vs 0.0126s), certifying all 160/160 roots (16 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

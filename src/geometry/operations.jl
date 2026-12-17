@@ -1,0 +1,370 @@
+export project_witness, projection_fiber, projective_witness_sets, projective_nid,
+    intersect_witness_sets, critical_points, singular_locus, local_algebra, tangent_space
+
+"""Numerical tangent space at a zero. The tangent dimension can exceed the local dimension."""
+function tangent_space(F, point::AbstractVector; rtol::Real = 1e-10)
+    sys = _geometry_system(F)
+    length(point) == nvariables(sys) || throw(DimensionMismatch("invalid point dimension"))
+    _on_system(sys, point) || throw(ArgumentError("point is off the equations"))
+    isempty(expressions(sys)) && return Matrix{ComplexF64}(LinearAlgebra.I, nvariables(sys), nvariables(sys))
+    m, n = size(sys)
+    u = Vector{ComplexF64}(undef, m)
+    A = Matrix{ComplexF64}(undef, m, n)
+    ModelKit.evaluate_and_jacobian!(u, A, InterpretedSystem(sys), ComplexF64.(point))
+    _nullspace(A; rtol)
+end
+
+"""
+    project_witness(W, A; ...)
+
+Estimate the image dimension on the smooth locus. Use image equations as
+slice rows and add complementary source rows to cut the generic fiber.
+Keep the lifts of each image point. The image can omit points of its closure.
+"""
+function project_witness(W::WitnessSet, A::AbstractMatrix; seed::Integer = 0, tol::Real = 1e-8,
+    workers::Int = 1, checkpoints = nothing, checkpoint_revision::Int = 1)
+    m, n = size(A)
+    m > 0 && n == ambient_dim(W) || throw(DimensionMismatch("invalid projection matrix"))
+    isempty(W.points) && throw(ArgumentError("projection requires witnesses"))
+    M = Matrix{ComplexF64}(A)
+    PW = pseudo_witness_set(W, LinearProjection(M; variables = variables(W.support));
+        method = :specialization, seed, tol, workers, do_trace = false, retry = false,
+        checkpoints, checkpoint_revision)
+    r = image_dim(PW)
+    f = fiber_dim(PW)
+    B = PW.image_slice.A
+    b_im = PW.image_slice.b
+    C = PW.fiber_slice.A
+    b_fib = PW.fiber_slice.b
+    A_comb = vcat(r == 0 ? zeros(ComplexF64, 0, n) : B * M,
+                  f == 0 ? zeros(ComplexF64, 0, n) : C)
+    b_comb = vcat(r == 0 ? ComplexF64[] : b_im,
+                  f == 0 ? ComplexF64[] : b_fib)
+    L = LinearSubspace(A_comb, b_comb)
+    flat_lifts = _Point[]
+    groups = Vector{Int}[]
+    for g in PW.lifts
+        idxs = Int[]
+        for pt in g
+            push!(flat_lifts, pt)
+            push!(idxs, length(flat_lifts))
+        end
+        push!(groups, idxs)
+    end
+    all_reg = length(flat_lifts) == degree(W)
+    (; dimension = r, fiber_dimension = f, projection = M, image_slice = (B, b_im),
+        source_slice = L, images = PW.images, lifts = flat_lifts, groups,
+        all_paths_regular = all_reg)
+end
+
+"""Solve the affine lift equations. A missing lift does not rule out closure membership."""
+function projection_fiber(F, A::AbstractMatrix, y::AbstractVector; kwargs...)
+    sys = _geometry_system(F)
+    size(A) == (length(y), nvariables(sys)) || throw(DimensionMismatch("invalid projection"))
+    x = variables(sys)
+    cuts = Expression[sum(A[i,j]*x[j] for j in eachindex(x)) - y[i] for i in eachindex(y)]
+    nid(System([ModelKit.inline_defs(sys); cuts], x); kwargs...)
+end
+
+"""
+    intersect_witness_sets(X, Y; ...)
+
+Compute the intersection by imposing the diagonal in the product equations
+through substitution. Filter the resulting groups by numerical membership
+in each supplied witness set. Keep inconclusive groups separate.
+"""
+function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
+    checkpoints = nothing, workers::Int = 1, assume_complete::Bool = false, kwargs...)
+    variables(X.system) == variables(Y.system) || throw(ArgumentError("different variable orders"))
+    F = System([ModelKit.inline_defs(X.system); ModelKit.inline_defs(Y.system)], variables(X.system))
+    D = nid(F; seed, checkpoints, workers, kwargs...)
+    accepted, unresolved = WitnessSet[], WitnessSet[]
+    contradictions = NamedTuple[]
+    for (idx, W) in enumerate(components(D))
+        checks_X = [membership(X, x; seed, workers, checkpoints, assume_complete) for x in W.points]
+        checks_Y = [membership(Y, x; seed, workers, checkpoints, assume_complete) for x in W.points]
+        mixed_X = (:member in checks_X) && (:nonmember in checks_X)
+        mixed_Y = (:member in checks_Y) && (:nonmember in checks_Y)
+        if mixed_X || mixed_Y
+            push!(contradictions, (; component = idx, witness = W,
+                checks_X, checks_Y, mixed_X, mixed_Y))
+            push!(unresolved, W)
+        elseif all(==(:member), checks_X) && all(==(:member), checks_Y)
+            push!(accepted, W)
+        elseif !(:nonmember in checks_X) && !(:nonmember in checks_Y)
+            push!(unresolved, W)
+        end
+    end
+    (; components = accepted, unresolved, contradictions, decomposition = D)
+end
+
+function _projective_chart(F, groups, seed)
+    _homogeneous_chart(_geometry_system(F), groups, seed)
+end
+
+function _homogeneous_chart(sys, groups, seed)
+    vars = variables(sys)
+    blocks = isnothing(groups) ? [vars] : [collect(Variable, g) for g in groups]
+    flat = reduce(vcat, blocks; init = Variable[])
+    length(flat) == length(vars) && Set(flat) == Set(vars) && all(!isempty, blocks) ||
+        throw(ArgumentError("groups must partition the variables"))
+    rows = ModelKit.inline_defs(sys)
+    all(g -> all(f -> ModelKit.is_homogeneous(f, g), rows), blocks) ||
+        throw(ArgumentError("expected multihomogeneous equations"))
+    rng = Random.Xoshiro(seed)
+    linear(g) = sum(randn(rng, ComplexF64)*x for x in g)
+    patches = [linear(g) - 1 for g in blocks]
+    (; vars, blocks, rows, patches, linear, rng)
+end
+
+"""
+    projective_nid(F; groups=nothing, seed=0, ...)
+
+Decompose a homogeneous or multihomogeneous zero set in a generic affine
+chart. Keep one normalization equation per projective factor. A component
+contained in the excluded hyperplanes would be missed. For products,
+the degree of an affine component is not a multidegree.
+"""
+function projective_nid(F; groups = nothing, seed::Integer = 0, kwargs...)
+    chart = _projective_chart(F, groups, seed)
+    patched = System([chart.rows; chart.patches], chart.vars)
+    D = nid(patched; seed, fixed_rows = length(chart.patches), kwargs...)
+    (; system = F, groups = chart.blocks, patches = chart.patches, decomposition = D)
+end
+
+"""
+    projective_witness_sets(F, dimensions; groups=[variables(F)], ...)
+
+Use one patch per projective factor. Each tuple of cut counts specifies
+one multidegree entry. Supply multihomogeneous equations.
+"""
+function projective_witness_sets(F, dimensions; groups = nothing, seed::Integer = 0,
+    workers::Int = 1, checkpoints = nothing, retry::Bool = true, kwargs...)
+    (; vars, blocks, rows, patches, linear, rng) = _projective_chart(F, groups, seed)
+    answers = NamedTuple[]
+    for counts in dimensions
+        c = counts isa Integer ? (counts,) : Tuple(counts)
+        length(c) == length(blocks) && all(i -> 0 <= c[i] < length(blocks[i]), eachindex(c)) ||
+            throw(ArgumentError("invalid projective slice type"))
+        cuts = Expression[linear(blocks[i]) for i in eachindex(c) for _ in 1:c[i]]
+        S = System([rows; patches; cuts], vars)
+        D = witness_superset(S; seed = rand(rng, UInt64), workers, checkpoints, retry,
+            dimensions = (0,), fixed_rows = length(patches) + length(cuts), kwargs...)
+        points = reduce(vcat, (W.points for W in D.sets); init = _Point[])
+        push!(answers, (; counts = c, patches, cuts, points, degree = length(points), reports = D.reports))
+    end
+    retry && _check_chart_membership!(answers, System([rows; patches], vars))
+    answers
+end
+
+# All slice types use the same patches. A positive-dimensional solution
+# after the block cuts may belong to a component from a larger slice type.
+# Run after all types so the input order does not determine the evidence.
+function _check_chart_membership!(answers, support)
+    for a in answers
+        isempty(a.reports) && continue
+        r = only(a.reports)
+        r.stage === :slice && :singular in r.statuses && haskey(r, :decisions) || continue
+        statuses = copy(r.statuses)
+        decisions = copy(r.decisions)
+        cut_system = System([expressions(support); a.cuts], variables(support))
+        for c in r.result.clusters
+            c.isolated === false && all(i -> statuses[i] === :singular, c.members) || continue
+            _on_system(cut_system, c.point; tol = 1e-10) || continue
+            j = findfirst(answers) do b
+                sum(b.counts) > sum(a.counts) && _line_member((; support, b.points), c.point)
+            end
+            isnothing(j) && continue
+            statuses[c.members] .= :higher_dimensional
+            push!(decisions, (; indices = c.members, action = :line_membership, slice_type = j))
+        end
+        coverage = all(_resolved_path, statuses) ? :numerical : :partial
+        a.reports[1] = merge(r, (; statuses, decisions, coverage))
+    end
+end
+
+function _index_subsets!(result, indices, first, n, k)
+    if length(indices) == k
+        push!(result, copy(indices))
+        return
+    end
+    for i in first:(n - k + length(indices) + 1)
+        push!(indices, i)
+        _index_subsets!(result, indices, i + 1, n, k)
+        pop!(indices)
+    end
+    nothing
+end
+function _index_subsets(n, k)
+    result = Vector{Int}[]
+    _index_subsets!(result, Int[], 1, n, k)
+    result
+end
+
+"""
+    singular_locus(F; expected_rank, ...)
+
+Add Jacobian minors of the expected rank. For nonreduced input this finds
+rank drops of the original equations. These are candidates for further
+local analysis. Rank alone does not establish an embedded component.
+"""
+function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000, kwargs...)
+    sys = _geometry_system(F)
+    m, n = size(sys)
+    k = expected_rank
+    1 <= k <= min(m,n) || throw(ArgumentError("invalid expected rank"))
+    binomial(big(m), k) * binomial(big(n), k) <= max_minors ||
+        throw(ArgumentError("too many Jacobian minors"))
+    J = ModelKit.jacobian(sys)
+    minors = Expression[LinearAlgebra.det(J[I,K]) for I in _index_subsets(m,k) for K in _index_subsets(n,k)]
+    nid(System([ModelKit.inline_defs(sys); minors], variables(sys)); kwargs...)
+end
+
+"""
+    critical_points(F, center; ...)
+
+Find isolated regular stationary points of squared distance on a smooth
+complete intersection by Lagrange multipliers. Inspect the singular locus
+separately. Real critical points alone do not describe the topology.
+"""
+function critical_points(F, center::AbstractVector; kwargs...)
+    sys = _geometry_system(F)
+    m, n = size(sys)
+    0 < m <= n || throw(ArgumentError("expected a complete intersection presentation"))
+    length(center) == n || throw(DimensionMismatch("invalid center"))
+    xs = variables(sys)
+    λ = [_aux(Symbol(:multiplier_, i), xs) for i in 1:m]
+    J = ModelKit.jacobian(sys)
+    stationarity = [xs[i] - center[i] + sum(λ[j]*J[j,i] for j in 1:m) for i in 1:n]
+    S = System([ModelKit.inline_defs(sys); stationarity], [xs; λ])
+    D = witness_superset(S; dimensions = (0,), kwargs...)
+    pts, real_pts = _Point[], _Point[]
+    for W in D.sets, (x, cert) in zip(W.points, certificates(W.certification))
+        push!(pts, x[1:n])
+        is_real(cert) && push!(real_pts, x[1:n])
+    end
+    (; points = pts, real_points = real_pts, result = D)
+end
+
+export real_samples, diagonal_intersection, deflate_witness
+
+"""
+    real_samples(F, center; ...)
+
+Collect real regular critical points and isolated real points of the
+Jacobian rank-drop locus. The output is a sample. It cannot certify
+emptiness or count connected components.
+"""
+function real_samples(F, center::AbstractVector{<:Real}; seed::Integer = 0, workers::Int = 1,
+    checkpoints = nothing, checkpoint_revision::Int = 1)
+    sys = _geometry_system(F)
+    all(f -> all(isreal, last(exponents_coefficients(f, variables(sys)))), ModelKit.inline_defs(sys)) ||
+        throw(ArgumentError("real samples require real coefficients"))
+    opts = (; seed, workers, checkpoints, checkpoint_revision)
+    critical = critical_points(sys, center; opts...)
+    singular = singular_locus(sys; expected_rank = length(sys), certify_overdetermined = true, opts...)
+    points = copy(critical.real_points)
+    for W in components(singular, 0)
+        for (x,c) in zip(W.points, certificates(W.certification))
+            is_real(c) && push!(points, x)
+        end
+    end
+    (; points, critical, singular)
+end
+
+"""
+    diagonal_intersection(X, Y; seed=0, ...)
+
+Move the product witnesses to the diagonal with additional linear cuts
+for a proper intersection. A nontransverse endpoint is retained in the
+path report. Use `intersect_witness_sets` to search for excess dimensions.
+"""
+function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
+    checkpoints = nothing, workers::Int = 1, checkpoint_revision::Int = 1)
+    vars = variables(X.support)
+    vars == variables(Y.support) || throw(ArgumentError("different variable orders"))
+    n = length(vars)
+    d = dim(X) + dim(Y) - n
+    d >= 0 || throw(ArgumentError("negative expected intersection dimension"))
+    rng = Random.Xoshiro(seed)
+    aux = [_aux(Symbol(:diagonal_,i), vars) for i in 1:n]
+    rows = [expressions(X.support); subs(expressions(Y.support), vars => aux)]
+    product = System(rows, [vars; aux])
+    starts = _Point[[x; y] for x in X.points for y in Y.points]
+    start = LinearSubspace([X.slice.A zeros(dim(X),n); zeros(dim(Y),n) Y.slice.A],
+        [X.slice.b; Y.slice.b])
+    L = rand_subspace(n; codim = d, rng)
+    I = Matrix{ComplexF64}(LinearAlgebra.I,n,n)
+    target = LinearSubspace([I -I; L.A zeros(d,n)], [zeros(n); L.b])
+    inputs = (_checkpoint_hash(product), starts, start.A, start.b, target.A, target.b, seed)
+    R = _geometry_stage(checkpoints, :diagonal, inputs, r -> length(r.records) == length(starts);
+        revision = checkpoint_revision) do
+        solve(product, starts; start_subspace = start, target_subspace = target, rng,
+            workers, targets = :all, certify = :none, verify = :all)
+    end
+    candidates = _Point[r.x[1:n] for r in R.records if is_success(r) &&
+        r.reverse ∉ (:mismatch,:failed) && isapprox(r.x[1:n], r.x[n+1:end]; atol = 1e-8, rtol = 1e-8)]
+    sys = System([ModelKit.inline_defs(X.system); ModelKit.inline_defs(Y.system)], vars)
+    supp_xy = reduced_support(System([expressions(X.support); expressions(Y.support)], vars))
+    rational = !ModelKit.is_polynomial(sys)
+    reports = NamedTuple[(; stage = :diagonal, dimension = d, paths = length(starts), result = R)]
+    W = _collect_cut!(reports, sys, supp_xy, L, candidates, length(candidates) != length(starts);
+        workers, certify_overdetermined = rational)
+    sets = isempty(W.points) ? WitnessSet[] : [W]
+    D = NumericalDecomposition(sys, sets, WitnessSet[], reports, UInt64(seed))
+    rational ? _restrict_rational_domain(D, sys) : D
+end
+
+"""
+    deflate_witness(F, L, points; max_depth=3, ...)
+
+For generic points with the same rank, add Jacobian minors until the
+slice has regular witnesses. Keep the system before deflation in `W.system`.
+A special point can give a different rank sequence from the generic point.
+"""
+function deflate_witness(F, L::LinearSubspace, points; max_depth::Int = 3,
+    rtol::Real = 1e-9, max_minors::Int = 10_000, workers::Int = 1)
+    sys = _geometry_system(F)
+    vars = variables(sys)
+    current = System(ModelKit.inline_defs(sys), vars)
+    isempty(points) && throw(ArgumentError("expected at least one witness"))
+    sequence = Int[]
+    for depth in 0:max_depth
+        all(x -> _on_system(current, x; tol = rtol), points) ||
+            throw(ArgumentError("point failed a deflation equation"))
+        F_cur = InterpretedSystem(current)
+        m, n = size(current)
+        u_buf = Vector{ComplexF64}(undef, m)
+        Jm = Matrix{ComplexF64}(undef, m, n)
+        Jr = Matrix{ComplexF64}(undef, m, n)
+        ranks = map(points) do x
+            xc = ComplexF64.(x)
+            ModelKit.evaluate_and_jacobian!(u_buf, Jm, F_cur, xc)
+            xr = ComplexF64[xc[j] + 1e-2 * max(1.0, abs(xc[j])) * cis(2π * j / 7) for j in eachindex(xc)]
+            ModelKit.evaluate_and_jacobian!(u_buf, Jr, F_cur, xr)
+            ref_scale = all(isfinite, Jr) ? LinearAlgebra.norm(Jr) : 0.0
+            jscale = max(LinearAlgebra.norm(Jm), ref_scale)
+            _numerical_rank(Jm; atol = rtol * (jscale > 0 ? jscale : 1.0))
+        end
+        all(==(first(ranks)), ranks) || throw(ArgumentError("split witnesses by Jacobian rank"))
+        r = first(ranks)
+        push!(sequence, r)
+        if r == dim(L)
+            W = _checked_set(sys, current, L, points; workers)
+            return (; witnesses = W, ranks = sequence)
+        end
+        r < dim(L) || throw(ArgumentError("rank exceeds the component codimension"))
+        depth == max_depth && break
+        k = r + 1
+        binomial(big(m), k)*binomial(big(n), k) <= max_minors ||
+            throw(ArgumentError("deflation exceeds max_minors"))
+        J = ModelKit.jacobian(current)
+        minors = Expression[LinearAlgebra.det(J[I,K]) for I in _index_subsets(m,k) for K in _index_subsets(n,k)]
+        # A determinant can vanish identically even if its expression
+        # graph contains several products. Avoid a zero row with a nonzero
+        # roundoff residual and zero coefficient scale.
+        filter!(f -> !all(iszero, last(exponents_coefficients(f, vars))), minors)
+        current = reduced_support(System([expressions(current); minors], vars))
+    end
+    throw(ArgumentError("deflation did not reach a regular slice within max_depth"))
+end

@@ -1,0 +1,36 @@
+name = "superfield_syk_p4_n5_mult243"
+tier = "C"
+description = "Gradient critical-point equations of the N=5, p=4 supersymmetric SYK superpotential W = x1^3*x2 + 2*x2^3*x3 + 3*x3^3*x4 + 5*x4^3*x5 + 7*x5^3*x1 + v*x (full Bezout 3^5 = 243, zero roots at infinity). At v=0, all 243 paths collapse into ONE isolated maximal-corank-5 (rank 0/5) multiplicity-243 origin where both 1st and 2nd derivatives vanish identically."
+tags = [
+  "quantum-gravity", "syk", "high-multiplicity", "corank-5", "second-order-vanishing",
+  "singular",
+]
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = ["v1", "v2", "v3", "v4", "v5"]
+equations = [
+  "3*x1^2*x2 + 7*x5^3 + v1",
+  "x1^3 + 6*x2^2*x3 + v2",
+  "2*x2^3 + 9*x3^2*x4 + v3",
+  "3*x3^3 + 15*x4^2*x5 + v4",
+  "5*x4^3 + 21*x5^2*x1 + v5",
+]
+target_parameters = ["0", "0", "0", "0", "0"]
+alternative_target_parameters = ["1e-9", "-2e-9", "3e-9", "-5e-9", "7e-9"]
+
+[source]
+citation = "J. Boruch & D. Stanford, Wormholes do not contribute to supersymmetric partition functions, arXiv:2611.28210 (2026), Sec. 3.2 Eq. (3.14) & App. A."
+url = "https://arxiv.org/abs/2611.28210"
+
+[solutions]
+generic_nonsingular = 243
+count_source = "Exact full-Bezout count 3^5 = 243 with analytically zero roots at infinity; verified via HC.jl polyhedral solve."
+target_endpoints = "0 regular, 0 at infinity; ALL 243/243 paths collapse into ONE isolated corank-5 (rank 0/5) multiplicity-243 origin vanishing through 2nd order (HC.jl 2.22.4 fails all 243/243 paths!)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=243) in HC.jl 2.22.4 (t=0.0089s, reg=0, cert=0, real=0, sing=0, inf=0, fail=243) and Wndr.jl (t=0.0241s, reg=0, cert=0/0, real=0, sing=243[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win over HC.jl 2.22.4 (which fails ALL 243/243 paths!): Wndr.jl resolves ALL 243/243 paths into ONE exact consistent isolated corank-5 (rank 0/5) cluster [243 => 1] at (0,0,0,0,0) (iso=1, consistent=true, 0 fail) in 0.024s."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,50 @@
+name = "erk_reduced_hopf_10var"
+tier = "C"
+description = "Effective steady-state equations for the 10-species reduced ERK dual-site phosphorylation chemical reaction network (Conradi-Shiu / Rubinstein et al. 2019, Prop. 3.3 Eq. (18)) evaluated at the exact simple Hopf bifurcation point of Theorem 4.3. Features 13 orders of magnitude scale disparity between rate constants (l1 = 3.88e8, k1 = 5.56e6 vs koff = loff = 1) and steady-state concentrations (x8 = 1.24e-5 vs x3 = 1)."
+tags = [
+  "chemical-reaction-network", "biology", "hopf-bifurcation", "badly-scaled",
+  "parameter-homotopy", "paper-extracted", "arxiv:1903.02617",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "x9", "x10",
+]
+parameters = [
+  "k1", "k3", "kcat", "koff", "m", "l1", "l3", "lcat",
+  "loff", "n", "c1", "c2", "c3",
+]
+equations = [
+  "x1 + x3 + x4 + x5 + x6 + x7 + x9 + x10 - c1",
+  "x2 + x3 + x4 - c2",
+  "-(kcat + koff)*lcat*x10 + k1*kcat*x1*x2",
+  "k3*x3 - (kcat + koff)*x4",
+  "loff*x10 - m*x2*x7",
+  "l1*x5*x8 - (lcat + loff)*x10",
+  "l3*x9 - (lcat + loff)*x10",
+  "x8 + x9 + x10 - c3",
+  "kcat*x4 - lcat*x10",
+  "koff*lcat*x10 - kcat*n*x6*x8",
+]
+target_parameters = [
+  "5.562806639779634e6", "730.0", "729.0", "1.0", "453.59413898022086", "3.879519314402501e8",
+  "730.0", "729.0", "1.0", "80675.77182516955", "6.21133027587", "2.002204614024",
+  "2.0000123952951103",
+]
+
+[source]
+citation = "C. Conradi, A. Shiu, 'Oscillations and bistability in a model of ERK regulation', SIAM J. Appl. Dyn. Syst. / arXiv:1903.02617 (2019), Prop. 3.3 Eq. (18) & Theorem 4.3."
+url = "https://arxiv.org/abs/1903.02617"
+
+[solutions]
+generic_nonsingular = 3
+count_source = "Conradi-Shiu 2019 Sec. 5 (PHCpack mixed volume = 3 complex steady states, 1 positive steady state)."
+target_endpoints = "3 real nonsingular Hopf-bifurcation solutions spanning 13 orders of magnitude in coordinate scale (l1 ~ 3.88e8 vs x8 ~ 1.24e-5, max_cond = 2.11e11)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 3 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 3/3 certified real nonsingular (max_cond=2.11e11), 0 fail in 0.002s track + 0.008s cert (8t). Wndr.jl: 3/3 certified distinct real (max||F||=1.51e-6), 0 fail in 0.0004s total (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

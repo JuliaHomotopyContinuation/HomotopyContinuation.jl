@@ -1,0 +1,48 @@
+name = "optimal_precond_diag_3x3_real_excess"
+tier = "C"
+description = "Genuine rational Laurent Riemannian critical-point system for optimal two-sided diagonal Frobenius preconditioning of a 3x3 matrix; real integer A_3 induces an organic 1D excess curve S_A*S_B=100 from the real cofactor syzygy."
+tags = [
+  "rational", "laurent", "positive_dimensional", "optimization", "preconditioning",
+  "batch15",
+]
+variables = ["u1", "u2", "v1", "v2", "c"]
+parameters = [
+  "a11", "a12", "a13", "a21", "a22", "a23", "a31", "a32",
+  "a33", "b11", "b12", "b13", "b21", "b22", "b23", "b31",
+  "b32", "b33",
+]
+equations = [
+  "u1^2*(a11*v1 + a12*v2 + a13) - c*(b11/v1 + b21/v2 + b31)",
+  "u2^2*(a21*v1 + a22*v2 + a23) - c*(b12/v1 + b22/v2 + b32)",
+  "(a31*v1 + a32*v2 + a33) - c*(b13/v1 + b23/v2 + b33)",
+  "v1^2*(a11*u1 + a21*u2 + a31) - c*(b11/u1 + b12/u2 + b13)",
+  "v2^2*(a12*u1 + a22*u2 + a32) - c*(b21/u1 + b22/u2 + b23)",
+]
+target_parameters = [
+  "4", "1", "1", "1", "9", "4", "1", "1",
+  "16", "100", "25", "25", "36", "49", "25", "16",
+  "9", "25",
+]
+alternative_target_parameters = [
+  "2", "5", "5", "9", "5", "8", "5", "13",
+  "10", "234", "205", "5", "202", "85", "13", "34",
+  "1", "13",
+]
+
+[source]
+citation = "M. Levent Dogan, Alperen Ergur, and Elias Tsigaridas, Optimal Preconditioning is a Geodesically Convex Optimization Problem, arXiv:2512.06618v1 (2025), Sec. 2.3 Lemma 2.4 Eq. (15)."
+url = "https://arxiv.org/abs/2512.06618"
+
+[solutions]
+generic_nonsingular = 54
+count_source = "Exact 54 from F_p resultant degree & verified 54/54 by HC.jl monodromy."
+target_endpoints = "At real A_3 target: 24 isolated nonsingular roots (incl. unique positive real global min) + 30 paths on smooth 1D excess curve S_A*S_B=100 (rank 4/5). At complex A_{c3} alt target: 54/54 nonsingular."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=54) in HC.jl 2.22.4 (warm t=0.0033s, reg=24, real=4, sing=30, inf=0, fail=0) and Wndr.jl (warm t=0.0042s, reg=24, cert=24/24, real=4, sing=30[cl=30,iso=0,non=0,unk=30,inc=0], inf=0, fail=0, max|F|=6.94e-14). Genuine rational Laurent 5x5 preconditioning critical system with organic 1D excess curve S_A*S_B=100: Wndr.jl cleanly certifies all 24/24 isolated roots (4 real incl. unique positive global min) and clusters all 30/30 excess paths (0 fail, 0.004s). WNDR ISSUE: all 30 smooth 1D excess endpoints have isolated=nothing, dim=nothing because deflate_clusters! (src/solve/endgame_stage.jl:176) short-circuits on E.poly_sys === nothing without running Stage-0 semiregular tangent continuation on E.certsys::InterpretedSystem."
+hc_version = "2.22.4"
+date = "2026-12-10"

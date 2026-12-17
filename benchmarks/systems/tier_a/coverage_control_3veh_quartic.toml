@@ -1,0 +1,29 @@
+name = "coverage_control_3veh_quartic"
+tier = "A"
+description = "3-vehicle 1D optimal robotic coverage control critical equations under a bimodal quartic density phi(x)=(1-x^2)(a*x^2+b*x+c), factored free of empty-Voronoi boundaries; exact degree 44 (Lloyd descent traps at local minimum)."
+tags = ["robotics", "optimization", "coverage_control"]
+variables = ["p1", "p2", "p3"]
+parameters = ["a", "b", "c"]
+equations = [
+  "p1*(a*(8 - 16*((p1 + p2)/2) + 24*((p1 + p2)/2)^2 - 12*((p1 + p2)/2)^3) + b*(-15 + 30*((p1 + p2)/2) - 15*((p1 + p2)/2)^2) + c*(40 - 20*((p1 + p2)/2))) - (a*(-5 + 10*((p1 + p2)/2) - 15*((p1 + p2)/2)^2 + 20*((p1 + p2)/2)^3 - 10*((p1 + p2)/2)^4) + b*(8 - 16*((p1 + p2)/2) + 24*((p1 + p2)/2)^2 - 12*((p1 + p2)/2)^3) + c*(-15 + 30*((p1 + p2)/2) - 15*((p1 + p2)/2)^2))",
+  "p2*(-12*a*(((p2 + p3)/2)^4 + ((p2 + p3)/2)^3*((p1 + p2)/2) + ((p2 + p3)/2)^2*((p1 + p2)/2)^2 + ((p2 + p3)/2)*((p1 + p2)/2)^3 + ((p1 + p2)/2)^4) - 15*b*(((p2 + p3)/2)^3 + ((p2 + p3)/2)^2*((p1 + p2)/2) + ((p2 + p3)/2)*((p1 + p2)/2)^2 + ((p1 + p2)/2)^3) + 20*(a - c)*(((p2 + p3)/2)^2 + ((p2 + p3)/2)*((p1 + p2)/2) + ((p1 + p2)/2)^2) + 30*b*(((p2 + p3)/2) + ((p1 + p2)/2)) + 60*c) - (-10*a*(((p2 + p3)/2)^5 + ((p2 + p3)/2)^4*((p1 + p2)/2) + ((p2 + p3)/2)^3*((p1 + p2)/2)^2 + ((p2 + p3)/2)^2*((p1 + p2)/2)^3 + ((p2 + p3)/2)*((p1 + p2)/2)^4 + ((p1 + p2)/2)^5) - 12*b*(((p2 + p3)/2)^4 + ((p2 + p3)/2)^3*((p1 + p2)/2) + ((p2 + p3)/2)^2*((p1 + p2)/2)^2 + ((p2 + p3)/2)*((p1 + p2)/2)^3 + ((p1 + p2)/2)^4) + 15*(a - c)*(((p2 + p3)/2)^3 + ((p2 + p3)/2)^2*((p1 + p2)/2) + ((p2 + p3)/2)*((p1 + p2)/2)^2 + ((p1 + p2)/2)^3) + 20*b*(((p2 + p3)/2)^2 + ((p2 + p3)/2)*((p1 + p2)/2) + ((p1 + p2)/2)^2) + 30*c*(((p2 + p3)/2) + ((p1 + p2)/2)))",
+  "p3*(a*(8 + 16*((p2 + p3)/2) + 24*((p2 + p3)/2)^2 + 12*((p2 + p3)/2)^3) + b*(15 + 30*((p2 + p3)/2) + 15*((p2 + p3)/2)^2) + c*(40 + 20*((p2 + p3)/2))) - (a*(5 + 10*((p2 + p3)/2) + 15*((p2 + p3)/2)^2 + 20*((p2 + p3)/2)^3 + 10*((p2 + p3)/2)^4) + b*(8 + 16*((p2 + p3)/2) + 24*((p2 + p3)/2)^2 + 12*((p2 + p3)/2)^3) + c*(15 + 30*((p2 + p3)/2) + 15*((p2 + p3)/2)^2))",
+]
+example_parameters = ["1", "0", "0"]
+
+[source]
+citation = "S. D. Bopardikar, D. Mehta, J. D. Hauenstein, Optimal Configurations in Coverage Control with Polynomial Costs, arXiv:1801.10285 (2018), Sec. 3.2-5 Eq. (7)."
+url = "https://arxiv.org/abs/1801.10285"
+
+[solutions]
+generic_nonsingular = 44
+count_source = "Exact degree 44 for the interior square-free Voronoi critical system."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=44, 8 threads) in HC.jl 2.22.4 (0.004s: reg=44, cert=44, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.46x HC: reg=44, cert=44/44 [dist=44, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 3-vehicle 1D coverage control: Wndr.jl is 2.15x faster than HC.jl (0.002s vs 0.004s), certifying all 44/44 roots (8 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

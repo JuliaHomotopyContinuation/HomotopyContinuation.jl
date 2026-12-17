@@ -1,0 +1,37 @@
+name = "hypergraph_ppi_eigenpairs"
+tier = "C"
+description = "Adjacency tensor eigenpair equations for the 5-vertex protein-protein interaction (PPI) hypergraph (Galuppi-Mulas-Venturello 2021, Eq. (11) & Examples 7.2, 7.4, cleared by factor 7 with exact integer affine chart and unfolding parameter eps). Generic eps yields all 405 smooth solutions matching the degree-405 characteristic polynomial; specializing to exact eps = 0 yields 331 regular eigenpairs plus high-multiplicity isolated singularities (including two multiplicity-22 roots and multiplicity-5 roots) and a geometric-multiplicity-2 eigenvariety at l = 0, causing 36/405 path failures in HC.jl 2.22.4."
+tags = [
+  "combinatorics", "hypergraph", "tensor-eigenpairs", "high-multiplicity",
+  "singular", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2106.00277",
+]
+variables = ["x1", "x2", "x3", "x4", "x5", "l"]
+parameters = ["eps"]
+equations = [
+  "-7*l*x1^3 + 7*x2*x3*x4 + 3*x1^2*x5 + 3*x1*x5^2 + x5^3 + eps*(x1^3 + 2*x2^3 + 3*x3^3)",
+  "-l*x2^3 + x1*x3*x4 + eps*(3*x2^3 - x4^3 + 2*x5^3)",
+  "-7*l*x3^3 + 7*x1*x2*x4 + 3*x3^2*x5 + 3*x3*x5^2 + x5^3 + eps*(-2*x1^3 + x3^3 + 5*x4^3)",
+  "-l*x4^3 + x1*x2*x3 + eps*(x1^3 + 4*x4^3 - x5^3)",
+  "-7*l*x5^3 + x1^3 + x3^3 + 3*x1^2*x5 + 3*x3^2*x5 + 3*x1*x5^2 + 3*x3*x5^2 + eps*(2*x2^3 - 3*x3^3 + x5^3)",
+  "x1 - 2*x2 + 3*x3 - 5*x4 + 7*x5 - 11",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "F. Galuppi, R. Mulas, L. Venturello, 'Spectral theory of weighted hypergraphs via tensors', arXiv:2106.00277 (2021), Eq. (11) & Examples 7.2, 7.4."
+url = "https://arxiv.org/abs/2106.00277"
+
+[solutions]
+generic_nonsingular = 405
+count_source = "Galuppi-Mulas-Venturello 2021 Ex. 7.2: characteristic degree 405; at eps = 0, 331 regular + high-multiplicity singular endpoints at l = 0."
+target_endpoints = "331 nonsingular eigenpairs (23 real) plus 74 paths collapsing into 5 singular clusters of exact multiplicities [37, 22, 5, 5, 5] (331 + 74 = 405 exact); HC.jl 2.22.4 fails on 36 paths (missing the mult-37 cluster) while Wndr.jl resolves all 5 singular clusters with 0 failures."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 405 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 331/331 certified nonsingular (23 cert real), 5 sing (mults=[22,5,5,5,1]), 0 inf, 36 FAILED in 0.016s track + 0.009s cert (8t). Wndr.jl: 331/331 certified distinct (23 real), 74 sing in 5 consistent clusters of exact multiplicities [37, 22, 5, 5, 5] (0 inconsistent), 0 inf, 0 fail in 0.215s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

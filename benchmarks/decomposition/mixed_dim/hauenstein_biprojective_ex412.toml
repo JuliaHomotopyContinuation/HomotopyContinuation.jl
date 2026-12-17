@@ -1,0 +1,85 @@
+name = "hauenstein_biprojective_ex412"
+category = "mixed_dim"
+description = "Mixed-dimensional bihomogeneous system in P^2 x P^2 decomposing into 2 irreducible surfaces (multidegrees w^(2,0) and w^(1,1)) and 2 irreducible curves (multidegrees w^(1,0)+w^(0,1) and w^(0,1))."
+tags = ["reduced", "mixed-dim", "multiprojective", "surface", "curve", "multidegree", "trace-test"]
+
+ambient_space = "multiprojective"
+variables = ["x0", "x1", "x2", "y0", "y1", "y2"]
+variable_groups = [["x0", "x1", "x2"], ["y0", "y1", "y2"]]
+parameters = []
+equations = [
+    "x0*y2 - x2*y1",
+    "x1*y2 - x2*y1",
+    "x0*y1*y2 - x1*y0*y2",
+]
+
+[structure]
+n_vars = 6
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 1
+degree_convention = "segre"
+degrees_by_dim = { "2" = 3, "1" = 3 }
+components_by_dim = { "2" = 2, "1" = 2 }
+
+[structure.multidegrees_by_dim]
+"2" = { "2,0" = 1, "1,1" = 1 }
+"1" = { "1,0" = 1, "0,1" = 2 }
+
+[[components]]
+dim = 2
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "1,1" = 1 }
+description = "Surface S2 = {([x0:x1:0], [y0:y1:0])} = P^1 x P^1 (multidegree w^(1,1), Segre degree 2)"
+
+[[components]]
+dim = 2
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "2,0" = 1 }
+description = "Surface S1 = P^2 x {[1:0:0]} (multidegree w^(2,0), Segre degree 1)"
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "1,0" = 1, "0,1" = 1 }
+description = "Curve C1 = {([x0:x0:x2], [y0:y0:y2]) : x2*y0 = x0*y2} (multidegree w^(1,0)+w^(0,1), Segre deg 2)"
+
+[[components]]
+dim = 1
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "0,1" = 1 }
+description = "Curve C2 = {[0:0:1]} x {y1 = 0} (multidegree w^(0,1), Segre degree 1)"
+
+[source]
+citation = "J. D. Hauenstein, J. I. Rodriguez, Multiprojective witness sets and a trace test, Adv. Geom. 20 (2020), arXiv:1507.07069, Examples 4.12 & 6.5"
+url = "https://arxiv.org/abs/1507.07069"
+original_solver = "Bertini"
+section = "Examples 4.12 & 6.5"
+
+[verification]
+status = "verified"
+method = "Multilinear slice verification via HC.jl 2.22.4 solve"
+hcjl_nid_matches = false
+notes = "Multiprojective system; live slices verified e=(2,0)->1, e=(1,1)->1, e=(0,2)->0, e=(1,0)->1, e=(0,1)->2 nonsingular witness points."

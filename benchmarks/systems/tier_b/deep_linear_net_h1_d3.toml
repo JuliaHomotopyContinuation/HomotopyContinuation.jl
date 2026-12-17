@@ -1,0 +1,55 @@
+name = "deep_linear_net_h1_d3"
+tier = "B"
+description = "Hadamard-L2-regularized deep linear network loss-surface gradient equations for H = 1, m = 5, d_x = d_y = 3, d_1 = 2 (Mehta-Chen-Tang-Hauenstein 2018, Eq. (4) & Tables II-IV). Twelve cubic equations in 12 weights (W0 in R^{2x3}, W1 in R^{3x2}) with CBB = 3^12 = 531,441 and exact complex stationary-point count N_C = 2,537 (decomposing into 1 trivial rank-0 origin + 2x36 rank-1 subspaces + 2,464 rank-2 solutions). example_parameters encode the verbatim Table IV instance exhibiting non-global local minima (Table III)."
+tags = [
+  "machine-learning", "deep-linear-networks", "optimization", "symmetry",
+  "parameter-homotopy", "paper-extracted", "arxiv:1810.07716",
+]
+variables = [
+  "w0_1", "w0_2", "w0_3", "w0_4", "w0_5", "w0_6", "w1_1", "w1_2",
+  "w1_3", "w1_4", "w1_5", "w1_6",
+]
+parameters = [
+  "sxx1", "sxx2", "sxx3", "sxx4", "sxx5", "sxx6", "syx1", "syx2",
+  "syx3", "syx4", "syx5", "syx6", "syx7", "syx8", "syx9", "l0_1",
+  "l0_2", "l0_3", "l0_4", "l0_5", "l0_6", "l1_1", "l1_2", "l1_3",
+  "l1_4", "l1_5", "l1_6",
+]
+equations = [
+  "sxx1*w0_1*w1_1^2 + sxx1*w0_1*w1_2^2 + sxx1*w0_1*w1_3^2 + sxx1*w0_2*w1_1*w1_4 + sxx1*w0_2*w1_2*w1_5 + sxx1*w0_2*w1_3*w1_6 + sxx2*w0_3*w1_1^2 + sxx2*w0_3*w1_2^2 + sxx2*w0_3*w1_3^2 + sxx2*w0_4*w1_1*w1_4 + sxx2*w0_4*w1_2*w1_5 + sxx2*w0_4*w1_3*w1_6 + sxx3*w0_5*w1_1^2 + sxx3*w0_5*w1_2^2 + sxx3*w0_5*w1_3^2 + sxx3*w0_6*w1_1*w1_4 + sxx3*w0_6*w1_2*w1_5 + sxx3*w0_6*w1_3*w1_6 + l0_1*w0_1 - syx1*w1_1 - syx2*w1_2 - syx3*w1_3",
+  "sxx1*w0_1*w1_1*w1_4 + sxx1*w0_1*w1_2*w1_5 + sxx1*w0_1*w1_3*w1_6 + sxx1*w0_2*w1_4^2 + sxx1*w0_2*w1_5^2 + sxx1*w0_2*w1_6^2 + sxx2*w0_3*w1_1*w1_4 + sxx2*w0_3*w1_2*w1_5 + sxx2*w0_3*w1_3*w1_6 + sxx2*w0_4*w1_4^2 + sxx2*w0_4*w1_5^2 + sxx2*w0_4*w1_6^2 + sxx3*w0_5*w1_1*w1_4 + sxx3*w0_5*w1_2*w1_5 + sxx3*w0_5*w1_3*w1_6 + sxx3*w0_6*w1_4^2 + sxx3*w0_6*w1_5^2 + sxx3*w0_6*w1_6^2 + l0_2*w0_2 - syx1*w1_4 - syx2*w1_5 - syx3*w1_6",
+  "sxx2*w0_1*w1_1^2 + sxx2*w0_1*w1_2^2 + sxx2*w0_1*w1_3^2 + sxx2*w0_2*w1_1*w1_4 + sxx2*w0_2*w1_2*w1_5 + sxx2*w0_2*w1_3*w1_6 + sxx4*w0_3*w1_1^2 + sxx4*w0_3*w1_2^2 + sxx4*w0_3*w1_3^2 + sxx4*w0_4*w1_1*w1_4 + sxx4*w0_4*w1_2*w1_5 + sxx4*w0_4*w1_3*w1_6 + sxx5*w0_5*w1_1^2 + sxx5*w0_5*w1_2^2 + sxx5*w0_5*w1_3^2 + sxx5*w0_6*w1_1*w1_4 + sxx5*w0_6*w1_2*w1_5 + sxx5*w0_6*w1_3*w1_6 + l0_3*w0_3 - syx4*w1_1 - syx5*w1_2 - syx6*w1_3",
+  "sxx2*w0_1*w1_1*w1_4 + sxx2*w0_1*w1_2*w1_5 + sxx2*w0_1*w1_3*w1_6 + sxx2*w0_2*w1_4^2 + sxx2*w0_2*w1_5^2 + sxx2*w0_2*w1_6^2 + sxx4*w0_3*w1_1*w1_4 + sxx4*w0_3*w1_2*w1_5 + sxx4*w0_3*w1_3*w1_6 + sxx4*w0_4*w1_4^2 + sxx4*w0_4*w1_5^2 + sxx4*w0_4*w1_6^2 + sxx5*w0_5*w1_1*w1_4 + sxx5*w0_5*w1_2*w1_5 + sxx5*w0_5*w1_3*w1_6 + sxx5*w0_6*w1_4^2 + sxx5*w0_6*w1_5^2 + sxx5*w0_6*w1_6^2 + l0_4*w0_4 - syx4*w1_4 - syx5*w1_5 - syx6*w1_6",
+  "sxx3*w0_1*w1_1^2 + sxx3*w0_1*w1_2^2 + sxx3*w0_1*w1_3^2 + sxx3*w0_2*w1_1*w1_4 + sxx3*w0_2*w1_2*w1_5 + sxx3*w0_2*w1_3*w1_6 + sxx5*w0_3*w1_1^2 + sxx5*w0_3*w1_2^2 + sxx5*w0_3*w1_3^2 + sxx5*w0_4*w1_1*w1_4 + sxx5*w0_4*w1_2*w1_5 + sxx5*w0_4*w1_3*w1_6 + sxx6*w0_5*w1_1^2 + sxx6*w0_5*w1_2^2 + sxx6*w0_5*w1_3^2 + sxx6*w0_6*w1_1*w1_4 + sxx6*w0_6*w1_2*w1_5 + sxx6*w0_6*w1_3*w1_6 + l0_5*w0_5 - syx7*w1_1 - syx8*w1_2 - syx9*w1_3",
+  "sxx3*w0_1*w1_1*w1_4 + sxx3*w0_1*w1_2*w1_5 + sxx3*w0_1*w1_3*w1_6 + sxx3*w0_2*w1_4^2 + sxx3*w0_2*w1_5^2 + sxx3*w0_2*w1_6^2 + sxx5*w0_3*w1_1*w1_4 + sxx5*w0_3*w1_2*w1_5 + sxx5*w0_3*w1_3*w1_6 + sxx5*w0_4*w1_4^2 + sxx5*w0_4*w1_5^2 + sxx5*w0_4*w1_6^2 + sxx6*w0_5*w1_1*w1_4 + sxx6*w0_5*w1_2*w1_5 + sxx6*w0_5*w1_3*w1_6 + sxx6*w0_6*w1_4^2 + sxx6*w0_6*w1_5^2 + sxx6*w0_6*w1_6^2 + l0_6*w0_6 - syx7*w1_4 - syx8*w1_5 - syx9*w1_6",
+  "sxx1*w0_1*w0_2*w1_4 + sxx1*w0_1^2*w1_1 + 2*sxx2*w0_1*w0_3*w1_1 + sxx2*w0_1*w0_4*w1_4 + sxx2*w0_2*w0_3*w1_4 + 2*sxx3*w0_1*w0_5*w1_1 + sxx3*w0_1*w0_6*w1_4 + sxx3*w0_2*w0_5*w1_4 + sxx4*w0_3*w0_4*w1_4 + sxx4*w0_3^2*w1_1 + 2*sxx5*w0_3*w0_5*w1_1 + sxx5*w0_3*w0_6*w1_4 + sxx5*w0_4*w0_5*w1_4 + sxx6*w0_5*w0_6*w1_4 + sxx6*w0_5^2*w1_1 + l1_1*w1_1 - syx1*w0_1 - syx4*w0_3 - syx7*w0_5",
+  "sxx1*w0_1*w0_2*w1_5 + sxx1*w0_1^2*w1_2 + 2*sxx2*w0_1*w0_3*w1_2 + sxx2*w0_1*w0_4*w1_5 + sxx2*w0_2*w0_3*w1_5 + 2*sxx3*w0_1*w0_5*w1_2 + sxx3*w0_1*w0_6*w1_5 + sxx3*w0_2*w0_5*w1_5 + sxx4*w0_3*w0_4*w1_5 + sxx4*w0_3^2*w1_2 + 2*sxx5*w0_3*w0_5*w1_2 + sxx5*w0_3*w0_6*w1_5 + sxx5*w0_4*w0_5*w1_5 + sxx6*w0_5*w0_6*w1_5 + sxx6*w0_5^2*w1_2 + l1_2*w1_2 - syx2*w0_1 - syx5*w0_3 - syx8*w0_5",
+  "sxx1*w0_1*w0_2*w1_6 + sxx1*w0_1^2*w1_3 + 2*sxx2*w0_1*w0_3*w1_3 + sxx2*w0_1*w0_4*w1_6 + sxx2*w0_2*w0_3*w1_6 + 2*sxx3*w0_1*w0_5*w1_3 + sxx3*w0_1*w0_6*w1_6 + sxx3*w0_2*w0_5*w1_6 + sxx4*w0_3*w0_4*w1_6 + sxx4*w0_3^2*w1_3 + 2*sxx5*w0_3*w0_5*w1_3 + sxx5*w0_3*w0_6*w1_6 + sxx5*w0_4*w0_5*w1_6 + sxx6*w0_5*w0_6*w1_6 + sxx6*w0_5^2*w1_3 + l1_3*w1_3 - syx3*w0_1 - syx6*w0_3 - syx9*w0_5",
+  "sxx1*w0_1*w0_2*w1_1 + sxx1*w0_2^2*w1_4 + sxx2*w0_1*w0_4*w1_1 + sxx2*w0_2*w0_3*w1_1 + 2*sxx2*w0_2*w0_4*w1_4 + sxx3*w0_1*w0_6*w1_1 + sxx3*w0_2*w0_5*w1_1 + 2*sxx3*w0_2*w0_6*w1_4 + sxx4*w0_3*w0_4*w1_1 + sxx4*w0_4^2*w1_4 + sxx5*w0_3*w0_6*w1_1 + sxx5*w0_4*w0_5*w1_1 + 2*sxx5*w0_4*w0_6*w1_4 + sxx6*w0_5*w0_6*w1_1 + sxx6*w0_6^2*w1_4 + l1_4*w1_4 - syx1*w0_2 - syx4*w0_4 - syx7*w0_6",
+  "sxx1*w0_1*w0_2*w1_2 + sxx1*w0_2^2*w1_5 + sxx2*w0_1*w0_4*w1_2 + sxx2*w0_2*w0_3*w1_2 + 2*sxx2*w0_2*w0_4*w1_5 + sxx3*w0_1*w0_6*w1_2 + sxx3*w0_2*w0_5*w1_2 + 2*sxx3*w0_2*w0_6*w1_5 + sxx4*w0_3*w0_4*w1_2 + sxx4*w0_4^2*w1_5 + sxx5*w0_3*w0_6*w1_2 + sxx5*w0_4*w0_5*w1_2 + 2*sxx5*w0_4*w0_6*w1_5 + sxx6*w0_5*w0_6*w1_2 + sxx6*w0_6^2*w1_5 + l1_5*w1_5 - syx2*w0_2 - syx5*w0_4 - syx8*w0_6",
+  "sxx1*w0_1*w0_2*w1_3 + sxx1*w0_2^2*w1_6 + sxx2*w0_1*w0_4*w1_3 + sxx2*w0_2*w0_3*w1_3 + 2*sxx2*w0_2*w0_4*w1_6 + sxx3*w0_1*w0_6*w1_3 + sxx3*w0_2*w0_5*w1_3 + 2*sxx3*w0_2*w0_6*w1_6 + sxx4*w0_3*w0_4*w1_3 + sxx4*w0_4^2*w1_6 + sxx5*w0_3*w0_6*w1_3 + sxx5*w0_4*w0_5*w1_3 + 2*sxx5*w0_4*w0_6*w1_6 + sxx6*w0_5*w0_6*w1_3 + sxx6*w0_6^2*w1_6 + l1_6*w1_6 - syx3*w0_2 - syx6*w0_4 - syx9*w0_6",
+]
+example_parameters = [
+  "5.55016459", "2.10611883", "-1.00340969", "6.77471506", "-5.79577393", "5.90697005",
+  "-2.18779894", "0.60450022", "1.15907278", "-1.9523345", "1.10694746", "0.61706675",
+  "1.21537423", "-0.77362414", "-0.70975432", "0.383", "0.298", "0.6917",
+  "0.8805", "0.9245", "0.0813", "0.4827", "0.1283", "0.2529",
+  "0.884", "0.1963", "0.1214",
+]
+
+[source]
+citation = "D. Mehta, T. Chen, T. Tang, J. D. Hauenstein, 'The Loss Surface of Deep Linear Networks Viewed Through the Algebraic Geometry Lens', IEEE TPAMI / arXiv:1810.07716 (2018), Eq. (4) & Tables II-IV."
+url = "https://arxiv.org/abs/1810.07716"
+
+[solutions]
+generic_nonsingular = 2537
+count_source = "Mehta-Chen-Tang-Hauenstein 2018 Table II: N_C = 2,537 = 1 (rank 0) + 2*36 (rank 1) + 2,464 (rank 2), verified component-by-component."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 2,537 cached generic starts (1+36+36+2,464, batch6_starts.jls) targeting verbatim Table IV. HC.jl 2.22.4: 2,537/2,537 certified nonsingular (33 real), 0 fail in 0.461s track + 0.056s cert (8t). Wndr.jl: 2,537/2,537 certified distinct (33 real, max||F||=2.59e-12), 0 fail in 0.094s total (5.5x faster total, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

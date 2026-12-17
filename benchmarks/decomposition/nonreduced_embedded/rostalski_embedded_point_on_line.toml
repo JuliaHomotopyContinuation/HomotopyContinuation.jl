@@ -1,0 +1,68 @@
+name = "rostalski_embedded_point_on_line"
+category = "nonreduced_embedded"
+description = "Rostalski mixed-dimensional system in C^3: 2 reduced real lines, 1 isolated point (1,1,1), and 1 embedded multiplicity-2 point (1,0,1) lying on the line V(x-z, y)."
+tags = ["mixed-dim", "embedded", "curve", "real-radical"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "x^2 + x*y - x*z - x - y + z",
+    "x*y + 2*y^2 - y*z - x - 2*y + z",
+    "x*z + y*z - z^2 - x - y + z",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = true
+max_dim = 1
+min_dim = 0
+degrees_by_dim = { "1" = 2, "0" = 1 }
+components_by_dim = { "1" = 2, "0" = 1 }
+
+[[components]]
+dim = 1
+degree = 1
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two reduced real lines V(x - z, y) and V(x - z + 1, y - 1)"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated real point (1, 1, 1)"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 2
+reduced = false
+embedded = true
+embedded_in = "Line V(x - z, y)"
+description = "Embedded multiplicity-2 point (1, 0, 1) on line V(x - z, y)"
+
+[source]
+citation = "L. Baldi, B. Mourrain, Computing Real Radicals by Moment Optimization, ISSAC 2021, arXiv:2102.09367, Example 7.3"
+url = "https://arxiv.org/abs/2102.09367"
+original_solver = "MomentTools.jl"
+section = "Example 7.3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 4.34
+notes = "nid recovers isolated reduced components dim 1 [1, 1] and dim 0 [1]; ignores embedded mult-2 point (1,0,1) on line V(x-z, y)."

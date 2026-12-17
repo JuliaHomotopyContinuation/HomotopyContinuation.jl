@@ -1,0 +1,46 @@
+name = "rank2_mixture_3x7_rational_ml"
+tier = "A"
+description = "Genuine rational 9x9 birational Schur-Poisson maximum likelihood equations for rank-2 3x7 mixtures of independence models (X_{3,7}); exact ML degree 2^8 - 6 = 250 with zero symmetry multiplicity."
+tags = ["algebraic_statistics", "maximum_likelihood", "rational", "mixture_model"]
+variables = [
+  "a", "b", "p1", "p2", "p3", "p4", "p5", "p6",
+  "p7",
+]
+parameters = [
+  "u11", "u12", "u13", "u14", "u15", "u16", "u17", "u21",
+  "u22", "u23", "u24", "u25", "u26", "u27", "u31", "u32",
+  "u33", "u34", "u35", "u36", "u37",
+]
+equations = [
+  "u11/p1 + a*(1 + b)*u31/(b*(u11 + u21 + u31) + (a - b)*p1) - (1 + a)",
+  "u12/p2 + a*(1 + b)*u32/(b*(u12 + u22 + u32) + (a - b)*p2) - (1 + a)",
+  "u13/p3 + a*(1 + b)*u33/(b*(u13 + u23 + u33) + (a - b)*p3) - (1 + a)",
+  "u14/p4 + a*(1 + b)*u34/(b*(u14 + u24 + u34) + (a - b)*p4) - (1 + a)",
+  "u15/p5 + a*(1 + b)*u35/(b*(u15 + u25 + u35) + (a - b)*p5) - (1 + a)",
+  "u16/p6 + a*(1 + b)*u36/(b*(u16 + u26 + u36) + (a - b)*p6) - (1 + a)",
+  "u17/p7 + a*(1 + b)*u37/(b*(u17 + u27 + u37) + (a - b)*p7) - (1 + a)",
+  "((1 + b)*u31*p1/(b*(u11 + u21 + u31) + (a - b)*p1) - p1) + ((1 + b)*u32*p2/(b*(u12 + u22 + u32) + (a - b)*p2) - p2) + ((1 + b)*u33*p3/(b*(u13 + u23 + u33) + (a - b)*p3) - p3) + ((1 + b)*u34*p4/(b*(u14 + u24 + u34) + (a - b)*p4) - p4) + ((1 + b)*u35*p5/(b*(u15 + u25 + u35) + (a - b)*p5) - p5) + ((1 + b)*u36*p6/(b*(u16 + u26 + u36) + (a - b)*p6) - p6) + ((1 + b)*u37*p7/(b*(u17 + u27 + u37) + (a - b)*p7) - p7)",
+  "(u31/(b*(u11 + u21 + u31) + (a - b)*p1) - 1/(1 + b))*(u11 + u21 + u31 - (1 + a)*p1) + (u32/(b*(u12 + u22 + u32) + (a - b)*p2) - 1/(1 + b))*(u12 + u22 + u32 - (1 + a)*p2) + (u33/(b*(u13 + u23 + u33) + (a - b)*p3) - 1/(1 + b))*(u13 + u23 + u33 - (1 + a)*p3) + (u34/(b*(u14 + u24 + u34) + (a - b)*p4) - 1/(1 + b))*(u14 + u24 + u34 - (1 + a)*p4) + (u35/(b*(u15 + u25 + u35) + (a - b)*p5) - 1/(1 + b))*(u15 + u25 + u35 - (1 + a)*p5) + (u36/(b*(u16 + u26 + u36) + (a - b)*p6) - 1/(1 + b))*(u16 + u26 + u36 - (1 + a)*p6) + (u37/(b*(u17 + u27 + u37) + (a - b)*p7) - 1/(1 + b))*(u17 + u27 + u37 - (1 + a)*p7)",
+]
+example_parameters = [
+  "3", "5", "2", "7", "4", "6", "1", "4",
+  "1", "6", "2", "5", "3", "8", "2", "8",
+  "3", "5", "1", "7", "4",
+]
+
+[source]
+citation = "J. I. Rodriguez, B. Wang, The Maximum Likelihood Degree of Mixtures of Independence Models, arXiv:1505.06536 (2017), Sec. 3 Thm. 3.12, Sec. 4 Table 1 & Cor. 4.2."
+url = "https://arxiv.org/abs/1505.06536"
+
+[solutions]
+generic_nonsingular = 250
+count_source = "Exact MLdeg(X_{3,7}) = 2^8 - 6 = 250 (Cor. 4.2 & Table 1)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=250, 8 threads) in HC.jl 2.22.4 (0.015s: reg=250, cert=250, real_cert=2, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.005s, 0.36x HC: reg=250, cert=250/250 [dist=250, real=2], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 9x9 rank-2 3x7 mixture ML system: Wndr.jl is 2.81x faster than HC.jl (0.005s vs 0.015s), certifying all 250/250 roots (2 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

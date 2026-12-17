@@ -1,0 +1,35 @@
+name = "verschelde_cascade_3d2d1d0d"
+tier = "C"
+description = "Verschelde's 4-variable 3-stage NID cascade system (24 generic roots): specializing additive perturbation a=(0,0,0,0) simultaneously hits ALL FIVE endpoint regimes: 4 regular 0D roots + 10 on 1D lines (crk 1) + 2 on 2D plane (crk 2) + 6 on 3D hyperplane (crk 3) + 2 at infinity."
+tags = [
+  "positive_dimensional", "mixed_dimension", "excess_3d", "excess_2d", "excess_1d",
+  "at_infinity",
+]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["a1", "a2", "a3", "a4"]
+equations = [
+  "(x1 - 1)*(x1 - 2)*(x1 - 3)*(x1 - 4) + a1",
+  "(x1 - 1)*(x2 - 1)*(x2 - 2)*(x2 - 3) + a2",
+  "(x1 - 1)*(x1 - 2)*(x3 - 1)*(x3 - 2) + a3",
+  "(x1 - 1)*(x2 - 1)*(x3 - 1)*(x4 - 1) + a4",
+]
+example_parameters = ["1", "1", "1", "1"]
+target_parameters = ["0", "0", "0", "0"]
+
+[source]
+citation = "J. Verschelde, A Blackbox Polynomial System Solver on Parallel Shared Memory Computers, arXiv:1804.03807 (2018), Ex. 3.1 Eq. (6) & Ex. 4.2."
+url = "https://arxiv.org/abs/1804.03807"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact triangular root count 4 * 3 * 2 * 1 = 24 for generic a1..a4."
+target_endpoints = "4 regular 0D roots + 6 on 3D hyperplane (crk 3) + 2 on 2D plane (crk 2) + 10 on 1D lines (crk 1) + 2 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.001s: reg=4, cert=4, real_cert=4, sing=18, inf=2, fail=0) and Wndr.jl b875215 (0.002s, 2.02x HC: reg=4, cert=4/4 [dist=4, real=4], sing=18 [clusters=18, iso=0, noniso=18, unk=0, incon=0], inf=2, fail=0, conf=0, uns=0). Exact 5-regime cascade match: certifies 4/4 regular 0D roots, classifies ALL 18/18 singular paths across 3D (6), 2D (2), and 1D (10) excess components as isolated=false (noniso=18/18), and 2/2 at_infinity (0 fail) in 0.002s."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,41 @@
+name = "infodiv_2x3x3_projection_uniform_excess"
+tier = "C"
+description = "Multilinear information-divergence projection equations for the 2x3x3 independence exponential family; uniform integer reference measure r=1 mixes 4 isolated regular roots with 8 paths collapsing onto a 3D excess component (rank 3/6)."
+tags = ["positive_dimensional", "information_geometry", "corank_3", "multilinear", "batch15"]
+variables = ["a0", "a2", "a3", "a4", "a5", "a6"]
+parameters = [
+  "r000", "r001", "r002", "r010", "r011", "r012", "r020", "r021",
+  "r022", "r100", "r101", "r102", "r110", "r111", "r112", "r120",
+  "r121", "r122",
+]
+equations = [
+  "r000*a2*a4*a6 + r001*a3*a4*a6 + r002*a0*a4*a6 + r010*a0*a2*a5*a6 + r011*a3*a5*a6 + r012*a0*a5*a6 + r020*a0*a2*a6 + r021*a0*a3*a6 + r022*a6 + r100*a0*a2*a4 + r101*a3*a4 + r102*a0*a4 + r110*a0*a2*a5 + r111*a0*a3*a5 + r112*a5 + r120*a2 + r121*a0*a3 + r122*a0",
+  "r000*a4*a6 + r010*a0*a5*a6 + r020*a0*a6 + r100*a0*a4 + r110*a0*a5 + r120",
+  "r001*a4*a6 + r011*a5*a6 + r021*a0*a6 + r101*a4 + r111*a0*a5 + r121*a0",
+  "r000*a2*a6 + r001*a3*a6 + r002*a0*a6 + r100*a0*a2 + r101*a3 + r102*a0",
+  "r010*a0*a2*a6 + r011*a3*a6 + r012*a0*a6 + r110*a0*a2 + r111*a0*a3 + r112",
+  "r000*a2*a4 + r001*a3*a4 + r002*a0*a4 + r010*a0*a2*a5 + r011*a3*a5 + r012*a0*a5 + r020*a0*a2 + r021*a0*a3 + r022",
+]
+target_parameters = [
+  "1", "1", "1", "1", "1", "1", "1", "1",
+  "1", "1", "1", "1", "1", "1", "1", "1",
+  "1", "1",
+]
+
+[source]
+citation = "Johannes Rauh, Finding the Maximizers of the Information Divergence from an Exponential Family, arXiv:0912.4660 (2009), Sec. 8 Eqs. (58)-(59) and Ex. 20."
+url = "https://arxiv.org/abs/0912.4660"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact 12 verified by HC.jl monodromy."
+target_endpoints = "At uniform r=(1,...,1): 4 isolated regular roots + 8 paths onto 3D excess linear component {a0=1, a2+a3=-1, a4+a5=-1} (exact rank 3/6)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=12) in HC.jl 2.22.4 (warm t=0.0026s, reg=4, real=0, sing=7, inf=0, fail=0) and Wndr.jl (warm t=0.0152s, reg=4, cert=4/4, real=0, sing=8[cl=6,iso=0,non=6,unk=0,inc=0], inf=0, fail=0, max|F|=1.23e-15). 6x6 multilinear 2x3x3 info-divergence projection at uniform r=1: Wndr.jl certifies all 4/4 regular roots and correctly classifies all 8 paths (6 clusters) on the 3D excess component (rank 3/6) as isolated=false (non=6/6, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,28 @@
+name = "anchored_line_multiview_m6_ed"
+tier = "A"
+description = "Genuine rational Euclidean distance critical-point equations on the anchored line multiview variety M_C^{2,1} ~= L_C^X for m = 6 cameras; exact ED degree (9/2)m^2 - (19/2)m + 3 = 108 vs cleared-denominator Bezout bound 361."
+tags = ["computer_vision", "rational", "euclidean_distance", "triangulation"]
+variables = ["x", "y"]
+parameters = ["u1", "u2", "u3", "u4", "u5", "u6"]
+equations = [
+  "((2.1*x + 0.1*y + 1.8)/(0.3*x + 0.8*y + 3.3) - u1)*(1.65*y + 6.39)/(0.3*x + 0.8*y + 3.3)^2 + ((1.0*x + 2.1*y + 1.2)/(-0.9*x + 0.5*y + 2.7) - u2)*(2.39*y + 3.78)/(-0.9*x + 0.5*y + 2.7)^2 + ((-1.8*x + 1.6*y + 1.8)/(-0.5*x - 0.9*y + 3.3) - u3)*(2.42*y - 5.04)/(-0.5*x - 0.9*y + 3.3)^2 + ((-1.8*x - 0.6*y + 1.2)/(0.5*x - 0.4*y + 2.7) - u4)*(1.02*y - 5.46)/(0.5*x - 0.4*y + 2.7)^2 + ((-0.4*x - 1.6*y + 1.8)/(0.3*x + 0.1*y + 3.3) - u5)*(0.44*y - 1.86)/(0.3*x + 0.1*y + 3.3)^2 + ((0.8*x - 1.5*y + 1.2)/(0.4*x - 0.1*y + 2.7) - u6)*(0.52*y + 1.68)/(0.4*x - 0.1*y + 2.7)^2",
+  "((2.1*x + 0.1*y + 1.8)/(0.3*x + 0.8*y + 3.3) - u1)*(-1.65*x - 1.11)/(0.3*x + 0.8*y + 3.3)^2 + ((1.0*x + 2.1*y + 1.2)/(-0.9*x + 0.5*y + 2.7) - u2)*(-2.39*x + 5.07)/(-0.9*x + 0.5*y + 2.7)^2 + ((-1.8*x + 1.6*y + 1.8)/(-0.5*x - 0.9*y + 3.3) - u3)*(-2.42*x + 6.9)/(-0.5*x - 0.9*y + 3.3)^2 + ((-1.8*x - 0.6*y + 1.2)/(0.5*x - 0.4*y + 2.7) - u4)*(-1.02*x - 1.14)/(0.5*x - 0.4*y + 2.7)^2 + ((-0.4*x - 1.6*y + 1.8)/(0.3*x + 0.1*y + 3.3) - u5)*(-0.44*x - 5.46)/(0.3*x + 0.1*y + 3.3)^2 + ((0.8*x - 1.5*y + 1.2)/(0.4*x - 0.1*y + 2.7) - u6)*(-0.52*x - 3.93)/(0.4*x - 0.1*y + 2.7)^2",
+]
+example_parameters = ["0.8", "0.45", "0.085", "0.298", "0.538", "0.749"]
+
+[source]
+citation = "F. Rydell, A. Torres, V. Larsson, Triangulation of Points, Lines and Cones, arXiv:2303.13593 (2023), Sec. 1.2 Thm. 1.7-1.8 & App. B.1 Eq. (21)."
+url = "https://arxiv.org/abs/2303.13593"
+
+[solutions]
+generic_nonsingular = 108
+count_source = "Theorem 1.8: EDD(M_C^{2,1}) = (9/2)m^2 - (19/2)m + 3 = 108 for m = 6."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in HC.jl 2.22.4 (0.003s: reg=108, cert=108, real_cert=18, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.50x HC: reg=108, cert=108/108 [dist=108, real=18], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 2x2 Euclidean-distance system for 6 anchored lines: Wndr.jl is 1.98x faster than HC.jl (0.002s vs 0.003s), certifying all 108/108 roots (18 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

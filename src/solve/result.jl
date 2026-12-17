@@ -1,0 +1,493 @@
+export solve, SolveResult, PathRecord, SingularCluster, DetourOptions,
+    solutions, is_complete, nregular, nsingular, nat_infinity, nfailed, nunconfirmed,
+    nexcess_solutions
+
+"""
+    PathRecord
+
+The outcome for one start solution of [`solve`](@ref).
+
+- `start`: index into the start solutions
+- `status`: `:success`, the status of the last failed attempt, or `:interrupted` for an unfinished path
+- `x`: the chosen endpoint (meaningful on success)
+- `stage`: the tracking stage that produced `x` (0 = first pass, k = `retrack[k]`)
+- `attempts`: the `PathResult` of every attempt, in stage order
+- `reverse`: the reverse check (tracking `x` back to the start parameters): `:none` if
+  not checked, `:ok` if it returned to the start solution, `:mismatch` if it returned to
+  a different point (evidence of a jump), `:failed` if the reverse track did not finish
+  (no evidence either way)
+
+With an endgame (`solve(...; endgame)`) the attempts end at the endgame boundary and:
+
+- `kind`: `:regular`, `:singular`, `:at_infinity` or `:failed` (`:none` without endgame)
+- `status`: `:success` for a regular endpoint, `:singular`, `:at_infinity`, or the failure
+  (of the track to the boundary, or `:endgame_failed`)
+- `x`: the endpoint (regular or singular; the last point tracked otherwise)
+- `winding`: the winding number of the path at its endpoint (0 if unknown)
+- `cluster`: index into `SolveResult.clusters` for a singular endpoint (0 otherwise)
+- `endgame`: the [`EndgameResult`](@ref) (`nothing` if the endgame did not run)
+"""
+mutable struct PathRecord
+    start::Int
+    status::Symbol
+    x::Vector{ComplexF64}
+    stage::Int
+    attempts::Vector{PathResult}
+    reverse::Symbol
+    kind::Symbol
+    winding::Int
+    cluster::Int
+    endgame::Union{Nothing,EndgameResult}
+    x_ext::ExtPoint
+end
+PathRecord(start, status, x, stage, attempts, reverse) =
+    PathRecord(start, status, x, stage, attempts, reverse, :none, 0, 0, nothing, nothing)
+PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame) =
+    PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, nothing)
+
+"""
+    SingularCluster
+
+Singular endpoints that are the same point: `members` (record indices), `point` (their
+mean), `multiplicity` (the number of paths, `length(members)`), `windings` (winding number
+per member) and `consistent`: the paths form complete cycles, i.e. for every winding number
+`m` the number of members with winding `m` is divisible by `m` (a cycle of `m` paths
+around a singular point has winding number `m`; an incomplete cycle means a path was lost,
+jumped, or got a wrong winding number).
+"""
+struct SingularCluster
+    members::Vector{Int}
+    point::Vector{ComplexF64}
+    multiplicity::Int
+    windings::Vector{Int}
+    consistent::Bool
+    dim::Union{Nothing,Int}
+    isolated::Union{Nothing,Bool}
+end
+function SingularCluster(members, point, multiplicity, windings, consistent;
+        dim::Union{Nothing,Int} = nothing)
+    iso = dim === nothing ? nothing : (dim == 0)
+    SingularCluster(members, point, multiplicity, windings, consistent, dim, iso)
+end
+function SingularCluster(members, point, multiplicity, windings, consistent,
+        isolated::Union{Nothing,Bool})
+    d = isolated === true ? 0 : isolated === false ? 1 : nothing
+    SingularCluster(members, point, multiplicity, windings, consistent, d, isolated)
+end
+is_success(r::PathRecord) = r.status === :success
+
+"""
+    SolveResult
+
+`records[i]` is the [`PathRecord`](@ref) of start `i`. `conflicts` lists the clusters of
+records whose endpoints still coincide after the last stage, `expected` the expected
+number of distinct solutions (`nothing` if unknown). Counts and timings per stage are in
+`retracked[k]` (records tracked again at stage k) and `seconds` (wall time of `:first`,
+`:retrack`, `:verify` and `:certify`). `unsure` lists the records the duplicate
+detector could not decide after the last stage (unconverged endpoints, or pairs it could not
+separate; unconverged endpoints without a close neighbour are reported, not retracked:
+another track ends at the same point); `certification` is the [`CertificationResult`](@ref) of the endpoints of the
+successful records (in record order) if `certify` was requested, else `nothing`.
+
+With an endgame, `endgame` holds its options, `clusters` the [`SingularCluster`](@ref)s,
+`conflicts`/`unsure` refer to the regular endpoints, and [`nregular`](@ref),
+[`nsingular`](@ref), [`nat_infinity`](@ref), [`nfailed`](@ref) count the paths by kind.
+
+`normalized` is how `solve` normalized the parameter path (`:none`, `:two_stage` or
+`:geometric`, see `normalize`). After `:two_stage`, `retracked[k]` counts the retracks of
+stage k in both stages and `seconds[:normalize]` is the wall time of the first stage; the
+other timings are those of the second.
+"""
+struct SolveResult
+    records::Vector{PathRecord}
+    conflicts::Vector{Vector{Int}}
+    unsure::Vector{Int}
+    expected::Union{Nothing,Int}
+    retracked::Vector{Int}
+    seconds::Dict{Symbol,Float64}
+    certification::Union{Nothing,CertificationResult}
+    endgame::Union{Nothing,EndgameOptions}
+    clusters::Vector{SingularCluster}
+    normalized::Symbol
+    targets::Symbol
+    stopped::Bool
+    seed::Union{Nothing,Integer}
+    Base.@nospecializeinfer function SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}},
+            unsure::Vector{Int}, @nospecialize(expected), retracked::Vector{Int},
+            seconds::Dict{Symbol,Float64}, @nospecialize(certification),
+            @nospecialize(endgame), clusters::Vector{SingularCluster},
+            normalized::Symbol, targets::Symbol, stopped::Bool, @nospecialize(seed))
+        new(records, conflicts, unsure, expected, retracked, seconds, certification,
+            endgame, clusters, normalized, targets, stopped, seed)
+    end
+end
+Base.@nospecializeinfer SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
+        @nospecialize(expected), retracked::Vector{Int}, seconds::Dict{Symbol,Float64},
+        @nospecialize(certification), @nospecialize(endgame),
+        clusters::Vector{SingularCluster}, normalized::Symbol, targets::Symbol,
+        stopped::Bool) =
+    SolveResult(records, conflicts, unsure, expected, retracked, seconds, certification,
+        endgame, clusters, normalized, targets, stopped, nothing)
+function with_fields(R::SolveResult;
+        records = R.records, conflicts = R.conflicts, unsure = R.unsure,
+        expected = R.expected, retracked = R.retracked, seconds = R.seconds,
+        certification = R.certification, endgame = R.endgame, clusters = R.clusters,
+        normalized = R.normalized, targets = R.targets, stopped = R.stopped, seed = R.seed)
+    SolveResult(records, conflicts, unsure, expected, retracked, seconds,
+        certification, endgame, clusters, normalized, targets, stopped, seed)
+end
+_with_seed(R::SolveResult, @nospecialize(seed)) = with_fields(R; seed)
+Base.keys(R::SolveResult) = keys(R.records)
+Base.pairs(R::SolveResult) = pairs(R.records)
+SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
+        @nospecialize(expected), retracked::Vector{Int}, seconds::Dict{Symbol,Float64},
+        @nospecialize(certification), @nospecialize(endgame),
+        clusters::Vector{SingularCluster}, normalized::Symbol, targets::Symbol) =
+    SolveResult(records, conflicts, unsure, expected, retracked, seconds, certification,
+        endgame, clusters, normalized, targets, false, nothing)
+SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
+        @nospecialize(expected), retracked::Vector{Int}, seconds::Dict{Symbol,Float64},
+        @nospecialize(certification), @nospecialize(endgame),
+        clusters::Vector{SingularCluster}, normalized::Symbol) =
+    SolveResult(records, conflicts, unsure, expected, retracked, seconds, certification,
+        endgame, clusters, normalized, :all, false, nothing)
+
+"""
+    nregular(R), nsingular(R), nat_infinity(R), nexcess_solutions(R), nfailed(R)
+
+Number of paths of a [`SolveResult`](@ref) with a regular endpoint (`is_success`), a
+singular endpoint, at infinity, excess solutions of a squared-up system, and failed
+(anything else).
+"""
+nregular(R::SolveResult) = count(is_success, R.records)
+function nsingular(R::SolveResult; counting_multiplicities::Bool = true, kwargs...)
+    counting_multiplicities && isempty(kwargs) && return count(is_singular, R.records)
+    nresults(R; only_singular = true, multiple_results = counting_multiplicities, kwargs...)
+end
+nat_infinity(R::SolveResult) = count(r -> r.kind === :at_infinity, R.records)
+nexcess_solutions(R::SolveResult) = count(r -> r.status === :excess_solution, R.records)
+nfailed(R::SolveResult) =
+    length(R.records) - nregular(R) - nsingular(R) - nat_infinity(R) - nexcess_solutions(R)
+
+"""
+    nunconfirmed(R::SolveResult)
+
+Paths with a verdict other than regular (singular, at infinity, or failed) whose
+confirmation by plain tracking ran out of `confirm_budget` while still tracking: the
+verdict comes from the endgame's samples alone, and the path could still end at a regular
+zero.
+"""
+nunconfirmed(R::SolveResult) = count(r -> r.kind !== :regular && r.endgame !== nothing &&
+    r.endgame.confirmation === :max_steps, R.records)
+
+"""
+    solutions(R::SolveResult)
+
+The endpoints of the successful records, one per conflict cluster.
+"""
+function solutions(R::SolveResult; only_singular = false, only_nonsingular = !only_singular, kwargs...)
+    if only_singular || !only_nonsingular || !isempty(kwargs)
+        return results(solution, R; only_singular, only_nonsingular, kwargs...)
+    end
+    dup = Set{Int}()
+    for c in R.conflicts, i in c[2:end]
+        push!(dup, i)
+    end
+    [r.x for r in R.records if is_success(r) && !(r.start in dup)]
+end
+
+"""
+    is_complete(R::SolveResult)
+
+Whether the distinct solutions number `expected`: with a complete start set, a set of
+`expected` distinct endpoints is the whole solution set (each path has one endpoint and
+distinct endpoints come from distinct paths). Says nothing about which start each
+solution came from; see the `verify` option of [`solve`](@ref).
+
+With an endgame: every path is decided (regular, singular or at infinity), the regular
+endpoints are distinct, every singular cluster is consistent (complete cycles), and the
+distinct regular solutions number `expected` if it is given. Regular endpoints are
+certified separately (`certification`); nothing certifies the other verdicts, and
+[`nunconfirmed`](@ref) counts those whose confirmation ran out of budget.
+"""
+function is_complete(R::SolveResult)
+    R.stopped && return false
+    ok = isempty(R.conflicts) && isempty(R.unsure)
+    R.endgame === nothing && return ok && R.expected !== nothing && length(solutions(R)) == R.expected
+    if R.targets === :regular
+        return ok && (R.expected === nothing || length(solutions(R)) == R.expected)
+    elseif R.targets === :isolated
+        return ok && nfailed(R) == 0 &&
+            all(c -> (c.dim !== nothing && c.dim ≥ 1) || c.consistent, R.clusters) &&
+            (R.expected === nothing || length(solutions(R)) == R.expected)
+    end
+    ok && nfailed(R) == 0 &&
+        all(c -> (c.dim !== nothing && c.dim ≥ 1) || c.consistent, R.clusters) &&
+        (R.expected === nothing || length(solutions(R)) == R.expected)
+end
+
+function Base.show(io::IO, R::SolveResult)
+    n = length(R.records)
+    s = count(is_success, R.records)
+    distinct = nresults(R)
+    print(io, "Result with ", distinct, distinct == 1 ? " solution" : " solutions",
+        " (", n, " paths, ", s, " regular)")
+    R.stopped && print(io, ", stopped early")
+    R.expected === nothing || print(io, " (expected ", R.expected, ")")
+    print(io, ", ", length(R.conflicts), " conflicts, retracked ", R.retracked)
+    isempty(R.unsure) || print(io, ", ", length(R.unsure), " unsure")
+    checked = count(r -> r.reverse !== :none, R.records)
+    checked > 0 && print(io, ", reverse check ", checked, ": ",
+        count(r -> r.reverse === :ok, R.records), " ok, ",
+        count(r -> r.reverse === :mismatch, R.records), " mismatch, ",
+        count(r -> r.reverse === :failed, R.records), " failed")
+    R.endgame === nothing || print(io, ", endgame: ", nregular(R), " regular, ",
+        nsingular(R), " singular in ", length(R.clusters), " clusters (",
+        count(c -> !c.consistent, R.clusters), " inconsistent), ", nat_infinity(R),
+        " at infinity, ", nfailed(R), " failed, ", nunconfirmed(R), " unconfirmed")
+    nex = nexcess_solutions(R)
+    nex > 0 && print(io, ", ", nex, " excess")
+    C = R.certification
+    C === nothing || print(io, ", certified ", ncertified(C), " (", ndistinct_certified(C),
+        " distinct)")
+end
+
+# Clusters (size > 1) of the points xs[idx] that lie within relative distance rtol of each
+# other (transitively): sort by a random real projection, compare inside the window the
+# projection allows, union-find. O(N log N) for well separated points.
+function clusters(xs, idx::Vector{Int}; rtol = 1e-6, σ::Union{Nothing,AbstractVector{<:Real}} = nothing)
+    isempty(idx) && return Vector{Int}[]
+    n = length(xs[idx[1]])
+    v = [cis(2π * k / (n + 1) + 0.5) * (1 + k / n) for k = 1:n] # fixed generic direction
+    inv_σ = σ === nothing ? nothing : Float64[(s > 0 && isfinite(s) ? inv(Float64(s)) : 1.0) for s in σ]
+    pr = if inv_σ === nothing
+        [real(sum(v[k] * xs[i][k] for k = 1:n)) for i in idx]
+    else
+        [real(sum(v[k] * (xs[i][k] * inv_σ[k]) for k = 1:n)) for i in idx]
+    end
+    o = sortperm(pr)
+    s = sum(abs, v)
+    parent = collect(eachindex(idx))
+    find(i) = parent[i] == i ? i : (parent[i] = find(parent[i]))
+    for a in eachindex(o)
+        i = o[a]
+        # |proj(x) - proj(y)| ≤ s ‖x - y‖_σ, and sigma_reldist < rtol needs ‖x - y‖_σ <
+        # rtol max(1, ‖y‖_σ) ≤ rtol max(1, ‖x‖_σ) (1 + rtol)
+        mx = inv_σ === nothing ? maximum(abs, xs[idx[i]]; init = 0.0) :
+            maximum(k -> abs(xs[idx[i]][k]) * inv_σ[k], 1:n; init = 0.0)
+        w = 2 * rtol * max(1.0, mx) * s
+        for b = a+1:length(o)
+            j = o[b]
+            pr[j] - pr[i] > w && break
+            if sigma_reldist(xs[idx[i]], xs[idx[j]], σ) < rtol ||
+                    sigma_reldist(xs[idx[j]], xs[idx[i]], σ) < rtol
+                parent[find(i)] = find(j)
+            end
+        end
+    end
+    g = Dict{Int,Vector{Int}}()
+    for i in eachindex(idx)
+        push!(get!(g, find(i), Int[]), idx[i])
+    end
+    sort!([sort!(c) for c in values(g) if length(c) > 1])
+end
+
+function _map_records_and_clusters(R::SolveResult, map_endpoint, map_attempt, map_endgame, map_cluster)
+    records = Vector{PathRecord}(undef, length(R.records))
+    for i in eachindex(R.records)
+        r = R.records[i]
+        x, x_ext = map_endpoint(r)
+        atts = PathResult[map_attempt(a) for a in r.attempts]
+        eg = r.endgame === nothing ? nothing : map_endgame(r.endgame, x, x_ext)
+        records[i] = PathRecord(r.start, r.status, x, r.stage, atts, r.reverse,
+            r.kind, r.winding, r.cluster, eg, x_ext)
+    end
+    sclusters = SingularCluster[
+        SingularCluster(cl.members, map_cluster(cl.point), cl.multiplicity,
+            cl.windings, cl.consistent, cl.dim, cl.isolated)
+        for cl in R.clusters
+    ]
+    records, sclusters
+end
+
+function _prune_dropped_records!(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}},
+        unsure::Vector{Int}, cert::Union{Nothing,CertificationResult},
+        sclusters::Vector{SingularCluster}, removed::Set{Int},
+        cert_map::Dict{Int,Certificate};
+        extra_unsure::Vector{Int} = Int[], merge_cert_conflicts::Bool = false)
+    new_conflicts = Vector{Int}[]
+    for cl in conflicts
+        kept = Int[i for i in cl if !(i in removed)]
+        length(kept) > 1 && push!(new_conflicts, kept)
+    end
+    new_unsure = Int[i for i in unsure if !(i in removed)]
+    isempty(extra_unsure) || append!(new_unsure, extra_unsure)
+
+    new_sclusters = SingularCluster[]
+    for cl in sclusters
+        kept = Int[i for i in cl.members if !(i in removed)]
+        isempty(kept) && continue
+        ws = Int[records[i].winding for i in kept]
+        cons = all(w -> w > 0 && count(==(w), ws) % w == 0, ws)
+        push!(new_sclusters, SingularCluster(kept, cl.point, length(kept), ws, cons, cl.dim, cl.isolated))
+    end
+    for r in records
+        r.kind === :singular || (r.cluster = 0)
+    end
+    for (cid, cl) in enumerate(new_sclusters)
+        for m in cl.members
+            records[m].cluster = cid
+        end
+    end
+
+    new_cert = if cert === nothing
+        nothing
+    else
+        ok_after = Int[r.start for r in records if is_success(r)]
+        kept_certs = Certificate[_reindex_certificate(cert_map[idx], k) for (k, idx) in enumerate(ok_after)]
+        classes, undecided = distinct_classes(kept_certs)
+        res = CertificationResult(kept_certs, classes, undecided)
+        if merge_cert_conflicts
+            for group in duplicate_groups(res)
+                ids = ok_after[group]
+                ids in new_conflicts || push!(new_conflicts, ids)
+            end
+            for (i, j) in undecided
+                push!(new_unsure, ok_after[i], ok_after[j])
+            end
+            sort!(unique!(new_unsure))
+        end
+        res
+    end
+    (new_conflicts, new_unsure, new_cert, new_sclusters)
+end
+
+function _merge_singular_clusters!(records::Vector{PathRecord},
+        sclusters::Vector{SingularCluster}, rtol::Float64, σ::AbstractVector{<:Real};
+        reindex::Bool = true)
+    out = sclusters
+    if length(out) ≥ 2
+        pts = [c.point for c in out]
+        idx = collect(eachindex(out))
+        groups = clusters(pts, idx; rtol, σ)
+        if !isempty(groups)
+            in_group = Set(reduce(vcat, groups; init = Int[]))
+            merged = SingularCluster[]
+            for g in groups
+                members = sort!(reduce(vcat, [out[j].members for j in g]))
+                windings = Int[records[i].winding for i in members]
+                consistent = all(m -> m > 0 && count(==(m), windings) % m == 0, windings)
+                iso = any(j -> out[j].isolated === true, g) ? true :
+                      all(j -> out[j].isolated === false, g) ? false : nothing
+                dim_m = if iso === true
+                    0
+                elseif iso === false
+                    ds = Int[out[j].dim for j in g if out[j].dim !== nothing && out[j].dim ≥ 1]
+                    isempty(ds) ? 1 : minimum(ds)
+                else
+                    nothing
+                end
+                pt = sum(out[j].point for j in g) ./ length(g)
+                push!(merged, SingularCluster(members, pt, length(members), windings,
+                    consistent, dim_m, iso))
+            end
+            for j in idx
+                j in in_group || push!(merged, out[j])
+            end
+            out = merged
+        end
+    end
+    sort!(out; by = c -> first(c.members))
+    if reindex
+        for rec in records
+            rec.cluster = 0
+        end
+        for (cid, cl) in enumerate(out)
+            for m in cl.members
+                records[m].cluster = cid
+            end
+        end
+    end
+    out
+end
+
+Base.@kwdef struct DetourOptions
+    mode::Symbol = :local
+    max_radii::Int = 2
+    max_chords::Int = 4
+end
+
+with_options(o::DetourOptions; kw...) =
+    DetourOptions(; (f => getfield(o, f) for f in fieldnames(DetourOptions))..., kw...)
+
+function DetourOptions(profile::Symbol; mode::Union{Nothing,Symbol} = nothing, kw...)
+    prof = if profile === :fast
+        (mode = :local, max_radii = 1, max_chords = 2)
+    elseif profile === :default
+        (mode = :local, max_radii = 2, max_chords = 4)
+    elseif profile === :thorough
+        (mode = :local, max_radii = 4, max_chords = 8)
+    else
+        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
+    end
+    m = mode === nothing ? prof.mode : mode
+    m in (:none, :local) ||
+        throw(ArgumentError("detours mode must be :none or :local, got :$m"))
+    DetourOptions(; merge(merge(prof, (mode = m,)), values(kw))...)
+end
+
+function resolve_detour_options(detours::Union{Symbol,DetourOptions}, profile::Symbol)
+    detours isa DetourOptions && return detours
+    detours === :default && return DetourOptions(profile)
+    DetourOptions(profile; mode = detours)
+end
+
+# Base first-pass settings for solve. Short DD/QD budgets let a stalled
+# start-system path move on to detour retracking. Parameter paths and
+# monodromy use the larger limits in _regular_tracking_options below.
+const DEFAULT_FIRST_PASS = TrackerOptions(; β_τ = 0.8, max_steps = 2_500,
+    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000)
+const DEFAULT_RETRACK = (TrackerOptions(), TrackerOptions(; β_τ = 0.1))
+
+function first_pass_options(profile::Symbol)
+    if profile === :fast
+        TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300, max_qd_steps = 30)
+    elseif profile === :default
+        DEFAULT_FIRST_PASS
+    elseif profile === :thorough
+        TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500, max_qd_steps = 250)
+    else
+        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
+    end
+end
+
+# A regular parameter path can spend hundreds of steps in double-double
+# precision and still be advancing. Raise the work limit with the step limits.
+# Keep the predictor, tolerance and trust region selected by the profile.
+function _regular_tracking_options(o::TrackerOptions)
+    with_options(o; mode = :main,
+        max_steps = max(o.max_steps, 10_000),
+        max_dd_steps = max(o.max_dd_steps, 3_000),
+        max_qd_steps = max(o.max_qd_steps, 400),
+        max_cost_units = max(o.max_cost_units, 60_000))
+end
+
+function default_retrack(profile::Symbol)
+    if profile === :fast
+        (TrackerOptions(:fast),)
+    elseif profile === :default
+        DEFAULT_RETRACK
+    elseif profile === :thorough
+        (TrackerOptions(:thorough), TrackerOptions(:thorough; β_τ = 0.1))
+    else
+        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
+    end
+end
+
+# Unconverged endpoints without a close neighbour are certified at this level and up to this
+# Arb precision, whatever `certify` says: Float64 and double-double balls cannot certify
+# them (#414: coordinates from 1e-11 to 1e21, 0 of 62 certify at :mild, 62 at :full), and
+# #414 has a zero with condition number 2e16 that needs 512 bits.
+const LONE_CERTIFY_LEVEL = :full
+const LONE_CERTIFY_MAX_PRECISION = 1024
+

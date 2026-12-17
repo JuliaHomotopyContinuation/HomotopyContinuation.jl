@@ -1,0 +1,56 @@
+name = "funtf_f52_so2_surface"
+category = "surfaces_curves"
+description = "Plucker quotient F_{5,2}/SO_2 in C^10 cut out by 5 Gr(2,5) Plucker quadrics and 5 frame-norm quadrics: square 10x10 system defining a single irreducible surface of degree 80."
+tags = ["reduced", "surface", "funtf", "grassmannian", "plucker", "overdetermined-codim", "high-degree"]
+
+ambient_space = "affine"
+variables = ["p12", "p13", "p14", "p15", "p23", "p24", "p25", "p34", "p35", "p45"]
+parameters = []
+equations = [
+    "p12*p34 - p13*p24 + p14*p23",
+    "p12*p35 - p13*p25 + p15*p23",
+    "p12*p45 - p14*p25 + p15*p24",
+    "p13*p45 - p14*p35 + p15*p34",
+    "p23*p45 - p24*p35 + p25*p34",
+    "p12^2 + p13^2 + p14^2 + p15^2 - 5/2",
+    "p12^2 + p23^2 + p24^2 + p25^2 - 5/2",
+    "p13^2 + p23^2 + p34^2 + p35^2 - 5/2",
+    "p14^2 + p24^2 + p34^2 + p45^2 - 5/2",
+    "p15^2 + p25^2 + p35^2 + p45^2 - 5/2",
+]
+
+[structure]
+n_vars = 10
+n_eqs = 10
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 80 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 80
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible surface F_{5,2}/SO_2 of degree 80 in C^10"
+
+[source]
+citation = "L. Oeding, E. Robeva, B. Sturmfels, Decomposing Tensors into Frames, arXiv:1504.08049 (2015), Example 2.9"
+url = "https://arxiv.org/abs/1504.08049"
+original_solver = "Bertini"
+section = "Section 2, Example 2.9"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 13.91
+notes = "Exact match: 1 irreducible surface of degree 80 in C^10."

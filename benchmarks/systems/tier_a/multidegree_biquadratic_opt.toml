@@ -1,0 +1,38 @@
+name = "multidegree_biquadratic_opt"
+tier = "A"
+description = "Lagrange multiplier system for optimizing a bilinear objective over two biquadratic constraints in (x1,x2) x (y1,y2) (Ex. 3.5 & 4.1, fixing the missing y1 subscript in f2 and the paper's alphabetical-sorting bug in System(grad L)); sharp multidegree algebraic degree 208 vs Bezout 1,296."
+tags = ["optimization", "lagrange_multipliers", "multidegree", "polynomial"]
+variables = ["x1", "x2", "y1", "y2", "l1", "l2"]
+parameters = [
+  "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8",
+  "c1", "c2",
+]
+equations = [
+  "a1*y2 + a3*y1 + a6 - l1*(2*x1*y1^2 + 2*x1*y2^2 + 4*x1) - l2*(40*y2^2*x1 - 18*y2^2*x2 + 46*y2*x1*y1 + 28*y2*x2*y1 - 16*x1*y1^2 + 46*x2*y1^2 + 30*y2^2 - 38*y2*x1 + 19*y2*x2 - 9*y2*y1 - 34*x1*y1 + 28*x2*y1 - 2*y1^2 + 46*y2 + 12*x1 + 42*x2 + 32*y1 + 50)",
+  "a2*y2 + a4*y1 + a7 - l1*(2*x2*y1^2 + 2*x2*y2^2 + 6*x2) - l2*(-18*y2^2*x1 - 10*y2^2*x2 + 28*y2*x1*y1 + 98*y2*x2*y1 + 46*x1*y1^2 + 36*x2*y1^2 + 26*y2^2 + 19*y2*x1 + 76*y2*x2 + 25*y2*y1 + 28*x1*y1 - 40*x2*y1 + 23*y1^2 + 29*y2 + 42*x1 - 24*x2 - 13*y1 - 7)",
+  "a3*x1 + a4*x2 + a8 - l1*(2*x1^2*y1 + 2*x2^2*y1 + 10*y1) - l2*(23*y2*x1^2 + 28*y2*x1*x2 + 49*y2*x2^2 - 16*x1^2*y1 + 92*x1*x2*y1 + 36*x2^2*y1 - 9*y2*x1 + 25*y2*x2 - 17*x1^2 + 28*x1*x2 - 4*x1*y1 - 20*x2^2 + 46*x2*y1 + 4*y2 + 32*x1 - 13*x2 + 78*y1 + 22)",
+  "a1*x1 + a2*x2 + a5 - l1*(2*x1^2*y2 + 2*x2^2*y2 + 14*y2) - l2*(40*y2*x1^2 - 36*y2*x1*x2 - 10*y2*x2^2 + 23*x1^2*y1 + 28*x1*x2*y1 + 49*x2^2*y1 + 60*y2*x1 + 52*y2*x2 - 19*x1^2 + 19*x1*x2 - 9*x1*y1 + 38*x2^2 + 25*x2*y1 + 70*y2 + 46*x1 + 29*x2 + 4*y1 + 31)",
+  "x1^2*y1^2 + x1^2*y2^2 + x2^2*y1^2 + x2^2*y2^2 + 2*x1^2 + 3*x2^2 + 5*y1^2 + 7*y2^2 + c1",
+  "20*y2^2*x1^2 - 18*y2^2*x1*x2 - 5*y2^2*x2^2 + 23*y2*x1^2*y1 + 28*y2*x1*x2*y1 + 49*y2*x2^2*y1 - 8*x1^2*y1^2 + 46*x1*x2*y1^2 + 18*x2^2*y1^2 + 30*y2^2*x1 + 26*y2^2*x2 - 19*y2*x1^2 + 19*y2*x1*x2 - 9*y2*x1*y1 + 38*y2*x2^2 + 25*y2*x2*y1 - 17*x1^2*y1 + 28*x1*x2*y1 - 2*x1*y1^2 - 20*x2^2*y1 + 23*x2*y1^2 + 35*y2^2 + 46*y2*x1 + 29*y2*x2 + 4*y2*y1 + 6*x1^2 + 42*x1*x2 + 32*x1*y1 - 12*x2^2 - 13*x2*y1 + 39*y1^2 + 31*y2 + 50*x1 - 7*x2 + 22*y1 + c2",
+]
+example_parameters = [
+  "4", "17", "13", "48", "-15", "6",
+  "23", "38", "-100", "-3",
+]
+
+[source]
+citation = "K. Rose, Multi-degrees in Polynomial Optimization, arXiv:2209.10670 (2022), Sec. 3 Ex. 3.5 & Sec. 4 Ex. 4.1."
+url = "https://arxiv.org/abs/2209.10670"
+
+[solutions]
+generic_nonsingular = 208
+count_source = "Theorem 3.4 sharp multidegree algebraic degree = 208 (22 real at Ex. 4.1 parameters)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=208, 8 threads) in HC.jl 2.22.4 (0.011s: reg=208, cert=208, real_cert=22, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.003s, 0.31x HC: reg=208, cert=208/208 [dist=208, real=22], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 3.27x faster than HC.jl (0.003s vs 0.011s), certifying all 208/208 KKT critical points (22 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,77 @@
+name = "verschelde_4dim_cascade"
+category = "mixed_dim"
+description = "Four-variable quartic system with 18 reduced linear components spanning all four dimensions simultaneously: 1 hyperplane (dim 3), 1 plane (dim 2), 12 lines (dim 1), and 4 isolated points (dim 0)."
+tags = ["easy", "reduced", "mixed-dim", "four-dimensions", "cascade", "junk-filtering", "linear-components"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "(x1 - 1)*(x1 - 2)*(x1 - 3)*(x1 - 4)",
+    "(x1 - 1)*(x2 - 1)*(x2 - 2)*(x2 - 3)",
+    "(x1 - 1)*(x1 - 2)*(x3 - 1)*(x3 - 2)",
+    "(x1 - 1)*(x2 - 1)*(x3 - 1)*(x4 - 1)",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 4
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 3
+min_dim = 0
+degrees_by_dim = { "3" = 1, "2" = 1, "1" = 12, "0" = 4 }
+components_by_dim = { "3" = 1, "2" = 1, "1" = 12, "0" = 4 }
+
+[[components]]
+dim = 3
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Hyperplane x1 = 1"
+
+[[components]]
+dim = 2
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2-plane x1 = 2, x2 = 1"
+
+[[components]]
+dim = 1
+degree = 1
+count = 12
+multiplicity = 1
+reduced = true
+embedded = false
+description = "12 coordinate-aligned lines across x1 in {2, 3, 4}"
+
+[[components]]
+dim = 0
+degree = 1
+count = 4
+multiplicity = 1
+reduced = true
+embedded = false
+description = "4 isolated points (3,2,2,1), (3,3,2,1), (4,2,2,1), (4,3,2,1)"
+
+[source]
+citation = "J. Verschelde, A Blackbox Polynomial System Solver on Parallel Shared Memory Computers, arXiv:1804.03807 (2018), Examples 3.1 & 4.2"
+url = "https://arxiv.org/abs/1804.03807"
+original_solver = "PHCpack"
+section = "Examples 3.1 & 4.2, eq. (6)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.32
+notes = "Exact match across all 4 simultaneous dimensions: dim 3 [1], dim 2 [1], dim 1 12x[1], dim 0 4x[1]."

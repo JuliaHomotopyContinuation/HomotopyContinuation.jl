@@ -1,0 +1,18 @@
+# Commit: e0eb72c (Phase 0 baseline)
+# Command: OPENBLAS_NUM_THREADS=1 julia --startup-file=no --threads=1 --project=benchmarks benchmarks/harness/monodromy.jl tritangents 3 1 interpreted
+tracking evaluator: InterpretedSystem
+endgame true cheap false first pass quad_double max_steps 10000
+tritangents: N = 720, 20 parameters, 12 variables, 3 loops
+  loop 1 leg 1: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    2.88 s
+  loop 1 leg 2: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.20 s
+  loop 1 leg 3: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.24 s
+  loop 1 back at p₀: matched 720 of 720, each original solution hit once: true, worst rel. distance 3.5e-14, moved by the loop 708
+  loop 2 leg 1: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.19 s
+  loop 2 leg 2: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.21 s
+  loop 2 leg 3: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.24 s
+  loop 2 back at p₀: matched 720 of 720, each original solution hit once: true, worst rel. distance 3.5e-14, moved by the loop 714
+  loop 3 leg 1: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.19 s
+  loop 3 leg 2: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.23 s
+  loop 3 leg 3: success   720 distinct   720 certified distinct   720 conflicts 0 unsure 0 failed 0 retracked Int64[] complete true    0.23 s
+  loop 3 back at p₀: matched 720 of 720, each original solution hit once: true, worst rel. distance 3.5e-14, moved by the loop 714
+total lost over all legs: 0

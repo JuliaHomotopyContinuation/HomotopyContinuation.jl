@@ -1,0 +1,33 @@
+name = "motzkin_tensor_heig"
+tier = "C"
+description = "H-eigenpair polynomial system for the order-6, dimension-3 symmetric Motzkin tensor (Ax^6 = x3^6 + x1^4*x2^2 + x1^2*x2^4 - 3*x1^2*x2^2*x3^2) from Chen-Han-Zhou (TenEig, arXiv:1501.04201 Example 5.5 & Table 6, pp. 24-26), dehomogenized on a generic hyperplane and embedded in a constant-shift family. Generic shifts attain the exact tensor-eigenpair bound T(6, 3) = 3 * 5^2 = 75 regular solutions; at target_parameters = 0, paths collide into isolated singular H-eigenpairs of high multiplicity — including a multiplicity-13 singular eigenpair at ([0:0:1], lam=1) and two multiplicity-5 singular eigenpairs at ([1:0:0], lam=0) and ([0:1:0], lam=0) alongside 14 simple real eigenpairs."
+tags = ["tensor-eigenvalue", "endgame", "singular-endpoint", "high-multiplicity", "multihomogeneous", "paper-extracted", "arxiv:1501.04201"]
+variables = ["x1", "x2", "x3", "lam"]
+parameters = ["p1", "p2", "p3"]
+equations = [
+  "2*x1^3*x2^2 + x1*x2^4 - 3*x1*x2^2*x3^2 - 3*lam*x1^5 - p1",
+  "x1^4*x2 + 2*x1^2*x2^3 - 3*x1^2*x2*x3^2 - 3*lam*x2^5 - p2",
+  "x3^5 - x1^2*x2^2*x3 - lam*x3^5 - p3",
+  "0.73*x1 - 0.51*x2 + 0.45*x3 - 1",
+]
+target_parameters = ["0.0", "0.0", "0.0"]
+target_solution = ["0.0", "0.0", "2.2222222222222223", "1.0"]
+
+[source]
+citation = "L. Chen, L. Han, L. Zhou, 'Computing Tensor Eigenvalues via Homotopy Methods', arXiv:1501.04201 (2015) / SIAM J. Matrix Anal. Appl. 2016, Example 5.5 & Table 6 (pp. 24-26)."
+url = "https://arxiv.org/abs/1501.04201"
+file = "arXiv:1501.04201 Section 5.2 Example 5.5 Table 6"
+
+[solutions]
+generic_nonsingular = 75
+count_source = "Exact tensor eigenpair bound T(m, n) = n*(m-1)^(n-1) = 3 * 5^2 = 75 for order-6, dim-3 tensors (arXiv:1501.04201 Section 5.1)."
+target_endpoints = "46 regular eigenpairs (14 real) + 5 isolated singular eigenpairs of multiplicities [13, 5, 5, 3, 3] (29 paths total: mult-13 at ([0:0:1], lam=1), two mult-5 at ([1:0:0], 0) and ([0:1:0], 0), and two complex conjugate mult-3 eigenpairs at lam = -1/3; 46 + 29 = 75)."
+expected_outcome = "All regular eigenpairs certified and all three high-multiplicity singular clusters (13, 5, 5) accurately clustered."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family on the 3 eigenpair equations (fixed generic affine slice 0.73*x1 - 0.51*x2 + 0.45*x3 = 1); p = 0 recovers exact Motzkin H-eigenpairs."
+
+[verification]
+status = "verified"
+method = "Derived verbatim from Motzkin form Ax^6 (arXiv:1501.04201 Ex. 5.5 Table 6). Live HC.jl 2.22.4 (generic polyhedral: 75/75 nonsing; p0->0 in 1.16s: 46 nonsing + 5 singular [mults 13, 5, 5, 3, 3], 17 real, 0 failed). Live Wndr.jl (p0->0, 75 paths, 1.736s): 46/46 certified distinct regular (14 real) + 29 singular in 5 consistent clusters of exact multiplicities 13 (windings [3,5]), 5 ([5]), 5 ([5]), 3 ([3]), 3 ([3]), 0 failed."

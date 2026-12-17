@@ -1,0 +1,42 @@
+name = "euler_gauss_degen_sunrise_3v"
+tier = "C"
+description = "Genuine rational Gauss-map likelihood degeneration (Prop. 5.4 Eq. 28) of the 2-loop sunrise Feynman polynomial (13 generic critical points). At exact integer target eps=0, s=9, m=(1,1,1), 6 paths crash into the exact 0/0 removable hyperplane pole L=0 and 1 path crashes into the Landau Euler discriminant Delta_3=0, leaving 6 regular torus roots."
+tags = [
+  "feynman-integrals", "euler-stratification", "rational", "rational-poles", "landau-discriminant",
+]
+variables = ["t1", "t2", "t3"]
+parameters = [
+  "eps", "s", "m1", "m2", "m3", "nu0", "nu1", "nu2",
+  "nu3", "b0", "b1", "b2", "b3",
+]
+equations = [
+  "(nu1*(1 - eps) + eps)/t1 + ((1 - eps)*nu0 + eps)*(-m1*(t1*t2 + t1*t3 + t2*t3) + (1 - m1*t1 - m2*t2 - m3*t3)*(t2 + t3) + s*t2*t3)/((1 - m1*t1 - m2*t2 - m3*t3)*(t1*t2 + t1*t3 + t2*t3) + s*t1*t2*t3) - 7*eps*b1/(b0 + b1*t1 + b2*t2 + b3*t3)",
+  "(nu2*(1 - eps) + eps)/t2 + ((1 - eps)*nu0 + eps)*(-m2*(t1*t2 + t1*t3 + t2*t3) + (1 - m1*t1 - m2*t2 - m3*t3)*(t1 + t3) + s*t1*t3)/((1 - m1*t1 - m2*t2 - m3*t3)*(t1*t2 + t1*t3 + t2*t3) + s*t1*t2*t3) - 7*eps*b2/(b0 + b1*t1 + b2*t2 + b3*t3)",
+  "(nu3*(1 - eps) + eps)/t3 + ((1 - eps)*nu0 + eps)*(-m3*(t1*t2 + t1*t3 + t2*t3) + (1 - m1*t1 - m2*t2 - m3*t3)*(t1 + t2) + s*t1*t2)/((1 - m1*t1 - m2*t2 - m3*t3)*(t1*t2 + t1*t3 + t2*t3) + s*t1*t2*t3) - 7*eps*b3/(b0 + b1*t1 + b2*t2 + b3*t3)",
+]
+target_parameters = [
+  "0", "9", "1", "1", "1", "-5", "3", "4",
+  "5", "1", "2", "-3", "5",
+]
+alternative_target_parameters = [
+  "0", "4", "1", "1", "0", "-5", "3", "4",
+  "5", "1", "2", "-3", "5",
+]
+
+[source]
+citation = "S. Telen & M. Wiesmann, Euler Stratifications of Hypersurface Families, arXiv:2407.18176 (2024), Prop. 5.4 Eq. (28) & Sec. 6.3 Ex. 6.3."
+url = "https://arxiv.org/abs/2407.18176"
+
+[solutions]
+generic_nonsingular = 13
+count_source = "Exact Prop. 5.4 degree |chi(D(F))| + |chi(D(F) cap H)| = 7 + 6 = 13; verified via HC.jl monodromy."
+target_endpoints = "4 regular finite torus roots + 8 paths crashing into the exact 0/0 removable hyperplane pole L=0 + 1 divergence to infinity; HC.jl 2.22.4 fails 8/13 paths while Wndr.jl certifies all 4/4 and cleanly rejects all 9/9."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=13) in HC.jl 2.22.4 (t=0.0034s, reg=4, cert=4, real=0, sing=0, inf=1, fail=8) and Wndr.jl (t=0.0019s, reg=4, cert=4/4, real=0, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=9, fail=0, max|F|=5.80e-15). Headline rational-pole win over HC.jl 2.22.4 (which fails 8/13 paths!): Wndr.jl is 1.79x faster (0.0019s vs 0.0034s), certifies all 4/4 surviving torus roots, and cleanly rejects all 8 removable 0/0 hyperplane poles (|L|<2.4e-9) plus 1 infinity drop (inf=9, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,58 @@
+name = "adjacent_minors_2x4"
+category = "high_dim_varieties"
+description = "Adjacent 2x2 minors of a 2x4 matrix (3 homogeneous quadrics in C^8): complete intersection of pure dimension 5, total degree 8, decomposing into F_4 = 3 irreducible components of degrees [4, 2, 2]."
+tags = ["easy", "reduced", "high-dim", "binomial", "determinantal", "adjacent-minors", "complete-intersection", "fibonacci"]
+
+ambient_space = "affine"
+variables = ["x11", "x12", "x13", "x14", "x21", "x22", "x23", "x24"]
+parameters = []
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+]
+
+[structure]
+n_vars = 8
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 5
+min_dim = 5
+degrees_by_dim = { "5" = 8 }
+components_by_dim = { "5" = 3 }
+
+[[components]]
+dim = 5
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Toric rank-1 2x4 matrix component (deg 4)"
+
+[[components]]
+dim = 5
+degree = 2
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two affine column-zero components {x12=x22=0} and {x13=x23=0} (deg 2 each)"
+
+[source]
+citation = "D. Adrovic, J. Verschelde, A Polyhedral Method to Compute All Affine Solution Sets of Sparse Polynomial Systems, arXiv:1310.4128 (2013), Example 2.4 & Table 1"
+url = "https://arxiv.org/abs/1310.4128"
+original_solver = "PHCpack"
+section = "Example 2.4, Table 1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 3.80
+notes = "Exact match on F_4 = 3 components: dim 5 [4, 2, 2]."

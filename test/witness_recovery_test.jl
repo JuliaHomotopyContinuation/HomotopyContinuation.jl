@@ -1,0 +1,132 @@
+@testset "Recover incomplete witness sets" begin
+    @var x y
+    L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
+    Q = x^2-y-1
+    G = x^3-x-y-6
+    F = System([Q*G], [x,y])
+    P = [ComplexF64[t,0] for t in (1, 2, -1+im*sqrt(2))]
+    W = witness_set(F, L, P)
+    @test trace_test(W) > 1e-6
+    @test is_irreducible(W) === :undecided
+    @test system(W) === F
+    @test linear_subspace(W) === L
+    for s in (41, 62, 17, 73, 109, 117, 543, 911)
+        D = decompose(W; seed = s, show_progress = false, threading = false)
+        V = only(witness_sets(D))
+        @test sort(degrees(D)[1]) == [2,3]
+        @test n_components(D) == 2
+        @test all(is_irreducible, components(D))
+        @test degree(V) == 5
+        @test V.points[1:3] == P == W.points
+        @test V.slice === L
+        @test ndistinct_certified(certification(V)) == 5
+        @test distinctness_proven(certification(V))
+        @test trace_test(V) < 1e-6
+        @test seed(D) == s
+        r = last(D.reports).result
+        @test r.recovery.accepted && r.recovery.initial == 3 && r.recovery.found == 5
+        @test HomotopyContinuation._component_partitions(D) == [r.components]
+        @test diagnose(D).status === :recovered
+        @test only(diagnose(D).events).indices == [4,5]
+        for part in components(D)
+            H = System([degree(part) == 2 ? Q : G], [x,y])
+            @test all(p -> abs(only(H(p))) < 1e-8, solutions(part))
+        end
+    end
+    @test degree(W) == 3
+    @test W.coverage === :supplied
+    @test W.trace_status === :untested
+
+    # A complete component passes its own trace. An absent component
+    # supplies no starting point and cannot be found by a loop.
+    both = [ComplexF64[t,0] for t in (1,-1)]
+    conic = WitnessSet(F, L, both)
+    sub = decompose(conic; seed = 41)
+    @test degrees(sub) == Dict(1 => [2])
+    @test !haskey(last(sub.reports).result, :recovery)
+
+    # A single point must not stop the search at a target count of one.
+    lone = witness_set(System([Q], [x,y]), L, both[1:1])
+    store = MemoryCheckpoints()
+    opts = (; seed = 41, workers = 2, checkpoints = store, progress = false)
+    D = decompose(lone; opts...)
+    @test degrees(D) == Dict(1 => [2])
+    @test only(components(D)).trace_status === :heuristic_complete
+    @test last(D.reports).result.recovery.accepted
+    again = decompose(lone; opts...)
+    @test only(witness_sets(again)).points == only(witness_sets(D)).points
+    @test HomotopyContinuation._component_partitions(again) == HomotopyContinuation._component_partitions(D)
+    for limits in ((; recover = false), (; retry = false), (; max_loops_no_progress = 0),
+                   (; certified_tracking = true, max_loops_no_progress = 1))
+        limited = decompose(lone; seed = 41, limits...)
+        @test degree(only(witness_sets(limited))) == 1
+        @test is_irreducible(only(components(limited))) === :undecided
+        @test !haskey(last(limited.reports).result, :recovery)
+        @test isempty(degrees(limited; only_irreducible = true))
+    end
+
+    # Reject duplicates, points on the wrong slice, and a larger set
+    # which has lost one of the original labels.
+    @test isnothing(HomotopyContinuation._recovered_witness(W, [P; P]; workers = 1))
+    @test isnothing(HomotopyContinuation._recovered_witness(W, [P; [ComplexF64[0,-1]]]; workers = 1))
+    lost = [both; P[2:2]; [conj.(P[3])]]
+    @test isnothing(HomotopyContinuation._recovered_witness(W, lost; workers = 1))
+
+    # An additional equation can exclude a root of a square projection.
+    extra = System([Q, x-1], [x,y])
+    q = System([Q], [x,y])
+    square = HomotopyContinuation._sliced_system(q, L)
+    restricted = HomotopyContinuation._checked_set(extra, extra, L, both[1:1]; square)
+    @test isnothing(HomotopyContinuation._recovered_witness(restricted, both; workers = 1))
+    rational = System([Q/(x+1)], [x,y])
+    domain = HomotopyContinuation._checked_set(rational, q, L, both[1:1])
+    @test isnothing(HomotopyContinuation._recovered_witness(domain, both; workers = 1))
+    dependent = System([Q, 2Q], [x,y])
+    projected = HomotopyContinuation._checked_set(dependent, dependent, L, both[1:1]; square, coverage = :partial)
+    partial = decompose(projected; seed = 41, workers = 1, progress = false)
+    recovered = only(witness_sets(partial))
+    @test last(partial.reports).result.recovery.accepted
+    @test degree(recovered) == 2
+    @test diagnose(partial).status === :partial
+    @test any(e -> e.action === :recover_witnesses && e.outcome === :accepted,
+        diagnose(partial).events)
+    @test isnothing(certification(recovered))
+    @test recovered.coverage === :partial
+    @test recovered.square.system === square
+    @test ndistinct_certified(recovered.square.certification) == 2
+
+    # During regeneration the next equation is not yet a constraint.
+    layer = [HomotopyContinuation._checked_set(extra, q, L, both[1:1]; coverage = :partial)]
+    reports = NamedTuple[]
+    HomotopyContinuation._recover_layer!(reports, layer; seed = 17, workers = 1, trace_tol = 1e-6,
+        max_loops_no_progress = 15)
+    @test only(reports).accepted
+    @test degree(only(layer)) == 2
+    @test only(layer).system === extra
+    @test only(layer).coverage === :partial
+
+    # A stalled search changes the offset without rescaling its normal.
+    sampler = HomotopyContinuation._SliceSampler(2, 1, 1.0)
+    a = HomotopyContinuation._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[])
+    b = HomotopyContinuation._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[]; scale_mult = 4.0)
+    @test a[1:2] == b[1:2]
+    @test 4a[3] == b[3]
+end
+
+@testset "Recover the missing circle and cubic witnesses through HCCompat" begin
+    H = HomotopyContinuation.HCCompat
+    @var x y
+    circle, cubic = x^2+y^2-1, y-x^3+2x-1
+    F = System([circle*cubic], [x,y])
+    opts = (; seed = 0x2d4c1a73, threading = false, show_progress = false)
+    W = only(H.regeneration(F; opts...))
+    C = System([circle], [x,y])
+    pts = solutions(W)
+    a = findall(p -> abs(only(C(p))) < 1e-8, pts)
+    b = setdiff(eachindex(pts), a)
+    partial = H.WitnessSet(F, H.linear_subspace(W), pts[[first(a), b[1], b[2]]])
+    parts = H.decompose(partial; opts...)
+    @test sort(degree.(parts)) == [2,3]
+    @test all(V -> is_irreducible(V) === true && trace_test(V) < 1e-6, parts)
+    @test degree(partial) == 3
+end

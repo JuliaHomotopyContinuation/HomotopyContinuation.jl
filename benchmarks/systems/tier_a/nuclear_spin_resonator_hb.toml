@@ -1,0 +1,47 @@
+name = "nuclear_spin_resonator_hb"
+tier = "A"
+description = "Coupled nonlinear steady-state Harmonic Balance equations for a driven SiN nanomechanical resonator coupled to a nuclear spin ensemble obeying Bloch equations (3 linear + 9 bilinear/quadratic equations). Exhibits a 39.4x drop from total-degree Bezout 512 down to 13 roots."
+tags = ["quantum-optomechanics", "harmonic-balance", "bilinear", "bezout-deficit"]
+variables = [
+  "aq", "uq", "vq", "ax", "ux", "vx", "ay", "uy",
+  "vy", "az", "uz", "vz",
+]
+parameters = [
+  "w0", "wd", "Gm", "F0", "c", "wL", "g1", "g2",
+  "I0", "Gx", "Gy", "Gz",
+]
+equations = [
+  "w0^2*aq + c*(Gx*ax + Gy*ay + Gz*az)",
+  "(w0^2 - wd^2)*uq + Gm*wd*vq - F0 + c*(Gx*ux + Gy*uy + Gz*uz)",
+  "(w0^2 - wd^2)*vq - Gm*wd*uq + c*(Gx*vx + Gy*vy + Gz*vz)",
+  "g2*ax + wL*ay + Gz*(aq*ay + 0.5*uq*uy + 0.5*vq*vy) - Gy*(aq*az + 0.5*uq*uz + 0.5*vq*vz)",
+  "g2*ux + wd*vx + wL*uy + Gz*(aq*uy + ay*uq) - Gy*(aq*uz + az*uq)",
+  "g2*vx - wd*ux + wL*vy + Gz*(aq*vy + ay*vq) - Gy*(aq*vz + az*vq)",
+  "g2*ay - wL*ax + Gx*(aq*az + 0.5*uq*uz + 0.5*vq*vz) - Gz*(aq*ax + 0.5*uq*ux + 0.5*vq*vx)",
+  "g2*uy + wd*vy - wL*ux + Gx*(aq*uz + az*uq) - Gz*(aq*ux + ax*uq)",
+  "g2*vy - wd*uy - wL*vx + Gx*(aq*vz + az*vq) - Gz*(aq*vx + ax*vq)",
+  "g1*(az - I0) + Gy*(aq*ax + 0.5*uq*ux + 0.5*vq*vx) - Gx*(aq*ay + 0.5*uq*uy + 0.5*vq*vy)",
+  "g1*uz + wd*vz + Gy*(aq*ux + ax*uq) - Gx*(aq*uy + ay*uq)",
+  "g1*vz - wd*uz + Gy*(aq*vx + ax*vq) - Gx*(aq*vy + ay*vq)",
+]
+example_parameters = [
+  "1.2", "1.15", "0.15", "1.4", "0.8", "1.1", "0.2", "0.35",
+  "1.5", "0.7", "0.6", "0.5",
+]
+
+[source]
+citation = "D. A. Visani et al., Near-resonant nuclear spin detection with high-frequency mechanical resonators, arXiv:2311.16273 (2023), Suppl. Sec. S1.B Eqs. (S22)-(S34)."
+url = "https://arxiv.org/abs/2311.16273"
+
+[solutions]
+generic_nonsingular = 13
+count_source = "Exact resultant count 13; verified via HC.jl polyhedral solve."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=13) in HC.jl 2.22.4 (t=0.0054s, reg=13, cert=13, real=1, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0024s, reg=13, cert=13/13, real=1, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.94e-14). 12x12 driven SiN resonator + nuclear-spin Bloch Harmonic Balance system (39.4x Bezout deficit): Wndr.jl is 2.25x faster than HC.jl (0.0024s vs 0.0054s), certifying all 13/13 roots (1 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

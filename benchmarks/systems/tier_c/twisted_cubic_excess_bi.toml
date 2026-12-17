@@ -1,0 +1,33 @@
+name = "twisted_cubic_excess_bi"
+tier = "C"
+description = "Combinatorial excess intersection BI-system h_upp(t; 3,3,3) for the twisted cubic curve in affine chart w = 1 (Rodriguez 2012, Example 14). Three cubic equations parametrized by homotopy parameter t; has exact generic root count 23 (out of Bezout 27). Tracking t -> 0 yields exactly 10 isolated excess solutions while 13 paths collapse onto the positive-dimensional 1D twisted cubic curve V(z^2 - y, y*z - x, y^2 - x*z)."
+tags = [
+  "excess-intersection", "positive-dimensional", "twisted-cubic", "singular",
+  "parameter-homotopy", "paper-extracted", "arxiv:1212.2249",
+]
+variables = ["x", "y", "z"]
+parameters = ["t"]
+equations = [
+  "3*t*x*y*z - t*x*y^2 - 2*t*x^2*z - t*y*z^2 - 2*t*y^3 + 3*t*z^3 - 5*t*x*y + 4*t*x*z + 3*t*x^2 + 2*t*y*z + 2*t*z^2 + x*y^2 - 2*x*z^2 - x^2*z + 2*y*z^2 + 2*y^2*z + 3*y^3 - z^3 + 2*t*x - t*y - 2*x*z - 3*x^2 + 4*y*z - 2*z^2 - 3*x + 2*y",
+  "3*t*x*y^2 - t*y*z^2 + 2*t*y^2*z - t*y^3 + t*z^3 + 3*t*x*y - 2*t*x*z + 2*t*x^2 - 4*t*y*z - 2*t*y^2 + 3*t*z^2 + x*y*z - 3*x*y^2 + 2*x*z^2 + 3*x^2*z + 2*y*z^2 + y^2*z + 2*y^3 - 3*z^3 + 2*t*x - 3*x*y - 3*x*z - 3*x^2 + 2*y*z + y^2 + x",
+  "-t*x*y*z + t*x*y^2 + t*x*z^2 + t*x^2*z - 5*t*y*z^2 - 3*t*y^2*z - t*y^3 + t*z^3 - t*x*y - t*x*z + 2*t*x^2 - 2*t*y*z + 6*t*y^2 + 2*t*z^2 - 2*x*y^2 - 3*x*z^2 + 2*x^2*z + 2*y*z^2 + 5*y^2*z + 3*y^3 - z^3 + t*y - 2*x*y + 3*x*z - 3*x^2 - 2*y*z - 5*y^2 + 3*x",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "Rodriguez (2012), Combinatorial Excess Intersection, arXiv:1212.2249, Ex. 14"
+url = "https://arxiv.org/abs/1212.2249"
+
+[solutions]
+generic_nonsingular = 23
+count_source = "Exact generic count 23 = E*(I'; 3,3,3) -> 10 isolated excess points (Rodriguez 2012, Ex. 14); verified by HC.jl."
+target_endpoints = "10 isolated regular solutions + 13 paths collapsing onto the 1D twisted cubic curve."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=23, 8 threads) in HC.jl 2.22.4 (0.004s: reg=10, cert=10, real_cert=4, sing=13, inf=0, fail=0) and Wndr.jl d7c50fc (0.007s, 1.91x HC: reg=10, cert=10/10 [dist=10, real=4], sing=13 [clusters=13, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 10/10 certified isolated excess roots (4 real) + 13 consistent singular endpoints [1=>13] on the 1D twisted cubic curve, 0 fail."
+hc_version = "2.22.4"
+date = "2026-12-09"

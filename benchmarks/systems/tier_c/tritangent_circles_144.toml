@@ -1,0 +1,73 @@
+name = "tritangent_circles_144"
+tier = "C"
+description = "Circles tangent to three plane conics (arXiv:2609.01521, T. Brysiewicz, 2026): 9 degree-2 equations in contact points (u1,v1,u2,v2,u3,v3) and circle parameters (s,t,r) with 15 conic-coefficient parameters a[1:3,1:5] (constant terms normalized to 1). At target_parameters (p144), conics C2 and C3 are delta=1e-4, eps=1e-12 perturbations of double lines, producing 144 real tritangent circles (disproving the conjectured maximum of 136). HomotopyContinuation.jl misclassified several extremely ill-conditioned regular solutions as singular; certifying all 184 distinct isolated solutions (144 real with r > 0) required Arblib interval certification up to max_precision = 8192."
+tags = ["enumerative-geometry", "ill-conditioned", "false-singular", "high-precision", "near-degenerate", "paper-extracted", "arxiv:2609.01521"]
+variables = ["u1", "v1", "u2", "v2", "u3", "v3", "s", "t", "r"]
+parameters = ["a1_1", "a2_1", "a3_1", "a1_2", "a2_2", "a3_2", "a1_3", "a2_3", "a3_3", "a1_4", "a2_4", "a3_4", "a1_5", "a2_5", "a3_5"]
+equations = [
+  "(u1 - s)^2 + (v1 - t)^2 - r",
+  "(u2 - s)^2 + (v2 - t)^2 - r",
+  "(u3 - s)^2 + (v3 - t)^2 - r",
+  "a1_1*u1^2 + a1_2*u1*v1 + a1_3*v1^2 + a1_4*u1 + a1_5*v1 + 1",
+  "a2_1*u2^2 + a2_2*u2*v2 + a2_3*v2^2 + a2_4*u2 + a2_5*v2 + 1",
+  "a3_1*u3^2 + a3_2*u3*v3 + a3_3*v3^2 + a3_4*u3 + a3_5*v3 + 1",
+  "2*(u1 - s)*(a1_2*u1 + 2*a1_3*v1 + a1_5) - 2*(v1 - t)*(2*a1_1*u1 + a1_2*v1 + a1_4)",
+  "2*(u2 - s)*(a2_2*u2 + 2*a2_3*v2 + a2_5) - 2*(v2 - t)*(2*a2_1*u2 + a2_2*v2 + a2_4)",
+  "2*(u3 - s)*(a3_2*u3 + 2*a3_3*v3 + a3_5) - 2*(v3 - t)*(2*a3_1*u3 + a3_2*v3 + a3_4)",
+]
+target_parameters = [
+  "20.0",
+  "35.61652646136832",
+  "1.5977832469866635",
+  "0.0",
+  "-44.49285021901515",
+  "-1.413342105362356",
+  "-5.0",
+  "13.89533111149755",
+  "0.31254801091604517",
+  "0.0",
+  "-11.935918493861887",
+  "-2.52806903506879",
+  "0.0",
+  "7.455289791914003",
+  "1.118119880883431",
+]
+target_parameters_exact = [
+  "20//1",
+  "1780000687500//49976818751",
+  "170404033000000//106650281457997",
+  "0//1",
+  "-20012500000000//449791368759",
+  "-452200000000000//319950844373991",
+  "-5//1",
+  "6250000000000//449791368759",
+  "100000000000000//319950844373991",
+  "0//1",
+  "-5368673116750//449791368759",
+  "-808857822406000//319950844373991",
+  "0//1",
+  "1117775000000//149930456253",
+  "119247800000000//106650281457997",
+]
+
+[source]
+citation = "T. Brysiewicz, '144 real circles tangent to three conics', arXiv:2609.01521 (2026), Section 1 Eq. (1) and Appendix Julia code (p. 9)."
+url = "https://arxiv.org/abs/2609.01521"
+file = "arXiv:2609.01521v1 Appendix p. 9"
+
+[solutions]
+generic_nonsingular = 184
+count_source = "Enumerative degree 184 (Breiding-Lindberg-Ong-Sommer 2023; Brysiewicz 2026 Appendix)."
+target_endpoints = "184 isolated distinct nonsingular solutions at exact p144 (144 real with r > 0 and pairwise distinct (s,t,r)); several are severely ill-conditioned and misclassified as singular by HC.jl."
+expected_outcome = "184 distinct certified nonsingular solutions (144 real with r > 0)."
+
+[parametrization]
+kind = "explicit"
+description = "15 conic coefficients vec(a) (column-major a[1:3,1:5]) with constant term of each conic fixed to 1."
+
+[verification]
+status = "partial"
+method = "Exact Rational{BigInt} p144 verified against arXiv:2609.01521 Appendix. HC.jl 2.22.4: monodromy_solve gives 184 solutions (4.2s); parameter homotopy p0 -> Float64 p144 yields 140 nonsingular + 42 falsely marked singular + 2 FAILED (:terminated_max_extended_steps, :terminated_step_size_too_small), certifying only 182/184 distinct (142/144 real) even with exact Rational p144 and max_precision=8192. Wndr.jl (p0 -> Float64 p144): ALL 184/184 regular (0 singular, 0 failed) and ALL 184 certified distinct (144/144 real) in 0.032s."
+hc_version = "2.22.4"
+verified_count = 184
+date = "2026-12-09"

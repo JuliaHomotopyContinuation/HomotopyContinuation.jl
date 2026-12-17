@@ -1,0 +1,63 @@
+name = "skew6_rank4_locus"
+category = "high_dim_varieties"
+description = "Kernel-parameterized rank-4 locus of an affine 4-parameter family of 6x6 skew-symmetric matrices in C^4 x C^8 (12 bilinear equations): irreducible 3-fold of affine degree 45 and bidegree 3*w^(3,0) + 6*w^(2,1) + 12*w^(1,2) + 24*w^(0,3)."
+tags = ["reduced", "high-dim", "determinantal", "skew-symmetric", "bilinear", "multidegree", "pfaffian"]
+
+ambient_space = "affine"
+variables = ["y1", "y2", "y3", "y4", "l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"]
+variable_groups = [["y1", "y2", "y3", "y4"], ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"]]
+parameters = []
+equations = [
+    "((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (3))*l1 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-3))*l2 + ((4)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (4))*l3 + ((5)*y1 + (-5)*y2 + (-4)*y3 + (-3)*y4 + (-2))*l4",
+    "-((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-4)) + ((-1)*y1 + (3)*y2 + (-4)*y3 + (1)*y4 + (5))*l1 + ((4)*y1 + (4)*y2 + (-4)*y3 + (3)*y4 + (-1))*l2 + ((-2)*y1 + (-3)*y2 + (-4)*y3 + (-5)*y4 + (6))*l3 + ((3)*y1 + (5)*y2 + (-4)*y3 + (-2)*y4 + (3))*l4",
+    "-((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (3)) + ((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l2 + ((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l3 + ((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l4",
+    "-((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-3)) + -((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l1 + ((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l3 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l4",
+    "-((4)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (4)) + -((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l1 + -((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l2 + ((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l4",
+    "-((5)*y1 + (-5)*y2 + (-4)*y3 + (-3)*y4 + (-2)) + -((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l1 + -((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l2 + -((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l3",
+    "((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-4)) + ((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (3))*l5 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-3))*l6 + ((4)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (4))*l7 + ((5)*y1 + (-5)*y2 + (-4)*y3 + (-3)*y4 + (-2))*l8",
+    "((-1)*y1 + (3)*y2 + (-4)*y3 + (1)*y4 + (5))*l5 + ((4)*y1 + (4)*y2 + (-4)*y3 + (3)*y4 + (-1))*l6 + ((-2)*y1 + (-3)*y2 + (-4)*y3 + (-5)*y4 + (6))*l7 + ((3)*y1 + (5)*y2 + (-4)*y3 + (-2)*y4 + (3))*l8",
+    "-((-1)*y1 + (3)*y2 + (-4)*y3 + (1)*y4 + (5)) + ((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l6 + ((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l7 + ((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l8",
+    "-((4)*y1 + (4)*y2 + (-4)*y3 + (3)*y4 + (-1)) + -((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l5 + ((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l7 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l8",
+    "-((-2)*y1 + (-3)*y2 + (-4)*y3 + (-5)*y4 + (6)) + -((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l5 + -((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l6 + ((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l8",
+    "-((3)*y1 + (5)*y2 + (-4)*y3 + (-2)*y4 + (3)) + -((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l5 + -((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l6 + -((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l7",
+]
+
+[structure]
+n_vars = 12
+n_eqs = 12
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 3
+min_dim = 3
+degrees_by_dim = { "3" = 45 }
+components_by_dim = { "3" = 1 }
+
+[structure.multidegrees_by_dim]
+"3" = { "3,0" = 3, "2,1" = 6, "1,2" = 12, "0,3" = 24 }
+
+[[components]]
+dim = 3
+degree = 45
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "3,0" = 3, "2,1" = 6, "1,2" = 12, "0,3" = 24 }
+description = "Irreducible 3-fold projecting onto the Pfaffian cubic hypersurface rank S(A*y+b) <= 4"
+
+[source]
+citation = "J. D. Hauenstein, J. I. Rodriguez, Multiprojective witness sets and a trace test, Adv. Geom. 20 (2020), arXiv:1507.07069, Section 5.3 & Table 4"
+url = "https://arxiv.org/abs/1507.07069"
+original_solver = "Bertini"
+section = "Section 5.3, Table 4"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + all 4 bidegree slice checks"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 20.36
+notes = "nid matched affine dim 3 deg 45; all 4 bidegree slices matched e=(3,0)->3, e=(2,1)->6, e=(1,2)->12, e=(0,3)->24."

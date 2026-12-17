@@ -6,18 +6,32 @@ export @var,
     AbstractHomotopy,
     Expression,
     Variable,
+    Symbolic,
+    DAGBuilder,
+    DirectionalEvaluator,
+    let_var!,
+    definitions,
+    inline_defs,
     Interpreter,
     System,
+    SystemAnalysis,
     InterpretedSystem,
-    CompiledSystem,
     Homotopy,
     InterpretedHomotopy,
-    CompiledHomotopy,
+    TornSystem,
+    TornElimination,
+    MatroidSquaring,
     TaylorVector,
     TruncatedTaylorSeries,
-    Variable,
+    analyze_system,
+    arena_stats,
     coefficients,
     coeffs_as_dense_poly,
+    dag_node_count,
+    dag_prod,
+    dag_sum,
+    deflate_system,
+    dehomogenize,
     degree,
     degrees,
     differentiate,
@@ -25,41 +39,62 @@ export @var,
     evaluate,
     evaluate!,
     evaluate_and_jacobian!,
+    exact_system,
     expand,
     exponents_coefficients,
     expressions,
     get_num_den,
+    homogenize,
     horner,
     interpreter,
+    is_number,
     is_polynomial,
     is_homogeneous,
     jacobian,
     jacobian!,
+    jvp!,
+    mahajan_vinay_det,
+    matroid_circuit_squaring,
     multi_degrees,
     parameters,
     nparameters,
     nvariables,
     monomials,
     optimize,
-    parameters,
     poly_from_exponents_coefficients,
+    rationalize_literals,
+    reconstruct,
     subs,
-    support_coefficients,
+    sub_system,
+    symbolic_adjugate,
+    symbolic_det,
+    symbolic_gradient,
     rand_poly,
     taylor!,
+    tear,
     to_dict,
     to_number,
+    unique_variable,
     variables,
     variable_groups,
-    vectors
+    vectors,
+    vjp!,
+    with_arena
 
-using ..DoubleDouble: ComplexDF64, DoubleF64
-using ..DoubleDouble: two_sum, two_prod
-import ..is_real    # required to ensure that ModelKit and HomotopyContinuation define methods of the same `is_real` function
+import MultiFloats
+using MultiFloats: Float64x2, Float64x4
+
+# Extended precision for on-demand evaluation (double-double and quad-double).
+const ComplexDF64 = Complex{Float64x2}
+const ComplexQD = Complex{Float64x4}
+
+import ..WASM_BUILD
+import .._svdvals, .._least_squares_factor, .._least_squares_solve, .._dense_det, .._dense_inv
+import ..is_real # ModelKit and HomotopyContinuation define methods of the same `is_real` function
 
 import Arblib: Arblib, Acb, AcbRef, AcbRefVector
-import SimpleGraphs
 import LinearAlgebra
+import Serialization
 import MultivariatePolynomials:
     MultivariatePolynomials,
     coefficients,
@@ -69,22 +104,31 @@ import MultivariatePolynomials:
     monomials,
     subs,
     variables
-using Parameters: @unpack
 const MP = MultivariatePolynomials
 
-include("./model_kit/symengine.jl")
-include("./model_kit/symbolic.jl")
+include("./model_kit/numbers.jl")
+include("./model_kit/dag.jl")
+include("./model_kit/polynomial.jl")
+include("./model_kit/differentiate.jl")
+include("./model_kit/system.jl")
 include("./model_kit/operations.jl")
-include("./model_kit/double_double_operations.jl")
+include("./model_kit/complex_dd.jl")
+include("./model_kit/complex_qd.jl")
+include("./model_kit/complex_extended.jl")
+include("./model_kit/simd_batch.jl")
+include("./model_kit/extended_transcendental.jl")
 include("./model_kit/intermediate_representation.jl")
+include("./model_kit/horner.jl")
 include("./model_kit/taylor.jl")
 include("./model_kit/acb.jl")
+include("./model_kit/disk_ball.jl")
 include("./model_kit/instruction_sequence.jl")
 include("./model_kit/instruction_interpreter.jl")
-include("./model_kit/incremental_taylor.jl")
+include("./model_kit/taylor_model.jl")
+include("./model_kit/directional_ad.jl")
+include("./model_kit/analysis.jl")
 include("./model_kit/abstract_system_homotopy.jl")
 include("./model_kit/interpreted_system.jl")
 include("./model_kit/interpreted_homotopy.jl")
-include("./model_kit/compiled_system_homotopy.jl")
 
 end # module

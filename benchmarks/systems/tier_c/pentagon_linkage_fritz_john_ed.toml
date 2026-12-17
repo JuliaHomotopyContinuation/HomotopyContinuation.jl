@@ -1,0 +1,43 @@
+name = "pentagon_linkage_fritz_john_ed"
+tier = "C"
+description = "Pure quadratic Fritz John minimum-distance projection onto the genus-4 deformable regular pentagon linkage surface V_p in R^6; calling MinDistance at box center y=0 collapses ALL 48/48 paths onto the 2D corank-2 surface V_p x {(-1,-1,-1,0)}."
+tags = [
+  "positive_dimensional", "excess_surface", "corank_2", "linkage", "euclidean_distance",
+  "batch15",
+]
+variables = [
+  "s1", "s2", "s3", "c1", "c2", "c3", "l1", "l2",
+  "l3", "l4",
+]
+parameters = ["ys1", "ys2", "ys3", "yc1", "yc2", "yc3"]
+equations = [
+  "s1^2 + c1^2 - 1",
+  "s2^2 + c2^2 - 1",
+  "s3^2 + c3^2 - 1",
+  "(s1 + s2 + s3)^2 + (1 + c1 + c2 + c3)^2 - 1",
+  "(1 + l1)*s1 + l4*(s1 + s2 + s3) - ys1",
+  "(1 + l2)*s2 + l4*(s1 + s2 + s3) - ys2",
+  "(1 + l3)*s3 + l4*(s1 + s2 + s3) - ys3",
+  "(1 + l1)*c1 + l4*(1 + c1 + c2 + c3) - yc1",
+  "(1 + l2)*c2 + l4*(1 + c1 + c2 + c3) - yc2",
+  "(1 + l3)*c3 + l4*(1 + c1 + c2 + c3) - yc3",
+]
+target_parameters = ["0", "0", "0", "0", "0", "0"]
+
+[source]
+citation = "Emilie Dufresne, Parker B. Edwards, Heather A. Harrington, and Jonathan D. Hauenstein, Sampling real algebraic varieties for topological data analysis, arXiv:1802.07716v2 (2018), Sec. 3, Alg. 4.3, and Sec. 5.3."
+url = "https://arxiv.org/abs/1802.07716"
+
+[solutions]
+generic_nonsingular = 48
+count_source = "Exact 48 (ED degree of genus-4 pentagon linkage V_p); verified 48/48 by HC.jl monodromy."
+target_endpoints = "At y=[0,0,0,0,0,0]: 0 regular; 100% collapse (48/48) onto 2D genus-4 excess surface V_p x {(-1,-1,-1,0)} (exact rank 8/10; HC.jl fails 47/48)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=48) in HC.jl 2.22.4 (warm t=0.0111s, reg=0, real=0, sing=6, inf=0, fail=42) and Wndr.jl (warm t=0.0146s, reg=0, cert=0/0, real=0, sing=48[cl=48,iso=0,non=48,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 10x10 pure quadratic pentagon-linkage Fritz John ED system at box center y=0 (HC.jl fails 42/48 paths!): Wndr.jl resolves all 48/48 paths onto the 2D genus-4 corank-2 surface V_p x {(-1,-1,-1,0)} and classifies all 48/48 as isolated=false (non=48/48, 0 fail) in 0.015s."
+hc_version = "2.22.4"
+date = "2026-12-10"

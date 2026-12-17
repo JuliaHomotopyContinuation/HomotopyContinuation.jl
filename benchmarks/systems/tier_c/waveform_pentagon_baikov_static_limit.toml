@@ -1,0 +1,44 @@
+name = "waveform_pentagon_baikov_static_limit"
+tier = "C"
+description = "Genuine rational Baikov dlog-form critical-point system for the classical 1-loop heavy-mass gravitational-waveform pentagon family (10 master integrals); static limit gam=1 sends 2 paths into simultaneous (z2=z3=B=0) 0/0 poles."
+tags = [
+  "rational", "rational_poles", "physics", "feynman_integrals", "baikov",
+  "batch15",
+]
+variables = ["z2", "z3", "z4", "z5"]
+parameters = [
+  "gam", "w1", "w2", "q1", "q2", "g0", "r2", "r3",
+  "r4", "r5",
+]
+equations = [
+  "g0*(2*z2*(4*w1^2*q1 + q1^2 - 2*q1*q2 + q2^2) + z3*(-2*gam*w1*q1 + 2*gam*w1*q2 + 4*w1^2*w2 + 2*w2*q1 - 2*w2*q2) + z4*(4*gam*w1*q1 - 2*w2*q1 - 2*w2*q2) + z5*(-2*gam*w1*q1 - 2*gam*w1*q2 - 4*w1^2*w2 + 4*w2*q2) + 2*gam*w1*q1^2 - 2*gam*w1*q1*q2 + 4*w1^2*w2*q1 - 2*w2*q1*q2 + 2*w2*q2^2)/(z2^2*(4*w1^2*q1 + q1^2 - 2*q1*q2 + q2^2) + z2*z3*(-2*gam*w1*q1 + 2*gam*w1*q2 + 4*w1^2*w2 + 2*w2*q1 - 2*w2*q2) + z2*z4*(4*gam*w1*q1 - 2*w2*q1 - 2*w2*q2) + z2*z5*(-2*gam*w1*q1 - 2*gam*w1*q2 - 4*w1^2*w2 + 4*w2*q2) + z2*(2*gam*w1*q1^2 - 2*gam*w1*q1*q2 + 4*w1^2*w2*q1 - 2*w2*q1*q2 + 2*w2*q2^2) + z3^2*(-2*gam*w1*w2 + w1^2 + w2^2) + z3*z4*(-gam^2*q1 + gam^2*q2 + 2*gam*w1*w2 - 2*w2^2 + q1 - q2) + z3*z5*(gam^2*q1 - gam^2*q2 + 2*gam*w1*w2 - 2*w1^2 - q1 + q2) + z3*(2*gam*w1*w2*q1 + 2*gam*w1*w2*q2 + 4*w1^2*w2^2 - 2*w1^2*q1 - 2*w2^2*q2) + z4^2*(gam^2*q1 + w2^2 - q1) + z4*z5*(-gam^2*q1 - gam^2*q2 - 2*gam*w1*w2 + q1 + q2) + z4*(gam^2*q1^2 - gam^2*q1*q2 + 2*gam*w1*w2*q1 - 2*w2^2*q2 - q1^2 + q1*q2) + z5^2*(gam^2*q2 + w1^2 - q2) + z5*(-gam^2*q1*q2 + gam^2*q2^2 + 2*gam*w1*w2*q2 - 2*w1^2*q1 + q1*q2 - q2^2) - 2*gam*w1*w2*q1*q2 + w1^2*q1^2 + w2^2*q2^2) + r2/z2",
+  "g0*(z2*(-2*gam*w1*q1 + 2*gam*w1*q2 + 4*w1^2*w2 + 2*w2*q1 - 2*w2*q2) + 2*z3*(-2*gam*w1*w2 + w1^2 + w2^2) + z4*(-gam^2*q1 + gam^2*q2 + 2*gam*w1*w2 - 2*w2^2 + q1 - q2) + z5*(gam^2*q1 - gam^2*q2 + 2*gam*w1*w2 - 2*w1^2 - q1 + q2) + 2*gam*w1*w2*q1 + 2*gam*w1*w2*q2 + 4*w1^2*w2^2 - 2*w1^2*q1 - 2*w2^2*q2)/(z2^2*(4*w1^2*q1 + q1^2 - 2*q1*q2 + q2^2) + z2*z3*(-2*gam*w1*q1 + 2*gam*w1*q2 + 4*w1^2*w2 + 2*w2*q1 - 2*w2*q2) + z2*z4*(4*gam*w1*q1 - 2*w2*q1 - 2*w2*q2) + z2*z5*(-2*gam*w1*q1 - 2*gam*w1*q2 - 4*w1^2*w2 + 4*w2*q2) + z2*(2*gam*w1*q1^2 - 2*gam*w1*q1*q2 + 4*w1^2*w2*q1 - 2*w2*q1*q2 + 2*w2*q2^2) + z3^2*(-2*gam*w1*w2 + w1^2 + w2^2) + z3*z4*(-gam^2*q1 + gam^2*q2 + 2*gam*w1*w2 - 2*w2^2 + q1 - q2) + z3*z5*(gam^2*q1 - gam^2*q2 + 2*gam*w1*w2 - 2*w1^2 - q1 + q2) + z3*(2*gam*w1*w2*q1 + 2*gam*w1*w2*q2 + 4*w1^2*w2^2 - 2*w1^2*q1 - 2*w2^2*q2) + z4^2*(gam^2*q1 + w2^2 - q1) + z4*z5*(-gam^2*q1 - gam^2*q2 - 2*gam*w1*w2 + q1 + q2) + z4*(gam^2*q1^2 - gam^2*q1*q2 + 2*gam*w1*w2*q1 - 2*w2^2*q2 - q1^2 + q1*q2) + z5^2*(gam^2*q2 + w1^2 - q2) + z5*(-gam^2*q1*q2 + gam^2*q2^2 + 2*gam*w1*w2*q2 - 2*w1^2*q1 + q1*q2 - q2^2) - 2*gam*w1*w2*q1*q2 + w1^2*q1^2 + w2^2*q2^2) + r3/z3",
+  "g0*(z2*(4*gam*w1*q1 - 2*w2*q1 - 2*w2*q2) + z3*(-gam^2*q1 + gam^2*q2 + 2*gam*w1*w2 - 2*w2^2 + q1 - q2) + 2*z4*(gam^2*q1 + w2^2 - q1) + z5*(-gam^2*q1 - gam^2*q2 - 2*gam*w1*w2 + q1 + q2) + gam^2*q1^2 - gam^2*q1*q2 + 2*gam*w1*w2*q1 - 2*w2^2*q2 - q1^2 + q1*q2)/(z2^2*(4*w1^2*q1 + q1^2 - 2*q1*q2 + q2^2) + z2*z3*(-2*gam*w1*q1 + 2*gam*w1*q2 + 4*w1^2*w2 + 2*w2*q1 - 2*w2*q2) + z2*z4*(4*gam*w1*q1 - 2*w2*q1 - 2*w2*q2) + z2*z5*(-2*gam*w1*q1 - 2*gam*w1*q2 - 4*w1^2*w2 + 4*w2*q2) + z2*(2*gam*w1*q1^2 - 2*gam*w1*q1*q2 + 4*w1^2*w2*q1 - 2*w2*q1*q2 + 2*w2*q2^2) + z3^2*(-2*gam*w1*w2 + w1^2 + w2^2) + z3*z4*(-gam^2*q1 + gam^2*q2 + 2*gam*w1*w2 - 2*w2^2 + q1 - q2) + z3*z5*(gam^2*q1 - gam^2*q2 + 2*gam*w1*w2 - 2*w1^2 - q1 + q2) + z3*(2*gam*w1*w2*q1 + 2*gam*w1*w2*q2 + 4*w1^2*w2^2 - 2*w1^2*q1 - 2*w2^2*q2) + z4^2*(gam^2*q1 + w2^2 - q1) + z4*z5*(-gam^2*q1 - gam^2*q2 - 2*gam*w1*w2 + q1 + q2) + z4*(gam^2*q1^2 - gam^2*q1*q2 + 2*gam*w1*w2*q1 - 2*w2^2*q2 - q1^2 + q1*q2) + z5^2*(gam^2*q2 + w1^2 - q2) + z5*(-gam^2*q1*q2 + gam^2*q2^2 + 2*gam*w1*w2*q2 - 2*w1^2*q1 + q1*q2 - q2^2) - 2*gam*w1*w2*q1*q2 + w1^2*q1^2 + w2^2*q2^2) + r4/z4",
+  "g0*(z2*(-2*gam*w1*q1 - 2*gam*w1*q2 - 4*w1^2*w2 + 4*w2*q2) + z3*(gam^2*q1 - gam^2*q2 + 2*gam*w1*w2 - 2*w1^2 - q1 + q2) + z4*(-gam^2*q1 - gam^2*q2 - 2*gam*w1*w2 + q1 + q2) + 2*z5*(gam^2*q2 + w1^2 - q2) - gam^2*q1*q2 + gam^2*q2^2 + 2*gam*w1*w2*q2 - 2*w1^2*q1 + q1*q2 - q2^2)/(z2^2*(4*w1^2*q1 + q1^2 - 2*q1*q2 + q2^2) + z2*z3*(-2*gam*w1*q1 + 2*gam*w1*q2 + 4*w1^2*w2 + 2*w2*q1 - 2*w2*q2) + z2*z4*(4*gam*w1*q1 - 2*w2*q1 - 2*w2*q2) + z2*z5*(-2*gam*w1*q1 - 2*gam*w1*q2 - 4*w1^2*w2 + 4*w2*q2) + z2*(2*gam*w1*q1^2 - 2*gam*w1*q1*q2 + 4*w1^2*w2*q1 - 2*w2*q1*q2 + 2*w2*q2^2) + z3^2*(-2*gam*w1*w2 + w1^2 + w2^2) + z3*z4*(-gam^2*q1 + gam^2*q2 + 2*gam*w1*w2 - 2*w2^2 + q1 - q2) + z3*z5*(gam^2*q1 - gam^2*q2 + 2*gam*w1*w2 - 2*w1^2 - q1 + q2) + z3*(2*gam*w1*w2*q1 + 2*gam*w1*w2*q2 + 4*w1^2*w2^2 - 2*w1^2*q1 - 2*w2^2*q2) + z4^2*(gam^2*q1 + w2^2 - q1) + z4*z5*(-gam^2*q1 - gam^2*q2 - 2*gam*w1*w2 + q1 + q2) + z4*(gam^2*q1^2 - gam^2*q1*q2 + 2*gam*w1*w2*q1 - 2*w2^2*q2 - q1^2 + q1*q2) + z5^2*(gam^2*q2 + w1^2 - q2) + z5*(-gam^2*q1*q2 + gam^2*q2^2 + 2*gam*w1*w2*q2 - 2*w1^2*q1 + q1*q2 - q2^2) - 2*gam*w1*w2*q1*q2 + w1^2*q1^2 + w2^2*q2^2) + r5/z5",
+]
+target_parameters = [
+  "1", "2", "3", "5", "7", "1", "2", "3",
+  "5", "7",
+]
+alternative_target_parameters = [
+  "1.731", "0.857", "1.123", "0.941", "1.289", "0.643", "0.517", "0.719",
+  "0.883", "1.031",
+]
+
+[source]
+citation = "Giacomo Brunello and Stefano De Angelis, An Improved Framework for Computing Waveforms, arXiv:2403.08009 (2024), Sec. 4 Eq. (4.10) and Appendix B Eqs. (B.1)-(B.5)."
+url = "https://arxiv.org/abs/2403.08009"
+
+[solutions]
+generic_nonsingular = 10
+count_source = "Exact 10 master integrals (Appendix B Eq. B.4); verified 10/10 by HC.jl monodromy."
+target_endpoints = "At static limit gam=1: 6 isolated regular roots + 2 simultaneous (z2=z3=B=0) non-commuting 0/0 poles + 2 infinities (6+2+2=10)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=10) in HC.jl 2.22.4 (warm t=0.0055s, reg=6, real=4, sing=0, inf=2, fail=2) and Wndr.jl (warm t=0.0050s, reg=6, cert=6/6, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=4, fail=0, max|F|=2.04e-13). Genuine rational 4x4 gravitational-waveform pentagon Baikov system at static limit gam=1 (HC.jl fails 2/10): Wndr.jl is 1.09x faster than HC.jl (0.005s vs 0.006s), certifying all 6/6 regular roots (4 real) and cleanly rejecting all 4 poles/infinities (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

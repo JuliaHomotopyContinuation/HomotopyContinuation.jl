@@ -1,0 +1,52 @@
+name = "stewart_gough_self_mobile"
+tier = "C"
+description = "Exceptional self-mobile Stewart-Gough platform in Study coordinates (e1,e2,e3,g0,g1,g2,g3) with e0 = 1 (Cobian-Hauenstein-Wampler 2024, Sec. 8.2 Eqs. (25)-(26) & Table 12). Generic parameters yield 40 rigid isolated assemblies; at the exact dyadic rational target p_tilde, the platform loses rigidity and acquires a 1D degree-2 circular motion curve (0,0,0,0,cos t,sin t,0) alongside isolated assemblies."
+tags = [
+  "robotics", "stewart-gough", "positive-dimensional", "singular",
+  "parameter-homotopy", "paper-extracted", "arxiv:2403.18749",
+]
+variables = ["e1", "e2", "e3", "g0", "g1", "g2", "g3"]
+parameters = [
+  "ax1", "ax2", "ax3", "ax4", "ax5", "ax6", "ay1", "ay2",
+  "ay3", "ay4", "ay5", "ay6", "az1", "az2", "az3", "az4",
+  "az5", "az6", "bx1", "bx2", "bx3", "bx4", "bx5", "bx6",
+  "by1", "by2", "by3", "by4", "by5", "by6", "bz1", "bz2",
+  "bz3", "bz4", "bz5", "bz6", "d1", "d2", "d3", "d4",
+  "d5", "d6",
+]
+equations = [
+  "-2*ax1*bx1*e1^2 + 2*ax1*bx1*e2^2 + 2*ax1*bx1*e3^2 - 4*ax1*by1*e1*e2 - 4*ax1*bz1*e1*e3 + ax1^2*e1^2 + ax1^2*e2^2 + ax1^2*e3^2 - 4*ay1*bx1*e1*e2 + 2*ay1*by1*e1^2 - 2*ay1*by1*e2^2 + 2*ay1*by1*e3^2 - 4*ay1*bz1*e2*e3 + ay1^2*e1^2 + ay1^2*e2^2 + ay1^2*e3^2 - 4*az1*bx1*e1*e3 - 4*az1*by1*e2*e3 + 2*az1*bz1*e1^2 + 2*az1*bz1*e2^2 - 2*az1*bz1*e3^2 + az1^2*e1^2 + az1^2*e2^2 + az1^2*e3^2 + bx1^2*e1^2 + bx1^2*e2^2 + bx1^2*e3^2 + by1^2*e1^2 + by1^2*e2^2 + by1^2*e3^2 + bz1^2*e1^2 + bz1^2*e2^2 + bz1^2*e3^2 + 4*ax1*by1*e3 - 4*ax1*bz1*e2 + 2*ax1*e1*g0 - 2*ax1*e2*g3 + 2*ax1*e3*g2 - 4*ay1*bx1*e3 + 4*ay1*bz1*e1 + 2*ay1*e1*g3 + 2*ay1*e2*g0 - 2*ay1*e3*g1 + 4*az1*bx1*e2 - 4*az1*by1*e1 - 2*az1*e1*g2 + 2*az1*e2*g1 + 2*az1*e3*g0 - 2*bx1*e1*g0 - 2*bx1*e2*g3 + 2*bx1*e3*g2 + 2*by1*e1*g3 - 2*by1*e2*g0 - 2*by1*e3*g1 - 2*bz1*e1*g2 + 2*bz1*e2*g1 - 2*bz1*e3*g0 - d1*e1^2 - d1*e2^2 - d1*e3^2 - 2*ax1*bx1 - 2*ax1*g1 + ax1^2 - 2*ay1*by1 - 2*ay1*g2 + ay1^2 - 2*az1*bz1 - 2*az1*g3 + az1^2 + 2*bx1*g1 + bx1^2 + 2*by1*g2 + by1^2 + 2*bz1*g3 + bz1^2 + g0^2 + g1^2 + g2^2 + g3^2 - d1",
+  "-2*ax2*bx2*e1^2 + 2*ax2*bx2*e2^2 + 2*ax2*bx2*e3^2 - 4*ax2*by2*e1*e2 - 4*ax2*bz2*e1*e3 + ax2^2*e1^2 + ax2^2*e2^2 + ax2^2*e3^2 - 4*ay2*bx2*e1*e2 + 2*ay2*by2*e1^2 - 2*ay2*by2*e2^2 + 2*ay2*by2*e3^2 - 4*ay2*bz2*e2*e3 + ay2^2*e1^2 + ay2^2*e2^2 + ay2^2*e3^2 - 4*az2*bx2*e1*e3 - 4*az2*by2*e2*e3 + 2*az2*bz2*e1^2 + 2*az2*bz2*e2^2 - 2*az2*bz2*e3^2 + az2^2*e1^2 + az2^2*e2^2 + az2^2*e3^2 + bx2^2*e1^2 + bx2^2*e2^2 + bx2^2*e3^2 + by2^2*e1^2 + by2^2*e2^2 + by2^2*e3^2 + bz2^2*e1^2 + bz2^2*e2^2 + bz2^2*e3^2 + 4*ax2*by2*e3 - 4*ax2*bz2*e2 + 2*ax2*e1*g0 - 2*ax2*e2*g3 + 2*ax2*e3*g2 - 4*ay2*bx2*e3 + 4*ay2*bz2*e1 + 2*ay2*e1*g3 + 2*ay2*e2*g0 - 2*ay2*e3*g1 + 4*az2*bx2*e2 - 4*az2*by2*e1 - 2*az2*e1*g2 + 2*az2*e2*g1 + 2*az2*e3*g0 - 2*bx2*e1*g0 - 2*bx2*e2*g3 + 2*bx2*e3*g2 + 2*by2*e1*g3 - 2*by2*e2*g0 - 2*by2*e3*g1 - 2*bz2*e1*g2 + 2*bz2*e2*g1 - 2*bz2*e3*g0 - d2*e1^2 - d2*e2^2 - d2*e3^2 - 2*ax2*bx2 - 2*ax2*g1 + ax2^2 - 2*ay2*by2 - 2*ay2*g2 + ay2^2 - 2*az2*bz2 - 2*az2*g3 + az2^2 + 2*bx2*g1 + bx2^2 + 2*by2*g2 + by2^2 + 2*bz2*g3 + bz2^2 + g0^2 + g1^2 + g2^2 + g3^2 - d2",
+  "-2*ax3*bx3*e1^2 + 2*ax3*bx3*e2^2 + 2*ax3*bx3*e3^2 - 4*ax3*by3*e1*e2 - 4*ax3*bz3*e1*e3 + ax3^2*e1^2 + ax3^2*e2^2 + ax3^2*e3^2 - 4*ay3*bx3*e1*e2 + 2*ay3*by3*e1^2 - 2*ay3*by3*e2^2 + 2*ay3*by3*e3^2 - 4*ay3*bz3*e2*e3 + ay3^2*e1^2 + ay3^2*e2^2 + ay3^2*e3^2 - 4*az3*bx3*e1*e3 - 4*az3*by3*e2*e3 + 2*az3*bz3*e1^2 + 2*az3*bz3*e2^2 - 2*az3*bz3*e3^2 + az3^2*e1^2 + az3^2*e2^2 + az3^2*e3^2 + bx3^2*e1^2 + bx3^2*e2^2 + bx3^2*e3^2 + by3^2*e1^2 + by3^2*e2^2 + by3^2*e3^2 + bz3^2*e1^2 + bz3^2*e2^2 + bz3^2*e3^2 + 4*ax3*by3*e3 - 4*ax3*bz3*e2 + 2*ax3*e1*g0 - 2*ax3*e2*g3 + 2*ax3*e3*g2 - 4*ay3*bx3*e3 + 4*ay3*bz3*e1 + 2*ay3*e1*g3 + 2*ay3*e2*g0 - 2*ay3*e3*g1 + 4*az3*bx3*e2 - 4*az3*by3*e1 - 2*az3*e1*g2 + 2*az3*e2*g1 + 2*az3*e3*g0 - 2*bx3*e1*g0 - 2*bx3*e2*g3 + 2*bx3*e3*g2 + 2*by3*e1*g3 - 2*by3*e2*g0 - 2*by3*e3*g1 - 2*bz3*e1*g2 + 2*bz3*e2*g1 - 2*bz3*e3*g0 - d3*e1^2 - d3*e2^2 - d3*e3^2 - 2*ax3*bx3 - 2*ax3*g1 + ax3^2 - 2*ay3*by3 - 2*ay3*g2 + ay3^2 - 2*az3*bz3 - 2*az3*g3 + az3^2 + 2*bx3*g1 + bx3^2 + 2*by3*g2 + by3^2 + 2*bz3*g3 + bz3^2 + g0^2 + g1^2 + g2^2 + g3^2 - d3",
+  "-2*ax4*bx4*e1^2 + 2*ax4*bx4*e2^2 + 2*ax4*bx4*e3^2 - 4*ax4*by4*e1*e2 - 4*ax4*bz4*e1*e3 + ax4^2*e1^2 + ax4^2*e2^2 + ax4^2*e3^2 - 4*ay4*bx4*e1*e2 + 2*ay4*by4*e1^2 - 2*ay4*by4*e2^2 + 2*ay4*by4*e3^2 - 4*ay4*bz4*e2*e3 + ay4^2*e1^2 + ay4^2*e2^2 + ay4^2*e3^2 - 4*az4*bx4*e1*e3 - 4*az4*by4*e2*e3 + 2*az4*bz4*e1^2 + 2*az4*bz4*e2^2 - 2*az4*bz4*e3^2 + az4^2*e1^2 + az4^2*e2^2 + az4^2*e3^2 + bx4^2*e1^2 + bx4^2*e2^2 + bx4^2*e3^2 + by4^2*e1^2 + by4^2*e2^2 + by4^2*e3^2 + bz4^2*e1^2 + bz4^2*e2^2 + bz4^2*e3^2 + 4*ax4*by4*e3 - 4*ax4*bz4*e2 + 2*ax4*e1*g0 - 2*ax4*e2*g3 + 2*ax4*e3*g2 - 4*ay4*bx4*e3 + 4*ay4*bz4*e1 + 2*ay4*e1*g3 + 2*ay4*e2*g0 - 2*ay4*e3*g1 + 4*az4*bx4*e2 - 4*az4*by4*e1 - 2*az4*e1*g2 + 2*az4*e2*g1 + 2*az4*e3*g0 - 2*bx4*e1*g0 - 2*bx4*e2*g3 + 2*bx4*e3*g2 + 2*by4*e1*g3 - 2*by4*e2*g0 - 2*by4*e3*g1 - 2*bz4*e1*g2 + 2*bz4*e2*g1 - 2*bz4*e3*g0 - d4*e1^2 - d4*e2^2 - d4*e3^2 - 2*ax4*bx4 - 2*ax4*g1 + ax4^2 - 2*ay4*by4 - 2*ay4*g2 + ay4^2 - 2*az4*bz4 - 2*az4*g3 + az4^2 + 2*bx4*g1 + bx4^2 + 2*by4*g2 + by4^2 + 2*bz4*g3 + bz4^2 + g0^2 + g1^2 + g2^2 + g3^2 - d4",
+  "-2*ax5*bx5*e1^2 + 2*ax5*bx5*e2^2 + 2*ax5*bx5*e3^2 - 4*ax5*by5*e1*e2 - 4*ax5*bz5*e1*e3 + ax5^2*e1^2 + ax5^2*e2^2 + ax5^2*e3^2 - 4*ay5*bx5*e1*e2 + 2*ay5*by5*e1^2 - 2*ay5*by5*e2^2 + 2*ay5*by5*e3^2 - 4*ay5*bz5*e2*e3 + ay5^2*e1^2 + ay5^2*e2^2 + ay5^2*e3^2 - 4*az5*bx5*e1*e3 - 4*az5*by5*e2*e3 + 2*az5*bz5*e1^2 + 2*az5*bz5*e2^2 - 2*az5*bz5*e3^2 + az5^2*e1^2 + az5^2*e2^2 + az5^2*e3^2 + bx5^2*e1^2 + bx5^2*e2^2 + bx5^2*e3^2 + by5^2*e1^2 + by5^2*e2^2 + by5^2*e3^2 + bz5^2*e1^2 + bz5^2*e2^2 + bz5^2*e3^2 + 4*ax5*by5*e3 - 4*ax5*bz5*e2 + 2*ax5*e1*g0 - 2*ax5*e2*g3 + 2*ax5*e3*g2 - 4*ay5*bx5*e3 + 4*ay5*bz5*e1 + 2*ay5*e1*g3 + 2*ay5*e2*g0 - 2*ay5*e3*g1 + 4*az5*bx5*e2 - 4*az5*by5*e1 - 2*az5*e1*g2 + 2*az5*e2*g1 + 2*az5*e3*g0 - 2*bx5*e1*g0 - 2*bx5*e2*g3 + 2*bx5*e3*g2 + 2*by5*e1*g3 - 2*by5*e2*g0 - 2*by5*e3*g1 - 2*bz5*e1*g2 + 2*bz5*e2*g1 - 2*bz5*e3*g0 - d5*e1^2 - d5*e2^2 - d5*e3^2 - 2*ax5*bx5 - 2*ax5*g1 + ax5^2 - 2*ay5*by5 - 2*ay5*g2 + ay5^2 - 2*az5*bz5 - 2*az5*g3 + az5^2 + 2*bx5*g1 + bx5^2 + 2*by5*g2 + by5^2 + 2*bz5*g3 + bz5^2 + g0^2 + g1^2 + g2^2 + g3^2 - d5",
+  "-2*ax6*bx6*e1^2 + 2*ax6*bx6*e2^2 + 2*ax6*bx6*e3^2 - 4*ax6*by6*e1*e2 - 4*ax6*bz6*e1*e3 + ax6^2*e1^2 + ax6^2*e2^2 + ax6^2*e3^2 - 4*ay6*bx6*e1*e2 + 2*ay6*by6*e1^2 - 2*ay6*by6*e2^2 + 2*ay6*by6*e3^2 - 4*ay6*bz6*e2*e3 + ay6^2*e1^2 + ay6^2*e2^2 + ay6^2*e3^2 - 4*az6*bx6*e1*e3 - 4*az6*by6*e2*e3 + 2*az6*bz6*e1^2 + 2*az6*bz6*e2^2 - 2*az6*bz6*e3^2 + az6^2*e1^2 + az6^2*e2^2 + az6^2*e3^2 + bx6^2*e1^2 + bx6^2*e2^2 + bx6^2*e3^2 + by6^2*e1^2 + by6^2*e2^2 + by6^2*e3^2 + bz6^2*e1^2 + bz6^2*e2^2 + bz6^2*e3^2 + 4*ax6*by6*e3 - 4*ax6*bz6*e2 + 2*ax6*e1*g0 - 2*ax6*e2*g3 + 2*ax6*e3*g2 - 4*ay6*bx6*e3 + 4*ay6*bz6*e1 + 2*ay6*e1*g3 + 2*ay6*e2*g0 - 2*ay6*e3*g1 + 4*az6*bx6*e2 - 4*az6*by6*e1 - 2*az6*e1*g2 + 2*az6*e2*g1 + 2*az6*e3*g0 - 2*bx6*e1*g0 - 2*bx6*e2*g3 + 2*bx6*e3*g2 + 2*by6*e1*g3 - 2*by6*e2*g0 - 2*by6*e3*g1 - 2*bz6*e1*g2 + 2*bz6*e2*g1 - 2*bz6*e3*g0 - d6*e1^2 - d6*e2^2 - d6*e3^2 - 2*ax6*bx6 - 2*ax6*g1 + ax6^2 - 2*ay6*by6 - 2*ay6*g2 + ay6^2 - 2*az6*bz6 - 2*az6*g3 + az6^2 + 2*bx6*g1 + bx6^2 + 2*by6*g2 + by6^2 + 2*bz6*g3 + bz6^2 + g0^2 + g1^2 + g2^2 + g3^2 - d6",
+  "g0 + g1*e1 + g2*e2 + g3*e3",
+]
+target_parameters = [
+  "0.0", "1.0", "1.0", "-0.5", "0.5", "-0.25",
+  "0.0", "0.0", "1.0", "0.5", "1.5", "1.25",
+  "0.0", "0.25", "0.0", "0.0", "0.0", "0.25",
+  "0.0", "1.0", "1.0", "-0.5", "0.5", "-0.25",
+  "0.0", "0.0", "1.0", "0.5", "1.5", "1.25",
+  "1.5", "1.0", "1.5", "1.0", "1.0", "1.0",
+  "3.25", "1.5625", "3.25", "2.0", "2.0", "1.5625",
+]
+
+[source]
+citation = "E. Cobian, J. D. Hauenstein, C. W. Wampler, 'Robust Numerical Algebraic Geometry', arXiv:2403.18749 (2024), Sec. 8.2 Eqs. (25)-(26) & Table 12."
+url = "https://arxiv.org/abs/2403.18749"
+
+[solutions]
+generic_nonsingular = 40
+count_source = "Cobian-Hauenstein-Wampler 2024 Sec. 8.2: 40 generic isolated complex assemblies."
+target_endpoints = "32 isolated nonsingular assemblies (2 real), 6 paths landing on the emergent 1D degree-2 circular motion curve (0,0,0,0,cos t,sin t,0), and 2 paths diverging to infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 40 cached generic starts (batch6_starts.jls) targeting Table 12 exact dyadic p_tilde. HC.jl 2.22.4: 32/32 certified (2 real), 6 sing, 2 inf, 0 fail in 0.041s track + 0.072s cert (8t). Wndr.jl: 32/32 certified (2 real), 6 sing (6 consistent clusters), 2 inf, 0 fail in 0.218s (8t); also exposed a worker-buffer aliasing bug on :chart_infinity where r28.x === r28.endgame.x is overwritten in-place by path 35 (vs ||x||=1.28e12 standalone)."
+hc_version = "2.22.4"
+date = "2026-12-09"

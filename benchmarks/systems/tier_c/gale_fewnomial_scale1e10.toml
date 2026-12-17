@@ -1,0 +1,33 @@
+name = "gale_fewnomial_scale1e10"
+tier = "C"
+description = "2x2 polynomial Gale dual of an extreme-exponent 5-variable fewnomial system (Bates, Hauenstein, Niemerg, Sottile 2015, Example 3.2 Eq. (3.3)). Degrees (20, 6) in factored product form with 1 constant parameter mu; has exactly 95 finite complex solutions (plus 25 high-multiplicity roots at infinity out of Bezout 120). At the verbatim target mu = 2^36 = 68,719,476,736 (while expanded constant term is ~1.67e13), there are 11 real and 6 positive roots; requires 135-256+ bit precision in alphaCertified, caused a 15% failure rate in Khovanskii-Rolle near the septagon boundary, and causes HC.jl 2.22.4 polyhedral homotopy to miss 3-57 roots depending on mu_0 scale."
+tags = [
+  "fewnomials", "gale-duality", "extreme-scaling", "ill-conditioned",
+  "high-degree", "hc-failure", "precision", "parameter-homotopy",
+  "paper-extracted", "arxiv:1505.05241",
+]
+variables = ["s", "t"]
+parameters = ["mu"]
+equations = [
+  "(s + 4*t - 2)^4*(s - 4*t + 4)^4*(s + 12*t - 24)^2*(3*s + 8*t - 32)^3*(s - 4*t - 6)^3*s*t^3 - mu",
+  "-2*(s + 12*t - 24)^2*(s - 4*t - 6)*s^2*t - (s + 4*t - 2)*(s - 4*t + 4)*(3*s + 8*t - 32)^2",
+]
+target_parameters = ["68719476736.0"]
+
+[source]
+citation = "Bates, Hauenstein, Niemerg, Sottile (2015), Software for the Gale transform of fewnomial systems and a Descartes rule for fewnomials, arXiv:1505.05241, Ex. 3.2 Eq. (3.3)"
+url = "https://arxiv.org/abs/1505.05241"
+
+[solutions]
+generic_nonsingular = 95
+count_source = "Exact affine root count 95 (+ 25 at infinity out of Bezout 120; 11 real, 6 positive at mu = 2^36; Bates et al. 2015, Ex. 3.2)."
+target_endpoints = "95 finite regular roots (11 real, 6 positive) under extreme 10^13 coefficient scaling."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=95, 8 threads) in HC.jl 2.22.4 (0.002s: reg=87, cert=87, real_cert=11, sing=8, inf=0, fail=0) and Wndr.jl d7c50fc (0.001s, 0.32x HC: reg=95, cert=95/95 [dist=95, real=11], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.2x faster than HC.jl (0.001s vs 0.002s), certifying ALL 95/95 finite roots (11 real) under 10^13 scaling, beating HC.jl 2.22.4 which misclassifies 8/95 regular roots as singular ([1=>8])."
+hc_version = "2.22.4"
+date = "2026-12-09"

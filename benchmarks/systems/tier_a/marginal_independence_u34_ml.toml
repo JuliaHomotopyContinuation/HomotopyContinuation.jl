@@ -1,0 +1,38 @@
+name = "marginal_independence_u34_ml"
+tier = "A"
+description = "Genuine rational log-likelihood score equations in Mobius coordinates for the uniform matroid U_{3,4} binary marginal independence model (Sigma = [123,124,134,234]); refraining from clearing the 16 distinct probability denominators avoids prohibitive polynomial blowup."
+tags = ["algebraic_statistics", "rational", "maximum_likelihood", "matroid"]
+variables = ["q1", "q2", "q3", "q4", "q1234"]
+parameters = [
+  "u0000", "u0001", "u0010", "u0011", "u0100", "u0101", "u0110", "u0111",
+  "u1000", "u1001", "u1010", "u1011", "u1100", "u1101", "u1110", "u1111",
+]
+equations = [
+  "u0001*(q2*q3)/(-q1234 + q1*q2*q3) + u0010*(q2*q4)/(-q1234 + q1*q2*q4) + u0011*(-q2*q3 - q2*q4 + q2)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2) + u0100*(q3*q4)/(-q1234 + q1*q3*q4) + u0101*(-q2*q3 - q3*q4 + q3)/(q1234 - q1*q2*q3 - q1*q3*q4 + q1*q3) + u0110*(-q2*q4 - q3*q4 + q4)/(q1234 - q1*q2*q4 - q1*q3*q4 + q1*q4) + u0111*(q2*q3 + q2*q4 - q2 + q3*q4 - q3 - q4 + 1)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q1*q3*q4 - q1*q3 - q1*q4 + q1) + u1001*(-q2*q3)/(q1234 - q1*q2*q3 - q2*q3*q4 + q2*q3) + u1010*(-q2*q4)/(q1234 - q1*q2*q4 - q2*q3*q4 + q2*q4) + u1011*(q2*q3 + q2*q4 - q2)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q2*q3*q4 - q2*q3 - q2*q4 + q2) + u1100*(-q3*q4)/(q1234 - q1*q3*q4 - q2*q3*q4 + q3*q4) + u1101*(q2*q3 + q3*q4 - q3)/(-q1234 + q1*q2*q3 + q1*q3*q4 - q1*q3 + q2*q3*q4 - q2*q3 - q3*q4 + q3) + u1110*(q2*q4 + q3*q4 - q4)/(-q1234 + q1*q2*q4 + q1*q3*q4 - q1*q4 + q2*q3*q4 - q2*q4 - q3*q4 + q4) + u1111*(-q2*q3 - q2*q4 + q2 - q3*q4 + q3 + q4 - 1)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2 - q1*q3*q4 + q1*q3 + q1*q4 - q1 - q2*q3*q4 + q2*q3 + q2*q4 - q2 + q3*q4 - q3 - q4 + 1)",
+  "u0001*(q1*q3)/(-q1234 + q1*q2*q3) + u0010*(q1*q4)/(-q1234 + q1*q2*q4) + u0011*(-q1*q3 - q1*q4 + q1)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2) + u0101*(-q1*q3)/(q1234 - q1*q2*q3 - q1*q3*q4 + q1*q3) + u0110*(-q1*q4)/(q1234 - q1*q2*q4 - q1*q3*q4 + q1*q4) + u0111*(q1*q3 + q1*q4 - q1)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q1*q3*q4 - q1*q3 - q1*q4 + q1) + u1000*(q3*q4)/(-q1234 + q2*q3*q4) + u1001*(-q1*q3 - q3*q4 + q3)/(q1234 - q1*q2*q3 - q2*q3*q4 + q2*q3) + u1010*(-q1*q4 - q3*q4 + q4)/(q1234 - q1*q2*q4 - q2*q3*q4 + q2*q4) + u1011*(q1*q3 + q1*q4 - q1 + q3*q4 - q3 - q4 + 1)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q2*q3*q4 - q2*q3 - q2*q4 + q2) + u1100*(-q3*q4)/(q1234 - q1*q3*q4 - q2*q3*q4 + q3*q4) + u1101*(q1*q3 + q3*q4 - q3)/(-q1234 + q1*q2*q3 + q1*q3*q4 - q1*q3 + q2*q3*q4 - q2*q3 - q3*q4 + q3) + u1110*(q1*q4 + q3*q4 - q4)/(-q1234 + q1*q2*q4 + q1*q3*q4 - q1*q4 + q2*q3*q4 - q2*q4 - q3*q4 + q4) + u1111*(-q1*q3 - q1*q4 + q1 - q3*q4 + q3 + q4 - 1)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2 - q1*q3*q4 + q1*q3 + q1*q4 - q1 - q2*q3*q4 + q2*q3 + q2*q4 - q2 + q3*q4 - q3 - q4 + 1)",
+  "u0001*(q1*q2)/(-q1234 + q1*q2*q3) + u0011*(-q1*q2)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2) + u0100*(q1*q4)/(-q1234 + q1*q3*q4) + u0101*(-q1*q2 - q1*q4 + q1)/(q1234 - q1*q2*q3 - q1*q3*q4 + q1*q3) + u0110*(-q1*q4)/(q1234 - q1*q2*q4 - q1*q3*q4 + q1*q4) + u0111*(q1*q2 + q1*q4 - q1)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q1*q3*q4 - q1*q3 - q1*q4 + q1) + u1000*(q2*q4)/(-q1234 + q2*q3*q4) + u1001*(-q1*q2 - q2*q4 + q2)/(q1234 - q1*q2*q3 - q2*q3*q4 + q2*q3) + u1010*(-q2*q4)/(q1234 - q1*q2*q4 - q2*q3*q4 + q2*q4) + u1011*(q1*q2 + q2*q4 - q2)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q2*q3*q4 - q2*q3 - q2*q4 + q2) + u1100*(-q1*q4 - q2*q4 + q4)/(q1234 - q1*q3*q4 - q2*q3*q4 + q3*q4) + u1101*(q1*q2 + q1*q4 - q1 + q2*q4 - q2 - q4 + 1)/(-q1234 + q1*q2*q3 + q1*q3*q4 - q1*q3 + q2*q3*q4 - q2*q3 - q3*q4 + q3) + u1110*(q1*q4 + q2*q4 - q4)/(-q1234 + q1*q2*q4 + q1*q3*q4 - q1*q4 + q2*q3*q4 - q2*q4 - q3*q4 + q4) + u1111*(-q1*q2 - q1*q4 + q1 - q2*q4 + q2 + q4 - 1)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2 - q1*q3*q4 + q1*q3 + q1*q4 - q1 - q2*q3*q4 + q2*q3 + q2*q4 - q2 + q3*q4 - q3 - q4 + 1)",
+  "u0010*(q1*q2)/(-q1234 + q1*q2*q4) + u0011*(-q1*q2)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2) + u0100*(q1*q3)/(-q1234 + q1*q3*q4) + u0101*(-q1*q3)/(q1234 - q1*q2*q3 - q1*q3*q4 + q1*q3) + u0110*(-q1*q2 - q1*q3 + q1)/(q1234 - q1*q2*q4 - q1*q3*q4 + q1*q4) + u0111*(q1*q2 + q1*q3 - q1)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q1*q3*q4 - q1*q3 - q1*q4 + q1) + u1000*(q2*q3)/(-q1234 + q2*q3*q4) + u1001*(-q2*q3)/(q1234 - q1*q2*q3 - q2*q3*q4 + q2*q3) + u1010*(-q1*q2 - q2*q3 + q2)/(q1234 - q1*q2*q4 - q2*q3*q4 + q2*q4) + u1011*(q1*q2 + q2*q3 - q2)/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q2*q3*q4 - q2*q3 - q2*q4 + q2) + u1100*(-q1*q3 - q2*q3 + q3)/(q1234 - q1*q3*q4 - q2*q3*q4 + q3*q4) + u1101*(q1*q3 + q2*q3 - q3)/(-q1234 + q1*q2*q3 + q1*q3*q4 - q1*q3 + q2*q3*q4 - q2*q3 - q3*q4 + q3) + u1110*(q1*q2 + q1*q3 - q1 + q2*q3 - q2 - q3 + 1)/(-q1234 + q1*q2*q4 + q1*q3*q4 - q1*q4 + q2*q3*q4 - q2*q4 - q3*q4 + q4) + u1111*(-q1*q2 - q1*q3 + q1 - q2*q3 + q2 + q3 - 1)/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2 - q1*q3*q4 + q1*q3 + q1*q4 - q1 - q2*q3*q4 + q2*q3 + q2*q4 - q2 + q3*q4 - q3 - q4 + 1)",
+  "u0000/(q1234) - u0001/(-q1234 + q1*q2*q3) - u0010/(-q1234 + q1*q2*q4) + u0011/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2) - u0100/(-q1234 + q1*q3*q4) + u0101/(q1234 - q1*q2*q3 - q1*q3*q4 + q1*q3) + u0110/(q1234 - q1*q2*q4 - q1*q3*q4 + q1*q4) - u0111/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q1*q3*q4 - q1*q3 - q1*q4 + q1) - u1000/(-q1234 + q2*q3*q4) + u1001/(q1234 - q1*q2*q3 - q2*q3*q4 + q2*q3) + u1010/(q1234 - q1*q2*q4 - q2*q3*q4 + q2*q4) - u1011/(-q1234 + q1*q2*q3 + q1*q2*q4 - q1*q2 + q2*q3*q4 - q2*q3 - q2*q4 + q2) + u1100/(q1234 - q1*q3*q4 - q2*q3*q4 + q3*q4) - u1101/(-q1234 + q1*q2*q3 + q1*q3*q4 - q1*q3 + q2*q3*q4 - q2*q3 - q3*q4 + q3) - u1110/(-q1234 + q1*q2*q4 + q1*q3*q4 - q1*q4 + q2*q3*q4 - q2*q4 - q3*q4 + q4) + u1111/(q1234 - q1*q2*q3 - q1*q2*q4 + q1*q2 - q1*q3*q4 + q1*q3 + q1*q4 - q1 - q2*q3*q4 + q2*q3 + q2*q4 - q2 + q3*q4 - q3 - q4 + 1)",
+]
+example_parameters = [
+  "45", "37", "93", "47", "55", "26",
+  "77", "57", "74", "36", "109", "77",
+  "59", "46", "116", "62",
+]
+
+[source]
+citation = "T. Boege, S. Petrovic, B. Sturmfels, Marginal Independence Models, arXiv:2112.10287 (2022), Sec. 5-6 Table 2 (Sigma = [123,124,134,234], U_{3,4})."
+url = "https://arxiv.org/abs/2112.10287"
+
+[solutions]
+generic_nonsingular = 561
+count_source = "Table 2 certified ML degree = 561."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=561, 8 threads) in HC.jl 2.22.4 (0.040s: reg=561, cert=561, real_cert=145, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.038s, 0.94x HC: reg=561, cert=561/561 [dist=561, real=145], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 5x5 ML system for the 3x4 marginal independence table: Wndr.jl certifies all 561/561 critical points (145 real, 0 fail) in 0.038s (0.94x HC)."
+hc_version = "2.22.4"
+date = "2026-12-09"

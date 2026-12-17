@@ -1,0 +1,38 @@
+name = "chy_m07_factorization_pole"
+tier = "C"
+description = "Genuine rational 7-point CHY scattering equations on M_{0,7} at all-nonzero integer Mandelstam invariants simultaneously triggering a 4-particle factorization pole (2 paths crash into the 6-denominator 1/0 pole (0,0,0,-12/31)) and Lemma 3.3's central-arrangement condition (6 paths to infinity); HC.jl 2.22.4 misclassifies the 1/0 pole as singular."
+tags = ["rational", "rational_pole", "scattering_equations", "infinity_divergence"]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = [
+  "s13", "s14", "s15", "s16", "s23", "s24", "s25", "s26",
+  "s34", "s35", "s36", "s45", "s46", "s56",
+]
+equations = [
+  "s13/x1 + s23/(x1 - 1) + s34/(x1 - x2) + s35/(x1 - x3) + s36/(x1 - x4)",
+  "s14/x2 + s24/(x2 - 1) + s34/(x2 - x1) + s45/(x2 - x3) + s46/(x2 - x4)",
+  "s15/x3 + s25/(x3 - 1) + s35/(x3 - x1) + s45/(x3 - x2) + s56/(x3 - x4)",
+  "s16/x4 + s26/(x4 - 1) + s36/(x4 - x1) + s46/(x4 - x2) + s56/(x4 - x3)",
+]
+target_parameters = [
+  "1", "2", "3", "5", "7", "11",
+  "13", "-43", "-1", "-2", "2", "-3",
+  "3", "2",
+]
+
+[source]
+citation = "B. Betti, V. Borovik, S. Telen, Proudfoot-Speyer Degenerations of Scattering Equations, arXiv:2410.03614v2 (2025), Sec. 2-3 Lemma 3.3 & Sec. 5 Eqs. (8)-(9)."
+url = "https://arxiv.org/abs/2410.03614"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Theorem 2.1: (n-3)! = 4! = 24 scattering solutions on M_{0,7}."
+target_endpoints = "16 isolated regular roots + 2 paths crashing into 6-denominator 1/0 pole (0,0,0,-12/31) + 6 paths diverging to infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.003s: reg=16, cert=16, real_cert=0, sing=2, inf=6, fail=0) and Wndr.jl b875215 (0.010s, 3.92x HC: reg=16, cert=16/16 [dist=16, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=8, fail=0, conf=0, uns=0). Clean rational-pole win over HC.jl 2.22.4 (which misclassifies 2 1/0 factorization poles as singular): Wndr.jl certifies all 16/16 regular roots and cleanly rejects all 8/8 poles/infinity (sing=0, inf=8, 0 fail). Minor polish note: finite-norm rejected rational poles are reported as status=:at_infinity rather than a distinct :rational_pole status."
+hc_version = "2.22.4"
+date = "2026-12-09"

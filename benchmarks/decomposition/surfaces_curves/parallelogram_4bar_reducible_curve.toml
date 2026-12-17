@@ -1,0 +1,59 @@
+name = "parallelogram_4bar_reducible_curve"
+category = "surfaces_curves"
+description = "Planar 4-bar linkage coupler curve specialized at the parallelogram configuration (p1,p2,p3,p4) = (1,2,1,2): the generic irreducible sextic splits into a conic (deg 2) and a quartic (deg 4)."
+tags = ["easy", "reduced", "curve", "linkage", "kinematics", "reducible", "parametric"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["p1", "p2", "p3", "p4"]
+example_parameters = [1, 2, 1, 2]
+equations = [
+    "x1^2 + x2^2 - p1^2",
+    "(x3 - p2)^2 + x4^2 - p3^2",
+    "(x1 - x3)^2 + (x2 - x4)^2 - p4^2",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 3
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 6 }
+components_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Anti-parallelogram quartic motion curve (deg 4)"
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Parallelogram circular motion curve (deg 2)"
+
+[source]
+citation = "E. R. Cobian, J. D. Hauenstein, C. W. Wampler, Robust Numerical Algebraic Geometry, arXiv:2403.18749 (2024), Section 8.1"
+url = "https://arxiv.org/abs/2403.18749"
+original_solver = "Bertini"
+section = "Section 8.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 3.86
+notes = "Exact match at parallelogram parameters (1,2,1,2): 2 curves of degrees [4, 2]."

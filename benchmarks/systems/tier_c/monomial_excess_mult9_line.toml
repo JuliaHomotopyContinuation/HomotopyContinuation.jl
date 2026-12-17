@@ -1,0 +1,33 @@
+name = "monomial_excess_mult9_line"
+tier = "C"
+description = "Non-reduced monomial-ideal excess intersection system for I = <x1^3, x2^3> with degrees (5,5,5) (Rodriguez 2012, Theorem 2 & Remark 11). Three degree-5 equations parametrized by t with exact generic Bezout count 125; at t = 0, exactly 44 isolated regular excess points survive while the remaining 81 paths collapse onto the non-reduced multiplicity-9 excess line x1 = x2 = 0 (9 points of multiplicity 9)."
+tags = [
+  "excess-intersection", "positive-dimensional", "non-reduced", "multiplicity-9",
+  "singular", "parameter-homotopy", "paper-extracted", "arxiv:1212.2249",
+]
+variables = ["x1", "x2", "x3"]
+parameters = ["t"]
+equations = [
+  "2*t*x1^5 - t*x2^5 - 3*t*x3^5 + 3*x1*x2^3*x3 - 3*x1*x2^4 - x1^2*x2^3 - 3*x1^3*x2*x3 - x1^3*x2^2 + 2*x1^3*x3^2 + 3*x1^4*x2 + x1^4*x3 - x1^5 + 3*x2^3*x3^2 + 2*x2^4*x3 - x2^5 + x1*x2^3 - 3*x1^3*x2 - x1^3*x3 - 3*x1^4 + 3*x2^3*x3 + x2^4 - 2*t*x3^2 + 3*x1^3 + 2*x2^3 + 2*t",
+  "t*x1^5 - 2*t*x2^5 - 2*t*x3^5 + x1*x2^3*x3 + 3*x1*x2^4 + x1^2*x2^3 - x1^3*x2*x3 - 3*x1^3*x2^2 + 2*x1^3*x3^2 - 3*x1^4*x2 + 3*x1^4*x3 - 2*x1^5 - x2^3*x3^2 - x2^4*x3 - 2*x2^5 - x1*x2^3 - 3*x1^3*x2 - x1^3*x3 - x1^4 + 2*x2^3*x3 - 3*x2^4 - 3*t*x3^2 - 2*x1^3 - 3*x2^3 + 3*t",
+  "-3*t*x1^5 - 2*t*x2^5 - 2*t*x3^5 + 2*x1*x2^3*x3 + x1*x2^4 - x1^2*x2^3 + x1^3*x2*x3 + x1^3*x2^2 + x1^3*x3^2 + 3*x1^4*x2 + x1^4*x3 + 2*x1^5 + 2*x2^3*x3^2 + x2^4*x3 + 3*x2^5 + x1*x2^3 + x1^3*x2 - 3*x1^3*x3 + 3*x1^4 - 2*x2^3*x3 - x2^4 - 2*t*x3^2 - 3*x1^3 + 3*x2^3 - 3*t",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "Rodriguez (2012), Combinatorial Excess Intersection, arXiv:1212.2249, Thm. 2 & Rem. 11"
+url = "https://arxiv.org/abs/1212.2249"
+
+[solutions]
+generic_nonsingular = 125
+count_source = "Exact Theorem 2 excess formula 125 -> 44 isolated + 81 on mult-9 line (Rodriguez 2012, Rem. 11); verified by HC.jl."
+target_endpoints = "44 isolated regular solutions + 81 paths collapsing onto the multiplicity-9 non-reduced line x1 = x2 = 0."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=125, 8 threads) in HC.jl 2.22.4 (0.004s: reg=44, cert=44, real_cert=4, sing=9, inf=0, fail=0) and Wndr.jl d7c50fc (0.130s, 31.05x HC: reg=44, cert=44/44 [dist=44, real=4], sing=81 [clusters=9, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 44/44 certified isolated roots (4 real) + 9 consistent non-reduced mult-9 clusters [9=>9] (all isolated=false, incon=0, 0 fail); PERF ISSUE: Wndr.jl 24x-31x slower (0.096s warm / 0.130s cold vs HC 0.004s, 270 MB w=8 vs 118 MB w=1, 1.39x 8-thread scaling) due to thundering-herd LVZ template compilation in deflate_clusters!/_get_or_build_stage! (>99% of w=8 samples)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,72 @@
+name = "lines_in_3space_k23prime_nonradical"
+category = "nonreduced_embedded"
+description = "Spanning-tree coordinates for the non-radical complete intersection line-incidence variety V_{K'_{2,3}} in C^16 (7 determinantal quadrics): pure dimension 9, scheme degree 128, decomposing into 8 reduced components (2x deg 8 + 6x deg 16 = 112) and 1 non-reduced multiplicity-2 component (reduced deg 8, scheme deg 16)."
+tags = ["high-dim", "nonreduced", "lines-in-3space", "complete-intersection", "same-dim-mixed-multiplicity"]
+
+ambient_space = "affine"
+variables = ["a0", "b0", "c0", "d0", "a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3"]
+parameters = []
+equations = [
+    "a0*d0 - b0*c0",
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "(a1 + a0)*(d1 + d0) - (b1 + b0)*(c1 + c0)",
+    "(a2 + a0)*(d2 + d0) - (b2 + b0)*(c2 + c0)",
+    "(a3 + a0)*(d3 + d0) - (b3 + b0)*(c3 + c0)",
+]
+
+[structure]
+n_vars = 16
+n_eqs = 7
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = false
+has_embedded_components = false
+max_dim = 9
+min_dim = 9
+degrees_by_dim = { "9" = 120 }
+components_by_dim = { "9" = 9 }
+scheme_degrees_by_dim = { "9" = 128 }
+
+[[components]]
+dim = 9
+degree = 16
+count = 6
+multiplicity = 1
+reduced = true
+embedded = false
+description = "6 reduced mixed concurrent/coplanar components (deg 16 each)"
+
+[[components]]
+dim = 9
+degree = 8
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2 reduced all-concurrent / all-coplanar components (deg 8 each)"
+
+[[components]]
+dim = 9
+degree = 8
+count = 1
+multiplicity = 2
+reduced = false
+embedded = false
+description = "1 non-reduced multiplicity-2 double-line component {X0 = 0, det(X1)=det(X2)=det(X3)=0} (reduced deg 8, scheme deg 16)"
+
+[source]
+citation = "B. Hollering, E. Mazzucchelli, M. Parisi, B. Sturmfels, Varieties of Lines in 3-Space, arXiv:2511.21333 (2025), Example 2.3 & Remark 3.6"
+url = "https://arxiv.org/abs/2511.21333"
+original_solver = "HomotopyContinuation.jl/Macaulay2"
+section = "Example 2.3, Remark 3.6"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 17.48
+notes = "Reduced-only HC.jl nid recovers all 8 reduced components dim 9 [6x16, 2x8] (tot 112) and drops the mult-2 double-line component (red deg 8, scheme deg 16; total scheme deg 128)."

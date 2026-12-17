@@ -1,0 +1,56 @@
+name = "spheres_ed_3d_m10_rat_14v"
+tier = "B"
+description = "Exact birational genuine-rational reduction (44v -> 14v, poles u_i=0) of the Euclidean distance critical-point system for fitting a 2-sphere in R^3 to m=10 points (ED degree 27,383, 2,870x cleared Bezout deficit)."
+tags = [
+  "rational", "euclidean_distance", "sphere_fitting", "machine_learning", "bezout_deficit",
+  "batch15",
+]
+variables = [
+  "b0", "b1", "b2", "b3", "u1", "u2", "u3", "u4",
+  "u5", "u6", "u7", "u8", "u9", "u10",
+]
+parameters = [
+  "p1_1", "p1_2", "p1_3", "p2_1", "p2_2", "p2_3", "p3_1", "p3_2",
+  "p3_3", "p4_1", "p4_2", "p4_3", "p5_1", "p5_2", "p5_3", "p6_1",
+  "p6_2", "p6_3", "p7_1", "p7_2", "p7_3", "p8_1", "p8_2", "p8_3",
+  "p9_1", "p9_2", "p9_3", "p10_1", "p10_2", "p10_3",
+]
+equations = [
+  "(p1_1 - b1)^2 + (p1_2 - b2)^2 + (p1_3 - b3)^2 - b0*u1^2",
+  "(p2_1 - b1)^2 + (p2_2 - b2)^2 + (p2_3 - b3)^2 - b0*u2^2",
+  "(p3_1 - b1)^2 + (p3_2 - b2)^2 + (p3_3 - b3)^2 - b0*u3^2",
+  "(p4_1 - b1)^2 + (p4_2 - b2)^2 + (p4_3 - b3)^2 - b0*u4^2",
+  "(p5_1 - b1)^2 + (p5_2 - b2)^2 + (p5_3 - b3)^2 - b0*u5^2",
+  "(p6_1 - b1)^2 + (p6_2 - b2)^2 + (p6_3 - b3)^2 - b0*u6^2",
+  "(p7_1 - b1)^2 + (p7_2 - b2)^2 + (p7_3 - b3)^2 - b0*u7^2",
+  "(p8_1 - b1)^2 + (p8_2 - b2)^2 + (p8_3 - b3)^2 - b0*u8^2",
+  "(p9_1 - b1)^2 + (p9_2 - b2)^2 + (p9_3 - b3)^2 - b0*u9^2",
+  "(p10_1 - b1)^2 + (p10_2 - b2)^2 + (p10_3 - b3)^2 - b0*u10^2",
+  "(1/u1 - 1)*(p1_1 - b1) + (1/u2 - 1)*(p2_1 - b1) + (1/u3 - 1)*(p3_1 - b1) + (1/u4 - 1)*(p4_1 - b1) + (1/u5 - 1)*(p5_1 - b1) + (1/u6 - 1)*(p6_1 - b1) + (1/u7 - 1)*(p7_1 - b1) + (1/u8 - 1)*(p8_1 - b1) + (1/u9 - 1)*(p9_1 - b1) + (1/u10 - 1)*(p10_1 - b1)",
+  "(1/u1 - 1)*(p1_2 - b2) + (1/u2 - 1)*(p2_2 - b2) + (1/u3 - 1)*(p3_2 - b2) + (1/u4 - 1)*(p4_2 - b2) + (1/u5 - 1)*(p5_2 - b2) + (1/u6 - 1)*(p6_2 - b2) + (1/u7 - 1)*(p7_2 - b2) + (1/u8 - 1)*(p8_2 - b2) + (1/u9 - 1)*(p9_2 - b2) + (1/u10 - 1)*(p10_2 - b2)",
+  "(1/u1 - 1)*(p1_3 - b3) + (1/u2 - 1)*(p2_3 - b3) + (1/u3 - 1)*(p3_3 - b3) + (1/u4 - 1)*(p4_3 - b3) + (1/u5 - 1)*(p5_3 - b3) + (1/u6 - 1)*(p6_3 - b3) + (1/u7 - 1)*(p7_3 - b3) + (1/u8 - 1)*(p8_3 - b3) + (1/u9 - 1)*(p9_3 - b3) + (1/u10 - 1)*(p10_3 - b3)",
+  "u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 - 10",
+]
+example_parameters = [
+  "0.7941", "0.5837", "1.6466", "0.2107", "0.8522", "0.5685", "0.6160", "-0.1390",
+  "0.5183", "1.0413", "1.1995", "0.3821", "-0.7850", "0.5414", "0.2622", "1.2787",
+  "0.0029", "0.0093", "0.0915", "1.5111", "-0.1908", "0.0350", "0.0130", "-0.2175",
+  "1.0982", "0.7306", "-0.5514", "0.1610", "0.7114", "-0.9750",
+]
+
+[source]
+citation = "Oliver Gafvert, Computational complexity of learning algebraic varieties, arXiv:1910.03305 (2020), Sec. 3.1 & Sec. 4.2 Thm. 4.6 Table 1 (n=3, m=10)."
+url = "https://arxiv.org/abs/1910.03305"
+
+[solutions]
+generic_nonsingular = 27383
+count_source = "Exact ED degree 27,383 from Table 1 & Thm. 4.6; verified 27,383/27,383 by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=27383) in HC.jl 2.22.4 (warm t=1.9495s, reg=27383, real=513, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.9730s, reg=27383, cert=27383/27383, real=513, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.38e-12). Genuine rational 14x14 birational reduction of 3D 10-point sphere-fitting ED system (27,383 roots, 2,870x cleared Bezout deficit): Wndr.jl is 2.00x faster than HC.jl (0.973s vs 1.950s), certifying ALL 27,383/27,383 roots (513 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

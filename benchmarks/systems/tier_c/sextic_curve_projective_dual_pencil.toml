@@ -1,0 +1,34 @@
+name = "sextic_curve_projective_dual_pencil"
+tier = "C"
+description = "Conormal incidence system intersecting the degree-18 projective dual X^* of a smooth genus-4 sextic curve X with a dual pencil; degenerate pencil collapses all 18 paths onto a reducible 1D union of X and two lines meeting at corank-2 intersections (rank 4/6)."
+tags = ["positive_dimensional", "projective_duality", "reducible_excess", "corank_2", "batch15"]
+variables = ["x", "y", "z", "u", "v", "t"]
+parameters = ["a0", "b0", "c0", "d0", "a1", "b1", "c1", "d1"]
+equations = [
+  "x^2 + y^2 + z^2 + 1",
+  "x*y*z - 1",
+  "2*u*x + v*y*z - a0 - a1*t",
+  "2*u*y + v*x*z - b0 - b1*t",
+  "2*u*z + v*x*y - c0 - c1*t",
+  "2*u - 3*v - d0 - d1*t",
+]
+target_parameters = ["0", "0", "0", "0", "1", "0", "0", "-1"]
+alternative_target_parameters = ["1", "0", "0", "-1", "0", "1", "1", "0"]
+
+[source]
+citation = "Kristian Ranestad and Bernd Sturmfels, The Convex Hull of a Variety, arXiv:1004.3018v2 (2010), Sec. 4.4 pp. 11-12."
+url = "https://arxiv.org/abs/1004.3018"
+
+[solutions]
+generic_nonsingular = 18
+count_source = "Exact deg(X^*) = 18 (Sec. 4.4); verified 18/18 by HC.jl monodromy."
+target_endpoints = "At [0,0,0,0,1,0,0,-1]: 0 regular; 16 paths on genus-4 sextic curve X + 2 on two 1D lines meeting X at corank-2 points (1,+-i,-+i,0,0,0) (rank 4/6). Alt target: 14 regular + two mult-2 bitangents."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=18) in HC.jl 2.22.4 (warm t=0.0012s, reg=0, real=0, sing=18, inf=0, fail=0) and Wndr.jl (warm t=0.0022s, reg=0, cert=0/0, real=0, sing=18[cl=18,iso=0,non=18,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 6x6 conormal incidence system for projective dual X^* of genus-4 sextic curve: Wndr.jl resolves all 18/18 paths on the reducible 1D union of X and two lines and classifies all 18/18 as isolated=false (non=18/18, 0 fail) in 0.002s."
+hc_version = "2.22.4"
+date = "2026-12-10"

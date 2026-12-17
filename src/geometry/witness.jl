@@ -1,0 +1,635 @@
+export WitnessSet, NumericalDecomposition, witness_set, witness_superset,
+    numerical_irreducible_decomposition, nid, witness_sets, components, ncomponents,
+    move_slice, sample, membership, decompose, reduced_support
+
+const _Point = Vector{ComplexF64}
+
+"""
+    WitnessSet
+
+Numerical witnesses on one affine slice. The equations in `system` are
+the original ones. `support` is the system used for transport. A trace
+pass is numerical evidence. `coverage` records how the set was obtained.
+When only a square subsystem was certified, `certification(W)` is
+`nothing` and `W.square` holds that system and its certification result.
+"""
+struct WitnessSet
+    system::System
+    support::System
+    slice::LinearSubspace
+    points::Vector{_Point}
+    certification::Union{Nothing,CertificationResult}
+    coverage::Symbol
+    trace_status::Symbol
+    square::Union{Nothing,@NamedTuple{system::System, certification::CertificationResult}}
+end
+WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
+    WitnessSet(sys, support, L, points, C, coverage, trace_status, nothing)
+
+_witness_certificates(W) = isnothing(W.square) ? W.certification : W.square.certification
+_witness_equations(W) = isnothing(W.square) ? _sliced_system(W.support, W.slice) : W.square.system
+
+dim(W::WitnessSet) = codim(W.slice)
+codim(W::WitnessSet) = dim(W.slice)
+ambient_dim(W::WitnessSet) = ambient_dim(W.slice)
+ModelKit.degree(W::WitnessSet) = length(W.points)
+solutions(W::WitnessSet) = W.points
+certification(W::WitnessSet) = W.certification
+Base.show(io::IO, W::WitnessSet) = print(io, "WitnessSet(dim=", dim(W),
+    ", points=", degree(W), ", coverage=", W.coverage, ", trace=", W.trace_status, ")")
+
+"""Witness sets, numerical components and the path evidence for each stage."""
+struct NumericalDecomposition
+    system::System
+    sets::Vector{WitnessSet}
+    components::Vector{WitnessSet}
+    reports::Vector{NamedTuple}
+    seed::UInt64
+end
+# HomotopyContinuation uses the unsplit set order for component group certificates. Keep
+# that order for the original no-argument call.
+function witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing)
+    isnothing(dim) && isnothing(dims) && return D.sets
+    _components_by_dimension(D, dim, dims)
+end
+witness_sets(D::NumericalDecomposition, d::Int) = witness_sets(D; dim = d)
+
+function _components_by_dimension(D, d, dims; only_irreducible = false)
+    isnothing(d) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
+    groups = Dict{Int,Vector{WitnessSet}}()
+    for W in components(D)
+        only_irreducible && is_irreducible(W) !== true && continue
+        k = dim(W)
+        !isnothing(d) && k != d && continue
+        !isnothing(dims) && !(k in dims) && continue
+        push!(get!(Vector{WitnessSet}, groups, k), W)
+    end
+    groups
+end
+function ModelKit.degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    Dict(k => degree.(ws) for (k, ws) in _components_by_dimension(D, dim, dims; only_irreducible))
+end
+ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false) =
+    sum(length, values(_components_by_dimension(D, dim, dims; only_irreducible)); init = 0)
+
+ncomponents(D::NumericalDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
+components(D::NumericalDecomposition) = D.components
+components(D::NumericalDecomposition, d::Int) = filter(W -> dim(W) == d, D.components)
+function Base.show(io::IO, D::NumericalDecomposition)
+    print(io, "NumericalDecomposition(", length(D.sets), " witness sets, ",
+        length(D.components), " numerical components)")
+end
+
+function _geometry_system(F, parameters = nothing)
+    sys = _specialize_parameters(_extract_modelkit_system(F), parameters)
+    nvariables(sys) > 0 || throw(ArgumentError("expected at least one variable"))
+    ModelKit.is_polynomial(sys) || throw(ArgumentError("expected polynomial equations"))
+    sys
+end
+
+# Replacing powers of explicit factors preserves their union of zero sets.
+# Keep the original ideal for multiplicity and local calculations.
+function _remove_powers(f)
+    node = ModelKit._node(f.id)
+    node.kind === ModelKit.NK_MUL || return f
+    prod(ModelKit._expr_from_id(i) for (i, _) in node.mul_factors)
+end
+
+"""
+    reduced_support(F)
+
+Remove repeated explicit factors and zero equations. This is a set-theoretic
+simplification. An expanded polynomial can still have multiple factors.
+"""
+function reduced_support(F)
+    sys = _geometry_system(F)
+    rows = Expression[]
+    for f in ModelKit.inline_defs(sys)
+        iszero(f) && continue
+        g = _remove_powers(f)
+        iszero(g) || push!(rows, g)
+    end
+    # Exact coordinate equations can remove rows whose gradient vanishes
+    # on the whole slice (for example x² + y² together with x and y).
+    # Iterate to a fixpoint and strip newly exposed powers after each substitution.
+    seen_fixed = Set{Int32}()
+    while true
+        new_fixed = Expression[g for g in rows if
+            ModelKit._node(g.id).kind === ModelKit.NK_VAR && !(g.id in seen_fixed)]
+        isempty(new_fixed) && break
+        for g in new_fixed
+            push!(seen_fixed, g.id)
+        end
+        substitutions = Dict(g => 0 for g in new_fixed)
+        for i in eachindex(rows)
+            if !(rows[i].id in seen_fixed)
+                s = subs(rows[i], substitutions)
+                rows[i] = iszero(s) ? s : _remove_powers(s)
+            end
+        end
+        filter!(!iszero, rows)
+    end
+    # A row divisible by another equation contributes no additional cut.
+    # Dropping such products also avoids singular redundant rows in slice moves.
+    ids = Set(f.id for f in rows)
+    filter!(rows) do f
+        node = ModelKit._node(f.id)
+        node.kind !== ModelKit.NK_MUL || !any(t -> first(t) in ids, node.mul_factors)
+    end
+    System(unique(rows), variables(sys))
+end
+
+_slice_rows(L, vars) = Expression[sum(L.A[i,j]*vars[j] for j in eachindex(vars)) -
+    L.b[i] for i in 1:codim(L)]
+
+function _sliced_system(F, L)
+    vars = variables(F)
+    length(vars) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
+    System([ModelKit.inline_defs(F); _slice_rows(L, vars)], vars, F.parameters;
+        variable_groups = F.variable_groups)
+end
+
+# Use a scale for each row so that a small coefficient alone cannot pass a test.
+function _on_system(F, x; tol = 1e-8)
+    all(isfinite, x) || return false
+    vals = F(x)
+    for (f, v) in zip(expressions(F), vals)
+        iszero(v) && continue
+        E, C = exponents_coefficients(f, variables(F))
+        scale = sum(abs(ComplexF64(C[j])) * prod(max(1.0, abs(x[i]))^E[i,j]
+            for i in eachindex(x)) for j in eachindex(C))
+        isfinite(scale) && abs(v) <= tol * scale || return false
+    end
+    true
+end
+
+function _in_rational_domain(evaluator, c)
+    is_certified(c) || return false
+    X = isnothing(c.arb_enclosure) ?
+        _cball_to_acb!(AcbRefVector(length(c.enclosure); prec = 192), c.enclosure, Arblib.Mag()) :
+        c.arb_enclosure
+    all(isfinite, evaluator(X))
+end
+
+# The caller has already checked these points against this exact slice.
+# Keep the original boxes and reindex them without building another evaluator.
+function _witness_subset(original, support, L, points, C, ids, coverage, trace_status = :untested;
+        square = nothing, cert_ids = ids)
+    cs = [_reindex_certificate(C.certificates[j], k) for (k, j) in enumerate(cert_ids)]
+    proof = CertificationResult(cs, collect(1:length(cs)), Tuple{Int,Int}[])
+    P = _Point[copy(points[j]) for j in ids]
+    _witness_with_proof(original, support, L, P, proof, coverage, trace_status, square)
+end
+
+function _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
+    isnothing(square) && return WitnessSet(original, support, L, P, C, coverage, trace_status)
+    WitnessSet(original, support, L, P, nothing, coverage, trace_status,
+        (; system = square, certification = C))
+end
+
+# Preserve every slice equation. Use a fixed projection for distinctness
+# checks when the tracking stage did not supply a square system.
+function _witness_square(support, L, certify_overdetermined)
+    (certify_overdetermined || length(support) <= dim(L)) && return nothing
+    rows = _square_rows(support, dim(L), Random.Xoshiro(0))
+    _sliced_system(System(rows, variables(support)), L)
+end
+
+function _checked_set(original, support, L, points; coverage = :supplied, trace_status = :untested,
+        workers::Int = 1, square = nothing)
+    S = _sliced_system(support, L)
+    size(S, 1) >= size(S, 2) || throw(ArgumentError("insufficient equations for this slice"))
+    P = _Point[_Point(x) for x in points]
+    all(x -> length(x) == nvariables(S) && _on_system(S, x), P) ||
+        throw(ArgumentError("invalid point on witness slice"))
+    C = certify(something(square, S), P; workers)
+    ndistinct_certified(C) == length(P) && distinctness_proven(C) ||
+        throw(ArgumentError("could not establish distinct regular witnesses"))
+    if !ModelKit.is_polynomial(original)
+        evaluator = InterpretedSystem(ModelKit.exact_system(original))
+        all(c -> _in_rational_domain(evaluator, c), certificates(C)) ||
+            throw(ArgumentError("witness box can contain a pole"))
+    end
+    _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
+end
+
+"""Check supplied regular witnesses against the system and the affine slice."""
+function witness_set(F, L::LinearSubspace, points::AbstractVector;
+    target_parameters = nothing, workers::Int = 1)
+    sys = _geometry_system(_slice_system(F), target_parameters)
+    _checked_set(sys, reduced_support(sys), L, points; workers)
+end
+WitnessSet(F, L::LinearSubspace, points::AbstractVector; kwargs...) = witness_set(F, L, points; kwargs...)
+
+Base.@nospecializeinfer @noinline function _geometry_stage(@nospecialize(f),
+    @nospecialize(store), name::Symbol, @nospecialize(inputs), @nospecialize(validate);
+    revision::Int = 1)
+    isnothing(store) && return f()
+    c = checkpoint!(_ -> f(), store, name, inputs;
+        validate = (result, _) -> validate(result), revision)
+    _progress(:checkpoint; stage = name, c.source)
+    checkpoint_value(c)
+end
+
+# Keep the highest-degree rows and mix the remaining rows into them.
+# Preserve any `fixed` trailing rows (e.g. projective patches/cuts) untouched.
+function _square_rows(support, k, rng; fixed::Int = 0)
+    all_rows = expressions(support)
+    m = length(all_rows)
+    k <= m || throw(ArgumentError("not enough equations for codimension $k"))
+    use_fixed = fixed > 0 && fixed <= k && fixed < m && m > k
+    n_flex = use_fixed ? m - fixed : m
+    k_flex = use_fixed ? k - fixed : k
+    ordered = all_rows[1:n_flex][sortperm(degrees(support)[1:n_flex]; rev = true)]
+    target = ordered[1:k_flex]
+    for i in 1:k_flex, j in (k_flex + 1):n_flex
+        target[i] += randn(rng, ComplexF64) * ordered[j]
+    end
+    use_fixed ? vcat(target, all_rows[(n_flex + 1):m]) : target
+end
+
+function _dedup_certified_indices(C::CertificationResult, positions = eachindex(C.classes))
+    keep = Int[]
+    unresolved = Int[]
+    duplicates = Int[]
+    used = Set{Int}()
+    for (j, index) in enumerate(positions)
+        cls = C.classes[index]
+        if cls == 0 || any(pair -> index in pair, C.undecided)
+            push!(unresolved, j)
+        elseif cls in used
+            push!(duplicates, j)
+        else
+            push!(used, cls)
+            push!(keep, j)
+        end
+    end
+    keep, unresolved, duplicates
+end
+
+# An `:at_infinity` path whose affine confirmation ran out of `confirm_budget`
+# is genuinely unconfirmed whenever it could still be a large finite regular
+# zero (winding == 1) or its endgame divergence estimate did not converge.
+# Converged higher-winding poles at infinity (winding > 1, accurate cycle at
+# tiny radius) naturally hit `:max_steps` if chased to t = 0 in affine coordinates.
+function _is_unconfirmed_infinity(r)
+    r.kind === :at_infinity || return false
+    eg = r.endgame
+    isnothing(eg) && return false
+    eg.confirmation === :max_steps || return false
+    eg.winding <= 1 || !isfinite(eg.accuracy) || eg.accuracy >= 1e-2 ||
+        !isfinite(eg.radius) || eg.radius > 1e-3
+end
+
+Base.@nospecializeinfer function _direct_slice(sys::System, support::System, L::LinearSubspace,
+    @nospecialize(rng); start_system::Symbol, seed::Integer, workers::Int,
+    @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Integer, batch_size::Int,
+    profile::Symbol = :default, tracking::System = support, scaling::Symbol = :auto,
+    @nospecialize(endgame = :auto), certify_overdetermined::Bool = false, fixed_rows::Int = 0)
+    _direct_slice_impl(sys, support, L, rng, start_system, UInt64(seed), workers, checkpoints,
+        checkpoint_revision, Int(max_paths), batch_size, profile, tracking, scaling, endgame,
+        certify_overdetermined, fixed_rows)
+end
+
+Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, support::System,
+    L::LinearSubspace, @nospecialize(rng), start_system::Symbol, seed::UInt64, workers::Int,
+    @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
+    profile::Symbol, tracking::System, scaling::Symbol, @nospecialize(endgame),
+    certify_overdetermined::Bool, fixed_rows::Int)
+    d, k = codim(L), dim(L)
+    vars = variables(support)
+    eff_fixed = tracking === support ? fixed_rows : 0
+    target = _square_rows(tracking, k, rng; fixed = eff_fixed)
+    square = System([target; _slice_rows(L, vars)], vars)
+    count = paths_to_track(square; start_system, tearing = :none, workers)
+    count <= max_paths || throw(ArgumentError("slice needs $count paths, limit is $max_paths"))
+    _progress(:paths; stage = :square_slice, dimension = d, total = count)
+    spec = (_checkpoint_hash(square), start_system, seed, count)
+    endgame === :auto || (spec = (spec, endgame))
+    profile === :default || (spec = (spec, profile, scaling, endgame))
+    R = _geometry_stage(checkpoints, :generic_slice, spec,
+        r -> length(r.records) == count && nregular(r) == length(certificates(r.certification));
+        revision = checkpoint_revision) do
+        solve(square; start_system, seed, workers, profile, scaling, endgame,
+            targets = :all, certify = :full, tearing = :none,
+            checkpoints, batch_size, checkpoint_revision)
+    end
+    full = _sliced_system(support, L)
+    original = InterpretedSystem(full)
+    statuses = [r.kind === :none ? r.status : r.kind for r in R.records]
+    for (i, r) in enumerate(R.records)
+        _is_unconfirmed_infinity(r) && (statuses[i] = :unconfirmed_infinity)
+    end
+    for c in R.clusters
+        c.consistent || (statuses[c.members] .= :inconsistent_cycle)
+    end
+    P = _Point[]
+    ids = Int[]
+    positions = Int[]
+    undecided_idx = Int[]
+    pos = 0
+    for (i, r) in enumerate(R.records)
+        is_success(r) || continue
+        pos += 1
+        cert = certificates(R.certification)[pos]
+        if !is_certified(cert) || i in R.unsure || r.reverse in (:failed, :mismatch)
+            statuses[i] = :unresolved
+            continue
+        end
+        check = excess_solution_check(original, r.x; cert)
+        if check === :excess
+            statuses[i] = :excess
+        elseif !_on_system(full, r.x)
+            statuses[i] = :unresolved
+        else
+            push!(P, r.x)
+            push!(ids, i)
+            push!(positions, pos)
+            if check === :undecided
+                statuses[i] = :rechecked
+                push!(undecided_idx, length(P))
+            else
+                statuses[i] = :regular
+            end
+        end
+    end
+    # The square solve already established regularity and distinctness.
+    # Its certificate is never a common-zero proof for the extra rows.
+    # Confirm undecided overdetermined roots via DD QR polish + second squaring invariance.
+    projected = length(support) > k && !certify_overdetermined
+    overdet_confirmation = nothing
+    if projected && !isempty(undecided_idx)
+        od_conf = _confirm_overdetermined_roots(support, L, P[undecided_idx];
+            seed = UInt64(seed), workers, fixed_rows = eff_fixed)
+        overdet_confirmation = (; indices = ids[undecided_idx], od_conf.verdicts,
+            od_conf.residuals, od_conf.steps)
+        excess_p = Set{Int}()
+        for (ku, p_idx) in enumerate(undecided_idx)
+            if od_conf.verdicts[ku] === :excess_dd
+                statuses[ids[p_idx]] = :excess
+                push!(excess_p, p_idx)
+            end
+        end
+        if !isempty(excess_p)
+            keep_p = [j for j in eachindex(P) if !(j in excess_p)]
+            P = P[keep_p]
+            ids = ids[keep_p]
+            positions = positions[keep_p]
+        end
+    end
+    certs = projected ? R.certification : certify(original, P; workers)
+    keep, unresolved_idx, dup_idx = _dedup_certified_indices(certs,
+        projected ? positions : eachindex(ids))
+    for j in unresolved_idx; statuses[ids[j]] = :unresolved; end
+    for j in dup_idx; statuses[ids[j]] = :duplicate; end
+    uncertain = !all(_resolved_path, statuses)
+    coverage = uncertain ? :partial : tracking === support && k == length(support) && length(keep) == count &&
+        start_system === :total_degree ? :degree_bound : :numerical
+    W = _witness_subset(sys, support, L, P, certs, keep, coverage;
+        square = projected ? square : nothing, cert_ids = projected ? positions[keep] : keep)
+    report = isnothing(overdet_confirmation) ?
+        (; stage = :slice, dimension = d, square, slice = L, paths = count,
+            statuses, result = R, coverage) :
+        (; stage = :slice, dimension = d, square, slice = L, paths = count,
+            statuses, result = R, coverage, overdet_confirmation)
+    W, report
+end
+
+# Require proof that a replacement contains every accepted root on the
+# same slice. A higher count by itself does not establish this.
+function _retains_witnesses(W, replacement; workers = 1)
+    degree(replacement) >= degree(W) || return false
+    isempty(W.points) && return true
+    C = certify(_witness_equations(W), [W.points; replacement.points]; workers)
+    distinctness_proven(C) && all(!iszero, C.classes) &&
+        issubset(C.classes[1:degree(W)], C.classes[degree(W)+1:end])
+end
+
+# If every row has a common explicit factor h, the zero set is the union
+# of V(h) and the zero set of the cofactors. V(h) contributes only in
+# codimension one. Use the smaller system to retry deeper slices, keeping
+# the unmodified system for validation and subsequent transport.
+function _cofactor_system(support)
+    nodes = [ModelKit._node(f.id) for f in expressions(support)]
+    all(n -> n.kind === ModelKit.NK_MUL, nodes) || return nothing
+    common = reduce(intersect, (first.(n.mul_factors) for n in nodes))
+    isempty(common) && return nothing
+    rows = Expression[]
+    for node in nodes
+        factors = [ModelKit._expr_from_id(i)^e for (i,e) in node.mul_factors if i ∉ common]
+        isempty(factors) && return nothing
+        push!(rows, prod(factors))
+    end
+    System(rows, variables(support))
+end
+
+Base.@nospecializeinfer @noinline function _slice_with_retry_impl(sys::System, support::System,
+    L::LinearSubspace, seed::UInt64, retry::Bool, start_system::Symbol, workers::Int,
+    @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
+    certify_overdetermined::Bool, @nospecialize(endgame_options), fixed_rows::Int)
+    W, first = _direct_slice_impl(sys, support, L, Random.Xoshiro(seed), start_system, seed,
+        workers, checkpoints, checkpoint_revision, max_paths, batch_size, :default, support,
+        :auto, endgame_options, certify_overdetermined, fixed_rows)
+    # Singular solutions can belong to a higher-dimensional component.
+    # An expected nonregular endgame alone must not trigger a costly replay.
+    unresolved(r) = count(s -> s in (:failed, :unresolved, :duplicate, :inconsistent_cycle,
+        :unconfirmed_infinity), r.statuses)
+    retry && unresolved(first) > 0 || return W, first
+    cofactors = dim(L) > 1 && :failed in first.statuses ? _cofactor_system(support) : nothing
+    # The same slice can contain both uncertain regular endpoints and
+    # incomplete cycles. Apply both corrections in a single replay.
+    uncertain = (:unresolved in first.statuses) || (:unconfirmed_infinity in first.statuses)
+    cycles = :inconsistent_cycle in first.statuses
+    scaling = uncertain ? :none : :auto
+    endgame = cycles && endgame_options === :auto ?
+        EndgameOptions(:all, :thorough; method = :cauchy) : endgame_options
+    action = !isnothing(cofactors) ? :cofactor_solve :
+        cycles && uncertain ? :unscaled_cauchy : cycles ? :cauchy_endgame :
+        uncertain ? :unscaled_solve : :thorough_solve
+    _progress(:retry; action)
+    retry_seed = xor(seed, 0x9ca5e4173d3cc99b)
+    V, second = _direct_slice_impl(sys, support, L, Random.Xoshiro(seed), start_system, retry_seed,
+        workers, checkpoints, checkpoint_revision, max_paths, batch_size, :thorough,
+        something(cofactors, support), scaling, endgame, certify_overdetermined, fixed_rows)
+    accepted = unresolved(second) < unresolved(first) &&
+        _retains_witnesses(W, V; workers) &&
+        _retains_clusters(W, first, second)
+    best_W = accepted ? V : W
+    best_r = accepted ? second : first
+    # If an overdetermined slice still has unresolved paths on the same squaring
+    # matrix, try a fresh squaring matrix on the SAME slice L (so witnesses stay comparable).
+    if length(support) > dim(L) && unresolved(best_r) > 0 && isnothing(cofactors)
+        sq_seed = xor(seed, 0x4f1bbcdcbfa54001)
+        _progress(:retry; action = :fresh_squaring)
+        V3, third = _direct_slice_impl(sys, support, L, Random.Xoshiro(sq_seed), start_system, sq_seed,
+            workers, checkpoints, checkpoint_revision, max_paths, batch_size, :thorough,
+            support, :none, endgame, certify_overdetermined, fixed_rows)
+        accepted3 = unresolved(third) < unresolved(best_r) &&
+            _retains_witnesses(best_W, V3; workers) &&
+            _retains_clusters(best_W, best_r, third)
+        if accepted3
+            best_W, best_r = V3, third
+        end
+        attempts = (; first, second, third, retry_seed, squaring_seed = sq_seed,
+            action = accepted3 && !accepted ? :fresh_squaring : action,
+            scaling, endgame, accepted = accepted || accepted3, third_accepted = accepted3)
+        report = merge(best_r, (; retry = attempts))
+        return best_W, report
+    end
+    attempts = (; first, second, retry_seed, action, scaling, endgame, accepted)
+    report = merge(best_r, (; retry = attempts))
+    best_W, report
+end
+
+Base.@nospecializeinfer function _slice_with_retry(sys::System, support::System, L::LinearSubspace,
+    seed::Integer, retry::Bool; start_system::Symbol = :total_degree, workers::Int = 1,
+    @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
+    max_paths::Integer = typemax(Int), batch_size::Int = 64,
+    certify_overdetermined::Bool = false, @nospecialize(endgame_options = :auto),
+    fixed_rows::Int = 0)
+    _slice_with_retry_impl(sys, support, L, UInt64(seed), retry, start_system, workers, checkpoints,
+        checkpoint_revision, Int(max_paths), batch_size, certify_overdetermined,
+        endgame_options, fixed_rows)
+end
+
+_normalize_dimensions(@nospecialize(dimensions)) =
+    isnothing(dimensions) ? nothing : Int[Int(d) for d in dimensions]
+
+"""
+    witness_superset(F; seed=0, start_system=:total_degree, ...)
+
+Slice each dimension independently. Retain all path outcomes in `reports`.
+The regular candidates still need a decomposition. A failed or singular path
+can leave a dimension unresolved, even if its list of regular points is empty.
+"""
+Base.@nospecializeinfer function witness_superset(@nospecialize(F);
+    @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
+    seed::Integer = 0, start_system::Symbol = :total_degree, workers::Int = 1,
+    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
+    @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
+    certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
+    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
+    _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
+        checkpoints, checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions),
+        batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
+end
+
+Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize(F),
+    @nospecialize(progress), @nospecialize(target_parameters), seed::UInt64,
+    start_system::Symbol, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
+    max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
+    retry::Bool, certify_overdetermined::Bool, max_codim::Int,
+    @nospecialize(endgame_options), fixed_rows::Int)
+    _with_progress(progress, :slices, F, seed) do
+        _witness_superset_impl(F, target_parameters, seed, start_system, workers, checkpoints,
+            checkpoint_revision, max_paths, dimensions, batch_size, retry,
+            certify_overdetermined, max_codim, endgame_options, fixed_rows)
+    end
+end
+
+Base.@nospecializeinfer function _witness_superset(@nospecialize(F);
+    @nospecialize(target_parameters = nothing), seed::Integer = 0,
+    start_system::Symbol = :total_degree, workers::Int = 1,
+    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
+    @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
+    certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
+    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
+    _witness_superset_impl(F, target_parameters, UInt64(seed), start_system, workers, checkpoints,
+        checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions), batch_size,
+        retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
+end
+
+Base.@nospecializeinfer @noinline function _witness_superset_impl(@nospecialize(F),
+    @nospecialize(target_parameters), seed::UInt64, start_system::Symbol, workers::Int,
+    @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int,
+    @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int, retry::Bool,
+    certify_overdetermined::Bool, max_codim::Int, @nospecialize(endgame_options),
+    fixed_rows::Int)
+    max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
+    batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
+    sys = _geometry_system(F, target_parameters)
+    support = reduced_support(sys)
+    eff_fixed = (fixed_rows > 0 && length(support) == length(sys)) ? fixed_rows : 0
+    m, n = size(support)
+    sets = WitnessSet[]
+    reports = NamedTuple[]
+    rng = Random.Xoshiro(seed)
+    if any(f -> iszero(degree(f, variables(support))), expressions(support))
+        push!(reports, (; stage = :inconsistent_constant, dimension = -1))
+    elseif m == 0
+        L = rand_subspace(n; dim = 0, rng)
+        if isnothing(dimensions) || n in dimensions
+            push!(sets, _checked_set(sys, support, L, [L.u0]; coverage = :degree_bound))
+        end
+    else
+        step = 0
+        levels = 1:min(m, n, max_codim)
+        total = count(k -> isnothing(dimensions) || n-k in dimensions, levels)
+        for k in levels
+            L = rand_subspace(n; dim = k, rng)
+            local_seed = rand(rng, UInt64)
+            isnothing(dimensions) || n-k in dimensions || continue
+            step += 1
+            _progress(:layer; stage = :slice, step, total, dimension = n-k)
+            W, report = _slice_with_retry_impl(sys, support, L, local_seed, retry,
+                start_system, workers, checkpoints, checkpoint_revision, max_paths, batch_size,
+                certify_overdetermined, endgame_options, eff_fixed)
+            layer, report = if retry && (!isempty(report.result.clusters) ||
+                    (!isempty(sets) && !isempty(report.result.unsure)))
+                _progress(:singular; dimension = n-k, count = length(report.result.clusters))
+                _resolve_slice_impl(W, report, sets, local_seed, workers, checkpoints, checkpoint_revision)
+            else
+                (isempty(W.points) ? WitnessSet[] : [W]), report
+            end
+            _progress(:witnesses; dimension = n-k, count = sum(degree, layer; init = 0),
+                report.coverage, remaining = nothing)
+            push!(reports, report)
+            append!(sets, layer)
+        end
+    end
+    NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
+end
+
+"""Compute regular witnesses of the requested dimension on a generic slice."""
+Base.@nospecializeinfer function witness_set(@nospecialize(F); dim::Int,
+    @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
+    seed::Integer = 0, start_system::Symbol = :total_degree, workers::Int = 1,
+    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int), batch_size::Int = 64,
+    retry::Bool = true, certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
+    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
+    D = _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
+        checkpoints, checkpoint_revision, Int(max_paths), Int[dim], batch_size, retry,
+        certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
+    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $dim"))
+    length(D.sets) == 1 || throw(ArgumentError(
+        "dimension $dim has multiple tracking systems. Use witness_superset(F; dimensions=($dim,)).sets"))
+    only(D.sets)
+end
+
+export n_components, system, linear_subspace, is_irreducible, trace_test
+
+const n_components = ncomponents
+seed(D::NumericalDecomposition) = D.seed
+system(W::Union{WitnessSet,NumericalDecomposition}) = W.system
+linear_subspace(W::WitnessSet) = W.slice
+
+"""Return true for a numerical trace pass or a single isolated point, and :undecided otherwise."""
+function is_irreducible(W::WitnessSet)
+    W.trace_status in (:heuristic_complete, :trace_union) && return true
+    W.trace_status === :not_applicable && degree(W) == 1 && return true
+    :undecided
+end
+
+"""Measure the numerical trace error on two parallel translations of the slice."""
+function trace_test(W::WitnessSet, points = solutions(W); seed = 0, workers = 1, polish = false)
+    L = W.slice
+    c, n = codim(L), ambient_dim(L)
+    c == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
+    rng = Random.Xoshiro(seed)
+    F = _build_slice_system(W.support, c, rng)
+    _parallel_trace_error(F, points, _subspace_to_params(L),
+        c*n+1:c*(n+1), rng; workers, polish)
+end

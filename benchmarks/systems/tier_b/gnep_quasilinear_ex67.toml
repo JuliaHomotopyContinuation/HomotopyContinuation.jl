@@ -1,0 +1,58 @@
+name = "gnep_quasilinear_ex67"
+tier = "B"
+description = "Large 18-variable Generalized Nash Equilibrium Problem (GNEP) KKT system with quasi-linear rival-quadratic constraints (Choi, Nie, Tang, Zhong 2024/2026, Example 6.7 & Table 5). Eight linear stationarity + 10 cubic complementarity equations in player strategies (x1_1..x1_4, x2_1..x2_4) and dual multipliers (l1_1..l1_5, l2_1..l2_5) parametrized by 10 constraint offsets c1, c2. Has mixed volume 24,611 and ~17,100 generic finite solutions; in Table 5, Augmented Lagrangian, Interior Point, and Gauss-Seidel ALL failed to converge, while HC.jl polyhedral took 210.88s and fails 1-2 paths on the verbatim target."
+tags = [
+  "game-theory", "gnep", "nonconvex-optimization", "kkt",
+  "large-scale", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2405.03926",
+]
+variables = [
+  "x1_1", "x1_2", "x1_3", "x1_4", "x2_1", "x2_2", "x2_3", "x2_4",
+  "l1_1", "l1_2", "l1_3", "l1_4", "l1_5", "l2_1", "l2_2", "l2_3",
+  "l2_4", "l2_5",
+]
+parameters = [
+  "c1_1", "c1_2", "c1_3", "c1_4", "c1_5", "c2_1", "c2_2", "c2_3",
+  "c2_4", "c2_5",
+]
+equations = [
+  "6*x1_1 + x1_2 + l1_2 - l1_3 + l1_5",
+  "x1_1 + 8*x1_2 + x1_3 + x1_4 - l1_1 + 2*l1_2 + l1_3 + l1_4 + l1_5",
+  "x1_2 + 6*x1_3 - l1_1 - 3*l1_2 - l1_3 - 2*l1_4 - l1_5",
+  "x1_2 + 6*x1_4 - 3*l1_1 - 2*l1_4 - 2*l1_5",
+  "-2*x2_1 - x2_3 + 2*l2_2 - 2*l2_5",
+  "-2*x2_2 - x2_3 - l2_1 - 2*l2_2 + 2*l2_3 + l2_4 - l2_5",
+  "-x2_1 - x2_2 - 4*x2_3 - x2_4 - l2_1 + l2_2 - l2_3",
+  "-x2_3 - 2*x2_4 - 3*l2_1 - l2_2 + 2*l2_3 - 2*l2_4 + 2*l2_5",
+  "l1_1*(x1_2 + x1_3 + 3*x1_4 - c1_1 + x2_1^2 + x2_2^2 + x2_3^2 + x2_4^2)",
+  "l1_2*(-x1_1 - 2*x1_2 + 3*x1_3 - c1_2 - x2_1^2 - x2_2^2 - x2_3^2 - x2_4^2)",
+  "l1_3*(x1_1 - x1_2 + x1_3 - c1_3 - 3*x2_1*x2_2 - 2*x2_3*x2_4 + x2_2)",
+  "l1_4*(-x1_2 + 2*x1_3 + 2*x1_4 - c1_4 - x2_1*x2_3)",
+  "l1_5*(-x1_1 - x1_2 + x1_3 + 2*x1_4 - c1_5 - x2_2*x2_4)",
+  "l2_1*(x2_2 + x2_3 + 3*x2_4 - c2_1 + x1_1^2 + x1_2^2 + x1_3^2 + x1_4^2)",
+  "l2_2*(-2*x2_1 + 2*x2_2 - x2_3 + x2_4 - c2_2 - x1_1^2 - x1_2^2 - x1_3^2 - x1_4^2)",
+  "l2_3*(-2*x2_2 + x2_3 - 2*x2_4 - c2_3 + 2*x1_3 - x1_1*x1_2 - x1_3*x1_4)",
+  "l2_4*(-x2_2 + 2*x2_4 - c2_4 - x1_1*x1_3)",
+  "l2_5*(2*x2_1 + x2_2 - 2*x2_4 - c2_5 - x1_2*x1_4)",
+]
+example_parameters = [
+  "5.0", "0.0", "0.0", "3.0", "2.0", "5.0",
+  "0.0", "2.0", "-1.0", "-2.0",
+]
+
+[source]
+citation = "Choi, Nie, Tang, Zhong (2024/2026), Generalized Nash Equilibrium Problems with Quasi-Linear Constraints, arXiv:2405.03926, Ex. 6.7 & Table 5"
+url = "https://arxiv.org/abs/2405.03926"
+
+[solutions]
+generic_nonsingular = 17098
+count_source = "Confirmed generic finite count 17,098 via HC.jl polyhedral + monodromy completion (mixed volume 24,611; Choi et al. 2026, Ex. 6.7 reported ~17,100)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=17098, 8 threads) in HC.jl 2.22.4 (0.222s: reg=17090, cert=17090, real_cert=1853, sing=4, inf=0, fail=2) and Wndr.jl d7c50fc+wip (0.399s, 1.79x HC: reg=17090, cert=17090/17090 [dist=17090, real=1853], sing=8 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 17,090/17,090 regular roots (1,853 real) + 1 consistent isolated mult-8 origin cluster [8=>1] with 0 failures in 0.399s, beating HC.jl 2.22.4 (2 fail, fractured origin sing=4 [1=>3, 3=>1])."
+hc_version = "2.22.4"
+date = "2026-12-09"

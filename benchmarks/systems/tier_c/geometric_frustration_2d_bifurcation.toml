@@ -1,0 +1,31 @@
+name = "geometric_frustration_2d_bifurcation"
+tier = "C"
+description = "2D non-SUSY geometric-frustration potential critical-point system from arXiv:2601.07927 (Appendix E.3 Eq. (E.9), pp. 67-69). Gradient of V(x,y) = 1/2*(x^2+y^2-xi)^2 + 1/2*(x^2+y^2) + 1/2*(2*x^2-2*y^2-gamma)^2 gives 2 cubics in (x, y) with 2 control parameters (xi, gamma) and 9 generic simple critical points across 4 phases (Wigner, Aligned, Anti-aligned, Mixed). At the codimension-2 organizing center target_parameters = [0.5, 0.0], all linear/quadratic terms vanish identically and all 9 paths collide into a single multiplicity-9 degenerate critical point at (0, 0)."
+tags = ["physics", "bifurcation", "endgame", "singular-endpoint", "high-multiplicity", "paper-extracted", "arxiv:2601.07927"]
+variables = ["x", "y"]
+parameters = ["xi", "gamma"]
+equations = [
+  "10*x^3 - 6*x*y^2 + (1 - 2*xi - 4*gamma)*x",
+  "10*y^3 - 6*x^2*y + (1 - 2*xi + 4*gamma)*y",
+]
+target_parameters = ["0.5", "0.0"]
+target_solution = ["0.0", "0.0"]
+
+[source]
+citation = "Pure D-brane Black Holes: BPS Counting and non-BPS Vacua, arXiv:2601.07927 (2026), Appendix E.3 Eqs. (E.9)-(E.14) (pp. 67-69)."
+url = "https://arxiv.org/abs/2601.07927"
+file = "arXiv:2601.07927 Appendix E.3 Eq. (E.9)"
+
+[solutions]
+generic_nonsingular = 9
+count_source = "Exact Bezout bound 3 * 3 = 9 (1 origin + 2 on x-axis + 2 on y-axis + 4 mixed solutions in closed form, Eqs. E.10-E.11)."
+target_endpoints = "1 isolated degenerate critical point (0, 0) of multiplicity 9 (all 9 paths end at the origin)."
+expected_outcome = "1 consistent singular cluster of multiplicity 9 at (0, 0)."
+
+[parametrization]
+kind = "explicit"
+description = "2 physical moduli (xi, gamma); target (0.5, 0.0) is the codimension-2 degenerate organizing center."
+
+[verification]
+status = "verified"
+method = "Analytic critical points verified identically against Eqs. (E.10)-(E.11). Live HC.jl 2.22.4 (generic total_degree: 9/9 nonsing; p0->(0.5,0): ALL 9/9 FAILED with 7 :terminated_step_size_too_small + 2 :terminated_max_steps, reporting 0 singular roots). Live Wndr.jl (p0->(0.5,0), 9 paths, 0.006s): 0 failed, 1 consistent singular cluster of exact multiplicity 9 (windings [1, 2]) at (0, 0)."

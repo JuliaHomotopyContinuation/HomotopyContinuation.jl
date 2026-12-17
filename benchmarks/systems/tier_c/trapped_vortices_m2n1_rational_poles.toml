@@ -1,0 +1,36 @@
+name = "trapped_vortices_m2n1_rational_poles"
+tier = "C"
+description = "Conjugate-variable equilibrium equations for M=2 positive and N=1 negative trapped Bose-Einstein condensate vortices with elliptic trap anisotropy parameter a. At exact isotropic target s = (1,1,-1), a = 0, all 36 generic isolated roots collapse with 0 regular roots: 16 undergo coupled opposite-charge 1/(z_i - z_k) collision poles + conjugate blowup and 20 land on 1D C* rotational-symmetry orbits (rank 5/6)."
+tags = [
+  "fluid_dynamics", "vortices", "rational", "rational_pole", "positive_dim_excess",
+  "small",
+]
+variables = ["x1", "x2", "x3", "X1", "X2", "X3"]
+parameters = ["s1", "s2", "s3", "a"]
+equations = [
+  "s1*X1 + a*x1 + s2/(x1 - x2) + s3/(x1 - x3)",
+  "s2*X2 + a*x2 + s1/(x2 - x1) + s3/(x2 - x3)",
+  "s3*X3 + a*x3 + s1/(x3 - x1) + s2/(x3 - x2)",
+  "s1*x1 + a*X1 + s2/(X1 - X2) + s3/(X1 - X3)",
+  "s2*x2 + a*X2 + s1/(X2 - X1) + s3/(X2 - X3)",
+  "s3*x3 + a*X3 + s1/(X3 - X1) + s2/(X3 - X2)",
+]
+target_parameters = ["1", "1", "-1", "0"]
+
+[source]
+citation = "E. Dufresne, H. A. Harrington, P. G. Kevrekidis, and P. Tripoli, On Some Configurations of Oppositely Charged Trapped Vortices in the Plane, arXiv:1810.11529 (2018), Sec. 2 Eqs. (2),(6) & Sec. 2.1.1"
+url = "https://arxiv.org/abs/1810.11529"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact generic rational root count 36 (verified via cleared-denominator polyhedral solve)"
+target_endpoints = "0 regular; 16 coupled 1/(z_i - z_k) collision-pole/blowup divergences + 20 on 1D C* rotational-symmetry orbits (rank 5/6) (36 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.003s: reg=0, cert=0, real_cert=0, sing=19, inf=16, fail=1) and Wndr.jl e54dc52+dirty (0.011s, 3.65x HC: reg=0, cert=0/0 [dist=0, real=0], sing=20 [clusters=20, iso=0, noniso=0, unk=20, incon=0], inf=16, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which fails 1/36): Wndr.jl resolves all 20/20 endpoints on the 1D C* symmetry orbits (0 fail; unk=20 since rational systems skip deflation) and cleanly classifies all 16/16 coupled 1/(z_i-z_k) collision-pole/blowup divergences as at_infinity in 0.011s."
+hc_version = "2.22.4"
+date = "2026-12-10"

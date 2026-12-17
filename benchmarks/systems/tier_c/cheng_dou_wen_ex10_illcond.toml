@@ -1,0 +1,34 @@
+name = "cheng_dou_wen_ex10_illcond"
+tier = "C"
+description = "Ill-scaled singular-vs-regular misclassification test from Cheng-Dou-Wen (arXiv:1812.11534, Example 10 p. 21), embedded in a constant-shift family f_i(x, y) - p_i = 0. At target_parameters = [0, 0], the two quadratics have a 2e5 coefficient spread (0.05 vs. 10000) around the double root (0, 0) where J(0,0) = [1 0; 0.05 0] has rank 1 (corank 1). Unscaled numerical rank thresholds (e.g. rank(J, 0.05) = 2 or theta = 0.5) misclassify the singular zero as regular or inject erroneous perturbations."
+tags = ["endgame", "singular-endpoint", "ill-conditioned", "badly-scaled", "rank-misclassification", "paper-extracted", "arxiv:1812.11534"]
+variables = ["x", "y"]
+parameters = ["p1", "p2"]
+equations = [
+  "x + x^2 + 2*x*y + 10000*y^2 - p1",
+  "0.05*x + x^2 + 2*x*y + 10000*y^2 - p2",
+]
+target_parameters = ["0.0", "0.0"]
+target_solution = ["0.0", "0.0"]
+
+[source]
+citation = "J. Cheng, X. Dou, J. Wen, 'A New Deflation Method For Verifying the Isolated Singular Zeros of Polynomial Systems', arXiv:1812.11534 (2018), Example 10 (p. 21) & Example 11 (pp. 24-25)."
+url = "https://arxiv.org/abs/1812.11534"
+file = "arXiv:1812.11534 Example 10 p. 21"
+
+[solutions]
+generic_nonsingular = 2
+count_source = "Subtracting f1 - f2 gives 0.95*x = p1 - p2, leaving a quadratic in y (2 finite nonsingular roots for generic p; the other 2 Bezout roots remain at infinity for all p because the degree-2 homogeneous parts coincide)."
+target_endpoints = "1 isolated singular zero (0, 0) of multiplicity 2 (Jacobian rank 1, corank 1, winding number 2); both finite paths end there."
+expected_outcome = "Classify (0, 0) as isolated singular (multiplicity 2, winding 2) despite the 2e5 coefficient spread."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family f_i(x, y) - p_i = 0 preserving the exact 2e5 coefficient scaling while deforming the double root at (0, 0) into 2 generic nonsingular roots."
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4: generic total-degree gives 2 nonsingular + 2 at infinity; parameter homotopy p0 -> [0,0] gives 1 singular root at (0,0) (mult=2, winding=2, acc=2.2e-25, 0 failed), while direct total-degree on target fails 1/4 paths (:terminated_accuracy_limit). Wndr.jl (p0 -> [0,0]): 0 regular, 2 singular in 1 consistent cluster (mult=2, winding=2) at (0,0), 0 failed."
+hc_version = "2.22.4"
+verified_count = 2
+date = "2026-12-09"

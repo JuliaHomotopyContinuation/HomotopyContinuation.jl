@@ -1,0 +1,56 @@
+name = "zeng_ex61_circle_point"
+category = "mixed_dim"
+description = "Expanded (non-factored) reduced mixed-dimensional plane system in C^2 from Zeng Example 6.1: unit circle x^2 + y^2 - 1 = 0 (dim 1, deg 2) plus isolated point (-2, 3) (dim 0)."
+tags = ["easy", "reduced", "mixed-dim", "curve", "expanded", "smoke-test"]
+
+ambient_space = "affine"
+variables = ["x", "y"]
+parameters = []
+equations = [
+    "x^3 + x*y^2 - x + 2*x^2 + 2*y^2 - 2",
+    "x^2*y + y^3 - y - 3*x^2 - 3*y^2 + 3",
+]
+
+[structure]
+n_vars = 2
+n_eqs = 2
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 0
+degrees_by_dim = { "1" = 2, "0" = 1 }
+components_by_dim = { "1" = 1, "0" = 1 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Unit circle x^2 + y^2 - 1 = 0"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated point (-2, 3)"
+
+[source]
+citation = "Z. Zeng, A Newton's Iteration Converges Quadratically to Nonisolated Solutions Too, Math. Comp. (2024), arXiv:2101.09180, Example 6.1"
+url = "https://arxiv.org/abs/2101.09180"
+original_solver = "NAClab"
+section = "Example 6.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+notes = "Exact match: expanded circle dim 1 [2] and isolated point (-2, 3) dim 0 [1]."

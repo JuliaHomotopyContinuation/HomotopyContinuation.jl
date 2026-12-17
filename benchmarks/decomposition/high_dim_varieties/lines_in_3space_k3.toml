@@ -1,0 +1,49 @@
+name = "lines_in_3space_k3"
+category = "high_dim_varieties"
+description = "Spanning-tree coordinates for the triangle K_3 line-incidence variety V_{K_3} in C^8: complete intersection of 3 determinantal quadrics decomposing into 2 irreducible 5-folds of degree 4 (concurrent vs coplanar line triples)."
+tags = ["easy", "reduced", "high-dim", "lines-in-3space", "determinantal", "complete-intersection", "reducible"]
+
+ambient_space = "affine"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2"]
+parameters = []
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "(a1 + a2)*(d1 + d2) - (b1 + b2)*(c1 + c2)",
+]
+
+[structure]
+n_vars = 8
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 5
+min_dim = 5
+degrees_by_dim = { "5" = 8 }
+components_by_dim = { "5" = 2 }
+
+[[components]]
+dim = 5
+degree = 4
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two irreducible 5-folds of degree 4: concurrent triples (rank [X1|X2]<=1) and coplanar triples (rank [X1^T|X2^T]<=1)"
+
+[source]
+citation = "B. Hollering, E. Mazzucchelli, M. Parisi, B. Sturmfels, Varieties of Lines in 3-Space, arXiv:2511.21333 (2025), Examples 1.1 & 6.2"
+url = "https://arxiv.org/abs/2511.21333"
+original_solver = "HomotopyContinuation.jl/Macaulay2"
+section = "Examples 1.1 & 6.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 3.90
+notes = "Exact match: dim 5 [4, 4] (total deg 8)."

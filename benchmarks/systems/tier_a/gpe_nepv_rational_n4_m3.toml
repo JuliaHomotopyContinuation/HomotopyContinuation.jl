@@ -1,0 +1,37 @@
+name = "gpe_nepv_rational_n4_m3"
+tier = "A"
+description = "Genuine rational Gross-Pitaevskii nonlinear eigenvector-dependent eigenvalue problem (NEPv -> rational NEP transformation, Prop. 1 Eq. 16) for n = 4 diagonalized states and rank-3 cubic nonlinearity, with genuine spectral poles at lam = d1..d4 and Cartwright-Sturmfels root count 3^4 - 1 = 80."
+tags = ["quantum_physics", "eigenvalue", "rational", "numerical_linear_algebra"]
+variables = ["lam", "mu1", "mu2", "mu3"]
+parameters = [
+  "d1", "d2", "d3", "d4", "c11", "c12", "c13", "c21",
+  "c22", "c23", "c31", "c32", "c33", "c41", "c42", "c43",
+]
+equations = [
+  "(c11*mu1^3 + c12*mu2^3 + c13*mu3^3)^2/(lam - d1)^2 + (c21*mu1^3 + c22*mu2^3 + c23*mu3^3)^2/(lam - d2)^2 + (c31*mu1^3 + c32*mu2^3 + c33*mu3^3)^2/(lam - d3)^2 + (c41*mu1^3 + c42*mu2^3 + c43*mu3^3)^2/(lam - d4)^2 - 1",
+  "c11*(c11*mu1^3 + c12*mu2^3 + c13*mu3^3)/(lam - d1) + c21*(c21*mu1^3 + c22*mu2^3 + c23*mu3^3)/(lam - d2) + c31*(c31*mu1^3 + c32*mu2^3 + c33*mu3^3)/(lam - d3) + c41*(c41*mu1^3 + c42*mu2^3 + c43*mu3^3)/(lam - d4) - mu1",
+  "c12*(c11*mu1^3 + c12*mu2^3 + c13*mu3^3)/(lam - d1) + c22*(c21*mu1^3 + c22*mu2^3 + c23*mu3^3)/(lam - d2) + c32*(c31*mu1^3 + c32*mu2^3 + c33*mu3^3)/(lam - d3) + c42*(c41*mu1^3 + c42*mu2^3 + c43*mu3^3)/(lam - d4) - mu2",
+  "c13*(c11*mu1^3 + c12*mu2^3 + c13*mu3^3)/(lam - d1) + c23*(c21*mu1^3 + c22*mu2^3 + c23*mu3^3)/(lam - d2) + c33*(c31*mu1^3 + c32*mu2^3 + c33*mu3^3)/(lam - d3) + c43*(c41*mu1^3 + c42*mu2^3 + c43*mu3^3)/(lam - d4) - mu3",
+]
+example_parameters = [
+  "1.0", "3.0", "6.0", "11.0", "1.2", "-0.5",
+  "0.7", "0.8", "1.1", "-0.4", "-0.6", "0.9",
+  "1.3", "0.5", "-0.8", "1.0",
+]
+
+[source]
+citation = "M. Lithell, E. Jarlebring, Transforming Nonlinear Eigenvalue Problems with Eigenvector Nonlinearity into Nonlinear Eigenvalue Problems, arXiv:2506.16182 (2025), Sec. 2.2 Prop. 1 Eqs. (14)-(16b)."
+url = "https://arxiv.org/abs/2506.16182"
+
+[solutions]
+generic_nonsingular = 80
+count_source = "Exact Cartwright-Sturmfels symmetric cubic eigenpair count 3^4 - 1 = 80 (40 eigenvalues x +/-mu)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in HC.jl 2.22.4 (0.004s: reg=80, cert=80, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.54x HC: reg=80, cert=80/80 [dist=80, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 4x4 Gross-Pitaevskii NEPv system: Wndr.jl is 1.86x faster than HC.jl (0.002s vs 0.004s), certifying all 80/80 eigenstates (8 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

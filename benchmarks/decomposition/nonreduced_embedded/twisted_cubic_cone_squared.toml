@@ -1,0 +1,70 @@
+name = "twisted_cubic_cone_squared"
+category = "nonreduced_embedded"
+description = "Squares of the 3 quadric generators of the affine twisted cubic cone in C^4: non-reduced surface of degree 3 and multiplicity 3 (scheme degree 9) with 3 embedded primes (2 lines and the origin)."
+tags = ["nonreduced", "embedded", "surface", "primary-decomposition", "noetherian-operators", "homogeneous"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "(x1^2 - x2*x3)^2",
+    "(x1*x2 - x3*x4)^2",
+    "(x2^2 - x1*x4)^2",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = false
+has_embedded_components = true
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 3 }
+components_by_dim = { "2" = 1 }
+scheme_degrees_by_dim = { "2" = 9 }
+
+[[components]]
+dim = 2
+degree = 3
+count = 1
+multiplicity = 3
+reduced = false
+embedded = false
+description = "Non-reduced affine cone over the twisted cubic curve (dim 2, deg 3, mult 3, scheme deg 9)"
+
+[[components]]
+dim = 1
+degree = 1
+count = 2
+multiplicity = 1
+reduced = false
+embedded = true
+embedded_in = "Twisted cubic cone"
+description = "Two embedded coordinate lines <x1, x2, x3> and <x1, x2, x4>"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = false
+embedded = true
+embedded_in = "Both embedded lines and the twisted cubic cone"
+description = "Embedded origin <x1, x2, x3, x4>"
+
+[source]
+citation = "Y. Cid-Ruiz, R. Homs, B. Sturmfels, Primary Ideals and their Differential Equations, Found. Comput. Math. (2021), arXiv:2001.04700, Examples 8 & 13 (k=2)"
+url = "https://arxiv.org/abs/2001.04700"
+original_solver = "Macaulay2"
+section = "Examples 8 & 13 (k = 2)"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + randomized 2-plane slice check"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 3.90
+notes = "Reduced-only HC.jl nid returns empty [] as expected; 2-plane slice confirmed 3 non-reduced witness points on the degree-3 cone (mult 3 in primary decomposition, 2001.04700 Ex 8)."

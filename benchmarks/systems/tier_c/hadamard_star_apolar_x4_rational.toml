@@ -1,0 +1,37 @@
+name = "hadamard_star_apolar_x4_rational"
+tier = "C"
+description = "Genuine rational apolarity + reciprocal 3x3 minor equations for weak Hadamard star configuration X(4); at c=0, 21 paths collapse onto a 2D excess surface (rank 4/6) while 2 paths hit an exact 0/0 removable pole at the origin."
+tags = [
+  "rational", "rational_poles", "positive_dimensional", "apolarity", "excess_surface",
+  "batch15",
+]
+variables = ["a1", "a2", "a3", "b1", "b2", "b3"]
+parameters = ["c1", "c2", "c3", "c4", "c5", "c6"]
+equations = [
+  "b3 + b2 + a3 + a2 + b2*a3 + a2*b3 - c1",
+  "b3 + b1 + a3 + a1 + b1*a3 + a1*b3 - c2",
+  "b2 + b1 + a2 + a1 + b1*a2 + a1*b2 - c3",
+  "b2*a3 + b1*a3 + a2*b3 + a1*b3 + b1*a2 + a1*b2 - c4",
+  "1/(a1*b2) + 1/(a3*b1) + 1/(a2*b3) - 1/(a3*b2) - 1/(a2*b1) - 1/(a1*b3) - c5",
+  "1/(a1*b2) + 1/b1 + 1/a2 - 1/b2 - 1/(a2*b1) - 1/a1 - c6",
+]
+target_parameters = ["0", "0", "0", "0", "0", "0"]
+alternative_target_parameters = ["0", "0", "0", "0", "1", "1"]
+
+[source]
+citation = "Iman Bahmani Jafarloo and Gabriele Calussi, Weak Hadamard Star Configurations and Apolarity, arXiv:1810.10606v3 (2019), Sec. 5 Ex. 2 Eqs. (7) and (9)."
+url = "https://arxiv.org/abs/1810.10606"
+
+[solutions]
+generic_nonsingular = 26
+count_source = "Exact 26 verified by HC.jl monodromy (and independent multi-seed checks)."
+target_endpoints = "At [0,0,0,0,0,0]: 0 regular; 21 paths on 2D excess surface V(I') (rank 4/6) + 2 paths into exact 0/0 removable pole at origin + 3 infinities (21+2+3=26)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=26) in HC.jl 2.22.4 (warm t=0.0040s, reg=0, real=1, sing=22, inf=3, fail=0) and Wndr.jl (warm t=0.0059s, reg=0, cert=0/0, real=0, sing=21[cl=21,iso=0,non=0,unk=21,inc=0], inf=5, fail=0, max|F|=0.00e+00). Genuine rational 6x6 Hadamard star apolarity + reciprocal 3x3 minor system at c=0: Wndr.jl cleanly rejects the 2 origin 0/0 poles + 3 infinities (inf=5) and captures all 21/21 points on the 2D excess surface V(I') (0 fail, 0.006s). WNDR ISSUE: all 21 smooth 2D excess endpoints have isolated=nothing, dim=nothing because deflate_clusters! (src/solve/endgame_stage.jl:176) short-circuits on E.poly_sys === nothing without running Stage-0 semiregular tangent continuation on E.certsys::InterpretedSystem."
+hc_version = "2.22.4"
+date = "2026-12-10"

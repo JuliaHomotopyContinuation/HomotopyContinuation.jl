@@ -1,0 +1,52 @@
+name = "binary_octic_sum3_fourth_powers"
+tier = "C"
+description = "Decomposition of a binary octic into a sum of 3 fourth powers of binary quadratics (456 generic roots); non-polyhedral exposed face target (x+y)^4*(x^4+(x-y)^4+(x+y)^4) spawns a non-reduced 1D excess curve of corank 3 (rank 6/9 everywhere)."
+tags = [
+  "nonreduced", "positive_dimensional", "corank_3", "waring_problem", "binary_forms",
+  "batch15",
+]
+variables = [
+  "w1", "u1", "v1", "w2", "u2", "v2", "w3", "u3",
+  "v3",
+]
+parameters = [
+  "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7",
+  "f8",
+]
+equations = [
+  "w1 + w2 + w3 - f0",
+  "4*w1*u1 + 4*w2*u2 + 4*w3*u3 - f1",
+  "w1*(6*u1^2 + 4*v1) + w2*(6*u2^2 + 4*v2) + w3*(6*u3^2 + 4*v3) - f2",
+  "w1*(4*u1^3 + 12*u1*v1) + w2*(4*u2^3 + 12*u2*v2) + w3*(4*u3^3 + 12*u3*v3) - f3",
+  "w1*(u1^4 + 12*u1^2*v1 + 6*v1^2) + w2*(u2^4 + 12*u2^2*v2 + 6*v2^2) + w3*(u3^4 + 12*u3^2*v3 + 6*v3^2) - f4",
+  "w1*(4*u1^3*v1 + 12*u1*v1^2) + w2*(4*u2^3*v2 + 12*u2*v2^2) + w3*(4*u3^3*v3 + 12*u3*v3^2) - f5",
+  "w1*(6*u1^2*v1^2 + 4*v1^3) + w2*(6*u2^2*v2^2 + 4*v2^3) + w3*(6*u3^2*v3^2 + 4*v3^3) - f6",
+  "4*w1*u1*v1^3 + 4*w2*u2*v2^3 + 4*w3*u3*v3^3 - f7",
+  "w1*v1^4 + w2*v2^4 + w3*v3^4 - f8",
+]
+target_parameters = [
+  "3", "12", "30", "60", "77", "56", "24", "8",
+  "2",
+]
+alternative_target_parameters = [
+  "2", "4", "-2", "-8", "1", "8", "-2", "-4",
+  "2",
+]
+
+[source]
+citation = "Tomasz Kowalczyk and Julian Vill, On higher Pythagoras numbers of real polynomial rings, arXiv:2311.07356v3 (2024), Thm. 3.12, Remarks 3.14 & 3.17, Prop. 4.3."
+url = "https://arxiv.org/abs/2311.07356"
+
+[solutions]
+generic_nonsingular = 456
+count_source = "Exact 29,184 / 64 = 456 (Remark 3.14 after scaling out w_i=a_i^4); verified 456/456 by HC.jl monodromy."
+target_endpoints = "At [3,12,30,60,77,56,24,8,2]: 54 isolated regular roots + non-reduced 1D excess curve of corank 3 (rank 6/9 everywhere) + infinities (HC.jl fails 329/456)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=456) in HC.jl 2.22.4 (warm t=0.1516s, reg=54, real=6, sing=0, inf=56, fail=346) and Wndr.jl (warm t=8.7944s, reg=54, cert=54/54, real=6, sing=124[cl=29,iso=0,non=29,unk=0,inc=11], inf=210, fail=68, max|F|=3.57e-12). 9x9 binary octic sum-of-3-fourth-powers system on non-polyhedral exposed face (non-reduced 1D corank-3 curve; HC.jl fails 346/456): Wndr.jl certifies all 54/54 regular roots (6 real), classifies 29 singular clusters (124 paths) as non-isolated, and cuts failures by 5x vs HC.jl. WNDR ISSUES (67-68 :endgame_failed + 11-12 inconsistent winding-5 clusters + 40-58x wall-time blowup): (1) All 67 failed paths die with :step_size_too_small after 6,099-7,547 DD steps (rad=1.4e-15, |F|=3e-12..8e-11) on the large-norm tail (|x|=399..3,230 > 100*sigma) of the non-reduced corank-3 curve, bypassing confirm_doubtful! fast-exit (src/solve/endgame_stage.jl:297); (2) Because w1+w2+w3=f0 triggers Tier-1 tearing (9v->8v) and nfailed(R_core)>0, src/solve/tearing.jl:329-332 discards R_core and re-runs the entire 3.3s endgame untorn, doubling wall time to 6.0-8.8s (40-58x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

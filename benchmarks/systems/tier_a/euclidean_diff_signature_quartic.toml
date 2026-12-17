@@ -1,0 +1,39 @@
+name = "euclidean_diff_signature_quartic"
+tier = "A"
+description = "Genuine rational 3rd-order jet system slicing the Euclidean differential signature curve S^E_4 of a generic plane quartic F(x,y)=0 with isotropic poles (1+y1^2)^3 and (1+y1^2)^6."
+tags = ["rational", "differential_invariants", "algebraic_curves", "computer_vision", "batch15"]
+variables = ["x", "y", "y1", "y2", "y3"]
+parameters = [
+  "c40", "c31", "c22", "c13", "c04", "c30", "c21", "c12",
+  "c03", "c20", "c11", "c02", "c10", "c01", "c00", "l1",
+  "l2", "l3",
+]
+equations = [
+  "c40*x^4 + c31*x^3*y + c22*x^2*y^2 + c13*x*y^3 + c04*y^4 + c30*x^3 + c21*x^2*y + c12*x*y^2 + c03*y^3 + c20*x^2 + c11*x*y + c02*y^2 + c10*x + c01*y + c00",
+  "(4*c40*x^3 + 3*c31*x^2*y + 2*c22*x*y^2 + c13*y^3 + 3*c30*x^2 + 2*c21*x*y + c12*y^2 + 2*c20*x + c11*y + c10) + (c31*x^3 + 2*c22*x^2*y + 3*c13*x*y^2 + 4*c04*y^3 + c21*x^2 + 2*c12*x*y + 3*c03*y^2 + c11*x + 2*c02*y + c01)*y1",
+  "(12*c40*x^2 + 6*c31*x*y + 2*c22*y^2 + 6*c30*x + 2*c21*y + 2*c20) + 2*(3*c31*x^2 + 4*c22*x*y + 3*c13*y^2 + 2*c21*x + 2*c12*y + c11)*y1 + (2*c22*x^2 + 6*c13*x*y + 12*c04*y^2 + 2*c12*x + 6*c03*y + 2*c02)*y1^2 + (c31*x^3 + 2*c22*x^2*y + 3*c13*x*y^2 + 4*c04*y^3 + c21*x^2 + 2*c12*x*y + 3*c03*y^2 + c11*x + 2*c02*y + c01)*y2",
+  "(24*c40*x + 6*c31*y + 6*c30) + 3*(6*c31*x + 4*c22*y + 2*c21)*y1 + 3*(4*c22*x + 6*c13*y + 2*c12)*y1^2 + (6*c13*x + 24*c04*y + 6*c03)*y1^3 + 3*((3*c31*x^2 + 4*c22*x*y + 3*c13*y^2 + 2*c21*x + 2*c12*y + c11) + (2*c22*x^2 + 6*c13*x*y + 12*c04*y^2 + 2*c12*x + 6*c03*y + 2*c02)*y1)*y2 + (c31*x^3 + 2*c22*x^2*y + 3*c13*x*y^2 + 4*c04*y^3 + c21*x^2 + 2*c12*x*y + 3*c03*y^2 + c11*x + 2*c02*y + c01)*y3",
+  "l1*y2^2/(1 + y1^2)^3 + l2*(y3*(1 + y1^2) - 3*y1*y2^2)^2/(1 + y1^2)^6 + l3",
+]
+example_parameters = [
+  "1.137", "0.482", "0.891", "1.214", "0.635", "0.743", "1.382", "0.529",
+  "0.917", "1.074", "0.683", "1.429", "0.371", "0.856", "1.248", "1.192",
+  "0.834", "0.567",
+]
+
+[source]
+citation = "Timothy Duff and Michael Ruddy, Signatures of algebraic curves via numerical algebraic geometry, arXiv:2005.04783v2 (2020), Sec. 2.2-2.3 and Fig. 3 (S^E_4)."
+url = "https://arxiv.org/abs/2005.04783"
+
+[solutions]
+generic_nonsingular = 144
+count_source = "Exact deg(S^E_4) = 144 from Fig. 3; verified 144/144 by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=144) in HC.jl 2.22.4 (warm t=0.0081s, reg=144, real=0, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0071s, reg=144, cert=144/144, real=0, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.56e-10). Genuine rational 5x5 quartic differential-signature jet system with isotropic poles (1+y1^2)^3, (1+y1^2)^6: Wndr.jl is 1.15x faster than HC.jl (0.007s vs 0.008s), certifying all 144/144 roots (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

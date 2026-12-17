@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="446" viewBox="0 0 920 446" role="img" aria-label="Certification overhead inside full solves and spatial index speedups" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <rect width="920" height="446" fill="#ffffff"/>
+  <text x="28" y="38" font-size="20" font-weight="700" fill="#0f172a">Why v3 certifies everywhere by default</text>
+  <text x="28" y="60" font-size="13" fill="#64748b">Fast Float64 Euclidean disks + 2D spatial distinctness checks push full certification under ~1–3% of solve time.</text>
+  <rect x="28" y="82" width="466" height="336" fill="#f8fafc" stroke="#e2e8f0" rx="10"/>
+  <text x="46" y="108" font-size="13.5" font-weight="700" fill="#0f172a">Share of total 4-thread solve time</text>
+  <text x="46" y="126" font-size="11.5" fill="#64748b">Path tracking vs. Krawczyk certification + distinctness proof</text>
+  <rect x="46" y="138" width="12" height="10" fill="#cbd5e1" rx="2"/>
+  <text x="64" y="147" font-size="11" fill="#64748b">Path tracking</text>
+  <rect x="154" y="138" width="12" height="10" fill="#0f766e" rx="2"/>
+  <text x="172" y="147" font-size="11" font-weight="600" fill="#0f766e">Certify + prove distinct</text>
+  <text x="46" y="178" font-size="12" font-weight="600" fill="#0f172a">fano_quintic_lines  <tspan font-weight="400" font-size="11" fill="#64748b">(2,875 roots)</tspan></text>
+  <text x="476" y="178" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="end">0.66 ms / 355.7 ms  (0.2%)</text>
+  <rect x="46" y="185" width="430" height="14" fill="#e2e8f0" rx="4"/>
+  <rect x="46" y="185" width="424.5" height="14" fill="#cbd5e1" rx="4"/>
+  <rect x="470.5" y="185" width="5.5" height="14" fill="#0f766e" rx="3"/>
+  <text x="46" y="226" font-size="12" font-weight="600" fill="#0f172a">steiner_conics_real  <tspan font-weight="400" font-size="11" fill="#64748b">(3,264 roots)</tspan></text>
+  <text x="476" y="226" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="end">0.73 ms / 172.2 ms  (0.4%)</text>
+  <rect x="46" y="233" width="430" height="14" fill="#e2e8f0" rx="4"/>
+  <rect x="46" y="233" width="424.5" height="14" fill="#cbd5e1" rx="4"/>
+  <rect x="470.5" y="233" width="5.5" height="14" fill="#0f766e" rx="3"/>
+  <text x="46" y="274" font-size="12" font-weight="600" fill="#0f172a">cyclooctane  <tspan font-weight="400" font-size="11" fill="#64748b">(1,408 roots)</tspan></text>
+  <text x="476" y="274" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="end">0.41 ms / 59.6 ms  (0.7%)</text>
+  <rect x="46" y="281" width="430" height="14" fill="#e2e8f0" rx="4"/>
+  <rect x="46" y="281" width="424.5" height="14" fill="#cbd5e1" rx="4"/>
+  <rect x="470.5" y="281" width="5.5" height="14" fill="#0f766e" rx="3"/>
+  <text x="46" y="322" font-size="12" font-weight="600" fill="#0f172a">sign16 (n = 16)  <tspan font-weight="400" font-size="11" fill="#64748b">(65,536 roots)</tspan></text>
+  <text x="476" y="322" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="end">18.0 ms / 1,510.9 ms  (1.2%)</text>
+  <rect x="46" y="329" width="430" height="14" fill="#e2e8f0" rx="4"/>
+  <rect x="46" y="329" width="424.5" height="14" fill="#cbd5e1" rx="4"/>
+  <rect x="470.5" y="329" width="5.5" height="14" fill="#0f766e" rx="3"/>
+  <text x="46" y="370" font-size="12" font-weight="600" fill="#0f172a">grid256  <tspan font-weight="400" font-size="11" fill="#64748b">(65,536 roots)</tspan></text>
+  <text x="476" y="370" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="end">12.3 ms / 418.0 ms  (2.9%)</text>
+  <rect x="46" y="377" width="430" height="14" fill="#e2e8f0" rx="4"/>
+  <rect x="46" y="377" width="417.5" height="14" fill="#cbd5e1" rx="4"/>
+  <rect x="463.5" y="377" width="12.5" height="14" fill="#0f766e" rx="3"/>
+  <rect x="510" y="82" width="382" height="336" fill="#f8fafc" stroke="#e2e8f0" rx="10"/>
+  <text x="528" y="108" font-size="13.5" font-weight="700" fill="#0f172a">Index &amp; memory breakthroughs</text>
+  <text x="528" y="126" font-size="11.5" fill="#64748b">Before vs. after 2D spatial index &amp; shared slice proofs</text>
+  <text x="528" y="162" font-size="12" font-weight="600" fill="#0f172a">32,768-root incremental insert</text>
+  <rect x="786" y="149" width="88" height="20" fill="#f0fdfa" rx="10"/>
+  <text x="830" y="163" font-size="11" font-weight="700" fill="#0f766e" text-anchor="middle">219× faster</text>
+  <rect x="528" y="172" width="272.0" height="10" fill="#cbd5e1" rx="3"/>
+  <text x="806.0" y="180.5" font-size="10.5" fill="#64748b">10.31 s</text>
+  <rect x="528" y="186" width="9.5" height="10" fill="#0f766e" rx="3"/>
+  <text x="543.5" y="194.5" font-size="10.5" font-weight="700" fill="#0f766e">0.047 s</text>
+  <text x="528" y="230" font-size="12" font-weight="600" fill="#0f172a">65,536-root batch dedup (sign16)</text>
+  <rect x="786" y="217" width="88" height="20" fill="#f0fdfa" rx="10"/>
+  <text x="830" y="231" font-size="11" font-weight="700" fill="#0f766e" text-anchor="middle">9.1× faster</text>
+  <rect x="528" y="240" width="272.0" height="10" fill="#cbd5e1" rx="3"/>
+  <text x="806.0" y="248.5" font-size="10.5" fill="#64748b">101.3 ms</text>
+  <rect x="528" y="254" width="29.9" height="10" fill="#0f766e" rx="3"/>
+  <text x="563.9" y="262.5" font-size="10.5" font-weight="700" fill="#0f766e">11.1 ms</text>
+  <text x="528" y="298" font-size="12" font-weight="600" fill="#0f172a">1,024-witness slice proof alloc</text>
+  <rect x="786" y="285" width="88" height="20" fill="#f0fdfa" rx="10"/>
+  <text x="830" y="299" font-size="11" font-weight="700" fill="#0f766e" text-anchor="middle">18× less RAM</text>
+  <rect x="528" y="308" width="272.0" height="10" fill="#cbd5e1" rx="3"/>
+  <text x="806.0" y="316.5" font-size="10.5" fill="#64748b">473 MB</text>
+  <rect x="528" y="322" width="15.0" height="10" fill="#0f766e" rx="3"/>
+  <text x="549.0" y="330.5" font-size="10.5" font-weight="700" fill="#0f766e">26 MB</text>
+  <rect x="528" y="354" width="346" height="48" fill="#ffffff" stroke="#14b8a6" rx="8"/>
+  <text x="540" y="373" font-size="10.5" font-weight="700" fill="#0f766e">32,768-ROOT SCALE TEST (SAME x₁, 4 THREADS)</text>
+  <text x="540" y="391" font-size="11.5" fill="#334155"><tspan font-weight="700">0.23 s</tspan> in RAM  ·  <tspan font-weight="700">0.84 s</tspan> streaming (<tspan font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">64 B</tspan> summary)</text>
+</svg>

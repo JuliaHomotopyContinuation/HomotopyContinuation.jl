@@ -1,0 +1,34 @@
+name = "symmetric_ellipsoid_critcurv_umbilic"
+tier = "C"
+description = "Principal-curvature critical points of a triaxial-to-symmetric ellipsoid a*x1^2 + b*x2^2 + c*x3^2 = 4 (6 variables, 12 generic roots): specializing to (a,b,c)=(1,4,4) collapses 8 paths onto two distinct 1D excess circles (cuspidal & focal) and sends 4 paths into paired umbilic cusps (+-2,0,0) with multiplier M2 -> infinity."
+tags = ["positive_dimensional", "excess_1d", "multiplier_divergence", "curvature"]
+variables = ["x1", "x2", "x3", "mu", "M1", "M2"]
+parameters = ["a", "b", "c"]
+equations = [
+  "a*x1^2 + b*x2^2 + c*x3^2 - 4",
+  "a^2*x1^2*(mu - b)*(mu - c) + b^2*x2^2*(mu - a)*(mu - c) + c^2*x3^2*(mu - a)*(mu - b)",
+  "a^2*x1 + M1*a*x1 + M2*a^2*x1*(mu - b)*(mu - c)",
+  "b^2*x2 + M1*b*x2 + M2*b^2*x2*(mu - a)*(mu - c)",
+  "c^2*x3 + M1*c*x3 + M2*c^2*x3*(mu - a)*(mu - b)",
+  "-2*(a^2*x1^2 + b^2*x2^2 + c^2*x3^2) + mu*M2*(a^2*x1^2*((mu - b) + (mu - c)) + b^2*x2^2*((mu - a) + (mu - c)) + c^2*x3^2*((mu - a) + (mu - b)))",
+]
+example_parameters = ["1", "2", "4"]
+target_parameters = ["1", "4", "4"]
+
+[source]
+citation = "E. Horobet, The critical curvature degree of an algebraic variety, arXiv:2104.01124 (2021), Ex. 3.6."
+url = "https://arxiv.org/abs/2104.01124"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact 6 vertices x 2 principal curvatures = 12 (Ex. 3.6)."
+target_endpoints = "0 regular + 4 on 1D cuspidal circle (rk 5) + 4 on 1D focal circle (rk 5) + 4 colliding at 2 umbilic cusps with M2 -> infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.002s: reg=0, cert=0, real_cert=0, sing=8, inf=4, fail=0) and Wndr.jl b875215 (0.004s, 2.00x HC: reg=0, cert=0/0 [dist=0, real=0], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=4, fail=0, conf=0, uns=0). Exact match: classifies all 8/8 endpoints on the two 1D excess circles as isolated=false (noniso=8/8) and all 4/4 umbilic multiplier-blowup paths as at_infinity (0 fail) in 0.004s."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,66 @@
+name = "rigid_graph_l880_r2"
+tier = "A"
+description = "Planar sphere-equation realization system for the 10-vertex, 17-edge minimally rigid Laman graph L_880 achieving the maximum complex realization count c_2(L_880) = 880 (Bartzos, Emiris, Legerský, Tsigaridas 2018, Def. 1 & p. 16). Fixing edge (9,10) with v_9=(0,0) and v_10=(0,d17) yields 24 pure quadratic equations in (x_1..x_8, y_1..y_8, s_1..s_8) with 17 edge-length parameters d_1..d_17. At the paper's verbatim near-equilateral edge lengths (all ~1.000xxx), 868 of 880 realizations are real; Maple RootFinding[Isolate] did not terminate on the sphere equations and 8/868 distance-system roots showed <1e-8 triangle-inequality violations."
+tags = [
+  "kinematics", "rigidity", "laman-graph", "quadratic",
+  "nearly-all-real", "maple-timeout", "parameter-homotopy", "paper-extracted",
+  "arxiv:1811.12800",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "y1", "y2", "y3", "y4", "y5", "y6", "y7", "y8",
+  "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8",
+]
+parameters = [
+  "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8",
+  "d9", "d10", "d11", "d12", "d13", "d14", "d15", "d16",
+  "d17",
+]
+equations = [
+  "x1^2 + y1^2 - s1",
+  "x2^2 + y2^2 - s2",
+  "x3^2 + y3^2 - s3",
+  "x4^2 + y4^2 - s4",
+  "x5^2 + y5^2 - s5",
+  "x6^2 + y6^2 - s6",
+  "x7^2 + y7^2 - s7",
+  "x8^2 + y8^2 - s8",
+  "-d1^2 - 2*x1*x4 - 2*y1*y4 + s1 + s4",
+  "-d2^2 - 2*x1*x8 - 2*y1*y8 + s1 + s8",
+  "-2*d17*y1 + d17^2 - d3^2 + s1",
+  "-d4^2 - 2*x2*x3 - 2*y2*y3 + s2 + s3",
+  "-d5^2 - 2*x2*x7 - 2*y2*y7 + s2 + s7",
+  "-2*d17*y2 + d17^2 - d6^2 + s2",
+  "-d7^2 - 2*x3*x7 - 2*y3*y7 + s3 + s7",
+  "-d8^2 + s3",
+  "-d9^2 - 2*x4*x8 - 2*y4*y8 + s4 + s8",
+  "-d10^2 + s4",
+  "-d11^2 - 2*x5*x7 - 2*y5*y7 + s5 + s7",
+  "-d12^2 - 2*x5*x8 - 2*y5*y8 + s5 + s8",
+  "-d13^2 - 2*d17*y5 + d17^2 + s5",
+  "-d14^2 - 2*x6*x7 - 2*y6*y7 + s6 + s7",
+  "-d15^2 - 2*x6*x8 - 2*y6*y8 + s6 + s8",
+  "-d16^2 + s6",
+]
+example_parameters = [
+  "1.0002169", "1.0001366", "1.0004509", "1.000763", "1.0000575", "1.0006078",
+  "1.0001763", "1.00075", "1.0008574", "1.000536", "1.000491", "1.0002946",
+  "1.0006778", "1.0004699", "1.0002724", "1.0005141", "1.0003913",
+]
+
+[source]
+citation = "Bartzos, Emiris, Legerský, Tsigaridas (2018), On the maximal number of real embeddings of minimally rigid graphs in R^2, R^3 and S^2, arXiv:1811.12800, Def. 1 & pp. 16-17"
+url = "https://arxiv.org/abs/1811.12800"
+
+[solutions]
+generic_nonsingular = 880
+count_source = "Proven complex embedding count c_2(L_880) = 880 (Bartzos et al. 2018, p. 16; MV = 1,536); verified by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=880, 8 threads) in HC.jl 2.22.4 (0.117s: reg=880, cert=880, real_cert=868, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.123s, 1.05x HC: reg=880, cert=880/880 [dist=880, real=868], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Both solvers rigorously certified 868/880 real realizations (settling the 860 vs 868 Maple uncertainty reported in Bartzos et al. 2018 p. 17)."
+hc_version = "2.22.4"
+date = "2026-12-09"

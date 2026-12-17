@@ -1,0 +1,51 @@
+name = "fivebar_mechanism_surface"
+category = "surfaces_curves"
+description = "Five-bar parallel manipulator configuration surface in C^6 (4 quadrics): smooth irreducible algebraic surface whose real locus is split into 2 input modes by the input-singularity locus."
+tags = ["medium", "reduced", "surface", "smooth", "mechanism", "kinematics", "complete-intersection", "parametric"]
+
+ambient_space = "affine"
+variables = ["x", "y", "c1", "s1", "c2", "s2"]
+parameters = ["bx", "p", "q", "l1", "l2", "l3", "l4"]
+example_parameters = [0.19882665671846764, 0.048759206368821334, 0.32778886030888477, 0.46540235567944005, 0.3486213752206714, 0.24863642973175545, 0.4110712177344681]
+equations = [
+    "x^2 + y^2 + l1^2 - 2*l1*(x*c1 + y*s1) - p^2 - q^2",
+    "l2^2*(x^2 + y^2) + l1^2*((l2 - p)^2 + q^2) + (bx^2 + l3^2 - l4^2)*(p^2 + q^2) - 2*bx*l2*(p*x + q*y) - 2*l2*l3*(p*(x*c2 + y*s2) - q*(x*s2 - y*c2)) + 2*l1*l3*((l2*p - p^2 - q^2)*(c1*c2 + s1*s2)) + 2*bx*l3*(p^2 + q^2)*c2 + 2*bx*l1*((l2*p - p^2 - q^2)*c1 + l2*q*s1) - 2*l1*l2*l3*q*(c1*s2 - s1*c2) + 2*l1*l2*((p - l2)*(x*c1 + y*s1) - q*(x*s1 - y*c1))",
+    "c1^2 + s1^2 - 1",
+    "c2^2 + s2^2 - 1",
+]
+
+[structure]
+n_vars = 6
+n_eqs = 4
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 14 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 14
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible configuration surface of the planar 5-bar parallel mechanism (complex degree 14 in C^6, dropping 2 at circular points at infinity)"
+
+[source]
+citation = "J. Cummings, J. D. Hauenstein, H. Hong, C. D. Smyth, Smooth Connectivity in Real Algebraic Varieties, arXiv:2405.18578 (2024), Section 6.4"
+url = "https://arxiv.org/abs/2405.18578"
+original_solver = "Bertini"
+section = "Section 6.4"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.29
+notes = "Exact match: smooth dim-2 surface of complex degree 14 in C^6."

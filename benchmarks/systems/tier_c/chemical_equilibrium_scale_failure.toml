@@ -1,0 +1,30 @@
+name = "chemical_equilibrium_scale_failure"
+tier = "C"
+description = "Classic 3-variable chemical equilibrium benchmark from Bates-Hauenstein-Sommese-Wampler (arXiv:math/0605105 Section 5.3, p. 18, citing Morgan 1987). Coefficients span 13.3 orders of magnitude (2e-9 to 40,000), yielding 8 finite regular solutions out of 12 total-degree paths, two of which have coordinates of scale ~1e5. At tight tracking tolerance (1e-12), standard IEEE double-precision path tracking fails on the large-scale roots and Bertini required 64-96 bit adaptive multiprecision."
+tags = ["badly-scaled", "multiprecision", "chemistry", "bertini", "double-precision-failure", "paper-extracted", "arxiv:math/0605105"]
+variables = ["z1", "z2", "z3"]
+parameters = []
+equations = [
+  "14*z1^2 + 6*z1*z2 + 5*z1 - 72*z2^2 - 18*z2 - 850*z3 + 0.000000002",
+  "0.5*z1*z2^2 + 0.01*z1*z2 + 0.13*z2^2 + 0.04*z2 - 40000",
+  "0.03*z1*z3 + 0.04*z3 - 850",
+]
+
+[source]
+citation = "D. J. Bates, J. D. Hauenstein, A. J. Sommese, C. W. Wampler, 'Adaptive Multiprecision Path Tracking', arXiv:math/0605105 (2006) / SINUM 2008, Section 5.3 (pp. 18-19, Table 2)."
+url = "https://arxiv.org/abs/math/0605105"
+file = "arXiv:math/0605105 Section 5.3 p. 18"
+
+[solutions]
+generic_nonsingular = 8
+count_source = "arXiv:math/0605105 p. 18: 8 regular finite solutions out of 12 total-degree paths (mixed volume 8)."
+target_endpoints = "8 isolated regular solutions, two of which have coordinates of magnitude ~1e5 (Table 2), causing double-precision failures at 1e-12 tolerance."
+expected_outcome = "All 8 finite regular solutions (including the two ~1e5-scale roots) recovered and certified accurately."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed poorly scaled chemical equilibrium instance; coefficient-parameter family deforms the exact monomial support."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:math/0605105 p. 18. Live HC.jl 2.22.4 (generic polyhedral: 8/8 nonsing; p0->target in 1.83s: 8/8 nonsing, 2 real, 0 failed). Live Wndr.jl (p0->target, 8 paths, 1.096s): 8/8 regular, 8/8 certified distinct (2 real), 0 failed."

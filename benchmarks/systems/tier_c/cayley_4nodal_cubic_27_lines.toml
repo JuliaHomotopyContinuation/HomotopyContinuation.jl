@@ -1,0 +1,32 @@
+name = "cayley_4nodal_cubic_27_lines"
+tier = "C"
+description = "27 lines on the Clebsch-to-Cayley cubic pencil (4 variables): specializing t -> 0 onto the general-position affine Cayley 4-nodal cubic collapses 27 real lines into 3 isolated regular real lines plus 6 simultaneous exact corank-2 multiplicity-4 real lines (HC.jl fails 17/27 paths)."
+tags = ["singularity", "corank_2", "multiplicity_4", "algebraic_geometry", "galois_branch"]
+variables = ["a1", "a2", "b1", "b2"]
+parameters = ["t"]
+equations = [
+  "-910*a1 - 910*a2 - 28288*t + 60*a1*a2 - 50*a1*a2^2 - 30*a1^2*a2 - 80882*t*a1 + 13884*t*a1^2 + 13814*t*a1^3 - 105506*t*a2 - 32549*t*a2^2 + 13593*t*a2^3 - 69756*t*a1*a2 - 39262*t*a1*a2^2 - 18114*t*a1^2*a2 - 60*a1^2 + 10*a1^3 - 355*a2^2 + 15*a2^3",
+  "-2585*a1 - 2585*a2 - 1274*b1 - 1274*b2 - 135432*t + 55*a1*a2 - 544*a1*b1 - 104*a1*b2 + 34*a1^2*b1 - 46*a1^2*b2 - 292*a2*b1 - 1182*a2*b2 - 134*a2^2*b1 + 31*a2^2*b2 - 216007*t*a1 + 28567*t*a1^2 - 292831*t*a2 - 34012*t*a2^2 - 132934*t*b1 - 157558*t*b2 - 76*a1*a2*b1 - 136*a1*a2*b2 - 114103*t*a1*a2 + 7456*t*a1*b1 - 113368*t*a1*b2 + 62174*t*a1^2*b1 - 23282*t*a1^2*b2 - 140252*t*a2*b1 - 112434*t*a2*b2 - 59914*t*a2^2*b1 + 54617*t*a2^2*b2 - 67316*t*a1*a2*b1 - 118232*t*a1*a2*b2 - 55*a1^2 - 440*a2^2",
+  "-3630*a1 - 3630*a2 - 7238*b1 - 7238*b2 - 422532*t - 1364*a1*b1 - 4*a1*b1^2 - 374*a1*b2 - 204*a1*b2^2 - 902*a2*b1 - 172*a2*b1^2 - 2992*a2*b2 - 22*a2*b2^2 - 1344*b2*b1 - 283866*t*a1 - 401478*t*a2 - 727738*t*b1 - 42488*t*b1^2 - 881386*t*b2 - 189458*t*b2^2 - 312*a1*b2*b1 - 816*a2*b2*b1 + 77396*t*a1*b1 + 179716*t*a1*b1^2 - 360778*t*a1*b2 - 178644*t*a1*b2^2 - 436282*t*a2*b1 - 125972*t*a2*b1^2 - 248864*t*a2*b2 + 143878*t*a2*b2^2 - 445632*t*b2*b1 - 182856*t*a1*b2*b1 - 367248*t*a2*b2*b1 - 1288*b1^2 - 1918*b2^2",
+  "-15246*b1 - 15246*b2 - 646866*t - 6006*b2*b1 - 1092*b2*b1^2 - 1932*b2^2*b1 - 1474506*t*b1 - 51942*t*b1^2 + 249084*t*b1^3 - 1827342*t*b2 - 655512*t*b2^2 + 185538*t*b2^3 - 2046858*t*b2*b1 - 532860*t*b2*b1^2 - 845652*t*b2^2*b1 - 5082*b1^2 - 252*b1^3 - 7392*b2^2 - 210*b2^3",
+]
+example_parameters = ["1"]
+target_parameters = ["0"]
+
+[source]
+citation = "J. D. Hauenstein, J. I. Rodriguez, F. Sottile, Numerical computation of Galois groups, arXiv:1605.07806 (2016), Sec. 4.1; S. Telen, Introduction to Solving Polynomial Equations, arXiv:2210.04939 (2022), Sec. 5 Eqs. (9) & (19)."
+url = "https://arxiv.org/abs/1605.07806"
+
+[solutions]
+generic_nonsingular = 27
+count_source = "Classical 27 lines on a smooth cubic surface (all 27 real at Clebsch t=1)."
+target_endpoints = "3 isolated regular real lines + 6 simultaneous isolated corank-2 mult-4 real lines joining pairs of the 4 nodes; 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=27, 8 threads) in HC.jl 2.22.4 (0.025s: reg=0, cert=0, real_cert=0, sing=19, inf=0, fail=8) and Wndr.jl b875215 (0.451s, 18.33x HC: reg=3, cert=3/3 [dist=3, real=3], sing=24 [clusters=6, iso=3, noniso=3, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major endpoint win over HC.jl 2.22.4 (which fails 8/27 and misses all 3 regular real lines!): Wndr.jl certifies all 3/3 regular real lines and resolves all 6 exact corank-2 mult-4 real tetrahedron-edge lines [4 => 6] (0 fail, warm 0.268s = 10.9x HC). ISSUE: deflate_singular! gets iso=true in 1 stage (coranks=[2], res=1.9e-29..7.9e-17) on the 3 edges through V0=(0,0,0), but FAILS (conv=false, stg=3, coranks=[2,1,1], res=Inf, iso=false) on the 3 projectively S_4-isomorphic edges V1-V2, V1-V3, V2-V3 even when started at exact rational coordinates (|F|==0.0 on V1-V2) and with tearing=:none."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,32 @@
+name = "puiseux_fractional_w18"
+tier = "C"
+description = "Extreme winding-number and fractional Puiseux-exponent endgame stress benchmark x^18 - (1 - t)^7 = 0 (Verschelde & Viswanathan 2024, Sec. 2.1 Eq. (1)). All 18 generic roots merge simultaneously into x = 0 as t -> 1 with exact winding number omega = 18 (3x HC.jl's default max_winding_number = 6), multiplicity 18, fractional Puiseux leading exponent 7/18 (first 6 coefficients vanish, x'(u) ~ u^{-11/18}). Causes 100% failure (18/18 failed paths) in default HC.jl 2.22.4 and required quad-double (64-digit) precision + 16-32 term Fabry/Pade extrapolation in PHCpack."
+tags = [
+  "singular", "extreme-winding", "winding-18", "multiplicity-18",
+  "puiseux", "quad-double", "hc-failure", "parameter-homotopy",
+  "paper-extracted", "arxiv:2404.17681",
+]
+variables = ["x"]
+parameters = ["t"]
+equations = [
+  "x^18 - (1 - t)^7",
+]
+target_parameters = ["1.0"]
+
+[source]
+citation = "Verschelde, Viswanathan (2024), Extrapolating on Taylor Series Solutions of Homotopies with Nearby Poles, arXiv:2404.17681, Sec. 2.1 Eq. (1)"
+url = "https://arxiv.org/abs/2404.17681"
+
+[solutions]
+generic_nonsingular = 18
+count_source = "Exact degree 18 (Verschelde & Viswanathan 2024, Eq. (1))."
+target_endpoints = "1 isolated singular root x = 0 of multiplicity 18 and winding number 18 (Puiseux exponent 7/18; default HC.jl 2.22.4 fails 18/18 paths)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=18, 8 threads) in HC.jl 2.22.4 (0.002s: reg=0, cert=0, real_cert=0, sing=0, inf=0, fail=18) and Wndr.jl d7c50fc+wip (0.026s, 12.62x HC: reg=0, cert=0/0 [dist=0, real=0], sing=18 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl resolves exact mult-18 winding-18 cluster [18=>1] (consistent=true, ||pt||=1.0e-18, 0 fail), beating HC.jl 2.22.4 which fails 18/18 (100%); ISSUE: deflate_clusters! mislabels this 1-var univariate root as isolated=false after hitting max_stages=3."
+hc_version = "2.22.4"
+date = "2026-12-09"

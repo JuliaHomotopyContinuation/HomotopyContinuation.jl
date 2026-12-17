@@ -1,0 +1,51 @@
+name = "funtf_f42_so2_curves"
+category = "surfaces_curves"
+description = "Plucker quotient F_{4,2}/SO_2 in C^6 cut out by 1 Gr(2,4) Plucker quadric and 4 norm quadrics: pure 1-dimensional variety decomposing into 12 irreducible conics (total degree 24)."
+tags = ["reduced", "curve", "funtf", "grassmannian", "reducible", "complete-intersection"]
+
+ambient_space = "affine"
+variables = ["p12", "p13", "p14", "p23", "p24", "p34"]
+parameters = []
+equations = [
+    "p14*p23 - p13*p24 + p12*p34",
+    "p12^2 + p13^2 + p14^2 - 2",
+    "p12^2 + p23^2 + p24^2 - 2",
+    "p13^2 + p23^2 + p34^2 - 2",
+    "p14^2 + p24^2 + p34^2 - 2",
+]
+
+[structure]
+n_vars = 6
+n_eqs = 5
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 24 }
+components_by_dim = { "1" = 12 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 12
+multiplicity = 1
+reduced = true
+embedded = false
+description = "12 irreducible conics in C^6 (e.g., p12=1, p34=1, p13=p24, p14=-p23, p23^2+p24^2=1)"
+
+[source]
+citation = "L. Oeding, E. Robeva, B. Sturmfels, Decomposing Tensors into Frames, arXiv:1504.08049 (2015), Example 2.9"
+url = "https://arxiv.org/abs/1504.08049"
+original_solver = "Bertini"
+section = "Section 2, Example 2.9"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 6.31
+notes = "Exact match: 12 irreducible conics (total deg 24)."

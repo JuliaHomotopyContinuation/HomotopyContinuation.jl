@@ -1,0 +1,41 @@
+name = "feynman_parachute_embedded_bp"
+tier = "C"
+description = "Genuine rational Lee-Pomeransky critical-point system for the 2-loop 4-edge massive parachute Feynman diagram at the Berghoff-Panzer embedded primary component (Fevola, Mizera, Telen 2023/2024, Sec. 3.5 Eq. (3.18) & Table 1). Four rational likelihood equations u0*(dG/da_i)/G + u_i/a_i = 0 with 12 kinematic/twist parameters have exact generic Euler characteristic |chi| = 19 (vs Newton volume 35). At the verbatim Berghoff-Panzer specialization (s=-0.5, M3=1, M4=1, m=[2,3,1,2]), all masses are nonzero yet |chi| drops 19 -> 16 as 3 paths escape into the pole/toric boundary on the embedded component missed by the Principal Landau Determinant."
+tags = [
+  "particle-physics", "feynman-integrals", "landau-singularity", "embedded-component",
+  "rational", "degree-drop", "parameter-homotopy", "paper-extracted",
+  "arxiv:2311.16219",
+]
+variables = ["a1", "a2", "a3", "a4"]
+parameters = [
+  "s", "M3", "M4", "m1", "m2", "m3", "m4", "u0",
+  "u1", "u2", "u3", "u4",
+]
+equations = [
+  "u0*((a3 + a4) + s*a2*(a3 + a4) + M3*a3*a4 - m1*((a1 + a2)*(a3 + a4) + a3*a4) - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*(a3 + a4))/(((a1 + a2)*(a3 + a4) + a3*a4) + s*a1*a2*(a3 + a4) + M3*a1*a3*a4 + M4*a2*a3*a4 - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*((a1 + a2)*(a3 + a4) + a3*a4)) + u1/a1",
+  "u0*((a3 + a4) + s*a1*(a3 + a4) + M4*a3*a4 - m2*((a1 + a2)*(a3 + a4) + a3*a4) - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*(a3 + a4))/(((a1 + a2)*(a3 + a4) + a3*a4) + s*a1*a2*(a3 + a4) + M3*a1*a3*a4 + M4*a2*a3*a4 - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*((a1 + a2)*(a3 + a4) + a3*a4)) + u2/a2",
+  "u0*((a1 + a2 + a4) + s*a1*a2 + M3*a1*a4 + M4*a2*a4 - m3*((a1 + a2)*(a3 + a4) + a3*a4) - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*(a1 + a2 + a4))/(((a1 + a2)*(a3 + a4) + a3*a4) + s*a1*a2*(a3 + a4) + M3*a1*a3*a4 + M4*a2*a3*a4 - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*((a1 + a2)*(a3 + a4) + a3*a4)) + u3/a3",
+  "u0*((a1 + a2 + a3) + s*a1*a2 + M3*a1*a3 + M4*a2*a3 - m4*((a1 + a2)*(a3 + a4) + a3*a4) - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*(a1 + a2 + a3))/(((a1 + a2)*(a3 + a4) + a3*a4) + s*a1*a2*(a3 + a4) + M3*a1*a3*a4 + M4*a2*a3*a4 - (m1*a1 + m2*a2 + m3*a3 + m4*a4)*((a1 + a2)*(a3 + a4) + a3*a4)) + u4/a4",
+]
+target_parameters = [
+  "-0.5", "1.0", "1.0", "2.0", "3.0", "1.0",
+  "2.0", "11.0", "2.0", "3.0", "5.0", "7.0",
+]
+
+[source]
+citation = "Fevola, Mizera, Telen (2023/2024), Principal Landau Determinants, arXiv:2311.16219, Sec. 3.5 Eq. (3.18) & Table 1"
+url = "https://arxiv.org/abs/2311.16219"
+
+[solutions]
+generic_nonsingular = 19
+count_source = "Exact generic Euler characteristic |chi| = 19 (Fevola, Mizera, Telen 2024, Table 1); verified by HC.jl monodromy."
+target_endpoints = "16 finite regular critical points + 3 paths dropping into the Berghoff-Panzer embedded component / pole boundary."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=19, 8 threads) in HC.jl 2.22.4 (0.003s: reg=16, cert=16, real_cert=8, sing=0, inf=3, fail=0) and Wndr.jl d7c50fc+wip (0.006s, 1.85x HC: reg=16, cert=16/16 [dist=16, real=8], sing=0 [clusters=0, incon=0], inf=3, fail=0, conf=0, uns=0). Genuine rational Lee-Pomeransky parachute system: exact 16/16 certified regular (8 real) + 3 at_infinity into Berghoff-Panzer embedded component, 0 fail."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,33 @@
+name = "segre_p1xp3_excess_3fold"
+tier = "C"
+description = "Smooth 3-dimensional excess intersection (Ex. 4.4, degree sequence (2,2,2,3,3,3)): 206/216 paths collapse onto the smooth degree-4 Segre-hyperplane threefold Z = Seg(P^1 x P^3) cap H (corank 3) leaving 10 isolated regular residual points; required 128-bit Bertini precision in the paper."
+tags = ["positive_dimensional", "excess_3d", "corank_3", "excess_intersection"]
+variables = ["z1", "z2", "z3", "z4", "z5", "z6"]
+parameters = ["t"]
+equations = [
+  "(z5 - z1*z4) - 2*(z6 - z2*z4) + 3*(1 + z2 + z5 - z3*z4) + (z1*z6 - z2*z5) - (z1*(1 + z2 + z5) - z3*z5) + 2*(z2*(1 + z2 + z5) - z3*z6) + t*(z1^2 - 1)",
+  "2*(z5 - z1*z4) + (z6 - z2*z4) - (1 + z2 + z5 - z3*z4) + 2*(z1*z6 - z2*z5) + 3*(z1*(1 + z2 + z5) - z3*z5) - (z2*(1 + z2 + z5) - z3*z6) + t*(z2^2 - 1)",
+  "-(z5 - z1*z4) + 3*(z6 - z2*z4) + 2*(1 + z2 + z5 - z3*z4) - (z1*z6 - z2*z5) + 2*(z1*(1 + z2 + z5) - z3*z5) + (z2*(1 + z2 + z5) - z3*z6) + t*(z3^2 - 1)",
+  "(z1 + 2*z2 - z3 + 1)*(z5 - z1*z4) + (2*z4 - z5 + z6)*(z6 - z2*z4) + (z1 - z4 + 2)*(1 + z2 + z5 - z3*z4) + (z2 + z5 - z3)*(z1*z6 - z2*z5) + (z3 + z6 + 1)*(z1*(1 + z2 + z5) - z3*z5) + (z4 - z1 + z2)*(z2*(1 + z2 + z5) - z3*z6) + t*(z4^3 - 1)",
+  "(2*z3 - z1 + z5)*(z5 - z1*z4) + (z1 + z2 + 3)*(z6 - z2*z4) + (z6 - 2*z2 + z4)*(1 + z2 + z5 - z3*z4) + (z4 + z1 - 1)*(z1*z6 - z2*z5) + (z2 - z5 + 2*z6)*(z1*(1 + z2 + z5) - z3*z5) + (z3 + z5 - z1)*(z2*(1 + z2 + z5) - z3*z6) + t*(z5^3 - 1)",
+  "(z6 + 2*z4 - 1)*(z5 - z1*z4) + (z3 - z5 + z1)*(z6 - z2*z4) + (2*z5 + z2 - z6)*(1 + z2 + z5 - z3*z4) + (z3 - 2*z6 + 1)*(z1*z6 - z2*z5) + (z4 + z1 - z2)*(z1*(1 + z2 + z5) - z3*z5) + (2*z1 + z6 + z5)*(z2*(1 + z2 + z5) - z3*z6) + t*(z6^3 - 1)",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "S. Di Rocco, D. Eklund, C. Peterson, A. J. Sommese, Chern Numbers of Smooth Varieties via Homotopy Continuation and Intersection Theory, arXiv:0909.2111v1 (2009), Example 4.4 (p. 10-11)."
+url = "https://arxiv.org/abs/0909.2111"
+
+[solutions]
+generic_nonsingular = 216
+count_source = "Exact Bezout count 2^3 * 3^3 = 216."
+target_endpoints = "10 isolated regular residual points + 206 finite paths on smooth 3D Segre-hyperplane threefold Z (corank 3), 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=216, 8 threads) in HC.jl 2.22.4 (0.007s: reg=10, cert=10, real_cert=4, sing=206, inf=0, fail=0) and Wndr.jl b875215 (0.021s, 3.21x HC: reg=10, cert=10/10 [dist=10, real=4], sing=206 [clusters=206, iso=0, noniso=206, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 10/10 regular roots (4 real) and classifies ALL 206/206 corank-3 endpoints on the smooth 3D Segre threefold as isolated=false (noniso=206/206, 0 fail) in 0.021s."
+hc_version = "2.22.4"
+date = "2026-12-09"

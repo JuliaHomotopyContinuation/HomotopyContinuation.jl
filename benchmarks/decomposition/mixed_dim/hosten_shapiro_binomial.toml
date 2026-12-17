@@ -1,0 +1,86 @@
+name = "hosten_shapiro_binomial"
+category = "mixed_dim"
+description = "Hosten-Shapiro lattice-basis homogeneous binomial system in C^6: mixed-dimensional & non-reduced decomposition with 1 non-reduced mult-2 4-space {x1=x6=0} and 4 irreducible 3-folds: a reduced deg-10 toric 3-fold, a reduced cubic 3-fold {x4=x5=0, x1*x3^2=x2*x6^2}, a mult-2 3-space {x1=x2=x4=0}, and a mult-4 3-space {x3=x5=x6=0}."
+tags = ["mixed-dim", "binomial", "affine-vs-toric", "sparse", "high-dim"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4", "x5", "x6"]
+parameters = []
+equations = [
+    "x1*x3^2 - x2*x6^2",
+    "x4*x6^3 - x1^3*x5",
+    "x1*x2*x5 - x4*x6^2",
+]
+
+[structure]
+n_vars = 6
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = false
+has_embedded_components = false
+max_dim = 4
+min_dim = 3
+degrees_by_dim = { "4" = 1, "3" = 15 }
+components_by_dim = { "4" = 1, "3" = 4 }
+scheme_degrees_by_dim = { "4" = 2, "3" = 19 }
+
+[[components]]
+dim = 4
+degree = 1
+count = 1
+multiplicity = 2
+reduced = false
+embedded = false
+description = "Non-reduced coordinate 4-space {x1 = x6 = 0} (Jacobian rank 1 < codim 2, mult 2)"
+
+[[components]]
+dim = 3
+degree = 10
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Reduced irreducible toric 3-fold of degree 10 (two +/- parameterization branches form one irreducible component)"
+
+[[components]]
+dim = 3
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Reduced affine cubic 3-fold {x4 = 0, x5 = 0, x1*x3^2 - x2*x6^2 = 0}"
+
+[[components]]
+dim = 3
+degree = 1
+count = 1
+multiplicity = 2
+reduced = false
+embedded = false
+description = "Non-reduced coordinate 3-space {x1 = x2 = x4 = 0} (Jacobian rank 2 < codim 3, mult 2)"
+
+[[components]]
+dim = 3
+degree = 1
+count = 1
+multiplicity = 4
+reduced = false
+embedded = false
+description = "Non-reduced coordinate 3-space {x3 = x5 = x6 = 0} (Jacobian rank 1 < codim 3, mult 4)"
+
+[source]
+citation = "D. Adrovic, J. Verschelde, A Polyhedral Method to Compute All Affine Solution Sets of Sparse Polynomial Systems, arXiv:1310.4128 (2013), Examples 4.1, 4.3, 4.6"
+url = "https://arxiv.org/abs/1310.4128"
+original_solver = "PHCpack"
+section = "Section 4, Examples 4.1, 4.3, 4.6"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + dim-4 & dim-3 slice multiplicity + Jacobian rank checks"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 4.01
+notes = "Reduced-only HC.jl nid recovers the 2 reduced dim-3 components [10, 3] and omits the 3 non-reduced coordinate spaces (dim 4 mult 2, dim 3 mult 2 & mult 4); HC.jl also rejects sorted=:randomized on homogeneous systems."

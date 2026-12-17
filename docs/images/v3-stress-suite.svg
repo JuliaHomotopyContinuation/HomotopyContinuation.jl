@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="604" viewBox="0 0 920 604" role="img" aria-label="228-system stress suite pass rate by family: v3 vs v2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <rect width="920" height="604" fill="#ffffff"/>
+  <text x="28" y="38" font-size="20" font-weight="700" fill="#0f172a">228-system stress suite: reliability by problem family</text>
+  <text x="28" y="60" font-size="13" fill="#64748b">Correct endpoint structure across generated, literature, and issue-regression systems (total-degree solves).</text>
+  <rect x="28" y="74" width="276" height="46" fill="#f0fdfa" rx="8"/>
+  <text x="42" y="92" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#64748b">v3 OVERALL PASS RATE</text>
+  <text x="42" y="112" font-size="15.5" font-weight="700" fill="#0f766e">223 / 228  (97.8%)</text>
+  <rect x="320" y="74" width="276" height="46" fill="#f8fafc" rx="8"/>
+  <text x="334" y="92" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#64748b">v2 OVERALL PASS RATE</text>
+  <text x="334" y="112" font-size="15.5" font-weight="700" fill="#334155">188 / 228  (82.5%)</text>
+  <rect x="612" y="74" width="280" height="46" fill="#e0f2fe" rx="8"/>
+  <text x="626" y="92" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#64748b">NET RELIABILITY GAIN</text>
+  <text x="626" y="112" font-size="15.5" font-weight="700" fill="#0284c7">+35 systems solved cleanly</text>
+  <line x1="196.0" y1="136" x2="196.0" y2="538" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="196.0" y="556" font-size="11.5" fill="#64748b" text-anchor="middle">0%</text>
+  <line x1="326.0" y1="136" x2="326.0" y2="538" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="326.0" y="556" font-size="11.5" fill="#64748b" text-anchor="middle">25%</text>
+  <line x1="456.0" y1="136" x2="456.0" y2="538" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="456.0" y="556" font-size="11.5" fill="#64748b" text-anchor="middle">50%</text>
+  <line x1="586.0" y1="136" x2="586.0" y2="538" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="586.0" y="556" font-size="11.5" fill="#64748b" text-anchor="middle">75%</text>
+  <line x1="716.0" y1="136" x2="716.0" y2="538" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="716.0" y="556" font-size="11.5" fill="#64748b" text-anchor="middle">100%</text>
+  <text x="892" y="132" font-size="10.5" font-weight="700" fill="#64748b" text-anchor="end">v3 vs v2 (DELTA)</text>
+  <text x="184" y="162" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Singular</text>
+  <rect x="196.0" y="145" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="160" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="145" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="160" width="359.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="162" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">42/42</tspan><tspan fill="#94a3b8"> vs </tspan>29/42</text>
+  <rect x="832" y="147" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="162" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+13</text>
+  <rect x="20" y="179" width="880" height="36" fill="#f8fafc" rx="6"/>
+  <text x="184" y="202" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Clusters</text>
+  <rect x="196.0" y="185" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="200" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="185" width="494.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="200" width="312.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="202" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">19/20</tspan><tspan fill="#94a3b8"> vs </tspan>12/20</text>
+  <rect x="832" y="187" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="202" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+7</text>
+  <text x="184" y="242" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Scaling</text>
+  <rect x="196.0" y="225" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="240" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="225" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="240" width="401.8" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="242" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">22/22</tspan><tspan fill="#94a3b8"> vs </tspan>17/22</text>
+  <rect x="832" y="227" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="242" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+5</text>
+  <rect x="20" y="259" width="880" height="36" fill="#f8fafc" rx="6"/>
+  <text x="184" y="282" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Positive-dimensional</text>
+  <rect x="196.0" y="265" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="280" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="265" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="280" width="416.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="282" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">15/15</tspan><tspan fill="#94a3b8"> vs </tspan>12/15</text>
+  <rect x="832" y="267" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="282" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+3</text>
+  <text x="184" y="322" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Classic</text>
+  <rect x="196.0" y="305" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="320" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="305" width="482.9" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="320" width="390.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="322" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">26/28</tspan><tspan fill="#94a3b8"> vs </tspan>21/28</text>
+  <rect x="832" y="307" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="322" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+5</text>
+  <rect x="20" y="339" width="880" height="36" fill="#f8fafc" rx="6"/>
+  <text x="184" y="362" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">HC.jl regressions</text>
+  <rect x="196.0" y="345" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="360" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="345" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="360" width="468.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="362" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">10/10</tspan><tspan fill="#94a3b8"> vs </tspan>9/10</text>
+  <rect x="832" y="347" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="362" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+1</text>
+  <text x="184" y="402" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Bertini book</text>
+  <rect x="196.0" y="385" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="400" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="385" width="500.7" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="400" width="462.2" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="402" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">26/27</tspan><tspan fill="#94a3b8"> vs </tspan>24/27</text>
+  <rect x="832" y="387" width="60" height="22" fill="#f0fdfa" rx="11"/>
+  <text x="862" y="402" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+2</text>
+  <rect x="20" y="419" width="880" height="36" fill="#f8fafc" rx="6"/>
+  <text x="184" y="442" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Dense</text>
+  <rect x="196.0" y="425" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="440" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="425" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="440" width="520.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="442" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">25/25</tspan><tspan fill="#94a3b8"> vs </tspan>25/25</text>
+  <rect x="832" y="427" width="60" height="22" fill="#f1f5f9" rx="11"/>
+  <text x="862" y="442" font-size="11.5" font-weight="600" fill="#64748b" text-anchor="middle">tied</text>
+  <text x="184" y="482" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Deficient</text>
+  <rect x="196.0" y="465" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="480" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="465" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="480" width="520.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="482" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">15/15</tspan><tspan fill="#94a3b8"> vs </tspan>15/15</text>
+  <rect x="832" y="467" width="60" height="22" fill="#f1f5f9" rx="11"/>
+  <text x="862" y="482" font-size="11.5" font-weight="600" fill="#64748b" text-anchor="middle">tied</text>
+  <rect x="20" y="499" width="880" height="36" fill="#f8fafc" rx="6"/>
+  <text x="184" y="522" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Sparse</text>
+  <rect x="196.0" y="505" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="520" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
+  <rect x="196.0" y="505" width="498.3" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="520" width="520.0" height="12" fill="#94a3b8" rx="3"/>
+  <text x="818" y="522" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">23/24</tspan><tspan fill="#94a3b8"> vs </tspan>24/24</text>
+  <rect x="832" y="507" width="60" height="22" fill="#fef3c7" rx="11"/>
+  <text x="862" y="522" font-size="12" font-weight="700" fill="#b45309" text-anchor="middle">-1</text>
+  <rect x="28" y="570" width="14" height="11" fill="#0f766e" rx="3"/>
+  <text x="48" y="580" font-size="12" font-weight="600" fill="#334155">v3 (adaptive precision ladder + projective endgames)</text>
+  <rect x="386" y="570" width="14" height="11" fill="#94a3b8" rx="3"/>
+  <text x="406" y="580" font-size="12" fill="#64748b">v2.22.4</text>
+</svg>

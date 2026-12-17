@@ -1,0 +1,61 @@
+name = "stewart_gough_so3_16x12"
+tier = "A"
+description = "General Stewart-Gough platform forward kinematics directly in SE(3) = SO(3) x C^3 coordinates (R, t): 10 parameter-free SO(3) equations + 6 leg-length constraints ||t + R B_k - A_k||^2 = L_k^2 (16x12 overdetermined, 42 parameters, 40 postures). example_parameters encodes Dietmaier's 40-real-posture configuration."
+tags = [
+  "overdetermined",
+  "kinematics",
+  "robotics",
+  "SO3",
+  "parameter-homotopy",
+]
+square = false
+variables = [
+  "r11", "r21", "r31", "r12", "r22", "r32", "r13", "r23", "r33",
+  "tx", "ty", "tz",
+]
+parameters = [
+  "A1_1", "A2_1", "A3_1", "A1_2", "A2_2", "A3_2", "A1_3", "A2_3", "A3_3",
+  "A1_4", "A2_4", "A3_4", "A1_5", "A2_5", "A3_5", "A1_6", "A2_6", "A3_6",
+  "B1_1", "B2_1", "B3_1", "B1_2", "B2_2", "B3_2", "B1_3", "B2_3", "B3_3",
+  "B1_4", "B2_4", "B3_4", "B1_5", "B2_5", "B3_5", "B1_6", "B2_6", "B3_6",
+  "L1", "L2", "L3", "L4", "L5", "L6",
+]
+equations = [
+  "r11*r11 + r21*r21 + r31*r31 - 1",
+  "r12*r12 + r22*r22 + r32*r32 - 1",
+  "r13*r13 + r23*r23 + r33*r33 - 1",
+  "r11*r12 + r21*r22 + r31*r32",
+  "r11*r13 + r21*r23 + r31*r33",
+  "r12*r13 + r22*r23 + r32*r33",
+  "r11*(r22*r33 - r23*r32) - r12*(r21*r33 - r23*r31) + r13*(r21*r32 - r22*r31) - 1",
+  "r11*r11 + r12*r12 + r13*r13 - 1",
+  "r21*r21 + r22*r22 + r23*r23 - 1",
+  "r11*r21 + r12*r22 + r13*r23",
+  "(tx + r11*B1_1 + r12*B2_1 + r13*B3_1 - A1_1)^2 + (ty + r21*B1_1 + r22*B2_1 + r23*B3_1 - A2_1)^2 + (tz + r31*B1_1 + r32*B2_1 + r33*B3_1 - A3_1)^2 - L1^2",
+  "(tx + r11*B1_2 + r12*B2_2 + r13*B3_2 - A1_2)^2 + (ty + r21*B1_2 + r22*B2_2 + r23*B3_2 - A2_2)^2 + (tz + r31*B1_2 + r32*B2_2 + r33*B3_2 - A3_2)^2 - L2^2",
+  "(tx + r11*B1_3 + r12*B2_3 + r13*B3_3 - A1_3)^2 + (ty + r21*B1_3 + r22*B2_3 + r23*B3_3 - A2_3)^2 + (tz + r31*B1_3 + r32*B2_3 + r33*B3_3 - A3_3)^2 - L3^2",
+  "(tx + r11*B1_4 + r12*B2_4 + r13*B3_4 - A1_4)^2 + (ty + r21*B1_4 + r22*B2_4 + r23*B3_4 - A2_4)^2 + (tz + r31*B1_4 + r32*B2_4 + r33*B3_4 - A3_4)^2 - L4^2",
+  "(tx + r11*B1_5 + r12*B2_5 + r13*B3_5 - A1_5)^2 + (ty + r21*B1_5 + r22*B2_5 + r23*B3_5 - A2_5)^2 + (tz + r31*B1_5 + r32*B2_5 + r33*B3_5 - A3_5)^2 - L5^2",
+  "(tx + r11*B1_6 + r12*B2_6 + r13*B3_6 - A1_6)^2 + (ty + r21*B1_6 + r22*B2_6 + r23*B3_6 - A2_6)^2 + (tz + r31*B1_6 + r32*B2_6 + r33*B3_6 - A3_6)^2 - L6^2",
+]
+example_parameters = [
+  "0", "0", "0", "1.107915", "0", "0", "0.549094", "0.756063", "0",
+  "0.735077", "-0.223935", "0.525991", "0.514188", "-0.526063", "-0.368418", "0.590473", "0.094733", "-0.205018",
+  "0", "0", "0", "0.542805", "0", "0", "0.956919", "-0.528915", "0",
+  "0.665885", "-0.353482", "1.402538", "0.478359", "1.158742", "0.107672", "-0.137087", "-0.235121", "0.353913",
+  "1", "0.645275", "1.086284", "1.503439", "1.281933", "0.771071",
+]
+
+[source]
+citation = "P. Dietmaier, 'The Stewart-Gough platform of general geometry can have 40 real postures', Advances in Robot Kinematics (1998), pp. 1-10."
+
+[solutions]
+generic_nonsingular = 40
+count_source = "Raghavan (1993), Ronga-Vust (1995), Dietmaier (1998): 40 generic complex postures; Dietmaier's example_parameters realizes all 40 real postures."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Wndr.jl overdetermined monodromy_solve + Krawczyk certification + verify_completeness: 40/40 certified roots; specialization to example_parameters yields 40/40 certified real postures."

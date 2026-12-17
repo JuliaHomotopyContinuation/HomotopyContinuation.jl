@@ -1,0 +1,39 @@
+name = "dark_matter_z3_vacuum"
+tier = "A"
+description = "Stationary points of the semi-annihilating Z_3 inert-Higgs-doublet + complex-singlet dark matter potential on the doublet light cone K0^2 - K1^2 - K2^2 - K3^2 = 0 (verbatim Table 2 Benchmark #1, solved via PHCpack in Sec. 4.4). Exhibits dihedral D_3 symmetry with 38 generic vacua."
+tags = ["particle-physics", "dark-matter", "higgs-potential", "symmetry"]
+variables = ["K0", "K1", "K2", "K3", "sR", "sI", "u"]
+parameters = [
+  "m1sq", "m2sq", "mSsq", "l1", "l2", "l3", "l4", "lS",
+  "lS1", "lS2", "muSpp", "lS12", "muSH",
+]
+equations = [
+  "0.5*(m1sq + m2sq) + 0.5*l1*(K0 + K3) + 0.5*l2*(K0 - K3) + 0.5*(lS1 + lS2)*(sR^2 + sI^2) + 0.5*l3*K0 - 2*u*K0",
+  "0.5*l4*K1 + 0.5*lS12*(sR^2 - sI^2) + 0.5*muSH*sR + 2*u*K1",
+  "0.5*l4*K2 - lS12*sR*sI + 0.5*muSH*sI + 2*u*K2",
+  "0.5*(m1sq - m2sq) + 0.5*l1*(K0 + K3) - 0.5*l2*(K0 - K3) + 0.5*(lS1 - lS2)*(sR^2 + sI^2) - 0.5*l3*K3 + 2*u*K3",
+  "2*mSsq*sR + 4*lS*(sR^2 + sI^2)*sR + lS1*sR*(K0 + K3) + lS2*sR*(K0 - K3) + 3*muSpp*(sR^2 - sI^2) + lS12*(sR*K1 - sI*K2) + 0.5*muSH*K1",
+  "2*mSsq*sI + 4*lS*(sR^2 + sI^2)*sI + lS1*sI*(K0 + K3) + lS2*sI*(K0 - K3) - 6*muSpp*sR*sI - lS12*(sI*K1 + sR*K2) + 0.5*muSH*K2",
+  "K0^2 - K1^2 - K2^2 - K3^2",
+]
+example_parameters = [
+  "-0.128455", "6.110609", "0.846575", "0.128455", "1.588", "5.446", "-5.180230", "1.917",
+  "-0.007188", "-1.803", "1.101048", "-2.6285", "-0.386787",
+]
+
+[source]
+citation = "G. Belanger, K. Kannike, A. Pukhov, M. Raidal, Minimal semi-annihilating Z_N scalar dark matter, JCAP 06 (2014) 021, arXiv:1403.4960, Sec. 3.2, Sec. 4.4 & Table 2."
+url = "https://arxiv.org/abs/1403.4960"
+
+[solutions]
+generic_nonsingular = 38
+count_source = "Verified via HC.jl polyhedral solve (38 nonsingular roots, 0 singular)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=38) in HC.jl 2.22.4 (t=0.0033s, reg=38, cert=38, real=8, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0016s, reg=38, cert=38/38, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.02e-14). 7x7 Z_3 semi-annihilating scalar dark matter potential (verbatim Table 2 Benchmark #1, D_3 symmetry): Wndr.jl is 2.06x faster than HC.jl (0.0016s vs 0.0033s), certifying all 38/38 roots (8 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

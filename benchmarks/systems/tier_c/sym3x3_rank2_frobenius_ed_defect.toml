@@ -1,0 +1,44 @@
+name = "sym3x3_rank2_frobenius_ed_defect"
+tier = "C"
+description = "Weighted Euclidean distance critical equations for the symmetric 3x3 rank-<=2 determinantal hypersurface det(M) = 0. At exact orthogonal-invariant Frobenius weights w = (1,1,1,2,2,2) on generic integer data u = (1,2,3,1,-1,2), generic ED degree 13 drops to the 3 real Eckart-Young eigen-projections while all 10 lost paths diverge to infinity along the Frobenius isotropic quadric with lam = O(1)."
+tags = ["euclidean_distance", "determinantal", "ed_defect", "at_infinity", "small"]
+variables = ["m11", "m22", "m33", "m12", "m13", "m23", "lam"]
+parameters = [
+  "u11", "u22", "u33", "u12", "u13", "u23", "w11", "w22",
+  "w33", "w12", "w13", "w23",
+]
+equations = [
+  "m11*m22*m33 + 2*m12*m13*m23 - m11*m23^2 - m22*m13^2 - m33*m12^2",
+  "w11*(m11 - u11) - lam*(m22*m33 - m23^2)",
+  "w22*(m22 - u22) - lam*(m11*m33 - m13^2)",
+  "w33*(m33 - u33) - lam*(m11*m22 - m12^2)",
+  "w12*(m12 - u12) - 2*lam*(m13*m23 - m33*m12)",
+  "w13*(m13 - u13) - 2*lam*(m12*m23 - m22*m13)",
+  "w23*(m23 - u23) - 2*lam*(m12*m13 - m11*m23)",
+]
+target_parameters = [
+  "1", "2", "3", "1", "-1", "2", "1", "1",
+  "1", "2", "2", "2",
+]
+alternative_target_parameters = [
+  "1", "2", "3", "1", "-1", "2", "1", "1",
+  "1", "1", "1", "1",
+]
+
+[source]
+citation = "W. Huang and J. I. Rodriguez, Euclidean Distance Degrees in Macaulay2, arXiv:2607.13277 (2026), Sec. 2.2 & 3.4"
+url = "https://arxiv.org/abs/2607.13277"
+
+[solutions]
+generic_nonsingular = 13
+count_source = "Exact generic ED degree 13 of Sym^2_{r<=2}(C^3) (verified by polyhedral solve)"
+target_endpoints = "3 regular real (Eckart-Young) + 10 diverging to infinity along the Frobenius isotropic quadric (13 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=13, 8 threads) in HC.jl 2.22.4 (0.003s: reg=3, cert=3, real_cert=3, sing=0, inf=10, fail=0) and Wndr.jl e54dc52+dirty (0.012s, 3.55x HC: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=10, fail=0, conf=0, uns=0). Exact Frobenius isotropic-quadric ED defect match: certifies all 3/3 real Eckart-Young roots and classifies all 10/10 Frobenius isotropic-quadric infinity paths as at_infinity (0 fail) in 0.012s."
+hc_version = "2.22.4"
+date = "2026-12-10"

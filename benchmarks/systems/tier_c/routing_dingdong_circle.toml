@@ -1,0 +1,35 @@
+name = "routing_dingdong_circle"
+tier = "C"
+description = "Saturated (z*||grad g||^2 = 1) routing-point critical system on the singular Dingdong surface g(x) = x1^2 + x2^2 - x3^2 + x3^3 = 0 (Cummings, Hauenstein, Hong, Smyth 2024, Thm. 3.4 & Table 1). Five equations in (x1, x2, x3, lam, z) with 3 center parameters (c1, c2, c3). Generically 0-dimensional with 11 regular complex solutions (5 real routing points at Table 1 center c = (0.6623, 0.7978, 0.2348)); tracking to the symmetric origin c = (0,0,0) induces an SO(2)-symmetry 0D -> 1D circle blowup where 10 of 11 paths collapse onto singular curves."
+tags = [
+  "real-algebraic-geometry", "routing-points", "singular-surface", "0d-to-1d-blowup",
+  "positive-dimensional", "parameter-homotopy", "paper-extracted", "arxiv:2405.18578",
+]
+variables = ["x1", "x2", "x3", "lam", "z"]
+parameters = ["c1", "c2", "c3"]
+equations = [
+  "x3^3 + x1^2 + x2^2 - x3^2",
+  "54*c1*x3^4 - 54*x1*x3^4 - 72*c1*x3^3 + 72*x1*x3^3 + 8*c1*x1^2 + 24*c1*x2^2 + 24*c1*x3^2 + 8*c1^2*x1 - 16*c2*x1*x2 + 8*c2^2*x1 - 16*c3*x1*x3 + 8*c3^2*x1 - 16*x1*x2^2 - 16*x1*x3^2 - 16*x1^3 - 2*lam*x1 + 8*x1",
+  "54*c2*x3^4 - 54*x2*x3^4 - 72*c2*x3^3 + 72*x2*x3^3 - 16*c1*x1*x2 + 8*c1^2*x2 + 24*c2*x1^2 + 8*c2*x2^2 + 24*c2*x3^2 + 8*c2^2*x2 - 16*c3*x2*x3 + 8*c3^2*x2 - 16*x1^2*x2 - 16*x2*x3^2 - 16*x2^3 - 2*lam*x2 + 8*x2",
+  "-72*c1*x1*x3^3 + 36*c1^2*x3^3 - 72*c2*x2*x3^3 + 36*c2^2*x3^3 - 18*c3*x3^4 + 36*c3^2*x3^3 + 36*x1^2*x3^3 + 36*x2^2*x3^3 - 18*x3^5 + 72*c1*x1*x3^2 - 36*c1^2*x3^2 + 72*c2*x2*x3^2 - 36*c2^2*x3^2 - 36*c3^2*x3^2 - 36*x1^2*x3^2 - 36*x2^2*x3^2 + 36*x3^4 - 16*c1*x1*x3 + 8*c1^2*x3 - 16*c2*x2*x3 + 8*c2^2*x3 + 24*c3*x1^2 + 24*c3*x2^2 + 8*c3*x3^2 + 8*c3^2*x3 - 3*lam*x3^2 - 16*x1^2*x3 - 16*x2^2*x3 + 20*x3^3 + 2*lam*x3 - 36*x3^2 + 8*x3",
+  "9*x3^4*z - 12*x3^3*z + 4*x1^2*z + 4*x2^2*z + 4*x3^2*z - 1",
+]
+target_parameters = ["0.0", "0.0", "0.0"]
+
+[source]
+citation = "Cummings, Hauenstein, Hong, Smyth (2024), Smooth connectivity in real algebraic varieties, arXiv:2405.18578, Thm. 3.4 & Table 1"
+url = "https://arxiv.org/abs/2405.18578"
+
+[solutions]
+generic_nonsingular = 11
+count_source = "Exact generic nonsingular count 11 (5 real at Table 1 center; verified by HC.jl polyhedral homotopy)."
+target_endpoints = "1 finite regular solution + 10 paths collapsing onto SO(2)-symmetric 1D singular circles at c = (0,0,0)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=11, 8 threads) in HC.jl 2.22.4 (0.004s: reg=1, cert=1, real_cert=1, sing=10, inf=0, fail=0) and Wndr.jl b0fade6 (0.008s, 2.20x HC: reg=1, cert=1/1 [dist=1, real=1], sing=10 [clusters=10, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 1/1 certified regular + 10 singular paths on the SO(2)-symmetric 1D circle at c = (0,0,0), 0 fail."
+hc_version = "2.22.4"
+date = "2026-12-09"
