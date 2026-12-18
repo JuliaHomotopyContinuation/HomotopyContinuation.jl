@@ -167,6 +167,7 @@ mutable struct CertifyCache
     const u::Vector{ComplexF64}
     const U::Matrix{ComplexF64}
     const LU::SolverLU
+    const inverse_block::Union{Nothing,_InverseBlock}
     const C::Matrix{ComplexF64}
     const Δ::Vector{ComplexF64}
     const e::Vector{ComplexF64}
@@ -236,7 +237,8 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         ones(Float64, m), falses(m),
     )
     lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
-    CertifyCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol,
+    block = m > n || lu_sol.tag == LU_SPLIT ? _inverse_block(n) : nothing
+    CertifyCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
         ModelKit.interpreter(Vector{CDisk}, P.eval_ComplexF64),
@@ -245,6 +247,14 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
         zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n),
         eval_dd, xdd, rdd, arb, od)
+end
+
+function _certify_inverse!(c::CertifyCache, lu::Union{SplitLU,SolverLU})
+    split = lu isa SolverLU ? lu.split : lu
+    if c.inverse_block !== nothing && split !== nothing && LinearAlgebra.issuccess(split)
+        return _inverse_columns!(c.C, split, c.inverse_block)
+    end
+    inv_matrix!(c.C, lu, c.e, c.Δ)
 end
 
 certify_cache(F::InterpretedSystem) =
@@ -341,7 +351,7 @@ function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
     end
     ok || return false
     c.overdet === nothing || return true
-    inv_matrix!(c.C, c.LU, c.e, c.Δ)
+    _certify_inverse!(c, c.LU)
     all(isfinite, c.C)
 end
 
@@ -1066,7 +1076,7 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, 
     factorize!(od.lu_sub, od.U_sub)
     has_C = LinearAlgebra.issuccess(od.lu_sub)
     if has_C
-        inv_matrix!(c.C, od.lu_sub, c.e, c.Δ)
+        _certify_inverse!(c, od.lu_sub)
         has_C = all(isfinite, c.C)
     end
     if has_C && !p_is_ext
@@ -1200,7 +1210,7 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(c::CertifyCach
         level::Symbol, max_precision::Int, real_system::Bool)::Certificate
     p_is_ext = _needs_exact_acb_params(p)
     if !p_is_ext && jacobian_lu!(c, x̃, p) &&
-            (inv_matrix!(c.C, c.LU, c.e, c.Δ); all(isfinite, c.C))
+            (_certify_inverse!(c, c.LU); all(isfinite, c.C))
         certified, real = ball_krawczyk!(c, x̃, p, real_system)
         certified || ((certified, real) = ball_krawczyk!(c, x̃, p, real_system; residual = :double_double))
         certified && return _make_f64_cert(c, index, real, x̃)
@@ -1263,7 +1273,7 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
             fast_ok = all(isfinite, c.Δ) &&
                 all(i -> abs(c.Δ[i]) <= 1e-10 * max(1.0, abs(x̃[i])), eachindex(x̃))
         end
-        if fast_ok && (inv_matrix!(c.C, c.LU, c.e, c.Δ); all(isfinite, c.C))
+        if fast_ok && (_certify_inverse!(c, c.LU); all(isfinite, c.C))
             certified, real = ball_krawczyk!(c, x̃, p, real_system)
             certified && return _make_f64_cert(c, index, real, x̃)
         end

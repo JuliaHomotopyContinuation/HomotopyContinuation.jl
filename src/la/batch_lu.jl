@@ -18,6 +18,73 @@ end
     )
 end
 
+# Certification needs an explicit approximate inverse. Each lane solves
+# against a different column of the identity with the same scalar LU factors.
+struct _InverseBlock
+    perm::Vector{Int}
+    x::Vector{ComplexVec8}
+end
+_inverse_block(n) = !WASM_BUILD && 8 <= n < LAPACK_INV_MIN ?
+    _InverseBlock(Vector{Int}(undef, n), Vector{ComplexVec8}(undef, n)) : nothing
+
+@noinline function _inverse_div_safe(y::ComplexVec8, ir, ii, ar, ai)
+    ModelKit._pack_cvec(ntuple(w ->
+        ComplexF64(_cdiv_cached(y.r[w], y.i[w], ir, ii, ar, ai)...), Val(8)))
+end
+
+@inline function _inverse_div(y::ComplexVec8, ir, ii, ar, ai)
+    q = _cmul_vec(y, ComplexVec8(complex(ir, ii)))
+    # Use the same fallback as _cdiv_cached for small or nonfinite quotients.
+    ok = true
+    @inbounds for w = 1:8
+        ok &= isfinite(q.r[w]) & isfinite(q.i[w]) &
+            ((abs(q.r[w]) > 1e-290) | (abs(q.i[w]) > 1e-290) | ((y.r[w] == 0) & (y.i[w] == 0)))
+    end
+    ok ? q : _inverse_div_safe(y, ir, ii, ar, ai)
+end
+
+function _inverse_columns!(C::Matrix{ComplexF64}, F::SplitLU, work::_InverseBlock)
+    perm, x = work.perm, work.x
+    R, I = F.re, F.im
+    n = length(perm)
+    size(C) == size(F) == (n, n) && length(x) == n ||
+        _la_dimension_error("incompatible inverse workspace")
+    !F.use_lapack && LinearAlgebra.issuccess(F) ||
+        throw(ArgumentError("expected a successful split LU factorization"))
+    # P*A = L*U. Solve L*U*X = I, then place the columns of X*P in C.
+    @inbounds for i = 1:n
+        perm[i] = i
+    end
+    @inbounds for i = 1:n
+        p = F.ipiv[i]
+        perm[i], perm[p] = perm[p], perm[i]
+    end
+    @inbounds for first_col = 1:8:n
+        width = min(n - first_col + 1, 8)
+        fill!(x, zero(ComplexVec8))
+        for t = 1:width
+            x[first_col + t - 1] = ComplexVec8(ntuple(w -> Float64(w == t), Val(8)), zero(ComplexVec8).i)
+        end
+        for j = first_col:n-1
+            xj = x[j]
+            for i = j+1:n
+                x[i] = _fnmadd(ComplexVec8(complex(R[i, j], I[i, j])), xj, x[i])
+            end
+        end
+        for j = n:-1:1
+            y = _inverse_div(x[j], F.inv_re[j], F.inv_im[j], R[j, j], I[j, j])
+            x[j] = y
+            for i = 1:j-1
+                x[i] = _fnmadd(ComplexVec8(complex(R[i, j], I[i, j])), y, x[i])
+            end
+        end
+        for i = 1:n, t = 1:width
+            C[i, perm[first_col + t - 1]] = ModelKit.lane(x[i], t)
+        end
+    end
+    C
+end
+
 # ---------------------------------------------------------------------------
 # W-wide SIMD SplitLU (`BatchSplitLU{W}`)
 # ---------------------------------------------------------------------------

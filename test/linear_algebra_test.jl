@@ -151,6 +151,47 @@ end
     @test condest_1norm(F_sing, ComplexF64[1 2; 2 4]) == Inf
 end
 
+@testset "Eight inverse columns per block for certification" begin
+    HC = HomotopyContinuation
+    rng = Random.Xoshiro(899)
+    inverse_allocations(C, F, block) = @allocated HomotopyContinuation._inverse_columns!(C, F, block)
+    @test HC._inverse_block(7) === nothing
+    @test HC._inverse_block(HC.LAPACK_INV_MIN) === nothing
+    @test_throws DimensionMismatch HC._inverse_columns!(zeros(ComplexF64, 8, 8),
+        HC.SplitLU(8), HC._inverse_block(9))
+    for n in (8, 9, 15, 16, 31, 63)
+        block = HC._inverse_block(n)
+        F = HC.SplitLU(n)
+        C, ref = zeros(ComplexF64, n, n), zeros(ComplexF64, n, n)
+        e, dx = zeros(ComplexF64, n), zeros(ComplexF64, n)
+        for scale in (1.0, 1e-200, 1e200)
+            A = scale .* randn(rng, ComplexF64, n, n)
+            HC.factorize!(F, A)
+            @test issuccess(F)
+            HC.inv_matrix!(ref, F, e, dx)
+            @test HC._invert_split_lu!(C, F, e, block)
+            @test isequal(C, ref)
+            @test norm(C * A - I, Inf) < 1e-11
+            @test inverse_allocations(C, F, block) == 0
+        end
+        HC.factorize!(F, zeros(ComplexF64, n, n))
+        @test !HC._invert_split_lu!(C, F, e, block)
+        @test_throws ArgumentError HC._inverse_columns!(C, F, block)
+    end
+
+    # Check the certificate with a partial last block and a known regular root.
+    n = 9
+    @var x[1:n]
+    F = InterpretedSystem(System([4*x[i]^2 + x[mod1(i+1, n)] - 5 for i = 1:n], x))
+    cache = HC.CertifyCache(F; lu = HC.SplitLU(n))
+    z = fill(ComplexF64(1.0, 1e-14), n)
+    cert = HC.certify_endpoint!(cache, z, nothing, 1; real_system = true, pre_refined = true)
+    @test is_certified(cert) && cert.precision == 53
+    ref = similar(cache.C)
+    HC.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
+    @test cache.C == ref
+end
+
 @testset "SchurLU" begin
     using HomotopyContinuation: SchurLU, SplitLU, make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(123)
