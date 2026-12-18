@@ -1,0 +1,38 @@
+name = "fourbar_local_monodromy_mult24"
+tier = "C"
+description = "Four-bar linkage branch-locus local monodromy system (Ex. 5.3) where all 24/24 generic paths collide into a single isolated corank-4 (rank 4/8) multiplicity-24 Gorenstein singularity at the origin (Hilbert [1,4,7,7,4,1]); HC.jl 2.22.4 fails 24/24 paths."
+tags = [
+  "singularity", "corank_4", "high_multiplicity", "kinematics",
+  "deflation",
+]
+variables = ["x", "y", "u", "v", "a", "b", "c", "d"]
+parameters = ["h1", "h2", "h3", "h4"]
+equations = [
+  "x^2 + y^2 - a^2",
+  "(u - b)^2 + v^2 - c^2",
+  "(x - u)^2 + (y - v)^2 - d^2",
+  "(y - a)*((2*(u - b) - 2*c)*(-(x - u) - (y - v) + d) - (v - 3*c)*(-2*(x - u) - 2*d)) - (-x + 3*a)*(2*(u - b)*(-(x - u) - (y - v) + d) - (v - 3*c)*(y - v - d)) + (-x + 2*a)*(2*(u - b)*(-2*(x - u) - 2*d) - (2*(u - b) - 2*c)*(y - v - d))",
+  "2*x + y - u - a - h1",
+  "x - 2*y + v - b - h2",
+  "-x + u + 2*v - c - h3",
+  "y + 2*u - v - d - h4",
+]
+target_parameters = ["0", "0", "0", "0"]
+
+[source]
+citation = "P. Edwards, J. D. Hauenstein, Local monodromy groups for real algebraic varieties, arXiv:2412.17952 (2024), Example 5.3 & Algorithm 1."
+url = "https://arxiv.org/abs/2412.17952"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact Bezout count 2*2*2*3 = 24 matching paper global/local branch degree 24."
+target_endpoints = "0 regular, 24/24 paths collide into single isolated corank-4 (rank 4/8) multiplicity-24 Gorenstein origin (0,...,0), 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.006s: reg=0, cert=0, real_cert=0, sing=0, inf=0, fail=24) and Wndr.jl b875215 (0.012s, 2.12x HC: reg=0, cert=0/0 [dist=0, real=0], sing=24 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Dramatic win over HC.jl 2.22.4 (which fails ALL 24/24 paths!): Wndr.jl resolves ALL 24/24 paths into the exact single isolated mult-24 singularity [24 => 1] (iso=true, consistent=true, 0 fail) in 0.012s."
+hc_version = "2.22.4"
+date = "2026-12-09"

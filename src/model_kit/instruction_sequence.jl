@@ -1,3 +1,13 @@
+# Hot polynomial ops dispatched first so the common path avoids comparing against
+# rare rational/transcendental ops, and pure-polynomial systems never trigger compilation
+# of transcendental evaluators or Taylor recurrences.
+const HOT_OPS = (
+    OP_MULMULADD, OP_MUL, OP_ADD4, OP_MULADD, OP_ADD, OP_SUBMUL, OP_SQR, OP_SUB,
+    OP_ADD3, OP_NEG, OP_MULSUB, OP_MULMULSUB, OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT,
+    OP_IDENTITY,
+)
+@inline _is_poly_op(op::OpType) = op === OP_STOP || op in HOT_OPS
+
 struct Instruction
     input::NTuple{4,Int32}
     op::OpType
@@ -6,140 +16,66 @@ end
 
 struct InstructionSequence
     instructions::Vector{Instruction}
-    constants::Vector{Number}
+    @static if WASM_BUILD
+        constants::Vector{Float64}
+    else
+        constants::Vector{Number}
+    end
     constants_range::UnitRange{Int}
     parameters_range::UnitRange{Int}
     variables_range::UnitRange{Int}
     continuation_parameter_index::Union{Nothing,Int}
-    # tape_index, assignment_index
     assignments::Vector{Tuple{Int,Int}}
     output_dim::Int
     tape_space_needed::Int
-    # Pre-split views of assignments for efficient execution:
-    #   u_assignments: function output entries (assignment_idx <= output_dim)
-    #   U_assignments: Jacobian entries, stored as (linear_index_into_U, tape_idx)
-    #                  where linear_index = assignment_idx - output_dim
     u_assignments::Vector{Tuple{Int,Int}}
     U_assignments::Vector{Tuple{Int,Int}}
-    # True when every output slot is explicitly assigned — allows skipping zero!(u)/zero!(U)
     all_u_assigned::Bool
     all_U_assigned::Bool
-end
-
-function sequence_to_expr(
-    seq::InstructionSequence;
-    op_call = op_call,
-    instr_symbol = :τ,
-    unique_variable_names = true,
-    order = nothing,
-)
-    tape_index_symbol_map = Dict{Int32,Symbol}()
-
-    r = (k) -> begin
-        if k in seq.constants_range
-            :($(seq.constants[k]))
-        elseif k in seq.variables_range
-            :(x[$(k - first(seq.variables_range) + 1)])
-        elseif k in seq.parameters_range
-            :(p[$(k - first(seq.parameters_range) + 1)])
-        elseif k == seq.continuation_parameter_index
-            :t
-        else
-            tape_index_symbol_map[k]
-        end
-    end
-
-    order_arg = isnothing(order) ? () : (order,)
-
-    exprs = map(seq.instructions) do instr
-        op = instr.op
-        arg₁, arg₂, arg₃, arg₄ = instr.input
-        i = instr.output
-
-        a = arity(instr.op)
-
-        # Make sure that we have unique variable names (if desired)
-        # We do this by remapping an index to a new variable name (the current one for this index appended by an !)
-        if op != OP_STOP
-            if unique_variable_names && haskey(tape_index_symbol_map, i)
-                tape_index_symbol_map[i] = Symbol(tape_index_symbol_map[i], :!)
-            else
-                tape_index_symbol_map[i] = Symbol(instr_symbol, i)
-            end
-        end
-
-        if instr.op == OP_POW_INT
-            :($(r(i)) = $(op_call(OP_POW_INT))($(order_arg...), $(r(arg₁)), $(arg₂)))
-        elseif a == 1
-            :($(r(i)) = $(op_call(op))($(order_arg...), $(r(arg₁))))
-        elseif a == 2
-            :($(r(i)) = $(op_call(op))($(order_arg...), $(r(arg₁)), $(r(arg₂))))
-        elseif a == 3
-            :($(r(i)) = $(op_call(op))($(order_arg...), $(r(arg₁)), $(r(arg₂)), $(r(arg₃))))
-        elseif a == 4
-            :(
-                $(r(i)) = $(op_call(op))(
-                    $(order_arg...),
-                    $(r(arg₁)),
-                    $(r(arg₂)),
-                    $(r(arg₃)),
-                    $(r(arg₄)),
-                )
-            )
-        end
-    end
-    quote
-        $(exprs...)
-    end, r
+    is_poly_ops::Bool
+    has_stages::Bool
+    has_param_stage::Bool
+    has_t_stage::Bool
+    const_instrs::Vector{Instruction}
+    param_instrs::Vector{Instruction}
+    t_instrs::Vector{Instruction}
+    x_instrs::Vector{Instruction}
 end
 
 function Base.show(io::IO, instr::Instruction)
     print(io, "t[$(instr.output)] = ", string(Symbol(instr.op)), "(")
-    args = map(enumerate(instr.input[1:arity(instr.op)])) do (k, arg)
-        if (should_use_index_not_reference(instr.op, k))
-            "$arg"
-        else
-            "t[$arg]"
-        end
-    end
-
+    args = [should_use_index_not_reference(instr.op, k) ? "$a" : "t[$a]"
+            for (k, a) in enumerate(instr.input[1:arity(instr.op)])]
     join(io, args, ",")
     print(io, ")")
 end
 
-function Base.show(io::IO, seq::InstructionSequence)
-    print(io, first(sequence_to_expr(seq; unique_variable_names = false)))
-end
-
-
-function should_use_index_not_reference(instr::Instruction, index)
-    should_use_index_not_reference(instr.op, index)
-end
-
-
+Base.show(io::IO, seq::InstructionSequence) =
+    print(io, "InstructionSequence(", length(seq.instructions), " instructions, ", seq.output_dim, " outputs)")
 Base.length(seq::InstructionSequence) = length(seq.instructions)
-Base.iterate(seq::InstructionSequence) = iterate(seq.instructions)
-Base.iterate(seq::InstructionSequence, state) = iterate(seq.instructions, state)
+Base.iterate(seq::InstructionSequence, st...) = iterate(seq.instructions, st...)
 
-number_or_nothing(a::Number) = a
-number_or_nothing(a) = nothing
-getconstants(i::IRStatement) = (
-    number_or_nothing(i.args[1]),
-    number_or_nothing(i.args[2]),
-    number_or_nothing(i.args[3]),
-    number_or_nothing(i.args[4]),
-)
-
-function instruction_sequence(F::Union{System,Homotopy}; output_dim::Integer = length(F))
-    vars = Symbol.(variables(F))
-    params = Symbol.(parameters(F))
-    continuation_parameter = F isa Homotopy ? Symbol(F.t) : nothing
+function _seq_from_ir(F::Union{System,Homotopy}, ir::IntermediateRepresentation; compact::Bool = true)
     instruction_sequence(
-        intermediate_representation(expressions(F); output_dim = output_dim);
-        variables = vars,
-        parameters = params,
-        continuation_parameter = continuation_parameter,
+        ir;
+        variables = Symbol.(variables(F)),
+        parameters = Symbol.(parameters(F)),
+        continuation_parameter = F isa Homotopy ? Symbol(F.t) : nothing,
+        compact = compact,
     )
+end
+
+instruction_sequence(F::Union{System,Homotopy}; output_dim::Integer = length(F), compact::Bool = true) =
+    _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F), output_dim); compact)
+
+jacobian_instruction_sequence(F::Union{System,Homotopy}) =
+    _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F)))
+
+@inline function _slice_stage(instrs::Vector{Instruction}, lo::Int, hi::Int, stop::Instruction)
+    lo <= hi || return Instruction[]
+    v = instrs[lo:hi]
+    push!(v, stop)
+    v
 end
 
 function instruction_sequence(
@@ -147,288 +83,227 @@ function instruction_sequence(
     variables::Vector{Symbol},
     parameters::Vector{Symbol} = Symbol[],
     continuation_parameter::Union{Symbol,Nothing} = nothing,
+    compact::Bool = true,
 )
     arg_index_map = Dict{IRStatementArg,Int32}()
     tape_index = 0
-    # Find all constants
     constants = Number[]
     for stmt in ir
-        for (k, arg) in enumerate(getconstants(stmt))
-            isnothing(arg) && continue
-            should_use_index_not_reference(stmt.op, k) && continue
-            haskey(arg_index_map, arg) && continue
-
+        for k = 1:4
+            arg = stmt.args[k]
+            (arg isa Number && !should_use_index_not_reference(stmt.op, k) && !haskey(arg_index_map, arg)) || continue
             push!(constants, arg)
-            arg_index_map[arg] = (tape_index += 1)
-
+            arg_index_map[arg] = Int32(tape_index += 1)
         end
     end
-    nconstants = length(constants)
-    constants_range = 1:nconstants
+    constants_range = 1:length(constants)
 
-    # Build up indices
-    nparams = length(parameters)
-    for v in parameters
-        arg_index_map[v] = (tape_index += 1)
-    end
-    parameters_range = range(nconstants + 1, length = nparams)
+    for v in parameters; arg_index_map[v] = Int32(tape_index += 1); end
+    parameters_range = range(length(constants) + 1, length = length(parameters))
 
     continuation_parameter_index = nothing
     if !isnothing(continuation_parameter)
-        arg_index_map[continuation_parameter] = (tape_index += 1)
+        arg_index_map[continuation_parameter] = Int32(tape_index += 1)
         continuation_parameter_index = tape_index
     end
 
-    nvars = length(variables)
-    for v in variables
-        arg_index_map[v] = (tape_index += 1)
-    end
-    variables_range = range(tape_index - nvars + 1, length = nvars)
+    for v in variables; arg_index_map[v] = Int32(tape_index += 1); end
+    variables_range = range(tape_index - length(variables) + 1, length = length(variables))
 
     input_block_size = tape_index
     initial_space = length(ir)
-
     for (k, (_, ref)) in enumerate(ir.assignments)
-        arg_index_map[ref] = input_block_size + initial_space + k
+        arg_index_map[ref] = Int32(input_block_size + initial_space + k)
     end
 
     instructions = map(ir) do stmt
-        prev_stmt_arg = Int32(1)
-        instr_op = stmt.op
+        prev = Int32(1)
+        op = stmt.op
         args = ntuple(Val(4)) do i
             arg = stmt.args[i]
-            stmt_arg = if isnothing(arg)
-                # dummy data
-                Int32(prev_stmt_arg)
-            elseif should_use_index_not_reference(instr_op, i)
-                Int32(arg)
-            elseif arg isa IRStatementRef
-                get(arg_index_map, arg, Int32(arg.i + input_block_size))
-            else
-                arg_index_map[arg]
-            end
-            prev_stmt_arg = stmt_arg
-            return prev_stmt_arg
+            prev = isnothing(arg) ? prev :
+                   should_use_index_not_reference(op, i) ? Int32(arg) :
+                   arg isa IRStatementRef ? get(arg_index_map, arg, Int32(arg.i + input_block_size)) :
+                   arg_index_map[arg]
         end
-        target_index = get(arg_index_map, stmt.target, stmt.target.i + input_block_size)
-
-        Instruction(args, instr_op, target_index)
-    end
-    # optimize sequence
-    assignments_range =
-        range(input_block_size + initial_space + 1; length = length(ir.assignments))
-
-    instructions, tape_space_needed, updated_assignments_range =
-        optimize(instructions, input_block_size, assignments_range)
-
-    updated_assignments = map(ir.assignments, updated_assignments_range) do (k, _), idx
-        (k, idx)
+        Instruction(args, op, get(arg_index_map, stmt.target, Int32(stmt.target.i + input_block_size)))
     end
 
-    # Add stop instruction
-    n = tape_space_needed
-    push!(instructions, Instruction((n, n, n, n), OP_STOP, n))
+    assignments_range = range(input_block_size + initial_space + 1; length = length(ir.assignments))
+    max_raw_slot = input_block_size + initial_space + length(ir.assignments)
+    instructions, const_end, param_end, t_end = _partition_and_order_stages(
+        instructions, constants_range, parameters_range, continuation_parameter_index,
+        variables_range, max_raw_slot,
+    )
 
-    # Pre-split assignments: function outputs vs Jacobian entries
+    if !compact
+        tape_space_needed = max_raw_slot
+        updated_assignments_range = assignments_range
+    else
+        instructions, tape_space_needed, updated_assignments_range =
+            reduce_space(instructions, input_block_size, assignments_range; const_end, param_end, t_end)
+    end
+    updated_assignments = [(k, idx) for ((k, _), idx) in zip(ir.assignments, updated_assignments_range)]
+
+    n = Int32(max(tape_space_needed, 1))
+    stop_instr = Instruction((n, n, n, n), OP_STOP, n)
+    n_instrs = length(instructions)
+    has_param_stage = param_end > const_end
+    has_t_stage = t_end > param_end
+    has_stages = (const_end > 0) || has_param_stage || has_t_stage
+
+    const_instrs = _slice_stage(instructions, 1, const_end, stop_instr)
+    param_instrs = _slice_stage(instructions, const_end + 1, param_end, stop_instr)
+    t_instrs = _slice_stage(instructions, param_end + 1, t_end, stop_instr)
+    x_instrs = has_stages ? _slice_stage(instructions, t_end + 1, n_instrs, stop_instr) : Instruction[]
+    push!(instructions, stop_instr)
+
     odim = ir.output_dim
-    nvars = length(variables_range)
     u_assignments = Tuple{Int,Int}[(i, k) for (i, k) in updated_assignments if i <= odim]
-    U_assignments =
-        Tuple{Int,Int}[(i - odim, k) for (i, k) in updated_assignments if i > odim]
+    U_assignments = Tuple{Int,Int}[(i - odim, k) for (i, k) in updated_assignments if i > odim]
+    is_poly_ops = all(instr -> _is_poly_op(instr.op), instructions)
 
     InstructionSequence(
-        instructions,
-        constants,
-        constants_range,
-        parameters_range,
-        variables_range,
-        continuation_parameter_index,
-        updated_assignments,
-        odim,
-        tape_space_needed,
-        u_assignments,
-        U_assignments,
-        length(u_assignments) == odim,
-        length(U_assignments) == odim * nvars,
+        instructions, constants, constants_range, parameters_range, variables_range,
+        continuation_parameter_index, updated_assignments, odim,
+        max(tape_space_needed, input_block_size), u_assignments, U_assignments,
+        length(u_assignments) == odim, length(U_assignments) == odim * length(variables_range),
+        is_poly_ops, has_stages, has_param_stage, has_t_stage,
+        const_instrs, param_instrs, t_instrs, x_instrs,
     )
 end
 
-function jacobian_instruction_sequence(F::System, ; kwargs...)
-    JF = System(
-        [F.expressions; vec(jacobian(F))],
-        variables = variables(F),
-        parameters = parameters(F),
-    )
-    instruction_sequence(JF; output_dim = length(F))
-end
-function jacobian_instruction_sequence(H::Homotopy, ; kwargs...)
-    JH = Homotopy(
-        [H.expressions; vec(differentiate(H.expressions, H.variables))],
-        variables(H),
-        H.t,
-        parameters(H),
-    )
-    instruction_sequence(JH; output_dim = length(H))
-end
-
-
-"""
-    optimize(instructions::Vector{Instruction}, input_block_size::Int, assignment_indices)
-
-Optimize the instruction order and needed space.
-"""
-function optimize(instructions::Vector{Instruction}, input_block_size::Int, assignments)
-    instructions = optimize_instruction_order(instructions)
-    instructions, space_needed, updated_assignments =
-        reduce_space(instructions, input_block_size, assignments)
-    instructions, space_needed, updated_assignments
-end
-
-
-# Optimize instruction order
+# Pure-Julia O(|V| + |E|) LIFO Kahn topological scheduler for tight register lifetimes.
 function optimize_instruction_order(instructions::Vector{Instruction})
-    # Build a directed acyclic graph (dag) from the instruction input - output
-    # depencies. The graph is directed from the assignments to the inputs
-    g, index_to_instr = dag_from_instructions(instructions; start_from_inputs = false)
+    n = length(instructions)
+    n <= 1 && return instructions
+    out_to_idx = Dict{Int32,Int}()
+    sizehint!(out_to_idx, n)
+    for (idx, instr) in enumerate(instructions); out_to_idx[instr.output] = idx; end
 
-
-    listing = Int32[]
-    # Roots are all assignments that are not reused
-    roots = filter(v -> SimpleGraphs.in_deg(g, v) == 0, SimpleGraphs.vlist(g))
-
-    while !isempty(roots)
-        root = pop!(roots)
-        unlisted_nodes_without_parent = [root]
-        while !isempty(unlisted_nodes_without_parent)
-            u = pop!(unlisted_nodes_without_parent)
-            push!(listing, u)
-            children = SimpleGraphs.out_neighbors(g, u)
-            delete!(g, u)
-            for v in children
-                if SimpleGraphs.in_deg(g, v) == 0 && SimpleGraphs.out_deg(g, v) > 0
-                    push!(listing, v)
-                    children = SimpleGraphs.out_neighbors(g, v)
-                    delete!(g, v)
-                end
+    children = [Int[] for _ = 1:n]
+    in_deg = zeros(Int, n)
+    for (u, instr) in enumerate(instructions)
+        cu = children[u]
+        for k = 1:arity(instr.op)
+            should_use_index_not_reference(instr.op, k) && continue
+            v = get(out_to_idx, instr.input[k], 0)
+            if v != 0 && !(v in cu)
+                push!(cu, v); in_deg[v] += 1
             end
+        end
+    end
 
-            if isempty(unlisted_nodes_without_parent)
-                is_unlisted =
-                    v ->
-                        SimpleGraphs.in_deg(g, v) == 0 &&
-                            SimpleGraphs.out_deg(g, v) > 0 &&
-                            v ∉ roots
-                unlisted_nodes_without_parent = filter(is_unlisted, SimpleGraphs.vlist(g))
-            end
+    ready = Int[u for u = 1:n if in_deg[u] == 0]
+    listing = Int[]; sizehint!(listing, n)
+    while !isempty(ready)
+        u = pop!(ready)
+        push!(listing, u)
+        for v in children[u]
+            (in_deg[v] -= 1) == 0 && push!(ready, v)
         end
     end
     reverse!(listing)
-
-    return getindex.(Ref(index_to_instr), listing)
+    Instruction[instructions[i] for i in listing]
 end
 
-"""
-Build a directed graph from the instructions.
-"""
-function dag_from_instructions(instructions::Vector{Instruction}; start_from_inputs = false)
-    index_to_instr = Dict{Int32,Instruction}()
-    g = SimpleGraphs.DirectedGraph{Int32}()
-    for instr in instructions
-        index_to_instr[instr.output] = instr
+# Partition SSA instructions into 4 topological stages: const (1) / param (2) / t (3) / x (4).
+function _partition_and_order_stages(
+    instructions::Vector{Instruction}, constants_range::UnitRange{Int},
+    parameters_range::UnitRange{Int}, continuation_parameter_index::Union{Nothing,Int},
+    variables_range::UnitRange{Int}, max_slot::Int,
+)
+    slot_stage = ones(Int8, max(max_slot, 1))
+    for s in parameters_range; slot_stage[s] = Int8(2); end
+    continuation_parameter_index !== nothing && (slot_stage[continuation_parameter_index] = Int8(3))
+    for s in variables_range; slot_stage[s] = Int8(4); end
+
+    stages = (Instruction[], Instruction[], Instruction[], Instruction[])
+    @inbounds for instr in instructions
+        st = Int8(1)
         for k = 1:arity(instr.op)
             should_use_index_not_reference(instr.op, k) && continue
-            if start_from_inputs
-                SimpleGraphs.add_edges!(g, [(instr.input[k], instr.output)])
-            else
-                SimpleGraphs.add_edges!(g, [(instr.output, instr.input[k])])
-            end
+            s = slot_stage[instr.input[k]]
+            s > st && (st = s)
         end
+        slot_stage[instr.output] = st
+        push!(stages[st], instr)
     end
-    g, index_to_instr
+
+    s1, s2, s3a, s3b = map(s -> length(s) > 1 ? optimize_instruction_order(s) : s, stages)
+    c_end = length(s1)
+    p_end = c_end + length(s2)
+    t_end = p_end + length(s3a)
+    ordered = Vector{Instruction}(undef, length(instructions))
+    pos = 0
+    for st in (s1, s2, s3a, s3b), ins in st
+        ordered[pos += 1] = ins
+    end
+    ordered, c_end, p_end, t_end
 end
 
-
-
-# Reduce tape space
-
-function reduce_space(instructions::Vector{Instruction}, input_block_size::Int, assignments)
+function reduce_space(
+    instructions::Vector{Instruction}, input_block_size::Int, assignments;
+    const_end::Int = 0, param_end::Int = 0, t_end::Int = 0,
+)
     index_map, space_needed, updated_assignments =
-        index_compactification_mapping(instructions, input_block_size, assignments)
-
+        index_compactification_mapping(instructions, input_block_size, assignments; const_end, param_end, t_end)
     instructions = map(instructions) do instr
         Instruction(
             ntuple(Val(4)) do k
-
-                if should_use_index_not_reference(instr.op, k)
-                    instr.input[k]
-                else
+                should_use_index_not_reference(instr.op, k) ? instr.input[k] :
                     get(index_map, instr.input[k], instr.input[k])
-                end
             end,
             instr.op,
             index_map[instr.output],
         )
     end
-
     instructions, space_needed, updated_assignments
 end
 
-"""
-    index_compactification_mapping(instructions::Vector{Instruction}, input_block_size::Int, ignored::Set{Int})
-
-Assemble a mapping of instruction indices such that no instruction values are overwritten
-but the number of different instruction output indices is reduced. `ignored` is a set or range
-of indices whose output index will not be changed
-"""
 function index_compactification_mapping(
-    instructions::Vector{Instruction},
-    input_block_size::Int,
-    assignments,
+    instructions::Vector{Instruction}, input_block_size::Int, assignments;
+    const_end::Int = 0, param_end::Int = 0, t_end::Int = 0,
 )
     used_indices = Set{Int32}()
     unused_indices = Vector{Int32}()
+    index_map = Dict{Int32,Int32}(Int32(i) => Int32(i) for i = 1:input_block_size)
 
-    index_map = Dict{Int32,Int32}()
-    for idx = 1:input_block_size
-        index_map[idx] = idx
-    end
-
-    get_register!() = begin
-        if isempty(unused_indices)
-            push!(unused_indices, input_block_size + length(used_indices) + 1)
-        end
-        r = pop!(unused_indices)
-        push!(used_indices, r)
-        r
-    end
-
-    # compute lifetime intervals of output
     output_lifetime_end = Dict{Int32,Int32}()
     for instr_idx = length(instructions):-1:1
         instr = instructions[instr_idx]
         for i = 1:arity(instr.op)
             should_use_index_not_reference(instr.op, i) && continue
             idx = instr.input[i]
-            if !haskey(output_lifetime_end, idx)
-                output_lifetime_end[idx] = instr_idx
+            haskey(output_lifetime_end, idx) || (output_lifetime_end[idx] = Int32(instr_idx))
+        end
+    end
+
+    n_instr = length(instructions)
+    if const_end > 0 || param_end > const_end || t_end > param_end
+        for (instr_idx, instr) in enumerate(instructions)
+            instr.output ∈ assignments && continue
+            stage_end = instr_idx <= const_end ? const_end :
+                        instr_idx <= param_end ? param_end :
+                        instr_idx <= t_end ? t_end : n_instr
+            if stage_end < n_instr && get(output_lifetime_end, instr.output, Int32(0)) > stage_end
+                output_lifetime_end[instr.output] = typemax(Int32)
             end
         end
     end
 
     for (instr_idx, instr) in enumerate(instructions)
         if instr.output ∉ assignments
-            index_map[instr.output] = get_register!()
+            r = isempty(unused_indices) ? Int32(input_block_size + length(used_indices) + 1) : pop!(unused_indices)
+            push!(used_indices, r)
+            index_map[instr.output] = r
         end
-
         for i = 1:arity(instr.op)
             should_use_index_not_reference(instr.op, i) && continue
-
             input_idx = instr.input[i]
-            if input_idx > input_block_size &&
-               instr_idx == get(output_lifetime_end, input_idx, 0)
-
+            if input_idx > input_block_size && instr_idx == get(output_lifetime_end, input_idx, Int32(0))
                 mapped_idx = get(index_map, input_idx, input_idx)
-                if (mapped_idx ∈ used_indices)
+                if mapped_idx ∈ used_indices
                     pop!(used_indices, mapped_idx)
                     push!(unused_indices, mapped_idx)
                 end
@@ -436,15 +311,11 @@ function index_compactification_mapping(
         end
     end
 
-    max_indices_used = length(unused_indices)
-    # update assignments and also add to index map
-    updated_assignments =
-        range(input_block_size + max_indices_used + 1; length = length(assignments))
+    max_indices_used = length(used_indices) + length(unused_indices)
+    updated_assignments = range(input_block_size + max_indices_used + 1; length = length(assignments))
     for (k, idx) in enumerate(assignments)
-        index_map[idx] = input_block_size + max_indices_used + k
+        index_map[Int32(idx)] = Int32(input_block_size + max_indices_used + k)
     end
-
-    index_compactification_mapping = last(updated_assignments)
-
-    index_map, index_compactification_mapping, updated_assignments
+    space_needed = isempty(updated_assignments) ? (input_block_size + max_indices_used) : last(updated_assignments)
+    index_map, space_needed, updated_assignments
 end

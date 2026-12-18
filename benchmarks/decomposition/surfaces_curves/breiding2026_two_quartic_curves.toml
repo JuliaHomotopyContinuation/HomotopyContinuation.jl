@@ -1,0 +1,48 @@
+name = "breiding2026_two_quartic_curves"
+category = "surfaces_curves"
+description = "Clean 2-component reduced space curve benchmark in C^3 from Breiding (2026): two parallel quartic curves at z = 3 and z = 5 (total degree 8)."
+tags = ["easy", "reduced", "curve", "reducible", "complete-intersection", "hcjl-nid-benchmark"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "x^4 + x^2 - y - 1",
+    "(z - 3)*(z - 5)",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 8 }
+components_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 4
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two irreducible quartic curves {x^4 + x^2 - y - 1 = 0, z = 3} and {z = 5}"
+
+[source]
+citation = "P. Breiding, Numerical Irreducible Decomposition in Julia, arXiv:2608.01966 (2026), Example 2.8"
+url = "https://arxiv.org/abs/2608.01966"
+original_solver = "HomotopyContinuation.jl"
+section = "Example 2.8"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.48
+notes = "Exact match: dim 1 [4, 4]."

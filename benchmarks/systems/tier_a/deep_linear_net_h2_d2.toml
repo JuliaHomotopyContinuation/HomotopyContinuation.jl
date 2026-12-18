@@ -1,0 +1,45 @@
+name = "deep_linear_net_h2_d2"
+tier = "A"
+description = "L2-regularized squared-error loss critical points of a 2-hidden-layer (H=2) deep linear neural network with architecture (1,2,2,2). Sparse quintic polynomial system (Bezout 5^10 = 9,765,625; BKK = 23,937) whose 641 isolated complex critical points split across zero-pattern coordinate strata (384 in the torus (C*)^10 plus 257 on lower-rank strata)."
+tags = ["machine_learning", "neural_networks", "sparse", "symmetry", "medium"]
+variables = [
+  "w11", "w21", "v11", "v21", "v12", "v22", "u11", "u21",
+  "u12", "u22",
+]
+parameters = [
+  "z", "t1", "t2", "L1", "L2", "L3", "L4", "L5",
+  "L6", "L7", "L8", "L9", "L10",
+]
+equations = [
+  "L1*w11 + v11*(u11*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u21*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22))) + v21*(u12*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u22*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22)))",
+  "L2*w21 + v12*(u11*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u21*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22))) + v22*(u12*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u22*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22)))",
+  "L3*v11 + w11*(u11*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u21*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22)))",
+  "L5*v21 + w11*(u12*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u22*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22)))",
+  "L4*v12 + w21*(u11*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u21*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22)))",
+  "L6*v22 + w21*(u12*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12)) + u22*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22)))",
+  "L7*u11 + (w11*v11 + w21*v12)*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12))",
+  "L9*u21 + (w11*v11 + w21*v12)*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22))",
+  "L8*u12 + (w11*v21 + w21*v22)*(-t1 + z*((w11*v11 + w21*v12)*u11 + (w11*v21 + w21*v22)*u12))",
+  "L10*u22 + (w11*v21 + w21*v22)*(-t2 + z*((w11*v11 + w21*v12)*u21 + (w11*v21 + w21*v22)*u22))",
+]
+example_parameters = [
+  "1.7", "2.3", "-1.9", "1.13", "-0.87", "0.61", "-1.41", "0.93",
+  "1.29", "-0.71", "1.53", "-1.07", "0.79",
+]
+
+[source]
+citation = "A. Bharadwaj and S. Hosten, Complex Critical Points of Deep Linear Neural Networks, arXiv:2301.12651 (2023), Sec. 2 Eq. (2) & Appendix Table 3"
+url = "https://arxiv.org/abs/2301.12651"
+
+[solutions]
+generic_nonsingular = 641
+count_source = "Exact N_C = 641 (384 torus + 257 coordinate strata) from Appendix Table 3, verified by polyhedral solve"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=641, 8 threads) in HC.jl 2.22.4 (0.031s: reg=641, cert=641, real_cert=25, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.014s, 0.45x HC: reg=641, cert=641/641 [dist=641, real=25], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 10x10 sparse quintic 2-hidden-layer deep linear neural network (mixed torus + coordinate strata): Wndr.jl is 2.21x faster than HC.jl (0.014s vs 0.031s), certifying all 641/641 roots (25 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

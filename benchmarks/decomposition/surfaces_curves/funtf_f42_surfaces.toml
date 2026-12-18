@@ -1,0 +1,52 @@
+name = "funtf_f42_surfaces"
+category = "surfaces_curves"
+description = "Affine finite unit norm tight frame variety F_{4,2} in C^8: complete intersection of 6 quadrics decomposing into 12 irreducible surfaces of degree 4 (total surface degree 48)."
+tags = ["reduced", "surface", "funtf", "reducible", "complete-intersection", "quadratic", "frames"]
+
+ambient_space = "affine"
+variables = ["v11", "v12", "v13", "v14", "v21", "v22", "v23", "v24"]
+parameters = []
+equations = [
+    "v11^2 + v12^2 + v13^2 + v14^2 - 2",
+    "v11*v21 + v12*v22 + v13*v23 + v14*v24",
+    "v11^2 + v21^2 - 1",
+    "v12^2 + v22^2 - 1",
+    "v13^2 + v23^2 - 1",
+    "v14^2 + v24^2 - 1",
+]
+
+[structure]
+n_vars = 8
+n_eqs = 6
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 48 }
+components_by_dim = { "2" = 12 }
+
+[[components]]
+dim = 2
+degree = 4
+count = 12
+multiplicity = 1
+reduced = true
+embedded = false
+description = "12 irreducible degree-4 surfaces isomorphic to SO_2 x SO_2 pairings of orthonormal frames"
+
+[source]
+citation = "L. Oeding, E. Robeva, B. Sturmfels, Decomposing Tensors into Frames, arXiv:1504.08049 (2015), Example 2.2 & Table 1"
+url = "https://arxiv.org/abs/1504.08049"
+original_solver = "Bertini"
+section = "Section 2, Example 2.2, Table 1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 7.64
+notes = "Exact match: 12 irreducible degree-4 surfaces (total deg 48)."

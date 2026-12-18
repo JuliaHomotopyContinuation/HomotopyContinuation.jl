@@ -1,0 +1,53 @@
+name = "nash_game_3x3x3"
+tier = "A"
+description = "Totally mixed Nash equilibrium bilinear polynomial system for a 3-player, 3-strategy finite game (gameof3x3x3_phc printed verbatim in Section 7 of Datta math/0612462 and solved with PHCpack V2.3.16). Six multilinear equations in 6 strategy-probability unknowns with multilinear Bezout / mixed volume = 10; the paper's target instance has 2 real candidate roots (one moderately ill-conditioned with rco = 1.82e-5 and s21 ~ 49.37)."
+tags = [
+  "game-theory", "nash-equilibrium", "multilinear", "phcpack",
+  "parameter-homotopy", "paper-extracted", "arxiv:math/0612462",
+]
+variables = ["s11", "s12", "s21", "s22", "s31", "s32"]
+parameters = [
+  "p1_1", "p1_2", "p1_3", "p1_4", "p1_5", "p1_6", "p1_7", "p1_8",
+  "p1_9", "p2_1", "p2_2", "p2_3", "p2_4", "p2_5", "p2_6", "p2_7",
+  "p2_8", "p2_9", "p3_1", "p3_2", "p3_3", "p3_4", "p3_5", "p3_6",
+  "p3_7", "p3_8", "p3_9", "p4_1", "p4_2", "p4_3", "p4_4", "p4_5",
+  "p4_6", "p4_7", "p4_8", "p4_9", "p5_1", "p5_2", "p5_3", "p5_4",
+  "p5_5", "p5_6", "p5_7", "p5_8", "p5_9", "p6_1", "p6_2", "p6_3",
+  "p6_4", "p6_5", "p6_6", "p6_7", "p6_8", "p6_9",
+]
+equations = [
+  "p1_1 + p1_2*s11 + p1_3*s12 + p1_4*s21 + p1_5*s22 + p1_6*s11*s21 + p1_7*s11*s22 + p1_8*s12*s21 + p1_9*s12*s22",
+  "p2_1 + p2_2*s11 + p2_3*s12 + p2_4*s21 + p2_5*s22 + p2_6*s11*s21 + p2_7*s11*s22 + p2_8*s12*s21 + p2_9*s12*s22",
+  "p3_1 + p3_2*s11 + p3_3*s12 + p3_4*s31 + p3_5*s32 + p3_6*s11*s31 + p3_7*s11*s32 + p3_8*s12*s31 + p3_9*s12*s32",
+  "p4_1 + p4_2*s11 + p4_3*s12 + p4_4*s31 + p4_5*s32 + p4_6*s11*s31 + p4_7*s11*s32 + p4_8*s12*s31 + p4_9*s12*s32",
+  "p5_1 + p5_2*s21 + p5_3*s22 + p5_4*s31 + p5_5*s32 + p5_6*s21*s31 + p5_7*s21*s32 + p5_8*s22*s31 + p5_9*s22*s32",
+  "p6_1 + p6_2*s21 + p6_3*s22 + p6_4*s31 + p6_5*s32 + p6_6*s21*s31 + p6_7*s21*s32 + p6_8*s22*s31 + p6_9*s22*s32",
+]
+target_parameters = [
+  "1.0", "-2.0", "3.0", "-5.0", "7.0", "-7.0",
+  "-5.0", "-3.0", "2.0", "7.0", "-3.0", "-5.0",
+  "2.0", "-3.0", "-7.0", "3.0", "1.0", "-1.0",
+  "3.0", "-5.0", "-3.0", "-2.0", "2.0", "5.0",
+  "7.0", "-7.0", "1.0", "2.0", "-3.0", "-5.0",
+  "-7.0", "7.0", "5.0", "3.0", "-2.0", "-1.0",
+  "1.0", "-2.0", "-3.0", "7.0", "-5.0", "-1.0",
+  "2.0", "5.0", "3.0", "1.0", "-1.0", "2.0",
+  "-3.0", "-5.0", "7.0", "-2.0", "5.0", "3.0",
+]
+
+[source]
+citation = "R. S. Datta, 'Finding All Nash Equilibria of a Finite Game Using Polynomial Algebra', Economic Theory / arXiv:math/0612462 (2006), Sec. 7 pp. 28-31."
+url = "https://arxiv.org/abs/math/0612462"
+
+[solutions]
+generic_nonsingular = 10
+count_source = "Datta 2006 Sec. 5 & Sec. 7: permanent / mixed volume = 10 complex solutions (2 real at gameof3x3x3_phc)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 10 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 10/10 certified nonsingular (2 real, max_cond=4.37e4), 0 fail in 0.003s track + 0.007s cert (8t). Wndr.jl: 10/10 certified distinct (2 real, max||F||=8.23e-14), 0 fail in 0.001s total (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

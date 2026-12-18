@@ -1,0 +1,36 @@
+name = "wb5_lossy_ac_opf_5bus"
+tier = "A"
+description = "Lossy 5-bus AC optimal power flow (WB5) rectangular voltage equations with mixed PQ load buses, PV generator bus 5, slack bus 1, non-zero line resistances, and shunt charging susceptances b_sh = 0.45 (arXiv:1608.00598, Molzahn 2016, Section II-V Eqs. (2), (6) & Fig. 1, pp. 2-3, 7; solved via Bertini v1.4.1 on the Argonne Fusion cluster). Eight quadratic equations in 8 voltage variables with Bezout bound 256 and 48 generic complex solutions; example_parameters sit at the published global OPF optimum (PG1=1.81, PG5=2.21, QG5=-0.30) where the feasible space splits into two disconnected components and SDP relaxations fail."
+tags = ["power-flow", "ac-opf", "lossy", "engineering", "quadratic", "bertini", "paper-extracted", "arxiv:1608.00598"]
+variables = ["Vd2", "Vd3", "Vd4", "Vd5", "Vq2", "Vq3", "Vq4", "Vq5"]
+parameters = ["V1", "V5sq", "PG5", "PD2", "QD2", "PD3", "QD3", "PD4", "QD4"]
+equations = [
+  "(-4.12371134020619)*Vd2*V1 + (9.27835051546392)*Vq2*V1 + (10.0027087472935)*Vd2*Vd2 + (16.7854162025858)*Vd2*Vq2 + (-16.7854162025858)*Vq2*Vd2 + (10.0027087472935)*Vq2*Vq2 + (-5.38461538461539)*Vd2*Vd3 + (-6.92307692307692)*Vd2*Vq3 + (6.92307692307692)*Vq2*Vd3 + (-5.38461538461539)*Vq2*Vq3 + (-0.49438202247191)*Vd2*Vd4 + (-0.808988764044944)*Vd2*Vq4 + (0.808988764044944)*Vq2*Vd4 + (-0.49438202247191)*Vq2*Vq4 + PD2",
+  "(-9.27835051546392)*Vd2*V1 + (-4.12371134020619)*Vq2*V1 + (16.7854162025858)*Vd2*Vd2 + (-10.0027087472935)*Vd2*Vq2 + (10.0027087472935)*Vq2*Vd2 + (16.7854162025858)*Vq2*Vq2 + (-6.92307692307692)*Vd2*Vd3 + (5.38461538461539)*Vd2*Vq3 + (-5.38461538461539)*Vq2*Vd3 + (-6.92307692307692)*Vq2*Vq3 + (-0.808988764044944)*Vd2*Vd4 + (0.49438202247191)*Vd2*Vq4 + (-0.49438202247191)*Vq2*Vd4 + (-0.808988764044944)*Vq2*Vq4 + QD2",
+  "(-4)*Vd3*V1 + (8)*Vq3*V1 + (-5.38461538461539)*Vd3*Vd2 + (-6.92307692307692)*Vd3*Vq2 + (6.92307692307692)*Vq3*Vd2 + (-5.38461538461539)*Vq3*Vq2 + (9.8789974070873)*Vd3*Vd3 + (15.5070656871219)*Vd3*Vq3 + (-15.5070656871219)*Vq3*Vd3 + (9.8789974070873)*Vq3*Vq3 + (-0.49438202247191)*Vd3*Vd5 + (-0.808988764044944)*Vd3*Vq5 + (0.808988764044944)*Vq3*Vd5 + (-0.49438202247191)*Vq3*Vq5 + PD3",
+  "(-8)*Vd3*V1 + (-4)*Vq3*V1 + (-6.92307692307692)*Vd3*Vd2 + (5.38461538461539)*Vd3*Vq2 + (-5.38461538461539)*Vq3*Vd2 + (-6.92307692307692)*Vq3*Vq2 + (15.5070656871219)*Vd3*Vd3 + (-9.8789974070873)*Vd3*Vq3 + (9.8789974070873)*Vq3*Vd3 + (15.5070656871219)*Vq3*Vq3 + (-0.808988764044944)*Vd3*Vd5 + (0.49438202247191)*Vd3*Vq5 + (-0.49438202247191)*Vq3*Vd5 + (-0.808988764044944)*Vq3*Vq5 + QD3",
+  "(-0.49438202247191)*Vd4*Vd2 + (-0.808988764044944)*Vd4*Vq2 + (0.808988764044944)*Vq4*Vd2 + (-0.49438202247191)*Vq4*Vq2 + (4.90614672835426)*Vd4*Vd4 + (7.93692994051553)*Vd4*Vq4 + (-7.93692994051553)*Vq4*Vd4 + (4.90614672835426)*Vq4*Vq4 + (-4.41176470588235)*Vd4*Vd5 + (-7.35294117647059)*Vd4*Vq5 + (7.35294117647059)*Vq4*Vd5 + (-4.41176470588235)*Vq4*Vq5 + PD4",
+  "(-0.808988764044944)*Vd4*Vd2 + (0.49438202247191)*Vd4*Vq2 + (-0.49438202247191)*Vq4*Vd2 + (-0.808988764044944)*Vq4*Vq2 + (7.93692994051553)*Vd4*Vd4 + (-4.90614672835426)*Vd4*Vq4 + (4.90614672835426)*Vq4*Vd4 + (7.93692994051553)*Vq4*Vq4 + (-7.35294117647059)*Vd4*Vd5 + (4.41176470588235)*Vd4*Vq5 + (-4.41176470588235)*Vq4*Vd5 + (-7.35294117647059)*Vq4*Vq5 + QD4",
+  "(-0.49438202247191)*Vd5*Vd3 + (-0.808988764044944)*Vd5*Vq3 + (0.808988764044944)*Vq5*Vd3 + (-0.49438202247191)*Vq5*Vq3 + (-4.41176470588235)*Vd5*Vd4 + (-7.35294117647059)*Vd5*Vq4 + (7.35294117647059)*Vq5*Vd4 + (-4.41176470588235)*Vq5*Vq4 + (4.90614672835426)*Vd5*Vd5 + (7.93692994051553)*Vd5*Vq5 + (-7.93692994051553)*Vq5*Vd5 + (4.90614672835426)*Vq5*Vq5 - PG5",
+  "Vd5^2 + Vq5^2 - V5sq",
+]
+example_parameters = ["1.05", "1.1025", "2.21", "1.3", "0.2", "1.3", "0.2", "0.65", "0.1"]
+
+[source]
+citation = "D. K. Molzahn, 'Computing the Feasible Spaces of Optimal Power Flow Problems', arXiv:1608.00598 (2016), Sections II, III, V Eqs. (2), (6) & Fig. 1 (pp. 2-3, 7)."
+url = "https://arxiv.org/abs/1608.00598"
+file = "arXiv:1608.00598 Fig. 1 & Eqs. (2), (6) pp. 2-3, 7"
+
+[solutions]
+generic_nonsingular = 48
+count_source = "Verified by HC.jl 2.22.4 polyhedral solve at generic complex injections (48 complex solutions vs Bezout bound 256; 4 real solutions at WB5 global optimum)."
+
+[parametrization]
+kind = "explicit"
+description = "Slack voltage V1, PV bus-5 squared voltage V5sq and active generation PG5, and PQ load demands PD2..QD4 in per unit (100 MVA base)."
+
+[verification]
+status = "verified"
+method = "Live verified on 48 cached generic polyhedral starts (batch4_starts.jls) at WB5 global optimum (V1=V5=1.05, PG5=2.21; yields PG1=1.8138, QG5=-0.3062). HC.jl 2.22.4: 48/48 nonsingular (4 real), 0 fail in 0.819s (8t). Wndr.jl: 48/48 certified distinct (4 real), 0 fail in 0.275s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

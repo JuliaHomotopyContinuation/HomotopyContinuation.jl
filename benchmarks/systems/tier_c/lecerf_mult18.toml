@@ -1,0 +1,35 @@
+name = "lecerf_mult18"
+tier = "C"
+description = "Lecerf's multiplicity-18 isolated singular benchmark (arXiv:math/0602031, Leykin-Verschelde-Zhao 2006, Section 6.2 Eq. (30), p. 16), embedded in a constant-shift family f_i(x) - p_i = 0. Three polynomials in (x1, x2, x3) of degrees (2, 3, 9) attaining the full Bezout count 54 with 0 roots at infinity. At target_parameters = [0, 0, 0], 18 paths collide into the stubborn multiplicity-18 isolated singularity at (0, 0, -1), where standard 1st-order iterated deflation expands to 96 equations in 41 variables while 2nd-order deflation regularizes it in one stage."
+tags = ["endgame", "singular-endpoint", "high-multiplicity", "deflation", "paper-extracted", "arxiv:math/0602031"]
+variables = ["x1", "x2", "x3"]
+parameters = ["p1", "p2", "p3"]
+equations = [
+  "2*x1 + 2*x1^2 + 2*x2 + 2*x2^2 + x3^2 - 1 - p1",
+  "(x1 + x2 - x3 - 1)^3 - x1^3 - p2",
+  "(2*x1^3 + 2*x2^2 + 10*x3 + 5*x3^2 + 5)^3 - 1000*x1^5 - p3",
+]
+target_parameters = ["0.0", "0.0", "0.0"]
+target_solution = ["0.0", "0.0", "-1.0"]
+
+[source]
+citation = "G. Lecerf (2002); A. Leykin, J. Verschelde, A. Zhao, 'Higher-Order Deflation for Polynomial Systems with Isolated Singular Solutions', arXiv:math/0602031 (2006), Section 6.2 Eq. (30) (p. 16)."
+url = "https://arxiv.org/abs/math/0602031"
+file = "arXiv:math/0602031 Section 6.2 Eq. (30) p. 16"
+
+[solutions]
+generic_nonsingular = 54
+count_source = "Exact Bezout bound 2 * 3 * 9 = 54 with no roots at infinity; verified by HC.jl 2.22.4 total-degree solve at generic constant shifts."
+target_endpoints = "36 isolated nonsingular solutions plus 1 isolated singular solution (0, 0, -1) of multiplicity 18 (winding number 6)."
+expected_outcome = "36 distinct regular roots + 1 consistent singular cluster of multiplicity 18 (winding 6) at (0, 0, -1)."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family f_i(x) - p_i = 0; generic p has 54 finite nonsingular roots, tracking directly into the 36 simple roots and 18-fold singularity at p = 0."
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4: generic total-degree gives 54 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> 0 gives 36 nonsingular + 1 singular at (0,0,-1) (mult=18, winding=6, acc=9.0e-12, 0 failed). Wndr.jl (p0 -> 0): 36/36 certified regular + 1 consistent singular cluster (mult=18, winding=6) at (0,0,-1), 0 failed (0.37s)."
+hc_version = "2.22.4"
+verified_count = 54
+date = "2026-12-09"

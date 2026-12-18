@@ -1,0 +1,55 @@
+--- a/src/certification.jl
++++ b/src/certification.jl
+@@ -2574,6 +2574,7 @@
+             workers.trackers,
+             result_predicate,
+         ) do tid, idx, selected, path_success, sol
++            local cert
+             local_entries = certified_entries[tid]
+             Threads.atomic_add!(npaths, 1)
+             @lock progress_lock begin
+@@ -2748,13 +2749,16 @@
+         progress_lock = ReentrantLock()
+         # The threaded path is only used for full recollection.
+         local_entries = [BSPLeafEntry[] for _ in eachindex(workers.systems)]
+-        crossing_intervals = [nothing for _ in eachindex(workers.systems)]
++        crossing_intervals = Union{Nothing,IntervalTrees.Interval{Float64}}[
++            nothing for _ in eachindex(workers.systems)
++        ]
+
+         foreach_threaded_result(
+             iter,
+             workers.trackers,
+             cache.result_predicate,
+         ) do tid, idx, selected, path_success, sol
++            local cert, interval
+             Threads.atomic_add!(cache.npaths, 1)
+             @lock progress_lock begin
+                 advance_iterator_progress!(cache.progress; npaths = cache.npaths[])
+@@ -2942,7 +2946,9 @@
+         # outcomes: left child, right child, or "this split/leaf cannot be used".
+         local_left_entries = [BSPLeafEntry[] for _ in eachindex(workers.systems)]
+         local_right_entries = [BSPLeafEntry[] for _ in eachindex(workers.systems)]
+-        crossing_intervals = [nothing for _ in eachindex(workers.systems)]
++        crossing_intervals = Union{Nothing,IntervalTrees.Interval{Float64}}[
++            nothing for _ in eachindex(workers.systems)
++        ]
+         invalid_split = Threads.Atomic{Bool}(false)
+
+         foreach_threaded_result(
+@@ -2950,6 +2956,7 @@
+             workers.trackers,
+             cache.result_predicate,
+         ) do tid, idx, selected, path_success, sol
++            local cert, interval
+             Threads.atomic_add!(cache.npaths, 1)
+             @lock progress_lock begin
+                 advance_iterator_progress!(cache.progress; npaths = cache.npaths[])
+@@ -3222,6 +3229,7 @@
+             workers.trackers,
+             Returns(true),
+         ) do tid, idx, selected, path_success, sol
++            local cert
+             Threads.atomic_add!(cache.npaths, 1)
+             @lock progress_lock begin
+                 advance_iterator_progress!(cache.progress; npaths = cache.npaths[])

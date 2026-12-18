@@ -1,0 +1,8 @@
+{
+  "name": "homotopy-continuation-wasm-tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}

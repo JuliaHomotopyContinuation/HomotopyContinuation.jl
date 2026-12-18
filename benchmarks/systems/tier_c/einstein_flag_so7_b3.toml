@@ -1,0 +1,39 @@
+name = "einstein_flag_so7_b3"
+tier = "C"
+description = "Homogeneous Einstein metric equations r_alpha(x) = 1 on the full flag manifold SO(7)/T^3 of Lie type B_3 (arXiv:2509.09830, Bettiol-Friedman 2025, Section 6 Tables 2, 3, 5 & Remark 6.1, pp. 22-26). Nine RATIONAL/Laurent Ricci-curvature equations in 9 positive-root metric weights with 19 structure-constant parameters (b_1..b_9, L_1..L_10) attaining the exact BKK bound 5376 generically. At the true Lie-algebra constants (b_i = 1, L_t = 1/5), the system is non-BKK-generic and drops by 1152 solutions to toric infinity, leaving 4224 complex roots (750 real, 48 positive in 5 Weyl isometry classes); also corrects Sakane's (1999) published typo."
+tags = ["differential-geometry", "einstein-metrics", "laurent", "rational", "non-bkk-generic", "toric-infinity", "symmetry", "paper-extracted", "arxiv:2509.09830"]
+variables = ["x12", "x13", "x23", "y12", "y13", "y23", "z1", "z2", "z3"]
+parameters = ["b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9", "L10"]
+equations = [
+  "b1/(2*x12) + (L1/4)*(x12/(x13*x23) - x13/(x12*x23) - x23/(x12*x13)) + (L2/4)*(x12/(y13*y23) - y13/(x12*y23) - y23/(x12*y13)) + (L3/4)*(x12/(z1*z2) - z1/(x12*z2) - z2/(x12*z1)) + -1",
+  "b2/(2*x13) + (L1/4)*(x13/(x12*x23) - x12/(x13*x23) - x23/(x13*x12)) + (L4/4)*(x13/(y12*y23) - y12/(x13*y23) - y23/(x13*y12)) + (L5/4)*(x13/(z1*z3) - z1/(x13*z3) - z3/(x13*z1)) + -1",
+  "b3/(2*x23) + (L1/4)*(x23/(x12*x13) - x12/(x23*x13) - x13/(x23*x12)) + (L6/4)*(x23/(y12*y13) - y12/(x23*y13) - y13/(x23*y12)) + (L7/4)*(x23/(z2*z3) - z2/(x23*z3) - z3/(x23*z2)) + -1",
+  "b4/(2*y12) + (L4/4)*(y12/(x13*y23) - x13/(y12*y23) - y23/(y12*x13)) + (L6/4)*(y12/(x23*y13) - x23/(y12*y13) - y13/(y12*x23)) + (L8/4)*(y12/(z1*z2) - z1/(y12*z2) - z2/(y12*z1)) + -1",
+  "b5/(2*y13) + (L2/4)*(y13/(x12*y23) - x12/(y13*y23) - y23/(y13*x12)) + (L6/4)*(y13/(x23*y12) - x23/(y13*y12) - y12/(y13*x23)) + (L9/4)*(y13/(z1*z3) - z1/(y13*z3) - z3/(y13*z1)) + -1",
+  "b6/(2*y23) + (L2/4)*(y23/(x12*y13) - x12/(y23*y13) - y13/(y23*x12)) + (L4/4)*(y23/(x13*y12) - x13/(y23*y12) - y12/(y23*x13)) + (L10/4)*(y23/(z2*z3) - z2/(y23*z3) - z3/(y23*z2)) + -1",
+  "b7/(2*z1) + (L3/4)*(z1/(x12*z2) - x12/(z1*z2) - z2/(z1*x12)) + (L5/4)*(z1/(x13*z3) - x13/(z1*z3) - z3/(z1*x13)) + (L8/4)*(z1/(y12*z2) - y12/(z1*z2) - z2/(z1*y12)) + (L9/4)*(z1/(y13*z3) - y13/(z1*z3) - z3/(z1*y13)) + -1",
+  "b8/(2*z2) + (L3/4)*(z2/(x12*z1) - x12/(z2*z1) - z1/(z2*x12)) + (L7/4)*(z2/(x23*z3) - x23/(z2*z3) - z3/(z2*x23)) + (L8/4)*(z2/(y12*z1) - y12/(z2*z1) - z1/(z2*y12)) + (L10/4)*(z2/(y23*z3) - y23/(z2*z3) - z3/(z2*y23)) + -1",
+  "b9/(2*z3) + (L5/4)*(z3/(x13*z1) - x13/(z3*z1) - z1/(z3*x13)) + (L7/4)*(z3/(x23*z2) - x23/(z3*z2) - z2/(z3*x23)) + (L9/4)*(z3/(y13*z1) - y13/(z3*z1) - z1/(z3*y13)) + (L10/4)*(z3/(y23*z2) - y23/(z3*z2) - z2/(z3*y23)) + -1",
+]
+target_parameters = ["1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0", "0.2", "0.2", "0.2", "0.2", "0.2", "0.2", "0.2", "0.2", "0.2", "0.2"]
+
+[source]
+citation = "R. G. Bettiol, H. Friedman, 'Counting Homogeneous Einstein Metrics', arXiv:2509.09830 (2025), Section 6 Tables 2, 3, 5 & Remark 6.1 (pp. 22-26)."
+url = "https://arxiv.org/abs/2509.09830"
+file = "arXiv:2509.09830 Section 6 Tables 3 & 5, Remark 6.1 pp. 23-26"
+
+[solutions]
+generic_nonsingular = 5376
+count_source = "Table 3 of arXiv:2509.09830 (BKK bound = 5376 for type B_3 = SO(7)/T^3)."
+target_endpoints = "4224 isolated complex solutions in (C*)^9 (750 real, 48 positive in 5 Weyl isometry classes) plus 1152 paths diverging to toric infinity due to non-BKK-generic equal structure constants."
+expected_outcome = "4224 distinct certified complex solutions (750 real, 48 positive matching Table 5) + 1152 paths cleanly detected at toric infinity/zero coordinates."
+
+[parametrization]
+kind = "explicit"
+description = "Nine Killing-form coefficients b_1..b_9 and ten triple structure constants L_1..L_10 for the 10 B_3 root triples; target_parameters is the true SO(7)/T^3 point (b_i = 1, L_t = 1/5)."
+
+[verification]
+status = "verified"
+method = "Live verified on exact 5376 cached generic monodromy starts (batch4_starts.jls) to SO(7)/T^3 (b_i=1, L_t=0.2). HC.jl 2.22.4: 4224 nonsing (750 real), 427 sing, 504 inf, 215 FAILED (209 accuracy_limit, 3 max_extended_steps, 3 step_size_too_small) in 0.769s (8t). Wndr.jl: 4224/4224 certified distinct (750 real), 648 sing (600 clusters, 0 inconsistent), 504 inf, 0 fail in 1.910s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

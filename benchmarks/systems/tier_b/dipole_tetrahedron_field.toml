@@ -1,0 +1,48 @@
+name = "dipole_tetrahedron_field"
+tier = "B"
+description = "Exact small-integer Lagrange equilibrium system for 4 freely orientable 3D unit magnetic dipoles at the vertices of a regular tetrahedron in a uniform external magnetic field h = (hx, hy, hz) (Schonke, Schneider & Rehberg 2014, Eq. (1), Table I & Supp. 2 Eqs. (2)-(3)). Sixteen quadratic equations in 12 dipole direction components (x_i, y_i, z_i) and 4 sphere Lagrange multipliers (l1..l4) with exact integer interaction matrix entries in {-3, -1, 0, 2}. Breaking the zero-field continuous rotational frustration yields a 90x Bezout deficit (Bezout 2^16 = 65,536 vs exact 728 generic complex equilibria; 68 real at [0.73, -1.17, 0.51])."
+tags = [
+  "condensed-matter", "magnetism", "geometric-frustration", "lagrange-multipliers",
+  "bezout-deficit", "parameter-homotopy", "paper-extracted", "arxiv:1408.4412",
+]
+variables = [
+  "x1", "y1", "z1", "x2", "y2", "z2", "x3", "y3",
+  "z3", "x4", "y4", "z4", "l1", "l2", "l3", "l4",
+]
+parameters = ["hx", "hy", "hz"]
+equations = [
+  "2*x2 - x3 - 3*z3 - x4 - 3*y4 - l1*x1 - hx",
+  "-y2 - 3*z2 + 2*y3 - 3*x4 - y4 - l1*y1 - hy",
+  "-3*y2 - z2 - 3*x3 - z3 + 2*z4 - l1*z1 - hz",
+  "2*x1 - x3 + 3*y3 - x4 + 3*z4 - l2*x2 - hx",
+  "-y1 - 3*z1 + 3*x3 - y3 + 2*y4 - l2*y2 - hy",
+  "-3*y1 - z1 + 2*z3 + 3*x4 - z4 - l2*z2 - hz",
+  "-x1 - 3*z1 - x2 + 3*y2 + 2*x4 - l3*x3 - hx",
+  "2*y1 + 3*x2 - y2 - y4 + 3*z4 - l3*y3 - hy",
+  "-3*x1 - z1 + 2*z2 + 3*y4 - z4 - l3*z3 - hz",
+  "-x1 - 3*y1 - x2 + 3*z2 + 2*x3 - l4*x4 - hx",
+  "-3*x1 - y1 + 2*y2 - y3 + 3*z3 - l4*y4 - hy",
+  "2*z1 + 3*x2 - z2 + 3*y3 - z3 - l4*z4 - hz",
+  "x1^2 + y1^2 + z1^2 - 1",
+  "x2^2 + y2^2 + z2^2 - 1",
+  "x3^2 + y3^2 + z3^2 - 1",
+  "x4^2 + y4^2 + z4^2 - 1",
+]
+example_parameters = ["0.73", "-1.17", "0.51"]
+
+[source]
+citation = "Schonke, Schneider, Rehberg (2014), Infinite Geometric Frustration in a Cubic Dipole Cluster, arXiv:1408.4412, Eq. (1), Table I & Supp. 2 Eqs. (2)-(3)"
+url = "https://arxiv.org/abs/1408.4412"
+
+[solutions]
+generic_nonsingular = 728
+count_source = "Exact generic root count 728 (MV = 976, 90x Bezout drop vs 65,536); verified by HC.jl polyhedral homotopy (0 fail) and monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=728, 8 threads) in HC.jl 2.22.4 (0.019s: reg=728, cert=728, real_cert=68, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.028s, 1.50x HC: reg=728, cert=728/728 [dist=728, real=68], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16x16 tetrahedral 4-dipole equilibrium system (90x Bezout drop): Wndr.jl certifies all 728/728 equilibria (68 real, 0 fail) in 0.028s (1.50x HC)."
+hc_version = "2.22.4"
+date = "2026-12-09"

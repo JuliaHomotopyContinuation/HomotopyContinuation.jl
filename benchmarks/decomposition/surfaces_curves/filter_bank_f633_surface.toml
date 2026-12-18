@@ -1,0 +1,55 @@
+name = "filter_bank_f633_surface"
+category = "surfaces_curves"
+description = "Filter bank F633 system of 6 bilinear quadrics in C^8: complete intersection defining a smooth irreducible algebraic surface of degree 32."
+tags = ["reduced", "surface", "smooth", "complete-intersection", "bilinear", "signal-processing"]
+
+ambient_space = "affine"
+variables = ["u3", "u4", "u5", "u6", "U3", "U4", "U5", "U6"]
+parameters = []
+equations = [
+    "8*(u3*U4 + u3*U5 + u4*U5 + u3*U6 + u4*U6 + u5*U6) + 4*(u3 + u4 + u5 + u6) + 13",
+    "8*(U3*u4 + U3*u5 + U4*u5 + U3*u6 + U4*u6 + U5*u6) + 4*(U3 + U4 + U5 + U6) + 13",
+    "u3*U3 - 1",
+    "u4*U4 - 1",
+    "u5*U5 - 1",
+    "u6*U6 - 1",
+]
+
+[structure]
+n_vars = 8
+n_eqs = 6
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 32 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 32
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible surface of degree 32 in C^8 (no singular points)"
+
+[geometry]
+singular_locus = "empty"
+
+[source]
+citation = "J. D. Hauenstein, Numerically computing real points on algebraic sets, Acta Appl. Math. 125 (2013), arXiv:1105.6266, Section 3.2"
+url = "https://arxiv.org/abs/1105.6266"
+original_solver = "Bertini"
+section = "Section 3.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 7.65
+notes = "Exact match: 1 smooth irreducible surface of degree 32 in C^8."

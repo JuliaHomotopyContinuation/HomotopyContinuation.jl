@@ -1,0 +1,39 @@
+name = "compliant_4bar_taylor_poly"
+tier = "A"
+description = "Degree-5/4 Taylor polynomial system G_p approximating the Su-McCarthy compliant four-bar linkage from Hauenstein-Liddell (arXiv:1109.4547 Section 4.2, pp. 15-16). 11 equations in 5 kinematic/force variables (alpha, th1, th2, nu1, nu2) and 6 Taylor trig variables (y1..y6) with 9 physical linkage parameters. Linear-product regeneration in Bertini tracks 356 paths to find 120 finite nonsingular solutions (236 diverging/singular), which serve as start points for the compliant linkage homotopy (where Pythagorean reformulation G' blows up gamma/alpha by 1000x and fails alphaCertified)."
+tags = ["kinematics", "robotics", "compliant-mechanism", "diverging-paths", "high-precision", "paper-extracted", "arxiv:1109.4547"]
+variables = ["alpha", "th1", "th2", "nu1", "nu2", "y1", "y2", "y3", "y4", "y5", "y6"]
+parameters = ["wdx", "g2x", "r1", "r2", "k1", "k2", "alpha0", "th10", "th20"]
+equations = [
+  "wdx*y2 + r1*y4 - g2x - r2*y6",
+  "wdx*y1 + r1*y3 - r2*y5",
+  "wdx*y2*nu1 + r1*y4 - r2*y6*nu2",
+  "wdx*y1*nu1 + r1*y3 - r2*y5*nu2",
+  "k1*(alpha - alpha0 - th1 + th10)*(nu1 - 1) + k2*(alpha - alpha0 - th2 + th20)*(nu1 - nu2)",
+  "120*y1 - 120*alpha + 20*alpha^3 - alpha^5",
+  "24*y2 - 24 + 12*alpha^2 - alpha^4",
+  "120*y3 - 120*th1 + 20*th1^3 - th1^5",
+  "24*y4 - 24 + 12*th1^2 - th1^4",
+  "120*y5 - 120*th2 + 20*th2^3 - th2^5",
+  "24*y6 - 24 + 12*th2^2 - th2^4",
+]
+target_parameters = ["225.264", "100.0", "250.0", "250.0", "29250.0", "5824.29", "-0.2169", "1.4486", "0.925"]
+
+[source]
+citation = "J. D. Hauenstein, V. Levandovskyy / A. Liddell, 'Certifying solutions to square systems of polynomial-exponential equations', arXiv:1109.4547 (2011), Section 4.2 (pp. 15-16); Su & McCarthy (2006) compliant 4-bar linkage."
+url = "https://arxiv.org/abs/1109.4547"
+file = "arXiv:1109.4547 Section 4.2 pp. 15-16"
+
+[solutions]
+generic_nonsingular = 120
+count_source = "arXiv:1109.4547 p. 16: 356 linear-product regeneration paths yield 120 finite nonsingular solutions of G_p = 0."
+target_endpoints = "120 isolated nonsingular complex solutions at the Su-McCarthy physical linkage parameters."
+expected_outcome = "All 120 finite nonsingular solutions recovered cleanly."
+
+[parametrization]
+kind = "explicit"
+description = "9 physical linkage geometry and spring stiffness parameters (wdx, g2x, r1, r2, k1, k2, alpha0, th10, th20)."
+
+[verification]
+status = "verified"
+method = "Exact G(B1), G(B2) verified against Table 2/p. 15 approximations. Live HC.jl 2.22.4 (generic polyhedral: 200 paths -> 120 nonsing + 80 inf, 0 failed; p0->target in 1.05s: 120/120 nonsing, 18 real, 0 failed, matching arXiv:1109.4547). Live Wndr.jl (p0->target, 120 paths, 0.033s): 120/120 regular, 120/120 certified distinct (18 real), 0 failed."

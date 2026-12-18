@@ -1,0 +1,62 @@
+name = "hilbert_scheme_gr26_p14"
+category = "high_dim_varieties"
+description = "Grassmannian Gr(2, 6) in P^14 cut out by its 15 Plucker quadrics I_8: smooth prime overdetermined 8-fold of degree 14 (easier baseline for hilbert_scheme_y5_p14 and hilbert_scheme_hilb2_p2)."
+tags = ["medium", "reduced", "high-dim", "projective", "grassmannian", "plucker", "overdetermined", "smooth", "homogeneous"]
+
+ambient_space = "projective"
+variables = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
+parameters = []
+equations = [
+    "a*j - b*g + c*f",
+    "a*k - b*h + d*f",
+    "a*l - b*i + e*f",
+    "a*m - c*h + d*g",
+    "a*n - c*i + e*g",
+    "a*o - d*i + e*h",
+    "b*m - c*k + d*j",
+    "b*n - c*l + e*j",
+    "b*o - d*l + e*k",
+    "c*o - d*n + e*m",
+    "f*m - g*k + h*j",
+    "f*n - g*l + i*j",
+    "f*o - h*l + i*k",
+    "g*o - h*n + i*m",
+    "j*o - k*n + l*m",
+]
+
+[structure]
+n_vars = 15
+n_eqs = 15
+is_square = true
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 8
+min_dim = 8
+degree_convention = "projective"
+degrees_by_dim = { "8" = 14 }
+components_by_dim = { "8" = 1 }
+
+[[components]]
+dim = 8
+degree = 14
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible Grassmannian Gr(2, 6) in P^14 (proj dim 8, deg 14)"
+
+[source]
+citation = "J. D. Hauenstein, L. Manivel, B. Szendroi, On the Equations Defining Some Hilbert Schemes, Exp. Math. (2021), arXiv:2103.16363, Proposition 1.2 & Appendix"
+url = "https://arxiv.org/abs/2103.16363"
+original_solver = "Bertini/Macaulay2"
+section = "Proposition 1.2 & Appendix (I_8)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 27.51
+notes = "Exact match on 15 Plucker quadrics in P^14: proj dim 8 [14]."

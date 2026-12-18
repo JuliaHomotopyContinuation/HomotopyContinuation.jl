@@ -1,0 +1,59 @@
+name = "structured_lowrank_dual_n5"
+tier = "B"
+description = "Weighted rank-1 (equivalently dual corank-1) 5x5 matrix Euclidean Distance approximation gradient system (Ottaviani, Spaenlehauer, Sturmfels 2013, Eq. (2.3) & Table 2.1). Nine cubic equations in factor variables (t_1..t_5, z_1..z_4) with 50 parameters (data matrix U and entrywise weights Lambda). Achieves the exact generic ED degree 2,205 with zero spurious solutions (FGb over Q already times out >1 day on the primal n=4 problem with 284 solutions)."
+tags = [
+  "optimization", "low-rank-approximation", "euclidean-distance", "cubic",
+  "parameter-homotopy", "paper-extracted", "arxiv:1311.2376",
+]
+variables = [
+  "t1", "t2", "t3", "t4", "t5", "z1", "z2", "z3",
+  "z4",
+]
+parameters = [
+  "u11", "u21", "u31", "u41", "u51", "u12", "u22", "u32",
+  "u42", "u52", "u13", "u23", "u33", "u43", "u53", "u14",
+  "u24", "u34", "u44", "u54", "u15", "u25", "u35", "u45",
+  "u55", "lam11", "lam21", "lam31", "lam41", "lam51", "lam12", "lam22",
+  "lam32", "lam42", "lam52", "lam13", "lam23", "lam33", "lam43", "lam53",
+  "lam14", "lam24", "lam34", "lam44", "lam54", "lam15", "lam25", "lam35",
+  "lam45", "lam55",
+]
+equations = [
+  "lam11*(t1 - u11) + lam12*(t1*z1 - u12)*z1 + lam13*(t1*z2 - u13)*z2 + lam14*(t1*z3 - u14)*z3 + lam15*(t1*z4 - u15)*z4",
+  "lam21*(t2 - u21) + lam22*(t2*z1 - u22)*z1 + lam23*(t2*z2 - u23)*z2 + lam24*(t2*z3 - u24)*z3 + lam25*(t2*z4 - u25)*z4",
+  "lam31*(t3 - u31) + lam32*(t3*z1 - u32)*z1 + lam33*(t3*z2 - u33)*z2 + lam34*(t3*z3 - u34)*z3 + lam35*(t3*z4 - u35)*z4",
+  "lam41*(t4 - u41) + lam42*(t4*z1 - u42)*z1 + lam43*(t4*z2 - u43)*z2 + lam44*(t4*z3 - u44)*z3 + lam45*(t4*z4 - u45)*z4",
+  "lam51*(t5 - u51) + lam52*(t5*z1 - u52)*z1 + lam53*(t5*z2 - u53)*z2 + lam54*(t5*z3 - u54)*z3 + lam55*(t5*z4 - u55)*z4",
+  "lam12*(t1*z1 - u12)*t1 + lam22*(t2*z1 - u22)*t2 + lam32*(t3*z1 - u32)*t3 + lam42*(t4*z1 - u42)*t4 + lam52*(t5*z1 - u52)*t5",
+  "lam13*(t1*z2 - u13)*t1 + lam23*(t2*z2 - u23)*t2 + lam33*(t3*z2 - u33)*t3 + lam43*(t4*z2 - u43)*t4 + lam53*(t5*z2 - u53)*t5",
+  "lam14*(t1*z3 - u14)*t1 + lam24*(t2*z3 - u24)*t2 + lam34*(t3*z3 - u34)*t3 + lam44*(t4*z3 - u44)*t4 + lam54*(t5*z3 - u54)*t5",
+  "lam15*(t1*z4 - u15)*t1 + lam25*(t2*z4 - u25)*t2 + lam35*(t3*z4 - u35)*t3 + lam45*(t4*z4 - u45)*t4 + lam55*(t5*z4 - u55)*t5",
+]
+example_parameters = [
+  "-4.528", "3.743", "-1.339", "-0.376", "-1.442", "0.182",
+  "-1.046", "-3.734", "2.484", "0.782", "-2.728", "0.969",
+  "2.144", "-3.95", "1.718", "4.054", "-0.82", "-0.457",
+  "0.8", "4.167", "0.981", "2.205", "2.357", "-2.104",
+  "0.111", "2.856", "1.934", "5.062", "3.402", "1.657",
+  "3.843", "2.087", "5.377", "2.317", "3.823", "1.226",
+  "3.212", "5.133", "4.982", "2.885", "4.275", "2.821",
+  "4.497", "3.383", "1.848", "5.647", "3.957", "2.79",
+  "5.135", "3.223",
+]
+
+[source]
+citation = "Ottaviani, Spaenlehauer, Sturmfels (2013), Exact Solutions in Structured Low-Rank Approximation, arXiv:1311.2376, Eq. (2.3) & Table 2.1"
+url = "https://arxiv.org/abs/1311.2376"
+
+[solutions]
+generic_nonsingular = 2205
+count_source = "Exact generic weighted ED degree 2,205 for 5x5 rank-1 matrices (Ottaviani et al. 2013, Table 2.1); verified by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=2205, 8 threads) in HC.jl 2.22.4 (0.163s: reg=2205, cert=2205, real_cert=5, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.048s, 0.29x HC: reg=2205, cert=2205/2205 [dist=2205, real=5], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.4x faster than HC.jl on 2,205 cubic paths (all 2,205/2,205 distinct certified)."
+hc_version = "2.22.4"
+date = "2026-12-09"

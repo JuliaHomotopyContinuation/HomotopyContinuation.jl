@@ -1,0 +1,44 @@
+name = "hidden_tropism_mult256_n10"
+tier = "C"
+description = "10-variable hidden-tropism singular collapse benchmark (Bliss & Verschelde 2016, Eqs. (7) & (21)). For generic slice c != 0, the system has exactly 2^{n-2} = 256 regular isolated solutions; tracking c -> 0 collapses ALL 256 paths simultaneously onto the single isolated singular root (0,...,0) of exact multiplicity 256 and corank 8, with hidden Puiseux tropism v = (2,1,...,1) (x_2..x_10 ~ sqrt(c)) and exploding Jacobian condition number requiring double-double/quad-double arithmetic in PHCpack/QDlib (Gfan took 970s at n=7; Macaulay2 took 1,131s at n=12)."
+tags = [
+  "singular", "high-multiplicity", "corank-8", "multiplicity-256",
+  "hidden-tropism", "puiseux", "quad-double", "parameter-homotopy",
+  "paper-extracted", "arxiv:1606.05563",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "x9", "x10",
+]
+parameters = ["c"]
+equations = [
+  "x1^2 - x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x2^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x3^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x4^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x5^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x6^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x7^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x8^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x9^2 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10",
+  "x1 - c",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "Bliss, Verschelde (2016), Computing all Space Curve Solutions of Polynomial Systems by Polyhedral Methods, arXiv:1606.05563, Eqs. (7) & (21)"
+url = "https://arxiv.org/abs/1606.05563"
+
+[solutions]
+generic_nonsingular = 256
+count_source = "Exact generic count 2^{n-2} = 256 (Bliss & Verschelde 2016, Sec. 6); verified by HC.jl."
+target_endpoints = "1 isolated singular point (0,...,0) of corank 8 and exact multiplicity 256 (all 256 paths collapse simultaneously)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=256, 8 threads) in HC.jl 2.22.4 (0.005s: reg=0, cert=0, real_cert=0, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc (0.060s, 13.15x HC: reg=0, cert=0/0 [dist=0, real=0], sing=256 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact corank-8 mult-256 total collapse [256=>1] (consistent=true, isolated=true, ||x||=5.3e-31, 0 fail); PERF ISSUE: Wndr.jl 13.1x slower (0.061s vs 0.005s, 112 MB alloc) because check_regular unconditionally invokes 512-bit arb_certify! on all 256 m=2 singular paths (63.5% of endgame time)."
+hc_version = "2.22.4"
+date = "2026-12-09"

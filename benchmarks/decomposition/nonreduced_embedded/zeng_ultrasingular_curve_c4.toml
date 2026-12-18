@@ -1,0 +1,70 @@
+name = "zeng_ultrasingular_curve_c4"
+category = "nonreduced_embedded"
+description = "Zeng's ultrasingular curve system in C^4 (underlying 3x3 cubic system in (x1, x2, u=x3*x4) with 15 regular + 3 mult-4 singular roots): pure dimension 1 with 20 irreducible curves (scheme degree 54 = 2*27): 15 reduced degree-2 hyperbolas, Zeng's target ultrasingular mult-4 hyperbola {(0,0,s,1/s)}, and 4 ultrasingular mult-4 lines ({x1=1,x2=0,x3/x4=0} and {x1=0,x2=1,x3/x4=0})."
+tags = ["nonreduced", "ultrasingular", "curve", "deflation", "zero-smooth-points"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = []
+equations = [
+    "x1^3 + x2^2 + x3^2*x4^2 - 1",
+    "x1^2 + x2^3 + x3^2*x4^2 - 1",
+    "x1^2 + x2^2 + x3^3*x4^3 - 1",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 3
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = false
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 36 }
+components_by_dim = { "1" = 20 }
+scheme_degrees_by_dim = { "1" = 54 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 15
+multiplicity = 1
+reduced = true
+embedded = false
+description = "15 reduced degree-2 hyperbolas from the 15 nonsingular roots (with u = x3*x4 != 0)"
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 4
+reduced = false
+embedded = false
+deflation_order = 1
+description = "Zeng's ultrasingular hyperbola {x1 = 0, x2 = 0, x3*x4 = 1} (mult 4, Jacobian rank 1 everywhere, nullity 3 > dim 1)"
+
+[[components]]
+dim = 1
+degree = 1
+count = 4
+multiplicity = 4
+reduced = false
+embedded = false
+deflation_order = 1
+description = "4 ultrasingular mult-4 lines from (x1,x2,u) = (1,0,0) and (0,1,0) splitting x3*x4 = 0"
+
+[source]
+citation = "Z. Zeng, A Newton's Iteration Converges Quadratically to Nonisolated Solutions Too, Math. Comp. (2024), arXiv:2101.09180, Example 9.2"
+url = "https://arxiv.org/abs/2101.09180"
+original_solver = "NAClab"
+section = "Section 9, Example 9.2"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + exact 27-root reduced (x1,x2,u) solve + Jacobian SVD rank check"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 3.83
+notes = "Reduced-only HC.jl nid recovers all 15 reduced hyperbolas [15x2] and drops all 5 mult-4 ultrasingular curves (including Zeng's target {(0,0,s,1/s)} where svd(J)=[6.26, 4.0e-16, 2.4e-16])."

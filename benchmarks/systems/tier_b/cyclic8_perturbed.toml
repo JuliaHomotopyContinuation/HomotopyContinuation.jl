@@ -1,0 +1,34 @@
+name = "cyclic8_perturbed"
+tier = "B"
+description = "Newton-polytope-preserving 1-parameter deformation of Cyclic 8-roots (fills the cyclic4/5/7/9/10 suite gap): smooth generic fiber has exact 2,496 finite roots (out of BKK mixed volume 2,560, 112 real at t=0.37), degenerating at t=0 to Cyclic 8 (1,152 isolated + degree-144 1D space curve)."
+tags = ["cyclic_n", "benchmark_classic", "high_root_count", "sparse_polynomial"]
+variables = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]
+parameters = ["t"]
+equations = [
+  "(1 + t)*x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7",
+  "(1 + 2*t)*x0*x1 + x1*x2 + x2*x3 + x3*x4 + x4*x5 + x5*x6 + x6*x7 + x7*x0",
+  "(1 + 3*t)*x0*x1*x2 + x1*x2*x3 + x2*x3*x4 + x3*x4*x5 + x4*x5*x6 + x5*x6*x7 + x6*x7*x0 + x7*x0*x1",
+  "(1 + 4*t)*x0*x1*x2*x3 + x1*x2*x3*x4 + x2*x3*x4*x5 + x3*x4*x5*x6 + x4*x5*x6*x7 + x5*x6*x7*x0 + x6*x7*x0*x1 + x7*x0*x1*x2",
+  "(1 + 5*t)*x0*x1*x2*x3*x4 + x1*x2*x3*x4*x5 + x2*x3*x4*x5*x6 + x3*x4*x5*x6*x7 + x4*x5*x6*x7*x0 + x5*x6*x7*x0*x1 + x6*x7*x0*x1*x2 + x7*x0*x1*x2*x3",
+  "(1 + 6*t)*x0*x1*x2*x3*x4*x5 + x1*x2*x3*x4*x5*x6 + x2*x3*x4*x5*x6*x7 + x3*x4*x5*x6*x7*x0 + x4*x5*x6*x7*x0*x1 + x5*x6*x7*x0*x1*x2 + x6*x7*x0*x1*x2*x3 + x7*x0*x1*x2*x3*x4",
+  "(1 + 7*t)*x0*x1*x2*x3*x4*x5*x6 + x1*x2*x3*x4*x5*x6*x7 + x2*x3*x4*x5*x6*x7*x0 + x3*x4*x5*x6*x7*x0*x1 + x4*x5*x6*x7*x0*x1*x2 + x5*x6*x7*x0*x1*x2*x3 + x6*x7*x0*x1*x2*x3*x4 + x7*x0*x1*x2*x3*x4*x5",
+  "x0*x1*x2*x3*x4*x5*x6*x7 - 1",
+]
+example_parameters = ["0.37"]
+
+[source]
+citation = "D. Adrovic, J. Verschelde, Polyhedral Methods for Space Curves Exploiting Symmetry Applied to the Cyclic n-roots Problem, arXiv:1109.0241v3 (2013), Sec. 4.1 Table 1 & Sec. 5.2 Eqs. (25)-(31)."
+url = "https://arxiv.org/abs/1109.0241"
+
+[solutions]
+generic_nonsingular = 2496
+count_source = "Exact polyhedral solve on Newton-polytope-preserving 1-parameter family: 2,496 finite nonsingular roots (out of BKK MV 2,560, 64 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=2496, 8 threads) in HC.jl 2.22.4 (0.018s: reg=2496, cert=2496, real_cert=112, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.021s, 1.19x HC: reg=2496, cert=2496/2496 [dist=2496, real=112], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Perturbed cyclic-8 (t=0.37, filling the cyclic-4/5/7/9/10 gap): Wndr.jl certifies all 2,496/2,496 roots (112 real, 0 fail) in 0.021s (1.19x HC)."
+hc_version = "2.22.4"
+date = "2026-12-09"

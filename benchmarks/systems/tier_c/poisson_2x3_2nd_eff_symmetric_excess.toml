@@ -1,0 +1,33 @@
+name = "poisson_2x3_2nd_eff_symmetric_excess"
+tier = "C"
+description = "Degree-reduced 2nd-order efficient estimating equations for the 2x3 Poisson log-marginal model; symmetric integer table x=(1,1,1,1,1,1) spawns a common (eta4-eta6) factor yielding a 2D excess surface + infinity drops + 2 regular roots."
+tags = ["positive_dimensional", "statistics", "excess_surface", "infinity_drop", "batch15"]
+variables = ["eta1", "eta2", "eta3", "eta4", "eta5", "eta6"]
+parameters = ["x1", "x2", "x3", "x4", "x5", "x6"]
+equations = [
+  "-3*x1*x2*x4^2*x6*eta2 + 6*x1*x2*x4^2*x6*eta6 + x1*x2*x4^2*eta2*eta6 - 2*x1*x2*x4^2*eta6^2 + 3*x1*x2*x4*x6^2*eta2 - 6*x1*x2*x4*x6^2*eta4 + 2*x1*x2*x4*x6*eta2*eta4 - 2*x1*x2*x4*x6*eta2*eta6 - x1*x2*x6^2*eta2*eta4 + 2*x1*x2*x6^2*eta4^2 + 3*x1*x3*x4*x5^2*eta6 - 2*x1*x3*x4*x5*eta5*eta6 - 3*x1*x3*x5^2*x6*eta4 + 2*x1*x3*x5*x6*eta4*eta5 + x1*x4^2*x6*eta2^2 - 2*x1*x4^2*x6*eta2*eta6 - x1*x4*x5^2*eta3*eta6 - x1*x4*x6^2*eta2^2 + 2*x1*x4*x6^2*eta2*eta4 + x1*x5^2*x6*eta3*eta4 + 3*x2^2*x4^2*x6*eta1 - x2^2*x4^2*eta1*eta6 - 3*x2^2*x4*x6^2*eta1 - 2*x2^2*x4*x6*eta1*eta4 + 2*x2^2*x4*x6*eta1*eta6 + x2^2*x6^2*eta1*eta4 - x2*x4^2*x6*eta1*eta2 - 2*x2*x4^2*x6*eta1*eta6 + x2*x4*x6^2*eta1*eta2 + 2*x2*x4*x6^2*eta1*eta4 - x3*x4*x5^2*eta1*eta6 + x3*x5^2*x6*eta1*eta4",
+  "3*x1*x3*x4*x5^2*eta6 - 2*x1*x3*x4*x5*eta5*eta6 - 3*x1*x3*x5^2*x6*eta4 + 2*x1*x3*x5*x6*eta4*eta5 - x1*x4*x5^2*eta3*eta6 + x1*x5^2*x6*eta3*eta4 + 3*x2^2*x4^2*x6*eta3 - x2^2*x4^2*eta3*eta6 - 3*x2^2*x4*x6^2*eta3 - 2*x2^2*x4*x6*eta3*eta4 + 2*x2^2*x4*x6*eta3*eta6 + x2^2*x6^2*eta3*eta4 - 3*x2*x3*x4^2*x6*eta2 + 6*x2*x3*x4^2*x6*eta6 + x2*x3*x4^2*eta2*eta6 - 2*x2*x3*x4^2*eta6^2 + 3*x2*x3*x4*x6^2*eta2 - 6*x2*x3*x4*x6^2*eta4 + 2*x2*x3*x4*x6*eta2*eta4 - 2*x2*x3*x4*x6*eta2*eta6 - x2*x3*x6^2*eta2*eta4 + 2*x2*x3*x6^2*eta4^2 - x2*x4^2*x6*eta2*eta3 - 2*x2*x4^2*x6*eta3*eta6 + x2*x4*x6^2*eta2*eta3 + 2*x2*x4*x6^2*eta3*eta4 + x3*x4^2*x6*eta2^2 - 2*x3*x4^2*x6*eta2*eta6 - x3*x4*x5^2*eta1*eta6 - x3*x4*x6^2*eta2^2 + 2*x3*x4*x6^2*eta2*eta4 + x3*x5^2*x6*eta1*eta4",
+  "6*x1*x3*x4*x5^2*eta6 - 4*x1*x3*x4*x5*eta5*eta6 - 6*x1*x3*x5^2*x6*eta4 + 4*x1*x3*x5*x6*eta4*eta5 - 2*x1*x4*x5^2*eta3*eta6 + 2*x1*x5^2*x6*eta3*eta4 + 3*x2^2*x4^2*x6*eta5 - x2^2*x4^2*eta5*eta6 - 3*x2^2*x4*x5*x6*eta4 + 3*x2^2*x4*x5*x6*eta6 + x2^2*x4*x5*eta4*eta6 - x2^2*x4*x5*eta6^2 - 3*x2^2*x4*x6^2*eta5 - x2^2*x4*x6*eta4*eta5 + x2^2*x4*x6*eta5*eta6 + x2^2*x5*x6*eta4^2 - x2^2*x5*x6*eta4*eta6 + x2^2*x6^2*eta4*eta5 - 2*x2*x4^2*x6*eta2*eta5 + 2*x2*x4*x5*x6*eta2*eta4 - 2*x2*x4*x5*x6*eta2*eta6 + 2*x2*x4*x6^2*eta2*eta5 - 2*x3*x4*x5^2*eta1*eta6 + 2*x3*x5^2*x6*eta1*eta4",
+  "eta1*eta3*eta5^2 - eta2^2*eta4*eta6",
+  "eta1 + eta2 + eta3 - eta4 - eta5 - eta6",
+  "-eta1 - eta2 - eta3 - eta4 - eta5 - eta6 + 1",
+]
+target_parameters = ["1", "1", "1", "1", "1", "1"]
+
+[source]
+citation = "Satoshi Kobayashi and Henry P. Wynn, Computational algebraic methods in efficient estimation, arXiv:1310.6515 (2013/2014), Sec. 5.2 and Sec. 6 Table 1."
+url = "https://arxiv.org/abs/1310.6515"
+
+[solutions]
+generic_nonsingular = 28
+count_source = "Exact 28 verified by HC.jl polyhedral solve (vs total Bezout 32)."
+target_endpoints = "At [1,1,1,1,1,1]: 2 isolated regular roots + 13 paths on 2D excess surface {eta4=eta6} (rank 4/6) + 13 infinity drops (HC.jl fails 6/28)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=28) in HC.jl 2.22.4 (warm t=0.0110s, reg=2, real=5, sing=9, inf=12, fail=5) and Wndr.jl (warm t=0.1238s, reg=2, cert=2/2, real=0, sing=14[cl=10,iso=0,non=10,unk=0,inc=0], inf=12, fail=0, max|F|=6.16e-15). 6x6 degree-4 Poisson 2x3 efficient estimating equations at symmetric table x=1 (HC.jl fails 5/28): Wndr.jl certifies both 2/2 regular roots, classifies all 14 paths (10 clusters) on the 2D excess surface {eta4=eta6} as isolated=false (non=10/10), and detects all 12 infinities (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

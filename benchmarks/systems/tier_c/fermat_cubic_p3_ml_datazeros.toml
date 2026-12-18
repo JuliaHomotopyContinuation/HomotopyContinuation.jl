@@ -1,0 +1,35 @@
+name = "fermat_cubic_p3_ml_datazeros"
+tier = "C"
+description = "Maximum-likelihood score equations on the Fermat cubic surface p0^3 + p1^3 + p2^3 + p3^3 = 0 in P^3 with exact data zeros u0 = u1 = 0. Combines 12 interior regular roots, 14 single removable 0/0 poles (7 on p0=0, 7 on p1=0), 2 simultaneous double 0/0 poles (p0=p1=0), and 2 paths diverging to infinity with fractional Puiseux asymptotic t^(-1/2)."
+tags = [
+  "algebraic_statistics", "ml_degree", "rational", "rational_pole", "at_infinity",
+  "small",
+]
+variables = ["p0", "p1", "p2", "p3", "lam"]
+parameters = ["u0", "u1", "u2", "u3"]
+equations = [
+  "u0/p0 - (u0 + u1 + u2 + u3) - 3*lam*p0^2",
+  "u1/p1 - (u0 + u1 + u2 + u3) - 3*lam*p1^2",
+  "u2/p2 - (u0 + u1 + u2 + u3) - 3*lam*p2^2",
+  "u3/p3 - (u0 + u1 + u2 + u3) - 3*lam*p3^2",
+  "p0^3 + p1^3 + p2^3 + p3^3",
+]
+target_parameters = ["0", "0", "1", "2"]
+
+[source]
+citation = "T. Kahle, K. Kubjas, M. Kummer, and Z. Rosen, Maximum Likelihood Geometry in the Presence of Data Zeros, arXiv:1310.4197 (2013), Ex. 15 & Rem. 16"
+url = "https://arxiv.org/abs/1310.4197"
+
+[solutions]
+generic_nonsingular = 30
+count_source = "Exact ML degree 30 of the Fermat cubic in P^3 (Ex. 15 & Rem. 16, verified by monodromy)"
+target_endpoints = "12 regular interior + 14 single 0/0 poles + 2 double 0/0 poles + 2 Puiseux t^(-1/2) infinity (30 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=30, 8 threads) in HC.jl 2.22.4 (0.002s: reg=12, cert=12, real_cert=0, sing=0, inf=2, fail=16) and Wndr.jl e54dc52+dirty (0.003s, 1.27x HC: reg=12, cert=12/12 [dist=12, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=18, fail=0, conf=0, uns=0). Clean rational-pole win over HC.jl 2.22.4 (which fails all 16/16 0/0 pole paths): Wndr.jl certifies all 12/12 interior regular roots and cleanly rejects all 16 single/double removable 0/0 poles (:rational_pole) + 2 Puiseux t^(-1/2) infinity paths (inf=18, 0 fail) in 0.003s."
+hc_version = "2.22.4"
+date = "2026-12-10"

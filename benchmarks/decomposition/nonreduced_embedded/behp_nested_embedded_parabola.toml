@@ -1,0 +1,68 @@
+name = "behp_nested_embedded_parabola"
+category = "nonreduced_embedded"
+description = "Bates-Eklund-Hauenstein-Peterson / Chen benchmark in C^3: reduced quadric surface x*y - z = 0 (dim 2, deg 2), isolated point (2/11, 10/11, 12/11), and an embedded multiplicity-2 parabola {x = y, x*y = z} lying inside the smooth surface."
+tags = ["mixed-dim", "embedded", "surface", "parabola", "distinguished-component"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "(x*y - z)*(x - y)*(x + y - z)",
+    "(x*y - z)*(x*y - z + (x - y)*(x + 2*y - 3*z))",
+    "(x*y - z)*(x*y - z + (x - y)*(2*x - 3*y + z))",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = true
+max_dim = 2
+min_dim = 0
+degrees_by_dim = { "2" = 2, "0" = 1 }
+components_by_dim = { "2" = 1, "0" = 1 }
+
+[[components]]
+dim = 2
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Reduced quadric surface x*y - z = 0"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated reduced point (2/11, 10/11, 12/11)"
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 2
+reduced = false
+embedded = true
+embedded_in = "Quadric surface V(x*y - z)"
+description = "Distinguished embedded parabola {x = y, x*y = z} inside V(x*y - z)"
+
+[source]
+citation = "T. Chen, A stratified polyhedral homotopy method for sampling positive-dimensional zero sets of polynomial systems, arXiv:2304.08598 (2025), Section 6.5"
+url = "https://arxiv.org/abs/2304.08598"
+original_solver = "libDH"
+section = "Section 6.5"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 31.98
+notes = "nid recovers isolated reduced components dim 2 [2] and dim 0 [1]; ignores embedded mult-2 parabola inside the smooth quadric surface."

@@ -1,0 +1,30 @@
+name = "zeng_empirical_singular_ex1"
+tier = "C"
+description = "Empirical 5-digit rounded 3-variable system of degree up to 8 from Zeng (arXiv:2102.09496 Example 1, pp. 9-10), obtained by rounding a rescaled Sommese-Wampler positive-dimensional benchmark whose exact zero set contains the ellipsoid 2x^2 + 3y^2 + z^2 = 1, a twisted cubic, and lines. Rounding coefficients to 5 digits shatters the 1D and 2D varieties into ill-conditioned nearly singular isolated roots: Maple timed out after hours, NAClab psolve returned varying counts (35-43), and Bertini returned 36 regular solutions in hardware FP64 vs 77 in adaptive multiprecision."
+tags = ["empirical-data", "near-positive-dimensional", "ill-conditioned", "multiprecision", "bertini", "paper-extracted", "arxiv:2102.09496"]
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+  "4.899*x^3*y - 5.6568*x^5 - 8.4852*x^3*y^2 - 2.8284*x^3*z^2 + 4*x^4 + 6*x^2*y^2 + 2*x^2*z^2 + 7.3485*x*y^3 - 2*x^2 + 2.4495*x*y*z^2 + 2.8284*x^3 - 3.4642*x^2*y - 5.1963*y^3 - 1.7321*y*z^2 - 2.4495*x*y + 1.7321*y",
+  "8.4852*x^3*y^2 - 9.798*x^5*y - 14.697*x^3*y^3 - 4.899*x^3*y*z^2 + 5.6568*x^5 + 2.8284*x^3*z^2 + 4.899*x^3*y + 3.4642*x^2*y*z + 5.1963*y^3*z + 1.7321*y*z^3 - 2.8284*x^3 - 2*x^2*z - z^3 - 1.7321*y*z + z - 3*y^2*z",
+  "5.6568*x^5*z^3 - 5.6568*x^5*z + 5.1963*y^3*z^2 + 1.7321*y*z^4 + 16.97*x^5*y^2*z + 3.4642*x^2*y*z^2 + 5.6568*x^5 + 2*x^2*z^2 - 11.314*x^7 - 4*x^4*z^2 - 2*x^2*z^4 + 2*x^2*z^3 + 11.314*x^7*z - 5.6568*x^5*z^2 - 16.97*x^5*y^2 - 1.7321*y*z^2 - 14.697*x^3*y^3*z - 4.899*x^3*y*z^3 + 4.899*x^3*y*z - 9.798*x^5*y*z - 6*x^2*y^2*z^2 + 6*x^2*y^2*z - 2*x^2*z - 4.899*x^3*y + 9.798*x^5*y + 14.697*x^3*y^3 - 5.1963*y^3*z - 1.7321*y*z^3 + 1.7321*y*z + 4.899*x^3*y*z^2 - 3.4642*x^2*y*z + 4*x^4*z",
+]
+
+[source]
+citation = "Z. Zeng, 'Singular algebraic equations with empirical data', arXiv:2102.09496 (2021), Example 1 (pp. 9-10)."
+url = "https://arxiv.org/abs/2102.09496"
+file = "arXiv:2102.09496 Section 7 Example 1 p. 9"
+
+[solutions]
+generic_nonsingular = 124
+count_source = "Live HC.jl 2.22.4 generic polyhedral (139 paths -> 124 nonsingular + 5 fixed coordinate-axis singular [5,3,3,2,2]). At target 5-digit empirical data (arXiv:2102.09496 p. 9), Bertini gave 36 FP64 vs 77 multiprecision regular solutions."
+target_endpoints = "Highly ill-conditioned shattered isolated roots approximating the underlying ellipsoid, twisted cubic, and lines (36 in Bertini FP64 vs 77 in Bertini multiprecision)."
+expected_outcome = "High recovery of the shattered ill-conditioned roots without path-tracking breakdown."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed 5-digit empirical polynomial system; coefficient-parameter family deforms the exact monomial support."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:2102.09496 p. 9 (verified residual 6.9309e-8 at Zeng's ellipsoid stationary point, matching printed 6.93e-8). Live HC.jl 2.22.4 (generic polyhedral: 139 paths -> 124 nonsing + 5 sing; direct target polyhedral: 90/139 FAILED; p0->target on 124 starts in 1.66s: 24 nonsing + 19 sing + 2 inf + 77 FAILED [55 max_extended_steps, 19 accuracy_limit, 3 step_size_too_small]). Live Wndr.jl (p0->target, 124 paths, 12.965s): 0 failed, 27/27 certified distinct regular (7 real) + 75 singular (50 consistent clusters, top mults [5x6, 2, 1...]) + 22 :at_infinity (ISSUE: 17/22 :at_infinity paths are false :at_infinity on finite roots with ||x|| in [0.73, 3.68], including start=39 [||x||=1.258, ||f||=7.14e-14, 10,126 steps] and start=56 [||x||=1.420, ||f||=1.34e-13, conf=success], burning 10k-20k endgame steps)."

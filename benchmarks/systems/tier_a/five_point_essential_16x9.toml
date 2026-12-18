@@ -1,0 +1,52 @@
+name = "five_point_essential_16x9"
+tier = "A"
+description = "Calibrated 5-point relative pose directly in Demazure essential-matrix coordinates E ∈ C^{3x3}: 10 parameter-free Demazure equations (det(E) = 0, 2 E E^T E - tr(E E^T) E = 0) + 5 epipolar correspondences q2_k^T E q1_k = 0 + 1 affine normalization chart c^T vec(E) = 1. Heavily overdetermined 16x9 system with 29 parameters and 10 generic complex essential matrices."
+tags = [
+  "overdetermined",
+  "vision",
+  "minimal-problem",
+  "relative-pose",
+  "parameter-homotopy",
+]
+square = false
+variables = [
+  "e11", "e21", "e31", "e12", "e22", "e32", "e13", "e23", "e33",
+]
+parameters = [
+  "u1_1", "v1_1", "u2_1", "v2_1", "u1_2", "v1_2", "u2_2", "v2_2", "u1_3",
+  "v1_3", "u2_3", "v2_3", "u1_4", "v1_4", "u2_4", "v2_4", "u1_5", "v1_5",
+  "u2_5", "v2_5", "c1", "c2", "c3", "c4", "c5", "c6", "c7",
+  "c8", "c9",
+]
+equations = [
+  "e11*(e22*e33 - e23*e32) - e12*(e21*e33 - e23*e31) + e13*(e21*e32 - e22*e31)",
+  "2*((e11*e11 + e12*e12 + e13*e13)*e11 + (e11*e21 + e12*e22 + e13*e23)*e21 + (e11*e31 + e12*e32 + e13*e33)*e31) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e11",
+  "2*((e11*e11 + e12*e12 + e13*e13)*e12 + (e11*e21 + e12*e22 + e13*e23)*e22 + (e11*e31 + e12*e32 + e13*e33)*e32) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e12",
+  "2*((e11*e11 + e12*e12 + e13*e13)*e13 + (e11*e21 + e12*e22 + e13*e23)*e23 + (e11*e31 + e12*e32 + e13*e33)*e33) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e13",
+  "2*((e21*e11 + e22*e12 + e23*e13)*e11 + (e21*e21 + e22*e22 + e23*e23)*e21 + (e21*e31 + e22*e32 + e23*e33)*e31) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e21",
+  "2*((e21*e11 + e22*e12 + e23*e13)*e12 + (e21*e21 + e22*e22 + e23*e23)*e22 + (e21*e31 + e22*e32 + e23*e33)*e32) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e22",
+  "2*((e21*e11 + e22*e12 + e23*e13)*e13 + (e21*e21 + e22*e22 + e23*e23)*e23 + (e21*e31 + e22*e32 + e23*e33)*e33) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e23",
+  "2*((e31*e11 + e32*e12 + e33*e13)*e11 + (e31*e21 + e32*e22 + e33*e23)*e21 + (e31*e31 + e32*e32 + e33*e33)*e31) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e31",
+  "2*((e31*e11 + e32*e12 + e33*e13)*e12 + (e31*e21 + e32*e22 + e33*e23)*e22 + (e31*e31 + e32*e32 + e33*e33)*e32) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e32",
+  "2*((e31*e11 + e32*e12 + e33*e13)*e13 + (e31*e21 + e32*e22 + e33*e23)*e23 + (e31*e31 + e32*e32 + e33*e33)*e33) - (e11^2 + e21^2 + e31^2 + e12^2 + e22^2 + e32^2 + e13^2 + e23^2 + e33^2)*e33",
+  "u2_1*e11*u1_1 + u2_1*e12*v1_1 + u2_1*e13 + v2_1*e21*u1_1 + v2_1*e22*v1_1 + v2_1*e23 + e31*u1_1 + e32*v1_1 + e33",
+  "u2_2*e11*u1_2 + u2_2*e12*v1_2 + u2_2*e13 + v2_2*e21*u1_2 + v2_2*e22*v1_2 + v2_2*e23 + e31*u1_2 + e32*v1_2 + e33",
+  "u2_3*e11*u1_3 + u2_3*e12*v1_3 + u2_3*e13 + v2_3*e21*u1_3 + v2_3*e22*v1_3 + v2_3*e23 + e31*u1_3 + e32*v1_3 + e33",
+  "u2_4*e11*u1_4 + u2_4*e12*v1_4 + u2_4*e13 + v2_4*e21*u1_4 + v2_4*e22*v1_4 + v2_4*e23 + e31*u1_4 + e32*v1_4 + e33",
+  "u2_5*e11*u1_5 + u2_5*e12*v1_5 + u2_5*e13 + v2_5*e21*u1_5 + v2_5*e22*v1_5 + v2_5*e23 + e31*u1_5 + e32*v1_5 + e33",
+  "c1*e11 + c2*e21 + c3*e31 + c4*e12 + c5*e22 + c6*e32 + c7*e13 + c8*e23 + c9*e33 - 1",
+]
+
+[source]
+citation = "M. Demazure, 'Sur deux problemes de reconstruction', INRIA Rapport 882 (1988); D. Nister, 'An efficient solution to the five-point relative pose problem', IEEE TPAMI 26(6), 2004."
+
+[solutions]
+generic_nonsingular = 10
+count_source = "Demazure (1988), Nister (2004): the essential variety in P^8 has dimension 5 and degree 10, so 5 generic epipolar equations + 1 affine chart cut out exactly 10 essential matrices."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Wndr.jl overdetermined monodromy_solve + Krawczyk certification + bilinear trace test verify_completeness: 10/10 certified roots."

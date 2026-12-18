@@ -1,0 +1,49 @@
+name = "ed_defect_rank2_3x3"
+tier = "C"
+description = "Euclidean distance degree defect on the singular hypersurface X_2 of rank<=2 3x3 matrices with top-left entry x_0 = 0 (Maxim, Rodriguez, Wang 2026, Ex. 4.1). Square 9x9 Lagrange multiplier system with weighted Euclidean distance weights w_1..w_8 and data u_1..u_8. Because X_2 is a hypersurface, Sing(C(X_2)) introduces zero extraneous finite solutions; moving from generic weights w to unit weights w = 1 drops 28 of 36 paths cleanly to infinity (77.8% ED defect: gEDdeg = 36 -> uEDdeg = 8, hitting X_2 cap Q and its 3-component degree-7 singular locus)."
+tags = [
+  "euclidean-distance", "ed-defect", "degree-drop", "divergent-paths",
+  "singular-variety", "parameter-homotopy", "paper-extracted", "arxiv:2605.13726",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "lam",
+]
+parameters = [
+  "w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8",
+  "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8",
+]
+equations = [
+  "-x1*x3*x8 + x1*x5*x6 + x2*x3*x7 - x2*x4*x6",
+  "lam*x3*x8 - lam*x5*x6 - u1*w1 + w1*x1",
+  "-lam*x3*x7 + lam*x4*x6 - u2*w2 + w2*x2",
+  "lam*x1*x8 - lam*x2*x7 - u3*w3 + w3*x3",
+  "lam*x2*x6 - u4*w4 + w4*x4",
+  "-lam*x1*x6 - u5*w5 + w5*x5",
+  "-lam*x1*x5 + lam*x2*x4 - u6*w6 + w6*x6",
+  "-lam*x2*x3 - u7*w7 + w7*x7",
+  "lam*x1*x3 - u8*w8 + w8*x8",
+]
+target_parameters = [
+  "1.0", "1.0", "1.0", "1.0", "1.0", "1.0",
+  "1.0", "1.0", "2.3", "-4.7", "-1.7", "4.3",
+  "4.3", "-3.7", "-3.7", "0.3",
+]
+
+[source]
+citation = "Maxim, Rodriguez, Wang (2026), Euclidean distance degree defect of singular projective varieties, arXiv:2605.13726, Ex. 4.1"
+url = "https://arxiv.org/abs/2605.13726"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact gEDdeg(X_2) = 36 -> uEDdeg(X_2) = 8 (defect 28) (Maxim, Rodriguez, Wang 2026, Ex. 4.1); verified by HC.jl."
+target_endpoints = "8 finite regular solutions (4 real) + 28 paths diverging to infinity (ED defect = 28)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.003s: reg=8, cert=8, real_cert=4, sing=0, inf=28, fail=0) and Wndr.jl b0fade6 (0.064s, 20.03x HC: reg=8, cert=8/8 [dist=8, real=4], sing=0 [clusters=0, incon=0], inf=28, fail=0, conf=0, uns=0). Exact 8/8 certified (4 real) + 28 at_infinity (ED defect 28); Wndr.jl 20x slower due to 9,936 endgame steps (~355/path) on diverging paths."
+hc_version = "2.22.4"
+date = "2026-12-09"

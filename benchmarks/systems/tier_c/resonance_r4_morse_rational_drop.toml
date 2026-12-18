@@ -1,0 +1,40 @@
+name = "resonance_r4_morse_rational_drop"
+tier = "C"
+description = "Logarithmic Morse critical points of the resonance hyperplane arrangement R_4 augmented by an exact-dyadic positive-definite quadric g(x). At exact integer target u1..u4 = 0, u5..u15 = 2, v = 11 (exact projective balance 2*v = sum u_S), generic 370 real roots split into 121 finite real roots, 128 coordinate-hyperplane 0/0 poles, and 121 paths diverging to infinity with O(1/|x|^2) residual decay (false-convergence trap)."
+tags = [
+  "hyperplane_arrangement", "morse_theory", "rational", "rational_pole", "at_infinity",
+  "medium",
+]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = [
+  "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8",
+  "u9", "u10", "u11", "u12", "u13", "u14", "u15", "v",
+]
+equations = [
+  "u1/x1 + u6/(x1 + x3) + u7/(x1 + x4) + u5/(x1 + x2) + u13/(x1 + x3 + x4) + u11/(x1 + x2 + x3) + u12/(x1 + x2 + x4) + u15/(x1 + x2 + x3 + x4) - v*(2*(-0.25 + x1) + 1.0*(0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4))/(1 + (-0.75 + x3)^2 + (-0.25 + x1)^2 + (0.125 + x4)^2 + (0.5 + x2)^2 + (0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4)^2)",
+  "u2/x2 + u5/(x1 + x2) + u8/(x2 + x3) + u9/(x2 + x4) + u11/(x1 + x2 + x3) + u12/(x1 + x2 + x4) + u14/(x2 + x3 + x4) + u15/(x1 + x2 + x3 + x4) - v*(2*(0.5 + x2) - 0.5*(0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4))/(1 + (-0.75 + x3)^2 + (-0.25 + x1)^2 + (0.125 + x4)^2 + (0.5 + x2)^2 + (0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4)^2)",
+  "u3/x3 + u6/(x1 + x3) + u8/(x2 + x3) + u10/(x3 + x4) + u13/(x1 + x3 + x4) + u11/(x1 + x2 + x3) + u14/(x2 + x3 + x4) + u15/(x1 + x2 + x3 + x4) - v*(2*(-0.75 + x3) + 0.25*(0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4))/(1 + (-0.75 + x3)^2 + (-0.25 + x1)^2 + (0.125 + x4)^2 + (0.5 + x2)^2 + (0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4)^2)",
+  "u4/x4 + u7/(x1 + x4) + u9/(x2 + x4) + u10/(x3 + x4) + u13/(x1 + x3 + x4) + u12/(x1 + x2 + x4) + u14/(x2 + x3 + x4) + u15/(x1 + x2 + x3 + x4) - v*(2*(0.125 + x4) + 0.75*(0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4))/(1 + (-0.75 + x3)^2 + (-0.25 + x1)^2 + (0.125 + x4)^2 + (0.5 + x2)^2 + (0.5*x1 - 0.25*x2 + 0.125*x3 + 0.375*x4)^2)",
+]
+target_parameters = [
+  "0", "0", "0", "0", "2", "2", "2", "2",
+  "2", "2", "2", "2", "2", "2", "2", "11",
+]
+
+[source]
+citation = "T. Brysiewicz, H. Eble, L. Kuhne, et al., Hypersurface Arrangements with Generic Hypersurfaces Added, arXiv:2412.20869 (2024), Thm. 1.2, Alg. 1 & Table 2 (R_4)"
+url = "https://arxiv.org/abs/2412.20869"
+
+[solutions]
+generic_nonsingular = 370
+count_source = "Exact chamber count 370 of resonance arrangement R_4 (Table 2, verified by monodromy)"
+target_endpoints = "121 regular (all real) + 128 coordinate-hyperplane 0/0 poles + 121 infinity with O(1/|x|^2) decay (370 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=370, 8 threads) in HC.jl 2.22.4 (0.011s: reg=121, cert=121, real_cert=121, sing=0, inf=185, fail=64) and Wndr.jl e54dc52+dirty (0.218s, 19.86x HC: reg=121, cert=121/121 [dist=121, real=121], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=249, fail=0, conf=0, uns=0). Accuracy win over HC.jl 2.22.4 (which fails 64/370 coordinate-pole paths): Wndr.jl certifies all 121/121 real regular roots and cleanly rejects all 249/249 poles + balanced O(1/|x|^2) infinities (inf=249, 0 fail). PERFORMANCE NOTE: warm steady-state time is 0.128s (11.6x HC's 0.011s), burning 88,024 endgame steps across the 249 pole/infinity paths."
+hc_version = "2.22.4"
+date = "2026-12-10"

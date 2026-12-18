@@ -1,0 +1,226 @@
+export ResultIterator, bitmask, bitmask_filter, solver, start_solutions
+
+"""
+    solve(F; iterator_only = true, bitmask = nothing, ...)
+    solve(F, starts; start_parameters, target_parameters, iterator_only = true, ...)
+    solve(F; stop_early_cb = record -> true, ...)
+
+Track one start at a time with a reusable solver. A Boolean mask selects
+start indices. The iterator retains no earlier path records. Individual
+paths have no cross-path checks. Use `certify(F, iterator)` to compare
+their regular endpoints. Use a single task for each iterator.
+
+The callback receives each successful record. Return true to stop before
+the next start. A result with untracked paths has `stopped == true` and
+`is_complete(result) == false`.
+"""
+struct ResultIterator{S,A,M,F}
+    solver::S
+    starts::A
+    mask::M
+    run::F
+    rtol::Float64
+    seed::Union{Nothing,Integer}
+end
+ResultIterator(S, starts, mask, run, rtol) = ResultIterator(S, starts, mask, run, rtol, nothing)
+_with_seed(it::ResultIterator, seed) =
+    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed)
+
+solver(it::ResultIterator) = it.solver
+start_solutions(it::ResultIterator) = it.starts
+bitmask(it::ResultIterator) = isnothing(it.mask) ? nothing : copy(it.mask)
+bitmask(f, it::ResultIterator) = BitVector(f(r)::Bool for r in it)
+Base.eltype(::Type{<:ResultIterator}) = PathRecord
+Base.length(it::ResultIterator) = isnothing(it.mask) ? length(it.starts) : count(it.mask)
+Base.show(io::IO, it::ResultIterator) = print(io, "ResultIterator(", length(it), " paths)")
+
+"""Evaluate the predicate once per selected path. Keep the original start indices."""
+function bitmask_filter(f, it::ResultIterator)
+    mask = falses(length(it.starts))
+    for r in it
+        mask[r.start] = f(r)::Bool
+    end
+    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed)
+end
+
+function _next_path(it, i)
+    n = length(it.starts)
+    while i <= n && !isnothing(it.mask) && !it.mask[i]
+        i += 1
+    end
+    i > n && return nothing
+    R = it.run(i)
+    only(R.records).start = i
+    R, i+1
+end
+
+function Base.iterate(it::ResultIterator, i = 1)
+    item = _next_path(it, i)
+    isnothing(item) && return nothing
+    R, next = item
+    only(R.records), next
+end
+
+function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rtol)
+    if !isnothing(bitmask)
+        bitmask isa AbstractVector{Bool} || throw(ArgumentError("expected a Boolean mask"))
+        length(bitmask) == length(starts) || throw(DimensionMismatch("one mask entry per start required"))
+    end
+    it = ResultIterator(S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol)
+    isnothing(callback) ? it : _solve_until(it, callback, expected)
+end
+
+function _stream_solve(F, callback; bitmask, expected = nothing, target_parameters = nothing, kwargs...)
+    sys = _unwrap_modelkit_system(F)
+    if !isempty(sys.parameters)
+        isnothing(target_parameters) && throw(ArgumentError("missing target_parameters"))
+        F = fix_parameters(sys, target_parameters)
+    elseif !isnothing(target_parameters) && !isempty(target_parameters)
+        throw(DimensionMismatch("invalid target_parameters"))
+    end
+    _stream_auto(Solver(F; kwargs...), callback; bitmask, expected)
+end
+
+function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol)
+    _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol) do i
+        _solve_reusing(S; path_range = i:i, rtol)
+    end
+end
+
+function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
+        start_parameters = nothing, target_parameters = nothing, rtol = S.rtol)
+    isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
+    # A reusable solver can be retargeted between calls to iterate. Snapshot
+    # both parameter vectors, including when they are already stored in S.
+    p = copy(something(start_parameters, S.base_H.p))
+    q = copy(something(target_parameters, S.base_H.q))
+    length(p) == length(S.base_H.p) && length(q) == length(S.base_H.q) ||
+        throw(DimensionMismatch("invalid parameter count"))
+    _stream_paths(S, starts, callback; bitmask, expected, rtol) do i
+        _with_start(starts, i) do x
+            _check_start(x, size(S.base_H, 2))
+            _solve_reusing(S, [x]; start_parameters = p, target_parameters = q, rtol)
+        end
+    end
+end
+
+function _stream_homotopy(H::ParameterHomotopy, starts, callback; bitmask,
+        expected = nothing, kwargs...)
+    _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
+end
+
+# Coefficient and slice homotopies have fixed endpoints. Keep their tracking
+# workspaces across starts. A slice conversion must precede the user callback.
+function _stream_homotopy(H, starts, callback; bitmask, expected = nothing,
+        prepare = identity, finish = identity, targets = :isolated, profile = :default,
+        options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
+        endgame = :auto, deflation = nothing, detours = :default, rtol = 1e-6, workers = 1)
+    workers > 0 || throw(ArgumentError("workers must be positive"))
+    options, retrack, certify, endgame, deflation, detours =
+        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame, deflation, detours)
+    pool = _build_solver_pool(H, options, retrack, verify, certify, endgame, workers)
+    opts = (; targets, profile, options, retrack, verify, certify, endgame, deflation, detours,
+        rtol, workers, pool)
+    _stream_paths(opts, starts, callback; bitmask, expected) do i
+        _with_start(starts, i) do x
+            finish(_solve_core(H, [prepare(x)]; opts..., expected = nothing))
+        end
+    end
+end
+
+function _stream_slice(H, starts, L; iterator_only = false, bitmask = nothing,
+        stop_early_cb = nothing, certify, profile, kwargs...)
+    _stream_homotopy(H, starts, stop_early_cb; bitmask, certify, profile,
+        prepare = s -> start_coordinates(H, s),
+        finish = r -> _ambient_result(r, H, L, certify, profile), kwargs...)
+end
+
+function _solve_until(it, callback, expected)
+    S = it.solver
+    R = _empty_solve_result(S.targets, S.certify, S.endgame; expected)
+    cs = Certificate[]
+    retracked = Int[]
+    normalized = :none
+    for i in 1:length(it)
+        part = try
+            first(_next_path(it, i))
+        catch err
+            _catch_interrupt(err) || rethrow()
+            break
+        end
+        scope = get(task_local_storage(), _InterruptScope, nothing)
+        (part.stopped || (!isnothing(scope) && scope.stopped)) && break
+        r = only(part.records)
+        push!(R.records, r)
+        isempty(part.unsure) || push!(R.unsure, i)
+        mergewith!(+, R.seconds, part.seconds)
+        normalized = part.normalized
+        for (k, n) in enumerate(part.retracked)
+            k > length(retracked) && push!(retracked, 0)
+            retracked[k] += n
+        end
+        is_success(r) || continue
+        if !isnothing(part.certification)
+            c = only(certificates(part.certification))
+            push!(cs, _reindex_certificate(c, length(cs)+1))
+        end
+        try
+            callback(r) && break
+        catch err
+            _catch_interrupt(err) || rethrow()
+            break
+        end
+    end
+    ok = findall(is_success, R.records)
+    C = if S.certify === :none
+        append!(R.conflicts, clusters([r.x for r in R.records], ok; rtol = it.rtol))
+        nothing
+    else
+        cert = CertificationResult(cs, distinct_classes(cs)...)
+        _reconcile_cert_conflicts!(R.conflicts, R.unsure, cert, ok, R.records, S.endgame, S.certify, it.rtol)
+        cert
+    end
+    groups = singular_clusters!(R.records, it.rtol)
+    SolveResult(R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
+        S.endgame, groups, normalized, S.targets, length(R.records) < length(it))
+end
+
+function certify(F::InterpretedSystem, it::ResultIterator, p = nothing; kwargs...)
+    _certify_inputs(F, it, p; default_workers = it.solver.workers, kwargs...)
+end
+
+# For a chain of iterators the next stage requests one endpoint at a time.
+# An unsuccessful start cannot silently change the path numbering.
+struct _EndpointStarts{I,J,C} <: AbstractVector{Vector{ComplexF64}}
+    source::I
+    indices::J
+    chart::C
+end
+_chart_starts(chart, a::_EndpointStarts) = _EndpointStarts(a.source, a.indices, chart)
+Base.size(a::_EndpointStarts) = size(a.indices)
+_with_start(f, starts, i) = f(starts[i])
+function _with_start(f, a::_EndpointStarts, i)
+    r = first(iterate(a.source, a.indices[i]))
+    is_success(r) && return f(isnothing(a.chart) ? r.x : _normalize_start(a.chart, r.x))
+    # No path was tracked on the new homotopy. Keep the failed slot, but
+    # never use the previous stage's last iterate as a valid start.
+    result = _empty_solve_result(:regular, :none, nothing; expected = 1)
+    push!(result.records, PathRecord(i, :invalid_start, copy(r.x), 0, PathResult[], :none))
+    result
+end
+function Base.getindex(a::_EndpointStarts, i::Int)
+    x = _with_start(identity, a, i)
+    x isa SolveResult && throw(ArgumentError("path $i has no regular endpoint"))
+    x
+end
+
+function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, kwargs...)
+    if iterator_only
+        indices = isnothing(it.mask) ? eachindex(it.starts) : findall(it.mask)
+        return solve(F, _EndpointStarts(it, indices, nothing); iterator_only, kwargs...)
+    end
+    solve(F, collect(solutions(it)); kwargs...)
+end
+solve(F::_StartSystemInput, R::SolveResult; kwargs...) = solve(F, solutions(R); kwargs...)
+solve(G::_StartSystemInput, F::_StartSystemInput, R::SolveResult; kwargs...) =
+    solve(G, F, solutions(R); kwargs...)

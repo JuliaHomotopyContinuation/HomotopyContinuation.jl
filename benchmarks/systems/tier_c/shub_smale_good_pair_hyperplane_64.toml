@@ -1,0 +1,33 @@
+name = "shub_smale_good_pair_hyperplane_64"
+tier = "C"
+description = "Dehomogenized Beltran-Leykin certified-tracking benchmark (Eq. 7.1, d=(4,4,4), full Bezout 64). At eps=0, 63 of 64 paths collapse onto the non-reduced multiplicity-3 hyperplane {x1+x2+x3=1} where both 1st and 2nd derivatives vanish identically (rank 0/3, winding 3), alongside 1 well-conditioned regular root at the origin."
+tags = [
+  "certified-tracking", "non-reduced", "positive-dimensional", "second-order-vanishing", "corank-3",
+]
+variables = ["x1", "x2", "x3"]
+parameters = ["eps"]
+equations = [
+  "2*(1 - x1 - x2 - x3)^3*x1 + eps*(x1^4 + 2*x2^4 - 1)",
+  "2*(1 - x1 - x2 - x3)^3*x2 + eps*(x2^4 + 3*x3^4 - 2)",
+  "2*(1 - x1 - x2 - x3)^3*x3 + eps*(x3^4 + 5*x1^4 - 3)",
+]
+target_parameters = ["0"]
+alternative_target_parameters = ["1e-6"]
+
+[source]
+citation = "C. Beltran & A. Leykin, Certified Numerical Homotopy Tracking, Exp. Math. (2012), arXiv:0912.0920, Sec. 7.2-7.3 Eq. (7.1)."
+url = "https://arxiv.org/abs/0912.0920"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Exact full-Bezout count 4^3 = 64 with zero infinity roots; verified via HC.jl polyhedral solve."
+target_endpoints = "1 well-conditioned regular root at (0,0,0) + 63 paths collapsing onto the non-reduced mult-3 hyperplane {x1+x2+x3=1} (rank 0/3, vanishing through order 2)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=64) in HC.jl 2.22.4 (t=0.0026s, reg=1, cert=1, real=1, sing=21, inf=0, fail=0) and Wndr.jl (t=0.0337s, reg=1, cert=1/1, real=1, sing=63[cl=21,iso=0,non=21,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact match: certifies 1/1 well-conditioned origin root and classifies all 21 mult-3 clusters (63 paths) on the non-reduced rank-0/3 hyperplane {x1+x2+x3=1} as isolated=false (noniso=21/21, 0 fail); warm time 0.016s (6.3x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

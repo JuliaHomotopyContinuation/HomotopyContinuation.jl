@@ -1,0 +1,35 @@
+name = "decomposable_ex13_wreath_fiber_50"
+tier = "C"
+description = "Nested-triangular decomposable sparse system (Ex. 13, mixed volume 50 = 5*10*1). At p=0, all 50 paths partition cleanly across FOUR simultaneous pathologies: 6 regular roots, 6 isolated corank-2 (rank 3/5) mult-4 singularities (24 paths), 1 mult-4 fiber blowup z->inf (4 paths), and 16 paths on an excess 1D line atop a corank-4 (rank 1/5) base-fiber singularity."
+tags = [
+  "decomposable-systems", "sparse", "corank-4", "positive-dimensional", "multiplicity-4",
+  "divergence-to-infinity",
+]
+variables = ["x1", "x2", "y1", "y2", "z"]
+parameters = ["p1", "p2", "p3", "p4", "p5"]
+equations = [
+  "2 + p1 - 3*x1 + x1^2 - x2 + x1*x2",
+  "x1 + 2*x2 + (-6 + p2)*x1*x2 + 2*x1^2*x2 + x1*x2^2",
+  "3 + p3 - y1^2 - 3*y2 + y1^2*y2^3",
+  "4 + p4 - 4*y1 + y1^2 - 3*y2 + y1^2*y2 + y2^2",
+  "1 - 2*x1 - x2 + x1*y1 + x2*y2 + z*(-1 + p5 - x1 + y1 + x1*y2 + x1*x2*y1 - x1*x2)",
+]
+target_parameters = ["0", "0", "0", "0", "0"]
+
+[source]
+citation = "T. Brysiewicz, J. I. Rodriguez, F. Sottile, T. Yahl, Solving Decomposable Sparse Systems, Numer. Algorithms (2021), arXiv:2001.04228, Sec. 4 Ex. 13."
+url = "https://arxiv.org/abs/2001.04228"
+
+[solutions]
+generic_nonsingular = 50
+count_source = "Exact BKK mixed volume 5 * 10 * 1 = 50; verified via HC.jl polyhedral solve."
+target_endpoints = "6 regular + 6 isolated corank-2 mult-4 (24) + 1 mult-4 fiber blowup z->inf (4) + 16 paths on excess 1D line {(1,1,1,1,z)} with corank-4 (rank 1/5) Jacobian."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=50) in HC.jl 2.22.4 (t=0.0038s, reg=6, cert=6, real=2, sing=21, inf=4, fail=3) and Wndr.jl (t=0.029s, reg=6, cert=6/6, real=2, sing=40[cl=14,iso=6,non=8,unk=0,inc=0], inf=4, fail=0, max|F|=5.33e-15). Exact 4-pathology win over HC.jl 2.22.4 (which fails 3/50 paths): Wndr.jl certifies 6/6 regular roots (2 real), resolves all 6 isolated corank-2 mult-4 roots ([4 => 6], iso=6/6), classifies all 8 mult-2 clusters (16 paths) on the corank-4 excess 1D line {(1,1,1,1,z)} as isolated=false (noniso=8/8), and catches all 4/4 fiber blowups z->inf (0 fail); warm time 0.023s."
+hc_version = "2.22.4"
+date = "2026-12-10"

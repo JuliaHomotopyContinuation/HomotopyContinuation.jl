@@ -72,3 +72,167 @@ end
         @test Tuple(pow(Val(2), (0.0,), 2)) == (0.0, 0.0, 0.0)
     end
 end
+
+@testset "fused complex double-double ops" begin
+    # Error relative to the magnitude of the terms must stay at double-double level (~u²),
+    # including when the result cancels.
+    setprecision(BigFloat, 256) do
+        C = HomotopyContinuation.ComplexDF64
+        bg(z) = Complex(BigFloat(real(z)), BigFloat(imag(z)))
+        r() = C(randn(ComplexF64)) + C(randn(ComplexF64)) * 1e-17
+        err(v, ref, scale) = Float64(abs(bg(v) - ref) / scale)
+        for _ = 1:500
+            x, y, z, w = r(), r(), r(), r()
+            X, Y, Z, W = bg.((x, y, z, w))
+            m = abs(X) * abs(Y)
+            @test err(ModelKit.op_mul(x, y), X * Y, m) < 1e-30
+            @test err(ModelKit.op_add(x, y), X + Y, abs(X) + abs(Y)) < 1e-30
+            @test err(ModelKit.op_muladd(x, y, z), X * Y + Z, m + abs(Z)) < 1e-30
+            @test err(ModelKit.op_mulmulsub(x, y, z, w), X * Y - Z * W, m + abs(Z) * abs(W)) < 1e-30
+            @test err(ModelKit.op_add4(x, y, z, w), X + Y + Z + W, abs(X) + abs(Y) + abs(Z) + abs(W)) < 1e-30
+            @test err(ModelKit.op_pow_int(x, 5), X^5, abs(X)^5) < 1e-30
+            # exact cancellation of the high parts
+            @test err(ModelKit.op_mulsub(x, y, x * y), X * Y - bg(x * y), m) < 1e-30
+        end
+    end
+end
+
+@testset "fused complex quad-double ops" begin
+    # Error relative to the magnitude of the terms must stay at quad-double level (~u⁴),
+    # including when the result cancels.
+    setprecision(BigFloat, 512) do
+        C = HomotopyContinuation.ComplexQD
+        bg(z) = Complex(BigFloat(real(z)), BigFloat(imag(z)))
+        r() = C(randn(ComplexF64)) + C(randn(ComplexF64)) * 1e-17 + C(randn(ComplexF64)) * 1e-34 +
+              C(randn(ComplexF64)) * 1e-51
+        err(v, ref, scale) = Float64(abs(bg(v) - ref) / scale)
+        for _ = 1:500
+            x, y, z, w = r(), r(), r(), r()
+            X, Y, Z, W = bg.((x, y, z, w))
+            m = abs(X) * abs(Y)
+            @test err(ModelKit.op_mul(x, y), X * Y, m) < 1e-61
+            @test err(ModelKit.op_add(x, y), X + Y, abs(X) + abs(Y)) < 1e-61
+            @test err(ModelKit.op_muladd(x, y, z), X * Y + Z, m + abs(Z)) < 1e-61
+            @test err(ModelKit.op_mulmulsub(x, y, z, w), X * Y - Z * W, m + abs(Z) * abs(W)) < 1e-61
+            @test err(ModelKit.op_add4(x, y, z, w), X + Y + Z + W, abs(X) + abs(Y) + abs(Z) + abs(W)) < 1e-61
+            @test err(ModelKit.op_pow_int(x, 5), X^5, abs(X)^5) < 1e-61
+            @test err(ModelKit.op_mulsub(x, y, x * y), X * Y - bg(x * y), m) < 1e-61
+        end
+    end
+end
+
+@testset "Fixed constants and large-angle reduction" begin
+    MK = ModelKit
+    setprecision(BigFloat, 2048) do
+        # Reconstruct the fixed tables with an independent high-precision reference.
+        pi_ref = big(π)
+        digits = foldl((n, d) -> (n << 24) + d, MK._TWO_OVER_PI; init=big(0))
+        @test digits == floor(BigInt, ldexp(2/pi_ref, 24*length(MK._TWO_OVER_PI)))
+        for (T, u) in ((MK.Float64x2, 0x1p-104), (MK.Float64x4, 0x1p-208))
+            c = MK._xc(T)
+            for (value, ref) in ((c.pi,pi_ref), (c.pio2,pi_ref/2), (c.pio4,pi_ref/4),
+                                 (c.pio16,pi_ref/16), (c.ln2,log(big(2))))
+                @test value == T(ref)
+            end
+            for (pieces, ref) in ((c.pio2_pieces,pi_ref/2), (c.ln2_pieces,log(big(2))))
+                for part in pieces
+                    @test part == Float64(ref)
+                    ref -= part
+                end
+            end
+            for j in 0:5
+                @test c.sin_tab[j+1] == T(sin(j*pi_ref/16))
+                @test c.cos_tab[j+1] == T(cos(j*pi_ref/16))
+            end
+            for j in 0:48
+                @test c.invfact[j+1] == T(1/factorial(big(j)))
+            end
+            for a in (c.pio2, c.pi, T(0x1p40), T(nextfloat(0x1p40)),
+                      T(0x1p60) + 1.0, T(0x1p500) - T(0x1p445), T(floatmax(Float64))),
+                x in (a, -a)
+                s, co = MK.xsincos(x)
+                sr, cr = sincos(BigFloat(x))
+                @test abs(BigFloat(s) - sr) <= 8u * abs(sr)
+                @test abs(BigFloat(co) - cr) <= 8u * abs(cr)
+            end
+        end
+    end
+end
+
+@testset "elementary functions in double-double and quad-double" begin
+    # Sampled against 600-bit BigFloat; errors in units of u = 2^-104 (double-double) and
+    # 2^-208 (quad-double): relative for real functions, normwise for complex ones.
+    MK = ModelKit
+    rng = MersenneTwister(20261111)
+    setprecision(BigFloat, 600) do
+        rb(e) = (2 * rand(rng, BigFloat) - 1) * big(10.0)^e # full random mantissa
+        relerr(y::Real, r) = Float64(abs(BigFloat(y) - r) / abs(r))
+        bg(z) = Complex(BigFloat(real(z)), BigFloat(imag(z)))
+        relerr(y::Complex, r) = Float64(abs(bg(y) - r) / abs(r))
+        for (T, u) in ((MK.Float64x2, 2.0^-104), (MK.Float64x4, 2.0^-208))
+            rnd(lo, hi) = T(rb(rand(rng, lo:hi) + rand(rng)))
+            # x = kπ/2 + small: the argument reduction must resolve the cancellation
+            near_pio2() = T(rand(rng, -10^6:10^6) * big(π) / 2 + rb(rand(rng, -40:-3)))
+            reals = [
+                (MK.xsin, sin, () -> rnd(-30, 6)), (MK.xsin, sin, near_pio2),
+                (MK.xsin, sin, () -> rnd(12, 30)), (MK.xcos, cos, () -> rnd(-30, 6)),
+                (MK.xcos, cos, near_pio2), (MK.xtan, tan, () -> rnd(-30, 6)),
+                (MK.xatan, atan, () -> rnd(-40, 40)), (MK.xasin, asin, () -> T(rb(rand(rng, -30:0)))),
+                (MK.xacos, acos, () -> T(rb(rand(rng, -30:0)))), (MK.xexp, exp, () -> rnd(-40, 1)),
+                (MK.xexp, exp, () -> T(-590 + 1290 * rand(rng, BigFloat))),
+                (MK.xlog, log, () -> abs(rnd(-200, 200))), (MK.xlog1p, log1p, () -> rnd(-60, -1)),
+                (MK.xsinh, sinh, () -> rnd(-40, 1)), (MK.xsinh, sinh, () -> T(rb(0) * 700)),
+                (MK.xcosh, cosh, () -> T(rb(0) * 700)), (MK.xtanh, tanh, () -> rnd(-40, 1)),
+                (MK.xasinh, asinh, () -> rnd(-40, 200)),
+            ]
+            for (f, g, gen) in reals, _ = 1:200
+                x = gen()
+                @test relerr(f(x), g(BigFloat(x))) < 8u
+            end
+            for _ = 1:200
+                y, x = rnd(-40, 40), rnd(-40, 40)
+                @test relerr(MK.xatan(y, x), atan(BigFloat(y), BigFloat(x))) < 8u
+            end
+            cz(lo, hi) = Complex(rnd(lo, hi), rnd(lo, hi))
+            complexes = [
+                (MK.op_exp, exp, () -> Complex(T(rb(0) * 590), rnd(-20, 2))),
+                (MK.op_log, log, () -> cz(-50, 50)),
+                (MK.op_log, log, () -> (θ = rnd(-1, 0);
+                    Complex(MK.xcos(θ), MK.xsin(θ)) * (1 + rnd(-30, -2)))), # |z| ≈ 1
+                (MK.op_sin, sin, () -> cz(-20, 1)), (MK.op_cos, cos, () -> cz(-20, 1)),
+                (MK.op_tan, tan, () -> cz(-20, 1)), (MK.op_sinh, sinh, () -> cz(-20, 1)),
+                (MK.op_cosh, cosh, () -> cz(-20, 1)), (MK.op_tanh, tanh, () -> cz(-20, 1)),
+                (MK.op_asin, asin, () -> cz(-20, 3)), (MK.op_acos, acos, () -> cz(-20, 3)),
+            ]
+            for (f, g, gen) in complexes, _ = 1:200
+                z = gen()
+                @test relerr(f(z), g(bg(z))) < 24u
+            end
+            # w = y log z has |w| ≲ 20 here, so exp(w) loses up to about 20u
+            for _ = 1:200
+                z = cz(-5, 5)
+                @test relerr(MK.op_pow(z, 0.37 - 1.3im), bg(z)^(big(0.37) - big(1.3) * im)) < 64u
+            end
+            # Signed zeros, infinities and branch cuts as Base's Float64 functions
+            same(a, b) = (isnan(a) && isnan(b)) || (a == b && signbit(a) == signbit(b)) ||
+                         abs(a - b) <= 1e-15 * abs(b)
+            for (f, g) in ((MK.xsin, sin), (MK.xtan, tan), (MK.xatan, atan), (MK.xsinh, sinh),
+                    (MK.xtanh, tanh), (MK.xasinh, asinh)), x in (0.0, -0.0, 1e-300, -1.0, 3.0)
+                @test same(Float64(f(T(x))), g(x))
+            end
+            @test Float64(MK.xexp(T(-Inf))) == 0 && Float64(MK.xexp(T(800))) == Inf
+            @test isnan(Float64(MK.xsin(T(Inf))))
+            for y in (0.0, -0.0, 1.0, -1.0), x in (0.0, -0.0, 2.0, -2.0)
+                @test same(Float64(MK.xatan(T(y), T(x))), atan(y, x))
+            end
+            for (f, g) in ((MK.op_exp, exp), (MK.op_log, log), (MK.op_sin, sin), (MK.op_cos, cos),
+                    (MK.op_tan, tan), (MK.op_sinh, sinh), (MK.op_cosh, cosh), (MK.op_tanh, tanh),
+                    (MK.op_asin, asin), (MK.op_acos, acos)),
+                z in (complex(a, b) for a in (0.0, -0.0, 0.5, -2.0, 2.0) for b in (0.0, -0.0, 1.0, -1.0))
+                g === log && iszero(z) && continue
+                w, v = ComplexF64(f(Complex{T}(z))), g(z)
+                @test same(real(w), real(v)) && same(imag(w), imag(v))
+            end
+        end
+    end
+end

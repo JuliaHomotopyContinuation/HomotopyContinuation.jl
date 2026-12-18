@@ -1,0 +1,33 @@
+name = "newton_homotopy_bivariate_gamma"
+tier = "C"
+description = "Bivariate singular-Newton-curve system gamma(x)=0 from Running Ex. 1 & Thm. 41; at a=(0,0) BOTH equations vanish to 3rd order (zero Jacobian AND zero Hessian), creating an isolated corank-2 mult-11 origin + 10 regular roots."
+tags = [
+  "singular", "high_multiplicity", "corank_2", "third_order_vanishing", "bivariate",
+  "batch15",
+]
+variables = ["x1", "x2"]
+parameters = ["a1", "a2"]
+equations = [
+  "(3*x1^2 - x2)*(x2^3 - x1^2 + x1*x2 + a2) - (-2*x1 + x2)*(x1^3 - x2^2 - x1*x2 + a1)",
+  "(-2*x2 - x1)*(x2^3 - x1^2 + x1*x2 + a2) - (3*x2^2 + x1)*(x1^3 - x2^2 - x1*x2 + a1)",
+]
+target_parameters = ["0", "0"]
+alternative_target_parameters = ["1", "1"]
+
+[source]
+citation = "Jennifer Buettner, Jonathan D. Hauenstein, Caroline Hills, Hoon Hong, Francisco Ponce Carrion, and Emma L. Schmidt, Geometry of Newton homotopies: bivariate case, arXiv:2609.30189v1 (2026), Ex. 1, Lem. 33, Ex. 36, Thm. 41."
+url = "https://arxiv.org/abs/2609.30189"
+
+[solutions]
+generic_nonsingular = 21
+count_source = "Exact 21 = 9 (f=0) + 12 (singular Newton curve S) from Thm. 41; verified 21/21 by HC.jl polyhedral solve."
+target_endpoints = "At [0,0]: 10 regular roots + 1 isolated corank-2 (zero Jacobian & zero Hessian, 3rd-order vanishing) mult-11 origin (HF=[1,2,3,2,2,1]; HC.jl misclassifies 4 origin paths as ns + fails 1)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=21) in HC.jl 2.22.4 (warm t=0.0014s, reg=14, real=7, sing=1, inf=0, fail=1) and Wndr.jl (warm t=0.0030s, reg=10, cert=10/10, real=2, sing=11[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.97e-15). Signature win on 2x2 bivariate singular-Newton-curve system at a=(0,0) (3rd-order vanishing in BOTH eqs, zero Jacobian & zero Hessian): HC.jl fails 1 path and misclassifies 4 origin paths as ns (reporting ns=14, mult=6), whereas Wndr.jl certifies the exact 10/10 regular roots and resolves ALL 11/11 origin paths into ONE exact isolated corank-2 cluster [11=>1] (iso=1, dim=0, 0 fail) in 0.003s."
+hc_version = "2.22.4"
+date = "2026-12-10"

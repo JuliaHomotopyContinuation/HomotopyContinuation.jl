@@ -1,0 +1,584 @@
+# Numerical algebraic geometry
+
+Use `nid` to compute numerical witness sets and split them into groups.
+The default method uses independent affine slices. Start with this method
+on small systems. Use another method to check the result. See the
+[research report](numerical_algebraic_geometry.md) for the papers and
+[reference calculations](../benchmarks/nag/README.md) for the test systems. The
+[algorithm index](algorithm_tests.md) links each method to a source and a test.
+
+## Compute a decomposition
+
+```julia
+using HomotopyContinuation
+@var x y
+c = x^2 + y^2 - 9
+F = System([c*(x+y-3), c*(x-y-1)], [x,y])
+store = DirectoryCheckpoints(mktempdir())
+D = nid(F; method = :u_generation, seed = 17, checkpoints = store)
+
+[(dim(W), degree(W), W.trace_status) for W in components(D)]
+# [(1, 2, :heuristic_complete), (0, 1, :not_applicable)]
+only(components(D, 0)).points
+# One point near (2,1)
+```
+
+The two equations share the circle. Away from the circle both linear
+factors must vanish. Their intersection is (2,1). A generic line cuts
+the circle in two points. Use `D.reports` to inspect the paths behind
+this result. A singular path can end on the circle during a search
+for isolated roots.
+
+`witness_sets(D)` returns the sets before the split. `components(D)`
+returns the candidate components. Each `WitnessSet` stores the original
+system, the equations for tracking, the slice, the points and the
+certification result. `degree(W)` counts the distinct witnesses found.
+If the set is incomplete, that count can underestimate the degree.
+
+Use `max_codim = k` to search through codimension `k`. All five methods
+apply the limit before they track paths at higher codimension. Regeneration
+continues to check containment against every remaining input equation.
+The limit can exclude components. An empty result for a limited search
+does not show that the full system has no solutions.
+
+## Watch a calculation
+
+On an interactive terminal, `solve`, `monodromy_solve` and `nid` display
+progress on standard error. Run the [three examples](../benchmarks/nag/terminal_progress.jl)
+from the repository root.
+
+```sh
+julia --project=. -t4 benchmarks/nag/terminal_progress.jl
+```
+
+* **Standard solve.** Each bar counts paths in one phase. The panel
+  identifies the homotopy, the number of workers and the current phase.
+  The rate is the average for that phase. A completed bar means that the
+  phase processed the paths. Check the final counts for failures,
+  singular endpoints and distinct certified roots.
+* **Monodromy.** The panel shows the best active node, path legs, cycles,
+  failures and repairs. A target bar uses `expected_orbits` or `expected`.
+  Without a target, the panel shows the solution count and an estimate
+  when available. A heuristic stop does not establish completeness.
+* **Decomposition.** Each loop updates the provisional sizes of the parts
+  in the current witness set. A later loop can merge parts. The trace
+  counter counts witnesses in parts that passed the trace test. Only the
+  [optional check after decomposition](#check-component-groups-after-decomposition)
+  calculates the certified permutation groups.
+
+### Estimated time remaining
+
+The header shows elapsed time and the estimated time remaining (ETA).
+Read the label to see which work the estimate includes.
+
+| Label | Work that remains |
+|---|---|
+| Phase ETA | Paths in the current tracking, endgame or certification phase |
+| Leg ETA | Paths in the current leg of a slice move or intersection |
+| Target ETA | Solutions or orbits needed to reach the specified monodromy target |
+| Trace ETA | Witnesses that still need to pass the trace test in the current partition |
+
+HomotopyContinuation divides the remaining count by the measured rate. It starts a new
+measurement when the phase changes or a checkpoint restores work. During
+discovery the estimate excludes the initial solutions. A stalled search,
+an unknown target or insufficient data can give `--:--`. The estimate
+does not include later phases or future retries. A callback receives
+`eta_scope` and `eta_seconds`. The value `nothing` means that no estimate
+is available.
+
+The live panel clips long rows and keeps up to seven previous rows.
+After a resize, the next frame starts below the old one. This can leave
+an earlier frame in the scrollback. If the terminal has fewer than two
+rows or columns, the panel waits for more space. Use `live = false` for
+a plain log when other tasks also write to the same terminal.
+
+### Decomposition with checkpoints
+
+Run the [example with two spheres, two parabolas, two lines and one point](https://arxiv.org/pdf/1010.3129#page=12)
+from the repository root. Supply a directory to keep the checkpoints.
+Repeat the same command after an interruption.
+
+```sh
+julia --project=. benchmarks/nag/literature/demo.jl alrashed_ex511_spheres_parabolas regenerative_cascade ./sphere-run
+```
+
+A frame during the last layer can look like this.
+
+```text
+HomotopyContinuation  /  regenerative cascade                  Leg ETA 00:02   Elapsed 00:01
+3 equations   3 variables   seed 17
+WITNESS SETS  ──────────────────────────────────────────────────────────
+Layer 3/3   regenerative cascade   dim 0   degree 7
+regeneration   dim 0   49 paths
+regeneration   ━━━━━━━━━━──────  32/49
+  Dim 2   4 witnesses    numerical   5 continue
+  Dim 1   6 witnesses    partial   7 continue
+```
+
+The layer number refers to the current method. Regeneration and
+u-generation show the equation index in the tracking system after
+simplification. An explicit `order` changes the processing sequence.
+The two cascades show descending dimensions. Independent slices show
+the requested dimensions. A cascade can stop early if no starts remain.
+
+Each bar counts one batch sequence, leg or trace check. It cannot
+predict the number of monodromy loops. During partitioning, the display
+shows the current dimension, loops, provisional sizes and trace results. A retry
+can change the partition. Checkpoint counts include saved stages
+and batches. They do not measure disk space.
+
+```text
+HomotopyContinuation  /  regenerative cascade                                      00:05
+3 equations   3 variables   seed 17
+COMPONENTS  ────────────────────────────────────────────────────────────
+  Dim 2   2 components    trace passed        degrees 2, 2
+  Dim 1   4 components    trace passed        degrees 1, 1, 2, 2
+  Dim 0   1 component     no trace needed     degrees 1
+51 saved   1 retry
+Check at infinity, singular   ·   diagnose(D)
+PARTIAL   11 witnesses   7 components   4 unresolved
+```
+
+The last count refers to diagnostic events. One event can include many
+paths. This example matches the expected components and still has
+unresolved paths. Inspect `diagnose(D).events` for their indices.
+
+| Option | Behavior |
+|---|---|
+| `progress = :auto` | Default for all three calls. Stay silent on a redirected stream or a dumb terminal. The two solvers suppress the panel for runs shorter than 0.4 seconds. |
+| `progress = false` | Disable reporting. |
+| `progress = true` | Use standard error. Print a plain log if redirected. |
+| `progress = io` | Use the supplied stream. A file receives plain text. |
+| `progress = TerminalProgress(stderr; color = false, interval = 0.25)` | Limit the display to four intermediate frames per second. Use `live = false` to disable cursor motion. The default respects `NO_COLOR`. |
+| `progress = e -> push!(events, e)` | Receive events in sequence. Each event has `kind` and elapsed seconds in `elapsed`. The two solvers can call the function from a worker task. An exception stops the calculation. |
+
+The same options work with `witness_superset`, `regenerate`, `cascade` and
+`decompose`. These individual operations stay silent unless a caller
+requests progress. Display options do not affect checkpoint keys.
+
+```julia
+events = NamedTuple[]
+D = nid(F; progress = e -> push!(events, e), checkpoints = store, seed = 17)
+filter(e -> e.kind in (:layer, :witnesses, :retry, :components), events)
+```
+
+## Choose a method
+
+| `method` | Start and continuation | Checkpoint unit |
+|---|---|---|
+| `:slices` | Randomize the equations to the required codimension. Solve each dimension independently. | Batches during tracking and endgames, then the slice result |
+| `:cascade` | Use the classical embedding. Substitute each slack variable as the negative slice equation. Remove one column of the random matrix at each step. | Batches during the initial solve and each move |
+| `:regenerative_cascade` | Use nested random combinations in descending degree order. Keep the regular nonsolutions of the full system for the next intersection. | A batch per factor move and polynomial deformation |
+| `:regeneration` | Intersect one equation at a time. Start the new equation from a product of general linear forms. | A batch per factor move and polynomial deformation |
+| `:u_generation` | Lift each witness to the roots of unity. Move the slice, deform the equation and project back. | A batch per leg |
+
+The [classical cascade](https://arxiv.org/pdf/math/9906198#page=4) uses
+the embedding in equation (5). The
+[regenerative cascade](https://www3.nd.edu/~sommese/preprints/RegenCascade.pdf)
+separates witnesses of the full system from starts for lower dimensions.
+See the [implementation](../src/geometry/cascade.jl). The two equation-by-equation
+methods keep contained witnesses in their original dimension. This
+containment test uses numerical residuals at the supplied generic points.
+An exceptional slice can give a wrong decision. Repeat the test with a
+fresh seed if the geometry is uncertain.
+
+Use `witness_superset(F)`, `cascade(F)` or `regenerate(F)` to stop before
+partitioning. Use `decompose(D)` to run the split. Supply `target_parameters`
+to fix a parameterized system. Set `max_paths` to limit each initial solve
+or new cut. The limit applies separately to each stage.
+
+## Diagnose a result
+
+```julia
+report = diagnose(D)
+report.status
+report.events
+```
+
+The Julia display includes a summary for a partial result or a retry.
+For example, if an event refers to report 5, inspect `D.reports[5]`.
+Indices in a path event refer to the starts of that leg. In a partition
+event they refer to the witnesses in that dimension. The outcome of a
+successful retry applies only to the indicated stage.
+
+Use `retry = false` to disable the extra recovery attempts in `nid`.
+The underlying solver still performs its usual path checks. See
+[automatic recovery](checkpoints.md#automatic-recovery) for the limits.
+
+## Recover missing witness points
+
+The slice `y = 0` meets the parabola `y = x² - 1` at two points.
+This example supplies only one of them.
+
+```julia
+using HomotopyContinuation
+@var x y
+F = System([x^2 - y - 1], [x, y])
+L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
+W = witness_set(F, L, [ComplexF64[1, 0]])
+D = decompose(W; seed = 41)
+degree(W)                     # 1
+degree(only(witness_sets(D))) # 2
+last(D.reports).result.recovery.accepted  # true
+```
+
+In `nid` and `decompose`, HomotopyContinuation can search for missing points when a
+group remains undecided. The trace error for the full sample must be
+finite and at least `trace_tol`. HomotopyContinuation checks new points from the first
+loops and uses `monodromy_solve` to search for more points on the same
+slice. A component with no starting point can remain undetected.
+
+HomotopyContinuation checks the equations and certifies distinct roots with the same
+system that it used for the input sample. A square certificate still
+applies only to the square system. HomotopyContinuation repeats the partition and trace
+tests. It keeps all original points in order and preserves accepted
+groups and known orbits. If a check fails, HomotopyContinuation keeps the original
+sample. The input stays unchanged. For a partial set, `diagnose(D).status`
+remains `:partial` even after a successful search.
+
+During regeneration HomotopyContinuation can also check a partial set before the next
+cut. Only the equations already applied enter this check. Use
+`diagnose(D).events` to find `:recover_witnesses` events. For a partition
+report `r`, inspect `r.result.recovery` if a search occurred.
+
+Use `recover = false` to disable the search and keep other retries.
+By default, `recover` takes the value of `retry`, which is `true`.
+The search stops after 15 loops without progress by default. Set
+`max_loops_no_progress = 0` to disable the loops. Certified tracking
+and the low-level function `monodromy_decompose!` keep the original
+point labels. A successful numerical trace test gives no proof of
+completeness.
+
+## Recover singular witnesses
+
+The independent slice method keeps the path records from the square solve.
+For example, consider the [Macaulay pair](https://arxiv.org/pdf/2103.05738#page=9).
+
+```julia
+using HomotopyContinuation
+@var x y
+F = System([x-y+x^2, x-y+y^2], [x,y])
+D = nid(F; seed = 17)
+r = first(D.reports)
+r.raw_statuses                  # One regular path and three singular paths
+r.statuses                      # One regular path and three deflated paths
+t = only(r.decisions)
+W = D.sets[t.witness_set]
+W.points[t.point]               # Near (0,0)
+t.multiplicity                  # 3
+local_algebra(W, t.point).dimensions  # [1,2,3,3]
+```
+
+The regular point is (−2,2). The three paths at the origin contribute
+one geometric point. In this example the two points need different
+tracking equations. Use `witness_superset(F; dimensions = (0,)).sets`
+to get both sets before the partition. `witness_set(F; dim = 0)` requires
+a single tracking system and reports an error if there are several.
+
+The recovery has two separate checks.
+
+1. For a candidate isolated root, check complete winding cycles. Estimate
+   the local multiplicity on the full slice before deflation. The estimate
+   must stabilize and agree with the path count. HomotopyContinuation tries coordinate
+   equations first, then [Jacobian minors](https://academicweb.nd.edu/~cwample1/Preprints/hwIsosingular.pdf#page=14).
+   Check the rank before the cuts. Certify the regularized slice, check
+   the original residuals, and require disjoint enclosures. The reported
+   multiplicity applies to the tracking system after removal of explicit
+   powers. Use `local_algebra(W, i)` to check the original system.
+2. A path can end on a component of larger dimension. HomotopyContinuation can move
+   a slice from that point to an earlier witness set and compare the
+   certified root classes. At an intersection it can also move the
+   earlier witnesses toward the point. A verified singular endpoint
+   can establish numerical membership. It cannot start a regular path.
+   A failed move alone gives no decision.
+
+For a line through a known witness and a candidate, HomotopyContinuation also tests
+the polynomial restrictions at equally spaced complex arguments.
+For maximum degree m, the m + 1 values determine each restriction in
+exact arithmetic. The residual test uses floating point. This test is
+useful at component intersections and for different slice types in a
+common projective chart. Look for `:line_membership` in the decisions.
+A higher-dimensional match accounts for a path without adding a component.
+
+The limits for automatic recovery are order 5 and 500,000 matrix entries
+for the local algebra, codimension 6 and 128 minors per step for automatic
+Jacobian deflation, and 32 evaluations per line. The forward membership
+fallback uses at most eight starts per witness set. Inconclusive cases
+stay partial. The [paper tests](../benchmarks/nag/literature/README.md)
+include examples with multiplicities two, three and four.
+
+## Use conjugation during decomposition
+
+For a system with real coefficients, HomotopyContinuation can reuse complex conjugates
+when it splits a witness set. This requires certified points on the
+original sliced system. HomotopyContinuation checks the equations and any fixed chart.
+It skips this step for certified path tracking and for points certified
+only on a square projection.
+
+* On a real slice, HomotopyContinuation matches each witness to its complex conjugate.
+  If every witness has a partner, HomotopyContinuation tracks one trace translation.
+  It gets the second sample by conjugating the first sample of the
+  partner. A real witness is its own partner.
+* On a complex slice, HomotopyContinuation starts with ordinary three-leg loops. If the
+  first four loops make no progress and the limit permits at least
+  seven rounds, HomotopyContinuation tries one pair of maps. For each map, HomotopyContinuation tracks
+  through a random intermediate slice to the conjugate of the original
+  slice. It conjugates the endpoints and checks that they match the
+  original points one to one.
+  Conjugation can exchange components. HomotopyContinuation only joins points after it
+  composes two such maps. This gives a loop on the original slice.
+  HomotopyContinuation returns to ordinary loops if a map is incomplete or if more
+  work is necessary.
+
+Use `conjugation = false` with `nid`, `decompose`, or
+`monodromy_decompose!` to disable both shortcuts. The option only
+affects the partition step. The numerical trace checks still apply.
+With either setting, HomotopyContinuation interpolates slice coefficients linearly for
+square sliced systems. It uses geodesics for excess equations.
+
+## Interpret the evidence
+
+During partitioning, `certified_tracking = true` applies to two separate
+calculations.
+
+| Calculation | What HomotopyContinuation checks | What to do if the result is inconclusive |
+|---|---|---|
+| Monodromy loop | HomotopyContinuation certifies a path back to the original slice and matches its endpoint to a known witness. A successful match connects two labels. | Try another loop to find more connections. |
+| Trace test | HomotopyContinuation certifies paths to translated slices and computes an interval for the trace defect of a group. An interval that excludes zero rules out the group as a complete sample. | If the interval is too wide, the trace needs tighter endpoint bounds. More loops cannot narrow the same interval for the same group. |
+
+The second orientation changes the trace test. It can reveal a false split
+even when all loop paths have certificates. More precision alone cannot
+remove exact cancellation on a symmetric slice.
+
+For a separate check of a specified loop, use `certify_monodromy_loop`.
+Inspect `certified` and `return_code` before using its `permutation`.
+For a single family of parallel slices, use `certify_parallel_trace`.
+Inspect `status`, `certified_paths`, `total_paths` and `defect_upper_bound`.
+In a certified partition, `trace_statuses` reports the trace decision for
+each group. The field `loops` counts attempted loops.
+
+* `W.coverage == :supplied` means the caller supplied the sample.
+  `:numerical` records a numerical result. `:partial` flags unresolved
+  paths or a loss of regular starts. `:degree_bound` applies to the
+  indicated square slice or a single isolated point. It gives no global
+  guarantee about other dimensions.
+* `W.trace_status == :heuristic_complete` means the group passed the
+  numerical trace test. A union of components can pass. A missing
+  component can go undetected. Inspect `:inconclusive` and
+  `:certified_incomplete` groups before using them as components.
+* If a group contains only part of the witness set and passes the first
+  trace test, HomotopyContinuation repeats the test with a different slice orientation.
+  Symmetry can cause a false split to pass the first test. HomotopyContinuation uses
+  the same second set of samples for all groups. This adds up to three
+  path segments per witness. The check of the full witness set uses only
+  the first orientation.
+* With `certified_tracking = true`, HomotopyContinuation tracks each witness to the new
+  slice. Both translations start from the certified box at that endpoint.
+  A failed path makes the second test inconclusive for the affected group.
+  A pass on both slices still gives only `:heuristic_complete`.
+* A numerical loop cannot merge a group that already passed both checks.
+  HomotopyContinuation rejects the entire numerical loop if the active points do not map
+  one to one.
+* Two paths can exchange components even when all endpoints are distinct.
+  For numerical partition loops and trace samples, HomotopyContinuation uses the thorough
+  tracking profile with a smaller trust region (`β_τ = 0.2`). This can
+  increase tracking time. It reduces the risk of a path jump. Only
+  certified path tracking proves that the path stayed on its branch.
+  The change leaves ordinary monodromy discovery and the trace tolerance
+  unchanged. HomotopyContinuation recomputes numerical partitions saved with older settings.
+* For a group that passes, HomotopyContinuation also checks for smaller groups with
+  zero trace. Both parts must pass on both slices. HomotopyContinuation checks splits
+  with at least two points on each side through degree 12. For degrees
+  13 to 64, it checks splits with two points on one side. It skips this
+  search above degree 64. These limits bound the cost of the search.
+  The separate certified tracking method keeps its certified path links.
+* HomotopyContinuation certifies square systems during decomposition. A slice can have more
+  equations than variables, even when the input system is square. By default,
+  HomotopyContinuation checks all residuals and uses a square system to certify distinct roots.
+  In this case, `certification(W)` is `nothing`. Inspect `W.square.system` and
+  `W.square.certification` for the equations and proof. This proof applies only
+  to the square system. A small residual can occur without a common root.
+* Use `nid(F; certify_overdetermined = true)` to require a common root of all
+  sliced tracking equations. The same option applies to `witness_superset`,
+  `regenerate` and `cascade`. Inspect `certification(W)` for the proof.
+  An unresolved candidate can leave an empty or partial result. This does
+  not prove that the component is absent. A certificate after deflation
+  applies to the regularized equations. The original equations remain in
+  `W.system`. Component dimensions and multiplicities remain numerical.
+  Rational input and `certified_tracking = true` still require full checks.
+* `certified_tracking = true` uses certified paths for the incremental
+  moves and the monodromy split. An initial square solve still uses
+  endpoint certification. A failed certified move throws
+  `CheckpointRejected`. An unresolved preparation stops the cut after
+  the available retries. At the hypersurface, singular and infinite endpoints stay in
+  the report. Only regular, distinct lifts can move to the final slice.
+* A coordinate near zero can cause a reverse check to fail. HomotopyContinuation can
+  retry a suspect path with certified forward tracking. The report
+  retains the first result and each retry. If an ordinary u-generation
+  preparation fails, HomotopyContinuation repeats the cut once with a new auxiliary
+  slice. It starts again from the last checked parent. If the second
+  leg fails after containment kept some witnesses, HomotopyContinuation can simplify
+  the parent equations for this retry. A factor must exclude zero on
+  every certified start box for the cut. For a hypersurface, the retained
+  factor must also divide the new equation, and both witness counts
+  must agree with the degrees. HomotopyContinuation checks the new starts and validates
+  the endpoints against the full equations. The report records this
+  retry as `cofactor_cut` and keeps the failed paths.
+* If monodromy gives an inconclusive group, HomotopyContinuation can try new loops.
+  For ordinary overdetermined tracking it can use a random square system. It keeps both
+  partitions in `result.retry`. A retry must pass all trace tests, keep
+  previously accepted groups and preserve every known orbit. Each group
+  is checked against the original tracking equations.
+* Inspect `D.reports` even when `D.sets` is empty. Failed or unresolved
+  paths cannot establish emptiness. A numerical witness decomposition
+  describes the recovered regular support. It is not a primary
+  decomposition of an ideal.
+
+## Check component groups after decomposition
+
+Run this optional check on a saved result. It leaves the decomposition,
+trace tests and path warnings unchanged. The example uses a parabola and
+a line. A loop around zero exchanges the two parabola points and fixes
+the point on the line.
+
+```julia
+using HomotopyContinuation
+@var x y
+slice(t) = LinearSubspace(ComplexF64[0 1], ComplexF64[t])
+loop = slice.([1, im, -1, -im, 1])
+F = System([(x^2-y)*(x-3)], [x,y])
+W = witness_set(F, first(loop), [ComplexF64[1,1], ComplexF64[-1,1], ComplexF64[3,1]])
+D = decompose(W; seed = 17)
+store = DirectoryCheckpoints(mktempdir())
+R = certify_component_groups(D; checkpoints = store,
+    loops = Dict(1 => [loop]), generators = Dict(1 => [[2,1,3]]))
+display(R)
+groups = component_groups(R)
+groups[1].name               # "S2"
+group_order(groups[1])       # 2
+[2,1] in groups[1]           # true
+groups[2].name               # "trivial"
+```
+
+```text
+Component groups   verified   1 layer
+Dimension 1   verified
+  Component   Degree   Group             Order
+  1           2        S2                2
+  2           1        trivial           1
+```
+
+The index in `component_groups(R)` matches the index in `components(D)`.
+A missing action gives `nothing` and preserves the numbering of later
+components. Each action has local labels from 1 through its degree.
+`indices` maps them to the witness set. `generators` gives the local
+permutation for each loop. The labels S, A and C indicate symmetric,
+alternating and cyclic groups. When the type is unknown, the report
+gives a subgroup of the symmetric group and its exact order.
+
+For a result from `nid`, call `certify_component_groups(D)`. To check
+one component, call `certify_component_group(components(D)[i])`.
+The single-component form takes lists of loops and generators directly.
+The decomposition form takes dictionaries keyed by index in
+`witness_sets(D)`. Two sets can have the same dimension. A permutation
+maps each starting index to its ending index in that set's `points` array.
+
+By default the check uses 15 fresh loops. It translates parallel slices
+in four sectors of a complex line. After each set of four loops, it
+changes the direction and distance. The numerical search can track only
+part of a fiber and use curved paths. The proof uses straight segments
+in the slice coefficients. It checks every path, matches the endpoints
+by uniqueness enclosures and requires a bijection. It then uses
+Schreier–Sims to check group membership and compute exact group orders.
+
+* With explicit loops and generators, each loop must give the proposed
+  permutation in the specified order. Each loop starts and ends at the
+  stored slice.
+* With generators alone, `membership` gives one result per proposed
+  permutation. The check requires all results to be true and both groups
+  to have the same order. A false result applies only to the subgroup
+  generated by the proof loops. This is separate from point membership
+  with `membership(W, x)`.
+* Without proposals, the check compares the certified orbits with the
+  recorded component partition. The `actions` field contains the
+  component groups for that layer. The optional generator comparison
+  applies to whole witness sets. Check `layer.status` and `layer.reason`
+  separately. A proposal can remain inconclusive even when the proof
+  loops establish the group on each component.
+
+| Layer status | Meaning |
+|---|---|
+| `:verified` | All loops passed. The orbits match the partition and any generator checks passed. |
+| `:conflict` | A certified permutation crosses a component boundary or differs from the proposed action of a specified loop. |
+| `:inconclusive` | A loop failed, a reported component still has several orbits, or the two groups could not be shown equal. Inspect `reason` and `group.loops`. |
+| `:unsupported` | The sliced system is not square or the tracking equations differ from the reduced support. |
+| `:not_applicable` | The layer has no moving slice. |
+
+Use the same checkpoint directory and seed with a larger `nloops` to
+extend a search. HomotopyContinuation rechecks the saved base points and endpoint matches
+and rebuilds the group. It trusts the stored path certificates. Supply
+explicit loops with different slice orientations if translations do
+not generate enough permutations.
+The `fiber_complete` flag requires as many disjoint certified roots as
+the Bézout bound for the square slice. The `full_symmetric` flag means
+the group contains every permutation of the supplied points. In general
+the check proves a subgroup. It does not prove that the decomposition
+contains every component or that each component is irreducible.
+
+## Operate on witnesses
+
+```julia
+circle = only(components(D, 1))
+moved = sample(circle; seed = 29)
+back = move_slice(moved, circle.slice; seed = 43)
+membership(circle, [0,3])       # :member
+cut = intersect_hypersurface(circle, x)
+```
+
+| Operation | Result and limits |
+|---|---|
+| `witness_set(F; dim=d)` | Compute one set. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. `witness_set(F, L, points)` checks supplied data. |
+| `membership(W, x)` | Move a slice through x. A failed move or missing coverage can give `:inconclusive`. Set `assume_complete=true` only with independent evidence. |
+| `diagonal_intersection(X,Y)` | Move product witnesses to the diagonal for a proper intersection. |
+| `intersect_witness_sets(X,Y)` | Impose the diagonal by substitution. Solve the combined equations. Test each group against both inputs. Keep unresolved groups separately. |
+| `project_witness(W,A)` | Estimate the image dimension from the tangent space. Keep the cuts, source lifts and groups of coincident images. |
+| `projection_fiber(F,A,y)` | Solve for affine lifts. For xy = 1, zero lies in the closure of the projection to x but has no affine lift. |
+| `projective_nid(F; groups)` | Split components in a generic affine chart with one patch per projective factor. Read `decomposition` and `patches` from the result. A component outside the chart is invisible. |
+| `projective_witness_sets(F, counts; groups)` | Compute each requested multidegree with a random patch per factor. The equations must be homogeneous in each factor. |
+| `tangent_space(F,x)` | Compute the numerical kernel of the Jacobian. At singular points its dimension can exceed the local dimension. |
+| `singular_locus(F; expected_rank)` | Solve the rank-drop equations with Jacobian minors. Further local tests are necessary to identify embedded components. |
+| `deflate_witness(F,L,points)` | Add minors at the observed rank until the slice is regular or the depth limit is reached. Use generic points of equal rank. |
+| `local_algebra(W,i)` | Estimate multiplicity on the original slice. `local_algebra(F,x)` returns a truncated dual basis and numerical Hilbert function. An unstable dimension gives `:truncated`. |
+| `local_branches(F,x; radius, neighborhood)` | Compute local cycles of a complete intersection curve around a generic projection. Check that the neighborhood isolates the desired fiber. Repeat with smaller radii. |
+| `critical_points(F,center)` | Solve the distance Lagrange equations on a smooth complete intersection. |
+| `real_samples(F,center)` | Collect real critical points and isolated real rank drops. This does not certify emptiness or compute real topology. |
+
+Repeated powers of explicit factors are removed for tracking. Expanded
+repeated factors can require deflation. Keep the original equations for
+multiplicity. For example, `(x-1)^2` in two variables has one witness on
+a generic line and generic multiplicity two.
+
+## Work in projective space
+
+```julia
+using HomotopyContinuation
+@var x y z w
+C = System([x*z-y^2, x*w-y*z, y*w-z^2], [x,y,z,w])
+P = projective_nid(C; seed = 17)
+degree(only(components(P.decomposition)))  # 3
+```
+
+The example uses a generic chart of projective three-space. Repeat the
+calculation with another seed to check the choice of chart. For a product
+of projective spaces, a degree in the chart can differ from a multidegree.
+Use `projective_witness_sets` for the specified slice types.
+
+## Restart a run
+
+Pass `checkpoints = DirectoryCheckpoints(path)` and a fixed `seed`.
+Repeat the call with the same inputs. Keep the directory private.
+Use `checkpoint_revision` to separate changes to the code or acceptance
+rules. See [checkpoints and recovery](checkpoints.md) for the exact
+restart boundaries. Set `batch_size` to limit how many paths can be
+in progress during the first pass, the initial endgames and each
+incremental move. Cross-path checks and the final assembly can repeat.

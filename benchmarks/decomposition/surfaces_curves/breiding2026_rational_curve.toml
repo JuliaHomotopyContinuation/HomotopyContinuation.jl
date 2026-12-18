@@ -1,0 +1,49 @@
+name = "breiding2026_rational_curve"
+category = "surfaces_curves"
+description = "Rational function system in C^3 \\ {y = 1} defining an irreducible degree-4 space curve; tests rational-equation handling in numerical irreducible decomposition."
+tags = ["easy", "reduced", "curve", "rational", "hcjl-nid-benchmark"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+exclude_zeros = ["y - 1"]
+equations = [
+    "x^2 + y^2 - z",
+    "x/(y - 1) + y + z - 1",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 4 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible degree-4 space curve outside the polar plane y = 1"
+
+[source]
+citation = "P. Breiding, Numerical Irreducible Decomposition in Julia, arXiv:2608.01966 (2026), Section 5.4"
+url = "https://arxiv.org/abs/2608.01966"
+original_solver = "HomotopyContinuation.jl"
+section = "Section 5.4"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.64
+notes = "Exact match: 1 rational curve of degree 4 outside y = 1."

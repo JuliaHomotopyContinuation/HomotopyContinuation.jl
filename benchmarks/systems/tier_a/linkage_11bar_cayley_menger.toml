@@ -1,0 +1,40 @@
+name = "linkage_11bar_cayley_menger"
+tier = "A"
+description = "Cayley-Menger distance-geometry formulation for the assembly modes of a planar rigid 11-bar linkage (7 vertices, 11 bars; Emiris & Moroz 2010/2017, Sec. 3.3 Eq. (2)). Five 5x5 Cayley-Menger determinant equations (3 quadratic, 2 cubic; Bezout 72) in the 5 unknown squared diagonal distances (x15, x16, x35, x45, x67) parametrized by the 11 squared bar lengths c_ij = l_ij^2. Achieves exact mixed volume and generic complex root count 56 (28 genuine planar realizations + 28 hinge-reflected roots; 24 real at the scaled paper bar lengths)."
+tags = [
+  "kinematics", "rigidity", "cayley-menger", "distance-geometry",
+  "linkage", "parameter-homotopy", "paper-extracted", "arxiv:1010.6214",
+]
+variables = ["x15", "x16", "x35", "x45", "x67"]
+parameters = [
+  "c12", "c13", "c14", "c17", "c23", "c25", "c36", "c46",
+  "c47", "c56", "c57",
+]
+equations = [
+  "2*c46*c47*c56 + 2*c46*c47*c57 - 2*c46*c47*x67 + 2*c46*c56*c57 - 2*c46*c56*x45 + 2*c46*c57*x45 + 2*c46*c57*x67 - 2*c46*c57^2 + 2*c46*x45*x67 - 2*c46^2*c57 + 2*c47*c56*c57 + 2*c47*c56*x45 + 2*c47*c56*x67 - 2*c47*c56^2 - 2*c47*c57*x45 + 2*c47*x45*x67 - 2*c47^2*c56 - 2*c56*c57*x67 + 2*c56*x45*x67 + 2*c57*x45*x67 - 2*x45*x67^2 - 2*x45^2*x67",
+  "2*c14*c17*c46 - 2*c14*c17*c47 + 2*c14*c17*x67 - 2*c14*c46*x16 + 2*c14*c46*x67 + 2*c14*c47*x16 + 2*c14*c47*x67 + 2*c14*x16*x67 - 2*c14*x67^2 - 2*c14^2*x67 + 2*c17*c46*c47 + 2*c17*c46*x16 + 2*c17*c46*x67 - 2*c17*c46^2 + 2*c17*c47*x16 - 2*c17*x16*x67 - 2*c17^2*c46 + 2*c46*c47*x16 - 2*c46*c47*x67 + 2*c47*x16*x67 - 2*c47*x16^2 - 2*c47^2*x16",
+  "-2*c14*c17*c47 + 2*c14*c17*c57 + 2*c14*c17*x45 + 2*c14*c47*c57 + 2*c14*c47*x15 + 2*c14*c57*x15 + 2*c14*c57*x45 - 2*c14*c57^2 - 2*c14*x15*x45 - 2*c14^2*c57 + 2*c17*c47*x15 + 2*c17*c47*x45 - 2*c17*c57*x15 + 2*c17*c57*x45 + 2*c17*x15*x45 - 2*c17*x45^2 - 2*c17^2*x45 + 2*c47*c57*x15 - 2*c47*c57*x45 + 2*c47*x15*x45 - 2*c47*x15^2 - 2*c47^2*x15",
+  "-2*c12*c13*c23 + 2*c12*c13*c25 + 2*c12*c13*x35 + 2*c12*c23*x15 + 2*c12*c23*x35 - 2*c12*c25*x15 + 2*c12*c25*x35 + 2*c12*x15*x35 - 2*c12*x35^2 - 2*c12^2*x35 + 2*c13*c23*c25 + 2*c13*c23*x15 + 2*c13*c25*x15 + 2*c13*c25*x35 - 2*c13*c25^2 - 2*c13*x15*x35 - 2*c13^2*c25 + 2*c23*c25*x15 - 2*c23*c25*x35 + 2*c23*x15*x35 - 2*c23*x15^2 - 2*c23^2*x15",
+  "2*c13*c36*c56 + 2*c13*c36*x15 - 2*c13*c36*x16 + 2*c13*c56*x15 + 2*c13*c56*x16 + 2*c13*c56*x35 - 2*c13*c56^2 - 2*c13*x15*x35 + 2*c13*x16*x35 - 2*c13^2*c56 + 2*c36*c56*x15 - 2*c36*c56*x35 + 2*c36*x15*x16 + 2*c36*x15*x35 - 2*c36*x15^2 + 2*c36*x16*x35 - 2*c36^2*x15 - 2*c56*x15*x16 + 2*c56*x16*x35 + 2*x15*x16*x35 - 2*x16*x35^2 - 2*x16^2*x35",
+]
+example_parameters = [
+  "3.24", "0.49", "4", "4.2025", "4.41", "4.2025",
+  "0.64", "4", "0.49", "4", "1",
+]
+
+[source]
+citation = "Emiris, Moroz (2010/2017), The assembly modes of rigid 11-bar linkages, arXiv:1010.6214, Sec. 3.3 Eq. (2)"
+url = "https://arxiv.org/abs/1010.6214"
+
+[solutions]
+generic_nonsingular = 56
+count_source = "Exact mixed volume and generic root count 56 (Emiris & Moroz 2017, Sec. 3.3); verified by HC.jl polyhedral homotopy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=56, 8 threads) in HC.jl 2.22.4 (0.006s: reg=56, cert=56, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.002s, 0.30x HC: reg=56, cert=56/56 [dist=56, real=24], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.3x faster than HC.jl (0.002s vs 0.006s), certifying all 56/56 Cayley-Menger assembly modes (24 real)."
+hc_version = "2.22.4"
+date = "2026-12-09"

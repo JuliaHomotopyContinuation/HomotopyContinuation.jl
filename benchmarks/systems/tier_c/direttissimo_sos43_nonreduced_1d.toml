@@ -1,0 +1,35 @@
+name = "direttissimo_sos43_nonreduced_1d"
+tier = "C"
+description = "Sum-of-squares critical-point benchmark sos(4,3) from the Direttissimo equidimensional decomposition suite (Eder, Lairez, Mohr & Safey El Din 2023, Sec. 3.2 item 5 & Table p. 14, where Maple required 694s). Four equations (f_t, df_t/dx2, df_t/dx3, df_t/dx4) for f_t = g1^2 + g2^2 + g3^2 + t*(x1^4 + 2*x2^4 + 3*x3^4 + 5*x4^4 + 1) with explicit small-integer quadrics g1, g2, g3, achieving exact Bezout count 4*3^3 = 108 for generic t. At t = 0, 28 paths converge to isolated regular 0D critical points while 80 paths collapse onto the non-reduced 1D degree-8 singular curve V(g1, g2, g3) (row 1 identically zero, yielding both mult-2 rank-2/4 pairs and mult-1 rank-3/4 points along the curve)."
+tags = [
+  "equidimensional-decomposition", "sum-of-squares", "non-reduced", "positive-dimensional",
+  "mixed-dimension", "singular", "parameter-homotopy", "paper-extracted",
+  "arxiv:2302.08174",
+]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["t"]
+equations = [
+  "(x1^2 + 2*x2^2 - x3^2 + x4^2 + x1*x2 - x3*x4 + x1 - 2*x2 + 1)^2 + (2*x1^2 - x2^2 + 2*x3^2 + x4^2 - x1*x3 + x2*x4 - x2 + x3 - 1)^2 + (x1^2 + x2^2 + x3^2 - 2*x4^2 + x1*x4 + x2*x3 + x1 - x4 - 2)^2 + t*(x1^4 + 2*x2^4 + 3*x3^4 + 5*x4^4 + 1)",
+  "2*(x1^2 + 2*x2^2 - x3^2 + x4^2 + x1*x2 - x3*x4 + x1 - 2*x2 + 1)*(4*x2 + x1 - 2) + 2*(2*x1^2 - x2^2 + 2*x3^2 + x4^2 - x1*x3 + x2*x4 - x2 + x3 - 1)*(-2*x2 + x4 - 1) + 2*(x1^2 + x2^2 + x3^2 - 2*x4^2 + x1*x4 + x2*x3 + x1 - x4 - 2)*(2*x2 + x3) + 8*t*x2^3",
+  "2*(x1^2 + 2*x2^2 - x3^2 + x4^2 + x1*x2 - x3*x4 + x1 - 2*x2 + 1)*(-2*x3 - x4) + 2*(2*x1^2 - x2^2 + 2*x3^2 + x4^2 - x1*x3 + x2*x4 - x2 + x3 - 1)*(4*x3 - x1 + 1) + 2*(x1^2 + x2^2 + x3^2 - 2*x4^2 + x1*x4 + x2*x3 + x1 - x4 - 2)*(2*x3 + x2) + 12*t*x3^3",
+  "2*(x1^2 + 2*x2^2 - x3^2 + x4^2 + x1*x2 - x3*x4 + x1 - 2*x2 + 1)*(2*x4 - x3) + 2*(2*x1^2 - x2^2 + 2*x3^2 + x4^2 - x1*x3 + x2*x4 - x2 + x3 - 1)*(2*x4 + x2) + 2*(x1^2 + x2^2 + x3^2 - 2*x4^2 + x1*x4 + x2*x3 + x1 - x4 - 2)*(-4*x4 + x1 - 1) + 20*t*x4^3",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "Eder, Lairez, Mohr, Safey El Din (2023), A Direttissimo Algorithm for Equidimensional Decomposition, arXiv:2302.08174, Sec. 3.2 item 5 & Table p. 14 (sos(4,3))"
+url = "https://arxiv.org/abs/2302.08174"
+
+[solutions]
+generic_nonsingular = 108
+count_source = "Exact Bezout count 4*3^3 = 108 (zero solutions at infinity for generic t); verified by HC.jl total-degree homotopy."
+target_endpoints = "28 isolated regular 0D critical points + 80 paths collapsing onto the non-reduced 1D degree-8 singular curve V(g1,g2,g3) (rank 2/4 mult-2 pairs and rank 3/4 points; 0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in HC.jl 2.22.4 (0.004s: reg=28, cert=28, real_cert=0, sing=80, inf=0, fail=0) and Wndr.jl b875215 (0.032s, 8.88x HC: reg=28, cert=28/28 [dist=28, real=0], sing=80 [clusters=56, iso=14, noniso=42, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 28/28 isolated regular 0D roots and resolves all 80 singular paths on the non-reduced 1D curve V(g1,g2,g3) into 56 clusters [1 => 32, 2 => 24] (0 fail). ISSUE: _probe_embedded_positive_dim! falsely marks 13-14 of the 24 mult-2 rank-2/4 ramification points ON the non-reduced 1D curve (|g|<=3.9e-15, |F(pt_near)|<=1e-13 at dist=1e-3 along curve) as isolated=true (and varies 13 vs 14 across runs due to arbitrary 2D nullspace rotation)."
+hc_version = "2.22.4"
+date = "2026-12-09"

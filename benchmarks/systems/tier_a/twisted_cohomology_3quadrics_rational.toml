@@ -1,0 +1,37 @@
+name = "twisted_cohomology_3quadrics_rational"
+tier = "A"
+description = "Genuine rational twisted-cohomology critical-point equations on the complement of three generic quadric surfaces in (C*)^3 (l=3 nonlinear quadric denominators plus coordinate poles). Computes the 80 critical points forming the Step-1 basis of Algorithm 1."
+tags = ["twisted-cohomology", "likelihood-ideals", "rational", "feynman-integrals"]
+variables = ["x1", "x2", "x3"]
+parameters = [
+  "s1", "s2", "s3", "nu1", "nu2", "nu3", "a0", "a1",
+  "a2", "a3", "a4", "a5", "b0", "b1", "b2", "b3",
+  "b4", "b5", "c0", "c1", "c2", "c3", "c4", "c5",
+]
+equations = [
+  "nu1/x1 - s2*(2*x1*b1 + x2*b5 + x3*b4)/(b0 + x1^2*b1 + x2^2*b2 + x3^2*b3 + x1*x3*b4 + x2*x1*b5) - (2*x1*a1 + x2*a4)*s1/(a0 + x1^2*a1 + x2^2*a2 + x3^2*a3 + x2*x1*a4 + x2*x3*a5) - (2*x1*c1 + x3*c5)*s3/(c0 + x1^2*c1 + x2^2*c2 + x3^2*c3 + x1*x3*c5 + x2*x3*c4)",
+  "nu2/x2 - s1*(x1*a4 + 2*x2*a2 + x3*a5)/(a0 + x1^2*a1 + x2^2*a2 + x3^2*a3 + x2*x1*a4 + x2*x3*a5) - (x1*b5 + 2*x2*b2)*s2/(b0 + x1^2*b1 + x2^2*b2 + x3^2*b3 + x1*x3*b4 + x2*x1*b5) - (2*x2*c2 + x3*c4)*s3/(c0 + x1^2*c1 + x2^2*c2 + x3^2*c3 + x1*x3*c5 + x2*x3*c4)",
+  "nu3/x3 - s3*(x1*c5 + x2*c4 + 2*x3*c3)/(c0 + x1^2*c1 + x2^2*c2 + x3^2*c3 + x1*x3*c5 + x2*x3*c4) - (x1*b4 + 2*x3*b3)*s2/(b0 + x1^2*b1 + x2^2*b2 + x3^2*b3 + x1*x3*b4 + x2*x1*b5) - (x2*a5 + 2*x3*a3)*s1/(a0 + x1^2*a1 + x2^2*a2 + x3^2*a3 + x2*x1*a4 + x2*x3*a5)",
+]
+example_parameters = [
+  "1.13", "1.47", "1.89", "0.37", "0.61", "0.83", "1.21", "0.73",
+  "1.19", "0.87", "-0.53", "0.69", "0.97", "1.31", "0.67", "1.11",
+  "0.59", "-0.71", "1.43", "0.89", "1.27", "0.63", "-0.47", "0.77",
+]
+
+[source]
+citation = "S.-J. Matsubara-Heo & S. Telen, Twisted Cohomology and Likelihood Ideals, arXiv:2301.13579 (2023), Sec. 2 Eq. (4), Sec. 3 Eq. (18) & Sec. 5.1 Alg. 1."
+url = "https://arxiv.org/abs/2301.13579"
+
+[solutions]
+generic_nonsingular = 80
+count_source = "Exact Cayley polytope volume binomial(5,2) * 2^3 = 80; verified via HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=80) in HC.jl 2.22.4 (t=0.0046s, reg=80, cert=80, real=8, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0023s, reg=80, cert=80/80, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=6.16e-13). Genuine rational 3x3 l=3 twisted cohomology critical-point system for 3 generic quadrics: Wndr.jl is 2.00x faster than HC.jl (0.0023s vs 0.0046s), certifying all 80/80 roots (8 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,51 @@
+name = "plmp_31000_calibrated_3view"
+tier = "A"
+description = "Genuine rational 14x14 Cayley-parametrized calibrated 3-view point-line minimal problem PLMP 31000 (3 free points + 1 collinear point); exact degree 64 with no gauge/sign symmetries."
+tags = ["computer_vision", "minimal_problem", "rational", "trifocal"]
+variables = [
+  "a2", "b2", "c2", "t22", "t23", "a3", "b3", "c3",
+  "t31", "t32", "t33", "lam1", "lam2", "lam3",
+]
+parameters = [
+  "u11", "w11", "u12", "w12", "u13", "w13", "beta1", "u21",
+  "w21", "u22", "w22", "u23", "w23", "beta2", "u31", "w31",
+  "u32", "w32", "u33", "w33", "beta3",
+]
+equations = [
+  "(((1 + a2^2 - b2^2 - c2^2)*(lam1*u11) + 2*(a2*b2 - c2)*(lam1*w11) + 2*(a2*c2 + b2)*(lam1))/(1 + a2^2 + b2^2 + c2^2) + 1)/((2*(a2*c2 - b2)*(lam1*u11) + 2*(b2*c2 + a2)*(lam1*w11) + (1 - a2^2 - b2^2 + c2^2)*(lam1))/(1 + a2^2 + b2^2 + c2^2) + t23) - u21",
+  "((2*(a2*b2 + c2)*(lam1*u11) + (1 - a2^2 + b2^2 - c2^2)*(lam1*w11) + 2*(b2*c2 - a2)*(lam1))/(1 + a2^2 + b2^2 + c2^2) + t22)/((2*(a2*c2 - b2)*(lam1*u11) + 2*(b2*c2 + a2)*(lam1*w11) + (1 - a2^2 - b2^2 + c2^2)*(lam1))/(1 + a2^2 + b2^2 + c2^2) + t23) - w21",
+  "(((1 + a3^2 - b3^2 - c3^2)*(lam1*u11) + 2*(a3*b3 - c3)*(lam1*w11) + 2*(a3*c3 + b3)*(lam1))/(1 + a3^2 + b3^2 + c3^2) + t31)/((2*(a3*c3 - b3)*(lam1*u11) + 2*(b3*c3 + a3)*(lam1*w11) + (1 - a3^2 - b3^2 + c3^2)*(lam1))/(1 + a3^2 + b3^2 + c3^2) + t33) - u31",
+  "((2*(a3*b3 + c3)*(lam1*u11) + (1 - a3^2 + b3^2 - c3^2)*(lam1*w11) + 2*(b3*c3 - a3)*(lam1))/(1 + a3^2 + b3^2 + c3^2) + t32)/((2*(a3*c3 - b3)*(lam1*u11) + 2*(b3*c3 + a3)*(lam1*w11) + (1 - a3^2 - b3^2 + c3^2)*(lam1))/(1 + a3^2 + b3^2 + c3^2) + t33) - w31",
+  "(((1 + a2^2 - b2^2 - c2^2)*(lam2*u12) + 2*(a2*b2 - c2)*(lam2*w12) + 2*(a2*c2 + b2)*(lam2))/(1 + a2^2 + b2^2 + c2^2) + 1)/((2*(a2*c2 - b2)*(lam2*u12) + 2*(b2*c2 + a2)*(lam2*w12) + (1 - a2^2 - b2^2 + c2^2)*(lam2))/(1 + a2^2 + b2^2 + c2^2) + t23) - u22",
+  "((2*(a2*b2 + c2)*(lam2*u12) + (1 - a2^2 + b2^2 - c2^2)*(lam2*w12) + 2*(b2*c2 - a2)*(lam2))/(1 + a2^2 + b2^2 + c2^2) + t22)/((2*(a2*c2 - b2)*(lam2*u12) + 2*(b2*c2 + a2)*(lam2*w12) + (1 - a2^2 - b2^2 + c2^2)*(lam2))/(1 + a2^2 + b2^2 + c2^2) + t23) - w22",
+  "(((1 + a3^2 - b3^2 - c3^2)*(lam2*u12) + 2*(a3*b3 - c3)*(lam2*w12) + 2*(a3*c3 + b3)*(lam2))/(1 + a3^2 + b3^2 + c3^2) + t31)/((2*(a3*c3 - b3)*(lam2*u12) + 2*(b3*c3 + a3)*(lam2*w12) + (1 - a3^2 - b3^2 + c3^2)*(lam2))/(1 + a3^2 + b3^2 + c3^2) + t33) - u32",
+  "((2*(a3*b3 + c3)*(lam2*u12) + (1 - a3^2 + b3^2 - c3^2)*(lam2*w12) + 2*(b3*c3 - a3)*(lam2))/(1 + a3^2 + b3^2 + c3^2) + t32)/((2*(a3*c3 - b3)*(lam2*u12) + 2*(b3*c3 + a3)*(lam2*w12) + (1 - a3^2 - b3^2 + c3^2)*(lam2))/(1 + a3^2 + b3^2 + c3^2) + t33) - w32",
+  "(((1 + a2^2 - b2^2 - c2^2)*(lam3*u13) + 2*(a2*b2 - c2)*(lam3*w13) + 2*(a2*c2 + b2)*(lam3))/(1 + a2^2 + b2^2 + c2^2) + 1)/((2*(a2*c2 - b2)*(lam3*u13) + 2*(b2*c2 + a2)*(lam3*w13) + (1 - a2^2 - b2^2 + c2^2)*(lam3))/(1 + a2^2 + b2^2 + c2^2) + t23) - u23",
+  "((2*(a2*b2 + c2)*(lam3*u13) + (1 - a2^2 + b2^2 - c2^2)*(lam3*w13) + 2*(b2*c2 - a2)*(lam3))/(1 + a2^2 + b2^2 + c2^2) + t22)/((2*(a2*c2 - b2)*(lam3*u13) + 2*(b2*c2 + a2)*(lam3*w13) + (1 - a2^2 - b2^2 + c2^2)*(lam3))/(1 + a2^2 + b2^2 + c2^2) + t23) - w23",
+  "(((1 + a3^2 - b3^2 - c3^2)*(lam3*u13) + 2*(a3*b3 - c3)*(lam3*w13) + 2*(a3*c3 + b3)*(lam3))/(1 + a3^2 + b3^2 + c3^2) + t31)/((2*(a3*c3 - b3)*(lam3*u13) + 2*(b3*c3 + a3)*(lam3*w13) + (1 - a3^2 - b3^2 + c3^2)*(lam3))/(1 + a3^2 + b3^2 + c3^2) + t33) - u33",
+  "((2*(a3*b3 + c3)*(lam3*u13) + (1 - a3^2 + b3^2 - c3^2)*(lam3*w13) + 2*(b3*c3 - a3)*(lam3))/(1 + a3^2 + b3^2 + c3^2) + t32)/((2*(a3*c3 - b3)*(lam3*u13) + 2*(b3*c3 + a3)*(lam3*w13) + (1 - a3^2 - b3^2 + c3^2)*(lam3))/(1 + a3^2 + b3^2 + c3^2) + t33) - w33",
+  "(((1 + a2^2 - b2^2 - c2^2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*u11 + beta1*u12)) + 2*(a2*b2 - c2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*w11 + beta1*w12)) + 2*(a2*c2 + b2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))))/(1 + a2^2 + b2^2 + c2^2) + 1)/((2*(a2*c2 - b2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*u11 + beta1*u12)) + 2*(b2*c2 + a2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*w11 + beta1*w12)) + (1 - a2^2 - b2^2 + c2^2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))))/(1 + a2^2 + b2^2 + c2^2) + t23) - ((1 - beta2)*u21 + beta2*u22)",
+  "(((1 + a3^2 - b3^2 - c3^2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*u11 + beta1*u12)) + 2*(a3*b3 - c3)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*w11 + beta1*w12)) + 2*(a3*c3 + b3)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))))/(1 + a3^2 + b3^2 + c3^2) + t31)/((2*(a3*c3 - b3)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*u11 + beta1*u12)) + 2*(b3*c3 + a3)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))*((1 - beta1)*w11 + beta1*w12)) + (1 - a3^2 - b3^2 + c3^2)*((lam1*lam2/((1 - beta1)*lam2 + beta1*lam1))))/(1 + a3^2 + b3^2 + c3^2) + t33) - ((1 - beta3)*u31 + beta3*u32)",
+]
+example_parameters = [
+  "0.1875", "-0.15625", "-0.321429", "0.25", "0.114286", "0.228571", "0.368421", "-0.00136",
+  "-0.864944", "-0.743904", "-0.683762", "-0.253349", "-0.438959", "0.315307", "0.711894", "0.168282",
+  "0.423811", "0.873978", "1.046371", "0.709677", "0.392579",
+]
+
+[source]
+citation = "T. Duff, K. Kohn, A. Leykin, T. Pajdla, PLMP - Point-Line Minimal Problems in Complete Multi-View Visibility, arXiv:1903.10008 (2019), Sec. 4-6 Eq. (8) & Table 1."
+url = "https://arxiv.org/abs/1903.10008"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Table 1 exact algebraic degree 64 for calibrated 3-view PLMP 31000."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in HC.jl 2.22.4 (0.186s: reg=62, cert=62, real_cert=24, sing=0, inf=0, fail=2) and Wndr.jl b875215 (5.899s, 31.76x HC: reg=64, cert=64/64 [dist=64, real=24], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 14x14 calibrated 3-view PLMP 31000: Wndr.jl certifies ALL 64/64 roots (24 real, 0 fail), recovering both paths HC.jl 2.22.4 fails (62 reg, 2 fail). PERFORMANCE ISSUE: warm steady-state time is 2.540s (13.7x HC 0.186s; 5.899s in batch run included JIT), with 89% (2.262s) spent in serial :retrack on 4 paths (16, 49, 51, 61) taking ~350 extended-precision steps each (~1.5 ms/step on the inlined Cayley rational expressions)."
+hc_version = "2.22.4"
+date = "2026-12-09"

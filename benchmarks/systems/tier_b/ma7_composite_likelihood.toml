@@ -1,0 +1,45 @@
+name = "ma7_composite_likelihood"
+tier = "B"
+description = "Genuine rational pairwise composite likelihood score equations for a Moving Average MA(7) time-series model in autocovariance coordinates (Améndola & Riffo 2026, Sec. 5.1 & Table 8). Eight genuine rational equations in (g0, g1..g7) parametrized by 14 empirical lag statistics (s1..s7, c1..c7), keeping (g0^2 - g_h^2)^2 in the denominator so the singular boundary g0 = +/- g_h and origin g = 0 remain poles rather than spurious roots. Has exact proven composite-likelihood degree 3^7 - 2 = 2,185 — the paper's own HC.jl run in Table 8 missed 26 roots (reporting only 2,159)."
+tags = [
+  "algebraic-statistics", "time-series", "arma", "composite-likelihood",
+  "rational", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2607.04046",
+]
+variables = ["g0", "g1", "g2", "g3", "g4", "g5", "g6", "g7"]
+parameters = [
+  "s1", "s2", "s3", "s4", "s5", "s6", "s7", "c1",
+  "c2", "c3", "c4", "c5", "c6", "c7",
+]
+equations = [
+  "(-2*g0/(g0^2 - g1^2) + (s1*(g0^2 + g1^2) - 4*c1*g0*g1)/(g0^2 - g1^2)^2) + (-2*g0/(g0^2 - g2^2) + (s2*(g0^2 + g2^2) - 4*c2*g0*g2)/(g0^2 - g2^2)^2) + (-2*g0/(g0^2 - g3^2) + (s3*(g0^2 + g3^2) - 4*c3*g0*g3)/(g0^2 - g3^2)^2) + (-2*g0/(g0^2 - g4^2) + (s4*(g0^2 + g4^2) - 4*c4*g0*g4)/(g0^2 - g4^2)^2) + (-2*g0/(g0^2 - g5^2) + (s5*(g0^2 + g5^2) - 4*c5*g0*g5)/(g0^2 - g5^2)^2) + (-2*g0/(g0^2 - g6^2) + (s6*(g0^2 + g6^2) - 4*c6*g0*g6)/(g0^2 - g6^2)^2) + (-2*g0/(g0^2 - g7^2) + (s7*(g0^2 + g7^2) - 4*c7*g0*g7)/(g0^2 - g7^2)^2)",
+  "g1/(g0^2 - g1^2) + (c1*(g0^2 + g1^2) - s1*g0*g1)/(g0^2 - g1^2)^2",
+  "g2/(g0^2 - g2^2) + (c2*(g0^2 + g2^2) - s2*g0*g2)/(g0^2 - g2^2)^2",
+  "g3/(g0^2 - g3^2) + (c3*(g0^2 + g3^2) - s3*g0*g3)/(g0^2 - g3^2)^2",
+  "g4/(g0^2 - g4^2) + (c4*(g0^2 + g4^2) - s4*g0*g4)/(g0^2 - g4^2)^2",
+  "g5/(g0^2 - g5^2) + (c5*(g0^2 + g5^2) - s5*g0*g5)/(g0^2 - g5^2)^2",
+  "g6/(g0^2 - g6^2) + (c6*(g0^2 + g6^2) - s6*g0*g6)/(g0^2 - g6^2)^2",
+  "g7/(g0^2 - g7^2) + (c7*(g0^2 + g7^2) - s7*g0*g7)/(g0^2 - g7^2)^2",
+]
+example_parameters = [
+  "2.15", "2.08", "2.12", "2.04", "2.18", "2.06",
+  "2.1", "0.62", "-0.31", "0.24", "-0.18", "0.14",
+  "-0.09", "0.06",
+]
+
+[source]
+citation = "Améndola, Riffo (2026), Likelihood Geometry of Moving Average and Autoregressive Processes, arXiv:2607.04046, Sec. 5.1 & Table 8"
+url = "https://arxiv.org/abs/2607.04046"
+
+[solutions]
+generic_nonsingular = 2185
+count_source = "Exact analytic degree 3^7 - 2 = 2,185 (superseding Table 8's incomplete 2,159); verified by HC.jl monodromy (2,185/2,185)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=2185, 8 threads) in HC.jl 2.22.4 (0.014s: reg=2185, cert=2185, real_cert=1, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.016s, 1.17x HC: reg=2185, cert=2185/2185 [dist=2185, real=1], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational MA(7) score system: certifies all 2,185/2,185 roots (3^7 - 2; 1 real) in 0.016s (paper's Table 8 HC.jl run missed 26 roots)."
+hc_version = "2.22.4"
+date = "2026-12-09"

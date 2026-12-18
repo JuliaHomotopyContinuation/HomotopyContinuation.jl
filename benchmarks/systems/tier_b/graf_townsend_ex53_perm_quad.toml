@@ -1,0 +1,34 @@
+name = "graf_townsend_ex53_perm_quad"
+tier = "B"
+description = "Cyclic permutation quadratic system x_i^2 + sigma*x_{i mod 6 + 1} = 0 from Graf-Townsend (arXiv:2408.02805 Example 5.3 pp. 11-12, Fig. 3, Example 6.3 & Example 7.2). Has 2^6 = 64 simple roots including (0,...,0). At sigma = 0.01, the root (0,...,0) is modestly conditioned (kappa_root = sigma^-1 = 100), yet multiparameter eigenvalue (operator determinants), normal form (Moller-Stetter), and Macaulay resultant eigensolvers all suffer exponential conditioning blowup kappa_eig(0) >= sigma^-6 = 10^12, losing nearly all digits of accuracy."
+tags = ["ill-conditioned", "eigensolver-instability", "normal-form-failure", "resultant-failure", "symmetric", "paper-extracted", "arxiv:2408.02805"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6"]
+parameters = ["sigma"]
+equations = [
+  "x1^2 + sigma*x2",
+  "x2^2 + sigma*x3",
+  "x3^2 + sigma*x4",
+  "x4^2 + sigma*x5",
+  "x5^2 + sigma*x6",
+  "x6^2 + sigma*x1",
+]
+target_parameters = ["0.01"]
+
+[source]
+citation = "E. Graf, A. Townsend, 'Numerical Instability of Algebraic Rootfinding Methods', arXiv:2408.02805 (2024), Example 5.3 (pp. 11-12), Fig. 3 (p. 12), Example 6.3 (p. 14) & Example 7.2 (p. 17)."
+url = "https://arxiv.org/abs/2408.02805"
+file = "arXiv:2408.02805 Example 5.3 pp. 11-12"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Exact Bezout bound 2^6 = 64 simple roots: (0,...,0) plus 63 nonzero roots with x_1^63 = -sigma^63."
+target_endpoints = "64 simple isolated solutions (2 real: (0,...,0) and (-0.01,...,-0.01)) at sigma = 0.01."
+expected_outcome = "All 64 solutions recovered and certified to full machine precision."
+
+[parametrization]
+kind = "explicit"
+description = "1-parameter scaling family in sigma; target sigma = 0.01 (Fig. 3)."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:2408.02805 Example 5.3. Live HC.jl 2.22.4 (generic TD: 64/64 nonsing; p0->0.01: 64/64 nonsing, 2 real, 0 failed, 0.88s). Live Wndr.jl (p0->0.01, 64 paths, 0.008s): 64/64 regular, 64/64 certified distinct (2 real), 0 failed."

@@ -1,50 +1,138 @@
-using HomotopyContinuation
-using LinearAlgebra, Test, Parameters, Random
-using HomotopyContinuation.DoubleDouble: ComplexDF64
-import Arblib, Combinatorics
-using ProjectiveVectors: PVector, affine_chart
-const HC = HomotopyContinuation
-import SemialgebraicSets
-
-set_default_compile(:none)
-
-include("test_systems.jl")
-
-hc_testset = get(ENV, "HC_TESTSET", "none")
+using HomotopyContinuation, HomotopyContinuation.ModelKit
+import Arblib
+using LinearAlgebra, Test, Random
+using HomotopyContinuation: ComplexDF64
 
 Random.seed!(0x8b868a97)
 
-@testset "HomotopyContinuation" begin
-    if (hc_testset == "none") || (hc_testset == "model_kit")
-        include("model_kit_test.jl")
-    end
-    if (hc_testset == "none") || (hc_testset == "non_model_kit")
-        include("utils_test.jl")
-        include("double_double_test.jl")
-        include("binomial_system_test.jl")
-        include("norm_test.jl")
-        include("voronoi_tree_test.jl")
-        include("unique_points_test.jl")
-        include("linear_algebra_test.jl")
-        include("homotopies_test.jl")
-        include("systems_test.jl")
-        include("tracker_test.jl")
-        include("predictor_test.jl")
-        include("valuation_test.jl")
-        include("linear_test.jl")
-        include("endgame_tracker_test.jl")
-        include("polyhedral_test.jl")
-        include("solve_test.jl")
-        include("result_test.jl")
-        include("endgame_test.jl")
-        include("monodromy_test.jl")
-        include("witness_set_test.jl")
-        include("certification_test.jl")
-        include("semialgebraic_sets_test.jl")
-        include("nid_test.jl")
-    end
+const TEST_SHARDS = Pair{String,Vector{String}}[
+    "model_kit" => [
+        "model_kit/symbolic_test.jl",
+        "model_kit/operations_test.jl",
+        "model_kit/e2e_test.jl",
+        "model_kit/slp_test.jl",
+    ],
+    "symbolic_la" => [
+        "linear_algebra_test.jl",
+        "factorization_test.jl",
+        "svd_test.jl",
+        "homotopy_protocol_test.jl",
+        "symbolic_kit_integration_test.jl",
+    ],
+    "core_solver" => [
+        "tracker_test.jl",
+        "regular_tracking_test.jl",
+        "endgame_test.jl",
+        "duplicates_test.jl",
+        "solve_test.jl",
+        "start_systems_test.jl",
+        "solve_checkpoint_test.jl",
+        "iterator_test.jl",
+        "convenience_test.jl",
+        "solver_tools_test.jl",
+        "mixed_subdivisions_test.jl",
+        "point_search_test.jl",
+        "interrupt_test.jl",
+    ],
+    "monodromy" => [
+        "monodromy_buffers_test.jl",
+        "native_arc_tracking_test.jl",
+        "native_arc_monodromy_test.jl",
+        "native_arc_grid_test.jl",
+        "adaptive_stopping_test.jl",
+        "monodromy_conjugation_test.jl",
+        "monodromy_sampler_test.jl",
+        "monodromy_test.jl",
+        "monodromy_classes_test.jl",
+        "overdetermined_test.jl",
+        "common_zero_test.jl",
+        "monodromy_restart_test.jl",
+        "monodromy_failure_log_test.jl",
+        "review_bugfixes_test.jl",
+    ],
+    "compat_interface" => [
+        "interface_test.jl",
+        "interface_geometry_test.jl",
+        "interface_paths_test.jl",
+        "hc_compat_test.jl",
+        "hc_monodromy_test.jl",
+        "hc_certification_test.jl",
+    ],
+    "certification" => [
+        "certification_test.jl",
+        "certified_tracking_test.jl",
+        "checkpoints_test.jl",
+        "streaming_certification_test.jl",
+        "batch_distinctness_test.jl",
+        "improvements_test.jl",
+    ],
+    "nag_geometry" => [
+        "geometry_test.jl",
+        "component_groups_test.jl",
+        "nag_verification_test.jl",
+        "nag_phase3_test.jl",
+        "progress_test.jl",
+        "progress_render_test.jl",
+        "projective_rational_test.jl",
+    ],
+    "nag_cascade" => [
+        "cascade_test.jl",
+        "retry_test.jl",
+        "partition_retry_test.jl",
+        "witness_recovery_test.jl",
+        "nag_phase4_test.jl",
+    ],
+    "pseudo_witness" => [
+        "pseudo_witness_phase1_test.jl",
+        "pseudo_witness_phase2_test.jl",
+        "pseudo_witness_phase3_test.jl",
+        "pseudo_witness_phase4_test.jl",
+    ],
+    "literature" => [
+        "literature_test.jl",
+    ],
+]
 
-    # if "extensive" in ARGS
-    #     include("extensive/extensive_test.jl")
-    # end
+const BENCHMARK_TESTS = [
+    "pseudo_witness_benchmarks_test.jl",
+]
+
+function _select_test_files(spec::AbstractString)
+    s = strip(spec)
+    if isempty(s) || s == "all"
+        return [f for (_, files) in TEST_SHARDS for f in files]
+    elseif s == "non_model_kit"
+        return [f for (name, files) in TEST_SHARDS if name != "model_kit" for f in files]
+    end
+    shard_map = Dict{String,Vector{String}}(TEST_SHARDS)
+    shard_map["benchmarks"] = BENCHMARK_TESTS
+    selected = String[]
+    for part in split(s, ',')
+        key = strip(part)
+        isempty(key) && continue
+        if haskey(shard_map, key)
+            append!(selected, shard_map[key])
+        else
+            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "non_model_kit", "all"]), ", ")
+            error("Unknown HC_TESTSET entry $(repr(key)). Valid values: $valid")
+        end
+    end
+    return unique(selected)
+end
+
+const _selected_files = _select_test_files(get(ENV, "HC_TESTSET", "all"))
+
+let mk_files = filter(f -> startswith(f, "model_kit/"), _selected_files)
+    if !isempty(mk_files)
+        @testset "ModelKit" begin
+            for f in mk_files
+                include(f)
+            end
+        end
+    end
+end
+
+for f in _selected_files
+    startswith(f, "model_kit/") && continue
+    include(f)
 end

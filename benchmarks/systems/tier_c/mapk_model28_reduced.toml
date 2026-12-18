@@ -1,0 +1,33 @@
+name = "mapk_model28_reduced"
+tier = "C"
+description = "Graph-theoretically reduced 2-variable steady-state system for MAPK BioModel 28 (arXiv:1902.04882, Bradford et al. 2019, Section 8.2 pp. 34-35). Eliminating 14 linear species from the 16-species distributive random phosphorylation cascade yields two degree-5 polynomials in (x5, x6) with conservation parameters (k28, k29, k30), 15-digit integer coefficients up to 3.55e15, and a high-multiplicity degeneracy at (x5, x6) = (0, 0). In Software Remark 2 (p. 36) and Section 9.3.2 (p. 37), Bertini v1.5.1 failed completely on this system, returning 0 roots (not even complex ones) for EVERY tested parameter setting even at very high fixed precision."
+tags = ["chemistry", "reaction-network", "returns-zero-roots", "large-coefficients", "singular-origin", "paper-extracted", "arxiv:1902.04882"]
+variables = ["x5", "x6"]
+parameters = ["k28", "k29", "k30"]
+equations = [
+  "(k29 - x5)*(3796549898085*x5^3*x6 + 71063292573000*x5^3 + 106615407090630*x5^2*x6^2 + 479383905861000*x5^2*x6 + 299076127852260*x5*x6^3 + 3505609439955600*x5*x6^2 + 91244417457024*x6^4 + 3557586742819200*x6^3) - k30*(598701732300*x5^3*x6 + 83232870778950*x5^2*x6^2 + 185019487578700*x5*x6^3)",
+  "(k28 - x6)*(3796549898085*x5^3*x6 + 71063292573000*x5^3 + 106615407090630*x5^2*x6^2 + 479383905861000*x5^2*x6 + 299076127852260*x5*x6^3 + 3505609439955600*x5*x6^2 + 91244417457024*x6^4 + 3557586742819200*x6^3) - k30*(3197848165785*x5^3*x6 + 23382536311680*x5^2*x6^2 + 114056640273560*x5*x6^3 + 91244417457024*x6^4)",
+]
+target_parameters = ["100.0", "180.0", "800.0"]
+
+[source]
+citation = "R. Bradford, J. H. Davenport, M. England, H. Errami, V. Gerdt, D. Grigoriev, C. Hoyt, M. Kosta, O. Radulescu, T. Sturm, A. Weber, 'Identifying the Parametric Occurrence of Multiple Steady States for some Biological Networks', J. Symb. Comput. / arXiv:1902.04882 (2019), Section 8.2 (pp. 34-35) and Section 9.3.2."
+url = "https://arxiv.org/abs/1902.04882"
+file = "arXiv:1902.04882 Section 8.2 pp. 34-35 (also Zenodo 10.5281/zenodo.2533280)"
+
+[solutions]
+generic_nonsingular = 8
+count_source = "Verified by HC.jl 2.22.4 polyhedral solve at generic (k28, k29, k30): 23 paths = 8 nonsingular finite solutions + 1 fixed multiplicity-12 singular origin (0, 0) + 3 at infinity."
+target_endpoints = "8 nonsingular complex roots (2 real, 1 positive real steady state [13.20369, 5.02039] at target (150, 200, 100)) plus the fixed multiplicity-12 singular root (0, 0)."
+expected_outcome = "All 8 nonsingular roots (including the positive steady state [13.20369, 5.02039]) recovered cleanly despite 15-digit integer coefficients (whereas Bertini v1.5.1 returned 0 roots)."
+
+[parametrization]
+kind = "explicit"
+description = "Total-conservation parameters (k28, k29, k30); generic values have 8 nonsingular finite solutions (plus the fixed mult-12 origin)."
+
+[verification]
+status = "verified"
+method = "Exact rational algebraic equivalence to 16x16 Model 28 ODEs (26)-(28) verified to 0//1. HC.jl 2.22.4: generic polyhedral gives 8 nonsingular + 1 mult-12 origin + 3 inf (23 paths); parameter homotopy p0 -> (150,200,100) gives 8 nonsingular (2 real, 1 positive [13.20369, 5.02039], 0 failed). Wndr.jl (p0 -> target): 8/8 certified regular (2 real), 0 failed (0.001s)."
+hc_version = "2.22.4"
+verified_count = 8
+date = "2026-12-09"

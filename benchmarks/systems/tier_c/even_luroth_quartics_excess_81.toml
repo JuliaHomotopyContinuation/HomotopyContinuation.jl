@@ -1,0 +1,32 @@
+name = "even_luroth_quartics_excess_81"
+tier = "C"
+description = "Deformed hyperplane slice of the 4 cubic defining equations of the even Luroth quartics variety (full Bezout 3^4 = 81, zero roots at infinity). At t=0, all 81 paths undergo total excess-dimension collapse onto four mixed-multiplicity 1D curves: a smooth quartic Veronese curve plus three non-reduced lines (two with corank-3 rank 2/5 Jacobian!)."
+tags = ["algebraic-geometry", "witness-set", "positive-dimensional", "non-reduced", "corank-3"]
+variables = ["a", "b", "u", "v", "w"]
+parameters = ["t"]
+equations = [
+  "a*b - w^2 - a*v^2 - b*u^2 - 2*u*v*w + t*(a^3 + 2*u^3)",
+  "a*b - w^2 + 3*a*v^2 - b*u^2 + 2*u*v*w + t*(b^3 + 3*v^3)",
+  "a*b + 3*w^2 - a*v^2 - b*u^2 + 2*u*v*w + t*(u^3 + 5*w^3)",
+  "a*b - w^2 - a*v^2 + 3*b*u^2 + 2*u*v*w + t*(v^3 + 7*a^3)",
+  "a + 2*b + 3*u + 5*v + 7*w - 11",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "J. D. Hauenstein & F. Sottile, Newton Polytopes and Witness Sets, Math. Comput. Sci. (2014), arXiv:1210.2726, Sec. 5 Fig. 1."
+url = "https://arxiv.org/abs/1210.2726"
+
+[solutions]
+generic_nonsingular = 81
+count_source = "Exact full-Bezout count 3^4 * 1 = 81 with zero infinity roots; verified via HC.jl polyhedral solve."
+target_endpoints = "0 isolated regular roots; all 81 paths collapse onto 4 excess 1D curves (smooth Veronese + 3 non-reduced lines, two corank-3 rank 2/5) + infinity; HC.jl 2.22.4 fails ~7 paths."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=81) in HC.jl 2.22.4 (t=0.0069s, reg=0, cert=0, real=0, sing=30, inf=26, fail=8) and Wndr.jl (t=0.1642s, reg=0, cert=0/0, real=0, sing=55[cl=29,iso=2,non=27,unk=0,inc=0], inf=26, fail=0, max|F|=0.00e+00). Tracking win over HC.jl 2.22.4 (which fails 8/81 paths): Wndr.jl catches all 26/26 infinities, resolves all 55/55 finite excess paths (0 fail), and marks 27/29 clusters isolated=false. WNDR ISSUE: falsely flags BOTH mult-5 clusters [5 => 2] at L2 cap Veronese (0, 1.981159, 0, 1.407536, 0) and (0, 15.268841, 0, -3.907536, 0) as isolated=true (iso=2) even though the exact 1D non-reduced corank-3 line L2={a=u=w=0, 2b+5v=11} passes through both (|F|<=1.6e-13, rk=2/5 along L2). ROOT CAUSE (src/deflation.jl:492-519, 735): _probe_embedded_positive_dim! probe #4 lands dead-center on L2 at both eps=1e-3 and 1e-2 (res=3.3e-18..6.6e-18, eul=true, r_cur=2/5), but deflation.jl:735 calls _is_semiregular_positive_dim!, which discards the discovered line tangent (x_cur - x_ref) and steps along a single generic vector in the 3D kernel ker J(x_cur) (deflation.jl:510-512) that steps immediately off the non-reduced 1D line (corank 3 > dim 1); warm time 0.057s (8.3x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

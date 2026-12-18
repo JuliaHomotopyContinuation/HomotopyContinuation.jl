@@ -1,0 +1,36 @@
+name = "segre_p2p2p2_degenerate_trisecant"
+tier = "C"
+description = "Degenerate product-form multidegree-(1,1,1) linear section of Segre(P^2 x P^2 x P^2) from the real generalized trisecant trichotomy construction. Generic degree 6!/(2!2!2!) = 90 decomposes combinatorially at p = 0 into 58 isolated nonsingular ALL-REAL roots, 5 paths diverging to infinity, two 1D excess curves (9 paths each), and an intersecting 2D excess ruling {x=y=0} x P^2 (9 paths)."
+tags = [
+  "enumerative_geometry", "segre_variety", "mixed_dim_excess", "positive_dim_excess", "at_infinity",
+  "small",
+]
+variables = ["x1", "x2", "y1", "y2", "z1", "z2"]
+parameters = ["p1", "p2", "p3", "p4", "p5", "p6"]
+equations = [
+  "x1*(y1 + 2*y2 - 1)*(z1 + z2 - 1) + p1*(x2 + 1)*(y2 + 1)*(z2 + 1)",
+  "x2*(2*y1 - y2 + 5)*(z1 - 2*z2 + 1) + p2*(x1 + 1)*(y1 + 1)*(z1 + 1)",
+  "(x1 + x2 + p3)*(y1 - 3*y2 - 7)*(2*z1 + z2 - 5)",
+  "(x1 + 2*x2 - 3)*y1*(z1 + (1 + p4)*z2 - 2)",
+  "(2*x1 - x2 - 5)*y2*(3*z1 - z2 + 5) + p5*(x1 + 2)*(y1 - 1)*(z2 + 3)",
+  "(3*x1 + x2 + 7)*(y1 + y2 + p6)*(z1 + 3*z2 - 7)",
+]
+target_parameters = ["0", "0", "0", "0", "0", "0"]
+
+[source]
+citation = "P. Breiding, M. Michalek, Y. Qi, and S. Telen, A Real Generalized Trisecant Trichotomy, arXiv:2409.01356 (2024), Table 1 & Lemma 4.2"
+url = "https://arxiv.org/abs/2409.01356"
+
+[solutions]
+generic_nonsingular = 90
+count_source = "Exact degree 6!/(2!2!2!) = 90 of Segre(P^2 x P^2 x P^2) (verified by polyhedral solve)"
+target_endpoints = "58 regular (all real) + 5 infinity + 9 on 1D curve (x=0) + 9 on 1D curve (y=0) + 9 on 2D ruling (x=y=0) (90 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=90, 8 threads) in HC.jl 2.22.4 (0.002s: reg=58, cert=58, real_cert=58, sing=27, inf=5, fail=0) and Wndr.jl e54dc52+dirty (0.227s, 93.45x HC: reg=58, cert=58/58 [dist=58, real=58], sing=27 [clusters=27, iso=0, noniso=27, unk=0, incon=0], inf=5, fail=0, conf=0, uns=0). Exact 5-regime combinatorial match: certifies all 58/58 all-real regular roots, classifies all 27/27 paths on the two 1D excess curves + 2D ruling as isolated=false (noniso=27/27), and catches all 5/5 infinities (0 fail); warm steady-state time is 0.0063s (0.227s in batch run was first-call JIT)."
+hc_version = "2.22.4"
+date = "2026-12-10"

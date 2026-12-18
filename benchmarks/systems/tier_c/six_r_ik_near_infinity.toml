@@ -1,0 +1,50 @@
+name = "six_r_ik_near_infinity"
+tier = "C"
+description = "Eight-variable 2-homogeneous quadratic family containing the 6R inverse kinematics problem (Cobian-Hauenstein-Wampler 2024, Sec. 8.3 Eqs. (28)-(29) & Tables 13-14). Generic parameters have 64 finite solutions, whereas exact 6R parameters send 32 to infinity; truncating an exact 6R instance to single precision (Table 14 Single column) pulls all 32 infinite roots back into affine space at ||x|| ~ 1e7, where HC.jl 2.22.4 falsely sends 31 to infinity and fails 1."
+tags = [
+  "robotics", "6r-ik", "near-infinity", "large-norm",
+  "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:2403.18749",
+]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8"]
+parameters = [
+  "a0_0", "a0_1", "a0_2", "a0_3", "a0_4", "a0_5", "a0_6", "a0_7",
+  "a1_0", "a1_1", "a1_2", "a1_3", "a1_4", "a1_5", "a1_6", "a1_7",
+  "a2_0", "a2_1", "a2_2", "a2_3", "a2_4", "a2_5", "a2_6", "a2_7",
+  "a3_0", "a3_1", "a3_2", "a3_3", "a3_4", "a3_5", "a3_6", "a3_7",
+]
+equations = [
+  "a0_0*x1*x3 + a0_1*x1*x4 + a0_2*x2*x3 + a0_3*x2*x4 + a0_4*x5*x7 + a0_5*x5*x8 + a0_6*x6*x7 + a0_7*x6*x8 + (0.074052387)*x1 + (-0.083050031)*x2 + (-0.3861596)*x3 + (-0.75526603)*x4 + (0.50420168)*x5 + (-1.0916286)*x6 + (0.40026384)*x8 + (0.049207289)",
+  "a1_0*x1*x3 + a1_1*x1*x4 + a1_2*x2*x3 + a1_3*x2*x4 + a1_4*x5*x7 + a1_5*x5*x8 + a1_6*x6*x7 + a1_7*x6*x8 + (-0.03715727)*x1 + (0.035436895)*x2 + (0.08538348)*x3 + (-0.039251967)*x5 + (-0.43241927)*x7 + (0.013873009)",
+  "a2_0*x1*x3 + a2_1*x1*x4 + a2_2*x2*x3 + a2_3*x2*x4 + a2_4*x5*x7 + a2_5*x5*x8 + a2_6*x6*x7 + a2_7*x6*x8 + (0.19594662)*x1 + (-1.2280341)*x2 + (-0.079034219)*x4 + (0.026387877)*x5 + (-0.057131429)*x6 + (-1.1628081)*x7 + (1.2587767)*x8 + (2.1625749)",
+  "a3_0*x1*x3 + a3_1*x1*x4 + a3_2*x2*x3 + a3_3*x2*x4 + a3_4*x5*x7 + a3_5*x5*x8 + a3_6*x6*x7 + a3_7*x6*x8 + (-0.20816985)*x1 + (2.6868319)*x2 + (-0.69910317)*x3 + (0.35744412)*x4 + (1.2499117)*x5 + (1.467736)*x6 + (1.1651719)*x7 + (1.0763397)*x8 + (-0.69686807)",
+  "x1^2 + x2^2 - 1",
+  "x5^2 + x6^2 - 1",
+  "x3^2 + x4^2 - 1",
+  "x7^2 + x8^2 - 1",
+]
+target_parameters = [
+  "-0.24915068", "1.6091353", "0.27942342", "1.4348015", "0.0", "0.40026384",
+  "-0.80052768", "0.0", "0.12501635", "-0.68660735", "-0.11922811", "-0.71994046",
+  "-0.43241927", "0.0", "0.0", "-0.86483854", "-0.63555007", "-0.11571992",
+  "-0.66640447", "0.11036211", "0.29070203", "1.2587767", "-0.62938836", "0.58140406",
+  "1.4894773", "0.23062341", "1.3281073", "-0.25864502", "1.1651719", "-0.26908493",
+  "0.53816987", "0.58258597",
+]
+
+[source]
+citation = "E. Cobian, J. D. Hauenstein, C. W. Wampler, 'Robust Numerical Algebraic Geometry', arXiv:2403.18749 (2024), Sec. 8.3 Eqs. (28)-(29) & Tables 13-14."
+url = "https://arxiv.org/abs/2403.18749"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Cobian-Hauenstein-Wampler 2024 Sec. 8.3: 64 generic finite solutions (32 O(1) + 32 at ~1e7 for Table 14 Single parameters)."
+target_endpoints = "All 64 roots are finite nonsingular (32 O(1) roots including 12 real, plus 32 large-norm roots pulled back from infinity at ||x|| ~ 1e7-2.55e8 by single-precision truncation); HC.jl 2.22.4 loses all 32 large-norm roots while Wndr.jl certifies all 64/64."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 64 cached generic starts (batch6_starts.jls) targeting Table 14 Single column. HC.jl 2.22.4: 32/32 certified (12 real) + 31 FALSE at_infinity + 1 fail (losing all 32 finite ~1e7-1e8 roots) in 0.015s (8t). Wndr.jl: 64/64 certified distinct (12 real, max||x||=2.55e8), 0 fail in 0.004s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

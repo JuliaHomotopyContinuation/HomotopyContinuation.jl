@@ -1,0 +1,49 @@
+name = "graphical_scattering_k10_minus_k3"
+tier = "B"
+description = "Genuine rational graphical CHY scattering equations on the 10-vertex graph K_10 \\ K_3 with universal vertex 10 and missing triangle {3,4,5} (Betti, Borovik, Finkel, Sturmfels, Zacovic 2025/2026, Example 7.4 & Theorem 7.7). Seven genuine rational likelihood equations in moduli-space coordinates z3..z9 (gauge-fixed x1=0, x2=1, x10=inf) with 32 free Mandelstam edge weights s_e. Has exact proven generic complex root count (10-3)! - 3*(10-4)! + (10-5)! = 3,000 (multidegree already infeasible at n=9); by Varchenko's theorem, ALL 3,000 solutions are real for positive weights s_e > 0."
+tags = [
+  "particle-physics", "scattering-equations", "chy", "rational",
+  "all-real", "varchenko", "parameter-homotopy", "paper-extracted",
+  "arxiv:2511.07316",
+]
+variables = ["z3", "z4", "z5", "z6", "z7", "z8", "z9"]
+parameters = [
+  "s1_3", "s1_4", "s1_5", "s1_6", "s1_7", "s1_8", "s1_9", "s2_3",
+  "s2_4", "s2_5", "s2_6", "s2_7", "s2_8", "s2_9", "s3_6", "s3_7",
+  "s3_8", "s3_9", "s4_6", "s4_7", "s4_8", "s4_9", "s5_6", "s5_7",
+  "s5_8", "s5_9", "s6_7", "s6_8", "s6_9", "s7_8", "s7_9", "s8_9",
+]
+equations = [
+  "s1_3/z3 + s2_3/(z3 - 1) + s3_6/(z3 - z6) + s3_7/(z3 - z7) + s3_8/(z3 - z8) + s3_9/(z3 - z9)",
+  "s1_4/z4 + s2_4/(z4 - 1) + s4_6/(z4 - z6) + s4_7/(z4 - z7) + s4_8/(z4 - z8) + s4_9/(z4 - z9)",
+  "s1_5/z5 + s2_5/(z5 - 1) + s5_6/(z5 - z6) + s5_7/(z5 - z7) + s5_8/(z5 - z8) + s5_9/(z5 - z9)",
+  "s1_6/z6 + s2_6/(z6 - 1) + s3_6/(z6 - z3) + s4_6/(z6 - z4) + s5_6/(z6 - z5) + s6_7/(z6 - z7) + s6_8/(z6 - z8) + s6_9/(z6 - z9)",
+  "s1_7/z7 + s2_7/(z7 - 1) + s3_7/(z7 - z3) + s4_7/(z7 - z4) + s5_7/(z7 - z5) + s6_7/(z7 - z6) + s7_8/(z7 - z8) + s7_9/(z7 - z9)",
+  "s1_8/z8 + s2_8/(z8 - 1) + s3_8/(z8 - z3) + s4_8/(z8 - z4) + s5_8/(z8 - z5) + s6_8/(z8 - z6) + s7_8/(z8 - z7) + s8_9/(z8 - z9)",
+  "s1_9/z9 + s2_9/(z9 - 1) + s3_9/(z9 - z3) + s4_9/(z9 - z4) + s5_9/(z9 - z5) + s6_9/(z9 - z6) + s7_9/(z9 - z7) + s8_9/(z9 - z8)",
+]
+example_parameters = [
+  "2.258", "0.822", "2.135", "1.007", "1.497", "1.107",
+  "1.878", "2.404", "1.903", "1.915", "2.269", "0.851",
+  "1.074", "2.144", "1.819", "0.51", "1.208", "1.691",
+  "1.239", "2.371", "0.786", "1.76", "1.352", "1.213",
+  "1.028", "1.903", "1.597", "2.356", "0.988", "0.996",
+  "1.445", "1.976",
+]
+
+[source]
+citation = "Betti, Borovik, Finkel, Sturmfels, Zacovic (2025/2026), Graphical Scattering Equations, arXiv:2511.07316, Ex. 7.4 & Thm. 7.7"
+url = "https://arxiv.org/abs/2511.07316"
+
+[solutions]
+generic_nonsingular = 3000
+count_source = "Exact Theorem 7.7 formula 7! - 3*6! + 5! = 3,000 (Betti et al. 2026, Ex. 7.4); verified by HC.jl monodromy (3,000/3,000 all real)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=3000, 8 threads) in HC.jl 2.22.4 (0.111s: reg=3000, cert=3000, real_cert=3000, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.038s, 0.34x HC: reg=3000, cert=3000/3000 [dist=3000, real=3000], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 2.9x faster than HC.jl (0.038s vs 0.111s) on genuine rational K_10 minus K_3 CHY system, rigorously certifying ALL 3,000/3,000 REAL solutions."
+hc_version = "2.22.4"
+date = "2026-12-09"

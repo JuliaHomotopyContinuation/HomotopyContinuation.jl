@@ -1,0 +1,66 @@
+name = "projective_plmp_4view_1044"
+tier = "A"
+description = "Uncalibrated projective 4-view point-line minimal problem (1,0,4,4) (1 point + 4 adjacent lines + 4 free lines) in stabilizer-reduced sparse 24x24 cubic form; exact degree 25."
+tags = ["computer_vision", "minimal_problem", "projective_sfm", "sparse"]
+variables = [
+  "s1", "s2", "s3", "s4", "l21", "l22", "l23", "l24",
+  "l31", "l32", "l33", "l34", "l41", "l42", "l43", "l44",
+  "v1", "v2", "v3", "v4", "z1", "z2", "z3", "z4",
+]
+parameters = [
+  "k1", "k2", "k3", "k4", "a11", "a12", "a13", "a14",
+  "a21", "a22", "a23", "a24", "a31", "a32", "a33", "a34",
+  "a41", "a42", "a43", "a44", "b11", "b12", "b13", "b14",
+  "b21", "b22", "b23", "b24", "b31", "b32", "b33", "b34",
+  "b41", "b42", "b43", "b44",
+]
+equations = [
+  "l21*(-a11*(k1*(s1 + 1) - 1)*v1 - b11*s1) + (l22 + a21*(k2*(s2 + 1) - 1))*v1 + l23 + b21*s2",
+  "l21*(-a11*(k1*(s1 + 1) - 1)*z1 - a11 - b11) + (l22 + a21*(k2*(s2 + 1) - 1))*z1 + l24 + a21 + b21",
+  "l31*(-a11*(k1*(s1 + 1) - 1)*v1 - b11*s1) + (l32 + a31*(k3*(s3 + 1) - 1))*v1 + l33 + b31*s3",
+  "l31*(-a11*(k1*(s1 + 1) - 1)*z1 - a11 - b11) + (l32 + a31*(k3*(s3 + 1) - 1))*z1 + l34 + a31 + b31",
+  "l41*(-a11*(k1*(s1 + 1) - 1)*v1 - b11*s1) + (l42 + a41*(k4*(s4 + 1) - 1))*v1 + l43 + b41*s4",
+  "l41*(-a11*(k1*(s1 + 1) - 1)*z1 - a11 - b11) + (l42 + a41*(k4*(s4 + 1) - 1))*z1 + l44 + a41 + b41",
+  "l21*(-a12*(k1*(s1 + 1) - 1)*v2 - b12*s1) + (l22 + a22*(k2*(s2 + 1) - 1))*v2 + l23 + b22*s2",
+  "l21*(-a12*(k1*(s1 + 1) - 1)*z2 - a12 - b12) + (l22 + a22*(k2*(s2 + 1) - 1))*z2 + l24 + a22 + b22",
+  "l31*(-a12*(k1*(s1 + 1) - 1)*v2 - b12*s1) + (l32 + a32*(k3*(s3 + 1) - 1))*v2 + l33 + b32*s3",
+  "l31*(-a12*(k1*(s1 + 1) - 1)*z2 - a12 - b12) + (l32 + a32*(k3*(s3 + 1) - 1))*z2 + l34 + a32 + b32",
+  "l41*(-a12*(k1*(s1 + 1) - 1)*v2 - b12*s1) + (l42 + a42*(k4*(s4 + 1) - 1))*v2 + l43 + b42*s4",
+  "l41*(-a12*(k1*(s1 + 1) - 1)*z2 - a12 - b12) + (l42 + a42*(k4*(s4 + 1) - 1))*z2 + l44 + a42 + b42",
+  "l21*(-a13*(k1*(s1 + 1) - 1)*v3 - b13*s1) + (l22 + a23*(k2*(s2 + 1) - 1))*v3 + l23 + b23*s2",
+  "l21*(-a13*(k1*(s1 + 1) - 1)*z3 - a13 - b13) + (l22 + a23*(k2*(s2 + 1) - 1))*z3 + l24 + a23 + b23",
+  "l31*(-a13*(k1*(s1 + 1) - 1)*v3 - b13*s1) + (l32 + a33*(k3*(s3 + 1) - 1))*v3 + l33 + b33*s3",
+  "l31*(-a13*(k1*(s1 + 1) - 1)*z3 - a13 - b13) + (l32 + a33*(k3*(s3 + 1) - 1))*z3 + l34 + a33 + b33",
+  "l41*(-a13*(k1*(s1 + 1) - 1)*v3 - b13*s1) + (l42 + a43*(k4*(s4 + 1) - 1))*v3 + l43 + b43*s4",
+  "l41*(-a13*(k1*(s1 + 1) - 1)*z3 - a13 - b13) + (l42 + a43*(k4*(s4 + 1) - 1))*z3 + l44 + a43 + b43",
+  "l21*(-a14*(k1*(s1 + 1) - 1)*v4 - b14*s1) + (l22 + a24*(k2*(s2 + 1) - 1))*v4 + l23 + b24*s2",
+  "l21*(-a14*(k1*(s1 + 1) - 1)*z4 - a14 - b14) + (l22 + a24*(k2*(s2 + 1) - 1))*z4 + l24 + a24 + b24",
+  "l31*(-a14*(k1*(s1 + 1) - 1)*v4 - b14*s1) + (l32 + a34*(k3*(s3 + 1) - 1))*v4 + l33 + b34*s3",
+  "l31*(-a14*(k1*(s1 + 1) - 1)*z4 - a14 - b14) + (l32 + a34*(k3*(s3 + 1) - 1))*z4 + l34 + a34 + b34",
+  "l41*(-a14*(k1*(s1 + 1) - 1)*v4 - b14*s1) + (l42 + a44*(k4*(s4 + 1) - 1))*v4 + l43 + b44*s4",
+  "l41*(-a14*(k1*(s1 + 1) - 1)*z4 - a14 - b14) + (l42 + a44*(k4*(s4 + 1) - 1))*z4 + l44 + a44 + b44",
+]
+example_parameters = [
+  "2.3", "-1.7", "0.6", "3.1", "0.130614", "0.325543", "-0.467973", "-0.084038",
+  "-1.564925", "1.161765", "-1.706491", "-1.782204", "-1.536488", "15.509091", "-0.694087", "-1.329650",
+  "5.642657", "4.997904", "0.827943", "-12.979911", "-0.061954", "-0.689816", "-0.324218", "-0.084169",
+  "0.277625", "-4.210147", "2.305849", "-1.271211", "0.535730", "-8.250182", "0.456555", "0.510548",
+  "5.048638", "-10.380881", "-0.376286", "-22.781808",
+]
+
+[source]
+citation = "K. Kiehn, A. Ahlback, K. Kohn, PLMP - Point-Line Minimal Problems for Projective SfM, arXiv:2503.04351 (2025), Sec. 4-5 Table 4 Row 1 & Table 11."
+url = "https://arxiv.org/abs/2503.04351"
+
+[solutions]
+generic_nonsingular = 25
+count_source = "Table 11 exact degree 25 for m=4 projective PLMP (1,0,4,4)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=25, 8 threads) in HC.jl 2.22.4 (0.022s: reg=25, cert=25, real_cert=13, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.015s, 0.67x HC: reg=25, cert=25/25 [dist=25, real=13], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 24-variable projective 4-view PLMP (1,0,4,4): Wndr.jl is 1.49x faster than HC.jl (0.015s vs 0.022s), certifying all 25/25 roots (13 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

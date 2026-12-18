@@ -1,0 +1,33 @@
+name = "heart_curve_fritz_john_cusp"
+tier = "C"
+description = "Fritz John minimum-distance projection onto the Heart curve (Sec. 4.2 Eq. 10 & Fig. 5); projecting from the upper cusp (0,1) produces 10 regular roots + 2 winding-2 paths into an embedded corank-2 point on a 1D excess line + 18 winding-3 Puiseux infinities."
+tags = [
+  "embedded_component", "positive_dimensional", "puiseux_infinity", "euclidean_distance", "cusp",
+  "batch15",
+]
+variables = ["x", "y", "lam"]
+parameters = ["x0", "y0", "t"]
+equations = [
+  "(x^2 + y^2 - 1)^3 - x^2*y^3 - t",
+  "x - x0 + lam*(6*x*(x^2 + y^2 - 1)^2 - 2*x*y^3)",
+  "y - y0 + lam*(6*y*(x^2 + y^2 - 1)^2 - 3*x^2*y^2)",
+]
+target_parameters = ["0", "1", "0"]
+
+[source]
+citation = "David Kahle and Jonathan D. Hauenstein, Stochastic Exploration of Real Varieties via Variety Distributions, arXiv:2410.16071v1 (2024), Sec. 4.2 Eq. (10) and Fig. 5."
+url = "https://arxiv.org/abs/2410.16071"
+
+[solutions]
+generic_nonsingular = 30
+count_source = "Exact 30 (36 Bezout minus 6 fixed at infinity); verified 30/30 by HC.jl monodromy."
+target_endpoints = "At [0,1,0]: 10 regular roots + 2 winding-2 paths into embedded corank-2 point (0,1,0.5) on 1D excess line {(0,1,lam)} + 18 winding-3 Puiseux infinities at the 4 cusps (10+2+18=30)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=30) in HC.jl 2.22.4 (warm t=0.0012s, reg=10, real=1, sing=1, inf=18, fail=0) and Wndr.jl (warm t=0.0257s, reg=10, cert=10/10, real=0, sing=2[cl=1,iso=0,non=1,unk=0,inc=0], inf=18, fail=0, max|F|=4.34e-15). 3x3 Fritz John minimum-distance projection onto the Heart curve at upper cusp (0,1): Wndr.jl certifies all 10/10 regular roots, correctly detects the embedded corank-2 point (0,1,0.5) [2=>1] on the 1D excess line {(0,1,lam)} as isolated=false (non=1), and detects all 18/18 winding-3 Puiseux infinities (0 fail, steady-state 0.004s)."
+hc_version = "2.22.4"
+date = "2026-12-10"

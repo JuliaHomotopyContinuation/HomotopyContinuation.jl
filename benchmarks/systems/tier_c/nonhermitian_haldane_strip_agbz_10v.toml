@@ -1,0 +1,44 @@
+name = "nonhermitian_haldane_strip_agbz_10v"
+tier = "C"
+description = "Genuine rational Laurent auxiliary generalized Brillouin zone (aGBZ) eigenvector system for a width-2 non-Hermitian Haldane strip (32 generic aGBZ eigenpairs). At exact integer phase z=1, all finite roots collapse onto the 1D Bloch-band curve w=v (rank 9/10) embedding defective non-Hermitian exceptional points, with 12 paths diverging to infinity/zero."
+tags = [
+  "condensed-matter", "non-hermitian", "rational", "laurent", "positive-dimensional",
+  "exceptional-points",
+]
+variables = [
+  "E", "b", "v1", "v2", "v3", "v4", "w1", "w2",
+  "w3", "w4",
+]
+parameters = ["m", "t1", "pa", "qa", "pb", "qb", "z"]
+equations = [
+  "(E - m - pa*b - qa/b)*v1 - t1*(1 + 1/b)*v2 - (pa + qa*b)*v3 - t1*v4",
+  "-t1*(1 + b)*v1 + (E + m - pb*b - qb/b)*v2 - (pb + qb*b)*v4",
+  "-(qa + pa/b)*v1 + (E - m - pa*b - qa/b)*v3 - t1*(1 + 1/b)*v4",
+  "-t1*v1 - (qb + pb/b)*v2 - t1*(1 + b)*v3 + (E + m - pb*b - qb/b)*v4",
+  "v1 + v2 + v3 + v4 - 1",
+  "(E - m - pa*z*b - qa/(z*b))*w1 - t1*(1 + 1/(z*b))*w2 - (pa + qa*z*b)*w3 - t1*w4",
+  "-t1*(1 + z*b)*w1 + (E + m - pb*z*b - qb/(z*b))*w2 - (pb + qb*z*b)*w4",
+  "-(qa + pa/(z*b))*w1 + (E - m - pa*z*b - qa/(z*b))*w3 - t1*(1 + 1/(z*b))*w4",
+  "-t1*w1 - (qb + pb/(z*b))*w2 - t1*(1 + z*b)*w3 + (E + m - pb*z*b - qb/(z*b))*w4",
+  "w1 + w2 + w3 + w4 - 1",
+]
+target_parameters = ["1", "1", "2", "0.5", "2", "0.5", "1"]
+alternative_target_parameters = ["1", "1", "2", "0", "2", "0", "1"]
+
+[source]
+citation = "H.-Y. Wang, J. Pi, Y.-T. Liu, Y. Li, Y.-X. Liu, General theory for geometry-dependent non-Hermitian bands, arXiv:2506.22743 (2025), Sec. S1.C Eq. (S1.43) & Sec. S3.C Eq. (S3.32)."
+url = "https://arxiv.org/abs/2506.22743"
+
+[solutions]
+generic_nonsingular = 32
+count_source = "Verified via HC.jl cleared-Laurent polyhedral solve at generic parameters (32 nonsingular roots)."
+target_endpoints = "0 regular roots; 20 paths collapsing onto the 1D Bloch-band curve w=v (rank 9/10) with embedded non-Hermitian exceptional points + 12 paths diverging."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=32) in HC.jl 2.22.4 (t=0.0084s, reg=0, cert=0, real=0, sing=20, inf=12, fail=0) and Wndr.jl (t=0.0134s, reg=0, cert=0/0, real=0, sing=20[cl=20,iso=0,non=0,unk=20,inc=0], inf=12, fail=0, max|F|=0.00e+00). Exact match on 10x10 rational-Laurent non-Hermitian aGBZ system: resolves all 20/20 endpoints on the 1D Bloch-band curve w=v (unk=20 since rational skips deflation) and catches all 12/12 divergences (0 fail) in 0.013s."
+hc_version = "2.22.4"
+date = "2026-12-10"

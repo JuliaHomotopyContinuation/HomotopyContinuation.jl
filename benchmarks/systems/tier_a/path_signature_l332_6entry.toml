@@ -1,0 +1,33 @@
+name = "path_signature_l332_6entry"
+tier = "A"
+description = "Sparse cubic recovery of a 2-segment piecewise linear path in R^3 on the level-3 path signature variety L_{3,3,2} from six cyclic signature entries."
+tags = ["path_signatures", "sparse", "cubic", "stochastic_analysis", "batch15"]
+variables = ["a1", "a2", "a3", "b1", "b2", "b3"]
+parameters = ["s1", "s2", "s3", "s4", "s5", "s6"]
+equations = [
+  "a1^2*a2 + 3*a1^2*b2 + 3*a1*b1*b2 + b1^2*b2 - s1",
+  "a1*a2^2 + 3*a1*a2*b2 + 3*a1*b2^2 + b1*b2^2 - s2",
+  "a2^2*a3 + 3*a2^2*b3 + 3*a2*b2*b3 + b2^2*b3 - s3",
+  "a2*a3^2 + 3*a2*a3*b3 + 3*a2*b3^2 + b2*b3^2 - s4",
+  "a3^2*a1 + 3*a3^2*b1 + 3*a3*b3*b1 + b3^2*b1 - s5",
+  "a3*a1^2 + 3*a3*a1*b1 + 3*a3*b1^2 + b3*b1^2 - s6",
+]
+example_parameters = ["1.317", "-0.842", "0.629", "1.153", "-0.718", "0.946"]
+alternative_target_parameters = ["1", "1", "1", "1", "1", "1"]
+
+[source]
+citation = "Carlos Amendola, Angelo El Saliby, Felix Lotter, and Oriol Reig Fite, Computing Path Signature Varieties in Macaulay2, arXiv:2506.01429v1 (2025), Sec. 4 and Ex. 6.1 (L_{3,3,2})."
+url = "https://arxiv.org/abs/2506.01429"
+
+[solutions]
+generic_nonsingular = 72
+count_source = "Exact 72 = 3 * 24 (Z_3 scaling); verified 72/72 by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=72) in HC.jl 2.22.4 (warm t=0.0028s, reg=72, real=12, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.6860s, reg=72, cert=72/72, real=12, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.19e-12). 6x6 sparse cubic level-3 path signature recovery on L_{3,3,2} (72 roots): Wndr.jl certifies all 72/72 roots (12 real, 0 fail); warm steady-state median is 0.0029s (1.04x HC's 0.0028s; initial 0.686s was a one-time JIT/GC spike)."
+hc_version = "2.22.4"
+date = "2026-12-10"

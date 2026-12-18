@@ -1,0 +1,69 @@
+name = "adjacent_minors_2x6"
+category = "high_dim_varieties"
+description = "Adjacent 2x2 minors of a 2x6 matrix (5 homogeneous quadrics in C^12): complete intersection of pure dimension 7, total degree 32, decomposing into F_6 = 8 irreducible components."
+tags = ["reduced", "high-dim", "binomial", "determinantal", "adjacent-minors", "complete-intersection", "fibonacci"]
+
+ambient_space = "affine"
+variables = ["x11", "x12", "x13", "x14", "x15", "x16", "x21", "x22", "x23", "x24", "x25", "x26"]
+parameters = []
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+    "x14*x25 - x24*x15",
+    "x15*x26 - x25*x16",
+]
+
+[structure]
+n_vars = 12
+n_eqs = 5
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 7
+min_dim = 7
+degrees_by_dim = { "7" = 32 }
+components_by_dim = { "7" = 8 }
+
+[[components]]
+dim = 7
+degree = 6
+count = 3
+multiplicity = 1
+reduced = true
+embedded = false
+description = "3 degree-6 components: full toric rank-1 (2x6) and splits at col 3 (2x2 + 2x3) or col 4 (2x3 + 2x2)"
+
+[[components]]
+dim = 7
+degree = 4
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2 degree-4 components: splits at col 2 or col 5"
+
+[[components]]
+dim = 7
+degree = 2
+count = 3
+multiplicity = 1
+reduced = true
+embedded = false
+description = "3 degree-2 components: double column splits at {2,4}, {2,5}, or {3,5}"
+
+[source]
+citation = "D. Adrovic, J. Verschelde, A Polyhedral Method to Compute All Affine Solution Sets of Sparse Polynomial Systems, arXiv:1310.4128 (2013), Section 7 & Table 1"
+url = "https://arxiv.org/abs/1310.4128"
+original_solver = "PHCpack"
+section = "Section 7, Table 1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 37.18
+notes = "Exact match on all F_6 = 8 components: dim 7 [6, 6, 6, 4, 4, 2, 2, 2] (total deg 32)."

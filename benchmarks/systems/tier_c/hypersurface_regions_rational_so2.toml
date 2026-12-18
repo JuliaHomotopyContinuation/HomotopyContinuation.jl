@@ -1,0 +1,31 @@
+name = "hypersurface_regions_rational_so2"
+tier = "C"
+description = "Genuine rational log-likelihood gradient system for region sampling of two concentric spheres and a cylinder (Ex. 5, fixing the sign typo on p. 4); at symmetric target [0,0,0,0,0] develops three real 1D SO(2)-invariant singular circles plus 7 regular axial roots and complex infinity degeneration (HC.jl fails 17/29 paths)."
+tags = ["rational", "positive_dimensional", "symmetry_so2", "real_algebraic_geometry"]
+variables = ["x1", "x2", "x3"]
+parameters = ["a1", "a2", "a3", "b1", "b2"]
+equations = [
+  "2*x1/(x1^2 + x2^2 + x3^2 - 1) + 2*x1/(x1^2 + x2^2 + x3^2 - 4) + 200*x1/(100*x1^2 + 100*x2^2 + x3^2 - 9) - 4*(2*(x1 + a1) + 2*b1*(b1*x1 + b2*x2))/((x1 + a1)^2 + (x2 - a2)^2 + (x3 - a3)^2 + (b1*x1 + b2*x2)^2 + 4)",
+  "2*x2/(x1^2 + x2^2 + x3^2 - 1) + 2*x2/(x1^2 + x2^2 + x3^2 - 4) + 200*x2/(100*x1^2 + 100*x2^2 + x3^2 - 9) - 4*(2*(x2 - a2) + 2*b2*(b1*x1 + b2*x2))/((x1 + a1)^2 + (x2 - a2)^2 + (x3 - a3)^2 + (b1*x1 + b2*x2)^2 + 4)",
+  "2*x3/(x1^2 + x2^2 + x3^2 - 1) + 2*x3/(x1^2 + x2^2 + x3^2 - 4) + 2*x3/(100*x1^2 + 100*x2^2 + x3^2 - 9) - 4*(2*(x3 - a3))/((x1 + a1)^2 + (x2 - a2)^2 + (x3 - a3)^2 + (b1*x1 + b2*x2)^2 + 4)",
+]
+example_parameters = ["2", "3", "3", "2", "1"]
+target_parameters = ["0", "0", "0", "0", "0"]
+
+[source]
+citation = "P. Breiding, B. Sturmfels, K. Wang, Computing all regions of a real algebraic hypersurface, arXiv:2409.09622 (2024), Examples 1 & 5."
+url = "https://arxiv.org/abs/2409.09622"
+
+[solutions]
+generic_nonsingular = 29
+count_source = "Example 5 exact ML degree = 29 (21 real at verbatim regular instance [2,3,3,2,1])."
+target_endpoints = "7 regular real axial critical points + 3 real 1D SO(2)-symmetric singular circles in x3=0 + complex circular-point infinity/pole degeneration."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=29, 8 threads) in HC.jl 2.22.4 (0.006s: reg=6, cert=6, real_cert=6, sing=6, inf=3, fail=14) and Wndr.jl b875215 (0.024s, 4.27x HC: reg=7, cert=7/7 [dist=7, real=7], sing=6 [clusters=6, iso=0, noniso=0, unk=6, incon=0], inf=16, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 14/29 paths and misses the 7th real axial root): Wndr.jl certifies ALL 7/7 real regular axial roots (0 fail), cleanly rejects 16 pole/inf paths, and finds 6 singular endpoints on the SO(2) critical circles (clusters=6, unk=6 since rational systems skip deflation)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,35 @@
+name = "goursat_quartic_bottleneck_2d"
+tier = "C"
+description = "Euclidean distance-to-bottleneck homotopy on the O_h-symmetric Goursat quartic surface (Ex. 6.2; generic count 52^2 = 2,704); at s=0 develops a 2D excess diagonal component (corank 2 generic, corank 3 along the 1D isotropic normal curve) alongside isolated bottlenecks including 26 ordered real antipodal bottlenecks."
+tags = ["positive_dimensional", "excess_2d", "bottlenecks", "euclidean_distance"]
+variables = ["x1", "x2", "x3", "y1", "y2", "y3", "v", "w"]
+parameters = ["s", "p1", "p2", "p3"]
+equations = [
+  "x1^4 + x2^4 + x3^4 + (x1^2 + x2^2 + x3^2)^2 - 2*(x1^2 + x2^2 + x3^2) - 3",
+  "y1^4 + y2^4 + y3^4 + (y1^2 + y2^2 + y3^2)^2 - 2*(y1^2 + y2^2 + y3^2) - 3",
+  "s*(x1 - p1) + (1 - s)*(x1 - y1) - v*(4*x1^3 + 4*x1*(x1^2 + x2^2 + x3^2) - 4*x1)",
+  "s*(x2 - p2) + (1 - s)*(x2 - y2) - v*(4*x2^3 + 4*x2*(x1^2 + x2^2 + x3^2) - 4*x2)",
+  "s*(x3 - p3) + (1 - s)*(x3 - y3) - v*(4*x3^3 + 4*x3*(x1^2 + x2^2 + x3^2) - 4*x3)",
+  "s*(y1 - p1) + (1 - s)*(y1 - x1) - w*(4*y1^3 + 4*y1*(y1^2 + y2^2 + y3^2) - 4*y1)",
+  "s*(y2 - p2) + (1 - s)*(y2 - x2) - w*(4*y2^3 + 4*y2*(y1^2 + y2^2 + y3^2) - 4*y2)",
+  "s*(y3 - p3) + (1 - s)*(y3 - x3) - w*(4*y3^3 + 4*y3*(y1^2 + y2^2 + y3^2) - 4*y3)",
+]
+target_parameters = ["0", "1", "2", "3"]
+
+[source]
+citation = "D. Eklund, The numerical algebraic geometry of bottlenecks, arXiv:1804.01015 (2018), Eq. (3) & Example 6.2."
+url = "https://arxiv.org/abs/1804.01015"
+
+[solutions]
+generic_nonsingular = 2704
+count_source = "Theorem 3.7 & Ex. 6.2: EDD(quartic)^2 = 52^2 = 2,704 ordered pairs."
+target_endpoints = "Isolated regular bottlenecks (2,124 reg incl. 26 real) + 2D excess diagonal component {x=y, v=w=0} (corank 2 generic, corank 3 on 1D isotropic normal locus) + paths at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=2704, 8 threads) in HC.jl 2.22.4 (0.070s: reg=2124, cert=2124, real_cert=26, sing=484, inf=81, fail=15) and Wndr.jl b875215 (0.579s, 8.30x HC: reg=2124, cert=2124/2124 [dist=2124, real=26], sing=484 [clusters=268, iso=0, noniso=268, unk=0, incon=0], inf=96, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 15 paths): Wndr.jl certifies all 2,124/2,124 regular bottlenecks (26 real), 96 at_infinity, and all 484 singular paths on the 2D diagonal (268 clusters, noniso=268/268, 0 fail); warm steady-state time 0.213s (3.06x HC; 0.579s in batch run was JIT)."
+hc_version = "2.22.4"
+date = "2026-12-09"

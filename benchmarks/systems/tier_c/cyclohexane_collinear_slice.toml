@@ -1,0 +1,44 @@
+name = "cyclohexane_collinear_slice"
+tier = "C"
+description = "11-variable cyclohexane conformation space intersected with 6 affine hyperplanes (Sec. 2.1 Eq. 2.3); collinear folded slice yields a 100% all-singular 0D fiber with one isolated corank-4 mult-16 singularity + 8 isolated mult-2 singularities."
+tags = [
+  "singular", "high_multiplicity", "corank_4", "molecular_kinematics", "all_singular",
+  "batch15",
+]
+variables = [
+  "q2x", "q2y", "q2z", "q3x", "q3y", "q3z", "q4x", "q4y",
+  "q4z", "q5x", "q5y",
+]
+parameters = ["c", "r1", "r2", "r3", "r4", "r5", "r6"]
+equations = [
+  "q2x^2 + q2y^2 + q2z^2 - c^2",
+  "(q2x - q3x)^2 + (q2y - q3y)^2 + (q2z - q3z)^2 - c^2",
+  "(q3x - q4x)^2 + (q3y - q4y)^2 + (q3z - q4z)^2 - c^2",
+  "(q4x - q5x)^2 + (q4y - q5y)^2 + q4z^2 - c^2",
+  "(q5x - c)^2 + q5y^2 - c^2",
+  "q2x - r1",
+  "q4x - r2",
+  "q5x - r3",
+  "q2y + q2z + q3x + q3y - r4",
+  "q2z + q3y + q3z + q4y + q4z - r5",
+  "q2y + q3z + q4y - q4z + q5y - r6",
+]
+target_parameters = ["1", "1", "1", "0", "0", "0", "0"]
+
+[source]
+citation = "Paul Breiding and Orlando Marigliano, Random points on an algebraic manifold, arXiv:1810.06271v4 (2020), Sec. 2.1 Eq. (2.3) and Thm. 1.1."
+url = "https://arxiv.org/abs/1810.06271"
+
+[solutions]
+generic_nonsingular = 32
+count_source = "Exact Bezout 2^5 = 32; verified 32/32 by HC.jl monodromy."
+target_endpoints = "At [1,1,1,0,0,0,0]: 100% all-singular 0D (0 regular, 0 inf) — 1 isolated corank-4 (rank 7/11) mult-16 folded conformation + 8 isolated mult-2 singularities (16+16=32; HC.jl fails 3/32)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=32) in HC.jl 2.22.4 (warm t=0.0037s, reg=1, real=1, sing=10, inf=0, fail=3) and Wndr.jl (warm t=0.0075s, reg=0, cert=0/0, real=0, sing=32[cl=9,iso=9,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 11x11 cyclohexane collinear folded slice (HC.jl fails 3/32 and misclassifies 1 mult-2 root as ns): Wndr.jl resolves the exact 100% all-singular 0D fiber — 1 isolated corank-4 mult-16 folded conformation + 8 isolated mult-2 singularities ([2=>8, 16=>1], iso=9/9, dim=0, 0 fail) in 0.007s."
+hc_version = "2.22.4"
+date = "2026-12-10"

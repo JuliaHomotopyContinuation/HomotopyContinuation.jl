@@ -1,0 +1,54 @@
+name = "singular_qmep_n4_multieig"
+tier = "C"
+description = "Dimension-deficient singular linearized quadratic two-parameter eigenvalue problem (QMEP, k = 2, n = 4) from Rodriguez-Du-You-Lim (arXiv:1806.10578 Section 10 Eq. 10.2 & Table 5, p. 20). Linearizing two 4x4 quadratic pencils Q1(lam, mu), Q2(lam, mu) produces singular 12x12 pencils H1, H2 of intrinsic dimension (8, 8) < (12, 12) in 26 variables (lam, mu, u1..12, v1..12). Embedded in a 1-parameter perturbation H_k(s) = H_k^QMEP + s*D_k: generic s != 0 has (3n)^2 = 144 regular eigenpairs, while target s = 0 collapses to 4n^2 = 64 finite eigenpairs and 5n^2 = 80 diverging paths (reproducing Table 5's massive divergent-path overhead in Bertini)."
+tags = ["eigenvalue", "multiparameter-eigenvalue", "infinite-endpoints", "singular-pencil", "bertini", "paper-extracted", "arxiv:1806.10578"]
+variables = ["lam", "mu", "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12"]
+parameters = ["s"]
+equations = [
+  "(-3 + 6*s - 5*s*lam + 1*s*mu)*u1 + 1*u2 + 2*u3 + (-2 - 2*lam)*u5 + 3*lam*u6 + (3 - 3*lam)*u7 + (1 - 3*lam)*u8 + (-1 + 2*lam)*u9 + 1*lam*u10 + (2 - 1*mu)*u11 + (-2 - 1*lam - 3*mu)*u12",
+  "-2*u1 + (-2 + 4*s - 4*s*lam + 3*s*mu)*u2 - 2*u4 + (1 + 3*lam)*u5 + (-1 - 3*lam)*u6 + (-1 - 3*lam)*u7 + (2 - 1*lam)*u8 + (-3 + 1*lam + 2*mu)*u9 + (2 - 1*lam + 2*mu)*u10 + (-3*lam - 1*mu)*u11 + (-3 - 1*lam + 1*mu)*u12",
+  "-3*u1 + (7*s - 8*s*lam + 7*s*mu)*u3 + 1*u4 + (-1 - 1*lam)*u5 - 1*u6 + 2*lam*u7 + (2 - 3*lam)*u8 + (-3 + 1*lam - 2*mu)*u9 + (3 - 3*lam - 3*mu)*u10 + (1 - 1*mu)*u11 + (2 - 3*lam)*u12",
+  "-3*u1 + 2*u2 + 2*u3 + (-2 + 7*s - 3*s*lam + 3*s*mu)*u4 + (1 + 2*lam)*u5 + (-1 - 3*lam)*u6 - 1*u7 + (-2 + 2*lam)*u8 + (3*lam + 3*mu)*u9 + (-3 - 1*mu)*u10 + (-1 - 3*lam - 2*mu)*u11 + (-1 - 1*mu)*u12",
+  "1*lam*u1 + (-1 + 9*s - 9*s*lam + 6*s*mu)*u5",
+  "1*lam*u2 + (-1 + 5*s - 9*s*lam + 1*s*mu)*u6",
+  "1*lam*u3 + (-1 + 2*s - 4*s*lam + 5*s*mu)*u7",
+  "1*lam*u4 + (-1 + 4*s - 3*s*lam + 2*s*mu)*u8",
+  "1*mu*u1 + (-1 + 1*s - 7*s*lam + 5*s*mu)*u9",
+  "1*mu*u2 + (-1 + 4*s - 4*s*lam + 6*s*mu)*u10",
+  "1*mu*u3 + (-1 + 9*s - 6*s*lam + 8*s*mu)*u11",
+  "1*mu*u4 + (-1 + 8*s - 7*s*lam + 2*s*mu)*u12",
+  "(1 - 8*s + 4*s*lam - 2*s*mu)*v1 + 1*v3 - 1*v4 + (1 - 2*lam)*v5 + (2 - 1*lam)*v6 + (-2 + 2*lam)*v7 + (3 - 3*lam)*v8 + (1 + 2*lam)*v9 + (-1 - 1*lam + 3*mu)*v10 + (-3 - 2*lam)*v11 + (-3 - 2*lam - 1*mu)*v12",
+  "2*v1 + (-1*s + 9*s*lam - 5*s*mu)*v2 - 2*v4 + 2*v5 + (-2 + 3*lam)*v6 + (2 + 3*lam)*v8 + (-3 + 2*lam + 2*mu)*v9 + (1 - 2*mu)*v10 + (-2 - 3*mu)*v11 + (-1 + 3*lam + 3*mu)*v12",
+  "1*v2 + (-3 - 2*s + 7*s*lam - 6*s*mu)*v3 + 1*v4 + 1*lam*v5 + (-1 + 1*lam)*v6 + 1*lam*v7 + (-2 + 3*lam)*v8 + (2 - 1*lam - 1*mu)*v9 + (-3 - 2*lam + 2*mu)*v10 + (-2 + 2*mu)*v11 + (-3 - 2*lam + 1*mu)*v12",
+  "1*v1 - 1*v2 + 1*v3 + (2 - 3*s + 7*s*lam - 2*s*mu)*v4 + 1*v5 + (-3 - 1*lam)*v6 + (2 - 1*lam)*v7 + (-1 + 1*lam)*v8 + (-3 + 2*mu)*v9 + (3 + 1*lam + 1*mu)*v10 + (3 + 3*lam + 1*mu)*v11 + (1 - 2*lam)*v12",
+  "1*lam*v1 + (-1 - 8*s + 6*s*lam - 1*s*mu)*v5",
+  "1*lam*v2 + (-1 - 7*s + 2*s*lam - 8*s*mu)*v6",
+  "1*lam*v3 + (-1 - 9*s + 1*s*lam - 9*s*mu)*v7",
+  "1*lam*v4 + (-1 - 6*s + 1*s*lam - 8*s*mu)*v8",
+  "1*mu*v1 + (-1 - 2*s + 6*s*lam - 8*s*mu)*v9",
+  "1*mu*v2 + (-1 - 8*s + 2*s*lam - 8*s*mu)*v10",
+  "1*mu*v3 + (-1 - 9*s + 6*s*lam - 2*s*mu)*v11",
+  "1*mu*v4 + (-1 - 9*s + 2*s*lam - 5*s*mu)*v12",
+  "4*u1 + 2*u2 + 1*u3 + 2*u4 + 2*u5 + 4*u6 + 1*u7 + 2*u8 + 2*u9 + 1*u10 + 5*u11 + 1*u12 - 1",
+  "2*v1 + 3*v2 + 5*v3 + 1*v4 + 1*v5 + 3*v6 + 1*v7 + 2*v8 + 1*v9 + 2*v10 + 2*v11 + 3*v12 - 1",
+]
+target_parameters = ["0.0"]
+
+[source]
+citation = "J. I. Rodriguez, J.-H. Du, Y. You, L.-H. Lim, 'Fiber Product Homotopy Method for Multiparameter Eigenvalue Problems', arXiv:1806.10578 (2018), Section 10 Eq. (10.2) & Table 5 (p. 20)."
+url = "https://arxiv.org/abs/1806.10578"
+file = "arXiv:1806.10578 Section 10 Eq. (10.2) & Table 5 (n=4)"
+
+[solutions]
+generic_nonsingular = 144
+count_source = "arXiv:1806.10578 Section 10 (p. 20): generic 12x12 two-parameter eigenvalue problem has 12*12 = 144 regular eigenpairs; singular QMEP linearization at s = 0 has 4*n^2 = 64 finite eigenpairs and 5*n^2 = 80 divergent paths."
+target_endpoints = "64 isolated finite regular eigenpairs + 80 paths diverging to infinity at s = 0."
+expected_outcome = "64 certified distinct regular eigenpairs + clean classification of all 80 at_infinity paths."
+
+[parametrization]
+kind = "explicit"
+description = "1-parameter perturbation s adding generic diagonal pencils D_k to the singular QMEP linearization; s = 0 recovers exact Eq. (10.2)."
+
+[verification]
+status = "verified"
+method = "Generated via Eq. (10.2) (MersenneTwister(180610578)); 144 exact Kronecker Delta start eigenpairs verified to residual 5.15e-13. Live HC.jl 2.22.4 (p0->0 in 3.19s): 64/64 finite nonsing (10 real) + 80 at_infinity, 0 failed (exact match to Table 5's 4n^2 finite + 5n^2 divergent). Live Wndr.jl (p0->0, 144 paths, 4.893s): 64/64 certified distinct regular (10 real) + 80 at_infinity, 0 failed."

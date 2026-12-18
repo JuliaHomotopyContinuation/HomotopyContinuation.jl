@@ -8,39 +8,26 @@ TruncatedTaylorSeries(v::Tuple) = TruncatedTaylorSeries(promote(v...))
 Base.show(io::IO, x::TruncatedTaylorSeries) = show(io, x.val)
 Base.eltype(::TruncatedTaylorSeries{N,T}) where {N,T} = T
 Base.length(x::TruncatedTaylorSeries) = length(x.val)
-Base.iterate(x::TruncatedTaylorSeries{N,T}) where {N,T} = iterate(x.val)
-Base.iterate(x::TruncatedTaylorSeries{N,T}, s) where {N,T} = iterate(x.val, s)
-Base.getindex(x::TruncatedTaylorSeries{N,T}, k) where {N,T} = getindex(x.val, k + 1)
+Base.iterate(x::TruncatedTaylorSeries) = iterate(x.val)
+Base.iterate(x::TruncatedTaylorSeries, s) = iterate(x.val, s)
+Base.getindex(x::TruncatedTaylorSeries, k) = getindex(x.val, k + 1)
 Base.zero(::TruncatedTaylorSeries{N,T}) where {N,T} =
-    convert(TruncatedTaylorSeries{N,T}, zero(T))
+    TruncatedTaylorSeries(ntuple(_ -> zero(T), Val(N)))
 Base.zero(::Type{TruncatedTaylorSeries{N,T}}) where {N,T} =
-    convert(TruncatedTaylorSeries{N,T}, zero(T))
+    TruncatedTaylorSeries(ntuple(_ -> zero(T), Val(N)))
 Base.:(==)(tx::TruncatedTaylorSeries, ty::TruncatedTaylorSeries) = tx.val == ty.val
 
 function Base.convert(
     ::Type{TruncatedTaylorSeries{N,T}},
-    x::TruncatedTaylorSeries{K1,T1},
-) where {N,T,K1,T1}
-    TruncatedTaylorSeries(ntuple(Val(N)) do i
-        if i <= length(x.val)
-            convert(T, x.val[i])
-        else
-            zero(T)
-        end
-    end)
+    x::TruncatedTaylorSeries{K1},
+) where {N,T,K1}
+    TruncatedTaylorSeries(ntuple(i -> i <= K1 ? convert(T, @inbounds(x.val[i])) : zero(T), Val(N)))
 end
-function Base.convert(::Type{TruncatedTaylorSeries{N,T}}, x::T1) where {N,T,T1<:Number}
-    TruncatedTaylorSeries(ntuple(Val(N)) do i
-        if i == 1
-            convert(T, x)
-        else
-            zero(T)
-        end
-    end)
+function Base.convert(::Type{TruncatedTaylorSeries{N,T}}, x::Number) where {N,T}
+    TruncatedTaylorSeries(ntuple(i -> i == 1 ? convert(T, x) : zero(T), Val(N)))
 end
-function Base.convert(::Type{TruncatedTaylorSeries{N,T}}, x::Tuple) where {N,T}
+Base.convert(::Type{TruncatedTaylorSeries{N,T}}, x::Tuple) where {N,T} =
     convert(TruncatedTaylorSeries{N,T}, TruncatedTaylorSeries(x))
-end
 
 expression(x, ε = Variable(:ε)) = x
 function expression(x::TruncatedTaylorSeries, ε = Variable(:ε))
@@ -54,12 +41,7 @@ end
 """
     TaylorVector{N,T}
 
-A data structure representing a vector of Taylor series with `N` terms.
-Each element is an `NTuple{N,T}`.
-
-    TaylorVector(T, N::Integer, n::Integer)
-
-Create a vector of `n` `NTuple{N,T}`s.
+A vector of Taylor series with `N` terms. Each element is a `TruncatedTaylorSeries{N,T}`.
 """
 struct TaylorVector{N,T} <: AbstractVector{TruncatedTaylorSeries{N,T}}
     data::Matrix{T}
@@ -69,7 +51,6 @@ TaylorVector{N}(TV::TaylorVector{M,T}) where {N,M,T} = TaylorVector{N,T}(TV.data
 TaylorVector{N}(T, n::Integer) where {N} = TaylorVector{N}(zeros(T, N, n))
 TaylorVector{N,T}(::UndefInitializer, dims::Tuple{Int}) where {N,T} =
     TaylorVector{N,T}(similar(Matrix{T}, N, dims[1]))
-
 
 function Base.show(io::IO, ::MIME"text/plain", X::TaylorVector)
     summary(io, X)
@@ -82,37 +63,39 @@ Base.length(TV::TaylorVector) = size(TV.data, 2)
 Base.size(TV::TaylorVector) = (length(TV),)
 Base.eltype(::Type{TaylorVector{N,T}}) where {N,T} = TruncatedTaylorSeries{N,T}
 Base.IndexStyle(::TaylorVector) = Base.IndexLinear()
-
 Base.fill!(v::TaylorVector, x) = fill!(v.data, x)
 
 """
-    vectors(TV::TaylorVec{N})
+    vectors(TV::TaylorVector{N})
 
-Return the Taylor series as `N` seperate vectors.
+Return the Taylor series as `N` separate vector views.
 """
-@generated function vectors(TV::TaylorVector{N}) where {N}
-    Expr(:tuple, (:(view(TV.data, $k, :)) for k = 1:N)...)
-end
-
-@generated function Base.getindex(TV::TaylorVector{N}, i::Integer) where {N}
-    quote
-        Base.@_propagate_inbounds_meta
-        x = TV.data
-        TruncatedTaylorSeries($(Expr(:tuple, (:(x[$k, i]) for k = 1:N)...)))
-    end
-end
+@inline vectors(TV::TaylorVector{N}) where {N} = ntuple(k -> view(TV.data, k, :), Val(N))
+Base.@propagate_inbounds Base.getindex(TV::TaylorVector{N}, i::Integer) where {N} =
+    TruncatedTaylorSeries(ntuple(k -> TV.data[k, i], Val(N)))
 Base.getindex(TV::TaylorVector, i::Integer, j::Integer) = getindex(TV.data, j, i)
-
-function Base.setindex!(TV::TaylorVector{N,T}, x, i::Integer) where {N,T}
+Base.setindex!(TV::TaylorVector{N,T}, x, i::Integer) where {N,T} =
     setindex!(TV, convert(TruncatedTaylorSeries{N,T}, x), i)
-end
-@generated function Base.setindex!(
+Base.@propagate_inbounds function Base.setindex!(
     TV::TaylorVector{N,T},
     x::TruncatedTaylorSeries{N,T},
     i::Integer,
 ) where {N,T}
-    quote
-        Base.@_propagate_inbounds_meta
+    d = TV.data
+    for k = 1:N
+        d[k, i] = x.val[k]
+    end
+    x
+end
+for N = 1:4
+    @eval @inline vectors(TV::TaylorVector{$N}) = ($([:(view(TV.data, $k, :)) for k = 1:N]...),)
+    @eval Base.@propagate_inbounds Base.getindex(TV::TaylorVector{$N}, i::Integer) =
+        TruncatedTaylorSeries(($([:(TV.data[$k, i]) for k = 1:N]...),))
+    @eval Base.@propagate_inbounds function Base.setindex!(
+        TV::TaylorVector{$N,T},
+        x::TruncatedTaylorSeries{$N,T},
+        i::Integer,
+    ) where {T}
         d = TV.data
         $((:(d[$k, i] = x.val[$k]) for k = 1:N)...)
         x
@@ -120,144 +103,41 @@ end
 end
 Base.setindex!(TV::TaylorVector, x, i::Integer, j::Integer) = setindex!(TV.data, x, j, i)
 
-# HIGHER ORDER DIFFERENTIATION
-# This follows Chapter 13 of Griewank & Walther - Evaluating derivatives
-
-
-struct DiffMap
-    D::Dict{Tuple{Any,Int},Any}
-end
-DiffMap() = DiffMap(Dict{Tuple{Any,Int},Any}())
-#
-Base.getindex(D::DiffMap, var, ∂i) = get(D.D, (var, ∂i), nothing)
-Base.setindex!(D::DiffMap, val, var, ∂i) = D.D[(var, ∂i)] = val
-Base.setindex!(D::DiffMap, ::Nothing, var, ∂i) = nothing
-
-
-# Taylor
-function untuple(varname, dx)
-    :($(Expr(:tuple, (Symbol(varname, k) for k = 0:dx)...)) = $varname)
-end
-function taylor_tuple(ids)
-    tuple = Expr(:tuple, [isnothing(id) ? :(zero(x0)) : to_expr_arg(id) for id in ids]...)
-    :(TruncatedTaylorSeries($tuple))
-end
-
-function taylor_impl(f!, K::Int, dx::Int)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:dx
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = f!(list, D)
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, dx))
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_impl(f!, K::Int, dx::Int, dy::Int)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:dx
-        D[:x, k] = Symbol(:x, k)
-    end
-    for k = 0:dy
-        D[:y, k] = Symbol(:y, k)
-    end
-    ids = f!(list, D)
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, dx))
-        $(untuple(:y, dy))
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_impl(f!, K::Int, dx::Int, dy::Int, dz::Int)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:dx
-        D[:x, k] = Symbol(:x, k)
-    end
-    for k = 0:dy
-        D[:y, k] = Symbol(:y, k)
-    end
-    for k = 0:dz
-        D[:z, k] = Symbol(:z, k)
-    end
-
-    ids = f!(list, D)
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, dx))
-        $(untuple(:y, dy))
-        $(untuple(:z, dz))
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_impl(f!, K::Int, dx::Int, dy::Int, dz::Int, dw::Int)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:dx
-        D[:x, k] = Symbol(:x, k)
-    end
-    for k = 0:dy
-        D[:y, k] = Symbol(:y, k)
-    end
-    for k = 0:dz
-        D[:z, k] = Symbol(:z, k)
-    end
-    for k = 0:dw
-        D[:w, k] = Symbol(:w, k)
-    end
-
-    ids = f!(list, D)
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, dx))
-        $(untuple(:y, dy))
-        $(untuple(:z, dz))
-        $(untuple(:w, dw))
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-
+# Higher-order Taylor arithmetic (Chapter 13 of Griewank & Walther).
+# Zero-allocation NTuple recurrences with zero `@generated` AST bloat.
 
 taylor_op_call(op::OpType) = Symbol(:taylor_, op_call(op))
 
-# Generate fallbacks to convert every input to a tuple
-truncated_taylor_series(t::N) where {N<:Number} = TruncatedTaylorSeries((t,))
-truncated_taylor_series(t) = TruncatedTaylorSeries(t)
-truncated_taylor_series(t::T) where {T<:TruncatedTaylorSeries} = t
+@inline truncated_taylor_series(t::TruncatedTaylorSeries) = t
+@inline truncated_taylor_series(t::Union{Number,ComplexVec}) = TruncatedTaylorSeries((t,))
+@inline truncated_taylor_series(t) = TruncatedTaylorSeries(t)
+
 for op in instances(OpType)
     f = taylor_op_call(op)
-    if arity(op) === 1
-        @eval @inline $(f)(::Val{K}, x::X) where {K,X} =
-            $f(Val(K), truncated_taylor_series(x))
-    elseif arity(op) == 2
+    a = arity(op)
+    if a == 1
+        @eval @inline $f(::Val{K}, x) where {K} = $f(Val(K), truncated_taylor_series(x))
+    elseif a == 2
         if op == OP_POW_INT
-            @eval $f(::Val{K}, x::X, r::Integer) where {K,X} =
-                $f(Val(K), truncated_taylor_series(x), r)
+            @eval $f(::Val{K}, x, r::Integer) where {K} = $f(Val(K), truncated_taylor_series(x), r)
         elseif op == OP_POW
-            @eval $f(::Val{K}, x::X, r::Number) where {K,X} =
+            @eval $f(::Val{K}, x, r::Union{Number,ComplexVec}) where {K} =
                 $f(Val(K), truncated_taylor_series(x), r)
+            @eval $f(::Val{K}, x, y::TruncatedTaylorSeries) where {K} =
+                $f(Val(K), truncated_taylor_series(x), y)
         else
-            @eval $f(::Val{K}, x::X, y::Y) where {K,X,Y} =
+            @eval @inline $f(::Val{K}, x, y) where {K} =
                 $f(Val(K), truncated_taylor_series(x), truncated_taylor_series(y))
         end
-    elseif arity(op) == 3
-        @eval @inline $f(::Val{K}, x::X, y::Y, z::Z) where {K,X,Y,Z} = $f(
+    elseif a == 3
+        @eval @inline $f(::Val{K}, x, y, z) where {K} = $f(
             Val(K),
             truncated_taylor_series(x),
             truncated_taylor_series(y),
             truncated_taylor_series(z),
         )
-    elseif arity(op) == 4
-        @eval @inline $f(::Val{K}, x::X, y::Y, z::Z, w::W) where {K,X,Y,Z,W} = $f(
+    elseif a == 4
+        @eval @inline $f(::Val{K}, x, y, z, w) where {K} = $f(
             Val(K),
             truncated_taylor_series(x),
             truncated_taylor_series(y),
@@ -267,747 +147,593 @@ for op in instances(OpType)
     end
 end
 
+@inline _tget(::Type{R}, x::TruncatedTaylorSeries{M}, k::Int) where {R,M} =
+    k < M ? convert(R, @inbounds(x.val[k + 1])) : zero(R)
+@inline _tval(::Type{R}, x::TruncatedTaylorSeries{M}, ::Val{k}) where {R,M,k} =
+    k < M ? convert(R, @inbounds(x.val[k + 1])) : zero(R)
+@inline _tzero(::Type{R}, ::Val{N}) where {R,N} = ntuple(_ -> zero(R), Val(N))
+@inline _tscale(k::Int, v) = k == 1 ? v : (k == 2 ? op_add(v, v) : (k == -1 ? op_neg(v) : k * v))
+@inline _tdivk(v, k::Int) =
+    k == 1 ? v : k == 2 ? op_div(v, 2) : k == 3 ? op_div(v, 3) : k == 4 ? op_div(v, 4) : op_div(v, k)
 
-
-# OP_STOP
-function taylor_op_stop(V::Val{K}) where {K}
-    nothing
+@inline function _tconv(::Type{R}, x::TruncatedTaylorSeries{M}, y::TruncatedTaylorSeries{N}, k::Int) where {R,M,N}
+    jlo = max(0, k - N + 1)
+    jhi = min(k, M - 1)
+    jlo > jhi && return zero(R)
+    acc = op_mul(_tget(R, x, jlo), _tget(R, y, k - jlo))
+    for j = (jlo + 1):jhi
+        acc = op_muladd(_tget(R, x, j), _tget(R, y, k - j), acc)
+    end
+    acc
+end
+@inline function _tconv_acc(::Type{R}, x::TruncatedTaylorSeries{M}, y::TruncatedTaylorSeries{N},
+                            k::Int, acc::R, sub::Bool) where {R,M,N}
+    for j = max(0, k - N + 1):min(k, M - 1)
+        acc = sub ? op_submul(_tget(R, x, j), _tget(R, y, k - j), acc) :
+                    op_muladd(_tget(R, x, j), _tget(R, y, k - j), acc)
+    end
+    acc
 end
 
-#
-# OP_CB # a ^ 3
-function taylor_op_cb(V::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_op_mul(V, taylor_op_sqr(V, x), x)
-end
-# OP_COS and OP_SIN
-function taylor_sin_helper!(list, D, k)
-    k == 0 && return :s₀
-    s_k = nothing
+# Compile-time unrolled fused FMA Cauchy convolution for orders k = 0..4 (eliminates dynamic
+# tuple indexing and stack spills while maximizing hardware FMA fusion across all terms).
+for k = 0:4
+    chain = :(op_mul(convert(R, @inbounds(x.val[1])), convert(R, @inbounds(y.val[$(k + 1)]))))
     for j = 1:k
-        s_k =
-            muladd!(list, mul!(list, j, D[:x, j]), taylor_cos_helper!(list, D, k - j), s_k)
+        chain = :(op_muladd(convert(R, @inbounds(x.val[$(j + 1)])),
+                            convert(R, @inbounds(y.val[$(k - j + 1)])), $chain))
     end
-    div!(list, s_k, k)
-end
-function taylor_cos_helper!(list, D, k)
-    k == 0 && return :c₀
-    c_k = nothing
-    for j = 1:k
-        c_k =
-            submul!(list, mul!(list, j, D[:x, j]), taylor_sin_helper!(list, D, k - j), c_k)
-    end
-    div!(list, c_k, k)
-end
-function taylor_sin_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:M-1
-        D[:x, k] = Symbol(:x, k)
-    end
-
-    ids = Any[:s₀]
-    for k = 1:K
-        push!(ids, taylor_sin_helper!(list, D, k))
-    end
-
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        $(K > 0 ? :((s₀, c₀) = sincos(x0)) : :(s₀ = sin(x0)))
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_cos_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:M-1
-        D[:x, k] = Symbol(:x, k)
-    end
-
-    ids = Any[:c₀]
-    for k = 1:K
-        push!(ids, taylor_cos_helper!(list, D, k))
-    end
-
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        $(K > 0 ? :((s₀, c₀) = sincos(x0)) : :(c₀ = cos(x0)))
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-@generated function taylor_op_sin(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_sin_impl(K, M)
-end
-@generated function taylor_op_cos(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_cos_impl(K, M)
-end
-
-# OP_COSH and OP_SINH
-function taylor_sinh_helper!(list, D, k)
-    k == 0 && return :sh₀
-    sh_k = nothing
-    for j = 1:k
-        sh_k = muladd!(
-            list,
-            mul!(list, j, D[:x, j]),
-            taylor_cosh_helper!(list, D, k - j),
-            sh_k,
-        )
-    end
-    div!(list, sh_k, k)
-end
-function taylor_cosh_helper!(list, D, k)
-    k == 0 && return :ch₀
-    ch_k = nothing
-    for j = 1:k
-        ch_k = muladd!(
-            list,
-            mul!(list, j, D[:x, j]),
-            taylor_sinh_helper!(list, D, k - j),
-            ch_k,
-        )
-    end
-    div!(list, ch_k, k)
-end
-function taylor_sinh_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = Any[:sh₀]
-    for k = 1:K
-        push!(ids, taylor_sinh_helper!(list, D, k))
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        sh₀ = sinh(x0)
-        ch₀ = cosh(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_cosh_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = Any[:ch₀]
-    for k = 1:K
-        push!(ids, taylor_cosh_helper!(list, D, k))
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        sh₀ = sinh(x0)
-        ch₀ = cosh(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-@generated function taylor_op_sinh(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_sinh_impl(K, M)
-end
-@generated function taylor_op_cosh(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_cosh_impl(K, M)
-end
-
-# OP_TAN and OP_TANH
-function taylor_tan_helper!(list, D, ids, k)
-    k == 0 && return :t₀
-    t_k = mul!(list, k, D[:x, k])
-    for j = 1:(k-1)
-        sq_sum = nothing
-        for m = 0:(k-j)
-            term = mul!(list, ids[m+1], ids[k-j-m+1])
-            sq_sum = sq_sum === nothing ? term : add!(list, sq_sum, term)
+    @eval @inline function _tconv_s(::Type{R}, x::TruncatedTaylorSeries{M}, y::TruncatedTaylorSeries{N},
+            ::Val{$k}) where {R,M,N}
+        if M > $k && N > $k
+            $chain
+        elseif M == 1
+            N > $k ? op_mul(convert(R, @inbounds(x.val[1])), convert(R, @inbounds(y.val[$(k + 1)]))) : zero(R)
+        elseif N == 1
+            M > $k ? op_mul(convert(R, @inbounds(x.val[$(k + 1)])), convert(R, @inbounds(y.val[1]))) : zero(R)
+        else
+            _tconv(R, x, y, $k)
         end
-        t_k = muladd!(list, mul!(list, j, D[:x, j]), sq_sum, t_k)
     end
-    boundary_sq = mul!(list, ids[1], ids[1])
-    t_k = muladd!(list, mul!(list, k, D[:x, k]), boundary_sq, t_k)
+end
+@inline _tconv_s(::Type{R}, x::TruncatedTaylorSeries, y::TruncatedTaylorSeries, ::Val{k}) where {R,k} =
+    _tconv(R, x, y, k)
 
-    div!(list, t_k, k)
-end
-function taylor_tanh_helper!(list, D, ids, k)
-    k == 0 && return :th₀
-    th_k = mul!(list, k, D[:x, k])
-    for j = 1:(k-1)
-        sq_sum = nothing
-        for m = 0:(k-j)
-            term = mul!(list, ids[m+1], ids[k-j-m+1])
-            sq_sum = sq_sum === nothing ? term : add!(list, sq_sum, term)
-        end
-        product = mul!(list, mul!(list, j, D[:x, j]), sq_sum)
-        th_k = sub!(list, th_k, product)
-    end
-    boundary_sq = mul!(list, ids[1], ids[1])
-    product_boundary = mul!(list, mul!(list, k, D[:x, k]), boundary_sq)
-    th_k = sub!(list, th_k, product_boundary)
-    div!(list, th_k, k)
-end
-function taylor_tan_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = Any[:t₀]
-    for k = 1:K
-        push!(ids, taylor_tan_helper!(list, D, ids, k))
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        t₀ = tan(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_tanh_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = Any[:th₀]
-    for k = 1:K
-        push!(ids, taylor_tanh_helper!(list, D, ids, k))
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        th₀ = tanh(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-@generated function taylor_op_tan(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_tan_impl(K, M)
-end
-@generated function taylor_op_tanh(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_tanh_impl(K, M)
-end
-
-# OP_ASIN, OP_ACOS
-function taylor_asin_helper!(list, D, k)
-    k == 0 && return :as₀
-    u_coeffs = Vector{Any}(undef, k + 1)
-    u_coeffs[1] = sub!(list, 1, mul!(list, D[:x, 0], D[:x, 0]))
-    for n = 1:k
-        x_sq_n = nothing
-        for m = 0:n
-            x_sq_n = muladd!(list, D[:x, m], D[:x, n-m], x_sq_n)
-        end
-        u_coeffs[n+1] = sub!(list, 0, x_sq_n)
-    end
-    g_ids = []
-    for n = 0:k
-        taylor_sqrt_helper!(list, u_coeffs, g_ids, n)
-    end
-    sum_terms = nothing
-    for j = 1:(k-1)
-        y_kj = taylor_asin_helper!(list, D, k - j)
-        sum_terms = muladd!(list, mul!(list, k - j, y_kj), g_ids[j+1], sum_terms)
-    end
-    val = mul!(list, k, D[:x, k])
-    if sum_terms !== nothing
-        val = sub!(list, val, sum_terms)
-    end
-    g₀ = g_ids[1]
-    return div!(list, div!(list, val, g₀), k)
-end
-function taylor_acos_helper!(list, D, k)
-    k == 0 && return :ac₀
-    mul!(list, -1, taylor_asin_helper!(list, D, k))
-end
-function taylor_asin_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = Any[:as₀]
-    for k = 1:K
-        push!(ids, taylor_asin_helper!(list, D, k))
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        as₀ = asin(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-function taylor_acos_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    ids = Any[:ac₀]
-    for k = 1:K
-        push!(ids, taylor_acos_helper!(list, D, k))
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        ac₀ = acos(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-@generated function taylor_op_asin(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_asin_impl(K, M)
-end
-@generated function taylor_op_acos(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_acos_impl(K, M)
-end
-
-# OP_ATAN: (1 + x²)y′ = x′, where y = atan(x).
-function taylor_atan_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-    g = Any[]
-    for k = 0:(K-1)
-        gk = k == 0 ? 1 : nothing
+# Fused-FMA accumulation `acc ± ∑_{j=0}^k x_j y_{k-j}` for compile-time k = 0..4
+for k = 0:4
+    for (fname, opfn) in ((:_tconv_fma_s, :op_muladd), (:_tconv_fnma_s, :op_submul))
+        chain = :acc
         for j = 0:k
-            gk = muladd!(list, D[:x, j], D[:x, k-j], gk)
+            chain = :($opfn(convert(R, @inbounds(x.val[$(j + 1)])),
+                            convert(R, @inbounds(y.val[$(k - j + 1)])), $chain))
         end
-        push!(g, gk)
-    end
-    # pw[n] = g₀^n
-    pw = Any[g[1]]
-    for n = 2:K
-        push!(pw, mul!(list, pw[n-1], g[1]))
-    end
-
-    # Q[k][n] = quotient-free numerator of the 1/g₀^n part of k*y_k
-    Q = Vector{Any}[]
-    ids = Any[:at₀]
-    for k = 1:K
-        Qk = Any[mul!(list, k, D[:x, k])]
-        for n = 1:(k-1)
-            acc = nothing
-            for j = 1:(k-n)          # need Q[k-j] to have an index n
-                acc = muladd!(list, g[j+1], Q[k-j][n], acc)
-            end
-            push!(Qk, mul!(list, -1, acc))
-        end
-        push!(Q, Qk)
-        total = nothing
-        for n = 1:k
-            term = div!(list, div!(list, Qk[n], pw[n]), k)
-            total = total === nothing ? term : muladd!(list, term, 1, total)
-        end
-        push!(ids, total)
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        at₀ = atan(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-@generated function taylor_op_atan(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_atan_impl(K, M)
-end
-
-# OP_EXP
-function taylor_exp_helper!(list, D, k)
-    k == 0 && return :e₀
-    e_k = nothing
-    for j = 1:k
-        e_k =
-            muladd!(list, mul!(list, j, D[:x, j]), taylor_exp_helper!(list, D, k - j), e_k)
-    end
-    div!(list, e_k, k)
-end
-function taylor_exp_impl(K, M)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:(M-1)
-        D[:x, k] = Symbol(:x, k)
-    end
-
-    ids = Any[:e₀]
-    for k = 1:K
-        push!(ids, taylor_exp_helper!(list, D, k))
-    end
-
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, M - 1))
-        e₀ = exp(x0)
-        $(to_julia_expr(list))
-        $(taylor_tuple(ids))
-    end
-end
-@generated function taylor_op_exp(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_exp_impl(K, M)
-end
-
-# OP_INV # 1 / a
-@generated function taylor_op_inv(V::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_impl(K, M - 1) do list, D
-        ids = []
-        for k = 0:K
-            s = nothing
-            for j = 0:(k-1)
-                s = muladd!(list, ids[j+1], D[:x, k-j], s)
-            end
-            push!(ids, div!(list, sub!(list, k == 0 ? 1 : nothing, s), D[:x, 0]))
-        end
-        ids
-    end
-end
-# OP_INV_NOT_ZERO # a ≂̸ 0 ? 1 / a : a
-function taylor_op_inv_not_zero(V::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_op_div(V, 1, x)
-end
-# OP_INVSQR # 1 / a^2
-function taylor_op_invsqr(V::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_op_div(V, 1, taylor_op_sqr(V, x))
-end
-# OP_LOG # log(a)
-@generated function taylor_op_log(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_impl(K, M - 1) do list, D
-        # l_0 = log(x_0)
-        ids = Any[add_op!(list, OP_LOG, D[:x, 0])]
-
-        for k = 1:K
-            # l_k = 1/(k*x_0) * [k*x_k - sum_{j=1}^{k-1} x_j*(k-j)*l_{k-j}]
-            l_k = mul!(list, k, D[:x, k])
-            for j = 1:(k-1)
-                l_k = submul!(list, D[:x, j], mul!(list, k - j, ids[k-j+1]), l_k)
-            end
-            l_k = div!(list, l_k, mul!(list, k, D[:x, 0]))
-            push!(ids, l_k)
-        end
-
-        ids
-    end
-end
-# OP_NEG # -a
-@generated function taylor_op_neg(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_impl(K, M - 1) do list, D
-        [neg!(list, D[:x, k]) for k = 0:K]
-    end
-end
-# OP_SQR # a ^ 2
-function taylor_op_sqr_impl(K, M)
-    taylor_impl(K, M - 1) do list, D
-        map(0:K) do k
-            # Compute ∑_{j=0}^k u_j U_{k - j} =
-            #         2(∑_{j=0}^div(k - 1,2) u_j U_{k - j}) +
-            #         iseven(k) * u_{k-1}^2
-            k == 0 && return sqr!(list, D[:x, 0])
-            w_k = nothing
-            for j = 0:div(k - 1, 2)
-                w_k = muladd!(list, D[:x, j], D[:x, k-j], w_k)
-            end
-            if iseven(k)
-                muladd!(list, 2, w_k, sqr!(list, D[:x, div(k, 2)]))
+        sub_flag = opfn === :op_submul
+        @eval @inline function $fname(::Type{R}, x::TruncatedTaylorSeries{M}, y::TruncatedTaylorSeries{N},
+                acc::R, ::Val{$k}) where {R,M,N}
+            if M > $k && N > $k
+                $chain
+            elseif M == 1
+                N > $k ? $opfn(convert(R, @inbounds(x.val[1])), convert(R, @inbounds(y.val[$(k + 1)])), acc) : acc
+            elseif N == 1
+                M > $k ? $opfn(convert(R, @inbounds(x.val[$(k + 1)])), convert(R, @inbounds(y.val[1])), acc) : acc
             else
-                add!(list, w_k, w_k)
+                _tconv_acc(R, x, y, $k, acc, $sub_flag)
             end
         end
     end
 end
-@generated function taylor_op_sqr(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_op_sqr_impl(K, M)
-end
-# OP_SQRT # √(a)
-function taylor_sqrt_helper!(list, u_coeffs, ids, k)
-    if k == 0
-        v₀ = add_op!(list, OP_SQRT, u_coeffs[1])
-        push!(ids, v₀)
-        return v₀
-    elseif k == 1
-        d = mul!(list, 2, ids[1])
-        v₁ = div!(list, u_coeffs[2], d)
-        push!(ids, v₁)
-        return v₁
-    else
-        d = mul!(list, 2, ids[1])
-        s = nothing
-        for j = 1:(k-1)
-            s = muladd!(list, ids[j+1], ids[k-j+1], s)
-        end
-        v_k = div!(list, sub!(list, u_coeffs[k+1], s), d)
-        push!(ids, v_k)
-        return v_k
-    end
-end
-@generated function taylor_op_sqrt(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
-    taylor_impl(K, M - 1) do list, D
-        u_coeffs = [D[:x, n] for n = 0:K]
-        ids = []
-        for n = 0:K
-            taylor_sqrt_helper!(list, u_coeffs, ids, n)
-        end
-        ids
-    end
-end
-# OP_IDENTITY # a
-function taylor_op_identity(::Val{K}, x::TruncatedTaylorSeries{M,T}) where {K,M,T}
-    convert(TruncatedTaylorSeries{K + 1,T}, x)
-end
-#
-# OP_ADD # a + b
-@generated function taylor_op_add(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-) where {K,M,N}
-    taylor_impl(K, M - 1, N - 1) do list, D
-        [add!(list, D[:x, k], D[:y, k]) for k = 0:K]
-    end
-end
-# OP_DIV # a / b
-@generated function taylor_op_div(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-) where {K,M,N}
-    taylor_impl(K, M - 1, N - 1) do list, D
-        ids = []
-        for k = 0:K
-            s = nothing
-            for j = 0:(k-1)
-                s = muladd!(list, ids[j+1], D[:y, k-j], s)
-            end
-            push!(ids, div!(list, sub!(list, D[:x, k], s), D[:y, 0]))
-        end
-        ids
-    end
-end
-# OP_MUL # a * b
-@generated function taylor_op_mul(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-) where {K,M,N}
-    taylor_impl(K, M - 1, N - 1) do list, D
-        map(0:K) do k
-            c_k = nothing
-            for j = 0:k
-                c_k = muladd!(list, D[:x, j], D[:y, k-j], c_k)
-            end
-            c_k
-        end
-    end
-end
-# OP_SUB # a - b
-@generated function taylor_op_sub(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-) where {K,M,N}
-    taylor_impl(K, M - 1, N - 1) do list, D
-        [sub!(list, D[:x, k], D[:y, k]) for k = 0:K]
-    end
-end
-#
-# OP_POW_INT # a ^ p where p isa Integer
 
-# Multiplication avoids division by x₀ for nonnegative integer powers.
-function taylor_op_pow_zero_constant(V::Val{K}, x, r::Integer) where {K}
+@inline _tsqr_s(::Type{T}, x::TruncatedTaylorSeries{M}, ::Val{0}) where {T,M} = op_sqr(_tval(T, x, Val(0)))
+@inline _tsqr_s(::Type{T}, x::TruncatedTaylorSeries{M}, ::Val{1}) where {T,M} =
+    M >= 2 ? (p = op_mul(@inbounds(x.val[1]), @inbounds(x.val[2])); op_add(p, p)) : zero(T)
+@inline function _tsqr_s(::Type{T}, x::TruncatedTaylorSeries{M}, ::Val{2}) where {T,M}
+    if M >= 3
+        op_muladd(2, op_mul(@inbounds(x.val[1]), @inbounds(x.val[3])), op_sqr(@inbounds(x.val[2])))
+    elseif M == 2
+        op_sqr(@inbounds(x.val[2]))
+    else
+        zero(T)
+    end
+end
+@inline function _tsqr_s(::Type{T}, x::TruncatedTaylorSeries{M}, ::Val{3}) where {T,M}
+    if M >= 4
+        acc = op_muladd(@inbounds(x.val[2]), @inbounds(x.val[3]),
+                        op_mul(@inbounds(x.val[1]), @inbounds(x.val[4])))
+        op_add(acc, acc)
+    elseif M == 3
+        p = op_mul(@inbounds(x.val[2]), @inbounds(x.val[3]))
+        op_add(p, p)
+    else
+        zero(T)
+    end
+end
+@inline function _tsqr_s(::Type{T}, x::TruncatedTaylorSeries{M}, ::Val{4}) where {T,M}
+    if M >= 5
+        acc = op_muladd(@inbounds(x.val[2]), @inbounds(x.val[4]),
+                        op_mul(@inbounds(x.val[1]), @inbounds(x.val[5])))
+        op_muladd(2, acc, op_sqr(@inbounds(x.val[3])))
+    else
+        _tsqr_dyn(T, x, 4)
+    end
+end
+@inline function _tsqr_dyn(::Type{T}, x::TruncatedTaylorSeries{M}, k::Int) where {T,M}
+    k == 0 && return op_sqr(_tget(T, x, 0))
+    jlo = max(0, k - M + 1)
+    jhi = min(div(k - 1, 2), M - 1)
+    if jlo > jhi
+        iseven(k) && div(k, 2) < M ? op_sqr(_tget(T, x, div(k, 2))) : zero(T)
+    else
+        acc = op_mul(_tget(T, x, jlo), _tget(T, x, k - jlo))
+        for j = (jlo + 1):jhi
+            acc = op_muladd(_tget(T, x, j), _tget(T, x, k - j), acc)
+        end
+        if iseven(k) && div(k, 2) < M
+            op_muladd(2, acc, op_sqr(_tget(T, x, div(k, 2))))
+        else
+            op_add(acc, acc)
+        end
+    end
+end
+
+# Polynomial & rational Taylor ops (statically unrolled for hot orders K = 0..4)
+taylor_op_stop(::Val{K}) where {K} = nothing
+@inline taylor_op_identity(::Val{K}, x::TruncatedTaylorSeries{M,T}) where {K,M,T} =
+    convert(TruncatedTaylorSeries{K + 1,T}, x)
+
+for K = 0:4
+    ks = 0:K
+    @eval begin
+        @inline taylor_op_neg(::Val{$K}, x::TruncatedTaylorSeries{M,T}) where {M,T} =
+            TruncatedTaylorSeries(($((:(op_neg(_tval(T, x, Val($k)))) for k in ks)...),))
+        @inline function taylor_op_add(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {M,N,T1,T2}
+            R = promote_type(T1, T2)
+            TruncatedTaylorSeries(($((:(op_add(_tval(R, x, Val($k)), _tval(R, y, Val($k)))) for k in ks)...),))
+        end
+        @inline function taylor_op_sub(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {M,N,T1,T2}
+            R = promote_type(T1, T2)
+            TruncatedTaylorSeries(($((:(op_sub(_tval(R, x, Val($k)), _tval(R, y, Val($k)))) for k in ks)...),))
+        end
+        @inline function taylor_op_add3(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}) where {M,N,O,T1,T2,T3}
+            R = promote_type(T1, T2, T3)
+            TruncatedTaylorSeries(($((:(op_add3(_tval(R, x, Val($k)), _tval(R, y, Val($k)), _tval(R, z, Val($k)))) for k in ks)...),))
+        end
+        @inline function taylor_op_add4(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}, w::TruncatedTaylorSeries{P,T4}) where {M,N,O,P,T1,T2,T3,T4}
+            R = promote_type(T1, T2, T3, T4)
+            TruncatedTaylorSeries(($((:(op_add4(_tval(R, x, Val($k)), _tval(R, y, Val($k)), _tval(R, z, Val($k)), _tval(R, w, Val($k)))) for k in ks)...),))
+        end
+        @inline function taylor_op_mul(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {M,N,T1,T2}
+            R = promote_type(T1, T2)
+            TruncatedTaylorSeries(($((:(_tconv_s(R, x, y, Val($k))) for k in ks)...),))
+        end
+        @inline taylor_op_sqr(::Val{$K}, x::TruncatedTaylorSeries{M,T}) where {M,T} =
+            TruncatedTaylorSeries(($((:(_tsqr_s(T, x, Val($k))) for k in ks)...),))
+        @inline function taylor_op_muladd(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{L,T3}) where {M,N,L,T1,T2,T3}
+            R = promote_type(T1, T2, T3)
+            TruncatedTaylorSeries(($((:(_tconv_fma_s(R, x, y, _tval(R, z, Val($k)), Val($k))) for k in ks)...),))
+        end
+        @inline function taylor_op_mulsub(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{L,T3}) where {M,N,L,T1,T2,T3}
+            R = promote_type(T1, T2, T3)
+            TruncatedTaylorSeries(($((:(_tconv_fma_s(R, x, y, op_neg(_tval(R, z, Val($k))), Val($k))) for k in ks)...),))
+        end
+        @inline function taylor_op_submul(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{L,T3}) where {M,N,L,T1,T2,T3}
+            R = promote_type(T1, T2, T3)
+            TruncatedTaylorSeries(($((:(_tconv_fnma_s(R, x, y, _tval(R, z, Val($k)), Val($k))) for k in ks)...),))
+        end
+        @inline function taylor_op_mulmuladd(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}, w::TruncatedTaylorSeries{P,T4}) where {M,N,O,P,T1,T2,T3,T4}
+            R = promote_type(T1, T2, T3, T4)
+            TruncatedTaylorSeries(($((:(_tconv_fma_s(R, z, w, _tconv_s(R, x, y, Val($k)), Val($k))) for k in ks)...),))
+        end
+        @inline function taylor_op_mulmulsub(::Val{$K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}, w::TruncatedTaylorSeries{P,T4}) where {M,N,O,P,T1,T2,T3,T4}
+            R = promote_type(T1, T2, T3, T4)
+            TruncatedTaylorSeries(($((:(_tconv_fnma_s(R, z, w, _tconv_s(R, x, y, Val($k)), Val($k))) for k in ks)...),))
+        end
+    end
+end
+
+@inline taylor_op_neg(::Val{K}, x::TruncatedTaylorSeries{M,T}) where {K,M,T} =
+    TruncatedTaylorSeries(ntuple(k -> op_neg(_tget(T, x, k - 1)), Val(K + 1)))
+@inline function taylor_op_add(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {K,M,N,T1,T2}
+    R = promote_type(T1, T2)
+    TruncatedTaylorSeries(ntuple(k -> op_add(_tget(R, x, k - 1), _tget(R, y, k - 1)), Val(K + 1)))
+end
+@inline function taylor_op_sub(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {K,M,N,T1,T2}
+    R = promote_type(T1, T2)
+    TruncatedTaylorSeries(ntuple(k -> op_sub(_tget(R, x, k - 1), _tget(R, y, k - 1)), Val(K + 1)))
+end
+@inline function taylor_op_add3(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}) where {K,M,N,O,T1,T2,T3}
+    R = promote_type(T1, T2, T3)
+    TruncatedTaylorSeries(ntuple(k -> op_add3(_tget(R, x, k - 1), _tget(R, y, k - 1), _tget(R, z, k - 1)), Val(K + 1)))
+end
+@inline function taylor_op_add4(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}, w::TruncatedTaylorSeries{P,T4}) where {K,M,N,O,P,T1,T2,T3,T4}
+    R = promote_type(T1, T2, T3, T4)
+    TruncatedTaylorSeries(ntuple(k -> op_add4(_tget(R, x, k - 1), _tget(R, y, k - 1), _tget(R, z, k - 1), _tget(R, w, k - 1)), Val(K + 1)))
+end
+@inline function taylor_op_mul(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {K,M,N,T1,T2}
+    R = promote_type(T1, T2)
+    TruncatedTaylorSeries(ntuple(k -> _tconv(R, x, y, k - 1), Val(K + 1)))
+end
+@inline taylor_op_sqr(::Val{K}, x::TruncatedTaylorSeries{M,T}) where {K,M,T} =
+    TruncatedTaylorSeries(ntuple(k -> _tsqr_dyn(T, x, k - 1), Val(K + 1)))
+# Out-of-line fixed-arity trampolines so execute_taylor_tape! and compound Taylor ops
+# share one compiled specialization per (op, Val{K}, T) without vararg boxing (0 B allocs).
+@noinline _taylor_op_invoke(f::F, v::V, a::A) where {F,V,A} = f(v, a)
+@noinline _taylor_op_invoke(f::F, v::V, a::A, b::B) where {F,V,A,B} = f(v, a, b)
+@noinline _taylor_op_invoke(f::F, v::V, a::A, b::B, c::C) where {F,V,A,B,C} = f(v, a, b, c)
+@noinline _taylor_op_invoke(f::F, v::V, a::A, b::B, c::C, d::D) where {F,V,A,B,C,D} = f(v, a, b, c, d)
+
+@noinline taylor_op_cb(V::Val{K}, x::TruncatedTaylorSeries) where {K} =
+    _taylor_op_invoke(taylor_op_mul, V, _taylor_op_invoke(taylor_op_sqr, V, x), x)
+@noinline taylor_op_mul3(V::Val{K}, x::TruncatedTaylorSeries, y::TruncatedTaylorSeries, z::TruncatedTaylorSeries) where {K} =
+    _taylor_op_invoke(taylor_op_mul, V, _taylor_op_invoke(taylor_op_mul, V, x, y), z)
+@noinline taylor_op_mul4(V::Val{K}, x::TruncatedTaylorSeries, y::TruncatedTaylorSeries, z::TruncatedTaylorSeries, w::TruncatedTaylorSeries) where {K} =
+    _taylor_op_invoke(taylor_op_mul, V, _taylor_op_invoke(taylor_op_mul, V, x, y), _taylor_op_invoke(taylor_op_mul, V, z, w))
+@inline function taylor_op_muladd(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{L,T3}) where {K,M,N,L,T1,T2,T3}
+    R = promote_type(T1, T2, T3)
+    TruncatedTaylorSeries(ntuple(k -> _tconv_acc(R, x, y, k - 1, _tget(R, z, k - 1), false), Val(K + 1)))
+end
+@inline function taylor_op_mulsub(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{L,T3}) where {K,M,N,L,T1,T2,T3}
+    R = promote_type(T1, T2, T3)
+    TruncatedTaylorSeries(ntuple(k -> _tconv_acc(R, x, y, k - 1, op_neg(_tget(R, z, k - 1)), false), Val(K + 1)))
+end
+@inline function taylor_op_submul(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{L,T3}) where {K,M,N,L,T1,T2,T3}
+    R = promote_type(T1, T2, T3)
+    TruncatedTaylorSeries(ntuple(k -> _tconv_acc(R, x, y, k - 1, _tget(R, z, k - 1), true), Val(K + 1)))
+end
+@inline function taylor_op_mulmuladd(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}, w::TruncatedTaylorSeries{P,T4}) where {K,M,N,O,P,T1,T2,T3,T4}
+    R = promote_type(T1, T2, T3, T4)
+    TruncatedTaylorSeries(ntuple(k -> _tconv_acc(R, z, w, k - 1, _tconv(R, x, y, k - 1), false), Val(K + 1)))
+end
+@inline function taylor_op_mulmulsub(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}, z::TruncatedTaylorSeries{O,T3}, w::TruncatedTaylorSeries{P,T4}) where {K,M,N,O,P,T1,T2,T3,T4}
+    R = promote_type(T1, T2, T3, T4)
+    TruncatedTaylorSeries(ntuple(k -> _tconv_acc(R, z, w, k - 1, _tconv(R, x, y, k - 1), true), Val(K + 1)))
+end
+
+@noinline function taylor_op_inv(::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
+    inv_x0 = op_inv(@inbounds x.val[1])
+    R = typeof(inv_x0)
+    y = Base.setindex(_tzero(R, Val(K + 1)), inv_x0, 1)
+    for k = 1:K
+        s = zero(R)
+        for j = max(0, k - M + 1):(k - 1)
+            s = op_muladd(@inbounds(y[j + 1]), _tget(R, x, k - j), s)
+        end
+        y = Base.setindex(y, op_mul(op_neg(s), inv_x0), k + 1)
+    end
+    TruncatedTaylorSeries(y)
+end
+
+@noinline function taylor_op_div(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {K,M,N,T1,T2}
+    R0 = promote_type(T1, T2)
+    inv_y0 = op_inv(convert(R0, @inbounds(y.val[1])))
+    R = typeof(inv_y0)
+    q = _tzero(R, Val(K + 1))
+    for k = 0:K
+        s = _tget(R, x, k)
+        for j = max(0, k - N + 1):(k - 1)
+            s = op_submul(@inbounds(q[j + 1]), _tget(R, y, k - j), s)
+        end
+        q = Base.setindex(q, op_mul(s, inv_y0), k + 1)
+    end
+    TruncatedTaylorSeries(q)
+end
+
+@noinline taylor_op_invsqr(V::Val{K}, x::TruncatedTaylorSeries) where {K} =
+    taylor_op_div(V, 1, _taylor_op_invoke(taylor_op_sqr, V, x))
+
+# Shared O(K^2) transcendental recurrence templates (out-of-line so 18+ callers share one
+# compiled ODE loop per (T, Val{K}) with 0 B heap allocations)
+@noinline function _taylor_sqrt_tuple(::Val{K}, u::NTuple{N,R}) where {K,N,R}
+    v0 = op_sqrt(@inbounds u[1])
+    R2 = typeof(v0)
+    v = Base.setindex(_tzero(R2, Val(K + 1)), v0, 1)
+    K == 0 && return v
+    d = op_add(v0, v0)
+    for k = 1:K
+        s = k < N ? convert(R2, @inbounds(u[k + 1])) : zero(R2)
+        for j = 1:(k - 1)
+            s = op_submul(@inbounds(v[j + 1]), @inbounds(v[k - j + 1]), s)
+        end
+        v = Base.setindex(v, op_div(s, d), k + 1)
+    end
+    v
+end
+
+@noinline function taylor_op_sqrt(V::Val{K}, x::TruncatedTaylorSeries{M}) where {K,M}
+    v0 = op_sqrt(@inbounds x.val[1])
+    R = typeof(v0)
+    u = ntuple(k -> _tget(R, x, k - 1), Val(K + 1))
+    TruncatedTaylorSeries(_taylor_sqrt_tuple(V, u))
+end
+
+# Solve g(x) * y' = sign * x' with initial value y0 (covers log, log1p, atan, atanh, asin, acos, asinh).
+@noinline function _taylor_inv_ode(::Val{K}, x::TruncatedTaylorSeries, y0::R, g::NTuple{G,R}, sign::Int) where {K,G,R}
+    y = Base.setindex(_tzero(R, Val(K + 1)), y0, 1)
+    K == 0 && return TruncatedTaylorSeries(y)
+    inv_g0 = op_inv(@inbounds g[1])
+    ky = _tzero(R, Val(K))
+    for k = 1:K
+        val = _tscale(sign * k, _tget(R, x, k))
+        for j = 1:(k - 1)
+            val = op_submul(@inbounds(ky[k - j]), @inbounds(g[j + 1]), val)
+        end
+        ky_k = op_mul(val, inv_g0)
+        ky = Base.setindex(ky, ky_k, k)
+        y = Base.setindex(y, _tdivk(ky_k, k), k + 1)
+    end
+    TruncatedTaylorSeries(y)
+end
+
+@noinline function _taylor_1_pm_x2(::Val{K}, x::TruncatedTaylorSeries, ::Type{R}, plus::Bool) where {K,R}
+    x2 = _taylor_op_invoke(taylor_op_sqr, Val(K), x).val
+    ntuple(Val(K + 1)) do kp1
+        v = convert(R, @inbounds(x2[kp1]))
+        kp1 == 1 ? (plus ? op_add(one(R), v) : op_sub(one(R), v)) : (plus ? v : op_neg(v))
+    end
+end
+
+@noinline function taylor_op_log(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_log(@inbounds x.val[1])
+    R = typeof(y0)
+    g = ntuple(k -> _tget(R, x, k - 1), Val(K + 1))
+    _taylor_inv_ode(V, x, y0, g, 1)
+end
+@noinline function taylor_op_log1p(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_log1p(@inbounds x.val[1])
+    R = typeof(y0)
+    g = ntuple(k -> k == 1 ? op_add(one(R), _tget(R, x, 0)) : _tget(R, x, k - 1), Val(K + 1))
+    _taylor_inv_ode(V, x, y0, g, 1)
+end
+@noinline function taylor_op_atan(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_atan(@inbounds x.val[1])
+    _taylor_inv_ode(V, x, y0, _taylor_1_pm_x2(V, x, typeof(y0), true), 1)
+end
+@noinline function taylor_op_atanh(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_atanh(@inbounds x.val[1])
+    _taylor_inv_ode(V, x, y0, _taylor_1_pm_x2(V, x, typeof(y0), false), 1)
+end
+@noinline function taylor_op_asinh(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_asinh(@inbounds x.val[1])
+    _taylor_inv_ode(V, x, y0, _taylor_sqrt_tuple(V, _taylor_1_pm_x2(V, x, typeof(y0), true)), 1)
+end
+@noinline function taylor_op_asin(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_asin(@inbounds x.val[1])
+    _taylor_inv_ode(V, x, y0, _taylor_sqrt_tuple(V, _taylor_1_pm_x2(V, x, typeof(y0), false)), 1)
+end
+@noinline function taylor_op_acos(V::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_acos(@inbounds x.val[1])
+    _taylor_inv_ode(V, x, y0, _taylor_sqrt_tuple(V, _taylor_1_pm_x2(V, x, typeof(y0), false)), -1)
+end
+
+@noinline function _taylor_exp_core(::Val{K}, x::TruncatedTaylorSeries, is_expm1::Bool) where {K}
+    x0 = @inbounds x.val[1]
+    e0 = op_exp(x0)
+    R = typeof(e0)
+    e = Base.setindex(_tzero(R, Val(K + 1)), e0, 1)
+    if K > 0
+        jx = ntuple(j -> _tscale(j, _tget(R, x, j)), Val(K))
+        for k = 1:K
+            acc = zero(R)
+            for j = 1:k
+                acc = op_muladd(@inbounds(jx[j]), @inbounds(e[k - j + 1]), acc)
+            end
+            e = Base.setindex(e, _tdivk(acc, k), k + 1)
+        end
+    end
+    TruncatedTaylorSeries(is_expm1 ? Base.setindex(e, op_expm1(x0), 1) : e)
+end
+@noinline taylor_op_exp(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_exp_core(V, x, false)
+@noinline taylor_op_expm1(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_exp_core(V, x, true)
+
+@noinline function _taylor_trig_pair(::Val{K}, x::TruncatedTaylorSeries, is_hyp::Bool, want_even::Bool) where {K}
+    x0 = @inbounds x.val[1]
+    if K == 0
+        y0 = is_hyp ? (want_even ? op_cosh(x0) : op_sinh(x0)) : (want_even ? op_cos(x0) : op_sin(x0))
+        return TruncatedTaylorSeries((y0,))
+    end
+    s0, c0 = is_hyp ? (op_sinh(x0), op_cosh(x0)) : op_sincos(x0)
+    R = typeof(s0)
+    s = Base.setindex(_tzero(R, Val(K + 1)), s0, 1)
+    c = Base.setindex(_tzero(R, Val(K + 1)), c0, 1)
+    jx = ntuple(j -> _tscale(j, _tget(R, x, j)), Val(K))
+    for k = 1:K
+        if !want_even || k < K
+            sk = zero(R)
+            for j = 1:k
+                sk = op_muladd(@inbounds(jx[j]), @inbounds(c[k - j + 1]), sk)
+            end
+            s = Base.setindex(s, _tdivk(sk, k), k + 1)
+        end
+        if want_even || k < K
+            ck = zero(R)
+            for j = 1:k
+                ck = is_hyp ? op_muladd(@inbounds(jx[j]), @inbounds(s[k - j + 1]), ck) :
+                              op_submul(@inbounds(jx[j]), @inbounds(s[k - j + 1]), ck)
+            end
+            c = Base.setindex(c, _tdivk(ck, k), k + 1)
+        end
+    end
+    TruncatedTaylorSeries(want_even ? c : s)
+end
+@noinline taylor_op_sin(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_trig_pair(V, x, false, false)
+@noinline taylor_op_cos(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_trig_pair(V, x, false, true)
+@noinline taylor_op_sinh(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_trig_pair(V, x, true, false)
+@noinline taylor_op_cosh(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_trig_pair(V, x, true, true)
+
+@noinline function _taylor_tan_tanh(::Val{K}, x::TruncatedTaylorSeries, is_tanh::Bool) where {K}
+    y0 = is_tanh ? op_tanh(@inbounds x.val[1]) : op_tan(@inbounds x.val[1])
+    R = typeof(y0)
+    y = Base.setindex(_tzero(R, Val(K + 1)), y0, 1)
+    K == 0 && return TruncatedTaylorSeries(y)
+    sq = _tzero(R, Val(K))
+    jx = ntuple(j -> _tscale(j, _tget(R, x, j)), Val(K))
+    for k = 1:K
+        n = k - 1
+        sq_n = zero(R)
+        for m = 0:n
+            sq_n = op_muladd(@inbounds(y[m + 1]), @inbounds(y[n - m + 1]), sq_n)
+        end
+        sq = Base.setindex(sq, sq_n, k)
+        acc = @inbounds jx[k]
+        for j = 1:k
+            acc = is_tanh ? op_submul(@inbounds(jx[j]), @inbounds(sq[k - j + 1]), acc) :
+                            op_muladd(@inbounds(jx[j]), @inbounds(sq[k - j + 1]), acc)
+        end
+        y = Base.setindex(y, _tdivk(acc, k), k + 1)
+    end
+    TruncatedTaylorSeries(y)
+end
+@noinline taylor_op_tan(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_tan_tanh(V, x, false)
+@noinline taylor_op_tanh(V::Val{K}, x::TruncatedTaylorSeries) where {K} = _taylor_tan_tanh(V, x, true)
+
+# OP_ACOSH: y' = x' * (x - 1)^(-1/2) * (x + 1)^(-1/2) (exact branch sign on all of ℂ)
+@noinline function taylor_op_acosh(::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_acosh(@inbounds x.val[1])
+    R = typeof(y0)
+    y = Base.setindex(_tzero(R, Val(K + 1)), y0, 1)
+    K == 0 && return TruncatedTaylorSeries(y)
+    x0 = _tget(R, x, 0)
+    um0, up0 = op_sub(x0, one(R)), op_add(x0, one(R))
+    inv_um0, inv_up0 = op_inv(um0), op_inv(up0)
+    am = Base.setindex(_tzero(R, Val(K)), op_inv(op_sqrt(um0)), 1)
+    ap = Base.setindex(_tzero(R, Val(K)), op_inv(op_sqrt(up0)), 1)
+    for k = 1:(K - 1)
+        kxk = _tscale(k, _tget(R, x, k))
+        sm = op_mul(kxk, @inbounds(am[1]))
+        sp = op_mul(kxk, @inbounds(ap[1]))
+        for j = 1:(k - 1)
+            cxj = _tscale(2 * k - j, _tget(R, x, j))
+            sm = op_muladd(cxj, @inbounds(am[k - j + 1]), sm)
+            sp = op_muladd(cxj, @inbounds(ap[k - j + 1]), sp)
+        end
+        am = Base.setindex(am, _tdivk(op_mul(op_neg(sm), inv_um0), 2 * k), k + 1)
+        ap = Base.setindex(ap, _tdivk(op_mul(op_neg(sp), inv_up0), 2 * k), k + 1)
+    end
+    h = let am = am, ap = ap
+        ntuple(Val(K)) do np1
+            n = np1 - 1
+            acc = zero(R)
+            for m = 0:n
+                acc = op_muladd(@inbounds(am[m + 1]), @inbounds(ap[n - m + 1]), acc)
+            end
+            acc
+        end
+    end
+    for k = 1:K
+        num = zero(R)
+        for j = 1:k
+            num = op_muladd(_tscale(j, _tget(R, x, j)), @inbounds(h[k - j + 1]), num)
+        end
+        y = Base.setindex(y, _tdivk(num, k), k + 1)
+    end
+    TruncatedTaylorSeries(y)
+end
+
+# OP_CBRT: y^3 = x => 3 y_0^2 y_k = x_k - y_0 ∑_{m=1}^{k-1} y_m y_{k-m} - ∑_{j=1}^{k-1} y_j s_{k-j}
+@noinline function taylor_op_cbrt(::Val{K}, x::TruncatedTaylorSeries) where {K}
+    y0 = op_cbrt(@inbounds x.val[1])
+    R = typeof(y0)
+    y = Base.setindex(_tzero(R, Val(K + 1)), y0, 1)
+    K == 0 && return TruncatedTaylorSeries(y)
+    s0 = op_sqr(y0)
+    s = Base.setindex(_tzero(R, Val(K)), s0, 1)
+    inv_3s0 = op_inv(_tscale(3, s0))
+    two_y0 = op_add(y0, y0)
+    for k = 1:K
+        inner_s = zero(R)
+        for m = 1:(k - 1)
+            inner_s = op_muladd(@inbounds(y[m + 1]), @inbounds(y[k - m + 1]), inner_s)
+        end
+        rem = op_mul(y0, inner_s)
+        for j = 1:(k - 1)
+            rem = op_muladd(@inbounds(y[j + 1]), @inbounds(s[k - j + 1]), rem)
+        end
+        yk = op_mul(op_sub(_tget(R, x, k), rem), inv_3s0)
+        y = Base.setindex(y, yk, k + 1)
+        if k < K
+            s = Base.setindex(s, op_muladd(two_y0, yk, inner_s), k + 1)
+        end
+    end
+    TruncatedTaylorSeries(y)
+end
+
+# OP_POW_INT and OP_POW
+@noinline function taylor_op_pow_zero_constant(V::Val{K}, x, r::Integer) where {K}
     result = taylor_op_identity(V, one(x[0]))
     base = taylor_op_identity(V, x)
     while r > 0
-        if isodd(r)
-            result = taylor_op_mul(V, result, base)
-        end
+        isodd(r) && (result = _taylor_op_invoke(taylor_op_mul, V, result, base))
         r = div(r, 2)
-        if r > 0
-            base = taylor_op_sqr(V, base)
-        end
+        r > 0 && (base = _taylor_op_invoke(taylor_op_sqr, V, base))
     end
     result
 end
 
-function taylor_op_pow_impl(K, dx, op)
-    D = DiffMap()
-    list = IntermediateRepresentation()
-    for k = 0:dx
-        D[:x, k] = Symbol(:x, k)
+@inline _any_lane_zero(x) = iszero(x)
+@inline function _any_lane_zero(x::ComplexVec{W}) where {W}
+    @inbounds for k = 1:W
+        (x.r[k] == 0.0 && x.i[k] == 0.0) && return true
     end
-    w = Any[:w₀]
+    false
+end
+
+@inline function _all_higher_zero(::Val{K}, y::TruncatedTaylorSeries{N}) where {K,N}
+    n = min(K, N - 1)
+    @inbounds for k = 1:n
+        iszero(y.val[k + 1]) || return false
+    end
+    true
+end
+
+@noinline function _taylor_pow_scalar(V::Val{K}, x::TruncatedTaylorSeries{M}, r, op_fn::F) where {K,M,F}
+    x0 = @inbounds x.val[1]
+    if _any_lane_zero(x0)
+        if r isa Integer && r >= 0
+            return taylor_op_pow_zero_constant(V, x, r)
+        elseif r isa Number && isreal(r) && isfinite(real(r)) && isinteger(real(r)) && 0 <= real(r) <= 1024
+            return taylor_op_pow_zero_constant(V, x, Int(real(r)))
+        elseif !(x0 isa ComplexVec) && r isa Number && isfinite(real(r)) && real(r) > K
+            return TruncatedTaylorSeries(_tzero(typeof(op_fn(x0, r)), Val(K + 1)))
+        end
+    end
+    w0 = op_fn(x0, r)
+    R = typeof(w0)
+    w = Base.setindex(_tzero(R, Val(K + 1)), w0, 1)
+    K == 0 && return TruncatedTaylorSeries(w)
+    u0_inv = op_inv(convert(R, x0))
+    rR = r isa Integer ? r : convert(R, r)
     for k = 1:K
-        s = nothing
-        for j = 1:k
-            ũ_j = mul!(list, j, D[:x, j])
-            w_kj = k == j ? :w₀ : w[k-j+1]
-            s = muladd!(list, w_kj, ũ_j, s)
-        end
-        s = mul!(list, :r, s)
-
-        t = nothing
-        for j = 1:k-1
-            u_kj = D[:x, k-j]
-            w̃_j = mul!(list, j, w[j+1])
-            t = muladd!(list, u_kj, w̃_j, t)
-        end
-        w̃_k = mul!(list, :u₀_inv, sub!(list, s, t))
-        w_k = div!(list, w̃_k, k)
-        push!(w, w_k)
-    end
-    quote
-        Base.@_inline_meta
-        $(untuple(:x, dx))
-        if iszero(x0)
-            if r isa Integer && r >= 0
-                return taylor_op_pow_zero_constant(Val($K), x, r)
+        jmax = min(k, M - 1)
+        s = if jmax == 0
+            zero(R)
+        else
+            acc = op_mul(@inbounds(w[k]), _tget(R, x, 1))
+            for j = 2:jmax
+                acc = op_muladd(@inbounds(w[k - j + 1]), _tscale(j, _tget(R, x, j)), acc)
             end
-            return $(taylor_tuple([nothing for _ = 0:K]))
+            acc
         end
-        w₀ = $op(x0, r)
-        $((K > 0 ? (:(u₀_inv = op_inv(x0)),) : ())...)
-        $(to_julia_expr(list))
-        $(taylor_tuple(w))
+        s = op_mul(rR, s)
+        tlo = max(1, k - M + 1)
+        diff = if tlo > k - 1
+            s
+        else
+            t = op_mul(_tget(R, x, k - tlo), _tscale(tlo, @inbounds(w[tlo + 1])))
+            for j = (tlo + 1):(k - 1)
+                t = op_muladd(_tget(R, x, k - j), _tscale(j, @inbounds(w[j + 1])), t)
+            end
+            op_sub(s, t)
+        end
+        wk = _tdivk(op_mul(u0_inv, diff), k)
+        w = Base.setindex(w, wk, k + 1)
     end
-end
-@generated function taylor_op_pow_int(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M,T},
-    r::I,
-) where {K,M,T,I<:Integer}
-    taylor_op_pow_impl(K, M - 1, :op_pow_int)
-end
-# OP_POW # a ^ b where b isa Number
-@generated function taylor_op_pow(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M,T},
-    r::R,
-) where {K,M,T,R<:Number}
-    taylor_op_pow_impl(K, M - 1, :op_pow)
+    TruncatedTaylorSeries(w)
 end
 
-
-# OP_ADD3 # a + b + c
-function taylor_op_add3(
-    V::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{O},
-) where {K,M,N,O}
-    taylor_op_add(V, taylor_op_add(V, x, y), z)
-end
-# OP_MUL3 # a * b * c
-function taylor_op_mul3(
-    V::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{O},
-) where {K,M,N,O}
-    taylor_op_mul(V, taylor_op_mul(V, x, y), z)
-end
-# OP_MULADD # a * b + c
-@generated function taylor_op_muladd(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{L},
-) where {K,M,N,L}
-    taylor_impl(K, M - 1, N - 1, L - 1) do list, D
-        map(0:K) do k
-            c_k = D[:z, k]
-            for j = 0:k
-                c_k = muladd!(list, D[:x, j], D[:y, k-j], c_k)
-            end
-            c_k
-        end
-    end
-end
-# OP_MULSUB # a * b - c
-@generated function taylor_op_mulsub(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{L},
-) where {K,M,N,L}
-    taylor_impl(K, M - 1, N - 1, L - 1) do list, D
-        map(0:K) do k
-            c_k = D[:z, k]
-            neg = false
-            for j = 0:k
-                if neg
-                    c_k = muladd!(list, D[:x, j], D[:y, k-j], c_k)
-                else
-                    c_k = mulsub!(list, D[:x, j], D[:y, k-j], c_k)
-                    neg = true
-                end
-            end
-            neg ? c_k : neg!(list, c_k)
-        end
-    end
-end
-# OP_SUBMUL # c - a * b
-@generated function taylor_op_submul(
-    ::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{L},
-) where {K,M,N,L}
-    taylor_impl(K, M - 1, N - 1, L - 1) do list, D
-        map(0:K) do k
-            c_k = D[:z, k]
-            for j = 0:k
-                c_k = submul!(list, D[:x, j], D[:y, k-j], c_k)
-            end
-            c_k
-        end
-    end
-end
-#
-
-# OP_ADD4 # a + b + c + d
-function taylor_op_add4(
-    V::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{O},
-    w::TruncatedTaylorSeries{P},
-) where {K,M,N,O,P}
-    taylor_op_add(V, taylor_op_add(V, x, y), taylor_op_add(V, z, w))
-end
-# OP_MUL4 # a * b * c * d
-function taylor_op_mul4(
-    V::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{O},
-    w::TruncatedTaylorSeries{P},
-) where {K,M,N,O,P}
-    taylor_op_mul(V, taylor_op_mul(V, x, y), taylor_op_mul(V, z, w))
-end
-# OP_MULMULADD # a * b + c * d
-function taylor_op_mulmuladd(
-    V::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{O},
-    w::TruncatedTaylorSeries{P},
-) where {K,M,N,O,P}
-    taylor_op_add(V, taylor_op_mul(V, x, y), taylor_op_mul(V, z, w))
-end
-# OP_MULMULSUB # a * b - c * d
-function taylor_op_mulmulsub(
-    V::Val{K},
-    x::TruncatedTaylorSeries{M},
-    y::TruncatedTaylorSeries{N},
-    z::TruncatedTaylorSeries{O},
-    w::TruncatedTaylorSeries{P},
-) where {K,M,N,O,P}
-    taylor_op_sub(V, taylor_op_mul(V, x, y), taylor_op_mul(V, z, w))
+@noinline taylor_op_pow_int(V::Val{K}, x::TruncatedTaylorSeries, r::Integer) where {K} =
+    _taylor_pow_scalar(V, x, r, op_pow_int)
+@noinline taylor_op_pow(V::Val{K}, x::TruncatedTaylorSeries, r::Union{Number,ComplexVec}) where {K} =
+    _taylor_pow_scalar(V, x, r, op_pow)
+@noinline function taylor_op_pow(V::Val{K}, x::TruncatedTaylorSeries, y::TruncatedTaylorSeries) where {K}
+    _all_higher_zero(V, y) && return taylor_op_pow(V, x, y[0])
+    taylor_op_exp(V, _taylor_op_invoke(taylor_op_mul, V, y, taylor_op_log(V, x)))
 end

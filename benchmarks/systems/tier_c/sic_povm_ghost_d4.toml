@@ -1,0 +1,35 @@
+name = "sic_povm_ghost_d4"
+tier = "C"
+description = "Randomized square subsystem of the complexified Weyl-Heisenberg SIC-POVM variety V_4 on P^3 x P^3 from Khodaiemehr et al. (arXiv:2611.01524 Section II-A Eq. 1 & Section III-A Table I, 2026). Six generic integer linear combinations of the 9 real-integer bidegree-(2,2) SIC overlap equations (d + 1)*tr(Pi*D_p)*tr(Pi*D_p^dagger) - tr(Pi)^2 = 0 (with Pi = x*y^T) plus two affine chart slices on P^3 x P^3. Per Table I, polyhedral homotopy tracks 560 paths yielding exactly 512 isolated points (256 genuine quantum SIC-POVMs + 256 Galois-conjugate ghost SICs) alongside 48 singular endpoints on the degenerate locus y^T x = 0."
+tags = ["quantum-information", "sic-povm", "singular-endpoint", "bihomogeneous", "randomization", "paper-extracted", "arxiv:2611.01524"]
+variables = ["x1", "x2", "x3", "x4", "y1", "y2", "y3", "y4"]
+parameters = []
+equations = [
+  "-4*x4^2*y4^2 - 15*x4^2*y2^2 + 15*x4^2*y1*y3 + 17*x3*x4*y3*y4 - 25*x3*x4*y1*y2 - 4*x3^2*y3^2 + 15*x3^2*y2*y4 - 15*x3^2*y1^2 + 45*x2*x4*y3^2 - 18*x2*x4*y2*y4 + 45*x2*x4*y1^2 + 17*x2*x3*y2*y3 - 25*x2*x3*y1*y4 - 15*x2^2*y4^2 - 4*x2^2*y2^2 + 15*x2^2*y1*y3 - 25*x1*x4*y2*y3 + 17*x1*x4*y1*y4 + 45*x1*x3*y4^2 + 45*x1*x3*y2^2 - 18*x1*x3*y1*y3 - 25*x1*x2*y3*y4 + 17*x1*x2*y1*y2 - 15*x1^2*y3^2 + 15*x1^2*y2*y4 - 4*x1^2*y1^2",
+  "-32*x4^2*y4^2 - 10*x4^2*y1*y3 + 46*x3*x4*y3*y4 - 130*x3*x4*y1*y2 - 32*x3^2*y3^2 - 10*x3^2*y2*y4 - 20*x2*x4*y3^2 + 36*x2*x4*y2*y4 - 20*x2*x4*y1^2 + 46*x2*x3*y2*y3 - 130*x2*x3*y1*y4 - 32*x2^2*y2^2 - 10*x2^2*y1*y3 - 130*x1*x4*y2*y3 + 46*x1*x4*y1*y4 - 20*x1*x3*y4^2 - 20*x1*x3*y2^2 + 36*x1*x3*y1*y3 - 130*x1*x2*y3*y4 + 46*x1*x2*y1*y2 - 10*x1^2*y2*y4 - 32*x1^2*y1^2",
+  "-21*x4^2*y4^2 + 10*x4^2*y2^2 - 10*x4^2*y1*y3 + 53*x3*x4*y3*y4 + 115*x3*x4*y1*y2 - 21*x3^2*y3^2 - 10*x3^2*y2*y4 + 10*x3^2*y1^2 - 22*x2*x4*y2*y4 + 53*x2*x3*y2*y3 + 115*x2*x3*y1*y4 + 10*x2^2*y4^2 - 21*x2^2*y2^2 - 10*x2^2*y1*y3 + 115*x1*x4*y2*y3 + 53*x1*x4*y1*y4 - 22*x1*x3*y1*y3 + 115*x1*x2*y3*y4 + 53*x1*x2*y1*y2 + 10*x1^2*y3^2 - 10*x1^2*y2*y4 - 21*x1^2*y1^2",
+  "6*x4^2*y4^2 + 40*x4^2*y2^2 - 10*x4^2*y1*y3 - 28*x3*x4*y3*y4 - 30*x3*x4*y1*y2 + 6*x3^2*y3^2 - 10*x3^2*y2*y4 + 40*x3^2*y1^2 + 30*x2*x4*y3^2 + 32*x2*x4*y2*y4 + 30*x2*x4*y1^2 - 28*x2*x3*y2*y3 - 30*x2*x3*y1*y4 + 40*x2^2*y4^2 + 6*x2^2*y2^2 - 10*x2^2*y1*y3 - 30*x1*x4*y2*y3 - 28*x1*x4*y1*y4 + 30*x1*x3*y4^2 + 30*x1*x3*y2^2 + 32*x1*x3*y1*y3 - 30*x1*x2*y3*y4 - 28*x1*x2*y1*y2 + 40*x1^2*y3^2 - 10*x1^2*y2*y4 + 6*x1^2*y1^2",
+  "-27*x4^2*y4^2 + 20*x4^2*y2^2 + 35*x4^2*y1*y3 + 71*x3*x4*y3*y4 - 35*x3*x4*y1*y2 - 27*x3^2*y3^2 + 35*x3^2*y2*y4 + 20*x3^2*y1^2 + 5*x2*x4*y3^2 - 34*x2*x4*y2*y4 + 5*x2*x4*y1^2 + 71*x2*x3*y2*y3 - 35*x2*x3*y1*y4 + 20*x2^2*y4^2 - 27*x2^2*y2^2 + 35*x2^2*y1*y3 - 35*x1*x4*y2*y3 + 71*x1*x4*y1*y4 + 5*x1*x3*y4^2 + 5*x1*x3*y2^2 - 34*x1*x3*y1*y3 - 35*x1*x2*y3*y4 + 71*x1*x2*y1*y2 + 20*x1^2*y3^2 + 35*x1^2*y2*y4 - 27*x1^2*y1^2",
+  "3*x4^2*y4^2 + 55*x4^2*y2^2 + 45*x4^2*y1*y3 + 16*x3*x4*y3*y4 - 80*x3*x4*y1*y2 + 3*x3^2*y3^2 + 45*x3^2*y2*y4 + 55*x3^2*y1^2 + 15*x2*x4*y3^2 - 44*x2*x4*y2*y4 + 15*x2*x4*y1^2 + 16*x2*x3*y2*y3 - 80*x2*x3*y1*y4 + 55*x2^2*y4^2 + 3*x2^2*y2^2 + 45*x2^2*y1*y3 - 80*x1*x4*y2*y3 + 16*x1*x4*y1*y4 + 15*x1*x3*y4^2 + 15*x1*x3*y2^2 - 44*x1*x3*y1*y3 - 80*x1*x2*y3*y4 + 16*x1*x2*y1*y2 + 55*x1^2*y3^2 + 45*x1^2*y2*y4 + 3*x1^2*y1^2",
+  "3*x1 - 5*x2 + 7*x3 + 11*x4 - 1",
+  "5*y1 + 7*y2 - 3*y3 + 13*y4 - 1",
+]
+
+[source]
+citation = "H. Khodaiemehr et al., 'From Ghost SICs to SIC-POVMs: A Galois Reduction of Zauner's Conjecture', arXiv:2611.01524 (2026), Section II-A Eq. (1) & Section III-A Table I (pp. 8, 10-11)."
+url = "https://github.com/hassankhodaiemehr/ghost-sic-galois"
+file = "arXiv:2611.01524 Eq. (1) & Table I (d=4)"
+
+[solutions]
+generic_nonsingular = 1152
+count_source = "Live HC.jl 2.22.4 generic polyhedral on the 8-var affine coefficient family: 1,280 paths -> 1,152 generic nonsingular + 8 fixed mult-16 singular endpoints. At target V_4 (arXiv:2611.01524 Table I), exactly 512 isolated points (256 SICs + 256 ghosts) + 40 (param homotopy) / 48 (direct polyhedral) mult-16 singular endpoints."
+target_endpoints = "512 isolated regular points of V_4 (256 SICs + 256 ghosts) + 40 multiplicity-16 singular endpoints (640 paths; direct 1,280-path polyhedral yields 512 regular + 48 mult-16 singular matching Table I)."
+expected_outcome = "All 512 isolated points recovered and certified distinct alongside clean singular handling of the 48 degenerate endpoints."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed randomized square subsystem of V_4; coefficient-parameter family deforms the exact bidegree-(2,2) monomial support."
+
+[verification]
+status = "verified"
+method = "Generated from exact Definition II.1 Eq. (1) for d=4 (omega=i) with 9-eq pure-integer real basis and MersenneTwister(261101524) squaring. Live HC.jl 2.22.4 (direct target polyhedral, 1,280 paths, 2.51s: 512 nonsing + 48 mult-16 singular — exact Table I match!; generic polyhedral: 1,152 nonsing + 8 mult-16 sing; p0->target in 4.37s: 512 nonsing + 40 mult-16 sing, 0 failed). Live Wndr.jl (p0->target, 1,152 paths, 4.967s): 512/512 certified distinct regular + 640 singular in 40 consistent clusters of exact multiplicity 16 each, 0 failed."

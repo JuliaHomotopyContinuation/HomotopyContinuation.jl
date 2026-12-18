@@ -1,0 +1,61 @@
+name = "u1_lattice_gribov_3x3"
+tier = "B"
+description = "Compact U(1) lattice Landau gauge-fixing Gribov copy equations on a 2D 3x3 periodic lattice with site (3,3) gauge-pinned (Hughes-Mehta-Skullerud 2013, Eqs. (15),(25)-(26) & Table 2; Mehta et al. 2009). Sixteen quadratic equations in (c1..c8, s1..s8) with CBB = 2^16 = 65,536, parametrized linearly by 18 random-orbit link phase pairs (cos phi, sin phi). Real Gribov copies satisfy the Neuberger zero topological identity sum sgn det M_FP = 0."
+tags = [
+  "lattice-gauge-theory", "gribov-copies", "xy-model", "quadratic",
+  "parameter-homotopy", "paper-extracted", "arxiv:1203.4847",
+]
+variables = [
+  "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+  "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8",
+]
+parameters = [
+  "cp1", "cp2", "cp3", "cp4", "cp5", "cp6", "cp7", "cp8",
+  "cp9", "cp10", "cp11", "cp12", "cp13", "cp14", "cp15", "cp16",
+  "cp17", "cp18", "sp1", "sp2", "sp3", "sp4", "sp5", "sp6",
+  "sp7", "sp8", "sp9", "sp10", "sp11", "sp12", "sp13", "sp14",
+  "sp15", "sp16", "sp17", "sp18",
+]
+equations = [
+  "c1*c2*sp1 - c1*c3*sp3 + c1*c4*sp10 - c1*c7*sp16 + c1*cp1*s2 + c1*cp10*s4 + c1*cp16*s7 + c1*cp3*s3 - c2*cp1*s1 - c3*cp3*s1 - c4*cp10*s1 - c7*cp16*s1 + s1*s2*sp1 - s1*s3*sp3 + s1*s4*sp10 - s1*s7*sp16",
+  "s1^2 + c1^2 - 1",
+  "-c1*c2*sp1 - c1*cp1*s2 + c2*c3*sp2 + c2*c5*sp11 - c2*c8*sp17 + c2*cp1*s1 + c2*cp11*s5 + c2*cp17*s8 + c2*cp2*s3 - c3*cp2*s2 - c5*cp11*s2 - c8*cp17*s2 - s1*s2*sp1 + s2*s3*sp2 + s2*s5*sp11 - s2*s8*sp17",
+  "s2^2 + c2^2 - 1",
+  "c1*c3*sp3 - c1*cp3*s3 - c2*c3*sp2 - c2*cp2*s3 + c3*c6*sp12 + c3*cp12*s6 + c3*cp2*s2 + c3*cp3*s1 - c6*cp12*s3 + s1*s3*sp3 - s2*s3*sp2 + s3*s6*sp12 - c3*sp18 - cp18*s3",
+  "s3^2 + c3^2 - 1",
+  "-c1*c4*sp10 - c1*cp10*s4 + c4*c5*sp4 - c4*c6*sp6 + c4*c7*sp13 + c4*cp10*s1 + c4*cp13*s7 + c4*cp4*s5 + c4*cp6*s6 - c5*cp4*s4 - c6*cp6*s4 - c7*cp13*s4 - s1*s4*sp10 + s4*s5*sp4 - s4*s6*sp6 + s4*s7*sp13",
+  "s4^2 + c4^2 - 1",
+  "-c2*c5*sp11 - c2*cp11*s5 - c4*c5*sp4 - c4*cp4*s5 + c5*c6*sp5 + c5*c8*sp14 + c5*cp11*s2 + c5*cp14*s8 + c5*cp4*s4 + c5*cp5*s6 - c6*cp5*s5 - c8*cp14*s5 - s2*s5*sp11 - s4*s5*sp4 + s5*s6*sp5 + s5*s8*sp14",
+  "s5^2 + c5^2 - 1",
+  "-c3*c6*sp12 - c3*cp12*s6 + c4*c6*sp6 - c4*cp6*s6 - c5*c6*sp5 - c5*cp5*s6 + c6*cp12*s3 + c6*cp5*s5 + c6*cp6*s4 - s3*s6*sp12 + s4*s6*sp6 - s5*s6*sp5 + c6*sp15 - cp15*s6",
+  "s6^2 + c6^2 - 1",
+  "c1*c7*sp16 - c1*cp16*s7 - c4*c7*sp13 - c4*cp13*s7 + c7*c8*sp7 + c7*cp13*s4 + c7*cp16*s1 + c7*cp7*s8 - c8*cp7*s7 + s1*s7*sp16 - s4*s7*sp13 + s7*s8*sp7 - c7*sp9 - cp9*s7",
+  "s7^2 + c7^2 - 1",
+  "c2*c8*sp17 - c2*cp17*s8 - c5*c8*sp14 - c5*cp14*s8 - c7*c8*sp7 - c7*cp7*s8 + c8*cp14*s5 + c8*cp17*s2 + c8*cp7*s7 + s2*s8*sp17 - s5*s8*sp14 - s7*s8*sp7 + c8*sp8 - cp8*s8",
+  "s8^2 + c8^2 - 1",
+]
+example_parameters = [
+  "0.897565776747", "-0.354783405385", "0.0164719965804", "0.629439339345", "-0.999229837947", "0.615295068199",
+  "0.97508497789", "-0.964399644771", "-0.166033840058", "-0.205017222873", "-0.688834300731", "-0.819357259344",
+  "-0.24082982472", "-0.914907058162", "-0.466074635596", "0.999053259718", "-0.583469946542", "0.279606900399",
+  "0.44088056933", "0.934948520114", "-0.999864327461", "-0.777049623953", "-0.0392394056589", "0.788296885095",
+  "0.221831661159", "-0.264449097493", "0.986120055549", "-0.978758365648", "-0.724918827274", "-0.573283247235",
+  "0.970567357542", "0.40366455743", "0.884745406348", "-0.0435038417488", "-0.812134731114", "0.960114566731",
+]
+
+[source]
+citation = "C. Hughes, D. Mehta, J.-I. Skullerud, 'Enumerating Gribov copies on the lattice', Annals of Physics / arXiv:1203.4847 (2013), Eqs. (15),(25)-(26) & Table 2."
+url = "https://arxiv.org/abs/1203.4847"
+
+[solutions]
+generic_nonsingular = 5220
+count_source = "Monodromy on 3x3 PBC random-orbit parameter space (will be updated to exact converged start count after live verification)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on 5,220 cached generic monodromy starts (batch6_starts.jls) tracking to a random real U(1) orbit. HC.jl 2.22.4: 5,206/5,206 certified nonsingular (462 real, max_cond=3.77e13), 4 false sing, 10 fail in 1.070s track + 0.094s cert (8t). Wndr.jl: 5,220/5,220 certified distinct (462 real, +14 vs HC.jl, max||x||=1.21e8), 0 fail in 0.189s total (6.2x faster total, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

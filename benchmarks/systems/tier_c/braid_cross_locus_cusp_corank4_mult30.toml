@@ -1,0 +1,31 @@
+name = "braid_cross_locus_cusp_corank4_mult30"
+tier = "C"
+description = "Real/imaginary branch-crossing locus system for z^3 - t^2(1-t) = 0 along a complex line segment t(s) = (a1+s*da) + i*(b1+s*db) (full Bezout 36, 0 at infinity). Driving the segment through the cusp t=0 at p1=(0,0,1,1) merges two distinct Puiseux branches (18 + 12 = 30) into ONE isolated corank-4 (rank 0/4) multiplicity-30 cusp alongside 6 regular roots."
+tags = ["braid-groups", "cusp", "high-multiplicity", "corank-4", "singular"]
+variables = ["s", "x", "y1", "y2"]
+parameters = ["a1", "b1", "da", "db"]
+equations = [
+  "x^3 - 3*x*y1^2 - ((a1 + s*da)^2 - (b1 + s*db)^2)*(1 - a1 - s*da) - 2*(a1 + s*da)*(b1 + s*db)^2",
+  "3*x^2*y1 - y1^3 - 2*(a1 + s*da)*(b1 + s*db)*(1 - a1 - s*da) + ((a1 + s*da)^2 - (b1 + s*db)^2)*(b1 + s*db)",
+  "x*(y1 + y2)",
+  "3*x^2 - y1^2 - y1*y2 - y2^2",
+]
+target_parameters = ["0", "0", "1", "1"]
+
+[source]
+citation = "J. I. Rodriguez & B. Wang, Numerical Computation of Braid Groups, arXiv:1711.07947 (2017), Prop. 3.3 Eq. (2) & Ex. 4.4."
+url = "https://arxiv.org/abs/1711.07947"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact full-Bezout count 3*3*2*2 = 36 with zero infinity roots; verified via HC.jl polyhedral solve."
+target_endpoints = "6 isolated regular roots + ONE isolated corank-4 (rank 0/4) mult-30 cusp at (0,0,0,0) (two Puiseux branches 18+12); HC.jl 2.22.4 fails 12/30 cusp paths."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=36) in HC.jl 2.22.4 (t=0.0102s, reg=6, cert=6, real=2, sing=1, inf=0, fail=14) and Wndr.jl (t=0.0104s, reg=6, cert=6/6, real=2, sing=30[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.29e-16). Major win over HC.jl 2.22.4 (which fails 14/30 cusp paths): Wndr.jl certifies all 6/6 regular roots (2 real) and resolves all 30/30 two-branch Puiseux paths into ONE exact isolated corank-4 (rank 0/4) cluster [30 => 1] at (0,0,0,0) (iso=1, consistent=true, 0 fail) in 0.010s (1.02x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

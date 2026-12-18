@@ -1,0 +1,134 @@
+name = "cubic_12bar_spherical_linkage"
+category = "mixed_dim"
+description = "Cubic-centered 12-bar spherical linkage (17 quadrics in C^18): monumental mixed-dimensional surface decomposition with 2 irreducible 3-folds (deg 8 each), 34 irreducible surfaces (degrees 4..24, total deg 384), and 8 irreducible curves (total deg 36)."
+tags = ["reduced", "mixed-dim", "surface", "curve", "linkage", "kinematics", "large-decomposition"]
+
+ambient_space = "affine"
+variables = ["x1", "y1", "z1", "x2", "y2", "z2", "x3", "y3", "z3", "x4", "y4", "z4", "x5", "y5", "z5", "x6", "y6", "z6"]
+parameters = []
+equations = [
+    "(x1 - x2)^2 + (y1 - y2)^2 + (z1 - z2)^2 - 4",
+    "(x3 - x4)^2 + (y3 - y4)^2 + (z3 - z4)^2 - 4",
+    "(x5 - x6)^2 + (y5 - y6)^2 + (z5 - z6)^2 - 4",
+    "(x1 - x5)^2 + (y1 - y5)^2 + (z1 - z5)^2 - 4",
+    "(x2 - x6)^2 + (y2 - y6)^2 + (z2 - z6)^2 - 4",
+    "(x3 - (-1))^2 + (y3 - 1)^2 + (z3 - (-1))^2 - 4",
+    "(x4 - (-1))^2 + (y4 - (-1))^2 + (z4 - (-1))^2 - 4",
+    "(x1 - x3)^2 + (y1 - y3)^2 + (z1 - z3)^2 - 4",
+    "(x2 - x4)^2 + (y2 - y4)^2 + (z2 - z4)^2 - 4",
+    "(x5 - (-1))^2 + (y5 - 1)^2 + (z5 - (-1))^2 - 4",
+    "(x6 - (-1))^2 + (y6 - (-1))^2 + (z6 - (-1))^2 - 4",
+    "x1^2 + y1^2 + z1^2 - 3",
+    "x2^2 + y2^2 + z2^2 - 3",
+    "x3^2 + y3^2 + z3^2 - 3",
+    "x4^2 + y4^2 + z4^2 - 3",
+    "x5^2 + y5^2 + z5^2 - 3",
+    "x6^2 + y6^2 + z6^2 - 3",
+]
+
+[structure]
+n_vars = 18
+n_eqs = 17
+is_square = false
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 3
+min_dim = 1
+degrees_by_dim = { "3" = 16, "2" = 384, "1" = 36 }
+components_by_dim = { "3" = 2, "2" = 34, "1" = 8 }
+
+[[components]]
+dim = 3
+degree = 8
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2 irreducible 3-folds of degree 8"
+
+[[components]]
+dim = 2
+degree = 24
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "1 irreducible surface of degree 24"
+
+[[components]]
+dim = 2
+degree = 20
+count = 4
+multiplicity = 1
+reduced = true
+embedded = false
+description = "4 irreducible surfaces of degree 20"
+
+[[components]]
+dim = 2
+degree = 16
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "1 irreducible surface of degree 16"
+
+[[components]]
+dim = 2
+degree = 12
+count = 12
+multiplicity = 1
+reduced = true
+embedded = false
+description = "12 irreducible surfaces of degree 12"
+
+[[components]]
+dim = 2
+degree = 8
+count = 14
+multiplicity = 1
+reduced = true
+embedded = false
+description = "14 irreducible surfaces of degree 8"
+
+[[components]]
+dim = 2
+degree = 4
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2 irreducible surfaces of degree 4"
+
+[[components]]
+dim = 1
+degree = 6
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "2 complex-conjugate curves of degree 6 (meeting in isolated real points)"
+
+[[components]]
+dim = 1
+degree = 4
+count = 6
+multiplicity = 1
+reduced = true
+embedded = false
+description = "6 self-conjugate curves of degree 4 with 1D real loci"
+
+[source]
+citation = "J. D. Hauenstein, Numerically computing real points on algebraic sets, Acta Appl. Math. 125 (2013), arXiv:1105.6266, Section 3.3 & Table 1"
+url = "https://arxiv.org/abs/1105.6266"
+original_solver = "Bertini"
+section = "Section 3.3, Table 1"
+
+[verification]
+status = "partial"
+method = "Equation check at exact cube configuration + literature Table 1 (1105.6266)"
+hcjl_nid_matches = false
+notes = "All 17 quadrics vanish identically at the unit cube configuration. Stress test: HC.jl 2.22.4 nid hit u-regeneration path failures and exceeded 180s (Bertini took 5.5m on 47 parallel cores in 1105.6266)."

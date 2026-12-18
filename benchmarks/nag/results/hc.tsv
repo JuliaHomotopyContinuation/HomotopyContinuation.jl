@@ -1,0 +1,91 @@
+julia	hc	system	sorted	seed	dimension:degrees	match	unresolved
+1.13.3	2.22.4	prefix	true	17	empty	false	0
+1.13.3	2.22.4	prefix	true	29	empty	false	0
+1.13.3	2.22.4	prefix	true	43	empty	false	0
+1.13.3	2.22.4	prefix	false	17	1:1	true	0
+1.13.3	2.22.4	prefix	false	29	1:1	true	0
+1.13.3	2.22.4	prefix	false	43	1:1	true	0
+1.13.3	2.22.4	prefix	randomized	17	1:1	true	0
+1.13.3	2.22.4	prefix	randomized	29	1:1	true	0
+1.13.3	2.22.4	prefix	randomized	43	1:1	true	0
+1.13.3	2.22.4	tie	true	17	1:1	true	0
+1.13.3	2.22.4	tie	true	29	1:1	true	0
+1.13.3	2.22.4	tie	true	43	1:1	true	0
+1.13.3	2.22.4	tie	false	17	1:1	true	0
+1.13.3	2.22.4	tie	false	29	1:1	true	0
+1.13.3	2.22.4	tie	false	43	1:1	true	0
+1.13.3	2.22.4	tie	randomized	17	1:1	true	0
+1.13.3	2.22.4	tie	randomized	29	1:1	true	0
+1.13.3	2.22.4	tie	randomized	43	1:1	true	0
+1.13.3	2.22.4	double	true	17	empty	false	0
+1.13.3	2.22.4	double	true	29	empty	false	0
+1.13.3	2.22.4	double	true	43	empty	false	0
+1.13.3	2.22.4	double	false	17	empty	false	0
+1.13.3	2.22.4	double	false	29	empty	false	0
+1.13.3	2.22.4	double	false	43	empty	false	0
+1.13.3	2.22.4	double	randomized	17	empty	false	0
+1.13.3	2.22.4	double	randomized	29	empty	false	0
+1.13.3	2.22.4	double	randomized	43	empty	false	0
+1.13.3	2.22.4	circle	true	17	1:2 0:1	true	0
+1.13.3	2.22.4	circle	true	29	1:2 0:1	true	0
+1.13.3	2.22.4	circle	true	43	1:2 0:1	true	0
+1.13.3	2.22.4	circle	false	17	1:2 0:1	true	0
+1.13.3	2.22.4	circle	false	29	1:2 0:1	true	0
+1.13.3	2.22.4	circle	false	43	1:2 0:1	true	0
+1.13.3	2.22.4	circle	randomized	17	1:2 0:1	true	0
+1.13.3	2.22.4	circle	randomized	29	1:2 0:1	true	0
+1.13.3	2.22.4	circle	randomized	43	1:2 0:1	true	0
+1.13.3	2.22.4	mixed	true	17	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	true	29	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	true	43	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	false	17	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	false	29	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	false	43	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	randomized	17	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	randomized	29	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.22.4	mixed	randomized	43	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	prefix	true	17	empty	false	0
+1.13.3	2.24.1	prefix	true	29	empty	false	0
+1.13.3	2.24.1	prefix	true	43	empty	false	0
+1.13.3	2.24.1	prefix	false	17	1:1	true	0
+1.13.3	2.24.1	prefix	false	29	1:1	true	0
+1.13.3	2.24.1	prefix	false	43	1:1	true	0
+1.13.3	2.24.1	prefix	randomized	17	1:1	true	0
+1.13.3	2.24.1	prefix	randomized	29	1:1	true	0
+1.13.3	2.24.1	prefix	randomized	43	1:1	true	0
+1.13.3	2.24.1	tie	true	17	1:1	true	0
+1.13.3	2.24.1	tie	true	29	1:1	true	0
+1.13.3	2.24.1	tie	true	43	1:1	true	0
+1.13.3	2.24.1	tie	false	17	1:1	true	0
+1.13.3	2.24.1	tie	false	29	1:1	true	0
+1.13.3	2.24.1	tie	false	43	1:1	true	0
+1.13.3	2.24.1	tie	randomized	17	1:1	true	0
+1.13.3	2.24.1	tie	randomized	29	1:1	true	0
+1.13.3	2.24.1	tie	randomized	43	1:1	true	0
+1.13.3	2.24.1	double	true	17	empty	false	0
+1.13.3	2.24.1	double	true	29	empty	false	0
+1.13.3	2.24.1	double	true	43	empty	false	0
+1.13.3	2.24.1	double	false	17	empty	false	0
+1.13.3	2.24.1	double	false	29	empty	false	0
+1.13.3	2.24.1	double	false	43	empty	false	0
+1.13.3	2.24.1	double	randomized	17	empty	false	0
+1.13.3	2.24.1	double	randomized	29	empty	false	0
+1.13.3	2.24.1	double	randomized	43	empty	false	0
+1.13.3	2.24.1	circle	true	17	1:2 0:1	true	0
+1.13.3	2.24.1	circle	true	29	1:2 0:1	true	0
+1.13.3	2.24.1	circle	true	43	1:2 0:1	true	0
+1.13.3	2.24.1	circle	false	17	1:2 0:1	true	0
+1.13.3	2.24.1	circle	false	29	1:2 0:1	true	0
+1.13.3	2.24.1	circle	false	43	1:2 0:1	true	0
+1.13.3	2.24.1	circle	randomized	17	1:2 0:1	true	0
+1.13.3	2.24.1	circle	randomized	29	1:2 0:1	true	0
+1.13.3	2.24.1	circle	randomized	43	1:2 0:1	true	0
+1.13.3	2.24.1	mixed	true	17	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	true	29	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	true	43	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	false	17	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	false	29	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	false	43	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	randomized	17	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	randomized	29	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0
+1.13.3	2.24.1	mixed	randomized	43	2:2 1:4,4 0:1,1,1,1,1,1,1,1	true	0

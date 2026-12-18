@@ -1,0 +1,53 @@
+name = "hlrs_multiaffine_surface_fg"
+category = "surfaces_curves"
+description = "Irreducible multiaffine surface V(f, g) in C_x x C_y x C_z x C_w with non-trivial multidegree drops at infinity (complete 4-group multidegree {1100:4, 1010:4, 1001:3, 0110:4, 0101:3, 0011:2})."
+tags = ["easy", "reduced", "surface", "multiaffine", "multidegree", "complete-intersection"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z", "w"]
+variable_groups = [["x"], ["y"], ["z"], ["w"]]
+parameters = []
+equations = [
+    "1 + 2*x + 3*y^2 + 4*z^3 + 5*w^4",
+    "1 + 2*x + 3*y + 5*z + 7*w",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 4 }
+components_by_dim = { "2" = 1 }
+
+[structure.multidegrees_by_dim]
+"2" = { "1,1,0,0" = 4, "1,0,1,0" = 4, "1,0,0,1" = 3, "0,1,1,0" = 4, "0,1,0,1" = 3, "0,0,1,1" = 2 }
+
+[[components]]
+dim = 2
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+multidegree = { "1,1,0,0" = 4, "1,0,1,0" = 4, "1,0,0,1" = 3, "0,1,1,0" = 4, "0,1,0,1" = 3, "0,0,1,1" = 2 }
+description = "Irreducible quartic surface V(f, g) in C^4 with affine degree 4 and 4-group multidegree sum 20"
+
+[source]
+citation = "J. D. Hauenstein, A. Leykin, J. I. Rodriguez, F. Sottile, A numerical toolkit for multiprojective varieties, Math. Comp. 89 (2020), arXiv:1908.00899, Example 1.6 & Table 1"
+url = "https://arxiv.org/abs/1908.00899"
+original_solver = "Bertini"
+section = "Example 1.6, Table 1"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + all 6 multiaffine slice checks"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.62
+notes = "nid matched affine deg 4; all 6 multiaffine slices matched {1100:4, 1010:4, 1001:3, 0110:4, 0101:3, 0011:2}."

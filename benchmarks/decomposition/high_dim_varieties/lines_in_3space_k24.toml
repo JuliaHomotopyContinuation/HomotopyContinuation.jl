@@ -1,0 +1,63 @@
+name = "lines_in_3space_k24"
+category = "high_dim_varieties"
+description = "Spanning-tree coordinates for the bipartite K_{2,4} line-incidence variety in C^20: radical complete intersection of 8 quadrics (dim 12, total deg 256) splitting into two wildly asymmetric components of degrees 16 and 240."
+tags = ["reduced", "high-dim", "lines-in-3space", "determinantal", "complete-intersection", "asymmetric-degrees"]
+
+ambient_space = "affine"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3", "a4", "b4", "c4", "d4", "a5", "b5", "c5", "d5"]
+parameters = []
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "a4*d4 - b4*c4",
+    "a5*d5 - b5*c5",
+    "(a1 + a4 + a5)*(d1 + d4 + d5) - (b1 + b4 + b5)*(c1 + c4 + c5)",
+    "(a2 + a4 + a5)*(d2 + d4 + d5) - (b2 + b4 + b5)*(c2 + c4 + c5)",
+    "(a3 + a4 + a5)*(d3 + d4 + d5) - (b3 + b4 + b5)*(c3 + c4 + c5)",
+]
+
+[structure]
+n_vars = 20
+n_eqs = 8
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 12
+min_dim = 12
+degrees_by_dim = { "12" = 256 }
+components_by_dim = { "12" = 2 }
+
+[[components]]
+dim = 12
+degree = 240
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Main realizable component W_{K_{2,4}} of degree 240"
+
+[[components]]
+dim = 12
+degree = 16
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Extraneous double-line component {X4 + X5 = 0, det(X1..X4)=0} of degree 16"
+
+[source]
+citation = "B. Hollering, E. Mazzucchelli, M. Parisi, B. Sturmfels, Varieties of Lines in 3-Space, arXiv:2511.21333 (2025), Examples 5.2, 6.4 & 7.1"
+url = "https://arxiv.org/abs/2511.21333"
+original_solver = "HomotopyContinuation.jl"
+section = "Example 6.4"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 25.90
+notes = "Exact match on wildly asymmetric degrees: dim 12 [240, 16] (total deg 256)."

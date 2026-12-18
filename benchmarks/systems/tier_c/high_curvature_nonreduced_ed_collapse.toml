@@ -1,0 +1,32 @@
+name = "high_curvature_nonreduced_ed_collapse"
+tier = "C"
+description = "Euclidean distance critical points of Di Rocco-Eklund-Gafvert's high-curvature plane curve (rho ~ 2097 at t=1): specializing t -> 0 collapses 42 of 44 paths onto a non-reduced 1D cubic curve (multiplicity 2 in F1, 1 in F2) with 6 embedded corank-2 pinch points while leaving 2 exact regular roots (+-3/5, +-4/5) (HC.jl fails 12 and emits 18 false regular roots)."
+tags = [
+  "non_reduced", "positive_dimensional", "embedded_singularity", "corank_2", "euclidean_distance",
+]
+variables = ["x", "y"]
+parameters = ["t", "q1", "q2"]
+equations = [
+  "(x^3 - x*y^2 + y + 1)^2*(x^2 + y^2 - 1) + t*(y^2 - 5)",
+  "(x - q1)*(2*(x^3 - x*y^2 + y + 1)*(-2*x*y + 1)*(x^2 + y^2 - 1) + (x^3 - x*y^2 + y + 1)^2*(2*y) + 2*t*y) - (y - q2)*(2*(x^3 - x*y^2 + y + 1)*(3*x^2 - y^2)*(x^2 + y^2 - 1) + (x^3 - x*y^2 + y + 1)^2*(2*x))",
+]
+example_parameters = ["1", "3", "4"]
+target_parameters = ["0", "3", "4"]
+
+[source]
+citation = "S. Di Rocco, D. Eklund, O. Gafvert, Sampling and homology via bottlenecks, arXiv:2010.07976 (2020), Ex. 5.5."
+url = "https://arxiv.org/abs/2010.07976"
+
+[solutions]
+generic_nonsingular = 44
+count_source = "Exact generic ED degree 44 verified by mod-p Sylvester resultants and polyhedral homotopy."
+target_endpoints = "2 regular real roots (+-3/5, +-4/5) + 42 paths on the non-reduced 1D cubic x^3 - x*y^2 + y + 1 = 0 (mult 2 in F1) containing 6 embedded corank-2 pinch points."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=44, 8 threads) in HC.jl 2.22.4 (0.002s: reg=20, cert=2, real_cert=2, sing=24, inf=0, fail=0) and Wndr.jl b875215 (0.008s, 4.21x HC: reg=2, cert=2/2 [dist=2, real=2], sing=42 [clusters=21, iso=13, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl beats HC.jl 2.22.4 on regular-vs-singular separation (certifying exact 2/2 regular roots (+-3/5, +-4/5) vs HC's 18 false uncertified regular roots, 0 fail) and clusters all 42 curve paths into [1 => 6, 2 => 9, 3 => 6]. ISSUE: deflate_clusters! falsely marks 13 of 21 clusters lying ON the non-reduced 1D cubic C: x^3-x*y^2+y+1=0 (all 13 are rank-0 points where both grad F1=0 and grad F2=0: 5 of 6 mult-3 pinch points plus 8 of 9 mult-2 critical points on C, |C|<=1.8e-15) as isolated=true."
+hc_version = "2.22.4"
+date = "2026-12-09"

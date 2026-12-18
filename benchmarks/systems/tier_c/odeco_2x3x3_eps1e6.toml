@@ -1,0 +1,35 @@
+name = "odeco_2x3x3_eps1e6"
+tier = "C"
+description = "Singular vector tuples of the perturbed 2x3x3 orthogonally decomposable (odeco) tensor S_eps = e1(x)e1(x)e1 + e2(x)e2(x)e2 + eps*T at eps = 1e-6 (Robeva 2016, Example 2.2, in generic exact integer affine charts). Fifteen generic singular tuples split into 6 well-conditioned Type-I roots and 9 severely ill-conditioned roots (cond(J) up to 4.48e13) emerging from five intersecting positive-dimensional P^1 components with pairs of near-double roots near two triple intersections."
+tags = [
+  "tensors", "singular-vectors", "odeco", "ill-conditioned",
+  "near-positive-dimensional", "parameter-homotopy", "paper-extracted", "arxiv:1603.09004",
+]
+variables = ["u1", "v1", "v2", "w1", "w2"]
+parameters = ["eps"]
+equations = [
+  "-73*u1*v2*w2*eps + 175*u1*v2*w1*eps - 190*u1*v1*w2*eps - 59*u1*v1*w1*eps + 13*v2*w2*eps - 169*v2*w1*eps + 220*v1*w2*eps + 56*v1*w1*eps - 117*u1*w2*eps + 360*u1*w1*eps + 353*u1*v2*eps + 3*u1*v2*w1 + 230*u1*v1*eps - 3*u1*v1*w2 - 3*u1*v1*w1 + 99*w2*eps - 243*w1*eps - 254*v2*eps + 3*v2*w2 + 3*v2*w1 - 275*v1*eps - 3*v1*w2 - 9*v1*w1 + 705*u1*eps - u1*w2 + 4*u1*w1 + 4*u1*v2 + u1*v1 - 495*eps + 4*w2 + 2*w1 - v2 - 7*v1 + 7*u1 - 4",
+  "54*u1*v1*w2*eps - 549*u1*v1*w1*eps + 126*v1*w2*eps - 1359*v1*w1*eps - 586*u1*w2*eps - 107*u1*w1*eps - 861*u1*v1*eps + 6*u1*v1*w2 + 3*u1*v1*w1 - 1166*w2*eps - 301*w1*eps - 2154*v1*eps + 3*v1*w2 - 12*v1*w1 + 789*u1*eps + 2*u1*w2 + 13*u1*w1 - 6*u1*v1 + 1446*eps - 11*w2 - 4*w1 - 21*v1 + 14*u1 + 13",
+  "54*u1*v2*w2*eps - 549*u1*v2*w1*eps + 126*v2*w2*eps - 1359*v2*w1*eps - 350*u1*w2*eps + 197*u1*w1*eps - 861*u1*v2*eps + 6*u1*v2*w2 + 3*u1*v2*w1 - 814*w2*eps + 319*w1*eps - 2154*v2*eps + 3*v2*w2 - 12*v2*w1 + 825*u1*eps - 2*u1*w2 + 5*u1*w1 - 6*u1*v2 + 1710*eps - 7*w2 + 4*w1 - 21*v2 + 10*u1 + 17",
+  "-135*u1*v2*w1*eps - 504*u1*v1*w1*eps - 369*v2*w1*eps - 999*v1*w1*eps - 441*u1*w1*eps - 55*u1*v2*eps - 6*u1*v2*w1 - 640*u1*v1*eps + 3*u1*v1*w1 - 1152*w1*eps - 218*v2*eps - 3*v2*w1 - 1280*v1*eps - 12*v1*w1 - 365*u1*eps - 9*u1*w1 - 8*u1*v2 + 7*u1*v1 - 1006*eps - 9*w1 - v2 - 16*v1 - 11*u1 - 7",
+  "-135*u1*v2*w2*eps - 504*u1*v1*w2*eps - 369*v2*w2*eps - 999*v1*w2*eps - 441*u1*w2*eps + 101*u1*v2*eps - 6*u1*v2*w2 + 551*u1*v1*eps + 3*u1*v1*w2 - 1152*w2*eps + 292*v2*eps - 3*v2*w2 + 1111*v1*eps - 12*v1*w2 + 424*u1*eps - 9*u1*w2 + 7*u1*v2 - 5*u1*v1 + 1157*eps - 9*w2 + 2*v2 + 14*v1 + 10*u1 + 8",
+]
+target_parameters = ["1.0e-6"]
+
+[source]
+citation = "E. Robeva, 'Singular Vectors of Orthogonally Decomposable Tensors', Linear and Multilinear Algebra / arXiv:1603.09004 (2016), Example 2.2."
+url = "https://arxiv.org/abs/1603.09004"
+
+[solutions]
+generic_nonsingular = 15
+count_source = "Robeva 2016 Example 2.2 & Friedland-Ottaviani: generic singular tuple count = 15 for 2x3x3 tensors."
+target_endpoints = "15 isolated ill-conditioned nonsingular roots (11 real, max||x||=3.88e4, max_cond=4.48e13) perturbed from the five intersecting P^1s of the exact odeco tensor at eps = 1e-6."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 15 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 15/15 certified nonsingular (11 real, max_cond=4.48e13, max||x||=3.88e4), 0 fail in 0.007s track + 0.051s cert (8t). Wndr.jl: 15/15 certified distinct (11 real, max||F||=2.30e-3), 0 fail in 0.001s total (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

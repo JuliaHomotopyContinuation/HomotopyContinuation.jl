@@ -1,0 +1,57 @@
+name = "bliss_reducible_surface_intersection"
+category = "surfaces_curves"
+description = "Intersection of a quadric and cubic surface in C^3 decomposing into a degree-4 space curve with a hidden interior tropism (3,1,1) and the x2-axis line."
+tags = ["easy", "reduced", "curve", "surface-intersection", "reducible", "tropical", "hidden-tropism"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3"]
+parameters = []
+equations = [
+    "x1*x3 - x2*x3 - x3^2 + x1",
+    "x3^3 - x1*x2 - x2*x3 - x3^2 - x1",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 5 }
+components_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible quartic space curve with hidden tropism (3, 1, 1)"
+
+[[components]]
+dim = 1
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Coordinate line x1 = x3 = 0 (x2-axis)"
+
+[source]
+citation = "N. Bliss, J. Verschelde, Computing all Space Curve Solutions of Polynomial Systems by Polyhedral Methods, arXiv:1606.05563 (2016), Section 4.1"
+url = "https://arxiv.org/abs/1606.05563"
+original_solver = "PHCpack"
+section = "Section 4.1, eq. (4)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.20
+notes = "Exact match: 2 curves of degrees [4, 1]."

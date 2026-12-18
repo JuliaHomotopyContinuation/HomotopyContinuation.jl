@@ -1,0 +1,36 @@
+name = "three_body_lagrange_mult9"
+tier = "C"
+description = "Restricted 3-body Lagrange point polynomial system (6 variables): specializing perturbation t -> 0 at mu=3 yields 32 regular roots plus 4x mult-2 (corank 1), 2x mult-3 (corank 1), and 2x mult-9 (corank 2, deflation depth 2) isolated singularities (HC.jl fails 24/64 paths)."
+tags = [
+  "singularity", "high_multiplicity", "corank_2", "deflation_depth_2", "celestial_mechanics",
+]
+variables = ["rho1", "w", "d13", "d23", "x", "y"]
+parameters = ["mu", "t"]
+equations = [
+  "w*rho1 - 1 + t",
+  "w*(1 - rho1) - mu - t",
+  "(rho1 - x)^2 + y^2 - d13^2 + 2*t",
+  "(1 - rho1 + x)^2 + y^2 - d23^2 - 2*t",
+  "(w*d13^3*d23^3 - mu*d23^3 - d13^3)*x + rho1*mu*d23^3 - (1 - rho1)*d13^3 + 3*t",
+  "(w*d13^3*d23^3 - mu*d23^3 - d13^3)*y - 3*t",
+]
+example_parameters = ["3", "1"]
+target_parameters = ["3", "0"]
+
+[source]
+citation = "J. D. Hauenstein, J. I. Rodriguez, Multiprojective witness sets and a trace test, arXiv:1507.07069 (2015), Sec. 5.2 Table 3."
+url = "https://arxiv.org/abs/1507.07069"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Table 3 & Sec. 5.2 exact perturbed count 64 = 32*1 + 4*2 + 2*3 + 2*9."
+target_endpoints = "32 regular + 4x mult-2 (corank 1) + 2x mult-3 (corank 1) + 2x mult-9 (corank 2, depth 2) isolated singularities; 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in HC.jl 2.22.4 (0.002s: reg=32, cert=32, real_cert=8, sing=32, inf=0, fail=0) and Wndr.jl b875215 (0.008s, 3.26x HC: reg=32, cert=32/32 [dist=32, real=8], sing=32 [clusters=8, iso=8, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact multi-layer singularity win: Wndr.jl certifies all 32/32 regular roots (8 real) and resolves ALL 8 isolated singular clusters [2 => 4, 3 => 2, 9 => 2] across corank-1 and corank-2 depth-2 with iso=8/8, consistent=true, 0 fail in 0.008s."
+hc_version = "2.22.4"
+date = "2026-12-09"

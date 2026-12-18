@@ -1,0 +1,231 @@
+export DuplicateResult, duplicates!, endpoint_weights, nclusters
+
+# Non-certified duplicate detection for an endpoint set, from Newton–Kantorovich balls.
+#
+# Per endpoint x, in a weighted max norm ‖v‖ = maxᵢ |vᵢ| / wᵢ shared by the whole set, after
+# refining x by Newton's method (double-double residual; tracker endpoints can be far from
+# the Kantorovich region in the set's norm, e.g. β ≈ 1e-8 with ω ≈ 5e7 on Steiner → real):
+#   β = ‖J⁻¹ F(x)‖, the Newton update (≈ distance to the zero; with a Float64 residual it
+#       is a sample of rounding noise, not an estimate of the error), and
+#   ω ≈ sup ‖J(x)⁻¹ (J(y) - J(z))‖ / ‖y - z‖, the affine-covariant Lipschitz constant,
+#       estimated from central second differences J(x)⁻¹(F(x + δ) + F(x - δ) - 2F(x)) / ‖δ‖²
+#       along random directions δ with |δᵢ| = ρ wᵢ (extreme points of the norm ball).
+# With h = βω ≤ 1/2, Kantorovich's theorem gives a zero in the ball B(x, r₋) that is the
+# only zero in B(x, r₊):
+#   r₋ = 2β / (1 + √(1 - 2h)) (≈ β),   r₊ = (1 + √(1 - 2h)) / ω (≈ 2/ω).
+# ω is a directional (lower) estimate, so it is multiplied by a safety factor first.
+#
+# Decision for two endpoints at distance d:
+#   distinct  d > r₋ᵢ + r₋ⱼ           (the balls holding the two zeros are disjoint)
+#   same      d + r₋ᵢ ≤ r₊ⱼ (or i ↔ j) (i's zero lies in j's uniqueness ball)
+#   unsure    neither, or both (the estimates contradict each other)
+# and an endpoint with h > 1/2 is `unconverged` (unsure with every neighbour). Only pairs with
+# d ≤ r₋ᵢ + r₋ⱼ can be anything but distinct; they are found by sorting a projection of the
+# points, O(n log n) for well separated endpoints.
+
+"""
+    NewtonEstimate
+
+`β` Newton update and `ω` estimated Lipschitz constant (both in the weighted norm of the
+set), `r₋`/`r₊` the Kantorovich radii after the safety factor (`r₋ = Inf` and `r₊ = 0` if
+`h = βω > 1/2`: not an approximate zero).
+"""
+struct NewtonEstimate
+    β::Float64
+    ω::Float64
+    r₋::Float64
+    r₊::Float64
+end
+is_converged(e::NewtonEstimate) = isfinite(e.r₋)
+
+function NewtonEstimate(β, ω, safety)
+    ω̂ = safety * ω
+    h = β * ω̂
+    (isfinite(h) && h ≤ 0.5) || return NewtonEstimate(β, ω, Inf, 0.0)
+    s = sqrt(1 - 2h)
+    NewtonEstimate(β, ω, 2β / (1 + s), ω̂ > 0 ? (1 + s) / ω̂ : Inf)
+end
+
+"""
+    endpoint_weights(xs)
+
+Weights of the norm of the set: per coordinate the median of |xᵢ| over `xs`, floored at
+1e-8 times that coordinate's own maximum modulus (1 if all entries of the coordinate are
+zero). Strictly invariant under independent diagonal coordinate scaling.
+"""
+function endpoint_weights(xs::AbstractVector{<:AbstractVector})
+    n = length(first(xs))
+    map(1:n) do i
+        v = sort!([abs(x[i]) for x in xs])
+        k = length(v)
+        m = isodd(k) ? v[(k + 1) ÷ 2] : (v[k ÷ 2] + v[k ÷ 2 + 1]) / 2
+        v[end] > 0 ? max(m, 1e-8 * v[end]) : 1.0
+    end
+end
+
+struct DuplicateCache{S}
+    F::S
+    u::Vector{ComplexF64}
+    U::Matrix{ComplexF64}
+    LU::SolverLU
+    Δ::Vector{ComplexF64}
+    y::Vector{ComplexF64}
+    v::Vector{ComplexF64}
+    s::Vector{ComplexF64}
+    u2::Vector{ComplexF64}
+    xd::Vector{ComplexDF64}
+    pd::Vector{ComplexDF64}
+    ud::Vector{ComplexDF64}
+end
+function DuplicateCache(F; lu = nothing)
+    m, n = size(F)
+    m >= n || throw(ArgumentError("underdetermined systems (m < n) are not supported, got $m × $n"))
+    np = length(ModelKit.parameters(F))
+    DuplicateCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n),
+        isnothing(lu) ? solver_lu(F, m, n) : SolverLU(lu),
+        zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
+        zeros(ComplexF64, m), zeros(ComplexF64, m),
+        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m))
+end
+
+# Newton update Δ = J⁻¹ F(x) with the current LU and a double-double residual
+function dd_update!(c::DuplicateCache, x, p)
+    dd_residual!(c, x, p)
+    LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
+end
+
+wnorm(v, w) = maximum(i -> abs(v[i]) / w[i], eachindex(v); init = 0.0)
+
+# fixed pseudo-random unit phases for the probe directions (deterministic)
+probe_phase(i, k) = cis(2π * mod(0.7548776662466927 * i + 0.5698402909980532 * k, 1))
+
+"""
+    newton_estimate!(cache, x, p, w; refine = 3, probes = 2, ρ = 1e-4, safety = 4) -> NewtonEstimate
+
+Refine the endpoint `x` of `F(x; p) = 0` in place (at most `refine` Newton steps with a
+double-double residual, until the update is below 1e-10 in the norm with weights `w`) and
+estimate β and ω there. Cost: one Jacobian and LU per Newton step, then one double-double
+residual, `2 probes` evaluations of `F` and `1 + probes` solves.
+"""
+function newton_estimate!(c::DuplicateCache, x::AbstractVector, p, w;
+    refine::Int = 3, probes::Int = 2, ρ::Float64 = 1e-4, safety::Float64 = 4.0)
+    F = c.F
+    isnothing(p) || (c.pd .= p)
+    prev = Inf
+    for k = 1:max(refine, 1)
+        jacobian_lu!(c, x, p) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
+        k > refine && break # refine = 0: estimate at x as given
+        dd_update!(c, x, p)
+        nrm = wnorm(c.Δ, w)
+        (isfinite(nrm) && nrm < prev) || break
+        x .-= c.Δ
+        nrm ≤ 1e-10 && break
+        prev = nrm
+    end
+    # β at the refined x (LU of the last Jacobian), plus the rounding floor of x itself
+    # (two Float64 endpoints of the same zero differ by that)
+    dd_update!(c, x, p)
+    nrm_final = wnorm(c.Δ, w)
+    if size(c.U, 1) > size(c.U, 2) &&
+            !_overdet_consistent_step(c.U, c.u, c.LU, w, nrm_final, 1e-8; endpoint = true)
+        return NewtonEstimate(Inf, Inf, Inf, 0.0)
+    end
+    β = nrm_final + 4 * eps() * wnorm(x, w)
+    ModelKit.evaluate!(c.u, F, x, p)
+    ω = 0.0
+    for k = 1:probes
+        @inbounds for i in eachindex(x)
+            δ = ρ * w[i] * probe_phase(i, k)
+            c.y[i] = x[i] + δ
+            c.v[i] = x[i] - δ
+        end
+        ModelKit.evaluate!(c.s, F, c.y, p)
+        ModelKit.evaluate!(c.u2, F, c.v, p)
+        @inbounds for i in eachindex(c.s)
+            c.s[i] = c.s[i] + c.u2[i] - 2 * c.u[i]
+        end
+        LinearAlgebra.ldiv!(c.Δ, c.LU, c.s)
+        ω = max(ω, wnorm(c.Δ, w) / ρ^2)
+    end
+    isfinite(β) && isfinite(ω) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
+    NewtonEstimate(β, ω, safety)
+end
+
+"""
+    newton_estimates!(F, xs, p = nothing; weights = endpoint_weights(xs), kwargs...)
+
+Refine every endpoint in place and return its [`NewtonEstimate`](@ref); keyword arguments
+as [`newton_estimate!`](@ref).
+"""
+function newton_estimates!(F, xs::AbstractVector{<:AbstractVector}, p = nothing;
+    weights = endpoint_weights(xs), kwargs...)
+    F = F isa System ? InterpretedSystem(F) : F
+    p = isnothing(p) ? nothing : Vector{ComplexF64}(p)
+    c = DuplicateCache(F)
+    [newton_estimate!(c, x, p, weights; kwargs...) for x in xs]
+end
+
+"""
+    DuplicateResult
+
+`cluster[i]` is the smallest index of the endpoints judged to be the same zero as endpoint
+`i` (union of `same` pairs); `unsure` lists pairs that could not be decided and
+`unconverged` the endpoints that are not approximate zeros by the estimate. All other pairs
+are judged distinct. Unsure pairs and unconverged endpoints should be refined or certified.
+"""
+struct DuplicateResult
+    cluster::Vector{Int}
+    unsure::Vector{Tuple{Int,Int}}
+    unconverged::Vector{Int}
+end
+nclusters(D::DuplicateResult) = count(i -> D.cluster[i] == i, eachindex(D.cluster))
+
+"""
+    find_duplicates(xs, estimates; weights = endpoint_weights(xs)) -> DuplicateResult
+
+Cluster the endpoints `xs` with their [`NewtonEstimate`](@ref)s (computed with the same
+`weights`); see the decision rule at the top of this file.
+"""
+function find_duplicates(xs::AbstractVector{<:AbstractVector}, est::AbstractVector{NewtonEstimate};
+    weights = endpoint_weights(xs))
+    N = length(xs)
+    w = weights
+    n = length(w)
+    a, b = projection_coefficients(n)
+    L = sum(a) + sum(b)
+    unconverged = [i for i = 1:N if !is_converged(est[i])]
+    idx = [i for i = 1:N if is_converged(est[i])]
+    lo, hi = zeros(N), zeros(N)
+    for k in idx
+        x = xs[k]
+        ℓ = sum(i -> a[i] * real(x[i]) / w[i] + b[i] * imag(x[i]) / w[i], 1:n)
+        # distance ≥ |Δℓ| / L; widen by a relative 1e-12 against rounding in ℓ
+        r = L * est[k].r₋ + 1e-12 * sum(i -> (a[i] + b[i]) * abs(x[i]) / w[i], 1:n)
+        lo[k], hi[k] = ℓ - r, ℓ + r
+    end
+    parent = collect(1:N)
+    unsure = Tuple{Int,Int}[]
+    overlapping_pairs(idx, lo, hi) do i, j
+        ei, ej = est[i], est[j]
+        d = maximum(k -> abs(xs[i][k] - xs[j][k]) / w[k], 1:n)
+        distinct = d > ei.r₋ + ej.r₋
+        same = d + ei.r₋ ≤ ej.r₊ || d + ej.r₋ ≤ ei.r₊
+        if same && !distinct
+            uf_union!(parent, i, j)
+        elseif !distinct
+            push!(unsure, minmax(i, j))
+        end
+    end
+    DuplicateResult([uf_find(parent, i) for i = 1:N], sort!(unsure), unconverged)
+end
+
+"""
+    duplicates!(F, xs, p = nothing; weights = endpoint_weights(xs), kwargs...)
+
+[`newton_estimates!`](@ref) (refines `xs` in place) followed by [`find_duplicates`](@ref).
+"""
+function duplicates!(F, xs::AbstractVector{<:AbstractVector}, p = nothing;
+    weights = endpoint_weights(xs), kwargs...)
+    est = newton_estimates!(F, xs, p; weights, kwargs...)
+    find_duplicates(xs, est; weights)
+end

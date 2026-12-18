@@ -1,0 +1,34 @@
+name = "corank1_arclength_endgame_c8"
+tier = "C"
+description = "Corank-1, cycle-number c = 8 singular endgame benchmark constructed via Karapetyants-Kolmogorov-Zapata (arXiv:2607.06329 Section 6.1, Eq. 19 & Figure 1(b), 2026): f(z) = N * F(M * z) - p where F has rank-4 linear part, quadratic terms in w1..w4, and a degree-8 leading term w5^8 in the null direction, coupled via dense invertible integer matrices M, N. Generic shifts p have 128 nonsingular solutions; at target_parameters = 0, exactly 120 paths converge to simple roots while 8 paths spiral into the isolated corank-1 singular origin z = 0 with Puiseux cycle number c = 8 (testing high-winding endgame detection and convergence without stalling)."
+tags = ["endgame", "corank-1", "high-winding", "singular-endpoint", "arclength-endgame", "paper-extracted", "arxiv:2607.06329"]
+variables = ["z1", "z2", "z3", "z4", "z5"]
+parameters = ["p1", "p2", "p3", "p4", "p5"]
+equations = [
+  "((z1 + z2 - z4 + z5) + (z1 + z2 - z4 + z5)^2) + ((z1 + z3 - z4) + (z1 + z3 - z4)^2) - ((-z1 + z2 + z4 + z5) + (-z1 + z2 + z4 + z5)^2) + ((z1 - z2 + z3 + z5)^8 + ((z1 + z2 - z4 + z5) + 2*(z2 + z3 + z4 - z5) + 3*(z1 + z3 - z4) + 5*(-z1 + z2 + z4 + z5))*(z1 - z2 + z3 + z5)) - p1",
+  "((z1 + z2 - z4 + z5) + (z1 + z2 - z4 + z5)^2) + ((z2 + z3 + z4 - z5) + (z2 + z3 + z4 - z5)^2) + ((-z1 + z2 + z4 + z5) + (-z1 + z2 + z4 + z5)^2) - ((z1 - z2 + z3 + z5)^8 + ((z1 + z2 - z4 + z5) + 2*(z2 + z3 + z4 - z5) + 3*(z1 + z3 - z4) + 5*(-z1 + z2 + z4 + z5))*(z1 - z2 + z3 + z5)) - p2",
+  "((z2 + z3 + z4 - z5) + (z2 + z3 + z4 - z5)^2) + ((z1 + z3 - z4) + (z1 + z3 - z4)^2) - ((-z1 + z2 + z4 + z5) + (-z1 + z2 + z4 + z5)^2) - p3",
+  "-((z1 + z2 - z4 + z5) + (z1 + z2 - z4 + z5)^2) + ((z2 + z3 + z4 - z5) + (z2 + z3 + z4 - z5)^2) + ((-z1 + z2 + z4 + z5) + (-z1 + z2 + z4 + z5)^2) + ((z1 - z2 + z3 + z5)^8 + ((z1 + z2 - z4 + z5) + 2*(z2 + z3 + z4 - z5) + 3*(z1 + z3 - z4) + 5*(-z1 + z2 + z4 + z5))*(z1 - z2 + z3 + z5)) - p4",
+  "((z1 + z2 - z4 + z5) + (z1 + z2 - z4 + z5)^2) - ((z2 + z3 + z4 - z5) + (z2 + z3 + z4 - z5)^2) + ((z1 + z3 - z4) + (z1 + z3 - z4)^2) + ((-z1 + z2 + z4 + z5) + (-z1 + z2 + z4 + z5)^2) + ((z1 - z2 + z3 + z5)^8 + ((z1 + z2 - z4 + z5) + 2*(z2 + z3 + z4 - z5) + 3*(z1 + z3 - z4) + 5*(-z1 + z2 + z4 + z5))*(z1 - z2 + z3 + z5)) - p5",
+]
+target_parameters = ["0.0", "0.0", "0.0", "0.0", "0.0"]
+target_solution = ["0.0", "0.0", "0.0", "0.0", "0.0"]
+
+[source]
+citation = "M. Karapetyants, V. Kolmogorov, J. Zapata, 'A superlinear arclength endgame for corank-one singular polynomial systems', arXiv:2607.06329 (2026), Section 6.1 Eq. (19) & Figure 1(b) (n=5, kappa=1, c=8)."
+url = "https://arxiv.org/abs/2607.06329"
+file = "arXiv:2607.06329 Section 6.1 Eq. (19) & Fig. 1(b)"
+
+[solutions]
+generic_nonsingular = 128
+count_source = "Exact algebraic count 2^4 * 8 = 128: M and N are invertible, and F_i = w_i + w_i^2 (i=1..4), F_5 = w_5^8 + (w1+2w2+3w3+5w4)*w_5 has 128 finite roots for generic constant shifts."
+target_endpoints = "120 isolated regular roots plus 1 isolated corank-1 singular root at (0, 0, 0, 0, 0) of exact multiplicity 8 and cycle number c = 8."
+expected_outcome = "120 certified distinct regular roots + 1 consistent singular cluster of multiplicity 8 (winding 8) at the origin."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family N*F(M*z) - p = 0; p = 0 sends 8 paths with cycle number c = 8 into z = 0."
+
+[verification]
+status = "verified"
+method = "Exact 128 analytic starts constructed via N\\p0 and companion eigenvalues (max residual 7.7e-13). Live HC.jl 2.22.4 (p0->0 in 1.19s): 120 nonsing (30 real) + ALL 8/8 cycle-8 singular paths FAILED (7 :terminated_accuracy_limit, 1 :terminated_max_extended_steps; 0 singular roots found). Live Wndr.jl (p0->0, 128 paths, 0.291s): 0 failed, 120/120 certified distinct regular (30 real) + 1 consistent singular cluster at (0,0,0,0,0) of exact multiplicity 8 and exact winding [8]."

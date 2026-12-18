@@ -1,0 +1,47 @@
+name = "phylo_network_5cycle_quintet_cf"
+tier = "A"
+description = "Generic 5-hyperplane witness section of the 5-dimensional quintet concordance factor variety V_{N14(v1)} for a rooted 5-cycle level-1 phylogenetic network under the Network Multispecies Coalescent in birational coordinates (y1 = x1^6). Exhibits a 4,600x drop from Bezout bound 11^5 = 161,051 down to degree 35."
+tags = ["phylogenetics", "algebraic-biology", "witness-set", "sparse", "bezout-deficit"]
+variables = ["y1", "x2", "x3", "x4", "lam"]
+parameters = [
+  "c1_1", "c1_2", "c1_3", "c1_4", "c1_5", "c1_6", "c1_7", "c1_8",
+  "c1_9", "c2_1", "c2_2", "c2_3", "c2_4", "c2_5", "c2_6", "c2_7",
+  "c2_8", "c2_9", "c3_1", "c3_2", "c3_3", "c3_4", "c3_5", "c3_6",
+  "c3_7", "c3_8", "c3_9", "c4_1", "c4_2", "c4_3", "c4_4", "c4_5",
+  "c4_6", "c4_7", "c4_8", "c4_9", "c5_1", "c5_2", "c5_3", "c5_4",
+  "c5_5", "c5_6", "c5_7", "c5_8", "c5_9", "d1", "d2", "d3",
+  "d4", "d5",
+]
+equations = [
+  "-d1 + c1_1*(lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c1_2*(x4*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c1_4*(x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c1_5*(x4*x3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c1_6*(x4*x3^3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c1_7*(x2*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c1_8*(x2*x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c1_9*(x2^3*x3*lam - 0.4*x2^3*x3*y1*lam + 0.6*x2^6*x4*x3^3*(1 - lam)) + x3*c1_3",
+  "-d2 + c2_1*(lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c2_2*(x4*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c2_4*(x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c2_5*(x4*x3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c2_6*(x4*x3^3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c2_7*(x2*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c2_8*(x2*x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c2_9*(x2^3*x3*lam - 0.4*x2^3*x3*y1*lam + 0.6*x2^6*x4*x3^3*(1 - lam)) + x3*c2_3",
+  "-d3 + c3_1*(lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c3_2*(x4*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c3_4*(x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c3_5*(x4*x3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c3_6*(x4*x3^3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c3_7*(x2*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c3_8*(x2*x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c3_9*(x2^3*x3*lam - 0.4*x2^3*x3*y1*lam + 0.6*x2^6*x4*x3^3*(1 - lam)) + x3*c3_3",
+  "-d4 + c4_1*(lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c4_2*(x4*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c4_4*(x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c4_5*(x4*x3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c4_6*(x4*x3^3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c4_7*(x2*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c4_8*(x2*x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c4_9*(x2^3*x3*lam - 0.4*x2^3*x3*y1*lam + 0.6*x2^6*x4*x3^3*(1 - lam)) + x3*c4_3",
+  "-d5 + c5_1*(lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c5_2*(x4*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c5_4*(x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c5_5*(x4*x3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c5_6*(x4*x3^3*(1 - lam) - (-0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam))) + c5_7*(x2*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c5_8*(x2*x3*lam - 0.6*x2^3*x3*y1*lam + 0.4*x2^6*x4*x3^3*(1 - lam)) + c5_9*(x2^3*x3*lam - 0.4*x2^3*x3*y1*lam + 0.6*x2^6*x4*x3^3*(1 - lam)) + x3*c5_3",
+]
+example_parameters = [
+  "0.555", "0.756", "1.018", "-1.704", "0.646", "1.367", "-1.053", "-1.539",
+  "0.591", "-1.618", "-0.32", "-1.408", "-0.039", "-1.115", "-0.825", "0.049",
+  "-0.924", "-1.396", "0.448", "0.008", "1.013", "0.087", "-1.005", "-0.822",
+  "0.01", "-0.282", "-1.217", "-0.638", "-0.242", "-1.251", "1.752", "0.525",
+  "0.225", "-0.532", "-0.016", "0.532", "-1.659", "0.613", "1.715", "-0.647",
+  "-0.362", "1.505", "1.094", "1.35", "-0.861", "0.623481", "-2.004632", "0.336381",
+  "-0.626582", "0.859573",
+]
+
+[source]
+citation = "J. Cummings et al., Identifiability of phylogenetic networks and quintet concordance factors, arXiv:2608.03544 (2026), Sec. 3 Alg. 1, Sec. 4.3 Thm. 4.9 & Table 4 (N14(v1))."
+url = "https://arxiv.org/abs/2608.03544"
+
+[solutions]
+generic_nonsingular = 35
+count_source = "Exact Table 4 degree deg(V_{N14(v1)}) = 35; verified via HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=35) in HC.jl 2.22.4 (t=0.007s, reg=35, cert=35, real=5, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0025s, reg=35, cert=35/35, real=5, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.24e-13). 5x5 degree-11 5-cycle phylogenetic network quintet CF witness section (4,600x Bezout deficit): Wndr.jl is 2.80x faster than HC.jl (0.0025s vs 0.0070s), certifying all 35/35 roots (5 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

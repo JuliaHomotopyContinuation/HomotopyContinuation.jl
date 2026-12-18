@@ -1,0 +1,37 @@
+name = "tensor_kron_heig_4x4x4x4"
+tier = "A"
+description = "Projective H-eigenpairs of the 4x4x4x4 symmetric tensor Kronecker product C = B kron A of two symmetric 2x2x2x2 tensors on an affine hyperplane slice. Exact Qi bound 4 * 3^3 = 108 complex projective eigenpairs (36 decoupled + 72 coupled); at Sec. 2.2 counterexample parameters (example_parameters) there are 32 real projective eigenpairs whose dominant real eigenvalue is strictly coupled."
+tags = ["tensors", "eigenvalues", "multilinear_algebra", "small"]
+variables = ["x1", "x2", "x3", "x4", "lam"]
+parameters = [
+  "a0", "a1", "a2", "a3", "a4", "b0", "b1", "b2",
+  "b3", "b4",
+]
+equations = [
+  "-x1^3*lam + x1^3*a0*b0 + x2^3*a3*b0 + x3^3*a0*b3 + x4^3*a3*b3 + 3*x1*x3^2*a0*b2 + 3*x1*x4^2*a2*b2 + 3*x1^2*x3*a0*b1 + 3*x1^2*x4*a1*b1 + 3*x2*x1^2*a1*b0 + 3*x2*x3^2*a1*b2 + 3*x2*x4^2*a3*b2 + 3*x2^2*x1*a2*b0 + 3*x2^2*x3*a2*b1 + 3*x2^2*x4*a3*b1 + 3*x4*x3^2*a1*b3 + 3*x4^2*x3*a2*b3 + 6*x1*x4*x3*a1*b2 + 6*x2*x1*x3*a1*b1 + 6*x2*x1*x4*a2*b1 + 6*x2*x4*x3*a2*b2",
+  "-x2^3*lam + x1^3*a1*b0 + x2^3*a4*b0 + x3^3*a1*b3 + x4^3*a4*b3 + 3*x1*x3^2*a1*b2 + 3*x1*x4^2*a3*b2 + 3*x1^2*x3*a1*b1 + 3*x1^2*x4*a2*b1 + 3*x2*x1^2*a2*b0 + 3*x2*x3^2*a2*b2 + 3*x2*x4^2*a4*b2 + 3*x2^2*x1*a3*b0 + 3*x2^2*x3*a3*b1 + 3*x2^2*x4*a4*b1 + 3*x4*x3^2*a2*b3 + 3*x4^2*x3*a3*b3 + 6*x1*x4*x3*a2*b2 + 6*x2*x1*x3*a2*b1 + 6*x2*x1*x4*a3*b1 + 6*x2*x4*x3*a3*b2",
+  "-x3^3*lam + x1^3*a0*b1 + x2^3*a3*b1 + x3^3*a0*b4 + x4^3*a3*b4 + 3*x1*x3^2*a0*b3 + 3*x1*x4^2*a2*b3 + 3*x1^2*x3*a0*b2 + 3*x1^2*x4*a1*b2 + 3*x2*x1^2*a1*b1 + 3*x2*x3^2*a1*b3 + 3*x2*x4^2*a3*b3 + 3*x2^2*x1*a2*b1 + 3*x2^2*x3*a2*b2 + 3*x2^2*x4*a3*b2 + 3*x4*x3^2*a1*b4 + 3*x4^2*x3*a2*b4 + 6*x1*x4*x3*a1*b3 + 6*x2*x1*x3*a1*b2 + 6*x2*x1*x4*a2*b2 + 6*x2*x4*x3*a2*b3",
+  "-x4^3*lam + x1^3*a1*b1 + x2^3*a4*b1 + x3^3*a1*b4 + x4^3*a4*b4 + 3*x1*x3^2*a1*b3 + 3*x1*x4^2*a3*b3 + 3*x1^2*x3*a1*b2 + 3*x1^2*x4*a2*b2 + 3*x2*x1^2*a2*b1 + 3*x2*x3^2*a2*b3 + 3*x2*x4^2*a4*b3 + 3*x2^2*x1*a3*b1 + 3*x2^2*x3*a3*b2 + 3*x2^2*x4*a4*b2 + 3*x4*x3^2*a2*b4 + 3*x4^2*x3*a3*b4 + 6*x1*x4*x3*a2*b3 + 6*x2*x1*x3*a2*b2 + 6*x2*x1*x4*a3*b2 + 6*x2*x4*x3*a3*b3",
+  "-1 + 1.13*x1 - 0.71*x2 + 0.59*x3 + 0.83*x4",
+]
+example_parameters = [
+  "-0.5", "0.6", "0.2", "0.1", "-1.7", "-0.3", "1.0", "0.1",
+  "-1.0", "-0.9",
+]
+
+[source]
+citation = "A. Kulkarni, C. Colley, and D. F. Gleich, Dominant H-Eigenpairs of Tensor Kronecker Products Do Not Decouple, arXiv:2508.19902 (2025), Thm. 2.1 & Sec. 2.2"
+url = "https://arxiv.org/abs/2508.19902"
+
+[solutions]
+generic_nonsingular = 108
+count_source = "Exact Qi bound 4 * 3^3 = 108 projective H-eigenpairs (verified by polyhedral solve; 32 real at Sec. 2.2 counterexample)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in HC.jl 2.22.4 (0.006s: reg=108, cert=108, real_cert=32, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.003s, 0.48x HC: reg=108, cert=108/108 [dist=108, real=32], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 5x5 symmetric tensor Kronecker H-eigenpair decoupling counterexample: Wndr.jl is 2.00x faster than HC.jl (0.003s vs 0.006s), certifying all 108/108 projective eigenpairs (32 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

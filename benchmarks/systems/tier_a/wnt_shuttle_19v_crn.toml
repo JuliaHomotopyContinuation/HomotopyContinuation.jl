@@ -1,0 +1,66 @@
+name = "wnt_shuttle_19v_crn"
+tier = "A"
+description = "19-variable Wnt signaling shuttle chemical reaction network steady-state system (Gross, Harrington, Rosen, Sturmfels 2015, Eqs. (1)-(2) & Thm. 1.1/4.1). Comprises 14 independent mass-action ODEs plus 5 linear conservation laws with 36 parameters (31 reaction rates k_1..k_31 and 5 total concentrations c_1..c_5). Despite Bezout bound 2^13 = 8,192, the exact steady-state degree is 9 (strong sparse tearing candidate). At the paper's verbatim Theorem 4.1 parameter vector, all 9 steady states are real with 3 biologically positive states (multistationarity); Bertini parameter homotopy exhibited documented path failures on 8/10,000 uniform and 37/10,000 integer parameter samples."
+tags = [
+  "systems-biology", "chemical-reaction-network", "wnt", "sparse",
+  "tearing", "all-real", "parameter-homotopy", "paper-extracted",
+  "arxiv:1502.03188",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+  "x17", "x18", "x19",
+]
+parameters = [
+  "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8",
+  "k9", "k10", "k11", "k12", "k13", "k14", "k15", "k16",
+  "k17", "k18", "k19", "k20", "k21", "k22", "k23", "k24",
+  "k25", "k26", "k27", "k28", "k29", "k30", "k31", "c1",
+  "c2", "c3", "c4", "c5",
+]
+equations = [
+  "-k1*x1 + k2*x2",
+  "k1*x1 - (k2 + k26)*x2 + k27*x3 - k3*x2*x4 + (k4 + k5)*x14",
+  "k26*x2 - k27*x3 - k14*x3*x6 + (k15 + k16)*x15",
+  "-k3*x2*x4 - k9*x4*x10 + k4*x14 + k8*x16 + (k10 + k11)*x18",
+  "-k28*x5 + k29*x7 - k6*x5*x8 + k5*x14 + k7*x16",
+  "-k14*x3*x6 - k20*x6*x11 + k15*x15 + k19*x17 + (k21 + k22)*x19",
+  "k28*x5 - k29*x7 - k17*x7*x9 + k16*x15 + k18*x17",
+  "-k6*x5*x8 + (k7 + k8)*x16",
+  "-k17*x7*x9 + (k18 + k19)*x17",
+  "k12 - (k13 + k30)*x10 - k9*x4*x10 + k31*x11 + k10*x18",
+  "-k23*x11 + k30*x10 - k31*x11 - k20*x6*x11 - k24*x11*x12 + k25*x13 + k21*x19",
+  "-k24*x11*x12 + k25*x13",
+  "k3*x2*x4 - (k4 + k5)*x14",
+  "k9*x4*x10 - (k10 + k11)*x18",
+  "x1 + x2 + x3 + x14 + x15 - c1",
+  "x4 + x5 + x6 + x7 + x14 + x15 + x16 + x17 + x18 + x19 - c2",
+  "x8 + x16 - c3",
+  "x9 + x17 - c4",
+  "x12 + x13 - c5",
+]
+example_parameters = [
+  "1.7182818", "53.2659", "3.4134082", "0.61409879", "0.61409879", "3.4134082",
+  "0.98168436", "0.98168436", "92.331732", "0.86466471", "79.9512906", "97.932525",
+  "1.0", "3.2654672", "0.61699064", "0.61699064", "37.913879", "0.86466471",
+  "0.86466471", "4.7267833", "0.17182818", "0.68292191", "1.0", "0.55950727",
+  "1.0117639", "1.7182818", "1.7182818", "0.99326205", "0.99326205", "5.9744464",
+  "1.0", "4.9951026", "16.4733784", "1.6006340000000001", "1.2089126", "2.7756596399999998",
+]
+
+[source]
+citation = "Gross, Harrington, Rosen, Sturmfels (2015), Algebraic Systems Biology: A Case Study for the Wnt Pathway, arXiv:1502.03188, Eqs. (1)-(2) & Thm. 4.1"
+url = "https://arxiv.org/abs/1502.03188"
+
+[solutions]
+generic_nonsingular = 9
+count_source = "Exact steady-state degree 9 (Gross et al. 2015, Thm. 1.1); verified by HC.jl monodromy (9/9 real, 3 positive at Thm. 4.1 target)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=9, 8 threads) in HC.jl 2.22.4 (0.006s: reg=9, cert=9, real_cert=9, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.006s, 1.00x HC: reg=9, cert=9/9 [dist=9, real=9], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 9 roots certified real (3 biologically positive at verbatim Theorem 4.1 target)."
+hc_version = "2.22.4"
+date = "2026-12-09"

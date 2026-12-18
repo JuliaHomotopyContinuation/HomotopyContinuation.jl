@@ -1,0 +1,50 @@
+name = "copositive_beetle_sparse_landau"
+tier = "A"
+description = "Affine Landau critical-point quadric system supported on the exact 59-monomial Feynman polytope A_{G3} of the 2-loop 4-point beetle diagram G3 = theta(1,2,4) for deciding membership in the sparse copositive cone C_{A_{G3}}. Full Bezout count 2^6 = 64 with zero wasted total-degree paths."
+tags = ["feynman-integrals", "copositive", "quadratic", "landau-equations", "sparse"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6"]
+parameters = [
+  "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+  "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16",
+  "c17", "c18", "c19", "c20", "c21", "c22", "c23", "c24",
+  "c25", "c26", "c27", "c28", "c29", "c30", "c31", "c32",
+  "c33", "c34", "c35", "c36", "c37", "c38", "c39", "c40",
+  "c41", "c42", "c43", "c44", "c45", "c46", "c47", "c48",
+  "c49", "c50", "c51", "c52", "c53", "c54", "c55", "c56",
+  "c57", "c58", "c59",
+]
+equations = [
+  "x4*c47 + x4^2*c50 + x5*c44 + x5^2*c46 + x6*c42 + x6^2*c43 + 2*x1*x4*c59 + 2*x1*x5*c58 + 2*x1*x6*c57 + x2*x4*c56 + x2*x5*c55 + x2*x6*c54 + x3*x5*c52 + x3*x6*c51 + x4*x3*c53 + x4*x5*c49 + x4*x6*c48 + x6*x5*c45",
+  "x4*c32 + x4^2*c35 + x5*c29 + x5^2*c31 + x6*c27 + x6^2*c28 + x1*x4*c56 + x1*x5*c55 + x1*x6*c54 + 2*x2*x4*c41 + 2*x2*x5*c40 + 2*x2*x6*c39 + x3*x5*c37 + x3*x6*c36 + x4*x3*c38 + x4*x5*c34 + x4*x6*c33 + x6*x5*c30",
+  "x4*c20 + x4^2*c23 + x5*c17 + x5^2*c19 + x6*c15 + x6^2*c16 + x1*x4*c53 + x1*x5*c52 + x1*x6*c51 + x2*x4*c38 + x2*x5*c37 + x2*x6*c36 + 2*x3*x5*c25 + 2*x3*x6*c24 + 2*x4*x3*c26 + x4*x5*c22 + x4*x6*c21 + x6*x5*c18",
+  "c6 + x1*c47 + x1^2*c59 + x2*c32 + x2^2*c41 + x3*c20 + x3^2*c26 + 2*x4*c12 + x5*c9 + x5^2*c11 + x6*c7 + x6^2*c8 + x1*x3*c53 + 2*x1*x4*c50 + x1*x5*c49 + x1*x6*c48 + x2*x1*c56 + x2*x3*c38 + 2*x2*x4*c35 + x2*x5*c34 + x2*x6*c33 + x3*x5*c22 + x3*x6*c21 + 2*x4*x3*c23 + 2*x4*x5*c14 + 2*x4*x6*c13 + x6*x5*c10",
+  "c3 + x1*c44 + x1^2*c58 + x2*c29 + x2^2*c40 + x3*c17 + x3^2*c25 + x4*c9 + x4^2*c14 + 2*x5*c5 + x6*c4 + x1*x3*c52 + x1*x4*c49 + 2*x1*x5*c46 + x1*x6*c45 + x2*x1*c55 + x2*x3*c37 + x2*x4*c34 + 2*x2*x5*c31 + x2*x6*c30 + 2*x3*x5*c19 + x3*x6*c18 + x4*x3*c22 + 2*x4*x5*c11 + x4*x6*c10",
+  "c1 + x1*c42 + x1^2*c57 + x2*c27 + x2^2*c39 + x3*c15 + x3^2*c24 + x4*c7 + x4^2*c13 + x5*c4 + 2*x6*c2 + x1*x3*c51 + x1*x4*c48 + x1*x5*c45 + 2*x1*x6*c43 + x2*x1*c54 + x2*x3*c36 + x2*x4*c33 + x2*x5*c30 + 2*x2*x6*c28 + x3*x5*c18 + 2*x3*x6*c16 + x4*x3*c21 + x4*x5*c10 + 2*x4*x6*c8",
+]
+example_parameters = [
+  "0.255", "0.925", "0.402", "1.908", "-0.653", "2.131", "2.458", "-0.45",
+  "-0.113", "1.184", "2.253", "-0.796", "2.211", "-1.24", "2.493", "0.669",
+  "0.84", "-0.769", "0.494", "0.371", "-1.417", "-0.21", "0.704", "-0.642",
+  "0.442", "0.1", "2.466", "-0.744", "2.376", "1.214", "-0.033", "1.582",
+  "-0.146", "1.558", "-0.771", "1.807", "1.628", "-0.574", "2.124", "1.04",
+  "0.272", "1.235", "-0.682", "1.929", "0.572", "0.123", "1.063", "2.111",
+  "-0.522", "-0.992", "-0.698", "-0.2", "-0.474", "-0.104", "0.245", "1.366",
+  "-1.209", "1.781", "-0.467",
+]
+
+[source]
+citation = "B. Sturmfels & M. L. Telek, Copositive geometry of Feynman integrals, arXiv:2504.01628 (2025), Sec. 5 Eq. (21), Thm. 5.4 & Sec. 7 Ex. 7.2."
+url = "https://arxiv.org/abs/2504.01628"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Exact full-Bezout count 2^6 = 64 on R[A_{G3}]; verified via HC.jl polyhedral solve."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=64) in HC.jl 2.22.4 (t=0.0081s, reg=64, cert=64, real=16, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0032s, reg=64, cert=64/64, real=16, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.28e-13). 6x6 quadratic Landau critical-point system on the 59-monomial beetle Feynman polytope A_{G3}: Wndr.jl is 2.53x faster than HC.jl (0.0032s vs 0.0081s), certifying all 64/64 roots (16 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

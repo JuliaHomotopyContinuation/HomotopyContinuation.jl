@@ -1,0 +1,64 @@
+name = "reflexive_cube_c4_ml_drop"
+tier = "C"
+description = "Maximum likelihood score equations for the scaled 4-dimensional reflexive cube C_4 translated to [0,2]^4 (Améndola & Oldekop 2023, Thm. 5.3, Thm. 5.9 & Ex. 5.10). Square 5x5 system s*f_c(th) - 1 = 0, s*th_j*df_c/dth_j - b_j = 0 with 81 scaling weights c_1..c_81 and 4 sufficient statistics b_1..b_4. Generic scalings have exact ML degree 4! * 2^4 = 384; tracking to the binomial scaling c_alpha = prod binomial(2, alpha_j) collapses the ML degree all the way from 384 to 1 (99.7% drop, 383 diverging paths with s -> infinity), causing HC.jl 2.22.4 to fail 15 of the 383 diverging paths."
+tags = [
+  "algebraic-statistics", "toric-ml", "reflexive-polytope", "extreme-degree-drop",
+  "divergent-paths", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2311.13572",
+]
+variables = ["s", "th1", "th2", "th3", "th4"]
+parameters = [
+  "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+  "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16",
+  "c17", "c18", "c19", "c20", "c21", "c22", "c23", "c24",
+  "c25", "c26", "c27", "c28", "c29", "c30", "c31", "c32",
+  "c33", "c34", "c35", "c36", "c37", "c38", "c39", "c40",
+  "c41", "c42", "c43", "c44", "c45", "c46", "c47", "c48",
+  "c49", "c50", "c51", "c52", "c53", "c54", "c55", "c56",
+  "c57", "c58", "c59", "c60", "c61", "c62", "c63", "c64",
+  "c65", "c66", "c67", "c68", "c69", "c70", "c71", "c72",
+  "c73", "c74", "c75", "c76", "c77", "c78", "c79", "c80",
+  "c81", "b1", "b2", "b3", "b4",
+]
+equations = [
+  "s*(c1 + c2*th1 + c3*th1^2 + c4*th2 + c5*th1*th2 + c6*th1^2*th2 + c7*th2^2 + c8*th1*th2^2 + c9*th1^2*th2^2 + c10*th3 + c11*th1*th3 + c12*th1^2*th3 + c13*th2*th3 + c14*th1*th2*th3 + c15*th1^2*th2*th3 + c16*th2^2*th3 + c17*th1*th2^2*th3 + c18*th1^2*th2^2*th3 + c19*th3^2 + c20*th1*th3^2 + c21*th1^2*th3^2 + c22*th2*th3^2 + c23*th1*th2*th3^2 + c24*th1^2*th2*th3^2 + c25*th2^2*th3^2 + c26*th1*th2^2*th3^2 + c27*th1^2*th2^2*th3^2 + c28*th4 + c29*th1*th4 + c30*th1^2*th4 + c31*th2*th4 + c32*th1*th2*th4 + c33*th1^2*th2*th4 + c34*th2^2*th4 + c35*th1*th2^2*th4 + c36*th1^2*th2^2*th4 + c37*th3*th4 + c38*th1*th3*th4 + c39*th1^2*th3*th4 + c40*th2*th3*th4 + c41*th1*th2*th3*th4 + c42*th1^2*th2*th3*th4 + c43*th2^2*th3*th4 + c44*th1*th2^2*th3*th4 + c45*th1^2*th2^2*th3*th4 + c46*th3^2*th4 + c47*th1*th3^2*th4 + c48*th1^2*th3^2*th4 + c49*th2*th3^2*th4 + c50*th1*th2*th3^2*th4 + c51*th1^2*th2*th3^2*th4 + c52*th2^2*th3^2*th4 + c53*th1*th2^2*th3^2*th4 + c54*th1^2*th2^2*th3^2*th4 + c55*th4^2 + c56*th1*th4^2 + c57*th1^2*th4^2 + c58*th2*th4^2 + c59*th1*th2*th4^2 + c60*th1^2*th2*th4^2 + c61*th2^2*th4^2 + c62*th1*th2^2*th4^2 + c63*th1^2*th2^2*th4^2 + c64*th3*th4^2 + c65*th1*th3*th4^2 + c66*th1^2*th3*th4^2 + c67*th2*th3*th4^2 + c68*th1*th2*th3*th4^2 + c69*th1^2*th2*th3*th4^2 + c70*th2^2*th3*th4^2 + c71*th1*th2^2*th3*th4^2 + c72*th1^2*th2^2*th3*th4^2 + c73*th3^2*th4^2 + c74*th1*th3^2*th4^2 + c75*th1^2*th3^2*th4^2 + c76*th2*th3^2*th4^2 + c77*th1*th2*th3^2*th4^2 + c78*th1^2*th2*th3^2*th4^2 + c79*th2^2*th3^2*th4^2 + c80*th1*th2^2*th3^2*th4^2 + c81*th1^2*th2^2*th3^2*th4^2) - 1",
+  "s*(c2*th1 + 2*c3*th1^2 + c5*th1*th2 + 2*c6*th1^2*th2 + c8*th1*th2^2 + 2*c9*th1^2*th2^2 + c11*th1*th3 + 2*c12*th1^2*th3 + c14*th1*th2*th3 + 2*c15*th1^2*th2*th3 + c17*th1*th2^2*th3 + 2*c18*th1^2*th2^2*th3 + c20*th1*th3^2 + 2*c21*th1^2*th3^2 + c23*th1*th2*th3^2 + 2*c24*th1^2*th2*th3^2 + c26*th1*th2^2*th3^2 + 2*c27*th1^2*th2^2*th3^2 + c29*th1*th4 + 2*c30*th1^2*th4 + c32*th1*th2*th4 + 2*c33*th1^2*th2*th4 + c35*th1*th2^2*th4 + 2*c36*th1^2*th2^2*th4 + c38*th1*th3*th4 + 2*c39*th1^2*th3*th4 + c41*th1*th2*th3*th4 + 2*c42*th1^2*th2*th3*th4 + c44*th1*th2^2*th3*th4 + 2*c45*th1^2*th2^2*th3*th4 + c47*th1*th3^2*th4 + 2*c48*th1^2*th3^2*th4 + c50*th1*th2*th3^2*th4 + 2*c51*th1^2*th2*th3^2*th4 + c53*th1*th2^2*th3^2*th4 + 2*c54*th1^2*th2^2*th3^2*th4 + c56*th1*th4^2 + 2*c57*th1^2*th4^2 + c59*th1*th2*th4^2 + 2*c60*th1^2*th2*th4^2 + c62*th1*th2^2*th4^2 + 2*c63*th1^2*th2^2*th4^2 + c65*th1*th3*th4^2 + 2*c66*th1^2*th3*th4^2 + c68*th1*th2*th3*th4^2 + 2*c69*th1^2*th2*th3*th4^2 + c71*th1*th2^2*th3*th4^2 + 2*c72*th1^2*th2^2*th3*th4^2 + c74*th1*th3^2*th4^2 + 2*c75*th1^2*th3^2*th4^2 + c77*th1*th2*th3^2*th4^2 + 2*c78*th1^2*th2*th3^2*th4^2 + c80*th1*th2^2*th3^2*th4^2 + 2*c81*th1^2*th2^2*th3^2*th4^2) - b1",
+  "s*(c4*th2 + c5*th1*th2 + c6*th1^2*th2 + 2*c7*th2^2 + 2*c8*th1*th2^2 + 2*c9*th1^2*th2^2 + c13*th2*th3 + c14*th1*th2*th3 + c15*th1^2*th2*th3 + 2*c16*th2^2*th3 + 2*c17*th1*th2^2*th3 + 2*c18*th1^2*th2^2*th3 + c22*th2*th3^2 + c23*th1*th2*th3^2 + c24*th1^2*th2*th3^2 + 2*c25*th2^2*th3^2 + 2*c26*th1*th2^2*th3^2 + 2*c27*th1^2*th2^2*th3^2 + c31*th2*th4 + c32*th1*th2*th4 + c33*th1^2*th2*th4 + 2*c34*th2^2*th4 + 2*c35*th1*th2^2*th4 + 2*c36*th1^2*th2^2*th4 + c40*th2*th3*th4 + c41*th1*th2*th3*th4 + c42*th1^2*th2*th3*th4 + 2*c43*th2^2*th3*th4 + 2*c44*th1*th2^2*th3*th4 + 2*c45*th1^2*th2^2*th3*th4 + c49*th2*th3^2*th4 + c50*th1*th2*th3^2*th4 + c51*th1^2*th2*th3^2*th4 + 2*c52*th2^2*th3^2*th4 + 2*c53*th1*th2^2*th3^2*th4 + 2*c54*th1^2*th2^2*th3^2*th4 + c58*th2*th4^2 + c59*th1*th2*th4^2 + c60*th1^2*th2*th4^2 + 2*c61*th2^2*th4^2 + 2*c62*th1*th2^2*th4^2 + 2*c63*th1^2*th2^2*th4^2 + c67*th2*th3*th4^2 + c68*th1*th2*th3*th4^2 + c69*th1^2*th2*th3*th4^2 + 2*c70*th2^2*th3*th4^2 + 2*c71*th1*th2^2*th3*th4^2 + 2*c72*th1^2*th2^2*th3*th4^2 + c76*th2*th3^2*th4^2 + c77*th1*th2*th3^2*th4^2 + c78*th1^2*th2*th3^2*th4^2 + 2*c79*th2^2*th3^2*th4^2 + 2*c80*th1*th2^2*th3^2*th4^2 + 2*c81*th1^2*th2^2*th3^2*th4^2) - b2",
+  "s*(c10*th3 + c11*th1*th3 + c12*th1^2*th3 + c13*th2*th3 + c14*th1*th2*th3 + c15*th1^2*th2*th3 + c16*th2^2*th3 + c17*th1*th2^2*th3 + c18*th1^2*th2^2*th3 + 2*c19*th3^2 + 2*c20*th1*th3^2 + 2*c21*th1^2*th3^2 + 2*c22*th2*th3^2 + 2*c23*th1*th2*th3^2 + 2*c24*th1^2*th2*th3^2 + 2*c25*th2^2*th3^2 + 2*c26*th1*th2^2*th3^2 + 2*c27*th1^2*th2^2*th3^2 + c37*th3*th4 + c38*th1*th3*th4 + c39*th1^2*th3*th4 + c40*th2*th3*th4 + c41*th1*th2*th3*th4 + c42*th1^2*th2*th3*th4 + c43*th2^2*th3*th4 + c44*th1*th2^2*th3*th4 + c45*th1^2*th2^2*th3*th4 + 2*c46*th3^2*th4 + 2*c47*th1*th3^2*th4 + 2*c48*th1^2*th3^2*th4 + 2*c49*th2*th3^2*th4 + 2*c50*th1*th2*th3^2*th4 + 2*c51*th1^2*th2*th3^2*th4 + 2*c52*th2^2*th3^2*th4 + 2*c53*th1*th2^2*th3^2*th4 + 2*c54*th1^2*th2^2*th3^2*th4 + c64*th3*th4^2 + c65*th1*th3*th4^2 + c66*th1^2*th3*th4^2 + c67*th2*th3*th4^2 + c68*th1*th2*th3*th4^2 + c69*th1^2*th2*th3*th4^2 + c70*th2^2*th3*th4^2 + c71*th1*th2^2*th3*th4^2 + c72*th1^2*th2^2*th3*th4^2 + 2*c73*th3^2*th4^2 + 2*c74*th1*th3^2*th4^2 + 2*c75*th1^2*th3^2*th4^2 + 2*c76*th2*th3^2*th4^2 + 2*c77*th1*th2*th3^2*th4^2 + 2*c78*th1^2*th2*th3^2*th4^2 + 2*c79*th2^2*th3^2*th4^2 + 2*c80*th1*th2^2*th3^2*th4^2 + 2*c81*th1^2*th2^2*th3^2*th4^2) - b3",
+  "s*(c28*th4 + c29*th1*th4 + c30*th1^2*th4 + c31*th2*th4 + c32*th1*th2*th4 + c33*th1^2*th2*th4 + c34*th2^2*th4 + c35*th1*th2^2*th4 + c36*th1^2*th2^2*th4 + c37*th3*th4 + c38*th1*th3*th4 + c39*th1^2*th3*th4 + c40*th2*th3*th4 + c41*th1*th2*th3*th4 + c42*th1^2*th2*th3*th4 + c43*th2^2*th3*th4 + c44*th1*th2^2*th3*th4 + c45*th1^2*th2^2*th3*th4 + c46*th3^2*th4 + c47*th1*th3^2*th4 + c48*th1^2*th3^2*th4 + c49*th2*th3^2*th4 + c50*th1*th2*th3^2*th4 + c51*th1^2*th2*th3^2*th4 + c52*th2^2*th3^2*th4 + c53*th1*th2^2*th3^2*th4 + c54*th1^2*th2^2*th3^2*th4 + 2*c55*th4^2 + 2*c56*th1*th4^2 + 2*c57*th1^2*th4^2 + 2*c58*th2*th4^2 + 2*c59*th1*th2*th4^2 + 2*c60*th1^2*th2*th4^2 + 2*c61*th2^2*th4^2 + 2*c62*th1*th2^2*th4^2 + 2*c63*th1^2*th2^2*th4^2 + 2*c64*th3*th4^2 + 2*c65*th1*th3*th4^2 + 2*c66*th1^2*th3*th4^2 + 2*c67*th2*th3*th4^2 + 2*c68*th1*th2*th3*th4^2 + 2*c69*th1^2*th2*th3*th4^2 + 2*c70*th2^2*th3*th4^2 + 2*c71*th1*th2^2*th3*th4^2 + 2*c72*th1^2*th2^2*th3*th4^2 + 2*c73*th3^2*th4^2 + 2*c74*th1*th3^2*th4^2 + 2*c75*th1^2*th3^2*th4^2 + 2*c76*th2*th3^2*th4^2 + 2*c77*th1*th2*th3^2*th4^2 + 2*c78*th1^2*th2*th3^2*th4^2 + 2*c79*th2^2*th3^2*th4^2 + 2*c80*th1*th2^2*th3^2*th4^2 + 2*c81*th1^2*th2^2*th3^2*th4^2) - b4",
+]
+target_parameters = [
+  "1", "2", "1", "2", "4", "2",
+  "1", "2", "1", "2", "4", "2",
+  "4", "8", "4", "2", "4", "2",
+  "1", "2", "1", "2", "4", "2",
+  "1", "2", "1", "2", "4", "2",
+  "4", "8", "4", "2", "4", "2",
+  "4", "8", "4", "8", "16", "8",
+  "4", "8", "4", "2", "4", "2",
+  "4", "8", "4", "2", "4", "2",
+  "1", "2", "1", "2", "4", "2",
+  "1", "2", "1", "2", "4", "2",
+  "4", "8", "4", "2", "4", "2",
+  "1", "2", "1", "2", "4", "2",
+  "1", "2", "1", "0.7", "1.3", "0.9",
+  "1.1",
+]
+
+[source]
+citation = "Améndola, Oldekop (2023), Likelihood Geometry of Reflexive Polytopes, arXiv:2311.13572, Thm. 5.9 & Ex. 5.10"
+url = "https://arxiv.org/abs/2311.13572"
+
+[solutions]
+generic_nonsingular = 384
+count_source = "Exact generic ML degree 384 -> 1 at binomial scaling (Améndola & Oldekop 2023, Thm. 5.3 & 5.9); verified by HC.jl monodromy."
+target_endpoints = "1 finite regular solution (real) + 383 diverging paths (HC.jl 2.22.4 classifies 368 at_infinity and fails 15)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=384, 8 threads) in HC.jl 2.22.4 (0.036s: reg=1, cert=1, real_cert=1, sing=0, inf=381, fail=2) and Wndr.jl b0fade6 (0.469s, 13.09x HC: reg=1, cert=1/1 [dist=1, real=1], sing=0 [clusters=0, incon=0], inf=383, fail=0, conf=0, uns=0). Wndr.jl resolves all 383/383 diverging paths cleanly (0 fail vs HC 2 fail) + 1/1 certified real MLE; 13.1x slower due to 77,379 endgame steps (~202/path) on diverging paths."
+hc_version = "2.22.4"
+date = "2026-12-09"

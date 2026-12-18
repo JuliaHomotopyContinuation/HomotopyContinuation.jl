@@ -1,0 +1,49 @@
+name = "fourbar_coupler_5fold"
+category = "high_dim_varieties"
+description = "Full 4-bar linkage coupler variety in C^8 (coordinates and link lengths free): complete intersection of 3 quadrics defining an irreducible 5-fold of degree 8 (local monodromy group S_8 at the origin)."
+tags = ["easy", "reduced", "high-dim", "linkage", "kinematics", "complete-intersection"]
+
+ambient_space = "affine"
+variables = ["x", "y", "u", "v", "a", "b", "c", "d"]
+parameters = []
+equations = [
+    "x^2 + y^2 - a^2",
+    "(u - b)^2 + v^2 - c^2",
+    "(x - u)^2 + (y - v)^2 - d^2",
+]
+
+[structure]
+n_vars = 8
+n_eqs = 3
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 5
+min_dim = 5
+degrees_by_dim = { "5" = 8 }
+components_by_dim = { "5" = 1 }
+
+[[components]]
+dim = 5
+degree = 8
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible 5-fold of degree 8 in C^8"
+
+[source]
+citation = "P. B. Edwards, J. D. Hauenstein, On computing local monodromy and the numerical local irreducible decomposition, arXiv:2412.17952 (2024), Example 5.3"
+url = "https://arxiv.org/abs/2412.17952"
+original_solver = "LocalMonodromy.jl/HomotopyContinuation.jl"
+section = "Example 5.3"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 4.03
+notes = "Exact match: dim 5 [8]."

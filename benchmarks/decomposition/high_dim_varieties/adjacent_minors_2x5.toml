@@ -1,0 +1,77 @@
+name = "adjacent_minors_2x5"
+category = "high_dim_varieties"
+description = "Adjacent 2x2 minors of a 2x5 matrix (4 homogeneous quadrics in C^10): complete intersection of pure dimension 6, total degree 16, decomposing into F_5 = 5 irreducible components of degrees [5, 4, 3, 3, 1]."
+tags = ["easy", "reduced", "high-dim", "binomial", "determinantal", "adjacent-minors", "complete-intersection", "fibonacci"]
+
+ambient_space = "affine"
+variables = ["x11", "x12", "x13", "x14", "x15", "x21", "x22", "x23", "x24", "x25"]
+parameters = []
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+    "x14*x25 - x24*x15",
+]
+
+[structure]
+n_vars = 10
+n_eqs = 4
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 6
+min_dim = 6
+degrees_by_dim = { "6" = 16 }
+components_by_dim = { "6" = 5 }
+
+[[components]]
+dim = 6
+degree = 5
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Full toric rank-1 2x5 matrix component (deg 5)"
+
+[[components]]
+dim = 6
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Middle column split {x13=x23=0}: two 2x2 blocks (deg 2*2 = 4)"
+
+[[components]]
+dim = 6
+degree = 3
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two side column splits {x12=x22=0} and {x14=x24=0} (deg 3 each)"
+
+[[components]]
+dim = 6
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Linear 6-space {x12=x22=x14=x24=0} (deg 1)"
+
+[source]
+citation = "D. Adrovic, J. Verschelde, A Polyhedral Method to Compute All Affine Solution Sets of Sparse Polynomial Systems, arXiv:1310.4128 (2013), Section 7 & Table 1"
+url = "https://arxiv.org/abs/1310.4128"
+original_solver = "PHCpack"
+section = "Section 7, Table 1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.89
+notes = "Exact match on F_5 = 5 components: dim 6 [5, 4, 3, 3, 1]."

@@ -1,0 +1,38 @@
+name = "gmm_lambda_weighted_k3"
+tier = "A"
+description = "Sparse lambda-weighted univariate 3-Gaussian mixture moment system (verbatim Sec. 5.5 mixture 0.2*N(-1,1) + 0.3*N(0,1.5) + 0.5*N(1,1.25)) with fixed weights l1,l2,l3; exact BKK mixed volume (2k-1)!! k! = 90 vs Bezout 720."
+tags = ["algebraic_statistics", "moment_equations", "gaussian_mixture", "sparse_polynomial"]
+variables = ["mu1", "mu2", "mu3", "s1", "s2", "s3"]
+parameters = [
+  "l1", "l2", "l3", "m1", "m2", "m3", "m4", "m5",
+  "m6",
+]
+equations = [
+  "l1*mu1 + l2*mu2 + l3*mu3 - m1",
+  "l1*(mu1^2 + s1) + l2*(mu2^2 + s2) + l3*(mu3^2 + s3) - m2",
+  "l1*(mu1^3 + 3*mu1*s1) + l2*(mu2^3 + 3*mu2*s2) + l3*(mu3^3 + 3*mu3*s3) - m3",
+  "l1*(mu1^4 + 6*mu1^2*s1 + 3*s1^2) + l2*(mu2^4 + 6*mu2^2*s2 + 3*s2^2) + l3*(mu3^4 + 6*mu3^2*s3 + 3*s3^2) - m4",
+  "l1*(mu1^5 + 10*mu1^3*s1 + 15*mu1*s1^2) + l2*(mu2^5 + 10*mu2^3*s2 + 15*mu2*s2^2) + l3*(mu3^5 + 10*mu3^3*s3 + 15*mu3*s3^2) - m5",
+  "l1*(mu1^6 + 15*mu1^4*s1 + 45*mu1^2*s1^2 + 15*s1^3) + l2*(mu2^6 + 15*mu2^4*s2 + 45*mu2^2*s2^2 + 15*s2^3) + l3*(mu3^6 + 15*mu3^4*s3 + 45*mu3^2*s3^2 + 15*s3^3) - m6",
+]
+example_parameters = [
+  "0.2", "0.3", "0.5", "0.3", "1.975", "1.575",
+  "10.61875", "13.26875", "90.0671875",
+]
+
+[source]
+citation = "J. Lindberg, C. Amendola, J. I. Rodriguez, Estimating Gaussian Mixtures Using Sparse Polynomial Moment Systems, arXiv:2106.15675 (2021), Sec. 4.1 Eq. (4.1), Thm. 4.3 & Sec. 5.5."
+url = "https://arxiv.org/abs/2106.15675"
+
+[solutions]
+generic_nonsingular = 90
+count_source = "Theorem 4.3 / Cor. 4.8 exact mixed volume (2k-1)!! * k! = 15 * 6 = 90."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=90, 8 threads) in HC.jl 2.22.4 (0.005s: reg=90, cert=90, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.003s, 0.48x HC: reg=90, cert=90/90 [dist=90, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 2.08x faster than HC.jl (0.003s vs 0.005s), certifying all 90/90 lambda-weighted GMM moment roots (6 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

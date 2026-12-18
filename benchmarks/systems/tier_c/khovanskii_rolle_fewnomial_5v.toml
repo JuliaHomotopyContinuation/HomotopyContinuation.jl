@@ -1,0 +1,45 @@
+name = "khovanskii_rolle_fewnomial_5v"
+tier = "C"
+description = "Iconic 5-variable Laurent fewnomial system from Bates & Sottile (2009, Example 1.1, Eq. (1.1)), Gale-dual to two curves in the complement of 7 lines. Kept in verbatim Laurent rational form with 20 fixed-support coefficient parameters (note: clearing denominators introduces coordinate-hyperplane components and causes HC.jl 2.22.4 parameter homotopy to hit :terminated_max_steps on all 102 paths). Has exactly 102 isolated solutions in (C*)^5, of which 10 are real and 6 are positive; documented PHCpack v2.3.48 failure misclassified 2 of the 10 real roots (finding only 8/10 real)."
+tags = [
+  "fewnomials", "laurent", "rational-system", "gale-duality",
+  "phcpack-failure", "real-roots", "parameter-homotopy", "paper-extracted",
+  "arxiv:0908.4579",
+]
+variables = ["a", "b", "c", "d", "e"]
+parameters = [
+  "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8",
+  "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16",
+  "p17", "p18", "p19", "p20",
+]
+equations = [
+  "p1*c*d + p2*b*e^2 + p3*e/(a*b) + p4",
+  "p5*c/(d*e) + p6 + p7*b*e^2 + p8*e/(a*b)",
+  "p9*b/(c*e^2) + p10 + p11*b*e^2 + p12*e/(a*b)",
+  "p13*b*e/(c^2) + p14 + p15*b*e^2 + p16*e/(a*b)",
+  "p17*a/(b) + p18 + p19*b*e^2 + p20*e/(a*b)",
+]
+target_parameters = [
+  "2.0", "-1.0", "-4.0", "2.0", "8.0", "-4.0",
+  "-1.0", "4.0", "16.0", "-24.0", "1.0", "12.0",
+  "8.0", "-32.0", "3.0", "8.0", "2.0", "-6.0",
+  "1.0", "-2.0",
+]
+
+[source]
+citation = "Bates, Sottile (2009), Khovanskii-Rolle continuation for real solutions, arXiv:0908.4579, Ex. 1.1 Eq. (1.1) & Sec. 3.4"
+url = "https://arxiv.org/abs/0908.4579"
+
+[solutions]
+generic_nonsingular = 102
+count_source = "Exact torus root count 102 (10 real, 6 positive; Bates & Sottile 2009, Ex. 1.1 Eq. (1.5)); verified by HC.jl."
+target_endpoints = "102 regular torus solutions (10 real, 6 positive); PHCpack v2.3.48 misclassified 2/10 real roots."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=102, 8 threads) in HC.jl 2.22.4 (0.237s: reg=53, cert=0, real_cert=0, sing=0, inf=0, fail=49) and Wndr.jl b0fade6 (0.002s, 0.01x HC: reg=102, cert=102/102 [dist=102, real=10], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 118x faster than HC.jl (0.002s vs 0.237s), certifying all 102/102 roots (10/10 real, 6 positive), whereas HC.jl 2.22.4 fails 49/102 paths and crashes certify on the identical rational start set."
+hc_version = "2.22.4"
+date = "2026-12-09"

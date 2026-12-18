@@ -1,0 +1,130 @@
+# Fused complex quad-double kernels for `ComplexQD = Complex{Float64x4}`.
+#
+# Same idea as `complex_dd.jl`: each real or imaginary part of a complex operation is one
+# sum of products and addends, renormalized once, instead of a chain of MultiFloats
+# operations that each renormalize. The terms of every product are split by order (uᵏ
+# relative to the product): orders 0–2 exactly with `two_prod`, order 3 in plain
+# arithmetic. Each order is summed with `two_sum`, its rounding errors move to the next
+# order, and order 3 is summed in plain arithmetic. The error is O(u⁴) relative to the sum
+# of the magnitudes of the terms, as for chained quad-double operations, including under
+# cancellation.
+
+const QD = Float64x4
+
+@inline _limbs(x::QD) = x._limbs
+
+# Accumulator (s₀, s₁, s₂, s₃): sᵏ sums the terms of order k (uᵏ relative to the
+# products). Adding a term of order k < 3 is a `two_sum` whose rounding error is added at
+# order k + 1; order 3 is summed in plain arithmetic.
+@inline function _qd_add(s::NTuple{4,Float64}, t::Float64, ::Val{0})
+    s0, e = two_sum(s[1], t)
+    _qd_add((s0, s[2], s[3], s[4]), e, Val(1))
+end
+@inline function _qd_add(s::NTuple{4,Float64}, t::Float64, ::Val{1})
+    s1, e = two_sum(s[2], t)
+    _qd_add((s[1], s1, s[3], s[4]), e, Val(2))
+end
+@inline function _qd_add(s::NTuple{4,Float64}, t::Float64, ::Val{2})
+    s2, e = two_sum(s[3], t)
+    (s[1], s[2], s2, s[4] + e)
+end
+@inline _qd_add(s::NTuple{4,Float64}, t::Float64, ::Val{3}) = (s[1], s[2], s[3], s[4] + t)
+
+@inline function _qd_terms(a::QD, b::QD)
+    x1, x2, x3, x4 = _limbs(a)
+    y1, y2, y3, y4 = _limbs(b)
+    p00, e00 = two_prod(x1, y1)
+    p01, e01 = two_prod(x1, y2)
+    p10, e10 = two_prod(x2, y1)
+    p02, e02 = two_prod(x1, y3)
+    p11, e11 = two_prod(x2, y2)
+    p20, e20 = two_prod(x3, y1)
+    o3 = muladd(x1, y4, muladd(x2, y3, muladd(x3, y2, x4 * y1)))
+    (p00,), (e00, p01, p10), (e01, e10, p02, p11, p20), (e02 + e11 + e20 + o3,)
+end
+@inline _qd_terms(z::QD) = ((z1, z2, z3, z4) = _limbs(z); ((z1,), (z2,), (z3,), (z4,)))
+
+# s + a*b and s + z using `_qd_terms`
+@inline function _qd_add(s::NTuple{4,Float64}, (a, b)::Tuple{QD,QD})
+    t0, t1, t2, t3 = _qd_terms(a, b)
+    s = _qd_add(s, t0[1], Val(0))
+    for v in t1; s = _qd_add(s, v, Val(1)); end
+    for v in t2; s = _qd_add(s, v, Val(2)); end
+    _qd_add(s, t3[1], Val(3))
+end
+@inline function _qd_add(s::NTuple{4,Float64}, z::QD)
+    z1, z2, z3, z4 = _limbs(z)
+    s = _qd_add(s, z1, Val(0))
+    s = _qd_add(s, z2, Val(1))
+    s = _qd_add(s, z3, Val(2))
+    _qd_add(s, z4, Val(3))
+end
+
+# Σ aᵢ bᵢ + Σ zⱼ for products ((a₁, b₁), …) and addends (z₁, …), renormalized once
+@inline function _qd_sum(prods::Tuple, adds::Tuple = ())
+    s = foldl(_qd_add, adds; init = foldl(_qd_add, prods; init = (0.0, 0.0, 0.0, 0.0)))
+    QD(MultiFloats.renormalize(s))
+end
+
+# The same sum for few terms: all terms of an order are collected first and summed with
+# one running `two_sum`, whose errors move to the next order. Fewer operations than
+# `_qd_sum`, but the term tuples get too long for inference beyond two products.
+@inline _qd_flat(::Tuple{}) = ()
+@inline _qd_flat(ts::Tuple) = (ts[1]..., _qd_flat(Base.tail(ts))...)
+@inline _qd_level(t::Tuple{Float64}) = (t[1], ())
+@inline function _qd_level(t::Tuple{Float64,Float64,Vararg{Float64}})
+    s, e = two_sum(t[1], t[2])
+    s′, es = _qd_level((s, Base.tail(Base.tail(t))...))
+    s′, (e, es...)
+end
+@inline function _qd_sum_short(prods::Tuple, adds::Tuple = ())
+    T = (map(p -> _qd_terms(p[1], p[2]), prods)..., map(_qd_terms, adds)...)
+    s0, e0 = _qd_level(_qd_flat(map(t -> t[1], T)))
+    s1, e1 = _qd_level((_qd_flat(map(t -> t[2], T))..., e0...))
+    s2, e2 = _qd_level((_qd_flat(map(t -> t[3], T))..., e1...))
+    s3 = +(_qd_flat(map(t -> t[4], T))..., e2...)
+    QD(MultiFloats.renormalize((s0, s1, s2, s3)))
+end
+@inline _qd_twice(x::QD) = QD(map(l -> 2l, _limbs(x)))
+
+# Out-of-line entry points for quad-double complex ops: each kernel is ~150–350 FP ops
+# (~60–120 ns), so `@noinline` avoids 20–30× LLVM code-size blowup inside generated
+# `taylor_op_*` kernels (~8 s → <0.5 s compile) with <2% runtime overhead.
+@noinline op_add(x::ComplexQD, y::ComplexQD) =
+    Complex(_qd_sum_short((), (real(x), real(y))), _qd_sum_short((), (imag(x), imag(y))))
+@noinline op_add3(x::ComplexQD, y::ComplexQD, z::ComplexQD) = Complex(
+    _qd_sum_short((), (real(x), real(y), real(z))),
+    _qd_sum_short((), (imag(x), imag(y), imag(z))),
+)
+@noinline op_add4(a::ComplexQD, b::ComplexQD, c::ComplexQD, d::ComplexQD) = Complex(
+    _qd_sum_short((), (real(a), real(b), real(c), real(d))),
+    _qd_sum_short((), (imag(a), imag(b), imag(c), imag(d))),
+)
+
+@noinline function op_mul(x::ComplexQD, y::ComplexQD)
+    a, b = reim(x)
+    c, d = reim(y)
+    Complex(_qd_sum_short(((a, c), (-b, d))), _qd_sum_short(((a, d), (b, c))))
+end
+
+@noinline function op_muladd(x::ComplexQD, y::ComplexQD, z::ComplexQD)
+    a, b = reim(x)
+    c, d = reim(y)
+    Complex(_qd_sum_short(((a, c), (-b, d)), (real(z),)), _qd_sum_short(((a, d), (b, c)), (imag(z),)))
+end
+
+@noinline function op_mulmuladd(x::ComplexQD, y::ComplexQD, z::ComplexQD, w::ComplexQD)
+    a, b = reim(x)
+    c, d = reim(y)
+    e, f = reim(z)
+    g, h = reim(w)
+    Complex(
+        _qd_sum(((a, c), (-b, d), (e, g), (-f, h))),
+        _qd_sum(((a, d), (b, c), (e, h), (f, g))),
+    )
+end
+
+@noinline function op_sqr(z::ComplexQD)
+    a, b = reim(z)
+    Complex(_qd_sum_short(((a, a), (-b, b))), _qd_twice(_qd_sum_short(((a, b),))))
+end

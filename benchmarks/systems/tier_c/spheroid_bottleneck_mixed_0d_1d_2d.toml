@@ -1,0 +1,39 @@
+name = "spheroid_bottleneck_mixed_0d_1d_2d"
+tier = "C"
+description = "Ellipsoid-to-spheroid bottleneck system (8 variables, 24 generic roots): specializing to the spheroid 4x^2 + y^2 + z^2 = 4 (a=[4,1,1], t=s=0) hits ALL four endpoint classes simultaneously: 2 regular real roots + 4 paths on 1D antipodal circle + 10 paths on 2D excess diagonal + 8 at infinity (HC.jl fails 4/24)."
+tags = [
+  "positive_dimensional", "mixed_dimension", "bottleneck", "excess_2d", "excess_1d",
+  "at_infinity",
+]
+variables = ["x1", "x2", "x3", "y1", "y2", "y3", "l1", "l2"]
+parameters = ["a1", "a2", "a3", "t", "s"]
+equations = [
+  "a1*x1^2 + a2*x2^2 + a3*x3^2 + t*(x1*x2 + 2*x2*x3) - 4",
+  "a1*y1^2 + a2*y2^2 + a3*y3^2 + t*(y1*y2 + 2*y2*y3) - 4",
+  "(x1 - y1) - l1*(2*a1*x1 + t*x2) + s",
+  "(x2 - y2) - l1*(2*a2*x2 + t*(x1 + 2*x3)) - 2*s",
+  "(x3 - y3) - l1*(2*a3*x3 + 2*t*x2) + 3*s",
+  "(x1 - y1) - l2*(2*a1*y1 + t*y2) - 2*s",
+  "(x2 - y2) - l2*(2*a2*y2 + t*(y1 + 2*y3)) + s",
+  "(x3 - y3) - l2*(2*a3*y3 + 2*t*y2) + 2*s",
+]
+example_parameters = ["4", "2", "1", "0.5", "0.5"]
+target_parameters = ["4", "1", "1", "0", "0"]
+
+[source]
+citation = "S. Di Rocco, D. Eklund, O. Gafvert, J. D. Hauenstein, M. Weinstein, Computing the reach and weak feature size of algebraic varieties, arXiv:2209.01654 (2022), Ex. 4.13; S. Di Rocco, D. Eklund, M. Weinstein, arXiv:1904.04502 (2019), Ex. 4.4."
+url = "https://arxiv.org/abs/2209.01654"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact generic count 24 verified by polyhedral homotopy."
+target_endpoints = "2 regular real roots (rk 8) + 4 on 1D excess circle (rk 7) + 10 on 2D excess diagonal (rk 6) + 8 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.003s: reg=2, cert=2, real_cert=2, sing=14, inf=8, fail=0) and Wndr.jl b875215 (0.336s, 117.75x HC: reg=2, cert=2/2 [dist=2, real=2], sing=14 [clusters=10, iso=0, noniso=10, unk=0, incon=0], inf=8, fail=0, conf=0, uns=0). Exact simultaneous 0D+1D+2D+inf match: Wndr.jl certifies 2/2 real regular roots, 14 singular paths across the 1D circle and 2D diagonal (noniso=10/10), and 8 at_infinity (0 fail); warm steady-state time 0.024s (8.4x HC; 0.336s in batch run was first-call chart JIT)."
+hc_version = "2.22.4"
+date = "2026-12-09"

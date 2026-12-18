@@ -1,0 +1,44 @@
+name = "cayley_menger_p6_ed_nodes_inf"
+tier = "C"
+description = "Weighted-to-unit Euclidean distance critical-point equations on the 6-point 1D Cayley-Menger variety (full Bezout 3^5 = 243). Specializing weights w_ij -> 1 triggers the classic ED degree drop 243 -> 183 caused specifically by 60 paths colliding in 30 exact winding-2 projective nodes at infinity (p = 6 = 0 mod 3, Theorem 3.8)."
+tags = [
+  "euclidean-distance-degree", "cayley-menger", "divergence-to-infinity", "winding-2-infinity",
+]
+variables = ["z1", "z2", "z3", "z4", "z5"]
+parameters = [
+  "u12", "u13", "u14", "u15", "u16", "u23", "u24", "u25",
+  "u26", "u34", "u35", "u36", "u45", "u46", "u56", "w12",
+  "w13", "w14", "w15", "w16", "w23", "w24", "w25", "w26",
+  "w34", "w35", "w36", "w45", "w46", "w56",
+]
+equations = [
+  "w12*((z1 - z2)^2 - u12)*(z1 - z2) + w13*((z1 - z3)^2 - u13)*(z1 - z3) + w14*((z1 - z4)^2 - u14)*(z1 - z4) + w15*((z1 - z5)^2 - u15)*(z1 - z5) + w16*(z1^2 - u16)*z1",
+  "w12*((z2 - z1)^2 - u12)*(z2 - z1) + w23*((z2 - z3)^2 - u23)*(z2 - z3) + w24*((z2 - z4)^2 - u24)*(z2 - z4) + w25*((z2 - z5)^2 - u25)*(z2 - z5) + w26*(z2^2 - u26)*z2",
+  "w13*((z3 - z1)^2 - u13)*(z3 - z1) + w23*((z3 - z2)^2 - u23)*(z3 - z2) + w34*((z3 - z4)^2 - u34)*(z3 - z4) + w35*((z3 - z5)^2 - u35)*(z3 - z5) + w36*(z3^2 - u36)*z3",
+  "w14*((z4 - z1)^2 - u14)*(z4 - z1) + w24*((z4 - z2)^2 - u24)*(z4 - z2) + w34*((z4 - z3)^2 - u34)*(z4 - z3) + w45*((z4 - z5)^2 - u45)*(z4 - z5) + w46*(z4^2 - u46)*z4",
+  "w15*((z5 - z1)^2 - u15)*(z5 - z1) + w25*((z5 - z2)^2 - u25)*(z5 - z2) + w35*((z5 - z3)^2 - u35)*(z5 - z3) + w45*((z5 - z4)^2 - u45)*(z5 - z4) + w56*(z5^2 - u56)*z5",
+]
+target_parameters = [
+  "1", "2", "3", "5", "7", "-2", "4", "-1",
+  "3", "-3", "2", "-5", "6", "-1", "4", "1",
+  "1", "1", "1", "1", "1", "1", "1", "1",
+  "1", "1", "1", "1", "1", "1",
+]
+
+[source]
+citation = "J. Draisma, E. Horobet, G. Ottaviani, B. Sturmfels, R. R. Thomas, The Euclidean Distance Degree of an Algebraic Variety, Found. Comput. Math. (2016), arXiv:1309.0049, Ex. 3.7 & Thm. 3.8."
+url = "https://arxiv.org/abs/1309.0049"
+
+[solutions]
+generic_nonsingular = 243
+count_source = "Exact generic weighted ED degree 3^5 = 243; verified via HC.jl polyhedral solve."
+target_endpoints = "183 regular finite roots + 60 paths diverging into 30 isolated winding-2 projective nodes at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=243) in HC.jl 2.22.4 (t=0.0093s, reg=183, cert=183, real=13, sing=0, inf=60, fail=0) and Wndr.jl (t=0.0466s, reg=183, cert=183/183, real=13, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=60, fail=0, max|F|=2.77e-14). Exact match: certifies all 183/183 finite regular ED critical points (13 real) and cleanly catches all 60/60 paths diverging into the 30 isolated winding-2 projective nodes at infinity (0 fail); warm time 0.041s (4.4x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

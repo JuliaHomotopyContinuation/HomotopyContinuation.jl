@@ -1,0 +1,39 @@
+name = "funtf_x35_core2_576"
+tier = "A"
+description = "Pure quadratic 10-variable completion system for the maximal-degree 2-core projection of the 3x5 finite unit-norm tight frame variety X_{3,5} (Table 1 Row 6)."
+tags = ["frame_theory", "quadrics", "algebraic_matroid", "matrix_completion", "batch15"]
+variables = [
+  "w13", "w14", "w15", "w21", "w22", "w25", "w31", "w32",
+  "w33", "w34",
+]
+parameters = ["p11", "p12", "p23", "p24", "p35"]
+equations = [
+  "3*(p11^2 + p12^2 + w13^2 + w14^2 + w15^2) - 5",
+  "3*(w21^2 + w22^2 + p23^2 + p24^2 + w25^2) - 5",
+  "3*(w31^2 + w32^2 + w33^2 + w34^2 + p35^2) - 5",
+  "p11*w21 + p12*w22 + w13*p23 + w14*p24 + w15*w25",
+  "p11*w31 + p12*w32 + w13*w33 + w14*w34 + w15*p35",
+  "w21*w31 + w22*w32 + p23*w33 + p24*w34 + w25*p35",
+  "p11^2 + w21^2 + w31^2 - 1",
+  "p12^2 + w22^2 + w32^2 - 1",
+  "w13^2 + p23^2 + w33^2 - 1",
+  "w14^2 + p24^2 + w34^2 - 1",
+]
+example_parameters = ["0.613", "0.247", "-0.518", "0.372", "0.429"]
+
+[source]
+citation = "Daniel Irving Bernstein, Cameron Farnsworth, and Jose Israel Rodriguez, The algebraic matroid of the funtf variety, arXiv:1812.10353 (2018), Sec. 3 Eqs. (3.1)-(3.3) and Table 1 Row 6."
+url = "https://arxiv.org/abs/1812.10353"
+
+[solutions]
+generic_nonsingular = 576
+count_source = "Exact degree 576 from Table 1 Row 6; verified 576/576 by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=576) in HC.jl 2.22.4 (warm t=0.0084s, reg=576, real=72, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0060s, reg=576, cert=576/576, real=72, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.80e-15). 10x10 pure quadratic 3x5 FUNTF 2-core projection (576 roots): Wndr.jl is 1.39x faster than HC.jl (0.006s vs 0.008s), certifying all 576/576 roots (72 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,33 @@
+name = "hubbard_dimer_ipt_dmft_fold"
+tier = "C"
+description = "Matsubara-frequency discretized IPT-DMFT equations for the half-filled Hubbard dimer (N_omega = 1) at an exact real fold bifurcation (arXiv:2505.21287, Cances-Dusson-Kemerlink-Merigot 2025, Section 4.3.2 Eqs. (58)-(59) & Fig. 3, pp. 18-19). Two coupled quartic equations in (x0, x1) with physical hopping/interaction parameters (a, b) attaining the full Bezout bound 16. At target (a = 8.0, b* = 5.211256100271879) on the phase-transition fold locus (fold residual 8.9e-15), a pair of real branches coalesces into an exact multiplicity-2 fold singularity (14 simple + 1 mult-2)."
+tags = ["physics", "condensed-matter", "dmft", "hubbard", "fold-bifurcation", "singular-endpoint", "endgame", "paper-extracted", "arxiv:2505.21287"]
+variables = ["x0", "x1"]
+parameters = ["a", "b"]
+equations = [
+  "(x0 - 1)*(1 - b*(-3*x0^3 + x0^2*x1 - (2/3)*x0*x1^2)) + a*x0",
+  "(x1 - 1)*(9 - b*(3*x0^3 - 6*x0^2*x1 - (1/3)*x1^3)) + a*x1",
+]
+target_parameters = ["8.0", "5.211256100271879"]
+target_solution = ["-0.283050045937328", "-1.79221388189362"]
+
+[source]
+citation = "E. Cances, G. Dusson, G. Kemerlink, Q. Merigot, 'Mathematical analysis of the iterative perturbation theory for the Hubbard model', arXiv:2505.21287 (2025), Section 4.3.2 Eqs. (58)-(59) & Fig. 3 (pp. 18-19)."
+url = "https://arxiv.org/abs/2505.21287"
+file = "arXiv:2505.21287 Eqs. (58)-(59) pp. 18-19"
+
+[solutions]
+generic_nonsingular = 16
+count_source = "Section 4.3.2 of arXiv:2505.21287 (full Bezout count 4*4 = 16 complex solutions); verified by HC.jl 2.22.4."
+target_endpoints = "14 well-separated simple roots plus a near-fold pair separated by 2.24e-8 (from Float64 rounding of the algebraic fold b*): HC.jl 2.22.4 merges them as 1 mult-2 singular root while Wndr.jl certifies all 16/16 distinct."
+expected_outcome = "Either 16 certified distinct roots resolving the 2.24e-8 near-fold pair, or 14 regular + 1 mult-2 fold cluster; 0 path failures."
+
+[parametrization]
+kind = "explicit"
+description = "Dimensionless hopping a = t^2/pi^2 and on-site interaction b = u^2/pi^4; target_parameters lies on the real fold discriminant curve (alongside the analytical boundary curve b = 3*(1 + a/10)^3)."
+
+[verification]
+status = "verified"
+method = "Live verified on 16 cached generic starts (batch4_starts.jls) to Float64-truncated fold (a=8.0, b*=5.211256100271879; splits fold by 2.24e-8). HC.jl 2.22.4: 14 nonsing + 1 mult-2 singular (5 real) in 0.841s. Wndr.jl: resolves & certifies all 16/16 distinct roots (4 real + 1 complex conjugate pair at 2.24e-8 separation) in 0.474s."
+hc_version = "2.22.4"
+date = "2026-12-09"

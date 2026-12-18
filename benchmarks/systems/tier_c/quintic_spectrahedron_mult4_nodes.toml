@@ -1,0 +1,39 @@
+name = "quintic_spectrahedron_mult4_nodes"
+tier = "C"
+description = "Rank-3 nodal locus V cap W_3 of the degenerate 5x5 symmetric quintic spectrahedral pencil of Remark 2.9 (arXiv:2011.13860, Brysiewicz-Kozhasov-Kummer 2020, Remark 2.9 & Section 4, pp. 6, 10). Formulated as an exact square 9x9 symmetric-kernel system A(x)*v1 = 0, (A(x)*v2)[2:5] = 0 (where symmetry forces (A*v2)[1] = 0 identically) with 20 generic complex nodes = binomial(6, 3). At the Remark 2.9 target pencil (conjugated into a generic kernel chart), ALL 20 paths collapse into 5 isolated multiplicity-4 rank-3 semidefinite nodes (0 simple roots, 5 x mult-4)."
+tags = ["spectrahedra", "real-algebraic-geometry", "singular-endpoint", "high-multiplicity", "endgame", "deflation", "paper-extracted", "arxiv:2011.13860"]
+variables = ["x1", "x2", "x3", "a1", "a2", "a3", "b1", "b2", "b3"]
+parameters = ["A0_1_1", "A0_1_2", "A0_1_3", "A0_1_4", "A0_1_5", "A0_2_2", "A0_2_3", "A0_2_4", "A0_2_5", "A0_3_3", "A0_3_4", "A0_3_5", "A0_4_4", "A0_4_5", "A0_5_5", "A1_1_1", "A1_1_2", "A1_1_3", "A1_1_4", "A1_1_5", "A1_2_2", "A1_2_3", "A1_2_4", "A1_2_5", "A1_3_3", "A1_3_4", "A1_3_5", "A1_4_4", "A1_4_5", "A1_5_5", "A2_1_1", "A2_1_2", "A2_1_3", "A2_1_4", "A2_1_5", "A2_2_2", "A2_2_3", "A2_2_4", "A2_2_5", "A2_3_3", "A2_3_4", "A2_3_5", "A2_4_4", "A2_4_5", "A2_5_5", "A3_1_1", "A3_1_2", "A3_1_3", "A3_1_4", "A3_1_5", "A3_2_2", "A3_2_3", "A3_2_4", "A3_2_5", "A3_3_3", "A3_3_4", "A3_3_5", "A3_4_4", "A3_4_5", "A3_5_5"]
+equations = [
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_1 + x1*A1_1_1 + x2*A2_1_1 + x3*A3_1_1) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_3 + x1*A1_1_3 + x2*A2_1_3 + x3*A3_1_3)*a1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_4 + x1*A1_1_4 + x2*A2_1_4 + x3*A3_1_4)*a2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_5 + x1*A1_1_5 + x2*A2_1_5 + x3*A3_1_5)*a3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_2 + x1*A1_1_2 + x2*A2_1_2 + x3*A3_1_2) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_3 + x1*A1_2_3 + x2*A2_2_3 + x3*A3_2_3)*a1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_4 + x1*A1_2_4 + x2*A2_2_4 + x3*A3_2_4)*a2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_5 + x1*A1_2_5 + x2*A2_2_5 + x3*A3_2_5)*a3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_3 + x1*A1_1_3 + x2*A2_1_3 + x3*A3_1_3) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_3 + x1*A1_3_3 + x2*A2_3_3 + x3*A3_3_3)*a1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_4 + x1*A1_3_4 + x2*A2_3_4 + x3*A3_3_4)*a2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_5 + x1*A1_3_5 + x2*A2_3_5 + x3*A3_3_5)*a3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_4 + x1*A1_1_4 + x2*A2_1_4 + x3*A3_1_4) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_4 + x1*A1_3_4 + x2*A2_3_4 + x3*A3_3_4)*a1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_4_4 + x1*A1_4_4 + x2*A2_4_4 + x3*A3_4_4)*a2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_4_5 + x1*A1_4_5 + x2*A2_4_5 + x3*A3_4_5)*a3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_1_5 + x1*A1_1_5 + x2*A2_1_5 + x3*A3_1_5) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_5 + x1*A1_3_5 + x2*A2_3_5 + x3*A3_3_5)*a1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_4_5 + x1*A1_4_5 + x2*A2_4_5 + x3*A3_4_5)*a2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_5_5 + x1*A1_5_5 + x2*A2_5_5 + x3*A3_5_5)*a3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_2 + x1*A1_2_2 + x2*A2_2_2 + x3*A3_2_2) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_3 + x1*A1_2_3 + x2*A2_2_3 + x3*A3_2_3)*b1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_4 + x1*A1_2_4 + x2*A2_2_4 + x3*A3_2_4)*b2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_5 + x1*A1_2_5 + x2*A2_2_5 + x3*A3_2_5)*b3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_3 + x1*A1_2_3 + x2*A2_2_3 + x3*A3_2_3) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_3 + x1*A1_3_3 + x2*A2_3_3 + x3*A3_3_3)*b1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_4 + x1*A1_3_4 + x2*A2_3_4 + x3*A3_3_4)*b2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_5 + x1*A1_3_5 + x2*A2_3_5 + x3*A3_3_5)*b3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_4 + x1*A1_2_4 + x2*A2_2_4 + x3*A3_2_4) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_4 + x1*A1_3_4 + x2*A2_3_4 + x3*A3_3_4)*b1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_4_4 + x1*A1_4_4 + x2*A2_4_4 + x3*A3_4_4)*b2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_4_5 + x1*A1_4_5 + x2*A2_4_5 + x3*A3_4_5)*b3",
+  "((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_2_5 + x1*A1_2_5 + x2*A2_2_5 + x3*A3_2_5) + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_3_5 + x1*A1_3_5 + x2*A2_3_5 + x3*A3_3_5)*b1 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_4_5 + x1*A1_4_5 + x2*A2_4_5 + x3*A3_4_5)*b2 + ((1 + (1/4)*x1 - (1/2)*x2 + (1/8)*x3)*A0_5_5 + x1*A1_5_5 + x2*A2_5_5 + x3*A3_5_5)*b3",
+]
+target_parameters = ["4.0", "0.0", "-2.0", "2.0", "-2.0", "5.0", "1.0", "1.0", "2.0", "3.0", "1.0", "2.0", "3.0", "0.0", "2.0", "2.0", "-1.0", "-1.0", "3.0", "2.0", "4.0", "-1.0", "-5.0", "1.0", "2.0", "0.0", "-1.0", "8.0", "1.0", "4.0", "5.0", "2.0", "-5.0", "3.0", "0.0", "9.0", "-3.0", "-1.0", "6.0", "6.0", "-2.0", "0.0", "3.0", "-1.0", "5.0", "5.0", "-1.0", "-3.0", "3.0", "1.0", "4.0", "1.0", "-2.0", "1.0", "7.0", "1.0", "1.0", "4.0", "1.0", "1.0"]
+
+[source]
+citation = "T. Brysiewicz, K. Kozhasov, M. Kummer, 'Nodes on Quintic Spectrahedra', arXiv:2011.13860 (2020), Remark 2.9 & Section 4 (pp. 6, 10)."
+url = "https://arxiv.org/abs/2011.13860"
+file = "arXiv:2011.13860 Remark 2.9 p. 6"
+
+[solutions]
+generic_nonsingular = 20
+count_source = "Corollary 2.10 / Remark 4.1 of arXiv:2011.13860 (binomial(5+1, 3) = 20 generic rank-3 nodes); verified by HC.jl 2.22.4."
+target_endpoints = "0 simple solutions + 5 isolated multiplicity-4 rank-3 semidefinite nodes (all 20 generic paths collide in five clusters of size 4)."
+expected_outcome = "5 distinct singular clusters of multiplicity 4 each (total multiplicity 20, 0 simple roots, 0 failures)."
+
+[parametrization]
+kind = "explicit"
+description = "60 independent entries A{k}_{i}_{j} (k=0..3, 1<=i<=j<=5) of four 5x5 symmetric matrices spanning V in P(S^5); target_parameters is Q^T * M_k * Q for the four integer matrices of Remark 2.9."
+
+[verification]
+status = "verified"
+method = "Live verified on 20 cached generic starts (batch4_starts.jls) to exact-integer-conjugated Remark 2.9 target (zero Float64 rounding). HC.jl 2.22.4: 0 nonsing + 5 singular (mults=[4,4,4,4,4], all 5 real), 0 fail in 0.954s. Wndr.jl: 0 regular + 20 singular in 5 consistent clusters of exact mult=4 (windings=[2]), 0 fail in 0.758s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

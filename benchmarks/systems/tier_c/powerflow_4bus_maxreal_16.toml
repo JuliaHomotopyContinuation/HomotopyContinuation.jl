@@ -1,0 +1,35 @@
+name = "powerflow_4bus_maxreal_16"
+tier = "C"
+description = "Lossless 4-bus PV AC power flow equations from Molzahn-Niemerg-Mehta-Hauenstein (arXiv:1603.05908 Section II-B, Tables I-II & Section III, pp. 3-5). Six quadratics in voltage phasor components (Vd2..4, Vq2..4) with 9 parameters (6 line susceptances b_ij and 3 power injections P2..4) attaining the tight complex root count C(6,3) = 20 generically. At target_parameters (Table I with b12 = 0, disconnecting line 1-2 per Section III p. 5), 4 nonreal complex solutions diverge to infinity along the circle asymptotes Vdi^2 + Vqi^2 = 0 while all 16 remaining finite solutions are real (alternative_target_parameters is the full Table I susceptance vector with b12 = 1.612, yielding 16 real + 4 nonreal finite solutions)."
+tags = ["power-flow", "real-solutions", "infinite-endpoints", "bertini", "monodromy", "paper-extracted", "arxiv:1603.05908"]
+variables = ["Vd2", "Vq2", "Vd3", "Vq3", "Vd4", "Vq4"]
+parameters = ["b12", "b13", "b14", "b23", "b24", "b34", "P2", "P3", "P4"]
+equations = [
+  "b23*(Vd3*Vq2 - Vd2*Vq3) + b24*(Vd4*Vq2 - Vd2*Vq4) + b12*Vq2 - P2",
+  "b23*(Vd2*Vq3 - Vd3*Vq2) + b34*(Vd4*Vq3 - Vd3*Vq4) + b13*Vq3 - P3",
+  "b24*(Vd2*Vq4 - Vd4*Vq2) + b34*(Vd3*Vq4 - Vd4*Vq3) + b14*Vq4 - P4",
+  "Vd2^2 + Vq2^2 - 1",
+  "Vd3^2 + Vq3^2 - 1",
+  "Vd4^2 + Vq4^2 - 1",
+]
+target_parameters = ["0.0", "-4.649", "-5.472", "-7.504", "10.05", "-13.571", "0.0", "0.0", "0.0"]
+alternative_target_parameters = ["1.612", "-4.649", "-5.472", "-7.504", "10.05", "-13.571", "0.0", "0.0", "0.0"]
+
+[source]
+citation = "D. K. Molzahn, M. Niemerg, D. Mehta, J. D. Hauenstein, 'Investigating the Maximum Number of Real Solutions to the Power Flow Equations: Analysis of Lossless Four-Bus Systems', arXiv:1603.05908 (2016), Section II-B Tables I-II & Section III (pp. 3-5)."
+url = "https://arxiv.org/abs/1603.05908"
+file = "arXiv:1603.05908 Section II-B Table I & Section III"
+
+[solutions]
+generic_nonsingular = 20
+count_source = "Exact complex bound C(2n-2, n-1) = C(6, 3) = 20 for generic 4-bus lossless PV power flow (arXiv:1603.05908 p. 4)."
+target_endpoints = "At target_parameters (b12 = 0): 16 isolated regular real solutions (100% of finite roots real) + 4 nonreal solutions diverging to infinity. At alternative_target_parameters (Table I, b12 = 1.612): 20 finite regular solutions (16 real, 4 nonreal)."
+expected_outcome = "All 16 real regular roots certified distinct + clean at_infinity classification of the 4 diverging nonreal paths."
+
+[parametrization]
+kind = "explicit"
+description = "6 line susceptances b12..b34 and 3 active power injections P2..P4; setting b12 = 0 removes a transmission line and sends 4 paths to infinity."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:1603.05908 Eq. (2) & Table I. Live HC.jl 2.22.4 (generic polyhedral: 40 paths -> 20 nonsing + 20 inf; p0->target(b12=0) in 1.18s: 16/16 real nonsing + 4 inf, 0 failed; p0->alt(b12=1.612): 20/20 nonsing, 16 real, 0 failed). Live Wndr.jl (p0->target(b12=0), 20 paths, 0.665s): 16/16 certified distinct real + 4 at_infinity, 0 failed."

@@ -1,0 +1,54 @@
+name = "kuramoto_laurent_c13_12v"
+tier = "B"
+description = "Ultra-sparse genuine rational Laurent Kuramoto synchronization equations on the 13-oscillator odd cycle C_13 (exact mixed volume 13*C(12,6) = 12,012 with zero balanced-bipartite infinity collisions)."
+tags = [
+  "rational", "laurent", "kuramoto", "sparse", "synchronization",
+  "batch15",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "x9", "x10", "x11", "x12",
+]
+parameters = [
+  "w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8",
+  "w9", "w10", "w11", "w12", "a1", "a2", "a3", "a4",
+  "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12",
+  "a13",
+]
+equations = [
+  "w1 - a1*(x1 - 1/x1) - a2*(x1/x2 - x2/x1)",
+  "w2 - a2*(x2/x1 - x1/x2) - a3*(x2/x3 - x3/x2)",
+  "w3 - a3*(x3/x2 - x2/x3) - a4*(x3/x4 - x4/x3)",
+  "w4 - a4*(x4/x3 - x3/x4) - a5*(x4/x5 - x5/x4)",
+  "w5 - a5*(x5/x4 - x4/x5) - a6*(x5/x6 - x6/x5)",
+  "w6 - a6*(x6/x5 - x5/x6) - a7*(x6/x7 - x7/x6)",
+  "w7 - a7*(x7/x6 - x6/x7) - a8*(x7/x8 - x8/x7)",
+  "w8 - a8*(x8/x7 - x7/x8) - a9*(x8/x9 - x9/x8)",
+  "w9 - a9*(x9/x8 - x8/x9) - a10*(x9/x10 - x10/x9)",
+  "w10 - a10*(x10/x9 - x9/x10) - a11*(x10/x11 - x11/x10)",
+  "w11 - a11*(x11/x10 - x10/x11) - a12*(x11/x12 - x12/x11)",
+  "w12 - a12*(x12/x11 - x11/x12) - a13*(x12 - 1/x12)",
+]
+example_parameters = [
+  "0.3587", "0.2370", "0.4295", "-0.6581", "0.4400", "-0.9285", "0.1917", "1.1275",
+  "-1.1299", "0.0304", "0.7563", "-0.5705", "0.8230", "1.2000", "0.8330", "1.0850",
+  "0.7920", "0.9310", "0.9900", "1.0830", "0.8170", "1.0460", "1.3170", "1.2990",
+  "0.9260",
+]
+
+[source]
+citation = "Tianran Chen, Unmixing the mixed volume computation, Discrete & Computational Geometry 62 (2019), 55-86, arXiv:1703.01684, Sec. 6.1 Eq. (11), Prop. 12 & Cor. 13."
+url = "https://arxiv.org/abs/1703.01684"
+
+[solutions]
+generic_nonsingular = 12012
+count_source = "Exact normalized volume 13*C(12,6) = 12,012 (Prop. 12 & Cor. 13; odd cycle C_13 has zero bipartite infinity drops)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=12012) in HC.jl 2.22.4 (warm t=0.6886s, reg=12012, real=4110, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.2321s, reg=12012, cert=12012/12012, real=4110, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.55e-15). Genuine rational Laurent 12x12 Kuramoto synchronization system on odd cycle C_13 (12,012 roots, 786x cleared Bezout deficit): Wndr.jl is 2.97x faster than HC.jl (0.232s vs 0.689s), certifying ALL 12,012/12,012 roots (4,110 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

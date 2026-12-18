@@ -1,0 +1,59 @@
+name = "adhm_instanton_21"
+category = "high_dim_varieties"
+description = "ADHM quiver F-term matrix equation Qtilde*Q + [phi1, phi2] = 0 for k=2 U(1) instantons on C^2 (4 homogeneous quadrics in C^12): complete intersection of pure dimension 8 decomposing into 3 irreducible components."
+tags = ["medium", "reduced", "high-dim", "physics", "moduli-space", "matrix-commutator", "complete-intersection", "reducible"]
+
+ambient_space = "affine"
+variables = ["q1", "q2", "qt1", "qt2", "p11", "p12", "p21", "p22", "r11", "r12", "r21", "r22"]
+parameters = []
+equations = [
+    "qt1*q1 + (p11*r11 + p12*r21) - (r11*p11 + r12*p21)",
+    "qt1*q2 + (p11*r12 + p12*r22) - (r11*p12 + r12*p22)",
+    "qt2*q1 + (p21*r11 + p22*r21) - (r21*p11 + r22*p21)",
+    "qt2*q2 + (p21*r12 + p22*r22) - (r21*p12 + r22*p22)",
+]
+
+[structure]
+n_vars = 12
+n_eqs = 4
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 8
+min_dim = 8
+degrees_by_dim = { "8" = 16 }
+components_by_dim = { "8" = 3 }
+
+[[components]]
+dim = 8
+degree = 10
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Main irreducible 8-fold of degree 10"
+
+[[components]]
+dim = 8
+degree = 3
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two symmetric irreducible 8-folds of degree 3 (total degree 10 + 3 + 3 = 16 = 2^4)"
+
+[source]
+citation = "J. D. Hauenstein, Y.-H. He, D. Mehta, Numerical Analyses on Moduli Space of Vacua, JHEP 09 (2013) 083, arXiv:1210.6038, Section 4.2"
+url = "https://arxiv.org/abs/1210.6038"
+original_solver = "Bertini"
+section = "Section 4.2, eq. (4.3) for (k=2, N=1)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 6.00
+notes = "Exact match on 3 components: dim 8 [10, 3, 3] (total deg 16 = 2^4)."

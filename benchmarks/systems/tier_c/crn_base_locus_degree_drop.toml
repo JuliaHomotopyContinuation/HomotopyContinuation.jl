@@ -1,0 +1,33 @@
+name = "crn_base_locus_degree_drop"
+tier = "C"
+description = "Chemical reaction network base-locus and degree-drop trap from SagbiHomotopy.jl (arXiv:2506.06264, Betti-Borovik-Kohn-Sattelberger 2025, Examples 3.8 & 4.3, pp. 8-9, 11). Two generic linear combinations of B = {x*(x^2+y^2-2*x), x*(5-4*y), y*(x^2+y^2-2*x), y*(5-4*y)}. Every generic instance has 7 isolated complex solutions: 4 pull-back solutions outside the base locus plus 3 base-locus solutions {(0,0), (1 - 3/4*im, 5/4), (1 + 3/4*im, 5/4)}. Torus-only polyhedral homotopy misses (0,0), while SAGBI homotopy suffers a monomial degree drop from 2 to 1 and misses 5 of 7 roots (3 of 7 even with getBaseLocus = true)."
+tags = ["chemistry", "base-locus", "missed-solutions", "torus-origin-loss", "paper-extracted", "arxiv:2506.06264"]
+variables = ["x", "y"]
+parameters = ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"]
+equations = [
+  "a1*x*(x^2 + y^2 - 2*x) + a2*x*(5 - 4*y) + a3*y*(x^2 + y^2 - 2*x) + a4*y*(5 - 4*y)",
+  "b1*x*(x^2 + y^2 - 2*x) + b2*x*(5 - 4*y) + b3*y*(x^2 + y^2 - 2*x) + b4*y*(5 - 4*y)",
+]
+target_parameters = ["1.0", "-2.0", "3.0", "5.0", "2.0", "1.0", "-1.0", "4.0"]
+
+[source]
+citation = "B. Betti, V. Borovik, K. Kohn, A.-L. Sattelberger, 'The SagbiHomotopy.jl package for solving polynomial systems', arXiv:2506.06264 (2025), Examples 3.8 & 4.3 (pp. 8-9, 11)."
+url = "https://arxiv.org/abs/2506.06264"
+file = "arXiv:2506.06264 Example 3.8 & 4.3 pp. 8-11"
+
+[solutions]
+generic_nonsingular = 7
+count_source = "Example 3.8 (p. 8): 7 solutions total = 4 pull-back solutions + 3 base-locus solutions {(0,0), (1 - 3/4*im, 5/4), (1 + 3/4*im, 5/4)}."
+target_endpoints = "7 isolated solutions (4 parameter-dependent + 3 fixed base-locus roots including (0,0)); torus-only polyhedral homotopy misses (0,0)."
+expected_outcome = "All 7 isolated solutions including (0,0) and (1 +- 0.75im, 1.25)."
+
+[parametrization]
+kind = "explicit"
+description = "8 linear-combination coefficients (a1..a4, b1..b4) on the 4-element CRN generating set B."
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4: generic polyhedral gives 7 nonsingular + 2 at infinity (9 paths); parameter homotopy p0 -> target and direct polyhedral/total-degree all recover 7/7 nonsingular roots (1 real, including origin (0,0) and base-locus points), 0 failed. Wndr.jl (p0 -> target): 7/7 certified distinct regular roots (1 real), 0 failed (0.001s)."
+hc_version = "2.22.4"
+verified_count = 7
+date = "2026-12-09"

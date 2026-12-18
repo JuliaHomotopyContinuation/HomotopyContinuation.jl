@@ -1,0 +1,59 @@
+name = "pomdp_blind_4s3a_lagrange"
+tier = "A"
+description = "22-variable interior Lagrange critical-point system (Eq. 15) for reward optimization of a 4-state, 3-action blind POMDP controller (discount gamma=0.5); exact root count 24 is 56x below Theorem 11's bound 1,344 and 10,922x below Bezout 262,144."
+tags = ["optimization", "reinforcement_learning", "pomdp", "high_dimension"]
+variables = [
+  "eta11", "eta12", "eta13", "eta21", "eta22", "eta23", "eta31", "eta32",
+  "eta33", "eta41", "eta42", "eta43", "lam1", "lam2", "lam3", "lam4",
+  "nu22", "nu23", "nu32", "nu33", "nu42", "nu43",
+]
+parameters = [
+  "r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32",
+  "r33", "r41", "r42", "r43", "mu1", "mu2", "mu3", "mu4",
+]
+equations = [
+  "0.8*eta11 + 0.95*eta12 + 0.9*eta13 - 0.15*eta21 - 0.1*eta22 - 0.05*eta23 - 0.1*eta31 - 0.25*eta32 - 0.05*eta33 - 0.05*eta41 - 0.15*eta42 - 0.2*eta43 - 0.5*mu1",
+  "-0.15*eta11 - 0.25*eta12 - 0.05*eta13 + 0.9*eta21 + 0.85*eta22 + 0.8*eta23 - 0.2*eta31 - 0.05*eta32 - 0.1*eta33 - 0.1*eta41 - 0.2*eta42 - 0.05*eta43 - 0.5*mu2",
+  "-0.1*eta11 - 0.1*eta12 - 0.2*eta13 - 0.2*eta21 - 0.05*eta22 - 0.15*eta23 + 0.95*eta31 + 0.9*eta32 + 0.75*eta33 - 0.15*eta41 - 0.1*eta42 - 0.1*eta43 - 0.5*mu3",
+  "-0.05*eta11 - 0.1*eta12 - 0.15*eta13 - 0.05*eta21 - 0.2*eta22 - 0.1*eta23 - 0.15*eta31 - 0.1*eta32 - 0.1*eta33 + 0.8*eta41 + 0.95*eta42 + 0.85*eta43 - 0.5*mu4",
+  "eta22*(eta11 + eta12 + eta13) - eta12*(eta21 + eta22 + eta23)",
+  "eta23*(eta11 + eta12 + eta13) - eta13*(eta21 + eta22 + eta23)",
+  "eta32*(eta11 + eta12 + eta13) - eta12*(eta31 + eta32 + eta33)",
+  "eta33*(eta11 + eta12 + eta13) - eta13*(eta31 + eta32 + eta33)",
+  "eta42*(eta11 + eta12 + eta13) - eta12*(eta41 + eta42 + eta43)",
+  "eta43*(eta11 + eta12 + eta13) - eta13*(eta41 + eta42 + eta43)",
+  "r11 + 0.8*lam1 - 0.15*lam2 - 0.1*lam3 - 0.05*lam4 + nu22*eta22 + nu23*eta23 + nu32*eta32 + nu33*eta33 + nu42*eta42 + nu43*eta43",
+  "r12 + 0.95*lam1 - 0.25*lam2 - 0.1*lam3 - 0.1*lam4 - nu22*(eta21 + eta23) + nu23*eta23 - nu32*(eta31 + eta33) + nu33*eta33 - nu42*(eta41 + eta43) + nu43*eta43",
+  "r13 + 0.9*lam1 - 0.05*lam2 - 0.2*lam3 - 0.15*lam4 + nu22*eta22 - nu23*(eta21 + eta22) + nu32*eta32 - nu33*(eta31 + eta32) + nu42*eta42 - nu43*(eta41 + eta42)",
+  "r21 - 0.15*lam1 + 0.9*lam2 - 0.2*lam3 - 0.05*lam4 - nu22*eta12 - nu23*eta13",
+  "r22 - 0.1*lam1 + 0.85*lam2 - 0.05*lam3 - 0.2*lam4 + nu22*(eta11 + eta13) - nu23*eta13",
+  "r23 - 0.05*lam1 + 0.8*lam2 - 0.15*lam3 - 0.1*lam4 - nu22*eta12 + nu23*(eta11 + eta12)",
+  "r31 - 0.1*lam1 - 0.2*lam2 + 0.95*lam3 - 0.15*lam4 - nu32*eta12 - nu33*eta13",
+  "r32 - 0.25*lam1 - 0.05*lam2 + 0.9*lam3 - 0.1*lam4 + nu32*(eta11 + eta13) - nu33*eta13",
+  "r33 - 0.05*lam1 - 0.1*lam2 + 0.75*lam3 - 0.1*lam4 - nu32*eta12 + nu33*(eta11 + eta12)",
+  "r41 - 0.05*lam1 - 0.1*lam2 - 0.15*lam3 + 0.8*lam4 - nu42*eta12 - nu43*eta13",
+  "r42 - 0.15*lam1 - 0.2*lam2 - 0.1*lam3 + 0.95*lam4 + nu42*(eta11 + eta13) - nu43*eta13",
+  "r43 - 0.2*lam1 - 0.05*lam2 - 0.1*lam3 + 0.85*lam4 - nu42*eta12 + nu43*(eta11 + eta12)",
+]
+example_parameters = [
+  "-1.34", "-0.76", "-1.81", "1.54", "0.04", "1.79",
+  "-2.08", "-0.81", "-2.73", "0.73", "0.29", "1.78",
+  "0.25", "0.3", "0.2", "0.25",
+]
+
+[source]
+citation = "M. Dressler, M. Garrote-Lopez, G. Montufar, J. Muller, K. Rose, Algebraic Optimization of Sequential Decision Problems, arXiv:2211.09439 (2023), Sec. 5.1 Eq. (15) & Table 2."
+url = "https://arxiv.org/abs/2211.09439"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact interior critical point count = 24 (Table 2: 45 total - 3 vertices - 3*6 edge critical points)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.010s: reg=24, cert=24, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.008s, 0.81x HC: reg=24, cert=24/24 [dist=24, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 22-variable blind 4-state 3-action POMDP Lagrange system: Wndr.jl is 1.24x faster than HC.jl (0.008s vs 0.010s), certifying all 24/24 roots (8 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

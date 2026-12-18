@@ -1,0 +1,451 @@
+import LinearAlgebra
+
+# Formatting dimensions calls print and IOBuffer even when the target traps
+# on throw. Keep the checks and the exception type in both builds.
+@noinline function _la_dimension_error(parts::Vararg{Any,N}) where {N}
+    msg = WASM_BUILD ? "incompatible dimensions" : string(parts...)
+    throw(DimensionMismatch(msg))
+end
+
+# Shared fallback helper for structured LU solvers (`SchurLU`, `BlockSchurLU`).
+@noinline function dense_retry!(F, A)
+    F.fallback[] = true
+    factorize!(F.dense, A)
+    F
+end
+
+# Small-matrix / BLAS matrix multiply `C = A * B` (zero-allocation for small sizes).
+function _small_or_blas_mul!(C::Matrix{ComplexF64}, A::Matrix{ComplexF64}, B::Matrix{ComplexF64})
+    m, k = size(A)
+    n = size(B, 2)
+    if USE_LAPACK && m * k * n > 512
+        return LinearAlgebra.mul!(C, A, B)
+    end
+    @inbounds for j = 1:n
+        for i = 1:m
+            C[i, j] = zero(ComplexF64)
+        end
+        for p = 1:k
+            bpj = B[p, j]
+            for i = 1:m
+                C[i, j] += A[i, p] * bpj
+            end
+        end
+    end
+    C
+end
+
+# Static tagged-union dispatch builder shared by `SolverLU`, `BatchSolverLU`, `SlotSolverLU`.
+function _tagged_branch_body(obj::Symbol, call::Expr, branches)
+    ex = nothing
+    for i = length(branches):-1:1
+        tag, fld, T = branches[i]
+        val = :($obj.$fld::$T)
+        c = Expr(call.head, (a === :_ ? val : a for a in call.args)...)
+        ex = ex === nothing ? c : :($obj.tag == $tag ? $c : $ex)
+    end
+    ex
+end
+
+const UNROLLED_LU_MAX = 4
+const UNROLLED_SOLVE_MAX = 6
+
+"""
+    SplitLU(n)
+
+Workspace for the LU factorization with partial pivoting of a complex `n × n` matrix.
+Real and imaginary parts are stored as separate `Float64` matrices so inner loops vectorize
+over rows. Small sizes use fully unrolled kernels (`n ≤ $(UNROLLED_LU_MAX)` for factorization,
+`n ≤ $(UNROLLED_SOLVE_MAX)` for solves); larger sizes use rank-2 / loop kernels.
+"""
+struct SplitLU
+    re::Matrix{Float64}
+    im::Matrix{Float64}
+    ipiv::Vector{Int}
+    xre::Vector{Float64}
+    xim::Vector{Float64}
+    nonsingular::Base.RefValue{Bool}
+end
+SplitLU(n::Integer) = SplitLU(
+    zeros(n, n), zeros(n, n), zeros(Int, n), zeros(n), zeros(n), Ref(false))
+
+Base.size(F::SplitLU) = size(F.re)
+LinearAlgebra.issuccess(F::SplitLU) = F.nonsingular[]
+
+function _unpack_split!(F::SplitLU, A::AbstractMatrix{<:Complex})
+    n = size(F.re, 1)
+    R, I = F.re, F.im
+    @inbounds for j = 1:n, i = 1:n
+        a = A[i, j]
+        R[i, j] = real(a)
+        I[i, j] = imag(a)
+    end
+    F
+end
+
+_factorize_loop!(F::SplitLU, A::AbstractMatrix{<:Complex}) =
+    _factorize_loop_inplace!(_unpack_split!(F, A))
+_factorize_rank2!(F::SplitLU, A::AbstractMatrix{<:Complex}) =
+    _factorize_rank2_inplace!(_unpack_split!(F, A))
+
+"""
+    factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
+
+Compute the LU factorization of `A` with partial pivoting (pivot = largest `abs2`) into `F`.
+A zero pivot column is skipped and recorded: `issuccess(F)` is then `false`.
+"""
+function factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
+    n = size(F.re, 1)
+    size(A) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")
+    n == 0 && (F.nonsingular[] = true; return F)
+    _unpack_split!(F, A)
+    _factorize_split_in_place!(F)
+end
+
+# Factorize the matrix already stored in `F.re`, `F.im` without copying from a Complex matrix.
+function _factorize_split_in_place!(F::SplitLU)
+    n = size(F.re, 1)
+    n == 0 && (F.nonsingular[] = true; return F)
+    if n ≤ UNROLLED_LU_MAX
+        n == 1 && return _factorize_unrolled_inplace!(F, Val(1))
+        n == 2 && return _factorize_unrolled_inplace!(F, Val(2))
+        n == 3 && return _factorize_unrolled_inplace!(F, Val(3))
+        return _factorize_unrolled_inplace!(F, Val(4))
+    end
+    n ≥ RANK2_LU_MIN ? _factorize_rank2_inplace!(F) : _factorize_loop_inplace!(F)
+end
+
+const RANK2_LU_MIN = 8
+
+# Cold-path overflow/underflow-safe pivot search & multiplier scaling for column k.
+@noinline function _pivot_column_safe!(R, I, ipiv, k, n)
+    @inbounds begin
+        kp = k
+        mmax = max(abs(R[k, k]), abs(I[k, k]))
+        for i = k+1:n
+            m = max(abs(R[i, k]), abs(I[i, k]))
+            if m > mmax
+                kp = i
+                mmax = m
+            end
+        end
+        ipiv[k] = kp
+        (mmax == 0.0 || !isfinite(mmax)) && return false
+        if kp != k
+            for j = 1:n
+                R[k, j], R[kp, j] = R[kp, j], R[k, j]
+                I[k, j], I[kp, j] = I[kp, j], I[k, j]
+            end
+        end
+        sh = -exponent(mmax)
+        pr = ldexp(R[k, k], sh)
+        pi = ldexp(I[k, k], sh)
+        d = pr * pr + pi * pi
+        ir, ii = pr / d, -pi / d
+        for i = k+1:n
+            r = ldexp(R[i, k], sh)
+            m = ldexp(I[i, k], sh)
+            R[i, k] = r * ir - m * ii
+            I[i, k] = r * ii + m * ir
+        end
+    end
+    true
+end
+
+@inline function _pivot_column!(R, I, ipiv, k, n)
+    @inbounds begin
+        kp = k
+        amax = R[k, k]^2 + I[k, k]^2
+        for i = k+1:n
+            a = R[i, k]^2 + I[i, k]^2
+            kp, amax = ifelse(a > amax, (i, a), (kp, amax))
+        end
+        if 1e-290 < amax < 1e290
+            ipiv[k] = kp
+            if kp != k
+                for j = 1:n
+                    R[k, j], R[kp, j] = R[kp, j], R[k, j]
+                    I[k, j], I[kp, j] = I[kp, j], I[k, j]
+                end
+            end
+            ir, ii = R[k, k] / amax, -I[k, k] / amax
+            @simd ivdep for i = k+1:n
+                r, m = R[i, k], I[i, k]
+                R[i, k] = r * ir - m * ii
+                I[i, k] = r * ii + m * ir
+            end
+            return true
+        end
+        return _pivot_column_safe!(R, I, ipiv, k, n)
+    end
+end
+
+# Rank-1 update of column j (rows k+1:n) by pivot column k
+@inline function _update_column!(R, I, j, k, n)
+    @inbounds begin
+        br, bi = R[k, j], I[k, j]
+        @simd ivdep for i = k+1:n
+            lr, li = R[i, k], I[i, k]
+            R[i, j] = muladd(-lr, br, muladd(li, bi, R[i, j]))
+            I[i, j] = muladd(-lr, bi, muladd(-li, br, I[i, j]))
+        end
+    end
+end
+
+function _factorize_rank2_inplace!(F::SplitLU)
+    R, I, ipiv = F.re, F.im, F.ipiv
+    n = size(R, 1)
+    nonsingular = true
+    @inbounds begin
+        k = 1
+        while k ≤ n
+            ok₁ = _pivot_column!(R, I, ipiv, k, n)
+            nonsingular &= ok₁
+            k == n && break
+            ok₁ && _update_column!(R, I, k + 1, k, n)
+            ok₂ = _pivot_column!(R, I, ipiv, k + 1, n)
+            nonsingular &= ok₂
+            if ok₁ && ok₂
+                lr, li = R[k+1, k], I[k+1, k]
+                for j = k+2:n
+                    br, bi = R[k, j], I[k, j]
+                    R[k+1, j] = muladd(-lr, br, muladd(li, bi, R[k+1, j]))
+                    I[k+1, j] = muladd(-lr, bi, muladd(-li, br, I[k+1, j]))
+                end
+                for j = k+2:n
+                    br, bi, cr, ci = R[k, j], I[k, j], R[k+1, j], I[k+1, j]
+                    @simd ivdep for i = k+2:n
+                        lr, li = R[i, k], I[i, k]
+                        mr, mi = R[i, k+1], I[i, k+1]
+                        sr = muladd(-lr, br, muladd(li, bi, R[i, j]))
+                        si = muladd(-lr, bi, muladd(-li, br, I[i, j]))
+                        R[i, j] = muladd(-mr, cr, muladd(mi, ci, sr))
+                        I[i, j] = muladd(-mr, ci, muladd(-mi, cr, si))
+                    end
+                end
+            else
+                for j = k+2:n
+                    ok₁ && _update_column!(R, I, j, k, n)
+                end
+                for j = k+2:n
+                    ok₂ && _update_column!(R, I, j, k + 1, n)
+                end
+            end
+            k += 2
+        end
+    end
+    F.nonsingular[] = nonsingular
+    F
+end
+
+@noinline function _factorize_loop_inplace!(F::SplitLU, k0::Int = 1)
+    R, I, ipiv = F.re, F.im, F.ipiv
+    n = size(R, 1)
+    nonsingular = true
+    @inbounds for k = k0:n
+        ok = _pivot_column!(R, I, ipiv, k, n)
+        nonsingular &= ok
+        ok || continue
+        for j = k+1:n
+            _update_column!(R, I, j, k, n)
+        end
+    end
+    F.nonsingular[] = nonsingular
+    F
+end
+
+"""
+    ldiv!(x, F::SplitLU, b)
+
+Solve `A x = b` with the factorization `F` of `A`. `x` and `b` may be the same vector.
+"""
+function LinearAlgebra.ldiv!(
+    x::AbstractVector{<:Complex},
+    F::SplitLU,
+    b::AbstractVector,
+)
+    n = size(F.re, 1)
+    length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
+    n == 0 && return x
+    xr, xi = F.xre, F.xim
+    @inbounds for i = 1:n
+        xr[i] = real(b[i])
+        xi[i] = imag(b[i])
+    end
+    _ldiv_split_in_place!(F)
+    @inbounds for i = 1:n
+        x[i] = complex(xr[i], xi[i])
+    end
+    x
+end
+
+# Solve A x = b in-place on `F.xre`, `F.xim` (RHS in, solution out).
+function _ldiv_split_in_place!(F::SplitLU)
+    n = size(F.re, 1)
+    n == 0 && return F
+    if n ≤ UNROLLED_SOLVE_MAX
+        n == 1 && return _ldiv_unrolled_inplace!(F, Val(1))
+        n == 2 && return _ldiv_unrolled_inplace!(F, Val(2))
+        n == 3 && return _ldiv_unrolled_inplace!(F, Val(3))
+        n == 4 && return _ldiv_unrolled_inplace!(F, Val(4))
+        n == 5 && return _ldiv_unrolled_inplace!(F, Val(5))
+        return _ldiv_unrolled_inplace!(F, Val(6))
+    end
+    _ldiv_loop_inplace!(F)
+end
+
+@noinline function _cdiv_safe(br::Float64, bi::Float64, ar::Float64, ai::Float64)
+    z = ComplexF64(br, bi) / ComplexF64(ar, ai)
+    real(z), imag(z)
+end
+
+@inline function _cdiv(br, bi, ar, ai)
+    d = ar^2 + ai^2
+    bd = br^2 + bi^2
+    if (1e-290 < d < 1e290) & ((1e-290 < bd < 1e290) | ((br == 0.0) & (bi == 0.0)))
+        return (br * ar + bi * ai) / d, (bi * ar - br * ai) / d
+    end
+    _cdiv_safe(Float64(br), Float64(bi), Float64(ar), Float64(ai))
+end
+
+function _ldiv_loop_inplace!(F::SplitLU)
+    R, I, ipiv, xr, xi = F.re, F.im, F.ipiv, F.xre, F.xim
+    n = size(R, 1)
+    @inbounds begin
+        for i = 1:n
+            p = ipiv[i]
+            if p != i
+                xr[i], xr[p] = xr[p], xr[i]
+                xi[i], xi[p] = xi[p], xi[i]
+            end
+        end
+        j = 1
+        while j < n
+            br, bi = xr[j], xi[j]
+            lr, li = R[j+1, j], I[j+1, j]
+            cr = muladd(-lr, br, muladd(li, bi, xr[j+1]))
+            ci = muladd(-lr, bi, muladd(-li, br, xi[j+1]))
+            xr[j+1], xi[j+1] = cr, ci
+            @simd ivdep for i = j+2:n
+                lr, li = R[i, j], I[i, j]
+                mr, mi = R[i, j+1], I[i, j+1]
+                sr = muladd(-lr, br, muladd(li, bi, xr[i]))
+                si = muladd(-lr, bi, muladd(-li, br, xi[i]))
+                xr[i] = muladd(-mr, cr, muladd(mi, ci, sr))
+                xi[i] = muladd(-mr, ci, muladd(-mi, cr, si))
+            end
+            j += 2
+        end
+        j = n
+        while j ≥ 1
+            yr, yi = _cdiv(xr[j], xi[j], R[j, j], I[j, j])
+            xr[j], xi[j] = yr, yi
+            j == 1 && break
+            ur, ui = R[j-1, j], I[j-1, j]
+            zr, zi = _cdiv(muladd(-ur, yr, muladd(ui, yi, xr[j-1])),
+                muladd(-ur, yi, muladd(-ui, yr, xi[j-1])), R[j-1, j-1], I[j-1, j-1])
+            xr[j-1], xi[j-1] = zr, zi
+            @simd ivdep for i = 1:j-2
+                ur, ui = R[i, j], I[i, j]
+                vr, vi = R[i, j-1], I[i, j-1]
+                sr = muladd(-ur, yr, muladd(ui, yi, xr[i]))
+                si = muladd(-ur, yi, muladd(-ui, yr, xi[i]))
+                xr[i] = muladd(-vr, zr, muladd(vi, zi, sr))
+                xi[i] = muladd(-vr, zi, muladd(-vi, zr, si))
+            end
+            j -= 2
+        end
+    end
+    F
+end
+
+# Static unrolled in-place kernels for small n (branch-free pivot selection/swaps).
+function _factorize_unrolled_expr(N::Int)
+    r(i, j) = Symbol(:r_, i, :_, j)
+    m(i, j) = Symbol(:m_, i, :_, j)
+    body = Expr[:($(r(i, j)) = R[$i, $j]; $(m(i, j)) = I[$i, $j]) for j = 1:N for i = 1:N]
+    store_all = Expr[:(R[$i, $j] = $(r(i, j)); I[$i, $j] = $(m(i, j))) for j = 1:N for i = 1:N]
+    for k = 1:N
+        push!(body, :(kp = $k; amax = $(r(k, k))^2 + $(m(k, k))^2))
+        for i = k+1:N
+            push!(body, quote
+                a = $(r(i, k))^2 + $(m(i, k))^2
+                kp = ifelse(a > amax, $i, kp)
+                amax = ifelse(a > amax, a, amax)
+            end)
+        end
+        push!(body, quote
+            if !(1e-290 < amax < 1e290)
+                $(store_all...)
+                return _factorize_loop_inplace!(F, $k)
+            end
+        end)
+        push!(body, :(ipiv[$k] = kp))
+        for i = k+1:N, j = 1:N
+            push!(body, quote
+                s = kp == $i
+                $(r(k, j)), $(r(i, j)) = ifelse(s, $(r(i, j)), $(r(k, j))), ifelse(s, $(r(k, j)), $(r(i, j)))
+                $(m(k, j)), $(m(i, j)) = ifelse(s, $(m(i, j)), $(m(k, j))), ifelse(s, $(m(k, j)), $(m(i, j)))
+            end)
+        end
+        push!(body, :(ir = $(r(k, k)) / amax; ii = -$(m(k, k)) / amax))
+        for i = k+1:N
+            push!(body, :(($(r(i, k)), $(m(i, k))) =
+                ($(r(i, k)) * ir - $(m(i, k)) * ii, $(r(i, k)) * ii + $(m(i, k)) * ir)))
+        end
+        for j = k+1:N, i = k+1:N
+            push!(body, :(($(r(i, j)), $(m(i, j))) = (
+                muladd(-$(r(i, k)), $(r(k, j)), muladd($(m(i, k)), $(m(k, j)), $(r(i, j)))),
+                muladd(-$(r(i, k)), $(m(k, j)), muladd(-$(m(i, k)), $(r(k, j)), $(m(i, j)))),
+            )))
+        end
+    end
+    append!(body, store_all)
+    quote
+        R, I, ipiv = F.re, F.im, F.ipiv
+        @inbounds begin; $(body...); end
+        F.nonsingular[] = true
+        F
+    end
+end
+
+function _ldiv_unrolled_expr(N::Int)
+    xr(i) = Symbol(:xr_, i)
+    xi(i) = Symbol(:xi_, i)
+    axpy(i, j) = :(($(xr(i)), $(xi(i))) = (
+        muladd(-R[$i, $j], $(xr(j)), muladd(I[$i, $j], $(xi(j)), $(xr(i)))),
+        muladd(-R[$i, $j], $(xi(j)), muladd(-I[$i, $j], $(xr(j)), $(xi(i)))),
+    ))
+    body = Expr[:($(xr(i)) = xre[$i]; $(xi(i)) = xim[$i]) for i = 1:N]
+    for k = 1:N, i = k+1:N
+        push!(body, quote
+            s = ipiv[$k] == $i
+            $(xr(k)), $(xr(i)) = ifelse(s, $(xr(i)), $(xr(k))), ifelse(s, $(xr(k)), $(xr(i)))
+            $(xi(k)), $(xi(i)) = ifelse(s, $(xi(i)), $(xi(k))), ifelse(s, $(xi(k)), $(xi(i)))
+        end)
+    end
+    for j = 1:N, i = j+1:N
+        push!(body, axpy(i, j))
+    end
+    for j = N:-1:1
+        push!(body, :(($(xr(j)), $(xi(j))) = _cdiv($(xr(j)), $(xi(j)), R[$j, $j], I[$j, $j])))
+        for i = 1:j-1
+            push!(body, axpy(i, j))
+        end
+    end
+    for i = 1:N
+        push!(body, :(xre[$i] = $(xr(i)); xim[$i] = $(xi(i))))
+    end
+    quote
+        R, I, ipiv, xre, xim = F.re, F.im, F.ipiv, F.xre, F.xim
+        @inbounds begin; $(body...); end
+        F
+    end
+end
+
+for N = 1:UNROLLED_LU_MAX
+    @eval @noinline _factorize_unrolled_inplace!(F::SplitLU, ::Val{$N}) = $(_factorize_unrolled_expr(N))
+end
+for N = 1:UNROLLED_SOLVE_MAX
+    @eval @noinline _ldiv_unrolled_inplace!(F::SplitLU, ::Val{$N}) = $(_ldiv_unrolled_expr(N))
+end

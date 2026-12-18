@@ -1,0 +1,47 @@
+name = "cobian_decomposable_quartic_curve"
+category = "surfaces_curves"
+description = "Expanded quartic plane curve in C^2 factoring into two irreducible conics (3*x1^2 + 2*x1*x2 - 5)*(x2^2 - 4*x1 + 6) = 0 (dim 1, degs 2 + 2)."
+tags = ["easy", "reduced", "curve", "reducible", "hypersurface", "factorization"]
+
+ambient_space = "affine"
+variables = ["x1", "x2"]
+parameters = []
+equations = [
+    "-30 + 20*x1 + 18*x1^2 - 12*x1^3 + 12*x1*x2 - 8*x1^2*x2 - 5*x2^2 + 3*x1^2*x2^2 + 2*x1*x2^3",
+]
+
+[structure]
+n_vars = 2
+n_eqs = 1
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 4 }
+components_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two irreducible conics 3*x1^2 + 2*x1*x2 - 5 = 0 and x2^2 - 4*x1 + 6 = 0"
+
+[source]
+citation = "E. R. Cobian, J. D. Hauenstein, C. W. Wampler, Robust Numerical Algebraic Geometry, arXiv:2403.18749 (2024), Section 6.2"
+url = "https://arxiv.org/abs/2403.18749"
+original_solver = "Bertini"
+section = "Section 6.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 1.63
+notes = "Exact match: dim 1 [2, 2]."

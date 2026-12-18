@@ -1,0 +1,68 @@
+name = "hilbert_scheme_y5_p14"
+category = "high_dim_varieties"
+description = "Explicit 21-quadric prime ideal I_5 in P^14 defining the PGL_3-orbit closure Y_5 whose affine cone is the non-planar punctual Hilbert scheme Hilb^4_0(A^3)_{np}: heavily overdetermined, irreducible, aCM, projective dimension 5, degree 56."
+tags = ["reduced", "high-dim", "projective", "overdetermined", "hilbert-scheme", "quadratic", "homogeneous"]
+
+ambient_space = "projective"
+variables = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
+parameters = []
+equations = [
+    "a*j - b*g + c*f",
+    "a*k - b*h + d*f",
+    "a*l - b*i + e*f",
+    "a*m - c*h + d*g",
+    "a*n - c*i + e*g",
+    "a*o - d*i + e*h",
+    "b*m - c*k + d*j",
+    "b*n - c*l + e*j",
+    "b*o - d*l + e*k",
+    "c*o - d*n + e*m",
+    "f*m - g*k + h*j",
+    "f*n - g*l + i*j",
+    "f*o - h*l + i*k",
+    "g*o - h*n + i*m",
+    "j*o - k*n + l*m",
+    "2*d*o - e*n - 2*f*o - 2*h*l + i*i - 2*j*l + 3*k*k",
+    "2*a*i - 2*a*k - 2*b*h + 2*b*j - c*e + d*d + 3*f*f",
+    "c*n - 2*d*m - 2*f*m - 2*g*i - 2*g*k + 3*h*h + j*j",
+    "a*n - 2*b*m - c*k + d*h + d*j - e*g + f*h - f*j",
+    "2*a*o - b*n - c*l + d*i + d*k - e*h + f*i - f*k",
+    "c*o - e*m - f*n - 2*g*l + h*i + h*k - i*j + j*k",
+]
+
+[structure]
+n_vars = 15
+n_eqs = 21
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 5
+min_dim = 5
+degree_convention = "projective"
+degrees_by_dim = { "5" = 56 }
+components_by_dim = { "5" = 1 }
+
+[[components]]
+dim = 5
+degree = 56
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible aCM 5-fold Y_5 in P^14 of degree 56 (singular along Hilb^2(P^2))"
+
+[source]
+citation = "J. D. Hauenstein, L. Manivel, B. Szendroi, On the Equations Defining Some Hilbert Schemes, Exp. Math. (2021), arXiv:2103.16363, Proposition 1.2 & Appendix"
+url = "https://arxiv.org/abs/2103.16363"
+original_solver = "Bertini/Macaulay2"
+section = "Proposition 1.2 & Appendix"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 48.97
+notes = "Exact match on 21 overdetermined quadrics in P^14: proj dim 5 [56]."

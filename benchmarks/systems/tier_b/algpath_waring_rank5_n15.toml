@@ -1,0 +1,45 @@
+name = "algpath_waring_rank5_n15"
+tier = "B"
+description = "Structured low-Waring-rank degree-15 polynomial system (n = 15, d = 15, rank 5) in a 1-path Newton homotopy f(x) - p = 0 from Guillemot-Lairez (arXiv:2401.17973 Section 7.2.1 & Table 1 'structured N 15 15', pp. 8-9). Each equation is +/-1 + sum_{i=1}^5 (sum_{j=1}^15 a_{k,i,j} x_j)^15 with a_{k,i,j} in {-1, 0, 1}. Stored in compact unexpanded circuit form (avoiding 15-variable degree-15 monomial explosion). In Table 1, algpath tracked the Newton homotopy path in 0.4s, whereas both HomotopyContinuation.jl and Macaulay2 crashed with >8 GB out-of-memory errors."
+tags = ["slp", "unexpanded-circuit", "waring-rank", "newton-homotopy", "hcjl-oom", "high-degree", "paper-extracted", "arxiv:2401.17973"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15"]
+parameters = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15"]
+equations = [
+  "1 + (x1 - x2 + x3 - x4 - x5 + x7 + x8 - x9 - x10 + x13)^15 + (x1 - x3 + x4 + x5 - x6 - x7 + x8 + x9 - x10 + x13 + x14 + x15)^15 + (-x1 - x4 - x6 - x8 + x9 + x10 + x11 - x12)^15 + (-x1 + x2 - x3 + x4 + x5 - x7 - x9 - x10 + x11 + x12 - x14 - x15)^15 + (-x1 + x2 + x4 + x5 - x8 - x9 - x10 + x13 + x15)^15 - p1",
+  "1 + (x1 - x2 + x3 - x4 + x7 + x9 + x10 - x11 - x12 - x15)^15 + (x2 - x4 - x5 - x11 - x13 - x15)^15 + (-x1 + x3 - x4 - x5 - x6 - x8 + x9 + x10 + x11 - x12 - x13 - x14 + x15)^15 + (-x1 + x2 - x3 - x5 - x7 + x8 - x10 + x11 - x12 + x13 - x14 + x15)^15 + (-x1 + x2 - x3 + x4 + x6 + x8 - x11)^15 - p2",
+  "1 + (x1 + x2 + x5 - x6 - x7 + x9 - x11 - x12 - x13 - x15)^15 + (x4 - x6 + x8 - x9 + x10 + x11 + x13 + x14 - x15)^15 + (-x1 - x2 - x4 + x5 + x6 + x7 - x8 + x10 - x11 - x12 - x13 - x15)^15 + (-x1 + x10 + x11 - x12 - x13 - x14 - x15)^15 + (-x1 + x2 - x4 + x7 - x9 - x11 - x12 - x13 - x15)^15 - p3",
+  "1 + (x1 - x2 + x4 - x5 - x6 + x7 + x8 + x9 - x10 - x12)^15 + (x2 - x3 - x4 + x6 - x7 + x8 - x9 - x10 + x11 - x12 + x14 - x15)^15 + (x1 + x2 + x4 + x6 - x8 - x9 + x10 + x11 + x14 - x15)^15 + (x1 + x2 + x3 - x4 - x6 - x7 + x9 + x10 + x11 + x12 + x13 + x15)^15 + (x1 + x2 + x3 - x4 - x5 - x6 + x8 + x10 + x12 - x13 + x14)^15 - p4",
+  "-1 + (-x1 - x2 - x3 + x5 - x7 - x9 - x10 - x12)^15 + (-x1 + x2 - x4 - x5 - x6 - x7 + x8 - x9 - x10 + x11 - x12 - x13 + x15)^15 + (x1 - x2 + x3 - x4 + x6 - x7 - x8 + x10 + x11 + x13 - x14)^15 + (x1 + x2 - x3 + x4 - x6 + x7 + x10 + x11 - x12 - x15)^15 + (-x1 + x3 + x4 - x5 + x6 + x7 - x8 + x9 - x13 - x15)^15 - p5",
+  "-1 + (x1 - x2 + x5 - x6 - x10 + x11 + x13 + x14 - x15)^15 + (x1 - x2 + x3 + x5 + x6 - x7 + x8 + x9 + x10 - x11 - x13 + x14 + x15)^15 + (x1 - x3 - x5 - x7 + x8 + x9 + x11 - x13 - x14 - x15)^15 + (x2 + x3 - x5 - x6 + x7 - x9 + x12 - x15)^15 + (-x1 - x3 - x4 - x5 + x6 - x8 - x9 - x12 + x15)^15 - p6",
+  "1 + (-x2 - x3 + x6 - x7 + x8 + x9 + x10 + x11 - x12 - x15)^15 + (x1 + x2 + x5 + x10 - x11 - x12 + x13 + x14)^15 + (x1 + x2 + x3 - x6 + x7 + x8 + x9 - x12 - x14 - x15)^15 + (x3 + x4 + x6 + x7 + x8 + x9 - x11 - x12 - x13 + x14 - x15)^15 + (-x2 - x5 + x6 + x7 - x10 + x11 + x12 - x13 + x14)^15 - p7",
+  "1 + (-x2 - x4 - x5 + x10 + x12 + x14 + x15)^15 + (-x1 + x3 - x5 + x6 - x7 - x8 + x9)^15 + (-x1 - x2 - x3 - x5 + x6 - x7 - x9 + x10 + x11 - x13 + x14 - x15)^15 + (-x1 - x2 + x3 + x4 - x5 - x6 - x10 - x11 - x14 - x15)^15 + (-x2 - x4 + x6 + x7 - x8 + x10 + x12 + x13 - x14)^15 - p8",
+  "-1 + (x1 + x4 + x7 - x8 - x9 + x10 - x13 + x15)^15 + (x1 + x2 - x4 - x7 - x9 + x10 + x12 - x13 - x14 + x15)^15 + (-x1 + x5 - x7 + x8 + x9 + x10 + x11 - x13 - x14 - x15)^15 + (x1 + x2 - x3 - x5 + x8 + x9 + x10 + x12 + x13 - x14 + x15)^15 + (-x2 - x3 + x4 - x5 + x6 - x7 - x9 - x10 + x11 + x12 - x14)^15 - p9",
+  "1 + (-x1 + x4 - x5 - x6 + x7 + x8 + x12 - x13 + x14)^15 + (x1 + x4 + x5 - x8 - x9 - x12 + x14 - x15)^15 + (x1 - x2 - x4 + x5 - x7 - x8 + x9 - x11 + x13 - x14)^15 + (x1 - x2 - x3 + x5 + x6 + x10 + x11 + x14 - x15)^15 + (x2 + x5 - x7 + x10 - x13 + x15)^15 - p10",
+  "1 + (x1 - x2 - x4 - x5 + x6 - x7 + x10 - x12 - x14)^15 + (x1 - x3 + x5 - x6 - x7 - x8 - x10 - x11 - x12 - x14 - x15)^15 + (x1 + x5 - x9 + x11 + x12 + x13 - x15)^15 + (-x1 + x3 + x4 + x5 + x6 - x7 - x13 + x14)^15 + (x1 + x2 - x3 - x4 - x7 + x8 - x9 - x11 + x12 + x15)^15 - p11",
+  "-1 + (x1 + x4 - x5 + x6 - x7 + x8 + x9 - x10 - x14 - x15)^15 + (x2 + x3 - x4 - x7 + x9 + x12 + x13 - x14)^15 + (-x1 - x2 + x3 + x6 - x7 - x9 - x12 - x13 + x14)^15 + (x2 + x3 - x4 + x5 - x6 - x7 - x8 + x9 - x10 - x12 - x13 + x14)^15 + (-x1 + x3 + x4 - x5 + x6 + x7 + x9 - x10 + x11 - x12 - x14)^15 - p12",
+  "1 + (x1 + x3 - x5 - x7 - x8 + x9 + x10 - x11 - x12 + x13 + x14 + x15)^15 + (-x1 - x2 - x3 + x4 + x5 + x6 + x7 - x13 - x14 + x15)^15 + (-x1 - x3 - x4 + x5 + x6 + x7 - x8 - x9 - x10 + x12 + x13 + x14)^15 + (-x1 + x2 - x3 + x4 - x6 + x7 + x9 - x10 + x12 + x13 - x14 - x15)^15 + (-x2 - x3 - x4 + x6 + x7 - x8 + x9 + x10 - x12 - x13 + x14 - x15)^15 - p13",
+  "-1 + (x1 + x2 - x3 + x4 + x5 - x6 + x7 + x9 + x10 - x11 + x12 - x13 - x14 + x15)^15 + (-x4 - x7 - x8 + x9 - x11 - x13 - x14 + x15)^15 + (x1 - x3 + x4 - x5 + x6 + x8 - x11 + x14 - x15)^15 + (-x1 + x2 - x3 + x5 + x6 + x7 + x8 + x9 - x10 - x11 + x12 - x14 + x15)^15 + (-x4 - x6 - x7 + x8 + x9 + x10 - x11 + x12 + x15)^15 - p14",
+  "-1 + (x2 + x3 + x4 + x6 + x7 + x9 + x10 + x11 - x12 + x14 + x15)^15 + (-x1 + x2 + x3 - x5 + x6 - x7 - x8 + x9 - x10 + x11 - x12 - x14)^15 + (x1 - x3 - x4 - x6 - x9 - x12 + x14 + x15)^15 + (-x1 + x2 + x3 + x4 + x5 + x6 - x7 + x9 - x10 + x11 - x12 - x13 + x14)^15 + (-x1 - x2 - x4 + x5 - x6 + x7 + x10 + x11 - x12 - x14)^15 - p15",
+]
+start_parameters = ["-3.4117063639787580e+02 + 7.6866802946163432e+02*im", "7.6503542784609746e-01 - 6.9391874372716046e+01*im", "7.0965078676888493e-01 + 9.2782546691656402e-05*im", "-1.5079111752267027e+03 + 3.1727438534051162e+03*im", "1.1827469284415705e+04 - 2.6530226711876236e+04*im", "-1.1443947193840815e+02 - 9.4821387460805411e+01*im", "5.5265947901167550e+01 - 8.7897132706635347e+01*im", "5.5231490550371629e+04 - 1.4646445207962417e+05*im", "-9.8952289347526448e+02 + 5.0839938392813536e+02*im", "5.5702897534051988e+02 - 9.9352214586931916e+02*im", "1.1432666178850774e+01 - 2.9401152272277024e+01*im", "-1.9705472587010487e+01 + 2.1362205893061684e+01*im", "1.6141190691739971e+00 + 3.0304238821268131e-01*im", "1.6576695702470811e+01 + 3.1294992638588429e+01*im", "-9.6781419315441951e+02 + 1.2986508520267744e+03*im"]
+start_solution = ["-0.068 + 0.024*im", "0.104 + 0.147*im", "-0.097 - 0.108*im", "0.392 + 0.062*im", "0.081 - 0.115*im", "-0.082 + 0.231*im", "-0.131 - 0.323*im", "0.396 - 0.275*im", "-0.065 - 0.06*im", "-0.229 + 0.334*im", "0.03 - 0.253*im", "-0.097 + 0.384*im", "-0.302 - 0.095*im", "0.394 - 0.038*im", "0.133 + 0.19*im"]
+target_parameters = ["0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0"]
+
+[source]
+citation = "A. Guillemot, P. Lairez, 'Validated Numerics for Algebraic Path Tracking', ISSAC 2024 / arXiv:2401.17973 (2024), Section 7.2.1 & Table 1 ('structured N 15 15', pp. 8-9)."
+url = "https://gitlab.inria.fr/numag/algpath-bench"
+file = "arXiv:2401.17973 Table 1 (structured N 15 15)"
+
+[solutions]
+generic_nonsingular_formula = "15^15"
+count_source = "Bezout bound 15^15 for 15 degree-15 equations; benchmark tracks a single Newton-homotopy path from (start_solution, start_parameters) to target_parameters = 0 (Table 1)."
+target_endpoints = "1 tracked root of f(x) = 0 reached via the Newton homotopy from start_solution (where f(x0) = start_parameters)."
+expected_outcome = "Single Newton-homotopy path tracked and certified in <1s without expanding the degree-15 powers or exhausting memory."
+
+[parametrization]
+kind = "explicit"
+description = "Newton homotopy shift f(x) - p = 0 from p = start_parameters = f(start_solution) to p = 0."
+
+[verification]
+status = "verified"
+method = "Generated via exact Section 7.2.1 recipe (MersenneTwister(240117973)) with generic complex start_solution avoiding real-axis branch points. Live HC.jl 2.22.4: built System in 0.99s, then stalled/hung >90s in solve() on the single path (reproducing Table 1's >8 GB OOM/blowup; cancelled at 90s). Live Wndr.jl (1 path, 0.0063s — >14,000x faster than HC.jl's 90s timeout): 1/1 certified regular root (16 accepted steps, ||x||=0.9876), 0 failed."

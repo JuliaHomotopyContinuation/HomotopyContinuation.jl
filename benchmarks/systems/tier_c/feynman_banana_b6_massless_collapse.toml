@@ -1,0 +1,44 @@
+name = "feynman_banana_b6_massless_collapse"
+tier = "C"
+description = "Genuine rational Lee-Pomeransky critical-point system for the 5-loop 6-edge banana Feynman diagram B_6 at the massless collapse limit (Fevola, Mizera, Telen 2023/2024, Sec. 4.2 & Proposition 4.16). Six rational likelihood equations u0*(dG/da_i)/G + u_i/a_i = 0 with 14 parameters have exact generic Euler characteristic |chi| = 2^6 - 1 = 63 (vs Newton normalized volume 462). Taking all 6 internal masses m_1..m_6 -> 0 triggers a 98.4% pole/toric-boundary collapse (63 -> 1), crashing 62 paths into {G = 0} / {a_i = 0, inf} and leaving 1 unique exact rational nonsingular root a* = (-102/13, -51/7, -51/8, -17/3, -17/4, -51/14)."
+tags = [
+  "particle-physics", "feynman-integrals", "banana-diagram", "rational",
+  "extreme-degree-drop", "divergent-paths", "parameter-homotopy", "paper-extracted",
+  "arxiv:2311.16219",
+]
+variables = ["a1", "a2", "a3", "a4", "a5", "a6"]
+parameters = [
+  "s", "m1", "m2", "m3", "m4", "m5", "m6", "u0",
+  "u1", "u2", "u3", "u4", "u5", "u6",
+]
+equations = [
+  "u0*((a3*a4*a5*a6 + a2*a4*a5*a6 + a2*a3*a5*a6 + a2*a3*a4*a6 + a2*a3*a4*a5) + s*a2*a3*a4*a5*a6 - m1*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a3*a4*a5*a6 + a2*a4*a5*a6 + a2*a3*a5*a6 + a2*a3*a4*a6 + a2*a3*a4*a5))/((a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) + s*a1*a2*a3*a4*a5*a6 - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5)) + u1/a1",
+  "u0*((a3*a4*a5*a6 + a1*a4*a5*a6 + a1*a3*a5*a6 + a1*a3*a4*a6 + a1*a3*a4*a5) + s*a1*a3*a4*a5*a6 - m2*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a3*a4*a5*a6 + a1*a4*a5*a6 + a1*a3*a5*a6 + a1*a3*a4*a6 + a1*a3*a4*a5))/((a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) + s*a1*a2*a3*a4*a5*a6 - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5)) + u2/a2",
+  "u0*((a2*a4*a5*a6 + a1*a4*a5*a6 + a1*a2*a5*a6 + a1*a2*a4*a6 + a1*a2*a4*a5) + s*a1*a2*a4*a5*a6 - m3*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a4*a5*a6 + a1*a4*a5*a6 + a1*a2*a5*a6 + a1*a2*a4*a6 + a1*a2*a4*a5))/((a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) + s*a1*a2*a3*a4*a5*a6 - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5)) + u3/a3",
+  "u0*((a2*a3*a5*a6 + a1*a3*a5*a6 + a1*a2*a5*a6 + a1*a2*a3*a6 + a1*a2*a3*a5) + s*a1*a2*a3*a5*a6 - m4*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a5*a6 + a1*a3*a5*a6 + a1*a2*a5*a6 + a1*a2*a3*a6 + a1*a2*a3*a5))/((a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) + s*a1*a2*a3*a4*a5*a6 - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5)) + u4/a4",
+  "u0*((a2*a3*a4*a6 + a1*a3*a4*a6 + a1*a2*a4*a6 + a1*a2*a3*a6 + a1*a2*a3*a4) + s*a1*a2*a3*a4*a6 - m5*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a6 + a1*a3*a4*a6 + a1*a2*a4*a6 + a1*a2*a3*a6 + a1*a2*a3*a4))/((a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) + s*a1*a2*a3*a4*a5*a6 - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5)) + u5/a5",
+  "u0*((a2*a3*a4*a5 + a1*a3*a4*a5 + a1*a2*a4*a5 + a1*a2*a3*a5 + a1*a2*a3*a4) + s*a1*a2*a3*a4*a5 - m6*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5 + a1*a3*a4*a5 + a1*a2*a4*a5 + a1*a2*a3*a5 + a1*a2*a3*a4))/((a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5) + s*a1*a2*a3*a4*a5*a6 - (m1*a1 + m2*a2 + m3*a3 + m4*a4 + m5*a5 + m6*a6)*(a2*a3*a4*a5*a6 + a1*a3*a4*a5*a6 + a1*a2*a4*a5*a6 + a1*a2*a3*a5*a6 + a1*a2*a3*a4*a6 + a1*a2*a3*a4*a5)) + u6/a6",
+]
+target_parameters = [
+  "1.0", "0.0", "0.0", "0.0", "0.0", "0.0",
+  "0.0", "11.0", "2.0", "3.0", "5.0", "7.0",
+  "13.0", "17.0",
+]
+
+[source]
+citation = "Fevola, Mizera, Telen (2023/2024), Principal Landau Determinants, arXiv:2311.16219, Sec. 4.2 & Prop. 4.16"
+url = "https://arxiv.org/abs/2311.16219"
+
+[solutions]
+generic_nonsingular = 63
+count_source = "Exact generic Euler characteristic 2^6 - 1 = 63 -> 1 at massless limit (Fevola, Mizera, Telen 2024, Prop. 4.16); verified by HC.jl."
+target_endpoints = "1 unique exact rational finite regular root + 62 paths collapsing into the rational pole {G = 0} and toric boundary (98.4% drop)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=63, 8 threads) in HC.jl 2.22.4 (0.008s: reg=1, cert=1, real_cert=1, sing=0, inf=62, fail=0) and Wndr.jl d7c50fc+wip (0.029s, 3.86x HC: reg=1, cert=1/1 [dist=1, real=1], sing=0 [clusters=0, incon=0], inf=62, fail=0, conf=0, uns=0). Genuine rational 6-edge banana diagram: exact 1/1 certified real rational root + 62 at_infinity (98.4% pole/boundary collapse), 0 fail."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,29 @@
+name = "seidel_wolpert_apple_crit_mult13"
+tier = "C"
+description = "Vertical tangent / critical projection points (f = 0, df/dy = 0) of the degree-7 Seidel-Wolpert 'apple' curve from OSCAR's M-curve pipeline. Generic count 38 splits at (0,0) into 9 regular vertical tangents (3 real), a corank-2 multiplicity-13 3-branch tacnode at (0,1), a real acnode (mult 2) on the same x=0 fiber at (0,0), a real node (mult 2), and 3 complex-conjugate pairs of nodes (mult 2 each)."
+tags = ["algebraic_curves", "singular", "high_multiplicity", "high_corank", "small"]
+variables = ["x", "y"]
+parameters = ["e1", "e2"]
+equations = [
+  "-e1 - x*y^2 + x*y^3 + x*y^4 - x*y^5 - 12*x^2*y + 10*x^2*y^2 + 2*x^2*y^3 - 6*x^2*y^4 + 2*x^2*y^5 + 4*x^3*y + x^3*y^2 - 2*x^3*y^3 + x^3*y^4 + 3*x^4*y - 3*x^4*y^2 + x^4*y^3 - x^5*y + 2*x^5*y^2 + 4*x^2 - 4*x^3 - x^4 - 3*x^5 + x^7 + y^2 - 3*y^3 + 2*y^4 + 2*y^5 - 3*y^6 + y^7",
+  "-e2 + 2*y - 2*x*y + 3*x*y^2 + 4*x*y^3 - 5*x*y^4 + 20*x^2*y + 6*x^2*y^2 - 24*x^2*y^3 + 10*x^2*y^4 + 2*x^3*y - 6*x^3*y^2 + 4*x^3*y^3 - 6*x^4*y + 3*x^4*y^2 + 4*x^5*y - 12*x^2 + 4*x^3 + 3*x^4 - x^5 - 9*y^2 + 8*y^3 + 10*y^4 - 18*y^5 + 7*y^6",
+]
+target_parameters = ["0", "0"]
+
+[source]
+citation = "J. Bohm, W. Decker, A. Fruhbis-Kruger, et al., A Known M-Curve of Degree 8 in OSCAR, arXiv:2603.12985 (2026), Sec. 2.1 & 3.1 ('apple' curve)"
+url = "https://arxiv.org/abs/2603.12985"
+
+[solutions]
+generic_nonsingular = 38
+count_source = "Exact resultant degree 38 (Bezout 42 minus 4 at circular infinity, verified by polyhedral solve)"
+target_endpoints = "9 regular (3 real) + 13 at corank-2 tacnode (0,1) + 16 at 8 corank-2 mult-2 nodes (2 real + 6 complex), 0 infinity (38 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=38, 8 threads) in HC.jl 2.22.4 (0.005s: reg=9, cert=9, real_cert=3, sing=19, inf=0, fail=10) and Wndr.jl e54dc52+dirty (0.016s, 3.08x HC: reg=9, cert=9/9 [dist=9, real=3], sing=29 [clusters=9, iso=9, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 10/13 paths into the mult-13 tacnode): Wndr.jl certifies all 9/9 vertical tangents (3 real) and resolves ALL 29/29 singular paths into the exact 9 isolated clusters [2 => 8, 13 => 1] (iso=9/9, consistent=true, 0 fail) in 0.016s."
+hc_version = "2.22.4"
+date = "2026-12-10"

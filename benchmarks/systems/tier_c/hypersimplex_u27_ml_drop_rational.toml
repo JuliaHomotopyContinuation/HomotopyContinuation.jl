@@ -1,0 +1,44 @@
+name = "hypersimplex_u27_ml_drop_rational"
+tier = "C"
+description = "Matroid-stratified maximum-likelihood rational equations for the hypersimplex independence model Delta_{2,7} evaluated at strictly positive integer Euclidean distance scaling w_{ij} = (i-j)^2. Despite zero vanishing weights, all 35 principal 4-minors and 7 principal 6-minors vanish, dropping generic ML degree 57 to the conjectured minimum 15 (all real) while 42 paths collapse onto a 3-dimensional affine 0/0 pole subspace."
+tags = [
+  "algebraic_statistics", "matroids", "ml_degree", "rational", "rational_pole",
+  "positive_dim_excess", "small",
+]
+variables = ["t2", "t3", "t4", "t5", "t6", "t7"]
+parameters = [
+  "w1_2", "w1_3", "w1_4", "w1_5", "w1_6", "w1_7", "w2_3", "w2_4",
+  "w2_5", "w2_6", "w2_7", "w3_4", "w3_5", "w3_6", "w3_7", "w4_5",
+  "w4_6", "w4_7", "w5_6", "w5_7", "w6_7",
+]
+equations = [
+  "t2*(w1_2 + t3*w2_3 + t4*w2_4 + t5*w2_5 + t6*w2_6 + t7*w2_7)/(t2*w1_2 + t3*w1_3 + t4*w1_4 + t5*w1_5 + t6*w1_6 + t7*w1_7 + t3*t2*w2_3 + t4*t2*w2_4 + t4*t3*w3_4 + t4*t6*w4_6 + t4*t7*w4_7 + t5*t2*w2_5 + t5*t3*w3_5 + t5*t4*w4_5 + t5*t6*w5_6 + t5*t7*w5_7 + t6*t2*w2_6 + t6*t3*w3_6 + t7*t2*w2_7 + t7*t3*w3_7 + t7*t6*w6_7) - 0.234375",
+  "t3*(w1_3 + t2*w2_3 + t4*w3_4 + t5*w3_5 + t6*w3_6 + t7*w3_7)/(t2*w1_2 + t3*w1_3 + t4*w1_4 + t5*w1_5 + t6*w1_6 + t7*w1_7 + t3*t2*w2_3 + t4*t2*w2_4 + t4*t3*w3_4 + t4*t6*w4_6 + t4*t7*w4_7 + t5*t2*w2_5 + t5*t3*w3_5 + t5*t4*w4_5 + t5*t6*w5_6 + t5*t7*w5_7 + t6*t2*w2_6 + t6*t3*w3_6 + t7*t2*w2_7 + t7*t3*w3_7 + t7*t6*w6_7) - 0.265625",
+  "t4*(w1_4 + t2*w2_4 + t3*w3_4 + t5*w4_5 + t6*w4_6 + t7*w4_7)/(t2*w1_2 + t3*w1_3 + t4*w1_4 + t5*w1_5 + t6*w1_6 + t7*w1_7 + t3*t2*w2_3 + t4*t2*w2_4 + t4*t3*w3_4 + t4*t6*w4_6 + t4*t7*w4_7 + t5*t2*w2_5 + t5*t3*w3_5 + t5*t4*w4_5 + t5*t6*w5_6 + t5*t7*w5_7 + t6*t2*w2_6 + t6*t3*w3_6 + t7*t2*w2_7 + t7*t3*w3_7 + t7*t6*w6_7) - 0.296875",
+  "t5*(w1_5 + t2*w2_5 + t3*w3_5 + t4*w4_5 + t6*w5_6 + t7*w5_7)/(t2*w1_2 + t3*w1_3 + t4*w1_4 + t5*w1_5 + t6*w1_6 + t7*w1_7 + t3*t2*w2_3 + t4*t2*w2_4 + t4*t3*w3_4 + t4*t6*w4_6 + t4*t7*w4_7 + t5*t2*w2_5 + t5*t3*w3_5 + t5*t4*w4_5 + t5*t6*w5_6 + t5*t7*w5_7 + t6*t2*w2_6 + t6*t3*w3_6 + t7*t2*w2_7 + t7*t3*w3_7 + t7*t6*w6_7) - 0.3125",
+  "t6*(w1_6 + t2*w2_6 + t3*w3_6 + t4*w4_6 + t5*w5_6 + t7*w6_7)/(t2*w1_2 + t3*w1_3 + t4*w1_4 + t5*w1_5 + t6*w1_6 + t7*w1_7 + t3*t2*w2_3 + t4*t2*w2_4 + t4*t3*w3_4 + t4*t6*w4_6 + t4*t7*w4_7 + t5*t2*w2_5 + t5*t3*w3_5 + t5*t4*w4_5 + t5*t6*w5_6 + t5*t7*w5_7 + t6*t2*w2_6 + t6*t3*w3_6 + t7*t2*w2_7 + t7*t3*w3_7 + t7*t6*w6_7) - 0.328125",
+  "t7*(w1_7 + t2*w2_7 + t3*w3_7 + t4*w4_7 + t5*w5_7 + t6*w6_7)/(t2*w1_2 + t3*w1_3 + t4*w1_4 + t5*w1_5 + t6*w1_6 + t7*w1_7 + t3*t2*w2_3 + t4*t2*w2_4 + t4*t3*w3_4 + t4*t6*w4_6 + t4*t7*w4_7 + t5*t2*w2_5 + t5*t3*w3_5 + t5*t4*w4_5 + t5*t6*w5_6 + t5*t7*w5_7 + t6*t2*w2_6 + t6*t3*w3_6 + t7*t2*w2_7 + t7*t3*w3_7 + t7*t6*w6_7) - 0.359375",
+]
+target_parameters = [
+  "1", "4", "9", "16", "25", "36", "1", "4",
+  "9", "16", "25", "1", "4", "9", "16", "1",
+  "4", "9", "1", "4", "1",
+]
+
+[source]
+citation = "C. Amendola, B. Hollering, S. Sullivant, and S. Telen, Matroid Stratification of ML Degrees of Independence Models, arXiv:2312.10010 (2023), Sec. 3 Thm. 3.6 & Conj. 1.6/3.9"
+url = "https://arxiv.org/abs/2312.10010"
+
+[solutions]
+generic_nonsingular = 57
+count_source = "Exact generic ML degree 2^6 - 7 = 57 for Delta_{2,7} (verified by monodromy)"
+target_endpoints = "15 regular (all real) + 42 crashing onto a 3D affine 0/0 pole subspace {S0=S1=S2=0} (57 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=57, 8 threads) in HC.jl 2.22.4 (0.009s: reg=15, cert=15, real_cert=15, sing=41, inf=0, fail=1) and Wndr.jl e54dc52+dirty (0.038s, 4.14x HC: reg=15, cert=15/15 [dist=15, real=15], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=42, fail=0, conf=0, uns=0). Major rational-pole win over HC.jl 2.22.4 (which misclassifies 41/42 3D 0/0 pole paths as singular and fails 1): Wndr.jl certifies all 15/15 real roots and cleanly rejects ALL 42/42 paths crashing onto the 3D affine 0/0 pole subspace (sing=0, inf=42, 0 fail) in 0.038s."
+hc_version = "2.22.4"
+date = "2026-12-10"

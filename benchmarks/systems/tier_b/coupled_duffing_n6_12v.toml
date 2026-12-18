@@ -1,0 +1,71 @@
+name = "coupled_duffing_n6_12v"
+tier = "B"
+description = "Single-harmonic-balance equations for N=6 all-to-all linearly coupled Duffing oscillators (12 cubics, 108 linear parameters). Exact algebraic degree 5^6 = 15,625 proven via Khovanskii bases / Oscillator Polytope volume, exhibiting a 34x deficit against BOTH classical Bezout and BKK mixed volume (3^12 = 531,441) due to isotropic infinity."
+tags = ["nonlinear_dynamics", "oscillators", "bkk_deficit", "bezout_deficit", "large"]
+variables = [
+  "u1", "u2", "u3", "u4", "u5", "u6", "v1", "v2",
+  "v3", "v4", "v5", "v6",
+]
+parameters = [
+  "a1_1", "a2_1", "a3_1", "a4_1", "a1_2", "a2_2", "a3_2", "a4_2",
+  "a1_3", "a2_3", "a3_3", "a4_3", "a1_4", "a2_4", "a3_4", "a4_4",
+  "a1_5", "a2_5", "a3_5", "a4_5", "a1_6", "a2_6", "a3_6", "a4_6",
+  "b1_1", "b2_1", "b3_1", "b4_1", "b1_2", "b2_2", "b3_2", "b4_2",
+  "b1_3", "b2_3", "b3_3", "b4_3", "b1_4", "b2_4", "b3_4", "b4_4",
+  "b1_5", "b2_5", "b3_5", "b4_5", "b1_6", "b2_6", "b3_6", "b4_6",
+  "c2_1", "c3_1", "c4_1", "c5_1", "c6_1", "c1_2", "c3_2", "c4_2",
+  "c5_2", "c6_2", "c1_3", "c2_3", "c4_3", "c5_3", "c6_3", "c1_4",
+  "c2_4", "c3_4", "c5_4", "c6_4", "c1_5", "c2_5", "c3_5", "c4_5",
+  "c6_5", "c1_6", "c2_6", "c3_6", "c4_6", "c5_6", "d2_1", "d3_1",
+  "d4_1", "d5_1", "d6_1", "d1_2", "d3_2", "d4_2", "d5_2", "d6_2",
+  "d1_3", "d2_3", "d4_3", "d5_3", "d6_3", "d1_4", "d2_4", "d3_4",
+  "d5_4", "d6_4", "d1_5", "d2_5", "d3_5", "d4_5", "d6_5", "d1_6",
+  "d2_6", "d3_6", "d4_6", "d5_6",
+]
+equations = [
+  "a4_1 + u1*a2_1 + v1*a3_1 + v2*c2_1 + v3*c3_1 + v4*c4_1 + v5*c5_1 + v6*c6_1 + (u1^2 + v1^2)*u1*a1_1",
+  "b4_1 + u1*b2_1 + u2*d2_1 + u3*d3_1 + u4*d4_1 + u5*d5_1 + u6*d6_1 + v1*b3_1 + (u1^2 + v1^2)*v1*b1_1",
+  "a4_2 + u2*a2_2 + v1*c1_2 + v2*a3_2 + v3*c3_2 + v4*c4_2 + v5*c5_2 + v6*c6_2 + (u2^2 + v2^2)*u2*a1_2",
+  "b4_2 + u1*d1_2 + u2*b2_2 + u3*d3_2 + u4*d4_2 + u5*d5_2 + u6*d6_2 + v2*b3_2 + (u2^2 + v2^2)*v2*b1_2",
+  "a4_3 + u3*a2_3 + v1*c1_3 + v2*c2_3 + v3*a3_3 + v4*c4_3 + v5*c5_3 + v6*c6_3 + (u3^2 + v3^2)*u3*a1_3",
+  "b4_3 + u1*d1_3 + u2*d2_3 + u3*b2_3 + u4*d4_3 + u5*d5_3 + u6*d6_3 + v3*b3_3 + (u3^2 + v3^2)*v3*b1_3",
+  "a4_4 + u4*a2_4 + v1*c1_4 + v2*c2_4 + v3*c3_4 + v4*a3_4 + v5*c5_4 + v6*c6_4 + (u4^2 + v4^2)*u4*a1_4",
+  "b4_4 + u1*d1_4 + u2*d2_4 + u3*d3_4 + u4*b2_4 + u5*d5_4 + u6*d6_4 + v4*b3_4 + (u4^2 + v4^2)*v4*b1_4",
+  "a4_5 + u5*a2_5 + v1*c1_5 + v2*c2_5 + v3*c3_5 + v4*c4_5 + v5*a3_5 + v6*c6_5 + (u5^2 + v5^2)*u5*a1_5",
+  "b4_5 + u1*d1_5 + u2*d2_5 + u3*d3_5 + u4*d4_5 + u5*b2_5 + u6*d6_5 + v5*b3_5 + (u5^2 + v5^2)*v5*b1_5",
+  "a4_6 + u6*a2_6 + v1*c1_6 + v2*c2_6 + v3*c3_6 + v4*c4_6 + v5*c5_6 + v6*a3_6 + (u6^2 + v6^2)*u6*a1_6",
+  "b4_6 + u1*d1_6 + u2*d2_6 + u3*d3_6 + u4*d4_6 + u5*d5_6 + u6*b2_6 + v6*b3_6 + (u6^2 + v6^2)*v6*b1_6",
+]
+example_parameters = [
+  "-0.3990", "-1.2284", "-1.0506", "0.8941", "0.3685", "-0.6366", "0.9772", "-1.4753",
+  "0.2886", "-1.4710", "-0.8197", "0.0458", "1.1574", "1.8918", "-2.6920", "1.9487",
+  "-0.0169", "-0.2681", "0.9495", "-0.0349", "-0.7183", "0.0181", "0.0358", "0.7062",
+  "1.4775", "-0.1960", "-0.0183", "-0.3678", "1.2302", "0.8187", "-0.1838", "0.4203",
+  "1.5902", "0.3352", "-1.5383", "-0.2051", "0.8627", "-0.5198", "0.2310", "0.7419",
+  "1.6100", "-1.3325", "-0.6556", "-0.0327", "0.6059", "-1.2502", "-0.0992", "-0.4632",
+  "-0.6760", "-0.2546", "-0.4795", "1.1848", "0.7697", "1.2220", "1.1025", "-0.7075",
+  "1.4861", "-0.0302", "0.3335", "0.4716", "0.8729", "0.8057", "0.4644", "0.1237",
+  "-1.5136", "0.7770", "1.6356", "-0.9056", "0.5020", "-0.6997", "0.7870", "0.7037",
+  "0.7716", "0.4019", "-1.5529", "1.0310", "0.3285", "-0.4591", "1.1337", "-0.1958",
+  "0.9431", "0.7125", "0.4612", "0.8249", "0.1483", "-0.3792", "0.2060", "-0.7173",
+  "0.1621", "1.3688", "0.4493", "0.0260", "-0.2731", "0.3639", "1.3042", "-0.7438",
+  "-0.6820", "0.3098", "0.0445", "0.7268", "0.4799", "-0.3744", "-0.0633", "0.3463",
+  "0.9511", "1.1955", "0.3696", "-1.1992",
+]
+
+[source]
+citation = "P. Breiding, M. Michalek, L. Monin, and S. Telen, The Algebraic Degree of Coupled Oscillators, arXiv:2208.08179 (2022), Eq. (1.3), Thm. 1.1 & Table 1 (N=6)"
+url = "https://arxiv.org/abs/2208.08179"
+
+[solutions]
+generic_nonsingular = 15625
+count_source = "Proven exact algebraic degree 5^6 = 15,625 (Theorem 1.1 & decoupled start homotopy)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=15625, 8 threads) in HC.jl 2.22.4 (1.596s: reg=15625, cert=15625, real_cert=5, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.450s, 0.28x HC: reg=15625, cert=15625/15625 [dist=15625, real=5], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 12-variable, 108-parameter 6 all-to-all coupled Duffing oscillators (15,625 = 5^6 roots, 34x Bezout & BKK deficit): Wndr.jl is 3.55x faster than HC.jl (0.450s vs 1.596s), certifying ALL 15,625/15,625 roots (5 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

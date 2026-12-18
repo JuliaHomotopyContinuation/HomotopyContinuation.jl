@@ -1,0 +1,41 @@
+name = "tensegrity_4bar_catastrophe"
+tier = "C"
+description = "Equilibrium equations of the planar elastic four-bar tensegrity framework (4 rigid bars + 2 Hookean cables) evaluated at an exact tension-positive catastrophe fold point on the degree-288 catastrophe discriminant D_Omega (arXiv:2009.13408, Heaton-Timme 2020, Sections 3 & 5, pp. 8-9, 16-18). Eleven quadratic/linear KKT equations with equilibrium degree 64; at target control (p61*, p62) = (-1.1430944627852357, 0.5) (fold residual 1.9e-15, cable lengths d35 = 7.22, d46 = 2.00 > 0.1), a stable equilibrium and saddle coalesce into an exact multiplicity-2 fold singularity."
+tags = ["mechanics", "tensegrity", "catastrophe", "fold-bifurcation", "singular-endpoint", "endgame", "paper-extracted", "arxiv:2009.13408"]
+variables = ["p31", "p32", "p41", "p42", "d35", "d46", "l23", "l34", "l14", "l35", "l46"]
+parameters = ["p61", "p62"]
+equations = [
+  "-2*l23*p31 - 2*l34*p31 + 2*l34*p41 - 2*l35*p31 + 2*l23 + 8*l35",
+  "-2*l23*p32 - 2*l34*p32 + 2*l34*p42 - 2*l35*p32 + 6*l35",
+  "-2*l14*p41 + 2*l34*p31 - 2*l34*p41 - 2*l46*p41 + 2*l46*p61 - 2*l14",
+  "-2*l14*p42 + 2*l34*p32 - 2*l34*p42 - 2*l46*p42 + 2*l46*p62",
+  "2*d35*l35 + d35 - (1/10)",
+  "2*d46*l46 + 2*d46 - (1/5)",
+  "-p31^2 - p32^2 + 2*p31 + 8",
+  "-p31^2 + 2*p31*p41 - p32^2 + 2*p32*p42 - p41^2 - p42^2 + 1",
+  "-p41^2 - p42^2 - 2*p41 + (5/4)",
+  "d35^2 - p31^2 - p32^2 + 8*p31 + 6*p32 - 25",
+  "d46^2 - p41^2 + 2*p41*p61 - p42^2 + 2*p42*p62 - p61^2 - p62^2",
+]
+target_parameters = ["-1.1430944627852357", "0.5"]
+
+[source]
+citation = "A. Heaton, S. Timme, 'Catastrophe in elastic tensegrity frameworks', arXiv:2009.13408 (2020), Sections 3 & 5 (pp. 8-9, 16-18)."
+url = "https://arxiv.org/abs/2009.13408"
+file = "arXiv:2009.13408 Section 5 pp. 16-18"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Section 5 of arXiv:2009.13408 (equilibrium degree = 64); verified by HC.jl 2.22.4."
+target_endpoints = "62 well-separated simple equilibria plus a tension-positive real catastrophe near-fold pair separated by 1.66e-8 (from Float64 rounding of the degree-288 fold p61*): HC.jl 2.22.4 merges them as 1 mult-2 singular root while Wndr.jl resolves & certifies all 64/64 distinct (12 real)."
+expected_outcome = "Either 64 certified distinct roots resolving the 1.66e-8 near-fold pair (12 real), or 62 regular + 1 mult-2 fold cluster; 0 path failures."
+
+[parametrization]
+kind = "explicit"
+description = "2D control node coordinates (p61, p62); target_parameters lies to 15 digits on the real catastrophe fold locus D_Omega."
+
+[verification]
+status = "verified"
+method = "Live verified on 64 cached generic starts (batch4_starts.jls) to Float64-truncated degree-288 catastrophe fold (p61*=-1.1430944627852357, p62=0.5; splits fold by 1.66e-8). HC.jl 2.22.4: 62 nonsing + 1 mult-2 singular (11 real) in 0.740s. Wndr.jl: resolves & certifies all 64/64 distinct roots (12 real, resolving the 1.66e-8 fold pair) in 0.085s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

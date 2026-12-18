@@ -1,0 +1,31 @@
+name = "voight_totally_real_dectic_k5"
+tier = "A"
+description = "Weighted Newton power-sum Lagrange-multiplier system (n=10, k=5, partition (4,2,2,1)) bounding the real roots of Voight's smallest-discriminant totally real dectic number field."
+tags = ["number_theory", "power_sums", "lagrange_multipliers", "bezout_tight", "batch15"]
+variables = ["y1", "y2", "y3", "y4", "y5"]
+parameters = ["s1", "s2", "s3", "s4", "s5"]
+equations = [
+  "4*y1 + 2*y2 + 2*y3 + y4 + y5 - s1",
+  "4*y1^2 + 2*y2^2 + 2*y3^2 + y4^2 + y5^2 - s2",
+  "4*y1^3 + 2*y2^3 + 2*y3^3 + y4^3 + y5^3 - s3",
+  "4*y1^4 + 2*y2^4 + 2*y3^4 + y4^4 + y5^4 - s4",
+  "4*y1^5 + 2*y2^5 + 2*y3^5 + y4^5 + y5^5 - s5",
+]
+example_parameters = ["0", "22", "9", "94", "95"]
+
+[source]
+citation = "John Voight, Enumeration of totally real number fields of bounded root discriminant, arXiv:0802.0194v1 (2008), Sec. 2.2 Eq. (1) and p. 11."
+url = "https://arxiv.org/abs/0802.0194"
+
+[solutions]
+generic_nonsingular = 120
+count_source = "Exact Bezout 5! = 120 (positive integer weights force zero roots at infinity; verified by HC.jl monodromy 120/120)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=120) in HC.jl 2.22.4 (warm t=0.0024s, reg=120, real=8, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0026s, reg=120, cert=120/120, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.66e-13). 5x5 Bezout-tight weighted power-sum system (120 roots): Wndr.jl certifies all 120/120 roots (8 real, 0 fail) in 0.0025s vs HC.jl 0.0024s."
+hc_version = "2.22.4"
+date = "2026-12-10"

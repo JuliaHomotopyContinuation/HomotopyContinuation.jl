@@ -1,0 +1,30 @@
+name = "reducible_sextic_crit_9nodes_blowup"
+tier = "C"
+description = "Lagrange critical-point equations on a reducible sextic plane curve (product of two cubics) from Wang-Wu-Xia Sec. 5.2 Ex. 1. At target (-4,-1,6,0,1,1), generic 24 roots split into 4 regular roots, 1 isolated real multiplicity-2 inflection singularity (-3, 3, 0.04), and 18 partial-variable blowup paths where (x, y) stays finite at the 9 nodal intersections C1 cap C2 while lam -> infinity at Puiseux rate s^(-1/2)."
+tags = ["algebraic_curves", "lagrange_multipliers", "partial_infinity", "singular", "small"]
+variables = ["x", "y", "lam"]
+parameters = ["a", "b", "e", "c0", "b1", "b2"]
+equations = [
+  "c0 + (x + y + (e + x - y)^3)*(-b - a*x - x^3 + y^2)",
+  "-b1 + lam*((1 + 3*(e + x - y)^2)*(-b - a*x - x^3 + y^2) + (-a - 3*x^2)*(x + y + (e + x - y)^3))",
+  "-b2 + lam*(2*y*(x + y + (e + x - y)^3) + (1 - 3*(e + x - y)^2)*(-b - a*x - x^3 + y^2))",
+]
+target_parameters = ["-4", "-1", "6", "0", "1", "1"]
+
+[source]
+citation = "D. Wang, W. Wu, and B. Xia, A Special Homotopy Continuation Method for a Class of Polynomial Systems, arXiv:1704.07536 (2017), Sec. 5.2 Ex. 1"
+url = "https://arxiv.org/abs/1704.07536"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact generic root count 24 (verified by polyhedral solve)"
+target_endpoints = "4 regular (2 real) + 2 at isolated real mult-2 inflection (-3,3,0.04) + 18 partial-variable blowups (lam -> inf at 9 finite nodes C1 cap C2) (24 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=4, cert=4, real_cert=2, sing=2, inf=18, fail=0) and Wndr.jl e54dc52+dirty (0.007s, 3.93x HC: reg=4, cert=4/4 [dist=4, real=2], sing=2 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=18, fail=0, conf=0, uns=0). Exact partial-variable blowup match: certifies all 4/4 regular roots (2 real), resolves the isolated real mult-2 inflection (-3,3,0.04) with iso=1/1, and classifies all 18/18 partial-variable lam->inf nodal blowups as at_infinity (0 fail) in 0.007s."
+hc_version = "2.22.4"
+date = "2026-12-10"

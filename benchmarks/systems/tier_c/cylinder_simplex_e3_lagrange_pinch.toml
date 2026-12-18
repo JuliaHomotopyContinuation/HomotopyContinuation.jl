@@ -1,0 +1,35 @@
+name = "cylinder_simplex_e3_lagrange_pinch"
+tier = "C"
+description = "Lagrange critical equations for smallest enclosing/circumscribing cylinders of a 1-parameter 3-simplex deforming to the regular tetrahedron at c = 0. Generic 36 roots split into 12 regular real edge-direction roots plus 24 singular/diverging paths along 6 vertical 1D Lagrange excess lines {x = +-e_i} containing embedded corank-2 (rank 3/5) multiplicity-2 pinch points."
+tags = [
+  "discrete_geometry", "lagrange_multipliers", "embedded_component", "positive_dim_excess", "high_corank",
+  "small",
+]
+variables = ["x1", "x2", "x3", "l1", "l2"]
+parameters = ["c"]
+equations = [
+  "2*l1*(-2 + 2*c - c*x1^2 - c*x3^2 + c^2*x3^2 + 2*x1*x3 + x1*(4*x1 + 2*x2 + 2*x3 - 2*c*x1) + 2*x2*x1 - 2*x2*x3 + x2*(2*x2 - 2*x3 + 2*c*x3) + x3*(-2*x2 + 2*x3 - 2*c*x3) + 2*c*x2*x3 - c^2 + 2*x1^2) + 2*l2*x1 + 2*(-2*x2 + 2*x3 - 2*c*x3)*(-2 - c^2*x3^2 + 2*x1*x3 - 2*x2*x1 + 2*x2*x3 - 2*c*x1*x3 - 2*c*x2*x3 + c^2 + 2*x3^2) + 2*(2*x2 - 2*x3 + 2*c*x3)*(-2 + 2*c - c*x2^2 - c*x3^2 + c^2*x3^2 - 2*x1*x3 + 2*x2*x1 + 2*x2*x3 + 2*c*x1*x3 - c^2 + 2*x2^2) + 2*(4*x1 + 2*x2 + 2*x3 - 2*c*x1)*(-2 + 2*c - c*x1^2 - c*x3^2 + c^2*x3^2 + 2*x1*x3 + 2*x2*x1 - 2*x2*x3 + 2*c*x2*x3 - c^2 + 2*x1^2)",
+  "2*l1*(-2 + 2*c - c*x2^2 - c*x3^2 + c^2*x3^2 - 2*x1*x3 + x1*(2*x1 - 2*x3 + 2*c*x3) + 2*x2*x1 + 2*x2*x3 + x2*(2*x1 + 4*x2 + 2*x3 - 2*c*x2) + x3*(-2*x1 + 2*x3 - 2*c*x3) + 2*c*x1*x3 - c^2 + 2*x2^2) + 2*l2*x2 + 2*(-2*x1 + 2*x3 - 2*c*x3)*(-2 - c^2*x3^2 + 2*x1*x3 - 2*x2*x1 + 2*x2*x3 - 2*c*x1*x3 - 2*c*x2*x3 + c^2 + 2*x3^2) + 2*(2*x1 - 2*x3 + 2*c*x3)*(-2 + 2*c - c*x1^2 - c*x3^2 + c^2*x3^2 + 2*x1*x3 + 2*x2*x1 - 2*x2*x3 + 2*c*x2*x3 - c^2 + 2*x1^2) + 2*(2*x1 + 4*x2 + 2*x3 - 2*c*x2)*(-2 + 2*c - c*x2^2 - c*x3^2 + c^2*x3^2 - 2*x1*x3 + 2*x2*x1 + 2*x2*x3 + 2*c*x1*x3 - c^2 + 2*x2^2)",
+  "2*l1*(-2 - c^2*x3^2 + 2*x1*x3 + x1*(2*x1 - 2*x2 + 2*c*x2 - 2*c*x3 + 2*c^2*x3) - 2*x2*x1 + 2*x2*x3 + x2*(-2*x1 + 2*x2 + 2*c*x1 - 2*c*x3 + 2*c^2*x3) + x3*(2*x1 + 2*x2 + 4*x3 - 2*c*x1 - 2*c*x2 - 2*c^2*x3) - 2*c*x1*x3 - 2*c*x2*x3 + c^2 + 2*x3^2) + 2*l2*x3 + 2*(2*x1 - 2*x2 + 2*c*x2 - 2*c*x3 + 2*c^2*x3)*(-2 + 2*c - c*x1^2 - c*x3^2 + c^2*x3^2 + 2*x1*x3 + 2*x2*x1 - 2*x2*x3 + 2*c*x2*x3 - c^2 + 2*x1^2) + 2*(-2*x1 + 2*x2 + 2*c*x1 - 2*c*x3 + 2*c^2*x3)*(-2 + 2*c - c*x2^2 - c*x3^2 + c^2*x3^2 - 2*x1*x3 + 2*x2*x1 + 2*x2*x3 + 2*c*x1*x3 - c^2 + 2*x2^2) + 2*(2*x1 + 2*x2 + 4*x3 - 2*c*x1 - 2*c*x2 - 2*c^2*x3)*(-2 - c^2*x3^2 + 2*x1*x3 - 2*x2*x1 + 2*x2*x3 - 2*c*x1*x3 - 2*c*x2*x3 + c^2 + 2*x3^2)",
+  "x1*(-2 + 2*c - c*x1^2 - c*x3^2 + c^2*x3^2 + 2*x1*x3 + 2*x2*x1 - 2*x2*x3 + 2*c*x2*x3 - c^2 + 2*x1^2) + x2*(-2 + 2*c - c*x2^2 - c*x3^2 + c^2*x3^2 - 2*x1*x3 + 2*x2*x1 + 2*x2*x3 + 2*c*x1*x3 - c^2 + 2*x2^2) + x3*(-2 - c^2*x3^2 + 2*x1*x3 - 2*x2*x1 + 2*x2*x3 - 2*c*x1*x3 - 2*c*x2*x3 + c^2 + 2*x3^2)",
+  "-1 + x1^2 + x2^2 + x3^2",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "R. Brandenberg and T. Theobald, Algebraic Methods for Computing Smallest Enclosing and Circumscribing Cylinders of Simplices, arXiv:math/0211344 (2002), Sec. 3.1-3.2 Eqs. (3.5)-(3.7) & (4.3)"
+url = "https://arxiv.org/abs/math/0211344"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Exact generic root count 36 (verified by polyhedral solve)"
+target_endpoints = "12 regular real + 24 singular on 6 1D excess Lagrange lines (20 at 10 embedded corank-2 mult-2 pinch points + 4 smooth rank-4 points), 0 infinity (36 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.005s: reg=12, cert=12, real_cert=12, sing=22, inf=2, fail=0) and Wndr.jl e54dc52+dirty (0.021s, 4.51x HC: reg=12, cert=12/12 [dist=12, real=12], sing=24 [clusters=14, iso=0, noniso=14, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which misclassifies 2 finite excess-line paths as infinity): Wndr.jl certifies all 12/12 real regular roots and resolves ALL 24/24 singular paths on the 6 1D Lagrange excess lines ([1 => 4, 2 => 10]) with noniso=14/14, inf=0, 0 fail in 0.021s."
+hc_version = "2.22.4"
+date = "2026-12-10"

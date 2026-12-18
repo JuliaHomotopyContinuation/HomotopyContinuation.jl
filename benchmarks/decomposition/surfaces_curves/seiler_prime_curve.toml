@@ -1,0 +1,49 @@
+name = "seiler_prime_curve"
+category = "surfaces_curves"
+description = "Square 3x3 quadratic system in C^3 generating a prime 1-dimensional ideal (the rational cubic curve (t^2, t - t^3, t^3)) that lacks a Pommaret basis under total-degree order."
+tags = ["easy", "reduced", "curve", "square-posdim", "prime", "rational-curve"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3"]
+parameters = []
+equations = [
+    "x3^2 + x2*x3 - x1^2",
+    "x1*x3 + x1*x2 - x3",
+    "x2*x3 + x2^2 + x1^2 - x1",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 3 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 3
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible rational cubic curve (t^2, t - t^3, t^3) in C^3"
+
+[source]
+citation = "D. A. Brake, J. D. Hauenstein, A. C. Liddell, Numerically validating the completeness of the real solution set of a system of polynomial equations, arXiv:1602.00700 (2016), Section 8.4"
+url = "https://arxiv.org/abs/1602.00700"
+original_solver = "Bertini"
+section = "Section 8.4"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 3.79
+notes = "Exact match: square 3x3 prime cubic curve (deg 3)."

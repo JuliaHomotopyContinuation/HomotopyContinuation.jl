@@ -1,0 +1,47 @@
+name = "unit_circle_c2"
+category = "surfaces_curves"
+description = "Minimal smooth reduced 1-dimensional benchmark: the unit circle x^2 + y^2 - 1 = 0 in C^2 (dim 1, deg 2)."
+tags = ["easy", "reduced", "curve", "smooth", "hypersurface", "smoke-test", "hcjl-nid-benchmark"]
+
+ambient_space = "affine"
+variables = ["x", "y"]
+parameters = []
+equations = [
+    "x^2 + y^2 - 1",
+]
+
+[structure]
+n_vars = 2
+n_eqs = 1
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 2 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Unit circle x^2 + y^2 - 1 = 0"
+
+[source]
+citation = "P. Breiding, Numerical Irreducible Decomposition in Julia, arXiv:2608.01966 (2026), Example 2.6"
+url = "https://arxiv.org/abs/2608.01966"
+original_solver = "HomotopyContinuation.jl"
+section = "Example 2.6"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 1.50
+notes = "Exact match: dim 1 [2]."

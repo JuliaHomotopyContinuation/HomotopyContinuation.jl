@@ -1,0 +1,125 @@
+export DistinctCertifiedSolutions, add_solution!, nduplicates
+
+_reindex_certificate(c, i) = Certificate(i, c.certified, c.real, c.precision,
+    c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness)
+
+"""
+    DistinctCertifiedSolutions(F, parameters = nothing)
+
+Accumulate certified roots of one system and parameter vector. Use one
+accumulator per task and `merge!(dest, src)` to combine them. An unresolved
+overlap keeps both candidates. Check `distinctness_proven(d)` before using
+`length(d)` as the number of distinct roots.
+"""
+mutable struct DistinctCertifiedSolutions{P,R}
+    system::InterpretedSystem
+    parameters::P
+    roots::R
+    index::_RootIndex
+    candidates::Vector{Int}
+    duplicates::Int
+    failed::Int
+    undecided::Bool
+    cache::Union{Nothing,CertifyCache}
+end
+DistinctCertifiedSolutions(system::InterpretedSystem, parameters::P, roots::R,
+    index::_RootIndex, candidates::Vector{Int}, duplicates::Int, failed::Int,
+    undecided::Bool) where {P,R} =
+    DistinctCertifiedSolutions{P,R}(system, parameters, roots, index, candidates,
+        duplicates, failed, undecided, nothing)
+
+function DistinctCertifiedSolutions(F::_StartSystemInput, p = nothing)
+    sys = _unwrap_modelkit_system(F)
+    length(sys.parameters) == (isnothing(p) ? 0 : length(p)) ||
+        throw(DimensionMismatch("invalid parameter count"))
+    DistinctCertifiedSolutions(InterpretedSystem(sys), deepcopy(p), Certificate[],
+        _RootIndex(size(sys, 2)), Int[], 0, 0, false, nothing)
+end
+
+Base.length(d::DistinctCertifiedSolutions) = length(d.roots)
+nduplicates(d::DistinctCertifiedSolutions) = d.duplicates
+nfailed(d::DistinctCertifiedSolutions) = d.failed
+distinctness_proven(d::DistinctCertifiedSolutions) = !d.undecided
+solutions(d::DistinctCertifiedSolutions) = [copy(c.solution) for c in d.roots]
+certificates(d::DistinctCertifiedSolutions) = copy(d.roots)
+
+"""
+    add_solution!(d, x, index = 0; level = :full, max_precision = CERTIFY_MAX_PRECISION)
+
+Certify a candidate. Return the insertion flag, status, representative
+index and the certified midpoint if inserted.
+"""
+function add_solution!(d::DistinctCertifiedSolutions, x::AbstractVector, index::Integer = 0;
+        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION)
+    level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
+    length(x) == size(d.system, 2) || throw(DimensionMismatch("invalid point dimension"))
+    cc = isnothing(d.cache) ? (d.cache = certify_cache(d.system)) : d.cache::CertifyCache
+    c = certify_endpoint!(cc, x, d.parameters, Int(index); level, max_precision)
+    if !is_certified(c)
+        d.failed += 1
+        return (false, :not_certified, 0, nothing)
+    end
+    _insert_certificate!(d, c)
+end
+
+function _insert_certificate!(d, c)
+    uncertain = false
+    mid = ComplexF64[b.m for b in c.enclosure]
+    _ensure_scale!(d.index, mid)
+    r_proj = _box_proj_radius(d.index, c.enclosure)
+    wide = !(r_proj < 0.5 / _HASH_INV_CELL)
+    _gather_candidates!(d.candidates, d.index, mid, wide)
+    for id in d.candidates
+        other = d.roots[id]
+        relation = _certificate_relation(c, other)
+        if relation === :same
+            d.duplicates += 1
+            return (false, :duplicate, other.index, nothing)
+        end
+        uncertain |= relation === :undecided
+    end
+    _link_root!(d.index, mid, wide)
+    push!(d.roots, c)
+    d.undecided |= uncertain
+    (true, uncertain ? :undecided : :certified_distinct, c.index, copy(c.solution))
+end
+
+function Base.merge!(dest::DistinctCertifiedSolutions, src::DistinctCertifiedSolutions)
+    dest === src && throw(ArgumentError("cannot merge an accumulator with itself"))
+    dest.system.system == src.system.system && dest.parameters == src.parameters ||
+        throw(ArgumentError("certificates must belong to the same system and parameters"))
+    for c in src.roots
+        _insert_certificate!(dest, c)
+    end
+    dest.failed += src.failed
+    dest.duplicates += src.duplicates
+    dest
+end
+
+export stats, distinct_certified_solutions, distinct_certified_solutions!, ncertified_distinct
+
+stats(d::DistinctCertifiedSolutions) = (processed = length(d) + nduplicates(d) + nfailed(d),
+    certified_distinct = length(d), duplicates = nduplicates(d), not_certified = nfailed(d))
+
+ncertified_distinct(d::DistinctCertifiedSolutions) = length(d)
+function distinct_certified_solutions(F, xs, p = nothing; kwargs...)
+    distinct_certified_solutions!(DistinctCertifiedSolutions(F, p), xs; kwargs...)
+end
+function distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs;
+        batch_size = 256, kwargs...)
+    batch_size > 0 || throw(ArgumentError("expected a positive batch size"))
+    offset = length(d) + nduplicates(d) + nfailed(d)
+    for batch in Iterators.partition(_cert_candidates(xs), batch_size)
+        isempty(batch) && continue
+        C = certify(d.system, batch, d.parameters; batch_size, kwargs...)
+        for (j, c) in enumerate(certificates(C))
+            if is_certified(c)
+                _insert_certificate!(d, _reindex_certificate(c, offset + j))
+            else
+                d.failed += 1
+            end
+        end
+        offset += length(batch)
+    end
+    d
+end

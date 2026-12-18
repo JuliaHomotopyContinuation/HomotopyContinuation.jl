@@ -1,0 +1,52 @@
+name = "pnp_2pt_2dist_so3_16x12"
+tier = "A"
+description = "Absolute camera pose (R, t) ∈ SO(3) x C^3 from 2 calibrated 3D-2D point correspondences and 2 anchor distance constraints: 10 parameter-free SO(3) equations + 4 perspective projection equations + 2 sphere distance equations (16x12 overdetermined, 24 parameters, 16 roots)."
+tags = [
+  "overdetermined",
+  "vision",
+  "pose-estimation",
+  "SO3",
+  "parameter-homotopy",
+]
+square = false
+variables = [
+  "r11", "r21", "r31", "r12", "r22", "r32", "r13", "r23", "r33",
+  "tx", "ty", "tz",
+]
+parameters = [
+  "X1_1", "X1_2", "X1_3", "u1", "v1", "X2_1", "X2_2", "X2_3", "u2",
+  "v2", "X3_1", "X3_2", "X3_3", "c3_1", "c3_2", "c3_3", "d3", "X4_1",
+  "X4_2", "X4_3", "c4_1", "c4_2", "c4_3", "d4",
+]
+equations = [
+  "r11*r11 + r21*r21 + r31*r31 - 1",
+  "r12*r12 + r22*r22 + r32*r32 - 1",
+  "r13*r13 + r23*r23 + r33*r33 - 1",
+  "r11*r12 + r21*r22 + r31*r32",
+  "r11*r13 + r21*r23 + r31*r33",
+  "r12*r13 + r22*r23 + r32*r33",
+  "r11*(r22*r33 - r23*r32) - r12*(r21*r33 - r23*r31) + r13*(r21*r32 - r22*r31) - 1",
+  "r11*r11 + r12*r12 + r13*r13 - 1",
+  "r21*r21 + r22*r22 + r23*r23 - 1",
+  "r11*r21 + r12*r22 + r13*r23",
+  "(r11*X1_1 + r12*X1_2 + r13*X1_3 + tx) - u1*(r31*X1_1 + r32*X1_2 + r33*X1_3 + tz)",
+  "(r21*X1_1 + r22*X1_2 + r23*X1_3 + ty) - v1*(r31*X1_1 + r32*X1_2 + r33*X1_3 + tz)",
+  "(r11*X2_1 + r12*X2_2 + r13*X2_3 + tx) - u2*(r31*X2_1 + r32*X2_2 + r33*X2_3 + tz)",
+  "(r21*X2_1 + r22*X2_2 + r23*X2_3 + ty) - v2*(r31*X2_1 + r32*X2_2 + r33*X2_3 + tz)",
+  "(r11*X3_1 + r12*X3_2 + r13*X3_3 + tx - c3_1)^2 + (r21*X3_1 + r22*X3_2 + r23*X3_3 + ty - c3_2)^2 + (r31*X3_1 + r32*X3_2 + r33*X3_3 + tz - c3_3)^2 - d3",
+  "(r11*X4_1 + r12*X4_2 + r13*X4_3 + tx - c4_1)^2 + (r21*X4_1 + r22*X4_2 + r23*X4_3 + ty - c4_2)^2 + (r31*X4_1 + r32*X4_2 + r33*X4_3 + tz - c4_3)^2 - d4",
+]
+
+[source]
+citation = "Overdetermined SO(3) x R^3 absolute pose formulation (calibrated perspective + range constraints)."
+
+[solutions]
+generic_nonsingular = 16
+count_source = "Exact degree 16 on SO(3) x C^3 under 4 linear perspective + 2 quadratic distance constraints, verified by Wndr.jl overdetermined monodromy + bilinear trace test."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Wndr.jl overdetermined monodromy_solve + Krawczyk certification + verify_completeness: 16/16 certified roots."

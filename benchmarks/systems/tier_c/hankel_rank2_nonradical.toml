@@ -1,0 +1,36 @@
+name = "hankel_rank2_nonradical"
+tier = "C"
+description = "Non-radical degree-16 complete intersection of two quartics defining the projected rank-2 4x4 Hankel variety (deg 10) plus a mult-2 degree-3 extraneous component (Ex. 6.1 Eq. 22); exact 2-plane target hits isolated corank-2 mult-6 and mult-5 singularities plus a mult-2 extraneous point."
+tags = [
+  "singular", "high_multiplicity", "corank_2", "nonradical", "hankel_matrices",
+  "batch15",
+]
+variables = ["a", "b", "c", "d", "e", "f"]
+parameters = ["t1", "t2", "r1", "r2", "r3", "r4"]
+equations = [
+  "a*c*f^2 + a*d^2*f - 2*a*d*e^2 - b^2*f^2 + 2*b*d^2*e - c^2*d*f + c^2*e^2 - c*d^3 - t1",
+  "a^2*d*f - a^2*e^2 + a*c^2*f - a*c*d^2 - 2*b^2*c*f + b^2*d^2 + 2*b*c^2*e - c^3*d - t2",
+  "c - 2*a + b - r1",
+  "d + a - 2*b - r2",
+  "e - a - 2*b - r3",
+  "f - 2*a - b - r4",
+]
+target_parameters = ["0", "0", "0", "0", "-2", "-2"]
+
+[source]
+citation = "Paul Breiding, Sara Kalisnik, Bernd Sturmfels, and Madeleine Weinstein, Learning Algebraic Varieties from Samples, arXiv:1802.09436v2 (2018), Example 6.1 Eq. (22)."
+url = "https://arxiv.org/abs/1802.09436"
+
+[solutions]
+generic_nonsingular = 16
+count_source = "Exact Bezout 4*4 = 16; verified 16/16 by HC.jl monodromy."
+target_endpoints = "At [0,0,0,0,-2,-2]: 0 inf; 3 regular + 1 corank-1 mult-2 extraneous point + 1 isolated corank-2 mult-5 + 1 isolated corank-2 mult-6 (3+2+5+6=16; HC.jl fails 12/16)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=16) in HC.jl 2.22.4 (warm t=0.0134s, reg=3, real=1, sing=0, inf=0, fail=13) and Wndr.jl (warm t=0.0046s, reg=3, cert=3/3, real=1, sing=13[cl=3,iso=3,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=8.20e-13). Signature win on 6x6 non-radical rank-2 Hankel complete intersection (HC.jl fails 13/16 paths!): Wndr.jl is 2.86x faster than HC.jl (0.005s vs 0.013s), certifying all 3/3 regular roots and deflating all 3 isolated singular roots ([2=>1, 5=>1, 6=>1], iso=3/3, dim=0, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

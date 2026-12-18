@@ -1,0 +1,36 @@
+name = "gamma_mixture_3comp_moments"
+tier = "A"
+description = "Method-of-moments algebraic identifiability for a 3-component mixture of Gamma distributions from the first d = 3k - 1 = 8 raw moments (arXiv:2312.10433, Henriksson-Seccia-Yu 2023, Section 5.1-5.2 Eq. (5.1) & Table 1, pp. 18-20). Eight structured moment equations of degrees 2..9 in 8 unknowns (mixing weights w1, w2 with w3 = 1-w1-w2, shapes k1..k3, scales t1..t3) with S_3 label-swapping symmetry and identifiability degree 242 (1452 total complex solutions)."
+tags = ["statistics", "moments", "mixture-model", "symmetry", "high-degree", "paper-extracted", "arxiv:2312.10433"]
+variables = ["w1", "w2", "k1", "k2", "k3", "t1", "t2", "t3"]
+parameters = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]
+equations = [
+  "w1*t1*(k1 + 0) + w2*t2*(k2 + 0) + (1 - w1 - w2)*t3*(k3 + 0) - m1",
+  "w1*t1^2*(k1 + 0)*(k1 + 1) + w2*t2^2*(k2 + 0)*(k2 + 1) + (1 - w1 - w2)*t3^2*(k3 + 0)*(k3 + 1) - m2",
+  "w1*t1^3*(k1 + 0)*(k1 + 1)*(k1 + 2) + w2*t2^3*(k2 + 0)*(k2 + 1)*(k2 + 2) + (1 - w1 - w2)*t3^3*(k3 + 0)*(k3 + 1)*(k3 + 2) - m3",
+  "w1*t1^4*(k1 + 0)*(k1 + 1)*(k1 + 2)*(k1 + 3) + w2*t2^4*(k2 + 0)*(k2 + 1)*(k2 + 2)*(k2 + 3) + (1 - w1 - w2)*t3^4*(k3 + 0)*(k3 + 1)*(k3 + 2)*(k3 + 3) - m4",
+  "w1*t1^5*(k1 + 0)*(k1 + 1)*(k1 + 2)*(k1 + 3)*(k1 + 4) + w2*t2^5*(k2 + 0)*(k2 + 1)*(k2 + 2)*(k2 + 3)*(k2 + 4) + (1 - w1 - w2)*t3^5*(k3 + 0)*(k3 + 1)*(k3 + 2)*(k3 + 3)*(k3 + 4) - m5",
+  "w1*t1^6*(k1 + 0)*(k1 + 1)*(k1 + 2)*(k1 + 3)*(k1 + 4)*(k1 + 5) + w2*t2^6*(k2 + 0)*(k2 + 1)*(k2 + 2)*(k2 + 3)*(k2 + 4)*(k2 + 5) + (1 - w1 - w2)*t3^6*(k3 + 0)*(k3 + 1)*(k3 + 2)*(k3 + 3)*(k3 + 4)*(k3 + 5) - m6",
+  "w1*t1^7*(k1 + 0)*(k1 + 1)*(k1 + 2)*(k1 + 3)*(k1 + 4)*(k1 + 5)*(k1 + 6) + w2*t2^7*(k2 + 0)*(k2 + 1)*(k2 + 2)*(k2 + 3)*(k2 + 4)*(k2 + 5)*(k2 + 6) + (1 - w1 - w2)*t3^7*(k3 + 0)*(k3 + 1)*(k3 + 2)*(k3 + 3)*(k3 + 4)*(k3 + 5)*(k3 + 6) - m7",
+  "w1*t1^8*(k1 + 0)*(k1 + 1)*(k1 + 2)*(k1 + 3)*(k1 + 4)*(k1 + 5)*(k1 + 6)*(k1 + 7) + w2*t2^8*(k2 + 0)*(k2 + 1)*(k2 + 2)*(k2 + 3)*(k2 + 4)*(k2 + 5)*(k2 + 6)*(k2 + 7) + (1 - w1 - w2)*t3^8*(k3 + 0)*(k3 + 1)*(k3 + 2)*(k3 + 3)*(k3 + 4)*(k3 + 5)*(k3 + 6)*(k3 + 7) - m8",
+]
+example_parameters = ["3.4275", "20.202375", "156.31415625", "1445.9916515625", "15340.9109617969", "182450.24836984", "2397167.2066317", "34433660.2105463"]
+
+[source]
+citation = "O. Henriksson, L. Seccia, T. Yu, 'Moment varieties of the inverse Gaussian and gamma distributions are determinantal', arXiv:2312.10433 (2023), Section 5.1-5.2 Eq. (5.1) & Table 1 (pp. 18-20)."
+url = "https://arxiv.org/abs/2312.10433"
+file = "arXiv:2312.10433 Section 5.1-5.2 Table 1 pp. 18-20"
+
+[solutions]
+generic_nonsingular = 1452
+count_source = "Table 1 of arXiv:2312.10433 (242 orbits verified by pseudo-Segre trace test * 3! = 1452 complex solutions)."
+
+[parametrization]
+kind = "explicit"
+description = "First eight raw moments m1..m8 of a 3-component Gamma mixture; example_parameters correspond to w=(0.25,0.35,0.40), k=(1.5,3.0,5.0), t=(0.5,0.8,1.2)."
+
+[verification]
+status = "verified"
+method = "Live verified on 1446 cached generic starts (241/242 S_3 orbits, batch4_starts.jls). HC.jl 2.22.4: 1372 nonsing (36 real), 70 false singular, 4 failed (3 max_steps, 1 step_size_too_small) in 0.382s (8t). Wndr.jl: 1446/1446 certified distinct (36 real), 0 singular, 0 fail in 0.065s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

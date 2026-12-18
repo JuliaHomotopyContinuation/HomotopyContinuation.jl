@@ -1,0 +1,42 @@
+name = "tdoa_2d_6r3s_dual"
+tier = "A"
+description = "Genuine rational 8x8 minimal dual formulation of unsynchronized 2D TDOA sensor network self-calibration (6 receivers, 3 unsynchronized transmitters); exact generic root count 180."
+tags = ["sensor_networks", "tdoa", "rational", "minimal_problem"]
+variables = ["h11", "h12", "h22", "b1", "b2", "o1", "o2", "o3"]
+parameters = [
+  "f11", "f12", "f13", "f21", "f22", "f23", "f31", "f32",
+  "f33", "f41", "f42", "f43", "f51", "f52", "f53", "f61",
+  "f62", "f63",
+]
+equations = [
+  "(f11 - o1)^2 - (h22*b1^2 - 2*h12*b1*b2 + h11*b2^2)/(h11*h22 - h12^2)",
+  "(f12 - o2)^2 - (f11 - o1)^2 - (0.25*h22 - b1*h22 + b2*h12)/(h11*h22 - h12^2)",
+  "(f13 - o3)^2 - (f11 - o1)^2 - (0.25*h11 + b1*h12 - b2*h11)/(h11*h22 - h12^2)",
+  "f21^2 - f11^2 - 2*(f21 - f11)*o1 - ((f22^2 - f12^2 - f21^2 + f11^2 - 2*(f22 - f12)*o2 + 2*(f21 - f11)*o1)^2*h11 + 2*(f22^2 - f12^2 - f21^2 + f11^2 - 2*(f22 - f12)*o2 + 2*(f21 - f11)*o1)*(f23^2 - f13^2 - f21^2 + f11^2 - 2*(f23 - f13)*o3 + 2*(f21 - f11)*o1)*h12 + (f23^2 - f13^2 - f21^2 + f11^2 - 2*(f23 - f13)*o3 + 2*(f21 - f11)*o1)^2*h22 - 2*b1*(f22^2 - f12^2 - f21^2 + f11^2 - 2*(f22 - f12)*o2 + 2*(f21 - f11)*o1) - 2*b2*(f23^2 - f13^2 - f21^2 + f11^2 - 2*(f23 - f13)*o3 + 2*(f21 - f11)*o1))",
+  "f31^2 - f11^2 - 2*(f31 - f11)*o1 - ((f32^2 - f12^2 - f31^2 + f11^2 - 2*(f32 - f12)*o2 + 2*(f31 - f11)*o1)^2*h11 + 2*(f32^2 - f12^2 - f31^2 + f11^2 - 2*(f32 - f12)*o2 + 2*(f31 - f11)*o1)*(f33^2 - f13^2 - f31^2 + f11^2 - 2*(f33 - f13)*o3 + 2*(f31 - f11)*o1)*h12 + (f33^2 - f13^2 - f31^2 + f11^2 - 2*(f33 - f13)*o3 + 2*(f31 - f11)*o1)^2*h22 - 2*b1*(f32^2 - f12^2 - f31^2 + f11^2 - 2*(f32 - f12)*o2 + 2*(f31 - f11)*o1) - 2*b2*(f33^2 - f13^2 - f31^2 + f11^2 - 2*(f33 - f13)*o3 + 2*(f31 - f11)*o1))",
+  "f41^2 - f11^2 - 2*(f41 - f11)*o1 - ((f42^2 - f12^2 - f41^2 + f11^2 - 2*(f42 - f12)*o2 + 2*(f41 - f11)*o1)^2*h11 + 2*(f42^2 - f12^2 - f41^2 + f11^2 - 2*(f42 - f12)*o2 + 2*(f41 - f11)*o1)*(f43^2 - f13^2 - f41^2 + f11^2 - 2*(f43 - f13)*o3 + 2*(f41 - f11)*o1)*h12 + (f43^2 - f13^2 - f41^2 + f11^2 - 2*(f43 - f13)*o3 + 2*(f41 - f11)*o1)^2*h22 - 2*b1*(f42^2 - f12^2 - f41^2 + f11^2 - 2*(f42 - f12)*o2 + 2*(f41 - f11)*o1) - 2*b2*(f43^2 - f13^2 - f41^2 + f11^2 - 2*(f43 - f13)*o3 + 2*(f41 - f11)*o1))",
+  "f51^2 - f11^2 - 2*(f51 - f11)*o1 - ((f52^2 - f12^2 - f51^2 + f11^2 - 2*(f52 - f12)*o2 + 2*(f51 - f11)*o1)^2*h11 + 2*(f52^2 - f12^2 - f51^2 + f11^2 - 2*(f52 - f12)*o2 + 2*(f51 - f11)*o1)*(f53^2 - f13^2 - f51^2 + f11^2 - 2*(f53 - f13)*o3 + 2*(f51 - f11)*o1)*h12 + (f53^2 - f13^2 - f51^2 + f11^2 - 2*(f53 - f13)*o3 + 2*(f51 - f11)*o1)^2*h22 - 2*b1*(f52^2 - f12^2 - f51^2 + f11^2 - 2*(f52 - f12)*o2 + 2*(f51 - f11)*o1) - 2*b2*(f53^2 - f13^2 - f51^2 + f11^2 - 2*(f53 - f13)*o3 + 2*(f51 - f11)*o1))",
+  "f61^2 - f11^2 - 2*(f61 - f11)*o1 - ((f62^2 - f12^2 - f61^2 + f11^2 - 2*(f62 - f12)*o2 + 2*(f61 - f11)*o1)^2*h11 + 2*(f62^2 - f12^2 - f61^2 + f11^2 - 2*(f62 - f12)*o2 + 2*(f61 - f11)*o1)*(f63^2 - f13^2 - f61^2 + f11^2 - 2*(f63 - f13)*o3 + 2*(f61 - f11)*o1)*h12 + (f63^2 - f13^2 - f61^2 + f11^2 - 2*(f63 - f13)*o3 + 2*(f61 - f11)*o1)^2*h22 - 2*b1*(f62^2 - f12^2 - f61^2 + f11^2 - 2*(f62 - f12)*o2 + 2*(f61 - f11)*o1) - 2*b2*(f63^2 - f13^2 - f61^2 + f11^2 - 2*(f63 - f13)*o3 + 2*(f61 - f11)*o1))",
+]
+example_parameters = [
+  "1.260233", "2.528002", "4.262278", "2.424846", "0.440175", "6.039636", "2.108801", "3.073592",
+  "4.015476", "2.682542", "4.633854", "1.954400", "3.620248", "4.508647", "4.911824", "3.614032",
+  "2.101785", "6.824509",
+]
+
+[source]
+citation = "L. Ferranti, K. Astrom, M. Oskarsson, J. Boutellier, J. Kannala, Homotopy Continuation for Sensor Networks Self-Calibration, arXiv:2108.00667 (2021), Sec. III.A & III.C Eqs. (5)-(7), Table II."
+url = "https://arxiv.org/abs/2108.00667"
+
+[solutions]
+generic_nonsingular = 180
+count_source = "Verified generic root count 180 via 40-loop HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=180, 8 threads) in HC.jl 2.22.4 (0.021s: reg=180, cert=180, real_cert=38, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.010s, 0.48x HC: reg=180, cert=180/180 [dist=180, real=38], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 8x8 2D TDOA 6r/3s sensor self-calibration: Wndr.jl is 2.08x faster than HC.jl (0.010s vs 0.021s), certifying all 180/180 roots (38 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

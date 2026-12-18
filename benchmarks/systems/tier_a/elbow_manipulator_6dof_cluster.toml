@@ -1,0 +1,44 @@
+name = "elbow_manipulator_6dof_cluster"
+tier = "A"
+description = "Inverse kinematics of a 6-DOF elbow robot manipulator in sine/cosine joint coordinates (Cheng & Wen 2022, Example 7 Eq. (3)). Twelve sparse polynomial equations in 12 variables (s1..s6, c1..c6) with 6 end-effector pose parameters p1..p6 and exact generic complex root count 48. At the verbatim Example 7 pose target, there are 16 real solutions with tight joint-angle clusters (Delta x_5 ~ 0.002), where certified interval real-root isolation missed 6/16 roots at rho = 1e-3 and required 2,133s on 32 cores at rho = 1e-6."
+tags = [
+  "robotics", "inverse-kinematics", "6dof", "sparse",
+  "real-roots", "parameter-homotopy", "paper-extracted", "arxiv:2211.05266",
+]
+variables = [
+  "s1", "s2", "s3", "s4", "s5", "s6", "c1", "c2",
+  "c3", "c4", "c5", "c6",
+]
+parameters = ["p1", "p2", "p3", "p4", "p5", "p6"]
+equations = [
+  "s2*c5*s6 - s3*c5*s6 - s4*c5*s6 + c2*c6 + c3*c6 + c4*c6 - p1",
+  "c1*c2*s5 + c1*c3*s5 + c1*c4*s5 + s1*c5 - p2",
+  "s2*s5 + s3*s5 + s4*s5 - p3",
+  "3*c1*c2 + 2*c1*c3 + c1*c4 - p4",
+  "3*s1*c2 + 2*s1*c3 + s1*c4 - p5",
+  "3*s2 + 2*s3 + s4 - p6",
+  "s1^2 + c1^2 - 1",
+  "s2^2 + c2^2 - 1",
+  "s3^2 + c3^2 - 1",
+  "s4^2 + c4^2 - 1",
+  "s5^2 + c5^2 - 1",
+  "s6^2 + c6^2 - 1",
+]
+example_parameters = ["0.4077", "1.9115", "1.9791", "4.0616", "1.7172", "3.9701"]
+
+[source]
+citation = "Cheng, Wen (2022), Certified Numerical Real Root Isolation of Zero-dimensional Multivariate Real Nonlinear Systems, arXiv:2211.05266, Ex. 7 Eq. (3)"
+url = "https://arxiv.org/abs/2211.05266"
+
+[solutions]
+generic_nonsingular = 48
+count_source = "Exact generic count 48 (verified by resultant elimination & HC.jl polyhedral; 16 real roots match verbatim certified boxes p. 28)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in HC.jl 2.22.4 (0.004s: reg=48, cert=48, real_cert=16, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.007s, 1.76x HC: reg=48, cert=48/48 [dist=48, real=16], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 48/48 solutions certified (all 16/16 real roots matching Cheng-Wen Ex. 7 boxes) in 0.007s."
+hc_version = "2.22.4"
+date = "2026-12-09"

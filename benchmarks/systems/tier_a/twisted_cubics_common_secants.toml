@@ -1,0 +1,32 @@
+name = "twisted_cubics_common_secants"
+tier = "A"
+description = "Common secant lines to two twisted cubic curves C0 and M(C0) in P^3 (arXiv:2603.25003, Aslam-Faust-Hauenstein-Lopez Garcia-Kagy-Regan-Wampler-Zhang 2026, Section 2 Eq. (6) & Example 2.4, pp. 5-8). Four equations of degrees (5, 5, 6, 6) in (t1, t2, s1, s2) with Bezout bound 900 that admit exactly 40 isolated nonsingular solutions (10 common secants in S_2 x S_2 orbits) coexisting with positive-dimensional singular diagonal loci {s1 = s2} and {t1 = t2}. Example 2.4 realizes all 40/40 solutions totally real."
+tags = ["enumerative-geometry", "real-solutions", "pos-dim-components", "symmetry", "bertini", "paper-extracted", "arxiv:2603.25003"]
+variables = ["t1", "t2", "s1", "s2"]
+parameters = ["m11", "m12", "m13", "m14", "m21", "m22", "m23", "m24", "m31", "m32", "m33", "m34", "m41", "m42", "m43", "m44"]
+equations = [
+  "(m31 + m32*s1 + m33*s1^2 + m34*s1^3) - (t1 + t2)*(m21 + m22*s1 + m23*s1^2 + m24*s1^3) + t1*t2*(m11 + m12*s1 + m13*s1^2 + m14*s1^3)",
+  "(m31 + m32*s2 + m33*s2^2 + m34*s2^3) - (t1 + t2)*(m21 + m22*s2 + m23*s2^2 + m24*s2^3) + t1*t2*(m11 + m12*s2 + m13*s2^2 + m14*s2^3)",
+  "(m41 + m42*s1 + m43*s1^2 + m44*s1^3) - (t1^2 + t1*t2 + t2^2)*(m21 + m22*s1 + m23*s1^2 + m24*s1^3) + t1*t2*(t1 + t2)*(m11 + m12*s1 + m13*s1^2 + m14*s1^3)",
+  "(m41 + m42*s2 + m43*s2^2 + m44*s2^3) - (t1^2 + t1*t2 + t2^2)*(m21 + m22*s2 + m23*s2^2 + m24*s2^3) + t1*t2*(t1 + t2)*(m11 + m12*s2 + m13*s2^2 + m14*s2^3)",
+]
+example_parameters = ["1.0", "0.0", "0.0", "0.0", "1.4351", "0.6797", "3.9435", "7.7238", "-1.3085", "4.6694", "13.1949", "5.1509", "1.1573", "1.2007", "5.7272", "8.6591"]
+
+[source]
+citation = "S. Aslam, M. Faust, J. D. Hauenstein, J. Lopez Garcia, B. Kagy, M. H. Regan, C. W. Wampler, A. Zhang, 'Common Real Secants to Pairs of Real Twisted Cubic Curves', arXiv:2603.25003 (2026), Section 2 Eq. (6) & Example 2.4 (pp. 5-8)."
+url = "https://arxiv.org/abs/2603.25003"
+file = "arXiv:2603.25003 Section 2 Eq. (6) & Example 2.4 pp. 5-8"
+
+[solutions]
+generic_nonsingular = 40
+count_source = "Proposition 2.2 of arXiv:2603.25003 (40 isolated nonsingular solutions = 10 S_2 x S_2 orbits off the singular diagonals t1=t2, s1=s2); Example 2.4 certified 40/40 real."
+
+[parametrization]
+kind = "explicit"
+description = "Entries m_ij of projective transformation M in PGL_4(C) mapping C0 to C1; example_parameters is the exact Example 2.4 matrix realizing 10 totally real secants."
+
+[verification]
+status = "verified"
+method = "Live verified on 40 cached generic starts off the pos-dim singular diagonals s1=s2, t1=t2 (batch4_starts.jls) to Example 2.4. HC.jl 2.22.4: 40/40 totally real nonsingular, 0 fail in 0.893s (8t). Wndr.jl: 40/40 certified distinct totally real, 0 fail in 0.002s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,38 @@
+name = "grassmann_chow_cubic_ed"
+tier = "A"
+description = "Genuine rational Euclidean/chordal distance optimization critical system on the Chow threefold of lines meeting the monomial space curve (1, t, t^3, t^7) in Gr(2,4) (Friedman, Rosana, Sturmfels 2026, Sec. 3 & Sec. 5 Table p. 16). Three genuine rational equations dN/dv - (N/D)*dD/dv = 0 in chart coordinates (t, x, y) parametrized by 10 entries of a symmetric 4x4 target matrix Q (keeping D in the denominator treats the isotropic locus {D = 0} as a pole, avoiding base-locus excess components). Achieves exact ED degree 97 — a 139x drop from the Corollary 3.7 upper bound 13,500."
+tags = [
+  "metric-algebraic-geometry", "euclidean-distance", "grassmannian", "rational",
+  "chow-variety", "parameter-homotopy", "paper-extracted", "arxiv:2601.22843",
+]
+variables = ["t", "x", "y"]
+parameters = [
+  "q11", "q22", "q33", "q44", "q12", "q13", "q14", "q23",
+  "q24", "q34",
+]
+equations = [
+  "(14*q33*t^13*x^2 + 14*q44*t^13*x^2 + 28*q23*t^13*x + 14*q22*t^13 + 14*q44*t^13 - 20*q33*t^9*x*y - 20*q44*t^9*x*y - 20*q23*t^9*y - 20*q24*t^9*x - 16*q23*t^7*x*y + 16*q24*t^7*x^2 + 20*q34*t^9 - 14*q13*t^6*x*y + 14*q14*t^6*x^2 - 16*q22*t^7*y - 16*q34*t^7*x - 16*q44*t^7*y - 14*q12*t^6*y + 6*q33*t^5*y^2 + 6*q44*t^5*y^2 + 14*q14*t^6 + 12*q24*t^5*y + 6*q22*t^5 + 8*q23*t^3*y^2 - 8*q24*t^3*x*y + 6*q33*t^5 + 6*q13*t^2*y^2 - 6*q14*t^2*x*y - 8*q22*t^3*x - 8*q33*t^3*x - 8*q34*t^3*y - 6*q12*t^2*x + 2*q22*t*x^2 + 2*q22*t*y^2 + 2*q33*t*x^2 + 4*q34*t*x*y + 2*q44*t*y^2 + 2*q12*x^2 + 2*q12*y^2 + 6*q13*t^2 - 2*q13*x - 2*q14*y) - ((q33*t^14*x^2 + q44*t^14*x^2 + 2*q23*t^14*x + q22*t^14 + q44*t^14 - 2*q33*t^10*x*y - 2*q44*t^10*x*y - 2*q23*t^10*y - 2*q24*t^10*x - 2*q23*t^8*x*y + 2*q24*t^8*x^2 + 2*q34*t^10 - 2*q13*t^7*x*y + 2*q14*t^7*x^2 - 2*q22*t^8*y - 2*q34*t^8*x - 2*q44*t^8*y - 2*q12*t^7*y + q33*t^6*y^2 + q44*t^6*y^2 + 2*q14*t^7 + 2*q24*t^6*y + q22*t^6 + 2*q23*t^4*y^2 - 2*q24*t^4*x*y + q33*t^6 + 2*q13*t^3*y^2 - 2*q14*t^3*x*y - 2*q22*t^4*x - 2*q33*t^4*x - 2*q34*t^4*y - 2*q12*t^3*x + q22*t^2*x^2 + q22*t^2*y^2 + q33*t^2*x^2 + 2*q34*t^2*x*y + q44*t^2*y^2 + 2*q12*t*x^2 + 2*q12*t*y^2 + 2*q13*t^3 + q11*x^2 + q11*y^2 - 2*q13*t*x - 2*q14*t*y + q33*x^2 + 2*q34*x*y + q44*y^2 + 2*q23*x + 2*q24*y + q11 + q22)/(t^14*x^2 + t^14 - 2*t^10*x*y - 2*t^8*y + t^6*y^2 + t^6 - 2*t^4*x + t^2*x^2 + t^2*y^2 + x^2 + y^2 + 1))*(14*t^13*x^2 + 14*t^13 - 20*t^9*x*y - 16*t^7*y + 6*t^5*y^2 + 6*t^5 - 8*t^3*x + 2*t*x^2 + 2*t*y^2)",
+  "(2*q33*t^14*x + 2*q44*t^14*x + 2*q23*t^14 - 2*q33*t^10*y - 2*q44*t^10*y - 2*q24*t^10 - 2*q23*t^8*y + 4*q24*t^8*x - 2*q13*t^7*y + 4*q14*t^7*x - 2*q34*t^8 - 2*q24*t^4*y - 2*q14*t^3*y - 2*q22*t^4 - 2*q33*t^4 - 2*q12*t^3 + 2*q22*t^2*x + 2*q33*t^2*x + 2*q34*t^2*y + 4*q12*t*x + 2*q11*x - 2*q13*t + 2*q33*x + 2*q34*y + 2*q23) - ((q33*t^14*x^2 + q44*t^14*x^2 + 2*q23*t^14*x + q22*t^14 + q44*t^14 - 2*q33*t^10*x*y - 2*q44*t^10*x*y - 2*q23*t^10*y - 2*q24*t^10*x - 2*q23*t^8*x*y + 2*q24*t^8*x^2 + 2*q34*t^10 - 2*q13*t^7*x*y + 2*q14*t^7*x^2 - 2*q22*t^8*y - 2*q34*t^8*x - 2*q44*t^8*y - 2*q12*t^7*y + q33*t^6*y^2 + q44*t^6*y^2 + 2*q14*t^7 + 2*q24*t^6*y + q22*t^6 + 2*q23*t^4*y^2 - 2*q24*t^4*x*y + q33*t^6 + 2*q13*t^3*y^2 - 2*q14*t^3*x*y - 2*q22*t^4*x - 2*q33*t^4*x - 2*q34*t^4*y - 2*q12*t^3*x + q22*t^2*x^2 + q22*t^2*y^2 + q33*t^2*x^2 + 2*q34*t^2*x*y + q44*t^2*y^2 + 2*q12*t*x^2 + 2*q12*t*y^2 + 2*q13*t^3 + q11*x^2 + q11*y^2 - 2*q13*t*x - 2*q14*t*y + q33*x^2 + 2*q34*x*y + q44*y^2 + 2*q23*x + 2*q24*y + q11 + q22)/(t^14*x^2 + t^14 - 2*t^10*x*y - 2*t^8*y + t^6*y^2 + t^6 - 2*t^4*x + t^2*x^2 + t^2*y^2 + x^2 + y^2 + 1))*(2*t^14*x - 2*t^10*y - 2*t^4 + 2*t^2*x + 2*x)",
+  "(-2*q33*t^10*x - 2*q44*t^10*x - 2*q23*t^10 - 2*q23*t^8*x - 2*q13*t^7*x - 2*q22*t^8 - 2*q44*t^8 - 2*q12*t^7 + 2*q33*t^6*y + 2*q44*t^6*y + 2*q24*t^6 + 4*q23*t^4*y - 2*q24*t^4*x + 4*q13*t^3*y - 2*q14*t^3*x - 2*q34*t^4 + 2*q22*t^2*y + 2*q34*t^2*x + 2*q44*t^2*y + 4*q12*t*y + 2*q11*y - 2*q14*t + 2*q34*x + 2*q44*y + 2*q24) - ((q33*t^14*x^2 + q44*t^14*x^2 + 2*q23*t^14*x + q22*t^14 + q44*t^14 - 2*q33*t^10*x*y - 2*q44*t^10*x*y - 2*q23*t^10*y - 2*q24*t^10*x - 2*q23*t^8*x*y + 2*q24*t^8*x^2 + 2*q34*t^10 - 2*q13*t^7*x*y + 2*q14*t^7*x^2 - 2*q22*t^8*y - 2*q34*t^8*x - 2*q44*t^8*y - 2*q12*t^7*y + q33*t^6*y^2 + q44*t^6*y^2 + 2*q14*t^7 + 2*q24*t^6*y + q22*t^6 + 2*q23*t^4*y^2 - 2*q24*t^4*x*y + q33*t^6 + 2*q13*t^3*y^2 - 2*q14*t^3*x*y - 2*q22*t^4*x - 2*q33*t^4*x - 2*q34*t^4*y - 2*q12*t^3*x + q22*t^2*x^2 + q22*t^2*y^2 + q33*t^2*x^2 + 2*q34*t^2*x*y + q44*t^2*y^2 + 2*q12*t*x^2 + 2*q12*t*y^2 + 2*q13*t^3 + q11*x^2 + q11*y^2 - 2*q13*t*x - 2*q14*t*y + q33*x^2 + 2*q34*x*y + q44*y^2 + 2*q23*x + 2*q24*y + q11 + q22)/(t^14*x^2 + t^14 - 2*t^10*x*y - 2*t^8*y + t^6*y^2 + t^6 - 2*t^4*x + t^2*x^2 + t^2*y^2 + x^2 + y^2 + 1))*(-2*t^10*x - 2*t^8 + 2*t^6*y + 2*t^2*y + 2*y)",
+]
+example_parameters = [
+  "-0.042", "1.694", "-0.282", "0.281", "-0.457", "-0.489",
+  "-1.208", "1.483", "1.619", "0.498",
+]
+
+[source]
+citation = "Friedman, Rosana, Sturmfels (2026), Distance Optimization in the Grassmannian of Lines, arXiv:2601.22843, Sec. 3 & Sec. 5"
+url = "https://arxiv.org/abs/2601.22843"
+
+[solutions]
+generic_nonsingular = 97
+count_source = "Exact ED degree 97 for exponents (1,3,7) (Friedman, Rosana, Sturmfels 2026, Sec. 5 table p. 16); verified by HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=97, 8 threads) in HC.jl 2.22.4 (0.025s: reg=97, cert=97, real_cert=11, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.043s, 1.73x HC: reg=97, cert=97/97 [dist=97, real=11], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational Chow threefold ED system: all 97/97 critical points certified (11 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

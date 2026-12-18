@@ -1,0 +1,50 @@
+name = "two_planes_origin_c4"
+category = "surfaces_curves"
+description = "Minimal overdetermined reducible surface in C^4: four monomial quadrics [x*z, x*w, y*z, y*w] cutting out two 2-planes meeting transversely at the origin."
+tags = ["easy", "reduced", "surface", "reducible", "monomial", "homogeneous", "overdetermined-codim"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z", "w"]
+parameters = []
+equations = [
+    "x*z",
+    "x*w",
+    "y*z",
+    "y*w",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 4
+is_square = true
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 2 }
+components_by_dim = { "2" = 2 }
+
+[[components]]
+dim = 2
+degree = 1
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two 2-planes {x = y = 0} and {z = w = 0} intersecting only at (0,0,0,0)"
+
+[source]
+citation = "A. J. Sommese, J. Verschelde, C. W. Wampler, An intrinsic homotopy for intersecting algebraic varieties, arXiv:math/0404108 (2004), Section 3 Ex. (2)"
+url = "https://arxiv.org/abs/math/0404108"
+original_solver = "PHCpack"
+section = "Section 3, Example (2)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.06
+notes = "Exact match: dim 2 [1, 1]."

@@ -1,0 +1,44 @@
+name = "squared_grassmannian_sgr26_ml"
+tier = "A"
+description = "Genuine rational log-likelihood score equations (1/2 grad L_u = 0) for the projection DPP / squared Grassmannian model sGr(2,6) in 8 affine chart coordinates; all 1,920 (= 60 * 2^5 sign copies) critical points are real for positive integer data u."
+tags = [
+  "algebraic_statistics", "rational", "grassmannian", "all_real",
+  "maximum_likelihood",
+]
+variables = ["x3", "x4", "x5", "x6", "y3", "y4", "y5", "y6"]
+parameters = [
+  "u12", "u13", "u14", "u15", "u16", "u23", "u24", "u25",
+  "u26", "u34", "u35", "u36", "u45", "u46", "u56",
+]
+equations = [
+  "u23/x3 + u34*y4/(x3*y4 - y3*x4) + u35*y5/(x3*y5 - y3*x5) + u36*y6/(x3*y6 - y3*x6) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(x3 + (x3*y4 - y3*x4)*y4 + (x3*y5 - y3*x5)*y5 + (x3*y6 - y3*x6)*y6)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u24/x4 + u34*y3/(x4*y3 - y4*x3) + u45*y5/(x4*y5 - y4*x5) + u46*y6/(x4*y6 - y4*x6) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(x4 + (x4*y3 - y4*x3)*y3 + (x4*y5 - y4*x5)*y5 + (x4*y6 - y4*x6)*y6)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u25/x5 + u35*y3/(x5*y3 - y5*x3) + u45*y4/(x5*y4 - y5*x4) + u56*y6/(x5*y6 - y5*x6) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(x5 + (x5*y3 - y5*x3)*y3 + (x5*y4 - y5*x4)*y4 + (x5*y6 - y5*x6)*y6)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u26/x6 + u36*y3/(x6*y3 - y6*x3) + u46*y4/(x6*y4 - y6*x4) + u56*y5/(x6*y5 - y6*x5) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(x6 + (x6*y3 - y6*x3)*y3 + (x6*y4 - y6*x4)*y4 + (x6*y5 - y6*x5)*y5)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u13/y3 - u34*x4/(x3*y4 - y3*x4) - u35*x5/(x3*y5 - y3*x5) - u36*x6/(x3*y6 - y3*x6) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(y3 - (x3*y4 - y3*x4)*x4 - (x3*y5 - y3*x5)*x5 - (x3*y6 - y3*x6)*x6)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u14/y4 - u34*x3/(x4*y3 - y4*x3) - u45*x5/(x4*y5 - y4*x5) - u46*x6/(x4*y6 - y4*x6) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(y4 - (x4*y3 - y4*x3)*x3 - (x4*y5 - y4*x5)*x5 - (x4*y6 - y4*x6)*x6)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u15/y5 - u35*x3/(x5*y3 - y5*x3) - u45*x4/(x5*y4 - y5*x4) - u56*x6/(x5*y6 - y5*x6) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(y5 - (x5*y3 - y5*x3)*x3 - (x5*y4 - y5*x4)*x4 - (x5*y6 - y5*x6)*x6)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+  "u16/y6 - u36*x3/(x6*y3 - y6*x3) - u46*x4/(x6*y4 - y6*x4) - u56*x5/(x6*y5 - y6*x5) - (u12 + u13 + u14 + u15 + u16 + u23 + u24 + u25 + u26 + u34 + u35 + u36 + u45 + u46 + u56)*(y6 - (x6*y3 - y6*x3)*x3 - (x6*y4 - y6*x4)*x4 - (x6*y5 - y6*x5)*x5)/(1 + x3^2 + y3^2 + x4^2 + y4^2 + x5^2 + y5^2 + x6^2 + y6^2 + (x3*y4 - y3*x4)^2 + (x3*y5 - y3*x5)^2 + (x3*y6 - y3*x6)^2 + (x4*y5 - y4*x5)^2 + (x4*y6 - y4*x6)^2 + (x5*y6 - y5*x6)^2)",
+]
+example_parameters = [
+  "17", "23", "11", "31", "19", "29",
+  "13", "37", "41", "14", "27", "22",
+  "18", "35", "26",
+]
+
+[source]
+citation = "H. Friedman, Likelihood Geometry of the Squared Grassmannian, arXiv:2409.03730v2 (2025), Sec. 1 Thm. 1.2-1.3 & Sec. 2 Eqs. (4)-(6)."
+url = "https://arxiv.org/abs/2409.03730"
+
+[solutions]
+generic_nonsingular = 1920
+count_source = "Theorem 1.2-1.3: chi(X_6) = 2^5 * MLDeg(sGr(2,6)) = 32 * 60 = 1,920 (all 1,920 real for positive counts u)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=1920, 8 threads) in HC.jl 2.22.4 (0.093s: reg=1920, cert=1920, real_cert=1920, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.035s, 0.37x HC: reg=1920, cert=1920/1920 [dist=1920, real=1920], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 8x8 ML system on the squared Grassmannian sGr(2,6) (Z_2^5 symmetry: 32 x 60 = 1,920): Wndr.jl is 2.68x faster than HC.jl (0.035s vs 0.093s), certifying ALL 1,920/1,920 critical points (all 1,920 real!) with 0 failures."
+hc_version = "2.22.4"
+date = "2026-12-09"

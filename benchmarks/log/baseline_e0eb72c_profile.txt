@@ -1,0 +1,38 @@
+# Commit: e0eb72c (Phase 0 baseline)
+# Command: OPENBLAS_NUM_THREADS=1 julia --startup-file=no --threads=1 --project=benchmarks benchmarks/harness/profile_stages.jl
+
+=== 1. Solve stage breakdown (warm, single thread, certify = :mild) ===
+scenario                                    paths   total   first endgame    cert    norm       acc1      fac1 eg_steps
+----------------------------------------------------------------------------------------------------------------------------
+alt_nine_point_four_bar                      8652   5.875   4.367   1.259   0.181   0.000     871046   2054933   154081
+fano_quintic_lines_g1                        2875   2.759   1.917   0.722   0.058   0.000      83541    226917    26649
+steiner_conics_real_g2                       3264   1.276   0.201   1.016   0.043   0.000      50138    135922   255923
+tritangents                                   720   0.326   0.242   0.071   0.007   0.000      32509     83237     6678
+cyclooctane                                  1408   0.289   0.165   0.103   0.014   0.000      29431     75773    12708
+jacobian_3torsion_genus3_issue574_instance    732   2.156   0.077   2.074   0.002   0.000      23292     59334   233531
+rc_circuit_badly_scaled_issue414_instance     144   2.434   0.015   2.250   0.027   0.142       2560      6951   120856
+five_point_relative_pose                       40   0.009   0.005   0.003   0.000   0.000       1092      2866      362
+
+=== 2. Isolated warm micro-timings (ns / call) ===
+scenario                             n  np LU          F+J    F_dd    T123     fac     sol fac_den      SVD  chk_reg    dup_1   cert_1
+---------------------------------------------------------------------------------------------------------------------------------------
+alt_nine_point_four_bar             24  16 SchurLU     478     537    1046     464     151    1676    20643    33287     6199    20675
+fano_quintic_lines_g1                6 125 SplitLU    2340    4699    8995      88      10      91     2663    29085    18400    18456
+steiner_conics_real_g2              15  30 SchurLU     309     555    1006     213      80     615     8377    21567     4092    13309
+tritangents                         12  20 SplitLU     909    1340    2525     391      96     390     8164    18833     6654     8922
+cyclooctane                         17  36 SplitLU     294     416     766     886     182     881    21472    21151     4092    10251
+jacobian_3torsion_genus3_issue574_  10  41 SplitLU     287     367     772     275      66     276     4638    10292     2695     4250
+rc_circuit_badly_scaled_issue414_i   4 134 SplitLU     814    1173    1934      12       4      12     2088   429263     9247    12624
+five_point_relative_pose             6  20 SplitLU     722    1072    1982      97      10      97     3029    10636     4964     5533
+
+=== 3. Projected regular-endpoint overhead (nreg × per-endpoint cost, seconds) ===
+scenario                                     nreg   SVD_est  chk_est  dup_est cert_est
+--------------------------------------------------------------------------------------
+alt_nine_point_four_bar                      8652     0.179    0.288    0.054    0.179
+fano_quintic_lines_g1                        2875     0.008    0.084    0.053    0.053
+steiner_conics_real_g2                       3264     0.027    0.070    0.013    0.043
+tritangents                                   720     0.006    0.014    0.005    0.006
+cyclooctane                                  1408     0.030    0.030    0.006    0.014
+jacobian_3torsion_genus3_issue574_instance    348     0.002    0.004    0.001    0.001
+rc_circuit_badly_scaled_issue414_instance      76     0.000    0.033    0.001    0.001
+five_point_relative_pose                       40     0.000    0.000    0.000    0.000

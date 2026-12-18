@@ -1,0 +1,82 @@
+name = "waring_sim_334_r7_35v"
+tier = "B"
+description = "Simultaneous Waring decomposition of a general ternary polynomial triple of degrees (3,3,4) into 7 common linear forms. Largest-dimension (35x35) polynomial system in Batch 13 with astronomical 1.31e13x Bezout deficit (6.60e16 vs 5,040), purely additive constant parameters, and transitive S_7 symmetry (7! = 5,040)."
+tags = [
+  "tensors", "waring_decomposition", "symmetry", "bezout_deficit", "high_dim",
+  "large",
+]
+variables = [
+  "a1", "a2", "a3", "a4", "a5", "a6", "a7", "b1",
+  "b2", "b3", "b4", "b5", "b6", "b7", "lam1", "lam2",
+  "lam3", "lam4", "lam5", "lam6", "lam7", "mu1", "mu2", "mu3",
+  "mu4", "mu5", "mu6", "mu7", "nu1", "nu2", "nu3", "nu4",
+  "nu5", "nu6", "nu7",
+]
+parameters = [
+  "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8",
+  "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16",
+  "p17", "p18", "p19", "p20", "p21", "p22", "p23", "p24",
+  "p25", "p26", "p27", "p28", "p29", "p30", "p31", "p32",
+  "p33", "p34", "p35",
+]
+equations = [
+  "lam1 + lam2 + lam3 + lam4 + lam5 + lam6 + lam7 - p1",
+  "-p2 + a1*lam1 + a2*lam2 + a3*lam3 + a4*lam4 + a5*lam5 + a6*lam6 + a7*lam7",
+  "-p3 + b1*lam1 + b2*lam2 + b3*lam3 + b4*lam4 + b5*lam5 + b6*lam6 + b7*lam7",
+  "-p4 + a1^2*lam1 + a2^2*lam2 + a3^2*lam3 + a4^2*lam4 + a5^2*lam5 + a6^2*lam6 + a7^2*lam7",
+  "-p5 + a1*b1*lam1 + a2*b2*lam2 + a3*b3*lam3 + a4*b4*lam4 + a5*b5*lam5 + a6*b6*lam6 + a7*b7*lam7",
+  "-p6 + b1^2*lam1 + b2^2*lam2 + b3^2*lam3 + b4^2*lam4 + b5^2*lam5 + b6^2*lam6 + b7^2*lam7",
+  "-p7 + a1^3*lam1 + a2^3*lam2 + a3^3*lam3 + a4^3*lam4 + a5^3*lam5 + a6^3*lam6 + a7^3*lam7",
+  "-p8 + a1^2*b1*lam1 + a2^2*b2*lam2 + a3^2*b3*lam3 + a4^2*b4*lam4 + a5^2*b5*lam5 + a6^2*b6*lam6 + a7^2*b7*lam7",
+  "-p9 + a1*b1^2*lam1 + a2*b2^2*lam2 + a3*b3^2*lam3 + a4*b4^2*lam4 + a5*b5^2*lam5 + a6*b6^2*lam6 + a7*b7^2*lam7",
+  "-p10 + b1^3*lam1 + b2^3*lam2 + b3^3*lam3 + b4^3*lam4 + b5^3*lam5 + b6^3*lam6 + b7^3*lam7",
+  "mu1 + mu2 + mu3 + mu4 + mu5 + mu6 + mu7 - p11",
+  "-p12 + a1*mu1 + a2*mu2 + a3*mu3 + a4*mu4 + a5*mu5 + a6*mu6 + a7*mu7",
+  "-p13 + b1*mu1 + b2*mu2 + b3*mu3 + b4*mu4 + b5*mu5 + b6*mu6 + b7*mu7",
+  "-p14 + a1^2*mu1 + a2^2*mu2 + a3^2*mu3 + a4^2*mu4 + a5^2*mu5 + a6^2*mu6 + a7^2*mu7",
+  "-p15 + a1*b1*mu1 + a2*b2*mu2 + a3*b3*mu3 + a4*b4*mu4 + a5*b5*mu5 + a6*b6*mu6 + a7*b7*mu7",
+  "-p16 + b1^2*mu1 + b2^2*mu2 + b3^2*mu3 + b4^2*mu4 + b5^2*mu5 + b6^2*mu6 + b7^2*mu7",
+  "-p17 + a1^3*mu1 + a2^3*mu2 + a3^3*mu3 + a4^3*mu4 + a5^3*mu5 + a6^3*mu6 + a7^3*mu7",
+  "-p18 + a1^2*b1*mu1 + a2^2*b2*mu2 + a3^2*b3*mu3 + a4^2*b4*mu4 + a5^2*b5*mu5 + a6^2*b6*mu6 + a7^2*b7*mu7",
+  "-p19 + a1*b1^2*mu1 + a2*b2^2*mu2 + a3*b3^2*mu3 + a4*b4^2*mu4 + a5*b5^2*mu5 + a6*b6^2*mu6 + a7*b7^2*mu7",
+  "-p20 + b1^3*mu1 + b2^3*mu2 + b3^3*mu3 + b4^3*mu4 + b5^3*mu5 + b6^3*mu6 + b7^3*mu7",
+  "nu1 + nu2 + nu3 + nu4 + nu5 + nu6 + nu7 - p21",
+  "-p22 + a1*nu1 + a2*nu2 + a3*nu3 + a4*nu4 + a5*nu5 + a6*nu6 + a7*nu7",
+  "-p23 + b1*nu1 + b2*nu2 + b3*nu3 + b4*nu4 + b5*nu5 + b6*nu6 + b7*nu7",
+  "-p24 + a1^2*nu1 + a2^2*nu2 + a3^2*nu3 + a4^2*nu4 + a5^2*nu5 + a6^2*nu6 + a7^2*nu7",
+  "-p25 + a1*b1*nu1 + a2*b2*nu2 + a3*b3*nu3 + a4*b4*nu4 + a5*b5*nu5 + a6*b6*nu6 + a7*b7*nu7",
+  "-p26 + b1^2*nu1 + b2^2*nu2 + b3^2*nu3 + b4^2*nu4 + b5^2*nu5 + b6^2*nu6 + b7^2*nu7",
+  "-p27 + a1^3*nu1 + a2^3*nu2 + a3^3*nu3 + a4^3*nu4 + a5^3*nu5 + a6^3*nu6 + a7^3*nu7",
+  "-p28 + a1^2*b1*nu1 + a2^2*b2*nu2 + a3^2*b3*nu3 + a4^2*b4*nu4 + a5^2*b5*nu5 + a6^2*b6*nu6 + a7^2*b7*nu7",
+  "-p29 + a1*b1^2*nu1 + a2*b2^2*nu2 + a3*b3^2*nu3 + a4*b4^2*nu4 + a5*b5^2*nu5 + a6*b6^2*nu6 + a7*b7^2*nu7",
+  "-p30 + b1^3*nu1 + b2^3*nu2 + b3^3*nu3 + b4^3*nu4 + b5^3*nu5 + b6^3*nu6 + b7^3*nu7",
+  "-p31 + a1^4*nu1 + a2^4*nu2 + a3^4*nu3 + a4^4*nu4 + a5^4*nu5 + a6^4*nu6 + a7^4*nu7",
+  "-p32 + a1^3*b1*nu1 + a2^3*b2*nu2 + a3^3*b3*nu3 + a4^3*b4*nu4 + a5^3*b5*nu5 + a6^3*b6*nu6 + a7^3*b7*nu7",
+  "-p33 + a1^2*b1^2*nu1 + a2^2*b2^2*nu2 + a3^2*b3^2*nu3 + a4^2*b4^2*nu4 + a5^2*b5^2*nu5 + a6^2*b6^2*nu6 + a7^2*b7^2*nu7",
+  "-p34 + a1*b1^3*nu1 + a2*b2^3*nu2 + a3*b3^3*nu3 + a4*b4^3*nu4 + a5*b5^3*nu5 + a6*b6^3*nu6 + a7*b7^3*nu7",
+  "-p35 + b1^4*nu1 + b2^4*nu2 + b3^4*nu3 + b4^4*nu4 + b5^4*nu5 + b6^4*nu6 + b7^4*nu7",
+]
+example_parameters = [
+  "1.6826", "0.8577", "0.4398", "0.3092", "-0.8404", "-0.5346", "1.1837", "0.6159",
+  "-1.0753", "-0.6622", "-0.4792", "0.4687", "-1.1345", "-0.4919", "-0.5827", "1.4697",
+  "-1.9033", "0.5747", "-0.4693", "-0.8393", "-0.8451", "1.5917", "0.6647", "1.0485",
+  "0.0035", "-0.8915", "0.0498", "0.2355", "-0.2660", "0.6204", "0.0230", "-1.2434",
+  "-0.8738", "-0.2162", "0.0616",
+]
+
+[source]
+citation = "E. Angelini, F. Galuppi, M. Mella, and G. Ottaviani, On the Number of Waring Decompositions for a Generic Polynomial Vector, arXiv:1601.01869 (2016), Thm. 1.4 & Sec. 4 Eq. (4.1)"
+url = "https://arxiv.org/abs/1601.01869"
+
+[solutions]
+generic_nonsingular = 5040
+count_source = "Proven generic identifiability up to S_7 permutation: exact 7! = 5,040 (Theorem 1.4)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (8.299s: reg=5040, cert=5040, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (2.469s, 0.30x HC: reg=5040, cert=5040/5040 [dist=5040, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 35-variable simultaneous Waring (3,3,4) rank-7 decomposition (5,040 = 7! roots, 1.31e13x Bezout deficit): Wndr.jl is 3.36x faster than HC.jl (2.469s vs 8.299s), certifying ALL 5,040/5,040 roots (0 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

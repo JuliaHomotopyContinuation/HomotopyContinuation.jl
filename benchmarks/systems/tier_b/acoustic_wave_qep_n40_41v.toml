@@ -1,0 +1,93 @@
+name = "acoustic_wave_qep_n40_41v"
+tier = "B"
+description = "41-variable sparse 1D acoustic wave FEM quadratic eigenvalue problem (NLEVP acoustic_wave_1d, n=40) in exact real mu = i*lam form; 80 simple eigenpairs vs Bezout 3^40 = 1.22e19 (1.52e17x deficit); serial Bertini took 557s avg / 1,004s worst and polyeig linearization was unstable on ~90% of eigenpairs."
+tags = [
+  "eigenvalue", "high_dimension", "fem_pde", "bezout_deficit",
+  "sparse_polynomial",
+]
+variables = [
+  "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+  "x17", "x18", "x19", "x20", "x21", "x22", "x23", "x24",
+  "x25", "x26", "x27", "x28", "x29", "x30", "x31", "x32",
+  "x33", "x34", "x35", "x36", "x37", "x38", "x39", "x40",
+  "mu",
+]
+parameters = [
+  "alpha", "beta", "kappa", "c1", "c2", "c3", "c4", "c5",
+  "c6", "c7", "c8", "c9", "c10", "c11", "c12", "c13",
+  "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21",
+  "c22", "c23", "c24", "c25", "c26", "c27", "c28", "c29",
+  "c30", "c31", "c32", "c33", "c34", "c35", "c36", "c37",
+  "c38", "c39", "c40",
+]
+equations = [
+  "alpha*mu^2*x1 + kappa*(2*x1 - x2)",
+  "alpha*mu^2*x2 + kappa*(-x1 + 2*x2 - x3)",
+  "alpha*mu^2*x3 + kappa*(-x2 + 2*x3 - x4)",
+  "alpha*mu^2*x4 + kappa*(-x3 + 2*x4 - x5)",
+  "alpha*mu^2*x5 + kappa*(-x4 + 2*x5 - x6)",
+  "alpha*mu^2*x6 + kappa*(-x5 + 2*x6 - x7)",
+  "alpha*mu^2*x7 + kappa*(-x6 + 2*x7 - x8)",
+  "alpha*mu^2*x8 + kappa*(-x7 + 2*x8 - x9)",
+  "alpha*mu^2*x9 + kappa*(-x8 + 2*x9 - x10)",
+  "alpha*mu^2*x10 + kappa*(-x9 + 2*x10 - x11)",
+  "alpha*mu^2*x11 + kappa*(-x10 + 2*x11 - x12)",
+  "alpha*mu^2*x12 + kappa*(-x11 + 2*x12 - x13)",
+  "alpha*mu^2*x13 + kappa*(-x12 + 2*x13 - x14)",
+  "alpha*mu^2*x14 + kappa*(-x13 + 2*x14 - x15)",
+  "alpha*mu^2*x15 + kappa*(-x14 + 2*x15 - x16)",
+  "alpha*mu^2*x16 + kappa*(-x15 + 2*x16 - x17)",
+  "alpha*mu^2*x17 + kappa*(-x16 + 2*x17 - x18)",
+  "alpha*mu^2*x18 + kappa*(-x17 + 2*x18 - x19)",
+  "alpha*mu^2*x19 + kappa*(-x18 + 2*x19 - x20)",
+  "alpha*mu^2*x20 + kappa*(-x19 + 2*x20 - x21)",
+  "alpha*mu^2*x21 + kappa*(-x20 + 2*x21 - x22)",
+  "alpha*mu^2*x22 + kappa*(-x21 + 2*x22 - x23)",
+  "alpha*mu^2*x23 + kappa*(-x22 + 2*x23 - x24)",
+  "alpha*mu^2*x24 + kappa*(-x23 + 2*x24 - x25)",
+  "alpha*mu^2*x25 + kappa*(-x24 + 2*x25 - x26)",
+  "alpha*mu^2*x26 + kappa*(-x25 + 2*x26 - x27)",
+  "alpha*mu^2*x27 + kappa*(-x26 + 2*x27 - x28)",
+  "alpha*mu^2*x28 + kappa*(-x27 + 2*x28 - x29)",
+  "alpha*mu^2*x29 + kappa*(-x28 + 2*x29 - x30)",
+  "alpha*mu^2*x30 + kappa*(-x29 + 2*x30 - x31)",
+  "alpha*mu^2*x31 + kappa*(-x30 + 2*x31 - x32)",
+  "alpha*mu^2*x32 + kappa*(-x31 + 2*x32 - x33)",
+  "alpha*mu^2*x33 + kappa*(-x32 + 2*x33 - x34)",
+  "alpha*mu^2*x34 + kappa*(-x33 + 2*x34 - x35)",
+  "alpha*mu^2*x35 + kappa*(-x34 + 2*x35 - x36)",
+  "alpha*mu^2*x36 + kappa*(-x35 + 2*x36 - x37)",
+  "alpha*mu^2*x37 + kappa*(-x36 + 2*x37 - x38)",
+  "alpha*mu^2*x38 + kappa*(-x37 + 2*x38 - x39)",
+  "alpha*mu^2*x39 + kappa*(-x38 + 2*x39 - x40)",
+  "0.5*alpha*mu^2*x40 + beta*mu*x40 + kappa*(-x39 + x40)",
+  "c1*x1 + c2*x2 + c3*x3 + c4*x4 + c5*x5 + c6*x6 + c7*x7 + c8*x8 + c9*x9 + c10*x10 + c11*x11 + c12*x12 + c13*x13 + c14*x14 + c15*x15 + c16*x16 + c17*x17 + c18*x18 + c19*x19 + c20*x20 + c21*x21 + c22*x22 + c23*x23 + c24*x24 + c25*x25 + c26*x26 + c27*x27 + c28*x28 + c29*x29 + c30*x30 + c31*x31 + c32*x32 + c33*x33 + c34*x34 + c35*x35 + c36*x36 + c37*x37 + c38*x38 + c39*x39 + c40*x40 - 1",
+]
+example_parameters = [
+  "0.98696044", "6.28318531", "40.0", "0.837", "0.11", "-0.405",
+  "-0.118", "1.181", "0.71", "-1.02", "1.823", "-1.858",
+  "-1.548", "-0.05", "0.378", "-0.497", "1.284", "-0.187",
+  "-0.731", "0.82", "-1.652", "-1.887", "-1.294", "0.52",
+  "-0.48", "-0.29", "-0.135", "0.005", "0.588", "0.862",
+  "-0.003", "-1.207", "-2.124", "1.239", "-1.168", "0.312",
+  "0.842", "1.416", "-0.263", "0.387", "0.282", "0.788",
+  "-2.06",
+]
+
+[source]
+citation = "Y. You, J. I. Rodriguez, L.-H. Lim, Accurate Solutions of Polynomial Eigenvalue Problems, arXiv:1711.01301 (2017), Sec. 9.1 Eq. (20) & Tables 10-13 (n=40)."
+url = "https://arxiv.org/abs/1711.01301"
+
+[solutions]
+generic_nonsingular = 80
+count_source = "Exact 2n = 80 simple finite eigenpairs of the n=40 QEP."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in HC.jl 2.22.4 (0.022s: reg=80, cert=80, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.048s, 2.20x HC: reg=80, cert=80/80 [dist=80, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 41-variable n=40 acoustic-wave quadratic eigenvalue problem: Wndr.jl certifies all 80/80 eigenpairs (0 real, 0 fail); warm steady-state time 0.037s (1.68x HC; 0.048s in batch run)."
+hc_version = "2.22.4"
+date = "2026-12-09"

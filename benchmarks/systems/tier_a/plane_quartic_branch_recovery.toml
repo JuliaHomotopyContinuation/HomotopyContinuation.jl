@@ -1,0 +1,50 @@
+name = "plane_quartic_branch_recovery"
+tier = "A"
+description = "Recovery of all 120 smooth plane quartic curves A in normal form L_4 = V(a103, a310, a004 - a013) sharing a prescribed branch-point invariant pair (U2, U3) in P(3^5, 2^7) (Algorithm 2.10, Eq. (12) of Agostini-Fevola-Mandelshtam-Sturmfels 2022). Five quadratic and seven cubic equations in 12 coefficients with Vakil's exact plane Hurwitz degree h_4 = 120."
+tags = [
+  "algebraic-geometry", "enumerative-geometry", "plane-curves", "hurwitz",
+  "parameter-homotopy", "paper-extracted", "arxiv:2205.11287",
+]
+variables = [
+  "a004", "a202", "a112", "a022", "a301", "a211", "a121", "a031",
+  "a400", "a220", "a130", "a040",
+]
+parameters = [
+  "u2_0", "u2_1", "u2_2", "u2_3", "u2_4", "u3_0", "u3_1", "u3_2",
+  "u3_3", "u3_4", "u3_5", "u3_6",
+]
+equations = [
+  "-a202^2 - 12*a004*a400 - 3*u2_0",
+  "-2*a202*a112 + 3*a004*a301 - 3*u2_1",
+  "-a112^2 - 2*a202*a022 - 12*a004*a220 + 3*a004*a211 - 3*u2_2",
+  "-2*a112*a022 - 12*a004*a130 + 3*a004*a121 - 3*u2_3",
+  "-a022^2 - 12*a004*a040 + 3*a004*a031 - 3*u2_4",
+  "2*a202^3 + 27*a004*a301^2 - 72*a004*a202*a400 - 27*u3_0",
+  "6*a202^2*a112 + 54*a004*a301*a211 - 72*a004*a112*a400 - 9*a004*a202*a301 - 27*u3_1",
+  "6*a202*a112^2 + 6*a202^2*a022 + 27*a004*a211^2 + 54*a004*a301*a121 - 72*a004*a022*a400 - 9*a004*a112*a301 - 72*a004*a202*a220 - 9*a004*a202*a211 + 27*a004^2*a400 - 27*u3_2",
+  "2*a112^3 + 12*a202*a112*a022 + 54*a004*a211*a121 + 54*a004*a301*a031 - 9*a004*a022*a301 - 72*a004*a112*a220 - 9*a004*a112*a211 - 72*a004*a202*a130 - 9*a004*a202*a121 - 27*u3_3",
+  "6*a112^2*a022 + 6*a202*a022^2 + 27*a004*a121^2 + 54*a004*a211*a031 - 72*a004*a022*a220 - 9*a004*a022*a211 - 72*a004*a112*a130 - 9*a004*a112*a121 - 72*a004*a202*a040 - 9*a004*a202*a031 + 27*a004^2*a220 - 27*u3_4",
+  "6*a112*a022^2 + 54*a004*a121*a031 - 72*a004*a022*a130 - 9*a004*a022*a121 - 72*a004*a112*a040 - 9*a004*a112*a031 + 27*a004^2*a130 - 27*u3_5",
+  "2*a022^3 + 27*a004*a031^2 - 72*a004*a022*a040 - 9*a004*a022*a031 + 27*a004^2*a040 - 27*u3_6",
+]
+example_parameters = [
+  "-12.0", "3.0", "-5.0", "2.0", "-8.0", "7.0",
+  "-4.0", "9.0", "-3.0", "6.0", "-2.0", "5.0",
+]
+
+[source]
+citation = "D. Agostini, C. Fevola, Y. Mandelshtam, B. Sturmfels, 'Recovery of Plane Curves from Branch Points', arXiv:2205.11287 (2022), Theorem 2.6 & Algorithm 2.10 Eq. (12)."
+url = "https://arxiv.org/abs/2205.11287"
+
+[solutions]
+generic_nonsingular = 120
+count_source = "Agostini-Fevola-Mandelshtam-Sturmfels 2022 Theorem 2.6 & Algorithm 2.10: exact plane Hurwitz number h_4 = 120."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 120 cached generic monodromy starts (batch5_starts.jls). HC.jl 2.22.4: 120/120 certified nonsingular (24 real, max_cond=2.55e10), 0 fail in 0.010s track + 0.037s cert (8t). Wndr.jl: 120/120 certified distinct (24 real, max||F||=1.03e-7), 0 fail in 0.006s total (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

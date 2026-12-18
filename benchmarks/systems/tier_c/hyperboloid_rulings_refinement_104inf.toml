@@ -1,0 +1,43 @@
+name = "hyperboloid_rulings_refinement_104inf"
+tier = "C"
+description = "Birational multiprojective refinement homotopy (Alg. 4.3, Sec. 7.1) for lines on a hyperboloid in C^13; 104/120 (86.7%) generic affine witness paths diverge to infinity at t = 0 leaving 16 regular finite multiprojective witness points."
+tags = ["infinity_divergence", "multiprojective", "witness_set", "high_dimension"]
+variables = [
+  "l1", "l2", "l3", "l4", "x11", "x12", "x13", "x21",
+  "x22", "x23", "x31", "x32", "x33",
+]
+parameters = ["t"]
+equations = [
+  "l1*x11 + l2*x12 - x13",
+  "l3*x11 + l4*x12 - 1",
+  "x11^2 + x12^2 - x13^2 - 1",
+  "l1*x21 + l2*x22 - x23",
+  "l3*x21 + l4*x22 - 1",
+  "x21^2 + x22^2 - x23^2 - 1",
+  "l1*x31 + l2*x32 - x33",
+  "l3*x31 + l4*x32 - 1",
+  "x31^2 + x32^2 - x33^2 - 1",
+  "t*(2*l1 - 3*l2 + l3 - 2*l4 + 3*x11 - x12 + 2*x13 - x21 + 3*x22 - 2*x23 + x31 - 2*x32 + 3*x33 - 11) + (1 - t)*(l1 + 2*l2 + 3*l3 + 5*l4 - 7)",
+  "t*(-l1 + 2*l2 + 3*l3 - l4 - 2*x11 + 3*x12 - x13 + 2*x21 - 3*x22 + x23 - 3*x31 + x32 - 2*x33 + 5) + (1 - t)*(x11 + 2*x12 + 3*x13 - 5)",
+  "t*(3*l1 + l2 - 2*l3 + 3*l4 + x11 - 2*x12 - 3*x13 + 3*x21 + x22 - 2*x23 + 2*x31 + 3*x32 - x33 - 7) + (1 - t)*(2*x21 - x22 + x23 - 3)",
+  "t*(-2*l1 - l2 + 2*l3 + l4 - 3*x11 - 2*x12 + x13 - 2*x21 + x22 + 3*x23 - x31 + 2*x32 + x33 + 13) + (1 - t)*(x31 + 3*x32 - 2*x33 - 4)",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "J. D. Hauenstein, A. Leykin, J. I. Rodriguez, F. Sottile, A numerical toolkit for multiprojective varieties, arXiv:1908.00899 (2019), Algorithm 4.3 & Sec. 7.1."
+url = "https://arxiv.org/abs/1908.00899"
+
+[solutions]
+generic_nonsingular = 120
+count_source = "Sec. 7.1 exact affine witness degree = 120 in C^13."
+target_endpoints = "16 isolated regular finite witness points + 104/120 (86.7%) paths diverging to infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=120, 8 threads) in HC.jl 2.22.4 (0.008s: reg=16, cert=16, real_cert=8, sing=0, inf=104, fail=0) and Wndr.jl b875215 (0.156s, 20.39x HC: reg=16, cert=16/16 [dist=16, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=104, fail=0, conf=0, uns=0). Exact endpoint match (16/16 certified regular, 8 real, 104/104 at_infinity, 0 fail). PERFORMANCE ISSUE: 13.7x slower than HC.jl warm (0.106s vs 0.008s on 8 threads; 0.506s on 1 thread) because the 104 simple (winding=1) infinity paths execute 24,352 endgame steps (med=286, max=450, shrinking radius to med=5.95e-11), spending 70% of runtime in :chart_infinity confirmation (0.033s with confirm=:none)."
+hc_version = "2.22.4"
+date = "2026-12-09"

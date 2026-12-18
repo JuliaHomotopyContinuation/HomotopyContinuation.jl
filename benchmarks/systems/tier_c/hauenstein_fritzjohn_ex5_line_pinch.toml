@@ -1,0 +1,36 @@
+name = "hauenstein_fritzjohn_ex5_line_pinch"
+tier = "C"
+description = "Fritz John critical-point system for computing real witness points on a 4D quartic hypersurface (Sec. 3.1); setting target center y = 0 on Sing(f) explicitly triggers Theorem 5's failure, blowing up u = 0 into a 1D excess singular line (corank 1) with 4 real embedded corank-2 eigenvalue pinch points."
+tags = ["positive_dimensional", "embedded_pinch", "excess_1d", "real_algebraic_geometry"]
+variables = ["u2", "u3", "u4", "u5", "lam0", "lam1"]
+parameters = ["t", "y2", "y3", "y4", "y5", "a0", "a1"]
+equations = [
+  "110*u3*u4*u5^2 + 190*u3*u4^2*u5 + 80*u3*u4^3 + 80*u3^2*u5^2 + 270*u3^2*u4*u5 + 160*u3^2*u4^2 + 80*u3^3*u5 + 80*u3^3*u4 - 32*u2*u3^2*u4 - 32*u2*u3^3 - 80*u2^2*u5^2 - 128*u2^2*u4*u5 - 160*u2^2*u3*u5 - 112*u2^2*u3*u4 - 64*u2^2*u3^2 - 80*u2^3*u5 - 32*u2^3*u3 + 60*u4*u5^2 + 220*u4^2*u5 + 160*u4^3 + 67*u3*u4*u5 + 136*u3*u4^2 - 24*u3^2*u5 - 88*u3^2*u4 - 64*u3^3 - 100*u2*u5^2 + 32*u2*u4*u5 + 96*u2*u4^2 - 228*u2*u3*u5 - 108*u2*u3*u4 - 120*u2*u3^2 + 20*u2^2*u5 + 96*u2^2*u4 - 56*u2^2*u3 + 110*u4*u5 + 80*u4^2 + 48*u3*u4 - 32*u3^2 + 30*u2*u5 + 48*u2*u4 - 20*u2*u3 - t",
+  "lam0*(u2 - y2) + lam1*(-32*u3^2*u4 - 32*u3^3 - 160*u2*u5^2 - 256*u2*u4*u5 - 320*u2*u3*u5 - 224*u2*u3*u4 - 128*u2*u3^2 - 240*u2^2*u5 - 96*u2^2*u3 - 100*u5^2 + 32*u4*u5 + 96*u4^2 - 228*u3*u5 - 108*u3*u4 - 120*u3^2 + 40*u2*u5 + 192*u2*u4 - 112*u2*u3 + 30*u5 + 48*u4 - 20*u3)",
+  "lam0*(u3 - y3) + lam1*(110*u4*u5^2 + 190*u4^2*u5 + 80*u4^3 + 160*u3*u5^2 + 540*u3*u4*u5 + 320*u3*u4^2 + 240*u3^2*u5 + 240*u3^2*u4 - 64*u2*u3*u4 - 96*u2*u3^2 - 160*u2^2*u5 - 112*u2^2*u4 - 128*u2^2*u3 - 32*u2^3 + 67*u4*u5 + 136*u4^2 - 48*u3*u5 - 176*u3*u4 - 192*u3^2 - 228*u2*u5 - 108*u2*u4 - 240*u2*u3 - 56*u2^2 + 48*u4 - 64*u3 - 20*u2)",
+  "lam0*(u4 - y4) + lam1*(110*u3*u5^2 + 380*u3*u4*u5 + 240*u3*u4^2 + 270*u3^2*u5 + 320*u3^2*u4 + 80*u3^3 - 32*u2*u3^2 - 128*u2^2*u5 - 112*u2^2*u3 + 60*u5^2 + 440*u4*u5 + 480*u4^2 + 67*u3*u5 + 272*u3*u4 - 88*u3^2 + 32*u2*u5 + 192*u2*u4 - 108*u2*u3 + 96*u2^2 + 110*u5 + 160*u4 + 48*u3 + 48*u2)",
+  "lam0*(u5 - y5) + lam1*(220*u3*u4*u5 + 190*u3*u4^2 + 160*u3^2*u5 + 270*u3^2*u4 + 80*u3^3 - 160*u2^2*u5 - 128*u2^2*u4 - 160*u2^2*u3 - 80*u2^3 + 120*u4*u5 + 220*u4^2 + 67*u3*u4 - 24*u3^2 - 200*u2*u5 + 32*u2*u4 - 228*u2*u3 + 20*u2^2 + 110*u4 + 30*u2)",
+  "a0*lam0 + a1*lam1 - 1",
+]
+target_parameters = [
+  "0", "0", "0", "0", "0", "1",
+  "1",
+]
+
+[source]
+citation = "J. D. Hauenstein, Numerically computing real points on algebraic sets, arXiv:1105.6266 (2011), Eq. (3) & Sec. 3.1."
+url = "https://arxiv.org/abs/1105.6266"
+
+[solutions]
+generic_nonsingular = 151
+count_source = "Sec. 3.1 exact finite root count = 151 (out of 432 2-homogeneous Bezout paths)."
+target_endpoints = "103 isolated regular roots + 48 finite singular paths on 1D excess line {u=0, lam0+lam1=1} (corank 1) with 4 real embedded corank-2 eigenvalue pinch points, 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=151, 8 threads) in HC.jl 2.22.4 (0.009s: reg=103, cert=103, real_cert=17, sing=47, inf=0, fail=1) and Wndr.jl b875215 (0.093s, 10.26x HC: reg=103, cert=103/103 [dist=103, real=17], sing=48 [clusters=23, iso=17, noniso=6, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 103/103 regular roots (17 real, beating HC's 1 fail) and finds all 48 singular paths in 23 clusters (0 fail). ISSUE: on the 4 corank-2 eigenvalue pinch points lying ON the smooth 1D excess line {u=0, lam0+lam1=1} (|u|<=1.1e-29, |F(pt+1e-3*v_line)|<=4.6e-129), deflate_singular! converges at stage 1 (coranks=[2]) and _probe_embedded_positive_dim! falsely returns false, marking 3 of the 4 line points (clusters 3, 4, 8) as isolated=true (cluster 5 gets isolated=false). Also 5 of 19 lam0=0 Sing(f) clusters fail 3-stage deflation (isolated=false)."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,51 @@
+name = "grassmannian_gr27_ml"
+tier = "A"
+description = "Maximum likelihood estimation rational score equations on the Grassmannian of lines Gr(2,7) in affine Plucker coordinates (Friedman 2026, Thm. 1.1 & Sec. 3 Eq. (10)). Ten rational equations in (a1..a5, b1..b5) parametrized linearly by 21 positive data counts u_1..u_21 with exact proven ML degree (2^6 - 7)*4! = 1,368."
+tags = [
+  "algebraic-statistics", "grassmannian", "maximum-likelihood", "rational",
+  "parameter-homotopy", "paper-extracted", "arxiv:2607.19593",
+]
+variables = [
+  "a1", "a2", "a3", "a4", "a5", "b1", "b2", "b3",
+  "b4", "b5",
+]
+parameters = [
+  "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8",
+  "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16",
+  "u17", "u18", "u19", "u20", "u21",
+]
+equations = [
+  "u7*(-1)/(-a1) + u12*(b2)/(a1*b2 - a2*b1) + u13*(b3)/(a1*b3 - a3*b1) + u14*(b4)/(a1*b4 - a4*b1) + u15*(b5)/(a1*b5 - a5*b1) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(b2 + b3 + b4 + b5 - 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u8*(-1)/(-a2) + u12*(-b1)/(a1*b2 - a2*b1) + u16*(b3)/(a2*b3 - a3*b2) + u17*(b4)/(a2*b4 - a4*b2) + u18*(b5)/(a2*b5 - a5*b2) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(-b1 + b3 + b4 + b5 - 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u9*(-1)/(-a3) + u13*(-b1)/(a1*b3 - a3*b1) + u16*(-b2)/(a2*b3 - a3*b2) + u19*(b4)/(a3*b4 - a4*b3) + u20*(b5)/(a3*b5 - a5*b3) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(-b1 - b2 + b4 + b5 - 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u10*(-1)/(-a4) + u14*(-b1)/(a1*b4 - a4*b1) + u17*(-b2)/(a2*b4 - a4*b2) + u19*(-b3)/(a3*b4 - a4*b3) + u21*(b5)/(a4*b5 - a5*b4) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(-b1 - b2 - b3 + b5 - 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u11*(-1)/(-a5) + u15*(-b1)/(a1*b5 - a5*b1) + u18*(-b2)/(a2*b5 - a5*b2) + u20*(-b3)/(a3*b5 - a5*b3) + u21*(-b4)/(a4*b5 - a5*b4) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(-b1 - b2 - b3 - b4 - 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u2*(1)/b1 + u12*(-a2)/(a1*b2 - a2*b1) + u13*(-a3)/(a1*b3 - a3*b1) + u14*(-a4)/(a1*b4 - a4*b1) + u15*(-a5)/(a1*b5 - a5*b1) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(-a2 - a3 - a4 - a5 + 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u3*(1)/b2 + u12*(a1)/(a1*b2 - a2*b1) + u16*(-a3)/(a2*b3 - a3*b2) + u17*(-a4)/(a2*b4 - a4*b2) + u18*(-a5)/(a2*b5 - a5*b2) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(a1 - a3 - a4 - a5 + 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u4*(1)/b3 + u13*(a1)/(a1*b3 - a3*b1) + u16*(a2)/(a2*b3 - a3*b2) + u19*(-a4)/(a3*b4 - a4*b3) + u20*(-a5)/(a3*b5 - a5*b3) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(a1 + a2 - a4 - a5 + 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u5*(1)/b4 + u14*(a1)/(a1*b4 - a4*b1) + u17*(a2)/(a2*b4 - a4*b2) + u19*(a3)/(a3*b4 - a4*b3) + u21*(-a5)/(a4*b5 - a5*b4) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(a1 + a2 + a3 - a5 + 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+  "u6*(1)/b5 + u15*(a1)/(a1*b5 - a5*b1) + u18*(a2)/(a2*b5 - a5*b2) + u20*(a3)/(a3*b5 - a5*b3) + u21*(a4)/(a4*b5 - a5*b4) - (u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21)*(a1 + a2 + a3 + a4 + 1)/(1 + b1 + b2 + b3 + b4 + b5 + (-a1) + (-a2) + (-a3) + (-a4) + (-a5) + (a1*b2 - a2*b1) + (a1*b3 - a3*b1) + (a1*b4 - a4*b1) + (a1*b5 - a5*b1) + (a2*b3 - a3*b2) + (a2*b4 - a4*b2) + (a2*b5 - a5*b2) + (a3*b4 - a4*b3) + (a3*b5 - a5*b3) + (a4*b5 - a5*b4))",
+]
+example_parameters = [
+  "0.5129", "1.0455", "0.6168", "0.1457", "0.1354", "0.9487",
+  "0.835", "0.3293", "0.2476", "0.2363", "0.6011", "0.8462",
+  "0.4728", "0.659", "0.444", "0.5545", "0.6373", "0.849",
+  "0.2258", "0.8951", "0.8684",
+]
+
+[source]
+citation = "H. Friedman, 'Maximum Likelihood Estimation on the Grassmannian of Lines', arXiv:2607.19593 (2026), Thm. 1.1 & Sec. 3 Eq. (10)."
+url = "https://arxiv.org/abs/2607.19593"
+
+[solutions]
+generic_nonsingular = 1368
+count_source = "Friedman 2026 Thm. 1.1: exact MLdeg(Gr(2,n)) = (2^{n-1} - n)*(n-3)! = 1,368 for n = 7 (verified by monodromy)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 1,368 cached generic monodromy starts (batch6_starts.jls). HC.jl 2.22.4: 1,368/1,368 certified nonsingular (538 real, max_cond=3.25e17), 0 fail in 0.070s track + 0.049s cert (8t). Wndr.jl: 1,368/1,368 certified distinct (538 real, max||F||=5.20e-10), 0 fail in 0.036s total (3.3x faster total, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

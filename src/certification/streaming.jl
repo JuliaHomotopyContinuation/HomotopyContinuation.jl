@@ -1,0 +1,176 @@
+export CertificationSummary
+
+"""
+    CertificationSummary
+
+Certify batches in parallel. Each worker uses a private cache. A result
+iterator tracks each selected path once and supplies its successful endpoints.
+With `summary = true`, return counts and the distinctness verdict. Keep at
+most one batch of representative certificates in memory, in addition to the
+current input batch. A temporary file holds older proof boxes. The spatial
+index and file offsets grow with the number of distinct representatives.
+Use `distinctness_proven` before using the distinct count.
+"""
+struct CertificationSummary
+    certified::Int
+    real::Int
+    failed::Int
+    distinct::Int
+    distinct_real::Int
+    undecided::Bool
+    spilled::Int
+    file_bytes::Int64
+end
+ncertified(s::CertificationSummary) = s.certified
+nreal_certified(s::CertificationSummary) = s.real
+ndistinct_certified(s::CertificationSummary) = s.distinct
+ndistinct_real_certified(s::CertificationSummary) = s.distinct_real
+nfailed(s::CertificationSummary) = s.failed
+nduplicates(s::CertificationSummary) = s.certified - s.distinct
+distinctness_proven(s::CertificationSummary) = !s.undecided
+
+# A bucket points to a representative index. Eviction changes only where
+# its certificate lives. A wide interval still triggers a full search.
+struct _RootStore
+    io::IOStream
+    dimension::Int
+    capacity::Int
+    offsets::Vector{Int64}
+    recent::Vector{Certificate}
+end
+Base.length(r::_RootStore) = length(r.offsets) + length(r.recent)
+
+function Base.push!(r::_RootStore, c::Certificate)
+    if length(r.recent) == r.capacity
+        seekend(r.io)
+        for old in r.recent
+            push!(r.offsets, position(r.io))
+            # The common case needs only two arrays of Float64 balls.
+            # Use Julia serialization for certificates with Arb matrices.
+            arb = !isnothing(old.arb_enclosure) || !isnothing(old.arb_uniqueness)
+            write(r.io, arb)
+            if arb
+                Serialization.serialize(r.io, old)
+            else
+                write(r.io, old.index, old.real, old.precision, old.enclosure, old.uniqueness)
+            end
+        end
+        empty!(r.recent)
+    end
+    push!(r.recent, c)
+    r
+end
+
+function Base.getindex(r::_RootStore, i::Int)
+    i > length(r.offsets) && return r.recent[i-length(r.offsets)]
+    seek(r.io, r.offsets[i])
+    read(r.io, Bool) && return Serialization.deserialize(r.io)::Certificate
+    index, real, precision = read(r.io, Int), read(r.io, Bool), read(r.io, Int)
+    enc = read!(r.io, Vector{CDisk}(undef, r.dimension))
+    uniq = read!(r.io, similar(enc))
+    Certificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
+end
+
+Base.@nospecializeinfer function _certify_points(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
+        level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
+        show_progress::Bool = false, @nospecialize(cache = nothing),
+        refine_solution::Bool = true)
+    _certify_points_impl(F, xs, p, level, max_precision, workers, summary, batch_size,
+        show_progress, cache, refine_solution)
+end
+
+Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
+        show_progress::Bool, @nospecialize(cache), refine_solution::Bool)
+    level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
+    workers > 0 && batch_size > 0 || throw(ArgumentError("workers and batch_size must be positive"))
+    if length(F.system.parameters) != (isnothing(p) ? 0 : length(p))
+        xs isa ResultIterator && throw(DimensionMismatch("invalid parameter count"))
+        throw(ArgumentError("invalid parameter count"))
+    end
+    # Construct worker tapes only once, even when the input has many batches.
+    nw = min(workers, Threads.nthreads(:default), batch_size, max(1, length(xs)))
+    if !isnothing(cache)
+        F = _checked_cache_system(F, cache)
+    end
+    first_cache = isnothing(cache) ? certify_cache(F) : cache
+    caches = [k == 1 ? first_cache : certify_cache(worker_system(F)) for k in 1:nw]
+    options = (; level, max_precision, refine_solution, real_system = is_real_cert_system(F, p))
+    if summary
+        return mktemp() do _, io
+            store = _RootStore(io, size(F, 2), batch_size, Int64[], Certificate[])
+            d = DistinctCertifiedSolutions(F, p, store, _RootIndex(size(F, 2)), Int[], 0, 0, false)
+            _certify_batches(xs, p, caches, options, batch_size, d, show_progress)
+        end
+    end
+    _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress)
+end
+
+# Keep one producer for ResultIterator. Its solver owns mutable workspaces.
+_cert_candidates(it::ResultIterator) =
+    (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_success(r))
+_cert_candidates(xs) = xs
+
+Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @nospecialize(p),
+        @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
+        show_progress::Bool)
+    cs = Certificate[]
+    real = 0
+    real_ids = BitSet()
+    done = 0
+    seen = 0
+    total = length(xs)
+    dim = size(first(caches).F, 2)
+    points = Any[]
+    sizehint!(points, batch_size)
+    function flush_batch!()
+        n = length(points)
+        n == 0 && return
+        all(x -> length(x) == dim, points) || throw(DimensionMismatch("invalid point dimension"))
+        base = isnothing(d) ? done : 0
+        resize!(cs, base + n)
+        each_path(view(caches, 1:min(n, length(caches))), n) do cc, j
+            cs[base + j] = certify_endpoint!(cc, points[j], p, done + j; options...)
+        end
+        done += n
+        empty!(points)
+        show_progress && _progress_batch(:certification, seen, total)
+        isnothing(d) && return
+        for c in cs
+            if !is_certified(c)
+                d.failed += 1
+                continue
+            end
+            _, _, representative, _ = _insert_certificate!(d, c)
+            if is_real(c)
+                real += 1
+                push!(real_ids, representative)
+            end
+        end
+    end
+    if xs isa ResultIterator
+        for r in xs
+            seen += 1
+            if is_success(r)
+                push!(points, isnothing(r.x_ext) ? r.x : r.x_ext)
+                length(points) == batch_size && flush_batch!()
+            elseif show_progress && seen % batch_size == 0
+                _progress_batch(:certification, seen, total)
+            end
+        end
+        flush_batch!()
+        show_progress && _progress_batch(:certification, seen, total)
+    else
+        for x in xs
+            seen += 1
+            push!(points, x)
+            length(points) == batch_size && flush_batch!()
+        end
+        flush_batch!()
+    end
+    isnothing(d) && return CertificationResult(cs, distinct_classes(cs)...)
+    store = d.roots
+    seekend(store.io)
+    CertificationSummary(done - d.failed, real, d.failed, length(d), length(real_ids),
+        d.undecided, length(store.offsets), position(store.io))
+end

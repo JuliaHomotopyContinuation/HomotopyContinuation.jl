@@ -1,0 +1,34 @@
+name = "cube3_slice_f2_ball_pole"
+tier = "C"
+description = "Genuine rational spherical critical-point system for 3-cube slice volume f_2^{(0,3)}(a; t); at central section t=0, 0 regular roots survive: 12 paths (6 double pairs) hit non-commuting 0/0 rational poles at Keith Ball's 6 face diagonals (lim ||F(a(t),0)|| = 0.5 != 0!) and 8 paths collapse into 2 isolated mult-4 body-diagonal singularities."
+tags = [
+  "rational", "rational_pole", "non_commuting_limit", "singularity",
+  "convex_geometry",
+]
+variables = ["a1", "a2", "a3", "lam"]
+parameters = ["t"]
+equations = [
+  "-1/a1^2 + (2*a1*(a2 + a3 - a1) + t^2 + (a2 + a3 - a1)^2)/(4*a1^2*a2*a3) - lam*a1",
+  "(t^2 + (a2 + a3 - a1)^2 - 2*a2*(a2 + a3 - a1))/(4*a1*a2^2*a3) - lam*a2",
+  "(t^2 + (a2 + a3 - a1)^2 - 2*a3*(a2 + a3 - a1))/(4*a1*a2*a3^2) - lam*a3",
+  "a1^2 + a2^2 + a3^2 - 1",
+]
+target_parameters = ["0"]
+
+[source]
+citation = "M.-C. Brandenburg, J. A. De Loera, Y. Luo, C. Meroni, Critical moments of slices and slabs of the cube (and other polyhedral norms), arXiv:2603.25643v2 (2026), Sec. 2.5, Table 2 & App. A.2.1."
+url = "https://arxiv.org/abs/2603.25643"
+
+[solutions]
+generic_nonsingular = 20
+count_source = "Cleared-denominator polyhedral solve + non-pole filter = 20 generic roots."
+target_endpoints = "0 regular; 12 paths (6 double pairs) crash into non-commuting 0/0 poles at Keith Ball's 6 face diagonals + 8 paths form 2 isolated mult-4 singularities at +/- (1,1,1)/sqrt(3)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=20, 8 threads) in HC.jl 2.22.4 (0.002s: reg=0, cert=0, real_cert=0, sing=19, inf=0, fail=1) and Wndr.jl b875215 (0.006s, 2.66x HC: reg=0, cert=0/0 [dist=0, real=0], sing=8 [clusters=2, iso=0, noniso=0, unk=2, incon=0], inf=12, fail=0, conf=0, uns=0). Huge 0/0 removable-pole win over HC.jl 2.22.4 (which fails 1 and misclassifies 11/12 non-commuting 0/0 Keith Ball poles as singular): Wndr.jl cleanly rejects ALL 12/12 0/0 poles (inf=12, 0 fail) and isolates both mult-4 body-diagonal singularities (sing=8, [4 => 2], unk=2 since rational systems skip deflation)."
+hc_version = "2.22.4"
+date = "2026-12-09"

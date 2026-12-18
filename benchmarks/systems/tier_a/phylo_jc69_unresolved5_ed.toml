@@ -1,0 +1,34 @@
+name = "phylo_jc69_unresolved5_ed"
+tier = "A"
+description = "Affine Euclidean distance (ED) critical-point system for the 5-leaf unresolved phylogenetic tree ('tree5') under the Jukes-Cantor (JC69) model from Garrote-Lopez & Shehu (arXiv:2210.02116, Section 3 & Table 3-4; PhylogeneticData.jl). Six polynomial equations in 6 Fourier edge parameters (t1..t6) with 30 data parameters (u1..u30), derived from grad sum_j (q_j(t) - u_j)^2 = 0. Has exact affine ED degree 3,819 alongside singular boundary roots where one or more t_i = 0 (Remark 2.6), and its gED sibling breaks symbolic saturation in msolve."
+tags = ["statistics", "phylogenetics", "euclidean-distance", "toric", "singular-boundary", "paper-extracted", "arxiv:2210.02116"]
+variables = ["t1", "t2", "t3", "t4", "t5", "t6"]
+parameters = ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16", "u17", "u18", "u19", "u20", "u21", "u22", "u23", "u24", "u25", "u26", "u27", "u28", "u29", "u30"]
+equations = [
+  "-t4*t2*u15 - t4*t3*u8 + t4^2*t1*t2^2 + t4^2*t1*t3^2 - t5*t2*u13 - t5*t3*u6 + t5^2*t1*t2^2 + t5^2*t1*t3^2 - t6*t2*u12 - t6*t3*u5 + t6^2*t1*t2^2 + t6^2*t1*t3^2 - t4*t3*t2*u30 - t4*t6*t2*u17 - t4*t6*t3*u10 + t4^2*t1*t3^2*t2^2 + t4^2*t6^2*t1*t2^2 + t4^2*t6^2*t1*t3^2 - t5*t3*t2*u26 - t5*t4*t2*u18 - t5*t4*t3*u11 - t5*t6*t2*u14 - t5*t6*t3*u7 + t5^2*t1*t3^2*t2^2 + t5^2*t4^2*t1*t2^2 + t5^2*t4^2*t1*t3^2 + t5^2*t6^2*t1*t2^2 + t5^2*t6^2*t1*t3^2 - t6*t3*t2*u24 + t6^2*t1*t3^2*t2^2 - t4*t6*t3*t2*u27 + t4^2*t6^2*t1*t3^2*t2^2 - t5*t4*t3*t2*u29 - t5*t4*t6*t2*u16 - t5*t4*t6*t3*u9 - t5*t6*t3*t2*u25 + t5^2*t4^2*t1*t3^2*t2^2 + t5^2*t4^2*t6^2*t1*t2^2 + t5^2*t4^2*t6^2*t1*t3^2 + t5^2*t6^2*t1*t3^2*t2^2 - t5*t4*t6*t3*t2*u28 + t5^2*t4^2*t6^2*t1*t3^2*t2^2",
+  "-t3*u19 + t3^2*t2 - t4*t1*u15 + t4^2*t1^2*t2 - t5*t1*u13 + t5^2*t1^2*t2 - t6*t1*u12 + t6^2*t1^2*t2 - t4*t1*t3*u30 - t4*t6*t1*u17 - t4*t6*t3*u21 + t4^2*t1^2*t3^2*t2 + t4^2*t6^2*t1^2*t2 + t4^2*t6^2*t3^2*t2 - t5*t1*t3*u26 - t5*t4*t1*u18 - t5*t4*t3*u22 - t5*t6*t1*u14 - t5*t6*t3*u20 + t5^2*t1^2*t3^2*t2 + t5^2*t4^2*t1^2*t2 + t5^2*t4^2*t3^2*t2 + t5^2*t6^2*t1^2*t2 + t5^2*t6^2*t3^2*t2 - t6*t1*t3*u24 + t6^2*t1^2*t3^2*t2 - t4*t6*t1*t3*u27 + t4^2*t6^2*t1^2*t3^2*t2 - t5*t4*t1*t3*u29 - t5*t4*t6*t1*u16 - t5*t4*t6*t3*u23 - t5*t6*t1*t3*u25 + t5^2*t4^2*t1^2*t3^2*t2 + t5^2*t4^2*t6^2*t1^2*t2 + t5^2*t4^2*t6^2*t3^2*t2 + t5^2*t6^2*t1^2*t3^2*t2 - t5*t4*t6*t1*t3*u28 + t5^2*t4^2*t6^2*t1^2*t3^2*t2",
+  "-t2*u19 + t3*t2^2 - t4*t1*u8 + t4^2*t1^2*t3 - t5*t1*u6 + t5^2*t1^2*t3 - t6*t1*u5 + t6^2*t1^2*t3 - t4*t1*t2*u30 - t4*t6*t1*u10 - t4*t6*t2*u21 + t4^2*t1^2*t3*t2^2 + t4^2*t6^2*t1^2*t3 + t4^2*t6^2*t3*t2^2 - t5*t1*t2*u26 - t5*t4*t1*u11 - t5*t4*t2*u22 - t5*t6*t1*u7 - t5*t6*t2*u20 + t5^2*t1^2*t3*t2^2 + t5^2*t4^2*t1^2*t3 + t5^2*t4^2*t3*t2^2 + t5^2*t6^2*t1^2*t3 + t5^2*t6^2*t3*t2^2 - t6*t1*t2*u24 + t6^2*t1^2*t3*t2^2 - t4*t6*t1*t2*u27 + t4^2*t6^2*t1^2*t3*t2^2 - t5*t4*t1*t2*u29 - t5*t4*t6*t1*u9 - t5*t4*t6*t2*u23 - t5*t6*t1*t2*u25 + t5^2*t4^2*t1^2*t3*t2^2 + t5^2*t4^2*t6^2*t1^2*t3 + t5^2*t4^2*t6^2*t3*t2^2 + t5^2*t6^2*t1^2*t3*t2^2 - t5*t4*t6*t1*t2*u28 + t5^2*t4^2*t6^2*t1^2*t3*t2^2",
+  "t4*t6^2 - t5*u3 + t5^2*t4 - t6*u2 - t1*t2*u15 - t1*t3*u8 + t4*t1^2*t2^2 + t4*t1^2*t3^2 - t5*t6*u4 + t5^2*t4*t6^2 - t1*t3*t2*u30 + t4*t1^2*t3^2*t2^2 + t4*t6^2*t1^2*t2^2 + t4*t6^2*t1^2*t3^2 + t4*t6^2*t3^2*t2^2 - t5*t1*t2*u18 - t5*t1*t3*u11 - t5*t3*t2*u22 + t5^2*t4*t1^2*t2^2 + t5^2*t4*t1^2*t3^2 + t5^2*t4*t3^2*t2^2 - t6*t1*t2*u17 - t6*t1*t3*u10 - t6*t3*t2*u21 + t4*t6^2*t1^2*t3^2*t2^2 - t5*t1*t3*t2*u29 - t5*t6*t1*t2*u16 - t5*t6*t1*t3*u9 - t5*t6*t3*t2*u23 + t5^2*t4*t1^2*t3^2*t2^2 + t5^2*t4*t6^2*t1^2*t2^2 + t5^2*t4*t6^2*t1^2*t3^2 + t5^2*t4*t6^2*t3^2*t2^2 - t6*t1*t3*t2*u27 - t5*t6*t1*t3*t2*u28 + t5^2*t4*t6^2*t1^2*t3^2*t2^2",
+  "-t4*u3 + t5*t4^2 + t5*t6^2 - t6*u1 - t1*t2*u13 - t1*t3*u6 - t4*t6*u4 + t5*t1^2*t2^2 + t5*t1^2*t3^2 + t5*t4^2*t6^2 - t1*t3*t2*u26 - t4*t1*t2*u18 - t4*t1*t3*u11 - t4*t3*t2*u22 + t5*t1^2*t3^2*t2^2 + t5*t4^2*t1^2*t2^2 + t5*t4^2*t1^2*t3^2 + t5*t4^2*t3^2*t2^2 + t5*t6^2*t1^2*t2^2 + t5*t6^2*t1^2*t3^2 + t5*t6^2*t3^2*t2^2 - t6*t1*t2*u14 - t6*t1*t3*u7 - t6*t3*t2*u20 - t4*t1*t3*t2*u29 - t4*t6*t1*t2*u16 - t4*t6*t1*t3*u9 - t4*t6*t3*t2*u23 + t5*t4^2*t1^2*t3^2*t2^2 + t5*t4^2*t6^2*t1^2*t2^2 + t5*t4^2*t6^2*t1^2*t3^2 + t5*t4^2*t6^2*t3^2*t2^2 + t5*t6^2*t1^2*t3^2*t2^2 - t6*t1*t3*t2*u25 - t4*t6*t1*t3*t2*u28 + t5*t4^2*t6^2*t1^2*t3^2*t2^2",
+  "-t4*u2 + t4^2*t6 - t5*u1 + t5^2*t6 - t1*t2*u12 - t1*t3*u5 - t5*t4*u4 + t5^2*t4^2*t6 + t6*t1^2*t2^2 + t6*t1^2*t3^2 - t1*t3*t2*u24 - t4*t1*t2*u17 - t4*t1*t3*u10 - t4*t3*t2*u21 + t4^2*t6*t1^2*t2^2 + t4^2*t6*t1^2*t3^2 + t4^2*t6*t3^2*t2^2 - t5*t1*t2*u14 - t5*t1*t3*u7 - t5*t3*t2*u20 + t5^2*t6*t1^2*t2^2 + t5^2*t6*t1^2*t3^2 + t5^2*t6*t3^2*t2^2 + t6*t1^2*t3^2*t2^2 - t4*t1*t3*t2*u27 + t4^2*t6*t1^2*t3^2*t2^2 - t5*t1*t3*t2*u25 - t5*t4*t1*t2*u16 - t5*t4*t1*t3*u9 - t5*t4*t3*t2*u23 + t5^2*t4^2*t6*t1^2*t2^2 + t5^2*t4^2*t6*t1^2*t3^2 + t5^2*t4^2*t6*t3^2*t2^2 + t5^2*t6*t1^2*t3^2*t2^2 - t5*t4*t1*t3*t2*u28 + t5^2*t4^2*t6*t1^2*t3^2*t2^2",
+]
+target_parameters = ["0.956693", "0.713473", "0.993133", "0.097519", "0.1015", "0.78004", "0.243824", "0.70589", "0.735621", "0.735611", "0.815399", "0.349676", "0.697811", "0.4492", "0.299519", "0.455111", "0.167278", "0.08459", "0.992707", "0.893398", "0.127992", "0.364056", "0.481708", "0.305315", "0.479072", "0.042486", "0.861132", "0.573418", "0.747934", "0.148086"]
+
+[source]
+citation = "M. Garrote-Lopez, E. Shehu, 'Computing algebraic degrees of phylogenetic varieties', arXiv:2210.02116 (2022), Section 2-3 & Table 3-4 (pp. 6-15); code in https://github.com/marinagarrote/Computing-algebraic-degrees-of-phylogenetic-varieties (PhylogeneticData.jl, Algebraic_Invariants_functions.jl)."
+url = "https://github.com/marinagarrote/Computing-algebraic-degrees-of-phylogenetic-varieties"
+file = "Computing-algebraic-degrees-of-phylogenetic-varieties:PhylogeneticData.jl:23"
+
+[solutions]
+generic_nonsingular = 3819
+count_source = "arXiv:2210.02116 Table 3 (p. 12): affine ED degree of unresolved 5-leaf JC69 tree is 3,819 (excluding singular boundary zeros with some t_i = 0)."
+target_endpoints = "3,819 isolated nonsingular critical points for generic real data u in (0,1)^30."
+expected_outcome = "All 3,819 distinct nonsingular critical points tracked cleanly."
+
+[parametrization]
+kind = "explicit"
+description = "30 Fourier data coordinates u1..u30; target_parameters is a fixed seeded real vector in (0,1)^30."
+
+[verification]
+status = "verified"
+method = "Generated verbatim from PhylogeneticData.jl M_T[JCmodel][tree5]. Live HC.jl 2.22.4 (monodromy from linear start pair: 3,819/3,819 in 33.65s; p0->target in 1.23s: 3,817/3,819 nonsing [17 real] + 2 FAILED :terminated_max_steps). Live Wndr.jl (p0->target, 3,819 paths, 0.323s): 3,819/3,819 regular, 3,819/3,819 certified distinct (17 real), 0 failed."

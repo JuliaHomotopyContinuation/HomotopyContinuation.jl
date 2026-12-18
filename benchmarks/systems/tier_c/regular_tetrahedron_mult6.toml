@@ -1,0 +1,36 @@
+name = "regular_tetrahedron_mult6"
+tier = "C"
+description = "Three-variable Heron-extension tetrahedron system in natural parameters (u, v, w) (Havel 2022, Part IV Appendix D Eqs. (40)-(42)). Generic parameters yield 12 simple solutions (exact Bezout 4*1*3 = 12); at the regular tetrahedron (al=be=ga=de=1/sqrt(6), s=12, T=432), 6 paths coalesce into the positive real multiplicity-6 root (1, 1, 1) and 6 diverge to infinity as three mult-2 points, causing severe Bertini ill-conditioning and 6 path failures + mult-6 splitting in HC.jl 2.22.4."
+tags = [
+  "geometry", "high-multiplicity", "ill-conditioned", "singular",
+  "infinity", "hc-failure", "parameter-homotopy", "paper-extracted",
+  "arxiv:2204.08089",
+]
+variables = ["u", "v", "w"]
+parameters = ["al", "be", "ga", "de", "s", "T"]
+equations = [
+  "s^2*(ga*de*u + be*de*v + be*ga*w)*(-ga*de*u + be*de*v + be*ga*w)*(ga*de*u - be*de*v + be*ga*w)*(ga*de*u + be*de*v - be*ga*w) - (al*be*ga*de)^2*T",
+  "2*(al*be + ga*de)*ga*de*u + 2*(al*ga + be*de)*be*de*v + 2*(al*de + be*ga)*be*ga*w - al*be*ga*de*s",
+  "u*v*w - al^2*s/2",
+]
+target_parameters = [
+  "0.40824829046386307", "0.40824829046386307", "0.40824829046386307", "0.40824829046386307", "12.0", "432.0",
+]
+
+[source]
+citation = "T. F. Havel, 'An Extension of Heron's Formula to Tetrahedra, and the Projective Nature of Its Zeros', arXiv:2204.08089 (2022), Part IV Appendix D Eqs. (40)-(42)."
+url = "https://arxiv.org/abs/2204.08089"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Havel 2022 Appendix D: exact Bezout count = 12 generic solutions (6 collapsing to mult-6 (1,1,1) + 6 to infinity at regular tetrahedron)."
+target_endpoints = "6 paths approaching the positive real mult-6 regular-tetrahedron root (1, 1, 1) (split by Float64 rounding of 1/sqrt(6) into 6 tightly clustered simple roots certified by Wndr.jl) plus 6 paths diverging to three mult-2 points at infinity (where HC.jl fails 6/6 and Wndr.jl classifies 4 at_infinity + 2 endgame_failed)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 12 cached generic starts (batch6_starts.jls) targeting Float64-rounded regular tetrahedron (al=be=ga=de=1/sqrt(6), s=12, T=432). HC.jl 2.22.4: 0 reg, 1 sing (mult=6), 6 FAILED in 0.005s (8t). Wndr.jl: resolves & certifies all 6/6 Float64-split roots near (1,1,1) (max||F||=2.29e-16), 4 inf, 2 :endgame_failed (paths 4 & 7 burning 3,549-3,560 steps toward mult-2 infinity) in 0.027s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

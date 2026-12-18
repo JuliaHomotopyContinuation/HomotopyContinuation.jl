@@ -1,0 +1,35 @@
+name = "odo_centralizer_n5_m6_dispersionless"
+tier = "C"
+description = "Stationary Gelfand-Dickey level-6 centralizer equations for 5th-order rational ODOs; dispersionless target h=c=0 collapses ALL 42 paths into a single isolated corank-4 (zero Jacobian, 2nd-order vanishing) mult-42 origin (socle deg 10)."
+tags = [
+  "singular", "high_multiplicity", "corank_4", "differential_operators", "weighted_homogeneous",
+  "batch15",
+]
+variables = ["a2", "a3", "a4", "a5"]
+parameters = ["h", "c0", "c1", "c2", "c3"]
+equations = [
+  "2*a2^2*a3 - 5*a3*a4 - 5*a2*a5 + 6*a2^3*h - 15*a3^2*h - 25*a2*a4*h + 25*a2*a3*h^2 - 250*a5*h^2 + 240*a2^2*h^3 - 500*a4*h^3 + 300*a3*h^4 + 2400*a2*h^5 - c0",
+  "-3*a2^4 + 20*a2*a3^2 + 20*a2^2*a4 - 25*a4^2 - 50*a3*a5 - 30*a2^2*a3*h + 275*a3*a4*h + 375*a2*a5*h - 680*a2^3*h^2 + 1975*a3^2*h^2 + 3400*a2*a4*h^2 + 4650*a2*a3*h^3 + 26250*a5*h^3 - 22900*a2^2*h^4 + 77000*a4*h^4 + 42000*a3*h^5 - 210000*a2*h^6 - c1",
+  "-8*a2^3*a3 + 30*a3^3 + 65*a2*a3*a4 - 25*a2^2*a5 - 225*a4*a5 + 84*a2^4*h - 255*a2*a3^2*h - 575*a2^2*a4*h + 450*a4^2*h + 1125*a3*a5*h - 1525*a2^2*a3*h^2 - 150*a3*a4*h^2 - 10625*a2*a5*h^2 + 13440*a2^3*h^3 - 37800*a3^2*h^3 - 82000*a2*a4*h^3 - 203700*a2*a3*h^4 - 567000*a5*h^4 + 386400*a2^2*h^5 - 2016000*a4*h^5 - 2268000*a3*h^6 + 3024000*a2*h^7 - c2",
+  "-4*a2^3*a4 + 15*a3^2*a4 + 30*a2*a4^2 - 25*a2*a3*a5 - 125*a5^2 + 28*a2^3*a3*h - 105*a3^3*h - 105*a2*a3*a4*h + 50*a2^2*a5*h + 625*a4*a5*h - 224*a2^4*h^2 + 105*a2*a3^2*h^2 + 1570*a2^2*a4*h^2 + 1000*a4^2*h^2 - 4250*a3*a5*h^2 + 6650*a2^2*a3*h^3 - 5500*a3*a4*h^3 + 27250*a2*a5*h^3 - 26320*a2^3*h^4 + 65100*a3^2*h^4 + 206600*a2*a4*h^4 + 617400*a2*a3*h^5 + 1260000*a5*h^5 - 588000*a2^2*h^6 + 5040000*a4*h^6 + 7560000*a3*h^7 - 3024000*a2*h^8 - c3",
+]
+target_parameters = ["0", "0", "0", "0", "0"]
+alternative_target_parameters = ["1", "0", "0", "0", "0"]
+
+[source]
+citation = "Antonio Jimenez-Pastor and Sonia L. Rueda, Effective computation of centralizers of ODOs, arXiv:2505.01289v1 (2025), Sec. 8.3.2 Eq. (63)."
+url = "https://arxiv.org/abs/2505.01289"
+
+[solutions]
+generic_nonsingular = 42
+count_source = "Exact weighted Bezout (7*8*9*10)/(2*3*4*5) = 42; verified 42/42 by HC.jl monodromy."
+target_endpoints = "At [0,0,0,0,0]: 0 regular; ALL 42/42 paths collapse into ONE isolated corank-4 (rank 0/4) mult-42 origin (HF=[1,4,6,7,7,5,5,3,2,1,1], socle deg 10; HC.jl fails 32/42)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=42) in HC.jl 2.22.4 (warm t=0.0073s, reg=0, real=1, sing=1, inf=0, fail=32) and Wndr.jl (warm t=0.0399s, reg=0, cert=0/0, real=0, sing=42[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 4x4 dispersionless ODO centralizer (HC.jl fails 32/42 paths!): Wndr.jl nails ALL 42/42 paths into ONE exact isolated corank-4 (rank 0/4) mult-42 origin cluster [42=>1] (iso=1, dim=0, consistent=true, 0 fail) in 0.040s."
+hc_version = "2.22.4"
+date = "2026-12-10"

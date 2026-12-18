@@ -1,0 +1,43 @@
+name = "skew_symmetric_6x6_rank4_3d_excess"
+tier = "C"
+description = "12x12 bilinear corank-2 matrix pencil A_t(y) = S(y) + t*M(y) (105 generic Giambelli-Thom-Porteous roots): specializing to skew-symmetric t=0 causes a codimension-3 jump collapsing ALL 105 paths onto an irreducible 3D degree-45 corank-3 excess variety."
+tags = ["positive_dimensional", "excess_3d", "corank_3", "bilinear", "determinantal"]
+variables = [
+  "y1", "y2", "y3", "y4", "l1", "l2", "l3", "l4",
+  "l5", "l6", "l7", "l8",
+]
+parameters = ["t"]
+equations = [
+  "l1*(y1 + t*y2) + l2*(t + y2) + l3*(1 + y3 + t*y3) + l4*(-y1 + y4 - t*y4) + t*(1 + y1)",
+  "-1 + l1*(y2 - y3 + t*y4) + l2*(-1 + y4 - t*y3) + l3*(t + y1) + l4*(y2 + t*y2) + t*y1",
+  "-y1 + l2*(1 + t*y1) + l3*(y2 - y4 + t*y2) + l4*(y3 + t*y3) + t*y2 + t*(-1 + y3 - y4)*l1",
+  "t - y2 + l1*(-1 + t*y1) + l3*(y3 + t*(-y2 + y4)) + l4*(y1 + t*y1) + t*l2",
+  "l1*(t*y2 - (y2 - y4)) + l2*(-y3 + t*(-y2 + y4)) + l4*(1 + 2*y4 + t*y1) + t*y3 + t*l3*(2 + y4) - (1 + y3)",
+  "y1 - y4 + l1*(-y3 + t*y3) + l2*(-y1 + t*y1) + l3*(t*y1 - (1 + 2*y4)) - t*l4 - t*y4",
+  "1 + l5*(y1 + t*y2) + l6*(t + y2) + l7*(1 + y3 + t*y3) + l8*(-y1 + y4 - t*y4) + t*y1",
+  "l5*(y2 - y3 + t*y4) + l6*(-1 + y4 - t*y3) + l7*(t + y1) + l8*(y2 + t*y2) + t*(2 + y2)",
+  "l6*(1 + t*y1) + l7*(y2 - y4 + t*y2) + l8*(y3 + t*y3) + t*y4 + t*(-1 + y3 - y4)*l5 - (y2 - y3)",
+  "1 - y4 + l5*(-1 + t*y1) + l7*(y3 + t*(-y2 + y4)) + l8*(y1 + t*y1) + t*l6 - t*y3",
+  "t - y1 + l5*(t*y2 - (y2 - y4)) + l6*(-y3 + t*(-y2 + y4)) + l8*(1 + 2*y4 + t*y1) + t*l7*(2 + y4)",
+  "-y2 + l5*(-y3 + t*y3) + l6*(-y1 + t*y1) + l7*(t*y1 - (1 + 2*y4)) - t*l8 + t*y2",
+]
+example_parameters = ["1"]
+target_parameters = ["0"]
+
+[source]
+citation = "J. D. Hauenstein, J. I. Rodriguez, Multiprojective witness sets and a trace test, arXiv:1507.07069 (2015), Sec. 5.3 Table 4."
+url = "https://arxiv.org/abs/1507.07069"
+
+[solutions]
+generic_nonsingular = 105
+count_source = "Exact Giambelli-Thom-Porteous degree 105 for corank-2 6x6 matrices in C^4."
+target_endpoints = "0 regular + all 105 paths landing on irreducible 3D degree-45 corank-3 excess variety Pf(S(y))=0; 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=105, 8 threads) in HC.jl 2.22.4 (0.032s: reg=0, cert=0, real_cert=0, sing=104, inf=0, fail=1) and Wndr.jl b875215 (0.212s, 6.57x HC: reg=0, cert=0/0 [dist=0, real=0], sing=105 [clusters=105, iso=0, noniso=105, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which fails 1/105): Wndr.jl resolves ALL 105/105 paths onto the irreducible 3D degree-45 corank-3 variety with noniso=105/105, 0 fail; warm steady-state time 0.051s (1.58x HC; 0.212s in batch run was JIT)."
+hc_version = "2.22.4"
+date = "2026-12-09"

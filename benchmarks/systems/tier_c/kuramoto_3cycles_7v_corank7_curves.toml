@@ -1,0 +1,45 @@
+name = "kuramoto_3cycles_7v_corank7_curves"
+tier = "C"
+description = "Genuine rational Laurent Kuramoto equations on three 4-cycles sharing one edge (d=3 generalization of Fig. 5.1a) with strictly positive integer couplings. At zero frequencies and k14=3 (all other k=1), 432 generic torus roots degenerate onto 8+ intersecting 1D continua meeting at a full-corank-7 (rank 0/7, identically zero Jacobian!) real-torus singular point."
+tags = [
+  "kuramoto", "rational", "laurent", "positive-dimensional", "corank-7",
+  "singular",
+]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7"]
+parameters = [
+  "w1", "w2", "w3", "w4", "w5", "w6", "w7", "k01",
+  "k14", "k45", "k50", "k12", "k23", "k34", "k16", "k67",
+  "k74",
+]
+equations = [
+  "w1 - k01*(x1 - 1/x1) - k14*(x1/x4 - x4/x1) - k12*(x1/x2 - x2/x1) - k16*(x1/x6 - x6/x1)",
+  "w2 - k12*(x2/x1 - x1/x2) - k23*(x2/x3 - x3/x2)",
+  "w3 - k23*(x3/x2 - x2/x3) - k34*(x3/x4 - x4/x3)",
+  "w4 - k14*(x4/x1 - x1/x4) - k45*(x4/x5 - x5/x4) - k34*(x4/x3 - x3/x4) - k74*(x4/x7 - x7/x4)",
+  "w5 - k45*(x5/x4 - x4/x5) - k50*(x5 - 1/x5)",
+  "w6 - k16*(x6/x1 - x1/x6) - k67*(x6/x7 - x7/x6)",
+  "w7 - k67*(x7/x6 - x6/x7) - k74*(x7/x4 - x4/x7)",
+]
+target_parameters = [
+  "0", "0", "0", "0", "0", "0", "0", "1",
+  "3", "1", "1", "1", "1", "1", "1", "1",
+  "1",
+]
+
+[source]
+citation = "T. Chen, E. Korchevskaia, J. Lindberg, On the typical and atypical solutions to the Kuramoto equations, arXiv:2210.00784 (2022), Thm. 3.5, Table 3.1, Prop. 5.5 & Ex. 5.6."
+url = "https://arxiv.org/abs/2210.00784"
+
+[solutions]
+generic_nonsingular = 432
+count_source = "Exact Table 3.1 formula 12^3 / 4 = 432; verified via HC.jl cleared-polynomial solve."
+target_endpoints = "230 regular finite torus roots (74 real) + 202 paths collapsing onto intersecting 1D continua (54 singletons) and the two conjugate full-corank-7 (rank 0/7) real-torus intersection points ([74 => 2]); HC.jl 2.22.4 fails 59/432 paths."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=432) in HC.jl 2.22.4 (t=0.0529s, reg=230, cert=230, real=74, sing=74, inf=0, fail=59) and Wndr.jl (t=0.0594s, reg=230, cert=230/230, real=74, sing=202[cl=56,iso=0,non=0,unk=56,inc=0], inf=0, fail=0, max|F|=1.62e-15). Major rational-Laurent tracking win over HC.jl 2.22.4 (which fails 59/432 paths!): Wndr.jl certifies all 230/230 regular torus roots (74 real) and cleanly resolves all 202 singular paths with 0 fail into 54 1D-curve singletons plus the two conjugate full-corank-7 (rank 0/7) real-torus intersections [74 => 2] (unk=56 since rational skips deflation) in 0.059s."
+hc_version = "2.22.4"
+date = "2026-12-10"

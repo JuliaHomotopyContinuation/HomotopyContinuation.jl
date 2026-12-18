@@ -1,0 +1,49 @@
+name = "cyclic10"
+tier = "D"
+description = "Cyclic 10-roots: elementary cyclic sums sum_j prod_{k=0..m} z_{(j+k) mod n} = 0 for m = 0..8 and z0*...*z9 = 1. 10 equations with 10 terms each and degrees up to 10 (total degree 10! = 3628800)."
+tags = [
+  "large",
+  "stress",
+  "coefficient-parameter",
+  "symmetric",
+  "polyhedral",
+  "high-degree",
+]
+variables = [
+  "z0", "z1", "z2", "z3", "z4", "z5", "z6", "z7",
+  "z8", "z9",
+]
+parameters = []
+equations = [
+  "z0 + z1 + z2 + z3 + z4 + z5 + z6 + z7 + z8 + z9",
+  "z0*z1 + z1*z2 + z2*z3 + z3*z4 + z4*z5 + z5*z6 + z6*z7 + z7*z8 + z8*z9 + z9*z0",
+  "z0*z1*z2 + z1*z2*z3 + z2*z3*z4 + z3*z4*z5 + z4*z5*z6 + z5*z6*z7 + z6*z7*z8 + z7*z8*z9 + z8*z9*z0 + z9*z0*z1",
+  "z0*z1*z2*z3 + z1*z2*z3*z4 + z2*z3*z4*z5 + z3*z4*z5*z6 + z4*z5*z6*z7 + z5*z6*z7*z8 + z6*z7*z8*z9 + z7*z8*z9*z0 + z8*z9*z0*z1 + z9*z0*z1*z2",
+  "z0*z1*z2*z3*z4 + z1*z2*z3*z4*z5 + z2*z3*z4*z5*z6 + z3*z4*z5*z6*z7 + z4*z5*z6*z7*z8 + z5*z6*z7*z8*z9 + z6*z7*z8*z9*z0 + z7*z8*z9*z0*z1 + z8*z9*z0*z1*z2 + z9*z0*z1*z2*z3",
+  "z0*z1*z2*z3*z4*z5 + z1*z2*z3*z4*z5*z6 + z2*z3*z4*z5*z6*z7 + z3*z4*z5*z6*z7*z8 + z4*z5*z6*z7*z8*z9 + z5*z6*z7*z8*z9*z0 + z6*z7*z8*z9*z0*z1 + z7*z8*z9*z0*z1*z2 + z8*z9*z0*z1*z2*z3 + z9*z0*z1*z2*z3*z4",
+  "z0*z1*z2*z3*z4*z5*z6 + z1*z2*z3*z4*z5*z6*z7 + z2*z3*z4*z5*z6*z7*z8 + z3*z4*z5*z6*z7*z8*z9 + z4*z5*z6*z7*z8*z9*z0 + z5*z6*z7*z8*z9*z0*z1 + z6*z7*z8*z9*z0*z1*z2 + z7*z8*z9*z0*z1*z2*z3 + z8*z9*z0*z1*z2*z3*z4 + z9*z0*z1*z2*z3*z4*z5",
+  "z0*z1*z2*z3*z4*z5*z6*z7 + z1*z2*z3*z4*z5*z6*z7*z8 + z2*z3*z4*z5*z6*z7*z8*z9 + z3*z4*z5*z6*z7*z8*z9*z0 + z4*z5*z6*z7*z8*z9*z0*z1 + z5*z6*z7*z8*z9*z0*z1*z2 + z6*z7*z8*z9*z0*z1*z2*z3 + z7*z8*z9*z0*z1*z2*z3*z4 + z8*z9*z0*z1*z2*z3*z4*z5 + z9*z0*z1*z2*z3*z4*z5*z6",
+  "z0*z1*z2*z3*z4*z5*z6*z7*z8 + z1*z2*z3*z4*z5*z6*z7*z8*z9 + z2*z3*z4*z5*z6*z7*z8*z9*z0 + z3*z4*z5*z6*z7*z8*z9*z0*z1 + z4*z5*z6*z7*z8*z9*z0*z1*z2 + z5*z6*z7*z8*z9*z0*z1*z2*z3 + z6*z7*z8*z9*z0*z1*z2*z3*z4 + z7*z8*z9*z0*z1*z2*z3*z4*z5 + z8*z9*z0*z1*z2*z3*z4*z5*z6 + z9*z0*z1*z2*z3*z4*z5*z6*z7",
+  "z0*z1*z2*z3*z4*z5*z6*z7*z8*z9 - 1",
+]
+generator = "cyclic(n) in benchmarks/systems/tier_d/generate.jl. Same system as tier_b/cyclic7 and HC.jl test/test_systems.jl cyclic(n)."
+
+[source]
+citation = "G. Bjorck, R. Froberg, 'A faster way to count the solutions of inhomogeneous systems of algebraic equations, with applications to cyclic n-roots', J. Symb. Comp. 12 (1991) 329-336. PHCpack Demo/cyclic10. Isolated solutions of the specific system: Y. Dai, S. Kim, M. Kojima, 'Computing all nonsingular solutions of cyclic-n polynomial using polyhedral homotopy continuation methods', J. Comput. Appl. Math. 152 (2003) 83-97."
+url = "https://github.com/janverschelde/PHCpack/blob/ed77cc0234aec45099d1d587a90a1617d5bfdacd/src/Demo/cyclic10"
+file = "PHCpack@ed77cc0234aec45099d1d587a90a1617d5bfdacd:src/Demo/cyclic10 (same equations, PHCpack lists them in the same order)"
+
+[solutions]
+generic_nonsingular = 35940
+count_source = "Coefficient family: Bernstein's theorem, generic count = mixed volume = 35940 (PHCpack Demo/cyclic10: 'BKK bound : 35940'). All solutions lie in the torus because z0*...*z9 = 1, so torus and affine counts agree. The specific cyclic-10 system (all coefficients 1) has 34940 isolated nonsingular solutions (Dai-Kim-Kojima 2003), so 1000 paths of a polyhedral homotopy diverge or end singular there."
+
+[parametrization]
+kind = "coefficients"
+description = "All coefficients are parameters: the generic family multiplies every monomial term of every equation (in the expanded form of the stored equations, including constants) by an independent complex parameter. The stored equations are one member of that family. Generic count of the family = mixed volume = 35940."
+
+[verification]
+status = "verified"
+method = "HC.jl mixed_volume = 35940; HC.jl solve (polyhedral) with independent complex Gaussian coefficients on every monomial: 35940 paths, 35940 nonsingular (7 s, 16 threads). Equations equal PHCpack Demo/cyclic10 (difference 0 at a random point)."
+hc_version = "2.22.4"
+verified_count = 35940
+date = "2026-11-08"

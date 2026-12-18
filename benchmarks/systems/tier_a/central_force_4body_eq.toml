@@ -1,0 +1,41 @@
+name = "central_force_4body_eq"
+tier = "A"
+description = "Planar restricted (n+1)-body central-force equilibrium system for n = 4 Newtonian/electrostatic point masses (Arustamyan, Cox, Lundberg, Perry, Rosen 2021, Eq. (8) & Fig. 1). Six quartic equations in test-particle position (x,y) and inverse distances w_i = 1/r_i with 12 parameters (masses m_1..m_4 and coordinates px_1..px_4, py_1..py_4). Exact generic nonsingular complex count is 576 (verified by both polyhedral homotopy and monodromy, resolving the paper's Table 1 M2-vs-BKK discrepancy). At the verbatim Fig. 1 symmetric ring target (3 unit masses on the unit circle + central mass 0.01), ring symmetry sends 84 roots to infinity leaving 492 finite regular roots (66 real, 15 physical with all w_i > 0 matching 5n-5 = 15)."
+tags = [
+  "celestial-mechanics", "n-body", "electrostatics", "quartic",
+  "parameter-homotopy", "paper-extracted", "arxiv:2106.11416",
+]
+variables = ["x", "y", "w1", "w2", "w3", "w4"]
+parameters = [
+  "m1", "m2", "m3", "m4", "px1", "px2", "px3", "px4",
+  "py1", "py2", "py3", "py4",
+]
+equations = [
+  "x - (m1*(x - px1)*w1^3 + m2*(x - px2)*w2^3 + m3*(x - px3)*w3^3 + m4*(x - px4)*w4^3)",
+  "y - (m1*(y - py1)*w1^3 + m2*(y - py2)*w2^3 + m3*(y - py3)*w3^3 + m4*(y - py4)*w4^3)",
+  "w1^2*((x - px1)^2 + (y - py1)^2) - 1",
+  "w2^2*((x - px2)^2 + (y - py2)^2) - 1",
+  "w3^2*((x - px3)^2 + (y - py3)^2) - 1",
+  "w4^2*((x - px4)^2 + (y - py4)^2) - 1",
+]
+example_parameters = [
+  "1.0", "1.0", "1.0", "0.01", "1", "-0.5",
+  "-0.5", "0.0", "0", "0.866025403784439", "-0.866025403784438", "0.0",
+]
+
+[source]
+citation = "Arustamyan, Cox, Lundberg, Perry, Rosen (2021), On the Number of Equilibria Balancing Newtonian Point Masses with a Central Force, arXiv:2106.11416, Eq. (8) & Fig. 1"
+url = "https://arxiv.org/abs/2106.11416"
+
+[solutions]
+generic_nonsingular = 576
+count_source = "Exact generic affine root count 576 (verified independently by HC.jl polyhedral homotopy and monodromy; supersedes conflicting Table 1 entries in Arustamyan et al. 2021)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=576, 8 threads) in HC.jl 2.22.4 (0.009s: reg=492, cert=492, real_cert=66, sing=0, inf=84, fail=0) and Wndr.jl b0fade6 (0.045s, 4.97x HC: reg=492, cert=492/492 [dist=492, real=66], sing=0 [clusters=0, incon=0], inf=84, fail=0, conf=0, uns=0). Exact 576 generic roots (superseding conflicting Table 1 entries); 492/492 finite roots certified (66 real, 15 physical with w_i > 0) + 84 at_infinity."
+hc_version = "2.22.4"
+date = "2026-12-09"

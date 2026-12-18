@@ -1,0 +1,43 @@
+# Commit: e0eb72c (Phase 0 baseline)
+# Command: OPENBLAS_NUM_THREADS=1 julia --startup-file=no --threads=1 --project=benchmarks benchmarks/certification.jl e0eb72c_solve-phase0_interpreted
+system                               points   mild µs   full µs   dups µs  certified/distinct/real detector: merge split unsure unconverged
+alt_nine_point_four_bar                8652      20.5      24.6       7.0  8652/8652/0            0 0 0 0
+alt_nine_point_four_bar_g1             8652      21.8      20.9       6.3  8652/8652/0            0 0 0 0
+alt_nine_point_four_bar_g2             8652      21.4      22.1       6.3  8652/8652/0            0 0 0 0
+alt_nine_point_four_bar_g3             8652      20.0      20.0       6.5  8652/8652/0            0 0 0 0
+bicritical_cycle_issue502               127       2.5       2.2       1.9  127/127/0              0 0 0 0
+bicritical_cycle_issue502_instance       86       2.8       2.7       1.8  86/86/10               0 0 0 0
+biquadratic_factorization_issue649        6       8.8       4.4       6.2  6/6/0                  0 0 0 0
+biquadratic_factorization_issue649_instance      6       7.6       6.8       5.3  6/6/2                  0 0 0 3
+coinciding_paths_no_branch_point          2       5.5       0.8       8.1  2/2/0                  0 0 0 0
+cyclic7                                 924       3.5       3.4       2.4  924/924/0              0 0 0 0
+cyclooctane                            1408      11.3      10.8       4.3  1408/1408/0            0 0 0 0
+eco8                                     64       2.5       2.5       1.7  64/64/0                0 0 0 0
+fano_quintic_lines                     2875      20.0      22.6      19.0  2875/2875/0            0 0 0 0
+fano_quintic_lines_g1                  2875      20.6      20.9      18.7  2875/2875/0            0 0 0 0
+fano_quintic_lines_g2                  2875      21.0      21.5      18.6  2875/2875/0            0 0 0 0
+fano_quintic_lines_g3                  2875      20.0      20.7      18.7  2875/2875/0            0 0 0 0
+five_point_relative_pose                 40       5.7       5.6       5.9  40/40/0                0 0 0 0
+hyperbola_path_jumping                    2       3.7       0.9       1.4  2/2/0                  0 0 0 0
+jacobian_3torsion_genus3_issue574       732       4.7       4.8       3.0  732/732/0              0 0 0 0
+jacobian_3torsion_genus3_issue574_instance    348       5.0       4.8       2.9  348/348/22             0 0 0 0
+katsura10                              1024       6.3       6.6       4.6  1024/1024/0            0 0 0 0
+noon5                                   233       1.9       1.8       1.6  233/233/0              0 0 0 0
+rc_circuit_badly_scaled_issue414        144       5.6       5.5       5.4  144/144/0              0 0 0 0
+rc_circuit_badly_scaled_issue414_instance     76      11.3     366.6       6.7  76/76/22               0 0 0 86
+six_revolute_ik                          16       5.2       4.4       4.1  16/16/0                0 0 0 0
+steiner_conics                         3264       8.6       8.5       4.2  3264/3264/0            0 0 0 0
+steiner_conics_g1                      3264       9.2       9.0       4.1  3264/3264/0            0 0 0 0
+steiner_conics_g2                      3264       8.9      13.0       4.4  3264/3264/0            0 0 0 0
+steiner_conics_g3                      3264       9.0       8.9       4.4  3264/3264/0            0 0 0 0
+steiner_conics_real                    3264      12.0      12.2       4.5  3264/3264/3264         0 0 0 13
+steiner_conics_real_g1                 3264      21.9      12.0       4.5  3264/3264/3264         0 0 0 15
+steiner_conics_real_g2                 3264      11.8      12.0       4.3  3264/3264/3264         0 0 0 12
+steiner_conics_real_g3                 3264      11.9      11.8       4.5  3264/3264/3264         0 0 0 13
+stewart_gough_fk                         40       5.4       4.5       3.3  40/40/0                0 0 0 0
+tritangents                             720       8.9       8.8       6.7  720/720/0              0 0 0 0
+tritangents_g1                          720       9.7       9.4       7.1  720/720/0              0 0 0 0
+tritangents_g2                          720       8.9       9.6       6.7  720/720/0              0 0 0 0
+tritangents_g3                          720       9.3       9.4       6.8  720/720/0              0 0 0 0
+zero_solution_constant_path_issue647      2       1.6       0.6       1.2  2/2/0                  0 0 0 0
+zero_solution_constant_path_issue647_instance      2       1.1       0.6       1.0  2/2/2                  0 0 0 0

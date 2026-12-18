@@ -1,0 +1,67 @@
+name = "breiding2026_mixed_dim"
+category = "mixed_dim"
+description = "Canonical mixed-dimensional NID stress test in C^3 with 11 reduced irreducible components: 1 quadric surface (deg 2), 2 quartic curves (deg 4 each), and 8 isolated points."
+tags = ["easy", "reduced", "mixed-dim", "surface", "curve", "hcjl-nid-benchmark"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "(x*y - x^2 - z + 1)*(x^4 + x^2 - y - 1)*(x - 3)*(x - 5)",
+    "(x*y - x^2 - z + 1)*(x^4 + x^2 - y - 1)*(y - 3)*(y - 5)",
+    "(x*y - x^2 - z + 1)*(z - 3)*(z - 5)",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 0
+degrees_by_dim = { "2" = 2, "1" = 8, "0" = 8 }
+components_by_dim = { "2" = 1, "1" = 2, "0" = 8 }
+
+[[components]]
+dim = 2
+degree = 2
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Quadric surface x*y - x^2 - z + 1 = 0"
+
+[[components]]
+dim = 1
+degree = 4
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two quartic curves {x^4 + x^2 - y - 1 = 0, z = 3} and {z = 5}"
+
+[[components]]
+dim = 0
+degree = 1
+count = 8
+multiplicity = 1
+reduced = true
+embedded = false
+description = "8 isolated points (x, y, z) in {3, 5}^3"
+
+[source]
+citation = "P. Breiding, Numerical Irreducible Decomposition in Julia, arXiv:2608.01966 (2026), Example 1.1 & Section 5.5"
+url = "https://arxiv.org/abs/2608.01966"
+original_solver = "HomotopyContinuation.jl"
+section = "Example 1.1, Section 5.5"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 4.67
+notes = "Exact match on all 11 components: dim 2 [2], dim 1 [4, 4], dim 0 8x[1]."

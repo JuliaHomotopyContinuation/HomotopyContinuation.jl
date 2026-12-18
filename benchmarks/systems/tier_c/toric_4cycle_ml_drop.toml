@@ -1,0 +1,50 @@
+name = "toric_4cycle_ml_drop"
+tier = "C"
+description = "Maximum likelihood score equations for the binary 4-cycle graphical model on real Czech automotive worker heart-disease data (1,841 workers; Améndola et al. 2017, Ex. 3 & Sec. 7.2). Nine equations in (s, th_1..th_8) with 16 toric scaling parameters c_1..c_16. Moving from generic scaling c (deg(V) = 64) to unscaled c = 1 hits interacting interior (Delta_A) and facet discriminants simultaneously, dropping 51 of 64 paths to infinity (64 -> 13, 79.7% drop); symbolic elimination failed to compute Delta_A. Unique positive real solution matches the Table 1 MLE to 5e-9."
+tags = [
+  "algebraic-statistics", "graphical-models", "toric-ml", "degree-drop",
+  "divergent-paths", "real-data", "parameter-homotopy", "paper-extracted",
+  "arxiv:1703.02251",
+]
+variables = [
+  "s", "th1", "th2", "th3", "th4", "th5", "th6", "th7",
+  "th8",
+]
+parameters = [
+  "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+  "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16",
+]
+equations = [
+  "1 - s*(c1 + c2*th4 + c3*th3 + c4*th3*th4*th7 + c5*th2 + c6*th2*th4 + c7*th2*th3*th6 + c8*th2*th3*th4*th6*th7 + c9*th1 + c10*th1*th4*th8 + c11*th1*th3 + c12*th1*th3*th4*th7*th8 + c13*th1*th2*th5 + c14*th1*th2*th4*th5*th8 + c15*th1*th2*th3*th5*th6 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "880 - 1841*s*(c9*th1 + c10*th1*th4*th8 + c11*th1*th3 + c12*th1*th3*th4*th7*th8 + c13*th1*th2*th5 + c14*th1*th2*th4*th5*th8 + c15*th1*th2*th3*th5*th6 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "787 - 1841*s*(c5*th2 + c6*th2*th4 + c7*th2*th3*th6 + c8*th2*th3*th4*th6*th7 + c13*th1*th2*th5 + c14*th1*th2*th4*th5*th8 + c15*th1*th2*th3*th5*th6 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "260 - 1841*s*(c3*th3 + c4*th3*th4*th7 + c7*th2*th3*th6 + c8*th2*th3*th4*th6*th7 + c11*th1*th3 + c12*th1*th3*th4*th7*th8 + c15*th1*th2*th3*th5*th6 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "780 - 1841*s*(c2*th4 + c4*th3*th4*th7 + c6*th2*th4 + c8*th2*th3*th4*th6*th7 + c10*th1*th4*th8 + c12*th1*th3*th4*th7*th8 + c14*th1*th2*th4*th5*th8 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "341 - 1841*s*(c13*th1*th2*th5 + c14*th1*th2*th4*th5*th8 + c15*th1*th2*th3*th5*th6 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "119 - 1841*s*(c7*th2*th3*th6 + c8*th2*th3*th4*th6*th7 + c15*th1*th2*th3*th5*th6 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "123 - 1841*s*(c4*th3*th4*th7 + c8*th2*th3*th4*th6*th7 + c12*th1*th3*th4*th7*th8 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+  "417 - 1841*s*(c10*th1*th4*th8 + c12*th1*th3*th4*th7*th8 + c14*th1*th2*th4*th5*th8 + c16*th1*th2*th3*th4*th5*th6*th7*th8)",
+]
+target_parameters = [
+  "1.0", "1.0", "1.0", "1.0", "1.0", "1.0",
+  "1.0", "1.0", "1.0", "1.0", "1.0", "1.0",
+  "1.0", "1.0", "1.0", "1.0",
+]
+
+[source]
+citation = "Améndola, Bliss, Burke, Gibbons, Helmer, Hoşten et al. (2017), The Maximum Likelihood Degree of Toric Varieties, arXiv:1703.02251, Ex. 3 & Sec. 7.2"
+url = "https://arxiv.org/abs/1703.02251"
+
+[solutions]
+generic_nonsingular = 64
+count_source = "Exact deg(V) = 64 -> mldeg(V) = 13 at c = 1 (Améndola et al. 2017, Sec. 7.2); verified by HC.jl (positive MLE matches Table 1 to 4.78e-9)."
+target_endpoints = "13 finite regular solutions (7 real, 1 positive MLE) + 51 paths diverging to infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in HC.jl 2.22.4 (0.007s: reg=13, cert=13, real_cert=7, sing=0, inf=51, fail=0) and Wndr.jl b0fade6 (0.165s, 22.55x HC: reg=13, cert=13/13 [dist=13, real=7], sing=0 [clusters=0, incon=0], inf=51, fail=0, conf=0, uns=0). Exact 13/13 certified (7 real, positive MLE matches Table 1 to 4.78e-9) + 51 at_infinity; Wndr.jl 22.4x slower due to 13,031 endgame steps (~255/path) on diverging paths."
+hc_version = "2.22.4"
+date = "2026-12-09"

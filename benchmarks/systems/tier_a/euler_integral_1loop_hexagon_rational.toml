@@ -1,0 +1,41 @@
+name = "euler_integral_1loop_hexagon_rational"
+tier = "A"
+description = "Genuine rational l=2 generalized Euler integral critical-point equations on (C*)^5 \\ V(U*F_z) for the massive 1-loop 6-point (hexagon) Feynman integral with generic Symanzik quadric F_z. Signed Euler characteristic equals 2^6 - 1 = 63."
+tags = ["feynman-integrals", "euler-integrals", "rational", "likelihood-equations"]
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = [
+  "s1", "s2", "nu1", "nu2", "nu3", "nu4", "nu5", "c1_1",
+  "c1_2", "c1_3", "c1_4", "c1_5", "c1_6", "c2_2", "c2_3", "c2_4",
+  "c2_5", "c2_6", "c3_3", "c3_4", "c3_5", "c3_6", "c4_4", "c4_5",
+  "c4_6", "c5_5", "c5_6", "c6_6",
+]
+equations = [
+  "s1/(1 + x1 + x2 + x3 + x4 + x5) + nu1/x1 + s2*(c1_6 + 2*x1*c1_1 + x2*c1_2 + x3*c1_3 + x4*c1_4 + x5*c1_5)/(c6_6 + x1*c1_6 + x1^2*c1_1 + x2*c2_6 + x2^2*c2_2 + x3*c3_6 + x3^2*c3_3 + x4*c4_6 + x4^2*c4_4 + x5*c5_6 + x5^2*c5_5 + x1*x3*c1_3 + x1*x4*c1_4 + x1*x5*c1_5 + x2*x1*c1_2 + x2*x3*c2_3 + x2*x4*c2_4 + x2*x5*c2_5 + x3*x5*c3_5 + x4*x3*c3_4 + x4*x5*c4_5)",
+  "s1/(1 + x1 + x2 + x3 + x4 + x5) + nu2/x2 + s2*(c2_6 + x1*c1_2 + 2*x2*c2_2 + x3*c2_3 + x4*c2_4 + x5*c2_5)/(c6_6 + x1*c1_6 + x1^2*c1_1 + x2*c2_6 + x2^2*c2_2 + x3*c3_6 + x3^2*c3_3 + x4*c4_6 + x4^2*c4_4 + x5*c5_6 + x5^2*c5_5 + x1*x3*c1_3 + x1*x4*c1_4 + x1*x5*c1_5 + x2*x1*c1_2 + x2*x3*c2_3 + x2*x4*c2_4 + x2*x5*c2_5 + x3*x5*c3_5 + x4*x3*c3_4 + x4*x5*c4_5)",
+  "s1/(1 + x1 + x2 + x3 + x4 + x5) + nu3/x3 + s2*(c3_6 + x1*c1_3 + x2*c2_3 + 2*x3*c3_3 + x4*c3_4 + x5*c3_5)/(c6_6 + x1*c1_6 + x1^2*c1_1 + x2*c2_6 + x2^2*c2_2 + x3*c3_6 + x3^2*c3_3 + x4*c4_6 + x4^2*c4_4 + x5*c5_6 + x5^2*c5_5 + x1*x3*c1_3 + x1*x4*c1_4 + x1*x5*c1_5 + x2*x1*c1_2 + x2*x3*c2_3 + x2*x4*c2_4 + x2*x5*c2_5 + x3*x5*c3_5 + x4*x3*c3_4 + x4*x5*c4_5)",
+  "s1/(1 + x1 + x2 + x3 + x4 + x5) + nu4/x4 + s2*(c4_6 + x1*c1_4 + x2*c2_4 + x3*c3_4 + 2*x4*c4_4 + x5*c4_5)/(c6_6 + x1*c1_6 + x1^2*c1_1 + x2*c2_6 + x2^2*c2_2 + x3*c3_6 + x3^2*c3_3 + x4*c4_6 + x4^2*c4_4 + x5*c5_6 + x5^2*c5_5 + x1*x3*c1_3 + x1*x4*c1_4 + x1*x5*c1_5 + x2*x1*c1_2 + x2*x3*c2_3 + x2*x4*c2_4 + x2*x5*c2_5 + x3*x5*c3_5 + x4*x3*c3_4 + x4*x5*c4_5)",
+  "s1/(1 + x1 + x2 + x3 + x4 + x5) + nu5/x5 + s2*(c5_6 + x1*c1_5 + x2*c2_5 + x3*c3_5 + x4*c4_5 + 2*x5*c5_5)/(c6_6 + x1*c1_6 + x1^2*c1_1 + x2*c2_6 + x2^2*c2_2 + x3*c3_6 + x3^2*c3_3 + x4*c4_6 + x4^2*c4_4 + x5*c5_6 + x5^2*c5_5 + x1*x3*c1_3 + x1*x4*c1_4 + x1*x5*c1_5 + x2*x1*c1_2 + x2*x3*c2_3 + x2*x4*c2_4 + x2*x5*c2_5 + x3*x5*c3_5 + x4*x3*c3_4 + x4*x5*c4_5)",
+]
+example_parameters = [
+  "1.37", "2.19", "0.41", "0.53", "0.67", "0.79", "0.89", "1.13",
+  "2.31", "-1.17", "1.83", "-0.91", "2.11", "1.27", "1.57", "-1.41",
+  "2.09", "-0.73", "1.43", "1.93", "-1.29", "1.67", "1.61", "2.47",
+  "-1.03", "1.79", "1.73", "1.97",
+]
+
+[source]
+citation = "D. Agostini, C. Fevola, A.-L. Sattelberger, S. Telen, Vector Spaces of Generalized Euler Integrals, arXiv:2208.08967 (2022), Eq. (1.1), Thm. 2.6 & Eq. (5.1)."
+url = "https://arxiv.org/abs/2208.08967"
+
+[solutions]
+generic_nonsingular = 63
+count_source = "Exact Theorem 2.6 Cayley polytope volume sum_{k=0}^5 2^k = 63; verified via HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=63) in HC.jl 2.22.4 (t=0.005s, reg=63, cert=63, real=31, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0027s, reg=63, cert=63/63, real=31, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.51e-12). Genuine rational 5x5 l=2 generalized Euler integral system for the 1-loop massive hexagon: Wndr.jl is 1.85x faster than HC.jl (0.0027s vs 0.0050s), certifying all 63/63 roots (31 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

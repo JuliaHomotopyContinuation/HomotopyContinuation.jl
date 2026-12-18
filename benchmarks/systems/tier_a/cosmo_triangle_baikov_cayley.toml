@@ -1,0 +1,38 @@
+name = "cosmo_triangle_baikov_cayley"
+tier = "A"
+description = "Genuine rational likelihood/Euler-integral critical-point system for the 1-loop cosmological triangle Baikov-Cayley representation (PLD.jl Eq. 3.48) with 2 paper typos fixed (-4 cross term in Omega and shift sign u=up-X3, v=vp-X2-X3); signed Euler characteristic chi = 15 (9 real at Fig. 1 kinematics)."
+tags = ["cosmology", "feynman_integrals", "rational", "likelihood_equations"]
+variables = ["up", "vp", "y1", "y2", "y3", "y4"]
+parameters = [
+  "k1", "k2", "k3", "X2", "X3", "sF", "nu1", "nu2",
+  "nu3", "nu4", "nu5", "nu6",
+]
+equations = [
+  "sF*(-4*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 8*k1^2*(up - X3) + y1 + y3 - y4)/((k1^4 + k2^4 + k3^4 - 2*k1^2*k2^2 - 2*k1^2*k3^2 - 2*k2^2*k3^2 - 4*(up - X3)*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 4*k1^2*(up - X3)^2 + 4*k3^2*(vp - X2 - X3)^2) + y1*(up - X3 - k3) + y2*(vp - X2 - X3 - k1) + y3*(up - vp + X2 + k2) + y4*(-up + vp - X2 + k2)) + nu1/up",
+  "sF*(-4*(up - X3)*(k1^2 - k2^2 + k3^2) + 8*k3^2*(vp - X2 - X3) + y2 - y3 + y4)/((k1^4 + k2^4 + k3^4 - 2*k1^2*k2^2 - 2*k1^2*k3^2 - 2*k2^2*k3^2 - 4*(up - X3)*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 4*k1^2*(up - X3)^2 + 4*k3^2*(vp - X2 - X3)^2) + y1*(up - X3 - k3) + y2*(vp - X2 - X3 - k1) + y3*(up - vp + X2 + k2) + y4*(-up + vp - X2 + k2)) + nu2/vp",
+  "sF*(up - X3 - k3)/((k1^4 + k2^4 + k3^4 - 2*k1^2*k2^2 - 2*k1^2*k3^2 - 2*k2^2*k3^2 - 4*(up - X3)*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 4*k1^2*(up - X3)^2 + 4*k3^2*(vp - X2 - X3)^2) + y1*(up - X3 - k3) + y2*(vp - X2 - X3 - k1) + y3*(up - vp + X2 + k2) + y4*(-up + vp - X2 + k2)) + nu3/y1",
+  "sF*(vp - X2 - X3 - k1)/((k1^4 + k2^4 + k3^4 - 2*k1^2*k2^2 - 2*k1^2*k3^2 - 2*k2^2*k3^2 - 4*(up - X3)*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 4*k1^2*(up - X3)^2 + 4*k3^2*(vp - X2 - X3)^2) + y1*(up - X3 - k3) + y2*(vp - X2 - X3 - k1) + y3*(up - vp + X2 + k2) + y4*(-up + vp - X2 + k2)) + nu4/y2",
+  "sF*(up - vp + X2 + k2)/((k1^4 + k2^4 + k3^4 - 2*k1^2*k2^2 - 2*k1^2*k3^2 - 2*k2^2*k3^2 - 4*(up - X3)*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 4*k1^2*(up - X3)^2 + 4*k3^2*(vp - X2 - X3)^2) + y1*(up - X3 - k3) + y2*(vp - X2 - X3 - k1) + y3*(up - vp + X2 + k2) + y4*(-up + vp - X2 + k2)) + nu5/y3",
+  "sF*(-up + vp - X2 + k2)/((k1^4 + k2^4 + k3^4 - 2*k1^2*k2^2 - 2*k1^2*k3^2 - 2*k2^2*k3^2 - 4*(up - X3)*(vp - X2 - X3)*(k1^2 - k2^2 + k3^2) + 4*k1^2*(up - X3)^2 + 4*k3^2*(vp - X2 - X3)^2) + y1*(up - X3 - k3) + y2*(vp - X2 - X3 - k1) + y3*(up - vp + X2 + k2) + y4*(-up + vp - X2 + k2)) + nu6/y4",
+]
+example_parameters = [
+  "1.15", "0.93", "1.0", "2.76", "3.55", "-1.43",
+  "0.43", "0.53", "0.71", "0.83", "0.59", "0.67",
+]
+
+[source]
+citation = "G. L. Pimentel, M. Westerdijk, Cosmological Baikov Representation: Singularities and Discontinuities of One-Loop Correlators, arXiv:2601.00952 (2026), Sec. 2.2 Eq. (2.38) & Sec. 3.2.3 Eqs. (3.47)-(3.48)."
+url = "https://arxiv.org/abs/2601.00952"
+
+[solutions]
+generic_nonsingular = 15
+count_source = "Exact signed Euler characteristic chi = 15 (9 real at Fig. 1 kinematics; drops to 10 on Landau locus X3+k3=0)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=15, 8 threads) in HC.jl 2.22.4 (0.004s: reg=15, cert=15, real_cert=9, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.41x HC: reg=15, cert=15/15 [dist=15, real=9], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 6x6 cosmological triangle Baikov-Cayley scattering system: Wndr.jl is 2.43x faster than HC.jl (0.002s vs 0.004s), certifying all 15/15 critical points (9 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

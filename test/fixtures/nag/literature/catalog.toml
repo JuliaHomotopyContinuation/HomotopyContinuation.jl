@@ -1,0 +1,1104 @@
+# Equations from the local decomposition benchmarks. Profiles count geometric components.
+# Each pair gives dimension and degree. See README.md for exclusions and multidegrees.
+
+[adhm_instanton_21]
+paper = "1210.6038"
+section = "Section 4.2, eq. (4.3) for (k=2, N=1)"
+variables = ["q1", "q2", "qt1", "qt2", "p11", "p12", "p21", "p22", "r11", "r12", "r21", "r22"]
+profile = [[8, 3], [8, 3], [8, 10]]
+equations = [
+    "qt1*q1 + (p11*r11 + p12*r21) - (r11*p11 + r12*p21)",
+    "qt1*q2 + (p11*r12 + p12*r22) - (r11*p12 + r12*p22)",
+    "qt2*q1 + (p21*r11 + p22*r21) - (r21*p11 + r22*p21)",
+    "qt2*q2 + (p21*r12 + p22*r22) - (r21*p12 + r22*p22)",
+]
+
+[adjacent_minors_2x4]
+paper = "1310.4128"
+section = "Example 2.4, Table 1"
+variables = ["x11", "x12", "x13", "x14", "x21", "x22", "x23", "x24"]
+profile = [[5, 2], [5, 2], [5, 4]]
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+]
+
+[adjacent_minors_2x5]
+paper = "1310.4128"
+section = "Section 7, Table 1"
+variables = ["x11", "x12", "x13", "x14", "x15", "x21", "x22", "x23", "x24", "x25"]
+profile = [[6, 1], [6, 3], [6, 3], [6, 4], [6, 5]]
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+    "x14*x25 - x24*x15",
+]
+
+[adjacent_minors_2x6]
+paper = "1310.4128"
+section = "Section 7, Table 1"
+variables = ["x11", "x12", "x13", "x14", "x15", "x16", "x21", "x22", "x23", "x24", "x25", "x26"]
+profile = [[7, 2], [7, 2], [7, 2], [7, 4], [7, 4], [7, 6], [7, 6], [7, 6]]
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+    "x14*x25 - x24*x15",
+    "x15*x26 - x25*x16",
+]
+
+[adjacent_minors_4x4]
+paper = "1310.4128"
+section = "Section 7"
+variables = ["x11", "x12", "x13", "x14", "x21", "x22", "x23", "x24", "x31", "x32", "x33", "x34", "x41", "x42", "x43", "x44"]
+profile = [[7, 20], [8, 1], [8, 1], [9, 2], [9, 2], [9, 2], [9, 2], [9, 2], [9, 2], [9, 2], [9, 2], [9, 4], [9, 4], [9, 4], [9, 4]]
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+    "x21*x32 - x31*x22",
+    "x22*x33 - x32*x23",
+    "x23*x34 - x33*x24",
+    "x31*x42 - x41*x32",
+    "x32*x43 - x42*x33",
+    "x33*x44 - x43*x34",
+]
+
+[alrashed_ex43_two_surfaces]
+paper = "1010.3129"
+section = "Example 4.3"
+variables = ["x", "y", "z"]
+profile = [[2, 2], [2, 3]]
+equations = [
+    "(x^3 + z)*(x^2 - y)",
+]
+
+[alrashed_ex511_spheres_parabolas]
+paper = "1010.3129"
+section = "Section 5, Example 5.11"
+variables = ["x", "y", "z"]
+profile = [[0, 1], [1, 1], [1, 1], [1, 2], [1, 2], [2, 2], [2, 2]]
+equations = [
+    "(x - 1)*(y^2 - z)*(x^2 + y^2 + z^2 - 1)*(x^2 + y^2 + z^2 - 2)",
+    "(y - 5)*(x^2 - z)*(x^2 + y^2 + z^2 - 1)*(x^2 + y^2 + z^2 - 2)",
+    "(z - 7)*(y^2 - z)*(x^2 - z)*(x^2 + y^2 + z^2 - 1)*(x^2 + y^2 + z^2 - 2)",
+]
+
+[alrashed_ex52_cuspidal_mixed]
+paper = "1010.3129"
+section = "Example 5.2"
+variables = ["x", "y"]
+profile = [[0, 1], [0, 1], [1, 1], [1, 3]]
+equations = [
+    "x*(y^2 - x^3)*(x - 1)",
+    "x*(y^2 - x^3)*(y - 2)*(3*x + y)",
+]
+
+[alrashed_ex55_reducible_curves]
+paper = "1010.3129"
+section = "Example 5.5"
+variables = ["x", "y", "z"]
+profile = [[1, 1], [1, 1], [1, 3]]
+equations = [
+    "(x - 1)*(x^3 + z + x^2 - y)",
+    "(x^3 + z)*(x^2 - y)",
+    "(x^3 + z)*(x^2 - 1)",
+]
+
+[behp_nested_embedded_parabola]
+paper = "2304.08598"
+section = "Section 6.5"
+variables = ["x", "y", "z"]
+embedded = true
+profile = [[0, 1], [2, 2]]
+equations = [
+    "(x*y - z)*(x - y)*(x + y - z)",
+    "(x*y - z)*(x*y - z + (x - y)*(x + 2*y - 3*z))",
+    "(x*y - z)*(x*y - z + (x - y)*(2*x - 3*y + z))",
+]
+
+[bhl_double_real_line_mixed]
+paper = "1602.00700"
+section = "Section 8.2 / Example 7.4"
+variables = ["x", "y", "z"]
+nonreduced = true
+profile = [[0, 1], [1, 1], [1, 1], [1, 1]]
+equations = [
+    "x*y*z",
+    "z*(x^2 + y^2 + z^2 + y)",
+    "y*(y + z)",
+]
+
+[bisi_birational_pullback_curve_n2]
+paper = "2208.14327"
+section = "Section 3"
+variables = ["x1", "x2", "x3", "x4"]
+profile = [[1, 7]]
+equations = [
+    "2*(-x4) - 3*(x3 - x1*x2*x4) + 5*(x2 - x2*x4^2) - 7*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) + 11",
+    "3*(-x4) + 5*(x3 - x1*x2*x4) - 7*(x2 - x2*x4^2) + 2*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) - 13",
+    "-5*(-x4) + 2*(x3 - x1*x2*x4) + 3*(x2 - x2*x4^2) + 11*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) + 7",
+]
+
+[bisi_birational_pullback_surface]
+paper = "2208.14327"
+section = "Section 3"
+variables = ["x1", "x2", "x3", "x4"]
+profile = [[2, 9]]
+equations = [
+    "2*(-x4) - 3*(x3 - x1*x2*x4) + 5*(x2 - x2*x4^2) - 7*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) + 11",
+    "3*(-x4) + 5*(x3 - x1*x2*x4) - 7*(x2 - x2*x4^2) + 2*(-x1 + x1*x2^2 + x2*x3*x4 - x1*x2^2*x4^2) - 13",
+]
+
+[bliss_hidden_tropism_curve_c4]
+paper = "1606.05563"
+section = "Example 6.5, eq. (19)"
+variables = ["x1", "x2", "x3", "x4"]
+profile = [[1, 4], [1, 4]]
+equations = [
+    "x1^2 - x1 + x2 + x3 + x4",
+    "x2^2 + x1 + x2 + x3 + x4",
+    "x3^2 + x1 + x2 + x3 + x4",
+]
+
+[bliss_reducible_surface_intersection]
+paper = "1606.05563"
+section = "Section 4.1, eq. (4)"
+variables = ["x1", "x2", "x3"]
+profile = [[1, 1], [1, 4]]
+equations = [
+    "x1*x3 - x2*x3 - x3^2 + x1",
+    "x3^3 - x1*x2 - x2*x3 - x3^2 - x1",
+]
+
+[breiding2026_intermediate_nonreduced]
+paper = "2608.01966"
+section = "Examples 5.2 & 5.4"
+variables = ["x", "y"]
+profile = [[1, 1]]
+equations = [
+    "(x - 1)^2",
+    "x - 1 + 0*y",
+]
+
+[breiding2026_mixed_dim]
+paper = "2608.01966"
+section = "Example 1.1, Section 5.5"
+variables = ["x", "y", "z"]
+profile = [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [1, 4], [1, 4], [2, 2]]
+equations = [
+    "(x*y - x^2 - z + 1)*(x^4 + x^2 - y - 1)*(x - 3)*(x - 5)",
+    "(x*y - x^2 - z + 1)*(x^4 + x^2 - y - 1)*(y - 3)*(y - 5)",
+    "(x*y - x^2 - z + 1)*(z - 3)*(z - 5)",
+]
+
+[breiding2026_projective_p3]
+paper = "2608.01966"
+section = "Section 5.3"
+variables = ["x1", "x2", "x3", "x4"]
+space = "projective"
+profile = [[1, 6], [2, 4]]
+equations = [
+    "(x1^2 + x2^2 + x3^2 + x4^2)*(x1^4 + 2*x2^4 + 4*x3^4 - x4^4)",
+    "(x1^3 + x2^3 + 2*x3^3 + 3*x4^3)*(x1^4 + 2*x2^4 + 4*x3^4 - x4^4)",
+]
+
+[breiding2026_rational_curve]
+paper = "2608.01966"
+section = "Section 5.4"
+variables = ["x", "y", "z"]
+exclude_zeros = ["y - 1"]
+profile = [[1, 4]]
+equations = [
+    "x^2 + y^2 - z",
+    "x/(y - 1) + y + z - 1",
+]
+
+[breiding2026_two_quartic_curves]
+paper = "2608.01966"
+section = "Example 2.8"
+variables = ["x", "y", "z"]
+profile = [[1, 4], [1, 4]]
+equations = [
+    "x^4 + x^2 - y - 1",
+    "(z - 3)*(z - 5)",
+]
+
+[brysiewicz_projected_sextic_curve]
+paper = "1811.12279"
+section = "Section 4, Example 1"
+variables = ["x", "y", "t"]
+profile = [[1, 6]]
+equations = [
+    "x*y*t - (x - y - t)^2 + 3*x + t",
+    "x + y^2 + t^2",
+]
+
+[c3z3_quiver_moduli_canonical]
+paper = "1210.6038"
+section = "Section 4.1.1 (canonical Levi-Civita couplings)"
+variables = ["x1", "x2", "x3", "y1", "y2", "y3", "z1", "z2", "z3"]
+profile = [[5, 6]]
+equations = [
+    "y2*z3 - y3*z2",
+    "y3*z1 - y1*z3",
+    "y1*z2 - y2*z1",
+    "z2*x3 - z3*x2",
+    "z3*x1 - z1*x3",
+    "z1*x2 - z2*x1",
+    "x2*y3 - x3*y2",
+    "x3*y1 - x1*y3",
+    "x1*y2 - x2*y1",
+]
+
+[c3z3_quiver_moduli_generic]
+paper = "1210.6038"
+section = "Section 4.1.1 (generic couplings)"
+variables = ["x1", "x2", "x3", "y1", "y2", "y3", "z1", "z2", "z3"]
+profile = [[3, 1], [3, 1], [3, 1], [3, 6], [3, 6], [3, 6]]
+equations = [
+    "(-9)*y1*z1 + (1)*y1*z2 + (-8)*y1*z3 + (4)*y2*z1 + (6)*y2*z2 + (-4)*y2*z3 + (-2)*y3*z1 + (-1)*y3*z2 + (4)*y3*z3",
+    "(-2)*y1*z1 + (5)*y1*z2 + (2)*y1*z3 + (-5)*y2*z1 + (3)*y2*z2 + (-8)*y2*z3 + (-8)*y3*z1 + (6)*y3*z2 + (1)*y3*z3",
+    "(5)*y1*z1 + (-1)*y1*z2 + (-7)*y1*z3 + (5)*y2*z1 + (6)*y2*z2 + (7)*y2*z3 + (5)*y3*z1 + (-6)*y3*z2 + (2)*y3*z3",
+    "(-9)*x1*z1 + (1)*x1*z2 + (-8)*x1*z3 + (-2)*x2*z1 + (5)*x2*z2 + (2)*x2*z3 + (5)*x3*z1 + (-1)*x3*z2 + (-7)*x3*z3",
+    "(4)*x1*z1 + (6)*x1*z2 + (-4)*x1*z3 + (-5)*x2*z1 + (3)*x2*z2 + (-8)*x2*z3 + (5)*x3*z1 + (6)*x3*z2 + (7)*x3*z3",
+    "(-2)*x1*z1 + (-1)*x1*z2 + (4)*x1*z3 + (-8)*x2*z1 + (6)*x2*z2 + (1)*x2*z3 + (5)*x3*z1 + (-6)*x3*z2 + (2)*x3*z3",
+    "(-9)*x1*y1 + (4)*x1*y2 + (-2)*x1*y3 + (-2)*x2*y1 + (-5)*x2*y2 + (-8)*x2*y3 + (5)*x3*y1 + (5)*x3*y2 + (5)*x3*y3",
+    "(1)*x1*y1 + (6)*x1*y2 + (-1)*x1*y3 + (5)*x2*y1 + (3)*x2*y2 + (6)*x2*y3 + (-1)*x3*y1 + (6)*x3*y2 + (-6)*x3*y3",
+    "(-8)*x1*y1 + (-4)*x1*y2 + (4)*x1*y3 + (2)*x2*y1 + (-8)*x2*y2 + (1)*x2*y3 + (-7)*x3*y1 + (7)*x3*y2 + (2)*x3*y3",
+]
+
+[chen_circle_plus_point]
+paper = "2304.08598"
+section = "Example 1.1, Section 6.1"
+variables = ["x1", "x2"]
+profile = [[0, 1], [1, 2]]
+equations = [
+    "(x1^2 + x2^2 - 9)*(x1 + x2 - 3)",
+    "(x1^2 + x2^2 - 9)*(x1 - x2 - 1)",
+]
+
+[clifford_torus_c4]
+paper = "1802.07716"
+section = "Section 5.1"
+variables = ["x1", "y1", "x2", "y2"]
+profile = [[2, 4]]
+equations = [
+    "x1^2 + y1^2 - 1/2",
+    "x2^2 + y2^2 - 1/2",
+]
+
+[cobian_decomposable_quartic_curve]
+paper = "2403.18749"
+section = "Section 6.2"
+variables = ["x1", "x2"]
+profile = [[1, 2], [1, 2]]
+equations = [
+    "-30 + 20*x1 + 18*x1^2 - 12*x1^3 + 12*x1*x2 - 8*x1^2*x2 - 5*x2^2 + 3*x1^2*x2^2 + 2*x1*x2^3",
+]
+
+[cobian_emergent_line_point]
+paper = "2403.18749"
+section = "Section 5.2"
+variables = ["x1", "x2"]
+parameters = ["p1", "p2"]
+values = ["1", "-2"]
+profile = [[0, 1], [1, 1]]
+equations = [
+    "x1*x2 - 2*x1 + p1*x2 + p2",
+    "x1^2 - 2*x1 + p1*x1 + p2",
+]
+
+[cubic_12bar_spherical_linkage]
+paper = "1105.6266"
+section = "Section 3.3, Table 1"
+variables = ["x1", "y1", "z1", "x2", "y2", "z2", "x3", "y3", "z3", "x4", "y4", "z4", "x5", "y5", "z5", "x6", "y6", "z6"]
+profile = [[1, 4], [1, 4], [1, 4], [1, 4], [1, 4], [1, 4], [1, 6], [1, 6], [2, 4], [2, 4], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 8], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 12], [2, 16], [2, 20], [2, 20], [2, 20], [2, 20], [2, 24], [3, 8], [3, 8]]
+equations = [
+    "(x1 - x2)^2 + (y1 - y2)^2 + (z1 - z2)^2 - 4",
+    "(x3 - x4)^2 + (y3 - y4)^2 + (z3 - z4)^2 - 4",
+    "(x5 - x6)^2 + (y5 - y6)^2 + (z5 - z6)^2 - 4",
+    "(x1 - x5)^2 + (y1 - y5)^2 + (z1 - z5)^2 - 4",
+    "(x2 - x6)^2 + (y2 - y6)^2 + (z2 - z6)^2 - 4",
+    "(x3 - (-1))^2 + (y3 - 1)^2 + (z3 - (-1))^2 - 4",
+    "(x4 - (-1))^2 + (y4 - (-1))^2 + (z4 - (-1))^2 - 4",
+    "(x1 - x3)^2 + (y1 - y3)^2 + (z1 - z3)^2 - 4",
+    "(x2 - x4)^2 + (y2 - y4)^2 + (z2 - z4)^2 - 4",
+    "(x5 - (-1))^2 + (y5 - 1)^2 + (z5 - (-1))^2 - 4",
+    "(x6 - (-1))^2 + (y6 - (-1))^2 + (z6 - (-1))^2 - 4",
+    "x1^2 + y1^2 + z1^2 - 3",
+    "x2^2 + y2^2 + z2^2 - 3",
+    "x3^2 + y3^2 + z3^2 - 3",
+    "x4^2 + y4^2 + z4^2 - 3",
+    "x5^2 + y5^2 + z5^2 - 3",
+    "x6^2 + y6^2 + z6^2 - 3",
+]
+
+[cyclic4_embedded_points]
+paper = "0801.3105"
+section = "Example 5.5"
+variables = ["x1", "x2", "x3", "x4"]
+embedded = true
+profile = [[1, 2], [1, 2]]
+equations = [
+    "x1 + x2 + x3 + x4",
+    "x1*x2 + x2*x3 + x3*x4 + x4*x1",
+    "x1*x2*x3 + x2*x3*x4 + x3*x4*x1 + x4*x1*x2",
+    "x1*x2*x3*x4 - 1",
+]
+
+[cylinder_sphere_curve]
+paper = "math/0404108"
+section = "Section 3, Example (1)"
+variables = ["x", "y", "z"]
+profile = [[1, 4]]
+equations = [
+    "x^2 + y^2 - 1",
+    "(x + 1/2)^2 + y^2 + z^2 - 1",
+]
+
+[dayton_ultrasingular_surface_c5]
+paper = "2102.09496"
+section = "Example 5"
+variables = ["x1", "x2", "x3", "x4", "x5"]
+nonreduced = true
+profile = [[2, 2], [2, 2], [2, 2], [2, 2], [2, 2], [2, 2], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4]]
+equations = [
+    "x2^2*x4^2 + x3^2*x5^2 + x1^3 - 2*x2*x4",
+    "x2^3*x4^3 - 3*x2^2*x4^2 + x3^2*x5^2 + x1^2 + 3*x2*x4 - 2",
+    "x3^3*x5^3 + x2^2*x4^2 + x1^2 - 2*x2*x4",
+]
+
+[double_root_discriminant_elim]
+paper = "1210.6038"
+section = "Section 3.5, Example 5"
+variables = ["x", "a", "c"]
+profile = [[1, 1], [1, 1]]
+equations = [
+    "a*x^2 + 2*a*x + c",
+    "2*a*x + 2*a",
+]
+
+[eder_plane_and_line_c3]
+paper = "2302.08174"
+section = "Example 1.1"
+variables = ["x", "y", "z"]
+profile = [[1, 1], [2, 1]]
+equations = [
+    "x*y",
+    "x*z",
+]
+
+[eder_three_planes_c4]
+paper = "2302.08174"
+section = "Example 2.1"
+variables = ["x", "y", "z", "w"]
+profile = [[2, 1], [2, 1], [2, 1]]
+equations = [
+    "x*y",
+    "z*w",
+    "x*z",
+]
+
+[eigenvalue_6x6_lines]
+paper = "math/0503688"
+section = "Section 4.3, Table 2"
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "lam"]
+profile = [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]]
+equations = [
+    "lam*x1 - ((2)*x1 + (-1)*x2 + (3)*x3 + (1)*x4 + (-2)*x5 + (1)*x6)",
+    "lam*x2 - ((1)*x1 + (4)*x2 + (-2)*x3 + (2)*x4 + (1)*x5 + (-3)*x6)",
+    "lam*x3 - ((-2)*x1 + (1)*x2 + (5)*x3 + (-1)*x4 + (3)*x5 + (2)*x6)",
+    "lam*x4 - ((3)*x1 + (-2)*x2 + (1)*x3 + (-3)*x4 + (2)*x5 + (1)*x6)",
+    "lam*x5 - ((-1)*x1 + (3)*x2 + (-2)*x3 + (4)*x4 + (1)*x5 + (-1)*x6)",
+    "lam*x6 - ((2)*x1 + (1)*x2 + (-3)*x3 + (2)*x4 + (-1)*x5 + (6)*x6)",
+]
+
+[eigenvector_d3_n5_surface]
+paper = "2606.20432"
+section = "Theorem 1.4, Proposition 2.2 (d=3, n=5)"
+variables = ["x1", "x2", "x3", "x4", "x5"]
+space = "projective"
+profile = [[2, 10]]
+equations = [
+    "(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) + (x3)*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5)))) + ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))) - (x2)*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5))) + ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((-2*x1 + x2 + x3))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) + (x3)*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x2 + 2*x3 - x5))*(((x1 - x2 + x4 + 2*x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5)))) + ((2*x1 - x2 + x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x3)*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))) - (x1)*(((x1 - x2 + x4 + 2*x5))*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((-2*x1 + x2 + x3))*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5))) + ((x2 - x3 + 2*x4 - x5))*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) + (x2)*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x2 + 2*x3 - x5))*(((2*x2 + x3 - x5))*(((x1 - x2 + 2*x5))*(x5) - (x4)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x2)*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5)))) + ((2*x1 - x2 + x4 + x5))*(((2*x2 + x3 - x5))*(((2*x2 - x3 + x4 + x5))*(x5) - (x4)*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((-x1 + x2 + 2*x3 - x4))*(x5) - (x4)*((2*x1 - x3 + x5))) + (x2)*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))) - (x1)*(((2*x2 + x3 - x5))*(((2*x2 - x3 + x4 + x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((-x1 + x2 + 2*x3 - x4))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x1 - x2 + 2*x5))*((2*x1 - x3 + x5))) + ((-x1 + 2*x3 - x4))*(((-x1 + x2 + 2*x3 - x4))*((x1 + x3 - 2*x4 + 2*x5)) - ((2*x2 - x3 + x4 + x5))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((x1 - x2 + 2*x4 + x5))*(((x2 - x3 + 2*x4 - x5))*(x5) - (x3)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((-2*x1 + x2 + x3))*(x5) - (x3)*((x1 + x3 - 2*x4 + 2*x5))) + (x2)*(((-2*x1 + x2 + x3))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((x1 + x3 - 2*x4 + 2*x5)))) - ((x2 + 2*x3 - x5))*(((2*x2 + x3 - x5))*(((x2 - x3 + 2*x4 - x5))*(x5) - (x3)*((-x1 + 2*x2 + x3 + x4 - x5))) - ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*(x5) - (x3)*((2*x1 - x3 + x5))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x1 - x3 + x5)))) + ((2*x1 - x2 + x4 + x5))*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*(x5) - (x3)*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(x5) - (x3)*((2*x1 - x3 + x5))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)) - ((-2*x1 + x2 + x3))*((2*x1 - x3 + x5)))) - (x1)*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((x1 + x3 - 2*x4 + 2*x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*((-x1 + 2*x2 + x3 + x4 - x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x1 - x3 + x5))) + ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*((x1 + x3 - 2*x4 + 2*x5)) - ((-2*x1 + x2 + x3))*((2*x1 - x3 + x5)))))",
+    "(((x1 - x3 + 2*x4))*(((x1 - x2 + 2*x4 + x5))*(((x2 - x3 + 2*x4 - x5))*(x4) - (x3)*((x1 - x2 + 2*x5))) - ((-x1 + 2*x3 - x4))*(((-2*x1 + x2 + x3))*(x4) - (x3)*((2*x2 - x3 + x4 + x5))) + (x2)*(((-2*x1 + x2 + x3))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x2 - x3 + x4 + x5)))) - ((x2 + 2*x3 - x5))*(((2*x2 + x3 - x5))*(((x2 - x3 + 2*x4 - x5))*(x4) - (x3)*((x1 - x2 + 2*x5))) - ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*(x4) - (x3)*((-x1 + x2 + 2*x3 - x4))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((-x1 + x2 + 2*x3 - x4)))) + ((2*x1 - x2 + x4 + x5))*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*(x4) - (x3)*((2*x2 - x3 + x4 + x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*(x4) - (x3)*((-x1 + x2 + 2*x3 - x4))) + (x2)*(((x1 - x2 + x4 + 2*x5))*((2*x2 - x3 + x4 + x5)) - ((-2*x1 + x2 + x3))*((-x1 + x2 + 2*x3 - x4)))) - (x1)*(((2*x2 + x3 - x5))*(((-2*x1 + x2 + x3))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((2*x2 - x3 + x4 + x5))) - ((x1 - x2 + 2*x4 + x5))*(((x1 - x2 + x4 + 2*x5))*((x1 - x2 + 2*x5)) - ((x2 - x3 + 2*x4 - x5))*((-x1 + x2 + 2*x3 - x4))) + ((-x1 + 2*x3 - x4))*(((x1 - x2 + x4 + 2*x5))*((2*x2 - x3 + x4 + x5)) - ((-2*x1 + x2 + x3))*((-x1 + x2 + 2*x3 - x4)))))",
+]
+
+[eigenvector_pencil_n4_sextic]
+paper = "2606.20432"
+section = "Theorem 1.4, Proposition 2.2 (d=2, n=4)"
+variables = ["x1", "x2", "x3", "x4"]
+space = "projective"
+profile = [[1, 6]]
+equations = [
+    "(((-2*x2 + x3 + 3*x4))*(((-x1 + 2*x2 - x3 + x4))*(x4) - (x3)*((x1 - 2*x3 + 3*x4))) - ((3*x1 + x2 - 2*x4))*(((2*x1 + x3 - x4))*(x4) - (x3)*((-x1 + x2 + 2*x3 + 2*x4))) + (x2)*(((2*x1 + x3 - x4))*((x1 - 2*x3 + 3*x4)) - ((-x1 + 2*x2 - x3 + x4))*((-x1 + x2 + 2*x3 + 2*x4))))",
+    "(((x1 + 2*x2 - x3))*(((-x1 + 2*x2 - x3 + x4))*(x4) - (x3)*((x1 - 2*x3 + 3*x4))) - ((-x2 + 2*x3 + x4))*(((2*x1 + x3 - x4))*(x4) - (x3)*((-x1 + x2 + 2*x3 + 2*x4))) + (x1)*(((2*x1 + x3 - x4))*((x1 - 2*x3 + 3*x4)) - ((-x1 + 2*x2 - x3 + x4))*((-x1 + x2 + 2*x3 + 2*x4))))",
+    "(((x1 + 2*x2 - x3))*(((3*x1 + x2 - 2*x4))*(x4) - (x2)*((x1 - 2*x3 + 3*x4))) - ((-x2 + 2*x3 + x4))*(((-2*x2 + x3 + 3*x4))*(x4) - (x2)*((-x1 + x2 + 2*x3 + 2*x4))) + (x1)*(((-2*x2 + x3 + 3*x4))*((x1 - 2*x3 + 3*x4)) - ((3*x1 + x2 - 2*x4))*((-x1 + x2 + 2*x3 + 2*x4))))",
+    "(((x1 + 2*x2 - x3))*(((3*x1 + x2 - 2*x4))*(x3) - (x2)*((-x1 + 2*x2 - x3 + x4))) - ((-x2 + 2*x3 + x4))*(((-2*x2 + x3 + 3*x4))*(x3) - (x2)*((2*x1 + x3 - x4))) + (x1)*(((-2*x2 + x3 + 3*x4))*((-x1 + 2*x2 - x3 + x4)) - ((3*x1 + x2 - 2*x4))*((2*x1 + x3 - x4))))",
+]
+
+[factor_analysis_mle_21]
+paper = "1702.04477"
+section = "Section 4"
+variables = ["tau1", "tau2", "beta11", "beta12", "gamma", "x11", "x12", "x22"]
+parameters = ["c11", "c12", "c22"]
+values = ["2", "1", "3"]
+profile = [[0, 1], [0, 1], [0, 1], [0, 1], [1, 8]]
+equations = [
+    "x11 - tau1^2 - beta11^2",
+    "x12 - beta11*beta12",
+    "x22 - tau2^2 - beta12^2",
+    "gamma*(x11*x22 - x12^2) - 1",
+    "2*tau1*gamma*x22 - 2*tau1*gamma^2*(c11*x22^2 - 2*c12*x12*x22 + c22*x12^2)",
+    "2*tau2*gamma*x11 - 2*tau2*gamma^2*(c11*x12^2 - 2*c12*x11*x12 + c22*x11^2)",
+    "2*gamma*(beta11*x22 - beta12*x12) - 2*gamma^2*(beta11*(c11*x22^2 - 2*c12*x12*x22 + c22*x12^2) + beta12*(-c11*x12*x22 + c12*(x11*x22 + x12^2) - c22*x11*x12))",
+    "2*gamma*(beta12*x11 - beta11*x12) - 2*gamma^2*(beta12*(c11*x12^2 - 2*c12*x11*x12 + c22*x11^2) + beta11*(-c11*x12*x22 + c12*(x11*x22 + x12^2) - c22*x11*x12))",
+]
+
+[filter_bank_f633_surface]
+paper = "1105.6266"
+section = "Section 3.2"
+variables = ["u3", "u4", "u5", "u6", "U3", "U4", "U5", "U6"]
+profile = [[2, 32]]
+equations = [
+    "8*(u3*U4 + u3*U5 + u4*U5 + u3*U6 + u4*U6 + u5*U6) + 4*(u3 + u4 + u5 + u6) + 13",
+    "8*(U3*u4 + U3*u5 + U4*u5 + U3*u6 + U4*u6 + U5*u6) + 4*(U3 + U4 + U5 + U6) + 13",
+    "u3*U3 - 1",
+    "u4*U4 - 1",
+    "u5*U5 - 1",
+    "u6*U6 - 1",
+]
+
+[fivebar_mechanism_surface]
+paper = "2405.18578"
+section = "Section 6.4"
+variables = ["x", "y", "c1", "s1", "c2", "s2"]
+parameters = ["bx", "p", "q", "l1", "l2", "l3", "l4"]
+values = ["0.19882665671846764", "0.048759206368821334", "0.32778886030888477", "0.46540235567944005", "0.3486213752206714", "0.24863642973175545", "0.4110712177344681"]
+profile = [[2, 14]]
+equations = [
+    "x^2 + y^2 + l1^2 - 2*l1*(x*c1 + y*s1) - p^2 - q^2",
+    "l2^2*(x^2 + y^2) + l1^2*((l2 - p)^2 + q^2) + (bx^2 + l3^2 - l4^2)*(p^2 + q^2) - 2*bx*l2*(p*x + q*y) - 2*l2*l3*(p*(x*c2 + y*s2) - q*(x*s2 - y*c2)) + 2*l1*l3*((l2*p - p^2 - q^2)*(c1*c2 + s1*s2)) + 2*bx*l3*(p^2 + q^2)*c2 + 2*bx*l1*((l2*p - p^2 - q^2)*c1 + l2*q*s1) - 2*l1*l2*l3*q*(c1*s2 - s1*c2) + 2*l1*l2*((p - l2)*(x*c1 + y*s1) - q*(x*s1 - y*c1))",
+    "c1^2 + s1^2 - 1",
+    "c2^2 + s2^2 - 1",
+]
+
+[fourbar_coupler_5fold]
+paper = "2412.17952"
+section = "Example 5.3"
+variables = ["x", "y", "u", "v", "a", "b", "c", "d"]
+profile = [[5, 8]]
+equations = [
+    "x^2 + y^2 - a^2",
+    "(u - b)^2 + v^2 - c^2",
+    "(x - u)^2 + (y - v)^2 - d^2",
+]
+
+[funtf_f32_curves]
+paper = "1504.08049"
+section = "Section 2, Table 1"
+variables = ["v11", "v12", "v13", "v21", "v22", "v23"]
+profile = [[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+equations = [
+    "v11^2 + v12^2 + v13^2 - 3/2",
+    "v11*v21 + v12*v22 + v13*v23",
+    "v11^2 + v21^2 - 1",
+    "v12^2 + v22^2 - 1",
+    "v13^2 + v23^2 - 1",
+]
+
+[funtf_f42_so2_curves]
+paper = "1504.08049"
+section = "Section 2, Example 2.9"
+variables = ["p12", "p13", "p14", "p23", "p24", "p34"]
+profile = [[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+equations = [
+    "p14*p23 - p13*p24 + p12*p34",
+    "p12^2 + p13^2 + p14^2 - 2",
+    "p12^2 + p23^2 + p24^2 - 2",
+    "p13^2 + p23^2 + p34^2 - 2",
+    "p14^2 + p24^2 + p34^2 - 2",
+]
+
+[funtf_f42_surfaces]
+paper = "1504.08049"
+section = "Section 2, Example 2.2, Table 1"
+variables = ["v11", "v12", "v13", "v14", "v21", "v22", "v23", "v24"]
+profile = [[2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4], [2, 4]]
+equations = [
+    "v11^2 + v12^2 + v13^2 + v14^2 - 2",
+    "v11*v21 + v12*v22 + v13*v23 + v14*v24",
+    "v11^2 + v21^2 - 1",
+    "v12^2 + v22^2 - 1",
+    "v13^2 + v23^2 - 1",
+    "v14^2 + v24^2 - 1",
+]
+
+[funtf_f52_so2_surface]
+paper = "1504.08049"
+section = "Section 2, Example 2.9"
+variables = ["p12", "p13", "p14", "p15", "p23", "p24", "p25", "p34", "p35", "p45"]
+profile = [[2, 80]]
+equations = [
+    "p12*p34 - p13*p24 + p14*p23",
+    "p12*p35 - p13*p25 + p15*p23",
+    "p12*p45 - p14*p25 + p15*p24",
+    "p13*p45 - p14*p35 + p15*p34",
+    "p23*p45 - p24*p35 + p25*p34",
+    "p12^2 + p13^2 + p14^2 + p15^2 - 5/2",
+    "p12^2 + p23^2 + p24^2 + p25^2 - 5/2",
+    "p13^2 + p23^2 + p34^2 + p35^2 - 5/2",
+    "p14^2 + p24^2 + p34^2 + p45^2 - 5/2",
+    "p15^2 + p25^2 + p35^2 + p45^2 - 5/2",
+]
+
+[harris_complex_planes_real_circle]
+paper = "2002.04707"
+section = "Example 11.4"
+variables = ["x", "y", "z"]
+profile = [[1, 2], [2, 1], [2, 1]]
+equations = [
+    "(x^2 + 1)*(x^2 + y^2 + z^2 - 1)",
+    "(x^2 + 1)*(x + y + z - 1)",
+]
+
+[hauenstein_biprojective_curves_ex63]
+paper = "1507.07069"
+section = "Example 6.3"
+variables = ["x0", "x1", "x2", "y0", "y1"]
+variable_groups = [["x0", "x1", "x2"], ["y0", "y1"]]
+space = "multiprojective"
+multidegrees = [[1, 0, 4], [0, 1, 1]]
+equations = [
+    "(y1^2 - y0^2)*x1 - y1^2*x0",
+    "(y1^2 - y0^2)*x2 - y1^2*x0",
+]
+
+[hauenstein_biprojective_ex412]
+paper = "1507.07069"
+section = "Examples 4.12 & 6.5"
+variables = ["x0", "x1", "x2", "y0", "y1", "y2"]
+variable_groups = [["x0", "x1", "x2"], ["y0", "y1", "y2"]]
+space = "multiprojective"
+multidegrees = [[2, 0, 1], [1, 1, 1], [1, 0, 1], [0, 1, 2]]
+equations = [
+    "x0*y2 - x2*y1",
+    "x1*y2 - x2*y1",
+    "x0*y1*y2 - x1*y0*y2",
+]
+
+[hilbert_scheme_gr26_p14]
+paper = "2103.16363"
+section = "Proposition 1.2 & Appendix (I_8)"
+variables = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
+space = "projective"
+profile = [[8, 14]]
+equations = [
+    "a*j - b*g + c*f",
+    "a*k - b*h + d*f",
+    "a*l - b*i + e*f",
+    "a*m - c*h + d*g",
+    "a*n - c*i + e*g",
+    "a*o - d*i + e*h",
+    "b*m - c*k + d*j",
+    "b*n - c*l + e*j",
+    "b*o - d*l + e*k",
+    "c*o - d*n + e*m",
+    "f*m - g*k + h*j",
+    "f*n - g*l + i*j",
+    "f*o - h*l + i*k",
+    "g*o - h*n + i*m",
+    "j*o - k*n + l*m",
+]
+
+[hilbert_scheme_hilb2_p2]
+paper = "2103.16363"
+section = "Proposition 1.2 & Appendix"
+variables = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
+space = "projective"
+profile = [[4, 21]]
+equations = [
+    "a*j - b*g + c*f",
+    "a*k - b*h + d*f",
+    "a*l - b*i + e*f",
+    "a*m - c*h + d*g",
+    "a*n - c*i + e*g",
+    "a*o - d*i + e*h",
+    "b*m - c*k + d*j",
+    "b*n - c*l + e*j",
+    "b*o - d*l + e*k",
+    "c*o - d*n + e*m",
+    "f*m - g*k + h*j",
+    "f*n - g*l + i*j",
+    "f*o - h*l + i*k",
+    "g*o - h*n + i*m",
+    "j*o - k*n + l*m",
+    "2*d*o - e*n - 2*f*o - 2*h*l + i*i - 2*j*l + 3*k*k",
+    "2*a*i - 2*a*k - 2*b*h + 2*b*j - c*e + d*d + 3*f*f",
+    "c*n - 2*d*m - 2*f*m - 2*g*i - 2*g*k + 3*h*h + j*j",
+    "a*n - 2*b*m - c*k + d*h + d*j - e*g + f*h - f*j",
+    "2*a*o - b*n - c*l + d*i + d*k - e*h + f*i - f*k",
+    "c*o - e*m - f*n - 2*g*l + h*i + h*k - i*j + j*k",
+    "a*d + a*f - b*c",
+    "a*e - b*d + b*f",
+    "g*n - h*m - j*m",
+    "c*m - g*h + g*j",
+    "e*o - i*l + k*l",
+    "i*o + k*o - l*n",
+    "3*a*i + a*k - b*h - 3*b*j - 2*d*f",
+    "2*a*k + b*h - 3*b*j - 3*c*e + 3*d*d - d*f - 6*f*f",
+    "2*a*l + b*i - 3*b*k - e*f",
+    "2*a*m + c*h - d*g - 3*f*g",
+    "a*n + 2*b*m - c*i + c*k + 3*d*h - d*j - 2*e*g - 6*f*h",
+    "2*b*o + d*l - e*k - 3*f*l",
+    "2*a*o + 3*b*n + d*i + 3*d*k - e*h - 3*e*j - 6*f*i - 6*f*k",
+    "2*b*m - 3*c*i + c*k + 6*d*h - d*j - 3*e*g - 6*f*h + 3*f*j",
+    "b*n - c*l + 3*d*k - 2*e*j - 3*f*i",
+    "3*c*n - 9*d*m + 5*f*m + 12*g*i - 2*g*k - 6*h*h - 7*h*j + 3*j*j",
+    "c*o + 2*d*n + e*m - 3*h*i + 3*j*k",
+    "3*d*m - f*m - 3*g*i + g*k + 2*h*j",
+    "2*d*o + e*n - h*l - i*i - i*k + j*l + 2*k*k",
+    "3*d*n + 3*e*m - f*n - 2*g*l - 6*h*i + 6*h*k - i*j + 3*j*k",
+    "3*e*n - 2*f*o - h*l - 3*i*i + i*k - 3*j*l + 6*k*k",
+    "2*g*o + h*n - i*m - 3*k*m",
+    "3*h*o + j*o - k*n - 2*l*m",
+    "3*a*h - a*j - 2*b*g - c*f",
+]
+
+[hilbert_scheme_y5_p14]
+paper = "2103.16363"
+section = "Proposition 1.2 & Appendix"
+variables = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
+space = "projective"
+profile = [[5, 56]]
+equations = [
+    "a*j - b*g + c*f",
+    "a*k - b*h + d*f",
+    "a*l - b*i + e*f",
+    "a*m - c*h + d*g",
+    "a*n - c*i + e*g",
+    "a*o - d*i + e*h",
+    "b*m - c*k + d*j",
+    "b*n - c*l + e*j",
+    "b*o - d*l + e*k",
+    "c*o - d*n + e*m",
+    "f*m - g*k + h*j",
+    "f*n - g*l + i*j",
+    "f*o - h*l + i*k",
+    "g*o - h*n + i*m",
+    "j*o - k*n + l*m",
+    "2*d*o - e*n - 2*f*o - 2*h*l + i*i - 2*j*l + 3*k*k",
+    "2*a*i - 2*a*k - 2*b*h + 2*b*j - c*e + d*d + 3*f*f",
+    "c*n - 2*d*m - 2*f*m - 2*g*i - 2*g*k + 3*h*h + j*j",
+    "a*n - 2*b*m - c*k + d*h + d*j - e*g + f*h - f*j",
+    "2*a*o - b*n - c*l + d*i + d*k - e*h + f*i - f*k",
+    "c*o - e*m - f*n - 2*g*l + h*i + h*k - i*j + j*k",
+]
+
+[hlrs_multiaffine_surface_fg]
+paper = "1908.00899"
+section = "Example 1.6, Table 1"
+variables = ["x", "y", "z", "w"]
+variable_groups = [["x"], ["y"], ["z"], ["w"]]
+profile = [[2, 4]]
+equations = [
+    "1 + 2*x + 3*y^2 + 4*z^3 + 5*w^4",
+    "1 + 2*x + 3*y + 5*z + 7*w",
+]
+
+[hlrs_multiaffine_surface_fh]
+paper = "1908.00899"
+section = "Examples 1.6 & 6.4, Table 1"
+variables = ["x", "y", "z", "w"]
+variable_groups = [["x"], ["y"], ["z"], ["w"]]
+profile = [[2, 15]]
+equations = [
+    "1 + 2*x + 3*y^2 + 4*z^3 + 5*w^4",
+    "1 + 2*x + 3*y + 5*z + 7*w + 11*x*y + 13*x*z + 17*x*w + 19*y*z + 23*y*w + 29*z*w + 31*x*y*z + 37*x*y*w + 41*x*z*w + 43*y*z*w + 47*x*y*z*w",
+]
+
+[hosten_shapiro_binomial]
+paper = "1310.4128"
+section = "Section 4, Examples 4.1, 4.3, 4.6"
+variables = ["x1", "x2", "x3", "x4", "x5", "x6"]
+nonreduced = true
+profile = [[3, 1], [3, 1], [3, 3], [3, 10], [4, 1]]
+equations = [
+    "x1*x3^2 - x2*x6^2",
+    "x4*x6^3 - x1^3*x5",
+    "x1*x2*x5 - x4*x6^2",
+]
+
+[kuramoto_4cycle_torus]
+paper = "2304.08598"
+section = "Section 6.3"
+variables = ["x1", "x2", "x3"]
+exclude_zeros = ["x1", "x2", "x3"]
+space = "torus"
+embedded = true
+profile = [[0, 1], [0, 1], [1, 1], [1, 2], [1, 2]]
+equations = [
+    "-(x1^2 - 1)*x2 - (x1^2 - x2^2)",
+    "-(x2^2 - x1^2)*x3 - (x2^2 - x3^2)*x1",
+    "-(x3^2 - x2^2) - (x3^2 - 1)*x2",
+]
+
+[leykin_double_plane_embedded_parabola]
+paper = "0801.3105"
+section = "Example 4.3"
+variables = ["x1", "x2", "x3"]
+embedded = true
+profile = [[2, 1]]
+equations = [
+    "x3^2",
+    "x3*(x2 + x1^2)",
+]
+
+[leykin_embedded_origin_order3]
+paper = "0801.3105"
+section = "Example 3.10 (System J)"
+variables = ["x1", "x2", "x3"]
+embedded = true
+profile = [[2, 1]]
+equations = [
+    "x1^2",
+    "x1*x2^2*x3",
+    "x1*x2*x3^2",
+]
+
+[lines_in_3space_c4]
+paper = "2511.21333"
+section = "Example 6.1"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3"]
+profile = [[8, 16]]
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "(a1 + a2 + a3)*(d1 + d2 + d3) - (b1 + b2 + b3)*(c1 + c2 + c3)",
+]
+
+[lines_in_3space_diamond]
+paper = "2511.21333"
+section = "Example 2.2"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3"]
+profile = [[7, 6], [7, 6], [7, 10], [7, 10]]
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "(a1 + a2)*(d1 + d2) - (b1 + b2)*(c1 + c2)",
+    "(a2 + a3)*(d2 + d3) - (b2 + b3)*(c2 + c3)",
+]
+
+[lines_in_3space_k23prime_nonradical]
+paper = "2511.21333"
+section = "Example 2.3, Remark 3.6"
+variables = ["a0", "b0", "c0", "d0", "a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3"]
+nonreduced = true
+profile = [[9, 8], [9, 8], [9, 8], [9, 16], [9, 16], [9, 16], [9, 16], [9, 16], [9, 16]]
+equations = [
+    "a0*d0 - b0*c0",
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "(a1 + a0)*(d1 + d0) - (b1 + b0)*(c1 + c0)",
+    "(a2 + a0)*(d2 + d0) - (b2 + b0)*(c2 + c0)",
+    "(a3 + a0)*(d3 + d0) - (b3 + b0)*(c3 + c0)",
+]
+
+[lines_in_3space_k24]
+paper = "2511.21333"
+section = "Example 6.4"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3", "a4", "b4", "c4", "d4", "a5", "b5", "c5", "d5"]
+profile = [[12, 16], [12, 240]]
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "a4*d4 - b4*c4",
+    "a5*d5 - b5*c5",
+    "(a1 + a4 + a5)*(d1 + d4 + d5) - (b1 + b4 + b5)*(c1 + c4 + c5)",
+    "(a2 + a4 + a5)*(d2 + d4 + d5) - (b2 + b4 + b5)*(c2 + c4 + c5)",
+    "(a3 + a4 + a5)*(d3 + d4 + d5) - (b3 + b4 + b5)*(c3 + c4 + c5)",
+]
+
+[lines_in_3space_k3]
+paper = "2511.21333"
+section = "Examples 1.1 & 6.2"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2"]
+profile = [[5, 4], [5, 4]]
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "(a1 + a2)*(d1 + d2) - (b1 + b2)*(c1 + c2)",
+]
+
+[massless_momentum_i44]
+paper = "2408.16711"
+section = "Section 2, Theorem 2.1 (d=4, n=4)"
+variables = ["p11", "p12", "p13", "p14", "p21", "p22", "p23", "p24", "p31", "p32", "p33", "p34", "p41", "p42", "p43", "p44"]
+profile = [[8, 16]]
+equations = [
+    "-p11^2 + p12^2 + p13^2 + p14^2",
+    "-p21^2 + p22^2 + p23^2 + p24^2",
+    "-p31^2 + p32^2 + p33^2 + p34^2",
+    "-p41^2 + p42^2 + p43^2 + p44^2",
+    "p11 + p21 + p31 + p41",
+    "p12 + p22 + p32 + p42",
+    "p13 + p23 + p33 + p43",
+    "p14 + p24 + p34 + p44",
+]
+
+[multiregen_twisted_cubic_graph]
+paper = "1912.04394"
+section = "Sections 1.3 & 2.1"
+variables = ["x0", "x1", "x2", "x3", "y0", "y1"]
+variable_groups = [["x0", "x1", "x2", "x3"], ["y0", "y1"]]
+space = "multiprojective"
+multidegrees = [[1, 0, 3], [0, 1, 1]]
+equations = [
+    "x0*y0 + x1*y1",
+    "x1*y0 + x2*y1",
+    "x2*y0 + x3*y1",
+]
+
+[palamodov_mult2_line]
+paper = "2001.04700"
+section = "Example 11"
+variables = ["x1", "x2", "x3"]
+nonreduced = true
+profile = [[1, 1]]
+equations = [
+    "x1^2",
+    "x2^2",
+    "x1 - x2*x3",
+]
+
+[parallelogram_4bar_reducible_curve]
+paper = "2403.18749"
+section = "Section 8.1"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["p1", "p2", "p3", "p4"]
+values = ["1", "2", "1", "2"]
+profile = [[1, 2], [1, 4]]
+equations = [
+    "x1^2 + x2^2 - p1^2",
+    "(x3 - p2)^2 + x4^2 - p3^2",
+    "(x1 - x3)^2 + (x2 - x4)^2 - p4^2",
+]
+
+[pentagonal_linkage_surface]
+paper = "1802.07716"
+section = "Section 5.3"
+variables = ["s1", "s2", "s3", "c1", "c2", "c3"]
+profile = [[2, 14]]
+equations = [
+    "s1^2 + c1^2 - 1",
+    "s2^2 + c2^2 - 1",
+    "s3^2 + c3^2 - 1",
+    "(s1 + s2 + s3)^2 + (1 + c1 + c2 + c3)^2 - 1",
+]
+
+[planar_4bar_generic_curve]
+paper = "2403.18749"
+section = "Section 8.1"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["p1", "p2", "p3", "p4"]
+values = ["1", "2", "3", "5/2"]
+profile = [[1, 6]]
+equations = [
+    "x1^2 + x2^2 - p1^2",
+    "(x3 - p2)^2 + x4^2 - p3^2",
+    "(x1 - x3)^2 + (x2 - x4)^2 - p4^2",
+]
+
+[randomized_twisted_cubic_cone]
+paper = "1802.07716"
+section = "Section 3, Example 3.1"
+variables = ["x1", "x2", "x3", "x4"]
+profile = [[2, 1], [2, 3]]
+equations = [
+    "x2^2 - x3*x1 + 2*(x2*x4 - x3^2)",
+    "x2*x3 - x4*x1 - 3*(x2*x4 - x3^2)",
+]
+
+[rostalski_embedded_point_on_line]
+paper = "2102.09367"
+section = "Example 7.3"
+variables = ["x", "y", "z"]
+embedded = true
+profile = [[0, 1], [1, 1], [1, 1]]
+equations = [
+    "x^2 + x*y - x*z - x - y + z",
+    "x*y + 2*y^2 - y*z - x - 2*y + z",
+    "x*z + y*z - z^2 - x - y + z",
+]
+
+[seiler_prime_curve]
+paper = "1602.00700"
+section = "Section 8.4"
+variables = ["x1", "x2", "x3"]
+profile = [[1, 3]]
+equations = [
+    "x3^2 + x2*x3 - x1^2",
+    "x1*x3 + x1*x2 - x3",
+    "x2*x3 + x2^2 + x1^2 - x1",
+]
+
+[skew6_rank4_locus]
+paper = "1507.07069"
+section = "Section 5.3, Table 4"
+variables = ["y1", "y2", "y3", "y4", "l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"]
+variable_groups = [["y1", "y2", "y3", "y4"], ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"]]
+profile = [[3, 45]]
+equations = [
+    "((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (3))*l1 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-3))*l2 + ((4)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (4))*l3 + ((5)*y1 + (-5)*y2 + (-4)*y3 + (-3)*y4 + (-2))*l4",
+    "-((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-4)) + ((-1)*y1 + (3)*y2 + (-4)*y3 + (1)*y4 + (5))*l1 + ((4)*y1 + (4)*y2 + (-4)*y3 + (3)*y4 + (-1))*l2 + ((-2)*y1 + (-3)*y2 + (-4)*y3 + (-5)*y4 + (6))*l3 + ((3)*y1 + (5)*y2 + (-4)*y3 + (-2)*y4 + (3))*l4",
+    "-((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (3)) + ((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l2 + ((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l3 + ((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l4",
+    "-((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-3)) + -((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l1 + ((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l3 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l4",
+    "-((4)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (4)) + -((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l1 + -((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l2 + ((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l4",
+    "-((5)*y1 + (-5)*y2 + (-4)*y3 + (-3)*y4 + (-2)) + -((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l1 + -((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l2 + -((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l3",
+    "((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-4)) + ((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (3))*l5 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-3))*l6 + ((4)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (4))*l7 + ((5)*y1 + (-5)*y2 + (-4)*y3 + (-3)*y4 + (-2))*l8",
+    "((-1)*y1 + (3)*y2 + (-4)*y3 + (1)*y4 + (5))*l5 + ((4)*y1 + (4)*y2 + (-4)*y3 + (3)*y4 + (-1))*l6 + ((-2)*y1 + (-3)*y2 + (-4)*y3 + (-5)*y4 + (6))*l7 + ((3)*y1 + (5)*y2 + (-4)*y3 + (-2)*y4 + (3))*l8",
+    "-((-1)*y1 + (3)*y2 + (-4)*y3 + (1)*y4 + (5)) + ((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l6 + ((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l7 + ((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l8",
+    "-((4)*y1 + (4)*y2 + (-4)*y3 + (3)*y4 + (-1)) + -((-3)*y1 + (2)*y2 + (-4)*y3 + (1)*y4 + (-6))*l5 + ((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l7 + ((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l8",
+    "-((-2)*y1 + (-3)*y2 + (-4)*y3 + (-5)*y4 + (6)) + -((2)*y1 + (-1)*y2 + (-4)*y3 + (4)*y4 + (1))*l5 + -((1)*y1 + (4)*y2 + (-4)*y3 + (-1)*y4 + (2))*l6 + ((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l8",
+    "-((3)*y1 + (5)*y2 + (-4)*y3 + (-2)*y4 + (3)) + -((-4)*y1 + (-4)*y2 + (-4)*y3 + (-4)*y4 + (-5))*l5 + -((-5)*y1 + (1)*y2 + (-4)*y3 + (2)*y4 + (-4))*l6 + -((3)*y1 + (-2)*y2 + (-4)*y3 + (5)*y4 + (3))*l7",
+]
+
+[svw_classic_mixed_dim]
+paper = "math/0503688"
+section = "Sections 2.1 & 4.1, eq. (1)-(2)"
+variables = ["x", "y", "z"]
+profile = [[0, 1], [1, 1], [1, 1], [1, 1], [1, 3], [2, 2]]
+equations = [
+    "(y - x^2)*(x^2 + y^2 + z^2 - 1)*(x - 1/2)",
+    "(z - x^3)*(x^2 + y^2 + z^2 - 1)*(y - 1/2)",
+    "(y - x^2)*(z - x^3)*(x^2 + y^2 + z^2 - 1)*(z - 1/2)",
+]
+
+[torus_clebsch_curve]
+paper = "2209.01654"
+section = "Example 5.2"
+variables = ["x", "y", "z"]
+profile = [[1, 12]]
+equations = [
+    "(5/4 + x^2 + y^2 + z^2)^2 - 9*(x^2 + y^2)",
+    "x^3 + y^3 + z^3 + 1 - (x + y + z + 1)^3",
+]
+
+[twisted_cubic_c3]
+paper = "1907.00096"
+section = "Section 3.3"
+variables = ["x", "y", "z"]
+profile = [[1, 3]]
+equations = [
+    "x*y - z",
+    "x^2 - y",
+]
+
+[twisted_cubic_cone_squared]
+paper = "2001.04700"
+section = "Examples 8 & 13 (k = 2)"
+variables = ["x1", "x2", "x3", "x4"]
+nonreduced = true
+embedded = true
+profile = [[2, 3]]
+equations = [
+    "(x1^2 - x2*x3)^2",
+    "(x1*x2 - x3*x4)^2",
+    "(x2^2 - x1*x4)^2",
+]
+
+[twisted_cubic_p3]
+paper = "1912.04394"
+section = "Section 1.2"
+variables = ["x0", "x1", "x2", "x3"]
+space = "projective"
+profile = [[1, 3]]
+equations = [
+    "x1^2 - x0*x2",
+    "x2^2 - x1*x3",
+    "x0*x3 - x1*x2",
+]
+
+[two_planes_origin_c4]
+paper = "math/0404108"
+section = "Section 3, Example (2)"
+variables = ["x", "y", "z", "w"]
+profile = [[2, 1], [2, 1]]
+equations = [
+    "x*z",
+    "x*w",
+    "y*z",
+    "y*w",
+]
+
+[unit_circle_c2]
+paper = "2608.01966"
+section = "Example 2.6"
+variables = ["x", "y"]
+profile = [[1, 2]]
+equations = [
+    "x^2 + y^2 - 1",
+]
+
+[verschelde_4dim_cascade]
+paper = "1804.03807"
+section = "Examples 3.1 & 4.2, eq. (6)"
+variables = ["x1", "x2", "x3", "x4"]
+profile = [[0, 1], [0, 1], [0, 1], [0, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [2, 1], [3, 1]]
+equations = [
+    "(x1 - 1)*(x1 - 2)*(x1 - 3)*(x1 - 4)",
+    "(x1 - 1)*(x2 - 1)*(x2 - 2)*(x2 - 3)",
+    "(x1 - 1)*(x1 - 2)*(x3 - 1)*(x3 - 2)",
+    "(x1 - 1)*(x2 - 1)*(x3 - 1)*(x4 - 1)",
+]
+
+[viviani_curve_c3]
+paper = "1606.05563"
+section = "Section 2"
+variables = ["x1", "x2", "x3"]
+profile = [[1, 4]]
+equations = [
+    "x1^2 + x2^2 + x3^2 - 4",
+    "(x1 - 1)^2 + x2^2 - 1",
+]
+
+[wu_zeng_reducible_surface]
+paper = "2103.04888"
+section = "Section 9"
+variables = ["x", "y", "z"]
+profile = [[2, 3], [2, 6]]
+equations = [
+    "-4 - 12*x*y + x^3*y^2*z + 3*x^4*y^3*z + 8*z^3 - 2*x^3*y^2*z^4",
+]
+
+[zeng_ex61_circle_point]
+paper = "2101.09180"
+section = "Example 6.1"
+variables = ["x", "y"]
+profile = [[0, 1], [1, 2]]
+equations = [
+    "x^3 + x*y^2 - x + 2*x^2 + 2*y^2 - 2",
+    "x^2*y + y^3 - y - 3*x^2 - 3*y^2 + 3",
+]
+
+[zeng_ultrasingular_curve_c4]
+paper = "2101.09180"
+section = "Section 9, Example 9.2"
+variables = ["x1", "x2", "x3", "x4"]
+nonreduced = true
+profile = [[1, 1], [1, 1], [1, 1], [1, 1], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+equations = [
+    "x1^3 + x2^2 + x3^2*x4^2 - 1",
+    "x1^2 + x2^3 + x3^2*x4^2 - 1",
+    "x1^2 + x2^2 + x3^3*x4^3 - 1",
+]

@@ -1,0 +1,54 @@
+name = "clifford_torus_c4"
+category = "surfaces_curves"
+description = "Clifford torus S^1 x S^1 in C^4: complete intersection of two decoupled circle quadrics defining a smooth compact surface of degree 4."
+tags = ["easy", "reduced", "surface", "smooth", "complete-intersection", "tda"]
+
+ambient_space = "affine"
+variables = ["x1", "y1", "x2", "y2"]
+parameters = []
+equations = [
+    "x1^2 + y1^2 - 1/2",
+    "x2^2 + y2^2 - 1/2",
+]
+
+[structure]
+n_vars = 4
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 4 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 4
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth compact Clifford torus S^1 x S^1 in C^4 (dim 2, deg 4)"
+
+[geometry]
+genus = 1
+real_connected_components = 1
+euler_characteristic = 0
+betti_numbers = [1, 2, 1]
+
+[source]
+citation = "E. Dufresne, P. B. Edwards, H. A. Harrington, J. D. Hauenstein, Sampling real algebraic varieties for topological data analysis, arXiv:1802.07716 (2018), Section 5.1"
+url = "https://arxiv.org/abs/1802.07716"
+original_solver = "Bertini"
+section = "Section 5.1"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.53
+notes = "Exact match: dim 2 [4]."

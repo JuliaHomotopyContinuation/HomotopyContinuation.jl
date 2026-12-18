@@ -1,0 +1,56 @@
+name = "pentagonal_linkage_surface"
+category = "surfaces_curves"
+description = "Configuration space of a planar equilateral 5-bar (pentagonal) linkage in C^6: complete intersection of 4 quadrics defining a smooth compact real orientable surface of genus 4."
+tags = ["reduced", "surface", "linkage", "kinematics", "smooth", "complete-intersection", "tda"]
+
+ambient_space = "affine"
+variables = ["s1", "s2", "s3", "c1", "c2", "c3"]
+parameters = []
+equations = [
+    "s1^2 + c1^2 - 1",
+    "s2^2 + c2^2 - 1",
+    "s3^2 + c3^2 - 1",
+    "(s1 + s2 + s3)^2 + (1 + c1 + c2 + c3)^2 - 1",
+]
+
+[structure]
+n_vars = 6
+n_eqs = 4
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 14 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 14
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible surface of complex degree 14 in C^6 (drops 2 at circular points at infinity from Bezout bound 16; real locus is a compact orientable genus-4 surface)"
+
+[geometry]
+genus = 4
+real_connected_components = 1
+euler_characteristic = -6
+betti_numbers = [1, 8, 1]
+
+[source]
+citation = "E. Dufresne, P. B. Edwards, H. A. Harrington, J. D. Hauenstein, Sampling real algebraic varieties for topological data analysis, arXiv:1802.07716 (2018), Section 5.3"
+url = "https://arxiv.org/abs/1802.07716"
+original_solver = "Bertini"
+section = "Section 5.3"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + independent 2-plane slice solve"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 5.24
+notes = "Confirmed exact complex degree 14 (14 nonsingular, 0 singular on generic 2-plane slice; drops 2 at circular points at infinity)."

@@ -1,0 +1,60 @@
+name = "lines_in_3space_diamond"
+category = "high_dim_varieties"
+description = "Spanning-tree coordinates for the diamond graph K_4 \\ {e} line-incidence variety in C^12: radical complete intersection of 5 determinantal quadrics (dim 7, total degree 32) decomposing into 4 irreducible components."
+tags = ["reduced", "high-dim", "lines-in-3space", "determinantal", "complete-intersection", "reducible"]
+
+ambient_space = "affine"
+variables = ["a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2", "a3", "b3", "c3", "d3"]
+parameters = []
+equations = [
+    "a1*d1 - b1*c1",
+    "a2*d2 - b2*c2",
+    "a3*d3 - b3*c3",
+    "(a1 + a2)*(d1 + d2) - (b1 + b2)*(c1 + c2)",
+    "(a2 + a3)*(d2 + d3) - (b2 + b3)*(c2 + c3)",
+]
+
+[structure]
+n_vars = 12
+n_eqs = 5
+is_square = false
+is_homogeneous = true
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 7
+min_dim = 7
+degrees_by_dim = { "7" = 32 }
+components_by_dim = { "7" = 4 }
+
+[[components]]
+dim = 7
+degree = 10
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two irreducible 7-folds of degree 10"
+
+[[components]]
+dim = 7
+degree = 6
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two irreducible 7-folds of degree 6 (total degree 32)"
+
+[source]
+citation = "B. Hollering, E. Mazzucchelli, M. Parisi, B. Sturmfels, Varieties of Lines in 3-Space, arXiv:2511.21333 (2025), Example 2.2"
+url = "https://arxiv.org/abs/2511.21333"
+original_solver = "HomotopyContinuation.jl/Macaulay2"
+section = "Example 2.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 7.66
+notes = "Exact match on all 4 components: dim 7 [10, 10, 6, 6] (total deg 32)."

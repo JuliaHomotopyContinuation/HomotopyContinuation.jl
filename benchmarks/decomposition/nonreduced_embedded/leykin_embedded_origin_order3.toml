@@ -1,0 +1,71 @@
+name = "leykin_embedded_origin_order3"
+category = "nonreduced_embedded"
+description = "Leykin's Example 3.10 system J = <x1^2, x1*x2^2*x3, x1*x2*x3^2> in C^3: generically reduced isolated plane V(x1) carrying 2 embedded lines V(x1,x2), V(x1,x3) and a genuine embedded point at the origin; requires order-3 dual-space deflation to distinguish from pseudo-component system I = <x1^2, x1*x2*x3>."
+tags = ["nonreduced", "embedded", "primary-decomposition", "pseudo-component", "deflation-order-3"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3"]
+parameters = []
+equations = [
+    "x1^2",
+    "x1*x2^2*x3",
+    "x1*x2*x3^2",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = true
+max_dim = 2
+min_dim = 2
+degrees_by_dim = { "2" = 1 }
+components_by_dim = { "2" = 1 }
+
+[[components]]
+dim = 2
+degree = 1
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Isolated plane V(x1) (generically reduced, multiplicity 1; non-reduced along embedded lines and origin)"
+
+[[components]]
+dim = 1
+degree = 1
+count = 2
+multiplicity = 2
+reduced = false
+embedded = true
+embedded_in = "Plane V(x1)"
+deflation_order = 1
+description = "Two embedded lines V(x1, x2) and V(x1, x3)"
+
+[[components]]
+dim = 0
+degree = 1
+count = 1
+multiplicity = 2
+reduced = false
+embedded = true
+embedded_in = "Lines V(x1, x2), V(x1, x3) and plane V(x1)"
+deflation_order = 3
+description = "Genuine embedded origin (0, 0, 0) requiring order-3 dual-space check to confirm"
+
+[source]
+citation = "A. Leykin, Numerical primary decomposition, ISSAC 2008, arXiv:0801.3105, Example 3.10"
+url = "https://arxiv.org/abs/0801.3105"
+original_solver = "PHCpack/Macaulay2"
+section = "Example 3.10 (System J)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 9.71
+notes = "nid recovers the generically reduced isolated plane V(x1); ignores the 2 embedded lines and the order-3 embedded origin."

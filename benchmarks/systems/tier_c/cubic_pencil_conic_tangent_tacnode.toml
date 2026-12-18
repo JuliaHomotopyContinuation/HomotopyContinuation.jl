@@ -1,0 +1,32 @@
+name = "cubic_pencil_conic_tangent_tacnode"
+tier = "C"
+description = "Rational plane cubic pencil through 8 points degenerating to conic+tangent line (3 variables, 12 generic roots): at zp=0, 3 paths collapse into an isolated corank-1 multiplicity-3 tacnode at (0,0,0) with SPLIT [2+1] winding cycles (O(sqrt(zp)) vs O(zp)/O(zp^2); HC.jl fails 2/12; alt zp=1 creates a 1D excess conic)."
+tags = ["singularity", "split_winding", "multiplicity_3", "algebraic_geometry"]
+variables = ["x", "z", "t"]
+parameters = ["zp"]
+equations = [
+  "(zp*x - zp + 2*z)*(x^2 - z) + t*((1 - zp)*(21*x^3 - x^2 + 1624*x^2*z - 21*x - 756*x*z - 1764*x*z^2 + 1 + 176*z + 720*z^3) + zp*(1278 + 882*zp + 360*zp^2)*(x - 1)*(x^2 - z))",
+  "zp*(x^2 - z) + 2*x*(zp*x - zp + 2*z) + t*((1 - zp)*(63*x^2 - 2*x + 3248*x*z - 21 - 756*z - 1764*z^2) + zp*(1278 + 882*zp + 360*zp^2)*(3*x^2 - 2*x - z))",
+  "2*(x^2 - z) - (zp*x - zp + 2*z) + t*((1 - zp)*(1624*x^2 - 756*x - 3528*x*z + 176 + 2160*z^2) - zp*(1278 + 882*zp + 360*zp^2)*(x - 1))",
+]
+example_parameters = ["0.5"]
+target_parameters = ["0"]
+alternative_target_parameters = ["1"]
+
+[source]
+citation = "T. Brysiewicz, F. Gesmundo, A. Steiner, Quatroids and Rational Plane Cubics, arXiv:2309.07357 (2023), Sec. 7.2 configuration p_z."
+url = "https://arxiv.org/abs/2309.07357"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact discriminant degree 12 for a generic pencil of plane cubics."
+target_endpoints = "9 regular rational cubic nodes + 1 isolated corank-1 mult-3 tacnode at (0,0,0) with split [2+1] winding cycles; 0 at infinity (alt zp=1: 1D conic excess)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.002s: reg=9, cert=9, real_cert=7, sing=2, inf=0, fail=1) and Wndr.jl b875215 (0.004s, 1.85x HC: reg=9, cert=9/9 [dist=9, real=7], sing=3 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which fails 1/3 paths on the split [2+1] tacnode): Wndr.jl certifies all 9/9 regular roots (7 real) and resolves all 3/3 paths into the exact isolated mult-3 tacnode [3 => 1] (iso=1/1, consistent=true, 0 fail) in 0.004s."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,51 @@
+name = "palamodov_mult2_line"
+category = "nonreduced_embedded"
+description = "Palamodov's classic purely P-primary non-reduced line <x1^2, x2^2, x1 - x2*x3> in C^3: multiplicity 2 along V(x1, x2) with no embedded primes, requiring non-constant Noetherian differential operator x3*d_{x1} + d_{x2}."
+tags = ["nonreduced", "curve", "primary-decomposition", "noetherian-operators", "p-primary"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3"]
+parameters = []
+equations = [
+    "x1^2",
+    "x2^2",
+    "x1 - x2*x3",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 3
+is_square = true
+is_homogeneous = false
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = false
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 1 }
+components_by_dim = { "1" = 1 }
+scheme_degrees_by_dim = { "1" = 2 }
+
+[[components]]
+dim = 1
+degree = 1
+count = 1
+multiplicity = 2
+reduced = false
+embedded = false
+deflation_order = 1
+description = "Purely P-primary non-reduced line V(x1, x2) of multiplicity 2 (scheme deg 2)"
+
+[source]
+citation = "Y. Cid-Ruiz, R. Homs, B. Sturmfels, Primary Ideals and their Differential Equations, Found. Comput. Math. (2021), arXiv:2001.04700, Example 11"
+url = "https://arxiv.org/abs/2001.04700"
+original_solver = "Macaulay2"
+section = "Example 11"
+
+[verification]
+status = "verified"
+method = "HC.jl 2.22.4 nid + randomized hyperplane slice multiplicity check"
+hcjl_nid_matches = false
+hcjl_nid_time_s = 4.28
+notes = "Reduced-only HC.jl nid returns empty [] as expected; randomized hyperplane slice confirmed 1 witness point of multiplicity 2."

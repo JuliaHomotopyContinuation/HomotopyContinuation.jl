@@ -1,0 +1,37 @@
+name = "k4_laplacian_e3_rational_gradient"
+tier = "C"
+description = "Genuine rational log-partition gradient map grad(log f_t) = s interpolating the K_4 Laplacian spanning-tree polynomial to E_3 (gradient degree A(5,1)=26); at t=0, 25/26 paths crash into finite exact 0/0 removable poles on the 3D singular locus {rank(Lambda_{K_4}) <= 1}."
+tags = [
+  "rational", "rational_poles", "exponential_varieties", "statistics", "cremona",
+  "batch15",
+]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6"]
+parameters = ["t", "s1", "s2", "s3", "s4", "s5", "s6"]
+equations = [
+  "(x2*x3 + x2*x5 + x2*x6 + x3*x4 + x3*x6 + x4*x5 + x4*x6 + x5*x6 + t*(x2*x4 + x3*x5))/(x1*x2*x3 + x1*x2*x5 + x1*x2*x6 + x1*x3*x4 + x1*x3*x6 + x1*x4*x5 + x1*x4*x6 + x1*x5*x6 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x2*x4*x6 + x2*x5*x6 + x3*x4*x5 + x3*x4*x6 + x3*x5*x6 + t*(x1*x2*x4 + x1*x3*x5 + x2*x3*x6 + x4*x5*x6)) - s1",
+  "(x1*x3 + x1*x5 + x1*x6 + x3*x4 + x3*x5 + x4*x5 + x4*x6 + x5*x6 + t*(x1*x4 + x3*x6))/(x1*x2*x3 + x1*x2*x5 + x1*x2*x6 + x1*x3*x4 + x1*x3*x6 + x1*x4*x5 + x1*x4*x6 + x1*x5*x6 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x2*x4*x6 + x2*x5*x6 + x3*x4*x5 + x3*x4*x6 + x3*x5*x6 + t*(x1*x2*x4 + x1*x3*x5 + x2*x3*x6 + x4*x5*x6)) - s2",
+  "(x1*x2 + x1*x4 + x1*x6 + x2*x4 + x2*x5 + x4*x5 + x4*x6 + x5*x6 + t*(x1*x5 + x2*x6))/(x1*x2*x3 + x1*x2*x5 + x1*x2*x6 + x1*x3*x4 + x1*x3*x6 + x1*x4*x5 + x1*x4*x6 + x1*x5*x6 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x2*x4*x6 + x2*x5*x6 + x3*x4*x5 + x3*x4*x6 + x3*x5*x6 + t*(x1*x2*x4 + x1*x3*x5 + x2*x3*x6 + x4*x5*x6)) - s3",
+  "(x1*x3 + x1*x5 + x1*x6 + x2*x3 + x2*x5 + x2*x6 + x3*x5 + x3*x6 + t*(x1*x2 + x5*x6))/(x1*x2*x3 + x1*x2*x5 + x1*x2*x6 + x1*x3*x4 + x1*x3*x6 + x1*x4*x5 + x1*x4*x6 + x1*x5*x6 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x2*x4*x6 + x2*x5*x6 + x3*x4*x5 + x3*x4*x6 + x3*x5*x6 + t*(x1*x2*x4 + x1*x3*x5 + x2*x3*x6 + x4*x5*x6)) - s4",
+  "(x1*x2 + x1*x4 + x1*x6 + x2*x3 + x2*x4 + x2*x6 + x3*x4 + x3*x6 + t*(x1*x3 + x4*x6))/(x1*x2*x3 + x1*x2*x5 + x1*x2*x6 + x1*x3*x4 + x1*x3*x6 + x1*x4*x5 + x1*x4*x6 + x1*x5*x6 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x2*x4*x6 + x2*x5*x6 + x3*x4*x5 + x3*x4*x6 + x3*x5*x6 + t*(x1*x2*x4 + x1*x3*x5 + x2*x3*x6 + x4*x5*x6)) - s5",
+  "(x1*x2 + x1*x3 + x1*x4 + x1*x5 + x2*x4 + x2*x5 + x3*x4 + x3*x5 + t*(x2*x3 + x4*x5))/(x1*x2*x3 + x1*x2*x5 + x1*x2*x6 + x1*x3*x4 + x1*x3*x6 + x1*x4*x5 + x1*x4*x6 + x1*x5*x6 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x2*x4*x6 + x2*x5*x6 + x3*x4*x5 + x3*x4*x6 + x3*x5*x6 + t*(x1*x2*x4 + x1*x3*x5 + x2*x3*x6 + x4*x5*x6)) - s6",
+]
+target_parameters = ["0", "1", "2", "3", "5", "7", "11"]
+alternative_target_parameters = ["1", "1", "1", "1", "1", "1", "1"]
+
+[source]
+citation = "Mateusz Michalek, Bernd Sturmfels, Caroline Uhler, and Piotr Zwiernik, Exponential Varieties, arXiv:1412.6185v2 (2015), Ex. 4.11, Ex. 5.6, and Thm. 6.2."
+url = "https://arxiv.org/abs/1412.6185"
+
+[solutions]
+generic_nonsingular = 26
+count_source = "Exact Eulerian number A(5,1) = 26 (Thm. 6.2); verified 26/26 by HC.jl monodromy."
+target_endpoints = "At [0,1,2,3,5,7,11]: 1 unique exact rational regular root + 25 finite exact 0/0 removable rational poles on 3D singular locus {rank(Lambda_{K4})<=1} (0 infinities)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=26) in HC.jl 2.22.4 (warm t=0.0051s, reg=1, real=8, sing=23, inf=0, fail=2) and Wndr.jl (warm t=0.0174s, reg=1, cert=1/1, real=1, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=25, fail=0, max|F|=8.33e-15). Signature win on genuine rational 6x6 K_4 Laplacian/E_3 gradient map at t=0 (HC.jl fails 2 and reports 23 bogus singulars): Wndr.jl certifies the unique exact rational regular root (1/1, max|F|=8.3e-15) and cleanly rejects all 25/25 finite 0/0 poles on the 3D singular locus (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,42 @@
+name = "soc8_binomial_crn_coord_lines"
+tier = "C"
+description = "Species-overlapping 8-cycle (SOC_8) binomial chemical reaction network (Ex. 4.4 & Thm. 4.5, toric MVol = 4 vs smoothed affine count 12 vs 2-hom Bezout 20): at pure SOC_8 (e=0), 4 paths hit regular toric steady states while 8 paths land on the 8 distinct 1D coordinate-hyperplane lines indexed by size-3 independent sets of C_8."
+tags = ["crn", "positive_dimensional", "coordinate_hyperplane", "binomial"]
+variables = ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8"]
+parameters = [
+  "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8",
+  "c1", "c2", "e1", "e2", "e3", "e4", "e5", "e6",
+]
+equations = [
+  "k7*x7*x8 - k1*x1*x2 + e1",
+  "k8*x8*x1 - k2*x2*x3 + e2",
+  "k1*x1*x2 - k3*x3*x4 + e3",
+  "k2*x2*x3 - k4*x4*x5 + e4",
+  "k3*x3*x4 - k5*x5*x6 + e5",
+  "k4*x4*x5 - k6*x6*x7 + e6",
+  "x1 + x3 + x5 + x7 + c1",
+  "x2 + x4 + x6 + x8 + c2",
+]
+target_parameters = [
+  "1", "2", "3", "5", "7", "11",
+  "13", "17", "-1", "-1", "0", "0",
+  "0", "0", "0", "0",
+]
+
+[source]
+citation = "J. I. Coons, M. Curiel, E. Gross, Mixed volumes of networks with binomial steady-states, arXiv:2303.18096v1 (2023), Example 4.4 & Theorem 4.5."
+url = "https://arxiv.org/abs/2303.18096"
+
+[solutions]
+generic_nonsingular = 12
+count_source = "Exact generic smoothed affine count = 12 (toric MVol = 4 + 8 boundary 1D lines)."
+target_endpoints = "4 isolated regular toric steady states + 8 finite corank-1 paths on 8 distinct 1D coordinate-hyperplane lines (1 path per line), 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.002s: reg=4, cert=4, real_cert=2, sing=8, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 0.75x HC: reg=4, cert=4/4 [dist=4, real=2], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl is 1.33x faster than HC.jl (0.001s vs 0.002s), certifying all 4/4 regular roots (2 real) and classifying all 8/8 coordinate-line endpoints as isolated=false (noniso=8/8, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

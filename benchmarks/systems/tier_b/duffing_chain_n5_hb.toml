@@ -1,0 +1,42 @@
+name = "duffing_chain_n5_hb"
+tier = "B"
+description = "Single-harmonic balance steady-state system for an open chain of N = 5 linearly coupled Duffing oscillators with nonlinear damping eta*x_i^2*xdot_i (Kosata, del Pino, Heugel & Zilberberg 2022, HarmonicBalance.jl Sec. 5.4 Eqs. (17)-(18) & Table 2). Ten cubic equations in (u1..u5, v1..v5) with 6 physical parameters (w0, w, alpha, eta, k, F_drv). Features an extreme 110x Bezout deficit (Bezout 3^10 = 59,049 vs exact generic root count 537, proven via zero-failure mixed volume in z_i = u_i + i*v_i coordinates; Table 2's '3,577 complex solutions' and 173s single-core runtime reflect total-degree paths stalling on the isotropic cone u_i^2 + v_i^2 = 0 at infinity). At w = 1.12, 15 solutions are real."
+tags = [
+  "nonlinear-dynamics", "harmonic-balance", "duffing-oscillators", "bezout-deficit",
+  "isotropic-infinity", "parameter-homotopy", "paper-extracted", "arxiv:2202.00571",
+]
+variables = [
+  "u1", "u2", "u3", "u4", "u5", "v1", "v2", "v3",
+  "v4", "v5",
+]
+parameters = ["w0", "w", "alpha", "eta", "k", "F_drv"]
+equations = [
+  "(w0^2 - w^2)*u1 + (3/4)*alpha*u1*(u1^2 + v1^2) + (1/4)*eta*w*v1*(u1^2 + v1^2) - k*u2 - F_drv",
+  "(w0^2 - w^2)*v1 + (3/4)*alpha*v1*(u1^2 + v1^2) - (1/4)*eta*w*u1*(u1^2 + v1^2) - k*v2",
+  "(w0^2 - w^2)*u2 + (3/4)*alpha*u2*(u2^2 + v2^2) + (1/4)*eta*w*v2*(u2^2 + v2^2) - k*(u1 + u3) - F_drv",
+  "(w0^2 - w^2)*v2 + (3/4)*alpha*v2*(u2^2 + v2^2) - (1/4)*eta*w*u2*(u2^2 + v2^2) - k*(v1 + v3)",
+  "(w0^2 - w^2)*u3 + (3/4)*alpha*u3*(u3^2 + v3^2) + (1/4)*eta*w*v3*(u3^2 + v3^2) - k*(u2 + u4) - F_drv",
+  "(w0^2 - w^2)*v3 + (3/4)*alpha*v3*(u3^2 + v3^2) - (1/4)*eta*w*u3*(u3^2 + v3^2) - k*(v2 + v4)",
+  "(w0^2 - w^2)*u4 + (3/4)*alpha*u4*(u4^2 + v4^2) + (1/4)*eta*w*v4*(u4^2 + v4^2) - k*(u3 + u5) - F_drv",
+  "(w0^2 - w^2)*v4 + (3/4)*alpha*v4*(u4^2 + v4^2) - (1/4)*eta*w*u4*(u4^2 + v4^2) - k*(v3 + v5)",
+  "(w0^2 - w^2)*u5 + (3/4)*alpha*u5*(u5^2 + v5^2) + (1/4)*eta*w*v5*(u5^2 + v5^2) - k*u4 - F_drv",
+  "(w0^2 - w^2)*v5 + (3/4)*alpha*v5*(u5^2 + v5^2) - (1/4)*eta*w*u5*(u5^2 + v5^2) - k*v4",
+]
+example_parameters = ["1", "1.12", "1", "0.1", "0.1", "0.01"]
+
+[source]
+citation = "Kosata, del Pino, Heugel, Zilberberg (2022), HarmonicBalance.jl: A Julia suite for nonlinear dynamics using harmonic balance, arXiv:2202.00571, Sec. 5.4 Eqs. (17)-(18) & Table 2"
+url = "https://arxiv.org/abs/2202.00571"
+
+[solutions]
+generic_nonsingular = 537
+count_source = "Exact generic root count 537 (110x Bezout drop vs 59,049), proven by zero-failure polyhedral homotopy in complex (z_i, w_i) coordinates and monodromy in (u_i, v_i)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=537, 8 threads) in HC.jl 2.22.4 (0.035s: reg=537, cert=537, real_cert=15, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.017s, 0.49x HC: reg=537, cert=537/537 [dist=537, real=15], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 2.0x faster than HC.jl (0.017s vs 0.035s), certifying all 537/537 steady states (15 real, 110x Bezout drop vs 59,049) with 0 failures."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,0 +1,50 @@
+@testset "MixedSubdivisions v2" begin
+    MS = HomotopyContinuation.MixedSubdivisions
+    @test pkgversion(MS).major == 2
+    # A high interior term has no effect on the subdivision. Its height
+    # exceeds Int32. Check the full path from refinement to toric gaps.
+    A = [Int32[0 4 0 1; 0 0 4 1], Int32[0 3 0 1; 0 0 3 1]]
+    w = [Int64[0,0,0,2^40], Int64[0,0,0,2^42]]
+    for threaded in (false, true)
+        cells, heights = MS.fine_refinement(A, w; rng = Random.Xoshiro(17), threads = threaded)
+        @test heights isa Vector{Vector{Int64}}
+        @test maximum(maximum, heights) > typemax(Int32)
+        @test sum(MS.volume, cells) == 12
+        balanced, lower = MS.fine_refinement(A, w; rng = Random.Xoshiro(17), threads = threaded, balance = true)
+        @test sort(getfield.(cells, :indices)) == sort(getfield.(balanced, :indices))
+        @test maximum(maximum, lower) < maximum(maximum, heights)
+        for (cs, h) in ((cells, heights), (balanced, lower)), cell in cs
+            V = Matrix{Int32}(undef, 2, 2)
+            for i in 1:2
+                a, b = cell.indices[i]
+                V[i,:] = A[i][:,a] - A[i][:,b]
+            end
+            L, U = HomotopyContinuation.column_hnf(V)
+            offsets = Int32[1,5,9]
+            gaps = HomotopyContinuation.exact_cell_exponents(A, h, cell, L, U, offsets)
+            @test gaps == HomotopyContinuation._exact_cell_exponents_typed(BigInt, A, h, cell, L, U, offsets)
+            @test minimum(filter(>(0), first(gaps))) == 1.0
+        end
+    end
+    @var x y
+    F = System([x^2 + y - 2, x + y^2 - 2], [x,y])
+    @test mixed_volume(F; workers = 2) == 4
+    for G in (F, System([x^2 + 2.0^-30*y - 2, x + y^2 - 2], [x,y]))
+        for balance in (true, false)
+            rng = Random.Xoshiro(24)
+            ref = copy(Random.default_rng())
+            _, singles = polyhedral_start_system(G; rng, balance, workers = 1)
+            @test rand(copy(Random.default_rng())) == rand(ref)
+            _, threaded = polyhedral_start_system(G; rng = Random.Xoshiro(24), balance, workers = 2)
+            @test length(singles) == length(threaded) == 4
+            @test collect(singles) == collect(threaded)
+        end
+    end
+    @test_throws ArgumentError polyhedral_start_system(F; seed = 1, rng = Random.Xoshiro(1))
+    opts = (; seed = 17, workers = 2, balance = true, start_system = :polyhedral)
+    for R in (solve(F; opts...), solve(Solver(F; opts...)))
+        @test nsolutions(R) == 4
+        @test ndistinct_certified(R.certification) == 4
+        @test all(q -> norm(F(q), Inf) < 1e-8, solutions(R))
+    end
+end

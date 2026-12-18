@@ -1,0 +1,47 @@
+name = "partial_config_c94_puncture_collision"
+tier = "C"
+description = "Genuine rational scattering equations on partial configuration space C(9,4) with unintegrated punctures (z6,z7) entering pole denominators nonlinearly; dual puncture collision z6=0, z7=1 collapses 336/360 paths into non-commuting 0/0 poles."
+tags = [
+  "rational", "rational_poles", "physics", "scattering_equations", "configuration_space",
+  "batch15",
+]
+variables = ["z2", "z3", "z4", "z5"]
+parameters = [
+  "z6", "z7", "s12", "s13", "s14", "s15", "s28", "s38",
+  "s48", "s58", "s23", "s24", "s25", "s34", "s35", "s45",
+  "s26", "s36", "s46", "s56", "s27", "s37", "s47", "s57",
+]
+equations = [
+  "s12/z2 + s28/(z2 - 1) + s23/(z2 - z3) + s24/(z2 - z4) + s25/(z2 - z5) + s26/(z2 - z6) + s27/(z2 - z7)",
+  "s13/z3 + s38/(z3 - 1) + s23/(z3 - z2) + s34/(z3 - z4) + s35/(z3 - z5) + s36/(z3 - z6) + s37/(z3 - z7)",
+  "s14/z4 + s48/(z4 - 1) + s24/(z4 - z2) + s34/(z4 - z3) + s45/(z4 - z5) + s46/(z4 - z6) + s47/(z4 - z7)",
+  "s15/z5 + s58/(z5 - 1) + s25/(z5 - z2) + s35/(z5 - z3) + s45/(z5 - z4) + s56/(z5 - z6) + s57/(z5 - z7)",
+]
+target_parameters = [
+  "0", "1", "2", "3", "5", "7", "11", "13",
+  "17", "19", "23", "29", "31", "37", "41", "43",
+  "3", "5", "7", "11", "13", "17", "19", "23",
+]
+alternative_target_parameters = [
+  "0.317", "0.683", "2", "3", "5", "7", "11", "13",
+  "17", "19", "23", "29", "31", "37", "41", "43",
+  "3", "5", "7", "11", "13", "17", "19", "23",
+]
+
+[source]
+citation = "Ruth Britto, Sebastian Mizera, Carlos Rodriguez, and Oliver Schlotterer, Coaction and double-copy properties of configuration-space integrals at genus zero, arXiv:2102.06206 (2021), Sec. 2.1 Eq. (2.8) & Sec. 3."
+url = "https://arxiv.org/abs/2102.06206"
+
+[solutions]
+generic_nonsingular = 360
+count_source = "Exact 6!/2! = 360 (Eq. 2.8); verified 360/360 by HC.jl monodromy."
+target_endpoints = "At z6=0, z7=1: 24 isolated all-real regular roots on M_{0,7} + 336 paths crashing into non-commuting 0/0 puncture-collision poles (96 at z=0, 96 at z=1, 144 at both)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=360) in HC.jl 2.22.4 (warm t=0.0084s, reg=116, real=255, sing=139, inf=0, fail=0) and Wndr.jl (warm t=0.0532s, reg=24, cert=24/24, real=24, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=336, fail=0, max|F|=1.17e-13). Signature win on genuine rational 4x4 partial configuration space C(9,4) dual puncture collision (z6=0, z7=1): HC.jl 2.22.4 misclassifies 92 finite 0/0 puncture-collision poles as nonsingular (reporting reg=116, sing=139), whereas Wndr.jl certifies the exact 24/24 ALL-REAL surviving M_{0,7} roots (max|F|=1.2e-13) and cleanly rejects all 336/336 colliding poles (0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

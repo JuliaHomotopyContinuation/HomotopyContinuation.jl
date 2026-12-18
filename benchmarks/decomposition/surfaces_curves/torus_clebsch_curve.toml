@@ -1,0 +1,48 @@
+name = "torus_clebsch_curve"
+category = "surfaces_curves"
+description = "Smooth complete-intersection space curve of degree 12 formed by intersecting a quartic torus with the Clebsch diagonal cubic surface in C^3."
+tags = ["easy", "reduced", "curve", "surface-intersection", "smooth", "complete-intersection", "bottlenecks"]
+
+ambient_space = "affine"
+variables = ["x", "y", "z"]
+parameters = []
+equations = [
+    "(5/4 + x^2 + y^2 + z^2)^2 - 9*(x^2 + y^2)",
+    "x^3 + y^3 + z^3 + 1 - (x + y + z + 1)^3",
+]
+
+[structure]
+n_vars = 3
+n_eqs = 2
+is_square = false
+is_homogeneous = false
+is_complete_intersection = true
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 1
+min_dim = 1
+degrees_by_dim = { "1" = 12 }
+components_by_dim = { "1" = 1 }
+
+[[components]]
+dim = 1
+degree = 12
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Smooth irreducible degree-12 space curve (torus intersect Clebsch cubic surface)"
+
+[source]
+citation = "S. Di Rocco, P. B. Edwards, D. Eklund, O. Gafvert, J. D. Hauenstein, Computing geometric feature sizes for algebraic manifolds, arXiv:2209.01654 (2022), Example 5.2"
+url = "https://arxiv.org/abs/2209.01654"
+original_solver = "Bertini/HomotopyContinuation.jl"
+section = "Example 5.2"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 2.84
+notes = "Exact match: smooth complete-intersection curve of degree 12."

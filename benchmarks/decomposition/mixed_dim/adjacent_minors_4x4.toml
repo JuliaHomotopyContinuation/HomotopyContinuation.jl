@@ -1,0 +1,82 @@
+name = "adjacent_minors_4x4"
+category = "mixed_dim"
+description = "Adjacent 2x2 minors of a 4x4 matrix (9 homogeneous quadrics in C^16): classic Sturmfels mixed-dimensional binomial decomposition with 15 irreducible components across dimensions 9 (12 comps, total deg 32), 8 (2 linear comps), and 7 (1 comp of deg 20)."
+tags = ["reduced", "mixed-dim", "binomial", "determinantal", "adjacent-minors", "homogeneous", "high-dim"]
+
+ambient_space = "affine"
+variables = ["x11", "x12", "x13", "x14", "x21", "x22", "x23", "x24", "x31", "x32", "x33", "x34", "x41", "x42", "x43", "x44"]
+parameters = []
+equations = [
+    "x11*x22 - x21*x12",
+    "x12*x23 - x22*x13",
+    "x13*x24 - x23*x14",
+    "x21*x32 - x31*x22",
+    "x22*x33 - x32*x23",
+    "x23*x34 - x33*x24",
+    "x31*x42 - x41*x32",
+    "x32*x43 - x42*x33",
+    "x33*x44 - x43*x34",
+]
+
+[structure]
+n_vars = 16
+n_eqs = 9
+is_square = false
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = false
+is_reduced = true
+has_embedded_components = false
+max_dim = 9
+min_dim = 7
+degrees_by_dim = { "9" = 32, "8" = 2, "7" = 20 }
+components_by_dim = { "9" = 12, "8" = 2, "7" = 1 }
+
+[[components]]
+dim = 9
+degree = 4
+count = 4
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Dim-9 binomial components (exact per-component degree partition refined after live nid check)"
+
+[[components]]
+dim = 9
+degree = 2
+count = 8
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Remaining dim-9 components summing with above to 12 comps / total deg 32"
+
+[[components]]
+dim = 8
+degree = 1
+count = 2
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Two linear 8-dimensional coordinate spaces"
+
+[[components]]
+dim = 7
+degree = 20
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Rank-1 4x4 matrix variety (Segre cone P^3 x P^3, dim 7, deg 20)"
+
+[source]
+citation = "D. Adrovic, J. Verschelde, A Polyhedral Method to Compute All Affine Solution Sets of Sparse Polynomial Systems, arXiv:1310.4128 (2013), Section 7"
+url = "https://arxiv.org/abs/1310.4128"
+original_solver = "PHCpack"
+section = "Section 7"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 46.01
+notes = "Exact match on all 15 components across 3 dims: dim 9 [4x4, 8x2] (tot 32), dim 8 [1, 1], dim 7 [20]."

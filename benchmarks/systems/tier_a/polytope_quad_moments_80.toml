@@ -1,0 +1,44 @@
+name = "polytope_quad_moments_80"
+tier = "A"
+description = "Inverse moment problem for reconstructing a planar quadrilateral from its 8 normalized Lebesgue moments m_{ij} for (i,j) in {0,1,2}^2 \\ {(0,0)} (Kohn, Shapiro, Sturmfels 2018, Thm. 2.2 & Ex. 6.2). Formulated as an exact integer-coefficient 9x9 polynomial system in vertices (x11..x42) and inverse area v = 1/vol(Q) (eliminating the 5D collinear locus and avoiding the 2vol printing typo in Ex. 2.3). Has exactly 80 generic complex solutions (D_4 dihedral symmetry of order 8 times 10 geometric quadrilaterals); at the verbatim Example 6.2 integer quadrilateral {(1,-1),(3,2),(2,4),(-1,2)}, ALL 80 solutions are real."
+tags = [
+  "inverse-problems", "moments", "polytopes", "dihedral-symmetry",
+  "all-real", "parameter-homotopy", "paper-extracted", "arxiv:1807.10258",
+]
+variables = [
+  "x11", "x12", "x21", "x22", "x31", "x32", "x41", "x42",
+  "v",
+]
+parameters = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]
+equations = [
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)) - 2",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(x11 + x21 + x31) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(x11 + x31 + x41)) - 6*m1",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(x12 + x22 + x32) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(x12 + x32 + x42)) - 6*m2",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(x11*x21 + x11*x31 + x11^2 + x21*x31 + x21^2 + x31^2) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(x11*x31 + x11*x41 + x11^2 + x31*x41 + x31^2 + x41^2)) - 12*m3",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(2*x11*x12 + x11*x22 + x11*x32 + x12*x21 + x12*x31 + 2*x21*x22 + x21*x32 + x22*x31 + 2*x31*x32) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(2*x11*x12 + x11*x32 + x11*x42 + x12*x31 + x12*x41 + 2*x31*x32 + x31*x42 + x32*x41 + 2*x41*x42)) - 24*m4",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(x12*x22 + x12*x32 + x12^2 + x22*x32 + x22^2 + x32^2) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(x12*x32 + x12*x42 + x12^2 + x32*x42 + x32^2 + x42^2)) - 12*m5",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(2*x11*x12*x21 + 2*x11*x12*x31 + 2*x11*x21*x22 + x11*x21*x32 + x11*x22*x31 + 2*x11*x31*x32 + 3*x11^2*x12 + x11^2*x22 + x11^2*x32 + x12*x21*x31 + x12*x21^2 + x12*x31^2 + 2*x21*x22*x31 + 2*x21*x31*x32 + 3*x21^2*x22 + x21^2*x32 + x22*x31^2 + 3*x31^2*x32) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(2*x11*x12*x31 + 2*x11*x12*x41 + 2*x11*x31*x32 + x11*x31*x42 + x11*x32*x41 + 2*x11*x41*x42 + 3*x11^2*x12 + x11^2*x32 + x11^2*x42 + x12*x31*x41 + x12*x31^2 + x12*x41^2 + 2*x31*x32*x41 + 2*x31*x41*x42 + 3*x31^2*x32 + x31^2*x42 + x32*x41^2 + 3*x41^2*x42)) - 60*m6",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(2*x11*x12*x22 + 2*x11*x12*x32 + 3*x11*x12^2 + x11*x22*x32 + x11*x22^2 + x11*x32^2 + 2*x12*x21*x22 + x12*x21*x32 + x12*x22*x31 + 2*x12*x31*x32 + x12^2*x21 + x12^2*x31 + 2*x21*x22*x32 + 3*x21*x22^2 + x21*x32^2 + 2*x22*x31*x32 + x22^2*x31 + 3*x31*x32^2) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(2*x11*x12*x32 + 2*x11*x12*x42 + 3*x11*x12^2 + x11*x32*x42 + x11*x32^2 + x11*x42^2 + 2*x12*x31*x32 + x12*x31*x42 + x12*x32*x41 + 2*x12*x41*x42 + x12^2*x31 + x12^2*x41 + 2*x31*x32*x42 + 3*x31*x32^2 + x31*x42^2 + 2*x32*x41*x42 + x32^2*x41 + 3*x41*x42^2)) - 60*m7",
+  "v*((x11*x22 - x11*x32 - x12*x21 + x12*x31 + x21*x32 - x22*x31)*(4*x11*x12*x21*x22 + 2*x11*x12*x21*x32 + 2*x11*x12*x22*x31 + 4*x11*x12*x31*x32 + 3*x11*x12^2*x21 + 3*x11*x12^2*x31 + 2*x11*x21*x22*x32 + 3*x11*x21*x22^2 + x11*x21*x32^2 + 2*x11*x22*x31*x32 + x11*x22^2*x31 + 3*x11*x31*x32^2 + 3*x11^2*x12*x22 + 3*x11^2*x12*x32 + 6*x11^2*x12^2 + x11^2*x22*x32 + x11^2*x22^2 + x11^2*x32^2 + 2*x12*x21*x22*x31 + 2*x12*x21*x31*x32 + 3*x12*x21^2*x22 + x12*x21^2*x32 + x12*x22*x31^2 + 3*x12*x31^2*x32 + x12^2*x21*x31 + x12^2*x21^2 + x12^2*x31^2 + 4*x21*x22*x31*x32 + 3*x21*x22^2*x31 + 3*x21*x31*x32^2 + 3*x21^2*x22*x32 + 6*x21^2*x22^2 + x21^2*x32^2 + 3*x22*x31^2*x32 + x22^2*x31^2 + 6*x31^2*x32^2) + (x11*x32 - x11*x42 - x12*x31 + x12*x41 + x31*x42 - x32*x41)*(4*x11*x12*x31*x32 + 2*x11*x12*x31*x42 + 2*x11*x12*x32*x41 + 4*x11*x12*x41*x42 + 3*x11*x12^2*x31 + 3*x11*x12^2*x41 + 2*x11*x31*x32*x42 + 3*x11*x31*x32^2 + x11*x31*x42^2 + 2*x11*x32*x41*x42 + x11*x32^2*x41 + 3*x11*x41*x42^2 + 3*x11^2*x12*x32 + 3*x11^2*x12*x42 + 6*x11^2*x12^2 + x11^2*x32*x42 + x11^2*x32^2 + x11^2*x42^2 + 2*x12*x31*x32*x41 + 2*x12*x31*x41*x42 + 3*x12*x31^2*x32 + x12*x31^2*x42 + x12*x32*x41^2 + 3*x12*x41^2*x42 + x12^2*x31*x41 + x12^2*x31^2 + x12^2*x41^2 + 4*x31*x32*x41*x42 + 3*x31*x32^2*x41 + 3*x31*x41*x42^2 + 3*x31^2*x32*x42 + 6*x31^2*x32^2 + x31^2*x42^2 + 3*x32*x41^2*x42 + x32^2*x41^2 + 6*x41^2*x42^2)) - 180*m8",
+]
+example_parameters = [
+  "1.13333333333333", "1.66666666666667", "2", "2.06666666666667", "3.83333333333333", "3.88",
+  "5.06", "9.42444444444445",
+]
+
+[source]
+citation = "Kohn, Shapiro, Sturmfels (2018), Moment Varieties of Measures on Polytopes, arXiv:1807.10258, Thm. 2.2 & Ex. 6.2"
+url = "https://arxiv.org/abs/1807.10258"
+
+[solutions]
+generic_nonsingular = 80
+count_source = "Exact fiber degree 80 = 8 * 10 (Kohn et al. 2018, Ex. 6.2); verified by HC.jl monodromy (80/80 all real on Ex. 6.2)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in HC.jl 2.22.4 (0.021s: reg=80, cert=80, real_cert=80, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.013s, 0.62x HC: reg=80, cert=80/80 [dist=80, real=80], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 80/80 solutions rigorously certified real on verbatim Example 6.2 quadrilateral."
+hc_version = "2.22.4"
+date = "2026-12-09"

@@ -1,158 +1,111 @@
-export InterpretedHomotopy, InterpretedHomotopy
+export InterpretedHomotopy
 
-
-"""
-    InterpretedHomotopy <: AbstractHomotopy
-
-An [`AbstractHomotopy`](@ref) which automatically generates a program for the
-fast evaluation of `H` and its Jacobian. The program is however, not compiled
-but rather interpreted. See also [`CompiledHomotopy`](@ref).
-
-    InterpretedHomotopy(H::Homotopy)
-
-Construct an `InterpretedHomotopy` from the given [`Homotopy`](@ref) `H`.
-"""
 mutable struct InterpretedHomotopy <: AbstractHomotopy
     homotopy::Homotopy
-    eval_ComplexF64::Interpreter{Vector{ComplexF64}}
-    eval_ComplexDF64::Interpreter{Vector{ComplexDF64}}
-    # Construct acb lazily since its often not needed
-    eval_acb::Union{Nothing,Interpreter{AcbRefVector}}
-    taylor_ComplexF64::TaylorInterpreters{ComplexF64}
-    taylor_ComplexDF64::TaylorInterpreters{ComplexDF64}
-    jac_ComplexF64::Interpreter{Vector{ComplexF64}}
-    jac_ComplexDF64::Union{Nothing,Interpreter{Vector{ComplexDF64}}}
-    jac_acb::Union{Nothing,Interpreter{AcbRefVector}}
+    cache::TapeCache
 end
 
-function InterpretedHomotopy(H::Homotopy)
-    eval_ComplexF64 = interpreter(ComplexF64, H)
-    eval_ComplexDF64 = interpreter(ComplexDF64, eval_ComplexF64)
-    eval_acb = nothing
-    taylor_ComplexF64 = TaylorInterpreters{ComplexF64}()
-    jac_ComplexF64 = jacobian_interpreter(ComplexF64, H)
-    jac_acb = nothing
+InterpretedHomotopy(H::Homotopy) = InterpretedHomotopy(
+    H, TapeCache(interpreter(ComplexF64, H), jacobian_interpreter(ComplexF64, H)))
 
-    InterpretedHomotopy(
-        H,
-        eval_ComplexF64,
-        eval_ComplexDF64,
-        eval_acb,
-        taylor_ComplexF64,
-        TaylorInterpreters{ComplexDF64}(),
-        jac_ComplexF64,
-        nothing,
-        jac_acb,
-    )
+# Shared metadata & forwarding for InterpretedSystem and InterpretedHomotopy
+const _Interpreted = Union{InterpretedSystem,InterpretedHomotopy}
+@inline _raw_sym(F::InterpretedSystem) = F.system
+@inline _raw_sym(H::InterpretedHomotopy) = H.homotopy
+
+function Base.getproperty(F::_Interpreted, s::Symbol)
+    s === :eval_ComplexF64 && return getfield(F, :cache).f64.eval
+    s === :jac_ComplexF64 && return getfield(F, :cache).f64.jac
+    getfield(F, s)
 end
-
-Base.size(H::InterpretedHomotopy) = size(H.homotopy)
-variables(H::InterpretedHomotopy) = variables(H.homotopy)
-parameters(H::InterpretedHomotopy) = parameters(H.homotopy)
-variable_groups(H::InterpretedHomotopy) = variable_groups(H.homotopy)
+Base.size(F::_Interpreted) = size(_raw_sym(F))
+variables(F::_Interpreted) = variables(_raw_sym(F))
+parameters(F::_Interpreted) = parameters(_raw_sym(F))
+variable_groups(F::_Interpreted) = variable_groups(_raw_sym(F))
+Base.:(==)(F::InterpretedSystem, G::InterpretedSystem) = F.system == G.system
 Base.:(==)(H::InterpretedHomotopy, G::InterpretedHomotopy) = H.homotopy == G.homotopy
-
-function Base.show(io::IO, H::InterpretedHomotopy)
-    print(io, "Interpreted: ")
-    show(io, H.homotopy)
-end
+Base.show(io::IO, F::_Interpreted) = (print(io, "Interpreted: "); show(io, _raw_sym(F)))
+DirectionalEvaluator{T}(F::_Interpreted; kwargs...) where {T} = DirectionalEvaluator{T}(_raw_sym(F); kwargs...)
 
 (H::InterpretedHomotopy)(x, t, p = nothing) = H.homotopy(x, t, p)
-function evaluate!(u, H::InterpretedHomotopy, x, t, p = nothing)
-    T = promote_type(_interpreter_precision(x, p), _interpreter_precision(t))
-    execute!(u, _evaluation_interpreter(H, T), x, t, p)
+evaluate!(u, H::InterpretedHomotopy, x, t, p = nothing) =
+    execute!(u, tapes(H.cache, x, t, p).eval, x, t, p)
+evaluate_and_jacobian!(u, U, H::InterpretedHomotopy, x, t, p = nothing) =
+    (execute!(u, U, tapes(H.cache, x, t, p).jac, x, t, p); nothing)
+jacobian!(U, H::InterpretedHomotopy, x, t, p = nothing) =
+    (execute!(nothing, U, tapes(H.cache, x, t, p).jac, x, t, p); U)
+
+function jvp!(u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, H::InterpretedHomotopy,
+        x::AbstractVector, Q::AbstractVecOrMat, t, p::Union{Nothing,AbstractVector} = nothing)
+    tp = tapes(H.cache, x, Q, t, p)
+    execute_jvp!(u, V, tp.eval, ad_workspace(tp), x, Q, t, p)
+end
+function vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, H::InterpretedHomotopy,
+        x::AbstractVector, A::AbstractVecOrMat, t, p::Union{Nothing,AbstractVector} = nothing)
+    tp = tapes(H.cache, x, A, t, p)
+    execute_vjp!(u, W, tp.eval, ad_workspace(tp), x, A, t, p)
 end
 
+@inline _normalize_t_jet(t::Union{Number,ComplexVec}) = (t, one(t))
+@inline _normalize_t_jet(t::NTuple{N,T}) where {N,T} = t
+@inline _normalize_t_jet(t::Tuple) = promote(t...)
+@inline _normalize_t_jet(t::TruncatedTaylorSeries) = t
 
-function evaluate_and_jacobian!(u, U, H::InterpretedHomotopy, x, t, p = nothing)
-    T = promote_type(_interpreter_precision(x, p), _interpreter_precision(t))
-    execute!(u, U, _jacobian_interpreter!(H, T), x, t, p)
-    nothing
-end
-function jacobian!(U, H::InterpretedHomotopy, x, t, p = nothing)
-    T = promote_type(_interpreter_precision(x, p), _interpreter_precision(t))
-    execute!(nothing, U, _jacobian_interpreter!(H, T), x, t, p)
-    U
-end
+@inline _coerce_t_jet(::Type{T}, t::Tuple{A,B}) where {T<:ComplexVec,A,B} =
+    (convert(T, t[1]), convert(T, t[2]))
+@inline _coerce_t_jet(::Type, t) = t
 
-function taylor!(
-    u::AbstractVector,
-    Order::Val{M},
-    H::InterpretedHomotopy,
-    x,
-    t_,
-    p::Union{Nothing,AbstractVector} = nothing;
-    assign_highest_order_only = u isa Vector,
-) where {M}
-    t = (t_, 1)
-    T = promote_type(_interpreter_precision(x, p), _interpreter_precision(t_))
-    I = _get_or_create_taylor_interpreter!(H, Order, T)
-    execute_taylor!(
-        u,
-        Order,
-        I,
-        x,
-        t,
-        p;
-        assign_highest_order_only = assign_highest_order_only,
-    )
+function taylor!(u::AbstractVector, Order::Val{M}, H::InterpretedHomotopy, x, t_,
+        p::Union{Nothing,AbstractVector} = nothing;
+        incremental::Bool = false, assign_highest_order_only = u isa Vector) where {M}
+    tt = taylor_tape(tapes(H.cache, x, t_, p))
+    execute_taylor!(u, Order, tt, x, _coerce_t_jet(eltype(tt.tape), _normalize_t_jet(t_)), p;
+        incremental, assign_highest_order_only)
     u
 end
 
-# Acb
-function taylor!(u, v::Val{K}, H::InterpretedHomotopy, x, t, p, incremental::Bool) where {K}
-    # the incremental interpreter only supports the orders 1-3
-    K > 3 && return taylor!(u, v, H, x, t, p)
-    T = promote_type(_interpreter_precision(x, p), _interpreter_precision(t))
-    I = _predictor_taylor_interpreter!(H, T)
-    # t enters as the series t + 1·ε
-    predictor_taylor!(u, v, I, x, (t, 1), p, incremental)
+# Acb precision-adjusted evaluation
+function evaluate!(u::AbstractArray{<:AcbLike}, H::InterpretedHomotopy, x::AbstractArray{<:AcbLike}, t, p = nothing;
+        prec = max(precision(first(u)), precision(first(x))))
+    I = setprecision!(tapes(H.cache, AcbRefVector).eval, prec)
+    execute!(u, I, x, t, p)
 end
-taylor!(u, v::Val, H::InterpretedHomotopy, x, t, incremental::Bool) =
-    taylor!(u, v, H, x, t, nothing, incremental)
-
-function evaluate!(
-    u::AbstractArray{<:Union{Acb,AcbRef}},
-    H::InterpretedHomotopy,
-    x::AbstractArray{<:Union{Acb,AcbRef}},
-    t,
-    p = nothing;
-    prec = max(precision(first(u)), precision(first(x))),
-)
-    if isnothing(H.eval_acb)
-        H.eval_acb = interpreter(AcbRefVector, H.eval_ComplexF64)
-    end
-    setprecision!(H.eval_acb, prec)
-    execute!(u, H.eval_acb, x, t, p)
+function evaluate_and_jacobian!(u, U, H::InterpretedHomotopy, x::AbstractArray{<:AcbLike}, t, p = nothing;
+        prec = max(precision(first(u)), precision(first(U)), precision(first(x))))
+    I = setprecision!(tapes(H.cache, AcbRefVector).jac, prec)
+    execute!(u, U, I, x, t, p); nothing
 end
-
-function evaluate_and_jacobian!(
-    u,
-    U,
-    H::InterpretedHomotopy,
-    x::AbstractArray{<:Union{Acb,AcbRef}},
-    t,
-    p = nothing;
-    prec = max(precision(first(u)), precision(first(U)), precision(first(x))),
-)
-    if isnothing(H.jac_acb)
-        H.jac_acb = interpreter(AcbRefVector, H.jac_ComplexF64)
-    end
-    setprecision!(H.jac_acb, prec)
-
-    execute!(u, U, H.jac_acb, x, t, p)
-    nothing
+function jacobian!(U, H::InterpretedHomotopy, x::AbstractArray{<:AcbLike}, t, p = nothing;
+        prec = max(precision(first(U)), precision(first(x))))
+    I = setprecision!(tapes(H.cache, AcbRefVector).jac, prec)
+    execute!(nothing, U, I, x, t, p); U
 end
-
-
-function (H::InterpretedHomotopy)(x::AbstractArray{<:Union{Acb,AcbRef}}, t, p = nothing)
+function (H::InterpretedHomotopy)(x::AbstractArray{<:AcbLike}, t, p = nothing)
     u = Arblib.AcbVector(first(size(H)); prec = precision(first(x)))
     evaluate!(u, H, x, t, p)
-    u
 end
-(H::Homotopy)(x::AbstractVector{<:Union{Acb,AcbRef}}, t, p::Nothing = nothing) =
-    InterpretedHomotopy(H)(x, t, p)
-(H::Homotopy)(x::AbstractVector{<:Union{Acb,AcbRef}}, t, p::AbstractArray) =
-    InterpretedHomotopy(H)(x, t, p)
-(H::Homotopy)(x::AbstractMatrix{<:Union{Acb,AcbRef}}, t, p = nothing) =
-    InterpretedHomotopy(H)(x, t, p)
+(H::Homotopy)(x::AbstractVector{<:AcbLike}, t, p::Nothing = nothing) = InterpretedHomotopy(H)(x, t, p)
+(H::Homotopy)(x::AbstractVector{<:AcbLike}, t, p::AbstractVector) = InterpretedHomotopy(H)(x, t, p)
+(H::Homotopy)(x::AbstractMatrix{<:AcbLike}, t, p = nothing) = InterpretedHomotopy(H)(x, t, p)
+
+# Route BigFloat / Complex{BigFloat} evaluation through the compiled AcbRefVector tape.
+function evaluate!(u::AbstractArray{Complex{BigFloat}}, H::InterpretedHomotopy,
+        x::AbstractArray{<:BigFloatLike}, t, p = nothing; prec = _bf_acb_prec(x))
+    I = setprecision!(tapes(H.cache, AcbRefVector).eval, prec)
+    execute!(u, I, x, t, p)
+end
+function evaluate_and_jacobian!(u::Union{Nothing,AbstractArray{Complex{BigFloat}}},
+        U::AbstractArray{Complex{BigFloat}}, H::InterpretedHomotopy,
+        x::AbstractArray{<:BigFloatLike}, t, p = nothing; prec = _bf_acb_prec(x))
+    I = setprecision!(tapes(H.cache, AcbRefVector).jac, prec)
+    execute!(u, U, I, x, t, p); nothing
+end
+function jacobian!(U::AbstractArray{Complex{BigFloat}}, H::InterpretedHomotopy,
+        x::AbstractArray{<:BigFloatLike}, t, p = nothing; prec = _bf_acb_prec(x))
+    I = setprecision!(tapes(H.cache, AcbRefVector).jac, prec)
+    execute!(nothing, U, I, x, t, p); U
+end
+function (H::InterpretedHomotopy)(x::AbstractArray{<:BigFloatLike}, t, p = nothing)
+    u = Vector{Complex{BigFloat}}(undef, first(size(H)))
+    evaluate!(u, H, x, t, p)
+end

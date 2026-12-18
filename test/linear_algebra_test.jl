@@ -1,177 +1,743 @@
-@testset "LinearAlgebra" begin
-    include("linear_algebra_triangular_test.jl")
-    @testset "Constructor + basics" begin
-        A = rand(ComplexF32, 12, 12)
-        WS = HC.MatrixWorkspace(A)
-        @test WS isa HC.MatrixWorkspace
+@testset "SplitLU" begin
+    using HomotopyContinuation: SplitLU, factorize!
 
-        WS.factorized[] = true
-        B = randn(ComplexF64, 12, 12)
-        HC.update!(WS, B)
-        @test WS.A == B
-        @test WS.A !== B
-        @test WS.factorized[] == false
-
-        # test indexing etc
-        @test WS[2, 1] == B[2, 1]
-        @test WS[2] == B[2]
-        WS[2, 3] = 5.0
-        @test WS[2, 3] == 5.0
-        WS[5] = 2.32
-        @test WS[5] == 2.32
-        @test size(WS) == (12, 12)
-        C = randn(ComplexF64, 12, 12)
-        WS .= C
-        @test WS.A == C
-
-        #test struct array switch
-        A = rand(ComplexF32, 30, 30)
-        WS = HC.MatrixWorkspace(A)
-    end
-
-    @testset "QR" begin
-        A = randn(ComplexF64, 12, 7)
-        MW = HC.MatrixWorkspace(A)
-        B = randn(ComplexF64, 12, 7)
-        true_qr = LinearAlgebra.qrfactUnblocked!(copy(B))
-        MW .= B
-
-        HC.updated!(MW)
-
-        b = randn(ComplexF64, 12)
-        b2 = copy(b)
-        x = zeros(ComplexF64, 7)
-
-        ldiv!(x, MW, b)
-
-        # the QR factors are stored as separate real and imaginary parts and only
-        # assembled on demand
-        QR = HC.synced_qr(MW)
-        @test norm(QR.factors - true_qr.factors) / norm(QR.factors) < 1e-14
-        @test norm(QR.τ - true_qr.τ) / norm(QR.τ) < 1e-14
-        @test norm(b2 - b) == 0
-        @test norm(x - (B \ b2)) / norm(x) < 1e-14
-    end
-
-    @testset "split QR (overdetermined)" begin
-        for (m, n) in
-            [(2, 1), (3, 1), (3, 2), (5, 4), (6, 5), (12, 7), (21, 20), (40, 17), (41, 40)]
-            A = randn(ComplexF64, m, n)
-            b = randn(ComplexF64, m)
-            x = zeros(ComplexF64, n)
-            WS = HC.MatrixWorkspace(A)
-            HC.update!(WS, A)
-            b0 = copy(b)
-            ldiv!(x, WS, b)
-            @test b == b0
-            @test x ≈ A \ b rtol = cond(A) * 1e-13
-            # least squares solution: the residual is orthogonal to the range of A
-            @test norm(A' * (A * x - b)) <= 1e-10 * norm(A) * norm(b)
-            # no allocations
-            WS.factorized[] = false
-            ldiv!(x, WS, b)
-            WS.factorized[] = false
-            @test (@allocated ldiv!(x, WS, b)) == 0
-            # the factors do not depend on the right-hand side
-            x2 = zeros(ComplexF64, n)
-            ldiv!(x2, WS, b)
-            @test x2 == x
-            # a second matrix in the same workspace
-            A2 = randn(ComplexF64, m, n)
-            HC.update!(WS, A2)
-            ldiv!(x, WS, b)
-            @test x ≈ A2 \ b rtol = cond(A2) * 1e-13
-        end
-
-        # a zero column (zero Householder reflector) and a rank-one perturbation
-        A = randn(ComplexF64, 6, 4)
-        A[:, 2] .= 0
-        A[1, 1] = 0
-        WS = HC.MatrixWorkspace(A)
-        HC.update!(WS, A)
-        HC.factorize!(WS)
-        @test iszero(HC.synced_qr(WS).τ[2])
-        @test cond(WS, nothing, ones(4)) == Inf
-
-        # the condition numbers read the diagonal of R
-        B = randn(ComplexF64, 9, 5)
-        WS = HC.MatrixWorkspace(B)
-        HC.update!(WS, B)
-        d = abs.(diag(HC.synced_qr(WS).factors))
-        @test cond(WS, nothing, ones(5)) ≈ maximum(d) / minimum(d)
-    end
-
-    @testset "ldiv" begin
-        for n in [3, 13, 31] # test that struct array also works
-            A = randn(ComplexF64, n, n)
+    @testset "solves match LAPACK (n = $n)" for n in (1, 2, 3, 5, 7, 8, 12, 13, 17, 48)
+        A = randn(ComplexF64, n, n)
+        F = factorize!(SplitLU(n), A)
+        @test issuccess(F)
+        # several right-hand sides with one factorization
+        for _ = 1:3
             b = randn(ComplexF64, n)
-            x = zeros(ComplexF64, n)
-            WS = HC.MatrixWorkspace(A)
-            HC.update!(WS, A)
-            ldiv!(x, WS, b)
-            WS.factorized[] = false
-            @allocated ldiv!(x, WS, b)
-            @test (@allocated ldiv!(x, WS, b)) == 0
-            @test (lu(A) \ b) ≈ x rtol = cond(A) * 10
+            x = ldiv!(zeros(ComplexF64, n), F, b)
+            @test x ≈ A \ b rtol = 1e-11
+        end
+        # in place
+        b = randn(ComplexF64, n)
+        @test ldiv!(copy(b), F, copy(b)) ≈ A \ b rtol = 1e-11
+    end
+
+    @testset "pivoting" begin
+        # zero leading entry and imaginary-only entries: wrong without row exchanges
+        A = ComplexF64[0 2im 1; 3im 0 -1; 1 1 1]
+        b = ComplexF64[1, 2im, 3]
+        F = factorize!(SplitLU(3), A)
+        @test F.ipiv[1] == 2
+        @test ldiv!(zeros(ComplexF64, 3), F, b) ≈ A \ b rtol = 1e-14
+        # badly ordered rows of very different magnitude: residual stays small
+        n = 20
+        A = randn(ComplexF64, n, n) .* (10.0 .^ (8 .* rand(n)))
+        b = randn(ComplexF64, n)
+        x = ldiv!(zeros(ComplexF64, n), factorize!(SplitLU(n), A), b)
+        @test norm(A * x - b) / (opnorm(A, Inf) * norm(x)) < 1e-14
+    end
+
+    @testset "refactorization reuses the workspace" begin
+        F = SplitLU(4)
+        A₁, A₂ = randn(ComplexF64, 4, 4), randn(ComplexF64, 4, 4)
+        b = randn(ComplexF64, 4)
+        factorize!(F, A₁)
+        factorize!(F, A₂)
+        @test ldiv!(zeros(ComplexF64, 4), F, b) ≈ A₂ \ b rtol = 1e-12
+    end
+
+    @testset "singular" begin
+        F = SplitLU(2)
+        @test !issuccess(factorize!(F, ComplexF64[1 2; 2 4]))
+        @test issuccess(factorize!(F, ComplexF64[1 2; 3 4]))
+        @test_throws DimensionMismatch factorize!(SplitLU(2), zeros(ComplexF64, 3, 3))
+    end
+
+    @testset "two-pivot factorization equals the one-pivot loop (n = $n)" for n in (20, 21, 24)
+        # also with zero pivot columns (one, or two adjacent) on either pivot of a pair
+        for zero_cols in ((), (5,), (6,), (5, 6), (n,))
+            A = randn(ComplexF64, n, n)
+            A[:, collect(zero_cols)] .= 0
+            F, G = factorize!(SplitLU(n), A), HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+            @test F.ipiv == G.ipiv
+            @test issuccess(F) == issuccess(G) == isempty(zero_cols)
+        end
+    end
+end
+
+@testset "ExtendedLU" begin
+    using HomotopyContinuation: ExtendedLU, factorize!
+    setprecision(BigFloat, 512) do
+        for (E, tol) in ((HomotopyContinuation.ComplexDF64, 1e-28), (HomotopyContinuation.ComplexQD, 1e-58)), n in (1, 3, 8, 17)
+            A = E.(randn(ComplexF64, n, n)) .+ E.(randn(ComplexF64, n, n)) .* 1e-17
+            b = E.(randn(ComplexF64, n))
+            F = factorize!(ExtendedLU{E}(n), A)
+            @test LinearAlgebra.issuccess(F)
+            x = ldiv!(similar(b), F, b)
+            # residual relative to |A| |x| + |b| at the working precision
+            r = Complex{BigFloat}.(A) * Complex{BigFloat}.(x) .- Complex{BigFloat}.(b)
+            s = abs.(Complex{BigFloat}.(A)) * abs.(Complex{BigFloat}.(x)) .+ abs.(Complex{BigFloat}.(b))
+            @test Float64(maximum(abs.(r) ./ s)) < tol
+        end
+    end
+    A = HomotopyContinuation.ComplexDF64[1 2; 2 4]
+    @test !LinearAlgebra.issuccess(factorize!(ExtendedLU{HomotopyContinuation.ComplexDF64}(2), A))
+end
+
+@testset "SplitDDLU" begin
+    using HomotopyContinuation: SplitDDLU, factorize!
+    E = HomotopyContinuation.ComplexDF64
+    setprecision(BigFloat, 256) do
+        for n in (1, 3, 8, 17)
+            A = E.(randn(ComplexF64, n, n)) .+ E.(randn(ComplexF64, n, n)) .* 1e-17
+            b = E.(randn(ComplexF64, n))
+            F = factorize!(SplitDDLU(n), A)
+            @test LinearAlgebra.issuccess(F)
+            x = ldiv!(similar(b), F, b)
+            r = Complex{BigFloat}.(A) * Complex{BigFloat}.(x) .- Complex{BigFloat}.(b)
+            s = abs.(Complex{BigFloat}.(A)) * abs.(Complex{BigFloat}.(x)) .+ abs.(Complex{BigFloat}.(b))
+            @test Float64(maximum(abs.(r) ./ s)) < 1e-28
+            # in-place solve and the same pivots as ExtendedLU
+            @test ldiv!(copy(b), F, copy(b)) == x
+            @test F.ipiv == factorize!(HomotopyContinuation.ExtendedLU{E}(n), A).ipiv
+        end
+    end
+    @test !LinearAlgebra.issuccess(factorize!(SplitDDLU(2), E[1 2; 2 4]))
+end
+
+@testset "LU contract: ldiv_adjoint!, inv_matrix!, condest_1norm" begin
+    using HomotopyContinuation: SplitLU, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    rng = Random.MersenneTwister(42)
+
+    for n in (1, 2, 3, 7, 12, 24)
+        A = randn(rng, ComplexF64, n, n)
+        F = factorize!(SplitLU(n), A)
+        b = randn(rng, ComplexF64, n)
+        @test ldiv_adjoint!(zeros(ComplexF64, n), F, b) ≈ A' \ b rtol = 1e-12
+        # in-place adjoint solve
+        @test ldiv_adjoint!(copy(b), F, copy(b)) ≈ A' \ b rtol = 1e-12
+
+        C = zeros(ComplexF64, n, n)
+        inv_matrix!(C, F, zeros(ComplexF64, n), zeros(ComplexF64, n))
+        @test C ≈ inv(A) rtol = 1e-12
+
+        exact_c1 = opnorm(A, 1) * opnorm(inv(A), 1)
+        est_c1 = condest_1norm(F, A)
+        @test 0.25 * exact_c1 ≤ est_c1 ≤ 1.05 * exact_c1
+    end
+
+    # Ill-conditioned matrix (cond ~ 1e10) and singular matrix
+    U = qr(randn(rng, ComplexF64, 10, 10)).Q |> Matrix
+    V = qr(randn(rng, ComplexF64, 10, 10)).Q |> Matrix
+    A_ill = U * Diagonal(exp10.(range(0, -10, length = 10))) * V'
+    F_ill = factorize!(SplitLU(10), A_ill)
+    exact_ill = opnorm(A_ill, 1) * opnorm(inv(A_ill), 1)
+    est_ill = condest_1norm(F_ill, A_ill)
+    @test 0.2 * exact_ill ≤ est_ill ≤ 1.05 * exact_ill
+
+    F_sing = factorize!(SplitLU(2), ComplexF64[1 2; 2 4])
+    @test condest_1norm(F_sing, ComplexF64[1 2; 2 4]) == Inf
+end
+
+@testset "SchurLU" begin
+    using HomotopyContinuation: SchurLU, SplitLU, make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    rng = Random.MersenneTwister(123)
+
+    # Permuted 3-block (3 rows, 2 local cols) system (n = 9)
+    @var g[1:3] u[1:3] v[1:3]
+    vars = vcat(g, u, v)
+    eqs = Expression[]
+    for i = 1:3
+        append!(eqs, [
+            (g[1] + i * g[2]) * u[i] + g[3] * v[i] + 1,
+            u[i] * v[i] + u[i] + v[i],
+            g[i] * u[i] - g[mod1(i + 1, 3)] * v[i] + g[1] * g[2],
+        ])
+    end
+    rperm = [7, 2, 9, 1, 5, 8, 3, 6, 4]
+    cperm = [4, 1, 7, 5, 2, 8, 6, 3, 9]
+    Fsys = InterpretedSystem(System(eqs[rperm], vars[cperm]))
+
+    withenv("HC_SCHUR" => "1") do
+        lu = make_lu(Fsys, 9)
+        @test lu isa SchurLU && length(lu.groups) == 3
+        x = randn(rng, ComplexF64, 9)
+        J = zeros(ComplexF64, 9, 9)
+        ModelKit.jacobian!(J, Fsys, x)
+        factorize!(lu, J)
+        @test issuccess(lu) && !lu.fallback[]
+
+        b = randn(rng, ComplexF64, 9)
+        @test ldiv!(zeros(ComplexF64, 9), lu, b) ≈ J \ b rtol = 1e-12
+        @test ldiv!(copy(b), lu, copy(b)) ≈ J \ b rtol = 1e-12
+        @test ldiv_adjoint!(zeros(ComplexF64, 9), lu, b) ≈ J' \ b rtol = 1e-12
+        @test ldiv_adjoint!(copy(b), lu, copy(b)) ≈ J' \ b rtol = 1e-12
+
+        C = zeros(ComplexF64, 9, 9)
+        inv_matrix!(C, lu, zeros(ComplexF64, 9), zeros(ComplexF64, 9))
+        @test C ≈ inv(J) rtol = 1e-12
+
+        exact_c1 = opnorm(J, 1) * opnorm(inv(J), 1)
+        @test 0.25 * exact_c1 ≤ condest_1norm(lu, J) ≤ 1.05 * exact_c1
+
+        # Weak local pivot: zero out local columns of block 1 -> triggers dense fallback
+        J_weak = copy(J)
+        rows1 = collect(lu.groups[1][1:3])
+        col1 = lu.groups[1][4]
+        J_weak[rows1, col1] .= 0
+        # Make J_weak nonsingular overall by filling an off-block entry in col1
+        J_weak[lu.groups[2][1], col1] = 1.5 + 0.3im
+        factorize!(lu, J_weak)
+        @test lu.fallback[] && issuccess(lu)
+        @test ldiv!(zeros(ComplexF64, 9), lu, b) ≈ J_weak \ b rtol = 1e-12
+        @test ldiv_adjoint!(zeros(ComplexF64, 9), lu, b) ≈ J_weak' \ b rtol = 1e-12
+
+        # Exactly singular matrix
+        J_sing = copy(J)
+        J_sing[1, :] .= J_sing[2, :]
+        factorize!(lu, J_sing)
+        @test !issuccess(lu)
+        @test condest_1norm(lu, J_sing) == Inf
+    end
+
+    # HC_SCHUR=0 forces dense SplitLU
+    withenv("HC_SCHUR" => "0") do
+        @test make_lu(Fsys, 9) isa SplitLU
+    end
+
+    # Small (4 rows, 3 local cols) × 2 + 2 globals (n = 8) stays SplitLU by cost model
+    @var h[1:2] p1[1:3] p2[1:3]
+    eqs43 = [
+        h[1]*p1[1] + h[2]*p1[2] + p1[3] - 1, p1[1]^2 + p1[2]^2 - 1, p1[2]*p1[3] - 1, p1[1]*p1[3] + h[1],
+        h[1]*p2[1] + h[2]*p2[2] + p2[3] - 1, p2[1]^2 + p2[2]^2 - 1, p2[2]*p2[3] - 1, p2[1]*p2[3] + h[2],
+    ]
+    F43 = InterpretedSystem(System(eqs43, vcat(h, p1, p2)))
+    @test make_lu(F43, 8) isa SplitLU
+end
+
+@testset "Structured LU: BlockSchurLU, BandedLU" begin
+    using HomotopyContinuation: BlockSchurLU, BandedLU, SplitLU,
+                make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    rng = Random.MersenneTwister(31415)
+
+    function check_lu_contract(lu, J, b)
+        n = size(J, 1)
+        factorize!(lu, J)
+        @test issuccess(lu)
+        x = ldiv!(zeros(ComplexF64, n), lu, b)
+        @test x ≈ J \ b rtol = 1e-11
+        @test ldiv!(copy(b), lu, copy(b)) ≈ x rtol = 1e-14
+        xa = ldiv_adjoint!(zeros(ComplexF64, n), lu, b)
+        @test xa ≈ J' \ b rtol = 1e-11
+        @test ldiv_adjoint!(copy(b), lu, copy(b)) ≈ xa rtol = 1e-14
+        C = zeros(ComplexF64, n, n)
+        inv_matrix!(C, lu, zeros(ComplexF64, n), zeros(ComplexF64, n))
+        @test C ≈ inv(J) rtol = 1e-11
+        exact_c1 = opnorm(J, 1) * opnorm(inv(J), 1)
+        @test 0.25 * exact_c1 ≤ condest_1norm(lu, J) ≤ 1.05 * exact_c1
+        # Warm zero-allocation check
+        @test (@allocated factorize!(lu, J)) == 0
+        @test (@allocated ldiv!(x, lu, b)) == 0
+        @test (@allocated ldiv_adjoint!(xa, lu, b)) == 0
+    end
+
+    @testset "BlockSchurLU: (4,3) × 3 + 3 globals and asymmetric + global rows" begin
+        # 3 blocks of (4 rows, 3 local cols) + 3 globals (n = 12, tritangents-shaped)
+        @var g[1:3] q1[1:3] q2[1:3] q3[1:3]
+        vars = vcat(g, q1, q2, q3)
+        eqs = Expression[]
+        for (bi, q) in enumerate((q1, q2, q3))
+            append!(eqs, [
+                (g[1] + bi * g[2]) * q[1] + g[3] * q[2] + q[3]^2 - 1,
+                q[1]^2 + q[2]^2 + q[3] - bi,
+                q[1] * q[2] + q[2] * q[3] - 1,
+                g[bi] * q[1] * q[3] + g[mod1(bi + 1, 3)] * q[2] + g[1] * g[3] + 1,
+            ])
+        end
+        rperm = [11, 2, 7, 1, 9, 4, 12, 5, 8, 3, 10, 6]
+        cperm = [5, 1, 10, 6, 2, 11, 7, 3, 12, 8, 4, 9]
+        sys = System(eqs[rperm], vars[cperm])
+        Fint = InterpretedSystem(sys)
+        withenv("HC_SCHUR" => "1") do
+            lu = make_lu(Fint, 12)
+            @test lu isa BlockSchurLU
+            x = randn(rng, ComplexF64, 12)
+            J = zeros(ComplexF64, 12, 12)
+            ModelKit.jacobian!(J, Fint, x)
+            b = randn(rng, ComplexF64, 12)
+            check_lu_contract(lu, J, b)
+            @test !lu.fallback[]
+
+            # Weak local pivot triggers dense fallback and still solves accurately
+            J_weak = copy(J)
+            blk1 = lu.blocks[1]
+            J_weak[blk1.rows, blk1.lcols[1]] .= 0
+            J_weak[lu.blocks[2].rows[1], blk1.lcols[1]] = 2.0 + 0.5im
+            factorize!(lu, J_weak)
+            @test lu.fallback[] && issuccess(lu)
+            @test ldiv!(zeros(ComplexF64, 12), lu, b) ≈ J_weak \ b rtol = 1e-11
+            @test ldiv_adjoint!(zeros(ComplexF64, 12), lu, b) ≈ J_weak' \ b rtol = 1e-11
+
+            # Singular matrix
+            J_sing = copy(J)
+            J_sing[:, 1] .= 0
+            factorize!(lu, J_sing)
+            @test !issuccess(lu)
+            @test condest_1norm(lu, J_sing) == Inf
+        end
+        withenv("HC_SCHUR" => "0") do
+            @test make_lu(Fint, 12) isa SplitLU
+        end
+
+        # Asymmetric blocks (4, 3) + (4, 3) + (3, 2) + (3, 3) + 1 global-only row + 4 globals (n = 15)
+        @var h[1:4] u1[1:3] u2[1:3] u3[1:2] u4[1:3]
+        vars2 = vcat(h, u1, u2, u3, u4)
+        eqs2 = [
+            h[1]*u1[1] + h[2]*u1[2] + u1[3]^2 - 1, u1[1]^2 + u1[2]^2 + h[3] - 1, u1[2]*u1[3] + h[4] - 1, u1[1]*u1[3] + h[1] + h[2],
+            h[2]*u2[1] + h[3]*u2[2] + u2[3]^2 - 1, u2[1]^2 + u2[2]^2 + h[4] - 1, u2[2]*u2[3] + h[1] - 1, u2[1]*u2[3] + h[2] - h[3],
+            h[3]*u3[1] + h[4]*u3[2] - 1, u3[1]^2 + u3[2]^2 + h[1] - 2, u3[1]*u3[2] + h[2] + h[4],
+            h[1]*u4[1] + h[4]*u4[2] + u4[3] - 1, u4[1]^2 + u4[2]^2 + h[2]*u4[3] - 3, u4[1]*u4[3] + u4[2]*h[3] - 1,
+            h[1]^2 + h[2]*h[3] + h[4]^2 - 1, # global-only row
+        ]
+        F2 = InterpretedSystem(System(eqs2, vars2))
+        lu2 = make_lu(F2, 15)
+        @test lu2 isa BlockSchurLU
+        @test !isempty(lu2.global_rows)
+        J2 = zeros(ComplexF64, 15, 15)
+        ModelKit.jacobian!(J2, F2, randn(rng, ComplexF64, 15))
+        check_lu_contract(lu2, J2, randn(rng, ComplexF64, 15))
+    end
+
+    @testset "BandedLU: pure tridiagonal and permuted pentadiagonal" begin
+        # 1) Pure tridiagonal (n = 24, kl = 1, ku = 1)
+        n = 24
+        @var x[1:n]
+        eqs_tri = Expression[
+            i == 1 ? (x[1]^2 + 2*x[2] - 1) :
+            i == n ? (2*x[n-1] + x[n]^2 - 1) :
+                     (x[i-1] + x[i]^2 + x[i+1] - 1)
+            for i = 1:n
+        ]
+        Ftri = InterpretedSystem(System(eqs_tri, x))
+        lu_tri = make_lu(Ftri, n)
+        @test lu_tri isa BandedLU
+        @test lu_tri.kl == 1 && lu_tri.ku == 1
+        J = zeros(ComplexF64, n, n)
+        ModelKit.jacobian!(J, Ftri, randn(rng, ComplexF64, n))
+        check_lu_contract(lu_tri, J, randn(rng, ComplexF64, n))
+        # Exact singular matrix (zero column)
+        Js = copy(J); Js[:, 7] .= 0
+        factorize!(lu_tri, Js)
+        @test !issuccess(lu_tri)
+        @test condest_1norm(lu_tri, Js) == Inf
+
+        # 2) Permuted pentadiagonal (n = 24, exercises RCM reordering)
+        eqs_p = Expression[
+            sum(x[j] * (j == i ? x[j] : 1) for j = max(1, i - 2):min(n, i + 2)) - 1
+            for i = 1:n
+        ]
+        rp = Random.randperm(rng, n)
+        cp = Random.randperm(rng, n)
+        Fp = InterpretedSystem(System(eqs_p[rp], x[cp]))
+        lu_p = make_lu(Fp, n)
+        @test lu_p isa BandedLU
+        Jp = zeros(ComplexF64, n, n)
+        ModelKit.jacobian!(Jp, Fp, randn(rng, ComplexF64, n))
+        check_lu_contract(lu_p, Jp, randn(rng, ComplexF64, n))
+    end
+end
+
+@testset "ComplexVec8 and BatchLU{8}" begin
+    using HomotopyContinuation: BatchSplitLU, BatchSchurLU, batch_factorize!, batch_ldiv!, extract_lane!
+    using HomotopyContinuation.ModelKit: ComplexVec8
+    rng = Random.MersenneTwister(99)
+
+    @testset "ComplexVec8 arithmetic" begin
+        za = [randn(rng, ComplexF64) for _ = 1:8]
+        zb = [randn(rng, ComplexF64) for _ = 1:8]
+        zc = [randn(rng, ComplexF64) for _ = 1:8]
+        zd = [randn(rng, ComplexF64) for _ = 1:8]
+        va = ComplexVec8(ntuple(w -> real(za[w]), 8), ntuple(w -> imag(za[w]), 8))
+        vb = ComplexVec8(ntuple(w -> real(zb[w]), 8), ntuple(w -> imag(zb[w]), 8))
+        vc = ComplexVec8(ntuple(w -> real(zc[w]), 8), ntuple(w -> imag(zc[w]), 8))
+        vd = ComplexVec8(ntuple(w -> real(zd[w]), 8), ntuple(w -> imag(zd[w]), 8))
+        for (v, ref) in (
+            (ModelKit.op_add(va, vb), za .+ zb),
+            (ModelKit.op_sub(va, vb), za .- zb),
+            (ModelKit.op_mul(va, vb), za .* zb),
+            (ModelKit.op_muladd(va, vb, vc), za .* zb .+ zc),
+            (ModelKit.op_mulsub(va, vb, vc), za .* zb .- zc),
+            (ModelKit.op_submul(va, vb, vc), zc .- za .* zb),
+            (ModelKit.op_mulmuladd(va, vb, vc, vd), za .* zb .+ zc .* zd),
+            (ModelKit.op_mulmulsub(va, vb, vc, vd), za .* zb .- zc .* zd),
+            (ModelKit.op_inv(va), inv.(za)),
+            (ModelKit.op_pow_int(va, 5), za .^ 5),
+            (ModelKit.op_exp(va), exp.(za)),
+            (ModelKit.op_sin(va), sin.(za)),
+        )
+            for w = 1:8
+                @test ComplexF64(v.r[w], v.i[w]) ≈ ref[w] rtol = 1e-13
+            end
         end
     end
 
-    @testset "Inf-norm estimator / cond" begin
-        d_r = rand() * exp10.(range(-6, stop = 6, length = 6))
-        D_R = diagm(d_r)
-        d_l = rand() * exp10.(range(6, stop = -6, length = 6))
-        D_L = diagm(d_l)
-
-        A = randn(6, 6)
-
-        B = A * inv(D_R)
-        WB = HC.MatrixWorkspace(B)
-        @test 0.1 ≤ opnorm(inv(B), Inf) / HC.inverse_inf_norm_est(WB) ≤ 10
-        @test 0.1 ≤
-              opnorm(inv(B * D_R), Inf) / HC.inverse_inf_norm_est(WB, nothing, d_r) ≤
-              10
-        @test 0.1 ≤ opnorm(inv(D_R * B), Inf) / HC.inverse_inf_norm_est(WB, d_r) ≤ 10
-
-        @test 0.1 ≤ cond(B, Inf) / cond(WB) ≤ 10
-        @test 0.1 ≤ cond(B * D_R, Inf) / cond(WB, nothing, d_r) ≤ 10
-        @test 0.1 ≤ cond(D_R * B, Inf) / cond(WB, d_r, nothing) ≤ 10
-
-
-        C = inv(D_L) * A
-        WC = HC.MatrixWorkspace(C)
-        @test 0.1 ≤ opnorm(inv(C), Inf) / HC.inverse_inf_norm_est(WC) ≤ 10
-        @test 0.1 ≤ opnorm(inv(D_L * C), Inf) / HC.inverse_inf_norm_est(WC, d_l) ≤ 10
-        @test 0.1 ≤
-              opnorm(inv(C * D_L), Inf) / HC.inverse_inf_norm_est(WC, nothing, d_l) ≤
-              10
-        @test 0.1 ≤ cond(C, Inf) / cond(WC) ≤ 10
-        @test 0.1 ≤ cond(C * D_L, Inf) / cond(WC, nothing, d_l) ≤ 10
-        @test 0.1 ≤ cond(D_L * C, Inf) / cond(WC, d_l, nothing) ≤ 10
-
-
-        D = inv(D_L) * A * inv(D_R)
-        WD = HC.MatrixWorkspace(D)
-        @test 0.1 ≤ opnorm(inv(D), Inf) / HC.inverse_inf_norm_est(WD) ≤ 10
-        @test 0.1 ≤
-              opnorm(inv(D_L * D * D_R), Inf) / HC.inverse_inf_norm_est(WD, d_l, d_r) ≤
-              10
-        @test HC.inverse_inf_norm_est(WD, d_r, d_l) >
-              100 * HC.inverse_inf_norm_est(WD, d_l, d_r)
-        @test 0.1 ≤ cond(D, Inf) / cond(WD) ≤ 10
-        @test 0.1 ≤ cond(D_L * D * D_R, Inf) / cond(WD, d_l, d_r) ≤ 10
+    @testset "BatchSplitLU{8} (n = $n)" for n in (1, 5, 6, 8, 12, 15)
+        As = [randn(rng, ComplexF64, n, n) for _ = 1:8]
+        bs = [randn(rng, ComplexF64, n) for _ = 1:8]
+        # Make lane 4 singular to test per-lane singularity isolation
+        n > 1 && (As[4][:, 1] .= 0)
+        A8 = [ComplexVec8(ntuple(w -> real(As[w][i, j]), 8), ntuple(w -> imag(As[w][i, j]), 8))
+              for i = 1:n, j = 1:n]
+        b8 = [ComplexVec8(ntuple(w -> real(bs[w][i]), 8), ntuple(w -> imag(bs[w][i]), 8))
+              for i = 1:n]
+        x8 = similar(b8)
+        F8 = BatchSplitLU{8}(n)
+        batch_factorize!(F8, A8)
+        @test all(w -> F8.nonsingular[w] == (n == 1 || w != 4), 1:8)
+        batch_ldiv!(x8, F8, b8)
+        lu_sc = HomotopyContinuation.SplitLU(n)
+        x_sc = zeros(ComplexF64, n)
+        for w = 1:8
+            (n > 1 && w == 4) && continue
+            xw = [ComplexF64(x8[i].r[w], x8[i].i[w]) for i = 1:n]
+            @test xw ≈ As[w] \ bs[w] rtol = 1e-12
+            extract_lane!(lu_sc, F8, w)
+            @test issuccess(lu_sc)
+            ldiv!(x_sc, lu_sc, bs[w])
+            @test x_sc ≈ xw rtol = 1e-13
+        end
     end
 
-    @testset "Jacobian" begin
-        A = randn(ComplexF64, 6, 6)
-        b = randn(ComplexF64, 6)
-        x̂ = similar(b)
-        x = similar(b)
-        JM = HC.Jacobian(zeros(ComplexF64, 6, 6))
-        @test JM isa HC.Jacobian
-        HC.matrix(JM) .= A
-        HC.updated!(JM)
-        ldiv!(x̂, JM, b)
-        ldiv!(x, HC.workspace(JM), b)
-        @test x == x̂
+    @testset "BatchSchurLU{8} and SchurLU lane extraction with dense fallback" begin
+        @var x[1:3] y[1:3] z[1:3] p
+        vars = vcat(x, y, z)
+        eqs = Expression[]
+        for i = 1:3
+            push!(eqs, y[i] + 2z[i] + x[i]^2 + p * sum(x) - i)
+            push!(eqs, 3y[i] - z[i] + x[i] * x[mod1(i + 1, 3)] + p)
+            push!(eqs, y[i] + z[i] + x[i]^2 - 2x[mod1(i + 2, 3)] - 1)
+        end
+        Fsys = InterpretedSystem(System(eqs, vars, [p]))
+        layout = HomotopyContinuation.schur_layout(Fsys)
+        @test layout !== nothing
+        n = 9
+        xs = [randn(rng, ComplexF64, n) for _ = 1:8]
+        ps = [randn(rng, ComplexF64, 1) for _ = 1:8]
+        x8 = [ComplexVec8(ntuple(w -> real(xs[w][i]), 8), ntuple(w -> imag(xs[w][i]), 8)) for i = 1:n]
+        p8 = [ComplexVec8(ntuple(w -> real(ps[w][1]), 8), ntuple(w -> imag(ps[w][1]), 8))]
+        u8 = similar(x8); U8 = Matrix{ComplexVec8}(undef, n, n)
+        ModelKit.evaluate_and_jacobian!(u8, U8, Fsys, x8, p8)
+        # Force lane 3 local block 1 to trigger dense fallback while keeping matrix nonsingular
+        a0, b0, c0, h, k = layout[1][1]
+        rawU = reinterpret(reshape, Float64, U8)
+        rawU[3, a0, h] = 0.0; rawU[11, a0, h] = 0.0
+        rawU[3, b0, h] = 0.0; rawU[11, b0, h] = 0.0
+        rawU[3, c0, h] = 0.0; rawU[11, c0, h] = 0.0
+        # Give column h weight in another row so lane 3's full matrix is still nonsingular
+        other_row = layout[1][2][1]
+        rawU[3, other_row, h] = 1.7
+        F8 = BatchSchurLU{8}(layout)
+        batch_factorize!(F8, U8)
+        @test F8.fallback[3] && !F8.fallback[1]
+        @test all(F8.nonsingular)
+        dx8 = similar(u8)
+        batch_ldiv!(dx8, F8, u8)
+        sc_lu = HomotopyContinuation.SchurLU(layout)
+        dx_sc = zeros(ComplexF64, n)
+        for w = 1:8
+            Uw = [ComplexF64(U8[i, j].r[w], U8[i, j].i[w]) for i = 1:n, j = 1:n]
+            uw = [ComplexF64(u8[i].r[w], u8[i].i[w]) for i = 1:n]
+            dxw = [ComplexF64(dx8[i].r[w], dx8[i].i[w]) for i = 1:n]
+            @test dxw ≈ Uw \ uw rtol = 1e-12
+            extract_lane!(sc_lu, F8, w)
+            ldiv!(dx_sc, sc_lu, uw)
+            @test dx_sc ≈ dxw rtol = 1e-13
+        end
+    end
+end
+
+@testset "Wave 0F: overflow/underflow-safe complex pivots (1e±200)" begin
+    using HomotopyContinuation: SplitLU, SplitDDLU, ExtendedLU, BatchSplitLU,
+                factorize!, ldiv_adjoint!, batch_factorize!, batch_ldiv!, extract_lane!
+    using HomotopyContinuation.ModelKit: ComplexVec8
+    rng = Random.MersenneTwister(20260)
+
+    @testset "SplitLU extreme scales (n = $n, s = $s)" for n in (1, 2, 3, 4, 6, 12), s in (1e-200, 1e200)
+        A0 = randn(rng, ComplexF64, n, n)
+        # Ensure row swap is needed in column 1 when n > 1
+        if n > 1
+            A0[1, 1] = 1e-3 * A0[n, 1]
+        end
+        x_true = randn(rng, ComplexF64, n)
+        A = s .* A0
+        b = A * x_true
+        F = SplitLU(n)
+        factorize!(F, A)
+        @test issuccess(F)
+        x = ldiv!(zeros(ComplexF64, n), F, b)
+        @test norm(x - x_true) / norm(x_true) < 1e-13
+        # Unscaled RHS (solution has magnitude 1/s = 1e±200)
+        b_unit = A0 * x_true
+        x_scaled = ldiv!(zeros(ComplexF64, n), F, b_unit)
+        @test norm(x_scaled .- (x_true ./ s)) / norm(x_true ./ s) < 1e-13
+        # Adjoint solve at extreme scale
+        ba = A' * x_true
+        xa = ldiv_adjoint!(zeros(ComplexF64, n), F, ba)
+        @test norm(xa - x_true) / norm(x_true) < 1e-13
+        # Zero allocations on warm factorize!/ldiv!
+        @test (@allocated factorize!(F, A)) == 0
+        @test (@allocated ldiv!(x, F, b)) == 0
+        @test (@allocated ldiv_adjoint!(xa, F, ba)) == 0
+    end
+
+    @testset "SplitLU singular/non-finite still rejected" begin
+        for n in (1, 2, 4, 8)
+            F = SplitLU(n)
+            @test !issuccess(factorize!(F, zeros(ComplexF64, n, n)))
+            Ainf = randn(rng, ComplexF64, n, n)
+            Ainf[1, 1] = ComplexF64(Inf, 0.0)
+            @test !issuccess(factorize!(F, Ainf))
+            Anan = randn(rng, ComplexF64, n, n)
+            Anan[1, 1] = ComplexF64(NaN, 0.0)
+            @test !issuccess(factorize!(F, Anan))
+        end
+    end
+
+    @testset "SplitDDLU and ExtendedLU extreme scales (1e±200)" begin
+        setprecision(BigFloat, 512) do
+            for (label, LU_ctor, E, tol) in (
+                ("SplitDDLU", SplitDDLU, HomotopyContinuation.ComplexDF64, 1e-28),
+                ("ExtendedLU{DD}", ExtendedLU{HomotopyContinuation.ComplexDF64}, HomotopyContinuation.ComplexDF64, 1e-28),
+                ("ExtendedLU{QD}", ExtendedLU{HomotopyContinuation.ComplexQD}, HomotopyContinuation.ComplexQD, 1e-58),
+            )
+                for n in (1, 3, 8), s in (1e-200, 1e200)
+                    A0 = E.(randn(rng, ComplexF64, n, n)) .+ E.(randn(rng, ComplexF64, n, n)) .* 1e-17
+                    if n > 1
+                        A0[1, 1] = A0[n, 1] * E(1e-3)
+                    end
+                    sE = E(s)
+                    A = sE .* A0
+                    x_true = E.(randn(rng, ComplexF64, n))
+                    b = A * x_true
+                    F = LU_ctor(n)
+                    factorize!(F, A)
+                    @test LinearAlgebra.issuccess(F)
+                    x = ldiv!(similar(b), F, b)
+                    err = maximum(abs.(Complex{BigFloat}.(x) .- Complex{BigFloat}.(x_true))) /
+                          maximum(abs.(Complex{BigFloat}.(x_true)))
+                    @test Float64(err) < tol
+                    # Unscaled RHS (solution ~ 1/s)
+                    b_unit = A0 * x_true
+                    x_unit = ldiv!(similar(b_unit), F, b_unit)
+                    x_ref = Complex{BigFloat}.(x_true) ./ BigFloat(s)
+                    err_u = maximum(abs.(Complex{BigFloat}.(x_unit) .- x_ref)) / maximum(abs.(x_ref))
+                    @test Float64(err_u) < tol
+                    # Zero allocations on warm calls
+                    @test (@allocated factorize!(F, A)) == 0
+                    @test (@allocated ldiv!(x, F, b)) == 0
+                end
+            end
+        end
+    end
+
+    @testset "BatchSplitLU{8} mixed extreme scales (1, 1e-200, 1e+200, singular)" begin
+        scales = (1.0, 1.0, 1e-200, 1e-200, 1e200, 1e200, 1e-250, 0.0)
+        for n in (1, 4, 8, 12)
+            A0s = [randn(rng, ComplexF64, n, n) for _ = 1:8]
+            for w = 1:8
+                n > 1 && (A0s[w][1, 1] = 1e-3 * A0s[w][n, 1])
+            end
+            xs_true = [randn(rng, ComplexF64, n) for _ = 1:8]
+            As = [scales[w] .* A0s[w] for w = 1:8]
+            bs = [scales[w] == 0.0 ? randn(rng, ComplexF64, n) : As[w] * xs_true[w] for w = 1:8]
+            A8 = [ComplexVec8(ntuple(w -> real(As[w][i, j]), 8), ntuple(w -> imag(As[w][i, j]), 8))
+                  for i = 1:n, j = 1:n]
+            b8 = [ComplexVec8(ntuple(w -> real(bs[w][i]), 8), ntuple(w -> imag(bs[w][i]), 8))
+                  for i = 1:n]
+            x8 = similar(b8)
+            F8 = BatchSplitLU{8}(n)
+            batch_factorize!(F8, A8)
+            @test all(w -> F8.nonsingular[w] == (w != 8), 1:8)
+            batch_ldiv!(x8, F8, b8)
+            @test (@allocated batch_factorize!(F8, A8)) == 0
+            @test (@allocated batch_ldiv!(x8, F8, b8)) == 0
+            lu_sc = SplitLU(n)
+            x_sc = zeros(ComplexF64, n)
+            for w = 1:7
+                xw = [ComplexF64(x8[i].r[w], x8[i].i[w]) for i = 1:n]
+                @test norm(xw - xs_true[w]) / norm(xs_true[w]) < 1e-12
+                extract_lane!(lu_sc, F8, w)
+                @test issuccess(lu_sc)
+                ldiv!(x_sc, lu_sc, bs[w])
+                @test norm(x_sc - xs_true[w]) / norm(xs_true[w]) < 1e-12
+            end
+        end
+    end
+end
+
+@testset "WP-OD1: SplitQR, SplitDDQR, ExtendedQR{ComplexQD} & BatchQR{8}" begin
+    rng = MersenneTwister(0x0d1001)
+    SplitQR = HomotopyContinuation.SplitQR
+    SplitDDQR = HomotopyContinuation.SplitDDQR
+    ExtendedQR = HomotopyContinuation.ExtendedQR
+    SolverDDLA = HomotopyContinuation.SolverDDLA
+    SolverExtLA = HomotopyContinuation.SolverExtLA
+    SolverLU = HomotopyContinuation.SolverLU
+    BatchQR = HomotopyContinuation.BatchQR
+    orth_residual = HomotopyContinuation.orth_residual
+    ComplexQD = HomotopyContinuation.ComplexQD
+
+    @testset "SplitQR accuracy, adjoint duality, orth_res & zero allocs" begin
+        for (m, n) in ((1, 1), (3, 1), (5, 3), (10, 3), (15, 9), (16, 12), (24, 15))
+            A = randn(rng, ComplexF64, m, n)
+            x_true = randn(rng, ComplexF64, n)
+            b_cons = A * x_true
+            b_gen = randn(rng, ComplexF64, m)
+            ξ = randn(rng, ComplexF64, n)
+
+            for eq in (false, true)
+                F = SplitQR(m, n; equilibrate = eq)
+                factorize!(F, A)
+                @test issuccess(F)
+                x = zeros(ComplexF64, n)
+                ldiv!(x, F, b_cons)
+                @test norm(x - x_true) / norm(x_true) < 1e-13
+                @test orth_residual(F) < 1e-12 * max(1.0, norm(x_true))
+
+                # Least-squares & exact orthogonal residual identity
+                ldiv!(x, F, b_gen)
+                Dr = Diagonal(F.row_scale)
+                Aeq = Dr * A
+                beq = Dr * b_gen
+                x_ref = Aeq \ beq
+                @test norm(x - x_ref) / max(1.0, norm(x_ref)) < 1e-12
+                r_perp = beq - Aeq * x_ref
+                # orth_res = ‖Q₂ᴴ D_r b‖_∞; verify ≤ ‖r_perp‖₂ and bounded below by ‖r_perp‖₂ / √(m-n)
+                if m > n
+                    rp_norm = norm(r_perp)
+                    @test orth_residual(F) <= rp_norm * (1.0 + 1e-12)
+                    @test orth_residual(F) >= rp_norm / sqrt(m - n) * (1.0 - 1e-12)
+                else
+                    @test orth_residual(F) == 0.0
+                end
+
+                # Exact adjoint duality ⟨A⁺ b, ξ⟩ == ⟨b, (A⁺)ᴴ ξ⟩
+                y = zeros(ComplexF64, m)
+                HomotopyContinuation.ldiv_adjoint!(y, F, ξ)
+                lhs = dot(x, ξ)
+                rhs = dot(b_gen, y)
+                @test abs(lhs - rhs) / max(1.0, abs(lhs), abs(rhs)) < 1e-12
+
+                # Zero steady-state allocations
+                @test (@allocated factorize!(F, A)) == 0
+                @test (@allocated ldiv!(x, F, b_gen)) == 0
+                @test (@allocated HomotopyContinuation.ldiv_adjoint!(y, F, ξ)) == 0
+            end
+
+            # SolverLU(SplitQR) & rectangular condest_1norm
+            S = SolverLU(SplitQR(m, n))
+            factorize!(S, A)
+            @test issuccess(S)
+            x = zeros(ComplexF64, n)
+            ldiv!(x, S, b_cons)
+            @test norm(x - x_true) / norm(x_true) < 1e-13
+            κ_est = HomotopyContinuation.condest_1norm(S, A)
+            @test isfinite(κ_est) && κ_est >= 1.0
+        end
+    end
+
+    @testset "SplitQR extreme row/col scales (1e-200 .. 1e+200) & rank deficiency" begin
+        m, n = 10, 4
+        A0 = randn(rng, ComplexF64, m, n)
+        x_true = randn(rng, ComplexF64, n)
+        # Extreme row scaling spanning 1e-200 to 1e+200 + one exact zero row
+        rscales = ComplexF64[1e-200, 1e-100, 1e-30, 1.0, 1e30, 1e100, 1e200, 1e-150, 1e150, 0.0]
+        A = Diagonal(rscales) * A0
+        b = A * x_true
+        F = SplitQR(m, n; equilibrate = true)
+        factorize!(F, A)
+        @test issuccess(F)
+        x = zeros(ComplexF64, n)
+        ldiv!(x, F, b)
+        @test norm(x - x_true) / norm(x_true) < 1e-12
+
+        # Uniform 1e-200 and 1e+200 scaling without equilibration (tests safe reflector path)
+        for s in (1e-200, 1e200)
+            F_neq = SplitQR(m, n; equilibrate = false)
+            factorize!(F_neq, s .* A0)
+            @test issuccess(F_neq)
+            ldiv!(x, F_neq, s .* (A0 * x_true))
+            @test norm(x - x_true) / norm(x_true) < 1e-12
+        end
+
+        # Rank-deficient column (duplicate column)
+        A_rank = copy(A0)
+        A_rank[:, 3] .= 0.0
+        F_bad = SplitQR(m, n)
+        factorize!(F_bad, A_rank)
+        @test !issuccess(F_bad)
+    end
+
+    @testset "SplitDDQR, ExtendedQR{ComplexQD} & SolverDDLA / SolverExtLA" begin
+        for (m, n) in ((5, 3), (12, 6))
+            A_f64 = randn(rng, ComplexF64, m, n)
+            x_f64 = randn(rng, ComplexF64, n)
+            # Perturb rows by 2^±40 to stress DD/QD row equilibration
+            rsh = [ldexp(1.0, 40 * (isodd(i) ? 1 : -1)) for i = 1:m]
+            A_dd = ComplexDF64.(Diagonal(rsh) * A_f64)
+            x_dd_true = ComplexDF64.(x_f64)
+            b_dd = A_dd * x_dd_true
+
+            F_dd = SolverDDLA(SplitDDQR(m, n))
+            factorize!(F_dd, A_dd)
+            @test issuccess(F_dd)
+            x_dd = zeros(ComplexDF64, n)
+            ldiv!(x_dd, F_dd, b_dd)
+            @test Float64(norm(x_dd - x_dd_true) / norm(x_dd_true)) < 1e-28
+            @test orth_residual(F_dd) < 1e-27
+
+            # Off-variety residual detection in DD (O(1) relative perturbation on row `end`)
+            b_off = copy(b_dd); b_off[end] += ComplexDF64(rsh[end])
+            ldiv!(x_dd, F_dd, b_off)
+            @test orth_residual(F_dd) > 1e-4
+
+            # Quad-double ExtendedQR{ComplexQD}
+            A_qd = ComplexQD.(Diagonal(rsh) * A_f64)
+            x_qd_true = ComplexQD.(x_f64)
+            b_qd = A_qd * x_qd_true
+            F_qd = SolverExtLA(ExtendedQR{ComplexQD}(m, n))
+            factorize!(F_qd, A_qd)
+            @test issuccess(F_qd)
+            x_qd = zeros(ComplexQD, n)
+            ldiv!(x_qd, F_qd, b_qd)
+            @test Float64(norm(x_qd - x_qd_true) / norm(x_qd_true)) < 1e-58
+            @test orth_residual(F_qd) < 1e-55
+        end
+    end
+
+    @testset "BatchQR{8} lane parity, extreme scales, extract_lane! & zero allocs" begin
+        scales = (1.0, 1.0, 1e-200, 1e-200, 1e200, 1e200, 1e-250, 0.0)
+        for (m, n) in ((3, 1), (6, 4), (15, 9))
+            As = [scales[w] .* randn(rng, ComplexF64, m, n) for w = 1:8]
+            xs_true = [randn(rng, ComplexF64, n) for _ = 1:8]
+            bs = [scales[w] == 0.0 ? randn(rng, ComplexF64, m) : As[w] * xs_true[w] for w = 1:8]
+            A8 = [ComplexVec8(ntuple(w -> real(As[w][i, j]), 8), ntuple(w -> imag(As[w][i, j]), 8))
+                  for i = 1:m, j = 1:n]
+            b8 = [ComplexVec8(ntuple(w -> real(bs[w][i]), 8), ntuple(w -> imag(bs[w][i]), 8))
+                  for i = 1:m]
+            x8 = fill(zero(ComplexVec8), n)
+            F8 = BatchQR{8}(m, n)
+            batch_factorize!(F8, A8)
+            @test all(w -> F8.nonsingular[w] == (w != 8), 1:8)
+            batch_ldiv!(x8, F8, b8)
+            @test (@allocated batch_factorize!(F8, A8)) == 0
+            @test (@allocated batch_ldiv!(x8, F8, b8)) == 0
+            qr_sc = SplitQR(m, n)
+            x_sc = zeros(ComplexF64, n)
+            for w = 1:7
+                xw = [ComplexF64(x8[i].r[w], x8[i].i[w]) for i = 1:n]
+                @test norm(xw - xs_true[w]) / norm(xs_true[w]) < 1e-12
+                @test F8.orth_res[w] < 1e-11 * max(1.0, norm(xs_true[w]))
+                extract_lane!(qr_sc, F8, w)
+                @test issuccess(qr_sc)
+                ldiv!(x_sc, qr_sc, bs[w])
+                @test norm(x_sc - xs_true[w]) / norm(xs_true[w]) < 1e-12
+            end
+        end
     end
 end

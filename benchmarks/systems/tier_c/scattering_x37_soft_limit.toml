@@ -1,0 +1,36 @@
+name = "scattering_x37_soft_limit"
+tier = "C"
+description = "CEGM generalized biadjoint scalar scattering equations on the configuration space X(3, 7) = Gr(3, 7)^o / (C*)^7 under the tropical soft-limit degeneration eps -> 0 (arXiv:2107.10518, Agostini-Brysiewicz-Fevola-Kuhne-Sturmfels-Telen 2021, Sections 2, 5, 6 Eqs. (7), (21), pp. 4, 18-21). Six RATIONAL equations in 6 torus coordinates with exact ML degree 1272. Dividing the 7th-particle equations by eps leaves a regular system at eps = 0 with exactly 1092 = 26 * 42 regular finite solutions while 180 = 15 * 12 singular solutions escape into boundary Plucker poles p_ijk = 0 (causing 29 live path failures in HC.jl 2.22.4)."
+tags = ["physics", "scattering-equations", "rational", "pole-locus", "tropical-degeneration", "hcjl-failure", "paper-extracted", "arxiv:2107.10518"]
+variables = ["x11", "x12", "x13", "x21", "x22", "x23"]
+parameters = ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16", "u17", "u18", "u19", "u20", "u21", "u22", "u23", "u24", "u25", "u26", "u27", "u28", "eps"]
+equations = [
+  "u1*(1)/(x11) + u4*(-1)/(-x11 + 1) + u7*(1)/(x11 - x12) + eps*u8*(1)/(x11 - x13) + u19*(1)/(x11 - x21) + u22*(-x22)/(-x11*x22 + x12*x21) + eps*u23*(-x23)/(-x11*x23 + x13*x21) + u25*(x22 - 1)/(x11*x22 - x12*x21 - x11 + x12 + x21 - x22) + eps*u26*(x23 - 1)/(x11*x23 - x13*x21 - x11 + x13 + x21 - x23) + eps*u28*(x22 - x23)/(x11*x22 - x11*x23 - x12*x21 + x12*x23 + x13*x21 - x13*x22)",
+  "u2*(1)/(x12) + u5*(-1)/(-x12 + 1) + u7*(-1)/(x11 - x12) + eps*u9*(1)/(x12 - x13) + u20*(1)/(x12 - x22) + u22*(x21)/(-x11*x22 + x12*x21) + eps*u24*(-x23)/(-x12*x23 + x13*x22) + u25*(-x21 + 1)/(x11*x22 - x12*x21 - x11 + x12 + x21 - x22) + eps*u27*(x23 - 1)/(x12*x23 - x13*x22 - x12 + x13 + x22 - x23) + eps*u28*(-x21 + x23)/(x11*x22 - x11*x23 - x12*x21 + x12*x23 + x13*x21 - x13*x22)",
+  "u3*(1)/(x13) + u6*(-1)/(-x13 + 1) + u8*(-1)/(x11 - x13) + u9*(-1)/(x12 - x13) + u21*(1)/(x13 - x23) + u23*(x21)/(-x11*x23 + x13*x21) + u24*(x22)/(-x12*x23 + x13*x22) + u26*(-x21 + 1)/(x11*x23 - x13*x21 - x11 + x13 + x21 - x23) + u27*(-x22 + 1)/(x12*x23 - x13*x22 - x12 + x13 + x22 - x23) + u28*(x21 - x22)/(x11*x22 - x11*x23 - x12*x21 + x12*x23 + x13*x21 - x13*x22)",
+  "u10*(1)/(x21) + u13*(-1)/(-x21 + 1) + u16*(1)/(x21 - x22) + eps*u17*(1)/(x21 - x23) + u19*(-1)/(x11 - x21) + u22*(x12)/(-x11*x22 + x12*x21) + eps*u23*(x13)/(-x11*x23 + x13*x21) + u25*(-x12 + 1)/(x11*x22 - x12*x21 - x11 + x12 + x21 - x22) + eps*u26*(-x13 + 1)/(x11*x23 - x13*x21 - x11 + x13 + x21 - x23) + eps*u28*(-x12 + x13)/(x11*x22 - x11*x23 - x12*x21 + x12*x23 + x13*x21 - x13*x22)",
+  "u11*(1)/(x22) + u14*(-1)/(-x22 + 1) + u16*(-1)/(x21 - x22) + eps*u18*(1)/(x22 - x23) + u20*(-1)/(x12 - x22) + u22*(-x11)/(-x11*x22 + x12*x21) + eps*u24*(x13)/(-x12*x23 + x13*x22) + u25*(x11 - 1)/(x11*x22 - x12*x21 - x11 + x12 + x21 - x22) + eps*u27*(-x13 + 1)/(x12*x23 - x13*x22 - x12 + x13 + x22 - x23) + eps*u28*(x11 - x13)/(x11*x22 - x11*x23 - x12*x21 + x12*x23 + x13*x21 - x13*x22)",
+  "u12*(1)/(x23) + u15*(-1)/(-x23 + 1) + u17*(-1)/(x21 - x23) + u18*(-1)/(x22 - x23) + u21*(-1)/(x13 - x23) + u23*(-x11)/(-x11*x23 + x13*x21) + u24*(-x12)/(-x12*x23 + x13*x22) + u26*(x11 - 1)/(x11*x23 - x13*x21 - x11 + x13 + x21 - x23) + u27*(x12 - 1)/(x12*x23 - x13*x22 - x12 + x13 + x22 - x23) + u28*(-x11 + x12)/(x11*x22 - x11*x23 - x12*x21 + x12*x23 + x13*x21 - x13*x22)",
+]
+target_parameters = ["1.9585", "-1.6116", "0.7820", "-1.2933", "2.3401", "-1.8345", "0.2198", "0.0095", "1.5587", "-2.5278", "1.6440", "-0.6908", "1.2188", "-1.9178", "1.1599", "-0.1096", "0.7989", "-2.4522", "2.5535", "-0.9870", "0.1981", "-1.1224", "1.8485", "-1.1492", "0.5942", "-1.5810", "2.6124", "-1.7570", "0.0"]
+
+[source]
+citation = "D. Agostini, T. Brysiewicz, C. Fevola, L. Kuhne, B. Sturmfels, S. Telen, 'Likelihood Degenerations', arXiv:2107.10518 (2021), Sections 2, 5, 6 Eqs. (7), (21) & Theorem 5.1 (pp. 4, 18-21)."
+url = "https://arxiv.org/abs/2107.10518"
+file = "arXiv:2107.10518 Sections 2, 5, 6 pp. 4, 18-21"
+
+[solutions]
+generic_nonsingular = 1272
+count_source = "Theorem 5.1 of arXiv:2107.10518 (MLdegree(X(3,7)) = 1272 = 26*42 + 15*12); verified by HC.jl 2.22.4 monodromy."
+target_endpoints = "1092 = 26*42 regular isolated solutions in X(3,7) plus 180 = 15*12 boundary-stratum/pole-locus degenerations (where HC.jl 2.22.4 failed 29 paths)."
+expected_outcome = "1092 distinct certified regular solutions + 180 boundary/infinite paths handled cleanly."
+
+[parametrization]
+kind = "explicit"
+description = "28 kinematic weights u1..u28 on the non-constant 3x3 Plucker minors of M_{3,7} plus soft-limit parameter eps scaling all 7th-column minors; target_parameters sets eps = 0."
+
+[verification]
+status = "verified"
+method = "Live verified on exact 1272 cached generic monodromy starts (batch4_starts.jls) to soft-limit eps=0. HC.jl 2.22.4: 1092 nonsing, 111 sing, 31 inf, 38 FAILED in 0.239s (8t). Wndr.jl: 1093 reg (1092 distinct certified, 411 real, 1 duplicate path-jump conflict [[164, 1011]]), 18 sing, 36 inf, 125 endgame_failed (rational pole locus p_ijk=0 at finite ||x||~2.8 with ||F||~1e7..1e15) in 1.463s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

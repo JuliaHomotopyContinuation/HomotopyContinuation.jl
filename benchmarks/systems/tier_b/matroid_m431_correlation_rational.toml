@@ -1,0 +1,31 @@
+name = "matroid_m431_correlation_rational"
+tier = "B"
+description = "Genuine rational log-likelihood critical equations for the correlation constant bc/(ad) of the non-HPP rank-4 sparse paving matroid M_431 on 8 elements (failing pair (7,8)), with 4 multilinear and 5 coordinate pole hypersurfaces."
+tags = ["rational", "matroids", "rayleigh_polynomials", "likelihood_equations", "batch15"]
+variables = ["x1", "x2", "x3", "x4", "x5"]
+parameters = ["u1", "u2", "u3", "u4", "u5"]
+equations = [
+  "(x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3 + x4*x5 + x4 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3*x5 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) + (x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3*x5 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) - (x2 + x3 + x4 + x5 + 1)/(x1*x2 + x1*x3 + x1*x4 + x1*x5 + x1 + x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5) - (x2*x3*x5 + x2*x3 + x2*x4*x5 + x2*x4 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5)/(x1*x2*x3*x5 + x1*x2*x3 + x1*x2*x4*x5 + x1*x2*x4 + x1*x3*x4*x5 + x1*x3*x4 + x1*x3*x5 + x1*x4*x5 + x2*x3*x4*x5 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x3*x4*x5) - u1/x1",
+  "(x1*x3 + x1*x4 + x1*x5 + x1 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3*x5 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) + (x1*x3 + x1*x4 + x1*x5 + x1 + x3*x4 + x3 + x4*x5 + x4 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3*x5 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) - (x1 + x3 + x4 + x5 + 1)/(x1*x2 + x1*x3 + x1*x4 + x1*x5 + x1 + x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5) - (x1*x3*x5 + x1*x3 + x1*x4*x5 + x1*x4 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5)/(x1*x2*x3*x5 + x1*x2*x3 + x1*x2*x4*x5 + x1*x2*x4 + x1*x3*x4*x5 + x1*x3*x4 + x1*x3*x5 + x1*x4*x5 + x2*x3*x4*x5 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x3*x4*x5) - u2/x2",
+  "(x1*x2 + x1*x4 + x1 + x2*x4 + x2*x5 + x2 + x4*x5 + x4 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3*x5 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) + (x1*x2 + x1*x4 + x1*x5 + x1 + x2*x4 + x2 + x4*x5 + x4 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3*x5 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) - (x1 + x2 + x4 + x5 + 1)/(x1*x2 + x1*x3 + x1*x4 + x1*x5 + x1 + x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5) - (x1*x2*x5 + x1*x2 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x4*x5 + x2*x4 + x2*x5 + x4*x5)/(x1*x2*x3*x5 + x1*x2*x3 + x1*x2*x4*x5 + x1*x2*x4 + x1*x3*x4*x5 + x1*x3*x4 + x1*x3*x5 + x1*x4*x5 + x2*x3*x4*x5 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x3*x4*x5) - u3/x3",
+  "(x1*x2 + x1*x3 + x1*x5 + x1 + x2*x3 + x2*x5 + x2 + x3*x5 + x3 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3*x5 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) + (x1*x2 + x1*x3 + x1*x5 + x1 + x2*x3 + x2*x5 + x2 + x3*x5 + x3 + x5)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3*x5 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) - (x1 + x2 + x3 + x5 + 1)/(x1*x2 + x1*x3 + x1*x4 + x1*x5 + x1 + x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5) - (x1*x2*x5 + x1*x2 + x1*x3*x5 + x1*x3 + x1*x5 + x2*x3*x5 + x2*x3 + x2*x5 + x3*x5)/(x1*x2*x3*x5 + x1*x2*x3 + x1*x2*x4*x5 + x1*x2*x4 + x1*x3*x4*x5 + x1*x3*x4 + x1*x3*x5 + x1*x4*x5 + x2*x3*x4*x5 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x3*x4*x5) - u4/x4",
+  "(x1*x2 + x1*x4 + x1 + x2*x3 + x2*x4 + x2 + x3*x4 + x3 + x4)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3*x5 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) + (x1*x2 + x1*x3 + x1*x4 + x1 + x2*x4 + x2 + x3*x4 + x3 + x4)/(x1*x2*x3 + x1*x2*x4 + x1*x2*x5 + x1*x2 + x1*x3*x4 + x1*x3*x5 + x1*x3 + x1*x4*x5 + x1*x4 + x1*x5 + x2*x3*x4 + x2*x3 + x2*x4*x5 + x2*x4 + x2*x5 + x3*x4*x5 + x3*x4 + x3*x5 + x4*x5) - (x1 + x2 + x3 + x4 + 1)/(x1*x2 + x1*x3 + x1*x4 + x1*x5 + x1 + x2*x3 + x2*x4 + x2*x5 + x2 + x3*x4 + x3*x5 + x3 + x4*x5 + x4 + x5) - (x1*x2*x3 + x1*x2*x4 + x1*x3*x4 + x1*x3 + x1*x4 + x2*x3*x4 + x2*x3 + x2*x4 + x3*x4)/(x1*x2*x3*x5 + x1*x2*x3 + x1*x2*x4*x5 + x1*x2*x4 + x1*x3*x4*x5 + x1*x3*x4 + x1*x3*x5 + x1*x4*x5 + x2*x3*x4*x5 + x2*x3*x4 + x2*x3*x5 + x2*x4*x5 + x3*x4*x5) - u5/x5",
+]
+example_parameters = ["0.317", "0.542", "0.289", "0.713", "0.461"]
+
+[source]
+citation = "Mario Kummer and Busra Sert, Matroids on Eight Elements with the Half-plane Property and Related Concepts, arXiv:2111.09610 (2021), Sec. 5 Table 2, Ex. 5.5, and Remark 5.9."
+url = "https://arxiv.org/abs/2111.09610"
+
+[solutions]
+generic_nonsingular = 1140
+count_source = "Exact 1,140 verified identically across two independent HC.jl monodromy runs (max_loops_no_progress=40)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=1140) in HC.jl 2.22.4 (warm t=0.0238s, reg=1140, real=90, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0132s, reg=1140, cert=1140/1140, real=90, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.92e-12). Genuine rational 5x5 correlation-constant critical system for non-HPP matroid M_431 (1,140 exact roots): Wndr.jl is 1.82x faster than HC.jl (0.013s vs 0.024s), certifying all 1,140/1,140 roots (90 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

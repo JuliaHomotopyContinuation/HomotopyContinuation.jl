@@ -1,0 +1,37 @@
+name = "four_tangent_spheres_corank2_mult4"
+tier = "C"
+description = "Lines simultaneously tangent to 4 spheres centered at regular tetrahedron vertices in Plucker coordinates (m, d) = (x0..x2, x3..x5) (Bliss & Verschelde 2017, Sec. 4.2 Eqs. (40)-(41), fixing the paper's coordinate swap between Eq. (40) and Eq. (41)). Parametrized by squared radii (R1..R4) so the symmetric singular configuration is exact integers [2, 2, 2, 2]. All 24 generic complex paths collapse 4-to-1 into 6 isolated corank-2 (rank 4/6), multiplicity-4 real singular solutions (+-e_1, +-e_2, +-e_3 with m=0) with orthogonal square-root Puiseux branching; required Gfan + Singular + Gauss-Newton series."
+tags = [
+  "enumerative-geometry", "plucker-coordinates", "corank-2", "multiplicity-4",
+  "complete-collapse", "singular", "parameter-homotopy", "paper-extracted",
+  "arxiv:1612.05313",
+]
+variables = ["x0", "x1", "x2", "x3", "x4", "x5"]
+parameters = ["R1", "R2", "R3", "R4"]
+equations = [
+  "(x0 - (x5 - x4))^2 + (x1 - (x3 - x5))^2 + (x2 - (x4 - x3))^2 - R1",
+  "(x0 - (-x5 + x4))^2 + (x1 - (-x3 - x5))^2 + (x2 - (x4 + x3))^2 - R2",
+  "(x0 - (x5 + x4))^2 + (x1 - (-x3 + x5))^2 + (x2 - (-x4 - x3))^2 - R3",
+  "(x0 - (-x5 - x4))^2 + (x1 - (x3 + x5))^2 + (x2 - (-x4 + x3))^2 - R4",
+  "x0*x3 + x1*x4 + x2*x5",
+  "x3^2 + x4^2 + x5^2 - 1",
+]
+target_parameters = ["2", "2", "2", "2"]
+
+[source]
+citation = "Bliss, Verschelde (2017), The Method of Gauss-Newton to Compute Power Series Solutions of Polynomial Homotopies, arXiv:1612.05313, Sec. 4.2 Eqs. (40)-(41)"
+url = "https://arxiv.org/abs/1612.05313"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact generic count 24 (12 common tangent lines x 2 orientations); verified by HC.jl polyhedral homotopy."
+target_endpoints = "All 24 paths collapse 4-to-1 into 6 isolated real corank-2 (rank 4/6), multiplicity-4 singular points (0 regular, 0 at infinity)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=0, cert=0, real_cert=0, sing=24, inf=0, fail=0) and Wndr.jl b875215 (0.024s, 10.46x HC: reg=0, cert=0/0 [dist=0, real=0], sing=24 [clusters=6, iso=6, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact complete 4-to-1 collapse: Wndr.jl resolves all 24 paths into 6/6 consistent isolated corank-2 (rank 4/6) mult-4 clusters [4 => 6] (iso=6/6, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

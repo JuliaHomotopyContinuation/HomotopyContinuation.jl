@@ -1,0 +1,32 @@
+name = "caprasse_mult4"
+tier = "C"
+description = "Classic 4-variable Caprasse benchmark (Leykin-Verschelde-Zhao arXiv:math/0408419; Akoglu-Hauenstein-Szanto arXiv:1408.2721 Section 4.2, p. 16), embedded in a constant-shift family g_i(x) - p_i = 0. Generic shifts yield 56 isolated regular solutions (exact BKK mixed volume); at target_parameters = 0, exactly 24 paths end at regular solutions and 32 paths collide in groups of 4 into 8 isolated multiplicity-4 singular roots, each with Jacobian corank 2."
+tags = ["endgame", "singular-endpoint", "deflation", "high-multiplicity", "bertini", "phcpack", "paper-extracted", "arxiv:1408.2721"]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["p1", "p2", "p3", "p4"]
+equations = [
+  "x1^3*x3 - 4*x1^2*x2*x4 - 4*x1*x2^2*x3 - 2*x2^3*x4 - 4*x1^2 - 4*x1*x3 + 10*x2^2 + 10*x2*x4 - 2 - p1",
+  "x1*x3^3 - 4*x1*x3*x4^2 - 4*x2*x3^2*x4 - 2*x2*x4^3 - 4*x1*x3 + 10*x2*x4 - 4*x3^2 + 10*x4^2 - 2 - p2",
+  "2*x1*x2*x4 + x2^2*x3 - 2*x1 - x3 - p3",
+  "x1*x4^2 + 2*x2*x3*x4 - x1 - 2*x3 - p4",
+]
+target_parameters = ["0.0", "0.0", "0.0", "0.0"]
+
+[source]
+citation = "T. Akoglu, J. D. Hauenstein, A. Szanto, 'Certifying solutions to overdetermined and singular polynomial systems over Q', arXiv:1408.2721 (2014), Section 4.2 (p. 16); A. Leykin, J. Verschelde, A. Zhao, arXiv:math/0408419 (2004)."
+url = "https://arxiv.org/abs/1408.2721"
+file = "arXiv:1408.2721 Section 4.2 p. 16 (Caprasse)"
+
+[solutions]
+generic_nonsingular = 56
+count_source = "Exact BKK mixed volume 56 = 24 regular + 8 * 4 singular roots counted with multiplicities (arXiv:1408.2721 Section 4.2)."
+target_endpoints = "24 isolated regular roots + 8 isolated singular roots of multiplicity 4 each (corank 2 Jacobian at every mult-4 root)."
+expected_outcome = "24 certified distinct regular roots + 8 consistent singular clusters of multiplicity 4 each."
+
+[parametrization]
+kind = "explicit"
+description = "Constant-shift family g_i(x) - p_i = 0; generic p has 56 nonsingular roots, colliding into 24 regular + 8 mult-4 roots at p = 0."
+
+[verification]
+status = "verified"
+method = "Transcribed verbatim from arXiv:1408.2721 Section 4.2. Live HC.jl 2.22.4 (generic polyhedral: 56/56 nonsing; p0->0 in 1.30s: 24 nonsing + 8 singular [mults 4x8], 18 real, 0 failed). Live Wndr.jl (p0->0, 56 paths, 0.462s): 24/24 certified distinct regular (18 real) + 32 singular in 8 consistent clusters of exact multiplicity 4 each (windings [2]), 0 failed."

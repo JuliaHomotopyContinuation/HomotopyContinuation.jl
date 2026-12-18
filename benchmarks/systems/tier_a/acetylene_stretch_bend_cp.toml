@@ -1,0 +1,36 @@
+name = "acetylene_stretch_bend_cp"
+tier = "A"
+description = "7-DOF stretch-bend effective vibrational Hamiltonian critical points for acetylene (C2H2) with all 7 coupled anharmonic resonances at phase lock (0,0,0,pi) and conserved polyad numbers (P, R, L), using experimental spectroscopic constants from Table 5.1. Genuine rational form via D_j = (1/(2*u_j)) dH/du_j removes coordinate-zero strata cleanly; exact generic torus count is 1,696 (106 Z_2^4 sign orbits; 160 real roots at (30, 6, 0.5))."
+tags = [
+  "chemical_physics", "molecular_spectroscopy", "hamiltonian", "symmetry", "rational",
+  "medium",
+]
+variables = ["u1", "u2", "u3", "u4", "u5", "u6", "u7"]
+parameters = ["P", "R", "L"]
+equations = [
+  "(1/2)*(7003.074*u1 - 22.398*u2^2*u1 - 309.588*u3^2*u1 - 14.972*(u6*u4 + u7*u5)*u3 - 12.98*(u4^2 + u5^2)*u1 - 10.09*(u6^2 + u7^2)*u1 + 3.1895*u4*u5*u2 + 3.1895*u6*u7*u2 - 99.032*u1^3)/u1 + (-1/2)*(6835.288*u3 - 11.764*u2^2*u3 - 309.588*u3*u1^2 - 14.972*(u6*u4 + u7*u5)*u1 + 4.1745*(u6*u5 + u7*u4)*u2 - 10.617*(u4^2 + u5^2)*u3 - 8.676*(u6^2 + u7^2)*u3 - 109.932*u3^3)/u3",
+  "(1/2)*(7003.074*u1 - 22.398*u2^2*u1 - 309.588*u3^2*u1 - 14.972*(u6*u4 + u7*u5)*u3 - 12.98*(u4^2 + u5^2)*u1 - 10.09*(u6^2 + u7^2)*u1 + 3.1895*u4*u5*u2 + 3.1895*u6*u7*u2 - 99.032*u1^3)/u1 + (-1/2)*(4026.85*u2 - 22.398*u2*u1^2 - 11.764*u2*u3^2 + 4.1745*(u6*u5 + u7*u4)*u3 - 12.841*(u4^2 + u5^2)*u2 - 1.829*(u6^2 + u7^2)*u2 + 3.1895*u4*u5*u1 + 3.1895*u6*u7*u1 - 31.208*u2^3)/u2 - 2*((1/2)*(621.692*u4 - 12.98*u4*u1^2 - 12.841*u4*u2^2 - 10.617*u4*u3^2 + 0.4181*(u4^2 - u5^2)*u4 + 3.595*(u4^2 + u5^2)*u4 + 3.3015*(u6^2 - u7^2)*u4 - 1.1555*(u6^2 + u7^2)*u4 + 3.1895*u5*u2*u1 - 14.972*u6*u3*u1 - 9.4995*u6*u7*u5 + 4.1745*u7*u2*u3)/u4 + (1/2)*(621.692*u5 - 12.98*u5*u1^2 - 12.841*u5*u2^2 - 10.617*u5*u3^2 - 0.4181*(u4^2 - u5^2)*u5 + 3.595*(u4^2 + u5^2)*u5 - 3.3015*(u6^2 - u7^2)*u5 - 1.1555*(u6^2 + u7^2)*u5 + 3.1895*u4*u2*u1 + 4.1745*u6*u2*u3 - 9.4995*u6*u7*u4 - 14.972*u7*u3*u1)/u5)",
+  "(1/2)*(621.692*u4 - 12.98*u4*u1^2 - 12.841*u4*u2^2 - 10.617*u4*u3^2 + 0.4181*(u4^2 - u5^2)*u4 + 3.595*(u4^2 + u5^2)*u4 + 3.3015*(u6^2 - u7^2)*u4 - 1.1555*(u6^2 + u7^2)*u4 + 3.1895*u5*u2*u1 - 14.972*u6*u3*u1 - 9.4995*u6*u7*u5 + 4.1745*u7*u2*u3)/u4 + (1/2)*(621.692*u5 - 12.98*u5*u1^2 - 12.841*u5*u2^2 - 10.617*u5*u3^2 - 0.4181*(u4^2 - u5^2)*u5 + 3.595*(u4^2 + u5^2)*u5 - 3.3015*(u6^2 - u7^2)*u5 - 1.1555*(u6^2 + u7^2)*u5 + 3.1895*u4*u2*u1 + 4.1745*u6*u2*u3 - 9.4995*u6*u7*u4 - 14.972*u7*u3*u1)/u5 - ((1/2)*(746.773*u6 - 10.09*u6*u1^2 - 1.829*u6*u2^2 - 8.676*u6*u3^2 + 3.3015*(u4^2 - u5^2)*u6 - 1.1555*(u4^2 + u5^2)*u6 + 3.676*(u6^2 - u7^2)*u6 - 2.492*(u6^2 + u7^2)*u6 - 14.972*u4*u3*u1 + 4.1745*u5*u2*u3 + 3.1895*u7*u2*u1 - 9.4995*u7*u4*u5)/u6 + (1/2)*(746.773*u7 - 10.09*u7*u1^2 - 1.829*u7*u2^2 - 8.676*u7*u3^2 - 3.3015*(u4^2 - u5^2)*u7 - 1.1555*(u4^2 + u5^2)*u7 - 3.676*(u6^2 - u7^2)*u7 - 2.492*(u6^2 + u7^2)*u7 + 4.1745*u4*u2*u3 - 14.972*u5*u3*u1 + 3.1895*u6*u2*u1 - 9.4995*u6*u4*u5)/u7)",
+  "(1/2)*(621.692*u4 - 12.98*u4*u1^2 - 12.841*u4*u2^2 - 10.617*u4*u3^2 + 0.4181*(u4^2 - u5^2)*u4 + 3.595*(u4^2 + u5^2)*u4 + 3.3015*(u6^2 - u7^2)*u4 - 1.1555*(u6^2 + u7^2)*u4 + 3.1895*u5*u2*u1 - 14.972*u6*u3*u1 - 9.4995*u6*u7*u5 + 4.1745*u7*u2*u3)/u4 + (-1/2)*(621.692*u5 - 12.98*u5*u1^2 - 12.841*u5*u2^2 - 10.617*u5*u3^2 - 0.4181*(u4^2 - u5^2)*u5 + 3.595*(u4^2 + u5^2)*u5 - 3.3015*(u6^2 - u7^2)*u5 - 1.1555*(u6^2 + u7^2)*u5 + 3.1895*u4*u2*u1 + 4.1745*u6*u2*u3 - 9.4995*u6*u7*u4 - 14.972*u7*u3*u1)/u5 - ((1/2)*(746.773*u6 - 10.09*u6*u1^2 - 1.829*u6*u2^2 - 8.676*u6*u3^2 + 3.3015*(u4^2 - u5^2)*u6 - 1.1555*(u4^2 + u5^2)*u6 + 3.676*(u6^2 - u7^2)*u6 - 2.492*(u6^2 + u7^2)*u6 - 14.972*u4*u3*u1 + 4.1745*u5*u2*u3 + 3.1895*u7*u2*u1 - 9.4995*u7*u4*u5)/u6 + (-1/2)*(746.773*u7 - 10.09*u7*u1^2 - 1.829*u7*u2^2 - 8.676*u7*u3^2 - 3.3015*(u4^2 - u5^2)*u7 - 1.1555*(u4^2 + u5^2)*u7 - 3.676*(u6^2 - u7^2)*u7 - 2.492*(u6^2 + u7^2)*u7 + 4.1745*u4*u2*u3 - 14.972*u5*u3*u1 + 3.1895*u6*u2*u1 - 9.4995*u6*u4*u5)/u7)",
+  "-P + 0.5*(u4^2 + u5^2 + u6^2 + u7^2) + 5*u1^2 + 3*u2^2 + 5*u3^2",
+  "-R + u1^2 + u2^2 + u3^2",
+  "-2*L + u4^2 - u5^2 + u6^2 - u7^2",
+]
+example_parameters = ["30.0", "6.0", "0.5"]
+
+[source]
+citation = "Z. Ding, Generalized Critical Points Analysis of Acetylene Vibrational Dynamics, arXiv:nlin/0408038 (2004), Ch. V Sec. 5.1 & 5.3 Eqs. (5.4)-(5.36), Table 5.1"
+url = "https://arxiv.org/abs/nlin/0408038"
+
+[solutions]
+generic_nonsingular = 1696
+count_source = "Exact generic complex torus count 1,696 (= 106 * 16 Z_2^4 orbits) verified by cleared-denominator polyhedral solve (MV = 3,264) and tracking to real polyads"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=1696, 8 threads) in HC.jl 2.22.4 (0.018s: reg=1696, cert=1696, real_cert=160, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.012s, 0.69x HC: reg=1696, cert=1696/1696 [dist=1696, real=160], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7x7 C2H2 stretch-bend molecular spectroscopy Hamiltonian (Z_2^4 symmetry): Wndr.jl is 1.50x faster than HC.jl (0.012s vs 0.018s), certifying all 1,696/1,696 roots (160 real = 10 physical vibrational families * 16 signs, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

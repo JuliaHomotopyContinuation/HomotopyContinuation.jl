@@ -1,0 +1,222 @@
+[central_curve]
+paper = "1605.04203"
+section = "Section 5.2, equation (7), t=4"
+variables = ["u0","v0","u1","v1","x1","x2","x3","x4","x5","x6","x7","s1","s2","s3","s4","s5","s6","s7"]
+# Separate the six components at infinity before comparing an affine solve.
+profile = [[1,1],[1,1],[1,1],[1,10],[2,1],[3,1]]
+at_infinity = [[1,1],[2,1],[2,1],[2,1],[2,1],[3,1]]
+equations = [
+    "x1*s1-x2*s2", "x1*s1-x3*s3", "x1*s1-x4*s4",
+    "x1*s1-x5*s5", "x1*s1-x6*s6", "x1*s1-x7*s7",
+    "4-u0-x1", "16-v0-x2", "u1-x3", "v1-x4",
+    "2*(u0+v0)-v1-x5", "4*u0-u1-x6", "4*v0-u1-x7",
+    "s1-2*s5-4*s6", "s2-2*s5-4*s7-1", "s3-s6-s7", "s4-s5",
+]
+
+[concurrent_lines]
+paper = "1605.04203"
+section = "Example 7"
+variables = ["x","y"]
+equations = ["((x-1)^2+y^2)*((x-1)^2-y^2)"]
+profile = [[1,1],[1,1],[1,1],[1,1]]
+
+[perturbed_lines]
+paper = "1605.04203"
+section = "Example 7, last sentence"
+variables = ["x","y"]
+equations = ["((x-1)^2+y^2)*((x-1)^2-y^2)+y^6"]
+profile = [[1,6]]
+
+[cusp_sextic]
+paper = "1605.04203"
+section = "Example 5"
+variables = ["x","y"]
+equations = ["x^6-x^3+y^2"]
+profile = [[1,6]]
+
+[pierced_spheres]
+paper = "2409.09622"
+section = "Example 1, product of the three polynomials"
+variables = ["x","y","z"]
+equations = ["(x^2+y^2+z^2-1)*(x^2+y^2+z^2-4)*(100*x^2+100*y^2+z^2-9)"]
+profile = [[2,2],[2,2],[2,2]]
+
+[elliptope]
+paper = "2409.09622"
+section = "Example 13, equation (12) times the six facet equations"
+variables = ["x","y","z"]
+equations = ["(1-x^2)*(1-y^2)*(1-z^2)*(2*x*y*z-x^2-y^2-z^2+1)"]
+profile = [[2,1],[2,1],[2,1],[2,1],[2,1],[2,1],[2,3]]
+
+[quadratic_discriminant]
+paper = "2601.04383"
+section = "Example 1.1, equation (1.2)"
+variables = ["a","b","z"]
+equations = ["z^2+a*z+b", "2*z+a"]
+profile = [[1,2]]
+
+[discriminant_fiber]
+paper = "2601.04383"
+section = "Example 2.4"
+variables = ["a","z"]
+equations = ["z^2+a*z+1", "2*z+a"]
+profile = [[0,1],[0,1]]
+
+[toric_surface]
+paper = "1201.3401"
+section = "Section 2.1, equation (2)"
+variables = ["x0","x1","x2","x3"]
+equations = ["x0^2*x1*x2^4*x3^3-1","x0*x1*x2*x3-1"]
+profile = [[2,8]]
+
+[cone]
+paper = "2412.17952"
+section = "Example 2.5"
+variables = ["x","y","z"]
+equations = ["x^2+y^2-z^2"]
+profile = [[2,2]]
+
+[whitney_umbrella]
+paper = "2412.17952"
+section = "Example 5.1"
+variables = ["x","y","z"]
+equations = ["x^2-z*y^2"]
+profile = [[2,3]]
+
+[nodal_cubic]
+paper = "2412.17952"
+section = "Table 1, row 1"
+variables = ["x","y"]
+equations = ["x^2+(y-1)*y^2"]
+profile = [[1,3]]
+
+[local_quintic]
+paper = "2412.17952"
+section = "Table 1, row 2"
+variables = ["x","y","z"]
+equations = ["(3*x+y+2*z)^2*x^3+(x-1)*(y+z)^3"]
+profile = [[2,5]]
+
+[cubic_singularity]
+paper = "2412.17952"
+section = "Table 1, row 3"
+variables = ["x","y","z"]
+equations = ["x*y-z^3"]
+profile = [[2,3]]
+
+[isotropic_cone]
+paper = "2412.17952"
+section = "Table 1, row 4"
+variables = ["x","y","z"]
+equations = ["x^2+y^2+z^2"]
+profile = [[2,2]]
+
+[quadric_threefold]
+paper = "2412.17952"
+section = "Table 1, row 5"
+variables = ["x","y","z","w"]
+equations = ["x^2+y^2+z^2+w^2"]
+profile = [[3,2]]
+
+[brieskorn]
+paper = "2412.17952"
+section = "Table 1, row 6"
+variables = ["z1","z2","z3","z4","z5"]
+equations = ["z1^2+z2^2+z3^2+z4^3+z5^59"]
+profile = [[4,59]]
+
+[real_line]
+paper = "1105.6266"
+section = "Example 7, complex components"
+variables = ["x","y","z"]
+equations = ["(x+z)^2+y^2"]
+profile = [[2,1],[2,1]]
+
+[circle_line]
+paper = "1010.3129"
+section = "Example 4.1"
+variables = ["x","y"]
+equations = ["(x^2+y^2-5)*(x-2*y-3)"]
+profile = [[1,1],[1,2]]
+
+[three_slopes]
+paper = "1010.3129"
+section = "Example 4.2"
+variables = ["x","y"]
+equations = ["(y-x)*(y-2*x)*(y-3*x)"]
+profile = [[1,1],[1,1],[1,1]]
+
+[alrashed_ex53]
+paper = "1010.3129"
+section = "Example 5.3"
+variables = ["x","y","z"]
+equations = ["(x^3+z)*(x^2-y)", "(x^3+y)*(x^2-z)", "(x^3+z)*(x^3+y)*(z^2-y)"]
+nonreduced = true
+profile = [[0,1],[1,1],[1,1],[1,1],[1,1],[1,3]]
+
+[alrashed_ex54]
+paper = "1010.3129"
+section = "Example 5.4"
+variables = ["x","y","z"]
+equations = ["x*(y^2-x^3)*(x-1)", "x*(3*x+y)*(y^2-x^3)*(y-2)", "x*(y^2-x^3)*(x^2-y)"]
+profile = [[2,1],[2,3]]
+
+[double_circle]
+paper = "2601.04383"
+section = "Example 3.5"
+variables = ["x","y"]
+equations = ["(x^2+y^2-1)^2"]
+nonreduced = true
+profile = [[1,2]]
+
+[embedded_axes]
+paper = "0801.3105"
+section = "Example 2.8"
+variables = ["x","y","z"]
+equations = ["x^2", "x*y*z"]
+embedded = true
+profile = [[2,1]]
+
+[hyperbola]
+paper = "1008.3596"
+section = "Example 5.2"
+variables = ["x","y"]
+equations = ["x*y-1"]
+profile = [[1,2]]
+
+[crossing_lines]
+paper = "1912.07507"
+section = "Example 2.5"
+variables = ["x","y"]
+equations = ["x^2-y^2"]
+profile = [[1,1],[1,1]]
+
+[smoothed_crossing]
+paper = "1912.07507"
+section = "Example 2.5, Figure 4, left"
+variables = ["x","y"]
+equations = ["x^2-y^2-0.001"]
+profile = [[1,2]]
+
+[two_cusps]
+paper = "1912.07507"
+section = "Example 3.1"
+variables = ["x","y"]
+equations = ["y^2-(x-x^2)^3"]
+profile = [[1,6]]
+
+# Two additional examples from primary sources outside the local collection.
+[folium]
+paper = "1608.00540"
+section = "Examples 1 and 5"
+variables = ["x","y"]
+equations = ["x^3+y^3-3*x*y"]
+profile = [[1,3]]
+
+[macaulay_pair]
+paper = "2103.05738"
+section = "Example 2"
+variables = ["x","y"]
+equations = ["x-y+x^2", "x-y+y^2"]
+nonreduced = true
+profile = [[0,1],[0,1]]

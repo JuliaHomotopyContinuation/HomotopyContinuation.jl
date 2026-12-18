@@ -1,0 +1,62 @@
+name = "hetero_quad_stiefel_k3_n4"
+tier = "B"
+description = "Lagrange multiplier critical-point system for minimizing sum_{i=1}^3 Z_i^T A_i Z_i over the Stiefel manifold V_{3,4} = {Z in C^{4x3} : Z^T Z = I_3} with three symmetric 4x4 matrices A_1, A_2, A_3 (Friedman-Hosten 2025, Sec. 4 & Table 1). Eighteen quadratic equations in 18 variables with O(1)^3 = (Z/2)^3 sign symmetry and exact algebraic degree 960 (= 2^3 * 120 over the flag variety pFl(1,2,3;4))."
+tags = [
+  "optimization", "stiefel-manifold", "flag-variety", "quadratic",
+  "symmetry", "parameter-homotopy", "paper-extracted", "arxiv:2505.15969",
+]
+variables = [
+  "z11", "z21", "z31", "z41", "z12", "z22", "z32", "z42",
+  "z13", "z23", "z33", "z43", "q11", "q12", "q13", "q22",
+  "q23", "q33",
+]
+parameters = [
+  "a1_1", "a1_2", "a1_3", "a1_4", "a1_5", "a1_6", "a1_7", "a1_8",
+  "a1_9", "a1_10", "a2_1", "a2_2", "a2_3", "a2_4", "a2_5", "a2_6",
+  "a2_7", "a2_8", "a2_9", "a2_10", "a3_1", "a3_2", "a3_3", "a3_4",
+  "a3_5", "a3_6", "a3_7", "a3_8", "a3_9", "a3_10",
+]
+equations = [
+  "-z13*q13 - z12*q12 + z41*a1_4 + z31*a1_3 + z21*a1_2 + z11*a1_1 - z11*q11",
+  "-z23*q13 - z22*q12 + z41*a1_7 + z31*a1_6 + z21*a1_5 - z21*q11 + z11*a1_2",
+  "-z33*q13 - z32*q12 + z41*a1_9 + z31*a1_8 - z31*q11 + z21*a1_6 + z11*a1_3",
+  "-z43*q13 - z42*q12 + z41*a1_10 - z41*q11 + z31*a1_9 + z21*a1_7 + z11*a1_4",
+  "-z13*q23 + z42*a2_4 + z32*a2_3 + z22*a2_2 + z12*a2_1 - z12*q22 - z11*q12",
+  "-z23*q23 + z42*a2_7 + z32*a2_6 + z22*a2_5 - z22*q22 + z12*a2_2 - z21*q12",
+  "-z33*q23 + z42*a2_9 + z32*a2_8 - z32*q22 + z22*a2_6 + z12*a2_3 - z31*q12",
+  "-z43*q23 + z42*a2_10 - z42*q22 + z32*a2_9 + z22*a2_7 + z12*a2_4 - z41*q12",
+  "z43*a3_4 + z33*a3_3 + z23*a3_2 + z13*a3_1 - z13*q33 - z12*q23 - z11*q13",
+  "z43*a3_7 + z33*a3_6 + z23*a3_5 - z23*q33 + z13*a3_2 - z22*q23 - z21*q13",
+  "z43*a3_9 + z33*a3_8 - z33*q33 + z23*a3_6 + z13*a3_3 - z32*q23 - z31*q13",
+  "z43*a3_10 - z43*q33 + z33*a3_9 + z23*a3_7 + z13*a3_4 - z42*q23 - z41*q13",
+  "z41^2 + z31^2 + z21^2 + z11^2 - 1",
+  "z41*z42 + z31*z32 + z21*z22 + z11*z12",
+  "z42^2 + z32^2 + z22^2 + z12^2 - 1",
+  "z41*z43 + z31*z33 + z21*z23 + z11*z13",
+  "z42*z43 + z32*z33 + z22*z23 + z12*z13",
+  "z43^2 + z33^2 + z23^2 + z13^2 - 1",
+]
+example_parameters = [
+  "-0.043", "-0.267", "-0.781", "-0.074", "0.392", "-1.045",
+  "-0.235", "-2.44", "-1.57", "0.419", "0.406", "-0.425",
+  "-0.299", "-0.152", "-0.974", "-1.517", "0.693", "-0.398",
+  "0.972", "0.007", "2.328", "-0.42", "1.027", "-0.344",
+  "-0.422", "-1.678", "2.005", "-0.204", "-0.496", "-0.247",
+]
+
+[source]
+citation = "H. Friedman, S. Hosten, 'Grassmann and Flag Varieties in Linear Algebra, Optimization, and Statistics: An Algebraic Perspective', arXiv:2505.15969 (2025), Sec. 4 & Table 1."
+url = "https://arxiv.org/abs/2505.15969"
+
+[solutions]
+generic_nonsingular = 960
+count_source = "Friedman-Hosten 2025 Table 1: exact degree 960 for k = 3, n = 4."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on exact 960 cached generic monodromy starts (batch5_starts.jls). HC.jl 2.22.4: 960/960 certified nonsingular (256 real), 0 fail in 0.137s track + 0.081s cert (8t). Wndr.jl: 960/960 certified distinct (256 real, max||F||=1.15e-14), 0 fail in 0.046s total (3.0x faster tracking, 4.7x faster total, 8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

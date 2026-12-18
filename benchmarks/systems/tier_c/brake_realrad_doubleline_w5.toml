@@ -1,0 +1,33 @@
+name = "brake_realrad_doubleline_w5"
+tier = "C"
+description = "Real-radical decomposition benchmark (Sec. 8.2): at [0,0,0], 5 paths form a single winding-5 fractional Puiseux cluster (x~t^(1/5), y,z~t^(2/5)) colliding into the corank-3 triple-junction origin where a non-reduced double real line meets two complex-conjugate lines."
+tags = [
+  "winding_number", "puiseux", "non_reduced", "corank_3",
+  "positive_dimensional",
+]
+variables = ["x", "y", "z"]
+parameters = ["e1", "e2", "e3"]
+equations = [
+  "x*y*z + e1",
+  "z*(x^2 + y^2 + z^2 + y) + e2",
+  "y*(y + z) + e3",
+]
+target_parameters = ["0", "0", "0"]
+
+[source]
+citation = "D. A. Brake, J. D. Hauenstein, A. C. Liddell Jr., Decomposing the real radical of a polynomial ideal, arXiv:1602.00700 (2016), Sec. 8.2 (p. 11)."
+url = "https://arxiv.org/abs/1602.00700"
+
+[solutions]
+generic_nonsingular = 8
+count_source = "Exact univariate resultant degree = 8 (0 at infinity)."
+target_endpoints = "1 isolated real regular root (0,-0.5,0.5) + 2 winding-1 paths on complex lines y=0, x=+/-i*z + 5 winding-5 paths at corank-3 triple-junction origin (0,0,0), 0 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in HC.jl 2.22.4 (0.001s: reg=1, cert=1, real_cert=1, sing=7, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 2.70x HC: reg=1, cert=1/1 [dist=1, real=1], sing=7 [clusters=3, iso=1, noniso=2, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies the 1/1 real isolated root and clusters all 7/7 singular paths ([5 => 1, 1 => 2], 0 fail). ISSUE: the winding-5 triple-junction origin (0,0,0) lies ON the non-reduced 1D double real line {y=z=0} (F(t,0,0)==0 identically, plus 2 complex lines y=0, x=+-i*z), yet deflate_clusters! falsely classifies it as isolated=true (_probe_embedded_positive_dim! misses the 1D lines at the triple junction)."
+hc_version = "2.22.4"
+date = "2026-12-09"

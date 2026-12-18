@@ -1,0 +1,30 @@
+name = "wronski_honeycomb_delta7_mu"
+tier = "C"
+description = "Wronski meta-system (Eq. 18) for the degree-7 honeycomb triangulation with unique minimal height function mu (arXiv:2411.10776 Figure 2, Remark 12 & Tables 1-2, pp. 10-13). Three sparse polynomials in (x, y, t) of degree up to 16 in t whose lattice points partition 7*Delta_2 by color i - j mod 3. In Tables 1-2, msolve proved the ideal is positive-dimensional (dim > 0), meaning HomotopyContinuation.jl v2.11.0 missed the positive-dimensional component while reporting only 4 certified real + 1 singular real solutions (and threw a start-system error at delta = 17)."
+tags = ["positive-dimensional", "missed-solutions", "tropical", "real-solutions", "sparse", "hcjl-failure", "paper-extracted", "arxiv:2411.10776"]
+variables = ["x", "y", "t"]
+parameters = []
+equations = [
+  "t^16 + t^4*y^3 + t^10*y^6 + t^5*x*y + t^2*x*y^4 + x^2*y^2 + t^6*x^2*y^5 + t^4*x^3 + t*x^3*y^3 + t^2*x^4*y + t^6*x^5*y^2 + t^10*x^6",
+  "t^6*y^2 + t^6*y^5 + t^10*x + t*x*y^3 + t^10*x*y^6 + t^2*x^2*y + t^2*x^2*y^4 + x^3*y^2 + t^4*x^4 + t^4*x^4*y^3 + t^5*x^5*y + t^16*x^7",
+  "t^10*y + t^4*y^4 + t^16*y^7 + t^2*x*y^2 + t^5*x*y^5 + t^6*x^2 + x^2*y^3 + t*x^3*y + t^4*x^3*y^4 + t^2*x^4*y^2 + t^6*x^5 + t^10*x^6*y",
+]
+
+[source]
+citation = "L. Casabella, M. Joswig, R. Sinn, 'Wronski Pairs of Honeycomb Curves', arXiv:2411.10776 (2024), Eq. (16), Eq. (18), Figure 2 (p. 10), Tables 1-2 (pp. 12-13)."
+url = "https://arxiv.org/abs/2411.10776"
+file = "arXiv:2411.10776 Eq. (18) & Figure 2 (delta=7, omega=mu)"
+
+[solutions]
+generic_nonsingular = 1764
+count_source = "Live HC.jl 2.22.4 generic polyhedral (1,924 paths -> 1,764 nonsingular + 5 sing [12,4,4,2,2] + 136 failed :terminated_step_size_too_small). At target unit coefficients, msolve Table 2 proves dim > 0 (positive-dimensional component missed by HC.jl v2.11.0)."
+target_endpoints = "4 certified isolated real solutions + positive-dimensional singular component(s) (dim > 0 proved by msolve Table 2)."
+expected_outcome = "All isolated regular solutions certified alongside clean singular detection of paths landing on the positive-dimensional component."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed Wronski honeycomb meta-system (unit coefficients); coefficient-parameter family deforms all monomials of the 3 color supports."
+
+[verification]
+status = "verified"
+method = "Minimal height mu(i,j) verified against Figure 2 and all 63 tight honeycomb parallelogram inequalities. Live HC.jl 2.22.4 (direct target polyhedral, 1,924 paths, 0.42s: 1,728 nonsing [4 real] + 3 sing [1 real, mults 12,6,6] + 36 inf + 136 FAILED :terminated_step_size_too_small — exact repro of Table 1's 4 cert real + 1 sing real; generic polyhedral: 1,764 nonsing + 5 sing + 136 failed; p0->target on 1,764 starts in 1.43s: 1,728 nonsing [4 real] + 36 inf, 0 failed). Live Wndr.jl (p0->target, 1,764 paths, 0.150s — 9.5x faster): 1,728/1,728 certified distinct (4 real) + 36 at_infinity, 0 failed."

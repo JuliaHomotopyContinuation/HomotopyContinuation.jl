@@ -1,0 +1,29 @@
+name = "sparse_2d_high_degree_mixed"
+tier = "B"
+description = "High-degree mixed-support 2D sparse polynomial system (n = 2, NZ = 20, dmax = 20) generated via the exact Section 7.3 benchmark recipe of Bender-Telen (arXiv:1903.12002, Table 3 pp. 24-26). In Table 3, both PHCpack v2.4.64 and Bertini v1.6 missed 17 to 25 roots out of ~622 in standard double precision on this exact (n=2, NZ=20, dmax=20) problem class."
+tags = ["sparse", "high-degree", "toric", "missed-roots", "coefficient-parameter", "paper-extracted", "arxiv:1903.12002"]
+variables = ["x", "y"]
+parameters = []
+equations = [
+  "0.536005*y^12 + -0.055136*x*y^5 + -1.505422*x*y^12 + 1.371024*x^2*y^5 + 0.101665*x^5*y^2 + -0.644947*x^5*y^6 + -1.15667*x^6 + 0.644136*x^7 + 0.224781*x^8*y^18 + 2.83225*x^9*y^7 + -1.125959*x^9*y^14 + -2.090211*x^10*y^2 + -0.171291*x^10*y^15 + 2.430631*x^12*y^19 + -0.09388*x^13*y^14 + -1.281178*x^15*y^12 + -1.33231*x^17 + -0.491603*x^18*y^12 + 0.377332*x^18*y^20",
+  "0.289662*y + -1.101349*x*y^8 + 0.502357*x^2*y^12 + -0.104094*x^3*y^5 + -0.253834*x^4*y^6 + -0.622881*x^6*y^6 + 0.108607*x^8*y^4 + 0.4646*x^8*y^18 + 1.907972*x^9 + -0.065695*x^10*y^8 + 0.792593*x^10*y^19 + 1.619623*x^11*y^11 + -1.098822*x^11*y^17 + 0.788748*x^12*y^9 + -0.531237*x^12*y^13 + 1.9127*x^13*y^9 + -0.450596*x^16*y + 0.072193*x^17 + 0.30174*x^17*y^2 + -0.320823*x^18*y^12",
+]
+
+[source]
+citation = "M. R. Bender, S. Telen, 'Numerical Root Finding via Cox Rings', arXiv:1903.12002 (2019), Section 7.3 & Section 7.4 Table 3 (pp. 24-26)."
+url = "https://arxiv.org/abs/1903.12002"
+file = "arXiv:1903.12002 Section 7.3-7.4 Table 3 (n=2, NZ=20, dmax=20)"
+
+[solutions]
+generic_nonsingular = 608
+count_source = "Exact mixed volume 608 (plus 1 fixed singular origin from coordinate support) verified via HC.jl 2.22.4 polyhedral start (614 paths -> 608 nonsing + 1 sing) and Wndr.jl certification (paper Table 3 instance had 622)."
+target_endpoints = "608 isolated simple roots (8 real) at the seeded degree-20 sparse instance."
+expected_outcome = "100% of mixed-volume solutions recovered and certified without missed paths."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed seeded sparse 2D degree-20 instance; coefficient family attains exact mixed volume."
+
+[verification]
+status = "verified"
+method = "Generated via Section 7.3 recipe (MersenneTwister(190312002)). Live HC.jl 2.22.4 (generic polyhedral: 614 paths -> 608 nonsing + 1 sing; p0->target in 1.29s: 608/608 nonsing, 8 real, 0 failed). Live Wndr.jl (p0->target, 608 paths, 1.161s): 608/608 regular, 608/608 certified distinct (8 real), 0 failed."

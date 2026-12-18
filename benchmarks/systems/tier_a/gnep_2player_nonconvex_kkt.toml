@@ -1,0 +1,37 @@
+name = "gnep_2player_nonconvex_kkt"
+tier = "A"
+description = "Nonconvex 2-player Generalized Nash Equilibrium Problem (GNEP) KKT complementarity system from Lee-Tang (arXiv:2208.03931 Example 5.2, pp. 17-18). Ten polynomial equations in 6 player strategies (x11..x23) and 4 Lagrange multipliers (l11..l21) with 3 inequality complementarity constraints l1j * g1j(x) = 0 and 1 coupled quartic sphere constraint. Mixed volume is 512, yielding 484 finite complex KKT tuples (28 off-torus/degenerate drops), 11 real KKT points, and 2 verified generalized Nash equilibria (many solutions lie on zero-multiplier coordinate hyperplanes outside the torus)."
+tags = ["game-theory", "nash-equilibrium", "gnep", "kkt", "complementarity", "off-torus", "paper-extracted", "arxiv:2208.03931"]
+variables = ["x11", "x12", "x13", "x21", "x22", "x23", "l11", "l12", "l13", "l21"]
+parameters = []
+equations = [
+  "-l13 - x21 + x12*l11 + 2*x11",
+  "-2*x22 + x13*l12 + 2*x12 + x11*l11",
+  "-3*x23 + 2*x13 + x12*l12",
+  "1 + x13*x23 + x13*x22 + x12*x23 + x12*x22 + x12*x13 + x11*x23 + x11*x22 + x11*x13 + x11*x12 + 2*x11^2*x21*l21",
+  "1 + 2*x22*l21 + x13*x23 + x13*x21 + x12*x23 + x12*x21 + x12*x13 + x11*x23 + x11*x21 + x11*x13 + x11*x12",
+  "1 + 2*x23*l21 + x13*x22 + x13*x21 + x12*x22 + x12*x21 + x12*x13 + x11*x22 + x11*x21 + x11*x13 + x11*x12",
+  "x23*l11 - x11*x12*l11",
+  "x21*l12 - x12*x13*l12",
+  "-x22*l13 + x11*l13",
+  "1 - x23^2 - x22^2 - x11^2*x21^2",
+]
+
+[source]
+citation = "K. Lee, X. Tang, 'On the Polyhedral Homotopy Method for Solving Generalized Nash Equilibrium Problems of Polynomials', arXiv:2208.03931 (2022), Example 5.2 (pp. 17-18)."
+url = "https://arxiv.org/abs/2208.03931"
+file = "arXiv:2208.03931 Section 5 Example 5.2 pp. 17-18"
+
+[solutions]
+generic_nonsingular = 499
+count_source = "Live HC.jl 2.22.4 generic polyhedral on the expanded 10-var KKT coefficient family: 506 paths -> 499 nonsingular + 6 inf + 1 failed (:terminated_invalid_startvalue); arXiv:2208.03931 p. 17 reported MV 512 on the unexpanded form -> 484 KKT tuples."
+target_endpoints = "442 regular KKT tuples (96 real, including the 2 verified GNEs) + 5 isolated singular complementarity endpoints (14 paths: mults [4, 4, 2, 2, 2]) + 43 diverging paths at infinity."
+expected_outcome = "All 484 finite KKT tuples (including the 2 verified GNEs) recovered and certified cleanly."
+
+[parametrization]
+kind = "coefficients"
+description = "Fixed nonconvex 2-player GNEP KKT system; coefficient-parameter family deforms all monomials with generic mixed volume 512."
+
+[verification]
+status = "verified"
+method = "Derived symbolically from exact Example 5.2 objectives/constraints. Live HC.jl 2.22.4 (generic polyhedral: 506 paths -> 499 nonsing + 6 inf + 1 invalid_startvalue; p0->target in 1.66s: 442 nonsing [96 real] + 2 sing [mults 2,2] + 43 inf + 10 FAILED [8 max_extended_steps, 2 accuracy_limit]). Live Wndr.jl (p0->target, 499 paths, 0.919s): 0 failed, 442/442 certified distinct regular (96 real) + 14 singular in 5 consistent clusters (mults [4, 4, 2, 2, 2], windings [4, 4, 2, 1, 1]) + 43 at_infinity."

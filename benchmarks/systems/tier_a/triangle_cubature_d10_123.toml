@@ -1,0 +1,49 @@
+name = "triangle_cubature_d10_123"
+tier = "A"
+description = "Degree-10, 25-point type-[1,2,3] fully-symmetric (S_3-invariant) cubature moment equations on the triangle in polynomial barycentric invariants (p, q). Has exact S_2 x S_3 orbit-permutation symmetry (order 12) acting on 15 distinct rules (180 total complex roots, including 4 real positive-weight interior rules)."
+tags = ["numerical-analysis", "fem-cubature", "moments", "symmetry", "parameter-homotopy"]
+variables = [
+  "w0", "u1", "u2", "v1", "v2", "p1", "p2", "p3",
+  "q1", "q2", "q3", "w1", "w2", "w3",
+]
+parameters = [
+  "I00", "I10", "I01", "I20", "I11", "I30", "I02", "I21",
+  "I40", "I12", "I31", "I03", "I50", "I22",
+]
+equations = [
+  "-I00 + v1 + v2 + w0 + w1 + w2 + w3",
+  "-I10 + p1*w1 + p2*w2 + p3*w3 + u1^2*v1 + u2^2*v2",
+  "-I01 + q1*w1 + q2*w2 + q3*w3 + u1^3*v1 + u2^3*v2",
+  "-I20 + p1^2*w1 + p2^2*w2 + p3^2*w3 + u1^4*v1 + u2^4*v2",
+  "-I11 + u1^5*v1 + u2^5*v2 + p1*q1*w1 + p2*q2*w2 + p3*q3*w3",
+  "-I30 + p1^3*w1 + p2^3*w2 + p3^3*w3 + u1^6*v1 + u2^6*v2",
+  "-I21 + u1^7*v1 + u2^7*v2 + p1^2*q1*w1 + p2^2*q2*w2 + p3^2*q3*w3",
+  "-I40 + p1^4*w1 + p2^4*w2 + p3^4*w3 + u1^8*v1 + u2^8*v2",
+  "-I31 + u1^9*v1 + u2^9*v2 + p1^3*q1*w1 + p2^3*q2*w2 + p3^3*q3*w3",
+  "-I50 + p1^5*w1 + p2^5*w2 + p3^5*w3 + u1^10*v1 + u2^10*v2",
+  "(p1^3 - q1^2)*w1 + (p2^3 - q2^2)*w2 + (p3^3 - q3^2)*w3 - (-I02 + I30)",
+  "(p1^3 - q1^2)*p1*w1 + (p2^3 - q2^2)*p2*w2 + (p3^3 - q3^2)*p3*w3 - (-I12 + I40)",
+  "(p1^3 - q1^2)*q1*w1 + (p2^3 - q2^2)*q2*w2 + (p3^3 - q3^2)*q3*w3 - (-I03 + I31)",
+  "(p1^3 - q1^2)*p1^2*w1 + (p2^3 - q2^2)*p2^2*w2 + (p3^3 - q3^2)*p3^2*w3 - (-I22 + I50)",
+]
+example_parameters = [
+  "1.0", "0.25", "0.1", "0.1", "0.05714285714285714", "0.05178571428571429", "0.04375", "0.03571428571428571",
+  "0.03142857142857143", "0.02821428571428571", "0.02402597402597403", "0.02256493506493506", "0.02110389610389610", "0.01964285714285714",
+]
+
+[source]
+citation = "S.-A. Papanicolopulos, Analytical computation of moderate-degree fully-symmetric cubature rules on the triangle, arXiv:1111.3827 (2011), Sec. 3.1 Eqs. (12a)-(12c) & Table 1."
+url = "https://arxiv.org/abs/1111.3827"
+
+[solutions]
+generic_nonsingular = 180
+count_source = "Exact Groebner-basis count in Table 1 (15 distinct rules * |S_2 x S_3| = 180); verified via HC.jl monodromy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=180) in HC.jl 2.22.4 (t=0.0433s, reg=180, cert=180, real=108, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0252s, reg=180, cert=180/180, real=108, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.14e-17). 14x14 degree-10 fully-symmetric triangle cubature moment system (S_2 x S_3 symmetry, 15 orbits * 12 = 180): Wndr.jl is 1.72x faster than HC.jl (0.025s vs 0.043s), certifying all 180/180 roots (108 real = 9 real rules * 12, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

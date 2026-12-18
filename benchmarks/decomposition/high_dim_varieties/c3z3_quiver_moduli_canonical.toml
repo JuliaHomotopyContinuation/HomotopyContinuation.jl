@@ -1,0 +1,55 @@
+name = "c3z3_quiver_moduli_canonical"
+category = "high_dim_varieties"
+description = "Canonical Levi-Civita F-term equations of the C^3/Z_3 orbifold quiver gauge theory (9 homogeneous quadrics in C^9): irreducible reduced 5-fold of degree 6 (easier sibling of c3z3_quiver_moduli_generic)."
+tags = ["easy", "reduced", "high-dim", "physics", "moduli-space", "quiver", "homogeneous"]
+
+ambient_space = "affine"
+variables = ["x1", "x2", "x3", "y1", "y2", "y3", "z1", "z2", "z3"]
+parameters = []
+equations = [
+    "y2*z3 - y3*z2",
+    "y3*z1 - y1*z3",
+    "y1*z2 - y2*z1",
+    "z2*x3 - z3*x2",
+    "z3*x1 - z1*x3",
+    "z1*x2 - z2*x1",
+    "x2*y3 - x3*y2",
+    "x3*y1 - x1*y3",
+    "x1*y2 - x2*y1",
+]
+
+[structure]
+n_vars = 9
+n_eqs = 9
+is_square = true
+is_homogeneous = true
+is_complete_intersection = false
+is_equidimensional = true
+is_reduced = true
+has_embedded_components = false
+max_dim = 5
+min_dim = 5
+degrees_by_dim = { "5" = 6 }
+components_by_dim = { "5" = 1 }
+
+[[components]]
+dim = 5
+degree = 6
+count = 1
+multiplicity = 1
+reduced = true
+embedded = false
+description = "Irreducible 5-fold of degree 6 (collinear triples of vectors x, y, z in C^3)"
+
+[source]
+citation = "J. D. Hauenstein, Y.-H. He, D. Mehta, Numerical Analyses on Moduli Space of Vacua, JHEP 09 (2013) 083, arXiv:1210.6038, Section 4.1.1"
+url = "https://arxiv.org/abs/1210.6038"
+original_solver = "Bertini"
+section = "Section 4.1.1 (canonical Levi-Civita couplings)"
+
+[verification]
+status = "verified"
+method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
+hcjl_nid_matches = true
+hcjl_nid_time_s = 14.14
+notes = "Exact match: dim 5 [6]."

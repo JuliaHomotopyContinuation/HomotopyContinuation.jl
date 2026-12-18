@@ -1,0 +1,45 @@
+name = "cegm_scattering_x37_rational"
+tier = "A"
+description = "Cachazo-Early-Guevara-Mizera (CEGM) generalized biadjoint scalar scattering equations on the configuration space X(3,7)^o of 7 points in P^2 (28 non-constant 3x3 Plucker minor denominators: 21 linear + 7 quadratic). Genuine rational system with exact proven Euler characteristic / ML degree 1,272."
+tags = [
+  "physics", "scattering_amplitudes", "grassmannian", "ml_degree", "rational",
+  "medium",
+]
+variables = ["x11", "x12", "x13", "x21", "x22", "x23"]
+parameters = [
+  "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8",
+  "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16",
+  "u17", "u18", "u19", "u20", "u21", "u22", "u23", "u24",
+  "u25", "u26", "u27", "u28",
+]
+equations = [
+  "u1/x11 - u4/(1 - x11) + u7/(x11 - x12) + u8/(x11 - x13) + u19/(x11 - x21) - x22*u22/(x21*x12 - x22*x11) - x23*u23/(x21*x13 - x23*x11) + u25*(-1 + x22)/(-x11 + x12 + x21 - x22 - x21*x12 + x22*x11) + u26*(-1 + x23)/(-x11 + x13 + x21 - x23 - x21*x13 + x23*x11) + (x22 - x23)*u28/(-x21*x12 + x21*x13 + x22*x11 - x22*x13 - x23*x11 + x23*x12)",
+  "u2/x12 - u5/(1 - x12) - u7/(x11 - x12) + u9/(x12 - x13) + u20/(x12 - x22) + (-x21 + x23)*u28/(-x21*x12 + x21*x13 + x22*x11 - x22*x13 - x23*x11 + x23*x12) + x21*u22/(x21*x12 - x22*x11) - x23*u24/(x22*x13 - x23*x12) + u25*(1 - x21)/(-x11 + x12 + x21 - x22 - x21*x12 + x22*x11) + u27*(-1 + x23)/(-x12 + x13 + x22 - x23 - x22*x13 + x23*x12)",
+  "u3/x13 - u6/(1 - x13) - u8/(x11 - x13) - u9/(x12 - x13) + u21/(x13 - x23) + (x21 - x22)*u28/(-x21*x12 + x21*x13 + x22*x11 - x22*x13 - x23*x11 + x23*x12) + x22*u24/(x22*x13 - x23*x12) + x21*u23/(x21*x13 - x23*x11) + u27*(1 - x22)/(-x12 + x13 + x22 - x23 - x22*x13 + x23*x12) + u26*(1 - x21)/(-x11 + x13 + x21 - x23 - x21*x13 + x23*x11)",
+  "-u13/(1 - x21) + u10/x21 - u19/(x11 - x21) + u16/(x21 - x22) + u17/(x21 - x23) + x12*u22/(x21*x12 - x22*x11) + x13*u23/(x21*x13 - x23*x11) + u25*(1 - x12)/(-x11 + x12 + x21 - x22 - x21*x12 + x22*x11) + u26*(1 - x13)/(-x11 + x13 + x21 - x23 - x21*x13 + x23*x11) + (-x12 + x13)*u28/(-x21*x12 + x21*x13 + x22*x11 - x22*x13 - x23*x11 + x23*x12)",
+  "-u14/(1 - x22) + u11/x22 - u20/(x12 - x22) - u16/(x21 - x22) + u18/(x22 - x23) + (x11 - x13)*u28/(-x21*x12 + x21*x13 + x22*x11 - x22*x13 - x23*x11 + x23*x12) - x11*u22/(x21*x12 - x22*x11) + x13*u24/(x22*x13 - x23*x12) + u25*(-1 + x11)/(-x11 + x12 + x21 - x22 - x21*x12 + x22*x11) + u27*(1 - x13)/(-x12 + x13 + x22 - x23 - x22*x13 + x23*x12)",
+  "-u15/(1 - x23) + u12/x23 - u18/(x22 - x23) - u21/(x13 - x23) - u17/(x21 - x23) + (-x11 + x12)*u28/(-x21*x12 + x21*x13 + x22*x11 - x22*x13 - x23*x11 + x23*x12) - x12*u24/(x22*x13 - x23*x12) - x11*u23/(x21*x13 - x23*x11) + u27*(-1 + x12)/(-x12 + x13 + x22 - x23 - x22*x13 + x23*x12) + u26*(-1 + x11)/(-x11 + x13 + x21 - x23 - x21*x13 + x23*x11)",
+]
+example_parameters = [
+  "0.731", "1.193", "0.537", "1.371", "0.893", "0.677", "1.419", "0.971",
+  "0.439", "1.291", "0.613", "0.839", "1.073", "1.137", "0.719", "0.593",
+  "1.317", "0.479", "1.531", "0.797", "0.373", "1.237", "0.911", "0.577",
+  "1.093", "0.871", "0.631", "1.037",
+]
+
+[source]
+citation = "B. Sturmfels, Beyond Linear Algebra, arXiv:2108.09494 (2021), Sec. 3 Prop. 3.11 Eqs. (3.12)-(3.15) & Thm. 3.14"
+url = "https://arxiv.org/abs/2108.09494"
+
+[solutions]
+generic_nonsingular = 1272
+count_source = "Proven signed Euler characteristic 1,272 of X(3,7)^o (Theorem 3.14, verified by monodromy)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=1272, 8 threads) in HC.jl 2.22.4 (0.033s: reg=1270, cert=1270, real_cert=1184, sing=2, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.016s, 0.48x HC: reg=1272, cert=1272/1272 [dist=1272, real=1186], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 6x6 CEGM scattering system on X(3,7)^o (28 Plucker minor denominators): Wndr.jl is 2.06x faster than HC.jl (0.016s vs 0.033s) and certifies ALL 1,272/1,272 roots (1,186 real, 0 fail), beating HC.jl 2.22.4 which misclassifies 2 real roots as singular (1,270 reg, 2 sing)."
+hc_version = "2.22.4"
+date = "2026-12-10"

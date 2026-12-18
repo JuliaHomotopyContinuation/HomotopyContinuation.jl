@@ -1,0 +1,52 @@
+name = "geiringer_rigid_3d_j51"
+tier = "B"
+description = "3D Euclidean embeddings of the 9-vertex, 21-edge planar Geiringer minimally rigid graph J51 (triaugmented triangular prism) via sphere equations (arXiv:2005.14485, Bartzos-Emiris-Legersky-Tsigaridas 2020, Section 2.2 Eq. (1) & Table 3, pp. 6, 15). Twenty-four sparse quadratic equations in 24 variables (coordinates + squared norm s_u for 6 free vertices, fixing triangle K_3 = {1,2,3}) attaining the exact m-Bezout = mixed volume bound of 640 complex embeddings (Table 3 reports phcpy/PHCpack taking 2m33s at n=9, 2h14m at n=11, and failing for n > 11)."
+tags = ["rigidity", "graph-embedding", "sparse-quadratic", "geiringer", "phcpack", "paper-extracted", "arxiv:2005.14485"]
+variables = ["x4", "y4", "z4", "s4", "x5", "y5", "z5", "s5", "x6", "y6", "z6", "s6", "x7", "y7", "z7", "s7", "x8", "y8", "z8", "s8", "x9", "y9", "z9", "s9"]
+parameters = ["d4_5", "d5_6", "d4_6", "d1_4", "d2_5", "d3_6", "d7_1", "d7_2", "d7_5", "d7_4", "d8_2", "d8_3", "d8_6", "d8_5", "d9_3", "d9_1", "d9_4", "d9_6"]
+equations = [
+  "x4^2 + y4^2 + z4^2 - s4",
+  "x5^2 + y5^2 + z5^2 - s5",
+  "x6^2 + y6^2 + z6^2 - s6",
+  "x7^2 + y7^2 + z7^2 - s7",
+  "x8^2 + y8^2 + z8^2 - s8",
+  "x9^2 + y9^2 + z9^2 - s9",
+  "s4 + s5 - 2*(x4*x5 + y4*y5 + z4*z5) - d4_5",
+  "s5 + s6 - 2*(x5*x6 + y5*y6 + z5*z6) - d5_6",
+  "s4 + s6 - 2*(x4*x6 + y4*y6 + z4*z6) - d4_6",
+  "0.0 + s4 - 2*(0) - d1_4",
+  "1.0 + s5 - 2*(1.0*x5) - d2_5",
+  "0.9 + s6 - 2*(0.3*x6 + 0.9*y6) - d3_6",
+  "s7 + 0.0 - 2*(0) - d7_1",
+  "s7 + 1.0 - 2*(x7*1.0) - d7_2",
+  "s7 + s5 - 2*(x7*x5 + y7*y5 + z7*z5) - d7_5",
+  "s7 + s4 - 2*(x7*x4 + y7*y4 + z7*z4) - d7_4",
+  "s8 + 1.0 - 2*(x8*1.0) - d8_2",
+  "s8 + 0.9 - 2*(x8*0.3 + y8*0.9) - d8_3",
+  "s8 + s6 - 2*(x8*x6 + y8*y6 + z8*z6) - d8_6",
+  "s8 + s5 - 2*(x8*x5 + y8*y5 + z8*z5) - d8_5",
+  "s9 + 0.9 - 2*(x9*0.3 + y9*0.9) - d9_3",
+  "s9 + 0.0 - 2*(0) - d9_1",
+  "s9 + s4 - 2*(x9*x4 + y9*y4 + z9*z4) - d9_4",
+  "s9 + s6 - 2*(x9*x6 + y9*y6 + z9*z6) - d9_6",
+]
+example_parameters = ["1.31", "2.12", "0.91", "1.26", "1.05", "1.49", "0.86", "0.66", "0.77", "1.1", "0.86", "1.04", "1.01", "0.81", "0.83", "0.77", "0.77", "1.38"]
+
+[source]
+citation = "E. Bartzos, I. Z. Emiris, J. Legersky, E. Tsigaridas, 'On the maximal number of real embeddings of spatial minimally rigid graphs', arXiv:2005.14485 (2020), Section 2.2 Eq. (1), Theorem 3 & Table 3 (pp. 6, 8, 15)."
+url = "https://arxiv.org/abs/2005.14485"
+file = "arXiv:2005.14485 Section 2.2 Eq. (1) & Table 3 pp. 6, 15"
+
+[solutions]
+generic_nonsingular = 640
+count_source = "Exact m-Bezout = mixed volume = 2^6 * 10 = 640 via Theorem 3 (indegree-3 orientations of J51 \\ K_3); exact for planar Geiringer graphs."
+
+[parametrization]
+kind = "explicit"
+description = "Squared edge lengths d_{u,v} for the 18 edges outside the fixed triangle (1,2,3); example_parameters planted from a real 3D realization of J51."
+
+[verification]
+status = "verified"
+method = "Live verified on exact 640 cached generic monodromy starts (batch4_starts.jls). HC.jl 2.22.4: 640/640 nonsingular (104 real), 0 fail in 0.199s (8t). Wndr.jl: 640/640 certified distinct (104 real), 0 fail in 0.246s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"

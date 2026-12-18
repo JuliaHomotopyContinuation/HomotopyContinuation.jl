@@ -8,16 +8,31 @@ on:
     branches:
       - main
 
-env:
-  HC_TESTSET: "non_model_kit"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    name: Julia ${{ matrix.julia-version }} - ${{ matrix.os }} - ${{ matrix.testset }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
+      fail-fast: false
       matrix:
-        julia-version: ['lts', '1']
+        julia-version: ['1']
         os: [ubuntu-latest]
+        testset:
+          - model_kit
+          - symbolic_la
+          - core_solver
+          - monodromy
+          - certification
+          - nag_geometry
+          - nag_cascade
+          - pseudo_witness
+    env:
+      HC_TESTSET: ${{ matrix.testset }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@latest
@@ -26,6 +41,5 @@ jobs:
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@latest
       - uses: julia-actions/julia-runtest@latest
-      - uses: codecov/codecov-action@v7
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        with:
+          coverage: false

@@ -1,0 +1,30 @@
+name = "weeks_manifold_sl2c_corank2_all50"
+tier = "C"
+description = "Fricke-Klein SL(2,C) character-variety trace polynomials for the Weeks hyperbolic 3-manifold (50 generic nonsingular roots). At c=0, ALL 50/50 roots are finite isolated singularities (0 regular, 0 at infinity): five corank-2 (rank 1/3) mult-4 roots (incl. all 3 Weeks geometric representations), two corank-1 mult-4 roots, and eleven corank-1 mult-2 roots."
+tags = ["low-dim-topology", "character-variety", "corank-2", "all-singular", "multiplicity-4"]
+variables = ["x", "y", "z"]
+parameters = ["c1", "c2", "c3"]
+equations = [
+  "x^3*y^2*z^2 - 2*x^2*y*z^3 - x^2*y^3*z + x*z^4 - x^3*y^2 + y*z^3 + y^3*z + 4*x^2*y*z - 3*x*z^2 + x*y^2 - 4*y*z + x - 2 - c1",
+  "x^2*y^3*z^2 - 2*x*y^2*z^3 - x^3*y^2*z + y*z^4 - x^2*y^3 + x*z^3 + 4*x*y^2*z + x^3*z - 3*y*z^2 + x^2*y - 4*x*z + y - 2 - c2",
+  "x^2*y*z - x*y^2 - x*z^2 - x*y*z + y^2 + z^2 + x - 2 - c3",
+]
+target_parameters = ["0", "0", "0"]
+
+[source]
+citation = "N. M. Dunfield, Floer homology, group orderability, and taut foliations of hyperbolic 3-manifolds, Geom. Topol. (2020), arXiv:1904.04628, Sec. 5.2 Fig. 5 & Sec. 10."
+url = "https://arxiv.org/abs/1904.04628"
+
+[solutions]
+generic_nonsingular = 50
+count_source = "Exact F_p resultant degree 50; verified via HC.jl polyhedral solve."
+target_endpoints = "0 regular, 0 at infinity; 100% isolated singular spectrum of 18 roots summing to 50: 5 corank-2 mult-4 (20) + 2 corank-1 mult-4 (8) + 11 corank-1 mult-2 (22)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=50) in HC.jl 2.22.4 (t=0.0028s, reg=0, cert=0, real=0, sing=22, inf=0, fail=0) and Wndr.jl (t=0.0274s, reg=0, cert=0/0, real=0, sing=50[cl=18,iso=18,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact 100%-singular topological win over HC.jl 2.22.4 (which mis-splits the 18 characters into 22 singulars): Wndr.jl resolves all 50/50 paths into the EXACT 18 isolated clusters [2 => 11, 4 => 7] (5 corank-2 mult-4 + 2 corank-1 mult-4 + 11 corank-1 mult-2, iso=18/18, consistent=true, 0 fail); warm time 0.025s (8.9x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

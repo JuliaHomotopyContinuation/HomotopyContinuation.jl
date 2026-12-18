@@ -1,0 +1,33 @@
+name = "factorized_2lines_l2_ed"
+tier = "A"
+description = "Unweighted monomial-L^2 Euclidean distance critical equations for factoring a plane conic into two lines (reducible into 13 double-line + 26 distinct-line orbits)."
+tags = [
+  "euclidean_distance", "polynomial_factorization", "cubic", "reducible_monodromy", "batch15",
+]
+variables = ["a1", "b1", "a2", "b2", "c2"]
+parameters = ["p20", "p11", "p02", "p10", "p01", "p00"]
+equations = [
+  "a2*(a1*a2 - p20) + b2*(a1*b2 + b1*a2 - p11) + c2*(a1*c2 + a2 - p10)",
+  "a2*(a1*b2 + b1*a2 - p11) + b2*(b1*b2 - p02) + c2*(b1*c2 + b2 - p01)",
+  "a1*(a1*a2 - p20) + b1*(a1*b2 + b1*a2 - p11) + (a1*c2 + a2 - p10)",
+  "a1*(a1*b2 + b1*a2 - p11) + b1*(b1*b2 - p02) + (b1*c2 + b2 - p01)",
+  "a1*(a1*c2 + a2 - p10) + b1*(b1*c2 + b2 - p01) + (c2 - p00)",
+]
+example_parameters = ["1.317", "-0.742", "0.893", "1.124", "-0.538", "0.671"]
+
+[source]
+citation = "Alberto Gonzalez-Sanz, Gilles Mordant, Alvaro Samperio, and Bodhisattva Sen, Estimation of Algebraic Sets: Extending PCA Beyond Linearity, arXiv:2508.01976v1 (2025), Sec. 5.3 Example 5.1."
+url = "https://arxiv.org/abs/2508.01976"
+
+[solutions]
+generic_nonsingular = 39
+count_source = "Exact 39 (13 double-line Veronese ED roots + 26 distinct-2-lines roots; verified 39/39 by both HC.jl polyhedral and total-degree solves)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=39) in HC.jl 2.22.4 (warm t=0.0016s, reg=39, real=5, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0010s, reg=39, cert=39/39, real=5, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.34e-15). 5x5 cubic monomial-L^2 conic factorization ED system (39 roots = 13 double-line + 26 distinct-line orbits): Wndr.jl is 1.67x faster than HC.jl (0.0014s vs 0.0023s), certifying all 39/39 roots (5 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

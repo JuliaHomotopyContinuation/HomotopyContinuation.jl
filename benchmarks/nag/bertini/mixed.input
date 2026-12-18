@@ -1,0 +1,15 @@
+CONFIG
+TRACKTYPE: 1;
+MPTYPE: 2;
+WITNESSGENTYPE: 2;
+RANDOMSEED: 17;
+END;
+INPUT
+variable_group x,y,z;
+function f,g,h;
+p = x*y-x^2-z+1;
+q = x^4+x^2-y-1;
+f = p*q*(x-3)*(x-5);
+g = p*q*(y-3)*(y-5);
+h = p*(z-3)*(z-5);
+END;

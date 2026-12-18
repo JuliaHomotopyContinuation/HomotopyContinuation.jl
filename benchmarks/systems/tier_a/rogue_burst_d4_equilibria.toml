@@ -1,0 +1,37 @@
+name = "rogue_burst_d4_equilibria"
+tier = "A"
+description = "Compactified equilibrium equations for a forced D_4-symmetry-broken dissipative nonlinear oscillator exhibiting rogue bursts (Subramanian, Knobloch & Kevrekidis 2022, Eq. (3) & Appendix IV Eq. (10)). Five polynomial equations (degrees 4, 3, 2, 2, 2; Bezout 96) in (X1, X2, X3, X4, X5) = (rho, cos theta, sin theta, cos 2phi, sin 2phi), where rho = 0 compactifies infinite-amplitude rogue-burst states onto Sigma_infinity. Exhibits a 4x Bezout deficit (exact 24 generic complex roots, 8 real at the verbatim Eq. (3) parameters; note Eq. (10) is exact whereas Eq. (9) in the paper omits the leading minus sign in d(rho)/d(tau))."
+tags = [
+  "dynamical-systems", "equilibria", "symmetry-breaking", "bezout-deficit",
+  "parameter-homotopy", "paper-extracted", "arxiv:2203.06530",
+]
+variables = ["X1", "X2", "X3", "X4", "X5"]
+parameters = ["lam", "dlam", "dw", "AR", "BR", "BI", "CR", "CI"]
+equations = [
+  "-X1*(2*AR + BR*(1 + X2^2) + CR*X3^2*X4) - 2*(lam + dlam*X2)*X1^2",
+  "X3*(X2*(-BR + CR*X4) - CI*X5) - 2*dlam*X1*X3",
+  "X2*(BI - CI*X4) - CR*X5 + 2*dw*X1",
+  "X2^2 + X3^2 - 1",
+  "X4^2 + X5^2 - 1",
+]
+example_parameters = [
+  "0.1", "0.03", "0.02", "1", "-2.8", "5",
+  "1", "1",
+]
+
+[source]
+citation = "Subramanian, Knobloch, Kevrekidis (2022), Forced Symmetry Breaking as a Mechanism for Rogue Bursts in a Dissipative Nonlinear Dynamical Lattice, arXiv:2203.06530, Eq. (3) & App. IV Eq. (10)"
+url = "https://arxiv.org/abs/2203.06530"
+
+[solutions]
+generic_nonsingular = 24
+count_source = "Exact generic root count 24 (4x Bezout deficit vs 96, proven across all 4 algebraic branches); verified by HC.jl polyhedral homotopy."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=23, cert=23, real_cert=7, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.001s, 0.43x HC: reg=24, cert=24/24 [dist=24, real=8], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 24/24 equilibria (8 real, 0 fail) in 0.001s (2.3x faster than HC.jl), beating HC.jl 2.22.4 which fails 1/24 paths (23 reg, 7 real, 1 fail)."
+hc_version = "2.22.4"
+date = "2026-12-09"

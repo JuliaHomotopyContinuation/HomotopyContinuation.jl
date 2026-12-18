@@ -1,0 +1,40 @@
+name = "pwm_she_5level_k28"
+tier = "A"
+description = "S_4 x S_3 symmetry-reduced Selective Harmonic Elimination (SHE-PWM) system for a 5-level single-phase power converter with k = 28 (d = 7 quarter-wave switching angles; Miller, Karamanakos, Geyer 2025, Sec. IV.A Eq. (36)). Seven Newton odd-power-sum equations of degrees 1, 3, 5, 7, 9, 11, 13 in elementary symmetric coordinates (a1..a4, b1..b3) of rising/falling edge cosines with 7 odd-harmonic power-sum targets. Despite unreduced Bezout 135,135 (weighted Bezout 938; HC.jl polyhedral homotopy fails 619/848 paths due to excess infinity on x_i = y_j, and EAGO.jl fails), odd power sums are birationally invertible mod S_7 giving exact generic root count C(7,4) = 35, ALL 35 real at the verbatim Eq. (36) target (including alpha_SHE)."
+tags = [
+  "power-electronics", "pwm", "selective-harmonic-elimination", "symmetric-polynomials",
+  "all-real", "high-degree", "parameter-homotopy", "paper-extracted",
+  "arxiv:2512.08201",
+]
+variables = ["a1", "a2", "a3", "a4", "b1", "b2", "b3"]
+parameters = ["p1", "p3", "p5", "p7", "p9", "p11", "p13"]
+equations = [
+  "a1 - b1 - p1",
+  "a1^3 - b1^3 - 3*a1*a2 + 3*b1*b2 + 3*a3 - 3*b3 - p3",
+  "a1^5 - b1^5 - 5*a1^3*a2 + 5*b1^3*b2 + 5*a1*a2^2 + 5*a1^2*a3 - 5*b1*b2^2 - 5*b1^2*b3 - 5*a1*a4 - 5*a2*a3 + 5*b2*b3 - p5",
+  "a1^7 - b1^7 - 7*a1^5*a2 + 7*b1^5*b2 + 14*a1^3*a2^2 + 7*a1^4*a3 - 14*b1^3*b2^2 - 7*b1^4*b3 - 7*a1*a2^3 - 21*a1^2*a2*a3 - 7*a1^3*a4 + 7*b1*b2^3 + 21*b1^2*b2*b3 + 14*a1*a2*a4 + 7*a1*a3^2 + 7*a2^2*a3 - 7*b1*b3^2 - 7*b2^2*b3 - 7*a3*a4 - p7",
+  "a1^9 - b1^9 - 9*a1^7*a2 + 9*b1^7*b2 + 27*a1^5*a2^2 + 9*a1^6*a3 - 27*b1^5*b2^2 - 9*b1^6*b3 - 30*a1^3*a2^3 - 45*a1^4*a2*a3 - 9*a1^5*a4 + 30*b1^3*b2^3 + 45*b1^4*b2*b3 + 9*a1*a2^4 + 54*a1^2*a2^2*a3 + 36*a1^3*a2*a4 + 18*a1^3*a3^2 - 9*b1*b2^4 - 54*b1^2*b2^2*b3 - 18*b1^3*b3^2 - 27*a1*a2*a3^2 - 27*a1*a2^2*a4 - 27*a1^2*a3*a4 - 9*a2^3*a3 + 27*b1*b2*b3^2 + 9*b2^3*b3 + 9*a1*a4^2 + 18*a2*a3*a4 + 3*a3^3 - 3*b3^3 - p9",
+  "a1^11 - b1^11 - 11*a1^9*a2 + 11*b1^9*b2 + 44*a1^7*a2^2 + 11*a1^8*a3 - 44*b1^7*b2^2 - 11*b1^8*b3 - 77*a1^5*a2^3 - 77*a1^6*a2*a3 - 11*a1^7*a4 + 77*b1^5*b2^3 + 77*b1^6*b2*b3 + 55*a1^3*a2^4 + 165*a1^4*a2^2*a3 + 66*a1^5*a2*a4 + 33*a1^5*a3^2 - 55*b1^3*b2^4 - 165*b1^4*b2^2*b3 - 33*b1^5*b3^2 - 11*a1*a2^5 - 110*a1^2*a2^3*a3 - 110*a1^3*a2*a3^2 - 110*a1^3*a2^2*a4 - 55*a1^4*a3*a4 + 11*b1*b2^5 + 110*b1^2*b2^3*b3 + 110*b1^3*b2*b3^2 + 66*a1*a2^2*a3^2 + 44*a1*a2^3*a4 + 132*a1^2*a2*a3*a4 + 22*a1^2*a3^3 + 22*a1^3*a4^2 + 11*a2^4*a3 - 66*b1*b2^2*b3^2 - 22*b1^2*b3^3 - 11*b2^4*b3 - 33*a1*a2*a4^2 - 33*a1*a3^2*a4 - 11*a2*a3^3 - 33*a2^2*a3*a4 + 11*b2*b3^3 + 11*a3*a4^2 - p11",
+  "a1^13 - b1^13 - 13*a1^11*a2 + 13*b1^11*b2 + 65*a1^9*a2^2 + 13*a1^10*a3 - 65*b1^9*b2^2 - 13*b1^10*b3 - 156*a1^7*a2^3 - 117*a1^8*a2*a3 - 13*a1^9*a4 + 156*b1^7*b2^3 + 117*b1^8*b2*b3 + 182*a1^5*a2^4 + 364*a1^6*a2^2*a3 + 104*a1^7*a2*a4 + 52*a1^7*a3^2 - 182*b1^5*b2^4 - 364*b1^6*b2^2*b3 - 52*b1^7*b3^2 - 91*a1^3*a2^5 - 455*a1^4*a2^3*a3 - 273*a1^5*a2*a3^2 - 273*a1^5*a2^2*a4 - 91*a1^6*a3*a4 + 91*b1^3*b2^5 + 455*b1^4*b2^3*b3 + 273*b1^5*b2*b3^2 + 13*a1*a2^6 + 195*a1^2*a2^4*a3 + 390*a1^3*a2^2*a3^2 + 260*a1^3*a2^3*a4 + 390*a1^4*a2*a3*a4 + 65*a1^4*a3^3 + 39*a1^5*a4^2 - 13*b1*b2^6 - 195*b1^2*b2^4*b3 - 390*b1^3*b2^2*b3^2 - 65*b1^4*b3^3 - 130*a1*a2^3*a3^2 - 65*a1*a2^4*a4 - 130*a1^2*a2*a3^3 - 390*a1^2*a2^2*a3*a4 - 130*a1^3*a2*a4^2 - 130*a1^3*a3^2*a4 - 13*a2^5*a3 + 130*b1*b2^3*b3^2 + 130*b1^2*b2*b3^3 + 13*b2^5*b3 + 156*a1*a2*a3^2*a4 + 78*a1*a2^2*a4^2 + 13*a1*a3^4 + 78*a1^2*a3*a4^2 + 26*a2^2*a3^3 + 52*a2^3*a3*a4 - 13*b1*b3^4 - 26*b2^2*b3^3 - 13*a1*a4^3 - 39*a2*a3*a4^2 - 13*a3^3*a4 - p13",
+]
+example_parameters = [
+  "1.25663706143592", "0.942477796076938", "0.785398163397448", "0.687223392972767", "0.61850105367549", "0.566959299202533",
+  "0.526462206402352",
+]
+
+[source]
+citation = "Miller, Karamanakos, Geyer (2025), Bounding the Minimal Current Harmonic Distortion in Optimal Modulation of Single-Phase Power Converters, arXiv:2512.08201, Sec. IV.A Eq. (36)"
+url = "https://arxiv.org/abs/2512.08201"
+
+[solutions]
+generic_nonsingular = 35
+count_source = "Exact birational S_7-split count C(7,4) = 35 (verified by HC.jl monodromy and polyhedral; 35/35 real at Eq. 36 target)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=35, 8 threads) in HC.jl 2.22.4 (0.057s: reg=12, cert=12, real_cert=12, sing=0, inf=0, fail=23) and Wndr.jl d7c50fc+wip (0.131s, 2.31x HC: reg=35, cert=35/35 [dist=35, real=35], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 35/35 REAL solutions (0 fail) on the verbatim Eq. (36) target, dramatically outperforming HC.jl 2.22.4 which fails 23/35 paths (12/35 certified)."
+hc_version = "2.22.4"
+date = "2026-12-09"

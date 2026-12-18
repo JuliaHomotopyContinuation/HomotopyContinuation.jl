@@ -1,0 +1,31 @@
+name = "plackett_luce_pl4_4cycle_rational"
+tier = "A"
+description = "Genuine rational 4-cycle maximal-degree base projection of the Plackett-Luce algebraic matroid PL_4 with 12 linear pole hyperplanes and exact Z_3 scaling symmetry."
+tags = ["rational", "algebraic_matroid", "statistics", "plackett_luce", "batch15"]
+variables = ["t1", "t2", "t3", "t4"]
+parameters = ["c1", "c2", "c3", "c4"]
+equations = [
+  "1/(t1*(t1 + t2)*(t1 + t2 + t3)) - c1",
+  "1/(t2*(t2 + t3)*(t2 + t3 + t4)) - c2",
+  "1/(t3*(t3 + t4)*(t3 + t4 + t1)) - c3",
+  "1/(t4*(t4 + t1)*(t4 + t1 + t2)) - c4",
+]
+example_parameters = ["0.317", "0.542", "0.289", "0.713"]
+alternative_target_parameters = ["1", "1", "1", "1"]
+
+[source]
+citation = "Zvi Rosen, Computing Algebraic Matroids, arXiv:1403.8148v2 (2014), Sec. 3.1 Example 3.1 (PL_4 four-cycle)."
+url = "https://arxiv.org/abs/1403.8148"
+
+[solutions]
+generic_nonsingular = 72
+count_source = "Exact 3 * 24 = 72 (base degree 24 of PL_4 times Z_3 scaling; verified 72/72 by HC.jl monodromy)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=72) in HC.jl 2.22.4 (warm t=0.0024s, reg=72, real=4, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0020s, reg=72, cert=72/72, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.64e-14). Genuine rational 4x4 Plackett-Luce PL_4 4-cycle system with 12 linear pole hyperplanes: Wndr.jl is 1.18x faster than HC.jl (0.002s vs 0.002s), certifying all 72/72 roots (4 real, 0 fail)."
+hc_version = "2.22.4"
+date = "2026-12-10"

@@ -1,0 +1,57 @@
+name = "rank3_4x4_ml_rational_zeros"
+tier = "C"
+description = "High-dimensional (17x17) genuine rational maximum-likelihood score equations for 4x4 rank-<=3 matrices (det P = 0) with three diagonal data zeros u11 = u22 = u44 = 0. Generic ML degree 191 collapses to 14 interior nonsingular roots plus 177 removable 0/0 poles (51 single, 75 simultaneous double, and 51 simultaneous triple poles)."
+tags = [
+  "algebraic_statistics", "determinantal", "ml_degree", "rational", "rational_pole",
+  "high_dim", "medium",
+]
+variables = [
+  "p1_1", "p2_1", "p3_1", "p4_1", "p1_2", "p2_2", "p3_2", "p4_2",
+  "p1_3", "p2_3", "p3_3", "p4_3", "p1_4", "p2_4", "p3_4", "p4_4",
+  "lam",
+]
+parameters = [
+  "u1_1", "u2_1", "u3_1", "u4_1", "u1_2", "u2_2", "u3_2", "u4_2",
+  "u1_3", "u2_3", "u3_3", "u4_3", "u1_4", "u2_4", "u3_4", "u4_4",
+]
+equations = [
+  "-lam*((p2_3*p3_4 - p2_4*p3_3)*p4_2 - (-p4_3*p2_4 + p4_4*p2_3)*p3_2 + (-p4_3*p3_4 + p4_4*p3_3)*p2_2) + u1_1/p1_1 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((-p3_3*p1_4 + p3_4*p1_3)*p4_2 - (-p4_3*p1_4 + p4_4*p1_3)*p3_2 + (-p4_3*p3_4 + p4_4*p3_3)*p1_2) + u2_1/p2_1 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((-p2_3*p1_4 + p2_4*p1_3)*p4_2 - (-p4_3*p1_4 + p4_4*p1_3)*p2_2 + (-p4_3*p2_4 + p4_4*p2_3)*p1_2) + u3_1/p3_1 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((p2_3*p3_4 - p2_4*p3_3)*p1_2 + (-p2_3*p1_4 + p2_4*p1_3)*p3_2 - (-p3_3*p1_4 + p3_4*p1_3)*p2_2) + u4_1/p4_1 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((p2_3*p3_4 - p2_4*p3_3)*p4_1 - (-p4_3*p2_4 + p4_4*p2_3)*p3_1 + (-p4_3*p3_4 + p4_4*p3_3)*p2_1) + u1_2/p1_2 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((-p3_3*p1_4 + p3_4*p1_3)*p4_1 - (-p4_3*p1_4 + p4_4*p1_3)*p3_1 + (-p4_3*p3_4 + p4_4*p3_3)*p1_1) + u2_2/p2_2 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((-p2_3*p1_4 + p2_4*p1_3)*p4_1 - (-p4_3*p1_4 + p4_4*p1_3)*p2_1 + (-p4_3*p2_4 + p4_4*p2_3)*p1_1) + u3_2/p3_2 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((p2_3*p3_4 - p2_4*p3_3)*p1_1 + (-p2_3*p1_4 + p2_4*p1_3)*p3_1 - (-p3_3*p1_4 + p3_4*p1_3)*p2_1) + u4_2/p4_2 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((p2_2*p3_4 - p2_4*p3_2)*p4_1 - (-p4_2*p2_4 + p4_4*p2_2)*p3_1 + (-p4_2*p3_4 + p4_4*p3_2)*p2_1) + u1_3/p1_3 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((-p3_2*p1_4 + p3_4*p1_2)*p4_1 - (-p4_2*p1_4 + p4_4*p1_2)*p3_1 + (-p4_2*p3_4 + p4_4*p3_2)*p1_1) + u2_3/p2_3 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((-p2_2*p1_4 + p2_4*p1_2)*p4_1 + (-p4_2*p2_4 + p4_4*p2_2)*p1_1 - (-p4_2*p1_4 + p4_4*p1_2)*p2_1) + u3_3/p3_3 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((-p2_2*p1_4 + p2_4*p1_2)*p3_1 + (p2_2*p3_4 - p2_4*p3_2)*p1_1 - (-p3_2*p1_4 + p3_4*p1_2)*p2_1) + u4_3/p4_3 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((p2_2*p3_3 - p2_3*p3_2)*p4_1 - (-p4_2*p2_3 + p4_3*p2_2)*p3_1 + (-p4_2*p3_3 + p4_3*p3_2)*p2_1) + u1_4/p1_4 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((-p3_2*p1_3 + p3_3*p1_2)*p4_1 - (-p4_2*p1_3 + p4_3*p1_2)*p3_1 + (-p4_2*p3_3 + p4_3*p3_2)*p1_1) + u2_4/p2_4 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "lam*((-p2_2*p1_3 + p2_3*p1_2)*p4_1 - (-p4_2*p1_3 + p4_3*p1_2)*p2_1 + (-p4_2*p2_3 + p4_3*p2_2)*p1_1) + u3_4/p3_4 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "-lam*((-p2_2*p1_3 + p2_3*p1_2)*p3_1 + (p2_2*p3_3 - p2_3*p3_2)*p1_1 - (-p3_2*p1_3 + p3_3*p1_2)*p2_1) + u4_4/p4_4 - (u1_1 + u1_2 + u1_3 + u1_4 + u2_1 + u2_2 + u2_3 + u2_4 + u3_1 + u3_2 + u3_3 + u3_4 + u4_1 + u4_2 + u4_3 + u4_4)",
+  "p1_1*((p2_3*p3_4 - p2_4*p3_3)*p4_2 - (-p4_3*p2_4 + p4_4*p2_3)*p3_2 + (-p4_3*p3_4 + p4_4*p3_3)*p2_2) - p2_1*((-p3_3*p1_4 + p3_4*p1_3)*p4_2 - (-p4_3*p1_4 + p4_4*p1_3)*p3_2 + (-p4_3*p3_4 + p4_4*p3_3)*p1_2) + p3_1*((-p2_3*p1_4 + p2_4*p1_3)*p4_2 - (-p4_3*p1_4 + p4_4*p1_3)*p2_2 + (-p4_3*p2_4 + p4_4*p2_3)*p1_2) - p4_1*((p2_3*p3_4 - p2_4*p3_3)*p1_2 + (-p2_3*p1_4 + p2_4*p1_3)*p3_2 - (-p3_3*p1_4 + p3_4*p1_3)*p2_2)",
+]
+target_parameters = [
+  "0", "7", "17", "31", "2", "0", "19", "37",
+  "3", "11", "23", "41", "5", "13", "29", "0",
+]
+
+[source]
+citation = "T. Kahle, K. Kubjas, M. Kummer, and Z. Rosen, Maximum Likelihood Geometry in the Presence of Data Zeros, arXiv:1310.4197 (2013), Sec. 4.3 p. 14"
+url = "https://arxiv.org/abs/1310.4197"
+
+[solutions]
+generic_nonsingular = 191
+count_source = "Exact ML degree 191 of det(P)=0 in P^15 (Sec. 4.3, verified by monodromy)"
+target_endpoints = "14 regular interior + 177 removable 0/0 poles (51 single + 75 double + 51 triple), 0 infinity (191 total)"
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=191, 8 threads) in HC.jl 2.22.4 (0.066s: reg=14, cert=14, real_cert=0, sing=0, inf=0, fail=177) and Wndr.jl e54dc52+dirty (0.803s, 12.14x HC: reg=14, cert=14/14 [dist=14, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=177, conf=0, uns=0). WNDR ISSUE (177/177 removable 0/0 pole paths fail, 1.11s warm = 16.8x HC, 712,409 endgame steps): Wndr certifies all 14/14 interior regular roots cleanly, but fails ALL 177 single/double/triple diagonal 0/0 pole paths with (:failed, :step_size_too_small) at rad=5.7e-15. ROOT CAUSE (src/endgame.jl:1872,1944): _is_rational_pole is gated behind all(j -> abs(r.x[j]) <= 1e4 * E.sigma[j]), which fails here because |lam| ~ 2e5-8e5 grows concurrently while |p_ii| ~ 1e-17 -> 0, falling into the gap between 1e4 and the infinity blowup threshold even though _is_rational_denom_zero(E, r.x) is already true."
+hc_version = "2.22.4"
+date = "2026-12-10"

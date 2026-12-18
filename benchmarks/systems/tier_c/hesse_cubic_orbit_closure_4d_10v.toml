@@ -1,0 +1,52 @@
+name = "hesse_cubic_orbit_closure_4d_10v"
+tier = "C"
+description = "GL_3(C) Hesse-pencil orbit-closure equation L1^3 + L2^3 + L3^3 + m*L1*L2*L3 = w(x1,x2,x3) (648 = 216 * 3 generic roots). At exact orbit-closure boundary 4D (w = x1*x2*x3), all 648 roots collapse with 486 hitting three 2D excess torus manifolds (rank 8/10) and 162 escaping via fractional-Puiseux divergence m -> inf."
+tags = [
+  "algebraic-geometry", "orbit-closure", "positive-dimensional", "puiseux-infinity", "symmetry",
+]
+variables = [
+  "a1", "a2", "a3", "b1", "b2", "b3", "d1", "d2",
+  "d3", "m",
+]
+parameters = [
+  "c300", "c030", "c003", "c210", "c201", "c120", "c021", "c102",
+  "c012", "c111",
+]
+equations = [
+  "a1^3 + b1^3 + d1^3 + m*a1*b1*d1 - c300",
+  "a2^3 + b2^3 + d2^3 + m*a2*b2*d2 - c030",
+  "a3^3 + b3^3 + d3^3 + m*a3*b3*d3 - c003",
+  "3*(a1^2*a2 + b1^2*b2 + d1^2*d2) + m*(a1*b1*d2 + a1*b2*d1 + a2*b1*d1) - c210",
+  "3*(a1^2*a3 + b1^2*b3 + d1^2*d3) + m*(a1*b1*d3 + a1*b3*d1 + a3*b1*d1) - c201",
+  "3*(a1*a2^2 + b1*b2^2 + d1*d2^2) + m*(a1*b2*d2 + a2*b1*d2 + a2*b2*d1) - c120",
+  "3*(a2^2*a3 + b2^2*b3 + d2^2*d3) + m*(a2*b2*d3 + a2*b3*d2 + a3*b2*d2) - c021",
+  "3*(a1*a3^2 + b1*b3^2 + d1*d3^2) + m*(a1*b3*d3 + a3*b1*d3 + a3*b3*d1) - c102",
+  "3*(a2*a3^2 + b2*b3^2 + d2*d3^2) + m*(a2*b3*d3 + a3*b2*d3 + a3*b3*d2) - c012",
+  "6*(a1*a2*a3 + b1*b2*b3 + d1*d2*d3) + m*(a1*b2*d3 + a1*b3*d2 + a2*b1*d3 + a2*b3*d1 + a3*b1*d2 + a3*b2*d1) - c111",
+]
+target_parameters = [
+  "0", "0", "0", "0", "0", "0", "0", "0",
+  "0", "1",
+]
+alternative_target_parameters = [
+  "1", "1", "0", "0", "0", "0", "0", "0",
+  "0", "0",
+]
+
+[source]
+citation = "R. Sukarto, Orbit and Orbit Closure Containments for Cubic Surfaces, arXiv:2006.11688 (2020), Table 1 Row 7 (4D) & Sec. 4-5."
+url = "https://arxiv.org/abs/2006.11688"
+
+[solutions]
+generic_nonsingular = 648
+count_source = "Exact Hesse group orbit size |Hesse_216| * 3 = 648; verified via HC.jl monodromy."
+target_endpoints = "0 regular roots; 486 paths hitting three 2D excess torus manifolds (rank 8/10) + 162 paths diverging to m -> inf via Puiseux t^(-1/3) scaling."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic starts (S0=648) in HC.jl 2.22.4 (t=0.0215s, reg=0, cert=0, real=0, sing=486, inf=162, fail=0) and Wndr.jl (t=0.1461s, reg=0, cert=0/0, real=0, sing=486[cl=486,iso=0,non=486,unk=0,inc=0], inf=162, fail=0, max|F|=0.00e+00). Exact match on 648-path orbit-closure collapse: catches all 162/162 Puiseux m->inf escapes and classifies all 486/486 paths hitting the three 2D excess torus manifolds (rank 8/10) as isolated=false (noniso=486/486, 0 fail); warm time 0.124s (5.8x HC)."
+hc_version = "2.22.4"
+date = "2026-12-10"

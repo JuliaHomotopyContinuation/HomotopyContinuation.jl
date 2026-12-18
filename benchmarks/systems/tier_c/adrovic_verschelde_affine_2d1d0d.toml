@@ -1,0 +1,31 @@
+name = "adrovic_verschelde_affine_2d1d0d"
+tier = "C"
+description = "Compact 4-variable affine boundary pathology benchmark (Ex. 5.1 Eq. 10) combining simultaneously at [0,0,0,0]: 17 toric regular roots, 2 isolated affine boundary regular roots, 4 paths on a 2D coordinate plane, 2 corank-3 embedded + 2 corank-3 pinch paths on that plane, 6 on a 1D coordinate conic, and 3 to infinity."
+tags = ["mixed_dimension", "embedded_pinch", "corank_3", "coordinate_hyperplane"]
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["a1", "a2", "a3", "a4"]
+equations = [
+  "x1*x4 + x1^2*x4^2 + x1*x2*x3 + x2*x3 + a1",
+  "x1*x2 + x1*x2^2 + x1*x3*x4 + x3*x4 + x3*x4^2 + a2",
+  "x1*x2*x4 + x1*x3*x4 + x2*x3 + x2*x3*x4 + a3",
+  "x1 + x1^2 + x1*x2 + x3^2 + x3*x4 + a4",
+]
+target_parameters = ["0", "0", "0", "0"]
+
+[source]
+citation = "D. Adrovic, J. Verschelde, A Polyhedral Method to compute all Affine Solution Sets of Sparse Polynomial Systems, arXiv:1310.4128v1 (2013), Example 5.1 Eq. (10), Ex. 5.3 & Ex. 6.2."
+url = "https://arxiv.org/abs/1310.4128"
+
+[solutions]
+generic_nonsingular = 36
+count_source = "Full 72-path total-degree homotopy: 36 generic finite roots + 36 at infinity."
+target_endpoints = "19 isolated regular (17 toric + 2 affine boundary) + 4 on 2D plane V(x1,x3) (corank 2) + 2 corank-3 embedded at (0,-1,0,0) + 2 corank-3 pinch at (0,1/3,0,-2/3) + 6 on 1D conic (corank 1) + 3 at infinity."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.001s: reg=19, cert=19, real_cert=5, sing=14, inf=3, fail=0) and Wndr.jl b875215 (0.009s, 6.57x HC: reg=19, cert=19/19 [dist=19, real=5], sing=14 [clusters=12, iso=0, noniso=12, unk=0, incon=0], inf=3, fail=0, conf=0, uns=0). Exact mixed-dimension 2D+1D+0D match: certifies all 19/19 regular roots (5 real), 3 at_infinity, and classifies ALL 14 singular paths (12 clusters on the 2D plane and 1D twisted curves) as isolated=false (noniso=12/12, 0 fail) in 0.009s."
+hc_version = "2.22.4"
+date = "2026-12-09"

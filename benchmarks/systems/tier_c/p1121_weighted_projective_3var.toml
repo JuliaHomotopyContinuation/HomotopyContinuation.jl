@@ -1,0 +1,34 @@
+name = "p1121_weighted_projective_3var"
+tier = "C"
+description = "Weighted-projective near-infinity benchmark from Cox Homotopies Experiment 3 (arXiv:2012.04255, Duff-Telen-Walker-Yahl 2020, pp. 23-24). Three sparse quadratics in (t1, t2, t3) homogenizing to degree 2 in the weighted projective threefold P_{1,1,2,1}. For complex perturbations e1, e2, e3 of modulus 1e-12, the system has 4 isolated finite solutions in (C*)^3 (normalized volume = 4): 2 moderate roots and 2 huge finite roots of modulus ~1e12 with unequal valuations v = (-1, -1, -2) near D3 cap D4. Standard HomotopyContinuation.jl solve prematurely truncates the 2 large roots and returns only 2 of 4 solutions, while unweighted P^3 charts collapse into a singular basepoint."
+tags = ["toric", "weighted-projective", "missed-solutions", "near-infinity", "premature-truncation", "paper-extracted", "arxiv:2012.04255"]
+variables = ["t1", "t2", "t3"]
+parameters = ["e1", "e2", "e3"]
+equations = [
+  "(3 + e1)*t1^2 + 7*t1*t2 + 7*t2^2 + 9*t1 + 3*t2 + 9*t3 + 2",
+  "(3 + e2)*t1^2 + 7*t1*t2 + 7*t2^2 + 5*t1 + 2*t2 + 3*t3 + 4",
+  "(3 + e3)*t1^2 + 7*t1*t2 + 7*t2^2 + 4*t1 + 8*t2 + 4*t3 + 9",
+]
+target_parameters = ["7.648421872844885e-13+6.4421768723769098e-13im", "-5.0484610459985757e-13+8.6320936664887365e-13im", "-4.0079917207997544e-13-9.1616593674945497e-13im"]
+
+[source]
+citation = "T. Duff, S. Telen, E. Walker, T. Yahl, 'Polyhedral Homotopies in Cox Coordinates', J. Symb. Comput. / arXiv:2012.04255 (2020), Section 5 Experiment 3 (pp. 23-24)."
+url = "https://arxiv.org/abs/2012.04255"
+file = "arXiv:2012.04255 Section 5 Experiment 3 pp. 23-24"
+
+[solutions]
+generic_nonsingular = 4
+count_source = "Normalized volume of the common Newton polytope = 4 (Section 5 Experiment 3)."
+target_endpoints = "4 finite nonsingular solutions: 2 moderate (~O(1)) and 2 huge finite roots (~1e12 with weighted-projective scaling t1,t2 ~ 1e6..1e12, t3 ~ t1^2). HC.jl misses the 2 large roots."
+expected_outcome = "All 4 distinct certified finite nonsingular solutions."
+
+[parametrization]
+kind = "explicit"
+description = "Perturbation parameters (e1, e2, e3) on the t1^2 coefficients; generic random complex values give 4 moderate roots, |e_i| = 1e-12 pushes 2 roots near the weighted-projective divisor at infinity."
+
+[verification]
+status = "partial"
+method = "HC.jl 2.22.4 reproduces the exact bug reported in arXiv:2012.04255: generic polyhedral gives 4 nonsingular (0 inf), but at target_parameters (|e_i|=1e-12) HC.jl finds only 2 of 4 roots and falsely classifies the 2 near-infinity (~1e12) roots as :at_infinity in all 3 modes (parameter homotopy, direct polyhedral, direct total-degree). Wndr.jl (p0 -> target): recovers and certifies ALL 4/4 distinct regular roots (0 inf, 0 failed) in 0.725s."
+hc_version = "2.22.4"
+verified_count = 4
+date = "2026-12-09"

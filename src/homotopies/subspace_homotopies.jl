@@ -1,1359 +1,1235 @@
-export ExtrinsicSubspaceHomotopy,
-    IntrinsicSubspaceHomotopy, IntrinsicSubspaceProjectiveHomotopy, set_subspaces!
-
-
-## Implementation details
-
-# The computation is performed using Stiefel coordinates for the Grassmanian. There are three homotopies moving a linear space V to W:
-# * ExtrinsicSubspaceHomotopy
-#       for V = {x | Ax - a = 0} and W = {x | Bx - b = 0}
-#       moves [F; Ax - a] to [F; Bx - b] by taking a geodesic in the 
-#       Grassmannian from A to B and interpolating a and b linearly
-# * IntrinsicSubspaceHomotopy
-#       for V = {x = Av + a} and W = {x = Bx + b}
-#       moves F(Av + a) to F(Bx + b) by taking a geodesic in the 
-#       Grassmannian from A to B and interpolating a and b linearly
-# * IntrinsicSubspaceProjectiveHomotopy
-#       for V = {x = Av + a} and W = {x = Bx + b}
-#       moves F(Av + a) to F(Bx + b) by taking a geodesic in the 
-#       Grassmannian from colspan[A a] to colspan[B b] 
-#       (i.e., it embeds V and W in projective space)
-
-
-## Data structure for geodesics in the Grassmannian
-
-struct GrassmannianGeodesic
-    Q::Matrix{ComplexF64}
-    Q_cos::Matrix{ComplexF64}
-    Θ::Vector{Float64}
-    U::Matrix{ComplexF64}
-    γ1::Matrix{ComplexF64}
-    B_start::Union{Nothing,Matrix{ComplexF64}} ## for base change
-    B_target::Union{Nothing,Matrix{ComplexF64}}
-end
-
-function GrassmannianGeodesic(start, target; embedded_projective::Bool = false)
-    if isa(start, ExtrinsicDescription)
-        Q, Θ, U = grassmannian_svd(target, start)
-        Q_cos = transpose(target.A) * U
-    elseif isa(start, IntrinsicDescription)
-        Q, Θ, U = grassmannian_svd(target, start; embedded_projective = embedded_projective)
-        if !embedded_projective
-            Q_cos = target.X * U
-        else
-            Q_cos = target.Y * U
-        end
-    end
-
-
-    γ1 = similar(Q_cos)
-    n, k = size(γ1)
-    for j = 1:k
-        s, c = sincos(Θ[j])
-        for i = 1:n
-            γ1[i, j] = Q_cos[i, j] * c + Q[i, j] * s
-        end
-    end
-
-    if isa(start, ExtrinsicDescription)
-        B_start = transpose(γ1) * start.A'
-        B_target = transpose(Q_cos) * target.A'
-    else
-        B_start = nothing
-        B_target = nothing
-    end
-
-    G = GrassmannianGeodesic(Q, Q_cos, Θ, U, γ1, B_start, B_target)
-    G
-end
-
-const AFFINE_EXTRINSIC_LRU =
-    LRU{Tuple{LinearSubspace{ComplexF64},LinearSubspace{ComplexF64}},GrassmannianGeodesic}(
-        maxsize = 128,
-    )
-
-const AFFINE_INTRINSIC_LRU =
-    LRU{Tuple{LinearSubspace{ComplexF64},LinearSubspace{ComplexF64}},GrassmannianGeodesic}(
-        maxsize = 128,
-    )
-
-const PROJECTIVE_INTRINSIC_LRU =
-    LRU{Tuple{LinearSubspace{ComplexF64},LinearSubspace{ComplexF64}},GrassmannianGeodesic}(
-        maxsize = 128,
-    )
-
-
-@inline function copy_first!(dest::AbstractVector, src)
-    axes(dest) == axes(src) || throw(DimensionMismatch("vectors must have matching axes"))
-    @inbounds for i in eachindex(dest, src)
-        dest[i] = first(src[i])
-    end
-    dest
-end
-
-
-"""
-    ExtrinsicSubspaceHomotopy(F::System, V::LinearSubspace, W::LinearSubspace)
-    ExtrinsicSubspaceHomotopy(F::AbstractSystem, V::LinearSubspace, W::LinearSubspace)
-
-Creates a homotopy ``H(x,t) = [F(x); A(t)x - a(t)]`` from ``V`` to ``W``.
-At ``t=1``, we have ``H(v,1) = [F(x); Ax - a]`` where ``V = {x | Ax = a}`` and ``A`` is a Stiefel matrix.
-At ``t=0``, we have ``H(v,0) = [F(x); Bx - b]`` where ``W = {x | Bx = b}`` and ``B`` is a Stiefel matrix.
-The matrix part ``A(t)`` follows a geodesic in the Grassmannian in Stiefel coordinates from ``A`` to ``B``, while the offset ``b(t)`` interpolates linearly from ``a`` to ``b``. See also [`LinearSubspace`](@ref).
-"""
-Base.@kwdef mutable struct ExtrinsicSubspaceHomotopy{S<:AbstractSystem} <: AbstractHomotopy
-    system::S
-
-    start::LinearSubspace{ComplexF64}
-    target::LinearSubspace{ComplexF64}
-
-    # For the matrix part (geodesic interpolation)
-    path::GrassmannianGeodesic
-    a0::Vector{ComplexF64}
-    b0::Vector{ComplexF64}
-
-    # For the offset part (linear interpolation)
-    a_minus_b::Union{Nothing,Vector{ComplexF64}}
-    offset::Union{Nothing,Vector{ComplexF64}}
-
-    # caches for t
-    t_cache::Base.RefValue{ComplexF64}
-    offset_t_cache::Base.RefValue{ComplexF64}
-
-    # cache for Jacobian
-    J::Matrix{ComplexF64}
-
-    # cache for DF
-    ū::Vector{ComplexDF64}
-
-    # for taylor
-    v::Vector{ComplexF64}
-    L::Vector{ComplexF64}
-    L̇::Vector{ComplexF64}
-    taylor_t_cache::Base.RefValue{ComplexF64}
-    taylor_γ::NTuple{5,Matrix{ComplexF64}}
-    tL⁴::TaylorVector{5,ComplexF64}
-    tL³::TaylorVector{4,ComplexF64}
-    tL²::TaylorVector{3,ComplexF64}
-
-    # c
-    gamma::Union{Nothing,ComplexF64}
-end
-
-
-
-ExtrinsicSubspaceHomotopy(
-    F::ModelKit.System,
-    start::LinearSubspace,
-    target::LinearSubspace;
-    compile::Union{Bool,Symbol} = COMPILE_DEFAULT[],
-    kwargs...,
-) = ExtrinsicSubspaceHomotopy(fixed(F; compile = compile), start, target; kwargs...)
-
-function ExtrinsicSubspaceHomotopy(
-    system::AbstractSystem,
-    start::LinearSubspace,
-    target::LinearSubspace;
-    kwargs...,
-)
-    ExtrinsicSubspaceHomotopy(
-        system,
-        convert(LinearSubspace{ComplexF64}, start),
-        convert(LinearSubspace{ComplexF64}, target);
-        kwargs...,
-    )
-end
-
-function ExtrinsicSubspaceHomotopy(
-    system::AbstractSystem,
-    start::LinearSubspace{ComplexF64},
-    target::LinearSubspace{ComplexF64};
-    compile::Union{Bool,Symbol} = COMPILE_DEFAULT[],
-    gamma::Union{Nothing,ComplexF64} = cis(2 * pi * rand()),
-)
-
-    if !isnothing(gamma)
-        gamma = gamma / abs(gamma) # make sure |gamma| = 1
-        # multiply with random complex number to get generic paths
-        start = LinearSubspace(gamma .* extrinsic(start).A, gamma .* extrinsic(start).b)
-    end
-
-    # Create geodesic path for the matrix part
-    path = get!(AFFINE_EXTRINSIC_LRU, (start, target)) do
-        GrassmannianGeodesic(extrinsic(start), extrinsic(target))
-    end
-    Q = path.Q
-    # get correct coordinates for A and b in the Stiefel homotopy
-    # extrinsic(start).A is replaced by transpose(path.γ1)
-    # extrinsic(target).A is replaced by transpose(path.Q_cos)    
-    a0 = path.B_start * extrinsic(start).b
-    b0 = path.B_target * extrinsic(target).b
-
-    # Prepare offset data for linear interpolation
-    a_minus_b = a0 - b0
-    J = zeros(ComplexF64, size(system))
-    ū = zeros(ComplexDF64, length(a0))
-
-    k = size(path.γ1, 2)
-    tL⁴ = TaylorVector{5}(ComplexF64, k)
-
-    ExtrinsicSubspaceHomotopy(
-        system = system,
-        start = start,
-        target = target,
-        path = path,
-        a0 = a0,
-        b0 = b0,
-        a_minus_b = a_minus_b,
-        offset = copy(b0),
-        t_cache = Ref(complex(NaN, NaN)),
-        offset_t_cache = Ref(complex(NaN, NaN)),
-        J = J,
-        ū = ū,
-        v = zeros(ComplexF64, size(system, 2)),
-        L = zeros(ComplexF64, k),
-        L̇ = zeros(ComplexF64, k),
-        taylor_t_cache = Ref(complex(NaN, NaN)),
-        taylor_γ = tuple((similar(Q) for i = 0:4)...),
-        tL⁴ = tL⁴,
-        tL³ = TaylorVector{4}(tL⁴),
-        tL² = TaylorVector{3}(tL⁴),
-        gamma = gamma,
-    )
-
-end
-
-Base.size(H::ExtrinsicSubspaceHomotopy) =
-    (first(size(H.system)) + size(H.path.γ1, 2), last(size(H.system)))
-
-
-"""
-    IntrinsicSubspaceHomotopy(F::System, V::LinearSubspace, W::LinearSubspace)
-    IntrinsicSubspaceHomotopy(F::AbstractSystem, V::LinearSubspace, W::LinearSubspace)
-
-Creates a homotopy ``H(v,t) = F(A(t)v + a(t))`` from ``V`` to ``W``.
-At ``t=1``, we have ``H(v,1) = F(Av + a)`` where ``V = {x = Av + a}`` and ``A`` is a Stiefel matrix.
-At ``t=0``, we have ``H(v,0) = F(Bv + b)`` where ``W = {x = Bv + b}`` and ``B`` is a Stiefel matrix.
-The matrix part ``A(t)`` follows a geodesic in the Grassmannian in Stiefel coordinates from ``A`` to ``B``, while the offset ``b(t)`` interpolates linearly from ``a`` to ``b``. See also [`LinearSubspace`](@ref).
-"""
-Base.@kwdef mutable struct IntrinsicSubspaceHomotopy{S<:AbstractSystem} <: AbstractHomotopy
-    system::S
-
-    start::LinearSubspace{ComplexF64}
-    target::LinearSubspace{ComplexF64}
-
-    # For the matrix part (geodesic interpolation)
-    path::GrassmannianGeodesic
-
-    # For the offset part (linear interpolation)
-    a_minus_b::Union{Nothing,Vector{ComplexF64}}
-    offset::Union{Nothing,Vector{ComplexF64}}
-
-    # cache for t 
-    t_cache::Base.RefValue{ComplexF64}
-    offset_t_cache::Base.RefValue{ComplexF64}
-
-    # caches for Jacobian, point x and its derivative ẋ
-    J::Matrix{ComplexF64}
-    x::Vector{ComplexF64}
-    ẋ::Vector{ComplexF64}
-    x_high::Vector{ComplexDF64}
-
-    # for taylor
-    taylor_t_cache::Base.RefValue{ComplexF64}
-    taylor_γ::NTuple{5,Matrix{ComplexF64}}
-    v::Vector{ComplexF64}
-    tx⁴::TaylorVector{5,ComplexF64}
-    tx³::TaylorVector{4,ComplexF64}
-    tx²::TaylorVector{3,ComplexF64}
-
-    # c 
-    gamma::Union{Nothing,ComplexF64}
-end
-
-
-IntrinsicSubspaceHomotopy(
-    F::ModelKit.System,
-    start::LinearSubspace,
-    target::LinearSubspace;
-    compile::Union{Bool,Symbol} = COMPILE_DEFAULT[],
-    kwargs...,
-) = IntrinsicSubspaceHomotopy(fixed(F; compile = compile), start, target; kwargs...)
-
-function IntrinsicSubspaceHomotopy(
-    system::AbstractSystem,
-    start::LinearSubspace,
-    target::LinearSubspace;
-    kwargs...,
-)
-    IntrinsicSubspaceHomotopy(
-        system,
-        convert(LinearSubspace{ComplexF64}, start),
-        convert(LinearSubspace{ComplexF64}, target);
-        kwargs...,
-    )
-end
-
-function IntrinsicSubspaceHomotopy(
-    system::AbstractSystem,
-    start::LinearSubspace{ComplexF64},
-    target::LinearSubspace{ComplexF64};
-    compile::Union{Bool,Symbol} = COMPILE_DEFAULT[],
-    gamma::Union{Nothing,ComplexF64} = cis(2 * pi * rand()),
-)
-
-    if !isnothing(gamma)
-        gamma = gamma / abs(gamma) # make sure |gamma| = 1
-        # multiply with random complex number to get generic paths
-        start = LinearSubspace(gamma .* extrinsic(start).A, gamma .* extrinsic(start).b)
-    end
-
-    # Create geodesic path for the matrix part
-    path = get!(AFFINE_INTRINSIC_LRU, (start, target)) do
-        GrassmannianGeodesic(intrinsic(start), intrinsic(target))
-    end
-    Q = path.Q
-
-    # Prepare offset data for linear interpolation
-    a = intrinsic(start).b
-    b = intrinsic(target).b
-    a_minus_b = a - b
-    offset = copy(b)
-    J = zeros(ComplexF64, size(system))
-
-    tx⁴ = TaylorVector{5}(ComplexF64, size(Q, 1))
-
-    IntrinsicSubspaceHomotopy(
-        system = system,
-        start = start,
-        target = target,
-        path = path,
-        a_minus_b = a_minus_b,
-        offset = offset,
-        t_cache = Ref(complex(NaN, NaN)),
-        offset_t_cache = Ref(complex(NaN, NaN)),
-        J = J,
-        x = zeros(ComplexF64, size(Q, 1)),
-        ẋ = zeros(ComplexF64, size(Q, 1)),
-        x_high = zeros(ComplexDF64, size(Q, 1)),
-        taylor_t_cache = Ref(complex(NaN, NaN)),
-        taylor_γ = tuple((similar(Q) for i = 0:4)...),
-        v = zeros(ComplexF64, size(Q, 2)),
-        tx⁴ = tx⁴,
-        tx³ = TaylorVector{4}(tx⁴),
-        tx² = TaylorVector{3}(tx⁴),
-        gamma = gamma,
-    )
-end
-
-Base.size(H::IntrinsicSubspaceHomotopy) = (size(H.system)[1], dim(H.start))
-
-
-"""
-    IntrinsicSubspaceProjectiveHomotopy(F::System, V::LinearSubspace, W::LinearSubspace)
-    IntrinsicSubspaceProjectiveHomotopy(F::AbstractSystem, V::LinearSubspace, W::LinearSubspace)
-
-Creates a homotopy ``H(x,t) = F(γ(t)x)`` where ``γ(t)`` is a family of linear subspaces
-such that ``γ(1) = V`` and ``γ(0) = W``.
-Here ``γ(t)`` is the geodesic between ``V`` and ``W`` in the Grassmanian after embedding ``V`` and ``W`` in projective space via ``x -> [x; 1]``.
-See also [`LinearSubspace`](@ref) and [`geodesic`](@ref) and the references therein.
-"""
-Base.@kwdef mutable struct IntrinsicSubspaceProjectiveHomotopy{S<:AbstractSystem} <:
-                           AbstractHomotopy
-    system::S
-
-    start::LinearSubspace{ComplexF64}
-    target::LinearSubspace{ComplexF64}
-
-    # For the matrix part (geodesic interpolation)
-    path::GrassmannianGeodesic
-
-    t_cache::Base.RefValue{ComplexF64}
-    offset_t_cache::Base.RefValue{ComplexF64}
-
-    J::Matrix{ComplexF64}
-    x::Vector{ComplexF64}
-    ẋ::Vector{ComplexF64}
-    x_high::Vector{ComplexDF64}
-
-    # For AD
-    taylor_t_cache::Base.RefValue{ComplexF64}
-    taylor_γ::NTuple{5,Matrix{ComplexF64}}
-    v::Vector{ComplexF64}
-    tx⁴::TaylorVector{5,ComplexF64}
-    tx³::TaylorVector{4,ComplexF64}
-    tx²::TaylorVector{3,ComplexF64}
-    tx¹::TaylorVector{2,ComplexF64}
-
-    # c 
-    gamma::Union{Nothing,ComplexF64}
-end
-
-
-IntrinsicSubspaceProjectiveHomotopy(
-    F::ModelKit.System,
-    start::LinearSubspace,
-    target::LinearSubspace;
-    compile::Union{Bool,Symbol} = COMPILE_DEFAULT[],
-    kwargs...,
-) = IntrinsicSubspaceProjectiveHomotopy(
-    fixed(F; compile = compile),
-    start,
-    target;
-    kwargs...,
-)
-
-function IntrinsicSubspaceProjectiveHomotopy(
-    system::AbstractSystem,
-    start::LinearSubspace,
-    target::LinearSubspace;
-    kwargs...,
-)
-    IntrinsicSubspaceProjectiveHomotopy(
-        system,
-        convert(LinearSubspace{ComplexF64}, start),
-        convert(LinearSubspace{ComplexF64}, target);
-        kwargs...,
-    )
-end
-
-function IntrinsicSubspaceProjectiveHomotopy(
-    system::AbstractSystem,
-    start::LinearSubspace{ComplexF64},
-    target::LinearSubspace{ComplexF64};
-    compile::Union{Bool,Symbol} = COMPILE_DEFAULT[],
-    gamma::Union{Nothing,ComplexF64} = cis(2 * pi * rand()),
-)
-
-    if !isnothing(gamma)
-        gamma = gamma / abs(gamma) # make sure |gamma| = 1
-        # multiply with random complex number to get generic paths
-        start = LinearSubspace(gamma .* extrinsic(start).A, gamma .* extrinsic(start).b)
-    end
-
-    # Create geodesic path for the matrix part
-    path = get!(PROJECTIVE_INTRINSIC_LRU, (start, target)) do
-        GrassmannianGeodesic(intrinsic(start), intrinsic(target); embedded_projective = true)
-    end
-    Q = path.Q
-
-    J = zeros(ComplexF64, size(system) .+ (1, 1))
-    tx⁴ = TaylorVector{5}(ComplexF64, size(Q, 1))
-
-    IntrinsicSubspaceProjectiveHomotopy(
-        system = system,
-        start = start,
-        target = target,
-        path = path,
-        t_cache = Ref(complex(NaN, NaN)),
-        offset_t_cache = Ref(complex(NaN, NaN)),
-        J = J,
-        x = zeros(ComplexF64, size(Q, 1)),
-        ẋ = zeros(ComplexF64, size(Q, 1)),
-        x_high = zeros(ComplexDF64, size(Q, 1)),
-        taylor_t_cache = Ref(complex(NaN, NaN)),
-        taylor_γ = tuple((similar(Q) for i = 0:4)...),
-        v = zeros(ComplexF64, size(Q, 2)),
-        tx⁴ = tx⁴,
-        tx³ = TaylorVector{4}(tx⁴),
-        tx² = TaylorVector{3}(tx⁴),
-        tx¹ = TaylorVector{2}(tx⁴),
-        gamma = gamma,
-    )
-end
-
-Base.size(H::IntrinsicSubspaceProjectiveHomotopy) =
-    (size(H.system)[1] + 1, dim(H.start) + 1)
-
-
-
-const SubspaceHomotopy = Union{
+export AbstractSubspaceHomotopy,
     ExtrinsicSubspaceHomotopy,
     IntrinsicSubspaceHomotopy,
     IntrinsicSubspaceProjectiveHomotopy,
-}
+    linear_subspace_homotopy,
+    retarget_subspaces!
 
-"""
-    set_subspaces!(H::SubspaceHomotopy, start::LinearSubspace, target::LinearSubspace)
+##########################################################################
+## Stiefel–Grassmannian Geodesic Linear-Subspace Homotopies (WP-OD4)
+##
+## All three homotopies follow the remaining-time convention c ∈ [1 → 0]:
+##   c = 1 : start subspace V  (where `starts` live)
+##   c = 0 : target subspace W (where endpoints & endgames live)
+##
+## Features:
+## - `atan`-stabilized Grassmannian geodesic γ(c) = Q_cos cos(c Θ) + Q sin(c Θ)
+##   oriented from W (c = 0) to V (c = 1), giving zero target cancellation.
+## - True complex discriminant avoidance on real subspace pairs via per-column
+##   unitary twist U_γ ∈ U(p) (p ≥ 2) or holomorphic arc z(c) = c + i α c(1-c) (p = 1).
+## - Exact order-3 Taylor jets through γ(c(t + s)) in Float64, ComplexDF64,
+##   ComplexQD, and 8-wide ComplexVec8 SIMD (`BatchQR{8}` / `BatchSplitLU{8}`).
+## - Zero-recompilation `retarget_subspaces!(H, V_new, W_new)` preserving cached
+##   parameterized target systems (`CertifyCache`, `DuplicateCache`, `Solver`).
+##########################################################################
 
-Update the homotopy `H` to track from the linear subspace `start` to `target`, where `H`. 
-"""
-function set_subspaces!(H::SubspaceHomotopy, start::LinearSubspace, target::LinearSubspace)
-    H.start = start
-    H.target = target
+abstract type AbstractSubspaceHomotopy <: AbstractSolverHomotopy end
 
-    if isa(H, ExtrinsicSubspaceHomotopy)
-        LRU = AFFINE_EXTRINSIC_LRU
-    elseif isa(H, IntrinsicSubspaceHomotopy)
-        LRU = AFFINE_INTRINSIC_LRU
-    elseif isa(H, IntrinsicSubspaceProjectiveHomotopy)
-        LRU = PROJECTIVE_INTRINSIC_LRU
+@inline _sincos_val(z::Float64) = sincos(z)
+@inline function _sincos_val(z::ComplexF64)
+    if imag(z) == 0.0
+        s, c = sincos(real(z))
+        return (ComplexF64(s), ComplexF64(c))
     end
+    sincos(z)
+end
+@inline _sincos_val(z::ComplexDF64) = ModelKit.op_sincos(z)
+@inline _sincos_val(z::ComplexQD) = ModelKit.op_sincos(z)
 
-    if isa(H, ExtrinsicSubspaceHomotopy)
-        H.path = get!(LRU, (start, target)) do
-            GrassmannianGeodesic(extrinsic(start), extrinsic(target))
+# Map remaining-time (c, dc) through optional 1D complex arc z(c) = c + i α c(1 - c)
+# (used only on real 1D/codim-1 subspace pairs where a 1×1 unitary twist is a global scalar).
+@inline function _arc_jet(c::T, dc::T, α::Float64) where {T}
+    α == 0.0 && return (c, dc, zero(T))
+    ia = T(zero(real(T)), convert(real(T), α))
+    z0 = c + ia * c * (one(T) - c)
+    z1 = dc * (one(T) + ia * (one(T) - (c + c)))
+    z2 = -ia * (dc * dc)
+    (z0, z1, z2)
+end
+
+# Closer-end affine interpolation `a0 + z * (a1 - a0)` with full relative precision near both ends.
+@inline function _interp_endpoints(a0::T, a1::T, z::T) where {T}
+    zf = ComplexF64(z)
+    abs2(zf - 1.0) < abs2(zf) ? (a1 + (z - one(T)) * (a1 - a0)) : (a0 + z * (a1 - a0))
+end
+
+# Normalize input system F + optional fixed parameters `p` into `(InterpretedSystem, p_vec)`.
+function _prepare_subspace_base(F_in, p)
+    F = F_in isa ModelKit.System ? ModelKit.InterpretedSystem(F_in) :
+        F_in isa ModelKit.InterpretedSystem ? F_in :
+        throw(ArgumentError("expected System or InterpretedSystem, got $(typeof(F_in))"))
+    np = ModelKit.nparameters(F)
+    if np == 0
+        p === nothing || isempty(p) ||
+            throw(ArgumentError("system has no parameters, but parameters were provided"))
+        return (F, nothing)
+    end
+    p === nothing && throw(ArgumentError("system has $np parameters; pass fixed `p = ...`"))
+    pv = Vector{ComplexF64}(p)
+    length(pv) == np || throw(DimensionMismatch("expected $np parameters, got $(length(pv))"))
+    (F, pv)
+end
+
+function _fixed_param_defs(sys::ModelKit.System, p_fixed::Union{Nothing,Vector{ComplexF64}})
+    new_defs = Pair{ModelKit.Variable,ModelKit.Expression}[]
+    if p_fixed !== nothing
+        for j in eachindex(p_fixed)
+            push!(new_defs, sys.parameters[j] => ModelKit.Expression(p_fixed[j]))
         end
-    elseif isa(H, IntrinsicSubspaceHomotopy)
-        H.path = get!(LRU, (start, target)) do
-            GrassmannianGeodesic(intrinsic(start), intrinsic(target))
+    end
+    append!(new_defs, sys.defs)
+    new_defs
+end
+
+_pack_p_vec8(p_fixed::Union{Nothing,Vector{ComplexF64}}) =
+    p_fixed === nothing ? nothing : ComplexVec8[ComplexVec8(z) for z in p_fixed]
+
+# Unified per-precision workspace shared across F64, DD/QD Extended, and 8-wide SIMD
+# for all three subspace homotopies (Extrinsic, Intrinsic, Projective).
+struct _SubspaceWork{T}
+    G0::Matrix{T}
+    G1::Matrix{T}
+    G2::Matrix{T}
+    G3::Matrix{T}
+    v0::Vector{T}
+    v1::Vector{T}
+    v2::Vector{T}
+    x_amb::Vector{T}
+    uF::Vector{T}
+    UF::Matrix{T}
+    tx_amb::ModelKit.TaylorVector{4,T}
+    p::Union{Nothing,Vector{T}}
+end
+
+function _SubspaceWork(::Type{T}, g_rows::Int, g_cols::Int, v_len::Int,
+        x_len::Int, uF_len::Int, UF_rows::Int, UF_cols::Int, tx_len::Int,
+        p_vec::Union{Nothing,Vector{T}}) where {T}
+    z = zero(T)
+    _SubspaceWork{T}(
+        fill(z, g_rows, g_cols), fill(z, g_rows, g_cols),
+        fill(z, g_rows, g_cols), fill(z, g_rows, g_cols),
+        fill(z, v_len), fill(z, v_len), fill(z, v_len),
+        fill(z, x_len), fill(z, uF_len), fill(z, UF_rows, UF_cols),
+        ModelKit.TaylorVector{4}(T, tx_len), p_vec,
+    )
+end
+
+mutable struct _SubspaceExtAux{E}
+    version::Int
+    M_cos::Matrix{E}
+    M_sin::Matrix{E}
+    Θ::Vector{E}
+    off0::Vector{E}
+    off1::Vector{E}
+    work::_SubspaceWork{E}
+end
+
+# Shared geodesic trigonometric jet coefficients and row/column evaluators.
+@inline function _geodesic_trig_coeffs(z0::T, z1::T, z2::T, θ) where {T}
+    s, c = _sincos_val(z0 * θ)
+    w1 = z1 * θ
+    w2 = z2 * θ
+    w1_2 = w1 * w1
+    half = convert(real(T), 0.5)
+    inv6 = one(real(T)) / convert(real(T), 6)
+    (s, c, w1, w2, -(half * w1_2), -(w1 * w2), -(inv6 * w1_2 * w1))
+end
+
+function _eval_geodesic!(G0::Matrix{T}, M_cos::Matrix{T}, M_sin::Matrix{T},
+        Θ, z0::T, ::Val{row_wise}) where {T,row_wise}
+    nrow, ncol = size(G0)
+    if row_wise
+        @inbounds for i = 1:nrow
+            si, ci = _sincos_val(z0 * Θ[i])
+            for j = 1:ncol
+                G0[i, j] = M_cos[i, j] * ci + M_sin[i, j] * si
+            end
         end
     else
-        H.path = get!(LRU, (start, target)) do
-            GrassmannianGeodesic(
-                intrinsic(start),
-                intrinsic(target);
-                embedded_projective = true,
-            )
+        @inbounds for j = 1:ncol
+            sj, cj = _sincos_val(z0 * Θ[j])
+            for i = 1:nrow
+                G0[i, j] = M_cos[i, j] * cj + M_sin[i, j] * sj
+            end
         end
     end
+    nothing
+end
 
-    # Update the offsets
-    if isa(H, ExtrinsicSubspaceHomotopy)
-        LA.mul!(H.a0, H.path.B_start, extrinsic(start).b)
-        LA.mul!(H.b0, H.path.B_target, extrinsic(target).b)
-        H.a_minus_b .= H.a0 .- H.b0
-        H.offset .= H.b0
-    elseif isa(H, IntrinsicSubspaceHomotopy)
-        a = intrinsic(start).b
-        b = intrinsic(target).b
-        H.a_minus_b .= a .- b
-        H.offset .= b
+function _eval_geodesic_taylor!(G0::Matrix{T}, G1::Matrix{T}, G2::Matrix{T}, G3::Matrix{T},
+        M_cos::Matrix{T}, M_sin::Matrix{T}, Θ, z0::T, z1::T, z2::T,
+        ::Val{row_wise}) where {T,row_wise}
+    nrow, ncol = size(G0)
+    if row_wise
+        @inbounds for i = 1:nrow
+            si, ci, w1, w2, c_g0_2, c_g0_3, c_gp_3 = _geodesic_trig_coeffs(z0, z1, z2, Θ[i])
+            for j = 1:ncol
+                mc = M_cos[i, j]; ms = M_sin[i, j]
+                g0 = mc * ci + ms * si
+                gp = ms * ci - mc * si
+                G0[i, j] = g0
+                G1[i, j] = w1 * gp
+                G2[i, j] = w2 * gp + c_g0_2 * g0
+                G3[i, j] = c_g0_3 * g0 + c_gp_3 * gp
+            end
+        end
+    else
+        @inbounds for j = 1:ncol
+            sj, cj, w1, w2, c_g0_2, c_g0_3, c_gp_3 = _geodesic_trig_coeffs(z0, z1, z2, Θ[j])
+            for i = 1:nrow
+                mc = M_cos[i, j]; ms = M_sin[i, j]
+                g0 = mc * cj + ms * sj
+                gp = ms * cj - mc * sj
+                G0[i, j] = g0
+                G1[i, j] = w1 * gp
+                G2[i, j] = w2 * gp + c_g0_2 * g0
+                G3[i, j] = c_g0_3 * g0 + c_gp_3 * gp
+            end
+        end
     end
+    nothing
+end
 
-    # set caches
-    H.t_cache[] = complex(0.0)
-    H.offset_t_cache[] = complex(0.0)
-    H.taylor_t_cache[] = complex(0.0)
+function _eval_offset!(v0::Vector{T}, off0::Vector{T}, off1::Vector{T}, z0::T) where {T}
+    @inbounds for i in eachindex(v0)
+        v0[i] = _interp_endpoints(off0[i], off1[i], z0)
+    end
+    nothing
+end
 
+function _eval_offset_taylor!(v0::Vector{T}, v1::Vector{T}, v2::Vector{T},
+        off0::Vector{T}, off1::Vector{T}, z0::T, z1::T, z2::T) where {T}
+    @inbounds for i in eachindex(v0)
+        dv = off1[i] - off0[i]
+        v0[i] = _interp_endpoints(off0[i], off1[i], z0)
+        v1[i] = z1 * dv
+        v2[i] = z2 * dv
+    end
+    nothing
+end
+
+# White-box test helpers preserved for direct mid-geodesic inspection tests
+function _eval_extrinsic_Ab!(A0::Matrix{T}, b_cur::Vector{T},
+        P_cos::Matrix{T}, P_sin::Matrix{T}, Θ, b0::Vector{T}, b1::Vector{T},
+        c::T, α::Float64) where {T}
+    z0, _, _ = _arc_jet(c, zero(T), α)
+    _eval_geodesic!(A0, P_cos, P_sin, Θ, z0, Val(true))
+    _eval_offset!(b_cur, b0, b1, z0)
+end
+
+function _eval_proj_γ!(γ0::Matrix{T}, Q_cos::Matrix{T}, Q_sin::Matrix{T}, Θ, c::T,
+        α::Float64 = 0.0) where {T}
+    z0, _, _ = _arc_jet(c, zero(T), α)
+    _eval_geodesic!(γ0, Q_cos, Q_sin, Θ, z0, Val(false))
+end
+
+# Unified 8-wide SIMD lane packer across Extrinsic (row_wise = true), Intrinsic, and Projective
+function _pack_subspace_batch!(work::_SubspaceWork{ComplexVec8},
+        M_cos::Matrix{ComplexF64}, M_sin::Matrix{ComplexF64}, Θ::Vector{Float64},
+        off0::Union{Nothing,Vector{ComplexF64}}, off1::Union{Nothing,Vector{ComplexF64}},
+        α::Float64, r_buf::Vector{Float64}, ca::Float64, cb::Float64,
+        is_chord::Bool, for_taylor::Bool, ::Val{row_wise}) where {row_wise}
+    nrow, ncol = size(M_cos)
+    d = ca - cb
+    dc_c = ComplexF64(is_chord ? (cb - ca) : -1.0)
+    raw_G0 = reinterpret(reshape, Float64, work.G0)
+    has_off = off0 !== nothing
+    raw_v0 = has_off ? reinterpret(reshape, Float64, work.v0) : nothing
+    if !for_taylor
+        @inbounds for w = 1:BATCH_W
+            wi = BATCH_W + w
+            cw = ComplexF64(is_chord ? (cb + r_buf[w] * d) : r_buf[w])
+            z0, _, _ = _arc_jet(cw, zero(ComplexF64), α)
+            if row_wise
+                for i = 1:nrow
+                    si, ci = _sincos_val(z0 * Θ[i])
+                    for j = 1:ncol
+                        g = M_cos[i, j] * ci + M_sin[i, j] * si
+                        raw_G0[w, i, j] = real(g); raw_G0[wi, i, j] = imag(g)
+                    end
+                end
+            else
+                for j = 1:ncol
+                    sj, cj = _sincos_val(z0 * Θ[j])
+                    for i = 1:nrow
+                        g = M_cos[i, j] * cj + M_sin[i, j] * sj
+                        raw_G0[w, i, j] = real(g); raw_G0[wi, i, j] = imag(g)
+                    end
+                end
+            end
+            if has_off
+                o0 = off0::Vector{ComplexF64}; o1 = off1::Vector{ComplexF64}
+                for i in eachindex(o0)
+                    vi = _interp_endpoints(o0[i], o1[i], z0)
+                    raw_v0[w, i] = real(vi); raw_v0[wi, i] = imag(vi)
+                end
+            end
+        end
+    else
+        raw_G1 = reinterpret(reshape, Float64, work.G1)
+        raw_G2 = reinterpret(reshape, Float64, work.G2)
+        raw_G3 = reinterpret(reshape, Float64, work.G3)
+        raw_v1 = has_off ? reinterpret(reshape, Float64, work.v1) : nothing
+        raw_v2 = has_off ? reinterpret(reshape, Float64, work.v2) : nothing
+        @inbounds for w = 1:BATCH_W
+            wi = BATCH_W + w
+            cw = ComplexF64(is_chord ? (cb + r_buf[w] * d) : r_buf[w])
+            z0, z1, z2 = _arc_jet(cw, dc_c, α)
+            if row_wise
+                for i = 1:nrow
+                    si, ci, w1, w2, c_g0_2, c_g0_3, c_gp_3 = _geodesic_trig_coeffs(z0, z1, z2, Θ[i])
+                    for j = 1:ncol
+                        mc = M_cos[i, j]; ms = M_sin[i, j]
+                        g0 = mc * ci + ms * si; gp = ms * ci - mc * si
+                        g1 = w1 * gp; g2 = w2 * gp + c_g0_2 * g0; g3 = c_g0_3 * g0 + c_gp_3 * gp
+                        raw_G0[w, i, j] = real(g0); raw_G0[wi, i, j] = imag(g0)
+                        raw_G1[w, i, j] = real(g1); raw_G1[wi, i, j] = imag(g1)
+                        raw_G2[w, i, j] = real(g2); raw_G2[wi, i, j] = imag(g2)
+                        raw_G3[w, i, j] = real(g3); raw_G3[wi, i, j] = imag(g3)
+                    end
+                end
+            else
+                for j = 1:ncol
+                    sj, cj, w1, w2, c_g0_2, c_g0_3, c_gp_3 = _geodesic_trig_coeffs(z0, z1, z2, Θ[j])
+                    for i = 1:nrow
+                        mc = M_cos[i, j]; ms = M_sin[i, j]
+                        g0 = mc * cj + ms * sj; gp = ms * cj - mc * sj
+                        g1 = w1 * gp; g2 = w2 * gp + c_g0_2 * g0; g3 = c_g0_3 * g0 + c_gp_3 * gp
+                        raw_G0[w, i, j] = real(g0); raw_G0[wi, i, j] = imag(g0)
+                        raw_G1[w, i, j] = real(g1); raw_G1[wi, i, j] = imag(g1)
+                        raw_G2[w, i, j] = real(g2); raw_G2[wi, i, j] = imag(g2)
+                        raw_G3[w, i, j] = real(g3); raw_G3[wi, i, j] = imag(g3)
+                    end
+                end
+            end
+            if has_off
+                o0 = off0::Vector{ComplexF64}; o1 = off1::Vector{ComplexF64}
+                for i in eachindex(o0)
+                    dv = o1[i] - o0[i]
+                    v0v = _interp_endpoints(o0[i], o1[i], z0)
+                    v1v = z1 * dv
+                    v2v = z2 * dv
+                    raw_v0[w, i] = real(v0v); raw_v0[wi, i] = imag(v0v)
+                    raw_v1[w, i] = real(v1v); raw_v1[wi, i] = imag(v1v)
+                    raw_v2[w, i] = real(v2v); raw_v2[wi, i] = imag(v2v)
+                end
+            end
+        end
+    end
+    nothing
+end
+
+# Shared `AbstractSubspaceHomotopy` protocol hooks
+can_reverse(::AbstractSubspaceHomotopy) = false
+supports_complex_detours(::AbstractSubspaceHomotopy) = true
+homotopy_is_linear_t(::AbstractSubspaceHomotopy) = false
+homotopy_param_dim(::AbstractSubspaceHomotopy) = 0
+has_worker_homotopy(::AbstractSubspaceHomotopy) = true
+homotopy_lu(::AbstractSubspaceHomotopy, n::Integer) = SolverLU(SplitLU(Int(n)))
+homotopy_lu(::AbstractSubspaceHomotopy, m::Integer, n::Integer) =
+    Int(m) > Int(n) ? SolverLU(SplitQR(Int(m), Int(n))) : SolverLU(SplitLU(Int(n)))
+make_segment(::AbstractSubspaceHomotopy) = make_chord_segment()
+batch_eval_target(H::AbstractSubspaceHomotopy) = H.F
+batch_scaling(::AbstractSubspaceHomotopy) = nothing
+batch_param_dim(::AbstractSubspaceHomotopy) = 0
+function can_batch_track(H::AbstractSubspaceHomotopy, options::TrackerOptions)
+    options.residual === :double_double && return false
+    options.predictor_order == 3 || return false
+    m_H, n_H = size(H)
+    n_H ≥ 1 && m_H ≥ n_H && n_H ≤ BATCH_MAX_DENSE_N && m_H ≤ BATCH_MAX_OVERDET_M
+end
+set_batch_chord!(::BatchWorkspace, ::AbstractSubspaceHomotopy, ::Float64, ::Float64, ::Bool) = nothing
+
+function retarget_subspaces!(H::AbstractSubspaceHomotopy, V::LinearSubspace,
+        W::LinearSubspace; rng::Random.AbstractRNG = Random.Xoshiro())
+    _compute_subspace_geodesic!(H, V, W, rng)
+end
+
+function make_extended_aux(::Type{E}, H::AbstractSubspaceHomotopy) where {E}
+    M_cos, _, Θ, off0, _ = _subspace_frame_data(H)
+    p_E = H.p_fixed === nothing ? nothing : convert.(E, H.p_fixed)
+    v_len = off0 === nothing ? 0 : length(off0)
+    aux = _SubspaceExtAux{E}(
+        -1,
+        zeros(E, size(M_cos)...), zeros(E, size(M_cos)...), zeros(E, length(Θ)),
+        zeros(E, v_len), zeros(E, v_len),
+        _make_subspace_work(E, H, p_E),
+    )
+    _sync_subspace_aux!(aux, H)
+end
+
+function _eval_subspace_frame!(work::_SubspaceWork{T}, M_cos::Matrix{T}, M_sin::Matrix{T},
+        Θ, off0, off1, c::T, α::Float64, row_wise::Val) where {T}
+    z0, _, _ = _arc_jet(c, zero(T), α)
+    _eval_geodesic!(work.G0, M_cos, M_sin, Θ, z0, row_wise)
+    off0 === nothing || _eval_offset!(work.v0, off0, off1, z0)
+    nothing
+end
+
+function _eval_subspace_frame_taylor!(work::_SubspaceWork{T}, M_cos::Matrix{T}, M_sin::Matrix{T},
+        Θ, off0, off1, c::T, dc::T, α::Float64, row_wise::Val) where {T}
+    z0, z1, z2 = _arc_jet(c, dc, α)
+    _eval_geodesic_taylor!(work.G0, work.G1, work.G2, work.G3, M_cos, M_sin, Θ, z0, z1, z2, row_wise)
+    off0 === nothing || _eval_offset_taylor!(work.v0, work.v1, work.v2, off0, off1, z0, z1, z2)
+    nothing
+end
+
+function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+        H::AbstractSubspaceHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
+    set_remaining!(S, H, at)
+    M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+    _eval_subspace_frame!(H.work, M_cos, M_sin, Θ, off0, off1, S.c, H.arc_alpha, _subspace_row_wise(H))
+    _subspace_eval_and_jac!(u, U, H, x, H.work)
+end
+
+function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::AbstractSubspaceHomotopy,
+        S::ChordSegment, x::Vector{E}, at, B::Extended{E}) where {E}
+    aux = _sync_subspace_aux!(B.aux::_SubspaceExtAux{E}, H)
+    cE, _, _ = _chord_c_omc_dc(E, S, at)
+    _eval_subspace_frame!(aux.work, aux.M_cos, aux.M_sin, aux.Θ,
+        isempty(aux.off0) ? nothing : aux.off0, aux.off1, cE, H.arc_alpha, _subspace_row_wise(H))
+    _subspace_eval_and_jac!(u, U, H, x, aux.work)
+end
+
+function _homotopy_eval_subspace_ext!(u::Vector{E}, H::AbstractSubspaceHomotopy,
+        S::ChordSegment, x::Vector{E}, at, aux::_SubspaceExtAux{E}) where {E}
+    _sync_subspace_aux!(aux, H)
+    cE, _, _ = _chord_c_omc_dc(E, S, at)
+    _eval_subspace_frame!(aux.work, aux.M_cos, aux.M_sin, aux.Θ,
+        isempty(aux.off0) ? nothing : aux.off0, aux.off1, cE, H.arc_alpha, _subspace_row_wise(H))
+    _subspace_eval!(u, H, x, aux.work)
+end
+
+homotopy_eval!(u::Vector{ComplexDF64}, H::AbstractSubspaceHomotopy, S::ChordSegment,
+        x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false) =
+    _homotopy_eval_subspace_ext!(u, H, S, x, at, B.aux::_SubspaceExtAux{ComplexDF64})
+homotopy_eval!(u::Vector{E}, H::AbstractSubspaceHomotopy, S::ChordSegment,
+        x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E} =
+    _homotopy_eval_subspace_ext!(u, H, S, x, at, B.aux::_SubspaceExtAux{E})
+
+function homotopy_prepare_taylor!(H::AbstractSubspaceHomotopy, S::ChordSegment, at, ::Nothing)
+    set_remaining!(S, H, at)
+    M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+    _eval_subspace_frame_taylor!(H.work, M_cos, M_sin, Θ, off0, off1, S.c, S.dc,
+        H.arc_alpha, _subspace_row_wise(H))
+end
+
+function homotopy_prepare_taylor!(H::AbstractSubspaceHomotopy, S::ChordSegment, at,
+        B::Extended{E}) where {E}
+    aux = _sync_subspace_aux!(B.aux::_SubspaceExtAux{E}, H)
+    cE, _, dcE = _chord_c_omc_dc(E, S, at)
+    _eval_subspace_frame_taylor!(aux.work, aux.M_cos, aux.M_sin, aux.Θ,
+        isempty(aux.off0) ? nothing : aux.off0, aux.off1, cE, dcE, H.arc_alpha, _subspace_row_wise(H))
+end
+
+homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K}, H::AbstractSubspaceHomotopy,
+        ::ChordSegment, tx, at, ::Nothing; incremental::Bool = false) where {K} =
+    _subspace_taylor!(u, Val(K), H, tx, H.work; incremental)
+
+homotopy_taylor!(u::Vector{E}, ::Val{K}, H::AbstractSubspaceHomotopy,
+        ::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false) where {K,E} =
+    _subspace_taylor!(u, Val(K), H, tx, (B.aux::_SubspaceExtAux{E}).work; incremental)
+
+function init_batch_homotopy!(::BatchWorkspace, H::AbstractSubspaceHomotopy)
+    H.batch === nothing && (H.batch = _make_subspace_work(ComplexVec8, H, _pack_p_vec8(H.p_fixed)))
+    nothing
+end
+
+function pack_batch_homotopy!(W::BatchWorkspace, H::AbstractSubspaceHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
+    M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+    _pack_subspace_batch!(H.batch::_SubspaceWork{ComplexVec8}, M_cos, M_sin, Θ, off0, off1,
+        H.arc_alpha, W.r_buf, ca, cb, is_chord, for_taylor, _subspace_row_wise(H))
+end
+
+batch_eval_and_jac!(W::BatchWorkspace, H::AbstractSubspaceHomotopy) =
+    _subspace_eval_and_jac!(W.u8, W.U8, H, W.x8, H.batch::_SubspaceWork{ComplexVec8})
+
+batch_taylor!(W::BatchWorkspace, H::AbstractSubspaceHomotopy, ::Val{K}, tx;
+        incremental::Bool = false) where {K} =
+    _subspace_taylor!(W.u8, Val(K), H, tx, H.batch::_SubspaceWork{ComplexVec8}; incremental)
+
+function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
+        H::AbstractSubspaceHomotopy, c::Float64)
+    M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+    _eval_subspace_frame_taylor!(H.work, M_cos, M_sin, Θ, off0, off1, ComplexF64(c),
+        one(ComplexF64), H.arc_alpha, _subspace_row_wise(H))
+    G0, G1 = H.work.G0, H.work.G1
+    nG = length(G0)
+    @inbounds for idx = 1:nG
+        p_out[idx] = G0[idx]
+        dp_dc[idx] = G1[idx]
+    end
+    if off0 !== nothing
+        v0, v1 = H.work.v0, H.work.v1
+        @inbounds for i in eachindex(v0)
+            p_out[nG + i] = v0[i]
+            dp_dc[nG + i] = v1[i]
+        end
+    end
+    nothing
+end
+
+function slice_system_and_params(H::AbstractSubspaceHomotopy, r_e::Real)
+    r_e == 0 && return target_system_and_params(H)
+    M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+    G_r = Matrix{ComplexF64}(undef, size(M_cos)...)
+    z0, _, _ = _arc_jet(ComplexF64(r_e), zero(ComplexF64), H.arc_alpha)
+    _eval_geodesic!(G_r, M_cos, M_sin, Θ, z0, _subspace_row_wise(H))
+    if off0 === nothing
+        return (H.F_target, vec(G_r))
+    end
+    v_r = Vector{ComplexF64}(undef, length(off0))
+    _eval_offset!(v_r, off0, off1, z0)
+    (H.F_target, vcat(vec(G_r), v_r))
+end
+
+##########################################################################
+## 1. `ExtrinsicSubspaceHomotopy` — (m + c) × n in ambient x ∈ ℂⁿ
+##########################################################################
+
+"""
+    ExtrinsicSubspaceHomotopy(F, V::LinearSubspace, W::LinearSubspace;
+                              p = nothing, complex_twist = :auto, rng = Random.Xoshiro())
+
+Geodesic linear-subspace homotopy of size `(m + c) × n` in ambient coordinates `x ∈ ℂⁿ`:
+
+    H(x, c) = [ F(x; p);  A(c) x - b(c) ] = 0,   c: 1 (V) → 0 (W),
+
+where `A(c) = cos(c Θ) P_cos + sin(c Θ) P_sin` follows the Grassmannian geodesic from `W`
+to `V` and `b(c)` linearly interpolates the Stiefel-projected offsets.
+"""
+mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
+    F::ModelKit.InterpretedSystem
+    F_target::ModelKit.InterpretedSystem
+    p_fixed::Union{Nothing,Vector{ComplexF64}}
+    V::LinearSubspace
+    W::LinearSubspace
+    m::Int
+    n::Int
+    c_dim::Int
+    complex_twist::Symbol
+    arc_alpha::Float64
+    P_cos::Matrix{ComplexF64}     # c × n  (= U' * W.A)
+    P_sin::Matrix{ComplexF64}     # c × n  (= Q')
+    Θ::Vector{Float64}            # c
+    U_svd::Matrix{ComplexF64}     # c × c
+    V_svd::Matrix{ComplexF64}     # c × c
+    U_gamma::Matrix{ComplexF64}   # c × c
+    b0::Vector{ComplexF64}        # c (= U' * W.b)
+    b1::Vector{ComplexF64}        # c (= V_svd' * U_gamma' * V.b)
+    work::_SubspaceWork{ComplexF64}
+    batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
+    version::Base.RefValue{Int}
+end
+
+@inline _subspace_row_wise(::ExtrinsicSubspaceHomotopy) = Val(true)
+@inline _subspace_frame_data(H::ExtrinsicSubspaceHomotopy) = (H.P_cos, H.P_sin, H.Θ, H.b0, H.b1)
+@inline _make_subspace_work(::Type{T}, H::ExtrinsicSubspaceHomotopy, p_vec) where {T} =
+    _SubspaceWork(T, H.c_dim, H.n, H.c_dim, 0, H.m, H.m, H.n, 0, p_vec)
+
+function _build_extrinsic_target_system(F::ModelKit.InterpretedSystem, c_dim::Int,
+        p_fixed::Union{Nothing,Vector{ComplexF64}})
+    sys = F.system
+    n = length(sys.variables)
+    new_defs = _fixed_param_defs(sys, p_fixed)
+    A_vars = Matrix{ModelKit.Variable}(undef, c_dim, n)
+    for j = 1:n, i = 1:c_dim
+        A_vars[i, j] = ModelKit.unique_variable(Symbol(:_exA_, i, :_, j))
+    end
+    b_vars = ModelKit.Variable[ModelKit.unique_variable(Symbol(:_exb_, i)) for i = 1:c_dim]
+    slice_eqs = Vector{ModelKit.Expression}(undef, c_dim)
+    for i = 1:c_dim
+        acc = -ModelKit.Expression(b_vars[i])
+        for j = 1:n
+            acc += A_vars[i, j] * sys.variables[j]
+        end
+        slice_eqs[i] = acc
+    end
+    ModelKit.InterpretedSystem(ModelKit.System(vcat(sys.expressions, slice_eqs),
+        sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs))
+end
+
+function _compute_subspace_geodesic!(H::ExtrinsicSubspaceHomotopy, V::LinearSubspace,
+        W::LinearSubspace, rng::Random.AbstractRNG)
+    ambient_dim(V) == H.n && ambient_dim(W) == H.n || throw(DimensionMismatch(
+        "subspaces must live in ambient dim $(H.n)"))
+    codim(V) == H.c_dim && codim(W) == H.c_dim || throw(DimensionMismatch(
+        "subspaces must have codim $(H.c_dim)"))
+    H.V = V; H.W = W
+    A_W = Matrix{ComplexF64}(W.A')
+    A_V = Matrix{ComplexF64}(V.A')
+    A_V_tw, U_γ, need_arc = _complex_frame_twist(A_W, A_V, H.complex_twist, rng)
+    g = grassmannian_svd(A_W, A_V_tw)
+    H.P_cos .= g.Q_cos'; H.P_sin .= g.Q'; H.Θ .= g.Θ
+    H.U_svd .= g.U; H.V_svd .= g.V; H.U_gamma .= U_γ
+    H.b0 .= g.U' * ComplexF64.(W.b)
+    H.b1 .= g.V' * (U_γ' * ComplexF64.(V.b))
+    max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
+    has_shift = LinearAlgebra.norm(H.b0 .- H.b1) > 1e-13
+    H.arc_alpha = (need_arc && (max_θ > 1e-13 || has_shift)) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
+    H.version[] += 1
     H
 end
 
-start_parameters!(H::SubspaceHomotopy, p::LinearSubspace) =
-    set_subspaces!(H, convert(LinearSubspace{ComplexF64}, p), H.target)
-target_parameters!(H::SubspaceHomotopy, q::LinearSubspace) =
-    set_subspaces!(H, H.start, convert(LinearSubspace{ComplexF64}, q))
-parameters!(H::SubspaceHomotopy, p::LinearSubspace, q::LinearSubspace) = set_subspaces!(
-    H,
-    convert(LinearSubspace{ComplexF64}, p),
-    convert(LinearSubspace{ComplexF64}, q),
+function ExtrinsicSubspaceHomotopy(
+    F_in, V::LinearSubspace, W::LinearSubspace;
+    p = nothing, complex_twist::Symbol = :auto, rng::Random.AbstractRNG = Random.Xoshiro(),
 )
-
-# Helper function for computing the geodesic γ(t) at parameter t
-function γ!(H::SubspaceHomotopy, t::Number)
-    H.t_cache[] != t || return first(H.taylor_γ)
-    if isreal(t)
-        _γ!(H, real(t))
-    else
-        _γ!(H, t)
-    end
-    H.t_cache[] = t
-
-    first(H.taylor_γ)
+    F, p_fixed = _prepare_subspace_base(F_in, p)
+    m, n = size(F)
+    c_dim = codim(V)
+    ambient_dim(V) == n && ambient_dim(W) == n || throw(DimensionMismatch(
+        "subspace ambient dim must equal nvariables(F) = $n"))
+    codim(W) == c_dim || throw(DimensionMismatch(
+        "start and target subspaces must have the same codim ($c_dim vs $(codim(W)))"))
+    m + c_dim >= n || throw(ArgumentError(
+        "extrinsic slice system ($m + $c_dim) × $n is underdetermined"))
+    H = ExtrinsicSubspaceHomotopy(
+        F, _build_extrinsic_target_system(F, c_dim, p_fixed), p_fixed,
+        V, W, m, n, c_dim, complex_twist, 0.0,
+        zeros(ComplexF64, c_dim, n), zeros(ComplexF64, c_dim, n), zeros(Float64, c_dim),
+        zeros(ComplexF64, c_dim, c_dim), zeros(ComplexF64, c_dim, c_dim),
+        zeros(ComplexF64, c_dim, c_dim),
+        zeros(ComplexF64, c_dim), zeros(ComplexF64, c_dim),
+        _SubspaceWork(ComplexF64, c_dim, n, c_dim, 0, m, m, n, 0, p_fixed),
+        nothing, Ref(0),
+    )
+    _compute_subspace_geodesic!(H, V, W, rng)
 end
 
-@inline function _γ!(H::SubspaceHomotopy, t::Number)
-    @unpack Q, Q_cos, Θ = H.path
-    γ = first(H.taylor_γ)
-    n, k = size(γ)
-    @inbounds for j = 1:k
-        Θⱼ = Θ[j]
-        s, c = sincos(t * Θⱼ)
-        for i = 1:n
-            γ[i, j] = Q_cos[i, j] * c + Q[i, j] * s
+Base.size(H::ExtrinsicSubspaceHomotopy) = (H.m + H.c_dim, H.n)
+target_system_and_params(H::ExtrinsicSubspaceHomotopy) =
+    (H.F_target, vcat(vec(ComplexF64.(H.W.A)), ComplexF64.(H.W.b)))
+
+function worker_homotopy(H::ExtrinsicSubspaceHomotopy)
+    ExtrinsicSubspaceHomotopy(
+        worker_system(H.F), worker_system(H.F_target), H.p_fixed,
+        H.V, H.W, H.m, H.n, H.c_dim, H.complex_twist, H.arc_alpha,
+        copy(H.P_cos), copy(H.P_sin), copy(H.Θ),
+        copy(H.U_svd), copy(H.V_svd), copy(H.U_gamma), copy(H.b0), copy(H.b1),
+        _make_subspace_work(ComplexF64, H, H.p_fixed), nothing, Ref(H.version[]),
+    )
+end
+
+function _sync_subspace_aux!(aux::_SubspaceExtAux{E}, H::ExtrinsicSubspaceHomotopy) where {E}
+    aux.version == H.version[] && return aux
+    U_E = convert.(E, H.U_svd)
+    V_E = convert.(E, H.V_svd)
+    Ug_E = convert.(E, H.U_gamma)
+    # Compute P_cos = U_E' * W.A_E and b0 = U_E' * W.b_E in precision E so c = 0 is EXACT!
+    LinearAlgebra.mul!(aux.M_cos, U_E', convert.(E, H.W.A))
+    LinearAlgebra.mul!(aux.off0, U_E', convert.(E, H.W.b))
+    aux.M_sin .= convert.(E, H.P_sin)
+    aux.Θ .= convert.(E, H.Θ)
+    aux.off1 .= V_E' * (Ug_E' * convert.(E, H.V.b))
+    aux.version = H.version[]
+    aux
+end
+
+function _subspace_eval_and_jac!(u::Vector{T}, U::Matrix{T}, H::ExtrinsicSubspaceHomotopy,
+        x::AbstractVector, work::_SubspaceWork{T}) where {T}
+    ModelKit.evaluate_and_jacobian!(work.uF, work.UF, H.F, x, work.p)
+    m, n, cd = H.m, H.n, H.c_dim
+    A0, b0 = work.G0, work.v0
+    @inbounds for i = 1:m; u[i] = work.uF[i]; end
+    @inbounds for j = 1:n, i = 1:m; U[i, j] = work.UF[i, j]; end
+    @inbounds for i = 1:cd
+        acc = -b0[i]
+        for j = 1:n
+            aij = A0[i, j]
+            U[m + i, j] = aij
+            acc += aij * x[j]
         end
+        u[m + i] = acc
     end
-    γ
-end
-
-γ̇!(H::SubspaceHomotopy, t::Number) = isreal(t) ? _γ̇!(H, real(t)) : _γ̇!(H, t)
-
-@inline function _γ̇!(H::SubspaceHomotopy, t::Number)
-    @unpack Q, Q_cos, Θ = H.path
-    _, γ̇ = H.taylor_γ
-    n, k = size(γ̇)
-    @inbounds for j = 1:k
-        Θⱼ = Θ[j]
-        s, c = sincos(t * Θⱼ)
-        ċ = -s * Θⱼ
-        ṡ = c * Θⱼ
-        for i = 1:n
-            γ̇[i, j] = Q_cos[i, j] * ċ + Q[i, j] * ṡ
-        end
-    end
-    γ̇
-end
-
-
-# Compute the offset at parameter t: offset(t) = t*a + (1-t)*b = t(a-b) + b
-@inline function _compute_offset!(H::SubspaceHomotopy, t::Number)
-    if isa(H, ExtrinsicSubspaceHomotopy)
-        H.offset .= H.b0
-    elseif isa(H, IntrinsicSubspaceHomotopy)
-        H.offset .= intrinsic(H.target).b
-    end
-    LA.axpy!(t, H.a_minus_b, H.offset)
-    H.offset_t_cache[] = t
-end
-
-@inline function offset_at_t!(H::SubspaceHomotopy, t::Number)
-    if H.offset_t_cache[] != t
-        _compute_offset!(H, t)
-    end
-    H.offset
-end
-
-
-# Helper functions to compute taylor series
-function _taylor_γ!(H::SubspaceHomotopy, t::Number)
-    @unpack path, taylor_γ = H
-    @unpack Q, Q_cos, Θ, U = path
-
-    γ, γ¹, γ², γ³, γ⁴ = taylor_γ
-    n, k = size(γ)
-    @inbounds for j = 1:k
-        Θⱼ = Θ[j]
-        s, c = sincos(t * Θⱼ)
-        c¹ = -s * Θⱼ
-        s¹ = c * Θⱼ
-        Θⱼ_2 = 0.5 * Θⱼ^2
-        c² = -c * Θⱼ_2
-        s² = -s * Θⱼ_2
-        Θⱼ_3 = Θⱼ_2 * Θⱼ / 3
-        c³ = s * Θⱼ_3
-        s³ = -c * Θⱼ_3
-        Θⱼ_4 = 0.25 * Θⱼ_3 * Θⱼ
-        c⁴ = c * Θⱼ_4
-        s⁴ = s * Θⱼ_4
-        for i = 1:n
-            γ[i, j] = Q_cos[i, j] * c + Q[i, j] * s
-            γ¹[i, j] = Q_cos[i, j] * c¹ + Q[i, j] * s¹
-            γ²[i, j] = Q_cos[i, j] * c² + Q[i, j] * s²
-            γ³[i, j] = Q_cos[i, j] * c³ + Q[i, j] * s³
-            γ⁴[i, j] = Q_cos[i, j] * c⁴ + Q[i, j] * s⁴
-        end
-    end
-end
-
-function taylor_γ!(H::SubspaceHomotopy, t::Number)
-    H.taylor_t_cache[] != t || return H.taylor_γ
-
-    if isreal(t)
-        _taylor_γ!(H, real(t))
-    else
-        _taylor_γ!(H, t)
-    end
-    H.taylor_t_cache[] = t
-
-    H.taylor_γ
-end
-
-
-############################
-## ExtrinsicSubspaceHomotopy
-############################ 
-
-function ModelKit.evaluate!(u, H::ExtrinsicSubspaceHomotopy, x::AbstractVector, t)
-    γ = γ!(H, t)
-    offset_at_t!(H, t)
-    n, k = size(γ) # linear equation is: transpose(γ) x - offset
-
-    evaluate!(u, H.system, x)
-    m = first(size(H.system))
-    for i = 1:k
-        u[m+i] = -H.offset[i]
-    end
-    for j = 1:n
-        xj = x[j]
-        for i = 1:k
-            u[m+i] = muladd(γ[j, i], xj, u[m+i])
-        end
-    end
-    u
-end
-function ModelKit.evaluate!(u, H::ExtrinsicSubspaceHomotopy, x::Vector{ComplexDF64}, t)
-    γ = γ!(H, t)
-    offset_at_t!(H, t)
-    n, k = size(γ) # linear equation is: tranpose(γ) x - offset
-
-    evaluate!(u, H.system, x)
-    m = first(size(H.system))
-    for i = 1:k
-        H.ū[i] = -H.offset[i]
-    end
-    for j = 1:n
-        xj = x[j]
-        for i = 1:k
-            H.ū[i] = muladd(γ[j, i], xj, H.ū[i])
-        end
-    end
-    for i = 1:k
-        u[m+i] = H.ū[i]
-    end
-
-    u
-end
-
-function ModelKit.evaluate_and_jacobian!(
-    u,
-    U,
-    H::ExtrinsicSubspaceHomotopy,
-    x::AbstractVector,
-    t,
-)
-    γ = γ!(H, t)
-    offset_at_t!(H, t)
-    n, k = size(γ) # linear equation is: tranpose(γ) x - offset
-
-    evaluate_and_jacobian!(u, U, H.system, x)
-    m = first(size(H.system))
-    for i = 1:k
-        u[m+i] = -H.offset[i]
-    end
-    for j = 1:n
-        xj = x[j]
-        for i = 1:k
-            u[m+i] = muladd(γ[j, i], xj, u[m+i])
-        end
-    end
-    for j = 1:n, i = 1:k
-        U[m+i, j] = γ[j, i]
-    end
-
     nothing
 end
 
-
-function ModelKit.taylor!(
-    u,
-    ::Val{1},
-    H::ExtrinsicSubspaceHomotopy,
-    v,
-    t,
-    incr::Bool = true,
-)
-    # d/dt H(x,t) 
-    # = d/dt [F(x); L(t)], where L(t) = A(t) x - b(t)
-    # = [0; L̇(t)]  (since x is independent of t)
-
-    γ̇ = γ̇!(H, t)
-
-    m = first(size(H.system))
-    k = size(γ̇, 2) # recall that A(t) = transpose(γ(t)), so A(t) is kxn
-
-    copy_first!(H.v, v)
-
-    LA.mul!(H.L̇, transpose(γ̇), H.v)
-    offset_at_t!(H, t)
-    LA.axpy!(-1, H.a_minus_b, H.L̇)  # -H.a_minus_b = ḃ = derivative of offset with respect to t 
-
-    # F part is zero
-    for i = 1:m
-        u[i] = zero(eltype(u))
+function _subspace_eval!(u::Vector{T}, H::ExtrinsicSubspaceHomotopy,
+        x::AbstractVector, work::_SubspaceWork{T}) where {T}
+    ModelKit.evaluate!(work.uF, H.F, x, work.p)
+    m, n, cd = H.m, H.n, H.c_dim
+    A0, b0 = work.G0, work.v0
+    @inbounds for i = 1:m; u[i] = work.uF[i]; end
+    @inbounds for i = 1:cd
+        acc = -b0[i]
+        for j = 1:n
+            acc += A0[i, j] * x[j]
+        end
+        u[m + i] = acc
     end
-    # rest is H.L̇
-    for i = 1:k
-        u[m+i] = H.L̇[i]
-    end
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{2},
-    H::ExtrinsicSubspaceHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ² = taylor_γ!(H, t)
-    L, L¹, L² = vectors(H.tL²)
-    v, v¹ = vectors(tv)
-
-    if incr
-        L .= H.L
-        L¹ .= H.L̇
-    else
-        LA.mul!(L, transpose(γ), v)
-        LA.mul!(L¹, transpose(γ¹), v)
-        offset_at_t!(H, t)
-        LA.axpy!(-1, H.offset, L)
-        LA.axpy!(-1, H.a_minus_b, L¹)
-    end
-
-    H.v .= v¹
-    LA.mul!(H.L, transpose(γ), v¹)
-    L¹ .+= H.L
-
-    LA.mul!(H.L, transpose(γ¹), H.v)
-    H.v .= v
-    LA.mul!(H.L, transpose(γ²), H.v, true, true)
-    L² .= H.L
-
-    m = first(size(H.system))
-    k = size(γ, 2) # recall that A(t) = transpose(γ(t)), so A(t) is kxn
-
-    # F part 
-    taylor!(u, Val(2), H.system, tv)
-    # rest is L²
-    for i = 1:k
-        u[m+i] = L²[i]
-    end
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{3},
-    H::ExtrinsicSubspaceHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ², γ³ = taylor_γ!(H, t)
-    L, L¹, L², L³ = vectors(H.tL³)
-    v, v¹, v² = vectors(tv)
-
-    if !incr
-        LA.mul!(L, transpose(γ), v)
-        LA.mul!(L¹, transpose(γ¹), v)
-        offset_at_t!(H, t)
-        LA.axpy!(-1, H.offset, L)
-        LA.axpy!(-1, H.a_minus_b, L¹)
-        LA.mul!(L¹, transpose(γ), v¹, true, true)
-        LA.mul!(L², transpose(γ²), v)
-        LA.mul!(L², transpose(γ¹), v¹, true, true)
-    end
-
-    H.v .= v²
-    LA.mul!(H.L, transpose(γ), H.v)
-    L² .+= H.L
-
-    LA.mul!(H.L, transpose(γ¹), H.v)
-    H.v .= v
-    LA.mul!(H.L, transpose(γ³), H.v, true, true)
-    H.v .= v¹
-    LA.mul!(H.L, transpose(γ²), H.v, true, true)
-    L³ .= H.L
-
-    m = first(size(H.system))
-    k = size(γ, 2) # recall that A(t) = transpose(γ(t)), so A(t) is kxn
-
-    # F part 
-    taylor!(u, Val(3), H.system, tv)
-    # rest is L³
-    for i = 1:k
-        u[m+i] = L³[i]
-    end
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{4},
-    H::ExtrinsicSubspaceHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ², γ³, γ⁴ = taylor_γ!(H, t)
-    L, L¹, L², L³, L⁴ = vectors(H.tL⁴)
-    v, v¹, v², v³ = vectors(tv)
-
-    if !incr
-        LA.mul!(L, transpose(γ), v)
-        LA.mul!(L¹, transpose(γ¹), v)
-        offset_at_t!(H, t)
-        LA.axpy!(-1, H.offset, L)
-        LA.axpy!(-1, H.a_minus_b, L¹)
-        LA.mul!(L¹, transpose(γ), v¹, true, true)
-        LA.mul!(L², transpose(γ²), v)
-        LA.mul!(L², transpose(γ¹), v¹, true, true)
-        LA.mul!(L², transpose(γ), v², true, true)
-
-        LA.mul!(L³, transpose(γ³), v)
-        LA.mul!(L³, transpose(γ²), v¹, true, true)
-        LA.mul!(L³, transpose(γ¹), v², true, true)
-    end
-
-    LA.mul!(L³, transpose(γ), v³, true, true)
-
-    LA.mul!(L⁴, transpose(γ¹), v³)
-    LA.mul!(L⁴, transpose(γ²), v², true, true)
-    LA.mul!(L⁴, transpose(γ³), v¹, true, true)
-    LA.mul!(L⁴, transpose(γ⁴), v, true, true)
-
-    m = first(size(H.system))
-    k = size(γ, 2) # recall that A(t) = transpose(γ(t)), so A(t) is kxn
-
-    # F part 
-    taylor!(u, Val(4), H.system, tv)
-    # rest is L⁴
-    for i = 1:k
-        u[m+i] = L⁴[i]
-    end
-
-    u
-end
-
-
-############################
-## IntrinsicSubspaceHomotopy
-############################ 
-
-function set_solution!(u::Vector, H::IntrinsicSubspaceHomotopy, x::AbstractVector, t)
-    (length(x) == length(H.x)) ||
-        throw(ArgumentError("Cannot set solution. Expected extrinsic coordinates."))
-
-    set_solution!(H.x, H.system, x)
-    offset_at_t!(H, t)
-    LA.axpy!(-1, H.offset, H.x)
-
-    if isone(t)
-        LA.mul!(u, H.path.γ1', H.x)
-    elseif iszero(t)
-        LA.mul!(u, H.path.Q_cos', H.x)
-    else
-        LA.mul!(u, γ!(H, t)', H.x)
-    end
-end
-
-function get_solution(H::IntrinsicSubspaceHomotopy, u::AbstractVector, t)
-    offset_at_t!(H, t)
-    if isone(t)
-        out = (H.path.γ1 * u) + H.offset
-    elseif iszero(t)
-        out = (H.path.Q_cos * u) + H.offset
-    else
-        γ = γ!(H, t)
-        out = (γ * u) + H.offset
-    end
-
-    out
-end
-
-function ModelKit.evaluate!(u, H::IntrinsicSubspaceHomotopy, v::Vector{ComplexDF64}, t)
-    γ = γ!(H, t)
-    LA.mul!(H.x_high, γ, v)
-
-    offset_at_t!(H, t)
-    LA.axpy!(1, H.offset, H.x_high)
-
-    evaluate!(u, H.system, H.x_high)
-
-    u
-end
-
-function ModelKit.evaluate!(u, H::IntrinsicSubspaceHomotopy, v::AbstractVector, t)
-    γ = γ!(H, t)
-    LA.mul!(H.x, γ, v)
-
-    offset_at_t!(H, t)
-    LA.axpy!(1, H.offset, H.x)
-
-    evaluate!(u, H.system, H.x)
-
-    u
-end
-
-function ModelKit.evaluate_and_jacobian!(
-    u,
-    U,
-    H::IntrinsicSubspaceHomotopy,
-    v::AbstractVector,
-    t,
-)
-    γ = γ!(H, t)
-    LA.mul!(H.x, γ, v)
-
-    offset_at_t!(H, t)
-    LA.axpy!(1, H.offset, H.x)
-
-    evaluate_and_jacobian!(u, H.J, H.system, H.x)
-    LA.mul!(U, H.J, γ)
-
     nothing
 end
 
-function ModelKit.taylor!(
-    u,
-    ::Val{1},
-    H::IntrinsicSubspaceHomotopy,
-    v,
-    t,
-    incr::Bool = true,
-)
-    # d/dt H(v,t) = d/dt F(A(t)v + b(t))
-    #             = J_F(A(t)v + b(t)) * (Ȧ(t)v + ḃ(t))
-
-    γ = γ!(H, t)
-    γ̇ = γ̇!(H, t)
-
-    copy_first!(H.v, v)
-    LA.mul!(H.x, γ, H.v)
-    LA.mul!(H.ẋ, γ̇, H.v)
-
-    offset_at_t!(H, t)
-    LA.axpy!(1, H.offset, H.x)
-    LA.axpy!(1, H.a_minus_b, H.ẋ)  # H.a_minus_b = ḃ = derivative of offset with respect to t 
-
-    evaluate_and_jacobian!(u, H.J, H.system, H.x)
-    LA.mul!(u, H.J, H.ẋ)
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{2},
-    H::IntrinsicSubspaceHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ² = taylor_γ!(H, t)
-    x, x¹, x² = vectors(H.tx²)
-    v, v¹ = vectors(tv)
-
-    if incr
-        x .= H.x
-        x¹ .= H.ẋ
-    else
-        LA.mul!(x, γ, v)
-        LA.mul!(x¹, γ¹, v)
-        offset_at_t!(H, t)
-        LA.axpy!(1, H.offset, x)
-        LA.axpy!(1, H.a_minus_b, x¹)
+function _subspace_taylor!(u::Vector{T}, ::Val{K}, H::ExtrinsicSubspaceHomotopy,
+        tx, work::_SubspaceWork{T}; incremental::Bool = false) where {K,T}
+    ModelKit.taylor!(work.uF, Val(K), H.F, tx, work.p; incremental)
+    m, n, cd = H.m, H.n, H.c_dim
+    @inbounds for i = 1:m; u[i] = work.uF[i]; end
+    xd = tx.data
+    A1, A2, A3 = work.G1, work.G2, work.G3
+    b1, b2 = work.v1, work.v2
+    @inbounds for i = 1:cd
+        acc = K == 1 ? -b1[i] : (K == 2 ? -b2[i] : zero(T))
+        if K == 1
+            for j = 1:n
+                acc += A1[i, j] * xd[1, j]
+            end
+        elseif K == 2
+            for j = 1:n
+                acc += A1[i, j] * xd[2, j] + A2[i, j] * xd[1, j]
+            end
+        else
+            for j = 1:n
+                acc += A1[i, j] * xd[3, j] + A2[i, j] * xd[2, j] + A3[i, j] * xd[1, j]
+            end
+        end
+        u[m + i] = acc
     end
-
-    H.v .= v¹
-    LA.mul!(H.x, γ, v¹)
-    x¹ .+= H.x
-
-    LA.mul!(H.x, γ¹, H.v)
-    H.v .= v
-    LA.mul!(H.x, γ², H.v, true, true)
-    x² .= H.x
-
-    taylor!(u, Val(2), H.system, H.tx²)
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{3},
-    H::IntrinsicSubspaceHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ², γ³ = taylor_γ!(H, t)
-    x, x¹, x², x³ = vectors(H.tx³)
-    v, v¹, v² = vectors(tv)
-
-    if !incr
-        LA.mul!(x, γ, v)
-        LA.mul!(x¹, γ¹, v)
-        offset_at_t!(H, t)
-        LA.axpy!(1, H.offset, x)
-        LA.axpy!(1, H.a_minus_b, x¹)
-        LA.mul!(x¹, γ, v¹, true, true)
-        LA.mul!(x², γ², v)
-        LA.mul!(x², γ¹, v¹, true, true)
-    end
-
-    H.v .= v²
-    LA.mul!(H.x, γ, H.v)
-    x² .+= H.x
-
-    LA.mul!(H.x, γ¹, H.v)
-    H.v .= v
-    LA.mul!(H.x, γ³, H.v, true, true)
-    H.v .= v¹
-    LA.mul!(H.x, γ², H.v, true, true)
-    x³ .= H.x
-
-    taylor!(u, Val(3), H.system, H.tx³)
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{4},
-    H::IntrinsicSubspaceHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ², γ³, γ⁴ = taylor_γ!(H, t)
-    x, x¹, x², x³, x⁴ = vectors(H.tx⁴)
-    v, v¹, v², v³ = vectors(tv)
-
-    if !incr
-        LA.mul!(x, γ, v)
-        LA.mul!(x¹, γ¹, v)
-        offset_at_t!(H, t)
-        LA.axpy!(1, H.offset, x)
-        LA.axpy!(1, H.a_minus_b, x¹)
-        LA.mul!(x¹, γ, v¹, true, true)
-        LA.mul!(x², γ², v)
-        LA.mul!(x², γ¹, v¹, true, true)
-        LA.mul!(x², γ, v², true, true)
-
-        LA.mul!(x³, γ³, v)
-        LA.mul!(x³, γ², v¹, true, true)
-        LA.mul!(x³, γ¹, v², true, true)
-    end
-
-    LA.mul!(x³, γ, v³, true, true)
-
-    LA.mul!(x⁴, γ¹, v³)
-    LA.mul!(x⁴, γ², v², true, true)
-    LA.mul!(x⁴, γ³, v¹, true, true)
-    LA.mul!(x⁴, γ⁴, v, true, true)
-
-    taylor!(u, Val(4), H.system, H.tx⁴)
-
-    u
-end
-
-
-######################################
-## IntrinsicSubspaceProjectiveHomotopy
-######################################
-
-
-function set_solution!(
-    u::Vector,
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    x::AbstractVector,
-    t,
-)
-
-    (length(x) == length(H.x) - 1) ||
-        throw(ArgumentError("Cannot set solution. Expected extrinsic coordinates."))
-
-    set_solution!(view(H.x, 1:length(x)), H.system, x)
-    H.x[end] = 1
-
-    if isone(t)
-        LA.mul!(u, H.path.γ1', H.x)
-    elseif iszero(t)
-        LA.mul!(u, H.path.Q_cos', H.x)
-    else
-        LA.mul!(u, γ!(H, t)', H.x)
-    end
-end
-
-function get_solution(H::IntrinsicSubspaceProjectiveHomotopy, u::AbstractVector, t)
-
-    if isone(t)
-        out = (@view H.path.γ1[1:end-1, :]) * u
-    elseif iszero(t)
-        out = (@view H.path.Q_cos[1:end-1, :]) * u
-    else
-        γ = γ!(H, t)
-        out = (@view γ[1:end-1, :]) * u
-    end
-
-    out
-end
-
-function ModelKit.evaluate!(
-    u,
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    v::Vector{ComplexDF64},
-    t,
-)
-    γ = γ!(H, t)
-    LA.mul!(H.x_high, γ, v)
-    evaluate!(u, H.system, H.x_high)
-
-    n = first(size(H.system))
-    u[n+1] = H.x_high[end] - 1.0
-
-    u
-end
-
-function ModelKit.evaluate!(u, H::IntrinsicSubspaceProjectiveHomotopy, v::AbstractVector, t)
-    γ = γ!(H, t)
-    LA.mul!(H.x, γ, v)
-
-    evaluate!(u, H.system, H.x)
-
-    n = first(size(H.system))
-    u[n+1] = H.x[end] - 1.0
-
-    u
-end
-
-function ModelKit.evaluate_and_jacobian!(
-    u,
-    U,
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    v::AbstractVector,
-    t,
-)
-    γ = γ!(H, t)
-    LA.mul!(H.x, γ, v)
-
-    evaluate_and_jacobian!(u, H.J, H.system, H.x)
-    LA.mul!(U, H.J, γ)
-
-    n = first(size(H.system))
-    u[n+1] = H.x[end] - 1
-    m = length(v)
-    for j = 1:m
-        U[n+1, j] = γ[end, j]
-    end
-
     nothing
 end
 
-function ModelKit.taylor!(
-    u,
-    ::Val{1},
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    v,
-    t,
-    incr::Bool = true,
-)
-    # d/dt H(v,t) = d/dt F(A(t)v)
-    #             = J_F(A(t)) * (Ȧ(t)v)
+##########################################################################
+## 2. Shared Intrinsic / Projective Helpers & `IntrinsicSubspaceHomotopy`
+##########################################################################
 
-    γ = γ!(H, t)
-    γ̇ = γ̇!(H, t)
-
-    copy_first!(H.v, v)
-    LA.mul!(H.x, γ, H.v)
-    LA.mul!(H.ẋ, γ̇, H.v)
-
-    evaluate_and_jacobian!(u, H.J, H.system, H.x)
-    LA.mul!(u, H.J, H.ẋ)
-    M = size(H, 1)
-    u[M] = H.ẋ[end]
-
-    u
+function _build_intrinsic_target_base(F::ModelKit.InterpretedSystem, ncols::Int,
+        p_fixed::Union{Nothing,Vector{ComplexF64}}, projective::Bool)
+    sys = F.system
+    n = length(sys.variables)
+    nrows = projective ? n + 1 : n
+    v_prefix = projective ? :_pv_ : :_iv_
+    Y_prefix = projective ? :_pY_ : :_inY_
+    v_vars = ModelKit.Variable[ModelKit.unique_variable(Symbol(v_prefix, j)) for j = 1:ncols]
+    Y_vars = Matrix{ModelKit.Variable}(undef, nrows, ncols)
+    for j = 1:ncols, i = 1:nrows
+        Y_vars[i, j] = ModelKit.unique_variable(Symbol(Y_prefix, i, :_, j))
+    end
+    u_vars = projective ? ModelKit.Variable[] :
+        ModelKit.Variable[ModelKit.unique_variable(Symbol(:_inu_, i)) for i = 1:n]
+    new_defs = Pair{ModelKit.Variable,ModelKit.Expression}[]
+    if p_fixed !== nothing
+        for j in eachindex(p_fixed)
+            push!(new_defs, sys.parameters[j] => ModelKit.Expression(p_fixed[j]))
+        end
+    end
+    for i = 1:n
+        acc = projective ? zero(ModelKit.Expression) : ModelKit.Expression(u_vars[i])
+        for j = 1:ncols
+            acc += Y_vars[i, j] * v_vars[j]
+        end
+        push!(new_defs, sys.variables[i] => acc)
+    end
+    append!(new_defs, sys.defs)
+    if projective
+        chart_eq = -one(ModelKit.Expression)
+        for j = 1:ncols
+            chart_eq += Y_vars[n + 1, j] * v_vars[j]
+        end
+        all_eqs = vcat(sys.expressions, ModelKit.Expression[chart_eq])
+        return ModelKit.InterpretedSystem(ModelKit.System(all_eqs, v_vars, vec(Y_vars), nothing, new_defs))
+    end
+    ModelKit.InterpretedSystem(ModelKit.System(sys.expressions, v_vars,
+        vcat(vec(Y_vars), u_vars), nothing, new_defs))
 end
 
-function ModelKit.taylor!(
-    u,
-    ::Val{2},
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ² = taylor_γ!(H, t)
-    x, x¹, x² = vectors(H.tx²)
-    v, v¹ = vectors(tv)
+@inline function _intrinsic_jac_mul!(U::Matrix{ComplexF64}, U_amb::Matrix{ComplexF64},
+        γ0::Matrix{ComplexF64}, m::Int, n::Int, k::Int, add_chart::Bool)
+    if !add_chart
+        LinearAlgebra.mul!(U, U_amb, γ0)
+        return nothing
+    end
+    @inbounds for col = 1:k
+        for i = 1:m
+            acc = zero(ComplexF64)
+            for j = 1:n
+                acc += U_amb[i, j] * γ0[j, col]
+            end
+            U[i, col] = acc
+        end
+        U[m + 1, col] = γ0[n + 1, col]
+    end
+    nothing
+end
 
-    if incr
-        x .= H.x
-        x¹ .= H.ẋ
+function _intrinsic_jac_mul!(U::Matrix{T}, U_amb::Matrix{T}, γ0::Matrix{T},
+        m::Int, n::Int, k::Int, add_chart::Bool) where {T}
+    @inbounds for col = 1:k
+        for i = 1:m
+            acc = zero(T)
+            for j = 1:n
+                acc += U_amb[i, j] * γ0[j, col]
+            end
+            U[i, col] = acc
+        end
+        add_chart && (U[m + 1, col] = γ0[n + 1, col])
+    end
+    nothing
+end
+
+function _compose_amb!(x_amb::AbstractVector{T}, γ0::Matrix{T},
+        u0::Union{Nothing,Vector{T}}, v::AbstractVector, n::Int, ncols::Int) where {T}
+    @inbounds for i = 1:n
+        acc = u0 === nothing ? zero(T) : u0[i]
+        for j = 1:ncols
+            acc += γ0[i, j] * v[j]
+        end
+        x_amb[i] = acc
+    end
+    if u0 === nothing
+        ch = -one(T)
+        @inbounds for j = 1:ncols
+            ch += γ0[n + 1, j] * v[j]
+        end
+        return ch
+    end
+    zero(T)
+end
+
+function _fill_tx_amb!(Xd::Matrix{T}, ::Val{K}, vd::Matrix{T},
+        γ0::Matrix{T}, γ1::Matrix{T}, γ2::Matrix{T}, γ3::Matrix{T},
+        u0_0::Union{Nothing,Vector{T}}, u0_1::Vector{T}, u0_2::Vector{T},
+        n::Int, ncols::Int) where {K,T}
+    proj = u0_0 === nothing
+    @inbounds if K == 1
+        for i = 1:n
+            a0 = proj ? zero(T) : u0_0[i]
+            a1 = proj ? zero(T) : u0_1[i]
+            for j = 1:ncols
+                v0 = vd[1, j]
+                a0 += γ0[i, j] * v0
+                a1 += γ1[i, j] * v0
+            end
+            Xd[1, i] = a0; Xd[2, i] = a1
+        end
+        proj || return zero(T)
+        ch = zero(T)
+        for j = 1:ncols; ch += γ1[n + 1, j] * vd[1, j]; end
+        return ch
+    elseif K == 2
+        for i = 1:n
+            a1 = proj ? zero(T) : u0_1[i]
+            a2 = proj ? zero(T) : u0_2[i]
+            for j = 1:ncols
+                v0 = vd[1, j]; v1 = vd[2, j]
+                a1 += γ0[i, j] * v1 + γ1[i, j] * v0
+                a2 += γ1[i, j] * v1 + γ2[i, j] * v0
+            end
+            Xd[2, i] = a1; Xd[3, i] = a2
+        end
+        proj || return zero(T)
+        ch = zero(T)
+        for j = 1:ncols; ch += γ1[n + 1, j] * vd[2, j] + γ2[n + 1, j] * vd[1, j]; end
+        return ch
+    else # K == 3
+        for i = 1:n
+            a2 = proj ? zero(T) : u0_2[i]
+            a3 = zero(T)
+            for j = 1:ncols
+                v0 = vd[1, j]; v1 = vd[2, j]; v2 = vd[3, j]
+                a2 += γ0[i, j] * v2 + γ1[i, j] * v1 + γ2[i, j] * v0
+                a3 += γ1[i, j] * v2 + γ2[i, j] * v1 + γ3[i, j] * v0
+            end
+            Xd[3, i] = a2; Xd[4, i] = a3
+        end
+        proj || return zero(T)
+        ch = zero(T)
+        for j = 1:ncols
+            ch += γ1[n + 1, j] * vd[3, j] + γ2[n + 1, j] * vd[2, j] + γ3[n + 1, j] * vd[1, j]
+        end
+        return ch
+    end
+end
+
+"""
+    IntrinsicSubspaceHomotopy(F, V::LinearSubspace, W::LinearSubspace;
+                              p = nothing, complex_twist = :auto, rng = Random.Xoshiro())
+
+Geodesic linear-subspace homotopy of size `m × k` (`k = dim(V)`) directly in intrinsic
+subspace coordinates `v ∈ ℂᵏ`:
+
+    H(v, c) = F(γ(c) v + u0(c); p) = 0,   c: 1 (V) → 0 (W),
+
+where `γ(c) = Q_cos cos(c Θ) + Q sin(c Θ) ∈ St(k, n)` follows the Grassmannian geodesic
+from `W` (`c = 0`) to `V` (`c = 1`).
+"""
+mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
+    F::ModelKit.InterpretedSystem
+    F_target::ModelKit.InterpretedSystem
+    p_fixed::Union{Nothing,Vector{ComplexF64}}
+    V::LinearSubspace
+    W::LinearSubspace
+    m::Int
+    n::Int
+    k::Int
+    complex_twist::Symbol
+    arc_alpha::Float64
+    Q_cos::Matrix{ComplexF64}     # n × k (= W.Y * U_svd)
+    Q_sin::Matrix{ComplexF64}     # n × k
+    Θ::Vector{Float64}            # k
+    γ_start::Matrix{ComplexF64}   # n × k (= V.Y * U_gamma * V_svd)
+    u0_W::Vector{ComplexF64}      # n
+    u0_V::Vector{ComplexF64}      # n
+    work::_SubspaceWork{ComplexF64}
+    batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
+    version::Base.RefValue{Int}
+end
+
+@inline _subspace_row_wise(::IntrinsicSubspaceHomotopy) = Val(false)
+@inline _subspace_frame_data(H::IntrinsicSubspaceHomotopy) = (H.Q_cos, H.Q_sin, H.Θ, H.u0_W, H.u0_V)
+@inline _make_subspace_work(::Type{T}, H::IntrinsicSubspaceHomotopy, p_vec) where {T} =
+    _SubspaceWork(T, H.n, H.k, H.n, H.n, 0, H.m, H.n, H.n, p_vec)
+
+function _compute_subspace_geodesic!(H::IntrinsicSubspaceHomotopy, V::LinearSubspace,
+        W::LinearSubspace, rng::Random.AbstractRNG)
+    ambient_dim(V) == H.n && ambient_dim(W) == H.n || throw(DimensionMismatch(
+        "subspaces must live in ambient dim $(H.n)"))
+    dim(V) == H.k && dim(W) == H.k || throw(DimensionMismatch(
+        "subspaces must have dim $(H.k)"))
+    H.V = V; H.W = W
+    Y_W = ComplexF64.(W.Y)
+    Y_V_tw, _, need_arc = _complex_frame_twist(Y_W, ComplexF64.(V.Y), H.complex_twist, rng)
+    g = grassmannian_svd(Y_W, Y_V_tw)
+    H.Q_cos .= g.Q_cos; H.Q_sin .= g.Q; H.Θ .= g.Θ
+    H.γ_start .= Y_V_tw * g.V
+    H.u0_W .= ComplexF64.(W.u0); H.u0_V .= ComplexF64.(V.u0)
+    max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
+    has_shift = LinearAlgebra.norm(H.u0_W .- H.u0_V) > 1e-13
+    H.arc_alpha = (need_arc && (max_θ > 1e-13 || has_shift)) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
+    H.version[] += 1
+    H
+end
+
+function IntrinsicSubspaceHomotopy(
+    F_in, V::LinearSubspace, W::LinearSubspace;
+    p = nothing, complex_twist::Symbol = :auto, rng::Random.AbstractRNG = Random.Xoshiro(),
+)
+    F, p_fixed = _prepare_subspace_base(F_in, p)
+    m, n = size(F)
+    k = dim(V)
+    k >= 1 || throw(ArgumentError("IntrinsicSubspaceHomotopy requires dim(V) >= 1, got $k"))
+    ambient_dim(V) == n && ambient_dim(W) == n || throw(DimensionMismatch(
+        "subspace ambient dim must equal nvariables(F) = $n"))
+    dim(W) == k || throw(DimensionMismatch(
+        "start and target subspaces must have the same dim ($k vs $(dim(W)))"))
+    m >= k || throw(ArgumentError("intrinsic system $m × $k is underdetermined"))
+    H = IntrinsicSubspaceHomotopy(
+        F, _build_intrinsic_target_base(F, k, p_fixed, false), p_fixed,
+        V, W, m, n, k, complex_twist, 0.0,
+        zeros(ComplexF64, n, k), zeros(ComplexF64, n, k), zeros(Float64, k),
+        zeros(ComplexF64, n, k), zeros(ComplexF64, n), zeros(ComplexF64, n),
+        _SubspaceWork(ComplexF64, n, k, n, n, 0, m, n, n, p_fixed),
+        nothing, Ref(0),
+    )
+    _compute_subspace_geodesic!(H, V, W, rng)
+end
+
+Base.size(H::IntrinsicSubspaceHomotopy) = (H.m, H.k)
+target_system_and_params(H::IntrinsicSubspaceHomotopy) = (H.F_target, vcat(vec(H.Q_cos), H.u0_W))
+
+function worker_homotopy(H::IntrinsicSubspaceHomotopy)
+    IntrinsicSubspaceHomotopy(
+        worker_system(H.F), worker_system(H.F_target), H.p_fixed,
+        H.V, H.W, H.m, H.n, H.k, H.complex_twist, H.arc_alpha,
+        copy(H.Q_cos), copy(H.Q_sin), copy(H.Θ), copy(H.γ_start),
+        copy(H.u0_W), copy(H.u0_V),
+        _make_subspace_work(ComplexF64, H, H.p_fixed), nothing, Ref(H.version[]),
+    )
+end
+
+function _sync_subspace_aux!(aux::_SubspaceExtAux{E}, H::IntrinsicSubspaceHomotopy) where {E}
+    aux.version == H.version[] && return aux
+    aux.M_cos .= convert.(E, H.Q_cos)
+    aux.M_sin .= convert.(E, H.Q_sin)
+    aux.Θ .= convert.(E, H.Θ)
+    aux.off0 .= convert.(E, H.u0_W)
+    aux.off1 .= convert.(E, H.u0_V)
+    aux.version = H.version[]
+    aux
+end
+
+function _subspace_eval_and_jac!(u::Vector{T}, U::Matrix{T}, H::IntrinsicSubspaceHomotopy,
+        v::AbstractVector, work::_SubspaceWork{T}) where {T}
+    _compose_amb!(work.x_amb, work.G0, work.v0, v, H.n, H.k)
+    ModelKit.evaluate_and_jacobian!(u, work.UF, H.F, work.x_amb, work.p)
+    _intrinsic_jac_mul!(U, work.UF, work.G0, H.m, H.n, H.k, false)
+end
+
+function _subspace_eval!(u::Vector{T}, H::IntrinsicSubspaceHomotopy,
+        v::AbstractVector, work::_SubspaceWork{T}) where {T}
+    _compose_amb!(work.x_amb, work.G0, work.v0, v, H.n, H.k)
+    ModelKit.evaluate!(u, H.F, work.x_amb, work.p)
+    nothing
+end
+
+function _subspace_taylor!(u::Vector{T}, ::Val{K}, H::IntrinsicSubspaceHomotopy,
+        tx, work::_SubspaceWork{T}; incremental::Bool = false) where {K,T}
+    _fill_tx_amb!(work.tx_amb.data, Val(K), tx.data,
+        work.G0, work.G1, work.G2, work.G3, work.v0, work.v1, work.v2, H.n, H.k)
+    ModelKit.taylor!(u, Val(K), H.F, work.tx_amb, work.p; incremental)
+    nothing
+end
+
+##########################################################################
+## 3. `IntrinsicSubspaceProjectiveHomotopy` — (m + 1) × (k + 1) in Gr(k+1, n+1)
+##########################################################################
+
+"""
+    IntrinsicSubspaceProjectiveHomotopy(F, V::LinearSubspace, W::LinearSubspace;
+                                        p = nothing, complex_twist = :auto,
+                                        rng = Random.Xoshiro())
+
+Projective Grassmannian geodesic homotopy of size `(m + 1) × (k + 1)` (`k = dim(V)`)
+embedding affine subspaces into `Gr(k + 1, n + 1)` via `x ↦ [x; 1]`:
+
+    H(v̂, c) = [ F(γ̂_{1:n}(c) v̂; p);  γ̂_{n+1}(c) v̂ - 1 ] = 0,   c: 1 (V) → 0 (W).
+
+Optimal for homogeneous/projective systems and large affine offset translations.
+"""
+mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
+    F::ModelKit.InterpretedSystem
+    F_target::ModelKit.InterpretedSystem
+    p_fixed::Union{Nothing,Vector{ComplexF64}}
+    V::LinearSubspace
+    W::LinearSubspace
+    m::Int
+    n::Int
+    kp1::Int              # k + 1
+    complex_twist::Symbol
+    arc_alpha::Float64
+    Q_cos::Matrix{ComplexF64}     # (n+1) × (k+1)
+    Q_sin::Matrix{ComplexF64}     # (n+1) × (k+1)
+    Θ::Vector{Float64}            # k+1
+    γ_start::Matrix{ComplexF64}   # (n+1) × (k+1)
+    work::_SubspaceWork{ComplexF64}
+    batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
+    version::Base.RefValue{Int}
+end
+
+@inline _subspace_row_wise(::IntrinsicSubspaceProjectiveHomotopy) = Val(false)
+@inline _subspace_frame_data(H::IntrinsicSubspaceProjectiveHomotopy) =
+    (H.Q_cos, H.Q_sin, H.Θ, nothing, nothing)
+@inline _make_subspace_work(::Type{T}, H::IntrinsicSubspaceProjectiveHomotopy, p_vec) where {T} =
+    _SubspaceWork(T, H.n + 1, H.kp1, 0, H.n, H.m, H.m, H.n, H.n, p_vec)
+
+function _compute_subspace_geodesic!(H::IntrinsicSubspaceProjectiveHomotopy, V::LinearSubspace,
+        W::LinearSubspace, rng::Random.AbstractRNG)
+    ambient_dim(V) == H.n && ambient_dim(W) == H.n || throw(DimensionMismatch(
+        "subspaces must live in ambient dim $(H.n)"))
+    dim(V) + 1 == H.kp1 && dim(W) + 1 == H.kp1 || throw(DimensionMismatch(
+        "subspaces must have dim $(H.kp1 - 1)"))
+    H.V = V; H.W = W
+    Yp_W = ComplexF64.(W.Y_proj)
+    Yp_V_tw, _, need_arc = _complex_frame_twist(Yp_W, ComplexF64.(V.Y_proj), H.complex_twist, rng)
+    g = grassmannian_svd(Yp_W, Yp_V_tw)
+    H.Q_cos .= g.Q_cos; H.Q_sin .= g.Q; H.Θ .= g.Θ
+    H.γ_start .= Yp_V_tw * g.V
+    max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
+    H.arc_alpha = (need_arc && max_θ > 1e-13) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
+    H.version[] += 1
+    H
+end
+
+function IntrinsicSubspaceProjectiveHomotopy(
+    F_in, V::LinearSubspace, W::LinearSubspace;
+    p = nothing, complex_twist::Symbol = :auto, rng::Random.AbstractRNG = Random.Xoshiro(),
+)
+    F, p_fixed = _prepare_subspace_base(F_in, p)
+    m, n = size(F)
+    k = dim(V)
+    kp1 = k + 1
+    ambient_dim(V) == n && ambient_dim(W) == n || throw(DimensionMismatch(
+        "subspace ambient dim must equal nvariables(F) = $n"))
+    dim(W) == k || throw(DimensionMismatch(
+        "start and target subspaces must have the same dim ($k vs $(dim(W)))"))
+    m + 1 >= kp1 || throw(ArgumentError(
+        "projective intrinsic system ($(m + 1)) × $kp1 is underdetermined"))
+    H = IntrinsicSubspaceProjectiveHomotopy(
+        F, _build_intrinsic_target_base(F, kp1, p_fixed, true), p_fixed,
+        V, W, m, n, kp1, complex_twist, 0.0,
+        zeros(ComplexF64, n + 1, kp1), zeros(ComplexF64, n + 1, kp1), zeros(Float64, kp1),
+        zeros(ComplexF64, n + 1, kp1),
+        _SubspaceWork(ComplexF64, n + 1, kp1, 0, n, m, m, n, n, p_fixed),
+        nothing, Ref(0),
+    )
+    _compute_subspace_geodesic!(H, V, W, rng)
+end
+
+Base.size(H::IntrinsicSubspaceProjectiveHomotopy) = (H.m + 1, H.kp1)
+target_system_and_params(H::IntrinsicSubspaceProjectiveHomotopy) = (H.F_target, vec(H.Q_cos))
+
+function worker_homotopy(H::IntrinsicSubspaceProjectiveHomotopy)
+    IntrinsicSubspaceProjectiveHomotopy(
+        worker_system(H.F), worker_system(H.F_target), H.p_fixed,
+        H.V, H.W, H.m, H.n, H.kp1, H.complex_twist, H.arc_alpha,
+        copy(H.Q_cos), copy(H.Q_sin), copy(H.Θ), copy(H.γ_start),
+        _make_subspace_work(ComplexF64, H, H.p_fixed), nothing, Ref(H.version[]),
+    )
+end
+
+function _sync_subspace_aux!(aux::_SubspaceExtAux{E}, H::IntrinsicSubspaceProjectiveHomotopy) where {E}
+    aux.version == H.version[] && return aux
+    aux.M_cos .= convert.(E, H.Q_cos)
+    aux.M_sin .= convert.(E, H.Q_sin)
+    aux.Θ .= convert.(E, H.Θ)
+    aux.version = H.version[]
+    aux
+end
+
+function _subspace_eval_and_jac!(u::Vector{T}, U::Matrix{T},
+        H::IntrinsicSubspaceProjectiveHomotopy, v::AbstractVector, work::_SubspaceWork{T}) where {T}
+    ch = _compose_amb!(work.x_amb, work.G0, nothing, v, H.n, H.kp1)
+    ModelKit.evaluate_and_jacobian!(work.uF, work.UF, H.F, work.x_amb, work.p)
+    @inbounds for i = 1:H.m; u[i] = work.uF[i]; end
+    @inbounds u[H.m + 1] = ch
+    _intrinsic_jac_mul!(U, work.UF, work.G0, H.m, H.n, H.kp1, true)
+end
+
+function _subspace_eval!(u::Vector{T}, H::IntrinsicSubspaceProjectiveHomotopy,
+        v::AbstractVector, work::_SubspaceWork{T}) where {T}
+    ch = _compose_amb!(work.x_amb, work.G0, nothing, v, H.n, H.kp1)
+    ModelKit.evaluate!(work.uF, H.F, work.x_amb, work.p)
+    @inbounds for i = 1:H.m; u[i] = work.uF[i]; end
+    @inbounds u[H.m + 1] = ch
+    nothing
+end
+
+function _subspace_taylor!(u::Vector{T}, ::Val{K}, H::IntrinsicSubspaceProjectiveHomotopy,
+        tx, work::_SubspaceWork{T}; incremental::Bool = false) where {K,T}
+    ch = _fill_tx_amb!(work.tx_amb.data, Val(K), tx.data,
+        work.G0, work.G1, work.G2, work.G3, nothing, work.v1, work.v2, H.n, H.kp1)
+    ModelKit.taylor!(work.uF, Val(K), H.F, work.tx_amb, work.p; incremental)
+    @inbounds for i = 1:H.m; u[i] = work.uF[i]; end
+    @inbounds u[H.m + 1] = ch
+    nothing
+end
+
+##########################################################################
+## Coordinate Maps (`start_coordinates`, `target_extrinsic`)
+##########################################################################
+
+start_coordinates(::ExtrinsicSubspaceHomotopy, x::AbstractVector) = Vector{ComplexF64}(x)
+target_extrinsic(::ExtrinsicSubspaceHomotopy, x::AbstractVector) = Vector{ComplexF64}(x)
+target_extrinsic(::ExtrinsicSubspaceHomotopy, x::Vector{ComplexDF64}) = copy(x)
+target_extrinsic(::ExtrinsicSubspaceHomotopy, x::Vector{ComplexQD}) = copy(x)
+
+start_coordinates(H::IntrinsicSubspaceHomotopy, x::AbstractVector) =
+    H.γ_start' * (ComplexF64.(x) .- H.u0_V)
+target_extrinsic(H::IntrinsicSubspaceHomotopy, v::AbstractVector) =
+    H.u0_W .+ H.Q_cos * ComplexF64.(v)
+target_extrinsic(H::IntrinsicSubspaceHomotopy, v::Vector{E}) where {E<:Union{ComplexDF64,ComplexQD}} =
+    convert.(E, H.u0_W) .+ convert.(E, H.Q_cos) * v
+
+function start_coordinates(H::IntrinsicSubspaceProjectiveHomotopy, x::AbstractVector)
+    xh = Vector{ComplexF64}(undef, H.n + 1)
+    @inbounds for i = 1:H.n; xh[i] = ComplexF64(x[i]); end
+    xh[H.n + 1] = one(ComplexF64)
+    H.γ_start' * xh
+end
+
+function _proj_target_extrinsic(::Type{E}, H::IntrinsicSubspaceProjectiveHomotopy,
+        v::AbstractVector) where {E}
+    x = Vector{E}(undef, H.n)
+    denom = zero(E)
+    @inbounds for j = 1:H.kp1
+        denom += convert(E, H.Q_cos[H.n + 1, j]) * convert(E, v[j])
+    end
+    inv_d = Float64(abs(denom)) > 1e-12 ? inv(denom) : one(E)
+    @inbounds for i = 1:H.n
+        acc = zero(E)
+        for j = 1:H.kp1
+            acc += convert(E, H.Q_cos[i, j]) * convert(E, v[j])
+        end
+        x[i] = acc * inv_d
+    end
+    x
+end
+target_extrinsic(H::IntrinsicSubspaceProjectiveHomotopy, v::AbstractVector) =
+    _proj_target_extrinsic(ComplexF64, H, v)
+target_extrinsic(H::IntrinsicSubspaceProjectiveHomotopy,
+        v::Vector{E}) where {E<:Union{ComplexDF64,ComplexQD}} =
+    _proj_target_extrinsic(E, H, v)
+
+##########################################################################
+## 4. Factory `linear_subspace_homotopy`
+##########################################################################
+
+"""
+    linear_subspace_homotopy(F, V::LinearSubspace, W::LinearSubspace;
+                             intrinsic = :auto, projective = :auto,
+                             p = nothing, complex_twist = :auto,
+                             rng = Random.Xoshiro()) -> AbstractSubspaceHomotopy
+
+Select and construct the optimal Stiefel–Grassmannian geodesic homotopy moving `V → W`:
+- `intrinsic = :auto` selects intrinsic tracking whenever `1 <= dim(V) <= ambient_dim(V) ÷ 2`
+  and `m >= dim(V)`, otherwise [`ExtrinsicSubspaceHomotopy`](@ref).
+- When intrinsic, `projective = :auto` selects [`IntrinsicSubspaceProjectiveHomotopy`](@ref)
+  when `F` is homogeneous or the affine offsets `u0` span multiple decades, otherwise
+  [`IntrinsicSubspaceHomotopy`](@ref).
+"""
+function linear_subspace_homotopy(
+    F_in,
+    V::LinearSubspace,
+    W::LinearSubspace;
+    intrinsic::Union{Bool,Symbol} = :auto,
+    projective::Union{Bool,Symbol} = :auto,
+    p = nothing,
+    complex_twist::Symbol = :auto,
+    rng::Random.AbstractRNG = Random.Xoshiro(),
+)
+    intrinsic in (true, false, :auto) ||
+        throw(ArgumentError("intrinsic must be true, false, or :auto, got $intrinsic"))
+    projective in (true, false, :auto) ||
+        throw(ArgumentError("projective must be true, false, or :auto, got $projective"))
+    F, _ = _prepare_subspace_base(F_in, p)
+    m, n = size(F)
+    k = dim(V)
+    is_hom = ModelKit.is_homogeneous(F.system)
+    use_intr = if intrinsic === :auto
+        k >= 1 && m >= k && (k <= div(n, 2) || (is_hom && k <= n - 2))
     else
-        LA.mul!(x, γ, v)
-        LA.mul!(x¹, γ¹, v)
+        intrinsic::Bool
     end
-
-    H.v .= v¹
-    LA.mul!(H.x, γ, v¹)
-    x¹ .+= H.x
-
-    LA.mul!(H.x, γ¹, H.v)
-    H.v .= v
-    LA.mul!(H.x, γ², H.v, true, true)
-    x² .= H.x
-
-    taylor!(u, Val(2), H.system, H.tx²)
-
-    n = first(size(H.system))
-    u[n+1] = x²[end]
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{3},
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ², γ³ = taylor_γ!(H, t)
-    x, x¹, x², x³ = vectors(H.tx³)
-    v, v¹, v² = vectors(tv)
-
-    if !incr
-        LA.mul!(x, γ, v)
-        LA.mul!(x¹, γ¹, v)
-        LA.mul!(x¹, γ, v¹, true, true)
-        LA.mul!(x², γ², v)
-        LA.mul!(x², γ¹, v¹, true, true)
+    use_intr || return ExtrinsicSubspaceHomotopy(F, V, W; p, complex_twist, rng)
+    use_proj = if projective === :auto
+        if is_hom
+            true
+        else
+            nV = LinearAlgebra.norm(V.u0)
+            nW = LinearAlgebra.norm(W.u0)
+            large_shift = max(nV, nW) > 1e2 * max(1.0, min(nV, nW)) ||
+                LinearAlgebra.norm(V.u0 .- W.u0) > 1e3
+            if large_shift && real(LinearAlgebra.dot(ComplexF64.(V.u0), ComplexF64.(W.u0))) >= 0.0
+                g_chk = grassmannian_svd(ComplexF64.(W.Y_proj), ComplexF64.(V.Y_proj))
+                np1 = n + 1
+                end_min = min(
+                    LinearAlgebra.norm(@view V.Y_proj[np1, :]),
+                    LinearAlgebra.norm(@view W.Y_proj[np1, :]),
+                )
+                safe_proj = end_min > 0.0
+                if safe_proj
+                    for c_s in (0.25, 0.5, 0.75)
+                        bn2 = 0.0
+                        for j = 1:size(g_chk.Q_cos, 2)
+                            sj, cj = sincos(c_s * g_chk.Θ[j])
+                            bn2 += abs2(g_chk.Q_cos[np1, j] * cj + g_chk.Q[np1, j] * sj)
+                        end
+                        if sqrt(bn2) < 0.25 * end_min
+                            safe_proj = false
+                            break
+                        end
+                    end
+                end
+                safe_proj
+            else
+                false
+            end
+        end
+    else
+        projective::Bool
     end
-
-    H.v .= v²
-    LA.mul!(H.x, γ, H.v)
-    x² .+= H.x
-
-    LA.mul!(H.x, γ¹, H.v)
-    H.v .= v
-    LA.mul!(H.x, γ³, H.v, true, true)
-    H.v .= v¹
-    LA.mul!(H.x, γ², H.v, true, true)
-    x³ .= H.x
-
-    taylor!(u, Val(3), H.system, H.tx³)
-
-    n = first(size(H.system))
-    u[n+1] = x³[end]
-
-    u
-end
-
-function ModelKit.taylor!(
-    u,
-    ::Val{4},
-    H::IntrinsicSubspaceProjectiveHomotopy,
-    tv::TaylorVector,
-    t,
-    incr::Bool = false,
-)
-    γ, γ¹, γ², γ³, γ⁴ = taylor_γ!(H, t)
-    x, x¹, x², x³, x⁴ = vectors(H.tx⁴)
-    v, v¹, v², v³ = vectors(tv)
-
-    if !incr
-        LA.mul!(x, γ, v)
-        LA.mul!(x¹, γ¹, v)
-        LA.mul!(x¹, γ, v¹, true, true)
-        LA.mul!(x², γ², v)
-        LA.mul!(x², γ¹, v¹, true, true)
-        LA.mul!(x², γ, v², true, true)
-
-        LA.mul!(x³, γ³, v)
-        LA.mul!(x³, γ², v¹, true, true)
-        LA.mul!(x³, γ¹, v², true, true)
-    end
-
-    LA.mul!(x³, γ, v³, true, true)
-
-    # Currently H.v .= v³
-    LA.mul!(x⁴, γ¹, v³)
-    LA.mul!(x⁴, γ², v², true, true)
-    LA.mul!(x⁴, γ³, v¹, true, true)
-    LA.mul!(x⁴, γ⁴, v, true, true)
-
-    taylor!(u, Val(4), H.system, H.tx⁴)
-
-    n = first(size(H.system))
-    u[n+1] = x⁴[end]
-
-    u
+    use_proj ?
+        IntrinsicSubspaceProjectiveHomotopy(F, V, W; p, complex_twist, rng) :
+        IntrinsicSubspaceHomotopy(F, V, W; p, complex_twist, rng)
 end

@@ -1,0 +1,38 @@
+name = "quadric3fold_birational_per8"
+tier = "C"
+description = "Period-8 fixed-point recurrence for the birational morphism F(x1,x2,x3,x4) = (x2, -x4, x1 - x1*x2^2, -x3 + x1*x2*x4) restricted to the smooth affine quadric 3-fold x1*x4 - x2*x3 = c (Bisi-Hauenstein-Truong 2022, Sec. 1 & Sec. 3.2, reduced to an 8-variable cyclic degree-3 recurrence with unfolding eps). Generic (c, eps) yields 509 smooth solutions; specializing to the exact unperturbed map (c = 1.5, eps = 0) yields 140 isolated nonsingular endpoints (containing all 128 period-8 points on Z_c), 122+ endpoints collapsing onto embedded positive-dimensional fixed curves D_1 (multiplicity 1) and D_2 (multiplicity 2), 162 at infinity, and 11 path failures in HC.jl 2.22.4."
+tags = [
+  "complex-dynamics", "birational-maps", "positive-dimensional", "multiplicity",
+  "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:2208.14327",
+]
+variables = ["y1", "y2", "y3", "y4", "y5", "y6", "y7", "y8"]
+parameters = ["c", "eps"]
+equations = [
+  "y5 - y2*y3*y4 - y1 + y1*y2^2 + eps*(1*y1 + 1)",
+  "y6 - y3*y4*y5 - y2 + y2*y3^2 + eps*(2*y2 + 1)",
+  "y7 - y4*y5*y6 - y3 + y3*y4^2 + eps*(3*y3 + 1)",
+  "y8 - y5*y6*y7 - y4 + y4*y5^2 + eps*(4*y4 + 1)",
+  "y1 - y6*y7*y8 - y5 + y5*y6^2 + eps*(5*y5 + 1)",
+  "y2 - y7*y8*y1 - y6 + y6*y7^2 + eps*(6*y6 + 1)",
+  "y3 - y8*y1*y2 - y7 + y7*y8^2 + eps*(7*y7 + 1)",
+  "-y1*y3 - y2*(y4 - y1*y2*y3) - c",
+]
+target_parameters = ["1.5", "0.0"]
+
+[source]
+citation = "C. Bisi, J. D. Hauenstein, T. T. Truong, 'Some interesting birational morphisms of smooth affine quadric 3-folds', arXiv:2208.14327 (2022), Sec. 1 & Sec. 3.2 Table p. 16."
+url = "https://arxiv.org/abs/2208.14327"
+
+[solutions]
+generic_nonsingular = 509
+count_source = "Bisi-Hauenstein-Truong 2022 p. 16 & HC.jl 2.22.4: 509 smooth generic paths degenerate at eps=0 to 140 regular (128 valid period-8) + embedded curves D_1 (mult 1) & D_2 (mult 2)."
+target_endpoints = "140 isolated nonsingular period-8 points (68 real) plus 196 paths collapsing into 46 singular clusters (top mults [8,8,8,8,6,6,6,6,4,4]) on the positive-dimensional loci D1/D2/B1/B2 and 173 paths to infinity (including 8 fractional-power w=4 asymptotic branches with y1 -> 0, y3,y7 -> infinity where HC.jl fails)."
+
+[parametrization]
+kind = "explicit"
+
+[verification]
+status = "verified"
+method = "Live verified on 509 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 140/140 certified nonsingular (68 cert real), 114 sing, 163 inf, 10 FAILED (including 8 terminated_max_extended_steps on w=4 asymptotic branches) in 0.028s track + 0.009s cert (8t). Wndr.jl: 140/140 certified distinct (68 real), 196 sing in 46 consistent clusters (0 inconsistent, top mults [8,8,8,8,6,6,6,6,4,4]), 173 inf, 0 fail in 0.511s (8t)."
+hc_version = "2.22.4"
+date = "2026-12-09"
