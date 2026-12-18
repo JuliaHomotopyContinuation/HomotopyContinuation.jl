@@ -403,6 +403,45 @@ end
         end
     end
 
+    @testset "Batch LU pivot order and workspace reuse (n = $n)" for n in (9, 10, 11, 17, 36)
+        F, G = BatchSplitLU{8}(n), BatchSplitLU{8}(n)
+        for singular in (true, false)
+            As = [randn(rng, ComplexF64, n, n) for _ = 1:8]
+            # Lane 1 swaps rows at the second pivot. Lane 2 has a first-pivot tie.
+            As[1][:, 1:2] .= 0
+            As[1][1:3, 1:2] .= [2 3; 1 1; 0 2]
+            As[2][:, 1] .= 0
+            As[2][1:2, 1] .= (1, -1)
+            if singular
+                As[3][:, 1] .= 0
+                As[4][:, 2] .= 0
+                As[5][:, 5:6] .= 0
+                As[6][:, n] .= 0
+                As[7] .*= 1e-200
+                As[8] .*= 1e200
+            end
+            A8 = [ModelKit._pack_cvec(ntuple(w -> As[w][i, j], 8)) for i = 1:n, j = 1:n]
+            copyto!(G.M, A8)
+            HomotopyContinuation._factorize_batch_split_inplace!(G)
+            batch_factorize!(F, A8)
+            @test F.ipiv[1, 2] == 3
+            @test F.ipiv[2, 1] == 1
+            @test F.ipiv == G.ipiv
+            @test isequal(F.M, G.M)
+            @test isequal(F.invd, G.invd)
+            @test F.nonsingular == G.nonsingular == [!(singular && 3 <= w <= 6) for w = 1:8]
+            @test (@allocated batch_factorize!(F, A8)) == 0
+            xs = [randn(rng, ComplexF64, n) for _ = 1:8]
+            bs = As .* xs
+            b8 = [ModelKit._pack_cvec(ntuple(w -> bs[w][i], 8)) for i = 1:n]
+            batch_ldiv!(b8, F, b8)
+            for w = 1:8
+                F.nonsingular[w] || continue
+                @test [ModelKit.lane(z, w) for z in b8] ≈ xs[w] rtol = 1e-11
+            end
+        end
+    end
+
     @testset "BatchSchurLU{8} and SchurLU lane extraction with dense fallback" begin
         @var x[1:3] y[1:3] z[1:3] p
         vars = vcat(x, y, z)

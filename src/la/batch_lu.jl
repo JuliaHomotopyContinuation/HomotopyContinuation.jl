@@ -27,15 +27,22 @@ struct BatchSplitLU{W}
     ipiv::Matrix{Int}              # (W, n) per-lane pivot rows
     invd::Vector{ComplexVec{W}}    # (n,) cached 1 / U[k, k] for division-free solves
     xbuf::Vector{ComplexVec{W}}    # (n,) scratch solve vector
-    amax::Vector{Float64}          # (W,) pivot max abs2
-    kp::Vector{Int}                # (W,) pivot row index
     nonsingular::Vector{Bool}      # (W,)
 end
 
 function BatchSplitLU{W}(n::Int) where {W}
     z = zero(ComplexVec{W})
-    BatchSplitLU{W}(n, fill(z, n, n), zeros(Int, W, n), fill(z, n), fill(z, n),
-        zeros(Float64, W), zeros(Int, W), fill(false, W))
+    BatchSplitLU{W}(n, fill(z, n, n), zeros(Int, W, n), fill(z, n), fill(z, n), fill(false, W))
+end
+
+@inline function _batch_swap_rows!(raw, k, p, n, w, W)
+    p == k && return
+    wi = W + w
+    @inbounds for j = 1:n
+        raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
+        raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
+    end
+    nothing
 end
 
 @noinline function _batch_pivot_lane_safe!(raw, raw_invd, ipiv, ok, k, n, w, W)
@@ -55,12 +62,7 @@ end
             raw_invd[w, k] = 0.0; raw_invd[wi, k] = 0.0
             return
         end
-        if p != k
-            for j = 1:n
-                raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
-                raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
-            end
-        end
+        _batch_swap_rows!(raw, k, p, n, w, W)
         sh = -exponent(mmax)
         pr = ldexp(raw[w, k, k], sh)
         pi = ldexp(raw[wi, k, k], sh)
@@ -77,50 +79,59 @@ end
     nothing
 end
 
-function _factorize_batch_split_inplace!(F::BatchSplitLU{W}) where {W}
+# Keep each lane's pivot and squared magnitude in registers. A tie keeps the first row.
+@inline function _batch_pivot_step(kp, amax, a, i, ::Val{W}) where {W}
+    rows = ntuple(w -> ifelse(a[w] > amax[w], i, kp[w]), Val(W))
+    mags = ntuple(w -> ifelse(a[w] > amax[w], a[w], amax[w]), Val(W))
+    rows, mags
+end
+
+@inline function _batch_pivot_column!(F::BatchSplitLU{W}, k::Int) where {W}
     n, M, ipiv, invd = F.n, F.M, F.ipiv, F.invd
     raw = reinterpret(reshape, Float64, M)
-    raw_invd = reinterpret(reshape, Float64, invd)
-    amax, kp, ok = F.amax, F.kp, F.nonsingular
     @inbounds begin
-        for w = 1:W
-            ok[w] = true
+        kp = ntuple(_ -> k, Val(W))
+        amax = abs2(M[k, k])
+        for i = k+1:n
+            kp, amax = _batch_pivot_step(kp, amax, abs2(M[i, k]), i, Val(W))
         end
-        for k = 1:n
-            @simd ivdep for w = 1:W
-                kp[w] = k
-                r = raw[w, k, k]; im_ = raw[W + w, k, k]
-                amax[w] = muladd(r, r, im_ * im_)
+        if all(a -> 1e-290 < a < 1e290, amax)
+            for w = 1:W
+                ipiv[w, k] = kp[w]
             end
-            for i = k+1:n
-                @simd ivdep for w = 1:W
-                    r = raw[w, i, k]; im_ = raw[W + w, i, k]
-                    a = muladd(r, r, im_ * im_)
-                    gt = a > amax[w]
-                    kp[w] = ifelse(gt, i, kp[w])
-                    amax[w] = ifelse(gt, a, amax[w])
-                end
+            for w = 1:W
+                _batch_swap_rows!(raw, k, kp[w], n, w, W)
             end
+            z = M[k, k]
+            invd[k] = ComplexVec{W}(ModelKit._vdiv(z.r, amax), ModelKit._vdiv(ModelKit._vneg(z.i), amax))
+        else
+            raw_invd = reinterpret(reshape, Float64, invd)
             for w = 1:W
                 am = amax[w]
                 if 1e-290 < am < 1e290
-                    p = kp[w]; ipiv[w, k] = p; wi = W + w
-                    if p != k
-                        for j = 1:n
-                            raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
-                            raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
-                        end
-                    end
-                    raw_invd[w, k]  =  raw[w, k, k] / am
-                    raw_invd[wi, k] = -raw[wi, k, k] / am
+                    ipiv[w, k] = kp[w]
+                    _batch_swap_rows!(raw, k, kp[w], n, w, W)
+                    raw_invd[w, k] = raw[w, k, k] / am
+                    raw_invd[W + w, k] = -raw[W + w, k, k] / am
                 else
-                    _batch_pivot_lane_safe!(raw, raw_invd, ipiv, ok, k, n, w, W)
+                    _batch_pivot_lane_safe!(raw, raw_invd, ipiv, F.nonsingular, k, n, w, W)
                 end
             end
-            invp = invd[k]
-            for i = k+1:n
-                M[i, k] = _cmul_vec(M[i, k], invp)
-            end
+        end
+        invp = invd[k]
+        for i = k+1:n
+            M[i, k] = _cmul_vec(M[i, k], invp)
+        end
+    end
+    nothing
+end
+
+function _factorize_batch_split_inplace!(F::BatchSplitLU)
+    n, M = F.n, F.M
+    fill!(F.nonsingular, true)
+    @inbounds begin
+        for k = 1:n
+            _batch_pivot_column!(F, k)
             j = k + 1
             while j + 1 ≤ n
                 b1 = M[k, j]; b2 = M[k, j + 1]
@@ -142,9 +153,38 @@ function _factorize_batch_split_inplace!(F::BatchSplitLU{W}) where {W}
     F
 end
 
+# Resolve two pivots before updating the remaining columns. Keep the two
+# subtractions in the same order as in the single-pivot loop.
+function _factorize_batch_rank2_inplace!(F::BatchSplitLU)
+    n, M = F.n, F.M
+    fill!(F.nonsingular, true)
+    @inbounds for k = 1:2:n
+        _batch_pivot_column!(F, k)
+        k == n && break
+        b = M[k, k + 1]
+        for i = k+1:n
+            M[i, k + 1] = _fnmadd(M[i, k], b, M[i, k + 1])
+        end
+        _batch_pivot_column!(F, k + 1)
+        # The second pivot can move the multiplier in column k.
+        p = M[k + 1, k]
+        for j = k+2:n
+            u = M[k, j]
+            v = _fnmadd(p, u, M[k + 1, j])
+            M[k + 1, j] = v
+            for i = k+2:n
+                M[i, j] = _fnmadd(M[i, k + 1], v, _fnmadd(M[i, k], u, M[i, j]))
+            end
+        end
+    end
+    F
+end
+
+const BATCH_RANK2_LU_MIN = 10
+
 function batch_factorize!(F::BatchSplitLU{W}, A::Matrix{ComplexVec{W}}) where {W}
     copyto!(F.M, A)
-    _factorize_batch_split_inplace!(F)
+    F.n >= BATCH_RANK2_LU_MIN ? _factorize_batch_rank2_inplace!(F) : _factorize_batch_split_inplace!(F)
 end
 
 function _ldiv_batch_split_vec!(X::Vector{ComplexVec{W}}, F::BatchSplitLU{W}) where {W}
