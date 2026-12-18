@@ -66,11 +66,8 @@ function _insert_certificate!(d, c; level::Symbol = :full,
         max_precision::Int = CERTIFY_MAX_PRECISION,
         cache::Union{Nothing,CertifyCache} = d.cache)
     uncertain = false
-    mid = ComplexF64[b.m for b in c.enclosure]
-    _ensure_scale!(d.index, mid)
-    r_proj = _box_proj_radius(d.index, c.enclosure)
-    wide = !(r_proj < 0.5 / _HASH_INV_CELL)
-    _gather_candidates!(d.candidates, d.index, mid, wide)
+    c_orig = c
+    leaf_u = _kd_gather_cert_for_insert!(d.candidates, d.index, c.enclosure)
     real_sys = nothing
     for id in d.candidates
         other = d.roots[id]
@@ -88,8 +85,12 @@ function _insert_certificate!(d, c; level::Symbol = :full,
         end
         uncertain |= relation === :undecided
     end
-    _link_root!(d.index, mid, wide)
     push!(d.roots, c)
+    if c === c_orig
+        _kd_commit_cert_path!(d.index, d.roots, length(d.roots), c.enclosure, leaf_u)
+    else
+        _kd_insert_cert!(d.index, d.roots, length(d.roots), c.enclosure)
+    end
     d.undecided |= uncertain
     (true, uncertain ? :undecided : :certified_distinct, c.index, copy(c.solution))
 end

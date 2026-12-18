@@ -13,7 +13,8 @@ for name in names(HomotopyContinuation)
     name in (:HomotopyContinuation, :HCCompat, :solve, :nsingular, :paths_to_track, :bezout_number,
         :total_degree, :polyhedral, :solver_startsolutions, :nid, :witness_set,
         :witness_sets, :numerical_irreducible_decomposition, :WitnessSet, :EndgameOptions, :PathResult,
-        :monodromy_solve, :permutations, :certify, :regeneration) && continue
+        :monodromy_solve, :permutations, :certify, :regeneration,
+        :UniquePoints, :search_in_radius, :add!) && continue
     @eval import ..HomotopyContinuation: $name
     @eval export $name
 end

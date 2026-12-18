@@ -178,6 +178,7 @@ struct _PointComparison{D}
     distance::D
     atol::Float64
     rtol::Float64
+    triangle_inequality::Bool
 end
 
 struct _ClassComparison{C}
@@ -443,7 +444,8 @@ function _monodromy_options(system, mode::Symbol;
         isfinite(atol) && isfinite(rtol) && min(atol, rtol) >= 0 ||
             throw(ArgumentError("invalid point tolerance"))
         isnothing(sym) || throw(ArgumentError("use either a custom distance or a symmetry group"))
-        comparison = _PointComparison(something(distance, _point_distance), atol, rtol)
+        ti = something(triangle_inequality, true)
+        comparison = _PointComparison(something(distance, _point_distance), atol, rtol, ti)
         tearing = :none
     end
     # A start or a target can describe the full fiber. Component searches

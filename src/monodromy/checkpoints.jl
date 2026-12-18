@@ -18,7 +18,7 @@ function _discovery_snapshot(s, petals)
     isnothing(s.G.conjugate_orbits) && (skip = (skip..., :conjugate_orbits))
     graph = _saved_fields(s.G, skip)
     nodes = [(; node.id, node.p, node.active, node.incident_edges,
-        pool = _saved_fields(node.pool, (:lock, :class_index))) for node in s.G.nodes]
+        pool = _saved_fields(node.pool, (:lock, :class_index, :index))) for node in s.G.nodes]
     state = (; graph, nodes, s.stats, s.rng, s.trace_rng, workers = [w.rng for w in s.workers])
     # Keep the original format for a single loop and for non-petal graphs.
     if isnothing(petals) || length(petals) == 1
@@ -87,6 +87,7 @@ Base.@nospecializeinfer @noinline function _discovery_progress_active(@nospecial
         _restore_fields!(G, data.graph)
         G.nodes = map(data.nodes) do node
             pool = _restore_fields!(FiberPool(node.pool.n, node.p), node.pool)
+            _rebuild_pool_index!(pool)
             MonodromyNode(node.id, node.p, pool, node.active, node.incident_edges)
         end
         _restore_fields!(stats, _saved_fields(data.stats, ()))
@@ -168,7 +169,10 @@ Base.@nospecializeinfer @noinline function _resume_partition_active(@nospecializ
     for (w, state) in zip(workers, data.workers)
         copy!(w.rng, state)
     end
-    isnothing(pool) || _restore_fields!(pool, data.pool)
+    if !isnothing(pool)
+        _restore_fields!(pool, data.pool)
+        _rebuild_pool_index!(pool)
+    end
     if !isnothing(extra) && hasproperty(data, :extra) && data.extra isa NamedTuple
         extra[] = data.extra
     end
@@ -187,7 +191,7 @@ Base.@nospecializeinfer @noinline function _save_partition_active!(@nospecialize
         @nospecialize(rng), loops::Int, stagnant::Int, tracked_paths::Int, @nospecialize(workers),
         @nospecialize(pool), @nospecialize(anchor), samples::Int, orientation_paths::Int, @nospecialize(extra))
     value = (; parent, rng, loops, stagnant, tracked_paths, workers = [w.rng for w in workers],
-        pool = isnothing(pool) ? nothing : _saved_fields(pool, (:lock, :class_index)))
+        pool = isnothing(pool) ? nothing : _saved_fields(pool, (:lock, :class_index, :index)))
     if !isnothing(anchor) || samples != 2length(parent)
         value = (; value..., anchor, samples)
     end
