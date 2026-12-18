@@ -247,10 +247,13 @@ and diverging paths. Use [`EndgameOptions`](@ref) to set its separate limits.
 first pass and initial endgames. Requires an interpreted system or a wrapper implementing
 `HomotopyContinuation.worker_system` to fork all mutable evaluation buffers. Reconciliation is serial.
 
-`tearing = :auto` (default) detects Tier-1 constant-pivot linear eliminations via
+`tearing = :safe` (default, alias `:auto`) detects constant-pivot linear eliminations via
 `ModelKit.tear(sys; allow_rational = false)` without expanding expressions, solves in the
 reduced core variables, and rigorously lifts endpoints, singular clusters, and Krawczyk
-certificates back to the full `n`-dimensional space. Pass `tearing = :none` to disable.
+certificates back to the full `n`-dimensional space. For parameter homotopies with supplied
+starts, the default also permits disjoint products `z = ±x*y` of retained variables with
+unit pivots when the maximum degree increases by at most 50% and at least two variables
+and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
 """
 Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
         @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
@@ -430,7 +433,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
         _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
             deflation, detours)
     if tear_mode !== :none && H.F isa ModelKit.InterpretedSystem
-        torn = _maybe_tear_system(H.F.system; mode = tear_mode)
+        torn = _maybe_tear_system(H.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
             return Base.inferencebarrier(_solve_torn_dispatch)(H, torn, starts, targets, profile,
                 opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol,

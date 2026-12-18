@@ -736,8 +736,50 @@ end
     @test length(Rp_all.clusters) == 1 && Rp_all.clusters[1].dim == 1 && Rp_all.clusters[1].isolated === false
 end
 
+@testset "Disjoint bilinear elimination with supplied starts" begin
+    @var a b c d z w p
+    system(eq1, eq2, term = z * c) = System([
+        eq1, eq2, term + a^2 - p, z*d + b^2 - p, w*a + c^2 - p, w*b + d^2 - p,
+    ], [a, b, c, d, z, w], [p])
+    param_tear(F) = HomotopyContinuation._maybe_tear_system(F; parameter_homotopy = true)
+    F = system(z - a*b, w - c*d)
+    # Degree 2 -> 3, six variables -> four. Generating new starts would
+    # increase the total-degree path count from 2^6 to 3^4.
+    @test HomotopyContinuation._maybe_tear_system(F) === nothing
+    @test paths_to_track(F; start_system = :total_degree, target_parameters = [2.5]) == 64
+    @test param_tear(F).core_var_indices == [1, 2, 3, 4]
+    @test param_tear(system(a*b - z, w + c*d)) !== nothing
+    for G in (system(z - a*b, w - a*d), system(z - a*b, w - z*d),
+            system(z - a^2, w - c*d), system(z - 2a*b, w - c*d),
+            system(2z - 2a*b, w - c*d), system(z - p*a*b, w - c*d),
+            system(z - a*b, w - c*d, z^2))
+        @test param_tear(G) === nothing
+    end
+
+    # Two eliminations meet the 20% threshold at ten variables only.
+    @var v[1:5]
+    padded(k) = System(vcat(F.expressions, [v[i]^2 - p for i in 1:k]),
+        vcat(F.variables, v[1:k]), [p])
+    @test param_tear(padded(4)) !== nothing
+    @test param_tear(padded(5)) === nothing
+
+    q = ComplexF64[2.5]
+    H = ParameterHomotopy(InterpretedSystem(F), ComplexF64[2], q)
+    starts = [ones(ComplexF64, 6)]
+    S = Solver(H; certify = :mild)
+    @test S.torn !== nothing
+    @test Solver(H; tearing = :none).torn === nothing
+    ref = solve(H, starts; tearing = :none, certify = :mild)
+    for R in (solve(H, starts; tearing = :auto, certify = :mild), solve(S, starts))
+        @test nregular(R) == 1
+        @test ndistinct_certified(R.certification) == 1
+        @test R.records[1].x ≈ ref.records[1].x
+        @test norm(evaluate(F, R.records[1].x, q), Inf) < 1e-12
+    end
+end
+
 @testset "WP-A2: safe all-n tearing, per-path untorn fallback, and upfront normalization" begin
-    # 1. Safe tearing rejects degree-increasing nonlinear tearing across ALL n (e.g. n = 6),
+    # 1. Safe tearing rejects degree-increasing chains of nonlinear substitutions,
     # while :aggressive allows it when core_max_deg ≤ 4 * orig_max_deg.
     @var v[1:6] q
     S_deg_up = System([
