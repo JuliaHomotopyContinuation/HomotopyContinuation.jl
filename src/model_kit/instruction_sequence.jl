@@ -521,9 +521,9 @@ end
 # pinned values from earlier stages, so the storage test is conservative.
 function _order_variable_stage(stage, live_out, max_slot, n, inputs, compact_poly)
     baseline, runs, peak = _schedule_stage(stage, live_out, max_slot, _GH_DEFAULT_REG_CAP)
-    if compact_poly && peak > _GH_DEFAULT_REG_CAP && 5 * runs > 2 * n
+    if compact_poly && peak > _GH_DEFAULT_REG_CAP && 5 * runs >= 2 * n
         budget = (inputs + peak) ÷ 3
-        cap = min(256, peak + budget - 1) # one slot for the next output
+        cap = min(384, peak + budget - 1) # one slot for the next output
         candidate, groups, slots = _schedule_stage(stage, live_out, max_slot, cap)
         if 4 * groups <= 3 * runs && slots <= peak + budget
             return candidate

@@ -1069,6 +1069,14 @@
             ]
             @test HomotopyContinuation.pole_distance(X_pole, w_noise) ≈ 1e-4
 
+            # The normal test rejects coordinate 1. The large third coefficient
+            # still indicates a pole unless another coordinate dominates x₂.
+            X_pole[4, 1] = 1e18
+            @test HomotopyContinuation.pole_distance(X_pole, w_noise) ≈ 1e-18
+            X_pole[3, 2] = 1e11
+            @test HomotopyContinuation.pole_distance(X_pole, w_noise) == HomotopyContinuation.NO_POLE
+            @test (@allocated HomotopyContinuation.pole_distance(X_pole, w_noise)) == 0
+
             # (b) _chart_boundary_is_singular handles subnormal Jacobian columns without LAPACK error
             @var cs1 cs2
             sys_sub = System([1e-320 * cs1 + cs2^2 - 1, cs2 - 1], [cs1, cs2])

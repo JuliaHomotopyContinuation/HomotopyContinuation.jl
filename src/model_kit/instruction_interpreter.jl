@@ -830,12 +830,17 @@ let
         e_lo = row_rhs(K - 1)
         e_hi = row_rhs(K)
 
+        # TaylorTape always has TAYLOR_MAX_ORDER + 1 rows. Use its fixed stride
+        # for the larger passes so each operand needs no dynamic stride load.
+        tape_ref(row, col) = K == 1 ? :(tape[$row, $col]) :
+            :(tape[$row + $(TAYLOR_MAX_ORDER + 1) * ($col - 1)])
+
         # Inline single-use tape reads directly; hoist multi-use reads into local vars.
         inlines = Dict{Symbol,Any}()
         preludes = Expr[]
         for ((slot, deg), cnt) in sort!(collect(reads))
             sym = Symbol(:_t_, slot, :_, deg)
-            texpr = :(tape[$(deg + 1), $(arg_syms[slot])])
+            texpr = tape_ref(deg + 1, arg_syms[slot])
             if cnt == 1
                 inlines[sym] = texpr
             else
@@ -846,8 +851,8 @@ let
             x isa Expr ? Expr(x.head, map(subst, x.args)...) : x
         quote
             $(preludes...)
-            tape[$K, o] = $(subst(e_lo))
-            tape[$(K + 1), o] = $(subst(e_hi))
+            $(tape_ref(K, :o)) = $(subst(e_lo))
+            $(tape_ref(K + 1, :o)) = $(subst(e_hi))
         end
     end
 
@@ -856,6 +861,7 @@ let
                     for (idx, (op, b)) in enumerate(_LIN_PASS_SPECS[K])]
         fb = :(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1)))
         @eval @noinline function $fname(tape::Matrix{T}, instructions::Vector{LinTaylorInstr}) where {T}
+            size(tape, 1) == TAYLOR_MAX_ORDER + 1 || throw(DimensionMismatch("invalid Taylor tape stride"))
             k = 0
             @inbounds while true
                 instr = instructions[k += 1]

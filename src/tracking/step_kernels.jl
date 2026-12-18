@@ -3,6 +3,27 @@ const PADE_NEGLIGIBLE = 1e-12
 
 @inline _cmax(z::ComplexF64) = max(abs(real(z)), abs(imag(z)))
 
+# Select the larger component as the divisor without a data-dependent branch.
+# Preserve the order of the two products in each component of the quotient.
+@inline function _pade_div(z::ComplexF64, w::ComplexF64)
+    x, y = reim(z)
+    u, v = reim(w)
+    swap = abs(v) > abs(u)
+    a, b = ifelse(swap, y, x), ifelse(swap, x, y)
+    c, d = ifelse(swap, v, u), ifelse(swap, u, v)
+    r = d / c
+    t = 1.0 / (c + d * r)
+    ar, br = a * r, b * r
+    # Julia's scaled division also handles exceptional values and
+    # underflow in the smaller products.
+    if (0x1p-500 < max(abs(a), abs(b)) < 0x1p500) &
+            (0x1p-500 < abs(c) < 0x1p500) & (ar != 0) & (br != 0)
+        q = (b - ar) * t
+        return ComplexF64((a + br) * t, ifelse(swap, -q, q))
+    end
+    z / w
+end
+
 @inline function _predict_vec!(x̂::Vector{E}, x̂_f64::Union{Nothing,Vector{ComplexF64}},
         X::Matrix{E}, K::Int, pade::Bool, h::Float64) where {E}
     hR = convert(real(E), h)
@@ -21,10 +42,10 @@ const PADE_NEGLIGIBLE = 1e-12
             τ = PADE_NEGLIGIBLE * amax
             if isfinite(amax) && a3 > τ && a2 > τ
                 if E === ComplexF64
-                    δ = 1 - h * X[4, i] / X[3, i]
+                    δ = 1 - _pade_div(h * X[4, i], X[3, i])
                     dm = _cmax(δ)
                     if 1e-4 <= dm < Inf
-                        v = X[1, i] + h * (X[2, i] + h * X[3, i] / δ)
+                        v = X[1, i] + h * (X[2, i] + _pade_div(h * X[3, i], δ))
                         if isfinite(v)
                             x̂[i] = v
                             x̂_f64 === nothing || (x̂_f64[i] = v)
@@ -404,8 +425,8 @@ end
 const POLE_NEGLIGIBLE = 1e-14
 const NO_POLE = 1.0
 pole_distance(T::Tracker) = pole_distance(T.tx.data, T.w)
-function pole_distance(X::AbstractMatrix, w::AbstractVector)
-    τ², imin = Inf, 0
+# Only the exploding-term exception needs a maximum over all coordinates.
+@noinline function _max_relative_c2(X, w)
     max_rel_c2 = 0.0
     @inbounds for i in axes(X, 2)
         s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
@@ -413,18 +434,28 @@ function pole_distance(X::AbstractMatrix, w::AbstractVector)
         r2 = abs2(X[3, i]) / s²
         isfinite(r2) && r2 > max_rel_c2 && (max_rel_c2 = r2)
     end
+    max_rel_c2
+end
+
+function pole_distance(X::AbstractMatrix, w::AbstractVector)
+    τ², imin = Inf, 0
+    max_rel_c2 = -1.0
     @inbounds for i in axes(X, 2)
-        c¹, c², c³ = abs2(X[2, i]), abs2(X[3, i]), abs2(X[4, i])
+        c², c³ = abs2(X[3, i]), abs2(X[4, i])
+        q = c² / c³
+        q < τ² || continue
+        c¹ = abs2(X[2, i])
         s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
         s² > 0.0 || (s² = 1.0)
         λ² = c¹ > 1e-28 * s² ? c¹ : s²
         # Never skip a genuinely exploding high-order term (|x₂| > λ, e.g. cancelled DD Taylor
         # or tight pole τ ≪ 1), while ignoring pure Float64 LU roundoff noise when x₁ ≈ x₂ ≈ 0.
-        exploding = isfinite(c²) && isfinite(c³) && c³ > 0 &&
-            c² > max(λ², 1e-16 * s², 1e-20 * s² * max_rel_c2)
-        (exploding || c² > POLE_NEGLIGIBLE^2 * max(c¹ * λ², c², c³ / λ²)) || continue
-        q = c² / c³
-        q < τ² && ((τ², imin) = (q, i))
+        if !(c² > POLE_NEGLIGIBLE^2 * max(c¹ * λ², c², c³ / λ²))
+            isfinite(c²) && isfinite(c³) && c³ > 0 && c² > max(λ², 1e-16 * s²) || continue
+            max_rel_c2 < 0 && (max_rel_c2 = _max_relative_c2(X, w))
+            c² > 1e-20 * s² * max_rel_c2 || continue
+        end
+        τ², imin = q, i
     end
     imin == 0 && return NO_POLE
     @inbounds abs(X[3, imin]) / abs(X[4, imin])

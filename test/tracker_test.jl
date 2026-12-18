@@ -543,3 +543,16 @@ end
         @test b === nothing
     end
 end
+
+@testset "Padé division preserves the Float64 quotient" begin
+    values = ComplexF64[0, 1, -im, 1 + im, -1 + 3im, 3 - im, 1e-310 + 1e-308im,
+        1e200 + im, 1e-200 - 1e-310im, -0.0 + 1.0im, Inf, NaN]
+    for a in values, b in values
+        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+    end
+    rng = MersenneTwister(53)
+    for _ in 1:128
+        a, b = randn(rng, ComplexF64), randn(rng, ComplexF64)
+        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+    end
+end
