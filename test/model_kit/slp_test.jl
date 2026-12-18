@@ -1,5 +1,38 @@
 @testset "ModelKit - SLP" begin
 
+    @testset "Polynomial schedule preserves parameter values and Jacobian outputs" begin
+        # The default live-value limit interrupts the runs of independent products.
+        n = 80
+        @var x[1:n] p[1:3]
+        F = System([(x[i]^2 + p[1]*p[2])*x[mod1(i+1, n)] + p[3]*x[i] for i = 1:n], x, p)
+        raw = ModelKit.instruction_sequence(F; compact = false)
+        f = InterpretedSystem(F)
+        seq = f.cache.f64.eval.sequence
+        @test seq.has_param_stage
+        @test 4 * length(seq.x_runs) <= 3 * length(raw.x_runs)
+        @test seq.param_runs == raw.param_runs
+        u = zeros(ComplexF64, n)
+        J = zeros(ComplexF64, n, n)
+        rng = Random.Xoshiro(730)
+        for q in (ComplexF64[2, 3, 5], ComplexF64[1im, 2, -3])
+            for _ = 1:2
+                z = randn(rng, ComplexF64, n)
+                evaluate_and_jacobian!(u, J, f, z, q)
+                expected = (z.^2 .+ q[1]*q[2]) .* circshift(z, -1) .+ q[3].*z
+                @test u ≈ expected
+                ref = zeros(ComplexF64, n, n)
+                for i = 1:n
+                    j = mod1(i+1, n)
+                    ref[i, i] = 2*z[i]*z[j] + q[3]
+                    ref[i, j] = z[i]^2 + q[1]*q[2]
+                end
+                @test J ≈ ref
+                evaluate!(u, f, z, q)
+                @test u ≈ expected
+            end
+        end
+    end
+
     @testset "Quad-double Jacobian reuses the instruction tape" begin
         @var x y p
         f = InterpretedSystem(System([x^2 + p*y, x*y - p^2], [x, y], [p]))
