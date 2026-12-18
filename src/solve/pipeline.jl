@@ -844,6 +844,11 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     records
 end
 
+# Each chunk drains the remaining SIMD lanes before it can take more
+# starts. Amortize that cost on large sets, with at least 16 chunks for
+# parallel scheduling. Chunk boundaries are independent of worker count.
+@inline _first_pass_chunk(n::Int) = BATCH_CHUNK * clamp(n ÷ (16 * BATCH_CHUNK), 1, 6)
+
 Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @nospecialize(Ts), @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(starts_v), @nospecialize(indices),
         @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing,Base.RefValue{Any}},
@@ -868,10 +873,11 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
         sink = FirstPassSink(records)
         Ws = _get_batch_workspaces(Hs, Ws_ref)
         work = [(Ts[k], Ws[k]) for k in eachindex(Hs)]
-        nchunks = cld(nb, BATCH_CHUNK)
+        chunk = _first_pass_chunk(nb)
+        nchunks = cld(nb, chunk)
         each_chunk(work, nchunks) do (T, W), c
-            lo = (c - 1) * BATCH_CHUNK + 1
-            hi = min(c * BATCH_CHUNK, nb)
+            lo = (c - 1) * chunk + 1
+            hi = min(c * chunk, nb)
             batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, lo:hi), 1.0, Float64(r_e),
                 options.max_steps, false)
             _advance_paths!(counter, hi - lo + 1)

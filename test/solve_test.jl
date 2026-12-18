@@ -1255,3 +1255,22 @@ end
     @test xd_pol !== nothing
     @test E_rt.confirm.seg.seg == seg_before
 end
+
+@testset "Independent paths in large SIMD batches" begin
+    hc = HomotopyContinuation
+    @test hc._first_pass_chunk(64) == hc.BATCH_CHUNK
+    @test hc._first_pass_chunk(1600) == 2 * hc.BATCH_CHUNK
+    @test hc._first_pass_chunk(10000) == 6 * hc.BATCH_CHUNK
+    @var x y p
+    F = System([x^40 - p, y^40 - p], [x, y], [p])
+    H = ParameterHomotopy(InterpretedSystem(F), [1.0], [1.1])
+    roots = [cispi(j / 20) for j in 0:39]
+    starts = [ComplexF64[a, b] for a in roots for b in roots]
+    R1 = solve(H, starts; workers = 1, certify = :none, show_progress = false)
+    R2 = solve(H, starts; workers = 2, certify = :none, show_progress = false)
+    @test nregular(R1) == nregular(R2) == length(starts)
+    @test all(i -> R1.records[i].start == i &&
+        R1.records[i].x ≈ 1.1^(1/40) .* starts[i], eachindex(starts))
+    @test all(r -> first(r.attempts).accepted_steps > 0, R1.records)
+    @test all(i -> isequal(R1.records[i].x, R2.records[i].x), eachindex(starts))
+end
