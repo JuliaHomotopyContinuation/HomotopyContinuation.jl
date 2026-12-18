@@ -458,7 +458,7 @@ const _CHART_TEMPLATE_LIMIT = 16
 # New interned nodes can change operation order when we rebuild a Jacobian.
 # Discard old templates when the parent arena grows. Do not retain local nodes.
 function _solve_chart_templates(H::AbstractSolverHomotopy)
-    WASM_BUILD && return ChartTemplateDict()
+    WASM_BUILD && return nothing
     raw = unwrap_homotopy(H)
     raw isa ParameterHomotopy{ModelKit.InterpretedSystem} || return ChartTemplateDict()
     S = raw.F.system
