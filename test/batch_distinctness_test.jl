@@ -45,4 +45,42 @@
     crowded = [box(k, 1 + k*1e-10) for k in 1:1024]
     @test HomotopyContinuation._indexed_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
     @test HomotopyContinuation.distinct_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
+
+    # Regression: >32 bit-identical centers spilling to wide_ids keep ancestor subsize exact
+    T_id = HomotopyContinuation.PackedKDTree(1; is_complex = true, has_radii = true)
+    id_certs = [k <= 100 ? box(k, 1.5 - 2.5im, k * 1e-6) : box(k, k * 0.1, 1e-6) for k in 1:200]
+    cand_id = Int[]
+    for k in 1:200
+        lu = HomotopyContinuation._kd_gather_cert_for_insert!(cand_id, T_id, id_certs[k].enclosure)
+        HomotopyContinuation._kd_commit_cert_path!(T_id, id_certs, k, id_certs[k].enclosure, lu)
+    end
+    function check_subsize(T, u)
+        nd = T.nodes[u]
+        nd.left < Int32(0) && return Int(nd.right)
+        s = check_subsize(T, nd.left) + check_subsize(T, nd.right)
+        @test Int(nd.subsize) == s
+        s
+    end
+    @test check_subsize(T_id, T_id.root) + length(T_id.wide_ids) == 200
+
+    # Regression: FiberPool routes items whose scaled/offset radius overflows to Inf into wide_ids
+    pool_k = HomotopyContinuation.FiberPool(2, ComplexF64[]; mode = :kantorovich)
+    x_huge = ComplexF64[1e200, 1e200]
+    est_ov = HomotopyContinuation.NewtonEstimate(1e-12, 1e200, 1e200, 1e205)
+    HomotopyContinuation._insert_pool_point!(pool_k, x_huge, nothing, est_ov, 0, 0)
+    for k in 2:50
+        HomotopyContinuation._insert_pool_point!(pool_k, x_huge .+ k * 1e195, nothing,
+            HomotopyContinuation.NewtonEstimate(1e-12, 1e-10, 1e-10, 1e-5), 0, 0)
+    end
+    @test 1 in pool_k.index.wide_ids
+    @test all(nd -> isfinite(nd.max_over), pool_k.index.nodes)
+    HomotopyContinuation._kd_gather_scaled!(cand_id, pool_k.index, x_huge, 1e-10, pool_k.scale)
+    @test 1 in cand_id
+    pool_c = HomotopyContinuation.FiberPool(1, ComplexF64[]; mode = :certified)
+    c_ov = Certificate(1, true, false, 53, ComplexF64[1e308],
+        [HomotopyContinuation.CDisk(ComplexF64(1e308, 0.0), 1e290)],
+        [HomotopyContinuation.CDisk(ComplexF64(-1e308, 0.0), 1e307)])
+    HomotopyContinuation._insert_pool_point!(pool_c, ComplexF64[1e308], c_ov,
+        HomotopyContinuation.NewtonEstimate(0.0, 0.0, 0.0, Inf), 0, 0)
+    @test 1 in pool_c.index.wide_ids
 end

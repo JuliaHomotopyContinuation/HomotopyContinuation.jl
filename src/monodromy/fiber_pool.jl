@@ -115,8 +115,20 @@ end
 function _index_pool_point!(pool::FiberPool, pid::Int)
     if pool.mode === :certified
         c = @inbounds pool.certs[pid]
-        if c.certified && !isempty(c.enclosure) && _kd_is_finite_enc(c.enclosure) &&
-                _kd_is_finite_enc(c.uniqueness)
+        ok = c.certified && !isempty(c.enclosure) && _kd_is_finite_enc(c.enclosure) &&
+            _kd_is_finite_enc(c.uniqueness)
+        if ok
+            @inbounds for j = 1:pool.n
+                e = c.enclosure[j]
+                u = c.uniqueness[j]
+                r_u = min(0.5 * u.r, 1e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
+                if !isfinite(r_u)
+                    ok = false
+                    break
+                end
+            end
+        end
+        if ok
             _kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
         else
             pool.index.n_items += 1
@@ -125,7 +137,17 @@ function _index_pool_point!(pool::FiberPool, pid::Int)
     else
         est = @inbounds pool.estimates[pid]
         x = @inbounds pool.points[pid]
-        if is_converged(est) && isfinite(est.r₋) && all(isfinite, x)
+        ok = is_converged(est) && isfinite(est.r₋) && all(isfinite, x)
+        if ok
+            rm = max(est.r₋, 1e-8)
+            @inbounds for j = 1:pool.n
+                if !isfinite(rm * pool.scale[j])
+                    ok = false
+                    break
+                end
+            end
+        end
+        if ok
             _kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
         else
             pool.index.n_items += 1

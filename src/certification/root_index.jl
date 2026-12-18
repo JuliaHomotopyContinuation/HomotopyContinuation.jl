@@ -288,7 +288,7 @@ function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::
     best_ax, sec_ax, best_sp
 end
 
-@noinline function _kd_split_leaf!(T::PackedKDTree, store, u::Int32, new_pt::Int32)
+@noinline function _kd_split_leaf!(T::PackedKDTree, store, u::Int32, new_pt::Int32)::Bool
     nd = @inbounds T.nodes[u]
     ls = -nd.left
     n_tot = _KD_LEAF + 1
@@ -306,7 +306,7 @@ end
     if best_sp <= 0.0
         # All 33 items have bit-identical centers across every coordinate: route overflow to wide_ids.
         push!(T.wide_ids, Int(new_pt))
-        return nothing
+        return false
     end
     @inbounds for i = 1:n_tot
         pi = Int(spts[i])
@@ -345,7 +345,7 @@ end
     end
     if cut == 0
         push!(T.wide_ids, Int(new_pt))
-        return nothing
+        return false
     end
     thr = @inbounds _kd_midpoint(vals[perm[cut]], vals[perm[cut + 1]])
     # Ensure exact routing separation (`vals[perm[cut]] <= thr < vals[perm[cut+1]]`);
@@ -402,7 +402,7 @@ end
     lc = _kd_alloc_node!(T, _KDNode(-ls_l, Int32(cut), Int32(0), Int32(cut), 0.0, 0.0))
     rc = _kd_alloc_node!(T, _KDNode(-ls_r, Int32(nr), Int32(0), Int32(nr), 0.0, 0.0))
     @inbounds T.nodes[u] = _KDNode(lc, rc, best_ax, Int32(n_tot), thr, mo)
-    nothing
+    true
 end
 
 function _kd_collect_and_free!(T::PackedKDTree, u::Int32, free_root::Bool)
@@ -585,13 +585,24 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
     u
 end
 
-@noinline function _kd_rebuild_subtree!(T::PackedKDTree, store, u::Int32)
+@noinline function _kd_rebuild_subtree!(T::PackedKDTree, store, u::Int32)::Int32
     empty!(T.rebuild_buf)
     _kd_collect_and_free!(T, u, false)
     cnt = length(T.rebuild_buf)
-    cnt == 0 && return nothing
+    cnt == 0 && return Int32(0)
     snap = _kd_snapshot(store, T.rebuild_buf, 1, cnt)
     _kd_build_subtree!(T, snap, T.rebuild_buf, 1, cnt, u, 0)
+    Int32(cnt) - @inbounds(T.nodes[u].subsize)
+end
+
+@inline function _kd_adjust_path_subsize!(T::PackedKDTree, pu::Vector{Int32}, stop_u::Int32, delta::Int32)
+    delta == Int32(0) && return nothing
+    nodes = T.nodes
+    @inbounds for anc in pu
+        anc == stop_u && break
+        nd = nodes[anc]
+        nodes[anc] = _KDNode(nd.left, nd.right, nd.axis, nd.subsize - delta, nd.thresh, nd.max_over)
+    end
     nothing
 end
 
@@ -669,9 +680,14 @@ function _kd_insert_id!(T::PackedKDTree, store, id::Int)
         end
         @inbounds nodes[u] = _KDNode(-ls, Int32(nl), Int32(0), Int32(nl), 0.0, 0.0)
     else
-        _kd_split_leaf!(T, store, u, p)
+        if !_kd_split_leaf!(T, store, u, p)
+            _kd_adjust_path_subsize!(T, pu, Int32(0), Int32(1))
+        end
     end
-    scapegoat != Int32(0) && _kd_rebuild_subtree!(T, store, scapegoat)
+    if scapegoat != Int32(0)
+        moved = _kd_rebuild_subtree!(T, store, scapegoat)
+        _kd_adjust_path_subsize!(T, pu, scapegoat, moved)
+    end
     nothing
 end
 
@@ -883,9 +899,14 @@ function _kd_commit_cert_path!(T::PackedKDTree, store, id::Int, enc::Vector{CDis
             nodes[leaf_u] = _KDNode(-ls, Int32(nl), Int32(0), Int32(nl), 0.0, 0.0)
         end
     else
-        _kd_split_leaf!(T, store, leaf_u, p)
+        if !_kd_split_leaf!(T, store, leaf_u, p)
+            _kd_adjust_path_subsize!(T, pu, Int32(0), Int32(1))
+        end
     end
-    scapegoat != Int32(0) && _kd_rebuild_subtree!(T, store, scapegoat)
+    if scapegoat != Int32(0)
+        moved = _kd_rebuild_subtree!(T, store, scapegoat)
+        _kd_adjust_path_subsize!(T, pu, scapegoat, moved)
+    end
     nothing
 end
 function _kd_gather_scaled!(cand::Vector{Int}, T::PackedKDTree, x::AbstractVector{ComplexF64},

@@ -66,4 +66,27 @@
         @test search_in_radius(P_l1, pt .+ 1e-8, 1e-6) == i
         @test isnothing(search_in_radius(P_l1, pt .+ 10.0, 1e-6))
     end
+    # Regression: subnormal/tiny Euclidean differences (< 2.2e-162) must not underflow to distance 0
+    @test HomotopyContinuation._point_distance([0.0], [1e-200]) == 1e-200
+    @test HomotopyContinuation._point_distance([0.0], [1e-315]) == 1e-315
+    tiny_pts = [[0.0], [1e-200], [1e-315]]
+    @test unique_points(tiny_pts; atol = 0, rtol = 0) == tiny_pts
+    @test unique_points(tiny_pts; atol = 0, rtol = 0, triangle_inequality = false) == tiny_pts
+    # Regression: VoronoiTree balances equidistant/discrete metrics (O(log N) depth, no O(N) chain)
+    # and guards degenerate NaN custom metrics against stack overflow / OOB.
+    discrete(x, y) = x == y ? 0.0 : 1.0
+    P_disc = UniquePoints(zeros(Float64, 2), 1; distance = discrete)
+    for k in 1:250
+        @test add!(P_disc, Float64[k, 0.0], k, 0.5) == (k, true)
+    end
+    @test search_in_radius(P_disc, Float64[173, 0.0], 0.5) == 173
+    @test isnothing(search_in_radius(P_disc, Float64[-1, 0.0], 0.5))
+    vt_depth(P, u) = P.leaf_slot[u] != Int32(0) ? 0 : 1 + max(vt_depth(P, P.left[u]), vt_depth(P, P.right[u]))
+    @test vt_depth(P_disc, P_disc.root) <= 12
+    nan_dist(x, y) = x == y ? 0.0 : NaN
+    P_nan = UniquePoints([0.0], 1; distance = nan_dist)
+    for k in 1:40
+        add!(P_nan, [Float64(k)], k, 0.5)
+    end
+    @test length(P_nan) == 40
 end

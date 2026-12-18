@@ -15,7 +15,13 @@ function _point_distance(x, y)
         d = float(a) - float(b)
         s += abs2(d)
     end
-    (s == 0.0 || (1e-290 < s < 1e290)) && return sqrt(s)
+    1e-290 < s < 1e290 && return sqrt(s)
+    if s == 0.0
+        @inbounds for (a, b) in zip(x, y)
+            float(a) == float(b) || return _point_distance_safe(x, y)
+        end
+        return 0.0
+    end
     _point_distance_safe(x, y)
 end
 
@@ -35,7 +41,13 @@ end
         d = float(x[j]) - float(data[j, k])
         s += abs2(d)
     end
-    (s == 0.0 || (1e-290 < s < 1e290)) && return sqrt(s)
+    1e-290 < s < 1e290 && return sqrt(s)
+    if s == 0.0
+        @inbounds for j = 1:n
+            float(x[j]) == float(data[j, k]) || return _col_distance_euclid_safe(x, data, k)
+        end
+        return 0.0
+    end
     _col_distance_euclid_safe(x, data, k)
 end
 
@@ -82,7 +94,13 @@ end
         d = float(data[j, k1]) - float(data[j, k2])
         s += abs2(d)
     end
-    (s == 0.0 || (1e-290 < s < 1e290)) && return sqrt(s)
+    1e-290 < s < 1e290 && return sqrt(s)
+    if s == 0.0
+        @inbounds for j = 1:n
+            float(data[j, k1]) == float(data[j, k2]) || return _pair_distance_euclid_safe(data, k1, k2)
+        end
+        return 0.0
+    end
     _pair_distance_euclid_safe(data, k1, k2)
 end
 
@@ -404,9 +422,14 @@ function _kd_add_point!(P::UniquePoints{T,I}, kd::PackedKDTree,
             nodes[u] = _KDNode(-ls, Int32(nl), Int32(0), Int32(nl), 0.0, 0.0)
         end
     else
-        _kd_split_leaf!(kd, P.data, u, new_idx)
+        if !_kd_split_leaf!(kd, P.data, u, new_idx)
+            _kd_adjust_path_subsize!(kd, pu, Int32(0), Int32(1))
+        end
     end
-    scapegoat != Int32(0) && _kd_rebuild_subtree!(kd, P.data, scapegoat)
+    if scapegoat != Int32(0)
+        moved = _kd_rebuild_subtree!(kd, P.data, scapegoat)
+        _kd_adjust_path_subsize!(kd, pu, scapegoat, moved)
+    end
     (id, true)
 end
 
@@ -469,6 +492,7 @@ end
 end
 
 # 2-pass farthest-point pivot selection over `pts[lo:hi]`.
+# Always returns distinct pivots `p_l != p_r` whenever `lo < hi` (even on degenerate metrics).
 @inline function _vt_pick_pivots(P::UniquePoints, pts::Vector{Int32}, lo::Int, hi::Int)
     data, dist = P.data, P.distance
     @inbounds begin
@@ -493,6 +517,9 @@ end
                 best = d
                 p_r = pk
             end
+        end
+        if p_r == p_l && lo < hi
+            p_r = Int(pts[lo]) == p_l ? Int(pts[lo + 1]) : Int(pts[lo])
         end
     end
     Int32(p_l), Int32(p_r)
@@ -526,7 +553,9 @@ end
         else
             dl = _pair_distance(data, Int(pk), Int(p_l), dist)
             dr = _pair_distance(data, Int(pk), Int(p_r), dist)
-            if dl <= dr
+            # Break exact ties evenly (preserves Voronoi bisector invariant `d(p, own) <= d(p, other)`
+            # while preventing O(N) chains on discrete/equidistant metrics).
+            if dl < dr || (dl == dr && length(tl) <= length(tr))
                 push!(tl, pk); push!(tdl, dl)
                 dl > rad_l && (rad_l = dl)
             else
@@ -644,7 +673,7 @@ function _vt_build_subtree!(P::UniquePoints, pts::Vector{Int32}, lo::Int, hi::In
         else
             dl = _pair_distance(data, Int(pk), Int(p_l), dist)
             dr = _pair_distance(data, Int(pk), Int(p_r), dist)
-            if dl <= dr
+            if dl < dr || (dl == dr && length(tl) <= length(tr))
                 push!(tl, pk)
             else
                 push!(tr, pk)
@@ -653,11 +682,18 @@ function _vt_build_subtree!(P::UniquePoints, pts::Vector{Int32}, lo::Int, hi::In
     end
     nl = length(tl)
     nr = length(tr)
-    mid = lo + nl - 1
-    @inbounds begin
-        for i = 1:nl; pts[lo + i - 1] = tl[i]; end
-        for i = 1:nr; pts[mid + i] = tr[i]; end
+    if nl == 0 || nr == 0
+        # Defensive guard against non-finite/degenerate custom metrics returning NaN
+        half = cnt >> 1
+        nl = half
+        nr = cnt - half
+    else
+        @inbounds begin
+            for i = 1:nl; pts[lo + i - 1] = tl[i]; end
+            for i = 1:nr; pts[lo + nl + i - 1] = tr[i]; end
+        end
     end
+    mid = lo + nl - 1
 
     piv = fixed_piv != Int32(0) ? fixed_piv : p_l
     rad = 0.0
