@@ -90,3 +90,49 @@ end
     @test w.sink.results[1].status === :step_size_too_small
     @test w.sink.results[1].t == 0.0
 end
+
+@testset "Arc weights after a change of bend or endpoints" begin
+    HC = HomotopyContinuation
+    @var x p[1:3]
+    F = InterpretedSystem(System([x^2 - sum(p)], [x], p))
+    a = ComplexF64[2, -1 + im, 3im]
+    b = ComplexF64[-im, 1, 4]
+    for path in (:linear, :geometric)
+        @test ParameterHomotopy(F, a, b; path).arc_weights === nothing
+    end
+    # Workers can start on a straight edge and then track arcs in either direction.
+    H = HC.worker_homotopy(ParameterHomotopy(F, a, b; path = :arc))
+    weights = H.arc_weights
+    @test weights == HC._arc_weight.(1:3)
+    S = HC.make_segment(H)
+    W = HC.BatchWorkspace(H)
+    W.r_buf .= range(0.0, 1.0; length = HC.BATCH_W)
+    for (start, target, bend) in ((a, b, 0.75), (b, a, -1.5))
+        H.bend[] = bend
+        HC.retarget_homotopy!(H, start, target)
+        @test H.arc_weights === weights
+        HC.init_batch_homotopy!(W, H)
+        HC.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
+        for (lane, r) in enumerate(W.r_buf)
+            HC.set_remaining!(S, H, r)
+            @test [ModelKit.lane(v, lane) for v in W.p8] ≈ S.pt
+            @test map(v -> ModelKit.lane(v, lane), W.tp_arc.data) ≈ S.tp.data
+        end
+        r = 0.375
+        HC.set_remaining!(S, H, r)
+        value, deriv = similar(a), similar(a)
+        HC.homotopy_params_and_deriv!(value, deriv, H, r)
+        expected = target .+ (r .- im .* bend .* weights .* r .* (1 - r)) .* (start .- target)
+        @test S.pt ≈ expected
+        @test value ≈ expected
+        @test deriv ≈ -S.tp.data[2, :]
+        @test HC.parameters_at(reverse(H), 1 - r) ≈ expected
+        for E in (HC.ComplexDF64, HC.ComplexQD)
+            B = HC.Extended{E}(H, 1)
+            HC.extended_parameters_at!(B.p, S, H, r, B.L)
+            HC.extended_taylor_params!(B, S, H, r)
+            @test ComplexF64.(B.p) ≈ expected
+            @test ComplexF64.(B.tp.data) ≈ S.tp.data
+        end
+    end
+end

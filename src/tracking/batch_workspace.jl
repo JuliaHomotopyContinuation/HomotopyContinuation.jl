@@ -274,7 +274,7 @@ end
 # Pack 8-wide parameter values into `W.p8`, and when `for_taylor` is set fill all 4 rows
 # of `W.tp_arc` directly so multi-parameter arcs get exact order-3 Taylor jets without
 # assuming a shared scalar reparameterization.
-function _pack_arc_params!(W, ca, cb, α, for_taylor::Bool = false)
+function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::Bool = false)
     raw = reinterpret(reshape, Float64, W.p8)
     raw_tp = reinterpret(reshape, Float64, W.tp_arc.data)
     d = ca - cb
@@ -286,7 +286,7 @@ function _pack_arc_params!(W, ca, cb, α, for_taylor::Bool = false)
         W.s_buf[w] = W.fp_buf[w] ? c - 1 : c
     end
     @inbounds for j in eachindex(W.pq)
-        αj = α * _arc_weight(j)
+        αj = α * weights[j]
         pr, pi = reim(W.pH[j])
         qr, qi = reim(W.qH[j])
         dr, di = reim(W.pq[j])
@@ -321,7 +321,7 @@ end
 @inline function pack_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
     if _curved(H)
-        _pack_arc_params!(W, ca, cb, H.bend[], for_taylor)
+        _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
         return nothing
     end
     _pack_batch_params!(W, ca, cb, is_chord)
