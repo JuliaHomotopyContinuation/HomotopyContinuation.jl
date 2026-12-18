@@ -241,7 +241,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             st.qd_steps += 1
         end
         use_sc = SC && st.start_clock
-        if Δs < max(opts.min_step, 4 * eps() * (use_sc ? st.t : st.r)) ||
+        if !(Δs >= max(opts.min_step, 4 * eps() * (use_sc ? st.t : st.r))) ||
                 (in_endgame_seg && st.r < 1e-10 && Δs < min(1e-12, 1e-8 * st.r) && st.failures ≥ 12)
             status = :step_size_too_small
             break

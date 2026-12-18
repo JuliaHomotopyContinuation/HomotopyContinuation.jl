@@ -208,13 +208,28 @@ end
 
 The angle of `(x, y)` in `[-π, π]` to working precision (as `atan(y, x)`).
 """
+@inline _xsigned(v::T, neg::Bool) where {T<:XFloat} = neg ? -v : v
+
 @noinline function xatan(y::T, x::T) where {T<:XFloat}
     C = _xc(T)
-    (isfinite(x) && isfinite(y)) || return T(atan(_hi(y), _hi(x)))
+    yh, xh = _hi(y), _hi(x)
+    if !isfinite(xh) || !isfinite(yh)
+        (isnan(xh) || isnan(yh)) && return T(NaN)
+        ny, nx = signbit(yh), signbit(xh)
+        if isinf(yh)
+            if isinf(xh)
+                # ±3π/4 or ±π/4 to full working precision
+                q = nx ? ldexp(C.pio2, -1) + C.pio2 : ldexp(C.pio2, -1)
+                return _xsigned(q, ny)
+            end
+            return _xsigned(C.pio2, ny)
+        end
+        return nx ? _xsigned(C.pi, ny) : _xsigned(zero(T), ny)
+    end
     if iszero(y)
-        return signbit(x) ? copysign(C.pi, y) : copysign(zero(T), y)
+        return signbit(xh) ? _xsigned(C.pi, signbit(yh)) : _xsigned(zero(T), signbit(yh))
     elseif iszero(x)
-        return copysign(C.pio2, y)
+        return _xsigned(C.pio2, signbit(yh))
     end
     # Pre-scale when near floatmax/floatmin so `_xhypot(x, y)` never overflows or underflows
     m = max(abs(_hi(x)), abs(_hi(y)))
@@ -518,27 +533,38 @@ end
 
 @noinline function _xcatanh(z::Complex{T}) where {T<:XFloat}
     x, y = reim(z)
+    xh, yh = _hi(x), _hi(y)
+    if !isfinite(xh) || !isfinite(yh)
+        if isinf(xh) || isinf(yh)
+            re = _xsigned(zero(T), signbit(xh))
+            im = isnan(yh) ? T(NaN) : _xsigned(_xc(T).pio2, signbit(yh))
+            return Complex(re, im)
+        end
+        return Complex(T(NaN), T(NaN))
+    end
     ax = abs(x)
-    if abs(_hi(x)) > 1e150 || abs(_hi(y)) > 1e150
+    if abs(xh) > 1e150 || abs(yh) > 1e150
         s = max(ax, abs(y))
         xs, ys = _xdiv(x, s), _xdiv(y, s)
         d = s * (xs * xs + ys * ys)
-        return Complex(_xdiv(xs, d), copysign(_xc(T).pio2, y) - _xdiv(ys, d))
+        return Complex(_xdiv(xs, d), _xsigned(_xc(T).pio2, signbit(yh)) - _xdiv(ys, d))
     end
     r = (1 - ax) * (1 - ax) + y * y
     ξ = if iszero(x)
         x
     elseif iszero(r)
-        copysign(T(Inf), x)
+        _xsigned(T(Inf), signbit(xh))
     else
         q = _xdiv(4 * ax, r)
         if isfinite(q)
-            copysign(_xdiv(xlog1p(q), 4), x)
+            _xsigned(_xdiv(xlog1p(q), 4), signbit(xh))
         else
-            copysign(_xdiv(xlog(4 * ax) - xlog(r), 4), x)
+            _xsigned(_xdiv(xlog(4 * ax) - xlog(r), 4), signbit(xh))
         end
     end
-    η = _xdiv(xatan(2 * y, (1 - x) * (1 + x) - y * y), 2)
+    # Preserve signbit of -0.0 (MultiFloats drops -0.0 on `2 * y`), which selects ±π/2 on the cut.
+    y2 = iszero(y) ? y : 2 * y
+    η = _xdiv(xatan(y2, (1 - x) * (1 + x) - y * y), 2)
     Complex(ξ, η)
 end
 @noinline op_atanh(z::Complex{<:XFloat}) = _zero_signs(atanh, _xcatanh(z), z)

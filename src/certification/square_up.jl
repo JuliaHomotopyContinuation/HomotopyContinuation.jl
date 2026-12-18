@@ -243,6 +243,37 @@ function _excess_solution_check(cc, F_orig, x, p; prove, cert = nothing,
     end
 
     # Uncertified or singular endpoint: check row-normalized double-double residual
+    # For rows whose Jacobian vanishes identically at x̃ (order >= 2 redundant equations),
+    # probe F_orig at a small offset so the row scale reflects the equation's true magnitude
+    # rather than falling back to 1.0.
+    n = size(F_orig, 2)
+    zero_jac_rows = Int[]
+    @inbounds for i = 1:m
+        has_nz = false
+        for j = 1:n
+            if !iszero(cc.U[i, j])
+                has_nz = true
+                break
+            end
+        end
+        has_nz || push!(zero_jac_rows, i)
+    end
+    if !isempty(zero_jac_rows)
+        nx = maximum(abs, x_f64; init = 0.0)
+        h = 0.05 * max(1.0, nx) / sqrt(Float64(max(1, n)))
+        x_probe = Vector{ComplexF64}(undef, n)
+        @inbounds for j = 1:n
+            x_probe[j] = x_f64[j] + h * cis(1.37 * j + 0.41)
+        end
+        u_probe = Vector{ComplexF64}(undef, m)
+        ModelKit.evaluate!(u_probe, F_orig, x_probe, p_f64)
+        @inbounds for i in zero_jac_rows
+            du = abs(u_probe[i] - cc.u[i])
+            if isfinite(du) && du > 0.0
+                od.row_scale[i] = du
+            end
+        end
+    end
     isnothing(p) || (cc.pd .= p)
     cc.xd .= x
     ModelKit.evaluate!(cc.ud, F_orig, cc.xd, isnothing(p) ? nothing : cc.pd)

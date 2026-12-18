@@ -128,3 +128,49 @@ end
     a, b = reim(z)
     Complex(_qd_sum_short(((a, a), (-b, b))), _qd_twice(_qd_sum_short(((a, b),))))
 end
+
+@inline _qd_in_fast_window(m::Float64) = 0x1p-400 <= m <= 0x1p400
+
+@noinline function op_inv(z::ComplexQD)
+    a, b = reim(z)
+    ah, bh = _limbs(a)[1], _limbs(b)[1]
+    m = max(abs(ah), abs(bh))
+    if _qd_in_fast_window(m)
+        inv_d = inv(_qd_sum_short(((a, a), (b, b))))
+        return Complex(_qd_sum_short(((a, inv_d),)), _qd_sum_short(((-b, inv_d),)))
+    end
+    (isfinite(ah) && isfinite(bh)) || return inv(z)
+    m == 0.0 && return Complex(QD(Inf), QD(NaN))
+    sh = -exponent(m)
+    as, bs = ldexp(a, sh), ldexp(b, sh)
+    inv_d = inv(_qd_sum_short(((as, as), (bs, bs))))
+    Complex(ldexp(_qd_sum_short(((as, inv_d),)), sh),
+            ldexp(_qd_sum_short(((-bs, inv_d),)), sh))
+end
+
+@noinline function op_div(x::ComplexQD, y::ComplexQD)
+    a, b = reim(x)
+    c, d = reim(y)
+    ah, bh, ch, dh = _limbs(a)[1], _limbs(b)[1], _limbs(c)[1], _limbs(d)[1]
+    mx = max(abs(ah), abs(bh))
+    my = max(abs(ch), abs(dh))
+    if _qd_in_fast_window(my) && (_qd_in_fast_window(mx) || mx == 0.0)
+        inv_den = inv(_qd_sum_short(((c, c), (d, d))))
+        re = _qd_sum_short(((a, c), (b, d)))
+        im = _qd_sum_short(((b, c), (-a, d)))
+        return Complex(_qd_sum_short(((re, inv_den),)), _qd_sum_short(((im, inv_den),)))
+    end
+    (isfinite(ah) && isfinite(bh) && isfinite(ch) && isfinite(dh)) || return x / y
+    my == 0.0 && return x / y
+    mx == 0.0 && return Complex(zero(QD), zero(QD))
+    sy = -exponent(my)
+    sx = -exponent(mx)
+    as, bs = ldexp(a, sx), ldexp(b, sx)
+    cs, ds = ldexp(c, sy), ldexp(d, sy)
+    inv_den = inv(_qd_sum_short(((cs, cs), (ds, ds))))
+    re = _qd_sum_short(((as, cs), (bs, ds)))
+    im = _qd_sum_short(((bs, cs), (-as, ds)))
+    sh = sy - sx
+    Complex(ldexp(_qd_sum_short(((re, inv_den),)), sh),
+            ldexp(_qd_sum_short(((im, inv_den),)), sh))
+end

@@ -21,10 +21,17 @@ struct ResultIterator{S,A,M,F}
     run::F
     rtol::Float64
     seed::Union{Nothing,Integer}
+    projective_groups::Union{Nothing,Vector{Vector{Int}}}
 end
-ResultIterator(S, starts, mask, run, rtol) = ResultIterator(S, starts, mask, run, rtol, nothing)
+ResultIterator(S, starts, mask, run, rtol) =
+    ResultIterator(S, starts, mask, run, rtol, nothing, nothing)
+ResultIterator(S, starts, mask, run, rtol, seed) =
+    ResultIterator(S, starts, mask, run, rtol, seed, nothing)
 _with_seed(it::ResultIterator, seed) =
-    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed)
+    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed, it.projective_groups)
+_with_projective_groups(it::ResultIterator, groups::Union{Nothing,Vector{Vector{Int}}}) =
+    isnothing(groups) ? it :
+        ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups)
 
 solver(it::ResultIterator) = it.solver
 start_solutions(it::ResultIterator) = it.starts
@@ -40,7 +47,7 @@ function bitmask_filter(f, it::ResultIterator)
     for r in it
         mask[r.start] = f(r)::Bool
     end
-    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed)
+    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed, it.projective_groups)
 end
 
 function _next_path(it, i)
@@ -50,7 +57,11 @@ function _next_path(it, i)
     end
     i > n && return nothing
     R = it.run(i)
-    only(R.records).start = i
+    rec = only(R.records)
+    rec.start = i
+    if !isnothing(it.projective_groups)
+        rec.projective_groups = it.projective_groups
+    end
     R, i+1
 end
 

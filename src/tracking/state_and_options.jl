@@ -586,6 +586,26 @@ end
 
 update_weights!(T::Tracker, x) = _update_weights!(T.M, T.w, x, T.s, T.options)
 
-# abs2 of the scaled entries and one sqrt: abs (hypot) per entry is measurably slower
-weighted_norm(v, w) = sqrt(maximum(i -> abs2(v[i] / w[i]), eachindex(v); init = 0.0))
+@noinline function _weighted_norm_safe(v, w)
+    m = 0.0
+    @inbounds for i in eachindex(v)
+        a = abs(v[i]) / w[i]
+        m = max(m, a)
+    end
+    m
+end
+
+# Branchless SIMD-friendly scaled squared-norm fast path in the normal Float64 window
+# with a single post-loop range check; falls back to `_weighted_norm_safe` on overflow,
+# underflow, zero, or NaN so NaN always propagates and extreme scales stay exact.
+function weighted_norm(v, w)
+    nrm2 = 0.0
+    @inbounds for i in eachindex(v)
+        vi = v[i]
+        wi = w[i]
+        sr, si = real(vi) / wi, imag(vi) / wi
+        nrm2 = max(nrm2, muladd(sr, sr, si * si))
+    end
+    (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(v, w)
+end
 

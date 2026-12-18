@@ -12,9 +12,11 @@ export ToricHomotopy, CoefficientHomotopy, PolyhedralStartSolutionsIterator,
 @inline _hnf_add(::Type{Int128}, a::Int128, b::Int128) = Base.checked_add(a, b)
 @inline _hnf_sub(::Type{Int128}, a::Int128, b::Int128) = Base.checked_sub(a, b)
 @inline _hnf_mul(::Type{Int128}, a::Int128, b::Int128) = Base.checked_mul(a, b)
+@inline _hnf_neg(::Type{Int128}, a::Int128) = Base.checked_neg(a)
 @inline _hnf_add(::Type{BigInt}, a::BigInt, b::BigInt) = a + b
 @inline _hnf_sub(::Type{BigInt}, a::BigInt, b::BigInt) = a - b
 @inline _hnf_mul(::Type{BigInt}, a::BigInt, b::BigInt) = a * b
+@inline _hnf_neg(::Type{BigInt}, a::BigInt) = -a
 
 function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<:Integer}
     n = size(V_in, 1)
@@ -24,8 +26,10 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
         for j = (k + 1):n
             L[k, j] == 0 && continue
             if L[k, k] == 0
-                for r = 1:n
+                for r = k:n
                     L[r, k], L[r, j] = L[r, j], L[r, k]
+                end
+                for r = 1:n
                     U[r, k], U[r, j] = U[r, j], U[r, k]
                 end
                 continue
@@ -33,11 +37,13 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
             a, b = L[k, k], L[k, j]
             g, s, t = gcdx(a, b)
             u11, u21 = s, t
-            u12, u22 = -div(b, g), div(a, g)
-            for r = 1:n
+            u12, u22 = _hnf_neg(T, div(b, g)), div(a, g)
+            for r = k:n
                 lk, lj = L[r, k], L[r, j]
                 L[r, k] = _hnf_add(T, _hnf_mul(T, lk, u11), _hnf_mul(T, lj, u21))
                 L[r, j] = _hnf_add(T, _hnf_mul(T, lk, u12), _hnf_mul(T, lj, u22))
+            end
+            for r = 1:n
                 uk, uj = U[r, k], U[r, j]
                 U[r, k] = _hnf_add(T, _hnf_mul(T, uk, u11), _hnf_mul(T, uj, u21))
                 U[r, j] = _hnf_add(T, _hnf_mul(T, uk, u12), _hnf_mul(T, uj, u22))
@@ -45,17 +51,21 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
         end
         L[k, k] == 0 && throw(LinearAlgebra.SingularException(k))
         if L[k, k] < 0
+            for r = k:n
+                L[r, k] = _hnf_neg(T, L[r, k])
+            end
             for r = 1:n
-                L[r, k] = -L[r, k]
-                U[r, k] = -U[r, k]
+                U[r, k] = _hnf_neg(T, U[r, k])
             end
         end
         piv = L[k, k]
         for j = 1:(k - 1)
             q = fld(L[k, j], piv)
             q == 0 && continue
-            for r = 1:n
+            for r = k:n
                 L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
+            end
+            for r = 1:n
                 U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
             end
         end
@@ -205,11 +215,19 @@ Base.IndexStyle(::Type{ToricStartPoint}) = IndexLinear()
 struct _ToricCellSolver
     L_f64::Matrix{Float64}
     U_f64::Matrix{Float64}
+    L_dd::Matrix{Float64x2}
+    U_dd::Matrix{Float64x2}
+    inv_diagL_dd::Vector{Float64x2}
     diagL::Vector{Int}
     r0::Vector{Float64}
-    φ::Vector{Float64}
+    φ_f64::Vector{Float64}
+    φ_turns::Vector{Float64x2}
     V::Matrix{Int32}
     neg_gb_over_ga::Vector{ComplexF64}
+    L_big::Union{Nothing,Matrix{BigInt}}
+    U_big::Union{Nothing,Matrix{BigInt}}
+    fast_phase::Bool
+    max_V::Int32
     volume::Int
     cum_offset::Int
     cell_id::Int32
@@ -239,6 +257,54 @@ Base.IndexStyle(::Type{PolyhedralStartSolutionsIterator}) = IndexLinear()
     e > 0 ? _td_pow(z, Int(e)) : inv(_td_pow(z, -Int(e)))
 end
 
+@noinline function _binomial_phases_big!(y::Vector{ComplexF64}, cell::_ToricCellSolver, rem0::Int)
+    n = length(y)
+    L_big = cell.L_big::Matrix{BigInt}
+    U_big = cell.U_big::Matrix{BigInt}
+    max_bits = 64
+    for u in U_big
+        b = ndigits(abs(u); base = 2)
+        b > max_bits && (max_bits = b)
+    end
+    for l in L_big
+        b = ndigits(abs(l); base = 2)
+        b > max_bits && (max_bits = b)
+    end
+    prec = max(256, 128 + 2 * max_bits)
+    setprecision(BigFloat, prec) do
+        twopi = 2 * BigFloat(π)
+        ψ = Vector{BigFloat}(undef, n)
+        rem = rem0
+        for k = 1:n
+            dk = cell.diagL[k]
+            rem, mk = fldmod(rem, dk)
+            rk = cell.neg_gb_over_ga[k]
+            φk = atan(BigFloat(imag(rk)), BigFloat(real(rk))) / twopi
+            acc = φk + BigFloat(mk)
+            for q = 1:(k - 1)
+                lkq = L_big[k, q]
+                iszero(lkq) && continue
+                acc -= BigFloat(lkq) * ψ[q]
+            end
+            ψ[k] = dk == 1 ? acc : acc / BigFloat(L_big[k, k])
+        end
+        r0 = cell.r0
+        for j = 1:n
+            α = BigFloat(0)
+            for k = 1:n
+                ujk = U_big[j, k]
+                iszero(ujk) && continue
+                t = BigFloat(ujk) * ψ[k]
+                α += t - round(t)
+            end
+            α -= round(α)
+            s, c = sincospi(2.0 * Float64(α))
+            y[j] = r0[j] * ComplexF64(c, s)
+        end
+    end
+    y
+end
+
 function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
     @boundscheck (1 <= idx <= it.total || throw(BoundsError(it, idx)))
     idx0 = idx - 1
@@ -246,62 +312,103 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
     cell = @inbounds it.cells[c_idx]
     n = it.n
     rem = idx0 - cell.cum_offset
-    ψ = Vector{Float64}(undef, n)
+    y = Vector{ComplexF64}(undef, n)
     L = cell.L_f64
     U = cell.U_f64
-    φ = cell.φ
-    r0 = cell.r0
-    @inbounds for k = 1:n
-        dk = cell.diagL[k]
-        rem, mk = fldmod(rem, dk)
-        acc = φ[k] + (2π) * Float64(mk)
-        for q = 1:(k - 1)
-            acc -= L[k, q] * ψ[q]
-        end
-        ψ[k] = acc / L[k, k]
-    end
-    y = Vector{ComplexF64}(undef, n)
-    @inbounds for j = 1:n
-        θ = 0.0
-        for k = 1:n
-            θ += U[j, k] * ψ[k]
-        end
-        y[j] = r0[j] * cis(rem2pi(θ, RoundNearest))
-    end
-    # 1 log-space Newton polish step using the already-factored HNF (L, U):
-    # r_i = z^{V[i,:]} / (-ĉ_{i,b} / ĉ_{i,a}) ≈ 1, δ_i = -log(r_i), L Δψ = δ, Δz = U Δψ
-    V = cell.V
-    rhs = cell.neg_gb_over_ga
-    δ = Vector{ComplexF64}(undef, n)
-    max_res = 0.0
-    @inbounds for i = 1:n
-        mon = ComplexF64(1.0, 0.0)
-        for j = 1:n
-            e = V[i, j]
-            e == 0 && continue
-            mon *= _signed_pow(y[j], e)
-        end
-        ratio = mon / rhs[i]
-        di = -log(ratio)
-        δ[i] = di
-        ad = abs(di)
-        ad > max_res && (max_res = ad)
-    end
-    if isfinite(max_res) && 0.0 < max_res < 1e-2
-        Δψ = Vector{ComplexF64}(undef, n)
+    if cell.fast_phase
+        ψ = Vector{Float64}(undef, n)
+        φ = cell.φ_f64
+        r0 = cell.r0
         @inbounds for k = 1:n
-            acc = δ[k]
+            dk = cell.diagL[k]
+            rem, mk = fldmod(rem, dk)
+            acc = φ[k] + (2.0 * π) * Float64(mk)
             for q = 1:(k - 1)
-                acc -= L[k, q] * Δψ[q]
+                acc -= L[k, q] * ψ[q]
             end
-            Δψ[k] = acc / L[k, k]
+            ψ[k] = acc / L[k, k]
         end
         @inbounds for j = 1:n
-            Δz = zero(ComplexF64)
+            θ = 0.0
             for k = 1:n
-                Δz += U[j, k] * Δψ[k]
+                θ += U[j, k] * ψ[k]
             end
-            y[j] *= exp(Δz)
+            y[j] = r0[j] * cis(θ)
+        end
+    elseif cell.L_big !== nothing
+        _binomial_phases_big!(y, cell, rem)
+    else
+        # Solve L * ψ_turns = φ_turns + m and θ_turns = U * ψ_turns in Float64x2 (106-bit),
+        # reducing turns mod 1 before sincospi so large U entries never lose phase mod 2π.
+        ψ = Vector{Float64x2}(undef, n)
+        L_dd = cell.L_dd
+        U_dd = cell.U_dd
+        inv_dL = cell.inv_diagL_dd
+        φ_turns = cell.φ_turns
+        r0 = cell.r0
+        @inbounds for k = 1:n
+            dk = cell.diagL[k]
+            rem, mk = fldmod(rem, dk)
+            acc = φ_turns[k] + Float64x2(mk)
+            for q = 1:(k - 1)
+                lkq = L_dd[k, q]
+                iszero(lkq) && continue
+                acc -= lkq * ψ[q]
+            end
+            ψ[k] = dk == 1 ? acc : acc * inv_dL[k]
+        end
+        @inbounds for j = 1:n
+            α = zero(Float64x2)
+            for k = 1:n
+                ujk = U_dd[j, k]
+                iszero(ujk) && continue
+                t = ujk * ψ[k]
+                α += t - Float64x2(round(Float64(t)))
+            end
+            α -= Float64x2(round(Float64(α)))
+            s, c = sincospi(2.0 * Float64(α))
+            y[j] = r0[j] * ComplexF64(c, s)
+        end
+    end
+    # 1 log-space Newton polish step using the already-factored HNF (L, U) when exponents
+    # are small enough that Float64 monomial evaluation does not introduce more rounding
+    # noise than the DD/BigFloat phase solve already achieved.
+    V = cell.V
+    max_V = cell.max_V
+    if cell.L_big === nothing && max_V <= Int32(1024)
+        rhs = cell.neg_gb_over_ga
+        δ = Vector{ComplexF64}(undef, n)
+        max_res = 0.0
+        @inbounds for i = 1:n
+            mon = ComplexF64(1.0, 0.0)
+            for j = 1:n
+                e = V[i, j]
+                e == 0 && continue
+                mon *= _signed_pow(y[j], e)
+            end
+            ratio = mon / rhs[i]
+            di = -log(ratio)
+            δ[i] = di
+            ad = abs(di)
+            ad > max_res && (max_res = ad)
+        end
+        noise_floor = max(1e-13, 64.0 * eps() * Float64(max_V) * Float64(n))
+        if isfinite(max_res) && noise_floor < max_res < 1e-2
+            Δψ = Vector{ComplexF64}(undef, n)
+            @inbounds for k = 1:n
+                acc = δ[k]
+                for q = 1:(k - 1)
+                    acc -= L[k, q] * Δψ[q]
+                end
+                Δψ[k] = acc / L[k, k]
+            end
+            @inbounds for j = 1:n
+                Δz = zero(ComplexF64)
+                for k = 1:n
+                    Δz += U[j, k] * Δψ[k]
+                end
+                y[j] *= exp(Δz)
+            end
         end
     end
     ToricStartPoint(y, cell.cell_id)

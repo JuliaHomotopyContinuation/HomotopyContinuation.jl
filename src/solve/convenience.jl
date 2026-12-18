@@ -32,7 +32,7 @@ function solve(G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVecto
     g = _specialize_parameters(_unwrap_modelkit_system(G), start_parameters)
     f = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
     starts = _starts(starts)
-    patched, n_fixed = _projective_input_with_fixed(g, nothing, seed, projective)
+    patched, n_fixed, proj_groups = _projective_patch_info(g, nothing, seed, projective)
     if patched !== g
         g.variables == f.variables && g.variable_groups == f.variable_groups ||
             throw(ArgumentError("projective coordinates must agree"))
@@ -49,7 +49,9 @@ function solve(G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVecto
     n_orig = length(g_rows) - n_fixed
     start_rows = Expression[i <= n_orig ? phase * g_rows[i] : g_rows[i] for i in eachindex(g_rows)]
     start = System(start_rows, g.variables)
-    solve(CoefficientHomotopy(InterpretedSystem(f), InterpretedSystem(start)), starts; kwargs...)
+    _with_projective_groups(
+        solve(CoefficientHomotopy(InterpretedSystem(f), InterpretedSystem(start)), starts; kwargs...),
+        proj_groups)
 end
 
 """Track a symbolic homotopy from t = 1 to t = 0 with fixed parameters."""
@@ -99,7 +101,7 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
     end
     !isnothing(start_parameters) && !isnothing(target_parameters) && isnothing(target_subspaces) ||
         throw(ArgumentError("supply start_parameters and target_parameters together"))
-    patched = _projective_input(F, nothing, seed, projective)
+    patched, _, proj_groups = _projective_patch_info(F, nothing, seed, projective)
     if patched !== F
         starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
         F = patched
@@ -109,16 +111,19 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
     length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
     if transform_parameters === identity && target_parameters isa AbstractVector{<:Number}
         length(target_parameters) == np || throw(DimensionMismatch("invalid target_parameters"))
-        return solve(ParameterHomotopy(_unwrap_interpreted_system(F), start_parameters, target_parameters),
-            starts; kwargs...)
+        return _with_projective_groups(
+            solve(ParameterHomotopy(_unwrap_interpreted_system(F), start_parameters, target_parameters),
+                starts; kwargs...),
+            proj_groups)
     end
     _solve_many_parameters(F, starts, start_parameters, target_parameters;
-        transform_parameters, transform_result, flatten, seed, kwargs...)
+        transform_parameters, transform_result, flatten, seed, proj_groups, kwargs...)
 end
 
 function _solve_many_parameters(F, starts, p, targets;
         transform_parameters, transform_result, flatten, seed, expected = nothing,
-        iterator_only = false, bitmask = nothing, stop_early_cb = nothing, kwargs...)
+        iterator_only = false, bitmask = nothing, stop_early_cb = nothing,
+        proj_groups = nothing, kwargs...)
     # Iterators can be consumed in any order. Never share a mutable target.
     S = iterator_only ? nothing : Solver(F; start_parameters = p, seed, kwargs...)
     _target_results(targets, transform_result, flatten) do target
@@ -126,10 +131,14 @@ function _solve_many_parameters(F, starts, p, targets;
         length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
         if iterator_only
             T = Solver(F; start_parameters = p, target_parameters = q, seed, kwargs...)
-            return solve(T, starts; iterator_only, bitmask, expected, progress = false)
+            return _with_projective_groups(
+                solve(T, starts; iterator_only, bitmask, expected, progress = false),
+                proj_groups)
         end
-        solve(S, starts; start_parameters = p, target_parameters = q, expected,
-            stop_early_cb, progress = false)
+        _with_projective_groups(
+            solve(S, starts; start_parameters = p, target_parameters = q, expected,
+                stop_early_cb, progress = false),
+            proj_groups)
     end
 end
 
@@ -155,6 +164,20 @@ solution(r::Union{NewtonResult,PathRecord,PathResult}) = r.x
 Refine a point with Newton or least squares steps. Require both a small
 coordinate correction and a small residual. This is a numerical test.
 """
+function _newton_nonzero_probe(G::InterpretedSystem, y::Vector{ComplexF64}, p)
+    n = length(y)
+    m = size(G, 1)
+    nx = maximum(abs, y; init = 0.0)
+    h = 0.05 * max(1.0, nx) / sqrt(Float64(max(1, n)))
+    yp = Vector{ComplexF64}(undef, n)
+    @inbounds for j = 1:n
+        yp[j] = y[j] + h * cis(1.37 * j + 0.41)
+    end
+    up = Vector{ComplexF64}(undef, m)
+    ModelKit.evaluate!(up, G, yp, p)
+    any(z -> isfinite(z) && !iszero(z), up)
+end
+
 function newton(F::_StartSystemInput, x::AbstractVector, p = nothing;
         max_iters::Integer = 10, tol::Real = 1e-12)
     G = _unwrap_interpreted_system(F)
@@ -170,6 +193,12 @@ function newton(F::_StartSystemInput, x::AbstractVector, p = nothing;
         dd_residual!(c, y, p)
         residual = LinearAlgebra.norm(c.u, Inf)
         isfinite(residual) || return NewtonResult(:nonfinite, y, k, Inf)
+        if iszero(residual)
+            if ok || _newton_nonzero_probe(G, y, p)
+                return NewtonResult(:success, y, k, 0.0)
+            end
+            return NewtonResult(:singular, y, k, 0.0)
+        end
         ok || return NewtonResult(:singular, y, k, residual)
         LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
         all(isfinite, c.Δ) || return NewtonResult(:nonfinite, y, k, residual)

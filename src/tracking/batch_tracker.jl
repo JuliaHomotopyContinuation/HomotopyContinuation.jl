@@ -265,7 +265,7 @@ Base.@nospecializeinfer function _enqueue_or_retire!(W::BatchWorkspace, @nospeci
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :handoff_start_clock)
         return
     end
-    if Δs < max(opts.min_step, 4.0 * eps() * st.r)
+    if !(Δs >= max(opts.min_step, 4.0 * eps() * st.r))
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :step_size_too_small)
         return
     end
@@ -744,21 +744,25 @@ Base.@nospecializeinfer function _fire_newton!(W::BatchWorkspace, @nospecialize(
             dz = ComplexF64(dr, di)
             Δx[i] = dz
             x̂[i] -= dz
-            invw = 1.0 / wt[i]
-            q = muladd(dr, dr, di * di) * (invw * invw)
-            q > nrm2 && (nrm2 = q)
+            wti = wt[i]
+            sr, si = dr / wti, di / wti
+            nrm2 = max(nrm2, muladd(sr, sr, si * si))
         end
         if !fin
             _handle_rejected!(W, T_sc, sink, cfg, sid, slot.last_nrm, slot.last_Θ)
             continue
         end
-        nrm = sqrt(nrm2)
+        nrm = (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(Δx, wt)
+        if !isfinite(nrm)
+            _handle_rejected!(W, T_sc, sink, cfg, sid, nrm, NaN)
+            continue
+        end
         Θ = NaN
         conv = nrm ≤ ntol
         rejected = false
         if !conv && k > 1
             Θ = nrm / slot.prev_nrm
-            if Θ ≥ max_c
+            if !(Θ < max_c)
                 rejected = true
             elseif Θ / (1.0 - Θ) * nrm ≤ ntol
                 conv = true

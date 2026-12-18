@@ -101,6 +101,68 @@ end
     a, b = reim(z)
     Complex(_dd_dot(a, a, -b, b), _dd_twice(_dd_finish(_dd_start(a, b))))
 end
+
+@inline _dd_in_fast_window(m::Float64) = 0x1p-450 <= m <= 0x1p450
+
+@noinline function _dd_inv_scaled(z::ComplexDF64)
+    a, b = reim(z)
+    ah, bh = _limbs(a)[1], _limbs(b)[1]
+    (isfinite(ah) && isfinite(bh)) || return inv(z)
+    m = max(abs(ah), abs(bh))
+    m == 0.0 && return Complex(DF64(Inf), DF64(NaN))
+    sh = -exponent(m)
+    as, bs = ldexp(a, sh), ldexp(b, sh)
+    inv_d = inv(_dd_dot(as, as, bs, bs))
+    Complex(ldexp(_dd_finish(_dd_start(as, inv_d)), sh),
+            ldexp(_dd_finish(_dd_start(-bs, inv_d)), sh))
+end
+
+@inline function op_inv(z::ComplexDF64)
+    a, b = reim(z)
+    m = max(abs(_limbs(a)[1]), abs(_limbs(b)[1]))
+    if _dd_in_fast_window(m)
+        inv_d = inv(_dd_dot(a, a, b, b))
+        return Complex(_dd_finish(_dd_start(a, inv_d)), _dd_finish(_dd_start(-b, inv_d)))
+    end
+    _dd_inv_scaled(z)
+end
+
+@noinline function _dd_div_scaled(x::ComplexDF64, y::ComplexDF64)
+    a, b = reim(x)
+    c, d = reim(y)
+    ah, bh, ch, dh = _limbs(a)[1], _limbs(b)[1], _limbs(c)[1], _limbs(d)[1]
+    (isfinite(ah) && isfinite(bh) && isfinite(ch) && isfinite(dh)) || return x / y
+    my = max(abs(ch), abs(dh))
+    my == 0.0 && return x / y
+    sy = -exponent(my)
+    cs, ds = ldexp(c, sy), ldexp(d, sy)
+    inv_den = inv(_dd_dot(cs, cs, ds, ds))
+    mx = max(abs(ah), abs(bh))
+    if mx == 0.0
+        return Complex(zero(DF64), zero(DF64))
+    end
+    sx = -exponent(mx)
+    as, bs = ldexp(a, sx), ldexp(b, sx)
+    re = _dd_dot(as, cs, bs, ds)
+    im = _dd_dot(bs, cs, -as, ds)
+    sh = sy - sx
+    Complex(ldexp(_dd_finish(_dd_start(re, inv_den)), sh),
+            ldexp(_dd_finish(_dd_start(im, inv_den)), sh))
+end
+
+@inline function op_div(x::ComplexDF64, y::ComplexDF64)
+    a, b = reim(x)
+    c, d = reim(y)
+    mx = max(abs(_limbs(a)[1]), abs(_limbs(b)[1]))
+    my = max(abs(_limbs(c)[1]), abs(_limbs(d)[1]))
+    if _dd_in_fast_window(my) && (_dd_in_fast_window(mx) || mx == 0.0)
+        inv_den = inv(_dd_dot(c, c, d, d))
+        re = _dd_dot(a, c, b, d)
+        im = _dd_dot(b, c, -a, d)
+        return Complex(_dd_finish(_dd_start(re, inv_den)), _dd_finish(_dd_start(im, inv_den)))
+    end
+    _dd_div_scaled(x, y)
+end
 # Limb-level kernels for the split double-double LU (`SplitDDLU`), which stores the limbs
 # of the real and imaginary parts in separate Float64 matrices.
 @inline dd_complex(rh, rl, ih, il) = Complex(DF64((rh, rl)), DF64((ih, il)))

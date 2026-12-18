@@ -29,8 +29,70 @@ function _real_point(x, atol, rtol)
     bound = iszero(rtol) ? atol : max(atol, rtol * sum(abs, x))
     all(z -> abs(imag(z)) <= bound, x)
 end
+
+# Normalize each projective block by its max-magnitude coordinate so real projective
+# solutions on complex charts are recognized and de-phased accurately.
+function _real_projective_point(x, atol, rtol, groups::Vector{Vector{Int}})
+    atol >= 0 && rtol >= 0 || throw(ArgumentError("tolerances must be nonnegative"))
+    all(isfinite, x) || return false
+    in_group = falses(length(x))
+    for g in groups
+        piv = 0
+        m = 0.0
+        for j in g
+            in_group[j] = true
+            aj = abs(x[j])
+            if aj > m
+                m = aj
+                piv = j
+            end
+        end
+        m == 0.0 && continue
+        xp = x[piv]
+        sum_abs = iszero(rtol) ? 0.0 : sum(j -> abs(x[j]) / m, g)
+        bound = iszero(rtol) ? atol : max(atol, rtol * sum_abs)
+        for j in g
+            abs(imag(x[j] / xp)) <= bound || return false
+        end
+    end
+    if !all(in_group)
+        aff_sum = iszero(rtol) ? 0.0 : sum(j -> in_group[j] ? 0.0 : abs(x[j]), eachindex(x))
+        bound = iszero(rtol) ? atol : max(atol, rtol * aff_sum)
+        for j in eachindex(x)
+            in_group[j] && continue
+            abs(imag(x[j])) <= bound || return false
+        end
+    end
+    true
+end
+
+function _real_representative(r::PathRecord)
+    groups = r.projective_groups
+    isnothing(groups) && return real.(r.x)
+    x = r.x
+    y = Float64[real(z) for z in x]
+    for g in groups
+        piv = 0
+        m = 0.0
+        for j in g
+            aj = abs(x[j])
+            if aj > m
+                m = aj
+                piv = j
+            end
+        end
+        m == 0.0 && continue
+        xp = x[piv]
+        for j in g
+            y[j] = real(x[j] / xp)
+        end
+    end
+    y
+end
+
 is_real(r::PathRecord; atol = 1e-6, rtol = 0.0, tol = atol) =
-    is_finite(r) && _real_point(r.x, tol, rtol)
+    is_finite(r) && (isnothing(r.projective_groups) ?
+        _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups))
 is_real(r::PathRecord, atol::Real, rtol::Real = 0.0) = is_real(r; atol, rtol)
 
 # Clusters contain positions in the result. A singular cluster represents one
@@ -97,7 +159,7 @@ nexcess_solutions(it::ResultIterator) = count(is_excess_solution, it)
 """Select numerically real solutions. Use certificates for a proof of reality."""
 function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0,
         only_singular = false, only_nonsingular = !only_singular, kwargs...)
-    results(r -> real.(r.x), R; only_real = true, real_atol = tol, real_rtol = rtol,
+    results(_real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
         only_singular, only_nonsingular, kwargs...)
 end
 function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)

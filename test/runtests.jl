@@ -33,6 +33,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "mixed_subdivisions_test.jl",
         "point_search_test.jl",
         "interrupt_test.jl",
+        "p0_fixes_test.jl",
     ],
     "monodromy" => [
         "monodromy_buffers_test.jl",

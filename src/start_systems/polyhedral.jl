@@ -79,8 +79,12 @@ end
     mv = MixedSubdivisions.mixed_volume(supp; show_progress = false, threads = use_threads)
     mv == 0 && return nothing, :zero_mv
     # Retry with MixedSubdivisions' built-in uniform lifting sampler
-    res2 = MixedSubdivisions.fine_mixed_cells(supp;
-        show_progress = false, threads = use_threads, rng, balance)
+    res2 = try
+        MixedSubdivisions.fine_mixed_cells(supp;
+            show_progress = false, threads = use_threads, rng, balance)
+    catch err
+        err isa Union{OverflowError, InexactError, LinearAlgebra.SingularException} ? nothing : rethrow()
+    end
     if res2 !== nothing
         isempty(res2[1]) && return nothing, :zero_mv
         return res2, :ok
@@ -95,8 +99,12 @@ function _compute_fine_mixed_cells(
     balance::Bool = false,
 )
     use_threads = workers > 1 && Threads.nthreads(:default) > 1
-    res = MixedSubdivisions.fine_mixed_cells(supp, _fine_lifting;
-        show_progress = false, threads = use_threads, rng, balance)
+    res = try
+        MixedSubdivisions.fine_mixed_cells(supp, _fine_lifting;
+            show_progress = false, threads = use_threads, rng, balance)
+    catch err
+        err isa Union{OverflowError, InexactError, LinearAlgebra.SingularException} ? nothing : rethrow()
+    end
     if res !== nothing
         isempty(res[1]) && return nothing, :zero_mv
         return res, :ok
@@ -115,7 +123,7 @@ end
         MixedSubdivisions.fine_refinement(supp, w_arch, _refinement_lifting;
             max_tries = 10, threads = use_threads, rng, balance)
     catch err
-        err isa Union{OverflowError, LinearAlgebra.SingularException} ? nothing : rethrow()
+        err isa Union{OverflowError, InexactError, LinearAlgebra.SingularException} ? nothing : rethrow()
     end
 end
 
@@ -322,7 +330,17 @@ function _build_polyhedral_components(
         L, U = column_hnf(V_buf)
         L_f64 = Float64.(L)
         U_f64 = Float64.(U)
+        max_LU = max(maximum(abs, U; init = zero(eltype(U))),
+                     maximum(abs, L; init = zero(eltype(L))))
+        max_V = maximum(abs, V_buf; init = Int32(0))
+        fast_phase = max_LU <= 64
+        need_big = max_LU > 10^14
+        L_big = need_big ? Matrix{BigInt}(L) : nothing
+        U_big = need_big ? Matrix{BigInt}(U) : nothing
+        L_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(L)
+        U_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(U)
         diagL = Int[Int(L[k, k]) for k = 1:n]
+        inv_diagL_dd = (fast_phase || need_big) ? Float64x2[] : Float64x2[inv(Float64x2(d)) for d in diagL]
         vol128 = Int128(1)
         for d in diagL
             vol128 = Base.checked_mul(vol128, Int128(d))
@@ -336,14 +354,38 @@ function _build_polyhedral_components(
         mv128 = new_mv
 
         # Per-cell exact power-of-2 tropical center gauge: V * η_log2 = Δlg
-        @inbounds for k = 1:n
-            acc = Δlg[k]
-            for q = 1:(k - 1)
-                acc -= L_f64[k, q] * w_tmp[q]
+        η_log2 = Vector{Float64}(undef, n)
+        if !fast_phase && !need_big
+            w_dd = Vector{Float64x2}(undef, n)
+            @inbounds for k = 1:n
+                acc = Float64x2(Δlg[k])
+                for q = 1:(k - 1)
+                    lkq = L_dd[k, q]
+                    iszero(lkq) && continue
+                    acc -= lkq * w_dd[q]
+                end
+                w_dd[k] = diagL[k] == 1 ? acc : acc * inv_diagL_dd[k]
             end
-            w_tmp[k] = acc / L_f64[k, k]
+            @inbounds for j = 1:n
+                acc = zero(Float64x2)
+                for k = 1:n
+                    ujk = U_dd[j, k]
+                    iszero(ujk) && continue
+                    acc += ujk * w_dd[k]
+                end
+                η_log2[j] = Float64(acc)
+            end
+        else
+            @inbounds for k = 1:n
+                acc = Δlg[k]
+                for q = 1:(k - 1)
+                    acc -= L_f64[k, q] * w_tmp[q]
+                end
+                w_tmp[k] = acc / L_f64[k, k]
+            end
+            mul_eta = U_f64 * w_tmp
+            copyto!(η_log2, mul_eta)
         end
-        η_log2 = U_f64 * w_tmp
         max_η = maximum(abs, η_log2; init = 0.0)
         sf = max_η > 450.0 ? (450.0 / max_η) : 1.0
         @inbounds for j = 1:n
@@ -388,7 +430,9 @@ function _build_polyhedral_components(
         @inbounds for j = 1:n
             r0[j] = exp2(clamp(η_log2[j] - Float64(e_cell[j]), -900.0, 900.0))
         end
-        φ = Vector{Float64}(undef, n)
+        φ_f64 = fast_phase ? Vector{Float64}(undef, n) : Float64[]
+        φ_turns = (fast_phase || need_big) ? Float64x2[] : Vector{Float64x2}(undef, n)
+        inv_2pi_dd = inv(2 * ModelKit._XCONSTS_DD.pi)
         neg_gb_over_ga = Vector{ComplexF64}(undef, n)
         @inbounds for i = 1:n
             t0 = Int(tbl.eq_ptr[i]) - 1
@@ -405,10 +449,15 @@ function _build_polyhedral_components(
                     exp2(clamp(Δlg[i] - Float64(ve_i), -900.0, 900.0))
             end
             neg_gb_over_ga[i] = ratio
-            φ[i] = angle(ratio)
+            if fast_phase
+                φ_f64[i] = angle(ratio)
+            elseif !need_big
+                φ_turns[i] = ModelKit.xatan(Float64x2(imag(ratio)), Float64x2(real(ratio))) * inv_2pi_dd
+            end
         end
-        cell_solvers[cid] = _ToricCellSolver(L_f64, U_f64, diagL, r0, φ,
-            copy(V_buf), neg_gb_over_ga, vol, off, Int32(cid))
+        cell_solvers[cid] = _ToricCellSolver(L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
+            r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,
+            vol, off, Int32(cid))
 
         mh, m_max = exact_cell_exponents(supp, lifting, cell, L, U, tbl.eq_ptr)
         @inbounds for t = 1:tbl.M_tot

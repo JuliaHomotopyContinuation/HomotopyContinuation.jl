@@ -138,5 +138,6 @@ end
 _slice_system(F::AbstractVector) = System(F)
 _slice_system(f::Symbolic) = System([f])
 _slice_system(F) = _unwrap_modelkit_system(F)
+is_real(S::Slice) = is_real(_slice_system(S.system)) && isreal(S.subspace.A) && isreal(S.subspace.b)
 certify(S::Slice, points; kwargs...) =
     certify(_sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)

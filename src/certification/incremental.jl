@@ -59,19 +59,29 @@ function add_solution!(d::DistinctCertifiedSolutions, x::AbstractVector, index::
         d.failed += 1
         return (false, :not_certified, 0, nothing)
     end
-    _insert_certificate!(d, c)
+    _insert_certificate!(d, c; level, max_precision, cache = cc)
 end
 
-function _insert_certificate!(d, c)
+function _insert_certificate!(d, c; level::Symbol = :full,
+        max_precision::Int = CERTIFY_MAX_PRECISION,
+        cache::Union{Nothing,CertifyCache} = d.cache)
     uncertain = false
     mid = ComplexF64[b.m for b in c.enclosure]
     _ensure_scale!(d.index, mid)
     r_proj = _box_proj_radius(d.index, c.enclosure)
     wide = !(r_proj < 0.5 / _HASH_INV_CELL)
     _gather_candidates!(d.candidates, d.index, mid, wide)
+    real_sys = nothing
     for id in d.candidates
         other = d.roots[id]
         relation = _certificate_relation(c, other)
+        if relation === :undecided && level === :full
+            cc = isnothing(cache) ? (d.cache = certify_cache(d.system)) : cache
+            real_sys === nothing && (real_sys = is_real_cert_system(d.system, d.parameters))
+            relation, c_ref, _ = _resolve_undecided_pair!(
+                cc, c, other, d.parameters, real_sys::Bool, max_precision)
+            c = c_ref
+        end
         if relation === :same
             d.duplicates += 1
             return (false, :duplicate, other.index, nothing)

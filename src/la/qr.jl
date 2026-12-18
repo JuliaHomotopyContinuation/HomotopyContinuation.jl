@@ -88,7 +88,7 @@ function _unpack_and_equilibrate_qr!(F::SplitQR, A::AbstractMatrix{<:Complex})
         rm = 0.0
         for j = 1:n
             v = max(abs(R[i, j]), abs(I[i, j]))
-            v > rm && (rm = v)
+            rm = max(rm, v)
         end
         if isfinite(rm) && rm > 0.0
             sh = clamp(-exponent(rm), -950, 950)
@@ -237,7 +237,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SplitQR, b::Abstra
         ores = 0.0
         for i = (n + 1):m
             v = hypot(br[i], bi[i])
-            v > ores && (ores = v)
+            ores = max(ores, v)
         end
         F.orth_res[] = ores
         for j = n:-1:1

@@ -118,7 +118,8 @@ function _saturation_decision!(G, opts, stats, orbits, points)
     exhausted = stats.stagnant_cycles >= opts.max_loops_no_progress
     enough = points >= opts.min_solutions
     if isnothing(G.validation)
-        return (exhausted && enough ? :heuristic_stop : :continue), false
+        exhausted && return (enough ? :heuristic_stop : :inconclusive), false
+        return :continue, false
     end
     decision, hold = _validation_decision!(G.validation, G, stats, orbits)
     decision === :stop && enough && return :heuristic_stop, false
