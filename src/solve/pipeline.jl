@@ -535,7 +535,8 @@ function _solve_subspace(
     _ambient_result(R_in, H, target_subspace, certify, profile)
 end
 
-function _ambient_result(R_in, H, target_subspace, certify, profile)
+function _ambient_result(R_in, H, target_subspace, certify, profile;
+        F_ext_target = nothing, cert_cache = nothing)
     # Map endpoints, attempt endpoints, and singular clusters back to ambient ℂⁿ
     records_amb, clusters_amb = _map_records_and_clusters(R_in,
         r -> begin
@@ -560,9 +561,11 @@ function _ambient_result(R_in, H, target_subspace, certify, profile)
         if isempty(ok_pts)
             CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
         else
-            F_ext_target = _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed)
+            F_ext = F_ext_target === nothing ?
+                _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
+                F_ext_target
             p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-            HomotopyContinuation.certify(F_ext_target, ok_pts, p_ext; level = cert_eff)
+            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache)
         end
     end
     with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)
@@ -578,8 +581,10 @@ Base.@nospecializeinfer function _solve_core(@nospecialize(H::AbstractSolverHomo
         @nospecialize(expected::Union{Nothing,Int}),
         rtol::Float64, workers::Int,
         @nospecialize(pool = nothing), @nospecialize(batches = nothing))
-    _solve_core_impl(solver_homotopy(H), starts, targets, profile, options, retrack,
-        verify, certify, endgame, deflation, detours, expected, rtol, workers, pool, batches)
+    with_single_blas_thread() do
+        _solve_core_impl(solver_homotopy(H), starts, targets, profile, options, retrack,
+            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool, batches)
+    end
 end
 
 Base.@nospecializeinfer @noinline function _make_worker_homotopies(@nospecialize(H::AbstractSolverHomotopy), n::Int)
@@ -669,7 +674,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
             pre_certs = certs, reuse_square_only = true, progress = true)
         if F_t isa SquaredSystem && size(F_t.original, 1) > size(F_t.original, 2)
             conflicts, unsure, cert, sclusters = Base.inferencebarrier(_filter_excess_solutions!)(
-                records, conflicts, unsure, cert, sclusters, F_t.original, q_t)::Tuple{Vector{Vector{Int}},Vector{Int},Union{Nothing,CertificationResult},Vector{SingularCluster}}
+                records, conflicts, unsure, cert, sclusters, F_t.original, q_t, workers)::Tuple{Vector{Vector{Int}},Vector{Int},Union{Nothing,CertificationResult},Vector{SingularCluster}}
         end
         SolveResult(records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
             sclusters, :none, targets)
@@ -681,6 +686,32 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
 end
 
 # Post-filter excess solutions of a `SquaredSystem` inside `_solve_core`.
+@inline function _check_one_excess_record(
+    cache::CertifyCache,
+    F_orig::ModelKit.InterpretedSystem,
+    r::PathRecord,
+    c_i::Union{Nothing,Certificate},
+    @nospecialize(q),
+    need_cert::Bool,
+)
+    if is_success(r)
+        st = _excess_solution_check(cache, F_orig, r.x, q; cert = c_i, prove = false)
+        st === :excess && return (:excess, nothing)
+        if need_cert
+            # A certificate for the square combination cannot certify F_orig.
+            x = isnothing(r.x_ext) ? r.x : r.x_ext
+            original = certify_endpoint!(cache, x, q, r.start)
+            return is_certified(original) ? (:keep, original) : (:unverified, nothing)
+        end
+        return (:keep, nothing)
+    else
+        tol_s = (r.endgame !== nothing && isfinite(r.endgame.accuracy)) ?
+            max(1e-4, 100.0 * r.endgame.accuracy) : 1e-4
+        st = _excess_solution_check(cache, F_orig, r.x, q; tol = tol_s, prove = false)
+        return (st === :excess ? :excess : :keep, nothing)
+    end
+end
+
 Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
     records::Vector{PathRecord},
     conflicts::Vector{Vector{Int}},
@@ -689,6 +720,7 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
     sclusters::Vector{SingularCluster},
     F_orig::ModelKit.InterpretedSystem,
     @nospecialize(q),
+    workers::Int = 1,
 )
     size(F_orig, 1) > size(F_orig, 2) || return (conflicts, unsure, cert, sclusters)
     ok_before = Int[r.start for r in records if is_success(r)]
@@ -698,39 +730,61 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
             k ≤ length(cert.certificates) && (cert_map[idx] = cert.certificates[k])
         end
     end
+    cand_idx = Int[i for i in eachindex(records) if is_success(records[i]) || records[i].kind === :singular]
     removed = Set{Int}()
     unverified = Int[]
-    cache = certify_cache(F_orig)
-    for r in records
-        if is_success(r)
-            c_i = get(cert_map, r.start, nothing)
-            st = _excess_solution_check(cache, F_orig, r.x, q; cert = c_i, prove = false)
-            if st === :excess
+    need_cert = cert !== nothing
+    nw = max(1, min(workers, Threads.nthreads(:default), length(cand_idx)))
+    min_par = need_cert ? 128 : 1024
+    if nw > 1 && length(cand_idx) >= min_par
+        ccs = _make_certify_caches([k == 1 ? F_orig : worker_system(F_orig) for k = 1:nw], nw)
+        verdicts = Vector{Symbol}(undef, length(cand_idx))
+        new_certs = Vector{Union{Nothing,Certificate}}(nothing, length(cand_idx))
+        orig_certs = Union{Nothing,Certificate}[
+            is_success(records[i]) ? get(cert_map, records[i].start, nothing) : nothing
+            for i in cand_idx
+        ]
+        each_path(ccs, length(cand_idx)) do ccw, j
+            r = records[cand_idx[j]]
+            v, nc = _check_one_excess_record(ccw, ccw.F, r, orig_certs[j], q, need_cert)
+            verdicts[j] = v
+            new_certs[j] = nc
+        end
+        for j in eachindex(cand_idx)
+            r = records[cand_idx[j]]
+            v = verdicts[j]
+            if v === :excess
                 r.status = :excess_solution
                 r.kind = :excess_solution
                 r.cluster = 0
                 push!(removed, r.start)
-            elseif cert !== nothing
-                # A certificate for the square combination cannot certify F_orig.
-                x = isnothing(r.x_ext) ? r.x : r.x_ext
-                original = certify_endpoint!(cache, x, q, r.start)
-                if is_certified(original)
-                    cert_map[r.start] = original
-                else
-                    r.status = r.kind = :unverified
-                    r.cluster = 0
-                    push!(unverified, r.start)
-                    push!(removed, r.start)
-                end
+            elseif v === :unverified
+                r.status = r.kind = :unverified
+                r.cluster = 0
+                push!(unverified, r.start)
+                push!(removed, r.start)
+            elseif new_certs[j] !== nothing
+                cert_map[r.start] = new_certs[j]::Certificate
             end
-        elseif r.kind === :singular
-            tol_s = (r.endgame !== nothing && isfinite(r.endgame.accuracy)) ?
-                max(1e-4, 100.0 * r.endgame.accuracy) : 1e-4
-            if _excess_solution_check(cache, F_orig, r.x, q; tol = tol_s, prove = false) === :excess
+        end
+    else
+        cache = certify_cache(F_orig)
+        for i in cand_idx
+            r = records[i]
+            c_i = is_success(r) ? get(cert_map, r.start, nothing) : nothing
+            v, nc = _check_one_excess_record(cache, F_orig, r, c_i, q, need_cert)
+            if v === :excess
                 r.status = :excess_solution
                 r.kind = :excess_solution
                 r.cluster = 0
                 push!(removed, r.start)
+            elseif v === :unverified
+                r.status = r.kind = :unverified
+                r.cluster = 0
+                push!(unverified, r.start)
+                push!(removed, r.start)
+            elseif nc !== nothing
+                cert_map[r.start] = nc
             end
         end
     end

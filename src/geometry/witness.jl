@@ -149,6 +149,82 @@ function _sliced_system(F, L)
         variable_groups = F.variable_groups)
 end
 
+# Precompiled residual + row-scale checker for batch `_on_system` checks (avoids
+# recompiling `InterpretedSystem(F)` and `exponents_coefficients` per point).
+struct _OnSystemChecker
+    sys::System
+    interp::InterpretedSystem
+    exps::Union{Nothing,Vector{Matrix{Int32}}}
+    abs_cfs::Union{Nothing,Vector{Vector{Float64}}}
+    u_buf::Vector{ComplexF64}
+    ax_buf::Vector{Float64}
+end
+
+function _OnSystemChecker(F::System)
+    m, n = size(F)
+    interp = InterpretedSystem(F)
+    exps = nothing
+    abs_cfs = nothing
+    if ModelKit.is_polynomial(F)
+        vars = variables(F)
+        es = Vector{Matrix{Int32}}(undef, m)
+        cs = Vector{Vector{Float64}}(undef, m)
+        ok = true
+        for (idx, f) in enumerate(expressions(F))
+            try
+                E, C = exponents_coefficients(f, vars)
+                es[idx] = Int32.(E)
+                cs[idx] = Float64[abs(ComplexF64(c)) for c in C]
+            catch
+                ok = false
+                break
+            end
+        end
+        if ok
+            exps = es
+            abs_cfs = cs
+        end
+    end
+    _OnSystemChecker(F, interp, exps, abs_cfs, Vector{ComplexF64}(undef, m), Vector{Float64}(undef, n))
+end
+
+function _worker_on_system_checker(chk::_OnSystemChecker)
+    _OnSystemChecker(chk.sys, worker_system(chk.interp), chk.exps, chk.abs_cfs,
+        similar(chk.u_buf), similar(chk.ax_buf))
+end
+
+function _on_system(chk::_OnSystemChecker, x; tol = 1e-8)
+    all(isfinite, x) || return false
+    exps = chk.exps
+    abs_cfs = chk.abs_cfs
+    (exps === nothing || abs_cfs === nothing) && return _on_system(chk.sys, x; tol)
+    u = chk.u_buf
+    ModelKit.evaluate!(u, chk.interp, x, nothing)
+    ax = chk.ax_buf
+    @inbounds for i in eachindex(ax)
+        a = abs(x[i])
+        ax[i] = a > 1.0 ? a : 1.0
+    end
+    @inbounds for row in eachindex(u)
+        v = u[row]
+        iszero(v) && continue
+        E = exps[row]
+        C = abs_cfs[row]
+        scale = 0.0
+        for j in eachindex(C)
+            mon = C[j]
+            for i in eachindex(ax)
+                e = E[i, j]
+                e == 0 && continue
+                mon *= ax[i]^e
+            end
+            scale += mon
+        end
+        isfinite(scale) && abs(v) <= tol * scale || return false
+    end
+    true
+end
+
 # Use a scale for each row so that a small coefficient alone cannot pass a test.
 function _on_system(F, x; tol = 1e-8)
     all(isfinite, x) || return false
@@ -291,12 +367,173 @@ Base.@nospecializeinfer function _direct_slice(sys::System, support::System, L::
         certify_overdetermined, fixed_rows)
 end
 
+# Direct 1D IDFT + companion-matrix eigensolve + Aberth–Ehrlich polish fast path for
+# slicing a single degree-d polynomial hypersurface by a 1D line `x(s) = u0 + s * v`.
+# Rigorously certifies all `d` roots on `[f(x); L.A x - L.b]`; falls back to homotopy
+# tracking on any degree drop, singularity, multiplicity, or certification failure.
+function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSubspace,
+        start_system::Symbol, workers::Int, max_paths::Int)
+    (length(support) == 1 && dim(L) == 1) || return nothing
+    (ModelKit.is_polynomial(sys) && ModelKit.is_polynomial(support)) || return nothing
+    vars = variables(support)
+    deg = degree(first(expressions(support)), vars)
+    (1 <= deg <= 256 && deg <= max_paths) || return nothing
+
+    n = length(vars)
+    M = deg + 1
+    u0 = ComplexF64.(L.u0)
+    v = ComplexF64[ComplexF64(L.Y[i, 1]) for i = 1:n]
+    f_int = InterpretedSystem(support)
+    x_buf = Vector{ComplexF64}(undef, n)
+    y_buf = Vector{ComplexF64}(undef, 1)
+
+    # Evaluate p(s) = f(u0 + s * v) at M roots of unity s_j = exp(2πi j / M).
+    vals = Vector{ComplexF64}(undef, M)
+    ω = Vector{ComplexF64}(undef, M)
+    invM = 1.0 / M
+    @inbounds for j = 0:(M - 1)
+        θ = 2.0 * j * invM
+        sj, cj = sincospi(θ)
+        s = ComplexF64(cj, sj)
+        ω[j + 1] = ComplexF64(cj, -sj)
+        for i = 1:n
+            x_buf[i] = u0[i] + s * v[i]
+        end
+        ModelKit.evaluate!(y_buf, f_int, x_buf, nothing)
+        yv = y_buf[1]
+        isfinite(yv) || return nothing
+        vals[j + 1] = yv
+    end
+
+    # Exact IDFT coefficient recovery: c[k+1] = (1/M) ∑_{j=0}^{M-1} vals[j+1] * ω[(j*k) % M + 1].
+    c = Vector{ComplexF64}(undef, M)
+    max_c = 0.0
+    @inbounds for k = 0:deg
+        acc = zero(ComplexF64)
+        idx = 0
+        for j = 0:(M - 1)
+            acc += vals[j + 1] * ω[idx + 1]
+            idx += k
+            idx >= M && (idx -= M)
+        end
+        ck = acc * invM
+        isfinite(ck) || return nothing
+        c[k + 1] = ck
+        ac = abs(ck)
+        ac > max_c && (max_c = ac)
+    end
+    c_lead = c[M]
+    (max_c > 0.0 && abs(c_lead) > 1e-12 * max_c) || return nothing
+
+    # Verify reconstructed univariate polynomial at 1 independent off-circle probe.
+    s_chk = ComplexF64(0.37, 0.71)
+    @inbounds for i = 1:n
+        x_buf[i] = u0[i] + s_chk * v[i]
+    end
+    ModelKit.evaluate!(y_buf, f_int, x_buf, nothing)
+    p_chk = c[M]
+    @inbounds for k = deg:-1:1
+        p_chk = p_chk * s_chk + c[k]
+    end
+    (isfinite(y_buf[1]) && abs(p_chk - y_buf[1]) <= 1e-8 * max(1.0, abs(y_buf[1]))) || return nothing
+
+    # Solve monic polynomial via geometrically scaled companion eigensolve + Aberth–Ehrlich polish.
+    roots = if deg == 1
+        ComplexF64[-c[1] / c[2]]
+    else
+        a0 = abs(c[1]) / abs(c_lead)
+        ρ = a0 > 0.0 ? clamp(a0^(1.0 / deg), 1e-6, 1e6) : 1.0
+        C_mat = zeros(ComplexF64, deg, deg)
+        @inbounds for i = 1:(deg - 1)
+            C_mat[i + 1, i] = one(ComplexF64)
+        end
+        inv_lead_ρd = inv(c_lead * ρ^deg)
+        ρk = 1.0
+        @inbounds for k = 1:deg
+            C_mat[k, deg] = -(c[k] * ρk) * inv_lead_ρd
+            ρk *= ρ
+        end
+        λ = try
+            LinearAlgebra.eigvals!(C_mat)
+        catch
+            return nothing
+        end
+        rs = ComplexF64[ρ * z for z in λ]
+        # Up to 8 Aberth–Ehrlich sweeps for machine-precision separation on simple roots.
+        for _ = 1:8
+            max_rel = 0.0
+            @inbounds for i = 1:deg
+                zi = rs[i]
+                pv = c[M]
+                dp = zero(ComplexF64)
+                for k = deg:-1:1
+                    dp = dp * zi + pv
+                    pv = pv * zi + c[k]
+                end
+                abs(pv) == 0.0 && continue
+                abs(dp) > 0.0 || return nothing
+                newton = pv / dp
+                s_rep = zero(ComplexF64)
+                for j = 1:deg
+                    j == i && continue
+                    diff = zi - rs[j]
+                    abs(diff) > 0.0 || return nothing
+                    s_rep += inv(diff)
+                end
+                denom = one(ComplexF64) - newton * s_rep
+                abs(denom) > 0.0 || return nothing
+                step = newton / denom
+                rs[i] = zi - step
+                rel = abs(step) / max(1.0, abs(zi))
+                rel > max_rel && (max_rel = rel)
+            end
+            max_rel <= 1e-14 && break
+        end
+        rs
+    end
+
+    all(isfinite, roots) || return nothing
+    @inbounds for i = 1:(deg - 1), j = (i + 1):deg
+        sep = abs(roots[i] - roots[j])
+        sep > 1e-7 * max(1.0, abs(roots[i]), abs(roots[j])) || return nothing
+    end
+
+    P = _Point[u0 .+ r .* v for r in roots]
+    full = _sliced_system(support, L)
+    chk = _OnSystemChecker(full)
+    all(p -> _on_system(chk, p), P) || return nothing
+
+    original = InterpretedSystem(full)
+    certs = certify(original, P; workers)
+    (ndistinct_certified(certs) == deg && distinctness_proven(certs)) || return nothing
+
+    P_cert = _Point[copy(cert.solution) for cert in certificates(certs)]
+    records = PathRecord[
+        PathRecord(i, :success, copy(P_cert[i]), 0, PathResult[], :skipped, :regular, 1, 0, nothing)
+        for i = 1:deg
+    ]
+    R = SolveResult(records, Vector{Int}[], Int[], deg, Int[], Dict{Symbol,Float64}(),
+        certs, nothing, SingularCluster[], :none, :all)
+    coverage = start_system === :total_degree ? :degree_bound : :numerical
+    keep = collect(1:deg)
+    W = _witness_subset(sys, support, L, P_cert, certs, keep, coverage;
+        square = nothing, cert_ids = keep)
+    report = (; stage = :slice, dimension = codim(L), square = full, slice = L,
+        paths = deg, statuses = fill(:regular, deg), result = R, coverage)
+    W, report
+end
+
 Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, support::System,
     L::LinearSubspace, @nospecialize(rng), start_system::Symbol, seed::UInt64, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
     profile::Symbol, tracking::System, scaling::Symbol, @nospecialize(endgame),
     certify_overdetermined::Bool, fixed_rows::Int)
     d, k = codim(L), dim(L)
+    if tracking === support && length(support) == 1 && k == 1 &&
+            isnothing(checkpoints) && endgame === :auto && profile === :default
+        fast = _try_hypersurface_line_slice(sys, support, L, start_system, workers, max_paths)
+        isnothing(fast) || return fast
+    end
     vars = variables(support)
     eff_fixed = tracking === support ? fixed_rows : 0
     target = _square_rows(tracking, k, rng; fixed = eff_fixed)
@@ -316,6 +553,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     end
     full = _sliced_system(support, L)
     original = InterpretedSystem(full)
+    chk_full = _OnSystemChecker(full)
     statuses = [r.kind === :none ? r.status : r.kind for r in R.records]
     for (i, r) in enumerate(R.records)
         _is_unconfirmed_infinity(r) && (statuses[i] = :unconfirmed_infinity)
@@ -339,7 +577,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
         check = excess_solution_check(original, r.x; cert)
         if check === :excess
             statuses[i] = :excess
-        elseif !_on_system(full, r.x)
+        elseif !_on_system(chk_full, r.x)
             statuses[i] = :unresolved
         else
             push!(P, r.x)
@@ -521,10 +759,12 @@ Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
     retry::Bool, certify_overdetermined::Bool, max_codim::Int,
     @nospecialize(endgame_options), fixed_rows::Int)
-    _with_progress(progress, :slices, F, seed) do
-        _witness_superset_impl(F, target_parameters, seed, start_system, workers, checkpoints,
-            checkpoint_revision, max_paths, dimensions, batch_size, retry,
-            certify_overdetermined, max_codim, endgame_options, fixed_rows)
+    with_single_blas_thread() do
+        _with_progress(progress, :slices, F, seed) do
+            _witness_superset_impl(F, target_parameters, seed, start_system, workers, checkpoints,
+                checkpoint_revision, max_paths, dimensions, batch_size, retry,
+                certify_overdetermined, max_codim, endgame_options, fixed_rows)
+        end
     end
 end
 

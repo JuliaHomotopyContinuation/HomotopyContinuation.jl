@@ -173,6 +173,9 @@ function _lp_blend_eval_and_jac!(
     vals::Vector{T},
     pref::Vector{T},
 ) where {T}
+    if T <: Complex && iszero(c)
+        return nothing
+    end
     n = G.n
     groups = G.groups
     eq_ptr = G.eq_fac_ptr
@@ -180,9 +183,20 @@ function _lp_blend_eval_and_jac!(
     fac_b = G.fac_b
     fac_a_ptr = G.fac_a_ptr
     fac_a = G.fac_a
+    omc_zero = T <: Complex && iszero(omc)
     if U !== nothing
-        @inbounds for idx in eachindex(U)
-            U[idx] = omc * U[idx]
+        if omc_zero
+            fill!(U, zero(T))
+        elseif T === ComplexF64 && imag(omc) == 0.0
+            s = real(omc)
+            @inbounds for idx in eachindex(U)
+                z = U[idx]
+                U[idx] = ComplexF64(s * real(z), s * imag(z))
+            end
+        else
+            @inbounds for idx in eachindex(U)
+                U[idx] = omc * U[idx]
+            end
         end
     end
     @inbounds for i = 1:n
@@ -191,7 +205,7 @@ function _lp_blend_eval_and_jac!(
         nf = f1 - f0 + 1
         cγ = c * convert(T, G.γ[i])
         if nf == 0
-            u[i] = omc * u[i] + cγ
+            u[i] = omc_zero ? cγ : (omc * u[i] + cγ)
             continue
         end
         pref[1] = cγ
@@ -206,7 +220,7 @@ function _lp_blend_eval_and_jac!(
             vals[q] = v
             pref[q + 1] = pref[q] * v
         end
-        u[i] = omc * u[i] + pref[nf + 1]
+        u[i] = omc_zero ? pref[nf + 1] : (omc * u[i] + pref[nf + 1])
         if U !== nothing
             suff = one(T)
             for q = nf:-1:1

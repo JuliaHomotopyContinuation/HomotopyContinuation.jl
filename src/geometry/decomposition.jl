@@ -33,8 +33,9 @@ Base.@nospecializeinfer @noinline function _transport_impl(W::WitnessSet, L::Lin
     dim(W) == ambient_dim(W) && return _Point[L.u0], true
     records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
     target = _sliced_system(W.support, L)
+    chk = _OnSystemChecker(target)
     points = _Point[r.x for r in records if is_success(r) &&
-        r.reverse ∉ (:mismatch, :failed) && _on_system(target, r.x)]
+        r.reverse ∉ (:mismatch, :failed) && _on_system(chk, r.x)]
     points, length(points) == degree(W)
 end
 
@@ -83,29 +84,117 @@ function _isolated_query(W, y)
     inside([CDisk(z, 0.0) for z in y], c.uniqueness)
 end
 
+@inline function _membership_check_record(r::PathRecord, x_amb::Vector{ComplexF64},
+        chk::_OnSystemChecker, @nospecialize(near), tol::Float64)
+    r.reverse in (:mismatch, :failed) && return (false, false)
+    if is_success(r) && _on_system(chk, x_amb)
+        return (true, Bool(near(x_amb)))
+    elseif r.status === :singular && r.kind === :singular && r.reverse === :ok &&
+            !isnothing(r.endgame) &&
+            r.endgame.confirmation in (:none, :singular_verified) &&
+            isfinite(r.endgame.accuracy) && r.endgame.accuracy <= max(tol, 1e-8) &&
+            _on_system(chk, x_amb; tol = max(tol, 1e-8))
+        return (false, Bool(near(x_amb)))
+    end
+    (false, false)
+end
+
 Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, L::LinearSubspace,
     @nospecialize(near), tol::Float64, seed::UInt64, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, @nospecialize(intrinsic))
     dim(W) == 0 && return copy.(W.points), true, any(near, W.points)
     dim(W) == ambient_dim(W) && return _Point[L.u0], true, near(L.u0)
-    records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
     target = _sliced_system(W.support, L)
+    D = degree(W)
+
+    # SIMD-batched early-exit transport when no checkpoint replay is needed:
+    # tracks 8-wide chunks reusing one compiled homotopy + solver pool, stopping immediately
+    # on a `:member` hit while tracking all `D` paths at full SIMD/parallel speed on `:nonmember`.
+    if isnothing(checkpoints) && D > 8
+        H = linear_subspace_homotopy(W.support, W.slice, L; intrinsic, rng = Random.Xoshiro(seed))
+        is_ext = H isa ExtrinsicSubspaceHomotopy
+        coords = is_ext ? W.points : Vector{ComplexF64}[start_coordinates(H, s) for s in W.points]
+        options, retrack, _, endgame, deflation, detours =
+            _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
+        chunk = 8
+        n_chunks = cld(D, chunk)
+        nw = D >= 48 ? max(1, min(workers, Threads.nthreads(:default), cld(n_chunks, 2))) : 1
+        if nw == 1
+            chk = _OnSystemChecker(target)
+            pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, 1)
+            regular = _Point[]
+            sizehint!(regular, D)
+            for ci = 1:n_chunks
+                lo = (ci - 1) * chunk + 1
+                hi = min(D, ci * chunk)
+                R_c = _solve_core(H, coords[lo:hi]; targets = :all, profile = :default,
+                    options, retrack, verify = :all, certify = :none, endgame, deflation,
+                    detours, expected = nothing, rtol = 1e-6, workers = 1, pool)
+                for r in R_c.records
+                    x_amb = is_ext ? r.x :
+                        (r.x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(target_extrinsic(H, r.x_ext)))
+                    is_reg, hit = _membership_check_record(r, x_amb, chk, near, tol)
+                    hit && return _Point[], false, true
+                    is_reg && push!(regular, x_amb)
+                end
+            end
+            return regular, length(regular) == D, false
+        else
+            found = Threads.Atomic{Bool}(false)
+            chunk_regular = Vector{Vector{_Point}}(undef, n_chunks)
+            for ci = 1:n_chunks
+                chunk_regular[ci] = _Point[]
+            end
+            chk0 = _OnSystemChecker(target)
+            work = [
+                begin
+                    Hw = k == 1 ? H : worker_homotopy(H)
+                    pw = _build_solver_pool(Hw, options, retrack, :all, :none, endgame, 1)
+                    chkw = k == 1 ? chk0 : _worker_on_system_checker(chk0)
+                    (Hw, pw, chkw)
+                end
+                for k = 1:nw
+            ]
+            each_path(work, n_chunks) do wt, ci
+                found[] && return
+                Hw, pw, chkw = wt
+                lo = (ci - 1) * chunk + 1
+                hi = min(D, ci * chunk)
+                R_c = _solve_core(Hw, coords[lo:hi]; targets = :all, profile = :default,
+                    options, retrack, verify = :all, certify = :none, endgame, deflation,
+                    detours, expected = nothing, rtol = 1e-6, workers = 1, pool = pw)
+                reg_c = chunk_regular[ci]
+                for r in R_c.records
+                    x_amb = is_ext ? r.x :
+                        (r.x_ext === nothing ? target_extrinsic(Hw, r.x) : ComplexF64.(target_extrinsic(Hw, r.x_ext)))
+                    is_reg, hit = _membership_check_record(r, x_amb, chkw, near, tol)
+                    if hit
+                        found[] = true
+                        return
+                    end
+                    is_reg && push!(reg_c, x_amb)
+                end
+            end
+            found[] && return _Point[], false, true
+            regular = _Point[]
+            sizehint!(regular, D)
+            for ci = 1:n_chunks
+                append!(regular, chunk_regular[ci])
+            end
+            return regular, length(regular) == D, false
+        end
+    end
+
+    records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
+    chk = _OnSystemChecker(target)
     regular = _Point[]
     matched = false
     for r in records
-        r.reverse in (:mismatch, :failed) && continue
-        if is_success(r) && _on_system(target, r.x)
-            push!(regular, r.x)
-            near(r.x) && (matched = true)
-        elseif r.status === :singular && r.kind === :singular && r.reverse === :ok &&
-                !isnothing(r.endgame) &&
-                r.endgame.confirmation in (:none, :singular_verified) &&
-                isfinite(r.endgame.accuracy) && r.endgame.accuracy <= max(tol, 1e-8) &&
-                _on_system(target, r.x; tol = max(tol, 1e-8))
-            near(r.x) && (matched = true)
-        end
+        is_reg, hit = _membership_check_record(r, r.x, chk, near, tol)
+        is_reg && push!(regular, r.x)
+        hit && (matched = true)
     end
-    regular, length(regular) == degree(W), matched
+    regular, length(regular) == D, matched
 end
 
 """
@@ -122,8 +211,10 @@ Base.@nospecializeinfer function membership(W::WitnessSet, @nospecialize(x::Abst
     length(x) == ambient_dim(W) || throw(DimensionMismatch("invalid point dimension"))
     tol_f = Float64(tol)
     tol_f > 0 && all(isfinite, x) || throw(ArgumentError("expected finite point and positive tolerance"))
-    _membership_impl(W, _Point(x), assume_complete, tol_f, UInt64(seed), workers, checkpoints,
-        checkpoint_revision)
+    with_single_blas_thread() do
+        _membership_impl(W, _Point(x), assume_complete, tol_f, UInt64(seed), workers, checkpoints,
+            checkpoint_revision)
+    end
 end
 
 Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Vector{ComplexF64},
@@ -400,9 +491,11 @@ Base.@nospecializeinfer @noinline function _decompose_entry(D::NumericalDecompos
     @nospecialize(progress), workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     certified_tracking::Bool, retry::Bool, recover::Bool, conjugation::Bool, trace_tol::Float64,
     max_loops_no_progress::Int, certify_overdetermined::Bool)
-    _with_progress(progress, :decomposition, D.system, D.seed) do
-        _decompose_impl(D, workers, checkpoints, checkpoint_revision, certified_tracking, retry,
-            recover, conjugation, trace_tol, max_loops_no_progress, certify_overdetermined)
+    with_single_blas_thread() do
+        _with_progress(progress, :decomposition, D.system, D.seed) do
+            _decompose_impl(D, workers, checkpoints, checkpoint_revision, certified_tracking, retry,
+                recover, conjugation, trace_tol, max_loops_no_progress, certify_overdetermined)
+        end
     end
 end
 
@@ -556,11 +649,13 @@ Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospeci
     recover::Bool, conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol,
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
     max_codim::Int, @nospecialize(endgame_options), @nospecialize(order))
-    _with_progress(progress, method, F, seed) do
-        _nid_impl(F, method, seed, target_parameters, workers, checkpoints, checkpoint_revision,
-            certified_tracking, certify_overdetermined, trace_tol, max_loops_no_progress, retry,
-            recover, conjugation, fixed_rows, verify, start_system, max_paths, dimensions,
-            batch_size, max_codim, endgame_options, order)
+    with_single_blas_thread() do
+        _with_progress(progress, method, F, seed) do
+            _nid_impl(F, method, seed, target_parameters, workers, checkpoints, checkpoint_revision,
+                certified_tracking, certify_overdetermined, trace_tol, max_loops_no_progress, retry,
+                recover, conjugation, fixed_rows, verify, start_system, max_paths, dimensions,
+                batch_size, max_codim, endgame_options, order)
+        end
     end
 end
 

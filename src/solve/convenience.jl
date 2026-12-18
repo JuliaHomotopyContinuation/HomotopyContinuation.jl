@@ -87,6 +87,115 @@ function _target_results(f, targets, transform_result, flatten)
     flatten ? collect(Iterators.flatten(values)) : values
 end
 
+function _sweep_worker_count(kwargs)
+    nw = _worker_count(get(kwargs, :workers, nothing), get(kwargs, :threading, nothing), 1)
+    max(1, min(Int(nw), Threads.nthreads(:default)))
+end
+
+function _replace_workers_kw(kwargs, workers::Int)
+    nt = (; kwargs...)
+    ks = Tuple(k for k in keys(nt) if k !== :workers && k !== :threading)
+    vs = Tuple(getfield(nt, k) for k in ks)
+    merge(NamedTuple{ks}(vs), (; workers))
+end
+
+function _format_sweep_results(results, targets, transform_result, flatten)
+    values = if isnothing(transform_result)
+        map((r, q) -> r isa ResultIterator ? r : (r, q), results, targets)
+    else
+        map((r, q) -> transform_result(r, q), results, targets)
+    end
+    flatten ? collect(Iterators.flatten(values)) : values
+end
+
+function _solve_many_subspaces(
+    F, starts, target_subspaces;
+    start_subspace::LinearSubspace,
+    parameters = nothing,
+    intrinsic::Union{Bool,Symbol} = :auto,
+    projective::Union{Bool,Symbol} = :auto,
+    complex_twist::Symbol = :auto,
+    rng::Random.AbstractRNG = Random.Xoshiro(),
+    certify::Union{Nothing,Symbol} = nothing,
+    profile::Symbol = :default,
+    transform_result = nothing,
+    flatten::Bool = false,
+    seed = nothing,
+    kwargs...,
+)
+    if get(kwargs, :iterator_only, false) || !isnothing(get(kwargs, :stop_early_cb, nothing))
+        opts = (; start_subspace, parameters, intrinsic, projective, complex_twist, rng,
+            certify, profile, kwargs...)
+        return _target_results(target_subspaces, transform_result, flatten) do L
+            _solve_subspace(F, starts; target_subspace = L, opts...)
+        end
+    end
+    ts_list = collect(target_subspaces)
+    isempty(ts_list) && return _format_sweep_results(Any[], ts_list, transform_result, flatten)
+
+    # Compile the subspace homotopy (and extrinsic target certification system when intrinsic)
+    # ONCE, then retarget/clone across target workers.
+    base_seed = isnothing(seed) ? UInt64(rand(rng, UInt64)) : UInt64(hash(seed))
+    H1 = linear_subspace_homotopy(F, start_subspace, ts_list[1];
+        intrinsic, projective, p = parameters, complex_twist,
+        rng = Random.Xoshiro(base_seed ⊻ UInt64(1)))
+    is_ext = H1 isa ExtrinsicSubspaceHomotopy
+    cert_eff = _solve_certification(H1, profile, certify)
+    F_ext_base = (!is_ext && cert_eff !== :none) ?
+        _build_extrinsic_target_system(H1.F, codim(ts_list[1]), H1.p_fixed) : nothing
+
+    nw = _sweep_worker_count(kwargs)
+    scope = get(task_local_storage(), _InterruptScope, nothing)
+    n_targets = length(ts_list)
+    use_parallel = isnothing(scope) && nw > 1 && n_targets > 1 &&
+        (n_targets >= nw || length(starts) < 4 * nw)
+
+    if use_parallel
+        nt = min(nw, n_targets)
+        inner_w = max(1, nw ÷ nt)
+        kw_in = _replace_workers_kw(kwargs, inner_w)
+        # Warm shared structural/certification sequences serially before forking workers
+        homotopy_lu(H1, size(H1)...)
+        F_ext_base !== nothing && certification_system(F_ext_base)
+        Hs = [k == 1 ? H1 : worker_homotopy(H1) for k = 1:nt]
+        F_exts = F_ext_base === nothing ? nothing :
+            [k == 1 ? F_ext_base : worker_system(F_ext_base) for k = 1:nt]
+        cc_exts = F_exts === nothing ? nothing :
+            _make_certify_caches(F_exts, nt)
+        workers_data = [(Hs[k], F_exts === nothing ? nothing : F_exts[k],
+            cc_exts === nothing ? nothing : cc_exts[k]) for k = 1:nt]
+        raw_results = Vector{Any}(undef, n_targets)
+        each_path(workers_data, n_targets) do wd, idx
+            Hw, Fw, ccw = wd
+            L = ts_list[idx]
+            retarget_subspaces!(Hw, start_subspace, L;
+                rng = Random.Xoshiro(base_seed ⊻ UInt64(idx)))
+            raw_results[idx] = if is_ext
+                solve(Hw, starts; certify, profile, kw_in..., progress = false)
+            else
+                starts_H = Vector{ComplexF64}[start_coordinates(Hw, s) for s in starts]
+                R_in = solve(Hw, starts_H; certify, profile, kw_in..., progress = false)
+                _ambient_result(R_in, Hw, L, certify, profile; F_ext_target = Fw, cert_cache = ccw)
+            end
+        end
+        return _format_sweep_results(raw_results, ts_list, transform_result, flatten)
+    end
+
+    cc_ext1 = F_ext_base === nothing ? nothing : certify_cache(F_ext_base)
+    idx_ref = Ref(0)
+    _target_results(ts_list, transform_result, flatten) do L
+        idx = (idx_ref[] += 1)
+        idx > 1 && retarget_subspaces!(H1, start_subspace, L;
+            rng = Random.Xoshiro(base_seed ⊻ UInt64(idx)))
+        if is_ext
+            return solve(H1, starts; certify, profile, kwargs..., progress = false)
+        end
+        starts_H = Vector{ComplexF64}[start_coordinates(H1, s) for s in starts]
+        R_in = solve(H1, starts_H; certify, profile, kwargs..., progress = false)
+        _ambient_result(R_in, H1, L, certify, profile; F_ext_target = F_ext_base, cert_cache = cc_ext1)
+    end
+end
+
 function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
         start_parameters = p₁, target_parameters = p₀, projective = :auto,
         target_subspaces = nothing, transform_parameters = identity, transform_result = nothing,
@@ -95,9 +204,8 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
         opts = (; kwargs..., projective)
         isnothing(seed) || haskey(kwargs, :rng) || (opts = (; opts..., rng = Random.Xoshiro(seed)))
         isnothing(target_subspaces) && return _solve_subspace(F, starts; opts...)
-        return _target_results(target_subspaces, transform_result, flatten) do L
-            _solve_subspace(F, starts; target_subspace = L, opts...)
-        end
+        return _solve_many_subspaces(F, starts, target_subspaces;
+            transform_result, flatten, seed, opts...)
     end
     !isnothing(start_parameters) && !isnothing(target_parameters) && isnothing(target_subspaces) ||
         throw(ArgumentError("supply start_parameters and target_parameters together"))
@@ -124,6 +232,41 @@ function _solve_many_parameters(F, starts, p, targets;
         transform_parameters, transform_result, flatten, seed, expected = nothing,
         iterator_only = false, bitmask = nothing, stop_early_cb = nothing,
         proj_groups = nothing, kwargs...)
+    nw = _sweep_worker_count(kwargs)
+    scope = get(task_local_storage(), _InterruptScope, nothing)
+    if !iterator_only && isnothing(scope) && nw > 1
+        target_list = collect(targets)
+        n_targets = length(target_list)
+        if n_targets > 1 && (n_targets >= nw || length(starts) < 4 * nw)
+            qs = Vector{Any}(undef, n_targets)
+            for idx = 1:n_targets
+                q = transform_parameters(target_list[idx])
+                length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
+                qs[idx] = q
+            end
+            nt = min(nw, n_targets)
+            inner_w = max(1, nw ÷ nt)
+            kw_in = _replace_workers_kw(kwargs, inner_w)
+            S1 = Solver(F; start_parameters = p, seed, kw_in...)
+            Ss = Vector{typeof(S1)}(undef, nt)
+            Ss[1] = S1
+            with_single_blas_thread() do
+                @sync for k = 2:nt
+                    Threads.@spawn :default begin
+                        Ss[k] = Solver(worker_system(S1.base_H.F); start_parameters = p, seed, kw_in...)
+                    end
+                end
+            end
+            raw_results = Vector{Any}(undef, n_targets)
+            each_path(Ss, n_targets) do Sw, idx
+                raw_results[idx] = _with_projective_groups(
+                    solve(Sw, starts; start_parameters = p, target_parameters = qs[idx], expected,
+                        stop_early_cb, progress = false),
+                    proj_groups)
+            end
+            return _format_sweep_results(raw_results, target_list, transform_result, flatten)
+        end
+    end
     # Iterators can be consumed in any order. Never share a mutable target.
     S = iterator_only ? nothing : Solver(F; start_parameters = p, seed, kwargs...)
     _target_results(targets, transform_result, flatten) do target

@@ -577,6 +577,7 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
     acc = Inf
     mach = exp2(-prec)
     tiny_rel = exp2(16 - prec)
+    refreshed_C = false
     for i = 1:10
         _arb_eval_rows!(r₀, W, x̃, p, S)
         Bool(Arblib.is_finite(r₀)) || break
@@ -588,7 +589,22 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
             rj = dj / max(xj, mach)
             rj > acc_new && (acc_new = rj)
         end
-        (acc_new > acc / 16 || acc_new ≤ tiny_rel || i == 10) && break
+        if acc_new ≤ tiny_rel || i == 10
+            break
+        end
+        if acc_new > acc / 16
+            if !refreshed_C && (!mixed || acc_new > 1e-12)
+                # C stalled chord Newton before reaching target precision: refresh C at the
+                # current midpoint in full working precision and continue iterating.
+                _arb_jac_rows!(J, W, x̃, p, S)
+                if Bool(Arblib.is_finite(J)) && Bool(Arblib.approx_inv!(C, J))
+                    refreshed_C = true
+                    acc = Inf
+                    continue
+                end
+            end
+            break
+        end
         acc = acc_new
         Arblib.sub!(x̃, x̃, Δx)
         Arblib.get_mid!(x̃, x̃)
@@ -743,7 +759,13 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
                 continue
             end
         end
-        certified, real = arb_krawczyk!(c, W, p_eval; mixed = isnothing(prev) && has_f64_C, S)
+        use_mixed = isnothing(prev) && has_f64_C
+        certified, real = arb_krawczyk!(c, W, p_eval; mixed = use_mixed, S)
+        if !certified && use_mixed && Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
+            # Mixed Float64-ball contraction failed at `prec`; retry full `prec`-bit Arb Krawczyk
+            # at the same precision with the refreshed `W.C` before escalating `prec += 64`.
+            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false, S)
+        end
         if certified
             if od !== nothing
                 ex = _check_excess_arb!(od, W.x₁, p, prec, S)
@@ -1230,10 +1252,21 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
         return Base.inferencebarrier(_certify_endpoint_ext!)(c, x, x̃, p, index, level,
             max_precision, real_system)::Certificate
     end
-    if (pre_refined || !refine_solution) && jacobian_lu!(c, x̃, p) &&
-            (inv_matrix!(c.C, c.LU, c.e, c.Δ); all(isfinite, c.C))
-        certified, real = ball_krawczyk!(c, x̃, p, real_system)
-        certified && return _make_f64_cert(c, index, real, x̃)
+    fast_ok = false
+    if jacobian_lu!(c, x̃, p)
+        if pre_refined || !refine_solution
+            fast_ok = true
+        else
+            # Cheap Float64 convergence probe before paying DD residual refinement:
+            # reuse the already-computed `c.u` and `c.LU` with a single `ldiv!`.
+            LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
+            fast_ok = all(isfinite, c.Δ) &&
+                all(i -> abs(c.Δ[i]) <= 1e-10 * max(1.0, abs(x̃[i])), eachindex(x̃))
+        end
+        if fast_ok && (inv_matrix!(c.C, c.LU, c.e, c.Δ); all(isfinite, c.C))
+            certified, real = ball_krawczyk!(c, x̃, p, real_system)
+            certified && return _make_f64_cert(c, index, real, x̃)
+        end
     end
     work = x̃ === x ? copy(x̃) : x̃
     ok_ref = refine_solution && refine!(c, work, p)
@@ -1279,8 +1312,10 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         summary::Bool = false, batch_size::Int = 256,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
         refine_solution::Bool = true)
-    _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show_progress,
-        target_parameters, default_workers, summary, batch_size, cache, refine_solution)
+    with_single_blas_thread() do
+        _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show_progress,
+            target_parameters, default_workers, summary, batch_size, cache, refine_solution)
+    end
 end
 
 Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),

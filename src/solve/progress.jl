@@ -55,11 +55,14 @@ Base.@nospecializeinfer @noinline function _advance_paths_active!(c::_PathProgre
     # Bound callback volume and serialize observations in completion order.
     step = max(1, cld(c.total, 500))
     div(old, step) == div(old+n, step) && return
-    lock(c.lock) do
+    trylock(c.lock) || return
+    try
         done = c.done[]
         c.reported[] < done < c.total || return
         c.reported[] = done
         _emit_progress(c.observer, :batch; stage = c.stage, done, total = c.total, leg = 1, legs = 1)
+    finally
+        unlock(c.lock)
     end
 end
 _advance_paths!(c::_PathProgress, n = 1) = Base.inferencebarrier(_advance_paths_active!)(c, Int(n))

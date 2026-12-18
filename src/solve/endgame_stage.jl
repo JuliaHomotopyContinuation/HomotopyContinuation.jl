@@ -17,10 +17,12 @@ Base.@nospecializeinfer @noinline function _make_endgame_workers(@nospecialize(H
     Es[1] = E1
     if nw > 1
         s_eg = E1.tracker.s
-        @sync for k = 2:nw
-            Threads.@spawn :default begin
-                Es[k] = Endgame(Hs[k], starts; options, endgame, certify_level,
-                    scale = s_eg, chart_templates)
+        with_single_blas_thread() do
+            @sync for k = 2:nw
+                Threads.@spawn :default begin
+                    Es[k] = Endgame(Hs[k], starts; options, endgame, certify_level,
+                        scale = s_eg, chart_templates)
+                end
             end
         end
     end
@@ -117,8 +119,10 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
         if nw_e == 1
             _refresh_endgame_worker!(Es_v[1], sc_e, q_t)
         else
-            @sync for k = 1:nw_e
-                Threads.@spawn :default _refresh_endgame_worker!(Es_v[k], sc_e, q_t)
+            with_single_blas_thread() do
+                @sync for k = 1:nw_e
+                    Threads.@spawn :default _refresh_endgame_worker!(Es_v[k], sc_e, q_t)
+                end
             end
         end
         Es_v

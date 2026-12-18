@@ -127,17 +127,62 @@ function chart_homotopy(H::CoefficientHomotopy, spec::ChartSpec,
 end
 
 @inline function _blend_eval_and_jac!(u, U, H::CoefficientHomotopy, x, c, omc, aux)
+    T = typeof(c)
+    if T <: Complex && iszero(c)
+        return nothing
+    end
+    if T <: Complex && iszero(omc)
+        if isone(c)
+            if U === nothing
+                ModelKit.evaluate!(u, H.G, x, nothing)
+            else
+                ModelKit.evaluate_and_jacobian!(u, U, H.G, x, nothing)
+            end
+            return nothing
+        end
+        uG, UG = _coeff_g_bufs(H, aux)
+        if U === nothing
+            ModelKit.evaluate!(uG, H.G, x, nothing)
+        else
+            ModelKit.evaluate_and_jacobian!(uG, UG, H.G, x, nothing)
+            @inbounds for idx in eachindex(U)
+                U[idx] = c * UG[idx]
+            end
+        end
+        @inbounds for i in eachindex(u)
+            u[i] = c * uG[i]
+        end
+        return nothing
+    end
     uG, UG = _coeff_g_bufs(H, aux)
     if U === nothing
         ModelKit.evaluate!(uG, H.G, x, nothing)
     else
         ModelKit.evaluate_and_jacobian!(uG, UG, H.G, x, nothing)
-        @inbounds for idx in eachindex(U)
-            U[idx] = omc * U[idx] + c * UG[idx]
+        if T === ComplexF64 && imag(omc) == 0.0 && imag(c) == 0.0
+            so, sc = real(omc), real(c)
+            @inbounds for idx in eachindex(U)
+                a = U[idx]; b = UG[idx]
+                U[idx] = ComplexF64(muladd(so, real(a), sc * real(b)),
+                    muladd(so, imag(a), sc * imag(b)))
+            end
+        else
+            @inbounds for idx in eachindex(U)
+                U[idx] = omc * U[idx] + c * UG[idx]
+            end
         end
     end
-    @inbounds for i in eachindex(u)
-        u[i] = omc * u[i] + c * uG[i]
+    if T === ComplexF64 && imag(omc) == 0.0 && imag(c) == 0.0
+        so, sc = real(omc), real(c)
+        @inbounds for i in eachindex(u)
+            a = u[i]; b = uG[i]
+            u[i] = ComplexF64(muladd(so, real(a), sc * real(b)),
+                muladd(so, imag(a), sc * imag(b)))
+        end
+    else
+        @inbounds for i in eachindex(u)
+            u[i] = omc * u[i] + c * uG[i]
+        end
     end
     nothing
 end

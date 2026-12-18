@@ -34,16 +34,18 @@ function _probe_u_starts(sys::InterpretedSystem, p_start::_Point, p_end::_Point,
     end
     failed_pos = Threads.Atomic{Int}(0)
     next_k = Threads.Atomic{Int}(1)
-    @sync for _ in 1:nw
-        H_w = ParameterHomotopy(worker_system(sys), p_start, q_probe)
-        T_w = set_scale!(Tracker(H_w; options = opts_p), xs)
-        Threads.@spawn :default while failed_pos[] == 0
-            k = Threads.atomic_add!(next_k, 1)
-            k > length(xs) && break
-            r = track(T_w, xs[k])
-            if !is_success(r)
-                Threads.atomic_cas!(failed_pos, 0, k)
-                break
+    with_single_blas_thread() do
+        @sync for _ in 1:nw
+            H_w = ParameterHomotopy(worker_system(sys), p_start, q_probe)
+            T_w = set_scale!(Tracker(H_w; options = opts_p), xs)
+            Threads.@spawn :default while failed_pos[] == 0
+                k = Threads.atomic_add!(next_k, 1)
+                k > length(xs) && break
+                r = track(T_w, xs[k])
+                if !is_success(r)
+                    Threads.atomic_cas!(failed_pos, 0, k)
+                    break
+                end
             end
         end
     end
@@ -532,10 +534,12 @@ Base.@nospecializeinfer @noinline function _regenerate_entry(@nospecialize(F),
     certified_tracking::Bool, retry::Bool, batch_size::Int, @nospecialize(order),
     certify_overdetermined::Bool, max_codim::Int, recover::Bool, trace_tol::Float64,
     max_loops_no_progress::Int)
-    _with_progress(progress, method, F, seed) do
-        _regenerate_impl(F, method, seed, target_parameters, workers, checkpoints,
-            checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
-            certify_overdetermined, max_codim, recover, trace_tol, max_loops_no_progress)
+    with_single_blas_thread() do
+        _with_progress(progress, method, F, seed) do
+            _regenerate_impl(F, method, seed, target_parameters, workers, checkpoints,
+                checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
+                certify_overdetermined, max_codim, recover, trace_tol, max_loops_no_progress)
+        end
     end
 end
 

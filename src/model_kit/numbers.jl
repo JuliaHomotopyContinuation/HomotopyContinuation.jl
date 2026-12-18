@@ -77,12 +77,77 @@ Base.@nospecializeinfer function lit_neg(@nospecialize(z::ExactComplex))
 end
 Base.@nospecializeinfer lit_neg(@nospecialize(x::LitNum)) = _with_bf_prec(x) do; canonical_lit(-x); end
 
+@inline _rat64_parts(x::Int64) = (x, Int64(1))
+@inline _rat64_parts(x::Rational{Int64}) = (numerator(x), denominator(x))
+
+@inline function _rat64_canon(n::Int64, d::Int64)
+    d == 1 && return n
+    (n == typemin(Int64) || d == typemin(Int64)) && return nothing
+    g = gcd(n, d)
+    n2 = div(n, g)
+    d2 = div(d, g)
+    if d2 < 0
+        (n2 == typemin(Int64) || d2 == typemin(Int64)) && return nothing
+        n2 = -n2
+        d2 = -d2
+    end
+    d2 == 1 && return n2
+    (n2 == typemin(Int64) || n2 == typemax(Int64) || d2 == typemax(Int64)) && return nothing
+    Rational{Int64}(n2, d2)
+end
+
+@inline function _lit_rat64_add(a::Union{Int64,Rational{Int64}}, b::Union{Int64,Rational{Int64}})
+    na, da = _rat64_parts(a)
+    nb, db = _rat64_parts(b)
+    g = gcd(da, db)
+    da_g = div(da, g)
+    db_g = div(db, g)
+    p1, ov1 = Base.Checked.mul_with_overflow(na, db_g)
+    p2, ov2 = Base.Checked.mul_with_overflow(nb, da_g)
+    s, ov3 = Base.Checked.add_with_overflow(p1, p2)
+    d, ov4 = Base.Checked.mul_with_overflow(da_g, db)
+    (ov1 | ov2 | ov3 | ov4) && return nothing
+    _rat64_canon(s, d)
+end
+
+@inline function _lit_rat64_mul(a::Union{Int64,Rational{Int64}}, b::Union{Int64,Rational{Int64}})
+    na, da = _rat64_parts(a)
+    nb, db = _rat64_parts(b)
+    (na == typemin(Int64) || nb == typemin(Int64)) && return nothing
+    g1 = gcd(na, db)
+    g2 = gcd(nb, da)
+    n, ov1 = Base.Checked.mul_with_overflow(div(na, g1), div(nb, g2))
+    d, ov2 = Base.Checked.mul_with_overflow(div(da, g2), div(db, g1))
+    (ov1 | ov2) && return nothing
+    _rat64_canon(n, d)
+end
+
+@inline function _lit_rat64_div(a::Union{Int64,Rational{Int64}}, b::Union{Int64,Rational{Int64}})
+    nb, db = _rat64_parts(b)
+    nb == 0 && throw(DivideError())
+    (nb == typemin(Int64) || db == typemin(Int64)) && return nothing
+    na, da = _rat64_parts(a)
+    na == typemin(Int64) && return nothing
+    g1 = gcd(na, nb)
+    g2 = gcd(da, db)
+    n, ov1 = Base.Checked.mul_with_overflow(div(na, g1), div(db, g2))
+    d, ov2 = Base.Checked.mul_with_overflow(div(da, g2), div(nb, g1))
+    (ov1 | ov2) && return nothing
+    _rat64_canon(n, d)
+end
+
 @inline function lit_add(a::Int64, b::Int64)
     r, ov = Base.Checked.add_with_overflow(a, b)
     ov ? _canon_int(BigInt(a) + BigInt(b)) : r
 end
 Base.@nospecializeinfer function lit_add(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
-    (a isa ExactReal && b isa ExactReal) && return canonical_lit(_to_big_exact(a) + _to_big_exact(b))
+    if a isa ExactReal && b isa ExactReal
+        if (a isa Int64 || a isa Rational{Int64}) && (b isa Int64 || b isa Rational{Int64})
+            fast = _lit_rat64_add(a, b)
+            fast === nothing || return fast
+        end
+        return canonical_lit(_to_big_exact(a) + _to_big_exact(b))
+    end
     (ra, ia), (rb, ib) = _to_big_crat(a), _to_big_crat(b)
     canonical_lit(Complex{Rational{BigInt}}(ra + rb, ia + ib))
 end
@@ -103,7 +168,13 @@ Base.@nospecializeinfer lit_sub(@nospecialize(a::LitNum), @nospecialize(b::LitNu
     ov ? _canon_int(BigInt(a) * BigInt(b)) : r
 end
 Base.@nospecializeinfer function lit_mul(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
-    (a isa ExactReal && b isa ExactReal) && return canonical_lit(_to_big_exact(a) * _to_big_exact(b))
+    if a isa ExactReal && b isa ExactReal
+        if (a isa Int64 || a isa Rational{Int64}) && (b isa Int64 || b isa Rational{Int64})
+            fast = _lit_rat64_mul(a, b)
+            fast === nothing || return fast
+        end
+        return canonical_lit(_to_big_exact(a) * _to_big_exact(b))
+    end
     (ra, ia), (rb, ib) = _to_big_crat(a), _to_big_crat(b)
     canonical_lit(Complex{Rational{BigInt}}(ra * rb - ia * ib, ra * ib + ia * rb))
 end
@@ -118,6 +189,10 @@ end
 Base.@nospecializeinfer function lit_div(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
     iszero(b) && throw(DivideError())
     if a isa ExactReal && b isa ExactReal
+        if (a isa Int64 || a isa Rational{Int64}) && (b isa Int64 || b isa Rational{Int64})
+            fast = _lit_rat64_div(a, b)
+            fast === nothing || return fast
+        end
         return canonical_lit(Rational{BigInt}(_to_big_exact(a)) // Rational{BigInt}(_to_big_exact(b)))
     end
     (ra, ia), (rb, ib) = _to_big_crat(a), _to_big_crat(b)

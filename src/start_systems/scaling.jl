@@ -394,6 +394,68 @@ function compute_torus_scaling(
     return TorusScaling(e_var, r_eq, d_scale, c_scale, is_id), scaled_coeffs
 end
 
+"""
+    compute_dag_scaling(sys::ModelKit.System; max_exp = 200) -> TorusScaling
+
+Fallback exact power-of-2 row balancing for large unexpanded polynomial DAGs where monomial
+support extraction was skipped (`supports === nothing`). Evaluates `sys` at deterministic
+unit-torus probes so each equation row has magnitude `O(1)` relative to `γ_i (x_i^{d_i} - 1)`
+without changing variable coordinates (`e_var == 0`).
+"""
+function compute_dag_scaling(sys::ModelKit.System; max_exp::Int = 200)
+    m, n = size(sys)
+    F_eval = ModelKit.InterpretedSystem(sys)
+    n_probes = 4
+    rng = Random.Xoshiro(0x51a1e00d9b7c3f21)
+    x_probe = Vector{ComplexF64}(undef, n)
+    u_probe = Vector{ComplexF64}(undef, m)
+    mags = Matrix{Float64}(undef, m, n_probes)
+    for k = 1:n_probes
+        @inbounds for j = 1:n
+            x_probe[j] = cis(2π * rand(rng))
+        end
+        ModelKit.evaluate!(u_probe, F_eval, x_probe, nothing)
+        @inbounds for i = 1:m
+            mags[i, k] = abs(u_probe[i])
+        end
+    end
+    r_eq = Vector{Int}(undef, m)
+    c_scale = Vector{Float64}(undef, m)
+    buf = Vector{Float64}(undef, n_probes)
+    @inbounds for i = 1:m
+        cnt = 0
+        for k = 1:n_probes
+            v = mags[i, k]
+            if isfinite(v) && v > 0.0
+                cnt += 1
+                buf[cnt] = log2(v)
+            end
+        end
+        if cnt == 0
+            r_eq[i] = 0
+            c_scale[i] = 1.0
+        else
+            # Partial sort / median of up to 4 finite log2 magnitudes
+            for a = 2:cnt
+                key = buf[a]
+                b = a - 1
+                while b >= 1 && buf[b] > key
+                    buf[b + 1] = buf[b]
+                    b -= 1
+                end
+                buf[b + 1] = key
+            end
+            med = isodd(cnt) ? buf[(cnt + 1) >> 1] : 0.5 * (buf[cnt >> 1] + buf[(cnt >> 1) + 1])
+            ri = isfinite(med) ? clamp(round(Int, -med), -max_exp, max_exp) : 0
+            r_eq[i] = ri
+            c_scale[i] = exp2(ri)
+        end
+    end
+    e_var = zeros(Int, n)
+    d_scale = ones(Float64, n)
+    TorusScaling(e_var, r_eq, d_scale, c_scale, all(iszero, r_eq))
+end
+
 function _dag_scaling_needs_poly_rebuild(
     supports::Vector{Matrix{Int32}},
     coeffs::Union{Nothing,Vector{Vector{ComplexF64}}},
@@ -660,23 +722,37 @@ end
 function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
         H::AbstractLinearBlendHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
     set_remaining!(S, H, at)
-    ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
-    _blend_eval_and_jac!(u, U, H, x, S.c, S.omc, nothing)
+    c, omc = S.c, S.omc
+    if iszero(c)
+        ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
+        return nothing
+    end
+    iszero(omc) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
+    _blend_eval_and_jac!(u, U, H, x, c, omc, nothing)
     nothing
 end
 
 function homotopy_eval!(u::Vector{ComplexF64}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
         x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
     reuse_at || set_remaining!(S, H, at)
-    ModelKit.evaluate!(u, H.F, x, nothing)
-    _blend_eval_and_jac!(u, nothing, H, x, S.c, S.omc, nothing)
+    c, omc = S.c, S.omc
+    if iszero(c)
+        ModelKit.evaluate!(u, H.F, x, nothing)
+        return nothing
+    end
+    iszero(omc) || ModelKit.evaluate!(u, H.F, x, nothing)
+    _blend_eval_and_jac!(u, nothing, H, x, c, omc, nothing)
     nothing
 end
 
 function homotopy_eval!(u::Vector{ComplexDF64}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
         x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
     cE, omcE, _ = _chord_c_omc_dc(ComplexDF64, S, at)
-    ModelKit.evaluate!(u, H.F, x, nothing)
+    if iszero(cE)
+        ModelKit.evaluate!(u, H.F, x, nothing)
+        return nothing
+    end
+    iszero(omcE) || ModelKit.evaluate!(u, H.F, x, nothing)
     _blend_eval_and_jac!(u, nothing, H, x, cE, omcE, _blend_ext_aux(ComplexDF64, H, B))
     nothing
 end
@@ -684,7 +760,11 @@ end
 function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::AbstractLinearBlendHomotopy,
         S::ChordSegment, x::Vector{E}, at, B::Extended{E}) where {E}
     cE, omcE, _ = _chord_c_omc_dc(E, S, at)
-    ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
+    if iszero(cE)
+        ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
+        return nothing
+    end
+    iszero(omcE) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
     _blend_eval_and_jac!(u, U, H, x, cE, omcE, _blend_ext_aux(E, H, B))
     nothing
 end
@@ -692,7 +772,11 @@ end
 function homotopy_eval!(u::Vector{E}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
         x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E}
     cE, omcE, _ = _chord_c_omc_dc(E, S, at)
-    ModelKit.evaluate!(u, H.F, x, nothing)
+    if iszero(cE)
+        ModelKit.evaluate!(u, H.F, x, nothing)
+        return nothing
+    end
+    iszero(omcE) || ModelKit.evaluate!(u, H.F, x, nothing)
     _blend_eval_and_jac!(u, nothing, H, x, cE, omcE, _blend_ext_aux(E, H, B))
     nothing
 end

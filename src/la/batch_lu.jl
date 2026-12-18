@@ -192,7 +192,7 @@ end
 
 function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
     n = src.n
-    dR, dI, dipiv = dest.re, dest.im, dest.ipiv
+    dR, dI, dipiv, dinv_re, dinv_im = dest.re, dest.im, dest.ipiv, dest.inv_re, dest.inv_im
     raw = reinterpret(reshape, Float64, src.M)
     sipiv = src.ipiv
     wi = W + w
@@ -202,6 +202,15 @@ function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
     end
     @inbounds for i = 1:n
         dipiv[i] = sipiv[w, i]
+        dr, di = dR[i, i], dI[i, i]
+        d = dr * dr + di * di
+        if 1e-290 < d < 1e290
+            dinv_re[i] = dr / d
+            dinv_im[i] = -di / d
+        else
+            dinv_re[i] = NaN
+            dinv_im[i] = NaN
+        end
     end
     dest.nonsingular[] = src.nonsingular[w]
     dest

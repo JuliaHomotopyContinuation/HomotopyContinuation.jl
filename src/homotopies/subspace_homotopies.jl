@@ -476,12 +476,13 @@ function slice_system_and_params(H::AbstractSubspaceHomotopy, r_e::Real)
     G_r = Matrix{ComplexF64}(undef, size(M_cos)...)
     z0, _, _ = _arc_jet(ComplexF64(r_e), zero(ComplexF64), H.arc_alpha)
     _eval_geodesic!(G_r, M_cos, M_sin, Θ, z0, _subspace_row_wise(H))
+    F_tgt = _get_target_system(H)
     if off0 === nothing
-        return (H.F_target, vec(G_r))
+        return (F_tgt, vec(G_r))
     end
     v_r = Vector{ComplexF64}(undef, length(off0))
     _eval_offset!(v_r, off0, off1, z0)
-    (H.F_target, vcat(vec(G_r), v_r))
+    (F_tgt, vcat(vec(G_r), v_r))
 end
 
 ##########################################################################
@@ -501,7 +502,7 @@ to `V` and `b(c)` linearly interpolates the Stiefel-projected offsets.
 """
 mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
-    F_target::ModelKit.InterpretedSystem
+    F_target::Union{Nothing,ModelKit.InterpretedSystem}
     p_fixed::Union{Nothing,Vector{ComplexF64}}
     V::LinearSubspace
     W::LinearSubspace
@@ -521,6 +522,7 @@ mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     work::_SubspaceWork{ComplexF64}
     batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
     version::Base.RefValue{Int}
+    geo_scratch::_GrassmannScratch
 end
 
 @inline _subspace_row_wise(::ExtrinsicSubspaceHomotopy) = Val(true)
@@ -556,17 +558,50 @@ function _compute_subspace_geodesic!(H::ExtrinsicSubspaceHomotopy, V::LinearSubs
         "subspaces must live in ambient dim $(H.n)"))
     codim(V) == H.c_dim && codim(W) == H.c_dim || throw(DimensionMismatch(
         "subspaces must have codim $(H.c_dim)"))
+    if H.version[] > 0 && V === H.V && W === H.W
+        return H
+    end
+    need_arc = _need_complex_arc(W.A, V.A, H.complex_twist, H.c_dim)
+    sc = H.geo_scratch
+    same_frame = H.version[] > 0 && H.V.A == V.A && H.W.A == W.A
     H.V = V; H.W = W
-    A_W = Matrix{ComplexF64}(W.A')
-    A_V = Matrix{ComplexF64}(V.A')
-    A_V_tw, U_γ, need_arc = _complex_frame_twist(A_W, A_V, H.complex_twist, rng)
-    g = grassmannian_svd(A_W, A_V_tw)
-    H.P_cos .= g.Q_cos'; H.P_sin .= g.Q'; H.Θ .= g.Θ
-    H.U_svd .= g.U; H.V_svd .= g.V; H.U_gamma .= U_γ
-    H.b0 .= g.U' * ComplexF64.(W.b)
-    H.b1 .= g.V' * (U_γ' * ComplexF64.(V.b))
-    max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
-    has_shift = LinearAlgebra.norm(H.b0 .- H.b1) > 1e-13
+    if !same_frame
+        Ac, Bc = sc.Ac, sc.Bc
+        @inbounds for j = 1:H.c_dim, i = 1:H.n
+            Ac[i, j] = conj(ComplexF64(W.A[j, i]))
+            Bc[i, j] = conj(ComplexF64(V.A[j, i]))
+        end
+        _grassmannian_svd!(sc.Q_cos, sc.Q, H.Θ, H.U_svd, H.V_svd, Ac, Bc, sc)
+        @inbounds for j = 1:H.n, i = 1:H.c_dim
+            H.P_cos[i, j] = conj(sc.Q_cos[j, i])
+            H.P_sin[i, j] = conj(sc.Q[j, i])
+        end
+        # U_gamma is identity (filled once at construction).
+    end
+    c_dim = H.c_dim
+    U_svd = H.U_svd
+    V_svd = H.V_svd
+    Wb = W.b
+    Vb = V.b
+    @inbounds for i = 1:c_dim
+        s0 = zero(ComplexF64)
+        s1 = zero(ComplexF64)
+        for j = 1:c_dim
+            s0 += conj(U_svd[j, i]) * ComplexF64(Wb[j])
+            s1 += conj(V_svd[j, i]) * ComplexF64(Vb[j])
+        end
+        H.b0[i] = s0
+        H.b1[i] = s1
+    end
+    max_θ = isempty(H.Θ) ? 0.0 : maximum(H.Θ)
+    has_shift = false
+    if max_θ <= 1e-13
+        s2 = 0.0
+        @inbounds for i = 1:H.c_dim
+            s2 += abs2(H.b0[i] - H.b1[i])
+        end
+        has_shift = s2 > 1e-26
+    end
     H.arc_alpha = (need_arc && (max_θ > 1e-13 || has_shift)) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
     H.version[] += 1
     H
@@ -586,29 +621,39 @@ function ExtrinsicSubspaceHomotopy(
     m + c_dim >= n || throw(ArgumentError(
         "extrinsic slice system ($m + $c_dim) × $n is underdetermined"))
     H = ExtrinsicSubspaceHomotopy(
-        F, _build_extrinsic_target_system(F, c_dim, p_fixed), p_fixed,
+        F, nothing, p_fixed,
         V, W, m, n, c_dim, complex_twist, 0.0,
         zeros(ComplexF64, c_dim, n), zeros(ComplexF64, c_dim, n), zeros(Float64, c_dim),
         zeros(ComplexF64, c_dim, c_dim), zeros(ComplexF64, c_dim, c_dim),
-        zeros(ComplexF64, c_dim, c_dim),
+        Matrix{ComplexF64}(LinearAlgebra.I, c_dim, c_dim),
         zeros(ComplexF64, c_dim), zeros(ComplexF64, c_dim),
         _SubspaceWork(ComplexF64, c_dim, n, c_dim, 0, m, m, n, 0, p_fixed),
-        nothing, Ref(0),
+        nothing, Ref(0), _GrassmannScratch(n, c_dim),
     )
     _compute_subspace_geodesic!(H, V, W, rng)
 end
 
+function _get_target_system(H::ExtrinsicSubspaceHomotopy)
+    ft = H.F_target
+    if ft === nothing
+        ft = _build_extrinsic_target_system(H.F, H.c_dim, H.p_fixed)
+        H.F_target = ft
+    end
+    ft
+end
+
 Base.size(H::ExtrinsicSubspaceHomotopy) = (H.m + H.c_dim, H.n)
 target_system_and_params(H::ExtrinsicSubspaceHomotopy) =
-    (H.F_target, vcat(vec(ComplexF64.(H.W.A)), ComplexF64.(H.W.b)))
+    (_get_target_system(H), vcat(vec(ComplexF64.(H.W.A)), ComplexF64.(H.W.b)))
 
 function worker_homotopy(H::ExtrinsicSubspaceHomotopy)
     ExtrinsicSubspaceHomotopy(
-        worker_system(H.F), worker_system(H.F_target), H.p_fixed,
+        worker_system(H.F), H.F_target === nothing ? nothing : worker_system(H.F_target), H.p_fixed,
         H.V, H.W, H.m, H.n, H.c_dim, H.complex_twist, H.arc_alpha,
         copy(H.P_cos), copy(H.P_sin), copy(H.Θ),
         copy(H.U_svd), copy(H.V_svd), copy(H.U_gamma), copy(H.b0), copy(H.b1),
         _make_subspace_work(ComplexF64, H, H.p_fixed), nothing, Ref(H.version[]),
+        _GrassmannScratch(H.n, H.c_dim),
     )
 end
 
@@ -856,7 +901,7 @@ from `W` (`c = 0`) to `V` (`c = 1`).
 """
 mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
-    F_target::ModelKit.InterpretedSystem
+    F_target::Union{Nothing,ModelKit.InterpretedSystem}
     p_fixed::Union{Nothing,Vector{ComplexF64}}
     V::LinearSubspace
     W::LinearSubspace
@@ -874,6 +919,7 @@ mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     work::_SubspaceWork{ComplexF64}
     batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
     version::Base.RefValue{Int}
+    geo_scratch::_GrassmannScratch
 end
 
 @inline _subspace_row_wise(::IntrinsicSubspaceHomotopy) = Val(false)
@@ -887,15 +933,35 @@ function _compute_subspace_geodesic!(H::IntrinsicSubspaceHomotopy, V::LinearSubs
         "subspaces must live in ambient dim $(H.n)"))
     dim(V) == H.k && dim(W) == H.k || throw(DimensionMismatch(
         "subspaces must have dim $(H.k)"))
+    if H.version[] > 0 && V === H.V && W === H.W
+        return H
+    end
+    need_arc = _need_complex_arc(W.Y, V.Y, H.complex_twist, H.k)
+    same_frame = H.version[] > 0 && H.V.Y == V.Y && H.W.Y == W.Y
     H.V = V; H.W = W
-    Y_W = ComplexF64.(W.Y)
-    Y_V_tw, _, need_arc = _complex_frame_twist(Y_W, ComplexF64.(V.Y), H.complex_twist, rng)
-    g = grassmannian_svd(Y_W, Y_V_tw)
-    H.Q_cos .= g.Q_cos; H.Q_sin .= g.Q; H.Θ .= g.Θ
-    H.γ_start .= Y_V_tw * g.V
-    H.u0_W .= ComplexF64.(W.u0); H.u0_V .= ComplexF64.(V.u0)
-    max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
-    has_shift = LinearAlgebra.norm(H.u0_W .- H.u0_V) > 1e-13
+    if !same_frame
+        sc = H.geo_scratch
+        Ac, Bc = sc.Ac, sc.Bc
+        @inbounds for idx in eachindex(Ac)
+            Ac[idx] = ComplexF64(W.Y[idx])
+            Bc[idx] = ComplexF64(V.Y[idx])
+        end
+        _grassmannian_svd!(H.Q_cos, H.Q_sin, H.Θ, nothing, nothing, Ac, Bc, sc)
+        copyto!(H.γ_start, sc.BV)
+    end
+    @inbounds for i = 1:H.n
+        H.u0_W[i] = ComplexF64(W.u0[i])
+        H.u0_V[i] = ComplexF64(V.u0[i])
+    end
+    max_θ = isempty(H.Θ) ? 0.0 : maximum(H.Θ)
+    has_shift = false
+    if max_θ <= 1e-13
+        s2 = 0.0
+        @inbounds for i = 1:H.n
+            s2 += abs2(H.u0_W[i] - H.u0_V[i])
+        end
+        has_shift = s2 > 1e-26
+    end
     H.arc_alpha = (need_arc && (max_θ > 1e-13 || has_shift)) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
     H.version[] += 1
     H
@@ -915,26 +981,36 @@ function IntrinsicSubspaceHomotopy(
         "start and target subspaces must have the same dim ($k vs $(dim(W)))"))
     m >= k || throw(ArgumentError("intrinsic system $m × $k is underdetermined"))
     H = IntrinsicSubspaceHomotopy(
-        F, _build_intrinsic_target_base(F, k, p_fixed, false), p_fixed,
+        F, nothing, p_fixed,
         V, W, m, n, k, complex_twist, 0.0,
         zeros(ComplexF64, n, k), zeros(ComplexF64, n, k), zeros(Float64, k),
         zeros(ComplexF64, n, k), zeros(ComplexF64, n), zeros(ComplexF64, n),
         _SubspaceWork(ComplexF64, n, k, n, n, 0, m, n, n, p_fixed),
-        nothing, Ref(0),
+        nothing, Ref(0), _GrassmannScratch(n, k),
     )
     _compute_subspace_geodesic!(H, V, W, rng)
 end
 
+function _get_target_system(H::IntrinsicSubspaceHomotopy)
+    ft = H.F_target
+    if ft === nothing
+        ft = _build_intrinsic_target_base(H.F, H.k, H.p_fixed, false)
+        H.F_target = ft
+    end
+    ft
+end
+
 Base.size(H::IntrinsicSubspaceHomotopy) = (H.m, H.k)
-target_system_and_params(H::IntrinsicSubspaceHomotopy) = (H.F_target, vcat(vec(H.Q_cos), H.u0_W))
+target_system_and_params(H::IntrinsicSubspaceHomotopy) = (_get_target_system(H), vcat(vec(H.Q_cos), H.u0_W))
 
 function worker_homotopy(H::IntrinsicSubspaceHomotopy)
     IntrinsicSubspaceHomotopy(
-        worker_system(H.F), worker_system(H.F_target), H.p_fixed,
+        worker_system(H.F), H.F_target === nothing ? nothing : worker_system(H.F_target), H.p_fixed,
         H.V, H.W, H.m, H.n, H.k, H.complex_twist, H.arc_alpha,
         copy(H.Q_cos), copy(H.Q_sin), copy(H.Θ), copy(H.γ_start),
         copy(H.u0_W), copy(H.u0_V),
         _make_subspace_work(ComplexF64, H, H.p_fixed), nothing, Ref(H.version[]),
+        _GrassmannScratch(H.n, H.k),
     )
 end
 
@@ -989,7 +1065,7 @@ Optimal for homogeneous/projective systems and large affine offset translations.
 """
 mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
-    F_target::ModelKit.InterpretedSystem
+    F_target::Union{Nothing,ModelKit.InterpretedSystem}
     p_fixed::Union{Nothing,Vector{ComplexF64}}
     V::LinearSubspace
     W::LinearSubspace
@@ -1005,6 +1081,7 @@ mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
     work::_SubspaceWork{ComplexF64}
     batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
     version::Base.RefValue{Int}
+    geo_scratch::_GrassmannScratch
 end
 
 @inline _subspace_row_wise(::IntrinsicSubspaceProjectiveHomotopy) = Val(false)
@@ -1019,13 +1096,23 @@ function _compute_subspace_geodesic!(H::IntrinsicSubspaceProjectiveHomotopy, V::
         "subspaces must live in ambient dim $(H.n)"))
     dim(V) + 1 == H.kp1 && dim(W) + 1 == H.kp1 || throw(DimensionMismatch(
         "subspaces must have dim $(H.kp1 - 1)"))
+    if H.version[] > 0 && V === H.V && W === H.W
+        return H
+    end
+    need_arc = _need_complex_arc(W.Y_proj, V.Y_proj, H.complex_twist, H.kp1)
+    same_frame = H.version[] > 0 && H.V.Y_proj == V.Y_proj && H.W.Y_proj == W.Y_proj
     H.V = V; H.W = W
-    Yp_W = ComplexF64.(W.Y_proj)
-    Yp_V_tw, _, need_arc = _complex_frame_twist(Yp_W, ComplexF64.(V.Y_proj), H.complex_twist, rng)
-    g = grassmannian_svd(Yp_W, Yp_V_tw)
-    H.Q_cos .= g.Q_cos; H.Q_sin .= g.Q; H.Θ .= g.Θ
-    H.γ_start .= Yp_V_tw * g.V
-    max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
+    if !same_frame
+        sc = H.geo_scratch
+        Ac, Bc = sc.Ac, sc.Bc
+        @inbounds for idx in eachindex(Ac)
+            Ac[idx] = ComplexF64(W.Y_proj[idx])
+            Bc[idx] = ComplexF64(V.Y_proj[idx])
+        end
+        _grassmannian_svd!(H.Q_cos, H.Q_sin, H.Θ, nothing, nothing, Ac, Bc, sc)
+        copyto!(H.γ_start, sc.BV)
+    end
+    max_θ = isempty(H.Θ) ? 0.0 : maximum(H.Θ)
     H.arc_alpha = (need_arc && max_θ > 1e-13) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
     H.version[] += 1
     H
@@ -1046,25 +1133,35 @@ function IntrinsicSubspaceProjectiveHomotopy(
     m + 1 >= kp1 || throw(ArgumentError(
         "projective intrinsic system ($(m + 1)) × $kp1 is underdetermined"))
     H = IntrinsicSubspaceProjectiveHomotopy(
-        F, _build_intrinsic_target_base(F, kp1, p_fixed, true), p_fixed,
+        F, nothing, p_fixed,
         V, W, m, n, kp1, complex_twist, 0.0,
         zeros(ComplexF64, n + 1, kp1), zeros(ComplexF64, n + 1, kp1), zeros(Float64, kp1),
         zeros(ComplexF64, n + 1, kp1),
         _SubspaceWork(ComplexF64, n + 1, kp1, 0, n, m, m, n, n, p_fixed),
-        nothing, Ref(0),
+        nothing, Ref(0), _GrassmannScratch(n + 1, kp1),
     )
     _compute_subspace_geodesic!(H, V, W, rng)
 end
 
+function _get_target_system(H::IntrinsicSubspaceProjectiveHomotopy)
+    ft = H.F_target
+    if ft === nothing
+        ft = _build_intrinsic_target_base(H.F, H.kp1, H.p_fixed, true)
+        H.F_target = ft
+    end
+    ft
+end
+
 Base.size(H::IntrinsicSubspaceProjectiveHomotopy) = (H.m + 1, H.kp1)
-target_system_and_params(H::IntrinsicSubspaceProjectiveHomotopy) = (H.F_target, vec(H.Q_cos))
+target_system_and_params(H::IntrinsicSubspaceProjectiveHomotopy) = (_get_target_system(H), vec(H.Q_cos))
 
 function worker_homotopy(H::IntrinsicSubspaceProjectiveHomotopy)
     IntrinsicSubspaceProjectiveHomotopy(
-        worker_system(H.F), worker_system(H.F_target), H.p_fixed,
+        worker_system(H.F), H.F_target === nothing ? nothing : worker_system(H.F_target), H.p_fixed,
         H.V, H.W, H.m, H.n, H.kp1, H.complex_twist, H.arc_alpha,
         copy(H.Q_cos), copy(H.Q_sin), copy(H.Θ), copy(H.γ_start),
         _make_subspace_work(ComplexF64, H, H.p_fixed), nothing, Ref(H.version[]),
+        _GrassmannScratch(H.n + 1, H.kp1),
     )
 end
 

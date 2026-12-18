@@ -685,36 +685,40 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
     workers::Int,
     @nospecialize(batches),
 )
-    n = ModelKit.nvariables(sys_sq)
-    st = _analyze_start_strategy(sys_sq; start_system, only_torus, variable_groups)
-    st.status === :inconsistent && return _empty_solve_result(targets, certify, endgame; expected = 0)
+    with_single_blas_thread() do
+        n = ModelKit.nvariables(sys_sq)
+        st = _analyze_start_strategy(sys_sq; start_system, only_torus, variable_groups)
+        st.status === :inconsistent && return _empty_solve_result(targets, certify, endgame; expected = 0)
 
-    sc, scaled_coeffs = if scaling === :auto && st.supports !== nothing
-        compute_torus_scaling(st.supports, st.coeffs)
-    else
-        (identity_torus_scaling(n), st.coeffs)
+        sc, scaled_coeffs = if scaling === :auto && st.supports !== nothing
+            compute_torus_scaling(st.supports, st.coeffs)
+        elseif scaling === :auto
+            (compute_dag_scaling(sys_sq), st.coeffs)
+        else
+            (identity_torus_scaling(n), st.coeffs)
+        end
+        rng = seed === nothing ? Random.Xoshiro(0x574e445253544152) : Random.Xoshiro(UInt64(hash(seed)))
+
+        # When unscaling or original-parameter recertification is required after `_solve_core`,
+        # skip redundant final certification on F̃ when endgame === nothing, while keeping endgame
+        # certification active when endgame !== nothing (needed for fast regular classification).
+        need_recert = !sc.is_identity || q_cert_orig !== nothing
+        inner_cert = (need_recert && endgame === nothing) ? :none : certify
+
+        spec = _build_ab_initio_start(sys_sq, st, sc, scaled_coeffs;
+            start_system, only_torus, balance, rng, workers)
+        spec.mode === :zero_mv && return _empty_solve_result(targets, certify, endgame; expected = 0)
+        R_sc = if spec.mode === :polyhedral
+            _solve_polyhedral_core(spec.built::_PolyhedralBundle;
+                targets, profile, options, retrack, verify, certify = inner_cert,
+                endgame, deflation, detours, expected, rtol, workers, batches)
+        else
+            _solve_core(spec.H, spec.starts; targets, profile, options, retrack, verify,
+                certify = inner_cert, endgame, deflation, detours, expected, rtol, workers, batches)
+        end
+        _postprocess_ab_initio_result(R_sc, sc, F_cert_orig, q_cert_orig;
+            only_torus, recertify = spec.shifted_torus, certify, workers, rtol)
     end
-    rng = seed === nothing ? Random.Xoshiro(0x574e445253544152) : Random.Xoshiro(UInt64(hash(seed)))
-
-    # When unscaling or original-parameter recertification is required after `_solve_core`,
-    # skip redundant final certification on F̃ when endgame === nothing, while keeping endgame
-    # certification active when endgame !== nothing (needed for fast regular classification).
-    need_recert = !sc.is_identity || q_cert_orig !== nothing
-    inner_cert = (need_recert && endgame === nothing) ? :none : certify
-
-    spec = _build_ab_initio_start(sys_sq, st, sc, scaled_coeffs;
-        start_system, only_torus, balance, rng, workers)
-    spec.mode === :zero_mv && return _empty_solve_result(targets, certify, endgame; expected = 0)
-    R_sc = if spec.mode === :polyhedral
-        _solve_polyhedral_core(spec.built::_PolyhedralBundle;
-            targets, profile, options, retrack, verify, certify = inner_cert,
-            endgame, deflation, detours, expected, rtol, workers, batches)
-    else
-        _solve_core(spec.H, spec.starts; targets, profile, options, retrack, verify,
-            certify = inner_cert, endgame, deflation, detours, expected, rtol, workers, batches)
-    end
-    _postprocess_ab_initio_result(R_sc, sc, F_cert_orig, q_cert_orig;
-        only_torus, recertify = spec.shifted_torus, certify, workers, rtol)
 end
 
 """
