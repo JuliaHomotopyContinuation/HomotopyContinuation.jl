@@ -29,3 +29,29 @@
     D_scale = duplicates!(F_scale, deepcopy(pts))
     @test isempty(D_scale.unconverged) && nclusters(D_scale) == 4
 end
+
+@testset "Duplicate estimates with cached and additional probe directions" begin
+    HC = HomotopyContinuation
+    @var x y
+    F = System([x^2 - 1, y^2 - 1], [x, y])
+    dc = HC.DuplicateCache(InterpretedSystem(F))
+    z = ComplexF64[1, -1]
+    w = [0.25, 2.0]
+    ρ = 2e-4
+    for probes in (1, 2, 5)
+        est = HC.newton_estimate!(dc, z, nothing, w; probes, ρ)
+        δ = [ρ * w[i] * HC.probe_phase(i, probes) for i in eachindex(z)]
+        @test dc.y == z + δ
+        @test dc.v == z - δ
+        @test HC.is_converged(est)
+    end
+    H, starts = polyhedral_start_system(F; seed = 7)
+    tc = HC._ToricCellDupCache(H)
+    zt = collect(starts[1])
+    for probes in (2, 3)
+        HC._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
+        δ = [ρ * tc.w[i] * HC.probe_phase(i, probes) for i in eachindex(zt)]
+        @test tc.y == zt + δ
+        @test tc.v == zt - δ
+    end
+end

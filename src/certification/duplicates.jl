@@ -76,6 +76,7 @@ struct DuplicateCache{S}
     xd::Vector{ComplexDF64}
     pd::Vector{ComplexDF64}
     ud::Vector{ComplexDF64}
+    phases::Matrix{ComplexF64}
 end
 function DuplicateCache(F; lu = nothing)
     m, n = size(F)
@@ -85,7 +86,7 @@ function DuplicateCache(F; lu = nothing)
         isnothing(lu) ? solver_lu(F, m, n) : SolverLU(lu),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexF64, m), zeros(ComplexF64, m),
-        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m))
+        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m), _probe_phases(n))
 end
 
 # Newton update Δ = J⁻¹ F(x) with the current LU and a double-double residual
@@ -98,6 +99,11 @@ wnorm(v, w) = maximum(i -> abs(v[i]) / w[i], eachindex(v); init = 0.0)
 
 # fixed pseudo-random unit phases for the probe directions (deterministic)
 probe_phase(i, k) = cis(2π * mod(0.7548776662466927 * i + 0.5698402909980532 * k, 1))
+
+# Cache the two default directions. Extra probes use the same formula on demand.
+_probe_phases(n) = [probe_phase(i, k) for i = 1:n, k = 1:2]
+@inline probe_phase(phases::Matrix{ComplexF64}, i, k) =
+    k <= size(phases, 2) ? phases[i, k] : probe_phase(i, k)
 
 """
     newton_estimate!(cache, x, p, w; refine = 3, probes = 2, ρ = 1e-4, safety = 4) -> NewtonEstimate
@@ -135,7 +141,7 @@ function newton_estimate!(c::DuplicateCache, x::AbstractVector, p, w;
     ω = 0.0
     for k = 1:probes
         @inbounds for i in eachindex(x)
-            δ = ρ * w[i] * probe_phase(i, k)
+            δ = ρ * w[i] * probe_phase(c.phases, i, k)
             c.y[i] = x[i] + δ
             c.v[i] = x[i] - δ
         end
