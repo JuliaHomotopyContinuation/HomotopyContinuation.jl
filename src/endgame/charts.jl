@@ -339,9 +339,12 @@ struct SingleFlightCache{K,V}
     lock::ReentrantLock
     data::Dict{K,V}
     inflight::Dict{K,Base.Event}
+    capacity::Int
 end
-SingleFlightCache{K,V}() where {K,V} =
-    SingleFlightCache{K,V}(ReentrantLock(), Dict{K,V}(), Dict{K,Base.Event}())
+function SingleFlightCache{K,V}(capacity::Int = typemax(Int)) where {K,V}
+    capacity > 0 || throw(ArgumentError("cache capacity must be positive"))
+    SingleFlightCache{K,V}(ReentrantLock(), Dict{K,V}(), Dict{K,Base.Event}(), capacity)
+end
 
 function _singleflight_get!(builder::F, cache::SingleFlightCache{K,V}, key::K)::V where {F,K,V}
     while true
@@ -368,6 +371,10 @@ function _singleflight_get!(builder::F, cache::SingleFlightCache{K,V}, key::K)::
             val = builder()::V
             lock(cache.lock)
             try
+                # Eviction releases only this reference. Active workers keep their templates.
+                if length(cache.data) >= cache.capacity
+                    delete!(cache.data, first(keys(cache.data)))
+                end
                 cache.data[key] = val
             finally
                 unlock(cache.lock)
@@ -444,6 +451,31 @@ function _fork_interpreted(F::ModelKit.InterpretedSystem)
 end
 
 const CHART_CONFIRM_BUDGET = 300
+const _CHART_TEMPLATE_LIMIT = 16
+
+# A chart program depends on the system, the full chart key (including
+# weights and scales) and the expression DAG used by the Horner lowering.
+# New interned nodes can change operation order when we rebuild a Jacobian.
+# Discard old templates when the parent arena grows. Do not retain local nodes.
+function _solve_chart_templates(H::AbstractSolverHomotopy)
+    WASM_BUILD && return ChartTemplateDict()
+    raw = unwrap_homotopy(H)
+    raw isa ParameterHomotopy{ModelKit.InterpretedSystem} || return ChartTemplateDict()
+    S = raw.F.system
+    arena = ModelKit._current_arena()
+    arena === ModelKit.ARENA || return ChartTemplateDict()
+    generation = lock(arena.lock) do
+        arena.nnodes
+    end
+    lock(S._cache_lock) do
+        cached = get(S.solver_cache, :chart_templates, nothing)
+        if cached === nothing || cached[1] != generation
+            cached = (generation, ChartTemplateDict(_CHART_TEMPLATE_LIMIT))
+            S.solver_cache[:chart_templates] = cached
+        end
+        cached[2]::ChartTemplateDict
+    end
+end
 
 function make_chart_bundle(S::ModelKit.System, H_orig::AbstractSolverHomotopy,
         spec::ChartSpec, base_opts::TrackerOptions; max_steps::Int = CHART_CONFIRM_BUDGET,
@@ -495,7 +527,7 @@ function _ensure_chart_cert_sys!(bundle::ChartBundle)
         Pt = lock(tmpl.cert_lock) do
             certification_system(tmpl.F_template)
         end
-        P = Pt === tmpl.F_template ? bundle.F : Pt
+        P = Pt === tmpl.F_template ? bundle.F : _fork_interpreted(Pt)
         bundle.F.certification_system = P
         return P
     end

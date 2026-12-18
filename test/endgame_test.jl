@@ -1228,3 +1228,56 @@ end
     @test all(c -> c !== nothing && is_certified(c), pending)
     @test recs[2].x ≈ [sqrt(2.0)]
 end
+
+@testset "Share chart programs across solves and keep separate workspaces" begin
+    hc = HomotopyContinuation
+    @var x y p
+    S = System([p * x - 1.25, y - 2x - 1], [x, y], [p])
+    spec = hc.ChartSpec([[1, 2]], [1], ones(2))
+    function bundle_for(S, q, spec)
+        H = ParameterHomotopy(InterpretedSystem(S), [2.0], [q])
+        hc.make_chart_bundle(S, H, spec, TrackerOptions(); templates = hc._solve_chart_templates(H))
+    end
+    # Initialize the chart expressions before checking reuse.
+    bundle_for(S, 0.0, spec)
+    b1 = bundle_for(S, 0.0, spec)
+    b2 = bundle_for(S, 1.25, hc.ChartSpec([[1, 2]], [1], ones(2)))
+    @test b1.template === b2.template
+    @test b1.F.cache !== b2.F.cache
+    @test b1.tracker !== b2.tracker
+    @test b1.boundary_cache !== b2.boundary_cache
+    @test b1.cert_cache === b2.cert_cache === nothing
+    function verdict(b, z)
+        first(hc.certify_chart_endpoint!(b, z, hc._chart_target_params(b)))
+    end
+    r1 = Threads.@spawn verdict(b1, ComplexF64[0, 2])
+    r2 = Threads.@spawn verdict(b2, ComplexF64[1, 3])
+    @test fetch(r1) === :certified_infinity
+    @test fetch(r2) === :finite_certified
+    @test b1.cert_cache !== b2.cert_cache
+    @test b1.F.certification_system.cache !== b2.F.certification_system.cache
+    @test verdict(b1, ComplexF64[0, 2]) === :certified_infinity
+    @test bundle_for(copy(S), 0.0, spec).template !== b1.template
+    other = hc.ChartSpec([[1, 2]], [1], ones(2), [1, 2])
+    @test bundle_for(S, 0.0, other).template !== b1.template
+    scaled = hc.ChartSpec([[1, 2]], [1], [2.0, 1.0])
+    @test bundle_for(S, 0.0, scaled).template !== b1.template
+    @test verdict(b2, ComplexF64[1, 3]) === :finite_certified
+
+    H = ParameterHomotopy(InterpretedSystem(S), [2.0], [1.25])
+    templates = hc._solve_chart_templates(H)
+    @test templates === hc._solve_chart_templates(H)
+    @test templates.capacity == hc._CHART_TEMPLATE_LIMIT
+    @test_throws ArgumentError hc.SingleFlightCache{Int,Int}(0)
+    small = hc.SingleFlightCache{Int,Int}(2)
+    for i in 1:4
+        @test hc._singleflight_get!(() -> i, small, i) == i
+        @test length(small.data) == min(i, 2)
+    end
+    ModelKit.with_arena() do
+        @test templates !== hc._solve_chart_templates(H)
+    end
+    @test templates === hc._solve_chart_templates(H)
+    ModelKit.unique_variable(:chart_test)
+    @test templates !== hc._solve_chart_templates(H)
+end
