@@ -3,12 +3,78 @@ acb_op_call(op) = Symbol(:acb_, op_call(op), :!)
 # Arity 0
 acb_op_stop!(t, m) = nothing
 
-# Arity 1 (direct Arblib calls)
-for f in (:acos, :asin, :cos, :cosh, :exp, :inv, :log, :neg, :sin, :sinh,
-          :sqr, :sqrt, :tan, :tanh, :atan, :asinh, :acosh, :atanh, :log1p, :expm1)
+# Branch-cut guards for Arb ball evaluation: a ball that touches a branch cut is not
+# holomorphic throughout the box, so returning indeterminate prevents false Krawczyk
+# certification across discontinuities.
+@inline _acb_on_neg_real_cut(x) =
+    Bool(Arblib.contains_zero(Arblib.imagref(x))) && !Bool(Arblib.is_positive(Arblib.realref(x)))
+
+@inline function _acb_on_log1p_cut(x, tmp)
+    Arblib.add!(tmp, x, 1)
+    _acb_on_neg_real_cut(tmp)
+end
+
+@inline function _acb_on_real_outer_unit_cut(x, tmp)
+    Bool(Arblib.contains_zero(Arblib.imagref(x))) || return false
+    a = Arblib.realref(tmp)
+    Arblib.abs!(a, Arblib.realref(x))
+    Arblib.sub!(a, a, 1)
+    !Bool(Arblib.is_negative(a))
+end
+
+@inline function _acb_on_imag_outer_unit_cut(x, tmp)
+    Bool(Arblib.contains_zero(Arblib.realref(x))) || return false
+    a = Arblib.realref(tmp)
+    Arblib.abs!(a, Arblib.imagref(x))
+    Arblib.sub!(a, a, 1)
+    !Bool(Arblib.is_negative(a))
+end
+
+@inline function _acb_on_acosh_cut(x, tmp)
+    Bool(Arblib.contains_zero(Arblib.imagref(x))) || return false
+    a = Arblib.realref(tmp)
+    Arblib.sub!(a, Arblib.realref(x), 1)
+    !Bool(Arblib.is_positive(a))
+end
+
+# Arity 1 (single-valued / meromorphic direct Arblib calls)
+for f in (:cos, :cosh, :exp, :inv, :neg, :sin, :sinh, :sqr, :tan, :tanh, :expm1)
     opfn = Symbol(:acb_op_, f, :!)
     afn = Symbol(f, :!)
     @eval @noinline $opfn(t, x, m) = Arblib.$afn(t, x)
+end
+# Arity 1 (branched operations: guard branch cuts before evaluating)
+for f in (:sqrt, :log)
+    opfn = Symbol(:acb_op_, f, :!)
+    afn = Symbol(f, :!)
+    @eval @noinline function $opfn(t, x, m)
+        _acb_on_neg_real_cut(x) && return Arblib.indeterminate!(t)
+        Arblib.$afn(t, x)
+    end
+end
+@noinline function acb_op_log1p!(t, x, m)
+    _acb_on_log1p_cut(x, m[1]) && return Arblib.indeterminate!(t)
+    Arblib.log1p!(t, x)
+end
+for f in (:asin, :acos, :atanh)
+    opfn = Symbol(:acb_op_, f, :!)
+    afn = Symbol(f, :!)
+    @eval @noinline function $opfn(t, x, m)
+        _acb_on_real_outer_unit_cut(x, m[1]) && return Arblib.indeterminate!(t)
+        Arblib.$afn(t, x)
+    end
+end
+for f in (:atan, :asinh)
+    opfn = Symbol(:acb_op_, f, :!)
+    afn = Symbol(f, :!)
+    @eval @noinline function $opfn(t, x, m)
+        _acb_on_imag_outer_unit_cut(x, m[1]) && return Arblib.indeterminate!(t)
+        Arblib.$afn(t, x)
+    end
+end
+@noinline function acb_op_acosh!(t, x, m)
+    _acb_on_acosh_cut(x, m[1]) && return Arblib.indeterminate!(t)
+    Arblib.acosh!(t, x)
 end
 @noinline acb_op_identity!(t, x, m) = (t[] = x)
 @noinline function acb_op_cb!(t, x, m)
@@ -20,6 +86,7 @@ end
     Arblib.inv!(t, m[1])
 end
 @noinline function acb_op_cbrt!(t, x, m)
+    _acb_on_neg_real_cut(x) && return Arblib.indeterminate!(t)
     Arblib.one!(m[1])
     Arblib.div!(m[1], m[1], UInt(3))
     Arblib.pow!(t, x, m[1])
@@ -28,9 +95,15 @@ end
 # Arity 2
 for (opfn, afn) in (
     (:acb_op_add!, :add!), (:acb_op_div!, :div!), (:acb_op_mul!, :mul!),
-    (:acb_op_sub!, :sub!), (:acb_op_pow_int!, :pow!), (:acb_op_pow!, :pow!),
+    (:acb_op_sub!, :sub!), (:acb_op_pow_int!, :pow!),
 )
     @eval @noinline $opfn(t, x, y, m) = Arblib.$afn(t, x, y)
+end
+@noinline function acb_op_pow!(t, x, y, m)
+    if !(Bool(Arblib.is_int(y)) && Bool(Arblib.is_exact(y))) && _acb_on_neg_real_cut(x)
+        return Arblib.indeterminate!(t)
+    end
+    Arblib.pow!(t, x, y)
 end
 
 # Arity 3

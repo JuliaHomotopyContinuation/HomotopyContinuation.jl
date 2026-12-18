@@ -54,7 +54,7 @@ function _make_projective_frame(Y::Matrix{T}, u0::Vector{T}) where {T<:Union{Flo
     @inbounds for j = 1:k, i = 1:n
         Yp[i, j] = Y[i, j]
     end
-    ν = sqrt(one(Float64) + real(LinearAlgebra.dot(u0, u0)))
+    ν = hypot(one(Float64), LinearAlgebra.norm(u0))
     inv_ν = inv(ν)
     @inbounds for i = 1:n
         Yp[i, k + 1] = u0[i] * inv_ν
@@ -119,8 +119,17 @@ function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number}
     R = Fqr.R
     rmin = minimum(i -> abs(R[i, i]), 1:c)
     rmax = maximum(i -> abs(R[i, i]), 1:c)
-    (isfinite(rmax) && rmax > 0.0 && rmin > 1e-13 * rmax) ||
-        throw(ArgumentError("LinearSubspace matrix A is rank-deficient"))
+    rank_ok = isfinite(rmax) && rmax > 0.0 && rmin > 1e-13 * rmax
+    # Unpivoted QR diagonal can look benign on ill-conditioned Kahan-like matrices:
+    # check 1-norm condition of R and verify via SVD only if R appears near-singular.
+    if rank_ok && c >= 2
+        Rc = LinearAlgebra.UpperTriangular(R)
+        if !(LinearAlgebra.cond(Rc, 1) < 1e13)
+            sv = LinearAlgebra.svdvals(Ac)
+            rank_ok = !isempty(sv) && isfinite(sv[1]) && sv[1] > 0.0 && sv[end] > 1e-13 * sv[1]
+        end
+    end
+    rank_ok || throw(ArgumentError("LinearSubspace matrix A is rank-deficient"))
     Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
     Q1 = Q_full[:, 1:c]
     Y = Q_full[:, (c + 1):n]

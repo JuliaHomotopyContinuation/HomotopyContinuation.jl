@@ -1,31 +1,49 @@
-# Padé(2,1) only where x₂ᵢh² and x₃ᵢh³ exceed this fraction of |xᵢ| + |x₁ᵢh| + … (squared
-# below: 1e-24 on the squared magnitudes)
+# Padé(2,1) only where x₂ᵢh² and x₃ᵢh³ exceed this fraction of max(|xᵢ|, |x₁ᵢh|, …)
 const PADE_NEGLIGIBLE = 1e-12
+
+@inline _cmax(z::ComplexF64) = max(abs(real(z)), abs(imag(z)))
 
 @inline function _predict_vec!(x̂::Vector{E}, x̂_f64::Union{Nothing,Vector{ComplexF64}},
         X::Matrix{E}, K::Int, pade::Bool, h::Float64) where {E}
     hR = convert(real(E), h)
-    h2 = h * h
-    h3 = h2 * h
+    ah = abs(h)
+    ah2 = ah * ah
+    ah3 = ah2 * ah
     @inbounds for i in eachindex(x̂)
         if pade
-            # Padé(2,1) unless x₂ᵢ or x₃ᵢ contributes nothing over the step
-            c0 = abs2(ComplexF64(X[1, i]))
-            c1 = abs2(ComplexF64(X[2, i]) * h)
-            c2 = abs2(ComplexF64(X[3, i]) * h2)
-            c3 = abs2(ComplexF64(X[4, i]) * h3)
-            τ = PADE_NEGLIGIBLE^2 * (c0 + c1 + c2 + c3)
-            if c3 > τ && c2 > τ
+            # Padé(2,1) unless x₂ᵢ or x₃ᵢ contributes nothing over the step, using
+            # overflow/underflow-safe L∞ magnitudes (no hypot) and guarding near-zero δ.
+            a0 = _cmax(ComplexF64(X[1, i]))
+            a1 = _cmax(ComplexF64(X[2, i])) * ah
+            a2 = _cmax(ComplexF64(X[3, i])) * ah2
+            a3 = _cmax(ComplexF64(X[4, i])) * ah3
+            amax = max(max(a0, a1), max(a2, a3))
+            τ = PADE_NEGLIGIBLE * amax
+            if isfinite(amax) && a3 > τ && a2 > τ
                 if E === ComplexF64
                     δ = 1 - h * X[4, i] / X[3, i]
-                    v = X[1, i] + h * (X[2, i] + h * X[3, i] / δ)
+                    dm = _cmax(δ)
+                    if 1e-4 <= dm < Inf
+                        v = X[1, i] + h * (X[2, i] + h * X[3, i] / δ)
+                        if isfinite(v)
+                            x̂[i] = v
+                            x̂_f64 === nothing || (x̂_f64[i] = v)
+                            continue
+                        end
+                    end
                 else
                     δ = one(E) - hR * (X[4, i] / X[3, i])
-                    v = X[1, i] + hR * (X[2, i] + hR * (X[3, i] / δ))
+                    dm = _cmax(ComplexF64(δ))
+                    if 1e-4 <= dm < Inf
+                        v = X[1, i] + hR * (X[2, i] + hR * (X[3, i] / δ))
+                        vf = ComplexF64(v)
+                        if isfinite(vf)
+                            x̂[i] = v
+                            x̂_f64 === nothing || (x̂_f64[i] = vf)
+                            continue
+                        end
+                    end
                 end
-                x̂[i] = v
-                x̂_f64 === nothing || (x̂_f64[i] = ComplexF64(v))
-                continue
             end
         end
         # x̂ = x + h x₁ + … + h^K x_K (Horner; FMA in Float64)
@@ -569,8 +587,8 @@ end
 # update just computed: its weighted size `nrm` over the largest residual relative to the
 # weighted 2-norm of its Jacobian row. Works on both Float64 rungs (T.U, T.u) and extended
 # rungs (leading limbs of B.U, B.u, preserved because ldiv! writes B.Δx).
-function extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64)
-    U, u = B.U, B.u
+@noinline function _scaled_cond_lower_bound(U::AbstractMatrix, u::AbstractVector,
+        w::Vector{Float64}, nrm::Float64)
     den = 0.0
     @inbounds for i in eachindex(u)
         ui = abs(ComplexF64(u[i]))
@@ -579,9 +597,13 @@ function extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64
         for j in eachindex(w)
             z = ComplexF64(U[i, j])
             a = max(abs(real(z)), abs(imag(z))) * w[j]
-            a > m && (m = a)
+            m = max(m, a)
         end
         m == 0.0 && continue
+        if !isfinite(m)
+            isnan(m) && return NaN
+            continue
+        end
         invm = inv(m)
         s = 0.0
         for j in eachindex(w)
@@ -589,10 +611,14 @@ function extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64
             s += abs2(z * (w[j] * invm))
         end
         d = (ui * invm) / sqrt(s)
-        d > den && (den = d)
+        den = max(den, d)
     end
+    isnan(den) && return NaN
     den > 0.0 ? nrm / den : 0.0
 end
+
+extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64) =
+    _scaled_cond_lower_bound(B.U, B.u, w, nrm)
 
 function cond_lower_bound(T::Tracker, nrm)
     rung = T.rung[]
@@ -603,11 +629,16 @@ function cond_lower_bound(T::Tracker, nrm)
     @inbounds for i in eachindex(u)
         s = 0.0
         for j in eachindex(w)
-            s += abs2(U[i, j]) * abs2(w[j])
+            s = muladd(abs2(U[i, j]), abs2(w[j]), s)
         end
-        s > 0 && (den2 = max(den2, abs2(u[i]) / s))
+        u2 = abs2(u[i])
+        if (0x1p-996 <= s < 0x1p996) && (0x1p-996 <= u2 < 0x1p996 || iszero(u[i]))
+            den2 = max(den2, u2 / s)
+        elseif s != 0.0 || !iszero(u[i]) || !isfinite(s)
+            return _scaled_cond_lower_bound(U, u, w, Float64(nrm))
+        end
     end
-    den2 > 0 ? nrm / sqrt(den2) : 0.0
+    den2 > 0.0 ? Float64(nrm) / sqrt(den2) : 0.0
 end
 
 # A rejected attempt that ends with ‖Δx‖_w ≤ stall_factor · newton_tol while Newton
@@ -647,7 +678,7 @@ const POLISH_DD_FACTOR = 10
         end
         if s > 0.0
             ri = ai / s
-            ri > r_eq && (r_eq = ri)
+            r_eq = max(r_eq, ri)
         else
             return false
         end
@@ -669,13 +700,14 @@ function correct!(T::Tracker, r′, st::TrackState)
         newton_update!(T, T.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
         T.x̂ .-= T.Δx
         nrm = weighted_norm(T.Δx, T.w)
+        isfinite(nrm) || return (false, nrm, Θ, k)
         if nrm ≤ opts.newton_tol
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
         end
         if k > 1
             Θ = nrm / prev
-            # not contracting: the predicted point is outside the Newton region
-            Θ ≥ opts.max_contraction && return (false, nrm, Θ, k)
+            # not contracting (or NaN contraction): the predicted point is outside the Newton region
+            !(Θ < opts.max_contraction) && return (false, nrm, Θ, k)
             # remaining error after this update, bounded by the observed contraction
             if Θ / (1 - Θ) * nrm ≤ opts.newton_tol
                 return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
@@ -708,6 +740,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
         extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
         B.x̂ .-= B.Δx
         nrm = weighted_norm(T.Δx, T.w)
+        isfinite(nrm) || return (false, nrm, Θ, k)
         noise_E = max(eval_floor, cond_eps * extended_cond_lower_bound(B, T.w, nrm))
         tol_ext = (in_eg && E === ComplexDF64) ? opts.newton_tol :
             min(opts.newton_tol, max(E === ComplexQD ? 1e-16 : 1e-14, 10.0 * noise_E))
@@ -720,7 +753,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
             # Θ < 3); k≥3 still enforces strict contraction Θ < max_contraction.
             allow_grace = (k == 2 && k < max_it &&
                 (nrm ≤ 1e-5 || (max(nrm, prev) ≤ 1e-4 && Θ < 3.0)))
-            (nrm > noise_E && Θ ≥ opts.max_contraction && !allow_grace) && return (false, nrm, Θ, k)
+            (nrm > noise_E && !(Θ < opts.max_contraction) && !allow_grace) && return (false, nrm, Θ, k)
         end
         if nrm ≤ tol_ext
             if k == 1 && nrm > noise_E

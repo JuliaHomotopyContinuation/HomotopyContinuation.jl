@@ -114,7 +114,7 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
             for j = 1:n, i = 1:m
                 @simd ivdep for w = 1:W
                     v = max(abs(raw[w, i, j]), abs(raw[W + w, i, j]))
-                    rmax[w, i] = ifelse(v > rmax[w, i], v, rmax[w, i])
+                    rmax[w, i] = max(v, rmax[w, i])
                 end
             end
             for w = 1:W
@@ -212,7 +212,7 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchQR{W}, B::Vector{ComplexV
             ores = 0.0; wi = W + w
             for i = (n + 1):m
                 v = hypot(raw_b[w, i], raw_b[wi, i])
-                v > ores && (ores = v)
+                ores = max(ores, v)
             end
             F.orth_res[w] = ores
         end

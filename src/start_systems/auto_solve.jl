@@ -424,24 +424,30 @@ Base.@nospecializeinfer @noinline function _projective_patch_system(@nospecializ
     groups = _chart_groups(sys, variable_groups)
     if isnothing(groups)
         projective === true && throw(ArgumentError("expected homogeneous polynomial equations"))
-        return (F, 0)
+        return (F, 0, nothing)
     end
-    m + length(groups) >= n || return (F, 0)
+    m + length(groups) >= n || return (F, 0, nothing)
     chart = _homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0))
     patched = ModelKit.System([chart.rows; chart.patches], chart.vars, sys.parameters;
         variable_groups = sys.variable_groups)
-    (patched, length(chart.patches))
+    (patched, length(chart.patches), groups)
 end
 
-Base.@nospecializeinfer function _projective_input_with_fixed(@nospecialize(F),
+Base.@nospecializeinfer function _projective_patch_info(@nospecialize(F),
         @nospecialize(variable_groups), @nospecialize(seed), projective = :auto)
-    projective === false && return (F, 0)
+    projective === false && return (F, 0, nothing)
     projective === true || projective === :auto ||
         throw(ArgumentError("projective must be true, false or :auto"))
     sys = _unwrap_modelkit_system(F)
     m, n = size(sys)
-    projective === :auto && m >= n && return (F, 0)
+    projective === :auto && m >= n && return (F, 0, nothing)
     Base.inferencebarrier(_projective_patch_system)(F, sys, variable_groups, seed, projective)
+end
+
+Base.@nospecializeinfer function _projective_input_with_fixed(@nospecialize(F),
+        @nospecialize(variable_groups), @nospecialize(seed), projective = :auto)
+    patched, n_fixed, _ = _projective_patch_info(F, variable_groups, seed, projective)
+    (patched, n_fixed)
 end
 
 _projective_input(F, variable_groups, seed, projective = :auto) =
@@ -803,7 +809,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
     if !isnothing(target_subspace)
         F = Base.inferencebarrier(_sliced_system)(_unwrap_modelkit_system(F), target_subspace)
     end
-    F, n_fixed = _projective_input_with_fixed(F, get(d, :variable_groups, nothing),
+    F, n_fixed, proj_groups = _projective_patch_info(F, get(d, :variable_groups, nothing),
         get(d, :seed, nothing), projective)
     projective === false && size(F, 1) < size(F, 2) &&
         throw(ArgumentError("too few equations for an affine solve"))
@@ -814,7 +820,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         R = _with_interrupt_recovery(catch_interrupt, targets, expected) do
             Base.inferencebarrier(_stream_solve_dict)(F, stop_early_cb, bitmask, n_fixed, d)
         end
-        return _with_seed(R, seed)
+        return _with_projective_groups(_with_seed(R, seed), proj_groups)
     end
     R = _with_progress(progress, :solve, F, seed; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, targets, expected) do
@@ -846,7 +852,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
                 Int(get(d, :fixed_rows, n_fixed)))
         end
     end
-    _with_seed(R, seed)
+    _with_projective_groups(_with_seed(R, seed), proj_groups)
 end
 
 Base.@nospecializeinfer function _solve_ab_initio(

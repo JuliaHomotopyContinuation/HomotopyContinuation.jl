@@ -106,8 +106,19 @@ op_cos(x) = cos(x)
 op_cosh(x) = cosh(x)
 op_exp(x) = exp(x)
 op_identity(x) = identity(x)
+@inline _in_fast_inv_window(d::Float64) = 0x1p-996 <= d < 0x1p996
+@noinline _op_inv_slow(x::ComplexF64) = inv(x)
+@noinline _op_div_slow(a::ComplexF64, b::ComplexF64) = a / b
 op_inv(x) = inv(x)
-op_inv(x::Complex) = Base.FastMath.inv_fast(x)
+@inline function op_inv(x::ComplexF64)
+    a, b = reim(x)
+    d = muladd(a, a, b * b)
+    if _in_fast_inv_window(d)
+        return ComplexF64(a / d, -b / d)
+    end
+    _op_inv_slow(x)
+end
+op_inv(x::Complex) = inv(x)
 op_invsqr(x) = op_sqr(op_inv(x))
 op_log(x) = log(x)
 op_neg(x) = -x
@@ -129,12 +140,25 @@ op_expm1(x) = expm1(x)
 
 # arity 2
 op_add(a, b) = a + b
-op_div(a, b) = Base.FastMath.div_fast(a, b)
+op_div(a, b) = a / b
+@inline function op_div(a::ComplexF64, b::ComplexF64)
+    br, bi = reim(b)
+    d = muladd(br, br, bi * bi)
+    if _in_fast_inv_window(d)
+        inv_d = inv(d)
+        ir, ii = br * inv_d, -bi * inv_d
+        ar, ai = reim(a)
+        return ComplexF64(muladd(ar, ir, -ai * ii), muladd(ar, ii, ai * ir))
+    end
+    _op_div_slow(a, b)
+end
 op_mul(a, b) = a * b
 op_sub(a, b) = a - b
 
-op_pow_int(x, p::Integer) =
-    p > 0 ? Base.power_by_squaring(x, p) : op_inv(Base.power_by_squaring(x, -p))
+function op_pow_int(x, p::Integer)
+    p == 0 && return one(x)
+    p > 0 ? Base.power_by_squaring(x, p) : Base.power_by_squaring(op_inv(x), -Int64(p))
+end
 op_pow(x, y) = x^y
 
 # arity 3

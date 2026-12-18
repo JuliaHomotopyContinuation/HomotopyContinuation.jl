@@ -34,5 +34,7 @@ function _power_by_squaring(x::ComplexExtended, p::Integer)
     end
     y
 end
-@noinline op_pow_int(x::ComplexExtended, p::Integer) =
-    p > 0 ? _power_by_squaring(x, p) : op_inv(_power_by_squaring(x, -p))
+@noinline function op_pow_int(x::ComplexExtended, p::Integer)
+    p == 0 && return one(x)
+    p > 0 ? _power_by_squaring(x, p) : _power_by_squaring(op_inv(x), -Int64(p))
+end

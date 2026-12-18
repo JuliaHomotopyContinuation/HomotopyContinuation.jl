@@ -39,11 +39,14 @@ mutable struct PathRecord
     cluster::Int
     endgame::Union{Nothing,EndgameResult}
     x_ext::ExtPoint
+    projective_groups::Union{Nothing,Vector{Vector{Int}}}
 end
 PathRecord(start, status, x, stage, attempts, reverse) =
-    PathRecord(start, status, x, stage, attempts, reverse, :none, 0, 0, nothing, nothing)
+    PathRecord(start, status, x, stage, attempts, reverse, :none, 0, 0, nothing, nothing, nothing)
 PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame) =
-    PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, nothing)
+    PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, nothing, nothing)
+PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext) =
+    PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext, nothing)
 
 """
     SingularCluster
@@ -112,13 +115,15 @@ struct SolveResult
     targets::Symbol
     stopped::Bool
     seed::Union{Nothing,Integer}
+    projective_groups::Union{Nothing,Vector{Vector{Int}}}
     Base.@nospecializeinfer function SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}},
             unsure::Vector{Int}, @nospecialize(expected), retracked::Vector{Int},
             seconds::Dict{Symbol,Float64}, @nospecialize(certification),
             @nospecialize(endgame), clusters::Vector{SingularCluster},
-            normalized::Symbol, targets::Symbol, stopped::Bool, @nospecialize(seed))
+            normalized::Symbol, targets::Symbol, stopped::Bool, @nospecialize(seed),
+            projective_groups::Union{Nothing,Vector{Vector{Int}}} = nothing)
         new(records, conflicts, unsure, expected, retracked, seconds, certification,
-            endgame, clusters, normalized, targets, stopped, seed)
+            endgame, clusters, normalized, targets, stopped, seed, projective_groups)
     end
 end
 Base.@nospecializeinfer SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
@@ -127,16 +132,24 @@ Base.@nospecializeinfer SolveResult(records::Vector{PathRecord}, conflicts::Vect
         clusters::Vector{SingularCluster}, normalized::Symbol, targets::Symbol,
         stopped::Bool) =
     SolveResult(records, conflicts, unsure, expected, retracked, seconds, certification,
-        endgame, clusters, normalized, targets, stopped, nothing)
+        endgame, clusters, normalized, targets, stopped, nothing, nothing)
 function with_fields(R::SolveResult;
         records = R.records, conflicts = R.conflicts, unsure = R.unsure,
         expected = R.expected, retracked = R.retracked, seconds = R.seconds,
         certification = R.certification, endgame = R.endgame, clusters = R.clusters,
-        normalized = R.normalized, targets = R.targets, stopped = R.stopped, seed = R.seed)
+        normalized = R.normalized, targets = R.targets, stopped = R.stopped, seed = R.seed,
+        projective_groups = R.projective_groups)
     SolveResult(records, conflicts, unsure, expected, retracked, seconds,
-        certification, endgame, clusters, normalized, targets, stopped, seed)
+        certification, endgame, clusters, normalized, targets, stopped, seed, projective_groups)
 end
 _with_seed(R::SolveResult, @nospecialize(seed)) = with_fields(R; seed)
+function _with_projective_groups(R::SolveResult, groups::Union{Nothing,Vector{Vector{Int}}})
+    isnothing(groups) && return R
+    for r in R.records
+        r.projective_groups = groups
+    end
+    with_fields(R; projective_groups = groups)
+end
 Base.keys(R::SolveResult) = keys(R.records)
 Base.pairs(R::SolveResult) = pairs(R.records)
 SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
@@ -256,38 +269,65 @@ end
 # other (transitively): sort by a random real projection, compare inside the window the
 # projection allows, union-find. O(N log N) for well separated points.
 function clusters(xs, idx::Vector{Int}; rtol = 1e-6, σ::Union{Nothing,AbstractVector{<:Real}} = nothing)
-    isempty(idx) && return Vector{Int}[]
-    n = length(xs[idx[1]])
+    (isempty(idx) || !(rtol > 0)) && return Vector{Int}[]
+    fin_idx = Int[i for i in idx if all(isfinite, xs[i])]
+    length(fin_idx) <= 1 && return Vector{Int}[]
+    n = length(xs[fin_idx[1]])
     v = [cis(2π * k / (n + 1) + 0.5) * (1 + k / n) for k = 1:n] # fixed generic direction
     inv_σ = σ === nothing ? nothing : Float64[(s > 0 && isfinite(s) ? inv(Float64(s)) : 1.0) for s in σ]
-    pr = if inv_σ === nothing
-        [real(sum(v[k] * xs[i][k] for k = 1:n)) for i in idx]
-    else
-        [real(sum(v[k] * (xs[i][k] * inv_σ[k]) for k = 1:n)) for i in idx]
+    pr = Vector{Float64}(undef, length(fin_idx))
+    @inbounds for (pos, i) in enumerate(fin_idx)
+        acc = 0.0
+        if inv_σ === nothing
+            for k = 1:n
+                acc += real(v[k] * xs[i][k])
+            end
+        else
+            for k = 1:n
+                acc += real(v[k] * (xs[i][k] * inv_σ[k]))
+            end
+        end
+        pr[pos] = acc
+    end
+    # Exclude any points whose projection overflowed to Inf/NaN from sorted sweeping.
+    if !all(isfinite, pr)
+        keep = [pos for pos in eachindex(pr) if isfinite(pr[pos])]
+        fin_idx = fin_idx[keep]
+        pr = pr[keep]
+        length(fin_idx) <= 1 && return Vector{Int}[]
     end
     o = sortperm(pr)
     s = sum(abs, v)
-    parent = collect(eachindex(idx))
+    rf = Float64(rtol)
+    # Sound window for `sigma_reldist(x, y) < rtol || sigma_reldist(y, x) < rtol`:
+    # if ‖x - y‖_σ < rtol * max(1, ‖y‖_σ) with rtol < 1, then
+    # max(1, ‖y‖_σ) ≤ max(1, ‖x‖_σ) / (1 - rtol), so ‖x - y‖_σ < (rtol / (1 - rtol)) * max(1, ‖x‖_σ).
+    # Add floating-point rounding margin for the projection sum; for rtol >= 1 compare all pairs.
+    scale_r = rf < 1.0 ? rf / (1.0 - rf) : Inf
+    round_c = (16 * n + 16) * eps() * s
+    parent = collect(eachindex(fin_idx))
     find(i) = parent[i] == i ? i : (parent[i] = find(parent[i]))
     for a in eachindex(o)
         i = o[a]
-        # |proj(x) - proj(y)| ≤ s ‖x - y‖_σ, and sigma_reldist < rtol needs ‖x - y‖_σ <
-        # rtol max(1, ‖y‖_σ) ≤ rtol max(1, ‖x‖_σ) (1 + rtol)
-        mx = inv_σ === nothing ? maximum(abs, xs[idx[i]]; init = 0.0) :
-            maximum(k -> abs(xs[idx[i]][k]) * inv_σ[k], 1:n; init = 0.0)
-        w = 2 * rtol * max(1.0, mx) * s
+        w = if isfinite(scale_r)
+            mx = inv_σ === nothing ? maximum(abs, xs[fin_idx[i]]; init = 0.0) :
+                maximum(k -> abs(xs[fin_idx[i]][k]) * inv_σ[k], 1:n; init = 0.0)
+            nextfloat((scale_r * s + round_c * (1.0 + scale_r)) * max(1.0, mx))
+        else
+            Inf
+        end
         for b = a+1:length(o)
             j = o[b]
-            pr[j] - pr[i] > w && break
-            if sigma_reldist(xs[idx[i]], xs[idx[j]], σ) < rtol ||
-                    sigma_reldist(xs[idx[j]], xs[idx[i]], σ) < rtol
+            isfinite(w) && (pr[j] - pr[i] > w) && break
+            if sigma_reldist(xs[fin_idx[i]], xs[fin_idx[j]], σ) < rtol ||
+                    sigma_reldist(xs[fin_idx[j]], xs[fin_idx[i]], σ) < rtol
                 parent[find(i)] = find(j)
             end
         end
     end
     g = Dict{Int,Vector{Int}}()
-    for i in eachindex(idx)
-        push!(get!(g, find(i), Int[]), idx[i])
+    for i in eachindex(fin_idx)
+        push!(get!(g, find(i), Int[]), fin_idx[i])
     end
     sort!([sort!(c) for c in values(g) if length(c) > 1])
 end
@@ -300,7 +340,7 @@ function _map_records_and_clusters(R::SolveResult, map_endpoint, map_attempt, ma
         atts = PathResult[map_attempt(a) for a in r.attempts]
         eg = r.endgame === nothing ? nothing : map_endgame(r.endgame, x, x_ext)
         records[i] = PathRecord(r.start, r.status, x, r.stage, atts, r.reverse,
-            r.kind, r.winding, r.cluster, eg, x_ext)
+            r.kind, r.winding, r.cluster, eg, x_ext, r.projective_groups)
     end
     sclusters = SingularCluster[
         SingularCluster(cl.members, map_cluster(cl.point), cl.multiplicity,

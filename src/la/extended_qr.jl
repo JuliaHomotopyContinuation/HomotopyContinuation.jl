@@ -162,7 +162,7 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
                 rm = 0.0
                 for j = 1:n
                     v = _ext_lead_max(mat, i, j)
-                    v > rm && (rm = v)
+                    rm = max(rm, v)
                 end
                 if isfinite(rm) && rm > 0.0
                     sh = clamp(-exponent(rm), -clim, clim)
@@ -249,7 +249,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtQR{E}, b::AbstractVector) 
         ores = 0.0
         for i = (n + 1):m
             v = _ext_vhypot(work, i)
-            v > ores && (ores = v)
+            ores = max(ores, v)
         end
         F.orth_res[] = ores
         for j = n:-1:1

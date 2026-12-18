@@ -141,7 +141,8 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
                 d.failed += 1
                 continue
             end
-            _, _, representative, _ = _insert_certificate!(d, c)
+            _, _, representative, _ = _insert_certificate!(d, c;
+                level = options.level, max_precision = options.max_precision, cache = first(caches))
             if is_real(c)
                 real += 1
                 push!(real_ids, representative)
@@ -168,7 +169,14 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         end
         flush_batch!()
     end
-    isnothing(d) && return CertificationResult(cs, distinct_classes(cs)...)
+    if isnothing(d)
+        classes, undecided = distinct_classes(cs)
+        if !isempty(undecided) && options.level === :full
+            classes, undecided = _tighten_undecided_certificates!(
+                cs, undecided, first(caches), p, options.real_system, options.max_precision)
+        end
+        return CertificationResult(cs, classes, undecided)
+    end
     store = d.roots
     seekend(store.io)
     CertificationSummary(done - d.failed, real, d.failed, length(d), length(real_ids),

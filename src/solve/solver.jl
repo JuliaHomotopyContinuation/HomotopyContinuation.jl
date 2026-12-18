@@ -346,24 +346,28 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
         fixed_rows::Int = 0, kw...)
     kw = _solve_options(; kw...)
     input = F
-    F, n_fixed_proj = _projective_input_with_fixed(F, variable_groups, seed, projective)
+    F, n_fixed_proj, proj_groups = _projective_patch_info(F, variable_groups, seed, projective)
     n_fixed = n_fixed_proj > 0 ? n_fixed_proj : fixed_rows
     np = ModelKit.nparameters(F)
     if np == 0 && start_parameters === nothing && target_parameters === nothing
         ss = start_system === nothing ? :auto : start_system
-        return _build_nonparametric_solver(F; start_system = ss, only_torus,
+        S = _build_nonparametric_solver(F; start_system = ss, only_torus,
             variable_groups, scaling, seed, balance, fixed_rows = n_fixed, kw...)
+        if proj_groups !== nothing
+            S.bootstrap_opts = (; chart = nothing, projective_groups = proj_groups)
+        end
+        return S
     end
     F_int = F isa ModelKit.System ? ModelKit.InterpretedSystem(F) : F
     p = start_parameters === nothing ? ones(ComplexF64, np) : Vector{ComplexF64}(start_parameters)
     q = target_parameters === nothing ? ones(ComplexF64, np) : Vector{ComplexF64}(target_parameters)
     length(p) == np && length(q) == np || throw(DimensionMismatch("invalid parameter count"))
     S = Solver(ParameterHomotopy(F_int, p, q; path); kw...)
-    if np > 0
+    if np > 0 || proj_groups !== nothing
         chart = F === input ? nothing :
             _chart_scaling(_unwrap_modelkit_system(input), F, variable_groups)
         S.bootstrap_opts = (; only_torus, variable_groups, scaling, seed, balance, chart,
-            fixed_rows = n_fixed)
+            fixed_rows = n_fixed, projective_groups = proj_groups)
     end
     if np > 0 && start_system !== nothing
         p0 = _generic_base_parameters(np, seed)
@@ -432,17 +436,21 @@ Base.@nospecializeinfer function solve(@nospecialize(S::Solver), @nospecialize(s
         catch_interrupt, iterator_only, bitmask, stop_early_cb)
 end
 
+@inline _solver_projective_groups(S::Solver) =
+    S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :projective_groups, nothing)
+
 Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecialize(S::Solver),
         @nospecialize(starts_in::AbstractVector), d::Dict{Symbol,Any},
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb))
     starts = _starts(starts_in)
-    if S.bootstrap_opts !== nothing && S.bootstrap_opts.chart !== nothing && starts !== S.base_starts
-        starts = _chart_starts(S.bootstrap_opts.chart, starts)
+    bo_chart = S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :chart, nothing)
+    if bo_chart !== nothing && starts !== S.base_starts
+        starts = _chart_starts(bo_chart, starts)
     end
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     expected = get(d, :expected, nothing)
-    _with_progress(iterator_only ? false : progress, :solve, S.base_H, nothing; mode = :solve) do
+    R = _with_progress(iterator_only ? false : progress, :solve, S.base_H, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
             stream && return Base.inferencebarrier(_stream_parameters_dict)(S, starts, stop_early_cb, bitmask, d)
             _check_known_kwargs(_solve_reusing, d, _SOLVE_REUSING_STARTS_KWS)
@@ -454,6 +462,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecia
                 Float64(get(d, :rtol, S.rtol)))
         end
     end
+    _with_projective_groups(R, _solver_projective_groups(S))
 end
 
 Base.@nospecializeinfer function _solve_reusing(@nospecialize(S::Solver), @nospecialize(starts::AbstractVector);
@@ -518,7 +527,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(@nospeci
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     F = isnothing(S.ab_initio) ? S.base_H : S.ab_initio.F_orig
     expected = get(d, :expected, nothing)
-    _with_progress(iterator_only ? false : progress, :solve, F, nothing; mode = :solve) do
+    R = _with_progress(iterator_only ? false : progress, :solve, F, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
             if stream && !isnothing(S.ab_initio)
                 return Base.inferencebarrier(_stream_auto_dict)(S, stop_early_cb, bitmask, d)
@@ -529,6 +538,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(@nospeci
                 expected, Float64(get(d, :rtol, S.rtol)))
         end
     end
+    _with_projective_groups(R, _solver_projective_groups(S))
 end
 
 Base.@nospecializeinfer function _solve_reusing(@nospecialize(S::Solver);

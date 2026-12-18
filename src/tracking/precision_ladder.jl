@@ -1,17 +1,21 @@
 @inline function _equilibrated_row_max_and_norm(U::AbstractMatrix, w::Vector{Float64},
         compute_anorm::Bool)
     m, n = size(U)
-    rmax = Vector{Float64}(undef, m)
-    @inbounds for i = 1:m
-        rm = 0.0
-        for j = 1:n
-            a = abs(ComplexF64(U[i, j])) * w[j]
-            a > rm && (rm = a)
+    rmax = zeros(Float64, m)
+    # Column-major sweep with IEEE `max` so NaN entries propagate instead of being dropped.
+    @inbounds for j = 1:n
+        wj = w[j]
+        for i = 1:m
+            a = abs(ComplexF64(U[i, j])) * wj
+            rmax[i] = max(rmax[i], a)
         end
+    end
+    @inbounds for i = 1:m
+        rm = rmax[i]
         if !isfinite(rm) || (m == n && rm == 0.0)
             return (rmax, Inf)
         end
-        rmax[i] = rm > 0.0 ? rm : 1.0
+        rm == 0.0 && (rmax[i] = 1.0)
     end
     compute_anorm || return (rmax, 1.0)
     anorm = 0.0
@@ -21,7 +25,7 @@
         for i = 1:m
             col += (abs(ComplexF64(U[i, j])) * wj) / rmax[i]
         end
-        col > anorm && (anorm = col)
+        anorm = max(anorm, col)
     end
     (anorm == 0.0 || !isfinite(anorm)) ? (rmax, Inf) : (rmax, anorm)
 end

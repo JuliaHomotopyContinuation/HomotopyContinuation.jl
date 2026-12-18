@@ -87,6 +87,11 @@ function is_real(F::T) where {T<:AbstractSystem}
     u = F(x)
     all(ui -> imag(ui) == 0, u)
 end
+function is_real(F::System)
+    x = randn(Float64, nvariables(F))
+    u = isempty(F.parameters) ? F(x) : F(x, randn(Float64, nparameters(F)))
+    all(ui -> imag(ui) == 0, u)
+end
 
 
 ##############

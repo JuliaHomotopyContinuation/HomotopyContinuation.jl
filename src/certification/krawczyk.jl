@@ -85,10 +85,17 @@ function Base.show(io::IO, R::CertificationResult)
     isempty(R.undecided) || print(io, ", ", length(R.undecided), " undecided pairs")
 end
 
+const _BRANCHED_OPS = (
+    ModelKit.OP_SQRT, ModelKit.OP_LOG, ModelKit.OP_LOG1P, ModelKit.OP_CBRT,
+    ModelKit.OP_ASIN, ModelKit.OP_ACOS, ModelKit.OP_ATAN, ModelKit.OP_ASINH,
+    ModelKit.OP_ACOSH, ModelKit.OP_ATANH, ModelKit.OP_POW,
+)
+
 # Unified Arb buffers and interpreters at one precision (serves both square m == n and
 # overdetermined m > n systems; overdetermined full-m buffers are `nothing` when m == n).
 struct ArbWork
     prec::Int
+    has_branched::Bool
     eval::ModelKit.Interpreter{AcbRefVector}
     jac::ModelKit.Interpreter{AcbRefVector}
     C::AcbRefMatrix
@@ -109,11 +116,12 @@ end
     m, n = size(F)
     ev = ModelKit.setprecision!(ModelKit.interpreter(AcbRefVector, F.eval_ComplexF64), prec)
     jac = ModelKit.setprecision!(ModelKit.interpreter(AcbRefVector, F.jac_ComplexF64), prec)
+    has_branched = any(i -> i.op in _BRANCHED_OPS, ev.sequence.instructions)
     v() = AcbRefMatrix(n, 1; prec)
     x_buf = m > n ? AcbRefVector(n; prec) : nothing
     r_full = m > n ? AcbRefVector(m; prec) : nothing
     J_full = m > n ? AcbRefMatrix(m, n; prec) : nothing
-    ArbWork(prec, ev, jac, AcbRefMatrix(n, n; prec), v(), v(), v(), v(), v(), v(),
+    ArbWork(prec, has_branched, ev, jac, AcbRefMatrix(n, n; prec), v(), v(), v(), v(), v(), v(),
         AcbRefMatrix(n, n; prec), AcbRefMatrix(n, n; prec), Arblib.Mag(),
         x_buf, r_full, J_full)
 end
@@ -571,6 +579,7 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
     tiny_rel = exp2(16 - prec)
     for i = 1:10
         _arb_eval_rows!(r₀, W, x̃, p, S)
+        Bool(Arblib.is_finite(r₀)) || break
         Arblib.mul!(Δx, C, r₀)
         acc_new = 0.0
         for j = 1:n
@@ -591,8 +600,16 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
         Arblib.add_error!(x₀[i], m)
     end
     _arb_jac_rows!(J, W, x₀, p, S)
+    # For systems containing branched operations (e.g., log, atan, sqrt), J(x₀) alone may be
+    # rational and cut-free even when F(x₀) crosses a branch cut. Evaluate F on the full box
+    # x₀ so cut-crossing boxes become indeterminate and are rejected before Krawczyk runs.
+    cut_ok = Bool(Arblib.is_finite(r₀)) && Bool(Arblib.is_finite(J))
+    if cut_ok && W.has_branched
+        _arb_eval_rows!(x₁, W, x₀, p, S)
+        cut_ok = Bool(Arblib.is_finite(x₁))
+    end
     certified = real = false
-    if mixed
+    if cut_ok && mixed
         for j = 1:n, i = 1:n
             c.J[i, j] = outer_ball(J[i, j])
         end
@@ -623,7 +640,7 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
                 real = certified && Bool(Arblib.contains(x₀, δx))
             end
         end
-    else
+    elseif cut_ok
         Arblib.mul!(M, C, J)
         for i = 1:n
             Arblib.sub!(M[i, i], M[i, i], 1)
@@ -1381,6 +1398,70 @@ function _distinct_classes_sweep(certs::AbstractVector{Certificate})
         classes[i] == classes[j] || push!(undecided, (i, j))
     end
     classes, undecided
+end
+
+# Refine a single certified endpoint at explicit Arb precision `prec` so overlapping
+# `:undecided` pairs can be separated or merged rigorously.
+@noinline function _refine_certificate_arb!(cc::CertifyCache, c::Certificate, @nospecialize(p),
+        index::Int, prec::Int, real_system::Bool)
+    x = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
+    if cc.overdet !== nothing
+        return certify_endpoint!(cc, x, p, index; level = :full, max_precision = prec, real_system)
+    end
+    ok, real, bits, enc, uniq, arb_enc, arb_uniq = arb_certify!(
+        cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec)
+    ok || return Certificate(index, c.solution)
+    Certificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
+end
+
+# Resolve a single overlapping `:undecided` pair by escalating Arb precision on both
+# endpoints while verifying that each refined proof still refers to its original zero.
+@noinline function _resolve_undecided_pair!(cc::CertifyCache, a::Certificate, b::Certificate,
+        @nospecialize(p), real_system::Bool, max_precision::Int)
+    limit = max(512, max_precision)
+    prec = max(128, max(a.precision, b.precision) + 64)
+    a_best, b_best = a, b
+    while prec <= limit
+        a_ref = _refine_certificate_arb!(cc, a_best, p, a.index, prec, real_system)
+        b_ref = _refine_certificate_arb!(cc, b_best, p, b.index, prec, real_system)
+        if is_certified(a_ref) && _certificate_relation(a_ref, a) === :same
+            a_best = a_ref
+        end
+        if is_certified(b_ref) && _certificate_relation(b_ref, b) === :same
+            b_best = b_ref
+        end
+        rel = _certificate_relation(a_best, b_best)
+        rel === :undecided || return (rel, a_best, b_best)
+        prec += 128
+    end
+    (:undecided, a_best, b_best)
+end
+
+# Auto-tighten overlapping `:undecided` pairs in standalone `certify` results.
+@noinline function _tighten_undecided_certificates!(cs::Vector{Certificate},
+        undecided::Vector{Tuple{Int,Int}}, cc::CertifyCache, @nospecialize(p),
+        real_system::Bool, max_precision::Int)
+    limit = max(512, max_precision)
+    classes = Int[]
+    cur_undecided = undecided
+    for step = 1:4
+        isempty(cur_undecided) && break
+        ids = BitSet(i for pair in cur_undecided for i in pair)
+        improved = false
+        for i in ids
+            old = cs[i]
+            prec = min(limit, max(128, old.precision + 64 * step))
+            prec <= old.precision && continue
+            refined = _refine_certificate_arb!(cc, old, p, i, prec, real_system)
+            if is_certified(refined) && _certificate_relation(refined, old) === :same
+                cs[i] = refined
+                improved = true
+            end
+        end
+        improved || break
+        classes, cur_undecided = distinct_classes(cs)
+    end
+    isempty(classes) ? distinct_classes(cs) : (classes, cur_undecided)
 end
 
 export ncomplex_certified, ndistinct_complex_certified

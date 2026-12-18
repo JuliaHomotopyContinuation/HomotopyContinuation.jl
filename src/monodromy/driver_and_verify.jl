@@ -904,7 +904,10 @@ Base.@nospecializeinfer @noinline function _build_bilinear_trace_fiber(F_sys::Mo
         parameter_sampler = aux_sampler, max_loops_no_progress = 6,
         certify = :auto, profile = :fast, tearing = :none,
         workers = eff_workers, seed = seed ⊻ 0x517cc1b727220a95)
+    R_aux.status in (:invalid_start, :timeout, :interrupted, :incomplete_return,
+        :incomplete_certification) && return nothing
     Y_aux = Vector{ComplexF64}[y for y in solutions(R_aux) if abs(y[end]) > 1e-8]
+    isempty(Y_aux) && return nothing
     S_all = vcat(Vector{ComplexF64}[vcat(x, zero(ComplexF64)) for x in S_core], Y_aux)
     p_0 = vcat(base_aux_p, zero(ComplexF64))
     (; F_core, S_core, plan_tear, n, G_bilin, Y_aux, S_all, p_0, p_sc, a_sc)
