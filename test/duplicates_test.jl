@@ -55,3 +55,25 @@ end
         @test tc.v == zt - δ
     end
 end
+
+@testset "Cluster projections and coordinate scales" begin
+    # Both large points are finite, but their real projections overflow.
+    h = floatmax(Float64)
+    xs = [ComplexF64[x] for x in (h, 1.0, h, nextfloat(1.0), 4.0)]
+    @test HomotopyContinuation.clusters(xs, [3, 4, 1, 5, 2]) == [[2, 4]]
+    @test isempty(HomotopyContinuation.clusters(xs, [1, 2, 3]))
+
+    # The scaled distance between 1 and 3 equals the strict tolerance.
+    # Point 2 connects them. Point 4 is close only without scaling.
+    pts = [ComplexF64[x / 128, im] for x in (14, 15, 16, 0)]
+    σ = [1 / 1024, 1024.0]
+    @test isempty(HomotopyContinuation.clusters(pts, [1, 3]; rtol = 0.125, σ))
+    @test HomotopyContinuation.clusters(pts, [4, 3, 1, 2]; rtol = 0.125, σ) == [[1, 2, 3]]
+
+    # Allow sort and group storage, but less than one boxed Float64 per coordinate.
+    separated = [fill(ComplexF64(i), 64) for i in 1:256]
+    idx = collect(eachindex(separated))
+    scales = ones(64)
+    @test isempty(HomotopyContinuation.clusters(separated, idx; σ = scales))
+    @test (@allocated HomotopyContinuation.clusters(separated, idx; σ = scales)) < 256 * 1024
+end
