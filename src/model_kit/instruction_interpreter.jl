@@ -695,25 +695,25 @@ let
     end
 end
 
-# Polynomial-only fallback for the 4 polynomial ops not in `LIN_SPECIALIZED_OPS`
-# (`OP_CB`, `OP_MUL3`, `OP_MUL4`, `OP_POW_INT`). Calling them directly avoids compiling
-# `_taylor_op_invoke` and all rational/transcendental Taylor recurrences on polynomial systems.
-const _LIN_POLY_FALLBACK_OPS = (OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT)
-
-let
-    series(a) = :(_tape_series(tape, $a, V))
-    args = (:a₁, :a₂, :a₃, :a₄)
-    poly_branches = map(_LIN_POLY_FALLBACK_OPS) do sop
-        f = taylor_op_call(sop)
-        n = arity(sop)
-        r = sop === OP_POW_INT ? :($f(V, $(series(:a₁)), a₂)) :
-            :($f(V, $((series(args[j]) for j = 1:n)...)))
-        (:(op == $sop), quote r = $r; _store_taylor!(tape, o, r.val, L, V) end)
+# Keep the products in the linear Taylor kernel so intermediate series stay local.
+# Match the grouping of taylor_op_cb, taylor_op_mul3 and taylor_op_mul4 exactly.
+@noinline function _exec_lin_poly_fallback!(tape, op, a₁, a₂, a₃, a₄, o, V::Val{K}, L::Int) where {K}
+    x = _tape_series(tape, a₁, V)
+    r = if op === OP_CB
+        taylor_op_mul(V, taylor_op_sqr(V, x), x)
+    elseif op === OP_MUL3
+        xy = taylor_op_mul(V, x, _tape_series(tape, a₂, V))
+        taylor_op_mul(V, xy, _tape_series(tape, a₃, V))
+    elseif op === OP_MUL4
+        xy = taylor_op_mul(V, x, _tape_series(tape, a₂, V))
+        zw = taylor_op_mul(V, _tape_series(tape, a₃, V), _tape_series(tape, a₄, V))
+        taylor_op_mul(V, xy, zw)
+    elseif op === OP_POW_INT
+        taylor_op_pow_int(V, x, a₂)
+    else
+        return nothing
     end
-    @eval @noinline function _exec_lin_poly_fallback!(tape, op, a₁, a₂, a₃, a₄, o, V::Val{K}, L::Int) where {K}
-        @inbounds $(nested_ifs(poly_branches, :(nothing)))
-        nothing
-    end
+    _store_taylor!(tape, o, r.val, L, V)
 end
 
 # Compile-time AST generator for `execute_linear_k1!`, `execute_linear_k2!`, `execute_linear_k3!`.

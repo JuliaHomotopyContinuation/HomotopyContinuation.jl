@@ -359,6 +359,47 @@
         @test ta.dep_x[o2] && !ta.dep_p[o2] && ta.x_deg[o2] == 3 && ta.p_deg_linear[o2] == 0
     end
 
+    @testset "Linear Taylor products match full series arithmetic" begin
+        @var x[1:4] p[1:4]
+        sys = System([(x[1] + p[1])^3, p[2] * x[1] * x[2],
+                      p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5], x, p)
+        F, F_ref = InterpretedSystem(sys), InterpretedSystem(sys)
+        tt = ModelKit.taylor_tape(F.cache.f64)
+        @test tt.sequence.is_poly_ops
+        for pass in (tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3)
+            for op in (ModelKit.OP_CB, ModelKit.OP_MUL3, ModelKit.OP_MUL4, ModelKit.OP_POW_INT)
+                @test any(i -> i.op === op && i.code == ModelKit._LIN_FALLBACK, pass)
+            end
+        end
+
+        function linear_allocations!(u, order, f, tx, tp, incremental)
+            @allocated taylor!(u, order, f, tx, tp; incremental)
+        end
+
+        rng = Random.MersenneTwister(732)
+        for T in (ComplexF64, ModelKit.ComplexVec8)
+            sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
+                ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
+            X = [sample() for _ in 1:4, _ in 1:4]
+            P = [sample() for _ in 1:4, _ in 1:4]
+            u, ref = zeros(T, 4), zeros(T, 4)
+            # Fill the higher rows before reusing the same tape for a linear parameter path.
+            taylor!(u, Val(3), F, TaylorVector{4}(X), TaylorVector{4}(P))
+            fill!(view(P, 3:4, :), zero(T))
+            for k in 1:3
+                tx, tp = TaylorVector{k}(X[1:k, :]), TaylorVector{2}(P[1:2, :])
+                # Four rows force the full Taylor interpreter, with x_k set to zero.
+                X_ref = zeros(T, 4, 4)
+                X_ref[1:k, :] .= X[1:k, :]
+                taylor!(ref, Val(k), F_ref, TaylorVector{4}(X_ref), TaylorVector{4}(P))
+                taylor!(u, Val(k), F, tx, tp; incremental = k > 1)
+                @test isequal(u, ref)
+                @test linear_allocations!(u, Val(k), F, tx, tp, false) == 0
+                @test isequal(u, ref)
+            end
+        end
+    end
+
     @testset "TaylorTape linear-p fast path & dirty_high interleaving" begin
         rng = Random.MersenneTwister(2026)
         @var x[1:3] p[1:4]
