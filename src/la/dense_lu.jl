@@ -47,8 +47,8 @@ function _tagged_branch_body(obj::Symbol, call::Expr, branches)
     ex
 end
 
-const UNROLLED_LU_MAX = 4
-const UNROLLED_SOLVE_MAX = 6
+const UNROLLED_LU_MAX = 5
+const UNROLLED_SOLVE_MAX = 8
 const LAPACK_LU_MIN = 160
 const LAPACK_INV_MIN = 64
 
@@ -181,7 +181,8 @@ function _factorize_split_in_place!(F::SplitLU)
         n == 1 && return _factorize_unrolled_inplace!(F, Val(1))
         n == 2 && return _factorize_unrolled_inplace!(F, Val(2))
         n == 3 && return _factorize_unrolled_inplace!(F, Val(3))
-        return _factorize_unrolled_inplace!(F, Val(4))
+        n == 4 && return _factorize_unrolled_inplace!(F, Val(4))
+        return _factorize_unrolled_inplace!(F, Val(5))
     end
     n ≥ RANK2_LU_MIN ? _factorize_rank2_inplace!(F) : _factorize_loop_inplace!(F)
 end
@@ -392,7 +393,9 @@ function _ldiv_split_in_place!(F::SplitLU)
         n == 3 && return _ldiv_unrolled_inplace!(F, Val(3))
         n == 4 && return _ldiv_unrolled_inplace!(F, Val(4))
         n == 5 && return _ldiv_unrolled_inplace!(F, Val(5))
-        return _ldiv_unrolled_inplace!(F, Val(6))
+        n == 6 && return _ldiv_unrolled_inplace!(F, Val(6))
+        n == 7 && return _ldiv_unrolled_inplace!(F, Val(7))
+        return _ldiv_unrolled_inplace!(F, Val(8))
     end
     _ldiv_loop_inplace!(F)
 end

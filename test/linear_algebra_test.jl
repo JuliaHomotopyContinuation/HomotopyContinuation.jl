@@ -16,6 +16,23 @@
         @test ldiv!(copy(b), F, copy(b)) ≈ A \ b rtol = 1e-11
     end
 
+    @testset "Unrolled kernels match loop arithmetic" begin
+        rng = Random.Xoshiro(760)
+        for n in (5, 7, 8), scale in (1.0, 1e-200, 1e200)
+            A = scale .* randn(rng, ComplexF64, n, n)
+            F = factorize!(SplitLU(n), A)
+            G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            @test issuccess(F) && issuccess(G)
+            @test F.ipiv == G.ipiv
+            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+            b = A * randn(rng, ComplexF64, n)
+            G.xre .= real.(b)
+            G.xim .= imag.(b)
+            HomotopyContinuation._ldiv_loop_inplace!(G)
+            @test isequal(ldiv!(b, F, b), complex.(G.xre, G.xim))
+        end
+    end
+
     @testset "pivoting" begin
         # zero leading entry and imaginary-only entries: wrong without row exchanges
         A = ComplexF64[0 2im 1; 3im 0 -1; 1 1 1]
