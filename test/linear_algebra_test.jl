@@ -641,6 +641,29 @@ end
         end
     end
 
+    @testset "QR binary row scaling and exponent limits" begin
+        A = ComplexF64[2.0^-1010 -0.0; 1im 8.0; 0.0 0.0; 2.0^1010 1.0im]
+        shifts = (950, -3, 0, -950)
+        m, n = size(A)
+        A8 = [ComplexVec8(ntuple(w -> real(A[mod1(i+w, m), j]), 8),
+                          ntuple(w -> imag(A[mod1(i+w, m), j]), 8)) for i = 1:m, j = 1:n]
+        for eq in (true, false)
+            F = SplitQR(m, n; equilibrate = eq)
+            HomotopyContinuation._unpack_and_equilibrate_qr!(F, A)
+            F8 = BatchQR{8}(m, n; equilibrate = eq)
+            batch_factorize!(F8, A8)
+            for i = 1:m
+                sh = eq ? shifts[i] : 0
+                @test F.row_scale[i] == ldexp(1.0, sh)
+                @test all(w -> F8.row_scale[w, mod1(i-w, m)] == F.row_scale[i], 1:8)
+                for j = 1:n
+                    @test isequal(F.re[i, j], ldexp(real(A[i, j]), sh))
+                    @test isequal(F.im[i, j], ldexp(imag(A[i, j]), sh))
+                end
+            end
+        end
+    end
+
     @testset "SplitQR extreme row/col scales (1e-200 .. 1e+200) & rank deficiency" begin
         m, n = 10, 4
         A0 = randn(rng, ComplexF64, m, n)

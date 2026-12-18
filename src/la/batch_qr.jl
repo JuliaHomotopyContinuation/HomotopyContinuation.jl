@@ -21,8 +21,6 @@ struct BatchQR{W}
     iv1::Vector{ComplexVec{W}}
     bbuf::Vector{ComplexVec{W}}
     row_scale::Matrix{Float64}
-    row_max::Matrix{Float64}
-    rmax_all::Vector{Float64}
     norm2::Vector{Float64}
     orth_res::Vector{Float64}
     nonsingular::Vector{Bool}
@@ -32,8 +30,8 @@ function BatchQR{W}(m::Int, n::Int; equilibrate::Bool = true) where {W}
     m >= n >= 0 || throw(ArgumentError("BatchQR requires m >= n >= 0, got ($m, $n)"))
     z = zero(ComplexVec{W})
     BatchQR{W}(m, n, equilibrate, fill(z, m, n), fill(z, n), zeros(Float64, W, n),
-        fill(z, 1), fill(z, m), ones(Float64, W, m), zeros(Float64, W, m),
-        zeros(Float64, W), zeros(Float64, W), zeros(Float64, W), fill(false, W))
+        fill(z, 1), fill(z, m), ones(Float64, W, m),
+        zeros(Float64, W), zeros(Float64, W), fill(false, W))
 end
 
 @inline function _batch_qr_apply_vec!(M::Matrix{ComplexVec{W}}, v::AbstractVector{ComplexVec{W}},
@@ -105,32 +103,25 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
     raw = reinterpret(reshape, Float64, M)
     raw_tau = reinterpret(reshape, Float64, τ)
     raw_iv1 = reinterpret(reshape, Float64, F.iv1)
-    rs, rmax, norm2, ok = F.row_scale, F.row_max, F.norm2, F.nonsingular
+    rs, norm2, ok = F.row_scale, F.norm2, F.nonsingular
 
     @inbounds begin
         fill!(ok, true); fill!(F.orth_res, 0.0)
         if F.equilibrate && m > 0 && n > 0
-            fill!(rmax, 0.0)
+            fill!(rs, 0.0)
             for j = 1:n, i = 1:m
                 @simd ivdep for w = 1:W
                     v = max(abs(raw[w, i, j]), abs(raw[W + w, i, j]))
-                    rmax[w, i] = max(v, rmax[w, i])
+                    rs[w, i] = max(v, rs[w, i])
                 end
             end
-            for w = 1:W
-                wi = W + w
-                for i = 1:m
-                    v = rmax[w, i]
-                    if isfinite(v) && v > 0.0
-                        sh = clamp(-exponent(v), -950, 950)
-                        rs[w, i] = ldexp(1.0, sh)
-                        for j = 1:n
-                            raw[w, i, j]  = ldexp(raw[w, i, j], sh)
-                            raw[wi, i, j] = ldexp(raw[wi, i, j], sh)
-                        end
-                    else
-                        rs[w, i] = 1.0
-                    end
+            for k in eachindex(rs)
+                rs[k] = _qr_row_scale(rs[k])
+            end
+            for j = 1:n, i = 1:m
+                @simd ivdep for w = 1:W
+                    raw[w, i, j] *= rs[w, i]
+                    raw[W + w, i, j] *= rs[w, i]
                 end
             end
         else
