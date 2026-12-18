@@ -210,11 +210,23 @@ end
 # ---------------------------------------------------------------------------
 # Multi-precision evaluation & Taylor hooks (zero-allocation, @noinline + inferencebarriers)
 # ---------------------------------------------------------------------------
-@noinline function _subspace_eval_and_jac_f64!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-        H::AbstractSubspaceHomotopy, Sc::ChordSegment, x::AbstractVector)
-    M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
-    _eval_subspace_frame!(H.work, M_cos, M_sin, Θ, off0, off1, Sc.c, H.arc_alpha, _subspace_row_wise(H))
-    _subspace_eval_and_jac!(u, U, H, x, H.work)
+@inline _sh_subspace(H::SolverHomotopy) =
+    H.tag == SH_EXTR ? (H.extr::ExtrinsicSubspaceHomotopy) :
+    H.tag == SH_INTR ? (H.intr::IntrinsicSubspaceHomotopy) :
+                       (H.proj::IntrinsicSubspaceProjectiveHomotopy)
+
+@noinline function _subspace_eval_f64!(u::Vector{ComplexF64}, U::Union{Nothing,Matrix{ComplexF64}},
+        H::AbstractSubspaceHomotopy, Sc::ChordSegment, x::AbstractVector, reuse_at::Bool)
+    # A chord correction changes x but keeps the frame from the last Jacobian.
+    if !reuse_at
+        M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+        _eval_subspace_frame!(H.work, M_cos, M_sin, Θ, off0, off1, Sc.c, H.arc_alpha, _subspace_row_wise(H))
+    end
+    if U === nothing
+        _subspace_eval!(u, H, x, H.work)
+    else
+        _subspace_eval_and_jac!(u, U, H, x, H.work)
+    end
     nothing
 end
 
@@ -229,10 +241,8 @@ end
     else
         Sc = S.chord::ChordSegment
         set_remaining!(Sc, H, at)
-        Hs = t == SH_EXTR ? (H.extr::ExtrinsicSubspaceHomotopy) :
-             t == SH_INTR ? (H.intr::IntrinsicSubspaceHomotopy) :
-                            (H.proj::IntrinsicSubspaceProjectiveHomotopy)
-        Base.inferencebarrier(_subspace_eval_and_jac_f64!)(u, U, Hs, Sc, x)
+        Hs = _sh_subspace(H)
+        Base.inferencebarrier(_subspace_eval_f64!)(u, U, Hs, Sc, x, false)
     end
     nothing
 end
@@ -287,10 +297,13 @@ end
         Hp = H.param::_ParamIntH; Sp = S.param::SegmentState
         reuse_at || set_remaining!(Sp, Hp, at)
         ModelKit.evaluate!(u, Hp.F, x, Sp.pt)
-    else
+    elseif t <= SH_COEFF
         $(_sh_switch(_SH_LIN_START,
-            v -> :(homotopy_eval!(u, $(_sh_h(v)), $(_sh_s(v)), x, at, nothing; reuse_at));
-            default = :(throw(MethodError(homotopy_eval!, (u, unwrap_homotopy(H), S, x, at, nothing))))))
+            v -> :(homotopy_eval!(u, $(_sh_h(v)), $(_sh_s(v)), x, at, nothing; reuse_at))))
+    else
+        Sc = S.chord::ChordSegment
+        reuse_at || set_remaining!(Sc, H, at)
+        Base.inferencebarrier(_subspace_eval_f64!)(u, nothing, _sh_subspace(H), Sc, x, reuse_at)
     end
     nothing
 end
@@ -378,9 +391,7 @@ end
     else
         Sc = S.chord::ChordSegment
         set_remaining!(Sc, H, at)
-        Hs = t == SH_EXTR ? (H.extr::ExtrinsicSubspaceHomotopy) :
-             t == SH_INTR ? (H.intr::IntrinsicSubspaceHomotopy) :
-                            (H.proj::IntrinsicSubspaceProjectiveHomotopy)
+        Hs = _sh_subspace(H)
         Base.inferencebarrier(_subspace_prepare_taylor_f64!)(Hs, Sc)
     end
     nothing
@@ -447,9 +458,7 @@ end
             default = :(Base.inferencebarrier(_homotopy_taylor_f64_fallback!)(u, Val(K), H, S, tx, incremental))))
     elseif t >= SH_EXTR && M == 4
         Sc = S.chord::ChordSegment
-        Hs = t == SH_EXTR ? (H.extr::ExtrinsicSubspaceHomotopy) :
-             t == SH_INTR ? (H.intr::IntrinsicSubspaceHomotopy) :
-                            (H.proj::IntrinsicSubspaceProjectiveHomotopy)
+        Hs = _sh_subspace(H)
         Base.inferencebarrier(_subspace_taylor_f64!)(u, Val(K), Hs, Sc, tx.data, incremental)
     else
         Base.inferencebarrier(_homotopy_taylor_f64_fallback!)(u, Val(K), H, S, tx, incremental)

@@ -97,6 +97,18 @@ function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false
     all(isfinite, T.Δx)
 end
 
+# Custom homotopies can provide only the joint Float64 residual and Jacobian.
+# Return false to request a full Newton step when the residual hook is absent.
+@inline function _chord_residual!(u, H, S, x, at, B, reuse_at::Bool)
+    if _is_solver_homotopy(H)
+        homotopy_eval!(u, H, S, x, at, B; reuse_at)
+    else
+        applicable(homotopy_eval!, u, H, S, x, at, B) || return false
+        homotopy_eval!(u, H, S, x, at, B)
+    end
+    true
+end
+
 # Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
 function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true)
     rung = T.rung[]
@@ -104,10 +116,10 @@ function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool =
     if rung == F64_DD_RESIDUAL
         B = dd_res_buffer(T)
         B.x .= x
-        homotopy_eval!(B.u, H, S, B.x, r, B; reuse_at)
+        _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
         T.u .= ComplexF64.(B.u)
     else
-        homotopy_eval!(T.u, H, S, x, r, nothing; reuse_at)
+        _chord_residual!(T.u, H, S, x, r, nothing, reuse_at) || return false
     end
     LinearAlgebra.ldiv!(T.Δx, T.LU, T.u)
     st.solves += 1
@@ -123,7 +135,7 @@ function extended_chord_newton_update!(T::Tracker, B::Extended{E}, @nospecialize
         B.x̂ .= x_in
         B.x̂
     end
-    homotopy_eval!(B.u, H, S, xe, at, B; reuse_at)
+    _chord_residual!(B.u, H, S, xe, at, B, reuse_at) || return false
     LinearAlgebra.ldiv!(B.Δx, B.LU, B.u)
     st.solves += 1
     @inbounds for i in eachindex(T.Δx)
