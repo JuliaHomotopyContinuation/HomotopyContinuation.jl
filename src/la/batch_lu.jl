@@ -299,6 +299,18 @@ end
 
 function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
     n = src.n
+    if dest.use_lapack
+        # A large Schur complement can cross the scalar LAPACK threshold.
+        # Its solve reads packed LU factors and one-based BLAS pivots.
+        @inbounds for j = 1:n
+            dest.lapack_ipiv[j] = src.ipiv[w, j]
+            for i = 1:n
+                dest.lapack_A[i, j] = ModelKit.lane(src.M[i, j], w)
+            end
+        end
+        dest.nonsingular[] = src.nonsingular[w]
+        return dest
+    end
     dR, dI, dipiv, dinv_re, dinv_im = dest.re, dest.im, dest.ipiv, dest.inv_re, dest.inv_im
     raw = reinterpret(reshape, Float64, src.M)
     sipiv = src.ipiv
@@ -507,9 +519,16 @@ function extract_lane!(dest::SchurLU, src::BatchSchurLU{W}, w::Int) where {W}
     if src.fallback[w]
         dest.fallback[] = true
         s = src.dense_lus[w]
-        copyto!(dest.dense.re, s.re)
-        copyto!(dest.dense.im, s.im)
-        copyto!(dest.dense.ipiv, s.ipiv)
+        if s.use_lapack
+            copyto!(dest.dense.lapack_A, s.lapack_A)
+            copyto!(dest.dense.lapack_ipiv, s.lapack_ipiv)
+        else
+            copyto!(dest.dense.re, s.re)
+            copyto!(dest.dense.im, s.im)
+            copyto!(dest.dense.ipiv, s.ipiv)
+            copyto!(dest.dense.inv_re, s.inv_re)
+            copyto!(dest.dense.inv_im, s.inv_im)
+        end
         dest.dense.nonsingular[] = s.nonsingular[]
         return dest
     end

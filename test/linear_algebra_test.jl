@@ -500,6 +500,51 @@ end
         end
     end
 
+    @testset "Extract a fallback lane into a previously factored workspace" begin
+        hc = HomotopyContinuation
+        for n in (9, 3 * cld(hc.LAPACK_LU_MIN, 3))
+            groups = [(3i-2, 3i-1, 3i, 3i-2, 3i-1) for i in 1:n÷3]
+            layout = (groups, collect(3:3:n))
+            src = BatchSchurLU{8}(layout)
+            dest = hc.SchurLU(layout)
+            # Prime both formats with valid, unrelated factors. This also keeps
+            # the test safe if a regression leaves the LAPACK pivots untouched.
+            A = Matrix{ComplexF64}(I, n, n)
+            hc.factorize!(dest.dense, A)
+            A[1, 1] = A[2, 2] = 0
+            A[1, 2], A[2, 1] = 2 + im, 1 - 2im
+            hc.factorize!(src.dense_lus[3], A)
+            src.fallback[3] = true
+            src.nonsingular[3] = true
+            b = ones(ComplexF64, n)
+            x = similar(b)
+            extract_lane!(dest, src, 3)
+            ldiv!(x, dest, b)
+            @test dest.fallback[] && issuccess(dest)
+            @test A * x ≈ b
+        end
+    end
+
+    @testset "Extract split factors into a LAPACK workspace" begin
+        hc = HomotopyContinuation
+        n = hc.LAPACK_LU_MIN
+        dest = hc.SplitLU(n)
+        if dest.use_lapack
+            A = Matrix{ComplexF64}(I, n, n)
+            hc.factorize!(dest, A)
+            A[1, 1] = A[2, 2] = 0
+            A[1, 2], A[2, 1] = 2 + im, 1 - 2im
+            src = BatchSplitLU{8}(n)
+            batch_factorize!(src, ComplexVec8.(A))
+            extract_lane!(dest, src, 5)
+            @test dest.lapack_ipiv == src.ipiv[5, :]
+            b = ones(ComplexF64, n)
+            x = similar(b)
+            ldiv!(x, dest, b)
+            @test A * x ≈ b
+        end
+    end
+
     @testset "BatchSchurLU{8} and SchurLU lane extraction with dense fallback" begin
         @var x[1:3] y[1:3] z[1:3] p
         vars = vcat(x, y, z)
