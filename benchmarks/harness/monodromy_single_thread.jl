@@ -3,6 +3,7 @@
 # Time the full public solve with certification. Exclude input construction,
 # compilation warm-up and output comparisons. Use --pipe for paired runs.
 using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random, SHA
+import Arblib
 include("load_system.jl")
 
 const MONODROMY_CASES = [
@@ -38,6 +39,18 @@ function disk_digest(c)
         write(io, cert.index, cert.certified, cert.real, cert.precision)
         for box in (cert.enclosure, cert.uniqueness), b in box
             write(io, b.m, b.r)
+        end
+        # The Float64 disks are only comparison data for an Arb proof.
+        # Include the exact bounds at the original precision in the digest.
+        for box in (cert.arb_enclosure, cert.arb_uniqueness)
+            write(io, !isnothing(box))
+            isnothing(box) && continue
+            for z in box
+                for part in (Arblib.realref(z), Arblib.imagref(z))
+                    data = Arblib.dump_string(part)
+                    write(io, sizeof(data), data)
+                end
+            end
         end
     end
     bytes2hex(sha256(take!(io)))
