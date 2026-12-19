@@ -362,48 +362,36 @@ end
     _set_chord_slopes!(W, ca, cb, is_chord)
 
 # Curved edges carry per-coordinate quadratic arc weights `_arc_weight(j)`.
-# Pack 8-wide parameter values into `W.p8`, and when `for_taylor` is set fill all 4 rows
-# of `W.tp_arc` directly so multi-parameter arcs get exact order-3 Taylor jets without
-# assuming a shared scalar reparameterization.
+# Compute the arc scalars once per path. The width is known at compile time.
 function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::Bool = false)
-    raw = reinterpret(reshape, Float64, W.p8)
-    raw_tp = reinterpret(reshape, Float64, W.tp_arc.data)
     d = ca - cb
     d2 = d * d
-    @inbounds for w in 1:_width(W)
-        rw = W.r_buf[w]
-        c = rw == 1.0 ? ca : muladd(rw, d, cb)
-        W.fp_buf[w] = c > 0.5
-        W.s_buf[w] = W.fp_buf[w] ? c - 1 : c
-    end
+    r = W.r_buf
+    lanes = Val(_width(W))
+    c = ntuple(w -> @inbounds(r[w] == 1.0 ? ca : muladd(r[w], d, cb)), lanes)
+    fp = ntuple(w -> c[w] > 0.5, lanes)
+    s = ntuple(w -> ifelse(fp[w], c[w] - 1, c[w]), lanes)
+    v = ntuple(w -> 1 - c[w], lanes)
+    z = ntuple(w -> 2c[w] - 1, lanes)
+    tp = W.tp_arc.data
     @inbounds for j in eachindex(W.pq)
         αj = α * weights[j]
         pr, pi = reim(W.pH[j])
         qr, qi = reim(W.qH[j])
         dr, di = reim(W.pq[j])
-        qval = αj * d2
-        qre = -qval * di
-        qim =  qval * dr
-        @simd ivdep for w in 1:_width(W)
-            rw = W.r_buf[w]
-            c = rw == 1.0 ? ca : muladd(rw, d, cb)
-            y = αj * c * (1 - c)
-            vr = ifelse(W.fp_buf[w], pr, qr) + (W.s_buf[w] * dr + y * di)
-            vi = ifelse(W.fp_buf[w], pi, qi) + (W.s_buf[w] * di - y * dr)
-            raw[w, j] = vr
-            raw[_width(W) + w, j] = vi
-            if for_taylor
-                slr = -d
-                sli = -d * αj * (2 * c - 1)
-                raw_tp[w, 1, j]           = vr
-                raw_tp[_width(W) + w, 1, j] = vi
-                raw_tp[w, 2, j]           = slr * dr - sli * di
-                raw_tp[_width(W) + w, 2, j] = slr * di + sli * dr
-                raw_tp[w, 3, j]           = qre
-                raw_tp[_width(W) + w, 3, j] = qim
-                raw_tp[w, 4, j]           = 0.0
-                raw_tp[_width(W) + w, 4, j] = 0.0
-            end
+        y = ntuple(w -> αj * c[w] * v[w], lanes)
+        vr = ntuple(w -> ifelse(fp[w], pr, qr) + (s[w] * dr + y[w] * di), lanes)
+        vi = ntuple(w -> ifelse(fp[w], pi, qi) + (s[w] * di - y[w] * dr), lanes)
+        W.p8[j] = ComplexVec(vr, vi)
+        if for_taylor
+            sli = ntuple(w -> -d * αj * z[w], lanes)
+            sr = ntuple(w -> -d * dr - sli[w] * di, lanes)
+            si = ntuple(w -> -d * di + sli[w] * dr, lanes)
+            qval = αj * d2
+            tp[1, j] = W.p8[j]
+            tp[2, j] = ComplexVec(sr, si)
+            tp[3, j] = ComplexVec{_width(W)}(ComplexF64(-qval * di, qval * dr))
+            tp[4, j] = zero(eltype(tp))
         end
     end
     W.p8

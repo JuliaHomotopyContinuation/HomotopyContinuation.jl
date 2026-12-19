@@ -274,6 +274,10 @@ function interpreter(
 ) where {V<:AbstractVector}
     fused = !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} ?
         _fused_program(sequence) : nothing
+    _interpreter(V, sequence, variables, parameters, fused)
+end
+
+function _interpreter(::Type{V}, sequence, variables, parameters, fused) where {V<:AbstractVector}
     tape = create_tape(V, fused === nothing ? sequence.tape_space_needed : fused.slots)
     _fill_tape_constants!(tape, sequence)
     need_pcache = (sequence.has_param_stage || sequence.has_t_stage) && !isempty(sequence.parameters_range)
@@ -289,8 +293,16 @@ interpreter(::Type{T}, sequence::InstructionSequence; variables::Vector{Symbol},
             parameters::Vector{Symbol} = Symbol[]) where {T} =
     interpreter(Vector{T}, sequence; variables, parameters)
 
-interpreter(::Type{V}, i::Interpreter) where {V<:AbstractVector} =
+# Scalar and SIMD polynomial interpreters use identical instructions and
+# slot numbers. Share this read-only program across widths and workers.
+# Every interpreter still owns its tape, caches and precision scratch.
+function interpreter(::Type{V}, i::Interpreter) where {V<:AbstractVector}
+    if !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} &&
+            i.tape isa Vector{<:_FastPolynomialScalar}
+        return _interpreter(V, i.sequence, i.variables, i.parameters, i.fused)
+    end
     interpreter(V, i.sequence; variables = i.variables, parameters = i.parameters)
+end
 interpreter(::Type{T}, i::Interpreter) where {T} = interpreter(Vector{T}, i)
 
 jacobian_interpreter(::Type{T}, F::Union{System,Homotopy}) where {T} =
@@ -474,22 +486,46 @@ end
 @inline _val_egal(a::T, b::T) where {T} = isbitstype(T) ? (a === b) : false
 @noinline _val_egal(a::Union{Acb,AcbRef}, b::Union{Acb,AcbRef}) = Bool(Arblib.equal(a, b))
 
-@inline function _sync_param_stage!(I::Interpreter, parameters::AbstractArray)
-    seq = I.sequence
-    params_range = seq.parameters_range
+# Native polynomial tapes can compare parameters bitwise. Stop at
+# the first change, then use a contiguous copy even for wide SIMD values.
+@inline function _load_parameters!(I::Interpreter{Vector{T}}, parameters::Vector{T},
+        inputs) where {T<:_FastPolynomialScalar}
+    changed = !I.p_valid
+    if !changed
+        @inbounds for i in 1:length(inputs)
+            if parameters[i] !== I.p_cache[i]
+                changed = true
+                break
+            end
+        end
+    end
+    _copy_tape_range!(I.tape, inputs, parameters)
+    changed && copyto!(I.p_cache, 1, parameters, 1, length(inputs))
+    changed
+end
+
+@inline function _load_parameters!(I::Interpreter, parameters::AbstractArray, inputs)
     tape = I.tape
     pc = I.p_cache
     changed = !I.p_valid
-    @inbounds for (i, k) in enumerate(params_range)
+    @inbounds for (i, k) in enumerate(inputs)
         tape[k] = parameters[i]
         if !changed && !_val_egal(pc[i], tape[k])
             changed = true
         end
     end
     if changed
-        @inbounds for (i, k) in enumerate(params_range)
+        @inbounds for (i, k) in enumerate(inputs)
             pc[i] = tape[k]
         end
+    end
+    changed
+end
+
+@inline function _sync_param_stage!(I::Interpreter, parameters::AbstractArray)
+    seq = I.sequence
+    changed = _load_parameters!(I, parameters, seq.parameters_range)
+    if changed
         seq.has_param_stage && _exec_stage!(I, seq.param_instrs, seq.param_runs)
         I.p_valid = true
         I.t_valid = false

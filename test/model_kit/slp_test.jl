@@ -25,6 +25,39 @@
         end
     end
 
+    @testset "Worker programs share instructions and keep private parameters" begin
+        @var x[1:48] p[1:2]
+        s = System([x[i]^2 + x[i+1]^2 + x[i+2]^2 - p[1]*p[2] for i = 1:3:46], x, p)
+        f = InterpretedSystem(s)
+        g = HomotopyContinuation.worker_system(f)
+        program = f.cache.f64.eval.fused
+        @test program !== nothing
+        @test f.cache.f64.eval.sequence.has_param_stage
+        for T in (ComplexF64, ModelKit.ComplexVec{2}, ModelKit.ComplexVec4, ModelKit.ComplexVec8)
+            a = ModelKit.tapes(f.cache, Vector{T}).eval
+            b = ModelKit.tapes(g.cache, Vector{T}).eval
+            @test a.fused === b.fused === program
+            @test a.tape !== b.tape
+            @test a.p_cache !== b.p_cache
+            v = fill(T(2.0), 48)
+            q = T[T(2.0), T(3.0)]
+            u = zeros(T, 16)
+            ModelKit.execute!(u, a, v, q)
+            @test u == fill(T(6.0), 16)
+            @test !ModelKit._sync_param_stage!(a, q)
+            q[2] = T(4.0)
+            ModelKit.execute!(u, b, v, q)
+            @test u == fill(T(4.0), 16)
+            @test ModelKit._sync_param_stage!(a, q)
+            @test !ModelKit._sync_param_stage!(a, view(q, :))
+            q[2] = T(ComplexF64(-0.0, 0.0))
+            @test ModelKit._sync_param_stage!(a, q)
+            q[2] = zero(T)
+            @test ModelKit._sync_param_stage!(a, q)
+            @test !ModelKit._sync_param_stage!(a, q)
+        end
+    end
+
     @testset "Curved predictor agrees with full series at every width" begin
         @var x y z p q
         a = x*y + p*z
@@ -37,9 +70,9 @@
                 ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), length(zero(T).r)))
             cache = ModelKit.tapes(f.cache, Vector{T})
             u, v = zeros(T, 7), zeros(T, 7)
-            for _ = 1:3
+            for height in (4, 6, 4)
                 tx = TaylorVector{4}([sample() for i = 1:4, j = 1:3])
-                tp = TaylorVector{4}([sample() for i = 1:4, j = 1:2])
+                tp = TaylorVector{4}([sample() for i = 1:height, j = 1:2])
                 for k = 1:3
                     # The scalar tracker uses four rows. The batch tracker exposes
                     # only rows 1:k and treats the missing coefficient as zero.

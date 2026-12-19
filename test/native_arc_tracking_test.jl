@@ -205,3 +205,37 @@ end
         end
     end
 end
+
+@testset "Packed arc parameters keep the scalar operation order" begin
+    HC = HomotopyContinuation
+    @var x p[1:7]
+    F = InterpretedSystem(System([x^2 - sum(p)], [x], p))
+    rng = Random.Xoshiro(762)
+    H = ParameterHomotopy(F, randn(rng, ComplexF64, 7), randn(rng, ComplexF64, 7);
+        path = :arc, bend = -0.375)
+    W = HC.BatchWorkspace(H)
+    opts = Tracker(H).options
+    for m in (2, 4, 8), (a, b) in ((1.0, 0.0), (0.25, 0.9375)), taylor in (false, true)
+        B = HC._batch_buffers(W, m, opts)
+        B.r_buf .= (1.0, 0.0, 0.5, 0.25, 0.875, 1e-14, 0.71, 0.9)
+        d = a - b
+        HC.pack_batch_homotopy!(B, B.homotopy, a, b, true, taylor)
+        for w in 1:m, j in eachindex(H.p)
+            c = B.r_buf[w] == 1.0 ? a : muladd(B.r_buf[w], d, b)
+            s = c > 0.5 ? c - 1 : c
+            q = c > 0.5 ? H.p[j] : H.q[j]
+            dr, di = reim(H.p[j] - H.q[j])
+            α = H.bend[] * H.arc_weights[j]
+            y = α * c * (1 - c)
+            value = q + complex(s * dr + y * di, s * di - y * dr)
+            @test isequal(ModelKit.lane(B.p8[j], w), value)
+            if taylor
+                slope = -d * α * (2c - 1)
+                quad = α * (d * d)
+                @test isequal(map(v -> ModelKit.lane(v, w), B.tp_arc.data[:, j]),
+                    ComplexF64[value, complex(-d * dr - slope * di, -d * di + slope * dr),
+                        complex(-quad * di, quad * dr), 0])
+            end
+        end
+    end
+end

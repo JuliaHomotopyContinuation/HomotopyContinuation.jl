@@ -441,10 +441,24 @@ end
 @inline function _decoupled_solve_lane!(slot::BatchSlot, raw_u, w::Int, m_eq::Int)
     wi = size(raw_u, 1) ÷ 2 + w
     su, sx = slot.u, slot.ẋ
-    @inbounds for i = 1:m_eq
-        su[i] = ComplexF64(raw_u[w, i], raw_u[wi, i])
+    # A queued dense lane already has split real and imaginary values.
+    # Load them straight into the scalar solve workspace.
+    F = slot.lu.split
+    if F !== nothing && !F.use_lapack
+        @inbounds for i = 1:m_eq
+            F.xre[i] = raw_u[w, i]
+            F.xim[i] = raw_u[wi, i]
+        end
+        _ldiv_split_in_place!(F)
+        @inbounds for i = 1:m_eq
+            sx[i] = ComplexF64(F.xre[i], F.xim[i])
+        end
+    else
+        @inbounds for i = 1:m_eq
+            su[i] = ComplexF64(raw_u[w, i], raw_u[wi, i])
+        end
+        LinearAlgebra.ldiv!(sx, slot.lu, su)
     end
-    LinearAlgebra.ldiv!(sx, slot.lu, su)
     slot.st.solves += 1
     sx
 end

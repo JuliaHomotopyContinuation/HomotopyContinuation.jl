@@ -18,7 +18,7 @@
 
     @testset "Unrolled kernels match loop arithmetic" begin
         rng = Random.Xoshiro(760)
-        for n in (5, 7, 8), scale in (1.0, 1e-200, 1e200)
+        for n in 1:14, scale in (1.0, 1e-200, 1e200)
             A = scale .* randn(rng, ComplexF64, n, n)
             F = factorize!(SplitLU(n), A)
             G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
@@ -30,6 +30,16 @@
             G.xim .= imag.(b)
             HomotopyContinuation._ldiv_loop_inplace!(G)
             @test isequal(ldiv!(b, F, b), complex.(G.xre, G.xim))
+        end
+    end
+
+    @testset "Small solves apply a chain of pivot swaps" begin
+        for n in 2:14
+            A = circshift(Matrix{ComplexF64}(I, n, n), (1, 0))
+            F = factorize!(SplitLU(n), A)
+            @test F.ipiv[1:n-1] == collect(2:n)
+            b = ComplexF64[complex(i, n - i) for i in 1:n]
+            @test ldiv!(b, F, b) == ComplexF64[complex(mod1(i+1, n), n - mod1(i+1, n)) for i in 1:n]
         end
     end
 

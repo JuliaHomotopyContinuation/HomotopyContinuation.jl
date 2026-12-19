@@ -43,9 +43,18 @@ function _arc_predict!(u::Vector{T}, t::Tapes{Vector{T},T}, order::Val{K},
         tape[K, j] = x.data[K, i]
         tape[K + 1, j] = L > K ? x.data[K + 1, i] : zero(T)
     end
-    @inbounds for (i, j) in enumerate(seq.parameters_range)
-        K == 1 && (tape[1, j] = p.data[1, i])
-        tape[K + 1, j] = p.data[K + 1, i]
+    # On a curved path the parameter series stays fixed for all three
+    # passes. Load it once in column order. A TaylorVector can also wrap a
+    # taller matrix, in which case consecutive columns have a larger stride.
+    if K == 1 && !isempty(seq.parameters_range)
+        if size(p.data, 1) == 4
+            copyto!(tape, 4 * (first(seq.parameters_range) - 1) + 1,
+                p.data, 1, 4 * length(seq.parameters_range))
+        else
+            @inbounds for (i, j) in enumerate(seq.parameters_range), l in 1:4
+                tape[l, j] = p.data[l, i]
+            end
+        end
     end
     scalar_end = last(seq.constants_range)
     _execute_taylor_pair!(tape, a.full, order, scalar_end)
