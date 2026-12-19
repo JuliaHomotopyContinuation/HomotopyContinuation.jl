@@ -1,5 +1,35 @@
 @testset "ModelKit - SLP" begin
 
+    @testset "Combined Jacobian operations retain cached inputs and output slots" begin
+        n = 20
+        @var x[1:n] p[1:2]
+        f = System([x[i]^2 + x[mod1(i + 1, n)]^2 + x[mod1(i + 2, n)]^2 - p[1]*p[2]
+                    for i = 1:n], x, p)
+        seq = ModelKit.jacobian_instruction_sequence(f)
+        @test seq.has_param_stage
+        rng = Random.Xoshiro(763)
+        for T in (ComplexF64, ModelKit.ComplexVec8)
+            sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
+                ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
+            a = ModelKit.interpreter(T, seq; variables = Symbol[])
+            b = ModelKit.interpreter(T, seq; variables = Symbol[])
+            @test a.fused !== nothing
+            b.fused = nothing
+            u, v = zeros(T, n), zeros(T, n)
+            J, K = zeros(T, n, n), zeros(T, n, n)
+            for _ = 1:2
+                q = [sample(), sample()]
+                for _ = 1:2
+                    z = [sample() for _ = 1:n]
+                    ModelKit.execute!(u, J, a, z, q)
+                    ModelKit.execute!(v, K, b, z, q)
+                    @test isequal(u, v)
+                    @test isequal(J, K)
+                end
+            end
+        end
+    end
+
     @testset "Polynomial schedule preserves parameter values and Jacobian outputs" begin
         # The default live-value limit interrupts the runs of independent products.
         n = 80

@@ -622,7 +622,7 @@ Base.:^(a::TaylorModel3, ::Number) = _notm_like(a)
     need_pcache = (seq.has_param_stage || seq.has_t_stage) && !isempty(seq.parameters_range)
     p_cache = [copy(z) for _ in 1:(need_pcache ? length(seq.parameters_range) : 0)]
     t_cache = [copy(z) for _ in 1:(seq.has_t_stage ? 1 : 0)]
-    I = Interpreter(seq, tape, variables, parameters, p_cache, false, t_cache, false, nothing)
+    I = Interpreter(seq, nothing, tape, variables, parameters, p_cache, false, t_cache, false, nothing)
     _exec_stage!(I, seq.const_instrs, seq.const_runs)
     I
 end

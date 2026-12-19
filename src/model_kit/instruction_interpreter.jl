@@ -1,5 +1,151 @@
+# A private program for polynomial Jacobians. An input may be a single-use
+# instruction instead of a tape read. Preserve the order of every operand.
+struct _FusedInstruction
+    input::NTuple{8,Int32}
+    output::Int32
+end
+struct _FusedRun
+    op::UInt8
+    stop::Int32
+end
+struct _FusedProgram
+    instructions::Vector{_FusedInstruction}
+    runs::Vector{_FusedRun}
+    slots::Int
+end
+
+# The first entry is the outer operation. OP_STOP means a direct tape input.
+# Prefer combinations that eliminate two or more intermediate writes.
+const _FUSED_OPS = let
+    x = OP_STOP
+    ops = NTuple{5,OpType}[(op, x, x, x, x) for op in HOT_OPS]
+    push!(ops,
+        (OP_ADD, OP_MULMULADD, OP_MULMULADD, x, x),
+        (OP_SUB, OP_MULMULADD, OP_MULMULADD, x, x),
+        (OP_MULMULADD, x, OP_MUL, x, OP_MUL),
+        (OP_MULMULADD, x, x, x, OP_MUL),
+        (OP_MULMULADD, x, OP_MUL, x, x),
+        (OP_ADD3, OP_SQR, OP_SQR, OP_SQR, x),
+        (OP_MULADD, x, x, OP_MULMULADD, x),
+        (OP_MULADD, x, x, OP_MULADD, x),
+        (OP_MULADD, x, x, OP_MUL, x),
+        (OP_SUBMUL, x, x, OP_MULADD, x),
+    )
+    for op in (OP_MUL3, OP_MUL4, OP_MUL, OP_MULMULADD)
+        push!(ops, (OP_NEG, op, x, x, x))
+    end
+    for op in (OP_ADD, OP_ADD3)
+        push!(ops, (OP_SUB, op, x, x, x))
+    end
+    push!(ops, (OP_ADD, OP_MUL, x, x, x))
+    for op in (OP_ADD, OP_ADD3, OP_ADD4), child in (OP_MULADD, OP_MULMULADD)
+        push!(ops, (op, child, x, x, x))
+    end
+    push!(ops, (OP_MULADD, x, OP_ADD, x, x), (OP_MULMULADD, x, OP_ADD, x, x),
+        (OP_MULMULADD, x, x, x, OP_ADD))
+    ops
+end
+
+function _fused_code(i, src, uses)
+    ins = src[i]
+    for code = (length(HOT_OPS) + 1):length(_FUSED_OPS)
+        pattern = _FUSED_OPS[code]
+        pattern[1] === ins.op || continue
+        match = true
+        for k = 1:arity(ins.op)
+            sub = pattern[k + 1]
+            sub === OP_STOP && continue
+            j = ins.input[k]
+            if j <= 0 || uses[j] != 1 || src[j].op !== sub
+                match = false
+                break
+            end
+        end
+        match && return code
+    end
+    findfirst(==(ins.op), HOT_OPS)::Int
+end
+
+function _fused_program(seq::InstructionSequence)
+    seq.is_poly_ops && !isempty(seq.U_assignments) || return nothing
+    v = seq.has_stages ? seq.x_instrs : seq.instructions
+    n = length(v) - 1
+    n >= 48 || return nothing
+    # Positive references identify instructions. Negative references point
+    # to pinned input slots, including the outputs of the parameter stage.
+    refs = -Int32.(1:seq.tape_space_needed)
+    src = Vector{Instruction}(undef, n)
+    uses = zeros(Int, n)
+    slots = zeros(Int32, n)
+    for i = 1:n
+        ins = v[i]
+        ins.op === OP_POW_INT && return nothing
+        inputs = ntuple(k -> k <= arity(ins.op) ? refs[ins.input[k]] : Int32(0), Val(4))
+        for a in inputs
+            a > 0 && (uses[a] += 1)
+        end
+        src[i] = Instruction(inputs, ins.op, ins.output)
+        refs[ins.output] = i
+    end
+    for (_, slot) in seq.assignments
+        j = refs[slot]
+        if j > 0
+            uses[j] += 1
+            slots[j] = slot
+        end
+    end
+    codes = zeros(UInt8, n)
+    skip = falses(n)
+    for i = n:-1:1
+        skip[i] && continue
+        code = _fused_code(i, src, uses)
+        codes[i] = code
+        pattern = _FUSED_OPS[code]
+        for k = 1:arity(src[i].op)
+            pattern[k + 1] === OP_STOP || (skip[src[i].input[k]] = true)
+        end
+    end
+    removed = count(skip)
+    removed >= 16 && 10 * removed >= n || return nothing
+
+    # An operand can be live longer after fusion. Allocate temporary slots
+    # independently and leave every original output in its assigned slot.
+    prog = _FusedInstruction[]
+    runs = _FusedRun[]
+    sizehint!(prog, n - removed)
+    free = Int32[s for s in eachindex(refs) if refs[s] > 0 && slots[refs[s]] == 0]
+    args = zeros(Int32, 8)
+    next = seq.tape_space_needed
+    for i = 1:n
+        skip[i] && continue
+        ins = src[i]
+        pattern = _FUSED_OPS[codes[i]]
+        m = 0
+        for k = 1:arity(ins.op)
+            a = ins.input[k]
+            child = pattern[k + 1]
+            for j = 1:(child === OP_STOP ? 1 : arity(child))
+                b = child === OP_STOP ? a : src[a].input[j]
+                args[m += 1] = b < 0 ? -b : slots[b]
+                b > 0 && (uses[b] -= 1) == 0 && push!(free, slots[b])
+            end
+        end
+        if slots[i] == 0
+            slots[i] = isempty(free) ? (next += 1) : pop!(free)
+        end
+        push!(prog, _FusedInstruction(ntuple(k -> args[k], Val(8)), slots[i]))
+        if !isempty(runs) && runs[end].op == codes[i]
+            runs[end] = _FusedRun(codes[i], length(prog))
+        else
+            push!(runs, _FusedRun(codes[i], length(prog)))
+        end
+    end
+    _FusedProgram(prog, runs, next)
+end
+
 mutable struct Interpreter{V<:AbstractVector}
     sequence::InstructionSequence
+    fused::Union{Nothing,_FusedProgram}
     tape::V
     variables::Vector{Symbol}
     parameters::Vector{Symbol}
@@ -124,13 +270,15 @@ function interpreter(
     variables::Vector{Symbol},
     parameters::Vector{Symbol} = Symbol[],
 ) where {V<:AbstractVector}
-    tape = create_tape(V, sequence.tape_space_needed)
+    fused = !WASM_BUILD && V <: Union{Vector{ComplexF64},Vector{ComplexVec8}} ?
+        _fused_program(sequence) : nothing
+    tape = create_tape(V, fused === nothing ? sequence.tape_space_needed : fused.slots)
     _fill_tape_constants!(tape, sequence)
     need_pcache = (sequence.has_param_stage || sequence.has_t_stage) && !isempty(sequence.parameters_range)
     p_cache = _create_stage_cache(V, need_pcache ? length(sequence.parameters_range) : 0)
     t_cache = _create_stage_cache(V, sequence.has_t_stage ? 1 : 0)
     scratch = _create_acb_scratch(V, tape)
-    I = Interpreter(sequence, tape, variables, parameters, p_cache, false, t_cache, false, scratch)
+    I = Interpreter(sequence, fused, tape, variables, parameters, p_cache, false, t_cache, false, scratch)
     _exec_stage!(I, sequence.const_instrs, sequence.const_runs)
     I
 end
@@ -175,6 +323,46 @@ function nested_ifs(cond_body, elsebranch = nothing)
     end
     elsebranch !== nothing && push!(expr.args, elsebranch)
     orig_expr
+end
+
+# Generate one loop per operation pattern at package load.
+let
+    branches = Tuple{Expr,Expr}[]
+    for (i, pattern) in enumerate(_FUSED_OPS)
+        op = pattern[1]
+        op === OP_POW_INT && continue
+        args = Expr[]
+        j = 0
+        for k = 1:arity(op)
+            sub = pattern[k + 1]
+            if sub === OP_STOP
+                j += 1
+                push!(args, :(tape[Int(ins.input[$j])]))
+            else
+                operands = [:(tape[Int(ins.input[$(j + l)])]) for l = 1:arity(sub)]
+                push!(args, Expr(:call, op_call(sub), operands...))
+                j += arity(sub)
+            end
+        end
+        @assert j <= 8
+        push!(branches, (:(code == $(UInt8(i))), quote
+            for k = lo:hi
+                ins = instructions[k]
+                tape[Int(ins.output)] = $(Expr(:call, op_call(op), args...))
+            end
+        end))
+    end
+    @eval @noinline function _exec_fused!(tape, program::_FusedProgram)
+        instructions = program.instructions
+        lo = 1
+        @inbounds for run in program.runs
+            hi = Int(run.stop)
+            code = run.op
+            $(nested_ifs(branches))
+            lo = hi + 1
+        end
+        nothing
+    end
 end
 
 function ordered_ops()
@@ -405,7 +593,9 @@ for has_parameters in (true, false),
           :(checkbounds(U, 1:seq.output_dim, 1:length(seq.variables_range))) : :())
 
         _load_tape_inputs!(I, x, $(has_continuation_parameter ? :continuation_parameter : :nothing), parameters)
-        if !seq.has_stages
+        if !WASM_BUILD && I.tape isa Union{Vector{ComplexF64},Vector{ComplexVec8}} && I.fused !== nothing
+            _exec_fused!(I.tape, I.fused)
+        elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)
         else
             _exec_stage!(I, seq.x_instrs, seq.x_runs)
