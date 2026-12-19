@@ -387,18 +387,36 @@ function ball_krawczyk_matrix!(c::CertifyCache)
         Ca[k] = abs_up(C[k])
     end
     LinearAlgebra.mul!(Mm, C, Jm)
-    LinearAlgebra.mul!(Mr, Ca, Jr)
     LinearAlgebra.mul!(S, Ca, Ja)
+    @inbounds for i = 1:n
+        Mm[i, i] -= 1
+    end
+    _ball_krawczyk_radius!(c)
+end
+
+function _ball_krawczyk_radius!(c::CertifyCache)
+    Mr, Mm, S = c.Mr, c.Mm, c.S
+    n = size(Mr, 1)
+    LinearAlgebra.mul!(Mr, c.Ca, c.Jr)
     γ = (3n + 6) * BALL_U
     @inbounds for k in eachindex(Mr)
         Mr[k] = up(fma(γ, S[k], Mr[k]) * (1 + γ))
     end
     @inbounds for i = 1:n
-        m = Mm[i, i] - 1
-        Mm[i, i] = m
-        Mr[i, i] = up(Mr[i, i] + BALL_U * abs(real(m)))
+        Mr[i, i] = up(Mr[i, i] + BALL_U * abs(real(Mm[i, i])))
     end
     nothing
+end
+
+# Only for another box with the same inverse immediately after a disk test.
+# The midpoint of a disk operation can depend on its radius. Require bitwise
+# equality before reusing C*mid(J)-I, abs(C) and abs(C)*abs(mid(J)).
+function _widen_krawczyk_matrix!(c::CertifyCache)
+    @inbounds for k in eachindex(c.J)
+        c.J[k].m === c.Jm[k] || return ball_krawczyk_matrix!(c)
+        c.Jr[k] = c.J[k].r
+    end
+    _ball_krawczyk_radius!(c)
 end
 
 # Upper bound of Σⱼ |Mᵢⱼ| εⱼ for Euclidean polydisks X - x̃ = {|δⱼ| ≤ εⱼ}.

@@ -389,3 +389,26 @@ end
         @test all(i -> Bool(Arblib.contains(box[i], Arblib.Acb(1))), 1:4)
     end
 end
+
+@testset "Widening reuses only identical Jacobian midpoints" begin
+    hc = HomotopyContinuation
+    @var x[1:4]
+    c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+    rng = Random.Xoshiro(475)
+    randn!(rng, c.C)
+    for k in eachindex(c.J)
+        c.J[k] = CDisk(randn(rng, ComplexF64), 1e-12)
+    end
+    hc.ball_krawczyk_matrix!(c)
+    for change in (false, true, false)
+        for k in eachindex(c.J)
+            c.J[k] = CDisk(c.J[k].m, rand(rng) * 1e-5)
+        end
+        # A late mismatch must also refresh the earlier radius entries.
+        change && (c.J[end] = CDisk(nextfloat(real(c.J[end].m)) + 0im, c.J[end].r))
+        hc._widen_krawczyk_matrix!(c)
+        stored = map(copy, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
+        hc.ball_krawczyk_matrix!(c)
+        @test isequal(stored, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
+    end
+end
