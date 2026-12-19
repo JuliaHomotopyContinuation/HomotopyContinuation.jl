@@ -580,7 +580,7 @@ end
 
 # Unified Krawczyk test in Arb (both square `S === nothing` and row-sliced `S::Vector{Int}`).
 Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
-        mixed::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
+        mixed::Bool = false, refresh_on_failure::Bool = true, S::Union{Nothing,Vector{Int}} = nothing)
     r₀, Δx, x̃, x₀, x₁, J, M, δx, C, m = W.r₀, W.Δx, W.x̃, W.x₀, W.x₁, W.J, W.M, W.δx, W.C, W.mag
     prec = W.prec
     n = size(x̃, 1)
@@ -681,7 +681,9 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
             real = certified && Bool(Arblib.contains(x₀, δx))
         end
     end
-    if !certified
+    # Only another Krawczyk test can use a new approximate inverse.
+    # This refresh does not contribute to the current inclusion test.
+    if !certified && refresh_on_failure
         if !Bool(Arblib.is_finite(J)) || !Bool(Arblib.approx_inv!(C, J))
             _arb_jac_rows!(J, W, x̃, p, S)
             Bool(Arblib.is_finite(J)) && Arblib.approx_inv!(C, J)
@@ -770,11 +772,14 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
             end
         end
         use_mixed = isnothing(prev) && has_f64_C
-        certified, real = arb_krawczyk!(c, W, p_eval; mixed = use_mixed, S)
+        # A mixed test can retry at the same precision, even on the last pass.
+        escalate = max_precision - prec >= 64
+        certified, real = arb_krawczyk!(c, W, p_eval; mixed = use_mixed,
+            refresh_on_failure = use_mixed || escalate, S)
         if !certified && use_mixed && Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
             # Mixed Float64-ball contraction failed at `prec`; retry full `prec`-bit Arb Krawczyk
             # at the same precision with the refreshed `W.C` before escalating `prec += 64`.
-            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false, S)
+            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false, refresh_on_failure = escalate, S)
         end
         if certified
             if od !== nothing

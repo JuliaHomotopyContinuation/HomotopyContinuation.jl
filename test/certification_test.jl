@@ -320,3 +320,24 @@ using HomotopyContinuation: CDisk
         end
     end
 end
+
+@testset "Refresh an Arb inverse only when another test can use it" begin
+    hc = HomotopyContinuation
+    @var x
+    cache = hc.CertifyCache(InterpretedSystem(System([x - 1], [x])))
+    W = hc.arb_work(cache, 128)
+    W.x̃[1] = 1
+    W.C[1, 1] = 0
+    @test !first(hc.arb_krawczyk!(cache, W, nothing; refresh_on_failure = false))
+    @test iszero(W.C[1, 1])
+    # A failed mixed test at the precision limit still has a full retry.
+    fill!(cache.C, 0)
+    result = hc.arb_certify!(cache, ComplexF64[1], nothing, true, 128)
+    @test result[1] && result[2] && result[3] == 128
+    # A singular root must remain uncertified, even with more precision.
+    singular = hc.CertifyCache(InterpretedSystem(System([x^2], [x])))
+    for limit in (128, 191, 192, 256)
+        @test !first(hc.arb_certify!(singular, ComplexF64[0], nothing, true, limit;
+            has_f64_C = false))
+    end
+end
