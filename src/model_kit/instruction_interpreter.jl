@@ -804,7 +804,9 @@ function _canon_lin_instr(K::Int, op::OpType, a::NTuple{4,Int32}, d::NTuple{4,In
     LinTaylorInstr((i1, i2, i3, i4), op, _encode_lin(K, op, t1, t2, t3, t4), out)
 end
 
-function _build_linear_passes(seq::InstructionSequence, instructions::Vector{Instruction}, ncols::Int)
+function _build_linear_passes(
+    seq::InstructionSequence, instructions::Vector{Instruction}, ncols::Int, lower = nothing,
+)
     dep_x = _analyze_ssa(seq, instructions, ncols).dep_x
     degs = (zeros(Int, ncols), zeros(Int, ncols), zeros(Int, ncols))
     for d in degs
@@ -831,10 +833,15 @@ function _build_linear_passes(seq::InstructionSequence, instructions::Vector{Ins
         r4 = na >= 4
 
         d1 = (degs[1][a[1]], r2 ? degs[1][a[2]] : 0, r3 ? degs[1][a[3]] : 0, r4 ? degs[1][a[4]] : 0)
+        # A predictor reads only coefficient K of an output used in sums.
+        # Leave it zero if the polynomial has degree below K. Only omit
+        # operations with a high-only kernel in every pass. A fallback can
+        # write the preceding row on the next pass.
+        high = lower !== nothing && !lower[o] && op in LIN_SPECIALIZED_OPS
         do1 = _lin_op_deg(op, d1, a[2], 1)
         degs[1][o] = do1
         if do1 == 0
-            push!(k1_scalar, instr)
+            high || push!(k1_scalar, instr)
         else
             push!(k1_mixed, _canon_lin_instr(1, op, a, d1, instr.output))
         end
@@ -842,12 +849,12 @@ function _build_linear_passes(seq::InstructionSequence, instructions::Vector{Ins
         d2 = (degs[2][a[1]], r2 ? degs[2][a[2]] : 0, r3 ? degs[2][a[3]] : 0, r4 ? degs[2][a[4]] : 0)
         do2 = _lin_op_deg(op, d2, a[2], 2)
         degs[2][o] = do2
-        (dep_x[o] || do2 >= 2) && push!(k2, _canon_lin_instr(2, op, a, d2, instr.output))
+        ((!high && dep_x[o]) || do2 >= 2) && push!(k2, _canon_lin_instr(2, op, a, d2, instr.output))
 
         d3 = (degs[3][a[1]], r2 ? degs[3][a[2]] : 0, r3 ? degs[3][a[3]] : 0, r4 ? degs[3][a[4]] : 0)
         do3 = _lin_op_deg(op, d3, a[2], 3)
         degs[3][o] = do3
-        (dep_x[o] || do3 >= 3) && push!(k3, _canon_lin_instr(3, op, a, d3, instr.output))
+        ((!high && dep_x[o]) || do3 >= 3) && push!(k3, _canon_lin_instr(3, op, a, d3, instr.output))
     end
     stop1 = Instruction((Int32(1), Int32(1), Int32(1), Int32(1)), OP_STOP, Int32(1))
     stopl = LinTaylorInstr((Int32(1), Int32(1), Int32(1), Int32(1)), OP_STOP, _LIN_STOP, Int32(1))
@@ -856,7 +863,9 @@ function _build_linear_passes(seq::InstructionSequence, instructions::Vector{Ins
     (k1_scalar, k1_mixed, k2, k3)
 end
 
-function TaylorTape{T}(seq::InstructionSequence) where {T}
+TaylorTape{T}(seq::InstructionSequence) where {T} = _build_taylor_tape(T, seq, false)
+
+function _build_taylor_tape(::Type{T}, seq::InstructionSequence, predictor::Bool) where {T}
     instructions, column, n = _to_ssa_instructions(seq)
     outputs = zeros(Int, seq.output_dim)
     for (i, k) in seq.u_assignments
@@ -866,8 +875,11 @@ function TaylorTape{T}(seq::InstructionSequence) where {T}
     for (j, c) in zip(seq.constants_range, seq.constants)
         tape[1, j] = _convert_tape_const(T, c)
     end
-    k1s, k1m, k2, k3 = _build_linear_passes(seq, instructions, Int(n))
-    TaylorTape{T}(seq, instructions, outputs, tape, k1s, k1m, k2, k3, Ref(false))
+    lower = predictor && seq.is_poly_ops ? _predictor_dependencies(instructions, n) : nothing
+    k1s, k1m, k2, k3 = _build_linear_passes(seq, instructions, Int(n), lower)
+    result = TaylorTape{T}(seq, instructions, outputs, tape, k1s, k1m, k2, k3, Ref(false))
+    lower === nothing || _mark_predictor_outputs!(result, lower)
+    result
 end
 
 # On a curved path the predictor needs only row K+1 of each output.
@@ -923,10 +935,9 @@ end
 # A sum uses lower rows only if its result feeds a product. Trace the
 # required rows back through the SSA graph and keep all product factors.
 # This tape is private to the predictor. Other callers can request full series.
-function _predictor_tape(seq::InstructionSequence)
-    tape = TaylorTape{ComplexVec8}(seq)
-    seq.is_poly_ops || return tape
-    needs_lower = _predictor_dependencies(tape.instructions, size(tape.tape, 2))
+_predictor_tape(seq::InstructionSequence) = _build_taylor_tape(ComplexVec8, seq, true)
+
+function _mark_predictor_outputs!(tape::TaylorTape{ComplexVec8}, needs_lower)
     for (K, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
         n = length(_LIN_PASS_SPECS[K])
         for i in eachindex(pass)
@@ -1229,10 +1240,19 @@ let
         else
             f = taylor_op_call(op)
             call = mk_call(f, n, 0, true)
-            if n == 2 && op in _FAST_TAYLOR_OPS
+            if op in (OP_MULMULADD, OP_MULMULSUB)
+                # Constant multipliers have no higher coefficients. Keep
+                # the same summation order for the two products.
+                scaled = mk_call(f, n, 5, true)
+                call = :(T <: ComplexVec && a₁ <= scalar_end && a₃ <= scalar_end ?
+                         $scaled : $call)
+            elseif op in (OP_MULADD, OP_MULSUB, OP_SUBMUL)
+                scaled = mk_call(f, n, 1, true)
+                call = :(T <: ComplexVec && a₁ <= scalar_end ? $scaled : $call)
+            elseif n == 2 && op in _FAST_TAYLOR_OPS
                 scalar_call = nested_ifs([(:($(args[j]) ≤ scalar_end),
                     mk_call(f, n, 1 << (j - 1), true)) for j = 1:n], call)
-                call = :(T === ComplexF64 ? $scalar_call : $call)
+                call = op === OP_MUL ? scalar_call : :(T === ComplexF64 ? $scalar_call : $call)
             end
             quote
                 r = $call

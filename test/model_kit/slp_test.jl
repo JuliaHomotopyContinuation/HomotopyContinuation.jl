@@ -550,6 +550,36 @@
         @test ta.dep_x[o2] && !ta.dep_p[o2] && ta.x_deg[o2] == 3 && ta.p_deg_linear[o2] == 0
     end
 
+    @testset "Batch predictor skips zero Taylor coefficients" begin
+        @var x[1:6] p[1:2]
+        row = 2x[1] + 3x[2] - x[3] + 5x[4] + 7x[5] - x[6]
+        f = System([row - p[1], 2x[2] + p[2], x[1]*x[3] + p[1],
+                    x[5]^3 + x[4]^5, x[2] * p[2], x[3]*x[6] + x[2]], x, p)
+        V = ModelKit.ComplexVec8
+        seq = ModelKit.instruction_sequence(f)
+        pred = ModelKit._predictor_tape(seq)
+        full = ModelKit.TaylorTape{V}(seq)
+        @test length(pred.lin_k1_scalar) < length(full.lin_k1_scalar)
+        @test length(pred.lin_k2) < length(full.lin_k2)
+        @test length(pred.lin_k3) < length(full.lin_k3)
+        rng = Random.Xoshiro(763)
+        sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
+        u, v = zeros(V, 6), zeros(V, 6)
+        for _ = 1:4
+            X = [sample() for _ = 1:3, _ = 1:6]
+            P = TaylorVector{2}([sample() for _ = 1:2, _ = 1:2])
+            for k = 1:3
+                tx = TaylorVector{k}(X)
+                ModelKit.execute_taylor!(u, Val(k), pred, tx, nothing, P; incremental = k > 1)
+                ModelKit.execute_taylor!(v, Val(k), full, tx, nothing, P; incremental = k > 1)
+                # A skipped zero has positive sign. Compare scalar values
+                # exactly so the sign of a computed zero does not matter.
+                @test all(ModelKit.lane(u[i], w) == ModelKit.lane(v[i], w)
+                          for i in eachindex(u), w = 1:8)
+            end
+        end
+    end
+
     @testset "Batch predictor keeps lower coefficients for product inputs" begin
         @var x[1:4] p[1:3]
         shared = p[1] * x[1] + p[2] * x[2]
@@ -588,7 +618,8 @@
         @var x[1:4] p[1:4]
         f = System([(x[1] + p[1])^3 + 3x[2] - p[2], p[2] * x[1] * x[2],
                     p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5,
-                    x[2] * x[3] + p[2] * x[4], x[1] * x[3] - p[4] * x[2]], x, p)
+                    x[2] * x[3] + p[2] * x[4], x[1] * x[3] - p[4] * x[2],
+                    2x[2] + 3x[4] + p[2] * x[4], 4x[1] - p[4] * x[2]], x, p)
         seq = ModelKit.instruction_sequence(f)
         @test seq.is_poly_ops
         rng = Random.Xoshiro(764)
@@ -596,7 +627,7 @@
             sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
                 ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
             tape = ModelKit.TaylorTape{T}(seq)
-            u = zeros(T, 6)
+            u = zeros(T, length(f))
             for _ = 1:2
                 X = [sample() for _ = 1:3, _ = 1:4]
                 P = TaylorVector{4}([sample() for _ = 1:4, _ = 1:4])

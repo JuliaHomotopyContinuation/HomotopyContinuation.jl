@@ -268,6 +268,27 @@ end
     end
 end
 
+@inline function _rank2_pivot_rows!(R, I, lr, li, k, j)
+    @inbounds begin
+        br, bi = R[k, j], I[k, j]
+        cr = muladd(-lr, br, muladd(li, bi, R[k+1, j]))
+        ci = muladd(-lr, bi, muladd(-li, br, I[k+1, j]))
+        R[k+1, j] = cr
+        I[k+1, j] = ci
+        return br, bi, cr, ci
+    end
+end
+
+@inline function _rank2_entry!(R, I, i, j, lr, li, mr, mi, br, bi, cr, ci)
+    @inbounds begin
+        sr = muladd(-lr, br, muladd(li, bi, R[i, j]))
+        si = muladd(-lr, bi, muladd(-li, br, I[i, j]))
+        R[i, j] = muladd(-mr, cr, muladd(mi, ci, sr))
+        I[i, j] = muladd(-mr, ci, muladd(-mi, cr, si))
+    end
+    nothing
+end
+
 function _factorize_rank2_inplace!(F::SplitLU)
     R, I, ipiv, inv_re, inv_im = F.re, F.im, F.ipiv, F.inv_re, F.inv_im
     n = size(R, 1)
@@ -283,19 +304,26 @@ function _factorize_rank2_inplace!(F::SplitLU)
             nonsingular &= ok₂
             if ok₁ && ok₂
                 lr, li = R[k+1, k], I[k+1, k]
-                for j = k+2:n
-                    br, bi = R[k, j], I[k, j]
-                    cr = muladd(-lr, br, muladd(li, bi, R[k+1, j]))
-                    ci = muladd(-lr, bi, muladd(-li, br, I[k+1, j]))
-                    R[k+1, j] = cr
-                    I[k+1, j] = ci
+                # Reuse the two pivot columns for two adjacent updates. Keep
+                # the original order of both complex subtractions in each row.
+                j = k + 2
+                while j < n && n >= 16
+                    br, bi, cr, ci = _rank2_pivot_rows!(R, I, lr, li, k, j)
+                    dr, di, er, ei = _rank2_pivot_rows!(R, I, lr, li, k, j + 1)
                     @simd ivdep for i = k+2:n
                         lri, lii = R[i, k], I[i, k]
                         mr, mi = R[i, k+1], I[i, k+1]
-                        sr = muladd(-lri, br, muladd(lii, bi, R[i, j]))
-                        si = muladd(-lri, bi, muladd(-lii, br, I[i, j]))
-                        R[i, j] = muladd(-mr, cr, muladd(mi, ci, sr))
-                        I[i, j] = muladd(-mr, ci, muladd(-mi, cr, si))
+                        _rank2_entry!(R, I, i, j, lri, lii, mr, mi, br, bi, cr, ci)
+                        _rank2_entry!(R, I, i, j + 1, lri, lii, mr, mi, dr, di, er, ei)
+                    end
+                    j += 2
+                end
+                for col = j:n
+                    br, bi, cr, ci = _rank2_pivot_rows!(R, I, lr, li, k, col)
+                    @simd ivdep for i = k+2:n
+                        lri, lii = R[i, k], I[i, k]
+                        mr, mi = R[i, k+1], I[i, k+1]
+                        _rank2_entry!(R, I, i, col, lri, lii, mr, mi, br, bi, cr, ci)
                     end
                 end
             else

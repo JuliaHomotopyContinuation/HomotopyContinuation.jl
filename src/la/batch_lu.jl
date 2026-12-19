@@ -90,7 +90,7 @@ end
 # ---------------------------------------------------------------------------
 struct BatchSplitLU{W}
     n::Int
-    M::Matrix{ComplexVec{W}}       # (n, n) LU factors in-place
+    M::Matrix{ComplexVec{W}}       # (n, n) LU factors with panel-local pivots in L
     ipiv::Matrix{Int}              # (W, n) per-lane pivot rows
     invd::Vector{ComplexVec{W}}    # (n,) cached 1 / U[k, k] for division-free solves
     xbuf::Vector{ComplexVec{W}}    # (n,) scratch solve vector
@@ -102,10 +102,14 @@ function BatchSplitLU{W}(n::Int) where {W}
     BatchSplitLU{W}(n, fill(z, n, n), zeros(Int, W, n), fill(z, n), fill(z, n), fill(false, W))
 end
 
+# Keep earlier columns of L in the row order of their two-column panel.
+# Apply subsequent pivots to the right-hand side during the forward solve.
+@inline _batch_panel_start(k) = isodd(k) ? k : k - 1
+
 @inline function _batch_swap_rows!(raw, k, p, n, w, W)
     p == k && return
     wi = W + w
-    @inbounds for j = 1:n
+    @inbounds for j = _batch_panel_start(k):n
         raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
         raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
     end
@@ -262,23 +266,17 @@ function _ldiv_batch_split_vec!(X::Vector{ComplexVec{W}}, F::BatchSplitLU{W}) wh
     n, M, ipiv, invd = F.n, F.M, F.ipiv, F.invd
     raw_x = reinterpret(reshape, Float64, X)
     @inbounds begin
-        # Skip a row when no lane swaps it. Otherwise swap every lane to
-        # avoid a branch per lane. The last pivot always stays in place.
-        for i = 1:n-1
-            moved = false
-            for w = 1:W
-                moved |= ipiv[w, i] != i
-            end
-            moved || continue
-            for w = 1:W
-                p = ipiv[w, i]
-                wi = W + w
-                raw_x[w, i],  raw_x[w, p]  = raw_x[w, p],  raw_x[w, i]
-                raw_x[wi, i], raw_x[wi, p] = raw_x[wi, p], raw_x[wi, i]
-            end
-        end
         j = 1
         while j < n
+            # The second pivot also permutes the first column of this panel.
+            for i = j:min(j + 1, n - 1)
+                for w = 1:W
+                    p = ipiv[w, i]
+                    wi = W + w
+                    raw_x[w, i],  raw_x[w, p]  = raw_x[w, p],  raw_x[w, i]
+                    raw_x[wi, i], raw_x[wi, p] = raw_x[wi, p], raw_x[wi, i]
+                end
+            end
             b1 = X[j]
             b2 = _fnmadd(M[j + 1, j], b1, X[j + 1])
             X[j + 1] = b2
@@ -308,6 +306,18 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchSplitLU{W}, B::Vector{Com
     _ldiv_batch_split_vec!(X, F)
 end
 
+# Scalar solvers expect all row swaps to have been applied to L.
+function _apply_panel_pivots!(A, ipiv, w, n)
+    @inbounds for k = 3:n-1
+        p = ipiv[w, k]
+        p == k && continue
+        for j = 1:(_batch_panel_start(k) - 1)
+            A[k, j], A[p, j] = A[p, j], A[k, j]
+        end
+    end
+    nothing
+end
+
 function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
     n = src.n
     if dest.use_lapack
@@ -319,6 +329,7 @@ function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
                 dest.lapack_A[i, j] = ModelKit.lane(src.M[i, j], w)
             end
         end
+        _apply_panel_pivots!(dest.lapack_A, src.ipiv, w, n)
         dest.nonsingular[] = src.nonsingular[w]
         return dest
     end
@@ -330,6 +341,8 @@ function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
         dR[i, j] = raw[w, i, j]
         dI[i, j] = raw[wi, i, j]
     end
+    _apply_panel_pivots!(dR, sipiv, w, n)
+    _apply_panel_pivots!(dI, sipiv, w, n)
     @inbounds for i = 1:n
         dipiv[i] = sipiv[w, i]
         dr, di = dR[i, i], dI[i, i]

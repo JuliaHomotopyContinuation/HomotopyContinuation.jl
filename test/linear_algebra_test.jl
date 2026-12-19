@@ -33,6 +33,18 @@
         end
     end
 
+    @testset "Paired columns preserve pivot order and arithmetic" begin
+        rng = Random.Xoshiro(762)
+        for n in (15, 16, 17, 26, 35, 48), scale in (1.0, 1e-200, 1e200)
+            A = scale .* randn(rng, ComplexF64, n, n)
+            F = factorize!(SplitLU(n), A)
+            G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            @test issuccess(F) && issuccess(G)
+            @test F.ipiv == G.ipiv
+            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+        end
+    end
+
     @testset "Small solves apply a chain of pivot swaps" begin
         for n in 2:14
             A = circshift(Matrix{ComplexF64}(I, n, n), (1, 0))
@@ -530,6 +542,32 @@ end
         end
     end
 
+    @testset "Deferred panel pivots and scalar extraction" begin
+        rng_panel = Random.Xoshiro(762)
+        for W in (2, 4, 8), n in (3, 10, 17, 32)
+            # Later pivots must move nonzero multipliers in the scalar factors.
+            A = [randn(rng_panel, ComplexF64, n, n) for _ = 1:W]
+            B = [randn(rng_panel, ComplexF64, n) for _ = 1:W]
+            M = [ModelKit._pack_cvec(ntuple(w -> A[w][i, j], W)) for i = 1:n, j = 1:n]
+            b = [ModelKit._pack_cvec(ntuple(w -> B[w][i], W)) for i = 1:n]
+            F = BatchSplitLU{W}(n)
+            batch_factorize!(F, M)
+            x = batch_ldiv!(copy(b), F, b)
+            before = copy(F.M)
+            G = SplitLU(n)
+            for w = 1:W
+                extract_lane!(G, F, w)
+                @test issuccess(G)
+                @test G.ipiv == F.ipiv[w, :]
+                v = ldiv!(similar(B[w]), G, B[w])
+                @test v ≈ A[w] \ B[w] rtol = 1e-11
+                @test v ≈ [ModelKit.lane(z, w) for z in x] rtol = 1e-11
+            end
+            @test isequal(F.M, before)
+            @test isequal(batch_ldiv!(b, F, b), x)
+        end
+    end
+
     @testset "Schur factorization from interpreter outputs" begin
         hc = HomotopyContinuation
         @var x[1:4] y[1:4] z[1:4] p
@@ -692,6 +730,10 @@ end
             hc.factorize!(dest, A)
             A[1, 1] = A[2, 2] = 0
             A[1, 2], A[2, 1] = 2 + im, 1 - 2im
+            A[3, 1] = 0.125
+            A[4, 2] = 0.25
+            A[3, 3] = A[4, 4] = 0
+            A[3, 4] = A[4, 3] = 1
             src = BatchSplitLU{8}(n)
             batch_factorize!(src, ComplexVec8.(A))
             extract_lane!(dest, src, 5)
