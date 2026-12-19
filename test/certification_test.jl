@@ -341,3 +341,29 @@ end
             has_f64_C = false))
     end
 end
+
+@testset "Mixed Arb test after a chord inverse update" begin
+    # The first Newton step goes from 1.5 to 1.25, where the inverse
+    # derivative is 1. Chord iteration then stalls and changes the inverse.
+    @var x
+    t = x - 1
+    F = System([t + 60t^4 - 288t^5 + 320t^6], [x])
+    cert = only(certify(F, ComplexF64[1.5]; level = :full, max_precision = 128).certificates)
+    @test is_certified(cert)
+    @test cert.precision == 128
+    @test Bool(Arblib.contains(cert.arb_uniqueness[1], Arblib.Acb(1)))
+    @test Bool(Arblib.contains(cert.arb_enclosure[1], Arblib.Acb(1)))
+end
+
+@testset "Keep the Arb inverse when the chord update fails" begin
+    hc = HomotopyContinuation
+    @var x
+    c = hc.CertifyCache(InterpretedSystem(System([x^2 + 1], [x])))
+    W = hc.arb_work(c, 128)
+    W.C[1, 1] = 0.5
+    W.x̃[1] = 1
+    # The first update reaches zero, where the derivative is zero.
+    @test !first(hc.arb_krawczyk!(c, W, nothing; refresh_on_failure = false))
+    @test iszero(W.x̃[1])
+    @test W.C[1, 1] == Arblib.Acb(0.5)
+end

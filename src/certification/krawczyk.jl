@@ -607,7 +607,10 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
                 # C stalled chord Newton before reaching target precision: refresh C at the
                 # current midpoint in full working precision and continue iterating.
                 _arb_jac_rows!(J, W, x̃, p, S)
-                if Bool(Arblib.is_finite(J)) && Bool(Arblib.approx_inv!(C, J))
+                # A failed inversion can overwrite its output. Retain the inverse
+                # that produced Δx unless the new inverse is available.
+                if Bool(Arblib.is_finite(J)) && Bool(Arblib.approx_inv!(M, J))
+                    Arblib.set!(C, M)
                     refreshed_C = true
                     acc = Inf
                     continue
@@ -635,7 +638,9 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
         cut_ok = Bool(Arblib.is_finite(x₁))
     end
     certified = real = false
-    if cut_ok && mixed
+    # The correction and contraction must use the same inverse. After a
+    # chord refresh, W.C holds the new inverse while c.C still holds the old one.
+    if cut_ok && mixed && !refreshed_C
         for j = 1:n, i = 1:n
             c.J[i, j] = outer_ball(J[i, j])
         end
