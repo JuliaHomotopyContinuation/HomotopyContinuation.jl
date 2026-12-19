@@ -41,3 +41,48 @@ else
     _dense_cholesky!(A) = LinearAlgebra.cholesky!(LinearAlgebra.Symmetric(_JuliaMatrix(A)))
     _dense_solve(A, b) = _dense_lu(A) \ b
 end
+
+# Ref-counted BLAS single-thread guard for multithreaded Julia worker pools.
+# Prevents OpenBLAS/MKL thread-pool oversubscription and contention when spawned
+# Julia tasks call BLAS/LAPACK (`mul!`, `svd`, `qr`, `lu`, `eigen`, `zgetrf!`, `zgetri!`).
+const _BLAS_GUARD_LOCK = ReentrantLock()
+const _BLAS_GUARD_COUNT = Ref{Int}(0)
+const _BLAS_GUARD_SAVED = Ref{Int}(1)
+
+@noinline function _blas_guard_enter!()
+    @static if !WASM_BUILD
+        lock(_BLAS_GUARD_LOCK) do
+            c = _BLAS_GUARD_COUNT[]
+            if c == 0
+                prev = LinearAlgebra.BLAS.get_num_threads()
+                _BLAS_GUARD_SAVED[] = prev
+                prev > 1 && LinearAlgebra.BLAS.set_num_threads(1)
+            end
+            _BLAS_GUARD_COUNT[] = c + 1
+        end
+    end
+    nothing
+end
+
+@noinline function _blas_guard_exit!()
+    @static if !WASM_BUILD
+        lock(_BLAS_GUARD_LOCK) do
+            c = _BLAS_GUARD_COUNT[] - 1
+            _BLAS_GUARD_COUNT[] = c
+            if c == 0
+                prev = _BLAS_GUARD_SAVED[]
+                prev > 1 && LinearAlgebra.BLAS.set_num_threads(prev)
+            end
+        end
+    end
+    nothing
+end
+
+@inline function with_single_blas_thread(f::F) where {F}
+    _blas_guard_enter!()
+    try
+        return f()
+    finally
+        _blas_guard_exit!()
+    end
+end

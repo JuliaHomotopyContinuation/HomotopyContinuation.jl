@@ -268,13 +268,27 @@ function _td_blend_eval_and_jac!(
     c::T,
     omc::T,
 ) where {T}
+    if T <: Complex && iszero(c)
+        return nothing
+    end
     degs = H.degrees
     γ = H.γ
     n = length(degs)
     spec = H.chart_spec
+    omc_zero = T <: Complex && iszero(omc)
     if U !== nothing
-        @inbounds for idx in eachindex(U)
-            U[idx] = omc * U[idx]
+        if omc_zero
+            fill!(U, zero(T))
+        elseif T === ComplexF64 && imag(omc) == 0.0
+            s = real(omc)
+            @inbounds for idx in eachindex(U)
+                z = U[idx]
+                U[idx] = ComplexF64(s * real(z), s * imag(z))
+            end
+        else
+            @inbounds for idx in eachindex(U)
+                U[idx] = omc * U[idx]
+            end
         end
     end
     if spec === nothing
@@ -284,7 +298,7 @@ function _td_blend_eval_and_jac!(
             xi = x[i]
             p_dm1 = _td_pow(xi, di - 1)
             gi = p_dm1 * xi - one(T)
-            u[i] = omc * u[i] + cγ * gi
+            u[i] = omc_zero ? (cγ * gi) : (omc * u[i] + cγ * gi)
             if U !== nothing
                 U[i, i] = U[i, i] + cγ * (di * p_dm1)
             end
@@ -300,7 +314,7 @@ function _td_blend_eval_and_jac!(
             zp_d = zp_dm1 * zp
             if i == p
                 σp_d = _td_pow(convert(T, σ[p]), di)
-                u[i] = omc * u[i] + cγ * (σp_d - zp_d)
+                u[i] = omc_zero ? (cγ * (σp_d - zp_d)) : (omc * u[i] + cγ * (σp_d - zp_d))
                 if U !== nothing
                     U[i, p] = U[i, p] - cγ * (di * zp_dm1)
                 end
@@ -309,7 +323,7 @@ function _td_blend_eval_and_jac!(
                 zi_s = σi * x[i]
                 zi_dm1 = _td_pow(zi_s, di - 1)
                 zi_d = zi_dm1 * zi_s
-                u[i] = omc * u[i] + cγ * (zi_d - zp_d)
+                u[i] = omc_zero ? (cγ * (zi_d - zp_d)) : (omc * u[i] + cγ * (zi_d - zp_d))
                 if U !== nothing
                     U[i, i] = U[i, i] + cγ * ((di * σi) * zi_dm1)
                     U[i, p] = U[i, p] - cγ * (di * zp_dm1)
@@ -513,6 +527,10 @@ function total_degree_start_system(F::_StartSystemInput;
     sc = if scaling === :auto && supports !== nothing
         sc_obj, sc_cfs = compute_torus_scaling(supports, coeffs)
         sys_sc = build_scaled_system(sys, sc_obj; supports, scaled_coeffs = sc_cfs)
+        (sc_obj, sys_sc)
+    elseif scaling === :auto
+        sc_obj = compute_dag_scaling(sys)
+        sys_sc = build_scaled_system(sys, sc_obj)
         (sc_obj, sys_sc)
     else
         (identity_torus_scaling(n), sys)

@@ -581,20 +581,22 @@ function _project_cert_boxes(π::AbstractProjectionMap, certs::AbstractVector{Ce
         nothing
     end
     next_k = Threads.Atomic{Int}(1)
-    Threads.@sync for w in 1:nw
-        let I_acb = isnothing(interps_p) ? nothing : interps_p[w],
-            In = isnothing(interps_n) ? nothing : interps_n[w],
-            Id = isnothing(interps_d) ? nothing : interps_d[w]
-            Threads.@spawn :default begin
-                while true
-                    k = Threads.atomic_add!(next_k, 1)
-                    k > K && break
-                    if π isa PolynomialMap
-                        boxes[k], ok[k] = _project_cert_box(π, certs[k]; interp_acb = I_acb, prec)
-                    elseif π isa RationalMap
-                        boxes[k], ok[k] = _project_cert_box(π, certs[k]; num_acb = In, den_acb = Id, prec)
-                    else
-                        boxes[k], ok[k] = _project_cert_box(π, certs[k]; prec)
+    with_single_blas_thread() do
+        Threads.@sync for w in 1:nw
+            let I_acb = isnothing(interps_p) ? nothing : interps_p[w],
+                In = isnothing(interps_n) ? nothing : interps_n[w],
+                Id = isnothing(interps_d) ? nothing : interps_d[w]
+                Threads.@spawn :default begin
+                    while true
+                        k = Threads.atomic_add!(next_k, 1)
+                        k > K && break
+                        if π isa PolynomialMap
+                            boxes[k], ok[k] = _project_cert_box(π, certs[k]; interp_acb = I_acb, prec)
+                        elseif π isa RationalMap
+                            boxes[k], ok[k] = _project_cert_box(π, certs[k]; num_acb = In, den_acb = Id, prec)
+                        else
+                            boxes[k], ok[k] = _project_cert_box(π, certs[k]; prec)
+                        end
                     end
                 end
             end

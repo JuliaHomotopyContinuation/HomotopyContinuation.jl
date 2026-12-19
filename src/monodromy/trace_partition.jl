@@ -136,12 +136,126 @@ function _partition_trace_error(t::_PartitionTraces, group)
     worst / scale
 end
 
+# Deterministic unit-ℓ₁ 1D real projections of complex defect vectors:
+# By Hölder's inequality (`|Re ∑ w_j z_j| ≤ (∑ |w_j|) max_j |z_j|`), any subset `S`
+# whose ∞-norm trace error is `< tol * scale(S)` satisfies `|∑_{i ∈ S} s_i| < tol * max_scale + ε_fp`
+# with ZERO false negatives. Using two independent projections rejects almost all spurious 1D hits.
+function _trace_1d_projections(vecs::AbstractVector{<:AbstractVector{ComplexDF64}},
+        displacements::AbstractVector{Float64}, floor_val::Float64, tol::Float64)
+    m = length(vecs)
+    d = isempty(vecs) ? 0 : length(vecs[1])
+    s1 = Vector{Float64}(undef, m)
+    s2 = Vector{Float64}(undef, m)
+    max_scale = floor_val
+    @inbounds for i = 1:m
+        di = displacements[i]
+        di > max_scale && (max_scale = di)
+    end
+    if d == 0
+        fill!(s1, 0.0)
+        fill!(s2, 0.0)
+        return s1, s2, tol * max_scale, tol * max_scale
+    end
+    # Two deterministic equidistributed unit-ℓ₁ complex weight vectors (`|w_j| = 1/d`).
+    inv_d = 1.0 / d
+    w1 = Vector{ComplexF64}(undef, d)
+    w2 = Vector{ComplexF64}(undef, d)
+    @inbounds for j = 1:d
+        w1[j] = inv_d * cis(2.39996322972865332 * j + 0.31)
+        w2[j] = inv_d * cis(3.88322207745093315 * j + 1.17)
+    end
+    sum_abs1 = 0.0
+    sum_abs2 = 0.0
+    @inbounds for i = 1:m
+        vi = vecs[i]
+        a1 = 0.0
+        a2 = 0.0
+        for j = 1:d
+            z = ComplexF64(vi[j])
+            a1 += real(w1[j]) * real(z) - imag(w1[j]) * imag(z)
+            a2 += real(w2[j]) * real(z) - imag(w2[j]) * imag(z)
+        end
+        s1[i] = a1
+        s2[i] = a2
+        sum_abs1 += abs(a1)
+        sum_abs2 += abs(a2)
+    end
+    base_eps = tol * max_scale
+    eps1 = base_eps + 64.0 * eps() * max(1.0, sum_abs1)
+    eps2 = base_eps + 64.0 * eps() * max(1.0, sum_abs2)
+    s1, s2, eps1, eps2
+end
+
+function _build_half_sums(s1::AbstractVector{Float64}, s2::AbstractVector{Float64},
+        lo::Int, hi::Int)
+    len = hi - lo + 1
+    cnt = 1 << len
+    tbl = Vector{Tuple{Float64,Float64,UInt32}}(undef, cnt)
+    @inbounds tbl[1] = (0.0, 0.0, UInt32(0))
+    filled = 1
+    @inbounds for bit = 0:(len - 1)
+        v1 = s1[lo + bit]
+        v2 = s2[lo + bit]
+        bmask = UInt32(1) << bit
+        for j = 1:filled
+            a1, a2, m = tbl[j]
+            tbl[filled + j] = (a1 + v1, a2 + v2, m | bmask)
+        end
+        filled <<= 1
+    end
+    sort!(tbl; by = first)
+    tbl
+end
+
+# Exact sound 1D/2D meet-in-the-middle subset search returning all masks `mask ∈ 1:(2^m - 1)`
+# with `min_k ≤ count_ones(mask) ≤ max_k` whose projected sums vanish within `(eps1, eps2)`.
+function _mitm_zero_sum_masks(s1::Vector{Float64}, s2::Vector{Float64},
+        eps1::Float64, eps2::Float64; min_k::Int, max_k::Int, break_complement::Bool = false)
+    m = length(s1)
+    n1 = m >> 1
+    left = _build_half_sums(s1, s2, 1, n1)
+    right = _build_half_sums(s1, s2, n1 + 1, m)
+    nR = length(right)
+    masks = UInt32[]
+    # Two-pointer sliding window: as `va` increases, `-va` decreases monotonically.
+    hi = nR
+    lo = nR
+    @inbounds for (va1, va2, ma) in left
+        target_hi = -va1 + eps1
+        target_lo = -va1 - eps1
+        while hi >= 1 && right[hi][1] > target_hi
+            hi -= 1
+        end
+        hi < 1 && break
+        if lo > hi
+            lo = hi
+        end
+        while lo >= 1 && right[lo][1] >= target_lo
+            lo -= 1
+        end
+        ka = count_ones(ma)
+        for r = (lo + 1):hi
+            vb1, vb2, mb = right[r]
+            abs(va2 + vb2) <= eps2 || continue
+            k = ka + count_ones(mb)
+            (min_k <= k <= max_k) || continue
+            full_mask = ma | (mb << n1)
+            if break_complement && 2 * k == m && iseven(full_mask)
+                continue
+            end
+            push!(masks, full_mask)
+        end
+    end
+    masks
+end
+
 # A union of two components passes the trace test too. Require each
 # proposed part and its complement to pass in both orientations. A single
 # point is weak evidence and is handled before loop tracking instead.
 function _trace_split(group, primary, second_trace, tol)
     n = length(group)
     n < 4 && return nothing
+    all(i -> primary.valid[i], group) || return nothing
     function confirm(part)
         _partition_trace_error(primary, part) < tol || return nothing
         rest = setdiff(group, part)
@@ -150,20 +264,26 @@ function _trace_split(group, primary, second_trace, tol)
         _partition_trace_error(t, part) < tol && _partition_trace_error(t, rest) < tol ?
             (collect(part), rest) : nothing
     end
+    vecs = [primary.defects[i] for i in group]
+    disps = Float64[primary.displacements[i] for i in group]
+    s1, s2, eps1, eps2 = _trace_1d_projections(vecs, disps, primary.floor, Float64(tol))
     # Bound the cost of the numerical safeguard on high-degree systems.
     if n <= 64
-        for i in 1:n-1, j in i+1:n
+        @inbounds for i in 1:n-1, j in i+1:n
+            abs(s1[i] + s1[j]) <= eps1 || continue
+            abs(s2[i] + s2[j]) <= eps2 || continue
             split = confirm((group[i], group[j]))
             isnothing(split) || return split
         end
     end
-    if 6 <= n <= 12
+    if 6 <= n <= 24
+        cand_masks = _mitm_zero_sum_masks(s1, s2, eps1, eps2;
+            min_k = 3, max_k = n >> 1, break_complement = true)
         part = Int[]
-        for mask in 1:(1 << n)-1
-            3 <= count_ones(mask) <= n ÷ 2 || continue
+        for mask in cand_masks
             empty!(part)
             for i in 1:n
-                isodd(mask >> (i-1)) && push!(part, group[i])
+                isodd(mask >> (i - 1)) && push!(part, group[i])
             end
             split = confirm(part)
             isnothing(split) || return split
@@ -184,7 +304,7 @@ function _split_trace_group!(out, group, primary, second_trace, tol)
     out
 end
 
-const _MAX_COMBINATORIAL_ORBITS = 10
+const _MAX_COMBINATORIAL_ORBITS = 20
 
 # 2-3 orientation DD combinatorial orbit unions (upgraded from HC.jl's `certify_orbit_unions!`):
 # When monodromy stalls with unmerged unverified sub-orbits (2 <= m <= max_orbits) whose own
@@ -214,9 +334,29 @@ function _combine_trace_orbits!(parent::Vector{Int}, is_ver::BitVector,
     unions = NamedTuple[]
     (2 <= m <= max_orbits) || return unions
 
-    masks = Int[mask for mask in 1:((1 << m) - 1) if count_ones(mask) >= 2]
+    # Pre-aggregate per-orbit defect sums & displacements for sound 1D/2D MITM search.
+    d_amb = length(primary.defects[first(candidates[1])])
+    orb_vecs = Vector{Vector{ComplexDF64}}(undef, m)
+    orb_disps = Vector{Float64}(undef, m)
+    for k = 1:m
+        mem = candidates[k]
+        v = zeros(ComplexDF64, d_amb)
+        md = primary.floor
+        for i in mem
+            di = primary.displacements[i]
+            di > md && (md = di)
+            dv = primary.defects[i]
+            @inbounds for j = 1:d_amb
+                v[j] += dv[j]
+            end
+        end
+        orb_vecs[k] = v
+        orb_disps[k] = md
+    end
+    s1, s2, eps1, eps2 = _trace_1d_projections(orb_vecs, orb_disps, primary.floor, Float64(trace_tol))
+    masks = _mitm_zero_sum_masks(s1, s2, eps1, eps2; min_k = 2, max_k = m)
     sort!(masks; by = count_ones)
-    used = 0
+    used = UInt32(0)
     for mask in masks
         (mask & used) == 0 || continue
         idx = Int[]

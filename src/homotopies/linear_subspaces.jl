@@ -442,11 +442,136 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
     GrassmannSVD{T}(Q_cos, Q, Θ, U, V)
 end
 
+struct _GrassmannScratch
+    Ac::Matrix{ComplexF64}
+    Bc::Matrix{ComplexF64}
+    Q_cos::Matrix{ComplexF64}
+    Q::Matrix{ComplexF64}
+    M_pp::Matrix{ComplexF64}
+    BV::Matrix{ComplexF64}
+    MV::Matrix{ComplexF64}
+    C_pp::Matrix{ComplexF64}
+    q_work::Vector{ComplexF64}
+    s_norms::Vector{Float64}
+    col_active::BitVector
+    b_tmp::Vector{ComplexF64}
+end
+
+function _GrassmannScratch(N::Int, p::Int)
+    _GrassmannScratch(
+        Matrix{ComplexF64}(undef, N, p),
+        Matrix{ComplexF64}(undef, N, p),
+        Matrix{ComplexF64}(undef, N, p),
+        Matrix{ComplexF64}(undef, N, p),
+        Matrix{ComplexF64}(undef, p, p),
+        Matrix{ComplexF64}(undef, N, p),
+        Matrix{ComplexF64}(undef, N, p),
+        Matrix{ComplexF64}(undef, p, p),
+        Vector{ComplexF64}(undef, N),
+        Vector{Float64}(undef, p),
+        falses(p),
+        Vector{ComplexF64}(undef, p),
+    )
+end
+
+# Zero-matrix-allocation in-place Grassmannian SVD into preallocated output/scratch buffers.
+function _grassmannian_svd!(
+    Q_cos::Matrix{ComplexF64},
+    Q::Matrix{ComplexF64},
+    Θ::Vector{Float64},
+    U_out::Union{Nothing,Matrix{ComplexF64}},
+    V_out::Union{Nothing,Matrix{ComplexF64}},
+    Ac::Matrix{ComplexF64},
+    Bc::Matrix{ComplexF64},
+    sc::_GrassmannScratch,
+)
+    N, p = size(Ac)
+    if p == 0
+        return nothing
+    end
+    M_pp = sc.M_pp
+    LinearAlgebra.mul!(M_pp, Ac', Bc)
+    F_svd = @static if USE_LAPACK
+        try
+            LinearAlgebra.svd!(M_pp)
+        catch
+            _svd(Ac' * Bc)
+        end
+    else
+        _svd(M_pp)
+    end
+    U = F_svd.U
+    Σ = F_svd.S
+    V = F_svd.V
+    U_out !== nothing && copyto!(U_out, U)
+    V_out !== nothing && copyto!(V_out, V)
+    LinearAlgebra.mul!(Q_cos, Ac, U)
+    BV = sc.BV
+    MV = sc.MV
+    C_pp = sc.C_pp
+    LinearAlgebra.mul!(BV, Bc, V)
+    # Double projection onto ker(Q_cosᴴ) for full machine accuracy down to θ_j ~ 1e-15
+    copyto!(MV, BV)
+    LinearAlgebra.mul!(C_pp, Q_cos', BV)
+    LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
+    LinearAlgebra.mul!(C_pp, Q_cos', MV)
+    LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
+
+    s_norms = sc.s_norms
+    @inbounds for j = 1:p
+        sj = LinearAlgebra.norm(@view MV[:, j])
+        s_norms[j] = sj
+        Θ[j] = atan(sj, Σ[j])
+    end
+
+    fill!(Q, zero(ComplexF64))
+    col_active = sc.col_active
+    fill!(col_active, false)
+    q_work = sc.q_work
+    for j = p:-1:1
+        sj = s_norms[j]
+        sj > 0.0 || continue
+        copyto!(q_work, @view MV[:, j])
+        npasses = sj < 0.1 ? 2 : 1
+        for _ = 1:npasses
+            for i = 1:p
+                d = LinearAlgebra.dot(@view(Q_cos[:, i]), q_work)
+                LinearAlgebra.axpy!(-d, @view(Q_cos[:, i]), q_work)
+            end
+            for l = (j + 1):p
+                col_active[l] || continue
+                d = LinearAlgebra.dot(@view(Q[:, l]), q_work)
+                LinearAlgebra.axpy!(-d, @view(Q[:, l]), q_work)
+            end
+        end
+        nq = LinearAlgebra.norm(q_work)
+        if nq > 0.0
+            inv_nq = inv(nq)
+            @inbounds for i = 1:N
+                Q[i, j] = q_work[i] * inv_nq
+            end
+            col_active[j] = true
+        end
+    end
+    nothing
+end
+
 function _is_effectively_real(M::AbstractMatrix)
     @inbounds for z in M
         abs(imag(z)) > 1e-13 * max(1.0, abs(real(z))) && return false
     end
     true
+end
+
+# Zero-allocation check for whether a geodesic needs a complex parameter arc `z(c) = c + iα c(1-c)`.
+@inline function _need_complex_arc(A_ref::AbstractMatrix, B_src::AbstractMatrix,
+        complex_twist::Symbol, p::Int)
+    complex_twist in (:auto, :always, :none) ||
+        throw(ArgumentError("complex_twist must be :auto, :always or :none, got :$complex_twist"))
+    p > 0 || return false
+    complex_twist === :always && return true
+    complex_twist === :none && return false
+    _is_effectively_real(A_ref) && _is_effectively_real(B_src)
 end
 
 # Determine whether a real-endpoint geodesic needs a complex parameter arc `z(c) = c + iα c(1-c)`

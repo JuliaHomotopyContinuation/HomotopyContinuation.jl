@@ -320,7 +320,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         end
         τ_prev = T.τ[]
         accepted_ok = if converged
-            if st.mixed_predictor
+            if r′ == 0.0 || st.mixed_predictor
                 true
             elseif T.rung[] == DOUBLE_DOUBLE
                 taylor_coefficients!(T, dd_buffer(T).x̂, at, st; reuse_at = true)
@@ -475,7 +475,9 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                 st.Δt = h
             end
         elseif stalled && precision_level(T) < max_level &&
-                (st.accepted > st.last_change || (@static WASM_BUILD ? _rule_a_violated(T) :
+                (st.accepted > st.last_change ||
+                 (T.rung[] == F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
+                 (@static WASM_BUILD ? _rule_a_violated(T) :
                     Base.inferencebarrier(_rule_a_violated)(T)::Bool))
             # still stalled with an exact residual: the Jacobian, LU and Taylor coefficients
             # need more precision. Raise it one level (preserving 106-bit state on DD → QD),

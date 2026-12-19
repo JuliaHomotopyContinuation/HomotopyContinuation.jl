@@ -226,6 +226,8 @@ struct ExtLU{E,M,V}
     mat::M
     ipiv::Vector{Int}
     work::V
+    inv_diag::V
+    inv_valid::BitVector
     nonsingular::Base.RefValue{Bool}
 end
 
@@ -233,15 +235,18 @@ const ExtendedLU{E} = ExtLU{E,_PlainExtMat{E},_PlainExtVec{E}}
 const SplitDDLU = ExtLU{ComplexDF64,_SplitDDMat,_SplitDDVec}
 
 ExtendedLU{E}(n::Integer) where {E} =
-    ExtendedLU{E}(_PlainExtMat{E}(n, n), zeros(Int, n), _PlainExtVec{E}(n), Ref(false))
+    ExtendedLU{E}(_PlainExtMat{E}(n, n), zeros(Int, n), _PlainExtVec{E}(n),
+        _PlainExtVec{E}(n), falses(n), Ref(false))
 SplitDDLU(n::Integer) =
-    SplitDDLU(_SplitDDMat(n, n), zeros(Int, n), _SplitDDVec(n), Ref(false))
+    SplitDDLU(_SplitDDMat(n, n), zeros(Int, n), _SplitDDVec(n),
+        _SplitDDVec(n), falses(n), Ref(false))
 
 Base.size(F::ExtLU) = _ext_size(F.mat)
 LinearAlgebra.issuccess(F::ExtLU) = F.nonsingular[]
 
-@noinline function _pivot_column_ext_safe!(mat, ipiv::Vector{Int}, k::Int, n::Int)
+@noinline function _pivot_column_ext_safe!(mat, ipiv::Vector{Int}, inv_valid::BitVector, k::Int, n::Int)
     @inbounds begin
+        inv_valid[k] = false
         kp = k
         mmax = _ext_lead_max(mat, k, k)
         for i = (k + 1):n
@@ -263,14 +268,9 @@ LinearAlgebra.issuccess(F::ExtLU) = F.nonsingular[]
     true
 end
 
-function factorize!(F::ExtLU{E}, M::AbstractMatrix) where {E}
-    mat, ipiv = F.mat, F.ipiv
-    n = _ext_size(mat)[1]
-    size(M) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")
-    _ext_load!(mat, M)
-    nonsingular = true
-    lo = _ext_safe_lo(E)
-    @inbounds for k = 1:n
+@inline function _ext_pivot_col!(mat, ipiv::Vector{Int}, inv_diag, inv_valid::BitVector,
+        k::Int, n::Int, lo::Float64)
+    @inbounds begin
         kp, amax = k, _ext_lead_abs2(mat, k, k)
         for i = (k + 1):n
             a = _ext_lead_abs2(mat, i, k)
@@ -279,13 +279,27 @@ function factorize!(F::ExtLU{E}, M::AbstractMatrix) where {E}
         if lo < amax < 1e290
             ipiv[k] = kp
             kp != k && _ext_swap_rows!(mat, k, kp, n)
-            _ext_scale_col!(mat, k, inv(_ext_get(mat, k, k)), n)
-        else
-            if !_pivot_column_ext_safe!(mat, ipiv, k, n)
-                nonsingular = false
-                continue
-            end
+            inv_d = inv(_ext_get(mat, k, k))
+            _ext_vset!(inv_diag, k, inv_d)
+            inv_valid[k] = true
+            _ext_scale_col!(mat, k, inv_d, n)
+            return true
         end
+        return _pivot_column_ext_safe!(mat, ipiv, inv_valid, k, n)
+    end
+end
+
+function factorize!(F::ExtLU{E}, M::AbstractMatrix) where {E}
+    mat, ipiv, inv_diag, inv_valid = F.mat, F.ipiv, F.inv_diag, F.inv_valid
+    n = _ext_size(mat)[1]
+    size(M) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")
+    _ext_load!(mat, M)
+    nonsingular = true
+    lo = _ext_safe_lo(E)
+    @inbounds for k = 1:n
+        ok = _ext_pivot_col!(mat, ipiv, inv_diag, inv_valid, k, n, lo)
+        nonsingular &= ok
+        ok || continue
         for j = (k + 1):n
             _ext_submul_col!(mat, k, j, n)
         end
@@ -294,10 +308,11 @@ function factorize!(F::ExtLU{E}, M::AbstractMatrix) where {E}
     F
 end
 
-function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtLU, b::AbstractVector)
-    mat, ipiv, work = F.mat, F.ipiv, F.work
+function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtLU{E}, b::AbstractVector) where {E}
+    mat, ipiv, work, inv_diag, inv_valid = F.mat, F.ipiv, F.work, F.inv_diag, F.inv_valid
     n = _ext_size(mat)[1]
     length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
+    lo = _ext_safe_lo(E)
     @inbounds begin
         _ext_vload!(work, b)
         for i = 1:n
@@ -308,7 +323,18 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtLU, b::AbstractVector)
             _ext_vsubmul!(work, mat, j + 1, n, j, _ext_vget(work, j))
         end
         for j = n:-1:1
-            y = _ext_div(_ext_vget(work, j), _ext_get(mat, j, j))
+            wj = _ext_vget(work, j)
+            y = if inv_valid[j]
+                wr, wi = Float64(real(wj)), Float64(imag(wj))
+                wa = wr * wr + wi * wi
+                if (wr == 0.0 && wi == 0.0) || (lo < wa < 1e290)
+                    ModelKit.op_mul(wj, _ext_vget(inv_diag, j))
+                else
+                    _ext_div_safe(wj, _ext_get(mat, j, j))
+                end
+            else
+                _ext_div(wj, _ext_get(mat, j, j))
+            end
             _ext_vset!(work, j, y)
             _ext_vsubmul!(work, mat, 1, j - 1, j, y)
         end
@@ -320,7 +346,8 @@ end
 ## Shared LU contract helpers: adjoint solve, explicit inverse, O(n²) 1-norm condest
 
 function _ldiv_adjoint_split_in_place!(F::SplitLU)
-    R, I, ipiv, xr, xi = F.re, F.im, F.ipiv, F.xre, F.xim
+    F.use_lapack && return _ldiv_lapack_in_place!(F, 'C')
+    R, I, ipiv, xr, xi, inv_re, inv_im = F.re, F.im, F.ipiv, F.xre, F.xim, F.inv_re, F.inv_im
     n = size(R, 1)
     @inbounds begin
         for j = 1:n
@@ -331,7 +358,7 @@ function _ldiv_adjoint_split_in_place!(F::SplitLU)
                 sr = muladd(-ur, yr, muladd(-ui, yi, sr))
                 si = muladd(-ur, yi, muladd(ui, yr, si))
             end
-            xr[j], xi[j] = _cdiv(sr, si, R[j, j], -I[j, j])
+            xr[j], xi[j] = _cdiv_cached(sr, si, inv_re[j], -inv_im[j], R[j, j], -I[j, j])
         end
         for j = n:-1:1
             sr, si = xr[j], xi[j]
@@ -354,10 +381,24 @@ function _ldiv_adjoint_split_in_place!(F::SplitLU)
     F
 end
 
+@noinline function _ldiv_adjoint_lapack!(x::AbstractVector{<:Complex}, F::SplitLU, b::AbstractVector)
+    rhs = F.lapack_rhs
+    @inbounds for i in eachindex(rhs)
+        rhs[i] = ComplexF64(b[i])
+    end
+    LinearAlgebra.LAPACK.getrs!('C', F.lapack_A, F.lapack_ipiv, rhs)
+    @inbounds for i in eachindex(rhs)
+        x[i] = rhs[i]
+    end
+    x
+end
+
 function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SplitLU, b::AbstractVector)
-    xr, xi = F.xre, F.xim
     n = size(F.re, 1)
     length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
+    n == 0 && return x
+    F.use_lapack && return _ldiv_adjoint_lapack!(x, F, b)
+    xr, xi = F.xre, F.xim
     @inbounds for i = 1:n
         xr[i] = real(b[i])
         xi[i] = imag(b[i])
@@ -373,12 +414,51 @@ end
     inv_matrix!(C, F, e, Δ)
 
 Compute `C ≈ A⁻¹` from an already-factored `F` using work vectors `e` and `Δ` of length `n`.
+Uses LAPACK `zgetri!` for `SplitLU` with `n ≥ $(LAPACK_INV_MIN)` when `USE_LAPACK` is enabled.
 """
 function inv_matrix!(C::AbstractMatrix{T}, F, e::Vector{T}, Δ::Vector{T}) where {T}
     n = length(e)
     @inbounds for j = 1:n
         fill!(e, zero(T))
         e[j] = one(T)
+        LinearAlgebra.ldiv!(Δ, F, e)
+        for i = 1:n
+            C[i, j] = Δ[i]
+        end
+    end
+    C
+end
+
+@noinline function _inv_matrix_lapack!(C::Matrix{ComplexF64}, F::SplitLU)
+    n = size(C, 1)
+    ipiv = F.lapack_ipiv
+    if F.use_lapack
+        copyto!(C, F.lapack_A)
+    else
+        R, I, sipiv = F.re, F.im, F.ipiv
+        @inbounds for j = 1:n, i = 1:n
+            C[i, j] = complex(R[i, j], I[i, j])
+        end
+        @inbounds for i = 1:n
+            ipiv[i] = LinearAlgebra.BlasInt(sipiv[i])
+        end
+    end
+    LinearAlgebra.LAPACK.getri!(C, ipiv)
+    C
+end
+
+function inv_matrix!(C::Matrix{ComplexF64}, F::SplitLU, e::Vector{ComplexF64}, Δ::Vector{ComplexF64})
+    n = length(e)
+    if USE_LAPACK && n >= LAPACK_INV_MIN && LinearAlgebra.issuccess(F)
+        try
+            return _inv_matrix_lapack!(C, F)
+        catch err
+            err isa LinearAlgebra.SingularException || rethrow()
+        end
+    end
+    @inbounds for j = 1:n
+        fill!(e, zero(ComplexF64))
+        e[j] = one(ComplexF64)
         LinearAlgebra.ldiv!(Δ, F, e)
         for i = 1:n
             C[i, j] = Δ[i]

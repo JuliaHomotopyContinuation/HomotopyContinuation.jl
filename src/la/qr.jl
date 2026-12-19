@@ -183,6 +183,47 @@ function _factorize_split_qr_inplace!(F::SplitQR)
 
         tk_r, tk_i = τr[k], τi[k]
         j = k + 1
+        while j + 3 <= n
+            s1r, s1i = R[k, j],     I[k, j]
+            s2r, s2i = R[k, j + 1], I[k, j + 1]
+            s3r, s3i = R[k, j + 2], I[k, j + 2]
+            s4r, s4i = R[k, j + 3], I[k, j + 3]
+            @simd ivdep for i = (k + 1):m
+                ur, ui = R[i, k], I[i, k]
+                a1r, a1i = R[i, j],     I[i, j]
+                a2r, a2i = R[i, j + 1], I[i, j + 1]
+                a3r, a3i = R[i, j + 2], I[i, j + 2]
+                a4r, a4i = R[i, j + 3], I[i, j + 3]
+                s1r = muladd(ur, a1r, muladd( ui, a1i, s1r))
+                s1i = muladd(ur, a1i, muladd(-ui, a1r, s1i))
+                s2r = muladd(ur, a2r, muladd( ui, a2i, s2r))
+                s2i = muladd(ur, a2i, muladd(-ui, a2r, s2i))
+                s3r = muladd(ur, a3r, muladd( ui, a3i, s3r))
+                s3i = muladd(ur, a3i, muladd(-ui, a3r, s3i))
+                s4r = muladd(ur, a4r, muladd( ui, a4i, s4r))
+                s4i = muladd(ur, a4i, muladd(-ui, a4r, s4i))
+            end
+            w1r = muladd(tk_r, s1r, -tk_i * s1i); w1i = muladd(tk_r, s1i, tk_i * s1r)
+            w2r = muladd(tk_r, s2r, -tk_i * s2i); w2i = muladd(tk_r, s2i, tk_i * s2r)
+            w3r = muladd(tk_r, s3r, -tk_i * s3i); w3i = muladd(tk_r, s3i, tk_i * s3r)
+            w4r = muladd(tk_r, s4r, -tk_i * s4i); w4i = muladd(tk_r, s4i, tk_i * s4r)
+            R[k, j]     -= w1r; I[k, j]     -= w1i
+            R[k, j + 1] -= w2r; I[k, j + 1] -= w2i
+            R[k, j + 2] -= w3r; I[k, j + 2] -= w3i
+            R[k, j + 3] -= w4r; I[k, j + 3] -= w4i
+            @simd ivdep for i = (k + 1):m
+                ur, ui = R[i, k], I[i, k]
+                R[i, j]     = muladd(-ur, w1r, muladd( ui, w1i, R[i, j]))
+                I[i, j]     = muladd(-ur, w1i, muladd(-ui, w1r, I[i, j]))
+                R[i, j + 1] = muladd(-ur, w2r, muladd( ui, w2i, R[i, j + 1]))
+                I[i, j + 1] = muladd(-ur, w2i, muladd(-ui, w2r, I[i, j + 1]))
+                R[i, j + 2] = muladd(-ur, w3r, muladd( ui, w3i, R[i, j + 2]))
+                I[i, j + 2] = muladd(-ur, w3i, muladd(-ui, w3r, I[i, j + 2]))
+                R[i, j + 3] = muladd(-ur, w4r, muladd( ui, w4i, R[i, j + 3]))
+                I[i, j + 3] = muladd(-ur, w4i, muladd(-ui, w4r, I[i, j + 3]))
+            end
+            j += 4
+        end
         while j + 1 <= n
             s1r, s1i = R[k, j],     I[k, j]
             s2r, s2i = R[k, j + 1], I[k, j + 1]

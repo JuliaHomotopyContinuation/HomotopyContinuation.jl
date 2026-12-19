@@ -192,13 +192,27 @@ xcos(x::XFloat) = xsincos(x)[2]
     _xdiv(s, c)
 end
 
-# hypot without overflow
+# Normal-range lower bound for squaring x::T without flushing lower limbs to subnormal.
+@inline _xhypot_lo(::Type{Float64x2}) = 1e-130
+@inline _xhypot_lo(::Type{Float64x4}) = 1e-100
+
+@inline function _xldexp_safe(x::T, sh::Int) where {T<:XFloat}
+    sh > 900 && return ldexp(ldexp(x, 900), sh - 900)
+    sh < -900 && return ldexp(ldexp(x, -900), sh + 900)
+    ldexp(x, sh)
+end
+
+# hypot without overflow (direct sqrt(x^2 + y^2) in normal range avoids an extended division)
 @noinline function _xhypot(x::T, y::T) where {T<:XFloat}
     a, b = abs(x), abs(y)
-    (isnan(a) || isnan(b)) && return T(NaN)
-    (isinf(a) || isinf(b)) && return T(Inf)
-    a < b && ((a, b) = (b, a))
+    ah, bh = _hi(a), _hi(b)
+    (isnan(ah) || isnan(bh)) && return T(NaN)
+    (isinf(ah) || isinf(bh)) && return T(Inf)
+    ah < bh && ((a, b, ah, bh) = (b, a, bh, ah))
     iszero(a) && return a
+    if _xhypot_lo(T) < ah < 1e130
+        return _xsqrt(a * a + b * b)
+    end
     q = _xdiv(b, a)
     a * _xsqrt(1 + q * q)
 end
@@ -231,25 +245,24 @@ The angle of `(x, y)` in `[-π, π]` to working precision (as `atan(y, x)`).
     elseif iszero(x)
         return _xsigned(C.pio2, signbit(yh))
     end
-    # Pre-scale when near floatmax/floatmin so `_xhypot(x, y)` never overflows or underflows
-    m = max(abs(_hi(x)), abs(_hi(y)))
-    xs, ys = if m > 1e150
-        (ldexp(x, -2), ldexp(y, -2))
-    elseif m < 1e-150
-        (ldexp(x, 200), ldexp(y, 200))
+    # Pre-scale when near floatmax/floatmin so `xs*c + ys*s` never overflows or underflows.
+    m = max(abs(xh), abs(yh))
+    xs, ys = if m > 1e150 || m < 1e-150
+        sh = -exponent(m)
+        (_xldexp_safe(x, sh), _xldexp_safe(y, sh))
     else
         (x, y)
     end
-    r = _xhypot(xs, ys)
-    xx, yy = _xdiv(xs, r), _xdiv(ys, r)
-    z = T(atan(_hi(y), _hi(x)))
-    for _ = 1:_xnewton(T)
-        s, c = xsincos(z)
-        if abs(xx) > abs(yy)
-            z += _xdiv(yy - s, c)
-        else
-            z -= _xdiv(xx - c, s)
-        end
+    # 1-xsincos, 0-sqrt tangent identity:
+    #   tan(atan(y, x) - z0) = (ys*cos(z0) - xs*sin(z0)) / (xs*cos(z0) + ys*sin(z0)) = u
+    # Since |u| <= 2^-51: u^3/3 < 2^-154 << eps(Float64x2), and u^5/5 < 2^-257 << eps(Float64x4).
+    z = T(atan(yh, xh))
+    s, c = xsincos(z)
+    u = _xdiv(ys * c - xs * s, xs * c + ys * s)
+    if T === Float64x2
+        z = z + u
+    else
+        z = z + (u - _xdiv(u * (u * u), 3))
     end
     iszero(z) ? copysign(z, y) : z # an underflowed angle has the sign of y
 end
@@ -425,9 +438,13 @@ end
     x, y = reim(z)
     ax, ay = abs(x), abs(y)
     θ, β = ax < ay ? (ax, ay) : (ay, ax)
-    ρ = if 0.5 < _hi(β) * _hi(β) && _hi(β) <= 1.25
+    βh = _hi(β)
+    ρ = if 0.5 < βh * βh && βh <= 1.25
         # near the unit circle: log|z| without cancellation
-        _xdiv(xlog1p((β - 1) * (β + 1) + θ * θ), 2)
+        ldexp(xlog1p((β - 1) * (β + 1) + θ * θ), -1)
+    elseif _xhypot_lo(T) < βh < 1e130
+        # normal range: 0.5 * log(x^2 + y^2) avoids both sqrt and division
+        ldexp(xlog(β * β + θ * θ), -1)
     else
         xlog(_xhypot(x, y))
     end
@@ -474,7 +491,8 @@ end
     if !isfinite(den)
         return Complex(_xdiv(ρ, s), zero(T))
     end
-    Complex(_xdiv(β * ρ * s, den), _xdiv(t, den))
+    inv_den = _xinv(den)
+    Complex((β * ρ * s) * inv_den, t * inv_den)
 end
 @inline function _neg_i_f_iz(ref_f::F, g::G, z::Complex{<:XFloat}) where {F,G}
     w = g(Complex(-imag(z), real(z)))

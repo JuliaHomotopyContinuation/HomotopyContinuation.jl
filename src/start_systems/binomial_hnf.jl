@@ -22,35 +22,69 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
     n = size(V_in, 1)
     L = Matrix{T}(V_in)
     U = Matrix{T}(LinearAlgebra.I, n, n)
+    zeroT = zero(T)
+    oneT = one(T)
+    negoneT = -oneT
     @inbounds for k = 1:n
-        for j = (k + 1):n
-            L[k, j] == 0 && continue
-            if L[k, k] == 0
+        # Smallest-nonzero-pivot RoundNearest reduction keeps unimodular U entries dramatically
+        # smaller than pairwise gcdx (prevents Int128 -> BigInt swell on n >= 10).
+        while true
+            p = 0
+            best = zeroT
+            for j = k:n
+                v = L[k, j]
+                v == zeroT && continue
+                av = v < zeroT ? _hnf_neg(T, v) : v
+                if p == 0 || av < best
+                    p = j
+                    best = av
+                    best == oneT && break
+                end
+            end
+            p == 0 && throw(LinearAlgebra.SingularException(k))
+            if p != k
                 for r = k:n
-                    L[r, k], L[r, j] = L[r, j], L[r, k]
+                    L[r, k], L[r, p] = L[r, p], L[r, k]
                 end
                 for r = 1:n
-                    U[r, k], U[r, j] = U[r, j], U[r, k]
+                    U[r, k], U[r, p] = U[r, p], U[r, k]
                 end
-                continue
             end
-            a, b = L[k, k], L[k, j]
-            g, s, t = gcdx(a, b)
-            u11, u21 = s, t
-            u12, u22 = _hnf_neg(T, div(b, g)), div(a, g)
-            for r = k:n
-                lk, lj = L[r, k], L[r, j]
-                L[r, k] = _hnf_add(T, _hnf_mul(T, lk, u11), _hnf_mul(T, lj, u21))
-                L[r, j] = _hnf_add(T, _hnf_mul(T, lk, u12), _hnf_mul(T, lj, u22))
+            piv = L[k, k]
+            if piv == oneT || piv == negoneT
+                # Unit-pivot fast path: exact elimination in a single pass with zero divisions.
+                for j = (k + 1):n
+                    v = L[k, j]
+                    v == zeroT && continue
+                    q = piv == oneT ? v : _hnf_neg(T, v)
+                    L[k, j] = zeroT
+                    for r = (k + 1):n
+                        L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
+                    end
+                    for r = 1:n
+                        U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
+                    end
+                end
+                break
             end
-            for r = 1:n
-                uk, uj = U[r, k], U[r, j]
-                U[r, k] = _hnf_add(T, _hnf_mul(T, uk, u11), _hnf_mul(T, uj, u21))
-                U[r, j] = _hnf_add(T, _hnf_mul(T, uk, u12), _hnf_mul(T, uj, u22))
+            any_rem = false
+            for j = (k + 1):n
+                v = L[k, j]
+                v == zeroT && continue
+                q = div(v, piv, RoundNearest)
+                if q != zeroT
+                    for r = k:n
+                        L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
+                    end
+                    for r = 1:n
+                        U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
+                    end
+                end
+                L[k, j] != zeroT && (any_rem = true)
             end
+            any_rem || break
         end
-        L[k, k] == 0 && throw(LinearAlgebra.SingularException(k))
-        if L[k, k] < 0
+        if L[k, k] < zeroT
             for r = k:n
                 L[r, k] = _hnf_neg(T, L[r, k])
             end
@@ -59,14 +93,29 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
             end
         end
         piv = L[k, k]
-        for j = 1:(k - 1)
-            q = fld(L[k, j], piv)
-            q == 0 && continue
-            for r = k:n
-                L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
+        if piv == oneT
+            # h_kk == 1 fast path: q = L[k, j] directly (no fld division), L[k, j] -> 0.
+            for j = 1:(k - 1)
+                q = L[k, j]
+                q == zeroT && continue
+                L[k, j] = zeroT
+                for r = (k + 1):n
+                    L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
+                end
+                for r = 1:n
+                    U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
+                end
             end
-            for r = 1:n
-                U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
+        else
+            for j = 1:(k - 1)
+                q = fld(L[k, j], piv)
+                q == zeroT && continue
+                for r = k:n
+                    L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
+                end
+                for r = 1:n
+                    U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
+                end
             end
         end
     end
@@ -321,12 +370,20 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
         r0 = cell.r0
         @inbounds for k = 1:n
             dk = cell.diagL[k]
-            rem, mk = fldmod(rem, dk)
-            acc = φ[k] + (2.0 * π) * Float64(mk)
-            for q = 1:(k - 1)
-                acc -= L[k, q] * ψ[q]
+            if dk == 1
+                acc = φ[k]
+                for q = 1:(k - 1)
+                    acc -= L[k, q] * ψ[q]
+                end
+                ψ[k] = acc
+            else
+                rem, mk = fldmod(rem, dk)
+                acc = φ[k] + (2.0 * π) * Float64(mk)
+                for q = 1:(k - 1)
+                    acc -= L[k, q] * ψ[q]
+                end
+                ψ[k] = acc / L[k, k]
             end
-            ψ[k] = acc / L[k, k]
         end
         @inbounds for j = 1:n
             θ = 0.0
@@ -348,14 +405,24 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
         r0 = cell.r0
         @inbounds for k = 1:n
             dk = cell.diagL[k]
-            rem, mk = fldmod(rem, dk)
-            acc = φ_turns[k] + Float64x2(mk)
-            for q = 1:(k - 1)
-                lkq = L_dd[k, q]
-                iszero(lkq) && continue
-                acc -= lkq * ψ[q]
+            if dk == 1
+                acc = φ_turns[k]
+                for q = 1:(k - 1)
+                    lkq = L_dd[k, q]
+                    iszero(lkq) && continue
+                    acc -= lkq * ψ[q]
+                end
+                ψ[k] = acc
+            else
+                rem, mk = fldmod(rem, dk)
+                acc = φ_turns[k] + Float64x2(mk)
+                for q = 1:(k - 1)
+                    lkq = L_dd[k, q]
+                    iszero(lkq) && continue
+                    acc -= lkq * ψ[q]
+                end
+                ψ[k] = acc * inv_dL[k]
             end
-            ψ[k] = dk == 1 ? acc : acc * inv_dL[k]
         end
         @inbounds for j = 1:n
             α = zero(Float64x2)
@@ -400,7 +467,8 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
                 for q = 1:(k - 1)
                     acc -= L[k, q] * Δψ[q]
                 end
-                Δψ[k] = acc / L[k, k]
+                lkk = L[k, k]
+                Δψ[k] = lkk == 1.0 ? acc : acc / lkk
             end
             @inbounds for j = 1:n
                 Δz = zero(ComplexF64)

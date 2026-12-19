@@ -97,6 +97,53 @@ function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false
     all(isfinite, T.Δx)
 end
 
+# Custom homotopies can provide only the joint Float64 residual and Jacobian.
+# Return false to request a full Newton step when the residual hook is absent.
+@inline function _chord_residual!(u, H, S, x, at, B, reuse_at::Bool)
+    if _is_solver_homotopy(H)
+        homotopy_eval!(u, H, S, x, at, B; reuse_at)
+    else
+        applicable(homotopy_eval!, u, H, S, x, at, B) || return false
+        homotopy_eval!(u, H, S, x, at, B)
+    end
+    true
+end
+
+# Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
+function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true)
+    rung = T.rung[]
+    H, S = T.homotopy, T.seg
+    if rung == F64_DD_RESIDUAL
+        B = dd_res_buffer(T)
+        B.x .= x
+        _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+        T.u .= ComplexF64.(B.u)
+    else
+        _chord_residual!(T.u, H, S, x, r, nothing, reuse_at) || return false
+    end
+    LinearAlgebra.ldiv!(T.Δx, T.LU, T.u)
+    st.solves += 1
+    all(isfinite, T.Δx)
+end
+
+function extended_chord_newton_update!(T::Tracker, B::Extended{E}, @nospecialize(x_in::AbstractVector), at,
+        st::TrackState; reuse_at::Bool = true) where {E}
+    H, S = T.homotopy, T.seg
+    xe = if x_in === B.x || x_in === B.x̂
+        x_in::Vector{E}
+    else
+        B.x̂ .= x_in
+        B.x̂
+    end
+    _chord_residual!(B.u, H, S, xe, at, B, reuse_at) || return false
+    LinearAlgebra.ldiv!(B.Δx, B.LU, B.u)
+    st.solves += 1
+    @inbounds for i in eachindex(T.Δx)
+        T.Δx[i] = ComplexF64(B.Δx[i])
+    end
+    all(isfinite, T.Δx)
+end
+
 function extended_newton_update!(T::Tracker, B::Extended{E}, @nospecialize(x_in::AbstractVector), at,
         st::TrackState; reuse_at::Bool = false) where {E}
     H, S = T.homotopy, T.seg
@@ -687,6 +734,8 @@ const POLISH_DD_FACTOR = 10
     r_eq ≤ bound
 end
 
+const CHORD_CORRECT_MIN_N = 8
+
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
 # (converged, ‖Δx‖_w of the last update, contraction Θ of the last two, iteration count)
 function correct!(T::Tracker, r′, st::TrackState)
@@ -694,13 +743,27 @@ function correct!(T::Tracker, r′, st::TrackState)
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st)::Tuple{Bool,Float64,Float64,Int}
     opts = T.options
+    allow_chord = opts.mode === :main && size(T.U, 2) >= CHORD_CORRECT_MIN_N
+    chord_lim = min(0.25, opts.max_contraction)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:opts.max_newton
-        newton_update!(T, T.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
+        used_chord = false
+        if allow_chord && k > 1 && prev <= 1e-3
+            if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
+                nrm_c = weighted_norm(T.Δx, T.w)
+                if isfinite(nrm_c) && (nrm_c <= opts.newton_tol || nrm_c < chord_lim * prev)
+                    used_chord = true
+                    nrm = nrm_c
+                end
+            end
+        end
+        if !used_chord
+            newton_update!(T, T.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
+            nrm = weighted_norm(T.Δx, T.w)
+            isfinite(nrm) || return (false, nrm, Θ, k)
+        end
         T.x̂ .-= T.Δx
-        nrm = weighted_norm(T.Δx, T.w)
-        isfinite(nrm) || return (false, nrm, Θ, k)
         if nrm ≤ opts.newton_tol
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
         end
@@ -845,9 +908,25 @@ function polish_extended!(T::Tracker, B::Extended{E}, r′, nrm::Float64, κ̂::
     nrm ≤ ptol && return
     max_it = cond_trigger ? (E === ComplexQD ? 6 : POLISH_UPDATES) : 2
     last = nrm
-    for _ = 1:max_it
-        extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = true) || break
-        pn = weighted_norm(T.Δx, T.w)
+    allow_chord = size(T.U, 2) >= CHORD_CORRECT_MIN_N
+    for k = 1:max_it
+        # Iteration 1 refreshes B.LU at the converged point (keeps Taylor LU fresh near singularities);
+        # subsequent iterations reuse B.LU via chord Newton, falling back if contraction slows.
+        used_chord = false
+        pn = NaN
+        if allow_chord && k > 1 && last <= 1e-4
+            if extended_chord_newton_update!(T, B, B.x̂, r′, st; reuse_at = true)
+                pn_c = weighted_norm(T.Δx, T.w)
+                if isfinite(pn_c) && pn_c < 0.05 * last
+                    used_chord = true
+                    pn = pn_c
+                end
+            end
+        end
+        if !used_chord
+            extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = true) || break
+            pn = weighted_norm(T.Δx, T.w)
+        end
         pn > last && break
         B.x̂ .-= B.Δx
         @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end

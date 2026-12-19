@@ -30,8 +30,10 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         cur_vars = variables(cur_sys)
         m_cur, n_cur = size(cur_sys)
         S_sliced = _sliced_system(cur_sys, cur_L)
-        J_sliced_expr = ModelKit.jacobian(S_sliced)
-        J_sliced = reshape(ComplexF64.(System(vec(J_sliced_expr), cur_vars)(cur_x)), size(J_sliced_expr))
+        F_cur_int = InterpretedSystem(cur_sys)
+        J_cur_val = Matrix{ComplexF64}(undef, m_cur, n_cur)
+        ModelKit.jacobian!(J_cur_val, F_cur_int, cur_x)
+        J_sliced = d == 0 ? J_cur_val : vcat(J_cur_val, Matrix{ComplexF64}(cur_L.A))
         jscale = max(1.0, LinearAlgebra.norm(J_sliced))
         rk_full = _numerical_rank(J_sliced; atol = Float64(rtol) * jscale)
         push!(ranks, rk_full)
@@ -85,14 +87,31 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
             _nullspace(Matrix{ComplexF64}(cur_L.A); rtol = 1e-12)
         size(K, 2) == k_cur || break
         J_cur_expr = ModelKit.jacobian(cur_sys)
-        J_cur_val = reshape(ComplexF64.(System(vec(J_cur_expr), cur_vars)(cur_x)), size(J_cur_expr))
         J_K = J_cur_val * K
         r_K = _numerical_rank(J_K; atol = Float64(rtol) * max(1.0, LinearAlgebra.norm(J_K)))
         r_K < k_cur || break
         q_dim = r_K + 1 # generic B of size k_cur × (r_K + 1) yields a 1D kernel!
 
-        B = randn(rng, ComplexF64, k_cur, q_dim)
+        # Structured sparse B = P * [I_{q_dim}; R] chosen via column-pivoted QR of J_K:
+        # preserves generic transversality while drastically reducing symbolic fill-in in `K * B`.
+        B = zeros(ComplexF64, k_cur, q_dim)
+        perm = LinearAlgebra.qr(J_K, LinearAlgebra.ColumnNorm()).p
+        @inbounds for j = 1:q_dim
+            B[perm[j], j] = one(ComplexF64)
+        end
+        if q_dim < k_cur
+            @inbounds for j = 1:q_dim, i = (q_dim + 1):k_cur
+                B[perm[i], j] = randn(rng, ComplexF64)
+            end
+        end
         M_B = J_K * B
+        if r_K > 0
+            rk_B = _numerical_rank(M_B; atol = Float64(rtol) * max(1.0, LinearAlgebra.norm(M_B)))
+            if rk_B != r_K
+                B = randn(rng, ComplexF64, k_cur, q_dim)
+                M_B = J_K * B
+            end
+        end
         F_svd = _svd(M_B; full = size(M_B, 1) < size(M_B, 2))
         ξ0 = Vector{ComplexF64}(F_svd.V[:, end])
         h_vec = randn(rng, ComplexF64, q_dim)
@@ -105,11 +124,35 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         ξ0 ./= denom
 
         ξ_vars = [_aux(Symbol(:_lvz_, depth + 1, :_, j), cur_vars) for j in 1:q_dim]
-        KB = K * B # n_cur × q_dim
-        v_expr = Expression[sum(KB[i, j] * ξ_vars[j] for j in 1:q_dim) for i in 1:n_cur]
+        KB = d == 0 ? B : K * B # n_cur × q_dim
+        v_expr = Vector{Expression}(undef, n_cur)
+        for i in 1:n_cur
+            acc = Expression(0)
+            has_term = false
+            for j in 1:q_dim
+                c = KB[i, j]
+                iszero(c) && continue
+                term = isone(c) ? Expression(ξ_vars[j]) : c * ξ_vars[j]
+                acc = has_term ? acc + term : term
+                has_term = true
+            end
+            v_expr[i] = acc
+        end
         # Compress derivative block linearly when m_cur > k_cur to prevent exponential row blowup
         # while preserving the exact kernel at cur_x (since rank(R * J_K) == rank(J_K) == r_K).
-        Jv_all = Expression[sum(J_cur_expr[i, j] * v_expr[j] for j in 1:n_cur) for i in 1:m_cur]
+        Jv_all = Vector{Expression}(undef, m_cur)
+        for i in 1:m_cur
+            acc = Expression(0)
+            has_term = false
+            for j in 1:n_cur
+                jij = J_cur_expr[i, j]
+                (iszero(jij) || iszero(v_expr[j])) && continue
+                term = jij * v_expr[j]
+                acc = has_term ? acc + term : term
+                has_term = true
+            end
+            Jv_all[i] = acc
+        end
         Jv_rows = if m_cur <= k_cur
             Jv_all
         else

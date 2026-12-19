@@ -164,12 +164,14 @@ function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point};
     else
         F_ws = [worker_system(F_interp) for _ in 1:nw]
         chunk = cld(D, nw)
-        @sync for w in 1:nw
-            lo = (w - 1) * chunk + 1
-            hi = min(D, w * chunk)
-            lo > hi && continue
-            Fw = F_ws[w]
-            Threads.@spawn :default refine_range!(Fw, lo, hi)
+        with_single_blas_thread() do
+            @sync for w in 1:nw
+                lo = (w - 1) * chunk + 1
+                hi = min(D, w * chunk)
+                lo > hi && continue
+                Fw = F_ws[w]
+                Threads.@spawn :default refine_range!(Fw, lo, hi)
+            end
         end
     end
     (; points = out, step_rels, converged)

@@ -57,16 +57,51 @@ function _result_starts_for_solve(R::MonodromyResult, expand_orbits::Bool)
         R.symmetry)
 end
 
+# Validate and refine one user-supplied start at `p0`.
+@inline function _validate_one_start(cc, dc::DuplicateCache, s, p0::Vector{ComplexF64})
+    x = Vector{ComplexF64}(s)
+    all(isfinite, x) || return nothing
+    w = Float64[(abs(xi) > 1e-12 ? abs(xi) : 1.0) for xi in x]
+    # Reject points that are far from a zero or off-variety before Newton can jump elsewhere
+    jacobian_lu!(dc, x, p0) || return nothing
+    LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
+    nrm0 = wnorm(dc.Δ, w)
+    (all(isfinite, dc.Δ) && nrm0 < 1e-2) || return nothing
+    if size(dc.U, 1) > size(dc.U, 2) &&
+            !_overdet_consistent_step(dc.U, dc.u, dc.LU, w, nrm0, 1e-2; endpoint = false)
+        return nothing
+    end
+    if cc !== nothing
+        x_ref = copy(x)
+        if refine!(cc, x_ref, p0)
+            dd_residual!(cc, x_ref, p0)
+            LinearAlgebra.ldiv!(cc.Δ, cc.LU, cc.u)
+            nrm_r = wnorm(cc.Δ, w)
+            if all(isfinite, cc.Δ) && nrm_r < 1e-8 &&
+                    (size(cc.U, 1) == size(cc.U, 2) ||
+                     _overdet_consistent_step(cc.U, cc.u, cc.LU, w, nrm_r, 1e-8; endpoint = true))
+                return x_ref
+            end
+        end
+    end
+    x_ref = copy(x)
+    est = newton_estimate!(dc, x_ref, p0, w; refine = 4)
+    is_converged(est) ? x_ref : nothing
+end
+
 # Validate and refine user-supplied starts at `p0` before entering monodromy.
 function _validate_and_refine_starts(
     F_sys,
     starts::AbstractVector{<:AbstractVector{<:Number}},
     p0::Vector{ComplexF64},
     check_starts::Bool,
+    workers::Int = 1,
 )
     _, n = size(F_sys)
-    valid = Vector{ComplexF64}[]
+    ns = length(starts)
     if !check_starts
+        valid = Vector{ComplexF64}[]
+        sizehint!(valid, ns)
         for s in starts
             length(s) == n || throw(DimensionMismatch(
                 "expected start solution of length $n, got $(length(s))"))
@@ -75,43 +110,36 @@ function _validate_and_refine_starts(
         end
         return valid
     end
-    csys = certifiable(F_sys)
-    cc = csys === nothing ? nothing : certify_cache(csys)
-    dc = DuplicateCache(F_sys)
     for s in starts
         length(s) == n || throw(DimensionMismatch(
             "expected start solution of length $n, got $(length(s))"))
-        x = Vector{ComplexF64}(s)
-        all(isfinite, x) || continue
-        w = Float64[(abs(xi) > 1e-12 ? abs(xi) : 1.0) for xi in x]
-        # Reject points that are far from a zero or off-variety before Newton can jump elsewhere
-        jacobian_lu!(dc, x, p0) || continue
-        LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
-        nrm0 = wnorm(dc.Δ, w)
-        (all(isfinite, dc.Δ) && nrm0 < 1e-2) || continue
-        if size(dc.U, 1) > size(dc.U, 2) &&
-                !_overdet_consistent_step(dc.U, dc.u, dc.LU, w, nrm0, 1e-2; endpoint = false)
-            continue
+    end
+    csys = certifiable(F_sys)
+    nw = max(1, min(workers, Threads.nthreads(:default), ns))
+    if nw > 1 && ns >= 256 && applicable(worker_system, F_sys)
+        Fs = [k == 1 ? F_sys : worker_system(F_sys) for k = 1:nw]
+        ccs = csys === nothing ? fill(nothing, nw) :
+            _make_certify_caches([certifiable(Fw) for Fw in Fs], nw)
+        dcs = [DuplicateCache(Fw) for Fw in Fs]
+        work = [(ccs[k], dcs[k]) for k = 1:nw]
+        slots = Vector{Union{Nothing,Vector{ComplexF64}}}(nothing, ns)
+        each_path(work, ns) do wd, i
+            slots[i] = _validate_one_start(wd[1], wd[2], starts[i], p0)
         end
-        if cc !== nothing
-            x_ref = copy(x)
-            if refine!(cc, x_ref, p0)
-                dd_residual!(cc, x_ref, p0)
-                LinearAlgebra.ldiv!(cc.Δ, cc.LU, cc.u)
-                nrm_r = wnorm(cc.Δ, w)
-                if all(isfinite, cc.Δ) && nrm_r < 1e-8 &&
-                        (size(cc.U, 1) == size(cc.U, 2) ||
-                         _overdet_consistent_step(cc.U, cc.u, cc.LU, w, nrm_r, 1e-8; endpoint = true))
-                    push!(valid, x_ref)
-                    continue
-                end
-            end
+        valid = Vector{ComplexF64}[]
+        sizehint!(valid, ns)
+        for v in slots
+            v === nothing || push!(valid, v)
         end
-        x_ref = copy(x)
-        est = newton_estimate!(dc, x_ref, p0, w; refine = 4)
-        if is_converged(est)
-            push!(valid, x_ref)
-        end
+        return valid
+    end
+    cc = csys === nothing ? nothing : certify_cache(csys)
+    dc = DuplicateCache(F_sys)
+    valid = Vector{ComplexF64}[]
+    sizehint!(valid, ns)
+    for s in starts
+        v = _validate_one_start(cc, dc, s, p0)
+        v === nothing || push!(valid, v)
     end
     valid
 end
@@ -412,7 +440,7 @@ Base.@nospecializeinfer @noinline function _prepare_seeded_monodromy_starts(
     length(p0_in) == k || throw(DimensionMismatch(
         "expected $k parameters, got $(length(p0_in))"))
     p0_vec = Vector{ComplexF64}(p0_in)
-    valid_full = _validate_and_refine_starts(F_sys, starts_in, p0_vec, opts.check_starts)
+    valid_full = _validate_and_refine_starts(F_sys, starts_in, p0_vec, opts.check_starts, eff_workers)
     isempty(valid_full) && return (false, p0_vec, ComplexF64[], Vector{ComplexF64}[], false)
     starts_core = if plan === nothing
         valid_full
@@ -581,11 +609,13 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_entry(@nospecialize(
         @nospecialize(p₀), @nospecialize(opts::MonodromyOptions), @nospecialize(progress),
         slice::Bool, @nospecialize(dim), @nospecialize(codim),
         @nospecialize(intrinsic), @nospecialize(projective))
-    _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
-        if slice
-            return Base.inferencebarrier(_monodromy_slice_dispatch)(F, dim, codim, intrinsic, projective, opts)
+    with_single_blas_thread() do
+        _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+            if slice
+                return Base.inferencebarrier(_monodromy_slice_dispatch)(F, dim, codim, intrinsic, projective, opts)
+            end
+            _monodromy_solve_core(F, starts, p₀, opts)
         end
-        _monodromy_solve_core(F, starts, p₀, opts)
     end
 end
 

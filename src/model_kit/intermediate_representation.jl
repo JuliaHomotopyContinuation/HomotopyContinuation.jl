@@ -398,11 +398,8 @@ function _lower_dag_node!(
 end
 
 @inline function _assign_ir_output!(ir::IntermediateRepresentation,
-        assigned_refs::Set{IRStatementRef}, slot::Int, @nospecialize(val::IRStatementArg))
-    ref = (!(val isa IRStatementRef) || (val in assigned_refs)) ?
-        add_op!(ir, OP_IDENTITY, val) : val
-    push!(assigned_refs, ref)
-    push!(ir.assignments, (slot, ref))
+        slot::Int, @nospecialize(val::IRStatementArg))
+    push!(ir.assignments, (slot, val))
     nothing
 end
 
@@ -427,10 +424,9 @@ function intermediate_representation(
         get(uses, lhs.expr_id, 0) > 0 || continue
         memo[lhs.expr_id] = _lower_dag_node!(ir, rhs.id, memo, def_map, uses)
     end
-    assigned_refs = Set{IRStatementRef}()
     for (k, ex) in enumerate(exs)
         iszero(ex) && continue
-        _assign_ir_output!(ir, assigned_refs, k, _lower_dag_node!(ir, ex.id, memo, def_map, uses))
+        _assign_ir_output!(ir, k, _lower_dag_node!(ir, ex.id, memo, def_map, uses))
     end
     ir
 end
@@ -763,10 +759,15 @@ function _emit_forward_ad_ir!(
 
     for (i, j) in fwd_entries
         ref = out_ref_by_eq[i]
-        ref isa IRStatementRef || continue
-        val = get(tang, (col_color[j], ref.i), nothing)
+        val = if ref isa IRStatementRef
+            get(tang, (col_color[j], ref.i), nothing)
+        elseif ref isa Symbol && get(var_sym_to_idx, ref, 0) == j
+            Int64(1)
+        else
+            nothing
+        end
         (val === nothing || _ir_is_zero(val)) && continue
-        _assign_ir_output!(ir, assigned_refs, odim + (j - 1) * odim + i, val)
+        _assign_ir_output!(ir, odim + (j - 1) * odim + i, val)
     end
     ir
 end
@@ -810,8 +811,12 @@ function _emit_reverse_ad_ir!(
 
     for (eq_idx, ref) in primal_assignments
         c = row_color[eq_idx]
-        if c > 0 && ref isa IRStatementRef && rev_dep_x[ref.i]
+        c > 0 || continue
+        if ref isa IRStatementRef && rev_dep_x[ref.i]
             _acc_adj_ir!(ir, adj, node_colors, c, ref.i, 1, Int64(1), Int64(1))
+        elseif ref isa Symbol
+            k = _key_of(ref)
+            k != 0 && _acc_adj_ir!(ir, adj, node_colors, c, k, 1, Int64(1), Int64(1))
         end
     end
 
@@ -836,7 +841,7 @@ function _emit_reverse_ad_ir!(
     for (i, j) in rev_entries
         val = get(adj, (row_color[i], -j), nothing)
         (val === nothing || _ir_is_zero(val)) && continue
-        _assign_ir_output!(ir, assigned_refs, odim + (j - 1) * odim + i, val)
+        _assign_ir_output!(ir, odim + (j - 1) * odim + i, val)
     end
     ir
 end
@@ -921,7 +926,7 @@ function _colored_jacobian_ir(
             odim, primal_ir.vn === nothing ? _IRVN() : copy(primal_ir.vn))
 
     primal_len = length(ir.statements)
-    (primal_len == 0 || n == 0) && return ir
+    n == 0 && return ir
     var_sym_to_idx = Dict{Symbol,Int}(Symbol(v) => j for (j, v) in enumerate(vars))
 
     nwords = cld(n, 64)
@@ -956,6 +961,9 @@ function _colored_jacobian_ir(
                     m &= m - UInt64(1)
                 end
             end
+        elseif ref isa Symbol
+            j = get(var_sym_to_idx, ref, 0)
+            j > 0 && (sp[eq_idx, j] = true)
         end
     end
 

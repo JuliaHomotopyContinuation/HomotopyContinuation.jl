@@ -232,6 +232,7 @@ Base.@nospecializeinfer function singular_clusters!(records::Vector{PathRecord},
     foreach(rec -> rec.cluster = 0, records)
     idx = [r.start for r in records if r.kind === :singular &&
         !(r.endgame !== nothing && r.endgame.confirmation === :positive_dim_drop)]
+    isempty(idx) && return SingularCluster[]
     xs = [r.x for r in records]
     groups = clusters(xs, idx; rtol, σ)
     inside = Set(reduce(vcat, groups; init = Int[]))
@@ -291,9 +292,11 @@ Base.@nospecializeinfer @noinline function _make_certify_caches(@nospecialize(sy
     ccs = Vector{typeof(cc1)}(undef, nw)
     ccs[1] = cc1
     if nw > 1
-        @sync for k = 2:nw
-            Threads.@spawn :default begin
-                ccs[k] = certify_cache(systems[k])
+        with_single_blas_thread() do
+            @sync for k = 2:nw
+                Threads.@spawn :default begin
+                    ccs[k] = certify_cache(systems[k])
+                end
             end
         end
     end

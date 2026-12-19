@@ -504,3 +504,17 @@ end
     end
     F
 end
+
+function inv_matrix!(C::Matrix{ComplexF64}, F::SolverLU, e::Vector{ComplexF64}, Δ::Vector{ComplexF64})
+    F.tag == LU_SPLIT && return inv_matrix!(C, F.split::SplitLU, e, Δ)
+    n = length(e)
+    @inbounds for j = 1:n
+        fill!(e, zero(ComplexF64))
+        e[j] = one(ComplexF64)
+        LinearAlgebra.ldiv!(Δ, F, e)
+        for i = 1:n
+            C[i, j] = Δ[i]
+        end
+    end
+    C
+end

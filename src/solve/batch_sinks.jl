@@ -20,46 +20,51 @@ worker_homotopy(H::ParameterHomotopy) =
 # Dynamic atomic work-stealing balances uneven path costs (singular / ill-conditioned /
 # high-curvature paths) while each index writes strictly to its own output slot.
 Base.@nospecializeinfer function each_path(@nospecialize(f), @nospecialize(work), n::Int)
-    if length(work) == 1
-        for i = 1:n
-            f(work[1], i)
-        end
-        return
-    end
-    next = Threads.Atomic{Int}(1)
-    jobs = Task[]
+    _blas_guard_enter!()
     try
-        for w in work
-            task = Threads.@spawn :default begin
-                try
-                    while true
-                        i = Threads.atomic_add!(next, 1)
-                        i > n && break
-                        f(w, i)
+        if length(work) == 1
+            for i = 1:n
+                f(work[1], i)
+            end
+            return nothing
+        end
+        next = Threads.Atomic{Int}(1)
+        jobs = Task[]
+        try
+            for w in work
+                task = Threads.@spawn :default begin
+                    try
+                        while true
+                            i = Threads.atomic_add!(next, 1)
+                            i > n && break
+                            f(w, i)
+                        end
+                    catch
+                        next[] = n + 1
+                        rethrow()
                     end
-                catch
-                    next[] = n + 1
-                    rethrow()
+                end
+                push!(jobs, task)
+            end
+            foreach(wait, jobs)
+        catch
+            # An interrupt can land either on a worker or on the waiting task.
+            # Stop assigning work and join every writer before reading its slots.
+            next[] = n + 1
+            failures = Any[]
+            for job in jobs
+                try
+                    wait(job)
+                catch err
+                    err isa TaskFailedException || rethrow()
+                    push!(failures, err)
                 end
             end
-            push!(jobs, task)
+            isempty(failures) || throw(CompositeException(failures))
+            rethrow()
         end
-        foreach(wait, jobs)
-    catch
-        # An interrupt can land either on a worker or on the waiting task.
-        # Stop assigning work and join every writer before reading its slots.
-        next[] = n + 1
-        failures = Any[]
-        for job in jobs
-            try
-                wait(job)
-            catch err
-                err isa TaskFailedException || rethrow()
-                push!(failures, err)
-            end
-        end
-        isempty(failures) || throw(CompositeException(failures))
-        rethrow()
+    finally
+        _blas_guard_exit!()
     end
     nothing
 end
@@ -210,9 +215,11 @@ function _make_batch_workspaces(Hs)
     Ws = Vector{typeof(W1)}(undef, nw)
     Ws[1] = W1
     if nw > 1
-        @sync for k = 2:nw
-            Threads.@spawn :default begin
-                Ws[k] = BatchWorkspace(Hs[k])
+        with_single_blas_thread() do
+            @sync for k = 2:nw
+                Threads.@spawn :default begin
+                    Ws[k] = BatchWorkspace(Hs[k])
+                end
             end
         end
     end

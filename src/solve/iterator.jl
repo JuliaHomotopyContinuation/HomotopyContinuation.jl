@@ -52,8 +52,10 @@ end
 
 function _next_path(it, i)
     n = length(it.starts)
-    while i <= n && !isnothing(it.mask) && !it.mask[i]
-        i += 1
+    if !isnothing(it.mask)
+        j = findnext(it.mask, i)
+        isnothing(j) && return nothing
+        i = j
     end
     i > n && return nothing
     R = it.run(i)

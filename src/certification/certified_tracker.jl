@@ -662,6 +662,15 @@ end
 function _invert_split_lu!(dst::Matrix{T}, lu, rhs::Vector{T}) where {T}
     n = size(dst, 1)
     LinearAlgebra.issuccess(lu) || return false
+    if T === ComplexF64 && lu isa SplitLU && USE_LAPACK && n >= LAPACK_INV_MIN
+        try
+            _inv_matrix_lapack!(dst, lu)
+            return all(isfinite, dst)
+        catch err
+            err isa LinearAlgebra.SingularException || rethrow()
+            return false
+        end
+    end
     @inbounds for j = 1:n
         fill!(rhs, zero(T))
         rhs[j] = one(T)

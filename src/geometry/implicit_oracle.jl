@@ -25,7 +25,13 @@ export ImplicitHypersurfaceOracle, OracleStepper, RoutingPoint, HypersurfaceComp
 #   2) L^T z = w   (back substitution, unit diagonal)
 #   3) λ = P^T z   (apply swaps k = n:-1:1)
 function _ldiv_transpose_e1!(λ::Vector{ComplexF64}, F::SplitLU)
-    R, I, ipiv = F.re, F.im, F.ipiv
+    if F.use_lapack
+        fill!(λ, zero(ComplexF64))
+        λ[1] = one(ComplexF64)
+        LinearAlgebra.LAPACK.getrs!('T', F.lapack_A, F.lapack_ipiv, λ)
+        return λ
+    end
+    R, I, ipiv, inv_re, inv_im = F.re, F.im, F.ipiv, F.inv_re, F.inv_im
     n = size(R, 1)
     xr, xi = F.xre, F.xim
     @inbounds begin
@@ -38,9 +44,7 @@ function _ldiv_transpose_e1!(λ::Vector{ComplexF64}, F::SplitLU)
                 sr = muladd(-ur, wr, muladd(ui, wi, sr))
                 si = muladd(-ur, wi, muladd(-ui, wr, si))
             end
-            q = complex(sr, si) / complex(R[j, j], I[j, j])
-            xr[j] = real(q)
-            xi[j] = imag(q)
+            xr[j], xi[j] = _cdiv_cached(sr, si, inv_re[j], inv_im[j], R[j, j], I[j, j])
         end
         for j in n:-1:1
             sr, si = xr[j], xi[j]
@@ -1514,21 +1518,23 @@ function _run_parallel_jobs(f, n_jobs::Int, steppers::Vector{OracleStepper})
     n_jobs == 0 && return Any[]
     nw = min(length(steppers), n_jobs)
     results = Vector{Any}(undef, n_jobs)
-    if nw <= 1
-        st1 = steppers[1]
-        for idx in 1:n_jobs
-            results[idx] = f(idx, st1)
-        end
-        return results
-    end
-    next_idx = Threads.Atomic{Int}(1)
-    Threads.@sync for w in 1:nw
-        let st_w = steppers[w]
-            Threads.@spawn :default begin
-                while true
-                    idx = Threads.atomic_add!(next_idx, 1)
-                    idx > n_jobs && break
-                    results[idx] = f(idx, st_w)
+    with_single_blas_thread() do
+        if nw <= 1
+            st1 = steppers[1]
+            for idx in 1:n_jobs
+                results[idx] = f(idx, st1)
+            end
+        else
+            next_idx = Threads.Atomic{Int}(1)
+            Threads.@sync for w in 1:nw
+                let st_w = steppers[w]
+                    Threads.@spawn :default begin
+                        while true
+                            idx = Threads.atomic_add!(next_idx, 1)
+                            idx > n_jobs && break
+                            results[idx] = f(idx, st_w)
+                        end
+                    end
                 end
             end
         end

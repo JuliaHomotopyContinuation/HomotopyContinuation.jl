@@ -118,12 +118,14 @@ function _refine_dd_batch(
         # Pre-instantiate worker-private evaluators on main thread for zero contention
         F_ws = [worker_system(F_sys) for _ = 1:nw]
         chunk = cld(D, nw)
-        @sync for w = 1:nw
-            lo = (w - 1) * chunk + 1
-            hi = min(D, w * chunk)
-            lo > hi && continue
-            Fw = F_ws[w]
-            Threads.@spawn :default refine_range!(Fw, lo, hi)
+        with_single_blas_thread() do
+            @sync for w = 1:nw
+                lo = (w - 1) * chunk + 1
+                hi = min(D, w * chunk)
+                lo > hi && continue
+                Fw = F_ws[w]
+                Threads.@spawn :default refine_range!(Fw, lo, hi)
+            end
         end
     end
     out
@@ -260,7 +262,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
 
     stats = MonodromyStatistics()
     t_seed0 = time()
-    valid_starts = _validate_and_refine_starts(F_slice, starts_in, p0_vec, opts.check_starts)
+    valid_starts = _validate_and_refine_starts(F_slice, starts_in, p0_vec, opts.check_starts, eff_workers)
     if isempty(valid_starts)
         stats.seconds[:seed] = time() - t_seed0
         stats.seconds[:total] = time() - t_total0
@@ -383,8 +385,10 @@ end
 Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_entry(@nospecialize(F),
         @nospecialize(starts), L₀::LinearSubspace, @nospecialize(opts::MonodromyOptions),
         @nospecialize(progress), @nospecialize(intrinsic), @nospecialize(projective))
-    _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
-        _monodromy_solve_subspace(F, starts, L₀; opts, intrinsic, projective)
+    with_single_blas_thread() do
+        _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+            _monodromy_solve_subspace(F, starts, L₀; opts, intrinsic, projective)
+        end
     end
 end
 

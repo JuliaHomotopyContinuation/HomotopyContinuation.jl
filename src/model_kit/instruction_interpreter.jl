@@ -7,6 +7,7 @@ mutable struct Interpreter{V<:AbstractVector}
     p_valid::Bool
     t_cache::V
     t_valid::Bool
+    acb_scratch::Union{Nothing,Tuple{Arblib.Acb,Arblib.Acb}}
 end
 
 Base.show(io::IO, I::Interpreter{T}) where {T} =
@@ -113,6 +114,9 @@ end
 _create_stage_cache(::Type{V}, len::Int) where {V<:AbstractVector} = create_tape(V, len)
 @noinline _create_stage_cache(::Type{Arblib.AcbRefVector}, len::Int) =
     Arblib.AcbRefVector(max(len, 1))
+_create_acb_scratch(::Type{V}, tape) where {V} = nothing
+@noinline _create_acb_scratch(::Type{Arblib.AcbRefVector}, tape::Arblib.AcbRefVector) =
+    (Arblib.Acb(prec = precision(tape)), Arblib.Acb(prec = precision(tape)))
 
 function interpreter(
     ::Type{V},
@@ -125,8 +129,9 @@ function interpreter(
     need_pcache = (sequence.has_param_stage || sequence.has_t_stage) && !isempty(sequence.parameters_range)
     p_cache = _create_stage_cache(V, need_pcache ? length(sequence.parameters_range) : 0)
     t_cache = _create_stage_cache(V, sequence.has_t_stage ? 1 : 0)
-    I = Interpreter(sequence, tape, variables, parameters, p_cache, false, t_cache, false)
-    _exec_stage!(I, sequence.const_instrs)
+    scratch = _create_acb_scratch(V, tape)
+    I = Interpreter(sequence, tape, variables, parameters, p_cache, false, t_cache, false, scratch)
+    _exec_stage!(I, sequence.const_instrs, sequence.const_runs)
     I
 end
 
@@ -147,10 +152,11 @@ jacobian_interpreter(::Type{T}, F::Union{System,Homotopy}) where {T} =
     i.tape = Arblib.setprecision(i.tape, prec)
     i.p_cache = Arblib.setprecision(i.p_cache, prec)
     i.t_cache = Arblib.setprecision(i.t_cache, prec)
+    i.acb_scratch = (Arblib.Acb(prec = prec), Arblib.Acb(prec = prec))
     i.p_valid = false
     i.t_valid = false
     _fill_tape_constants!(i.tape, i.sequence)
-    _exec_stage!(i, i.sequence.const_instrs)
+    _exec_stage!(i, i.sequence.const_instrs, i.sequence.const_runs)
     i
 end
 
@@ -194,44 +200,60 @@ end
 # `Base.inferencebarrier` with 0 B heap allocations (both arguments are heap references).
 let
     arg_syms = (:arg₁, :arg₂, :arg₃, :arg₄)
-    mk_branches(ops) = map(ops) do op
-        (:(op == $op), :(tape[o] = $(_op_call_expr(op, k -> :(tape[$(arg_syms[k])]), :arg₂))))
+    mk_rle_branches(ops) = map(ops) do op
+        na = arity(op)
+        unpack = [:( $(arg_syms[k]) = Int(instr.input[$k]) ) for k = 1:na]
+        call = _op_call_expr(op, k -> :(tape[$(arg_syms[k])]), :arg₂)
+        body = quote
+            for k = i1:i2
+                instr = instructions[k]
+                $(unpack...)
+                tape[Int(instr.output)] = $call
+            end
+        end
+        (:(op == $op), body)
     end
-    mk_acb_branches(ops) = map(ops) do op
-        n = arity(op)
+    mk_acb_rle_branches(ops) = map(ops) do op
+        na = arity(op)
         f = acb_op_call(op)
-        body = if op === OP_POW_INT
+        unpack = [:( $(arg_syms[k]) = instr.input[$k] ) for k = 1:na]
+        call = if op === OP_POW_INT
             :($f(tape[o], tape[arg₁], arg₂, m))
         else
-            :($f(tape[o], $([:(tape[$(arg_syms[k])]) for k = 1:n]...), m))
+            :($f(tape[o], $([:(tape[$(arg_syms[k])]) for k = 1:na]...), m))
+        end
+        body = quote
+            for k = i1:i2
+                instr = instructions[k]
+                $(unpack...)
+                o = instr.output
+                $call
+            end
         end
         (:(op == $op), body)
     end
     for (fname, ops) in ((:execute_instructions_poly!, collect(HOT_OPS)),
                          (:execute_instructions!, ordered_ops()))
-        @eval @noinline function $fname(tape, instructions)
-            k = 0
-            @inbounds while true
-                instr = instructions[k += 1]
-                op = instr.op
-                arg₁ = Int(instr.input[1]); arg₂ = Int(instr.input[2])
-                arg₃ = Int(instr.input[3]); arg₄ = Int(instr.input[4])
-                o = Int(instr.output)
-                $(nested_ifs(mk_branches(ops), :(break)))
+        @eval @noinline function $fname(tape, instructions::Vector{Instruction}, runs::Vector{OpRun})
+            @inbounds for r = 1:length(runs)
+                run = runs[r]
+                op = run.op
+                i1 = Int(run.start)
+                i2 = Int(run.stop)
+                $(nested_ifs(mk_rle_branches(ops)))
             end
             tape
         end
-        @eval @noinline function $fname(tape::Arblib.AcbRefVector, instructions)
+        @eval @noinline function $fname(tape::Arblib.AcbRefVector, instructions::Vector{Instruction},
+                runs::Vector{OpRun}, m::Tuple{Arblib.Acb,Arblib.Acb})
             @inbounds begin
-                (isempty(tape) || instructions[1].op == OP_STOP) && return tape
-                k = 0
-                m = (copy(tape[1]), copy(tape[1]))
-                while true
-                    instr = instructions[k += 1]
-                    op = instr.op
-                    arg₁, arg₂, arg₃, arg₄ = instr.input
-                    o = instr.output
-                    $(nested_ifs(mk_acb_branches(ops), :(break)))
+                (isempty(tape) || isempty(runs)) && return tape
+                for r = 1:length(runs)
+                    run = runs[r]
+                    op = run.op
+                    i1 = Int(run.start)
+                    i2 = Int(run.stop)
+                    $(nested_ifs(mk_acb_rle_branches(ops)))
                 end
             end
             tape
@@ -239,12 +261,22 @@ let
     end
 end
 
-@inline function _exec_stage!(I::Interpreter, instrs::Vector{Instruction})
-    length(instrs) > 1 || return nothing
+@inline function _exec_stage!(I::Interpreter, instrs::Vector{Instruction}, runs::Vector{OpRun})
+    isempty(runs) && return nothing
     if I.sequence.is_poly_ops
-        @inbounds execute_instructions_poly!(I.tape, instrs)
+        @inbounds execute_instructions_poly!(I.tape, instrs, runs)
     else
-        Base.inferencebarrier(execute_instructions!)(I.tape, instrs)
+        Base.inferencebarrier(execute_instructions!)(I.tape, instrs, runs)
+    end
+    nothing
+end
+@inline function _exec_stage!(I::Interpreter{Arblib.AcbRefVector}, instrs::Vector{Instruction}, runs::Vector{OpRun})
+    isempty(runs) && return nothing
+    m = I.acb_scratch::Tuple{Arblib.Acb,Arblib.Acb}
+    if I.sequence.is_poly_ops
+        @inbounds execute_instructions_poly!(I.tape, instrs, runs, m)
+    else
+        Base.inferencebarrier(execute_instructions!)(I.tape, instrs, runs, m)
     end
     nothing
 end
@@ -268,7 +300,7 @@ end
         @inbounds for (i, k) in enumerate(params_range)
             pc[i] = tape[k]
         end
-        seq.has_param_stage && _exec_stage!(I, seq.param_instrs)
+        seq.has_param_stage && _exec_stage!(I, seq.param_instrs, seq.param_runs)
         I.p_valid = true
         I.t_valid = false
     end
@@ -286,10 +318,22 @@ end
     changed = p_changed || !I.t_valid || !_val_egal(@inbounds(tc[1]), @inbounds(tape[ti]))
     if changed
         @inbounds tc[1] = tape[ti]
-        _exec_stage!(I, seq.t_instrs)
+        _exec_stage!(I, seq.t_instrs, seq.t_runs)
         I.t_valid = true
     end
     changed
+end
+
+@inline function _copy_tape_range!(tape::Vector{T}, r::UnitRange{Int}, src::Vector{T}) where {T}
+    n = length(r)
+    n > 0 && @inbounds copyto!(tape, first(r), src, 1, n)
+    nothing
+end
+@inline function _copy_tape_range!(tape::AbstractVector, r::UnitRange{Int}, src::AbstractArray)
+    @inbounds for (i, k) in enumerate(r)
+        tape[k] = src[i]
+    end
+    nothing
 end
 
 # Load parameters, continuation parameter `t`, and variables `x` into `I.tape` (synchronizing
@@ -299,9 +343,7 @@ end
     params_range = seq.parameters_range
     if !seq.has_stages
         if parameters !== nothing
-            @inbounds for (i, k) in enumerate(params_range)
-                I.tape[k] = parameters[i]
-            end
+            _copy_tape_range!(I.tape, params_range, parameters)
         end
         if t_val !== nothing && !isnothing(seq.continuation_parameter_index)
             @inbounds I.tape[seq.continuation_parameter_index] = t_val
@@ -311,9 +353,7 @@ end
             if (seq.has_param_stage || seq.has_t_stage) && !isempty(params_range)
                 _sync_param_stage!(I, parameters)
             else
-                @inbounds for (i, k) in enumerate(params_range)
-                    I.tape[k] = parameters[i]
-                end
+                _copy_tape_range!(I.tape, params_range, parameters)
                 false
             end
         else
@@ -321,8 +361,25 @@ end
         end
         t_val !== nothing && _sync_t_stage!(I, t_val, p_changed)
     end
-    @inbounds for (i, k) in enumerate(seq.variables_range)
-        I.tape[k] = x[i]
+    _copy_tape_range!(I.tape, seq.variables_range, x)
+    nothing
+end
+
+@inline function _extract_jacobian!(U::Matrix, seq::InstructionSequence, tape)
+    if size(U, 1) == seq.output_dim
+        @inbounds for (j, k) in seq.U_assignments
+            U[j] = tape[k]
+        end
+    else
+        @inbounds for (r, c, k) in seq.U_rc_assignments
+            U[r, c] = tape[k]
+        end
+    end
+    nothing
+end
+@inline function _extract_jacobian!(U::AbstractMatrix, seq::InstructionSequence, tape)
+    @inbounds for (r, c, k) in seq.U_rc_assignments
+        U[r, c] = tape[k]
     end
     nothing
 end
@@ -349,22 +406,14 @@ for has_parameters in (true, false),
 
         _load_tape_inputs!(I, x, $(has_continuation_parameter ? :continuation_parameter : :nothing), parameters)
         if !seq.has_stages
-            if seq.is_poly_ops
-                @inbounds execute_instructions_poly!(I.tape, seq.instructions)
-            else
-                Base.inferencebarrier(execute_instructions!)(I.tape, seq.instructions)
-            end
+            _exec_stage!(I, seq.instructions, seq.all_runs)
         else
-            _exec_stage!(I, seq.x_instrs)
+            _exec_stage!(I, seq.x_instrs, seq.x_runs)
         end
         $(
             has_second_output ? quote
                 seq.all_U_assigned || structural_zeros_clean || zero!(U)
-                let idx = CartesianIndices((seq.output_dim, size(U, 2)))
-                    @inbounds for (j, k) in seq.U_assignments
-                        U[idx[j]] = I.tape[k]
-                    end
-                end
+                _extract_jacobian!(U, seq, I.tape)
                 if !isnothing(u)
                     seq.all_u_assigned || zero!(u)
                     @inbounds for (i, k) in seq.u_assignments

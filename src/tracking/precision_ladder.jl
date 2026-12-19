@@ -230,15 +230,31 @@ const FINAL_TAIL_CONTRACTION = 0.8
     opts = T.options
     accuracy = NaN
     prev_a = NaN
+    allow_chord = size(T.U, 2) >= CHORD_CORRECT_MIN_N
     for k = 1:max_iters
         if k > opts.final_newton
             (accuracy > target && isfinite(prev_a) &&
                 accuracy < FINAL_TAIL_CONTRACTION * prev_a) || break
         end
-        ok = B === nothing ? newton_update!(T, x, 0.0, st) :
-            extended_newton_update!(T, B, B.x, 0.0, st)
-        ok || break
-        a = weighted_norm(T.Δx, T.w)
+        used_chord = false
+        a = NaN
+        if allow_chord && k > 1 && isfinite(accuracy) && accuracy <= 1e-4
+            ok_c = B === nothing ? chord_newton_update!(T, x, 0.0, st; reuse_at = true) :
+                extended_chord_newton_update!(T, B, B.x, 0.0, st; reuse_at = true)
+            if ok_c
+                a_c = weighted_norm(T.Δx, T.w)
+                if isfinite(a_c) && a_c < 0.05 * accuracy
+                    used_chord = true
+                    a = a_c
+                end
+            end
+        end
+        if !used_chord
+            ok = B === nothing ? newton_update!(T, x, 0.0, st; reuse_at = k > 1) :
+                extended_newton_update!(T, B, B.x, 0.0, st; reuse_at = k > 1)
+            ok || break
+            a = weighted_norm(T.Δx, T.w)
+        end
         # Reject an O(1) / singular explosion on k == 1 when x already converged to newton_tol
         isnan(accuracy) && a > max(1e-2, 1000.0 * opts.newton_tol) && break
         a > opts.newton_tol &&

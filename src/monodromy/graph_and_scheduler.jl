@@ -759,9 +759,11 @@ end
     workers = Vector{typeof(w1)}(undef, nw)
     workers[1] = w1
     if nw > 1
-        @sync for k = 2:nw
-            Threads.@spawn :default begin
-                workers[k] = build_one(k)
+        with_single_blas_thread() do
+            @sync for k = 2:nw
+                Threads.@spawn :default begin
+                    workers[k] = build_one(k)
+                end
             end
         end
     end
@@ -1168,9 +1170,11 @@ function _launch_workers(f, workers)
     if length(workers) == 1
         f(workers[1])
     else
-        @sync for k in eachindex(workers)
-            wk = workers[k]
-            Threads.@spawn :default f(wk)
+        with_single_blas_thread() do
+            @sync for k in eachindex(workers)
+                wk = workers[k]
+                Threads.@spawn :default f(wk)
+            end
         end
     end
 end

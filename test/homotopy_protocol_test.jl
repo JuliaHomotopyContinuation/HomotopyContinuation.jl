@@ -172,6 +172,59 @@ module _HomotopyProtocolTest
     end
 end
 
+@testset "Float64 chord corrections" begin
+    HC = HomotopyContinuation
+    opts = TrackerOptions(residual = :float64, max_precision = :float64)
+    @testset "Subspace residuals for $kind" for (kind, n) in (
+            (ExtrinsicSubspaceHomotopy, 8), (IntrinsicSubspaceHomotopy, 10),
+            (IntrinsicSubspaceProjectiveHomotopy, 9))
+        # Two constraints give eight tracking coordinates in each representation.
+        m = n - 2
+        @var x[1:n]
+        F = InterpretedSystem(System([x[i]^2 + x[end]*x[i] + x[end-1] - 1 for i = 1:m], x))
+        rng = Xoshiro(12345)
+        V = LinearSubspace([zeros(ComplexF64, 2, m) Matrix{ComplexF64}(I, 2, 2)], zeros(ComplexF64, 2))
+        W = rand_subspace(n; codim = 2, rng)
+        H = kind(F, V, W; rng)
+        z = HC.start_coordinates(H, [ones(ComplexF64, m); zeros(ComplexF64, 2)])
+        T = Tracker(H; options = opts)
+        u = similar(T.u)
+        @test length(z) == HC.CHORD_CORRECT_MIN_N
+        HC.homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, z, 0.42, nothing)
+        z1 = 1.01 .* z
+        HC.homotopy_eval!(u, T.homotopy, T.seg, z1, 0.42, nothing; reuse_at = true)
+        HC.homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, z1, 0.42, nothing)
+        @test u ≈ T.u
+        HC.homotopy_eval!(u, T.homotopy, T.seg, z, 0.37, nothing)
+        HC.homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, z, 0.37, nothing)
+        @test u ≈ T.u
+
+        r = track(T, z)
+        @test is_success(r)
+        y = HC.target_extrinsic(H, r.x)
+        f = zeros(ComplexF64, m)
+        ModelKit.evaluate!(f, F, y)
+        @test norm(f, Inf) < 1e-10
+        @test norm(W.A * y - W.b, Inf) < 1e-10
+    end
+
+    @testset "Joint evaluation only" begin
+        n = HC.CHORD_CORRECT_MIN_N
+        @var x[1:n]
+        G = System([xi^2 - 1 for xi in x], x)
+        F = System([xi^2 - 2 for xi in x], x)
+        H = _HomotopyProtocolTest.make_general_homotopy(F, G)
+        T = Tracker(H; options = opts)
+        z = ones(ComplexF64, n)
+        st = HC.TrackState(copy(z), 0.05)
+        @test !HC.chord_newton_update!(T, z, 0.5, st)
+        @test st.solves == 0
+        r = track(T, z)
+        @test is_success(r)
+        @test norm(r.x .^ 2 .- 2, Inf) < 1e-10
+    end
+end
+
 @testset "AbstractSolverHomotopy protocol (GeneralInterpretedHomotopy)" begin
     make_general_homotopy = _HomotopyProtocolTest.make_general_homotopy
 

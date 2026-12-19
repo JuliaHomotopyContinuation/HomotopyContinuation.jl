@@ -305,18 +305,17 @@ function _build_polyhedral_components(
     n_cells = length(cells)
     cell_solvers = Vector{_ToricCellSolver}(undef, n_cells)
     cell_offsets = Vector{Int}(undef, n_cells)
+    cell_vols = Vector{Int128}(undef, n_cells)
     cell_c_hat = Matrix{ComplexF64}(undef, tbl.M_tot, n_cells)
     cell_m_hat = Matrix{Float64}(undef, tbl.M_tot, n_cells)
     cell_ρ = Vector{Float64}(undef, n_cells)
     cell_e = zeros(Int, n, n_cells)
     cell_r = zeros(Int, n, n_cells)
-    mv128 = Int128(0)
+    inv_2pi_dd = inv(2 * ModelKit._XCONSTS_DD.pi)
 
-    V_buf = Matrix{Int32}(undef, n, n)
-    Δlg = Vector{Float64}(undef, n)
-    w_tmp = Vector{Float64}(undef, n)
-    e_cell = Vector{Int}(undef, n)
-    for (cid, cell) in enumerate(cells)
+    function _setup_cell!(cid::Int, V_buf::Matrix{Int32}, Δlg::Vector{Float64},
+            w_tmp::Vector{Float64}, e_cell::Vector{Int})
+        cell = cells[cid]
         @inbounds for i = 1:n
             ai, bi = cell.indices[i]
             A = supp[i]
@@ -345,13 +344,8 @@ function _build_polyhedral_components(
         for d in diagL
             vol128 = Base.checked_mul(vol128, Int128(d))
         end
+        cell_vols[cid] = vol128
         vol = Int(vol128)
-        new_mv = Base.checked_add(mv128, vol128)
-        new_mv > Int128(typemax(Int)) && throw(OverflowError(
-            "Polyhedral mixed volume exceeds typemax(Int)"))
-        off = Int(mv128)
-        cell_offsets[cid] = off
-        mv128 = new_mv
 
         # Per-cell exact power-of-2 tropical center gauge: V * η_log2 = Δlg
         η_log2 = Vector{Float64}(undef, n)
@@ -432,7 +426,6 @@ function _build_polyhedral_components(
         end
         φ_f64 = fast_phase ? Vector{Float64}(undef, n) : Float64[]
         φ_turns = (fast_phase || need_big) ? Float64x2[] : Vector{Float64x2}(undef, n)
-        inv_2pi_dd = inv(2 * ModelKit._XCONSTS_DD.pi)
         neg_gb_over_ga = Vector{ComplexF64}(undef, n)
         @inbounds for i = 1:n
             t0 = Int(tbl.eq_ptr[i]) - 1
@@ -457,13 +450,50 @@ function _build_polyhedral_components(
         end
         cell_solvers[cid] = _ToricCellSolver(L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
             r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,
-            vol, off, Int32(cid))
+            vol, 0, Int32(cid))
 
         mh, m_max = exact_cell_exponents(supp, lifting, cell, L, U, tbl.eq_ptr)
         @inbounds for t = 1:tbl.M_tot
             cell_m_hat[t, cid] = mh[t]
         end
         cell_ρ[cid] = clamp(sqrt(m_max), 1.0, 2048.0)
+        nothing
+    end
+
+    nw_cell = max(1, min(workers, Threads.nthreads(:default), n_cells))
+    if nw_cell > 1 && n_cells >= 16
+        cell_work = [(Matrix{Int32}(undef, n, n), Vector{Float64}(undef, n),
+            Vector{Float64}(undef, n), Vector{Int}(undef, n)) for _ = 1:nw_cell]
+        each_path(cell_work, n_cells) do buf, cid
+            _setup_cell!(cid, buf[1], buf[2], buf[3], buf[4])
+        end
+    else
+        V_buf = Matrix{Int32}(undef, n, n)
+        Δlg = Vector{Float64}(undef, n)
+        w_tmp = Vector{Float64}(undef, n)
+        e_cell = Vector{Int}(undef, n)
+        for cid = 1:n_cells
+            _setup_cell!(cid, V_buf, Δlg, w_tmp, e_cell)
+        end
+    end
+
+    # Deterministic prefix sum for mixed volume and per-cell path offsets
+    mv128 = Int128(0)
+    @inbounds for cid = 1:n_cells
+        vol128 = cell_vols[cid]
+        new_mv = Base.checked_add(mv128, vol128)
+        new_mv > Int128(typemax(Int)) && throw(OverflowError(
+            "Polyhedral mixed volume exceeds typemax(Int)"))
+        off = Int(mv128)
+        cell_offsets[cid] = off
+        cs = cell_solvers[cid]
+        if off != 0
+            cell_solvers[cid] = _ToricCellSolver(cs.L_f64, cs.U_f64, cs.L_dd, cs.U_dd,
+                cs.inv_diagL_dd, cs.diagL, cs.r0, cs.φ_f64, cs.φ_turns, cs.V,
+                cs.neg_gb_over_ga, cs.L_big, cs.U_big, cs.fast_phase, cs.max_V,
+                cs.volume, off, cs.cell_id)
+        end
+        mv128 = new_mv
     end
     mv = Int(mv128)
     mv == 0 && return nothing, :zero_mv
@@ -662,8 +692,10 @@ Base.@nospecializeinfer function _solve_polyhedral_core(
     @nospecialize(batches = nothing),
     @nospecialize(starts = bundle.starts),
 )
-    _solve_polyhedral_core_impl(bundle, targets, profile, options, retrack, verify, certify,
-        endgame, deflation, detours, expected, rtol, workers, pool1, pool2, batches, starts)
+    with_single_blas_thread() do
+        _solve_polyhedral_core_impl(bundle, targets, profile, options, retrack, verify, certify,
+            endgame, deflation, detours, expected, rtol, workers, pool1, pool2, batches, starts)
+    end
 end
 
 Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
