@@ -84,6 +84,7 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     np::Int
     F_int::E8
     lu8::BatchSolverLU
+    schur_input::Union{Nothing,SchurTapePlan}
     immediate_thresh::Int
     # Preallocated 8-wide SIMD evaluation buffers
     x8::Vector{ComplexVec8}
@@ -160,8 +161,12 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     sc = batch_scaling(H)
     scale_c = sc === nothing ? nothing : Vector{Float64}(sc[1])
     scale_d = sc === nothing ? nothing : Vector{Float64}(sc[2])
+    schur_input = if !WASM_BUILD && layout !== nothing && sc === nothing &&
+            _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
+        SchurTapePlan(layout, F_int.cache.f64.jac.sequence)
+    end
     W = BatchWorkspace(
-        H, m, n, np, F_int, lu8, immediate_thresh,
+        H, m, n, np, F_int, lu8, schur_input, immediate_thresh,
         fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, n),
         TaylorVector{1}(ComplexVec8, n),
@@ -348,6 +353,39 @@ end
     nothing
 end
 
+# The unscaled parameter system owns the tape and its Jacobian output map.
+# Polishing, overdetermined solves and wrappers still need the full matrix.
+@noinline function _evaluate_factor!(W::BatchWorkspace, opts::TrackerOptions)
+    lu8 = W.lu8
+    if !WASM_BUILD && opts.polish_cond == Inf && _is_solver_homotopy(W.homotopy) &&
+            _is_param_homotopy(W.homotopy) && W.F_int isa ModelKit.InterpretedSystem &&
+            W.scale_c === nothing
+        jac = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8}).jac
+        plan = W.schur_input
+        if plan !== nothing
+            F = lu8.schur::BatchSchurLU{BATCH_W}
+            ModelKit.execute!(W.u8, jac, W.x8, W.p8)
+            _factor_schur_tape!(F, SchurTape(jac.tape, plan)) && return nothing
+            # Reconstruct the original matrix for the existing per-lane fallback.
+            # The tape is intact even if a local pivot or the Schur core failed.
+            fill!(W.U8, zero(ComplexVec8))
+            ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
+            batch_factorize!(F, W.U8)
+            return nothing
+        elseif lu8.tag == BLU_SPLIT && jac.sequence.all_U_assigned
+            # Every entry is overwritten, including old LU multipliers.
+            F = lu8.split::BatchSplitLU{BATCH_W}
+            ModelKit.execute!(W.u8, F.M, jac, W.x8, W.p8)
+            _factor_batch_split!(F)
+            return nothing
+        end
+    end
+    batch_eval_and_jac!(W, W.homotopy)
+    _scale_u_and_U!(W)
+    batch_factorize!(lu8, W.U8)
+    nothing
+end
+
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
 # parameter batch tracking does not eagerly compile generic `execute_taylor_tape!` for
 # `Matrix{ComplexVec8}` during precompilation (compiled lazily on first curved-arc track).
@@ -466,4 +504,3 @@ end
 # paused paths from `batch_track_chunk!` without creating a dependency on `solve` or `endgame`.
 abstract type AbstractBatchSink end
 function _emit_done! end
-

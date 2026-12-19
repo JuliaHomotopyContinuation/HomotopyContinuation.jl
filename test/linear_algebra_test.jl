@@ -520,6 +520,105 @@ end
         end
     end
 
+    @testset "Schur factorization from interpreter outputs" begin
+        hc = HomotopyContinuation
+        @var x[1:4] y[1:4] z[1:4] p
+        eqs = Expression[]
+        for i = 1:4
+            push!(eqs, y[i]^2 + z[i] + x[1]*x[3] + i*x[1])
+            push!(eqs, y[i] - z[i]^2 + p*x[2] + x[4]^i)
+            push!(eqs, y[i]*z[i] + 1)
+        end
+        vars = vcat(x, y, z)
+        xx = [ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8)) for _ in vars]
+        factor_allocations(W, opts) = @allocated HomotopyContinuation._evaluate_factor!(W, opts)
+        for single in (true, false)
+            single || (eqs[3] += p*x[1])
+            F = InterpretedSystem(System(eqs, vars, [p]))
+            W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
+            W.x8 .= xx
+            @test (W.schur_input.single !== nothing) == single
+            ref = BatchSchurLU{8}(hc.schur_layout(F))
+            fast = W.lu8.schur
+            opts = TrackerOptions()
+            full = TrackerOptions(polish_cond = 1e4)
+            J = similar(W.U8)
+            u = similar(W.u8)
+            # q = 0 removes the second global column. Test dense fallback,
+            # a single bad lane, and subsequent reuse of the same workspace.
+            for q in (1.0, 0.0, -0.5, 1.0)
+                mixed = q == 0.0
+                W.p8[1] = ModelKit._pack_cvec(ntuple(w -> ComplexF64(w == 8 ? q : 1.0), 8))
+                ModelKit.evaluate_and_jacobian!(u, J, F, xx, W.p8)
+                batch_factorize!(ref, J)
+                fill!(W.U8, ComplexVec8(NaN))
+                hc._evaluate_factor!(W, opts)
+                @test isequal(W.u8, u)
+                @test fast.nonsingular == ref.nonsingular
+                @test fast.fallback == ref.fallback
+                @test fast.nonsingular[8] != mixed
+                @test fast.piv == ref.piv
+                for field in (:ip, :m, :n_mul, :t, :iq, :w_mul, :u1, :u2)
+                    @test isequal(getfield(fast, field), getfield(ref, field))
+                end
+                @test isequal(fast.lu.M, ref.lu.M)
+                if mixed
+                    @test isequal(W.U8, J)
+                else
+                    @test isnan(W.U8[1, 1].r[1])
+                    @test isequal(batch_ldiv!(similar(u), fast, u), batch_ldiv!(similar(u), ref, u))
+                end
+                fill!(W.U8, zero(ComplexVec8))
+                hc._evaluate_factor!(W, full)
+                @test isequal(W.U8, J)
+            end
+            @test factor_allocations(W, opts) == 0
+        end
+    end
+
+    @testset "One exceptional lane preserves the other local pivots" begin
+        hc = HomotopyContinuation
+        layout = ([(1, 2, 3, 1, 2)], [3])
+        plan = hc.SchurTapePlan(reshape(collect(1:9), 3, 3), nothing)
+        Z = randn(rng, ComplexF64, 3, 3, 8)
+        J = Matrix{ComplexVec8}(undef, 3, 3)
+        f = BatchSchurLU{8}(layout)
+        b = [ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8)) for _ = 1:3]
+        known = nothing
+        for (s, t) in ((1.0, 1.0), (1e-150, 1.0), (1e150, 1.0),
+                (1.0, 16eps()), (1.0, 64eps()), (1.0, 1.0))
+            Z[:, :, 8] .= ComplexF64[s 1 0; 0 t 1; 0 0 1]
+            for i = 1:3, j = 1:3
+                J[i,j] = ModelKit._pack_cvec(ntuple(w -> Z[i,j,w], 8))
+            end
+            used = hc._factor_schur_tape!(f, hc.SchurTape(vec(J), plan))
+            @test used == (s == 1.0 && t > 32eps())
+            used || batch_factorize!(f, J)
+            @test all(f.nonsingular)
+            out = batch_ldiv!(similar(b), f, b)
+            good = [ModelKit.lane(v, w) for w = 1:7, v in out]
+            known === nothing && (known = good)
+            @test isequal(good, known)
+            @test all(!, f.fallback[1:7])
+        end
+    end
+
+    @testset "Dense Jacobian can overwrite all previous LU entries" begin
+        hc = HomotopyContinuation
+        @var x y p
+        F = InterpretedSystem(System([x + p*y, x*y - p], [x, y], [p]))
+        W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
+        W.x8 .= ComplexVec8.([2.0, 4.0])
+        F8 = W.lu8.split
+        for q in (1.0, 0.0, -1.0)
+            W.p8[1] = ComplexVec8(q)
+            fill!(F8.M, ComplexVec8(NaN))
+            hc._evaluate_factor!(W, TrackerOptions())
+            x8 = batch_ldiv!(similar(W.u8), F8, W.u8)
+            @test [ModelKit.lane(v, 1) for v in x8] ≈ [1.0 q; 4.0 2.0] \ [2+4q, 8-q]
+        end
+    end
+
     @testset "Extract a fallback lane into a previously factored workspace" begin
         hc = HomotopyContinuation
         for n in (9, 3 * cld(hc.LAPACK_LU_MIN, 3))

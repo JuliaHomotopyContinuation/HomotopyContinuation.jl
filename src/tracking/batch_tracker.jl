@@ -600,9 +600,7 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
     fill!(W.r_buf, 1.0)
     _pack_batch_x!(W, m, false)
     pack_batch_homotopy!(W, W.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-    batch_eval_and_jac!(W, W.homotopy)
-    _scale_u_and_U!(W)
-    batch_factorize!(lu8, W.U8)
+    _evaluate_factor!(W, opts)
     batch_ldiv!(W.Δx8, lu8, W.u8)
 
     raw_dx = reinterpret(reshape, Float64, W.Δx8)
@@ -703,9 +701,7 @@ Base.@nospecializeinfer function _fire_newton!(W::BatchWorkspace, @nospecialize(
     end
     _pack_batch_x!(W, m, true)
     pack_batch_homotopy!(W, W.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-    batch_eval_and_jac!(W, W.homotopy)
-    _scale_u_and_U!(W)
-    batch_factorize!(lu8, W.U8)
+    _evaluate_factor!(W, opts)
     batch_ldiv!(W.Δx8, lu8, W.u8)
 
     raw_dx = reinterpret(reshape, Float64, W.Δx8)

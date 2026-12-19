@@ -44,6 +44,7 @@ include("la/schur_lu.jl")
 include("la/block_lu.jl")
 include("la/banded_lu.jl")
 include("la/batch_lu.jl")
+include("la/schur_tape.jl")
 include("la/batch_qr.jl")
 
 # Homotopy protocol & path tracking

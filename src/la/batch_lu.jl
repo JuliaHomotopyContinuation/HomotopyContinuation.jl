@@ -251,6 +251,10 @@ const BATCH_RANK2_LU_MIN = 10
 
 function batch_factorize!(F::BatchSplitLU{W}, A::Matrix{ComplexVec{W}}) where {W}
     copyto!(F.M, A)
+    _factor_batch_split!(F)
+end
+
+@inline function _factor_batch_split!(F::BatchSplitLU)
     F.n >= BATCH_RANK2_LU_MIN ? _factorize_batch_rank2_inplace!(F) : _factorize_batch_split_inplace!(F)
 end
 
@@ -437,7 +441,7 @@ function batch_factorize!(F::BatchSchurLU{W}, A::Matrix{ComplexVec{W}}) where {W
                 rawA[w, c0, h], rawA[wi, c0, h],
                 rawA[w, a0, k], rawA[wi, a0, k],
                 rawA[w, b0, k], rawA[wi, b0, k],
-                rawA[w, c0, k], rawA[wi, c0, k],
+                rawA[w, c0, k], rawA[wi, c0, k], Val(true),
             )
             if !ok
                 fb[w] = true
