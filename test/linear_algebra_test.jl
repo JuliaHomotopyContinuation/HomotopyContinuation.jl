@@ -619,6 +619,35 @@ end
         end
     end
 
+    @testset "Structural zeros in the batch LU workspace" begin
+        hc = HomotopyContinuation
+        @var x y z p
+        F = InterpretedSystem(System([x + p*y, y*z - p, x*z - p], [x, y, z], [p]))
+        W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
+        W.x8 .= ComplexVec8.([2.0, 4.0, 1.0])
+        opts = TrackerOptions()
+        ref = BatchSplitLU{8}(3)
+        J = similar(W.U8)
+        u = similar(W.u8)
+        for q in (1.0, 0.0, -0.5, -1.0)
+            W.p8[1] = ModelKit._pack_cvec(ntuple(w -> ComplexF64(w == 8 ? q : 1.0), 8))
+            ModelKit.evaluate_and_jacobian!(u, J, F, W.x8, W.p8)
+            batch_factorize!(ref, J)
+            fill!(W.U8, ComplexVec8(NaN))
+            fill!(W.lu8.split.M, ComplexVec8(NaN))
+            hc._evaluate_factor!(W, opts)
+            @test isequal(W.u8, u)
+            @test isequal(W.lu8.split.M, ref.M)
+            @test W.lu8.split.ipiv == ref.ipiv
+            @test W.lu8.split.nonsingular == ref.nonsingular
+            @test W.lu8.split.nonsingular[8] == (q != -0.5)
+            # Polishing still needs the original Jacobian.
+            fill!(W.U8, zero(ComplexVec8))
+            hc._evaluate_factor!(W, TrackerOptions(polish_cond = 1e4))
+            @test isequal(W.U8, J)
+        end
+    end
+
     @testset "Extract a fallback lane into a previously factored workspace" begin
         hc = HomotopyContinuation
         for n in (9, 3 * cld(hc.LAPACK_LU_MIN, 3))

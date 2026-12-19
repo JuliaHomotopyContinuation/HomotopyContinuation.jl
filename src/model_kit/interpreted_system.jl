@@ -31,12 +31,19 @@ mutable struct TapeCache
     dd::Tapes{Vector{ComplexDF64},ComplexDF64}
     qd::Union{Nothing,Tapes{Vector{ComplexQD},ComplexQD}}
     simd8::Union{Nothing,Tapes{Vector{ComplexVec8},ComplexVec8}}
+    predictor::Union{Nothing,TaylorTape{ComplexVec8}}
     other::Dict{Type,Any}
 end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
 TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) =
-    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, Dict{Type,Any}())
+    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, nothing, Dict{Type,Any}())
+
+# Cache the pruned tape separately. A full Taylor series needs every row.
+function _predictor_tape(C::TapeCache)
+    t = C.predictor
+    t === nothing ? (C.predictor = _predictor_tape(C.f64.eval.sequence)) : t
+end
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
 tapes(C::TapeCache, ::Type{Vector{ComplexF64}}) = C.f64

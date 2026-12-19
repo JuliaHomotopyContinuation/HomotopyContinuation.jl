@@ -642,6 +642,37 @@ function TaylorTape{T}(seq::InstructionSequence) where {T}
     TaylorTape{T}(seq, instructions, outputs, tape, k1s, k1m, k2, k3, Ref(false))
 end
 
+# The linear batch predictor reads only coefficient K of each output.
+# A sum uses lower rows only if its result feeds a product. Trace the
+# required rows back through the SSA graph and keep all product factors.
+# This tape is private to the predictor. Other callers can request full series.
+function _predictor_tape(seq::InstructionSequence)
+    tape = TaylorTape{ComplexVec8}(seq)
+    seq.is_poly_ops || return tape
+    needs_lower = falses(size(tape.tape, 2))
+    for ins in Iterators.reverse(tape.instructions)
+        op = ins.op
+        op === OP_STOP && continue
+        for k = 1:arity(op)
+            should_use_index_not_reference(op, k) && continue
+            additive = op in (OP_IDENTITY, OP_NEG, OP_ADD, OP_SUB, OP_ADD3, OP_ADD4) ||
+                (k == 3 && op in (OP_MULADD, OP_SUBMUL, OP_MULSUB))
+            if !additive || needs_lower[ins.output]
+                needs_lower[ins.input[k]] = true
+            end
+        end
+    end
+    for (K, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
+        n = length(_LIN_PASS_SPECS[K])
+        for i in eachindex(pass)
+            ins = pass[i]
+            (ins.code > n || needs_lower[ins.output]) && continue
+            pass[i] = LinTaylorInstr(ins.input, ins.op, ins.code + n, ins.output)
+        end
+    end
+    tape
+end
+
 taylor_coefficient(v::Number, k) = k == 0 ? v : zero(v)
 taylor_coefficient(v::ComplexVec, k) = k == 0 ? v : zero(v)
 taylor_coefficient(v::Tuple, k) = k < length(v) ? v[k + 1] : zero(v[1])
@@ -769,8 +800,8 @@ let
         end
     end
 
-    # Build the two-row update block for `(op, bounds)` at pass `K` (rows `K` and `K+1`).
-    function emit_case(K::Int, op::OpType, bounds::Tuple)
+    # Generate a two-row update or only the highest coefficient for the predictor.
+    function emit_case(K::Int, op::OpType, bounds::Tuple, high_only::Bool)
         reads = Dict{Tuple{Int,Int},Int}()
         function use(slot::Int, deg::Int)
             reads[(slot, deg)] = get(reads, (slot, deg), 0) + 1
@@ -827,7 +858,7 @@ let
             end
         end
 
-        e_lo = row_rhs(K - 1)
+        e_lo = high_only ? nothing : row_rhs(K - 1)
         e_hi = row_rhs(K)
 
         # TaylorTape always has TAYLOR_MAX_ORDER + 1 rows. Use its fixed stride
@@ -851,26 +882,43 @@ let
             x isa Expr ? Expr(x.head, map(subst, x.args)...) : x
         quote
             $(preludes...)
-            $(tape_ref(K, :o)) = $(subst(e_lo))
+            $(high_only ? nothing : :($(tape_ref(K, :o)) = $(subst(e_lo))))
             $(tape_ref(K + 1, :o)) = $(subst(e_hi))
         end
     end
 
+    # Dispatch once per run of identical updates. The stop instruction
+    # terminates the last run without a separate length check.
+    function emit_run(rhs, code)
+        quote
+            while true
+                instr = instructions[k += 1]
+                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
+                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
+                o = Int(instr.output)
+                $rhs
+                instructions[k + 1].code == $code || break
+            end
+        end
+    end
+
     for (K, fname) in ((1, :execute_linear_k1!), (2, :execute_linear_k2!), (3, :execute_linear_k3!))
-        branches = [(:(c == $(UInt8(idx))), emit_case(K, op, b))
-                    for (idx, (op, b)) in enumerate(_LIN_PASS_SPECS[K])]
-        fb = :(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1)))
+        specs = _LIN_PASS_SPECS[K]
+        n = length(specs)
+        @assert 2n < _LIN_FALLBACK
+        branches = [(:(c == $(UInt8(i))), emit_run(emit_case(K, op, b, false), UInt8(i)))
+                    for (i, (op, b)) in enumerate(specs)]
+        high = [(:(c == $(UInt8(i + n))), emit_run(emit_case(K, op, b, true), UInt8(i + n)))
+                for (i, (op, b)) in enumerate(specs)]
+        fb = emit_run(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))), _LIN_FALLBACK)
+        fallback = :(T === ComplexVec8 ? $(nested_ifs(high, fb)) : $fb)
         @eval @noinline function $fname(tape::Matrix{T}, instructions::Vector{LinTaylorInstr}) where {T}
             size(tape, 1) == TAYLOR_MAX_ORDER + 1 || throw(DimensionMismatch("invalid Taylor tape stride"))
             k = 0
             @inbounds while true
-                instr = instructions[k += 1]
-                c = instr.code
+                c = instructions[k + 1].code
                 c == $_LIN_STOP && break
-                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
-                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
-                o = Int(instr.output)
-                $(nested_ifs(branches, fb))
+                $(nested_ifs(branches, fallback))
             end
             tape
         end

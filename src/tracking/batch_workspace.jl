@@ -372,8 +372,9 @@ end
             ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
             batch_factorize!(F, W.U8)
             return nothing
-        elseif lu8.tag == BLU_SPLIT && jac.sequence.all_U_assigned
-            # Every entry is overwritten, including old LU multipliers.
+        elseif lu8.tag == BLU_SPLIT
+            # Write directly into the LU workspace. The interpreter clears
+            # old multipliers first if the Jacobian has structural zeros.
             F = lu8.split::BatchSplitLU{BATCH_W}
             ModelKit.execute!(W.u8, F.M, jac, W.x8, W.p8)
             _factor_batch_split!(F)
@@ -404,6 +405,9 @@ end
         incremental::Bool = false) where {K}
     if _curved(H)
         Base.inferencebarrier(_batch_taylor_arc!)(W, K, incremental)
+    elseif W.F_int isa ModelKit.InterpretedSystem
+        tape = ModelKit._predictor_tape(W.F_int.cache)
+        ModelKit.execute_taylor!(W.u8, Val(K), tape, tx, nothing, W.tp_lin; incremental)
     else
         ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, W.tp_lin; incremental)
     end
