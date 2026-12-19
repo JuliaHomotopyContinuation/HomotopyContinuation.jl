@@ -3,8 +3,7 @@
 # to the recovery pool just because its conjugate lies on another component.
 function _partition_match(pool, cert, buf)
     is_certified(cert) || return 0
-    wide = _box_proj_radius(pool, cert.enclosure) > 0.5 / _HASH_INV_CELL
-    _gather_candidates!(buf, pool, cert.solution, wide)
+    _kd_gather_cert!(buf, pool.index, cert.enclosure)
     for i in buf
         _certificate_relation(cert, pool.certs[i]) === :same && return i
     end

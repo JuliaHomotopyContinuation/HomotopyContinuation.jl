@@ -139,4 +139,8 @@ end
         R = solve(S, [[3,3],[-5,5]]; iterator_only = it)
         @test sort([real(q[1]/q[2]) for q in solutions(R)]) ≈ [-2,2]
     end
+    # UniquePoints is intentionally excluded from HCCompat.
+    @test !(:UniquePoints in names(H))
+    @test !(:search_in_radius in names(H))
+    @test !(:add! in names(H))
 end

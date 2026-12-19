@@ -2,8 +2,8 @@
 ## High-Throughput Incremental `FiberPool` + `SymmetryGroup` BFS Closure
 ##
 ## Features:
-## - Coordinate-scale-invariant bounded dual-Weyl 2D spatial hash (`O(1)` lookup
-##   and insertion, zero per-bucket vector allocations via intrusive linked list).
+## - Unified box-aware `PackedKDTree` spatial index (`O(log N)` lookup and
+##   insertion with zero-copy coordinate/radius access and `α = 3/4` rebalancing).
 ## - `O(n)` contraction-basin duplicate short-circuit (`x ∈ 0.5 * uniqueness[id]`
 ##   with accuracy guard) + rigorous Krawczyk uniqueness-box widening on new roots.
 ## - Allocation-free `CDisk`/`DDDisk` `:mild` Krawczyk + automatic `:full` Arb
@@ -13,6 +13,11 @@
 ##   and seamless composition with Tier-1 tearing.
 ##########################################################################
 
+struct _DistanceIndex{U}
+    tree::U
+    synced::Base.RefValue{Int}
+end
+
 mutable struct FiberPool
     n::Int
     p::Vector{ComplexF64}
@@ -20,10 +25,6 @@ mutable struct FiberPool
     cert_level::Symbol                   # :mild or :full
     auto_escalate_arb::Bool
     real_system::Bool
-    a1::Vector{Float64}
-    b1::Vector{Float64}
-    a2::Vector{Float64}
-    b2::Vector{Float64}
     scale::Vector{Float64}
     scale_init::Bool
     points::Vector{Vector{ComplexF64}}
@@ -33,10 +34,8 @@ mutable struct FiberPool
     orbit_rep_point::Vector{Int}
     orbit_members::Vector{Vector{Int}}
     discovered_via::Vector{Int}
-    bucket_head::Dict{UInt64,Int}
-    bucket_next::Vector{Int}
-    wide_ids::Vector{Int}
-    class_index::Union{Nothing,_BlockClassIndex}
+    index::PackedKDTree
+    class_index::Union{Nothing,_BlockClassIndex,_DistanceIndex}
     lock::ReentrantLock
 end
 
@@ -48,7 +47,6 @@ function FiberPool(
     auto_escalate_arb::Bool = true,
     real_system::Bool = false,
 )
-    a1, b1, a2, b2 = _dual_weyl_coeffs(n)
     FiberPool(
         n,
         copy(p),
@@ -56,7 +54,6 @@ function FiberPool(
         cert_level,
         auto_escalate_arb,
         real_system,
-        a1, b1, a2, b2,
         ones(Float64, n),
         false,
         Vector{ComplexF64}[],
@@ -66,9 +63,7 @@ function FiberPool(
         Int[],
         Vector{Int}[],
         Int[],
-        Dict{UInt64,Int}(),
-        Int[],
-        Int[],
+        PackedKDTree(n; is_complex = true, has_radii = true),
         nothing,
         ReentrantLock(),
     )
@@ -76,6 +71,99 @@ end
 
 Base.length(pool::FiberPool) = length(pool.points)
 _pool_norbits(pool::FiberPool) = length(pool.orbit_rep_point)
+
+function _ensure_scale!(pool::FiberPool, x::AbstractVector{ComplexF64})
+    pool.scale_init && return nothing
+    @inbounds for i = 1:pool.n
+        ax = abs(x[i])
+        pool.scale[i] = (isfinite(ax) && ax > 1e-12) ? ax : 1.0
+    end
+    pool.scale_init = true
+    nothing
+end
+
+struct _FiberPoolStore
+    pool::FiberPool
+end
+
+@inline function _kd_store_coord(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
+    pool = s.pool
+    if pool.mode === :certified
+        c = @inbounds pool.certs[pid]
+        return _kd_enc_coord(c.enclosure, ax)
+    end
+    _kd_vec_coord(@inbounds(pool.points[pid]), ax)
+end
+
+@inline function _kd_store_rad(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
+    pool = s.pool
+    j = (Int(ax) + 1) >> 1
+    if pool.mode === :certified
+        c = @inbounds pool.certs[pid]
+        e = @inbounds c.enclosure[j]
+        u = @inbounds c.uniqueness[j]
+        # Covers both `enclosure[j].r` (sound for `_certificate_relation`) and
+        # `0.5 * uniqueness[j].r` (fast hits in `_fast_match_orbit`) while bounding
+        # pathological linear-variable uniqueness radii.
+        r_u = min(0.5 * u.r, 1e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
+        return max(e.r, r_u)
+    end
+    est = @inbounds pool.estimates[pid]
+    max(est.r₋, 1e-8) * @inbounds(pool.scale[j])
+end
+
+function _index_pool_point!(pool::FiberPool, pid::Int)
+    if pool.mode === :certified
+        c = @inbounds pool.certs[pid]
+        ok = c.certified && !isempty(c.enclosure) && _kd_is_finite_enc(c.enclosure) &&
+            _kd_is_finite_enc(c.uniqueness)
+        if ok
+            @inbounds for j = 1:pool.n
+                e = c.enclosure[j]
+                u = c.uniqueness[j]
+                r_u = min(0.5 * u.r, 1e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
+                if !isfinite(r_u)
+                    ok = false
+                    break
+                end
+            end
+        end
+        if ok
+            _kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
+        else
+            pool.index.n_items += 1
+            push!(pool.index.wide_ids, pid)
+        end
+    else
+        est = @inbounds pool.estimates[pid]
+        x = @inbounds pool.points[pid]
+        ok = is_converged(est) && isfinite(est.r₋) && all(isfinite, x)
+        if ok
+            rm = max(est.r₋, 1e-8)
+            @inbounds for j = 1:pool.n
+                if !isfinite(rm * pool.scale[j])
+                    ok = false
+                    break
+                end
+            end
+        end
+        if ok
+            _kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
+        else
+            pool.index.n_items += 1
+            push!(pool.index.wide_ids, pid)
+        end
+    end
+    nothing
+end
+
+function _rebuild_pool_index!(pool::FiberPool)
+    empty!(pool.index)
+    for pid = 1:length(pool.points)
+        _index_pool_point!(pool, pid)
+    end
+    pool
+end
 
 function _clear_pool!(pool::FiberPool)
     empty!(pool.points)
@@ -85,9 +173,7 @@ function _clear_pool!(pool::FiberPool)
     empty!(pool.orbit_rep_point)
     empty!(pool.orbit_members)
     empty!(pool.discovered_via)
-    empty!(pool.bucket_head)
-    empty!(pool.bucket_next)
-    empty!(pool.wide_ids)
+    empty!(pool.index)
     pool.class_index = nothing
     pool.scale_init = false
     pool
@@ -117,8 +203,15 @@ end
             u = U[i]
             r = u.r
             r > 0.0 || return false
-            abs(x[i] - u.m) < 0.5 * r || return false
-            16.0 * accuracy * max(1.0, abs(x[i])) < 0.25 * r || return false
+            xi = x[i]
+            hr = 0.5 * r
+            dr = abs(real(xi) - real(u.m))
+            di = abs(imag(xi) - imag(u.m))
+            (dr + di < hr || abs(xi - u.m) < hr) || return false
+            qr = 0.25 * r
+            acc16 = 16.0 * accuracy
+            (acc16 * max(1.0, abs(real(xi)) + abs(imag(xi))) < qr ||
+                acc16 * max(1.0, abs(xi)) < qr) || return false
         end
         return true
     else
@@ -130,32 +223,15 @@ end
     end
 end
 
-# O(n) fast-path duplicate lookup in 3x3 2D spatial hash neighborhood (+ wide_ids).
+# O(log N) fast-path duplicate lookup in box-aware PackedKDTree (zero allocations).
 # Returns matching `orbit_id > 0` on contraction-basin hit, or `0` on miss.
 function _fast_match_orbit(pool::FiberPool, x::AbstractVector{ComplexF64}, accuracy::Float64)
     isempty(pool.points) && return 0
-    all(isfinite, x) || return 0
-    h1, h2 = _hash_coords(pool, x)
-    (isfinite(h1) && isfinite(h2)) || return 0
-    k1 = floor(Int, h1 * _HASH_INV_CELL)
-    k2 = floor(Int, h2 * _HASH_INV_CELL)
-    bhead = pool.bucket_head
-    bnext = pool.bucket_next
-    @inbounds for da = -1:1, db = -1:1
-        pid = get(bhead, _pack_cell(k1 + da, k2 + db), 0)
-        while pid != 0
-            if _in_half_uniqueness(pool, pid, x, accuracy)
-                return pool.point_to_orbit[pid]
-            end
-            pid = bnext[pid]
-        end
+    (isfinite(accuracy) && accuracy <= 1e-8 && all(isfinite, x)) || return 0
+    r_tol = max(1e-6, 16.0 * accuracy)
+    _kd_find_first(pool.index, x, r_tol) do pid
+        _in_half_uniqueness(pool, pid, x, accuracy) ? @inbounds(pool.point_to_orbit[pid]) : 0
     end
-    @inbounds for pid in pool.wide_ids
-        if _in_half_uniqueness(pool, pid, x, accuracy)
-            return pool.point_to_orbit[pid]
-        end
-    end
-    0
 end
 
 # Rigorously widen the uniqueness box of a newly certified prec=53 `Certificate`
@@ -311,18 +387,8 @@ function _insert_pool_point!(
         push!(pool.orbit_members[oid], pid)
         push!(pool.point_to_orbit, oid)
     end
-    # Track wide boxes so broad enclosures are never missed by 3x3 hash probing (NaN-safe)
-    is_wide = _is_wide_box(pool, cert, est)
-    _link_root!(pool, x, is_wide)
+    _index_pool_point!(pool, pid)
     (pid, oid)
-end
-
-@inline function _is_wide_box(pool::FiberPool, cert::Union{Nothing,Certificate}, est::NewtonEstimate)
-    if pool.mode === :certified
-        cert !== nothing && cert.certified && !(_box_proj_radius(pool, cert.enclosure) <= 0.5 / _HASH_INV_CELL)
-    else
-        is_converged(est) && !(est.r₋ <= 0.25 / _HASH_INV_CELL)
-    end
 end
 
 _cert_seed_point(c::Certificate) = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
@@ -393,11 +459,28 @@ function _compare_certified!(
     d < 1e-10 ? (:same, cert, 0) : (:distinct, cert, 0)
 end
 
-# Compare a numerical equivalence class only after checking the candidate.
-# A custom distance need not satisfy the triangle inequality. The search
-# visits the stored points in order and makes no metric assumptions.
+# Compare a numerical equivalence class using a persistent `UniquePoints` index cached
+# in `pool.class_index` (`PackedKDTree` for Euclidean, `VoronoiTree` for custom metrics
+# with `triangle_inequality = true`, linear scan otherwise). Synchronizes newly admitted points.
 function _distance_match(pool::FiberPool, x, comparison::_PointComparison)
-    P = UniquePoints(pool.points, pool.point_to_orbit, zero(x), comparison.distance)
+    isempty(pool.points) && return nothing
+    idx_obj = pool.class_index
+    if !(idx_obj isa _DistanceIndex) || idx_obj.tree.distance !== comparison.distance ||
+            idx_obj.tree.use_tree != comparison.triangle_inequality
+        P = UniquePoints(pool.points[1], pool.point_to_orbit[1];
+            distance = comparison.distance,
+            triangle_inequality = comparison.triangle_inequality)
+        idx_obj = _DistanceIndex(P, Ref(0))
+        pool.class_index = idx_obj
+    end
+    P = idx_obj.tree
+    s = idx_obj.synced[]
+    n_pool = length(pool.points)
+    while s < n_pool
+        s += 1
+        add!(P, pool.points[s], pool.point_to_orbit[s], 0.0)
+    end
+    idx_obj.synced[] = n_pool
     radius = iszero(comparison.rtol) ? comparison.atol :
         max(comparison.atol, comparison.rtol * comparison.distance(x, P.origin))
     search_in_radius(P, x, radius)
@@ -408,8 +491,11 @@ function _match_or_insert_certified!(pool::FiberPool, prep::_PreparedCandidate,
     _ensure_scale!(pool, prep.x)
     extra_arb = 0
     cert = prep.cert::Certificate
-    scan_all = _is_wide_box(pool, cert, prep.est)
-    _gather_candidates!(cand_buf, pool, cert.solution, scan_all)
+    if cert.certified && !isempty(cert.enclosure)
+        _kd_gather_cert!(cand_buf, pool.index, cert.enclosure)
+    else
+        _kd_collect_all!(cand_buf, pool.index)
+    end
     for pid in cand_buf
         verdict, cert, arb_n = _compare_certified!(pool, pid, cert, cc)
         extra_arb += arb_n
@@ -424,8 +510,8 @@ function _match_or_insert_numerical!(pool::FiberPool, prep::_PreparedCandidate,
     x = prep.x
     _ensure_scale!(pool, x)
     est = prep.est
-    scan_all = !(est.r₋ <= 0.25 / _HASH_INV_CELL)
-    _gather_candidates!(cand_buf, pool, x, scan_all)
+    r_est = (is_converged(est) && isfinite(est.r₋)) ? max(est.r₋, 1e-8) : Inf
+    _kd_gather_scaled!(cand_buf, pool.index, x, r_est, pool.scale)
     for pid in cand_buf
         e_old = pool.estimates[pid]
         d = _wnorm_diff(x, pool.points[pid], pool.scale)

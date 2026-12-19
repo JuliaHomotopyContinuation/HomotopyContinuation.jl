@@ -71,6 +71,45 @@ function Base.getindex(r::_RootStore, i::Int)
     Certificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
 end
 
+@inline function _kd_store_coord(r::_RootStore, id::Int, ax::Int32)::Float64
+    noff = length(r.offsets)
+    enc = id > noff ? @inbounds(r.recent[id - noff]).enclosure : r[id].enclosure
+    _kd_enc_coord(enc, ax)
+end
+@inline function _kd_store_rad(r::_RootStore, id::Int, ax::Int32)::Float64
+    noff = length(r.offsets)
+    enc = id > noff ? @inbounds(r.recent[id - noff]).enclosure : r[id].enclosure
+    _kd_enc_rad(enc, ax)
+end
+
+function _kd_snapshot(r::_RootStore, pts::Vector{Int32}, lo::Int, hi::Int)
+    noff = length(r.offsets)
+    has_spilled = false
+    @inbounds for i = lo:hi
+        if Int(pts[i]) <= noff
+            has_spilled = true
+            break
+        end
+    end
+    has_spilled || return r
+    # Load each needed certificate once in ascending id order for sequential disk reads.
+    cnt = hi - lo + 1
+    ids = Vector{Int32}(undef, cnt)
+    @inbounds for i = 1:cnt
+        ids[i] = pts[lo + i - 1]
+    end
+    sort!(ids)
+    certs = Vector{Certificate}(undef, cnt)
+    id_to_pos = Dict{Int32,Int}()
+    sizehint!(id_to_pos, cnt)
+    @inbounds for i = 1:cnt
+        id = ids[i]
+        certs[i] = r[Int(id)]
+        id_to_pos[id] = i
+    end
+    _CertBatchView(certs, id_to_pos)
+end
+
 Base.@nospecializeinfer function _certify_points(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
         show_progress::Bool = false, @nospecialize(cache = nothing),
