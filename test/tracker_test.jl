@@ -556,3 +556,46 @@ end
         @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
     end
 end
+
+@testset "Newton fallback after a chord solve" begin
+    hc = HomotopyContinuation
+    n = hc.CHORD_CORRECT_MIN_N
+    @var x[1:n] a
+    F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
+    opts = TrackerOptions(residual = :double_double)
+    for (path, bend) in ((:linear, 0.0), (:arc, 0.3), (:geometric, 0.0))
+        H = ParameterHomotopy(F, ComplexF64[2+im], ComplexF64[1-im]; path, bend)
+        T = Tracker(H; options = opts)
+        hc.set_segment!(T.seg, T.homotopy, 1.0, 0.1)
+        z = fill(1.0 + 0.125im, n)
+        y = fill(1.1 + 0.25im, n)
+        st = hc.TrackState(copy(z), 0.05)
+        for r in (0.32, 0.0)
+            @test hc.newton_update!(T, z, r, st)
+            @test hc.chord_newton_update!(T, y, r, st)
+            @test hc.newton_update!(T, y, r, st; reuse_at = true, have_dd_residual = true)
+            u, J, dx = copy(T.u), copy(T.U), copy(T.Δx)
+            @test hc.newton_update!(T, y, r, st)
+            @test isequal(T.u, u)
+            @test isequal(T.U, J)
+            @test isequal(T.Δx, dx)
+        end
+    end
+end
+@testset "Stationary endpoint refinements" begin
+    hc = HomotopyContinuation
+    for n in (hc.CHORD_CORRECT_MIN_N - 1, hc.CHORD_CORRECT_MIN_N)
+        @var x[1:n] a
+        F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
+        H = ParameterHomotopy(F, ComplexF64[2], ComplexF64[1])
+        T = Tracker(H; options = TrackerOptions(residual = :double_double, final_newton = 3))
+        hc.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
+        fill!(T.w, 1.0)
+        z = ones(ComplexF64, n)
+        st = hc.TrackState(copy(z), 0.05)
+        @test hc.refine_endpoint!(T, z, st) == (:success, 0.0)
+        @test z == ones(ComplexF64, n)
+        @test st.factorizations == 3
+        @test st.solves == (n == hc.CHORD_CORRECT_MIN_N ? 5 : 3)
+    end
+end

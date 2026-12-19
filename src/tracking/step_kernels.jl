@@ -97,7 +97,13 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
 @noinline _qd_newton_update!(T::Tracker, x, r, st::TrackState, reuse_at::Bool)::Bool =
     extended_newton_update!(T, qd_buffer(T), x, r, st; reuse_at)
 
-function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false)
+# Only the built-in parameter homotopy keeps its double-double residual in
+# an independent buffer. A repeated time alone does not imply a repeated x.
+@inline _reuse_dd_residual(H, reuse_at, valid) =
+    valid && reuse_at && _is_solver_homotopy(H) && _is_param_homotopy(H)
+
+function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
+        have_dd_residual::Bool = false)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_newton_update!)(T, x, r, st, reuse_at)::Bool
@@ -106,8 +112,12 @@ function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false
     if rung == F64_DD_RESIDUAL
         # the same Float64 point x, evaluated without residual rounding error
         B = dd_res_buffer(T)
-        B.x .= x
-        homotopy_eval!(B.u, H, S, B.x, r, B)
+        # A chord update or a stationary refinement can leave B.u at this point and time.
+        # The Float64 Jacobian evaluation above does not touch the DD buffer.
+        if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+            B.x .= x
+            homotopy_eval!(B.u, H, S, B.x, r, B)
+        end
         T.u .= ComplexF64.(B.u)
     end
     factorize!(T.LU, T.U)
@@ -131,13 +141,16 @@ end
 end
 
 # Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
-function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true)
+function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true,
+        have_dd_residual::Bool = false)
     rung = T.rung[]
     H, S = T.homotopy, T.seg
     if rung == F64_DD_RESIDUAL
         B = dd_res_buffer(T)
-        B.x .= x
-        _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+        if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+            B.x .= x
+            _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+        end
         T.u .= ComplexF64.(B.u)
     else
         _chord_residual!(T.u, H, S, x, r, nothing, reuse_at) || return false
@@ -780,8 +793,10 @@ function correct!(T::Tracker, r′, st::TrackState)
     nrm = Θ = NaN
     for k = 1:opts.max_newton
         used_chord = false
+        have_dd_residual = false
         if allow_chord && k > 1 && prev <= 1e-3
             if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
+                have_dd_residual = true
                 nrm_c = weighted_norm(T.Δx, T.w)
                 if isfinite(nrm_c) && (nrm_c <= opts.newton_tol || nrm_c < chord_lim * prev)
                     used_chord = true
@@ -790,7 +805,7 @@ function correct!(T::Tracker, r′, st::TrackState)
             end
         end
         if !used_chord
-            newton_update!(T, T.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
+            newton_update!(T, T.x̂, r′, st; reuse_at = k > 1, have_dd_residual) || return (false, nrm, Θ, k)
             nrm = weighted_norm(T.Δx, T.w)
             isfinite(nrm) || return (false, nrm, Θ, k)
         end
