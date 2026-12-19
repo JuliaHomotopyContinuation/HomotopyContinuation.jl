@@ -374,8 +374,41 @@ end
     CDisk(m, up(fma(γ, S, R) * (1 + γ)))
 end
 
+# Concurrent calls to BLAS for small products can dominate certification.
+# The cache supplies distinct square matrices. Update two columns together
+# to reuse A. Each component still uses at most 2n roundings per dot product,
+# as required by the disk error bound above.
+@inline _cert_fma(a::Float64, b::Float64, c::Float64) = fma(a, b, c)
+@inline function _cert_fma(a::ComplexF64, b::ComplexF64, c::ComplexF64)
+    r = fma(-imag(a), imag(b), fma(real(a), real(b), real(c)))
+    i = fma(imag(a), real(b), fma(real(a), imag(b), imag(c)))
+    ComplexF64(r, i)
+end
+
+function _cert_product!(C::Matrix{T}, A::Matrix{T}, B::Matrix{T}) where {T<:Union{Float64,ComplexF64}}
+    n = size(C, 1)
+    n > 12 && return LinearAlgebra.mul!(C, A, B)
+    fill!(C, zero(T))
+    @inbounds for j in 1:2:n-1, k in 1:n
+        b, d = B[k, j], B[k, j+1]
+        @simd for i in 1:n
+            a = A[i, k]
+            C[i, j] = _cert_fma(a, b, C[i, j])
+            C[i, j+1] = _cert_fma(a, d, C[i, j+1])
+        end
+    end
+    if isodd(n)
+        @inbounds for k in 1:n
+            @simd for i in 1:n
+                C[i, n] = _cert_fma(A[i, k], B[k, n], C[i, n])
+            end
+        end
+    end
+    C
+end
+
 # M = C J(X) - I from c.C (Float64) and c.J (Euclidean disks) as midpoint and radius matrices
-# (Rump): mid(M) = C mid(J) by BLAS, rad(M) ≤ |C| rad(J) + γ |C| |mid(J)|.
+# (Rump): mid(M) = C mid(J), rad(M) ≤ |C| rad(J) + γ |C| |mid(J)|.
 function ball_krawczyk_matrix!(c::CertifyCache)
     J, C = c.J, c.C
     n = size(J, 1)
@@ -386,8 +419,8 @@ function ball_krawczyk_matrix!(c::CertifyCache)
         Ja[k] = abs_up(J[k].m)
         Ca[k] = abs_up(C[k])
     end
-    LinearAlgebra.mul!(Mm, C, Jm)
-    LinearAlgebra.mul!(S, Ca, Ja)
+    _cert_product!(Mm, C, Jm)
+    _cert_product!(S, Ca, Ja)
     @inbounds for i = 1:n
         Mm[i, i] -= 1
     end
@@ -397,7 +430,7 @@ end
 function _ball_krawczyk_radius!(c::CertifyCache)
     Mr, Mm, S = c.Mr, c.Mm, c.S
     n = size(Mr, 1)
-    LinearAlgebra.mul!(Mr, c.Ca, c.Jr)
+    _cert_product!(Mr, c.Ca, c.Jr)
     γ = (3n + 6) * BALL_U
     @inbounds for k in eachindex(Mr)
         Mr[k] = up(fma(γ, S[k], Mr[k]) * (1 + γ))

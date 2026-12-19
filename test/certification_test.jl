@@ -412,3 +412,33 @@ end
         @test isequal(stored, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
     end
 end
+
+@testset "Small Krawczyk products enclose the disk image" begin
+    hc = HomotopyContinuation
+    rng = Random.Xoshiro(116)
+    for n in (1, 2, 5, 10, 11, 12, 13)
+        @var x[1:n]
+        c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+        randn!(rng, c.C)
+        for k in eachindex(c.J)
+            c.J[k] = CDisk(randn(rng, ComplexF64), 1e-10 * rand(rng))
+        end
+        for pass in 1:2
+            # Reuse the cache with different inputs, including zero radii.
+            if pass == 2
+                randn!(rng, c.C)
+                for k in eachindex(c.J)
+                    c.J[k] = CDisk(c.J[k].m, 0.0)
+                end
+            end
+            hc.ball_krawczyk_matrix!(c)
+            A = big.(c.C)
+            mid = A * [big(z.m) for z in c.J]
+            rad = abs.(A) * [big(z.r) for z in c.J]
+            for i in 1:n
+                mid[i, i] -= 1
+            end
+            @test all(abs.(big.(c.Mm) .- mid) .+ rad .<= c.Mr)
+        end
+    end
+end
