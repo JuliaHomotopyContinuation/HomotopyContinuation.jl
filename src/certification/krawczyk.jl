@@ -578,9 +578,24 @@ end
     end
 end
 
+# A change of ±rad(Re J[k,i]) in this one entry moves (C*J-I)[i,i]
+# by ±C[i,k]*rad(Re J[k,i]). The diagonal is invariant under the
+# weighting, so a lower bound of 1 suffices to rule out contraction.
+@inline function _arb_excludes_contraction(C, J, m, n)
+    n >= 4 || return false
+    for i = 1:min(2, n), k = 1:n
+        rad = Arblib.radref(Arblib.realref(J[k, i]))
+        Arblib.get_mag_lower!(m, C[i, k])
+        Arblib.mul_lower!(m, m, rad)
+        Arblib.cmp_2exp(m, 0) >= 0 && return true
+    end
+    false
+end
+
 # Unified Krawczyk test in Arb (both square `S === nothing` and row-sliced `S::Vector{Int}`).
 Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
-        mixed::Bool = false, refresh_on_failure::Bool = true, S::Union{Nothing,Vector{Int}} = nothing)
+        mixed::Bool = false, refresh_on_failure::Bool = true,
+        reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
     r₀, Δx, x̃, x₀, x₁, J, M, δx, C, m = W.r₀, W.Δx, W.x̃, W.x₀, W.x₁, W.J, W.M, W.δx, W.C, W.mag
     prec = W.prec
     n = size(x̃, 1)
@@ -589,7 +604,8 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
     tiny_rel = exp2(16 - prec)
     refreshed_C = false
     for i = 1:10
-        _arb_eval_rows!(r₀, W, x̃, p, S)
+        reuse_residual || _arb_eval_rows!(r₀, W, x̃, p, S)
+        reuse_residual = false
         Bool(Arblib.is_finite(r₀)) || break
         Arblib.mul!(Δx, C, r₀)
         acc_new = 0.0
@@ -611,6 +627,8 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
                 # that produced Δx unless the new inverse is available.
                 if Bool(Arblib.is_finite(J)) && Bool(Arblib.approx_inv!(M, J))
                     Arblib.set!(C, M)
+                    # Only the inverse changed. The midpoint and its residual remain valid.
+                    reuse_residual = true
                     refreshed_C = true
                     acc = Inf
                     continue
@@ -671,7 +689,7 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
                 real = certified && Bool(Arblib.contains(x₀, δx))
             end
         end
-    elseif cut_ok
+    elseif cut_ok && !_arb_excludes_contraction(C, J, m, n)
         Arblib.mul!(M, C, J)
         for i = 1:n
             Arblib.sub!(M[i, i], M[i, i], 1)
@@ -784,7 +802,9 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
         if !certified && use_mixed && Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
             # Mixed Float64-ball contraction failed at `prec`; retry full `prec`-bit Arb Krawczyk
             # at the same precision with the refreshed `W.C` before escalating `prec += 64`.
-            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false, refresh_on_failure = escalate, S)
+            # The mixed pass leaves the residual at its final midpoint in W.r₀.
+            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false,
+                refresh_on_failure = escalate, reuse_residual = true, S)
         end
         if certified
             if od !== nothing

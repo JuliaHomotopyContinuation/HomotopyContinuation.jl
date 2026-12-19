@@ -367,3 +367,25 @@ end
     @test iszero(W.x̃[1])
     @test W.C[1, 1] == Arblib.Acb(0.5)
 end
+
+@testset "Arb contraction screen and residual reuse" begin
+    hc = HomotopyContinuation
+    @var x[1:4]
+    c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+    W = hc.arb_work(c, 128)
+    Arblib.zero!(W.C)
+    Arblib.zero!(W.J)
+    W.C[1, 3] = 2im
+    W.J[3, 1] = -0.5im
+    @test !hc._arb_excludes_contraction(W.C, W.J, W.mag, 4)
+    # A single real radius forces a wide imaginary diagonal entry.
+    Arblib.add_error!(Arblib.realref(W.J[3, 1]), Arblib.Mag(1))
+    @test hc._arb_excludes_contraction(W.C, W.J, W.mag, 4)
+    # A new endpoint must never inherit the residual of an old call.
+    for a in (1.0, 1.5, 0.75)
+        fill!(c.C, 0)
+        ok, _, bits, _, _, box, _ = hc.arb_certify!(c, fill(ComplexF64(a), 4), nothing, true, 128)
+        @test ok && bits == 128
+        @test all(i -> Bool(Arblib.contains(box[i], Arblib.Acb(1))), 1:4)
+    end
+end
