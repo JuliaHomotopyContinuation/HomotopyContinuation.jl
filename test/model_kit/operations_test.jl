@@ -73,6 +73,27 @@ end
     end
 end
 
+@testset "Double-double products preserve both scalar limbs" begin
+    mk = ModelKit
+    C = HomotopyContinuation.ComplexDF64
+    samples = (C(complex(-0.0, 0.0)), C(complex(0.0, -0.0)),
+        C(1 + 2im) + C(3 - 4im) * 1e-18,
+        C(-2 + 5im) + C(1 + 2im) * 1e-19,
+        C(complex(0x1p400, -0x1p-400)), C(complex(-0x1p-400, 0x1p400)))
+    for x in samples, y in samples
+        a, b = reim(x)
+        c, d = reim(y)
+        xy = Complex(mk._dd_dot(a, c, -b, d), mk._dd_dot(a, d, b, c))
+        @test mk.op_mul(x, y) === xy
+        z = -xy
+        @test mk.op_muladd(x, y, z) === Complex(
+            mk._dd_dot(a, c, -b, d, real(z)), mk._dd_dot(a, d, b, c, imag(z)))
+        @test mk.op_mulmuladd(x, y, -y, x) === Complex(
+            mk._dd_dot4(a, c, -b, d, -c, a, d, b),
+            mk._dd_dot4(a, d, b, c, -c, b, -d, a))
+    end
+end
+
 @testset "fused complex double-double ops" begin
     # Error relative to the magnitude of the terms must stay at double-double level (~u²),
     # including when the result cancels.

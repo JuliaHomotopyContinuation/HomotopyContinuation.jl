@@ -17,11 +17,11 @@ const DF64 = Float64x2
 @inline _limbs(x::DF64) = x._limbs
 # Error-free transformations: s + e = a + b and p + e = a b exactly (barring overflow).
 # `two_prod` is also used by the double-double balls (`DDDisk`).
-@inline function two_prod(a::Float64, b::Float64)
+@inline function two_prod(a::T, b::T) where {T}
     p = a * b
     p, fma(a, b, -p)
 end
-@inline function two_sum(a::Float64, b::Float64)
+@inline function two_sum(a::T, b::T) where {T}
     s = a + b
     a′ = s - b
     b′ = s - a′
@@ -29,19 +29,19 @@ end
 end
 
 # Accumulator state (s, e): s is the running sum of high parts, e the accumulated errors.
-@inline function _dd_start(a::DF64, b::DF64)
+@inline function _dd_start(a::T, b::T) where {T}
     (ah, al), (bh, bl) = _limbs(a), _limbs(b)
     p, ep = two_prod(ah, bh)
     p, ep + fma(ah, bl, al * bh)
 end
 @inline _dd_start(z::DF64) = _limbs(z)
-@inline function _dd_add(s::Float64, e::Float64, a::DF64, b::DF64)
+@inline function _dd_add(s, e, a::T, b::T) where {T}
     (ah, al), (bh, bl) = _limbs(a), _limbs(b)
     p, ep = two_prod(ah, bh)
     s, es = two_sum(s, p)
     s, e + es + ep + fma(ah, bl, al * bh)
 end
-@inline function _dd_add(s::Float64, e::Float64, z::DF64)
+@inline function _dd_add(s, e, z)
     zh, zl = _limbs(z)
     s, ez = two_sum(s, zh)
     s, e + ez + zl
@@ -77,13 +77,36 @@ end
     _dd_sum(imag(a), imag(b), imag(c), imag(d)),
 )
 
+# Pair the real and imaginary dot products. Each lane keeps the scalar
+# order of products, error terms and renormalization.
+@static if !WASM_BUILD
+    const _DDPair = MultiFloats.MultiFloatVec{2,Float64,2}
+    @inline _limbs(x::_DDPair) = x._limbs
+
+    @inline function _dd_complex_finish((s, e))
+        z = _DDPair(two_sum(s, e))
+        @inbounds Complex(z[1], z[2])
+    end
+
+    @inline function _dd_complex_product(x, y)
+        a, b = reim(x)
+        c, d = reim(y)
+        p = _dd_start(_DDPair(a, a), _DDPair(c, d))
+        _dd_add(p..., _DDPair(-b, b), _DDPair(d, c))
+    end
+end
+
 @inline function op_mul(x::ComplexDF64, y::ComplexDF64)
+    @static !WASM_BUILD && return _dd_complex_finish(_dd_complex_product(x, y))
     a, b = reim(x)
     c, d = reim(y)
     Complex(_dd_dot(a, c, -b, d), _dd_dot(a, d, b, c))
 end
 
 @inline function op_muladd(x::ComplexDF64, y::ComplexDF64, z::ComplexDF64)
+    @static if !WASM_BUILD
+        return _dd_complex_finish(_dd_add(_dd_complex_product(x, y)..., _DDPair(reim(z))))
+    end
     a, b = reim(x)
     c, d = reim(y)
     Complex(_dd_dot(a, c, -b, d, real(z)), _dd_dot(a, d, b, c, imag(z)))
@@ -94,6 +117,10 @@ end
     c, d = reim(y)
     e, f = reim(z)
     g, h = reim(w)
+    @static if !WASM_BUILD
+        p = _dd_add(_dd_complex_product(x, y)..., _DDPair(e, e), _DDPair(g, h))
+        return _dd_complex_finish(_dd_add(p..., _DDPair(-f, f), _DDPair(h, g)))
+    end
     Complex(_dd_dot4(a, c, -b, d, e, g, -f, h), _dd_dot4(a, d, b, c, e, h, f, g))
 end
 
