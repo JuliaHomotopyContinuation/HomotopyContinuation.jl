@@ -263,8 +263,10 @@ function _set_unit_arc!(S, H, r::Float64)
     end
     S
 end
+
 function _set_arc!(S, H, r)
-    if r isa Float64 && 0.0 <= r <= 1.0 && S.seg === (1.0 + 0.0im, 0.0 + 0.0im) &&
+    # The general formula adds the segment origin and maps -0.0 to +0.0.
+    if r isa Float64 && !signbit(r) && r <= 1.0 && S.seg === (1.0 + 0.0im, 0.0 + 0.0im) &&
             abs(H.bend[]) <= floatmax(Float64) / 2
         return _set_unit_arc!(S, H, r)
     end

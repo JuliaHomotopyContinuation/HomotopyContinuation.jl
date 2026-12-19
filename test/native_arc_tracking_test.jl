@@ -191,7 +191,7 @@ end
     H = ParameterHomotopy(F, ComplexF64[0, 1, 3im], ComplexF64[0, 1+im, -2];
         path = :arc, bend = 0.25)
     S = HC.make_segment(H)
-    for bend in (-0.5, 0.25), r in (0.0, 1e-14, 0.25, 0.5, 0.75, 1.0)
+    for bend in (-0.5, 0.25), r in (-0.0, 0.0, 1e-14, 0.25, 0.5, 0.75, 1.0)
         H.bend[] = bend
         HC.set_remaining!(S, H, r)
         fp, lin, quad, d, z, d2 = HC._arc_base(S, r, ComplexF64)
