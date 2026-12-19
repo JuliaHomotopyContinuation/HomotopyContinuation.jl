@@ -461,6 +461,26 @@ end
         end
     end
 
+    @testset "Batch LU with shared and mixed pivot rows" begin
+        F = BatchSplitLU{8}(4)
+        rhs = [ComplexVec8(ntuple(w -> Float64(10w + i), 8),
+                           ntuple(w -> Float64(i - w), 8)) for i = 1:4]
+        for mixed in (true, false)
+            # All lanes keep row 1. Only odd lanes exchange rows 2 and 3.
+            rows = [mixed && isodd(w) ? (1, 3, 2, 4) : (1, 2, 3, 4) for w = 1:8]
+            A = [ModelKit._pack_cvec(ntuple(w -> ComplexF64(rows[w][i] == j), 8))
+                 for i = 1:4, j = 1:4]
+            batch_factorize!(F, A)
+            @test all(==(1), F.ipiv[:, 1])
+            @test F.ipiv[:, 2] == [r[2] for r in rows]
+            x = copy(rhs)
+            batch_ldiv!(x, F, x)
+            for w = 1:8, i = 1:4
+                @test ModelKit.lane(x[i], w) == ModelKit.lane(rhs[rows[w][i]], w)
+            end
+        end
+    end
+
     @testset "Batch LU pivot order and workspace reuse (n = $n)" for n in (9, 10, 11, 17, 36)
         F, G = BatchSplitLU{8}(n), BatchSplitLU{8}(n)
         for singular in (true, false)

@@ -258,9 +258,16 @@ function _ldiv_batch_split_vec!(X::Vector{ComplexVec{W}}, F::BatchSplitLU{W}) wh
     n, M, ipiv, invd = F.n, F.M, F.ipiv, F.invd
     raw_x = reinterpret(reshape, Float64, X)
     @inbounds begin
-        for i = 1:n, w = 1:W
-            p = ipiv[w, i]
-            if p != i
+        # Skip a row when no lane swaps it. Otherwise swap every lane to
+        # avoid a branch per lane. The last pivot always stays in place.
+        for i = 1:n-1
+            moved = false
+            for w = 1:W
+                moved |= ipiv[w, i] != i
+            end
+            moved || continue
+            for w = 1:W
+                p = ipiv[w, i]
                 wi = W + w
                 raw_x[w, i],  raw_x[w, p]  = raw_x[w, p],  raw_x[w, i]
                 raw_x[wi, i], raw_x[wi, p] = raw_x[wi, p], raw_x[wi, i]
