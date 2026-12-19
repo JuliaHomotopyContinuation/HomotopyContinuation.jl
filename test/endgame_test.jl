@@ -185,6 +185,50 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @test resumed.confirmation === replay.confirmation === :success
         @test resumed.steps == replay.steps - o.finish_budget
     end
+    @testset "Confirmation counts unsuccessful precision retries" begin
+        @var p
+        H = ParameterHomotopy(InterpretedSystem(System([p*x - 1], [x], [p])), [1.0], [0.0])
+        hc = HomotopyContinuation
+        # The pole has no finite endpoint. Bypass chart rescue to exercise
+        # the fallback that retains the original verdict after retries.
+        for allow_detour in (false, true)
+            E = Endgame(H, [[1.0]])
+            E.chart_sys = nothing
+            E.steps = 7
+            R = hc.EndgameResult(:failed, ComplexF64[10], 1, Inf, NaN, 0.1, 7)
+            r = hc.confirm(E, ComplexF64[10], 0.1, R; allow_detour)
+            @test r.kind === :failed && r.confirmation === :step_size_too_small
+            @test E.steps > 7
+            @test r.steps == E.steps
+        end
+    end
+    @testset "Quad-double confirmation budgets" begin
+        hc = HomotopyContinuation
+        for o in (EndgameOptions(), EndgameOptions(:isolated, :fast), EndgameOptions(:isolated))
+            @test (o.max_qd_retries, o.max_qd_detours) == (1, 1)
+        end
+        thorough = EndgameOptions(:isolated, :thorough)
+        @test (thorough.max_qd_retries, thorough.max_qd_detours) == (2, 6)
+        @test hc.with_options(thorough; max_qd_detours = 0).max_qd_detours == 0
+        @var p
+        H = ParameterHomotopy(InterpretedSystem(System([p*x - 1], [x], [p])), [1.0], [0.0])
+        function retry_steps(n, m; allow_detour = true)
+            o = EndgameOptions(max_qd_retries = n, max_qd_detours = m)
+            E = Endgame(H, [[1.0]]; endgame = o)
+            E.chart_sys = nothing
+            E.steps = 7
+            R = hc.EndgameResult(:failed, ComplexF64[10], 1, Inf, NaN, 0.1, 7)
+            prefix = hc.PathResult(:step_size_too_small, ComplexF64[1e8], 0.9, Inf, 5, 2, 0, 0)
+            r = hc.confirm(E, ComplexF64[10], 0.1, R; prefix, allow_detour)
+            @test r.kind === :failed && r.confirmation === :step_size_too_small
+            @test r.steps == E.steps
+            r.steps - 7
+        end
+        direct = retry_steps(1, 0)
+        @test retry_steps(0, 0) == 0 < direct
+        @test retry_steps(1, 6; allow_detour = false) == direct
+        @test direct < retry_steps(1, 1) < retry_steps(2, 1) < retry_steps(2, 6)
+    end
     @testset "infinity geometries and adversarial huge finite controls" begin
         @var p
         # (a) Mixed (P^1)^2 subset infinity: x = 1/p -> inf, y = 1e-8 + p -> 1e-8
