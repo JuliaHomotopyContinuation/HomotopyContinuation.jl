@@ -599,3 +599,12 @@ end
         @test st.solves == (n == hc.CHORD_CORRECT_MIN_N ? 5 : 3)
     end
 end
+
+@testset "Start scales with zeros and outliers" begin
+    hc = HomotopyContinuation
+    starts = [ComplexF64[i ≤ 60 ? 0 : i, 1, 0] for i in 1:100]
+    starts[end][1] = 1e30
+    @test hc.compute_scale!(zeros(3), starts) == [80.5, 1.0, 0.0]
+    @test_throws DimensionMismatch hc.compute_scale!(zeros(2), starts)
+    @test hc.compute_scale!(zeros(3), Vector{ComplexF64}[]) == zeros(3)
+end
