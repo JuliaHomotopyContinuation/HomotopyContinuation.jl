@@ -95,3 +95,23 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
         @test only(only(sink.records).attempts).x == [2]
     end
 end
+
+@testset "Monodromy edge scores use at most one full SIMD batch" begin
+    hc = HomotopyContinuation
+    w = hc.BATCH_W
+    e = hc.MonodromyEdge(1, 1, 2, 2w, 2w)
+    for fwd in (true, false)
+        arr = fwd ? e.fwd : e.bwd
+        pending = fwd ? e.pending_fwd : e.pending_bwd
+        original = copy(pending)
+        arr[1:w-1] .= -1
+        @test hc._edge_pending_count(e, fwd) == w + 1
+        @test hc._edge_pending_count(e, fwd, w) == w
+        arr[w:w+1] .= 1
+        @test hc._edge_pending_count(e, fwd, w) == w - 1
+        # A repair can release an entry previously skipped by the count.
+        arr[w] = 0
+        @test hc._edge_pending_count(e, fwd, w) == w
+        @test pending == original
+    end
+end
