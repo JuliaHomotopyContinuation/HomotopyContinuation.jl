@@ -95,7 +95,8 @@ function _seq_from_ir(F::Union{System,Homotopy}, ir::IntermediateRepresentation;
 end
 
 instruction_sequence(F::Union{System,Homotopy}; output_dim::Integer = length(F), compact::Bool = true) =
-    _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F), output_dim); compact)
+    _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F),
+        output_dim, optimize_products = true); compact)
 
 jacobian_instruction_sequence(F::Union{System,Homotopy}) =
     _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F)))
@@ -169,9 +170,10 @@ function instruction_sequence(
         is_assigned_raw[rs] = true
     end
 
+    is_poly_ops = all(instr -> _is_poly_op(instr.op), instructions)
     instructions, const_end, param_end, t_end = _partition_and_order_stages(
         instructions, constants_range, parameters_range, continuation_parameter_index,
-        variables_range, max_raw_slot, is_assigned_raw,
+        variables_range, max_raw_slot, is_assigned_raw, compact && is_poly_ops,
     )
 
     if !compact
@@ -215,7 +217,6 @@ function instruction_sequence(
         col_m1, row_m1 = divrem(j - 1, odim)
         U_rc_assignments[m] = (Int32(row_m1 + 1), Int32(col_m1 + 1), Int32(k))
     end
-    is_poly_ops = all(instr -> _is_poly_op(instr.op), instructions)
 
     InstructionSequence(
         instructions, constants, constants_range, parameters_range, variables_range,
@@ -245,8 +246,12 @@ function optimize_instruction_order(
     max_slot::Int = 0,
     reg_cap::Int = _GH_DEFAULT_REG_CAP,
 )
+    first(_schedule_stage(instructions, live_out_slots, max_slot, reg_cap))
+end
+
+function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     n = length(instructions)
-    n <= 1 && return instructions
+    n <= 1 && return instructions, n, n
 
     ms = max_slot
     if ms <= 0
@@ -417,6 +422,7 @@ function optimize_instruction_order(
     ordered = Vector{Instruction}(undef, n)
     live = 0
     cur_op = 0
+    runs = peak = 0
 
     @inbounds for step = 1:n
         chosen_b = 0
@@ -478,6 +484,9 @@ function optimize_instruction_order(
         end
 
         u = pop_from!(chosen_b, chosen_op)
+        runs += chosen_op != cur_op
+        # Compaction assigns the output slot before releasing the last inputs.
+        peak = max(peak, live + 1)
         cur_op = chosen_op
         ordered[step] = instructions[u]
         live += Int(creates_live[u]) - Int(freed_count[u])
@@ -504,7 +513,24 @@ function optimize_instruction_order(
         end
     end
 
-    ordered
+    ordered, runs, peak
+end
+
+# A tight live-value limit can split long runs of the same operation. Retry
+# only the variable stage, which runs at every evaluation. Accept at least
+# 25% fewer dispatches with at most one third more storage. The peak omits
+# pinned values from earlier stages, so the storage test is conservative.
+function _order_variable_stage(stage, live_out, max_slot, n, inputs, compact_poly)
+    baseline, runs, peak = _schedule_stage(stage, live_out, max_slot, _GH_DEFAULT_REG_CAP)
+    if compact_poly && peak > _GH_DEFAULT_REG_CAP && 5 * runs >= 2 * n
+        budget = (inputs + peak) ÷ 3
+        cap = min(384, peak + budget - 1) # one slot for the next output
+        candidate, groups, slots = _schedule_stage(stage, live_out, max_slot, cap)
+        if 4 * groups <= 3 * runs && slots <= peak + budget
+            return candidate
+        end
+    end
+    baseline
 end
 
 # Partition SSA instructions into 4 topological stages: const (1) / param (2) / t (3) / x (4).
@@ -512,6 +538,7 @@ function _partition_and_order_stages(
     instructions::Vector{Instruction}, constants_range::UnitRange{Int},
     parameters_range::UnitRange{Int}, continuation_parameter_index::Union{Nothing,Int},
     variables_range::UnitRange{Int}, max_slot::Int, is_assigned_raw::BitVector,
+    compact_poly::Bool,
 )
     slot_stage = ones(Int8, max(max_slot, 1))
     for s in parameters_range; slot_stage[s] = Int8(2); end
@@ -537,10 +564,9 @@ function _partition_and_order_stages(
         push!(stages[st], instr)
     end
 
-    s1, s2, s3a, s3b = map(
-        s -> length(s) > 1 ? optimize_instruction_order(s; live_out_slots, max_slot) : s,
-        stages,
-    )
+    s1, s2, s3a = map(s -> optimize_instruction_order(s; live_out_slots, max_slot), stages[1:3])
+    s3b = _order_variable_stage(stages[4], live_out_slots, max_slot, length(instructions),
+        last(variables_range), compact_poly)
     c_end = length(s1)
     p_end = c_end + length(s2)
     t_end = p_end + length(s3a)

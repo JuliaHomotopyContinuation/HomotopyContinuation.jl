@@ -95,3 +95,66 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
         @test only(only(sink.records).attempts).x == [2]
     end
 end
+
+@testset "Monodromy edge scores use at most one full SIMD batch" begin
+    hc = HomotopyContinuation
+    w = hc.BATCH_W
+    e = hc.MonodromyEdge(1, 1, 2, 2w, 2w)
+    for fwd in (true, false)
+        arr = fwd ? e.fwd : e.bwd
+        pending = fwd ? e.pending_fwd : e.pending_bwd
+        original = copy(pending)
+        arr[1:w-1] .= -1
+        @test hc._edge_pending_count(e, fwd) == w + 1
+        @test hc._edge_pending_count(e, fwd, w) == w
+        arr[w:w+1] .= 1
+        @test hc._edge_pending_count(e, fwd, w) == w - 1
+        # A repair can release an entry previously skipped by the count.
+        arr[w] = 0
+        @test hc._edge_pending_count(e, fwd, w) == w
+        @test pending == original
+    end
+end
+
+@testset "Reserve the reverse direction until edge matches are known" begin
+    hc = HomotopyContinuation
+    opts = MonodromyOptions(graph = :arc_grid, expected = 20, workers = 4)
+    for fwd in (true, false)
+        G = hc._build_initial_graph(1, ComplexF64[1], opts, Random.Xoshiro(42);
+            pool_mode = :kantorovich, cert_level = :mild, auto_escalate_arb = false,
+            F_cert = nothing, homogeneous_p = false, graph_kind = :arc_grid, protected_node = 1)
+        for node in G.nodes
+            append!(node.pool.points, [ComplexF64[i] for i in 1:4])
+            append!(node.pool.orbit_rep_point, 1:4)
+        end
+        e = G.edges[1]
+        hc._edge_sync_node_size!(e, fwd, 4)
+        @test hc._pop_edge_batch!(e, fwd, 2) == [1, 2]
+        hc._edge_sync_node_size!(e, !fwd, 4)
+        # Another worker can take a disjoint batch in the same direction.
+        job = hc._checkout_edge_job!(G, opts, 2)
+        @test job.eid == 1 && job.is_fwd == fwd && job.src_oids == [3, 4]
+        @test isnothing(hc._checkout_edge_job!(G, opts, 2))
+        # Work on other edges and strict repairs can still proceed.
+        other = G.edges[2]
+        hc._edge_sync_node_size!(other, !fwd, 1)
+        @test hc._checkout_edge_job!(G, opts, 2).eid == 2
+        push!(e.repair_queue, (!fwd, 3))
+        @test hc._checkout_repair_job!(G, 2).is_repair
+        for (src, dst) in ((1, 2), (2, 1))
+            hc._record_edge_match!(e, fwd, src, dst, false)
+        end
+        if fwd
+            e.inflight_fwd -= 2
+        else
+            e.inflight_bwd -= 2
+        end
+        @test isnothing(hc._checkout_edge_job!(G, opts, 2))
+        # Assume the other two paths failed. Only unmatched reverse starts remain.
+        (fwd ? e.fwd : e.bwd)[3:4] .= -2
+        e.inflight_fwd = e.inflight_bwd = 0
+        reverse_job = hc._checkout_edge_job!(G, opts, 4)
+        @test reverse_job.eid == 1 && reverse_job.is_fwd == !fwd
+        @test reverse_job.src_oids == [3, 4]
+    end
+end

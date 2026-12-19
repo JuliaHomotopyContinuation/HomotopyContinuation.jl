@@ -118,6 +118,13 @@ limits; raising a step limit via `TrackerOptions(profile; ...)` or
 With an endgame, these limits apply up to the boundary. Use
 `endgame = EndgameOptions(...)` to set the finish, sampling and
 confirmation limits independently of the main tracker.
+After a failed confirmation, the default and fast profiles permit one
+direct quad-double retry and one complex detour. The thorough profile
+permits two direct retries and six detours. Each detour uses two segments.
+The solver checks a candidate on the reverse path before it accepts the solution.
+Use `EndgameOptions(max_qd_retries = 2, max_qd_detours = 6)` to select the
+full retry search with the other default limits. Set either limit to zero
+to disable that part of the search.
 
 ## Custom Jacobian factorizations
 

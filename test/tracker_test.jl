@@ -543,3 +543,68 @@ end
         @test b === nothing
     end
 end
+
+@testset "Padé division preserves the Float64 quotient" begin
+    values = ComplexF64[0, 1, -im, 1 + im, -1 + 3im, 3 - im, 1e-310 + 1e-308im,
+        1e200 + im, 1e-200 - 1e-310im, -0.0 + 1.0im, Inf, NaN]
+    for a in values, b in values
+        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+    end
+    rng = MersenneTwister(53)
+    for _ in 1:128
+        a, b = randn(rng, ComplexF64), randn(rng, ComplexF64)
+        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+    end
+end
+
+@testset "Newton fallback after a chord solve" begin
+    hc = HomotopyContinuation
+    n = hc.CHORD_CORRECT_MIN_N
+    @var x[1:n] a
+    F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
+    opts = TrackerOptions(residual = :double_double)
+    for (path, bend) in ((:linear, 0.0), (:arc, 0.3), (:geometric, 0.0))
+        H = ParameterHomotopy(F, ComplexF64[2+im], ComplexF64[1-im]; path, bend)
+        T = Tracker(H; options = opts)
+        hc.set_segment!(T.seg, T.homotopy, 1.0, 0.1)
+        z = fill(1.0 + 0.125im, n)
+        y = fill(1.1 + 0.25im, n)
+        st = hc.TrackState(copy(z), 0.05)
+        for r in (0.32, 0.0)
+            @test hc.newton_update!(T, z, r, st)
+            @test hc.chord_newton_update!(T, y, r, st)
+            @test hc.newton_update!(T, y, r, st; reuse_at = true, have_dd_residual = true)
+            u, J, dx = copy(T.u), copy(T.U), copy(T.Δx)
+            @test hc.newton_update!(T, y, r, st)
+            @test isequal(T.u, u)
+            @test isequal(T.U, J)
+            @test isequal(T.Δx, dx)
+        end
+    end
+end
+@testset "Stationary endpoint refinements" begin
+    hc = HomotopyContinuation
+    for n in (hc.CHORD_CORRECT_MIN_N - 1, hc.CHORD_CORRECT_MIN_N)
+        @var x[1:n] a
+        F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
+        H = ParameterHomotopy(F, ComplexF64[2], ComplexF64[1])
+        T = Tracker(H; options = TrackerOptions(residual = :double_double, final_newton = 3))
+        hc.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
+        fill!(T.w, 1.0)
+        z = ones(ComplexF64, n)
+        st = hc.TrackState(copy(z), 0.05)
+        @test hc.refine_endpoint!(T, z, st) == (:success, 0.0)
+        @test z == ones(ComplexF64, n)
+        @test st.factorizations == 3
+        @test st.solves == (n == hc.CHORD_CORRECT_MIN_N ? 5 : 3)
+    end
+end
+
+@testset "Start scales with zeros and outliers" begin
+    hc = HomotopyContinuation
+    starts = [ComplexF64[i ≤ 60 ? 0 : i, 1, 0] for i in 1:100]
+    starts[end][1] = 1e30
+    @test hc.compute_scale!(zeros(3), starts) == [80.5, 1.0, 0.0]
+    @test_throws DimensionMismatch hc.compute_scale!(zeros(2), starts)
+    @test hc.compute_scale!(zeros(3), Vector{ComplexF64}[]) == zeros(3)
+end

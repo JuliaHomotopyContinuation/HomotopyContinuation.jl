@@ -525,7 +525,9 @@ end
 Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, used by
 `floor = :start_set`.
 """
-function compute_scale!(s::Vector{Float64}, @nospecialize(starts))
+# Specialize on the collection so indexing and taking the magnitude of
+# each start coordinate do not require dynamic dispatch or boxing.
+function compute_scale!(s::Vector{Float64}, starts)
     k = length(starts)
     k == 0 && return s
     v = Vector{Float64}(undef, k)

@@ -77,6 +77,39 @@ function BatchSlot(m::Int, n::Int, lu)
 end
 BatchSlot(n::Int, lu) = BatchSlot(n, n, lu)
 
+# When an arc drains, the Newton and Taylor queues can have very few
+# live lanes. Keep the same slots and queue order but evaluate a narrower
+# polynomial tape and solve the corresponding dense systems together.
+mutable struct _ArcBatch{N}
+    homotopy::ParameterHomotopy{ModelKit.InterpretedSystem}
+    m::Int
+    n::Int
+    F_int::ModelKit.InterpretedSystem
+    lu8::BatchSplitLU{N}
+    x8::Vector{ComplexVec{N}}
+    p8::Vector{ComplexVec{N}}
+    u8::Vector{ComplexVec{N}}
+    Δx8::Vector{ComplexVec{N}}
+    dy1::Vector{ComplexVec{N}}
+    dy2::Vector{ComplexVec{N}}
+    tx1::TaylorVector{1,ComplexVec{N}}
+    tx2::TaylorVector{2,ComplexVec{N}}
+    tx3::TaylorVector{3,ComplexVec{N}}
+    tp_arc::TaylorVector{4,ComplexVec{N}}
+    scale_c::Nothing
+    scale_d::Nothing
+    pH::Vector{ComplexF64}
+    qH::Vector{ComplexF64}
+    pq::Vector{ComplexF64}
+    slots::Vector{BatchSlot}
+    batch_ids::Vector{Int}
+    conv_lanes::Vector{Int}
+    r_buf::Vector{Float64}
+    fp_buf::Vector{Bool}
+    s_buf::Vector{Float64}
+    tapes::ModelKit.Tapes{Vector{ComplexVec{N}},ComplexVec{N}}
+end
+
 mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     homotopy::H
     m::Int
@@ -84,6 +117,7 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     np::Int
     F_int::E8
     lu8::BatchSolverLU
+    schur_input::Union{Nothing,SchurTapePlan}
     immediate_thresh::Int
     # Preallocated 8-wide SIMD evaluation buffers
     x8::Vector{ComplexVec8}
@@ -120,7 +154,60 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     fp_buf::Vector{Bool}
     s_buf::Vector{Float64}
     active::Int
+    pair::Union{Nothing,_ArcBatch{2}}
+    quad::Union{Nothing,_ArcBatch{4}}
 end
+
+const _BatchBuffers = Union{BatchWorkspace,_ArcBatch}
+@inline _width(::BatchWorkspace) = BATCH_W
+@inline _width(::_ArcBatch{N}) where {N} = N
+
+function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
+    T = ComplexVec{N}
+    n, np = W.n, W.np
+    _ArcBatch{N}(W.homotopy.param, n, n, W.F_int, BatchSplitLU{N}(n),
+        zeros(T, n), zeros(T, np), zeros(T, n), zeros(T, n), zeros(T, n), zeros(T, n),
+        TaylorVector{1}(T, n), TaylorVector{2}(T, n), TaylorVector{3}(T, n),
+        TaylorVector{4}(T, np), nothing, nothing, W.pH, W.qH, W.pq,
+        W.slots, W.batch_ids, W.conv_lanes, W.r_buf, W.fp_buf, W.s_buf,
+        ModelKit.tapes(W.F_int.cache, Vector{T}))
+end
+
+@inline function _batch_buffers(W::BatchWorkspace, m, opts)
+    if !WASM_BUILD && 1 <= m <= 4 && W.lu8.tag == BLU_SPLIT && opts.polish_cond == Inf &&
+            _is_solver_homotopy(W.homotopy) && _is_curved_param(W.homotopy) &&
+            W.scale_c === nothing && W.F_int isa ModelKit.InterpretedSystem &&
+            W.F_int.cache.f64.jac.sequence.is_poly_ops && W.F_int.cache.f64.eval.sequence.is_poly_ops
+        if m <= 2
+            A = W.pair
+            return A === nothing ? (W.pair = _ArcBatch(W, Val(2))) : A
+        end
+        A = W.quad
+        return A === nothing ? (W.quad = _ArcBatch(W, Val(4))) : A
+    end
+    W
+end
+
+function _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions)
+    ModelKit.execute!(A.u8, A.lu8.M, A.tapes.jac, A.x8, A.p8)
+    _factor_batch_split!(A.lu8)
+    nothing
+end
+
+function batch_taylor!(A::_ArcBatch, H::ParameterHomotopy, order::Val, tx;
+        incremental::Bool = false)
+    ModelKit._arc_predict!(A.u8, A.tapes, order, tx, A.tp_arc)
+    nothing
+end
+
+@inline function pack_batch_homotopy!(A::_ArcBatch, H::ParameterHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
+    _pack_arc_params!(A, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
+    nothing
+end
+
+@inline extract_lane!(slot::SlotSolverLU, lu::BatchSplitLU, w::Int) =
+    extract_lane!(slot.split::SplitLU, lu, w)
 
 init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
 function init_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy)
@@ -160,8 +247,12 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     sc = batch_scaling(H)
     scale_c = sc === nothing ? nothing : Vector{Float64}(sc[1])
     scale_d = sc === nothing ? nothing : Vector{Float64}(sc[2])
+    schur_input = if !WASM_BUILD && layout !== nothing && sc === nothing &&
+            _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
+        SchurTapePlan(layout, F_int.cache.f64.jac.sequence)
+    end
     W = BatchWorkspace(
-        H, m, n, np, F_int, lu8, immediate_thresh,
+        H, m, n, np, F_int, lu8, schur_input, immediate_thresh,
         fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, n),
         TaylorVector{1}(ComplexVec8, n),
@@ -182,7 +273,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         zeros(Float64, BATCH_W),
         fill(false, BATCH_W),
         zeros(Float64, BATCH_W),
-        0,
+        0, nothing, nothing,
     )
     init_batch_homotopy!(W, H)
     W
@@ -271,48 +362,36 @@ end
     _set_chord_slopes!(W, ca, cb, is_chord)
 
 # Curved edges carry per-coordinate quadratic arc weights `_arc_weight(j)`.
-# Pack 8-wide parameter values into `W.p8`, and when `for_taylor` is set fill all 4 rows
-# of `W.tp_arc` directly so multi-parameter arcs get exact order-3 Taylor jets without
-# assuming a shared scalar reparameterization.
-function _pack_arc_params!(W, ca, cb, α, for_taylor::Bool = false)
-    raw = reinterpret(reshape, Float64, W.p8)
-    raw_tp = reinterpret(reshape, Float64, W.tp_arc.data)
+# Compute the arc scalars once per path. The width is known at compile time.
+function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::Bool = false)
     d = ca - cb
     d2 = d * d
-    @inbounds for w in 1:BATCH_W
-        rw = W.r_buf[w]
-        c = rw == 1.0 ? ca : muladd(rw, d, cb)
-        W.fp_buf[w] = c > 0.5
-        W.s_buf[w] = W.fp_buf[w] ? c - 1 : c
-    end
+    r = W.r_buf
+    lanes = Val(_width(W))
+    c = ntuple(w -> @inbounds(r[w] == 1.0 ? ca : muladd(r[w], d, cb)), lanes)
+    fp = ntuple(w -> c[w] > 0.5, lanes)
+    s = ntuple(w -> ifelse(fp[w], c[w] - 1, c[w]), lanes)
+    v = ntuple(w -> 1 - c[w], lanes)
+    z = ntuple(w -> 2c[w] - 1, lanes)
+    tp = W.tp_arc.data
     @inbounds for j in eachindex(W.pq)
-        αj = α * _arc_weight(j)
+        αj = α * weights[j]
         pr, pi = reim(W.pH[j])
         qr, qi = reim(W.qH[j])
         dr, di = reim(W.pq[j])
-        qval = αj * d2
-        qre = -qval * di
-        qim =  qval * dr
-        @simd ivdep for w in 1:BATCH_W
-            rw = W.r_buf[w]
-            c = rw == 1.0 ? ca : muladd(rw, d, cb)
-            y = αj * c * (1 - c)
-            vr = ifelse(W.fp_buf[w], pr, qr) + (W.s_buf[w] * dr + y * di)
-            vi = ifelse(W.fp_buf[w], pi, qi) + (W.s_buf[w] * di - y * dr)
-            raw[w, j] = vr
-            raw[BATCH_W + w, j] = vi
-            if for_taylor
-                slr = -d
-                sli = -d * αj * (2 * c - 1)
-                raw_tp[w, 1, j]           = vr
-                raw_tp[BATCH_W + w, 1, j] = vi
-                raw_tp[w, 2, j]           = slr * dr - sli * di
-                raw_tp[BATCH_W + w, 2, j] = slr * di + sli * dr
-                raw_tp[w, 3, j]           = qre
-                raw_tp[BATCH_W + w, 3, j] = qim
-                raw_tp[w, 4, j]           = 0.0
-                raw_tp[BATCH_W + w, 4, j] = 0.0
-            end
+        y = ntuple(w -> αj * c[w] * v[w], lanes)
+        vr = ntuple(w -> ifelse(fp[w], pr, qr) + (s[w] * dr + y[w] * di), lanes)
+        vi = ntuple(w -> ifelse(fp[w], pi, qi) + (s[w] * di - y[w] * dr), lanes)
+        W.p8[j] = ComplexVec(vr, vi)
+        if for_taylor
+            sli = ntuple(w -> -d * αj * z[w], lanes)
+            sr = ntuple(w -> -d * dr - sli[w] * di, lanes)
+            si = ntuple(w -> -d * di + sli[w] * dr, lanes)
+            qval = αj * d2
+            tp[1, j] = W.p8[j]
+            tp[2, j] = ComplexVec(sr, si)
+            tp[3, j] = ComplexVec{_width(W)}(ComplexF64(-qval * di, qval * dr))
+            tp[4, j] = zero(eltype(tp))
         end
     end
     W.p8
@@ -321,7 +400,7 @@ end
 @inline function pack_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
     if _curved(H)
-        _pack_arc_params!(W, ca, cb, H.bend[], for_taylor)
+        _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
         return nothing
     end
     _pack_batch_params!(W, ca, cb, is_chord)
@@ -348,11 +427,54 @@ end
     nothing
 end
 
+# The unscaled parameter system owns the tape and its Jacobian output map.
+# Polishing, overdetermined solves and wrappers still need the full matrix.
+@noinline function _evaluate_factor!(W::BatchWorkspace, opts::TrackerOptions)
+    lu8 = W.lu8
+    if !WASM_BUILD && opts.polish_cond == Inf && _is_solver_homotopy(W.homotopy) &&
+            _is_param_homotopy(W.homotopy) && W.F_int isa ModelKit.InterpretedSystem &&
+            W.scale_c === nothing
+        jac = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8}).jac
+        plan = W.schur_input
+        if plan !== nothing
+            F = lu8.schur::BatchSchurLU{BATCH_W}
+            ModelKit.execute!(W.u8, jac, W.x8, W.p8)
+            _factor_schur_tape!(F, SchurTape(jac.tape, plan)) && return nothing
+            # Reconstruct the original matrix for the existing per-lane fallback.
+            # The tape is intact even if a local pivot or the Schur core failed.
+            fill!(W.U8, zero(ComplexVec8))
+            ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
+            batch_factorize!(F, W.U8)
+            return nothing
+        elseif lu8.tag == BLU_SPLIT
+            # Write directly into the LU workspace. The interpreter clears
+            # old multipliers first if the Jacobian has structural zeros.
+            F = lu8.split::BatchSplitLU{BATCH_W}
+            ModelKit.execute!(W.u8, F.M, jac, W.x8, W.p8)
+            _factor_batch_split!(F)
+            return nothing
+        end
+    end
+    batch_eval_and_jac!(W, W.homotopy)
+    _scale_u_and_U!(W)
+    batch_factorize!(lu8, W.U8)
+    nothing
+end
+
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
 # parameter batch tracking does not eagerly compile generic `execute_taylor_tape!` for
 # `Matrix{ComplexVec8}` during precompilation (compiled lazily on first curved-arc track).
 @noinline function _batch_taylor_arc!(W::BatchWorkspace, K::Int, incremental::Bool)
-    if K == 1
+    if W.F_int isa ModelKit.InterpretedSystem && W.F_int.cache.f64.eval.sequence.is_poly_ops
+        t = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8})
+        if K == 1
+            ModelKit._arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
+        elseif K == 2
+            ModelKit._arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
+        else
+            ModelKit._arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
+        end
+    elseif K == 1
         ModelKit.taylor!(W.u8, Val(1), W.F_int, W.tx1, W.tp_arc; incremental)
     elseif K == 2
         ModelKit.taylor!(W.u8, Val(2), W.F_int, W.tx2, W.tp_arc; incremental)
@@ -366,23 +488,26 @@ end
         incremental::Bool = false) where {K}
     if _curved(H)
         Base.inferencebarrier(_batch_taylor_arc!)(W, K, incremental)
+    elseif W.F_int isa ModelKit.InterpretedSystem
+        tape = ModelKit._predictor_tape(W.F_int.cache)
+        ModelKit.execute_taylor!(W.u8, Val(K), tape, tx, nothing, W.tp_lin; incremental)
     else
         ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, W.tp_lin; incremental)
     end
     nothing
 end
 
-function _pack_batch_x!(W::BatchWorkspace, m::Int, use_xhat::Bool)
+function _pack_batch_x!(W::_BatchBuffers, m::Int, use_xhat::Bool)
     raw_x = reinterpret(reshape, Float64, W.x8)
     slots = W.slots
     batch_ids = W.batch_ids
     n = W.n
     d = W.scale_d
     if d === nothing
-        @inbounds for w = 1:BATCH_W
+        @inbounds for w = 1:_width(W)
             slot = slots[batch_ids[w ≤ m ? w : 1]]
             src = use_xhat ? slot.x̂ : slot.st.x
-            wi = BATCH_W + w
+            wi = _width(W) + w
             for i = 1:n
                 zi = src[i]
                 raw_x[w, i]  = real(zi)
@@ -390,10 +515,10 @@ function _pack_batch_x!(W::BatchWorkspace, m::Int, use_xhat::Bool)
             end
         end
     else
-        @inbounds for w = 1:BATCH_W
+        @inbounds for w = 1:_width(W)
             slot = slots[batch_ids[w ≤ m ? w : 1]]
             src = use_xhat ? slot.x̂ : slot.st.x
-            wi = BATCH_W + w
+            wi = _width(W) + w
             for i = 1:n
                 di = d[i]
                 zi = src[i]
@@ -423,7 +548,7 @@ end
     nothing
 end
 
-@inline function _scale_u!(W::BatchWorkspace)
+@inline function _scale_u!(W::_BatchBuffers)
     c = W.scale_c
     c === nothing && return nothing
     u8 = W.u8
@@ -466,4 +591,3 @@ end
 # paused paths from `batch_track_chunk!` without creating a dependency on `solve` or `endgame`.
 abstract type AbstractBatchSink end
 function _emit_done! end
-

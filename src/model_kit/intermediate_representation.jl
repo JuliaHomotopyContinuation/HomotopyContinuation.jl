@@ -291,9 +291,25 @@ function _count_dag_uses(exprs::Vector{Expression}, def_map::Dict{Int32,Expressi
     uses
 end
 
+# Candidate order for flat monomials. Leave powers, reciprocals and composite
+# operands alone. The most frequently used factors form the prefix. A single-use
+# product in a sum can still fuse its last multiplication into the addition.
+struct _ProductOrder
+    counts::Dict{Int32,Int}
+    reorder::Bool
+end
+
+function _can_reorder_product(nd::Node, counts)
+    nd.kind === NK_MUL || return false
+    facs = nd.mul_factors
+    length(facs) >= 3 || return false
+    all(f -> last(f) == 1 && _node(first(f)).kind === NK_VAR, facs) &&
+        !issorted(facs; by = f -> -counts[first(f)])
+end
+
 function _lower_mul_factors!(
     ir::IntermediateRepresentation, nd::Node, memo::Dict{Int32,IRStatementArg},
-    def_map::Dict{Int32,Expression}, uses::Dict{Int32,Int},
+    def_map::Dict{Int32,Expression}, uses::_ProductOrder,
 )
     nums, denoms = IRStatementArg[], IRStatementArg[]
     sign, c = 1, nd.num
@@ -301,7 +317,11 @@ function _lower_mul_factors!(
         sign = -1; c = lit_neg(c)
     end
     lit_isone(c) || push!(nums, c)
-    for (bid, bexp) in nd.mul_factors
+    facs = nd.mul_factors
+    if uses.reorder && _can_reorder_product(nd, uses.counts)
+        facs = sort!(collect(facs); by = f -> -uses.counts[first(f)])
+    end
+    for (bid, bexp) in facs
         bref = _lower_dag_node!(ir, bid, memo, def_map, uses)
         bexp > 0 ? push!(nums, pow!(ir, bref, bexp)) : push!(denoms, pow!(ir, bref, -bexp))
     end
@@ -310,7 +330,7 @@ end
 
 function _lower_dag_node!(
     ir::IntermediateRepresentation, id::Int32, memo::Dict{Int32,IRStatementArg},
-    def_map::Dict{Int32,Expression}, uses::Dict{Int32,Int},
+    def_map::Dict{Int32,Expression}, uses::_ProductOrder,
 )::IRStatementArg
     haskey(memo, id) && return memo[id]
     if haskey(def_map, id)
@@ -344,7 +364,7 @@ function _lower_dag_node!(
             tlist = is_neg ? neg : pos
             if lit_isone(mag_c)
                 tnd = _node(tid)
-                if tnd.kind === NK_MUL && !haskey(memo, tid) && get(uses, tid, 0) <= 1 &&
+                if tnd.kind === NK_MUL && !haskey(memo, tid) && get(uses.counts, tid, 0) <= 1 &&
                         all(e > 0 for (_, e) in tnd.mul_factors)
                     sign_m, nums_m, _ = _lower_mul_factors!(ir, tnd, memo, def_map, uses)
                     dest = sign_m == -1 ? (is_neg ? pos : neg) : tlist
@@ -412,16 +432,27 @@ function intermediate_representation(
     defs::AbstractVector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
     subexpressions::Dict{Expression,Expression} = Dict{Expression,Expression}(),
     perform_cse::Bool = true,
+    optimize_products::Bool = false,
 )
     exs = exprs isa Vector{Expression} ? exprs : Expression[Expression(e) for e in exprs]
-    ir = IntermediateRepresentation(output_dim)
     def_map = Dict{Int32,Expression}()
     for (lhs, rhs) in defs; def_map[lhs.expr_id] = rhs; end
     for (k, v) in subexpressions; def_map[k.id] = v; end
-    uses = _count_dag_uses(exs, def_map)
+    counts = _count_dag_uses(exs, def_map)
+    ir = _lower_ir(exs, defs, def_map, output_dim, _ProductOrder(counts, false))
+    if optimize_products && length(ir) >= 16 &&
+            any(id -> _can_reorder_product(_node(id), counts), keys(counts))
+        ordered = _lower_ir(exs, defs, def_map, output_dim, _ProductOrder(counts, true))
+        length(ordered) < length(ir) && return ordered
+    end
+    ir
+end
+
+function _lower_ir(exs, defs, def_map, output_dim, uses)
+    ir = IntermediateRepresentation(output_dim)
     memo = Dict{Int32,IRStatementArg}()
     for (lhs, rhs) in defs
-        get(uses, lhs.expr_id, 0) > 0 || continue
+        get(uses.counts, lhs.expr_id, 0) > 0 || continue
         memo[lhs.expr_id] = _lower_dag_node!(ir, rhs.id, memo, def_map, uses)
     end
     for (k, ex) in enumerate(exs)

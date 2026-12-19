@@ -54,12 +54,43 @@ Weights of the norm of the set: per coordinate the median of |xᵢ| over `xs`, f
 zero). Strictly invariant under independent diagonal coordinate scaling.
 """
 function endpoint_weights(xs::AbstractVector{<:AbstractVector})
+    _coordinate_scales(xs) do m, hi
+        hi > 0 ? max(m, 1e-8 * hi) : 1.0
+    end
+end
+
+function _coordinate_scales(scale, xs::AbstractVector{<:AbstractVector})
     n = length(first(xs))
     map(1:n) do i
         v = sort!([abs(x[i]) for x in xs])
         k = length(v)
         m = isodd(k) ? v[(k + 1) ÷ 2] : (v[k ÷ 2] + v[k ÷ 2 + 1]) / 2
-        v[end] > 0 ? max(m, 1e-8 * v[end]) : 1.0
+        scale(m, v[end])
+    end
+end
+
+# Use one buffer for all coordinates. Only the middle entries and the
+# maximum affect the result, so the remaining entries can stay unordered.
+@static if !WASM_BUILD
+    function _coordinate_scales(scale, xs::Vector{Vector{ComplexF64}})
+        n, k = length(first(xs)), length(xs)
+        v = Vector{Float64}(undef, k)
+        w = Vector{Float64}(undef, n)
+        mid = (k + 1) ÷ 2
+        for i in eachindex(w)
+            for j in eachindex(xs)
+                v[j] = abs(xs[j][i])
+            end
+            hi = maximum(v)
+            m = if isodd(k)
+                partialsort!(v, mid)
+            else
+                partialsort!(v, mid:(mid + 1))
+                (v[mid] + v[mid + 1]) / 2
+            end
+            w[i] = scale(m, hi)
+        end
+        w
     end
 end
 
@@ -76,6 +107,7 @@ struct DuplicateCache{S}
     xd::Vector{ComplexDF64}
     pd::Vector{ComplexDF64}
     ud::Vector{ComplexDF64}
+    phases::Matrix{ComplexF64}
 end
 function DuplicateCache(F; lu = nothing)
     m, n = size(F)
@@ -85,7 +117,7 @@ function DuplicateCache(F; lu = nothing)
         isnothing(lu) ? solver_lu(F, m, n) : SolverLU(lu),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexF64, m), zeros(ComplexF64, m),
-        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m))
+        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m), _probe_phases(n))
 end
 
 # Newton update Δ = J⁻¹ F(x) with the current LU and a double-double residual
@@ -99,33 +131,54 @@ wnorm(v, w) = maximum(i -> abs(v[i]) / w[i], eachindex(v); init = 0.0)
 # fixed pseudo-random unit phases for the probe directions (deterministic)
 probe_phase(i, k) = cis(2π * mod(0.7548776662466927 * i + 0.5698402909980532 * k, 1))
 
+# Cache the two default directions. Extra probes use the same formula on demand.
+_probe_phases(n) = [probe_phase(i, k) for i = 1:n, k = 1:2]
+@inline probe_phase(phases::Matrix{ComplexF64}, i, k) =
+    k <= size(phases, 2) ? phases[i, k] : probe_phase(i, k)
+
 """
     newton_estimate!(cache, x, p, w; refine = 3, probes = 2, ρ = 1e-4, safety = 4) -> NewtonEstimate
 
 Refine the endpoint `x` of `F(x; p) = 0` in place (at most `refine` Newton steps with a
 double-double residual, until the update is below 1e-10 in the norm with weights `w`) and
 estimate β and ω there. Cost: one Jacobian and LU per Newton step, then one double-double
-residual, `2 probes` evaluations of `F` and `1 + probes` solves.
+residual, `2 probes` evaluations of `F` and `1 + probes` solves. If the last small
+update leaves a Float64 point unchanged, interpreted systems can reuse the last solve.
 """
 function newton_estimate!(c::DuplicateCache, x::AbstractVector, p, w;
     refine::Int = 3, probes::Int = 2, ρ::Float64 = 1e-4, safety::Float64 = 4.0)
     F = c.F
     isnothing(p) || (c.pd .= p)
     prev = Inf
+    nrm_final = nothing
     for k = 1:max(refine, 1)
         jacobian_lu!(c, x, p) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
         k > refine && break # refine = 0: estimate at x as given
         dd_update!(c, x, p)
         nrm = wnorm(c.Δ, w)
         (isfinite(nrm) && nrm < prev) || break
+        if F isa InterpretedSystem && x isa Vector{ComplexF64} && nrm ≤ 1e-10
+            # At a stationary point the last solve already computed β.
+            # Require equal coordinates, including the sign of a zero.
+            unchanged = true
+            @inbounds for i in eachindex(x, c.Δ)
+                xi = x[i]
+                x[i] = xi - c.Δ[i]
+                unchanged &= isequal(xi, x[i])
+            end
+            unchanged && (nrm_final = nrm)
+            break
+        end
         x .-= c.Δ
         nrm ≤ 1e-10 && break
         prev = nrm
     end
     # β at the refined x (LU of the last Jacobian), plus the rounding floor of x itself
     # (two Float64 endpoints of the same zero differ by that)
-    dd_update!(c, x, p)
-    nrm_final = wnorm(c.Δ, w)
+    if isnothing(nrm_final)
+        dd_update!(c, x, p)
+        nrm_final = wnorm(c.Δ, w)
+    end
     if size(c.U, 1) > size(c.U, 2) &&
             !_overdet_consistent_step(c.U, c.u, c.LU, w, nrm_final, 1e-8; endpoint = true)
         return NewtonEstimate(Inf, Inf, Inf, 0.0)
@@ -135,7 +188,7 @@ function newton_estimate!(c::DuplicateCache, x::AbstractVector, p, w;
     ω = 0.0
     for k = 1:probes
         @inbounds for i in eachindex(x)
-            δ = ρ * w[i] * probe_phase(i, k)
+            δ = ρ * w[i] * probe_phase(c.phases, i, k)
             c.y[i] = x[i] + δ
             c.v[i] = x[i] - δ
         end

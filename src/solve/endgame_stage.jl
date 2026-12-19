@@ -110,7 +110,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
         end
         return SingularCluster[], Vector{Int}[], Int[], Int[]
     end
-    chart_templates = chart_templates_pool === nothing ? ChartTemplateDict() : chart_templates_pool
+    chart_templates = chart_templates_pool === nothing ? _solve_chart_templates(Hs[1]) : chart_templates_pool
     Es = if Es_pool !== nothing && length(Es_pool) ≥ length(Hs)
         nw_e = length(Hs)
         sc_e = scale === nothing ? compute_scale!(zeros(Float64, size(Hs[1])[2]), starts) : scale

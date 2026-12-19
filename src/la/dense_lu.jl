@@ -47,8 +47,8 @@ function _tagged_branch_body(obj::Symbol, call::Expr, branches)
     ex
 end
 
-const UNROLLED_LU_MAX = 4
-const UNROLLED_SOLVE_MAX = 6
+const UNROLLED_LU_MAX = 5
+const UNROLLED_SOLVE_MAX = WASM_BUILD ? 8 : 14
 const LAPACK_LU_MIN = 160
 const LAPACK_INV_MIN = 64
 
@@ -181,7 +181,8 @@ function _factorize_split_in_place!(F::SplitLU)
         n == 1 && return _factorize_unrolled_inplace!(F, Val(1))
         n == 2 && return _factorize_unrolled_inplace!(F, Val(2))
         n == 3 && return _factorize_unrolled_inplace!(F, Val(3))
-        return _factorize_unrolled_inplace!(F, Val(4))
+        n == 4 && return _factorize_unrolled_inplace!(F, Val(4))
+        return _factorize_unrolled_inplace!(F, Val(5))
     end
     n ≥ RANK2_LU_MIN ? _factorize_rank2_inplace!(F) : _factorize_loop_inplace!(F)
 end
@@ -382,18 +383,11 @@ function LinearAlgebra.ldiv!(
 end
 
 # Solve A x = b in-place on `F.xre`, `F.xim` (RHS in, solution out).
-function _ldiv_split_in_place!(F::SplitLU)
+@eval function _ldiv_split_in_place!(F::SplitLU)
     n = size(F.re, 1)
     n == 0 && return F
     F.use_lapack && return _ldiv_lapack_in_place!(F, 'N')
-    if n ≤ UNROLLED_SOLVE_MAX
-        n == 1 && return _ldiv_unrolled_inplace!(F, Val(1))
-        n == 2 && return _ldiv_unrolled_inplace!(F, Val(2))
-        n == 3 && return _ldiv_unrolled_inplace!(F, Val(3))
-        n == 4 && return _ldiv_unrolled_inplace!(F, Val(4))
-        n == 5 && return _ldiv_unrolled_inplace!(F, Val(5))
-        return _ldiv_unrolled_inplace!(F, Val(6))
-    end
+    $([:(n == $i && return _ldiv_unrolled_inplace!(F, Val($i))) for i = 1:UNROLLED_SOLVE_MAX]...)
     _ldiv_loop_inplace!(F)
 end
 
@@ -472,7 +466,7 @@ function _ldiv_loop_inplace!(F::SplitLU)
     F
 end
 
-# Static unrolled in-place kernels for small n (branch-free pivot selection/swaps).
+# Static unrolled in-place kernels for small n.
 function _factorize_unrolled_expr(N::Int)
     r(i, j) = Symbol(:r_, i, :_, j)
     m(i, j) = Symbol(:m_, i, :_, j)
@@ -529,13 +523,18 @@ function _ldiv_unrolled_expr(N::Int)
         muladd(-R[$i, $j], $(xr(j)), muladd(I[$i, $j], $(xi(j)), $(xr(i)))),
         muladd(-R[$i, $j], $(xi(j)), muladd(-I[$i, $j], $(xr(j)), $(xi(i)))),
     ))
-    body = Expr[:($(xr(i)) = xre[$i]; $(xi(i)) = xim[$i]) for i = 1:N]
-    for k = 1:N, i = k+1:N
-        push!(body, quote
-            s = ipiv[$k] == $i
-            $(xr(k)), $(xr(i)) = ifelse(s, $(xr(i)), $(xr(k))), ifelse(s, $(xr(k)), $(xr(i)))
-            $(xi(k)), $(xi(i)) = ifelse(s, $(xi(i)), $(xi(k))), ifelse(s, $(xi(k)), $(xi(i)))
-        end)
+    # Apply the recorded swaps once before loading the right-hand side
+    # into registers. Comparing every pair would take O(N²) selections.
+    body = Expr[quote
+        for k = 1:$(N - 1)
+            p = ipiv[k]
+            1 <= p <= $N || _la_dimension_error("invalid pivot index")
+            xre[k], xre[p] = xre[p], xre[k]
+            xim[k], xim[p] = xim[p], xim[k]
+        end
+    end]
+    for i = 1:N
+        push!(body, :($(xr(i)) = xre[$i]; $(xi(i)) = xim[$i]))
     end
     for j = 1:N, i = j+1:N
         push!(body, axpy(i, j))

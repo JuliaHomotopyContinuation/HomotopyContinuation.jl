@@ -1,5 +1,153 @@
+const _FastPolynomialScalar = Union{ComplexF64,ComplexVec{2},ComplexVec4,ComplexVec8}
+
+# A private program for polynomial values and Jacobians. An input may be a single-use
+# instruction instead of a tape read. Preserve the order of every operand.
+struct _FusedInstruction
+    input::NTuple{8,Int32}
+    output::Int32
+end
+struct _FusedRun
+    op::UInt8
+    stop::Int32
+end
+struct _FusedProgram
+    instructions::Vector{_FusedInstruction}
+    runs::Vector{_FusedRun}
+    slots::Int
+end
+
+# The first entry is the outer operation. OP_STOP means a direct tape input.
+# Prefer combinations that eliminate two or more intermediate writes.
+const _FUSED_OPS = let
+    x = OP_STOP
+    ops = NTuple{5,OpType}[(op, x, x, x, x) for op in HOT_OPS]
+    push!(ops,
+        (OP_ADD, OP_MULMULADD, OP_MULMULADD, x, x),
+        (OP_SUB, OP_MULMULADD, OP_MULMULADD, x, x),
+        (OP_MULMULADD, x, OP_MUL, x, OP_MUL),
+        (OP_MULMULADD, x, x, x, OP_MUL),
+        (OP_MULMULADD, x, OP_MUL, x, x),
+        (OP_ADD3, OP_SQR, OP_SQR, OP_SQR, x),
+        (OP_MULADD, x, x, OP_MULMULADD, x),
+        (OP_MULADD, x, x, OP_MULADD, x),
+        (OP_MULADD, x, x, OP_MUL, x),
+        (OP_SUBMUL, x, x, OP_MULADD, x),
+    )
+    for op in (OP_MUL3, OP_MUL4, OP_MUL, OP_MULMULADD)
+        push!(ops, (OP_NEG, op, x, x, x))
+    end
+    for op in (OP_ADD, OP_ADD3)
+        push!(ops, (OP_SUB, op, x, x, x))
+    end
+    push!(ops, (OP_ADD, OP_MUL, x, x, x))
+    for op in (OP_ADD, OP_ADD3, OP_ADD4), child in (OP_MULADD, OP_MULMULADD)
+        push!(ops, (op, child, x, x, x))
+    end
+    push!(ops, (OP_MULADD, x, OP_ADD, x, x), (OP_MULMULADD, x, OP_ADD, x, x),
+        (OP_MULMULADD, x, x, x, OP_ADD))
+    ops
+end
+
+function _fused_code(i, src, uses)
+    ins = src[i]
+    for code = (length(HOT_OPS) + 1):length(_FUSED_OPS)
+        pattern = _FUSED_OPS[code]
+        pattern[1] === ins.op || continue
+        match = true
+        for k = 1:arity(ins.op)
+            sub = pattern[k + 1]
+            sub === OP_STOP && continue
+            j = ins.input[k]
+            if j <= 0 || uses[j] != 1 || src[j].op !== sub
+                match = false
+                break
+            end
+        end
+        match && return code
+    end
+    findfirst(==(ins.op), HOT_OPS)::Int
+end
+
+function _fused_program(seq::InstructionSequence)
+    seq.is_poly_ops || return nothing
+    v = seq.has_stages ? seq.x_instrs : seq.instructions
+    n = length(v) - 1
+    n >= 48 || return nothing
+    # Positive references identify instructions. Negative references point
+    # to pinned input slots, including the outputs of the parameter stage.
+    refs = -Int32.(1:seq.tape_space_needed)
+    src = Vector{Instruction}(undef, n)
+    uses = zeros(Int, n)
+    slots = zeros(Int32, n)
+    for i = 1:n
+        ins = v[i]
+        ins.op === OP_POW_INT && return nothing
+        inputs = ntuple(k -> k <= arity(ins.op) ? refs[ins.input[k]] : Int32(0), Val(4))
+        for a in inputs
+            a > 0 && (uses[a] += 1)
+        end
+        src[i] = Instruction(inputs, ins.op, ins.output)
+        refs[ins.output] = i
+    end
+    for (_, slot) in seq.assignments
+        j = refs[slot]
+        if j > 0
+            uses[j] += 1
+            slots[j] = slot
+        end
+    end
+    codes = zeros(UInt8, n)
+    skip = falses(n)
+    for i = n:-1:1
+        skip[i] && continue
+        code = _fused_code(i, src, uses)
+        codes[i] = code
+        pattern = _FUSED_OPS[code]
+        for k = 1:arity(src[i].op)
+            pattern[k + 1] === OP_STOP || (skip[src[i].input[k]] = true)
+        end
+    end
+    removed = count(skip)
+    removed >= 16 && 10 * removed >= n || return nothing
+
+    # An operand can be live longer after fusion. Allocate temporary slots
+    # independently and leave every original output in its assigned slot.
+    prog = _FusedInstruction[]
+    runs = _FusedRun[]
+    sizehint!(prog, n - removed)
+    free = Int32[s for s in eachindex(refs) if refs[s] > 0 && slots[refs[s]] == 0]
+    args = zeros(Int32, 8)
+    next = seq.tape_space_needed
+    for i = 1:n
+        skip[i] && continue
+        ins = src[i]
+        pattern = _FUSED_OPS[codes[i]]
+        m = 0
+        for k = 1:arity(ins.op)
+            a = ins.input[k]
+            child = pattern[k + 1]
+            for j = 1:(child === OP_STOP ? 1 : arity(child))
+                b = child === OP_STOP ? a : src[a].input[j]
+                args[m += 1] = b < 0 ? -b : slots[b]
+                b > 0 && (uses[b] -= 1) == 0 && push!(free, slots[b])
+            end
+        end
+        if slots[i] == 0
+            slots[i] = isempty(free) ? (next += 1) : pop!(free)
+        end
+        push!(prog, _FusedInstruction(ntuple(k -> args[k], Val(8)), slots[i]))
+        if !isempty(runs) && runs[end].op == codes[i]
+            runs[end] = _FusedRun(codes[i], length(prog))
+        else
+            push!(runs, _FusedRun(codes[i], length(prog)))
+        end
+    end
+    _FusedProgram(prog, runs, next)
+end
+
 mutable struct Interpreter{V<:AbstractVector}
     sequence::InstructionSequence
+    fused::Union{Nothing,_FusedProgram}
     tape::V
     variables::Vector{Symbol}
     parameters::Vector{Symbol}
@@ -124,13 +272,19 @@ function interpreter(
     variables::Vector{Symbol},
     parameters::Vector{Symbol} = Symbol[],
 ) where {V<:AbstractVector}
-    tape = create_tape(V, sequence.tape_space_needed)
+    fused = !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} ?
+        _fused_program(sequence) : nothing
+    _interpreter(V, sequence, variables, parameters, fused)
+end
+
+function _interpreter(::Type{V}, sequence, variables, parameters, fused) where {V<:AbstractVector}
+    tape = create_tape(V, fused === nothing ? sequence.tape_space_needed : fused.slots)
     _fill_tape_constants!(tape, sequence)
     need_pcache = (sequence.has_param_stage || sequence.has_t_stage) && !isempty(sequence.parameters_range)
     p_cache = _create_stage_cache(V, need_pcache ? length(sequence.parameters_range) : 0)
     t_cache = _create_stage_cache(V, sequence.has_t_stage ? 1 : 0)
     scratch = _create_acb_scratch(V, tape)
-    I = Interpreter(sequence, tape, variables, parameters, p_cache, false, t_cache, false, scratch)
+    I = Interpreter(sequence, fused, tape, variables, parameters, p_cache, false, t_cache, false, scratch)
     _exec_stage!(I, sequence.const_instrs, sequence.const_runs)
     I
 end
@@ -139,8 +293,16 @@ interpreter(::Type{T}, sequence::InstructionSequence; variables::Vector{Symbol},
             parameters::Vector{Symbol} = Symbol[]) where {T} =
     interpreter(Vector{T}, sequence; variables, parameters)
 
-interpreter(::Type{V}, i::Interpreter) where {V<:AbstractVector} =
+# Scalar and SIMD polynomial interpreters use identical instructions and
+# slot numbers. Share this read-only program across widths and workers.
+# Every interpreter still owns its tape, caches and precision scratch.
+function interpreter(::Type{V}, i::Interpreter) where {V<:AbstractVector}
+    if !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} &&
+            i.tape isa Vector{<:_FastPolynomialScalar}
+        return _interpreter(V, i.sequence, i.variables, i.parameters, i.fused)
+    end
     interpreter(V, i.sequence; variables = i.variables, parameters = i.parameters)
+end
 interpreter(::Type{T}, i::Interpreter) where {T} = interpreter(Vector{T}, i)
 
 jacobian_interpreter(::Type{T}, F::Union{System,Homotopy}) where {T} =
@@ -175,6 +337,46 @@ function nested_ifs(cond_body, elsebranch = nothing)
     end
     elsebranch !== nothing && push!(expr.args, elsebranch)
     orig_expr
+end
+
+# Generate one loop per operation pattern at package load.
+let
+    branches = Tuple{Expr,Expr}[]
+    for (i, pattern) in enumerate(_FUSED_OPS)
+        op = pattern[1]
+        op === OP_POW_INT && continue
+        args = Expr[]
+        j = 0
+        for k = 1:arity(op)
+            sub = pattern[k + 1]
+            if sub === OP_STOP
+                j += 1
+                push!(args, :(tape[Int(ins.input[$j])]))
+            else
+                operands = [:(tape[Int(ins.input[$(j + l)])]) for l = 1:arity(sub)]
+                push!(args, Expr(:call, op_call(sub), operands...))
+                j += arity(sub)
+            end
+        end
+        @assert j <= 8
+        push!(branches, (:(code == $(UInt8(i))), quote
+            for k = lo:hi
+                ins = instructions[k]
+                tape[Int(ins.output)] = $(Expr(:call, op_call(op), args...))
+            end
+        end))
+    end
+    @eval @noinline function _exec_fused!(tape, program::_FusedProgram)
+        instructions = program.instructions
+        lo = 1
+        @inbounds for run in program.runs
+            hi = Int(run.stop)
+            code = run.op
+            $(nested_ifs(branches))
+            lo = hi + 1
+        end
+        nothing
+    end
 end
 
 function ordered_ops()
@@ -284,22 +486,46 @@ end
 @inline _val_egal(a::T, b::T) where {T} = isbitstype(T) ? (a === b) : false
 @noinline _val_egal(a::Union{Acb,AcbRef}, b::Union{Acb,AcbRef}) = Bool(Arblib.equal(a, b))
 
-@inline function _sync_param_stage!(I::Interpreter, parameters::AbstractArray)
-    seq = I.sequence
-    params_range = seq.parameters_range
+# Native polynomial tapes can compare parameters bitwise. Stop at
+# the first change, then use a contiguous copy even for wide SIMD values.
+@inline function _load_parameters!(I::Interpreter{Vector{T}}, parameters::Vector{T},
+        inputs) where {T<:_FastPolynomialScalar}
+    changed = !I.p_valid
+    if !changed
+        @inbounds for i in 1:length(inputs)
+            if parameters[i] !== I.p_cache[i]
+                changed = true
+                break
+            end
+        end
+    end
+    _copy_tape_range!(I.tape, inputs, parameters)
+    changed && copyto!(I.p_cache, 1, parameters, 1, length(inputs))
+    changed
+end
+
+@inline function _load_parameters!(I::Interpreter, parameters::AbstractArray, inputs)
     tape = I.tape
     pc = I.p_cache
     changed = !I.p_valid
-    @inbounds for (i, k) in enumerate(params_range)
+    @inbounds for (i, k) in enumerate(inputs)
         tape[k] = parameters[i]
         if !changed && !_val_egal(pc[i], tape[k])
             changed = true
         end
     end
     if changed
-        @inbounds for (i, k) in enumerate(params_range)
+        @inbounds for (i, k) in enumerate(inputs)
             pc[i] = tape[k]
         end
+    end
+    changed
+end
+
+@inline function _sync_param_stage!(I::Interpreter, parameters::AbstractArray)
+    seq = I.sequence
+    changed = _load_parameters!(I, parameters, seq.parameters_range)
+    if changed
         seq.has_param_stage && _exec_stage!(I, seq.param_instrs, seq.param_runs)
         I.p_valid = true
         I.t_valid = false
@@ -405,7 +631,9 @@ for has_parameters in (true, false),
           :(checkbounds(U, 1:seq.output_dim, 1:length(seq.variables_range))) : :())
 
         _load_tape_inputs!(I, x, $(has_continuation_parameter ? :continuation_parameter : :nothing), parameters)
-        if !seq.has_stages
+        if !WASM_BUILD && I.tape isa Vector{<:_FastPolynomialScalar} && I.fused !== nothing
+            _exec_fused!(I.tape, I.fused)
+        elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)
         else
             _exec_stage!(I, seq.x_instrs, seq.x_runs)
@@ -642,6 +870,74 @@ function TaylorTape{T}(seq::InstructionSequence) where {T}
     TaylorTape{T}(seq, instructions, outputs, tape, k1s, k1m, k2, k3, Ref(false))
 end
 
+# On a curved path the predictor needs only row K+1 of each output.
+# Keep both rows for products and their dependencies. Since the tape
+# uses SSA, instructions with no lower-row consumers can run last.
+struct ArcPredictor{T}
+    sequence::InstructionSequence
+    outputs::Vector{Int}
+    tape::Matrix{T}
+    full::Vector{Instruction}
+    high::Vector{Instruction}
+end
+
+function ArcPredictor{T}(seq::InstructionSequence) where {T}
+    instructions, column, n = _to_ssa_instructions(seq)
+    outputs = zeros(Int, seq.output_dim)
+    for (i, k) in seq.u_assignments
+        outputs[i] = column[k]
+    end
+    tape = zeros(T, 4, n)
+    for (j, c) in zip(seq.constants_range, seq.constants)
+        tape[1, j] = _convert_tape_const(T, c)
+    end
+    needs_lower = _predictor_dependencies(instructions, n)
+    full, high = Instruction[], Instruction[]
+    for ins in instructions
+        ins.op === OP_STOP && break
+        push!(needs_lower[ins.output] ? full : high, ins)
+    end
+    push!(full, last(instructions))
+    push!(high, last(instructions))
+    ArcPredictor{T}(seq, outputs, tape, full, high)
+end
+
+function _predictor_dependencies(instructions, n)
+    needs_lower = falses(n)
+    for ins in Iterators.reverse(instructions)
+        op = ins.op
+        op === OP_STOP && continue
+        for k = 1:arity(op)
+            should_use_index_not_reference(op, k) && continue
+            additive = op in (OP_IDENTITY, OP_NEG, OP_ADD, OP_SUB, OP_ADD3, OP_ADD4) ||
+                (k == 3 && op in (OP_MULADD, OP_SUBMUL, OP_MULSUB))
+            if !additive || needs_lower[ins.output]
+                needs_lower[ins.input[k]] = true
+            end
+        end
+    end
+    needs_lower
+end
+
+# The linear batch predictor reads only coefficient K of each output.
+# A sum uses lower rows only if its result feeds a product. Trace the
+# required rows back through the SSA graph and keep all product factors.
+# This tape is private to the predictor. Other callers can request full series.
+function _predictor_tape(seq::InstructionSequence)
+    tape = TaylorTape{ComplexVec8}(seq)
+    seq.is_poly_ops || return tape
+    needs_lower = _predictor_dependencies(tape.instructions, size(tape.tape, 2))
+    for (K, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
+        n = length(_LIN_PASS_SPECS[K])
+        for i in eachindex(pass)
+            ins = pass[i]
+            (ins.code > n || needs_lower[ins.output]) && continue
+            pass[i] = LinTaylorInstr(ins.input, ins.op, ins.code + n, ins.output)
+        end
+    end
+    tape
+end
+
 taylor_coefficient(v::Number, k) = k == 0 ? v : zero(v)
 taylor_coefficient(v::ComplexVec, k) = k == 0 ? v : zero(v)
 taylor_coefficient(v::Tuple, k) = k < length(v) ? v[k + 1] : zero(v[1])
@@ -695,25 +991,25 @@ let
     end
 end
 
-# Polynomial-only fallback for the 4 polynomial ops not in `LIN_SPECIALIZED_OPS`
-# (`OP_CB`, `OP_MUL3`, `OP_MUL4`, `OP_POW_INT`). Calling them directly avoids compiling
-# `_taylor_op_invoke` and all rational/transcendental Taylor recurrences on polynomial systems.
-const _LIN_POLY_FALLBACK_OPS = (OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT)
-
-let
-    series(a) = :(_tape_series(tape, $a, V))
-    args = (:a₁, :a₂, :a₃, :a₄)
-    poly_branches = map(_LIN_POLY_FALLBACK_OPS) do sop
-        f = taylor_op_call(sop)
-        n = arity(sop)
-        r = sop === OP_POW_INT ? :($f(V, $(series(:a₁)), a₂)) :
-            :($f(V, $((series(args[j]) for j = 1:n)...)))
-        (:(op == $sop), quote r = $r; _store_taylor!(tape, o, r.val, L, V) end)
+# Keep the products in the linear Taylor kernel so intermediate series stay local.
+# Match the grouping of taylor_op_cb, taylor_op_mul3 and taylor_op_mul4 exactly.
+@noinline function _exec_lin_poly_fallback!(tape, op, a₁, a₂, a₃, a₄, o, V::Val{K}, L::Int) where {K}
+    x = _tape_series(tape, a₁, V)
+    r = if op === OP_CB
+        taylor_op_mul(V, taylor_op_sqr(V, x), x)
+    elseif op === OP_MUL3
+        xy = taylor_op_mul(V, x, _tape_series(tape, a₂, V))
+        taylor_op_mul(V, xy, _tape_series(tape, a₃, V))
+    elseif op === OP_MUL4
+        xy = taylor_op_mul(V, x, _tape_series(tape, a₂, V))
+        zw = taylor_op_mul(V, _tape_series(tape, a₃, V), _tape_series(tape, a₄, V))
+        taylor_op_mul(V, xy, zw)
+    elseif op === OP_POW_INT
+        taylor_op_pow_int(V, x, a₂)
+    else
+        return nothing
     end
-    @eval @noinline function _exec_lin_poly_fallback!(tape, op, a₁, a₂, a₃, a₄, o, V::Val{K}, L::Int) where {K}
-        @inbounds $(nested_ifs(poly_branches, :(nothing)))
-        nothing
-    end
+    _store_taylor!(tape, o, r.val, L, V)
 end
 
 # Compile-time AST generator for `execute_linear_k1!`, `execute_linear_k2!`, `execute_linear_k3!`.
@@ -769,8 +1065,8 @@ let
         end
     end
 
-    # Build the two-row update block for `(op, bounds)` at pass `K` (rows `K` and `K+1`).
-    function emit_case(K::Int, op::OpType, bounds::Tuple)
+    # Generate a two-row update or only the highest coefficient for the predictor.
+    function emit_case(K::Int, op::OpType, bounds::Tuple, high_only::Bool)
         reads = Dict{Tuple{Int,Int},Int}()
         function use(slot::Int, deg::Int)
             reads[(slot, deg)] = get(reads, (slot, deg), 0) + 1
@@ -827,15 +1123,20 @@ let
             end
         end
 
-        e_lo = row_rhs(K - 1)
+        e_lo = high_only ? nothing : row_rhs(K - 1)
         e_hi = row_rhs(K)
+
+        # TaylorTape always has TAYLOR_MAX_ORDER + 1 rows. Use its fixed stride
+        # for the larger passes so each operand needs no dynamic stride load.
+        tape_ref(row, col) = K == 1 ? :(tape[$row, $col]) :
+            :(tape[$row + $(TAYLOR_MAX_ORDER + 1) * ($col - 1)])
 
         # Inline single-use tape reads directly; hoist multi-use reads into local vars.
         inlines = Dict{Symbol,Any}()
         preludes = Expr[]
         for ((slot, deg), cnt) in sort!(collect(reads))
             sym = Symbol(:_t_, slot, :_, deg)
-            texpr = :(tape[$(deg + 1), $(arg_syms[slot])])
+            texpr = tape_ref(deg + 1, arg_syms[slot])
             if cnt == 1
                 inlines[sym] = texpr
             else
@@ -846,25 +1147,43 @@ let
             x isa Expr ? Expr(x.head, map(subst, x.args)...) : x
         quote
             $(preludes...)
-            tape[$K, o] = $(subst(e_lo))
-            tape[$(K + 1), o] = $(subst(e_hi))
+            $(high_only ? nothing : :($(tape_ref(K, :o)) = $(subst(e_lo))))
+            $(tape_ref(K + 1, :o)) = $(subst(e_hi))
+        end
+    end
+
+    # Dispatch once per run of identical updates. The stop instruction
+    # terminates the last run without a separate length check.
+    function emit_run(rhs, code)
+        quote
+            while true
+                instr = instructions[k += 1]
+                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
+                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
+                o = Int(instr.output)
+                $rhs
+                instructions[k + 1].code == $code || break
+            end
         end
     end
 
     for (K, fname) in ((1, :execute_linear_k1!), (2, :execute_linear_k2!), (3, :execute_linear_k3!))
-        branches = [(:(c == $(UInt8(idx))), emit_case(K, op, b))
-                    for (idx, (op, b)) in enumerate(_LIN_PASS_SPECS[K])]
-        fb = :(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1)))
+        specs = _LIN_PASS_SPECS[K]
+        n = length(specs)
+        @assert 2n < _LIN_FALLBACK
+        branches = [(:(c == $(UInt8(i))), emit_run(emit_case(K, op, b, false), UInt8(i)))
+                    for (i, (op, b)) in enumerate(specs)]
+        high = [(:(c == $(UInt8(i + n))), emit_run(emit_case(K, op, b, true), UInt8(i + n)))
+                for (i, (op, b)) in enumerate(specs)]
+        fb = emit_run(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))), _LIN_FALLBACK)
+        fallback = :(T === ComplexVec8 ? $(nested_ifs(high, fb)) : $fb)
         @eval @noinline function $fname(tape::Matrix{T}, instructions::Vector{LinTaylorInstr}) where {T}
+            size(tape, 1) == TAYLOR_MAX_ORDER + 1 || throw(DimensionMismatch("invalid Taylor tape stride"))
             k = 0
             @inbounds while true
-                instr = instructions[k += 1]
-                c = instr.code
+                c = instructions[k + 1].code
                 c == $_LIN_STOP && break
-                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
-                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
-                o = Int(instr.output)
-                $(nested_ifs(branches, fb))
+                $(nested_ifs(branches, fallback))
             end
             tape
         end
@@ -899,6 +1218,51 @@ let
             (:(op == $op), quote r = $r; _store_taylor!(tape, o, r.val, L, V) end)
         end
     end
+    # A curved parameter path uses full series for both factors. Keep the
+    # operand order of the generic Taylor methods. During an incremental
+    # pass only coefficients K-1 and K can change. Inlining the arithmetic
+    # lets the compiler omit the lower coefficients of the result.
+    pair_branches = map(collect(HOT_OPS)) do op
+        n = arity(op)
+        rhs = if op in (OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT)
+            :(_exec_lin_poly_fallback!(tape, $op, a₁, a₂, a₃, a₄, o, V, HIGH ? K : K - 1))
+        else
+            f = taylor_op_call(op)
+            call = mk_call(f, n, 0, true)
+            if n == 2 && op in _FAST_TAYLOR_OPS
+                scalar_call = nested_ifs([(:($(args[j]) ≤ scalar_end),
+                    mk_call(f, n, 1 << (j - 1), true)) for j = 1:n], call)
+                call = :(T === ComplexF64 ? $scalar_call : $call)
+            end
+            quote
+                r = $call
+                HIGH || (tape[K, o] = r.val[K])
+                tape[K + 1, o] = r.val[K + 1]
+            end
+        end
+        (:(op == $op), quote
+            while true
+                instr = instructions[k += 1]
+                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
+                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
+                o = Int(instr.output)
+                $rhs
+                instructions[k + 1].op == $op || break
+            end
+        end)
+    end
+    @eval @noinline function _execute_taylor_pair!(
+        tape::Matrix{T}, instructions::Vector{Instruction}, V::Val{K}, scalar_end,
+        ::Val{HIGH} = Val(false),
+    ) where {T,K,HIGH}
+        k = 0
+        @inbounds while true
+            op = instructions[k + 1].op
+            $(nested_ifs(pair_branches, :(break)))
+        end
+        tape
+    end
+
     for (fname, ops) in ((:execute_taylor_tape_poly!, collect(HOT_OPS)),
                          (:execute_taylor_tape!, ordered_ops()))
         for (sig, br) in ((:(tape::Matrix{ComplexF64}), mk_branches(ops, true)),
@@ -1179,7 +1543,9 @@ end
             @inbounds tape[K + 1, ti] = t_is_taylor ? taylor_coefficient(t, K) :
                                         !isnothing(t) ? zero(T) : tape[K + 1, ti]
         end
-        if seq.is_poly_ops
+        if seq.is_poly_ops && K <= 3 && T <: _FastPolynomialScalar
+            _execute_taylor_pair!(tape, I.instructions, Val(K), scalar_end)
+        elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), K - 1, scalar_end)
         else
             Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), true, p_or_t_taylor)
@@ -1198,7 +1564,9 @@ end
                 tape[k + 1, ti] = taylor_coefficient(t, k)
             end
         end
-        if seq.is_poly_ops
+        if seq.is_poly_ops && K == 1 && T <: _FastPolynomialScalar
+            _execute_taylor_pair!(tape, I.instructions, Val(K), scalar_end)
+        elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), 0, scalar_end)
         else
             Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), false, p_or_t_taylor)

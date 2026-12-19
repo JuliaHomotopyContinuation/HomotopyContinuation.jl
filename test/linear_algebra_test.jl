@@ -16,6 +16,33 @@
         @test ldiv!(copy(b), F, copy(b)) ≈ A \ b rtol = 1e-11
     end
 
+    @testset "Unrolled kernels match loop arithmetic" begin
+        rng = Random.Xoshiro(760)
+        for n in 1:14, scale in (1.0, 1e-200, 1e200)
+            A = scale .* randn(rng, ComplexF64, n, n)
+            F = factorize!(SplitLU(n), A)
+            G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            @test issuccess(F) && issuccess(G)
+            @test F.ipiv == G.ipiv
+            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+            b = A * randn(rng, ComplexF64, n)
+            G.xre .= real.(b)
+            G.xim .= imag.(b)
+            HomotopyContinuation._ldiv_loop_inplace!(G)
+            @test isequal(ldiv!(b, F, b), complex.(G.xre, G.xim))
+        end
+    end
+
+    @testset "Small solves apply a chain of pivot swaps" begin
+        for n in 2:14
+            A = circshift(Matrix{ComplexF64}(I, n, n), (1, 0))
+            F = factorize!(SplitLU(n), A)
+            @test F.ipiv[1:n-1] == collect(2:n)
+            b = ComplexF64[complex(i, n - i) for i in 1:n]
+            @test ldiv!(b, F, b) == ComplexF64[complex(mod1(i+1, n), n - mod1(i+1, n)) for i in 1:n]
+        end
+    end
+
     @testset "pivoting" begin
         # zero leading entry and imaginary-only entries: wrong without row exchanges
         A = ComplexF64[0 2im 1; 3im 0 -1; 1 1 1]
@@ -132,6 +159,47 @@ end
 
     F_sing = factorize!(SplitLU(2), ComplexF64[1 2; 2 4])
     @test condest_1norm(F_sing, ComplexF64[1 2; 2 4]) == Inf
+end
+
+@testset "Eight inverse columns per block for certification" begin
+    HC = HomotopyContinuation
+    rng = Random.Xoshiro(899)
+    inverse_allocations(C, F, block) = @allocated HomotopyContinuation._inverse_columns!(C, F, block)
+    @test HC._inverse_block(7) === nothing
+    @test HC._inverse_block(HC.LAPACK_INV_MIN) === nothing
+    @test_throws DimensionMismatch HC._inverse_columns!(zeros(ComplexF64, 8, 8),
+        HC.SplitLU(8), HC._inverse_block(9))
+    for n in (8, 9, 15, 16, 31, 63)
+        block = HC._inverse_block(n)
+        F = HC.SplitLU(n)
+        C, ref = zeros(ComplexF64, n, n), zeros(ComplexF64, n, n)
+        e, dx = zeros(ComplexF64, n), zeros(ComplexF64, n)
+        for scale in (1.0, 1e-200, 1e200)
+            A = scale .* randn(rng, ComplexF64, n, n)
+            HC.factorize!(F, A)
+            @test issuccess(F)
+            HC.inv_matrix!(ref, F, e, dx)
+            @test HC._invert_split_lu!(C, F, e, block)
+            @test isequal(C, ref)
+            @test norm(C * A - I, Inf) < 1e-11
+            @test inverse_allocations(C, F, block) == 0
+        end
+        HC.factorize!(F, zeros(ComplexF64, n, n))
+        @test !HC._invert_split_lu!(C, F, e, block)
+        @test_throws ArgumentError HC._inverse_columns!(C, F, block)
+    end
+
+    # Check the certificate with a partial last block and a known regular root.
+    n = 9
+    @var x[1:n]
+    F = InterpretedSystem(System([4*x[i]^2 + x[mod1(i+1, n)] - 5 for i = 1:n], x))
+    cache = HC.CertifyCache(F; lu = HC.SplitLU(n))
+    z = fill(ComplexF64(1.0, 1e-14), n)
+    cert = HC.certify_endpoint!(cache, z, nothing, 1; real_system = true, pre_refined = true)
+    @test is_certified(cert) && cert.precision == 53
+    ref = similar(cache.C)
+    HC.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
+    @test cache.C == ref
 end
 
 @testset "SchurLU" begin
@@ -403,6 +471,238 @@ end
         end
     end
 
+    @testset "Batch LU with shared and mixed pivot rows" begin
+        F = BatchSplitLU{8}(4)
+        rhs = [ComplexVec8(ntuple(w -> Float64(10w + i), 8),
+                           ntuple(w -> Float64(i - w), 8)) for i = 1:4]
+        for mixed in (true, false)
+            # All lanes keep row 1. Only odd lanes exchange rows 2 and 3.
+            rows = [mixed && isodd(w) ? (1, 3, 2, 4) : (1, 2, 3, 4) for w = 1:8]
+            A = [ModelKit._pack_cvec(ntuple(w -> ComplexF64(rows[w][i] == j), 8))
+                 for i = 1:4, j = 1:4]
+            batch_factorize!(F, A)
+            @test all(==(1), F.ipiv[:, 1])
+            @test F.ipiv[:, 2] == [r[2] for r in rows]
+            x = copy(rhs)
+            batch_ldiv!(x, F, x)
+            for w = 1:8, i = 1:4
+                @test ModelKit.lane(x[i], w) == ModelKit.lane(rhs[rows[w][i]], w)
+            end
+        end
+    end
+
+    @testset "Batch LU pivot order and workspace reuse (n = $n)" for n in (9, 10, 11, 17, 36)
+        F, G = BatchSplitLU{8}(n), BatchSplitLU{8}(n)
+        for singular in (true, false)
+            As = [randn(rng, ComplexF64, n, n) for _ = 1:8]
+            # Lane 1 swaps rows at the second pivot. Lane 2 has a first-pivot tie.
+            As[1][:, 1:2] .= 0
+            As[1][1:3, 1:2] .= [2 3; 1 1; 0 2]
+            As[2][:, 1] .= 0
+            As[2][1:2, 1] .= (1, -1)
+            if singular
+                As[3][:, 1] .= 0
+                As[4][:, 2] .= 0
+                As[5][:, 5:6] .= 0
+                As[6][:, n] .= 0
+                As[7] .*= 1e-200
+                As[8] .*= 1e200
+            end
+            A8 = [ModelKit._pack_cvec(ntuple(w -> As[w][i, j], 8)) for i = 1:n, j = 1:n]
+            copyto!(G.M, A8)
+            HomotopyContinuation._factorize_batch_split_inplace!(G)
+            batch_factorize!(F, A8)
+            @test F.ipiv[1, 2] == 3
+            @test F.ipiv[2, 1] == 1
+            @test F.ipiv == G.ipiv
+            @test isequal(F.M, G.M)
+            @test isequal(F.invd, G.invd)
+            @test F.nonsingular == G.nonsingular == [!(singular && 3 <= w <= 6) for w = 1:8]
+            @test (@allocated batch_factorize!(F, A8)) == 0
+            xs = [randn(rng, ComplexF64, n) for _ = 1:8]
+            bs = As .* xs
+            b8 = [ModelKit._pack_cvec(ntuple(w -> bs[w][i], 8)) for i = 1:n]
+            batch_ldiv!(b8, F, b8)
+            for w = 1:8
+                F.nonsingular[w] || continue
+                @test [ModelKit.lane(z, w) for z in b8] ≈ xs[w] rtol = 1e-11
+            end
+        end
+    end
+
+    @testset "Schur factorization from interpreter outputs" begin
+        hc = HomotopyContinuation
+        @var x[1:4] y[1:4] z[1:4] p
+        eqs = Expression[]
+        for i = 1:4
+            push!(eqs, y[i]^2 + z[i] + x[1]*x[3] + i*x[1])
+            push!(eqs, y[i] - z[i]^2 + p*x[2] + x[4]^i)
+            push!(eqs, y[i]*z[i] + 1)
+        end
+        vars = vcat(x, y, z)
+        xx = [ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8)) for _ in vars]
+        factor_allocations(W, opts) = @allocated HomotopyContinuation._evaluate_factor!(W, opts)
+        for single in (true, false)
+            single || (eqs[3] += p*x[1])
+            F = InterpretedSystem(System(eqs, vars, [p]))
+            W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
+            W.x8 .= xx
+            @test (W.schur_input.single !== nothing) == single
+            ref = BatchSchurLU{8}(hc.schur_layout(F))
+            fast = W.lu8.schur
+            opts = TrackerOptions()
+            full = TrackerOptions(polish_cond = 1e4)
+            J = similar(W.U8)
+            u = similar(W.u8)
+            # q = 0 removes the second global column. Test dense fallback,
+            # a single bad lane, and subsequent reuse of the same workspace.
+            for q in (1.0, 0.0, -0.5, 1.0)
+                mixed = q == 0.0
+                W.p8[1] = ModelKit._pack_cvec(ntuple(w -> ComplexF64(w == 8 ? q : 1.0), 8))
+                ModelKit.evaluate_and_jacobian!(u, J, F, xx, W.p8)
+                batch_factorize!(ref, J)
+                fill!(W.U8, ComplexVec8(NaN))
+                hc._evaluate_factor!(W, opts)
+                @test isequal(W.u8, u)
+                @test fast.nonsingular == ref.nonsingular
+                @test fast.fallback == ref.fallback
+                @test fast.nonsingular[8] != mixed
+                @test fast.piv == ref.piv
+                for field in (:ip, :m, :n_mul, :t, :iq, :w_mul, :u1, :u2)
+                    @test isequal(getfield(fast, field), getfield(ref, field))
+                end
+                @test isequal(fast.lu.M, ref.lu.M)
+                if mixed
+                    @test isequal(W.U8, J)
+                else
+                    @test isnan(W.U8[1, 1].r[1])
+                    @test isequal(batch_ldiv!(similar(u), fast, u), batch_ldiv!(similar(u), ref, u))
+                end
+                fill!(W.U8, zero(ComplexVec8))
+                hc._evaluate_factor!(W, full)
+                @test isequal(W.U8, J)
+            end
+            @test factor_allocations(W, opts) == 0
+        end
+    end
+
+    @testset "One exceptional lane preserves the other local pivots" begin
+        hc = HomotopyContinuation
+        layout = ([(1, 2, 3, 1, 2)], [3])
+        plan = hc.SchurTapePlan(reshape(collect(1:9), 3, 3), nothing)
+        Z = randn(rng, ComplexF64, 3, 3, 8)
+        J = Matrix{ComplexVec8}(undef, 3, 3)
+        f = BatchSchurLU{8}(layout)
+        b = [ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8)) for _ = 1:3]
+        known = nothing
+        for (s, t) in ((1.0, 1.0), (1e-150, 1.0), (1e150, 1.0),
+                (1.0, 16eps()), (1.0, 64eps()), (1.0, 1.0))
+            Z[:, :, 8] .= ComplexF64[s 1 0; 0 t 1; 0 0 1]
+            for i = 1:3, j = 1:3
+                J[i,j] = ModelKit._pack_cvec(ntuple(w -> Z[i,j,w], 8))
+            end
+            used = hc._factor_schur_tape!(f, hc.SchurTape(vec(J), plan))
+            @test used == (s == 1.0 && t > 32eps())
+            used || batch_factorize!(f, J)
+            @test all(f.nonsingular)
+            out = batch_ldiv!(similar(b), f, b)
+            good = [ModelKit.lane(v, w) for w = 1:7, v in out]
+            known === nothing && (known = good)
+            @test isequal(good, known)
+            @test all(!, f.fallback[1:7])
+        end
+    end
+
+    @testset "Dense Jacobian can overwrite all previous LU entries" begin
+        hc = HomotopyContinuation
+        @var x y p
+        F = InterpretedSystem(System([x + p*y, x*y - p], [x, y], [p]))
+        W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
+        W.x8 .= ComplexVec8.([2.0, 4.0])
+        F8 = W.lu8.split
+        for q in (1.0, 0.0, -1.0)
+            W.p8[1] = ComplexVec8(q)
+            fill!(F8.M, ComplexVec8(NaN))
+            hc._evaluate_factor!(W, TrackerOptions())
+            x8 = batch_ldiv!(similar(W.u8), F8, W.u8)
+            @test [ModelKit.lane(v, 1) for v in x8] ≈ [1.0 q; 4.0 2.0] \ [2+4q, 8-q]
+        end
+    end
+
+    @testset "Structural zeros in the batch LU workspace" begin
+        hc = HomotopyContinuation
+        @var x y z p
+        F = InterpretedSystem(System([x + p*y, y*z - p, x*z - p], [x, y, z], [p]))
+        W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
+        W.x8 .= ComplexVec8.([2.0, 4.0, 1.0])
+        opts = TrackerOptions()
+        ref = BatchSplitLU{8}(3)
+        J = similar(W.U8)
+        u = similar(W.u8)
+        for q in (1.0, 0.0, -0.5, -1.0)
+            W.p8[1] = ModelKit._pack_cvec(ntuple(w -> ComplexF64(w == 8 ? q : 1.0), 8))
+            ModelKit.evaluate_and_jacobian!(u, J, F, W.x8, W.p8)
+            batch_factorize!(ref, J)
+            fill!(W.U8, ComplexVec8(NaN))
+            fill!(W.lu8.split.M, ComplexVec8(NaN))
+            hc._evaluate_factor!(W, opts)
+            @test isequal(W.u8, u)
+            @test isequal(W.lu8.split.M, ref.M)
+            @test W.lu8.split.ipiv == ref.ipiv
+            @test W.lu8.split.nonsingular == ref.nonsingular
+            @test W.lu8.split.nonsingular[8] == (q != -0.5)
+            # Polishing still needs the original Jacobian.
+            fill!(W.U8, zero(ComplexVec8))
+            hc._evaluate_factor!(W, TrackerOptions(polish_cond = 1e4))
+            @test isequal(W.U8, J)
+        end
+    end
+
+    @testset "Extract a fallback lane into a previously factored workspace" begin
+        hc = HomotopyContinuation
+        for n in (9, 3 * cld(hc.LAPACK_LU_MIN, 3))
+            groups = [(3i-2, 3i-1, 3i, 3i-2, 3i-1) for i in 1:n÷3]
+            layout = (groups, collect(3:3:n))
+            src = BatchSchurLU{8}(layout)
+            dest = hc.SchurLU(layout)
+            # Prime both formats with valid, unrelated factors. This also keeps
+            # the test safe if a regression leaves the LAPACK pivots untouched.
+            A = Matrix{ComplexF64}(I, n, n)
+            hc.factorize!(dest.dense, A)
+            A[1, 1] = A[2, 2] = 0
+            A[1, 2], A[2, 1] = 2 + im, 1 - 2im
+            hc.factorize!(src.dense_lus[3], A)
+            src.fallback[3] = true
+            src.nonsingular[3] = true
+            b = ones(ComplexF64, n)
+            x = similar(b)
+            extract_lane!(dest, src, 3)
+            ldiv!(x, dest, b)
+            @test dest.fallback[] && issuccess(dest)
+            @test A * x ≈ b
+        end
+    end
+
+    @testset "Extract split factors into a LAPACK workspace" begin
+        hc = HomotopyContinuation
+        n = hc.LAPACK_LU_MIN
+        dest = hc.SplitLU(n)
+        if dest.use_lapack
+            A = Matrix{ComplexF64}(I, n, n)
+            hc.factorize!(dest, A)
+            A[1, 1] = A[2, 2] = 0
+            A[1, 2], A[2, 1] = 2 + im, 1 - 2im
+            src = BatchSplitLU{8}(n)
+            batch_factorize!(src, ComplexVec8.(A))
+            extract_lane!(dest, src, 5)
+            @test dest.lapack_ipiv == src.ipiv[5, :]
+            b = ones(ComplexF64, n)
+            x = similar(b)
+            ldiv!(x, dest, b)
+            @test A * x ≈ b
+        end
+    end
+
     @testset "BatchSchurLU{8} and SchurLU lane extraction with dense fallback" begin
         @var x[1:3] y[1:3] z[1:3] p
         vars = vcat(x, y, z)
@@ -638,6 +938,29 @@ end
             @test norm(x - x_true) / norm(x_true) < 1e-13
             κ_est = HomotopyContinuation.condest_1norm(S, A)
             @test isfinite(κ_est) && κ_est >= 1.0
+        end
+    end
+
+    @testset "QR binary row scaling and exponent limits" begin
+        A = ComplexF64[2.0^-1010 -0.0; 1im 8.0; 0.0 0.0; 2.0^1010 1.0im]
+        shifts = (950, -3, 0, -950)
+        m, n = size(A)
+        A8 = [ComplexVec8(ntuple(w -> real(A[mod1(i+w, m), j]), 8),
+                          ntuple(w -> imag(A[mod1(i+w, m), j]), 8)) for i = 1:m, j = 1:n]
+        for eq in (true, false)
+            F = SplitQR(m, n; equilibrate = eq)
+            HomotopyContinuation._unpack_and_equilibrate_qr!(F, A)
+            F8 = BatchQR{8}(m, n; equilibrate = eq)
+            batch_factorize!(F8, A8)
+            for i = 1:m
+                sh = eq ? shifts[i] : 0
+                @test F.row_scale[i] == ldexp(1.0, sh)
+                @test all(w -> F8.row_scale[w, mod1(i-w, m)] == F.row_scale[i], 1:8)
+                for j = 1:n
+                    @test isequal(F.re[i, j], ldexp(real(A[i, j]), sh))
+                    @test isequal(F.im[i, j], ldexp(imag(A[i, j]), sh))
+                end
+            end
         end
     end
 

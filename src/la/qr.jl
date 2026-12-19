@@ -72,33 +72,39 @@ end
     end
 end
 
+# The exponent limit keeps the power of two normal. Multiplication then
+# applies the same binary shift to every component of a row.
+@inline _qr_row_scale(v::Float64) =
+    isfinite(v) && v > 0.0 ? ldexp(1.0, clamp(-exponent(v), -950, 950)) : 1.0
+
 function _unpack_and_equilibrate_qr!(F::SplitQR, A::AbstractMatrix{<:Complex})
     m, n = F.m, F.n
     R, I, rs = F.re, F.im, F.row_scale
-    @inbounds for j = 1:n, i = 1:m
-        a = A[i, j]
-        R[i, j] = real(a)
-        I[i, j] = imag(a)
-    end
-    if !F.equilibrate || m == 0 || n == 0
+    if !F.equilibrate
+        @inbounds for j = 1:n, i = 1:m
+            a = A[i, j]
+            R[i, j] = real(a)
+            I[i, j] = imag(a)
+        end
         fill!(rs, 1.0)
         return F
     end
-    @inbounds for i = 1:m
-        rm = 0.0
-        for j = 1:n
-            v = max(abs(R[i, j]), abs(I[i, j]))
-            rm = max(rm, v)
+    fill!(rs, 0.0)
+    @inbounds for j = 1:n
+        @simd ivdep for i = 1:m
+            a = A[i, j]
+            R[i, j] = real(a)
+            I[i, j] = imag(a)
+            rs[i] = max(rs[i], abs(R[i, j]), abs(I[i, j]))
         end
-        if isfinite(rm) && rm > 0.0
-            sh = clamp(-exponent(rm), -950, 950)
-            rs[i] = ldexp(1.0, sh)
-            for j = 1:n
-                R[i, j] = ldexp(R[i, j], sh)
-                I[i, j] = ldexp(I[i, j], sh)
-            end
-        else
-            rs[i] = 1.0
+    end
+    @inbounds for i = 1:m
+        rs[i] = _qr_row_scale(rs[i])
+    end
+    @inbounds for j = 1:n
+        @simd ivdep for i = 1:m
+            R[i, j] *= rs[i]
+            I[i, j] *= rs[i]
         end
     end
     F

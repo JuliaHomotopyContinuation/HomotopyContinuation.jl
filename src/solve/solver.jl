@@ -178,7 +178,7 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(@nospecialize(H::P
     # Own private copies of p, q so retargeting `Solver` never mutates caller's `H`.
     H_own = ParameterHomotopy(H.F, copy(H.p), copy(H.q); path = H.path, bend = H.bend[])
     if tear_mode !== :none && H_own.F isa ModelKit.InterpretedSystem
-        torn = _maybe_tear_system(H_own.F.system; mode = tear_mode)
+        torn = _maybe_tear_system(H_own.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
             return Base.inferencebarrier(_build_torn_param_solver)(H_own, torn, targets, profile,
                 opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, rtol,

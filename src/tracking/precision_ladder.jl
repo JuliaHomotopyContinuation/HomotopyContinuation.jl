@@ -231,15 +231,17 @@ const FINAL_TAIL_CONTRACTION = 0.8
     accuracy = NaN
     prev_a = NaN
     allow_chord = size(T.U, 2) >= CHORD_CORRECT_MIN_N
+    unchanged = false
     for k = 1:max_iters
         if k > opts.final_newton
             (accuracy > target && isfinite(prev_a) &&
                 accuracy < FINAL_TAIL_CONTRACTION * prev_a) || break
         end
         used_chord = false
+        ok_c = false
         a = NaN
         if allow_chord && k > 1 && isfinite(accuracy) && accuracy <= 1e-4
-            ok_c = B === nothing ? chord_newton_update!(T, x, 0.0, st; reuse_at = true) :
+            ok_c = B === nothing ? chord_newton_update!(T, x, 0.0, st; reuse_at = true, have_dd_residual = unchanged) :
                 extended_chord_newton_update!(T, B, B.x, 0.0, st; reuse_at = true)
             if ok_c
                 a_c = weighted_norm(T.Δx, T.w)
@@ -250,7 +252,7 @@ const FINAL_TAIL_CONTRACTION = 0.8
             end
         end
         if !used_chord
-            ok = B === nothing ? newton_update!(T, x, 0.0, st; reuse_at = k > 1) :
+            ok = B === nothing ? newton_update!(T, x, 0.0, st; reuse_at = k > 1, have_dd_residual = ok_c || unchanged) :
                 extended_newton_update!(T, B, B.x, 0.0, st; reuse_at = k > 1)
             ok || break
             a = weighted_norm(T.Δx, T.w)
@@ -259,7 +261,16 @@ const FINAL_TAIL_CONTRACTION = 0.8
         isnan(accuracy) && a > max(1e-2, 1000.0 * opts.newton_tol) && break
         a > opts.newton_tol &&
             (accuracy ≤ opts.newton_tol || a > FINAL_DIVERGENCE * accuracy) && break
-        if B === nothing
+        if B === nothing && T.rung[] == F64_DD_RESIDUAL
+            # Reuse the DD residual only when every Float64 coordinate,
+            # including the sign of a zero, remains identical.
+            unchanged = true
+            @inbounds for i in eachindex(x, T.Δx)
+                xi = x[i]
+                x[i] = xi - T.Δx[i]
+                unchanged &= isequal(xi, x[i])
+            end
+        elseif B === nothing
             x .-= T.Δx
         else
             B.x .-= B.Δx
