@@ -13,9 +13,10 @@ mutable struct Tapes{V<:AbstractVector,E}
     end
     taylor::Union{Nothing,TaylorTape{E}}
     ad::Union{Nothing,DirectionalADWorkspace{E}}
+    arc::Union{Nothing,ArcPredictor{E}}
 end
 Tapes(eval::Interpreter{V}, jac::Union{Nothing,Interpreter{V}}) where {V} =
-    Tapes{V,eltype(V)}(eval, jac, nothing, nothing)
+    Tapes{V,eltype(V)}(eval, jac, nothing, nothing, nothing)
 
 function taylor_tape(T::Tapes{V,E}) where {V,E}
     tape = T.taylor
@@ -24,6 +25,35 @@ end
 function ad_workspace(T::Tapes{V,E}) where {V,E}
     ws = T.ad
     ws === nothing ? (T.ad = DirectionalADWorkspace{E}(T.eval.sequence)) : ws
+end
+
+# Only used for the predictor passes K = 1, 2, 3 in sequence. Full-series
+# requests and non-polynomial paths keep the standard Taylor tape.
+function _arc_predict!(u::Vector{T}, t::Tapes{Vector{T},T}, order::Val{K},
+        x::TaylorVector{L,T}, p::TaylorVector{4,T}) where {T,K,L}
+    1 <= K <= 3 && L >= K || throw(ArgumentError("invalid predictor order"))
+    a = t.arc
+    if a === nothing
+        a = t.arc = ArcPredictor{T}(t.eval.sequence)
+    end
+    seq = a.sequence
+    tape = a.tape
+    _check_taylor_bounds(u, seq, x, p)
+    @inbounds for (i, j) in enumerate(seq.variables_range)
+        tape[K, j] = x.data[K, i]
+        tape[K + 1, j] = L > K ? x.data[K + 1, i] : zero(T)
+    end
+    @inbounds for (i, j) in enumerate(seq.parameters_range)
+        K == 1 && (tape[1, j] = p.data[1, i])
+        tape[K + 1, j] = p.data[K + 1, i]
+    end
+    scalar_end = last(seq.constants_range)
+    _execute_taylor_pair!(tape, a.full, order, scalar_end)
+    _execute_taylor_pair!(tape, a.high, order, scalar_end, Val(true))
+    @inbounds for (i, j) in enumerate(a.outputs)
+        u[i] = j == 0 ? zero(T) : tape[K + 1, j]
+    end
+    nothing
 end
 
 mutable struct TapeCache

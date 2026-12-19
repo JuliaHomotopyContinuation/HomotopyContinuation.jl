@@ -1,4 +1,6 @@
-# A private program for polynomial Jacobians. An input may be a single-use
+const _FastPolynomialScalar = Union{ComplexF64,ComplexVec{2},ComplexVec4,ComplexVec8}
+
+# A private program for polynomial values and Jacobians. An input may be a single-use
 # instruction instead of a tape read. Preserve the order of every operand.
 struct _FusedInstruction
     input::NTuple{8,Int32}
@@ -67,7 +69,7 @@ function _fused_code(i, src, uses)
 end
 
 function _fused_program(seq::InstructionSequence)
-    seq.is_poly_ops && !isempty(seq.U_assignments) || return nothing
+    seq.is_poly_ops || return nothing
     v = seq.has_stages ? seq.x_instrs : seq.instructions
     n = length(v) - 1
     n >= 48 || return nothing
@@ -270,7 +272,7 @@ function interpreter(
     variables::Vector{Symbol},
     parameters::Vector{Symbol} = Symbol[],
 ) where {V<:AbstractVector}
-    fused = !WASM_BUILD && V <: Union{Vector{ComplexF64},Vector{ComplexVec8}} ?
+    fused = !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} ?
         _fused_program(sequence) : nothing
     tape = create_tape(V, fused === nothing ? sequence.tape_space_needed : fused.slots)
     _fill_tape_constants!(tape, sequence)
@@ -593,7 +595,7 @@ for has_parameters in (true, false),
           :(checkbounds(U, 1:seq.output_dim, 1:length(seq.variables_range))) : :())
 
         _load_tape_inputs!(I, x, $(has_continuation_parameter ? :continuation_parameter : :nothing), parameters)
-        if !WASM_BUILD && I.tape isa Union{Vector{ComplexF64},Vector{ComplexVec8}} && I.fused !== nothing
+        if !WASM_BUILD && I.tape isa Vector{<:_FastPolynomialScalar} && I.fused !== nothing
             _exec_fused!(I.tape, I.fused)
         elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)
@@ -832,15 +834,41 @@ function TaylorTape{T}(seq::InstructionSequence) where {T}
     TaylorTape{T}(seq, instructions, outputs, tape, k1s, k1m, k2, k3, Ref(false))
 end
 
-# The linear batch predictor reads only coefficient K of each output.
-# A sum uses lower rows only if its result feeds a product. Trace the
-# required rows back through the SSA graph and keep all product factors.
-# This tape is private to the predictor. Other callers can request full series.
-function _predictor_tape(seq::InstructionSequence)
-    tape = TaylorTape{ComplexVec8}(seq)
-    seq.is_poly_ops || return tape
-    needs_lower = falses(size(tape.tape, 2))
-    for ins in Iterators.reverse(tape.instructions)
+# On a curved path the predictor needs only row K+1 of each output.
+# Keep both rows for products and their dependencies. Since the tape
+# uses SSA, instructions with no lower-row consumers can run last.
+struct ArcPredictor{T}
+    sequence::InstructionSequence
+    outputs::Vector{Int}
+    tape::Matrix{T}
+    full::Vector{Instruction}
+    high::Vector{Instruction}
+end
+
+function ArcPredictor{T}(seq::InstructionSequence) where {T}
+    instructions, column, n = _to_ssa_instructions(seq)
+    outputs = zeros(Int, seq.output_dim)
+    for (i, k) in seq.u_assignments
+        outputs[i] = column[k]
+    end
+    tape = zeros(T, 4, n)
+    for (j, c) in zip(seq.constants_range, seq.constants)
+        tape[1, j] = _convert_tape_const(T, c)
+    end
+    needs_lower = _predictor_dependencies(instructions, n)
+    full, high = Instruction[], Instruction[]
+    for ins in instructions
+        ins.op === OP_STOP && break
+        push!(needs_lower[ins.output] ? full : high, ins)
+    end
+    push!(full, last(instructions))
+    push!(high, last(instructions))
+    ArcPredictor{T}(seq, outputs, tape, full, high)
+end
+
+function _predictor_dependencies(instructions, n)
+    needs_lower = falses(n)
+    for ins in Iterators.reverse(instructions)
         op = ins.op
         op === OP_STOP && continue
         for k = 1:arity(op)
@@ -852,6 +880,17 @@ function _predictor_tape(seq::InstructionSequence)
             end
         end
     end
+    needs_lower
+end
+
+# The linear batch predictor reads only coefficient K of each output.
+# A sum uses lower rows only if its result feeds a product. Trace the
+# required rows back through the SSA graph and keep all product factors.
+# This tape is private to the predictor. Other callers can request full series.
+function _predictor_tape(seq::InstructionSequence)
+    tape = TaylorTape{ComplexVec8}(seq)
+    seq.is_poly_ops || return tape
+    needs_lower = _predictor_dependencies(tape.instructions, size(tape.tape, 2))
     for (K, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
         n = length(_LIN_PASS_SPECS[K])
         for i in eachindex(pass)
@@ -1150,7 +1189,7 @@ let
     pair_branches = map(collect(HOT_OPS)) do op
         n = arity(op)
         rhs = if op in (OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT)
-            :(_exec_lin_poly_fallback!(tape, $op, a₁, a₂, a₃, a₄, o, V, K - 1))
+            :(_exec_lin_poly_fallback!(tape, $op, a₁, a₂, a₃, a₄, o, V, HIGH ? K : K - 1))
         else
             f = taylor_op_call(op)
             call = mk_call(f, n, 0, true)
@@ -1161,7 +1200,7 @@ let
             end
             quote
                 r = $call
-                tape[K, o] = r.val[K]
+                HIGH || (tape[K, o] = r.val[K])
                 tape[K + 1, o] = r.val[K + 1]
             end
         end
@@ -1178,7 +1217,8 @@ let
     end
     @eval @noinline function _execute_taylor_pair!(
         tape::Matrix{T}, instructions::Vector{Instruction}, V::Val{K}, scalar_end,
-    ) where {T,K}
+        ::Val{HIGH} = Val(false),
+    ) where {T,K,HIGH}
         k = 0
         @inbounds while true
             op = instructions[k + 1].op
@@ -1467,7 +1507,7 @@ end
             @inbounds tape[K + 1, ti] = t_is_taylor ? taylor_coefficient(t, K) :
                                         !isnothing(t) ? zero(T) : tape[K + 1, ti]
         end
-        if seq.is_poly_ops && K <= 3 && T <: Union{ComplexF64,ComplexVec8}
+        if seq.is_poly_ops && K <= 3 && T <: _FastPolynomialScalar
             _execute_taylor_pair!(tape, I.instructions, Val(K), scalar_end)
         elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), K - 1, scalar_end)
@@ -1488,7 +1528,7 @@ end
                 tape[k + 1, ti] = taylor_coefficient(t, k)
             end
         end
-        if seq.is_poly_ops && K == 1 && T <: Union{ComplexF64,ComplexVec8}
+        if seq.is_poly_ops && K == 1 && T <: _FastPolynomialScalar
             _execute_taylor_pair!(tape, I.instructions, Val(K), scalar_end)
         elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), 0, scalar_end)

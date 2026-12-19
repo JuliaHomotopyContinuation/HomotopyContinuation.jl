@@ -237,7 +237,37 @@ end
     fp, lin, quad, d, two_c_m1, d2
 end
 
+# On the whole real interval the complex chord is exactly 1 + 0im.
+# Keep the signed zeros from the complex products at the midpoint and ends.
+function _set_unit_arc!(S, H, r::Float64)
+    fp = (r - 1)^2 < r^2
+    lin = fp ? r - 1 : r
+    quad = r * (1 - r)
+    two_c_m1 = 2r - 1
+    α = H.bend[]
+    weights = H.arc_weights::Vector{Float64}
+    fill!(S.fromp, fp)
+    D = S.tp.data
+    base = fp ? H.p : H.q
+    @inbounds for i in eachindex(S.pt)
+        j = α * weights[i]
+        diff = H.p[i] - H.q[i]
+        s = complex(lin, 0.0 - j * quad)
+        slope = complex(-1.0, -(0.0 + j * two_c_m1))
+        quadratic = complex(0.0, j + 0.0)
+        S.d[i] = s * diff
+        D[1, i] = S.pt[i] = base[i] + S.d[i]
+        D[2, i] = slope * diff
+        D[3, i] = quadratic * diff
+        D[4, i] = 0
+    end
+    S
+end
 function _set_arc!(S, H, r)
+    if r isa Float64 && 0.0 <= r <= 1.0 && S.seg === (1.0 + 0.0im, 0.0 + 0.0im) &&
+            abs(H.bend[]) <= floatmax(Float64) / 2
+        return _set_unit_arc!(S, H, r)
+    end
     fp, lin, quad, d, two_c_m1, d2 = _arc_base(S, r, ComplexF64)
     α = H.bend[]
     weights = H.arc_weights::Vector{Float64}

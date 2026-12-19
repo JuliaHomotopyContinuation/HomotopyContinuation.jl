@@ -1,5 +1,60 @@
 @testset "ModelKit - SLP" begin
 
+    @testset "Scalar and SIMD value programs retain all outputs" begin
+        @var x[1:48] p[1:2]
+        s = System([x[i]^2 + x[i+1]^2 + x[i+2]^2 - p[1]*p[2] for i = 1:3:46], x, p)
+        seq = ModelKit.instruction_sequence(s)
+        rng = Random.Xoshiro(91)
+        for T in (ComplexF64, ModelKit.ComplexVec{2}, ModelKit.ComplexVec4, ModelKit.ComplexVec8)
+            sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
+                ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), length(zero(T).r)))
+            a = ModelKit.interpreter(T, seq; variables = Symbol[])
+            b = ModelKit.interpreter(T, seq; variables = Symbol[])
+            @test a.fused !== nothing
+            b.fused = nothing
+            u, v = zeros(T, 16), zeros(T, 16)
+            for _ = 1:2
+                q = [sample(), sample()]
+                for _ = 1:2
+                    z = [sample() for _ = 1:48]
+                    ModelKit.execute!(u, a, z, q)
+                    ModelKit.execute!(v, b, z, q)
+                    @test isequal(u, v)
+                end
+            end
+        end
+    end
+
+    @testset "Curved predictor agrees with full series at every width" begin
+        @var x y z p q
+        a = x*y + p*z
+        b = a + q*x
+        f = InterpretedSystem(System([a*b + q*y - x, a + b + x^3, x*y*z + p*q,
+            x^5 - z, x, q, 0], [x, y, z], [p, q]))
+        rng = Random.Xoshiro(982)
+        for T in (ComplexF64, ModelKit.ComplexVec{2}, ModelKit.ComplexVec4, ModelKit.ComplexVec8)
+            sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
+                ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), length(zero(T).r)))
+            cache = ModelKit.tapes(f.cache, Vector{T})
+            u, v = zeros(T, 7), zeros(T, 7)
+            for _ = 1:3
+                tx = TaylorVector{4}([sample() for i = 1:4, j = 1:3])
+                tp = TaylorVector{4}([sample() for i = 1:4, j = 1:2])
+                for k = 1:3
+                    # The scalar tracker uses four rows. The batch tracker exposes
+                    # only rows 1:k and treats the missing coefficient as zero.
+                    X = T === ComplexF64 ? tx : TaylorVector{k}(tx)
+                    ModelKit._arc_predict!(u, cache, Val(k), X, tp)
+                    taylor!(v, Val(k), f, X, tp; incremental = false)
+                    @test isequal(u, v)
+                end
+            end
+            @test length(cache.arc.high) > 1
+            @test length(cache.arc.full) > 1
+            @test cache.arc.tape !== cache.taylor.tape
+        end
+    end
+
     @testset "Combined Jacobian operations retain cached inputs and output slots" begin
         n = 20
         @var x[1:n] p[1:2]

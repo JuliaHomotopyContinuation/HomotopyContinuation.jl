@@ -237,7 +237,13 @@ end
 end
 
 @inline function _f64_taylor_order!(T::Tracker, ::Val{K}, tx_k, at, st::TrackState) where {K}
-    homotopy_taylor!(T.u, Val(K), T.homotopy, T.seg, tx_k, at, nothing; incremental = (K > 1))
+    H = T.homotopy
+    if !WASM_BUILD && _is_solver_homotopy(H) && _is_curved_param(H) &&
+            H.param.F.cache.f64.eval.sequence.is_poly_ops
+        ModelKit._arc_predict!(T.u, H.param.F.cache.f64, Val(K), tx_k, T.seg.param.tp)
+    else
+        homotopy_taylor!(T.u, Val(K), H, T.seg, tx_k, at, nothing; incremental = (K > 1))
+    end
     LinearAlgebra.ldiv!(T.ẋ, T.LU, T.u)
     st.solves += 1
     all(isfinite, T.ẋ) || return false

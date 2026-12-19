@@ -325,8 +325,8 @@ Base.@nospecializeinfer function _handle_rejected!(W::BatchWorkspace, @nospecial
     nothing
 end
 
-# Run immediate 8-wide TaylorTape (k=1,2,3) + 3× `batch_ldiv!` directly on `W.lu8`!
-function _run_immediate_taylor!(W::BatchWorkspace,
+# Run the Taylor passes (k=1,2,3) + 3× `batch_ldiv!` directly on `W.lu8`.
+function _run_immediate_taylor!(W::_BatchBuffers,
         ca::Float64, cb::Float64, is_chord::Bool, is_init::Bool)
     n = W.n
     H = W.homotopy
@@ -347,7 +347,7 @@ function _run_immediate_taylor!(W::BatchWorkspace,
     is_curved_param = _is_curved_param(H)
     incremental_rows = _is_param_homotopy(H) && W.F_int isa ModelKit.InterpretedSystem
     first_slot = slots[batch_ids[lanes[1]]]
-    if incremental_rows && !is_curved_param && length(lanes) == BATCH_W
+    if incremental_rows && !is_curved_param && length(lanes) == _width(W)
         # The Newton evaluation already packed the same parameters for all lanes.
         @inbounds for j in eachindex(W.p8)
             W.tp_lin.data[1, j] = W.p8[j]
@@ -363,12 +363,12 @@ function _run_immediate_taylor!(W::BatchWorkspace,
     # Lanes are sorted. Pad only missing lanes with the first valid point.
     d = W.scale_d
     next = 1
-    @inbounds for w = 1:BATCH_W
+    @inbounds for w = 1:_width(W)
         active = next <= length(lanes) && lanes[next] == w
         slot = active ? slots[batch_ids[w]] : first_slot
         next += active
         src0 = is_init ? slot.st.x : slot.x̂
-        wi = BATCH_W + w
+        wi = _width(W) + w
         for i = 1:n
             z = src0[i]
             di = d === nothing ? 1.0 : d[i]
@@ -413,7 +413,7 @@ function _run_immediate_taylor!(W::BatchWorkspace,
     @inbounds for (idx, w) in enumerate(lanes)
         slot = slots[batch_ids[w]]
         slot.st.solves += 3
-        wi = BATCH_W + w
+        wi = _width(W) + w
         fin = true
         for i = 1:n
             if !(isfinite(raw_dy1[w, i]) && isfinite(raw_dy1[wi, i]) &&
@@ -439,7 +439,7 @@ function _run_immediate_taylor!(W::BatchWorkspace,
 end
 
 @inline function _decoupled_solve_lane!(slot::BatchSlot, raw_u, w::Int, m_eq::Int)
-    wi = BATCH_W + w
+    wi = size(raw_u, 1) ÷ 2 + w
     su, sx = slot.u, slot.ẋ
     @inbounds for i = 1:m_eq
         su[i] = ComplexF64(raw_u[w, i], raw_u[wi, i])
@@ -449,7 +449,7 @@ end
     sx
 end
 
-@inline function _decoupled_taylor_step!(W::BatchWorkspace, ::Val{K}, tx_k,
+@inline function _decoupled_taylor_step!(W::_BatchBuffers, ::Val{K}, tx_k,
         raw_dy, raw_dst, raw_dst2, m::Int, copy_dst2::Bool) where {K}
     batch_taylor!(W, W.homotopy, Val(K), tx_k; incremental = (K > 1))
     _scale_u!(W)
@@ -459,7 +459,7 @@ end
     row = K + 1
     @inbounds for w = 1:m
         sx = _decoupled_solve_lane!(slots[batch_ids[w]], raw_u, w, m_eq)
-        wi = BATCH_W + w
+        wi = _width(W) + w
         for i = 1:n
             v = -sx[i]
             vr, vi = real(v), imag(v)
@@ -472,22 +472,22 @@ end
             end
         end
     end
-    @inbounds for w = (m + 1):BATCH_W
-        wi = BATCH_W + w
+    @inbounds for w = (m + 1):_width(W)
+        wi = _width(W) + w
         for i = 1:n
             raw_dst[w, row, i] = raw_dst[1, row, i]
-            raw_dst[wi, row, i] = raw_dst[BATCH_W + 1, row, i]
+            raw_dst[wi, row, i] = raw_dst[_width(W) + 1, row, i]
             if copy_dst2
                 raw_dst2[w, row, i] = raw_dst2[1, row, i]
-                raw_dst2[wi, row, i] = raw_dst2[BATCH_W + 1, row, i]
+                raw_dst2[wi, row, i] = raw_dst2[_width(W) + 1, row, i]
             end
         end
     end
     nothing
 end
 
-# Run decoupled 8-wide TaylorTape (k=1,2,3) with per-slot scalar `slot.lu` solves!
-function _run_decoupled_taylor!(W::BatchWorkspace,
+# Run decoupled Taylor passes with scalar solves on each slot.
+function _run_decoupled_taylor!(W::_BatchBuffers,
         m::Int, ca::Float64, cb::Float64, is_chord::Bool)
     m_eq, n = W.m, W.n
     H = W.homotopy
@@ -500,14 +500,14 @@ function _run_decoupled_taylor!(W::BatchWorkspace,
     slots, batch_ids, r_buf, d = W.slots, W.batch_ids, W.r_buf, W.scale_d
     incremental_rows = _is_param_homotopy(H) && W.F_int isa ModelKit.InterpretedSystem
 
-    @inbounds for w = 1:BATCH_W
+    @inbounds for w = 1:_width(W)
         r_buf[w] = slots[batch_ids[w ≤ m ? w : 1]].r′
     end
     pack_batch_homotopy!(W, H, ca, cb, is_chord, true)
 
-    @inbounds for w = 1:BATCH_W
+    @inbounds for w = 1:_width(W)
         src = slots[batch_ids[w ≤ m ? w : 1]].x̂
-        wi = BATCH_W + w
+        wi = _width(W) + w
         for i = 1:n
             z = src[i]
             di = d === nothing ? 1.0 : d[i]
@@ -529,7 +529,7 @@ function _run_decoupled_taylor!(W::BatchWorkspace,
     @inbounds for w = 1:m
         slot = slots[batch_ids[w]]
         sx = _decoupled_solve_lane!(slot, raw_u, w, m_eq)
-        wi = BATCH_W + w
+        wi = _width(W) + w
         fin = true
         for i = 1:n
             if !(isfinite(raw_dy1[w, i]) && isfinite(raw_dy1[wi, i]) &&
@@ -687,24 +687,24 @@ end
     r_eq ≤ max(1e-4, 64.0 * max(nrm, tol))
 end
 
-Base.@nospecializeinfer function _fire_newton!(W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
-        cfg::BatchCfg, m::Int, is_draining::Bool)
+Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspace,
+        @nospecialize(T_sc), @nospecialize(sink), cfg::BatchCfg, m::Int, is_draining::Bool)
     opts = cfg.opts
     slots = W.slots
     batch_ids = W.batch_ids
     conv_lanes = W.conv_lanes
-    lu8 = W.lu8
+    lu8 = A.lu8
     n = W.n
 
-    @inbounds for w = 1:BATCH_W
+    @inbounds for w = 1:_width(A)
         W.r_buf[w] = slots[batch_ids[w ≤ m ? w : 1]].r′
     end
-    _pack_batch_x!(W, m, true)
-    pack_batch_homotopy!(W, W.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-    _evaluate_factor!(W, opts)
-    batch_ldiv!(W.Δx8, lu8, W.u8)
+    _pack_batch_x!(A, m, true)
+    pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
+    _evaluate_factor!(A, opts)
+    batch_ldiv!(A.Δx8, lu8, A.u8)
 
-    raw_dx = reinterpret(reshape, Float64, W.Δx8)
+    raw_dx = reinterpret(reshape, Float64, A.Δx8)
     empty!(conv_lanes)
     ntol = opts.newton_tol
     sqrt_ntol = sqrt(ntol)
@@ -727,7 +727,7 @@ Base.@nospecializeinfer function _fire_newton!(W::BatchWorkspace, @nospecialize(
         end
         st.solves += 1
 
-        wi = BATCH_W + w
+        wi = _width(A) + w
         x̂, Δx, wt = slot.x̂, slot.Δx, slot.w
         nrm2 = 0.0
         fin = true
@@ -806,7 +806,7 @@ Base.@nospecializeinfer function _fire_newton!(W::BatchWorkspace, @nospecialize(
     use_immediate = length(conv_lanes) ≥ W.immediate_thresh ||
         (is_draining && isempty(W.q_taylor) && length(conv_lanes) == m)
     if use_immediate
-        ok_mask = _run_immediate_taylor!(W, cfg.ca, cfg.cb, cfg.is_chord, false)
+        ok_mask = _run_immediate_taylor!(A, cfg.ca, cfg.cb, cfg.is_chord, false)
         for (idx, w) in enumerate(conv_lanes)
             sid = batch_ids[w]
             slot = slots[sid]
@@ -833,7 +833,7 @@ Base.@nospecializeinfer function _fire_taylor!(W::BatchWorkspace, @nospecialize(
     @inbounds for w = 1:m
         batch_ids[w] = pop!(W.q_taylor)
     end
-    ok_mask = _run_decoupled_taylor!(W, m, cfg.ca, cfg.cb, cfg.is_chord)
+    ok_mask = _run_decoupled_taylor!(_batch_buffers(W, m, cfg.opts), m, cfg.ca, cfg.cb, cfg.is_chord)
     for w = 1:m
         sid = batch_ids[w]
         slot = slots[sid]
@@ -905,10 +905,10 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
             _fire_init!(W, T_sc, sink, cfg, BATCH_W)
         elseif length(q_iter2) ≥ BATCH_W
             @inbounds for w = 1:BATCH_W; batch_ids[w] = pop!(q_iter2); end
-            _fire_newton!(W, T_sc, sink, cfg, BATCH_W, draining)
+            _fire_newton!(W, W, T_sc, sink, cfg, BATCH_W, draining)
         elseif length(q_iter1) ≥ BATCH_W
             @inbounds for w = 1:BATCH_W; batch_ids[w] = pop!(q_iter1); end
-            _fire_newton!(W, T_sc, sink, cfg, BATCH_W, draining)
+            _fire_newton!(W, W, T_sc, sink, cfg, BATCH_W, draining)
         elseif length(q_taylor) ≥ BATCH_W
             _fire_taylor!(W, T_sc, sink, cfg, BATCH_W)
         elseif !isempty(q_init)
@@ -921,7 +921,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
             while m < BATCH_W && !isempty(q_iter1)
                 m += 1; batch_ids[m] = pop!(q_iter1)
             end
-            _fire_newton!(W, T_sc, sink, cfg, m, draining)
+            _fire_newton!(_batch_buffers(W, m, opts), W, T_sc, sink, cfg, m, draining)
         else
             _fire_taylor!(W, T_sc, sink, cfg, length(q_taylor))
         end

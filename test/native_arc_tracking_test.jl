@@ -136,3 +136,72 @@ end
         end
     end
 end
+
+@testset "Partial Newton and Taylor batches on curved paths" begin
+    HC = HomotopyContinuation
+    @var x y p q
+    F = InterpretedSystem(System([x^2 - p, y^2 - q], [x, y], [p, q]))
+    a, b = ComplexF64[1, 4], ComplexF64[4, 9]
+    H = ParameterHomotopy(F, a, b; path = :arc, bend = 0.125)
+    W = HC.BatchWorkspace(H)
+    T = Tracker(H)
+    opts = T.options
+    sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, 8))
+    starts = [ComplexF64[isodd(i) ? -1 : 1, i <= 2 ? -2 : 2] for i in 1:4]
+    for m in 1:4
+        A = HC._batch_buffers(W, m, opts)
+        @test HC._width(A) == (m <= 2 ? 2 : 4)
+        @test HC._batch_buffers(W, m, opts) === A
+        @test HC._batch_buffers(W, m, HC.with_options(opts; polish_cond = 1e5)) === W
+        @test A.slots === W.slots
+        HC.batch_track_chunk!(W, T, sink, starts, 1:m, 1.0, 0.0, opts.max_steps, false)
+        for i = 1:m
+            r = sink.results[i]
+            @test is_success(r)
+            @test r.x ≈ starts[i] .* [2, 1.5]
+        end
+    end
+    @test HC._batch_buffers(W, 5, opts) === W
+    H.bend[] = 0.0
+    @test HC._batch_buffers(W, 2, opts) === W
+    H.bend[] = -0.5
+    HC.retarget_homotopy!(H, b, a)
+    HC.init_batch_homotopy!(W, H)
+    for m in (2, 4)
+        A = HC._batch_buffers(W, m, opts)
+        W.r_buf .= range(0.0, 1.0; length = HC.BATCH_W)
+        for B in (A, W)
+            HC.pack_batch_homotopy!(B, B.homotopy, 0.875, 0.25, true, true)
+        end
+        for lane = 1:m
+            @test map(v -> ModelKit.lane(v, lane), A.tp_arc.data) ==
+                map(v -> ModelKit.lane(v, lane), W.tp_arc.data)
+        end
+    end
+    H2 = ParameterHomotopy(InterpretedSystem(System([sin(x) - p], [x], [p])),
+        ComplexF64[0], ComplexF64[1]; path = :arc, bend = 0.25)
+    W2 = HC.BatchWorkspace(H2)
+    @test HC._batch_buffers(W2, 1, opts) === W2
+end
+
+@testset "Scalar arc parameters retain the complex formula" begin
+    HC = HomotopyContinuation
+    @var x p[1:3]
+    F = InterpretedSystem(System([x^2 - sum(p)], [x], p))
+    H = ParameterHomotopy(F, ComplexF64[0, 1, 3im], ComplexF64[0, 1+im, -2];
+        path = :arc, bend = 0.25)
+    S = HC.make_segment(H)
+    for bend in (-0.5, 0.25), r in (0.0, 1e-14, 0.25, 0.5, 0.75, 1.0)
+        H.bend[] = bend
+        HC.set_remaining!(S, H, r)
+        fp, lin, quad, d, z, d2 = HC._arc_base(S, r, ComplexF64)
+        for i in eachindex(H.p)
+            j = complex(0.0, bend * H.arc_weights[i])
+            diff = H.p[i] - H.q[i]
+            offset = (lin - j * quad) * diff
+            @test S.d[i] === offset
+            @test isequal(S.tp.data[:, i], ComplexF64[(fp ? H.p[i] : H.q[i]) + offset,
+                (-d * (1.0 + j * z)) * diff, (j * d2) * diff, 0])
+        end
+    end
+end
