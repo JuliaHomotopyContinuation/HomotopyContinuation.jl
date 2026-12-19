@@ -844,10 +844,24 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     records
 end
 
-# Each chunk drains the remaining SIMD lanes before it can take more
-# starts. Amortize that cost on large sets, with at least 16 chunks for
-# parallel scheduling. Chunk boundaries are independent of worker count.
-@inline _first_pass_chunk(n::Int) = BATCH_CHUNK * clamp(n ÷ (16 * BATCH_CHUNK), 1, 6)
+# Large chunks amortize the cost of draining the SIMD lanes. Split the
+# last 16 chunks into smaller jobs so workers can share the remaining
+# paths. Keep the boundaries independent of the number of workers.
+@inline function _first_pass_chunks(n::Int)
+    width = BATCH_CHUNK * clamp(n ÷ (16 * BATCH_CHUNK), 1, 6)
+    large = max(0, n ÷ width - 16)
+    tail = min(width, 2 * BATCH_CHUNK)
+    count = large + cld(n - large * width, tail)
+    (; n, width, large, tail, count)
+end
+
+@inline function _first_pass_range(chunks, c::Int)
+    if c <= chunks.large
+        return ((c - 1) * chunks.width + 1):(c * chunks.width)
+    end
+    offset = chunks.large * chunks.width + (c - chunks.large - 1) * chunks.tail
+    (offset + 1):min(offset + chunks.tail, chunks.n)
+end
 
 Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @nospecialize(Ts), @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(starts_v), @nospecialize(indices),
@@ -873,14 +887,12 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
         sink = FirstPassSink(records)
         Ws = _get_batch_workspaces(Hs, Ws_ref)
         work = [(Ts[k], Ws[k]) for k in eachindex(Hs)]
-        chunk = _first_pass_chunk(nb)
-        nchunks = cld(nb, chunk)
-        each_chunk(work, nchunks) do (T, W), c
-            lo = (c - 1) * chunk + 1
-            hi = min(c * chunk, nb)
-            batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, lo:hi), 1.0, Float64(r_e),
+        chunks = _first_pass_chunks(nb)
+        each_chunk(work, chunks.count) do (T, W), c
+            paths = _first_pass_range(chunks, c)
+            batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, paths), 1.0, Float64(r_e),
                 options.max_steps, false)
-            _advance_paths!(counter, hi - lo + 1)
+            _advance_paths!(counter, length(paths))
         end
     end
     if !isempty(scalar_idx)

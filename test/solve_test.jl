@@ -1258,9 +1258,15 @@ end
 
 @testset "Independent paths in large SIMD batches" begin
     hc = HomotopyContinuation
-    @test hc._first_pass_chunk(64) == hc.BATCH_CHUNK
-    @test hc._first_pass_chunk(1600) == 2 * hc.BATCH_CHUNK
-    @test hc._first_pass_chunk(10000) == 6 * hc.BATCH_CHUNK
+    for n in (0, 1, 47, 48, 49, 1600, 4608, 4895, 4896, 8652, 11904, 33280)
+        chunks = hc._first_pass_chunks(n)
+        ranges = [hc._first_pass_range(chunks, c) for c in 1:chunks.count]
+        @test collect(Iterators.flatten(ranges)) == 1:n
+        @test all(r -> !isempty(r) && (last(r) == n || length(r) % hc.BATCH_W == 0), ranges)
+    end
+    chunks = hc._first_pass_chunks(10000)
+    @test length(hc._first_pass_range(chunks, 1)) == 6 * hc.BATCH_CHUNK
+    @test length(hc._first_pass_range(chunks, chunks.count - 1)) == 2 * hc.BATCH_CHUNK
     @var x y p
     F = System([x^40 - p, y^40 - p], [x, y], [p])
     H = ParameterHomotopy(InterpretedSystem(F), [1.0], [1.1])
