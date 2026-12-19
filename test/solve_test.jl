@@ -1274,3 +1274,21 @@ end
     @test all(r -> first(r.attempts).accepted_steps > 0, R1.records)
     @test all(i -> isequal(R1.records[i].x, R2.records[i].x), eachindex(starts))
 end
+
+@testset "The batch endgame keeps the two regular branches separate" begin
+    @var x y p
+    # For p from 1 to 0, u = 1 - 10p runs from -9 to 1. The imaginary
+    # part of a(u) vanishes only at 0 and 1, where a(u) is nonzero.
+    # A full step at u = 0 can exchange the branches without losing a root.
+    a(u) = 1 + 0.01u^2 + 0.001u^3 - 2.02u^4 + 2im * u^4 * (1 - u)
+    F = System([x^2 - a(1 - 10p)^2, y^4 - 1], [x, y], [p])
+    H = ParameterHomotopy(InterpretedSystem(F), [1.0], [0.0])
+    points(u) = [ComplexF64[s * a(u), q] for s in (-1, 1) for q in (1, im, -1, -im)]
+    starts, targets = points(-9.0), points(1.0)
+    R = solve(H, starts; workers = 1, certify = :none, show_progress = false)
+    @test nregular(R) == 8
+    for (i, r) in enumerate(R.records)
+        @test r.start == i
+        @test r.x ≈ targets[i]
+    end
+end
