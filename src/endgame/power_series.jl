@@ -102,6 +102,31 @@ function dds_dd(dZ::Vector{ComplexDF64}, c::Float64, m::Int, s::Float64x2)
     scale = (Float64x2(m) * Float64x2(c)) / s
     ComplexDF64[dZ[i] * scale for i in eachindex(dZ)]
 end
+
+# For the winding test there are always two Hermite nodes. Use the same
+# divided differences and nested evaluation as hermite, one coordinate at
+# a time. This avoids allocating node, coefficient and prediction vectors.
+function _winding_error!(work::Vector{ComplexDF64}, cs::Vector{Float64}, Zs::Vector{Vector{ComplexDF64}},
+        dZs::Vector{Vector{ComplexDF64}}, j::Int, Δ::Int, μ::Int)
+    a, b = j - 2 * Δ, j - Δ
+    s₁, s₂, s = s_of_dd(cs[a], μ), s_of_dd(cs[b], μ), s_of_dd(cs[j], μ)
+    h = s₂ - s₁
+    t₁, t₂ = s - s₁, s - s₂
+    f₁ = (Float64x2(μ) * Float64x2(cs[a])) / s₁
+    f₂ = (Float64x2(μ) * Float64x2(cs[b])) / s₂
+    x, y, z = Zs[a], Zs[b], Zs[j]
+    dx, dy = dZs[a], dZs[b]
+    @inbounds for i in eachindex(work, x, y, z, dx, dy)
+        d₁, d₂ = dx[i] * f₁, dy[i] * f₂
+        slope = (y[i] - x[i]) / h
+        c₂ = (slope - d₁) / h
+        c₃ = ((d₂ - slope) / h - c₂) / h
+        pred = x[i] + t₁ * (d₁ + t₁ * (c₂ + t₂ * c₃))
+        work[i] = pred - z[i]
+    end
+    Float64(maximum(abs, work))
+end
+
 function _hermite_dd_eval(cs::Vector{Float64}, Xs::Vector{Vector{ComplexDF64}},
         dXs::Vector{Vector{ComplexDF64}}, idxs, μ::Int, s_target::Float64x2)
     s_nodes = Float64x2[s_of_dd(cs[i], μ) for i in idxs]
@@ -399,6 +424,7 @@ function power_series_endgame(E::Endgame, x, c;
     a_patch = _patch_cancelled(E.a, x_dd) ? _safe_patch(E, x_dd) : E.a
     Z, dZ = projective_dd(E, x_dd, ẋ_dd, a_patch)
     Zs, dZs = [Z], [dZ]
+    winding_work = similar(Z)
     m = m_prev = 1
     est_prev = nothing
     best = (Inf, Z, 1, c)
@@ -467,8 +493,7 @@ function power_series_endgame(E::Endgame, x, c;
         L_cs ≥ 3 || continue
         errs = map(1:base_max) do μ
             Δp = _adaptive_stride(μ, L_cs, 2)
-            pred = _hermite_dd_eval(cs, Zs, dZs, (L_cs - 2 * Δp, L_cs - Δp), μ, s_of_dd(cs[L_cs], μ))
-            Float64(maximum(abs, pred .- Zs[L_cs]))
+            _winding_error!(winding_work, cs, Zs, dZs, L_cs, Δp, μ)
         end
         noise = WINDING_NOISE * Float64(maximum(abs, Zs[end]))
         m = something(findfirst(e -> e ≤ WINDING_TRIAL * minimum(errs) + noise, errs), 1)

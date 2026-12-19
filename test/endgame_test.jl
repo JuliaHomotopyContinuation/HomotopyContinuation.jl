@@ -1281,3 +1281,20 @@ end
     ModelKit.unique_variable(:chart_test)
     @test templates !== hc._solve_chart_templates(H)
 end
+
+@testset "Two-node winding errors match generic Hermite interpolation" begin
+    hc = HomotopyContinuation
+    rng = MersenneTwister(574)
+    cs = [0.1 * 0.25^k for k in 0:18]
+    for n in (1, 4, 11, 33)
+        zs = [hc.ComplexDF64.(randn(rng, ComplexF64, n)) for c in cs]
+        dzs = [hc.ComplexDF64.(randn(rng, ComplexF64, n) ./ c) for c in cs]
+        work = similar(zs[1])
+        for j in (3, 10, 19), μ in 1:hc.WINDING_BASE
+            Δ = hc._adaptive_stride(μ, j, 2)
+            pred = hc._hermite_dd_eval(cs, zs, dzs, (j - 2Δ, j - Δ), μ, hc.s_of_dd(cs[j], μ))
+            @test isequal(hc._winding_error!(work, cs, zs, dzs, j, Δ, μ),
+                Float64(maximum(abs, pred .- zs[j])))
+        end
+    end
+end
