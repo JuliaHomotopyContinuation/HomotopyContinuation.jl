@@ -1143,6 +1143,50 @@ let
             (:(op == $op), quote r = $r; _store_taylor!(tape, o, r.val, L, V) end)
         end
     end
+    # A curved parameter path uses full series for both factors. Keep the
+    # operand order of the generic Taylor methods. During an incremental
+    # pass only coefficients K-1 and K can change. Inlining the arithmetic
+    # lets the compiler omit the lower coefficients of the result.
+    pair_branches = map(collect(HOT_OPS)) do op
+        n = arity(op)
+        rhs = if op in (OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT)
+            :(_exec_lin_poly_fallback!(tape, $op, a₁, a₂, a₃, a₄, o, V, K - 1))
+        else
+            f = taylor_op_call(op)
+            call = mk_call(f, n, 0, true)
+            if n == 2 && op in _FAST_TAYLOR_OPS
+                scalar_call = nested_ifs([(:($(args[j]) ≤ scalar_end),
+                    mk_call(f, n, 1 << (j - 1), true)) for j = 1:n], call)
+                call = :(T === ComplexF64 ? $scalar_call : $call)
+            end
+            quote
+                r = $call
+                tape[K, o] = r.val[K]
+                tape[K + 1, o] = r.val[K + 1]
+            end
+        end
+        (:(op == $op), quote
+            while true
+                instr = instructions[k += 1]
+                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
+                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
+                o = Int(instr.output)
+                $rhs
+                instructions[k + 1].op == $op || break
+            end
+        end)
+    end
+    @eval @noinline function _execute_taylor_pair!(
+        tape::Matrix{T}, instructions::Vector{Instruction}, V::Val{K}, scalar_end,
+    ) where {T,K}
+        k = 0
+        @inbounds while true
+            op = instructions[k + 1].op
+            $(nested_ifs(pair_branches, :(break)))
+        end
+        tape
+    end
+
     for (fname, ops) in ((:execute_taylor_tape_poly!, collect(HOT_OPS)),
                          (:execute_taylor_tape!, ordered_ops()))
         for (sig, br) in ((:(tape::Matrix{ComplexF64}), mk_branches(ops, true)),
@@ -1423,7 +1467,9 @@ end
             @inbounds tape[K + 1, ti] = t_is_taylor ? taylor_coefficient(t, K) :
                                         !isnothing(t) ? zero(T) : tape[K + 1, ti]
         end
-        if seq.is_poly_ops
+        if seq.is_poly_ops && K <= 3 && T <: Union{ComplexF64,ComplexVec8}
+            _execute_taylor_pair!(tape, I.instructions, Val(K), scalar_end)
+        elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), K - 1, scalar_end)
         else
             Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), true, p_or_t_taylor)
@@ -1442,7 +1488,9 @@ end
                 tape[k + 1, ti] = taylor_coefficient(t, k)
             end
         end
-        if seq.is_poly_ops
+        if seq.is_poly_ops && K == 1 && T <: Union{ComplexF64,ComplexVec8}
+            _execute_taylor_pair!(tape, I.instructions, Val(K), scalar_end)
+        elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), 0, scalar_end)
         else
             Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), false, p_or_t_taylor)

@@ -456,6 +456,36 @@
         end
     end
 
+    @testset "Incremental Taylor passes on curved polynomial paths" begin
+        @var x[1:4] p[1:4]
+        f = System([(x[1] + p[1])^3 + 3x[2] - p[2], p[2] * x[1] * x[2],
+                    p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5,
+                    x[2] * x[3] + p[2] * x[4], x[1] * x[3] - p[4] * x[2]], x, p)
+        seq = ModelKit.instruction_sequence(f)
+        @test seq.is_poly_ops
+        rng = Random.Xoshiro(764)
+        for T in (ComplexF64, ModelKit.ComplexVec8)
+            sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
+                ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
+            tape = ModelKit.TaylorTape{T}(seq)
+            u = zeros(T, 6)
+            for _ = 1:2
+                X = [sample() for _ = 1:3, _ = 1:4]
+                P = TaylorVector{4}([sample() for _ = 1:4, _ = 1:4])
+                for k = 1:3
+                    tx = TaylorVector{k}(X[1:k, :])
+                    ModelKit.execute_taylor!(u, Val(k), tape, tx, nothing, P; incremental = k > 1)
+                    # Recompute every coefficient on the original polynomial tape.
+                    ref = copy(tape.tape)
+                    ModelKit.execute_taylor_tape_poly!(ref, tape.instructions, Val(k), 0,
+                        last(seq.constants_range))
+                    @test isequal(tape.tape, ref)
+                    @test isequal(u, ref[k + 1, tape.outputs])
+                end
+            end
+        end
+    end
+
     @testset "Linear Taylor products match full series arithmetic" begin
         @var x[1:4] p[1:4]
         sys = System([(x[1] + p[1])^3, p[2] * x[1] * x[2],
