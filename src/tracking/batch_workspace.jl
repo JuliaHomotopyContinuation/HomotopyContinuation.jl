@@ -1,9 +1,7 @@
 # 8-wide decoupled active-lane-refill SIMD batch tracker (`src/batch_tracker.jl`).
 #
-# Drives up to `BATCH_POOL = 32` independent paths simultaneously across 4 queues
-# (`q_init`, `q_iter1`, `q_iter2`, `q_taylor`) so that every Float64 evaluation,
-# Jacobian, LU factorization, triangular solve, and incremental Taylor pass executes
-# at full 8-wide SIMD lane utilization (`ComplexVec8` + `BatchSchurLU`/`BatchSplitLU`).
+# The four queues keep polynomial, Jacobian and Taylor evaluation eight lanes
+# wide. Larger square systems use scalar LU factors that stay with each slot.
 #
 # Architecture notes (keeping compile times < 1s globally):
 # - Flat top-level functions (zero nested closures, zero closure-type specialization).
@@ -18,6 +16,8 @@ const BATCH_POOL = 32
 const BATCH_CHUNK = 48
 const BATCH_MIN_PATHS = 8
 const BATCH_MAX_DENSE_N = 36
+# Bound the memory for 32 independent factorizations and the packed Jacobian.
+const BATCH_MAX_SLOT_N = 96
 const BATCH_MAX_OVERDET_M = 128
 
 # `batch_eval_system` and `batch_scaling` are defined in `src/schur.jl`.
@@ -33,7 +33,8 @@ function can_batch_track(H::ParameterHomotopy, options::TrackerOptions)
     if m > n
         return n ≤ BATCH_MAX_DENSE_N && m ≤ BATCH_MAX_OVERDET_M
     end
-    n ≤ BATCH_MAX_DENSE_N || schur_layout(F_int) !== nothing
+    n ≤ BATCH_MAX_DENSE_N || schur_layout(F_int) !== nothing ||
+        (!WASM_BUILD && n ≤ BATCH_MAX_SLOT_N && H.F isa ModelKit.InterpretedSystem)
 end
 
 mutable struct BatchSlot
@@ -47,7 +48,7 @@ mutable struct BatchSlot
     w::Vector{Float64}
     tx::Matrix{ComplexF64}     # (4, n)
     τ::Float64
-    lu::SlotSolverLU
+    lu::SolverLU
     # Active Newton-step state
     r′::Float64
     h::Float64
@@ -71,7 +72,7 @@ function BatchSlot(m::Int, n::Int, lu)
         ones(Float64, n),
         zeros(ComplexF64, 4, n),
         NO_POLE,
-        SlotSolverLU(lu),
+        SolverLU(lu),
         1.0, 0.0, 0, Inf, NaN, NaN, 0, NaN,
     )
 end
@@ -206,7 +207,7 @@ end
     nothing
 end
 
-@inline extract_lane!(slot::SlotSolverLU, lu::BatchSplitLU, w::Int) =
+@inline extract_lane!(slot::SolverLU, lu::BatchSplitLU, w::Int) =
     extract_lane!(slot.split::SplitLU, lu, w)
 
 init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
@@ -238,6 +239,11 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         lu8 = BatchSolverLU(BatchSchurLU{BATCH_W}(layout))
         slots = [BatchSlot(n, n, SchurLU(layout)) for _ = 1:BATCH_POOL]
         immediate_thresh = 6
+    elseif _is_param_homotopy(H) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
+            !WASM_BUILD && F_int isa ModelKit.InterpretedSystem
+        lu8 = BatchSolverLU(BLU_SLOT, fill(false, BATCH_W), nothing, nothing, nothing)
+        slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ = 1:BATCH_POOL]
+        immediate_thresh = 8
     else
         lu8 = BatchSolverLU(BatchSplitLU{BATCH_W}(n))
         slots = [BatchSlot(n, n, SplitLU(n)) for _ = 1:BATCH_POOL]

@@ -786,6 +786,11 @@ end
 
 const CHORD_CORRECT_MIN_N = 8
 
+@inline _try_chord(opts, n, iters, prev) =
+    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 && prev <= 1e-3
+@inline _accept_chord(opts, nrm, prev) =
+    isfinite(nrm) && (nrm <= opts.newton_tol || nrm < min(0.25, opts.max_contraction) * prev)
+
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
 # (converged, ‖Δx‖_w of the last update, contraction Θ of the last two, iteration count)
 function correct!(T::Tracker, r′, st::TrackState)
@@ -793,18 +798,16 @@ function correct!(T::Tracker, r′, st::TrackState)
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st)::Tuple{Bool,Float64,Float64,Int}
     opts = T.options
-    allow_chord = opts.mode === :main && size(T.U, 2) >= CHORD_CORRECT_MIN_N
-    chord_lim = min(0.25, opts.max_contraction)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:opts.max_newton
         used_chord = false
         have_dd_residual = false
-        if allow_chord && k > 1 && prev <= 1e-3
+        if _try_chord(opts, size(T.U, 2), k - 1, prev)
             if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
                 have_dd_residual = true
                 nrm_c = weighted_norm(T.Δx, T.w)
-                if isfinite(nrm_c) && (nrm_c <= opts.newton_tol || nrm_c < chord_lim * prev)
+                if _accept_chord(opts, nrm_c, prev)
                     used_chord = true
                     nrm = nrm_c
                 end

@@ -35,7 +35,7 @@ function _small_or_blas_mul!(C::Matrix{ComplexF64}, A::Matrix{ComplexF64}, B::Ma
     C
 end
 
-# Static tagged-union dispatch builder shared by `SolverLU`, `BatchSolverLU`, `SlotSolverLU`.
+# Static tagged-union dispatch builder shared by `SolverLU` and `BatchSolverLU`.
 function _tagged_branch_body(obj::Symbol, call::Expr, branches)
     ex = nothing
     for i = length(branches):-1:1

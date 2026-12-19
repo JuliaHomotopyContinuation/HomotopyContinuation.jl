@@ -498,6 +498,80 @@
     end
 end
 
+@testset "SIMD evaluation with path-local LU factors" begin
+    HC = HomotopyContinuation
+    # Ten local triples share ten global coordinates. Eliminating the first
+    # three equations of each group leaves x[k]^2 = p for its global variable.
+    @var x[1:40] p
+    z = [v^2 - p for v in x]
+    g = sum(z[1:10])
+    eqs = Expression[]
+    for k in 1:10
+        a, b, c = z[(3k + 8):(3k + 10)]
+        append!(eqs, (a + g, b + g, c + g, a + b + c + 3g + z[k]))
+    end
+    F = InterpretedSystem(System(eqs, x, [p]))
+    opts = TrackerOptions(; max_precision = :float64)
+    H = ParameterHomotopy(F, [1.0], [4.0])
+    W = HC.BatchWorkspace(H)
+    @test HC.can_batch_track(H, opts)
+    @test !HC.can_batch_track(H, HC.with_options(opts; residual = :double_double))
+    @test HC._slot_factors(W)
+    @test W.slots[1].lu.tag == Tracker(H).LU.tag
+    @test W.slots[1].lu !== W.slots[2].lu
+
+    # Swap the lanes between iterations. The small correction can reuse its
+    # factors. The large one must be recomputed at the original trial point.
+    W.batch_ids[1:2] .= (1, 2)
+    fill!(W.r_buf, 1.0)
+    HC.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
+    s1, s2 = W.slots[1], W.slots[2]
+    fill!(s1.x̂, 1.0)
+    fill!(s2.x̂, -1.0)
+    HC._pack_batch_x!(W, 2, true)
+    HC._slot_newton!(W, opts, 2, false)
+    @test s1.st.factorizations == s2.st.factorizations == 1
+    s1.iters = s2.iters = 1
+    s1.prev_nrm = s2.prev_nrm = 1e-3
+    fill!(s1.x̂, 1 + 1e-6)
+    fill!(s2.x̂, -1.1)
+    W.batch_ids[1:2] .= (2, 1)
+    HC._pack_batch_x!(W, 2, true)
+    HC._slot_newton!(W, opts, 2, false)
+    @test (s1.st.factorizations, s1.st.solves) == (1, 2)
+    @test (s2.st.factorizations, s2.st.solves) == (2, 3)
+    @test s1.ẋ ≈ fill(((1 + 1e-6)^2 - 1) / 2, 40)
+    @test s2.ẋ ≈ fill((1.1^2 - 1) / -2.2, 40)
+    @test all(==(-1.1), s2.x̂)
+
+    # Combine a new step with an eligible correction in the same batch.
+    s1.iters = 0
+    fill!(s2.x̂, -1.0)
+    HC._pack_batch_x!(W, 2, true)
+    HC._slot_newton!(W, opts, 2, false)
+    @test (s1.st.factorizations, s1.st.solves) == (2, 3)
+    @test (s2.st.factorizations, s2.st.solves) == (2, 4)
+    @test all(iszero, s2.ẋ)
+
+    # Refill the slot pool and drain a partial batch. A singular start
+    # between valid lanes must not change the order of the surviving paths.
+    starts = [ComplexF64[isodd(k >> (j % 6)) ? -1 : 1 for j in 1:40] for k in 1:35]
+    fill!(starts[4], 0)
+    for path in (:linear, :arc)
+        Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
+        T = Tracker(Hpath; options = opts)
+        sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, length(starts)))
+        HC.batch_track_chunk!(HC.BatchWorkspace(Hpath), T, sink, starts,
+            eachindex(starts), 1.0, 0.0, opts.max_steps, false)
+        @test !is_success(sink.results[4])
+        for i in eachindex(starts)
+            i == 4 && continue
+            @test is_success(sink.results[i])
+            @test sink.results[i].x ≈ 2 .* starts[i]
+        end
+    end
+end
+
 @testset "First-pass work limit across the batch threshold" begin
     @var x p
     H = ParameterHomotopy(InterpretedSystem(System([x^2 - p], [x], [p])), [1], [4])

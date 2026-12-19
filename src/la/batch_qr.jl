@@ -1,5 +1,5 @@
 # W-wide cross-path SIMD Householder QR factorization (`BatchQR{W}`) and
-# non-parametric 8-wide tagged wrappers (`BatchSolverLU`, `SlotSolverLU`).
+# non-parametric 8-wide tagged wrapper (`BatchSolverLU`).
 
 using .ModelKit: op_muladd
 
@@ -240,11 +240,12 @@ function extract_lane!(dest::SplitQR, src::BatchQR{W}, w::Int) where {W}
 end
 
 # ---------------------------------------------------------------------------
-# Tagged non-parametric 8-wide batch & slot wrappers
+# Tagged non-parametric 8-wide batch wrapper
 # ---------------------------------------------------------------------------
 const BLU_SPLIT = UInt8(1)
 const BLU_SCHUR = UInt8(2)
 const BLU_QR    = UInt8(3)
+const BLU_SLOT  = UInt8(4)  # Only the success flags are shared. Each path owns its factors.
 
 struct BatchSolverLU
     tag::UInt8
@@ -258,28 +259,11 @@ BatchSolverLU(F::BatchSchurLU{8}) = BatchSolverLU(BLU_SCHUR, F.nonsingular, noth
 BatchSolverLU(F::BatchQR{8})      = BatchSolverLU(BLU_QR,    F.nonsingular, nothing, nothing, F)
 BatchSolverLU(F::BatchSolverLU)   = F
 
-struct SlotSolverLU
-    tag::UInt8
-    split::Union{Nothing,SplitLU}
-    schur::Union{Nothing,SchurLU}
-    qr::Union{Nothing,SplitQR}
-end
-SlotSolverLU(F::SplitLU)      = SlotSolverLU(BLU_SPLIT, F, nothing, nothing)
-SlotSolverLU(F::SchurLU)      = SlotSolverLU(BLU_SCHUR, nothing, F, nothing)
-SlotSolverLU(F::SplitQR)      = SlotSolverLU(BLU_QR,    nothing, nothing, F)
-SlotSolverLU(F::SlotSolverLU) = F
-
 const _BATCH_LU_VARIANTS = (
     (:BLU_SPLIT, :split, :(BatchSplitLU{8})),
     (:BLU_SCHUR, :schur, :(BatchSchurLU{8})),
     (:BLU_QR,    :qr,    :(BatchQR{8})),
 )
-const _SLOT_LU_VARIANTS = (
-    (:BLU_SPLIT, :split, :SplitLU),
-    (:BLU_SCHUR, :schur, :SchurLU),
-    (:BLU_QR,    :qr,    :SplitQR),
-)
-
 @eval @inline function batch_factorize!(F::BatchSolverLU, A::Matrix{ComplexVec8})
     $(_tagged_branch_body(:F, :(batch_factorize!(_, A)), _BATCH_LU_VARIANTS))
     F
@@ -287,10 +271,7 @@ end
 @eval @inline function batch_ldiv!(X::Vector{ComplexVec8}, F::BatchSolverLU, B::Vector{ComplexVec8})
     $(_tagged_branch_body(:F, :(batch_ldiv!(X, _, B)), _BATCH_LU_VARIANTS))
 end
-@eval @inline function LinearAlgebra.ldiv!(x::AbstractVector{ComplexF64}, F::SlotSolverLU, b::AbstractVector{ComplexF64})
-    $(_tagged_branch_body(:F, :(LinearAlgebra.ldiv!(x, _, b)), _SLOT_LU_VARIANTS))
-end
-@inline function extract_lane!(dest::SlotSolverLU, src::BatchSolverLU, w::Int)
+@inline function extract_lane!(dest::SolverLU, src::BatchSolverLU, w::Int)
     t = src.tag
     if t == BLU_SPLIT
         extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{8}, w)

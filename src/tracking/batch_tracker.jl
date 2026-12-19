@@ -599,6 +599,82 @@ Base.@nospecializeinfer @inline function _batch_accept_and_advance!(W::BatchWork
     nothing
 end
 
+# Read one lane directly into the scalar factorization. The block solver
+# reads its blocks directly and can still access the full matrix on fallback.
+struct _JacobianLane{T} <: AbstractMatrix{ComplexF64}
+    data::T
+    lane::Int
+end
+Base.size(A::_JacobianLane) = (size(A.data, 2), size(A.data, 3))
+Base.@propagate_inbounds function Base.getindex(A::_JacobianLane, i::Int, j::Int)
+    ComplexF64(A.data[A.lane, i, j], A.data[A.lane + BATCH_W, i, j])
+end
+
+@inline _slot_factors(W::BatchWorkspace) = W.lu8.tag == BLU_SLOT
+@inline _slot_factors(::_ArcBatch) = false
+
+# The first Newton iteration always refreshes a slot's factors. A second
+# iteration may reuse them even if the scheduler moved the slot to another lane.
+@noinline function _slot_newton!(W::BatchWorkspace, opts::TrackerOptions, m::Int, init::Bool)
+    slots, ids, ok = W.slots, W.batch_ids, W.lu8.nonsingular
+    chord = 0
+    if !init && opts.polish_cond == Inf
+        @inbounds for w = 1:m
+            slot = slots[ids[w]]
+            if _try_chord(opts, W.n, slot.iters, slot.prev_nrm)
+                chord |= 1 << (w - 1)
+            end
+        end
+    end
+
+    # Mixed batches need the Jacobian anyway. If all lanes can reuse LU,
+    # delay Jacobian evaluation until a correction fails the contraction test.
+    have_jac = chord != (1 << m) - 1
+    if have_jac
+        batch_eval_and_jac!(W, W.homotopy)
+        _scale_u_and_U!(W)
+    else
+        ModelKit.evaluate!(W.u8, W.F_int, W.x8, W.p8)
+        _scale_u!(W)
+    end
+    raw_u = reinterpret(reshape, Float64, W.u8)
+    raw_U = reinterpret(reshape, Float64, W.U8)
+    raw_dx = reinterpret(reshape, Float64, W.Δx8)
+    @inbounds for w = 1:m
+        slot = slots[ids[w]]
+        reuse = !iszero(chord & (1 << (w - 1)))
+        if reuse
+            dx = _decoupled_solve_lane!(slot, raw_u, w, W.m)
+            reuse = _accept_chord(opts, weighted_norm(dx, slot.w), slot.prev_nrm)
+        end
+        if !reuse
+            if !have_jac
+                batch_eval_and_jac!(W, W.homotopy)
+                _scale_u_and_U!(W)
+                have_jac = true
+            end
+            factorize!(slot.lu, _JacobianLane(raw_U, w))
+            slot.st.factorizations += 1
+            ok[w] = LinearAlgebra.issuccess(slot.lu)
+            ok[w] || continue
+            _decoupled_solve_lane!(slot, raw_u, w, W.m)
+        else
+            ok[w] = true
+        end
+        for i = 1:W.n
+            raw_dx[w, i], raw_dx[w + BATCH_W, i] = reim(slot.ẋ[i])
+        end
+    end
+    nothing
+end
+
+@inline function _batch_newton_solve!(A::_BatchBuffers, opts, m, init)
+    _slot_factors(A) && return _slot_newton!(A, opts, m, init)
+    _evaluate_factor!(A, opts)
+    batch_ldiv!(A.Δx8, A.lu8, A.u8)
+    nothing
+end
+
 Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
         cfg::BatchCfg, m::Int)
     opts = cfg.opts
@@ -614,18 +690,17 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
     fill!(W.r_buf, 1.0)
     _pack_batch_x!(W, m, false)
     pack_batch_homotopy!(W, W.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-    _evaluate_factor!(W, opts)
-    batch_ldiv!(W.Δx8, lu8, W.u8)
+    _batch_newton_solve!(W, opts, m, true)
 
     raw_dx = reinterpret(reshape, Float64, W.Δx8)
     empty!(conv_lanes)
     @inbounds for w = 1:m
         sid = batch_ids[w]
         slot = slots[sid]
-        slot.st.factorizations += 1
+        _slot_factors(W) || (slot.st.factorizations += 1)
         ok = lu8.nonsingular[w]
         if ok
-            slot.st.solves += 1
+            _slot_factors(W) || (slot.st.solves += 1)
             wi = BATCH_W + w
             for i = 1:n
                 dr, di = raw_dx[w, i], raw_dx[wi, i]
@@ -646,7 +721,20 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
         end
     end
     isempty(conv_lanes) && return
-    ok_mask = _run_immediate_taylor!(W, cfg.ca, cfg.cb, cfg.is_chord, true)
+    ok_mask = if _slot_factors(W)
+        # Compact successful lanes before Taylor evaluation. A failed
+        # initialization must never supply a factor to a predictor solve.
+        for (idx, w) in enumerate(conv_lanes)
+            batch_ids[idx] = batch_ids[w]
+            conv_lanes[idx] = idx
+            slot = slots[batch_ids[idx]]
+            copyto!(slot.x̂, slot.st.x)
+            slot.r′ = 1.0
+        end
+        _run_decoupled_taylor!(W, length(conv_lanes), cfg.ca, cfg.cb, cfg.is_chord)
+    else
+        _run_immediate_taylor!(W, cfg.ca, cfg.cb, cfg.is_chord, true)
+    end
     for (idx, w) in enumerate(conv_lanes)
         sid = batch_ids[w]
         slot = slots[sid]
@@ -715,8 +803,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
     end
     _pack_batch_x!(A, m, true)
     pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-    _evaluate_factor!(A, opts)
-    batch_ldiv!(A.Δx8, lu8, A.u8)
+    _batch_newton_solve!(A, opts, m, false)
 
     raw_dx = reinterpret(reshape, Float64, A.Δx8)
     empty!(conv_lanes)
@@ -731,7 +818,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         sid = batch_ids[w]
         slot = slots[sid]
         st = slot.st
-        st.factorizations += 1
+        _slot_factors(A) || (st.factorizations += 1)
         k = slot.iters + 1
         slot.iters = k
 
@@ -739,7 +826,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
             _handle_rejected!(W, T_sc, sink, cfg, sid, slot.last_nrm, slot.last_Θ, true)
             continue
         end
-        st.solves += 1
+        _slot_factors(A) || (st.solves += 1)
 
         wi = _width(A) + w
         x̂, Δx, wt = slot.x̂, slot.Δx, slot.w
@@ -819,7 +906,11 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
     isempty(conv_lanes) && return
     use_immediate = length(conv_lanes) ≥ W.immediate_thresh ||
         (is_draining && isempty(W.q_taylor) && length(conv_lanes) == m)
-    if use_immediate
+    if _slot_factors(A)
+        for w in conv_lanes
+            push!(W.q_taylor, batch_ids[w])
+        end
+    elseif use_immediate
         ok_mask = _run_immediate_taylor!(A, cfg.ca, cfg.cb, cfg.is_chord, false)
         for (idx, w) in enumerate(conv_lanes)
             sid = batch_ids[w]
