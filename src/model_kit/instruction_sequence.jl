@@ -95,7 +95,8 @@ function _seq_from_ir(F::Union{System,Homotopy}, ir::IntermediateRepresentation;
 end
 
 instruction_sequence(F::Union{System,Homotopy}; output_dim::Integer = length(F), compact::Bool = true) =
-    _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F), output_dim); compact)
+    _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F),
+        output_dim, optimize_products = true); compact)
 
 jacobian_instruction_sequence(F::Union{System,Homotopy}) =
     _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F)))

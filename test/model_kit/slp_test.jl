@@ -1,5 +1,45 @@
 @testset "ModelKit - SLP" begin
 
+    @testset "Shared products across equations" begin
+        # The unique factors have smaller DAG IDs than the shared pair.
+        @var early_factor[1:24] shared_a shared_b order_param[1:24]
+        eqs = [early_factor[i] * shared_a * shared_b + order_param[i] for i in 1:24]
+        vars = [early_factor; shared_a; shared_b]
+        sys = System(eqs, vars, order_param)
+        raw = ModelKit.intermediate_representation(eqs)
+        ordered = ModelKit.intermediate_representation(eqs; optimize_products = true)
+        @test length(ordered) < length(raw)
+        @test length(ModelKit.instruction_sequence(sys)) == length(ordered) + 1
+        @test ModelKit._try_symbolic_jacobian(eqs, length(vars))
+        @test length(ModelKit._best_jacobian_ir(eqs, vars)) <=
+              length(ModelKit._colored_jacobian_ir(eqs, vars))
+
+        F = InterpretedSystem(sys)
+        rng = Random.Xoshiro(762)
+        for T in (ComplexF64, ModelKit.ComplexVec{2}, ModelKit.ComplexVec4, ModelKit.ComplexVec8)
+            sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
+                ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), length(zero(T).r)))
+            x, p = T[sample() for _ in vars], T[sample() for _ in order_param]
+            u, J = zeros(T, 24), zeros(T, 24, 26)
+            ModelKit.evaluate!(u, F, x, p)
+            expected = [x[i] * (x[25] * x[26]) + p[i] for i in 1:24]
+            close(a, b) = T === ComplexF64 ? isapprox(a, b) :
+                all(isapprox.(a.r, b.r)) && all(isapprox.(a.i, b.i))
+            @test all(close.(u, expected))
+            ModelKit.evaluate_and_jacobian!(u, J, F, x, p)
+            @test all(close.(u, expected))
+            @test all(i -> close(J[i, i], x[25] * x[26]), 1:24)
+            @test all(i -> close(J[i, 25], x[i] * x[26]), 1:24)
+            @test all(i -> close(J[i, 26], x[i] * x[25]), 1:24)
+        end
+        a, b, c = vars[1:3]
+        for f in (a*b/c, a*b*c^9, sin(a*b*c), (a*b*c + 1)^3)
+            @test !ModelKit._try_symbolic_jacobian([f], length(vars))
+        end
+        @test !ModelKit._try_symbolic_jacobian(eqs, 1000)
+        @test !ModelKit._try_symbolic_jacobian(fill(a*b*c, 4096), 1)
+    end
+
     @testset "Scalar and SIMD value programs retain all outputs" begin
         @var x[1:48] p[1:2]
         s = System([x[i]^2 + x[i+1]^2 + x[i+2]^2 - p[1]*p[2] for i = 1:3:46], x, p)
