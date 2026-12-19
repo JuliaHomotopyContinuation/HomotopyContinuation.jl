@@ -480,6 +480,10 @@ function _select_best_edge(G::MonodromyGraph, opts::MonodromyOptions)
         e = G.edges[eid]
         e.active || continue
         for is_fwd in (true, false)
+            # A match fills both directions. Wait for outstanding batches
+            # on this edge before selecting reverse starts. Otherwise a
+            # worker can track a path whose inverse is still in flight.
+            (is_fwd ? e.inflight_bwd : e.inflight_fwd) > 0 && continue
             v = is_fwd ? e.v : e.u
             N_v = _pool_norbits(G.nodes[v].pool)
             infl = is_fwd ? e.inflight_fwd : e.inflight_bwd
