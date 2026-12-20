@@ -291,7 +291,7 @@ function clusters(xs, idx::Vector{Int}; rtol = 1e-6, σ::Union{Nothing,AbstractV
     end
     # Exclude any points whose projection overflowed to Inf/NaN from sorted sweeping.
     if !all(isfinite, pr)
-        keep = [pos for pos in eachindex(pr) if isfinite(pr[pos])]
+        keep = findall(isfinite, pr)
         fin_idx = fin_idx[keep]
         pr = pr[keep]
         length(fin_idx) <= 1 && return Vector{Int}[]
@@ -310,8 +310,9 @@ function clusters(xs, idx::Vector{Int}; rtol = 1e-6, σ::Union{Nothing,AbstractV
     for a in eachindex(o)
         i = o[a]
         w = if isfinite(scale_r)
-            mx = inv_σ === nothing ? maximum(abs, xs[fin_idx[i]]; init = 0.0) :
-                maximum(k -> abs(xs[fin_idx[i]][k]) * inv_σ[k], 1:n; init = 0.0)
+            xi = xs[fin_idx[i]]
+            mx = inv_σ === nothing ? maximum(abs, xi; init = 0.0) :
+                maximum(k -> abs(xi[k]) * inv_σ[k], 1:n; init = 0.0)
             nextfloat((scale_r * s + round_c * (1.0 + scale_r)) * max(1.0, mx))
         else
             Inf

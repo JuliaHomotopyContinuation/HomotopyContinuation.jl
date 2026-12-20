@@ -1,125 +1,176 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="730" viewBox="0 0 920 730" role="img" aria-label="HomotopyContinuation.jl v3 vs v2.22.4 solve times across 40 scenarios" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
-  <rect width="920" height="730" fill="#ffffff"/>
-  <text x="28" y="38" font-size="20" font-weight="700" fill="#0f172a">Solve time: HomotopyContinuation.jl v3 vs. v2.22.4</text>
-  <text x="28" y="61" font-size="12.5" fill="#64748b">40 parameter homotopies (80,875 paths, 1 thread, interpreted): <tspan font-weight="600" fill="#0f766e">26.0 s</tspan> vs. 355.4 s (<tspan font-weight="600" fill="#0f766e">13.7×</tspan> faster; 10.3× vs. compiled v2) · log scale</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="1004" viewBox="0 0 920 1004" role="img" aria-label="HomotopyContinuation.jl v3 vs v2.24.1 solve times across 46 scenarios" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <rect width="920" height="1004" fill="#ffffff"/>
+  <text x="28" y="38" font-size="20" font-weight="700" fill="#0f172a">Solve time: HomotopyContinuation.jl v3 vs. v2.24.1</text>
+  <text x="28" y="61" font-size="12.5" fill="#64748b">46 parameter homotopies (140,875 paths, 1 thread, interpreted): <tspan font-weight="600" fill="#0f766e">75.2 s</tspan> vs. 713.9 s (<tspan font-weight="600" fill="#0f766e">9.5×</tspan> faster; 8.3× vs. compiled v2) · log scale</text>
   <text x="892" y="88" font-size="11.5" font-weight="600" fill="#64748b" text-anchor="end">SPEEDUP</text>
-  <line x1="256.0" y1="94" x2="256.0" y2="652" stroke="#e2e8f0" stroke-dasharray="3,3"/>
-  <text x="256.0" y="670" font-size="11.5" fill="#64748b" text-anchor="middle">0.001 s</text>
-  <line x1="346.7" y1="94" x2="346.7" y2="652" stroke="#e2e8f0" stroke-dasharray="3,3"/>
-  <text x="346.7" y="670" font-size="11.5" fill="#64748b" text-anchor="middle">0.01 s</text>
-  <line x1="437.4" y1="94" x2="437.4" y2="652" stroke="#e2e8f0" stroke-dasharray="3,3"/>
-  <text x="437.4" y="670" font-size="11.5" fill="#64748b" text-anchor="middle">0.1 s</text>
-  <line x1="528.0" y1="94" x2="528.0" y2="652" stroke="#e2e8f0" stroke-dasharray="3,3"/>
-  <text x="528.0" y="670" font-size="11.5" fill="#64748b" text-anchor="middle">1 s</text>
-  <line x1="618.7" y1="94" x2="618.7" y2="652" stroke="#e2e8f0" stroke-dasharray="3,3"/>
-  <text x="618.7" y="670" font-size="11.5" fill="#64748b" text-anchor="middle">10 s</text>
-  <line x1="709.4" y1="94" x2="709.4" y2="652" stroke="#e2e8f0" stroke-dasharray="3,3"/>
-  <text x="709.4" y="670" font-size="11.5" fill="#64748b" text-anchor="middle">100 s</text>
-  <text x="242" y="117" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Nine-point four-bar</text>
-  <text x="242" y="133" font-size="11" fill="#64748b" text-anchor="end">34,608 paths · 4 targets</text>
-  <rect x="256.0" y="106" width="373.4" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="123" width="490.4" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="635.4" y="117" font-size="11" font-weight="600" fill="#0f766e">13.12 s</text>
-  <text x="752.4" y="134" font-size="11" fill="#64748b">255.94 s</text>
+  <line x1="256.0" y1="94" x2="256.0" y2="930" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="256.0" y="948" font-size="11.5" fill="#64748b" text-anchor="middle">0.001 s</text>
+  <line x1="346.7" y1="94" x2="346.7" y2="930" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="346.7" y="948" font-size="11.5" fill="#64748b" text-anchor="middle">0.01 s</text>
+  <line x1="437.3" y1="94" x2="437.3" y2="930" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="437.3" y="948" font-size="11.5" fill="#64748b" text-anchor="middle">0.1 s</text>
+  <line x1="528.0" y1="94" x2="528.0" y2="930" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="528.0" y="948" font-size="11.5" fill="#64748b" text-anchor="middle">1 s</text>
+  <line x1="618.7" y1="94" x2="618.7" y2="930" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="618.7" y="948" font-size="11.5" fill="#64748b" text-anchor="middle">10 s</text>
+  <line x1="709.4" y1="94" x2="709.4" y2="930" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+  <text x="709.4" y="948" font-size="11.5" fill="#64748b" text-anchor="middle">100 s</text>
+  <text x="242" y="117" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Secant σ₆ (3×4×6)</text>
+  <text x="242" y="133" font-size="11" fill="#64748b" text-anchor="end">10,000 paths · 66 vars</text>
+  <rect x="256.0" y="106" width="386.9" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="123" width="478.7" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="648.9" y="117" font-size="11" font-weight="600" fill="#0f766e">18.47 s</text>
+  <text x="740.7" y="134" font-size="11" fill="#64748b">190.15 s</text>
   <rect x="834" y="110" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="126" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">19.5×</text>
+  <text x="863" y="126" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">10.3×</text>
   <rect x="20" y="146" width="880" height="42" fill="#f8fafc" rx="6"/>
-  <text x="242" y="163" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Fano quintic lines</text>
-  <text x="242" y="179" font-size="11" fill="#0f766e" text-anchor="end">11,500 paths · 4 targets · +54 zeros</text>
-  <rect x="256.0" y="152" width="333.2" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="169" width="427.3" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="595.2" y="163" font-size="11" font-weight="600" fill="#0f766e">4.73 s</text>
-  <text x="689.3" y="180" font-size="11" fill="#64748b">51.49 s</text>
+  <text x="242" y="163" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Tensor singular tuples</text>
+  <text x="242" y="179" font-size="11" fill="#64748b" text-anchor="end">10,000 paths · 6×8×13 (27 vars)</text>
+  <rect x="256.0" y="152" width="359.8" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="169" width="462.8" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="621.8" y="163" font-size="11" font-weight="600" fill="#0f766e">9.30 s</text>
+  <text x="724.8" y="180" font-size="11" fill="#64748b">127.02 s</text>
   <rect x="834" y="156" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="172" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">10.9×</text>
-  <text x="242" y="209" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Steiner conics (real)</text>
-  <text x="242" y="225" font-size="11" fill="#0f766e" text-anchor="end">13,056 paths · 4 targets · +1 zero</text>
-  <rect x="256.0" y="198" width="313.4" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="215" width="399.1" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="575.4" y="209" font-size="11" font-weight="600" fill="#0f766e">2.86 s</text>
-  <text x="661.1" y="226" font-size="11" fill="#64748b">25.20 s</text>
+  <text x="863" y="172" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">13.7×</text>
+  <text x="242" y="209" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Nine-point four-bar</text>
+  <text x="242" y="225" font-size="11" fill="#64748b" text-anchor="end">34,608 paths · 4 targets</text>
+  <rect x="256.0" y="198" width="356.3" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="215" width="453.2" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="618.3" y="209" font-size="11" font-weight="600" fill="#0f766e">8.50 s</text>
+  <text x="715.2" y="226" font-size="11" fill="#64748b">99.65 s</text>
   <rect x="834" y="202" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="218" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">8.8×</text>
+  <text x="863" y="218" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">11.7×</text>
   <rect x="20" y="238" width="880" height="42" fill="#f8fafc" rx="6"/>
-  <text x="242" y="255" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Steiner conics</text>
-  <text x="242" y="271" font-size="11" fill="#64748b" text-anchor="end">13,056 paths · 4 targets</text>
-  <rect x="256.0" y="244" width="289.3" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="261" width="374.8" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="551.3" y="255" font-size="11" font-weight="600" fill="#0f766e">1.55 s</text>
-  <text x="636.8" y="272" font-size="11" fill="#64748b">13.59 s</text>
+  <text x="242" y="255" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Matmul secant σ₅</text>
+  <text x="242" y="271" font-size="11" fill="#64748b" text-anchor="end">10,000 paths · 50 vars</text>
+  <rect x="256.0" y="244" width="366.7" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="261" width="452.8" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="628.7" y="255" font-size="11" font-weight="600" fill="#0f766e">11.07 s</text>
+  <text x="714.8" y="272" font-size="11" fill="#64748b">98.61 s</text>
   <rect x="834" y="248" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="264" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">8.8×</text>
-  <text x="242" y="301" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Tritangents</text>
-  <text x="242" y="317" font-size="11" fill="#64748b" text-anchor="end">2,880 paths · 4 targets</text>
-  <rect x="256.0" y="290" width="228.4" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="307" width="315.8" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="490.4" y="301" font-size="11" font-weight="600" fill="#0f766e">0.33 s</text>
-  <text x="577.8" y="318" font-size="11" fill="#64748b">3.04 s</text>
+  <text x="863" y="264" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">8.9×</text>
+  <text x="242" y="301" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Coupled cluster LiH (4,8)</text>
+  <text x="242" y="317" font-size="11" fill="#0f766e" text-anchor="end">10,000 paths · 17 vars · +1 zero</text>
+  <rect x="256.0" y="290" width="363.4" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="307" width="450.7" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="625.4" y="301" font-size="11" font-weight="600" fill="#0f766e">10.19 s</text>
+  <text x="712.7" y="318" font-size="11" fill="#64748b">93.56 s</text>
   <rect x="834" y="294" width="58" height="24" fill="#f0fdfa" rx="12"/>
   <text x="863" y="310" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">9.2×</text>
   <rect x="20" y="330" width="880" height="42" fill="#f8fafc" rx="6"/>
-  <text x="242" y="347" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">3-torsion, genus 3 (#574)</text>
-  <text x="242" y="363" font-size="11" fill="#64748b" text-anchor="end">732 paths</text>
-  <rect x="256.0" y="336" width="291.3" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="353" width="303.6" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="553.3" y="347" font-size="11" font-weight="600" fill="#0f766e">1.63 s</text>
-  <text x="565.6" y="364" font-size="11" fill="#64748b">2.23 s</text>
+  <text x="242" y="347" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">SO(7) orthogonal group</text>
+  <text x="242" y="363" font-size="11" fill="#64748b" text-anchor="end">10,000 paths · 49 vars</text>
+  <rect x="256.0" y="336" width="340.1" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="353" width="425.3" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="602.1" y="347" font-size="11" font-weight="600" fill="#0f766e">5.64 s</text>
+  <text x="687.3" y="364" font-size="11" fill="#64748b">49.06 s</text>
   <rect x="834" y="340" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="356" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">1.4×</text>
-  <text x="242" y="393" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Katsura 10</text>
-  <text x="242" y="409" font-size="11" fill="#64748b" text-anchor="end">1,024 paths</text>
-  <rect x="256.0" y="382" width="208.7" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="399" width="277.2" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="470.7" y="393" font-size="11" font-weight="600" fill="#0f766e">0.20 s</text>
-  <text x="539.2" y="410" font-size="11" fill="#64748b">1.14 s</text>
+  <text x="863" y="356" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">8.7×</text>
+  <text x="242" y="393" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Fano quintic lines</text>
+  <text x="242" y="409" font-size="11" fill="#0f766e" text-anchor="end">11,500 paths · 4 targets · +5 zeros</text>
+  <rect x="256.0" y="382" width="324.7" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="399" width="387.0" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="586.7" y="393" font-size="11" font-weight="600" fill="#0f766e">3.81 s</text>
+  <text x="649.0" y="410" font-size="11" fill="#64748b">18.53 s</text>
   <rect x="834" y="386" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="402" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">5.7×</text>
+  <text x="863" y="402" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.9×</text>
   <rect x="20" y="422" width="880" height="42" fill="#f8fafc" rx="6"/>
-  <text x="242" y="439" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">RC circuit, badly scaled (#414)</text>
-  <text x="242" y="455" font-size="11" fill="#0f766e" text-anchor="end">144 paths · +79 certified zeros</text>
-  <rect x="256.0" y="428" width="275.1" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="445" width="271.6" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="537.1" y="439" font-size="11" font-weight="600" fill="#0f766e">1.08 s</text>
-  <text x="533.6" y="456" font-size="11" fill="#64748b">0.99 s</text>
-  <rect x="834" y="432" width="58" height="24" fill="#fef3c7" rx="12"/>
-  <text x="863" y="448" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">0.9×</text>
-  <text x="242" y="485" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Cyclooctane</text>
-  <text x="242" y="501" font-size="11" fill="#64748b" text-anchor="end">1,408 paths</text>
-  <rect x="256.0" y="474" width="210.6" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="491" width="267.9" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="472.6" y="485" font-size="11" font-weight="600" fill="#0f766e">0.21 s</text>
-  <text x="529.9" y="502" font-size="11" fill="#64748b">0.90 s</text>
+  <text x="242" y="439" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Steiner conics (real)</text>
+  <text x="242" y="455" font-size="11" fill="#0f766e" text-anchor="end">13,056 paths · 4 targets · +1 zero</text>
+  <rect x="256.0" y="428" width="303.2" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="445" width="374.6" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="565.2" y="439" font-size="11" font-weight="600" fill="#0f766e">2.21 s</text>
+  <text x="636.6" y="456" font-size="11" fill="#64748b">13.54 s</text>
+  <rect x="834" y="432" width="58" height="24" fill="#f0fdfa" rx="12"/>
+  <text x="863" y="448" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">6.1×</text>
+  <text x="242" y="485" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Cyclic 11</text>
+  <text x="242" y="501" font-size="11" fill="#64748b" text-anchor="end">10,000 paths · 11 vars</text>
+  <rect x="256.0" y="474" width="295.7" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="491" width="363.9" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="557.7" y="485" font-size="11" font-weight="600" fill="#0f766e">1.82 s</text>
+  <text x="625.9" y="502" font-size="11" fill="#64748b">10.32 s</text>
   <rect x="834" y="478" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="494" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.3×</text>
+  <text x="863" y="494" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">5.7×</text>
   <rect x="20" y="514" width="880" height="42" fill="#f8fafc" rx="6"/>
-  <text x="242" y="531" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Cyclic 7</text>
-  <text x="242" y="547" font-size="11" fill="#64748b" text-anchor="end">924 paths</text>
-  <rect x="256.0" y="520" width="161.2" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="537" width="223.3" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="423.2" y="531" font-size="11" font-weight="600" fill="#0f766e">0.06 s</text>
-  <text x="485.3" y="548" font-size="11" fill="#64748b">0.29 s</text>
+  <text x="242" y="531" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Steiner conics</text>
+  <text x="242" y="547" font-size="11" fill="#64748b" text-anchor="end">13,056 paths · 4 targets</text>
+  <rect x="256.0" y="520" width="275.7" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="537" width="354.3" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="537.7" y="531" font-size="11" font-weight="600" fill="#0f766e">1.10 s</text>
+  <text x="616.3" y="548" font-size="11" fill="#64748b">8.08 s</text>
   <rect x="834" y="524" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="540" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.8×</text>
-  <text x="242" y="577" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Bicritical cycle (#502)</text>
-  <text x="242" y="593" font-size="11" fill="#64748b" text-anchor="end">127 paths · 40 singular clusters</text>
-  <rect x="256.0" y="566" width="191.7" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="583" width="118.0" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="453.7" y="577" font-size="11" font-weight="600" fill="#0f766e">0.13 s</text>
-  <text x="380.0" y="594" font-size="11" fill="#64748b">0.02 s</text>
-  <rect x="834" y="570" width="58" height="24" fill="#fef3c7" rx="12"/>
-  <text x="863" y="586" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">0.2×</text>
+  <text x="863" y="540" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">7.4×</text>
+  <text x="242" y="577" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Tritangents</text>
+  <text x="242" y="593" font-size="11" fill="#64748b" text-anchor="end">2,880 paths · 4 targets</text>
+  <rect x="256.0" y="566" width="218.0" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="583" width="293.5" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="480.0" y="577" font-size="11" font-weight="600" fill="#0f766e">0.25 s</text>
+  <text x="555.5" y="594" font-size="11" fill="#64748b">1.73 s</text>
+  <rect x="834" y="570" width="58" height="24" fill="#f0fdfa" rx="12"/>
+  <text x="863" y="586" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">6.8×</text>
   <rect x="20" y="606" width="880" height="42" fill="#f8fafc" rx="6"/>
-  <text x="242" y="623" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">14 smaller systems</text>
-  <text x="242" y="639" font-size="11" fill="#64748b" text-anchor="end">1,416 paths</text>
-  <rect x="256.0" y="612" width="188.5" height="14" fill="#0f766e" rx="3"/>
-  <rect x="256.0" y="629" width="247.0" height="14" fill="#cbd5e1" rx="3"/>
-  <text x="450.5" y="623" font-size="11" font-weight="600" fill="#0f766e">0.12 s</text>
-  <text x="509.0" y="640" font-size="11" fill="#64748b">0.53 s</text>
-  <rect x="834" y="616" width="58" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="863" y="632" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.6×</text>
-  <rect x="28" y="684" width="14" height="12" fill="#0f766e" rx="3"/>
-  <text x="48" y="694" font-size="12" font-weight="600" fill="#334155">v3 (interpreted DAG)</text>
-  <rect x="196" y="684" width="14" height="12" fill="#cbd5e1" rx="3"/>
-  <text x="216" y="694" font-size="12" fill="#64748b">v2.22.4 (compile = :none)</text>
-  <text x="892" y="694" font-size="11.5" fill="#64748b" text-anchor="end">Apple M4 Max · 1 thread · amber = extra work recovering roots/clusters</text>
+  <text x="242" y="623" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">3-torsion, genus 3 (#574)</text>
+  <text x="242" y="639" font-size="11" fill="#64748b" text-anchor="end">732 paths · 336 singular</text>
+  <rect x="256.0" y="612" width="288.4" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="629" width="280.3" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="550.4" y="623" font-size="11" font-weight="600" fill="#0f766e">1.52 s</text>
+  <text x="542.3" y="640" font-size="11" fill="#64748b">1.23 s</text>
+  <rect x="834" y="616" width="58" height="24" fill="#fef3c7" rx="12"/>
+  <text x="863" y="632" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">0.8×</text>
+  <text x="242" y="669" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Katsura 10</text>
+  <text x="242" y="685" font-size="11" fill="#64748b" text-anchor="end">1,024 paths</text>
+  <rect x="256.0" y="658" width="196.8" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="675" width="255.4" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="458.8" y="669" font-size="11" font-weight="600" fill="#0f766e">0.15 s</text>
+  <text x="517.4" y="686" font-size="11" fill="#64748b">0.66 s</text>
+  <rect x="834" y="662" width="58" height="24" fill="#f0fdfa" rx="12"/>
+  <text x="863" y="678" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.4×</text>
+  <rect x="20" y="698" width="880" height="42" fill="#f8fafc" rx="6"/>
+  <text x="242" y="715" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">RC circuit, badly scaled (#414)</text>
+  <text x="242" y="731" font-size="11" fill="#0f766e" text-anchor="end">144 paths · +80 certified zeros</text>
+  <rect x="256.0" y="704" width="265.7" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="721" width="254.4" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="527.7" y="715" font-size="11" font-weight="600" fill="#0f766e">0.85 s</text>
+  <text x="516.4" y="732" font-size="11" fill="#64748b">0.64 s</text>
+  <rect x="834" y="708" width="58" height="24" fill="#fef3c7" rx="12"/>
+  <text x="863" y="724" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">0.8×</text>
+  <text x="242" y="761" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Cyclooctane</text>
+  <text x="242" y="777" font-size="11" fill="#64748b" text-anchor="end">1,408 paths</text>
+  <rect x="256.0" y="750" width="189.8" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="767" width="245.9" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="451.8" y="761" font-size="11" font-weight="600" fill="#0f766e">0.12 s</text>
+  <text x="507.9" y="778" font-size="11" fill="#64748b">0.52 s</text>
+  <rect x="834" y="754" width="58" height="24" fill="#f0fdfa" rx="12"/>
+  <text x="863" y="770" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.2×</text>
+  <rect x="20" y="790" width="880" height="42" fill="#f8fafc" rx="6"/>
+  <text x="242" y="807" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Cyclic 7</text>
+  <text x="242" y="823" font-size="11" fill="#64748b" text-anchor="end">924 paths</text>
+  <rect x="256.0" y="796" width="152.7" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="813" width="212.1" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="414.7" y="807" font-size="11" font-weight="600" fill="#0f766e">0.05 s</text>
+  <text x="474.1" y="824" font-size="11" fill="#64748b">0.22 s</text>
+  <rect x="834" y="800" width="58" height="24" fill="#f0fdfa" rx="12"/>
+  <text x="863" y="816" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.5×</text>
+  <text x="242" y="853" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">Bicritical cycle (#502)</text>
+  <text x="242" y="869" font-size="11" fill="#64748b" text-anchor="end">127 paths · 40 singular clusters</text>
+  <rect x="256.0" y="842" width="136.6" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="859" width="111.7" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="398.6" y="853" font-size="11" font-weight="600" fill="#0f766e">0.03 s</text>
+  <text x="373.7" y="870" font-size="11" fill="#64748b">0.02 s</text>
+  <rect x="834" y="846" width="58" height="24" fill="#fef3c7" rx="12"/>
+  <text x="863" y="862" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">0.5×</text>
+  <rect x="20" y="882" width="880" height="42" fill="#f8fafc" rx="6"/>
+  <text x="242" y="899" font-size="13.5" font-weight="600" fill="#0f172a" text-anchor="end">14 smaller systems</text>
+  <text x="242" y="915" font-size="11" fill="#64748b" text-anchor="end">1,416 paths</text>
+  <rect x="256.0" y="888" width="176.5" height="14" fill="#0f766e" rx="3"/>
+  <rect x="256.0" y="905" width="232.3" height="14" fill="#cbd5e1" rx="3"/>
+  <text x="438.5" y="899" font-size="11" font-weight="600" fill="#0f766e">0.09 s</text>
+  <text x="494.3" y="916" font-size="11" fill="#64748b">0.36 s</text>
+  <rect x="834" y="892" width="58" height="24" fill="#f0fdfa" rx="12"/>
+  <text x="863" y="908" font-size="13" font-weight="700" fill="#0f766e" text-anchor="middle">4.1×</text>
+  <rect x="28" y="962" width="14" height="12" fill="#0f766e" rx="3"/>
+  <text x="48" y="972" font-size="12" font-weight="600" fill="#334155">v3 (interpreted DAG)</text>
+  <rect x="196" y="962" width="14" height="12" fill="#cbd5e1" rx="3"/>
+  <text x="216" y="972" font-size="12" fill="#64748b">v2.24.1 (compile = :none)</text>
+  <text x="892" y="972" font-size="11.5" fill="#64748b" text-anchor="end">Apple M4 Max · 1 thread · amber = extra work recovering roots/clusters</text>
 </svg>

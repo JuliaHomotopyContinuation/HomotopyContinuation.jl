@@ -18,6 +18,14 @@ schur_model(F) = symbolic_system(F)
     end
 end
 
+# Keep the rounded product in the same position in the scalar and SIMD
+# branches of a batch. One exceptional lane can force a scalar retry.
+@inline function _schur_multiplier(ar, ai, br, bi, ::Val{FuseReal}) where {FuseReal}
+    re = fma(ar, br, -ai * bi)
+    im = FuseReal ? fma(ar, bi, ai * br) : fma(ai, br, ar * bi)
+    re, im
+end
+
 # Exact 3×2 local block partial-pivoting elimination with hardware FMA, shared by
 # `SchurLU` and `BatchSchurLU`.
 @inline function _schur_elim32(
@@ -28,7 +36,8 @@ end
     akr_a::Float64, aki_a::Float64,
     akr_b::Float64, aki_b::Float64,
     akr_c::Float64, aki_c::Float64,
-)
+    ::Val{Batch} = Val(false),
+) where {Batch}
     sa = muladd(ahr_a, ahr_a, ahi_a * ahi_a)
     sb = muladd(ahr_b, ahr_b, ahi_b * ahi_b)
     sc = muladd(ahr_c, ahr_c, ahi_c * ahi_c)
@@ -49,10 +58,15 @@ end
     end
     ip_z = _safe_cinv(ComplexF64(ahr_a, ahi_a), sa)
     ipr, ipi = real(ip_z), imag(ip_z)
-    mr = muladd(ahr_b, ipr, -ahi_b * ipi)
-    mi = muladd(ahr_b, ipi,  ahi_b * ipr)
-    nr = muladd(ahr_c, ipr, -ahi_c * ipi)
-    ni = muladd(ahr_c, ipi,  ahi_c * ipr)
+    if Batch && !WASM_BUILD
+        mr, mi = _schur_multiplier(ahr_b, ahi_b, ipr, ipi, Val(false))
+        nr, ni = _schur_multiplier(ahr_c, ahi_c, ipr, ipi, Val(true))
+    else
+        mr = muladd(ahr_b, ipr, -ahi_b * ipi)
+        mi = muladd(ahr_b, ipi,  ahi_b * ipr)
+        nr = muladd(ahr_c, ipr, -ahi_c * ipi)
+        ni = muladd(ahr_c, ipi,  ahi_c * ipr)
+    end
     qr = muladd(-mr, akr_a, muladd(mi, aki_a, akr_b))
     qi = muladd(-mr, aki_a, muladd(-mi, akr_a, aki_b))
     vr = muladd(-nr, akr_a, muladd(ni, aki_a, akr_c))
@@ -73,8 +87,12 @@ end
     end
     iq_z = _safe_cinv(ComplexF64(qr, qi), sq)
     iqr, iqi = real(iq_z), imag(iq_z)
-    wr = muladd(vr, iqr, -vi * iqi)
-    wi = muladd(vr, iqi,  vi * iqr)
+    if Batch && !WASM_BUILD
+        wr, wi = _schur_multiplier(vr, vi, iqr, iqi, Val(true))
+    else
+        wr = muladd(vr, iqr, -vi * iqi)
+        wi = muladd(vr, iqi,  vi * iqr)
+    end
     (true, a, b, c, ipr, ipi, mr, mi, nr, ni, akr_a, aki_a, iqr, iqi, wr, wi)
 end
 

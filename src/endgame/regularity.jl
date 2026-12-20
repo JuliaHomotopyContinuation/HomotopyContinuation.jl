@@ -116,6 +116,11 @@ const REWIND_RATIO = 10
   pass a reverse check to the same certified boundary root. The reverse check does
   not certify the intervening path.
 - `segment_budget = 300`: step budget of one endgame segment (sample interval or chord)
+- `max_qd_retries = 1`, `max_qd_detours = 1`: after a failed confirmation,
+  try one direct quad-double retry and one complex detour when eligible.
+  The thorough profile permits both direct retries and all six detours.
+  Set either limit to zero to disable that part of the search. These limits
+  are separate from the main tracker and its detour policy.
 - `max_dd_steps = 600`, `max_qd_steps = 100`, `max_cost_units = 25_000`:
   per-attempt precision and work limits for finish, sampling and confirmation.
   The main tracker has separate limits. The cumulative Cauchy search uses
@@ -146,6 +151,8 @@ Base.@kwdef struct EndgameOptions
     cluster_rtol::Float64 = 1e-4
     confirm::Symbol = :all
     confirm_budget::Int = 2000
+    max_qd_retries::Int = 1
+    max_qd_detours::Int = 1
     # steps per endgame segment (one sample interval or Cauchy chord): a healthy segment
     # takes 2–60; one that needs more is past the point where samples help (#414: a single
     # quad-double segment ran 10,000 steps, 3.4 s)
@@ -183,6 +190,7 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
     elseif profile === :thorough
         (confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
          max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
+         max_qd_retries = 2, max_qd_detours = 6,
          max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048)
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))

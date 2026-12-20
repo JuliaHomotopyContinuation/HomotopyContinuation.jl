@@ -18,6 +18,8 @@ Base.size(H::AbstractSolverHomotopy, d::Integer) = size(H)[d]
 @inline solver_homotopy(H::AbstractSolverHomotopy) = H
 @inline unwrap_homotopy(H::AbstractSolverHomotopy) = H
 @inline _is_param_homotopy(::AbstractSolverHomotopy) = false
+@inline _is_arc_param(::AbstractSolverHomotopy) = false
+@inline _is_geo_param(::AbstractSolverHomotopy) = false
 @inline _is_curved_param(::AbstractSolverHomotopy) = false
 @inline _is_solver_homotopy(::AbstractSolverHomotopy) = false
 

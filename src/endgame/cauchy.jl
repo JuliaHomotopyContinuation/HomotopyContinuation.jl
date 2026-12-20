@@ -96,14 +96,49 @@ end
 # a pure negative mode (a pole, pos ≈ 0) counts as one.
 function pole_fraction(xs)
     N = length(xs)
+    N <= 2 && return 0.0
+    m = (N - 1) ÷ 2
+    invN = 1.0 / N
+    # Precompute the N roots of unity once (N sincos calls instead of n * N^2).
+    tw_r = Vector{Float64}(undef, N)
+    tw_i = Vector{Float64}(undef, N)
+    θ = 2π * invN
+    @inbounds for k = 0:N-1
+        s, c = sincos(θ * k)
+        tw_r[k + 1] = c
+        tw_i[k + 1] = s
+    end
     η = 0.0
-    for i in eachindex(xs[1])
-        neg = pos = 0.0
-        for j = 1:(N-1)÷2
-            pos += abs(sum(xs[k+1][i] * cis(-2π * j * k / N) for k = 0:N-1)) / N
-            neg += abs(sum(xs[k+1][i] * cis(2π * j * k / N) for k = 0:N-1)) / N
+    @inbounds for i in eachindex(xs[1])
+        neg = 0.0
+        pos = 0.0
+        xmax = 1.0
+        for k = 1:N
+            a = abs(xs[k][i])
+            a > xmax && (xmax = a)
         end
-        e = POLE_NOISE * max(1, maximum(x -> abs(x[i]), xs))
+        for j = 1:m
+            pr = 0.0; pi = 0.0
+            nr = 0.0; ni = 0.0
+            idx = 0
+            for k = 1:N
+                z = xs[k][i]
+                xr, xi = real(z), imag(z)
+                c = tw_r[idx + 1]; s = tw_i[idx + 1]
+                ac = xr * c; bs = xi * s
+                as = xr * s; bc = xi * c
+                # z * cis(-θ) = (ac + bs) + i (bc - as); z * cis(+θ) = (ac - bs) + i (bc + as)
+                pr += ac + bs; pi += bc - as
+                nr += ac - bs; ni += bc + as
+                idx += j
+                idx >= N && (idx -= N)
+            end
+            pos += hypot(pr, pi)
+            neg += hypot(nr, ni)
+        end
+        pos *= invN
+        neg *= invN
+        e = POLE_NOISE * xmax
         pos + neg > 10e && (η = max(η, neg / (pos + 10e)))
     end
     η

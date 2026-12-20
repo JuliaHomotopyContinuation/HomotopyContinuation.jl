@@ -14,6 +14,7 @@ struct _ToricCellDupCache
     zd::Vector{ComplexDF64}
     ud::Vector{ComplexDF64}
     w::Vector{Float64}
+    phases::Matrix{ComplexF64}
 end
 
 function _ToricCellDupCache(H::ToricHomotopy)
@@ -31,6 +32,7 @@ function _ToricCellDupCache(H::ToricHomotopy)
         zeros(ComplexDF64, n),
         zeros(ComplexDF64, n),
         ones(Float64, n),
+        _probe_phases(n),
     )
 end
 
@@ -87,7 +89,7 @@ function _toric_cell_newton_estimate!(
     ω = 0.0
     for k = 1:probes
         @inbounds for j = 1:n
-            δ = ρ * w_out[j] * probe_phase(j, k)
+            δ = ρ * w_out[j] * probe_phase(dc.phases, j, k)
             dc.y[j] = z[j] + δ
             dc.v[j] = z[j] - δ
         end

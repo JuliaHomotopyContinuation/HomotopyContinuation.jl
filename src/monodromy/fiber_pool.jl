@@ -189,7 +189,9 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certi
         else
             ModelKit.execute!(nothing, cc.J, cc.jac_ball, cc.xb, p)
         end
-        ball_krawczyk_matrix!(cc)
+        # For a square system the preceding 53-bit proof used the same
+        # inverse. A row selection can change that invariant.
+        od === nothing ? _widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
         if weighted_krawczyk_rows!(cc, ε_try)
             ok = true
             @inbounds for i = 1:n

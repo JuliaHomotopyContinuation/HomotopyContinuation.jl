@@ -420,6 +420,8 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const qd_buf::_QDStorage
     # precision of the corrector on the current path: a rung of the precision ladder
     const rung::_PrecisionState
+    # reusable scratch TrackState for one-off derivative/refinement helpers
+    const scratch_st::TrackState
 end
 
 # A SIMD batch has its own fixed LU layout. A tag that declines a
@@ -516,7 +518,8 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         EXTENDED_TRACKING ? _ResidualStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
-        EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64())
+        EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
+        TrackState(zeros(ComplexF64, n), 0.0))
 end
 
 """
@@ -525,7 +528,9 @@ end
 Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, used by
 `floor = :start_set`.
 """
-function compute_scale!(s::Vector{Float64}, @nospecialize(starts))
+# Specialize on the collection so indexing and taking the magnitude of
+# each start coordinate do not require dynamic dispatch or boxing.
+function compute_scale!(s::Vector{Float64}, starts)
     k = length(starts)
     k == 0 && return s
     v = Vector{Float64}(undef, k)
@@ -564,22 +569,39 @@ end
 # Update Mᵢ with the accepted point x and recompute the weights. A coordinate whose weight
 # is zero gets the largest weight of the others (or 1).
 @inline function _update_weights!(M::Vector{Float64}, w::Vector{Float64}, x::AbstractVector,
-        s::Vector{Float64}, opts::TrackerOptions)
+        s::Vector{Float64}, opts::TrackerOptions,
+        inv_w::Union{Nothing,Vector{Float64}} = nothing)
     δ = opts.scale_floor
     use_start = opts.floor === :start_set
     wmax = 0.0
+    any_zero = false
     @inbounds for i in eachindex(x)
-        a = abs(x[i])
+        xi = x[i]
+        a = if xi isa ComplexF64
+            xr, xim = real(xi), imag(xi)
+            r2 = muladd(xr, xr, xim * xim)
+            (0x1p-996 <= r2 < 0x1p996) ? sqrt(r2) : abs(xi)
+        else
+            abs(xi)
+        end
         mi = a > M[i] ? a : M[i]
         M[i] = mi
         f = use_start ? δ * s[i] : δ * (mi > s[i] ? mi : s[i])
         wi = a > f ? a : f
         w[i] = wi
+        inv_w !== nothing && (inv_w[i] = 1.0 / wi)
         wi > wmax && (wmax = wi)
+        any_zero |= (wi == 0.0)
     end
-    wmax == 0.0 && (wmax = 1.0)
-    @inbounds for i in eachindex(w)
-        w[i] == 0.0 && (w[i] = wmax)
+    if any_zero
+        wmax == 0.0 && (wmax = 1.0)
+        inv_wmax = 1.0 / wmax
+        @inbounds for i in eachindex(w)
+            if w[i] == 0.0
+                w[i] = wmax
+                inv_w !== nothing && (inv_w[i] = inv_wmax)
+            end
+        end
     end
     w
 end

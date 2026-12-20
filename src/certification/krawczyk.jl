@@ -167,6 +167,7 @@ mutable struct CertifyCache
     const u::Vector{ComplexF64}
     const U::Matrix{ComplexF64}
     const LU::SolverLU
+    const inverse_block::Union{Nothing,_InverseBlock}
     const C::Matrix{ComplexF64}
     const Δ::Vector{ComplexF64}
     const e::Vector{ComplexF64}
@@ -236,7 +237,8 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         ones(Float64, m), falses(m),
     )
     lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
-    CertifyCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol,
+    block = m > n || lu_sol.tag == LU_SPLIT ? _inverse_block(n) : nothing
+    CertifyCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
         ModelKit.interpreter(Vector{CDisk}, P.eval_ComplexF64),
@@ -245,6 +247,14 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
         zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n),
         eval_dd, xdd, rdd, arb, od)
+end
+
+function _certify_inverse!(c::CertifyCache, lu::Union{SplitLU,SolverLU})
+    split = lu isa SolverLU ? lu.split : lu
+    if c.inverse_block !== nothing && split !== nothing && LinearAlgebra.issuccess(split)
+        return _inverse_columns!(c.C, split, c.inverse_block)
+    end
+    inv_matrix!(c.C, lu, c.e, c.Δ)
 end
 
 certify_cache(F::InterpretedSystem) =
@@ -341,7 +351,7 @@ function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
     end
     ok || return false
     c.overdet === nothing || return true
-    inv_matrix!(c.C, c.LU, c.e, c.Δ)
+    _certify_inverse!(c, c.LU)
     all(isfinite, c.C)
 end
 
@@ -364,8 +374,41 @@ end
     CDisk(m, up(fma(γ, S, R) * (1 + γ)))
 end
 
+# Concurrent calls to BLAS for small products can dominate certification.
+# The cache supplies distinct square matrices. Update two columns together
+# to reuse A. Each component still uses at most 2n roundings per dot product,
+# as required by the disk error bound above.
+@inline _cert_fma(a::Float64, b::Float64, c::Float64) = fma(a, b, c)
+@inline function _cert_fma(a::ComplexF64, b::ComplexF64, c::ComplexF64)
+    r = fma(-imag(a), imag(b), fma(real(a), real(b), real(c)))
+    i = fma(imag(a), real(b), fma(real(a), imag(b), imag(c)))
+    ComplexF64(r, i)
+end
+
+function _cert_product!(C::Matrix{T}, A::Matrix{T}, B::Matrix{T}) where {T<:Union{Float64,ComplexF64}}
+    n = size(C, 1)
+    n > 12 && return LinearAlgebra.mul!(C, A, B)
+    fill!(C, zero(T))
+    @inbounds for j in 1:2:n-1, k in 1:n
+        b, d = B[k, j], B[k, j+1]
+        @simd for i in 1:n
+            a = A[i, k]
+            C[i, j] = _cert_fma(a, b, C[i, j])
+            C[i, j+1] = _cert_fma(a, d, C[i, j+1])
+        end
+    end
+    if isodd(n)
+        @inbounds for k in 1:n
+            @simd for i in 1:n
+                C[i, n] = _cert_fma(A[i, k], B[k, n], C[i, n])
+            end
+        end
+    end
+    C
+end
+
 # M = C J(X) - I from c.C (Float64) and c.J (Euclidean disks) as midpoint and radius matrices
-# (Rump): mid(M) = C mid(J) by BLAS, rad(M) ≤ |C| rad(J) + γ |C| |mid(J)|.
+# (Rump): mid(M) = C mid(J), rad(M) ≤ |C| rad(J) + γ |C| |mid(J)|.
 function ball_krawczyk_matrix!(c::CertifyCache)
     J, C = c.J, c.C
     n = size(J, 1)
@@ -376,19 +419,37 @@ function ball_krawczyk_matrix!(c::CertifyCache)
         Ja[k] = abs_up(J[k].m)
         Ca[k] = abs_up(C[k])
     end
-    LinearAlgebra.mul!(Mm, C, Jm)
-    LinearAlgebra.mul!(Mr, Ca, Jr)
-    LinearAlgebra.mul!(S, Ca, Ja)
+    _cert_product!(Mm, C, Jm)
+    _cert_product!(S, Ca, Ja)
+    @inbounds for i = 1:n
+        Mm[i, i] -= 1
+    end
+    _ball_krawczyk_radius!(c)
+end
+
+function _ball_krawczyk_radius!(c::CertifyCache)
+    Mr, Mm, S = c.Mr, c.Mm, c.S
+    n = size(Mr, 1)
+    _cert_product!(Mr, c.Ca, c.Jr)
     γ = (3n + 6) * BALL_U
     @inbounds for k in eachindex(Mr)
         Mr[k] = up(fma(γ, S[k], Mr[k]) * (1 + γ))
     end
     @inbounds for i = 1:n
-        m = Mm[i, i] - 1
-        Mm[i, i] = m
-        Mr[i, i] = up(Mr[i, i] + BALL_U * abs(real(m)))
+        Mr[i, i] = up(Mr[i, i] + BALL_U * abs(real(Mm[i, i])))
     end
     nothing
+end
+
+# Only for another box with the same inverse immediately after a disk test.
+# The midpoint of a disk operation can depend on its radius. Require bitwise
+# equality before reusing C*mid(J)-I, abs(C) and abs(C)*abs(mid(J)).
+function _widen_krawczyk_matrix!(c::CertifyCache)
+    @inbounds for k in eachindex(c.J)
+        c.J[k].m === c.Jm[k] || return ball_krawczyk_matrix!(c)
+        c.Jr[k] = c.J[k].r
+    end
+    _ball_krawczyk_radius!(c)
 end
 
 # Upper bound of Σⱼ |Mᵢⱼ| εⱼ for Euclidean polydisks X - x̃ = {|δⱼ| ≤ εⱼ}.
@@ -568,9 +629,28 @@ end
     end
 end
 
+# A change of ±rad(Re J[k,i]) in this one entry moves (C*J-I)[i,i]
+# by ±C[i,k]*rad(Re J[k,i]). The diagonal is invariant under the
+# weighting, so a lower bound of 1 suffices to rule out contraction.
+@inline function _arb_excludes_contraction(C, J, m, n)
+    n >= 4 || return false
+    for i = 1:min(2, n), k = 1:n
+        rad = Arblib.radref(Arblib.realref(J[k, i]))
+        Arblib.get_mag_lower!(m, C[i, k])
+        Arblib.mul_lower!(m, m, rad)
+        Arblib.cmp_2exp(m, 0) >= 0 && return true
+    end
+    false
+end
+
 # Unified Krawczyk test in Arb (both square `S === nothing` and row-sliced `S::Vector{Int}`).
-Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
-        mixed::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
+# Returns `(certified, real, ran_full_arb)` where `ran_full_arb` is true if full `prec`-bit
+# Arb Krawczyk ran (either `mixed == false` or `C` was refreshed in full precision during
+# chord Newton), letting `_arb_certify_loop!` skip a duplicate same-precision retry.
+Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, W::ArbWork, @nospecialize(p);
+        mixed::Bool = false, refresh_on_failure::Bool = true,
+        refresh_if_full::Bool = refresh_on_failure,
+        reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
     r₀, Δx, x̃, x₀, x₁, J, M, δx, C, m = W.r₀, W.Δx, W.x̃, W.x₀, W.x₁, W.J, W.M, W.δx, W.C, W.mag
     prec = W.prec
     n = size(x̃, 1)
@@ -579,7 +659,8 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
     tiny_rel = exp2(16 - prec)
     refreshed_C = false
     for i = 1:10
-        _arb_eval_rows!(r₀, W, x̃, p, S)
+        reuse_residual || _arb_eval_rows!(r₀, W, x̃, p, S)
+        reuse_residual = false
         Bool(Arblib.is_finite(r₀)) || break
         Arblib.mul!(Δx, C, r₀)
         acc_new = 0.0
@@ -597,7 +678,12 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
                 # C stalled chord Newton before reaching target precision: refresh C at the
                 # current midpoint in full working precision and continue iterating.
                 _arb_jac_rows!(J, W, x̃, p, S)
-                if Bool(Arblib.is_finite(J)) && Bool(Arblib.approx_inv!(C, J))
+                # A failed inversion can overwrite its output. Retain the inverse
+                # that produced Δx unless the new inverse is available.
+                if Bool(Arblib.is_finite(J)) && Bool(Arblib.approx_inv!(M, J))
+                    Arblib.set!(C, M)
+                    # Only the inverse changed. The midpoint and its residual remain valid.
+                    reuse_residual = true
                     refreshed_C = true
                     acc = Inf
                     continue
@@ -625,7 +711,9 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
         cut_ok = Bool(Arblib.is_finite(x₁))
     end
     certified = real = false
-    if cut_ok && mixed
+    # The correction and contraction must use the same inverse. After a
+    # chord refresh, W.C holds the new inverse while c.C still holds the old one.
+    if cut_ok && mixed && !refreshed_C
         for j = 1:n, i = 1:n
             c.J[i, j] = outer_ball(J[i, j])
         end
@@ -656,7 +744,7 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
                 real = certified && Bool(Arblib.contains(x₀, δx))
             end
         end
-    elseif cut_ok
+    elseif cut_ok && !_arb_excludes_contraction(C, J, m, n)
         Arblib.mul!(M, C, J)
         for i = 1:n
             Arblib.sub!(M[i, i], M[i, i], 1)
@@ -671,12 +759,24 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
             real = certified && Bool(Arblib.contains(x₀, δx))
         end
     end
-    if !certified
+    ran_full_arb = !mixed || refreshed_C
+    # Only another Krawczyk test can use a new approximate inverse.
+    # If chord Newton already refreshed C at this precision (`refreshed_C`),
+    # `W.C` already holds a `prec`-bit approximate inverse of `J(x̃)`.
+    do_refresh = !refreshed_C && (ran_full_arb ? refresh_if_full : refresh_on_failure)
+    if !certified && do_refresh
         if !Bool(Arblib.is_finite(J)) || !Bool(Arblib.approx_inv!(C, J))
             _arb_jac_rows!(J, W, x̃, p, S)
             Bool(Arblib.is_finite(J)) && Arblib.approx_inv!(C, J)
         end
     end
+    certified, real, ran_full_arb
+end
+
+function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
+        mixed::Bool = false, refresh_on_failure::Bool = true,
+        reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
+    certified, real, _ = _arb_krawczyk_step!(c, W, p; mixed, refresh_on_failure, reuse_residual, S)
     certified, real
 end
 
@@ -760,11 +860,19 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
             end
         end
         use_mixed = isnothing(prev) && has_f64_C
-        certified, real = arb_krawczyk!(c, W, p_eval; mixed = use_mixed, S)
-        if !certified && use_mixed && Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
+        # A mixed test can retry at the same precision, even on the last pass,
+        # unless chord Newton already refreshed C and ran full `prec`-bit Arb Krawczyk.
+        escalate = max_precision - prec >= 64
+        certified, real, ran_full_arb = _arb_krawczyk_step!(c, W, p_eval; mixed = use_mixed,
+            refresh_on_failure = use_mixed || escalate,
+            refresh_if_full = escalate, S)
+        if !certified && use_mixed && !ran_full_arb &&
+                Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
             # Mixed Float64-ball contraction failed at `prec`; retry full `prec`-bit Arb Krawczyk
             # at the same precision with the refreshed `W.C` before escalating `prec += 64`.
-            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false, S)
+            # The mixed pass leaves the residual at its final midpoint in W.r₀.
+            certified, real, _ = _arb_krawczyk_step!(c, W, p_eval; mixed = false,
+                refresh_on_failure = escalate, reuse_residual = true, S)
         end
         if certified
             if od !== nothing
@@ -1066,7 +1174,7 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, 
     factorize!(od.lu_sub, od.U_sub)
     has_C = LinearAlgebra.issuccess(od.lu_sub)
     if has_C
-        inv_matrix!(c.C, od.lu_sub, c.e, c.Δ)
+        _certify_inverse!(c, od.lu_sub)
         has_C = all(isfinite, c.C)
     end
     if has_C && !p_is_ext
@@ -1200,7 +1308,7 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(c::CertifyCach
         level::Symbol, max_precision::Int, real_system::Bool)::Certificate
     p_is_ext = _needs_exact_acb_params(p)
     if !p_is_ext && jacobian_lu!(c, x̃, p) &&
-            (inv_matrix!(c.C, c.LU, c.e, c.Δ); all(isfinite, c.C))
+            (_certify_inverse!(c, c.LU); all(isfinite, c.C))
         certified, real = ball_krawczyk!(c, x̃, p, real_system)
         certified || ((certified, real) = ball_krawczyk!(c, x̃, p, real_system; residual = :double_double))
         certified && return _make_f64_cert(c, index, real, x̃)
@@ -1263,7 +1371,7 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
             fast_ok = all(isfinite, c.Δ) &&
                 all(i -> abs(c.Δ[i]) <= 1e-10 * max(1.0, abs(x̃[i])), eachindex(x̃))
         end
-        if fast_ok && (inv_matrix!(c.C, c.LU, c.e, c.Δ); all(isfinite, c.C))
+        if fast_ok && (_certify_inverse!(c, c.LU); all(isfinite, c.C))
             certified, real = ball_krawczyk!(c, x̃, p, real_system)
             certified && return _make_f64_cert(c, index, real, x̃)
         end

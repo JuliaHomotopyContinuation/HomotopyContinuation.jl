@@ -3,6 +3,27 @@ const PADE_NEGLIGIBLE = 1e-12
 
 @inline _cmax(z::ComplexF64) = max(abs(real(z)), abs(imag(z)))
 
+# Select the larger component as the divisor without a data-dependent branch.
+# Preserve the order of the two products in each component of the quotient.
+@inline function _pade_div(z::ComplexF64, w::ComplexF64)
+    x, y = reim(z)
+    u, v = reim(w)
+    swap = abs(v) > abs(u)
+    a, b = ifelse(swap, y, x), ifelse(swap, x, y)
+    c, d = ifelse(swap, v, u), ifelse(swap, u, v)
+    r = d / c
+    t = 1.0 / (c + d * r)
+    ar, br = a * r, b * r
+    # Julia's scaled division also handles exceptional values and
+    # underflow in the smaller products.
+    if (0x1p-500 < max(abs(a), abs(b)) < 0x1p500) &
+            (0x1p-500 < abs(c) < 0x1p500) & (ar != 0) & (br != 0)
+        q = (b - ar) * t
+        return ComplexF64((a + br) * t, ifelse(swap, -q, q))
+    end
+    z / w
+end
+
 @inline function _predict_vec!(x̂::Vector{E}, x̂_f64::Union{Nothing,Vector{ComplexF64}},
         X::Matrix{E}, K::Int, pade::Bool, h::Float64) where {E}
     hR = convert(real(E), h)
@@ -21,10 +42,10 @@ const PADE_NEGLIGIBLE = 1e-12
             τ = PADE_NEGLIGIBLE * amax
             if isfinite(amax) && a3 > τ && a2 > τ
                 if E === ComplexF64
-                    δ = 1 - h * X[4, i] / X[3, i]
+                    δ = 1 - _pade_div(h * X[4, i], X[3, i])
                     dm = _cmax(δ)
                     if 1e-4 <= dm < Inf
-                        v = X[1, i] + h * (X[2, i] + h * X[3, i] / δ)
+                        v = X[1, i] + h * (X[2, i] + _pade_div(h * X[3, i], δ))
                         if isfinite(v)
                             x̂[i] = v
                             x̂_f64 === nothing || (x̂_f64[i] = v)
@@ -76,7 +97,13 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
 @noinline _qd_newton_update!(T::Tracker, x, r, st::TrackState, reuse_at::Bool)::Bool =
     extended_newton_update!(T, qd_buffer(T), x, r, st; reuse_at)
 
-function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false)
+# Only the built-in parameter homotopy keeps its double-double residual in
+# an independent buffer. A repeated time alone does not imply a repeated x.
+@inline _reuse_dd_residual(H, reuse_at, valid) =
+    valid && reuse_at && _is_solver_homotopy(H) && _is_param_homotopy(H)
+
+function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
+        have_dd_residual::Bool = false)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_newton_update!)(T, x, r, st, reuse_at)::Bool
@@ -85,8 +112,12 @@ function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false
     if rung == F64_DD_RESIDUAL
         # the same Float64 point x, evaluated without residual rounding error
         B = dd_res_buffer(T)
-        B.x .= x
-        homotopy_eval!(B.u, H, S, B.x, r, B)
+        # A chord update or a stationary refinement can leave B.u at this point and time.
+        # The Float64 Jacobian evaluation above does not touch the DD buffer.
+        if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+            B.x .= x
+            homotopy_eval!(B.u, H, S, B.x, r, B)
+        end
         T.u .= ComplexF64.(B.u)
     end
     factorize!(T.LU, T.U)
@@ -110,13 +141,16 @@ end
 end
 
 # Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
-function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true)
+function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true,
+        have_dd_residual::Bool = false)
     rung = T.rung[]
     H, S = T.homotopy, T.seg
     if rung == F64_DD_RESIDUAL
         B = dd_res_buffer(T)
-        B.x .= x
-        _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+        if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+            B.x .= x
+            _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+        end
         T.u .= ComplexF64.(B.u)
     else
         _chord_residual!(T.u, H, S, x, r, nothing, reuse_at) || return false
@@ -203,7 +237,13 @@ end
 end
 
 @inline function _f64_taylor_order!(T::Tracker, ::Val{K}, tx_k, at, st::TrackState) where {K}
-    homotopy_taylor!(T.u, Val(K), T.homotopy, T.seg, tx_k, at, nothing; incremental = (K > 1))
+    H = T.homotopy
+    if !WASM_BUILD && _is_solver_homotopy(H) && _is_curved_param(H) &&
+            H.param.F.cache.f64.eval.sequence.is_poly_ops
+        ModelKit._arc_predict!(T.u, H.param.F.cache.f64, Val(K), tx_k, T.seg.param.tp)
+    else
+        homotopy_taylor!(T.u, Val(K), H, T.seg, tx_k, at, nothing; incremental = (K > 1))
+    end
     LinearAlgebra.ldiv!(T.ẋ, T.LU, T.u)
     st.solves += 1
     all(isfinite, T.ẋ) || return false
@@ -404,8 +444,8 @@ end
 const POLE_NEGLIGIBLE = 1e-14
 const NO_POLE = 1.0
 pole_distance(T::Tracker) = pole_distance(T.tx.data, T.w)
-function pole_distance(X::AbstractMatrix, w::AbstractVector)
-    τ², imin = Inf, 0
+# Only the exploding-term exception needs a maximum over all coordinates.
+@noinline function _max_relative_c2(X, w)
     max_rel_c2 = 0.0
     @inbounds for i in axes(X, 2)
         s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
@@ -413,18 +453,28 @@ function pole_distance(X::AbstractMatrix, w::AbstractVector)
         r2 = abs2(X[3, i]) / s²
         isfinite(r2) && r2 > max_rel_c2 && (max_rel_c2 = r2)
     end
+    max_rel_c2
+end
+
+function pole_distance(X::AbstractMatrix, w::AbstractVector)
+    τ², imin = Inf, 0
+    max_rel_c2 = -1.0
     @inbounds for i in axes(X, 2)
-        c¹, c², c³ = abs2(X[2, i]), abs2(X[3, i]), abs2(X[4, i])
+        c², c³ = abs2(X[3, i]), abs2(X[4, i])
+        q = c² / c³
+        q < τ² || continue
+        c¹ = abs2(X[2, i])
         s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
         s² > 0.0 || (s² = 1.0)
         λ² = c¹ > 1e-28 * s² ? c¹ : s²
         # Never skip a genuinely exploding high-order term (|x₂| > λ, e.g. cancelled DD Taylor
         # or tight pole τ ≪ 1), while ignoring pure Float64 LU roundoff noise when x₁ ≈ x₂ ≈ 0.
-        exploding = isfinite(c²) && isfinite(c³) && c³ > 0 &&
-            c² > max(λ², 1e-16 * s², 1e-20 * s² * max_rel_c2)
-        (exploding || c² > POLE_NEGLIGIBLE^2 * max(c¹ * λ², c², c³ / λ²)) || continue
-        q = c² / c³
-        q < τ² && ((τ², imin) = (q, i))
+        if !(c² > POLE_NEGLIGIBLE^2 * max(c¹ * λ², c², c³ / λ²))
+            isfinite(c²) && isfinite(c³) && c³ > 0 && c² > max(λ², 1e-16 * s²) || continue
+            max_rel_c2 < 0 && (max_rel_c2 = _max_relative_c2(X, w))
+            c² > 1e-20 * s² * max_rel_c2 || continue
+        end
+        τ², imin = q, i
     end
     imin == 0 && return NO_POLE
     @inbounds abs(X[3, imin]) / abs(X[4, imin])
@@ -435,7 +485,7 @@ end
 # One Newton update of x at the target (t = 1, the whole line) with the corrector of the
 # final refinement: Float64 Jacobian and LU, double-double residual. The update is in T.Δx;
 # false if it is not finite.
-function target_newton_update!(T::Tracker, x, st::TrackState = TrackState(T.x̂, 0.0);
+function target_newton_update!(T::Tracker, x, st::TrackState = T.scratch_st;
         init_segment::Bool = true)
     if init_segment
         set_segment!(T.seg, T.homotopy, 1, 0)
@@ -491,7 +541,7 @@ end
 function _refine_with_derivative_impl!(T::Tracker, x::AbstractVector, c::Number,
         rung::Int, use_buffer::Bool, ::Val{dd_out}, ::Val{scaled_out}) where {dd_out,scaled_out}
     old_rung = T.rung[]
-    st = TrackState(T.x̂, 0.0)
+    st = T.scratch_st
     # Segment setup:
     # - When `scaled_out` (returning c*dx/dc) and c != 0 (real or complex): use chord (c, 0)
     #   at at = 1.0, where c(1) = c and dc/dt = -c with zero cancellation in F64/DD/QD, so
@@ -563,7 +613,7 @@ function scaled_derivative_dd!(T::Tracker, x::AbstractVector, c::Number;
         reuse_lu::Bool = false)
     if reuse_lu && !iszero(c)
         old_rung = T.rung[]
-        st = TrackState(T.x̂, 0.0)
+        st = T.scratch_st
         set_segment!(T.seg, T.homotopy, c, 0)
         T.rung[] = rung
         try
@@ -600,7 +650,7 @@ end
 # the predicted point; with the corrector's current rung. For tests and diagnostics.
 function path_series(T::Tracker, x, r; h = nothing)
     set_segment!(T.seg, T.homotopy, 1, 0)
-    st = TrackState(T.x̂, 0.0)
+    st = T.scratch_st
     rf = Float64(r)
     newton_update!(T, x, rf, st) && taylor_coefficients!(T, x, rf, st) ||
         return nothing
@@ -736,6 +786,11 @@ end
 
 const CHORD_CORRECT_MIN_N = 8
 
+@inline _try_chord(opts, n, iters, prev) =
+    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 && prev <= 1e-3
+@inline _accept_chord(opts, nrm, prev) =
+    isfinite(nrm) && (nrm <= opts.newton_tol || nrm < min(0.25, opts.max_contraction) * prev)
+
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
 # (converged, ‖Δx‖_w of the last update, contraction Θ of the last two, iteration count)
 function correct!(T::Tracker, r′, st::TrackState)
@@ -743,23 +798,23 @@ function correct!(T::Tracker, r′, st::TrackState)
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st)::Tuple{Bool,Float64,Float64,Int}
     opts = T.options
-    allow_chord = opts.mode === :main && size(T.U, 2) >= CHORD_CORRECT_MIN_N
-    chord_lim = min(0.25, opts.max_contraction)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:opts.max_newton
         used_chord = false
-        if allow_chord && k > 1 && prev <= 1e-3
+        have_dd_residual = false
+        if _try_chord(opts, size(T.U, 2), k - 1, prev)
             if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
+                have_dd_residual = true
                 nrm_c = weighted_norm(T.Δx, T.w)
-                if isfinite(nrm_c) && (nrm_c <= opts.newton_tol || nrm_c < chord_lim * prev)
+                if _accept_chord(opts, nrm_c, prev)
                     used_chord = true
                     nrm = nrm_c
                 end
             end
         end
         if !used_chord
-            newton_update!(T, T.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
+            newton_update!(T, T.x̂, r′, st; reuse_at = k > 1, have_dd_residual) || return (false, nrm, Θ, k)
             nrm = weighted_norm(T.Δx, T.w)
             isfinite(nrm) || return (false, nrm, Θ, k)
         end

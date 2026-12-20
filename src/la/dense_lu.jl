@@ -35,7 +35,7 @@ function _small_or_blas_mul!(C::Matrix{ComplexF64}, A::Matrix{ComplexF64}, B::Ma
     C
 end
 
-# Static tagged-union dispatch builder shared by `SolverLU`, `BatchSolverLU`, `SlotSolverLU`.
+# Static tagged-union dispatch builder shared by `SolverLU` and `BatchSolverLU`.
 function _tagged_branch_body(obj::Symbol, call::Expr, branches)
     ex = nothing
     for i = length(branches):-1:1
@@ -47,8 +47,8 @@ function _tagged_branch_body(obj::Symbol, call::Expr, branches)
     ex
 end
 
-const UNROLLED_LU_MAX = 4
-const UNROLLED_SOLVE_MAX = 6
+const UNROLLED_LU_MAX = 5
+const UNROLLED_SOLVE_MAX = WASM_BUILD ? 8 : 14
 const LAPACK_LU_MIN = 160
 const LAPACK_INV_MIN = 64
 
@@ -181,7 +181,8 @@ function _factorize_split_in_place!(F::SplitLU)
         n == 1 && return _factorize_unrolled_inplace!(F, Val(1))
         n == 2 && return _factorize_unrolled_inplace!(F, Val(2))
         n == 3 && return _factorize_unrolled_inplace!(F, Val(3))
-        return _factorize_unrolled_inplace!(F, Val(4))
+        n == 4 && return _factorize_unrolled_inplace!(F, Val(4))
+        return _factorize_unrolled_inplace!(F, Val(5))
     end
     n ≥ RANK2_LU_MIN ? _factorize_rank2_inplace!(F) : _factorize_loop_inplace!(F)
 end
@@ -267,6 +268,27 @@ end
     end
 end
 
+@inline function _rank2_pivot_rows!(R, I, lr, li, k, j)
+    @inbounds begin
+        br, bi = R[k, j], I[k, j]
+        cr = muladd(-lr, br, muladd(li, bi, R[k+1, j]))
+        ci = muladd(-lr, bi, muladd(-li, br, I[k+1, j]))
+        R[k+1, j] = cr
+        I[k+1, j] = ci
+        return br, bi, cr, ci
+    end
+end
+
+@inline function _rank2_entry!(R, I, i, j, lr, li, mr, mi, br, bi, cr, ci)
+    @inbounds begin
+        sr = muladd(-lr, br, muladd(li, bi, R[i, j]))
+        si = muladd(-lr, bi, muladd(-li, br, I[i, j]))
+        R[i, j] = muladd(-mr, cr, muladd(mi, ci, sr))
+        I[i, j] = muladd(-mr, ci, muladd(-mi, cr, si))
+    end
+    nothing
+end
+
 function _factorize_rank2_inplace!(F::SplitLU)
     R, I, ipiv, inv_re, inv_im = F.re, F.im, F.ipiv, F.inv_re, F.inv_im
     n = size(R, 1)
@@ -282,19 +304,26 @@ function _factorize_rank2_inplace!(F::SplitLU)
             nonsingular &= ok₂
             if ok₁ && ok₂
                 lr, li = R[k+1, k], I[k+1, k]
-                for j = k+2:n
-                    br, bi = R[k, j], I[k, j]
-                    cr = muladd(-lr, br, muladd(li, bi, R[k+1, j]))
-                    ci = muladd(-lr, bi, muladd(-li, br, I[k+1, j]))
-                    R[k+1, j] = cr
-                    I[k+1, j] = ci
+                # Reuse the two pivot columns for two adjacent updates. Keep
+                # the original order of both complex subtractions in each row.
+                j = k + 2
+                while j < n && n >= 16
+                    br, bi, cr, ci = _rank2_pivot_rows!(R, I, lr, li, k, j)
+                    dr, di, er, ei = _rank2_pivot_rows!(R, I, lr, li, k, j + 1)
                     @simd ivdep for i = k+2:n
                         lri, lii = R[i, k], I[i, k]
                         mr, mi = R[i, k+1], I[i, k+1]
-                        sr = muladd(-lri, br, muladd(lii, bi, R[i, j]))
-                        si = muladd(-lri, bi, muladd(-lii, br, I[i, j]))
-                        R[i, j] = muladd(-mr, cr, muladd(mi, ci, sr))
-                        I[i, j] = muladd(-mr, ci, muladd(-mi, cr, si))
+                        _rank2_entry!(R, I, i, j, lri, lii, mr, mi, br, bi, cr, ci)
+                        _rank2_entry!(R, I, i, j + 1, lri, lii, mr, mi, dr, di, er, ei)
+                    end
+                    j += 2
+                end
+                for col = j:n
+                    br, bi, cr, ci = _rank2_pivot_rows!(R, I, lr, li, k, col)
+                    @simd ivdep for i = k+2:n
+                        lri, lii = R[i, k], I[i, k]
+                        mr, mi = R[i, k+1], I[i, k+1]
+                        _rank2_entry!(R, I, i, col, lri, lii, mr, mi, br, bi, cr, ci)
                     end
                 end
             else
@@ -382,18 +411,11 @@ function LinearAlgebra.ldiv!(
 end
 
 # Solve A x = b in-place on `F.xre`, `F.xim` (RHS in, solution out).
-function _ldiv_split_in_place!(F::SplitLU)
+@eval function _ldiv_split_in_place!(F::SplitLU)
     n = size(F.re, 1)
     n == 0 && return F
     F.use_lapack && return _ldiv_lapack_in_place!(F, 'N')
-    if n ≤ UNROLLED_SOLVE_MAX
-        n == 1 && return _ldiv_unrolled_inplace!(F, Val(1))
-        n == 2 && return _ldiv_unrolled_inplace!(F, Val(2))
-        n == 3 && return _ldiv_unrolled_inplace!(F, Val(3))
-        n == 4 && return _ldiv_unrolled_inplace!(F, Val(4))
-        n == 5 && return _ldiv_unrolled_inplace!(F, Val(5))
-        return _ldiv_unrolled_inplace!(F, Val(6))
-    end
+    $([:(n == $i && return _ldiv_unrolled_inplace!(F, Val($i))) for i = 1:UNROLLED_SOLVE_MAX]...)
     _ldiv_loop_inplace!(F)
 end
 
@@ -472,7 +494,7 @@ function _ldiv_loop_inplace!(F::SplitLU)
     F
 end
 
-# Static unrolled in-place kernels for small n (branch-free pivot selection/swaps).
+# Static unrolled in-place kernels for small n.
 function _factorize_unrolled_expr(N::Int)
     r(i, j) = Symbol(:r_, i, :_, j)
     m(i, j) = Symbol(:m_, i, :_, j)
@@ -529,13 +551,18 @@ function _ldiv_unrolled_expr(N::Int)
         muladd(-R[$i, $j], $(xr(j)), muladd(I[$i, $j], $(xi(j)), $(xr(i)))),
         muladd(-R[$i, $j], $(xi(j)), muladd(-I[$i, $j], $(xr(j)), $(xi(i)))),
     ))
-    body = Expr[:($(xr(i)) = xre[$i]; $(xi(i)) = xim[$i]) for i = 1:N]
-    for k = 1:N, i = k+1:N
-        push!(body, quote
-            s = ipiv[$k] == $i
-            $(xr(k)), $(xr(i)) = ifelse(s, $(xr(i)), $(xr(k))), ifelse(s, $(xr(k)), $(xr(i)))
-            $(xi(k)), $(xi(i)) = ifelse(s, $(xi(i)), $(xi(k))), ifelse(s, $(xi(k)), $(xi(i)))
-        end)
+    # Apply the recorded swaps once before loading the right-hand side
+    # into registers. Comparing every pair would take O(N²) selections.
+    body = Expr[quote
+        for k = 1:$(N - 1)
+            p = ipiv[k]
+            1 <= p <= $N || _la_dimension_error("invalid pivot index")
+            xre[k], xre[p] = xre[p], xre[k]
+            xim[k], xim[p] = xim[p], xim[k]
+        end
+    end]
+    for i = 1:N
+        push!(body, :($(xr(i)) = xre[$i]; $(xi(i)) = xim[$i]))
     end
     for j = 1:N, i = j+1:N
         push!(body, axpy(i, j))

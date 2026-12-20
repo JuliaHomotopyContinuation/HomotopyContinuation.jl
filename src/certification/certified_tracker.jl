@@ -553,6 +553,7 @@ mutable struct CertifiedTrackerWorkspace
     chart_ws::Vector{_ChartWorkspace}
     # Float64 predictor & LA buffers
     lu_f64::SplitLU
+    inverse_block::Union{Nothing,_InverseBlock}
     u_f64::Vector{ComplexF64}
     J0_f64::Matrix{ComplexF64}
     Js_f64::Matrix{ComplexF64}
@@ -633,7 +634,7 @@ function CertifiedTrackerWorkspace(prob::_CertifiedProblem)
     J_pt_cd = zeros(CDisk, n, n)
     CertifiedTrackerWorkspace(
         prob, n, k, chart_ws,
-        SplitLU(n),
+        SplitLU(n), _inverse_block(n),
         zeros(ComplexF64, n), zeros(ComplexF64, n, n), zeros(ComplexF64, n, n),
         zeros(ComplexF64, n, n), zeros(ComplexF64, n, n), zeros(ComplexF64, n, n),
         zeros(ComplexF64, n, n), zeros(ComplexF64, n, n),
@@ -659,9 +660,13 @@ end
 ###############################################################################
 
 # Invert factored SplitLU / SplitDDLU in-place into dst (zero allocations)
-function _invert_split_lu!(dst::Matrix{T}, lu, rhs::Vector{T}) where {T}
+function _invert_split_lu!(dst::Matrix{T}, lu, rhs::Vector{T}, block = nothing) where {T}
     n = size(dst, 1)
     LinearAlgebra.issuccess(lu) || return false
+    if block !== nothing
+        _inverse_columns!(dst, lu, block)
+        return all(isfinite, dst)
+    end
     if T === ComplexF64 && lu isa SplitLU && USE_LAPACK && n >= LAPACK_INV_MIN
         try
             _inv_matrix_lapack!(dst, lu)
@@ -1222,7 +1227,7 @@ function _point_krawczyk_cd!(
     ModelKit.evaluate_and_jacobian!(ws.u_f64, ws.J0_f64, cw.sys_w, x0, p_f64)
     all(isfinite, ws.J0_f64) || return nothing
     factorize!(ws.lu_f64, ws.J0_f64)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64) || return nothing
+    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return nothing
 
     for use_dd_res in (false, true)
         if !use_dd_res
@@ -1571,7 +1576,7 @@ function _compute_unscaled_jet_f64!(
     all(isfinite, ws.J0_f64) || return (false, Inf)
     factorize!(ws.lu_f64, ws.J0_f64)
     LinearAlgebra.issuccess(ws.lu_f64) || return (false, Inf)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64) || return (false, Inf)
+    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return (false, Inf)
     _compute_taylor_jet!(cw.sys_w, ws.lu_f64, ws.tx_f64, ws.tp_f64, ws.rhs_f64,
         ws.v1_f64, ws.v2_f64, ws.v3_f64, x0, ws.p_tmp_f64, seg.dp_f64, nothing)
 end
@@ -1745,7 +1750,7 @@ function _fallback_refine_cd!(
     ModelKit.evaluate_and_jacobian!(ws.u_f64, ws.J0_f64, cw.sys_w, y, p_f64)
     all(isfinite, ws.J0_f64) || return false
     factorize!(ws.lu_f64, ws.J0_f64)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64) || return false
+    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return false
 
     @inbounds for i = 1:n; ws.x_pt_cd[i] = CDisk(y[i]); end
     ModelKit.execute!(ws.f_pt_cd, cw.I_F_pt_cd, ws.x_pt_cd, p_cd)
@@ -1821,7 +1826,7 @@ function _build_precond_A1_f64!(ws::CertifiedTrackerWorkspace, precond::Symbol)
         end
         if all(isfinite, ws.Js_f64)
             factorize!(ws.lu_f64, ws.Js_f64)
-            if _invert_split_lu!(ws.As_f64, ws.lu_f64, ws.rhs_f64)
+            if _invert_split_lu!(ws.As_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block)
                 inv_τ = 1.0 / τs
                 @inbounds for idx in eachindex(ws.A1_f64)
                     ws.A1_f64[idx] = (ws.As_f64[idx] - ws.A0_f64[idx]) * inv_τ
@@ -2000,7 +2005,7 @@ end
     ok_jet || return (:escalate, 0.0, h, Inf, Inf)
     @inbounds for idx in eachindex(ws.J0_f64); ws.J0_f64[idx] = ComplexF64(dd.J0[idx]); end
     factorize!(ws.lu_f64, ws.J0_f64)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64) || return (:escalate, 0.0, h, Inf, Inf)
+    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return (:escalate, 0.0, h, Inf, Inf)
     _fill_param_tm!(dd.P_tm, seg, t_dd, h)
     _fill_param_tm!(ws.P_tm_cd, seg, t_dd, h)
     zd = zero(DDDisk); zc = zero(CDisk)

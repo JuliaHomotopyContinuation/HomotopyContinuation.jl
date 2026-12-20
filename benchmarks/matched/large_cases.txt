@@ -1,0 +1,6 @@
+matmul_secant_sigma5
+secant_sigma6_3_4_6
+tensor_singular_tuples_6_8_13
+so7_orthogonal_group
+cc_lih_ccs_4_8
+cyclic11
