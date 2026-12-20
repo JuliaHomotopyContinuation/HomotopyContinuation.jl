@@ -448,6 +448,7 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
     ue = Vector{ComplexF64}(undef, M)
     sc = Vector{Float64}(undef, N)
     Δ_eq = Vector{ComplexF64}(undef, N)
+    svd_w = _get_svd_workspace(M, N)
     converged = false
     for iter = 1:max_iters
         _eval_stage_and_jac!(st, z_cur, p_all)
@@ -457,7 +458,7 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
         all(isfinite, st.u) && all(isfinite, st.J) || break
         res_before = _deflation_rel_residual(st, z_cur, col_floor)
         _equilibrate_system!(Je, ue, sc, st, z_cur, col_floor)
-        Fsvd = _svd(Je)
+        Fsvd = _svd!(svd_w, Je)
         (length(Fsvd.S) ≥ r_num && Fsvd.S[r_num] > 0 && isfinite(Fsvd.S[r_num])) || break
         _svd_lm_step!(Δ_eq, Fsvd, ue, r_num, 0.0, 0.0)
         Δ = sc .* Δ_eq

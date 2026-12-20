@@ -247,10 +247,13 @@ and diverging paths. Use [`EndgameOptions`](@ref) to set its separate limits.
 first pass and initial endgames. Requires an interpreted system or a wrapper implementing
 `HomotopyContinuation.worker_system` to fork all mutable evaluation buffers. Reconciliation is serial.
 
-`tearing = :auto` (default) detects Tier-1 constant-pivot linear eliminations via
+`tearing = :safe` (default, alias `:auto`) detects constant-pivot linear eliminations via
 `ModelKit.tear(sys; allow_rational = false)` without expanding expressions, solves in the
 reduced core variables, and rigorously lifts endpoints, singular clusters, and Krawczyk
-certificates back to the full `n`-dimensional space. Pass `tearing = :none` to disable.
+certificates back to the full `n`-dimensional space. For parameter homotopies with supplied
+starts, the default also permits disjoint products `z = ±x*y` of retained variables with
+unit pivots when the maximum degree increases by at most 50% and at least two variables
+and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
 """
 Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
         @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
@@ -430,7 +433,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
         _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
             deflation, detours)
     if tear_mode !== :none && H.F isa ModelKit.InterpretedSystem
-        torn = _maybe_tear_system(H.F.system; mode = tear_mode)
+        torn = _maybe_tear_system(H.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
             return Base.inferencebarrier(_solve_torn_dispatch)(H, torn, starts, targets, profile,
                 opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol,
@@ -865,13 +868,12 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
         sink = FirstPassSink(records)
         Ws = _get_batch_workspaces(Hs, Ws_ref)
         work = [(Ts[k], Ws[k]) for k in eachindex(Hs)]
-        nchunks = cld(nb, BATCH_CHUNK)
-        each_chunk(work, nchunks) do (T, W), c
-            lo = (c - 1) * BATCH_CHUNK + 1
-            hi = min(c * BATCH_CHUNK, nb)
-            batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, lo:hi), 1.0, Float64(r_e),
+        chunks = _first_pass_chunks(nb)
+        each_chunk(work, chunks.count) do (T, W), c
+            paths = _first_pass_range(chunks, c)
+            batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, paths), 1.0, Float64(r_e),
                 options.max_steps, false)
-            _advance_paths!(counter, hi - lo + 1)
+            _advance_paths!(counter, length(paths))
         end
     end
     if !isempty(scalar_idx)
@@ -979,7 +981,10 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         todo_has_ext = !(starts isa AbstractVector{<:AbstractVector{ComplexF64}}) &&
             any(i -> starts[i] isa AbstractVector{ComplexDF64} ||
                 starts[i] isa AbstractVector{ComplexQD}, todo)
-        if !todo_has_ext && length(todo) ≥ BATCH_MIN_PATHS && r_e < 1.0 && _can_batch_track(Tks)
+        H_raw = unwrap_homotopy(H)
+        geo_resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
+            H_raw.path === :geometric && !isempty(failed)
+        if !geo_resume && !todo_has_ext && length(todo) ≥ BATCH_MIN_PATHS && r_e < 1.0 && _can_batch_track(Tks)
             if starts_v === nothing
                 starts_v = starts isa AbstractVector{<:AbstractVector{ComplexF64}} ? starts :
                     Vector{ComplexF64}[Vector{ComplexF64}(x) for x in starts]

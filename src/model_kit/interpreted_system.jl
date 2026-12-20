@@ -13,9 +13,10 @@ mutable struct Tapes{V<:AbstractVector,E}
     end
     taylor::Union{Nothing,TaylorTape{E}}
     ad::Union{Nothing,DirectionalADWorkspace{E}}
+    arc::Union{Nothing,ArcPredictor{E}}
 end
 Tapes(eval::Interpreter{V}, jac::Union{Nothing,Interpreter{V}}) where {V} =
-    Tapes{V,eltype(V)}(eval, jac, nothing, nothing)
+    Tapes{V,eltype(V)}(eval, jac, nothing, nothing, nothing)
 
 function taylor_tape(T::Tapes{V,E}) where {V,E}
     tape = T.taylor
@@ -26,17 +27,62 @@ function ad_workspace(T::Tapes{V,E}) where {V,E}
     ws === nothing ? (T.ad = DirectionalADWorkspace{E}(T.eval.sequence)) : ws
 end
 
+# Only used for the predictor passes K = 1, 2, 3 in sequence. Full-series
+# requests and non-polynomial paths keep the standard Taylor tape.
+function _arc_predict!(u::Vector{T}, t::Tapes{Vector{T},T}, order::Val{K},
+        x::TaylorVector{L,T}, p::TaylorVector{4,T}) where {T,K,L}
+    1 <= K <= 3 && L >= K || throw(ArgumentError("invalid predictor order"))
+    a = t.arc
+    if a === nothing
+        a = t.arc = ArcPredictor{T}(t.eval.sequence)
+    end
+    seq = a.sequence
+    tape = a.tape
+    _check_taylor_bounds(u, seq, x, p)
+    @inbounds for (i, j) in enumerate(seq.variables_range)
+        tape[K, j] = x.data[K, i]
+        tape[K + 1, j] = L > K ? x.data[K + 1, i] : zero(T)
+    end
+    # On a curved path the parameter series stays fixed for all three
+    # passes. Load it once in column order. A TaylorVector can also wrap a
+    # taller matrix, in which case consecutive columns have a larger stride.
+    if K == 1 && !isempty(seq.parameters_range)
+        if size(p.data, 1) == 4
+            copyto!(tape, 4 * (first(seq.parameters_range) - 1) + 1,
+                p.data, 1, 4 * length(seq.parameters_range))
+        else
+            @inbounds for (i, j) in enumerate(seq.parameters_range), l in 1:4
+                tape[l, j] = p.data[l, i]
+            end
+        end
+    end
+    scalar_end = last(seq.constants_range)
+    _execute_taylor_pair!(tape, a.full, order, scalar_end)
+    _execute_taylor_pair!(tape, a.high, order, scalar_end, Val(true))
+    @inbounds for (i, j) in enumerate(a.outputs)
+        u[i] = j == 0 ? zero(T) : tape[K + 1, j]
+    end
+    nothing
+end
+
 mutable struct TapeCache
     f64::Tapes{Vector{ComplexF64},ComplexF64}
     dd::Tapes{Vector{ComplexDF64},ComplexDF64}
     qd::Union{Nothing,Tapes{Vector{ComplexQD},ComplexQD}}
     simd8::Union{Nothing,Tapes{Vector{ComplexVec8},ComplexVec8}}
+    predictor::Union{Nothing,TaylorTape{ComplexVec8}}
     other::Dict{Type,Any}
 end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
 TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) =
-    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, Dict{Type,Any}())
+    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, nothing, Dict{Type,Any}())
+
+# Cache the pruned tape separately. A full Taylor series needs every row.
+function _predictor_tape(C::TapeCache)
+    t = C.predictor
+    t === nothing ? (C.predictor = _predictor_tape(C.f64.eval.sequence)) : t
+end
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
 tapes(C::TapeCache, ::Type{Vector{ComplexF64}}) = C.f64

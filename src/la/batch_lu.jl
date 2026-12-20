@@ -18,27 +18,276 @@ end
     )
 end
 
+# Certification needs an explicit approximate inverse. Each lane solves
+# against a different column of the identity with the same scalar LU factors.
+struct _InverseBlock
+    perm::Vector{Int}
+    x::Vector{ComplexVec8}
+end
+_inverse_block(n) = !WASM_BUILD && 8 <= n < LAPACK_INV_MIN ?
+    _InverseBlock(Vector{Int}(undef, n), Vector{ComplexVec8}(undef, n)) : nothing
+
+@noinline function _inverse_div_safe(y::ComplexVec8, ir, ii, ar, ai)
+    ModelKit._pack_cvec(ntuple(w ->
+        ComplexF64(_cdiv_cached(y.r[w], y.i[w], ir, ii, ar, ai)...), Val(8)))
+end
+
+@inline function _inverse_div(y::ComplexVec8, ir, ii, ar, ai)
+    q = _cmul_vec(y, ComplexVec8(complex(ir, ii)))
+    # Use the same fallback as _cdiv_cached for small or nonfinite quotients.
+    ok = true
+    @inbounds for w = 1:8
+        ok &= isfinite(q.r[w]) & isfinite(q.i[w]) &
+            ((abs(q.r[w]) > 1e-290) | (abs(q.i[w]) > 1e-290) | ((y.r[w] == 0) & (y.i[w] == 0)))
+    end
+    ok ? q : _inverse_div_safe(y, ir, ii, ar, ai)
+end
+
+function _inverse_columns!(C::Matrix{ComplexF64}, F::SplitLU, work::_InverseBlock)
+    perm, x = work.perm, work.x
+    R, I = F.re, F.im
+    n = length(perm)
+    size(C) == size(F) == (n, n) && length(x) == n ||
+        _la_dimension_error("incompatible inverse workspace")
+    !F.use_lapack && LinearAlgebra.issuccess(F) ||
+        throw(ArgumentError("expected a successful split LU factorization"))
+    # P*A = L*U. Solve L*U*X = I, then place the columns of X*P in C.
+    @inbounds for i = 1:n
+        perm[i] = i
+    end
+    @inbounds for i = 1:n
+        p = F.ipiv[i]
+        perm[i], perm[p] = perm[p], perm[i]
+    end
+    @inbounds for first_col = 1:8:n
+        width = min(n - first_col + 1, 8)
+        fill!(x, zero(ComplexVec8))
+        for t = 1:width
+            x[first_col + t - 1] = ComplexVec8(ntuple(w -> Float64(w == t), Val(8)), zero(ComplexVec8).i)
+        end
+        for j = first_col:n-1
+            xj = x[j]
+            for i = j+1:n
+                x[i] = _fnmadd(ComplexVec8(complex(R[i, j], I[i, j])), xj, x[i])
+            end
+        end
+        for j = n:-1:1
+            y = _inverse_div(x[j], F.inv_re[j], F.inv_im[j], R[j, j], I[j, j])
+            x[j] = y
+            for i = 1:j-1
+                x[i] = _fnmadd(ComplexVec8(complex(R[i, j], I[i, j])), y, x[i])
+            end
+        end
+        for i = 1:n, t = 1:width
+            C[i, perm[first_col + t - 1]] = ModelKit.lane(x[i], t)
+        end
+    end
+    C
+end
+
 # ---------------------------------------------------------------------------
 # W-wide SIMD SplitLU (`BatchSplitLU{W}`)
 # ---------------------------------------------------------------------------
 struct BatchSplitLU{W}
     n::Int
-    M::Matrix{ComplexVec{W}}       # (n, n) LU factors in-place
+    M::Matrix{ComplexVec{W}}       # (n, n) LU factors with panel-local pivots in L
     ipiv::Matrix{Int}              # (W, n) per-lane pivot rows
     invd::Vector{ComplexVec{W}}    # (n,) cached 1 / U[k, k] for division-free solves
     xbuf::Vector{ComplexVec{W}}    # (n,) scratch solve vector
-    amax::Vector{Float64}          # (W,) pivot max abs2
-    kp::Vector{Int}                # (W,) pivot row index
     nonsingular::Vector{Bool}      # (W,)
 end
 
 function BatchSplitLU{W}(n::Int) where {W}
     z = zero(ComplexVec{W})
-    BatchSplitLU{W}(n, fill(z, n, n), zeros(Int, W, n), fill(z, n), fill(z, n),
-        zeros(Float64, W), zeros(Int, W), fill(false, W))
+    BatchSplitLU{W}(n, fill(z, n, n), zeros(Int, W, n), fill(z, n), fill(z, n), fill(false, W))
 end
 
-@noinline function _batch_pivot_lane_safe!(raw, raw_invd, ipiv, ok, k, n, w, W)
+# Keep earlier columns of L in the row order of their two-column panel for the
+# generic/rank-2 path; apply subsequent pivots during forward substitution.
+@inline _batch_panel_start(k) = isodd(k) ? k : k - 1
+
+@inline function _batch_swap_rows_range!(raw, k, p, col_lo, col_hi, w, W)
+    p == k && return
+    wi = W + w
+    @inbounds for j = col_lo:col_hi
+        raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
+        raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
+    end
+    nothing
+end
+
+@inline function _batch_swap_rows!(raw, k, p, n, w, W)
+    _batch_swap_rows_range!(raw, k, p, 1, n, w, W)
+end
+
+const _V2 = NTuple{2,Float64}
+
+@inline _load_c2(p::Ptr{Float64}) = (unsafe_load(Ptr{_V2}(p)), unsafe_load(Ptr{_V2}(p + 64)))
+
+@inline function _store_c2(p::Ptr{Float64}, r::_V2, i::_V2)
+    unsafe_store!(Ptr{_V2}(p), r)
+    unsafe_store!(Ptr{_V2}(p + 64), i)
+    nothing
+end
+
+# Exact FMA ordering matching `_fnmadd` on 2 lanes (1 NEON 128-bit vector per component).
+@inline function _fnmadd2(lr::_V2, li::_V2, ur::_V2, ui::_V2, cr::_V2, ci::_V2)
+    nr = (muladd(-lr[1], ur[1], muladd(li[1], ui[1], cr[1])),
+          muladd(-lr[2], ur[2], muladd(li[2], ui[2], cr[2])))
+    ni = (muladd(-lr[1], ui[1], muladd(-li[1], ur[1], ci[1])),
+          muladd(-lr[2], ui[2], muladd(-li[2], ur[2], ci[2])))
+    (nr, ni)
+end
+
+# Column-outer swap across all W lanes: touches each column j once instead of W times.
+@inline function _batch_swap_rows_all!(raw, kp::NTuple{W,Int}, k::Int, n::Int) where {W}
+    any_m = false
+    @inbounds for w = 1:W
+        any_m |= (kp[w] != k)
+    end
+    any_m || return nothing
+    @inbounds for j = 1:n
+        for w = 1:W
+            p = kp[w]
+            if p != k
+                wi = W + w
+                raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
+                raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
+            end
+        end
+    end
+    nothing
+end
+
+# Branchless pointer-based row swap across all 8 lanes on columns `col_lo:col_hi`.
+@inline function _swap_rows_range_ptr8!(M::Matrix{ComplexVec8}, kp::NTuple{8,Int}, k::Int,
+        nrows::Int, col_lo::Int, col_hi::Int)
+    col_lo > col_hi && return nothing
+    p1, p2, p3, p4, p5, p6, p7, p8 = kp
+    (p1 == k && p2 == k && p3 == k && p4 == k &&
+     p5 == k && p6 == k && p7 == k && p8 == k) && return nothing
+    if p1 == p2 && p1 == p3 && p1 == p4 && p1 == p5 && p1 == p6 && p1 == p7 && p1 == p8
+        @inbounds for j = col_lo:col_hi
+            M[k, j], M[p1, j] = M[p1, j], M[k, j]
+        end
+        return nothing
+    end
+    GC.@preserve M begin
+        base = Ptr{Float64}(pointer(M))
+        col_bytes = nrows << 7
+        off_k = (k - 1) << 7
+        o1 = (p1 - 1) << 7; o2 = (p2 - 1) << 7; o3 = (p3 - 1) << 7; o4 = (p4 - 1) << 7
+        o5 = (p5 - 1) << 7; o6 = (p6 - 1) << 7; o7 = (p7 - 1) << 7; o8 = (p8 - 1) << 7
+        col = base + (col_lo - 1) * col_bytes
+        for _ = col_lo:col_hi
+            pk = col + off_k
+            q1 = col + o1
+            a = unsafe_load(pk, 1);  b = unsafe_load(q1, 1);  unsafe_store!(pk, b, 1);  unsafe_store!(q1, a, 1)
+            a = unsafe_load(pk, 9);  b = unsafe_load(q1, 9);  unsafe_store!(pk, b, 9);  unsafe_store!(q1, a, 9)
+            q2 = col + o2
+            a = unsafe_load(pk, 2);  b = unsafe_load(q2, 2);  unsafe_store!(pk, b, 2);  unsafe_store!(q2, a, 2)
+            a = unsafe_load(pk, 10); b = unsafe_load(q2, 10); unsafe_store!(pk, b, 10); unsafe_store!(q2, a, 10)
+            q3 = col + o3
+            a = unsafe_load(pk, 3);  b = unsafe_load(q3, 3);  unsafe_store!(pk, b, 3);  unsafe_store!(q3, a, 3)
+            a = unsafe_load(pk, 11); b = unsafe_load(q3, 11); unsafe_store!(pk, b, 11); unsafe_store!(q3, a, 11)
+            q4 = col + o4
+            a = unsafe_load(pk, 4);  b = unsafe_load(q4, 4);  unsafe_store!(pk, b, 4);  unsafe_store!(q4, a, 4)
+            a = unsafe_load(pk, 12); b = unsafe_load(q4, 12); unsafe_store!(pk, b, 12); unsafe_store!(q4, a, 12)
+            q5 = col + o5
+            a = unsafe_load(pk, 5);  b = unsafe_load(q5, 5);  unsafe_store!(pk, b, 5);  unsafe_store!(q5, a, 5)
+            a = unsafe_load(pk, 13); b = unsafe_load(q5, 13); unsafe_store!(pk, b, 13); unsafe_store!(q5, a, 13)
+            q6 = col + o6
+            a = unsafe_load(pk, 6);  b = unsafe_load(q6, 6);  unsafe_store!(pk, b, 6);  unsafe_store!(q6, a, 6)
+            a = unsafe_load(pk, 14); b = unsafe_load(q6, 14); unsafe_store!(pk, b, 14); unsafe_store!(q6, a, 14)
+            q7 = col + o7
+            a = unsafe_load(pk, 7);  b = unsafe_load(q7, 7);  unsafe_store!(pk, b, 7);  unsafe_store!(q7, a, 7)
+            a = unsafe_load(pk, 15); b = unsafe_load(q7, 15); unsafe_store!(pk, b, 15); unsafe_store!(q7, a, 15)
+            q8 = col + o8
+            a = unsafe_load(pk, 8);  b = unsafe_load(q8, 8);  unsafe_store!(pk, b, 8);  unsafe_store!(q8, a, 8)
+            a = unsafe_load(pk, 16); b = unsafe_load(q8, 16); unsafe_store!(pk, b, 16); unsafe_store!(q8, a, 16)
+            col += col_bytes
+        end
+    end
+    nothing
+end
+
+@inline _swap_rows_ptr8!(M::Matrix{ComplexVec8}, kp::NTuple{8,Int}, k::Int, nrows::Int, ncols::Int = nrows) =
+    _swap_rows_range_ptr8!(M, kp, k, nrows, 1, ncols)
+
+@inline function _apply_swap_col8!(col::Ptr{Float64}, off_k::Int,
+        o1::Int, o2::Int, o3::Int, o4::Int, o5::Int, o6::Int, o7::Int, o8::Int)
+    pk = col + off_k
+    q1 = col + o1
+    a = unsafe_load(pk, 1);  b = unsafe_load(q1, 1);  unsafe_store!(pk, b, 1);  unsafe_store!(q1, a, 1)
+    a = unsafe_load(pk, 9);  b = unsafe_load(q1, 9);  unsafe_store!(pk, b, 9);  unsafe_store!(q1, a, 9)
+    q2 = col + o2
+    a = unsafe_load(pk, 2);  b = unsafe_load(q2, 2);  unsafe_store!(pk, b, 2);  unsafe_store!(q2, a, 2)
+    a = unsafe_load(pk, 10); b = unsafe_load(q2, 10); unsafe_store!(pk, b, 10); unsafe_store!(q2, a, 10)
+    q3 = col + o3
+    a = unsafe_load(pk, 3);  b = unsafe_load(q3, 3);  unsafe_store!(pk, b, 3);  unsafe_store!(q3, a, 3)
+    a = unsafe_load(pk, 11); b = unsafe_load(q3, 11); unsafe_store!(pk, b, 11); unsafe_store!(q3, a, 11)
+    q4 = col + o4
+    a = unsafe_load(pk, 4);  b = unsafe_load(q4, 4);  unsafe_store!(pk, b, 4);  unsafe_store!(q4, a, 4)
+    a = unsafe_load(pk, 12); b = unsafe_load(q4, 12); unsafe_store!(pk, b, 12); unsafe_store!(q4, a, 12)
+    q5 = col + o5
+    a = unsafe_load(pk, 5);  b = unsafe_load(q5, 5);  unsafe_store!(pk, b, 5);  unsafe_store!(q5, a, 5)
+    a = unsafe_load(pk, 13); b = unsafe_load(q5, 13); unsafe_store!(pk, b, 13); unsafe_store!(q5, a, 13)
+    q6 = col + o6
+    a = unsafe_load(pk, 6);  b = unsafe_load(q6, 6);  unsafe_store!(pk, b, 6);  unsafe_store!(q6, a, 6)
+    a = unsafe_load(pk, 14); b = unsafe_load(q6, 14); unsafe_store!(pk, b, 14); unsafe_store!(q6, a, 14)
+    q7 = col + o7
+    a = unsafe_load(pk, 7);  b = unsafe_load(q7, 7);  unsafe_store!(pk, b, 7);  unsafe_store!(q7, a, 7)
+    a = unsafe_load(pk, 15); b = unsafe_load(q7, 15); unsafe_store!(pk, b, 15); unsafe_store!(q7, a, 15)
+    q8 = col + o8
+    a = unsafe_load(pk, 8);  b = unsafe_load(q8, 8);  unsafe_store!(pk, b, 8);  unsafe_store!(q8, a, 8)
+    a = unsafe_load(pk, 16); b = unsafe_load(q8, 16); unsafe_store!(pk, b, 16); unsafe_store!(q8, a, 16)
+    nothing
+end
+
+# Apply 4 delayed panel swaps (k0..k0+3) in a SINGLE column-outer pass over `col_lo:col_hi`
+# (4x fewer L2 cache passes on M than swapping all n columns at each step k).
+@noinline function _swap_4rows_range_ptr8!(base::Ptr{Float64}, ipiv::Matrix{Int},
+        k0::Int, col_lo::Int, col_hi::Int, col_bytes::Int)
+    col_lo > col_hi && return nothing
+    @inbounds begin
+        a1 = (ipiv[1, k0] - 1) << 7; a2 = (ipiv[2, k0] - 1) << 7
+        a3 = (ipiv[3, k0] - 1) << 7; a4 = (ipiv[4, k0] - 1) << 7
+        a5 = (ipiv[5, k0] - 1) << 7; a6 = (ipiv[6, k0] - 1) << 7
+        a7 = (ipiv[7, k0] - 1) << 7; a8 = (ipiv[8, k0] - 1) << 7
+        k1 = k0 + 1
+        b1 = (ipiv[1, k1] - 1) << 7; b2 = (ipiv[2, k1] - 1) << 7
+        b3 = (ipiv[3, k1] - 1) << 7; b4 = (ipiv[4, k1] - 1) << 7
+        b5 = (ipiv[5, k1] - 1) << 7; b6 = (ipiv[6, k1] - 1) << 7
+        b7 = (ipiv[7, k1] - 1) << 7; b8 = (ipiv[8, k1] - 1) << 7
+        k2 = k0 + 2
+        c1 = (ipiv[1, k2] - 1) << 7; c2 = (ipiv[2, k2] - 1) << 7
+        c3 = (ipiv[3, k2] - 1) << 7; c4 = (ipiv[4, k2] - 1) << 7
+        c5 = (ipiv[5, k2] - 1) << 7; c6 = (ipiv[6, k2] - 1) << 7
+        c7 = (ipiv[7, k2] - 1) << 7; c8 = (ipiv[8, k2] - 1) << 7
+        k3 = k0 + 3
+        d1 = (ipiv[1, k3] - 1) << 7; d2 = (ipiv[2, k3] - 1) << 7
+        d3 = (ipiv[3, k3] - 1) << 7; d4 = (ipiv[4, k3] - 1) << 7
+        d5 = (ipiv[5, k3] - 1) << 7; d6 = (ipiv[6, k3] - 1) << 7
+        d7 = (ipiv[7, k3] - 1) << 7; d8 = (ipiv[8, k3] - 1) << 7
+    end
+    ok0 = (k0 - 1) << 7; ok1 = ok0 + 128; ok2 = ok0 + 256; ok3 = ok0 + 384
+    m0 = !(a1 == ok0 && a2 == ok0 && a3 == ok0 && a4 == ok0 && a5 == ok0 && a6 == ok0 && a7 == ok0 && a8 == ok0)
+    m1 = !(b1 == ok1 && b2 == ok1 && b3 == ok1 && b4 == ok1 && b5 == ok1 && b6 == ok1 && b7 == ok1 && b8 == ok1)
+    m2 = !(c1 == ok2 && c2 == ok2 && c3 == ok2 && c4 == ok2 && c5 == ok2 && c6 == ok2 && c7 == ok2 && c8 == ok2)
+    m3 = !(d1 == ok3 && d2 == ok3 && d3 == ok3 && d4 == ok3 && d5 == ok3 && d6 == ok3 && d7 == ok3 && d8 == ok3)
+    (m0 || m1 || m2 || m3) || return nothing
+    col = base + (col_lo - 1) * col_bytes
+    for _ = col_lo:col_hi
+        m0 && _apply_swap_col8!(col, ok0, a1, a2, a3, a4, a5, a6, a7, a8)
+        m1 && _apply_swap_col8!(col, ok1, b1, b2, b3, b4, b5, b6, b7, b8)
+        m2 && _apply_swap_col8!(col, ok2, c1, c2, c3, c4, c5, c6, c7, c8)
+        m3 && _apply_swap_col8!(col, ok3, d1, d2, d3, d4, d5, d6, d7, d8)
+        col += col_bytes
+    end
+    nothing
+end
+
+@noinline function _batch_pivot_lane_safe!(raw, raw_invd, ipiv, ok, k, n, col_lo, col_hi, w, W)
     wi = W + w
     @inbounds begin
         p = k
@@ -55,12 +304,7 @@ end
             raw_invd[w, k] = 0.0; raw_invd[wi, k] = 0.0
             return
         end
-        if p != k
-            for j = 1:n
-                raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
-                raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
-            end
-        end
+        _batch_swap_rows_range!(raw, k, p, col_lo, col_hi, w, W)
         sh = -exponent(mmax)
         pr = ldexp(raw[w, k, k], sh)
         pi = ldexp(raw[wi, k, k], sh)
@@ -77,49 +321,72 @@ end
     nothing
 end
 
-function _factorize_batch_split_inplace!(F::BatchSplitLU{W}) where {W}
+# Keep each lane's pivot and squared magnitude in registers. A tie keeps the first row.
+@inline function _batch_pivot_step(kp, amax, a, i, ::Val{W}) where {W}
+    rows = ntuple(w -> ifelse(a[w] > amax[w], i, kp[w]), Val(W))
+    mags = ntuple(w -> ifelse(a[w] > amax[w], a[w], amax[w]), Val(W))
+    rows, mags
+end
+
+@inline function _batch_pivot_column_range!(F::BatchSplitLU{W}, k::Int, col_lo::Int, col_hi::Int) where {W}
     n, M, ipiv, invd = F.n, F.M, F.ipiv, F.invd
     raw = reinterpret(reshape, Float64, M)
-    raw_invd = reinterpret(reshape, Float64, invd)
-    amax, kp, ok = F.amax, F.kp, F.nonsingular
     @inbounds begin
-        for w = 1:W
-            ok[w] = true
+        kp = ntuple(_ -> k, Val(W))
+        amax = abs2(M[k, k])
+        for i = k+1:n
+            kp, amax = _batch_pivot_step(kp, amax, abs2(M[i, k]), i, Val(W))
         end
-        for k = 1:n
-            @simd ivdep for w = 1:W
-                kp[w] = k
-                r = raw[w, k, k]; im_ = raw[W + w, k, k]
-                amax[w] = muladd(r, r, im_ * im_)
+        if all(a -> 1e-290 < a < 1e290, amax)
+            for w = 1:W
+                ipiv[w, k] = kp[w]
             end
-            for i = k+1:n
-                @simd ivdep for w = 1:W
-                    r = raw[w, i, k]; im_ = raw[W + w, i, k]
-                    a = muladd(r, r, im_ * im_)
-                    gt = a > amax[w]
-                    kp[w] = ifelse(gt, i, kp[w])
-                    amax[w] = ifelse(gt, a, amax[w])
+            if !WASM_BUILD && W == 8
+                _swap_rows_range_ptr8!(M, kp, k, n, col_lo, col_hi)
+            else
+                for w = 1:W
+                    _batch_swap_rows_range!(raw, k, kp[w], col_lo, col_hi, w, W)
                 end
             end
+            z = M[k, k]
+            invd[k] = ComplexVec{W}(ModelKit._vdiv(z.r, amax), ModelKit._vdiv(ModelKit._vneg(z.i), amax))
+        else
+            raw_invd = reinterpret(reshape, Float64, invd)
             for w = 1:W
                 am = amax[w]
                 if 1e-290 < am < 1e290
-                    p = kp[w]; ipiv[w, k] = p; wi = W + w
-                    if p != k
-                        for j = 1:n
-                            raw[w, k, j],  raw[w, p, j]  = raw[w, p, j],  raw[w, k, j]
-                            raw[wi, k, j], raw[wi, p, j] = raw[wi, p, j], raw[wi, k, j]
-                        end
-                    end
-                    raw_invd[w, k]  =  raw[w, k, k] / am
-                    raw_invd[wi, k] = -raw[wi, k, k] / am
+                    ipiv[w, k] = kp[w]
+                    _batch_swap_rows_range!(raw, k, kp[w], col_lo, col_hi, w, W)
+                    raw_invd[w, k] = raw[w, k, k] / am
+                    raw_invd[W + w, k] = -raw[W + w, k, k] / am
                 else
-                    _batch_pivot_lane_safe!(raw, raw_invd, ipiv, ok, k, n, w, W)
+                    _batch_pivot_lane_safe!(raw, raw_invd, ipiv, F.nonsingular, k, n, col_lo, col_hi, w, W)
                 end
             end
-            invp = invd[k]
-            for i = k+1:n
-                M[i, k] = _cmul_vec(M[i, k], invp)
+        end
+        invp = invd[k]
+        for i = k+1:n
+            M[i, k] = _cmul_vec(M[i, k], invp)
+        end
+    end
+    nothing
+end
+
+@inline _batch_pivot_column!(F::BatchSplitLU{W}, k::Int) where {W} =
+    _batch_pivot_column_range!(F, k, 1, F.n)
+@inline _batch_pivot_column_panel!(F::BatchSplitLU{W}, k::Int) where {W} =
+    _batch_pivot_column_range!(F, k, _batch_panel_start(k), F.n)
+
+function _factorize_batch_split_inplace!(F::BatchSplitLU{W}) where {W}
+    n, M = F.n, F.M
+    fill!(F.nonsingular, true)
+    full_swaps = !WASM_BUILD && W == 8 && n >= BATCH_RANK2_LU_MIN
+    @inbounds begin
+        for k = 1:n
+            if full_swaps
+                _batch_pivot_column!(F, k)
+            else
+                _batch_pivot_column_panel!(F, k)
             end
             j = k + 1
             while j + 1 ≤ n
@@ -142,25 +409,399 @@ function _factorize_batch_split_inplace!(F::BatchSplitLU{W}) where {W}
     F
 end
 
+# Resolve two pivots before updating the remaining columns. Keep the two
+# subtractions in the same order as in the single-pivot loop.
+function _factorize_batch_rank2_inplace!(F::BatchSplitLU)
+    n, M = F.n, F.M
+    fill!(F.nonsingular, true)
+    @inbounds for k = 1:2:n
+        _batch_pivot_column_panel!(F, k)
+        k == n && break
+        b = M[k, k + 1]
+        for i = k+1:n
+            M[i, k + 1] = _fnmadd(M[i, k], b, M[i, k + 1])
+        end
+        _batch_pivot_column_panel!(F, k + 1)
+        # The second pivot can move the multiplier in column k.
+        p = M[k + 1, k]
+        for j = k+2:n
+            u = M[k, j]
+            v = _fnmadd(p, u, M[k + 1, j])
+            M[k + 1, j] = v
+            for i = k+2:n
+                M[i, j] = _fnmadd(M[i, k + 1], v, _fnmadd(M[i, k], u, M[i, j]))
+            end
+        end
+    end
+    F
+end
+
+# 2-lane NEON trailing-update micro-kernels for `BatchSplitLU{8}` (0 inner-loop spills,
+# exact FMA ordering matching `_fnmadd`). Kept `@noinline` so LLVM allocates registers
+# cleanly without unrolling `h = 0:3`.
+@noinline function _r4_3c_2l!(
+    pk0::Ptr{Float64}, pk1::Ptr{Float64}, pk2::Ptr{Float64}, pk3::Ptr{Float64},
+    pj0::Ptr{Float64}, pj1::Ptr{Float64}, pj2::Ptr{Float64},
+    k_off0::Int, row_start::Int, nrows::Int,
+)
+    p0s = pk0 + row_start; p1s = pk1 + row_start; p2s = pk2 + row_start; p3s = pk3 + row_start
+    c0s = pj0 + row_start; c1s = pj1 + row_start; c2s = pj2 + row_start
+    u0s = pj0 + k_off0;    u1s = pj1 + k_off0;    u2s = pj2 + k_off0
+    for h = 0:3
+        hoff = h << 4
+        a0r, a0i = _load_c2(u0s + hoff);       a1r, a1i = _load_c2(u0s + 128 + hoff)
+        a2r, a2i = _load_c2(u0s + 256 + hoff); a3r, a3i = _load_c2(u0s + 384 + hoff)
+        b0r, b0i = _load_c2(u1s + hoff);       b1r, b1i = _load_c2(u1s + 128 + hoff)
+        b2r, b2i = _load_c2(u1s + 256 + hoff); b3r, b3i = _load_c2(u1s + 384 + hoff)
+        d0r, d0i = _load_c2(u2s + hoff);       d1r, d1i = _load_c2(u2s + 128 + hoff)
+        d2r, d2i = _load_c2(u2s + 256 + hoff); d3r, d3i = _load_c2(u2s + 384 + hoff)
+        pl0 = p0s + hoff; pl1 = p1s + hoff; pl2 = p2s + hoff; pl3 = p3s + hoff
+        pc0 = c0s + hoff; pc1 = c1s + hoff; pc2 = c2s + hoff
+        for _ = 1:nrows
+            c0r, c0i = _load_c2(pc0); c1r, c1i = _load_c2(pc1); c2r, c2i = _load_c2(pc2)
+            lr, li = _load_c2(pl0)
+            c0r, c0i = _fnmadd2(lr, li, a0r, a0i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, b0r, b0i, c1r, c1i)
+            c2r, c2i = _fnmadd2(lr, li, d0r, d0i, c2r, c2i)
+            lr, li = _load_c2(pl1)
+            c0r, c0i = _fnmadd2(lr, li, a1r, a1i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, b1r, b1i, c1r, c1i)
+            c2r, c2i = _fnmadd2(lr, li, d1r, d1i, c2r, c2i)
+            lr, li = _load_c2(pl2)
+            c0r, c0i = _fnmadd2(lr, li, a2r, a2i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, b2r, b2i, c1r, c1i)
+            c2r, c2i = _fnmadd2(lr, li, d2r, d2i, c2r, c2i)
+            lr, li = _load_c2(pl3)
+            c0r, c0i = _fnmadd2(lr, li, a3r, a3i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, b3r, b3i, c1r, c1i)
+            c2r, c2i = _fnmadd2(lr, li, d3r, d3i, c2r, c2i)
+            _store_c2(pc0, c0r, c0i); _store_c2(pc1, c1r, c1i); _store_c2(pc2, c2r, c2i)
+            pl0 += 128; pl1 += 128; pl2 += 128; pl3 += 128
+            pc0 += 128; pc1 += 128; pc2 += 128
+        end
+    end
+    nothing
+end
+
+@noinline function _r4_2c_2l!(
+    pk0::Ptr{Float64}, pk1::Ptr{Float64}, pk2::Ptr{Float64}, pk3::Ptr{Float64},
+    pj0::Ptr{Float64}, pj1::Ptr{Float64},
+    k_off0::Int, row_start::Int, nrows::Int,
+)
+    p0s = pk0 + row_start; p1s = pk1 + row_start; p2s = pk2 + row_start; p3s = pk3 + row_start
+    c0s = pj0 + row_start; c1s = pj1 + row_start
+    u0s = pj0 + k_off0;    u1s = pj1 + k_off0
+    for h = 0:3
+        hoff = h << 4
+        u0r, u0i = _load_c2(u0s + hoff);       u1r, u1i = _load_c2(u0s + 128 + hoff)
+        u2r, u2i = _load_c2(u0s + 256 + hoff); u3r, u3i = _load_c2(u0s + 384 + hoff)
+        v0r, v0i = _load_c2(u1s + hoff);       v1r, v1i = _load_c2(u1s + 128 + hoff)
+        v2r, v2i = _load_c2(u1s + 256 + hoff); v3r, v3i = _load_c2(u1s + 384 + hoff)
+        pl0 = p0s + hoff; pl1 = p1s + hoff; pl2 = p2s + hoff; pl3 = p3s + hoff
+        pc0 = c0s + hoff; pc1 = c1s + hoff
+        for _ = 1:nrows
+            c0r, c0i = _load_c2(pc0); c1r, c1i = _load_c2(pc1)
+            lr, li = _load_c2(pl0)
+            c0r, c0i = _fnmadd2(lr, li, u0r, u0i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, v0r, v0i, c1r, c1i)
+            lr, li = _load_c2(pl1)
+            c0r, c0i = _fnmadd2(lr, li, u1r, u1i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, v1r, v1i, c1r, c1i)
+            lr, li = _load_c2(pl2)
+            c0r, c0i = _fnmadd2(lr, li, u2r, u2i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, v2r, v2i, c1r, c1i)
+            lr, li = _load_c2(pl3)
+            c0r, c0i = _fnmadd2(lr, li, u3r, u3i, c0r, c0i)
+            c1r, c1i = _fnmadd2(lr, li, v3r, v3i, c1r, c1i)
+            _store_c2(pc0, c0r, c0i); _store_c2(pc1, c1r, c1i)
+            pl0 += 128; pl1 += 128; pl2 += 128; pl3 += 128
+            pc0 += 128; pc1 += 128
+        end
+    end
+    nothing
+end
+
+@noinline function _r4_1c_2l!(
+    pk0::Ptr{Float64}, pk1::Ptr{Float64}, pk2::Ptr{Float64}, pk3::Ptr{Float64},
+    pj0::Ptr{Float64}, k_off0::Int, row_start::Int, nrows::Int,
+)
+    p0s = pk0 + row_start; p1s = pk1 + row_start; p2s = pk2 + row_start; p3s = pk3 + row_start
+    c0s = pj0 + row_start; u0s = pj0 + k_off0
+    for h = 0:3
+        hoff = h << 4
+        u0r, u0i = _load_c2(u0s + hoff);       u1r, u1i = _load_c2(u0s + 128 + hoff)
+        u2r, u2i = _load_c2(u0s + 256 + hoff); u3r, u3i = _load_c2(u0s + 384 + hoff)
+        pl0 = p0s + hoff; pl1 = p1s + hoff; pl2 = p2s + hoff; pl3 = p3s + hoff
+        pc0 = c0s + hoff
+        for _ = 1:nrows
+            c0r, c0i = _load_c2(pc0)
+            lr, li = _load_c2(pl0); c0r, c0i = _fnmadd2(lr, li, u0r, u0i, c0r, c0i)
+            lr, li = _load_c2(pl1); c0r, c0i = _fnmadd2(lr, li, u1r, u1i, c0r, c0i)
+            lr, li = _load_c2(pl2); c0r, c0i = _fnmadd2(lr, li, u2r, u2i, c0r, c0i)
+            lr, li = _load_c2(pl3); c0r, c0i = _fnmadd2(lr, li, u3r, u3i, c0r, c0i)
+            _store_c2(pc0, c0r, c0i)
+            pl0 += 128; pl1 += 128; pl2 += 128; pl3 += 128; pc0 += 128
+        end
+    end
+    nothing
+end
+
+# Zero-spill 2-lane NEON 4×4 unit-lower-triangular solve on M[k:k+3, (k+4):n].
+@noinline function _panel_trsm_4_2l!(
+    pk0::Ptr{Float64}, col_bytes::Int, k_off0::Int, ncols::Int,
+)
+    pk1 = pk0 + col_bytes; pk2 = pk1 + col_bytes
+    p_start = pk0 + 4 * col_bytes + k_off0
+    for h = 0:3
+        hoff = h << 4
+        l10r, l10i = _load_c2(pk0 + k_off0 + 128 + hoff)
+        l20r, l20i = _load_c2(pk0 + k_off0 + 256 + hoff)
+        l21r, l21i = _load_c2(pk1 + k_off0 + 256 + hoff)
+        l30r, l30i = _load_c2(pk0 + k_off0 + 384 + hoff)
+        l31r, l31i = _load_c2(pk1 + k_off0 + 384 + hoff)
+        l32r, l32i = _load_c2(pk2 + k_off0 + 384 + hoff)
+        pj = p_start + hoff
+        for _ = 1:ncols
+            u0r, u0i = _load_c2(pj)
+            u1r, u1i = _load_c2(pj + 128)
+            u1r, u1i = _fnmadd2(l10r, l10i, u0r, u0i, u1r, u1i)
+            _store_c2(pj + 128, u1r, u1i)
+            u2r, u2i = _load_c2(pj + 256)
+            u2r, u2i = _fnmadd2(l20r, l20i, u0r, u0i, u2r, u2i)
+            u2r, u2i = _fnmadd2(l21r, l21i, u1r, u1i, u2r, u2i)
+            _store_c2(pj + 256, u2r, u2i)
+            u3r, u3i = _load_c2(pj + 384)
+            u3r, u3i = _fnmadd2(l30r, l30i, u0r, u0i, u3r, u3i)
+            u3r, u3i = _fnmadd2(l31r, l31i, u1r, u1i, u3r, u3i)
+            u3r, u3i = _fnmadd2(l32r, l32i, u2r, u2i, u3r, u3i)
+            _store_c2(pj + 384, u3r, u3i)
+            pj += col_bytes
+        end
+    end
+    nothing
+end
+
+function _factorize_batch_rank4_inplace!(F::BatchSplitLU{8})
+    n, M, ipiv = F.n, F.M, F.ipiv
+    fill!(F.nonsingular, true)
+    col_bytes = n << 7
+    GC.@preserve M begin
+        base = Ptr{Float64}(pointer(M))
+        k = 1
+        @inbounds while k + 3 <= n
+            # Panel factorization: swap ONLY panel columns k..k+3 (L1-resident!)
+            _batch_pivot_column_range!(F, k, k, k + 3)
+            u01 = M[k, k + 1]; u02 = M[k, k + 2]; u03 = M[k, k + 3]
+            for i = k+1:n
+                l0 = M[i, k]
+                M[i, k + 1] = _fnmadd(l0, u01, M[i, k + 1])
+                M[i, k + 2] = _fnmadd(l0, u02, M[i, k + 2])
+                M[i, k + 3] = _fnmadd(l0, u03, M[i, k + 3])
+            end
+            _batch_pivot_column_range!(F, k + 1, k, k + 3)
+            u12 = M[k + 1, k + 2]; u13 = M[k + 1, k + 3]
+            for i = k+2:n
+                l1 = M[i, k + 1]
+                M[i, k + 2] = _fnmadd(l1, u12, M[i, k + 2])
+                M[i, k + 3] = _fnmadd(l1, u13, M[i, k + 3])
+            end
+            _batch_pivot_column_range!(F, k + 2, k, k + 3)
+            u23 = M[k + 2, k + 3]
+            for i = k+3:n
+                M[i, k + 3] = _fnmadd(M[i, k + 2], u23, M[i, k + 3])
+            end
+            _batch_pivot_column_range!(F, k + 3, k, k + 3)
+
+            # Delayed 4-swap pass on left columns 1:(k-1)
+            k > 1 && _swap_4rows_range_ptr8!(base, ipiv, k, 1, k - 1, col_bytes)
+
+            if k + 4 <= n
+                # Delayed 4-swap pass on right columns (k+4):n
+                _swap_4rows_range_ptr8!(base, ipiv, k, k + 4, n, col_bytes)
+
+                pk0 = base + (k - 1) * col_bytes
+                pk1 = pk0 + col_bytes
+                pk2 = pk1 + col_bytes
+                pk3 = pk2 + col_bytes
+                k_off0 = (k - 1) << 7
+                _panel_trsm_4_2l!(pk0, col_bytes, k_off0, n - (k + 3))
+
+                row_start = (k + 3) << 7
+                nrows = n - (k + 3)
+                j = k + 4
+                while j + 2 <= n
+                    pj0 = base + (j - 1) * col_bytes
+                    _r4_3c_2l!(pk0, pk1, pk2, pk3, pj0, pj0 + col_bytes, pj0 + 2 * col_bytes,
+                        k_off0, row_start, nrows)
+                    j += 3
+                end
+                if j + 1 == n
+                    pj0 = base + (j - 1) * col_bytes
+                    _r4_2c_2l!(pk0, pk1, pk2, pk3, pj0, pj0 + col_bytes, k_off0, row_start, nrows)
+                elseif j == n
+                    pj0 = base + (j - 1) * col_bytes
+                    _r4_1c_2l!(pk0, pk1, pk2, pk3, pj0, k_off0, row_start, nrows)
+                end
+            end
+            k += 4
+        end
+        @inbounds while k <= n
+            _batch_pivot_column!(F, k)
+            for j = k+1:n
+                u = M[k, j]
+                for i = k+1:n
+                    M[i, j] = _fnmadd(M[i, k], u, M[i, j])
+                end
+            end
+            k += 1
+        end
+    end
+    F
+end
+
+const BATCH_RANK2_LU_MIN = 10
+
 function batch_factorize!(F::BatchSplitLU{W}, A::Matrix{ComplexVec{W}}) where {W}
     copyto!(F.M, A)
-    _factorize_batch_split_inplace!(F)
+    _factor_batch_split!(F)
+end
+
+@inline function _factor_batch_split!(F::BatchSplitLU{W}) where {W}
+    if !WASM_BUILD && W == 8 && F.n >= BATCH_RANK2_LU_MIN
+        return _factorize_batch_rank4_inplace!(F)
+    end
+    F.n >= BATCH_RANK2_LU_MIN ? _factorize_batch_rank2_inplace!(F) : _factorize_batch_split_inplace!(F)
+end
+
+@noinline function _ldiv_r4_2l!(
+    pm0::Ptr{Float64}, pm1::Ptr{Float64}, pm2::Ptr{Float64}, pm3::Ptr{Float64},
+    px_base::Ptr{Float64}, u0_off::Int, u1_off::Int, u2_off::Int, u3_off::Int,
+    row_start::Int, nrows::Int,
+)
+    p0s = pm0 + row_start; p1s = pm1 + row_start; p2s = pm2 + row_start; p3s = pm3 + row_start
+    xs = px_base + row_start
+    for h = 0:3
+        hoff = h << 4
+        u0r, u0i = _load_c2(px_base + u0_off + hoff)
+        u1r, u1i = _load_c2(px_base + u1_off + hoff)
+        u2r, u2i = _load_c2(px_base + u2_off + hoff)
+        u3r, u3i = _load_c2(px_base + u3_off + hoff)
+        p0 = p0s + hoff; p1 = p1s + hoff; p2 = p2s + hoff; p3 = p3s + hoff
+        px = xs + hoff
+        for _ = 1:nrows
+            xr, xi = _load_c2(px)
+            lr, li = _load_c2(p0); xr, xi = _fnmadd2(lr, li, u0r, u0i, xr, xi)
+            lr, li = _load_c2(p1); xr, xi = _fnmadd2(lr, li, u1r, u1i, xr, xi)
+            lr, li = _load_c2(p2); xr, xi = _fnmadd2(lr, li, u2r, u2i, xr, xi)
+            lr, li = _load_c2(p3); xr, xi = _fnmadd2(lr, li, u3r, u3i, xr, xi)
+            _store_c2(px, xr, xi)
+            p0 += 128; p1 += 128; p2 += 128; p3 += 128; px += 128
+        end
+    end
+    nothing
+end
+
+function _ldiv_batch_split_rank4!(X::Vector{ComplexVec8}, F::BatchSplitLU{8})
+    n, M, ipiv, invd = F.n, F.M, F.ipiv, F.invd
+    col_bytes = n << 7
+    GC.@preserve M X begin
+        baseM = Ptr{Float64}(pointer(M))
+        baseX = Ptr{Float64}(pointer(X))
+        @inbounds for i = 1:n-1
+            p1 = ipiv[1, i]; p2 = ipiv[2, i]; p3 = ipiv[3, i]; p4 = ipiv[4, i]
+            p5 = ipiv[5, i]; p6 = ipiv[6, i]; p7 = ipiv[7, i]; p8 = ipiv[8, i]
+            (p1 == i && p2 == i && p3 == i && p4 == i &&
+             p5 == i && p6 == i && p7 == i && p8 == i) && continue
+            pi = baseX + ((i - 1) << 7)
+            q1 = baseX + ((p1 - 1) << 7)
+            a = unsafe_load(pi, 1);  b = unsafe_load(q1, 1);  unsafe_store!(pi, b, 1);  unsafe_store!(q1, a, 1)
+            a = unsafe_load(pi, 9);  b = unsafe_load(q1, 9);  unsafe_store!(pi, b, 9);  unsafe_store!(q1, a, 9)
+            q2 = baseX + ((p2 - 1) << 7)
+            a = unsafe_load(pi, 2);  b = unsafe_load(q2, 2);  unsafe_store!(pi, b, 2);  unsafe_store!(q2, a, 2)
+            a = unsafe_load(pi, 10); b = unsafe_load(q2, 10); unsafe_store!(pi, b, 10); unsafe_store!(q2, a, 10)
+            q3 = baseX + ((p3 - 1) << 7)
+            a = unsafe_load(pi, 3);  b = unsafe_load(q3, 3);  unsafe_store!(pi, b, 3);  unsafe_store!(q3, a, 3)
+            a = unsafe_load(pi, 11); b = unsafe_load(q3, 11); unsafe_store!(pi, b, 11); unsafe_store!(q3, a, 11)
+            q4 = baseX + ((p4 - 1) << 7)
+            a = unsafe_load(pi, 4);  b = unsafe_load(q4, 4);  unsafe_store!(pi, b, 4);  unsafe_store!(q4, a, 4)
+            a = unsafe_load(pi, 12); b = unsafe_load(q4, 12); unsafe_store!(pi, b, 12); unsafe_store!(q4, a, 12)
+            q5 = baseX + ((p5 - 1) << 7)
+            a = unsafe_load(pi, 5);  b = unsafe_load(q5, 5);  unsafe_store!(pi, b, 5);  unsafe_store!(q5, a, 5)
+            a = unsafe_load(pi, 13); b = unsafe_load(q5, 13); unsafe_store!(pi, b, 13); unsafe_store!(q5, a, 13)
+            q6 = baseX + ((p6 - 1) << 7)
+            a = unsafe_load(pi, 6);  b = unsafe_load(q6, 6);  unsafe_store!(pi, b, 6);  unsafe_store!(q6, a, 6)
+            a = unsafe_load(pi, 14); b = unsafe_load(q6, 14); unsafe_store!(pi, b, 14); unsafe_store!(q6, a, 14)
+            q7 = baseX + ((p7 - 1) << 7)
+            a = unsafe_load(pi, 7);  b = unsafe_load(q7, 7);  unsafe_store!(pi, b, 7);  unsafe_store!(q7, a, 7)
+            a = unsafe_load(pi, 15); b = unsafe_load(q7, 15); unsafe_store!(pi, b, 15); unsafe_store!(q7, a, 15)
+            q8 = baseX + ((p8 - 1) << 7)
+            a = unsafe_load(pi, 8);  b = unsafe_load(q8, 8);  unsafe_store!(pi, b, 8);  unsafe_store!(q8, a, 8)
+            a = unsafe_load(pi, 16); b = unsafe_load(q8, 16); unsafe_store!(pi, b, 16); unsafe_store!(q8, a, 16)
+        end
+        j = 1
+        @inbounds while j + 3 <= n
+            b0 = X[j]
+            b1 = _fnmadd(M[j + 1, j], b0, X[j + 1]); X[j + 1] = b1
+            b2 = _fnmadd(M[j + 2, j + 1], b1, _fnmadd(M[j + 2, j], b0, X[j + 2])); X[j + 2] = b2
+            b3 = _fnmadd(M[j + 3, j + 2], b2, _fnmadd(M[j + 3, j + 1], b1, _fnmadd(M[j + 3, j], b0, X[j + 3]))); X[j + 3] = b3
+            if j + 4 <= n
+                pm0 = baseM + (j - 1) * col_bytes
+                _ldiv_r4_2l!(pm0, pm0 + col_bytes, pm0 + 2 * col_bytes, pm0 + 3 * col_bytes,
+                    baseX, (j - 1) << 7, j << 7, (j + 1) << 7, (j + 2) << 7,
+                    (j + 3) << 7, n - (j + 3))
+            end
+            j += 4
+        end
+        @inbounds while j < n
+            bj = X[j]
+            for i = j+1:n
+                X[i] = _fnmadd(M[i, j], bj, X[i])
+            end
+            j += 1
+        end
+        j = n
+        @inbounds while j >= 4
+            y0 = _cmul_vec(X[j], invd[j]); X[j] = y0
+            y1 = _cmul_vec(_fnmadd(M[j - 1, j], y0, X[j - 1]), invd[j - 1]); X[j - 1] = y1
+            y2 = _cmul_vec(_fnmadd(M[j - 2, j - 1], y1, _fnmadd(M[j - 2, j], y0, X[j - 2])), invd[j - 2]); X[j - 2] = y2
+            y3 = _cmul_vec(_fnmadd(M[j - 3, j - 2], y2, _fnmadd(M[j - 3, j - 1], y1, _fnmadd(M[j - 3, j], y0, X[j - 3]))), invd[j - 3]); X[j - 3] = y3
+            if j >= 5
+                pm0 = baseM + (j - 1) * col_bytes
+                _ldiv_r4_2l!(pm0, pm0 - col_bytes, pm0 - 2 * col_bytes, pm0 - 3 * col_bytes,
+                    baseX, (j - 1) << 7, (j - 2) << 7, (j - 3) << 7, (j - 4) << 7,
+                    0, j - 4)
+            end
+            j -= 4
+        end
+        @inbounds while j >= 1
+            yj = _cmul_vec(X[j], invd[j]); X[j] = yj
+            for i = 1:j-1
+                X[i] = _fnmadd(M[i, j], yj, X[i])
+            end
+            j -= 1
+        end
+    end
+    X
 end
 
 function _ldiv_batch_split_vec!(X::Vector{ComplexVec{W}}, F::BatchSplitLU{W}) where {W}
+    if !WASM_BUILD && W == 8 && F.n >= BATCH_RANK2_LU_MIN
+        return _ldiv_batch_split_rank4!(X, F)
+    end
     n, M, ipiv, invd = F.n, F.M, F.ipiv, F.invd
     raw_x = reinterpret(reshape, Float64, X)
     @inbounds begin
-        for i = 1:n, w = 1:W
-            p = ipiv[w, i]
-            if p != i
-                wi = W + w
-                raw_x[w, i],  raw_x[w, p]  = raw_x[w, p],  raw_x[w, i]
-                raw_x[wi, i], raw_x[wi, p] = raw_x[wi, p], raw_x[wi, i]
-            end
-        end
         j = 1
         while j < n
+            # The second pivot also permutes the first column of this panel.
+            for i = j:min(j + 1, n - 1)
+                for w = 1:W
+                    p = ipiv[w, i]
+                    wi = W + w
+                    raw_x[w, i],  raw_x[w, p]  = raw_x[w, p],  raw_x[w, i]
+                    raw_x[wi, i], raw_x[wi, p] = raw_x[wi, p], raw_x[wi, i]
+                end
+            end
             b1 = X[j]
             b2 = _fnmadd(M[j + 1, j], b1, X[j + 1])
             X[j + 1] = b2
@@ -190,8 +831,33 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchSplitLU{W}, B::Vector{Com
     _ldiv_batch_split_vec!(X, F)
 end
 
+# Scalar solvers expect all row swaps to have been applied to L.
+function _apply_panel_pivots!(A, ipiv, w, n)
+    @inbounds for k = 3:n-1
+        p = ipiv[w, k]
+        p == k && continue
+        for j = 1:(_batch_panel_start(k) - 1)
+            A[k, j], A[p, j] = A[p, j], A[k, j]
+        end
+    end
+    nothing
+end
+
 function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
     n = src.n
+    if dest.use_lapack
+        # A large Schur complement can cross the scalar LAPACK threshold.
+        # Its solve reads packed LU factors and one-based BLAS pivots.
+        @inbounds for j = 1:n
+            dest.lapack_ipiv[j] = src.ipiv[w, j]
+            for i = 1:n
+                dest.lapack_A[i, j] = ModelKit.lane(src.M[i, j], w)
+            end
+        end
+        (!WASM_BUILD && W == 8 && n >= BATCH_RANK2_LU_MIN) || _apply_panel_pivots!(dest.lapack_A, src.ipiv, w, n)
+        dest.nonsingular[] = src.nonsingular[w]
+        return dest
+    end
     dR, dI, dipiv, dinv_re, dinv_im = dest.re, dest.im, dest.ipiv, dest.inv_re, dest.inv_im
     raw = reinterpret(reshape, Float64, src.M)
     sipiv = src.ipiv
@@ -199,6 +865,10 @@ function extract_lane!(dest::SplitLU, src::BatchSplitLU{W}, w::Int) where {W}
     @inbounds for j = 1:n, i = 1:n
         dR[i, j] = raw[w, i, j]
         dI[i, j] = raw[wi, i, j]
+    end
+    if !(!WASM_BUILD && W == 8 && n >= BATCH_RANK2_LU_MIN)
+        _apply_panel_pivots!(dR, sipiv, w, n)
+        _apply_panel_pivots!(dI, sipiv, w, n)
     end
     @inbounds for i = 1:n
         dipiv[i] = sipiv[w, i]
@@ -311,7 +981,7 @@ function batch_factorize!(F::BatchSchurLU{W}, A::Matrix{ComplexVec{W}}) where {W
                 rawA[w, c0, h], rawA[wi, c0, h],
                 rawA[w, a0, k], rawA[wi, a0, k],
                 rawA[w, b0, k], rawA[wi, b0, k],
-                rawA[w, c0, k], rawA[wi, c0, k],
+                rawA[w, c0, k], rawA[wi, c0, k], Val(true),
             )
             if !ok
                 fb[w] = true
@@ -337,7 +1007,7 @@ function batch_factorize!(F::BatchSchurLU{W}, A::Matrix{ComplexVec{W}}) where {W
             S[i, j] = _fnmadd(wv, bb, _fnmadd(nv, av, cv))
         end
     end
-    _factorize_batch_split_inplace!(F.lu)
+    _factor_batch_split!(F.lu)
     @inbounds for w = 1:W
         if fb[w] || !F.lu.nonsingular[w]
             _dense_lane_factorize!(F, A, w)
@@ -364,11 +1034,13 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchSchurLU{W}, B::Vector{Com
     _ldiv_batch_split_vec!(xg, F.lu)
     @inbounds for i = 1:K
         X[F.globals[i]] = xg[i]
-        s1, s2 = y1[i], y2[i]
+        s1 = y1[i]
         for j = 1:K
-            g = xg[j]
-            s1 = _fnmadd(u1[j, i], g, s1)
-            s2 = _fnmadd(u2[j, i], g, s2)
+            s1 = _fnmadd(u1[j, i], xg[j], s1)
+        end
+        s2 = y2[i]
+        for j = 1:K
+            s2 = _fnmadd(u2[j, i], xg[j], s2)
         end
         v = _cmul_vec(s2, F.iq[i])
         X[F.groups[i][5]] = v
@@ -400,9 +1072,16 @@ function extract_lane!(dest::SchurLU, src::BatchSchurLU{W}, w::Int) where {W}
     if src.fallback[w]
         dest.fallback[] = true
         s = src.dense_lus[w]
-        copyto!(dest.dense.re, s.re)
-        copyto!(dest.dense.im, s.im)
-        copyto!(dest.dense.ipiv, s.ipiv)
+        if s.use_lapack
+            copyto!(dest.dense.lapack_A, s.lapack_A)
+            copyto!(dest.dense.lapack_ipiv, s.lapack_ipiv)
+        else
+            copyto!(dest.dense.re, s.re)
+            copyto!(dest.dense.im, s.im)
+            copyto!(dest.dense.ipiv, s.ipiv)
+            copyto!(dest.dense.inv_re, s.inv_re)
+            copyto!(dest.dense.inv_im, s.inv_im)
+        end
         dest.dense.nonsingular[] = s.nonsingular[]
         return dest
     end

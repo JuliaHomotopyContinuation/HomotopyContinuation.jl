@@ -107,12 +107,15 @@ function _edge_sync_node_size!(e::MonodromyEdge, is_u::Bool, new_n::Int)
     nothing
 end
 
-function _edge_pending_count(e::MonodromyEdge, is_fwd::Bool)
+function _edge_pending_count(e::MonodromyEdge, is_fwd::Bool, limit::Int = typemax(Int))
     arr = is_fwd ? e.fwd : e.bwd
     pend = is_fwd ? e.pending_fwd : e.pending_bwd
     c = 0
     @inbounds for id in pend
-        id <= length(arr) && arr[id] == 0 && (c += 1)
+        if id <= length(arr) && arr[id] == 0
+            c += 1
+            c >= limit && break
+        end
     end
     c
 end
@@ -477,14 +480,22 @@ function _select_best_edge(G::MonodromyGraph, opts::MonodromyOptions)
         e = G.edges[eid]
         e.active || continue
         for is_fwd in (true, false)
-            q_pend = _edge_pending_count(e, is_fwd)
-            q_pend == 0 && continue
+            # A match fills both directions. Wait for outstanding batches
+            # on this edge before selecting reverse starts. Otherwise a
+            # worker can track a path whose inverse is still in flight.
+            (is_fwd ? e.inflight_bwd : e.inflight_fwd) > 0 && continue
             v = is_fwd ? e.v : e.u
             N_v = _pool_norbits(G.nodes[v].pool)
             infl = is_fwd ? e.inflight_fwd : e.inflight_bwd
             p_new = max(0.0, d_hat - N_v - infl) / max(1.0, d_hat - e.matched_count)
             p_eff = max(p_new, 1e-6)
-            η_simd = 0.25 + 0.75 * min(q_pend, BATCH_W) / BATCH_W
+            # A full batch has the highest possible score. Keep the first
+            # edge on ties. Repairs can reactivate entries, so leave the
+            # queue intact and count only enough live IDs to fill one batch.
+            p_eff <= best_score && continue
+            q_pend = _edge_pending_count(e, is_fwd, BATCH_W)
+            q_pend == 0 && continue
+            η_simd = 0.25 + 0.75 * q_pend / BATCH_W
             score = p_eff * η_simd
             if score > best_score
                 best_score = score
@@ -1357,12 +1368,14 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                     lock(dst_pool.lock)
                     try
                         # Snapshot cross-edge Schnabel `M_unm` BEFORE inserting this chunk
-                        b_arr_snap = j.is_fwd ? e.bwd : e.fwd
                         M_unm = 0
-                        @inbounds for oid = 1:_pool_norbits(dst_pool)
-                            unm = oid > length(b_arr_snap) || b_arr_snap[oid] <= 0
-                            if unm && dst_pool.discovered_via[oid] != e.id
-                                M_unm += 1
+                        if !j.is_repair
+                            b_arr_snap = j.is_fwd ? e.bwd : e.fwd
+                            @inbounds for oid = 1:_pool_norbits(dst_pool)
+                                unm = oid > length(b_arr_snap) || b_arr_snap[oid] <= 0
+                                if unm && dst_pool.discovered_via[oid] != e.id
+                                    M_unm += 1
+                                end
                             end
                         end
                         m_e_before = e.matched_count

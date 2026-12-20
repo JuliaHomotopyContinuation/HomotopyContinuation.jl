@@ -145,8 +145,12 @@ end
 @inline homotopy_param_dim(H::SolverHomotopy) =
     H.tag == SH_PARAM ? homotopy_param_dim(H.param::_ParamIntH) : 0
 @inline _is_param_homotopy(H::SolverHomotopy) = H.tag == SH_PARAM
-@inline _is_curved_param(H::SolverHomotopy) =
+@inline _is_arc_param(H::SolverHomotopy) =
     H.tag == SH_PARAM && _curved(H.param::_ParamIntH)
+@inline _is_geo_param(H::SolverHomotopy) =
+    H.tag == SH_PARAM && (H.param::_ParamIntH).path === :geometric
+@inline _is_curved_param(H::SolverHomotopy) =
+    H.tag == SH_PARAM && _is_curved_param(H.param::_ParamIntH)
 @inline _is_solver_homotopy(::SolverHomotopy) = true
 
 function retarget_homotopy!(H::SolverHomotopy, p::AbstractVector, q::AbstractVector)
@@ -693,6 +697,9 @@ end
     $(_sh_switch(_SH_SUBSPACE, v -> :(pack_batch_homotopy!(W, $(_sh_h(v)), ca, cb, is_chord, for_taylor))))
     nothing
 end
+
+@inline _pack_geo_taylor_from_p8!(W::BatchWorkspace, H::SolverHomotopy, ca::Float64, cb::Float64) =
+    _pack_geo_taylor_from_p8!(W, H.param::_ParamIntH, ca, cb)
 
 @eval @noinline function pack_batch_homotopy!(W::BatchWorkspace, H::SolverHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)

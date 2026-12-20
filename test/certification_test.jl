@@ -320,3 +320,125 @@ using HomotopyContinuation: CDisk
         end
     end
 end
+
+@testset "Refresh an Arb inverse only when another test can use it" begin
+    hc = HomotopyContinuation
+    @var x
+    cache = hc.CertifyCache(InterpretedSystem(System([x - 1], [x])))
+    W = hc.arb_work(cache, 128)
+    W.x̃[1] = 1
+    W.C[1, 1] = 0
+    @test !first(hc.arb_krawczyk!(cache, W, nothing; refresh_on_failure = false))
+    @test iszero(W.C[1, 1])
+    # A failed mixed test at the precision limit still has a full retry.
+    fill!(cache.C, 0)
+    result = hc.arb_certify!(cache, ComplexF64[1], nothing, true, 128)
+    @test result[1] && result[2] && result[3] == 128
+    # A singular root must remain uncertified, even with more precision.
+    singular = hc.CertifyCache(InterpretedSystem(System([x^2], [x])))
+    for limit in (128, 191, 192, 256)
+        @test !first(hc.arb_certify!(singular, ComplexF64[0], nothing, true, limit;
+            has_f64_C = false))
+    end
+end
+
+@testset "Mixed Arb test after a chord inverse update" begin
+    # The first Newton step goes from 1.5 to 1.25, where the inverse
+    # derivative is 1. Chord iteration then stalls and changes the inverse.
+    @var x
+    t = x - 1
+    F = System([t + 60t^4 - 288t^5 + 320t^6], [x])
+    cert = only(certify(F, ComplexF64[1.5]; level = :full, max_precision = 128).certificates)
+    @test is_certified(cert)
+    @test cert.precision == 128
+    @test Bool(Arblib.contains(cert.arb_uniqueness[1], Arblib.Acb(1)))
+    @test Bool(Arblib.contains(cert.arb_enclosure[1], Arblib.Acb(1)))
+end
+
+@testset "Keep the Arb inverse when the chord update fails" begin
+    hc = HomotopyContinuation
+    @var x
+    c = hc.CertifyCache(InterpretedSystem(System([x^2 + 1], [x])))
+    W = hc.arb_work(c, 128)
+    W.C[1, 1] = 0.5
+    W.x̃[1] = 1
+    # The first update reaches zero, where the derivative is zero.
+    @test !first(hc.arb_krawczyk!(c, W, nothing; refresh_on_failure = false))
+    @test iszero(W.x̃[1])
+    @test W.C[1, 1] == Arblib.Acb(0.5)
+end
+
+@testset "Arb contraction screen and residual reuse" begin
+    hc = HomotopyContinuation
+    @var x[1:4]
+    c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+    W = hc.arb_work(c, 128)
+    Arblib.zero!(W.C)
+    Arblib.zero!(W.J)
+    W.C[1, 3] = 2im
+    W.J[3, 1] = -0.5im
+    @test !hc._arb_excludes_contraction(W.C, W.J, W.mag, 4)
+    # A single real radius forces a wide imaginary diagonal entry.
+    Arblib.add_error!(Arblib.realref(W.J[3, 1]), Arblib.Mag(1))
+    @test hc._arb_excludes_contraction(W.C, W.J, W.mag, 4)
+    # A new endpoint must never inherit the residual of an old call.
+    for a in (1.0, 1.5, 0.75)
+        fill!(c.C, 0)
+        ok, _, bits, _, _, box, _ = hc.arb_certify!(c, fill(ComplexF64(a), 4), nothing, true, 128)
+        @test ok && bits == 128
+        @test all(i -> Bool(Arblib.contains(box[i], Arblib.Acb(1))), 1:4)
+    end
+end
+
+@testset "Widening reuses only identical Jacobian midpoints" begin
+    hc = HomotopyContinuation
+    @var x[1:4]
+    c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+    rng = Random.Xoshiro(475)
+    randn!(rng, c.C)
+    for k in eachindex(c.J)
+        c.J[k] = CDisk(randn(rng, ComplexF64), 1e-12)
+    end
+    hc.ball_krawczyk_matrix!(c)
+    for change in (false, true, false)
+        for k in eachindex(c.J)
+            c.J[k] = CDisk(c.J[k].m, rand(rng) * 1e-5)
+        end
+        # A late mismatch must also refresh the earlier radius entries.
+        change && (c.J[end] = CDisk(nextfloat(real(c.J[end].m)) + 0im, c.J[end].r))
+        hc._widen_krawczyk_matrix!(c)
+        stored = map(copy, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
+        hc.ball_krawczyk_matrix!(c)
+        @test isequal(stored, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
+    end
+end
+
+@testset "Small Krawczyk products enclose the disk image" begin
+    hc = HomotopyContinuation
+    rng = Random.Xoshiro(116)
+    for n in (1, 2, 5, 10, 11, 12, 13)
+        @var x[1:n]
+        c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+        randn!(rng, c.C)
+        for k in eachindex(c.J)
+            c.J[k] = CDisk(randn(rng, ComplexF64), 1e-10 * rand(rng))
+        end
+        for pass in 1:2
+            # Reuse the cache with different inputs, including zero radii.
+            if pass == 2
+                randn!(rng, c.C)
+                for k in eachindex(c.J)
+                    c.J[k] = CDisk(c.J[k].m, 0.0)
+                end
+            end
+            hc.ball_krawczyk_matrix!(c)
+            A = big.(c.C)
+            mid = A * [big(z.m) for z in c.J]
+            rad = abs.(A) * [big(z.r) for z in c.J]
+            for i in 1:n
+                mid[i, i] -= 1
+            end
+            @test all(abs.(big.(c.Mm) .- mid) .+ rad .<= c.Mr)
+        end
+    end
+end

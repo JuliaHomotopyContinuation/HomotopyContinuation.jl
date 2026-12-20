@@ -1,3 +1,17 @@
+# Both find_duplicates and distinct_classes store the smallest member index
+# as the class representative. Allocate a group only at the second member.
+function _conflict_groups(ok::Vector{Int}, classes::Vector{Int})
+    groups = Dict{Int,Vector{Int}}()
+    for (k, c) in enumerate(classes)
+        (iszero(c) || c == k) && continue
+        group = get!(groups, c) do
+            Int[ok[c]]
+        end
+        push!(group, ok[k])
+    end
+    sort!([sort!(group) for group in values(groups)])
+end
+
 # Conflict clusters and undecided pairs directly from already-proven Certificates
 # (O(N log N) via `distinct_classes`, replacing `duplicates!` when every regular endpoint
 # certified during the endgame).
@@ -5,11 +19,7 @@ function cert_conflicts(ok::Vector{Int}, certs::Vector{Union{Nothing,Certificate
     isempty(ok) && return Vector{Int}[], Int[], Int[]
     cs = Certificate[certs[i]::Certificate for i in ok]
     classes, undecided = distinct_classes(cs)
-    g = Dict{Int,Vector{Int}}()
-    for (k, c) in enumerate(classes)
-        c == 0 || push!(get!(g, c, Int[]), ok[k])
-    end
-    conflicts = sort!([sort!(v) for v in values(g) if length(v) > 1])
+    conflicts = _conflict_groups(ok, classes)
     paired = sort!(unique!([ok[k] for k in [first.(undecided); last.(undecided)]]))
     conflicts, copy(paired), paired
 end
@@ -26,12 +36,8 @@ end
 # Coordinate-wise pure median scale (no `1e-8 * max` outlier inflation so extreme roots at
 # 1e20 do not crush moderate roots at 1e1 in `clusters`). Strictly column-scale invariant.
 function _median_scale(xs::AbstractVector{<:AbstractVector})
-    n = length(first(xs))
-    map(1:n) do i
-        v = sort!([abs(x[i]) for x in xs])
-        k = length(v)
-        m = isodd(k) ? v[(k + 1) ÷ 2] : (v[k ÷ 2] + v[k ÷ 2 + 1]) / 2
-        m > 0 ? m : (v[end] > 0 ? v[end] : 1.0)
+    _coordinate_scales(xs) do m, hi
+        m > 0 ? m : (hi > 0 ? hi : 1.0)
     end
 end
 
@@ -197,11 +203,7 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(@nospecialize(Hs::
         end
         find_duplicates(xs, est; weights)
     end
-    g = Dict{Int,Vector{Int}}()
-    for (k, c) in enumerate(D.cluster)
-        push!(get!(g, c, Int[]), ok[k])
-    end
-    conflicts = sort!([sort!(v) for v in values(g) if length(v) > 1])
+    conflicts = _conflict_groups(ok, D.cluster)
     paired = sort!(unique!([ok[k] for k in [first.(D.unsure); last.(D.unsure)]]))
     # the detector has no radius for an unconverged endpoint: fall back to the tolerance
     # for its neighbours

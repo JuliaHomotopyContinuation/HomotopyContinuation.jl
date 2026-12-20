@@ -32,7 +32,27 @@ function _sys_has_linear_pivot_cand(sys::ModelKit.System)::Bool
     false
 end
 
-@noinline function _maybe_tear_system_core(sys::ModelKit.System, mode::Symbol)::Union{Nothing,ModelKit.TornSystem}
+# Accept only disjoint products z = ±x*y with unit pivots. Restrict factors to
+# retained variables to exclude parameters and chains of substitutions.
+function _independent_bilinear_eliminations(torn::ModelKit.TornSystem)
+    unused = Set(v.expr_id for v in torn.system.variables)
+    for e in torn.eliminations
+        e.constant_pivot || return false
+        pivot = ModelKit._node(e.pivot.id).num
+        (ModelKit.lit_isone(pivot) || ModelKit.lit_isminusone(pivot)) || return false
+        rhs = ModelKit._node(e.rhs.id)
+        rhs.kind === ModelKit.NK_MUL && length(rhs.mul_factors) == 2 || return false
+        (ModelKit.lit_isone(rhs.num) || ModelKit.lit_isminusone(rhs.num)) || return false
+        for (id, exponent) in rhs.mul_factors
+            exponent == 1 && id in unused || return false
+            delete!(unused, id)
+        end
+    end
+    true
+end
+
+@noinline function _maybe_tear_system_core(sys::ModelKit.System, mode::Symbol,
+        parameter_homotopy::Bool)::Union{Nothing,ModelKit.TornSystem}
     m, n = size(sys)
     torn = ModelKit.tear(sys; allow_rational = false)
     isempty(torn.eliminations) && return nothing
@@ -51,11 +71,15 @@ end
             (core_max <= max(4 * orig_max, 16)) || return nothing
             (n <= 4 && core_max > orig_max) && return nothing
         else
-            # `:safe` (default): accept tearing only when every eliminated equation is
-            # affine-linear (deg ≤ 1) OR nonlinear tearing keeps core_max_deg ≤ orig_max_deg
-            # across all n while eliminating at least max(2, n ÷ 5) variables.
-            safe_nonlin = (core_max <= orig_max) && (n_core <= n - max(2, n ÷ 5))
-            (all_affine || safe_nonlin) || return nothing
+            safe_nonlin = core_max <= orig_max && n - n_core >= max(2, n ÷ 5)
+            if !all_affine && !safe_nonlin
+                # With supplied starts a higher degree does not add paths. Limit
+                # growth to 50% and require a reduction of at least 20% and two
+                # variables. These are cost heuristics, not conditioning bounds.
+                parameter_homotopy && orig_max < core_max <= orig_max + orig_max ÷ 2 &&
+                    n - n_core >= max(2, cld(n, 5)) &&
+                    _independent_bilinear_eliminations(torn) || return nothing
+            end
         end
     elseif mode === :aggressive
         # Even in `:aggressive` mode, never eliminate a non-polynomial (rational) equation,
@@ -67,14 +91,15 @@ end
     torn
 end
 
-function _maybe_tear_system(sys::ModelKit.System; mode::Symbol = :safe)
+function _maybe_tear_system(sys::ModelKit.System; mode::Symbol = :safe,
+        parameter_homotopy::Bool = false)
     m, n = size(sys)
     # Eliminating a variable can hide an exact row identity behind a
     # parameter-dependent substitution. Retain the original overdetermined
     # equations for certification and for seed discovery.
     (m == n && n >= 2) || return nothing
     _sys_has_linear_pivot_cand(sys) || return nothing
-    Base.inferencebarrier(_maybe_tear_system_core)(sys, mode)::Union{Nothing,ModelKit.TornSystem}
+    Base.inferencebarrier(_maybe_tear_system_core)(sys, mode, parameter_homotopy)::Union{Nothing,ModelKit.TornSystem}
 end
 
 function _lift_point_dd(ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
@@ -481,8 +506,11 @@ end
     # Per-path untorn fallback: collect ONLY failed, conflicted, unsure, or uncertified-lift
     # path indices `I_bad`, solve `H` untorn on `starts[I_bad]`, and merge back cleanly.
     bad_set = Set{Int}()
-    for r in R_core.records
-        if !is_success(r) && r.kind !== :singular && r.kind !== :at_infinity &&
+    for r in lifted_records
+        if is_success(r)
+            # A product can overflow even when all retained coordinates are finite.
+            all(isfinite, r.x) || push!(bad_set, r.start)
+        elseif r.kind !== :singular && r.kind !== :at_infinity &&
                 (targets !== :regular || r.endgame === nothing || r.kind === :failed)
             push!(bad_set, r.start)
         end

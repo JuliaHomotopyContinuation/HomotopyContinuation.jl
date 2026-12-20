@@ -23,6 +23,8 @@ struct ParameterHomotopy{S} <: AbstractSolverHomotopy
     path::Symbol
     # Worker-local. Both trackers and the batch workspace see the current edge.
     bend::Base.RefValue{Float64}
+    # Only the parameter index determines the weight. The bend can change on each edge.
+    arc_weights::Union{Nothing,Vector{Float64}}
     # geometric path: Lᵢ = log(pᵢ/qᵢ) where geo[i] (pᵢ, qᵢ ≠ 0)
     L::Vector{ComplexF64}
     geo::BitVector
@@ -39,7 +41,8 @@ function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector; path::Symbol
     p, q = Vector{ComplexF64}(p), Vector{ComplexF64}(q)
     geo = BitVector(path === :geometric && p[i] != 0 && q[i] != 0 for i in eachindex(q))
     L = [geo[i] ? log(p[i] / q[i]) : zero(ComplexF64) for i in eachindex(q)]
-    ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), L, geo, Ref(1))
+    weights = path === :arc ? [_arc_weight(i) for i in eachindex(q)] : nothing
+    ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), weights, L, geo, Ref(1))
 end
 
 # Retarget a `ParameterHomotopy` in place to new start/target parameters `(p, q)` with zero
@@ -72,7 +75,9 @@ Base.reverse(H::ParameterHomotopy) = ParameterHomotopy(H.F, H.q, H.p; path = H.p
 make_segment(H::ParameterHomotopy) = SegmentState(H)
 @inline _curved(H::ParameterHomotopy) = H.path === :arc && !iszero(H.bend[])
 @inline _is_param_homotopy(::ParameterHomotopy) = true
-@inline _is_curved_param(H::ParameterHomotopy) = _curved(H)
+@inline _is_arc_param(H::ParameterHomotopy) = _curved(H)
+@inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
+@inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
 homotopy_is_linear_t(H::ParameterHomotopy) = H.path === :linear || (H.path === :arc && iszero(H.bend[]))
 homotopy_param_dim(H::ParameterHomotopy) = length(H.p)
 homotopy_lu(H::ParameterHomotopy, n::Integer) = solver_lu(H.F, n)
@@ -105,8 +110,9 @@ end
 function parameters_at(H::ParameterHomotopy, c::Number)
     if _curved(H)
         α = H.bend[]
+        weights = H.arc_weights::Vector{Float64}
         return [begin
-            fp, s = _arc_offset(c, α * _arc_weight(i))
+            fp, s = _arc_offset(c, α * weights[i])
             (fp ? H.p[i] : H.q[i]) + s * (H.p[i] - H.q[i])
         end for i in eachindex(H.q)]
     end
@@ -117,8 +123,9 @@ function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{Com
         H::ParameterHomotopy, c::Float64)
     if _curved(H)
         α = H.bend[]
+        weights = H.arc_weights::Vector{Float64}
         @inbounds for i in eachindex(H.q)
-            αi = α * _arc_weight(i)
+            αi = α * weights[i]
             fp, s = _arc_offset(c, αi)
             dz = 1 + im * αi * (2c - 1)
             diff = H.p[i] - H.q[i]
@@ -232,13 +239,46 @@ end
     fp, lin, quad, d, two_c_m1, d2
 end
 
+# On the whole real interval the complex chord is exactly 1 + 0im.
+# Keep the signed zeros from the complex products at the midpoint and ends.
+function _set_unit_arc!(S, H, r::Float64)
+    fp = (r - 1)^2 < r^2
+    lin = fp ? r - 1 : r
+    quad = r * (1 - r)
+    two_c_m1 = 2r - 1
+    α = H.bend[]
+    weights = H.arc_weights::Vector{Float64}
+    fill!(S.fromp, fp)
+    D = S.tp.data
+    base = fp ? H.p : H.q
+    @inbounds for i in eachindex(S.pt)
+        j = α * weights[i]
+        diff = H.p[i] - H.q[i]
+        s = complex(lin, 0.0 - j * quad)
+        slope = complex(-1.0, -(0.0 + j * two_c_m1))
+        quadratic = complex(0.0, j + 0.0)
+        S.d[i] = s * diff
+        D[1, i] = S.pt[i] = base[i] + S.d[i]
+        D[2, i] = slope * diff
+        D[3, i] = quadratic * diff
+        D[4, i] = 0
+    end
+    S
+end
+
 function _set_arc!(S, H, r)
+    # The general formula adds the segment origin and maps -0.0 to +0.0.
+    if r isa Float64 && !signbit(r) && r <= 1.0 && S.seg === (1.0 + 0.0im, 0.0 + 0.0im) &&
+            abs(H.bend[]) <= floatmax(Float64) / 2
+        return _set_unit_arc!(S, H, r)
+    end
     fp, lin, quad, d, two_c_m1, d2 = _arc_base(S, r, ComplexF64)
     α = H.bend[]
+    weights = H.arc_weights::Vector{Float64}
     fill!(S.fromp, fp)
     D = S.tp.data
     @inbounds for i in eachindex(S.pt)
-        j = complex(0.0, α * _arc_weight(i))
+        j = complex(0.0, α * weights[i])
         s = lin - j * quad
         slope = -d * (1.0 + j * two_c_m1)
         quadratic = j * d2
@@ -397,8 +437,9 @@ function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
         fp, lin, quad, _, _, _ = _arc_base(S, r, E)
         R = real(E)
         α = H.bend[]
+        weights = H.arc_weights::Vector{Float64}
         @inbounds for i in eachindex(v)
-            αi = convert(R, α * _arc_weight(i))
+            αi = convert(R, α * weights[i])
             s = lin - complex(zero(R), αi) * quad
             p, q = convert(E, H.p[i]), convert(E, H.q[i])
             v[i] = (fp ? p : q) + s * (p - q)
@@ -494,8 +535,9 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
             _, _, _, d, two_c_m1, d2 = _arc_base(S, at, E)
             R = real(E)
             α = H.bend[]
+            weights = H.arc_weights::Vector{Float64}
             @inbounds for i in axes(D, 2)
-                αi = convert(R, α * _arc_weight(i))
+                αi = convert(R, α * weights[i])
                 j = complex(zero(R), αi)
                 slope = -d * (one(E) + j * two_c_m1)
                 quadratic = j * d2

@@ -498,6 +498,77 @@
     end
 end
 
+@testset "SIMD evaluation with path-local LU factors" begin
+    HC = HomotopyContinuation
+    # Dense 60-variable system above `BATCH_MAX_DENSE_N = 56` and within `BATCH_MAX_SLOT_N = 96`
+    # with no block-Schur/banded/const-row structure so `BatchWorkspace` selects `BLU_SLOT`.
+    # Every equation is `(x[k]^2 - p) + 0.01 * sum(x[j]^2 - p)` so `x[k] = ±√p` are exact roots.
+    @var x[1:60] p
+    z = [v^2 - p for v in x]
+    g = sum(z)
+    eqs = Expression[z[k] + 0.01 * g for k in 1:60]
+    F = InterpretedSystem(System(eqs, x, [p]))
+    opts = TrackerOptions(; max_precision = :float64)
+    H = ParameterHomotopy(F, [1.0], [4.0])
+    W = HC.BatchWorkspace(H)
+    @test HC.can_batch_track(H, opts)
+    @test !HC.can_batch_track(H, HC.with_options(opts; residual = :double_double))
+    @test HC._slot_factors(W)
+    @test W.slots[1].lu.tag == Tracker(H).LU.tag
+    @test W.slots[1].lu !== W.slots[2].lu
+
+    # Swap the lanes between iterations. The small correction can reuse its
+    # factors. The large one must be recomputed at the original trial point.
+    W.batch_ids[1:2] .= (1, 2)
+    fill!(W.r_buf, 1.0)
+    HC.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
+    s1, s2 = W.slots[1], W.slots[2]
+    fill!(s1.x̂, 1.0)
+    fill!(s2.x̂, -1.0)
+    HC._pack_batch_x!(W, 2, true)
+    HC._slot_newton!(W, opts, 2, false)
+    @test s1.st.factorizations == s2.st.factorizations == 1
+    s1.iters = s2.iters = 1
+    s1.prev_nrm = s2.prev_nrm = 1e-3
+    fill!(s1.x̂, 1 + 1e-6)
+    fill!(s2.x̂, -1.1)
+    W.batch_ids[1:2] .= (2, 1)
+    HC._pack_batch_x!(W, 2, true)
+    HC._slot_newton!(W, opts, 2, false)
+    @test (s1.st.factorizations, s1.st.solves) == (1, 2)
+    @test (s2.st.factorizations, s2.st.solves) == (2, 3)
+    @test s1.ẋ ≈ fill(((1 + 1e-6)^2 - 1) / 2, 60)
+    @test s2.ẋ ≈ fill((1.1^2 - 1) / -2.2, 60)
+    @test all(==(-1.1), s2.x̂)
+
+    # Combine a new step with an eligible correction in the same batch.
+    s1.iters = 0
+    fill!(s2.x̂, -1.0)
+    HC._pack_batch_x!(W, 2, true)
+    HC._slot_newton!(W, opts, 2, false)
+    @test (s1.st.factorizations, s1.st.solves) == (2, 3)
+    @test (s2.st.factorizations, s2.st.solves) == (2, 4)
+    @test all(iszero, s2.ẋ)
+
+    # Refill the slot pool and drain a partial batch. A singular start
+    # between valid lanes must not change the order of the surviving paths.
+    starts = [ComplexF64[isodd(k >> (j % 6)) ? -1 : 1 for j in 1:60] for k in 1:35]
+    fill!(starts[4], 0)
+    for path in (:linear, :arc)
+        Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
+        T = Tracker(Hpath; options = opts)
+        sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, length(starts)))
+        HC.batch_track_chunk!(HC.BatchWorkspace(Hpath), T, sink, starts,
+            eachindex(starts), 1.0, 0.0, opts.max_steps, false)
+        @test !is_success(sink.results[4])
+        for i in eachindex(starts)
+            i == 4 && continue
+            @test is_success(sink.results[i])
+            @test sink.results[i].x ≈ 2 .* starts[i]
+        end
+    end
+end
+
 @testset "First-pass work limit across the batch threshold" begin
     @var x p
     H = ParameterHomotopy(InterpretedSystem(System([x^2 - p], [x], [p])), [1], [4])
@@ -542,4 +613,91 @@ end
         @test same(a, run(o))
         @test b === nothing
     end
+end
+
+@testset "Padé division preserves the Float64 quotient" begin
+    values = ComplexF64[0, 1, -im, 1 + im, -1 + 3im, 3 - im, 1e-310 + 1e-308im,
+        1e200 + im, 1e-200 - 1e-310im, -0.0 + 1.0im, Inf, NaN]
+    for a in values, b in values
+        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+    end
+    rng = MersenneTwister(53)
+    for _ in 1:128
+        a, b = randn(rng, ComplexF64), randn(rng, ComplexF64)
+        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+    end
+end
+
+@testset "Newton fallback after a chord solve" begin
+    hc = HomotopyContinuation
+    n = hc.CHORD_CORRECT_MIN_N
+    @var x[1:n] a
+    F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
+    opts = TrackerOptions(residual = :double_double)
+    for (path, bend) in ((:linear, 0.0), (:arc, 0.3), (:geometric, 0.0))
+        H = ParameterHomotopy(F, ComplexF64[2+im], ComplexF64[1-im]; path, bend)
+        T = Tracker(H; options = opts)
+        hc.set_segment!(T.seg, T.homotopy, 1.0, 0.1)
+        z = fill(1.0 + 0.125im, n)
+        y = fill(1.1 + 0.25im, n)
+        st = hc.TrackState(copy(z), 0.05)
+        for r in (0.32, 0.0)
+            @test hc.newton_update!(T, z, r, st)
+            @test hc.chord_newton_update!(T, y, r, st)
+            @test hc.newton_update!(T, y, r, st; reuse_at = true, have_dd_residual = true)
+            u, J, dx = copy(T.u), copy(T.U), copy(T.Δx)
+            @test hc.newton_update!(T, y, r, st)
+            @test isequal(T.u, u)
+            @test isequal(T.U, J)
+            @test isequal(T.Δx, dx)
+        end
+    end
+end
+@testset "Stationary endpoint refinements" begin
+    hc = HomotopyContinuation
+    for n in (hc.CHORD_CORRECT_MIN_N - 1, hc.CHORD_CORRECT_MIN_N)
+        @var x[1:n] a
+        F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
+        H = ParameterHomotopy(F, ComplexF64[2], ComplexF64[1])
+        T = Tracker(H; options = TrackerOptions(residual = :double_double, final_newton = 3))
+        hc.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
+        fill!(T.w, 1.0)
+        z = ones(ComplexF64, n)
+        st = hc.TrackState(copy(z), 0.05)
+        @test hc.refine_endpoint!(T, z, st) == (:success, 0.0)
+        @test z == ones(ComplexF64, n)
+        @test st.factorizations == 3
+        @test st.solves == (n == hc.CHORD_CORRECT_MIN_N ? 5 : 3)
+    end
+end
+
+@testset "Start scales with zeros and outliers" begin
+    hc = HomotopyContinuation
+    starts = [ComplexF64[i ≤ 60 ? 0 : i, 1, 0] for i in 1:100]
+    starts[end][1] = 1e30
+    @test hc.compute_scale!(zeros(3), starts) == [80.5, 1.0, 0.0]
+    @test_throws DimensionMismatch hc.compute_scale!(zeros(2), starts)
+    @test hc.compute_scale!(zeros(3), Vector{ComplexF64}[]) == zeros(3)
+end
+
+@testset "Geometric parameter homotopy 8-wide batch tracking" begin
+    hc = HomotopyContinuation
+    @var x[1:4] p[1:4]
+    F = InterpretedSystem(System([x[i]^2 - p[i] for i = 1:4], x, p))
+    p0 = ComplexF64[1.0 + 0.1im, 1.0 - 0.2im, 1.0 + 0.3im, 1.0 - 0.1im]
+    p1 = ComplexF64[100.0 + 10im, 0.01 - 0.002im, 50.0 + 5im, 0.02 + 0.01im]
+    H_geo = ParameterHomotopy(F, p0, p1; path = :geometric)
+    @test hc.can_batch_track(H_geo, TrackerOptions())
+    r0 = sqrt.(p0)
+    starts = [ComplexF64[(((k >> (i - 1)) & 1) == 0 ? 1 : -1) * r0[i] for i = 1:4] for k = 0:15]
+    Random.seed!(42)
+    res_batch = solve(H_geo, starts; workers = 1, certify = :none, show_progress = false)
+    @test nregular(res_batch) == 16 && nfailed(res_batch) == 0
+    for rec in res_batch.records
+        @test norm(F(rec.x, p1)) / max(1.0, norm(rec.x)) < 1e-13
+    end
+    # Compare against scalar tracking (disable batch via residual=:double_double check vs endpoints)
+    Random.seed!(42)
+    res_mt = solve(H_geo, starts; workers = 2, certify = :none, show_progress = false)
+    @test [r.x for r in res_batch.records] == [r.x for r in res_mt.records]
 end

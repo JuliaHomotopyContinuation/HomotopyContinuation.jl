@@ -629,7 +629,11 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
     is_ext_or_huge = is_ext_in ||
         (all(isfinite, r_last.x) && any(j -> abs(r_last.x[j]) > 1e4 * E.σ[j], eachindex(E.σ)))
     is_ext_or_huge || return nothing
-    @endgame_route E confirm_retry
+    # A suspected infinity gets only the conservative first retry.
+    retries = min(E.options.max_qd_retries, suspect_inf_only ? 1 : 2)
+    detours = allow_detour && !suspect_inf_only && supports_complex_detours(E.homotopy) ?
+        E.options.max_qd_detours : 0
+    retries <= 0 && detours <= 0 && return nothing
     T_qd = if suspect_inf_only
         Tracker(E.confirm.homotopy; options = with_options(E.confirm.options;
             β_τ = min(E.confirm.options.β_τ, 0.4), max_precision = :quad_double,
@@ -638,11 +642,15 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
         _qd_confirm_tracker(E.confirm)
     end
     copyto!(T_qd.s, E.confirm.s)
-    for (it_q, T_q) in ((1, T_qd), (2, _qd_tight_tracker(T_qd)))
-        if it_q == 2
-            suspect_inf_only && return nothing
+    for it_q in 1:retries
+        T_q = if it_q == 1
+            @endgame_route E confirm_retry
+            T_qd
+        else
             @endgame_route E tight_retry
-            copyto!(T_q.s, E.confirm.s)
+            tight = _qd_tight_tracker(T_qd)
+            copyto!(tight.s, E.confirm.s)
+            tight
         end
         rq = seg!(E, T_q, x_in, r_e, 0.0)
         if is_success(rq)
@@ -651,15 +659,16 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
                 R.steps + E.steps - s₀, :success, rq.x_ext)
         end
     end
-    (allow_detour && supports_complex_detours(E.homotopy)) || return nothing
+    detours > 0 || return nothing
     # If a nearby pole/branch point still obstructed [r_e, 0] in QD, try tight symmetric
     # local complex doglegs inside the endgame disk and verify each candidate by reverse
     # tracking along the exact same 2-chord path `0 → cm → r_e` back to `x_in`.
     @endgame_route E detour
     re_f = Float64(r_e)
     x_in_f64 = x_in isa Vector{ComplexF64} ? x_in : ComplexF64.(x_in)
-    for frac in (0.05, 0.12, 0.25), sgn in (1.0, -1.0)
-        cm = ComplexF64(0.5 * re_f, sgn * frac * re_f)
+    offsets = (0.05, -0.05, 0.12, -0.12, 0.25, -0.25)
+    for k in 1:min(detours, length(offsets))
+        cm = ComplexF64(0.5 * re_f, offsets[k] * re_f)
         r1 = seg!(E, T_qd, x_in, ComplexF64(re_f), cm)
         is_success(r1) || continue
         r2 = _with_path_point(r1) do xm
@@ -823,7 +832,8 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
                 Base.inferencebarrier(_try_qd_confirm_failed_pos)(E, x_in, r_e, R, prefix, s₀,
                     allow_detour)::Union{Nothing,EndgameResult}
             qd_res === nothing || return qd_res
-            return with_fields(R; confirmation = prefix.status)
+            # A failed retry still consumed tracker steps.
+            return with_fields(R; steps = R.steps + E.steps - s₀, confirmation = prefix.status)
         end
     end
     steps = R.steps + E.steps - s₀
@@ -845,6 +855,7 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
         Base.inferencebarrier(_try_qd_confirm_failed_pos)(E, x_in, r_e, R, r, s₀,
             allow_detour)::Union{Nothing,EndgameResult}
     qd_res === nothing || return qd_res
-    with_fields(R; steps, confirmation = r.status)
+    # Include unsuccessful direct retries and detours in the final count.
+    with_fields(R; steps = R.steps + E.steps - s₀, confirmation = r.status)
 end
 
