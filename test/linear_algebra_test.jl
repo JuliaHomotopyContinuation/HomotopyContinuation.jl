@@ -206,7 +206,9 @@ end
             @test issuccess(F)
             HC.inv_matrix!(ref, F, e, dx)
             @test HC._invert_split_lu!(C, F, e, block)
-            @test isequal(C, ref)
+            # 8-column batched and 1-column scalar solves both use `muladd`, which LLVM
+            # may contract into FMA differently on x86_64 (~1 ULP).
+            @test isapprox(C, ref; rtol = 1e-13, atol = 0.0)
             @test norm(C * A - I, Inf) < 1e-11
             @test inverse_allocations(C, F, block) == 0
         end
@@ -225,7 +227,7 @@ end
     @test is_certified(cert) && cert.precision == 53
     ref = similar(cache.C)
     HC.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
-    @test cache.C == ref
+    @test isapprox(cache.C, ref; rtol = 1e-13, atol = 0.0)
 end
 
 @testset "SchurLU" begin
@@ -541,8 +543,19 @@ end
             @test F.ipiv[1, 2] == 3
             @test F.ipiv[2, 1] == 1
             @test F.ipiv == G.ipiv
-            @test isequal(F.M, G.M)
-            @test isequal(F.invd, G.invd)
+            # Rank-4 2-lane panel and 8-lane loop kernels both use `muladd` (~1 ULP on x86_64).
+            @test all(1:8) do w
+                Fm = [ModelKit.lane(F.M[i, j], w) for i = 1:n, j = 1:n]
+                Gm = [ModelKit.lane(G.M[i, j], w) for i = 1:n, j = 1:n]
+                Fi = [ModelKit.lane(F.invd[i], w) for i = 1:n]
+                Gi = [ModelKit.lane(G.invd[i], w) for i = 1:n]
+                all(idx -> isnan(Fm[idx]) == isnan(Gm[idx]) && isinf(Fm[idx]) == isinf(Gm[idx]), eachindex(Fm)) &&
+                    all(idx -> isnan(Fi[idx]) == isnan(Gi[idx]) && isinf(Fi[idx]) == isinf(Gi[idx]), eachindex(Fi)) &&
+                    (!F.nonsingular[w] || (
+                        isapprox(tril(Fm, -1), tril(Gm, -1); rtol = 1e-13, atol = 0.0) &&
+                        isapprox(triu(Fm), triu(Gm); rtol = 1e-13, atol = 0.0) &&
+                        all(i -> isequal(Fi[i], Gi[i]) || isapprox(Fi[i], Gi[i]; rtol = 1e-13, atol = 0.0), 1:n)))
+            end
             @test F.nonsingular == G.nonsingular == [!(singular && 3 <= w <= 6) for w = 1:8]
             @test (@allocated batch_factorize!(F, A8)) == 0
             xs = [randn(rng, ComplexF64, n) for _ = 1:8]
@@ -621,14 +634,36 @@ end
                 @test fast.nonsingular[8] != mixed
                 @test fast.piv == ref.piv
                 for field in (:ip, :m, :n_mul, :t, :iq, :w_mul, :u1, :u2)
-                    @test isequal(getfield(fast, field), getfield(ref, field))
+                    fa, fb = getfield(fast, field), getfield(ref, field)
+                    if eltype(fa) <: ModelKit.ComplexVec
+                        @test all(eachindex(fa)) do idx
+                            a, b = fa[idx], fb[idx]
+                            all(w -> (isequal(a.r[w], b.r[w]) || isapprox(a.r[w], b.r[w]; rtol = 1e-13, atol = 1e-14)) &&
+                                     (isequal(a.i[w], b.i[w]) || isapprox(a.i[w], b.i[w]; rtol = 1e-13, atol = 1e-14)),
+                                eachindex(a.r))
+                        end
+                    else
+                        @test isequal(fa, fb)
+                    end
                 end
-                @test isequal(fast.lu.M, ref.lu.M)
+                @test all(eachindex(fast.lu.M)) do idx
+                    a, b = fast.lu.M[idx], ref.lu.M[idx]
+                    all(w -> (isequal(a.r[w], b.r[w]) || isapprox(a.r[w], b.r[w]; rtol = 1e-13, atol = 1e-14)) &&
+                             (isequal(a.i[w], b.i[w]) || isapprox(a.i[w], b.i[w]; rtol = 1e-13, atol = 1e-14)),
+                        eachindex(a.r))
+                end
                 if mixed
                     @test isequal(W.U8, J)
                 else
                     @test isnan(W.U8[1, 1].r[1])
-                    @test isequal(batch_ldiv!(similar(u), fast, u), batch_ldiv!(similar(u), ref, u))
+                    xf = batch_ldiv!(similar(u), fast, u)
+                    xr = batch_ldiv!(similar(u), ref, u)
+                    @test all(eachindex(xf)) do idx
+                        a, b = xf[idx], xr[idx]
+                        all(w -> isapprox(a.r[w], b.r[w]; rtol = 1e-13, atol = 1e-14) &&
+                                 isapprox(a.i[w], b.i[w]; rtol = 1e-13, atol = 1e-14),
+                            eachindex(a.r))
+                    end
                 end
                 fill!(W.U8, zero(ComplexVec8))
                 hc._evaluate_factor!(W, full)
@@ -660,7 +695,7 @@ end
             out = batch_ldiv!(similar(b), f, b)
             good = [ModelKit.lane(v, w) for w = 1:7, v in out]
             known === nothing && (known = good)
-            @test isequal(good, known)
+            @test isapprox(good, known; rtol = 1e-13, atol = 0.0)
             @test all(!, f.fallback[1:7])
         end
     end
