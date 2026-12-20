@@ -14,22 +14,29 @@ The original benchmark and its cache stay unchanged.
 | `cc_lih_ccs_4_8` | 17 | 1,054 | Coupled cluster equations with many determinant terms |
 | `cyclic11` | 11 | 112 | Cyclic products up to degree 11 |
 
-## Baseline on 19 December 2026
+## Baseline on 20 December 2026
 
-[Case times and hashes](../log/extended_1ca7dbad.tsv) compare main at
-`a1c457a2` and PR #762 at `1ca7dbad` on an Apple M4 Max with Julia 1.13.3.
+[Case times and hashes](../log/extended_84c614a8.tsv) compare main at
+`3204b48c` and PR #762 at `84c614a8` on an Apple M4 Max with Julia 1.13.3.
 Times are sums of three-trial medians in seconds. Gains are geometric means
-of the individual main-to-PR ratios.
+of the individual main-to-PR ratios (summed-time ratios in parentheses).
 
-| Cases | Main 1 | PR 1 | Gain 1 | Main 8 | PR 8 | Gain 8 |
+| Cases | Main 1 | PR 1 | Gain 1 (geomean / sum) | Main 8 | PR 8 | Gain 8 (geomean / sum) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Original 40 | 28.152 | 20.469 | 1.260× | 5.327 | 3.875 | 1.249× |
-| New 6 | 138.903 | 112.113 | 1.238× | 19.092 | 15.266 | 1.271× |
-| All 46 | 167.055 | 132.582 | 1.257× | 24.419 | 19.141 | 1.252× |
+| Original 40 | 27.134 | 18.677 | 1.380× / 1.453× | 5.463 | 3.158 | 1.366× / 1.730× |
+| New 6 | 128.562 | 56.491 | 2.184× / 2.276× | 17.968 | 8.105 | 2.173× / 2.217× |
+| All 46 | 155.696 | 75.168 | 1.465× / 2.071× | 23.431 | 11.264 | 1.452× / 2.080× |
 
-All six new cases returned 10,000 regular endpoints. All 46 cases passed
-the status and coordinate checks below. The runs excluded certification.
-A new input file with a different hash defines a different comparison.
+All six new cases returned 10,000 regular endpoints (all externally certified
+distinct by HomotopyContinuation.jl v2.24.1). Across all 46 cases (140,875
+paths), status counts matched identically between `main` and the PR (`0` status
+changes), and single- vs. eight-thread endpoints matched bit-for-bit (`0`
+coordinate changes). On `fano_quintic_lines_g1`, a 1-ULP rounding difference on
+one path of the 32-path normalization pilot triggered `:geometric` normalization
+on the PR (2/32 vs. 1/32 extended-precision pilot steps), tracing a different
+homotopy path to the same 2,875 externally certified distinct solutions. The
+runs excluded certification. A new input file with a different hash defines a
+different comparison.
 
 Keep the case order fixed. The original cases use file size and then file name.
 The new cases use file name. Cyclic 11 and the tensor systems share variable
