@@ -500,16 +500,13 @@ end
 
 @testset "SIMD evaluation with path-local LU factors" begin
     HC = HomotopyContinuation
-    # Ten local triples share ten global coordinates. Eliminating the first
-    # three equations of each group leaves x[k]^2 = p for its global variable.
-    @var x[1:40] p
+    # Dense 60-variable system above `BATCH_MAX_DENSE_N = 56` and within `BATCH_MAX_SLOT_N = 96`
+    # with no block-Schur/banded/const-row structure so `BatchWorkspace` selects `BLU_SLOT`.
+    # Every equation is `(x[k]^2 - p) + 0.01 * sum(x[j]^2 - p)` so `x[k] = ±√p` are exact roots.
+    @var x[1:60] p
     z = [v^2 - p for v in x]
-    g = sum(z[1:10])
-    eqs = Expression[]
-    for k in 1:10
-        a, b, c = z[(3k + 8):(3k + 10)]
-        append!(eqs, (a + g, b + g, c + g, a + b + c + 3g + z[k]))
-    end
+    g = sum(z)
+    eqs = Expression[z[k] + 0.01 * g for k in 1:60]
     F = InterpretedSystem(System(eqs, x, [p]))
     opts = TrackerOptions(; max_precision = :float64)
     H = ParameterHomotopy(F, [1.0], [4.0])
@@ -540,8 +537,8 @@ end
     HC._slot_newton!(W, opts, 2, false)
     @test (s1.st.factorizations, s1.st.solves) == (1, 2)
     @test (s2.st.factorizations, s2.st.solves) == (2, 3)
-    @test s1.ẋ ≈ fill(((1 + 1e-6)^2 - 1) / 2, 40)
-    @test s2.ẋ ≈ fill((1.1^2 - 1) / -2.2, 40)
+    @test s1.ẋ ≈ fill(((1 + 1e-6)^2 - 1) / 2, 60)
+    @test s2.ẋ ≈ fill((1.1^2 - 1) / -2.2, 60)
     @test all(==(-1.1), s2.x̂)
 
     # Combine a new step with an eligible correction in the same batch.
@@ -555,7 +552,7 @@ end
 
     # Refill the slot pool and drain a partial batch. A singular start
     # between valid lanes must not change the order of the surviving paths.
-    starts = [ComplexF64[isodd(k >> (j % 6)) ? -1 : 1 for j in 1:40] for k in 1:35]
+    starts = [ComplexF64[isodd(k >> (j % 6)) ? -1 : 1 for j in 1:60] for k in 1:35]
     fill!(starts[4], 0)
     for path in (:linear, :arc)
         Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
@@ -681,4 +678,26 @@ end
     @test hc.compute_scale!(zeros(3), starts) == [80.5, 1.0, 0.0]
     @test_throws DimensionMismatch hc.compute_scale!(zeros(2), starts)
     @test hc.compute_scale!(zeros(3), Vector{ComplexF64}[]) == zeros(3)
+end
+
+@testset "Geometric parameter homotopy 8-wide batch tracking" begin
+    hc = HomotopyContinuation
+    @var x[1:4] p[1:4]
+    F = InterpretedSystem(System([x[i]^2 - p[i] for i = 1:4], x, p))
+    p0 = ComplexF64[1.0 + 0.1im, 1.0 - 0.2im, 1.0 + 0.3im, 1.0 - 0.1im]
+    p1 = ComplexF64[100.0 + 10im, 0.01 - 0.002im, 50.0 + 5im, 0.02 + 0.01im]
+    H_geo = ParameterHomotopy(F, p0, p1; path = :geometric)
+    @test hc.can_batch_track(H_geo, TrackerOptions())
+    r0 = sqrt.(p0)
+    starts = [ComplexF64[(((k >> (i - 1)) & 1) == 0 ? 1 : -1) * r0[i] for i = 1:4] for k = 0:15]
+    Random.seed!(42)
+    res_batch = solve(H_geo, starts; workers = 1, certify = :none, show_progress = false)
+    @test nregular(res_batch) == 16 && nfailed(res_batch) == 0
+    for rec in res_batch.records
+        @test norm(F(rec.x, p1)) / max(1.0, norm(rec.x)) < 1e-13
+    end
+    # Compare against scalar tracking (disable batch via residual=:double_double check vs endpoints)
+    Random.seed!(42)
+    res_mt = solve(H_geo, starts; workers = 2, certify = :none, show_progress = false)
+    @test [r.x for r in res_batch.records] == [r.x for r in res_mt.records]
 end

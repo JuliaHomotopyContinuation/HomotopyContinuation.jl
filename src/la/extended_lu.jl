@@ -104,6 +104,28 @@ end
     end
     nothing
 end
+@inline function _ext_load_cperm!(M::_PlainExtMat, A::AbstractMatrix, cperm::Vector{Int})
+    m, n = size(M.A)
+    dst = M.A
+    @inbounds for j = 1:n
+        cj = cperm[j]
+        for i = 1:m
+            dst[i, j] = A[i, cj]
+        end
+    end
+    nothing
+end
+@inline function _ext_load_cperm!(M::_SplitDDMat, A::AbstractMatrix, cperm::Vector{Int})
+    m, n = size(M.rh)
+    RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
+    @inbounds for j = 1:n
+        cj = cperm[j]
+        for i = 1:m
+            RH[i, j], RL[i, j], IH[i, j], IL[i, j] = dd_limbs(ComplexDF64(A[i, cj]))
+        end
+    end
+    nothing
+end
 
 @inline function _ext_swap_rows!(M::_PlainExtMat, k::Int, kp::Int, n::Int)
     A = M.A
@@ -139,21 +161,73 @@ end
     A = M.A
     @inbounds begin
         b = A[k, j]
+        iszero(b) && return nothing
         for i = (k + 1):n
             A[i, j] = ModelKit.op_submul(A[i, k], b, A[i, j])
         end
     end
+    nothing
+end
+@inline function _ext_submul_col_nz!(M::_PlainExtMat, k::Int, j::Int, nz::Vector{Int}, nnz::Int)
+    A = M.A
+    @inbounds begin
+        b = A[k, j]
+        iszero(b) && return nothing
+        for p = 1:nnz
+            i = nz[p]
+            A[i, j] = ModelKit.op_submul(A[i, k], b, A[i, j])
+        end
+    end
+    nothing
 end
 @inline function _ext_submul_col!(M::_SplitDDMat, k::Int, j::Int, n::Int)
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
     @inbounds begin
         urh, url, uih, uil = RH[k, j], RL[k, j], IH[k, j], IL[k, j]
+        (urh == 0.0 && uih == 0.0 && url == 0.0 && uil == 0.0) && return nothing
         @simd ivdep for i = (k + 1):n
             RH[i, j], RL[i, j], IH[i, j], IL[i, j] = dd_submul_limbs(
                 RH[i, j], RL[i, j], IH[i, j], IL[i, j],
                 RH[i, k], RL[i, k], IH[i, k], IL[i, k], urh, url, uih, uil)
         end
     end
+    nothing
+end
+@inline function _ext_submul_col_nz!(M::_SplitDDMat, k::Int, j::Int, nz::Vector{Int}, nnz::Int)
+    RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
+    @inbounds begin
+        urh, url, uih, uil = RH[k, j], RL[k, j], IH[k, j], IL[k, j]
+        (urh == 0.0 && uih == 0.0 && url == 0.0 && uil == 0.0) && return nothing
+        for p = 1:nnz
+            i = nz[p]
+            RH[i, j], RL[i, j], IH[i, j], IL[i, j] = dd_submul_limbs(
+                RH[i, j], RL[i, j], IH[i, j], IL[i, j],
+                RH[i, k], RL[i, k], IH[i, k], IL[i, k], urh, url, uih, uil)
+        end
+    end
+    nothing
+end
+@inline function _ext_collect_nz!(nz::Vector{Int}, M::_PlainExtMat, k::Int, n::Int)::Int
+    A = M.A
+    cnt = 0
+    @inbounds for i = (k + 1):n
+        if !iszero(A[i, k])
+            cnt += 1
+            nz[cnt] = i
+        end
+    end
+    cnt
+end
+@inline function _ext_collect_nz!(nz::Vector{Int}, M::_SplitDDMat, k::Int, n::Int)::Int
+    RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
+    cnt = 0
+    @inbounds for i = (k + 1):n
+        if RH[i, k] != 0.0 || IH[i, k] != 0.0 || RL[i, k] != 0.0 || IL[i, k] != 0.0
+            cnt += 1
+            nz[cnt] = i
+        end
+    end
+    cnt
 end
 
 # Vector primitives
@@ -189,6 +263,18 @@ end
         x[i] = dd_complex(rh[i], rl[i], ih[i], il[i])
     end
 end
+@inline function _ext_vstore_cperm!(x::AbstractVector, V::_PlainExtVec, cperm::Vector{Int}, n::Int)
+    v = V.v
+    @inbounds for i = 1:n
+        x[cperm[i]] = v[i]
+    end
+end
+@inline function _ext_vstore_cperm!(x::AbstractVector, V::_SplitDDVec, cperm::Vector{Int}, n::Int)
+    rh, rl, ih, il = V.rh, V.rl, V.ih, V.il
+    @inbounds for i = 1:n
+        x[cperm[i]] = dd_complex(rh[i], rl[i], ih[i], il[i])
+    end
+end
 @inline function _ext_vswap!(V::_PlainExtVec, i::Int, p::Int)
     v = V.v
     @inbounds v[i], v[p] = v[p], v[i]
@@ -202,21 +288,44 @@ end
         il[i], il[p] = il[p], il[i]
     end
 end
-@inline function _ext_vsubmul!(V::_PlainExtVec, M::_PlainExtMat, lo::Int, hi::Int, j::Int, y)
+@inline function _ext_vsubmul!(V::_PlainExtVec, M::_PlainExtMat, lo::Int, hi::Int, j::Int, y, sparse::Bool = false)
+    iszero(y) && return nothing
     v, A = V.v, M.A
-    @inbounds for i = lo:hi
-        v[i] = ModelKit.op_submul(A[i, j], y, v[i])
+    if sparse
+        @inbounds for i = lo:hi
+            aij = A[i, j]
+            iszero(aij) && continue
+            v[i] = ModelKit.op_submul(aij, y, v[i])
+        end
+    else
+        @inbounds for i = lo:hi
+            v[i] = ModelKit.op_submul(A[i, j], y, v[i])
+        end
     end
+    nothing
 end
-@inline function _ext_vsubmul!(V::_SplitDDVec, M::_SplitDDMat, lo::Int, hi::Int, j::Int, y::ComplexDF64)
+@inline function _ext_vsubmul!(V::_SplitDDVec, M::_SplitDDMat, lo::Int, hi::Int, j::Int, y::ComplexDF64, sparse::Bool = false)
+    yrh, yrl, yih, yil = dd_limbs(y)
+    (yrh == 0.0 && yih == 0.0 && yrl == 0.0 && yil == 0.0) && return nothing
     xrh, xrl, xih, xil = V.rh, V.rl, V.ih, V.il
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
-    yrh, yrl, yih, yil = dd_limbs(y)
-    @inbounds @simd ivdep for i = lo:hi
-        xrh[i], xrl[i], xih[i], xil[i] = dd_submul_limbs(
-            xrh[i], xrl[i], xih[i], xil[i],
-            RH[i, j], RL[i, j], IH[i, j], IL[i, j], yrh, yrl, yih, yil)
+    if sparse
+        @inbounds for i = lo:hi
+            arh, aih = RH[i, j], IH[i, j]
+            arl, ail = RL[i, j], IL[i, j]
+            (arh == 0.0 && aih == 0.0 && arl == 0.0 && ail == 0.0) && continue
+            xrh[i], xrl[i], xih[i], xil[i] = dd_submul_limbs(
+                xrh[i], xrl[i], xih[i], xil[i],
+                arh, arl, aih, ail, yrh, yrl, yih, yil)
+        end
+    else
+        @inbounds @simd ivdep for i = lo:hi
+            xrh[i], xrl[i], xih[i], xil[i] = dd_submul_limbs(
+                xrh[i], xrl[i], xih[i], xil[i],
+                RH[i, j], RL[i, j], IH[i, j], IL[i, j], yrh, yrl, yih, yil)
+        end
     end
+    nothing
 end
 
 # ---------------------------------------------------------------------------
@@ -225,9 +334,15 @@ end
 struct ExtLU{E,M,V}
     mat::M
     ipiv::Vector{Int}
+    nz_rows::Vector{Int}
+    cperm::Vector{Int}
+    col_nnz::Vector{Int}
+    cnt::Vector{Int}
     work::V
     inv_diag::V
     inv_valid::BitVector
+    use_cperm::Base.RefValue{Bool}
+    sparse::Base.RefValue{Bool}
     nonsingular::Base.RefValue{Bool}
 end
 
@@ -235,11 +350,13 @@ const ExtendedLU{E} = ExtLU{E,_PlainExtMat{E},_PlainExtVec{E}}
 const SplitDDLU = ExtLU{ComplexDF64,_SplitDDMat,_SplitDDVec}
 
 ExtendedLU{E}(n::Integer) where {E} =
-    ExtendedLU{E}(_PlainExtMat{E}(n, n), zeros(Int, n), _PlainExtVec{E}(n),
-        _PlainExtVec{E}(n), falses(n), Ref(false))
+    ExtendedLU{E}(_PlainExtMat{E}(n, n), zeros(Int, n), Vector{Int}(undef, n),
+        Vector{Int}(undef, n), Vector{Int}(undef, n), Vector{Int}(undef, n + 1),
+        _PlainExtVec{E}(n), _PlainExtVec{E}(n), falses(n), Ref(false), Ref(false), Ref(false))
 SplitDDLU(n::Integer) =
-    SplitDDLU(_SplitDDMat(n, n), zeros(Int, n), _SplitDDVec(n),
-        _SplitDDVec(n), falses(n), Ref(false))
+    SplitDDLU(_SplitDDMat(n, n), zeros(Int, n), Vector{Int}(undef, n),
+        Vector{Int}(undef, n), Vector{Int}(undef, n), Vector{Int}(undef, n + 1),
+        _SplitDDVec(n), _SplitDDVec(n), falses(n), Ref(false), Ref(false), Ref(false))
 
 Base.size(F::ExtLU) = _ext_size(F.mat)
 LinearAlgebra.issuccess(F::ExtLU) = F.nonsingular[]
@@ -289,21 +406,97 @@ end
     end
 end
 
+function _ext_maybe_col_order!(
+    cperm::Vector{Int}, col_nnz::Vector{Int}, cnt::Vector{Int},
+    M::AbstractMatrix, n::Int,
+)::Bool
+    n >= 24 || return false
+    half = n >> 1
+    total = 0
+    mn = n
+    mx = 0
+    s1 = 0
+    s2 = 0
+    @inbounds for j = 1:n
+        c = 0
+        for i = 1:n
+            iszero(M[i, j]) || (c += 1)
+        end
+        col_nnz[j] = c
+        total += c
+        c < mn && (mn = c)
+        c > mx && (mx = c)
+        if j <= half
+            s1 += c
+        else
+            s2 += c
+        end
+    end
+    # Only reorder when sparse (<= 50%), non-uniform degrees, and denser columns sit in the first half.
+    (2 * total <= n * n && mx > mn + 2 && s1 * (n - half) > s2 * half) || return false
+    @inbounds begin
+        for d = (mn + 1):(mx + 1)
+            cnt[d] = 0
+        end
+        for j = 1:n
+            cnt[col_nnz[j] + 1] += 1
+        end
+        acc = 1
+        for d = (mn + 1):(mx + 1)
+            c = cnt[d]
+            cnt[d] = acc
+            acc += c
+        end
+        for j = 1:n
+            d = col_nnz[j] + 1
+            pos = cnt[d]
+            cperm[pos] = j
+            cnt[d] = pos + 1
+        end
+    end
+    true
+end
+
 function factorize!(F::ExtLU{E}, M::AbstractMatrix) where {E}
-    mat, ipiv, inv_diag, inv_valid = F.mat, F.ipiv, F.inv_diag, F.inv_valid
+    mat, ipiv, nz_rows, inv_diag, inv_valid = F.mat, F.ipiv, F.nz_rows, F.inv_diag, F.inv_valid
     n = _ext_size(mat)[1]
     size(M) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")
-    _ext_load!(mat, M)
+    use_cp = _ext_maybe_col_order!(F.cperm, F.col_nnz, F.cnt, M, n)
+    F.use_cperm[] = use_cp
+    if use_cp
+        _ext_load_cperm!(mat, M, F.cperm)
+    else
+        _ext_load!(mat, M)
+    end
     nonsingular = true
     lo = _ext_safe_lo(E)
+    total_l_nz = 0
     @inbounds for k = 1:n
         ok = _ext_pivot_col!(mat, ipiv, inv_diag, inv_valid, k, n, lo)
         nonsingular &= ok
         ok || continue
-        for j = (k + 1):n
-            _ext_submul_col!(mat, k, j, n)
+        rem = n - k
+        rem == 0 && continue
+        if n >= 16
+            nnz = _ext_collect_nz!(nz_rows, mat, k, n)
+            total_l_nz += nnz
+            nnz == 0 && continue
+            if 2 * nnz <= rem
+                for j = (k + 1):n
+                    _ext_submul_col_nz!(mat, k, j, nz_rows, nnz)
+                end
+            else
+                for j = (k + 1):n
+                    _ext_submul_col!(mat, k, j, n)
+                end
+            end
+        else
+            for j = (k + 1):n
+                _ext_submul_col!(mat, k, j, n)
+            end
         end
     end
+    F.sparse[] = n >= 16 && (4 * total_l_nz < n * (n - 1))
     F.nonsingular[] = nonsingular
     F
 end
@@ -313,6 +506,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtLU{E}, b::AbstractVector) 
     n = _ext_size(mat)[1]
     length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
     lo = _ext_safe_lo(E)
+    sp = F.sparse[]
     @inbounds begin
         _ext_vload!(work, b)
         for i = 1:n
@@ -320,7 +514,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtLU{E}, b::AbstractVector) 
             p != i && _ext_vswap!(work, i, p)
         end
         for j = 1:n
-            _ext_vsubmul!(work, mat, j + 1, n, j, _ext_vget(work, j))
+            _ext_vsubmul!(work, mat, j + 1, n, j, _ext_vget(work, j), sp)
         end
         for j = n:-1:1
             wj = _ext_vget(work, j)
@@ -336,9 +530,13 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtLU{E}, b::AbstractVector) 
                 _ext_div(wj, _ext_get(mat, j, j))
             end
             _ext_vset!(work, j, y)
-            _ext_vsubmul!(work, mat, 1, j - 1, j, y)
+            _ext_vsubmul!(work, mat, 1, j - 1, j, y, sp)
         end
-        _ext_vstore!(x, work, n)
+        if F.use_cperm[]
+            _ext_vstore_cperm!(x, work, F.cperm, n)
+        else
+            _ext_vstore!(x, work, n)
+        end
     end
     x
 end
@@ -473,19 +671,10 @@ function condest_1norm(F, A::AbstractMatrix{<:Complex})
         Vector{ComplexF64}(undef, m))
 end
 
-function condest_1norm!(F, A::AbstractMatrix{<:Complex},
+function _condest_1norm_with_anorm!(F, anorm::Float64, m::Int, n::Int,
         v::Vector{ComplexF64}, ξ::Vector{ComplexF64}, x::Vector{ComplexF64})
     LinearAlgebra.issuccess(F) || return Inf
-    m, n = size(A)
     n == 0 && return 1.0
-    anorm = 0.0
-    @inbounds for j = 1:n
-        col = 0.0
-        for i = 1:m
-            col += abs(A[i, j])
-        end
-        anorm = max(anorm, col)
-    end
     (anorm == 0.0 || !isfinite(anorm)) && return Inf
 
     fill!(x, ComplexF64(1 / m))
@@ -526,4 +715,20 @@ function condest_1norm!(F, A::AbstractMatrix{<:Complex},
         est = max(est, 2.0 * sum(abs, v) / (3.0 * m))
     end
     anorm * est
+end
+
+function condest_1norm!(F, A::AbstractMatrix{<:Complex},
+        v::Vector{ComplexF64}, ξ::Vector{ComplexF64}, x::Vector{ComplexF64})
+    LinearAlgebra.issuccess(F) || return Inf
+    m, n = size(A)
+    n == 0 && return 1.0
+    anorm = 0.0
+    @inbounds for j = 1:n
+        col = 0.0
+        for i = 1:m
+            col += abs(A[i, j])
+        end
+        anorm = max(anorm, col)
+    end
+    _condest_1norm_with_anorm!(F, anorm, m, n, v, ξ, x)
 end

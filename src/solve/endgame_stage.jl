@@ -354,18 +354,19 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord},
         deferred = scratch[]
         Ws = _get_batch_workspaces(Hs, Ws_ref)
         work = [(Es[k], Ws[k],
-                 EndgameFinishSink(records, Es[k], boundary, Float64(r_e), certs, deferred))
+                 EndgameFinishSink(records, Es[k], boundary, Float64(r_e), certs, deferred,
+                     _can_batch_regular(Es[k], Ws[k])))
                 for k in eachindex(Es)]
-        nchunks = cld(length(f64_ok), BATCH_CHUNK)
+        chunks = _first_pass_chunks(length(f64_ok))
         finish_dd_cap = min(FINISH_DD_LIMIT, E.confirm.options.max_dd_steps)
-        each_chunk(work, nchunks) do (Ew, W, sink), c
-            lo = (c - 1) * BATCH_CHUNK + 1
-            hi = min(c * BATCH_CHUNK, length(f64_ok))
-            slice = view(f64_ok, lo:hi)
+        each_chunk(work, chunks.count) do (Ew, W, sink), c
+            paths = _first_pass_range(chunks, c)
+            slice = view(f64_ok, paths)
             batch_track_chunk!(W, Ew.confirm, sink, boundary, slice,
                 Float64(r_e), 0.0, eo.finish_budget, true,
                 (eo.method === :auto && Ew.chart_sys !== nothing) ? Ew.σ : nothing,
                 FINISH_BLOWUP_THRESH, finish_dd_cap)
+            _flush_endgame_sink!(sink, W)
             # Paused paths count only after the scalar endgame has finished.
             isnothing(counter) || _advance_paths!(counter, count(i -> isnothing(deferred[i]), slice))
         end

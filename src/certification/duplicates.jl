@@ -108,16 +108,21 @@ struct DuplicateCache{S}
     pd::Vector{ComplexDF64}
     ud::Vector{ComplexDF64}
     phases::Matrix{ComplexF64}
+    x4::Vector{ModelKit.ComplexVec4}
+    p4::Vector{ModelKit.ComplexVec4}
+    u4::Vector{ModelKit.ComplexVec4}
 end
 function DuplicateCache(F; lu = nothing)
     m, n = size(F)
     m >= n || throw(ArgumentError("underdetermined systems (m < n) are not supported, got $m × $n"))
     np = length(ModelKit.parameters(F))
+    z4 = zero(ModelKit.ComplexVec4)
     DuplicateCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n),
         isnothing(lu) ? solver_lu(F, m, n) : SolverLU(lu),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexF64, m), zeros(ComplexF64, m),
-        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m), _probe_phases(n))
+        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m), _probe_phases(n),
+        fill(z4, n), fill(z4, np), fill(z4, m))
 end
 
 # Newton update Δ = J⁻¹ F(x) with the current LU and a double-double residual
@@ -186,19 +191,54 @@ function newton_estimate!(c::DuplicateCache, x::AbstractVector, p, w;
     β = nrm_final + 4 * eps() * wnorm(x, w)
     ModelKit.evaluate!(c.u, F, x, p)
     ω = 0.0
-    for k = 1:probes
+    if !WASM_BUILD && probes == 2 && F isa InterpretedSystem && x isa Vector{ComplexF64}
+        x4, p4, u4 = c.x4, c.p4, c.u4
         @inbounds for i in eachindex(x)
-            δ = ρ * w[i] * probe_phase(c.phases, i, k)
-            c.y[i] = x[i] + δ
-            c.v[i] = x[i] - δ
+            xi = x[i]
+            d1 = ρ * w[i] * c.phases[i, 1]
+            d2 = ρ * w[i] * c.phases[i, 2]
+            y1 = xi + d1; v1 = xi - d1
+            y2 = xi + d2; v2 = xi - d2
+            c.y[i] = y2
+            c.v[i] = v2
+            x4[i] = ModelKit.ComplexVec4(
+                (real(y1), real(v1), real(y2), real(v2)),
+                (imag(y1), imag(v1), imag(y2), imag(v2)),
+            )
         end
-        ModelKit.evaluate!(c.s, F, c.y, p)
-        ModelKit.evaluate!(c.u2, F, c.v, p)
-        @inbounds for i in eachindex(c.s)
-            c.s[i] = c.s[i] + c.u2[i] - 2 * c.u[i]
+        if isnothing(p)
+            ModelKit.evaluate!(u4, F, x4, nothing)
+        else
+            @inbounds for j in eachindex(p4)
+                p4[j] = ModelKit.ComplexVec4(ComplexF64(p[j]))
+            end
+            ModelKit.evaluate!(u4, F, x4, p4)
         end
-        LinearAlgebra.ldiv!(c.Δ, c.LU, c.s)
-        ω = max(ω, wnorm(c.Δ, w) / ρ^2)
+        inv_ρ2 = 1.0 / (ρ * ρ)
+        for k = 1:2
+            l1 = 2k - 1; l2 = 2k
+            @inbounds for i in eachindex(c.s)
+                ui = u4[i]
+                c.s[i] = ComplexF64(ui.r[l1] + ui.r[l2], ui.i[l1] + ui.i[l2]) - 2 * c.u[i]
+            end
+            LinearAlgebra.ldiv!(c.Δ, c.LU, c.s)
+            ω = max(ω, wnorm(c.Δ, w) * inv_ρ2)
+        end
+    else
+        for k = 1:probes
+            @inbounds for i in eachindex(x)
+                δ = ρ * w[i] * probe_phase(c.phases, i, k)
+                c.y[i] = x[i] + δ
+                c.v[i] = x[i] - δ
+            end
+            ModelKit.evaluate!(c.s, F, c.y, p)
+            ModelKit.evaluate!(c.u2, F, c.v, p)
+            @inbounds for i in eachindex(c.s)
+                c.s[i] = c.s[i] + c.u2[i] - 2 * c.u[i]
+            end
+            LinearAlgebra.ldiv!(c.Δ, c.LU, c.s)
+            ω = max(ω, wnorm(c.Δ, w) / ρ^2)
+        end
     end
     isfinite(β) && isfinite(ω) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
     NewtonEstimate(β, ω, safety)

@@ -158,6 +158,125 @@ end
     _cond2(A) = LinearAlgebra.cond(A)
     _nullspace(A; rtol) = LinearAlgebra.nullspace(A; rtol)
     _numerical_rank(A; atol) = LinearAlgebra.rank(A; atol)
+
+    # Preallocated LAPACK zgesdd('S'/'N') workspace for zero-allocation repeated thin SVDs
+    # and singular-value/condition queries (cached per task by `(m, n)`).
+    struct _SVDWorkspace
+        m::Int
+        n::Int
+        A::Matrix{ComplexF64}
+        U::Matrix{ComplexF64}
+        S::Vector{Float64}
+        Vt::Matrix{ComplexF64}
+        work::Vector{ComplexF64}
+        rwork::Vector{Float64}
+        iwork::Vector{LinearAlgebra.BlasInt}
+        info::Base.RefValue{LinearAlgebra.BlasInt}
+    end
+
+    function _SVDWorkspace(m::Int, n::Int)
+        k = min(m, n)
+        A = Matrix{ComplexF64}(undef, m, n)
+        U = Matrix{ComplexF64}(undef, m, k)
+        S = Vector{Float64}(undef, k)
+        Vt = Matrix{ComplexF64}(undef, k, n)
+        rwork = Vector{Float64}(undef, max(1, k * max(5 * k + 7, 2 * max(m, n) + 2 * k + 1)))
+        iwork = Vector{LinearAlgebra.BlasInt}(undef, max(1, 8 * k))
+        work = Vector{ComplexF64}(undef, 1)
+        info = Ref{LinearAlgebra.BlasInt}(0)
+        if k > 0
+            ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+                (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                 Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+                UInt8('S'), m, n, A, max(1, m), S, U, max(1, m), Vt, max(1, k),
+                work, -1, rwork, iwork, info, 1)
+            lw = max(1, Int(real(work[1])))
+            ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+                (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                 Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+                UInt8('N'), m, n, A, max(1, m), S, U, max(1, m), Vt, max(1, k),
+                work, -1, rwork, iwork, info, 1)
+            lw = max(lw, Int(real(work[1])))
+            resize!(work, lw)
+        end
+        _SVDWorkspace(m, n, A, U, S, Vt, work, rwork, iwork, info)
+    end
+
+    @noinline function _get_svd_workspace(m::Int, n::Int)::_SVDWorkspace
+        (m > 128 || n > 128) && return _SVDWorkspace(m, n)
+        tls = task_local_storage()
+        cache = get(tls, :_hc_svd_ws, nothing)
+        if cache === nothing
+            cache = Dict{Tuple{Int,Int},_SVDWorkspace}()
+            tls[:_hc_svd_ws] = cache
+        end
+        d = cache::Dict{Tuple{Int,Int},_SVDWorkspace}
+        W = get(d, (m, n), nothing)
+        if W === nothing
+            W = _SVDWorkspace(m, n)
+            length(d) < 32 && (d[(m, n)] = W)
+        end
+        W
+    end
+
+    function _svd!(W::_SVDWorkspace, M::Matrix{ComplexF64})
+        m, n = W.m, W.n
+        k = min(m, n)
+        k == 0 && return LinearAlgebra.SVD(W.U, W.S, W.Vt)
+        copyto!(W.A, M)
+        ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+            (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+             Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+            UInt8('S'), m, n, W.A, max(1, m), W.S, W.U, max(1, m), W.Vt, max(1, k),
+            W.work, length(W.work), W.rwork, W.iwork, W.info, 1)
+        W.info[] == 0 || return LinearAlgebra.svd(M)
+        LinearAlgebra.SVD(W.U, W.S, W.Vt)
+    end
+
+    function _svdvals_ws!(W::_SVDWorkspace, M::Matrix{ComplexF64})::Bool
+        m, n = W.m, W.n
+        k = min(m, n)
+        k == 0 && return true
+        copyto!(W.A, M)
+        ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+            (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+             Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+            UInt8('N'), m, n, W.A, max(1, m), W.S, W.U, max(1, m), W.Vt, max(1, k),
+            W.work, length(W.work), W.rwork, W.iwork, W.info, 1)
+        W.info[] == 0
+    end
+
+    function _svdvals(A::Matrix{ComplexF64})
+        m, n = size(A)
+        (m == 0 || n == 0 || m > 128 || n > 128) && return LinearAlgebra.svdvals(A)
+        all(isfinite, A) || return LinearAlgebra.svdvals(A)
+        W = _get_svd_workspace(m, n)
+        _svdvals_ws!(W, A) ? copy(W.S) : LinearAlgebra.svdvals(A)
+    end
+
+    function _cond2(A::Matrix{ComplexF64})
+        m, n = size(A)
+        (m == 0 || n == 0 || m > 128 || n > 128) && return LinearAlgebra.cond(A)
+        all(isfinite, A) || return LinearAlgebra.cond(A)
+        W = _get_svd_workspace(m, n)
+        if _svdvals_ws!(W, A)
+            S = W.S
+            return @inbounds(S[end] == 0.0 ? Inf : S[1] / S[end])
+        end
+        LinearAlgebra.cond(A)
+    end
 else
     _svd(A; full = false) = _jacobi_svd(A; full)
     _svdvals(A) = _jacobi_svd(A, Val(false))
@@ -173,4 +292,8 @@ else
         Matrix(F.V[:, r+1:end])
     end
     _numerical_rank(A; atol) = count(>(atol), _svdvals(A))
+    struct _SVDWorkspace end
+    _SVDWorkspace(::Int, ::Int) = _SVDWorkspace()
+    _get_svd_workspace(::Int, ::Int) = _SVDWorkspace()
+    _svd!(::_SVDWorkspace, M::Matrix{ComplexF64}) = _svd(M)
 end

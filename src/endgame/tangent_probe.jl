@@ -268,6 +268,7 @@ Base.@nospecializeinfer @noinline function _probe_lm_project!(x_cur::Vector{Comp
         x_try::Vector{ComplexF64}; max_iters::Int = 28)
     M, n = size(J)
     n_free = length(R)
+    svd_w = _get_svd_workspace(M, n_free)
     stagnant = 0
     for iter = 1:max_iters
         ModelKit.evaluate_and_jacobian!(u, J, F_eval, x_cur, q)
@@ -283,7 +284,7 @@ Base.@nospecializeinfer @noinline function _probe_lm_project!(x_cur::Vector{Comp
             res_before, u_norm2 = _probe_equilibrate!(J_eq, u_eq, sc_cur, J, u, x_cur, σ, row_ref, R)
         end
         res_before < 1e-26 && return true
-        Fsvd = _svd(J_eq)
+        Fsvd = _svd!(svd_w, J_eq)
         smax = isempty(Fsvd.S) ? 0.0 : Fsvd.S[1]
         (isfinite(smax) && smax > 0.0) || return res_before < 1e-13
 

@@ -644,8 +644,12 @@ end
 end
 
 # Unified Krawczyk test in Arb (both square `S === nothing` and row-sliced `S::Vector{Int}`).
-Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
+# Returns `(certified, real, ran_full_arb)` where `ran_full_arb` is true if full `prec`-bit
+# Arb Krawczyk ran (either `mixed == false` or `C` was refreshed in full precision during
+# chord Newton), letting `_arb_certify_loop!` skip a duplicate same-precision retry.
+Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, W::ArbWork, @nospecialize(p);
         mixed::Bool = false, refresh_on_failure::Bool = true,
+        refresh_if_full::Bool = refresh_on_failure,
         reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
     r₀, Δx, x̃, x₀, x₁, J, M, δx, C, m = W.r₀, W.Δx, W.x̃, W.x₀, W.x₁, W.J, W.M, W.δx, W.C, W.mag
     prec = W.prec
@@ -755,14 +759,24 @@ Base.@nospecializeinfer @noinline function arb_krawczyk!(c::CertifyCache, W::Arb
             real = certified && Bool(Arblib.contains(x₀, δx))
         end
     end
+    ran_full_arb = !mixed || refreshed_C
     # Only another Krawczyk test can use a new approximate inverse.
-    # This refresh does not contribute to the current inclusion test.
-    if !certified && refresh_on_failure
+    # If chord Newton already refreshed C at this precision (`refreshed_C`),
+    # `W.C` already holds a `prec`-bit approximate inverse of `J(x̃)`.
+    do_refresh = !refreshed_C && (ran_full_arb ? refresh_if_full : refresh_on_failure)
+    if !certified && do_refresh
         if !Bool(Arblib.is_finite(J)) || !Bool(Arblib.approx_inv!(C, J))
             _arb_jac_rows!(J, W, x̃, p, S)
             Bool(Arblib.is_finite(J)) && Arblib.approx_inv!(C, J)
         end
     end
+    certified, real, ran_full_arb
+end
+
+function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
+        mixed::Bool = false, refresh_on_failure::Bool = true,
+        reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
+    certified, real, _ = _arb_krawczyk_step!(c, W, p; mixed, refresh_on_failure, reuse_residual, S)
     certified, real
 end
 
@@ -846,15 +860,18 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
             end
         end
         use_mixed = isnothing(prev) && has_f64_C
-        # A mixed test can retry at the same precision, even on the last pass.
+        # A mixed test can retry at the same precision, even on the last pass,
+        # unless chord Newton already refreshed C and ran full `prec`-bit Arb Krawczyk.
         escalate = max_precision - prec >= 64
-        certified, real = arb_krawczyk!(c, W, p_eval; mixed = use_mixed,
-            refresh_on_failure = use_mixed || escalate, S)
-        if !certified && use_mixed && Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
+        certified, real, ran_full_arb = _arb_krawczyk_step!(c, W, p_eval; mixed = use_mixed,
+            refresh_on_failure = use_mixed || escalate,
+            refresh_if_full = escalate, S)
+        if !certified && use_mixed && !ran_full_arb &&
+                Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
             # Mixed Float64-ball contraction failed at `prec`; retry full `prec`-bit Arb Krawczyk
             # at the same precision with the refreshed `W.C` before escalating `prec += 64`.
             # The mixed pass leaves the residual at its final midpoint in W.r₀.
-            certified, real = arb_krawczyk!(c, W, p_eval; mixed = false,
+            certified, real, _ = _arb_krawczyk_step!(c, W, p_eval; mixed = false,
                 refresh_on_failure = escalate, reuse_residual = true, S)
         end
         if certified

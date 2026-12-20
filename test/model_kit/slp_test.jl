@@ -565,17 +565,21 @@
         rng = Random.Xoshiro(763)
         sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
         u, v = zeros(V, 6), zeros(V, 6)
-        for _ = 1:4
+        for rep = 1:4
             X = [sample() for _ = 1:3, _ = 1:6]
-            P = TaylorVector{2}([sample() for _ = 1:2, _ = 1:2])
+            p0 = [sample() for _ = 1:2]
+            ps = [randn(rng, ComplexF64) for _ = 1:2]
+            P = TaylorVector{2}(vcat(permutedims(p0), permutedims(V.(ps))))
             for k = 1:3
                 tx = TaylorVector{k}(X)
-                ModelKit.execute_taylor!(u, Val(k), pred, tx, nothing, P; incremental = k > 1)
+                ModelKit.execute_linear_predictor_fast!(u, Val(k), pred, tx, p0, ps, (UInt(1), rep), k > 1)
                 ModelKit.execute_taylor!(v, Val(k), full, tx, nothing, P; incremental = k > 1)
-                # A skipped zero has positive sign. Compare scalar values
-                # exactly so the sign of a computed zero does not matter.
-                @test all(ModelKit.lane(u[i], w) == ModelKit.lane(v[i], w)
-                          for i in eachindex(u), w = 1:8)
+                # Skipped zero coefficients must be exact zero; lowered high-degree powers
+                # (`x^3`, `x^5`) match full series arithmetic to machine precision.
+                @test all(i -> all(w -> iszero(ModelKit.lane(v[i], w)) ?
+                    ModelKit.lane(u[i], w) == 0 :
+                    isapprox(ModelKit.lane(u[i], w), ModelKit.lane(v[i], w); rtol = 1e-13, atol = 1e-14),
+                    1:8), eachindex(u))
             end
         end
     end
@@ -1030,6 +1034,77 @@
                     @test abs(ModelKit.lane(u2_v8[i], l) - u2_s[i]) < 1e-12 * max(1.0, abs(u2_s[i]))
                     @test abs(ModelKit.lane(u3_v8[i], l) - u3_s[i]) < 1e-12 * max(1.0, abs(u3_s[i]))
                 end
+            end
+        end
+    end
+
+    @testset "Rational is_rat_ops fused eval/jac and 4-row incremental predictor" begin
+        rng = MersenneTwister(202609)
+        @var x[1:4] p[1:4]
+        d1 = x[1] - x[2] + p[1]
+        d2 = x[2] - x[3] + p[2]
+        d3 = x[3] - x[4] + p[3]
+        d4 = x[4] - x[1] + p[4]
+        # Exercises shared denominators, 1/d^2 -> sqr(inv(d)), and >= 4 simultaneous inversions (Montgomery batch inv)
+        eqs = [
+            p[1] / d1 + p[2] / d2 + p[3] / d3 + p[4] / d4 - 1,
+            x[1] / d1 - x[2] / d2 + 1 / d1^2 + x[3] / d3,
+            x[2] / d2 - x[3] / d3 + 1 / d2^2 + x[4] / d4,
+            x[3] / d3 - x[4] / d4 + 1 / d3^2 + 1 / d4^2,
+        ]
+        F = InterpretedSystem(System(eqs, x, p))
+        @test !F.cache.f64.eval.sequence.is_poly_ops
+        @test F.cache.f64.eval.sequence.is_rat_ops
+        @test F.cache.f64.jac.sequence.is_rat_ops
+        @test F.cache.f64.eval.fused !== nothing
+        @test F.cache.f64.jac.fused !== nothing
+
+        # 8-wide SIMD eval + jac vs scalar ComplexF64 (including extreme denominator scale in lane 8)
+        V8 = ModelKit.ComplexVec8
+        xs = [randn(rng, ComplexF64, 4) for _ = 1:8]
+        ps = [randn(rng, ComplexF64, 4) for _ = 1:8]
+        xs[8] .*= 1e-80; ps[8] .*= 1e-80 # triggers non-Montgomery safe fallback inside _op_inv4
+        x8 = [V8(ntuple(w -> real(xs[w][i]), 8), ntuple(w -> imag(xs[w][i]), 8)) for i = 1:4]
+        p8 = [V8(ntuple(w -> real(ps[w][i]), 8), ntuple(w -> imag(ps[w][i]), 8)) for i = 1:4]
+        u8 = Vector{V8}(undef, 4); U8 = Matrix{V8}(undef, 4, 4)
+        ModelKit.evaluate_and_jacobian!(u8, U8, F, x8, p8)
+        u_s = Vector{ComplexF64}(undef, 4); U_s = Matrix{ComplexF64}(undef, 4, 4)
+        for w = 1:8
+            ModelKit.evaluate_and_jacobian!(u_s, U_s, F, xs[w], ps[w])
+            for i = 1:4
+                @test abs(ModelKit.lane(u8[i], w) - u_s[i]) <= 1e-12 * max(1.0, abs(u_s[i]))
+                for j = 1:4
+                    @test abs(ModelKit.lane(U8[i, j], w) - U_s[i, j]) <= 1e-12 * max(1.0, abs(U_s[i, j]))
+                end
+            end
+        end
+
+        # 4-row incremental linear predictor `execute_linear_predictor_fast!` for rational system
+        p_slope = randn(rng, ComplexF64, 4)
+        p0_lanes = [randn(rng, ComplexF64, 4) for _ = 1:8]
+        x_lanes = [randn(rng, ComplexF64, 3, 4) for _ = 1:8]
+        p0_v8 = [V8(ntuple(w -> real(p0_lanes[w][i]), 8), ntuple(w -> imag(p0_lanes[w][i]), 8)) for i = 1:4]
+        pack_tv(K) = TaylorVector{K}(Matrix{V8}([
+            V8(ntuple(w -> real(x_lanes[w][k, j]), 8), ntuple(w -> imag(x_lanes[w][k, j]), 8))
+            for k = 1:K, j = 1:4
+        ]))
+        tx1, tx2, tx3 = pack_tv(1), pack_tv(2), pack_tv(3)
+        ptape = ModelKit._predictor_tape(F.cache)
+        u1 = Vector{V8}(undef, 4); u2 = Vector{V8}(undef, 4); u3 = Vector{V8}(undef, 4)
+        tag = (UInt(999), 1)
+        ModelKit.execute_linear_predictor_fast!(u1, Val(1), ptape, tx1, p0_v8, p_slope, tag, false, 0)
+        ModelKit.execute_linear_predictor_fast!(u2, Val(2), ptape, tx2, p0_v8, p_slope, tag, true, 0)
+        ModelKit.execute_linear_predictor_fast!(u3, Val(3), ptape, tx3, p0_v8, p_slope, tag, true, 0)
+        r1 = zeros(ComplexF64, 4); r2 = zeros(ComplexF64, 4); r3 = zeros(ComplexF64, 4)
+        for w = 1:8
+            tp_w = TaylorVector{2}(hcat([[p0_lanes[w][j], p_slope[j]] for j = 1:4]...))
+            taylor!(r1, Val(1), F, TaylorVector{1}(x_lanes[w][1:1, :]), tp_w; incremental = false)
+            taylor!(r2, Val(2), F, TaylorVector{2}(x_lanes[w][1:2, :]), tp_w; incremental = true)
+            taylor!(r3, Val(3), F, TaylorVector{3}(x_lanes[w][1:3, :]), tp_w; incremental = true)
+            for i = 1:4
+                @test abs(ModelKit.lane(u1[i], w) - r1[i]) <= 1e-11 * max(1.0, abs(r1[i]))
+                @test abs(ModelKit.lane(u2[i], w) - r2[i]) <= 1e-11 * max(1.0, abs(r2[i]))
+                @test abs(ModelKit.lane(u3[i], w) - r3[i]) <= 1e-11 * max(1.0, abs(r3[i]))
             end
         end
     end

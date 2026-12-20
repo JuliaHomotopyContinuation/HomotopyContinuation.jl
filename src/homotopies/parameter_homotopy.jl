@@ -75,7 +75,9 @@ Base.reverse(H::ParameterHomotopy) = ParameterHomotopy(H.F, H.q, H.p; path = H.p
 make_segment(H::ParameterHomotopy) = SegmentState(H)
 @inline _curved(H::ParameterHomotopy) = H.path === :arc && !iszero(H.bend[])
 @inline _is_param_homotopy(::ParameterHomotopy) = true
-@inline _is_curved_param(H::ParameterHomotopy) = _curved(H)
+@inline _is_arc_param(H::ParameterHomotopy) = _curved(H)
+@inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
+@inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
 homotopy_is_linear_t(H::ParameterHomotopy) = H.path === :linear || (H.path === :arc && iszero(H.bend[]))
 homotopy_param_dim(H::ParameterHomotopy) = length(H.p)
 homotopy_lu(H::ParameterHomotopy, n::Integer) = solver_lu(H.F, n)

@@ -485,7 +485,7 @@ end
 # One Newton update of x at the target (t = 1, the whole line) with the corrector of the
 # final refinement: Float64 Jacobian and LU, double-double residual. The update is in T.Δx;
 # false if it is not finite.
-function target_newton_update!(T::Tracker, x, st::TrackState = TrackState(T.x̂, 0.0);
+function target_newton_update!(T::Tracker, x, st::TrackState = T.scratch_st;
         init_segment::Bool = true)
     if init_segment
         set_segment!(T.seg, T.homotopy, 1, 0)
@@ -541,7 +541,7 @@ end
 function _refine_with_derivative_impl!(T::Tracker, x::AbstractVector, c::Number,
         rung::Int, use_buffer::Bool, ::Val{dd_out}, ::Val{scaled_out}) where {dd_out,scaled_out}
     old_rung = T.rung[]
-    st = TrackState(T.x̂, 0.0)
+    st = T.scratch_st
     # Segment setup:
     # - When `scaled_out` (returning c*dx/dc) and c != 0 (real or complex): use chord (c, 0)
     #   at at = 1.0, where c(1) = c and dc/dt = -c with zero cancellation in F64/DD/QD, so
@@ -613,7 +613,7 @@ function scaled_derivative_dd!(T::Tracker, x::AbstractVector, c::Number;
         reuse_lu::Bool = false)
     if reuse_lu && !iszero(c)
         old_rung = T.rung[]
-        st = TrackState(T.x̂, 0.0)
+        st = T.scratch_st
         set_segment!(T.seg, T.homotopy, c, 0)
         T.rung[] = rung
         try
@@ -650,7 +650,7 @@ end
 # the predicted point; with the corrector's current rung. For tests and diagnostics.
 function path_series(T::Tracker, x, r; h = nothing)
     set_segment!(T.seg, T.homotopy, 1, 0)
-    st = TrackState(T.x̂, 0.0)
+    st = T.scratch_st
     rf = Float64(r)
     newton_update!(T, x, rf, st) && taylor_coefficients!(T, x, rf, st) ||
         return nothing

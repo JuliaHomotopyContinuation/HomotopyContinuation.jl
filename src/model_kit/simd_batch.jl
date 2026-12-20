@@ -51,6 +51,14 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
     ntuple(k -> @inbounds(muladd(-a[k], b[k], c[k])), Val(W))
 @inline _vscale(s::Float64, a::NTuple{W,Float64}) where {W} =
     ntuple(k -> @inbounds(s * a[k]), Val(W))
+@inline _vfma_s(s::Float64, b::NTuple{W,Float64}, c::NTuple{W,Float64}) where {W} =
+    ntuple(k -> @inbounds(muladd(s, b[k], c[k])), Val(W))
+@inline _vfnma_s(s::Float64, b::NTuple{W,Float64}, c::NTuple{W,Float64}) where {W} =
+    ntuple(k -> @inbounds(muladd(-s, b[k], c[k])), Val(W))
+@inline _vadd_s(s::Float64, b::NTuple{W,Float64}) where {W} =
+    ntuple(k -> @inbounds(s + b[k]), Val(W))
+@inline _vsub_s(a::NTuple{W,Float64}, s::Float64) where {W} =
+    ntuple(k -> @inbounds(a[k] - s), Val(W))
 
 # Base arithmetic for generic Taylor / helper compatibility
 @inline Base.:+(a::ComplexVec{W}, b::ComplexVec{W}) where {W} = op_add(a, b)
@@ -109,6 +117,35 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
     _vfma(a.i, b.i, _vfnma(a.r, b.r, c.r)),
     _vfnma(a.r, b.i, _vfnma(a.i, b.r, c.i)),
 )
+@inline function op_mul(a::ComplexF64, b::ComplexVec{W}) where {W}
+    ar, ai = reim(a)
+    ComplexVec{W}(
+        _vfnma_s(ai, b.i, _vscale(ar, b.r)),
+        _vfma_s(ar, b.i, _vscale(ai, b.r)),
+    )
+end
+@inline function op_muladd(a::ComplexF64, b::ComplexVec{W}, c::ComplexVec{W}) where {W}
+    ar, ai = reim(a)
+    ComplexVec{W}(
+        _vfnma_s(ai, b.i, _vfma_s(ar, b.r, c.r)),
+        _vfma_s(ar, b.i, _vfma_s(ai, b.r, c.i)),
+    )
+end
+@inline function op_submul(a::ComplexF64, b::ComplexVec{W}, c::ComplexVec{W}) where {W}
+    ar, ai = reim(a)
+    ComplexVec{W}(
+        _vfma_s(ai, b.i, _vfnma_s(ar, b.r, c.r)),
+        _vfnma_s(ar, b.i, _vfnma_s(ai, b.r, c.i)),
+    )
+end
+@inline function op_add(a::ComplexVec{W}, b::ComplexF64) where {W}
+    br, bi = reim(b)
+    ComplexVec{W}(_vadd_s(br, a.r), _vadd_s(bi, a.i))
+end
+@inline function op_sub(a::ComplexVec{W}, b::ComplexF64) where {W}
+    br, bi = reim(b)
+    ComplexVec{W}(_vsub_s(a.r, br), _vsub_s(a.i, bi))
+end
 @inline op_mulmuladd(a::ComplexVec{W}, b::ComplexVec{W}, c::ComplexVec{W},
         d::ComplexVec{W}) where {W} = ComplexVec{W}(
     _vfnma(c.i, d.i, _vfma(c.r, d.r, _vfnma(a.i, b.i, _vmul(a.r, b.r)))),
@@ -128,17 +165,64 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
 @noinline _op_inv_slow(a::ComplexVec{W}) where {W} =
     _pack_cvec(ntuple(j -> inv(lane(a, j)), Val(W)))
 
-@noinline function op_inv(a::ComplexVec{W}) where {W}
+@inline function _op_inv_inline(a::ComplexVec{W}) where {W}
     d = _vfma(a.r, a.r, _vmul(a.i, a.i))
     if all(x -> 1e-290 < x < 1e290, d)
-        return ComplexVec{W}(_vdiv(a.r, d), _vdiv(_vneg(a.i), d))
+        inv_d = ntuple(k -> @inbounds(1.0 / d[k]), Val(W))
+        return ComplexVec{W}(_vmul(a.r, inv_d), _vmul(_vneg(a.i), inv_d))
     end
     _op_inv_slow(a)
 end
-@noinline op_invsqr(a::ComplexVec{W}) where {W} = op_sqr(op_inv(a))
-@noinline op_div(a::ComplexVec{W}, b::ComplexVec{W}) where {W} = op_mul(a, op_inv(b))
-@inline op_div(a::Real, b::ComplexVec{W}) where {W} = op_mul(Float64(a), op_inv(b))
+@noinline op_inv(a::ComplexVec{W}) where {W} = _op_inv_inline(a)
+@noinline op_invsqr(a::ComplexVec{W}) where {W} = op_sqr(_op_inv_inline(a))
+@noinline op_div(a::ComplexVec{W}, b::ComplexVec{W}) where {W} = op_mul(a, _op_inv_inline(b))
+@inline op_div(a::Real, b::ComplexVec{W}) where {W} = op_mul(Float64(a), _op_inv_inline(b))
 @inline op_div(a::ComplexVec{W}, b::Real) where {W} = op_mul(a, inv(Float64(b)))
+
+@inline _mont_ok(d::Float64) = 1e-60 < d < 1e60
+@inline _mont_ok(d::NTuple{W,Float64}) where {W} = all(x -> 1e-60 < x < 1e60, d)
+
+# 4-way real Montgomery batch inversion: 1 hardware division per 4 complex inversions
+# (4x fewer fdivs on Apple M4 / AVX2) with strict overflow/underflow window guard.
+@inline function _op_inv4(a1::ComplexF64, a2::ComplexF64, a3::ComplexF64, a4::ComplexF64)
+    r1, i1 = reim(a1); d1 = muladd(r1, r1, i1 * i1)
+    r2, i2 = reim(a2); d2 = muladd(r2, r2, i2 * i2)
+    r3, i3 = reim(a3); d3 = muladd(r3, r3, i3 * i3)
+    r4, i4 = reim(a4); d4 = muladd(r4, r4, i4 * i4)
+    if _mont_ok(d1) & _mont_ok(d2) & _mont_ok(d3) & _mont_ok(d4)
+        p12 = d1 * d2; p34 = d3 * d4
+        inv_all = 1.0 / (p12 * p34)
+        inv12 = inv_all * p34; inv34 = inv_all * p12
+        id1 = inv12 * d2; id2 = inv12 * d1
+        id3 = inv34 * d4; id4 = inv34 * d3
+        return (ComplexF64(r1 * id1, -i1 * id1),
+                ComplexF64(r2 * id2, -i2 * id2),
+                ComplexF64(r3 * id3, -i3 * id3),
+                ComplexF64(r4 * id4, -i4 * id4))
+    end
+    (op_inv(a1), op_inv(a2), op_inv(a3), op_inv(a4))
+end
+
+@inline function _op_inv4(a1::ComplexVec{W}, a2::ComplexVec{W},
+                          a3::ComplexVec{W}, a4::ComplexVec{W}) where {W}
+    d1 = _vfma(a1.r, a1.r, _vmul(a1.i, a1.i))
+    d2 = _vfma(a2.r, a2.r, _vmul(a2.i, a2.i))
+    d3 = _vfma(a3.r, a3.r, _vmul(a3.i, a3.i))
+    d4 = _vfma(a4.r, a4.r, _vmul(a4.i, a4.i))
+    if _mont_ok(d1) && _mont_ok(d2) && _mont_ok(d3) && _mont_ok(d4)
+        p12 = _vmul(d1, d2); p34 = _vmul(d3, d4)
+        p1234 = _vmul(p12, p34)
+        inv_all = ntuple(k -> @inbounds(1.0 / p1234[k]), Val(W))
+        inv12 = _vmul(inv_all, p34); inv34 = _vmul(inv_all, p12)
+        id1 = _vmul(inv12, d2); id2 = _vmul(inv12, d1)
+        id3 = _vmul(inv34, d4); id4 = _vmul(inv34, d3)
+        return (ComplexVec{W}(_vmul(a1.r, id1), _vmul(_vneg(a1.i), id1)),
+                ComplexVec{W}(_vmul(a2.r, id2), _vmul(_vneg(a2.i), id2)),
+                ComplexVec{W}(_vmul(a3.r, id3), _vmul(_vneg(a3.i), id3)),
+                ComplexVec{W}(_vmul(a4.r, id4), _vmul(_vneg(a4.i), id4)))
+    end
+    (_op_inv_inline(a1), _op_inv_inline(a2), _op_inv_inline(a3), _op_inv_inline(a4))
+end
 
 @noinline _op_pow_int_slow(a::ComplexVec{W}, k::Int) where {W} =
     _pack_cvec(ntuple(j -> op_pow_int(lane(a, j), k), Val(W)))

@@ -7,6 +7,7 @@ const HOT_OPS = (
     OP_IDENTITY,
 )
 @inline _is_poly_op(op::OpType) = op === OP_STOP || op in HOT_OPS
+@inline _is_rat_op(op::OpType) = _is_poly_op(op) || op === OP_DIV || op === OP_INV || op === OP_INVSQR
 
 struct Instruction
     input::NTuple{4,Int32}
@@ -57,6 +58,7 @@ struct InstructionSequence
     all_u_assigned::Bool
     all_U_assigned::Bool
     is_poly_ops::Bool
+    is_rat_ops::Bool
     has_stages::Bool
     has_param_stage::Bool
     has_t_stage::Bool
@@ -171,9 +173,10 @@ function instruction_sequence(
     end
 
     is_poly_ops = all(instr -> _is_poly_op(instr.op), instructions)
+    is_rat_ops = !is_poly_ops && all(instr -> _is_rat_op(instr.op), instructions)
     instructions, const_end, param_end, t_end = _partition_and_order_stages(
         instructions, constants_range, parameters_range, continuation_parameter_index,
-        variables_range, max_raw_slot, is_assigned_raw, compact && is_poly_ops,
+        variables_range, max_raw_slot, is_assigned_raw, compact && (is_poly_ops || is_rat_ops),
     )
 
     if !compact
@@ -223,7 +226,7 @@ function instruction_sequence(
         continuation_parameter_index, updated_assignments, odim,
         max(tape_space_needed, input_block_size), u_assignments, U_assignments, U_rc_assignments,
         length(u_assignments) == odim, length(U_assignments) == odim * length(variables_range),
-        is_poly_ops, has_stages, has_param_stage, has_t_stage,
+        is_poly_ops, is_rat_ops, has_stages, has_param_stage, has_t_stage,
         const_instrs, param_instrs, t_instrs, x_instrs,
         all_runs, const_runs, param_runs, t_runs, x_runs,
     )

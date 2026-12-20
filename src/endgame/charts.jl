@@ -399,6 +399,8 @@ struct ChartTemplate
     F_template::ModelKit.InterpretedSystem
     real_sys::Bool
     cert_lock::ReentrantLock
+    parent_sys::ModelKit.System
+    parent_templates::Any
 end
 
 mutable struct ChartBundle{H<:AbstractSolverHomotopy,T<:Tracker{H}}
@@ -469,12 +471,33 @@ function _solve_chart_templates(H::AbstractSolverHomotopy)
     end
     lock(S._cache_lock) do
         cached = get(S.solver_cache, :chart_templates, nothing)
-        if cached === nothing || cached[1] != generation
-            cached = (generation, ChartTemplateDict(_CHART_TEMPLATE_LIMIT))
+        if cached === nothing || cached[1][] != generation
+            cached = (Ref(generation), ChartTemplateDict(_CHART_TEMPLATE_LIMIT))
             S.solver_cache[:chart_templates] = cached
         end
         cached[2]::ChartTemplateDict
     end
+end
+
+@inline function _chart_arena_gen()::Int
+    arena = ModelKit._current_arena()
+    arena === ModelKit.ARENA || return -1
+    lock(arena.lock) do
+        arena.nnodes
+    end
+end
+
+@inline function _record_chart_arena_growth!(S::ModelKit.System, templates, g0::Int)
+    (g0 < 0 || templates === nothing) && return nothing
+    g1 = _chart_arena_gen()
+    g1 == g0 && return nothing
+    lock(S._cache_lock) do
+        cached = get(S.solver_cache, :chart_templates, nothing)
+        if cached !== nothing && cached[2] === templates && cached[1][] == g0
+            cached[1][] = g1
+        end
+    end
+    nothing
 end
 
 function make_chart_bundle(S::ModelKit.System, H_orig::AbstractSolverHomotopy,
@@ -484,12 +507,15 @@ function make_chart_bundle(S::ModelKit.System, H_orig::AbstractSolverHomotopy,
     tmpl = nothing
     if templates !== nothing
         tmpl = _singleflight_get!(templates, chart_key(spec)) do
+            g0 = _chart_arena_gen()
             res = _build_chart_system_with_degs(S, spec)
             res === nothing && return nothing
             cs, degs = res
             F_c = ModelKit.InterpretedSystem(cs)
             make_lu(F_c, size(F_c, 1), size(F_c, 2))
-            ChartTemplate(spec, cs, degs, F_c, is_real_system(F_c, nothing), ReentrantLock())
+            _record_chart_arena_growth!(S, templates, g0)
+            ChartTemplate(spec, cs, degs, F_c, is_real_system(F_c, nothing), ReentrantLock(),
+                S, templates)
         end
         tmpl === nothing && return nothing
         Fw, csys, degs = _fork_interpreted(tmpl.F_template), tmpl.sys, tmpl.degs
@@ -525,7 +551,10 @@ function _ensure_chart_cert_sys!(bundle::ChartBundle)
     tmpl = bundle.template
     if tmpl !== nothing
         Pt = lock(tmpl.cert_lock) do
-            certification_system(tmpl.F_template)
+            g0 = _chart_arena_gen()
+            P_res = certification_system(tmpl.F_template)
+            _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates, g0)
+            P_res
         end
         P = Pt === tmpl.F_template ? bundle.F : _fork_interpreted(Pt)
         bundle.F.certification_system = P

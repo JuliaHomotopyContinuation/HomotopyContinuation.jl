@@ -844,25 +844,6 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     records
 end
 
-# Large chunks amortize the cost of draining the SIMD lanes. Split the
-# last 16 chunks into smaller jobs so workers can share the remaining
-# paths. Keep the boundaries independent of the number of workers.
-@inline function _first_pass_chunks(n::Int)
-    width = BATCH_CHUNK * clamp(n ÷ (16 * BATCH_CHUNK), 1, 6)
-    large = max(0, n ÷ width - 16)
-    tail = min(width, 2 * BATCH_CHUNK)
-    count = large + cld(n - large * width, tail)
-    (; n, width, large, tail, count)
-end
-
-@inline function _first_pass_range(chunks, c::Int)
-    if c <= chunks.large
-        return ((c - 1) * chunks.width + 1):(c * chunks.width)
-    end
-    offset = chunks.large * chunks.width + (c - chunks.large - 1) * chunks.tail
-    (offset + 1):min(offset + chunks.tail, chunks.n)
-end
-
 Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @nospecialize(Ts), @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(starts_v), @nospecialize(indices),
         @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing,Base.RefValue{Any}},
@@ -1000,7 +981,10 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         todo_has_ext = !(starts isa AbstractVector{<:AbstractVector{ComplexF64}}) &&
             any(i -> starts[i] isa AbstractVector{ComplexDF64} ||
                 starts[i] isa AbstractVector{ComplexQD}, todo)
-        if !todo_has_ext && length(todo) ≥ BATCH_MIN_PATHS && r_e < 1.0 && _can_batch_track(Tks)
+        H_raw = unwrap_homotopy(H)
+        geo_resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
+            H_raw.path === :geometric && !isempty(failed)
+        if !geo_resume && !todo_has_ext && length(todo) ≥ BATCH_MIN_PATHS && r_e < 1.0 && _can_batch_track(Tks)
             if starts_v === nothing
                 starts_v = starts isa AbstractVector{<:AbstractVector{ComplexF64}} ? starts :
                     Vector{ComplexF64}[Vector{ComplexF64}(x) for x in starts]
