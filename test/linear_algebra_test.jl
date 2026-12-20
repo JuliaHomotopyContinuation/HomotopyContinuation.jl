@@ -29,7 +29,9 @@
             G.xre .= real.(b)
             G.xim .= imag.(b)
             HomotopyContinuation._ldiv_loop_inplace!(G)
-            @test isequal(ldiv!(b, F, b), complex.(G.xre, G.xim))
+            # Both kernels evaluate the same operations via `muladd`, which LLVM may
+            # contract into FMA differently across unrolled vs. `@simd` codegen on x86_64.
+            @test isapprox(ldiv!(b, F, b), complex.(G.xre, G.xim); rtol = 1e-13, atol = 0.0)
         end
     end
 
