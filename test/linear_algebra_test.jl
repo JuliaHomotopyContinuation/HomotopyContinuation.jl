@@ -24,7 +24,13 @@
             G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
             @test issuccess(F) && issuccess(G)
             @test F.ipiv == G.ipiv
-            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+            # Unrolled and `@simd` loop kernels both use `muladd`, which LLVM may
+            # contract into FMA differently on x86_64 (~1 ULP). Compare L and U separately
+            # so O(1) multipliers and O(scale) upper entries are both checked tightly.
+            @test isapprox(tril(F.re, -1), tril(G.re, -1); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(tril(F.im, -1), tril(G.im, -1); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(triu(F.re), triu(G.re); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(triu(F.im), triu(G.im); rtol = 1e-13, atol = 0.0)
             b = A * randn(rng, ComplexF64, n)
             G.xre .= real.(b)
             G.xim .= imag.(b)
@@ -43,7 +49,10 @@
             G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
             @test issuccess(F) && issuccess(G)
             @test F.ipiv == G.ipiv
-            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+            @test isapprox(tril(F.re, -1), tril(G.re, -1); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(tril(F.im, -1), tril(G.im, -1); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(triu(F.re), triu(G.re); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(triu(F.im), triu(G.im); rtol = 1e-13, atol = 0.0)
         end
     end
 
@@ -94,7 +103,10 @@
             A = randn(ComplexF64, n, n)
             A[:, collect(zero_cols)] .= 0
             F, G = factorize!(SplitLU(n), A), HomotopyContinuation._factorize_loop!(SplitLU(n), A)
-            @test isequal(F.re, G.re) && isequal(F.im, G.im)
+            @test isapprox(tril(F.re, -1), tril(G.re, -1); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(tril(F.im, -1), tril(G.im, -1); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(triu(F.re), triu(G.re); rtol = 1e-13, atol = 0.0) &&
+                  isapprox(triu(F.im), triu(G.im); rtol = 1e-13, atol = 0.0)
             @test F.ipiv == G.ipiv
             @test issuccess(F) == issuccess(G) == isempty(zero_cols)
         end
