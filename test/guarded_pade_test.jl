@@ -606,8 +606,42 @@ end
         @test all(j -> rec[j].status === :success && norm(rec[j].x - goals[j], Inf) < 1e-8, eachindex(starts))
     end
 
-    # 4. Exact real-axis sub-chord re-anchoring on sub-ulp pinch (A9 / Failure 2)
-    @testset "Exact real-axis sub-chord re-anchoring (A9)" begin
+    @testset "Restarts keep one clock for all parameters" begin
+        @var x p q
+        F = InterpretedSystem(System([x - p + q], [x], [p, q]))
+        H = ParameterHomotopy(F, [1, 0], [2, 1])
+        S = hc.SegmentState(H)
+        T = Tracker(H)
+        a = hc._advance_restart(hc._LinearRestart(0, 1), 0.1, 0.9)
+        # Rounding the two new start coordinates to Float64 would break
+        # p - q == 1 at the first restart. A second step can be below one ulp.
+        for dt in (0.0, 1e-18)
+            a = hc._advance_restart(a, dt, 1 - dt)
+            hc._set_restart!(S, H, a)
+            @test S.pt == ComplexF64[1.1, 0.1]
+            @test S.tp_lin.data[2, :] == ComplexF64[0.9, 0.9]
+            for B in (hc.dd_buffer(T), hc.qd_buffer(T))
+                for at in (1.0, hc.StartTime(1e-18), 0.25, 0.0)
+                    hc.extended_taylor_params!(B, S, H, at)
+                    D = B.tp_lin.data
+                    @test abs(D[1, 1] - D[1, 2] - 1) < 1e-30
+                    @test abs(D[2, 1] - a.r) < 1e-30
+                    @test D[2, 1] == D[2, 2]
+                    expected = at isa hc.StartTime ? a.t + a.r * at.t : 1 - a.r * at
+                    @test abs(D[1, 2] - expected) < 1e-30
+                end
+            end
+        end
+        @test a.t > hc.Float64x4(0.1)
+        hc.set_segment!(S, H, 1, 0)
+        B = hc.dd_buffer(T)
+        hc.extended_taylor_params!(B, S, H, 1.0)
+        @test B.tp_lin.data[1, :] == H.p
+        @test B.tp_lin.data[2, :] == H.q - H.p
+    end
+
+    # 4. Real-axis restart on a sub-ulp pinch (A9 / Failure 2)
+    @testset "Real-axis restart (A9)" begin
         @var u t e
         F_a9 = InterpretedSystem(System([u^2 - ((t - 0.5)^2 + e^2)], [u], [t, e]))
         for gap in (1e-16, 1e-18)
@@ -908,7 +942,7 @@ end
         @test is_success(r_rot)
         @test norm(r_rot.x - ComplexF64[3.0, 2.0]) < 1e-12
         @test r_rot.accepted_steps <= 25 && r_rot.rejected_steps <= 3
-        R_rot_b = solve(H_rot, fill(ComplexF64[1.0, 2.0], 8); targets = :regular)
+        R_rot_b = solve(H_rot, fill(ComplexF64[1.0, 2.0], 8); targets = :regular, endgame = nothing)
         @test length(solutions(R_rot_b)) == 1
         @test norm(only(solutions(R_rot_b)) - ComplexF64[3.0, 2.0]) < 1e-12
 
@@ -963,7 +997,7 @@ end
                 @test norm(res.x - exp_x) < 1e-9
             end
             # 8-wide BatchQR{8} (2 copies of each branch = 8 lanes)
-            R_fb = solve(H_f, vcat(starts4, starts4); targets = :regular)
+            R_fb = solve(H_f, vcat(starts4, starts4); targets = :regular, endgame = nothing)
             @test length(solutions(R_fb)) == 4
             for k in 1:8
                 rec = R_fb.records[k]
@@ -1053,7 +1087,7 @@ end
 
         # End-to-end 8×5 BatchQR{8} solve with 32 branches
         starts32 = [ComplexF64[((mask >> (j - 1)) & 1 == 0 ? 1 : -1) * sqrt(p85_0[j]) for j in 1:5] for mask in 0:31]
-        R85 = solve(H85, starts32; targets = :regular)
+        R85 = solve(H85, starts32; targets = :regular, endgame = nothing)
         @test length(solutions(R85)) == 32 && nfailed(R85) == 0
 
         # (e) Off-variety least-squares trap MUST still be rejected with early_newton = true
@@ -1061,7 +1095,7 @@ end
         F_trap = InterpretedSystem(System([tw1^2 - 1, tw2^2 - 1, tw1 + tw2 - 2 + td], [tw1, tw2], [td]))
         H_trap = ParameterHomotopy(F_trap, ComplexF64[0.0], ComplexF64[1.0])
         @test !is_success(track(Tracker(H_trap; options = o_reg), ComplexF64[1.0, 1.0]))
-        R_trap = solve(H_trap, fill(ComplexF64[1.0, 1.0], 8); targets = :regular)
+        R_trap = solve(H_trap, fill(ComplexF64[1.0, 1.0], 8); targets = :regular, endgame = nothing)
         @test isempty(solutions(R_trap))
 
         # (f) SquaredSystem regular tracking (scalar + batch)
@@ -1070,7 +1104,27 @@ end
         @test hc._regular_active(H_sq85, o_reg, false, 1.0, 0.0)
         r_sq_sc = track(Tracker(H_sq85; options = o_reg), starts32[1])
         @test is_success(r_sq_sc)
-        R_sq85 = solve(H_sq85, starts32; targets = :regular)
+        R_sq85 = solve(H_sq85, starts32; targets = :regular, endgame = nothing)
         @test length(solutions(R_sq85)) == 32 && nfailed(R_sq85) == 0
+    end
+
+    @testset "A packed QR probe preserves the other Newton residuals" begin
+        @var x y z p
+        # At p = 1/2 the first two equations require x = 1 and g = 0.
+        # Only y = -1 can satisfy both. At the shifted probe point g
+        # vanishes for either sign, so its residual cannot check this step.
+        v = hc._probe_dir(1)
+        g = 0.1p * (1 - p) * (2 + 3y - y^3) / 4 * (1 - ((x - 1) / v)^2)
+        F = System([x - 1 + g, x - 1 - g, y^2 - 1, z^8 - 1], [x, y, z], [p])
+        H = ParameterHomotopy(F, [0.0], [1.0])
+        starts = [ComplexF64[1, s, cispi(j / 4)] for j = 0:7 for s in (-1, 1)]
+        options = TrackerOptions(; initial_step = 0.5, max_precision = :float64,
+            max_steps = 10, regular = hc._REGULAR_DEFAULT)
+        for batch in (starts, reverse(starts))
+            R = solve(H, batch; options, workers = 1, targets = :regular, endgame = nothing,
+                certify = :none, retrack = (), detours = :none, tearing = :none, normalize = Inf)
+            @test nregular(R) == 8
+            @test all(i -> is_success(R.records[i]) == (batch[i][2] == -1), eachindex(batch))
+        end
     end
 end

@@ -1070,10 +1070,8 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             post_recovered = true
         end
     end
-    # Exact real-axis sub-chord re-anchoring for straight linear paths that stalled purely
-    # due to Float64 clock resolution mid-segment (`reason === :pinched_singularity` at
-    # 0 < t < 1): re-anchor [p(t_stop) -> q] so StartTime + DD/QD resolve sub-ulp
-    # pinches on the exact original straight line without introducing complex detours.
+    # Restart the local clock if a step is too small to advance the original
+    # Float64 clock. Keep the original endpoints for all parameter evaluations.
     want_reanchor = !pinch_detours || detours.mode === :none
     if want_reanchor && r_e == 0.0 && !isempty(retrack) && retrack[1].max_steps ≥ 100 &&
             any(!is_success, records) &&
@@ -1121,25 +1119,6 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
     conflicts, unsure, paired, retracked, detour_waypoints
 end
 
-# Compute exact intermediate parameter `p_mid` along the linear segment `[p0 -> q0]`
-# without catastrophic cancellation near `t = 0` or `t = 1` (using `ComplexDF64` arithmetic).
-@inline function _straight_reanchor_point(p0::AbstractVector{ComplexF64}, q0::AbstractVector{ComplexF64},
-        t_stop::Float64, r_stop::Float64)
-    p_mid = Vector{ComplexF64}(undef, length(p0))
-    if t_stop < 0.5
-        td = ComplexDF64(t_stop)
-        @inbounds for j in eachindex(p0)
-            p_mid[j] = ComplexF64(ComplexDF64(p0[j]) + td * (ComplexDF64(q0[j]) - ComplexDF64(p0[j])))
-        end
-    else
-        rd = ComplexDF64(r_stop)
-        @inbounds for j in eachindex(p0)
-            p_mid[j] = ComplexF64(ComplexDF64(q0[j]) + rd * (ComplexDF64(p0[j]) - ComplexDF64(q0[j])))
-        end
-    end
-    p_mid
-end
-
 @inline function _is_straight_reanchor_candidate(a::PathResult)
     a.status === :step_size_too_small && a.reason === :pinched_singularity &&
         a.accepted_steps > 0 && a.r > 0.0 && a.t > 0.0 && all(isfinite, a.x)
@@ -1153,34 +1132,31 @@ end
         max_steps = min(1_000, o0.max_steps),
         max_dd_steps = min(n_vars <= 8 ? 300 : 25, o0.max_dd_steps),
         max_qd_steps = min(n_vars <= 8 ? 40 : 2, o0.max_qd_steps))
-    p_cur = H_raw.p
-    q0 = H_raw.q
+    anchor = _LinearRestart(zero(Float64x4), one(Float64x4))
     cur = a
     res = a
     for _ = 1:2
-        p_mid = _straight_reanchor_point(p_cur, q0, cur.t, cur.r)
-        p_mid == q0 && break
-        H_sub = ParameterHomotopy(H_raw.F, p_mid, q0)
-        T_sub = Tracker(H_sub; options = o_sub)
+        anchor = _advance_restart(anchor, cur.t, cur.r)
+        T_sub = Tracker(H_raw; options = o_sub)
+        seg = T_sub.seg isa SolverSeg ? T_sub.seg.param::SegmentState : T_sub.seg
+        _set_restart!(seg, H_raw, anchor)
         if scale !== nothing && length(scale) == length(T_sub.s)
             copyto!(T_sub.s, scale)
         else
             set_scale!(T_sub, [cur.x])
         end
         x_start = cur.x_ext === nothing ? cur.x : cur.x_ext
-        res = track(T_sub, x_start)
+        # track() would reset the segment and discard the restart clock.
+        res = track_line(T_sub, x_start)::PathResult
         is_success(res) && return res
         _is_straight_reanchor_candidate(res) || break
-        p_cur = p_mid
         cur = res
     end
     res
 end
 
-# Exact straight-line sub-chord re-anchoring from `p(t_stop)` to `q` when a linear
-# parameter path exhausts Float64 clock resolution mid-segment (`0 < t < 1`).
-# Stays strictly on the original real line segment without introducing a complex detour
-# and is completely independent of the number of starts in `records`.
+# Retry straight paths that exhaust Float64 clock resolution mid-segment.
+# The same recovery applies to each start, regardless of the number of paths.
 @noinline function _recover_straight_reanchor!(records::Vector{PathRecord}, @nospecialize(H),
         @nospecialize(starts), @nospecialize(retrack), seconds::Dict{Symbol,Float64},
         @nospecialize(scale))::Bool

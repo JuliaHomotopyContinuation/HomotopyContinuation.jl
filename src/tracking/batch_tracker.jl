@@ -400,7 +400,18 @@ end
             A.dy2[i] = A.scale_c[i] * A.dy2[i]
         end
     end
-    _slot_factors(A) || batch_ldiv!(A.dy1, A.lu8, A.dy2)
+    if A isa BatchWorkspace && A.lu8.tag == BLU_QR
+        # A probe for one lane solves all eight right-hand sides. Later
+        # lanes still need their Newton residual for the consistency check.
+        res = (A.lu8.qr::BatchQR{BATCH_W}).orth_res
+        saved = ntuple(i -> @inbounds(res[i]), Val(BATCH_W))
+        batch_ldiv!(A.dy1, A.lu8, A.dy2)
+        @inbounds for i in 1:BATCH_W
+            res[i] = saved[i]
+        end
+    elseif !_slot_factors(A)
+        batch_ldiv!(A.dy1, A.lu8, A.dy2)
+    end
     nothing
 end
 
