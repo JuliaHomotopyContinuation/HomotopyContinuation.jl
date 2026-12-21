@@ -140,6 +140,24 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test hc._guarded_limit_fwd(1e-6, 3e-6, 1e-8) == 1e-6
         @test hc._regular_excess([1e-7], [5e-9], [1.0], zeros(4, 1), 1e-8)
         @test !hc._regular_excess([0.0], [eps()], [1.0], zeros(4, 1), 1e-8)
+        # A large complex speed can have both components below 1000.
+        rapid[2, 1] = (710 + 710im) * w[1]
+        @test last(hc._regular_step(rapid, w, st, 0.1)) === nothing
+    end
+
+    @testset "Motion bound agrees with the full weighted test" begin
+        rng = MersenneTwister(764)
+        for n in (1, 8, 24), scale in (1e-120, 1.0, 1e120), step in (1e-16, 1e-7, 0.01)
+            w = scale .* (1 .+ rand(rng, n))
+            X = zeros(ComplexF64, 4, n)
+            motion = step .* w .* randn(rng, ComplexF64, n)
+            for ratio in (1e-16, 1e-4, 1/64, 1/8, 1.0)
+                dx = ratio .* motion
+                nrm = hc.weighted_norm(dx, w)
+                @test hc._regular_excess(motion, dx, w, X, 1e-8, nrm) ==
+                    hc._regular_excess(motion, dx, w, X, 1e-8)
+            end
+        end
     end
 
     @testset "Only an accepted trial can replace fixed W signature" begin
@@ -520,6 +538,19 @@ end
         hc._det_reanchor!(st, F1, 1)
         @test isapprox(ComplexF64(p.det_curr_r, p.det_curr_i) * ldexp(1.0, p.det_curr_e), det(A1); rtol = 1e-12)
         @test isapprox(ComplexF64(p.det_past_r, p.det_past_i) * ldexp(1.0, p.det_past_e), det(A0); rtol = 1e-12)
+    end
+
+    @testset "Step cap is independent of determinant scaling" begin
+        st = hc.TrackState(ComplexF64[1], 1.0)
+        p = hc._regular_history!(st)
+        p.det_has_curr = p.det_has_past = p.det_has_slope = true
+        p.last_h = p.det_g_prev = 1.0
+        p.det_ppast_a2, p.det_past_a2, p.det_curr_a2 = 1.5^2, 1.0, 0.25^2
+        cap = hc._det_step_cap(st, 1.0, hc._REGULAR_DEFAULT)
+        @test 0 < cap < 1
+        # The same middle determinant, represented as 0.5 * 2^1.
+        p.det_past_a2, p.det_past_e = 0.5^2, 1
+        @test hc._det_step_cap(st, 1.0, hc._REGULAR_DEFAULT) ≈ cap
     end
 
     # 2. Adversarial A1 (row-swapped fold) & A5 (even/double simultaneous crossing with row mix)

@@ -378,10 +378,6 @@ mutable struct _RegularHistory
     det_trial_a2::Float64
     det_trial_e::Int
     det_trial_ok::Bool
-    det_iter_r::Float64
-    det_iter_i::Float64
-    det_iter_a2::Float64
-    det_iter_e::Int
     det_iter_k::Int
     det_cap_active::Bool
     probe_armed::Bool
@@ -404,7 +400,7 @@ end
 function _RegularHistory()
     _RegularHistory(0.0, ComplexF64[], ComplexF64[], nothing,
         false, false, false, 1.0, 0.0, 1.0, 0, 1.0, 0.0, 1.0, 0, 1.0, 0, 0.0,
-        1.0, 0.0, 1.0, 0, false, 1.0, 0.0, 1.0, 0, 0,
+        1.0, 0.0, 1.0, 0, false, 0,
         false, false, 0, false, false,
         Float64[], Float64[], Float64[], Float64[], Float64[],
         false, false, false, false, nothing)
@@ -417,7 +413,7 @@ Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), cop
     p.det_past_r, p.det_past_i, p.det_past_a2, p.det_past_e,
     p.det_ppast_a2, p.det_ppast_e, p.det_g_prev,
     p.det_trial_r, p.det_trial_i, p.det_trial_a2, p.det_trial_e, p.det_trial_ok,
-    p.det_iter_r, p.det_iter_i, p.det_iter_a2, p.det_iter_e, p.det_iter_k,
+    p.det_iter_k,
     p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
     copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
     p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
@@ -513,10 +509,6 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
         p.det_trial_a2 = 1.0
         p.det_trial_e = 0
         p.det_trial_ok = false
-        p.det_iter_r = 1.0
-        p.det_iter_i = 0.0
-        p.det_iter_a2 = 1.0
-        p.det_iter_e = 0
         p.det_iter_k = 0
         p.det_cap_active = false
         p.probe_armed = false

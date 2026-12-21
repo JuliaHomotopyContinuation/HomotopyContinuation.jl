@@ -34,7 +34,12 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
     @inbounds for i in eachindex(w)
         wi = w[i]
         b, c = X[3, i] / wi, X[4, i] / wi
-        speed² = max(speed², abs2(X[2, i] / wi))
+        # Only speeds above 1000 affect the step. At least one component
+        # must then exceed 700 in magnitude. Keep the original division
+        # for that case, including weights close to the Float64 limits.
+        if rules.dimless_speed && _cmax(X[2, i]) > 700 * wi
+            speed² = max(speed², abs2(X[2, i] / wi))
+        end
         bb += abs2(b)
         cc += abs2(c)
         bc += conj(b) * c
@@ -42,11 +47,11 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
         z = real(conj(u) * v)
         if z > 0
             u2, v2 = abs2(u), abs2(v)
-            if z * z > 0.64 * u2 * v2
-                forward² = min(forward², u2 / v2)
+            q2 = u2 / v2
+            if rules.expand_radius && z * z > 0.64 * u2 * v2
+                forward² = min(forward², q2)
             end
             if need_half && v2 > 0
-                q2 = u2 / v2
                 if q2 < fwd_half²
                     # Apply the pole_distance significance filter plus a scale-free coherent
                     # algebraic-pole check (x2^2 / (x1*x3) ∈ [0.5, 2], forward cone, |x3| > 1e-13*s)
@@ -1335,34 +1340,17 @@ end
 @inline function _det_newton_update_state!(st, ok::Bool, pr::Float64, pi::Float64,
         a2::Float64, e::Int, k::Int, rules::RegularPathOptions)
     p = _regular_history!(st)
-    if k == 1 || p.det_iter_k != k - 1
-        p.det_iter_r = pr
-        p.det_iter_i = pi
-        p.det_iter_a2 = a2
-        p.det_iter_e = e
-        p.det_iter_k = k
-        p.det_trial_r = pr
-        p.det_trial_i = pi
-        p.det_trial_a2 = a2
-        p.det_trial_e = e
-        p.det_trial_ok = ok
-        return (false, true)
-    end
-    prev_r = p.det_iter_r
-    prev_i = p.det_iter_i
-    prev_a2 = p.det_iter_a2
-    prev_e = p.det_iter_e
-    p.det_iter_r = pr
-    p.det_iter_i = pi
-    p.det_iter_a2 = a2
-    p.det_iter_e = e
+    # Until commit the trial determinant is the last Newton linearization.
+    consecutive = k > 1 && p.det_iter_k == k - 1
+    prev_r, prev_i = p.det_trial_r, p.det_trial_i
+    prev_a2, prev_e = p.det_trial_a2, p.det_trial_e
     p.det_iter_k = k
     p.det_trial_r = pr
     p.det_trial_i = pi
     p.det_trial_a2 = a2
     p.det_trial_e = e
     p.det_trial_ok = ok
-    rules.newton_det_guard || return (false, true)
+    consecutive && rules.newton_det_guard || return (false, true)
     ok || return (true, false)
     # Phase reversal (>90°): dot <= 0
     dot = muladd(prev_r, pr, prev_i * pi)
@@ -1826,9 +1814,11 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
     r2_drop = _det_ratio2(p.det_past_a2, p.det_past_e, p.det_curr_a2, p.det_curr_e)
     r2_drop > 1.65 || return step
     g1 = p.last_h
-    if p.det_has_slope && p.det_g_prev > 0.0 &&
-            (p.det_past_e < p.det_ppast_e ||
-             (p.det_past_e == p.det_ppast_e && p.det_past_a2 < p.det_ppast_a2))
+    # Mantissas are only rescaled outside a wide safe range. Exponents alone
+    # cannot order two determinants, especially after a change of LU backend.
+    r2_prev = p.det_has_slope && p.det_g_prev > 0.0 ?
+        _det_ratio2(p.det_ppast_a2, p.det_ppast_e, p.det_past_a2, p.det_past_e) : 0.0
+    if r2_prev > 1.0
         # Exact zero-log algebraic pre-filters before computing any logarithms:
         # 2*dL1_raw > log1p(g1 / A)  <=>  r2_drop > 1 + g1 / A, and for g1 >= g0
         # accelerating collapse (dL1_raw*g0 > 1.25*dL0_raw*g1) requires r2_drop > r2_prev.
@@ -1836,7 +1826,6 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
         r2_drop > 1.0 + g1 / A || return step
         g0 = p.det_g_prev
         if g1 >= g0
-            r2_prev = _det_ratio2(p.det_ppast_a2, p.det_ppast_e, p.det_past_a2, p.det_past_e)
             r2_drop > r2_prev || return step
         end
         dL1_raw = 0.5 * log(p.det_past_a2 / p.det_curr_a2) + (p.det_past_e - p.det_curr_e) * _DET_LN2
@@ -2020,6 +2009,18 @@ function _guarded_residual(τ, opts, X, w)
         τ * abs(X[2, i]) <= (128 * opts.newton_tol) * w[i] || return false
     end
     true
+end
+
+# The Newton loop already computed the weighted infinity norm. The squared
+# correction is at most n * nrm². One coordinate can therefore prove the
+# motion large enough to accept, with a factor of two for rounding. Near
+# either threshold, keep the full test and its original summation order.
+@inline function _regular_excess(x, dx, w, X, tol, nrm)
+    bound = 2 * length(w) * nrm^2
+    bound <= (64eps())^2 && return false
+    @inbounds motion² = abs2((x[1] - X[1, 1]) / w[1])
+    motion² > max((128tol)^2, 8^2 * bound) && return false
+    _regular_excess(x, dx, w, X, tol)
 end
 
 function _regular_excess(x, dx, w, X, tol)

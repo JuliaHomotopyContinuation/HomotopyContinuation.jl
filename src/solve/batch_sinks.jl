@@ -211,9 +211,7 @@ end
     rec = sink.check[j]
     if !is_success(r)
         rec.reverse = :failed
-        if sink.pinched !== nothing && r.status === :step_size_too_small &&
-                r.reason === :pinched_singularity && r.accepted_steps > 0 &&
-                r.r > 0.0 && r.t > 0.0 && all(isfinite, r.x)
+        if sink.pinched !== nothing && _is_straight_reanchor_candidate(r)
             sink.pinched[j] = r
         end
     else

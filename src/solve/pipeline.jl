@@ -653,13 +653,16 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
     try
         first_pass(Hs, starts, options, r_e, seconds, forcing; records, scale, Ws_ref, batches,
             Ts_pool = pool === nothing ? nothing : pool.Ts_first)
-        # With forcing, even a retrack at identical TrackerOptions is a stricter pass.
+        # Only a guarded full segment must stay on the prescribed path.
+        # Boundary tracking and other fallback modes still need local detours.
         preserve_guard = _selected_regular(options).preserve_branch_guard
+        pinch_detours = !preserve_guard || !_regular_active(H, options, forcing, 1.0, r_e)
+        # With forcing, even a retrack at identical TrackerOptions is a stricter pass.
         conflicts, unsure, paired, retracked, detour_waypoints =
             retrack_stages!(records, Hs, starts, forcing ? nothing : options, retrack, r_e, params,
                 rtol, seconds; scale, Ws_ref, detours,
                 Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs,
-                pinch_detours = !preserve_guard)
+                pinch_detours)
         rev_reg = preserve_guard ? _safety_only(_selected_regular(options)) : _REGULAR_OFF
         verify === :none ||
             reverse_check!(records, Hs, starts, verify, endgame !== nothing, r_e, rtol, seconds;

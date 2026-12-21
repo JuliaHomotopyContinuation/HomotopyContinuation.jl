@@ -832,7 +832,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
             need_remember && _remember_probe!(T, st)
         end
         T.x̂ .-= T.Δx
-        if rules.check_motion && _regular_excess(T.x̂, T.Δx, T.w, T.tx.data, opts.newton_tol)
+        if rules.check_motion && _regular_excess(T.x̂, T.Δx, T.w, T.tx.data, opts.newton_tol, nrm)
             return (false, nrm, Θ, _MOTION_REJECTED)
         end
         if nrm ≤ opts.newton_tol

@@ -1486,7 +1486,7 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
                     Δx[i] = dz
                     x̂[i] -= dz
                 end
-                if cfg.regular.check_motion && _regular_excess(x̂, Δx, wt, slot.tx, ntol)
+                if cfg.regular.check_motion && _regular_excess(x̂, Δx, wt, slot.tx, ntol, nrm_c)
                     _handle_rejected!(W, T_sc, sink, cfg, sid, nrm_c, NaN; damp_radius = false)
                     continue
                 end
@@ -1649,7 +1649,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
             continue
         end
         Θ = NaN
-        if cfg.regular.check_motion && _regular_excess(x̂, Δx, wt, slot.tx, ntol)
+        if cfg.regular.check_motion && _regular_excess(x̂, Δx, wt, slot.tx, ntol, nrm)
             _handle_rejected!(W, T_sc, sink, cfg, sid, nrm, NaN; damp_radius = false)
             continue
         end
