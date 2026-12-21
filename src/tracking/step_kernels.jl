@@ -827,7 +827,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
             nrm = weighted_norm(T.Δx, T.w)
             isfinite(nrm) || return (false, nrm, Θ, k)
             if use_det
-                det_hard, det_early_ok = _det_newton_step!(st, T.LU, 1, k, rules)
+                det_hard, det_early_ok = _det_newton_step!(st, T.LU, T.U, 1, k, rules)
             end
             need_remember && _remember_probe!(T, st)
         end
@@ -852,7 +852,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
                 if det_hard
                     return (false, nrm, Θ, k)
                 elseif det_early_ok
-                    return (true, nrm, Θ, k)
+                    return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
                 end
             end
             if T.boundary_forcing && k == 2 && rung == F64 && r′ isa Float64 && r′ > 0 &&
@@ -886,7 +886,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
         extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
         det_hard = false
         if use_det
-            det_hard, _ = _det_newton_step!(st, B.LU, 1, k, rules)
+            det_hard, _ = _det_newton_step!(st, B.LU, B.U, 1, k, rules)
         end
         need_remember && _remember_probe!(T, st)
         B.x̂ .-= B.Δx

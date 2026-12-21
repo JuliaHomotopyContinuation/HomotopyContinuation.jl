@@ -51,7 +51,11 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test !hc._regular_active(H, opts, true, 1.0, 0.0)
         @test !hc._regular_active(H, opts, false, 1.0, 0.1)
         R = InterpretedSystem(System([x^2 - p, 2x^2 - 2p], [x], [p]))
-        @test !active(ParameterHomotopy(R, [1.0], [4.0]))
+        @test active(ParameterHomotopy(R, [1.0], [4.0]))
+        @test active(ParameterHomotopy(R, [1.0], [4.0]; path = :arc, bend = 0.5))
+        @test active(ParameterHomotopy(square_up(R; mode = :dense, seed = 1), [1.0], [4.0]))
+        U_under = InterpretedSystem(System([x^2 + z^2 - p], [x, z], [p]))
+        @test !active(ParameterHomotopy(U_under, [1.0], [4.0]))
         @test !active(H, hc.with_options(opts; factorization = :custom))
         @test_throws ArgumentError Tracker(H; options = hc.with_options(opts;
             predictor_order = 2, trust_region = false))
@@ -786,5 +790,256 @@ end
             @test hit_p == hit_s
             @test isapprox(trial_s, trial_p; rtol = 1e-12)
         end
+    end
+
+    # 10. Anchored Plücker QR determinant, Grassmannian re-anchoring, rectangular Hadamard,
+    #     BatchQR{8} parity, adversarial overdetermined folds, off-variety traps, and SquaredSystem
+    @testset "Anchored Plücker QR tracking (m > n) and SquaredSystem" begin
+        rng = Random.MersenneTwister(202612)
+
+        # (a) Exact Cauchy–Binet Plücker identity Δ_P(J) = det(Q_a^* D_r(t_a) J) across
+        #     SplitQR, BatchQR{8}, and SplitDDQR under 2^{±30} row scaling
+        m_qr, n_qr = 9, 4
+        rscales = exp2.(Float64[-30, 28, -17, 30, 0, -25, 22, -12, 15])
+        A0 = Diagonal(rscales) * (randn(rng, ComplexF64, m_qr, n_qr) .+ 0.3im)
+        dA = Diagonal(rscales) * (randn(rng, ComplexF64, m_qr, n_qr))
+        A1 = A0 + 0.25 * dA
+
+        F_sqr = hc.SplitQR(m_qr, n_qr)
+        hc.factorize!(F_sqr, A0)
+        proj = hc._QRDetProj(m_qr, n_qr)
+        ok0, r0, i0, _, e0 = hc._qr_anchor_from_factor!(proj, F_sqr, 1)
+        @test ok0 && proj.valid
+        Q_a_adj = ComplexF64.(proj.Qr, proj.Qi)
+        @test norm(Q_a_adj * Q_a_adj' - I) < 1e-13
+        P_mat = Q_a_adj * Diagonal(proj.rs)
+        R_chk = P_mat * A0
+        # P * A0 must equal the upper-triangular R_a from QR
+        @test norm(tril(R_chk, -1)) < 1e-12 * norm(R_chk)
+        d_anchor = ComplexF64(r0, i0) * ldexp(1.0, e0)
+        @test isapprox(d_anchor, det(R_chk); rtol = 1e-12)
+        # Evaluating Δ_P at A0 and A1 matches det(P * J) in BOTH magnitude AND complex phase
+        ok_a0, ra0, ia0, _, ea0 = hc._qr_det_eval_mat!(proj, A0)
+        @test ok_a0 && isapprox(ComplexF64(ra0, ia0) * ldexp(1.0, ea0), d_anchor; rtol = 1e-12)
+        ok_a1, ra1, ia1, _, ea1 = hc._qr_det_eval_mat!(proj, A1)
+        @test ok_a1 && isapprox(ComplexF64(ra1, ia1) * ldexp(1.0, ea1), det(P_mat * A1); rtol = 1e-12)
+        # Fold sign flip: negating a column flips Δ_P by exact -1 (180° phase flip)
+        A_flip = copy(A0); A_flip[:, 1] .= -A_flip[:, 1]
+        ok_fl, rfl, ifl, _, efl = hc._qr_det_eval_mat!(proj, A_flip)
+        @test ok_fl && isapprox((ComplexF64(rfl, ifl) * ldexp(1.0, efl)) / d_anchor, -1.0 + 0.0im; rtol = 1e-12)
+        # Vanishing column/row multiplicity preserved (NOT canceled by row equilibration)
+        A_van = copy(A0); A_van[:, 2] .*= 1e-4
+        ok_vn, rvn, ivn, _, evn = hc._qr_det_eval_mat!(proj, A_van)
+        @test ok_vn && isapprox((ComplexF64(rvn, ivn) * ldexp(1.0, evn)) / d_anchor, 1e-4 + 0.0im; rtol = 1e-12)
+
+        # SplitDDQR anchor & evaluation exactness
+        F_ddqr = hc.SplitDDQR(m_qr, n_qr)
+        A0_dd = hc.ComplexDF64.(A0)
+        hc.factorize!(F_ddqr, A0_dd)
+        proj_dd = hc._QRDetProj(m_qr, n_qr)
+        ok_dd0, rdd0, idd0, _, edd0 = hc._qr_anchor_from_factor!(proj_dd, F_ddqr, 1)
+        @test ok_dd0
+        P_dd = ComplexF64.(proj_dd.Qr, proj_dd.Qi) * Diagonal(proj_dd.rs)
+        @test isapprox(ComplexF64(rdd0, idd0) * ldexp(1.0, edd0), det(P_dd * A0); rtol = 1e-12)
+        ok_dd1, rdd1, idd1, _, edd1 = hc._qr_det_eval_mat!(proj_dd, hc.ComplexDF64.(A1))
+        @test ok_dd1 && isapprox(ComplexF64(rdd1, idd1) * ldexp(1.0, edd1), det(P_dd * A1); rtol = 1e-12)
+
+        # BatchQR{8} anchor exactness across all 8 lanes
+        F_bqr = hc.BatchQR{8}(m_qr, n_qr)
+        As_b = [Diagonal(rscales) * (randn(rng, ComplexF64, m_qr, n_qr) .+ 0.2im) for _ in 1:8]
+        raw_M = reinterpret(reshape, Float64, F_bqr.M)
+        for w in 1:8, j in 1:n_qr, i in 1:m_qr
+            raw_M[w, i, j] = real(As_b[w][i, j])
+            raw_M[8 + w, i, j] = imag(As_b[w][i, j])
+        end
+        hc._factorize_batch_qr_inplace!(F_bqr)
+        for w in 1:8
+            pb = hc._QRDetProj(m_qr, n_qr)
+            okb, rb, ib, _, eb = hc._qr_anchor_from_factor!(pb, F_bqr, w)
+            @test okb
+            Pb = ComplexF64.(pb.Qr, pb.Qi) * Diagonal(pb.rs)
+            @test isapprox(ComplexF64(rb, ib) * ldexp(1.0, eb), det(Pb * As_b[w]); rtol = 1e-12)
+        end
+
+        # (b) Grassmannian >116° subspace rotation (passing through exact 90° orthogonality
+        #     to Q_a(0)): _qr_maybe_reanchor! preserves determinant ratios and tracks smoothly
+        @var u1 u2 c1 c2 c3
+        F_rot = InterpretedSystem(System([
+            c1 * (u1 - c3),
+            c2 * (u1 - c3),
+            u2 - 2.0,
+            (u2 - 2.0) + (u1 - c3)^2,
+        ]; variables = [u1, u2], parameters = [c1, c2, c3]))
+        # At t=0: col 1 of J is [1, 0, 0, 0]; at t=0.5: [0, 1, 0, 0] (exact 90°!); at t=1: [-1, 2, 0, 0] (>116°)
+        H_rot = ParameterHomotopy(F_rot, ComplexF64[1.0, 0.0, 1.0], ComplexF64[-1.0, 2.0, 3.0])
+        o_reg = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+        r_rot = track(Tracker(H_rot; options = o_reg), ComplexF64[1.0, 2.0])
+        @test is_success(r_rot)
+        @test norm(r_rot.x - ComplexF64[3.0, 2.0]) < 1e-12
+        @test r_rot.accepted_steps <= 25 && r_rot.rejected_steps <= 3
+        R_rot_b = solve(H_rot, fill(ComplexF64[1.0, 2.0], 8); targets = :regular)
+        @test length(solutions(R_rot_b)) == 1
+        @test norm(only(solutions(R_rot_b)) - ComplexF64[3.0, 2.0]) < 1e-12
+
+        # Direct unit test of _qr_maybe_reanchor! ratio & phase preservation
+        st_ra = hc.TrackState(zeros(ComplexF64, n_qr), 0.1, 0.8)
+        hc._det_init!(st_ra, F_sqr, 1)
+        A_mid = A0 + 0.1 * dA
+        hc._det_newton_step!(st_ra, F_sqr, A_mid, 1, 1, hc._REGULAR_DEFAULT)
+        hc._det_commit!(st_ra, 0.1, hc._REGULAR_DEFAULT)
+        # Rotate subspace by 60° so cos^2 = 0.25 < 0.64 triggers re-anchor
+        A_rot2 = copy(A0); A_rot2[1:4, :], A_rot2[5:8, :] = 0.5 .* A0[1:4, :] .+ 0.866 .* A0[5:8, :], -0.866 .* A0[1:4, :] .+ 0.5 .* A0[5:8, :]
+        F_rot2 = hc.SplitQR(m_qr, n_qr); hc.factorize!(F_rot2, A_rot2)
+        hc._det_newton_step!(st_ra, F_rot2, A_rot2, 1, 1, hc._REGULAR_DEFAULT)
+        hc._det_commit!(st_ra, 0.1, hc._REGULAR_DEFAULT)
+        p_ra = st_ra.history
+        ratio_before = (ComplexF64(p_ra.det_curr_r, p_ra.det_curr_i) * ldexp(1.0, p_ra.det_curr_e)) /
+                       (ComplexF64(p_ra.det_past_r, p_ra.det_past_i) * ldexp(1.0, p_ra.det_past_e))
+        hc._qr_maybe_reanchor!(st_ra, F_rot2, 1)
+        ratio_after = (ComplexF64(p_ra.det_curr_r, p_ra.det_curr_i) * ldexp(1.0, p_ra.det_curr_e)) /
+                      (ComplexF64(p_ra.det_past_r, p_ra.det_past_i) * ldexp(1.0, p_ra.det_past_e))
+        @test isapprox(ratio_after, ratio_before; rtol = 1e-12)
+
+        # (c) Adversarial overdetermined close fold crossing (6×2, coupled + vanishing row +
+        #     2^{±30} row scaling): 0 branch jumps in scalar SplitQR, BatchQR{8}, and DD escalation
+        @var xv1 xv2 qa qb
+        sc6 = exp2.(Float64[-30, 30, -20, 25, -10, 15])
+        F_fold_od = InterpretedSystem(System([
+            sc6[1] * (xv1^2 - qa),
+            sc6[2] * (xv2^2 - qb),
+            sc6[3] * ((xv1^2 - qa) + (xv2^2 - qb)),
+            sc6[4] * (2 * (xv1^2 - qa) - (xv2^2 - qb)),
+            sc6[5] * (xv1^2 - qa) * (xv2 + 1),
+            sc6[6] * ((xv1^2 - qa) + 3 * (xv2^2 - qb)),
+        ]; variables = [xv1, xv2], parameters = [qa, qb]))
+        for δ in (1e-4, 1e-6, 1e-10)
+            p_start = ComplexF64[1.0 + δ * im, 2.0 + 0.1im]
+            p_end   = ComplexF64[-1.0 + δ * im, 3.0 - 0.2im]
+            H_f = ParameterHomotopy(F_fold_od, p_start, p_end)
+            # True analytic continuation along upper half-plane (Im(qa) = +δ > 0):
+            # sqrt(1 + iδ) -> +i*sqrt(1 - iδ), -sqrt(1 + iδ) -> -i*sqrt(1 - iδ)
+            x1_0 = sqrt(p_start[1])
+            x1_1 = im * sqrt(-p_end[1]) # branch with Im > 0 continuously connected to Re > 0 via upper half-plane
+            x2_0 = sqrt(p_start[2])
+            x2_1 = sqrt(p_end[2])
+            starts4 = [ComplexF64[s1 * x1_0, s2 * x2_0] for s1 in (1, -1) for s2 in (1, -1)]
+            expected4 = [ComplexF64[s1 * x1_1, s2 * x2_1] for s1 in (1, -1) for s2 in (1, -1)]
+            # Scalar SplitQR (and SplitDDQR for δ=1e-10)
+            T_f = Tracker(H_f; options = o_reg)
+            for (s0, exp_x) in zip(starts4, expected4)
+                res = track(T_f, s0)
+                @test is_success(res)
+                @test norm(res.x - exp_x) < 1e-9
+            end
+            # 8-wide BatchQR{8} (2 copies of each branch = 8 lanes)
+            R_fb = solve(H_f, vcat(starts4, starts4); targets = :regular)
+            @test length(solutions(R_fb)) == 4
+            for k in 1:8
+                rec = R_fb.records[k]
+                @test is_success(rec)
+                @test norm(rec.x - expected4[mod1(k, 4)]) < 1e-9
+            end
+        end
+
+        # (d) Rectangular Hadamard (m = 8 > n = 5), BatchQR{8} sparse-tape vs U8 det parity,
+        #     and BatchQR{8} _packed_probe! vs _scalar_lane_probe! parity
+        buf8 = zeros(Float64, 8)
+        @test isapprox(hc._had_effective_dL(5 * log(1.05), fill(1.05^2, 8), ones(8), buf8, 5), log(1.05); rtol = 1e-12)
+        @test isapprox(hc._had_effective_dL(log(4.0), ones(8), ones(8), buf8, 5), log(4.0); rtol = 1e-12)
+        r_p8 = ones(8); r_n8 = ones(8); r_p8[3] = 16.0
+        @test hc._had_effective_dL(log(4.0), r_p8, r_n8, buf8, 5) >= log(4.0) - 1e-12
+
+        @var yv[1:5] pv[1:5]
+        eqs8 = [
+            yv[1]^2 - pv[1],
+            yv[2]^2 - pv[2],
+            yv[3]^2 - pv[3],
+            yv[4]^2 - pv[4],
+            yv[5]^2 - pv[5],
+            (yv[1]^2 - pv[1]) + (yv[2]^2 - pv[2]) + yv[3] * (yv[4]^2 - pv[4]),
+            (yv[2]^2 - pv[2]) - (yv[3]^2 - pv[3]) + yv[1] * (yv[5]^2 - pv[5]),
+            (yv[4]^2 - pv[4]) + (yv[5]^2 - pv[5]) + yv[2] * (yv[1]^2 - pv[1]),
+        ]
+        F85 = InterpretedSystem(System(eqs8, yv, pv))
+        p85_0 = ComplexF64[1.1 + 0.1im, 1.4 - 0.2im, 1.7 + 0.3im, 2.0 - 0.1im, 2.3 + 0.2im]
+        p85_1 = ComplexF64[2.2 - 0.2im, 2.5 + 0.1im, 2.8 - 0.1im, 3.1 + 0.2im, 3.4 - 0.3im]
+        H85 = ParameterHomotopy(F85, p85_0, p85_1)
+        W85 = hc.BatchWorkspace(hc.solver_homotopy(H85))
+        @test W85.lu8.tag == hc.BLU_QR && length(W85.dy2) == 8
+        for w = 1:8
+            W85.batch_ids[w] = w
+            slot = W85.slots[w]
+            slot.st.x .= randn(rng, ComplexF64, 5) .+ 0.5
+            slot.x̂ .= slot.st.x .+ 0.05 .* randn(rng, ComplexF64, 5)
+            slot.r′ = 0.7
+            slot.iters = 0
+        end
+        fill!(W85.r_buf, 1.0)
+        hc._pack_batch_x!(W85, 8, false)
+        hc.pack_batch_homotopy!(W85, W85.homotopy, 1.0, 0.0, false, false)
+        hc._evaluate_factor!(W85, o_reg, false)
+        hc.batch_ldiv!(W85.Δx8, W85.lu8, W85.u8)
+        hc._batch_det_init!(W85.slots, W85.batch_ids, W85.lu8, 8)
+        hc._batch_had_all!(W85.slots, W85.batch_ids, W85, W85, 8, true)
+        @test all(w -> W85.slots[w].st.history.had_has_curr && length(W85.slots[w].st.history.had_curr) == 8, 1:8)
+        # Evaluate at x̂ and verify sparse-tape _batch_det_newton_qr! matches exact det(P * J) and dense U8
+        fill!(W85.r_buf, 0.7)
+        hc._pack_batch_x!(W85, 8, true)
+        hc.pack_batch_homotopy!(W85, W85.homotopy, 1.0, 0.0, false, false)
+        hc._evaluate_factor!(W85, o_reg, false)
+        hc.batch_ldiv!(W85.Δx8, W85.lu8, W85.u8)
+        hc._batch_det_newton!(W85.slots, W85.batch_ids, W85, W85.lu8, 8, o_reg.regular)
+        hc._batch_had_all!(W85.slots, W85.batch_ids, W85, W85, 8, false)
+        u85_sc = zeros(ComplexF64, 8); U85_sc = zeros(ComplexF64, 8, 5)
+        raw_p85 = reinterpret(reshape, Float64, W85.p8)
+        for w in 1:8
+            slot = W85.slots[w]
+            pw = ComplexF64[ComplexF64(raw_p85[w, j], raw_p85[8 + w, j]) for j in 1:5]
+            ModelKit.evaluate_and_jacobian!(u85_sc, U85_sc, F85, slot.x̂, pw)
+            ph = slot.st.history
+            proj_w = ph.qr_proj
+            P_w = ComplexF64.(proj_w.Qr, proj_w.Qi) * Diagonal(proj_w.rs)
+            z_batch = ComplexF64(ph.det_trial_r, ph.det_trial_i) * ldexp(1.0, ph.det_trial_e)
+            @test ph.det_trial_ok && isapprox(z_batch, det(P_w * U85_sc); rtol = 1e-12)
+            ref_rn2 = Float64[sum(abs2, @view U85_sc[i, :]) for i in 1:8]
+            @test ph.had_has_trial && isapprox(ph.had_trial, ref_rn2; rtol = 1e-12)
+            # Probe parity between _packed_probe! and _scalar_lane_probe! on BatchQR{8}
+            hc._freeze_probe!(slot.st, slot.w)
+            copyto!(resize!(ph.signature, 5), randn(rng, ComplexF64, 5))
+            slot.st.accepted = 1
+        end
+        hc._packed_probe!(W85, 8)
+        for w in (1, 4, 8)
+            slot = W85.slots[w]
+            ref_sig = copy(slot.st.history.signature)
+            hit_p = hc._probe_lane!(slot, W85, w, false, false)
+            trial_p = copy(slot.st.history.fixed.trial)
+            slot.st.history.signature .= ref_sig
+            hit_s = hc._scalar_lane_probe!(W85, slot, w, false)
+            trial_s = copy(slot.st.history.fixed.trial)
+            @test hit_p == hit_s && isapprox(trial_s, trial_p; rtol = 1e-12)
+        end
+
+        # End-to-end 8×5 BatchQR{8} solve with 32 branches
+        starts32 = [ComplexF64[((mask >> (j - 1)) & 1 == 0 ? 1 : -1) * sqrt(p85_0[j]) for j in 1:5] for mask in 0:31]
+        R85 = solve(H85, starts32; targets = :regular)
+        @test length(solutions(R85)) == 32 && nfailed(R85) == 0
+
+        # (e) Off-variety least-squares trap MUST still be rejected with early_newton = true
+        @var tw1 tw2 td
+        F_trap = InterpretedSystem(System([tw1^2 - 1, tw2^2 - 1, tw1 + tw2 - 2 + td], [tw1, tw2], [td]))
+        H_trap = ParameterHomotopy(F_trap, ComplexF64[0.0], ComplexF64[1.0])
+        @test !is_success(track(Tracker(H_trap; options = o_reg), ComplexF64[1.0, 1.0]))
+        R_trap = solve(H_trap, fill(ComplexF64[1.0, 1.0], 8); targets = :regular)
+        @test isempty(solutions(R_trap))
+
+        # (f) SquaredSystem regular tracking (scalar + batch)
+        sq85 = square_up(F85; mode = :dense, seed = 11)
+        H_sq85 = ParameterHomotopy(sq85, p85_0, p85_1)
+        @test hc._regular_active(H_sq85, o_reg, false, 1.0, 0.0)
+        r_sq_sc = track(Tracker(H_sq85; options = o_reg), starts32[1])
+        @test is_success(r_sq_sc)
+        R_sq85 = solve(H_sq85, starts32; targets = :regular)
+        @test length(solutions(R_sq85)) == 32 && nfailed(R_sq85) == 0
     end
 end

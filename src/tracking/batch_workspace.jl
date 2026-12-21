@@ -188,6 +188,7 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     active::Int
     pair::Union{Nothing,_ArcBatch{2}}
     quad::Union{Nothing,_ArcBatch{4}}
+    qr_det_lu::Union{Nothing,BatchSplitLU{8}}
 end
 
 const _BatchBuffers = Union{BatchWorkspace,_ArcBatch}
@@ -295,35 +296,43 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         lu8 = BatchSolverLU(BatchQR{BATCH_W}(m, n))
         slots = [BatchSlot(m, n, SplitQR(m, n)) for _ = 1:BATCH_POOL]
         immediate_thresh = 8
+        qr_det_lu = BatchSplitLU{BATCH_W}(n)
     elseif layout !== nothing
         lu8 = BatchSolverLU(BatchSchurLU{BATCH_W}(layout))
         slots = [BatchSlot(n, n, SchurLU(layout)) for _ = 1:BATCH_POOL]
         immediate_thresh = 5
+        qr_det_lu = nothing
     elseif blayout !== nothing
         lu8 = BatchSolverLU(BatchBlockSchurLU{BATCH_W}(blayout, n))
         slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ = 1:BATCH_POOL]
         immediate_thresh = 5
+        qr_det_lu = nothing
     elseif crlayout !== nothing
         lu8 = BatchSolverLU(BatchConstRowSchurLU{BATCH_W}(crlayout))
         slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ = 1:BATCH_POOL]
         immediate_thresh = 5
+        qr_det_lu = nothing
     elseif trlayout !== nothing
         lu8 = BatchSolverLU(BatchTriSchurLU{BATCH_W}(trlayout))
         slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ = 1:BATCH_POOL]
         immediate_thresh = 5
+        qr_det_lu = nothing
     elseif bandlayout !== nothing
         lu8 = BatchSolverLU(BatchBandedLU{BATCH_W}(bandlayout, n))
         slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ = 1:BATCH_POOL]
         immediate_thresh = 5
+        qr_det_lu = nothing
     elseif _is_param_homotopy(H) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
             !WASM_BUILD && F_int isa ModelKit.InterpretedSystem
         lu8 = BatchSolverLU(Val(:slot))
         slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ = 1:BATCH_POOL]
         immediate_thresh = 8
+        qr_det_lu = nothing
     else
         lu8 = BatchSolverLU(BatchSplitLU{BATCH_W}(n))
         slots = [BatchSlot(n, n, SplitLU(n)) for _ = 1:BATCH_POOL]
         immediate_thresh = n >= 12 ? 5 : 8
+        qr_det_lu = nothing
     end
     min_chord_lanes = if F_int isa ModelKit.InterpretedSystem && F_int.cache.f64.jac !== nothing
         ev_ops = Float64(length(F_int.cache.f64.eval.sequence.instructions))
@@ -405,7 +414,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         H, m, n, np, F_int, lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
         immediate_thresh, min_chord_lanes, 0,
         fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
-        fill(z, n), fill(z, n),
+        fill(z, n), fill(z, m),
         TaylorVector{1}(ComplexVec8, n),
         TaylorVector{2}(ComplexVec8, n),
         TaylorVector{3}(ComplexVec8, n),
@@ -427,7 +436,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         jac_row_ptr, jac_col_idx, jac_slot_idx,
         jac_tape, jac_p_offset,
         zeros(ComplexF64, n), zeros(ComplexF64, np),
-        0, nothing, nothing,
+        0, nothing, nothing, qr_det_lu,
     )
     init_batch_homotopy!(W, H)
     W

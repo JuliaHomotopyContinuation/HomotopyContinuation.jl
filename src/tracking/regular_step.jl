@@ -1,5 +1,6 @@
-# Matrix-invariant regular full-segment tracker. Endgame sampling, custom
-# solvers and rectangular systems keep their usual predictor and corrector.
+# Matrix-invariant regular full-segment tracker (square LU, rectangular QR, and
+# SquaredSystem). Endgame sampling, custom solvers and underdetermined systems
+# keep their usual predictor and corrector.
 function _regular_active(H, opts, forcing, ca, cb)
     rules = _selected_regular(opts)
     # Safety-only and branch-preserving configurations remain active at every
@@ -14,7 +15,9 @@ function _regular_active(H, opts, forcing, ca, cb)
         opts.factorization === nothing && opts.polish_cond == Inf &&
         _is_param_homotopy(H) || return false
     h = unwrap_homotopy(H)
-    h.F isa ModelKit.InterpretedSystem && h.path in (:arc, :linear) && size(h, 1) == size(h, 2)
+    F_raw = batch_eval_system(h.F)
+    F_raw isa ModelKit.InterpretedSystem && batch_scaling(h.F) === nothing &&
+        h.path in (:arc, :linear) && size(h, 1) >= size(h, 2) >= 1
 end
 
 # Minimize ||c - q*b||_w in the weighted Euclidean norm. Preserve the
@@ -741,49 +744,356 @@ end
     end
 end
 
-# Initialize accepted determinant history at t = 0.
-@inline function _det_store_init!(st, ok::Bool, pr::Float64, pi::Float64, a2::Float64, e::Int)
+# =========================================================================
+# Anchored Plücker complex determinant for rectangular QR tracking (m > n)
+# At an anchor t_a where equilibrated QR gives D_r(t_a) J(t_a) = Q_a R_a,
+# define the fixed n × m projection P = Q_a^* D_r(t_a) and
+#   Δ_P(x, t) = det(Q_a^* (D_r(t_a) J(x, t))) ∈ ℂ.
+# By Cauchy–Binet, Δ_P is the Plücker pairing ⟨q₁∧⋯∧qₙ, (D_r J)₁∧⋯∧(D_r J)ₙ⟩:
+# holomorphic in (x, t) between re-anchors, immune to power-of-2 row-equilibration
+# jumps, flips by exact -1 across folds, vanishes to exact multiplicity m >= 1/2
+# for both coupled and vanishing-row folds, and re-anchors seamlessly on accepted
+# steps when im J(t) rotates in Gr(n, ℂ^m) or row scales drift.
+# =========================================================================
+
+@inline function _qr_proj!(st, m::Int, n::Int)::_QRDetProj
     p = _regular_history!(st)
-    p.det_has_curr = ok
-    p.det_has_past = false
-    p.det_has_slope = false
-    p.det_curr_r = pr
-    p.det_curr_i = pi
-    p.det_curr_a2 = a2
-    p.det_curr_e = e
-    p.det_trial_ok = false
-    p.det_iter_k = 0
-    p.det_cap_active = false
-    p.probe_keep_armed = false
-    p.had_has_curr = false
-    p.had_has_past = false
-    p.had_has_ppast = false
-    p.had_has_trial = false
+    q = p.qr_proj
+    if q === nothing || q.m != m || q.n != n
+        q = _QRDetProj(m, n)
+        p.qr_proj = q
+    end
+    q
+end
+
+@inline function _qr_diag_accum(p::Float64, e::Int, v::Float64)
+    av = abs(v)
+    if !(0x1p-100 <= av <= 0x1p100)
+        (0.0 < av < Inf) || return (0.0, typemin(Int))
+        ev = Base.Math.exponent(av)
+        v = ldexp(v, -ev)
+        e += ev
+    end
+    p *= v
+    ap = abs(p)
+    if !(0x1p-100 <= ap <= 0x1p100)
+        (0.0 < ap < Inf) || return (0.0, typemin(Int))
+        ep = Base.Math.exponent(ap)
+        p = ldexp(p, -ep)
+        e += ep
+    end
+    (p, e)
+end
+
+@inline function _qr_diag_finish(p::Float64, e::Int)
+    e == typemin(Int) && return (false, 0.0, 0.0, 0.0, 0)
+    a2 = p * p
+    if !(0x1p-200 <= a2 <= 0x1p200)
+        (0.0 < a2 < Inf) || return (false, 0.0, 0.0, 0.0, 0)
+        ep = Base.Math.exponent(abs(p))
+        p = ldexp(p, -ep)
+        a2 = p * p
+        e += ep
+    end
+    (true, p, 0.0, a2, e)
+end
+
+@inline function _qr_diag_det_raw(F::SplitQR, w::Int = 1)
+    F.nonsingular[] || return (false, 0.0, 0.0, 0.0, 0)
+    R = F.re
+    p, e = 1.0, 0
+    @inbounds for k = 1:F.n
+        p, e = _qr_diag_accum(p, e, R[k, k])
+    end
+    _qr_diag_finish(p, e)
+end
+
+@inline function _qr_diag_det_raw(F::BatchQR{W}, w::Int) where {W}
+    F.nonsingular[w] || return (false, 0.0, 0.0, 0.0, 0)
+    M = F.M
+    p, e = 1.0, 0
+    @inbounds for k = 1:F.n
+        p, e = _qr_diag_accum(p, e, M[k, k].r[w])
+    end
+    _qr_diag_finish(p, e)
+end
+
+@inline function _qr_diag_det_raw(F::ExtQR, w::Int = 1)
+    F.nonsingular[] || return (false, 0.0, 0.0, 0.0, 0)
+    mat = F.mat
+    p, e = 1.0, 0
+    @inbounds for k = 1:F.n
+        p, e = _qr_diag_accum(p, e, Float64(real(_ext_get(mat, k, k))))
+    end
+    _qr_diag_finish(p, e)
+end
+
+@inline function _qr_row_exp_diff(proj::_QRDetProj, F::SplitQR, w::Int = 1)
+    rs_src = F.row_scale
+    rse = proj.rs_exp
+    esum = 0
+    mdiff = 0
+    @inbounds for i = 1:F.m
+        sc = rs_src[i]
+        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        esum += ei
+        d = abs(rse[i] - ei)
+        d > mdiff && (mdiff = d)
+    end
+    (esum, mdiff)
+end
+
+@inline function _qr_row_exp_diff(proj::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
+    rs_src = F.row_scale
+    rse = proj.rs_exp
+    esum = 0
+    mdiff = 0
+    @inbounds for i = 1:F.m
+        sc = rs_src[w, i]
+        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        esum += ei
+        d = abs(rse[i] - ei)
+        d > mdiff && (mdiff = d)
+    end
+    (esum, mdiff)
+end
+
+@inline function _qr_row_exp_diff(proj::_QRDetProj, F::ExtQR, w::Int = 1)
+    rsh = F.row_shift
+    rse = proj.rs_exp
+    esum = 0
+    mdiff = 0
+    @inbounds for i = 1:F.m
+        ei = rsh[i]
+        esum += ei
+        d = abs(rse[i] - ei)
+        d > mdiff && (mdiff = d)
+    end
+    (esum, mdiff)
+end
+
+@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::SplitQR, w::Int = 1)
+    F.nonsingular[] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+    m, n = F.m, F.n
+    R, I, τr, τi, rs_src = F.re, F.im, F.τr, F.τi, F.row_scale
+    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
+    rs, rse = proj.rs, proj.rs_exp
+    esum = 0
+    @inbounds for i = 1:m
+        sc = rs_src[i]
+        rs[i] = sc
+        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        rse[i] = ei
+        esum += ei
+    end
+    proj.rs_exp_sum = esum
+    @inbounds for j = 1:n
+        fill!(br, 0.0); fill!(bi, 0.0)
+        br[j] = 1.0
+        for k = j:-1:1
+            _qr_apply_vec!(R, I, br, bi, k, m, τr[k], -τi[k])
+        end
+        for i = 1:m
+            Qr[j, i] = br[i]
+            Qi[j, i] = -bi[i]
+        end
+    end
+    proj.valid = true
+    _qr_diag_det_raw(F, 1)
+end
+
+@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
+    F.nonsingular[w] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+    m, n = F.m, F.n
+    raw = reinterpret(reshape, Float64, F.M)
+    raw_tau = reinterpret(reshape, Float64, F.τ)
+    rs_src = F.row_scale
+    wi = W + w
+    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
+    rs, rse = proj.rs, proj.rs_exp
+    esum = 0
+    @inbounds for i = 1:m
+        sc = rs_src[w, i]
+        rs[i] = sc
+        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        rse[i] = ei
+        esum += ei
+    end
+    proj.rs_exp_sum = esum
+    @inbounds for j = 1:n
+        fill!(br, 0.0); fill!(bi, 0.0)
+        br[j] = 1.0
+        for k = j:-1:1
+            tk_r = raw_tau[w, k]
+            tk_i = -raw_tau[wi, k]
+            sr, si = br[k], bi[k]
+            for i = (k + 1):m
+                ur, ui = raw[w, i, k], raw[wi, i, k]
+                vr, vi = br[i], bi[i]
+                sr = muladd(ur, vr, muladd( ui, vi, sr))
+                si = muladd(ur, vi, muladd(-ui, vr, si))
+            end
+            wr = muladd(tk_r, sr, -tk_i * si)
+            wi_v = muladd(tk_r, si, tk_i * sr)
+            br[k] -= wr
+            bi[k] -= wi_v
+            for i = (k + 1):m
+                ur, ui = raw[w, i, k], raw[wi, i, k]
+                br[i] = muladd(-ur, wr, muladd( ui, wi_v, br[i]))
+                bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))
+            end
+        end
+        for i = 1:m
+            Qr[j, i] = br[i]
+            Qi[j, i] = -bi[i]
+        end
+    end
+    proj.valid = true
+    _qr_diag_det_raw(F, w)
+end
+
+@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::ExtQR, w::Int = 1)
+    F.nonsingular[] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+    m, n = F.m, F.n
+    mat, τ, rsh = F.mat, F.τ, F.row_shift
+    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
+    rs, rse = proj.rs, proj.rs_exp
+    esum = 0
+    @inbounds for i = 1:m
+        ei = rsh[i]
+        rse[i] = ei
+        rs[i] = ldexp(1.0, ei)
+        esum += ei
+    end
+    proj.rs_exp_sum = esum
+    @inbounds for j = 1:n
+        fill!(br, 0.0); fill!(bi, 0.0)
+        br[j] = 1.0
+        for k = j:-1:1
+            tk = ComplexF64(τ[k])
+            tk_r, tk_i = real(tk), -imag(tk)
+            sr, si = br[k], bi[k]
+            for i = (k + 1):m
+                uk = ComplexF64(_ext_get(mat, i, k))
+                ur, ui = real(uk), imag(uk)
+                vr, vi = br[i], bi[i]
+                sr = muladd(ur, vr, muladd( ui, vi, sr))
+                si = muladd(ur, vi, muladd(-ui, vr, si))
+            end
+            wr = muladd(tk_r, sr, -tk_i * si)
+            wi_v = muladd(tk_r, si, tk_i * sr)
+            br[k] -= wr
+            bi[k] -= wi_v
+            for i = (k + 1):m
+                uk = ComplexF64(_ext_get(mat, i, k))
+                ur, ui = real(uk), imag(uk)
+                br[i] = muladd(-ur, wr, muladd( ui, wi_v, br[i]))
+                bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))
+            end
+        end
+        for i = 1:m
+            Qr[j, i] = br[i]
+            Qi[j, i] = -bi[i]
+        end
+    end
+    proj.valid = true
+    _qr_diag_det_raw(F, 1)
+end
+
+@inline function _qr_proj_det_finish!(proj::_QRDetProj)
+    n = proj.n
+    Mr, Mi, M = proj.Mr, proj.Mi, proj.M
+    @inbounds for c = 1:n, j = 1:n
+        M[j, c] = ComplexF64(Mr[j, c], Mi[j, c])
+    end
+    factorize!(proj.lu, M)
+    _det_raw(proj.lu, 1)
+end
+
+@noinline function _qr_det_eval_mat!(proj::_QRDetProj, U::AbstractMatrix)
+    proj.valid || return (false, 0.0, 0.0, 0.0, 0)
+    m, n = proj.m, proj.n
+    Qr, Qi, rs = proj.Qr, proj.Qi, proj.rs
+    Mr, Mi = proj.Mr, proj.Mi
+    fill!(Mr, 0.0); fill!(Mi, 0.0)
+    @inbounds for c = 1:n
+        for i = 1:m
+            z = ComplexF64(U[i, c])
+            ur, ui = real(z), imag(z)
+            (ur == 0.0 && ui == 0.0) && continue
+            sc = rs[i]
+            ur *= sc; ui *= sc
+            @simd ivdep for j = 1:n
+                qr = Qr[j, i]; qi = Qi[j, i]
+                Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
+                Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
+            end
+        end
+    end
+    _qr_proj_det_finish!(proj)
+end
+
+@inline function _qr_proj_mul_tape!(proj::_QRDetProj, raw_t,
+        rp::Vector{Int32}, ci::Vector{Int32}, si::Vector{Int32}, w::Int, width::Int)
+    m, n = proj.m, proj.n
+    Qr, Qi, rs = proj.Qr, proj.Qi, proj.rs
+    Mr, Mi = proj.Mr, proj.Mi
+    fill!(Mr, 0.0); fill!(Mi, 0.0)
+    wi = width + w
+    @inbounds for i = 1:m
+        sc = rs[i]
+        for idx = Int(rp[i]):(Int(rp[i + 1]) - 1)
+            k = Int(si[idx])
+            ur = raw_t[w, k] * sc
+            ui = raw_t[wi, k] * sc
+            c = Int(ci[idx])
+            @simd ivdep for j = 1:n
+                qr = Qr[j, i]; qi = Qi[j, i]
+                Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
+                Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
+            end
+        end
+    end
     nothing
 end
 
-function _det_init!(st, F, w::Int)
-    ok, pr, pi, a2, e = _det_raw(F, w)
-    _det_store_init!(st, ok, pr, pi, a2, e)
+@inline function _qr_det_eval_tape!(proj::_QRDetProj, raw_t,
+        rp::Vector{Int32}, ci::Vector{Int32}, si::Vector{Int32}, w::Int, width::Int)
+    proj.valid || return (false, 0.0, 0.0, 0.0, 0)
+    _qr_proj_mul_tape!(proj, raw_t, rp, ci, si, w, width)
+    _qr_proj_det_finish!(proj)
 end
 
-# Re-anchor determinant history when switching LU representation (e.g. Float64
-# structural Schur/BlockSchur/TriSchur/ConstRow LU <-> extended SplitDDLU/ExtendedLU)
-# at the SAME accepted point x. Rescales det_curr, det_past, and det_ppast by the
-# exact constant structural ratio C = det_new(x) / det_old(x) so all ratios, slopes,
-# and phase differences remain strictly invariant across precision rung transitions.
-@noinline function _det_reanchor!(st, F, w::Int = 1)
-    p = st.history
-    (p === nothing || !p.det_has_curr) && return nothing
-    ok, nr, ni, na2, en = _det_raw(F, w)
-    if !ok
-        p.det_has_curr = false
-        p.det_has_past = false
-        p.det_has_slope = false
-        p.det_trial_ok = false
-        p.det_iter_k = 0
-        return nothing
+@inline function _qr_proj_mul_U8!(proj::_QRDetProj, raw_U, w::Int, width::Int)
+    m, n = proj.m, proj.n
+    Qr, Qi, rs = proj.Qr, proj.Qi, proj.rs
+    Mr, Mi = proj.Mr, proj.Mi
+    fill!(Mr, 0.0); fill!(Mi, 0.0)
+    wi = width + w
+    @inbounds for c = 1:n
+        for i = 1:m
+            ur = raw_U[w, i, c]; ui = raw_U[wi, i, c]
+            (ur == 0.0 && ui == 0.0) && continue
+            sc = rs[i]
+            ur *= sc; ui *= sc
+            @simd ivdep for j = 1:n
+                qr = Qr[j, i]; qi = Qi[j, i]
+                Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
+                Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
+            end
+        end
     end
+    nothing
+end
+
+@inline function _qr_det_eval_U8!(proj::_QRDetProj, raw_U, w::Int, width::Int)
+    proj.valid || return (false, 0.0, 0.0, 0.0, 0)
+    _qr_proj_mul_U8!(proj, raw_U, w, width)
+    _qr_proj_det_finish!(proj)
+end
+
+@inline function _det_rescale_history!(p::_RegularHistory,
+        nr::Float64, ni::Float64, na2::Float64, en::Int)
     ok_c, cr, ci, ca2, ec = _det_div_raw(true, nr, ni, na2, en,
         true, p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e, false)
     if ok_c
@@ -824,6 +1134,152 @@ end
     nothing
 end
 
+@noinline function _qr_maybe_reanchor!(st, F::Union{SplitQR,BatchQR,ExtQR}, w::Int = 1)
+    p = st.history
+    (p === nothing || !p.det_has_curr) && return nothing
+    proj = p.qr_proj
+    if proj === nothing || !proj.valid
+        proj = _qr_proj!(st, F.m, F.n)
+        ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
+        ok && _det_rescale_history!(p, nr, ni, na2, en)
+        return nothing
+    end
+    ok_v, _, _, va2, ev = _qr_diag_det_raw(F, w)
+    ok_v || return nothing
+    curr_esum, max_diff = _qr_row_exp_diff(proj, F, w)
+    need_reanchor = max_diff > 16
+    if !need_reanchor
+        shift_d = (2.0 * F.n / F.m) * (proj.rs_exp_sum - curr_esum)
+        s_int = round(Int, shift_d)
+        s_frac = shift_d - s_int
+        de2 = 2 * (p.det_curr_e - ev) - s_int
+        r2_rel = if -400 <= de2 <= 400
+            ldexp(p.det_curr_a2 / va2, de2) * exp2(-s_frac)
+        else
+            de2 > 0 ? Inf : 0.0
+        end
+        # When D_r(t) == D_r(t_a) (max_diff == 0), r2_rel equals cos^2 Θ exactly:
+        # re-anchor past ~48° (cos^2 < 0.45). When a row crossed a power-of-2 boundary
+        # (max_diff > 0), allow [0.22, 4.5] so harmless 2^{±1} equilibration flips do not
+        # trigger unnecessary Householder Q_a^* reconstructions.
+        need_reanchor = max_diff == 0 ? (r2_rel < 0.45) : !(0.22 <= r2_rel <= 4.5)
+    end
+    if need_reanchor
+        ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
+        ok && _det_rescale_history!(p, nr, ni, na2, en)
+    end
+    nothing
+end
+
+@inline function _qr_maybe_reanchor!(st, F::SolverLU, w::Int = 1)
+    F.tag == LU_QR && _qr_maybe_reanchor!(st, F.qr::SplitQR, 1)
+    nothing
+end
+@inline function _qr_maybe_reanchor!(st, F::BatchSolverLU, w::Int)
+    F.tag == BLU_QR && _qr_maybe_reanchor!(st, F.qr::BatchQR{8}, w)
+    nothing
+end
+@inline function _qr_maybe_reanchor!(st, F::SolverDDLA, w::Int = 1)
+    F.is_qr && _qr_maybe_reanchor!(st, F.qr::SplitDDQR, 1)
+    nothing
+end
+@inline function _qr_maybe_reanchor!(st, F::SolverExtLA, w::Int = 1)
+    F.is_qr && _qr_maybe_reanchor!(st, F.qr, 1)
+    nothing
+end
+@inline _qr_maybe_reanchor!(st, F, w::Int = 1) = nothing
+
+# Initialize accepted determinant history at t = 0.
+@inline function _det_store_init!(st, ok::Bool, pr::Float64, pi::Float64, a2::Float64, e::Int)
+    p = _regular_history!(st)
+    p.det_has_curr = ok
+    p.det_has_past = false
+    p.det_has_slope = false
+    p.det_curr_r = pr
+    p.det_curr_i = pi
+    p.det_curr_a2 = a2
+    p.det_curr_e = e
+    p.det_trial_ok = false
+    p.det_iter_k = 0
+    p.det_cap_active = false
+    p.probe_keep_armed = false
+    p.had_has_curr = false
+    p.had_has_past = false
+    p.had_has_ppast = false
+    p.had_has_trial = false
+    nothing
+end
+
+function _det_init!(st, F, w::Int)
+    if F isa SolverLU && F.tag == LU_QR
+        Fqr = F.qr::SplitQR
+        proj = _qr_proj!(st, Fqr.m, Fqr.n)
+        ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, Fqr, 1)
+        return _det_store_init!(st, ok, pr, pi, a2, e)
+    elseif F isa SplitQR
+        proj = _qr_proj!(st, F.m, F.n)
+        ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, F, 1)
+        return _det_store_init!(st, ok, pr, pi, a2, e)
+    elseif F isa SolverDDLA && F.is_qr
+        Fqr = F.qr::SplitDDQR
+        proj = _qr_proj!(st, Fqr.m, Fqr.n)
+        ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, Fqr, 1)
+        return _det_store_init!(st, ok, pr, pi, a2, e)
+    elseif F isa SolverExtLA && F.is_qr
+        Fqr = F.qr
+        proj = _qr_proj!(st, Fqr.m, Fqr.n)
+        ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, Fqr, 1)
+        return _det_store_init!(st, ok, pr, pi, a2, e)
+    elseif F isa ExtQR
+        proj = _qr_proj!(st, F.m, F.n)
+        ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, F, 1)
+        return _det_store_init!(st, ok, pr, pi, a2, e)
+    end
+    ok, pr, pi, a2, e = _det_raw(F, w)
+    _det_store_init!(st, ok, pr, pi, a2, e)
+end
+
+@noinline function _det_init_ext!(st, T, rung::Int)
+    B = rung == DOUBLE_DOUBLE ? dd_buffer(T) : qd_buffer(T)
+    _det_init!(st, B.LU, 1)
+end
+
+@inline function _det_init_scalar!(st, T)
+    if T.rung[] <= F64_DD_RESIDUAL
+        _det_init!(st, T.LU, 1)
+    else
+        _det_init_ext!(st, T, T.rung[])
+    end
+end
+
+# Re-anchor determinant history when switching LU representation (e.g. Float64
+# structural Schur/BlockSchur/TriSchur/ConstRow LU <-> extended SplitDDLU/ExtendedLU)
+# at the SAME accepted point x. Rescales det_curr, det_past, and det_ppast by the
+# exact constant structural ratio C = det_new(x) / det_old(x) so all ratios, slopes,
+# and phase differences remain strictly invariant across precision rung transitions.
+# For QR factors, the shared Plücker anchor P carries identically across precision
+# rungs and only re-anchors if degraded or uninitialized.
+@noinline function _det_reanchor!(st, F, w::Int = 1)
+    p = st.history
+    (p === nothing || !p.det_has_curr) && return nothing
+    if (F isa SolverLU && F.tag == LU_QR) ||
+            ((F isa SolverDDLA || F isa SolverExtLA) && F.is_qr) ||
+            F isa Union{SplitQR,BatchQR,ExtQR}
+        _qr_maybe_reanchor!(st, F, w)
+        return nothing
+    end
+    ok, nr, ni, na2, en = _det_raw(F, w)
+    if !ok
+        p.det_has_curr = false
+        p.det_has_past = false
+        p.det_has_slope = false
+        p.det_trial_ok = false
+        p.det_iter_k = 0
+        return nothing
+    end
+    _det_rescale_history!(p, nr, ni, na2, en)
+end
+
 # If a batch workspace and scalar tracker ever select different structural LU families
 # (e.g. BLU_SPLIT -> LU_BLOCK_SCHUR when g > BATCH_MAX_BLOCK_SCHUR_G), flip the static
 # permutation sign of det history with zero extra factorizations.
@@ -833,6 +1289,7 @@ end
     bt, stg = lu8.tag, lu.tag
     (bt == BLU_SLOT ||
      (bt == BLU_SPLIT && stg == LU_SPLIT) ||
+     (bt == BLU_QR && stg == LU_QR) ||
      (bt == BLU_SCHUR && stg == LU_SCHUR) ||
      (bt == BLU_BLOCK_SCHUR && stg == LU_BLOCK_SCHUR) ||
      (bt == BLU_CONST_ROW && stg == LU_CONST_ROW) ||
@@ -931,6 +1388,42 @@ end
     ok, pr, pi, a2, e = _det_raw(F, w)
     _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
 end
+
+@inline function _det_newton_step!(st, F::SolverLU, U::AbstractMatrix, w::Int, k::Int,
+        rules::RegularPathOptions)
+    if F.tag == LU_QR
+        p = st.history
+        proj = p === nothing ? nothing : p.qr_proj
+        ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
+            _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
+        return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+    end
+    _det_newton_step!(st, F, w, k, rules)
+end
+
+@inline function _det_newton_step!(st, F::Union{SolverDDLA,SolverExtLA}, U::AbstractMatrix,
+        w::Int, k::Int, rules::RegularPathOptions)
+    if F.is_qr
+        p = st.history
+        proj = p === nothing ? nothing : p.qr_proj
+        ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
+            _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
+        return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+    end
+    _det_newton_step!(st, F, w, k, rules)
+end
+
+@inline function _det_newton_step!(st, F::Union{SplitQR,ExtQR}, U::AbstractMatrix,
+        w::Int, k::Int, rules::RegularPathOptions)
+    p = st.history
+    proj = p === nothing ? nothing : p.qr_proj
+    ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
+        _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
+    _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+end
+
+@inline _det_newton_step!(st, F, ::AbstractMatrix, w::Int, k::Int, rules::RegularPathOptions) =
+    _det_newton_step!(st, F, w, k, rules)
 
 # Specialized concrete-LU batch helpers: dispatch `lu8.tag` ONCE per 8-lane batch
 # outside `@nospecializeinfer _fire_newton!` / `_fire_init!`.
@@ -1094,7 +1587,7 @@ end
     (hard_mask, early_mask)
 end
 
-@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU,
+@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU,
         m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
     t = lu8.tag
     ok_vec = lu8.nonsingular
@@ -1110,6 +1603,9 @@ end
         return _batch_det_newton_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{8}, ok_vec, m, rules)
     elseif t == BLU_BANDED
         return _batch_det_newton_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{8}, ok_vec, m, rules)
+    elseif t == BLU_QR
+        return A === nothing ? (UInt8(0), UInt8(0xff)) :
+            _batch_det_newton_qr!(slots, batch_ids, A, ok_vec, m, rules)
     elseif t == BLU_SLOT
         hard_mask = UInt8(0)
         early_mask = UInt8(0)
@@ -1124,6 +1620,16 @@ end
         return (hard_mask, early_mask)
     end
     (UInt8(0), UInt8(0xff))
+end
+
+@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU,
+        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+    _batch_det_newton!(slots, batch_ids, nothing, lu8, m, rules)
+end
+
+@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, ::Any, lu8::BatchSplitLU{W},
+        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
+    _batch_det_newton_typed!(slots, batch_ids, lu8, lu8.nonsingular, m, rules)
 end
 
 @noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, lu8::BatchSplitLU{W},
@@ -1155,6 +1661,8 @@ end
         _batch_det_init_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{8}, ok_vec, m)
     elseif t == BLU_BANDED
         _batch_det_init_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{8}, ok_vec, m)
+    elseif t == BLU_QR
+        _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{8}, ok_vec, m)
     elseif t == BLU_SLOT
         @inbounds for w = 1:m
             ok_vec[w] || continue
@@ -1180,32 +1688,34 @@ end
     v
 end
 
-@inline function _had_fill_from_matrix!(dst::Vector{Float64}, U::Matrix{ComplexF64}, n::Int)
+@inline function _had_fill_from_matrix!(dst::Vector{Float64}, U::Matrix{ComplexF64},
+        m_eq::Int, n_var::Int = m_eq)
     fill!(dst, 0.0)
-    @inbounds for j = 1:n
-        for i = 1:n
+    @inbounds for j = 1:n_var
+        for i = 1:m_eq
             z = U[i, j]
             zr, zi = real(z), imag(z)
             dst[i] = muladd(zr, zr, muladd(zi, zi, dst[i]))
         end
     end
-    @inbounds for i = 1:n
+    @inbounds for i = 1:m_eq
         s = dst[i]
         (0x1p-900 < s < 0x1p900) || return false
     end
     true
 end
 
-@noinline function _had_fill_from_ext!(dst::Vector{Float64}, U::Matrix, n::Int)
+@noinline function _had_fill_from_ext!(dst::Vector{Float64}, U::Matrix,
+        m_eq::Int, n_var::Int = m_eq)
     fill!(dst, 0.0)
-    @inbounds for j = 1:n
-        for i = 1:n
+    @inbounds for j = 1:n_var
+        for i = 1:m_eq
             z = ComplexF64(U[i, j])
             zr, zi = real(z), imag(z)
             dst[i] = muladd(zr, zr, muladd(zi, zi, dst[i]))
         end
     end
-    @inbounds for i = 1:n
+    @inbounds for i = 1:m_eq
         s = dst[i]
         (0x1p-900 < s < 0x1p900) || return false
     end
@@ -1213,16 +1723,16 @@ end
 end
 
 @inline function _had_record_scalar!(st, T, is_init::Bool = false)
-    n = length(T.w)
-    n >= 5 || return nothing
+    m_eq, n_var = size(T.U)
+    n_var >= 5 || return nothing
     p = _regular_history!(st)
-    dst = _had_ensure_vec!(is_init ? p.had_curr : p.had_trial, n)
+    dst = _had_ensure_vec!(is_init ? p.had_curr : p.had_trial, m_eq)
     rung = T.rung[]
     ok = if rung <= F64_DD_RESIDUAL
-        _had_fill_from_matrix!(dst, T.U, n)
+        _had_fill_from_matrix!(dst, T.U, m_eq, n_var)
     else
         B = rung == DOUBLE_DOUBLE ? dd_buffer(T) : qd_buffer(T)
-        _had_fill_from_ext!(dst, B.U, n)
+        _had_fill_from_ext!(dst, B.U, m_eq, n_var)
     end
     if is_init
         p.had_has_curr = ok
@@ -1236,19 +1746,21 @@ end
 end
 
 # Cold Hadamard + vanishing-row outlier decomposition (called ONLY when raw det_slope
-# or r2_lo triggers; zero allocations, 1–3 log calls instead of n).
+# or r2_lo triggers; zero allocations, 1–3 log calls instead of m_rows).
 # Uses max(0.0, dL_raw - sum_δ) + outlier so an improving Hadamard angle (dL_had < 0)
 # can never mask a genuine vanishing-row collapse (e.g. steiner_conics_real_g1 #2894).
+# For rectangular m_rows > n_var, sum_δ is weighted by n_var / m_rows so uniform
+# drift J -> α J cancels exactly (Δ ln|Δ_P| = n_var ln α = (n_var/m_rows) Σ δ_i).
 @noinline function _had_effective_dL(dL_raw::Float64, r2_prev::Vector{Float64},
-        r2_next::Vector{Float64}, buf::Vector{Float64})
-    n = length(r2_prev)
-    (n >= 5 && length(r2_next) == n) || return dL_raw
-    length(buf) == n || resize!(buf, n)
+        r2_next::Vector{Float64}, buf::Vector{Float64}, n_var::Int = length(r2_prev))
+    m_rows = length(r2_prev)
+    (m_rows >= 5 && n_var >= 1 && length(r2_next) == m_rows) || return dL_raw
+    length(buf) == m_rows || resize!(buf, m_rows)
     prod_q = 1.0
     e_q = 0
     q_min = Inf
     q_max = 0.0
-    @inbounds for i = 1:n
+    @inbounds for i = 1:m_rows
         a, b = r2_prev[i], r2_next[i]
         (0x1p-900 < a < 0x1p900 && 0x1p-900 < b < 0x1p900) || return dL_raw
         q = a / b
@@ -1265,18 +1777,18 @@ end
             e_q += ep
         end
     end
-    sum_δ = 0.5 * (log(prod_q) + e_q * _DET_LN2)
+    sum_δ = (0.5 * n_var / m_rows) * (log(prod_q) + e_q * _DET_LN2)
     dL_had = max(0.0, dL_raw - sum_δ)
-    # Dimension-normalized per-row mean collapse: preserves simultaneous all-row
+    # Dimension-normalized per-variable mean collapse: preserves simultaneous all-row
     # collapses (e.g. fano #1577, x_i^2 - t = 0) at exact multiplicity m >= 1/2
-    # while dividing smooth O(n) drift by n.
-    dL_avg = max(0.0, dL_raw / n)
+    # while dividing smooth O(n_var) drift by n_var.
+    dL_avg = max(0.0, dL_raw / n_var)
     # Fast skip when all row ratios lie in a tight band (guaranteed zero outlier)
     if q_max <= 1.35 * q_min
         return max(dL_had, dL_avg)
     end
     # Zero-alloc insertion sort on raw ratios q_i (ln is strictly monotonic)
-    @inbounds for i = 2:n
+    @inbounds for i = 2:m_rows
         v = buf[i]
         j = i - 1
         while j >= 1 && buf[j] > v
@@ -1285,14 +1797,14 @@ end
         end
         buf[j + 1] = v
     end
-    # Compare top 1-2 rows against the upper-quartile bulk (n >= 8) or median (n = 5..7)
-    # so smooth O(sqrt(log n)) variation across high-n sparse rows does not false-trigger,
+    # Compare top 1-2 rows against the upper-quartile bulk (m_rows >= 8) or median (5..7)
+    # so smooth O(sqrt(log m)) variation across high-n sparse rows does not false-trigger,
     # while 1-2 vanishing rows (A3, A4, steiner #2894) remain exact.
-    q_ref = n >= 8 ? buf[(3 * n) >>> 2] : buf[(n + 1) >>> 1]
-    q1 = buf[n]
+    q_ref = m_rows >= 8 ? buf[(3 * m_rows) >>> 2] : buf[(m_rows + 1) >>> 1]
+    q1 = buf[m_rows]
     out1 = q1 > 1.35 * q_ref ? 0.5 * log(q1 / q_ref) : 0.0
     if out1 > 0.0
-        q2 = buf[n - 1]
+        q2 = buf[m_rows - 1]
         out2 = q2 > 1.35 * q_ref ? 0.5 * log(q2 / q_ref) : 0.0
         outlier = out1 + (out2 > 0.5 * out1 ? out2 : 0.0)
         return max(dL_had + outlier, dL_avg)
@@ -1336,11 +1848,12 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
             # Gate Hadamard decomposition behind the raw trigger (~4% of steps instead of ~25%)
             # so healthy high-n steps pay zero row-norm log/sort cost.
             if 2.0 * dL1_raw > log_ratio_A && 2.2 * dL0_raw > log_ratio_0 && dL0_raw * log_ratio_A < dL1_raw * log_ratio_0
+                n_var = length(st.x)
                 dL1 = (p.had_has_curr && p.had_has_past) ?
-                    min(dL1_raw, _had_effective_dL(dL1_raw, p.had_past, p.had_curr, p.had_buf)) : dL1_raw
+                    min(dL1_raw, _had_effective_dL(dL1_raw, p.had_past, p.had_curr, p.had_buf, n_var)) : dL1_raw
                 (dL1 > 0.25 && 2.0 * dL1 > log_ratio_A) || return step
                 dL0 = (p.had_has_past && p.had_has_ppast) ?
-                    min(dL0_raw, _had_effective_dL(dL0_raw, p.had_ppast, p.had_past, p.had_buf)) : dL0_raw
+                    min(dL0_raw, _had_effective_dL(dL0_raw, p.had_ppast, p.had_past, p.had_buf, n_var)) : dL0_raw
                 (dL0 > 0.0 && dL1 * g0 > 1.25 * dL0 * g1 && 2.2 * dL0 > log_ratio_0 &&
                     dL0 * log_ratio_A < dL1 * log_ratio_0) || return step
                 hi = A
@@ -1366,7 +1879,7 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
         # drop on step 1 (prevents doubling Δt across a close near-start pinch before slope 2).
         dL1_raw = 0.5 * log(p.det_past_a2 / p.det_curr_a2) + (p.det_past_e - p.det_curr_e) * _DET_LN2
         dL1 = (p.had_has_curr && p.had_has_past) ?
-            min(dL1_raw, _had_effective_dL(dL1_raw, p.had_past, p.had_curr, p.had_buf)) : dL1_raw
+            min(dL1_raw, _had_effective_dL(dL1_raw, p.had_past, p.had_curr, p.had_buf, length(st.x))) : dL1_raw
         if dL1 > 2.5
             cap = 0.5 * g1
             if cap < step
@@ -1426,7 +1939,7 @@ function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::Regula
     drop_danger = if r2 < r2_lo
         if n >= 5 && p.had_has_curr && p.had_has_trial
             dL_raw = -0.5 * log(max(r2, 1e-300))
-            dL_raw > 0.45 * n || min(dL_raw, _had_effective_dL(dL_raw, p.had_curr, p.had_trial, p.had_buf)) > 1.2
+            dL_raw > 0.45 * n || min(dL_raw, _had_effective_dL(dL_raw, p.had_curr, p.had_trial, p.had_buf, n)) > 1.2
         else
             true
         end
@@ -1790,7 +2303,7 @@ end
 end
 
 @noinline function _extended_probe!(T, st, is_init::Bool, F, B, d, arm_only::Bool = false)
-    z = similar(B.u)
+    z = similar(B.x)
     arm_only && _fixed_probe(st) === nothing && _freeze_probe!(st, T.w)
     scale = _probe_scale(st, T.w)
     @inbounds for i in eachindex(T.w)

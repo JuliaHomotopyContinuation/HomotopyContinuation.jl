@@ -317,6 +317,42 @@ mutable struct _FixedProbe
 end
 Base.copy(p::_FixedProbe) = _FixedProbe(copy(p.scale), copy(p.trial))
 
+# Anchored Plücker projection P = Q_a^* D_r(t_a) for rectangular QR tracking (m > n).
+# Stores Q_a^* (n × m, unit-norm rows) separately from anchor row scales D_r(t_a)
+# (exact powers of 2) so 2^{±950} row-scaled systems never underflow/overflow when
+# forming M = Q_a^* (D_r(t_a) J) and evaluating Δ_P(x, t) = det(P J(x, t)).
+mutable struct _QRDetProj
+    m::Int
+    n::Int
+    Qr::Matrix{Float64}
+    Qi::Matrix{Float64}
+    rs::Vector{Float64}
+    rs_exp::Vector{Int}
+    rs_exp_sum::Int
+    br::Vector{Float64}
+    bi::Vector{Float64}
+    Mr::Matrix{Float64}
+    Mi::Matrix{Float64}
+    M::Matrix{ComplexF64}
+    lu::SplitLU
+    valid::Bool
+end
+
+function _QRDetProj(m::Int, n::Int)
+    _QRDetProj(m, n,
+        Matrix{Float64}(undef, n, m), Matrix{Float64}(undef, n, m),
+        ones(Float64, m), zeros(Int, m), 0,
+        Vector{Float64}(undef, m), Vector{Float64}(undef, m),
+        Matrix{Float64}(undef, n, n), Matrix{Float64}(undef, n, n),
+        Matrix{ComplexF64}(undef, n, n), SplitLU(n), false)
+end
+
+function Base.copy(q::_QRDetProj)
+    _QRDetProj(q.m, q.n, copy(q.Qr), copy(q.Qi), copy(q.rs), copy(q.rs_exp), q.rs_exp_sum,
+        similar(q.br), similar(q.bi), similar(q.Mr), similar(q.Mi), similar(q.M),
+        SplitLU(q.n), q.valid)
+end
+
 mutable struct _RegularHistory
     last_h::Float64
     signature::Vector{ComplexF64}
@@ -362,6 +398,7 @@ mutable struct _RegularHistory
     had_has_past::Bool
     had_has_ppast::Bool
     had_has_trial::Bool
+    qr_proj::Union{Nothing,_QRDetProj}
 end
 
 function _RegularHistory()
@@ -370,7 +407,7 @@ function _RegularHistory()
         1.0, 0.0, 1.0, 0, false, 1.0, 0.0, 1.0, 0, 0,
         false, false, 0, false, false,
         Float64[], Float64[], Float64[], Float64[], Float64[],
-        false, false, false, false)
+        false, false, false, false, nothing)
 end
 
 Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), copy(p.update),
@@ -383,7 +420,8 @@ Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), cop
     p.det_iter_r, p.det_iter_i, p.det_iter_a2, p.det_iter_e, p.det_iter_k,
     p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
     copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
-    p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial)
+    p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
+    isnothing(p.qr_proj) ? nothing : copy(p.qr_proj))
 
 # Mutable tracking progress and checkpoint state for `drive_line` (replaces positional
 # splats so paused chords can be resumed cleanly without mutating ParameterHomotopy).
@@ -489,6 +527,7 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
         p.had_has_past = false
         p.had_has_ppast = false
         p.had_has_trial = false
+        p.qr_proj === nothing || (p.qr_proj.valid = false)
     end
     st
 end

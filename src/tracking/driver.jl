@@ -200,12 +200,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     use_det = _use_det(rules)
     if st.accepted == st.rejected == 0
         if use_det && (st.history === nothing || !st.history.det_has_curr)
-            if T.rung[] <= F64_DD_RESIDUAL
-                _det_init!(st, T.LU, 1)
-            else
-                ok, pr, pi, a2, e = _det_raw_ext(T, T.rung[])
-                _det_store_init!(st, ok, pr, pi, a2, e)
-            end
+            _det_init_scalar!(st, T)
             (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, true)
         end
         rules.triggered_probe && !_has_probe(st) && _freeze_probe!(st, T.w)
@@ -447,9 +442,19 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             update_weights!(T, x)
             rules.triggered_probe && _commit_probe!(st, rules)
             use_det && _det_commit!(st, h, rules)
-            if use_det && rung != rung_now
-                _det_reanchor!(st, rung == DOUBLE_DOUBLE ? dd_buffer(T).LU :
-                    (rung == QUAD_DOUBLE ? qd_buffer(T).LU : T.LU), 1)
+            if use_det
+                if rung != rung_now
+                    _det_reanchor!(st, rung == DOUBLE_DOUBLE ? dd_buffer(T).LU :
+                        (rung == QUAD_DOUBLE ? qd_buffer(T).LU : T.LU), 1)
+                elseif r′ > 0.0
+                    if rung <= F64_DD_RESIDUAL
+                        _qr_maybe_reanchor!(st, T.LU, 1)
+                    elseif rung == DOUBLE_DOUBLE
+                        _qr_maybe_reanchor!(st, dd_buffer(T).LU, 1)
+                    else
+                        Base.inferencebarrier(_qr_maybe_reanchor!)(st, qd_buffer(T).LU, 1)
+                    end
+                end
             end
             st.accepted += 1
             st.successes += 1
