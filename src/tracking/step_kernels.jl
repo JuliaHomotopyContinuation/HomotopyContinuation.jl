@@ -85,12 +85,12 @@ function predict!(T::Tracker, h::Float64)
     rung == DOUBLE_DOUBLE && return predict_extended!(T, dd_buffer(T), h)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(predict_extended!)(T, qd_buffer(T), h)
     _predict_vec!(T.x̂, nothing, T.tx.data, T.options.predictor_order,
-        T.options.predictor === :pade21, h)
+        _pade_predictor(T.options), h)
 end
 
 predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
     _predict_vec!(B.x̂, T.x̂, B.tx.data, T.options.predictor_order,
-        T.options.predictor === :pade21, h)
+        _pade_predictor(T.options), h)
 
 # Factor H_x at (x, t) and return the Newton update solving H_x Δx = H in T.Δx (and B.Δx
 # on extended rungs), in the precision of the current rung. `r = 1 - t` or `StartTime(t)`.
@@ -790,20 +790,27 @@ const CHORD_CORRECT_MIN_N = 8
     opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 && prev <= 1e-3
 @inline _accept_chord(opts, nrm, prev) =
     isfinite(nrm) && (nrm <= opts.newton_tol || nrm < min(0.25, opts.max_contraction) * prev)
+# A motion rejection counts toward precision escalation. It says nothing
+# about the pole estimate, so the driver leaves the radius factor alone.
+const _MOTION_REJECTED = -1
 
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
-# (converged, ‖Δx‖_w of the last update, contraction Θ of the last two, iteration count)
-function correct!(T::Tracker, r′, st::TrackState)
+# (converged, last update norm, contraction Θ, iteration count or _MOTION_REJECTED)
+function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = _REGULAR_OFF)
     rung = T.rung[]
-    rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st)
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st)::Tuple{Bool,Float64,Float64,Int}
+    rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
+    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st, rules)::Tuple{Bool,Float64,Float64,Int}
     opts = T.options
+    regular = rules.early_newton && rung == F64 && !st.start_clock
+    use_det = _use_det(rules)
+    need_remember = _check_probe(rules, st) || rules.triggered_probe
     prev = Inf
     nrm = Θ = NaN
     for k = 1:opts.max_newton
         used_chord = false
         have_dd_residual = false
-        if _try_chord(opts, size(T.U, 2), k - 1, prev)
+        if _try_chord(opts, size(T.U, 2), k - 1, prev) &&
+                !_check_probe(rules, st) && !(use_det && _det_unstable_for_chord(st))
             if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
                 have_dd_residual = true
                 nrm_c = weighted_norm(T.Δx, T.w)
@@ -813,13 +820,23 @@ function correct!(T::Tracker, r′, st::TrackState)
                 end
             end
         end
+        det_hard = false
+        det_early_ok = true
         if !used_chord
             newton_update!(T, T.x̂, r′, st; reuse_at = k > 1, have_dd_residual) || return (false, nrm, Θ, k)
             nrm = weighted_norm(T.Δx, T.w)
             isfinite(nrm) || return (false, nrm, Θ, k)
+            if use_det
+                det_hard, det_early_ok = _det_newton_step!(st, T.LU, 1, k, rules)
+            end
+            need_remember && _remember_probe!(T, st)
         end
         T.x̂ .-= T.Δx
+        if rules.check_motion && _regular_excess(T.x̂, T.Δx, T.w, T.tx.data, opts.newton_tol)
+            return (false, nrm, Θ, _MOTION_REJECTED)
+        end
         if nrm ≤ opts.newton_tol
+            det_hard && return (false, nrm, Θ, k)
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
         end
         if k > 1
@@ -828,7 +845,15 @@ function correct!(T::Tracker, r′, st::TrackState)
             !(Θ < opts.max_contraction) && return (false, nrm, Θ, k)
             # remaining error after this update, bounded by the observed contraction
             if Θ / (1 - Θ) * nrm ≤ opts.newton_tol
+                det_hard && return (false, nrm, Θ, k)
                 return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
+            end
+            if regular && r′ isa Float64 && r′ > 0 && _regular_converged(nrm, prev, Θ, opts.newton_tol)
+                if det_hard
+                    return (false, nrm, Θ, k)
+                elseif det_early_ok
+                    return (true, nrm, Θ, k)
+                end
             end
             if T.boundary_forcing && k == 2 && rung == F64 && r′ isa Float64 && r′ > 0 &&
                     Θ ≤ 1/32 && Θ / (1 - Θ) * nrm ≤ min(prev / 1000, sqrt(opts.newton_tol))
@@ -845,17 +870,25 @@ end
 # (e.g. radius << newton_tol) with zero extra LU on well-converged steps.
 const EXT_SIMP_CONTRACTION = 0.05
 
-function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) where {E}
+function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
+        rules::RegularPathOptions = _REGULAR_OFF) where {E}
     opts = T.options
     H = T.homotopy
     eval_floor = E === ComplexDF64 ? 1e-18 : 1e-44
     cond_eps = E === ComplexDF64 ? 1e-26 : 1e-54
     in_eg = opts.mode !== :main
     max_it = in_eg ? max(opts.max_newton, 4) : max(opts.max_newton, 5)
+    use_det = _use_det(rules)
+    need_remember = (st.accepted == 0 || _fixed_probe(st) !== nothing || rules.triggered_probe) && (_has_probe(st) || rules.triggered_probe)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:max_it
         extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
+        det_hard = false
+        if use_det
+            det_hard, _ = _det_newton_step!(st, B.LU, 1, k, rules)
+        end
+        need_remember && _remember_probe!(T, st)
         B.x̂ .-= B.Δx
         nrm = weighted_norm(T.Δx, T.w)
         isfinite(nrm) || return (false, nrm, Θ, k)
@@ -898,6 +931,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
                 continue
             end
             if k == 1 || nrm ≤ noise_E || Θ ≤ EXT_SIMP_CONTRACTION || k == max_it
+                det_hard && return (false, nrm, Θ, k)
                 if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                     return (false, nrm, Θ, k)
                 end
@@ -906,6 +940,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
             end
         elseif k > 1 && Θ / (1 - Θ) * nrm ≤ tol_ext &&
                 (Θ ≤ EXT_SIMP_CONTRACTION || k == max_it)
+            det_hard && return (false, nrm, Θ, k)
             if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                 return (false, nrm, Θ, k)
             end
@@ -913,6 +948,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
             return (true, nrm, Θ, k)
         elseif k == max_it && (nrm ≤ opts.newton_tol ||
                 (k > 1 && Θ / (1 - Θ) * nrm ≤ opts.newton_tol))
+            det_hard && return (false, nrm, Θ, k)
             if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, opts.newton_tol)
                 return (false, nrm, Θ, k)
             end

@@ -133,8 +133,12 @@ end
 @noinline function _dd_escalate!(T::Tracker, x::Vector{ComplexF64}, here, st::TrackState)::Bool
     D = dd_buffer(T)
     D.x .= x
-    extended_newton_update!(T, D, D.x, here, st) &&
-        taylor_coefficients!(T, D.x, here, st; reuse_at = true)
+    if extended_newton_update!(T, D, D.x, here, st) &&
+            taylor_coefficients!(T, D.x, here, st; reuse_at = true)
+        _det_reanchor!(st, D.LU, 1)
+        return true
+    end
+    false
 end
 
 @noinline function _drive_line_start_clock!(T::Tracker, st::TrackState, opts::TrackerOptions,
@@ -191,6 +195,22 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     max_level = max(MAX_LEVEL[opts.max_precision], precision_level(T))
     x = st.x
     in_endgame_seg = opts.mode !== :main
+    active = _regular_active(T.homotopy, opts, T.boundary_forcing, segment_endpoints(T.seg)...)
+    rules = active ? _selected_regular(opts) : _REGULAR_OFF
+    use_det = _use_det(rules)
+    if st.accepted == st.rejected == 0
+        if use_det && (st.history === nothing || !st.history.det_has_curr)
+            if T.rung[] <= F64_DD_RESIDUAL
+                _det_init!(st, T.LU, 1)
+            else
+                ok, pr, pi, a2, e = _det_raw_ext(T, T.rung[])
+                _det_store_init!(st, ok, pr, pi, a2, e)
+            end
+            (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, true)
+        end
+        rules.triggered_probe && !_has_probe(st) && _freeze_probe!(st, T.w)
+        _use_probe(rules) && !_has_probe(st) && _scalar_probe!(T, st, true)
+    end
     while st.r > 0.0
         rung_now = T.rung[]
         if st.accepted + st.rejected ≥ limit ||
@@ -221,6 +241,28 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             break
         end
         Δs = opts.trust_region ? min(st.Δt, st.β_eff * T.τ[]) : st.Δt
+        regular_f64 = rung_now == F64 && !st.start_clock
+        q = zero(ComplexF64)
+        has_q = false
+        τ_fwd = T.τ[]
+        if _use_fit(rules)
+            if regular_f64
+                Δs, q, has_q, τ_fwd = _regular_step_fast(T.tx.data, T.w, st, T.τ[], rules)
+            elseif rules.forward_small_radius || rules.triggered_probe
+                _, _, _, τ_fwd = _regular_step_fast(T.tx.data, T.w, st, T.τ[], rules)
+                rules.forward_small_radius && τ_fwd < T.τ[] && (Δs = min(Δs, st.β_eff * τ_fwd))
+            end
+        end
+        τ_res = rules.forward_small_radius ? τ_fwd : T.τ[]
+        if rules.adaptive_residual && rung_now == F64 && _guarded_residual(τ_res, opts, T.tx.data, T.w)
+            T.rung[] = rung_now = F64_DD_RESIDUAL
+            st.last_change = st.accepted
+            st.clean_steps = 0
+        end
+        if rules.forward_small_radius
+            Δs = _guarded_limit_fwd(Δs, τ_fwd, opts.newton_tol)
+        end
+        rules.det_slope && (Δs = _det_step_cap(st, Δs, rules))
         if (!SC || !st.start_clock) && Δs < 4 * eps() * st.r && st.r > 0.5 &&
                 homotopy_is_linear_t(T.homotopy) && segment_endpoints(T.seg)[1] == 1
             st.t = 1 - st.r
@@ -251,8 +293,38 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         r′ = use_sc ? 1 - t′ : max(0.0, st.r - Δs)
         at = SC ? (st.start_clock ? StartTime(t′) : r′) : r′
         h = use_sc ? t′ - st.t : st.r - r′
-        predict!(T, h)
-        converged, nrm, Θ, iters = correct!(T, at, st)
+        if regular_f64 && rules.shared_predictor
+            _regular_predict!(T.x̂, T.tx.data, h, q, has_q)
+        else
+            predict!(T, h)
+        end
+        converged, nrm, Θ, iters = correct!(T, at, st, rules)
+        if converged && (use_det || _use_probe(rules))
+            factor = 1.0
+            danger = false
+            if use_det
+                (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, false)
+                factor, danger = _det_trial_check(st, h, length(T.w), τ_fwd, rules)
+            end
+            if factor == 1
+                if _check_probe(rules, st)
+                    if _scalar_probe!(T, st, false)
+                        factor = 0.5
+                    elseif rules.triggered_probe && danger && st.accepted == 0 &&
+                            st.history !== nothing && !st.history.probe_armed
+                        # Step-1 probe already computed f.trial at t_1; hand it off to
+                        # arm W for step 2 with zero extra evaluations or solves!
+                        st.history.probe_pending_arm = true
+                    end
+                elseif rules.triggered_probe && danger
+                    _scalar_probe!(T, st, false, true)
+                end
+            end
+            if factor < 1
+                _regular_retry!(st, factor, h)
+                continue
+            end
+        end
         if !converged && st.mixed_predictor
             # Rebuild at the unmodified native QD accepted point: correct! overwrote the QD LU.
             # Retry with the full predictor before shrinking the step or declaring a stall,
@@ -373,6 +445,12 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             st.t = t′
             SC && (st.start_clock &= st.t < 0.5)
             update_weights!(T, x)
+            rules.triggered_probe && _commit_probe!(st, rules)
+            use_det && _det_commit!(st, h, rules)
+            if use_det && rung != rung_now
+                _det_reanchor!(st, rung == DOUBLE_DOUBLE ? dd_buffer(T).LU :
+                    (rung == QUAD_DOUBLE ? qd_buffer(T).LU : T.LU), 1)
+            end
             st.accepted += 1
             st.successes += 1
             st.stalls = 0
@@ -398,6 +476,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             # keep the conservative successes_to_grow cadence for extreme cancellation peaks).
             if rung == F64
                 apply_f64_step_growth!(st, iters, Θ, opts)
+                regular_f64 && rules.limit_growth && (st.Δt = min(st.Δt, 2h))
             elseif st.successes ≥ opts.successes_to_grow
                 # On well-conditioned extended rungs during main tracking (κ̂ ≤ 1e10), avoid
                 # blindly doubling Δt into a tight curvature wall when Newton needed ≥3 iters
@@ -514,7 +593,8 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             status = :accuracy_limit
             break
         else
-            pole_capped = T.rung[] == F64 && opts.trust_region && st.β_eff * T.τ[] ≤ st.Δt * 1.01
+            pole_capped = iters != _MOTION_REJECTED && T.rung[] == F64 &&
+                opts.trust_region && st.β_eff * T.τ[] ≤ st.Δt * 1.01
             st.clean_steps = 0
             st.rejected += 1
             st.failures += 1
@@ -574,6 +654,7 @@ function _line_result(T::Tracker, st::TrackState, status, steps_entry, step_mark
         nothing
     end
     t_end = st.start_clock ? st.t : 1.0 - st.r
+    r_end = st.start_clock ? 1.0 - st.t : st.r
     stalled_now = if status === :max_steps
         tot_steps = st.accepted + st.rejected
         Δt_win = (tot_steps - step_mark ≥ 15) ? (t_end - t_win_cur) : (t_end - t_win_prev)
@@ -588,5 +669,5 @@ function _line_result(T::Tracker, st::TrackState, status, steps_entry, step_mark
     chk_t, chk_x = _pick_checkpoint(st, status, t_end)
     PathResult(status, x, t_end, accuracy, st.accepted,
         st.rejected, st.factorizations, st.solves, x_ext,
-        reason, st.cost_units, chk_t, chk_x)
+        reason, st.cost_units, chk_t, chk_x, r_end)
 end

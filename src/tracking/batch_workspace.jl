@@ -61,6 +61,7 @@ mutable struct BatchSlot
     inv_w::Vector{Float64}
     tx::Matrix{ComplexF64}     # (4, n)
     τ::Float64
+    τ_fwd::Float64
     lu::SolverLU
     # Active Newton-step state
     r′::Float64
@@ -86,6 +87,7 @@ function BatchSlot(m::Int, n::Int, lu)
         ones(Float64, n),
         zeros(ComplexF64, 4, n),
         NO_POLE,
+        Inf,
         SolverLU(lu),
         1.0, 0.0, 0, Inf, NaN, NaN, 0, NaN,
     )
@@ -179,6 +181,10 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     jac_row_ptr::Vector{Int32}
     jac_col_idx::Vector{Int32}
     jac_slot_idx::Vector{Int32}
+    jac_tape::Union{Nothing,Vector{ComplexVec8}}
+    jac_p_offset::Int
+    probe_x::Vector{ComplexF64}
+    probe_p::Vector{ComplexF64}
     active::Int
     pair::Union{Nothing,_ArcBatch{2}}
     quad::Union{Nothing,_ArcBatch{4}}
@@ -367,6 +373,8 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     jac_row_ptr = Int32[]
     jac_col_idx = Int32[]
     jac_slot_idx = Int32[]
+    jac_tape = nothing
+    jac_p_offset = 0
     if F_int isa ModelKit.InterpretedSystem && F_int.cache.f64.jac !== nothing
         u_rc = F_int.cache.f64.jac.sequence.U_rc_assignments
         cnts = zeros(Int32, m)
@@ -389,6 +397,9 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
             jac_slot_idx[p] = k32
             fill_pos[r] = Int32(p + 1)
         end
+        jac8 = ModelKit.tapes(F_int.cache, Vector{ComplexVec8}).jac
+        jac_tape = jac8.tape
+        jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
     W = BatchWorkspace(
         H, m, n, np, F_int, lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
@@ -414,6 +425,8 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         fill(false, BATCH_W),
         zeros(Float64, BATCH_W),
         jac_row_ptr, jac_col_idx, jac_slot_idx,
+        jac_tape, jac_p_offset,
+        zeros(ComplexF64, n), zeros(ComplexF64, np),
         0, nothing, nothing,
     )
     init_batch_homotopy!(W, H)
@@ -423,6 +436,7 @@ end
 struct BatchCfg{Tag}
     opts::TrackerOptions{Tag}
     forcing::Bool
+    regular::RegularPathOptions
     s::Vector{Float64}
     ca::Float64
     cb::Float64
@@ -447,7 +461,7 @@ end
     _update_weights!(slot.M, slot.w, slot.st.x, s, opts, slot.inv_w)
 
 @inline _batch_predict!(slot::BatchSlot, opts::TrackerOptions, h::Float64) =
-    _predict_vec!(slot.x̂, nothing, slot.tx, 3, opts.predictor === :pade21, h)
+    _predict_vec!(slot.x̂, nothing, slot.tx, 3, _pade_predictor(opts), h)
 
 # Fill 8-wide chord parameters at remaining chord fractions `r_buf[1..8]` matching `set_line!`
 # directly into `dest[offset + j]`.
@@ -742,6 +756,35 @@ end
     end
     ModelKit.execute!(W.u8, ev, W.x8, W.p8)
     _scale_u!(W)
+    nothing
+end
+
+@inline function batch_eval_probe!(A::_ArcBatch, u_out, x_in)
+    ModelKit.execute!(u_out, A.tapes.eval, x_in, A.p8)
+    nothing
+end
+
+@inline function batch_eval_probe!(W::BatchWorkspace, u_out, x_in)
+    if W.F_int isa ModelKit.InterpretedSystem
+        t8 = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8})
+        ev = t8.eval
+        if W.p_in_jac
+            jac = t8.jac
+            if !WASM_BUILD && ev.fused !== nothing && !ev.sequence.has_param_stage && !ev.sequence.has_t_stage
+                pr_j = jac.sequence.parameters_range
+                pr_e = ev.sequence.parameters_range
+                copyto!(ev.tape, first(pr_e), jac.tape, first(pr_j), length(pr_e))
+                ModelKit.execute_preloaded_p!(u_out, nothing, ev, x_in)
+                return nothing
+            end
+            pr_j = jac.sequence.parameters_range
+            copyto!(W.p8, 1, jac.tape, first(pr_j), length(pr_j))
+            W.p_in_jac = false
+        end
+        ModelKit.execute!(u_out, ev, x_in, W.p8)
+    else
+        ModelKit.evaluate!(u_out, W.F_int, x_in, W.p8)
+    end
     nothing
 end
 

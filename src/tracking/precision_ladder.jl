@@ -208,6 +208,7 @@ function try_deescalate!(T::Tracker, at, st::TrackState)
         if ok && opts.trust_region && (!isfinite(T.τ[]) || T.τ[] < 0.25 * old_τ)
             ok = false
         end
+        ok && _det_reanchor!(st, T.LU, 1)
     end
     _finish_deescalate!(T, st, ok, DOUBLE_DOUBLE, D.tx.data, old_τ)
 end
@@ -477,6 +478,10 @@ end
     # Polish Q.x down to QD accuracy before computing Taylor coefficients so DD rounding
     # noise does not poison Q.tx or cause immediate step-size collapse on the first QD step.
     _polish_ext_point!(T, Q, Q.x, here, st, 4, 1e-56) || return false
-    extended_newton_update!(T, Q, Q.x, here, st) && taylor_coefficients!(T, Q.x, here, st)
+    if extended_newton_update!(T, Q, Q.x, here, st) && taylor_coefficients!(T, Q.x, here, st)
+        old_rung < DOUBLE_DOUBLE && _det_reanchor!(st, Q.LU, 1)
+        return true
+    end
+    false
 end
 

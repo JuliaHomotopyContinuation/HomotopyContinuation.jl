@@ -106,7 +106,9 @@ struct ReverseCheckSink <: AbstractBatchSink
     starts::Any
     rtol::Float64
     σ::Vector{Float64}
+    pinched::Union{Nothing,Vector{Union{Nothing,PathResult}}}
 end
+ReverseCheckSink(check, starts, rtol, σ) = ReverseCheckSink(check, starts, rtol, σ, nothing)
 
 # Lossless snapshot of a paused `Tracker` state so non-regular endgame paths paused at
 # `finish_budget` can be deferred out of `BATCH_CHUNK` and stolen 1-by-1 across workers
@@ -207,8 +209,16 @@ end
 
 @noinline function _emit_done!(sink::ReverseCheckSink, j::Int, r::PathResult)
     rec = sink.check[j]
-    rec.reverse = !is_success(r) ? :failed :
-        sigma_reldist(r.x, sink.starts[rec.start], sink.σ) < sink.rtol ? :ok : :mismatch
+    if !is_success(r)
+        rec.reverse = :failed
+        if sink.pinched !== nothing && r.status === :step_size_too_small &&
+                r.reason === :pinched_singularity && r.accepted_steps > 0 &&
+                r.r > 0.0 && r.t > 0.0 && all(isfinite, r.x)
+            sink.pinched[j] = r
+        end
+    else
+        rec.reverse = sigma_reldist(r.x, sink.starts[rec.start], sink.σ) < sink.rtol ? :ok : :mismatch
+    end
     nothing
 end
 

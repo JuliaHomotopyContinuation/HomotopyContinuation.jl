@@ -48,7 +48,9 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Ts_rev = nothing
     Ws_rev_ref = Ref{Any}(nothing)
     if verify !== :none
-        rev_opts = with_options(TrackerOptions(); factorization = options.factorization)
+        reg_opt = _selected_regular(options)
+        rev_reg = reg_opt.preserve_branch_guard ? _safety_only(reg_opt) : _REGULAR_OFF
+        rev_opts = with_options(TrackerOptions(); factorization = options.factorization, regular = rev_reg)
         if endgame === nothing && can_reverse(H)
             Hs_rev = [reverse(Hs[k]) for k = 1:nw]
             Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k = 1:nw]

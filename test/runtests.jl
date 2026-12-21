@@ -22,6 +22,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     "core_solver" => [
         "tracker_test.jl",
         "regular_tracking_test.jl",
+        "guarded_pade_test.jl",
         "endgame_test.jl",
         "duplicates_test.jl",
         "solve_test.jl",

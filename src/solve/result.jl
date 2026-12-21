@@ -487,16 +487,19 @@ end
 # start-system path move on to detour retracking. Parameter paths and
 # monodromy use the larger limits in _regular_tracking_options below.
 const DEFAULT_FIRST_PASS = TrackerOptions(; β_τ = 0.8, max_steps = 2_500,
-    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000)
+    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000,
+    regular = _REGULAR_DEFAULT)
 const DEFAULT_RETRACK = (TrackerOptions(), TrackerOptions(; β_τ = 0.1))
 
 function first_pass_options(profile::Symbol)
     if profile === :fast
-        TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300, max_qd_steps = 30)
+        TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300,
+            max_qd_steps = 30, regular = _REGULAR_DEFAULT)
     elseif profile === :default
         DEFAULT_FIRST_PASS
     elseif profile === :thorough
-        TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500, max_qd_steps = 250)
+        TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500,
+            max_qd_steps = 250, regular = _REGULAR_DEFAULT)
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end

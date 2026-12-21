@@ -1,5 +1,50 @@
 export Tracker, TrackerOptions, PathResult, track, is_success, set_scale!
 
+# Internal configuration for matrix-invariant regular parameter tracking
+# (shared Padé denominator, early interior Newton stopping, trust-region
+# expansion, dimensionless speed and forward-cone small-radius guards, fixed-t
+# determinant Newton guard, Hadamard-normalized determinant slope capping, and
+# event-driven nonlinear remainder W probes).
+Base.@kwdef struct RegularPathOptions
+    shared_predictor::Bool = false
+    early_newton::Bool = false
+    expand_radius::Bool = false
+    limit_growth::Bool = false
+    adaptive_residual::Bool = false
+    check_motion::Bool = false
+    first_probe::Bool = false
+    triggered_probe::Bool = false
+    newton_det_guard::Bool = false
+    det_slope::Bool = false
+    forward_small_radius::Bool = false
+    dimless_speed::Bool = false
+    preserve_branch_guard::Bool = false
+end
+
+_regular_default(; kw...) = RegularPathOptions(;
+    shared_predictor = true, early_newton = true, expand_radius = true,
+    limit_growth = true, adaptive_residual = true, check_motion = true,
+    first_probe = true, triggered_probe = true, newton_det_guard = true,
+    det_slope = true, forward_small_radius = true, dimless_speed = true,
+    preserve_branch_guard = true, kw...)
+
+const _REGULAR_OFF = RegularPathOptions()
+const _REGULAR_DEFAULT = _regular_default()
+@inline _use_probe(r::RegularPathOptions) = r.first_probe || r.triggered_probe
+@inline _use_det(r::RegularPathOptions) = r.newton_det_guard || r.det_slope
+@inline _check_probe(r::RegularPathOptions, st) =
+    (r.first_probe && st.accepted == 0) ||
+    (r.triggered_probe && st.history !== nothing && st.history.probe_armed)
+@inline _use_fit(o::RegularPathOptions) =
+    o.shared_predictor || o.expand_radius || o.dimless_speed || o.forward_small_radius
+@inline _safety_only(o::RegularPathOptions) = RegularPathOptions(;
+    shared_predictor = false, early_newton = false, expand_radius = false,
+    limit_growth = o.limit_growth, adaptive_residual = o.adaptive_residual,
+    check_motion = o.check_motion, first_probe = o.first_probe,
+    triggered_probe = o.triggered_probe, newton_det_guard = o.newton_det_guard,
+    det_slope = o.det_slope, forward_small_radius = o.forward_small_radius,
+    dimless_speed = o.dimless_speed, preserve_branch_guard = o.preserve_branch_guard)
+
 """
     TrackerOptions(; kwargs...)
 
@@ -59,7 +104,8 @@ Base.@kwdef struct TrackerOptions{Tag}
     # (Θ = ‖Δxₖ‖/‖Δxₖ₋₁‖) and aborts (rejects the step) once Θ ≥ max_contraction
     max_contraction::Float64 = 0.5
     trust_region::Bool = true
-    β_τ::Float64 = 0.4
+    regular::RegularPathOptions = _REGULAR_OFF
+    β_τ::Float64 = regular != _REGULAR_OFF ? 0.8 : 0.4
     # extra Newton iterations at t = 1
     final_newton::Int = 3
     # precision of the Newton residual H(x, t): :float64, :double_double, or :adaptive
@@ -99,10 +145,19 @@ Base.@kwdef struct TrackerOptions{Tag}
     factorization::Tag = nothing
 end
 
+@inline _selected_regular(o::TrackerOptions) = o.regular
+@inline _pade_predictor(o::TrackerOptions) = o.predictor === :pade21
+
 # Preserve conversion of numeric keywords such as initial_step = 1. The
 # generated outer constructor for a parametric struct requires exact types.
 TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions)}) =
     TrackerOptions{typeof(last(args))}(args...)
+
+# Keep positional callers from before the regular path option.
+function TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions) - 1})
+    i = Base.fieldindex(TrackerOptions{Nothing}, :regular)
+    TrackerOptions(args[1:i-1]..., _REGULAR_OFF, args[i:end]...)
+end
 
 @inline function _auto_floor_cost_units(merged, base_steps::Int, base_dd::Int, base_qd::Int, kw)
     if !haskey(kw, :max_cost_units) &&
@@ -135,7 +190,11 @@ end
 # passing `max_cost_units`, so expanded recovery/user budgets are never silently capped.
 function with_options(o::TrackerOptions; kw...)
     base = NamedTuple{fieldnames(typeof(o))}(ntuple(i -> getfield(o, i), Val(fieldcount(typeof(o)))))
-    merged = _auto_floor_cost_units(merge(base, values(kw)),
+    vals = values(kw)
+    if haskey(vals, :predictor) && vals.predictor !== :pade21 && !haskey(vals, :regular)
+        vals = merge(vals, (regular = _REGULAR_OFF,))
+    end
+    merged = _auto_floor_cost_units(merge(base, vals),
         o.max_steps, o.max_dd_steps, o.max_qd_steps, kw)
     TrackerOptions(; merged...)
 end
@@ -178,13 +237,18 @@ struct PathResult
     cost_units::Int
     chk_t::Float64
     chk_x::Union{Nothing,Vector{ComplexF64}}
+    r::Float64
 end
 PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
     PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
-        nothing, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing)
+        nothing, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t))
 PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves, x_ext) =
     PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
-        x_ext, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing)
+        x_ext, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t))
+PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+        x_ext, reason, cost_units, chk_t, chk_x) =
+    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+        x_ext, reason, cost_units, chk_t, chk_x, 1.0 - Float64(t))
 is_success(r::PathResult) = r.status === :success
 
 # Newton and Taylor buffers in element type E: accepted point, predicted/corrector point,
@@ -244,6 +308,83 @@ const COND_ESCALATE_QD = 1e27
 # Guard on DD-RHS mixed Taylor predictor in QUAD_DOUBLE: beyond κ ≈ 1e12 even κ³·ε_DD ≳ 1
 const QD_MIXED_TAYLOR_COND = 1e12
 
+# Per-path history for the matrix-invariant regular tracker (allocated lazily).
+# Keeps determinant, Hadamard row-norm-squared, and W-probe state across retries
+# and batch-to-scalar handoffs.
+mutable struct _FixedProbe
+    scale::Vector{Float64}
+    trial::Vector{ComplexF64}
+end
+Base.copy(p::_FixedProbe) = _FixedProbe(copy(p.scale), copy(p.trial))
+
+mutable struct _RegularHistory
+    last_h::Float64
+    signature::Vector{ComplexF64}
+    update::Vector{ComplexF64}
+    fixed::Union{Nothing,_FixedProbe}
+    # Universal matrix-invariant determinant & triggered-probe state (zero-alloc, zero-log fast path)
+    det_has_curr::Bool
+    det_has_past::Bool
+    det_has_slope::Bool
+    det_curr_r::Float64
+    det_curr_i::Float64
+    det_curr_a2::Float64
+    det_curr_e::Int
+    det_past_r::Float64
+    det_past_i::Float64
+    det_past_a2::Float64
+    det_past_e::Int
+    det_ppast_a2::Float64
+    det_ppast_e::Int
+    det_g_prev::Float64
+    det_trial_r::Float64
+    det_trial_i::Float64
+    det_trial_a2::Float64
+    det_trial_e::Int
+    det_trial_ok::Bool
+    det_iter_r::Float64
+    det_iter_i::Float64
+    det_iter_a2::Float64
+    det_iter_e::Int
+    det_iter_k::Int
+    det_cap_active::Bool
+    probe_armed::Bool
+    probe_cool::Int
+    probe_pending_arm::Bool
+    probe_keep_armed::Bool
+    # Hadamard row-norm-squared history (zero-alloc, zero-log on hot path; active for n >= 5)
+    had_curr::Vector{Float64}
+    had_past::Vector{Float64}
+    had_ppast::Vector{Float64}
+    had_trial::Vector{Float64}
+    had_buf::Vector{Float64}
+    had_has_curr::Bool
+    had_has_past::Bool
+    had_has_ppast::Bool
+    had_has_trial::Bool
+end
+
+function _RegularHistory()
+    _RegularHistory(0.0, ComplexF64[], ComplexF64[], nothing,
+        false, false, false, 1.0, 0.0, 1.0, 0, 1.0, 0.0, 1.0, 0, 1.0, 0, 0.0,
+        1.0, 0.0, 1.0, 0, false, 1.0, 0.0, 1.0, 0, 0,
+        false, false, 0, false, false,
+        Float64[], Float64[], Float64[], Float64[], Float64[],
+        false, false, false, false)
+end
+
+Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), copy(p.update),
+    isnothing(p.fixed) ? nothing : copy(p.fixed),
+    p.det_has_curr, p.det_has_past, p.det_has_slope,
+    p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e,
+    p.det_past_r, p.det_past_i, p.det_past_a2, p.det_past_e,
+    p.det_ppast_a2, p.det_ppast_e, p.det_g_prev,
+    p.det_trial_r, p.det_trial_i, p.det_trial_a2, p.det_trial_e, p.det_trial_ok,
+    p.det_iter_r, p.det_iter_i, p.det_iter_a2, p.det_iter_e, p.det_iter_k,
+    p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
+    copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
+    p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial)
+
 # Mutable tracking progress and checkpoint state for `drive_line` (replaces positional
 # splats so paused chords can be resumed cleanly without mutating ParameterHomotopy).
 mutable struct TrackState
@@ -276,10 +417,11 @@ mutable struct TrackState
     chk_t2::Float64
     chk_x1::Vector{ComplexF64}
     chk_x2::Vector{ComplexF64}
+    history::Union{Nothing,_RegularHistory}
 end
 TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
     TrackState(x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
-        β_eff, 0, 8, 0, 2, 0, 0, 0, NaN, NaN, similar(x), similar(x))
+        β_eff, 0, 8, 0, 2, 0, 0, 0, NaN, NaN, similar(x), similar(x), nothing)
 
 function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerOptions)
     copyto!(st.x, x₀)
@@ -309,6 +451,45 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
     st.cost_units = 0
     st.chk_t1 = NaN
     st.chk_t2 = NaN
+    p = st.history
+    if p !== nothing
+        p.last_h = 0.0
+        empty!(p.signature); empty!(p.update)
+        p.fixed === nothing || empty!(p.fixed.scale)
+        p.det_has_curr = false
+        p.det_has_past = false
+        p.det_has_slope = false
+        p.det_curr_r = 1.0
+        p.det_curr_i = 0.0
+        p.det_curr_a2 = 1.0
+        p.det_curr_e = 0
+        p.det_past_r = 1.0
+        p.det_past_i = 0.0
+        p.det_past_a2 = 1.0
+        p.det_past_e = 0
+        p.det_ppast_a2 = 1.0
+        p.det_ppast_e = 0
+        p.det_g_prev = 0.0
+        p.det_trial_r = 1.0
+        p.det_trial_i = 0.0
+        p.det_trial_a2 = 1.0
+        p.det_trial_e = 0
+        p.det_trial_ok = false
+        p.det_iter_r = 1.0
+        p.det_iter_i = 0.0
+        p.det_iter_a2 = 1.0
+        p.det_iter_e = 0
+        p.det_iter_k = 0
+        p.det_cap_active = false
+        p.probe_armed = false
+        p.probe_cool = 0
+        p.probe_pending_arm = false
+        p.probe_keep_armed = false
+        p.had_has_curr = false
+        p.had_has_past = false
+        p.had_has_ppast = false
+        p.had_has_trial = false
+    end
     st
 end
 
@@ -318,7 +499,7 @@ end
         st.mixed_predictor, st.clean_steps, st.deesc_threshold, st.last_deesc, st.β_eff,
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,
         st.dd_steps, st.qd_steps, st.cost_units, st.chk_t1, st.chk_t2,
-        copy(st.chk_x1), copy(st.chk_x2))
+        copy(st.chk_x1), copy(st.chk_x2), st.history === nothing ? nothing : copy(st.history))
 end
 
 @inline function step_growth_factor(iters::Int, Θ::Float64, opts::TrackerOptions)
@@ -493,10 +674,12 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         throw(ArgumentError("trust_region needs predictor_order = 3"))
     1 ≤ options.predictor_order ≤ 3 ||
         throw(ArgumentError("predictor_order must be 1, 2 or 3"))
+    options.regular != _REGULAR_OFF && options.predictor !== :pade21 &&
+        throw(ArgumentError("use regular options with predictor = :pade21"))
     options.predictor in (:taylor, :pade21) ||
         throw(ArgumentError("predictor must be :taylor or :pade21"))
-    options.predictor === :pade21 && options.predictor_order != 3 &&
-        throw(ArgumentError("predictor = :pade21 needs predictor_order = 3"))
+    _pade_predictor(options) && options.predictor_order != 3 &&
+        throw(ArgumentError("predictor = $(options.predictor) needs predictor_order = 3"))
     options.floor in (:path_max, :start_set) ||
         throw(ArgumentError("floor must be :path_max or :start_set"))
     options.residual in (:float64, :double_double, :adaptive) ||

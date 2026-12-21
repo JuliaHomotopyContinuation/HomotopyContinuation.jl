@@ -91,15 +91,16 @@ Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathRe
         rtol::Float64, seconds::Dict{Symbol,Float64};
         @nospecialize(scale::Union{Nothing,Vector{Float64}} = nothing),
         @nospecialize(detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}} = nothing),
-        detours::DetourOptions = DetourOptions())
+        detours::DetourOptions = DetourOptions(),
+        pinch_detours::Bool = true)
     _recover_midpath_detours_impl!(records, Hs, starts, retrack, r_e, params, rtol, seconds,
-        scale, detour_waypoints, detours)
+        scale, detour_waypoints, detours, pinch_detours)
 end
 
 Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(records::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol,Float64}, @nospecialize(scale),
-        @nospecialize(detour_waypoints), detours::DetourOptions)
+        @nospecialize(detour_waypoints), detours::DetourOptions, pinch_detours::Bool = true)
     H = Hs[1]
     (detours.mode !== :none && !isempty(retrack) &&
         supports_complex_detours(H) && r_e < 1.0) || return false
@@ -110,9 +111,15 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
         is_success(r) && continue
         isempty(r.attempts) && continue
         a = r.attempts[end]
-        if a.reason in (:pinched_singularity, :divisor_blowup, :accuracy_limit) ||
-                a.x_ext !== nothing || (a.accepted_steps + a.rejected_steps ≥ 100)
-            push!(stalled, r.start)
+        if pinch_detours
+            if a.reason in (:pinched_singularity, :divisor_blowup, :accuracy_limit) ||
+                    a.x_ext !== nothing || (a.accepted_steps + a.rejected_steps ≥ 100)
+                push!(stalled, r.start)
+            end
+        else
+            # Preserve straight-segment branch assignments across finite branch pinches:
+            # only bypass poles at infinity (`:divisor_blowup`), which are single-valued.
+            a.reason === :divisor_blowup && push!(stalled, r.start)
         end
     end
     isempty(stalled) && return false

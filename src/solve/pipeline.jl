@@ -274,6 +274,11 @@ Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(
     if isnothing(retrack) && !isnothing(opts_eff.factorization)
         retrack_eff = map(o -> with_options(o; factorization = opts_eff.factorization), retrack_eff)
     end
+    reg_eff = _selected_regular(opts_eff)
+    if isnothing(retrack) && reg_eff.preserve_branch_guard
+        safe_reg = _safety_only(reg_eff)
+        retrack_eff = map(o -> with_options(o; regular = safe_reg), retrack_eff)
+    end
     retrack_norm = isempty(retrack_eff) ? TrackerOptions{Nothing}[] : collect(retrack_eff)
     cert_eff = _solve_certification(F, profile, certify)
     cert_eff in (:none, :mild, :full) ||
@@ -649,13 +654,17 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         first_pass(Hs, starts, options, r_e, seconds, forcing; records, scale, Ws_ref, batches,
             Ts_pool = pool === nothing ? nothing : pool.Ts_first)
         # With forcing, even a retrack at identical TrackerOptions is a stricter pass.
+        preserve_guard = _selected_regular(options).preserve_branch_guard
         conflicts, unsure, paired, retracked, detour_waypoints =
             retrack_stages!(records, Hs, starts, forcing ? nothing : options, retrack, r_e, params,
                 rtol, seconds; scale, Ws_ref, detours,
-                Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs)
+                Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs,
+                pinch_detours = !preserve_guard)
+        rev_reg = preserve_guard ? _safety_only(_selected_regular(options)) : _REGULAR_OFF
         verify === :none ||
             reverse_check!(records, Hs, starts, verify, endgame !== nothing, r_e, rtol, seconds;
-                scale, Ws_ref, detour_waypoints, pool, factorization = options.factorization)
+                scale, Ws_ref, detour_waypoints, pool, factorization = options.factorization,
+                regular = rev_reg)
         sclusters = SingularCluster[]
         certs = certify === :none || csys === nothing ? nothing :
             Vector{Union{Nothing,Certificate}}(nothing, length(starts))
@@ -911,23 +920,24 @@ Base.@nospecializeinfer function retrack_stages!(records::Vector{PathRecord}, @n
         @nospecialize(Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing),
         detours::DetourOptions = DetourOptions(),
         @nospecialize(Ts_retrack = nothing),
-        @nospecialize(dup_caches = nothing))
+        @nospecialize(dup_caches = nothing),
+        pinch_detours::Bool = true)
     _retrack_stages_impl!(records, Hs, starts, options, retrack, r_e, params, rtol, seconds,
-        scale, Ws_ref, detours, Ts_retrack, dup_caches)
+        scale, Ws_ref, detours, Ts_retrack, dup_caches, pinch_detours)
 end
 
 Base.@nospecializeinfer @noinline function _retrack_stages_impl!(records::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(options), @nospecialize(retrack),
         r_e::Float64, @nospecialize(params), rtol::Float64, seconds::Dict{Symbol,Float64},
         @nospecialize(scale), @nospecialize(Ws_ref), detours::DetourOptions,
-        @nospecialize(Ts_retrack), @nospecialize(dup_caches))
+        @nospecialize(Ts_retrack), @nospecialize(dup_caches), pinch_detours::Bool = true)
     conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches)
     if isempty(conflicts) && isempty(paired) && all(is_success, records)
         return (conflicts, unsure, paired, Int[], Dict{Int,Vector{ComplexF64}}())
     end
     Base.inferencebarrier(_retrack_stages_active!)(records, Hs, starts, options, retrack, r_e,
         params, rtol, seconds, scale, Ws_ref, detours, Ts_retrack, dup_caches,
-        conflicts, unsure, paired)
+        conflicts, unsure, paired, pinch_detours)
 end
 
 Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vector{PathRecord}, @nospecialize(Hs),
@@ -935,7 +945,8 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         r_e::Float64, @nospecialize(params), rtol::Float64, seconds::Dict{Symbol,Float64},
         @nospecialize(scale), @nospecialize(Ws_ref), detours::DetourOptions,
         @nospecialize(Ts_retrack), @nospecialize(dup_caches),
-        conflicts::Vector{Vector{Int}}, unsure::Vector{Int}, paired::Vector{Int})
+        conflicts::Vector{Vector{Int}}, unsure::Vector{Int}, paired::Vector{Int},
+        pinch_detours::Bool = true)
     H = Hs[1]
     retracked = Int[]
     prev = options
@@ -952,7 +963,8 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                 is_success(r) && continue
                 if defer_pinch && !isempty(r.attempts) &&
                         r.attempts[end].x_ext !== nothing &&
-                        r.attempts[end].reason in (:pinched_singularity, :divisor_blowup)
+                        (r.attempts[end].reason === :divisor_blowup ||
+                         (pinch_detours && r.attempts[end].reason === :pinched_singularity))
                     push!(pinched_deferred, r.start)
                 else
                     push!(f, r.start)
@@ -1055,9 +1067,20 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             post_recovered = true
         end
     end
+    # Exact real-axis sub-chord re-anchoring for straight linear paths that stalled purely
+    # due to Float64 clock resolution mid-segment (`reason === :pinched_singularity` at
+    # 0 < t < 1): re-anchor [p(t_stop) -> q] so StartTime + DD/QD resolve sub-ulp
+    # pinches on the exact original straight line without introducing complex detours.
+    want_reanchor = !pinch_detours || detours.mode === :none
+    if want_reanchor && r_e == 0.0 && !isempty(retrack) && retrack[1].max_steps ≥ 100 &&
+            any(!is_success, records) &&
+            Base.inferencebarrier(_recover_straight_reanchor!)(records, H, starts, retrack, seconds, scale)::Bool
+        conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e)
+        post_recovered = true
+    end
     if detours.mode !== :none && any(!is_success, records) &&
             Base.inferencebarrier(_recover_midpath_detours_impl!)(records, Hs, starts, retrack, r_e,
-                params, rtol, seconds, scale, detour_waypoints, detours)::Bool
+                params, rtol, seconds, scale, detour_waypoints, detours, pinch_detours)::Bool
         conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e)
         post_recovered = true
     end
@@ -1095,6 +1118,93 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
     conflicts, unsure, paired, retracked, detour_waypoints
 end
 
+# Compute exact intermediate parameter `p_mid` along the linear segment `[p0 -> q0]`
+# without catastrophic cancellation near `t = 0` or `t = 1` (using `ComplexDF64` arithmetic).
+@inline function _straight_reanchor_point(p0::AbstractVector{ComplexF64}, q0::AbstractVector{ComplexF64},
+        t_stop::Float64, r_stop::Float64)
+    p_mid = Vector{ComplexF64}(undef, length(p0))
+    if t_stop < 0.5
+        td = ComplexDF64(t_stop)
+        @inbounds for j in eachindex(p0)
+            p_mid[j] = ComplexF64(ComplexDF64(p0[j]) + td * (ComplexDF64(q0[j]) - ComplexDF64(p0[j])))
+        end
+    else
+        rd = ComplexDF64(r_stop)
+        @inbounds for j in eachindex(p0)
+            p_mid[j] = ComplexF64(ComplexDF64(q0[j]) + rd * (ComplexDF64(p0[j]) - ComplexDF64(q0[j])))
+        end
+    end
+    p_mid
+end
+
+@inline function _is_straight_reanchor_candidate(a::PathResult)
+    a.status === :step_size_too_small && a.reason === :pinched_singularity &&
+        a.accepted_steps > 0 && a.r > 0.0 && a.t > 0.0 && all(isfinite, a.x)
+end
+
+@noinline function _track_straight_reanchor(H_raw::ParameterHomotopy, a::PathResult,
+        o0::TrackerOptions, @nospecialize(scale))
+    n_vars = length(a.x)
+    o_sub = with_options(o0;
+        β_τ = min(0.25, o0.β_τ),
+        max_steps = min(1_000, o0.max_steps),
+        max_dd_steps = min(n_vars <= 8 ? 300 : 25, o0.max_dd_steps),
+        max_qd_steps = min(n_vars <= 8 ? 40 : 2, o0.max_qd_steps))
+    p_cur = H_raw.p
+    q0 = H_raw.q
+    cur = a
+    res = a
+    for _ = 1:2
+        p_mid = _straight_reanchor_point(p_cur, q0, cur.t, cur.r)
+        p_mid == q0 && break
+        H_sub = ParameterHomotopy(H_raw.F, p_mid, q0)
+        T_sub = Tracker(H_sub; options = o_sub)
+        if scale !== nothing && length(scale) == length(T_sub.s)
+            copyto!(T_sub.s, scale)
+        else
+            set_scale!(T_sub, [cur.x])
+        end
+        x_start = cur.x_ext === nothing ? cur.x : cur.x_ext
+        res = track(T_sub, x_start)
+        is_success(res) && return res
+        _is_straight_reanchor_candidate(res) || break
+        p_cur = p_mid
+        cur = res
+    end
+    res
+end
+
+# Exact straight-line sub-chord re-anchoring from `p(t_stop)` to `q` when a linear
+# parameter path exhausts Float64 clock resolution mid-segment (`0 < t < 1`).
+# Stays strictly on the original real line segment without introducing a complex detour
+# and is completely independent of the number of starts in `records`.
+@noinline function _recover_straight_reanchor!(records::Vector{PathRecord}, @nospecialize(H),
+        @nospecialize(starts), @nospecialize(retrack), seconds::Dict{Symbol,Float64},
+        @nospecialize(scale))::Bool
+    H_raw = unwrap_homotopy(H)
+    (H_raw isa ParameterHomotopy && H_raw.path === :linear && !isempty(retrack)) || return false
+    cands = Int[]
+    for r in records
+        is_success(r) && continue
+        isempty(r.attempts) && continue
+        _is_straight_reanchor_candidate(r.attempts[end]) && push!(cands, r.start)
+    end
+    isempty(cands) && return false
+    t0 = time()
+    o0 = retrack[1]
+    any_ok = false
+    for idx in cands
+        rec = records[idx]
+        res = _track_straight_reanchor(H_raw, rec.attempts[end], o0, scale)
+        if is_success(res)
+            _apply_retrack_result!(rec, res, 1)
+            any_ok = true
+        end
+    end
+    seconds[:retrack] += time() - t0
+    any_ok
+end
+
 
 # Step 3 of `solve` (`verify`): the endpoints tracked back to the start parameters with
 # default settings; with an endgame from the boundary back along the same line, without one
@@ -1105,19 +1215,20 @@ Base.@nospecializeinfer function reverse_check!(records::Vector{PathRecord}, @no
         Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing,
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}} = nothing,
         @nospecialize(pool = nothing),
-        @nospecialize(factorization = nothing))
+        @nospecialize(factorization = nothing),
+        regular::RegularPathOptions = _REGULAR_OFF)
     check = [r for r in records if is_success(r) && (verify === :all || r.stage > 0 ||
         length(r.attempts) > 1)]
     isempty(check) && return
     Base.inferencebarrier(_reverse_check_active!)(check, Hs, starts, from_boundary, r_e, rtol,
-        seconds, scale, Ws_ref, detour_waypoints, pool, factorization)
+        seconds, scale, Ws_ref, detour_waypoints, pool, factorization, regular)
 end
 
 Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), from_boundary::Bool, r_e::Float64, rtol::Float64, seconds,
         scale::Union{Nothing,Vector{Float64}}, Ws_ref::Union{Nothing,Base.RefValue{Any}},
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}},
-        @nospecialize(pool), @nospecialize(factorization))
+        @nospecialize(pool), @nospecialize(factorization), regular::RegularPathOptions)
     _solve_stage(:reverse_check, length(check))
     t0 = time()
     nw = min(length(Hs), length(check))
@@ -1147,7 +1258,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         end
         Tbs = nw == length(pool.Ts_rev) ? pool.Ts_rev : view(pool.Ts_rev, 1:nw)
     else
-        rev_opts = with_options(TrackerOptions(); factorization)
+        rev_opts = with_options(TrackerOptions(); factorization, regular)
         H_rev = use_reversed ? [reverse(Hs[w]) for w = 1:nw] : Hs
         Tbs = [Tracker(H_rev[w]; options = rev_opts) for w = 1:nw]
     end
@@ -1169,9 +1280,12 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     σ_rev = Float64[s > s_floor ? s : s_fallback for s in Tbs[1].s]
     check_has_ext = any(r -> r.x_ext !== nothing, check)
     has_detours = detour_waypoints !== nothing && !isempty(detour_waypoints)
+    can_rev_reanchor = !from_boundary && use_reversed &&
+        let h_r = unwrap_homotopy(H_rev[1]); h_r isa ParameterHomotopy && h_r.path === :linear; end
     if !check_has_ext && !has_detours && ncheck ≥ BATCH_MIN_PATHS &&
             _can_batch_track(Tbs)
-        sink = ReverseCheckSink(check, starts, rtol, σ_rev)
+        pinched = can_rev_reanchor ? Vector{Union{Nothing,PathResult}}(nothing, ncheck) : nothing
+        sink = ReverseCheckSink(check, starts, rtol, σ_rev, pinched)
         Ws = use_reversed ?
             (use_pool_rev ? _get_batch_workspaces(H_rev, pool.Ws_rev_ref) : _make_batch_workspaces(H_rev)) :
             _get_batch_workspaces(Hs, Ws_ref)
@@ -1183,13 +1297,31 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             batch_track_chunk!(W, T, sink, check_xs, lo:hi, Float64(from), Float64(to),
                 T.options.max_steps, false)
         end
+        if pinched !== nothing
+            H_rev_raw = unwrap_homotopy(H_rev[1])::ParameterHomotopy
+            for j = 1:ncheck
+                a_p = pinched[j]
+                a_p === nothing && continue
+                r2 = _track_straight_reanchor(H_rev_raw, a_p, Tbs[1].options, Tbs[1].s)
+                if is_success(r2)
+                    x_back = r2.x_ext !== nothing ? r2.x_ext : r2.x
+                    rec = check[j]
+                    rec.reverse = sigma_reldist(x_back, starts[rec.start], σ_rev) < rtol ? :ok : :mismatch
+                end
+            end
+        end
     else
         each_path(Tbs, ncheck) do Tb, j
             rec = check[j]
             x_rev = rec.x_ext !== nothing ? rec.x_ext : rec.x
             wps = has_detours ? get(detour_waypoints, rec.start, nothing) : nothing
             r = if wps === nothing || isempty(wps)
-                track(Tb, x_rev; from, to)
+                r0 = track(Tb, x_rev; from, to)
+                if !is_success(r0) && can_rev_reanchor && _is_straight_reanchor_candidate(r0)
+                    _track_straight_reanchor(unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s)
+                else
+                    r0
+                end
             else
                 # Reverse along the exact complex bypass waypoints that avoided the mid-path pole.
                 x_cur = x_rev
