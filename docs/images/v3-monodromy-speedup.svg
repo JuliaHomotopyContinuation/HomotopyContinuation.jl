@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="844" viewBox="0 0 920 844" role="img" aria-label="Head-to-head monodromy benchmarks: v3 certified vs v2 heuristic and certified" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
   <rect width="920" height="844" fill="#ffffff"/>
   <text x="28" y="38" font-size="20" font-weight="700" fill="#0f172a">Monodromy (14 systems, 8 threads): certified v3 vs. v2.24.1</text>
-  <text x="28" y="60" font-size="12.5" fill="#64748b">v3 certifies 100% of roots by default (0 JIT) and still runs <tspan font-weight="700" fill="#0f766e">28.3×</tspan> faster than uncertified v2 and <tspan font-weight="700" fill="#0f766e">&gt;48.5×</tspan> faster than certified v2 · log scale</text>
+  <text x="28" y="60" font-size="12.5" fill="#64748b">v3 certifies 100% of roots by default (0 JIT) and still runs <tspan font-weight="700" fill="#0f766e">30.8×</tspan> faster than uncertified v2 and <tspan font-weight="700" fill="#0f766e">&gt;52.7×</tspan> faster than certified v2 · log scale</text>
   <rect x="28" y="75" width="13" height="10" fill="#0f766e" rx="2.5"/>
   <text x="47" y="84" font-size="12" font-weight="600" fill="#334155">v3 (certify = :auto, 100% certified)</text>
   <rect x="278" y="75" width="13" height="10" fill="#94a3b8" rx="2.5"/>
@@ -23,128 +23,128 @@
   <text x="646.0" y="742" font-size="11" font-weight="600" fill="#e11d48" text-anchor="middle">60 s cap</text>
   <text x="220" y="128" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">nash_game_3x3x3</text>
   <text x="220" y="143" font-size="10.5" fill="#64748b" text-anchor="end">10 roots · 6×54</text>
-  <rect x="232.0" y="116" width="8.1" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="116" width="26.3" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="128" width="298.1" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="139" width="298.9" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="245.1" y="124.5" font-size="10.5" font-weight="700" fill="#0f766e">0.001 s</text>
+  <text x="263.3" y="124.5" font-size="10.5" font-weight="700" fill="#0f766e">0.00145 s</text>
   <rect x="760" y="120" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="136" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">2832× <tspan font-weight="400" fill="#94a3b8">/</tspan> 2895×</text>
+  <text x="826" y="136" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">1723× <tspan font-weight="400" fill="#94a3b8">/</tspan> 1761×</text>
   <rect x="20" y="155" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="172" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">wnt_shuttle_19v_crn</text>
   <text x="220" y="187" font-size="10.5" fill="#64748b" text-anchor="end">9 roots · 19×36</text>
-  <rect x="232.0" y="160" width="40.8" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="160" width="47.0" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="172" width="308.1" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="183" width="311.6" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="277.8" y="168.5" font-size="10.5" font-weight="700" fill="#0f766e">0.002 s</text>
+  <text x="284.0" y="168.5" font-size="10.5" font-weight="700" fill="#0f766e">0.00257 s</text>
   <rect x="760" y="164" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="180" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">1521× <tspan font-weight="400" fill="#94a3b8">/</tspan> 1675×</text>
+  <text x="826" y="180" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">1280× <tspan font-weight="400" fill="#94a3b8">/</tspan> 1410×</text>
   <text x="220" y="216" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">decomposable_wreath_50</text>
   <text x="220" y="231" font-size="10.5" fill="#0f766e" text-anchor="end">50 roots · 5×5 · v2 missed 26–40</text>
-  <rect x="232.0" y="204" width="82.0" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="204" width="87.2" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="216" width="295.6" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="227" width="298.8" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="319.0" y="212.5" font-size="10.5" font-weight="700" fill="#0f766e">0.007 s</text>
+  <text x="324.2" y="212.5" font-size="10.5" font-weight="700" fill="#0f766e">0.00772 s</text>
   <rect x="760" y="208" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="224" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">349× <tspan font-weight="400" fill="#94a3b8">/</tspan> 381×</text>
+  <text x="826" y="224" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">303× <tspan font-weight="400" fill="#94a3b8">/</tspan> 331×</text>
   <rect x="20" y="243" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="260" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">triangulation_4view</text>
   <text x="220" y="275" font-size="10.5" fill="#64748b" text-anchor="end">142 roots · 11×35</text>
-  <rect x="232.0" y="248" width="84.0" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="248" width="78.3" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="260" width="301.5" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="271" width="307.4" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="321.0" y="256.5" font-size="10.5" font-weight="700" fill="#0f766e">0.007 s</text>
+  <text x="315.3" y="256.5" font-size="10.5" font-weight="700" fill="#0f766e">0.00606 s</text>
   <rect x="760" y="252" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="268" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">388× <tspan font-weight="400" fill="#94a3b8">/</tspan> 456×</text>
+  <text x="826" y="268" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">453× <tspan font-weight="400" fill="#94a3b8">/</tspan> 533×</text>
   <text x="220" y="304" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">tritangents</text>
   <text x="220" y="319" font-size="10.5" fill="#64748b" text-anchor="end">720 roots · 12×20</text>
-  <rect x="232.0" y="292" width="135.8" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="292" width="131.6" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="304" width="325.0" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="315" width="333.3" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="372.8" y="300.5" font-size="10.5" font-weight="700" fill="#0f766e">0.029 s</text>
+  <text x="368.6" y="300.5" font-size="10.5" font-weight="700" fill="#0f766e">0.026 s</text>
   <rect x="760" y="296" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="312" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">179× <tspan font-weight="400" fill="#94a3b8">/</tspan> 224×</text>
+  <text x="826" y="312" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">201× <tspan font-weight="400" fill="#94a3b8">/</tspan> 252×</text>
   <rect x="20" y="331" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="348" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">chicago_trifocal</text>
   <text x="220" y="363" font-size="10.5" fill="#64748b" text-anchor="end">312 roots · 30×33</text>
-  <rect x="232.0" y="336" width="166.5" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="336" width="169.5" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="348" width="349.3" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="359" width="357.5" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="403.5" y="344.5" font-size="10.5" font-weight="700" fill="#0f766e">0.068 s</text>
+  <text x="406.5" y="344.5" font-size="10.5" font-weight="700" fill="#0f766e">0.074 s</text>
   <rect x="760" y="340" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="356" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">150× <tspan font-weight="400" fill="#94a3b8">/</tspan> 188×</text>
+  <text x="826" y="356" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">138× <tspan font-weight="400" fill="#94a3b8">/</tspan> 173×</text>
   <text x="220" y="392" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">steiner_conics</text>
   <text x="220" y="407" font-size="10.5" fill="#64748b" text-anchor="end">3,264 roots · 15×30</text>
-  <rect x="232.0" y="380" width="186.2" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="380" width="182.4" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="392" width="316.8" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="403" width="360.3" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="423.2" y="388.5" font-size="10.5" font-weight="700" fill="#0f766e">0.117 s</text>
+  <text x="419.4" y="388.5" font-size="10.5" font-weight="700" fill="#0f766e">0.105 s</text>
   <rect x="760" y="384" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="400" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">35.8× <tspan font-weight="400" fill="#94a3b8">/</tspan> 118×</text>
+  <text x="826" y="400" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">39.8× <tspan font-weight="400" fill="#94a3b8">/</tspan> 131×</text>
   <rect x="20" y="419" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="436" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">fano_quintic_lines</text>
   <text x="220" y="451" font-size="10.5" fill="#0f766e" text-anchor="end">2,875 roots · 6×125 · v2 missed 1</text>
-  <rect x="232.0" y="424" width="218.9" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="424" width="209.0" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="436" width="385.9" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="447" width="393.8" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="455.9" y="432.5" font-size="10.5" font-weight="700" fill="#0f766e">0.286 s</text>
+  <text x="446.0" y="432.5" font-size="10.5" font-weight="700" fill="#0f766e">0.218 s</text>
   <rect x="760" y="428" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="444" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">97.4× <tspan font-weight="400" fill="#94a3b8">/</tspan> 121×</text>
+  <text x="826" y="444" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">128× <tspan font-weight="400" fill="#94a3b8">/</tspan> 158×</text>
   <text x="220" y="480" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">coupled_cluster_G(3,7)</text>
   <text x="220" y="495" font-size="10.5" fill="#64748b" text-anchor="end">2,883 roots · 13×455</text>
-  <rect x="232.0" y="468" width="234.9" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="468" width="224.3" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="480" width="367.6" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="491" width="384.0" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="471.9" y="476.5" font-size="10.5" font-weight="700" fill="#0f766e">0.443 s</text>
+  <text x="461.3" y="476.5" font-size="10.5" font-weight="700" fill="#0f766e">0.332 s</text>
   <rect x="760" y="472" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="488" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">38.0× <tspan font-weight="400" fill="#94a3b8">/</tspan> 59.6×</text>
+  <text x="826" y="488" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">50.8× <tspan font-weight="400" fill="#94a3b8">/</tspan> 79.6×</text>
   <rect x="20" y="507" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="524" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">line_multiview_m5</text>
   <text x="220" y="539" font-size="10.5" fill="#64748b" text-anchor="end">3,651 roots · 9×15</text>
-  <rect x="232.0" y="512" width="239.0" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="512" width="238.5" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="524" width="360.7" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="535" width="382.2" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="476.0" y="520.5" font-size="10.5" font-weight="700" fill="#0f766e">0.496 s</text>
+  <text x="475.5" y="520.5" font-size="10.5" font-weight="700" fill="#0f766e">0.490 s</text>
   <rect x="760" y="516" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="532" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">28.0× <tspan font-weight="400" fill="#94a3b8">/</tspan> 50.6×</text>
+  <text x="826" y="532" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">28.4× <tspan font-weight="400" fill="#94a3b8">/</tspan> 51.3×</text>
   <text x="220" y="568" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">alt_nine_point_four_bar</text>
   <text x="220" y="583" font-size="10.5" fill="#64748b" text-anchor="end">8,652 roots · 24×16</text>
-  <rect x="232.0" y="556" width="256.8" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="556" width="252.1" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="568" width="371.2" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="579" width="411.1" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="493.8" y="564.5" font-size="10.5" font-weight="700" fill="#0f766e">0.808 s</text>
+  <text x="489.1" y="564.5" font-size="10.5" font-weight="700" fill="#0f766e">0.709 s</text>
   <rect x="760" y="560" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="576" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">23.0× <tspan font-weight="400" fill="#94a3b8">/</tspan> 68.7×</text>
+  <text x="826" y="576" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">26.2× <tspan font-weight="400" fill="#94a3b8">/</tspan> 78.3×</text>
   <rect x="20" y="595" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="612" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">helton_vinnikov_quintic</text>
   <text x="220" y="627" font-size="10.5" fill="#e11d48" text-anchor="end">33,280 roots · 10×10 · v2 :cert timeout</text>
-  <rect x="232.0" y="600" width="258.7" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="600" width="254.3" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="612" width="399.8" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="623" width="416.4" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="495.7" y="608.5" font-size="10.5" font-weight="700" fill="#0f766e">0.850 s</text>
+  <text x="491.3" y="608.5" font-size="10.5" font-weight="700" fill="#0f766e">0.754 s</text>
   <text x="653.4" y="631" font-size="10" font-weight="700" fill="#e11d48">timeout</text>
   <rect x="760" y="604" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="620" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">47.9× <tspan font-weight="400" fill="#94a3b8">/</tspan> >75.3×</text>
+  <text x="826" y="620" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">54.0× <tspan font-weight="400" fill="#94a3b8">/</tspan> >85.0×</text>
   <text x="220" y="656" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">phylo_cfn_5leaf_ml</text>
   <text x="220" y="671" font-size="10.5" fill="#64748b" text-anchor="end">5,344 roots · 23×16</text>
-  <rect x="232.0" y="644" width="279.0" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="644" width="283.0" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="656" width="368.9" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="667" width="391.1" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="516.0" y="652.5" font-size="10.5" font-weight="700" fill="#0f766e">1.48 s</text>
+  <text x="520.0" y="652.5" font-size="10.5" font-weight="700" fill="#0f766e">1.656 s</text>
   <rect x="760" y="648" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="664" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">11.7× <tspan font-weight="400" fill="#94a3b8">/</tspan> 21.6×</text>
+  <text x="826" y="664" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">10.5× <tspan font-weight="400" fill="#94a3b8">/</tspan> 19.4×</text>
   <rect x="20" y="683" width="880" height="40" fill="#f8fafc" rx="6"/>
   <text x="220" y="700" font-size="12" font-weight="600" fill="#0f172a" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">genus5_quadritangents</text>
   <text x="220" y="715" font-size="10.5" fill="#e11d48" text-anchor="end">11,904 roots · 32×45 · v2 :cert timeout</text>
-  <rect x="232.0" y="688" width="300.0" height="10" fill="#0f766e" rx="2.5"/>
+  <rect x="232.0" y="688" width="294.6" height="10" fill="#0f766e" rx="2.5"/>
   <rect x="232.0" y="700" width="398.2" height="9" fill="#94a3b8" rx="2.5"/>
   <rect x="232.0" y="711" width="418.8" height="9" fill="#e11d48" opacity="0.85" rx="2.5"/>
-  <text x="537.0" y="696.5" font-size="10.5" font-weight="700" fill="#0f766e">2.64 s</text>
+  <text x="531.6" y="696.5" font-size="10.5" font-weight="700" fill="#0f766e">2.276 s</text>
   <text x="655.8" y="719" font-size="10" font-weight="700" fill="#e11d48">timeout</text>
   <rect x="760" y="692" width="132" height="24" fill="#f0fdfa" rx="12"/>
-  <text x="826" y="708" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">14.7× <tspan font-weight="400" fill="#94a3b8">/</tspan> >25.9×</text>
+  <text x="826" y="708" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="middle">17.1× <tspan font-weight="400" fill="#94a3b8">/</tspan> >30.1×</text>
   <rect x="28" y="756" width="864" height="64" fill="#f8fafc" stroke="#e2e8f0" rx="10"/>
   <text x="48" y="778" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#64748b">TOTAL TIME (14 SYSTEMS)</text>
-  <text x="48" y="801" font-size="14.5" font-weight="700" fill="#0f766e">7.2 s vs. 204.7 s / 351.2 s+</text>
+  <text x="48" y="801" font-size="14.5" font-weight="700" fill="#0f766e">6.657 s vs. 204.7 s / 351.2 s+</text>
   <text x="344" y="778" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#64748b">CERTIFIED ROOTS FOUND</text>
   <text x="344" y="801" font-size="14.5" font-weight="700" fill="#0f766e">73,096 / 73,096 (14/14)</text>
   <text x="592" y="778" font-size="10" font-weight="700" letter-spacing="0.06em" fill="#64748b">TRACKING FAILURES</text>
