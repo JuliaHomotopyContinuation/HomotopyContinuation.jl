@@ -21,6 +21,24 @@ struct CertificationSummary
     spilled::Int
     file_bytes::Int64
 end
+function Base.show(io::IO, s::CertificationSummary)
+    print(io, "CertificationSummary(", s.certified, " certified, ", s.distinct, " distinct)")
+end
+
+Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = _print_block(io) do io
+    _print_header(io, "CertificationSummary")
+    println(io, "• $(s.certified) certified $(_plural("interval", s.certified)) ",
+        "($(s.real) real, $(s.certified - s.real) complex)")
+    println(io, "• $(s.failed) not certified")
+    println(io, "• $(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
+        "($(s.distinct_real) real, $(s.distinct - s.distinct_real) complex)")
+    # Information that v2 did not have.
+    s.undecided && _println_warning(io,
+        "• distinctness not proven (overlapping intervals), see distinctness_proven")
+    s.spilled > 0 && println(io, "• $(s.spilled) $(_plural("certificate", s.spilled)) ",
+        "moved to disk ($(Base.format_bytes(s.file_bytes)))")
+end
+
 ncertified(s::CertificationSummary) = s.certified
 nreal_certified(s::CertificationSummary) = s.real
 ndistinct_certified(s::CertificationSummary) = s.distinct
@@ -156,6 +174,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
     cs = Certificate[]
     real = 0
     real_ids = BitSet()
+    ncert = nreal_cert = nfailed = 0
     done = 0
     seen = 0
     total = length(xs)
@@ -173,8 +192,11 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         end
         done += n
         empty!(points)
-        show_progress && _progress_batch(:certification, seen, total)
-        isnothing(d) && return
+        for j in base+1:base+n
+            c = cs[j]
+            is_certified(c) ? (ncert += 1; nreal_cert += is_real(c)) : (nfailed += 1)
+        end
+        isnothing(d) && (show_progress && report(); return)
         for c in cs
             if !is_certified(c)
                 d.failed += 1
@@ -187,6 +209,15 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
                 push!(real_ids, representative)
             end
         end
+        show_progress && report()
+    end
+    function report()
+        _observing(:monodromy) && return
+        counts = (; certified = ncert, real_certified = nreal_cert, failed = nfailed,
+            paths = seen, iterator = Int(xs isa ResultIterator),
+            (isnothing(d) ? (;) : (; distinct = length(d), distinct_real = length(real_ids),
+                spilled = length(d.roots.offsets), file_bytes = position(d.roots.io)))...)
+        _progress(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
     end
     if xs isa ResultIterator
         for r in xs
@@ -195,11 +226,11 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
                 push!(points, isnothing(r.x_ext) ? r.x : r.x_ext)
                 length(points) == batch_size && flush_batch!()
             elseif show_progress && seen % batch_size == 0
-                _progress_batch(:certification, seen, total)
+                report()
             end
         end
         flush_batch!()
-        show_progress && _progress_batch(:certification, seen, total)
+        show_progress && report()
     else
         for x in xs
             seen += 1

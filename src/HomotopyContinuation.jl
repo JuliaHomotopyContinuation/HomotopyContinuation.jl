@@ -27,6 +27,12 @@ include("la/factorizations.jl")
 # ModelKit and HomotopyContinuation define methods of the same `is_real` function.
 function is_real end
 
+include("printing.jl")
+export LocalAlgebra, LocalBranches, ProjectedWitness,
+    ProjectiveDecomposition, MultidegreeWitness, EDCriticalPoints, RealPointsPerComponent,
+    DeflatedWitness, LVZDeflation, DecompositionUpdate, CertifiedPaths, ImageDimension,
+    TraceTestResult, PseudoWitnessCollection, MultiprojectiveMembership, Implicitization,
+    MonodromyDecomposition
 include("ModelKit.jl")
 using .ModelKit: ComplexDF64, ComplexQD,
     BALL_U, up, down, ddup, l1, rot_i,
@@ -165,6 +171,7 @@ include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 
 include("solve/start_pairs.jl")
+include("displays.jl")
 include("hc_compat.jl")
 
 # Native pkgimage precompilation workload

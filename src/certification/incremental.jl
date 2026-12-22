@@ -37,6 +37,9 @@ function DistinctCertifiedSolutions(F::_StartSystemInput, p = nothing)
 end
 
 Base.length(d::DistinctCertifiedSolutions) = length(d.roots)
+Base.show(io::IO, d::DistinctCertifiedSolutions) =
+    print(io, "DistinctCertifiedSolutions with $(length(d)) distinct ",
+        _plural("solution", length(d)))
 nduplicates(d::DistinctCertifiedSolutions) = d.duplicates
 nfailed(d::DistinctCertifiedSolutions) = d.failed
 distinctness_proven(d::DistinctCertifiedSolutions) = !d.undecided

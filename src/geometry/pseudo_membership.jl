@@ -893,7 +893,9 @@ Compute the codimension-1 components of the closure boundary
 3. Project each component to `ℂᵐ` and retain components of dimension `dim Y - 1`
    whose generic point lies in `closure(π(X)) \\ π(X)` (`status === :in_closure_only`).
 """
-function projection_boundary(PW::PseudoWitnessSet;
+projection_boundary(PW::PseudoWitnessSet; kwargs...) =
+    PseudoWitnessCollection(merge((; operation = :projection_boundary), _projection_boundary_impl(PW; kwargs...)))
+function _projection_boundary_impl(PW::PseudoWitnessSet;
         seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7)
     PW.image_dim >= 1 || return (; boundary_components = PseudoWitnessSet[],
         candidates = PseudoWitnessSet[], decomposition = nothing)
@@ -956,7 +958,9 @@ Cut `Y = closure(π(X)) ⊆ ℂᵐ` by explicit polynomial equation(s) `G(y) = 0
 coordinates without computing defining equations of `Y`, by pulling `G` back to `X`
 (clearing denominators if `PW.map` is rational), decomposing, and projecting back.
 """
-function slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
+slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable}; kwargs...) =
+    PseudoWitnessCollection(merge((; operation = :slice), _slice_pseudo_witness_impl(PW, eqs, target_vars; kwargs...)))
+function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
         seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7, prune::Bool = true)
     m = target_dim(PW)
     length(target_vars) == m || throw(DimensionMismatch("expected $m target variables"))
@@ -1006,7 +1010,9 @@ elimination (Hauenstein-Wampler 2017 unification):
 - `method = :product_nid`: solves the full fiber product `π₁(x) = π₂(z)` via `nid`,
   handling excess-dimensional and mixed-dimension intersections.
 """
-Base.@nospecializeinfer function intersect_pseudo_witness_sets(PW1::PseudoWitnessSet,
+intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; kwargs...) =
+    PseudoWitnessCollection(merge((; operation = :intersection), _intersect_pseudo_witness_sets_impl(PW1, PW2; kwargs...)))
+Base.@nospecializeinfer function _intersect_pseudo_witness_sets_impl(PW1::PseudoWitnessSet,
         PW2::PseudoWitnessSet; method::Symbol = :auto, seed::Integer = 0, workers::Int = 1,
         tol::Real = 1e-7, do_trace::Bool = true)
     _intersect_pseudo_witness_sets_impl(PW1, PW2, method, UInt64(seed), workers, Float64(tol),
@@ -1276,5 +1282,43 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         return (; components = accepted, decomposition = D_prod, method = :product_nid)
     else
         throw(ArgumentError("unknown intersect_pseudo_witness_sets method :$eff_method"))
+    end
+end
+
+"""
+    PseudoWitnessCollection
+
+Result of [`projection_boundary`](@ref), [`slice_pseudo_witness`](@ref) and
+[`intersect_pseudo_witness_sets`](@ref). The field `components` (or
+`boundary_components`) holds the pseudo-witness sets, `operation` names the function.
+Other fields: `candidates`, `decomposition`, `accounting`, `method`.
+"""
+@named_result PseudoWitnessCollection
+
+_pw_components(C::PseudoWitnessCollection) =
+    haskey(C, :components) ? C.components : C.boundary_components
+
+Base.show(io::IO, C::PseudoWitnessCollection) = print(io, "PseudoWitnessCollection(:",
+    C.operation, ", ", _count_string(length(_pw_components(C)), "component"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", C::PseudoWitnessCollection)
+    _print_block(io) do io
+        comps = _pw_components(C)
+        n = length(comps)
+        title = C.operation === :projection_boundary ? "Projection boundary" :
+            C.operation === :slice ? "Sliced pseudo-witness set" : "Intersection of images"
+        _print_header(io, "$title with $n $(_plural("component", n))")
+        haskey(C, :method) && println(io, "• method: ", C.method)
+        if n > 0
+            rows = [[image_dim(PW), degree(PW), PW.fiber_dim, PW.fiber_degree, PW.coverage,
+                PW.trace_status] for PW in comps]
+            _box_table(io, ["image dim", "degree", "fiber dim", "fiber degree", "coverage", "trace"], rows)
+            println(io)
+        end
+        haskey(C, :candidates) && println(io, "• candidates: ", length(C.candidates))
+        haskey(C, :accounting) && println(io, "• path accounting: ", sprint(show, C.accounting))
+        if haskey(C, :decomposition) && !isnothing(C.decomposition)
+            println(io, "• decomposition: ", sprint(show, C.decomposition))
+        end
     end
 end

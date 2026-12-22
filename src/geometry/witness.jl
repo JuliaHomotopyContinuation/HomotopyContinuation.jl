@@ -35,8 +35,10 @@ ambient_dim(W::WitnessSet) = ambient_dim(W.slice)
 ModelKit.degree(W::WitnessSet) = length(W.points)
 solutions(W::WitnessSet) = W.points
 certification(W::WitnessSet) = W.certification
-Base.show(io::IO, W::WitnessSet) = print(io, "WitnessSet(dim=", dim(W),
-    ", points=", degree(W), ", coverage=", W.coverage, ", trace=", W.trace_status, ")")
+function Base.show(io::IO, W::WitnessSet)
+    print(io, "Witness set for dimension ", dim(W), " of degree ", degree(W))
+    W.coverage === :partial && print(io, " (possibly incomplete)")
+end
 
 """Witness sets, numerical components and the path evidence for each stage."""
 struct NumericalDecomposition
@@ -76,8 +78,13 @@ ncomponents(D::NumericalDecomposition, d::Int; kwargs...) = ncomponents(D; dim =
 components(D::NumericalDecomposition) = D.components
 components(D::NumericalDecomposition, d::Int) = filter(W -> dim(W) == d, D.components)
 function Base.show(io::IO, D::NumericalDecomposition)
-    print(io, "NumericalDecomposition(", length(D.sets), " witness sets, ",
-        length(D.components), " numerical components)")
+    n = length(D.components)
+    if n == 0
+        print(io, "Numerical decomposition with ", length(D.sets), " witness ",
+            _plural("set", length(D.sets)), " (not decomposed)")
+    else
+        print(io, "Numerical irreducible decomposition with ", n, " ", _plural("component", n))
+    end
 end
 
 function _geometry_system(F, parameters = nothing)

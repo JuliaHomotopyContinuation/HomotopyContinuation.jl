@@ -13,6 +13,9 @@ struct _StartPaths{A} <: AbstractVector{_StartPath{A}}
     source::A
 end
 Base.size(p::_StartPaths) = size(p.source)
+# Summarize the start solutions instead of listing every point.
+Base.show(io::IO, p::_StartPaths) = show(io, p.source)
+Base.show(io::IO, ::MIME"text/plain", p::_StartPaths) = show(io, p.source)
 function Base.getindex(p::_StartPaths, i::Int)
     checkbounds(p, i)
     _StartPath(p.source, i)

@@ -624,6 +624,7 @@ function _lift_ab_initio_torn_result(
             R_core.endgame, certify, rtol, seconds; workers, tighten_undecided = false)
     end
 
+    _fill_residuals!(lifted_records, F_orig, q_orig)
     with_fields(R_core; records = lifted_records, conflicts, unsure, seconds,
         certification = lifted_cert, clusters = lifted_clusters)
 end

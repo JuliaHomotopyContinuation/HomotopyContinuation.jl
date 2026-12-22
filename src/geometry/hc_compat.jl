@@ -32,6 +32,8 @@ HomotopyContinuation.results(W::WitnessSet) = W.records
 is_irreducible(W::WitnessSet) = is_irreducible(W.native)
 Base.show(io::IO, W::WitnessSet) = show(io, W.native)
 Base.show(io::IO, D::NumericalIrreducibleDecomposition) = show(io, D.native)
+Base.show(io::IO, m::MIME"text/plain", W::WitnessSet) = show(io, m, W.native)
+Base.show(io::IO, m::MIME"text/plain", D::NumericalIrreducibleDecomposition) = show(io, m, D.native)
 
 function _geometry(F, projective, seed)
     sys = HomotopyContinuation._slice_system(F)
@@ -172,8 +174,18 @@ function HomotopyContinuation.membership(x::AbstractVector{<:Number}, W::Witness
     end
     membership(x, W.native; kwargs...)
 end
-HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet; kwargs...) =
-    [membership(x, W; kwargs...) for x in xs]
+function HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
+        show_progress = false, kwargs...)
+    HomotopyContinuation._with_progress(show_progress, :membership, W.system, nothing;
+            mode = :membership) do
+        n = length(xs)
+        map(enumerate(xs)) do (i, x)
+            r = membership(x, W; kwargs...)
+            n > 1 && HomotopyContinuation._progress_batch(:membership, i, n)
+            r
+        end
+    end
+end
 
 trace_test(W::WitnessSet, args...; kwargs...) = trace_test(W.native, args...; kwargs...)
 
@@ -196,7 +208,7 @@ function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwa
         return _cut(X, only(inline_defs(Y.system)); show_progress, kwargs...)
     end
     X.projective && throw(ArgumentError("use a common chart before intersecting components"))
-    result = intersect_witness_sets(X.native, Y.native; progress = show_progress, kwargs...)
+    result = _intersect_witness_sets_report(X.native, Y.native; show_progress, kwargs...)
     isempty(result.unresolved) || error("inconclusive intersection membership")
     [WitnessSet(W, W.system, false) for W in result.components]
 end

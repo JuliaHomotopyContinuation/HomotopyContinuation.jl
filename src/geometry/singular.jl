@@ -72,10 +72,10 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
                 end
             end
             if !isnothing(cert)
-                return (; system = cur_sys, slice = cur_L, point = x_pol,
+                return LVZDeflation((; system = cur_sys, slice = cur_L, point = x_pol,
                     ambient_point = x_pol[1:n_orig], cert, square = square_sys,
                     depth, ambient_dim = n_orig, lifted_dim = n_cur, ranks,
-                    regular = true, parallel_invariant = true)
+                    regular = true, parallel_invariant = true))
             end
         end
         depth == max_depth && break
@@ -166,9 +166,35 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
             LinearSubspace([cur_L.A zeros(ComplexF64, d, q_dim)], cur_L.b)
         cur_x = [cur_x; ξ0]
     end
-    (; system = cur_sys, slice = cur_L, point = cur_x, ambient_point = cur_x[1:n_orig],
-        cert = nothing, square = nothing, depth = max_depth, ambient_dim = n_orig,
-        lifted_dim = length(cur_x), ranks, regular = false, parallel_invariant = true)
+    LVZDeflation((; system = cur_sys, slice = cur_L, point = cur_x,
+        ambient_point = cur_x[1:n_orig], cert = nothing, square = nothing, depth = max_depth,
+        ambient_dim = n_orig, lifted_dim = length(cur_x), ranks, regular = false,
+        parallel_invariant = true))
+end
+
+"""
+    LVZDeflation
+
+Result of [`deflate_lvz`](@ref). Fields: `system` and `slice` (the deflated system and
+slice), `point` (the deflated point), `ambient_point`, `cert` (certificate of the
+regular point, or `nothing`), `square`, `depth`, `ambient_dim`, `lifted_dim`, `ranks`,
+`regular` and `parallel_invariant`.
+"""
+@named_result LVZDeflation
+
+Base.show(io::IO, D::LVZDeflation) = print(io, "LVZDeflation(depth ", D.depth, ", ",
+    D.regular ? "regular" : "not regular", ")")
+
+function Base.show(io::IO, ::MIME"text/plain", D::LVZDeflation)
+    _print_block(io) do io
+        println(io, "LVZ deflation of ", _point_string(D.ambient_point), ":")
+        println(io, " • depth → ", D.depth)
+        println(io, " • Jacobian ranks → ", join(D.ranks, ", "))
+        println(io, " • variables → ", D.ambient_dim, " → ", D.lifted_dim)
+        line = " • regular → " * string(D.regular)
+        D.regular ? println(io, line) : _println_warning(io, line)
+        print(io, " • certified → ", !isnothing(D.cert) && is_certified(D.cert))
+    end
 end
 
 # Endgame clusters belong to the randomized square slice. Establish isolation

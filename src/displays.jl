@@ -1,0 +1,335 @@
+# Displays for result and option types that had none: a one-line `show` and,
+# where the type carries more information, a v2-style `text/plain` block.
+
+## Solve results
+
+function Base.show(io::IO, c::SingularCluster)
+    print(io, "SingularCluster(", _count_string(length(c.members), "path"), " at ",
+        _point_string(c.point), ", multiplicity ", c.multiplicity, ")")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", c::SingularCluster)
+    _print_block(io) do io
+        println(io, "SingularCluster:")
+        println(io, " • point → ", _point_string(c.point; maxlen = 10))
+        println(io, " • multiplicity → ", c.multiplicity)
+        println(io, " • paths → ", _short_list(c.members))
+        println(io, " • winding numbers → ", _short_list(c.windings))
+        c.consistent || _println_warning(io, " • the paths disagree on the winding number")
+        _print_fieldname(io, "dimension", c.dim)
+        print(io, " • isolated → ", isnothing(c.isolated) ? "undecided" : c.isolated)
+    end
+end
+
+Base.show(io::IO, e::EndgameResult) = print(io, "EndgameResult(:", e.kind,
+    e.winding > 1 ? ", winding $(e.winding)" : "", ")")
+
+function Base.show(io::IO, ::MIME"text/plain", e::EndgameResult)
+    _print_block(io) do io
+        println(io, "EndgameResult:")
+        println(io, " • kind → ", e.kind)
+        println(io, " • solution → ", _point_string(e.x; maxlen = 10))
+        println(io, " • winding_number → ", e.winding)
+        println(io, " • accuracy → ", _num(e.accuracy))
+        isnan(e.cond) || println(io, " • condition_jacobian → ", _num(e.cond))
+        println(io, " • radius → ", _num(e.radius))
+        println(io, " • steps → ", e.steps)
+        e.confirmation === :none || println(io, " • confirmation → ", e.confirmation)
+        print(io, " • extended_precision → ", !isnothing(e.x_ext))
+    end
+end
+
+Base.show(io::IO, D::DuplicateResult) = print(io, "DuplicateResult(",
+    _count_string(nclusters(D), "cluster"), " of ", _count_string(length(D.cluster), "point"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", D::DuplicateResult)
+    _print_block(io) do io
+        println(io, "DuplicateResult:")
+        println(io, " • points → ", length(D.cluster))
+        println(io, " • clusters → ", nclusters(D))
+        groups = Dict{Int,Vector{Int}}()
+        for (i, c) in enumerate(D.cluster)
+            push!(get!(groups, c, Int[]), i)
+        end
+        dups = sort!([g for g in values(groups) if length(g) > 1]; by = first)
+        isempty(dups) || println(io, " • duplicate groups → ", _short_list(dups; max = 6))
+        isempty(D.unsure) || _println_warning(io, " • undecided pairs → " * _short_list(D.unsure; max = 6))
+        print(io, " • unconverged points → ", isempty(D.unconverged) ? "none" : _short_list(D.unconverged))
+    end
+end
+
+## Certified tracking
+
+Base.show(io::IO, s::StrandSeparation) = print(io, "StrandSeparation(strands ", s.strand_a,
+    " and ", s.strand_b, " on piece ", s.piece, ", ", s.certified ? "certified" : "not certified", ")")
+
+function Base.show(io::IO, s::CertifiedTubeSegment)
+    print(io, "CertifiedTubeSegment(t ∈ [", _num(Float64(s.t0)), ", ", _num(Float64(s.t1)),
+        "], radius ", _num(maximum(s.tube_radius; init = 0.0)), ")")
+end
+
+## Audit and repair
+
+Base.show(io::IO, h::PathReplayHandle) = print(io, "PathReplayHandle(stage ", h.stage_id,
+    " :", h.stage, ", path ", h.path_index, ", :", h.status, ")")
+
+function Base.show(io::IO, ::MIME"text/plain", h::PathReplayHandle)
+    _print_block(io) do io
+        println(io, "PathReplayHandle:")
+        println(io, " • stage → ", h.stage_id, " (", h.stage, ", dimension ", h.dimension, ")")
+        isnothing(h.leg) || println(io, " • segment → ", h.leg)
+        println(io, " • path → ", h.path_index)
+        println(io, " • status → ", h.status, " (", h.reason, ")")
+        println(io, " • stopped at t → ", _num(h.t_stop))
+        isnothing(h.x_stop) || println(io, " • point → ", _point_string(h.x_stop))
+        h.endgame_confirmation === :none || println(io, " • endgame confirmation → ", h.endgame_confirmation)
+        println(io, " • residual → ", _num(h.residual_inf))
+        print(io, " • condition number → ", _num(h.cond_2))
+    end
+end
+
+Base.show(io::IO, c::EvidenceCard) = print(io, "EvidenceCard(component ", c.component_index,
+    ", dimension ", c.dimension, ", degree ", c.degree, ", ", c.evidence_level, ")")
+
+function Base.show(io::IO, ::MIME"text/plain", c::EvidenceCard)
+    _print_block(io) do io
+        println(io, "EvidenceCard for component ", c.component_index, ":")
+        println(io, " • dimension → ", c.dimension)
+        println(io, " • degree → ", c.degree)
+        isnothing(c.multiplicity) || println(io, " • multiplicity → ", c.multiplicity)
+        println(io, " • evidence level → ", c.evidence_level)
+        println(io, " • equations → ", c.equations, " (worst residual ", _num(c.worst_dd_residual), ")")
+        println(io, " • distinctness → ", c.distinctness)
+        println(io, " • merges → ", c.merges, " (", _count_string(c.merge_loop_count, "loop"), ")")
+        println(io, " • trace test → ", c.trace_status, " (error ", _num(c.trace_error), ")")
+        print(io, " • cross-checks → ", isempty(c.cross_checks) ? "none" : join(c.cross_checks, ", "))
+    end
+end
+
+Base.show(io::IO, a::RepairAction) = print(io, "RepairAction(:", a.verb, ")")
+Base.show(io::IO, ::MIME"text/plain", a::RepairAction) =
+    print(io, "RepairAction :", a.verb, ": ", a.description)
+
+Base.show(io::IO, f::AuditFinding) = print(io, "AuditFinding(:", f.kind, ", :", f.severity, ")")
+
+function Base.show(io::IO, ::MIME"text/plain", f::AuditFinding)
+    _print_block(io) do io
+        line = "AuditFinding " * string(f.kind) * " (" * string(f.severity) * ")"
+        f.severity in (:weak_evidence, :info) ? println(io, line) : _println_warning(io, line)
+        println(io, " • stage → ", f.stage, isnothing(f.stage_id) ? "" : " [$(f.stage_id)]")
+        _print_fieldname(io, "dimension", f.dimension)
+        _print_fieldname(io, "witness set", f.witness_set_index)
+        isempty(f.path_indices) || println(io, " • paths → ", _short_list(f.path_indices))
+        isempty(f.handles) || println(io, " • path handles → ", length(f.handles))
+        if !isempty(f.actions)
+            println(io, " • repair actions:")
+            for a in f.actions
+                println(io, "     ", a.verb, ": ", a.description)
+            end
+        end
+        print(io, " • details → ", isempty(f.details) ? "none" : join(keys(f.details), ", "))
+    end
+end
+
+Base.show(io::IO, s::RepairStep) = print(io, "RepairStep(round ", s.round, ", :", s.verb,
+    ", ", s.improved ? "improved" : "no-op", ")")
+Base.show(io::IO, ::MIME"text/plain", s::RepairStep) =
+    print(io, "RepairStep round ", s.round, " [", s.improved ? "improved" : "no-op", "] ",
+        s.finding_kind, " → ", s.verb, ": ", s.summary)
+
+## Options, caches and checkpoint stores
+
+Base.show(io::IO, o::MonodromyOptions) = print(io, "MonodromyOptions(graph = :", o.graph,
+    ", stopping = :", o.stopping, ")")
+Base.show(io::IO, ::MIME"text/plain", o::MonodromyOptions) =
+    _print_block(io -> _print_fieldnames(io, o; title = "MonodromyOptions"), io)
+Base.show(io::IO, ::MIME"text/plain", o::DeflationOptions) =
+    _print_block(io -> _print_fieldnames(io, o; title = "DeflationOptions"), io)
+Base.show(io::IO, ::MIME"text/plain", o::DetourOptions) =
+    _print_block(io -> _print_fieldnames(io, o; title = "DetourOptions"), io)
+
+Base.show(io::IO, c::CertifyCache) = print(io, "CertificationCache(",
+    size(c.F, 1), "×", size(c.F, 2), " system)")
+Base.show(io::IO, c::MemoryCheckpoints) = print(io, "MemoryCheckpoints(",
+    _count_string(length(c.records), "record"), ")")
+Base.show(io::IO, c::DirectoryCheckpoints) = print(io, "DirectoryCheckpoints(", repr(c.path), ")")
+Base.show(io::IO, t::TerminalProgress) = print(io, "TerminalProgress(",
+    t.live ? "live" : "log", t.color ? ", color" : "", ")")
+function Base.show(io::IO, T::Tracker)
+    H = T.homotopy isa SolverHomotopy ? unwrap_homotopy(T.homotopy) : T.homotopy
+    print(io, "Tracker(", size(T.homotopy, 1), "×", size(T.homotopy, 2), " ", nameof(typeof(H)), ")")
+end
+Base.show(io::IO, p::PathStepper) = print(io, "PathStepper(",
+    is_finished(p) ? ":" * string(p.state.status) : "tracking", ")")
+Base.show(io::IO, s::OracleStepper) = print(io, "OracleStepper(", s.oracle, ")")
+
+## Full displays for types with a one-line summary
+
+function Base.show(io::IO, ::MIME"text/plain", W::WitnessSet)
+    _print_block(io) do io
+        _print_header(io, sprint(show, W))
+        vars = variables(W.system)
+        println(io, "• system: ", _count_string(length(W.system), "equation"), " in ",
+            _count_string(length(vars), "variable"), " (", _short_list(string.(vars)), ")")
+        println(io, "• slice: ", _count_string(dim(W), "linear equation"))
+        W.coverage === :partial &&
+            _println_warning(io, "• some paths failed: witness points may be missing")
+        println(io, "• trace test: ", W.trace_status)
+        C = W.certification
+        isnothing(C) || println(io, "• certified: ", ncertified(C), " of ", length(W.points),
+            " points, ", ndistinct_certified(C), " distinct")
+        isnothing(W.square) || println(io, "• overdetermined: certified on a square subsystem")
+        println(io, "• witness points:")
+        _print_points(io, W.points)
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", PW::PseudoWitnessSet)
+    _print_block(io) do io
+        _print_header(io, "Pseudo-witness set of dimension $(PW.image_dim) and degree $(degree(PW))")
+        println(io, "• map: ", sprint(show, PW.map))
+        println(io, "• source dimension: ", PW.source_dim)
+        println(io, "• fiber dimension: ", PW.fiber_dim, isnothing(PW.fiber_degree) ? "" :
+            ", fiber degree $(PW.fiber_degree)")
+        println(io, "• lifts: ", PW.lift_mode, " (", sum(length, PW.lifts; init = 0), " points)")
+        PW.coverage === :partial &&
+            _println_warning(io, "• some paths failed: witness points may be missing")
+        println(io, "• trace test: ", PW.trace_status,
+            isfinite(PW.trace_error) ? " (error $(_num(PW.trace_error)))" : "")
+        C = PW.certification
+        isnothing(C) || println(io, "• certified lifts: ", ncertified(C), " of ", length(certificates(C)))
+        println(io, "• image points:")
+        _print_points(io, PW.images)
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", PD::ProjectedDecomposition)
+    _print_block(io) do io
+        n = length(PD.components)
+        _print_header(io, "Projected decomposition with $n $(_plural("component", n))")
+        println(io, "• map: ", sprint(show, PD.map))
+        if n > 0
+            println(io, "\n degree table of images:")
+            _degree_table(io, [(PW.image_dim, degree(PW)) for PW in PD.components];
+                title = "degrees of images")
+            println(io)
+        end
+        isempty(PD.pruned) || println(io, "• pruned components: ", length(PD.pruned),
+            " (", _short_list(unique(string(get(p, :reason, "")) for p in PD.pruned)), ")")
+        print(io, "• source: ", sprint(show, PD.source))
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
+    _print_block(io) do io
+        println(io, "CertifiedPathResult:")
+        line = " • return_code → " * string(r.return_code)
+        r.certified ? println(io, line) : _println_warning(io, line)
+        println(io, " • certified → ", r.certified)
+        println(io, " • steps → ", r.steps, " (", r.rejections, " rejected)")
+        println(io, " • arithmetic → ", r.max_tier, " (", r.max_precision_bits, " bits)")
+        r.chart_switches > 0 && println(io, " • chart switches → ", r.chart_switches)
+        println(io, " • start → ", sprint(show, r.start_box))
+        print(io, " • end → ", sprint(show, r.end_box))
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", G::CertifiedMonodromyGroup)
+    _print_block(io) do io
+        _print_header(io, "Monodromy group of degree $(G.degree)" * (G.certified ? " (certified)" : ""))
+        println(io, "• order: ", G.order)
+        println(io, "• generators: ", length(G.generators), " from ", _count_string(length(G.loops), "loop"))
+        println(io, "• transitive: ", G.transitive, G.transitive ? "" :
+            " (" * _count_string(length(G.orbits), "orbit") * " of sizes " *
+            _short_list(sort(length.(G.orbits); rev = true)) * ")")
+        if G.transitive
+            println(io, "• primitive: ", G.primitive)
+            G.primitive || isempty(G.minimal_blocks) ||
+                println(io, "• minimal block systems: ", length(G.minimal_blocks), " (block sizes ",
+                    _short_list(unique(length(first(b)) for b in G.minimal_blocks)), ")")
+        end
+        G.certified || _print_warning(io, "• not every loop is certified")
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", r::CertifiedTraceResult)
+    _print_block(io) do io
+        println(io, "CertifiedTraceResult:")
+        println(io, " • status → ", r.status)
+        println(io, " • trace defect ∈ [", _num(r.defect_lower_bound), ", ", _num(r.defect_upper_bound), "]")
+        println(io, " • certified paths → ", r.certified_paths, " of ", r.total_paths)
+        isnothing(r.bezout_bound) || println(io, " • Bézout bound → ", r.bezout_bound)
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", C::HypersurfaceComplement)
+    _print_block(io) do io
+        n = nregions(C)
+        _print_header(io, "Complement of a real hypersurface in ℝ^$(C.oracle.ambient_dim) with $n $(_plural("region", n))")
+        idx = [rp.index for rp in C.routing_points]
+        println(io, "• routing points: ", length(C.routing_points), " (",
+            join(("$(count(==(k), idx)) of index $k" for k in sort!(unique(idx))), ", "), ")")
+        println(io, "• connections: ", length(C.edges))
+        if n > 0
+            rows = [[i, length(C.regions[i]), C.euler_characteristics[i], _point_string(C.samples[i])]
+                for i in 1:n]
+            _box_table(io, ["region", "routing points", "Euler char.", "sample"], rows)
+        end
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", P::NewtonPolytopeResult)
+    _print_block(io) do io
+        _print_header(io, "Newton polytope of dimension $(P.affine_dim) in ℝ^$(P.ambient_dim)")
+        println(io, "• degree: ", P.degree)
+        println(io, "• vertices: ", length(P.vertices))
+        for v in Iterators.take(P.vertices, 8)
+            println(io, "   ", v)
+        end
+        length(P.vertices) > 8 && println(io, "   ⋮ (", length(P.vertices) - 8, " more)")
+        println(io, "• facets: ", length(P.b_ineq))
+        println(io, "• oracle queries: ", P.queries)
+        line = "• all facets confirmed: " * string(P.all_facets_confirmed)
+        P.all_facets_confirmed ? print(io, line) : _print_warning(io, line)
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", r::TropicalMembershipResult)
+    _print_block(io) do io
+        println(io, "TropicalMembershipResult:")
+        println(io, " • status → ", r.status)
+        println(io, " • in tropical variety → ", ismissing(r.in_trop) ? "undecided" : r.in_trop)
+        println(io, " • direction → ", _point_string(r.direction; maxlen = 10))
+        print(io, " • coordinate projections tested → ", length(r.projection_results))
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", MC::MultiprojectiveWitnessCollection)
+    _print_block(io) do io
+        k = length(MC.groups)
+        _print_header(io, "Multiprojective witness collection of dimension $(MC.dim)")
+        println(io, "• factors: ", join(("ℙ^$(length(g) - 1)" for g in MC.groups), " × "))
+        degs = sort!(collect(MC.multidegrees); by = first)
+        rows = [[string(e), d] for (e, d) in degs]
+        _box_table(io, ["multidegree entry", "degree"], rows)
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", S::Solver)
+    _print_block(io) do io
+        m, n = size(S.base_H)
+        println(io, "Solver:")
+        println(io, " • system → ", _count_string(m, "equation"), " in ", _count_string(n, "variable"))
+        println(io, " • homotopy → ", nameof(typeof(unwrap_homotopy(S.base_H))))
+        S.base_H isa ParameterHomotopy && println(io, " • parameters → ", length(S.base_H.p))
+        S.ab_initio === nothing || println(io, " • start system → ", S.ab_initio.mode)
+        println(io, " • targets → ", S.targets)
+        println(io, " • profile → ", S.profile)
+        println(io, " • endgame → ", isnothing(S.endgame) ? "none" : "yes")
+        println(io, " • verify → ", S.verify)
+        println(io, " • certify → ", S.certify)
+        S.torn === nothing || println(io, " • tearing → ", length(S.torn.core_var_indices), " of ",
+            n, " variables in the core")
+        print(io, " • workers → ", S.workers)
+    end
+end

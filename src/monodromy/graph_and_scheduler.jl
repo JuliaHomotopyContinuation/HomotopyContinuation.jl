@@ -1245,6 +1245,9 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                     _save_discovery!(progress)
                     stats.completed_cycles += G.round_cycles
                     best_nid, cur_orbs, cur_sols = _best_active_node(G)
+                    for _ in 1:max(1, G.round_cycles)
+                        push!(stats.solutions, cur_orbs)
+                    end
                     if cur_orbs > G.round_start_best_orbits
                         stats.stagnant_cycles = 0
                         G.active_scale = clamp(G.last_trial_scale, 0.25, 16.0)
@@ -1545,6 +1548,7 @@ function _finish_petals!(G, petals, stats, record_permutations)
         end
         added = any(==(petal.id), @view pool.discovered_via[(G.round_start_best_orbits + 1):norb])
         stats.stagnant_cycles = added ? 0 : stats.stagnant_cycles + 1
+        push!(stats.solutions, norb)
     end
     G.round_start_best_orbits = norb
     nothing

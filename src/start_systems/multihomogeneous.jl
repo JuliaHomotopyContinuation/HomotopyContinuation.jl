@@ -527,6 +527,10 @@ struct MultiHomogeneousStartSolutionsIterator <: AbstractVector{Vector{ComplexF6
     block_offsets::Vector{Int}
     total::Int
 end
+Base.show(io::IO, it::MultiHomogeneousStartSolutionsIterator) =
+    print(io, "Solutions iterator for a multi-homogeneous start system (", it.total, " start ",
+        _plural("solution", it.total), ")")
+Base.show(io::IO, ::MIME"text/plain", it::MultiHomogeneousStartSolutionsIterator) = show(io, it)
 
 function _solve_group_linear_tuple(
     G::LinearProductStartSystem,

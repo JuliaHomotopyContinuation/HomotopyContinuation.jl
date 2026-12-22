@@ -161,5 +161,29 @@ function checkpointed_certify_paths(
         previous = current
         anchors = dest
     end
-    (; boxes = anchors, history)
+    CertifiedPaths((; boxes = anchors, history))
+end
+
+"""
+    CertifiedPaths
+
+Result of [`checkpointed_certify_paths`](@ref). Fields: `boxes` (certified endpoints,
+one per start) and `history` (one entry per checkpointed batch and segment).
+"""
+@named_result CertifiedPaths
+
+Base.show(io::IO, C::CertifiedPaths) = print(io, "CertifiedPaths(",
+    _count_string(length(C.boxes), "certified path"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", C::CertifiedPaths)
+    _print_block(io) do io
+        println(io, "CertifiedPaths:")
+        println(io, " • certified paths → ", length(C.boxes))
+        nseg = isempty(C.history) ? 0 : maximum(h -> h.leg, C.history)
+        println(io, " • segments → ", nseg)
+        reused = count(h -> h.source === :reused, C.history)
+        println(io, " • checkpointed batches → ", length(C.history), " (", reused, " reused)")
+        nretry = sum(h -> length(h.retries), C.history; init = 0)
+        print(io, " • retried paths → ", nretry)
+    end
 end

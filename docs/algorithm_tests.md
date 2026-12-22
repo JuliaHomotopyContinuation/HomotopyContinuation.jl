@@ -41,8 +41,8 @@ give the method selection criteria.
 | Singular witness recovery in `nid` | [Dayton, Example 5](https://arxiv.org/abs/2102.09496), [Zeng, Example 9.2](https://arxiv.org/pdf/2101.09180#page=31), [line incidence, Example 2.3](https://arxiv.org/pdf/2511.21333#page=4) | Published systems. The [seven regression tests](../test/literature_test.jl) check the geometric profiles, local multiplicities, distinct witnesses and numerical traces. The [negative tests](../test/retry_test.jl) reject mismatched path counts and nonisolated roots. |
 | `local_algebra` | [Dayton, Li and Zeng, Example 2 and Figure 2](https://arxiv.org/pdf/2103.05738#page=9) | Published. For [x − y + x², x − y + y²](../test/literature_test.jl) at the origin the dimensions are 1, 2, 3, 3. The first repeated dimension gives numerical multiplicity 3. |
 | `local_branches` | [Edwards and Hauenstein, Table 1](https://arxiv.org/pdf/2412.17952#page=18) and [Brake, Hauenstein and Vinzant, Example 7](https://arxiv.org/abs/1605.04203) | Published. The [node](../test/literature_test.jl) has two single cycles. Four lines and their sextic perturbation both have four local branches. Only the lines split globally. |
-| `critical_points` | [Draisma et al., Section 2](https://arxiv.org/pdf/1309.0049#page=4) | Derived. [Squared distance](../test/geometry_test.jl) from (2,0) to the unit circle has stationary points (±1,0). |
-| `real_samples` | [Hauenstein, Theorem 5 and Example 7](https://arxiv.org/pdf/1105.6266#page=8) | Derived. [Circles](../test/cascade_test.jl) with squared radii 1, 0 and −1 give 2, 1 and 0 samples. HomotopyContinuation checks regular stationary points and isolated singular points. This test gives no guarantee for all real components. |
+| `ed_critical_points` | [Draisma et al., Section 2](https://arxiv.org/pdf/1309.0049#page=4) | Derived. [Squared distance](../test/geometry_test.jl) from (2,0) to the unit circle has stationary points (±1,0). |
+| `real_points_per_component` | [Hauenstein, Theorem 5 and Example 7](https://arxiv.org/pdf/1105.6266#page=8) | Derived. [Circles](../test/cascade_test.jl) with squared radii 1, 0 and −1 give 2, 1 and 0 samples. HomotopyContinuation checks regular stationary points and isolated singular points. This test gives no guarantee for all real components. |
 
 ## Numerical methods used by these algorithms
 
@@ -57,7 +57,6 @@ give the method selection criteria.
 | Certified paths | [Duff and Lee, Algorithms 1 and 2](https://arxiv.org/pdf/2402.07053#page=8) | [Path tests](../test/certified_tracking_test.jl) include difficult paths. [Retry tests](../test/retry_test.jl) check failure and recovery with a step limit. |
 | Parameter monodromy and certified permutations | [Duff et al., Algorithm 3.1](https://arxiv.org/abs/1609.08722) and [Duff and Lee, Algorithms 3 to 5](https://arxiv.org/pdf/2603.17288#page=5) | [Graph tests](../test/monodromy_test.jl) and [certified group tests](../test/certified_tracking_test.jl) check fibers and permutations. The [component group tests](../test/component_groups_test.jl) check a transposition on a parabola and a fixed point on a line. |
 
-Checkpoint storage, recovery policy and terminal reporting are HomotopyContinuation features.
+Checkpoint storage and recovery policy are HomotopyContinuation features.
 Their tests compare [continued calculations](../test/monodromy_restart_test.jl)
-with uninterrupted ones, [reject invalid replacements](../test/partition_retry_test.jl)
-and [inspect progress events](../test/progress_test.jl).
+with uninterrupted ones and [reject invalid replacements](../test/partition_retry_test.jl).

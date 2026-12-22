@@ -105,6 +105,10 @@ struct TotalDegreeStartSolutionsIterator <: AbstractVector{Vector{ComplexF64}}
     total::Int
 end
 
+Base.show(io::IO, it::TotalDegreeStartSolutionsIterator) =
+    print(io, it.total, " total degree start solutions for degrees ", it.degrees)
+Base.show(io::IO, ::MIME"text/plain", it::TotalDegreeStartSolutionsIterator) = show(io, it)
+
 function TotalDegreeStartSolutionsIterator(degrees::AbstractVector{<:Integer})
     degs = Int[Int(d) for d in degrees]
     isempty(degs) && throw(ArgumentError("degrees cannot be empty"))

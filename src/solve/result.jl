@@ -26,6 +26,10 @@ With an endgame (`solve(...; endgame)`) the attempts end at the endgame boundary
 - `winding`: the winding number of the path at its endpoint (0 if unknown)
 - `cluster`: index into `SolveResult.clusters` for a singular endpoint (0 otherwise)
 - `endgame`: the [`EndgameResult`](@ref) (`nothing` if the endgame did not run)
+
+`residual` is the infinity norm of the target equations at `x` for a finite endpoint
+(`NaN` if it was not evaluated). `multiplicity` is the number of paths that end at the
+same singular point (the size of its cluster), 1 for a regular endpoint and 0 otherwise.
 """
 mutable struct PathRecord
     start::Int
@@ -40,7 +44,13 @@ mutable struct PathRecord
     endgame::Union{Nothing,EndgameResult}
     x_ext::ExtPoint
     projective_groups::Union{Nothing,Vector{Vector{Int}}}
+    residual::Float64
+    multiplicity::Int
 end
+PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext,
+        projective_groups) =
+    PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext,
+        projective_groups, NaN, 0)
 PathRecord(start, status, x, stage, attempts, reverse) =
     PathRecord(start, status, x, stage, attempts, reverse, :none, 0, 0, nothing, nothing, nothing)
 PathRecord(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame) =
@@ -79,6 +89,37 @@ function SingularCluster(members, point, multiplicity, windings, consistent,
 end
 is_success(r::PathRecord) = r.status === :success
 
+# The multiplicity of a record is the size of its singular cluster.
+function _set_multiplicities!(records::Vector{PathRecord}, clusters::Vector{SingularCluster})
+    for r in records
+        r.multiplicity = if r.kind === :singular
+            0 < r.cluster <= length(clusters) ? clusters[r.cluster].multiplicity : 1
+        else
+            Int(r.status === :success)
+        end
+    end
+    records
+end
+
+# Evaluate the target equations once at every finite endpoint. Records of
+# another dimension (for example before a lift) keep their residual.
+function _fill_residuals!(records::AbstractVector{PathRecord}, @nospecialize(F), @nospecialize(q))
+    F isa ModelKit.InterpretedSystem || return records
+    m, n = size(F)
+    u = Vector{ComplexF64}(undef, m)
+    for r in records
+        (r.status === :success || r.kind === :singular) || continue
+        length(r.x) == n && all(isfinite, r.x) || continue
+        try
+            ModelKit.evaluate!(u, F, r.x, q)
+            r.residual = maximum(abs, u; init = 0.0)
+        catch err
+            err isa InterruptException && rethrow()
+        end
+    end
+    records
+end
+
 """
     SolveResult
 
@@ -116,14 +157,18 @@ struct SolveResult
     stopped::Bool
     seed::Union{Nothing,Integer}
     projective_groups::Union{Nothing,Vector{Vector{Int}}}
+    start_system::Symbol
     Base.@nospecializeinfer function SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}},
             unsure::Vector{Int}, @nospecialize(expected), retracked::Vector{Int},
             seconds::Dict{Symbol,Float64}, @nospecialize(certification),
             @nospecialize(endgame), clusters::Vector{SingularCluster},
             normalized::Symbol, targets::Symbol, stopped::Bool, @nospecialize(seed),
-            projective_groups::Union{Nothing,Vector{Vector{Int}}} = nothing)
+            projective_groups::Union{Nothing,Vector{Vector{Int}}} = nothing,
+            start_system::Symbol = :none)
+        _set_multiplicities!(records, clusters)
         new(records, conflicts, unsure, expected, retracked, seconds, certification,
-            endgame, clusters, normalized, targets, stopped, seed, projective_groups)
+            endgame, clusters, normalized, targets, stopped, seed, projective_groups,
+            start_system)
     end
 end
 Base.@nospecializeinfer SolveResult(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
@@ -138,9 +183,10 @@ function with_fields(R::SolveResult;
         expected = R.expected, retracked = R.retracked, seconds = R.seconds,
         certification = R.certification, endgame = R.endgame, clusters = R.clusters,
         normalized = R.normalized, targets = R.targets, stopped = R.stopped, seed = R.seed,
-        projective_groups = R.projective_groups)
+        projective_groups = R.projective_groups, start_system = R.start_system)
     SolveResult(records, conflicts, unsure, expected, retracked, seconds,
-        certification, endgame, clusters, normalized, targets, stopped, seed, projective_groups)
+        certification, endgame, clusters, normalized, targets, stopped, seed, projective_groups,
+        start_system)
 end
 _with_seed(R::SolveResult, @nospecialize(seed)) = with_fields(R; seed)
 function _with_projective_groups(R::SolveResult, groups::Union{Nothing,Vector{Vector{Int}}})
@@ -239,30 +285,118 @@ function is_complete(R::SolveResult)
         (R.expected === nothing || length(solutions(R)) == R.expected)
 end
 
+# The accuracy of the final endpoint: from the endgame if it ran, else from
+# the last tracking attempt.
+function _record_accuracy(r::PathRecord)
+    E = r.endgame
+    E !== nothing && isfinite(E.accuracy) && return E.accuracy
+    isempty(r.attempts) ? NaN : last(r.attempts).accuracy
+end
+_extended_precision(r::PathRecord) =
+    r.x_ext !== nothing || any(a -> a.x_ext !== nothing, r.attempts)
+
+function Base.show(io::IO, r::PathRecord)
+    print(io, "PathRecord(path ", r.start, ", :", r.status, ")")
+end
+
+Base.show(io::IO, ::MIME"text/plain", r::PathRecord) = _print_block(io -> _show_record(io, r), io)
+
+function _show_record(io::IO, r::PathRecord)
+    println(io, "PathRecord:")
+    println(io, " • return_code → :", r.status)
+    _print_fieldname(io, :solution, r.x)
+    acc = _record_accuracy(r)
+    isnan(acc) || _print_fieldname(io, :accuracy, acc)
+    isnan(r.residual) || _print_fieldname(io, :residual, r.residual)
+    E = r.endgame
+    E !== nothing && !isnan(E.cond) && _print_fieldname(io, :condition_jacobian, E.cond)
+    if r.kind === :singular
+        _print_fieldname(io, :singular, true)
+        _print_fieldname(io, :multiplicity, r.multiplicity)
+        _print_fieldname(io, :winding_number, r.winding)
+    end
+    accepted = sum(a -> a.accepted_steps, r.attempts; init = 0)
+    rejected = sum(a -> a.rejected_steps, r.attempts; init = 0)
+    println(io, " • steps → ", accepted, " / ", rejected)
+    _print_fieldname(io, :extended_precision, _extended_precision(r))
+    _print_fieldname(io, :path_number, r.start)
+    # Information that v2 did not have.
+    r.reverse in (:mismatch, :failed) && _println_warning(io, " • reverse_check → :$(r.reverse)")
+    length(r.attempts) > 1 && _print_fieldname(io, :attempts, length(r.attempts))
+    if E !== nothing && r.kind === :singular && E.confirmation !== :none
+        println(io, " • endgame → :", E.confirmation)
+    end
+end
+
+# Distinct solutions as in v2: one per conflict group and one per singular cluster.
+function _result_counts(R::SolveResult)
+    nonsingular = nresults(R; only_nonsingular = true)
+    singular = nresults(R; only_singular = true)
+    (; nonsingular, singular,
+        real_nonsingular = nresults(R; only_nonsingular = true, only_real = true),
+        real_singular = nresults(R; only_singular = true, only_real = true))
+end
+
+_solutions_header(n) = "Result with $n $(_plural("solution", n))"
+
 function Base.show(io::IO, R::SolveResult)
+    c = _result_counts(R)
+    print(io, _solutions_header(c.nonsingular + c.singular))
+end
+
+Base.show(io::IO, ::MIME"text/plain", R::SolveResult) = _print_block(io -> _show_result(io, R), io)
+
+function _show_result(io::IO, R::SolveResult)
+    c = _result_counts(R)
+    _print_header(io, _solutions_header(c.nonsingular + c.singular))
     n = length(R.records)
-    s = count(is_success, R.records)
-    distinct = nresults(R)
-    print(io, "Result with ", distinct, distinct == 1 ? " solution" : " solutions",
-        " (", n, " paths, ", s, " regular)")
-    R.stopped && print(io, ", stopped early")
-    R.expected === nothing || print(io, " (expected ", R.expected, ")")
-    print(io, ", ", length(R.conflicts), " conflicts, retracked ", R.retracked)
-    isempty(R.unsure) || print(io, ", ", length(R.unsure), " unsure")
-    checked = count(r -> r.reverse !== :none, R.records)
-    checked > 0 && print(io, ", reverse check ", checked, ": ",
-        count(r -> r.reverse === :ok, R.records), " ok, ",
-        count(r -> r.reverse === :mismatch, R.records), " mismatch, ",
-        count(r -> r.reverse === :failed, R.records), " failed")
-    R.endgame === nothing || print(io, ", endgame: ", nregular(R), " regular, ",
-        nsingular(R), " singular in ", length(R.clusters), " clusters (",
-        count(c -> !c.consistent, R.clusters), " inconsistent), ", nat_infinity(R),
-        " at infinity, ", nfailed(R), " failed, ", nunconfirmed(R), " unconfirmed")
+    println(io, "• $n $(_plural("path", n)) tracked")
+    println(io, "• $(c.nonsingular) non-singular $(_plural("solution", c.nonsingular)) ",
+        "($(c.real_nonsingular) real)")
+    c.singular > 0 && println(io, "• $(c.singular) singular $(_plural("solution", c.singular)) ",
+        "($(c.real_singular) real)")
     nex = nexcess_solutions(R)
-    nex > 0 && print(io, ", ", nex, " excess")
+    nex > 0 && println(io, "• $nex excess $(_plural("solution", nex))")
+    R.seed === nothing || println(io, "• random_seed: ", sprint(show, R.seed))
+    R.start_system === :none || println(io, "• start_system: :", R.start_system)
+    # Information that v2 did not have. Print it only when it is relevant.
     C = R.certification
-    C === nothing || print(io, ", certified ", ncertified(C), " (", ndistinct_certified(C),
-        " distinct)")
+    C === nothing || println(io, "• $(ncertified(C)) $(_plural("solution", ncertified(C))) ",
+        "certified ($(ndistinct_certified(C)) distinct)")
+    if R.expected !== nothing && c.nonsingular != R.expected
+        _println_warning(io, "• expected $(R.expected) $(_plural("solution", R.expected))")
+    end
+    nfail = nfailed(R)
+    nfail > 0 && _println_warning(io, "• $nfail $(_plural("path", nfail)) failed")
+    ninf = nat_infinity(R)
+    ninf > 0 && println(io, "• $ninf $(_plural("solution", ninf)) at infinity")
+    nconf, nunsure = length(R.conflicts), length(R.unsure)
+    if nconf + nunsure > 0
+        parts = String[]
+        nconf > 0 && push!(parts, "$nconf $(_plural("conflict", nconf))")
+        nunsure > 0 && push!(parts, "$nunsure unsure $(_plural("endpoint", nunsure))")
+        _println_warning(io, "• " * join(parts, ", ") * " (see path_results)")
+    end
+    R.stopped && _println_warning(io, "• stopped early (incomplete)")
+    if c.singular > 0
+        println(io, "• multiplicity table of singular solutions:")
+        _singular_multiplicities_table(io, R)
+    end
+end
+
+# One row per multiplicity: the number of distinct singular solutions with
+# that many paths, and how many of them are real.
+function _singular_multiplicities_table(io::IO, R::SolveResult)
+    total = Dict{Int,Int}()
+    nreal = Dict{Int,Int}()
+    for r in _selected_paths(R; only_singular = true)
+        m = r.cluster > 0 ? R.clusters[r.cluster].multiplicity : 1
+        total[m] = get(total, m, 0) + 1
+        is_real(r) && (nreal[m] = get(nreal, m, 0) + 1)
+    end
+    rows = [[m, total[m], get(nreal, m, 0), total[m] - get(nreal, m, 0)]
+            for m in sort!(collect(keys(total)))]
+    _box_table(io, ["mult.", "total", "# real", "# non-real"], rows)
 end
 
 # Clusters (size > 1) of the points xs[idx] that lie within relative distance rtol of each

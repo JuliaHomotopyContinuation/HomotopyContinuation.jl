@@ -615,7 +615,8 @@ End-to-end numerical implicitization of a hypersurface `PseudoWitnessSet` `H = c
 2. Runs oversampled, row-preconditioned Vandermonde SVD (`numerical_hilbert_function`) at degree `deg(H)`.
 3. Extracts the defining equation via `extract_image_equations(T; exact)` verified on held-out samples.
 """
-function implicitize(PW::PseudoWitnessSet;
+implicitize(PW::PseudoWitnessSet; kwargs...) = Implicitization(_implicitize_impl(PW; kwargs...))
+function _implicitize_impl(PW::PseudoWitnessSet;
         target_vars::Union{Nothing,AbstractVector{Variable}} = nothing,
         use_polytope::Bool = true,
         exact::Symbol = :lll,
@@ -633,4 +634,37 @@ function implicitize(PW::PseudoWitnessSet;
         seed = rand(rng, UInt64), workers, kwargs...)
     eq_res = extract_image_equations(T, vars; exact, seed = rand(rng, UInt64))
     (; equations = eq_res.equations, result = eq_res, table = T, polytope = NP)
+end
+
+"""
+    Implicitization
+
+Result of [`implicitize`](@ref). Fields: `equations` (the implicit equations of the
+image), `result` (an [`ImplicitEquationsResult`](@ref)), `table` (the
+[`NumericalInterpolationTable`](@ref)) and `polytope` (the Newton polytope, or `nothing`).
+"""
+@named_result Implicitization
+
+Base.show(io::IO, I::Implicitization) = print(io, "Implicitization(",
+    _count_string(length(I.equations), "equation"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", I::Implicitization)
+    _print_block(io) do io
+        n = length(I.equations)
+        _print_header(io, "Implicitization with $n $(_plural("equation", n))")
+        for (k, f) in enumerate(I.equations)
+            s = string(f)
+            textwidth(s) > 200 && (s = first(s, 197) * "…")
+            println(io, " ", k, ". ", s, " = 0")
+        end
+        r = I.result
+        println(io, "• coefficients: ", r.exact_mode === :none ? "floating point" : string(r.exact_mode))
+        line = "• verified at " * string(r.n_verification_points) * " points (max residual " *
+            string(_num(r.max_verification_residual)) * ")"
+        r.verified ? println(io, line) : _println_warning(io, "• not " * line[3:end])
+        T = I.table
+        println(io, "• interpolation in degree ", T.degree, ": ", size(T.exponents, 2),
+            " monomials, singular value gap ", _num(T.gap_ratio))
+        print(io, "• Newton polytope: ", isnothing(I.polytope) ? "not used" : sprint(show, I.polytope))
+    end
 end

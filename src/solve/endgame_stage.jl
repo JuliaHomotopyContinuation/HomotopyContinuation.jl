@@ -150,9 +150,11 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     scratch = Ref{Union{Nothing,Vector{Any}}}(nothing)
     _progress_batch(:endgame, 0, length(ok_idx))
     if isnothing(batches)
+        counter = _path_progress(:endgame, length(ok_idx))
         _initial_endgames!(records, Hs, Es, boundary, boundary_ext, ok_idx, r_e, eo, certs, Ws_ref, scratch,
-            _path_progress(:endgame, length(ok_idx)))
-        _progress_batch(:endgame, length(ok_idx), length(ok_idx))
+            counter)
+        counter === nothing ? _progress_batch(:endgame, length(ok_idx), length(ok_idx)) :
+            _finish_paths!(counter)
     else
         Base.inferencebarrier(_checkpoint_endgames_run!)(batches, Hs, Es, records, boundary,
             boundary_ext, ok_idx, options, s_eg, eo, certify, r_e, certs, Ws_ref, scratch)
@@ -331,7 +333,7 @@ function _run_endgame_record!(rec::PathRecord, Ew::Endgame, xb, r_e::Float64,
     res = endgame(Ew, xb, r_e; defer_singular, prefix_in, skip_regular_finish, allow_endgame_detour)
     set_verdict!(rec, res)
     certs === nothing || (certs[rec.start] = res.kind === :regular ? Ew.last_cert : nothing)
-    counter === nothing || _advance_paths!(counter)
+    counter === nothing || _advance_paths!(counter; _outcome_counts((rec,), 1:1)...)
     res
 end
 
@@ -368,7 +370,10 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord},
                 FINISH_BLOWUP_THRESH, finish_dd_cap)
             _flush_endgame_sink!(sink, W)
             # Paused paths count only after the scalar endgame has finished.
-            isnothing(counter) || _advance_paths!(counter, count(i -> isnothing(deferred[i]), slice))
+            if !isnothing(counter)
+                finished = [i for i in slice if isnothing(deferred[i])]
+                _advance_paths!(counter, length(finished); _outcome_counts(records, finished)...)
+            end
         end
         # Phase 2: steal non-regular / paused endgame paths 1-by-1 across all workers so
         # slow Cauchy / DD / chart-confirm paths never create chunk-level tail stragglers.
