@@ -222,7 +222,7 @@
         θ_tiny = 1e-12
         U_pert = copy(U_base)
         U_pert[:, 1] = cos(θ_tiny) * U_base[:, 1] + sin(θ_tiny) * V_perp[:, 1]
-        g_tiny = HomotopyContinuation.grassmannian_svd(U_base, U_pert)
+        g_tiny = HomotopyContinuationCore.grassmannian_svd(U_base, U_pert)
         @test abs(maximum(g_tiny.Θ) - θ_tiny) / θ_tiny < 1e-3
 
         # 3c. Real pair complex unitary twist escapes Gr_R(k, n) while keeping endpoints exact
@@ -235,7 +235,7 @@
         H_tw = ExtrinsicSubspaceHomotopy(F_quad5, V_real, W_real; complex_twist = :auto, rng)
         # At c = 0.5, the twisted matrix A(0.5) must have nonzero imaginary part
         A_mid = zeros(ComplexF64, 2, 5); b_mid = zeros(ComplexF64, 2)
-        HomotopyContinuation._eval_extrinsic_Ab!(A_mid, b_mid, H_tw.P_cos, H_tw.P_sin, H_tw.Θ, H_tw.b0, H_tw.b1,
+        HomotopyContinuationCore._eval_extrinsic_Ab!(A_mid, b_mid, H_tw.P_cos, H_tw.P_sin, H_tw.Θ, H_tw.b0, H_tw.b1,
             ComplexF64(0.5), H_tw.arc_alpha)
         @test maximum(abs ∘ imag, A_mid) > 1e-3
 

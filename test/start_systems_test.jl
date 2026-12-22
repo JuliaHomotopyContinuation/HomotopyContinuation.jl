@@ -853,10 +853,10 @@
             H_mh_pb, _ = multihomogeneous_start_system(sys_pb; seed = 5)
             @test !H_td_pb.jac_subset_F
             @test !H_mh_pb.jac_subset_F
-            @test HomotopyContinuation.homotopy_lu(H_td_pb, 12).tag == HomotopyContinuation.LU_SPLIT
-            @test HomotopyContinuation.homotopy_lu(H_mh_pb, 12).tag == HomotopyContinuation.LU_SPLIT
-            @test !HomotopyContinuation.allow_batch_schur(H_td_pb)
-            @test !HomotopyContinuation.allow_batch_schur(H_mh_pb)
+            @test HomotopyContinuation.homotopy_lu(H_td_pb, 12).tag == HomotopyContinuationCore.LU_SPLIT
+            @test HomotopyContinuation.homotopy_lu(H_mh_pb, 12).tag == HomotopyContinuationCore.LU_SPLIT
+            @test !HomotopyContinuationCore.allow_batch_schur(H_td_pb)
+            @test !HomotopyContinuationCore.allow_batch_schur(H_mh_pb)
             opts_f64_only = TrackerOptions(; max_precision = :float64)
             for ss in (:total_degree, :multihomogeneous)
                 R_pb = solve(sys_pb; start_system = ss, tearing = :none,
@@ -878,7 +878,7 @@
         G_dn = InterpretedSystem(System([ca^2 + cb - 1, ca + cb^2 - 1], [ca, cb]))
         H_cf_mis = CoefficientHomotopy(F_sp, G_dn)
         @test !H_cf_mis.jac_subset_F
-        @test HomotopyContinuation.homotopy_lu(H_cf_mis, 2).tag == HomotopyContinuation.LU_SPLIT
+        @test HomotopyContinuation.homotopy_lu(H_cf_mis, 2).tag == HomotopyContinuationCore.LU_SPLIT
 
         # 13.2 Multiscale only_torus = true with certify = :none (no false drops on 1e-12..1e12 roots,
         # while still filtering true coordinate-hyperplane root (0, -1) on Hirzebruch H_2 at c = 1!)
@@ -1058,8 +1058,8 @@
                 1e5 0.0;
             ]
             w_noise = Float64[1.0, 1.0]
-            @test HomotopyContinuation.pole_distance(X_noise, w_noise) == HomotopyContinuation.NO_POLE
-            @test (@allocated HomotopyContinuation.pole_distance(X_noise, w_noise)) == 0
+            @test HomotopyContinuationCore.pole_distance(X_noise, w_noise) == HomotopyContinuationCore.NO_POLE
+            @test (@allocated HomotopyContinuationCore.pole_distance(X_noise, w_noise)) == 0
             # Genuinely exploding x2 (|x2| > |x1| and |x2| > 1e-8 * scale) is still caught
             X_pole = ComplexF64[
                 1.0 1.0;
@@ -1067,15 +1067,15 @@
                 1.0 0.0;
                 1e4 0.0;
             ]
-            @test HomotopyContinuation.pole_distance(X_pole, w_noise) ≈ 1e-4
+            @test HomotopyContinuationCore.pole_distance(X_pole, w_noise) ≈ 1e-4
 
             # The normal test rejects coordinate 1. The large third coefficient
             # still indicates a pole unless another coordinate dominates x₂.
             X_pole[4, 1] = 1e18
-            @test HomotopyContinuation.pole_distance(X_pole, w_noise) ≈ 1e-18
+            @test HomotopyContinuationCore.pole_distance(X_pole, w_noise) ≈ 1e-18
             X_pole[3, 2] = 1e11
-            @test HomotopyContinuation.pole_distance(X_pole, w_noise) == HomotopyContinuation.NO_POLE
-            @test (@allocated HomotopyContinuation.pole_distance(X_pole, w_noise)) == 0
+            @test HomotopyContinuationCore.pole_distance(X_pole, w_noise) == HomotopyContinuationCore.NO_POLE
+            @test (@allocated HomotopyContinuationCore.pole_distance(X_pole, w_noise)) == 0
 
             # (b) _chart_boundary_is_singular handles subnormal Jacobian columns without LAPACK error
             @var cs1 cs2
@@ -1083,10 +1083,10 @@
             F_sub = InterpretedSystem(sys_sub)
             H_sub = ParameterHomotopy(F_sub, ComplexF64[], ComplexF64[])
             T_sub = Tracker(H_sub)
-            spec_sub = HomotopyContinuation.ChartSpec(Vector{Int}[[1, 2]], Int[1], Float64[1.0, 1.0])
-            bundle_sub = HomotopyContinuation.ChartBundle(spec_sub, sys_sub, F_sub, H_sub, T_sub,
-                nothing, true, Dict{Vector{Int},HomotopyContinuation.BoundaryProofCache}(), nothing)
-            @test HomotopyContinuation._chart_boundary_is_singular(bundle_sub, ComplexF64[1.0, 1.0], Int[], nothing) === true
+            spec_sub = HomotopyContinuationCore.ChartSpec(Vector{Int}[[1, 2]], Int[1], Float64[1.0, 1.0])
+            bundle_sub = HomotopyContinuationCore.ChartBundle(spec_sub, sys_sub, F_sub, H_sub, T_sub,
+                nothing, true, Dict{Vector{Int},HomotopyContinuationCore.BoundaryProofCache}(), nothing)
+            @test HomotopyContinuationCore._chart_boundary_is_singular(bundle_sub, ComplexF64[1.0, 1.0], Int[], nothing) === true
 
             # (c) Moderate-spread non-torus system with 0-augmented columns keeps zero_shift = 0 (w_arch ≡ 0)
             @var ks[1:4]

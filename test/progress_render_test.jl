@@ -9,9 +9,9 @@ using Test, HomotopyContinuation
             expected, expected_orbits, stagnant)
     trace(t, n; resumed = false) =
         (; kind = :loop, elapsed = Float64(t), verified = n, total = 10, resumed)
-    estimate = HomotopyContinuation._ProgressEstimate()
+    estimate = HomotopyContinuationCore._ProgressEstimate()
     function remaining(e)
-        HomotopyContinuation._update_estimate!(estimate, e)
+        HomotopyContinuationCore._update_estimate!(estimate, e)
         estimate.seconds
     end
     @testset "Timing boundaries" begin
@@ -52,16 +52,16 @@ using Test, HomotopyContinuation
         @test HomotopyContinuation._progress_units(0, 0, 16) == 0
         @test startswith(HomotopyContinuation._meter(n, n, 80), "━"^16)
         @test occursin("paths/s", HomotopyContinuation._throughput(n, 0.1, "paths"))
-        @test HomotopyContinuation._eta_text((; eta_scope = :phase, eta_seconds = 3599.8)) == "Phase ETA 1:00:00"
-        @test HomotopyContinuation._eta_text((; eta_scope = :leg, eta_seconds = 0.2)) == "Leg ETA <1s"
-        @test HomotopyContinuation._eta_text((; eta_scope = :target, eta_seconds = 1e30)) == "Target ETA >999d"
-        @test HomotopyContinuation._eta_text((; eta_scope = :target, eta_seconds = nothing)) == "Target ETA --:--"
-        @test HomotopyContinuation._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 14) == "ETA 00:42"
-        @test HomotopyContinuation._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 6) == "00:42"
-        @test HomotopyContinuation._clip_progress("界aβ文字", 4) == "界a…"
-        @test HomotopyContinuation._clip_progress("a\u0301bb", 2) == "a\u0301…"
-        @test HomotopyContinuation._clip_progress("界面", 1) == "…"
-        @test HomotopyContinuation._clip_progress("a\nb\e", 4) == "a b "
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 3599.8)) == "Phase ETA 1:00:00"
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :leg, eta_seconds = 0.2)) == "Leg ETA <1s"
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :target, eta_seconds = 1e30)) == "Target ETA >999d"
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :target, eta_seconds = nothing)) == "Target ETA --:--"
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 14) == "ETA 00:42"
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 6) == "00:42"
+        @test HomotopyContinuationCore._clip_progress("界aβ文字", 4) == "界a…"
+        @test HomotopyContinuationCore._clip_progress("a\u0301bb", 2) == "a\u0301…"
+        @test HomotopyContinuationCore._clip_progress("界面", 1) == "…"
+        @test HomotopyContinuationCore._clip_progress("a\nb\e", 4) == "a b "
         @test HomotopyContinuation._size_summary(fill(2, 10000)) == "10000 of size 2"
     end
 
@@ -74,14 +74,14 @@ using Test, HomotopyContinuation
         panel.method = "solve"
         function frame(h, w, event)
             panel.output = output(h, w)
-            HomotopyContinuation._display_progress!(panel, (; event..., eta_scope = :phase, eta_seconds = 10.0))
+            HomotopyContinuationCore._display_progress!(panel, (; event..., eta_scope = :phase, eta_seconds = 10.0))
             String(take!(buffer))
         end
         clean(s) = replace(s, r"\e\[[0-9;]*[AKm]|\r" => "")
         @test occursin("Phase ETA 00:10", frame(24, 80, batch(5, 33)))
         @test occursin("\e[1A", frame(24, 80, batch(6, 40)))
         nested = (; batch(7, 0)..., eta_scope = :leg, eta_seconds = 30.0)
-        HomotopyContinuation._display_progress!(panel, nested)
+        HomotopyContinuationCore._display_progress!(panel, nested)
         @test isempty(take!(buffer))
         for (h,w) in ((4,36), (2,18), (1,1), (0,0), (12,2), (25,99), (5,40))
             text = frame(h, w, batch(8, typemax(Int)-1; total = typemax(Int)))

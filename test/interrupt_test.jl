@@ -39,7 +39,7 @@
     @test_throws InterruptException solve(F; catch_interrupt = false, stop_early_cb = r -> throw(InterruptException()))
     R = solve(F; catch_interrupt = true, stop_early_cb = r -> throw(InterruptException()))
     @test R.stopped && !is_complete(R) && nregular(R) == 1
-    @test !HomotopyContinuation._only_interrupt(CompositeException(Any[InterruptException(),ErrorException("test")]))
+    @test !HomotopyContinuationCore._only_interrupt(CompositeException(Any[InterruptException(),ErrorException("test")]))
     A = System([x^7-p], [x], [p])
     starts = [ComplexF64[cispi(2k/7)] for k=0:6]
     H = ParameterHomotopy(InterpretedSystem(A),[1.0],[2.0])

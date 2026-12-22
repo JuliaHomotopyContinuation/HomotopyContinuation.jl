@@ -32,9 +32,9 @@
         R = solve(F, [[1.0, 1, 0], [-1.0, -1, 0], [1.0, 1, 0]]; start_parameters = [1.0],
             target_parameters = [2.3 + 0.1im], certify = :none, opts...)
         @test nsolutions(R) == 2
-        @test HC._floor_noise_scales([1, 1e-20], [[1, 1e-20]]) == [1, 1e-14]
-        @test HC._floor_noise_scales([1, 1e-10], [[1, 1e-10]]) == [1, 1e-10]
-        @test HC._floor_noise_scales([1e-30, 1], [[1e-30, 0]]) == [1e-30, 1]
+        @test HC.HomotopyContinuationCore._floor_noise_scales([1, 1e-20], [[1, 1e-20]]) == [1, 1e-14]
+        @test HC.HomotopyContinuationCore._floor_noise_scales([1, 1e-10], [[1, 1e-10]]) == [1, 1e-10]
+        @test HC.HomotopyContinuationCore._floor_noise_scales([1e-30, 1], [[1e-30, 0]]) == [1e-30, 1]
     end
 
     @testset "Distances without the triangle inequality" begin

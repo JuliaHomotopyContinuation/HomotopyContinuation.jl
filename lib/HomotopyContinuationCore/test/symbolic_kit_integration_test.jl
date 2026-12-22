@@ -1,13 +1,13 @@
-using HomotopyContinuation, HomotopyContinuation.ModelKit
-using HomotopyContinuation: ComplexDF64, ComplexQD
+using HomotopyContinuationCore, HomotopyContinuationCore.ModelKit
+using HomotopyContinuationCore: ComplexDF64, ComplexQD
 using LinearAlgebra, Test, Random
 import Arblib, Serialization
 
 @testset "SymbolicKit Integration" begin
     @testset "Zero internal HomotopyContinuation/ModelKit method ambiguities" begin
-        ambs = Test.detect_ambiguities(HomotopyContinuation, HomotopyContinuation.ModelKit)
-        own = filter(a -> a[1].module in (HomotopyContinuation, HomotopyContinuation.ModelKit) &&
-                          a[2].module in (HomotopyContinuation, HomotopyContinuation.ModelKit), ambs)
+        ambs = Test.detect_ambiguities(HomotopyContinuationCore, HomotopyContinuationCore.ModelKit)
+        own = filter(a -> a[1].module in (HomotopyContinuationCore, HomotopyContinuationCore.ModelKit) &&
+                          a[2].module in (HomotopyContinuationCore, HomotopyContinuationCore.ModelKit), ambs)
         @test isempty(own)
     end
 
@@ -93,10 +93,10 @@ import Arblib, Serialization
         @test (@allocated evaluate_and_jacobian!(uqd, Jqd, F, xqd, pqd)) == 0
 
         # 5. CDisk (+ 0 B allocation check)
-        P = HomotopyContinuation.certification_system(F)
-        ev_b = ModelKit.interpreter(Vector{HomotopyContinuation.CDisk}, P.eval_ComplexF64)
-        jc_b = ModelKit.interpreter(Vector{HomotopyContinuation.CDisk}, P.jac_ComplexF64)
-        xcb = HomotopyContinuation.CDisk.(x0); ucb = zeros(HomotopyContinuation.CDisk, 2); Jcb = zeros(HomotopyContinuation.CDisk, 2, 2)
+        P = HomotopyContinuationCore.certification_system(F)
+        ev_b = ModelKit.interpreter(Vector{HomotopyContinuationCore.CDisk}, P.eval_ComplexF64)
+        jc_b = ModelKit.interpreter(Vector{HomotopyContinuationCore.CDisk}, P.jac_ComplexF64)
+        xcb = HomotopyContinuationCore.CDisk.(x0); ucb = zeros(HomotopyContinuationCore.CDisk, 2); Jcb = zeros(HomotopyContinuationCore.CDisk, 2, 2)
         ModelKit.execute!(ucb, jc_b, xcb, p0)
         ModelKit.execute!(ucb, Jcb, jc_b, xcb, p0)
         for i = 1:2
@@ -108,11 +108,11 @@ import Arblib, Serialization
         @test (@allocated ModelKit.execute!(ucb, Jcb, jc_b, xcb, p0)) == 0
 
         # 6. DDDisk (+ 0 B allocation check)
-        ev_ddb = ModelKit.interpreter(Vector{HomotopyContinuation.DDDisk}, P.eval_ComplexF64)
-        xddb = HomotopyContinuation.DDDisk.(x0); uddb = zeros(HomotopyContinuation.DDDisk, 2)
+        ev_ddb = ModelKit.interpreter(Vector{HomotopyContinuationCore.DDDisk}, P.eval_ComplexF64)
+        xddb = HomotopyContinuationCore.DDDisk.(x0); uddb = zeros(HomotopyContinuationCore.DDDisk, 2)
         ModelKit.execute!(uddb, ev_ddb, xddb, p0)
         for i = 1:2
-            cb = HomotopyContinuation.CDisk(uddb[i])
+            cb = HomotopyContinuationCore.CDisk(uddb[i])
             @test isfinite(cb) && abs(cb.m - ComplexF64(u_ref[i])) <= cb.r + 1e-15
         end
         @test (@allocated ModelKit.execute!(uddb, ev_ddb, xddb, p0)) == 0
@@ -226,9 +226,9 @@ import Arblib, Serialization
         @test (@allocated evaluate_and_jacobian!(uqd, Jqd, F, xqd, pqd)) == 0
 
         # 5. CDisk + 0 alloc
-        P = HomotopyContinuation.certification_system(F)
-        jc_b = ModelKit.interpreter(Vector{HomotopyContinuation.CDisk}, P.jac_ComplexF64)
-        xcb = HomotopyContinuation.CDisk.(x0); ucb = zeros(HomotopyContinuation.CDisk, 3); Jcb = zeros(HomotopyContinuation.CDisk, 3, 3)
+        P = HomotopyContinuationCore.certification_system(F)
+        jc_b = ModelKit.interpreter(Vector{HomotopyContinuationCore.CDisk}, P.jac_ComplexF64)
+        xcb = HomotopyContinuationCore.CDisk.(x0); ucb = zeros(HomotopyContinuationCore.CDisk, 3); Jcb = zeros(HomotopyContinuationCore.CDisk, 3, 3)
         ModelKit.execute!(ucb, Jcb, jc_b, xcb, p0)
         for i = 1:3
             @test abs(ucb[i].m - u_ref[i]) <= ucb[i].r + 1e-14
@@ -239,11 +239,11 @@ import Arblib, Serialization
         @test (@allocated ModelKit.execute!(ucb, Jcb, jc_b, xcb, p0)) == 0
 
         # 6. DDDisk + 0 alloc (accurate to ~1e-28, compare against exact ComplexDF64/BigFloat!)
-        ev_ddb = ModelKit.interpreter(Vector{HomotopyContinuation.DDDisk}, P.eval_ComplexF64)
-        xddb = HomotopyContinuation.DDDisk.(x0); uddb = zeros(HomotopyContinuation.DDDisk, 3)
+        ev_ddb = ModelKit.interpreter(Vector{HomotopyContinuationCore.DDDisk}, P.eval_ComplexF64)
+        xddb = HomotopyContinuationCore.DDDisk.(x0); uddb = zeros(HomotopyContinuationCore.DDDisk, 3)
         ModelKit.execute!(uddb, ev_ddb, xddb, p0)
         for i = 1:3
-            cb = HomotopyContinuation.CDisk(uddb[i])
+            cb = HomotopyContinuationCore.CDisk(uddb[i])
             @test isfinite(cb) && abs(cb.m - ComplexF64(udd[i])) <= cb.r + 1e-14
         end
         @test (@allocated ModelKit.execute!(uddb, ev_ddb, xddb, p0)) == 0
@@ -325,16 +325,16 @@ import Arblib, Serialization
         u1 = zeros(ComplexF64, 1); J1 = zeros(ComplexF64, 1, 5)
         evaluate_and_jacobian!(u1, J1, F_diag, y_c1)
         @test u1[1] == 0.0 && J1 ≈ [120.0 0.0 0.0 0.0 0.0]
-        jc_db = ModelKit.interpreter(Vector{HomotopyContinuation.CDisk}, F_diag.jac_ComplexF64)
-        ucb1 = zeros(HomotopyContinuation.CDisk, 1); Jcb1 = zeros(HomotopyContinuation.CDisk, 1, 5)
-        ModelKit.execute!(ucb1, Jcb1, jc_db, [HomotopyContinuation.CDisk(v, 1e-12) for v in y_c1], nothing)
+        jc_db = ModelKit.interpreter(Vector{HomotopyContinuationCore.CDisk}, F_diag.jac_ComplexF64)
+        ucb1 = zeros(HomotopyContinuationCore.CDisk, 1); Jcb1 = zeros(HomotopyContinuationCore.CDisk, 1, 5)
+        ModelKit.execute!(ucb1, Jcb1, jc_db, [HomotopyContinuationCore.CDisk(v, 1e-12) for v in y_c1], nothing)
         @test isfinite(ucb1[1]) && abs(ucb1[1].m) <= ucb1[1].r + 1e-15
         @test isfinite(Jcb1[1, 1]) && abs(Jcb1[1, 1].m - 120.0) <= Jcb1[1, 1].r + 1e-12
         # Corank = 2: y = [0, 0, 3, 4, 5] => det = 0, grad = [0, 0, 0, 0, 0] (Mahajan-Vinay ball fallback!)
         y_c2 = ComplexF64[0.0, 0.0, 3.0, 4.0, 5.0]
         evaluate_and_jacobian!(u1, J1, F_diag, y_c2)
         @test u1[1] == 0.0 && all(iszero, J1)
-        ModelKit.execute!(ucb1, Jcb1, jc_db, [HomotopyContinuation.CDisk(v, 1e-12) for v in y_c2], nothing)
+        ModelKit.execute!(ucb1, Jcb1, jc_db, [HomotopyContinuationCore.CDisk(v, 1e-12) for v in y_c2], nothing)
         @test isfinite(ucb1[1]) && abs(ucb1[1].m) <= ucb1[1].r + 1e-15
         @test all(b -> isfinite(b) && abs(b.m) <= b.r + 1e-15, Jcb1)
         # Same corank = 2 check in AcbRefVector (256-bit)
@@ -477,7 +477,7 @@ import Arblib, Serialization
             c_n = R_none.certification.certificates[k]
             @test length(c_a.enclosure) == 20
             @test length(c_a.uniqueness) == 20
-            @test HomotopyContinuation.inside(c_a.enclosure, c_a.uniqueness)
+            @test HomotopyContinuationCore.inside(c_a.enclosure, c_a.uniqueness)
             @test norm(c_a.solution - c_n.solution) < 1e-12
             @test norm(evaluate(S, R_auto.records[k].x, p1)) < 1e-12
             # Bitwise determinism across workers = 1 vs 4
@@ -485,7 +485,7 @@ import Arblib, Serialization
             @test R_auto.certification.certificates[k].solution == R_w4.certification.certificates[k].solution
         end
         for i = 1:8, j = (i + 1):8
-            @test HomotopyContinuation.disjoint(R_auto.certification.certificates[i].enclosure,
+            @test HomotopyContinuationCore.disjoint(R_auto.certification.certificates[i].enclosure,
                                 R_auto.certification.certificates[j].enclosure)
         end
     end
@@ -512,7 +512,7 @@ import Arblib, Serialization
                     (i < n_bvp ? ub[i + 1] : Expression(0))) +
                    h2 * lam * ub[i]^3 - h2 * sin(π * i / (n_bvp + 1)) for i = 1:n_bvp]
         S_bvp = System(eqs_bvp, ub, [lam])
-        @test HomotopyContinuation._maybe_tear_system(S_bvp) === nothing
+        @test HomotopyContinuationCore._maybe_tear_system(S_bvp) === nothing
         F_bvp = InterpretedSystem(S_bvp)
         A_lin = SymTridiagonal(fill(2.0, n_bvp), fill(-1.0, n_bvp - 1))
         x0_bvp = ComplexF64.(A_lin \ [h2 * sin(π * i / (n_bvp + 1)) for i = 1:n_bvp])
@@ -536,7 +536,7 @@ import Arblib, Serialization
                 ]
                 S = System(eqs, tx, tp)
                 F = InterpretedSystem(S)
-                P = HomotopyContinuation.certification_system(F)
+                P = HomotopyContinuationCore.certification_system(F)
                 u = zeros(ComplexF64, 4); J = zeros(ComplexF64, 4, 4)
                 evaluate_and_jacobian!(u, J, P, ComplexF64[1, 2, 3, 4], ComplexF64[5, 6])
                 results[tid] = all(isfinite, u) && all(isfinite, J) ? 1 : 0
@@ -871,12 +871,12 @@ import Arblib, Serialization
 
         # Certification & REAL_SYMMETRIC_OPS
         @var cx_r cy_r
-        R_rs = HomotopyContinuation.certify(System([atan(cx_r) + expm1(cy_r) + cx_r, asinh(cy_r) - cx_r + 2 * cy_r], [cx_r, cy_r]),
+        R_rs = HomotopyContinuationCore.certify(System([atan(cx_r) + expm1(cy_r) + cx_r, asinh(cy_r) - cx_r + 2 * cy_r], [cx_r, cy_r]),
             [ComplexF64[1e-6, -1e-6]]; level = :full)
-        @test HomotopyContinuation.is_certified(R_rs.certificates[1]) && HomotopyContinuation.is_real(R_rs.certificates[1])
-        R_bc = HomotopyContinuation.certify(System([log1p(cx_r) + cbrt(cy_r + 6) - 2, acosh(cy_r) + atanh(cx_r / 2) - acosh(2.0)], [cx_r, cy_r]),
+        @test HomotopyContinuationCore.is_certified(R_rs.certificates[1]) && HomotopyContinuationCore.is_real(R_rs.certificates[1])
+        R_bc = HomotopyContinuationCore.certify(System([log1p(cx_r) + cbrt(cy_r + 6) - 2, acosh(cy_r) + atanh(cx_r / 2) - acosh(2.0)], [cx_r, cy_r]),
             [ComplexF64[1e-7, 2.0 + 1e-7]]; level = :full)
-        @test HomotopyContinuation.is_certified(R_bc.certificates[1]) && !HomotopyContinuation.is_real(R_bc.certificates[1])
+        @test HomotopyContinuationCore.is_certified(R_bc.certificates[1]) && !HomotopyContinuationCore.is_real(R_bc.certificates[1])
     end
 
     @testset "Matrix-free zero-alloc jvp! & vjp! (exact QRat, symbolic_det, Homotopy, DD/QD/Vec8)" begin
@@ -1060,19 +1060,19 @@ import Arblib, Serialization
         end
 
         # 5. `DirectionalEvaluator{CDisk}` including `symbolic_det` at corank = 0, 1, 2 + 0 B alloc!
-        inside_cball(b::HomotopyContinuation.CDisk, z::ComplexF64) =
+        inside_cball(b::HomotopyContinuationCore.CDisk, z::ComplexF64) =
             isfinite(b) && abs(real(z) - real(b.m)) <= b.r && abs(imag(z) - imag(b.m)) <= b.r
 
-        de_cb = DirectionalEvaluator{HomotopyContinuation.CDisk}(S_de; max_lanes = 4)
-        xcb = [HomotopyContinuation.CDisk(v, 1e-12) for v in x_de]
-        pcb = [HomotopyContinuation.CDisk(v, 1e-12) for v in p_de]
-        Qcb = [HomotopyContinuation.CDisk(v, 1e-12) for v in Q_de]
-        Acb = [HomotopyContinuation.CDisk(v, 1e-12) for v in A_de]
+        de_cb = DirectionalEvaluator{HomotopyContinuationCore.CDisk}(S_de; max_lanes = 4)
+        xcb = [HomotopyContinuationCore.CDisk(v, 1e-12) for v in x_de]
+        pcb = [HomotopyContinuationCore.CDisk(v, 1e-12) for v in p_de]
+        Qcb = [HomotopyContinuationCore.CDisk(v, 1e-12) for v in Q_de]
+        Acb = [HomotopyContinuationCore.CDisk(v, 1e-12) for v in A_de]
         u_ref64 = zeros(ComplexF64, 3); J_ref64 = zeros(ComplexF64, 3, 5)
         evaluate_and_jacobian!(u_ref64, J_ref64, IS_de, x_de, p_de)
         V_ref64 = J_ref64 * Q_de; W_ref64 = A_de * J_ref64
-        ucb_j = Vector{HomotopyContinuation.CDisk}(undef, 3); ucb_v = Vector{HomotopyContinuation.CDisk}(undef, 3)
-        Vcb = Matrix{HomotopyContinuation.CDisk}(undef, 3, 3); Wcb = Matrix{HomotopyContinuation.CDisk}(undef, 2, 5)
+        ucb_j = Vector{HomotopyContinuationCore.CDisk}(undef, 3); ucb_v = Vector{HomotopyContinuationCore.CDisk}(undef, 3)
+        Vcb = Matrix{HomotopyContinuationCore.CDisk}(undef, 3, 3); Wcb = Matrix{HomotopyContinuationCore.CDisk}(undef, 2, 5)
         jvp!(ucb_j, Vcb, de_cb, xcb, Qcb, pcb)
         vjp!(ucb_v, Wcb, de_cb, xcb, Acb, pcb)
         @test all(i -> inside_cball(ucb_j[i], u_ref64[i]) && inside_cball(ucb_v[i], u_ref64[i]), 1:3)
@@ -1085,18 +1085,18 @@ import Arblib, Serialization
         @var dc[1:5]
         M_diag5 = Expression[i == j ? dc[i] : zero(Expression) for i = 1:5, j = 1:5]
         S_diag5 = System([symbolic_det(M_diag5)], dc)
-        de_d5_cb = DirectionalEvaluator{HomotopyContinuation.CDisk}(S_diag5; max_lanes = 5)
-        Q_id5 = Matrix{HomotopyContinuation.CDisk}(I, 5, 5)
-        A_id1 = fill(one(HomotopyContinuation.CDisk), 1, 1)
-        u_d5 = Vector{HomotopyContinuation.CDisk}(undef, 1)
-        V_d5 = Matrix{HomotopyContinuation.CDisk}(undef, 1, 5)
-        W_d5 = Matrix{HomotopyContinuation.CDisk}(undef, 1, 5)
+        de_d5_cb = DirectionalEvaluator{HomotopyContinuationCore.CDisk}(S_diag5; max_lanes = 5)
+        Q_id5 = Matrix{HomotopyContinuationCore.CDisk}(I, 5, 5)
+        A_id1 = fill(one(HomotopyContinuationCore.CDisk), 1, 1)
+        u_d5 = Vector{HomotopyContinuationCore.CDisk}(undef, 1)
+        V_d5 = Matrix{HomotopyContinuationCore.CDisk}(undef, 1, 5)
+        W_d5 = Matrix{HomotopyContinuationCore.CDisk}(undef, 1, 5)
         for (y_pt, exp_det, exp_grad) in (
             (ComplexF64[2, 3, 5, 7, 11], ComplexF64(2310), ComplexF64[1155, 770, 462, 330, 210]),
             (ComplexF64[2, 3, 5, 7, 0],  ComplexF64(0),    ComplexF64[0, 0, 0, 0, 210]),
             (ComplexF64[2, 3, 5, 0, 0],  ComplexF64(0),    ComplexF64[0, 0, 0, 0, 0]),
         )
-            yb = [HomotopyContinuation.CDisk(v, 1e-12) for v in y_pt]
+            yb = [HomotopyContinuationCore.CDisk(v, 1e-12) for v in y_pt]
             jvp!(u_d5, V_d5, de_d5_cb, yb, Q_id5)
             vjp!(u_d5, W_d5, de_d5_cb, yb, A_id1)
             @test inside_cball(u_d5[1], exp_det)

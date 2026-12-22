@@ -2,7 +2,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
 include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
 
 @testset "Matching scalar and batch decisions" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     opts = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
     @testset "Determinant limits also apply to boundary forcing" begin
         for rules in (opts.regular, hc._safety_only(opts.regular))
@@ -77,7 +77,7 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
 end
 
 @testset "Rotating folds with a cancelling remainder" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     opts = hc._regular_tracking_options(hc.first_pass_options(:default))
     for (; system, start, goal, p₀, p₁) in direction_cases()
         H = ParameterHomotopy(InterpretedSystem(system), p₀, p₁; path = :linear)
@@ -128,7 +128,7 @@ end
     @test (scalar.status, scalar.accepted_steps, scalar.rejected_steps) ==
           (batch.status, batch.accepted_steps, batch.rejected_steps)
 
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     opts = hc._regular_tracking_options(hc.first_pass_options(:default))
     h = 0.04967359808426127
     for (k, a, b, g, steps) in ((3, -112., 16., 0.25, (0.0495, h, nextfloat(h))),
@@ -168,7 +168,7 @@ end
 end
 
 @testset "Parameter values reused by the packed Taylor pass" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @var x p[1:3]
     F = InterpretedSystem(System([x - sum(p)], [x], p))
     # A zero endpoint forces linear interpolation in one geometric coordinate.
@@ -214,7 +214,7 @@ end
 end
 
 @testset "Precision retries and accuracy limits" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @var x p
     H = ParameterHomotopy(InterpretedSystem(System([x - p], [x], [p])), [1.0], [2.0])
     opts = TrackerOptions(; residual = :adaptive, max_precision = :float64, accuracy_stalls = 2)
@@ -233,7 +233,7 @@ end
 end
 
 @testset "Endgame fallback with inactive lanes" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @var x p
     F = InterpretedSystem(System([x^2 * (x - p)], [x], [p]))
     H = hc.solver_homotopy(ParameterHomotopy(F, [2.0], [1.0]))
@@ -256,7 +256,7 @@ end
 end
 
 @testset "Resuming confirmation counts each step once" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @var x p
     F = InterpretedSystem(System([x^2 - p], [x], [p]))
     H = ParameterHomotopy(F, [1.0], [4.0])
@@ -272,7 +272,7 @@ end
 end
 
 @testset "A diverging path pauses without a polynomial chart" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @var x p
     # The exact branch x = 1/p diverges. The sine term prevents a polynomial chart.
     F = InterpretedSystem(System([x - 1/p + sin(x*p - 1)], [x], [p]))

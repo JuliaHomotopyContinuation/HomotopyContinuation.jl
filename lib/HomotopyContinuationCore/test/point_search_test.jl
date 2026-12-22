@@ -67,8 +67,8 @@
         @test isnothing(search_in_radius(P_l1, pt .+ 10.0, 1e-6))
     end
     # Regression: subnormal/tiny Euclidean differences (< 2.2e-162) must not underflow to distance 0
-    @test HomotopyContinuation._point_distance([0.0], [1e-200]) == 1e-200
-    @test HomotopyContinuation._point_distance([0.0], [1e-315]) == 1e-315
+    @test HomotopyContinuationCore._point_distance([0.0], [1e-200]) == 1e-200
+    @test HomotopyContinuationCore._point_distance([0.0], [1e-315]) == 1e-315
     tiny_pts = [[0.0], [1e-200], [1e-315]]
     @test unique_points(tiny_pts; atol = 0, rtol = 0) == tiny_pts
     @test unique_points(tiny_pts; atol = 0, rtol = 0, triangle_inequality = false) == tiny_pts
