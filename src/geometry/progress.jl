@@ -61,8 +61,6 @@ function _update_estimate!(a, e)
         a.scope === :leg && inner && return
         scope = inner || e.stage === :singular ? :phase : :leg
         _estimate!(a, scope, e.elapsed, e.done, e.total; restart = e.done == 0)
-    elseif e.kind === :complement_batch
-        _estimate!(a, :phase, e.elapsed, e.done, e.total; restart = e.done == 0)
     elseif e.kind === :discovery
         done, target = isnothing(e.expected_orbits) ? (e.solutions, e.expected) :
             (e.orbits, e.expected_orbits)
@@ -129,10 +127,7 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
         throw(ArgumentError("progress must be :auto, a Bool, an IO, TerminalProgress or a function"))
     end
     task_local_storage(_ProgressObserver, _ProgressObserver(emit, time_ns(), mode, _ProgressEstimate())) do
-        if mode === :complement
-            _progress(:start; mode, method, ambient_dim = F.ambient_dim, degree = F.degree,
-                components = F.components, workers = F.workers, seed)
-        elseif mode === :pseudo_witness
+        if mode === :pseudo_witness
             _progress(:start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
                 workers = F.workers, seed)
         else
@@ -145,7 +140,6 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
             _progress(:stopped; error = nameof(typeof(err)))
             rethrow()
         end
-        mode === :complement && return _finish_complement_progress(D)
         mode === :pseudo_witness && return _finish_pseudo_witness_progress(D)
         if mode === :intersect || mode === :membership
             _progress(:finish; status = :done)
@@ -182,7 +176,7 @@ Base.@kwdef mutable struct _ProgressPanel
     last_frame::Float64 = -Inf
     method::String = ""
     homotopy::String = ""
-    # Panels without a v2 counterpart (complement, pseudo witness sets).
+    # Panels without a v2 counterpart (pseudo witness sets).
     input::String = ""
     layer::String = ""
     stage::String = ""
@@ -315,7 +309,7 @@ function _update_panel!(p, e, width)
     if k === :start
         p.mode = e.mode
         p.method = _label(e.method)
-        if p.mode === :complement || p.mode === :pseudo_witness
+        if p.mode === :pseudo_witness
             p.stage = "INITIALIZATION"
         end
         return "HomotopyContinuation   $(p.method)"
@@ -327,8 +321,6 @@ function _update_panel!(p, e, width)
         e.source === :reused ? (p.reused += 1) :
             e.source === :repaired ? (p.repaired += 1) : (p.saved += 1)
         return ""
-    elseif p.mode === :complement
-        return _update_complement_panel!(p, e, width)
     elseif p.mode === :pseudo_witness
         return _update_pseudo_witness_panel!(p, e, width)
     elseif p.mode === :geometry
@@ -540,7 +532,7 @@ function _geometry_lines!(add, p, e)
     end
 end
 
-# Complement and pseudo witness set panels have no v2 counterpart.
+# Pseudo witness set panels have no v2 counterpart.
 function _generic_lines!(add, p, e)
     final = _is_final(p)
     isempty(p.stage) || add(p.stage, "2;36")
@@ -580,7 +572,7 @@ function _display_progress!(p, e, delay = 0.0)
     out = p.output
     # Check live-TTY delay and frame-interval throttle BEFORE displaysize/formatting on
     # high-frequency `:batch` events so hot loops never pay terminal ioctls per batch.
-    if out.live && (e.kind === :batch || e.kind === :complement_batch || e.kind === :complement_wave) && !_is_final(p)
+    if out.live && e.kind === :batch && !_is_final(p)
         (e.elapsed < delay || e.elapsed - p.last_frame < out.interval) && return
     end
     height, columns = out.live ? displaysize(out.io) : (24, 100)

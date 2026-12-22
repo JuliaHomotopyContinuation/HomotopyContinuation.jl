@@ -168,7 +168,6 @@ include("geometry/pseudo_witness.jl")
 include("geometry/pseudo_membership.jl")
 include("geometry/pseudo_operations.jl")
 include("geometry/multiproj_trace.jl")
-include("geometry/implicit_oracle.jl")
 include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 

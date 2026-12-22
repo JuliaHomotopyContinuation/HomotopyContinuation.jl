@@ -161,7 +161,6 @@ function Base.show(io::IO, T::Tracker)
 end
 Base.show(io::IO, p::PathStepper) = print(io, "PathStepper(",
     is_finished(p) ? ":" * string(p.state.status) : "tracking", ")")
-Base.show(io::IO, s::OracleStepper) = print(io, "OracleStepper(", s.oracle, ")")
 
 ## Full displays for types with a one-line summary
 
@@ -259,22 +258,6 @@ function Base.show(io::IO, ::MIME"text/plain", r::CertifiedTraceResult)
         println(io, " • trace defect ∈ [", _num(r.defect_lower_bound), ", ", _num(r.defect_upper_bound), "]")
         println(io, " • certified paths → ", r.certified_paths, " of ", r.total_paths)
         isnothing(r.bezout_bound) || println(io, " • Bézout bound → ", r.bezout_bound)
-    end
-end
-
-function Base.show(io::IO, ::MIME"text/plain", C::HypersurfaceComplement)
-    _print_block(io) do io
-        n = nregions(C)
-        _print_header(io, "Complement of a real hypersurface in ℝ^$(C.oracle.ambient_dim) with $n $(_plural("region", n))")
-        idx = [rp.index for rp in C.routing_points]
-        println(io, "• routing points: ", length(C.routing_points), " (",
-            join(("$(count(==(k), idx)) of index $k" for k in sort!(unique(idx))), ", "), ")")
-        println(io, "• connections: ", length(C.edges))
-        if n > 0
-            rows = [[i, length(C.regions[i]), C.euler_characteristics[i], _point_string(C.samples[i])]
-                for i in 1:n]
-            _box_table(io, ["region", "routing points", "Euler char.", "sample"], rows)
-        end
     end
 end
 

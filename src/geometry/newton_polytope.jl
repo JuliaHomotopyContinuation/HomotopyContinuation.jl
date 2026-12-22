@@ -68,6 +68,32 @@ function Base.show(io::IO, r::PolytopeOracleResult)
         r.unresolved > 0 ? ", unresolved=$(r.unresolved)" : "", ")")
 end
 
+# Check that PW is a reduced hypersurface: image_dim == target_dim - 1 and rank(J_F) equals
+# the codimension at every representative lift.
+function _verify_reduced_hypersurface(PW::PseudoWitnessSet; rtol::Real = 1e-8)
+    k = target_dim(PW)
+    PW.image_dim == k - 1 || throw(ArgumentError(
+        "the Newton polytope oracle requires a hypersurface (image_dim == target_dim - 1); got image_dim=$(PW.image_dim), target_dim=$k"))
+    reps = _representative_lifts(PW)
+    isempty(reps) && throw(ArgumentError("PseudoWitnessSet has no witness points"))
+    n = source_dim(PW.map)
+    expected_rank = n - PW.source_dim
+    expected_rank == 0 && return true # unconstrained X = ℂⁿ is always reduced
+    F_interp = InterpretedSystem(PW.support)
+    m_F = length(expressions(PW.support))
+    u = Vector{ComplexF64}(undef, m_F)
+    J = Matrix{ComplexF64}(undef, m_F, n)
+    for (idx, x) in enumerate(reps)
+        ModelKit.evaluate_and_jacobian!(u, J, F_interp, x, nothing)
+        r, _, _ = _robust_numerical_rank(J; rtol)
+        if r < expected_rank
+            throw(ArgumentError(
+                "non-reduced source component detected at witness $idx (rank(J_F)=$r < codim=$expected_rank); deflate or radicalize before building the oracle"))
+        end
+    end
+    true
+end
+
 """
     newton_polytope_oracle(PW::PseudoWitnessSet; seed=0, workers=1)
 

@@ -91,23 +91,6 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test PW_kur.trace_error < 1e-10
         @test audit(PW_kur).status === :clean
 
-        # Single-line exact oracle on deg-12 Kuramoto discriminant WITHOUT eliminating!
-        O_kur = implicit_oracle(PW_kur; seed = 712)
-        @test degree(O_kur) == 12
-        pt_k = [0.12, -0.07]
-        gh_k = log_grad_hess(O_kur, pt_k; b = O_kur.default_b)
-        @test gh_k.ok
-        # Cross-check exact single-line gradient & Hessian via central finite differences of log_abs_eval!
-        ε = 1e-6
-        ev_p1p = log_abs_eval(O_kur, pt_k .+ [ε, 0.0]; b = O_kur.default_b)
-        ev_p1m = log_abs_eval(O_kur, pt_k .- [ε, 0.0]; b = O_kur.default_b)
-        ev_p2p = log_abs_eval(O_kur, pt_k .+ [0.0, ε]; b = O_kur.default_b)
-        ev_p2m = log_abs_eval(O_kur, pt_k .- [0.0, ε]; b = O_kur.default_b)
-        fd_grad = [(ev_p1p.log_abs_h - ev_p1m.log_abs_h) / (2ε),
-                   (ev_p2p.log_abs_h - ev_p2m.log_abs_h) / (2ε)]
-        @test norm(real.(gh_k.grad) - fd_grad, Inf) < 1e-6 * max(1.0, norm(fd_grad, Inf))
-        @test norm(gh_k.hess - transpose(gh_k.hess), Inf) < 1e-10
-
         # Verify Newton polytope of Kuramoto N=3 discriminant (symmetric 6-gon inside degree 12!)
         NP_kur = newton_polytope(PW_kur; symmetries = [[2, 1]], seed = 713)
         @test NP_kur.affine_dim == 2 && NP_kur.all_facets_confirmed
@@ -203,7 +186,7 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         c1_0 = ComplexF64(subs(g_2p[2] + c1, z_vars => z0))
         c2_0 = ComplexF64(subs(g_2p[3] + c2, z_vars => z0))
 
-        # 1. 2-parameter (c1, c2): deg(Δ) = 12, full real complement (8 regions, 15 index-0, {0,2,4,6} real roots)
+        # 1. 2-parameter (c1, c2): deg(Δ) = 12
         F_2p = System([g_2p; detJ_2p], [c1, c2, p1, p2, phi1, phi2])
         PW_2p = pseudo_witness_set(F_2p, [c1, c2];
             seed_point = vcat(ComplexF64[c1_0, c2_0], z0), seed = 740)
@@ -212,19 +195,6 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test PW_2p.trace_status === :heuristic_complete
         @test PW_2p.trace_error < 1e-10
         @test audit(PW_2p).status === :clean
-
-        C_2p = hypersurface_complement(PW_2p; c = [4.72, 4.33], seed = 741, progress = false)
-        @test nregions(C_2p) == 8
-        @test count(rp -> rp.index == 0, C_2p.routing_points) == 15
-        @test length(C_2p.routing_points) >= 24
-        @test sort(euler_characteristic(C_2p)) == [-2, 1, 1, 1, 1, 1, 1, 1]
-        rcounts_2p = Int[]
-        for pt in region_samples(C_2p)
-            S_pt = System(subs(expressions(G_2p), [c1, c2] => pt), z_vars)
-            R_pt = solve(S_pt; start_system = :total_degree, seed = 1, progress = false)
-            push!(rcounts_2p, count(r -> is_success(r) && maximum(abs ∘ imag, r.x) < 1e-6, R_pt.records))
-        end
-        @test sort(rcounts_2p) == [0, 2, 2, 2, 4, 4, 4, 6]
 
         # 2. 3-parameter (c1, c2, c3): deg(Δ) = 12 (455 terms)
         g_3pc = [subs(e, [A2] => [1.6]) for e in (g1, g2, g3, g4)]
@@ -251,24 +221,6 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test PW_3pA.trace_status === :heuristic_complete
         @test PW_3pA.trace_error < 1e-10
         @test audit(PW_3pA).status === :clean
-
-        # Verify coordinate-reduced single-line exact ∇log|Δ| & Hess(log|Δ|) on deg-24 3pA via FD!
-        O_3pA = implicit_oracle(PW_3pA; seed = 744)
-        @test degree(O_3pA) == 24
-        @test O_3pA.components[1].coord_reduced === true
-        pt_3pA = [4.72, 4.33, 1.70]
-        gh_3pA = log_grad_hess(O_3pA, pt_3pA; b = O_3pA.default_b)
-        @test gh_3pA.ok
-        ε = 1e-6
-        fd_grad = Float64[]
-        for j in 1:3
-            ej = zeros(3); ej[j] = ε
-            evp = log_abs_eval(O_3pA, pt_3pA .+ ej; b = O_3pA.default_b)
-            evm = log_abs_eval(O_3pA, pt_3pA .- ej; b = O_3pA.default_b)
-            push!(fd_grad, (evp.log_abs_h - evm.log_abs_h) / (2ε))
-        end
-        @test norm(real.(gh_3pA.grad) - fd_grad, Inf) < 1e-6 * max(1.0, norm(fd_grad, Inf))
-        @test norm(gh_3pA.hess - transpose(gh_3pA.hess), Inf) < 1e-10
     end
 
     @testset "Zero method ambiguities in HomotopyContinuation" begin
@@ -277,7 +229,6 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         new_types = (AbstractProjectionMap, LinearProjection, PolynomialMap, RationalMap,
             PseudoWitnessSet, ProjectedDecomposition, PseudoVerificationReport,
             PseudoMembershipResult, MultiprojectiveWitnessCollection,
-            ImplicitHypersurfaceOracle, OracleStepper, RoutingPoint, HypersurfaceComplement,
             NewtonPolytopeOracle, PolytopeOracleResult, NewtonPolytopeResult,
             TropicalMembershipResult, NumericalInterpolationTable, ImplicitEquationsResult)
         pw_ambs = filter(ambs) do (m1, m2)
