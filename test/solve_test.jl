@@ -85,7 +85,8 @@ end
 
     # two starts on the same path: the conflict cannot be resolved by retracking, so it is
     # reported, the set is not called complete, and solutions lists the point once
-    R = solve(H, [S; [S[1]]]; options = TrackerOptions(), endgame = nothing, expected = 4)
+    R = solve(H, [S; [S[1]]]; options = first(HomotopyContinuation.DEFAULT_RETRACK),
+        endgame = nothing, expected = 4)
     @test R.conflicts == [[1, 5]]
     # stage 1 equals the first pass: skipped, the two members are tracked at stage 2
     @test [length(r.attempts) for r in R.records] == [2, 1, 1, 1, 2]
@@ -879,15 +880,6 @@ end
     @test all(r -> length(r.attempts) ≥ 2 && !is_success(r.attempts[1]) &&
         r.attempts[1].reason === :pinched_singularity &&
         r.attempts[1].chk_x !== nothing, R_bp.records)
-
-    # The default branch guards are inactive for the segment to the endgame
-    # boundary. They must not suppress the local bypass on this segment.
-    guarded = HomotopyContinuation.with_options(o_first;
-        regular = HomotopyContinuation._REGULAR_DEFAULT)
-    R_guarded = solve(H_bp, starts_bp; options = guarded, retrack = (o_ret,),
-        detours = :local, verify = :all, certify = :mild, tearing = :none)
-    @test is_complete(R_guarded) && nregular(R_guarded) == 2
-    @test all(r -> r.reverse === :ok, R_guarded.records)
 end
 
 @testset "WP-A7: reusable Solver API, retargeting & bitwise parity" begin

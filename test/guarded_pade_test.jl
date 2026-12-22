@@ -3,17 +3,15 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
 @testset "Invariant regular Padé tracking" begin
     hc = HomotopyContinuation
     @test !(:RegularPathOptions in names(hc))
-    opts = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
-    @test opts.β_τ == 0.8 && TrackerOptions().β_τ == 0.4
+    opts = TrackerOptions(; β_τ = 0.8)
+    @test opts.regular == TrackerOptions().regular == hc._REGULAR_DEFAULT
     @var x z p
     F = InterpretedSystem(System([x^2 - p], [x], [p]))
     H = ParameterHomotopy(F, [1.0], [4.0])
 
     @testset "Independent regular path options" begin
-        off = hc._REGULAR_OFF
         all_rules = hc._REGULAR_DEFAULT
-        @test TrackerOptions().regular == off
-        @test hc._selected_regular(opts) == all_rules
+        @test TrackerOptions(; predictor = :taylor).regular == hc._REGULAR_OFF
         @test_throws ArgumentError Tracker(H; options = TrackerOptions(;
             predictor = :taylor, regular = all_rules))
         before = TrackerOptions(; β_τ = 0.8)
@@ -26,8 +24,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             @test all(k -> getfield(only_rule, k) == (k == key), keys)
             @test all(k -> getfield(without, k) == (k != key && getfield(all_rules, k)), keys)
             o = hc.with_options(before; regular = only_rule)
-            @test hc._regular_active(H, o, false, 1.0, 0.0)
-            @test !hc._regular_active(H, hc.with_options(o; β_τ = 0.15), false, 1.0, 0.0)
+            @test hc._active_rules(H, o) == only_rule
             t = Tracker(H; options = o)
             path = init!(t, [1.0])
             step!(path)
@@ -41,34 +38,46 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         end
     end
 
-    @testset "Activation and fallback" begin
-        active(h, o = opts) = hc._regular_active(h, o, false, 1.0, 0.0)
-        @test active(H)
-        @test active(ParameterHomotopy(F, [1.0], [4.0]; path = :arc, bend = 0.5))
-        @test !active(ParameterHomotopy(F, [1.0], [4.0]; path = :geometric))
-        @test active(H, hc.DEFAULT_FIRST_PASS)
-        @test !active(H, TrackerOptions(; β_τ = 0.8))
-        @test !hc._regular_active(H, opts, true, 1.0, 0.0)
-        @test !hc._regular_active(H, opts, false, 1.0, 0.1)
+    @testset "The same rules on every segment" begin
+        rules(h, o = opts) = hc._active_rules(h, o)
         R = InterpretedSystem(System([x^2 - p, 2x^2 - 2p], [x], [p]))
-        @test active(ParameterHomotopy(R, [1.0], [4.0]))
-        @test active(ParameterHomotopy(R, [1.0], [4.0]; path = :arc, bend = 0.5))
-        @test active(ParameterHomotopy(square_up(R; mode = :dense, seed = 1), [1.0], [4.0]))
+        for h in (H, ParameterHomotopy(F, [1.0], [4.0]; path = :arc, bend = 0.5),
+                ParameterHomotopy(F, [1.0], [4.0]; path = :geometric),
+                ParameterHomotopy(R, [1.0], [4.0]),
+                ParameterHomotopy(square_up(R; mode = :dense, seed = 1), [1.0], [4.0]))
+            @test rules(h) == hc._REGULAR_DEFAULT
+        end
+        for kw in ((; β_τ = 0.1), (; mode = :endgame_sampler), (; mode = :chart), (; polish_cond = 1e6))
+            @test rules(H, hc.with_options(opts; kw...)) == hc._REGULAR_DEFAULT
+        end
+        # The remainder probe needs the system at the parameters of the segment.
+        G = InterpretedSystem(System([x^2 - 1], [x]))
+        F1 = InterpretedSystem(System([x^2 - 4], [x]))
+        @test rules(hc.CoefficientHomotopy(F1, G)) == hc._without_probe(hc._REGULAR_DEFAULT)
+        # Without a trust region or third-order Padé steps there is no radius to guard.
         U_under = InterpretedSystem(System([x^2 + z^2 - p], [x, z], [p]))
-        @test !active(ParameterHomotopy(U_under, [1.0], [4.0]))
-        @test !active(H, hc.with_options(opts; factorization = :custom))
+        @test rules(ParameterHomotopy(U_under, [1.0], [4.0])) == hc._REGULAR_OFF
+        for kw in ((; trust_region = false), (; β_τ = nextfloat(0.8)), (; predictor = :taylor))
+            @test rules(H, hc.with_options(opts; kw...)) == hc._REGULAR_OFF
+        end
         @test_throws ArgumentError Tracker(H; options = hc.with_options(opts;
             predictor_order = 2, trust_region = false))
-        # preserve_branch_guard keeps branch protection active even at low β_τ
-        @test active(H, hc.with_options(opts; β_τ = 0.15))
-        for kw in ((; mode = :endgame_sampler), (; mode = :chart),
-                (; trust_region = false), (; polish_cond = 1e6))
-            o = hc.with_options(opts; kw...)
-            @test !active(H, o)
-            a = track(Tracker(H; options = o), [1.0])
-            b = track(Tracker(H; options = hc.with_options(o; regular = hc._REGULAR_OFF)), [1.0])
-            @test all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(PathResult))
+    end
+
+    @testset "Distance to an algebraic singularity" begin
+        # x(s) = a + b (d - s)^α has its singularity at distance d for every exponent.
+        w = [1.0, 50.0]
+        st = hc.TrackState(zeros(ComplexF64, 2), 1.0, 0.8)
+        for α in (-1.0, -0.5, 1/3, 0.5, 2/3), d in (1e-6, 0.3)
+            jet = [-α * d^(α - 1), α * (α - 1) / 2 * d^(α - 2), -α * (α - 1) * (α - 2) / 6 * d^(α - 3)]
+            X = ComplexF64[1 20; jet * [0.3 + 0.4im 7.0 - 2.0im]]
+            τ = abs(jet[2] / jet[3])
+            @test τ ≈ 3d / (2 - α)
+            @test hc._regular_step_fast(X, w, st, τ)[5] ≈ d
         end
+        # Steps toward a square-root endpoint no longer aim past it.
+        r = track(Tracker(ParameterHomotopy(F, [1.0], [0.0]); options = opts), [1.0])
+        @test abs(only(r.x)) < 1e-6 && r.rejected_steps < r.accepted_steps / 10
     end
 
     @testset "Coordinate Padé with a reduced trust multiplier" begin
@@ -76,9 +85,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         o = TrackerOptions(; predictor = :pade21, regular = rules, β_τ = 0.5)
         arc = ParameterHomotopy(F, [1.0], [4.0]; path = :arc, bend = 0.5)
         for h in (H, arc)
-            @test hc._regular_active(h, o, false, 1.0, 0.0)
-            @test !hc._selected_regular(o).shared_predictor
-            @test !hc._regular_active(h, hc.with_options(o; β_τ = nextfloat(0.8)), false, 1.0, 0.0)
+            @test hc._active_rules(h, o) == rules
             t = Tracker(h; options = o)
             path = init!(t, [1.0])
             step!(path)
@@ -93,10 +100,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         step, q = hc._regular_step(X, [1.0], st, 0.1, rules)
         @test step ≈ 0.05 && q === nothing
         expanded = hc._regular_default(; shared_predictor = false)
-        @test hc._regular_active(H, hc.with_options(o; regular = expanded), false, 1.0, 0.0)
         step, q = hc._regular_step(X, [1.0], st, 0.1, expanded)
         @test step ≈ 0.1 && q === nothing
-        @test !hc._regular_active(H, TrackerOptions(; β_τ = 0.6), false, 1.0, 0.0)
     end
 
     @testset "Shared denominator, resolution and scaling" begin
@@ -138,26 +143,9 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test hc._guarded_limit_fwd(1e-6, 1e-6, 1e-8) == 3.5e-7
         @test hc._guarded_limit_fwd(1e-8, 1e-6, 1e-8) == 1e-8
         @test hc._guarded_limit_fwd(1e-6, 3e-6, 1e-8) == 1e-6
-        @test hc._regular_excess([1e-7], [5e-9], [1.0], zeros(4, 1), 1e-8)
-        @test !hc._regular_excess([0.0], [eps()], [1.0], zeros(4, 1), 1e-8)
         # A large complex speed can have both components below 1000.
         rapid[2, 1] = (710 + 710im) * w[1]
         @test last(hc._regular_step(rapid, w, st, 0.1)) === nothing
-    end
-
-    @testset "Motion bound agrees with the full weighted test" begin
-        rng = MersenneTwister(764)
-        for n in (1, 8, 24), scale in (1e-120, 1.0, 1e120), step in (1e-16, 1e-7, 0.01)
-            w = scale .* (1 .+ rand(rng, n))
-            X = zeros(ComplexF64, 4, n)
-            motion = step .* w .* randn(rng, ComplexF64, n)
-            for ratio in (1e-16, 1e-4, 1/64, 1/8, 1.0)
-                dx = ratio .* motion
-                nrm = hc.weighted_norm(dx, w)
-                @test hc._regular_excess(motion, dx, w, X, 1e-8, nrm) ==
-                    hc._regular_excess(motion, dx, w, X, 1e-8)
-            end
-        end
     end
 
     @testset "Only an accepted trial can replace fixed W signature" begin
@@ -388,7 +376,7 @@ module GuardedBranchTests
 using HomotopyContinuation, HomotopyContinuation.ModelKit, Test, LinearAlgebra
 include(joinpath(@__DIR__, "..", "benchmarks", "harness", "load_system.jl"))
 
-@testset "Fano branch assignment after a motion rejection" begin
+@testset "Fano branch assignment" begin
     hc = HomotopyContinuation
     sys = load_system("hcjl/fano_quintic_lines.toml")
     F = InterpretedSystem(build_system(sys, Variable, System))
@@ -424,7 +412,7 @@ end
     vec64(xs) = ComplexF64[complex(pair...) for pair in xs]
     H = ParameterHomotopy(F, vec64(data["p"]), vec64(data["q"]))
     starts, goals = vec64.(data["starts"]), vec64.(data["goals"])
-    opts = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+    opts = TrackerOptions(; β_τ = 0.8)
     # A test on the parameter radius alone changed the fourth assignment.
     # Save the scales of the original 3264 starts for this smaller batch.
     rules = hc._regular_default(; shared_predictor = false, expand_radius = false)
@@ -456,7 +444,7 @@ end
     starts = [[isodd(j >> mod(i, 4)) ? 1.0 : -1.0 for i in 1:40] for j in 1:9]
     for config in (hc._REGULAR_DEFAULT,
             hc.RegularPathOptions(; first_probe = true), hc.RegularPathOptions(; early_newton = true))
-        opts = TrackerOptions(; regular = config)
+        opts = TrackerOptions(; β_τ = 0.8, regular = config)
         rec = hc.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false)
         @test all(j -> rec[j].status === :success &&
             norm(rec[j].x - 2 * starts[j], Inf) < 1e-8, eachindex(starts))
@@ -471,7 +459,7 @@ end
     @test hc._slot_factors(hc.BatchWorkspace(H_slot))
     starts_s = [[isodd(j >> mod(i, 4)) ? 1.0 : -1.0 for i in 1:58] for j in 1:9]
     for config in (hc._REGULAR_DEFAULT,)
-        opts = TrackerOptions(; regular = config)
+        opts = TrackerOptions(; β_τ = 0.8, regular = config)
         rec = hc.first_pass([H_slot], starts_s, opts, 0.0, Dict(:first => 0.0), false)
         @test all(j -> rec[j].status === :success &&
             norm(rec[j].x - 2 * starts_s[j], Inf) < 1e-8, eachindex(starts_s))
@@ -565,7 +553,7 @@ end
         p0 = complex(-b, η * gap); p1 = p0 + 1
         H_a1 = ParameterHomotopy(F_a1, ComplexF64[p0, gap], ComplexF64[p1, gap])
         root_a1(r, sgn) = ComplexF64[2 + r^2 - r^3 / 3 + sgn * sqrt(r^2 + gap^2), 1 + r^2]
-        opts_inv = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+        opts_inv = TrackerOptions(; β_τ = 0.8)
         T_a1 = Tracker(H_a1; options = opts_inv)
         for sgn in (1, -1)
             r = track(T_a1, root_a1(p0, sgn))
@@ -601,7 +589,7 @@ end
         root_a3(r, sgn) = ComplexF64[k == 1 ? (2 + r^2 - r^3 / 3 + sgn * sqrt(r^2 + gap^2)) : (1 + 0.01 * k * r) for k in 1:38]
         starts = [root_a3(p0, isodd(j) ? 1 : -1) for j in 1:8]
         goals = [root_a3(p1, isodd(j) ? 1 : -1) for j in 1:8]
-        opts_inv = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+        opts_inv = TrackerOptions(; β_τ = 0.8)
         rec = hc.first_pass([H_a3], starts, opts_inv, 0.0, Dict(:first => 0.0), false)
         @test all(j -> rec[j].status === :success && norm(rec[j].x - goals[j], Inf) < 1e-8, eachindex(starts))
     end
@@ -649,10 +637,13 @@ end
             x0 = ComplexF64[sqrt(0.25 + gap^2)]
             # Along real t with real gap > 0, (t - 0.5)^2 + gap^2 > 0 everywhere so the
             # positive real branch continues smoothly to +sqrt(0.25 + gap^2) at t = 1.
-            R = solve(H_a9, [x0]; targets = :regular, endgame = nothing, detours = :none, certify = :none, verify = :all)
-            @test length(R.records) == 1 && is_success(R.records[1])
-            @test abs(R.records[1].x[1] - x0[1]) < 1e-10
-            @test R.records[1].reverse === :ok
+            # The restart also covers the segment to the endgame boundary and the way back.
+            for endgame in (nothing, :auto)
+                R = solve(H_a9, [x0]; targets = :regular, endgame, detours = :none, certify = :none, verify = :all)
+                @test length(R.records) == 1 && is_success(R.records[1])
+                @test abs(R.records[1].x[1] - x0[1]) < 1e-10
+                @test R.records[1].reverse === :ok
+            end
         end
     end
 
@@ -666,9 +657,11 @@ end
         for (F_p, root, gap) in ((pair, (t, e) -> hypot(t, e), 1e-18), (pole, (t, e) -> 1 / hypot(t, e), 1e-15))
             H_p = ParameterHomotopy(F_p, ComplexF64[-b, gap], ComplexF64[1 - b, gap])
             starts = [ComplexF64[s * root(-b, gap)] for s in (1, -1)]
-            R = solve(H_p, starts; endgame = nothing, verify = :all, tearing = :none)
-            @test all(j -> is_success(R.records[j]) &&
-                R.records[j].x[1] ≈ (1, -1)[j] * root(1 - b, gap), 1:2)
+            for endgame in (nothing, :auto)
+                R = solve(H_p, starts; endgame, verify = :all, tearing = :none)
+                @test all(j -> is_success(R.records[j]) &&
+                    R.records[j].x[1] ≈ (1, -1)[j] * root(1 - b, gap), 1:2)
+            end
         end
         # With the singularity on the path no continuation along it exists. A detour finds
         # the solutions; without an endgame the caller has to ask for it.
@@ -769,7 +762,7 @@ end
         p0 = randn(rng, ComplexF64, 6); q0 = randn(rng, ComplexF64, 6)
         H_arc = ParameterHomotopy(F6, p0, q0; path = :arc, bend = 0.2)
         W = hc.BatchWorkspace(H_arc)
-        o_def = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+        o_def = TrackerOptions(; β_τ = 0.8)
         for w = 1:8
             W.batch_ids[w] = w
             W.slots[w].x̂ .= randn(rng, ComplexF64, 6)
@@ -837,7 +830,7 @@ end
         H_bs = ParameterHomotopy(F_bs, [1.0 + 0.2im], [3.5 - 0.1im])
         W = hc.BatchWorkspace(hc.solver_homotopy(H_bs))
         @test W.lu8.tag == hc.BLU_BLOCK_SCHUR
-        o_def = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+        o_def = TrackerOptions(; β_τ = 0.8)
         rng = Random.MersenneTwister(99)
         for w = 1:8
             W.batch_ids[w] = w
@@ -962,7 +955,7 @@ end
         ]; variables = [u1, u2], parameters = [c1, c2, c3]))
         # At t=0: col 1 of J is [1, 0, 0, 0]; at t=0.5: [0, 1, 0, 0] (exact 90°!); at t=1: [-1, 2, 0, 0] (>116°)
         H_rot = ParameterHomotopy(F_rot, ComplexF64[1.0, 0.0, 1.0], ComplexF64[-1.0, 2.0, 3.0])
-        o_reg = TrackerOptions(; regular = hc._REGULAR_DEFAULT)
+        o_reg = TrackerOptions(; β_τ = 0.8)
         r_rot = track(Tracker(H_rot; options = o_reg), ComplexF64[1.0, 2.0])
         @test is_success(r_rot)
         @test norm(r_rot.x - ComplexF64[3.0, 2.0]) < 1e-12
@@ -1126,7 +1119,7 @@ end
         # (f) SquaredSystem regular tracking (scalar + batch)
         sq85 = square_up(F85; mode = :dense, seed = 11)
         H_sq85 = ParameterHomotopy(sq85, p85_0, p85_1)
-        @test hc._regular_active(H_sq85, o_reg, false, 1.0, 0.0)
+        @test hc._active_rules(H_sq85, o_reg) == hc._REGULAR_DEFAULT
         r_sq_sc = track(Tracker(H_sq85; options = o_reg), starts32[1])
         @test is_success(r_sq_sc)
         R_sq85 = solve(H_sq85, starts32; targets = :regular, endgame = nothing)

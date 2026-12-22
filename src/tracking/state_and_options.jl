@@ -1,6 +1,7 @@
 export Tracker, TrackerOptions, PathResult, track, is_success, set_scale!
 
-# Internal configuration for matrix-invariant regular parameter tracking
+# Internal switches of the step control, all on by default. They exist to measure one rule
+# at a time; `_active_rules` decides where they apply
 # (shared Padé denominator, early interior Newton stopping, trust-region
 # expansion, dimensionless speed and forward-cone small-radius guards, fixed-t
 # determinant Newton guard, Hadamard-normalized determinant slope capping, and
@@ -11,22 +12,19 @@ Base.@kwdef struct RegularPathOptions
     expand_radius::Bool = false
     limit_growth::Bool = false
     adaptive_residual::Bool = false
-    check_motion::Bool = false
     first_probe::Bool = false
     triggered_probe::Bool = false
     newton_det_guard::Bool = false
     det_slope::Bool = false
     forward_small_radius::Bool = false
     dimless_speed::Bool = false
-    preserve_branch_guard::Bool = false
 end
 
 _regular_default(; kw...) = RegularPathOptions(;
     shared_predictor = true, early_newton = true, expand_radius = true,
-    limit_growth = true, adaptive_residual = true, check_motion = true,
+    limit_growth = true, adaptive_residual = true,
     first_probe = true, triggered_probe = true, newton_det_guard = true,
-    det_slope = true, forward_small_radius = true, dimless_speed = true,
-    preserve_branch_guard = true, kw...)
+    det_slope = true, forward_small_radius = true, dimless_speed = true, kw...)
 
 const _REGULAR_OFF = RegularPathOptions()
 const _REGULAR_DEFAULT = _regular_default()
@@ -37,13 +35,20 @@ const _REGULAR_DEFAULT = _regular_default()
     (r.triggered_probe && st.history !== nothing && st.history.probe_armed)
 @inline _use_fit(o::RegularPathOptions) =
     o.shared_predictor || o.expand_radius || o.dimless_speed || o.forward_small_radius
+# The branch guards without the rules that only save work: retracks and reverse checks
+# repeat a path with another predictor and shorter steps.
 @inline _safety_only(o::RegularPathOptions) = RegularPathOptions(;
     shared_predictor = false, early_newton = false, expand_radius = false,
     limit_growth = o.limit_growth, adaptive_residual = o.adaptive_residual,
-    check_motion = o.check_motion, first_probe = o.first_probe,
-    triggered_probe = o.triggered_probe, newton_det_guard = o.newton_det_guard,
-    det_slope = o.det_slope, forward_small_radius = o.forward_small_radius,
-    dimless_speed = o.dimless_speed, preserve_branch_guard = o.preserve_branch_guard)
+    first_probe = o.first_probe, triggered_probe = o.triggered_probe,
+    newton_det_guard = o.newton_det_guard, det_slope = o.det_slope,
+    forward_small_radius = o.forward_small_radius, dimless_speed = o.dimless_speed)
+@inline _without_probe(o::RegularPathOptions) = RegularPathOptions(;
+    shared_predictor = o.shared_predictor, early_newton = o.early_newton,
+    expand_radius = o.expand_radius, limit_growth = o.limit_growth,
+    adaptive_residual = o.adaptive_residual, first_probe = false, triggered_probe = false,
+    newton_det_guard = o.newton_det_guard, det_slope = o.det_slope,
+    forward_small_radius = o.forward_small_radius, dimless_speed = o.dimless_speed)
 
 """
     TrackerOptions(; kwargs...)
@@ -59,7 +64,10 @@ With `trust_region = true` (needs `predictor_order = 3`) every step is also capp
 `β_τ · τ`, where `τ = minᵢ |x₂ᵢ| / |x₃ᵢ|` is the distance to the nearest pole of the
 coordinate-wise Padé approximants (as in HC.jl; coordinates with negligible `x₂ᵢ` are
 skipped). `τ` is a ratio of Taylor coefficients of the same coordinate, so it does not
-depend on variable or equation scaling. After a rejection the next attempt uses half of
+depend on variable or equation scaling. With `predictor = :pade21` and `β_τ ≤ 0.8` the
+tracker also guards against branch jumps, on every segment: a step ends before the nearest
+algebraic singularity that three Taylor coefficients locate, and the change of `det H_x`
+over a step limits its length. After a rejection the next attempt uses half of
 the step just tried.
 
 Newton converges when `‖Δx‖_w ≤ newton_tol` in the weighted norm `‖v‖_w = maxᵢ |vᵢ| / wᵢ`
@@ -104,8 +112,8 @@ Base.@kwdef struct TrackerOptions{Tag}
     # (Θ = ‖Δxₖ‖/‖Δxₖ₋₁‖) and aborts (rejects the step) once Θ ≥ max_contraction
     max_contraction::Float64 = 0.5
     trust_region::Bool = true
-    regular::RegularPathOptions = _REGULAR_OFF
-    β_τ::Float64 = regular != _REGULAR_OFF ? 0.8 : 0.4
+    regular::RegularPathOptions = predictor === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF
+    β_τ::Float64 = 0.4
     # extra Newton iterations at t = 1
     final_newton::Int = 3
     # precision of the Newton residual H(x, t): :float64, :double_double, or :adaptive
@@ -145,7 +153,6 @@ Base.@kwdef struct TrackerOptions{Tag}
     factorization::Tag = nothing
 end
 
-@inline _selected_regular(o::TrackerOptions) = o.regular
 @inline _pade_predictor(o::TrackerOptions) = o.predictor === :pade21
 
 # Preserve conversion of numeric keywords such as initial_step = 1. The
@@ -156,7 +163,8 @@ TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions)}) =
 # Keep positional callers from before the regular path option.
 function TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions) - 1})
     i = Base.fieldindex(TrackerOptions{Nothing}, :regular)
-    TrackerOptions(args[1:i-1]..., _REGULAR_OFF, args[i:end]...)
+    regular = args[2] === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF
+    TrackerOptions(args[1:i-1]..., regular, args[i:end]...)
 end
 
 @inline function _auto_floor_cost_units(merged, base_steps::Int, base_dd::Int, base_qd::Int, kw)

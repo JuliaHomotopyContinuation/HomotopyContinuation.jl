@@ -790,12 +790,9 @@ const CHORD_CORRECT_MIN_N = 8
     opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 && prev <= 1e-3
 @inline _accept_chord(opts, nrm, prev) =
     isfinite(nrm) && (nrm <= opts.newton_tol || nrm < min(0.25, opts.max_contraction) * prev)
-# A motion rejection counts toward precision escalation. It says nothing
-# about the pole estimate, so the driver leaves the radius factor alone.
-const _MOTION_REJECTED = -1
 
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
-# (converged, last update norm, contraction Θ, iteration count or _MOTION_REJECTED)
+# (converged, last update norm, contraction Θ, iteration count)
 function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = _REGULAR_OFF)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
@@ -832,9 +829,6 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
             need_remember && _remember_probe!(T, st)
         end
         T.x̂ .-= T.Δx
-        if rules.check_motion && _regular_excess(T.x̂, T.Δx, T.w, T.tx.data, opts.newton_tol, nrm)
-            return (false, nrm, Θ, _MOTION_REJECTED)
-        end
         if nrm ≤ opts.newton_tol
             det_hard && return (false, nrm, Θ, k)
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)

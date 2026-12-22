@@ -487,19 +487,23 @@ end
 # start-system path move on to detour retracking. Parameter paths and
 # monodromy use the larger limits in _regular_tracking_options below.
 const DEFAULT_FIRST_PASS = TrackerOptions(; β_τ = 0.8, max_steps = 2_500,
-    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000,
-    regular = _REGULAR_DEFAULT)
-const DEFAULT_RETRACK = (TrackerOptions(), TrackerOptions(; β_τ = 0.1))
+    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000)
+const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
+const DEFAULT_RETRACK = (TrackerOptions(; regular = _STRICT_RULES),
+    TrackerOptions(; β_τ = 0.1, regular = _STRICT_RULES))
+# Settings of the reverse checks: independent of the options that produced the path.
+_reverse_options(factorization) =
+    TrackerOptions(; regular = _STRICT_RULES, factorization)
 
 function first_pass_options(profile::Symbol)
     if profile === :fast
         TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300,
-            max_qd_steps = 30, regular = _REGULAR_DEFAULT)
+            max_qd_steps = 30)
     elseif profile === :default
         DEFAULT_FIRST_PASS
     elseif profile === :thorough
         TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500,
-            max_qd_steps = 250, regular = _REGULAR_DEFAULT)
+            max_qd_steps = 250)
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end
@@ -518,11 +522,12 @@ end
 
 function default_retrack(profile::Symbol)
     if profile === :fast
-        (TrackerOptions(:fast),)
+        (TrackerOptions(:fast; regular = _STRICT_RULES),)
     elseif profile === :default
         DEFAULT_RETRACK
     elseif profile === :thorough
-        (TrackerOptions(:thorough), TrackerOptions(:thorough; β_τ = 0.1))
+        (TrackerOptions(:thorough; regular = _STRICT_RULES),
+            TrackerOptions(:thorough; β_τ = 0.1, regular = _STRICT_RULES))
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end

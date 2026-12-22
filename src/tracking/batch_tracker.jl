@@ -765,9 +765,10 @@ Base.@nospecializeinfer function _enqueue_or_retire!(W::BatchWorkspace, @nospeci
     Δs = opts.trust_region ? min(st.Δt, st.β_eff * slot.τ) : st.Δt
     q = zero(ComplexF64)
     has_q = false
-    τ_fwd = slot.τ
+    τ_fwd = ρ = slot.τ
     if _use_fit(cfg.regular)
-        Δs, q, has_q, τ_fwd = _regular_step_fast(slot.tx, slot.w, st, slot.τ, cfg.regular)
+        Δs, q, has_q, τ_fwd, ρ = _regular_step_fast(slot.tx, slot.w, st, slot.τ, cfg.regular)
+        Δs = min(Δs, ρ)
     end
     slot.τ_fwd = τ_fwd
     τ_res = cfg.regular.forward_small_radius ? τ_fwd : slot.τ
@@ -775,7 +776,7 @@ Base.@nospecializeinfer function _enqueue_or_retire!(W::BatchWorkspace, @nospeci
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :handoff_scalar)
         return
     end
-    if cfg.regular.forward_small_radius
+    if cfg.regular.forward_small_radius && !_singular_target(ρ, st.r, cfg.cb)
         Δs = _guarded_limit_fwd(Δs, τ_fwd, opts.newton_tol)
     end
     cfg.regular.det_slope && (Δs = _det_step_cap(st, Δs, cfg.regular))
@@ -819,8 +820,7 @@ function _accept_slot!(slot::BatchSlot, opts::TrackerOptions, s::Vector{Float64}
 end
 
 Base.@nospecializeinfer function _handle_rejected!(W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
-        cfg::BatchCfg, sid::Int, nrm::Float64, Θ::Float64, singular::Bool = false;
-        damp_radius::Bool = true)
+        cfg::BatchCfg, sid::Int, nrm::Float64, Θ::Float64, singular::Bool = false)
     slot = W.slots[sid]
     st = slot.st
     opts = cfg.opts
@@ -835,7 +835,7 @@ Base.@nospecializeinfer function _handle_rejected!(W::BatchWorkspace, @nospecial
         st.rejected += 1
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :accuracy_limit)
     else
-        pole_capped = damp_radius && opts.trust_region && st.β_eff * slot.τ ≤ st.Δt * 1.01
+        pole_capped = opts.trust_region && st.β_eff * slot.τ ≤ st.Δt * 1.01
         st.clean_steps = 0
         st.rejected += 1
         st.failures += 1
@@ -1172,7 +1172,7 @@ end
     slots, ids, ok = W.slots, W.batch_ids, W.lu8.nonsingular
     chord = 0
     if !init && opts.polish_cond == Inf
-        reg = _selected_regular(opts)
+        reg = _active_rules(W.homotopy, opts)
         use_det = _use_det(reg)
         @inbounds for w = 1:m
             slot = slots[ids[w]]
@@ -1497,10 +1497,6 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
                     Δx[i] = dz
                     x̂[i] -= dz
                 end
-                if cfg.regular.check_motion && _regular_excess(x̂, Δx, wt, slot.tx, ntol, nrm_c)
-                    _handle_rejected!(W, T_sc, sink, cfg, sid, nrm_c, NaN; damp_radius = false)
-                    continue
-                end
                 Θ = nrm_c / prev
                 conv = nrm_c ≤ ntol || (Θ / (1.0 - Θ) * nrm_c ≤ ntol) ||
                     (cfg.regular.early_newton && slot.r′ > 0.0 && _regular_converged(nrm_c, prev, Θ, ntol)) ||
@@ -1660,10 +1656,6 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
             continue
         end
         Θ = NaN
-        if cfg.regular.check_motion && _regular_excess(x̂, Δx, wt, slot.tx, ntol, nrm)
-            _handle_rejected!(W, T_sc, sink, cfg, sid, nrm, NaN; damp_radius = false)
-            continue
-        end
         det_hard = ((det_hard_mask >> (w - 1)) & UInt8(1)) != UInt8(0)
         det_early_ok = ((det_early_mask >> (w - 1)) & UInt8(1)) != UInt8(0)
         conv = nrm ≤ ntol
@@ -1882,9 +1874,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
              W.lu8.tag == BLU_SPLIT || W.lu8.tag == BLU_QR || W.lu8.tag == BLU_CONST_ROW)
         direct_only || fill!(W.U8, zero(ComplexVec8))
     end
-    regular = _regular_active(W.homotopy, opts, forcing, from, to) ?
-        _selected_regular(opts) : _REGULAR_OFF
-    cfg = BatchCfg(opts, forcing, regular, s, from, to, is_chord, limit,
+    cfg = BatchCfg(opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
         pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit)
 
     free_slots = W.free_slots

@@ -195,8 +195,8 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     max_level = max(MAX_LEVEL[opts.max_precision], precision_level(T))
     x = st.x
     in_endgame_seg = opts.mode !== :main
-    active = _regular_active(T.homotopy, opts, T.boundary_forcing, segment_endpoints(T.seg)...)
-    rules = active ? _selected_regular(opts) : _REGULAR_OFF
+    rules = _active_rules(T.homotopy, opts)
+    cb = segment_endpoints(T.seg)[2]
     use_det = _use_det(rules)
     if st.accepted == st.rejected == 0
         if use_det && (st.history === nothing || !st.history.det_has_curr)
@@ -239,14 +239,15 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         regular_f64 = rung_now == F64 && !st.start_clock
         q = zero(ComplexF64)
         has_q = false
-        τ_fwd = T.τ[]
+        τ_fwd = ρ = T.τ[]
         if _use_fit(rules)
+            step, q_fit, has_fit, τ_fwd, ρ = _regular_step_fast(T.tx.data, T.w, st, T.τ[], rules)
             if regular_f64
-                Δs, q, has_q, τ_fwd = _regular_step_fast(T.tx.data, T.w, st, T.τ[], rules)
-            elseif rules.forward_small_radius || rules.triggered_probe
-                _, _, _, τ_fwd = _regular_step_fast(T.tx.data, T.w, st, T.τ[], rules)
-                rules.forward_small_radius && τ_fwd < T.τ[] && (Δs = min(Δs, st.β_eff * τ_fwd))
+                Δs, q, has_q = step, q_fit, has_fit
+            elseif rules.forward_small_radius && τ_fwd < T.τ[]
+                Δs = min(Δs, st.β_eff * τ_fwd)
             end
+            Δs = min(Δs, ρ)
         end
         τ_res = rules.forward_small_radius ? τ_fwd : T.τ[]
         if rules.adaptive_residual && rung_now == F64 && _guarded_residual(τ_res, opts, T.tx.data, T.w)
@@ -254,7 +255,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             st.last_change = st.accepted
             st.clean_steps = 0
         end
-        if rules.forward_small_radius
+        if rules.forward_small_radius && !_singular_target(ρ, st.r, cb)
             Δs = _guarded_limit_fwd(Δs, τ_fwd, opts.newton_tol)
         end
         rules.det_slope && (Δs = _det_step_cap(st, Δs, rules))
@@ -598,8 +599,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             status = :accuracy_limit
             break
         else
-            pole_capped = iters != _MOTION_REJECTED && T.rung[] == F64 &&
-                opts.trust_region && st.β_eff * T.τ[] ≤ st.Δt * 1.01
+            pole_capped = T.rung[] == F64 && opts.trust_region && st.β_eff * T.τ[] ≤ st.Δt * 1.01
             st.clean_steps = 0
             st.rejected += 1
             st.failures += 1

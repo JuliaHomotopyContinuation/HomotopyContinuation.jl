@@ -1,47 +1,45 @@
-# Matrix-invariant regular full-segment tracker (square LU, rectangular QR, and
-# SquaredSystem). Endgame sampling, custom solvers and underdetermined systems
-# keep their usual predictor and corrector.
-function _regular_active(H, opts, forcing, ca, cb)
-    rules = _selected_regular(opts)
-    # Safety-only and branch-preserving configurations remain active at every
-    # β_τ ≤ 0.8 (including strict retries at 0.4/0.1 and reverse checks).
-    supported_radius = if rules.preserve_branch_guard && (_use_det(rules) || _use_probe(rules))
-        0.0 < opts.β_τ <= 0.8
-    else
-        opts.β_τ == 0.8 || (!rules.shared_predictor && 0.4 < opts.β_τ < 0.8)
-    end
-    rules != _REGULAR_OFF && !forcing && opts.mode === :main && ca == 1 && cb == 0 &&
-        opts.trust_region && _pade_predictor(opts) && supported_radius &&
-        opts.factorization === nothing && opts.polish_cond == Inf &&
-        _is_param_homotopy(H) || return false
-    h = unwrap_homotopy(H)
-    F_raw = batch_eval_system(h.F)
-    F_raw isa ModelKit.InterpretedSystem && batch_scaling(h.F) === nothing &&
-        h.path in (:arc, :linear) && size(h, 1) >= size(h, 2) >= 1
+# Step control of the tracker (square LU, rectangular QR, and SquaredSystem), on every
+# segment: whole paths, the way to the endgame boundary, the endgame, and charts.
+# The rules need the Padé predictor and its trust region, and a system that is not
+# underdetermined.
+function _active_rules(H, opts)
+    rules = opts.regular
+    opts.trust_region && _pade_predictor(opts) && 0.0 < opts.β_τ <= 0.8 &&
+        size(H, 1) >= size(H, 2) >= 1 || return _REGULAR_OFF
+    _use_probe(rules) && !_can_probe(H) ? _without_probe(rules) : rules
+end
+
+# The nonlinear remainder probe evaluates the system at the parameters of the segment.
+function _can_probe(H)
+    _is_param_homotopy(H) || return false
+    F = unwrap_homotopy(H).F
+    batch_eval_system(F) isa ModelKit.InterpretedSystem && batch_scaling(F) === nothing
 end
 
 # Minimize ||c - q*b||_w in the weighted Euclidean norm. Preserve the
 # original cap for individual poles inside the forward cone, including
 # small components that a norm ratio alone would miss.
-# Concrete isbits 4-tuple return `(step, q, has_q, τ_fwd)` eliminates all
+# Concrete isbits 5-tuple return `(step, q, has_q, τ_fwd, ρ)` eliminates all
 # Union-tuple boxing inside `@nospecializeinfer` batch and scalar drivers.
 function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
-    bb = cc = speed² = 0.0
-    bc = zero(ComplexF64)
+    aa = bb = cc = speed² = 0.0
+    ab = bc = zero(ComplexF64)
     forward² = Inf
     fwd_half² = Inf
     need_half = rules.forward_small_radius || rules.triggered_probe
     @inbounds for i in eachindex(w)
         wi = w[i]
-        b, c = X[3, i] / wi, X[4, i] / wi
+        a, b, c = X[2, i] / wi, X[3, i] / wi, X[4, i] / wi
         # Only speeds above 1000 affect the step. At least one component
         # must then exceed 700 in magnitude. Keep the original division
         # for that case, including weights close to the Float64 limits.
         if rules.dimless_speed && _cmax(X[2, i]) > 700 * wi
-            speed² = max(speed², abs2(X[2, i] / wi))
+            speed² = max(speed², abs2(a))
         end
+        aa += abs2(a)
         bb += abs2(b)
         cc += abs2(c)
+        ab += conj(a) * b
         bc += conj(b) * c
         u, v = X[3, i], X[4, i]
         z = real(conj(u) * v)
@@ -74,6 +72,7 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
     end
     τ_fwd = isfinite(fwd_half²) ? sqrt(fwd_half²) : Inf
     τ_eff = (rules.forward_small_radius && τ_fwd < τ) ? τ_fwd : τ
+    ρ = _singularity_distance(ab / aa, bc / bb, τ)
     base = min(st.Δt, st.β_eff * τ_eff)
     # Dimensionless speed guard: only intervene when the predicted weighted
     # linear displacement over the step is genuinely large (not merely because
@@ -82,31 +81,44 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
         spd = sqrt(speed²)
         disp = base * spd
         if disp > 1.0
-            return min(base, max(0.3τ_eff, 1.0 / spd)), zero(ComplexF64), false, τ_fwd
+            return min(base, max(0.3τ_eff, 1.0 / spd)), zero(ComplexF64), false, τ_fwd, ρ
         elseif disp > 0.5
-            return base, zero(ComplexF64), false, τ_fwd
+            return base, zero(ComplexF64), false, τ_fwd, ρ
         end
     end
     (0 < bb < Inf && 0 < cc < Inf && isfinite(bc)) ||
-        return base, zero(ComplexF64), false, τ_fwd
+        return base, zero(ComplexF64), false, τ_fwd, ρ
     use_q = rules.shared_predictor
     q = use_q ? bc / bb : zero(ComplexF64)
     if use_q && !isfinite(q)
-        return base, zero(ComplexF64), false, τ_fwd
+        return base, zero(ComplexF64), false, τ_fwd, ρ
     end
     if rules.expand_radius
         δ = sqrt(bb / cc)
         if isfinite(δ) && δ > τ_eff > 1e-9
             radius = max(τ_eff, min(2τ_eff, 0.6δ, sqrt(forward²)))
-            return min(st.Δt, st.β_eff * radius), q, use_q, τ_fwd
+            return min(st.Δt, st.β_eff * radius), q, use_q, τ_fwd, ρ
         end
     end
-    base, q, use_q, τ_fwd
+    base, q, use_q, τ_fwd, ρ
 end
+
+# Distance to an algebraic singularity a + b (s - s₀)^α from three Taylor coefficients:
+# 1/ρ = 3 x₃/x₂ - 2 x₂/x₁ holds for every α (Chang and Corliss 1980), while τ = |x₂/x₃|
+# is 3/(2-α) times the distance and so overshoots a square root by 2. The ratios are
+# weighted projections over all coordinates. The estimate assumes one dominant
+# singularity, so it may shorten τ by at most 3 and never lengthens it.
+@inline function _singularity_distance(x₂_x₁::ComplexF64, x₃_x₂::ComplexF64, τ::Float64)
+    ρ = 1 / abs(3x₃_x₂ - 2x₂_x₁)
+    isfinite(ρ) ? clamp(ρ, τ / 3, τ) : τ
+end
+
+# The singularity ahead is the endpoint of a segment that ends at the target.
+@inline _singular_target(ρ, r, cb) = cb == 0 && abs(ρ - r) < 0.25r
 
 # Compatibility wrapper for unit tests inspecting `_regular_step`.
 function _regular_step(X, w, st, τ, rules = _REGULAR_DEFAULT)
-    step, q, has_q, _ = _regular_step_fast(X, w, st, τ, rules)
+    step, q, has_q = _regular_step_fast(X, w, st, τ, rules)
     step, (has_q ? q : nothing)
 end
 
@@ -1994,7 +2006,7 @@ function _det_commit!(st, h::Float64, rules::RegularPathOptions = _REGULAR_OFF)
 end
 
 # =========================================================================
-# Small-radius, adaptive-residual, motion-excess, and retry helpers
+# Small-radius, adaptive-residual, and retry helpers
 # =========================================================================
 
 @inline _small_radius(τ, tol) = τ <= 128tol
@@ -2009,28 +2021,6 @@ function _guarded_residual(τ, opts, X, w)
         τ * abs(X[2, i]) <= (128 * opts.newton_tol) * w[i] || return false
     end
     true
-end
-
-# The Newton loop already computed the weighted infinity norm. The squared
-# correction is at most n * nrm². One coordinate can therefore prove the
-# motion large enough to accept, with a factor of two for rounding. Near
-# either threshold, keep the full test and its original summation order.
-@inline function _regular_excess(x, dx, w, X, tol, nrm)
-    bound = 2 * length(w) * nrm^2
-    bound <= (64eps())^2 && return false
-    @inbounds motion² = abs2((x[1] - X[1, 1]) / w[1])
-    motion² > max((128tol)^2, 8^2 * bound) && return false
-    _regular_excess(x, dx, w, X, tol)
-end
-
-function _regular_excess(x, dx, w, X, tol)
-    correction² = movement² = 0.0
-    @inbounds for i in eachindex(w)
-        correction² += abs2(dx[i] / w[i])
-        movement² += abs2((x[i] - X[1, i]) / w[i])
-    end
-    divisor = movement² <= (128tol)^2 ? 64^2 : 8^2
-    correction² > (64eps())^2 && correction² > movement² / divisor
 end
 
 @inline function _regular_history!(st)
