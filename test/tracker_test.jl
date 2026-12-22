@@ -706,3 +706,37 @@ end
     res_mt = solve(H_geo, starts; workers = 2, certify = :none, show_progress = false)
     @test [r.x for r in res_batch.records] == [r.x for r in res_mt.records]
 end
+
+@testset "Batch predictor keeps lower coefficients for product inputs" begin
+    @var x[1:4] p[1:3]
+    shared = p[1] * x[1] + p[2] * x[2]
+    tail = x[3] * p[3] - x[4] * p[1]
+    f = InterpretedSystem(System([shared + tail, shared * x[4] + tail,
+        p[1] * x[2] * x[3] * x[4] - shared, p[3] * x[1] - tail], x, p))
+    hc = HomotopyContinuation
+    V = ModelKit.ComplexVec8
+    H = ParameterHomotopy(f, ComplexF64[1, 2, 3], ComplexF64[2, 3, 5])
+    W = hc.BatchWorkspace(H)
+    rng = Random.Xoshiro(762)
+    sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
+    ref = TaylorVector{4}(V, 4)
+    for _ = 1:3
+        X = [sample() for _ = 1:3, _ = 1:4]
+        W.tp_lin.data .= [sample() for _ = 1:2, _ = 1:3]
+        for (k, tx) in enumerate((W.tx1, W.tx2, W.tx3))
+            tx.data .= X[1:k, :]
+            hc.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
+            # The public tape still returns the complete series on demand.
+            taylor!(ref, Val(k), f, tx, W.tp_lin; incremental = k > 1)
+            @test isequal(W.u8, ref.data[k + 1, :])
+        end
+    end
+    tape = f.cache.predictor
+    @test tape === ModelKit._predictor_tape(f.cache)
+    @test tape !== ModelKit.taylor_tape(ModelKit.tapes(f.cache, Vector{V}))
+    for (k, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
+        n = length(ModelKit._LIN_PASS_SPECS[k])
+        @test any(i -> n < i.code <= 2n, pass)
+        @test any(i -> i.code <= n, pass)
+    end
+end

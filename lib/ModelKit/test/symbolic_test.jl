@@ -134,7 +134,7 @@
 
         X = Dict([a0₀, b₀] .=> rand.())
 
-        @test HomotopyContinuation.evaluate(constraints, X) isa Vector{Float64}
+        @test ModelKit.evaluate(constraints, X) isa Vector{Float64}
     end
 
     @testset "evaluate - Issue #511" begin
@@ -438,14 +438,14 @@ end
     G = System([0.5x^3 * y + (0.1 + 2im) * x * y, (x + 0.3y)^2 - 5])
     E = M.exact_system(G)
     @test E != G && M.exact_system(E) === E
-    H = HomotopyContinuation._quick_evaluator(G)
+    H = M._quick_evaluator(G)
     @test H.system === G && H.certification_system.system == E
     v = randn(ComplexF64, 2)
     for K in (F, G)
         u1, u2 = zeros(ComplexF64, 2), zeros(ComplexF64, 2)
         U1, U2 = zeros(ComplexF64, 2, 2), zeros(ComplexF64, 2, 2)
         M.evaluate_and_jacobian!(u1, U1, InterpretedSystem(K), v)
-        M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation._quick_evaluator(K), v)
+        M.evaluate_and_jacobian!(u2, U2, M._quick_evaluator(K), v)
         @test u1 ≈ u2 && U1 ≈ U2
     end
 end

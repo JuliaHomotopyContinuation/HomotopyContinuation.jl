@@ -279,3 +279,14 @@ function worker_system(F::InterpretedSystem)
     worker.certification_system = P === F ? worker : P
     worker
 end
+
+# An evaluator for systems that are used for a few paths only. One program with exact
+# constants serves for tracking and for certification.
+function _quick_evaluator(F::System)
+    exact_sys = exact_system(F)
+    P = InterpretedSystem(exact_sys; optimize = false)
+    exact_sys == F && return P
+    G = InterpretedSystem(F, P.cache)
+    G.certification_system = certification_system(P)
+    G
+end
