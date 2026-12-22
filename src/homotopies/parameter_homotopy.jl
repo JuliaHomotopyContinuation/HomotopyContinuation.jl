@@ -150,15 +150,18 @@ end
 
 # A restart advances one clock along the original line. Keep both distances
 # so that a very short displacement near either endpoint retains its precision.
+# `l` is the length left to track: `r`, or less if the segment ends at an endgame boundary.
 struct _LinearRestart
     t::Float64x4
     r::Float64x4
+    l::Float64x4
 end
+_LinearRestart(t, r) = _LinearRestart(t, r, r)
 
 function _advance_restart(a::_LinearRestart, t::Float64, r::Float64)
     dt = t < 0.5 ? Float64x4(t) : 1 - Float64x4(r)
     dr = t < 0.5 ? 1 - dt : Float64x4(r)
-    _LinearRestart(a.t + a.r * dt, a.r * dr)
+    _LinearRestart(a.t + a.l * dt, (a.r - a.l) + a.l * dr, a.l * dr)
 end
 
 # Per-tracker mutable parameter and chord state (kept off ParameterHomotopy so multiple
@@ -212,7 +215,7 @@ end
 
 @noinline function _restart_slope!(D, H, a::_LinearRestart)
     @inbounds for i in axes(D, 2)
-        D[2, i] = a.r * (ComplexQD(H.q[i]) - ComplexQD(H.p[i]))
+        D[2, i] = a.l * (ComplexQD(H.q[i]) - ComplexQD(H.p[i]))
     end
 end
 

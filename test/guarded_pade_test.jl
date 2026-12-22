@@ -656,6 +656,31 @@ end
         end
     end
 
+    @testset "Detours only after the path itself is exhausted" begin
+        @var u t e
+        pair = InterpretedSystem(System([u^2 - (t^2 + e^2)], [u], [t, e]))
+        pole = InterpretedSystem(System([(t^2 + e^2) * u^2 - 1], [u], [t, e]))
+        b = 0.41
+        # Two obstacles pinch the path at t = 0. A detour on either side exchanges the two
+        # solutions, so each start keeps its endpoint only if the path stays on the line.
+        for (F_p, root, gap) in ((pair, (t, e) -> hypot(t, e), 1e-18), (pole, (t, e) -> 1 / hypot(t, e), 1e-15))
+            H_p = ParameterHomotopy(F_p, ComplexF64[-b, gap], ComplexF64[1 - b, gap])
+            starts = [ComplexF64[s * root(-b, gap)] for s in (1, -1)]
+            R = solve(H_p, starts; endgame = nothing, verify = :all, tearing = :none)
+            @test all(j -> is_success(R.records[j]) &&
+                R.records[j].x[1] ≈ (1, -1)[j] * root(1 - b, gap), 1:2)
+        end
+        # With the singularity on the path no continuation along it exists. A detour finds
+        # the solutions; without an endgame the caller has to ask for it.
+        H_0 = ParameterHomotopy(pair, ComplexF64[-b, 0], ComplexF64[1 - b, 0])
+        starts = [ComplexF64[b], ComplexF64[-b]]
+        found(; kw...) = sort([real(r.x[1]) for r in
+            solve(H_0, starts; tearing = :none, kw...).records if is_success(r)])
+        @test found() ≈ [b - 1, 1 - b]
+        @test found(; endgame = nothing, detours = :local) ≈ [b - 1, 1 - b]
+        @test isempty(found(; endgame = nothing))
+    end
+
     # 5. Standalone newton_det_guard: fixed-t determinant stability on singular attractors
     @testset "Standalone newton_det_guard" begin
         # 2-regular smooth 1D singular component {v = 0} of F(u, v) = (v + v^2, u*v + v^2):

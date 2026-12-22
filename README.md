@@ -108,6 +108,11 @@ solve between regular fibers, use `solve(H, starts; endgame = false)` or
 effect. Keep the default endgame if the target can have singular solutions
 or paths that go to infinity.
 
+Without an endgame, a path that cannot pass a singularity on its parameter
+line is reported as failed. Set `detours = :local` to let it go around through
+complex parameters. This finds the solution, but it can exchange the endpoints
+of two starts.
+
 The fast and default profiles allow 10,000 steps per monodromy leg or
 parameter path. This includes up to 3,000 double-double steps and 400
 quad-double steps. The work limit is 60,000 units. The first limit reached
