@@ -653,11 +653,11 @@ function audit(D::NumericalDecomposition)
                 kind_xc = get(r, :kind, :cross_check)
                 eff_sev = sev_xc === :contradiction ? :contradiction : :unexplained
                 acts = if kind_xc in (:degree_slice, :component_groups)
-                    ws_match = isnothing(dim) ? nothing : findfirst(W -> HomotopyContinuation.dim(W) == dim, D.sets)
+                    ws_match = isnothing(dim) ? nothing : findfirst(W -> (@__MODULE__).dim(W) == dim, D.sets)
                     [RepairAction(:refine_partition, "Refine partition and re-verify on an independent slice or certified monodromy loops",
                         (; ws_idx = ws_match, more_loops = 40, recover_missing = true, certify_merges = true))]
                 elseif kind_xc === :overdetermined_dd
-                    ws_match = isnothing(dim) ? nothing : findfirst(W -> HomotopyContinuation.dim(W) == dim, D.sets)
+                    ws_match = isnothing(dim) ? nothing : findfirst(W -> (@__MODULE__).dim(W) == dim, D.sets)
                     [RepairAction(:refine_partition, "Re-confirm overdetermined witness roots with fresh squaring and DD QR",
                         (; ws_idx = ws_match, confirm_overdetermined = true))]
                 else

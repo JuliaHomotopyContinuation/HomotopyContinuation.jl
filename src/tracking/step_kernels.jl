@@ -131,7 +131,7 @@ end
 # Custom homotopies can provide only the joint Float64 residual and Jacobian.
 # Return false to request a full Newton step when the residual hook is absent.
 @inline function _chord_residual!(u, H, S, x, at, B, reuse_at::Bool)
-    if _is_solver_homotopy(H)
+    if _has_reuse_homotopy_eval(H)
         homotopy_eval!(u, H, S, x, at, B; reuse_at)
     else
         applicable(homotopy_eval!, u, H, S, x, at, B) || return false

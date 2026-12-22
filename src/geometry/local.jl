@@ -378,7 +378,7 @@ function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Re
     a ./= LinearAlgebra.norm(a)
     offset = sum(a .* point)
     L = LinearSubspace(reshape(a,1,n), [offset + radius])
-    W, report = _direct_slice(sys, sys, L, rng; start_system = :total_degree, seed,
+    W, report = _direct_slice(sys, sys, L, rng; alg = TotalDegree(), seed,
         workers, checkpoints, checkpoint_revision, batch_size, max_paths = typemax(Int))
     xs = filter(x -> LinearAlgebra.norm(x - point) < neighborhood, W.points)
     isempty(xs) && throw(ArgumentError("no regular witnesses inside the neighborhood"))

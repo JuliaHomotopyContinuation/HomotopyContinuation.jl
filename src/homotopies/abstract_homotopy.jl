@@ -150,6 +150,7 @@ function homotopy_taylor! end
 
 # Protocol-safe reuse-at wrappers (default to full evaluation for custom homotopies;
 # specialized for `ParameterHomotopy` to reuse cached `B.p`/`S.pt` at unchanged `at`).
+@inline _has_reuse_homotopy_eval(::AbstractSolverHomotopy) = false
 @inline _homotopy_eval_and_jac!(u, U, H::AbstractSolverHomotopy, S, x, at, B, ::Bool) =
     homotopy_eval_and_jac!(u, U, H, S, x, at, B)
 @inline _homotopy_prepare_taylor!(H::AbstractSolverHomotopy, S, at, B, ::Bool) =

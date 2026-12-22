@@ -135,6 +135,7 @@ Define `struct Name{T<:NamedTuple} <: NamedResult` with one field `data`.
 """
 macro named_result(name)
     quote
+        export $(esc(name))
         Base.@__doc__ struct $(esc(name)){T<:NamedTuple} <: NamedResult
             data::T
         end

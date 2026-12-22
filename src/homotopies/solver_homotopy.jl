@@ -9,11 +9,10 @@
 const SH_PARAM = UInt8(1)
 const SH_TD    = UInt8(2)
 const SH_MH    = UInt8(3)
-const SH_TORIC = UInt8(4)
-const SH_COEFF = UInt8(5)
-const SH_EXTR  = UInt8(6)
-const SH_INTR  = UInt8(7)
-const SH_PROJ  = UInt8(8)
+const SH_COEFF = UInt8(4)
+const SH_EXTR  = UInt8(5)
+const SH_INTR  = UInt8(6)
+const SH_PROJ  = UInt8(7)
 
 const _ParamIntH = ParameterHomotopy{ModelKit.InterpretedSystem}
 const _TDIntH    = TotalDegreeHomotopy{ModelKit.InterpretedSystem}
@@ -24,23 +23,21 @@ const _SH_ALL = (
     (:SH_PARAM, :param, :_ParamIntH,                           :param, :SegmentState),
     (:SH_TD,    :td,    :_TDIntH,                              :chord, :ChordSegment),
     (:SH_MH,    :mh,    :_MHIntH,                              :chord, :ChordSegment),
-    (:SH_TORIC, :toric, :ToricHomotopy,                        :chord, :ChordSegment),
     (:SH_COEFF, :coeff, :_CoeffIntH,                           :chord, :ChordSegment),
     (:SH_EXTR,  :extr,  :ExtrinsicSubspaceHomotopy,            :chord, :ChordSegment),
     (:SH_INTR,  :intr,  :IntrinsicSubspaceHomotopy,            :chord, :ChordSegment),
     (:SH_PROJ,  :proj,  :IntrinsicSubspaceProjectiveHomotopy,  :chord, :ChordSegment),
 )
-const _SH_NONPARAM = _SH_ALL[2:end]
-const _SH_LIN_START = _SH_ALL[2:5]
-const _SH_SUBSPACE  = _SH_ALL[6:8]
-const _SH_CHARTS    = (_SH_ALL[1], _SH_ALL[2], _SH_ALL[3], _SH_ALL[5])
+const _SH_NONPARAM  = _SH_ALL[2:end]
+const _SH_LIN_START = _SH_ALL[2:4]
+const _SH_SUBSPACE  = _SH_ALL[5:7]
+const _SH_CHARTS    = (_SH_ALL[1], _SH_ALL[2], _SH_ALL[3], _SH_ALL[4])
 
 mutable struct SolverHomotopy <: AbstractSolverHomotopy
     const tag::UInt8
     const param::Union{Nothing,_ParamIntH}
     const td::Union{Nothing,_TDIntH}
     const mh::Union{Nothing,_MHIntH}
-    const toric::Union{Nothing,ToricHomotopy}
     const coeff::Union{Nothing,_CoeffIntH}
     const extr::Union{Nothing,ExtrinsicSubspaceHomotopy}
     const intr::Union{Nothing,IntrinsicSubspaceHomotopy}
@@ -111,7 +108,7 @@ end
     $(_sh_switch(_SH_ALL, v -> :(has_worker_homotopy($(_sh_h(v))))))
 end
 
-const _SH_CORE = _SH_ALL[1:5]
+const _SH_CORE = _SH_ALL[1:4]
 
 @eval @noinline function _sh_worker_subspace(H::SolverHomotopy)::SolverHomotopy
     t = H.tag
@@ -134,9 +131,7 @@ end
 end
 
 @inline function supports_complex_detours(H::SolverHomotopy)
-    t = H.tag
-    t == SH_PARAM && return supports_complex_detours(H.param::_ParamIntH)
-    t == SH_TORIC && return supports_complex_detours(H.toric::ToricHomotopy)
+    H.tag == SH_PARAM && return supports_complex_detours(H.param::_ParamIntH)
     true
 end
 
@@ -159,6 +154,7 @@ _probe_inputs(H::SolverHomotopy, S::SolverSeg) =
 @inline _is_curved_param(H::SolverHomotopy) =
     H.tag == SH_PARAM && _is_curved_param(H.param::_ParamIntH)
 @inline _is_solver_homotopy(::SolverHomotopy) = true
+@inline _has_reuse_homotopy_eval(::SolverHomotopy) = true
 
 function retarget_homotopy!(H::SolverHomotopy, p::AbstractVector, q::AbstractVector)
     H.tag == SH_PARAM || throw(ArgumentError("retarget_homotopy! requires ParameterHomotopy"))
@@ -194,10 +190,6 @@ end
 @inline set_remaining!(S::SolverSeg, H::AbstractSolverHomotopy, at) =
     set_remaining!(S, solver_homotopy(H), at)
 
-@inline set_active_path!(H::SolverHomotopy, pid::Int) =
-    (H.tag == SH_TORIC && set_active_path!(H.toric::ToricHomotopy, pid); nothing)
-@inline set_active_start!(H::SolverHomotopy, @nospecialize(x₀)) =
-    (H.tag == SH_TORIC && set_active_start!(H.toric::ToricHomotopy, x₀); nothing)
 _extended_log_ratios(::Type{E}, H::SolverHomotopy) where {E} =
     H.tag == SH_PARAM ? _extended_log_ratios(E, H.param::_ParamIntH) : E[]
 _update_ext_log_ratios!(L::Vector{E}, H::SolverHomotopy) where {E} =

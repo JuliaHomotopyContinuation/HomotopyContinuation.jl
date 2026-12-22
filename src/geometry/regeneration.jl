@@ -549,7 +549,7 @@ Base.@nospecializeinfer @noinline function _intersect_level!(reports::Vector{Nam
         slices[d-1] = LinearSubspace(W.slice.A[1:d-1,:], W.slice.b[1:d-1])
         # The first hypersurface is sliced directly by solving h on a line.
         first_cut = d == ambient_dim(W) && !opts.certified_tracking ?
-            _try_hypersurface_line_slice(sys, equation, slices[d-1], :total_degree, opts.workers,
+            _try_hypersurface_line_slice(sys, equation, slices[d-1], TotalDegree(), opts.workers,
                 opts.max_paths) : nothing
         new_points = if isnothing(first_cut)
             degree(h, variables(sys)) <= opts.max_paths ÷ length(cut) ||

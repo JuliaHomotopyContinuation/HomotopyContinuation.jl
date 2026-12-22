@@ -5,7 +5,16 @@
 # 7. Support Preparation, Archimedean Subdivision, `mixed_volume`, `polyhedral_start_system`
 ##############################################################################
 
-struct _PolyhedralBundle
+export Polyhedral, AutoPolyhedral, polyhedral
+
+"""Polyhedral (Bernshtein-Khovanskii-Kushnirenko) start system algorithm."""
+struct Polyhedral <: AbstractStartSystemAlgorithm end
+"""Automatic start-system selector including polyhedral mixed-volume homotopy."""
+struct AutoPolyhedral <: AbstractStartSystemAlgorithm end
+
+_needs_unlimited_support(::Polyhedral) = true
+
+struct _PolyhedralBundle <: AbstractStartSystemBundle
     H_toric::ToricHomotopy
     starts::PolyhedralStartSolutionsIterator
     F_generic::ModelKit.InterpretedSystem
@@ -915,108 +924,82 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
     _recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
 end
 
-# Post-filter coordinate-hyperplane endpoints {x_j = 0} when `only_torus = true`:
-# On the algebraic torus (ℂ*)^n, {x_j = 0} lies on the boundary at infinity (∂(ℂ*)^n).
-Base.@nospecializeinfer @noinline function _coord_zero_residual_ok(
-    F_cert::ModelKit.InterpretedSystem,
-    q_cert::Union{Nothing,Vector{ComplexF64}},
-    x_pt::AbstractVector{E},
-    j::Int,
-) where {E}
-    m, n = size(F_cert)
-    q_e = q_cert === nothing ? nothing : (E === ComplexF64 ? q_cert : E.(q_cert))
-    u_x = Vector{E}(undef, m)
-    J_x = Matrix{E}(undef, m, n)
-    ModelKit.evaluate_and_jacobian!(u_x, J_x, F_cert, x_pt, q_e)
-    x_zero = copy(x_pt)
-    x_zero[j] = zero(E)
-    u_z = Vector{E}(undef, m)
-    ModelKit.evaluate!(u_z, F_cert, x_zero, q_e)
-    ε_base = E === ComplexF64 ? 1e-10 : 1e-24
-    @inbounds for i = 1:m
-        uz_i = Float64(abs(u_z[i]))
-        isfinite(uz_i) || return false
-        ux_i = Float64(abs(u_x[i]))
-        row_scale = ux_i
-        for k = 1:n
-            row_scale += Float64(abs(J_x[i, k])) * Float64(abs(x_pt[k]))
-        end
-        uz_i <= 100.0 * ux_i + ε_base * row_scale || return false
-    end
-    true
+# ---------------------------------------------------------------------------
+# Typed `AbstractStartSystemAlgorithm` / `AbstractStartSystemBundle` hooks
+# ---------------------------------------------------------------------------
+function _choose_start_strategy(::Polyhedral, sys::ModelKit.System, n::Int,
+        supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool)
+    (; status = :ok, chosen = Polyhedral(), supports, coeffs, degs,
+        groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = false)
 end
 
-Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
-    r::PathRecord,
-    cert::Union{Nothing,Certificate},
-    d_scale::Union{Nothing,Vector{Float64}} = nothing,
-    F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
-    q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
-)
-    if cert !== nothing && is_certified(cert)
-        if cert.arb_enclosure !== nothing
-            n_c = size(cert.arb_enclosure, 1)
-            for j = 1:n_c
-                Arblib.contains_zero(cert.arb_enclosure[j, 1]) && return true
-            end
-            return false
-        end
-        for (j, b) in enumerate(cert.enclosure)
-            if !_box_excludes_zero(b)
-                if F_cert === nothing || _coord_zero_residual_ok(F_cert, q_cert, cert.solution, j)
-                    return true
-                end
-            end
-        end
-        return false
-    end
-    x_pt = r.x_ext !== nothing ? r.x_ext : r.x
-    for j in eachindex(x_pt)
-        sj = (d_scale !== nothing && j <= length(d_scale) && d_scale[j] > 0.0) ?
-            d_scale[j] : max(1.0, Float64(LinearAlgebra.norm(x_pt, Inf)))
-        if Float64(abs(x_pt[j])) <= 1e-12 * sj
-            if F_cert === nothing || _coord_zero_residual_ok(F_cert, q_cert, x_pt, j)
-                return true
-            end
-        end
-    end
-    false
+function _choose_start_strategy(::AutoPolyhedral, sys::ModelKit.System, n::Int,
+        supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool)
+    Base.inferencebarrier(_analyze_start_strategy_auto_shortcircuit)(sys, n, supports, coeffs,
+        degs, explicit_groups, has_explicit_kw, Polyhedral())
 end
 
-Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
-    R::SolveResult;
-    d_scale::Union{Nothing,Vector{Float64}} = nothing,
-    F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
-    q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
-)
-    ok_before = Int[r.start for r in R.records if is_success(r)]
-    cert_map = Dict{Int,Certificate}()
-    if R.certification !== nothing
-        for (k, idx) in enumerate(ok_before)
-            k <= length(R.certification.certificates) && (cert_map[idx] = R.certification.certificates[k])
-        end
+function _count_strategy_paths(alg::AbstractStartSystemAlgorithm, ::Polyhedral, st;
+        only_torus::Bool, workers::Int)
+    prep = _prepare_polyhedral_supports(st.supports, st.coeffs; only_torus)
+    prep === nothing && return 0
+    use_threads = workers > 1 && Threads.nthreads(:default) > 1
+    mv = Int(MixedSubdivisions.mixed_volume(prep[1]; show_progress = false, threads = use_threads))
+    if alg isa AutoPolyhedral
+        d_mh = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
+        return min(mv, d_mh)
     end
-    dropped = Set{Int}()
-    for r in R.records
-        if is_success(r)
-            if _endpoint_on_coord_hyperplane(r, get(cert_map, r.start, nothing), d_scale, F_cert, q_cert)
-                r.status = :at_infinity
-                r.kind = :at_infinity
-                r.cluster = 0
-                push!(dropped, r.start)
-            end
-        elseif r.kind === :singular
-            if _endpoint_on_coord_hyperplane(r, nothing, d_scale, F_cert, q_cert)
-                r.status = :at_infinity
-                r.kind = :at_infinity
-                r.cluster = 0
-                push!(dropped, r.start)
-            end
-        end
+    mv
+end
+
+function _build_start_for_chosen(alg::AbstractStartSystemAlgorithm, ::Polyhedral,
+        sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
+        only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int)
+    abort_mv = if alg isa AutoPolyhedral && !only_torus && length(st.groups) >= 2
+        D_mH_chk = mbezout_dp(st.D_mh, Int[length(g) for g in st.groups])
+        D_TD_chk = _checked_bezout_product(st.degs)
+        (D_mH_chk < D_TD_chk && D_mH_chk <= Int128(typemax(Int))) ? Int(D_mH_chk) : typemax(Int)
+    else
+        typemax(Int)
     end
-    isempty(dropped) && return R
-    new_conflicts, new_unsure, new_cert, new_clusters = _prune_dropped_records!(
-        R.records, R.conflicts, R.unsure, R.certification, R.clusters, dropped, cert_map)
-    with_fields(R; conflicts = new_conflicts, unsure = new_unsure,
-        certification = new_cert, clusters = new_clusters)
+    built, pstat = _build_polyhedral_components(sys_work, st.supports, scaled_coeffs;
+        sc, raw_coeffs = st.coeffs, only_torus, abort_if_mv_ge = abort_mv, rng, workers, balance)
+    if pstat === :zero_mv
+        return (mode = :zero_mv, H = nothing, starts = Vector{ComplexF64}[],
+            bundle = nothing, shifted_torus = false)
+    elseif pstat === :ge_mh
+        return _build_start_for_chosen(alg, MultiHomogeneous(), sys_work, st, sc, scaled_coeffs;
+            only_torus, balance, rng, workers)
+    elseif pstat === :ok
+        return (mode = :polyhedral, H = built.H_toric, starts = built.starts,
+            bundle = built, shifted_torus = only_torus)
+    elseif alg isa AutoPolyhedral
+        D_TD = _checked_bezout_product(st.degs)
+        D_mH = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
+        fallback = D_mH < D_TD ? MultiHomogeneous() : TotalDegree()
+        return _build_start_for_chosen(alg, fallback, sys_work, st, sc, scaled_coeffs;
+            only_torus, balance, rng, workers)
+    else
+        error("MixedSubdivisions.fine_mixed_cells failed to compute a mixed subdivision.")
+    end
+end
+
+_solve_bundle(bundle::_PolyhedralBundle; kwargs...) = _solve_polyhedral_core(bundle; kwargs...)
+
+function _build_bundle_solver_pools(bundle::_PolyhedralBundle, opts_eff, retrack_eff,
+        verify::Symbol, inner_cert::Symbol, eg_eff, workers::Int)
+    pool1 = _build_solver_pool(bundle.H_toric, opts_eff, retrack_eff, :none, :none, nothing, workers)
+    H_stage2 = CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic)
+    pool2 = _build_solver_pool(H_stage2, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
+    (bundle.H_toric, pool1, pool2, bundle.starts)
+end
+
+polyhedral(F; kwargs...) = solver_startsolutions(F, Polyhedral(); kwargs...)
+function polyhedral(support, coeffs; kwargs...)
+    for row in coeffs, c in row
+        z = ComplexF64(c)
+        isfinite(z) && (!iszero(z) || iszero(c)) ||
+            throw(ArgumentError("coefficient outside the range of ComplexF64"))
+    end
+    polyhedral(System(support, coeffs); kwargs...)
 end

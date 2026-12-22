@@ -102,7 +102,8 @@ function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rto
     isnothing(callback) ? it : _solve_until(it, callback, expected)
 end
 
-function _stream_solve(F, callback; bitmask, expected = nothing, target_parameters = nothing, kwargs...)
+function _stream_solve(F, alg::AbstractStartSystemAlgorithm, callback; bitmask,
+        expected = nothing, target_parameters = nothing, kwargs...)
     sys = _unwrap_modelkit_system(F)
     if !isempty(sys.parameters)
         isnothing(target_parameters) && throw(ArgumentError("missing target_parameters"))
@@ -110,8 +111,10 @@ function _stream_solve(F, callback; bitmask, expected = nothing, target_paramete
     elseif !isnothing(target_parameters) && !isempty(target_parameters)
         throw(DimensionMismatch("invalid target_parameters"))
     end
-    _stream_auto(Solver(F; kwargs...), callback; bitmask, expected)
+    _stream_auto(Solver(F, alg; kwargs...), callback; bitmask, expected)
 end
+_stream_solve(F, callback; bitmask, expected = nothing, target_parameters = nothing, kwargs...) =
+    _stream_solve(F, AutoStartSystem(), callback; bitmask, expected, target_parameters, kwargs...)
 
 function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol)
     _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol) do i

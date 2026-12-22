@@ -732,8 +732,8 @@ function _restrict_rational_domain(D, original)
 end
 
 # Only `:slices` has these options.
-_default_nid_method(; dimensions = nothing, start_system = :total_degree, endgame_options = :auto, _...) =
-    isnothing(dimensions) && start_system === :total_degree && endgame_options === :auto ?
+_default_nid_method(; dimensions = nothing, start_system = TotalDegree(), endgame_options = :auto, _...) =
+    isnothing(dimensions) && (start_system === :total_degree || start_system isa TotalDegree) && endgame_options === :auto ?
     :u_regeneration : :slices
 
 """
@@ -776,7 +776,8 @@ silence, an IO for a log, `TerminalProgress` for a custom panel, or a
 one-argument function for events. Set `max_loops_no_progress` to fix the
 stagnation limit for both partition attempts (default 15, up to 30 on retry).
 """
-Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospecialize(F);
+Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospecialize(F),
+    alg::AbstractStartSystemAlgorithm;
     @nospecialize(method::Union{Nothing,Symbol} = nothing), seed::Integer = 0,
     @nospecialize(progress = :auto),
     @nospecialize(show_progress = nothing), @nospecialize(threading = nothing),
@@ -786,7 +787,7 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
     certify_overdetermined::Bool = false, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, retry::Bool = true,
     recover::Bool = retry, conjugation::Bool = true, fixed_rows::Int = 0,
-    verify::Symbol = :none, start_system::Symbol = :total_degree,
+    verify::Symbol = :none,
     max_paths::Integer = typemax(Int), @nospecialize(dimensions = nothing),
     batch_size::Int = 64, max_codim::Integer = typemax(Int),
     @nospecialize(endgame_options = :auto), @nospecialize(order = nothing),
@@ -794,7 +795,7 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
     max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
     progress_opt = _progress_option(progress, show_progress)
     nw = _worker_count(workers, threading)
-    method = something(method, _default_nid_method(; dimensions, start_system, endgame_options))
+    method = something(method, _default_nid_method(; dimensions, start_system = alg, endgame_options))
     if sorted !== true
         isnothing(order) || throw(ArgumentError("use either sorted or order"))
         sorted in (false, :randomized) || throw(ArgumentError("sorted must be true, false or :randomized"))
@@ -805,7 +806,7 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     _nid_entry(F_sys, progress_opt, method, UInt64(seed), target_parameters, nw, checkpoints,
         checkpoint_revision, certified_tracking, certify_overdetermined, Float64(trace_tol),
-        mlnp, retry, recover, conjugation, fixed_rows, verify, start_system, Int(max_paths),
+        mlnp, retry, recover, conjugation, fixed_rows, verify, alg, Int(max_paths),
         _normalize_dimensions(dimensions), batch_size, Int(max_codim), endgame_options, order,
         max_trials_u_homotopy, warning)
 end
@@ -814,7 +815,8 @@ Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospeci
     method::Symbol, seed::UInt64, @nospecialize(target_parameters), workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, certified_tracking::Bool,
     certify_overdetermined::Bool, trace_tol::Float64, max_loops_no_progress::Int, retry::Bool,
-    recover::Bool, conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol,
+    recover::Bool, conjugation::Bool, fixed_rows::Int, verify::Symbol,
+    alg::AbstractStartSystemAlgorithm,
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
     max_codim::Int, @nospecialize(endgame_options), @nospecialize(order), max_trials::Int,
     warning::Bool)
@@ -822,7 +824,7 @@ Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospeci
         _with_progress(progress, method, F, seed) do
             _nid_impl(F, method, seed, target_parameters, workers, checkpoints, checkpoint_revision,
                 certified_tracking, certify_overdetermined, trace_tol, max_loops_no_progress, retry,
-                recover, conjugation, fixed_rows, verify, start_system, max_paths, dimensions,
+                recover, conjugation, fixed_rows, verify, alg, max_paths, dimensions,
                 batch_size, max_codim, endgame_options, order, max_trials, warning)
         end
     end
@@ -832,7 +834,7 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
     seed::UInt64, @nospecialize(target_parameters), workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, certified_tracking::Bool, certify_overdetermined::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, retry::Bool, recover::Bool,
-    conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol, max_paths::Int,
+    conjugation::Bool, fixed_rows::Int, verify::Symbol, alg::AbstractStartSystemAlgorithm, max_paths::Int,
     @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int, max_codim::Int,
     @nospecialize(endgame_options), @nospecialize(order), max_trials::Int, warning::Bool)
     verify in (:none, :standard, :thorough, :paranoid) ||
@@ -844,7 +846,7 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
     cert_od = certify_overdetermined || certified_tracking || rational
     if method === :slices
         isnothing(order) || throw(ArgumentError("order is only supported for regeneration methods"))
-        D = _witness_superset_impl(F_num, nothing, seed, start_system, workers, checkpoints,
+        D = _witness_superset_impl(F_num, nothing, seed, alg, workers, checkpoints,
             checkpoint_revision, max_paths, dimensions, batch_size, retry, cert_od, max_codim,
             endgame_options, fixed_rows)
     elseif method in (:u_regeneration, :regeneration)

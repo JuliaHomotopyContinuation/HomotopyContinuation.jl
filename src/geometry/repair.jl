@@ -155,7 +155,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
         L = r.slice
         W_idx = findfirst(W -> W.slice.A == L.A && W.slice.b == L.b && dim(W) == r.dimension, sets)
         V, r2 = _direct_slice(D.system, support, L, Random.Xoshiro(eff_seed);
-            start_system = :total_degree, seed = eff_seed, workers, checkpoints,
+            alg = TotalDegree(), seed = eff_seed, workers, checkpoints,
             checkpoint_revision, max_paths = typemax(Int), batch_size = 64,
             profile, scaling, endgame = EndgameOptions(:all, :thorough; method = :cauchy),
             certify_overdetermined = !isnothing(W_idx) && isnothing(sets[W_idx].square))
@@ -182,7 +182,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
             still_unresolved = copy(ids)
         end
     elseif stage === :cascade_start && haskey(r, :system)
-        R2 = solve(r.system; start_system = :total_degree, targets = :all, certify = :full,
+        R2 = solve(r.system, TotalDegree(); targets = :all, certify = :full,
             profile, scaling, workers, seed = eff_seed, tearing = :none, checkpoints,
             checkpoint_revision)
         acc1 = path_accounting(r)
@@ -652,7 +652,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
             r.slice
         W_idx = findfirst(W -> W.slice.A == r.slice.A && W.slice.b == r.slice.b && dim(W) == r.dimension, sets)
         V, r2 = _direct_slice(D.system, support, L_try, Random.Xoshiro(eff_seed);
-            start_system = :total_degree, seed = eff_seed, workers, checkpoints,
+            alg = TotalDegree(), seed = eff_seed, workers, checkpoints,
             checkpoint_revision, max_paths = typemax(Int), batch_size = 64,
             profile = :thorough, scaling = :none,
             endgame = EndgameOptions(:all, :thorough; method = :cauchy),
