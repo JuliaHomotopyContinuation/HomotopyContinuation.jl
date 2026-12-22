@@ -176,7 +176,7 @@ Base.@kwdef mutable struct _ProgressPanel
     last_frame::Float64 = -Inf
     method::String = ""
     homotopy::String = ""
-    # Panels without a v2 counterpart (complement, pseudo witness sets).
+    # Panels without a v2 counterpart (pseudo witness sets).
     input::String = ""
     layer::String = ""
     stage::String = ""
@@ -309,16 +309,19 @@ function _update_panel!(p, e, width)
     if k === :start
         p.mode = e.mode
         p.method = _label(e.method)
-        if p.mode === :complement || p.mode === :pseudo_witness
+        if p.mode === :pseudo_witness
             p.stage = "INITIALIZATION"
         end
         return "HomotopyContinuation   $(p.method)"
     elseif k === :stopped
         p.stopped = "Stopped ($(e.error))"
         p.warning = true
-        p.summary = "STOPPED   $(e.error)"
-        return p.summary * "   " * _counts(p)
-    elseif p.mode === :pseudo_witness && k !== :checkpoint
+        return p.stopped
+    elseif k === :checkpoint
+        e.source === :reused ? (p.reused += 1) :
+            e.source === :repaired ? (p.repaired += 1) : (p.saved += 1)
+        return ""
+    elseif p.mode === :pseudo_witness
         return _update_pseudo_witness_panel!(p, e, width)
     elseif p.mode === :geometry
         return _update_geometry_panel!(p, e)
@@ -529,7 +532,7 @@ function _geometry_lines!(add, p, e)
     end
 end
 
-# Complement and pseudo witness set panels have no v2 counterpart.
+# Pseudo witness set panels have no v2 counterpart.
 function _generic_lines!(add, p, e)
     final = _is_final(p)
     isempty(p.stage) || add(p.stage, "2;36")
@@ -569,7 +572,7 @@ function _display_progress!(p, e, delay = 0.0)
     out = p.output
     # Check live-TTY delay and frame-interval throttle BEFORE displaysize/formatting on
     # high-frequency `:batch` events so hot loops never pay terminal ioctls per batch.
-    if out.live && e.kind === :batch && isempty(p.summary)
+    if out.live && e.kind === :batch && !_is_final(p)
         (e.elapsed < delay || e.elapsed - p.last_frame < out.interval) && return
     end
     height, columns = out.live ? displaysize(out.io) : (24, 100)
