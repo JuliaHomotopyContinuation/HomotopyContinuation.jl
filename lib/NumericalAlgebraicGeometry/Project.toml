@@ -25,6 +25,8 @@ LinearAlgebra = "1"
 MonodromyHomotopy = "0.1"
 MultiFloats = "3.3"
 Random = "1"
+TOML = "1"
+Test = "1"
 julia = "1.13"
 
 [extras]

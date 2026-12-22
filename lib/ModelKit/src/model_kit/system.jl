@@ -997,3 +997,14 @@ Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Torn
     _deser_container(s, Array{TornElimination,N}, _deser_torn_payload)
 Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Memory{TornElimination}}) =
     _deser_container(s, Memory{TornElimination}, _deser_torn_payload)
+
+"""Substitute the outputs of the inner system into the outer system in variable order."""
+function compose(outer::System, inner::System)
+    nvariables(outer) == length(inner) || throw(DimensionMismatch("outer input and inner output sizes differ"))
+    params = union(inner.parameters, outer.parameters)
+    isempty(intersect(inner.variables, params)) ||
+        throw(ArgumentError("a parameter cannot also be an input variable"))
+    rows = subs(inline_defs(outer), outer.variables => inline_defs(inner))
+    System(rows, inner.variables, params; variable_groups = inner.variable_groups)
+end
+Base.:∘(outer::System, inner::System) = compose(outer, inner)

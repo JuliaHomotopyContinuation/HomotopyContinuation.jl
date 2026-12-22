@@ -202,6 +202,8 @@ for f in (:sqrt, :log, :asin, :acos, :atan, :asinh, :acosh, :atanh, :cbrt, :log1
 end
 Base.:^(x::AbstractDisk, ::AbstractDisk) = _nodisk(x)
 Base.:^(x::AbstractDisk, ::Rational) = _nodisk(x)
+Base.:^(x::AbstractDisk, ::Arblib.ArbSeries) = _nodisk(x)
+Base.:^(x::AbstractDisk, ::Arblib.AcbSeries) = _nodisk(x)
 Base.:^(x::AbstractDisk, ::Number) = _nodisk(x)
 
 ###############################################################################
