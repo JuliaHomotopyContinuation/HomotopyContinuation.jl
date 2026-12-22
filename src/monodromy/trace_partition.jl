@@ -38,9 +38,11 @@ struct _PartitionTraces
     tracked_paths::Int
 end
 
+# The trace sums `trace_point(x)`: the point itself for witness sets, its image for
+# pseudo-witness sets.
 function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
-        indices = eachindex(W0), D = length(W0), moved = 0, partners = nothing)
-    n = size(F_slice, 2)
+        indices = eachindex(W0), D = length(W0), moved = 0, partners = nothing,
+        trace_point = identity)
     mirrored = isnothing(r2)
     if mirrored
         @assert length(partners) == length(r1) == length(W0) && all(is_success, r1)
@@ -61,12 +63,13 @@ function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
     for (pos, k) in enumerate(ok_idx)
         j = indices[k]
         valid_trace[j] = true
-        x0, x1 = W0_dd[pos], x1_dd[pos]
-        x2 = mirrored ? x1_dd[partners[k]] : x2_dd[pos]
+        x0, x1 = trace_point(W0_dd[pos]), trace_point(x1_dd[pos])
+        x2 = mirrored ? trace_point(conj.(x1_dd[partners[k]])) : trace_point(x2_dd[pos])
+        n = length(x0)
         dj = Vector{ComplexDF64}(undef, n)
         md = 0.0
         @inbounds for i = 1:n
-            y = mirrored ? conj(x2[i]) : x2[i]
+            y = x2[i]
             dj[i] = _trace_defect(x0[i], x1[i], y, ComplexDF64(ρ))
             dp = Float64(abs(x1[i] - x0[i]))
             dm = Float64(abs(y - x0[i]))
@@ -81,14 +84,15 @@ function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
     _PartitionTraces(δ_vecs, pt_disp, valid_trace, 1e-12 * max_x, moved + (mirrored ? 1 : 2) * length(W0))
 end
 
-function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 0x8db43fa23ce913b7)
+# Trace samples on a second slice of the family. The default family is that of
+# affine slices of codimension `length(b_indices)`.
+function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 0x8db43fa23ce913b7,
+        family::_SliceFamily = _LinearSlices(size(F, 2), length(b_indices), nothing))
     rng = Random.Xoshiro(UInt64(seed) ⊻ salt)
     D = length(points)
     total_moved = 0
     for attempt in 1:2
-        L = _sample_scaled_subspace(size(F, 2), length(b_indices),
-            max(1.0, LinearAlgebra.norm(view(p0, b_indices))), rng)
-        q = _subspace_to_params(L)
+        q = _slice_sample(family, max(1.0, LinearAlgebra.norm(view(p0, b_indices))), rng)
         # Track p0 -> q AND verify the return trip q -> p0 so a path swap during
         # the tilt cannot silently corrupt both subsequent trace samples.
         moved = _partition_translate(F, points, p0, q, workers)
@@ -118,7 +122,7 @@ function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 
         r1 = isempty(xs) ? PathRecord[] : _partition_translate(F, xs, q, q1, workers)
         r2 = isempty(xs) ? PathRecord[] : _partition_translate(F, xs, q, q2, workers)
         return _partition_traces(F, xs, base, q1, q2, ρ, r1, r2, workers;
-            indices, D, moved = total_moved)
+            indices, D, moved = total_moved, trace_point = x -> _slice_trace_point(family, x))
     end
 end
 

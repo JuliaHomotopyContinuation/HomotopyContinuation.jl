@@ -86,6 +86,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "pseudo_witness_phase2_test.jl",
         "pseudo_witness_phase3_test.jl",
         "pseudo_witness_phase4_test.jl",
+        "pseudo_witness_operations_test.jl",
     ],
     "literature" => [
         "literature_test.jl",

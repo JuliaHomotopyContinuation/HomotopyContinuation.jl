@@ -172,6 +172,7 @@ function _parallel_trace_error(
     workers::Int = 1,
     step_scale::Float64 = 0.2,
     polish::Bool = false,
+    trace_point = identity,
 )
     isempty(xs) && return Inf
     base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, step_scale)
@@ -184,12 +185,12 @@ function _parallel_trace_error(
     xs2 = [r.x for r in r2]
     if polish
         return _relative_trace_error(
-            _refine_dd_batch(F_slice, xs, base, workers),
-            _refine_dd_batch(F_slice, xs1, p1, workers),
-            _refine_dd_batch(F_slice, xs2, p2, workers),
+            trace_point.(_refine_dd_batch(F_slice, xs, base, workers)),
+            trace_point.(_refine_dd_batch(F_slice, xs1, p1, workers)),
+            trace_point.(_refine_dd_batch(F_slice, xs2, p2, workers)),
             ComplexDF64(ρ), 1e-12)
     end
-    _relative_trace_error(xs, xs1, xs2, ρ, 1e-3)
+    _relative_trace_error(trace_point.(xs), trace_point.(xs1), trace_point.(xs2), ρ, 1e-3)
 end
 
 function _relative_trace_error(xs, xs1, xs2, ρ, scale_floor)
@@ -743,15 +744,32 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     checkpoint_revision::Int, seed::UInt64, certify::Symbol, verify_merges::Bool,
     combinatorial_trace::Bool,
 )
-    D = length(witness_points)
     _, n = size(F_orig)
-    c = codim(L0)
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
+    _family_decompose_impl!(_LinearSlices(n, codim(L0), L0), F_orig, witness_points,
+        _subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
+        max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, certify,
+        verify_merges, combinatorial_trace)
+end
+
+# Numerical monodromy decomposition of the points `witness_points` on the slice with
+# parameters `p0` of the slice family `fam`. See `_SliceFamily`.
+Base.@nospecializeinfer @noinline function _family_decompose_impl!(
+    fam::_SliceFamily, @nospecialize(F_orig), @nospecialize(witness_points),
+    p0::Vector{ComplexF64}, @nospecialize(base_square), @nospecialize(discoveries),
+    conjugation::Bool, trace_tol::Float64, max_loops_no_progress::Int, workers::Int,
+    @nospecialize(checkpoints), checkpoint_revision::Int, seed::UInt64, certify::Symbol,
+    verify_merges::Bool, combinatorial_trace::Bool,
+)
+    D = length(witness_points)
+    D == 0 && return (; components = Vector{Int}[], verified = Bool[],
+        trace_errors = Float64[], tracked_paths = 0, loops = 0)
+    _, n = size(F_orig)
     rng = Random.Xoshiro(seed)
-    F_slice = _build_slice_system(F_orig, c, rng)
-    p0 = _subspace_to_params(L0)
-    b_indices = (c * n + 1):(c * (n + 1))
+    F_slice = _slice_system(fam, F_orig, rng)
+    b_indices = _slice_trace_indices(fam)
+    trace_point = x -> _slice_trace_point(fam, x)
     eff_workers = min(workers, Threads.nthreads(:default))
 
     # Only the base fiber uses the square proof. Loop tracking and trace
@@ -784,7 +802,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
             pre_refined = true)
         verdict, _, _ = _commit_candidate!(pool_L, prep, 0, cc, cand_buf)
         verdict === :new || throw(ArgumentError(
-            "witness_points must be distinct regular points on L0 (duplicate or non-regular at index $j)"))
+            "witness_points must be distinct regular points on the base slice (duplicate or non-regular at index $j)"))
     end
 
     # Cache each point's affine trace defect for all subsequent orbit merges.
@@ -804,6 +822,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
         !isnothing(partners) ? :conjugate_trace : :independent_trace
     mode = (:numerical, :permutations, strategy, certify, _PARTITION_OPTIONS, _PARTITION_RETRACK,
         isnothing(base_square) || isnothing(checkpoints) ? nothing : _checkpoint_hash(base_square.system))
+    family_key = _slice_key(fam)
+    isnothing(family_key) || (mode = (mode..., family_key))
     (r1, r2), trace_id = _trace_samples(checkpoints, F_orig, W0, (p0, p1, p2),
         mode, seed, eff_workers, trace_tol, checkpoint_revision; mirror = !isnothing(partners)) do
         first = _partition_translate(F_slice, W0, p0, p1, eff_workers)
@@ -811,7 +831,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
             _partition_translate(F_slice, W0, p0, p2, eff_workers)
         first, second
     end
-    primary = _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers; partners)
+    primary = _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers; partners,
+        trace_point)
     # A parallel family can have special symmetries. Check a proposed
     # proper component on a new orientation before freezing it.
     other = Ref{Union{Nothing,_PartitionTraces}}(nothing)
@@ -820,7 +841,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
             other[] = _geometry_stage(checkpoints, :partition_orientation, trace_id,
                 t -> t isa _PartitionTraces && length(t.valid) == D;
                 revision = checkpoint_revision) do
-                _tilted_traces(F_slice, W0, p0, b_indices, seed, eff_workers)
+                _tilted_traces(F_slice, W0, p0, b_indices, seed, eff_workers; family = fam)
             end
         end
         other[]::_PartitionTraces
@@ -832,7 +853,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
                 t -> t isa _PartitionTraces && length(t.valid) == D;
                 revision = checkpoint_revision) do
                 _tilted_traces(F_slice, W0, p0, b_indices, seed, eff_workers;
-                    salt = 0xc6a4a7935bd1e995)
+                    salt = 0xc6a4a7935bd1e995, family = fam)
             end
         end
         third[]::_PartitionTraces
@@ -865,7 +886,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
                         current_loops < min(3, max_loops_no_progress)
                     idx1 = only(mem)
                     is_lin = get!(linear_proved, idx1) do
-                        _is_linear_component(F_orig, F_slice, p0, W0[idx1], c; seed = UInt64(seed))
+                        _slice_is_linear(fam, F_orig, F_slice, p0, W0[idx1], UInt64(seed))
                     end
                     is_lin || continue
                 end
@@ -879,8 +900,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
 
     # Use the same linear interpolation of slice coefficients as the trace
     # translations on square systems. Keep geodesics for excess equations.
-    H_loop_tmpl = size(F_slice, 1) == n ? nothing :
-        linear_subspace_homotopy(F_orig, L0, L0; complex_twist = :auto, rng)
+    H_loop_tmpl = _slice_loop_template(fam, F_orig, F_slice, p0, rng)
     opts_loop = _regular_tracking_options(_PARTITION_OPTIONS)
     loop_workers = _make_monodromy_workers(F_slice, p0, opts_loop, opts_loop, false,
         eff_workers, nothing, false; H_template = H_loop_tmpl, seed = UInt64(seed))
@@ -931,8 +951,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
         reflect = !isnothing(anchor) && length(active) == D && max_loops_no_progress > 6 &&
             ((loops == 5 && stagnant == 4) || (loops == 6 && !isempty(anchor)))
         draw_rng = reflect ? Random.Xoshiro(UInt64(seed) ⊻ (UInt64(loops) * 0x9e3779b97f4a7c15)) : rng
-        pa = _subspace_to_params(_sample_scaled_subspace(n, c, sc, draw_rng))
-        pb = reflect ? conj.(p0) : _subspace_to_params(_sample_scaled_subspace(n, c, sc, rng))
+        pa = _slice_sample(fam, sc, draw_rng)
+        pb = reflect ? conj.(p0) : _slice_sample(fam, sc, rng)
         cur_idx = active
         cur_pts = Vector{ComplexF64}[W0[j] for j in active]
         for (p_src, p_dst) in (reflect ? ((p0, pa), (pa, pb)) : ((p0, pa), (pa, pb), (pb, p0)))

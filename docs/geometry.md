@@ -555,12 +555,20 @@ circle = only(components(D, 1))
 moved = sample(circle; seed = 29)
 back = move_slice(moved, circle.slice; seed = 43)
 membership(circle, [0,3])       # :member
+trace_test(circle)              # relative trace error, near zero
+points = sample_points(circle, 10; seed = 5)
 cut = intersect_hypersurface(circle, x)
 ```
+
+Most of these functions also accept pseudo-witness sets. See
+[work with projections](#work-with-projections).
 
 | Operation | Result and limits |
 |---|---|
 | `witness_set(F; dim=d)` | Compute one set. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. `witness_set(F, L, points)` checks supplied data. |
+| `sample(W)` and `move_slice(W, L)` | Move the witnesses to a random slice or to the slice L. An incomplete move throws an error. |
+| `sample_points(W, N)` | Return N points on the variety from random parallel slices. |
+| `trace_test(W)` | Return the relative trace error on two parallel slices. Pass a subset of the points as second argument to test it. A failed path gives `Inf`. |
 | `membership(W, x)` | Move a slice through x. A failed move or missing coverage can give `:inconclusive`. Set `assume_complete=true` only with independent evidence. |
 | `diagonal_intersection(X,Y)` | Move product witnesses to the diagonal for a proper intersection. |
 | `intersect_witness_sets(X,Y)` | Impose the diagonal by substitution. Solve the combined equations. Test each group against both inputs. Return the accepted components as a vector of witness sets; inconclusive groups are left out with a warning. |
@@ -580,6 +588,101 @@ Repeated powers of explicit factors are removed for tracking. Expanded
 repeated factors can require deflation. Keep the original equations for
 multiplicity. For example, `(x-1)^2` in two variables has one witness on
 a generic line and generic multiplicity two.
+
+## Work with projections
+
+A pseudo-witness set describes the closure Y of an image π(X) without
+equations for Y. It stores the source equations, the map, an image slice M,
+a fiber slice N, the image points on M and their lifts in X. If the general
+fiber of X over Y is finite, there is no fiber slice to choose.
+
+The curve below has two components. Its projection to (x,z) is the cubic
+z = x³ together with the line z = 0.
+
+```julia
+using HomotopyContinuation
+@var x y z
+F = System([y - x^2, z * (z - x^3)], [x, y, z])
+W = witness_set(F; dim = 1, seed = 7)
+PW = pseudo_witness_set(W, [x, z]; seed = 8)
+degree(PW)                        # 4
+
+parts = decompose(PW; seed = 1)
+degree.(parts)                    # [1, 3]
+is_irreducible.(parts)            # [true, true]
+
+cubic = parts[2]
+membership(cubic, [2, 8])         # :in_image
+membership(cubic, [2, 0])         # :nonmember
+trace_test(cubic)                 # near zero
+points = sample_points(cubic, 5; seed = 3)
+
+moved = sample(cubic; seed = 29)
+back = move_slice(moved, image_slice(cubic), fiber_slice(cubic); seed = 43)
+
+cut = intersect_hypersurface(cubic, z - 8; seed = 5)
+length(cut)                       # 3
+```
+
+### Decompose an image
+
+`decompose` uses the same monodromy method for witness sets and
+pseudo-witness sets. Only the slices differ.
+
+* The points are the lifts. Every loop moves M and N, so the slice keeps
+  the form π⁻¹(M) ∩ N.
+* The trace test translates M and sums the image points. The default
+  `trace_tol` is `1e-8`. For witness sets it is `1e-6`. Far from the
+  origin, two points near a common asymptote can have an almost linear
+  trace, so a larger tolerance can split an irreducible image.
+* A search for missing points and a retry with new loops follow the rules
+  for [witness sets](#recover-missing-witness-points). With one lift per
+  image point, the search can also add lifts.
+* Orbits of lifts with a common image point form one component. Two
+  components of X with the same image give one component of Y.
+
+The result is a vector of pseudo-witness sets. The trace status is
+`:heuristic_complete`, `:trace_union` or `:inconclusive`. An image of
+dimension zero, or one that fills the target space, needs no trace test and
+has the status `:not_applicable`. The last entry of `reports` keeps the
+partition, the number of loops and the number of added lifts.
+
+`decompose` also takes a vector of pseudo-witness sets.
+`certified_tracking = true` throws an error for pseudo-witness sets. It
+works for one witness set and for a vector of witness sets.
+
+### Operations on images
+
+| Operation | Result and limits |
+|---|---|
+| `pseudo_witness_set(W, map)` | The map is a list of variables, a matrix, a `LinearProjection`, a `PolynomialMap` or a `RationalMap`. For a nonlinear map, monodromy starts from given points and cannot leave their component. If W is reducible, the result can describe the image of one component only, without a warning. Decompose W first and use each component. |
+| `sample(PW)` and `move_slice(PW, M, N)` | Move the lifts to a new product slice. The fiber slice N is optional. |
+| `sample_points(PW, N)` | Return N points on the image. |
+| `trace_test(PW)` | Return the relative error of the trace of the image points. Use `projected_trace_test(PW)` for a status and several directions. |
+| `is_irreducible(PW)` | Return `true` for a component from `decompose` with a passed trace test. Without a decomposition, a passed trace test only shows completeness. The result is then `:undecided`, except for degree one. |
+| `membership(PW, y)` | Distinguish `:in_image`, `:in_closure_only`, `:in_closure`, `:nonmember` and `:inconclusive`. Use `pseudo_membership` for the full record. |
+| `linear_subspace(PW)` | Return the image slice M. |
+| `intersect_hypersurface(PW, h)` | Cut the image by h = 0 in the target coordinates. Pass `variables` if the map is not a projection to coordinates. |
+| `slice_pseudo_witness(PW, eqs, vars)` | Cut by several equations. Read `components` and `unresolved` from the result. |
+| `intersect_witness_sets(X,Y)` and `diagonal_intersection(X,Y)` | Intersect two images in the same target space. Both return vectors of pseudo-witness sets. Points where two components of the same source equations meet are not found. See below. |
+| `pseudo_witness_set(PW, A)` and `project_witness(PW, A)` | Project the image further by the matrix A. The first form also takes coordinate indices or target variables. |
+| `image_dimension(PW, A)` | Estimate the dimension of the further projection. |
+
+A component from `decompose` keeps the source equations of the whole set.
+These equations can define more than the component.
+`slice_pseudo_witness` therefore tests an image point of every part for
+membership in PW. It drops the parts outside PW and returns undecided parts
+in `unresolved`. `intersect_hypersurface` returns only the confirmed parts.
+For witness sets, `intersect_witness_sets` applies the same kind of test.
+`intersect_hypersurface` and `diagonal_intersection` start from the given
+witnesses and do not need it.
+
+Two components from the same `decompose` call share their source equations.
+These equations are singular where the components meet, even if the
+components cross transversally. The intersection functions do not find such
+points, and for pseudo-witness sets the result can be empty without a
+warning. `intersect_witness_sets` for witness sets has the same limit. To
+intersect two components, describe them by separate equations if possible.
 
 ## Work in projective space
 

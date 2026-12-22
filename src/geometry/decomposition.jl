@@ -60,15 +60,18 @@ Base.@nospecializeinfer @noinline function _move_slice_impl(W::WitnessSet, L::Li
     _checked_set(W.system, W.support, L, points; coverage = W.coverage, workers, square)
 end
 
-"""Move a witness set to a fresh random slice and return the new witness set."""
-Base.@nospecializeinfer function sample(W::WitnessSet; seed::Integer = 0, workers::Int = 1,
-    @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-    certify_overdetermined::Bool = isnothing(W.square))
+"""
+    sample(W; seed = 0, kwargs...)
+
+Move a witness set or pseudo-witness set to a fresh random slice and return the new set.
+The keywords are those of [`move_slice`](@ref).
+"""
+Base.@nospecializeinfer function sample(@nospecialize(W); seed::Integer = 0, kwargs...)
     rng = Random.Xoshiro(UInt64(seed))
-    L = rand_subspace(ambient_dim(W); codim = dim(W), rng)
-    _move_slice_impl(W, L, rand(rng, UInt64), workers, checkpoints, checkpoint_revision,
-        certify_overdetermined)
+    slice = _random_slice(W, rng)
+    move_slice(W, slice...; seed = rand(rng, UInt64), kwargs...)
 end
+_random_slice(W::WitnessSet, rng) = (rand_subspace(ambient_dim(W); codim = dim(W), rng),)
 
 # Every point in a positive-dimensional component is non-isolated.
 # A uniqueness box of the unsliced equations can exclude the query even
@@ -321,18 +324,78 @@ Base.@nospecializeinfer @noinline function _retry_partition_impl(W::WitnessSet,
         ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return first
         retry_seed = seed
     end
+    _retry_partition_with(first, degree(W), max_loops_no_progress, retry_seed; square,
+            system) do seed, limit
+        _run_partition(W, nothing, false, trace_tol, limit, workers, checkpoints,
+            checkpoint_revision, seed, certified_tracking, true; system, square = nothing)
+    end
+end
+
+# One monodromy partition of the points of `W`.
+Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(discoveries),
+        conjugation::Bool, trace_tol::Float64, limit::Int, workers::Int, @nospecialize(checkpoints),
+        checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
+        system::System = W.support, @nospecialize(square = W.square))
+    _monodromy_decompose_dispatch!(_to_monodromy_system(system), copy.(W.points), W.slice,
+        square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
+        checkpoint_revision, seed, :auto, certified_tracking, true, combinatorial)
+end
+
+# Run the partition again with new loops, `run(seed, limit)`, and keep the new result only
+# if it verifies every group and refines the first one. Shared by witness sets and
+# pseudo-witness sets.
+function _retry_partition_with(run, first, npoints::Int, max_loops_no_progress::Int,
+        retry_seed::UInt64; square::Bool = false, system = nothing)
     # A partially merged orbit can require a rare permutation. Spend more
     # loops only if at least two unchecked groups could still merge.
-    gaining = length(first.components) < degree(W) && count(!, first.verified) >= 2
+    gaining = length(first.components) < npoints && count(!, first.verified) >= 2
     limit = max_loops_no_progress < 0 ? (gaining ? 30 : 15) : max_loops_no_progress
     _progress(:retry; action = square ? :square_system : :new_loops, limit)
-    second = _monodromy_decompose_dispatch!(_to_monodromy_system(system), copy.(W.points),
-        W.slice, nothing, nothing, false, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, retry_seed, :auto, certified_tracking, true, true)
+    second = run(retry_seed, limit)
     accepted = all(second.verified) && _compatible_partition(first, second)
     history = haskey(first, :recovery) ? (; first.recovery) : (;)
     merge(accepted ? second : first, history, (; retry = (; square, system, retry_seed, limit, first, second, accepted),
         loops = first.loops + second.loops, tracked_paths = first.tracked_paths + second.tracked_paths))
+end
+
+# Trace status of each group of a partition result.
+function _partition_statuses(info)
+    union_members = hasproperty(info, :trace_unions) && !isempty(info.trace_unions) ?
+        Set{Int}(j for u in info.trace_unions for j in u.indices) : Set{Int}()
+    map(enumerate(info.components)) do (i, group)
+        hasproperty(info, :trace_statuses) ? info.trace_statuses[i] :
+            !info.verified[i] ? :inconclusive :
+            any(j -> j in union_members, group) ? :trace_union : :heuristic_complete
+    end
+end
+
+# Indices of the first `n` certified points and of all new points distinct from them.
+# The new points must contain the first `n` again. Return nothing if that fails, if the first
+# `n` are not certified and distinct, or if nothing is new.
+function _new_certified_points(accept, C::CertificationResult, n::Int)
+    old_classes = @view C.classes[1:n]
+    all(!iszero, old_classes) || return nothing
+    old = Set(old_classes)
+    length(old) == n || return nothing
+    found = Set(@view C.classes[(n + 1):end])
+    issubset(old, found) || return nothing
+    # Verify original boxes remain pairwise disjoint
+    for i = 1:n, k = (i + 1):n
+        disjoint(C.certificates[i].enclosure, C.certificates[k].enclosure) || return nothing
+    end
+    keep = collect(1:n)
+    seen_cls = copy(old)
+    for j = (n + 1):length(C.classes)
+        cls = C.classes[j]
+        (cls == 0 || cls in seen_cls) && continue
+        cj = C.certificates[j]
+        is_certified(cj) || continue
+        accept(cj) || continue
+        all(k -> disjoint(cj.enclosure, C.certificates[k].enclosure), keep) || continue
+        push!(seen_cls, cls)
+        push!(keep, j)
+    end
+    length(keep) > n ? keep : nothing
 end
 
 # Prove containment and distinctness in a single comparison on the original
@@ -346,32 +409,11 @@ function _recovered_witness(W, points; workers, equations = W.system)
     isempty(cands) && return nothing
     combined = [W.points; cands]
     C = certify(_witness_equations(W), combined; workers)
-    old_classes = @view C.classes[1:n]
-    all(!iszero, old_classes) || return nothing
-    old = Set(old_classes)
-    length(old) == n || return nothing
-    found = Set(@view C.classes[(n + 1):end])
-    issubset(old, found) || return nothing
-    # Verify original boxes remain pairwise disjoint
-    for i = 1:n, k = (i + 1):n
-        disjoint(C.certificates[i].enclosure, C.certificates[k].enclosure) || return nothing
-    end
     evaluator = original !== equations ? InterpretedSystem(ModelKit.exact_system(equations)) : nothing
-    keep = collect(1:n)
-    seen_cls = copy(old)
-    for j = (n + 1):length(combined)
-        cls = C.classes[j]
-        (cls == 0 || cls in seen_cls) && continue
-        cj = C.certificates[j]
-        is_certified(cj) || continue
-        if evaluator !== nothing && !_in_rational_domain(evaluator, cj)
-            continue
-        end
-        all(k -> disjoint(cj.enclosure, C.certificates[k].enclosure), keep) || continue
-        push!(seen_cls, cls)
-        push!(keep, j)
+    keep = _new_certified_points(C, n) do c
+        isnothing(evaluator) || _in_rational_domain(evaluator, c)
     end
-    length(keep) > n || return nothing
+    isnothing(keep) && return nothing
     coverage = W.coverage === :partial ? :partial : :numerical
     square = isnothing(W.square) ? nothing : W.square.system
     _witness_subset(W.system, W.support, W.slice, combined, C, keep, coverage; square)
@@ -398,16 +440,15 @@ Base.@nospecializeinfer @noinline function _search_witnesses_impl(W::WitnessSet,
         trace_error = defect, paths = M.statistics.tracked_paths, cycles = M.statistics.completed_cycles)
 end
 
-Base.@nospecializeinfer @noinline function _recover_partition_impl(W::WitnessSet,
+Base.@nospecializeinfer @noinline function _recover_partition_impl(@nospecialize(W),
     @nospecialize(first), @nospecialize(discoveries), seed::UInt64, workers::Int,
     @nospecialize(checkpoints), conjugation::Bool, checkpoint_revision::Int, trace_tol::Float64,
     max_loops_no_progress::Int, defect::Float64)
-    V, search = _search_witnesses_impl(W, defect, workers, max_loops_no_progress, W.system,
+    V, search = _search_witnesses_impl(W, defect, workers, max_loops_no_progress, _equations(W),
         discoveries, seed, trace_tol, checkpoints, checkpoint_revision)
     trial = isnothing(V) ? nothing :
-        _monodromy_decompose_dispatch!(_to_monodromy_system(V.support), copy.(V.points),
-            V.slice, V.square, nothing, conjugation, trace_tol, max_loops_no_progress,
-            workers, checkpoints, checkpoint_revision, seed, :auto, false, true, false)
+        _run_partition(V, nothing, conjugation, trace_tol, max_loops_no_progress, workers,
+            checkpoints, checkpoint_revision, seed, false, false)
     trace_ok = !isnothing(trial) && trial.whole_trace_error < trace_tol &&
         _compatible_partition(first, trial)
     accepted = trace_ok && all(trial.verified)
@@ -416,6 +457,37 @@ Base.@nospecializeinfer @noinline function _recover_partition_impl(W::WitnessSet
     loops = first.loops + (isnothing(trial) ? 0 : trial.loops)
     (trace_ok ? V : W), merge(trace_ok ? trial : first, (; recovery, tracked_paths = paths, loops))
 end
+
+# Partition the points of a witness set, or the lifts of a pseudo-witness set. Search for
+# missing points, then retry with new loops. The type of `checked` only enters through
+# `_run_partition`, `_search_witnesses_impl`, `_retry_partition_impl` and `trace_test`.
+Base.@nospecializeinfer @noinline function _partition_witness(@nospecialize(checked), seed::UInt64,
+    workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, retry::Bool, recover::Bool,
+    certified_tracking::Bool, trace_tol::Float64, max_loops_no_progress::Int, conjugation::Bool)
+    limit = max_loops_no_progress < 0 ? 15 : max_loops_no_progress
+    search = recover && !certified_tracking && limit > 0 && checked.coverage !== :degree_bound
+    discoveries = search ? _Point[] : nothing
+    info = _run_partition(checked, discoveries, conjugation, trace_tol, limit, workers,
+        checkpoints, checkpoint_revision, seed, certified_tracking, false)
+    found_new = !isnothing(discoveries) && !isempty(discoveries)
+    whole_err = Float64(get(info, :whole_trace_error, NaN))
+    # A single failed trace translation yields NaN and must not blindly suppress recovery.
+    if search && !found_new && !all(info.verified) && isnan(whole_err)
+        whole_err = Float64(trace_test(checked; seed = xor(seed, 0xbb67ae8584caa73b),
+            workers, polish = true))
+    end
+    if search && (found_new || (!all(info.verified) && isfinite(whole_err) && whole_err >= trace_tol))
+        checked, info = _recover_partition_impl(checked, info, discoveries, seed, workers,
+            checkpoints, conjugation, checkpoint_revision, trace_tol, limit, whole_err)
+    end
+    if retry && !all(info.verified) && limit > 0
+        info = _retry_partition_impl(checked, info, seed, certified_tracking,
+            max_loops_no_progress, workers, checkpoints, checkpoint_revision, trace_tol)
+    end
+    checked, info
+end
+
+_equations(W::WitnessSet) = W.system
 
 Base.@nospecializeinfer @noinline function _split_witness_impl(W::WitnessSet, seed::UInt64,
     workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, retry::Bool,
@@ -432,35 +504,13 @@ Base.@nospecializeinfer @noinline function _split_witness_impl(W::WitnessSet, se
         info = (; components = groups, trace_statuses = fill(:not_applicable, length(groups)),
             verified = trues(length(groups)), tracked_paths = 0, loops = 0)
     else
-        limit = max_loops_no_progress < 0 ? 15 : max_loops_no_progress
-        search = recover && !certified_tracking && limit > 0 && W.coverage !== :degree_bound
-        discoveries = search ? _Point[] : nothing
-        info = _monodromy_decompose_dispatch!(_to_monodromy_system(W.support), copy.(W.points),
-            W.slice, checked.square, discoveries, conjugation, trace_tol, limit, workers,
-            checkpoints, checkpoint_revision, seed, :auto, certified_tracking, true, false)
-        found_new = !isnothing(discoveries) && !isempty(discoveries)
-        whole_err = Float64(get(info, :whole_trace_error, NaN))
-        # A single failed trace translation yields NaN and must not blindly suppress recovery.
-        if search && !found_new && !all(info.verified) && isnan(whole_err)
-            whole_err = Float64(trace_test(checked; seed = xor(seed, 0xbb67ae8584caa73b),
-                workers, polish = true))
-        end
-        if search && (found_new || (!all(info.verified) && isfinite(whole_err) && whole_err >= trace_tol))
-            checked, info = _recover_partition_impl(checked, info, discoveries, seed, workers,
-                checkpoints, conjugation, checkpoint_revision, trace_tol, limit, whole_err)
-        end
-        if retry && !all(info.verified) && limit > 0
-            info = _retry_partition_impl(checked, info, seed, certified_tracking,
-                max_loops_no_progress, workers, checkpoints, checkpoint_revision, trace_tol)
-        end
+        checked, info = _partition_witness(checked, seed, workers, checkpoints, checkpoint_revision,
+            retry, recover, certified_tracking, trace_tol, max_loops_no_progress, conjugation)
     end
     out = WitnessSet[]
-    union_members = hasproperty(info, :trace_unions) && !isempty(info.trace_unions) ?
-        Set{Int}(j for u in info.trace_unions for j in u.indices) : Set{Int}()
+    statuses = _partition_statuses(info)
     for (i, group) in enumerate(info.components)
-        status = hasproperty(info, :trace_statuses) ? info.trace_statuses[i] :
-            !info.verified[i] ? :inconclusive :
-            any(j -> j in union_members, group) ? :trace_union : :heuristic_complete
+        status = statuses[i]
         coverage = dim(W) == 0 && !projected ? :degree_bound : W.coverage == :partial ? :partial : :numerical
         push!(out, _witness_subset(W.system, W.support, W.slice, checked.points,
             _witness_certificates(checked), group, coverage, status; square))

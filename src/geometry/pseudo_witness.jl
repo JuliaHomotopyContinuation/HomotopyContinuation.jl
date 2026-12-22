@@ -2126,6 +2126,8 @@ Construct a verified `PseudoWitnessSet` representing `Y = closure(π(X))`.
 - For `PolynomialMap` / `RationalMap`, or from `(F, map)` / unconstrained `X = ℂⁿ`,
   uses single-seed projected monodromy (Chen-Kileel) with 1 lift per distinct image point,
   full-system DD overdetermined filtering, Arblib image boxes, and DD projected trace test.
+  Monodromy cannot leave the component it starts on. If `W` is reducible, the result can
+  describe the image of one component only. Use [`decompose`](@ref) on `W` first.
 """
 Base.@nospecializeinfer function pseudo_witness_set(W::WitnessSet, @nospecialize(map);
         method::Symbol = :auto, seed::Integer = 0, tol::Real = 1e-8,
