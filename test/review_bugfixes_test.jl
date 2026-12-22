@@ -6,7 +6,7 @@ using MultiFloats: Float64x2, Float64x4
     @testset "Batch 1: Certification & Interval Soundness" begin
         # C2: CDisk / DDDisk inv near floatmax (hypot overflow)
         z_big = ComplexF64(1.3e308, 1.3e308)
-        d_big = HomotopyContinuation.CDisk(z_big, 1e306)
+        d_big = ModelKit.CDisk(z_big, 1e306)
         inv_d = inv(d_big)
         @test isfinite(inv_d.m) && isfinite(inv_d.r)
         # Exact reciprocal 1/z_big must lie strictly inside inv_d
@@ -16,13 +16,13 @@ using MultiFloats: Float64x2, Float64x4
         exact_pert = inv(Complex{BigFloat}(real(z_big) + 9e305, imag(z_big)))
         @test abs(Complex{BigFloat}(real(inv_d.m), imag(inv_d.m)) - exact_pert) <= BigFloat(inv_d.r)
 
-        dd_big = HomotopyContinuation.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        dd_big = ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
         inv_dd = inv(dd_big)
         @test isfinite(inv_dd.rh) && isfinite(inv_dd.rl) && isfinite(inv_dd.ih) && isfinite(inv_dd.il) && isfinite(inv_dd.r)
         dd_mid = Complex{BigFloat}(BigFloat(inv_dd.rh) + BigFloat(inv_dd.rl), BigFloat(inv_dd.ih) + BigFloat(inv_dd.il))
         @test abs(dd_mid - exact_inv) <= BigFloat(inv_dd.r)
 
-        b_big = HomotopyContinuation.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        b_big = ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
         inv_b = inv(b_big)
         @test isfinite(inv_b.rh) && isfinite(inv_b.rl) && isfinite(inv_b.ih) && isfinite(inv_b.il) && isfinite(inv_b.r)
         b_mid = Complex{BigFloat}(BigFloat(inv_b.rh) + BigFloat(inv_b.rl), BigFloat(inv_b.ih) + BigFloat(inv_b.il))
@@ -341,9 +341,9 @@ using MultiFloats: Float64x2, Float64x4
         L_wr = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
         F_wr_rat = System([(wrx^3 - wrx - wry) / (wrx + 1)], [wrx, wry])
         F_wr_num = System([wrx^3 - wrx - wry], [wrx, wry])
-        W_wr = HomotopyContinuation._checked_set(F_wr_rat, F_wr_num, L_wr, [ComplexF64[0.0, 0.0]])
+        W_wr = NumericalAlgebraicGeometry._checked_set(F_wr_rat, F_wr_num, L_wr, [ComplexF64[0.0, 0.0]])
         # Candidate contains original [0,0], valid new root [1,0], AND excluded pole [-1,0]
-        V_wr = HomotopyContinuation._recovered_witness(W_wr, [ComplexF64[0.0, 0.0], ComplexF64[1.0, 0.0], ComplexF64[-1.0, 0.0]]; workers = 1)
+        V_wr = NumericalAlgebraicGeometry._recovered_witness(W_wr, [ComplexF64[0.0, 0.0], ComplexF64[1.0, 0.0], ComplexF64[-1.0, 0.0]]; workers = 1)
         @test !isnothing(V_wr) && degree(V_wr) == 2
 
         # intersect_hypersurface with repeated factor (x - 1)^2
@@ -394,18 +394,18 @@ using MultiFloats: Float64x2, Float64x4
         opts_bp = TrackerOptions(; polish_cond = 1e2, β_τ = 0.8, max_precision = :double_double)
         for lim in (10, 20, 30)
             T1 = HomotopyContinuation.set_scale!(Tracker(H_bp; options = opts_bp), [x0_bp])
-            W1 = HomotopyContinuation.BatchWorkspace(H_bp)
+            W1 = HomotopyContinuationCore.BatchWorkspace(H_bp)
             E1 = Endgame(H_bp, [x0_bp]; options = opts_bp)
             r1 = [HomotopyContinuation.PathRecord(1, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing)]
             d1 = Vector{Any}(nothing, 1)
-            HomotopyContinuation.batch_track_chunk!(W1, E1.confirm, HomotopyContinuationCore.EndgameFinishSink(r1, E1, nothing, d1),
+            HomotopyContinuationCore.batch_track_chunk!(W1, E1.confirm, HomotopyContinuationCore.EndgameFinishSink(r1, E1, nothing, d1),
                 [x0_bp], [1], 1.0, 0.0, lim, true)
 
-            W2 = HomotopyContinuation.BatchWorkspace(H_bp)
+            W2 = HomotopyContinuationCore.BatchWorkspace(H_bp)
             E2 = Endgame(H_bp, [x0_bp, x0_bp]; options = opts_bp)
             r2 = [HomotopyContinuation.PathRecord(i, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing) for i in 1:2]
             d2 = Vector{Any}(nothing, 2)
-            HomotopyContinuation.batch_track_chunk!(W2, E2.confirm, HomotopyContinuationCore.EndgameFinishSink(r2, E2, nothing, d2),
+            HomotopyContinuationCore.batch_track_chunk!(W2, E2.confirm, HomotopyContinuationCore.EndgameFinishSink(r2, E2, nothing, d2),
                 [x0_bp, x0_bp], [1, 2], 1.0, 0.0, lim, true)
             if d1[1] isa HomotopyContinuationCore.PausedTrackerState && d2[1] isa HomotopyContinuationCore.PausedTrackerState && d2[2] isa HomotopyContinuationCore.PausedTrackerState
                 @test d2[1].st.r == d2[2].st.r == d1[1].st.r
@@ -426,9 +426,9 @@ using MultiFloats: Float64x2, Float64x4
             ModelKit.evaluate_and_jacobian!(u, U, G.F, x, p)
         ModelKit.taylor!(u, v::Val, G::OneArgSizeWrapper, tx::ModelKit.TaylorVector, p; kw...) =
             ModelKit.taylor!(u, v, G.F, tx, p; kw...)
-        HomotopyContinuation.certifiable(G::OneArgSizeWrapper) = G
-        HomotopyContinuation.is_real_cert_system(G::OneArgSizeWrapper, p) = HomotopyContinuation.is_real_cert_system(G.F, p)
-        HomotopyContinuation.certify_cache(G::OneArgSizeWrapper) = HomotopyContinuation.certify_cache(G.F)
+        HomotopyContinuationCore.certifiable(G::OneArgSizeWrapper) = G
+        HomotopyContinuationCore.is_real_cert_system(G::OneArgSizeWrapper, p) = HomotopyContinuationCore.is_real_cert_system(G.F, p)
+        HomotopyContinuationCore.certify_cache(G::OneArgSizeWrapper) = HomotopyContinuationCore.certify_cache(G.F)
 
         @var ws_x ws_p
         F_ws = InterpretedSystem(System([ws_x^2 - ws_p], [ws_x], [ws_p]))

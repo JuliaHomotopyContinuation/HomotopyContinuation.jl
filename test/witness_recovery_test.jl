@@ -25,7 +25,7 @@
         @test seed(D) == s
         r = last(D.reports).result
         @test r.recovery.accepted && r.recovery.initial == 3 && r.recovery.found == 5
-        @test HomotopyContinuation._component_partitions(D) == [r.components]
+        @test NumericalAlgebraicGeometry._component_partitions(D) == [r.components]
         @test diagnose(D).status === :recovered
         @test only(diagnose(D).events).indices == [4,5]
         for part in components(D)
@@ -55,7 +55,7 @@
     @test last(D.reports).result.recovery.accepted
     again = decompose(lone; opts...)
     @test only(witness_supersets(again)).points == only(witness_supersets(D)).points
-    @test HomotopyContinuation._component_partitions(again) == HomotopyContinuation._component_partitions(D)
+    @test NumericalAlgebraicGeometry._component_partitions(again) == NumericalAlgebraicGeometry._component_partitions(D)
     for limits in ((; recover = false), (; retry = false), (; max_loops_no_progress = 0),
                    (; certified_tracking = true, max_loops_no_progress = 1))
         limited = decompose(lone; seed = 41, limits...)
@@ -69,22 +69,22 @@
 
     # Reject duplicates, points on the wrong slice, and a larger set
     # which has lost one of the original labels.
-    @test isnothing(HomotopyContinuation._recovered_witness(W, [P; P]; workers = 1))
-    @test isnothing(HomotopyContinuation._recovered_witness(W, [P; [ComplexF64[0,-1]]]; workers = 1))
+    @test isnothing(NumericalAlgebraicGeometry._recovered_witness(W, [P; P]; workers = 1))
+    @test isnothing(NumericalAlgebraicGeometry._recovered_witness(W, [P; [ComplexF64[0,-1]]]; workers = 1))
     lost = [both; P[2:2]; [conj.(P[3])]]
-    @test isnothing(HomotopyContinuation._recovered_witness(W, lost; workers = 1))
+    @test isnothing(NumericalAlgebraicGeometry._recovered_witness(W, lost; workers = 1))
 
     # An additional equation can exclude a root of a square projection.
     extra = System([Q, x-1], [x,y])
     q = System([Q], [x,y])
-    square = HomotopyContinuation._sliced_system(q, L)
-    restricted = HomotopyContinuation._checked_set(extra, extra, L, both[1:1]; square)
-    @test isnothing(HomotopyContinuation._recovered_witness(restricted, both; workers = 1))
+    square = HomotopyContinuationCore._sliced_system(q, L)
+    restricted = NumericalAlgebraicGeometry._checked_set(extra, extra, L, both[1:1]; square)
+    @test isnothing(NumericalAlgebraicGeometry._recovered_witness(restricted, both; workers = 1))
     rational = System([Q/(x+1)], [x,y])
-    domain = HomotopyContinuation._checked_set(rational, q, L, both[1:1])
-    @test isnothing(HomotopyContinuation._recovered_witness(domain, both; workers = 1))
+    domain = NumericalAlgebraicGeometry._checked_set(rational, q, L, both[1:1])
+    @test isnothing(NumericalAlgebraicGeometry._recovered_witness(domain, both; workers = 1))
     dependent = System([Q, 2Q], [x,y])
-    projected = HomotopyContinuation._checked_set(dependent, dependent, L, both[1:1]; square, coverage = :partial)
+    projected = NumericalAlgebraicGeometry._checked_set(dependent, dependent, L, both[1:1]; square, coverage = :partial)
     partial = decompose(projected; seed = 41, workers = 1, progress = false)
     recovered = only(witness_supersets(partial))
     @test last(partial.reports).result.recovery.accepted
@@ -98,9 +98,9 @@
     @test ndistinct_certified(recovered.square.certification) == 2
 
     # During regeneration the next equation is not yet a constraint.
-    layer = [HomotopyContinuation._checked_set(extra, q, L, both[1:1]; coverage = :partial)]
+    layer = [NumericalAlgebraicGeometry._checked_set(extra, q, L, both[1:1]; coverage = :partial)]
     reports = NamedTuple[]
-    HomotopyContinuation._recover_layer!(reports, layer; seed = 17, workers = 1, trace_tol = 1e-6,
+    NumericalAlgebraicGeometry._recover_layer!(reports, layer; seed = 17, workers = 1, trace_tol = 1e-6,
         max_loops_no_progress = 15)
     @test only(reports).accepted
     @test degree(only(layer)) == 2

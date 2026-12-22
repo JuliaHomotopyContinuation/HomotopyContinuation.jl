@@ -49,7 +49,7 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         on_first(k) = abs(image_points(PW)[k][1]^2 + image_points(PW)[k][2]^2 - 1) < 1e-8
         a, b = findfirst(on_first, 1:4), findfirst(!on_first, 1:4)
         # Keep one image point on each circle.
-        part = HomotopyContinuation._pw_with(PW; images = PW.images[[a, b]], lifts = PW.lifts[[a, b]],
+        part = HomotopyContinuation.NumericalAlgebraicGeometry._pw_with(PW; images = PW.images[[a, b]], lifts = PW.lifts[[a, b]],
             certification = nothing, image_boxes = nothing, square = nothing, coverage = :partial)
         @test degree(part) == 2
         for s in 1:3

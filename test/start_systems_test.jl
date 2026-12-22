@@ -53,8 +53,8 @@
         @var x y z
         # Exact power-of-2 torus scaling on badly scaled Lee-Lindberg-Rodriguez system
         sys_bad = System([-1 - 24000 * y + 1e-12 * x^3, -9 + 50 * x * y - 1e6 * y^2], [x, y])
-        supp, cfs = HomotopyContinuation.extract_polynomial_support(sys_bad)
-        sc, sc_cfs = HomotopyContinuation.compute_torus_scaling(supp, cfs)
+        supp, cfs = HomotopyContinuationCore.extract_polynomial_support(sys_bad)
+        sc, sc_cfs = HomotopyContinuationCore.compute_torus_scaling(supp, cfs)
         @test !sc.is_identity
         @test all(s -> isinteger(log2(s)), sc.d_scale)
         @test all(s -> isinteger(log2(s)), sc.c_scale)
@@ -64,11 +64,11 @@
         @test new_spread < 1e3
 
         # Overflow-safe two-step ldexp across Float64 / ComplexDF64 / ComplexQD
-        @test HomotopyContinuation._ldexp_exact(1.0e-300, 1100) == ldexp(ldexp(1.0e-300, 900), 200)
+        @test HomotopyContinuationCore._ldexp_exact(1.0e-300, 1100) == ldexp(ldexp(1.0e-300, 900), 200)
         z_dd = ComplexDF64(1.5, -0.25)
         z_qd = HomotopyContinuation.ComplexQD(1.5, -0.25)
-        @test HomotopyContinuation._ldexp_complex(z_dd, 10) == z_dd * 1024
-        @test HomotopyContinuation._ldexp_complex(z_qd, -10) == z_qd / 1024
+        @test PolyhedralHomotopy._ldexp_complex(z_dd, 10) == z_dd * 1024
+        @test PolyhedralHomotopy._ldexp_complex(z_qd, -10) == z_qd / 1024
 
         # Error handling: underdetermined, non-polynomial, identically zero, inconsistent, missing params
         @test_throws ArgumentError solve(System([x^2 + y^2 - 1], [x, y]))
@@ -116,7 +116,7 @@
             filter!(!isempty, groups)
             m = length.(groups)
             D = rand(rng, 0:3, n, length(groups))
-            @test HomotopyContinuation.mbezout_dp(D, m) == _ss_mbezout_ryser_ref(D, m)
+            @test HomotopyContinuationCore.mbezout_dp(D, m) == _ss_mbezout_ryser_ref(D, m)
             @test multihomogeneous_bezout_number(D, m) == Int(_ss_mbezout_ryser_ref(D, m))
         end
 
@@ -156,31 +156,31 @@
         H_td, st_td = total_degree_start_system(c5; seed = 7)
         @test length(st_td) == 120
         @test all(abs(norm(st_td[i]) - sqrt(5.0)) < 1e-13 for i in (1, 17, 60, 120))
-        seg_td = HomotopyContinuation.make_segment(H_td)
+        seg_td = HomotopyContinuationCore.make_segment(H_td)
         u_td = zeros(ComplexF64, 5)
         for idx in (1, 33, 120)
-            HomotopyContinuation.homotopy_eval!(u_td, H_td, seg_td, st_td[idx], 1.0, nothing)
+            HomotopyContinuationCore.homotopy_eval!(u_td, H_td, seg_td, st_td[idx], 1.0, nothing)
             @test norm(u_td, Inf) < 1e-13
         end
 
         H_mh, st_mh = multihomogeneous_start_system(k5; seed = 7)
         @test length(st_mh) == 32
-        seg_mh = HomotopyContinuation.make_segment(H_mh)
+        seg_mh = HomotopyContinuationCore.make_segment(H_mh)
         u_mh = zeros(ComplexF64, 6)
         for idx in (1, 15, 32)
-            HomotopyContinuation.homotopy_eval!(u_mh, H_mh, seg_mh, st_mh[idx], 1.0, nothing)
+            HomotopyContinuationCore.homotopy_eval!(u_mh, H_mh, seg_mh, st_mh[idx], 1.0, nothing)
             @test norm(u_mh, Inf) < 1e-12
         end
 
         H_ph, st_ph = polyhedral_start_system(c5; seed = 7)
         @test length(st_ph) == 70
-        seg_ph = HomotopyContinuation.make_segment(H_ph)
+        seg_ph = HomotopyContinuationCore.make_segment(H_ph)
         u_ph = zeros(ComplexF64, 5)
         for idx in (1, 25, 70)
             pt = st_ph[idx]
             @test all(z -> abs(abs(z) - 1.0) < 1e-13, pt)
-            HomotopyContinuation.set_active_start!(H_ph, pt)
-            HomotopyContinuation.homotopy_eval!(u_ph, H_ph, seg_ph, pt, 1.0, nothing)
+            PolyhedralHomotopy.set_active_start!(H_ph, pt)
+            HomotopyContinuationCore.homotopy_eval!(u_ph, H_ph, seg_ph, pt, 1.0, nothing)
             @test norm(u_ph, Inf) < 1e-13
         end
 
@@ -195,39 +195,39 @@
             (CoefficientHomotopy(H_ph.F_target_scaled, H_ph.F_generic), 5, 0.39),
         )
             if H_test isa ToricHomotopy
-                HomotopyContinuation.set_active_path!(H_test, 1)
+                PolyhedralHomotopy.set_active_path!(H_test, 1)
             end
-            seg = HomotopyContinuation.make_segment(H_test)
+            seg = HomotopyContinuationCore.make_segment(H_test)
             HomotopyContinuation.set_segment!(seg, H_test, 1.0, 0.0)
             x0 = randn(rng_j, ComplexF64, n_dim)
             u0 = zeros(ComplexF64, n_dim)
             U0 = zeros(ComplexF64, n_dim, n_dim)
-            HomotopyContinuation.homotopy_eval_and_jac!(u0, U0, H_test, seg, x0, c_eval, nothing)
+            HomotopyContinuationCore.homotopy_eval_and_jac!(u0, U0, H_test, seg, x0, c_eval, nothing)
             F_lu = lu(U0)
             u1 = zeros(ComplexF64, n_dim)
             u2 = zeros(ComplexF64, n_dim)
             u3 = zeros(ComplexF64, n_dim)
-            HomotopyContinuation.homotopy_prepare_taylor!(H_test, seg, c_eval, nothing)
+            HomotopyContinuationCore.homotopy_prepare_taylor!(H_test, seg, c_eval, nothing)
             tx1 = ModelKit.TaylorVector{1}(reshape(copy(x0), 1, n_dim))
-            HomotopyContinuation.homotopy_taylor!(u1, Val(1), H_test, seg, tx1, c_eval, nothing; incremental = false)
+            HomotopyContinuationCore.homotopy_taylor!(u1, Val(1), H_test, seg, tx1, c_eval, nothing; incremental = false)
             x1 = -(F_lu \ u1)
             tx2 = ModelKit.TaylorVector{2}(vcat(reshape(x0, 1, n_dim), reshape(x1, 1, n_dim)))
-            HomotopyContinuation.homotopy_taylor!(u2, Val(2), H_test, seg, tx2, c_eval, nothing; incremental = true)
+            HomotopyContinuationCore.homotopy_taylor!(u2, Val(2), H_test, seg, tx2, c_eval, nothing; incremental = true)
             x2 = -(F_lu \ u2)
             tx3 = ModelKit.TaylorVector{3}(vcat(reshape(x0, 1, n_dim), reshape(x1, 1, n_dim), reshape(x2, 1, n_dim)))
-            HomotopyContinuation.homotopy_taylor!(u3, Val(3), H_test, seg, tx3, c_eval, nothing; incremental = true)
+            HomotopyContinuationCore.homotopy_taylor!(u3, Val(3), H_test, seg, tx3, c_eval, nothing; incremental = true)
             x3 = -(F_lu \ u3)
             # Scale step ε by jet magnitude so 4th-order remainder O((M ε)^4) is < 1e-12
             step_scale = max(1.0, norm(x1, Inf), sqrt(norm(x2, Inf)), cbrt(norm(x3, Inf)))
             ε = 1e-4 / step_scale
             u_eps = zeros(ComplexF64, n_dim)
-            HomotopyContinuation.homotopy_eval!(u_eps, H_test, seg, x0 .+ ε .* x1 .+ ε^2 .* x2 .+ ε^3 .* x3, c_eval - ε, nothing)
+            HomotopyContinuationCore.homotopy_eval!(u_eps, H_test, seg, x0 .+ ε .* x1 .+ ε^2 .* x2 .+ ε^3 .* x3, c_eval - ε, nothing)
             err = norm(u_eps .- u0, Inf)
             @test err < 1e-11 * max(1.0, norm(u0, Inf))
             # Check HomotopySliceSystem exact c = r_e fiber agreement in F64 and DD
             if !(H_test isa ToricHomotopy)
-                S_sl, _ = HomotopyContinuation.slice_system_and_params(H_test, c_eval)
-                @test S_sl isa HomotopyContinuation.HomotopySliceSystem
+                S_sl, _ = HomotopyContinuationCore.slice_system_and_params(H_test, c_eval)
+                @test S_sl isa HomotopyContinuationCore.HomotopySliceSystem
                 u_sl = zeros(ComplexF64, n_dim)
                 ModelKit.evaluate!(u_sl, S_sl, x0, nothing)
                 @test norm(u_sl .- u0, Inf) < 1e-13
@@ -245,24 +245,24 @@
             (CoefficientHomotopy(H_ph.F_target_scaled, H_ph.F_generic), 5),
         )
             if H_alloc isa ToricHomotopy
-                HomotopyContinuation.set_active_path!(H_alloc, 1)
+                PolyhedralHomotopy.set_active_path!(H_alloc, 1)
             end
-            seg = HomotopyContinuation.make_segment(H_alloc)
+            seg = HomotopyContinuationCore.make_segment(H_alloc)
             HomotopyContinuation.set_segment!(seg, H_alloc, 1.0, 0.0)
             x_a = ones(ComplexF64, n_dim)
             u_a = zeros(ComplexF64, n_dim)
             U_a = zeros(ComplexF64, n_dim, n_dim)
-            HomotopyContinuation.homotopy_eval_and_jac!(u_a, U_a, H_alloc, seg, x_a, 0.5, nothing)
-            @test (@allocated HomotopyContinuation.homotopy_eval_and_jac!(u_a, U_a, H_alloc, seg, x_a, 0.5, nothing)) == 0
+            HomotopyContinuationCore.homotopy_eval_and_jac!(u_a, U_a, H_alloc, seg, x_a, 0.5, nothing)
+            @test (@allocated HomotopyContinuationCore.homotopy_eval_and_jac!(u_a, U_a, H_alloc, seg, x_a, 0.5, nothing)) == 0
             tx3_a = ModelKit.TaylorVector{3}(ones(ComplexF64, 3, n_dim))
-            HomotopyContinuation.homotopy_prepare_taylor!(H_alloc, seg, 0.5, nothing)
-            HomotopyContinuation.homotopy_taylor!(u_a, Val(3), H_alloc, seg, tx3_a, 0.5, nothing; incremental = false)
-            @test (@allocated HomotopyContinuation.homotopy_taylor!(u_a, Val(3), H_alloc, seg, tx3_a, 0.5, nothing; incremental = false)) == 0
+            HomotopyContinuationCore.homotopy_prepare_taylor!(H_alloc, seg, 0.5, nothing)
+            HomotopyContinuationCore.homotopy_taylor!(u_a, Val(3), H_alloc, seg, tx3_a, 0.5, nothing; incremental = false)
+            @test (@allocated HomotopyContinuationCore.homotopy_taylor!(u_a, Val(3), H_alloc, seg, tx3_a, 0.5, nothing; incremental = false)) == 0
             # Extended DD zero-allocation check
-            B_dd = HomotopyContinuation.Extended{ComplexDF64}(H_alloc, n_dim, n_dim)
+            B_dd = HomotopyContinuationCore.Extended{ComplexDF64}(H_alloc, n_dim, n_dim)
             B_dd.x .= ComplexDF64.(x_a)
-            HomotopyContinuation.homotopy_eval_and_jac!(B_dd.u, B_dd.U, H_alloc, seg, B_dd.x, 0.5, B_dd)
-            @test (@allocated HomotopyContinuation.homotopy_eval_and_jac!(B_dd.u, B_dd.U, H_alloc, seg, B_dd.x, 0.5, B_dd)) == 0
+            HomotopyContinuationCore.homotopy_eval_and_jac!(B_dd.u, B_dd.U, H_alloc, seg, B_dd.x, 0.5, B_dd)
+            @test (@allocated HomotopyContinuationCore.homotopy_eval_and_jac!(B_dd.u, B_dd.U, H_alloc, seg, B_dd.x, 0.5, B_dd)) == 0
         end
     end
 
@@ -771,7 +771,7 @@
         H_cf = CoefficientHomotopy(H_ph.F_target_scaled, H_ph.F_generic)
         for H in (H_td, H_mh, H_ph, H_cf)
             @test size(H, 1) == 5 && size(H, 2) == 5
-            sl = HomotopyContinuation.HomotopySliceSystem(H, 0.25)
+            sl = HomotopyContinuationCore.HomotopySliceSystem(H, 0.25)
             @test size(sl, 1) == 5 && size(sl, 2) == 5
         end
 
@@ -853,8 +853,8 @@
             H_mh_pb, _ = multihomogeneous_start_system(sys_pb; seed = 5)
             @test !H_td_pb.jac_subset_F
             @test !H_mh_pb.jac_subset_F
-            @test HomotopyContinuation.homotopy_lu(H_td_pb, 12).tag == HomotopyContinuationCore.LU_SPLIT
-            @test HomotopyContinuation.homotopy_lu(H_mh_pb, 12).tag == HomotopyContinuationCore.LU_SPLIT
+            @test HomotopyContinuationCore.homotopy_lu(H_td_pb, 12).tag == HomotopyContinuationCore.LU_SPLIT
+            @test HomotopyContinuationCore.homotopy_lu(H_mh_pb, 12).tag == HomotopyContinuationCore.LU_SPLIT
             @test !HomotopyContinuationCore.allow_batch_schur(H_td_pb)
             @test !HomotopyContinuationCore.allow_batch_schur(H_mh_pb)
             opts_f64_only = TrackerOptions(; max_precision = :float64)
@@ -878,7 +878,7 @@
         G_dn = InterpretedSystem(System([ca^2 + cb - 1, ca + cb^2 - 1], [ca, cb]))
         H_cf_mis = CoefficientHomotopy(F_sp, G_dn)
         @test !H_cf_mis.jac_subset_F
-        @test HomotopyContinuation.homotopy_lu(H_cf_mis, 2).tag == HomotopyContinuationCore.LU_SPLIT
+        @test HomotopyContinuationCore.homotopy_lu(H_cf_mis, 2).tag == HomotopyContinuationCore.LU_SPLIT
 
         # 13.2 Multiscale only_torus = true with certify = :none (no false drops on 1e-12..1e12 roots,
         # while still filtering true coordinate-hyperplane root (0, -1) on Hirzebruch H_2 at c = 1!)
@@ -932,8 +932,8 @@
             @test norm(evaluate(H_ph_b.F_target_scaled, xr) .- evaluate(F_bad, xr), Inf) < 1e-10
 
             # HomotopySliceSystem worker_system & lazy parametric Solver bootstrap kwargs
-            sl_w = HomotopyContinuation.worker_system(HomotopyContinuation.HomotopySliceSystem(H_td_b, 0.25))
-            @test sl_w isa HomotopyContinuation.HomotopySliceSystem && sl_w.r_e == 0.25 && sl_w.H !== H_td_b
+            sl_w = ModelKit.worker_system(HomotopyContinuationCore.HomotopySliceSystem(H_td_b, 0.25))
+            @test sl_w isa HomotopyContinuationCore.HomotopySliceSystem && sl_w.r_e == 0.25 && sl_w.H !== H_td_b
 
             @var lx ly lp
             sys_lz = System([lx * (lx - lp), ly^2 - lp]; variables = [lx, ly], parameters = [lp])
@@ -1015,7 +1015,7 @@
                 push!(eqs_w, wv[j] - 1)
             end
             sys_w = System(eqs_w, collect(wv))
-            t_est = @elapsed res_sup = HomotopyContinuation.extract_polynomial_support(sys_w; max_terms = 50_000)
+            t_est = @elapsed res_sup = HomotopyContinuationCore.extract_polynomial_support(sys_w; max_terms = 50_000)
             @test res_sup === nothing
             @test t_est < 0.2
             @test bezout_number(sys_w) == 15
@@ -1024,7 +1024,7 @@
         # 14.4 MixedSubdivisions v2 liftings and exact cell exponents
         let
             c5 = _ss_make_cyclic(5)
-            supp_raw, cfs_raw = HomotopyContinuation.extract_polynomial_support(c5)
+            supp_raw, cfs_raw = HomotopyContinuationCore.extract_polynomial_support(c5)
             supp_t, _ = PolyhedralHomotopy._prepare_polyhedral_supports(supp_raw, cfs_raw; only_torus = true)
             rng_l = Random.Xoshiro(144)
             mc_res, st_mc = PolyhedralHomotopy._compute_fine_mixed_cells(supp_t, rng_l; workers = 1)
@@ -1096,7 +1096,7 @@
                 2 * ks[1] * ks[2] + 2 * ks[2] * ks[3] + 2 * ks[3] * ks[4] - ks[2],
                 ks[2]^2 + 2 * ks[1] * ks[3] + 2 * ks[2] * ks[4] - ks[3],
             ], collect(ks))
-            supp_ks, cfs_ks = HomotopyContinuation.extract_polynomial_support(sys_ks)
+            supp_ks, cfs_ks = HomotopyContinuationCore.extract_polynomial_support(sys_ks)
             supp_p, t_cfs = PolyhedralHomotopy._prepare_polyhedral_supports(supp_ks, cfs_ks; only_torus = false)
             _, _, vlg_ks, st_ks = PolyhedralHomotopy._unified_archimedean_subdivision(
                 supp_p, t_cfs, Random.Xoshiro(11))

@@ -34,23 +34,23 @@ end
         # A rolling write must not allocate the encoded record in memory.
         # Warm the writer and reader before measuring allocations.
         valid = v -> !isempty(v)
-        log, _ = HomotopyContinuation._open_rolling(path, :test_stream, 1, valid)
+        log, _ = HomotopyContinuationCore._open_rolling(path, :test_stream, 1, valid)
         v = fill(UInt8(42), 8 * 1024 * 1024)
-        HomotopyContinuation._save_rolling!(log, v, valid)
-        key = HomotopyContinuation._checkpoint_hash((log.key, 1))
+        MonodromyHomotopy._save_rolling!(log, v, valid)
+        key = HomotopyContinuationCore._checkpoint_hash((log.key, 1))
         @test HomotopyContinuationCore._read_rolling(log.store, key).value == v
-        @test (@allocated HomotopyContinuation._save_rolling!(log, v, valid)) < length(v) ÷ 2
+        @test (@allocated MonodromyHomotopy._save_rolling!(log, v, valid)) < length(v) ÷ 2
         @test (@allocated HomotopyContinuationCore._read_rolling(log.store, key)) < 2 * length(v)
         # Check compatibility with the earlier checksum and payload format.
         bytes = HomotopyContinuationCore._checkpoint_bytes((; generation = 1, value = v))
         @test HomotopyContinuation.read_checkpoint(log.store, key) == vcat(HomotopyContinuationCore._checkpoint_digest(key, bytes), bytes)
         older = HomotopyContinuationCore._checkpoint_bytes((; generation = 3, value = UInt8[7]))
         HomotopyContinuation.write_checkpoint!(log.store, key, vcat(HomotopyContinuationCore._checkpoint_digest(key, older), older))
-        resumed, value = HomotopyContinuation._open_rolling(path, :test_stream, 1, valid)
+        resumed, value = HomotopyContinuationCore._open_rolling(path, :test_stream, 1, valid)
         @test resumed.generation == 3 && value == UInt8[7]
         # Never pass corrupted bytes to Julia's deserializer.
         write(joinpath(path, key * ".hc"), fill(0xff, 4096))
-        fallback, value = HomotopyContinuation._open_rolling(path, :test_stream, 1, valid)
+        fallback, value = HomotopyContinuationCore._open_rolling(path, :test_stream, 1, valid)
         @test fallback.generation == 2 && value == v
     end
 end
@@ -123,7 +123,7 @@ end
         @test all(h -> h.source == :reused, run.history[1:4])
         @test all(h -> h.source == :computed, run.history[5:6])
         @test sort([real(b.center[1]) for b in run.boxes]) ≈ [-2, 2]
-        @test HomotopyContinuation.boxes_disjoint(run.boxes...)
+        @test CertifiedPathTracking.boxes_disjoint(run.boxes...)
         @test all(h -> h.source == :reused, track(path).history)
 
         # Lose one batch of the middle leg. Only its descendants must run again.

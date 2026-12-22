@@ -69,9 +69,9 @@ function recovery_row(io, name, result)
     mult = sort([t.multiplicity for r in slices for t in get(r, :decisions, [])
         if haskey(t, :multiplicity)])
     tally(xs) = isempty(xs) ? "-" : join((string(s, "=", count(==(s), xs)) for s in sort(unique(xs))), ",")
-    fields = (name, tally(filter(!HomotopyContinuation._resolved_path, initial)), tally(retries),
+    fields = (name, tally(filter(!HomotopyContinuation.NumericalAlgebraicGeometry._resolved_path, initial)), tally(retries),
         count(==(:higher_dimensional), final), count(==(:deflated), final),
-        tally(mult), tally(filter(!HomotopyContinuation._resolved_path, final)), result.status)
+        tally(mult), tally(filter(!HomotopyContinuation.NumericalAlgebraicGeometry._resolved_path, final)), result.status)
     println(io, join(fields, '\t'))
     flush(io)
 end

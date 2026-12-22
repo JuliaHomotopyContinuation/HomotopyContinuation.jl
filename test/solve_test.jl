@@ -340,9 +340,9 @@ end
         c::Vector{Float64}
         d::Vector{Float64}
     end
-    HomotopyContinuation.batch_eval_system(G::TestScaledBatch) = HomotopyContinuation.batch_eval_system(G.F)
-    HomotopyContinuation.batch_scaling(G::TestScaledBatch) = (G.c, G.d)
-    HomotopyContinuation.worker_system(G::TestScaledBatch) = TestScaledBatch(HomotopyContinuation.worker_system(G.F), G.c, G.d)
+    PolyhedralHomotopy.batch_eval_system(G::TestScaledBatch) = PolyhedralHomotopy.batch_eval_system(G.F)
+    HomotopyContinuationCore.batch_scaling(G::TestScaledBatch) = (G.c, G.d)
+    ModelKit.worker_system(G::TestScaledBatch) = TestScaledBatch(ModelKit.worker_system(G.F), G.c, G.d)
     Base.size(G::TestScaledBatch) = size(G.F)
     ModelKit.parameters(G::TestScaledBatch) = ModelKit.parameters(G.F)
     function ModelKit.evaluate_and_jacobian!(u, U, G::TestScaledBatch, y, p = nothing)
@@ -424,8 +424,8 @@ end
     pts_sc = [p ./ d_cl for p in pts_plain]
     σ_plain = HomotopyContinuationCore._median_scale(pts_plain)
     σ_sc = HomotopyContinuationCore._median_scale(pts_sc)
-    @test HomotopyContinuation.clusters(pts_plain, collect(1:4); rtol = 1e-5, σ = σ_plain) == [[1, 4]]
-    @test HomotopyContinuation.clusters(pts_sc, collect(1:4); rtol = 1e-5, σ = σ_sc) == [[1, 4]]
+    @test HomotopyContinuationCore.clusters(pts_plain, collect(1:4); rtol = 1e-5, σ = σ_plain) == [[1, 4]]
+    @test HomotopyContinuationCore.clusters(pts_sc, collect(1:4); rtol = 1e-5, σ = σ_sc) == [[1, 4]]
 
     # Post-deflation cluster merge: two pre-deflation split clusters near triple root (0,0)
     Ego = Endgame(Hgo, Sgo)
@@ -632,7 +632,7 @@ end
         (bl_x2 - bl_x3)^2 - bl_e2 * (bl_x1 + bl_x2 + 1),
         bl_x2 - (2 + bl_x1 * bl_x3 - bl_x3^3),
     ], [bl_x1, bl_x2, bl_x3], [bl_e1, bl_e2])
-    @test HomotopyContinuation._maybe_tear_system(S_bl) === nothing
+    @test HomotopyContinuationCore._maybe_tear_system(S_bl) === nothing
     F_bl = InterpretedSystem(S_bl)
     p0_bl = ComplexF64[1e-4, 1e-4]
     p1_bl = ComplexF64[1e-6, 1e-6]
@@ -747,11 +747,11 @@ end
     system(eq1, eq2, term = z * c) = System([
         eq1, eq2, term + a^2 - p, z*d + b^2 - p, w*a + c^2 - p, w*b + d^2 - p,
     ], [a, b, c, d, z, w], [p])
-    param_tear(F) = HomotopyContinuation._maybe_tear_system(F; parameter_homotopy = true)
+    param_tear(F) = HomotopyContinuationCore._maybe_tear_system(F; parameter_homotopy = true)
     F = system(z - a*b, w - c*d)
     # Degree 2 -> 3, six variables -> four. Generating new starts would
     # increase the total-degree path count from 2^6 to 3^4.
-    @test HomotopyContinuation._maybe_tear_system(F) === nothing
+    @test HomotopyContinuationCore._maybe_tear_system(F) === nothing
     @test paths_to_track(F; start_system = :total_degree, target_parameters = [2.5]) == 64
     @test param_tear(F).core_var_indices == [1, 2, 3, 4]
     @test param_tear(system(a*b - z, w + c*d)) !== nothing
@@ -796,13 +796,13 @@ end
         v[3]^2 + v[5] - 2,
         v[4]^2 + v[5]^2 + v[6]^2 - 3,
     ], v, [q])
-    @test HomotopyContinuation._maybe_tear_system(S_deg_up; mode = :safe) === nothing
-    @test HomotopyContinuation._maybe_tear_system(S_deg_up; mode = :aggressive) !== nothing
+    @test HomotopyContinuationCore._maybe_tear_system(S_deg_up; mode = :safe) === nothing
+    @test HomotopyContinuationCore._maybe_tear_system(S_deg_up; mode = :aggressive) !== nothing
 
     # 2. Safe tearing accepts pure affine-linear tearing even for n = 3 eliminating 1 var.
     @var a1 a2 a3 qa
     S_aff = System([a3 - (2a1 - a2), a1^2 + a2 * a1 + a3 - qa, a2^2 + a1^2 - 5], [a1, a2, a3], [qa])
-    @test HomotopyContinuation._maybe_tear_system(S_aff; mode = :safe) !== nothing
+    @test HomotopyContinuationCore._maybe_tear_system(S_aff; mode = :safe) !== nothing
 
     # 3. Safe tearing rejects nonlinear same-degree tearing eliminating fewer than max(2, n ÷ 5) vars.
     @var b[1:6] qb
@@ -814,8 +814,8 @@ end
         b[4]^2 + b[5]^2 - 4,
         b[5]^2 + b[6]^2 - 5,
     ], b, [qb])
-    @test HomotopyContinuation._maybe_tear_system(S_small_elim; mode = :safe) === nothing
-    @test HomotopyContinuation._maybe_tear_system(S_small_elim; mode = :aggressive) !== nothing
+    @test HomotopyContinuationCore._maybe_tear_system(S_small_elim; mode = :safe) === nothing
+    @test HomotopyContinuationCore._maybe_tear_system(S_small_elim; mode = :aggressive) !== nothing
 
     # 4. Per-path untorn fallback merges a partial conflict/unsure subset cleanly without
     # dropping the untouched torn paths (test duplicate start creating a 2-path conflict).
@@ -1247,8 +1247,8 @@ end
     # 3. Fused DD parameter interpolation, reuse_at, and slope cache invalidation on retarget!
     q_jf = ComplexF64[0.2 + 0.7im, 1.3 - 0.5im]
     H_jf = ParameterHomotopy(F_jf, p_jf, q_jf)
-    S_seg = HomotopyContinuation.make_segment(H_jf)
-    B_dd = HomotopyContinuation.Extended{CF}(H_jf, 3)
+    S_seg = HomotopyContinuationCore.make_segment(H_jf)
+    B_dd = HomotopyContinuationCore.Extended{CF}(H_jf, 3)
     HomotopyContinuation.set_segment!(S_seg, H_jf, 0.25, 0.0)
     HomotopyContinuationCore.extended_parameters_at!(B_dd.p, S_seg, H_jf, 0.4, B_dd.L)
     HomotopyContinuationCore.extended_taylor_params!(B_dd, S_seg, H_jf, 0.4; reuse_at = true)
@@ -1293,11 +1293,11 @@ end
         chunks = HomotopyContinuationCore._first_pass_chunks(n)
         ranges = [HomotopyContinuationCore._first_pass_range(chunks, c) for c in 1:chunks.count]
         @test collect(Iterators.flatten(ranges)) == 1:n
-        @test all(r -> !isempty(r) && (last(r) == n || length(r) % hc.BATCH_W == 0), ranges)
+        @test all(r -> !isempty(r) && (last(r) == n || length(r) % HomotopyContinuationCore.BATCH_W == 0), ranges)
     end
     chunks = HomotopyContinuationCore._first_pass_chunks(10000)
-    @test length(HomotopyContinuationCore._first_pass_range(chunks, 1)) == 6 * hc.BATCH_CHUNK
-    @test length(HomotopyContinuationCore._first_pass_range(chunks, chunks.count - 1)) == 2 * hc.BATCH_CHUNK
+    @test length(HomotopyContinuationCore._first_pass_range(chunks, 1)) == 6 * HomotopyContinuationCore.BATCH_CHUNK
+    @test length(HomotopyContinuationCore._first_pass_range(chunks, chunks.count - 1)) == 2 * HomotopyContinuationCore.BATCH_CHUNK
     @var x y p
     F = System([x^40 - p, y^40 - p], [x, y], [p])
     H = ParameterHomotopy(InterpretedSystem(F), [1.0], [1.1])

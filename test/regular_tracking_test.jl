@@ -12,7 +12,7 @@ using HomotopyContinuation, Test
         main = @inferred MonodromyHomotopy._monodromy_tracker_options(opts)
         @test main.mode == :main
         @test all(limits(main) .>= generous)
-        @test main.β_τ == HomotopyContinuation.first_pass_options(profile).β_τ
+        @test main.β_τ == HomotopyContinuationCore.first_pass_options(profile).β_τ
         @test all(limits(MonodromyHomotopy._monodromy_strict_options(opts)) .>= limits(main))
         S = Solver(H; profile, endgame = false, tearing = :none)
         @test S.endgame === nothing && S.pool.Es === nothing
@@ -72,8 +72,8 @@ using HomotopyContinuation, Test
     # Keep the trust region fixed so that only the limits change.
     G = System([(x - 10) * (x^2 - p)], [x], [p])
     Hmix = ParameterHomotopy(G, [1.0], [64.0])
-    slow(o) = HomotopyContinuation.with_options(o; β_τ = 8e-4)
-    short = slow(HomotopyContinuation.first_pass_options(:fast))
+    slow(o) = HomotopyContinuationCore.with_options(o; β_τ = 8e-4)
+    short = slow(HomotopyContinuationCore.first_pass_options(:fast))
     long = slow(MonodromyHomotopy._monodromy_tracker_options(MonodromyOptions()))
     stop = track(Tracker(Hmix; options = short), starts[1])
     @test stop.status === :max_steps && stop.reason === :budget_progressing

@@ -89,7 +89,7 @@ end
         @test r.status === :recovered && r.checked && r.trace
         @test r.profile == p.data["profile"]
         s = only(filter(s -> s.stage === :slice && s.dimension == 0, r.reports))
-        @test all(HomotopyContinuation._resolved_path, s.statuses)
+        @test all(NumericalAlgebraicGeometry._resolved_path, s.statuses)
         if action === :cofactor_solve
             @test s.retry.action === action && s.retry.accepted
             @test :failed in s.retry.first.statuses && s.paths < s.retry.first.paths

@@ -27,10 +27,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test [W.points for W in R.components] == [W.points for W in D.components]
         @test any(e -> e.kind === :checkpoint && e.source === :reused, events)
         @test any(e -> e.kind === :loop && e.resumed, events)
-        @test HomotopyContinuation._observer() === nothing
+        @test HomotopyContinuationCore._observer() === nothing
         @test_throws ArgumentError nid(F; progress = observe, max_paths = 1)
         @test last(events).kind == :stopped
-        @test HomotopyContinuation._observer() === nothing
+        @test HomotopyContinuationCore._observer() === nothing
         @test_throws ArgumentError nid(F; progress = :bad)
         @test_throws ArgumentError TerminalProgress(interval = -1)
     end
@@ -95,7 +95,7 @@ using Test, HomotopyContinuation
         @test count(e -> e.kind === :finish, events) == 1
         @test last(events).kind === :finish
         @test issorted(getproperty.(events, :elapsed))
-        @test isnothing(HomotopyContinuation._observer())
+        @test isnothing(HomotopyContinuationCore._observer())
     end
     @testset "Standard solve with and without checkpoints" begin
         opts = (; start_system = :total_degree, tearing = :none, seed = 43, workers = 2,
@@ -196,11 +196,11 @@ using Test, HomotopyContinuation
         empty!(events)
         @test_throws ArgumentError solve(G; workers = 0, progress = observe)
         @test last(events).kind === :stopped
-        @test isnothing(HomotopyContinuation._observer())
+        @test isnothing(HomotopyContinuationCore._observer())
         io = IOBuffer()
         @test_throws ArgumentError monodromy_solve(G; progress = io)
         @test occursin("STOPPED", String(take!(io)))
-        @test isnothing(HomotopyContinuation._observer())
+        @test isnothing(HomotopyContinuationCore._observer())
     end
 end
 end

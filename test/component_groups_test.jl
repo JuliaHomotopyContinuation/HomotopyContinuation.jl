@@ -6,7 +6,7 @@ using Test, HomotopyContinuation
     # A full cycle and an adjacent transposition generate S21.
     cycle = [collect(2:21); 1]
     swap = [2; 1; collect(3:21)]
-    action = HomotopyContinuation._component_action(collect(1:21), (; generators = [cycle, swap]))
+    action = NumericalAlgebraicGeometry._component_action(collect(1:21), (; generators = [cycle, swap]))
     @test group_order(action) == factorial(big(21)) > typemax(Int64)
     @test action.name == "S21"
     @test occursin("51090942171709440000", sprint(show, action))
