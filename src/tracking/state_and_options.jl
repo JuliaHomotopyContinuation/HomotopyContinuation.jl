@@ -179,6 +179,22 @@ struct PathResult
     chk_t::Float64
     chk_x::Union{Nothing,Vector{ComplexF64}}
 end
+Base.show(io::IO, ::MIME"text/plain", o::TrackerOptions) =
+    _print_block(io -> _print_fieldnames(io, o; title = "TrackerOptions"), io)
+
+function Base.show(io::IO, r::PathResult)
+    print(io, "PathResult(:", r.status, ", t = ", round(r.t; sigdigits = 5), ")")
+end
+Base.show(io::IO, ::MIME"text/plain", r::PathResult) = _print_block(io) do io
+    println(io, "PathResult:")
+    println(io, " • return_code → :", r.status)
+    _print_fieldname(io, :solution, r.x)
+    _print_fieldname(io, :t, r.t)
+    _print_fieldname(io, :accuracy, r.accuracy)
+    println(io, " • steps → ", r.accepted_steps, " / ", r.rejected_steps)
+    _print_fieldname(io, :factorizations, r.factorizations)
+    _print_fieldname(io, :extended_precision, r.x_ext !== nothing)
+end
 PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
     PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
         nothing, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing)

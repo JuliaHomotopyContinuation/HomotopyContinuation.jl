@@ -78,7 +78,7 @@
         @test roots(solve(Solver(F); iterator_only=true)) ≈ [-2,2]
         io = IOBuffer()
         solve(A, starts; start_parameters=[1.0], target_parameters=[[4.0],[9.0]], progress=io)
-        @test occursin("2 results", String(take!(io)))
+        @test occursin("# parameters solved: 2", String(take!(io)))
     end
 
     @testset "Result operations" begin

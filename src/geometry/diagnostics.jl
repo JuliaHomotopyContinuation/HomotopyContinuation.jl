@@ -42,6 +42,7 @@ function _path_events!(events, history, stage; kwargs...)
     end
 end
 
+diagnose(run::CertifiedPaths) = diagnose(_data(run))
 function diagnose(run::NamedTuple{(:boxes, :history)})
     events = NamedTuple[]
     _path_events!(events, run.history, :certified_paths)
@@ -181,13 +182,58 @@ function diagnose(D::NumericalDecomposition)
     _recovery_report(events)
 end
 
-# Give the user a visible warning at the REPL without printing every path.
-function Base.show(io::IO, ::MIME"text/plain", D::NumericalDecomposition)
-    show(io, D)
+# The layout of v2. Give the user a visible warning at the REPL without
+# printing every path.
+Base.show(io::IO, ::MIME"text/plain", D::NumericalDecomposition) =
+    _print_block(io -> _show_decomposition(io, D), io)
+
+# v2's table of dimensions and degrees for `(dimension, degree)` pairs.
+function _degree_table(io::IO, dd; title = "degrees of components")
+    rows = Any[]
+    for d in sort!(unique(first.(dd)); rev = true)
+        degs = sort!([g for (e, g) in dd if e == d]; rev = true)
+        text = length(degs) == 1 ? string(only(degs)) :
+            length(degs) <= 10 ? "(" * join(degs, ", ") * ")" :
+            "(" * join(degs[1:10], ", ") * ", ...)"
+        push!(rows, [d, text])
+    end
+    _box_table(io, ["dimension", title], rows)
+end
+
+function _show_decomposition(io::IO, D::NumericalDecomposition)
+    comps = components(D)
+    if isempty(comps)
+        n = length(D.sets)
+        _print_header(io, "Numerical decomposition with $n witness $(_plural("set", n)) (not decomposed)")
+        for W in sort(D.sets; by = dim, rev = true)
+            println(io, "• ", sprint(show, W))
+        end
+    else
+        total = length(comps)
+        _print_header(io, "Numerical irreducible decomposition with $total $(_plural("component", total))")
+        dims = sort!(unique(dim.(comps)); rev = true)
+        for d in dims
+            Ws = filter(W -> dim(W) == d, comps)
+            nund = count(W -> is_irreducible(W) !== true, Ws)
+            line = "• $(length(Ws)) component(s) of dimension $d."
+            if nund > 0
+                _println_warning(io, line * " ($nund undecided)")
+            else
+                println(io, line)
+            end
+        end
+        println(io, "\n degree table of components:")
+        _degree_table(io, [(dim(W), degree(W)) for W in comps])
+        println(io)
+    end
+    # Information that v2 did not have.
     report = diagnose(D)
-    report.status === :ok && return
-    println(io)
-    show(io, MIME"text/plain"(), report)
+    if report.status in (:partial, :blocked)
+        nunres = count(e -> e.outcome in (:unresolved, :blocked), report.events)
+        _println_warning(io, "• status: $(report.status) ($nunres unresolved " *
+            "$(_plural("event", nunres))), see diagnose(D)")
+        show(io, MIME"text/plain"(), report)
+    end
 end
 
 function Base.show(io::IO, report::RecoveryReport)

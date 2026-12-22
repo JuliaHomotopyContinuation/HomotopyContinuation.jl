@@ -535,6 +535,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_core(
                 F_sys, F_core, csys_core, plan, starts_in, p0_in, k, opts, rng, stats,
                 eff_workers)::Tuple{Bool,Vector{ComplexF64},Vector{ComplexF64},Vector{Vector{ComplexF64}},Bool}
         if !ok_seed
+            @warn "None of the provided solutions is a valid start solution (Newton's method did not converge)."
             stats.seconds[:seed] = time() - t_seed0
             stats.seconds[:total] = time() - t_total0
             return _empty_monodromy_result(F_sys, p0_vec, :invalid_start, opts, stats, eff_workers)
@@ -555,6 +556,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_core(
 
     n_seeded_orbs = _seed_initial_pool!(G, starts_core, F_core, opts, stats, lift_ctx)
     if n_seeded_orbs == 0
+        seeded && @warn "None of the provided solutions is a valid start solution (Newton's method did not converge)."
         stats.seconds[:total] = time() - t_total0
         return _empty_monodromy_result(F_sys, seeded ? p0_vec : p_base, :invalid_start,
             opts, stats, eff_workers)

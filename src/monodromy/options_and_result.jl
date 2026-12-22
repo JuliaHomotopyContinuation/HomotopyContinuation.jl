@@ -505,6 +505,7 @@ Telemetry collected during [`monodromy_solve`](@ref):
 - `estimated_solutions`: advisory cross-edge Schnabel capture-mark-recapture estimate (`NaN` if unavailable)
 - `trace_error`: affine trace test residual (`NaN` if not run)
 - `seconds`: wall-time breakdown (`:seed`, `:track`, `:dedup`, `:lift`, `:total`)
+- `solutions`: the number of solutions (orbits with symmetry) after each completed loop
 """
 mutable struct MonodromyStatistics
     tracked_paths::Int
@@ -520,6 +521,7 @@ mutable struct MonodromyStatistics
     estimated_solutions::Float64
     trace_error::Float64
     seconds::Dict{Symbol,Float64}
+    solutions::Vector{Int}
 end
 
 function MonodromyStatistics()
@@ -528,7 +530,23 @@ function MonodromyStatistics()
         Dict{Symbol,Float64}(
             :seed => 0.0, :track => 0.0, :dedup => 0.0, :lift => 0.0, :total => 0.0,
         ),
+        Int[],
     )
+end
+
+# The counters of v2's progress display: new solutions in the current and in
+# the last loop, and the number of loops at the end without a new solution.
+_solutions_current_loop(s::MonodromyStatistics, n::Int) =
+    isempty(s.solutions) ? n : n - s.solutions[end]
+_solutions_last_loop(s::MonodromyStatistics) = length(s.solutions) > 1 ?
+    s.solutions[end] - s.solutions[end-1] : 0
+function _loops_no_change(s::MonodromyStatistics, n::Int)
+    k = 0
+    for i in length(s.solutions):-1:1
+        s.solutions[i] == n || break
+        k += 1
+    end
+    max(k - 1, 0)
 end
 
 function Base.getproperty(s::MonodromyStatistics, name::Symbol)
@@ -630,29 +648,57 @@ function permutations(R::MonodromyResult; reduced::Bool = true)
     out
 end
 
+# With symmetry or `duplicate_check = :class` v2 counted classes of solutions.
+_counts_classes(R::MonodromyResult) = R.duplicate_check === :class || R.symmetry !== nothing
+
 function Base.show(io::IO, R::MonodromyResult)
-    print(io, "MonodromyResult: ", nsolutions(R), " solutions")
-    if R.duplicate_check === :class
-        print(io, " (", nclasses(R), " classes)")
-    elseif R.symmetry !== nothing
-        print(io, " (", norbits(R), " orbits)")
+    if _counts_classes(R)
+        print(io, "MonodromyResult(", nclasses(R), " classes of solutions)")
+    else
+        print(io, "MonodromyResult(", nsolutions(R), " ", _plural("solution", nsolutions(R)), ")")
     end
-    print(io, ", status=:", R.status)
+end
+
+Base.show(io::IO, ::MIME"text/plain", R::MonodromyResult) =
+    _print_block(io -> _show_monodromy_result(io, R), io)
+
+function _show_monodromy_result(io::IO, R::MonodromyResult)
+    _print_header(io, "MonodromyResult")
+    println(io, "• return_code → :", R.status)
     st = R.statistics
-    print(io, ", tracked=", st.tracked_paths,
-        ", cycles=", st.completed_cycles)
-    if R.certification !== nothing
-        print(io, ", certified=", ndistinct_certified(R.certification), "/",
-            length(R.certification.certificates))
+    if _counts_classes(R)
+        println(io, "• ", nclasses(R), " classes of solutions (modulo group action)")
+    else
+        println(io, "• ", nsolutions(R), " ", _plural("solution", nsolutions(R)))
     end
-    if !isnan(st.estimated_solutions)
-        print(io, ", est≈", round(st.estimated_solutions; digits = 1))
+    println(io, "• ", st.completed_cycles, " tracked ", _plural("loop", st.completed_cycles))
+    println(io, "• random_seed → ", sprint(show, R.seed))
+    isnan(R.trace_error) || println(io, "• trace → ", round(R.trace_error; sigdigits = 5))
+    # Information that v2 did not have.
+    if _counts_classes(R) && nsolutions(R) != nclasses(R)
+        println(io, "• ", nsolutions(R), " solutions in total")
     end
-    if !isnan(R.trace_error)
-        print(io, ", trace_err=", round(R.trace_error; sigdigits = 2))
-    end
-    tot = get(st.seconds, :total, 0.0)
-    print(io, ", ", round(tot; digits = 3), "s")
+    C = R.certification
+    C === nothing || println(io, "• ", ncertified(C), " certified ",
+        _plural("solution", ncertified(C)), " (", ndistinct_certified(C), " distinct)")
+    isnan(st.estimated_solutions) ||
+        println(io, "• estimated number of solutions → ", round(st.estimated_solutions; digits = 1))
+    st.tracking_failures > 0 && _println_warning(io,
+        "• $(st.tracking_failures) failed path $(_plural("leg", st.tracking_failures))")
+end
+
+function Base.show(io::IO, S::MonodromyStatistics)
+    print(io, "MonodromyStatistics(", S.completed_cycles, " tracked loops)")
+end
+Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = _print_block(io) do io
+    println(io, "MonodromyStatistics")
+    _print_fieldname(io, :tracked_loops, S.completed_cycles)
+    _print_fieldname(io, :tracking_failures, S.tracking_failures)
+    _print_fieldname(io, :solutions, S.solutions)
+    # Information that v2 did not have.
+    _print_fieldname(io, :tracked_paths, S.tracked_paths)
+    _print_fieldname(io, :loops_without_new_solutions, S.stagnant_cycles)
+    isnan(S.estimated_solutions) || _print_fieldname(io, :estimated_solutions, S.estimated_solutions)
 end
 
 export is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct

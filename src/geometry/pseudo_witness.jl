@@ -858,7 +858,9 @@ using the stacked Jacobian rank formula (Chen-Kileel Thm. 1 / Hauenstein-Sommese
 Points are evaluated directly without rescaling (preserving inhomogeneous varieties),
 and non-reduced / mixed-dimension inconsistencies are explicitly flagged.
 """
-function image_dimension(F, map, points::AbstractVector;
+image_dimension(F, map, points::AbstractVector; kwargs...) =
+    ImageDimension(_image_dimension_impl(F, map, points; kwargs...))
+function _image_dimension_impl(F, map, points::AbstractVector;
         expected_source_dim::Union{Nothing,Int} = nothing,
         rtol::Real = 1e-9, gap_ratio::Real = 1e5,
         check_on_system::Bool = true, tol::Real = 1e-7)
@@ -1202,7 +1204,9 @@ tracks **exactly one representative upstairs lift per distinct image point**, po
 double-double precision, and checks affine linearity of `∑ π(xᵢ(t))` across `orientations`
 independent complex directions.
 """
-function projected_trace_test(PW::PseudoWitnessSet;
+projected_trace_test(PW::PseudoWitnessSet; kwargs...) =
+    TraceTestResult(merge((; test = :projected), _projected_trace_test_impl(PW; kwargs...)))
+function _projected_trace_test_impl(PW::PseudoWitnessSet;
         orientations::Int = 2, seed::Integer = 0, workers::Int = 1,
         step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
     d = PW.image_dim
@@ -1231,7 +1235,9 @@ Verify completeness of generic fiber slices `π⁻¹(yᵢ) ∩ X ∩ L_fib` when
 and `PW.fiber_dim > 0`. Holds `PW.image_slice` fixed and translates `PW.fiber_slice` parallel
 to itself, testing affine linearity of the upstairs sum `∑ x_{i,j}(t)` for each sampled fiber.
 """
-function fiber_trace_test(PW::PseudoWitnessSet;
+fiber_trace_test(PW::PseudoWitnessSet; kwargs...) =
+    TraceTestResult(merge((; test = :fiber), _fiber_trace_test_impl(PW; kwargs...)))
+function _fiber_trace_test_impl(PW::PseudoWitnessSet;
         max_fibers::Int = 3, orientations::Int = 2, seed::Integer = 0,
         workers::Int = 1, step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
     f = PW.fiber_dim
@@ -2691,4 +2697,71 @@ function _update_pseudo_witness_panel!(p::_ProgressPanel, e, width::Int)
         return join([p.completed; p.summary], "   ")
     end
     ""
+end
+
+"""
+    ImageDimension
+
+Result of [`image_dimension`](@ref). Fields: `source_dim`, `image_dim`, `fiber_dim`
+(estimates), `source_dims`, `image_dims`, `fiber_dims` (one per point), `consistent`,
+`consistent_image`, `non_reduced` and `min_gap` (the smallest singular value gap).
+"""
+@named_result ImageDimension
+
+Base.show(io::IO, I::ImageDimension) = print(io, "ImageDimension(source ", I.source_dim,
+    ", image ", I.image_dim, ", fiber ", I.fiber_dim, ")")
+
+function Base.show(io::IO, ::MIME"text/plain", I::ImageDimension)
+    _print_block(io) do io
+        println(io, "ImageDimension:")
+        println(io, " • source dimension → ", I.source_dim)
+        println(io, " • image dimension → ", I.image_dim)
+        println(io, " • fiber dimension → ", I.fiber_dim)
+        println(io, " • points → ", length(I.image_dims))
+        line = " • consistent → " * string(I.consistent)
+        I.consistent ? println(io, line) : _println_warning(io, line *
+            " (image dimensions " * _short_list(unique(I.image_dims)) * ")")
+        I.non_reduced && _println_warning(io, " • non-reduced: the tangent space exceeds the expected dimension")
+        print(io, " • smallest singular value gap → ", _num(I.min_gap))
+    end
+end
+
+"""
+    TraceTestResult
+
+Result of [`projected_trace_test`](@ref), [`fiber_trace_test`](@ref) and
+[`multiprojective_trace_test`](@ref). The field `test` names the test and `status` gives
+its outcome. The other fields are those of the test, e.g. `error`, `errors`,
+`fiber_errors`, `pair_results`, `orientations` and `tracked_paths`.
+"""
+@named_result TraceTestResult
+
+_trace_error(T::TraceTestResult) = get(T, :error, get(T, :max_error, NaN))
+
+Base.show(io::IO, T::TraceTestResult) = print(io, "TraceTestResult(:", T.status,
+    ", error = ", _num(_trace_error(T)), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", T::TraceTestResult)
+    _print_block(io) do io
+        println(io, uppercasefirst(string(T.test)), " trace test:")
+        status = " • status → " * string(T.status)
+        T.status in (:failed,) ? _println_warning(io, status) : println(io, status)
+        println(io, " • error → ", _num(_trace_error(T)))
+        for (k, label) in ((:errors, "error per orientation"), (:fiber_errors, "error per fiber"))
+            haskey(T, k) && !isempty(T[k]) &&
+                println(io, " • ", label, " → ", _short_list(_num.(T[k])))
+        end
+        haskey(T, :orientations) && println(io, " • orientations → ", T.orientations)
+        haskey(T, :tested_fibers) && println(io, " • tested fibers → ", T.tested_fibers)
+        haskey(T, :log_concave) && println(io, " • log-concave multidegree → ", T.log_concave)
+        if haskey(T, :pair_results) && !isempty(T.pair_results)
+            println(io, " • pairs of multidegree entries:")
+            rows = [[string(r.pair), r.passed ? "✓" : "✗", _num(r.error)]
+                for r in T.pair_results]
+            _box_table(io, ["pair", "passed", "error"], rows)
+            println(io)
+        end
+        haskey(T, :reason) && !isnothing(T.reason) && println(io, " • reason → ", T.reason)
+        print(io, " • tracked paths → ", T.tracked_paths)
+    end
 end

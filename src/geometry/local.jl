@@ -126,7 +126,7 @@ cumulative Hilbert dimension exceeds `mult_bound` or `mult_bound < 1 + corank`).
 Pass `precision = :dd` for `ComplexDF64` Taylor shifts and rank-revealing QR,
 and optionally `second_point` for a two-approximation singular-value ratio test.
 """
-function local_algebra(F, point::AbstractVector; max_order::Int = 6,
+function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
     rtol::Union{Nothing,Real} = nothing, max_entries::Int = 10^7,
     mult_bound::Union{Nothing,Int} = nothing, precision::Symbol = :f64,
     second_point::Union{Nothing,AbstractVector} = nothing, ratio_tol::Real = 0.99)
@@ -231,6 +231,112 @@ end
 local_algebra(W::WitnessSet, i::Int = 1; kwargs...) =
     local_algebra(_sliced_system(W.system, W.slice), W.points[i]; kwargs...)
 
+"""
+    LocalAlgebra
+
+Result of [`local_algebra`](@ref). Fields: `dimensions` (dimension of the dual space up
+to each order), `hilbert` (numerical local Hilbert function), `indices` (exponents of
+the jet monomials), `dual` (kernel of the Macaulay matrix in the divided-power basis
+`∂ᵃ/a!`, one column per functional), `multiplicity`, `isolated`, `sv_gap`, `status`,
+`point` and `variables`.
+"""
+@named_result LocalAlgebra
+
+function local_algebra(F, point::AbstractVector; kwargs...)
+    r = _local_algebra(F, point; kwargs...)
+    LocalAlgebra(merge(r, (; point = collect(point),
+        variables = string.(variables(_geometry_system(F))))))
+end
+
+# Reduced echelon form of the functionals (rows), pivoting on the monomials of
+# highest order first. Each functional then has its own leading monomial.
+function _echelon_dual(dual::AbstractMatrix, tol = 1e-8)
+    B = Matrix{ComplexF64}(transpose(dual))
+    k, N = size(B)
+    scale = maximum(abs, B; init = 0.0)
+    row = 1
+    for col in N:-1:1
+        row > k && break
+        piv = argmax(abs.(view(B, row:k, col))) + row - 1
+        abs(B[piv, col]) <= tol * scale && continue
+        B[row, :], B[piv, :] = B[piv, :], B[row, :]
+        B[row, :] ./= B[row, col]
+        for i in 1:k
+            i == row && continue
+            B[i, :] .-= B[i, col] .* B[row, :]
+        end
+        row += 1
+    end
+    B[abs.(B) .<= tol * max(scale, 1.0)] .= 0
+    B
+end
+
+function _monomial_string(a, vars)
+    s = join(("∂" * vars[i] * (e > 1 ? _superscript(e) : "") for (i, e) in enumerate(a) if e > 0), "")
+    isempty(s) ? "1" : s
+end
+_superscript(e::Integer) = map(c -> "⁰¹²³⁴⁵⁶⁷⁸⁹"[nextind("⁰¹²³⁴⁵⁶⁷⁸⁹", 0, c - '0' + 1)], string(e))
+
+function _coefficient_string(c::Complex)
+    c ≈ 1 && return ""
+    c ≈ -1 && return "-"
+    r = abs(imag(c)) <= 1e-8 * abs(c) ? _num(real(c)) :
+        "(" * _num(real(c)) * (imag(c) < 0 ? " - " : " + ") * _num(abs(imag(c))) * "im)"
+    r * "·"
+end
+
+function _functional_string(b::AbstractVector, indices, vars; maxterms::Int = 4)
+    nz = [j for j in eachindex(b) if !iszero(b[j])]
+    sort!(nz; by = j -> (sum(indices[j]), j))
+    terms = String[]
+    for j in Iterators.take(nz, maxterms)
+        t = _coefficient_string(b[j]) * _monomial_string(indices[j], vars)
+        isempty(terms) || (t = startswith(t, "-") ? "- " * t[nextind(t, 1):end] : "+ " * t)
+        push!(terms, t)
+    end
+    length(nz) > maxterms && push!(terms, "+ …")
+    join(terms, " ")
+end
+
+Base.show(io::IO, A::LocalAlgebra) = print(io, "LocalAlgebra(",
+    isnothing(A.multiplicity) ? "multiplicity unknown" : "multiplicity $(A.multiplicity)",
+    ", :", A.status, ")")
+
+function Base.show(io::IO, ::MIME"text/plain", A::LocalAlgebra)
+    _print_block(io) do io
+        _print_header(io, "Local algebra at " * _point_string(A.point))
+        if A.status === :numerically_stable
+            println(io, "• multiplicity: ", A.multiplicity, " (isolated)")
+        elseif A.status === :non_isolated_early
+            _println_warning(io, "• not isolated: the dual space exceeds mult_bound")
+        else
+            _println_warning(io, "• truncated: the dimensions did not stabilize up to order " *
+                string(length(A.dimensions) - 1))
+        end
+        println(io, "• Hilbert function: ", join(A.hilbert, ", "))
+        println(io, "• dual space dimension by order: ", join(A.dimensions, ", "))
+        isfinite(A.sv_gap) && println(io, "• singular value gap: ",
+            A.sv_gap >= 1e200 ? "exact" : _num(A.sv_gap))
+        k = size(A.dual, 2)
+        println(io, "• dual basis (∂ᵃ/a!), ", _count_string(k, "functional"), ":")
+        B = _echelon_dual(A.dual)
+        rows = sort(collect(1:size(B, 1)); by = i -> begin
+            nz = findall(!iszero, B[i, :])
+            isempty(nz) ? 0 : maximum(j -> sum(A.indices[j]), nz)
+        end)
+        # Keep the block short: at most 6 functionals, each clipped to the terminal width.
+        width = displaysize(io)[2] - 4
+        for i in Iterators.take(rows, 6)
+            f = _functional_string(view(B, i, :), A.indices, A.variables; maxterms = 4)
+            if textwidth(f) > width
+                f = first(f, max(width - 1, 10)) * "…"
+            end
+            println(io, "   ", f)
+        end
+        k > 6 && println(io, "   ⋮ (", k - 6, " more, see `.dual` and `.indices`)")
+    end
+end
+
 export local_branches
 
 """
@@ -284,5 +390,30 @@ function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Re
         end
         push!(cycles, cycle)
     end
-    (; points = xs, permutation = perm, cycles, history = run.history, report)
+    LocalBranches((; points = xs, permutation = perm, cycles, history = run.history, report,
+        point = collect(point), radius = Float64(radius), neighborhood = Float64(neighborhood)))
+end
+
+"""
+    LocalBranches
+
+Result of [`local_branches`](@ref). Fields: `points` (the local fiber), `permutation`
+(monodromy of the loop), `cycles` (one cycle per local branch), `history`, `report`,
+`point`, `radius` and `neighborhood`.
+"""
+@named_result LocalBranches
+
+Base.show(io::IO, B::LocalBranches) = print(io, "LocalBranches(",
+    _count_string(length(B.cycles), "branch"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", B::LocalBranches)
+    _print_block(io) do io
+        _print_header(io, "Local branches at " * _point_string(B.point))
+        println(io, "• ", _count_string(length(B.cycles), "local branch"), " through ",
+            _count_string(length(B.points), "local fiber point"))
+        lens = sort(length.(B.cycles); rev = true)
+        println(io, "• cycle lengths (winding numbers): ", join(lens, ", "))
+        println(io, "• loop of radius ", B.radius, ", fiber within distance ", B.neighborhood)
+        print(io, "• monodromy permutation: ", _short_list(B.permutation; max = 20))
+    end
 end

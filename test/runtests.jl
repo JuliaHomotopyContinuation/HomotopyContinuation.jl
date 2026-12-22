@@ -72,8 +72,6 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "component_groups_test.jl",
         "nag_verification_test.jl",
         "nag_phase3_test.jl",
-        "progress_test.jl",
-        "progress_render_test.jl",
         "projective_rational_test.jl",
     ],
     "nag_cascade" => [

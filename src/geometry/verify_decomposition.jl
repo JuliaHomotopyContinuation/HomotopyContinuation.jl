@@ -503,7 +503,8 @@ Base.@nospecializeinfer @noinline function _cross_check_decomp_impl(D::Numerical
     D_new = NumericalDecomposition(D.system, copy(D.sets), copy(D.components), reports, D.seed)
     passed = all(r -> r.passed || r.severity === :skipped, results)
     extra_paths = sum(r -> r.extra_paths, results; init = 0)
-    (; decomposition = D_new, passed, results, extra_paths)
+    DecompositionUpdate((; operation = :cross_check, decomposition = D_new, passed, results,
+        extra_paths))
 end
 
 ##########################################################################

@@ -455,10 +455,48 @@ Base.@nospecializeinfer function monodromy_decompose!(
     verify_merges::Bool = true,
     combinatorial_trace::Bool = true,
 )
-    _monodromy_decompose_dispatch!(_to_monodromy_system(F_in), witness_points, L0, nothing,
-        discoveries, conjugation, Float64(trace_tol), max_loops_no_progress, workers,
-        checkpoints, checkpoint_revision, UInt64(seed), certify, certified_tracking,
-        verify_merges, combinatorial_trace)
+    MonodromyDecomposition(_monodromy_decompose_dispatch!(_to_monodromy_system(F_in),
+        witness_points, L0, nothing, discoveries, conjugation, Float64(trace_tol),
+        max_loops_no_progress, workers, checkpoints, checkpoint_revision, UInt64(seed), certify,
+        certified_tracking, verify_merges, combinatorial_trace))
+end
+
+"""
+    MonodromyDecomposition
+
+Result of [`monodromy_decompose!`](@ref). Fields: `components` (indices of the witness
+points of each irreducible component), `verified` (trace test passed), `trace_errors`,
+`tracked_paths` and `loops`. Numerical tracking adds `whole_trace_error`, `merge_loops`,
+`trace_unions`, `merges_certified`, `certified_merge_paths` and `rejected_jumps`;
+certified tracking adds `trace_statuses`.
+"""
+@named_result MonodromyDecomposition
+
+Base.show(io::IO, M::MonodromyDecomposition) = print(io, "MonodromyDecomposition(",
+    _count_string(length(M.components), "component"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", M::MonodromyDecomposition)
+    _print_block(io) do io
+        n = length(M.components)
+        _print_header(io, "Monodromy decomposition with $n $(_plural("component", n))")
+        if n > 0
+            rows = Any[]
+            for (k, c) in enumerate(M.components)
+                status = haskey(M, :trace_statuses) ? string(M.trace_statuses[k]) :
+                    M.verified[k] ? "passed" : "not passed"
+                push!(rows, [k, length(c), _short_list(c; max = 8), status,
+                    _num(M.trace_errors[k])])
+            end
+            _box_table(io, ["component", "degree", "witness points", "trace test", "trace error"], rows;
+                highlight = (i, j) -> j == 4 && rows[i][4] in ("not passed", "failed") ? :yellow : nothing)
+            println(io)
+        end
+        println(io, "• loops: ", M.loops)
+        haskey(M, :merges_certified) && println(io, "• certified merges: ", M.merges_certified)
+        haskey(M, :rejected_jumps) && M.rejected_jumps > 0 &&
+            _println_warning(io, "• rejected path jumps: $(M.rejected_jumps)")
+        print(io, "• tracked paths: ", M.tracked_paths)
+    end
 end
 
 function _is_valid_active_bijection(hits::Vector{Int}, closed::BitVector)

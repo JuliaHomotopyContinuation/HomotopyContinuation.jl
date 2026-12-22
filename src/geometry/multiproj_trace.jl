@@ -42,9 +42,9 @@ ModelKit.degrees(MC::MultiprojectiveWitnessCollection) = copy(MC.multidegrees)
 
 function Base.show(io::IO, MC::MultiprojectiveWitnessCollection)
     degs = sort!(collect(MC.multidegrees); by = first)
-    print(io, "MultiprojectiveWitnessCollection(dim=", MC.dim,
-        ", factors=", [length(g) - 1 for g in MC.groups],
-        ", multidegrees=", degs, ")")
+    factors = join(("ℙ^$(length(g) - 1)" for g in MC.groups), " × ")
+    print(io, "MultiprojectiveWitnessCollection(dimension ", MC.dim, " in ", factors,
+        ", multidegrees ", join(("$(e) => $(d)" for (e, d) in degs), ", "), ")")
 end
 
 # Enumerate all multidegree tuples e = (e_1, ..., e_k) with sum(e) == m and 0 <= e_i <= dim_i
@@ -210,7 +210,9 @@ varieties `V₁ × {p₂}` and `{p₁} × V₂`):
   `h(t) = (1 - t) γ ℓ^(1)_{m₁+1} ℓ^(2)_{m₂} + t g` (tracking ONLY `d_{m₁,m₂} + d_{m₁+1,m₂-1}`
   paths — zero exponential Segre blowup!) and runs a DD affine curve trace test on `C_{m₁} ∩ V(g)`.
 """
-function multiprojective_trace_test(MC::MultiprojectiveWitnessCollection;
+multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; kwargs...) =
+    TraceTestResult(merge((; test = :multiprojective), _multiprojective_trace_test_impl(MC; kwargs...)))
+function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         orientations::Int = 2, seed::Integer = 0, workers::Int = 1, tol::Real = 1e-8)
     length(MC.groups) == 2 || throw(ArgumentError(
         "multiprojective_trace_test (LRS Algorithm 18) currently supports 2 projective factors (ℙ^{n₁} × ℙ^{n₂})"))
@@ -413,7 +415,9 @@ Test membership of a multiprojective point in `V ⊆ ℙ^{n₁} × … × ℙ^{n
 slice types `e` so that non-transversality on one slice type cannot cause a false
 inconclusive verdict (Prop. 3.3 guarantees a transversal slice type exists).
 """
-function multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::AbstractVector;
+multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::AbstractVector; kwargs...) =
+    MultiprojectiveMembership(_multiprojective_membership_impl(MC, pt; kwargs...))
+function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, pt::AbstractVector;
         seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7)
     vars = variables(MC.support)
     n = length(vars)
@@ -495,5 +499,27 @@ function multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::Ab
         return (; status = :nonmember, matched_type = nothing, reason = :transversal_nonmember)
     else
         return (; status = :inconclusive, matched_type = nothing, reason = :no_transversal_slice)
+    end
+end
+
+"""
+    MultiprojectiveMembership
+
+Result of [`multiprojective_membership`](@ref). Fields: `status` (`:member`,
+`:nonmember` or `:inconclusive`), `matched_type` (the multidegree entry that contains
+the point) and `reason`.
+"""
+@named_result MultiprojectiveMembership
+
+Base.show(io::IO, M::MultiprojectiveMembership) = print(io, "MultiprojectiveMembership(:",
+    M.status, ", ", M.reason, ")")
+
+function Base.show(io::IO, ::MIME"text/plain", M::MultiprojectiveMembership)
+    _print_block(io) do io
+        println(io, "MultiprojectiveMembership:")
+        status = " • status → " * string(M.status)
+        M.status === :inconclusive ? _println_warning(io, status) : println(io, status)
+        isnothing(M.matched_type) || println(io, " • multidegree entry → ", M.matched_type)
+        print(io, " • reason → ", replace(string(M.reason), '_' => ' '))
     end
 end

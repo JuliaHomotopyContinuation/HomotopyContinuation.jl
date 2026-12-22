@@ -616,3 +616,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
     end
     R
 end
+
+# A fresh tracker for the homotopy and tracker options of the solver.
+function path_info(S::Solver, x₀::AbstractVector{<:Number}, t₁::Number = 1.0, t₀::Number = 0.0)
+    S.torn === nothing || throw(ArgumentError("path_info needs a solver without tearing"))
+    path_info(Tracker(S.base_H; options = S.options), x₀, t₁, t₀)
+end
+path_info(S::Solver, starts::AbstractVector{<:AbstractVector}, i::Integer) =
+    path_info(S, collect(starts[i]))

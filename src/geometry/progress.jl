@@ -147,6 +147,10 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
         end
         mode === :complement && return _finish_complement_progress(D)
         mode === :pseudo_witness && return _finish_pseudo_witness_progress(D)
+        if mode === :intersect || mode === :membership
+            _progress(:finish; status = :done)
+            return D
+        end
         mode === :geometry || return _finish_solver_progress(D)
         report = diagnose(D)
         issues = [e.reason for e in report.events if e.outcome === :unresolved]
@@ -177,11 +181,12 @@ Base.@kwdef mutable struct _ProgressPanel
     last_size::Tuple{Int,Int} = (0, 0)
     last_frame::Float64 = -Inf
     method::String = ""
+    homotopy::String = ""
+    # Panels without a v2 counterpart (complement, pseudo witness sets).
     input::String = ""
     layer::String = ""
     stage::String = ""
     reason::String = ""
-    split::Bool = false
     activity::String = ""
     detail::String = ""
     preview::String = ""
@@ -189,11 +194,40 @@ Base.@kwdef mutable struct _ProgressPanel
     phase_paths::Int = 0
     summary::String = ""
     completed::Vector{String} = String[]
+    warning::Bool = false
+    # Counters for every mode.
     saved::Int = 0
     reused::Int = 0
     repaired::Int = 0
     retries::Int = 0
-    warning::Bool = false
+    finished::Bool = false
+    stopped::String = ""
+    # solve, certify and solving for many parameters
+    phase::Symbol = :none
+    done::Int = 0
+    total::Int = 0
+    tracked::Int = 0
+    counts::Dict{Symbol,Int} = Dict{Symbol,Int}()
+    final::Union{Nothing,NamedTuple} = nothing
+    # monodromy_solve
+    discovery::Union{Nothing,NamedTuple} = nothing
+    # Decomposition: the witness set block and the decomposition block.
+    layer_label::String = ""
+    layer_value::String = ""
+    task_label::String = ""
+    task_value::String = ""
+    witness_points::Vector{Pair{Int,Int}} = Pair{Int,Int}[]
+    witness_time::Float64 = NaN
+    decomposing::Bool = false
+    nsets::Int = 0
+    set_index::Int = 0
+    points_left::Int = 0
+    decomposition_status::String = "partitioning points"
+    current_dim::Int = -1
+    degrees::Vector{Pair{Int,Vector{Int}}} = Pair{Int,Vector{Int}}[]
+    geometry_status::Symbol = :none
+    issues::Int = 0
+    reasons::Vector{String} = String[]
 end
 _ProgressPanel(output) = _ProgressPanel(; output)
 
@@ -257,134 +291,271 @@ function _remember_row!(p, row)
     push!(p.completed, row)
 end
 
+# v2 durations: h:mm:ss.
+function _v2_time(seconds)
+    t = isfinite(seconds) ? max(0, floor(Int, seconds)) : 0
+    minutes, sec = divrem(t, 60)
+    h, m = divrem(minutes, 60)
+    string(h, ":", lpad(m, 2, '0'), ":", lpad(sec, 2, '0'))
+end
+
+# `ETA: h:mm:ss` while an estimate exists, otherwise the elapsed time.
+function _v2_timing(e, elapsed; finished::Bool = false)
+    finished && return "Time: " * _v2_time(elapsed)
+    s = e.eta_seconds
+    e.eta_scope !== :none && !isnothing(s) && isfinite(s) && return "ETA: " * _v2_time(ceil(s))
+    "Time: " * _v2_time(elapsed)
+end
+
+_is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
+
 # Return the line for a redirected log. Suppress transient batch updates.
 function _update_panel!(p, e, width)
     k = e.kind
-    k in (:loop, :checkpoint) || (p.preview = "")
     if k === :start
         p.mode = e.mode
         p.method = _label(e.method)
-        if p.mode === :complement
-            p.input = "ambient dim $(e.ambient_dim)   degree $(e.degree)   " *
-                _quantity(e.workers, "worker")
-            isnothing(e.seed) || (p.input *= "   seed $(e.seed)")
+        if p.mode === :complement || p.mode === :pseudo_witness
             p.stage = "INITIALIZATION"
-            return "HomotopyContinuation   $(p.method)   $(p.input)"
-        elseif p.mode === :pseudo_witness
-            p.input = "ℂ^$(e.source_dim) -> ℂ^$(e.target_dim)   " *
-                _quantity(e.workers, "worker")
-            isnothing(e.seed) || (p.input *= "   seed $(e.seed)")
-            p.stage = "INITIALIZATION"
-            return "HomotopyContinuation   $(p.method)   $(p.input)"
         end
-        p.input = _quantity(e.equations, "equation") * "   " * _quantity(e.variables, "variable")
-        isnothing(e.seed) || (p.input *= "   seed $(e.seed)")
-        p.mode === :solve && (p.stage = "PREPARATION")
-        p.mode === :monodromy && (p.stage = "START SOLUTIONS")
-        return "HomotopyContinuation   $(p.method)   $(p.input)"
+        return "HomotopyContinuation   $(p.method)"
     elseif k === :stopped
+        p.stopped = "Stopped ($(e.error))"
         p.warning = true
-        p.summary = "STOPPED   $(e.error)"
-        return p.summary * "   " * _counts(p)
-    elseif p.mode === :complement && k !== :checkpoint
-        return _update_complement_panel!(p, e, width)
-    elseif p.mode === :pseudo_witness && k !== :checkpoint
-        return _update_pseudo_witness_panel!(p, e, width)
-    elseif p.mode !== :geometry && k !== :checkpoint
-        return _update_solver_panel!(p, e, width)
-    elseif k === :layer
-        what = e.stage === :equation ? "Equation $(e.index)   degree $(e.degree)" :
-            "$(_label(e.stage))   dim $(e.dimension)"
-        p.stage = "WITNESS SETS"
-        p.layer = "Layer $(e.step)/$(e.total)   $what"
-        p.detail = p.activity = ""
-        return p.layer
-    elseif k === :singular
-        p.activity = "Dim $(e.dimension)   checking " * _quantity(e.count, "singular cluster")
-        p.detail = ""
-        return p.activity
-    elseif k === :resolution
-        p.activity = "Dim $(e.dimension)   " * _quantity(e.recovered, "regularized witness") *
-            "   " * _quantity(e.higher, "path") * " on larger components   $(e.unresolved) unresolved"
-        p.detail = ""
-        return p.activity
-    elseif k === :containment
-        p.activity = "Dim $(e.dimension)   $(e.kept) retained   $(e.cut) to intersect"
-        p.detail = ""
-        return p.activity
-    elseif k === :paths
-        p.activity = "$(_label(e.stage))   dim $(e.dimension)   " * _quantity(e.total, "path")
-        p.detail = ""
-        return p.activity
-    elseif k === :batch
-        leg = e.legs > 1 ? "   leg $(e.leg)/$(e.legs)" : ""
-        label = "$(_label(e.stage))$leg   "
-        width < 42 && !isempty(leg) && (label = strip(leg) * "   ")
-        p.detail = label * _meter(e.done, e.total, width - length(label) - 12)
-        return e.done == e.total && !(e.stage in (:tracking, :endgame)) ?
-            "$(_label(e.stage))$leg   $(e.done)/$(e.total)" : ""
+        return p.stopped
     elseif k === :checkpoint
         e.source === :reused ? (p.reused += 1) :
             e.source === :repaired ? (p.repaired += 1) : (p.saved += 1)
+        return ""
+    elseif p.mode === :complement
+        return _update_complement_panel!(p, e, width)
+    elseif p.mode === :pseudo_witness
+        return _update_pseudo_witness_panel!(p, e, width)
+    elseif p.mode === :geometry
+        return _update_geometry_panel!(p, e)
+    elseif p.mode === :intersect || p.mode === :membership
+        return _update_intersect_panel!(p, e)
+    end
+    _update_solver_panel!(p, e, width)
+end
+
+function _set_entry!(v::Vector{Pair{Int,T}}, d::Int, x::T) where {T}
+    i = findfirst(q -> first(q) == d, v)
+    isnothing(i) ? push!(v, d => x) : (v[i] = d => x)
+    v
+end
+
+_trace_verdict(e) = e.tested ? (e.passed ? "trace test passed" : "trace test unresolved") :
+    "no trace test needed"
+
+# Numerical decomposition: v2's blocks "Computing witness sets..." and
+# "Decomposing N witness sets".
+function _update_geometry_panel!(p, e)
+    k = e.kind
+    if k === :layer
+        if e.stage === :equation
+            p.layer_label = "Intersect with hypersurface"
+            p.layer_value = "$(e.step) / $(e.total) (equation $(e.index), degree $(e.degree))"
+        else
+            p.layer_label = "Slice of dimension"
+            p.layer_value = "$(e.dimension) ($(e.step) / $(e.total))"
+        end
+        p.task_label = p.task_value = ""
+        return "$(p.layer_label): $(p.layer_value)"
+    elseif k === :paths
+        p.task_label, p.task_value = "Track paths", "0 / $(e.total)"
+        return ""
+    elseif k === :batch
+        label = e.stage === :singular ? "Resolve singular endpoints" :
+            e.stage === :certified_paths ? "Certify paths" : "Track paths"
+        e.legs > 1 && (label *= " (segment $(e.leg)/$(e.legs))")
+        p.task_label, p.task_value = label, "$(e.done) / $(e.total)"
+        return e.done == e.total && e.legs > 1 ? "$label: $(p.task_value)" : ""
+    elseif k === :singular
+        p.task_label, p.task_value = "Resolve singular endpoints", "0 / $(e.count)"
+        return "Dimension $(e.dimension): resolve " * _quantity(e.count, "singular cluster")
+    elseif k === :resolution
+        p.task_label = "Resolve singular endpoints"
+        p.task_value = "$(e.recovered) regularized, $(e.higher) on larger components, " *
+            "$(e.unresolved) unresolved"
+        return "Dimension $(e.dimension): $(p.task_value)"
+    elseif k === :containment
+        p.task_label, p.task_value = "Membership test", "$(e.kept) retained, $(e.cut) to intersect"
+        return "Dimension $(e.dimension): $(p.task_value)"
     elseif k === :retry
         p.retries += 1
-        p.detail = "Retry   $(_label(e.action))"
-        haskey(e, :limit) && (p.detail *= "   loop limit $(e.limit) without progress")
-        return p.detail
+        p.task_label = "Retry"
+        p.task_value = _label(e.action) *
+            (haskey(e, :limit) ? " (loop limit $(e.limit) without progress)" : "")
+        return "Retry: $(p.task_value)"
     elseif k === :witnesses
-        more = isnothing(e.remaining) ? "" : "   $(e.remaining) continue"
-        p.warning |= e.coverage === :partial
-        label = "Dim $(e.dimension)   " * _quantity(e.count, "witness")
-        row = rpad(label, 23) * _label(e.coverage) * more
-        _remember_row!(p, row)
-        p.detail = p.activity = ""
-        return row
+        _set_entry!(p.witness_points, e.dimension, e.count)
+        partial = e.coverage === :partial
+        p.warning |= partial
+        p.task_label = p.task_value = ""
+        return "Dimension $(e.dimension): " * _quantity(e.count, "witness point") *
+            (partial ? " (partial)" : "")
     elseif k === :partition
-        if e.step == 1
-            empty!(p.completed)
+        if !p.decomposing
+            p.decomposing = true
+            p.witness_time = e.elapsed
+            p.layer_label = p.layer_value = p.task_label = p.task_value = ""
         end
-        p.split = true
-        p.stage = "COMPONENTS"
-        p.layer = "Partition $(e.step)/$(e.total)   dim $(e.dimension)   " * _quantity(e.count, "witness")
-        p.detail = p.activity = ""
-        return p.layer
+        p.nsets, p.set_index, p.current_dim = e.total, e.step, e.dimension
+        p.points_left = e.count
+        p.decomposition_status = "partitioning points"
+        return "Decomposing witness set: $(e.step)/$(e.total) (dimension $(e.dimension), " *
+            _quantity(e.count, "point") * ")"
     elseif k === :loop
-        state = e.resumed ? "Resume" : "Monodromy"
-        p.activity = "$state   loop $(e.loop)   $(e.paths) path legs   " * _quantity(e.groups, "part")
-        p.detail = "Trace   " * _meter(e.verified, e.total, width - 30) * " witnesses"
-        p.preview = "Provisional sizes   " * _size_summary(e.sizes)
-        return e.resumed || e.loop == 1 || e.loop % 10 == 0 ? p.activity * "   " * p.preview : ""
+        p.points_left = e.total - e.verified
+        p.decomposition_status = (e.resumed ? "resuming monodromy" : "running monodromy") *
+            " ($(e.loop) loops generated, " * _quantity(e.groups, "group") * ")"
+        return e.resumed || e.loop == 1 || e.loop % 10 == 0 ?
+            "Status: $(p.decomposition_status)" : ""
     elseif k === :components
-        verdict = e.tested ? (e.passed ? "trace passed" : "trace unresolved") : "no trace needed"
+        degs = sort!(collect(Int, e.degrees); rev = true)
+        _set_entry!(p.degrees, e.dimension, degs)
+        p.points_left = 0
+        p.decomposition_status = e.tested ? _trace_verdict(e) : "partitioning points"
         p.warning |= !e.passed
-        label = "Dim $(e.dimension)   " * _quantity(length(e.degrees), "component")
-        degrees = if p.output.live && length(e.degrees) > 10
-            _size_summary(e.degrees)
-        else
-            join(sort(e.degrees), width < 72 ? "," : ", ")
-        end
-        row = if width < 72
-            short = "Dim $(e.dimension)   deg $degrees   $verdict"
-            textwidth(short) < width ? short : "Dim $(e.dimension)   $verdict   deg $degrees"
-        else
-            rpad(label, 24) * rpad(verdict, 20) * "degrees " * degrees
-        end
-        _remember_row!(p, row)
-        p.detail = p.activity = ""
-        return row
+        return "Degrees of components of dim. $(e.dimension): $(join(degs, ',')) ($(_trace_verdict(e)))"
     elseif k === :finish
-        p.warning = e.status === :partial
-        p.layer = ""
-        p.summary = uppercase(string(e.status)) * "   " * _quantity(e.witnesses, "witness")
-        p.split && (p.summary *= "   " * _quantity(e.components, "component"))
-        if p.warning
-            p.summary *= "   $(e.issues) unresolved"
-            p.reason = "Check " * join(_label.(e.reasons), ", ") * "   ·   diagnose(D)"
-            return p.summary * "   " * _counts(p) * "   " * join(_label.(e.reasons), ", ")
+        p.finished = true
+        p.geometry_status = e.status
+        p.issues = e.issues
+        p.reasons = String[_label(r) for r in e.reasons]
+        p.current_dim = -1
+        p.decomposition_status = "done"
+        isnan(p.witness_time) && (p.witness_time = e.elapsed)
+        p.warning |= e.status in (:partial, :blocked)
+        line = "Status: done   " * _quantity(e.witnesses, "witness point")
+        p.decomposing && (line *= "   " * _quantity(e.components, "component"))
+        if e.status in (:partial, :blocked)
+            line *= "   $(e.status): $(e.issues) unresolved ($(join(p.reasons, ", ")))"
         end
-        return p.summary * "   " * _counts(p)
+        return line
     end
     ""
+end
+
+# v2's "Intersecting..." block, and the membership test of several points.
+function _update_intersect_panel!(p, e)
+    k = e.kind
+    if k === :batch && e.stage === :membership
+        p.phase, p.done, p.total = :membership, e.done, e.total
+        p.layer_label = p.task_label = ""
+        return e.done == e.total ? "Membership test: $(e.done) / $(e.total)" : ""
+    elseif k === :finish
+        p.finished = true
+        return "Status: done"
+    elseif p.mode === :intersect && k in (:layer, :paths, :batch, :singular, :resolution,
+            :containment, :retry, :witnesses)
+        p.phase = :solving
+        return _update_geometry_panel!(p, e)
+    elseif p.mode === :intersect && k in (:partition, :loop, :components)
+        p.phase = :decomposing
+        p.layer_label = p.task_label = ""
+        if k === :loop
+            p.task_label = "Fill up points"
+            p.task_value = "$(e.loop) loops generated, " * _quantity(e.groups, "group")
+        end
+        return ""
+    end
+    ""
+end
+
+function _intersect_lines!(add, p, e)
+    title = p.mode === :intersect ? "Intersecting..." : "Membership test"
+    add((p.finished ? "✓ " : string(_spinner(e.elapsed), " ")) * title * "    " *
+        "Time: " * _v2_time(e.elapsed), p.finished ? "32" : "1")
+    vals = Pair{String,String}["Status" => p.finished ? "done" : ""]
+    if !p.finished
+        isempty(p.layer_label) || push!(vals, p.layer_label => p.layer_value)
+        isempty(p.task_label) || push!(vals, p.task_label => p.task_value)
+        p.phase === :membership && push!(vals,
+            (p.mode === :intersect ? "Membership test" : "Points checked") => "$(p.done) / $(p.total)")
+    elseif p.mode === :membership
+        push!(vals, "Points checked" => "$(p.total) / $(p.total)")
+    end
+    _extra_values!(vals, p)
+    foreach(l -> add(l), _label_value_lines(vals))
+end
+
+# Counters added in v3: retries and checkpoints.
+function _extra_values!(vals, p)
+    p.retries > 0 && push!(vals, "Retries" => string(p.retries))
+    if p.saved + p.reused + p.repaired > 0
+        push!(vals, "Checkpoints (saved / reused)" => "$(p.saved) / $(p.reused)" *
+            (p.repaired > 0 ? " ($(p.repaired) repaired)" : ""))
+    end
+    vals
+end
+
+const _SPINNER = ('◐', '◓', '◑', '◒')
+_spinner(elapsed) = _SPINNER[mod(floor(Int, 4 * max(elapsed, 0.0)), 4) + 1]
+
+function _geometry_lines!(add, p, e)
+    witnesses_done = p.decomposing || p.finished
+    spin = string(_spinner(e.elapsed), " ")
+    head = (witnesses_done ? "✓ " : spin) * "Computing witness sets...    " *
+        _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed; finished = witnesses_done)
+    add(head, witnesses_done ? "32" : "1")
+    vals = Pair{String,String}[]
+    if witnesses_done
+        push!(vals, "Status" => "done")
+    else
+        push!(vals, "Status" => "")
+        isempty(p.layer_label) || push!(vals, p.layer_label => p.layer_value)
+        isempty(p.task_label) || push!(vals, p.task_label => p.task_value)
+    end
+    push!(vals, "Current number of witness points" => " ")
+    for (d, n) in sort(p.witness_points; by = first, rev = true)
+        n > 0 && push!(vals, "Dimension $d" => string(n))
+    end
+    p.decomposing || _extra_values!(vals, p)
+    foreach(l -> add(l), _label_value_lines(vals))
+    if p.decomposing
+        t = e.elapsed - p.witness_time
+        head = (p.finished ? "✓ " : spin) * "Decomposing $(p.nsets) witness " *
+            _plural("set", p.nsets) * "    " * "Time: " * _v2_time(t)
+        add(head, p.finished ? "32" : "1")
+        left = p.points_left > 0 && !p.finished ? " ($(p.points_left) points left to classify)" : ""
+        vals = Pair{String,String}["Decomposing witness set" => "$(p.set_index)/$(p.nsets)$left",
+            "Status" => p.decomposition_status]
+        dims = sort!(unique([first.(p.degrees); p.current_dim >= 0 ? [p.current_dim] : Int[]]); rev = true)
+        for d in dims
+            i = findfirst(q -> first(q) == d, p.degrees)
+            s = isnothing(i) ? "" : join(last(p.degrees[i]), ',')
+            if d == p.current_dim && !p.finished
+                s = isempty(s) ? "..." : s * ",..."
+            end
+            push!(vals, "Degrees of components of dim. $d" => s)
+        end
+        _extra_values!(vals, p)
+        foreach(l -> add(l), _label_value_lines(vals))
+    end
+    if p.finished && p.geometry_status in (:partial, :blocked)
+        add("Status: $(p.geometry_status) ($(p.issues) unresolved), see diagnose(D)", "1;33")
+        isempty(p.reasons) || add("Check " * join(p.reasons, ", "), "33")
+    end
+end
+
+# Complement and pseudo witness set panels have no v2 counterpart.
+function _generic_lines!(add, p, e)
+    final = _is_final(p)
+    isempty(p.stage) || add(p.stage, "2;36")
+    add(p.layer, "1")
+    if !final
+        add(p.activity)
+        add(p.detail, "36")
+        add(p.preview, "1;36")
+    end
+    for row in last(p.completed, 7)
+        add("  " * row, occursin("partial", row) || occursin("unresolved", row) ? "33" : "")
+    end
+    add(_counts(p), "2")
+    add(p.reason, "33")
+    add(p.summary, p.warning ? "1;33" : "1;32")
 end
 
 # Count terminal cells. A character can occupy two columns or be part of a
@@ -409,7 +580,7 @@ function _display_progress!(p, e, delay = 0.0)
     out = p.output
     # Check live-TTY delay and frame-interval throttle BEFORE displaysize/formatting on
     # high-frequency `:batch` events so hot loops never pay terminal ioctls per batch.
-    if out.live && (e.kind === :batch || e.kind === :complement_batch || e.kind === :complement_wave) && isempty(p.summary)
+    if out.live && (e.kind === :batch || e.kind === :complement_batch || e.kind === :complement_wave) && !_is_final(p)
         (e.elapsed < delay || e.elapsed - p.last_frame < out.interval) && return
     end
     height, columns = out.live ? displaysize(out.io) : (24, 100)
@@ -424,52 +595,33 @@ function _display_progress!(p, e, delay = 0.0)
         isempty(log) || println(out.io, "[", _duration(e.elapsed), "] ", rstrip(log))
         return
     end
-    final = !isempty(p.summary)
+    final = _is_final(p)
     e.elapsed < delay && return
     final || e.elapsed - p.last_frame >= out.interval || return
     p.last_frame = e.elapsed
     height >= 2 && columns >= 2 || return
     width = min(columns - 1, 98)
     lines = String[]
-    function line(s, color = "")
+    function add(s, color = "")
         isempty(s) && return
         text = _clip_progress(s, width)
         push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
     end
-    title = (width < 40 ? "HC  /  " : "HomotopyContinuation  /  ") * p.method
-    clock = _duration(e.elapsed)
-    eta = final ? "" : _eta_text(e, width)
-    timing = isempty(eta) ? clock : eta * "   Elapsed " * clock
-    if textwidth(title) + textwidth(timing) >= width && !isempty(eta)
-        timing = eta
-        textwidth(title) + textwidth(eta) >= width && (title = "")
+    # The method line of v3, then the blocks of v2.
+    title = (width < 40 ? "HC  /  " : "HomotopyContinuation  /  ") * p.method *
+        (isempty(p.homotopy) ? "" : " · " * p.homotopy)
+    add(title, "1;36")
+    if p.mode === :geometry
+        _geometry_lines!(add, p, e)
+    elseif p.mode === :intersect || p.mode === :membership
+        _intersect_lines!(add, p, e)
+    elseif p.mode === :solve || p.mode === :monodromy
+        _solver_lines!(add, p, e, width)
+    else
+        _generic_lines!(add, p, e)
     end
-    line(title * repeat(" ", max(0, width - textwidth(title) - textwidth(timing))) * timing, "1;36")
-    width >= 46 && height >= 12 && line(p.input, "2")
-    prefix = isempty(p.stage) ? "" : p.stage * "  "
-    line(prefix * repeat("─", max(0,width-textwidth(prefix))), "2;36")
-    line(p.layer, "1")
-    if e.kind !== :finish
-        line(p.activity)
-        line(p.detail, "36")
-        line(p.preview, "1;36")
-    end
-    counts = _counts(p)
-    limit = min(7, max(0, height - length(lines) - 4))
-    for row in last(p.completed, limit)
-        line("  " * row, occursin("partial", row) || occursin("unresolved", row) ? "33" : "")
-    end
-    line(counts, "2")
-    line(p.reason, "33")
-    line(p.summary, p.warning ? "1;33" : "1;32")
+    isempty(p.stopped) || add(p.stopped * "   " * _counts(p), "1;33")
     # Leave the cursor visible. Erase only the rows owned by this panel.
-    if !final && height <= length(lines) && !isempty(eta)
-        # In a short terminal keep the active counter and ETA together.
-        empty!(lines)
-        metric = e.kind === :discovery ? p.layer : p.mode === :geometry ? p.detail : p.activity
-        height > 2 && line(metric, "1")
-        line(eta, "36")
-    end
     lines = last(lines, height - 1)
     frame = IOBuffer()
     for _ in 1:p.lines

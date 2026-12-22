@@ -200,6 +200,8 @@ function UniquePoints(x::AbstractVector{T}, id::I;
 end
 
 Base.length(P::UniquePoints) = P.n_pts
+Base.show(io::IO, P::UniquePoints) =
+    print(io, "UniquePoints with ", length(P), " ", _plural("point", length(P)))
 
 function Base.empty!(P::UniquePoints)
     P.n_pts = 0
