@@ -3,13 +3,6 @@
         a.accepted_steps > 0 && a.r > 0.0 && a.t > 0.0 && all(isfinite, a.x)
 end
 
-# Both endpoints use remaining time on the original line. Subtract in the
-# higher precision so a short distance at either endpoint survives a restart.
-function _line_segment(from::Real, to::Real)
-    r = Float64x4(from)
-    _LinearRestart(1 - r, r, r - Float64x4(to))
-end
-
 @noinline function _track_straight_reanchor(H_raw::ParameterHomotopy, a::PathResult,
         o0::TrackerOptions, @nospecialize(scale), anchor::_LinearRestart)
     n_vars = length(a.x)
@@ -27,8 +20,7 @@ end
                 max_cost_units = o_sub.max_cost_units - cost)
         end
         T_sub = Tracker(H_raw; options = o_sub)
-        seg = T_sub.seg isa SolverSeg ? T_sub.seg.param::SegmentState : T_sub.seg
-        _set_restart!(seg, H_raw, anchor)
+        _set_restart!(T_sub.seg, H_raw, anchor)
         if scale !== nothing && length(scale) == length(T_sub.s)
             copyto!(T_sub.s, scale)
         else

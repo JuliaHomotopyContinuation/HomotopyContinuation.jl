@@ -111,6 +111,56 @@ function _solve_certification(F, profile, certify)
     profile === :thorough ? :full : :mild
 end
 
+Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
+        @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
+        @nospecialize(certify::Union{Nothing,Symbol}),
+        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol}),
+        @nospecialize(deflation::Union{Nothing,DeflationOptions}),
+        @nospecialize(detours::Union{Symbol,DetourOptions}))
+    targets in (:regular, :isolated, :all) ||
+        throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
+    profile in (:fast, :default, :thorough) ||
+        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
+    opts_eff = options === nothing ? first_pass_options(profile) : options
+    retrack_eff = retrack === nothing ? default_retrack(profile) : retrack
+    if F isa ParameterHomotopy || (F isa AbstractSubspaceHomotopy && endgame === nothing)
+        options === nothing && (opts_eff = _regular_tracking_options(opts_eff))
+        retrack === nothing && (retrack_eff = map(_regular_tracking_options, retrack_eff))
+    end
+    if isnothing(retrack) && !isnothing(opts_eff.factorization)
+        retrack_eff = map(o -> with_options(o; factorization = opts_eff.factorization), retrack_eff)
+    end
+    retrack_norm = isempty(retrack_eff) ? TrackerOptions{Nothing}[] : collect(retrack_eff)
+    cert_eff = _solve_certification(F, profile, certify)
+    cert_eff in (:none, :mild, :full) ||
+        throw(ArgumentError("certify must be :none, :mild or :full"))
+    eg_eff = if endgame === :auto
+        EndgameOptions(targets, profile)
+    elseif endgame === nothing || endgame isa EndgameOptions
+        endgame
+    else
+        throw(ArgumentError("endgame must be :auto, nothing, or EndgameOptions"))
+    end
+    def_eff = deflation === nothing ? DeflationOptions(targets, profile) : deflation
+    det_eff = if detours === :default && eg_eff === nothing && F isa ParameterHomotopy
+        # each start's own endpoint is the result here, and a detour can exchange endpoints
+        DetourOptions(profile; mode = :none)
+    else
+        resolve_detour_options(detours, profile)
+    end
+    (opts_eff, retrack_norm, cert_eff, eg_eff, def_eff, det_eff)
+end
+
+const _SOLVE_HOMOTOPY_PARAM_KWS = (
+    :targets, :profile, :options, :retrack, :verify, :certify, :endgame,
+    :deflation, :detours, :expected, :rtol, :normalize, :normalize_path,
+    :workers, :tearing,
+)
+const _SOLVE_HOMOTOPY_GENERIC_KWS = (
+    :targets, :profile, :options, :retrack, :verify, :certify, :endgame,
+    :deflation, :detours, :expected, :rtol, :workers,
+)
+
 """
     solve(H::ParameterHomotopy, starts; targets = :isolated, profile = :default,
           options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
@@ -213,56 +263,6 @@ starts, the default also permits disjoint products `z = ±x*y` of retained varia
 unit pivots when the maximum degree increases by at most 50% and at least two variables
 and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
 """
-Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
-        @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
-        @nospecialize(certify::Union{Nothing,Symbol}),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol}),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions}),
-        @nospecialize(detours::Union{Symbol,DetourOptions}))
-    targets in (:regular, :isolated, :all) ||
-        throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
-    profile in (:fast, :default, :thorough) ||
-        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    opts_eff = options === nothing ? first_pass_options(profile) : options
-    retrack_eff = retrack === nothing ? default_retrack(profile) : retrack
-    if F isa ParameterHomotopy || (F isa AbstractSubspaceHomotopy && endgame === nothing)
-        options === nothing && (opts_eff = _regular_tracking_options(opts_eff))
-        retrack === nothing && (retrack_eff = map(_regular_tracking_options, retrack_eff))
-    end
-    if isnothing(retrack) && !isnothing(opts_eff.factorization)
-        retrack_eff = map(o -> with_options(o; factorization = opts_eff.factorization), retrack_eff)
-    end
-    retrack_norm = isempty(retrack_eff) ? TrackerOptions{Nothing}[] : collect(retrack_eff)
-    cert_eff = _solve_certification(F, profile, certify)
-    cert_eff in (:none, :mild, :full) ||
-        throw(ArgumentError("certify must be :none, :mild or :full"))
-    eg_eff = if endgame === :auto
-        EndgameOptions(targets, profile)
-    elseif endgame === nothing || endgame isa EndgameOptions
-        endgame
-    else
-        throw(ArgumentError("endgame must be :auto, nothing, or EndgameOptions"))
-    end
-    def_eff = deflation === nothing ? DeflationOptions(targets, profile) : deflation
-    det_eff = if detours === :default && eg_eff === nothing && F isa ParameterHomotopy
-        # each start's own endpoint is the result here, and a detour can exchange endpoints
-        DetourOptions(profile; mode = :none)
-    else
-        resolve_detour_options(detours, profile)
-    end
-    (opts_eff, retrack_norm, cert_eff, eg_eff, def_eff, det_eff)
-end
-
-const _SOLVE_HOMOTOPY_PARAM_KWS = (
-    :targets, :profile, :options, :retrack, :verify, :certify, :endgame,
-    :deflation, :detours, :expected, :rtol, :normalize, :normalize_path,
-    :workers, :tearing,
-)
-const _SOLVE_HOMOTOPY_GENERIC_KWS = (
-    :targets, :profile, :options, :retrack, :verify, :certify, :endgame,
-    :deflation, :detours, :expected, :rtol, :workers,
-)
-
 Base.@nospecializeinfer function solve(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         catch_interrupt::Bool = false, iterator_only::Bool = false,
@@ -962,17 +962,13 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                     1.0, Float64(r_e), o.max_steps, false)
             end
         else
-            # Keep the original stage order. Only failed paths are eligible.
-            # Geometric parameter paths use the scalar tracker throughout.
-            H_raw = unwrap_homotopy(H)
-            resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
-                H_raw.path === :geometric && !isempty(failed)
-            limits = resume ? _expanded_limits(o) : nothing
-            pending = resume ? Vector{Union{Nothing,PathResult}}(nothing, length(todo)) : nothing
+            # Continue only the failed paths of an eligible geometric retry.
+            limits = geo_resume ? _expanded_limits(o) : nothing
+            pending = geo_resume ? Vector{Union{Nothing,PathResult}}(nothing, length(todo)) : nothing
             each_path(Tks, length(todo)) do Tk, j
                 i = todo[j]
                 rec = records[i]
-                r = if resume && !is_success(rec)
+                r = if geo_resume && !is_success(rec)
                     first_stop, pending[j] = Base.inferencebarrier(_retry_with_extension)(Tk, starts[i], r_e, limits)
                     first_stop
                 else
@@ -980,7 +976,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                 end
                 _apply_retrack_result!(rec, r, k)
             end
-            if resume
+            if geo_resume
                 for j in eachindex(todo)
                     pending[j] === nothing || (continued[todo[j]] = pending[j])
                 end
@@ -1199,7 +1195,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
                 if is_success(r2)
                     x_back = r2.x_ext !== nothing ? r2.x_ext : r2.x
                     rec = check[j]
-                    rec.reverse = sigma_reldist(x_back, starts[rec.start], σ_rev) < rtol ? :ok : :mismatch
+                    rec.reverse = _reverse_status(x_back, starts[rec.start], σ_rev, rtol)
                 end
             end
         end
@@ -1238,7 +1234,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             end
             x_back = r.x_ext !== nothing ? r.x_ext : r.x
             rec.reverse = !is_success(r) ? :failed :
-                sigma_reldist(x_back, starts[rec.start], σ_rev) < rtol ? :ok : :mismatch
+                _reverse_status(x_back, starts[rec.start], σ_rev, rtol)
         end
     end
     seconds[:verify] += time() - t0

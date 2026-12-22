@@ -712,33 +712,8 @@ function _run_immediate_taylor!(W::_BatchBuffers,
     slots = W.slots
     batch_ids = W.batch_ids
     lanes = W.conv_lanes
-    r_buf = W.r_buf
-
-    # The linear parameter interpreter reads only row k on incremental pass k.
-    # Curved parameter homotopies populate all 4 rows of `W.tp_arc` per lane directly.
-    is_curved_param = _is_curved_param(H)
-    incremental_rows = _is_param_homotopy(H) && W.F_int isa ModelKit.InterpretedSystem
     first_slot = slots[batch_ids[lanes[1]]]
-    if incremental_rows && !is_curved_param
-        # `_fire_newton!` / `_fire_init!` already packed valid parameters for every
-        # lane in `W.p8` (or `jac.tape` when `W.p_in_jac`). Only non-polynomial tapes
-        # read `W.tp_lin.data[1, :]`.
-        if !(W.F_int.cache.f64.eval.sequence.is_poly_ops || W.F_int.cache.f64.eval.sequence.is_rat_ops)
-            @inbounds for j in eachindex(W.p8)
-                W.tp_lin.data[1, j] = W.p8[j]
-            end
-        end
-    elseif incremental_rows && W isa BatchWorkspace && _is_geo_param(H)
-        # `_fire_newton!` / `_fire_init!` already evaluated `exp(c_w * L_j)` into `W.p8`.
-        # Derive `tp_arc[1..4, :]` by scalar multiplication with zero extra `exp` calls!
-        _pack_geo_taylor_from_p8!(W, H, ca, cb)
-    else
-        fill!(r_buf, is_init ? 1.0 : first_slot.r′)
-        @inbounds for w in lanes
-            r_buf[w] = is_init ? 1.0 : slots[batch_ids[w]].r′
-        end
-        pack_batch_homotopy!(W, H, ca, cb, is_chord, true)
-    end
+    incremental_rows = _prepare_batch_taylor!(W, ca, cb, is_chord, is_init, first_slot)
 
     # Lanes are sorted. Pad only missing lanes with the first valid point.
     # When all lanes converged cleanly from `W.x8 - W.Δx8` (no partial chord, no column scale),
@@ -906,7 +881,7 @@ function _run_decoupled_taylor!(W::_BatchBuffers,
     raw_dy1 = reinterpret(reshape, Float64, W.dy1)
     raw_dy2 = reinterpret(reshape, Float64, W.dy2)
     slots, batch_ids, r_buf, d = W.slots, W.batch_ids, W.r_buf, W.scale_d
-    incremental_rows = _is_param_homotopy(H) && W.F_int isa ModelKit.InterpretedSystem
+    incremental_rows = _incremental_batch_rows(W)
 
     @inbounds for w = 1:_width(W)
         r_buf[w] = slots[batch_ids[w ≤ m ? w : 1]].r′
@@ -1410,26 +1385,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
         reused = _slot_newton!(A, opts, m, false)
     else
-        direct_p = !WASM_BUILD && A isa BatchWorkspace && A.np >= 32 &&
-            A.scale_c === nothing && _is_solver_homotopy(A.homotopy) &&
-            _is_param_homotopy(A.homotopy) && !_is_curved_param(A.homotopy) &&
-            A.F_int isa ModelKit.InterpretedSystem &&
-            (A.F_int.cache.f64.eval.sequence.is_poly_ops || A.F_int.cache.f64.eval.sequence.is_rat_ops) &&
-            (lu8.tag == BLU_SPLIT || lu8.tag == BLU_QR || lu8.tag == BLU_CONST_ROW ||
-             A.tri_schur_input !== nothing || A.block_schur_input !== nothing ||
-             A.schur_input !== nothing || A.banded_input !== nothing)
-        if direct_p
-            jac = ModelKit.tapes(A.F_int.cache, Vector{ComplexVec8}).jac
-            if jac.fused !== nothing && !jac.sequence.has_param_stage && !jac.sequence.has_t_stage
-                _pack_batch_params_into!(jac.tape, first(jac.sequence.parameters_range) - 1,
-                    A, cfg.ca, cfg.cb, cfg.is_chord)
-                A.p_in_jac = true
-            else
-                pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-            end
-        else
-            pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-        end
+        _prepare_batch_jacobian!(A, cfg)
         _evaluate_factor!(A, opts, false)
         batch_ldiv!(A.Δx8, lu8, A.u8)
     end
@@ -1684,7 +1640,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
     total = length(idx_range)
     # Below break-even lane count during chunk draining, scalar tracking is 1.5x–9x faster
     # per path-step than firing underfilled 8-wide SIMD factorizations and Taylor passes.
-    drain_thresh = (_is_arc_param(W.homotopy) || W.n < 11 || total < 32) ? 0 :
+    drain_thresh = (_keep_batch_tail(W.homotopy) || W.n < 11 || total < 32) ? 0 :
         ((W.lu8.tag == BLU_BLOCK_SCHUR || (W.lu8.tag == BLU_SPLIT && W.n >= 24)) ? 5 : 4)
 
     while true

@@ -24,13 +24,6 @@ function _active_rules(H, opts)
     _use_probe(rules) && !_can_probe(H) ? _without_probe(rules) : rules
 end
 
-# The nonlinear remainder probe evaluates the system at the parameters of the segment.
-function _can_probe(H)
-    _is_param_homotopy(H) || return false
-    F = unwrap_homotopy(H).F
-    batch_eval_system(F) isa ModelKit.InterpretedSystem && batch_scaling(F) === nothing
-end
-
 @inline _ldexp_c(z::ComplexF64, e::Int) = ComplexF64(ldexp(real(z), e), ldexp(imag(z), e))
 
 @inline function _div_scaled(z::ComplexF64, wi::Float64, e::Int)
