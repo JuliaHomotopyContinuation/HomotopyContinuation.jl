@@ -237,13 +237,7 @@ end
 end
 
 @inline function _f64_taylor_order!(T::Tracker, ::Val{K}, tx_k, at, st::TrackState) where {K}
-    H = T.homotopy
-    if !WASM_BUILD && _is_solver_homotopy(H) && _is_curved_param(H) &&
-            H.param.F.cache.f64.eval.sequence.is_poly_ops
-        ModelKit._arc_predict!(T.u, H.param.F.cache.f64, Val(K), tx_k, T.seg.param.tp)
-    else
-        homotopy_taylor!(T.u, Val(K), H, T.seg, tx_k, at, nothing; incremental = (K > 1))
-    end
+    _tracking_taylor!(T.u, Val(K), T.homotopy, T.seg, tx_k, at)
     LinearAlgebra.ldiv!(T.ẋ, T.LU, T.u)
     st.solves += 1
     all(isfinite, T.ẋ) || return false
@@ -254,12 +248,12 @@ end
     true
 end
 
-@noinline function _f64_taylor_curved_sh!(T::Tracker, st::TrackState, ord::Int)::Bool
-    _f64_taylor_order!(T, Val(1), T.tx, 0.0, st) || return false
+@noinline function _f64_taylor_full!(T::Tracker, st::TrackState, ord::Int, at)::Bool
+    _f64_taylor_order!(T, Val(1), T.tx, at, st) || return false
     ord == 1 && return true
-    _f64_taylor_order!(T, Val(2), T.tx, 0.0, st) || return false
+    _f64_taylor_order!(T, Val(2), T.tx, at, st) || return false
     ord == 2 && return true
-    _f64_taylor_order!(T, Val(3), T.tx, 0.0, st)
+    _f64_taylor_order!(T, Val(3), T.tx, at, st)
 end
 
 function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
@@ -275,14 +269,7 @@ function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
         _copy_tx_rows!(T.tx3.data, X, Val(3))
         return _f64_taylor_order!(T, Val(3), T.tx3, at, st)
     end
-    if _is_solver_homotopy(T.homotopy)
-        return _f64_taylor_curved_sh!(T, st, ord)
-    end
-    _f64_taylor_order!(T, Val(1), T.tx, at, st) || return false
-    ord == 1 && return true
-    _f64_taylor_order!(T, Val(2), T.tx, at, st) || return false
-    ord == 2 && return true
-    _f64_taylor_order!(T, Val(3), T.tx, at, st)
+    _f64_taylor_full!(T, st, ord, _is_solver_homotopy(T.homotopy) ? 0.0 : at)
 end
 
 @noinline function _ext_taylor_seed_other!(L::Extended, @nospecialize(x_in::AbstractVector))

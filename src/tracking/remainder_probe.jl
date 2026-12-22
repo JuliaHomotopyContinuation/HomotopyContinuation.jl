@@ -152,12 +152,11 @@ end
     p_hist = _regular_history!(st)
     d = is_init ? T.Δx : p_hist.update
     length(d) == length(T.w) || return false
-    H = unwrap_homotopy(T.homotopy)
+    F, p = _probe_inputs(T.homotopy, T.seg)
     if T.rung[] > F64_DD_RESIDUAL
         B = T.rung[] == DOUBLE_DOUBLE ? dd_buffer(T) : qd_buffer(T)
-        return _extended_probe!(T, st, is_init, H.F, B, d, arm_only)
+        return _extended_probe!(T, st, is_init, F, B, d, arm_only)
     end
-    p = _is_solver_homotopy(T.homotopy) ? T.seg.param.pt : T.seg.pt
     arm_only && _fixed_probe(st) === nothing && _freeze_probe!(st, T.w)
     scale = _probe_scale(st, T.w)
     @inbounds for i in eachindex(T.w)
@@ -169,7 +168,7 @@ end
     # still see the true Newton residual `T.u`.
     u_probe = p_hist.u_probe
     length(u_probe) == length(T.u) || resize!(u_probe, length(T.u))
-    ModelKit.evaluate!(u_probe, H.F, T.ẋ, p)
+    ModelKit.evaluate!(u_probe, F, T.ẋ, p)
     if T.LU isa SolverLU && T.LU.tag == LU_QR
         Fqr = T.LU.qr::SplitQR
         saved_ores = Fqr.orth_res[]

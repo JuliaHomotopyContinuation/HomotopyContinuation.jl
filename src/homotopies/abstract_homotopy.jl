@@ -18,7 +18,9 @@ Base.size(H::AbstractSolverHomotopy, d::Integer) = size(H)[d]
 @inline solver_homotopy(H::AbstractSolverHomotopy) = H
 @inline unwrap_homotopy(H::AbstractSolverHomotopy) = H
 @inline _is_param_homotopy(::AbstractSolverHomotopy) = false
-@inline _is_arc_param(::AbstractSolverHomotopy) = false
+_can_probe(::AbstractSolverHomotopy) = false
+# The solver can retain partial groups on a packed backend until the queue is empty.
+@inline _keep_batch_tail(::AbstractSolverHomotopy) = false
 @inline _is_geo_param(::AbstractSolverHomotopy) = false
 @inline _is_curved_param(::AbstractSolverHomotopy) = false
 @inline _is_solver_homotopy(::AbstractSolverHomotopy) = false
@@ -142,6 +144,9 @@ function homotopy_eval_and_jac! end
 function homotopy_eval! end
 function homotopy_prepare_taylor! end
 function homotopy_taylor! end
+
+@inline _tracking_taylor!(u, order::Val{K}, H, S, tx, at) where {K} =
+    homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
 
 # Protocol-safe reuse-at wrappers (default to full evaluation for custom homotopies;
 # specialized for `ParameterHomotopy` to reuse cached `B.p`/`S.pt` at unchanged `at`).

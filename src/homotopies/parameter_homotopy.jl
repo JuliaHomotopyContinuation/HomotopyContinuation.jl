@@ -75,7 +75,9 @@ Base.reverse(H::ParameterHomotopy) = ParameterHomotopy(H.F, H.q, H.p; path = H.p
 make_segment(H::ParameterHomotopy) = SegmentState(H)
 @inline _curved(H::ParameterHomotopy) = H.path === :arc && !iszero(H.bend[])
 @inline _is_param_homotopy(::ParameterHomotopy) = true
-@inline _is_arc_param(H::ParameterHomotopy) = _curved(H)
+_can_probe(H::ParameterHomotopy) =
+    batch_eval_system(H.F) isa ModelKit.InterpretedSystem && batch_scaling(H.F) === nothing
+@inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
 homotopy_is_linear_t(H::ParameterHomotopy) = H.path === :linear || (H.path === :arc && iszero(H.bend[]))
@@ -217,6 +219,15 @@ end
     @inbounds for i in axes(D, 2)
         D[2, i] = a.l * (ComplexQD(H.q[i]) - ComplexQD(H.p[i]))
     end
+end
+
+_probe_inputs(H::ParameterHomotopy, S::SegmentState) = (H.F, S.pt)
+
+# Both endpoints use remaining time on the original line. Subtract in the
+# higher precision so a short distance at either endpoint survives a restart.
+function _line_segment(from::Real, to::Real)
+    r = Float64x4(from)
+    _LinearRestart(1 - r, r, r - Float64x4(to))
 end
 
 function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)

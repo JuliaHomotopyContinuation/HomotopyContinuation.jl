@@ -92,3 +92,49 @@ end
             norm(r.x - goals[r.start], Inf) < 1e-8, R.records)
     end
 end
+
+@testset "Parameter values reused by the packed Taylor pass" begin
+    hc = HomotopyContinuation
+    @var x p[1:3]
+    F = InterpretedSystem(System([x - sum(p)], [x], p))
+    # A zero endpoint forces linear interpolation in one geometric coordinate.
+    a, b = ComplexF64[2, 0, 1 + im], ComplexF64[1, 3, 2 - im]
+    H = ParameterHomotopy(F, a, b; path = :geometric)
+    W = hc.BatchWorkspace(H)
+    S = hc.make_segment(H)
+    for (ca, cb) in ((1.0, 0.0), (0.25, 0.75))
+        chord = (ca, cb) != (1.0, 0.0)
+        hc.set_segment!(S, H, ca, cb)
+        for clocks in (fill(0.25, hc.BATCH_W), range(0.0, 1.0; length = hc.BATCH_W))
+            W.r_buf .= clocks
+            hc.pack_batch_homotopy!(W, H, ca, cb, chord, true)
+            coefficients = copy(W.tp_arc.data)
+            for (lane, r) in enumerate(clocks)
+                hc.set_remaining!(S, H, r)
+                @test map(v -> ModelKit.lane(v, lane), coefficients) ≈ S.tp.data
+            end
+            fill!(W.tp_arc.data, zero(eltype(W.p8)))
+            hc.pack_batch_homotopy!(W, H, ca, cb, chord, false)
+            hc._pack_geo_taylor_from_p8!(W, H, ca, cb)
+            for lane in eachindex(clocks)
+                unpack(v) = ModelKit.lane(v, lane)
+                @test map(unpack, W.tp_arc.data) ≈ map(unpack, coefficients)
+            end
+        end
+    end
+end
+
+@testset "Regular endpoints in full and partial batches" begin
+    @var x p
+    F = InterpretedSystem(System([x^17 - p], [x], [p]))
+    H = ParameterHomotopy(F, [1.0], [2.0])
+    roots = [ComplexF64[cispi(2k / 17)] for k in 0:16]
+    for n in (8, 9, 15, 17)
+        R = solve(H, roots[1:n]; certify = :none, workers = 1, show_progress = false)
+        @test nregular(R) == n
+        for r in R.records
+            @test r.kind === :regular
+            @test r.x ≈ 2.0^(1/17) .* roots[r.start]
+        end
+    end
+end
