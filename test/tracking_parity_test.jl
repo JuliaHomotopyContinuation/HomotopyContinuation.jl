@@ -201,3 +201,69 @@ end
     @test retry() === :accuracy_limit
     @test (st.Δt, st.rejected, st.failures, st.stalls) == (0.05, 3, 1, 2)
 end
+
+@testset "Endgame fallback with inactive lanes" begin
+    hc = HomotopyContinuation
+    @var x p
+    F = InterpretedSystem(System([x^2 * (x - p)], [x], [p]))
+    H = hc.solver_homotopy(ParameterHomotopy(F, [2.0], [1.0]))
+    E = Endgame(H, [ComplexF64[2]])
+    W = hc.BatchWorkspace(H)
+    @test hc._can_batch_regular(E, W)
+    # The first lane is singular. The active lanes have holes and the last group is short.
+    xs = [ComplexF64[v] for v in (1, 0, 1, 0, 1, 0, 0, 1, 1)]
+    pending = [(i, hc.PathResult(:success, y, 1.0, 0.0, 2, 1, 4, 5), 0.0)
+               for (i, y) in enumerate(xs)]
+    for (lo, m) in ((2, 8), (2, 6), (4, 3), (6, 2))
+        mask = hc._batch_regular_mask!(E, W, pending, lo, m)
+        for w in 1:m
+            y = xs[lo + w - 1]
+            regular = first(hc.check_regular(E, y; pre_refined = true, pre_acc = 0.0))
+            @test isodd(mask >> (w - 1)) == regular == (only(y) == 1)
+        end
+    end
+    @test only.(xs) == [1, 0, 1, 0, 1, 0, 0, 1, 1]
+end
+
+@testset "Resuming confirmation counts each step once" begin
+    hc = HomotopyContinuation
+    @var x p
+    F = InterpretedSystem(System([x^2 - p], [x], [p]))
+    H = ParameterHomotopy(F, [1.0], [4.0])
+    x₀ = ComplexF64[1]
+    E = Endgame(H, [x₀])
+    hc.set_segment!(E.confirm.seg, E.homotopy, 1.0, 0.0)
+    st = hc.track_line(E.confirm, x₀, 1, true)
+    @test st isa hc.TrackState
+    E.steps = 7 + st.accepted + st.rejected
+    r = hc._confirm_segment!(E, st, 1.0, false, nothing, Inf, E.confirm.options.max_dd_steps)
+    @test is_success(r) && r.x ≈ ComplexF64[2]
+    @test E.steps == 7 + r.accepted_steps + r.rejected_steps
+end
+
+@testset "A diverging path pauses without a polynomial chart" begin
+    hc = HomotopyContinuation
+    @var x p
+    # The exact branch x = 1/p diverges. The sine term prevents a polynomial chart.
+    F = InterpretedSystem(System([x - 1/p + sin(x*p - 1)], [x], [p]))
+    H = hc.solver_homotopy(ParameterHomotopy(F, [1.0], [0.0]))
+    E = Endgame(H, [ComplexF64[1]])
+    @test !hc._has_charts(E) && hc.can_batch_track(E.confirm)
+    r = 1e-11
+    xb = ComplexF64[1/r]
+    ref = hc.endgame(E, xb, r)
+    @test ref.kind === :at_infinity
+    for n in (8, 9)
+        starts = [copy(xb) for _ in 1:n]
+        records = [hc.PathRecord(i, :success, copy(xb), 0, hc.PathResult[],
+            :none, :none, 0, 0, nothing, nothing) for i in 1:n]
+        scratch = Ref{Union{Nothing,Vector{Any}}}(nothing)
+        hc._initial_endgames!(records, [H], [E], starts, Vector{hc.ExtPoint}(nothing, n),
+            collect(1:n), r, E.options, nothing, nothing, scratch)
+        for rec in records
+            result = rec.endgame
+            @test (result.kind, result.steps, result.confirmation, result.radius) ==
+                (ref.kind, ref.steps, ref.confirmation, ref.radius)
+        end
+    end
+end

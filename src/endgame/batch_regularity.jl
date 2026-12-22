@@ -10,94 +10,65 @@
         W.F_int isa ModelKit.InterpretedSystem && !isempty(W.jac_row_ptr)
 end
 
-# Return one bit per accepted lane. W.r_buf holds the corresponding condition
-# estimates until the caller consumes the mask. Other lanes need check_regular.
-@noinline function _batch_regular_mask!(Ew::Endgame, W::BatchWorkspace,
-        pending::Vector{Tuple{Int,PathResult,Float64}}, lo::Int, m::Int)
+# Inactive lanes repeat a live point. Only bits in mask can produce a result.
+function _pack_regular_points!(W, mask)
+    first = trailing_zeros(mask) + 1
+    raw_x = reinterpret(reshape, Float64, W.x8)
+    @inbounds for w = 1:BATCH_W
+        src = isodd(mask >> (w - 1)) ? w : first
+        x = W.slots[src].x̂
+        for j in eachindex(x)
+            raw_x[w, j] = real(x[j])
+            raw_x[BATCH_W + w, j] = imag(x[j])
+        end
+    end
+end
+
+@inline function _batch_jac_abs(re, im)
+    r2 = muladd(re, re, im * im)
+    0x1p-996 ≤ r2 < 0x1p996 ? sqrt(r2) : hypot(re, im)
+end
+
+@inline function _regular_row_max(W, raw_t, w, i, sc)
+    mx = 0.0
+    @inbounds for p = Int(W.jac_row_ptr[i]):(Int(W.jac_row_ptr[i + 1]) - 1)
+        k = Int(W.jac_slot_idx[p])
+        re, im = raw_t[w, k], raw_t[BATCH_W + w, k]
+        isfinite(re) && isfinite(im) || return (false, 0.0)
+        a = _batch_jac_abs(re, im) * sc[Int(W.jac_col_idx[p])]
+        a > mx && (mx = a)
+    end
+    (true, mx)
+end
+
+# Equilibrate J at the endpoint against the reference Jacobian. Leave the
+# condition estimates in r_buf for the caller and the variable scales in M.
+function _regular_condition_mask!(Ew, W, pending, lo, m)
     n = W.n
     F_int = W.F_int::ModelKit.InterpretedSystem
-    _, q_t = target_system_and_params(Ew.homotopy)
     jac8 = ModelKit.tapes(F_int.cache, Vector{ModelKit.ComplexVec8}).jac
-    T = Ew.tracker
-    phase = Ew.phase
-    sing_cond = Ew.options.sing_cond
-    pert_cond_limit = Ew.certsys !== nothing ? min(sing_cond, 1e12) : sing_cond
-    cond_thresh = min(0.01 * sing_cond, 1e8)
     slots = W.slots
-    row_ptr, col_idx, slot_idx = W.jac_row_ptr, W.jac_col_idx, W.jac_slot_idx
-
-    @inbounds for j in eachindex(W.p8)
-        W.p8[j] = ModelKit.ComplexVec8(ComplexF64(q_t[j]))
-    end
-
-    # Stage 1a: evaluate J_ref at y + 0.1 * sc * phase in 8-wide SIMD (read directly from tape).
-    raw_x = reinterpret(reshape, Float64, W.x8)
+    row_ptr, col_idx = W.jac_row_ptr, W.jac_col_idx
+    mask = (1 << m) - 1
     @inbounds for w = 1:m
         y = pending[lo + w - 1][2].x
-        sc = slots[w].M
-        wi = BATCH_W + w
-        for j = 1:n
-            yj = y[j]
-            sj = max(abs(yj), PERTURBATION_FLOOR * T.s[j], floatmin())
-            sc[j] = sj
-            yr = yj + 0.1 * sj * phase[j]
-            raw_x[w, j]  = real(yr)
-            raw_x[wi, j] = imag(yr)
-        end
+        slot = slots[w]
+        _perturbation_scale!(slot.M, y, Ew.tracker.s)
+        _perturb!(slot.x̂, y, slot.M, Ew.phase, 0.1)
     end
-    if m < BATCH_W
-        @inbounds for w = (m + 1):BATCH_W
-            wi = BATCH_W + w
-            for j = 1:n
-                raw_x[w, j]  = raw_x[1, j]
-                raw_x[wi, j] = raw_x[BATCH_W + 1, j]
-            end
-        end
-    end
+    _pack_regular_points!(W, mask)
     ModelKit.execute!(W.u8, jac8, W.x8, W.p8)
     raw_t = reinterpret(reshape, Float64, jac8.tape)
-    ref_ok_mask = 0
+    ref_ok_mask = mask
     @inbounds for w = 1:m
-        sc = slots[w].M
-        mref = slots[w].w
-        wi = BATCH_W + w
-        ok_r = true
+        slot = slots[w]
         for i = 1:n
-            mx = 0.0
-            for p = Int(row_ptr[i]):(Int(row_ptr[i + 1]) - 1)
-                k = Int(slot_idx[p])
-                jr, ji = raw_t[w, k], raw_t[wi, k]
-                if !(isfinite(jr) && isfinite(ji))
-                    ok_r = false
-                end
-                r2 = muladd(jr, jr, ji * ji)
-                a = ((0x1p-996 <= r2 < 0x1p996) ? sqrt(r2) : hypot(jr, ji)) * sc[Int(col_idx[p])]
-                a > mx && (mx = a)
-            end
-            mref[i] = mx
+            ok, slot.w[i] = _regular_row_max(W, raw_t, w, i, slot.M)
+            ok || (ref_ok_mask &= ~(1 << (w - 1)))
         end
-        ok_r && (ref_ok_mask |= 1 << (w - 1))
+        copyto!(slot.x̂, pending[lo + w - 1][2].x)
     end
-
-    # Stage 1b: evaluate J(y) in 8-wide SIMD, equilibrate in-place in W.U8, compute 1-norms.
-    @inbounds for w = 1:m
-        y = pending[lo + w - 1][2].x
-        wi = BATCH_W + w
-        for j = 1:n
-            yj = y[j]
-            raw_x[w, j]  = real(yj)
-            raw_x[wi, j] = imag(yj)
-        end
-    end
-    if m < BATCH_W
-        @inbounds for w = (m + 1):BATCH_W
-            wi = BATCH_W + w
-            for j = 1:n
-                raw_x[w, j]  = raw_x[1, j]
-                raw_x[wi, j] = raw_x[BATCH_W + 1, j]
-            end
-        end
-    end
+    _pack_regular_points!(W, mask)
     ModelKit.execute!(W.u8, W.U8, jac8, W.x8, W.p8)
     raw_U = reinterpret(reshape, Float64, W.U8)
     eq_ok_mask = 0
@@ -109,17 +80,8 @@ end
         ref_ok = ((ref_ok_mask >> (w - 1)) & 1) != 0
         ok_eq = true
         for i = 1:n
-            my = 0.0
-            for p = Int(row_ptr[i]):(Int(row_ptr[i + 1]) - 1)
-                k = Int(slot_idx[p])
-                jr, ji = raw_t[w, k], raw_t[wi, k]
-                if !(isfinite(jr) && isfinite(ji))
-                    ok_eq = false
-                end
-                r2 = muladd(jr, jr, ji * ji)
-                a = ((0x1p-996 <= r2 < 0x1p996) ? sqrt(r2) : hypot(jr, ji)) * sc[Int(col_idx[p])]
-                a > my && (my = a)
-            end
+            ok, my = _regular_row_max(W, raw_t, w, i, sc)
+            ok_eq &= ok
             sc_i = (ref_ok && isfinite(mref[i])) ? max(my, mref[i]) : my
             if sc_i > 0.0 && isfinite(sc_i)
                 inv_row[i] = 1.0 / sc_i
@@ -142,16 +104,10 @@ end
                 if !(isfinite(ur) && isfinite(ui))
                     ok_eq = false
                 end
-                r2 = muladd(ur, ur, ui * ui)
-                col_sum[c] += (0x1p-996 <= r2 < 0x1p996) ? sqrt(r2) : hypot(ur, ui)
+                col_sum[c] += _batch_jac_abs(ur, ui)
             end
         end
-        anorm = 0.0
-        for c = 1:n
-            cs = col_sum[c]
-            cs > anorm && (anorm = cs)
-        end
-        W.s_buf[w] = anorm
+        W.s_buf[w] = maximum(col_sum)
         ok_eq && (eq_ok_mask |= 1 << (w - 1))
     end
     if m < BATCH_W
@@ -167,7 +123,7 @@ end
         end
     end
 
-    # Stage 1c: 8-wide SIMD LU factorization + per-lane 1-norm condition estimate.
+    limit = min(_rescale_threshold(Ew), _perturbation_limit(Ew))
     batch_factorize!(W.lu8, W.U8)
     active_mask = 0
     @inbounds for w = 1:m
@@ -176,176 +132,91 @@ end
         try_extract_lane!(Ew.cond_lu, W.lu8, w) || continue
         κ = _condest_1norm_with_anorm!(Ew.cond_lu, W.s_buf[w], n, n, Ew.c_v, Ew.c_ξ, Ew.c_x)
         W.r_buf[w] = κ
-        if isfinite(κ) && κ < cond_thresh && κ < pert_cond_limit
+        if isfinite(κ) && κ < limit
             active_mask |= 1 << (w - 1)
         end
     end
 
-    # Stage 2 & 3: 8-wide SIMD perturbation Newton steps #1 & #2 at δ = PERTURBATIONS[1].
-    pass_mask = 0
-    if active_mask != 0
-        δ = PERTURBATIONS[1]
-        first_w = trailing_zeros(active_mask) + 1
-        @inbounds for w = 1:m
-            ((active_mask >> (w - 1)) & 1) == 0 && continue
-            y = pending[lo + w - 1][2].x
-            sc = slots[w].M
-            y2 = slots[w].x̂
-            wi = BATCH_W + w
-            for j = 1:n
-                v = y[j] + δ * sc[j] * phase[j]
-                y2[j] = v
-                raw_x[w, j]  = real(v)
-                raw_x[wi, j] = imag(v)
-            end
-        end
-        @inbounds for w = 1:BATCH_W
-            ((active_mask >> (w - 1)) & 1) != 0 && continue
-            wi = BATCH_W + w
-            w1i = BATCH_W + first_w
-            for j = 1:n
-                raw_x[w, j]  = raw_x[first_w, j]
-                raw_x[wi, j] = raw_x[w1i, j]
-            end
-        end
-        _evaluate_factor!(W, T.options, false)
-        raw_u = reinterpret(reshape, Float64, W.u8)
-        raw_dx = reinterpret(reshape, Float64, W.Δx8)
-        B = EXTENDED_TRACKING ? dd_res_buffer(T) : nothing
-        if B !== nothing
-            @inbounds for j in eachindex(B.p)
-                B.p[j] = ComplexDF64(q_t[j])
-            end
-            @inbounds for w = 1:m
-                ((active_mask >> (w - 1)) & 1) == 0 && continue
-                if !W.lu8.nonsingular[w]
-                    active_mask &= ~(1 << (w - 1))
-                    continue
-                end
-                y2 = slots[w].x̂
-                for j = 1:n
-                    B.x[j] = ComplexDF64(y2[j])
-                end
-                ModelKit.evaluate!(B.u, F_int, B.x, B.p)
-                wi = BATCH_W + w
-                for i = 1:n
-                    ui = ComplexF64(B.u[i])
-                    raw_u[w, i]  = real(ui)
-                    raw_u[wi, i] = imag(ui)
-                end
-            end
-        else
-            @inbounds for w = 1:m
-                if ((active_mask >> (w - 1)) & 1) != 0 && !W.lu8.nonsingular[w]
-                    active_mask &= ~(1 << (w - 1))
-                end
-            end
-        end
-        if active_mask != 0
-            batch_ldiv!(W.Δx8, W.lu8, W.u8)
-            @inbounds for w = 1:m
-                ((active_mask >> (w - 1)) & 1) == 0 && continue
-                sc = slots[w].M
-                y2 = slots[w].x̂
-                wi = BATCH_W + w
-                n1 = 0.0
-                fin = true
-                for j = 1:n
-                    dr, di = raw_dx[w, j], raw_dx[wi, j]
-                    if !(isfinite(dr) && isfinite(di))
-                        fin = false; break
-                    end
-                    a = hypot(dr, di) / sc[j]
-                    a > n1 && (n1 = a)
-                    y2[j] -= ComplexF64(dr, di)
-                end
-                if fin && isfinite(n1) && n1 > 0.0
-                    W.s_buf[w] = n1
-                else
-                    active_mask &= ~(1 << (w - 1))
-                end
-            end
-        end
+    active_mask
+end
 
-        if active_mask != 0
-            first_w = trailing_zeros(active_mask) + 1
-            @inbounds for w = 1:m
-                ((active_mask >> (w - 1)) & 1) == 0 && continue
-                y2 = slots[w].x̂
-                wi = BATCH_W + w
-                for j = 1:n
-                    v = y2[j]
-                    raw_x[w, j]  = real(v)
-                    raw_x[wi, j] = imag(v)
-                end
+# Evaluate and solve one Newton correction for all remaining lanes. The
+# residual can use double-double precision while the factorization stays SIMD.
+function _regular_newton_batch!(W, opts, B, mask, m)
+    _pack_regular_points!(W, mask)
+    _evaluate_factor!(W, opts, false)
+    raw_u = reinterpret(reshape, Float64, W.u8)
+    @inbounds for w = 1:m
+        isodd(mask >> (w - 1)) || continue
+        if !W.lu8.nonsingular[w]
+            mask &= ~(1 << (w - 1))
+        elseif B !== nothing
+            x = W.slots[w].x̂
+            for j in eachindex(x)
+                B.x[j] = ComplexDF64(x[j])
             end
-            @inbounds for w = 1:BATCH_W
-                ((active_mask >> (w - 1)) & 1) != 0 && continue
-                wi = BATCH_W + w
-                w1i = BATCH_W + first_w
-                for j = 1:n
-                    raw_x[w, j]  = raw_x[first_w, j]
-                    raw_x[wi, j] = raw_x[w1i, j]
-                end
-            end
-            _evaluate_factor!(W, T.options, false)
-            if B !== nothing
-                @inbounds for w = 1:m
-                    ((active_mask >> (w - 1)) & 1) == 0 && continue
-                    if !W.lu8.nonsingular[w]
-                        active_mask &= ~(1 << (w - 1))
-                        continue
-                    end
-                    y2 = slots[w].x̂
-                    for j = 1:n
-                        B.x[j] = ComplexDF64(y2[j])
-                    end
-                    ModelKit.evaluate!(B.u, F_int, B.x, B.p)
-                    wi = BATCH_W + w
-                    for i = 1:n
-                        ui = ComplexF64(B.u[i])
-                        raw_u[w, i]  = real(ui)
-                        raw_u[wi, i] = imag(ui)
-                    end
-                end
-            else
-                @inbounds for w = 1:m
-                    if ((active_mask >> (w - 1)) & 1) != 0 && !W.lu8.nonsingular[w]
-                        active_mask &= ~(1 << (w - 1))
-                    end
-                end
-            end
-            if active_mask != 0
-                batch_ldiv!(W.Δx8, W.lu8, W.u8)
-                @inbounds for w = 1:m
-                    ((active_mask >> (w - 1)) & 1) == 0 && continue
-                    y = pending[lo + w - 1][2].x
-                    pre_acc = pending[lo + w - 1][3]
-                    sc = slots[w].M
-                    y2 = slots[w].x̂
-                    wi = BATCH_W + w
-                    n2 = 0.0
-                    drift = 0.0
-                    fin = true
-                    for j = 1:n
-                        dr, di = raw_dx[w, j], raw_dx[wi, j]
-                        if !(isfinite(dr) && isfinite(di))
-                            fin = false; break
-                        end
-                        a = hypot(dr, di) / sc[j]
-                        a > n2 && (n2 = a)
-                        d_j = abs((y2[j] - ComplexF64(dr, di)) - y[j]) / sc[j]
-                        d_j > drift && (drift = d_j)
-                    end
-                    if fin
-                        Θ = n2 / W.s_buf[w]
-                        if isfinite(Θ) && Θ < QUADRATIC && drift ≤ max(0.1 * δ, 10.0 * pre_acc)
-                            pass_mask |= 1 << (w - 1)
-                        end
-                    end
-                end
+            ModelKit.evaluate!(B.u, W.F_int, B.x, B.p)
+            for i = 1:W.n
+                ui = ComplexF64(B.u[i])
+                raw_u[w, i] = real(ui)
+                raw_u[BATCH_W + w, i] = imag(ui)
             end
         end
     end
-    pass_mask
+    mask == 0 && return 0
+    batch_ldiv!(W.Δx8, W.lu8, W.u8)
+    raw_dx = reinterpret(reshape, Float64, W.Δx8)
+    @inbounds for w = 1:m
+        isodd(mask >> (w - 1)) || continue
+        Δx = W.slots[w].Δx
+        for j in eachindex(Δx)
+            Δx[j] = ComplexF64(raw_dx[w, j], raw_dx[BATCH_W + w, j])
+        end
+    end
+    mask
+end
+
+# Accept only lanes that pass the first perturbation. All other lanes go
+# through the full scalar check, including smaller perturbations.
+@noinline function _batch_regular_mask!(Ew::Endgame, W::BatchWorkspace,
+        pending::Vector{Tuple{Int,PathResult,Float64}}, lo::Int, m::Int)
+    m == 0 && return 0
+    _, q_t = target_system_and_params(Ew.homotopy)
+    @inbounds for j in eachindex(W.p8)
+        W.p8[j] = ModelKit.ComplexVec8(ComplexF64(q_t[j]))
+    end
+    mask = _regular_condition_mask!(Ew, W, pending, lo, m)
+    mask == 0 && return 0
+    T = Ew.tracker
+    B = EXTENDED_TRACKING ? dd_res_buffer(T) : nothing
+    if B !== nothing
+        @inbounds for j in eachindex(B.p)
+            B.p[j] = ComplexDF64(q_t[j])
+        end
+    end
+    δ = PERTURBATIONS[1]
+    @inbounds for w = 1:m
+        isodd(mask >> (w - 1)) || continue
+        slot = W.slots[w]
+        _perturb!(slot.x̂, pending[lo + w - 1][2].x, slot.M, Ew.phase, δ)
+    end
+    mask = _regular_newton_batch!(W, T.options, B, mask, m)
+    @inbounds for w = 1:m
+        isodd(mask >> (w - 1)) || continue
+        slot = W.slots[w]
+        n1 = _first_correction!(slot.x̂, slot.Δx, slot.M)
+        W.s_buf[w] = n1
+        isfinite(n1) && n1 > 0.0 || (mask &= ~(1 << (w - 1)))
+    end
+    mask == 0 && return 0
+    mask = _regular_newton_batch!(W, T.options, B, mask, m)
+    @inbounds for w = 1:m
+        isodd(mask >> (w - 1)) || continue
+        slot = W.slots[w]
+        _, endpoint, acc = pending[lo + w - 1]
+        verdict, _ = _perturbation_test(slot.x̂, slot.Δx, slot.M, endpoint.x,
+            W.s_buf[w], δ, acc)
+        verdict === :regular || (mask &= ~(1 << (w - 1)))
+    end
+    mask
 end

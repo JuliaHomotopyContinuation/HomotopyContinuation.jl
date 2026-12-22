@@ -752,36 +752,33 @@ Base.@nospecializeinfer @noinline function _confirm_handle_pause!(E::Endgame, st
             end
         end
     end
-    prev_p = st.accepted + st.rejected
-    res2 = drive_line(E.confirm, st, E.options.confirm_budget, false,
-        blowup_σ, blowup_thresh, E.confirm.options.max_dd_steps)
-    if res2 isa TrackState
-        E.steps += res2.accepted + res2.rejected - prev_p
-        return confirm_from_blowup!(E, res2, c_start, R, s₀)
+    res = _confirm_segment!(E, st, c_start, false, blowup_σ, blowup_thresh,
+        E.confirm.options.max_dd_steps)
+    res isa TrackState ? confirm_from_blowup!(E, res, c_start, R, s₀) : res
+end
+
+# A resumed state already includes the work done before the pause. Snapshot
+# the count before drive_line mutates that state, even if it pauses again.
+Base.@nospecializeinfer function _confirm_segment!(E::Endgame, @nospecialize(start), c_start,
+        pause, blowup_σ, blowup_thresh, dd_limit)
+    previous = start isa TrackState ? _path_steps(start) : 0
+    res = if start isa TrackState
+        drive_line(E.confirm, start, E.options.confirm_budget, pause, blowup_σ, blowup_thresh, dd_limit)
+    else
+        set_segment!(E.confirm.seg, E.homotopy, c_start, 0.0)
+        track_line(E.confirm, start, E.options.confirm_budget, pause, blowup_σ, blowup_thresh, dd_limit)
     end
-    E.steps += res2.accepted_steps + res2.rejected_steps - prev_p
-    res2
+    E.steps += _path_steps(res) - previous
+    res
 end
 
 Base.@nospecializeinfer @noinline function _confirm_track_or_drive!(E::Endgame, @nospecialize(x_or_st), c_start::Float64,
         R::EndgameResult, s₀::Int, blowup_σ::Union{Nothing,Vector{Float64}},
         blowup_thresh::Float64, dd_pause::Int)
-    prev_steps = x_or_st isa TrackState ? (x_or_st.accepted + x_or_st.rejected) : 0
-    res = if x_or_st isa TrackState
-        @endgame_route E resume
-        drive_line(E.confirm, x_or_st, E.options.confirm_budget, true,
-            blowup_σ, blowup_thresh, dd_pause)
-    else
-        set_segment!(E.confirm.seg, E.homotopy, c_start, 0.0)
-        track_line(E.confirm, x_or_st, E.options.confirm_budget, true,
-            blowup_σ, blowup_thresh, dd_pause)
-    end
-    if res isa TrackState
-        E.steps += res.accepted + res.rejected - prev_steps
-        return _confirm_handle_pause!(E, res, c_start, R, s₀, blowup_σ, blowup_thresh)
-    end
-    E.steps += res.accepted_steps + res.rejected_steps - prev_steps
-    res
+    x_or_st isa TrackState && (@endgame_route E resume)
+    res = _confirm_segment!(E, x_or_st, c_start, true, blowup_σ, blowup_thresh, dd_pause)
+    res isa TrackState || return res
+    _confirm_handle_pause!(E, res, c_start, R, s₀, blowup_σ, blowup_thresh)
 end
 
 Base.@nospecializeinfer @noinline _try_qd_confirm_failed_pos(E::Endgame,
@@ -837,16 +834,13 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
         # `prefix isa PathResult`: replay with blowup pause hook if huge coordinates appeared
         if use_chart && all(isfinite, prefix.x) &&
                 any(j -> abs(prefix.x[j]) > 100.0 * E.σ[j], eachindex(E.σ))
-            set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
-            res = track_line(E.confirm, x_in, E.options.confirm_budget, false,
-                blowup_σ, blowup_thresh)
+            res = _confirm_segment!(E, x_in, r_e, false, blowup_σ, blowup_thresh,
+                E.confirm.options.max_dd_steps)
             if res isa TrackState
-                E.steps += res.accepted + res.rejected
                 out = confirm_from_blowup!(E, res, r_e, R, s₀)
                 out isa EndgameResult && return out
                 out
             else
-                E.steps += res.accepted_steps + res.rejected_steps
                 res
             end
         else

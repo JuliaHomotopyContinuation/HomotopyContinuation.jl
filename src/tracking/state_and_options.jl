@@ -515,6 +515,9 @@ TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
     TrackState(x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
         β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing)
 
+_path_steps(st::TrackState) = st.accepted + st.rejected
+_path_steps(r::PathResult) = r.accepted_steps + r.rejected_steps
+
 function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerOptions)
     copyto!(st.x, x₀)
     st.r = 1.0

@@ -176,15 +176,13 @@ end
 struct EndgameFinishSink{E} <: AbstractBatchSink
     records::Vector{PathRecord}
     E::E
-    boundary::Vector{Vector{ComplexF64}}
-    r_e::Float64
     certs::Union{Nothing,Vector{Union{Nothing,Certificate}}}
     deferred::Vector{Any}
     pending_reg::Vector{Tuple{Int,PathResult,Float64}}
     batch_regular::Bool
 end
-EndgameFinishSink(records, E, boundary, r_e, certs, deferred, batch_regular::Bool = false) =
-    EndgameFinishSink(records, E, boundary, r_e, certs, deferred,
+EndgameFinishSink(records, E, certs, deferred, batch_regular::Bool = false) =
+    EndgameFinishSink(records, E, certs, deferred,
         sizehint!(Tuple{Int,PathResult,Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular)
 
 @noinline function _emit_done!(sink::FirstPassSink, k::Int, r::PathResult)
@@ -223,62 +221,58 @@ end
     nothing
 end
 
-@noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix)
-    Ew = sink.E
-    if prefix isa PathResult
-        if sink.batch_regular && is_success(prefix) && prefix.x_ext === nothing
-            pre_refined, pre_acc = _check_pre_refined(Ew.confirm, prefix, Ew.σ)
-            if pre_refined && all(isfinite, prefix.x)
-                push!(sink.pending_reg, (i, prefix, pre_acc))
-                return nothing
-            end
-        end
-        Ew.steps = prefix.accepted_steps + prefix.rejected_steps
-        Ew.suspect = false
-        Ew.last_cert = nothing
-        f = regular_finish(Ew, prefix, Ew.confirm)
-        if f !== nothing
-            rec = sink.records[i]
-            set_verdict!(rec, f)
-            certs = sink.certs
-            certs === nothing || (certs[rec.start] = Ew.last_cert)
-            return nothing
-        end
+function _emit_done!(sink::EndgameFinishSink, i::Int, st::TrackState)
+    sink.deferred[i] = snapshot_paused_tracker(st, sink.E.confirm)
+    nothing
+end
+
+@noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix::PathResult)
+    if !is_success(prefix)
         sink.deferred[i] = prefix
+        return nothing
+    end
+    # Capture the correction before the next lane overwrites confirm.Δx.
+    pre_refined, acc = _check_pre_refined(sink.E.confirm, prefix, sink.E.σ)
+    if sink.batch_regular && pre_refined && prefix.x_ext === nothing
+        push!(sink.pending_reg, (i, prefix, acc))
     else
-        sink.deferred[i] = snapshot_paused_tracker(prefix::TrackState, Ew.confirm)
+        _finish_or_defer!(sink, i, prefix, pre_refined, acc)
     end
     nothing
 end
 
-# The last group can contain a single path. It uses the same scalar check
-# as any lane that the SIMD kernel could not confirm.
+function _finish_or_defer!(sink, i, prefix, pre_refined, acc)
+    E = sink.E
+    E.steps = _path_steps(prefix)
+    E.suspect = false
+    E.last_cert = nothing
+    result = regular_finish(E, prefix, pre_refined, acc)
+    if result === nothing
+        sink.deferred[i] = prefix
+    else
+        rec = sink.records[i]
+        set_verdict!(rec, result)
+        sink.certs === nothing || (sink.certs[rec.start] = E.last_cert)
+    end
+    nothing
+end
+
+# A single remaining path uses the same scalar test as any unconfirmed lane.
 @noinline function _flush_endgame_sink!(sink::EndgameFinishSink, W::BatchWorkspace)
     pending = sink.pending_reg
-    Ew, certs = sink.E, sink.certs
     for lo in 1:BATCH_W:length(pending)
         m = min(BATCH_W, length(pending) - lo + 1)
-        mask = m == 1 ? 0 : _batch_regular_mask!(Ew, W, pending, lo, m)
+        mask = m == 1 ? 0 : _batch_regular_mask!(sink.E, W, pending, lo, m)
         @inbounds for w in 1:m
-            idx, prefix, pre_acc = pending[lo + w - 1]
-            steps = prefix.accepted_steps + prefix.rejected_steps
-            if ((mask >> (w - 1)) & 1) != 0
-                y, acc, κ, cert = copy(prefix.x), pre_acc, W.r_buf[w], nothing
+            i, prefix, acc = pending[lo + w - 1]
+            if isodd(mask >> (w - 1))
+                rec = sink.records[i]
+                set_verdict!(rec, EndgameResult(:regular, copy(prefix.x), 1, acc, W.r_buf[w],
+                    0.0, _path_steps(prefix), :none, nothing))
+                sink.certs === nothing || (sink.certs[rec.start] = nothing)
             else
-                Ew.steps = steps
-                Ew.suspect = false
-                Ew.last_cert = nothing
-                ok, y, acc, κ = check_regular(Ew, prefix.x; pre_refined = true, pre_acc, x_ext = nothing)
-                if !ok
-                    sink.deferred[idx] = prefix
-                    continue
-                end
-                cert = Ew.last_cert
-                steps = Ew.steps
+                _finish_or_defer!(sink, i, prefix, true, acc)
             end
-            rec = sink.records[idx]
-            set_verdict!(rec, EndgameResult(:regular, y, 1, acc, κ, 0.0, steps, :none, nothing))
-            certs === nothing || (certs[rec.start] = cert)
         end
     end
     empty!(pending)

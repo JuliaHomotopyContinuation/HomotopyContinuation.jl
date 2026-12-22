@@ -547,7 +547,7 @@ end
 
 function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number)
     r = track(T, x; from = ca, to = cb)
-    E.steps += r.accepted_steps + r.rejected_steps
+    E.steps += _path_steps(r)
     E.cost_units += _seg_cost_units(r, T.rung[])
     r
 end
@@ -621,6 +621,45 @@ Base.@nospecializeinfer function _try_certify_regular!(E::Endgame, @nospecialize
     :denom_fail
 end
 
+# Scalar and SIMD verification use the same perturbation and contraction test.
+@inline _perturbation_limit(E) = E.certsys === nothing ? E.options.sing_cond :
+    min(E.options.sing_cond, 1e12)
+@inline _rescale_threshold(E) = min(0.01 * E.options.sing_cond, 1e8)
+
+function _perturbation_scale!(sc, y, s)
+    @inbounds for i in eachindex(y)
+        sc[i] = max(abs(y[i]), PERTURBATION_FLOOR * s[i], floatmin())
+    end
+end
+
+function _perturb!(y2, y, sc, phase, δ)
+    @inbounds for i in eachindex(y)
+        y2[i] = y[i] + δ * sc[i] * phase[i]
+    end
+end
+
+function _first_correction!(y2, Δx, sc)
+    n1 = 0.0
+    @inbounds for i in eachindex(y2)
+        n1 = max(n1, abs(Δx[i]) / sc[i])
+        y2[i] -= Δx[i]
+    end
+    n1
+end
+
+# The second update is only needed to measure the contraction and the total drift.
+function _perturbation_test(y2, Δx, sc, y, n1, δ, acc, Θprev = NaN)
+    n2 = drift = 0.0
+    @inbounds for i in eachindex(y)
+        n2 = max(n2, abs(Δx[i]) / sc[i])
+        drift = max(drift, abs((y2[i] - Δx[i]) - y[i]) / sc[i])
+    end
+    Θ = n2 / n1
+    quadratic = Θ < QUADRATIC || (Θ < QUADRATIC_FALL && Θ < QUADRATIC_FALL * Θprev)
+    quadratic || return (:inconclusive, Θ)
+    (drift ≤ max(0.1 * δ, 10.0 * acc) ? :regular : :drift, Θ)
+end
+
 # Evaluate J at `y` (or `x_ext`) and reference `J_ref` at `y + 0.1 * sc * phase`, then
 # column- and row-equilibrate `J` against `max(|J[i,:]| .* sc, |J_ref[i,:]| .* sc)` so
 # vanishing singular rows are not artificially inflated.
@@ -632,9 +671,7 @@ function _equilibrate_jac_with_ref!(J::Matrix{ComplexF64}, J_ref::Matrix{Complex
         ModelKit.evaluate_and_jacobian!(u, J, F_t, point, q_t)
     end
     all(isfinite, J) || return (false, false, 0.0)
-    @inbounds for i in eachindex(y)
-        y2[i] = y[i] + 0.1 * sc[i] * phase[i]
-    end
+    _perturb!(y2, y, sc, phase, 0.1)
     ModelKit.evaluate_and_jacobian!(u_ref, J_ref, F_t, y2, q_t)
     ref_ok = all(isfinite, J_ref)
     @inbounds for j in axes(J, 2)
@@ -733,9 +770,7 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
         allow_arb::Bool)::Tuple{Bool,Vector{ComplexF64},Float64,Float64}
     H, T = E.homotopy, E.tracker
     sc = E.scbuf
-    @inbounds for i in eachindex(y)
-        sc[i] = max(abs(y[i]), PERTURBATION_FLOOR * T.s[i], floatmin())
-    end
+    _perturbation_scale!(sc, y, T.s)
     J, J_ref, y2, phase = E.Jbuf, T.U, E.y2buf, E.phase
     eq_ok, ref_ok, row_min = _equilibrate_jac_with_ref!(J, J_ref, T.u, E.ubuf, F_t, y, q_t,
         sc, y2, phase; x_ext = (extended_check && pre_refined) ? x_ext : nothing)
@@ -749,7 +784,7 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
     end
     # If a coordinate sits near 0 relative to T.s[i], re-check with natural scale
     # `sc_nat[i] = max(|y[i]|, T.s[i])` and adopt it whenever it strictly improves conditioning.
-    if (!isfinite(κ) || κ > min(0.01 * E.options.sing_cond, 1e8)) &&
+    if (!isfinite(κ) || κ > _rescale_threshold(E)) &&
             any(i -> abs(y[i]) < 1e-3 * T.s[i], eachindex(y))
         sc_nat = Float64[max(abs(y[i]), T.s[i], floatmin()) for i in eachindex(y)]
         y2_nat = similar(y2)
@@ -776,45 +811,27 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
     flat_linear = false
     # above sing_cond (or above 1e12 when a certifier is available, where Float64
     # perturbation contractions at δ = 1e-12 are swamped by κ·eps) only a certificate decides
-    pert_cond_limit = E.certsys !== nothing ? min(E.options.sing_cond, 1e12) : E.options.sing_cond
+    pert_cond_limit = _perturbation_limit(E)
     if κ < pert_cond_limit
         set_segment!(T.seg, H, 1, 0)
         T.rung[] = check_rung
         for δ in PERTURBATIONS
-            @inbounds for i in eachindex(y)
-                y2[i] = y[i] + δ * sc[i] * phase[i]
-            end
+            _perturb!(y2, y, sc, phase, δ)
             target_newton_update!(T, y2, E.reg_state; init_segment = false) || continue
-            n1 = 0.0
-            @inbounds for i in eachindex(y)
-                a = abs(T.Δx[i]) / sc[i]
-                a > n1 && (n1 = a)
-                y2[i] -= T.Δx[i]
-            end
+            n1 = _first_correction!(y2, T.Δx, sc)
             target_newton_update!(T, y2, E.reg_state; init_segment = false) || continue
-            n2 = 0.0
-            drift = 0.0
-            @inbounds for i in eachindex(y)
-                a = abs(T.Δx[i]) / sc[i]
-                a > n2 && (n2 = a)
-                d_i = abs((y2[i] - T.Δx[i]) - y[i]) / sc[i]
-                d_i > drift && (drift = d_i)
-            end
-            Θ = n2 / n1
-            is_quad = Θ < QUADRATIC || (Θ < QUADRATIC_FALL && Θ < QUADRATIC_FALL * Θprev)
-            if is_quad
-                if drift ≤ max(0.1 * δ, 10.0 * acc)
-                    if (!_polynomial_target(E) || E.cert_level !== :none) && E.last_cert === nothing
-                        ok_qc = @static WASM_BUILD ?
-                            _check_regular_quad_cert!(E, y, q_t, max_cert_precision) :
-                            Base.inferencebarrier(_check_regular_quad_cert!)(E, y, q_t, max_cert_precision)::Bool
-                        ok_qc || return (false, copy(y), acc, Inf)
-                    end
-                    return (true, copy(y), acc, κ)
-                else
-                    saw_posdim_drift = true
-                    break
+            verdict, Θ = _perturbation_test(y2, T.Δx, sc, y, n1, δ, acc, Θprev)
+            if verdict === :regular
+                if (!_polynomial_target(E) || E.cert_level !== :none) && E.last_cert === nothing
+                    ok_qc = @static WASM_BUILD ?
+                        _check_regular_quad_cert!(E, y, q_t, max_cert_precision) :
+                        Base.inferencebarrier(_check_regular_quad_cert!)(E, y, q_t, max_cert_precision)::Bool
+                    ok_qc || return (false, copy(y), acc, Inf)
                 end
+                return (true, copy(y), acc, κ)
+            elseif verdict === :drift
+                saw_posdim_drift = true
+                break
             elseif κ < 1e8 && row_min > 1e-4 && isfinite(Θprev) &&
                     0.25 ≤ Θ ≤ 1.1 && Θ ≥ 0.7 * Θprev
                 flat_linear = true
@@ -917,7 +934,10 @@ finish_attempt(E::Endgame, x, c) = regular_finish(E, seg!(E, E.finish, x, c, 0.0
 
 function regular_finish(E, r, T_src = nothing)
     is_success(r) || return nothing
-    pre_refined, pre_acc = _check_pre_refined(T_src, r, E.σ)
+    regular_finish(E, r, _check_pre_refined(T_src, r, E.σ)...)
+end
+
+function regular_finish(E, r, pre_refined::Bool, pre_acc::Float64)
     ok, y, acc, κ = check_regular(E, r.x; pre_refined, pre_acc, x_ext = r.x_ext)
     ok ? EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :none, r.x_ext) : nothing
 end
