@@ -188,7 +188,7 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
                     a = Lr[i, k]^2 + Li[i, k]^2
                     kp, amax = ifelse(a > amax, (i, a), (kp, amax))
                 end
-                (amax > 0.0 && scales[k] * tol2 < amax < Inf) || return dense_retry!(F, A)
+                (1e-290 < amax < 1e290 && scales[k] * tol2 < amax) || return dense_retry!(F, A)
                 piv[k] = kp
                 if kp != k
                     for j = 1:l
@@ -204,23 +204,22 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
                 Lr[k, k] = ir; Li[k, k] = ii
                 @simd ivdep for i = k+1:m
                     r, imv = Lr[i, k], Li[i, k]
-                    Lr[i, k] = r * ir - imv * ii
-                    Li[i, k] = r * ii + imv * ir
+                    Lr[i, k], Li[i, k] = _schur_multiplier(r, imv, ir, ii, Val(true))
                 end
                 for j = k+1:l
                     br, bi = Lr[k, j], Li[k, j]
                     @simd ivdep for i = k+1:m
                         lr, li = Lr[i, k], Li[i, k]
-                        Lr[i, j] = muladd(-lr, br, muladd(li, bi, Lr[i, j]))
-                        Li[i, j] = muladd(-lr, bi, muladd(-li, br, Li[i, j]))
+                        Lr[i, j] = fma(-lr, br, fma(li, bi, Lr[i, j]))
+                        Li[i, j] = fma(-lr, bi, fma(-li, br, Li[i, j]))
                     end
                 end
                 for i = k+1:m
                     lr, li = Lr[i, k], Li[i, k]
                     @simd ivdep for j = 1:g
                         br, bi = Ur[j, k], Ui[j, k]
-                        Ur[j, i] = muladd(-lr, br, muladd(li, bi, Ur[j, i]))
-                        Ui[j, i] = muladd(-lr, bi, muladd(-li, br, Ui[j, i]))
+                        Ur[j, i] = fma(-lr, br, fma(li, bi, Ur[j, i]))
+                        Ui[j, i] = fma(-lr, bi, fma(-li, br, Ui[j, i]))
                     end
                 end
             end
@@ -278,8 +277,8 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::A
                 br, bi = yr[k], yi[k]
                 @simd ivdep for i = k+1:m
                     lr, li = Lr[i, k], Li[i, k]
-                    yr[i] = muladd(-lr, br, muladd(li, bi, yr[i]))
-                    yi[i] = muladd(-lr, bi, muladd(-li, br, yi[i]))
+                    yr[i] = fma(-lr, br, fma(li, bi, yr[i]))
+                    yi[i] = fma(-lr, bi, fma(-li, br, yi[i]))
                 end
             end
             s_off = blk.s_offset
@@ -311,21 +310,20 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::A
                 @simd for j = 1:g
                     gr, gi = xr[j], xi[j]
                     ur, ui = Ur[j, i], Ui[j, i]
-                    sr = muladd(-ur, gr, muladd(ui, gi, sr))
-                    si = muladd(-ur, gi, muladd(-ui, gr, si))
+                    sr = fma(-ur, gr, fma(ui, gi, sr))
+                    si = fma(-ur, gi, fma(-ui, gr, si))
                 end
                 yr[i] = sr; yi[i] = si
             end
             for k = l:-1:1
                 ir, ii = Lr[k, k], Li[k, k]
                 rk, ik = yr[k], yi[k]
-                zr = rk * ir - ik * ii
-                zi = rk * ii + ik * ir
+                zr, zi = _schur_multiplier(rk, ik, ir, ii, Val(true))
                 yr[k], yi[k] = zr, zi
                 @simd ivdep for i = 1:k-1
                     ur, ui = Lr[i, k], Li[i, k]
-                    yr[i] = muladd(-ur, zr, muladd(ui, zi, yr[i]))
-                    yi[i] = muladd(-ur, zi, muladd(-ui, zr, yi[i]))
+                    yr[i] = fma(-ur, zr, fma(ui, zi, yr[i]))
+                    yi[i] = fma(-ur, zi, fma(-ui, zr, yi[i]))
                 end
             end
             for k = 1:l

@@ -1,3 +1,5 @@
+@inline _det_in_range(a2) = 0x1p-200 <= a2 <= 0x1p200
+
 # =========================================================================
 # Universal matrix-invariant complex determinant (zero-transcendental fast path)
 # Represents det(J) = (pr + i*pi) * 2^e with a2 = pr^2 + pi^2 ∈ [2^-200, 2^200].
@@ -14,8 +16,8 @@ const _DET_LN2 = 0.6931471805599453
         zr = ldexp(zr, -ez); zi = ldexp(zi, -ez)
         e += ez
     end
-    nr = muladd(pr, zr, -pi * zi)
-    ni = muladd(pr, zi, pi * zr)
+    nr = fma(pr, zr, -pi * zi)
+    ni = fma(pr, zi, pi * zr)
     mn = max(abs(nr), abs(ni))
     if !(0x1p-100 <= mn <= 0x1p100)
         (0.0 < mn < Inf) || return (0.0, 0.0, typemin(Int))
@@ -28,12 +30,12 @@ end
 
 @inline function _det_norm_raw(pr::Float64, pi::Float64, e::Int, odd::Bool)
     e == typemin(Int) && return (false, 0.0, 0.0, 0.0, 0)
-    a2 = muladd(pr, pr, pi * pi)
-    if !(0x1p-200 <= a2 <= 0x1p200)
+    a2 = fma(pr, pr, pi * pi)
+    if !(_det_in_range(a2))
         (0.0 < a2 < Inf) || return (false, 0.0, 0.0, 0.0, 0)
         en = Base.Math.exponent(max(abs(pr), abs(pi)))
         pr = ldexp(pr, -en); pi = ldexp(pi, -en)
-        a2 = muladd(pr, pr, pi * pi)
+        a2 = fma(pr, pr, pi * pi)
         e += en
     end
     if odd
@@ -46,11 +48,11 @@ end
         ok_l::Bool, lr::Float64, li::Float64, la2::Float64, el::Int, odd_l::Bool)
     (ok_c && ok_l && 0.0 < la2 < Inf) || return (false, 0.0, 0.0, 0.0, 0)
     inv_la2 = inv(la2)
-    pr = muladd(cr, lr, ci * li) * inv_la2
-    pi = muladd(ci, lr, -cr * li) * inv_la2
+    pr = fma(cr, lr, ci * li) * inv_la2
+    pi = fma(ci, lr, -cr * li) * inv_la2
     a2 = ca2 * inv_la2
     e = ec - el
-    if !(0x1p-200 <= a2 <= 0x1p200)
+    if !(_det_in_range(a2))
         return _det_norm_raw(pr, pi, e, odd_l)
     end
     if odd_l
@@ -152,8 +154,8 @@ end
             odd ⊻= (ipiv[k] != k)
             z = A[k, k]
             zr, zi = real(z), imag(z)
-            nr = muladd(pr, zr, -pi * zi)
-            pi = muladd(pr, zi, pi * zr)
+            nr = fma(pr, zr, -pi * zi)
+            pi = fma(pr, zi, pi * zr)
             pr = nr
         end
     else
@@ -161,13 +163,13 @@ end
         @inbounds for k in eachindex(ipiv)
             odd ⊻= (ipiv[k] != k)
             zr, zi = R[k, k], I[k, k]
-            nr = muladd(pr, zr, -pi * zi)
-            pi = muladd(pr, zi, pi * zr)
+            nr = fma(pr, zr, -pi * zi)
+            pi = fma(pr, zi, pi * zr)
             pr = nr
         end
     end
-    a2 = muladd(pr, pr, pi * pi)
-    if 0x1p-200 <= a2 <= 0x1p200
+    a2 = fma(pr, pr, pi * pi)
+    if _det_in_range(a2)
         if odd
             pr = -pr; pi = -pi
         end
@@ -198,12 +200,12 @@ end
         odd ⊻= (ipiv[w, k] != k)
         a = M[k, k]
         zr, zi = a.r[w], a.i[w]
-        nr = muladd(pr, zr, -pi * zi)
-        pi = muladd(pr, zi, pi * zr)
+        nr = fma(pr, zr, -pi * zi)
+        pi = fma(pr, zi, pi * zr)
         pr = nr
     end
-    a2 = muladd(pr, pr, pi * pi)
-    if 0x1p-200 <= a2 <= 0x1p200
+    a2 = fma(pr, pr, pi * pi)
+    if _det_in_range(a2)
         if odd
             pr = -pr; pi = -pi
         end
@@ -244,12 +246,12 @@ function _det_raw(F::SchurLU, w::Int = 1)
         odd ⊻= (a > b) ⊻ (a > c) ⊻ (b > c)
         ip = F.loc[1, i]; iq = F.loc[5, i]
         zr, zi = real(ip), imag(ip)
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
         zr, zi = real(iq), imag(iq)
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F)
@@ -287,12 +289,12 @@ end
         odd ⊻= (a > b) ⊻ (a > c) ⊻ (b > c)
         ip = F.ip[i]; iq = F.iq[i]
         zr, zi = ip.r[w], ip.i[w]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
         zr, zi = iq.r[w], iq.i[w]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F, w)
@@ -331,11 +333,11 @@ function _det_raw(F::BlockSchurLU, w::Int = 1)
         for k = 1:l
             odd ⊻= (piv[k] != k)
             zr, zi = Lr[k, k], Li[k, k]
-            nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+            nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
         end
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F)
@@ -375,11 +377,11 @@ end
             odd ⊻= (piv[w, k] != k)
             a = L[k, k]
             zr, zi = a.r[w], a.i[w]
-            nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+            nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
         end
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F, w)
@@ -433,10 +435,10 @@ function _det_raw(F::TriSchurLU, w::Int = 1)
     lr, li = 1.0, 0.0
     @inbounds for i = 1:F.spec.k
         zr, zi = inv_dr[i], inv_di[i]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, false)
     end
     ok_l, lr, li, la2, el = _det_raw_local_scaled(F)
@@ -468,10 +470,10 @@ end
     @inbounds for i = 1:F.spec.k
         a = inv_d[i]
         zr, zi = a.r[w], a.i[w]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, false)
     end
     ok_l, lr, li, la2, el = _det_raw_local_scaled(F, w)
@@ -497,10 +499,10 @@ function _det_raw(F::BandedLU, w::Int = 1)
     @inbounds for k = 1:F.n
         odd ⊻= (ipiv[k] != k)
         zr, zi = Br[diag, k], Bi[diag, k]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(true, 1.0, 0.0, 1.0, 0, true, lr, li, la2, 0, odd)
     end
     _det_raw_scaled(F, w)
@@ -526,10 +528,10 @@ end
         odd ⊻= (ipiv[w, k] != k)
         a = B[diag, k]
         zr, zi = a.r[w], a.i[w]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
+        nr = fma(lr, zr, -li * zi); li = fma(lr, zi, li * zr); lr = nr
     end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
+    la2 = fma(lr, lr, li * li)
+    if _det_in_range(la2)
         return _det_div_raw(true, 1.0, 0.0, 1.0, 0, true, lr, li, la2, 0, odd)
     end
     _det_raw_scaled(F, w)
@@ -555,10 +557,10 @@ function _det_raw(F::ExtLU, w::Int = 1)
         odd ⊻= (ipiv[k] != k)
         z = ComplexF64(_ext_get(F.mat, k, k))
         zr, zi = real(z), imag(z)
-        nr = muladd(pr, zr, -pi * zi); pi = muladd(pr, zi, pi * zr); pr = nr
+        nr = fma(pr, zr, -pi * zi); pi = fma(pr, zi, pi * zr); pr = nr
     end
-    a2 = muladd(pr, pr, pi * pi)
-    if 0x1p-200 <= a2 <= 0x1p200
+    a2 = fma(pr, pr, pi * pi)
+    if _det_in_range(a2)
         if odd
             pr = -pr; pi = -pi
         end

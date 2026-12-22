@@ -60,9 +60,12 @@ end
     )
 end
 
-@inline function _schur_mul(a::ComplexVec{W}, b::ComplexVec{W}, order::Val) where {W}
-    values = ntuple(w -> _schur_multiplier(a.r[w], a.i[w], b.r[w], b.i[w], order), Val(W))
-    ComplexVec{W}(ntuple(w -> values[w][1], Val(W)), ntuple(w -> values[w][2], Val(W)))
+@inline _schur_mul(a::ComplexVec, b::ComplexVec, ::Val{true}) = _cmul_vec(a, b)
+@inline function _schur_mul(a::ComplexVec{W}, b::ComplexVec{W}, ::Val{false}) where {W}
+    ComplexVec{W}(
+        ModelKit._vfma(a.r, b.r, ModelKit._vneg(ModelKit._vmul(a.i, b.i))),
+        ModelKit._vfma(a.i, b.r, ModelKit._vmul(a.r, b.i)),
+    )
 end
 
 @inline function _choose_lanes(mask, x::NTuple{W}, y::NTuple{W}) where {W}
@@ -73,13 +76,16 @@ end
     ComplexVec{W}(_choose_lanes(mask, x.r, y.r), _choose_lanes(mask, x.i, y.i))
 end
 
+# Match the scalar pivot comparisons and denominators in _schur_elim32.
+@inline _schur_norm2(z::ComplexVec) = ModelKit._vfma(z.r, z.r, ModelKit._vmul(z.i, z.i))
+
 @inline function _schur_local_pivots!(F::BatchSchurLU{W}, A, i, a, b, c, h, k) where {W}
     # Same two partial pivots and tie rules as _schur_elim32. Return false
     # before either division if any lane needs the scalar safety checks.
     @inbounds begin
         x, y, z = A[a, h], A[b, h], A[c, h]
         u, v, t = A[a, k], A[b, k], A[c, k]
-        sa, sb, sc = abs2(x), abs2(y), abs2(z)
+        sa, sb, sc = _schur_norm2(x), _schur_norm2(y), _schur_norm2(z)
         mb = ntuple(w -> sb[w] > sa[w], Val(W))
         sab = _choose_lanes(mb, sb, sa)
         mc = ntuple(w -> sc[w] > sab[w], Val(W))
@@ -93,10 +99,10 @@ end
         m = _schur_mul(y, ip, Val(false))
         n = _schur_mul(z, ip, Val(true))
         q, r = _fnmadd(m, u, v), _fnmadd(n, u, t)
-        sq0, sr = abs2(q), abs2(r)
+        sq0, sr = _schur_norm2(q), _schur_norm2(r)
         sw = ntuple(w -> sr[w] > sq0[w], Val(W))
         sq = _choose_lanes(sw, sr, sq0)
-        su, sv, st = abs2(u), abs2(v), abs2(t)
+        su, sv, st = _schur_norm2(u), _schur_norm2(v), _schur_norm2(t)
         for w = 1:W
             scale = max(su[w], sv[w], st[w])
             (1e-290 < sq[w] < 1e290 && scale * (32eps())^2 < sq[w]) || return false

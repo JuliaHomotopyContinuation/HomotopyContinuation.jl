@@ -231,6 +231,7 @@ end
 function _finish_or_defer!(sink, i, prefix, pre_refined, acc)
     E = sink.E
     E.steps = _path_steps(prefix)
+    E.cost_units = prefix.cost_units
     E.suspect = false
     E.last_cert = nothing
     result = regular_finish(E, prefix, pre_refined, acc)
@@ -308,11 +309,11 @@ Base.@nospecializeinfer @noinline function _make_scaled_trackers(@nospecialize(H
     if scale === nothing
         set_scale!(Ts[1], starts)
     else
-        copyto!(Ts[1].s, scale)
+        _set_tracker_scale!(Ts[1], scale)
     end
     _refresh_tracker_log_ratios!(Ts[1])
     for w = 2:nw
-        copyto!(Ts[w].s, Ts[1].s)
+        _set_tracker_scale!(Ts[w], Ts[1].s)
         _refresh_tracker_log_ratios!(Ts[w])
     end
     Ts

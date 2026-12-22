@@ -55,9 +55,10 @@ Base.@nospecializeinfer function endgame_stage!(records::Vector{PathResult}, @no
         deflation::DeflationOptions = DeflationOptions(),
         @nospecialize(Es_pool = nothing),
         chart_templates_pool::Union{Nothing,ChartTemplateDict} = nothing,
-        @nospecialize(dup_caches = nothing), @nospecialize(batches = nothing))
+        @nospecialize(dup_caches = nothing), @nospecialize(batches = nothing),
+        @nospecialize(check_retry = nothing))
     _endgame_stage_impl!(records, Hs, starts, options, retrack, eo, r_e, rtol, certify, certs,
-        scale, Ws_ref, deflation, Es_pool, chart_templates_pool, dup_caches, batches)
+        scale, Ws_ref, deflation, Es_pool, chart_templates_pool, dup_caches, batches, check_retry)
 end
 
 Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(records::Vector{PathResult},
@@ -67,15 +68,36 @@ Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(records::
         boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         @nospecialize(certs), deflation::DeflationOptions, @nospecialize(E), @nospecialize(dup_caches),
         sclusters::Vector{SingularCluster}, conflicts::Vector{Vector{Int}},
-        unsure::Vector{Int}, paired::Vector{Int})
+        unsure::Vector{Int}, paired::Vector{Int}, @nospecialize(check_retry))
     prev = options
-    for o in retrack
+    for (stage, o) in enumerate(retrack)
         todo = sort!(union(reduce(vcat, conflicts; init = Int[]), paired))
         isempty(todo) && break
         o == prev && continue
         prev = o
         _solve_stage(:endgame_retry, length(todo))
         nw = min(length(Hs), length(todo))
+        # A distinct boundary point can still belong to the wrong branch.
+        # Apply the same stage to all affected starts before the endgame.
+        changed = Int[i for i in todo if records[i].stage < stage]
+        if !isempty(changed)
+            ts = _make_scaled_trackers(Hs, o, starts, s_eg, min(nw, length(changed)))
+            each_path(ts, length(changed)) do t, j
+                i = changed[j]
+                rec = records[i]
+                trial = _track_segment(t, starts[i]; to = r_e)
+                _apply_retrack_result!(rec, trial, stage; overwrite_on_fail = false)
+                if is_success(trial)
+                    boundary[i] = copy(trial.x)
+                    boundary_ext[i] = trial.x_ext
+                    rec.reverse = :none
+                    rec.reverse_interval = rec.waypoints = nothing
+                end
+            end
+            if check_retry !== nothing
+                check_retry(PathResult[records[i] for i in changed if records[i].stage == stage])
+            end
+        end
         Eks = _make_endgame_workers(view(Hs, 1:nw), starts; options = o, endgame = eo,
             certify_level = certify, scale = s_eg, chart_templates)
         each_path(Eks, length(todo)) do Ek, j
@@ -99,7 +121,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
         @nospecialize(Ws_ref::Union{Nothing,Base.RefValue{Any}}),
         deflation::DeflationOptions, @nospecialize(Es_pool),
         @nospecialize(chart_templates_pool::Union{Nothing,ChartTemplateDict}),
-        @nospecialize(dup_caches), @nospecialize(batches))
+        @nospecialize(dup_caches), @nospecialize(batches), @nospecialize(check_retry))
     if iszero(eo.max_total_cost)
         for rec in records
             if is_nonsingular(rec)
@@ -169,14 +191,12 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
             (sclusters = Base.inferencebarrier(rewind_inconsistent!)(records, sclusters, Es,
                 boundary, r_e, eo.cluster_rtol, certs)::Vector{SingularCluster})
     end
-    # regular endpoints: distinct? Two paths at the same regular point jumped inside the
-    # endgame zone (its trackers use `options`): their endgames run again from the boundary
-    # points with the retrack settings, as in step 2
+    # A collision can originate on either side of the endgame boundary.
     conflicts, unsure, paired = regular_conflicts(Hs, records, rtol, certs; dup_caches)
     if (!isempty(conflicts) || !isempty(paired)) && !isempty(retrack)
         sclusters, conflicts, unsure, paired = Base.inferencebarrier(_endgame_retrack_conflicts!)(
             records, Hs, starts, options, retrack, eo, r_e, rtol, certify, s_eg, chart_templates,
-            boundary, boundary_ext, certs, deflation, E, dup_caches, sclusters, conflicts, unsure, paired)
+            boundary, boundary_ext, certs, deflation, E, dup_caches, sclusters, conflicts, unsure, paired, check_retry)
     end
     if !isempty(conflicts)
         Base.inferencebarrier(keep_owners!)(records, conflicts, H, starts,
@@ -265,7 +285,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
         max_precision = E.confirm.options.max_precision, max_steps = steps, max_cost_units = budget)
     work = map(view(Es, 1:min(length(ids), length(Es)))) do Ew
         T = Tracker(Ew.homotopy; options = limits)
-        copyto!(T.s, Ew.tracker.s)
+        _set_tracker_scale!(T, Ew.tracker.s)
         (Ew, T)
     end
     params = slice_params_ext(H, r_e)
@@ -365,7 +385,7 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathResult},
             paths = _first_pass_range(chunks, c)
             slice = view(f64_ok, paths)
             batch_track_chunk!(W, Ew.confirm, sink, boundary, slice,
-                r_e, 0.0, eo.finish_budget, true, _finish_limits(Ew, false)...)
+                r_e, 0.0, eo.finish_budget, true, _finish_limits(Ew, false)..., eo.max_total_cost)
             _flush_endgame_sink!(sink, W)
             # Paused paths count only after the scalar endgame has finished.
             if !isnothing(counter)

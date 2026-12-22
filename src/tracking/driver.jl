@@ -42,14 +42,16 @@ Base.@nospecializeinfer function track_line(T::Tracker{L,Tag},
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
         @nospecialize(extension::Union{Nothing,RetryExtension{Tag}} = nothing);
-        @nospecialize(workspace::Union{Nothing,TrackState} = nothing), check_start::Bool = false) where {L,Tag}
-    _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start)
+        @nospecialize(workspace::Union{Nothing,TrackState} = nothing), check_start::Bool = false,
+        cost_limit::Int = T.options.max_cost_units) where {L,Tag}
+    _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start, cost_limit)
 end
 
 Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         @nospecialize(x₀::AbstractVector), limit::Int, pause::Bool,
         @nospecialize(blowup_σ), blowup_thresh::Float64, dd_limit::Int,
-        @nospecialize(extension), @nospecialize(workspace), check_start::Bool)
+        @nospecialize(extension), @nospecialize(workspace), check_start::Bool, cost_limit::Int)
+    _check_scale(T)
     set_active_start!(T.homotopy, x₀)
     opts = T.options
     st = if workspace === nothing
@@ -62,8 +64,6 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
     end
     T.M .= 0
     T.rung[] = initial_rung(opts)
-    opts.floor === :start_set && all(iszero, T.s) &&
-        throw(ArgumentError("floor = :start_set needs set_scale!(tracker, starts)"))
 
     # derivative at the current point; recomputed only after accepted steps
     update_weights!(T, st.x)
@@ -98,7 +98,7 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         return TrackerResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
             st.factorizations, st.solves)
     end
-    drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension)
+    drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension; cost_limit)
 end
 Base.@nospecializeinfer @inline track_line(T::Tracker, @nospecialize(x₀::AbstractVector),
         limit::Int, ::Val{P}, args...; kw...) where {P} =
@@ -242,19 +242,53 @@ end
         extension, steps_entry, Val(true))
 end
 
+# Build a trial expansion in separate storage. On acceptance it is already
+# active. On rejection restore both the native and the Float64 coefficients.
+@inline _exchange_tx!(B) = ((B.tx, B.spare_tx) = (B.spare_tx, B.tx); nothing)
+@inline function _exchange_expansion!(T::Tracker, rung)
+    _exchange_tx!(T)
+    if rung == DOUBLE_DOUBLE
+        _exchange_tx!(dd_buffer(T))
+    elseif rung == QUAD_DOUBLE
+        Base.inferencebarrier(_exchange_tx!)(qd_buffer(T))
+    end
+    nothing
+end
+
+@inline function _check_deescalation!(T, st, at_now, opts, iters, nrm, Θ, κ̂, τ_prev)
+    rung = T.rung[]
+    cond_lim = rung == QUAD_DOUBLE ? DEESC_QD_COND : DEESC_DD_COND
+    # A small Newton correction alone does not justify reducing precision
+    # while the trust radius is shrinking towards a cancellation peak.
+    clean = (!opts.trust_region || T.τ[] >= min(τ_prev, st.r)) &&
+        iters ≤ 2 && nrm ≤ opts.newton_tol &&
+        (isnan(Θ) || Θ < DEESC_CONTRACTION) && κ̂ < cond_lim &&
+        (rung == DOUBLE_DOUBLE || !opts.trust_region || st.mixed_predictor)
+    if clean
+        st.clean_steps += 1
+        if st.clean_steps ≥ st.deesc_threshold
+            @static if WASM_BUILD
+                try_deescalate!(T, at_now, st)
+            else
+                Base.inferencebarrier(try_deescalate!)(T, at_now, st)
+            end
+        end
+    else
+        st.clean_steps = 0
+    end
+    nothing
+end
+
 # The caller owns the tracker until resumption: its SegmentState, Taylor coefficients,
 # precision, weights and trust region stay on T alongside the TrackState checkpoint `st`.
 Base.@nospecializeinfer function drive_line(T::Tracker, st::TrackState, limit::Int, pause::Bool = false,
         @nospecialize(blowup_σ::Union{Nothing,Vector{Float64}} = nothing),
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
-        @nospecialize(extension::Union{Nothing,RetryExtension} = nothing))
-    opts = T.options
+        @nospecialize(extension::Union{Nothing,RetryExtension} = nothing);
+        cost_limit::Int = T.options.max_cost_units)
+    opts = _limit_cost(T.options, cost_limit)
     x = st.x
-    if st.cost_units == 0 && (st.accepted + st.rejected) > 0
-        # Batch tracker runs pure F64 (weight 1/step) and hands off before escalating.
-        st.cost_units = st.accepted + st.rejected
-    end
     t_entry = st.start_clock ? st.t : 1.0 - st.r
     T.rung[] <= F64_DD_RESIDUAL && _initial_checkpoint!(st, opts, T.τ[], t_entry)
     if blowup_σ !== nothing && st.r > 0.0 &&
@@ -286,6 +320,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     in_endgame_seg = opts.mode !== :main
     rules = _active_rules(T.homotopy, opts)
     at_target = _segment_ends_at_target(T.seg)
+    poles = segment_poles(T.homotopy, T.seg)
     use_det = _use_det(rules)
     if st.accepted == st.rejected == 0
         if use_det && (st.history === nothing || !st.history.det_has_curr)
@@ -297,7 +332,8 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     end
     while st.r > 0.0
         rung_now = T.rung[]
-        if _work_limit(st, st.cost_units, opts, limit, dd_limit) ||
+        if _work_limit(st, opts, limit) ||
+                _rung_cost_weight(rung_now) > opts.max_cost_units - st.cost_units ||
                 (rung_now == DOUBLE_DOUBLE && st.dd_steps ≥ dd_limit &&
                     (dd_limit ≥ opts.max_dd_steps || st.r > 1e-12 || st.dd_steps ≥ dd_limit + 15)) ||
                 (rung_now == QUAD_DOUBLE && st.qd_steps ≥ opts.max_qd_steps)
@@ -324,7 +360,12 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         end
         regular_f64 = rung_now == F64 && !st.start_clock
         Δs, q, has_q, τ_fwd, promote = _step_plan(T.tx.data, T.w, st, T.τ[], opts,
-            rules, at_target, rung_now)
+            rules, at_target, rung_now, poles)
+        if promote && _rung_cost_weight(F64_DD_RESIDUAL) > opts.max_cost_units - st.cost_units
+            pause && return st
+            status = :max_steps
+            break
+        end
         if promote
             T.rung[] = rung_now = F64_DD_RESIDUAL
             regular_f64 = false
@@ -427,6 +468,10 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         # Taylor coefficients at the accepted point with the last Newton factorization,
         # taken one converged update (≤ newton_tol in the weighted norm) before x̂, as v2
         # does; no refactor at the accepted point
+        trial_rung = T.rung[]
+        trial_expansion = converged && r′ > 0
+        τ_prev = T.τ[]
+        trial_expansion && _exchange_expansion!(T, trial_rung)
         was_mixed = st.mixed_predictor
         st.mixed_predictor = false
         if converged && was_mixed
@@ -443,7 +488,6 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                 Base.inferencebarrier(_qd_mixed_taylor!)(T, qd_buffer(T), at, h, r′, st)
             end
         end
-        τ_prev = T.τ[]
         accepted_ok = if converged
             if r′ == 0.0 || st.mixed_predictor
                 true
@@ -471,6 +515,12 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                     _refresh_tau_cold!(T, st, at, r′, scale_t, t_end_min, max_level) :
                     Base.inferencebarrier(_refresh_tau_cold!)(T, st, at, r′, scale_t, t_end_min, max_level)::Bool
             end
+        end
+        if trial_expansion && !accepted_ok
+            _exchange_expansion!(T, trial_rung)
+            T.rung[] = trial_rung
+            T.τ[] = τ_prev
+            st.mixed_predictor = was_mixed
         end
         if accepted_ok
             rung = T.rung[]
@@ -506,23 +556,8 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             _advance_step!(st, t_now, opts, T.τ[], iters, nrm, Θ, rung, h,
                 regular_f64 ? rules : _REGULAR_OFF, in_endgame_seg, κ̂)
             if rung ≥ DOUBLE_DOUBLE && r′ > 0.0
-                cond_lim = rung == QUAD_DOUBLE ? DEESC_QD_COND : DEESC_DD_COND
-                clean = iters ≤ 2 && nrm ≤ opts.newton_tol &&
-                    (isnan(Θ) || Θ < DEESC_CONTRACTION) && κ̂ < cond_lim &&
-                    (rung == DOUBLE_DOUBLE || !opts.trust_region || st.mixed_predictor)
-                if clean
-                    st.clean_steps += 1
-                    if st.clean_steps ≥ st.deesc_threshold
-                        at_now = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-                        @static if WASM_BUILD
-                            try_deescalate!(T, at_now, st)
-                        else
-                            Base.inferencebarrier(try_deescalate!)(T, at_now, st)
-                        end
-                    end
-                else
-                    st.clean_steps = 0
-                end
+                at_now = SC && st.start_clock ? StartTime(st.t) : st.r
+                _check_deescalation!(T, st, at_now, opts, iters, nrm, Θ, κ̂, τ_prev)
             end
             if blowup_σ !== nothing && r′ > 0.0 &&
                     _hit_diverging_blowup(T, x, st.r, blowup_σ::Vector{Float64}, blowup_thresh)
@@ -560,7 +595,7 @@ function _retry_rung(T, st, opts, max_level)
     level = precision_level(T)
     level ≥ max_level && return rung
     if st.accepted > st.last_change ||
-            (rung == F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
+            (rung >= F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
             _ill_conditioned(T)
         return level + 2 # Next precision level with its own residual.
     end

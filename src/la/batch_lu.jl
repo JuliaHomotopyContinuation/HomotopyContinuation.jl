@@ -11,10 +11,9 @@ using .ModelKit: ComplexVec, ComplexVec8
     )
 end
 @inline function _cmul_vec(a::ComplexVec{W}, b::ComplexVec{W}) where {W}
-    ar, ai = a.r, a.i; br, bi = b.r, b.i
     ComplexVec{W}(
-        ntuple(w -> @inbounds(muladd(ar[w], br[w], -ai[w] * bi[w])), Val(W)),
-        ntuple(w -> @inbounds(muladd(ar[w], bi[w],  ai[w] * br[w])), Val(W)),
+        ModelKit._vfma(a.r, b.r, ModelKit._vneg(ModelKit._vmul(a.i, b.i))),
+        ModelKit._vfma(a.r, b.i, ModelKit._vmul(a.i, b.r)),
     )
 end
 
@@ -366,7 +365,7 @@ end
         end
         invp = invd[k]
         for i = k+1:n
-            M[i, k] = _cmul_vec(M[i, k], invp)
+            M[i, k] = M[i, k] * invp
         end
     end
     nothing
@@ -981,7 +980,7 @@ function batch_factorize!(F::BatchSchurLU{W}, A::Matrix{ComplexVec{W}}) where {W
                 rawA[w, c0, h], rawA[wi, c0, h],
                 rawA[w, a0, k], rawA[wi, a0, k],
                 rawA[w, b0, k], rawA[wi, b0, k],
-                rawA[w, c0, k], rawA[wi, c0, k], Val(true),
+                rawA[w, c0, k], rawA[wi, c0, k],
             )
             if !ok
                 fb[w] = true

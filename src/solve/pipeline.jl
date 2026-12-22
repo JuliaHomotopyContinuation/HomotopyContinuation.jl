@@ -70,8 +70,10 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
         c.consistent, c.dim, c.isolated) for c in R2.clusters]
     retracked = [get(R1.retracked, k, 0) + get(R2.retracked, k, 0)
         for k = 1:max(length(R1.retracked), length(R2.retracked))]
-    with_fields(R2; records, conflicts = [idx[c] for c in R2.conflicts],
-        unsure = idx[R2.unsure], expected, retracked, seconds, clusters,
+    # A certificate on the second leg cannot resolve a first-leg conflict.
+    conflicts = unique(vcat(R1.conflicts, [idx[c] for c in R2.conflicts]))
+    unsure = union(R1.unsure, idx[R2.unsure])
+    with_fields(R2; records, conflicts, unsure, expected, retracked, seconds, clusters,
         normalized = :two_stage)
 end
 
@@ -120,23 +122,24 @@ function _solve_certification(F, profile, certify)
 end
 
 Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
-        @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
+        @nospecialize(options::Union{Nothing,TrackerOptions,NamedTuple}), @nospecialize(retrack),
         @nospecialize(certify::Union{Nothing,Symbol}),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol}),
+        @nospecialize(endgame::Union{Nothing,EndgameOptions,NamedTuple,Symbol}),
         @nospecialize(deflation::Union{Nothing,DeflationOptions}),
         @nospecialize(detours::Union{Symbol,DetourOptions}))
     targets in (:regular, :isolated, :all) ||
         throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
     profile in (:fast, :default, :thorough) ||
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    opts_eff = options === nothing ? first_pass_options(profile) : options
-    retrack_eff = retrack === nothing ? default_retrack(profile) : retrack
-    if F isa ParameterHomotopy || (F isa AbstractSubspaceHomotopy && endgame === nothing)
-        options === nothing && (opts_eff = _regular_tracking_options(opts_eff))
-        retrack === nothing && (retrack_eff = map(_regular_tracking_options, retrack_eff))
-    end
-    if isnothing(retrack) && !isnothing(opts_eff.factorization)
-        retrack_eff = map(o -> with_options(o; factorization = opts_eff.factorization), retrack_eff)
+    regular = F isa ParameterHomotopy || (F isa AbstractSubspaceHomotopy && endgame === nothing)
+    opts_eff = _solve_tracker_options(profile, regular, options)
+    retrack_eff = if retrack === nothing
+        map(default_retrack(profile)) do o
+            regular && (o = _regular_tracking_options(o))
+            _retry_options(o, opts_eff, options)
+        end
+    else
+        retrack
     end
     retrack_norm = isempty(retrack_eff) ? TrackerOptions{Nothing}[] : collect(retrack_eff)
     cert_eff = _solve_certification(F, profile, certify)
@@ -144,17 +147,22 @@ Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(
         throw(ArgumentError("certify must be :none, :mild or :full"))
     eg_eff = if endgame === :auto
         EndgameOptions(targets, profile)
+    elseif endgame isa NamedTuple
+        EndgameOptions(targets, profile; endgame...)
     elseif endgame === nothing || endgame isa EndgameOptions
         endgame
     else
         throw(ArgumentError("endgame must be :auto, nothing, or EndgameOptions"))
     end
     def_eff = deflation === nothing ? DeflationOptions(targets, profile) : deflation
-    det_eff = if detours === :default && eg_eff === nothing && F isa ParameterHomotopy
+    det_eff = if detours === :default && F isa ParameterHomotopy
         # each start's own endpoint is the result here, and a detour can exchange endpoints
         DetourOptions(profile; mode = :none)
     else
         resolve_detour_options(detours, profile)
+    end
+    if eg_eff !== nothing && det_eff.mode === :none && eg_eff.max_qd_detours > 0
+        eg_eff = with_options(eg_eff; max_qd_detours = 0)
     end
     (opts_eff, retrack_norm, cert_eff, eg_eff, def_eff, det_eff)
 end
@@ -218,8 +226,14 @@ boundary. It is first continued on its own segment, with a restarted clock and i
 charts. `:local` then allows a short way around the obstacle through complex parameters,
 `:none` reports the path as failed. A detour finds solutions, but it can exchange the
 endpoints of two starts, and the reverse check does not notice because it follows the same
-detour. The default is `:local`, and `:none` for a `ParameterHomotopy` with
-`endgame = nothing`, where the endpoint of each single start is the result.
+detour. For a supplied `ParameterHomotopy`, the default is `:none`. Use
+`detours = :local` to permit a change of route. The default for other homotopies
+is `:local`.
+
+A named tuple changes only the specified profile settings. For example,
+`options = (; max_steps = 3000)` sets the tracking step limit and
+`endgame = (; boundary = 0.1)` sets the remaining time at the boundary.
+A full `TrackerOptions` or `EndgameOptions` object specifies the entire stage.
 
 `rtol` is the relative distance within which a reverse-checked path is back at its start,
 and within which an endpoint the detector cannot decide counts as next to another one.
@@ -358,10 +372,10 @@ end
 
 Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::ParameterHomotopy), @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+        @nospecialize(options::Union{Nothing,TrackerOptions,NamedTuple} = nothing),
         @nospecialize(retrack = nothing),
         verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = :auto),
+        @nospecialize(endgame::Union{Nothing,EndgameOptions,NamedTuple,Symbol} = :auto),
         @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
         @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
         @nospecialize(expected::Union{Nothing,Int} = endgame === nothing ? length(starts) : nothing),
@@ -414,10 +428,10 @@ end
 Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::AbstractHomotopy),
         @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+        @nospecialize(options::Union{Nothing,TrackerOptions,NamedTuple} = nothing),
         @nospecialize(retrack = nothing),
         verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = :auto),
+        @nospecialize(endgame::Union{Nothing,EndgameOptions,NamedTuple,Symbol} = :auto),
         @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
         @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
         @nospecialize(expected::Union{Nothing,Int} = endgame === nothing ? length(starts) : nothing),
@@ -653,14 +667,20 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractHomotopy,
                 end
             end
         end
+        for (i, waypoints) in detour_waypoints
+            records[i].waypoints = waypoints
+        end
         sclusters = SingularCluster[]
         certs = certify === :none || csys === nothing ? nothing :
             Vector{Union{Nothing,SolutionCertificate}}(nothing, length(starts))
         if endgame !== nothing
             t0 = time()
+            check_retry = verify === :none ? nothing : affected -> reverse_check!(
+                affected, Hs, starts, verify, true, r_e, rtol, seconds;
+                scale, Ws_ref, pool, factorization = options.factorization)
             sclusters, conflicts, unsure, paired =
                 endgame_stage!(records, Hs, starts, options, retrack, endgame, r_e, rtol,
-                    certify, certs; scale, Ws_ref, deflation, batches,
+                    certify, certs; scale, Ws_ref, deflation, batches, check_retry,
                     Es_pool = pool === nothing ? nothing : pool.Es,
                     chart_templates_pool = pool === nothing ? nothing : pool.chart_templates,
                     dup_caches = dcs)
@@ -1054,7 +1074,12 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             r = cached === nothing ? _track_segment(Tp, starts[i]; to = r_e) :
                 get(cached, i) do; _track_segment(Tp, starts[i]; to = r_e); end
             _apply_retrack_result!(records[i], r, stage; overwrite_on_fail)
-            clear_detours && is_success(r) && delete!(detour_waypoints, i)
+        end
+        # The dictionary has shared metadata even for distinct keys.
+        if clear_detours
+            for i in ids
+                is_success(last(records[i].attempts)) && delete!(detour_waypoints, i)
+            end
         end
         seconds[:retrack] += time() - t0
         endpoint_conflicts(Hs, records, rtol, params, r_e)
@@ -1173,6 +1198,9 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         scale::Union{Nothing,Vector{Float64}}, Ws_ref::Union{Nothing,Base.RefValue{Any}},
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}},
         @nospecialize(pool), @nospecialize(factorization))
+    for rec in check
+        rec.reverse_interval = (from_boundary ? r_e : 0.0, 1.0)
+    end
     _solve_stage(:reverse_check, length(check))
     t0 = time()
     nw = min(length(Hs), length(check))
@@ -1207,13 +1235,13 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     end
     check_xs = [r.x for r in check]
     if from_boundary && scale !== nothing
-        copyto!(Tbs[1].s, scale)
+        _set_tracker_scale!(Tbs[1], scale)
     else
         set_scale!(Tbs[1], from_boundary ? starts : check_xs)
     end
     _refresh_tracker_log_ratios!(Tbs[1])
     for w = 2:nw
-        copyto!(Tbs[w].s, Tbs[1].s)
+        _set_tracker_scale!(Tbs[w], Tbs[1].s)
         _refresh_tracker_log_ratios!(Tbs[w])
     end
     ncheck = length(check)

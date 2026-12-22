@@ -144,7 +144,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
         max_steps = min(o1.max_steps, 2_500),
         max_dd_steps = min(o1.max_dd_steps, 1_500),
         max_qd_steps = min(o1.max_qd_steps, 80),
-        max_cost_units = max(o1.max_cost_units, 40_000))
+        max_cost_units = min(o1.max_cost_units, 40_000))
     nw = min(length(Hs), length(stalled))
     Tds = _make_scaled_trackers(Hs, o_det_fast, starts, scale, nw)
     n_st = length(stalled)

@@ -254,12 +254,16 @@ end
         # A skipped check and a check that exhausts its budget are both unresolved.
         Rs = solve(H, S; endgame = EndgameOptions(finish_budget = 1, confirm_budget = 2, confirm = :finite),
             expected = 2, certify = :mild)
-        @test nunconfirmed(Rs) == 2
+        @test nunconfirmed(Rs) == 4 && !is_complete(Rs)
+        @test count(r -> r.kind === :failed && r.endgame.confirmation === :max_steps,
+            Rs.records) == 2
         @test count(r -> r.kind === :at_infinity && r.endgame.confirmation === :unconfirmed_infinity,
             Rs.records) == 2
         Ru = solve(H, S; endgame = EndgameOptions(finish_budget = 1, confirm_budget = 2),
             expected = 2, certify = :mild)
-        @test nunconfirmed(Ru) == 2
+        @test nunconfirmed(Ru) == 4 && !is_complete(Ru)
+        @test count(r -> r.kind === :failed && r.endgame.confirmation === :max_steps,
+            Ru.records) == 2
         @test count(r -> r.kind === :at_infinity && r.endgame.confirmation === :max_steps,
             Ru.records) == 2
         @test !is_complete(solve(H, S; endgame = EndgameOptions(), expected = 3))

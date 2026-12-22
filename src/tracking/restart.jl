@@ -24,7 +24,7 @@ end
         T_sub = Tracker(H_raw; options = o_sub)
         _set_restart!(T_sub.seg, H_raw, anchor)
         if scale !== nothing && length(scale) == length(T_sub.s)
-            copyto!(T_sub.s, scale)
+            _set_tracker_scale!(T_sub, scale)
         else
             set_scale!(T_sub, [cur.x])
         end

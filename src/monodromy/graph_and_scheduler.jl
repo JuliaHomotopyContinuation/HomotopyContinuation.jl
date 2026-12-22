@@ -720,9 +720,6 @@ function _monodromy_strict_options(opts::MonodromyOptions)
     base = _monodromy_tracker_options(opts)
     with_options(base;
         β_τ = min(base.β_τ, 0.15),
-        max_steps = max(base.max_steps, 5_000),
-        max_dd_steps = max(base.max_dd_steps, 1_000),
-        max_qd_steps = max(base.max_qd_steps, 150),
         regular = _safety_only(base.regular))
 end
 
@@ -911,7 +908,7 @@ function _track_prepared_chunk!(
     T = is_strict ? w.T_strict : w.T_fast
     compute_scale!(w.scale_buf, starts)
     m > 0 && _repair_zero_coord_scale!(w.scale_buf, T, T.homotopy, starts[1])
-    copyto!(T.s, w.scale_buf)
+    _set_tracker_scale!(T, w.scale_buf)
     _refresh_tracker_log_ratios!(T)
     use_batch = (is_strict ? w.can_batch_strict : w.can_batch_fast) &&
         _batch_group(w.H, m)

@@ -25,7 +25,9 @@ mutable struct Tracker{L,Tag}
     # problem scale sᵢ for `floor = :start_set`, see `set_scale!`
     const s::Vector{Float64}
     # Taylor coefficients of the path at the accepted point: row k+1 holds x_k
-    const tx::ModelKit.TaylorVector{4,ComplexF64}
+    scale_set::Bool
+    spare_tx::ModelKit.TaylorVector{4,ComplexF64}
+    tx::ModelKit.TaylorVector{4,ComplexF64}
     const tx1::ModelKit.TaylorVector{1,ComplexF64}
     const tx2::ModelKit.TaylorVector{2,ComplexF64}
     const tx3::ModelKit.TaylorVector{3,ComplexF64}
@@ -134,12 +136,19 @@ function Tracker(H::_TrackerHomotopy, options::TrackerOptions, boundary_forcing:
     options.max_dd_steps ≥ 1 || throw(ArgumentError("max_dd_steps must be ≥ 1"))
     options.max_qd_steps ≥ 1 || throw(ArgumentError("max_qd_steps must be ≥ 1"))
     options.max_cost_units ≥ 1 || throw(ArgumentError("max_cost_units must be ≥ 1"))
+    options.max_newton ≥ 1 || throw(ArgumentError("max_newton must be positive"))
+    0 < options.max_contraction < 1 || throw(ArgumentError("max_contraction must be in (0, 1)"))
+    isfinite(options.newton_tol) && options.newton_tol > 0 ||
+        throw(ArgumentError("newton_tol must be finite and positive"))
+    isfinite(options.initial_step) && options.initial_step > 0 ||
+        throw(ArgumentError("initial_step must be finite and positive"))
     options.mode in (:main, :endgame_sampler, :chart) ||
         throw(ArgumentError("mode must be :main, :endgame_sampler or :chart, got :$(options.mode)"))
     Tracker(H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
         zeros(ComplexF64, m, n), _tracker_factorization(H, m, n, options.factorization),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
-        zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
+        zeros(n), zeros(n), zeros(n), false, ModelKit.TaylorVector{4}(ComplexF64, n),
+        ModelKit.TaylorVector{4}(ComplexF64, n),
         ModelKit.TaylorVector{1}(ComplexF64, n), ModelKit.TaylorVector{2}(ComplexF64, n),
         ModelKit.TaylorVector{3}(ComplexF64, n), Ref(Inf),
         EXTENDED_TRACKING ? _ResidualStorage(nothing) : nothing,
@@ -190,7 +199,20 @@ Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, 
 """
 function set_scale!(T::Tracker, @nospecialize(starts))
     _start_scale!(T.s, T.homotopy, starts)
+    T.scale_set = !isempty(starts)
     T
+end
+
+function _set_tracker_scale!(T::Tracker, scale)
+    copyto!(T.s, scale)
+    T.scale_set = true
+    T
+end
+
+@inline function _check_scale(T::Tracker)
+    T.options.floor === :start_set && !T.scale_set &&
+        throw(ArgumentError("floor = :start_set needs set_scale!(tracker, starts)"))
+    nothing
 end
 
 function _replace_noise_scales!(s::Vector{Float64}, level::Float64)

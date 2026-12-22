@@ -232,7 +232,7 @@ function _retrack_toric_path!(
     scale::Vector{Float64},
 )
     set_active_start!(T.homotopy, x0)
-    copyto!(T.s, scale)
+    _set_tracker_scale!(T, scale)
     pr = _track_segment(T, x0; from = 1.0, to = 0.0)
     push!(r.attempts, pr)
     if is_success(pr)

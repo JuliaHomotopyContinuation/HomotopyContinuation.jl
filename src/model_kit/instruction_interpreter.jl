@@ -884,7 +884,8 @@ end
         nt1 = Int(ins.input[7]); nt2 = Int(ins.input[8])
         acc = zero(T)
         p = pp1
-        if T === ComplexF64 && p + 3 <= pp2
+        # Use the same two accumulators in scalar and packed evaluations.
+        if p + 3 <= pp2
             acc1 = op_mul(tape[Int(dot_args[p])], tape[Int(dot_args[p + 1])])
             acc2 = op_mul(tape[Int(dot_args[p + 2])], tape[Int(dot_args[p + 3])])
             p += 4
@@ -903,7 +904,7 @@ end
             p += 2
         end
         p = np1
-        if T === ComplexF64 && p + 3 <= np2
+        if p + 3 <= np2
             nacc1 = op_mul(tape[Int(dot_args[p])], tape[Int(dot_args[p + 1])])
             nacc2 = op_mul(tape[Int(dot_args[p + 2])], tape[Int(dot_args[p + 3])])
             p += 4

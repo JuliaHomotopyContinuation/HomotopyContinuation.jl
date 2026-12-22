@@ -196,17 +196,7 @@ end
 # Zero-closure, zero-alloc 8-wide SIMD sparse row-norm-squared extraction for Hadamard
 # normalization (runs at most once per batch, touching each tape cache line once).
 @inline function _add_abs2_8(a::NTuple{8,Float64}, v::ModelKit.ComplexVec8)
-    r, iv = v.r, v.i
-    (
-        muladd(r[1], r[1], muladd(iv[1], iv[1], a[1])),
-        muladd(r[2], r[2], muladd(iv[2], iv[2], a[2])),
-        muladd(r[3], r[3], muladd(iv[3], iv[3], a[3])),
-        muladd(r[4], r[4], muladd(iv[4], iv[4], a[4])),
-        muladd(r[5], r[5], muladd(iv[5], iv[5], a[5])),
-        muladd(r[6], r[6], muladd(iv[6], iv[6], a[6])),
-        muladd(r[7], r[7], muladd(iv[7], iv[7], a[7])),
-        muladd(r[8], r[8], muladd(iv[8], iv[8], a[8])),
-    )
+    ModelKit._vfma(v.r, v.r, ModelKit._vfma(v.i, v.i, a))
 end
 
 @inline function _had_lane_dst!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
@@ -232,62 +222,20 @@ end
 @noinline function _batch_had_from_tape!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
         tape::Vector{ModelKit.ComplexVec8}, rp::Vector{Int32}, si::Vector{Int32},
         m::Int, n::Int, is_init::Bool)
-    if m == 8
-        @inbounds begin
-            p1 = _regular_history!(slots[batch_ids[1]].st); d1 = _had_ensure_vec!(is_init ? p1.had_curr : p1.had_trial, n)
-            p2 = _regular_history!(slots[batch_ids[2]].st); d2 = _had_ensure_vec!(is_init ? p2.had_curr : p2.had_trial, n)
-            p3 = _regular_history!(slots[batch_ids[3]].st); d3 = _had_ensure_vec!(is_init ? p3.had_curr : p3.had_trial, n)
-            p4 = _regular_history!(slots[batch_ids[4]].st); d4 = _had_ensure_vec!(is_init ? p4.had_curr : p4.had_trial, n)
-            p5 = _regular_history!(slots[batch_ids[5]].st); d5 = _had_ensure_vec!(is_init ? p5.had_curr : p5.had_trial, n)
-            p6 = _regular_history!(slots[batch_ids[6]].st); d6 = _had_ensure_vec!(is_init ? p6.had_curr : p6.had_trial, n)
-            p7 = _regular_history!(slots[batch_ids[7]].st); d7 = _had_ensure_vec!(is_init ? p7.had_curr : p7.had_trial, n)
-            p8 = _regular_history!(slots[batch_ids[8]].st); d8 = _had_ensure_vec!(is_init ? p8.had_curr : p8.had_trial, n)
-            for i = 1:n
-                s = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-                for idx = Int(rp[i]):(Int(rp[i + 1]) - 1)
-                    s = _add_abs2_8(s, tape[Int(si[idx])])
-                end
-                d1[i] = s[1]; d2[i] = s[2]; d3[i] = s[3]; d4[i] = s[4]
-                d5[i] = s[5]; d6[i] = s[6]; d7[i] = s[7]; d8[i] = s[8]
-            end
-            if is_init
-                p1.had_has_curr = true; p1.had_has_past = false; p1.had_has_ppast = false; p1.had_has_trial = false
-                p2.had_has_curr = true; p2.had_has_past = false; p2.had_has_ppast = false; p2.had_has_trial = false
-                p3.had_has_curr = true; p3.had_has_past = false; p3.had_has_ppast = false; p3.had_has_trial = false
-                p4.had_has_curr = true; p4.had_has_past = false; p4.had_has_ppast = false; p4.had_has_trial = false
-                p5.had_has_curr = true; p5.had_has_past = false; p5.had_has_ppast = false; p5.had_has_trial = false
-                p6.had_has_curr = true; p6.had_has_past = false; p6.had_has_ppast = false; p6.had_has_trial = false
-                p7.had_has_curr = true; p7.had_has_past = false; p7.had_has_ppast = false; p7.had_has_trial = false
-                p8.had_has_curr = true; p8.had_has_past = false; p8.had_has_ppast = false; p8.had_has_trial = false
-            else
-                p1.had_has_trial = true; p2.had_has_trial = true; p3.had_has_trial = true; p4.had_has_trial = true
-                p5.had_has_trial = true; p6.had_has_trial = true; p7.had_has_trial = true; p8.had_has_trial = true
-            end
-        end
-        return nothing
-    end
-    d1 = _had_lane_dst!(slots, batch_ids, 1, n, is_init)
-    d2 = m >= 2 ? _had_lane_dst!(slots, batch_ids, 2, n, is_init) : d1
-    d3 = m >= 3 ? _had_lane_dst!(slots, batch_ids, 3, n, is_init) : d1
-    d4 = m >= 4 ? _had_lane_dst!(slots, batch_ids, 4, n, is_init) : d1
-    d5 = m >= 5 ? _had_lane_dst!(slots, batch_ids, 5, n, is_init) : d1
-    d6 = m >= 6 ? _had_lane_dst!(slots, batch_ids, 6, n, is_init) : d1
-    d7 = m >= 7 ? _had_lane_dst!(slots, batch_ids, 7, n, is_init) : d1
+    # Accumulate in the scalar column order, including for partial batches.
+    dst = ntuple(w -> _had_lane_dst!(slots, batch_ids, min(w, m), n, is_init), Val(8))
     @inbounds for i = 1:n
-        s = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        s = ntuple(_ -> 0.0, Val(8))
         for idx = Int(rp[i]):(Int(rp[i + 1]) - 1)
             s = _add_abs2_8(s, tape[Int(si[idx])])
         end
-        d1[i] = s[1]
-        if m >= 2; d2[i] = s[2]; end
-        if m >= 3; d3[i] = s[3]; end
-        if m >= 4; d4[i] = s[4]; end
-        if m >= 5; d5[i] = s[5]; end
-        if m >= 6; d6[i] = s[6]; end
-        if m >= 7; d7[i] = s[7]; end
+        for w = 1:m
+            dst[w][i] = s[w]
+        end
     end
     @inbounds for w = 1:m
-        _had_set_ok!(slots, batch_ids, w, true, is_init)
+        ok = all(s -> 0x1p-900 < s < 0x1p900, dst[w])
+        _had_set_ok!(slots, batch_ids, w, ok, is_init)
     end
     nothing
 end
@@ -301,7 +249,7 @@ end
         wi = W + w
         for j = 1:n_var, i = 1:m_eq
             vr, vi = raw_U[w, i, j], raw_U[wi, i, j]
-            dst[i] = muladd(vr, vr, muladd(vi, vi, dst[i]))
+            dst[i] = fma(vr, vr, fma(vi, vi, dst[i]))
         end
         ok = true
         for i = 1:m_eq
@@ -330,7 +278,7 @@ end
                 k = Int(si[idx])
                 vr = raw_t[w, k]
                 vi = raw_t[wi, k]
-                s = muladd(vr, vr, muladd(vi, vi, s))
+                s = fma(vr, vr, fma(vi, vi, s))
             end
             dst[i] = s
             ok &= (0x1p-900 < s < 0x1p900)
@@ -494,10 +442,12 @@ end
     T_sc
 end
 
-@noinline function _resume_drive!(T_sc::Tracker, st::TrackState, limit::Int, pause::Bool,
-        blowup_σ::Union{Nothing,Vector{Float64}} = nothing, blowup_thresh::Float64 = Inf,
-        dd_limit::Int = T_sc.options.max_dd_steps)
-    drive_line(T_sc, st, limit, pause, blowup_σ, blowup_thresh, dd_limit)
+@noinline function _resume_drive!(T::Tracker, st::TrackState, cfg::BatchCfg)
+    # All attempts up to the transfer started in Float64. A probe can
+    # promote the last accepted step before it returns to the queue.
+    st.cost_units = st.accepted + st.rejected
+    drive_line(T, st, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh,
+        cfg.dd_limit; cost_limit = cfg.opts.max_cost_units)
 end
 
 @inline function _release_batch_slot!(W::BatchWorkspace, sid::Int)
@@ -568,11 +518,11 @@ Base.@nospecializeinfer @noinline function _retire_early!(W::BatchWorkspace, @no
     if tag === :pause || tag === :resume || tag === :drain
         _restore_scalar_tracker!(T_sc, slot, T_sc.homotopy, cfg.ca, cfg.cb; rung = F64)
         checkpoint = copy_track_state(st)
+        checkpoint.cost_units = st.accepted + st.rejected
         tag === :drain && _clear_trial_state!(checkpoint)
         T_sc.LU isa SolverLU && _det_sync_handoff_sign!(checkpoint, W.lu8, T_sc.LU)
         res = tag === :pause ? checkpoint :
-            _resume_drive!(T_sc, checkpoint, cfg.limit, cfg.pause,
-                cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
+            _resume_drive!(T_sc, checkpoint, cfg)
     else
         copyto!(T_sc.Δx, slot.Δx)
         res = _batch_path_result(st, tag, copy(st.x), weighted_norm(slot.Δx, slot.w),
@@ -597,12 +547,12 @@ Base.@nospecializeinfer @noinline function _handoff_init_failed!(W::BatchWorkspa
     set_active_path!(T_sc.homotopy, slot.path_idx)
     set_segment!(T_sc.seg, T_sc.homotopy, cfg.ca, cfg.cb)
     res = track_line(T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh,
-        cfg.dd_limit; check_start = sink isa _CheckedBatchSink)
+        cfg.dd_limit; check_start = sink isa _CheckedBatchSink, cost_limit = cfg.opts.max_cost_units)
     _retire_result!(W, sink, sid, res)
 end
 
 Base.@nospecializeinfer @noinline function _handoff_tau_collapse!(W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
-        cfg::BatchCfg, sid::Int)
+        cfg::BatchCfg, sid::Int, τ_prev::Float64)
     slot = W.slots[sid]
     st = slot.st
     _restore_scalar_tracker!(T_sc, slot, T_sc.homotopy, cfg.ca, cfg.cb; rung = F64)
@@ -620,8 +570,8 @@ Base.@nospecializeinfer @noinline function _handoff_tau_collapse!(W::BatchWorksp
     _use_det(cfg.regular) && _det_reanchor!(st, dd_buffer(T_sc).LU, 1)
     _advance_step!(st, 1.0 - r, cfg.opts, T_sc.τ[], slot.conv_iters, slot.last_nrm,
         slot.conv_Θ, T_sc.rung[], slot.h, cfg.regular, cfg.opts.mode !== :main, 0.0)
-    res = _resume_drive!(T_sc, copy_track_state(st), cfg.limit, cfg.pause,
-        cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
+    _check_deescalation!(T_sc, st, r, cfg.opts, slot.conv_iters, slot.last_nrm, slot.conv_Θ, 0.0, τ_prev)
+    res = _resume_drive!(T_sc, copy_track_state(st), cfg)
     _retire_result!(W, sink, sid, res)
     true
 end
@@ -636,15 +586,13 @@ Base.@nospecializeinfer function _enqueue_or_retire!(W::BatchWorkspace, @nospeci
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :pause)
         return
     end
-    # A batch lane is still on Float64. Each attempt costs one unit. Match
-    # drive_line's exception for a paused endgame close to the target.
-    steps = st.accepted + st.rejected
-    if _work_limit(st, steps, opts, cfg.limit, cfg.dd_limit)
+    st.cost_units = st.accepted + st.rejected
+    if _work_limit(st, opts, cfg.limit)
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, cfg.pause ? :pause : :max_steps)
         return
     end
     Δs, q, has_q, τ_fwd, promote = _step_plan(slot.tx, slot.w, st, slot.τ, opts,
-        cfg.regular, cfg.cb == 0, F64)
+        cfg.regular, cfg.cb == 0, F64, cfg.poles)
     slot.τ_fwd = τ_fwd
     if promote || _need_start_clock(Δs, st, cfg.ca, T_sc.homotopy)
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :resume)
@@ -939,7 +887,7 @@ Base.@nospecializeinfer @inline function _batch_accept_and_advance!(W::BatchWork
     t = 1.0 - slot.r′
     scale, edge = _tau_scales(st, slot.r′, t)
     if opts.trust_region && _needs_tau_refresh(F64, cfg.max_level, slot.τ, τ_prev, scale, edge)
-        Base.inferencebarrier(_handoff_tau_collapse!)(W, T_sc, sink, cfg, sid)::Bool && return
+        Base.inferencebarrier(_handoff_tau_collapse!)(W, T_sc, sink, cfg, sid, τ_prev)::Bool && return
     end
     copyto!(st.x, slot.x̂)
     st.r = slot.r′
@@ -1193,14 +1141,11 @@ end
     r_eq ≤ max(1e-4, 64.0 * max(nrm, tol))
 end
 
-@noinline function _weighted_norm_lane_safe(raw_dx, w::Int, width::Int, wt::Vector{Float64}, n::Int)
-    wi = width + w
-    m = 0.0
-    @inbounds for i = 1:n
-        v = hypot(raw_dx[w, i], raw_dx[wi, i]) / wt[i]
-        m = max(m, v)
+@inline function _unpack_update!(dx, raw, w, width)
+    @inbounds for i in eachindex(dx)
+        dx[i] = ComplexF64(raw[w, i], raw[width + w, i])
     end
-    m
+    dx
 end
 
 @inline function _pack_chord_x!(A::_BatchBuffers, chord_mask::Int)
@@ -1303,37 +1248,14 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
             slot = slots[sid]
             st = slot.st
             st.solves += 1
-            wi = W_w + w
-            wt, inv_w = slot.w, slot.inv_w
-            nrm2 = 0.0
-            fin = true
-            @inbounds for i = 1:n
-                dr, di = raw_dx[w, i], raw_dx[wi, i]
-                if !(isfinite(dr) && isfinite(di))
-                    fin = false
-                    break
-                end
-                iw = inv_w[i]
-                sr, si = dr * iw, di * iw
-                nrm2 = max(nrm2, muladd(sr, sr, si * si))
-            end
-            nrm_c = if !fin
-                NaN
-            elseif 0x1p-996 <= nrm2 < 0x1p996
-                sqrt(nrm2)
-            else
-                _weighted_norm_lane_safe(raw_dx, w, W_w, wt, n)
-            end
+            Δx = _unpack_update!(slot.Δx, raw_dx, w, W_w)
+            nrm_c = weighted_norm(Δx, slot.w)
             prev = slot.prev_nrm
             if _accept_chord(opts, nrm_c, prev)
                 k = slot.iters + 1
                 slot.iters = k
-                x̂, Δx = slot.x̂, slot.Δx
-                @inbounds for i = 1:n
-                    dz = ComplexF64(raw_dx[w, i], raw_dx[wi, i])
-                    Δx[i] = dz
-                    x̂[i] -= dz
-                end
+                x̂ = slot.x̂
+                x̂ .-= Δx
                 decision, Θ = _newton_decision(opts, cfg.regular, forcing,
                     slot.r′ > 0, k, nrm_c, prev)
                 Θ = _record_contraction!(st, nrm_c, Θ, opts)
@@ -1431,28 +1353,10 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         end
         _slot_factors(A) || (st.solves += 1)
 
-        wi = _width(A) + w
-        x̂, Δx, wt, inv_w = slot.x̂, slot.Δx, slot.w, slot.inv_w
-        nrm2 = 0.0
-        fin = true
-        @inbounds for i = 1:n
-            dr, di = raw_dx[w, i], raw_dx[wi, i]
-            if !(isfinite(dr) && isfinite(di))
-                fin = false
-                break
-            end
-            dz = ComplexF64(dr, di)
-            Δx[i] = dz
-            x̂[i] -= dz
-            iw = inv_w[i]
-            sr, si = dr * iw, di * iw
-            nrm2 = max(nrm2, muladd(sr, sr, si * si))
-        end
-        if !fin
-            _handle_rejected!(W, T_sc, sink, cfg, sid, slot.last_nrm, slot.last_Θ)
-            continue
-        end
-        nrm = (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(Δx, wt)
+        x̂, wt = slot.x̂, slot.w
+        Δx = _unpack_update!(slot.Δx, raw_dx, w, _width(A))
+        nrm = weighted_norm(Δx, wt)
+        x̂ .-= Δx
         if !isfinite(nrm)
             _handle_rejected!(W, T_sc, sink, cfg, sid, nrm, NaN)
             continue
@@ -1594,12 +1498,12 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
         from::Float64, to::Float64, limit::Int, pause::Bool,
         @nospecialize(blowup_σ::Union{Nothing,Vector{Float64}} = nothing),
         blowup_thresh::Float64 = Inf,
-        dd_limit::Int = T_sc.options.max_dd_steps)
-    opts = T_sc.options::TrackerOptions
+        dd_limit::Int = T_sc.options.max_dd_steps,
+        cost_limit::Int = T_sc.options.max_cost_units)
+    opts = _limit_cost(T_sc.options::TrackerOptions, cost_limit)
     s = T_sc.s::Vector{Float64}
     forcing = T_sc.boundary_forcing::Bool
-    opts.floor === :start_set && all(iszero, s) &&
-        throw(ArgumentError("floor = :start_set needs set_scale!(tracker, starts)"))
+    _check_scale(T_sc)
 
     is_chord = !(from == 1.0 && to == 0.0)
     set_batch_chord!(W, W.homotopy, from, to, is_chord)
@@ -1612,7 +1516,9 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
              W.lu8.tag == BLU_SPLIT || W.lu8.tag == BLU_QR || W.lu8.tag == BLU_CONST_ROW)
         direct_only || fill!(W.U8, zero(eltype(W.x8)))
     end
-    cfg = BatchCfg(opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
+    set_segment!(T_sc.seg, T_sc.homotopy, from, to)
+    poles = segment_poles(T_sc.homotopy, T_sc.seg)
+    cfg = BatchCfg(opts, forcing, _active_rules(W.homotopy, opts), poles, s, from, to, is_chord, limit,
         pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit)
 
     free_slots = W.free_slots
@@ -1659,13 +1565,8 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
             while !isempty(q_iter1)
                 _retire_early!(W, T_sc, sink, cfg, pop!(q_iter1), :drain)
             end
-            while !isempty(q_iter2)
-                _retire_early!(W, T_sc, sink, cfg, pop!(q_iter2), :drain)
-            end
-            while !isempty(q_taylor)
-                _retire_early!(W, T_sc, sink, cfg, pop!(q_taylor), :drain)
-            end
-            continue
+            # Complete a trial that has already consumed a solve before handoff.
+            W.active == 0 && break
         end
 
         if length(q_init) ≥ width

@@ -198,7 +198,7 @@ function _monodromy_options(system, mode::Symbol;
     endgame = nothing,
     certify::Symbol = :auto,
     profile::Symbol = :fast,
-    options::Union{Nothing,TrackerOptions} = nothing,
+    options::Union{Nothing,TrackerOptions,NamedTuple} = nothing,
     tearing::Symbol = :safe,
     workers::Int = Threads.nthreads(:default),
     symmetry = nothing,
@@ -231,6 +231,7 @@ function _monodromy_options(system, mode::Symbol;
     trace_test isa Bool && (trace_test = trace_test ? :always : :never)
     endgame === nothing || endgame === false || throw(ArgumentError(
         "monodromy tracks regular fibers without an endgame. Use solve for singular targets."))
+    options isa NamedTuple && (options = _solve_tracker_options(profile, true, options))
     !isnothing(options) && options.mode !== :main &&
         throw(ArgumentError("monodromy requires TrackerOptions(mode = :main)"))
     if !isnothing(group_actions)
@@ -776,7 +777,8 @@ function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters = not
         return solve(F, solutions(R); start_subspace = parameters(R),
             target_subspace = something(target_subspace, target_parameters), kwargs...)
     end
-    solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
+    solve(F, solutions(R); start_parameters = parameters(R), target_parameters,
+        detours = :local, kwargs...)
 end
 
 function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)

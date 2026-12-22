@@ -45,6 +45,42 @@ function previous!(u, t, xs, p)
     MK.execute_taylor!(u, Val(3), t, xs[3], nothing, p; incremental = true)
 end
 
+# The unfused tape may group summands differently. The same fused tape
+# must produce exactly the same components at all widths.
+relative_error(a::ComplexF64, b) = abs(a - b) / max(1.0, abs(a), abs(b))
+relative_error(a::MK.ComplexVec{W}, b) where {W} =
+    maximum(j -> relative_error(MK.lane(a, j), MK.lane(b, j)), 1:W)
+
+function check_lanes(f, X, P, residual::Vector{MK.ComplexVec{W}}, J, coefficients) where {W}
+    t = MK.tapes(f.cache, Vector{ComplexF64})
+    Y = TaylorVector{4}(ComplexF64, length(X))
+    Q = TaylorVector{4}(ComplexF64, length(P))
+    v = zeros(ComplexF64, length(residual))
+    D = zeros(ComplexF64, size(J))
+    # Run the linear passes in order. Each pass also uses the previous rows.
+    linear = ntuple(_ -> similar(residual), 3)
+    for k in 1:3
+        MK.taylor!(linear[k], Val(k), f, TaylorVector{k}(X), TaylorVector{2}(P);
+            incremental = k > 1)
+    end
+    for j in 1:W
+        Y.data .= MK.lane.(X.data, j)
+        Q.data .= MK.lane.(P.data, j)
+        y, q = Y.data[1, :], Q.data[1, :]
+        MK.execute!(v, t.eval, y, q)
+        @assert isequal(v, MK.lane.(residual, j))
+        MK.execute!(v, D, t.jac, y, q)
+        @assert isequal(D, MK.lane.(J, j))
+        for k = 1:3
+            MK._arc_predict!(v, t, Val(k), TaylorVector{k}(Y), Q)
+            @assert isequal(v, MK.lane.(coefficients[k], j))
+            MK.taylor!(v, Val(k), f, TaylorVector{k}(Y), TaylorVector{2}(Q);
+                incremental = k > 1)
+            @assert isequal(v, MK.lane.(linear[k], j))
+        end
+    end
+end
+
 function check_and_time(f, ::Type{T}, i) where {T}
     m, n = size(f)
     t = MK.tapes(f.cache, Vector{T})
@@ -57,6 +93,8 @@ function check_and_time(f, ::Type{T}, i) where {T}
     x, p = zeros(T, n), zeros(T, nparameters(f))
     X, P = TaylorVector{4}(T, n), TaylorVector{4}(T, length(p))
     xs = (TaylorVector{1}(X), TaylorVector{2}(X), TaylorVector{3}(X))
+    U = zeros(T, m, n)
+    coefficients = ntuple(_ -> similar(u), 3)
     for _ = 1:12
         for a in (X.data, P.data), j in eachindex(a)
             a[j] = sample(rng, T)
@@ -65,15 +103,18 @@ function check_and_time(f, ::Type{T}, i) where {T}
         p .= P.data[1, :]
         MK.execute!(u, t.eval, x, p)
         MK.execute!(v, ref, x, p)
-        @assert isequal(u, v)
+        @assert maximum(relative_error.(u, v)) <= 1e-12
+        residual = copy(u)
+        MK.execute!(u, U, t.jac, x, p)
         for k = 1:3
             MK._arc_predict!(u, t, Val(k), xs[k], P)
             MK.execute_taylor!(v, Val(k), tape, xs[k], nothing, P; incremental = k > 1)
             @assert isequal(u, v)
+            copyto!(coefficients[k], u)
         end
+        width == 1 || check_lanes(f, X, P, residual, U, coefficients)
     end
     @assert @allocated(predictor!(u, t, xs, P)) == 0
-    U = zeros(T, m, n)
     GC.gc()
     tr, tn = time_pair(() -> MK.execute!(v, ref, x, p),
         () -> MK.execute!(u, t.eval, x, p))

@@ -36,6 +36,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "regular_tracking_test.jl",
         "guarded_pade_test.jl",
         "tracking_parity_test.jl",
+        "tracker_regressions_test.jl",
         "simd_tracking_test.jl",
         "endgame_test.jl",
         "duplicates_test.jl",

@@ -4,11 +4,8 @@
 # micro-kernels for `W = L \ C`, `S = D - B * W`, and `batch_ldiv!`.
 
 @inline function _cmul2(ar::_V2, ai::_V2, br::_V2, bi::_V2)
-    nr = (muladd(ar[1], br[1], -ai[1] * bi[1]),
-          muladd(ar[2], br[2], -ai[2] * bi[2]))
-    ni = (muladd(ar[1], bi[1],  ai[1] * br[1]),
-          muladd(ar[2], bi[2],  ai[2] * br[2]))
-    (nr, ni)
+    z = _cmul_vec(ComplexVec{2}(ar, ai), ComplexVec{2}(br, bi))
+    z.r, z.i
 end
 
 struct TriSchurTapePlan

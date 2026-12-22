@@ -718,6 +718,18 @@ end
                 ModelKit.evaluate_and_jacobian!(u_tmp, As_cr[w], F_cr, randn(rng, ComplexF64, 16) .+ 1.2, ComplexF64[1.0 + 0.1im * w])
             end
             hc.batch_factorize!(FB_cr, _pack_mat8(As_cr))
+            # The constant coefficient is the left factor during substitution.
+            # Include a lane that has no contribution from the constant rows.
+            rhs = randn(Random.Xoshiro(764), ComplexF64, 16, 8)
+            rhs[1:10, 1] .= 0
+            packed = [ModelKit._pack_cvec(ntuple(w -> rhs[i, w], 8)) for i = 1:16]
+            sol = similar(packed)
+            hc.batch_ldiv!(sol, FB_cr, packed)
+            for w = 1:8
+                hc.factorize!(Fcr, As_cr[w])
+                LinearAlgebra.ldiv!(u_tmp, Fcr, rhs[:, w])
+                @test u_tmp == ModelKit.lane.(sol, w)
+            end
             hc.factorize!(Fcr, As_cr[1])
             ok1s, ld1s, ph1s = hc._det_logpolar(Fcr, 1)
             ok1b, ld1b, ph1b = hc._det_logpolar(FB_cr, 1)
@@ -878,7 +890,9 @@ end
         b = 0.41
         # Two obstacles pinch the path at t = 0. A detour on either side exchanges the two
         # solutions, so each start keeps its endpoint only if the path stays on the line.
-        for (F_p, root, gap) in ((pair, (t, e) -> hypot(t, e), 1e-18), (pole, (t, e) -> 1 / hypot(t, e), 1e-15))
+        for (F_p, root, gap) in ((pair, (t, e) -> hypot(t, e), 1e-18),
+                (pole, (t, e) -> 1 / hypot(t, e), 1e-15),
+                (pole, (t, e) -> 1 / hypot(t, e), 1e-16))
             H_p = ParameterHomotopy(F_p, ComplexF64[-b, gap], ComplexF64[1 - b, gap])
             starts = [ComplexF64[s * root(-b, gap)] for s in (1, -1)]
             for endgame in (nothing, :auto)
@@ -889,12 +903,13 @@ end
             end
         end
         # With the singularity on the path no continuation along it exists. A detour finds
-        # the solutions; without an endgame the caller has to ask for it.
+        # the solutions when the caller permits a change of route.
         H_0 = ParameterHomotopy(pair, ComplexF64[-b, 0], ComplexF64[1 - b, 0])
         starts = [ComplexF64[b], ComplexF64[-b]]
         found(; kw...) = sort([real(r.x[1]) for r in
             solve(H_0, starts; tearing = :none, kw...).records if is_success(r)])
-        @test found() ≈ [b - 1, 1 - b]
+        @test isempty(found())
+        @test found(; detours = :local) ≈ [b - 1, 1 - b]
         @test found(; endgame = nothing, detours = :local) ≈ [b - 1, 1 - b]
         @test isempty(found(; endgame = nothing))
     end

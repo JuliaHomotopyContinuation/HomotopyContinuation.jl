@@ -229,7 +229,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @var p
         H = ParameterHomotopy(InterpretedSystem(System([p*x - 1], [x], [p])), [1.0], [0.0])
         function retry_steps(n, m; allow_detour = true)
-            o = EndgameOptions(max_qd_retries = n, max_qd_detours = m)
+            o = EndgameOptions(max_precision = :quad_double, max_qd_retries = n, max_qd_detours = m)
             E = Endgame(H, [[1.0]]; endgame = o)
             E.chart_sys = nothing
             E.steps = 7
@@ -1339,7 +1339,41 @@ end
     end
     @test templates === hc._solve_chart_templates(H)
     ModelKit.unique_variable(:chart_test)
-    @test templates !== hc._solve_chart_templates(H)
+    @test templates === hc._solve_chart_templates(H)
+    @test b1.F.cache.f64.jac.sequence === b2.F.cache.f64.jac.sequence
+    @test b1.F.cache.f64.jac.tape !== b2.F.cache.f64.jac.tape
+    for w in (2, 4, 8)
+        tapes = ModelKit.tapes(b1.F.cache, Vector{ModelKit.ComplexVec{w}})
+        @test tapes.eval.sequence === b1.F.cache.f64.eval.sequence
+        @test tapes.jac.sequence === b1.F.cache.f64.jac.sequence
+    end
+end
+
+@testset "Chart compilation is independent of the order of earlier charts" begin
+    hc = HomotopyContinuation
+    @var x y p u
+    S = System([p*u^2 - 3x*y + y^3, y*u + p*x^2 - 2], [x, y], [p];
+        defs = [u => x + 3y + 4])
+    specs = [hc.ChartSpec([[1, 2]], [i], [0.125, 3.75]) for i in 1:2]
+    first_build = [first(hc._chart_program(S, spec)) for spec in specs]
+    ModelKit.unique_variable(:unrelated_chart)
+    # Force independent builds in reverse order without the shared cache.
+    later = reverse([Threads.@spawn(hc._chart_program(S, spec)) for spec in reverse(specs)])
+    for (a, task) in zip(first_build, later)
+        b = first(fetch(task))
+        @test a.system == b.system
+        for key in (:eval, :jac)
+            x1 = getproperty(a.cache.f64, key).sequence
+            x2 = getproperty(b.cache.f64, key).sequence
+            @test x1.instructions == x2.instructions
+            @test x1.constants == x2.constants
+        end
+        z, q = ComplexF64[0.3 + im, -1.7], ComplexF64[0.7]
+        vals, jac = zeros(ComplexF64, 2), zeros(ComplexF64, 2, 2)
+        ModelKit.evaluate_and_jacobian!(vals, jac, b, z, q)
+        @test vals ≈ ModelKit.evaluate(b.system, z, q)
+        @test jac ≈ ModelKit.jacobian(b.system, z, q)
+    end
 end
 
 @testset "Two-node winding errors match generic Hermite interpolation" begin

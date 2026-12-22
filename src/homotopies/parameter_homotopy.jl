@@ -1,7 +1,38 @@
-export ParameterHomotopy, parameter_homotopy
+export parameter_homotopy
+export ParameterHomotopy, LinearPath, ArcPath, GeometricPath
+
+"""Straight parameter path from `p` to `q`."""
+struct LinearPath{P<:AbstractVector,Q<:AbstractVector}
+    p::P
+    q::Q
+end
+
+"""Quadratic parameter path with the specified imaginary bend."""
+struct ArcPath{P<:AbstractVector,Q<:AbstractVector}
+    p::P
+    q::Q
+    bend::Float64
+end
+ArcPath(p, q; bend::Real = 0.0) = ArcPath(p, q, Float64(bend))
+ArcPath(p::AbstractVector, q::AbstractVector, bend::Real) = ArcPath(p, q, Float64(bend))
+
+"""Geometric interpolation for nonzero pairs, linear interpolation otherwise."""
+struct GeometricPath{P<:AbstractVector,Q<:AbstractVector}
+    p::P
+    q::Q
+end
+
+_curve_name(::LinearPath) = :linear
+_curve_name(::ArcPath) = :arc
+_curve_name(::GeometricPath) = :geometric
+_curve_bend(curve) = 0.0
+_curve_bend(curve::ArcPath) = curve.bend
 
 """
     ParameterHomotopy(F, p, q; path = :linear, bend = 0.0)
+    ParameterHomotopy(F, curve)
+
+Use `LinearPath(p, q)`, `ArcPath(p, q, bend)` or `GeometricPath(p, q)`.
 
 `H(x, t) = F(x; c(1 - t))` for `t ∈ [0, 1]`, with `F` an `InterpretedSystem`
 and `c(1) = p`, `c(0) = q`.
@@ -51,6 +82,10 @@ function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
     weights = path === :arc ? [_arc_weight(i) for i in eachindex(q)] : nothing
     ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), weights, L, geo, Ref(1))
 end
+
+ParameterHomotopy(F, curve::Union{LinearPath,ArcPath,GeometricPath}) =
+    ParameterHomotopy(F, curve.p, curve.q; path = _curve_name(curve), bend = _curve_bend(curve))
+_with_system(H::ParameterHomotopy, F) = ParameterHomotopy(F, H.p, H.q; path = H.path, bend = H.bend[])
 
 # Retarget a `ParameterHomotopy` in place to new start/target parameters `(p, q)` with zero
 # heap allocation (used by reusable `Solver` pools and cached chart homotopies).
@@ -257,16 +292,25 @@ end
 # precision (r = 1 - t would round below 1e-16; q + d rounds once |d| < eps |q|). Sets
 # S.d[i] and S.fromp[i]; returns the Float64 value. On the line the closer end is the
 # same for every parameter (|c| against |c - 1|), so set_remaining! does it in one pass.
-@inline function displace!(S::SegmentState, H::ParameterHomotopy, i, c)
-    @inbounds if H.geo[i]
-        dq, dp = H.q[i] * expm1(c * H.L[i]), H.p[i] * expm1((c - 1) * H.L[i])
+@inline function _parameter_displacement(p, q, L, geo, c)
+    if geo
+        dq, dp = q * expm1(c * L), p * expm1((c - 1) * L)
     else
-        dq, dp = c * (H.p[i] - H.q[i]), (c - 1) * (H.p[i] - H.q[i])
+        dq, dp = c * (p - q), (c - 1) * (p - q)
     end
-    fromp = abs2(dp) < abs2(dq)
-    @inbounds S.d[i], S.fromp[i] = fromp ? dp : dq, fromp
-    @inbounds (fromp ? H.p[i] : H.q[i]) + S.d[i]
+    fp = abs2(dp) < abs2(dq)
+    d = fp ? dp : dq
+    (fp ? p : q) + d, d, fp
 end
+
+@inline function displace!(S::SegmentState, H::ParameterHomotopy, i, c)
+    @inbounds a, S.d[i], S.fromp[i] =
+        _parameter_displacement(H.p[i], H.q[i], H.L[i], H.geo[i], c)
+    a
+end
+
+@inline _segment_time(a, b, r) = r == 1 ? a : b + r * (a - b)
+@inline _geometric_derivatives(a, b) = (a * b, a * b^2 / 2, a * b^3 / 6)
 
 # Parameters at remaining time r = 1 - t (see displace!). On a chord (see set_segment!)
 # r is the remaining fraction of the chord.
@@ -277,7 +321,7 @@ function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
     _curved(H) && return _set_arc!(S, H, r)
-    S.chord ? set_line!(S, H, S.seg[2] + r * (S.seg[1] - S.seg[2])) : set_line!(S, H, r)
+    S.chord ? set_line!(S, H, _segment_time(S.seg[1], S.seg[2], r)) : set_line!(S, H, r)
 end
 
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
@@ -379,13 +423,13 @@ end
 # cᵢ(t) are a, a b, a b²/2, a b³/6 (a from displace!, exact at both ends).
 function set_remaining_geometric!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     d = S.seg[1] - S.seg[2]
-    c = S.chord ? S.seg[2] + r * d : complex(r)
+    c = S.chord ? _segment_time(S.seg[1], S.seg[2], r) : complex(r)
     D = S.tp.data
     @inbounds for i in eachindex(S.pt)
         a = displace!(S, H, i, c)
         if H.geo[i]
             b = -d * H.L[i]
-            D[2, i], D[3, i], D[4, i] = a * b, a * b^2 / 2, a * b^3 / 6
+            D[2, i], D[3, i], D[4, i] = _geometric_derivatives(a, b)
         else
             D[2, i], D[3, i], D[4, i] = -d * (H.p[i] - H.q[i]), 0, 0
         end
@@ -801,3 +845,37 @@ The [`ParameterHomotopy`](@ref) from `start_parameters` to `target_parameters`.
 """
 parameter_homotopy(F; start_parameters::AbstractVector, target_parameters::AbstractVector) =
     ParameterHomotopy(F, start_parameters, target_parameters)
+
+# Near a zero of a denominator the Taylor coefficients of the solution
+# can all be below roundoff. Resolve affine parameter denominators directly.
+# Keep the endpoint arithmetic in extended precision for a restarted chord.
+function segment_poles(H::ParameterHomotopy, S::SegmentState)
+    WASM_BUILD && return nothing
+    F = H.F
+    homotopy_is_linear_t(H) && F isa ModelKit.InterpretedSystem &&
+        F.system isa ModelKit.System && !F.cache.f64.eval.sequence.is_poly_ops || return nothing
+    _parameter_poles(F.system, H.p, H.q, S)
+end
+
+@noinline function _parameter_poles(F, p, q, S)
+    pars = ModelKit.parameters(F)
+    den = ModelKit.solver_cache!(F, :affine_parameter_denominators) do
+        filter(_extract_rational_denom_exprs(F; parameter_only = true)) do d
+            ModelKit.is_polynomial(d) && ModelKit.degree(d, pars) == 1
+        end
+    end::Vector{ModelKit.Expression}
+    isempty(den) && return nothing
+    a = S.restart
+    cb = a === nothing ? ComplexQD(S.seg[2]) : ComplexQD(a.r - a.l)
+    dc = a === nothing ? ComplexQD(S.seg[1]) - cb : ComplexQD(a.l)
+    iszero(dc) && return nothing
+    dp = ModelKit.evaluate(den, pars => ComplexQD.(p))
+    dq = ModelKit.evaluate(den, pars => ComplexQD.(q))
+    poles = Tuple{ComplexF64,ComplexF64}[]
+    for (u, v) in zip(dp, dq)
+        u == v && continue
+        r = (v / (v - u) - cb) / dc
+        0 < real(r) < 1 && push!(poles, (ComplexF64(r), ComplexF64(1 - r)))
+    end
+    isempty(poles) ? nothing : poles
+end

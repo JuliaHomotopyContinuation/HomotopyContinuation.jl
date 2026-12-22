@@ -36,11 +36,10 @@ end
     akr_a::Float64, aki_a::Float64,
     akr_b::Float64, aki_b::Float64,
     akr_c::Float64, aki_c::Float64,
-    ::Val{Batch} = Val(false),
-) where {Batch}
-    sa = muladd(ahr_a, ahr_a, ahi_a * ahi_a)
-    sb = muladd(ahr_b, ahr_b, ahi_b * ahi_b)
-    sc = muladd(ahr_c, ahr_c, ahi_c * ahi_c)
+)
+    sa = fma(ahr_a, ahr_a, ahi_a * ahi_a)
+    sb = fma(ahr_b, ahr_b, ahi_b * ahi_b)
+    sc = fma(ahr_c, ahr_c, ahi_c * ahi_c)
     if sb > sa
         a, b = b, a
         ahr_a, ahr_b = ahr_b, ahr_a; ahi_a, ahi_b = ahi_b, ahi_a
@@ -58,24 +57,17 @@ end
     end
     ip_z = _safe_cinv(ComplexF64(ahr_a, ahi_a), sa)
     ipr, ipi = real(ip_z), imag(ip_z)
-    if Batch && !WASM_BUILD
-        mr, mi = _schur_multiplier(ahr_b, ahi_b, ipr, ipi, Val(false))
-        nr, ni = _schur_multiplier(ahr_c, ahi_c, ipr, ipi, Val(true))
-    else
-        mr = muladd(ahr_b, ipr, -ahi_b * ipi)
-        mi = muladd(ahr_b, ipi,  ahi_b * ipr)
-        nr = muladd(ahr_c, ipr, -ahi_c * ipi)
-        ni = muladd(ahr_c, ipi,  ahi_c * ipr)
-    end
-    qr = muladd(-mr, akr_a, muladd(mi, aki_a, akr_b))
-    qi = muladd(-mr, aki_a, muladd(-mi, akr_a, aki_b))
-    vr = muladd(-nr, akr_a, muladd(ni, aki_a, akr_c))
-    vi = muladd(-nr, aki_a, muladd(-ni, akr_a, aki_c))
-    scale = max(muladd(akr_a, akr_a, aki_a * aki_a),
-                muladd(akr_b, akr_b, aki_b * aki_b),
-                muladd(akr_c, akr_c, aki_c * aki_c))
-    sq = muladd(qr, qr, qi * qi)
-    sv = muladd(vr, vr, vi * vi)
+    mr, mi = _schur_multiplier(ahr_b, ahi_b, ipr, ipi, Val(false))
+    nr, ni = _schur_multiplier(ahr_c, ahi_c, ipr, ipi, Val(true))
+    qr = fma(-mr, akr_a, fma(mi, aki_a, akr_b))
+    qi = fma(-mr, aki_a, fma(-mi, akr_a, aki_b))
+    vr = fma(-nr, akr_a, fma(ni, aki_a, akr_c))
+    vi = fma(-nr, aki_a, fma(-ni, akr_a, aki_c))
+    scale = max(fma(akr_a, akr_a, aki_a * aki_a),
+                fma(akr_b, akr_b, aki_b * aki_b),
+                fma(akr_c, akr_c, aki_c * aki_c))
+    sq = fma(qr, qr, qi * qi)
+    sv = fma(vr, vr, vi * vi)
     if sv > sq
         b, c = c, b
         mr, nr = nr, mr; mi, ni = ni, mi
@@ -87,12 +79,7 @@ end
     end
     iq_z = _safe_cinv(ComplexF64(qr, qi), sq)
     iqr, iqi = real(iq_z), imag(iq_z)
-    if Batch && !WASM_BUILD
-        wr, wi = _schur_multiplier(vr, vi, iqr, iqi, Val(true))
-    else
-        wr = muladd(vr, iqr, -vi * iqi)
-        wi = muladd(vr, iqi,  vi * iqr)
-    end
+    wr, wi = _schur_multiplier(vr, vi, iqr, iqi, Val(true))
     (true, a, b, c, ipr, ipi, mr, mi, nr, ni, akr_a, aki_a, iqr, iqi, wr, wi)
 end
 
@@ -187,14 +174,14 @@ function factorize!(F::SchurLU, A)
             ar, ai = reim(A[a, s])
             br, bi = reim(A[b, s])
             cr, ci = reim(A[c, s])
-            bbr = muladd(-mr, ar, muladd(mi, ai, br))
-            bbi = muladd(-mr, ai, muladd(-mi, ar, bi))
+            bbr = fma(-mr, ar, fma(mi, ai, br))
+            bbi = fma(-mr, ai, fma(-mi, ar, bi))
             u1r[j, i] = ar; u1i[j, i] = ai
             u2r[j, i] = bbr; u2i[j, i] = bbi
-            tr = muladd(-nr, ar, muladd(ni, ai, cr))
-            ti = muladd(-nr, ai, muladd(-ni, ar, ci))
-            Sr[i, j] = muladd(-wr, bbr, muladd(wi, bbi, tr))
-            Si[i, j] = muladd(-wr, bbi, muladd(-wi, bbr, ti))
+            tr = fma(-nr, ar, fma(ni, ai, cr))
+            ti = fma(-nr, ai, fma(-ni, ar, ci))
+            Sr[i, j] = fma(-wr, bbr, fma(wi, bbi, tr))
+            Si[i, j] = fma(-wr, bbi, fma(-wi, bbr, ti))
         end
     end
     _factorize_split_in_place!(F.lu)
@@ -217,14 +204,14 @@ function LinearAlgebra.ldiv!(x, F::SchurLU, b)
         mr, mi = reim(loc[2, i])
         nr, ni = reim(loc[3, i])
         wr, wi = reim(loc[6, i])
-        dr = muladd(-mr, ar, muladd(mi, ai, br))
-        di = muladd(-mr, ai, muladd(-mi, ar, bi))
+        dr = fma(-mr, ar, fma(mi, ai, br))
+        di = fma(-mr, ai, fma(-mi, ar, bi))
         y1r[i] = ar; y1i[i] = ai
         y2r[i] = dr; y2i[i] = di
-        tr = muladd(-nr, ar, muladd(ni, ai, cr))
-        ti = muladd(-nr, ai, muladd(-ni, ar, ci))
-        xr[i] = muladd(-wr, dr, muladd(wi, di, tr))
-        xi[i] = muladd(-wr, di, muladd(-wi, dr, ti))
+        tr = fma(-nr, ar, fma(ni, ai, cr))
+        ti = fma(-nr, ai, fma(-ni, ar, ci))
+        xr[i] = fma(-wr, dr, fma(wi, di, tr))
+        xi[i] = fma(-wr, di, fma(-wi, dr, ti))
     end
     _ldiv_split_in_place!(F.lu)
     @inbounds for i = 1:K
@@ -235,20 +222,20 @@ function LinearAlgebra.ldiv!(x, F::SchurLU, b)
             gr, gi = xr[j], xi[j]
             u1rj, u1ij = u1r[j, i], u1i[j, i]
             u2rj, u2ij = u2r[j, i], u2i[j, i]
-            ar = muladd(-u1rj, gr, muladd(u1ij, gi, ar))
-            ai = muladd(-u1rj, gi, muladd(-u1ij, gr, ai))
-            dr = muladd(-u2rj, gr, muladd(u2ij, gi, dr))
-            di = muladd(-u2rj, gi, muladd(-u2ij, gr, di))
+            ar = fma(-u1rj, gr, fma(u1ij, gi, ar))
+            ai = fma(-u1rj, gi, fma(-u1ij, gr, ai))
+            dr = fma(-u2rj, gr, fma(u2ij, gi, dr))
+            di = fma(-u2rj, gi, fma(-u2ij, gr, di))
         end
         iqr, iqi = reim(loc[5, i])
-        vr = muladd(dr, iqr, -di * iqi)
-        vi = muladd(dr, iqi,  di * iqr)
+        vr = fma(dr, iqr, -di * iqi)
+        vi = fma(dr, iqi,  di * iqr)
         x[groups[i][5]] = complex(vr, vi)
         tr, ti = reim(loc[4, i])
-        ur = muladd(-tr, vr, muladd(ti, vi, ar))
-        ui = muladd(-tr, vi, muladd(-ti, vr, ai))
+        ur = fma(-tr, vr, fma(ti, vi, ar))
+        ui = fma(-tr, vi, fma(-ti, vr, ai))
         ipr, ipi = reim(loc[1, i])
-        x[groups[i][4]] = complex(muladd(ur, ipr, -ui * ipi), muladd(ur, ipi, ui * ipr))
+        x[groups[i][4]] = complex(fma(ur, ipr, -ui * ipi), fma(ur, ipi, ui * ipr))
     end
     x
 end

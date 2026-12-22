@@ -530,6 +530,10 @@ end
 const _TrackerSeg = OpaqueSegment
 
 @inline unwrap_segment(S::OpaqueSegment) = S.inner
+function segment_poles(H::OpaqueHomotopy, S::OpaqueSegment)
+    H.inner isa ParameterHomotopy && S.is_param_seg || return nothing
+    segment_poles(H.inner, S.inner)::Union{Nothing,Vector{Tuple{ComplexF64,ComplexF64}}}
+end
 @inline _segment_ends_at_target(S::OpaqueSegment) =
     S.is_param_seg ? _segment_ends_at_target(S.inner::SegmentState) : S.seg[2] == 0
 @inline _set_restart!(S::OpaqueSegment, H::ParameterHomotopy, anchor) =
