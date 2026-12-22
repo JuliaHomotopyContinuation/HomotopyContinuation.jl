@@ -286,6 +286,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             rules, at_target, rung_now)
         if promote
             T.rung[] = rung_now = F64_DD_RESIDUAL
+            regular_f64 = false
             st.last_change = st.accepted
             st.clean_steps = 0
         end
@@ -328,7 +329,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             danger = false
             if use_det
                 (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, false)
-                factor, danger = _det_trial_check(st, h, length(T.w), τ_fwd, rules)
+                factor, danger = _det_trial_check(st, h, length(T.w), τ_fwd, rules, opts.newton_tol)
             end
             action = factor == 1 ? _probe_action(rules, st, danger) : :skip
             if action !== :skip
@@ -344,6 +345,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             # Rebuild at the unmodified native QD accepted point: correct! overwrote the QD LU.
             # Retry with the full predictor before shrinking the step or declaring a stall,
             # and back off mixed_predictor exponentially to avoid alternating fail/retry loops.
+            _clear_trial_state!(st)
             st.mixed_predictor = false
             st.mixed_skip = st.mixed_backoff
             st.mixed_backoff = min(st.mixed_backoff * 2, 16)
@@ -488,7 +490,9 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                     _hit_diverging_blowup(T, x, st.r, blowup_σ::Vector{Float64}, blowup_thresh)
                 return st
             end
-        elseif stalled && opts.residual === :adaptive && T.rung[] == F64
+        else
+            _clear_trial_state!(st)
+            if stalled && opts.residual === :adaptive && T.rung[] == F64
             rule_a = max_level ≥ 1 && (@static WASM_BUILD ? _rule_a_violated(T) :
                 Base.inferencebarrier(_rule_a_violated)(T)::Bool)
             if rule_a
@@ -563,6 +567,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             break
         else
             _reject_step!(st, opts, h, T.τ[], T.rung[] == F64)
+        end
         end
     end
     _line_result(T, st, status, steps_entry)

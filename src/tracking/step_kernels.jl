@@ -440,9 +440,8 @@ end
 # The guard is |x₂ᵢ|/λ² > 1e-14 max(|x₁ᵢ|/λ, |x₂ᵢ|/λ², |x₃ᵢ|/λ³), squared and multiplied
 # by λ⁴ (no high powers of λ to underflow). Squared magnitudes in the loop (abs, i.e.
 # hypot, per entry is measurably slower); |x₂ᵢ| / |x₃ᵢ| only at the minimizing coordinate.
-# the guard of pole_distance (relative, squared there) and τ when no coordinate passes it
-const POLE_NEGLIGIBLE = 1e-14
-const NO_POLE = 1.0
+# `POLE_NEGLIGIBLE`, `NO_POLE`, `_pole_scale`, and `_pole_significant` are defined in
+# `regular_step.jl`.
 pole_distance(T::Tracker) = pole_distance(T.tx.data, T.w)
 # Only the exploding-term exception needs a maximum over all coordinates.
 @noinline function _max_relative_c2(X, w)
@@ -464,12 +463,10 @@ function pole_distance(X::AbstractMatrix, w::AbstractVector)
         q = c² / c³
         q < τ² || continue
         c¹ = abs2(X[2, i])
-        s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
-        s² > 0.0 || (s² = 1.0)
-        λ² = c¹ > 1e-28 * s² ? c¹ : s²
+        s², λ² = _pole_scale(X[1, i], c¹, w[i])
         # Never skip a genuinely exploding high-order term (|x₂| > λ, e.g. cancelled DD Taylor
         # or tight pole τ ≪ 1), while ignoring pure Float64 LU roundoff noise when x₁ ≈ x₂ ≈ 0.
-        if !(c² > POLE_NEGLIGIBLE^2 * max(c¹ * λ², c², c³ / λ²))
+        if !_pole_significant(c¹, c², c³, λ²)
             isfinite(c²) && isfinite(c³) && c³ > 0 && c² > max(λ², 1e-16 * s²) || continue
             max_rel_c2 < 0 && (max_rel_c2 = _max_relative_c2(X, w))
             c² > 1e-20 * s² * max_rel_c2 || continue

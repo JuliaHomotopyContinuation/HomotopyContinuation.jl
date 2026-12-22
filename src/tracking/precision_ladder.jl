@@ -479,7 +479,6 @@ end
     # noise does not poison Q.tx or cause immediate step-size collapse on the first QD step.
     _polish_ext_point!(T, Q, Q.x, here, st, 4, 1e-56) || return false
     if extended_newton_update!(T, Q, Q.x, here, st) && taylor_coefficients!(T, Q.x, here, st)
-        old_rung < DOUBLE_DOUBLE && _det_reanchor!(st, Q.LU, 1)
         return true
     end
     false

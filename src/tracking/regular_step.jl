@@ -2,6 +2,21 @@
 # segment: whole paths, the way to the endgame boundary, the endgame, and charts.
 # The rules need the Padé predictor and its trust region, and a system that is not
 # underdetermined.
+# Significance guard of `pole_distance` and `_regular_step_fast`, and τ when no
+# coordinate passes it.
+const POLE_NEGLIGIBLE = 1e-14
+const NO_POLE = 1.0
+
+@inline function _pole_scale(x0, c1, wi)
+    s2 = max(abs2(x0), wi > 0 ? wi * wi : zero(wi))
+    s2 > 0 || (s2 = one(s2))
+    λ2 = c1 > 1e-28 * s2 ? c1 : s2
+    (s2, λ2)
+end
+
+@inline _pole_significant(c1, c2, c3, λ2) =
+    c2 > POLE_NEGLIGIBLE^2 * max(c1 * λ2, c2, c3 / λ2)
+
 function _active_rules(H, opts)
     rules = opts.regular
     opts.trust_region && _pade_predictor(opts) && 0.0 < opts.β_τ <= 0.8 &&
@@ -14,6 +29,51 @@ function _can_probe(H)
     _is_param_homotopy(H) || return false
     F = unwrap_homotopy(H).F
     batch_eval_system(F) isa ModelKit.InterpretedSystem && batch_scaling(F) === nothing
+end
+
+@inline _ldexp_c(z::ComplexF64, e::Int) = ComplexF64(ldexp(real(z), e), ldexp(imag(z), e))
+
+@inline function _div_scaled(z::ComplexF64, wi::Float64, e::Int)
+    ew = (0.0 < wi < Inf) ? Base.Math.exponent(wi) : 0
+    _ldexp_c(z, -(e + ew)) / ldexp(wi, -ew)
+end
+
+# Overflow/underflow-safe power-of-2 rescaled moment ratios for `_regular_step_fast`
+# (cold path, hit only when weighted Taylor magnitudes exceed ~2^200 or fall below ~2^-200,
+# e.g. DD/QD tracking near a singularity at r ≪ 1e-60).
+@noinline function _regular_moments_scaled(X, w)
+    ea = eb = ec = typemin(Int)
+    @inbounds for i in eachindex(w)
+        wi = w[i]
+        (0.0 < wi < Inf) || continue
+        ew = Base.Math.exponent(wi)
+        ma = _cmax(X[2, i]); (0.0 < ma < Inf) && (ea = max(ea, Base.Math.exponent(ma) - ew))
+        mb = _cmax(X[3, i]); (0.0 < mb < Inf) && (eb = max(eb, Base.Math.exponent(mb) - ew))
+        mc = _cmax(X[4, i]); (0.0 < mc < Inf) && (ec = max(ec, Base.Math.exponent(mc) - ew))
+    end
+    aa = bb = cc = 0.0
+    ab = bc = zero(ComplexF64)
+    @inbounds for i in eachindex(w)
+        wi = w[i]
+        (0.0 < wi < Inf) || continue
+        a = ea == typemin(Int) ? zero(ComplexF64) : _div_scaled(X[2, i], wi, ea)
+        b = eb == typemin(Int) ? zero(ComplexF64) : _div_scaled(X[3, i], wi, eb)
+        c = ec == typemin(Int) ? zero(ComplexF64) : _div_scaled(X[4, i], wi, ec)
+        aa += abs2(a)
+        bb += abs2(b)
+        cc += abs2(c)
+        ab += conj(a) * b
+        bc += conj(b) * c
+    end
+    x2_x1 = (ea != typemin(Int) && eb != typemin(Int) && 0.0 < aa < Inf && 0.0 < bb < Inf) ?
+        _ldexp_c(ab / aa, eb - ea) : ComplexF64(NaN, NaN)
+    x3_x2 = (eb != typemin(Int) && ec != typemin(Int) && 0.0 < bb < Inf && 0.0 < cc < Inf) ?
+        _ldexp_c(bc / bb, ec - eb) : ComplexF64(NaN, NaN)
+    δ = (eb != typemin(Int) && ec != typemin(Int) && 0.0 < bb < Inf && 0.0 < cc < Inf) ?
+        ldexp(sqrt(bb / cc), eb - ec) : NaN
+    has_bc = eb != typemin(Int) && ec != typemin(Int) && 0.0 < bb < Inf && 0.0 < cc < Inf && isfinite(x3_x2)
+    cancelled = eb != typemin(Int) && ec != typemin(Int) && bb > 0 && cc > 0 && abs2(bc) <= eps() * bb * cc
+    (x2_x1, x3_x2, δ, has_bc, cancelled)
 end
 
 # Minimize ||c - q*b||_w in the weighted Euclidean norm. Preserve the
@@ -51,15 +111,13 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
             end
             if need_half && v2 > 0
                 if q2 < fwd_half²
-                    # Apply the pole_distance significance filter plus a scale-free coherent
-                    # algebraic-pole check (x2^2 / (x1*x3) ∈ [0.5, 2], forward cone, |x3| > 1e-13*s)
-                    # so sharp tiny-amplitude poles (e.g. shifted narrow turns) are never dropped
-                    # at the c1 > 1e-28*s2 cliff while roundoff noise remains filtered out.
+                    # Apply the shared pole_distance significance filter plus a scale-free
+                    # coherent algebraic-pole check (x2^2 / (x1*x3) ∈ [0.5, 2], forward cone,
+                    # |x3| > 1e-13*s) so sharp tiny-amplitude poles are never dropped at the
+                    # c1 > 1e-28*s2 cliff while roundoff noise remains filtered out.
                     c1 = abs2(X[2, i])
-                    s2 = max(abs2(X[1, i]), wi > 0 ? wi * wi : 0.0)
-                    s2 > 0.0 || (s2 = 1.0)
-                    λ2 = c1 > 1e-28 * s2 ? c1 : s2
-                    if u2 > POLE_NEGLIGIBLE^2 * max(c1 * λ2, u2, v2 / λ2) ||
+                    s2, λ2 = _pole_scale(X[1, i], c1, wi)
+                    if _pole_significant(c1, u2, v2, λ2) ||
                             (rules.forward_small_radius && v2 > 1e-26 * s2 &&
                              u2 > 4.0 * c1 && v2 > 4.0 * u2 &&
                              real(conj(X[2, i]) * u) > 0.0 &&
@@ -72,11 +130,24 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
     end
     τ_fwd = isfinite(fwd_half²) ? sqrt(fwd_half²) : Inf
     τ_eff = (rules.forward_small_radius && τ_fwd < τ) ? τ_fwd : τ
-    z = 3 * (bc / bb) - 2 * (ab / aa)
+    moments_safe = (0x1p-400 < aa < 0x1p400 || aa == 0.0) &&
+                   (0x1p-400 < bb < 0x1p400 || bb == 0.0) &&
+                   (0x1p-400 < cc < 0x1p400 || cc == 0.0) &&
+                   isfinite(ab) && isfinite(bc)
+    if moments_safe
+        x2_x1 = ab / aa
+        x3_x2 = bc / bb
+        has_bc = 0.0 < bb < Inf && 0.0 < cc < Inf && isfinite(x3_x2)
+        δ = has_bc ? sqrt(bb / cc) : NaN
+        cancelled = bb > 0 && cc > 0 && abs2(bc) <= eps() * bb * cc
+    else
+        x2_x1, x3_x2, δ, has_bc, cancelled = _regular_moments_scaled(X, w)
+    end
+    z = 3 * x3_x2 - 2 * x2_x1
     ρ = _singularity_distance(z, τ)
     # Opposite poles can cancel in the projection. Keep the forward component
     # cap when the projection loses its direction.
-    if isfinite(τ_fwd) && bb > 0 && cc > 0 && abs2(bc) <= eps() * bb * cc
+    if isfinite(τ_fwd) && cancelled
         ρ = min(ρ, τ_fwd / 3)
         z = zero(ComplexF64)
     end
@@ -93,15 +164,13 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
             return base, zero(ComplexF64), false, τ_fwd, ρ, z
         end
     end
-    (0 < bb < Inf && 0 < cc < Inf && isfinite(bc)) ||
-        return base, zero(ComplexF64), false, τ_fwd, ρ, z
+    has_bc || return base, zero(ComplexF64), false, τ_fwd, ρ, z
     use_q = rules.shared_predictor
-    q = use_q ? bc / bb : zero(ComplexF64)
+    q = use_q ? x3_x2 : zero(ComplexF64)
     if use_q && !isfinite(q)
         return base, zero(ComplexF64), false, τ_fwd, ρ, z
     end
     if rules.expand_radius
-        δ = sqrt(bb / cc)
         if isfinite(δ) && δ > τ_eff > 1e-9
             radius = max(τ_eff, min(2τ_eff, 0.6δ, sqrt(forward²)))
             return min(st.Δt, st.β_eff * radius), q, use_q, τ_fwd, ρ, z
@@ -113,10 +182,10 @@ end
 # Distance to an algebraic singularity a + b (s - s₀)^α from three Taylor coefficients:
 # 1/s₀ = 3 x₃/x₂ - 2 x₂/x₁ holds for every α (Chang and Corliss 1980), while τ = |x₂/x₃|
 # is 3/(2-α) times |s₀| and so overshoots a square root by 2. The ratios are weighted
-# projections over all coordinates. Ignore clean single singularities squarely behind the
-# step (>120° from the forward ray, where ρ/τ = |2-α|/3 ≥ 1/3 for all α ≤ 1) and do not
-# upper-clamp at τ, so `expand_radius` keeps its headroom on smooth paths while keeping
-# the τ/3 floor for forward, near-axis, and multi-pole breakdowns.
+# projections over all coordinates. Ignore the backward cone (>120° from the forward ray,
+# covering both singularities behind the step and smooth inflection points x₂ → 0 ahead
+# where x₃/x₂ → -1/(3 s_inf) < 0) and do not upper-clamp at τ, so `expand_radius` keeps
+# its headroom on smooth paths while keeping the τ/3 floor for forward/transverse breakdowns.
 @inline function _singularity_distance(x₂_x₁::ComplexF64, x₃_x₂::ComplexF64, τ::Float64)
     _singularity_distance(3x₃_x₂ - 2x₂_x₁, τ)
 end
@@ -124,9 +193,8 @@ end
 @inline function _singularity_distance(z::ComplexF64, τ::Float64)
     a = abs(z)
     (a > 0.0 && isfinite(a)) || return Inf
-    ρ = 1 / a
-    (real(z) < -0.5 * a && ρ >= τ / 3) && return Inf
-    max(ρ, τ / 3)
+    real(z) < -0.5 * a && return Inf
+    max(1 / a, τ / 3)
 end
 
 # Require the estimated complex position 1/z to be within r/4 of the target.
@@ -146,7 +214,7 @@ end
         elseif rules.forward_small_radius && τ_fwd < τ
             step = min(step, st.β_eff * τ_fwd)
         end
-        step = min(step, ρ)
+        step = min(step, max(0.9 * ρ, τ / 3))
     end
     τ_res = rules.forward_small_radius ? τ_fwd : τ
     promote = rules.adaptive_residual && rung == F64 && _guarded_residual(τ_res, opts, X, w)
@@ -169,6 +237,7 @@ end
     (cost >= opts.max_cost_units && (dd_limit >= opts.max_dd_steps || st.r > 1e-12))
 
 @inline function _reject_step!(st, opts, h, τ, f64)
+    _clear_trial_state!(st)
     st.clean_steps = 0
     st.rejected += 1
     st.failures += 1
@@ -230,6 +299,7 @@ end
 end
 
 function _regular_retry!(st, factor, h)
+    _clear_trial_state!(st)
     st.Δt = h * factor
     st.rejected += 1
     st.successes = 0

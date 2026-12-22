@@ -2,7 +2,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
 
 @testset "Matching scalar and batch decisions" begin
     hc = HomotopyContinuation
-    opts = TrackerOptions(; β_τ = 0.8)
+    opts = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
     @testset "Determinant limits also apply to boundary forcing" begin
         for rules in (opts.regular, hc._safety_only(opts.regular))
             stop(hard, early) = first(hc._newton_decision(opts, rules, true, true, 2,

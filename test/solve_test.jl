@@ -85,7 +85,7 @@ end
 
     # two starts on the same path: the conflict cannot be resolved by retracking, so it is
     # reported, the set is not called complete, and solutions lists the point once
-    R = solve(H, [S; [S[1]]]; options = first(HomotopyContinuation.DEFAULT_RETRACK),
+    R = solve(H, [S; [S[1]]]; options = TrackerOptions(),
         endgame = nothing, expected = 4)
     @test R.conflicts == [[1, 5]]
     # stage 1 equals the first pass: skipped, the two members are tracked at stage 2

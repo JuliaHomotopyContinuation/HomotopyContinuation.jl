@@ -149,7 +149,8 @@ end
 
 @noinline function _scalar_probe!(T, st, is_init::Bool, arm_only::Bool = false)
     is_init || arm_only || _has_probe(st) || return false
-    d = is_init ? T.Δx : _regular_history!(st).update
+    p_hist = _regular_history!(st)
+    d = is_init ? T.Δx : p_hist.update
     length(d) == length(T.w) || return false
     H = unwrap_homotopy(T.homotopy)
     if T.rung[] > F64_DD_RESIDUAL
@@ -163,8 +164,20 @@ end
         y = is_init ? st.x[i] : T.ẋ[i]
         T.ẋ[i] = y + scale[i] * _probe_dir(i)
     end
-    ModelKit.evaluate!(T.u, H.F, T.ẋ, p)
-    LinearAlgebra.ldiv!(T.ẋ, T.LU, T.u)
+    # Evaluate into a dedicated scratch buffer and preserve QR orth_res[] so
+    # downstream `cond_lower_bound`, `polish!`, and `_overdet_consistent_step`
+    # still see the true Newton residual `T.u`.
+    u_probe = p_hist.u_probe
+    length(u_probe) == length(T.u) || resize!(u_probe, length(T.u))
+    ModelKit.evaluate!(u_probe, H.F, T.ẋ, p)
+    if T.LU isa SolverLU && T.LU.tag == LU_QR
+        Fqr = T.LU.qr::SplitQR
+        saved_ores = Fqr.orth_res[]
+        LinearAlgebra.ldiv!(T.ẋ, T.LU, u_probe)
+        Fqr.orth_res[] = saved_ores
+    else
+        LinearAlgebra.ldiv!(T.ẋ, T.LU, u_probe)
+    end
     st.solves += 1
     if arm_only
         return _probe_arm_store!(st, T.w, i -> T.ẋ[i] - d[i])
@@ -174,14 +187,22 @@ end
 
 @noinline function _extended_probe!(T, st, is_init::Bool, F, B, d, arm_only::Bool = false)
     z = similar(B.x)
+    u_ext = similar(B.u)
     arm_only && _fixed_probe(st) === nothing && _freeze_probe!(st, T.w)
     scale = _probe_scale(st, T.w)
     @inbounds for i in eachindex(T.w)
         y = is_init ? B.x[i] : B.x̂[i] + d[i]
         z[i] = y + scale[i] * _probe_dir(i)
     end
-    ModelKit.evaluate!(B.u, F, z, B.p)
-    LinearAlgebra.ldiv!(z, B.LU, B.u)
+    ModelKit.evaluate!(u_ext, F, z, B.p)
+    if B.LU.is_qr
+        Fqr = B.LU.qr
+        saved_ores = Fqr.orth_res[]
+        LinearAlgebra.ldiv!(z, B.LU, u_ext)
+        Fqr.orth_res[] = saved_ores
+    else
+        LinearAlgebra.ldiv!(z, B.LU, u_ext)
+    end
     st.solves += 1
     if arm_only
         return _probe_arm_store!(st, T.w, i -> ComplexF64(z[i]) - d[i])

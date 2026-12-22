@@ -487,24 +487,24 @@ end
 # Base first-pass settings for solve. Short DD/QD budgets let a stalled
 # start-system path move on to detour retracking. Parameter paths and
 # monodromy use the larger limits in _regular_tracking_options below.
+# Work-saving regular path rules (`_REGULAR_DEFAULT`) apply only to first passes;
+# `TrackerOptions()`, retracks, and reverse checks keep `_STRICT_RULES`.
 const DEFAULT_FIRST_PASS = TrackerOptions(; β_τ = 0.8, max_steps = 2_500,
-    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000)
-const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
-const DEFAULT_RETRACK = (TrackerOptions(; regular = _STRICT_RULES),
-    TrackerOptions(; β_τ = 0.1, regular = _STRICT_RULES))
+    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000,
+    regular = _REGULAR_DEFAULT)
+const DEFAULT_RETRACK = (TrackerOptions(), TrackerOptions(; β_τ = 0.1))
 # Settings of the reverse checks: independent of the options that produced the path.
-_reverse_options(factorization) =
-    TrackerOptions(; regular = _STRICT_RULES, factorization)
+_reverse_options(factorization) = TrackerOptions(; factorization)
 
 function first_pass_options(profile::Symbol)
     if profile === :fast
         TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300,
-            max_qd_steps = 30)
+            max_qd_steps = 30, regular = _REGULAR_DEFAULT)
     elseif profile === :default
         DEFAULT_FIRST_PASS
     elseif profile === :thorough
         TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500,
-            max_qd_steps = 250)
+            max_qd_steps = 250, regular = _REGULAR_DEFAULT)
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end
@@ -523,12 +523,11 @@ end
 
 function default_retrack(profile::Symbol)
     if profile === :fast
-        (TrackerOptions(:fast; regular = _STRICT_RULES),)
+        (TrackerOptions(:fast),)
     elseif profile === :default
         DEFAULT_RETRACK
     elseif profile === :thorough
-        (TrackerOptions(:thorough; regular = _STRICT_RULES),
-            TrackerOptions(:thorough; β_τ = 0.1, regular = _STRICT_RULES))
+        (TrackerOptions(:thorough), TrackerOptions(:thorough; β_τ = 0.1))
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end

@@ -348,8 +348,10 @@ end
     n = W.n
     n >= 5 || return nothing
     m_eq = W.m
-    # A slot keeps the Jacobian norms from its most recent factorization.
-    _slot_factors(W) && return nothing
+    # On Newton iterations, each slot keeps the Jacobian norms from its most recent
+    # factorization; on init, all lanes were factored into U8 so _batch_had_from_U8!
+    # populates `had_curr` after `_batch_det_init!`.
+    _slot_factors(W) && !is_init && return nothing
     tape = W.jac_tape
     if W.direct_jac && !isempty(W.jac_row_ptr) && tape !== nothing
         _batch_had_from_tape!(slots, batch_ids, tape, W.jac_row_ptr, W.jac_slot_idx, m, m_eq, is_init)
@@ -560,7 +562,9 @@ Base.@nospecializeinfer @noinline function _retire_early!(W::BatchWorkspace, @no
     H = T_sc.homotopy
     if tag === :pause
         _restore_scalar_tracker!(T_sc, slot, H, cfg.ca, cfg.cb; rung = F64)
-        _retire_result!(W, sink, sid, copy_track_state(st))
+        st_copy = copy_track_state(st)
+        T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
+        _retire_result!(W, sink, sid, st_copy)
     elseif tag === :handoff_start_clock || tag === :handoff_scalar
         _restore_scalar_tracker!(T_sc, slot, H, cfg.ca, cfg.cb; rung = F64)
         st_copy = copy_track_state(st)
@@ -590,6 +594,7 @@ Base.@nospecializeinfer @noinline function _handoff_drain_scalar!(W::BatchWorksp
     slot = W.slots[sid]
     _restore_scalar_tracker!(T_sc, slot, T_sc.homotopy, cfg.ca, cfg.cb; rung = F64)
     st_copy = copy_track_state(slot.st)
+    _clear_trial_state!(st_copy)
     T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
     res = _resume_drive!(T_sc, st_copy, cfg.limit, cfg.pause,
         cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
@@ -674,6 +679,7 @@ Base.@nospecializeinfer function _handle_rejected!(W::BatchWorkspace, @nospecial
         cfg::BatchCfg, sid::Int, nrm::Float64, Θ::Float64)
     slot = W.slots[sid]
     st = slot.st
+    _clear_trial_state!(st)
     opts = cfg.opts
     noise, stalled = _stall_test(st, opts, nrm, Θ)
     if stalled && (opts.residual === :adaptive || cfg.max_level > 0)
@@ -1001,7 +1007,7 @@ end
     chord = 0
     reused = UInt8(0)
     reg = _active_rules(W.homotopy, opts)
-    save_rows = W.n >= 5 && _use_det(reg) && (reg.det_slope || reg.triggered_probe)
+    save_rows = !init && W.n >= 5 && _use_det(reg) && (reg.det_slope || reg.triggered_probe)
     if !init
         @inbounds for w = 1:m
             slot = slots[ids[w]]
@@ -1329,7 +1335,7 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
                     slot.r′ > 0, k, nrm_c, prev)
                 if decision === :accept
                     if _use_det(cfg.regular)
-                        factor, danger = _det_trial_check(st, slot.h, n, slot.τ_fwd, cfg.regular)
+                        factor, danger = _det_trial_check(st, slot.h, n, slot.τ_fwd, cfg.regular, ntol)
                         if factor < 1
                             _regular_retry!(st, factor, slot.h)
                             _enqueue_or_retire!(W, T_sc, sink, cfg, sid)
@@ -1504,7 +1510,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
                     _batch_had_all!(slots, batch_ids, A, W, m, false)
                     had_ready = true
                 end
-                factor, danger = _det_trial_check(st, slot.h, n, slot.τ_fwd, cfg.regular)
+                factor, danger = _det_trial_check(st, slot.h, n, slot.τ_fwd, cfg.regular, ntol)
             end
             action = factor == 1 ? _probe_action(cfg.regular, st, danger) : :skip
             if action !== :skip

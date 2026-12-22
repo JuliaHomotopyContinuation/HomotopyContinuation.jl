@@ -29,7 +29,7 @@ _regular_default(; kw...) = RegularPathOptions(;
 const _REGULAR_OFF = RegularPathOptions()
 const _REGULAR_DEFAULT = _regular_default()
 @inline _use_probe(r::RegularPathOptions) = r.first_probe || r.triggered_probe
-@inline _use_det(r::RegularPathOptions) = r.newton_det_guard || r.det_slope
+@inline _use_det(r::RegularPathOptions) = r.newton_det_guard || r.det_slope || r.triggered_probe
 @inline _check_probe(r::RegularPathOptions, st) =
     (r.first_probe && st.accepted == 0) ||
     (r.triggered_probe && st.history !== nothing && st.history.probe_armed)
@@ -41,9 +41,11 @@ const _REGULAR_DEFAULT = _regular_default()
     RegularPathOptions(; merge(NamedTuple{fields}(values), (; kw...))...)
 end
 
-# Retracks and reverse checks keep the guards and use the coordinate predictor.
+# Default TrackerOptions, retracks, reverse checks, and endgame samplers keep the
+# branch guards with exact tolerances and coordinate predictors.
 @inline _safety_only(o::RegularPathOptions) =
     with_options(o; shared_predictor = false, early_newton = false, expand_radius = false)
+const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
 @inline _without_probe(o::RegularPathOptions) =
     with_options(o; first_probe = false, triggered_probe = false)
 
@@ -107,7 +109,7 @@ Base.@kwdef struct TrackerOptions{Tag}
     # (Θ = ‖Δxₖ‖/‖Δxₖ₋₁‖) and aborts (rejects the step) once Θ ≥ max_contraction
     max_contraction::Float64 = 0.5
     trust_region::Bool = true
-    regular::RegularPathOptions = predictor === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF
+    regular::RegularPathOptions = predictor === :pade21 ? _STRICT_RULES : _REGULAR_OFF
     β_τ::Float64 = 0.4
     # extra Newton iterations at t = 1
     final_newton::Int = 3
@@ -160,7 +162,7 @@ function TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions) - 1})
     i = Base.fieldindex(TrackerOptions{Nothing}, :regular)
     # Positional calls from the revision without a factorization tag.
     args[i] isa RegularPathOptions && return TrackerOptions(args..., nothing)
-    regular = args[2] === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF
+    regular = args[2] === :pade21 ? _STRICT_RULES : _REGULAR_OFF
     TrackerOptions(args[1:i-1]..., regular, args[i:end]...)
 end
 
@@ -197,11 +199,19 @@ function with_options(o::TrackerOptions; kw...)
     base = NamedTuple{fieldnames(typeof(o))}(ntuple(i -> getfield(o, i), Val(fieldcount(typeof(o)))))
     vals = values(kw)
     if haskey(vals, :predictor) && vals.predictor !== o.predictor && !haskey(vals, :regular)
-        vals = merge(vals, (regular = vals.predictor === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF,))
+        vals = merge(vals, (regular = vals.predictor === :pade21 ? _STRICT_RULES : _REGULAR_OFF,))
     end
     merged = _auto_floor_cost_units(merge(base, vals),
         o.max_steps, o.max_dd_steps, o.max_qd_steps, kw)
     TrackerOptions(; merged...)
+end
+
+# Honor EndgameOptions.boundary_forcing on the boundary first pass so
+# `boundary_forcing = false` also disables early interior Newton stopping.
+@inline function _first_pass_boundary_options(options::TrackerOptions, forcing::Bool)
+    _pade_predictor(options) || return options
+    options.regular.early_newton == forcing && return options
+    with_options(options; regular = with_options(options.regular; early_newton = forcing))
 end
 
 """
@@ -399,6 +409,7 @@ mutable struct _RegularHistory
     had_has_past::Bool
     had_has_ppast::Bool
     had_has_trial::Bool
+    u_probe::Vector{ComplexF64}
     qr_proj::Union{Nothing,_QRDetProj}
 end
 
@@ -408,7 +419,7 @@ function _RegularHistory()
         1.0, 0.0, 1.0, 0, false, 0,
         false, false, 0, false, false,
         Float64[], Float64[], Float64[], Float64[], Float64[],
-        false, false, false, false, nothing)
+        false, false, false, false, ComplexF64[], nothing)
 end
 
 Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), copy(p.update),
@@ -422,7 +433,45 @@ Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), cop
     p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
     copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
     p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
+    ComplexF64[],
     isnothing(p.qr_proj) ? nothing : copy(p.qr_proj))
+
+function _reset_history!(p::_RegularHistory)
+    p.last_h = 0.0
+    empty!(p.signature); empty!(p.update)
+    p.fixed === nothing || empty!(p.fixed.scale)
+    p.det_has_curr = false
+    p.det_has_past = false
+    p.det_has_slope = false
+    p.det_curr_r = 1.0
+    p.det_curr_i = 0.0
+    p.det_curr_a2 = 1.0
+    p.det_curr_e = 0
+    p.det_past_r = 1.0
+    p.det_past_i = 0.0
+    p.det_past_a2 = 1.0
+    p.det_past_e = 0
+    p.det_ppast_a2 = 1.0
+    p.det_ppast_e = 0
+    p.det_g_prev = 0.0
+    p.det_trial_r = 1.0
+    p.det_trial_i = 0.0
+    p.det_trial_a2 = 1.0
+    p.det_trial_e = 0
+    p.det_trial_ok = false
+    p.det_iter_k = 0
+    p.det_cap_active = false
+    p.probe_armed = false
+    p.probe_cool = 0
+    p.probe_pending_arm = false
+    p.probe_keep_armed = false
+    p.had_has_curr = false
+    p.had_has_past = false
+    p.had_has_ppast = false
+    p.had_has_trial = false
+    p.qr_proj === nothing || (p.qr_proj.valid = false)
+    nothing
+end
 
 # Mutable tracking progress and checkpoint state for `drive_line` (replaces positional
 # splats so paused chords can be resumed cleanly without mutating ParameterHomotopy).
@@ -497,42 +546,19 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
     st.chk_t1 = NaN
     st.chk_t2 = NaN
     p = st.history
-    if p !== nothing
-        p.last_h = 0.0
-        empty!(p.signature); empty!(p.update)
-        p.fixed === nothing || empty!(p.fixed.scale)
-        p.det_has_curr = false
-        p.det_has_past = false
-        p.det_has_slope = false
-        p.det_curr_r = 1.0
-        p.det_curr_i = 0.0
-        p.det_curr_a2 = 1.0
-        p.det_curr_e = 0
-        p.det_past_r = 1.0
-        p.det_past_i = 0.0
-        p.det_past_a2 = 1.0
-        p.det_past_e = 0
-        p.det_ppast_a2 = 1.0
-        p.det_ppast_e = 0
-        p.det_g_prev = 0.0
-        p.det_trial_r = 1.0
-        p.det_trial_i = 0.0
-        p.det_trial_a2 = 1.0
-        p.det_trial_e = 0
-        p.det_trial_ok = false
-        p.det_iter_k = 0
-        p.det_cap_active = false
-        p.probe_armed = false
-        p.probe_cool = 0
-        p.probe_pending_arm = false
-        p.probe_keep_armed = false
-        p.had_has_curr = false
-        p.had_has_past = false
-        p.had_has_ppast = false
-        p.had_has_trial = false
-        p.qr_proj === nothing || (p.qr_proj.valid = false)
-    end
+    p !== nothing && _reset_history!(p)
     st
+end
+
+@inline function _clear_trial_state!(st::TrackState)
+    p = st.history
+    p === nothing && return nothing
+    p.det_trial_ok = false
+    p.det_iter_k = 0
+    p.had_has_trial = false
+    p.probe_pending_arm = false
+    p.probe_keep_armed = false
+    nothing
 end
 
 @inline function copy_track_state(st::TrackState, Δt::Float64 = st.Δt)

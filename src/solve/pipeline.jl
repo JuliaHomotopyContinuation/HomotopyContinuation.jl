@@ -605,13 +605,14 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         dcs = pool.dcs
     end
     forcing = endgame !== nothing && endgame.boundary_forcing
+    opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
     records = Vector{PathRecord}(undef, length(starts))
     try
-        first_pass(Hs, starts, options, r_e, seconds, forcing; records, scale, Ws_ref, batches,
+        first_pass(Hs, starts, opts_first, r_e, seconds, forcing; records, scale, Ws_ref, batches,
             Ts_pool = pool === nothing ? nothing : pool.Ts_first)
         # With forcing, even a retrack at identical TrackerOptions is a stricter pass.
         conflicts, unsure, paired, retracked, detour_waypoints =
-            retrack_stages!(records, Hs, starts, forcing ? nothing : options, retrack, r_e, params,
+            retrack_stages!(records, Hs, starts, forcing ? nothing : opts_first, retrack, r_e, params,
                 rtol, seconds; scale, Ws_ref, detours,
                 Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs)
         verify === :none ||

@@ -358,10 +358,13 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
         throw(ArgumentError("chart_mode must be :rescue_only, :fast_infinity or :full"))
     endgame.max_precision in keys(MAX_LEVEL) || throw(ArgumentError(
         "endgame max_precision must be :float64, :double_double or :quad_double"))
-    # the endgame's own tracker settings (see EndgameOptions max_precision, polish_cond)
+    # the endgame's own tracker settings (see EndgameOptions max_precision, polish_cond).
+    # Strip work-saving regular shortcuts so endgame finish/sampling/confirmation keep
+    # their exact tolerances and never fight `polish_cond`.
     max_precision = MAX_LEVEL[endgame.max_precision] < MAX_LEVEL[options.max_precision] ?
         endgame.max_precision : options.max_precision
-    options = with_options(options; max_precision, endgame.polish_cond)
+    options = with_options(options; max_precision, endgame.polish_cond,
+        regular = _safety_only(options.regular))
     # Keep endgame radial/loop samplers (`T`, `Ts`) at conservative trust region `β_τ ≤ 0.4`
     # even when `solve` passes an optimistic first-pass `β_τ = 0.8`, while `Tf`/`Tc` keep
     # `options.β_τ` for fast regular-finish confirmation (protected by `regular_conflicts`).

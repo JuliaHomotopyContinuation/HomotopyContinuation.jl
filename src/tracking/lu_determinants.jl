@@ -120,6 +120,9 @@ end
     _perm_odd(rp) ⊻ _perm_odd(cp)
 end
 
+@noinline _banded_static_odd(F::Union{BandedLU,BatchBandedLU}) =
+    _perm_odd(F.rperm) ⊻ _perm_odd(F.cperm)
+
 # --- SplitLU ---
 @noinline function _det_raw_scaled(F::SplitLU, w::Int = 1)
     pr, pi, e, odd = 1.0, 0.0, 0, false

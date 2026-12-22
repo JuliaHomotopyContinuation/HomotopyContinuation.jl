@@ -252,9 +252,7 @@
         ], [z, w], [c]))
         H_dd = ParameterHomotopy(F_dd, ComplexF64[1.0], ComplexF64[0.0])
         z0 = 1 / (0.25 + 1e-10)
-        # Float64 cannot separate the three branches at the peak, so whether a single pass
-        # recovers depends on its steps. The retrack settings do here.
-        T_dd = Tracker(H_dd; options = first(HomotopyContinuation.DEFAULT_RETRACK))
+        T_dd = Tracker(H_dd)
         r_dd = track(T_dd, ComplexF64[z0, z0 + 1])
         @test is_success(r_dd)
         @test T_dd.dd_buf[] !== nothing

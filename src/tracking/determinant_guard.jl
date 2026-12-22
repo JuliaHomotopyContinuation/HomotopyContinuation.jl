@@ -111,20 +111,28 @@ end
     bt, stg = lu8.tag, lu.tag
     odd_b = bt == BLU_SCHUR ? _schur_static_odd((lu8.schur::BatchSchurLU{8}).groups, (lu8.schur::BatchSchurLU{8}).globals) :
             bt == BLU_BLOCK_SCHUR ? _block_schur_static_odd(lu8.block_schur::BatchBlockSchurLU{8}) :
-            bt == BLU_TRI_SCHUR ? _tri_schur_static_odd((lu8.tri_schur::BatchTriSchurLU{8}).spec) : false
+            bt == BLU_TRI_SCHUR ? _tri_schur_static_odd((lu8.tri_schur::BatchTriSchurLU{8}).spec) :
+            bt == BLU_BANDED ? _banded_static_odd(lu8.banded::BatchBandedLU{8}) : false
     odd_s = stg == LU_SCHUR ? _schur_static_odd((lu.schur::SchurLU).groups, (lu.schur::SchurLU).globals) :
             stg == LU_BLOCK_SCHUR ? _block_schur_static_odd(lu.block_schur::BlockSchurLU) :
-            stg == LU_TRI_SCHUR ? _tri_schur_static_odd((lu.tri_schur::TriSchurLU).spec) : false
+            stg == LU_TRI_SCHUR ? _tri_schur_static_odd((lu.tri_schur::TriSchurLU).spec) :
+            stg == LU_BANDED ? _banded_static_odd(lu.banded::BandedLU) : false
     if bt == BLU_CONST_ROW || stg == LU_CONST_ROW
         p.det_has_curr = false
         p.det_has_past = false
         p.det_has_slope = false
+        p.det_trial_ok = false
+        p.det_iter_k = 0
     elseif odd_b != odd_s
         p.det_curr_r = -p.det_curr_r
         p.det_curr_i = -p.det_curr_i
         if p.det_has_past
             p.det_past_r = -p.det_past_r
             p.det_past_i = -p.det_past_i
+        end
+        if p.det_trial_ok
+            p.det_trial_r = -p.det_trial_r
+            p.det_trial_i = -p.det_trial_i
         end
     end
     nothing
@@ -717,7 +725,8 @@ end
 
 # Post-step determinant check and danger detection for event-driven W arming.
 # Zero transcendental calls on 99%+ of steps.
-function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::RegularPathOptions)
+function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::RegularPathOptions,
+        tol::Float64 = 1e-8)
     p = st.history
     p === nothing && return (1.0, false)
     p.probe_keep_armed = false
@@ -743,7 +752,7 @@ function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::Regula
     else
         false
     end
-    danger = p.det_cap_active || drop_danger || (τ_fwd <= 1.28e-6 && r2 < (n <= 4 ? 0.50 : 0.16))
+    danger = p.det_cap_active || drop_danger || (_small_radius(τ_fwd, tol) && r2 < (n <= 4 ? 0.50 : 0.16))
     # Catch blind 1-step jumps straight across a fold (even when W is armed, since a fixed
     # O(1)-scale probe W can step over a pinched r << 1 root cluster while local det(J) flips
     # by ~180°). Zero `atan` unless `exact_flip` fires; benign steady complex rotation (`A6`)
