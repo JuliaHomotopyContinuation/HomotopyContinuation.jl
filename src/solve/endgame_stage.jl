@@ -346,8 +346,7 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord},
     f64_ok = Int[i for i in ok_idx if boundary_ext[records[i].start] === nothing]
     ext_ok = Int[i for i in ok_idx if boundary_ext[records[i].start] !== nothing]
     if length(f64_ok) ≥ BATCH_MIN_PATHS && r_e > 0.0 && eo.confirm === :all &&
-            eo.finish_budget ≤ eo.confirm_budget && can_batch_track(E.confirm) &&
-            all(e -> e.confirm.LU isa SolverLU, Es)
+            eo.finish_budget ≤ eo.confirm_budget && can_batch_track(E.confirm)
         if isnothing(scratch[])
             scratch[] = Vector{Any}(nothing, length(records))
         end

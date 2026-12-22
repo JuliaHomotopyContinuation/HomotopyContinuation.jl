@@ -75,6 +75,32 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             @test τ ≈ 3d / (2 - α)
             @test hc._regular_step_fast(X, w, st, τ)[5] ≈ d
         end
+        # Complex singularities near or ahead of the step (including ±90° and ±105°) still cap;
+        # singularities squarely behind (>120°, e.g. 150° and 180°) and entire curves return Inf.
+        for θ_deg in (0.0, 45.0, 90.0, -90.0, 105.0, -105.0)
+            s0 = 0.2 * cis(deg2rad(θ_deg))
+            @test hc._singularity_distance(0.25 / s0, 0.5 / s0, 0.4) ≈ 0.2
+        end
+        for θ_deg in (135.0, -150.0, 180.0)
+            s0 = 0.2 * cis(deg2rad(θ_deg))
+            @test isinf(hc._singularity_distance(0.25 / s0, 0.5 / s0, 0.4))
+        end
+        # A multi-pole breakdown (1/|z| < τ/3) still keeps the τ/3 safety cap even when Re(z) < 0.
+        @test hc._singularity_distance(ComplexF64(0.0), ComplexF64(-2.0), 0.6) ≈ 0.2
+        # Entire function e^(λs) has 3(x₃/x₂) - 2(x₂/x₁) = 0 -> ρ = Inf, preserving expand_radius.
+        λ = 1.0 + 0.5im
+        X_ent = ComplexF64[1.0 1.0; λ λ; λ^2 / 2 λ^2 / 2; λ^3 / 6 λ^3 / 6]
+        step_e, _, _, _, ρ_e = hc._regular_step_fast(X_ent, [1.0, 1.0], st, 0.1)
+        @test isinf(ρ_e) && min(step_e, ρ_e) ≈ 0.16
+        # `_segment_ends_at_target` distinguishes restarted target segments from boundary segments.
+        S_seg = hc.SegmentState(H)
+        @test hc._segment_ends_at_target(S_seg)
+        hc.set_segment!(S_seg, H, 1.0, 0.1)
+        @test !hc._segment_ends_at_target(S_seg)
+        hc._set_restart!(S_seg, H, hc._line_segment(0.1, true))
+        @test !hc._segment_ends_at_target(S_seg)
+        hc._set_restart!(S_seg, H, hc._line_segment(0.0, true))
+        @test hc._segment_ends_at_target(S_seg)
         # Steps toward a square-root endpoint no longer aim past it.
         r = track(Tracker(ParameterHomotopy(F, [1.0], [0.0]); options = opts), [1.0])
         @test abs(only(r.x)) < 1e-6 && r.rejected_steps < r.accepted_steps / 10

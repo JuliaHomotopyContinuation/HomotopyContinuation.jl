@@ -82,13 +82,8 @@ chosen by `floor`:
   solutions of the homotopy (set with [`set_scale!`](@ref)).
 Both variants scale with the coordinate, so the test is invariant under variable scaling
 `x → D x` (and Newton steps are invariant under equation scaling).
-
-For square systems, `factorization = tag` selects a custom ComplexF64 Jacobian
-factorization. Define [`factorization_workspace`](@ref) for your tag type and
-[`factorize_jacobian!`](@ref) for the corresponding workspace. See
-`docs/factorizations.md` for the contract and examples.
 """
-Base.@kwdef struct TrackerOptions{Tag}
+Base.@kwdef struct TrackerOptions
     initial_step::Float64 = 0.05
     predictor::Symbol = :pade21
     predictor_order::Int = 3
@@ -150,19 +145,13 @@ Base.@kwdef struct TrackerOptions{Tag}
     max_cost_units::Int = 60_000
     # Explicit tracker mode (:main, :endgame_sampler, :chart), replacing segment-endpoint heuristics
     mode::Symbol = :main
-    factorization::Tag = nothing
 end
 
 @inline _pade_predictor(o::TrackerOptions) = o.predictor === :pade21
 
-# Preserve conversion of numeric keywords such as initial_step = 1. The
-# generated outer constructor for a parametric struct requires exact types.
-TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions)}) =
-    TrackerOptions{typeof(last(args))}(args...)
-
 # Keep positional callers from before the regular path option.
 function TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions) - 1})
-    i = Base.fieldindex(TrackerOptions{Nothing}, :regular)
+    i = Base.fieldindex(TrackerOptions, :regular)
     regular = args[2] === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF
     TrackerOptions(args[1:i-1]..., regular, args[i:end]...)
 end
@@ -609,14 +598,14 @@ const _QDBuffer = Extended{ComplexQD,SolverExtLA{ComplexQD}}
 const _QDStorage = !EXTENDED_TRACKING ? Nothing :
     WASM_BUILD ? Base.RefValue{Union{Nothing,_QDBuffer}} : Base.RefValue{Any}
 
-mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
+mutable struct Tracker{H<:AbstractSolverHomotopy,Seg}
     const homotopy::H
     const seg::Seg
-    const options::TrackerOptions{Tag}
+    const options::TrackerOptions
     const boundary_forcing::Bool
     const u::Vector{ComplexF64}
     const U::Matrix{ComplexF64}
-    const LU::L
+    const LU::SolverLU
     const ẋ::Vector{ComplexF64}
     const x̂::Vector{ComplexF64}
     const Δx::Vector{ComplexF64}
@@ -644,12 +633,8 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const scratch_st::TrackState
 end
 
-# A SIMD batch has its own fixed LU layout. A tag that declines a
-# homotopy leaves the tracker eligible for the regular batch kernels.
-can_batch_track(T::Tracker) = T.LU isa SolverLU && can_batch_track(T.homotopy, T.options)
-function _can_batch_track(Ts)
-    can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
-end
+can_batch_track(T::Tracker) = can_batch_track(T.homotopy, T.options)
+_can_batch_track(Ts) = can_batch_track(first(Ts))
 
 function dd_res_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
@@ -732,7 +717,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
     options.mode in (:main, :endgame_sampler, :chart) ||
         throw(ArgumentError("mode must be :main, :endgame_sampler or :chart, got :$(options.mode)"))
     Tracker(H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
-        zeros(ComplexF64, m, n), _tracker_factorization(H, m, n, options.factorization),
+        zeros(ComplexF64, m, n), homotopy_lu(H, m, n),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
         ModelKit.TaylorVector{1}(ComplexF64, n), ModelKit.TaylorVector{2}(ComplexF64, n),

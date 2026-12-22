@@ -131,13 +131,6 @@ Use `EndgameOptions(max_qd_retries = 2, max_qd_detours = 6)` to select the
 full retry search with the other default limits. Set either limit to zero
 to disable that part of the search.
 
-## Custom Jacobian factorizations
-
-Use `TrackerOptions(factorization = MyTag())` to select a
-[custom Jacobian factorization](docs/factorizations.md) for path tracking.
-Define methods for your tag and its workspace. Each tracker has its own
-storage. You can use the standard solver for a system or for one matrix.
-
 ## Restart a computation
 
 Use [checkpoints](docs/checkpoints.md) to resume a computation from disk.

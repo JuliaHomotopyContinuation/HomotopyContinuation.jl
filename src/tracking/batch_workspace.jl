@@ -442,8 +442,8 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     W
 end
 
-struct BatchCfg{Tag}
-    opts::TrackerOptions{Tag}
+struct BatchCfg
+    opts::TrackerOptions
     forcing::Bool
     regular::RegularPathOptions
     s::Vector{Float64}

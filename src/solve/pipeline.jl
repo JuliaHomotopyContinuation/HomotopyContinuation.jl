@@ -279,10 +279,7 @@ Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(
         options === nothing && (opts_eff = _regular_tracking_options(opts_eff))
         retrack === nothing && (retrack_eff = map(_regular_tracking_options, retrack_eff))
     end
-    if isnothing(retrack) && !isnothing(opts_eff.factorization)
-        retrack_eff = map(o -> with_options(o; factorization = opts_eff.factorization), retrack_eff)
-    end
-    retrack_norm = isempty(retrack_eff) ? TrackerOptions{Nothing}[] : collect(retrack_eff)
+    retrack_norm = isempty(retrack_eff) ? TrackerOptions[] : collect(TrackerOptions, retrack_eff)
     cert_eff = _solve_certification(F, profile, certify)
     cert_eff in (:none, :mild, :full) ||
         throw(ArgumentError("certify must be :none, :mild or :full"))
@@ -668,7 +665,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
                 Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs)
         verify === :none ||
             reverse_check!(records, Hs, starts, verify, endgame !== nothing, r_e, rtol, seconds;
-                scale, Ws_ref, detour_waypoints, pool, factorization = options.factorization)
+                scale, Ws_ref, detour_waypoints, pool)
         sclusters = SingularCluster[]
         certs = certify === :none || csys === nothing ? nothing :
             Vector{Union{Nothing,Certificate}}(nothing, length(starts))
@@ -1196,20 +1193,19 @@ Base.@nospecializeinfer function reverse_check!(records::Vector{PathRecord}, @no
         scale::Union{Nothing,Vector{Float64}} = nothing,
         Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing,
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}} = nothing,
-        @nospecialize(pool = nothing),
-        @nospecialize(factorization = nothing))
+        @nospecialize(pool = nothing))
     check = [r for r in records if is_success(r) && (verify === :all || r.stage > 0 ||
         length(r.attempts) > 1)]
     isempty(check) && return
     Base.inferencebarrier(_reverse_check_active!)(check, Hs, starts, from_boundary, r_e, rtol,
-        seconds, scale, Ws_ref, detour_waypoints, pool, factorization)
+        seconds, scale, Ws_ref, detour_waypoints, pool)
 end
 
 Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), from_boundary::Bool, r_e::Float64, rtol::Float64, seconds,
         scale::Union{Nothing,Vector{Float64}}, Ws_ref::Union{Nothing,Base.RefValue{Any}},
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}},
-        @nospecialize(pool), @nospecialize(factorization))
+        @nospecialize(pool))
     _solve_stage(:reverse_check, length(check))
     t0 = time()
     nw = min(length(Hs), length(check))
@@ -1239,7 +1235,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         end
         Tbs = nw == length(pool.Ts_rev) ? pool.Ts_rev : view(pool.Ts_rev, 1:nw)
     else
-        rev_opts = _reverse_options(factorization)
+        rev_opts = _REVERSE_OPTIONS
         H_rev = use_reversed ? [reverse(Hs[w]) for w = 1:nw] : Hs
         Tbs = [Tracker(H_rev[w]; options = rev_opts) for w = 1:nw]
     end

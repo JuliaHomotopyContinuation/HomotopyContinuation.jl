@@ -227,6 +227,9 @@ function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
     set_remaining!(S, H, 1.0)
 end
 
+@inline _segment_ends_at_target(S::SegmentState) =
+    S.restart === nothing ? S.seg[2] == 0 : S.restart.r == S.restart.l
+
 # Parameter i at remaining time c, as the closer end plus the displacement from it:
 # q + c (p - q) or p + (c - 1)(p - q) on the line, q (e^{c L} - 1) + q or p (e^{(c-1) L} - 1)
 # + p on the geometric path. Exact at both ends, and the displacement has full relative

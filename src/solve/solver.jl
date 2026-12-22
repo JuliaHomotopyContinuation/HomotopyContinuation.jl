@@ -4,13 +4,13 @@ export Solver
 # `(start_parameters, target_parameters)` updates `Hs`, `Ws`, `Hs_rev`, `Ws_rev`, `Es`,
 # and cached chart bundles in place, eliminating repeated preprocessing, symbolic analysis,
 # LU planning, and buffer allocation across repeated solves.
-mutable struct _SolverPool{H<:AbstractSolverHomotopy,T<:Tracker{H},R,V}
+mutable struct _SolverPool{H<:AbstractSolverHomotopy,T<:Tracker{H}}
     Hs::Vector{H}
     Ws_ref::Base.RefValue{Any}
     Ts_first::Vector{T}
-    Ts_retrack::R
+    Ts_retrack::Vector{Vector{T}}
     Hs_rev::Union{Nothing,Vector{H}}
-    Ts_rev::V
+    Ts_rev::Union{Nothing,Vector{T}}
     Ws_rev_ref::Base.RefValue{Any}
     Es::Any
     chart_templates::Union{Nothing,ChartTemplateDict}
@@ -39,8 +39,8 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Hs = [k == 1 ? H : worker_homotopy(H) for k = 1:nw]
     forcing = endgame !== nothing && endgame.boundary_forcing
     Ts_first = [Tracker(Hs[k], options, forcing) for k = 1:nw]
-    # Each retry can select a different factorization.
-    Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k = 1:nw], retrack)
+    T_tr = eltype(Ts_first)
+    Ts_retrack = Vector{T_tr}[[Tracker(Hs[k]; options = o) for k = 1:nw] for o in retrack]
     need_batch = _can_batch_track(Ts_first) || any(_can_batch_track, Ts_retrack) ||
         (endgame !== nothing && can_batch_track(H, with_options(options; mode = :main)))
     Ws_ref = Ref{Any}(need_batch ? _make_batch_workspaces(Hs) : nothing)
@@ -48,7 +48,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Ts_rev = nothing
     Ws_rev_ref = Ref{Any}(nothing)
     if verify !== :none
-        rev_opts = _reverse_options(options.factorization)
+        rev_opts = _REVERSE_OPTIONS
         if endgame === nothing && can_reverse(H)
             Hs_rev = [reverse(Hs[k]) for k = 1:nw]
             Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k = 1:nw]
@@ -93,12 +93,12 @@ Call `solve(S, starts; start_parameters = ..., target_parameters = ...)` repeate
 different parameter pairs and start sets without redoing preprocessing or reallocating
 solver workspaces.
 """
-mutable struct Solver{H<:AbstractSolverHomotopy,R,Tag}
+mutable struct Solver{H<:AbstractSolverHomotopy}
     base_H::H
     targets::Symbol
     profile::Symbol
-    options::TrackerOptions{Tag}
-    retrack::R
+    options::TrackerOptions
+    retrack::Vector{TrackerOptions}
     verify::Symbol
     certify::Symbol
     endgame::Union{Nothing,EndgameOptions}

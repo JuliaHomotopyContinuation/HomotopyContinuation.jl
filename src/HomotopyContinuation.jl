@@ -55,7 +55,6 @@ include("la/batch_qr.jl")
 
 # Homotopy protocol & path tracking
 include("homotopies/abstract_homotopy.jl")
-include("tracking/factorization.jl")
 include("tracking/state_and_options.jl")
 include("tracking/regular_step.jl")
 include("homotopies/parameter_homotopy.jl")

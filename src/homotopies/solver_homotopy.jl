@@ -86,6 +86,8 @@ end
 
 SolverSeg(s::SegmentState) = SolverSeg(SEG_PARAM, s.seg, s, nothing)
 SolverSeg(s::ChordSegment) = SolverSeg(SEG_CHORD, s.seg, nothing, s)
+@inline _segment_ends_at_target(S::SolverSeg) =
+    S.tag == SEG_PARAM ? _segment_ends_at_target(S.param::SegmentState) : S.seg[2] == 0
 
 _start_data(H::SolverHomotopy) = _start_data(unwrap_homotopy(H))
 

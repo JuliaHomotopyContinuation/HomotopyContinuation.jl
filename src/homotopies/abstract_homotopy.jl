@@ -36,6 +36,7 @@ function make_segment end
 function set_segment! end
 function set_remaining! end
 @inline segment_endpoints(seg) = seg.seg
+@inline _segment_ends_at_target(seg) = segment_endpoints(seg)[2] == 0
 
 # Elapsed fraction of a linear chord starting exactly at p. The Taylor slope
 # already includes the chord length. Keep the small displacement for DD/QD too.

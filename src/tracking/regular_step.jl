@@ -104,17 +104,23 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
 end
 
 # Distance to an algebraic singularity a + b (s - s₀)^α from three Taylor coefficients:
-# 1/ρ = 3 x₃/x₂ - 2 x₂/x₁ holds for every α (Chang and Corliss 1980), while τ = |x₂/x₃|
-# is 3/(2-α) times the distance and so overshoots a square root by 2. The ratios are
-# weighted projections over all coordinates. The estimate assumes one dominant
-# singularity, so it may shorten τ by at most 3 and never lengthens it.
+# 1/s₀ = 3 x₃/x₂ - 2 x₂/x₁ holds for every α (Chang and Corliss 1980), while τ = |x₂/x₃|
+# is 3/(2-α) times |s₀| and so overshoots a square root by 2. The ratios are weighted
+# projections over all coordinates. Ignore clean single singularities squarely behind the
+# step (>120° from the forward ray, where ρ/τ = |2-α|/3 ≥ 1/3 for all α ≤ 1) and do not
+# upper-clamp at τ, so `expand_radius` keeps its headroom on smooth paths while keeping
+# the τ/3 floor for forward, near-axis, and multi-pole breakdowns.
 @inline function _singularity_distance(x₂_x₁::ComplexF64, x₃_x₂::ComplexF64, τ::Float64)
-    ρ = 1 / abs(3x₃_x₂ - 2x₂_x₁)
-    isfinite(ρ) ? clamp(ρ, τ / 3, τ) : τ
+    z = 3x₃_x₂ - 2x₂_x₁
+    a = abs(z)
+    (a > 0.0 && isfinite(a)) || return Inf
+    ρ = 1 / a
+    (real(z) < -0.5 * a && ρ >= τ / 3) && return Inf
+    max(ρ, τ / 3)
 end
 
 # The singularity ahead is the endpoint of a segment that ends at the target.
-@inline _singular_target(ρ, r, cb) = cb == 0 && abs(ρ - r) < 0.25r
+@inline _singular_target(ρ, r, at_target::Bool) = at_target && abs(ρ - r) < 0.25r
 
 # Compatibility wrapper for unit tests inspecting `_regular_step`.
 function _regular_step(X, w, st, τ, rules = _REGULAR_DEFAULT)

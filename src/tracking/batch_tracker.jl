@@ -593,7 +593,7 @@ Base.@nospecializeinfer @noinline function _retire_early!(W::BatchWorkspace, @no
     elseif tag === :handoff_start_clock || tag === :handoff_scalar
         _restore_scalar_tracker!(T_sc, slot, H, cfg.ca, cfg.cb; rung = F64)
         st_copy = copy_track_state(st)
-        T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
+        _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
         res = _resume_drive!(T_sc, st_copy, cfg.limit, cfg.pause,
             cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
         _retire_result!(W, sink, sid, res)
@@ -619,7 +619,7 @@ Base.@nospecializeinfer @noinline function _handoff_drain_scalar!(W::BatchWorksp
     slot = W.slots[sid]
     _restore_scalar_tracker!(T_sc, slot, T_sc.homotopy, cfg.ca, cfg.cb; rung = F64)
     st_copy = copy_track_state(slot.st)
-    T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
+    _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
     res = _resume_drive!(T_sc, st_copy, cfg.limit, cfg.pause,
         cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
     _retire_result!(W, sink, sid, res)
@@ -634,7 +634,7 @@ Base.@nospecializeinfer @noinline function _handoff_stalled!(W::BatchWorkspace, 
     st_copy = copy_track_state(st, slot.h)
     st_copy.β_eff = cfg.opts.β_τ
     if escalate_to_dd_res
-        T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
+        _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
         T_sc.rung[] = F64_DD_RESIDUAL
         st_copy.last_change = st_copy.accepted
         st_copy.clean_steps = 0
@@ -710,7 +710,7 @@ Base.@nospecializeinfer @noinline function _handoff_polish!(W::BatchWorkspace, @
     @inbounds for i = 1:m_eq
         T_sc.u[i] = ComplexF64(raw_u[w, i], raw_u[wi, i])
     end
-    if !(T_sc.LU isa SolverLU && try_extract_lane!(T_sc.LU::SolverLU, W.lu8, w))
+    if !try_extract_lane!(T_sc.LU, W.lu8, w)
         factorize!(T_sc.LU, T_sc.U)
     end
     st_copy = copy_track_state(st)
@@ -776,7 +776,7 @@ Base.@nospecializeinfer function _enqueue_or_retire!(W::BatchWorkspace, @nospeci
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :handoff_scalar)
         return
     end
-    if cfg.regular.forward_small_radius && !_singular_target(ρ, st.r, cfg.cb)
+    if cfg.regular.forward_small_radius && !_singular_target(ρ, st.r, cfg.cb == 0)
         Δs = _guarded_limit_fwd(Δs, τ_fwd, opts.newton_tol)
     end
     cfg.regular.det_slope && (Δs = _det_step_cap(st, Δs, cfg.regular))

@@ -492,8 +492,7 @@ const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
 const DEFAULT_RETRACK = (TrackerOptions(; regular = _STRICT_RULES),
     TrackerOptions(; β_τ = 0.1, regular = _STRICT_RULES))
 # Settings of the reverse checks: independent of the options that produced the path.
-_reverse_options(factorization) =
-    TrackerOptions(; regular = _STRICT_RULES, factorization)
+const _REVERSE_OPTIONS = TrackerOptions(; regular = _STRICT_RULES)
 
 function first_pass_options(profile::Symbol)
     if profile === :fast

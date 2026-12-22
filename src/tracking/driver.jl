@@ -1,8 +1,8 @@
 # Only the solve pipeline can request one extension of a scalar retry. All
 # numerical settings and the route stay fixed. Preserve the original stop for
 # the attempt log and for conflict checks before the expanded-budget stage.
-mutable struct RetryExtension{Tag}
-    limits::TrackerOptions{Tag}
+mutable struct RetryExtension
+    limits::TrackerOptions
     stop::Union{Nothing,PathResult}
 end
 
@@ -10,15 +10,15 @@ _can_extend(r::PathResult) = r.reason === :budget_progressing && r.t ≥ 0.5
 
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
-Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
+Base.@nospecializeinfer function track_line(T::Tracker{H,Seg},
         @nospecialize(x₀::AbstractVector),
         limit::Int = T.options.max_steps,
         pause::Bool = false,
         @nospecialize(blowup_σ::Union{Nothing,Vector{Float64}} = nothing),
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
-        @nospecialize(extension::Union{Nothing,RetryExtension{Tag}} = nothing);
-        @nospecialize(workspace::Union{Nothing,TrackState} = nothing)) where {H,Seg,L,Tag}
+        @nospecialize(extension::Union{Nothing,RetryExtension} = nothing);
+        @nospecialize(workspace::Union{Nothing,TrackState} = nothing)) where {H,Seg}
     _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace)
 end
 
@@ -196,7 +196,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     x = st.x
     in_endgame_seg = opts.mode !== :main
     rules = _active_rules(T.homotopy, opts)
-    cb = segment_endpoints(T.seg)[2]
+    at_target = _segment_ends_at_target(T.seg)
     use_det = _use_det(rules)
     if st.accepted == st.rejected == 0
         if use_det && (st.history === nothing || !st.history.det_has_curr)
@@ -255,7 +255,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             st.last_change = st.accepted
             st.clean_steps = 0
         end
-        if rules.forward_small_radius && !_singular_target(ρ, st.r, cb)
+        if rules.forward_small_radius && !_singular_target(ρ, st.r, at_target)
             Δs = _guarded_limit_fwd(Δs, τ_fwd, opts.newton_tol)
         end
         rules.det_slope && (Δs = _det_step_cap(st, Δs, rules))
