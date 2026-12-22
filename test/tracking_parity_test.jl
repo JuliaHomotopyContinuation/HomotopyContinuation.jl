@@ -75,6 +75,50 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
     end
 end
 
+@testset "Root assignments through narrow turns" begin
+    @var x y p e
+    # These branches have modulus one. Exchanging both signs preserves
+    # every endpoint certificate and can even pass reverse verification.
+    roots(u, gap) = [ComplexF64[s * (u - im * gap) / hypot(u, gap), im^j]
+                     for j in 0:3 for s in (-1, 1)]
+    function check(H, starts, targets, n; kw...)
+        R = solve(H, starts[1:n]; workers = 1, verify = :all, detours = :none,
+            normalize = Inf, tearing = :none, show_progress = false, kw...)
+        @test length(R.records) == n
+        @test all(r -> is_success(r) && norm(r.x - targets[r.start], Inf) < 1e-8, R.records)
+        first(first(R.records).attempts)
+    end
+
+    gap = 1e-22
+    F = System([x^2 - (p - im * e) / (p + im * e), y^4 - 1], [x, y], [p, e])
+    H = ParameterHomotopy(F, [-0.5, gap], [0.5, gap])
+    starts, targets = roots(-0.5, gap), roots(0.5, gap)
+    scalar = check(H, starts, targets, 7)
+    batch = check(H, starts, targets, 8)
+    @test (scalar.status, scalar.accepted_steps, scalar.rejected_steps) ==
+          (batch.status, batch.accepted_steps, batch.rejected_steps)
+
+    hc = HomotopyContinuation
+    opts = hc._regular_tracking_options(hc.first_pass_options(:default))
+    h = 0.04967359808426127
+    for (k, a, b, g, steps) in ((3, -112., 16., 0.25, (0.0495, h, nextfloat(h))),
+            (5, -180., 20., 0.01, (0.05,)), (3, -180., 20., 0.01, (0.05,)))
+        u = 2p^k - 1
+        f = (u^2 + e^2) * x^2 - (u - im * e)^2
+        start, target = roots(2a^k - 1, g), roots(2b^k - 1, g)
+        for n in (2, 8)
+            # Test the original scalar equation and its eight-path product.
+            F = n == 2 ? System([f], [x], [p, e]) : System([f, y^4 - 1], [x, y], [p, e])
+            H = ParameterHomotopy(F, [a, g], [b, g])
+            coords(z) = n == 2 ? z[1:1] : z
+            for step in steps
+                check(H, coords.(start), coords.(target), n;
+                    options = hc.with_options(opts; initial_step = step))
+            end
+        end
+    end
+end
+
 @testset "Straight continuation on both sides of the endgame boundary" begin
     @var x y p e
     F = InterpretedSystem(System([(p^2 + e^2)*x^2 - (p - im*e)^2, y^8 - 1], [x, y], [p, e]))

@@ -145,6 +145,20 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
         z = zero(ComplexF64)
     end
     base = min(st.Δt, st.β_eff * τ_eff)
+    if rules.limit_growth
+        # The projected tangent is 1 + 2h Re⟨a,b⟩/‖a‖². If it changes
+        # sign in the first quarter of even the τ/3 floor, sample the
+        # turn with a half step. Do not chase a zero tangent indefinitely.
+        if real(x2_x1) < 0
+            h = min(base, st.r, τ / 3)
+            h * real(x2_x1) < -2 && return 0.5h, zero(ComplexF64), false, τ_fwd, ρ, z
+        end
+        # At a flat start neither velocity nor curvature gives a radius.
+        # Sample at most 1% of the segment before using fresh derivatives.
+        if st.accepted == 0 && τ == NO_POLE && max(aa, bb) <= eps()^2
+            return min(base, 0.01), zero(ComplexF64), false, τ_fwd, ρ, z
+        end
+    end
     # Dimensionless speed guard: only intervene when the predicted weighted
     # linear displacement over the step is genuinely large (not merely because
     # τ and r are both small in a smooth narrow corridor).

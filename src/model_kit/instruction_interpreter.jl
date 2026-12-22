@@ -1465,7 +1465,13 @@ function _to_ssa_instructions(seq::InstructionSequence;
         im[b] = iv
         iv
     end
-    for instr in seq.instructions
+    # Each nonempty stage ends with OP_STOP. Keep quotients that depend
+    # only on the parameters or time in the same form as the scalar tape.
+    # Differentiating a * inv(b) can cancel two large terms in every row.
+    stage_length(v) = max(0, length(v) - 1)
+    first_param = 1 + stage_length(seq.const_instrs)
+    last_param = first_param - 1 + stage_length(seq.param_instrs) + stage_length(seq.t_instrs)
+    for (index, instr) in enumerate(seq.instructions)
         op = instr.op
         op === OP_STOP && break
         input = ntuple(Val(4)) do j
@@ -1495,7 +1501,7 @@ function _to_ssa_instructions(seq::InstructionSequence;
             out = (n += Int32(1))
             push!(instructions, Instruction((t1, t2, z0, z0), OP_MUL, out))
             column[instr.output] = out
-        elseif lower_rat && op === OP_DIV
+        elseif lower_rat && op === OP_DIV && !(first_param <= index <= last_param)
             inv_b = get_or_emit_inv!(input[2])
             out = (n += Int32(1))
             push!(instructions, Instruction((input[1], inv_b, z0, z0), OP_MUL, out))
@@ -3096,7 +3102,9 @@ end
 # Match the grouping of taylor_op_cb, taylor_op_mul3 and taylor_op_mul4 exactly.
 @noinline function _exec_lin_poly_fallback!(tape, op, a₁, a₂, a₃, a₄, o, V::Val{K}, L::Int) where {K}
     x = _tape_series(tape, a₁, V)
-    r = if op === OP_CB
+    r = if op === OP_DIV
+        taylor_op_div(V, x, _tape_series(tape, a₂, V))
+    elseif op === OP_CB
         taylor_op_cb(V, x)
     elseif op === OP_MUL3
         taylor_op_mul3(V, x, _tape_series(tape, a₂, V), _tape_series(tape, a₃, V))

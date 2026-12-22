@@ -1121,4 +1121,27 @@
             end
         end
     end
+
+    @testset "Parameter quotient with a small derivative" begin
+        @var x p e
+        F = InterpretedSystem(System([(p - im * e) / (p + im * e) - x], [x], [p, e]))
+        V = ModelKit.ComplexVec8
+        tape = ModelKit._predictor_tape(F.cache)
+        # Compare relative errors. An absolute tolerance would hide cancellation
+        # in the second and third derivatives of this nearly constant quotient.
+        g = 1e-22
+        a = ntuple(i -> -exp2(-i), 8)
+        p0 = [V(a, ntuple(_ -> 0.0, 8)), V(g)]
+        slope = ComplexF64[0.9, 0]
+        u = zeros(V, 1)
+        for k in 1:3
+            tx = TaylorVector{k}(zeros(V, k, 1))
+            ModelKit.execute_linear_predictor_fast!(u, Val(k), tape, tx, p0, slope,
+                (UInt(1), 1), k > 1)
+            for i in 1:8
+                expected = -2im * g * (-slope[1])^k / (a[i] + im * g)^(k + 1)
+                @test ModelKit.lane(u[1], i) ≈ expected rtol = 1e-13
+            end
+        end
+    end
 end
