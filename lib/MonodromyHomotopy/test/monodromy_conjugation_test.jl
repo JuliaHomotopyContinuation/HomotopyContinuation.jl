@@ -1,4 +1,4 @@
-using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
+using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, MonodromyHomotopy.ModelKit, Random
 import Arblib
 
 @testset "Conjugation on real parameter nodes" begin
@@ -7,26 +7,26 @@ import Arblib
     opts = (; graph=:arc_grid, max_active_nodes=2, edges_per_pair=3,
         workers=1, seed=31, tearing=:none, progress=false)
     @test !MonodromyOptions().conjugation
-    @test last(HomotopyContinuation._monodromy_input(F, :unseeded)).conjugation
-    @test !last(HomotopyContinuation._monodromy_input(F, :unseeded; conjugation=false)).conjugation
+    @test last(MonodromyHomotopy._monodromy_input(F, :unseeded)).conjugation
+    @test !last(MonodromyHomotopy._monodromy_input(F, :unseeded; conjugation=false)).conjugation
     for mode in (:parameters, :unseeded)
         for kwargs in ((;), (; expected=2), (; target_solutions_count=2))
-            @test last(HomotopyContinuation._monodromy_input(F, mode; kwargs...)).conjugation
-            @test !last(HomotopyContinuation._monodromy_input(F, mode; kwargs..., conjugation=false)).conjugation
+            @test last(MonodromyHomotopy._monodromy_input(F, mode; kwargs...)).conjugation
+            @test !last(MonodromyHomotopy._monodromy_input(F, mode; kwargs..., conjugation=false)).conjugation
         end
-        @test !last(HomotopyContinuation._monodromy_input(F, mode; permutations=true)).conjugation
-        @test !last(HomotopyContinuation._monodromy_input(F, mode; expected=2, record_permutations=true)).conjugation
-        @test !last(HomotopyContinuation._monodromy_input(F, mode; parameter_sampler=identity)).conjugation
-        @test !last(HomotopyContinuation._monodromy_input(F, mode; symmetry=SymmetryGroup(z -> -z))).conjugation
-        @test !last(HomotopyContinuation._monodromy_input(F, mode; distance=(a,b)->abs(a[1]-b[1]))).conjugation
-        @test !last(HomotopyContinuation._monodromy_input(F, mode; graph=:K4)).conjugation
+        @test !last(MonodromyHomotopy._monodromy_input(F, mode; permutations=true)).conjugation
+        @test !last(MonodromyHomotopy._monodromy_input(F, mode; expected=2, record_permutations=true)).conjugation
+        @test !last(MonodromyHomotopy._monodromy_input(F, mode; parameter_sampler=identity)).conjugation
+        @test !last(MonodromyHomotopy._monodromy_input(F, mode; symmetry=SymmetryGroup(z -> -z))).conjugation
+        @test !last(MonodromyHomotopy._monodromy_input(F, mode; distance=(a,b)->abs(a[1]-b[1]))).conjugation
+        @test !last(MonodromyHomotopy._monodromy_input(F, mode; graph=:K4)).conjugation
     end
-    slice = last(HomotopyContinuation._monodromy_input(F, :slice))
+    slice = last(MonodromyHomotopy._monodromy_input(F, :slice))
     @test slice.graph === :K4 && slice.stopping === :rounds && !slice.conjugation
     @test_throws ArgumentError MonodromyOptions(graph=:petal, conjugation=true)
     bad = System([x^2 - im*p], [x], [p])
-    @test !last(HomotopyContinuation._monodromy_input(bad, :unseeded)).conjugation
-    @test !last(HomotopyContinuation._monodromy_input(bad; expected=2)).conjugation
+    @test !last(MonodromyHomotopy._monodromy_input(bad, :unseeded)).conjugation
+    @test !last(MonodromyHomotopy._monodromy_input(bad; expected=2)).conjugation
     @test_throws ArgumentError monodromy_solve(bad, [1], [-im]; opts..., conjugation=true)
 
     # A real base already contains both signs after the seed is inserted.
@@ -97,17 +97,17 @@ import Arblib
 
     # Reflection must also preserve the actual Arb proof, not just its
     # double precision projection.
-    cc = HomotopyContinuation.certify_cache(F)
+    cc = MonodromyHomotopy.certify_cache(F)
     p0 = ComplexF64[-1]
     c = only(certify(F,[ComplexF64[im]],p0;level=:full).certificates)
-    hi = HomotopyContinuation._refine_monodromy_certificate(cc, c, p0, 1, 256, true)
+    hi = MonodromyHomotopy._refine_monodromy_certificate(cc, c, p0, 1, 256, true)
     @test is_certified(hi) && !isnothing(hi.arb_enclosure)
-    mirror = HomotopyContinuation._reflected_certificate(hi, conj.(hi.solution))
+    mirror = MonodromyHomotopy._reflected_certificate(hi, conj.(hi.solution))
     @test precision(mirror.arb_enclosure) == precision(hi.arb_enclosure)
-    @test HomotopyContinuation._certificate_relation(hi, mirror) == :distinct
+    @test MonodromyHomotopy._certificate_relation(hi, mirror) == :distinct
     other = only(certify(F,[ComplexF64[-im]],p0;level=:full).certificates)
-    @test HomotopyContinuation._certificate_relation(mirror, other) == :same
-    @test HomotopyContinuation._certificate_relation(hi, HomotopyContinuation._reflected_certificate(mirror, hi.solution)) == :same
+    @test MonodromyHomotopy._certificate_relation(mirror, other) == :same
+    @test MonodromyHomotopy._certificate_relation(hi, MonodromyHomotopy._reflected_certificate(mirror, hi.solution)) == :same
 
     # Keep the same random draws after the first real node. A real base
     # uses a complex auxiliary node, avoiding an all-real line by default.
@@ -115,13 +115,13 @@ import Arblib
         rng = Xoshiro(45)
         for enabled in (false,true)
             o = MonodromyOptions(graph=:arc_grid, max_active_nodes=3, conjugation=enabled)
-            G = HomotopyContinuation._build_initial_graph(1,base,o,copy(rng);pool_mode=:certified, cert_level=:mild,
+            G = MonodromyHomotopy._build_initial_graph(1,base,o,copy(rng);pool_mode=:certified, cert_level=:mild,
                 auto_escalate_arb=true,F_cert=F,homogeneous_p=false,graph_kind=:arc_grid,protected_node=1)
             @test G.nodes[1].pool.real_system == isreal(only(base))
             @test G.nodes[2].pool.real_system == (enabled && !isreal(only(base)))
             ref = copy(rng)
-            HomotopyContinuation._default_param_sampler(ref,base)
-            @test G.nodes[3].p == HomotopyContinuation._default_param_sampler(ref,base)
+            MonodromyHomotopy._default_param_sampler(ref,base)
+            @test G.nodes[3].p == MonodromyHomotopy._default_param_sampler(ref,base)
         end
     end
 
@@ -135,10 +135,10 @@ import Arblib
     @test all(z -> abs(z[2]-z[1]-1)<1e-12, solutions(r))
 
     # The zero coordinate and nearly real parameter safeguards still apply.
-    @test HomotopyContinuation._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[0], cc; conjugation=true)
-    @test HomotopyContinuation._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[-1+1e-16im], cc; conjugation=true)
-    @test HomotopyContinuation._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[-1], cc)
-    @test !HomotopyContinuation._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[-1], cc; conjugation=true)
+    @test MonodromyHomotopy._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[0], cc; conjugation=true)
+    @test MonodromyHomotopy._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[-1+1e-16im], cc; conjugation=true)
+    @test MonodromyHomotopy._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[-1], cc)
+    @test !MonodromyHomotopy._needs_base_recentering(F, [ComplexF64[im]], ComplexF64[-1], cc; conjugation=true)
 
     # Persist both the real pool and the pending work on its incident edges.
     args = (; opts..., conjugation=true, stopping=:connected)

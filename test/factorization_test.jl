@@ -84,8 +84,8 @@ end
             @test fieldtype(eltype(pool.Es), name) === T
         end
         for opts in (MonodromyOptions(), MonodromyOptions(options = TrackerOptions()))
-            fast = @inferred HomotopyContinuation._monodromy_tracker_options(opts)
-            strict = @inferred HomotopyContinuation._monodromy_strict_options(opts)
+            fast = @inferred MonodromyHomotopy._monodromy_tracker_options(opts)
+            strict = @inferred MonodromyHomotopy._monodromy_strict_options(opts)
             @test typeof(@inferred Tracker(H, fast, false)) === T
             @test typeof(@inferred Tracker(H, strict, false)) === T
         end

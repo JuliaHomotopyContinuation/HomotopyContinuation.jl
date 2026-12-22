@@ -1,4 +1,4 @@
-using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
+using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, MonodromyHomotopy.ModelKit, Random
 
 @testset "Bounded parameter graphs" begin
     @test_throws ArgumentError MonodromyOptions(graph=:arc_grid,max_active_nodes=2,edges_per_pair=1)
@@ -11,7 +11,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
             opts=MonodromyOptions(graph=g, max_active_nodes=n, edges_per_pair=k)
             rng=Xoshiro(45)
             p=ComplexF64[im]
-            G=HomotopyContinuation._build_initial_graph(1,p,opts,rng; pool_mode=:kantorovich, cert_level=:mild,
+            G=MonodromyHomotopy._build_initial_graph(1,p,opts,rng; pool_mode=:kantorovich, cert_level=:mild,
                 auto_escalate_arb=false, F_cert=nothing, homogeneous_p=false, graph_kind=g, protected_node=1)
             @test length(G.nodes)==n
             @test G.round_cycles == length(G.edges)-length(G.nodes)+1
@@ -19,7 +19,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
             oldmax=maximum(e->e.id,G.edges)
             for i=1:12
                 before=copy(G.edges)
-                HomotopyContinuation._augment_graph!(G,opts,rng,p; stagnant_round=i)
+                MonodromyHomotopy._augment_graph!(G,opts,rng,p; stagnant_round=i)
                 v=length(G.nodes)
                 @test length(G.active_node_ids)==v<=n
                 @test G.nodes[1]===base
@@ -29,11 +29,11 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
                 @test all(j->G.edges[j].id>oldmax || G.edges[j]===before[j], eachindex(G.edges))
                 @test all(enumerate(G.edges)) do (slot,e)
                     slot in G.nodes[e.u].incident_edges && slot in G.nodes[e.v].incident_edges &&
-                        HomotopyContinuation._edge_bend(G,slot,true) == -HomotopyContinuation._edge_bend(G,slot,false)
+                        MonodromyHomotopy._edge_bend(G,slot,true) == -MonodromyHomotopy._edge_bend(G,slot,false)
                 end
                 for u=1:v-1, w=u+1:v
                     ids=findall(e->minmax(e.u,e.v)==(u,w),G.edges)
-                    @test G.bends[ids] == collect(HomotopyContinuation._ARC_BENDS[1:k])
+                    @test G.bends[ids] == collect(MonodromyHomotopy._ARC_BENDS[1:k])
                 end
                 oldmax=maximum(e->e.id,G.edges)
             end

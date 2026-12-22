@@ -9,6 +9,7 @@ CertifiedPathTracking = "ce3fa7ae-0326-411a-b33c-32af97503ff3"
 HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 ModelKit = "15e1f96b-f15a-4a6c-8bb8-b8047915ec64"
+MonodromyHomotopy = "2c110318-41eb-4298-8cac-9239cfe71bab"
 MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
 PolyhedralHomotopy = "7eb6103d-1eff-4f71-9a0f-ad967b1d4874"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
@@ -20,6 +21,7 @@ Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
 CertifiedPathTracking = {path = "lib/CertifiedPathTracking"}
 HomotopyContinuationCore = {path = "lib/HomotopyContinuationCore"}
 ModelKit = {path = "lib/ModelKit"}
+MonodromyHomotopy = {path = "lib/MonodromyHomotopy"}
 PolyhedralHomotopy = {path = "lib/PolyhedralHomotopy"}
 
 [weakdeps]
@@ -34,6 +36,7 @@ CertifiedPathTracking = "0.1"
 HomotopyContinuationCore = "0.1"
 LinearAlgebra = "1"
 ModelKit = "0.1"
+MonodromyHomotopy = "0.1"
 MultiFloats = "3.3"
 PolyhedralHomotopy = "0.1"
 PrecompileTools = "1"

@@ -1,5 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit
-import HomotopyContinuationCore, PolyhedralHomotopy, CertifiedPathTracking
+import HomotopyContinuationCore, PolyhedralHomotopy, CertifiedPathTracking, MonodromyHomotopy
 import Arblib
 using LinearAlgebra, Test, Random
 using HomotopyContinuation: ComplexDF64
@@ -41,19 +41,19 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "p0_fixes_test.jl",
     ],
     "monodromy" => [
-        "monodromy_buffers_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_buffers_test.jl",
         "native_arc_tracking_test.jl",
-        "native_arc_monodromy_test.jl",
-        "native_arc_grid_test.jl",
-        "adaptive_stopping_test.jl",
-        "monodromy_conjugation_test.jl",
-        "monodromy_sampler_test.jl",
-        "monodromy_test.jl",
-        "monodromy_classes_test.jl",
-        "overdetermined_test.jl",
+        "../lib/MonodromyHomotopy/test/native_arc_monodromy_test.jl",
+        "../lib/MonodromyHomotopy/test/native_arc_grid_test.jl",
+        "../lib/MonodromyHomotopy/test/adaptive_stopping_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_conjugation_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_sampler_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_classes_test.jl",
+        "../lib/MonodromyHomotopy/test/overdetermined_test.jl",
         "common_zero_test.jl",
-        "monodromy_restart_test.jl",
-        "monodromy_failure_log_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_restart_test.jl",
+        "../lib/MonodromyHomotopy/test/monodromy_failure_log_test.jl",
         "review_bugfixes_test.jl",
     ],
     "compat_interface" => [

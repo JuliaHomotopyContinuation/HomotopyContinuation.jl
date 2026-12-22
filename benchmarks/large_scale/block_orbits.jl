@@ -2,16 +2,16 @@
 # block_permutation_classes directly and maintains its own per-node index.
 struct BlockOrbitDistance
     width::Int
-    indices::IdDict{Vector{Vector{ComplexF64}},HomotopyContinuation._BlockClassIndex}
+    indices::IdDict{Vector{Vector{ComplexF64}},HomotopyContinuation.MonodromyHomotopy._BlockClassIndex}
 end
 function BlockOrbitDistance(blocks)
     c = block_permutation_classes(blocks)
-    BlockOrbitDistance(c.width, IdDict{Vector{Vector{ComplexF64}},HomotopyContinuation._BlockClassIndex}())
+    BlockOrbitDistance(c.width, IdDict{Vector{Vector{ComplexF64}},HomotopyContinuation.MonodromyHomotopy._BlockClassIndex}())
 end
 
 function _within_blocks(x, y, w, r)
     n = length(x) ÷ w
-    HomotopyContinuation._within_blocks(x, y, w, r, zeros(Int, n), falses(n))
+    HomotopyContinuation.MonodromyHomotopy._within_blocks(x, y, w, r, zeros(Int, n), falses(n))
 end
 
 # Minimum infinity norm over permutations. HomotopyContinuation uses the distance to the
@@ -36,13 +36,13 @@ end
 
 function HomotopyContinuation.search_in_radius(P::UniquePoints{ComplexF64,I,BlockOrbitDistance},
         x::AbstractVector, radius::Real) where {I}
-    HomotopyContinuation._check_point(P, x)
+    HomotopyContinuation.HomotopyContinuationCore._check_point(P, x)
     isfinite(radius) && radius >= 0 || throw(ArgumentError("invalid radius"))
     d = P.distance
-    c = HomotopyContinuation._BlockClasses(d.width, length(x) ÷ d.width, Float64(radius), 0.0)
+    c = HomotopyContinuation.MonodromyHomotopy._BlockClasses(d.width, length(x) ÷ d.width, Float64(radius), 0.0)
     idx = get!(d.indices, P.points) do
-        HomotopyContinuation._class_index(c)
+        HomotopyContinuation.MonodromyHomotopy._class_index(c)
     end
-    i = HomotopyContinuation._class_match(P.points, x, nothing, c, nothing, idx)
+    i = HomotopyContinuation.MonodromyHomotopy._class_match(P.points, x, nothing, c, nothing, idx)
     isnothing(i) ? nothing : P.ids[i]
 end
