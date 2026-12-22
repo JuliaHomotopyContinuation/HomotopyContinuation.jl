@@ -559,25 +559,20 @@ Base.@nospecializeinfer @noinline function _retire_early!(W::BatchWorkspace, @no
         cfg::BatchCfg, sid::Int, tag::Symbol)
     slot = W.slots[sid]
     st = slot.st
-    H = T_sc.homotopy
-    if tag === :pause
-        _restore_scalar_tracker!(T_sc, slot, H, cfg.ca, cfg.cb; rung = F64)
-        st_copy = copy_track_state(st)
-        T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
-        _retire_result!(W, sink, sid, st_copy)
-    elseif tag === :handoff_start_clock || tag === :handoff_scalar
-        _restore_scalar_tracker!(T_sc, slot, H, cfg.ca, cfg.cb; rung = F64)
-        st_copy = copy_track_state(st)
-        T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
-        res = _resume_drive!(T_sc, st_copy, cfg.limit, cfg.pause,
-            cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
-        _retire_result!(W, sink, sid, res)
+    if tag === :pause || tag === :resume || tag === :drain
+        _restore_scalar_tracker!(T_sc, slot, T_sc.homotopy, cfg.ca, cfg.cb; rung = F64)
+        checkpoint = copy_track_state(st)
+        tag === :drain && _clear_trial_state!(checkpoint)
+        T_sc.LU isa SolverLU && _det_sync_handoff_sign!(checkpoint, W.lu8, T_sc.LU)
+        res = tag === :pause ? checkpoint :
+            _resume_drive!(T_sc, checkpoint, cfg.limit, cfg.pause,
+                cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
     else
         copyto!(T_sc.Δx, slot.Δx)
         res = _batch_path_result(st, tag, copy(st.x), weighted_norm(slot.Δx, slot.w),
             cfg.s, cfg.opts, slot.τ)
-        _retire_result!(W, sink, sid, res)
     end
+    _retire_result!(W, sink, sid, res)
 end
 
 Base.@nospecializeinfer @noinline function _handoff_init_failed!(W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
@@ -586,18 +581,6 @@ Base.@nospecializeinfer @noinline function _handoff_init_failed!(W::BatchWorkspa
     set_active_path!(T_sc.homotopy, slot.path_idx)
     set_segment!(T_sc.seg, T_sc.homotopy, cfg.ca, cfg.cb)
     res = track_line(T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
-    _retire_result!(W, sink, sid, res)
-end
-
-Base.@nospecializeinfer @noinline function _handoff_drain_scalar!(W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
-        cfg::BatchCfg, sid::Int)
-    slot = W.slots[sid]
-    _restore_scalar_tracker!(T_sc, slot, T_sc.homotopy, cfg.ca, cfg.cb; rung = F64)
-    st_copy = copy_track_state(slot.st)
-    _clear_trial_state!(st_copy)
-    T_sc.LU isa SolverLU && _det_sync_handoff_sign!(st_copy, W.lu8, T_sc.LU)
-    res = _resume_drive!(T_sc, st_copy, cfg.limit, cfg.pause,
-        cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
     _retire_result!(W, sink, sid, res)
 end
 
@@ -646,12 +629,8 @@ Base.@nospecializeinfer function _enqueue_or_retire!(W::BatchWorkspace, @nospeci
     Δs, q, has_q, τ_fwd, promote = _step_plan(slot.tx, slot.w, st, slot.τ, opts,
         cfg.regular, cfg.cb == 0, F64)
     slot.τ_fwd = τ_fwd
-    if promote
-        Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :handoff_scalar)
-        return
-    end
-    if _need_start_clock(Δs, st, cfg.ca, T_sc.homotopy)
-        Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :handoff_start_clock)
+    if promote || _need_start_clock(Δs, st, cfg.ca, T_sc.homotopy)
+        Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :resume)
         return
     end
     if _step_too_small(Δs, st, opts)
@@ -679,20 +658,16 @@ Base.@nospecializeinfer function _handle_rejected!(W::BatchWorkspace, @nospecial
         cfg::BatchCfg, sid::Int, nrm::Float64, Θ::Float64)
     slot = W.slots[sid]
     st = slot.st
-    _clear_trial_state!(st)
     opts = cfg.opts
     noise, stalled = _stall_test(st, opts, nrm, Θ)
     if stalled && (opts.residual === :adaptive || cfg.max_level > 0)
         # Re-evaluate the stalled step with the scalar factors. This preserves
         # the same condition estimate, precision choice and retry limits.
-        Base.inferencebarrier(_handoff_drain_scalar!)(W, T_sc, sink, cfg, sid)
-    elseif noise && cfg.max_level == 0 && (st.stalls += 1) ≥ opts.accuracy_stalls
-        st.clean_steps = 0
-        st.rejected += 1
-        Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :accuracy_limit)
-    else
-        _reject_step!(st, opts, slot.h, slot.τ, true)
+        Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :drain)
+    elseif _reject_step!(st, opts, slot.h, slot.τ, true, noise && cfg.max_level == 0) === :retry
         _enqueue_or_retire!(W, T_sc, sink, cfg, sid)
+    else
+        Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :accuracy_limit)
     end
     nothing
 end
@@ -1243,6 +1218,36 @@ end
     nothing
 end
 
+# Both Newton loops finish a converged lane here. Only lanes that still
+# need Taylor coefficients remain in the returned mask.
+Base.@nospecializeinfer @inline function _finish_newton_lane!(A::_BatchBuffers, W::BatchWorkspace,
+        @nospecialize(T_sc), @nospecialize(sink), cfg::BatchCfg, sid, w, k, nrm, Θ)
+    slot = W.slots[sid]
+    opts = cfg.opts
+    if opts.polish_cond < Inf
+        needs_polish = (A isa BatchWorkspace && A.direct_jac) ?
+            _batch_needs_polish_tape(A, w, slot.w, nrm, opts.polish_cond) :
+            _batch_needs_polish(W.U8, W.u8, w, slot.w, nrm, opts.polish_cond)
+        if needs_polish
+            Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :drain)
+            return 0
+        end
+    end
+    if slot.r′ == 0.0
+        st = slot.st
+        copyto!(st.x, slot.x̂)
+        st.r = 0.0
+        st.accepted += 1
+        _batch_update_weights!(slot, opts, cfg.s)
+        _retire_at_end!(W, T_sc, sink, cfg.ca, cfg.cb, sid)
+        return 0
+    end
+    slot.last_nrm = nrm
+    slot.conv_iters = k
+    slot.conv_Θ = Θ
+    1 << (w - 1)
+end
+
 # Immediate in-place batch chord Newton reusing the hot LU factors in `A.lu8`
 # and the already-packed parameters in `A.p8` (outlined so `_fire_newton!` stays lean).
 Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W::BatchWorkspace,
@@ -1256,7 +1261,6 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
     raw_dx = reinterpret(reshape, Float64, A.Δx8)
     ntol = opts.newton_tol
     max_k = opts.max_newton
-    check_polish = opts.polish_cond < Inf
     forcing = cfg.forcing
     W_w = _width(A)
     full_mask = (1 << W_w) - 1
@@ -1316,31 +1320,11 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
                             _enqueue_or_retire!(W, T_sc, sink, cfg, sid)
                             continue
                         elseif _probe_action(cfg.regular, st, danger) !== :skip
-                            Base.inferencebarrier(_handoff_drain_scalar!)(W, T_sc, sink, cfg, sid)
+                            Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :drain)
                             continue
                         end
                     end
-                    if check_polish
-                        needs_p = (A isa BatchWorkspace && A.direct_jac) ?
-                            _batch_needs_polish_tape(A, w, wt, nrm_c, opts.polish_cond) :
-                            _batch_needs_polish(W.U8, W.u8, w, wt, nrm_c, opts.polish_cond)
-                        if needs_p
-                            Base.inferencebarrier(_handoff_drain_scalar!)(W, T_sc, sink, cfg, sid)
-                            continue
-                        end
-                    end
-                    if slot.r′ == 0.0
-                        copyto!(st.x, x̂)
-                        st.r = 0.0
-                        st.accepted += 1
-                        _batch_update_weights!(slot, opts, cfg.s)
-                        _retire_at_end!(W, T_sc, sink, cfg.ca, cfg.cb, sid)
-                    else
-                        slot.last_nrm = nrm_c
-                        slot.conv_iters = k
-                        slot.conv_Θ = Θ
-                        conv_mask |= 1 << (w - 1)
-                    end
+                    conv_mask |= _finish_newton_lane!(A, W, T_sc, sink, cfg, sid, w, k, nrm_c, Θ)
                 elseif decision === :reject || k ≥ max_k
                     _handle_rejected!(W, T_sc, sink, cfg, sid, nrm_c, Θ)
                 else
@@ -1493,27 +1477,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         end
 
         if conv
-            if check_polish
-                needs_p = (A isa BatchWorkspace && A.direct_jac) ?
-                    _batch_needs_polish_tape(A, w, wt, nrm, opts.polish_cond) :
-                    _batch_needs_polish(W.U8, W.u8, w, wt, nrm, opts.polish_cond)
-                if needs_p
-                    Base.inferencebarrier(_handoff_drain_scalar!)(W, T_sc, sink, cfg, sid)
-                    continue
-                end
-            end
-            if slot.r′ == 0.0
-                copyto!(st.x, x̂)
-                st.r = 0.0
-                st.accepted += 1
-                _batch_update_weights!(slot, opts, cfg.s)
-                _retire_at_end!(W, T_sc, sink, cfg.ca, cfg.cb, sid)
-            else
-                slot.last_nrm = nrm
-                slot.conv_iters = k
-                slot.conv_Θ = Θ
-                conv_mask |= 1 << (w - 1)
-            end
+            conv_mask |= _finish_newton_lane!(A, W, T_sc, sink, cfg, sid, w, k, nrm, Θ)
         elseif rejected || k ≥ max_k
             _handle_rejected!(W, T_sc, sink, cfg, sid, nrm, Θ)
         else
@@ -1526,7 +1490,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
                 elseif packed_chord
                     chord_mask |= 1 << (w - 1)
                 else
-                    Base.inferencebarrier(_handoff_drain_scalar!)(W, T_sc, sink, cfg, sid)
+                    Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :drain)
                 end
             else
                 push!(W.q_iter2, sid)
@@ -1665,13 +1629,13 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
                 _handoff_init_failed!(W, T_sc, sink, cfg, pop!(q_init))
             end
             while !isempty(q_iter1)
-                _handoff_drain_scalar!(W, T_sc, sink, cfg, pop!(q_iter1))
+                _retire_early!(W, T_sc, sink, cfg, pop!(q_iter1), :drain)
             end
             while !isempty(q_iter2)
-                _handoff_drain_scalar!(W, T_sc, sink, cfg, pop!(q_iter2))
+                _retire_early!(W, T_sc, sink, cfg, pop!(q_iter2), :drain)
             end
             while !isempty(q_taylor)
-                _handoff_drain_scalar!(W, T_sc, sink, cfg, pop!(q_taylor))
+                _retire_early!(W, T_sc, sink, cfg, pop!(q_taylor), :drain)
             end
             continue
         end

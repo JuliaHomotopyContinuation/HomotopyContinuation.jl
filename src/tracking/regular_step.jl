@@ -243,17 +243,21 @@ end
     st.accepted + st.rejected >= limit ||
     (cost >= opts.max_cost_units && (dd_limit >= opts.max_dd_steps || st.r > 1e-12))
 
-@inline function _reject_step!(st, opts, h, τ, f64)
+@inline function _reject_step!(st, opts, h, τ, f64, noise_at_limit)
     _clear_trial_state!(st)
     st.clean_steps = 0
     st.rejected += 1
+    # Only rounding noise at the highest allowed precision counts as an accuracy stall.
+    if noise_at_limit && (st.stalls += 1) ≥ opts.accuracy_stalls
+        return :accuracy_limit
+    end
     st.failures += 1
     st.successes = 0
     if f64 && opts.trust_region && st.β_eff * τ <= st.Δt * 1.01
         st.β_eff = max(0.5 * opts.β_τ, st.β_eff * 0.8)
     end
     st.Δt = 0.5h
-    nothing
+    :retry
 end
 
 # Compatibility wrapper for unit tests inspecting `_regular_step`.

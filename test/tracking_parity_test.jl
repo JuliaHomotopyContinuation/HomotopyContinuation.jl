@@ -182,3 +182,22 @@ end
         end
     end
 end
+
+@testset "Precision retries and accuracy limits" begin
+    hc = HomotopyContinuation
+    @var x p
+    H = ParameterHomotopy(InterpretedSystem(System([x - p], [x], [p])), [1.0], [2.0])
+    opts = TrackerOptions(; residual = :adaptive, max_precision = :float64, accuracy_stalls = 2)
+    T = Tracker(H; options = opts)
+    T.rung[] = hc.F64
+    st = hc.TrackState(ComplexF64[1], 0.1)
+    st.failures = 2
+    retry() = hc._retry_step!(T, st, opts, st.Δt, st.r, opts.newton_tol, 1.0, false, 0)
+    @test retry() === :retry
+    @test T.rung[] == hc.F64_DD_RESIDUAL
+    @test (st.Δt, st.rejected, st.failures, st.stalls) == (0.1, 1, 0, 0)
+    @test retry() === :retry
+    @test (st.Δt, st.rejected, st.failures, st.stalls) == (0.05, 2, 1, 1)
+    @test retry() === :accuracy_limit
+    @test (st.Δt, st.rejected, st.failures, st.stalls) == (0.05, 3, 1, 2)
+end

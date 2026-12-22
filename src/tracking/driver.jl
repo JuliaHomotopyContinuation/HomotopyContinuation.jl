@@ -376,16 +376,6 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                 end
             end
         end
-        # rounding noise (see NOISE_CONTRACTION), or too many rejections in a row.
-        # On DOUBLE_DOUBLE during main tracking (not endgame `c → 0` spirals) with moderate
-        # condition number (κ̂ ≤ 1e10, e.g. tight rational-denominator basins like dpp_n4),
-        # halve Δt in DD up to 6 times rather than escalating immediately into slow QD.
-        noise, stalled = _stall_test(st, opts, nrm, Θ)
-        well_cond_dd = !converged && !in_endgame_seg && T.rung[] == DOUBLE_DOUBLE &&
-            extended_cond_lower_bound(dd_buffer(T), T.w, nrm) ≤ 1e10
-        if well_cond_dd
-            stalled = (noise && st.failures ≥ 1 && nrm ≤ 1e-12) || st.failures + 1 ≥ 6
-        end
         # Taylor coefficients at the accepted point with the last Newton factorization,
         # taken one converged update (≤ newton_tol in the weighted norm) before x̂, as HC.jl
         # does; no refactor at the accepted point
@@ -491,83 +481,12 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                 return st
             end
         else
-            _clear_trial_state!(st)
-            if stalled && opts.residual === :adaptive && T.rung[] == F64
-            rule_a = max_level ≥ 1 && (@static WASM_BUILD ? _rule_a_violated(T) :
-                Base.inferencebarrier(_rule_a_violated)(T)::Bool)
-            if rule_a
-                # Rule A violated: Float64 Jacobian/LU is singular or corrupted (κ̂ > 1e12).
-                # Bypass futile F64_DD_RESIDUAL and jump straight to DOUBLE_DOUBLE.
-                if st.last_deesc ≥ 0 && st.accepted - st.last_deesc ≤ 2 * st.deesc_threshold
-                    st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
-                end
-                T.rung[] = DOUBLE_DOUBLE
-                st.β_eff = opts.β_τ
-                st.last_change = st.accepted
-                st.clean_steps = 0
-                st.rejected += 1
-                st.successes = st.failures = 0
-                st.Δt = h
-                here = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-                ok_dd = @static WASM_BUILD ? _dd_escalate!(T, x, here, st) :
-                    Base.inferencebarrier(_dd_escalate!)(T, x, here, st)::Bool
-                if !ok_dd
-                    status = :terminated_nonfinite
-                    break
-                end
-            else
-                # Newton stalled at the Float64 rounding level: retry the same step with a
-                # double-double residual, and keep it for the rest of the path
-                T.rung[] = F64_DD_RESIDUAL
-                st.β_eff = opts.β_τ
-                st.last_change = st.accepted
-                st.clean_steps = 0
-                st.rejected += 1
-                st.successes = st.failures = 0
-                st.Δt = h
-            end
-        elseif stalled && precision_level(T) < max_level &&
-                (st.accepted > st.last_change ||
-                 (T.rung[] == F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
-                 (@static WASM_BUILD ? _rule_a_violated(T) :
-                    Base.inferencebarrier(_rule_a_violated)(T)::Bool))
-            # still stalled with an exact residual: the Jacobian, LU and Taylor coefficients
-            # need more precision. Raise it one level (preserving 106-bit state on DD → QD),
-            # recompute the Taylor coefficients at the accepted point and retry the same step.
-            old_rung = T.rung[]
-            new_rung = precision_level(T) + 2 # the next level, with its own residual
-            if st.last_deesc ≥ 0 && st.accepted - st.last_deesc ≤ 2 * st.deesc_threshold
-                st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
-            end
-            T.rung[] = new_rung
-            st.β_eff = opts.β_τ
-            st.last_change = st.accepted
-            st.clean_steps = 0
-            st.rejected += 1
-            st.successes = st.failures = 0
-            st.Δt = h
-            here = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-            ok_up = if new_rung == DOUBLE_DOUBLE
-                @static WASM_BUILD ? _dd_escalate!(T, x, here, st) :
-                    Base.inferencebarrier(_dd_escalate!)(T, x, here, st)::Bool
-            else
-                Base.inferencebarrier(_qd_escalate!)(T, qd_buffer(T), old_rung, x, here, st)::Bool
-            end
-            if !ok_up
-                status = :terminated_nonfinite
+            here = SC && st.start_clock ? StartTime(st.t) : st.r
+            retry = _retry_step!(T, st, opts, h, here, nrm, Θ, converged, max_level)
+            if retry !== :retry
+                status = retry
                 break
             end
-        elseif noise && precision_level(T) == max_level && (st.stalls += 1) ≥ opts.accuracy_stalls
-            # Newton keeps ending at rounding noise above the tolerance at the highest
-            # precision allowed: tracking cannot continue. (Rejections in a row alone
-            # are no evidence for this; they also come from too long steps.)
-            st.clean_steps = 0
-            st.rejected += 1
-            status = :accuracy_limit
-            break
-        else
-            _reject_step!(st, opts, h, T.τ[], T.rung[] == F64)
-        end
         end
     end
     _line_result(T, st, status, steps_entry)
@@ -578,6 +497,63 @@ end
 @inline function _stall_test(st, opts, nrm, Θ)
     noise = nrm <= opts.stall_factor * opts.newton_tol && Θ >= NOISE_CONTRACTION
     noise, noise || st.failures + 1 >= opts.stall_rejections
+end
+
+# Only inspect the factorization if the cheaper stall tests cannot decide.
+@inline _ill_conditioned(T) = @static WASM_BUILD ? _rule_a_violated(T) :
+    Base.inferencebarrier(_rule_a_violated)(T)::Bool
+
+function _retry_rung(T, st, opts, max_level)
+    rung = T.rung[]
+    if rung == F64 && opts.residual === :adaptive
+        # A more accurate residual cannot repair a singular Float64 factorization.
+        return max_level ≥ 1 && _ill_conditioned(T) ? DOUBLE_DOUBLE : F64_DD_RESIDUAL
+    end
+    level = precision_level(T)
+    level ≥ max_level && return rung
+    if st.accepted > st.last_change ||
+            (rung == F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
+            _ill_conditioned(T)
+        return level + 2 # Next precision level with its own residual.
+    end
+    rung
+end
+
+@noinline function _retry_step!(T::Tracker, st::TrackState, opts, h, here, nrm, Θ,
+        converged, max_level)
+    noise, stalled = _stall_test(st, opts, nrm, Θ)
+    old = T.rung[]
+    # A well-conditioned DD path in the main segment can need several smaller steps.
+    if !converged && opts.mode === :main && old == DOUBLE_DOUBLE &&
+            extended_cond_lower_bound(dd_buffer(T), T.w, nrm) ≤ 1e10
+        stalled = (noise && st.failures ≥ 1 && nrm ≤ 1e-12) || st.failures + 1 ≥ 6
+    end
+    next = stalled ? _retry_rung(T, st, opts, max_level) : old
+    if next == old
+        return _reject_step!(st, opts, h, T.τ[], old == F64, noise && precision_level(T) == max_level)
+    end
+
+    # Retry the same step from the accepted point. Rebuild Taylor coefficients
+    # only if the precision of the factorization changes.
+    _clear_trial_state!(st)
+    T.rung[] = next
+    st.β_eff = opts.β_τ
+    st.last_change = st.accepted
+    st.clean_steps = 0
+    st.rejected += 1
+    st.successes = st.failures = 0
+    st.Δt = h
+    next == F64_DD_RESIDUAL && return :retry
+    if st.last_deesc ≥ 0 && st.accepted - st.last_deesc ≤ 2 * st.deesc_threshold
+        st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
+    end
+    ok = if next == DOUBLE_DOUBLE
+        @static WASM_BUILD ? _dd_escalate!(T, st.x, here, st) :
+            Base.inferencebarrier(_dd_escalate!)(T, st.x, here, st)::Bool
+    else
+        Base.inferencebarrier(_qd_escalate!)(T, qd_buffer(T), old, st.x, here, st)::Bool
+    end
+    ok ? :retry : :terminated_nonfinite
 end
 
 @inline function _initial_checkpoint!(st, opts, τ, t)
