@@ -92,8 +92,7 @@ end
 end
 
 @inline function _commit_history!(st, h, rules)
-    rules.triggered_probe && _commit_probe!(st, rules)
-    _use_det(rules) && _det_commit!(st, h, rules)
+    _use_det(rules) && _det_commit!(st, h)
     nothing
 end
 
@@ -104,7 +103,7 @@ end
     # keep the conservative successes_to_grow cadence for extreme cancellation peaks).
     if rung == F64
         apply_f64_step_growth!(st, iters, Θ, opts)
-        rules.limit_growth && (st.Δt = min(st.Δt, 2h))
+        rules.branch_guards && (st.Δt = min(st.Δt, 2h))
     elseif st.successes ≥ opts.successes_to_grow
         # On well-conditioned extended rungs during main tracking (κ̂ ≤ 1e10), avoid
         # blindly doubling Δt into a tight curvature wall when Newton needed ≥3 iters
@@ -247,11 +246,10 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
     at_target = _segment_ends_at_target(T.seg)
     use_det = _use_det(rules)
     if st.accepted == st.rejected == 0
-        if use_det && (st.history === nothing || !st.history.det_has_curr)
+        if use_det && (st.history === nothing || !_det_valid(st.history.det_curr))
             _det_init_scalar!(st, T)
-            (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, true)
+            _had_record_scalar!(st, T, true)
         end
-        rules.triggered_probe && !_has_probe(st) && _freeze_probe!(st, T.w)
         _use_probe(rules) && !_has_probe(st) && _scalar_probe!(T, st, true)
     end
     while st.r > 0.0
@@ -324,19 +322,16 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             predict!(T, h)
         end
         converged, nrm, Θ, iters = correct!(T, at, st, rules)
-        if converged && (use_det || _use_probe(rules))
+        if converged && (use_det || _check_probe(rules, st))
             factor = 1.0
-            danger = false
             if use_det
-                (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, false)
-                factor, danger = _det_trial_check(st, h, length(T.w), τ_fwd, rules, opts.newton_tol)
+                _had_record_scalar!(st, T, false)
+                factor = _det_trial_check(st, h)
             end
-            action = factor == 1 ? _probe_action(rules, st, danger) : :skip
-            if action !== :skip
-                hit = _scalar_probe!(T, st, false, action === :arm)
-                factor = _probe_factor!(rules, st, danger, hit)
+            if factor == 1.0 && _check_probe(rules, st) && _has_probe(st)
+                _scalar_probe!(T, st, false) && (factor = 0.5)
             end
-            if factor < 1
+            if factor < 1.0
                 _regular_retry!(st, factor, h)
                 continue
             end
@@ -428,7 +423,9 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         if accepted_ok && opts.trust_region && r′ > 0
             rung_t = T.rung[]
             scale_t, t_end_min = _tau_scales(st, r′, use_sc ? t′ : 1.0 - r′)
-            if _needs_tau_refresh(rung_t, max_level, T.τ[], τ_prev, scale_t, t_end_min)
+            if _needs_tau_refresh(rung_t, max_level, T.τ[], τ_prev, scale_t, t_end_min) ||
+                    (rung_t == F64 && max_level ≥ 1 && isfinite(τ_prev) &&
+                     h < 0.1 * τ_prev && T.τ[] < 0.01 * τ_prev)
                 accepted_ok = @static WASM_BUILD ?
                     _refresh_tau_cold!(T, st, at, r′, scale_t, t_end_min, max_level) :
                     Base.inferencebarrier(_refresh_tau_cold!)(T, st, at, r′, scale_t, t_end_min, max_level)::Bool
@@ -471,6 +468,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                 cond_lim = rung == QUAD_DOUBLE ? DEESC_QD_COND : DEESC_DD_COND
                 clean = iters ≤ 2 && nrm ≤ opts.newton_tol &&
                     (isnan(Θ) || Θ < DEESC_CONTRACTION) && κ̂ < cond_lim &&
+                    (!opts.trust_region || T.τ[] ≥ 1e-6) &&
                     (rung == DOUBLE_DOUBLE || !opts.trust_region || st.mixed_predictor)
                 if clean
                     st.clean_steps += 1

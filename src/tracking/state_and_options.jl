@@ -1,40 +1,28 @@
 export Tracker, TrackerOptions, PathResult, track, is_success, set_scale!
 
-# Internal switches of the step control, all on by default. They exist to measure one rule
-# at a time; `_active_rules` decides where they apply
-# (shared Padé denominator, early interior Newton stopping, trust-region
-# expansion, dimensionless speed and forward-cone small-radius guards, fixed-t
-# determinant Newton guard, Hadamard-normalized determinant slope capping, and
-# event-driven nonlinear remainder W probes).
+# Internal step-control policy for Padé(2,1) trust-region tracking.
+# Work-saving rules (`shared_predictor`, `early_newton`, `expand_radius`) apply on
+# first-pass regular solves and monodromy; safety rules (`branch_guards`, `first_probe`)
+# apply across all Padé trust-region segments (`_active_rules` enforces applicability).
 Base.@kwdef struct RegularPathOptions
     shared_predictor::Bool = false
     early_newton::Bool = false
     expand_radius::Bool = false
-    limit_growth::Bool = false
-    adaptive_residual::Bool = false
+    branch_guards::Bool = false
     first_probe::Bool = false
-    triggered_probe::Bool = false
-    newton_det_guard::Bool = false
-    det_slope::Bool = false
-    forward_small_radius::Bool = false
-    dimless_speed::Bool = false
 end
 
 _regular_default(; kw...) = RegularPathOptions(;
     shared_predictor = true, early_newton = true, expand_radius = true,
-    limit_growth = true, adaptive_residual = true,
-    first_probe = true, triggered_probe = true, newton_det_guard = true,
-    det_slope = true, forward_small_radius = true, dimless_speed = true, kw...)
+    branch_guards = true, first_probe = true, kw...)
 
 const _REGULAR_OFF = RegularPathOptions()
 const _REGULAR_DEFAULT = _regular_default()
-@inline _use_probe(r::RegularPathOptions) = r.first_probe || r.triggered_probe
-@inline _use_det(r::RegularPathOptions) = r.newton_det_guard || r.det_slope || r.triggered_probe
-@inline _check_probe(r::RegularPathOptions, st) =
-    (r.first_probe && st.accepted == 0) ||
-    (r.triggered_probe && st.history !== nothing && st.history.probe_armed)
+@inline _use_probe(r::RegularPathOptions) = r.first_probe
+@inline _use_det(r::RegularPathOptions) = r.branch_guards
+@inline _check_probe(r::RegularPathOptions, st) = r.first_probe && st.accepted == 0
 @inline _use_fit(o::RegularPathOptions) =
-    o.shared_predictor || o.expand_radius || o.dimless_speed || o.forward_small_radius
+    o.shared_predictor || o.expand_radius || o.branch_guards
 @inline function with_options(o::RegularPathOptions; kw...)
     fields = fieldnames(RegularPathOptions)
     values = ntuple(i -> getfield(o, i), Val(fieldcount(RegularPathOptions)))
@@ -44,10 +32,10 @@ end
 # Default TrackerOptions, retracks, reverse checks, and endgame samplers keep the
 # branch guards with exact tolerances and coordinate predictors.
 @inline _safety_only(o::RegularPathOptions) =
-    with_options(o; shared_predictor = false, early_newton = false, expand_radius = false)
+    RegularPathOptions(false, false, false, o.branch_guards, o.first_probe)
 const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
 @inline _without_probe(o::RegularPathOptions) =
-    with_options(o; first_probe = false, triggered_probe = false)
+    RegularPathOptions(o.shared_predictor, o.early_newton, o.expand_radius, o.branch_guards, false)
 
 """
     TrackerOptions(; kwargs...)
@@ -323,14 +311,16 @@ const COND_ESCALATE_QD = 1e27
 # Guard on DD-RHS mixed Taylor predictor in QUAD_DOUBLE: beyond κ ≈ 1e12 even κ³·ε_DD ≳ 1
 const QD_MIXED_TAYLOR_COND = 1e12
 
-# Per-path history for the matrix-invariant regular tracker (allocated lazily).
-# Keeps determinant, Hadamard row-norm-squared, and W-probe state across retries
-# and batch-to-scalar handoffs.
-mutable struct _FixedProbe
-    scale::Vector{Float64}
-    trial::Vector{ComplexF64}
+# Scaled complex determinant `(r + i*im) * 2^e` with `a2 = r^2 + i^2` (`a2 == 0` encodes absent/singular).
+struct _DetVal
+    r::Float64
+    i::Float64
+    a2::Float64
+    e::Int
 end
-Base.copy(p::_FixedProbe) = _FixedProbe(copy(p.scale), copy(p.trial))
+const _DET_NONE = _DetVal(0.0, 0.0, 0.0, 0)
+@inline _det_valid(d::_DetVal) = d.a2 > 0.0
+@inline _det_neg(d::_DetVal) = _DetVal(-d.r, -d.i, d.a2, d.e)
 
 # Anchored Plücker projection P = Q_a^* D_r(t_a) for rectangular QR tracking (m > n).
 # Stores Q_a^* (n × m, unit-norm rows) separately from anchor row scales D_r(t_a)
@@ -368,38 +358,22 @@ function Base.copy(q::_QRDetProj)
         SplitLU(q.n), q.valid)
 end
 
+# Per-path history for the matrix-invariant branch guards (allocated lazily).
+# Keeps determinant, Hadamard row-norm-squared, and step-1 W-probe state across
+# retries and batch-to-scalar handoffs.
 mutable struct _RegularHistory
     last_h::Float64
+    prev_h::Float64
+    det_curr::_DetVal
+    det_past::_DetVal
+    det_ppast::_DetVal
+    det_trial::_DetVal
+    det_iter_k::Int
+    # Step-1 nonlinear remainder W probe buffers
     signature::Vector{ComplexF64}
     update::Vector{ComplexF64}
-    fixed::Union{Nothing,_FixedProbe}
-    # Universal matrix-invariant determinant & triggered-probe state (zero-alloc, zero-log fast path)
-    det_has_curr::Bool
-    det_has_past::Bool
-    det_has_slope::Bool
-    det_curr_r::Float64
-    det_curr_i::Float64
-    det_curr_a2::Float64
-    det_curr_e::Int
-    det_past_r::Float64
-    det_past_i::Float64
-    det_past_a2::Float64
-    det_past_e::Int
-    det_ppast_a2::Float64
-    det_ppast_e::Int
-    det_g_prev::Float64
-    det_trial_r::Float64
-    det_trial_i::Float64
-    det_trial_a2::Float64
-    det_trial_e::Int
-    det_trial_ok::Bool
-    det_iter_k::Int
-    det_cap_active::Bool
-    probe_armed::Bool
-    probe_cool::Int
-    probe_pending_arm::Bool
-    probe_keep_armed::Bool
-    # Hadamard row-norm-squared history (zero-alloc, zero-log on hot path; active for n >= 5)
+    u_probe::Vector{ComplexF64}
+    # Hadamard row-norm-squared history (pointer-swapped, zero-alloc; active for n >= 5)
     had_curr::Vector{Float64}
     had_past::Vector{Float64}
     had_ppast::Vector{Float64}
@@ -409,62 +383,32 @@ mutable struct _RegularHistory
     had_has_past::Bool
     had_has_ppast::Bool
     had_has_trial::Bool
-    u_probe::Vector{ComplexF64}
     qr_proj::Union{Nothing,_QRDetProj}
 end
 
 function _RegularHistory()
-    _RegularHistory(0.0, ComplexF64[], ComplexF64[], nothing,
-        false, false, false, 1.0, 0.0, 1.0, 0, 1.0, 0.0, 1.0, 0, 1.0, 0, 0.0,
-        1.0, 0.0, 1.0, 0, false, 0,
-        false, false, 0, false, false,
+    _RegularHistory(0.0, 0.0, _DET_NONE, _DET_NONE, _DET_NONE, _DET_NONE, 0,
+        ComplexF64[], ComplexF64[], ComplexF64[],
         Float64[], Float64[], Float64[], Float64[], Float64[],
-        false, false, false, false, ComplexF64[], nothing)
+        false, false, false, false, nothing)
 end
 
-Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), copy(p.update),
-    isnothing(p.fixed) ? nothing : copy(p.fixed),
-    p.det_has_curr, p.det_has_past, p.det_has_slope,
-    p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e,
-    p.det_past_r, p.det_past_i, p.det_past_a2, p.det_past_e,
-    p.det_ppast_a2, p.det_ppast_e, p.det_g_prev,
-    p.det_trial_r, p.det_trial_i, p.det_trial_a2, p.det_trial_e, p.det_trial_ok,
-    p.det_iter_k,
-    p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
+Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, p.prev_h,
+    p.det_curr, p.det_past, p.det_ppast, p.det_trial, p.det_iter_k,
+    copy(p.signature), copy(p.update), ComplexF64[],
     copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
     p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
-    ComplexF64[],
     isnothing(p.qr_proj) ? nothing : copy(p.qr_proj))
 
 function _reset_history!(p::_RegularHistory)
     p.last_h = 0.0
-    empty!(p.signature); empty!(p.update)
-    p.fixed === nothing || empty!(p.fixed.scale)
-    p.det_has_curr = false
-    p.det_has_past = false
-    p.det_has_slope = false
-    p.det_curr_r = 1.0
-    p.det_curr_i = 0.0
-    p.det_curr_a2 = 1.0
-    p.det_curr_e = 0
-    p.det_past_r = 1.0
-    p.det_past_i = 0.0
-    p.det_past_a2 = 1.0
-    p.det_past_e = 0
-    p.det_ppast_a2 = 1.0
-    p.det_ppast_e = 0
-    p.det_g_prev = 0.0
-    p.det_trial_r = 1.0
-    p.det_trial_i = 0.0
-    p.det_trial_a2 = 1.0
-    p.det_trial_e = 0
-    p.det_trial_ok = false
+    p.prev_h = 0.0
+    p.det_curr = _DET_NONE
+    p.det_past = _DET_NONE
+    p.det_ppast = _DET_NONE
+    p.det_trial = _DET_NONE
     p.det_iter_k = 0
-    p.det_cap_active = false
-    p.probe_armed = false
-    p.probe_cool = 0
-    p.probe_pending_arm = false
-    p.probe_keep_armed = false
+    empty!(p.signature); empty!(p.update)
     p.had_has_curr = false
     p.had_has_past = false
     p.had_has_ppast = false
@@ -553,11 +497,9 @@ end
 @inline function _clear_trial_state!(st::TrackState)
     p = st.history
     p === nothing && return nothing
-    p.det_trial_ok = false
+    p.det_trial = _DET_NONE
     p.det_iter_k = 0
     p.had_has_trial = false
-    p.probe_pending_arm = false
-    p.probe_keep_armed = false
     nothing
 end
 

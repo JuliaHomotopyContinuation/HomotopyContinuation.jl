@@ -76,7 +76,7 @@ make_segment(H::ParameterHomotopy) = SegmentState(H)
 @inline _curved(H::ParameterHomotopy) = H.path === :arc && !iszero(H.bend[])
 @inline _is_param_homotopy(::ParameterHomotopy) = true
 _can_probe(H::ParameterHomotopy) =
-    batch_eval_system(H.F) isa ModelKit.InterpretedSystem && batch_scaling(H.F) === nothing
+    batch_eval_system(H.F) isa ModelKit.InterpretedSystem
 @inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric

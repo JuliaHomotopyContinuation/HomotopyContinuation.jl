@@ -810,7 +810,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
     opts = T.options
     interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
     use_det = _use_det(rules)
-    need_remember = _check_probe(rules, st) || rules.triggered_probe
+    need_remember = _check_probe(rules, st)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:opts.max_newton
@@ -863,7 +863,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
     in_eg = opts.mode !== :main
     max_it = in_eg ? max(opts.max_newton, 4) : max(opts.max_newton, 5)
     use_det = _use_det(rules)
-    need_remember = (st.accepted == 0 || _fixed_probe(st) !== nothing || rules.triggered_probe) && (_has_probe(st) || rules.triggered_probe)
+    need_remember = _check_probe(rules, st) && _has_probe(st)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:max_it

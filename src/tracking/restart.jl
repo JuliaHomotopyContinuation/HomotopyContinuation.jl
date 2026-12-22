@@ -5,12 +5,11 @@ end
 
 @noinline function _track_straight_reanchor(H_raw::ParameterHomotopy, a::PathResult,
         o0::TrackerOptions, @nospecialize(scale), anchor::_LinearRestart)
-    n_vars = length(a.x)
     o_sub = with_options(o0;
         β_τ = min(0.25, o0.β_τ),
         max_steps = min(1_000, o0.max_steps),
-        max_dd_steps = min(n_vars <= 8 ? 300 : 25, o0.max_dd_steps),
-        max_qd_steps = min(n_vars <= 8 ? 40 : 2, o0.max_qd_steps))
+        max_dd_steps = min(300, o0.max_dd_steps),
+        max_qd_steps = min(40, o0.max_qd_steps))
     cur = a
     accepted = rejected = factorizations = solves = cost = 0
     for attempt = 1:2
