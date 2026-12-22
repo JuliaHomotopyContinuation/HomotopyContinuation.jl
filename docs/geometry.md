@@ -641,7 +641,7 @@ works for one witness set and for a vector of witness sets.
 | `linear_subspace(PW)` | Return the image slice M. |
 | `intersect_hypersurface(PW, h)` | Cut the image by h = 0 in the target coordinates. Pass `variables` if the map is not a projection to coordinates. |
 | `slice_pseudo_witness(PW, eqs, vars)` | Cut by several equations. Read `components` and `unresolved` from the result. |
-| `intersect_witness_sets(X,Y)` and `diagonal_intersection(X,Y)` | Intersect two images in the same target space. Both return vectors of pseudo-witness sets. A point where the images are tangent can be missed. |
+| `intersect_witness_sets(X,Y)` and `diagonal_intersection(X,Y)` | Intersect two images in the same target space. Both return vectors of pseudo-witness sets. Points where two components of the same source equations meet are not found. See below. |
 | `pseudo_witness_set(PW, A)` and `project_witness(PW, A)` | Project the image further by the matrix A. The first form also takes coordinate indices or target variables. |
 | `image_dimension(PW, A)` | Estimate the dimension of the further projection. |
 
@@ -653,6 +653,13 @@ in `unresolved`. `intersect_hypersurface` returns only the confirmed parts.
 For witness sets, `intersect_witness_sets` applies the same kind of test.
 `intersect_hypersurface` and `diagonal_intersection` start from the given
 witnesses and do not need it.
+
+Two components from the same `decompose` call share their source equations.
+These equations are singular where the components meet, even if the
+components cross transversally. The intersection functions do not find such
+points, and for pseudo-witness sets the result can be empty without a
+warning. `intersect_witness_sets` for witness sets has the same limit. To
+intersect two components, describe them by separate equations if possible.
 
 ## Work in projective space
 
