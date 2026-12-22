@@ -47,24 +47,31 @@ jobs:
         include:
           - package: HomotopyContinuation
             project: .
+            coverage_dir: src,ext
             timeout: 30
           - package: ModelKit
             project: lib/ModelKit
+            coverage_dir: lib/ModelKit/src
             timeout: 20
           - package: HomotopyContinuationCore
             project: lib/HomotopyContinuationCore
+            coverage_dir: lib/HomotopyContinuationCore/src
             timeout: 35
           - package: PolyhedralHomotopy
             project: lib/PolyhedralHomotopy
+            coverage_dir: lib/PolyhedralHomotopy/src
             timeout: 25
           - package: CertifiedPathTracking
             project: lib/CertifiedPathTracking
+            coverage_dir: lib/CertifiedPathTracking/src
             timeout: 25
           - package: MonodromyHomotopy
             project: lib/MonodromyHomotopy
+            coverage_dir: lib/MonodromyHomotopy/src
             timeout: 25
           - package: NumericalAlgebraicGeometry
             project: lib/NumericalAlgebraicGeometry
+            coverage_dir: lib/NumericalAlgebraicGeometry/src
             timeout: 45
     steps:
       - uses: actions/checkout@v7
@@ -80,9 +87,10 @@ jobs:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};package=${{ matrix.package }}
           include-matrix: false
       - name: Run ${{ matrix.package }} test suite
+        if: github.event_name != 'push'
         run: |
           start=$(date +%s)
-          julia --project=${{ matrix.project }} --color=yes -e 'using Pkg; Pkg.test()'
+          julia --project=${{ matrix.project }} --color=yes -e 'using Pkg; Pkg.test(; coverage = false)'
           elapsed=$(( $(date +%s) - start ))
           {
             echo "### Test Suite: \`${{ matrix.package }}\`"
@@ -91,6 +99,30 @@ jobs:
             echo "| --- | --- | ---: |"
             echo "| \`${{ matrix.package }}\` | \`${{ matrix.project }}\` | ${elapsed}s |"
           } >> "$GITHUB_STEP_SUMMARY"
+      - uses: julia-actions/julia-buildpkg@v1
+        if: github.event_name == 'push'
+        with:
+          project: ${{ matrix.project }}
+      - uses: julia-actions/julia-runtest@v1
+        if: github.event_name == 'push'
+        with:
+          project: ${{ matrix.project }}
+      - uses: julia-actions/julia-processcoverage@v1
+        if: github.event_name == 'push'
+        with:
+          directories: ${{ matrix.coverage_dir }}
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: coverage-lcov-${{ matrix.package }}
+          path: lcov.info
+      - uses: codecov/codecov-action@v7
+        if: github.event_name == 'push'
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          name: codecov-${{ matrix.package }}
+          fail_ci_if_error: false
 
   semialgebraic_sets:
     name: SemialgebraicSets extension
