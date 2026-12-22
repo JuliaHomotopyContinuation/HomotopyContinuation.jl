@@ -3101,10 +3101,20 @@ end
 # Keep the products in the linear Taylor kernel so intermediate series stay local.
 # Match the grouping of taylor_op_cb, taylor_op_mul3 and taylor_op_mul4 exactly.
 @noinline function _exec_lin_poly_fallback!(tape, op, a₁, a₂, a₃, a₄, o, V::Val{K}, L::Int) where {K}
+    # Only parameter and time quotients reach this kernel. Their lower
+    # coefficients stay valid as the predictor adds rows for the variables.
+    if op === OP_DIV
+        @inbounds begin
+            q = view(tape, :, o)
+            y = _tape_series(tape, a₂, V).val
+            inv_y0 = @inline op_inv(y[1])
+            K == 1 && (q[1] = op_mul(tape[1, a₁], inv_y0))
+            q[K + 1] = _quotient_coeff(tape[K + 1, a₁], y, q, inv_y0, K)
+        end
+        return nothing
+    end
     x = _tape_series(tape, a₁, V)
-    r = if op === OP_DIV
-        taylor_op_div(V, x, _tape_series(tape, a₂, V))
-    elseif op === OP_CB
+    r = if op === OP_CB
         taylor_op_cb(V, x)
     elseif op === OP_MUL3
         taylor_op_mul3(V, x, _tape_series(tape, a₂, V), _tape_series(tape, a₃, V))

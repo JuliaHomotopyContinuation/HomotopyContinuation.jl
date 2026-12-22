@@ -1143,5 +1143,13 @@
                 @test ModelKit.lane(u[1], i) ≈ expected rtol = 1e-13
             end
         end
+        # A new step must refresh the quotient even if the slope is unchanged.
+        p0[2] = V(2g)
+        ModelKit.execute_linear_predictor_fast!(u, Val(3), tape,
+            TaylorVector{3}(zeros(V, 3, 1)), p0, slope, (UInt(1), 1), false)
+        for i in 1:8
+            expected = -4im * g * (-slope[1])^3 / (a[i] + 2im * g)^4
+            @test ModelKit.lane(u[1], i) ≈ expected rtol = 1e-13
+        end
     end
 end
