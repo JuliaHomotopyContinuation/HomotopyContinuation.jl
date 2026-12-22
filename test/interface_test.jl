@@ -158,4 +158,20 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
         P = projective_nid(System([p^2 + q^2 - r^2], [p, q, r]); start_system = :total_degree, seed = 7)
         @test ncomponents(P.decomposition) == 1
     end
+
+    @testset "Zero internal method ambiguities" begin
+        pkgs = (
+            HomotopyContinuation,
+            HomotopyContinuation.HCCompat,
+            HomotopyContinuation.ModelKit,
+            HomotopyContinuationCore,
+            PolyhedralHomotopy,
+            CertifiedPathTracking,
+            MonodromyHomotopy,
+            NumericalAlgebraicGeometry,
+        )
+        ambs = Test.detect_ambiguities(pkgs...)
+        internal = filter(a -> (a[1].module in pkgs) && (a[2].module in pkgs), ambs)
+        @test isempty(internal)
+    end
 end

@@ -1,4 +1,5 @@
 using HomotopyContinuationCore
+using HomotopyContinuationCore: ComplexDF64
 using PolyhedralHomotopy
 using LinearAlgebra, Test, Random
 
@@ -30,3 +31,5 @@ Random.seed!(0x8b868a97)
 end
 
 include("mixed_subdivisions_test.jl")
+include("polyhedral_iterator_test.jl")
+include("start_systems_test.jl")

@@ -1,6 +1,6 @@
 module GeometryProgressTests
 using Test, HomotopyContinuation
-include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
+include(joinpath(@__DIR__, "..", "lib", "NumericalAlgebraicGeometry", "test", "fixtures", "nag", "examples.jl"))
 
 @testset "Decomposition progress" begin
     F = example(:circle)
