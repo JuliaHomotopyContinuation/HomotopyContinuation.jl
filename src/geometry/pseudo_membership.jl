@@ -955,6 +955,10 @@ end
 Cut `Y = closure(π(X)) ⊆ ℂᵐ` by explicit polynomial equation(s) `G(y) = 0` in target
 coordinates without computing defining equations of `Y`, by pulling `G` back to `X`
 (clearing denominators if `PW.map` is rational), decomposing, and projecting back.
+
+The source system of `PW` can define more than `X`, for example if `PW` is a component from
+[`decompose`](@ref). Only parts whose image passes [`pseudo_membership`](@ref) in `PW` are
+returned in `components`. Parts with an undecided test are returned in `unresolved`.
 """
 function slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
         seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7, prune::Bool = true)
@@ -982,17 +986,20 @@ function slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVe
     D_cut = nid(S_cut; seed, workers)
     # Filter to components lying off RationalMap poles, then project
     rng = Random.Xoshiro(seed)
-    pws = PseudoWitnessSet[]
+    pws, unresolved = PseudoWitnessSet[], PseudoWitnessSet[]
     for Wc in components(D_cut)
         isempty(Wc.points) && continue
         all(x -> _off_map_poles(PW.map, x; tol = 1e-10), Wc.points) || continue
         pw_c = pseudo_witness_set(Wc, PW.map; seed = rand(rng, UInt64), workers, tol)
-        !isempty(pw_c.images) && push!(pws, pw_c)
+        isempty(pw_c.images) && continue
+        inside = pseudo_membership(PW, first(pw_c.images); mode = :closure,
+            seed = rand(rng, UInt64), workers, tol).in_closure
+        ismissing(inside) ? push!(unresolved, pw_c) : inside && push!(pws, pw_c)
     end
     if prune && length(pws) > 1
         pws, _ = _prune_projected_components(pws; seed = rand(rng, UInt64), workers, tol)
     end
-    (; components = pws, decomposition = D_cut)
+    (; components = pws, unresolved, decomposition = D_cut)
 end
 
 """

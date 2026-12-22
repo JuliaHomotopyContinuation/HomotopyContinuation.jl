@@ -849,7 +849,7 @@ Base.@nospecializeinfer function witness_set(@nospecialize(F); dim::Int,
     only(D.sets)
 end
 
-export n_components, system, linear_subspace, is_irreducible, trace_test
+export n_components, system, linear_subspace, is_irreducible, trace_test, sample_points
 
 const n_components = ncomponents
 seed(D::NumericalDecomposition) = D.seed
@@ -863,13 +863,52 @@ function is_irreducible(W::WitnessSet)
     :undecided
 end
 
-"""Measure the numerical trace error on two parallel translations of the slice."""
-function trace_test(W::WitnessSet, points = solutions(W); seed = 0, workers = 1, polish = false)
-    L = W.slice
-    c, n = codim(L), ambient_dim(L)
-    c == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
+# The slice family through the slice of `W`, its square system, parameters and points.
+function _slice_data(W::WitnessSet, rng)
+    c, n = codim(W.slice), ambient_dim(W.slice)
+    family = _LinearSlices(n, c, W.slice)
+    (; family, F = _build_slice_system(W.support, c, rng), p0 = _subspace_to_params(W.slice),
+        points = W.points)
+end
+
+"""
+    trace_test(W, points = all points of W; seed = 0, workers = 1, polish = false)
+
+Measure the numerical trace error on two parallel translations of the slice. For a
+pseudo-witness set the image slice is translated and the image points are summed.
+"""
+function trace_test(W, points = nothing; seed = 0, workers = 1, polish = false)
+    dim(W) == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
     rng = Random.Xoshiro(seed)
-    F = _build_slice_system(W.support, c, rng)
-    _parallel_trace_error(F, points, _subspace_to_params(L),
-        c*n+1:c*(n+1), rng; workers, polish)
+    S = _slice_data(W, rng)
+    _parallel_trace_error(S.F, something(points, S.points), S.p0, _slice_trace_indices(S.family), rng;
+        workers, polish, trace_point = x -> _slice_trace_point(S.family, x))
+end
+
+"""
+    sample_points(W, N; seed = 0, workers = 1)
+
+Return `N` points on the variety of the witness set `W`. For a pseudo-witness set these
+are points on the image. The slice is moved to random parallel slices.
+"""
+function sample_points(W, N::Integer; seed::Integer = 0, workers::Int = 1)
+    N >= 0 || throw(ArgumentError("N must be nonnegative"))
+    degree(W) > 0 || throw(ArgumentError("the witness set has no points"))
+    rng = Random.Xoshiro(UInt64(seed))
+    S = _slice_data(W, rng)
+    out = [_slice_trace_point(S.family, x) for x in first(S.points, N)]
+    length(out) == N && return out
+    dim(W) == 0 && throw(ArgumentError("the variety has only $(length(out)) points"))
+    scale = max(1.0, maximum(LinearAlgebra.norm, out))
+    for _ in 1:(10 * cld(N, degree(W)) + 10)
+        p = copy(S.p0)
+        for i in _slice_trace_indices(S.family)
+            p[i] += scale * randn(rng, ComplexF64)
+        end
+        for r in _trace_translate(S.F, S.points, S.p0, p, workers, :default)
+            is_success(r) && push!(out, _slice_trace_point(S.family, r.x))
+            length(out) == N && return out
+        end
+    end
+    throw(ArgumentError("failed to sample $N points: only $(length(out)) tracks succeeded"))
 end
