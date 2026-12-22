@@ -530,13 +530,18 @@ end
     HC._pack_batch_x!(W, 2, true)
     HC._slot_newton!(W, opts, 2, false)
     @test s1.st.factorizations == s2.st.factorizations == 1
+    @test s1.st.history.had_has_trial && s2.st.history.had_has_trial
+    rows = copy(s1.st.history.had_trial)
     s1.iters = s2.iters = 1
     s1.prev_nrm = s2.prev_nrm = 1e-3
     fill!(s1.x̂, 1 + 1e-6)
     fill!(s2.x̂, -1.1)
     W.batch_ids[1:2] .= (2, 1)
     HC._pack_batch_x!(W, 2, true)
-    HC._slot_newton!(W, opts, 2, false)
+    reused = HC._slot_newton!(W, opts, 2, false)
+    @test reused == 0x02
+    @test s1.st.history.had_trial == rows
+    @test s2.st.history.had_trial ≈ 1.1^2 .* rows
     @test (s1.st.factorizations, s1.st.solves) == (1, 2)
     @test (s2.st.factorizations, s2.st.solves) == (2, 3)
     @test s1.ẋ ≈ fill(((1 + 1e-6)^2 - 1) / 2, 60)

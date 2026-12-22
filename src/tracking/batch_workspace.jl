@@ -141,7 +141,6 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     direct_jac::Bool
     p_in_jac::Bool
     immediate_thresh::Int
-    min_chord_lanes::Int
     slope_gen::Int
     # Preallocated 8-wide SIMD evaluation buffers
     x8::Vector{ComplexVec8}
@@ -334,30 +333,6 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         immediate_thresh = n >= 12 ? 5 : 8
         qr_det_lu = nothing
     end
-    min_chord_lanes = if F_int isa ModelKit.InterpretedSystem && F_int.cache.f64.jac !== nothing
-        ev_ops = Float64(length(F_int.cache.f64.eval.sequence.instructions))
-        jc_ops = Float64(length(F_int.cache.f64.jac.sequence.instructions))
-        lu_work = if layout !== nothing
-            K = length(layout[1]); 0.35 * K^3 + 3.0 * K^2
-        elseif blayout !== nothing
-            g = length(blayout.globals)
-            0.35 * g^3 + sum(((rs, ls),) -> 2.0 * length(ls) * (length(rs) - 0.5 * length(ls)) * g,
-                blayout.blocks; init = 0.0)
-        elseif crlayout !== nothing
-            0.35 * crlayout.m^3 + 0.25 * length(crlayout.j11_col_idx) * crlayout.m
-        elseif trlayout !== nothing
-            0.35 * trlayout.g^3 + 0.5 * trlayout.g^2 * trlayout.k
-        elseif bandlayout !== nothing
-            1.5 * n * (bandlayout.kl + 1) * (bandlayout.kl + bandlayout.ku + 1)
-        else
-            0.35 * n^3
-        end
-        ev_cost = ev_ops + 0.5 * n^2
-        jc_cost = jc_ops + lu_work + 0.5 * n^2
-        clamp(ceil(Int, BATCH_W * (ev_cost / max(jc_cost, 1.0)) + 0.5), 2, 5)
-    else
-        3
-    end
     z = zero(ComplexVec8)
     scale_c = sc === nothing ? nothing : Vector{Float64}(sc[1])
     scale_d = sc === nothing ? nothing : Vector{Float64}(sc[2])
@@ -412,7 +387,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     end
     W = BatchWorkspace(
         H, m, n, np, F_int, lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
-        immediate_thresh, min_chord_lanes, 0,
+        immediate_thresh, 0,
         fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, m),
         TaylorVector{1}(ComplexVec8, n),
@@ -442,8 +417,8 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     W
 end
 
-struct BatchCfg
-    opts::TrackerOptions
+struct BatchCfg{Tag}
+    opts::TrackerOptions{Tag}
     forcing::Bool
     regular::RegularPathOptions
     s::Vector{Float64}

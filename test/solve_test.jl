@@ -857,6 +857,31 @@ end
     @test_throws ArgumentError solve(H_nz, starts_nz; normalize_path = :bogus)
 end
 
+@testset "Parameter path selection depends only on the scale threshold" begin
+    # The old 32-start pilot missed the narrow turn and changed all 256 assignments.
+    @var x y p e
+    F = InterpretedSystem(System([x^2 - (p^2 + e^2), y^128 - 1], [x, y], [p, e]))
+    H = ParameterHomotopy(F, [-1.0, 1e-18], [16.0, 1e-18])
+    starts = [ComplexF64[s, cispi(k / 64)] for k = 0:127 for s in (1, -1)]
+    for R in (solve(H, starts; certify = :none),
+            solve(Solver(H; certify = :none), starts),
+            solve(H, starts; normalize = 16.0, certify = :none))
+        @test R.normalized === :none
+        @test nregular(R) == length(starts)
+        @test all(r -> r.x ≈ [16 * starts[r.start][1], starts[r.start][2]], R.records)
+    end
+    G = InterpretedSystem(System([x^2 - p], [x], [p]))
+    L = ParameterHomotopy(G, [1.0], [16.0])
+    S = [ComplexF64[1], ComplexF64[-1]]
+    @test solve(L, S; normalize = 15).normalized === :two_stage
+    @test solve(Solver(L; normalize = 15, normalize_path = :geometric), S).normalized === :geometric
+    @test solve(L, S; normalize = Inf, normalize_path = :geometric).normalized === :none
+    for path in (:geometric, :arc)
+        H_path = ParameterHomotopy(G, [1.0], [16.0]; path)
+        @test solve(H_path, S; normalize = 15).normalized === :none
+    end
+end
+
 @testset "WP-A6: local checkpoint bypass and reverse_check parity" begin
     # Mid-path square-root branch pinch at c = 0.5 - 1e-15im: with capped precision/budget
     # on straight-line tracking, both paths stall near c = 0.5 with :pinched_singularity

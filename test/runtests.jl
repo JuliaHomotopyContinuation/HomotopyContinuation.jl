@@ -14,6 +14,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     ],
     "symbolic_la" => [
         "linear_algebra_test.jl",
+        "factorization_test.jl",
         "svd_test.jl",
         "homotopy_protocol_test.jl",
         "symbolic_kit_integration_test.jl",
@@ -22,6 +23,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "tracker_test.jl",
         "regular_tracking_test.jl",
         "guarded_pade_test.jl",
+        "tracking_parity_test.jl",
         "endgame_test.jl",
         "duplicates_test.jl",
         "solve_test.jl",

@@ -381,9 +381,8 @@ using MultiFloats: Float64x2, Float64x4
     end
 
     @testset "Batch 6: Batch Polish, Chart Scale Floor & 1-Arg Size Wrapper" begin
-        # 1. `_handoff_polish!` must refresh `T_sc.seg` (`reuse_at = false`) before calling
-        #    `polish!`; otherwise lane 1 polishes against stale parameters and diverges from
-        #    lane 2 on two identical copies `[s, s]`.
+        # 1. The scalar driver must restore the segment before polishing a batch lane.
+        #    Both copies of the same start must use the same parameters.
         @var bp_x bp_y bp_p
         ε_bp = 1e-10
         F_bp = InterpretedSystem(System([

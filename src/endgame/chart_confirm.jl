@@ -613,6 +613,35 @@ _qd_tight_tracker(T::Tracker) = Tracker(T.homotopy;
     isfinite(nd) && nd <= tol * nr
 end
 
+# Preserve the assignment from the boundary. A certified root reached by a
+# different path can belong to another start, even if its reverse check passed.
+@noinline function _restart_finish!(E::Endgame, stop::PathResult, from::Float64)
+    H = unwrap_homotopy(E.homotopy)
+    H isa ParameterHomotopy && H.path === :linear || return nothing
+    o = E.confirm.options
+    # A fresh clock can recover a lost increment. It cannot resolve a true
+    # endpoint singularity or override the requested minimum step.
+    4eps() * stop.r >= o.min_step || return nothing
+    steps = min(o.max_steps, E.options.confirm_budget) - stop.accepted_steps - stop.rejected_steps
+    cost = min(o.max_cost_units - stop.cost_units, E.options.max_total_cost - E.cost_units)
+    steps > 0 && cost > 0 || return nothing
+    strict = with_options(o; regular = _safety_only(o.regular), max_steps = steps,
+        max_cost_units = cost)
+    r = _track_straight_reanchor(H, stop, strict, E.confirm.s, _line_segment(from, 0.0))
+    E.steps += r.accepted_steps + r.rejected_steps
+    E.cost_units += r.cost_units
+    is_success(r) || return nothing
+    ok, y, acc, κ = check_regular(E, r.x; x_ext = r.x_ext)
+    ok || return nothing
+    EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :success, r.x_ext)
+end
+
+# A failed confirmation after a clock stop cannot establish a regular assignment.
+@inline function _unconfirmed_result(R, stop, steps)
+    unresolved = R.kind === :regular && _is_straight_reanchor_candidate(stop)
+    with_fields(R; kind = unresolved ? :failed : R.kind, steps, confirmation = stop.status)
+end
+
 Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @nospecialize(x_in::AbstractVector),
         r_e::Float64, R::EndgameResult, r_last::PathResult, s₀::Int; allow_detour::Bool = true)
     is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
@@ -833,7 +862,15 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
                     allow_detour)::Union{Nothing,EndgameResult}
             qd_res === nothing || return qd_res
             # A failed retry still consumed tracker steps.
-            return with_fields(R; steps = R.steps + E.steps - s₀, confirmation = prefix.status)
+            return _unconfirmed_result(R, prefix, R.steps + E.steps - s₀)
+        end
+    end
+    if _is_straight_reanchor_candidate(r)
+        # Only a full segment ending at zero can use the endgame restart.
+        ca, cb = segment_endpoints(E.confirm.seg)
+        if cb == 0 && isreal(ca) && 0 < real(ca) <= r_e
+            recovered = _restart_finish!(E, r, Float64(real(ca)))
+            recovered === nothing || return recovered
         end
     end
     steps = R.steps + E.steps - s₀
@@ -856,6 +893,6 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
             allow_detour)::Union{Nothing,EndgameResult}
     qd_res === nothing || return qd_res
     # Include unsuccessful direct retries and detours in the final count.
-    with_fields(R; steps = R.steps + E.steps - s₀, confirmation = r.status)
+    _unconfirmed_result(R, r, R.steps + E.steps - s₀)
 end
 

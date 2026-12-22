@@ -4,13 +4,13 @@ export Solver
 # `(start_parameters, target_parameters)` updates `Hs`, `Ws`, `Hs_rev`, `Ws_rev`, `Es`,
 # and cached chart bundles in place, eliminating repeated preprocessing, symbolic analysis,
 # LU planning, and buffer allocation across repeated solves.
-mutable struct _SolverPool{H<:AbstractSolverHomotopy,T<:Tracker{H}}
+mutable struct _SolverPool{H<:AbstractSolverHomotopy,T<:Tracker{H},R,V}
     Hs::Vector{H}
     Ws_ref::Base.RefValue{Any}
     Ts_first::Vector{T}
-    Ts_retrack::Vector{Vector{T}}
+    Ts_retrack::R
     Hs_rev::Union{Nothing,Vector{H}}
-    Ts_rev::Union{Nothing,Vector{T}}
+    Ts_rev::V
     Ws_rev_ref::Base.RefValue{Any}
     Es::Any
     chart_templates::Union{Nothing,ChartTemplateDict}
@@ -39,8 +39,8 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Hs = [k == 1 ? H : worker_homotopy(H) for k = 1:nw]
     forcing = endgame !== nothing && endgame.boundary_forcing
     Ts_first = [Tracker(Hs[k], options, forcing) for k = 1:nw]
-    T_tr = eltype(Ts_first)
-    Ts_retrack = Vector{T_tr}[[Tracker(Hs[k]; options = o) for k = 1:nw] for o in retrack]
+    # Each retry can select a different factorization.
+    Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k = 1:nw], retrack)
     need_batch = _can_batch_track(Ts_first) || any(_can_batch_track, Ts_retrack) ||
         (endgame !== nothing && can_batch_track(H, with_options(options; mode = :main)))
     Ws_ref = Ref{Any}(need_batch ? _make_batch_workspaces(Hs) : nothing)
@@ -48,7 +48,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Ts_rev = nothing
     Ws_rev_ref = Ref{Any}(nothing)
     if verify !== :none
-        rev_opts = _REVERSE_OPTIONS
+        rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)
             Hs_rev = [reverse(Hs[k]) for k = 1:nw]
             Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k = 1:nw]
@@ -93,12 +93,12 @@ Call `solve(S, starts; start_parameters = ..., target_parameters = ...)` repeate
 different parameter pairs and start sets without redoing preprocessing or reallocating
 solver workspaces.
 """
-mutable struct Solver{H<:AbstractSolverHomotopy}
+mutable struct Solver{H<:AbstractSolverHomotopy,R,Tag}
     base_H::H
     targets::Symbol
     profile::Symbol
-    options::TrackerOptions
-    retrack::Vector{TrackerOptions}
+    options::TrackerOptions{Tag}
+    retrack::R
     verify::Symbol
     certify::Symbol
     endgame::Union{Nothing,EndgameOptions}
@@ -486,7 +486,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecial
         return Base.inferencebarrier(_solve_torn_reusing)(S, starts, expected, rtol)::SolveResult
     end
     H = S.base_H
-    R_norm, pilot_time = _maybe_normalize_solve(H, starts;
+    R_norm = _maybe_normalize_solve(H, starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
         endgame = S.endgame, deflation = S.deflation, detours = S.detours,
@@ -496,13 +496,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecial
     pool = S.pool::_SolverPool
     n = isempty(starts) ? 1 : min(S.workers, Threads.nthreads(:default), length(starts))
     _retarget_pool!(pool, H.p, H.q, n)
-    R = _solve_core(pool.Hs[1], starts;
+    _solve_core(pool.Hs[1], starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
         endgame = S.endgame, deflation = S.deflation, detours = S.detours,
         expected, rtol, workers = S.workers, pool)
-    pilot_time > 0.0 && (R.seconds[:first] += pilot_time)
-    R
 end
 
 Base.@nospecializeinfer @noinline _stream_auto_dict(@nospecialize(S::Solver),

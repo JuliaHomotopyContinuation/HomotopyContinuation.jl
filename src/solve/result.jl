@@ -12,8 +12,9 @@ The outcome for one start solution of [`solve`](@ref).
 - `x`: the chosen endpoint (meaningful on success)
 - `stage`: the tracking stage that produced `x` (0 = first pass, k = `retrack[k]`)
 - `attempts`: the `PathResult` of every attempt, in stage order
-- `reverse`: the reverse check (tracking `x` back to the start parameters): `:none` if
-  not checked, `:ok` if it returned to the start solution, `:mismatch` if it returned to
+- `reverse` records the check from the endgame boundary, or from the target if
+  the endgame is off. The value is `:none` if the check was off, `:ok` if it
+  returned to the start solution, `:mismatch` if it returned to
   a different point (evidence of a jump), `:failed` if the reverse track did not finish
   (no evidence either way)
 
@@ -492,7 +493,8 @@ const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
 const DEFAULT_RETRACK = (TrackerOptions(; regular = _STRICT_RULES),
     TrackerOptions(; β_τ = 0.1, regular = _STRICT_RULES))
 # Settings of the reverse checks: independent of the options that produced the path.
-const _REVERSE_OPTIONS = TrackerOptions(; regular = _STRICT_RULES)
+_reverse_options(factorization) =
+    TrackerOptions(; regular = _STRICT_RULES, factorization)
 
 function first_pass_options(profile::Symbol)
     if profile === :fast

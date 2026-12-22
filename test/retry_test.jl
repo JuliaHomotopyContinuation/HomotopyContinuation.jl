@@ -3,6 +3,18 @@ module RetryTests
 using Test, HomotopyContinuation
 include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
+@testset "Combined retry for a quiver slice" begin
+    plan = HomotopyContinuation._slice_retry_plan
+    for status in (:unresolved, :unconfirmed_infinity)
+        action, scale, eg = plan([status, :inconsistent_cycle], false, :auto)
+        @test action === :unscaled_cauchy
+        @test scale === :none
+        @test eg.method === :cauchy && eg.confirm === :all
+        @test plan([status], false, :auto) == (:unscaled_solve, :none, :auto)
+    end
+    @test first(plan([:inconsistent_cycle], false, :auto)) === :cauchy_endgame
+end
+
 @testset "Automatic recovery of a certified leg" begin
     @var x p
     F = System([x^2-p], [x], [p])

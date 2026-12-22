@@ -483,6 +483,10 @@ Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nos
     use_chart = _has_charts(E)
     blowup_σ = use_chart ? E.σ : nothing
     blowup_thresh = use_chart ? o.chart_blowup_thresh : Inf
+    if check_reg && o.confirm === :all && _is_straight_reanchor_candidate(res)
+        recovered = _restart_finish!(E, res, r_e)
+        recovered === nothing || return recovered
+    end
     if is_success(res)
         if check_reg
             f = regular_finish(E, res, E.confirm)
@@ -658,6 +662,10 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
         allow_endgame_detour::Bool)::EndgameResult
     o = E.options
     if prefix isa PathResult
+        if o.confirm === :all && _is_straight_reanchor_candidate(prefix)
+            recovered = _restart_finish!(E, prefix, r_e)
+            recovered === nothing || return recovered
+        end
         if o.method === :auto && o.confirm === :all && _has_charts(E) &&
                 all(isfinite, prefix.x) && _above_scale(prefix.x, E.σ, 100.0)
             out_bl, _ = _replay_chart_blowup!(E, x_in, r_e, CHART_BLOWUP_THRESH)

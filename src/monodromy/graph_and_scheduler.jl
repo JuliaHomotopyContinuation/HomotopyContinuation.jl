@@ -668,8 +668,7 @@ end
 ##########################################################################
 
 function _monodromy_tracker_options(opts::MonodromyOptions)
-    o = opts.options
-    o !== nothing && return o
+    opts.options !== nothing && return opts.options
     _regular_tracking_options(first_pass_options(opts.profile))
 end
 

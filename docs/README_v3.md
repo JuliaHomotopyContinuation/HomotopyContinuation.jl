@@ -18,16 +18,16 @@ sort(only.(real_solutions(R)))  # [-2.0, 2.0]
 Most HomotopyContinuation.jl v2 scripts run directly with `using HomotopyContinuation`.
 If a script depends on v2 defaults for projective coordinates, singular
 root counts or witness sets, use `import HomotopyContinuation` and `using HomotopyContinuation.HCCompat`.
-The [migration guide](docs/hc-migration.md) lists the differences.
+The [migration guide](hc-migration.md) lists the differences.
 
 ## Browser solver
 
-The [WebAssembly build](wasm/README.md) solves polynomial systems offline.
+The [WebAssembly build](../wasm/README.md) solves polynomial systems offline.
 The browser parses the equations and prepares HomotopyContinuation's interpreter. Run
 `make -C wasm float64` (fast Float64 build) or `make -C wasm adaptive`
 (double-double/quad-double tracking and `DDDisk` certification for ill-conditioned
 roots) and open `wasm/build/<profile>/index.html` offline.
-The [library interface](wasm/PACKAGE.md) also supports reusable parameter
+The [library interface](../wasm/PACKAGE.md) also supports reusable parameter
 homotopies, affine slices, numerical deflation and witness sets for
 affine complete intersections.
 
@@ -48,7 +48,7 @@ Neither changes the equations or skips a start. Against the previous dense profi
 (one Julia/BLAS thread, `certify = :full`) the two together took **47.60 vs 69.64 s plain**
 and **51.74 vs 73.93 s scaled** (1.45×), and every one of the 80,382 regular endpoints
 reached the same externally certified root for the same start, per scale.
-[Paired measurements](benchmarks/log/numerical_241459b.tsv).
+[Paired measurements](../benchmarks/log/numerical_241459b.tsv).
 Subsequent upgrades (8-wide SIMD batch tracking, projective-chart endgame confirmation,
 scale-invariant LVZ deflation, and the pure-Julia SymbolicKit DAG backend) brought the
 40-scenario `certify = :full` total to **26.9 s plain / 28.0 s scaled** with **80,401 / 80,402**
@@ -56,7 +56,7 @@ v3-certified distinct zeros (`40/40` complete).
 
 ## Numerical algebraic geometry
 
-Use [numerical decomposition](docs/geometry.md) to compute witness sets,
+Use [numerical decomposition](geometry.md) to compute witness sets,
 sample a component or test membership. The five methods include the
 classical cascade, the regenerative cascade and u-generation.
 
@@ -75,27 +75,27 @@ to require a proof for all equations on the slice. For an overdetermined
 `solve`, use `solve(F; certify = :full)` to request that proof.
 
 If the numerical trace test detects an incomplete sample, `nid` and
-`decompose` can [recover missing witness points](docs/geometry.md#recover-missing-witness-points).
+`decompose` can [recover missing witness points](geometry.md#recover-missing-witness-points).
 The search needs at least one point on each component. Use `recover = false`
 to keep the original sample.
 
-Use [component group certification](docs/geometry.md#check-component-groups-after-decomposition)
+Use [component group certification](geometry.md#check-component-groups-after-decomposition)
 after a numerical decomposition. The report lists each component, its
 degree, the group of certified permutations and the group order. It supports
 both complete intersections and overdetermined components whose excess equations
 satisfy exact polynomial syzygies.
 
-The [terminal display](docs/geometry.md#watch-a-calculation) shows progress
-for `solve`, `monodromy_solve` and `nid`. The [remaining time](docs/geometry.md#estimated-time-remaining)
+The [terminal display](geometry.md#watch-a-calculation) shows progress
+for `solve`, `monodromy_solve` and `nid`. The [remaining time](geometry.md#estimated-time-remaining)
 applies to the current phase, leg, target or trace test. Run the
-[three examples](benchmarks/nag/terminal_progress.jl) with
+[three examples](../benchmarks/nag/terminal_progress.jl) with
 `julia --project=. -t4 benchmarks/nag/terminal_progress.jl`. Set
 `progress = false` to disable the display.
-See the [114 test systems](benchmarks/nag/literature/README.md)
-and [sources for each algorithm](docs/algorithm_tests.md).
+See the [114 test systems](../benchmarks/nag/literature/README.md)
+and [sources for each algorithm](algorithm_tests.md).
 
 Use `diagnose(D)` to see which paths HomotopyContinuation repeated and which stages
-remain unresolved. The [recovery guide](docs/checkpoints.md#automatic-recovery)
+remain unresolved. The [recovery guide](checkpoints.md#automatic-recovery)
 explains the checks on each replacement. Use `D.reports` for the path
 data. A numerical trace pass alone cannot establish completeness or
 irreducibility.
@@ -108,10 +108,20 @@ solve between regular fibers, use `solve(H, starts; endgame = false)` or
 effect. Keep the default endgame if the target can have singular solutions
 or paths that go to infinity.
 
-Without an endgame, a path that cannot pass a singularity on its parameter
-line is reported as failed. Set `detours = :local` to let it go around through
-complex parameters. This finds the solution, but it can exchange the endpoints
-of two starts.
+The number and order of the starts do not select the parameter path. For a
+linear path, the solver compares the start and target magnitudes of each
+parameter. It skips pairs with a zero magnitude. If the larger magnitude is
+more than `normalize` times the smaller one, the solver uses two stages.
+The default threshold is `1e6`. Above that threshold, `normalize_path = :geometric`
+selects a geometric path. Use `normalize = Inf` to keep the specified path
+at all scales. Explicit arc and geometric paths stay unchanged.
+
+If a step is too small to advance the clock, the solver can restart the
+clock on the remaining straight segment. Without an endgame, local detours
+require `detours = :local`. A detour can exchange the endpoints of two starts.
+With an endgame, `verify = :all` checks the path back from the boundary.
+An endpoint certificate proves that a root exists. It does not prove which
+start reaches that root.
 
 The fast and default profiles allow 10,000 steps per monodromy leg or
 parameter path. This includes up to 3,000 double-double steps and 400
@@ -131,12 +141,19 @@ Use `EndgameOptions(max_qd_retries = 2, max_qd_detours = 6)` to select the
 full retry search with the other default limits. Set either limit to zero
 to disable that part of the search.
 
+## Custom Jacobian factorizations
+
+Use `TrackerOptions(factorization = MyTag())` to select a
+[custom Jacobian factorization](factorizations.md) for path tracking.
+Define methods for your tag and its workspace. Each tracker has its own
+storage. You can use the standard solver for a system or for one matrix.
+
 ## Restart a computation
 
-Use [checkpoints](docs/checkpoints.md) to resume a computation from disk.
+Use [checkpoints](checkpoints.md) to resume a computation from disk.
 For square affine systems, `checkpointed_certify_paths` checks the
 roots at every waypoint before it starts the next leg. Use `restart_from`
-to repeat a suspect leg and all later legs. The [u-generation example](benchmarks/nag/checkpoints.jl)
+to repeat a suspect leg and all later legs. The [u-generation example](../benchmarks/nag/checkpoints.jl)
 shows how to continue a run in a new Julia process.
 Pass `checkpoints = "path/to/directory"` to `solve(F; ...)`, `nid`,
 `monodromy_solve`, `monodromy_decompose!` or `certify_monodromy_group`.
@@ -167,7 +184,7 @@ v2.24.1.
 | Speedup over v2.24.1 (all 46) | – | **9.5×** | **8.3×** |
 | Stress suite, correct endpoint structure (of 228) | **223** | 188 | – |
 
-![HomotopyContinuation.jl v3 vs v2.24.1: time to solve per system](docs/speed_vs_hc.svg)
+![HomotopyContinuation.jl v3 vs v2.24.1: time to solve per system](speed_vs_hc.svg)
 
 ### How it is measured
 
@@ -182,10 +199,10 @@ v2.24.1.
   v2.24.1's interval `certify`, applied to every package's finite endpoints alike.
 - v3 and v2.24.1 ran sequentially on an idle machine in separate Julia processes on the
   exact same serialized start solutions and parameter hashes. Protocol:
-  [benchmarks/matched/README.md](benchmarks/matched/README.md) and
-  [benchmarks/log/README.md](benchmarks/log/README.md#matched-set-solves). Data:
-  [46-system v3 vs. v2.24.1](benchmarks/log/matched_extended_84c614a8.tsv),
-  [46-system 1t/8t PR vs. main](benchmarks/log/extended_84c614a8.tsv).
+  [benchmarks/matched/README.md](../benchmarks/matched/README.md) and
+  [benchmarks/log/README.md](../benchmarks/log/README.md#matched-set-solves). Data:
+  [46-system v3 vs. v2.24.1](../benchmarks/log/matched_extended_84c614a8.tsv),
+  [46-system 1t/8t PR vs. main](../benchmarks/log/extended_84c614a8.tsv).
 
 ### Per system
 
@@ -288,15 +305,15 @@ certificates changed the judge's candidate union, not because a solver found mor
 isolated roots. HomotopyContinuation now labels its 128 paths singular and certifies none as isolated.
 The unchanged positive-dimensional judge accepts this; it is not a decomposition.
 
-[Per-system stress results](benchmarks/log/stress_cddebf1.tsv) include uncertain cases.
+[Per-system stress results](../benchmarks/log/stress_cddebf1.tsv) include uncertain cases.
 The repaired v3 certifier agreed with HC's final regular distinct counts on both
 sets of candidates on every system. v3 took 70.3 s under shared load; HC's stress
 times include compilation per system and are not comparable.
 
 ### Monodromy
 
-See the [numerical algebraic geometry research plan](docs/numerical_algebraic_geometry.md)
-and [experiments with Bertini and HomotopyContinuation.jl](benchmarks/nag/README.md).
+See the [numerical algebraic geometry research plan](numerical_algebraic_geometry.md)
+and [experiments with Bertini and HomotopyContinuation.jl](../benchmarks/nag/README.md).
 
 `monodromy_solve` finds solutions of a parameterized system at a specified
 or random parameter value. For parameter vectors, the default graph

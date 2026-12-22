@@ -260,7 +260,7 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   Certificates apply to the representatives. The caller supplies the class
   relation. See [`block_permutation_classes`](@ref) for permuted factors.
 """
-struct MonodromyOptions
+struct MonodromyOptions{O<:Union{Nothing,TrackerOptions}}
     expected::Union{Nothing,Int}
     expected_orbits::Union{Nothing,Int}
     stopping::Symbol
@@ -273,7 +273,7 @@ struct MonodromyOptions
     stop_callback::Any
     certify::Symbol
     profile::Symbol
-    options::Union{Nothing,TrackerOptions}
+    options::O
     tearing::Symbol
     workers::Int
     symmetry::Union{Nothing,SymmetryGroup}

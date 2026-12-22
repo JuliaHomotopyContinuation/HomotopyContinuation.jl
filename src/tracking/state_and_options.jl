@@ -35,20 +35,17 @@ const _REGULAR_DEFAULT = _regular_default()
     (r.triggered_probe && st.history !== nothing && st.history.probe_armed)
 @inline _use_fit(o::RegularPathOptions) =
     o.shared_predictor || o.expand_radius || o.dimless_speed || o.forward_small_radius
-# The branch guards without the rules that only save work: retracks and reverse checks
-# repeat a path with another predictor and shorter steps.
-@inline _safety_only(o::RegularPathOptions) = RegularPathOptions(;
-    shared_predictor = false, early_newton = false, expand_radius = false,
-    limit_growth = o.limit_growth, adaptive_residual = o.adaptive_residual,
-    first_probe = o.first_probe, triggered_probe = o.triggered_probe,
-    newton_det_guard = o.newton_det_guard, det_slope = o.det_slope,
-    forward_small_radius = o.forward_small_radius, dimless_speed = o.dimless_speed)
-@inline _without_probe(o::RegularPathOptions) = RegularPathOptions(;
-    shared_predictor = o.shared_predictor, early_newton = o.early_newton,
-    expand_radius = o.expand_radius, limit_growth = o.limit_growth,
-    adaptive_residual = o.adaptive_residual, first_probe = false, triggered_probe = false,
-    newton_det_guard = o.newton_det_guard, det_slope = o.det_slope,
-    forward_small_radius = o.forward_small_radius, dimless_speed = o.dimless_speed)
+@inline function with_options(o::RegularPathOptions; kw...)
+    fields = fieldnames(RegularPathOptions)
+    values = ntuple(i -> getfield(o, i), Val(fieldcount(RegularPathOptions)))
+    RegularPathOptions(; merge(NamedTuple{fields}(values), (; kw...))...)
+end
+
+# Retracks and reverse checks keep the guards and use the coordinate predictor.
+@inline _safety_only(o::RegularPathOptions) =
+    with_options(o; shared_predictor = false, early_newton = false, expand_radius = false)
+@inline _without_probe(o::RegularPathOptions) =
+    with_options(o; first_probe = false, triggered_probe = false)
 
 """
     TrackerOptions(; kwargs...)
@@ -60,15 +57,13 @@ in coordinates where `x₂ᵢ` or `x₃ᵢ` is negligible over the step), Newton
 most `max_newton` iterations, step size doubled after `successes_to_grow` accepted steps
 in a row and halved on every rejection.
 
-With `trust_region = true` (needs `predictor_order = 3`) every step is also capped at
-`β_τ · τ`, where `τ = minᵢ |x₂ᵢ| / |x₃ᵢ|` is the distance to the nearest pole of the
-coordinate-wise Padé approximants (as in HC.jl; coordinates with negligible `x₂ᵢ` are
-skipped). `τ` is a ratio of Taylor coefficients of the same coordinate, so it does not
-depend on variable or equation scaling. With `predictor = :pade21` and `β_τ ≤ 0.8` the
-tracker also guards against branch jumps, on every segment: a step ends before the nearest
-algebraic singularity that three Taylor coefficients locate, and the change of `det H_x`
-over a step limits its length. After a rejection the next attempt uses half of
-the step just tried.
+With `trust_region = true` (needs `predictor_order = 3`) the initial step limit is
+`β_τ · τ`. Here `τ` is the minimum of `|x₂ᵢ| / |x₃ᵢ|` over significant coordinates.
+With `predictor = :pade21` and `β_τ ≤ 0.8`, the tracker can use a shared Padé
+denominator and adjust this limit on smooth segments. It estimates the distance
+to a singularity from three Taylor coefficients. Several singularities can give
+conflicting estimates. The determinant and Newton checks reduce the risk of a
+branch jump. These checks do not certify path identity.
 
 Newton converges when `‖Δx‖_w ≤ newton_tol` in the weighted norm `‖v‖_w = maxᵢ |vᵢ| / wᵢ`
 with `wᵢ = max(|xᵢ|, fᵢ)`. The floor `fᵢ` handles coordinates passing through zero; it is
@@ -82,8 +77,13 @@ chosen by `floor`:
   solutions of the homotopy (set with [`set_scale!`](@ref)).
 Both variants scale with the coordinate, so the test is invariant under variable scaling
 `x → D x` (and Newton steps are invariant under equation scaling).
+
+For square systems, `factorization = tag` selects a custom ComplexF64 Jacobian
+factorization. Define [`factorization_workspace`](@ref) for your tag type and
+[`factorize_jacobian!`](@ref) for the corresponding workspace. See
+`docs/factorizations.md` for the contract and examples.
 """
-Base.@kwdef struct TrackerOptions
+Base.@kwdef struct TrackerOptions{Tag}
     initial_step::Float64 = 0.05
     predictor::Symbol = :pade21
     predictor_order::Int = 3
@@ -145,13 +145,21 @@ Base.@kwdef struct TrackerOptions
     max_cost_units::Int = 60_000
     # Explicit tracker mode (:main, :endgame_sampler, :chart), replacing segment-endpoint heuristics
     mode::Symbol = :main
+    factorization::Tag = nothing
 end
 
 @inline _pade_predictor(o::TrackerOptions) = o.predictor === :pade21
 
+# Preserve conversion of numeric keywords such as initial_step = 1. The
+# generated outer constructor for a parametric struct requires exact types.
+TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions)}) =
+    TrackerOptions{typeof(last(args))}(args...)
+
 # Keep positional callers from before the regular path option.
 function TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions) - 1})
-    i = Base.fieldindex(TrackerOptions, :regular)
+    i = Base.fieldindex(TrackerOptions{Nothing}, :regular)
+    # Positional calls from the revision without a factorization tag.
+    args[i] isa RegularPathOptions && return TrackerOptions(args..., nothing)
     regular = args[2] === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF
     TrackerOptions(args[1:i-1]..., regular, args[i:end]...)
 end
@@ -188,8 +196,8 @@ end
 function with_options(o::TrackerOptions; kw...)
     base = NamedTuple{fieldnames(typeof(o))}(ntuple(i -> getfield(o, i), Val(fieldcount(typeof(o)))))
     vals = values(kw)
-    if haskey(vals, :predictor) && vals.predictor !== :pade21 && !haskey(vals, :regular)
-        vals = merge(vals, (regular = _REGULAR_OFF,))
+    if haskey(vals, :predictor) && vals.predictor !== o.predictor && !haskey(vals, :regular)
+        vals = merge(vals, (regular = vals.predictor === :pade21 ? _REGULAR_DEFAULT : _REGULAR_OFF,))
     end
     merged = _auto_floor_cost_units(merge(base, vals),
         o.max_steps, o.max_dd_steps, o.max_qd_steps, kw)
@@ -444,6 +452,10 @@ mutable struct TrackState
     dd_steps::Int
     qd_steps::Int
     cost_units::Int
+    # Keep the same progress window across pauses and changes of driver.
+    step_mark::Int
+    t_win_prev::Float64
+    t_win_cur::Float64
     chk_t1::Float64
     chk_t2::Float64
     chk_x1::Vector{ComplexF64}
@@ -452,7 +464,7 @@ mutable struct TrackState
 end
 TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
     TrackState(x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
-        β_eff, 0, 8, 0, 2, 0, 0, 0, NaN, NaN, similar(x), similar(x), nothing)
+        β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing)
 
 function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerOptions)
     copyto!(st.x, x₀)
@@ -480,6 +492,8 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
     st.dd_steps = 0
     st.qd_steps = 0
     st.cost_units = 0
+    st.step_mark = 0
+    st.t_win_prev = st.t_win_cur = 0.0
     st.chk_t1 = NaN
     st.chk_t2 = NaN
     p = st.history
@@ -526,7 +540,8 @@ end
         st.successes, st.failures, st.last_change, st.stalls, st.start_clock, st.t,
         st.mixed_predictor, st.clean_steps, st.deesc_threshold, st.last_deesc, st.β_eff,
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,
-        st.dd_steps, st.qd_steps, st.cost_units, st.chk_t1, st.chk_t2,
+        st.dd_steps, st.qd_steps, st.cost_units, st.step_mark, st.t_win_prev, st.t_win_cur,
+        st.chk_t1, st.chk_t2,
         copy(st.chk_x1), copy(st.chk_x2), st.history === nothing ? nothing : copy(st.history))
 end
 
@@ -598,14 +613,14 @@ const _QDBuffer = Extended{ComplexQD,SolverExtLA{ComplexQD}}
 const _QDStorage = !EXTENDED_TRACKING ? Nothing :
     WASM_BUILD ? Base.RefValue{Union{Nothing,_QDBuffer}} : Base.RefValue{Any}
 
-mutable struct Tracker{H<:AbstractSolverHomotopy,Seg}
+mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const homotopy::H
     const seg::Seg
-    const options::TrackerOptions
+    const options::TrackerOptions{Tag}
     const boundary_forcing::Bool
     const u::Vector{ComplexF64}
     const U::Matrix{ComplexF64}
-    const LU::SolverLU
+    const LU::L
     const ẋ::Vector{ComplexF64}
     const x̂::Vector{ComplexF64}
     const Δx::Vector{ComplexF64}
@@ -633,8 +648,12 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg}
     const scratch_st::TrackState
 end
 
-can_batch_track(T::Tracker) = can_batch_track(T.homotopy, T.options)
-_can_batch_track(Ts) = can_batch_track(first(Ts))
+# A SIMD batch has its own fixed LU layout. A tag that declines a
+# homotopy leaves the tracker eligible for the regular batch kernels.
+can_batch_track(T::Tracker) = T.LU isa SolverLU && can_batch_track(T.homotopy, T.options)
+function _can_batch_track(Ts)
+    can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
+end
 
 function dd_res_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
@@ -717,7 +736,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
     options.mode in (:main, :endgame_sampler, :chart) ||
         throw(ArgumentError("mode must be :main, :endgame_sampler or :chart, got :$(options.mode)"))
     Tracker(H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
-        zeros(ComplexF64, m, n), homotopy_lu(H, m, n),
+        zeros(ComplexF64, m, n), _tracker_factorization(H, m, n, options.factorization),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
         ModelKit.TaylorVector{1}(ComplexF64, n), ModelKit.TaylorVector{2}(ComplexF64, n),

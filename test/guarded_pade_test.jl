@@ -97,9 +97,9 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test hc._segment_ends_at_target(S_seg)
         hc.set_segment!(S_seg, H, 1.0, 0.1)
         @test !hc._segment_ends_at_target(S_seg)
-        hc._set_restart!(S_seg, H, hc._line_segment(0.1, true))
+        hc._set_restart!(S_seg, H, hc._line_segment(1.0, 0.1))
         @test !hc._segment_ends_at_target(S_seg)
-        hc._set_restart!(S_seg, H, hc._line_segment(0.0, true))
+        hc._set_restart!(S_seg, H, hc._line_segment(1.0, 0.0))
         @test hc._segment_ends_at_target(S_seg)
         # Steps toward a square-root endpoint no longer aim past it.
         r = track(Tracker(ParameterHomotopy(F, [1.0], [0.0]); options = opts), [1.0])

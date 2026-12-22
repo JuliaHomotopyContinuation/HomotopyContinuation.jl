@@ -786,10 +786,36 @@ end
 
 const CHORD_CORRECT_MIN_N = 8
 
-@inline _try_chord(opts, n, iters, prev) =
-    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 && prev <= 1e-3
+# A reused factorization cannot supply a new determinant or probe signature.
+@inline function _try_chord(opts, n, iters, prev, rules, st)
+    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 &&
+        prev <= 1e-3 && !(_check_probe(rules, st) && _has_probe(st)) &&
+        !(_use_det(rules) && _det_unstable_for_chord(st))
+end
+
 @inline _accept_chord(opts, nrm, prev) =
     isfinite(nrm) && (nrm <= opts.newton_tol || nrm < min(0.25, opts.max_contraction) * prev)
+
+# Use a single stopping test for scalar, packed and chord corrections. A
+# boundary allowance may relax the error tolerance, never the determinant test.
+@inline function _newton_decision(opts, rules, forcing, interior, k, nrm, prev,
+        det_hard = false, det_early_ok = true)
+    tol = opts.newton_tol
+    isfinite(nrm) || return (:reject, NaN)
+    nrm <= tol && return (det_hard ? :reject : :accept, NaN)
+    k > 1 || return (:continue, NaN)
+    Θ = nrm / prev
+    Θ < opts.max_contraction || return (:reject, Θ)
+    if Θ / (1 - Θ) * nrm <= tol
+        return (det_hard ? :reject : :accept, Θ)
+    end
+    if interior && (rules.early_newton || (forcing && k == 2)) &&
+            _regular_converged(nrm, prev, Θ, tol)
+        det_hard && return (:reject, Θ)
+        det_early_ok && return (:accept, Θ)
+    end
+    (:continue, Θ)
+end
 
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
 # (converged, last update norm, contraction Θ, iteration count)
@@ -798,7 +824,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st, rules)::Tuple{Bool,Float64,Float64,Int}
     opts = T.options
-    regular = rules.early_newton && rung == F64 && !st.start_clock
+    interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
     use_det = _use_det(rules)
     need_remember = _check_probe(rules, st) || rules.triggered_probe
     prev = Inf
@@ -806,8 +832,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
     for k = 1:opts.max_newton
         used_chord = false
         have_dd_residual = false
-        if _try_chord(opts, size(T.U, 2), k - 1, prev) &&
-                !_check_probe(rules, st) && !(use_det && _det_unstable_for_chord(st))
+        if _try_chord(opts, size(T.U, 2), k - 1, prev, rules, st)
             if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
                 have_dd_residual = true
                 nrm_c = weighted_norm(T.Δx, T.w)
@@ -824,35 +849,16 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
             nrm = weighted_norm(T.Δx, T.w)
             isfinite(nrm) || return (false, nrm, Θ, k)
             if use_det
-                det_hard, det_early_ok = _det_newton_step!(st, T.LU, T.U, 1, k, rules)
+                det_hard, det_early_ok = _det_newton_step!(st, _guard_factors!(st, T.LU, T.U), T.U, 1, k, rules)
             end
             need_remember && _remember_probe!(T, st)
         end
         T.x̂ .-= T.Δx
-        if nrm ≤ opts.newton_tol
-            det_hard && return (false, nrm, Θ, k)
+        decision, Θ = _newton_decision(opts, rules, T.boundary_forcing, interior,
+            k, nrm, prev, det_hard, det_early_ok)
+        decision === :reject && return (false, nrm, Θ, k)
+        if decision === :accept
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-        end
-        if k > 1
-            Θ = nrm / prev
-            # not contracting (or NaN contraction): the predicted point is outside the Newton region
-            !(Θ < opts.max_contraction) && return (false, nrm, Θ, k)
-            # remaining error after this update, bounded by the observed contraction
-            if Θ / (1 - Θ) * nrm ≤ opts.newton_tol
-                det_hard && return (false, nrm, Θ, k)
-                return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-            end
-            if regular && r′ isa Float64 && r′ > 0 && _regular_converged(nrm, prev, Θ, opts.newton_tol)
-                if det_hard
-                    return (false, nrm, Θ, k)
-                elseif det_early_ok
-                    return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-                end
-            end
-            if T.boundary_forcing && k == 2 && rung == F64 && r′ isa Float64 && r′ > 0 &&
-                    Θ ≤ 1/32 && Θ / (1 - Θ) * nrm ≤ min(prev / 1000, sqrt(opts.newton_tol))
-                return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-            end
         end
         prev = nrm
     end
