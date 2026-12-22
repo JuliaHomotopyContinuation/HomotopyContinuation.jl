@@ -89,7 +89,7 @@
             n = rand(rng, 2:6)
             V = rand(rng, Int32(-4):Int32(4), n, n)
             abs(round(Int, det(Float64.(V)))) > 0 || continue
-            L, U = HomotopyContinuation.column_hnf(V)
+            L, U = PolyhedralHomotopy.column_hnf(V)
             @test Int128.(V) * U == L
             @test abs(round(Int, det(Float64.(U)))) == 1
             for k = 1:n
@@ -1025,9 +1025,9 @@
         let
             c5 = _ss_make_cyclic(5)
             supp_raw, cfs_raw = HomotopyContinuation.extract_polynomial_support(c5)
-            supp_t, _ = HomotopyContinuation._prepare_polyhedral_supports(supp_raw, cfs_raw; only_torus = true)
+            supp_t, _ = PolyhedralHomotopy._prepare_polyhedral_supports(supp_raw, cfs_raw; only_torus = true)
             rng_l = Random.Xoshiro(144)
-            mc_res, st_mc = HomotopyContinuation._compute_fine_mixed_cells(supp_t, rng_l; workers = 1)
+            mc_res, st_mc = PolyhedralHomotopy._compute_fine_mixed_cells(supp_t, rng_l; workers = 1)
             @test st_mc === :ok
             cells_l, lift64 = mc_res
             @test lift64 isa Vector{Vector{Int64}}
@@ -1038,11 +1038,11 @@
                 ai, bi = c1.indices[i]
                 for j = 1:5; V1[i, j] = supp_t[i][j, ai] - supp_t[i][j, bi]; end
             end
-            L1, U1 = HomotopyContinuation.column_hnf(V1)
+            L1, U1 = PolyhedralHomotopy.column_hnf(V1)
             eq_ptr = Int32[1]
             for i = 1:5; push!(eq_ptr, eq_ptr[end] + Int32(size(supp_t[i], 2))); end
-            mh32, mm32 = HomotopyContinuation.exact_cell_exponents(supp_t, lift32, c1, L1, U1, eq_ptr)
-            mh64, mm64 = HomotopyContinuation.exact_cell_exponents(supp_t, lift64, c1, L1, U1, eq_ptr)
+            mh32, mm32 = PolyhedralHomotopy.exact_cell_exponents(supp_t, lift32, c1, L1, U1, eq_ptr)
+            mh64, mm64 = PolyhedralHomotopy.exact_cell_exponents(supp_t, lift64, c1, L1, U1, eq_ptr)
             @test mh32 == mh64
             @test mm32 == mm64
         end
@@ -1097,8 +1097,8 @@
                 ks[2]^2 + 2 * ks[1] * ks[3] + 2 * ks[2] * ks[4] - ks[3],
             ], collect(ks))
             supp_ks, cfs_ks = HomotopyContinuation.extract_polynomial_support(sys_ks)
-            supp_p, t_cfs = HomotopyContinuation._prepare_polyhedral_supports(supp_ks, cfs_ks; only_torus = false)
-            _, _, vlg_ks, st_ks = HomotopyContinuation._unified_archimedean_subdivision(
+            supp_p, t_cfs = PolyhedralHomotopy._prepare_polyhedral_supports(supp_ks, cfs_ks; only_torus = false)
+            _, _, vlg_ks, st_ks = PolyhedralHomotopy._unified_archimedean_subdivision(
                 supp_p, t_cfs, Random.Xoshiro(11))
             @test st_ks === :ok
             @test all(v -> maximum(v) - minimum(v) <= 1.0, vlg_ks)

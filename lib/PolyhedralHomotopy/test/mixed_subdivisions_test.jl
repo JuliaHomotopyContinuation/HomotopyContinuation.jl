@@ -1,5 +1,5 @@
 @testset "MixedSubdivisions v2" begin
-    MS = HomotopyContinuation.MixedSubdivisions
+    MS = PolyhedralHomotopy.MixedSubdivisions
     @test pkgversion(MS).major == 2
     # A high interior term has no effect on the subdivision. Its height
     # exceeds Int32. Check the full path from refinement to toric gaps.
@@ -19,10 +19,10 @@
                 a, b = cell.indices[i]
                 V[i,:] = A[i][:,a] - A[i][:,b]
             end
-            L, U = HomotopyContinuation.column_hnf(V)
+            L, U = PolyhedralHomotopy.column_hnf(V)
             offsets = Int32[1,5,9]
-            gaps = HomotopyContinuation.exact_cell_exponents(A, h, cell, L, U, offsets)
-            @test gaps == HomotopyContinuation._exact_cell_exponents_typed(BigInt, A, h, cell, L, U, offsets)
+            gaps = PolyhedralHomotopy.exact_cell_exponents(A, h, cell, L, U, offsets)
+            @test gaps == PolyhedralHomotopy._exact_cell_exponents_typed(BigInt, A, h, cell, L, U, offsets)
             @test minimum(filter(>(0), first(gaps))) == 1.0
         end
     end
@@ -41,8 +41,8 @@
         end
     end
     @test_throws ArgumentError polyhedral_start_system(F; seed = 1, rng = Random.Xoshiro(1))
-    opts = (; seed = 17, workers = 2, balance = true, start_system = :polyhedral)
-    for R in (solve(F; opts...), solve(Solver(F; opts...)))
+    opts = (; seed = 17, workers = 2, balance = true)
+    for R in (solve(F, Polyhedral(); opts...), solve(Solver(F, Polyhedral(); opts...)))
         @test nsolutions(R) == 4
         @test ndistinct_certified(R.certification) == 4
         @test all(q -> norm(F(q), Inf) < 1e-8, solutions(R))

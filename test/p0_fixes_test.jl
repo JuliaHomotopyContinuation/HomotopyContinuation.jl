@@ -263,12 +263,12 @@ import Arblib
         #    (V * U = L with U = [1 10^8; 0 1], L = [1 0; 0 2]: plain Float64 loses ~8 digits of phase mod 2π)
         k_dd = Int32(10^8)
         V_dd = Int32[1 -k_dd; 0 2]
-        L_dd_int, U_dd_int = HomotopyContinuation.column_hnf(V_dd)
+        L_dd_int, U_dd_int = PolyhedralHomotopy.column_hnf(V_dd)
         ratio = ComplexF64[cis(0.3), cis(-0.7)]
         inv_2pi_dd = inv(2 * ModelKit._XCONSTS_DD.pi)
         φ_turns = Float64x2[ModelKit.xatan(Float64x2(imag(r)), Float64x2(real(r))) * inv_2pi_dd for r in ratio]
         diagL = Int[Int(L_dd_int[1, 1]), Int(L_dd_int[2, 2])]
-        cell_dd = HomotopyContinuation._ToricCellSolver(
+        cell_dd = PolyhedralHomotopy._ToricCellSolver(
             Float64.(L_dd_int), Float64.(U_dd_int),
             Float64x2.(L_dd_int), Float64x2.(U_dd_int),
             Float64x2[inv(Float64x2(d)) for d in diagL],
@@ -296,14 +296,14 @@ import Arblib
         k_big = Int64(10)^17
         L_big = BigInt[1 0; 0 2]
         U_big = BigInt[1 k_big; 0 1]
-        cell_big = HomotopyContinuation._ToricCellSolver(
+        cell_big = PolyhedralHomotopy._ToricCellSolver(
             Float64.(L_big), Float64.(U_big),
             Matrix{Float64x2}(undef, 0, 0), Matrix{Float64x2}(undef, 0, 0),
             Float64x2[], Int[1, 2], Float64[1.0, 1.0], Float64[], φ_turns,
             Int32[1 0; 0 2], ratio, L_big, U_big, false, Int32(2), 2, 0, Int32(1),
         )
         y_big = Vector{ComplexF64}(undef, 2)
-        HomotopyContinuation._binomial_phases_big!(y_big, cell_big, 1)
+        PolyhedralHomotopy._binomial_phases_big!(y_big, cell_big, 1)
         @test abs(y_big[2]^2 - ratio[2]) < 1e-14
         expected_big = setprecision(BigFloat, 256) do
             twopi = 2 * BigFloat(π)
