@@ -33,6 +33,11 @@ Result with 4 solutions
 
 For more see [our user guides](https://www.juliahomotopycontinuation.org/guides/).
 
+
+## V3
+
+We are currently preparing HC.jlv3. Some progress is already on the main branch.
+
 ## Citing HomotopyContinuation.jl
 
 If you find HomotopyContinuation.jl useful in your work, we kindly request that you cite the [following paper](https://link.springer.com/chapter/10.1007/978-3-319-96418-8_54):
@@ -49,6 +54,7 @@ If you find HomotopyContinuation.jl useful in your work, we kindly request that 
 ```
 
 A preprint of this paper is [freely available](https://arxiv.org/abs/1711.10911).
+
 
 [docs-stable-img]: https://img.shields.io/badge/docs-online-blue.svg
 [docs-stable-url]: https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable
