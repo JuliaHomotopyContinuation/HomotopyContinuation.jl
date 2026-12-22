@@ -679,6 +679,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
             conflicts, unsure, cert, sclusters = Base.inferencebarrier(_filter_excess_solutions!)(
                 records, conflicts, unsure, cert, sclusters, F_t.original, q_t, workers)::Tuple{Vector{Vector{Int}},Vector{Int},Union{Nothing,CertificationResult},Vector{SingularCluster}}
         end
+        _fill_residuals!(records, csys, q_t)
         SolveResult(records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
             sclusters, :none, targets)
     catch err
@@ -833,13 +834,14 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     _observing(:solve) && Base.inferencebarrier(_report_solve_plan)(Hs, nstarts)
     _progress_batch(:tracking, 0, nstarts)
     if isnothing(batches)
+        counter = _path_progress(:tracking, nstarts)
         _initial_tracks!(records, Ts, Hs, starts, starts_v, 1:nstarts, options, r_e, Ws_ref,
-            _path_progress(:tracking, nstarts))
+            counter)
+        counter === nothing ? _progress_batch(:tracking, nstarts, nstarts) : _finish_paths!(counter)
     else
         Base.inferencebarrier(_checkpoint_first_pass_run!)(batches, Hs, records, starts, starts_v,
             Ts, options, scale, r_e, forcing, Ws_ref)
     end
-    isnothing(batches) && _progress_batch(:tracking, nstarts, nstarts)
     seconds[:first] += time() - t0
     records
 end
@@ -873,7 +875,14 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
             paths = _first_pass_range(chunks, c)
             batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, paths), 1.0, Float64(r_e),
                 options.max_steps, false)
-            _advance_paths!(counter, length(paths))
+            # Without an endgame a successful path ends at a regular solution.
+            if counter === nothing
+            elseif r_e == 0
+                _advance_paths!(counter, length(paths);
+                    _outcome_counts(records, view(batch_idx, paths))...)
+            else
+                _advance_paths!(counter, length(paths))
+            end
         end
     end
     if !isempty(scalar_idx)
@@ -882,7 +891,12 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
             r = track(T, starts[i]; to = r_e)
             records[i] = PathRecord(i, r.status, copy(r.x), 0, [r], :none, :none, 0, 0,
                 nothing, r.x_ext)
-            _advance_paths!(counter)
+            if counter === nothing
+            elseif r_e == 0
+                _advance_paths!(counter; _outcome_counts(records, i:i)...)
+            else
+                _advance_paths!(counter)
+            end
         end
     end
     nothing

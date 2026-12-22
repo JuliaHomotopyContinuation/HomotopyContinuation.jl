@@ -219,6 +219,9 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
     EndgameOptions(; merged...)
 end
 
+Base.show(io::IO, ::MIME"text/plain", o::EndgameOptions) =
+    _print_block(io -> _print_fieldnames(io, o), io)
+
 """
     EndgameResult
 

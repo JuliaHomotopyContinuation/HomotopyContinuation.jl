@@ -1,4 +1,4 @@
-export real_solutions, nreal, results, failed, singular, statistics, is_positive,
+export real_solutions, nreal, results, failed, singular, statistics, ResultStatistics, is_positive,
     newton, NewtonResult, solution
 
 """Build a system from expressions. Specify the variable order when it matters."""
@@ -63,10 +63,16 @@ function solve(H::ModelKit.Homotopy, starts::AbstractVector;
     solve(path, starts; kwargs...)
 end
 
+# Paths and results of one target, for the progress counter of v2.
+_target_counts(r::SolveResult) = (paths = length(r.records), results = length(solutions(r)))
+_target_counts(r) = (paths = 0, results = 0)
+
 function _target_results(f, targets, transform_result, flatten)
     scope = get(task_local_storage(), _InterruptScope, nothing)
+    counter = targets isa AbstractVector ? _parameter_progress(length(targets)) : nothing
     function run_target(q)
         r = f(q)
+        counter === nothing || _advance_paths!(counter; _target_counts(r)...)
         isnothing(transform_result) || return transform_result(r, q)
         r isa ResultIterator ? r : (r, q)
     end
@@ -84,7 +90,14 @@ function _target_results(f, targets, transform_result, flatten)
         end
         map(identity, prefix)
     end
+    _finish_paths!(counter)
     flatten ? collect(Iterators.flatten(values)) : values
+end
+
+function _parameter_progress(n)
+    counter = _path_progress(:parameters, n)
+    counter === nothing || _progress_batch(:parameters, 0, n)
+    counter
 end
 
 function _sweep_worker_count(kwargs)
@@ -234,6 +247,10 @@ function _solve_many_parameters(F, starts, p, targets;
         proj_groups = nothing, kwargs...)
     nw = _sweep_worker_count(kwargs)
     scope = get(task_local_storage(), _InterruptScope, nothing)
+    if !iterator_only && targets isa AbstractVector && _observing(:solve)
+        _progress(:plan; homotopy = "Parameter Homotopy", paths = length(starts) * length(targets),
+            workers = nw)
+    end
     if !iterator_only && isnothing(scope) && nw > 1
         target_list = collect(targets)
         n_targets = length(target_list)
@@ -258,12 +275,15 @@ function _solve_many_parameters(F, starts, p, targets;
                 end
             end
             raw_results = Vector{Any}(undef, n_targets)
+            counter = _parameter_progress(n_targets)
             each_path(Ss, n_targets) do Sw, idx
                 raw_results[idx] = _with_projective_groups(
                     solve(Sw, starts; start_parameters = p, target_parameters = qs[idx], expected,
                         stop_early_cb, progress = false),
                     proj_groups)
+                counter === nothing || _advance_paths!(counter; _target_counts(raw_results[idx])...)
             end
+            _finish_paths!(counter)
             return _format_sweep_results(raw_results, target_list, transform_result, flatten)
         end
     end
@@ -288,9 +308,26 @@ end
 certification(R::SolveResult) = R.certification
 is_positive(x::AbstractVector; tol::Real = 1e-8) = all(z -> abs(imag(z)) <= tol && real(z) > 0, x)
 is_positive(r::PathRecord; kwargs...) = is_success(r) && is_positive(r.x; kwargs...)
-statistics(R::SolveResult) = (; paths = length(R.records), regular = nregular(R),
-    singular = nsingular(R), failed = nfailed(R), at_infinity = nat_infinity(R),
-    excess = nexcess_solutions(R), solutions = nsolutions(R), real = nreal(R), stopped = R.stopped)
+"""
+    ResultStatistics
+
+Path counts of a [`SolveResult`](@ref), see [`statistics`](@ref).
+"""
+struct ResultStatistics
+    paths::Int
+    regular::Int
+    singular::Int
+    failed::Int
+    at_infinity::Int
+    excess::Int
+    solutions::Int
+    real::Int
+    stopped::Bool
+end
+Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io -> _print_fieldnames(io, s), io)
+
+statistics(R::SolveResult) = ResultStatistics(length(R.records), nregular(R), nsingular(R),
+    nfailed(R), nat_infinity(R), nexcess_solutions(R), nsolutions(R), nreal(R), R.stopped)
 
 struct NewtonResult
     return_code::Symbol
@@ -299,6 +336,7 @@ struct NewtonResult
     residual::Float64
 end
 is_success(r::NewtonResult) = r.return_code === :success
+Base.show(io::IO, ::MIME"text/plain", r::NewtonResult) = _print_block(io -> _print_fieldnames(io, r), io)
 solution(r::Union{NewtonResult,PathRecord,PathResult}) = r.x
 
 """

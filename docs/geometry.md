@@ -51,46 +51,69 @@ from the repository root.
 julia --project=. -t4 benchmarks/nag/terminal_progress.jl
 ```
 
-* **Standard solve.** Each bar counts paths in one phase. The panel
-  identifies the homotopy, the number of workers and the current phase.
-  The rate is the average for that phase. A completed bar means that the
-  phase processed the paths. Check the final counts for failures,
-  singular endpoints and distinct certified roots.
-* **Monodromy.** The panel shows the best active node, path legs, cycles,
-  failures and repairs. A target bar uses `expected_orbits` or `expected`.
-  Without a target, the panel shows the solution count and an estimate
-  when available. A heuristic stop does not establish completeness.
-* **Decomposition.** Each loop updates the provisional sizes of the parts
-  in the current witness set. A later loop can merge parts. The trace
-  counter counts witnesses in parts that passed the trace test. Only the
-  [optional check after decomposition](#check-component-groups-after-decomposition)
+The display follows the layout of HomotopyContinuation v2. The first line
+names the method, and for `solve` the start system. Below it come a bar or
+spinner and right-aligned counts. For example:
+
+```text
+HomotopyContinuation  /  solve · polyhedral
+Tracking 864 paths...  ━━━━━━━━────────  432/864  50%  ETA: 0:00:09
+                  # paths tracked: 432
+  # non-singular solutions (real): 432 (0)
+      # singular endpoints (real): 0 (0)
+         # total solutions (real): 432 (0)
+```
+
+* **Standard solve.** The bar counts the paths in the current phase:
+  tracking, endgame or certification. The counts give the regular and
+  singular endpoints and how many of them are real. The final frame adds
+  the distinct certified solutions and the failed paths.
+* **Many parameters.** `solve(F, S; target_parameters = [...])` counts the
+  solved parameters, the tracked paths and the results.
+* **Certification.** `certify` counts the processed, certified and distinct
+  solutions. With a `ResultIterator`, it also shows the phase, the length of
+  the start iterator and the certificates that were moved to disk.
+  The default `show_progress = :auto` shows the display only on an
+  interactive terminal.
+* **Monodromy.** The counter shows the solutions found, or the orbits under
+  the group action. The counts give the tracked paths, the new solutions
+  in the current (last) loop, the generated loops (without change), an
+  estimate of the number of solutions and the failed paths.
+  A heuristic stop does not establish completeness.
+* **Decomposition.** The block "Computing witness sets..." shows the current
+  hypersurface or slice, the current path tracking or membership test and
+  the number of witness points in each dimension. The block "Decomposing
+  N witness sets" shows the current witness set, the points left to
+  classify, the monodromy or trace test status and the degrees of the
+  components found. A partial result ends with a yellow status line; see
+  `diagnose(D)`. The [optional check after decomposition](#check-component-groups-after-decomposition)
   calculates the certified permutation groups.
+* **Intersection and membership.** `intersect_witness_sets` and
+  `membership(points, W)` with `show_progress = true` show a spinner,
+  the status and the points checked.
+
+Retries and checkpoints add a count of their own.
 
 ### Estimated time remaining
 
-The header shows elapsed time and the estimated time remaining (ETA).
-Read the label to see which work the estimate includes.
-
-| Label | Work that remains |
-|---|---|
-| Phase ETA | Paths in the current tracking, endgame or certification phase |
-| Leg ETA | Paths in the current leg of a slice move or intersection |
-| Target ETA | Solutions or orbits needed to reach the specified monodromy target |
-| Trace ETA | Witnesses that still need to pass the trace test in the current partition |
+While a bar runs, the line shows `ETA: h:mm:ss`. When it is done, it
+shows the elapsed time `Time: h:mm:ss`. The estimate covers the current
+phase, the current leg of a slice move or intersection, the solutions or
+orbits needed to reach a monodromy target, or the witnesses that still
+need to pass the trace test.
 
 HomotopyContinuation divides the remaining count by the measured rate. It starts a new
 measurement when the phase changes or a checkpoint restores work. During
-discovery the estimate excludes the initial solutions. A stalled search,
-an unknown target or insufficient data can give `--:--`. The estimate
-does not include later phases or future retries. A callback receives
-`eta_scope` and `eta_seconds`. The value `nothing` means that no estimate
-is available.
+discovery the estimate excludes the initial solutions. Without an
+estimate, the line shows the elapsed time. The estimate does not include
+later phases or future retries. A callback receives `eta_scope` and
+`eta_seconds`. The value `nothing` means that no estimate is available.
 
-The live panel clips long rows and keeps up to seven previous rows.
-After a resize, the next frame starts below the old one. This can leave
-an earlier frame in the scrollback. If the terminal has fewer than two
-rows or columns, the panel waits for more space. Use `live = false` for
-a plain log when other tasks also write to the same terminal.
+The live display clips long rows. After a resize, the next frame starts
+below the old one. This can leave an earlier frame in the scrollback.
+If the terminal has fewer than two rows or columns, the display waits for
+more space. Use `live = false` for a plain log when other tasks also
+write to the same terminal.
 
 ### Decomposition with checkpoints
 
@@ -540,7 +563,7 @@ cut = intersect_hypersurface(circle, x)
 | `witness_set(F; dim=d)` | Compute one set. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. `witness_set(F, L, points)` checks supplied data. |
 | `membership(W, x)` | Move a slice through x. A failed move or missing coverage can give `:inconclusive`. Set `assume_complete=true` only with independent evidence. |
 | `diagonal_intersection(X,Y)` | Move product witnesses to the diagonal for a proper intersection. |
-| `intersect_witness_sets(X,Y)` | Impose the diagonal by substitution. Solve the combined equations. Test each group against both inputs. Keep unresolved groups separately. |
+| `intersect_witness_sets(X,Y)` | Impose the diagonal by substitution. Solve the combined equations. Test each group against both inputs. Return the accepted components as a vector of witness sets; inconclusive groups are left out with a warning. |
 | `project_witness(W,A)` | Estimate the image dimension from the tangent space. Keep the cuts, source lifts and groups of coincident images. |
 | `projection_fiber(F,A,y)` | Solve for affine lifts. For xy = 1, zero lies in the closure of the projection to x but has no affine lift. |
 | `projective_nid(F; groups)` | Split components in a generic affine chart with one patch per projective factor. Read `decomposition` and `patches` from the result. A component outside the chart is invisible. |
@@ -550,8 +573,8 @@ cut = intersect_hypersurface(circle, x)
 | `deflate_witness(F,L,points)` | Add minors at the observed rank until the slice is regular or the depth limit is reached. Use generic points of equal rank. |
 | `local_algebra(W,i)` | Estimate multiplicity on the original slice. `local_algebra(F,x)` returns a truncated dual basis and numerical Hilbert function. An unstable dimension gives `:truncated`. |
 | `local_branches(F,x; radius, neighborhood)` | Compute local cycles of a complete intersection curve around a generic projection. Check that the neighborhood isolates the desired fiber. Repeat with smaller radii. |
-| `critical_points(F,center)` | Solve the distance Lagrange equations on a smooth complete intersection. |
-| `real_samples(F,center)` | Collect real critical points and isolated real rank drops. This does not certify emptiness or compute real topology. |
+| `ed_critical_points(F,center)` | Solve the distance Lagrange equations on a smooth complete intersection. |
+| `real_points_per_component(F,center)` | Collect real critical points and isolated real rank drops. This does not certify emptiness or compute real topology. |
 
 Repeated powers of explicit factors are removed for tracking. Expanded
 repeated factors can require deflation. Keep the original equations for

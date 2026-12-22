@@ -389,9 +389,15 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
                 end
                 final_certs[k] = fc
             end
-            counter === nothing || _advance_paths!(counter)
+            counter === nothing || _advance_paths!(counter;
+                certified = is_certified(final_certs[k]), real_certified = is_real(final_certs[k]),
+                failed = !is_certified(final_certs[k]))
         end
-        progress && _observing(:solve) && _progress_batch(:certification, length(ok), length(ok))
+        if counter !== nothing
+            _finish_paths!(counter)
+        elseif progress && _observing(:solve)
+            _progress_batch(:certification, length(ok), length(ok))
+        end
         classes, undecided = distinct_classes(final_certs)
         if tighten_undecided && !isempty(undecided)
             classes, undecided = Base.inferencebarrier(_tighten_undecided_certs!)(ccs, final_certs,

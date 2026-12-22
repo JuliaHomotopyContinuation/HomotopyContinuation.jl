@@ -79,10 +79,57 @@ end
 distinctness_proven(R::CertificationResult) = isempty(R.undecided)
 
 function Base.show(io::IO, R::CertificationResult)
-    print(io, "CertificationResult: ", length(R.certificates), " endpoints, ",
-        ncertified(R), " certified (", nreal_certified(R), " real), ",
-        ndistinct_certified(R), " distinct (", ndistinct_real_certified(R), " real)")
-    isempty(R.undecided) || print(io, ", ", length(R.undecided), " undecided pairs")
+    print(io, "CertificationResult(", ncertified(R), " certified, ", ndistinct_certified(R),
+        " distinct)")
+end
+
+Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = _print_block(io) do io
+    _print_header(io, "CertificationResult")
+    n = length(R.certificates)
+    println(io, "• $n solution $(_plural("candidate", n)) given")
+    ncert, nreal = ncertified(R), nreal_certified(R)
+    println(io, "• $ncert certified solution $(_plural("interval", ncert)) ",
+        "($nreal real, $(ncert - nreal) complex)")
+    ndist, ndreal = ndistinct_certified(R), ndistinct_real_certified(R)
+    println(io, "• $ndist distinct certified solution $(_plural("interval", ndist)) ",
+        "($ndreal real, $(ndist - ndreal) complex)")
+    # Information that v2 did not have.
+    nund = length(R.undecided)
+    nund > 0 && _println_warning(io,
+        "• $nund undecided $(_plural("pair", nund)) (see distinctness_proven)")
+end
+
+function Base.show(io::IO, c::Certificate)
+    print(io, "Certificate(", c.index, ", ", c.certified ? "certified" : "not certified",
+        c.certified ? (c.real ? ", real" : ", complex") : "", ")")
+end
+
+_interval_string(d::CDisk) = string(d.m, " ± ", d.r)
+
+Base.show(io::IO, ::MIME"text/plain", c::Certificate) = _print_block(io) do io
+    println(io, "Certificate:")
+    println(io, "solution = [")
+    for z in c.solution
+        println(io, "  ", z, ",")
+    end
+    println(io, "]")
+    println(io, "is_certified = ", c.certified)
+    if c.certified
+        println(io, "certified_solution_interval = [")
+        if c.arb_enclosure !== nothing
+            for i in 1:length(c.arb_enclosure)
+                println(io, "  ", string(c.arb_enclosure[i]), ",")
+            end
+        else
+            for d in c.enclosure
+                println(io, "  ", _interval_string(d), ",")
+            end
+        end
+        println(io, "]")
+        println(io, "precision = ", c.precision)
+        println(io, "is_real = ", c.real)
+    end
+    println(io, "index = ", c.index)
 end
 
 const _BRANCHED_OPS = (
@@ -1396,12 +1443,13 @@ certifiable(F) = nothing
 """
     certify(F, xs, p = nothing; level = :full, max_precision = CERTIFY_MAX_PRECISION,
             workers = 1, summary = false, batch_size = 256, cache = nothing,
-            refine_solution = true)
+            refine_solution = true, show_progress = :auto)
     certify(F, xs, p, cache::CertificationCache; kwargs...)
 
 Certify the approximate zeros `xs` of the square or overdetermined system `F(x; p)` (a `System` or
 `InterpretedSystem`) with the Krawczyk method, and decide which certified zeros are
 distinct. The default result is a [`CertificationResult`](@ref).
+With `show_progress = :auto` a progress display is shown on a live terminal.
 """
 function certify(F::System, xs, p = nothing; cache::Union{Nothing,CertifyCache} = nothing, kwargs...)
     isnothing(cache) && return certify(InterpretedSystem(F), xs, p; kwargs...)
@@ -1415,29 +1463,34 @@ certify(F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs..
 Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
-        show_progress::Bool = false,
+        @nospecialize(show_progress = :auto),
         @nospecialize(target_parameters = nothing), default_workers::Int = 1,
         summary::Bool = false, batch_size::Int = 256,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
         refine_solution::Bool = true)
+    # As in v2, show progress by default, but only on a live terminal and
+    # never inside another computation with its own progress display.
+    show = show_progress === :auto ?
+        !haskey(task_local_storage(), _ProgressObserver) && _live_terminal(stderr) :
+        show_progress === nothing ? false : show_progress
     with_single_blas_thread() do
-        _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show_progress,
+        _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
             target_parameters, default_workers, summary, batch_size, cache, refine_solution)
     end
 end
 
 Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
         level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
-        show_progress::Bool, @nospecialize(target_parameters),
+        @nospecialize(show_progress), @nospecialize(target_parameters),
         default_workers::Int, summary::Bool, batch_size::Int, @nospecialize(cache),
         refine_solution::Bool)
     isnothing(p) || isnothing(target_parameters) ||
         throw(ArgumentError("provide parameters either by position or with target_parameters"))
     q = isnothing(p) ? target_parameters : p
     nw = _worker_count(workers, threading, default_workers)
-    show_progress || return _certify_points_impl(F, xs, q, level, max_precision, nw, summary,
-        batch_size, false, cache, refine_solution)
-    _with_progress(true, :certification, F, nothing; mode = :solve) do
+    show_progress === false && return _certify_points_impl(F, xs, q, level, max_precision, nw,
+        summary, batch_size, false, cache, refine_solution)
+    _with_progress(show_progress, :certification, F, nothing; mode = :solve) do
         _solve_stage(:certification, length(xs))
         _certify_points_impl(F, xs, q, level, max_precision, nw, summary, batch_size,
             true, cache, refine_solution)

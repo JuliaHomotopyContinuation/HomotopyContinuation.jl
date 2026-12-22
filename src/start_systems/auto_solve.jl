@@ -629,6 +629,7 @@ Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
             F_sys_q::ModelKit.InterpretedSystem, F_orig::ModelKit.InterpretedSystem,
             q_cert, certify, workers, rtol)::SolveResult
     end
+    torn === nothing && _fill_residuals!(R.records, F_cert_core, q_cert)
     R
 end
 
@@ -716,10 +717,15 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
             _solve_core(spec.H, spec.starts; targets, profile, options, retrack, verify,
                 certify = inner_cert, endgame, deflation, detours, expected, rtol, workers, batches)
         end
-        _postprocess_ab_initio_result(R_sc, sc, F_cert_orig, q_cert_orig;
+        R = _postprocess_ab_initio_result(R_sc, sc, F_cert_orig, q_cert_orig;
             only_torus, recertify = spec.shifted_torus, certify, workers, rtol)
+        with_fields(R; start_system = _start_system_name(spec))
     end
 end
+
+_start_system_name(spec) = spec.mode === :polyhedral ? :polyhedral :
+    spec.H isa MultiHomogeneousHomotopy ? :multihomogeneous :
+    spec.H isa TotalDegreeHomotopy ? :total_degree : :none
 
 """
     solve(F; start_system = :auto, only_torus = false, balance = false, variable_groups = nothing,
@@ -802,11 +808,53 @@ Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput); @nos
         projective, intrinsic)
 end
 
+# Several targets: `target_parameters` is a list of parameter vectors, or any
+# collection when `transform_parameters` turns its elements into parameters.
+function _many_targets(d::Dict{Symbol,Any})
+    tp = get(d, :target_parameters, nothing)
+    isnothing(tp) && return false
+    haskey(d, :transform_parameters) && return true
+    !(tp isa AbstractVector && all(x -> x isa Number, tp))
+end
+
+# Options of the first step only. The parameter homotopy of the second step has no start system.
+const _FIRST_STEP_ONLY_KWS = (:start_system, :only_torus, :balance, :scaling, :fixed_rows,
+    :variable_groups)
+const _SECOND_STEP_ONLY_KWS = (:transform_parameters, :transform_result, :flatten)
+
+# Solve for many parameters in two steps, as recommended for HomotopyContinuation v2:
+# solve once for random complex parameters from scratch, then track the solutions
+# from these parameters to each target with a parameter homotopy.
+Base.@nospecializeinfer @noinline function _solve_many_ab_initio(@nospecialize(F),
+        d::Dict{Symbol,Any}, @nospecialize(progress), iterator_only::Bool,
+        @nospecialize(stop_early_cb), catch_interrupt::Bool, @nospecialize(projective))
+    F isa Union{ModelKit.System,ModelKit.InterpretedSystem} || throw(ArgumentError(
+        "solving for many parameters needs a System or an InterpretedSystem"))
+    d = copy(d)
+    targets = pop!(d, :target_parameters)
+    seed = get(d, :seed, nothing)
+    rng = isnothing(seed) ? Random.Xoshiro() : Random.Xoshiro(seed)
+    p0 = randn(rng, ComplexF64, ModelKit.nparameters(F))
+    first_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _SECOND_STEP_ONLY_KWS))
+    second_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _FIRST_STEP_ONLY_KWS))
+    _with_progress(iterator_only ? false : progress, :solve, F, seed; mode = :solve) do
+        R0 = solve(F; target_parameters = p0, projective, pairs(first_kws)...)
+        solve(F, solutions(R0); start_parameters = p0, target_parameters = targets, projective,
+            iterator_only, stop_early_cb, catch_interrupt, pairs(second_kws)...)
+    end
+end
+
 Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(F_in::_StartSystemInput),
         d::Dict{Symbol,Any}, @nospecialize(progress), iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb), catch_interrupt::Bool,
         @nospecialize(target_subspace), @nospecialize(projective), @nospecialize(intrinsic))
     intrinsic === :auto || intrinsic isa Bool || throw(ArgumentError("invalid intrinsic option"))
+    if _many_targets(d)
+        isnothing(target_subspace) ||
+            throw(ArgumentError("use either target_parameters or target_subspace"))
+        return _solve_many_ab_initio(F_in, d, progress, iterator_only, stop_early_cb,
+            catch_interrupt, projective)
+    end
     intrinsic === :auto || !isnothing(target_subspace) ||
         throw(ArgumentError("intrinsic requires a target subspace"))
     F = F_in

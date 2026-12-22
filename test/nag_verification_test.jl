@@ -210,9 +210,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Clean intersect_witness_sets reports zero contradictions.
         Wc = witness_set(System([x^2 + y^2 - 1], [x, y]); dim = 1, seed = 17)
         Wl = witness_set(System([y], [x, y]); dim = 1, seed = 17)
-        res = intersect_witness_sets(Wc, Wl; seed = 17)
+        res = HomotopyContinuation._intersect_witness_sets_report(Wc, Wl; seed = 17)
         @test length(res.components) == 2
         @test isempty(res.contradictions)
+        @test length(intersect_witness_sets(Wc, Wl; seed = 17)) == 2
     end
 
     @testset "Fail-fast paired Hom1 + Hom2 start probe in u-generation" begin

@@ -29,7 +29,7 @@ end
     @test d.ranks == [0,1]
     @test local_algebra(d.witnesses).multiplicity == 2
     for (c,count) in ((1,2), (0,1), (-1,0))
-        result = real_samples(System([x^2+y^2-c],[x,y]), [2,0])
+        result = real_points_per_component(System([x^2+y^2-c],[x,y]), [2,0])
         @test length(result.points) == count
         @test all(p -> abs(sum(abs2, p) - c) < 1e-10, result.points)
     end

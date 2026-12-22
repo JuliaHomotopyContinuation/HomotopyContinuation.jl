@@ -69,8 +69,8 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
     ids = isnothing(path_ids) ? Int[h.path_index for h in handles] : copy(path_ids)
     sort!(unique!(ids))
     if isempty(ids)
-        return (; decomposition = D, stage_id, retracked = Int[], recovered = Int[],
-            still_unresolved = Int[], new_points = _Point[])
+        return DecompositionUpdate((; operation = :retrack, decomposition = D, stage_id,
+            retracked = Int[], recovered = Int[], still_unresolved = Int[], new_points = _Point[]))
     end
     reports = copy(D.reports)
     sets = copy(D.sets)
@@ -187,7 +187,8 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
     end
 
     D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
-    (; decomposition = D_new, stage_id, retracked = ids, recovered, still_unresolved, new_points)
+    DecompositionUpdate((; operation = :retrack, decomposition = D_new, stage_id,
+        retracked = ids, recovered, still_unresolved, new_points))
 end
 
 Base.@nospecializeinfer function _resolve_slice_enhanced(sys::System, support::System,
@@ -438,8 +439,9 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
     end
 
     D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
-    (; decomposition = D_new, resolved_stages, higher_dimensional = total_higher,
-        deflated = total_deflated, lvz_deflations = all_lvz, remaining_singular = total_rem_sing)
+    DecompositionUpdate((; operation = :resolve_singular, decomposition = D_new,
+        resolved_stages, higher_dimensional = total_higher, deflated = total_deflated,
+        lvz_deflations = all_lvz, remaining_singular = total_rem_sing))
 end
 
 """
@@ -588,7 +590,8 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
     end
 
     D_new = NumericalDecomposition(D.system, sets, new_comps, reports, D.seed)
-    (; decomposition = D_new, refined_sets, upgraded_components, recovered_witnesses)
+    DecompositionUpdate((; operation = :refine_partition, decomposition = D_new,
+        refined_sets, upgraded_components, recovered_witnesses))
 end
 
 """
@@ -727,19 +730,22 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
         eff_action = :unscaled_solve
         rt = retrack(D, stage_id; certified = false, profile = :thorough, scaling = :none,
             workers, checkpoints, checkpoint_revision, seed = eff_seed)
-        return (; decomposition = rt.decomposition, stage_id, action = eff_action,
-            improved = !isempty(rt.recovered))
+        return DecompositionUpdate((; operation = :retry_stage,
+            decomposition = rt.decomposition, stage_id, action = eff_action,
+            improved = !isempty(rt.recovered)))
     elseif stage in (:u_generation, :regeneration, :prepare, :cascade)
         eff_action = :certify_failed_paths
         rt = retrack(D, stage_id; certified = true, workers, checkpoints, checkpoint_revision, seed = eff_seed)
-        return (; decomposition = rt.decomposition, stage_id, action = eff_action,
-            improved = !isempty(rt.recovered))
+        return DecompositionUpdate((; operation = :retry_stage,
+            decomposition = rt.decomposition, stage_id, action = eff_action,
+            improved = !isempty(rt.recovered)))
     else
         throw(ArgumentError("stage [$stage_id] (:$stage) does not support retry_stage"))
     end
 
     D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
-    (; decomposition = D_new, stage_id, action = eff_action, improved)
+    DecompositionUpdate((; operation = :retry_stage, decomposition = D_new, stage_id,
+        action = eff_action, improved))
 end
 
 """
@@ -892,4 +898,63 @@ function compare_decompositions(D1::NumericalDecomposition, D2::NumericalDecompo
         isempty(inconclusive) && degs1 == degs2
     DecompositionComparison(agree, degs1, degs2, matches, only_1, only_2,
         splits_or_merges, inconclusive)
+end
+
+"""
+    DecompositionUpdate
+
+Result of [`retrack`](@ref), [`resolve_singular`](@ref), [`refine_partition`](@ref),
+[`retry_stage`](@ref) and `cross_check(D)`. The field `decomposition` holds the updated
+[`NumericalDecomposition`](@ref) and `operation` names the function. The other fields
+describe the changes; they depend on the operation.
+"""
+@named_result DecompositionUpdate
+
+Base.show(io::IO, U::DecompositionUpdate) = print(io, "DecompositionUpdate(:", U.operation,
+    ", ", _update_summary(U), ")")
+
+_update_value(v::AbstractVector) = isempty(v) ? "none" :
+    eltype(v) <: Integer ? _short_list(v) : string(length(v))
+_update_value(v::Bool) = v ? "yes" : "no"
+_update_value(v::Symbol) = string(v)
+_update_value(v) = string(v)
+
+function _update_summary(U::DecompositionUpdate)
+    op = U.operation
+    op === :retrack && return "$(length(U.recovered)) of $(length(U.retracked)) paths recovered"
+    op === :resolve_singular && return "$(U.remaining_singular) singular endpoints remain"
+    op === :refine_partition && return "$(length(U.refined_sets)) witness sets refined"
+    op === :retry_stage && return U.improved ? "improved" : "no improvement"
+    op === :cross_check && return U.passed ? "passed" : "failed"
+    ""
+end
+
+const _UPDATE_LABELS = Dict(
+    :stage_id => "stage", :retracked => "retracked paths", :recovered => "recovered paths",
+    :still_unresolved => "still unresolved paths", :new_points => "new witness points",
+    :resolved_stages => "resolved stages", :higher_dimensional => "endpoints on larger components",
+    :deflated => "deflated endpoints", :lvz_deflations => "LVZ deflations",
+    :remaining_singular => "remaining singular endpoints", :refined_sets => "refined witness sets",
+    :upgraded_components => "upgraded components", :recovered_witnesses => "recovered witnesses",
+    :action => "action", :improved => "improved", :passed => "passed",
+    :results => "checks", :extra_paths => "extra paths")
+
+function Base.show(io::IO, ::MIME"text/plain", U::DecompositionUpdate)
+    _print_block(io) do io
+        println(io, "DecompositionUpdate (", U.operation, "):")
+        for k in keys(U)
+            k in (:operation, :decomposition) && continue
+            v = getproperty(U, k)
+            label = get(_UPDATE_LABELS, k, string(k))
+            if k === :results
+                println(io, " • checks → ", count(r -> r.passed, v), " of ", length(v), " passed")
+                for r in v
+                    println(io, "     ", sprint(show, r))
+                end
+            else
+                println(io, " • ", label, " → ", _update_value(v))
+            end
+        end
+        print(io, " • decomposition → ", sprint(show, U.decomposition))
+    end
 end

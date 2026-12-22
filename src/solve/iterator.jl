@@ -41,6 +41,25 @@ Base.eltype(::Type{<:ResultIterator}) = PathRecord
 Base.length(it::ResultIterator) = isnothing(it.mask) ? length(it.starts) : count(it.mask)
 Base.show(io::IO, it::ResultIterator) = print(io, "ResultIterator(", length(it), " paths)")
 
+function _start_solutions_name(starts)
+    starts isa _StartPaths && return _start_solutions_name(starts.source)
+    string(nameof(typeof(starts)))
+end
+
+Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = _print_block(io) do io
+    _print_header(io, "ResultIterator")
+    println(io, "•  start solutions: ", _start_solutions_name(it.starts))
+    S = it.solver
+    if hasproperty(S, :base_H)
+        H = try unwrap_homotopy(S.base_H) catch; S.base_H end
+        println(io, "•  homotopy: ", nameof(typeof(H)))
+    end
+    isnothing(it.mask) || println(io, "•  filtering bitmask")
+    # Information that v2 did not have.
+    n = length(it)
+    println(io, "•  $n $(_plural("path", n))")
+end
+
 """Evaluate the predicate once per selected path. Keep the original start indices."""
 function bitmask_filter(f, it::ResultIterator)
     mask = falses(length(it.starts))

@@ -297,6 +297,10 @@ struct PolyhedralStartSolutionsIterator <: AbstractVector{ToricStartPoint}
 end
 
 Base.size(it::PolyhedralStartSolutionsIterator) = (it.total,)
+Base.show(io::IO, it::PolyhedralStartSolutionsIterator) =
+    print(io, "PolyhedralStartSolutionsIterator() with ", it.total, " start ",
+        _plural("solution", it.total))
+Base.show(io::IO, ::MIME"text/plain", it::PolyhedralStartSolutionsIterator) = show(io, it)
 Base.length(it::PolyhedralStartSolutionsIterator) = it.total
 Base.IndexStyle(::Type{PolyhedralStartSolutionsIterator}) = IndexLinear()
 

@@ -273,13 +273,22 @@ end
 Return a Boolean or `missing` if the test is inconclusive. Use `membership(W, point)`
 for the explicit status. An incomplete slice cannot establish nonmembership.
 """
-function membership(x::AbstractVector{<:Number}, W::WitnessSet; show_progress::Bool = false,
+function membership(x::AbstractVector{<:Number}, W::WitnessSet; show_progress = false,
         workers = nothing, threading = nothing, kwargs...)
     status = membership(W, x; workers = _worker_count(workers, threading), kwargs...)
     status === :inconclusive ? missing : status === :member
 end
-membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet; kwargs...) =
-    [membership(x, W; kwargs...) for x in xs]
+function membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
+        show_progress = false, kwargs...)
+    _with_progress(show_progress, :membership, W.system, nothing; mode = :membership) do
+        n = length(xs)
+        map(enumerate(xs)) do (i, x)
+            r = membership(x, W; kwargs...)
+            n > 1 && _progress_batch(:membership, i, n)
+            r
+        end
+    end
+end
 
 function _compatible_partition(first, second)
     all(eachindex(first.components)) do i

@@ -141,6 +141,20 @@ struct IteratorCertificationResult
     starts::Int
     paths::Int
 end
+Base.show(io::IO, R::IteratorCertificationResult) = print(io, "IteratorCertificationResult(",
+    ncertified(R.result), " certified of ", R.paths, " paths)")
+function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
+    HomotopyContinuation._print_block(io) do io
+        HomotopyContinuation._print_header(io, "IteratorCertificationResult")
+        println(io, "• start iterator length: ", R.starts)
+        println(io, "• tracked paths: ", R.paths)
+        c, r = ncertified(R.result), nreal_certified(R.result)
+        println(io, "• individually certified: ", c, " (", r, " real, ", c - r, " complex)")
+        println(io, "• not certified: ", length(certificates(R.result)) - c)
+        d, dr = ndistinct_certified(R.result), ndistinct_real_certified(R.result)
+        print(io, "• distinct certified: ", d, " (", dr, " real, ", d - dr, " complex)")
+    end
+end
 start_iterator_length(R::IteratorCertificationResult) = R.starts
 target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.result))
 npaths(R::IteratorCertificationResult) = R.paths

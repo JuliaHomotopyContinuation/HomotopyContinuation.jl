@@ -115,7 +115,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         cut = intersect_hypersurface(W, y)
         @test dim(only(cut.sets)) == 0 && degree(only(cut.sets)) == 2
         V = witness_set(System([y], [x,y]); dim = 1)
-        @test length(intersect_witness_sets(W, V).components) == 2
+        @test length(intersect_witness_sets(W, V)) == 2
     end
 
     @testset "Projection and projective slices" begin
@@ -153,7 +153,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         cusp = local_branches(System([y^2-x^3], [x,y]), [0,0]; radius = 1e-3, neighborhood = 0.1)
         @test length(node.cycles) == 2
         @test length(cusp.cycles) == 1
-        crit = critical_points(System([x^2+y^2-1],[x,y]), [2,0])
+        crit = ed_critical_points(System([x^2+y^2-1],[x,y]), [2,0])
         @test sort([real(p[1]) for p in crit.real_points]) ≈ [-1,1]
     end
 end
