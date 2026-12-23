@@ -48,16 +48,8 @@ end
 # Retarget a `ParameterHomotopy` in place to new start/target parameters `(p, q)` with zero
 # heap allocation (used by reusable `Solver` pools and cached chart homotopies).
 function retarget_homotopy!(H::ParameterHomotopy, p::AbstractVector, q::AbstractVector)
-    length(p) == length(H.p) || throw(
-        DimensionMismatch(
-            "expected $(length(H.p)) start parameters, got $(length(p))"
-        )
-    )
-    length(q) == length(H.q) || throw(
-        DimensionMismatch(
-            "expected $(length(H.q)) target parameters, got $(length(q))"
-        )
-    )
+    length(p) == length(H.p) || throw(DimensionMismatch("start parameter length mismatch"))
+    length(q) == length(H.q) || throw(DimensionMismatch("target parameter length mismatch"))
     @inbounds for i in eachindex(H.p)
         H.p[i] = ComplexF64(p[i])
         H.q[i] = ComplexF64(q[i])

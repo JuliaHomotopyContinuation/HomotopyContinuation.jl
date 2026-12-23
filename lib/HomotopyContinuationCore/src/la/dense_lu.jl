@@ -187,7 +187,7 @@ A zero pivot column is skipped and recorded: `issuccess(F)` is then `false`.
 """
 function factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
     n = size(F.re, 1)
-    size(A) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")
+    size(A) == (n, n) || throw(DimensionMismatch("SplitLU matrix dimension mismatch"))
     n == 0 && (F.nonsingular[] = true; return F)
     F.use_lapack && return _factorize_lapack!(F, A)
     _unpack_split!(F, A)
@@ -417,7 +417,7 @@ function LinearAlgebra.ldiv!(
         b::AbstractVector,
     )
     n = size(F.re, 1)
-    length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
+    length(x) == length(b) == n || throw(DimensionMismatch("SplitLU vector length mismatch"))
     n == 0 && return x
     F.use_lapack && return _ldiv_lapack!(x, F, b)
     xr, xi = F.xre, F.xim
