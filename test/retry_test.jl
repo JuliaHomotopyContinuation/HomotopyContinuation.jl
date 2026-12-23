@@ -104,13 +104,14 @@ end
 end
 
 @testset "Isolation before deflation" begin
+    # Regeneration does not find components with multiplicities.
     @var x y
     F = System([x^2 - 6x + 9], [x, y])
     checkpoints = MemoryCheckpoints()
-    raw = nid(F; retry = false, seed = 17, checkpoints)
+    raw = nid(F; method = :slices, retry = false, seed = 17, checkpoints)
     @test diagnose(raw).status === :partial
     @test isempty(raw.sets)
-    D = nid(F; seed = 17, checkpoints)
+    D = nid(F; method = :slices, seed = 17, checkpoints)
     @test diagnose(D).status === :recovered
     W = only(D.sets)
     @test degree(W) == dim(W) == 1
