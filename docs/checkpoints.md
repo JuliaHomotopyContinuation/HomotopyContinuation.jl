@@ -38,7 +38,7 @@ certify a solution or prove that a path encountered a singularity.
 
 ## Automatic recovery
 
-HomotopyContinuation can repeat a failed operation once at each of the following stages.
+HomotopyContinuation can repeat a failed operation at each of the following stages.
 It keeps the original evidence. Use `diagnose(D)` for a decomposition,
 `diagnose(run)` for a certified path run or `diagnose(err)` after a
 `CheckpointRejected` exception.
@@ -48,7 +48,8 @@ It keeps the original evidence. Use `diagnose(D)` for a decomposition,
 | A stored record fails its checksum or its validation | Recompute that record or load the previous monodromy state. | Apply the same stage checks again. |
 | A certified path reaches a step or precision limit or appears singular | Track only the affected paths from the last checked roots. Change the predictor and first step. | Use the same parameter segment, the same step count and precision limits per attempt, and the same proof checks. Certify the endpoints again and separate them from all earlier endpoints. |
 | An ordinary incremental move has a failed reverse check or an uncertain regular endpoint | Try certified forward tracking from the original start. | Accept only a successful proof. The first path verdict stays in the report. |
-| A numerical u-generation preparation still fails | Repeat the cut with fresh auxiliary data from the same parent. On leg 2, test for removable factors on the certified start boxes. | Check the reduced starts before use. All required preparation paths must pass before the next leg. Check the endpoints against the full equations. |
+| The first homotopy of `:regeneration` or `:u_regeneration` fails, or its endpoints cannot start the second one | Repeat it with fresh random data from the same witnesses, up to five attempts. | All paths must pass. The last attempt keeps the paths that succeed, and the result is partial. |
+| Two paths of an intersection have the same regular endpoint | Track both paths again with the thorough profile. | The endpoints must differ. Otherwise the report lists them in `collisions` and is partial. |
 | An independent slice has failed or duplicate paths | Use a new start seed and the thorough profile. For a failed lower slice with a common explicit factor, solve the cofactor equations. | Require fewer unresolved paths and retain every accepted regular root class on the full slice. Keep any isolated multiple witness that passes the local checks. |
 | A winding cycle is incomplete | Retry the same slice with the Cauchy endgame. | Check the cycles again. Apply the same retention test. |
 | A regular endpoint is uncertain | Retry the slice without automatic scaling. | Keep the same certification requirements. A large coordinate alone cannot establish divergence. |
@@ -114,7 +115,10 @@ means that the extra checks or a retry resolved the issues. `:partial` means tha
 uncertainty remains. `:blocked` means the next stage could not start.
 None of these states proves that the full decomposition is complete.
 
-## Run the three legs of u-generation
+## Run the three legs of u-regeneration
+
+The moves below follow the same steps as `method = :u_regeneration`, but with
+certified paths and explicit waypoints.
 
 Run these commands from the repository root. Use a private directory on
 a local disk.

@@ -94,6 +94,35 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test sum(degree, intersect_witness_sets(circle, line; seed = 8)) == 2
         @test sum(degree, diagonal_intersection(circle, line; seed = 9)) == 2
     end
+
+    @testset "local_algebra of the source" begin
+        @var x y u
+        mults(PW; kw...) = [local_algebra(PW, i, j; kw...).multiplicity
+            for i in eachindex(lifts(PW)) for j in eachindex(lifts(PW)[i])]
+        # Reduced image, but the source is double in the direction of the fibers
+        PW = pseudo_witness_set(System([y - x^2, u^2], [x, y, u]), [x, y]; seed = 1)
+        @test mults(PW) == [2, 2]
+        @test local_algebra(PW).point == lifts(PW)[1][1]
+        # Two points over each image point, and the same after moving the slices
+        PW = pseudo_witness_set(System([(y - x^2)^2, u^2 - x], [x, y, u]), [x, y]; seed = 1)
+        @test mults(PW) == fill(2, 4)
+        @test mults(move_slice(PW, rand_subspace(2; codim = 1))) == fill(2, 4)
+        # Positive-dimensional fibers need the fiber slice
+        PW = pseudo_witness_set(System([(y - x^2)^3], [x, y, u]), [x, y]; seed = 1)
+        @test mults(PW) == [3, 3]
+        # Reduced source
+        PW = pseudo_witness_set(System([y - x^2, u - x], [x, y, u]), [x, y]; seed = 1)
+        @test mults(PW) == [1, 1]
+        # Undecomposed witness set: the multiplicity depends on the point
+        W = witness_set(System([(y - x^2)^2 * (x + y - 3)], [x, y]); dim = 1, seed = 1)
+        @test sort([local_algebra(W, i).multiplicity for i in 1:degree(W)]) == [1, 2, 2]
+        # Nonlinear maps
+        F = System([(x^2 + y^2 - 1)^2], [x, y]); p = ComplexF64[0.6, 0.8]
+        for map in (PolynomialMap(System([x^2, y], [x, y])), RationalMap([x / (y + 2), y], [x, y]))
+            PW = pseudo_witness_set(F, map; seed_points = [p], seed = 1)
+            @test all(==(2), mults(PW))
+        end
+    end
 end
 
 end

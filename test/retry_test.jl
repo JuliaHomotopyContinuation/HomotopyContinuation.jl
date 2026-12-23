@@ -81,29 +81,15 @@ end
     @test occursin("partial", sprint(show, MIME"text/plain"(), direct))
 end
 
-@testset "Retry a cut with a retained common factor" begin
+@testset "Cut next to a retained component with a common factor" begin
+    # Some paths of the cut end on the retained component, where the equations are singular.
     @var x y z w
-    F = System([x*z], [x,y,z,w])
-    L = LinearSubspace([1 0 1 0; 0 1 0 0; 0 0 0 1], [1,1,1])
-    W = witness_set(F, L, [[0,1,1,1], [1,1,0,1]])
-    cut = W.points[2:2]
-    V, h = HomotopyContinuation._cofactor_cut(W, cut, x*w)
-    @test V.points == cut && degree(V) == 1
-    @test expressions(V.support) == [z]
-    @test h == w
-    @test isnothing(HomotopyContinuation._cofactor_cut(W, W.points, x*w))
-    @test isnothing(HomotopyContinuation._cofactor_cut(W, W.points[1:1], x*w))
-    @test isnothing(HomotopyContinuation._cofactor_cut(W, cut, y*w))
-    @test isnothing(HomotopyContinuation._cofactor_cut(witness_set(F, L, cut), cut, x*w))
-
-    G = System([x*z, x*w, y*z], [x,y,z,w])
-    M = LinearSubspace([1 0 1 1; 0 1 1 2], [1,3])
-    U = witness_set(G, M, [[0,0,-1,2], [0,1,0,1], [1,3,0,0]])
-    T, equation = HomotopyContinuation._cofactor_cut(U, U.points[2:2], y*w)
-    @test expressions(T.support) == [x,z]
-    @test equation == y*w
-    @test expressions(U.support) == expressions(G)
-    @test isnothing(HomotopyContinuation._cofactor_cut(U, [U.points[2], U.points[2]], y*w))
+    for seed in 1:3
+        D = nid(System([x*z, x*w], [x,y,z,w]); method = :u_regeneration, seed, progress = false)
+        @test sort([(dim(W), degree(W)) for W in components(D)]) == [(2, 1), (3, 1)]
+        D = nid(System([x*z, x*w, y*z, y*w], [x,y,z,w]); method = :u_regeneration, seed, progress = false)
+        @test [(dim(W), degree(W)) for W in components(D)] == [(2, 1), (2, 1)]
+    end
 end
 
 @testset "Isolation before deflation" begin

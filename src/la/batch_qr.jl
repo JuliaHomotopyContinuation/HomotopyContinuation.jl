@@ -51,7 +51,7 @@ struct BatchQR{W}
     nonsingular::Vector{Bool}
 end
 
-function BatchQR{W}(m::Int, n::Int; equilibrate::Bool = true) where {W}
+function BatchQR{W}(m::Int, n::Int; equilibrate::Bool = m == n) where {W}
     m >= n >= 0 || throw(ArgumentError("BatchQR requires m >= n >= 0, got ($m, $n)"))
     z = zero(ComplexVec{W})
     BatchQR{W}(m, n, equilibrate, fill(z, m, n), fill(z, n), zeros(Float64, W, n),
@@ -568,7 +568,7 @@ end
                 v = hypot(raw_b[w, i], raw_b[wi, i])
                 ores = max(ores, v)
             end
-            F.orth_res[w] = ores
+            F.orth_res[w] = ores * _inv_scale(view(invd, w, :))
         end
         X
     end
@@ -715,7 +715,7 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchQR{W}, B::Vector{ComplexV
                 v = hypot(raw_b[w, i], raw_b[wi, i])
                 ores = max(ores, v)
             end
-            F.orth_res[w] = ores
+            F.orth_res[w] = ores * _inv_scale(view(invd, w, :))
         end
         for j = n:-1:1
             id = ntuple(w -> @inbounds(invd[w, j]), Val(W))

@@ -58,14 +58,14 @@ v3-certified distinct zeros (`40/40` complete).
 
 Use [numerical decomposition](docs/geometry.md) to compute witness sets,
 sample a component or test membership. The five methods include the
-classical cascade, the regenerative cascade and u-generation.
+classical cascade, the regenerative cascade and u-regeneration.
 
 ```julia
 using HomotopyContinuation
 @var x y
 c = x^2 + y^2 - 9
 F = System([c*(x+y-3), c*(x-y-1)], [x,y])
-D = nid(F; method = :u_generation, seed = 17)
+D = nid(F; method = :u_regeneration, seed = 17)
 [(dim(W), degree(W)) for W in components(D)]  # [(1, 2), (0, 1)]
 ```
 
@@ -99,6 +99,9 @@ remain unresolved. The [recovery guide](docs/checkpoints.md#automatic-recovery)
 explains the checks on each replacement. Use `D.reports` for the path
 data. A numerical trace pass alone cannot establish completeness or
 irreducibility.
+
+See [linear subspaces](docs/linear_subspaces.md) for the construction of
+slices, for example the product `L × K`.
 
 ## Track regular solutions
 
@@ -138,7 +141,7 @@ storage. You can use the standard solver for a system or for one matrix.
 Use [checkpoints](docs/checkpoints.md) to resume a computation from disk.
 For square affine systems, `checkpointed_certify_paths` checks the
 roots at every waypoint before it starts the next leg. Use `restart_from`
-to repeat a suspect leg and all later legs. The [u-generation example](benchmarks/nag/checkpoints.jl)
+to repeat a suspect leg and all later legs. The [u-regeneration example](benchmarks/nag/checkpoints.jl)
 shows how to continue a run in a new Julia process.
 Pass `checkpoints = "path/to/directory"` to `solve(F; ...)`, `nid`,
 `monodromy_solve`, `monodromy_decompose!` or `certify_monodromy_group`.

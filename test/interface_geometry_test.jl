@@ -11,7 +11,7 @@
     @test_throws ArgumentError MonodromyOptions(; expected=2, target_solutions_count=3)
 
     c = x^2+y^2-9
-    for method in (:slices, :u_generation)
+    for method in (:slices, :u_regeneration)
         D = nid([c*(x+y-3), c*(x-y-1)]; method, opts...)
         @test degrees(D) == Dict(1=>[2], 0=>[1])
         @test ncomponents(D) == 2

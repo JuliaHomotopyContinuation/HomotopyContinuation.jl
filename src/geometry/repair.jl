@@ -79,10 +79,11 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
     still_unresolved = Int[]
     new_points = _Point[]
 
-    if stage in (:u_generation, :regeneration, :prepare, :cascade) &&
+    if stage in (:u_regeneration, :regeneration, :prepare, :cascade) &&
             haskey(r, :starts) && haskey(r, :p) && haskey(r, :q) && haskey(r, :system)
         F = r.system
         sys_interp = InterpretedSystem(F)
+        subspaces = get(r, :subspaces, nothing)
         p, q = r.p, r.q
         starts_vec = r.starts
         new_retries = NamedTuple[t for t in get(r, :retries, NamedTuple[])]
@@ -90,7 +91,19 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
         for id in ids
             1 <= id <= length(starts_vec) || throw(ArgumentError("path_id $id out of range 1:$(length(starts_vec))"))
             x0 = starts_vec[id]
-            if certified
+            if !isnothing(subspaces)
+                # A different path can have a different endpoint. Track the same geodesic.
+                rec = _retrack_leg(r, x0)
+                if is_accepted(rec)
+                    push!(recovered, id)
+                    delete!(new_collisions, id)
+                    push!(new_points, copy(rec.x))
+                    push!(new_retries, (; index = id, reason = :surgical_retrack,
+                        result = (; certified = true, return_code = :retracked)))
+                else
+                    push!(still_unresolved, id)
+                end
+            elseif certified
                 res = only(certify_paths(F, [x0], p, q; workers = 1))
                 push!(new_retries, (; index = id, reason = :surgical_retrack, result = res))
                 if res.certified
@@ -124,7 +137,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
         col_vec = sort!(collect(new_collisions))
         n_amb = nvariables(D.system)
         # If newly recovered points match an existing witness set at `r.dimension`, merge them safely.
-        if !isempty(new_points) && stage in (:u_generation, :regeneration, :cascade)
+        if !isempty(new_points) && stage in (:u_regeneration, :regeneration, :cascade)
             amb_pts = _Point[pt[1:min(n_amb, length(pt))] for pt in new_points]
             for (ws_i, W) in enumerate(sets)
                 dim(W) == r.dimension || continue
@@ -308,7 +321,7 @@ end
                      dd_ldt=true, workers=1, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
 
 Resolve unexplained singular clusters across any stage of `D` (all 5 discovery methods:
-`:slices`, `:u_generation`, `:regeneration`, `:cascade`, `:cascade_start`) using early-cutout
+`:slices`, `:u_regeneration`, `:regeneration`, `:cascade`, `:cascade_start`) using early-cutout
 DD Macaulay LDT, higher-dimensional membership (up to `max_forward_degree`), ambient stratum
 regularization, and slice-constrained LVZ lifted deflation (`deflate_lvz`).
 Non-destructive: returns `(; decomposition, resolved_stages, higher_dimensional, deflated, lvz_deflations, remaining_singular)`.
@@ -333,7 +346,7 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
     target_ids = if isnothing(stage_id)
         Int[i for (i, r) in enumerate(D.reports) if
             (r.stage === :slice && (:singular in r.statuses || :unresolved in r.statuses)) ||
-            (r.stage in (:u_generation, :regeneration, :cascade, :cascade_start) && haskey(r, :result))]
+            (r.stage in (:u_regeneration, :regeneration, :cascade, :cascade_start) && haskey(r, :result))]
     else
         1 <= stage_id <= length(D.reports) || throw(ArgumentError("invalid stage_id $stage_id"))
         Int[stage_id]
@@ -372,7 +385,7 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
             total_deflated += res.deflated
             total_rem_sing += res.remaining_singular
             append!(all_lvz, res.lvz_deflations)
-        elseif r.stage in (:u_generation, :regeneration, :cascade, :cascade_start) && haskey(r, :result)
+        elseif r.stage in (:u_regeneration, :regeneration, :cascade, :cascade_start) && haskey(r, :result)
             batches = r.result isa SolveResult ? SolveResult[r.result] :
                 r.result isa AbstractVector{SolveResult} ? r.result : SolveResult[]
             isempty(batches) && continue
@@ -603,7 +616,7 @@ re-running unrelated stages:
 - `:slice`: `:fresh_squaring` (default for overdetermined) or `:new_slice` (fresh generic slice `L₂`)
 - `:containment` / `:split`: `:recheck_containment` (forced DD + perturbed-slice resampling + trace checksum)
 - `:cascade_start`: thorough unscaled re-solve with fresh seed
-- `:u_generation` / `:regeneration` / `:prepare`: re-runs the cut leg via `retrack` with certified paths.
+- `:u_regeneration` / `:regeneration` / `:prepare`: re-runs the cut leg via `retrack` with certified paths.
 """
 Base.@nospecializeinfer function retry_stage(D::NumericalDecomposition, stage_id::Int;
         action::Symbol = :auto, seed::Union{Nothing,Integer} = nothing, workers::Int = 1,
@@ -695,10 +708,9 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
         L_ref = !isnothing(W_idx) ? sets[W_idx].slice :
             (!isnothing(merge_r) ? reports[merge_r].slice : nothing)
         if !isnothing(L_ref) && !isempty(pts)
-            S_full = _sliced_system(support, L_ref)
-            spec = _row_scale_spec(S_full)
-            ref = _refine_dd_system(spec.interp, pts; workers)
-            u_dd = Vector{ComplexDF64}(undef, size(S_full, 1))
+            spec = _row_scale_spec(support, L_ref)
+            ref = _refine_dd_system(spec, pts; workers)
+            u_dd = Vector{ComplexDF64}(undef, size(spec.sys, 1))
             hits_new = _Point[]
             rem_new = _Point[]
             verdicts_new = Symbol[]
@@ -733,7 +745,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
         return DecompositionUpdate((; operation = :retry_stage,
             decomposition = rt.decomposition, stage_id, action = eff_action,
             improved = !isempty(rt.recovered)))
-    elseif stage in (:u_generation, :regeneration, :prepare, :cascade)
+    elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade)
         eff_action = :certify_failed_paths
         rt = retrack(D, stage_id; certified = true, workers, checkpoints, checkpoint_revision, seed = eff_seed)
         return DecompositionUpdate((; operation = :retry_stage,

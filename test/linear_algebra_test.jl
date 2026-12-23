@@ -998,11 +998,12 @@ end
                 x_ref = Aeq \ beq
                 @test norm(x - x_ref) / max(1.0, norm(x_ref)) < 1e-12
                 r_perp = beq - Aeq * x_ref
-                # orth_res = ‖Q₂ᴴ D_r b‖_∞; verify ≤ ‖r_perp‖₂ and bounded below by ‖r_perp‖₂ / √(m-n)
+                # orth_res = ‖Q₂ᴴ D_r b‖_∞ / max|R_jj|; verify ≤ ‖r_perp‖₂ and bounded below by ‖r_perp‖₂ / √(m-n)
                 if m > n
                     rp_norm = norm(r_perp)
-                    @test orth_residual(F) <= rp_norm * (1.0 + 1e-12)
-                    @test orth_residual(F) >= rp_norm / sqrt(m - n) * (1.0 - 1e-12)
+                    piv = maximum(j -> abs(F.re[j, j]), 1:n)
+                    @test piv * orth_residual(F) <= rp_norm * (1.0 + 1e-12)
+                    @test piv * orth_residual(F) >= rp_norm / sqrt(m - n) * (1.0 - 1e-12)
                 else
                     @test orth_residual(F) == 0.0
                 end
@@ -1091,7 +1092,7 @@ end
         for (m, n) in ((5, 3), (12, 6))
             A_f64 = randn(rng, ComplexF64, m, n)
             x_f64 = randn(rng, ComplexF64, n)
-            # Perturb rows by 2^±40 to stress DD/QD row equilibration
+            # Perturb rows by 2^±40 to stress badly scaled rows
             rsh = [ldexp(1.0, 40 * (isodd(i) ? 1 : -1)) for i = 1:m]
             A_dd = ComplexDF64.(Diagonal(rsh) * A_f64)
             x_dd_true = ComplexDF64.(x_f64)
@@ -1105,10 +1106,23 @@ end
             @test Float64(norm(x_dd - x_dd_true) / norm(x_dd_true)) < 1e-28
             @test orth_residual(F_dd) < 1e-27
 
-            # Off-variety residual detection in DD (O(1) relative perturbation on row `end`)
+            # Off-variety residual detection in DD (O(1) relative perturbation on row `end`).
+            # With such badly scaled rows it needs row equilibration.
             b_off = copy(b_dd); b_off[end] += ComplexDF64(rsh[end])
-            ldiv!(x_dd, F_dd, b_off)
-            @test orth_residual(F_dd) > 1e-4
+            F_eq = SolverDDLA(SplitDDQR(m, n; equilibrate = true))
+            factorize!(F_eq, A_dd)
+            ldiv!(x_dd, F_eq, b_off)
+            @test orth_residual(F_eq) > 1e-4
+
+            # Without it, multiplying the whole system by a constant does not change the residual
+            A_1 = ComplexDF64.(A_f64)
+            b_1 = A_1 * x_dd_true
+            b_1[end] += one(ComplexDF64)
+            for c in (2.0^-60, 1.0, 2.0^60)
+                factorize!(F_dd, c .* A_1)
+                ldiv!(x_dd, F_dd, c .* b_1)
+                @test orth_residual(F_dd) > 1e-4
+            end
 
             # Quad-double ExtendedQR{ComplexQD}
             A_qd = ComplexQD.(Diagonal(rsh) * A_f64)

@@ -200,6 +200,19 @@
         @test norm(L1.A * L12.u0 - L1.b) < 1e-12
         @test norm(L2.A * L12.u0 - L2.b) < 1e-12
 
+        # Products: both descriptions, orthonormality and more than two factors
+        P12 = L1 × L2
+        @test (dim(P12), codim(P12), ambient_dim(P12)) == (dim(L1) + dim(L2), 3, 10)
+        xy = [L1.u0 + L1.Y * randn(rng, ComplexF64, 3); L2.u0 + L2.Y * randn(rng, ComplexF64, 4)]
+        @test norm(P12(xy)) < 1e-12
+        @test norm(P12.A * (P12.u0 + P12.Y * randn(rng, ComplexF64, 7)) - P12.b) < 1e-12
+        @test P12.A * P12.A' ≈ I && P12.Y' * P12.Y ≈ I && norm(P12.Y' * P12.u0) < 1e-12
+        point = LinearSubspace([1 0; 0 1], [2, 3])
+        P3 = point × LinearSubspace(zeros(0, 2)) × L1
+        @test (dim(P3), ambient_dim(P3)) == (2 + dim(L1), 9)
+        @test eltype(point × point) == Float64 && (point × point).u0 ≈ [2, 3, 2, 3]
+        @test dim(rand_subspace(3; dim = 1) × rand_subspace(2; dim = 1)) == 2
+
         # 3b. atan-stabilized grassmannian_svd tiny-angle accuracy
         n_g, k_g = 6, 5
         Q0 = Matrix(qr(randn(rng, ComplexF64, n_g, n_g)).Q)
@@ -365,6 +378,20 @@
         @test sort(length.(dec.components)) == [1, 3]
         @test all(dec.verified)
         @test all(e -> e < 1e-12, dec.trace_errors)
+
+        # 4e'. One equation has zero gradient along the whole path (x*z on the plane x = z = 0)
+        @var px py pz pw
+        F_van = System([px * pz, px * pw, py * pz]; variables = [px, py, pz, pw])
+        rng_v = Random.Xoshiro(714)
+        for _ in 1:5
+            V, W = (rand_subspace(4; codim = 2, rng = rng_v) for _ in 1:2)
+            y0, w0 = V.A[:, [2, 4]] \ V.b
+            r = solve(F_van, [ComplexF64[0, y0, 0, w0]]; start_subspace = V, target_subspace = W)
+            @test nsolutions(r) == 1
+            sol = only(solutions(r))
+            @test norm(W.A * sol - W.b) < 1e-10
+            @test abs(sol[1]) + abs(sol[3]) < 1e-10
+        end
 
         # 4f. Zero internal HomotopyContinuation-vs-HomotopyContinuation method ambiguities
         amb = filter(p -> p[1].module == HomotopyContinuation && p[2].module == HomotopyContinuation, Test.detect_ambiguities(HomotopyContinuation))

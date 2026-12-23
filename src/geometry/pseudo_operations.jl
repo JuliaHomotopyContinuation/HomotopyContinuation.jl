@@ -410,6 +410,35 @@ image_dimension(PW::PseudoWitnessSet, map; kwargs...) =
     image_dimension(PW.support, _compose_map(PW, map), _representative_lifts(PW);
         expected_source_dim = PW.source_dim, kwargs...)
 
+# The original equations of the source together with both slices.
+function _sliced_system(PW::PseudoWitnessSet)
+    F = PW.system
+    vars = variables(F)
+    System([ModelKit.inline_defs(F); _pullback_slice_rows(PW.map, PW.image_slice, vars);
+        _slice_rows(PW.fiber_slice, vars)], vars, F.parameters; variable_groups = F.variable_groups)
+end
+
+"""
+    local_algebra(PW::PseudoWitnessSet, i = 1, j = 1; kwargs...)
+
+Local algebra of the source `X` at `lifts(PW)[i][j]`, the `j`-th point over the `i`-th
+image point. The original equations of `X` are cut with the image slice and the fiber
+slice. The keyword arguments are those of [`local_algebra`](@ref).
+
+The multiplicity is the one of `X`, not the one of the image. The image can have a smaller
+multiplicity, because `X` can be nonreduced in the direction of the fibers only.
+
+# Example
+The equations define a double curve, but its image is the reduced parabola `y = x^2`.
+```julia
+@var x y u
+PW = pseudo_witness_set(System([y - x^2, u^2], [x, y, u]), [x, y])
+local_algebra(PW).multiplicity # 2
+```
+"""
+local_algebra(PW::PseudoWitnessSet, i::Int = 1, j::Int = 1; kwargs...) =
+    local_algebra(_sliced_system(PW), PW.lifts[i][j]; kwargs...)
+
 """
     intersect_hypersurface(PW::PseudoWitnessSet, h; variables = target variables, kwargs...)
 

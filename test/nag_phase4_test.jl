@@ -11,11 +11,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
     @testset "cross_check verifiers and provenance upgrades" begin
         # 1. Invalid check name rejected
-        D_circ = nid(System([x^2 + y^2 - 1], [x, y]); method = :u_generation, seed = 17, progress = false)
+        D_circ = nid(System([x^2 + y^2 - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
         @test_throws ArgumentError cross_check(D_circ; checks = (:nonexistent,))
 
         # 2. :overdetermined_dd on overdetermined twisted cubic vs square circle
-        D_tc = nid(F_tc; method = :u_generation, seed = 17, certify_overdetermined = false, progress = false)
+        D_tc = nid(F_tc; method = :u_regeneration, seed = 17, certify_overdetermined = false, progress = false)
         xc_od = cross_check(D_tc; checks = (:overdetermined_dd,), seed = 23)
         @test xc_od.passed
         @test length(xc_od.results) == 1
@@ -31,7 +31,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test xc_sq.results[1].severity === :ok
 
         # 3. :degree_slice on mixed-dimensional system (dim 2 + dim 1 + dim 0 on example(:mixed) and dim 1 + dim 0 on F_cd)
-        D_cd = nid(F_cd; method = :u_generation, seed = 17, progress = false)
+        D_cd = nid(F_cd; method = :u_regeneration, seed = 17, progress = false)
         xc_ds = cross_check(D_cd; checks = (:degree_slice,), seed = 29)
         @test xc_ds.passed
         @test xc_ds.extra_paths > 0
@@ -44,7 +44,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test audit(xc_ds_circ.decomposition).status === :clean
 
         # Adversarial :degree_slice catches a bogus component partition across two parabolas
-        D_two = nid(F_two; method = :u_generation, seed = 17, progress = false)
+        D_two = nid(F_two; method = :u_regeneration, seed = 17, progress = false)
         W_two = only(D_two.sets)
         @test degree(W_two) == 4
         # Build a deliberately scrambled partition pairing 1 point from each parabola
@@ -87,7 +87,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test length(fsc_d1.details.missed_points) == 2
 
         # 6. :alternate_method on example(:mixed)
-        D_mix = nid(example(:mixed); method = :u_generation, seed = 17, progress = false)
+        D_mix = nid(example(:mixed); method = :u_regeneration, seed = 17, progress = false)
         xc_alt = cross_check(D_mix; checks = (:alternate_method,), seed = 47)
         @test xc_alt.passed
         @test length(xc_alt.results) == 1
@@ -113,9 +113,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test degree(only(D_inc.sets)) == 3 # non-destructive!
         @test occursin("RepairReport(", sprint(show, rep_inc))
 
-        # 2. Collision loss on :u_generation -> auto-repaired via retrack
-        D_ug = regenerate(System([x^2 + y^2 - 1], [x, y]); method = :u_generation, seed = 17, progress = false)
-        ug_idx = findlast(r -> r.stage === :u_generation && haskey(r, :starts), D_ug.reports)
+        # 2. Collision loss on :u_regeneration -> auto-repaired via retrack
+        D_ug = regenerate(System([x^2 + y^2 - 4, x*y - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
+        ug_idx = findlast(r -> r.stage === :u_regeneration && haskey(r, :starts), D_ug.reports)
         reps_col = copy(D_ug.reports)
         reps_col[ug_idx] = merge(reps_col[ug_idx], (; collisions = [1], coverage = :partial))
         D_col = NumericalDecomposition(D_ug.system, D_ug.sets, D_ug.components, reps_col, D_ug.seed)
@@ -160,7 +160,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
     end
 
     @testset "verify_decomposition profiles and end-to-end self-healing" begin
-        D_two = nid(F_two; method = :u_generation, seed = 17, progress = false)
+        D_two = nid(F_two; method = :u_regeneration, seed = 17, progress = false)
         @test_throws ArgumentError verify_decomposition(D_two; level = :bogus)
 
         # 1. Clean decomposition across :standard, :thorough, and :paranoid
@@ -199,7 +199,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test any(s -> s.verb === :adopt_alt_component && s.improved, vr_pa.repairs)
 
         # 3. Self-heal an ENTIRE MISSED DIMENSION under :paranoid
-        D_cd_full = nid(F_cd; method = :u_generation, seed = 17, progress = false)
+        D_cd_full = nid(F_cd; method = :u_regeneration, seed = 17, progress = false)
         @test length(components(D_cd_full, 1)) == 1 && length(components(D_cd_full, 0)) == 2
         # Drop dim 0 completely!
         W_cd1 = only(filter(W -> dim(W) == 1, D_cd_full.sets))
@@ -221,12 +221,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # 5. nid(...; verify = :standard | :thorough | :paranoid) integration
         @test_throws ArgumentError nid(F_two; verify = :invalid_level, progress = false)
-        D_nid_th = nid(F_cd; method = :u_generation, verify = :thorough, seed = 17, progress = false)
+        D_nid_th = nid(F_cd; method = :u_regeneration, verify = :thorough, seed = 17, progress = false)
         @test audit(D_nid_th).status === :clean
         @test length(components(D_nid_th)) == 3
         @test all(c -> c.evidence_level in (:cross_verified, :certified_global), evidence_cards(D_nid_th))
 
-        D_nid_pa = nid(F_two; method = :u_generation, verify = :paranoid, seed = 19, progress = false)
+        D_nid_pa = nid(F_two; method = :u_regeneration, verify = :paranoid, seed = 19, progress = false)
         @test audit(D_nid_pa).status === :clean
         @test sort(degree.(components(D_nid_pa))) == [2, 2]
         @test all(c -> :alternate_method in c.cross_checks, evidence_cards(D_nid_pa))

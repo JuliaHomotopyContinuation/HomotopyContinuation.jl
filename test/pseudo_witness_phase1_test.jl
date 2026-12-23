@@ -356,7 +356,7 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
             seed = 402, progress = TerminalProgress(io))
         rendered = String(take!(io))
         @test degree(PW_term) == 4
-        @test occursin("pseudo witness set", rendered)
+        @test occursin("pseudo witness set  /  preparing", rendered)
         @test occursin("COMPLETE", rendered)
 
         # Degree-81 map in 4 vars (all cubics -> well-conditioned):

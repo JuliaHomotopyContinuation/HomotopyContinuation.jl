@@ -98,7 +98,7 @@ end
 
 function _infer_discovery_method(D::NumericalDecomposition)
     stages = Set{Symbol}(r.stage for r in D.reports)
-    :u_generation in stages && return :u_generation
+    :u_regeneration in stages && return :u_regeneration
     (:regeneration in stages || :prepare in stages) && return :regeneration
     :slice in stages && return :slices
     :slices
@@ -106,12 +106,12 @@ end
 
 function _choose_alternate_method(D::NumericalDecomposition, alt_method::Union{Nothing,Symbol})
     if !isnothing(alt_method)
-        alt_method in (:slices, :u_generation, :regeneration) ||
+        alt_method in (:slices, :u_regeneration, :regeneration) ||
             throw(ArgumentError("unknown alternate method $alt_method"))
         return alt_method
     end
     orig = _infer_discovery_method(D)
-    orig === :u_generation ? :regeneration : :u_generation
+    orig === :u_regeneration ? :regeneration : :u_regeneration
 end
 
 function _cross_check_overdetermined_dd(D::NumericalDecomposition, base_seed::UInt64, workers::Int)
@@ -747,7 +747,7 @@ Base.@nospecializeinfer @noinline function _repair_decomposition_impl(D::Numeric
                           "colliding path(s) could not be recovered"))
 
             elseif f.kind === :failed_paths && !isnothing(f.stage_id)
-                cert_mode = f.stage in (:u_generation, :regeneration, :prepare, :cascade)
+                cert_mode = f.stage in (:u_regeneration, :regeneration, :prepare, :cascade)
                 rt = try
                     retrack(D_cur, f.stage_id, isempty(f.path_indices) ? nothing : f.path_indices;
                         certified = cert_mode, profile = :thorough, scaling = :none,

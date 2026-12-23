@@ -69,12 +69,12 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
     if sorted === :randomized
         body_end = length(rows_sys) - n_patch
         perm = Random.randperm(Random.Xoshiro(rngseed), body_end)
-        ordered = method in (:regeneration, :u_generation) ?
+        ordered = method in (:regeneration, :u_regeneration) ?
             vcat(rows_sys[(body_end + 1):end], rows_sys[perm]) :
             vcat(rows_sys[perm], rows_sys[(body_end + 1):end])
         sys = System(ordered, variables(sys), parameters(sys))
     elseif sorted === false
-        if n_patch > 0 && method in (:regeneration, :u_generation)
+        if n_patch > 0 && method in (:regeneration, :u_regeneration)
             body_end = length(rows_sys) - n_patch
             sys = System(vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
                 variables(sys), parameters(sys))
@@ -89,7 +89,7 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
         hasproperty(monodromy_options, :max_loops_no_progress) &&
             push!(opts_pairs, :max_loops_no_progress => monodromy_options.max_loops_no_progress)
     end
-    if method in (:regeneration, :u_generation) && (sorted === false || sorted === :randomized)
+    if method in (:regeneration, :u_regeneration) && (sorted === false || sorted === :randomized)
         push!(opts_pairs, :order => :input)
     elseif method === :slices && n_patch > 0
         push!(opts_pairs, :fixed_rows => n_patch)

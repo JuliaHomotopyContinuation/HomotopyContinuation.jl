@@ -5,7 +5,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
 @testset "Numerical algebraic geometry" begin
     @testset "Independent slices and incremental intersection" begin
-        for method in (:slices, :u_generation, :regeneration)
+        for method in (:slices, :u_regeneration, :regeneration)
             for name in examples
                 F = example(name)
                 store = MemoryCheckpoints()
@@ -67,7 +67,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test isempty(components(strict))
         @test :unresolved in first(strict.reports).statuses
         @test isempty(components(nid(F; opts..., certified_tracking = true)))
-        for method in (:slices, :u_generation, :regeneration)
+        for method in (:slices, :u_regeneration, :regeneration)
             D = nid(example(:circle); method, seed = 17, certify_overdetermined = true)
             C = only(components(D, 1))
             @test isnothing(C.square)
@@ -88,7 +88,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test_throws ArgumentError regenerate(System([x^2-1], [x]); order = [2])
         @test_throws ArgumentError nid(System([x], [x]); method = :bad)
         F = System([x^2+y^2-1, x-y], [x,y])
-        for method in (:u_generation, :regeneration)
+        for method in (:u_regeneration, :regeneration)
             D = nid(F; method, seed = 17, certified_tracking = true, batch_size = 1)
             @test length(components(D)) == 2
             @test all(W -> norm(F(only(W.points))) < 1e-10, D.components)

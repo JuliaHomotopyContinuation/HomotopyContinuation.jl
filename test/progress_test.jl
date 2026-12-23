@@ -35,7 +35,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test_throws ArgumentError TerminalProgress(interval = -1)
     end
     @testset "Equation order" begin
-        for method in (:u_generation, :regeneration)
+        for method in (:u_regeneration, :regeneration)
             io = IOBuffer()
             nid(F; method, order = [2,1], progress = io, seed = 17)
             log = String(take!(io))
@@ -43,7 +43,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             @test occursin("Layer 2/2   Equation 1   degree 3", log)
             @test occursin("Partition", log) && occursin("trace passed", log)
             @test !occursin('\e', log) && !occursin('\r', log)
-            method === :u_generation && @test occursin("leg 3/3", log)
+            method === :u_regeneration && @test occursin("leg 3/3", log)
         end
     end
     @testset "Live display and redirected output" begin

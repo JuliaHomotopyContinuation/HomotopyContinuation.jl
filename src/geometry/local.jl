@@ -111,21 +111,6 @@ function _build_macaulay_matrix(::Type{T}, coeffs, indices, pos, rows::Int, cols
     M
 end
 
-"""
-    local_algebra(F, point; max_order=6, rtol=1e-10, max_entries=10^7,
-                  mult_bound=nothing, precision=:f64, second_point=nothing, ratio_tol=0.99)
-    local_algebra(W, i=1; ...)
-
-Estimate the local Hilbert function from truncated Macaulay matrices.
-The kernel gives the corresponding differential functionals in the
-divided-power basis. A stable numerical dimension estimates the isolated
-multiplicity. Return `nothing` if the dimension has not stabilized.
-Pass `mult_bound` to enable Bertini-style early-cutout non-isolation detection
-(returns `isolated = false, status = :non_isolated_early` as soon as the
-cumulative Hilbert dimension exceeds `mult_bound` or `mult_bound < 1 + corank`).
-Pass `precision = :dd` for `ComplexDF64` Taylor shifts and rank-revealing QR,
-and optionally `second_point` for a two-approximation singular-value ratio test.
-"""
 function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
     rtol::Union{Nothing,Real} = nothing, max_entries::Int = 10^7,
     mult_bound::Union{Nothing,Int} = nothing, precision::Symbol = :f64,
@@ -242,6 +227,33 @@ the jet monomials), `dual` (kernel of the Macaulay matrix in the divided-power b
 """
 @named_result LocalAlgebra
 
+"""
+    local_algebra(F, point; max_order=6, rtol=1e-10, max_entries=10^7,
+                  mult_bound=nothing, precision=:f64, second_point=nothing, ratio_tol=0.99)
+    local_algebra(W::WitnessSet, i=1; ...)
+
+Estimate the local Hilbert function from truncated Macaulay matrices.
+The kernel gives the corresponding differential functionals in the
+divided-power basis. A stable numerical dimension estimates the isolated
+multiplicity. Return `nothing` if the dimension has not stabilized.
+Pass `mult_bound` to enable Bertini-style early-cutout non-isolation detection
+(returns `isolated = false, status = :non_isolated_early` as soon as the
+cumulative Hilbert dimension exceeds `mult_bound` or `mult_bound < 1 + corank`).
+Pass `precision = :dd` for `ComplexDF64` Taylor shifts and rank-revealing QR,
+and optionally `second_point` for a two-approximation singular-value ratio test.
+
+For a witness set `W`, the original equations are cut with the slice and the local algebra
+is computed at the `i`-th witness point. If `W` is irreducible, the multiplicity is the same
+at every point, and `local_algebra(W)` describes the component. If `W` is not decomposed,
+it only describes the component that contains the point.
+
+# Example
+```julia
+@var x y
+W = witness_set(System([(y - x^2)^2], [x, y]); dim = 1)
+local_algebra(W).multiplicity # 2
+```
+"""
 function local_algebra(F, point::AbstractVector; kwargs...)
     r = _local_algebra(F, point; kwargs...)
     LocalAlgebra(merge(r, (; point = collect(point),

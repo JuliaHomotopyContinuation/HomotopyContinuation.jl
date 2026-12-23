@@ -183,7 +183,7 @@ probe("rational curve") do
     degrees(nid(rational; seed = UInt32(17), show_progress = false, threading = false))
 end
 if !hc
-    for mode in (:slices, :u_generation)
+    for mode in (:slices, :u_regeneration)
         probe("circle and point ($mode)") do
             D = nid(mixed; method = mode, seed = 17, progress = false)
             W = only(components(D, 1))

@@ -1,8 +1,8 @@
 """
-    SplitQR(m, n; equilibrate = true)
+    SplitQR(m, n; equilibrate = m == n)
 
 Workspace for the Householder QR factorization of a complex `m × n` (`m ≥ n`) matrix
-with power-of-2 row equilibration (`D_r A = Q R`). Real and imaginary parts are stored
+with power-of-2 row equilibration (`D_r A = Q R`) if `equilibrate = true`. Real and imaginary parts are stored
 as separate `Float64` matrices so inner dot-product and rank-2 reflector update loops
 vectorize cleanly over rows.
 """
@@ -22,7 +22,10 @@ struct SplitQR
     nonsingular::Base.RefValue{Bool}
 end
 
-function SplitQR(m::Integer, n::Integer; equilibrate::Bool = true)
+# Row scaling changes the least-squares problem of an overdetermined system. A row whose
+# gradient vanishes on the variety would be blown up to norm one near it, and Newton's method
+# does not converge there. Scale the rows of square systems only.
+function SplitQR(m::Integer, n::Integer; equilibrate::Bool = m == n)
     mi, ni = Int(m), Int(n)
     mi >= ni >= 0 || throw(ArgumentError("SplitQR requires m >= n >= 0, got ($mi, $ni)"))
     SplitQR(
@@ -36,6 +39,8 @@ end
 
 Base.size(F::SplitQR) = (F.m, F.n)
 LinearAlgebra.issuccess(F::SplitQR) = F.nonsingular[]
+# Residual of the last least-squares solve, relative to the size of the matrix (its largest
+# pivot): it does not change when the system is multiplied by a constant.
 @inline orth_residual(F::SplitQR) = F.orth_res[]
 @inline orth_residual(::Any) = 0.0
 
@@ -71,6 +76,17 @@ end
         end
     end
 end
+
+# 1 / (largest pivot) from the inverted pivots; zeros mark singular columns.
+@inline function _inv_scale(invd::AbstractVector)
+    s = Inf
+    @inbounds for k in eachindex(invd)
+        v = abs(_lead_f64(invd[k]))
+        v > 0.0 && (s = min(s, v))
+    end
+    isfinite(s) ? s : 1.0
+end
+@inline _lead_f64(x::Number) = Float64(real(x))
 
 # The exponent limit keeps the power of two normal. Multiplication then
 # applies the same binary shift to every component of a row.
@@ -286,7 +302,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SplitQR, b::Abstra
             v = hypot(br[i], bi[i])
             ores = max(ores, v)
         end
-        F.orth_res[] = ores
+        F.orth_res[] = ores * _inv_scale(invd)
         for j = n:-1:1
             id = invd[j]
             yr = br[j] * id; yi = bi[j] * id

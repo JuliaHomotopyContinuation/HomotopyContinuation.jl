@@ -12,6 +12,11 @@ the reason, action, result and affected indices. For a decomposition,
 """
 function diagnose end
 
+"""
+    RecoveryReport
+
+Result of [`diagnose`](@ref) with a `status` and the vector `events`.
+"""
 struct RecoveryReport
     status::Symbol
     events::Vector{NamedTuple}

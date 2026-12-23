@@ -226,6 +226,28 @@ end
 _ProgressPanel(output) = _ProgressPanel(; output)
 
 _label(s) = replace(string(s), '_' => ' ')
+_method_label(m) = m === :u_regeneration ? "u-regeneration" : _label(m)
+
+# The first line of every panel: `method  /  stage`.
+_progress_title(p) = p.method * (isempty(p.homotopy) ? "" : " · " * p.homotopy) *
+    "  /  " * _progress_stage(p)
+
+function _progress_stage(p)
+    isempty(p.stopped) || return "stopped"
+    p.finished && return "done"
+    p.mode === :pseudo_witness && return p.stage
+    p.mode === :monodromy && return "finding solutions"
+    p.mode === :membership && return "checking points"
+    p.mode === :geometry && return p.decomposing ? "decomposing witness sets" :
+        p.method == "decomposition" ? "preparing" : "computing witness sets"
+    if p.mode === :intersect
+        return p.phase === :membership ? "membership test" :
+            p.phase === :decomposing ? "decomposing witness sets" : "computing witness sets"
+    end
+    p.phase === :none ? "preparing" :
+        p.phase === :parameters ? "solving for parameters" :
+        p.phase === :certification ? "certifying" : _label(p.phase)
+end
 function _duration(seconds)
     t = floor(Int, seconds)
     minutes, s = divrem(t, 60)
@@ -308,11 +330,11 @@ function _update_panel!(p, e, width)
     k = e.kind
     if k === :start
         p.mode = e.mode
-        p.method = _label(e.method)
+        p.method = _method_label(e.method)
         if p.mode === :pseudo_witness
-            p.stage = "INITIALIZATION"
+            p.stage = "preparing"
         end
-        return "HomotopyContinuation   $(p.method)"
+        return _progress_title(p)
     elseif k === :stopped
         p.stopped = "Stopped ($(e.error))"
         p.warning = true
@@ -535,7 +557,6 @@ end
 # Pseudo witness set panels have no v2 counterpart.
 function _generic_lines!(add, p, e)
     final = _is_final(p)
-    isempty(p.stage) || add(p.stage, "2;36")
     add(p.layer, "1")
     if !final
         add(p.activity)
@@ -600,9 +621,7 @@ function _display_progress!(p, e, delay = 0.0)
         push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
     end
     # The method line of v3, then the blocks of v2.
-    title = (width < 40 ? "HC  /  " : "HomotopyContinuation  /  ") * p.method *
-        (isempty(p.homotopy) ? "" : " · " * p.homotopy)
-    add(title, "1;36")
+    add(_progress_title(p), "1;36")
     if p.mode === :geometry
         _geometry_lines!(add, p, e)
     elseif p.mode === :intersect || p.mode === :membership

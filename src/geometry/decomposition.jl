@@ -32,8 +32,7 @@ Base.@nospecializeinfer @noinline function _transport_impl(W::WitnessSet, L::Lin
     dim(W) == 0 && return copy.(W.points), true
     dim(W) == ambient_dim(W) && return _Point[L.u0], true
     records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
-    target = _sliced_system(W.support, L)
-    chk = _OnSystemChecker(target)
+    chk = _OnSystemChecker(W.support, L)
     points = _Point[r.x for r in records if is_success(r) &&
         r.reverse ∉ (:mismatch, :failed) && _on_system(chk, r.x)]
     points, length(points) == degree(W)
@@ -107,7 +106,6 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
     checkpoint_revision::Int, @nospecialize(intrinsic))
     dim(W) == 0 && return copy.(W.points), true, any(near, W.points)
     dim(W) == ambient_dim(W) && return _Point[L.u0], true, near(L.u0)
-    target = _sliced_system(W.support, L)
     D = degree(W)
 
     # SIMD-batched early-exit transport when no checkpoint replay is needed:
@@ -123,7 +121,7 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
         n_chunks = cld(D, chunk)
         nw = D >= 48 ? max(1, min(workers, Threads.nthreads(:default), cld(n_chunks, 2))) : 1
         if nw == 1
-            chk = _OnSystemChecker(target)
+            chk = _OnSystemChecker(W.support, L)
             pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, 1)
             regular = _Point[]
             sizehint!(regular, D)
@@ -148,7 +146,7 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
             for ci = 1:n_chunks
                 chunk_regular[ci] = _Point[]
             end
-            chk0 = _OnSystemChecker(target)
+            chk0 = _OnSystemChecker(W.support, L)
             work = [
                 begin
                     Hw = k == 1 ? H : worker_homotopy(H)
@@ -189,7 +187,7 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
     end
 
     records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
-    chk = _OnSystemChecker(target)
+    chk = _OnSystemChecker(W.support, L)
     regular = _Point[]
     matched = false
     for r in records
@@ -265,7 +263,8 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
     if !ok || !(assume_complete || W.coverage === :degree_bound)
         return _isolated_query(W, y) ? :nonmember : :inconclusive
     end
-    C = certify(_sliced_system(W.support, L), points; workers)
+    F, p = _slice_equations(W.support, L)
+    C = certify(F, points, p; workers)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) ? :nonmember : :inconclusive
 end
 
@@ -320,7 +319,8 @@ Base.@nospecializeinfer @noinline function _retry_partition_impl(W::WitnessSet,
     if square
         fixed = _square_rows(W.support, codim(W), Random.Xoshiro(seed))
         system = System(fixed, variables(W.support))
-        C = certify(_sliced_system(system, W.slice), W.points; workers)
+        F, p = _slice_equations(system, W.slice)
+        C = certify(F, W.points, p; workers)
         ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return first
         retry_seed = seed
     end
@@ -656,7 +656,7 @@ end
 
 Compute a numerical decomposition of the reduced affine zero set. Inspect
 `reports` for unresolved paths and `trace_status` on each returned group.
-Use `method=:slices` for independent slices, `:u_generation` for the three-leg
+Use `method=:slices` for independent slices, `:u_regeneration` for the three-leg
 lift, or `:regeneration` for linear-product regeneration.
 
 The partition step can reuse complex conjugates for real systems.
@@ -737,11 +737,11 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
         D = _witness_superset_impl(F_num, nothing, seed, start_system, workers, checkpoints,
             checkpoint_revision, max_paths, dimensions, batch_size, retry, cert_od, max_codim,
             endgame_options, fixed_rows)
-    elseif method in (:u_generation, :regeneration)
+    elseif method in (:u_regeneration, :regeneration)
         isnothing(dimensions) || throw(ArgumentError("dimensions is only supported for method = :slices"))
         D = _regenerate_impl(F_num, method, seed, nothing, workers, checkpoints,
             checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
-            cert_od, max_codim, recover, trace_tol, max_loops_no_progress)
+            cert_od, max_codim, recover, trace_tol, max_loops_no_progress, fixed_rows)
     else
         throw(ArgumentError("unknown decomposition method $method"))
     end

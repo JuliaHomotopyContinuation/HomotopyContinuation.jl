@@ -271,15 +271,6 @@ function _component_partitions(D)
     deepcopy(groups)
 end
 
-"""
-    certify_component_groups(D; nloops=15, seed=D.seed, generators=Dict(), loops=Dict(), ...)
-
-Optional post-processing of `nid` or `decompose`. Run on each witness set in
-`witness_sets(D)` order. The optional dictionaries are indexed by witness set,
-not dimension. Generator permutations act on the entire set in stored point
-order. See [`certify_component_group`](@ref). Successful loops can be reused
-with `checkpoints`. No discovery result or trace status is changed.
-"""
 function _recorded_merge_routes(D)
     partitions = [r.result for r in D.reports if r.stage === :partition]
     length(partitions) >= length(D.sets) || return fill(nothing, length(D.sets))
@@ -290,6 +281,15 @@ function _recorded_merge_routes(D)
     end
 end
 
+"""
+    certify_component_groups(D; nloops=15, seed=D.seed, generators=Dict(), loops=Dict(), ...)
+
+Optional post-processing of `nid` or `decompose`. Run on each witness set in
+`witness_sets(D)` order. The optional dictionaries are indexed by witness set,
+not dimension. Generator permutations act on the entire set in stored point
+order. See [`certify_component_group`](@ref). Successful loops can be reused
+with `checkpoints`. No discovery result or trace status is changed.
+"""
 function certify_component_groups(D::NumericalDecomposition; seed::Integer = D.seed,
     generators::AbstractDict = Dict(), loops::AbstractDict = Dict(),
     use_recorded_loops::Bool = true, kwargs...)

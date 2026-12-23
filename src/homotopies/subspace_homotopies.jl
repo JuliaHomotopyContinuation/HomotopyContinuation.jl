@@ -482,8 +482,10 @@ function slice_system_and_params(H::AbstractSubspaceHomotopy, r_e::Real)
     end
     v_r = Vector{ComplexF64}(undef, length(off0))
     _eval_offset!(v_r, off0, off1, z0)
-    (F_tgt, vcat(vec(G_r), v_r))
+    (F_tgt, [vec(G_r); v_r; _system_parameters(H)])
 end
+# The parameters of `F` that the target system still has.
+_system_parameters(H::AbstractSubspaceHomotopy) = ComplexF64[]
 
 ##########################################################################
 ## 1. `ExtrinsicSubspaceHomotopy` — (m + c) × n in ambient x ∈ ℂⁿ
@@ -530,9 +532,10 @@ end
 @inline _make_subspace_work(::Type{T}, H::ExtrinsicSubspaceHomotopy, p_vec) where {T} =
     _SubspaceWork(T, H.c_dim, H.n, H.c_dim, 0, H.m, H.m, H.n, 0, p_vec)
 
-function _build_extrinsic_target_system(F::ModelKit.InterpretedSystem, c_dim::Int,
+_build_extrinsic_target_system(F::ModelKit.InterpretedSystem, c_dim::Int, p_fixed) =
+    _build_extrinsic_target_system(F.system, c_dim, p_fixed)
+function _build_extrinsic_target_system(sys::ModelKit.System, c_dim::Int,
         p_fixed::Union{Nothing,Vector{ComplexF64}})
-    sys = F.system
     n = length(sys.variables)
     new_defs = _fixed_param_defs(sys, p_fixed)
     A_vars = Matrix{ModelKit.Variable}(undef, c_dim, n)
@@ -754,7 +757,8 @@ function _build_intrinsic_target_base(F::ModelKit.InterpretedSystem, ncols::Int,
     u_vars = projective ? ModelKit.Variable[] :
         ModelKit.Variable[ModelKit.unique_variable(Symbol(:_inu_, i)) for i = 1:n]
     new_defs = Pair{ModelKit.Variable,ModelKit.Expression}[]
-    if p_fixed !== nothing
+    # The affine target keeps the parameters of `F` after those of the slice.
+    if p_fixed !== nothing && projective
         for j in eachindex(p_fixed)
             push!(new_defs, sys.parameters[j] => ModelKit.Expression(p_fixed[j]))
         end
@@ -776,7 +780,7 @@ function _build_intrinsic_target_base(F::ModelKit.InterpretedSystem, ncols::Int,
         return ModelKit.InterpretedSystem(ModelKit.System(all_eqs, v_vars, vec(Y_vars), nothing, new_defs))
     end
     ModelKit.InterpretedSystem(ModelKit.System(sys.expressions, v_vars,
-        vcat(vec(Y_vars), u_vars), nothing, new_defs))
+        vcat(vec(Y_vars), u_vars, sys.parameters), nothing, new_defs))
 end
 
 @inline function _intrinsic_jac_mul!(U::Matrix{ComplexF64}, U_amb::Matrix{ComplexF64},
@@ -994,14 +998,18 @@ end
 function _get_target_system(H::IntrinsicSubspaceHomotopy)
     ft = H.F_target
     if ft === nothing
-        ft = _build_intrinsic_target_base(H.F, H.k, H.p_fixed, false)
+        ft = _shared_evaluator(H.F.system, Symbol(:intrinsic_slice_, H.k)) do
+            _build_intrinsic_target_base(H.F, H.k, H.p_fixed, false)
+        end
         H.F_target = ft
     end
     ft
 end
 
 Base.size(H::IntrinsicSubspaceHomotopy) = (H.m, H.k)
-target_system_and_params(H::IntrinsicSubspaceHomotopy) = (_get_target_system(H), vcat(vec(H.Q_cos), H.u0_W))
+target_system_and_params(H::IntrinsicSubspaceHomotopy) = (_get_target_system(H),
+    [vec(H.Q_cos); H.u0_W; _system_parameters(H)])
+_system_parameters(H::IntrinsicSubspaceHomotopy) = something(H.p_fixed, ComplexF64[])
 
 function worker_homotopy(H::IntrinsicSubspaceHomotopy)
     IntrinsicSubspaceHomotopy(

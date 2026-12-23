@@ -14,6 +14,17 @@ function _params_to_subspace(p::Vector{ComplexF64}, c::Int, n::Int)
     LinearSubspace(A, b)
 end
 
+# The evaluators of a system are built once. Each call returns a copy with its own buffers.
+_evaluator(F::ModelKit.System) = _shared_evaluator(() -> ModelKit.InterpretedSystem(F), F, :evaluator)
+function _shared_evaluator(build, F::ModelKit.System, key::Symbol)
+    base = ModelKit.solver_cache!(F, key) do
+        G = build()
+        certification_system(G)
+        G
+    end
+    worker_system(base::ModelKit.InterpretedSystem)
+end
+
 # Build the UN-SQUARED `(m + c) × n` parameterized slice system:
 #   `F_slice(x; vec(A), b) = [F(x; fixed_p); A * x - b] = 0`
 # Zero Bertini squaring (`R_sq` deleted in WP-OD5) — exact variety with zero excess roots.
@@ -23,7 +34,7 @@ function _build_slice_system(
     ::Random.AbstractRNG = Random.Xoshiro();
     fixed_p::Union{Nothing,AbstractVector} = nothing,
 )
-    F_base = F_in isa ModelKit.System ? ModelKit.InterpretedSystem(F_in) : F_in
+    F_base = F_in isa ModelKit.System ? F_in : F_in.system
     m, n = size(F_base)
     (1 <= c <= n) || throw(ArgumentError("codimension $c out of range 1:$n"))
     m + c >= n || throw(ArgumentError(
@@ -39,7 +50,8 @@ function _build_slice_system(
     else
         nothing
     end
-    _build_extrinsic_target_system(F_base, c, p_fixed)
+    isnothing(p_fixed) || return _build_extrinsic_target_system(F_base, c, p_fixed)
+    _shared_evaluator(() -> _build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
 end
 
 # Sample an orthonormal `LinearSubspace` of codimension `c` in `ℂⁿ` whose offset vector `b`
@@ -774,7 +786,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
 
     # Only the base fiber uses the square proof. Loop tracking and trace
     # translations must still use all equations on every moving slice.
-    base_system = isnothing(base_square) ? F_slice : InterpretedSystem(base_square.system)
+    base_system = isnothing(base_square) ? F_slice : _evaluator(base_square.system)
     base_params = isnothing(base_square) ? p0 : ComplexF64[]
     cc = certify_cache(base_system)
     dc = DuplicateCache(base_system)

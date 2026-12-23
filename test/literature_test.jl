@@ -116,7 +116,7 @@ end
 
 @testset "Component identity and isolated solutions" begin
     p = system("pierced_spheres")
-    for method in (:slices, :u_generation, :regeneration)
+    for method in (:slices, :u_regeneration, :regeneration)
         D = nid(p.F; seed = 17, method, progress = false, certify_overdetermined = true)
         result = check_decomposition(p, D)
         @test result.checked && result.trace && result.profile == p.data["profile"]

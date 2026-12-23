@@ -16,7 +16,7 @@ function discovery(n, progress)
 end
 
 function decomposition(progress)
-    nid(example(:svw); method = :u_generation, seed = 17, workers = 4, progress)
+    nid(example(:svw); method = :u_regeneration, seed = 17, workers = 4, progress)
 end
 
 function heading(step, title, input)
@@ -34,7 +34,7 @@ function demo()
     standard(14, TerminalProgress(interval = 0.04))
     heading(2, "Monodromy", "Independent square roots    /    12 parameters    /    4,096 solutions")
     discovery(12, TerminalProgress(interval = 0.04))
-    heading(3, "Numerical decomposition", "Sphere, curves and point    /    Three equations    /    U-generation")
+    heading(3, "Numerical decomposition", "Sphere, curves and point    /    Three equations    /    U-regeneration")
     decomposition(TerminalProgress(interval = 0))
 end
 if abspath(PROGRAM_FILE) == @__FILE__

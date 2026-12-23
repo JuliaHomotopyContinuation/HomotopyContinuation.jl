@@ -1,6 +1,6 @@
 using HomotopyContinuation
 
-# Intersect the affine line with x² - 4 = 0 by three u-generation moves.
+# Intersect the affine line with x² - 4 = 0 by three u-regeneration moves.
 function checkpoint_example(directory; through = 3, restart_from = nothing)
     @var x u t a b c
     F = System([(1 - t) * (u^2 - 1) + im * t * (x^2 - 4), a*x + b*u - c],
