@@ -6,7 +6,7 @@ that performance and robustness can be plotted over the project's history.
 ## Workflow
 
 1. Commit the change.
-2. Once per machine, or when the system set changes, build the HC.jl reference caches:
+2. Once per machine, or when the system set changes, build the v2 reference caches:
    `julia --project=benchmarks/hc benchmarks/hc/reference.jl`
 3. Run the harness on the clean commit:
    `julia --project=benchmarks benchmarks/harness/run.jl <label> [interpreted|compiled]`
@@ -14,8 +14,8 @@ that performance and robustness can be plotted over the project's history.
    tracked as G(y) = c .* F(D y) with fixed random cᵢ, dⱼ ∈ 10^U(-3, 3), applied around
    the unchanged program (inputs times d, outputs times c); rows get the
    system suffix `~scaled`, files the suffix `_scaled`. Endpoints are mapped back to the
-   original coordinates, so certification and the HC.jl comparison work unchanged.
-4. Certify the endpoints (Wndr's and HC.jl's) with HC.jl's interval certification:
+   original coordinates, so certification and the v2 comparison work unchanged.
+4. Certify the endpoints (Wndr's and v2's) with v2's interval certification:
    `julia --threads=auto --project=benchmarks/hc benchmarks/hc/certify.jl <commit>_<label>_<mode>`
 5. Add an entry to `CHANGELOG.md` and commit `runs.tsv`, the new results file and the entry.
 
@@ -33,7 +33,7 @@ divergence test.
 `benchmarks/harness/solve.jl LABEL [interpreted|compiled|hybrid] [scaled]` runs Wndr's
 set solve, including bulk certification. `hybrid` compiles only the Float64 joint
 residual/Jacobian; Taylor, extended precision and certification stay interpreted.
-It is a benchmark option, not the package default. The historical HC tracking times in the cache
+It is a benchmark option, not the package default. The historical v2 tracking times in the cache
 measure a different operation. To compare set solves, run the following from the root,
 sequentially on an idle machine with the reference cache and both manifests installed:
 
@@ -50,8 +50,8 @@ The launcher freezes the selected revision and reuses completed rows. Use a fres
 for independent repeats; `ONLY` filters scenario names by regex. Each mode uses one Julia
 and one BLAS thread, the original cached system, parameters and ordered starts. Both
 packages retain their own set-level algorithms. Wndr disables only the **bulk** certificate;
-internal classification may still use certification. HC uses a prepared explicit linear
-parameter homotopy. The common external HC verifier considers finite regular and singular
+internal classification may still use certification. v2 uses a prepared explicit linear
+parameter homotopy. The common external v2 verifier considers finite regular and singular
 candidates; an exactly singular LAPACK failure is isolated and counted as uncertified.
 
 Separate symbolic construction, solver setup, first full-set solve (including deferred
@@ -75,7 +75,7 @@ passes do not reuse the incremental interpreter tape.
     `total_s`, `median_us`, `p90_us` (wall time per path), `hc_accepted`, `hc_median_us`
   - `results_file`: per-path file in `benchmarks/results/`
 - `../results/<commit>_<label>_<mode>.tsv`: one row per path (status, steps, time, final
-  `t`, `accuracy` = last weighted Newton update, also for failed paths), with HC.jl's status,
+  `t`, `accuracy` = last weighted Newton update, also for failed paths), with v2's status,
   steps and time for the same path alongside.
 - `certification.tsv`: one row per run, system and tracker (`wndr`, `hc`, or `monodromy`
   for the solution sets): `success` endpoints, how many are `certified` solutions,
@@ -94,7 +94,7 @@ use the same ordered start set, interpreted evaluator, Julia/BLAS thread count (
 `WNDR_SCHUR=1` and `EndgameOptions(boundary_forcing=true)`. `pair=0` is a full warm-up,
 excluded from reported times. Pairs 1 and 2 run the arms in opposite orders. `seconds`
 and `cpu` cover the entire `solve` call, not compilation warm-up, explicit pre-run GC,
-case construction, correctness comparisons or later external HC verification. To
+case construction, correctness comparisons or later external v2 verification. To
 score a scale, sum the 40 solve times per arm and pair; divide the two arms' means.
 For a combined speedup, sum elapsed times across scales before dividing.
 
@@ -108,7 +108,7 @@ with CPU timing and a rotating first arm. `schur` is structural LU alone; `optim
 adds the rejected six-attempt regular finish to `boundary`. Dense → boundary again
 took 69.92 → 47.63 s plain and 74.50 → 51.85 s scaled.
 
-For the stock robustness harness (which uses `certify=:mild` and external HC, not
+For the stock robustness harness (which uses `certify=:mild` and external v2, not
 the paired timing protocol), set `WNDR_SCHUR=1 WNDR_BOUNDARY_FORCING=1` before running
 `benchmarks/harness/solve.jl`. The latter environment variable is a harness switch;
 application code uses the Julia keyword shown above.
@@ -116,15 +116,15 @@ application code uses the Julia keyword shown above.
 ## Reference setup
 
 Hard systems (four-bar 8652, Fano quintic 2875, Steiner 3264, tritangents 720) start from
-full solution sets computed with HC.jl monodromy (`benchmarks/hc/solution_sets.jl`); each
+full solution sets computed with v2 monodromy (`benchmarks/hc/solution_sets.jl`); each
 set is certified complete and distinct (`certify.jl --solsets`). Scenario
 `steiner_conics_real` tracks the generic Steiner set to the real five-conic configuration
-of HC.jl's certification test, which has 3264 real solutions. Each hard system also has
+of v2's certification test, which has 3264 real solutions. Each hard system also has
 `<name>_g1`..`_g3`: the same start set tracked to three more random complex targets
 (p₁ seeded 1, 2, 3). `steiner_conics_real_g<k>` tracks from the target of
-`steiner_conics_g<k>` (HC.jl's endpoints there, all 3264 successful and distinct) to the
+`steiner_conics_g<k>` (v2's endpoints there, all 3264 successful and distinct) to the
 real five-conic configuration.
 
-Start solutions and HC.jl reference runs: HC.jl 2.22.4, `compile = :all`, single thread,
-seeded random complex parameters p₀ → p₁ (`benchmarks/hc/reference.jl`). HC.jl timings
+Start solutions and v2 reference runs: v2.22.4, `compile = :all`, single thread,
+seeded random complex parameters p₀ → p₁ (`benchmarks/hc/reference.jl`). v2 timings
 come from the run that built the cache, so compare them only on the same machine.

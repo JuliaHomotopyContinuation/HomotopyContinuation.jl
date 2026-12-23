@@ -41,6 +41,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=250, 8 threads) in HC.jl 2.22.4 (0.015s: reg=250, cert=250, real_cert=2, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.005s, 0.36x HC: reg=250, cert=250/250 [dist=250, real=2], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 9x9 rank-2 3x7 mixture ML system: Wndr.jl is 2.81x faster than HC.jl (0.005s vs 0.015s), certifying all 250/250 roots (2 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=250, 8 threads) in v2.22.4 (0.015s: reg=250, cert=250, real_cert=2, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.005s, 0.36x v2: reg=250, cert=250/250 [dist=250, real=2], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 9x9 rank-2 3x7 mixture ML system: Wndr.jl is 2.81x faster than v2 (0.005s vs 0.015s), certifying all 250/250 roots (2 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

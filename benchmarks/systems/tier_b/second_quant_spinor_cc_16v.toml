@@ -143,6 +143,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2572, 8 threads) in HC.jl 2.22.4 (0.930s: reg=2572, cert=2572, real_cert=74, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.682s, 0.73x HC: reg=2572, cert=2572/2572 [dist=2572, real=74], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16-variable, 392-parameter Pfaffian coupled cluster on spinor variety S^+(C^12) (2,572 roots, 16,736x Bezout deficit): Wndr.jl is 1.36x faster than HC.jl (0.682s vs 0.930s), certifying ALL 2,572/2,572 roots (74 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=2572, 8 threads) in v2.22.4 (0.930s: reg=2572, cert=2572, real_cert=74, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.682s, 0.73x v2: reg=2572, cert=2572/2572 [dist=2572, real=74], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16-variable, 392-parameter Pfaffian coupled cluster on spinor variety S^+(C^12) (2,572 roots, 16,736x Bezout deficit): Wndr.jl is 1.36x faster than v2 (0.682s vs 0.930s), certifying ALL 2,572/2,572 roots (74 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -17,7 +17,7 @@ file = "arXiv:1902.04882 Section 8.2 pp. 34-35 (also Zenodo 10.5281/zenodo.25332
 
 [solutions]
 generic_nonsingular = 8
-count_source = "Verified by HC.jl 2.22.4 polyhedral solve at generic (k28, k29, k30): 23 paths = 8 nonsingular finite solutions + 1 fixed multiplicity-12 singular origin (0, 0) + 3 at infinity."
+count_source = "Verified by v2.22.4 polyhedral solve at generic (k28, k29, k30): 23 paths = 8 nonsingular finite solutions + 1 fixed multiplicity-12 singular origin (0, 0) + 3 at infinity."
 target_endpoints = "8 nonsingular complex roots (2 real, 1 positive real steady state [13.20369, 5.02039] at target (150, 200, 100)) plus the fixed multiplicity-12 singular root (0, 0)."
 expected_outcome = "All 8 nonsingular roots (including the positive steady state [13.20369, 5.02039]) recovered cleanly despite 15-digit integer coefficients (whereas Bertini v1.5.1 returned 0 roots)."
 
@@ -27,7 +27,7 @@ description = "Total-conservation parameters (k28, k29, k30); generic values hav
 
 [verification]
 status = "verified"
-method = "Exact rational algebraic equivalence to 16x16 Model 28 ODEs (26)-(28) verified to 0//1. HC.jl 2.22.4: generic polyhedral gives 8 nonsingular + 1 mult-12 origin + 3 inf (23 paths); parameter homotopy p0 -> (150,200,100) gives 8 nonsingular (2 real, 1 positive [13.20369, 5.02039], 0 failed). Wndr.jl (p0 -> target): 8/8 certified regular (2 real), 0 failed (0.001s)."
+method = "Exact rational algebraic equivalence to 16x16 Model 28 ODEs (26)-(28) verified to 0//1. v2.22.4: generic polyhedral gives 8 nonsingular + 1 mult-12 origin + 3 inf (23 paths); parameter homotopy p0 -> (150,200,100) gives 8 nonsingular (2 real, 1 positive [13.20369, 5.02039], 0 failed). Wndr.jl (p0 -> target): 8/8 certified regular (2 real), 0 failed (0.001s)."
 hc_version = "2.22.4"
 verified_count = 8
 date = "2026-12-09"

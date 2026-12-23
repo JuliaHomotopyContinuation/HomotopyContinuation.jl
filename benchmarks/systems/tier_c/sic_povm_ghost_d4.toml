@@ -22,7 +22,7 @@ file = "arXiv:2611.01524 Eq. (1) & Table I (d=4)"
 
 [solutions]
 generic_nonsingular = 1152
-count_source = "Live HC.jl 2.22.4 generic polyhedral on the 8-var affine coefficient family: 1,280 paths -> 1,152 generic nonsingular + 8 fixed mult-16 singular endpoints. At target V_4 (arXiv:2611.01524 Table I), exactly 512 isolated points (256 SICs + 256 ghosts) + 40 (param homotopy) / 48 (direct polyhedral) mult-16 singular endpoints."
+count_source = "Live v2.22.4 generic polyhedral on the 8-var affine coefficient family: 1,280 paths -> 1,152 generic nonsingular + 8 fixed mult-16 singular endpoints. At target V_4 (arXiv:2611.01524 Table I), exactly 512 isolated points (256 SICs + 256 ghosts) + 40 (param homotopy) / 48 (direct polyhedral) mult-16 singular endpoints."
 target_endpoints = "512 isolated regular points of V_4 (256 SICs + 256 ghosts) + 40 multiplicity-16 singular endpoints (640 paths; direct 1,280-path polyhedral yields 512 regular + 48 mult-16 singular matching Table I)."
 expected_outcome = "All 512 isolated points recovered and certified distinct alongside clean singular handling of the 48 degenerate endpoints."
 
@@ -32,4 +32,4 @@ description = "Fixed randomized square subsystem of V_4; coefficient-parameter f
 
 [verification]
 status = "verified"
-method = "Generated from exact Definition II.1 Eq. (1) for d=4 (omega=i) with 9-eq pure-integer real basis and MersenneTwister(261101524) squaring. Live HC.jl 2.22.4 (direct target polyhedral, 1,280 paths, 2.51s: 512 nonsing + 48 mult-16 singular — exact Table I match!; generic polyhedral: 1,152 nonsing + 8 mult-16 sing; p0->target in 4.37s: 512 nonsing + 40 mult-16 sing, 0 failed). Live Wndr.jl (p0->target, 1,152 paths, 4.967s): 512/512 certified distinct regular + 640 singular in 40 consistent clusters of exact multiplicity 16 each, 0 failed."
+method = "Generated from exact Definition II.1 Eq. (1) for d=4 (omega=i) with 9-eq pure-integer real basis and MersenneTwister(261101524) squaring. Live v2.22.4 (direct target polyhedral, 1,280 paths, 2.51s: 512 nonsing + 48 mult-16 singular — exact Table I match!; generic polyhedral: 1,152 nonsing + 8 mult-16 sing; p0->target in 4.37s: 512 nonsing + 40 mult-16 sing, 0 failed). Live Wndr.jl (p0->target, 1,152 paths, 4.967s): 512/512 certified distinct regular + 640 singular in 40 consistent clusters of exact multiplicity 16 each, 0 failed."

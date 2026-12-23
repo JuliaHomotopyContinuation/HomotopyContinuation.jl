@@ -2,7 +2,7 @@
 
 Research and implementation plan, 11 December 2026. The baseline is local `main` at
 `c4bf68f`. The reference programs are Bertini 1.7 and HomotopyContinuation.jl
-(HC) 2.22.4 and 2.24.1. See the [experiments and reproduction instructions](../benchmarks/nag/README.md).
+versions 2.22.4 and 2.24.1 ("v2"). See the [experiments and reproduction instructions](../benchmarks/nag/README.md).
 
 ## First decision
 
@@ -33,7 +33,7 @@ The baseline comparison below describes the repository before these changes.
   104 main paths and 78 preparation moves. This makes regeneration a
   priority for a second implementation. The counts exclude filtering.
 * On the [two descriptions of a line](../benchmarks/nag/README.md#homotopycontinuationjl),
-  the HC membership result depended on the equation used to represent
+  the v2 membership result depended on the equation used to represent
   the line. HomotopyContinuation also had undecided candidates. Preserve the system used
   for each test. A failed transfer must not delete a component.
 * The [odd cubic](../benchmarks/nag/README.md#trace-test-on-an-odd-cubic)
@@ -61,10 +61,10 @@ commit. The [five example systems](../benchmarks/nag/examples.jl) run without th
 
 | Operation | HomotopyContinuation at the baseline | Reference implementation and design consequence |
 |---|---|---|
-| Start from equations | [Automatic selection](../src/start_systems/auto_solve.jl) supports total degree, multihomogeneous degree, polyhedral starts and systems with extra equations. | [Bertini](https://bertini.nd.edu/) supplies total and multihomogeneous degree starts. [HC](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl) also supplies polyhedral starts. Reuse HomotopyContinuation's solvers after slicing. |
-| Track and finish paths | [Precision changes](../src/tracking/precision_ladder.jl), [power series](../src/endgame/power_series.jl), [Cauchy endgame](../src/endgame/cauchy.jl), charts and deflation. | Bertini has adaptive multiprecision and both endgames. [HC](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/endgame_tracker.jl) uses valuations and Hermite extrapolation. Keep each endpoint classification separate. |
-| Move a slice | [Intrinsic and extrinsic subspace homotopies](../src/homotopies/subspace_homotopies.jl) track points between specified slices. | Bertini provides sampling and membership. [HC witness sets](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/witness_set.jl) bind the system, slice and points. HomotopyContinuation needs that persistent representation. |
-| Find and split witness sets | [Slice monodromy](../src/monodromy/linear_subspace.jl) can expand a seed and partition supplied points. | Bertini generates supersets, removes excess points and partitions the result. [HC](https://www.juliahomotopycontinuation.org/guides/nid/) combines regeneration and decomposition. HomotopyContinuation needs the generation and filtering stages. |
+| Start from equations | [Automatic selection](../src/start_systems/auto_solve.jl) supports total degree, multihomogeneous degree, polyhedral starts and systems with extra equations. | [Bertini](https://bertini.nd.edu/) supplies total and multihomogeneous degree starts. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl) also supplies polyhedral starts. Reuse HomotopyContinuation's solvers after slicing. |
+| Track and finish paths | [Precision changes](../src/tracking/precision_ladder.jl), [power series](../src/endgame/power_series.jl), [Cauchy endgame](../src/endgame/cauchy.jl), charts and deflation. | Bertini has adaptive multiprecision and both endgames. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/endgame_tracker.jl) uses valuations and Hermite extrapolation. Keep each endpoint classification separate. |
+| Move a slice | [Intrinsic and extrinsic subspace homotopies](../src/homotopies/subspace_homotopies.jl) track points between specified slices. | Bertini provides sampling and membership. [v2 witness sets](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/witness_set.jl) bind the system, slice and points. HomotopyContinuation needs that persistent representation. |
+| Find and split witness sets | [Slice monodromy](../src/monodromy/linear_subspace.jl) can expand a seed and partition supplied points. | Bertini generates supersets, removes excess points and partitions the result. [v2](https://www.juliahomotopycontinuation.org/guides/nid/) combines regeneration and decomposition. HomotopyContinuation needs the generation and filtering stages. |
 | Verify results | [Krawczyk boxes](../src/certification/krawczyk.jl), [path enclosures](../src/certification/certified_tracker.jl), [permutations and trace bounds](../src/certification/certified_monodromy.jl). | A root box concerns a particular system. An enclosed path concerns a particular start. Neither gives the number of components. |
 
 The existing [11-component benchmark](../benchmarks/harness/monodromy_bench.jl)
@@ -109,7 +109,7 @@ empty set. A failed computation must have a different result from both cases.
   coefficient of ∏ zⱼ^nⱼ in ∏ᵢ(∑ⱼ Dᵢⱼ zⱼ). This is a path bound for
   the grouped problem. It does not give the multidegree of each component.
   Compare [HomotopyContinuation's implementation](../src/start_systems/mbezout.jl) with
-  [HC's linear products and iterators](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl).
+  [v2's linear products and iterators](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl).
 * For sparse systems, use mixed cells and binomial starts. Track to a
   generic coefficient system, then to the target coefficients.
   [Huber and Sturmfels](https://doi.org/10.1090/S0025-5718-1995-1297471-4)
@@ -173,7 +173,7 @@ and decompose. See also `src/regen_pos_dim_track.c`,
 
 [Duff, Leykin and Rodriguez, Algorithms 2 and 3](https://arxiv.org/pdf/2206.02869#page=7)
 give the *u*-generation construction. [Breiding, Sections 3 and 5](https://arxiv.org/pdf/2608.01966#page=12)
-describes the HC implementation. These are related to the Bertini cascade
+describes the v2 implementation. These are related to the Bertini cascade
 but use different intermediate sets.
 
 For a new equation h of degree e and a d-dimensional intermediate set,
@@ -195,7 +195,7 @@ perform the following steps.
    Process each old set once per equation. Store the input and output sets
    separately or process codimensions in descending order.
 
-One direct *u*-homotopy uses q e paths. HC divides this operation into
+One direct *u*-homotopy uses q e paths. v2 divides this operation into
 three legs. Count each leg, all rejected trials and any subsequent
 monodromy loops when comparing work. The path savings in the original
 construction do not automatically apply to this implementation.
@@ -204,7 +204,7 @@ The [three-leg example](../benchmarks/nag/checkpoints.jl) shows where to
 save and check each batch. Run the [restart test](checkpoints.md) to
 continue from the auxiliary slice in a second process.
 
-[HC 2.24.1 source](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl)
+[v2.24.1 source](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl)
 has separate functions for `initialize_hypersurfaces`, `intersect_all!`,
 `track_intersection!`, `fill_up!` and `decompose`. After the last trial
 it can continue with the accepted starts and a warning. Make that condition
@@ -214,7 +214,7 @@ a machine-readable partial result in HomotopyContinuation.
 component needed for a reduced final component is itself reduced at the
 relevant stage. A generic invertible randomization of the full equation
 vector addresses this issue under Proposition 5.3. It can increase degrees
-and destroy sparsity. HC uses a degree-ordered triangular randomization in
+and destroy sparsity. v2 uses a degree-ordered triangular randomization in
 the affine case. The proposition uses a dense Gaussian matrix. Distinguish
 these two constructions. For projective data, preserve the grading.
 Never infer emptiness from the absence of regular starts.
@@ -319,7 +319,7 @@ code reports `:inconclusive` if that bound is too large. In the
 [parallel lines test](../test/certified_tracking_test.jl) the bound was
 about 4.9 × 10⁻²⁹. It passes at 10⁻⁶ and is inconclusive at 10⁻¹⁰⁰.
 
-The [HC 2.24.1 implementation](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl#L2113-L2228)
+The [v2.24.1 implementation](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl#L2113-L2228)
 also treats singleton traces as weak evidence. It delays acceptance of
 singletons, asks for repeated links between small-trace points and checks
 proper subsets. For orbits above 12 points, its minimality search checks
@@ -398,7 +398,7 @@ parameter, its distance and the result there separately. See
 
 | Operation | Method and source | Small acceptance test |
 |---|---|---|
-| Intersect two witness sets | Start on X × Y. Move to the diagonal x = y. Use a cascade for excess dimensions. [Sommese, Verschelde and Wampler, Theorem 2.5 and Algorithm 2.6](https://arxiv.org/abs/math/0404108). HC 2.24.1 `intersect(W,H)` requires H to have one equation. | Intersect a curve with itself and with a transverse line. Keep the common curve in the first case. |
+| Intersect two witness sets | Start on X × Y. Move to the diagonal x = y. Use a cascade for excess dimensions. [Sommese, Verschelde and Wampler, Theorem 2.5 and Algorithm 2.6](https://arxiv.org/abs/math/0404108). v2.24.1 `intersect(W,H)` requires H to have one equation. | Intersect a curve with itself and with a transverse line. Keep the common curve in the first case. |
 | Project and eliminate | Store source witnesses, the projection and complementary cuts of the generic fiber. Count distinct images. [Hauenstein and Sommese, Sections 1.4 and 2](https://academicweb.nd.edu/~jhauenst/preprints/hsProjectionMembership.pdf). | Project xy = 1 to x. Zero belongs to the closure but has no affine lift. Also project y² = x to x. Two lifts give one image point. |
 | Work in projective spaces | Fix one patch per factor. Store the number of cuts per factor and each nonempty slice type. Use multiregeneration and the Segre trace test. [Hauenstein and Rodriguez, Algorithms 3.2 and 4.8, Theorem 6.4](https://arxiv.org/abs/1507.07069). | The twisted cubic graph in projective 3-space × projective 1-space gives 3 points for cuts (1,0) and 1 for (0,1). Preserve both counts. |
 | Recover nonreduced support | Use [LVZ deflation](https://arxiv.org/abs/math/0408419) for isolated singularities. For a component, keep a deflated system and a projection that work at generic samples. See [Hauenstein and Wampler, Theorem 5.4](https://academicweb.nd.edu/~cwample1/Preprints/hwIsosingular.pdf). | The double line (x − 1)² = 0 has geometric degree 1 and generic multiplicity 2. [Move the witness](../benchmarks/nag/README.md#move-a-witness-on-a-double-line) to a fresh slice and back. Automate the construction of the reduced support. |

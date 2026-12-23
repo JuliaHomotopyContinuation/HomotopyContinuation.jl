@@ -11,7 +11,7 @@ end
 
 function monodromy_solve(F, args...; group_action = nothing, group_actions = group_action,
         max_loops_no_progress = nothing, kwargs...)
-    # Preserve HC's fixed limit. Validation can require 20 clean rounds.
+    # Preserve v2's fixed limit. Validation can require 20 clean rounds.
     slice = (!isempty(args) && last(args) isa HomotopyContinuation.LinearSubspace) ||
         !isnothing(get(kwargs, :dim, nothing)) || !isnothing(get(kwargs, :codim, nothing))
     if isnothing(max_loops_no_progress)

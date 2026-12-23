@@ -40,7 +40,7 @@ file = "PHCpack@ed77cc0234aec45099d1d587a90a1617d5bfdacd:src/Demo/eco8 (n = 8 me
 
 [solutions]
 generic_nonsingular = 8192
-count_source = "Mixed volume of the coefficient family = 2^(n-2) = 8192 (HC.jl 2.22.4 mixed_volume gives 2^(n-2) for every n = 8..16; PHCpack Demo/eco8: mixed volume 64 = 2^6, 64 solutions). See [verification] for the solve of the stored system."
+count_source = "Mixed volume of the coefficient family = 2^(n-2) = 8192 (v2.22.4 mixed_volume gives 2^(n-2) for every n = 8..16; PHCpack Demo/eco8: mixed volume 64 = 2^6, 64 solutions). See [verification] for the solve of the stored system."
 
 [parametrization]
 kind = "coefficients"
@@ -48,7 +48,7 @@ description = "All coefficients are parameters: the generic family multiplies ev
 
 [verification]
 status = "verified"
-method = "HC.jl solve (polyhedral) of the stored system: 8192 paths, 8192 nonsingular (16 threads). HC.jl mixed_volume of the support = 8192. With i.i.d. complex Gaussian coefficients on every monomial the same solve returns 7919 nonsingular + 271 singular (the random member is badly conditioned), so the family count rests on the mixed volume. The generator reproduces tier_b/eco8 exactly for n = 8."
+method = "v2 solve (polyhedral) of the stored system: 8192 paths, 8192 nonsingular (16 threads). v2 mixed_volume of the support = 8192. With i.i.d. complex Gaussian coefficients on every monomial the same solve returns 7919 nonsingular + 271 singular (the random member is badly conditioned), so the family count rests on the mixed volume. The generator reproduces tier_b/eco8 exactly for n = 8."
 hc_version = "2.22.4"
 verified_count = 8192
 date = "2026-11-08"

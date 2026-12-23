@@ -40,6 +40,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (0.213s: reg=5040, cert=5040, real_cert=1572, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.092s, 0.43x HC: reg=5040, cert=5040/5040 [dist=5040, real=1572], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7-variable 10-point CHY scattering equations on M_{0,10} (5,040 = 7! roots, 28 pole hyperplanes): Wndr.jl is 2.31x faster than HC.jl (0.092s vs 0.213s), certifying ALL 5,040/5,040 roots (1,572 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in v2.22.4 (0.213s: reg=5040, cert=5040, real_cert=1572, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.092s, 0.43x v2: reg=5040, cert=5040/5040 [dist=5040, real=1572], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7-variable 10-point CHY scattering equations on M_{0,10} (5,040 = 7! roots, 28 pole hyperplanes): Wndr.jl is 2.31x faster than v2 (0.092s vs 0.213s), certifying ALL 5,040/5,040 roots (1,572 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

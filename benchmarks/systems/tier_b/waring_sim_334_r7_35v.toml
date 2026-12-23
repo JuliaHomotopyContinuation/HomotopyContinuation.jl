@@ -77,6 +77,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (8.299s: reg=5040, cert=5040, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (2.469s, 0.30x HC: reg=5040, cert=5040/5040 [dist=5040, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 35-variable simultaneous Waring (3,3,4) rank-7 decomposition (5,040 = 7! roots, 1.31e13x Bezout deficit): Wndr.jl is 3.36x faster than HC.jl (2.469s vs 8.299s), certifying ALL 5,040/5,040 roots (0 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in v2.22.4 (8.299s: reg=5040, cert=5040, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (2.469s, 0.30x v2: reg=5040, cert=5040/5040 [dist=5040, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 35-variable simultaneous Waring (3,3,4) rank-7 decomposition (5,040 = 7! roots, 1.31e13x Bezout deficit): Wndr.jl is 3.36x faster than v2 (2.469s vs 8.299s), certifying ALL 5,040/5,040 roots (0 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

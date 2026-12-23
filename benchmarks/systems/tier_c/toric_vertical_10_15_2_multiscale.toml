@@ -1,6 +1,6 @@
 name = "toric_vertical_10_15_2_multiscale"
 tier = "C"
-description = "Vertically parametrized system with hidden (10,15,2)-toric invariance (Ex. 3.12 & 4.12): from O(1) integer rates and exact dyadic slice b = 2^-12 = 0.000244140625, pure exponent scaling produces a 3.48e25 coordinate ratio (x2 ~ 3.51e-30, x3 ~ 1.22e-4), causing HC.jl 2.22.4 to fail all 4 multiscale paths."
+description = "Vertically parametrized system with hidden (10,15,2)-toric invariance (Ex. 3.12 & 4.12): from O(1) integer rates and exact dyadic slice b = 2^-12 = 0.000244140625, pure exponent scaling produces a 3.48e25 coordinate ratio (x2 ~ 3.51e-30, x3 ~ 1.22e-4), causing v2.22.4 to fail all 4 multiscale paths."
 tags = ["multiscale", "ill_conditioned", "toric_invariance", "underflow"]
 variables = ["x1", "x2", "x3"]
 parameters = [
@@ -35,6 +35,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=30, 8 threads) in HC.jl 2.22.4 (0.007s: reg=26, cert=26, real_cert=2, sing=0, inf=0, fail=4) and Wndr.jl b875215 (0.003s, 0.46x HC: reg=26, cert=26/26 [dist=26, real=2], sing=4 [clusters=1, iso=0, noniso=1, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 256-bit BigFloat proves 4 distinct smooth extreme-multiscale roots (x1=2.71e-20, x2=+-3.51e-30 / +-5.68e-30i, x3=1.2207e-4; x2/x3 ~ 2.9e-26, |det J| ~ 2.02e-87) plus 26 ordinary regular roots (2 real). HC.jl 2.22.4 fails all 4/4 multiscale paths; Wndr.jl certifies all 26/26 ordinary roots with 0 fail in 0.003s (0.46x HC) and tracks all 4 multiscale paths to accurate x1, x3, but Float64 underflow collapses the 4 smooth roots into 1 false sing=4, isolated=false cluster (needs coordinate rescaling / multi-word endgame certification for |det J| ~ 1e-87)."
+method = "Live-verified on identical cached generic start set (|S0|=30, 8 threads) in v2.22.4 (0.007s: reg=26, cert=26, real_cert=2, sing=0, inf=0, fail=4) and Wndr.jl b875215 (0.003s, 0.46x v2: reg=26, cert=26/26 [dist=26, real=2], sing=4 [clusters=1, iso=0, noniso=1, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 256-bit BigFloat proves 4 distinct smooth extreme-multiscale roots (x1=2.71e-20, x2=+-3.51e-30 / +-5.68e-30i, x3=1.2207e-4; x2/x3 ~ 2.9e-26, |det J| ~ 2.02e-87) plus 26 ordinary regular roots (2 real). v2.22.4 fails all 4/4 multiscale paths; Wndr.jl certifies all 26/26 ordinary roots with 0 fail in 0.003s (0.46x v2) and tracks all 4 multiscale paths to accurate x1, x3, but Float64 underflow collapses the 4 smooth roots into 1 false sing=4, isolated=false cluster (needs coordinate rescaling / multi-word endgame certification for |det J| ~ 1e-87)."
 hc_version = "2.22.4"
 date = "2026-12-09"

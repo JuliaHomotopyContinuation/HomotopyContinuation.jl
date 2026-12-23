@@ -27,4 +27,4 @@ description = "Fixed poorly scaled chemical equilibrium instance; coefficient-pa
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:math/0605105 p. 18. Live HC.jl 2.22.4 (generic polyhedral: 8/8 nonsing; p0->target in 1.83s: 8/8 nonsing, 2 real, 0 failed). Live Wndr.jl (p0->target, 8 paths, 1.096s): 8/8 regular, 8/8 certified distinct (2 real), 0 failed."
+method = "Transcribed verbatim from arXiv:math/0605105 p. 18. Live v2.22.4 (generic polyhedral: 8/8 nonsing; p0->target in 1.83s: 8/8 nonsing, 2 real, 0 failed). Live Wndr.jl (p0->target, 8 paths, 1.096s): 8/8 regular, 8/8 certified distinct (2 real), 0 failed."

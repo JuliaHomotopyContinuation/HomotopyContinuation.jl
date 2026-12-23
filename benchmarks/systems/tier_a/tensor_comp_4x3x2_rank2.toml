@@ -41,13 +41,13 @@ url = "https://arxiv.org/abs/2108.13208"
 
 [solutions]
 generic_nonsingular = 6
-count_source = "Exact fiber degree 6 = 3 tensors x 2 swap symmetry (verified by HC.jl monodromy; matches 4 real solutions T_1, T_2 in Breiding et al. 2021 Sec. 6)."
+count_source = "Exact fiber degree 6 = 3 tensors x 2 swap symmetry (verified by v2 monodromy; matches 4 real solutions T_1, T_2 in Breiding et al. 2021 Sec. 6)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in HC.jl 2.22.4 (0.002s: reg=6, cert=6, real_cert=4, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.000s, 0.17x HC: reg=6, cert=6/6 [dist=6, real=4], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 6/6 solutions certified (4 real = exact integer T_1 and ill-conditioned T_2 with cond~1908) in <1ms."
+method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in v2.22.4 (0.002s: reg=6, cert=6, real_cert=4, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.000s, 0.17x v2: reg=6, cert=6/6 [dist=6, real=4], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 6/6 solutions certified (4 real = exact integer T_1 and ill-conditioned T_2 with cond~1908) in <1ms."
 hc_version = "2.22.4"
 date = "2026-12-09"

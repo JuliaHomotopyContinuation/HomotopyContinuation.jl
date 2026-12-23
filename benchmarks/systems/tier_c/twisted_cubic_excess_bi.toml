@@ -20,7 +20,7 @@ url = "https://arxiv.org/abs/1212.2249"
 
 [solutions]
 generic_nonsingular = 23
-count_source = "Exact generic count 23 = E*(I'; 3,3,3) -> 10 isolated excess points (Rodriguez 2012, Ex. 14); verified by HC.jl."
+count_source = "Exact generic count 23 = E*(I'; 3,3,3) -> 10 isolated excess points (Rodriguez 2012, Ex. 14); verified by v2."
 target_endpoints = "10 isolated regular solutions + 13 paths collapsing onto the 1D twisted cubic curve."
 
 [parametrization]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=23, 8 threads) in HC.jl 2.22.4 (0.004s: reg=10, cert=10, real_cert=4, sing=13, inf=0, fail=0) and Wndr.jl d7c50fc (0.007s, 1.91x HC: reg=10, cert=10/10 [dist=10, real=4], sing=13 [clusters=13, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 10/10 certified isolated excess roots (4 real) + 13 consistent singular endpoints [1=>13] on the 1D twisted cubic curve, 0 fail."
+method = "Live-verified on identical cached generic start set (|S0|=23, 8 threads) in v2.22.4 (0.004s: reg=10, cert=10, real_cert=4, sing=13, inf=0, fail=0) and Wndr.jl d7c50fc (0.007s, 1.91x v2: reg=10, cert=10/10 [dist=10, real=4], sing=13 [clusters=13, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 10/10 certified isolated excess roots (4 real) + 13 consistent singular endpoints [1=>13] on the 1D twisted cubic curve, 0 fail."
 hc_version = "2.22.4"
 date = "2026-12-09"

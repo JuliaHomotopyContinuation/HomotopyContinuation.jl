@@ -1,11 +1,11 @@
-# HC.jl side of the harness: start solutions and reference tracking runs.
+# v2 side of the harness: start solutions and reference tracking runs.
 #
 #   julia --project=benchmarks/hc -e 'using Pkg; Pkg.instantiate()'   # once
 #   julia --project=benchmarks/hc benchmarks/hc/reference.jl [system.toml ...]
 #
 # For each system: seeded random complex parameters p₀, p₁; all solutions at p₀ from
-# HC.jl's `solve`, or from benchmarks/cache/solsets/<name>.jls if present (then p₀ is the
-# parameter of that set); then every start solution tracked p₀ → p₁ with HC.jl's `Tracker`
+# v2's `solve`, or from benchmarks/cache/solsets/<name>.jls if present (then p₀ is the
+# parameter of that set); then every start solution tracked p₀ → p₁ with v2's `Tracker`
 # (compile = :all, single thread). Writes benchmarks/cache/<name>.jls with the start
 # data and per-path results (status, endpoint, accepted/rejected steps, seconds).
 using HomotopyContinuation, Random, Serialization
@@ -16,7 +16,7 @@ mkpath(CACHE)
 
 # Extra scenarios: name => (system, fixed target parameters). The start data is the same
 # as for the generic scenario of that system; only p₁ differs.
-# steiner_conics_real: generic -> real, the five real conics of HC.jl
+# steiner_conics_real: generic -> real, the five real conics of v2
 # test/certification_test.jl ("3264"), which have 3264 real tangent conics.
 const STEINER_REAL = Float64[
     10124547 // 662488724, 8554609 // 755781377, 5860508 // 2798943247,
@@ -33,7 +33,7 @@ const STEINER_REAL = Float64[
 const SCENARIOS = Dict{String, Tuple{String, Any}}(
     "steiner_conics_real" => ("tier_a/steiner_conics.toml", STEINER_REAL),
 )
-# <name>_instance: generic → the stored instance of the systems from HC.jl issues
+# <name>_instance: generic → the stored instance of the systems from v2 issues
 # (target_parameters, or coefficients 1 for coefficient families)
 for path in HARNESS_SYSTEMS
     occursin("_issue", path) || continue
@@ -45,7 +45,7 @@ for path in HARNESS_SYSTEMS[end-3:end], k in 1:3
     SCENARIOS[replace(basename(path), ".toml" => "") * "_g$k"] = (path, k)
 end
 # steiner_conics_real_g<k>: generic -> real again, but starting at the p₁ of
-# steiner_conics_g<k>, from HC.jl's endpoints there (all paths must succeed, distinct).
+# steiner_conics_g<k>, from v2's endpoints there (all paths must succeed, distinct).
 const CHAINED = Dict("steiner_conics_real_g$k" => ("steiner_conics_g$k", STEINER_REAL) for k in 1:3)
 # <name>_instance_v1, _instance_v2: two additional independent generic start fibers for
 # every Class C harness system (loaded from benchmarks/cache/tier_c_multistart/<name>.jls,
@@ -61,7 +61,7 @@ end
 
 function chained_start(from)
     d = deserialize(joinpath(CACHE, from * ".jls"))
-    all(p -> p.status === :success, d.hc) || error("$from: not all HC.jl paths succeeded")
+    all(p -> p.status === :success, d.hc) || error("$from: not all v2 paths succeeded")
     S = [p.x for p in d.hc]
     n = length(S)
     length(unique(s -> round.(s, sigdigits = 8), S)) == n || error("$from: endpoints not distinct")
@@ -121,7 +121,7 @@ function reference(path; name = nothing, target = nothing, from = nothing, tier_
         start = S, hc = paths, hc_version = "2.22.4", t_start_solve = t_solve)
     serialize(joinpath(CACHE, name * ".jls"), data)
     ok = count(p -> p.status === :success, paths)
-    println(rpad(name, 34), length(S), " paths, HC.jl success $ok, ",
+    println(rpad(name, 34), length(S), " paths, v2 success $ok, ",
         round(sum(p -> p.seconds, paths) * 1e3, digits = 1), " ms tracking")
 end
 

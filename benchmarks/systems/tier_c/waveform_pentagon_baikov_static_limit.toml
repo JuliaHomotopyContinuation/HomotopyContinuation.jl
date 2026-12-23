@@ -31,7 +31,7 @@ url = "https://arxiv.org/abs/2403.08009"
 
 [solutions]
 generic_nonsingular = 10
-count_source = "Exact 10 master integrals (Appendix B Eq. B.4); verified 10/10 by HC.jl monodromy."
+count_source = "Exact 10 master integrals (Appendix B Eq. B.4); verified 10/10 by v2 monodromy."
 target_endpoints = "At static limit gam=1: 6 isolated regular roots + 2 simultaneous (z2=z3=B=0) non-commuting 0/0 poles + 2 infinities (6+2+2=10)."
 
 [parametrization]
@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=10) in HC.jl 2.22.4 (warm t=0.0055s, reg=6, real=4, sing=0, inf=2, fail=2) and Wndr.jl (warm t=0.0050s, reg=6, cert=6/6, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=4, fail=0, max|F|=2.04e-13). Genuine rational 4x4 gravitational-waveform pentagon Baikov system at static limit gam=1 (HC.jl fails 2/10): Wndr.jl is 1.09x faster than HC.jl (0.005s vs 0.006s), certifying all 6/6 regular roots (4 real) and cleanly rejecting all 4 poles/infinities (0 fail)."
+method = "Live-verified on identical cached generic starts (S0=10) in v2.22.4 (warm t=0.0055s, reg=6, real=4, sing=0, inf=2, fail=2) and Wndr.jl (warm t=0.0050s, reg=6, cert=6/6, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=4, fail=0, max|F|=2.04e-13). Genuine rational 4x4 gravitational-waveform pentagon Baikov system at static limit gam=1 (v2 fails 2/10): Wndr.jl is 1.09x faster than v2 (0.005s vs 0.006s), certifying all 6/6 regular roots (4 real) and cleanly rejecting all 4 poles/infinities (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

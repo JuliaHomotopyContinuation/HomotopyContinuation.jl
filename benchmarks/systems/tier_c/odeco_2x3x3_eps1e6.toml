@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 15 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 15/15 certified nonsingular (11 real, max_cond=4.48e13, max||x||=3.88e4), 0 fail in 0.007s track + 0.051s cert (8t). Wndr.jl: 15/15 certified distinct (11 real, max||F||=2.30e-3), 0 fail in 0.001s total (8t)."
+method = "Live verified on exact 15 cached generic polyhedral starts (batch5_starts.jls). v2.22.4: 15/15 certified nonsingular (11 real, max_cond=4.48e13, max||x||=3.88e4), 0 fail in 0.007s track + 0.051s cert (8t). Wndr.jl: 15/15 certified distinct (11 real, max||F||=2.30e-3), 0 fail in 0.001s total (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

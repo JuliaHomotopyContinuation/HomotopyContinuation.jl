@@ -38,13 +38,13 @@ url = "https://arxiv.org/abs/2504.01628"
 
 [solutions]
 generic_nonsingular = 64
-count_source = "Exact full-Bezout count 2^6 = 64 on R[A_{G3}]; verified via HC.jl polyhedral solve."
+count_source = "Exact full-Bezout count 2^6 = 64 on R[A_{G3}]; verified via v2 polyhedral solve."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=64) in HC.jl 2.22.4 (t=0.0081s, reg=64, cert=64, real=16, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0032s, reg=64, cert=64/64, real=16, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.28e-13). 6x6 quadratic Landau critical-point system on the 59-monomial beetle Feynman polytope A_{G3}: Wndr.jl is 2.53x faster than HC.jl (0.0032s vs 0.0081s), certifying all 64/64 roots (16 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=64) in v2.22.4 (t=0.0081s, reg=64, cert=64, real=16, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0032s, reg=64, cert=64/64, real=16, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.28e-13). 6x6 quadratic Landau critical-point system on the 59-monomial beetle Feynman polytope A_{G3}: Wndr.jl is 2.53x faster than v2 (0.0032s vs 0.0081s), certifying all 64/64 roots (16 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -29,6 +29,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=40, 8 threads) in HC.jl 2.22.4 (0.010s: reg=38, cert=38, real_cert=10, sing=0, inf=2, fail=0) and Wndr.jl b875215 (0.004s, 0.41x HC: reg=38, cert=38/38 [dist=38, real=10], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=2, fail=0, conf=0, uns=0). Genuine rational 6x6 SO(4) Cayley pole benchmark: Wndr.jl is 2.47x faster than HC.jl (0.004s vs 0.010s), certifying all 38/38 finite roots (10 real) and cleanly rejecting both transverse Cayley pole paths (inf=2, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=40, 8 threads) in v2.22.4 (0.010s: reg=38, cert=38, real_cert=10, sing=0, inf=2, fail=0) and Wndr.jl b875215 (0.004s, 0.41x v2: reg=38, cert=38/38 [dist=38, real=10], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=2, fail=0, conf=0, uns=0). Genuine rational 6x6 SO(4) Cayley pole benchmark: Wndr.jl is 2.47x faster than v2 (0.004s vs 0.010s), certifying all 38/38 finite roots (10 real) and cleanly rejecting both transverse Cayley pole paths (inf=2, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

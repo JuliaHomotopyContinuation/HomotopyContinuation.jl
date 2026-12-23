@@ -96,13 +96,13 @@ url = "https://arxiv.org/abs/1303.5678"
 
 [solutions]
 generic_nonsingular = 216
-count_source = "Proven exact count 216 (Bresler, Cartwright, Tse 2013, Table I & Ex. 19); verified by HC.jl monodromy."
+count_source = "Proven exact count 216 (Bresler, Cartwright, Tse 2013, Table I & Ex. 19); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=216, 8 threads) in HC.jl 2.22.4 (0.079s: reg=216, cert=216, real_cert=64, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.041s, 0.53x HC: reg=216, cert=216/216 [dist=216, real=64], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.9x faster than HC.jl (0.041s vs 0.079s), certifying all 216/216 solutions (64 real) on 20x20 bilinear Grassmannian IA."
+method = "Live-verified on identical cached generic start set (|S0|=216, 8 threads) in v2.22.4 (0.079s: reg=216, cert=216, real_cert=64, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.041s, 0.53x v2: reg=216, cert=216/216 [dist=216, real=64], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.9x faster than v2 (0.041s vs 0.079s), certifying all 216/216 solutions (64 real) on 20x20 bilinear Grassmannian IA."
 hc_version = "2.22.4"
 date = "2026-12-09"

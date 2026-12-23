@@ -19,7 +19,7 @@ url = "https://arxiv.org/abs/0806.3874"
 
 [solutions]
 generic_nonsingular = 13
-count_source = "Exact generic affine count 13 -> 5 regular + 1 corank-2 mult-8 singularity (verified by HC.jl)."
+count_source = "Exact generic affine count 13 -> 5 regular + 1 corank-2 mult-8 singularity (verified by v2)."
 target_endpoints = "5 finite regular solutions (including (1,2)) + 1 isolated corank-2 multiplicity-8 singularity at (0,0)."
 
 [parametrization]
@@ -27,6 +27,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=13, 8 threads) in HC.jl 2.22.4 (0.001s: reg=5, cert=5, real_cert=1, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc (0.003s, 2.50x HC: reg=5, cert=5/5 [dist=5, real=1], sing=8 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 5/5 certified regular roots (1 real) + 1 consistent isolated corank-2 mult-8 cluster [8=>1] (incon=0, 0 fail) in 0.003s."
+method = "Live-verified on identical cached generic start set (|S0|=13, 8 threads) in v2.22.4 (0.001s: reg=5, cert=5, real_cert=1, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc (0.003s, 2.50x v2: reg=5, cert=5/5 [dist=5, real=1], sing=8 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 5/5 certified regular roots (1 real) + 1 consistent isolated corank-2 mult-8 cluster [8=>1] (incon=0, 0 fail) in 0.003s."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -1,6 +1,6 @@
 name = "tritangents"
 tier = "HC"
-description = "Tritangent planes to a space sextic: the curve is the intersection of the quadric Q = x3 - x1 x2 and a dense cubic C with 20 coefficients c1..c20 (HC.jl dense_poly monomial order). Unknowns: plane h (h . x = 1) and three contact points x, y, z; each contact point lies on the plane, Q and C, and det([h grad(Q) grad(C)]) = 0. 12 unknowns, 20 parameters. Equations exported from HC.jl Tritangtens() (expanded, indexed names flattened: h[1] -> h1, c[1] -> c1)."
+description = "Tritangent planes to a space sextic: the curve is the intersection of the quadric Q = x3 - x1 x2 and a dense cubic C with 20 coefficients c1..c20 (v2 dense_poly monomial order). Unknowns: plane h (h . x = 1) and three contact points x, y, z; each contact point lies on the plane, Q and C, and det([h grad(Q) grad(C)]) = 0. 12 unknowns, 20 parameters. Equations exported from v2 Tritangtens() (expanded, indexed names flattened: h[1] -> h1, c[1] -> c1)."
 tags = [
   "enumerative-geometry",
   "parameter-homotopy",
@@ -32,13 +32,13 @@ equations = [
 ]
 
 [source]
-citation = "A. Kulkarni, Y. Ren, M. Sayyary Namin, B. Sturmfels, 'Real space sextics and their tritangents', ISSAC 2018; HC.jl example https://www.juliahomotopycontinuation.org/examples/tritangents/."
+citation = "A. Kulkarni, Y. Ren, M. Sayyary Namin, B. Sturmfels, 'Real space sextics and their tritangents', ISSAC 2018; v2 example https://www.juliahomotopycontinuation.org/examples/tritangents/."
 url = "https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/0cbf1e27d062d7eb01d962c3b948c39444c9a62c/test/test_systems.jl#L31-L53"
 file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:31-53 (Tritangtens); benchmarks/tritangents.jl"
 
 [solutions]
 generic_nonsingular = 720
-count_source = "120 tritangent planes of a generic space sextic of genus 4, times 3! orderings of the contact points = 720. HC.jl benchmarks/tritangents.jl: nnonsingular(solve(f)) 'should be 720' (total degree and polyhedral) for PolynomialTestSystems.jl tritangents() (fixed random cubic)."
+count_source = "120 tritangent planes of a generic space sextic of genus 4, times 3! orderings of the contact points = 720. v2 benchmarks/tritangents.jl: nnonsingular(solve(f)) 'should be 720' (total degree and polyhedral) for PolynomialTestSystems.jl tritangents() (fixed random cubic)."
 
 [parametrization]
 kind = "explicit"
@@ -52,7 +52,7 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a random start pair found by HC (find_start_pair), max_loops_no_progress = 10; 69 s. Transcription equals HC.jl Tritangtens() (rel. err. 3e-16)."
+method = "v2 monodromy_solve from a random start pair found by v2 (find_start_pair), max_loops_no_progress = 10; 69 s. Transcription equals v2 Tritangtens() (rel. err. 3e-16)."
 hc_version = "2.22.4"
 verified_count = 720
 date = "2026-11-07"

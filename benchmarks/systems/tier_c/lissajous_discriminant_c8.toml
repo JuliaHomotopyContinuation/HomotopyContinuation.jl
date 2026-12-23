@@ -1,6 +1,6 @@
 name = "lissajous_discriminant_c8"
 tier = "C"
-description = "Rational Laurent discriminant slicing system (Eq. (25) with Kirchhoff Matrix-Tree Jacobian determinant) for the 8-cycle Lissajous variety A(C_8) (Mascarin-Telen 2025, Example 6.9 & Table 1). Generic phase shifts b_j yield the tight volume bound 1,960 complex solutions; tracking to the special Kuramoto slice b = 1 (beta_j = -i) causes a sharp non-tight degree drop to 1,820 regular roots with 140 paths going to singularities and infinity (where HC.jl 2.22.4 fails on 2 paths)."
+description = "Rational Laurent discriminant slicing system (Eq. (25) with Kirchhoff Matrix-Tree Jacobian determinant) for the 8-cycle Lissajous variety A(C_8) (Mascarin-Telen 2025, Example 6.9 & Table 1). Generic phase shifts b_j yield the tight volume bound 1,960 complex solutions; tracking to the special Kuramoto slice b = 1 (beta_j = -i) causes a sharp non-tight degree drop to 1,820 regular roots with 140 paths going to singularities and infinity (where v2.22.4 fails on 2 paths)."
 tags = [
   "kuramoto", "lissajous", "laurent", "rational",
   "discriminant", "singular", "infinity", "hc-failure",
@@ -43,6 +43,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 1,960 cached generic monodromy starts (batch6_starts.jls) targeting Kuramoto b=1 (beta_j = -i). HC.jl 2.22.4: 1,820/1,820 certified nonsingular (max_cond=1.15e19), 16 sing (mult=2), 112 inf, 1 fail in 0.115s track + 0.044s cert (8t). Wndr.jl: 1,820/1,820 certified distinct, 140 inf (torus-boundary v_i->0 / infinity divergences), 0 fail in 0.583s (8t)."
+method = "Live verified on exact 1,960 cached generic monodromy starts (batch6_starts.jls) targeting Kuramoto b=1 (beta_j = -i). v2.22.4: 1,820/1,820 certified nonsingular (max_cond=1.15e19), 16 sing (mult=2), 112 inf, 1 fail in 0.115s track + 0.044s cert (8t). Wndr.jl: 1,820/1,820 certified distinct, 140 inf (torus-boundary v_i->0 / infinity divergences), 0 fail in 0.583s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

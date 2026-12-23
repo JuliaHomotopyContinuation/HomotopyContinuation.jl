@@ -29,4 +29,4 @@ description = "Constant-shift family f_i(x,y,z) - p_i = 0; generic p has 32 nons
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from VDSS/fun.m lines 25-35. Live HC.jl 2.22.4 (generic total_degree: 48 paths -> 32 nonsing + 4 inf + 12 failed max_steps; p0->0: 32 paths -> 24 FAILED :terminated_step_size_too_small, only 2 sing records with mult 4 each instead of 16). Live Wndr.jl (p0->0, 32 paths, 0.368s): 0 failed, 2 consistent singular clusters of exact multiplicity 16 each (windings [4, 12]) at (0,0,0) and (0,0,-1)."
+method = "Transcribed verbatim from VDSS/fun.m lines 25-35. Live v2.22.4 (generic total_degree: 48 paths -> 32 nonsing + 4 inf + 12 failed max_steps; p0->0: 32 paths -> 24 FAILED :terminated_step_size_too_small, only 2 sing records with mult 4 each instead of 16). Live Wndr.jl (p0->0, 32 paths, 0.368s): 0 failed, 2 consistent singular clusters of exact multiplicity 16 each (windings [4, 12]) at (0,0,0) and (0,0,-1)."

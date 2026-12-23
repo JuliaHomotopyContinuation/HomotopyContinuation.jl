@@ -54,13 +54,13 @@ url = "https://arxiv.org/abs/1502.03188"
 
 [solutions]
 generic_nonsingular = 9
-count_source = "Exact steady-state degree 9 (Gross et al. 2015, Thm. 1.1); verified by HC.jl monodromy (9/9 real, 3 positive at Thm. 4.1 target)."
+count_source = "Exact steady-state degree 9 (Gross et al. 2015, Thm. 1.1); verified by v2 monodromy (9/9 real, 3 positive at Thm. 4.1 target)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=9, 8 threads) in HC.jl 2.22.4 (0.006s: reg=9, cert=9, real_cert=9, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.006s, 1.00x HC: reg=9, cert=9/9 [dist=9, real=9], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 9 roots certified real (3 biologically positive at verbatim Theorem 4.1 target)."
+method = "Live-verified on identical cached generic start set (|S0|=9, 8 threads) in v2.22.4 (0.006s: reg=9, cert=9, real_cert=9, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.006s, 1.00x v2: reg=9, cert=9/9 [dist=9, real=9], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 9 roots certified real (3 biologically positive at verbatim Theorem 4.1 target)."
 hc_version = "2.22.4"
 date = "2026-12-09"

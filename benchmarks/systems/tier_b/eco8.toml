@@ -54,7 +54,7 @@ generic_equations = [
 
 [verification]
 status = "verified"
-method = "HC.jl solve (polyhedral): 64 nonsingular; mixed volume of generic_equations = 64. Transcription equals PHCpack Demo/eco8."
+method = "v2 solve (polyhedral): 64 nonsingular; mixed volume of generic_equations = 64. Transcription equals PHCpack Demo/eco8."
 hc_version = "2.22.4"
 verified_count = 64
 date = "2026-11-07"

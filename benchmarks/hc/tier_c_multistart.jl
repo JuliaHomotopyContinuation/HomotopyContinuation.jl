@@ -1,4 +1,4 @@
-# Canonical generator, strict verifier, and HC.jl reference runner for the Class C
+# Canonical generator, strict verifier, and v2 reference runner for the Class C
 # 3-start benchmark suite (`benchmarks/systems/tier_c/*.toml`, versions v0, v1, v2).
 #
 # Usage:
@@ -8,7 +8,7 @@
 # Produces:
 #   benchmarks/cache/tier_c_multistart/<name>.jls   (one 3-start cache file per Tier C system)
 #   benchmarks/cache/tier_c_multistart/manifest.tsv (all 3 * N_tier_c versions + invariants)
-#   benchmarks/cache/tier_c_multistart/hc_reference.tsv (cross-start HC.jl comparison)
+#   benchmarks/cache/tier_c_multistart/hc_reference.tsv (cross-start v2 comparison)
 #
 # Every saved system strictly satisfies:
 #   1. length(S0_v0) == length(S0_v1) == length(S0_v2) == verified generic_count
@@ -141,7 +141,7 @@ function eval_rel_res_and_sv(CF, u::Vector{ComplexF64}, U::Matrix{ComplexF64},
 end
 
 # Thread-safe monotonic Newton polish + strict verification using CompiledSystem(F)
-# (avoids HC.jl 2.22.4's InterpretedSystem evaluation bug on systems with variable `e`,
+# (avoids v2.22.4's InterpretedSystem evaluation bug on systems with variable `e`,
 # such as hankel_rank2_nonradical and khovanskii_rolle_fewnomial_5v).
 function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Vector{ComplexF64};
                                  do_polish::Bool = true)
@@ -185,7 +185,7 @@ function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Ve
                             break
                         end
                     end
-                    # 2. If still > 1e-14, try HC.jl extended-precision Newton (monotonically verified against CS)
+                    # 2. If still > 1e-14, try v2 extended-precision Newton (monotonically verified against CS)
                     if rr > 1e-14
                         try
                             CF_ext === nothing && (CF_ext = HomotopyContinuation.ModelKit.InterpretedSystem(F))
@@ -525,7 +525,7 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
     return S_found
 end
 
-# Run HC.jl reference solve p0 -> p1 and summarize endpoints.
+# Run v2 reference solve p0 -> p1 and summarize endpoints.
 function run_hc_reference(F::System, S0::Vector{Vector{ComplexF64}},
                           p0::Vector{ComplexF64}, p1::Vector{ComplexF64};
                           compile_mode::Symbol = :mixed)
@@ -821,10 +821,10 @@ function write_manifests(rps::Vector{String})
     println("\n=== MANIFESTS WRITTEN ===")
     println("  $manifest_path")
     println("  $hcref_path")
-    @printf("  HC.jl start-dependent reg counts: %d systems | fail varies: %d | any fail>0: %d\n",
+    @printf("  v2 start-dependent reg counts: %d systems | fail varies: %d | any fail>0: %d\n",
         n_reg_var, n_fail_var, n_any_hc_fail)
     if !isempty(reg_var_list)
-        println("  Systems where HC.jl regular count varies across (v0, v1, v2):")
+        println("  Systems where v2 regular count varies across (v0, v1, v2):")
         for s in reg_var_list
             println("    ", s)
         end
@@ -840,7 +840,7 @@ function main(args)
     all_rps = tier_c_multistart_systems()
     rps = isempty(filters) ? all_rps : filter(rp -> any(f -> occursin(f, rp), filters), all_rps)
 
-    println("Class C Multi-Start Generator (HC.jl $HC_VERSION, threads=$(Threads.nthreads()))")
+    println("Class C Multi-Start Generator (v2 $HC_VERSION, threads=$(Threads.nthreads()))")
     println("Target systems: $(length(rps)) / $(length(all_rps)) (force=$force, verify_only=$verify_only)")
     flush(stdout)
 
@@ -902,7 +902,7 @@ function main(args)
                 @sprintf("scos<=%.2f", max(g.scaled_cos_v0_v1, g.scaled_cos_v0_v2, g.scaled_cos_v1_v2)) :
                 @sprintf("cos<=%.2f", max(g.cos_v0_v1, g.cos_v0_v2, g.cos_v1_v2))
             max_rr = max(rec.versions.v0.max_rel_res, rec.versions.v1.max_rel_res, rec.versions.v2.max_rel_res)
-            @printf("[%3d/%d] %-6s %-42s N=%5d | %s rr<=%.1e | HC reg=(%d,%d,%d) fail=(%d,%d,%d) | %.2fs\n",
+            @printf("[%3d/%d] %-6s %-42s N=%5d | %s rr<=%.1e | v2 reg=(%d,%d,%d) fail=(%d,%d,%d) | %.2fs\n",
                 idx, length(ordered_rps), status, rec.name, rec.generic_count,
                 gmetric, max_rr, h0.reg, h1.reg, h2.reg, h0.fail, h1.fail, h2.fail, time() - t0)
             flush(stdout)

@@ -1,6 +1,6 @@
 name = "cyclooctane"
 tier = "HC"
-description = "Conformation space of cyclooctane (2-dimensional variety in C^17) sliced by 2 affine-linear equations A z = b, i.e. a witness-set (linear-slice) parameter homotopy. Eight carbon atoms P0..P7 with P0 = 0, P7 = (sqrt(2), 0, 0), P6 = (z1_6, z2_6, 0); squared bond length c^2 = 2 between neighbours and 8c^2/3 = 16/3 between atoms two apart. The first 15 equations are HC.jl cyclo(); the last 2 are the slice from benchmarks/cyclooctane.jl. Parameters: A (2 x 17, A{row}_{col}) and b."
+description = "Conformation space of cyclooctane (2-dimensional variety in C^17) sliced by 2 affine-linear equations A z = b, i.e. a witness-set (linear-slice) parameter homotopy. Eight carbon atoms P0..P7 with P0 = 0, P7 = (sqrt(2), 0, 0), P6 = (z1_6, z2_6, 0); squared bond length c^2 = 2 between neighbours and 8c^2/3 = 16/3 between atoms two apart. The first 15 equations are v2 cyclo(); the last 2 are the slice from benchmarks/cyclooctane.jl. Parameters: A (2 x 17, A{row}_{col}) and b."
 tags = [
   "chemistry",
   "molecular-conformation",
@@ -42,17 +42,17 @@ equations = [
 ]
 
 [source]
-citation = "S. Martin, A. Thompson, E. A. Coutsias, J.-P. Watson, 'Topology of cyclo-octane energy landscape', J. Chem. Phys. 132, 2010; HC.jl example https://www.juliahomotopycontinuation.org/examples/cyclooctane/."
+citation = "S. Martin, A. Thompson, E. A. Coutsias, J.-P. Watson, 'Topology of cyclo-octane energy landscape', J. Chem. Phys. 132, 2010; v2 example https://www.juliahomotopycontinuation.org/examples/cyclooctane/."
 url = "https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/0cbf1e27d062d7eb01d962c3b948c39444c9a62c/benchmarks/cyclooctane.jl#L1-L29"
 file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:57-70 (cyclo, 15 equations, no slice); benchmarks/cyclooctane.jl (sliced version)"
 
 [solutions]
 generic_nonsingular = 1408
-count_source = "HC.jl benchmarks/cyclooctane.jl: 'Degree of the variety: nfinite(complex_result) # should be 1408' (total-degree solve of one random complex slice). See [verification]. The variety is reducible: monodromy from one witness point only finds the points of one component (632 found with HC.jl 2.22.4), so a single monodromy run does NOT recover 1408."
+count_source = "v2 benchmarks/cyclooctane.jl: 'Degree of the variety: nfinite(complex_result) # should be 1408' (total-degree solve of one random complex slice). See [verification]. The variety is reducible: monodromy from one witness point only finds the points of one component (632 found with v2.22.4), so a single monodromy run does NOT recover 1408."
 
 [parametrization]
 kind = "explicit"
-notes = "sqrt(2) is stored as the Float64 literal 1.4142135623730951 (HC.jl uses sqrt(c^2) in Float64)."
+notes = "sqrt(2) is stored as the Float64 literal 1.4142135623730951 (v2 uses sqrt(c^2) in Float64)."
 
 [hcjl]
 function = "cyclo() and benchmarks/cyclooctane.jl"
@@ -63,6 +63,6 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "partial"
-method = "HC.jl monodromy_solve finds only 632 witness points (one irreducible component). Full solve: pending."
+method = "v2 monodromy_solve finds only 632 witness points (one irreducible component). Full solve: pending."
 hc_version = "2.22.4"
 date = "2026-11-07"

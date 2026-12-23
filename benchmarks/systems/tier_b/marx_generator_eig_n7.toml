@@ -27,13 +27,13 @@ url = "https://arxiv.org/abs/1301.7741"
 
 [solutions]
 generic_nonsingular = 5040
-count_source = "Exact Bezout count 7! = 5,040 (Galeani et al. 2013, Sec. 4); verified by HC.jl monodromy."
+count_source = "Exact Bezout count 7! = 5,040 (Galeani et al. 2013, Sec. 4); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (0.227s: reg=5040, cert=5040, real_cert=12, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.066s, 0.29x HC: reg=5040, cert=5040/5040 [dist=5040, real=12], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.4x faster than HC.jl (0.066s vs 0.227s), certifying all 5,040/5,040 solutions (12 real) on canonical eigenvalues lam_j = 4j^2 - 1."
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in v2.22.4 (0.227s: reg=5040, cert=5040, real_cert=12, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.066s, 0.29x v2: reg=5040, cert=5040/5040 [dist=5040, real=12], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.4x faster than v2 (0.066s vs 0.227s), certifying all 5,040/5,040 solutions (12 real) on canonical eigenvalues lam_j = 4j^2 - 1."
 hc_version = "2.22.4"
 date = "2026-12-09"

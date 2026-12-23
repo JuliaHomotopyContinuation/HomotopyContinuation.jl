@@ -1,6 +1,6 @@
 name = "infinite_endpoints_quadrics"
 tier = "C"
-description = "Two dense conics; target is HC.jl's 'Beyond Polyhedral Homotopy Example' [2.3 x^2 + 1.2 y^2 + 3x - 2y + 3, 2.3 x^2 + 1.2 y^2 + 5x + 2y - 5]: the quadratic parts coincide, so 2 of the 4 generic solutions go to infinity."
+description = "Two dense conics; target is v2's 'Beyond Polyhedral Homotopy Example' [2.3 x^2 + 1.2 y^2 + 3x - 2y + 3, 2.3 x^2 + 1.2 y^2 + 5x + 2y - 5]: the quadratic parts coincide, so 2 of the 4 generic solutions go to infinity."
 tags = [
   "endgame",
   "infinite-endpoint",
@@ -37,7 +37,7 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "HC.jl: 4 nonsingular at random parameters; parameter homotopy to target: 2 finite nonsingular solutions, 2 paths at infinity."
+method = "v2: 4 nonsingular at random parameters; parameter homotopy to target: 2 finite nonsingular solutions, 2 paths at infinity."
 hc_version = "2.22.4"
 verified_count = 4
 date = "2026-11-07"

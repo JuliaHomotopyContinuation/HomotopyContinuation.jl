@@ -20,7 +20,7 @@ file = "arXiv:1312.2982 Eq. (1.5) p. 2"
 
 [solutions]
 generic_nonsingular = 1242
-count_source = "Verified by HC.jl 2.22.4 total-degree solve at generic constant shift p0: 1,296 = 6^4 paths yield 1,242 finite nonsingular roots + 54 at infinity (0 failed)."
+count_source = "Verified by v2.22.4 total-degree solve at generic constant shift p0: 1,296 = 6^4 paths yield 1,242 finite nonsingular roots + 54 at infinity (0 failed)."
 target_endpoints = "714 regular endpoints (including the 96 ordered physical distinct-root solutions from Table 1) + 528 singular endpoints forming 84 consistent clusters (including exact-string singular sets and the 12 ordered repeated-root 'strange' solutions {+im, -im, 0, 0})."
 expected_outcome = "714 distinct regular endpoints + 528 singular endpoints in 84 consistent clusters (including (+im, -im, 0, 0)), 0 failed paths."
 
@@ -30,7 +30,7 @@ description = "Constant-shift family F_i(l) - p_i = 0 preserving exact degree 6 
 
 [verification]
 status = "partial"
-method = "Exact vanishing verified at (+im, -im, 0, 0). HC.jl 2.22.4: generic total-degree gives 1,242 nonsingular + 54 inf (0 failed), while generic polyhedral fails 12 paths; parameter homotopy p0 -> 0 gives 714 nonsingular + 150 singular + 123 FAILED (:terminated_accuracy_limit), and direct total-degree fails 137 paths. Wndr.jl (p0 -> 0): 714/714 certified regular + 528 singular in 84 consistent clusters (0 inconsistent, top cluster multiplicities 20), 0 failed (1.10s)."
+method = "Exact vanishing verified at (+im, -im, 0, 0). v2.22.4: generic total-degree gives 1,242 nonsingular + 54 inf (0 failed), while generic polyhedral fails 12 paths; parameter homotopy p0 -> 0 gives 714 nonsingular + 150 singular + 123 FAILED (:terminated_accuracy_limit), and direct total-degree fails 137 paths. Wndr.jl (p0 -> 0): 714/714 certified regular + 528 singular in 84 consistent clusters (0 inconsistent, top cluster multiplicities 20), 0 failed (1.10s)."
 hc_version = "2.22.4"
 verified_count = 1242
 date = "2026-12-09"

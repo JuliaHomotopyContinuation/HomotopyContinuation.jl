@@ -30,13 +30,13 @@ url = "https://arxiv.org/abs/2510.09265"
 
 [solutions]
 generic_nonsingular = 1882
-count_source = "Exact 1,882 maximal chambers (OEIS A000609, Table 2); verified 1,882/1,882 all-real by HC.jl monodromy."
+count_source = "Exact 1,882 maximal chambers (OEIS A000609, Table 2); verified 1,882/1,882 all-real by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=1882) in HC.jl 2.22.4 (warm t=0.0268s, reg=1882, real=1882, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0458s, reg=1882, cert=1882/1882, real=1882, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.58e-14). Genuine rational 5x5 hypercube-slice Morse system (1,882 ALL-REAL roots, OEIS A000609): Wndr.jl certifies all 1,882/1,882 real roots (0 fail, max|F|=1.6e-14); warm steady-state median is 0.018s vs HC's 0.027s (1.49x faster)."
+method = "Live-verified on identical cached generic starts (S0=1882) in v2.22.4 (warm t=0.0268s, reg=1882, real=1882, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0458s, reg=1882, cert=1882/1882, real=1882, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.58e-14). Genuine rational 5x5 hypercube-slice Morse system (1,882 ALL-REAL roots, OEIS A000609): Wndr.jl certifies all 1,882/1,882 real roots (0 fail, max|F|=1.6e-14); warm steady-state median is 0.018s vs v2's 0.027s (1.49x faster)."
 hc_version = "2.22.4"
 date = "2026-12-10"

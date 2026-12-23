@@ -37,13 +37,13 @@ url = "https://arxiv.org/abs/math/0306063"
 
 [solutions]
 generic_nonsingular = 42
-count_source = "Exact Schubert degree deg Gr(3,6) = 42 (30.9x Bezout deficit vs 1,296); verified by HC.jl monodromy."
+count_source = "Exact Schubert degree deg Gr(3,6) = 42 (30.9x Bezout deficit vs 1,296); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=42, 8 threads) in HC.jl 2.22.4 (0.012s: reg=41, cert=41, real_cert=7, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.010s, 0.77x HC: reg=42, cert=42/42 [dist=42, real=8], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 42/42 Schubert feedback laws (8 real, 0 fail) in 0.010s (1.3x faster than HC.jl), beating HC.jl 2.22.4 which fails 1/42 paths (41 reg, 7 real, 1 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=42, 8 threads) in v2.22.4 (0.012s: reg=41, cert=41, real_cert=7, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.010s, 0.77x v2: reg=42, cert=42/42 [dist=42, real=8], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 42/42 Schubert feedback laws (8 real, 0 fail) in 0.010s (1.3x faster than v2), beating v2.22.4 which fails 1/42 paths (41 reg, 7 real, 1 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -64,7 +64,7 @@ section = "Section 9, Example 9.2"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + exact 27-root reduced (x1,x2,u) solve + Jacobian SVD rank check"
+method = "v2.22.4 nid + exact 27-root reduced (x1,x2,u) solve + Jacobian SVD rank check"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 3.83
-notes = "Reduced-only HC.jl nid recovers all 15 reduced hyperbolas [15x2] and drops all 5 mult-4 ultrasingular curves (including Zeng's target {(0,0,s,1/s)} where svd(J)=[6.26, 4.0e-16, 2.4e-16])."
+notes = "Reduced-only v2 nid recovers all 15 reduced hyperbolas [15x2] and drops all 5 mult-4 ultrasingular curves (including Zeng's target {(0,0,s,1/s)} where svd(J)=[6.26, 4.0e-16, 2.4e-16])."

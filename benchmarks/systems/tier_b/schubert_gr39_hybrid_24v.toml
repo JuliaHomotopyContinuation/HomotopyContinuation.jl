@@ -73,13 +73,13 @@ url = "https://arxiv.org/abs/1406.0864"
 
 [solutions]
 generic_nonsingular = 437
-count_source = "Exact Schubert intersection number 437 (Hauenstein, Hein, Sottile 2014, Ex. 3.5); verified by HC.jl monodromy."
+count_source = "Exact Schubert intersection number 437 (Hauenstein, Hein, Sottile 2014, Ex. 3.5); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=437, 8 threads) in HC.jl 2.22.4 (0.704s: reg=437, cert=437, real_cert=103, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.155s, 0.22x HC: reg=437, cert=437/437 [dist=437, real=103], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 4.5x faster than HC.jl (0.155s vs 0.704s), certifying all 437/437 Schubert intersections (103 real) on 24x24 hybrid bilinear+determinantal Gr(3,9)."
+method = "Live-verified on identical cached generic start set (|S0|=437, 8 threads) in v2.22.4 (0.704s: reg=437, cert=437, real_cert=103, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.155s, 0.22x v2: reg=437, cert=437/437 [dist=437, real=103], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 4.5x faster than v2 (0.155s vs 0.704s), certifying all 437/437 Schubert intersections (103 real) on 24x24 hybrid bilinear+determinantal Gr(3,9)."
 hc_version = "2.22.4"
 date = "2026-12-09"

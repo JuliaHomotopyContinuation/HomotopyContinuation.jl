@@ -32,13 +32,13 @@ url = "https://arxiv.org/abs/2310.02719"
 [solutions]
 generic_nonsingular = 20
 count_source = "Fan-Kileel-Kimia 2023 Sec. 2.1 & Thm. 20: 20 generic complex relative poses (10 essential matrices x 2 twisted pairs)."
-target_endpoints = "16 well-separated poses (8 real) plus the ill-posed double root at the origin (split by 3.18e-8 under IEEE-754 decimal encoding of 0.7/0.56/0.1/-0.2) and its two twisted-pair roots pulled back from infinity to q3=9.98e16: HC.jl 2.22.4 reports 16 reg + 1 mult-2 sing + 2 inf while Wndr.jl certifies all 20/20 distinct (128-bit Arb)."
+target_endpoints = "16 well-separated poses (8 real) plus the ill-posed double root at the origin (split by 3.18e-8 under IEEE-754 decimal encoding of 0.7/0.56/0.1/-0.2) and its two twisted-pair roots pulled back from infinity to q3=9.98e16: v2.22.4 reports 16 reg + 1 mult-2 sing + 2 inf while Wndr.jl certifies all 20/20 distinct (128-bit Arb)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 20 cached generic starts (batch6_starts.jls) targeting the decimal-encoded rational ruled-quadric scene. HC.jl 2.22.4: 16/16 certified (8 cert real), 1 sing (mult=2 at origin), 2 inf, 0 fail in 0.015s track + 0.030s cert (8t). Wndr.jl: resolves & certifies all 20/20 distinct roots (8 real) in 0.005s (8t), including the 3.18e-8 IEEE-754 decimal-rounding split of the double root at 0 (||F||=8.53e-25) and 128-bit Arb certification of the two pulled-back finite twisted-pair roots at q3=9.98e16."
+method = "Live verified on exact 20 cached generic starts (batch6_starts.jls) targeting the decimal-encoded rational ruled-quadric scene. v2.22.4: 16/16 certified (8 cert real), 1 sing (mult=2 at origin), 2 inf, 0 fail in 0.015s track + 0.030s cert (8t). Wndr.jl: resolves & certifies all 20/20 distinct roots (8 real) in 0.005s (8t), including the 3.18e-8 IEEE-754 decimal-rounding split of the double root at 0 (||F||=8.53e-25) and 128-bit Arb certification of the two pulled-back finite twisted-pair roots at q3=9.98e16."
 hc_version = "2.22.4"
 date = "2026-12-09"

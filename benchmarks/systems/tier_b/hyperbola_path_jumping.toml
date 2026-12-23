@@ -19,7 +19,7 @@ equations = [
 benchmark_paths = "t: 0 -> 1 along the real segment, p in {1e-1, 1e-2, ..., 1e-7} fixed"
 
 [source]
-citation = "S. Telen, M. Van Barel, J. Verschelde, 'A Robust Numerical Path Tracking Algorithm for Polynomial Homotopy Continuation', SIAM J. Sci. Comput. 42(6), 2020 (arXiv:1909.04984), Example 1 and Sec. 6.1; S. Timme, 'Mixed precision path tracking for polynomial homotopy continuation', Adv. Comput. Math. 47, 2021 (arXiv:1902.02968), Sec. 5.1 eq. (5.1), Table 1 (HC.jl 1.4 and Bertini path-jump for small p)."
+citation = "S. Telen, M. Van Barel, J. Verschelde, 'A Robust Numerical Path Tracking Algorithm for Polynomial Homotopy Continuation', SIAM J. Sci. Comput. 42(6), 2020 (arXiv:1909.04984), Example 1 and Sec. 6.1; S. Timme, 'Mixed precision path tracking for polynomial homotopy continuation', Adv. Comput. Math. 47, 2021 (arXiv:1902.02968), Sec. 5.1 eq. (5.1), Table 1 (v1.4 and Bertini path-jump for small p)."
 url = "https://arxiv.org/abs/1909.04984"
 file = ""
 

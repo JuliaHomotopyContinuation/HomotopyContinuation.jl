@@ -25,7 +25,7 @@ url = "https://arxiv.org/abs/1905.06758"
 
 [solutions]
 generic_nonsingular = 6
-count_source = "Exact gEDdeg = 6 -> uEDdeg = 1 (Maxim, Rodriguez, Wang 2019, Ex. 3.6); verified by HC.jl."
+count_source = "Exact gEDdeg = 6 -> uEDdeg = 1 (Maxim, Rodriguez, Wang 2019, Ex. 3.6); verified by v2."
 target_endpoints = "1 finite regular solution + 5 paths diverging to the non-reduced mult-2 line / Whitney strata at infinity."
 
 [parametrization]
@@ -33,6 +33,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in HC.jl 2.22.4 (0.002s: reg=1, cert=1, real_cert=0, sing=0, inf=5, fail=0) and Wndr.jl d7c50fc (0.003s, 2.27x HC: reg=1, cert=1/1 [dist=1, real=0], sing=0 [clusters=0, incon=0], inf=5, fail=0, conf=0, uns=0). Exact 1/1 certified finite root + 5 at_infinity (83.3% ED defect onto non-reduced mult-2 line / Whitney strata) on complex-coefficient system, 0 fail."
+method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in v2.22.4 (0.002s: reg=1, cert=1, real_cert=0, sing=0, inf=5, fail=0) and Wndr.jl d7c50fc (0.003s, 2.27x v2: reg=1, cert=1/1 [dist=1, real=0], sing=0 [clusters=0, incon=0], inf=5, fail=0, conf=0, uns=0). Exact 1/1 certified finite root + 5 at_infinity (83.3% ED defect onto non-reduced mult-2 line / Whitney strata) on complex-coefficient system, 0 fail."
 hc_version = "2.22.4"
 date = "2026-12-09"

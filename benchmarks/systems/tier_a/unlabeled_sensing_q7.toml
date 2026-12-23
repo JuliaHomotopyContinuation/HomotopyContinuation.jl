@@ -27,13 +27,13 @@ url = "https://arxiv.org/abs/2405.16407"
 
 [solutions]
 generic_nonsingular = 5040
-count_source = "Exact Bezout count n! = 7! = 5,040 (Liang et al. 2024, Thm. 2 & Rem. 3); verified by HC.jl monodromy."
+count_source = "Exact Bezout count n! = 7! = 5,040 (Liang et al. 2024, Thm. 2 & Rem. 3); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in HC.jl 2.22.4 (0.199s: reg=5040, cert=5040, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.108s, 0.54x HC: reg=5040, cert=5040/5040 [dist=5040, real=24], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.84x faster than HC.jl; max Float64 residual 5.88e-4 is machine-precision relative (~1.4e-18 at ||x||=30.6, deg 7), certified at prec=53."
+method = "Live-verified on identical cached generic start set (|S0|=5040, 8 threads) in v2.22.4 (0.199s: reg=5040, cert=5040, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.108s, 0.54x v2: reg=5040, cert=5040/5040 [dist=5040, real=24], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.84x faster than v2; max Float64 residual 5.88e-4 is machine-precision relative (~1.4e-18 at ||x||=30.6, deg 7), certified at prec=53."
 hc_version = "2.22.4"
 date = "2026-12-09"

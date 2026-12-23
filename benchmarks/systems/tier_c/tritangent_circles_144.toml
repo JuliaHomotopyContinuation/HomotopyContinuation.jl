@@ -58,7 +58,7 @@ file = "arXiv:2609.01521v1 Appendix p. 9"
 [solutions]
 generic_nonsingular = 184
 count_source = "Enumerative degree 184 (Breiding-Lindberg-Ong-Sommer 2023; Brysiewicz 2026 Appendix)."
-target_endpoints = "184 isolated distinct nonsingular solutions at exact p144 (144 real with r > 0 and pairwise distinct (s,t,r)); several are severely ill-conditioned and misclassified as singular by HC.jl."
+target_endpoints = "184 isolated distinct nonsingular solutions at exact p144 (144 real with r > 0 and pairwise distinct (s,t,r)); several are severely ill-conditioned and misclassified as singular by v2."
 expected_outcome = "184 distinct certified nonsingular solutions (144 real with r > 0)."
 
 [parametrization]
@@ -67,7 +67,7 @@ description = "15 conic coefficients vec(a) (column-major a[1:3,1:5]) with const
 
 [verification]
 status = "partial"
-method = "Exact Rational{BigInt} p144 verified against arXiv:2609.01521 Appendix. HC.jl 2.22.4: monodromy_solve gives 184 solutions (4.2s); parameter homotopy p0 -> Float64 p144 yields 140 nonsingular + 42 falsely marked singular + 2 FAILED (:terminated_max_extended_steps, :terminated_step_size_too_small), certifying only 182/184 distinct (142/144 real) even with exact Rational p144 and max_precision=8192. Wndr.jl (p0 -> Float64 p144): ALL 184/184 regular (0 singular, 0 failed) and ALL 184 certified distinct (144/144 real) in 0.032s."
+method = "Exact Rational{BigInt} p144 verified against arXiv:2609.01521 Appendix. v2.22.4: monodromy_solve gives 184 solutions (4.2s); parameter homotopy p0 -> Float64 p144 yields 140 nonsingular + 42 falsely marked singular + 2 FAILED (:terminated_max_extended_steps, :terminated_step_size_too_small), certifying only 182/184 distinct (142/144 real) even with exact Rational p144 and max_precision=8192. Wndr.jl (p0 -> Float64 p144): ALL 184/184 regular (0 singular, 0 failed) and ALL 184 certified distinct (144/144 real) in 0.032s."
 hc_version = "2.22.4"
 verified_count = 184
 date = "2026-12-09"

@@ -23,7 +23,7 @@ file = "arXiv:1608.00598 Fig. 1 & Eqs. (2), (6) pp. 2-3, 7"
 
 [solutions]
 generic_nonsingular = 48
-count_source = "Verified by HC.jl 2.22.4 polyhedral solve at generic complex injections (48 complex solutions vs Bezout bound 256; 4 real solutions at WB5 global optimum)."
+count_source = "Verified by v2.22.4 polyhedral solve at generic complex injections (48 complex solutions vs Bezout bound 256; 4 real solutions at WB5 global optimum)."
 
 [parametrization]
 kind = "explicit"
@@ -31,6 +31,6 @@ description = "Slack voltage V1, PV bus-5 squared voltage V5sq and active genera
 
 [verification]
 status = "verified"
-method = "Live verified on 48 cached generic polyhedral starts (batch4_starts.jls) at WB5 global optimum (V1=V5=1.05, PG5=2.21; yields PG1=1.8138, QG5=-0.3062). HC.jl 2.22.4: 48/48 nonsingular (4 real), 0 fail in 0.819s (8t). Wndr.jl: 48/48 certified distinct (4 real), 0 fail in 0.275s (8t)."
+method = "Live verified on 48 cached generic polyhedral starts (batch4_starts.jls) at WB5 global optimum (V1=V5=1.05, PG5=2.21; yields PG1=1.8138, QG5=-0.3062). v2.22.4: 48/48 nonsingular (4 real), 0 fail in 0.819s (8t). Wndr.jl: 48/48 certified distinct (4 real), 0 fail in 0.275s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

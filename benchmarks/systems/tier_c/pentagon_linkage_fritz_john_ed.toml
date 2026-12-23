@@ -30,14 +30,14 @@ url = "https://arxiv.org/abs/1802.07716"
 
 [solutions]
 generic_nonsingular = 48
-count_source = "Exact 48 (ED degree of genus-4 pentagon linkage V_p); verified 48/48 by HC.jl monodromy."
-target_endpoints = "At y=[0,0,0,0,0,0]: 0 regular; 100% collapse (48/48) onto 2D genus-4 excess surface V_p x {(-1,-1,-1,0)} (exact rank 8/10; HC.jl fails 47/48)."
+count_source = "Exact 48 (ED degree of genus-4 pentagon linkage V_p); verified 48/48 by v2 monodromy."
+target_endpoints = "At y=[0,0,0,0,0,0]: 0 regular; 100% collapse (48/48) onto 2D genus-4 excess surface V_p x {(-1,-1,-1,0)} (exact rank 8/10; v2 fails 47/48)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=48) in HC.jl 2.22.4 (warm t=0.0111s, reg=0, real=0, sing=6, inf=0, fail=42) and Wndr.jl (warm t=0.0146s, reg=0, cert=0/0, real=0, sing=48[cl=48,iso=0,non=48,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 10x10 pure quadratic pentagon-linkage Fritz John ED system at box center y=0 (HC.jl fails 42/48 paths!): Wndr.jl resolves all 48/48 paths onto the 2D genus-4 corank-2 surface V_p x {(-1,-1,-1,0)} and classifies all 48/48 as isolated=false (non=48/48, 0 fail) in 0.015s."
+method = "Live-verified on identical cached generic starts (S0=48) in v2.22.4 (warm t=0.0111s, reg=0, real=0, sing=6, inf=0, fail=42) and Wndr.jl (warm t=0.0146s, reg=0, cert=0/0, real=0, sing=48[cl=48,iso=0,non=48,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 10x10 pure quadratic pentagon-linkage Fritz John ED system at box center y=0 (v2 fails 42/48 paths!): Wndr.jl resolves all 48/48 paths onto the 2D genus-4 corank-2 surface V_p x {(-1,-1,-1,0)} and classifies all 48/48 as isolated=false (non=48/48, 0 fail) in 0.015s."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -42,14 +42,14 @@ file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/te
 
 [solutions]
 generic_nonsingular = 3264
-count_source = "de Jonquières (1859) / Chasles (1864); HC.jl test/extensive/extensive_test.jl asserts nresults(only_nonsingular) == 3264 and certifies 3264 distinct solutions for random complex parameters."
+count_source = "de Jonquières (1859) / Chasles (1864); v2 test/extensive/extensive_test.jl asserts nresults(only_nonsingular) == 3264 and certifies 3264 distinct solutions for random complex parameters."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a random start pair found by HC (find_start_pair), max_loops_no_progress = 10; 34 s"
+method = "v2 monodromy_solve from a random start pair found by v2 (find_start_pair), max_loops_no_progress = 10; 34 s"
 hc_version = "2.22.4"
 verified_count = 3264
 date = "2026-11-07"

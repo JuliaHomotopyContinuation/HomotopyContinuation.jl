@@ -25,6 +25,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=4, cert=4, real_cert=2, sing=2, inf=18, fail=0) and Wndr.jl e54dc52+dirty (0.007s, 3.93x HC: reg=4, cert=4/4 [dist=4, real=2], sing=2 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=18, fail=0, conf=0, uns=0). Exact partial-variable blowup match: certifies all 4/4 regular roots (2 real), resolves the isolated real mult-2 inflection (-3,3,0.04) with iso=1/1, and classifies all 18/18 partial-variable lam->inf nodal blowups as at_infinity (0 fail) in 0.007s."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.002s: reg=4, cert=4, real_cert=2, sing=2, inf=18, fail=0) and Wndr.jl e54dc52+dirty (0.007s, 3.93x v2: reg=4, cert=4/4 [dist=4, real=2], sing=2 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=18, fail=0, conf=0, uns=0). Exact partial-variable blowup match: certifies all 4/4 regular roots (2 real), resolves the isolated real mult-2 inflection (-3,3,0.04) with iso=1/1, and classifies all 18/18 partial-variable lam->inf nodal blowups as at_infinity (0 fail) in 0.007s."
 hc_version = "2.22.4"
 date = "2026-12-10"

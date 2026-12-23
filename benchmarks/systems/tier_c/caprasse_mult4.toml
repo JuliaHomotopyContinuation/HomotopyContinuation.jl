@@ -29,4 +29,4 @@ description = "Constant-shift family g_i(x) - p_i = 0; generic p has 56 nonsingu
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:1408.2721 Section 4.2. Live HC.jl 2.22.4 (generic polyhedral: 56/56 nonsing; p0->0 in 1.30s: 24 nonsing + 8 singular [mults 4x8], 18 real, 0 failed). Live Wndr.jl (p0->0, 56 paths, 0.462s): 24/24 certified distinct regular (18 real) + 32 singular in 8 consistent clusters of exact multiplicity 4 each (windings [2]), 0 failed."
+method = "Transcribed verbatim from arXiv:1408.2721 Section 4.2. Live v2.22.4 (generic polyhedral: 56/56 nonsing; p0->0 in 1.30s: 24 nonsing + 8 singular [mults 4x8], 18 real, 0 failed). Live Wndr.jl (p0->0, 56 paths, 0.462s): 24/24 certified distinct regular (18 real) + 32 singular in 8 consistent clusters of exact multiplicity 4 each (windings [2]), 0 failed."

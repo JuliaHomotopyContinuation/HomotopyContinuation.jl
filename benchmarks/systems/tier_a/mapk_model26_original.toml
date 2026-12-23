@@ -42,7 +42,7 @@ description = "Three conservation-law total concentration parameters (k17, k18, 
 
 [verification]
 status = "verified"
-method = "All 4 Table 1 steady states verified to residual < 1e-10 (Table 1 rounding). HC.jl 2.22.4: generic polyhedral gives 6 nonsingular (6 paths, 0 inf, 0 failed); parameter homotopy p0 -> (100,100,500) gives 6 real nonsingular roots with exact 3 Table 1 positive steady states (x1 = 17.639, 122.034, 323.761). Wndr.jl (p0 -> target): 6/6 certified regular (6 real), 0 failed (0.31s)."
+method = "All 4 Table 1 steady states verified to residual < 1e-10 (Table 1 rounding). v2.22.4: generic polyhedral gives 6 nonsingular (6 paths, 0 inf, 0 failed); parameter homotopy p0 -> (100,100,500) gives 6 real nonsingular roots with exact 3 Table 1 positive steady states (x1 = 17.639, 122.034, 323.761). Wndr.jl (p0 -> target): 6/6 certified regular (6 real), 0 failed (0.31s)."
 hc_version = "2.22.4"
 verified_count = 6
 date = "2026-12-09"

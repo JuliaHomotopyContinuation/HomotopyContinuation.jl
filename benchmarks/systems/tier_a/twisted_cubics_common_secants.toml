@@ -27,6 +27,6 @@ description = "Entries m_ij of projective transformation M in PGL_4(C) mapping C
 
 [verification]
 status = "verified"
-method = "Live verified on 40 cached generic starts off the pos-dim singular diagonals s1=s2, t1=t2 (batch4_starts.jls) to Example 2.4. HC.jl 2.22.4: 40/40 totally real nonsingular, 0 fail in 0.893s (8t). Wndr.jl: 40/40 certified distinct totally real, 0 fail in 0.002s (8t)."
+method = "Live verified on 40 cached generic starts off the pos-dim singular diagonals s1=s2, t1=t2 (batch4_starts.jls) to Example 2.4. v2.22.4: 40/40 totally real nonsingular, 0 fail in 0.893s (8t). Wndr.jl: 40/40 certified distinct totally real, 0 fail in 0.002s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

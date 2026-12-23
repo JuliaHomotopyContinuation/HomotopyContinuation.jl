@@ -71,13 +71,13 @@ url = "https://arxiv.org/abs/2208.14631"
 
 [solutions]
 generic_nonsingular = 361
-count_source = "Exact deg(C_2) = 361 from Thm. 1 & Thm. 2 (vs Bezout 8,294,400); verified 361/361 by HC.jl monodromy."
+count_source = "Exact deg(C_2) = 361 from Thm. 1 & Thm. 2 (vs Bezout 8,294,400); verified 361/361 by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=361) in HC.jl 2.22.4 (warm t=0.0810s, reg=361, real=25, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0196s, reg=361, cert=361/361, real=25, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.81e-12). 12x12 birational linear-slice system for 4D Lie algebra component C_2 (361 roots, 22,976x Bezout deficit): Wndr.jl is 4.1x faster than HC.jl (0.020s vs 0.081s), certifying all 361/361 roots (25 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=361) in v2.22.4 (warm t=0.0810s, reg=361, real=25, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0196s, reg=361, cert=361/361, real=25, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.81e-12). 12x12 birational linear-slice system for 4D Lie algebra component C_2 (361 roots, 22,976x Bezout deficit): Wndr.jl is 4.1x faster than v2 (0.020s vs 0.081s), certifying all 361/361 roots (25 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

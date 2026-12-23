@@ -25,6 +25,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=32, inf=0, fail=0) and Wndr.jl b875215 (0.015s, 11.41x HC: reg=0, cert=0/0 [dist=0, real=0], sing=32 [clusters=19, iso=0, noniso=19, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact numerical primary decomposition across all 4 associated primes (0 regular, 32 singular): Wndr.jl resolves all 32/32 paths into 19 consistent non-isolated clusters [1 => 10, 2 => 8, 6 => 1] (including the embedded winding-6 origin, noniso=19/19, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in v2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=32, inf=0, fail=0) and Wndr.jl b875215 (0.015s, 11.41x v2: reg=0, cert=0/0 [dist=0, real=0], sing=32 [clusters=19, iso=0, noniso=19, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact numerical primary decomposition across all 4 associated primes (0 regular, 32 singular): Wndr.jl resolves all 32/32 paths into 19 consistent non-isolated clusters [1 => 10, 2 => 8, 6 => 1] (including the embedded winding-6 origin, noniso=19/19, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

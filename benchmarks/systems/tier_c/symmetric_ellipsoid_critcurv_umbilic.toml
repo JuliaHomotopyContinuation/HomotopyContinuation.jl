@@ -29,6 +29,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.002s: reg=0, cert=0, real_cert=0, sing=8, inf=4, fail=0) and Wndr.jl b875215 (0.004s, 2.00x HC: reg=0, cert=0/0 [dist=0, real=0], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=4, fail=0, conf=0, uns=0). Exact match: classifies all 8/8 endpoints on the two 1D excess circles as isolated=false (noniso=8/8) and all 4/4 umbilic multiplier-blowup paths as at_infinity (0 fail) in 0.004s."
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in v2.22.4 (0.002s: reg=0, cert=0, real_cert=0, sing=8, inf=4, fail=0) and Wndr.jl b875215 (0.004s, 2.00x v2: reg=0, cert=0/0 [dist=0, real=0], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=4, fail=0, conf=0, uns=0). Exact match: classifies all 8/8 endpoints on the two 1D excess circles as isolated=false (noniso=8/8) and all 4/4 umbilic multiplier-blowup paths as at_infinity (0 fail) in 0.004s."
 hc_version = "2.22.4"
 date = "2026-12-09"

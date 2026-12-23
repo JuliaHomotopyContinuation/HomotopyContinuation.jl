@@ -46,4 +46,4 @@ method = "HomotopyContinuation.jl 2.22.4 nid (sorted = :randomized)"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 2.94
 hcjl_nid_sorted = "randomized"
-notes = "HC.jl nid returns EMPTY [] with default sorted=true (descending degree puts (x-1)^2 first); recovers [1 => [1]] with sorted=:randomized or sorted=false."
+notes = "v2 nid returns EMPTY [] with default sorted=true (descending degree puts (x-1)^2 first); recovers [1 => [1]] with sorted=:randomized or sorted=false."

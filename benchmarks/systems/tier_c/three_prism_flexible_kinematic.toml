@@ -40,6 +40,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=16, cert=16, real_cert=16, sing=8, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 1.36x HC: reg=16, cert=16/16 [dist=16, real=16], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact kinematic-mobility match: certifies all 16/16 real regular assembly modes (all 16 real!) and classifies all 8/8 endpoints on the 1D flexible motion curve as isolated=false (noniso=8/8, 0 fail) in 0.002s."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.002s: reg=16, cert=16, real_cert=16, sing=8, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 1.36x v2: reg=16, cert=16/16 [dist=16, real=16], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact kinematic-mobility match: certifies all 16/16 real regular assembly modes (all 16 real!) and classifies all 8/8 endpoints on the 1D flexible motion curve as isolated=false (noniso=8/8, 0 fail) in 0.002s."
 hc_version = "2.22.4"
 date = "2026-12-09"

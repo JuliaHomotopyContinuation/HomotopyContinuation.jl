@@ -1,6 +1,6 @@
 name = "scattering_x37_soft_limit"
 tier = "C"
-description = "CEGM generalized biadjoint scalar scattering equations on the configuration space X(3, 7) = Gr(3, 7)^o / (C*)^7 under the tropical soft-limit degeneration eps -> 0 (arXiv:2107.10518, Agostini-Brysiewicz-Fevola-Kuhne-Sturmfels-Telen 2021, Sections 2, 5, 6 Eqs. (7), (21), pp. 4, 18-21). Six RATIONAL equations in 6 torus coordinates with exact ML degree 1272. Dividing the 7th-particle equations by eps leaves a regular system at eps = 0 with exactly 1092 = 26 * 42 regular finite solutions while 180 = 15 * 12 singular solutions escape into boundary Plucker poles p_ijk = 0 (causing 29 live path failures in HC.jl 2.22.4)."
+description = "CEGM generalized biadjoint scalar scattering equations on the configuration space X(3, 7) = Gr(3, 7)^o / (C*)^7 under the tropical soft-limit degeneration eps -> 0 (arXiv:2107.10518, Agostini-Brysiewicz-Fevola-Kuhne-Sturmfels-Telen 2021, Sections 2, 5, 6 Eqs. (7), (21), pp. 4, 18-21). Six RATIONAL equations in 6 torus coordinates with exact ML degree 1272. Dividing the 7th-particle equations by eps leaves a regular system at eps = 0 with exactly 1092 = 26 * 42 regular finite solutions while 180 = 15 * 12 singular solutions escape into boundary Plucker poles p_ijk = 0 (causing 29 live path failures in v2.22.4)."
 tags = ["physics", "scattering-equations", "rational", "pole-locus", "tropical-degeneration", "hcjl-failure", "paper-extracted", "arxiv:2107.10518"]
 variables = ["x11", "x12", "x13", "x21", "x22", "x23"]
 parameters = ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16", "u17", "u18", "u19", "u20", "u21", "u22", "u23", "u24", "u25", "u26", "u27", "u28", "eps"]
@@ -21,8 +21,8 @@ file = "arXiv:2107.10518 Sections 2, 5, 6 pp. 4, 18-21"
 
 [solutions]
 generic_nonsingular = 1272
-count_source = "Theorem 5.1 of arXiv:2107.10518 (MLdegree(X(3,7)) = 1272 = 26*42 + 15*12); verified by HC.jl 2.22.4 monodromy."
-target_endpoints = "1092 = 26*42 regular isolated solutions in X(3,7) plus 180 = 15*12 boundary-stratum/pole-locus degenerations (where HC.jl 2.22.4 failed 29 paths)."
+count_source = "Theorem 5.1 of arXiv:2107.10518 (MLdegree(X(3,7)) = 1272 = 26*42 + 15*12); verified by v2.22.4 monodromy."
+target_endpoints = "1092 = 26*42 regular isolated solutions in X(3,7) plus 180 = 15*12 boundary-stratum/pole-locus degenerations (where v2.22.4 failed 29 paths)."
 expected_outcome = "1092 distinct certified regular solutions + 180 boundary/infinite paths handled cleanly."
 
 [parametrization]
@@ -31,6 +31,6 @@ description = "28 kinematic weights u1..u28 on the non-constant 3x3 Plucker mino
 
 [verification]
 status = "verified"
-method = "Live verified on exact 1272 cached generic monodromy starts (batch4_starts.jls) to soft-limit eps=0. HC.jl 2.22.4: 1092 nonsing, 111 sing, 31 inf, 38 FAILED in 0.239s (8t). Wndr.jl: 1093 reg (1092 distinct certified, 411 real, 1 duplicate path-jump conflict [[164, 1011]]), 18 sing, 36 inf, 125 endgame_failed (rational pole locus p_ijk=0 at finite ||x||~2.8 with ||F||~1e7..1e15) in 1.463s (8t)."
+method = "Live verified on exact 1272 cached generic monodromy starts (batch4_starts.jls) to soft-limit eps=0. v2.22.4: 1092 nonsing, 111 sing, 31 inf, 38 FAILED in 0.239s (8t). Wndr.jl: 1093 reg (1092 distinct certified, 411 real, 1 duplicate path-jump conflict [[164, 1011]]), 18 sing, 36 inf, 125 endgame_failed (rational pole locus p_ijk=0 at finite ||x||~2.8 with ||F||~1e7..1e15) in 1.463s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

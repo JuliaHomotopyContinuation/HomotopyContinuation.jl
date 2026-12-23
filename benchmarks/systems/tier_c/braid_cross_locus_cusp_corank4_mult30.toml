@@ -18,14 +18,14 @@ url = "https://arxiv.org/abs/1711.07947"
 
 [solutions]
 generic_nonsingular = 36
-count_source = "Exact full-Bezout count 3*3*2*2 = 36 with zero infinity roots; verified via HC.jl polyhedral solve."
-target_endpoints = "6 isolated regular roots + ONE isolated corank-4 (rank 0/4) mult-30 cusp at (0,0,0,0) (two Puiseux branches 18+12); HC.jl 2.22.4 fails 12/30 cusp paths."
+count_source = "Exact full-Bezout count 3*3*2*2 = 36 with zero infinity roots; verified via v2 polyhedral solve."
+target_endpoints = "6 isolated regular roots + ONE isolated corank-4 (rank 0/4) mult-30 cusp at (0,0,0,0) (two Puiseux branches 18+12); v2.22.4 fails 12/30 cusp paths."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=36) in HC.jl 2.22.4 (t=0.0102s, reg=6, cert=6, real=2, sing=1, inf=0, fail=14) and Wndr.jl (t=0.0104s, reg=6, cert=6/6, real=2, sing=30[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.29e-16). Major win over HC.jl 2.22.4 (which fails 14/30 cusp paths): Wndr.jl certifies all 6/6 regular roots (2 real) and resolves all 30/30 two-branch Puiseux paths into ONE exact isolated corank-4 (rank 0/4) cluster [30 => 1] at (0,0,0,0) (iso=1, consistent=true, 0 fail) in 0.010s (1.02x HC)."
+method = "Live-verified on identical cached generic starts (S0=36) in v2.22.4 (t=0.0102s, reg=6, cert=6, real=2, sing=1, inf=0, fail=14) and Wndr.jl (t=0.0104s, reg=6, cert=6/6, real=2, sing=30[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.29e-16). Major win over v2.22.4 (which fails 14/30 cusp paths): Wndr.jl certifies all 6/6 regular roots (2 real) and resolves all 30/30 two-branch Puiseux paths into ONE exact isolated corank-4 (rank 0/4) cluster [30 => 1] at (0,0,0,0) (iso=1, consistent=true, 0 fail) in 0.010s (1.02x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

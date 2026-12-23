@@ -38,4 +38,4 @@ description = "455 entries of the 13x35 linear operator A; target_parameters is 
 
 [verification]
 status = "verified"
-method = "Generated verbatim from SagbiHomotopy.jl CCequations_solve.jl (k=3, m=7). Live HC.jl 2.22.4 (monodromy from linear start pair: 2,883/2,883 in 35.45s, bypassing >3h polyhedral wall; p0->target in 5.31s: 2,883/2,883 nonsing, 63 real, 0 failed). Live Wndr.jl (p0->target, 2,883 paths, 1.892s): 2,883/2,883 regular, 2,883/2,883 certified distinct (63 real), 0 failed."
+method = "Generated verbatim from SagbiHomotopy.jl CCequations_solve.jl (k=3, m=7). Live v2.22.4 (monodromy from linear start pair: 2,883/2,883 in 35.45s, bypassing >3h polyhedral wall; p0->target in 5.31s: 2,883/2,883 nonsing, 63 real, 0 failed). Live Wndr.jl (p0->target, 2,883 paths, 1.892s): 2,883/2,883 regular, 2,883/2,883 certified distinct (63 real), 0 failed."

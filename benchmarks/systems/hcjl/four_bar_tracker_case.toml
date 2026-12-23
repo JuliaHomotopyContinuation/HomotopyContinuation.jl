@@ -1,6 +1,6 @@
 name = "four_bar_tracker_case"
 tier = "HC"
-description = "Single-path tracking test case for Alt's nine-point four-bar system: exactly the equations, unknowns and parameters of tier_a/alt_nine_point_four_bar.toml (HC.jl four_bar()), plus one start solution `start_solution` at complex start parameters `start_parameters` (p) and a physically meaningful target `target_parameters` (q, with delta_hat_i = conj(delta_i)). HC.jl tracks this one path from p to q in the testset 'Iterative Refinement for predictor (FourBar)', a regression test for the predictor's iterative refinement; the path needs 475 steps in HC.jl 2.22.4."
+description = "Single-path tracking test case for Alt's nine-point four-bar system: exactly the equations, unknowns and parameters of tier_a/alt_nine_point_four_bar.toml (v2 four_bar()), plus one start solution `start_solution` at complex start parameters `start_parameters` (p) and a physically meaningful target `target_parameters` (q, with delta_hat_i = conj(delta_i)). v2 tracks this one path from p to q in the testset 'Iterative Refinement for predictor (FourBar)', a regression test for the predictor's iterative refinement; the path needs 475 steps in v2.22.4."
 tags = [
   "kinematics",
   "single-path",
@@ -115,21 +115,21 @@ file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/te
 [solutions]
 generic_nonsingular = 8652
 count_source = "Same system as tier_a/alt_nine_point_four_bar.toml (8652 for generic parameters)."
-expected_outcome = "track(Tracker(ParameterHomotopy(F, p, q); options = TrackerOptions(automatic_differentiation = AD)), s, 1, 0) is_success for AD = 0, 1, 2, 3 (HC.jl's t runs from 1 at p to 0 at q)."
+expected_outcome = "track(Tracker(ParameterHomotopy(F, p, q); options = TrackerOptions(automatic_differentiation = AD)), s, 1, 0) is_success for AD = 0, 1, 2, 3 (v2's t runs from 1 at p to 0 at q)."
 
 [parametrization]
 kind = "explicit"
-notes = "Relation to tier_a/alt_nine_point_four_bar.toml: identical system; that file is the full 8652-path parameter-homotopy benchmark, this file is the single hard path from HC.jl's tracker tests."
+notes = "Relation to tier_a/alt_nine_point_four_bar.toml: identical system; that file is the full 8652-path parameter-homotopy benchmark, this file is the single hard path from v2's tracker tests."
 
 [hcjl]
 function = "four_bar() (test/test_systems.jl:954-979) and test/test_cases/four_bar.jl"
 location = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_cases/four_bar.jl:1-97"
 parametrization = "parameters [delta; delta_hat] (16), unknowns [x; a; y; b; x_hat; a_hat; y_hat; b_hat; gamma; gamma_hat] (24)."
-how_solved = "test/tracker_test.jl includes test_cases/four_bar.jl: one path, ParameterHomotopy(F, p, q), track(tracker, s, 1, 0) for automatic_differentiation = 0:3, expects is_success. four_bar() is also in TEST_SYSTEM_COLLECTION (evaluation benchmark). The HC.jl website example 'Alt's problem' solves the full problem by monodromy with the cognate/relabeling group action."
+how_solved = "test/tracker_test.jl includes test_cases/four_bar.jl: one path, ParameterHomotopy(F, p, q), track(tracker, s, 1, 0) for automatic_differentiation = 0:3, expects is_success. four_bar() is also in TEST_SYSTEM_COLLECTION (evaluation benchmark). The v2 website example 'Alt's problem' solves the full problem by monodromy with the cognate/relabeling group action."
 used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jacobian! and taylor! of every system in TEST_SYSTEM_COLLECTION (test/test_systems.jl:1003-1018) for InterpretedSystem and CompiledSystem at random x and p; it does not solve them."
 
 [verification]
 status = "verified"
-method = "HC.jl Tracker(ParameterHomotopy(F, p, q); automatic_differentiation = AD), track(tracker, s, 1, 0): :success for AD = 0, 1, 2, 3 (475 accepted steps). Start residual |F(s, p)| = 4.4e-7 (s has 8 digits)."
+method = "v2 Tracker(ParameterHomotopy(F, p, q); automatic_differentiation = AD), track(tracker, s, 1, 0): :success for AD = 0, 1, 2, 3 (475 accepted steps). Start residual |F(s, p)| = 4.4e-7 (s has 8 digits)."
 hc_version = "2.22.4"
 date = "2026-11-07"

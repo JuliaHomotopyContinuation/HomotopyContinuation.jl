@@ -1,6 +1,6 @@
 name = "saddle_zerosum_5x5_kkt"
 tier = "A"
-description = "Nonconvex-concave 2-player zero-sum quadratic game KKT system on Delta_5 x Delta_5 (Nie, Yang, Zhou 2018/2021, Example 6.10 & Table 1). Twelve equations (10 quadratic complementarity + 2 simplex constraints) in (x1..x5, y1..y5, l0, m0) parametrized by symmetric 5x5 matrices M1, M2 and 5x5 coupling B (55 parameters). Has exact generic root count 31^2 = 961 (one linear solution per nonempty support pair; Bezout 1,024). In Table 1, Maple Solve, quantifier elimination, and Bertini ALL timed out (> 6 hours). At the verbatim integer Example 6.10 target (2 Nash equilibria (e2,e1), (e2,e2)), degenerate integer sub-blocks induce singular and infinite faces (HC.jl 2.22.4 fails 1 path)."
+description = "Nonconvex-concave 2-player zero-sum quadratic game KKT system on Delta_5 x Delta_5 (Nie, Yang, Zhou 2018/2021, Example 6.10 & Table 1). Twelve equations (10 quadratic complementarity + 2 simplex constraints) in (x1..x5, y1..y5, l0, m0) parametrized by symmetric 5x5 matrices M1, M2 and 5x5 coupling B (55 parameters). Has exact generic root count 31^2 = 961 (one linear solution per nonempty support pair; Bezout 1,024). In Table 1, Maple Solve, quantifier elimination, and Bertini ALL timed out (> 6 hours). At the verbatim integer Example 6.10 target (2 Nash equilibria (e2,e1), (e2,e2)), degenerate integer sub-blocks induce singular and infinite faces (v2.22.4 fails 1 path)."
 tags = [
   "game-theory", "saddle-point", "nonconvex-optimization", "kkt",
   "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:1809.01218",
@@ -58,6 +58,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=961, 8 threads) in HC.jl 2.22.4 (0.048s: reg=887, cert=887, real_cert=887, sing=32, inf=7, fail=0) and Wndr.jl d7c50fc+wip (2.845s, 58.90x HC: reg=886, cert=886/886 [dist=886, real=886], sing=69 [clusters=33, incon=0], inf=6, fail=0, conf=0, uns=0). ISSUE: Wndr.jl misclassifies 1 well-conditioned regular root (path 4: hx=[1,0,0,0,0,0,0,1,0,0,-10,0], cond=198.2, ||F||=1.1e-19) as :singular (cl[3]: mult=1, isolated=true; 886/887 regular under certify=:mild and 884/887 under certify=:none); steady-state warm time is 0.060s (1.25x HC; 2.845s in batch run was first-call deflation/chart JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=961, 8 threads) in v2.22.4 (0.048s: reg=887, cert=887, real_cert=887, sing=32, inf=7, fail=0) and Wndr.jl d7c50fc+wip (2.845s, 58.90x v2: reg=886, cert=886/886 [dist=886, real=886], sing=69 [clusters=33, incon=0], inf=6, fail=0, conf=0, uns=0). ISSUE: Wndr.jl misclassifies 1 well-conditioned regular root (path 4: hx=[1,0,0,0,0,0,0,1,0,0,-10,0], cond=198.2, ||F||=1.1e-19) as :singular (cl[3]: mult=1, isolated=true; 886/887 regular under certify=:mild and 884/887 under certify=:none); steady-state warm time is 0.060s (1.25x v2; 2.845s in batch run was first-call deflation/chart JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

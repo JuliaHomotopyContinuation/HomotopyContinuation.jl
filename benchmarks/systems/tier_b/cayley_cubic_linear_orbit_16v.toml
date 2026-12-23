@@ -57,6 +57,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=7320, 8 threads) in HC.jl 2.22.4 (4.075s: reg=7320, cert=7320, real_cert=240, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (1.196s, 0.29x HC: reg=7320, cert=7320/7320 [dist=7320, real=240], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16-variable PGL_4 linear orbit of the Cayley 4-nodal cubic surface (7,320 = 24*305 roots, S_4 symmetry, 1,960x Bezout deficit): Wndr.jl is 3.41x faster than HC.jl (1.196s vs 4.075s), certifying ALL 7,320/7,320 roots (240 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=7320, 8 threads) in v2.22.4 (4.075s: reg=7320, cert=7320, real_cert=240, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (1.196s, 0.29x v2: reg=7320, cert=7320/7320 [dist=7320, real=240], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16-variable PGL_4 linear orbit of the Cayley 4-nodal cubic surface (7,320 = 24*305 roots, S_4 symmetry, 1,960x Bezout deficit): Wndr.jl is 3.41x faster than v2 (1.196s vs 4.075s), certifying ALL 7,320/7,320 roots (240 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

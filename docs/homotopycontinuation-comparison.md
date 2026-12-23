@@ -1,6 +1,6 @@
 # HomotopyContinuation.jl v3 vs. v2.24.1
 
-12 December 2026 · [HomotopyContinuation.jl v2.24.1](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/releases/tag/v2.24.1) (HC)
+12 December 2026 · [HomotopyContinuation.jl v2.24.1](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/releases/tag/v2.24.1) ("v2")
 
 ## Current solver interface
 
@@ -18,14 +18,14 @@ It measures agreement on these examples only.
 For the other two examples, the equation is `x² = p`. Each call requests
 two result iterators. Both calls start at `p = 1` with roots −1 and 1.
 
-| Targets | HomotopyContinuation roots in target order | HC 2.24.1 roots in target order |
+| Targets | HomotopyContinuation roots in target order | v2.24.1 roots in target order |
 |---|---|---|
 | 4, 9 | ±2, ±3 | ±2, ±2 |
 | 9, 4 | ±3, ±2 | ±3, ±3 |
 
-The [HC implementation](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L510-L515)
+The [v2 implementation](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L510-L515)
 sets the target on a copy of the solver and passes the original solver to the
-iterator. Separate calls in HC gave the correct roots. HomotopyContinuation keeps each target
+iterator. Separate calls in v2 gave the correct roots. HomotopyContinuation keeps each target
 separate. The [interface tests](../test/interface_test.jl) also read the
 iterators in reverse order and read one iterator twice.
 
@@ -36,7 +36,7 @@ An isolated root cannot lie on a curve. The
 witness set where the answer must remain inconclusive.
 
 Subsequent additions on `main` include the `HomotopyContinuation.HCCompat` compatibility layer
-(for HC defaults on projective coordinates, singular counts and witness sets),
+(for v2 defaults on projective coordinates, singular counts and witness sets),
 the `:arc_grid` monodromy default with verified conjugation and `:connected`
 stopping, the second-slice trace test, overdetermined path and component-group
 certification via exact polynomial syzygies, and the `adaptive` WebAssembly
@@ -45,7 +45,7 @@ profile with double-double/quad-double tracking and `DDDisk` certification.
 ## Parallel certification and interrupt recovery
 
 The [test report](certification-and-interrupts.md) gives the measurements,
-test commands and an optional patch for HC 2.24.1. HomotopyContinuation now uses the
+test commands and an optional patch for v2.24.1. HomotopyContinuation now uses the
 monodromy index to compare certified roots across batches. It can return
 counts without retaining every certificate. A solve can return partial
 results after Ctrl+C. Witness checks use the requested worker count.
@@ -156,7 +156,7 @@ in these sections describe the code before the corrections above.
 
 ## 1. Two incorrect certificates
 
-An overdetermined system has more equations than unknowns. HC can solve such systems. Its [certification function](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L627-L636) requires a square system. It refused all four direct certification tests below. The defects concern the additional guarantees that HomotopyContinuation gives.
+An overdetermined system has more equations than unknowns. v2 can solve such systems. Its [certification function](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L627-L636) requires a square system. It refused all four direct certification tests below. The defects concern the additional guarantees that HomotopyContinuation gives.
 
 ### An inconsistent system
 
@@ -207,43 +207,43 @@ The tables compare tasks. A different function name alone does not count as a mi
 
 | Task | HomotopyContinuation on main | Evidence |
 |---|---|---|
-| Symbolic equations, parameters, derivatives, Jacobians and Taylor series | Available. Both packages have interpreted and compiled evaluators. HomotopyContinuation adds expression graphs, shared definitions and directional derivatives. | Review · [HomotopyContinuation ModelKit](../src/ModelKit.jl) · [HC systems](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/systems/) |
-| Pass an expression vector directly to `solve` | Wrap the vector in `System` first. The direct call failed in HomotopyContinuation. Both packages accept a system. HomotopyContinuation also has a constructor for MultivariatePolynomials. | Run · [constructors](../src/model_kit/system.jl#L100-L175) · [HC inputs](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L71-L115) |
-| Use total degree or a polyhedral start system | Available. Each method returned −2 and 2 for `x² − 4` in both packages. | Run · [HomotopyContinuation start selection](../src/start_systems/auto_solve.jl#L590-L629) · [HC starts](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/start_systems/) |
+| Symbolic equations, parameters, derivatives, Jacobians and Taylor series | Available. Both packages have interpreted and compiled evaluators. HomotopyContinuation adds expression graphs, shared definitions and directional derivatives. | Review · [HomotopyContinuation ModelKit](../src/ModelKit.jl) · [v2 systems](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/systems/) |
+| Pass an expression vector directly to `solve` | Wrap the vector in `System` first. The direct call failed in HomotopyContinuation. Both packages accept a system. HomotopyContinuation also has a constructor for MultivariatePolynomials. | Run · [constructors](../src/model_kit/system.jl#L100-L175) · [v2 inputs](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L71-L115) |
+| Use total degree or a polyhedral start system | Available. Each method returned −2 and 2 for `x² − 4` in both packages. | Run · [HomotopyContinuation start selection](../src/start_systems/auto_solve.jl#L590-L629) · [v2 starts](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/start_systems/) |
 | Use variable groups, mixed volume, torus restrictions and path counts | Available. HomotopyContinuation can select a variable partition and a start system automatically. It can compute mixed cells with multiple threads. | Review · [start tests](../test/start_systems_test.jl#L107) · [mixed cells](../src/start_systems/polyhedral.jl#L55-L81) |
-| Solve homogeneous equations directly in projective space | Partial. With total degree, HC returned the ratios −1 and 1 for `x² − y² = 0`. HomotopyContinuation rejected one equation in two variables. Both succeeded after adding `y = 1`. That chart can miss points with `y = 0` in other systems. | Run · [dimension check](../src/start_systems/scaling.jl#L141-L151) · [HC charts](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl#L48-L114) |
-| Move a linear slice | Available with intrinsic, extrinsic and projective coordinates. HomotopyContinuation also uses projective charts in the endgame. This does not supply an automatic chart for the preceding input. | Review · [slice tests](../test/overdetermined_test.jl#L238-L264) · [HC homotopies](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/homotopies/) |
-| Supply a start system, target system and start points | Partial. HC accepts `solve(G, F, starts)`. HomotopyContinuation returned the same roots for this example with `CoefficientHomotopy(InterpretedSystem(F), InterpretedSystem(G))`. The target comes first. | Run · [HomotopyContinuation constructor](../src/start_systems/coefficient_homotopy.jl#L24-L69) · [HC constructor](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L311-L355) |
+| Solve homogeneous equations directly in projective space | Partial. With total degree, v2 returned the ratios −1 and 1 for `x² − y² = 0`. HomotopyContinuation rejected one equation in two variables. Both succeeded after adding `y = 1`. That chart can miss points with `y = 0` in other systems. | Run · [dimension check](../src/start_systems/scaling.jl#L141-L151) · [v2 charts](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl#L48-L114) |
+| Move a linear slice | Available with intrinsic, extrinsic and projective coordinates. HomotopyContinuation also uses projective charts in the endgame. This does not supply an automatic chart for the preceding input. | Review · [slice tests](../test/overdetermined_test.jl#L238-L264) · [v2 homotopies](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/homotopies/) |
+| Supply a start system, target system and start points | Partial. v2 accepts `solve(G, F, starts)`. HomotopyContinuation returned the same roots for this example with `CoefficientHomotopy(InterpretedSystem(F), InterpretedSystem(G))`. The target comes first. | Run · [HomotopyContinuation constructor](../src/start_systems/coefficient_homotopy.jl#L24-L69) · [v2 constructor](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L311-L355) |
 | Solve a symbolic `Homotopy` directly | Missing adapter. HomotopyContinuation can evaluate it. The solver expects `AbstractSolverHomotopy`. A test implements the adapter for a linear homotopy. | Run · [protocol](../src/homotopies/abstract_homotopy.jl) · [test adapter](../test/homotopy_protocol_test.jl#L1-L175) |
-| Solve for many parameter vectors or target slices in one call | Partial. HC returned ±2 and ±3 for `x² = p` with targets 4 and 9. A loop with one HomotopyContinuation `Solver` gave the same results. The direct call requested `start_subspace`. HomotopyContinuation lacks the HC options for input and output transforms. | Run · [reusable solver](../src/solve/solver.jl#L367-L385) · [HC batch options](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L454-L531) |
+| Solve for many parameter vectors or target slices in one call | Partial. v2 returned ±2 and ±3 for `x² = p` with targets 4 and 9. A loop with one HomotopyContinuation `Solver` gave the same results. The direct call requested `start_subspace`. HomotopyContinuation lacks the v2 options for input and output transforms. | Run · [reusable solver](../src/solve/solver.jl#L367-L385) · [v2 batch options](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L454-L531) |
 
 ### Track paths, check results and handle large solves
 
 | Task | HomotopyContinuation on main | Evidence |
 |---|---|---|
-| Track, repeat failed paths and classify endpoints | Available. HomotopyContinuation records attempts, reverse checks, winding numbers and singular clusters. It has deflation, double-double and quad-double arithmetic, and eight-lane batch tracking. | Review · [solve stages](../src/solve/pipeline.jl#L78-L123) · [tracking code](../src/tracking/precision_ladder.jl) · [HC tracker](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/tracker/) |
-| Discover roots with monodromy | Available. Both packages found −1 and 1 from one start for `x² = p`. HomotopyContinuation also supports symmetry, permutations, custom sampling, stop callbacks and trace checks. | Run · [options](../src/monodromy/options_and_result.jl#L177-L198) · [HC monodromy](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/monodromy/) |
-| Certify a batch of square-system roots | Available. For 2, −2 and 2, each package certified three candidates and counted two distinct roots. Check `distinctness_proven` before using a HomotopyContinuation count if boxes overlap. | Run · [certificates](../src/certification/krawczyk.jl#L61-L90) · [HC certification](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/certification/) |
-| Read results one path at a time and certify an iterator | Missing. HC returned two path records and two distinct certified roots. HomotopyContinuation has start iterators. It allocates a record for each path. It lacks result masks and certification by spatial partition. | Run · [record allocation](../src/solve/pipeline.jl#L630-L639) · [HC iterator certification](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L3707-L3745) |
-| Add and merge certified roots across batches | Missing public interface. HC reported two distinct roots and one duplicate after three insertions. HomotopyContinuation has an internal monodromy pool and a batch duplicate detector. | Run · [pool](../src/monodromy/fiber_pool.jl) · [HC insertion and merge](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L1666-L1743) |
-| Stop a standard solve at the first successful path | Missing. HC returned one root. HomotopyContinuation rejected `stop_early_cb`. HC also supports progress and partial results after an interrupt. The HomotopyContinuation monodromy callback applies only to monodromy. | Run · [solve options](../src/start_systems/auto_solve.jl#L610-L634) · [HC options](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/solve/) |
-| Select real, singular, failed or multiple solutions | Partial. HomotopyContinuation exposes records, clusters and certified real counts. HC offers `real_solutions`, result filters, statistics and positivity checks. HomotopyContinuation lacks these general helpers. `nsolutions` in HomotopyContinuation applies to monodromy. | Run · [HomotopyContinuation results](../src/solve/result.jl#L92-L169) · [HC results](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/result/) |
-| Refine a point with Newton's method | Missing public function. HC refined 2.01 for `x² − 4`. HomotopyContinuation uses Newton steps internally. | Run · [correction code](../src/tracking/step_kernels.jl#L69) · [HC Newton function](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/newton.jl#L104-L121) |
-| Advance one step, inspect a path and change the norm | Partial. HomotopyContinuation has `track`, scaling and step counts. It has `init!`, `step!` and `path_info` with `path_table`, but no general norm interface. | Review · [HomotopyContinuation tracker](../src/tracking/state_and_options.jl#L158-L183) · [HC utilities](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/misc/) |
+| Track, repeat failed paths and classify endpoints | Available. HomotopyContinuation records attempts, reverse checks, winding numbers and singular clusters. It has deflation, double-double and quad-double arithmetic, and eight-lane batch tracking. | Review · [solve stages](../src/solve/pipeline.jl#L78-L123) · [tracking code](../src/tracking/precision_ladder.jl) · [v2 tracker](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/tracker/) |
+| Discover roots with monodromy | Available. Both packages found −1 and 1 from one start for `x² = p`. HomotopyContinuation also supports symmetry, permutations, custom sampling, stop callbacks and trace checks. | Run · [options](../src/monodromy/options_and_result.jl#L177-L198) · [v2 monodromy](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/monodromy/) |
+| Certify a batch of square-system roots | Available. For 2, −2 and 2, each package certified three candidates and counted two distinct roots. Check `distinctness_proven` before using a HomotopyContinuation count if boxes overlap. | Run · [certificates](../src/certification/krawczyk.jl#L61-L90) · [v2 certification](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/certification/) |
+| Read results one path at a time and certify an iterator | Missing. v2 returned two path records and two distinct certified roots. HomotopyContinuation has start iterators. It allocates a record for each path. It lacks result masks and certification by spatial partition. | Run · [record allocation](../src/solve/pipeline.jl#L630-L639) · [v2 iterator certification](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L3707-L3745) |
+| Add and merge certified roots across batches | Missing public interface. v2 reported two distinct roots and one duplicate after three insertions. HomotopyContinuation has an internal monodromy pool and a batch duplicate detector. | Run · [pool](../src/monodromy/fiber_pool.jl) · [v2 insertion and merge](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L1666-L1743) |
+| Stop a standard solve at the first successful path | Missing. v2 returned one root. HomotopyContinuation rejected `stop_early_cb`. v2 also supports progress and partial results after an interrupt. The HomotopyContinuation monodromy callback applies only to monodromy. | Run · [solve options](../src/start_systems/auto_solve.jl#L610-L634) · [v2 options](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/solve/) |
+| Select real, singular, failed or multiple solutions | Partial. HomotopyContinuation exposes records, clusters and certified real counts. v2 offers `real_solutions`, result filters, statistics and positivity checks. HomotopyContinuation lacks these general helpers. `nsolutions` in HomotopyContinuation applies to monodromy. | Run · [HomotopyContinuation results](../src/solve/result.jl#L92-L169) · [v2 results](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/result/) |
+| Refine a point with Newton's method | Missing public function. v2 refined 2.01 for `x² − 4`. HomotopyContinuation uses Newton steps internally. | Run · [correction code](../src/tracking/step_kernels.jl#L69) · [v2 Newton function](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/newton.jl#L104-L121) |
+| Advance one step, inspect a path and change the norm | Partial. HomotopyContinuation has `track`, scaling and step counts. It has `init!`, `step!` and `path_info` with `path_table`, but no general norm interface. | Review · [HomotopyContinuation tracker](../src/tracking/state_and_options.jl#L158-L183) · [v2 utilities](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/misc/) |
 
-Other interface gaps include [system composition, fixed parameters and mixed evaluation](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/systems/), [solution and parameter files, and point searches](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/misc/). HC also has a [SemialgebraicSets adapter](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/semialgebraic_sets.jl). HomotopyContinuation has no equivalent public adapter.
+Other interface gaps include [system composition, fixed parameters and mixed evaluation](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/systems/), [solution and parameter files, and point searches](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/misc/). v2 also has a [SemialgebraicSets adapter](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/semialgebraic_sets.jl). HomotopyContinuation has no equivalent public adapter.
 
 HomotopyContinuation has additional functions for [certified paths, permutations, groups and strand separation](../src/certification/certified_monodromy.jl). The square path test returned `:certified`. A root certificate alone gives no proof of the path. A numerical trace check alone gives no proof of completeness. The [trace result](../src/certification/certified_monodromy.jl#L1362-L1373) distinguishes these cases.
 
 ## 3. Positive-dimensional solution sets
 
-A witness set records a system, a linear slice and the points where the slice meets a component. HC can [generate witness sets, decompose them and test membership](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/witness_sets/).
+A witness set records a system, a linear slice and the points where the slice meets a component. v2 can [generate witness sets, decompose them and test membership](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/witness_sets/).
 
 HomotopyContinuation on main can [find points on a slice](../test/overdetermined_test.jl#L299-L313). It can also [split a complete witness set of one dimension](../src/monodromy/linear_subspace.jl#L428-L450). The [test for a line and a cubic](../test/overdetermined_test.jl#L333-L357) supplies the witness points. This test does not check automatic discovery across dimensions.
 
 The separate `sascha/nag-research` worktree adds `WitnessSet`, `nid`, regeneration, cascades, membership and intersections. It also adds progress reports and checkpoints. These changes were uncommitted. I tested a copy to keep the results independent of later edits.
 
-| Test | HC v2.24.1 | HomotopyContinuation research copy |
+| Test | v2.24.1 | HomotopyContinuation research copy |
 |---|---|---|
 | Use `c = x² + y² − 9`. Solve `c(x + y − 3) = c(x − y − 1) = 0`. | One curve of degree 2 and one point of degree 1 | Same with `:slices` and `:u_generation`. The curve had status `:heuristic_complete`. |
 | Test membership in the circle at (3, 0) and (2, 1). | True, false | `:member`, `:inconclusive` with both methods. A negative decision needs sufficient coverage. The second result leaves membership open. |
@@ -273,7 +273,7 @@ I compared public operations, source code and selected tests. I used Julia 1.13.
 
 * HomotopyContinuation 0.1.0 at `78e7301828ba28fea8a5eee2de2116d53892a372` was the basis for the comparison. The working copy had existing edits in `src/certification/krawczyk.jl` and `src/model_kit/ball_f64.jl`. I repeated the direct certification, default solve and invalid path checks on a clean copy of the commit. Both errors occurred there.
 * The research copy was based on `c4bf68f51d40c31f49ea7cbf82b10e7bb398ac94`. Its local source files changed during the review. The table describes the copy taken at 08:55 CET. The research results can change as development continues.
-* The [local HC benchmark project](../benchmarks/hc/Project.toml) pins 2.22.4. I used a separate project for [v2.24.1](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/commit/7d4a682588ddbfed9a5c92dc3e03cf4459fead26). I also checked [the changes up to HC main at cfe6f04](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/compare/7d4a682588ddbfed9a5c92dc3e03cf4459fead26...cfe6f0449c45f4557fcaa2d731d295bcb019cb54). The only source change prevents decomposition from reordering the input equations.
+* The [local v2 benchmark project](../benchmarks/hc/Project.toml) pins 2.22.4. I used a separate project for [v2.24.1](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/commit/7d4a682588ddbfed9a5c92dc3e03cf4459fead26). I also checked [the changes up to v2 main at cfe6f04](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/compare/7d4a682588ddbfed9a5c92dc3e03cf4459fead26...cfe6f0449c45f4557fcaa2d731d295bcb019cb54). The only source change prevents decomposition from reordering the input equations.
 
 Run the [comparison script](../benchmarks/hc/feature_comparison.jl) from the HomotopyContinuation root. Use a separate Julia process for each package.
 

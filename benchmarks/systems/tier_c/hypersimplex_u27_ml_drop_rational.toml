@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=57, 8 threads) in HC.jl 2.22.4 (0.009s: reg=15, cert=15, real_cert=15, sing=41, inf=0, fail=1) and Wndr.jl e54dc52+dirty (0.038s, 4.14x HC: reg=15, cert=15/15 [dist=15, real=15], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=42, fail=0, conf=0, uns=0). Major rational-pole win over HC.jl 2.22.4 (which misclassifies 41/42 3D 0/0 pole paths as singular and fails 1): Wndr.jl certifies all 15/15 real roots and cleanly rejects ALL 42/42 paths crashing onto the 3D affine 0/0 pole subspace (sing=0, inf=42, 0 fail) in 0.038s."
+method = "Live-verified on identical cached generic start set (|S0|=57, 8 threads) in v2.22.4 (0.009s: reg=15, cert=15, real_cert=15, sing=41, inf=0, fail=1) and Wndr.jl e54dc52+dirty (0.038s, 4.14x v2: reg=15, cert=15/15 [dist=15, real=15], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=42, fail=0, conf=0, uns=0). Major rational-pole win over v2.22.4 (which misclassifies 41/42 3D 0/0 pole paths as singular and fails 1): Wndr.jl certifies all 15/15 real roots and cleanly rejects ALL 42/42 paths crashing onto the 3D affine 0/0 pole subspace (sing=0, inf=42, 0 fail) in 0.038s."
 hc_version = "2.22.4"
 date = "2026-12-10"

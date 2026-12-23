@@ -1,6 +1,6 @@
 name = "sturm_viro_multiscale_1e24"
 tier = "C"
-description = "Sturmfels-Ergur-de Wolff Viro patchworking toric-limit system (2 variables, 6 real roots): at t = 0.001, coefficients span 36 orders (1 to 1e-36) and the 6 smooth real roots span 24 orders of magnitude (1e-12 to 1e12, with a 21-order intra-root gap; HC.jl misclassifies 1 root as singular)."
+description = "Sturmfels-Ergur-de Wolff Viro patchworking toric-limit system (2 variables, 6 real roots): at t = 0.001, coefficients span 36 orders (1 to 1e-36) and the 6 smooth real roots span 24 orders of magnitude (1e-12 to 1e12, with a 21-order intra-root gap; v2 misclassifies 1 root as singular)."
 tags = ["multiscale", "tropical", "viro_patchworking", "ill_conditioned", "real_roots"]
 variables = ["x1", "x2"]
 parameters = ["t"]
@@ -26,6 +26,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in HC.jl 2.22.4 (0.001s: reg=5, cert=5, real_cert=5, sing=1, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 1.64x HC: reg=6, cert=6/6 [dist=6, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Standout multiscale win over HC.jl 2.22.4 (which misclassifies 1 root as singular): Wndr.jl rigorously certifies ALL 6/6 smooth real roots spanning 24 orders of magnitude (-1e-12 to +1.001e12, 21-order intra-root gap) to full 53-bit machine precision (rel_err = 1.1e-17..2.3e-16 against 256-bit BigFloat, 0 fail) in 0.002s."
+method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in v2.22.4 (0.001s: reg=5, cert=5, real_cert=5, sing=1, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 1.64x v2: reg=6, cert=6/6 [dist=6, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Standout multiscale win over v2.22.4 (which misclassifies 1 root as singular): Wndr.jl rigorously certifies ALL 6/6 smooth real roots spanning 24 orders of magnitude (-1e-12 to +1.001e12, 21-order intra-root gap) to full 53-bit machine precision (rel_err = 1.1e-17..2.3e-16 against 256-bit BigFloat, 0 fail) in 0.002s."
 hc_version = "2.22.4"
 date = "2026-12-09"

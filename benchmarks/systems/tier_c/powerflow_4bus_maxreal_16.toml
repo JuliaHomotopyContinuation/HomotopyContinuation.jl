@@ -32,4 +32,4 @@ description = "6 line susceptances b12..b34 and 3 active power injections P2..P4
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:1603.05908 Eq. (2) & Table I. Live HC.jl 2.22.4 (generic polyhedral: 40 paths -> 20 nonsing + 20 inf; p0->target(b12=0) in 1.18s: 16/16 real nonsing + 4 inf, 0 failed; p0->alt(b12=1.612): 20/20 nonsing, 16 real, 0 failed). Live Wndr.jl (p0->target(b12=0), 20 paths, 0.665s): 16/16 certified distinct real + 4 at_infinity, 0 failed."
+method = "Transcribed verbatim from arXiv:1603.05908 Eq. (2) & Table I. Live v2.22.4 (generic polyhedral: 40 paths -> 20 nonsing + 20 inf; p0->target(b12=0) in 1.18s: 16/16 real nonsing + 4 inf, 0 failed; p0->alt(b12=1.612): 20/20 nonsing, 16 real, 0 failed). Live Wndr.jl (p0->target(b12=0), 20 paths, 0.665s): 16/16 certified distinct real + 4 at_infinity, 0 failed."

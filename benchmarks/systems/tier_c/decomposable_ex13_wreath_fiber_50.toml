@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/2001.04228"
 
 [solutions]
 generic_nonsingular = 50
-count_source = "Exact BKK mixed volume 5 * 10 * 1 = 50; verified via HC.jl polyhedral solve."
+count_source = "Exact BKK mixed volume 5 * 10 * 1 = 50; verified via v2 polyhedral solve."
 target_endpoints = "6 regular + 6 isolated corank-2 mult-4 (24) + 1 mult-4 fiber blowup z->inf (4) + 16 paths on excess 1D line {(1,1,1,1,z)} with corank-4 (rank 1/5) Jacobian."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=50) in HC.jl 2.22.4 (t=0.0038s, reg=6, cert=6, real=2, sing=21, inf=4, fail=3) and Wndr.jl (t=0.029s, reg=6, cert=6/6, real=2, sing=40[cl=14,iso=6,non=8,unk=0,inc=0], inf=4, fail=0, max|F|=5.33e-15). Exact 4-pathology win over HC.jl 2.22.4 (which fails 3/50 paths): Wndr.jl certifies 6/6 regular roots (2 real), resolves all 6 isolated corank-2 mult-4 roots ([4 => 6], iso=6/6), classifies all 8 mult-2 clusters (16 paths) on the corank-4 excess 1D line {(1,1,1,1,z)} as isolated=false (noniso=8/8), and catches all 4/4 fiber blowups z->inf (0 fail); warm time 0.023s."
+method = "Live-verified on identical cached generic starts (S0=50) in v2.22.4 (t=0.0038s, reg=6, cert=6, real=2, sing=21, inf=4, fail=3) and Wndr.jl (t=0.029s, reg=6, cert=6/6, real=2, sing=40[cl=14,iso=6,non=8,unk=0,inc=0], inf=4, fail=0, max|F|=5.33e-15). Exact 4-pathology win over v2.22.4 (which fails 3/50 paths): Wndr.jl certifies 6/6 regular roots (2 real), resolves all 6 isolated corank-2 mult-4 roots ([4 => 6], iso=6/6), classifies all 8 mult-2 clusters (16 paths) on the corank-4 excess 1D line {(1,1,1,1,z)} as isolated=false (noniso=8/8), and catches all 4/4 fiber blowups z->inf (0 fail); warm time 0.023s."
 hc_version = "2.22.4"
 date = "2026-12-10"

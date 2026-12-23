@@ -20,7 +20,7 @@ url = "https://arxiv.org/abs/1606.05563"
 
 [solutions]
 generic_nonsingular = 4
-count_source = "Exact generic count 4 (Bliss & Verschelde 2016, Sec. 2); verified by HC.jl."
+count_source = "Exact generic count 4 (Bliss & Verschelde 2016, Sec. 2); verified by v2."
 target_endpoints = "1D line {(0,x2,0)}: 3 paths collide at embedded singularity (0,0,0) with winding 3 + 1 path lands smoothly (w=1) at (0,-2,0)."
 
 [parametrization]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=4, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=2, inf=0, fail=0) and Wndr.jl d7c50fc (0.001s, 1.33x HC: reg=0, cert=0/0 [dist=0, real=0], sing=4 [clusters=2, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 2 consistent positive-dim clusters [1=>1, 3=>1] (both isolated=false, incon=0, 0 fail): winding-3 origin (0,0,0) and smooth w=1 point (0,-2,0) on the 1D line."
+method = "Live-verified on identical cached generic start set (|S0|=4, 8 threads) in v2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=2, inf=0, fail=0) and Wndr.jl d7c50fc (0.001s, 1.33x v2: reg=0, cert=0/0 [dist=0, real=0], sing=4 [clusters=2, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 2 consistent positive-dim clusters [1=>1, 3=>1] (both isolated=false, incon=0, 0 fail): winding-3 origin (0,0,0) and smooth w=1 point (0,-2,0) on the 1D line."
 hc_version = "2.22.4"
 date = "2026-12-09"

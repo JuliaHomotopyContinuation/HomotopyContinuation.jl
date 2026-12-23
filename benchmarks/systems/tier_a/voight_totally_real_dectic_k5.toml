@@ -19,13 +19,13 @@ url = "https://arxiv.org/abs/0802.0194"
 
 [solutions]
 generic_nonsingular = 120
-count_source = "Exact Bezout 5! = 120 (positive integer weights force zero roots at infinity; verified by HC.jl monodromy 120/120)."
+count_source = "Exact Bezout 5! = 120 (positive integer weights force zero roots at infinity; verified by v2 monodromy 120/120)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=120) in HC.jl 2.22.4 (warm t=0.0024s, reg=120, real=8, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0026s, reg=120, cert=120/120, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.66e-13). 5x5 Bezout-tight weighted power-sum system (120 roots): Wndr.jl certifies all 120/120 roots (8 real, 0 fail) in 0.0025s vs HC.jl 0.0024s."
+method = "Live-verified on identical cached generic starts (S0=120) in v2.22.4 (warm t=0.0024s, reg=120, real=8, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0026s, reg=120, cert=120/120, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.66e-13). 5x5 Bezout-tight weighted power-sum system (120 roots): Wndr.jl certifies all 120/120 roots (8 real, 0 fail) in 0.0025s vs v0.0024s."
 hc_version = "2.22.4"
 date = "2026-12-10"

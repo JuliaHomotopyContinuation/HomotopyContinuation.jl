@@ -31,13 +31,13 @@ url = "https://arxiv.org/abs/1202.3320"
 [solutions]
 generic_nonsingular = 19683
 count_source = "Mehta-Hauenstein-Kastner 2012 Sec. III & IV-A: exact 3^9 = 19,683 complex stationary points; smallest positive bifurcation J* ~ 0.12907 (18 simultaneous real folds)."
-target_endpoints = "At Float64-rounded bifurcation coupling J* = 0.12907111675504207 (splitting 18 simultaneous real saddle-node folds by ~1e-8), HC.jl 2.22.4 merges them into 18 mult-2 singular roots (19,647 reg + 18 sing) while Wndr.jl resolves and certifies all 19,683/19,683 distinct real roots."
+target_endpoints = "At Float64-rounded bifurcation coupling J* = 0.12907111675504207 (splitting 18 simultaneous real saddle-node folds by ~1e-8), v2.22.4 merges them into 18 mult-2 singular roots (19,647 reg + 18 sing) while Wndr.jl resolves and certifies all 19,683/19,683 distinct real roots."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 19,683 cached generic starts (batch5_starts.jls). HC.jl 2.22.4: 19,647/19,647 certified nonsingular + 18 mult-2 singular (all real), 0 fail in 0.053s track + 0.161s cert (0.214s total, 8t). Wndr.jl: 19,683/19,683 certified distinct real roots (max||F||=6.97e-14), 0 fail in 0.116s total (1.84x faster than HC.jl track+cert, 8t)."
+method = "Live verified on exact 19,683 cached generic starts (batch5_starts.jls). v2.22.4: 19,647/19,647 certified nonsingular + 18 mult-2 singular (all real), 0 fail in 0.053s track + 0.161s cert (0.214s total, 8t). Wndr.jl: 19,683/19,683 certified distinct real roots (max||F||=6.97e-14), 0 fail in 0.116s total (1.84x faster than v2 track+cert, 8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

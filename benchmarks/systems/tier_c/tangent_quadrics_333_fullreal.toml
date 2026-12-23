@@ -1,6 +1,6 @@
 name = "tangent_quadrics_333_fullreal"
 tier = "C"
-description = "Schubert's (3, 3, 3) enumerative problem of quadric surfaces in P^3 passing through 3 points and tangent to 3 lines and 3 planes (arXiv:2010.10879, Brysiewicz-Fevola-Sturmfels 2020, Example 4.2 & Section 5, pp. 7-10). Eleven equations in (D, x11..x44) encoding point, Plucker line, dual-plane tangency, D = det(X), and a fixed affine chart. At Example 4.2's hill-climbed fully real configuration, all 104 smooth complex quadrics are real (some near-degenerate with |D| ~ 1e-6, Remark 5.1 notes severe ill-conditioning), coexisting with a heavy rank-<=2 singular locus (D = 0) and 17 HC.jl 2.22.4 total-degree path failures."
+description = "Schubert's (3, 3, 3) enumerative problem of quadric surfaces in P^3 passing through 3 points and tangent to 3 lines and 3 planes (arXiv:2010.10879, Brysiewicz-Fevola-Sturmfels 2020, Example 4.2 & Section 5, pp. 7-10). Eleven equations in (D, x11..x44) encoding point, Plucker line, dual-plane tangency, D = det(X), and a fixed affine chart. At Example 4.2's hill-climbed fully real configuration, all 104 smooth complex quadrics are real (some near-degenerate with |D| ~ 1e-6, Remark 5.1 notes severe ill-conditioning), coexisting with a heavy rank-<=2 singular locus (D = 0) and 17 v2.22.4 total-degree path failures."
 tags = ["enumerative-geometry", "real-solutions", "singular-endpoint", "ill-conditioned", "hcjl-failure", "paper-extracted", "arxiv:2010.10879"]
 variables = ["D", "x11", "x12", "x13", "x14", "x22", "x23", "x24", "x33", "x34", "x44"]
 parameters = ["p1_1", "p1_2", "p1_3", "p1_4", "p2_1", "p2_2", "p2_3", "p2_4", "p3_1", "p3_2", "p3_3", "p3_4", "l1_1", "l1_2", "l1_3", "l1_4", "l1_5", "l1_6", "l2_1", "l2_2", "l2_3", "l2_4", "l2_5", "l2_6", "l3_1", "l3_2", "l3_3", "l3_4", "l3_5", "l3_6", "h1_1", "h1_2", "h1_3", "h1_4", "h2_1", "h2_2", "h2_3", "h2_4", "h3_1", "h3_2", "h3_3", "h3_4"]
@@ -36,6 +36,6 @@ description = "Three projective points p1..p3 (12 params), three Plucker 6-vecto
 
 [verification]
 status = "verified"
-method = "Live verified on 104 cached generic smooth starts (batch4_starts.jls; note HC.jl polyhedral solve at generic C^42 hit 31 failures + 39 rank-<=2 singulars). Tracking to Example 4.2: HC.jl 2.22.4: 104/104 totally real nonsingular, 0 fail in 2.144s (8t). Wndr.jl: 104/104 certified distinct totally real, 0 fail in 4.169s (8t)."
+method = "Live verified on 104 cached generic smooth starts (batch4_starts.jls; note v2 polyhedral solve at generic C^42 hit 31 failures + 39 rank-<=2 singulars). Tracking to Example 4.2: v2.22.4: 104/104 totally real nonsingular, 0 fail in 2.144s (8t). Wndr.jl: 104/104 certified distinct totally real, 0 fail in 4.169s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

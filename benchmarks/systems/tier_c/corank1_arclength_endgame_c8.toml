@@ -31,4 +31,4 @@ description = "Constant-shift family N*F(M*z) - p = 0; p = 0 sends 8 paths with 
 
 [verification]
 status = "verified"
-method = "Exact 128 analytic starts constructed via N\\p0 and companion eigenvalues (max residual 7.7e-13). Live HC.jl 2.22.4 (p0->0 in 1.19s): 120 nonsing (30 real) + ALL 8/8 cycle-8 singular paths FAILED (7 :terminated_accuracy_limit, 1 :terminated_max_extended_steps; 0 singular roots found). Live Wndr.jl (p0->0, 128 paths, 0.291s): 0 failed, 120/120 certified distinct regular (30 real) + 1 consistent singular cluster at (0,0,0,0,0) of exact multiplicity 8 and exact winding [8]."
+method = "Exact 128 analytic starts constructed via N\\p0 and companion eigenvalues (max residual 7.7e-13). Live v2.22.4 (p0->0 in 1.19s): 120 nonsing (30 real) + ALL 8/8 cycle-8 singular paths FAILED (7 :terminated_accuracy_limit, 1 :terminated_max_extended_steps; 0 singular roots found). Live Wndr.jl (p0->0, 128 paths, 0.291s): 0 failed, 120/120 certified distinct regular (30 real) + 1 consistent singular cluster at (0,0,0,0,0) of exact multiplicity 8 and exact winding [8]."

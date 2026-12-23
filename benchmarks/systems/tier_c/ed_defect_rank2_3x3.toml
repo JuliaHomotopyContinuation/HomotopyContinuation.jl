@@ -36,7 +36,7 @@ url = "https://arxiv.org/abs/2605.13726"
 
 [solutions]
 generic_nonsingular = 36
-count_source = "Exact gEDdeg(X_2) = 36 -> uEDdeg(X_2) = 8 (defect 28) (Maxim, Rodriguez, Wang 2026, Ex. 4.1); verified by HC.jl."
+count_source = "Exact gEDdeg(X_2) = 36 -> uEDdeg(X_2) = 8 (defect 28) (Maxim, Rodriguez, Wang 2026, Ex. 4.1); verified by v2."
 target_endpoints = "8 finite regular solutions (4 real) + 28 paths diverging to infinity (ED defect = 28)."
 
 [parametrization]
@@ -44,6 +44,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.003s: reg=8, cert=8, real_cert=4, sing=0, inf=28, fail=0) and Wndr.jl b0fade6 (0.064s, 20.03x HC: reg=8, cert=8/8 [dist=8, real=4], sing=0 [clusters=0, incon=0], inf=28, fail=0, conf=0, uns=0). Exact 8/8 certified (4 real) + 28 at_infinity (ED defect 28); Wndr.jl 20x slower due to 9,936 endgame steps (~355/path) on diverging paths."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.003s: reg=8, cert=8, real_cert=4, sing=0, inf=28, fail=0) and Wndr.jl b0fade6 (0.064s, 20.03x v2: reg=8, cert=8/8 [dist=8, real=4], sing=0 [clusters=0, incon=0], inf=28, fail=0, conf=0, uns=0). Exact 8/8 certified (4 real) + 28 at_infinity (ED defect 28); Wndr.jl 20x slower due to 9,936 endgame steps (~355/path) on diverging paths."
 hc_version = "2.22.4"
 date = "2026-12-09"

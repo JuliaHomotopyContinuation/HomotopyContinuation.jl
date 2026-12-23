@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in HC.jl 2.22.4 (0.001s: reg=1, cert=1, real_cert=1, sing=7, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 2.70x HC: reg=1, cert=1/1 [dist=1, real=1], sing=7 [clusters=3, iso=1, noniso=2, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies the 1/1 real isolated root and clusters all 7/7 singular paths ([5 => 1, 1 => 2], 0 fail). ISSUE: the winding-5 triple-junction origin (0,0,0) lies ON the non-reduced 1D double real line {y=z=0} (F(t,0,0)==0 identically, plus 2 complex lines y=0, x=+-i*z), yet deflate_clusters! falsely classifies it as isolated=true (_probe_embedded_positive_dim! misses the 1D lines at the triple junction)."
+method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in v2.22.4 (0.001s: reg=1, cert=1, real_cert=1, sing=7, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 2.70x v2: reg=1, cert=1/1 [dist=1, real=1], sing=7 [clusters=3, iso=1, noniso=2, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies the 1/1 real isolated root and clusters all 7/7 singular paths ([5 => 1, 1 => 2], 0 fail). ISSUE: the winding-5 triple-junction origin (0,0,0) lies ON the non-reduced 1D double real line {y=z=0} (F(t,0,0)==0 identically, plus 2 complex lines y=0, x=+-i*z), yet deflate_clusters! falsely classifies it as isolated=true (_probe_embedded_positive_dim! misses the 1D lines at the triple junction)."
 hc_version = "2.22.4"
 date = "2026-12-09"

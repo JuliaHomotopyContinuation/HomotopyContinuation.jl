@@ -57,7 +57,7 @@ section = "Section 5.3, Table 4"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + all 4 bidegree slice checks"
+method = "v2.22.4 nid + all 4 bidegree slice checks"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 20.36
 notes = "nid matched affine dim 3 deg 45; all 4 bidegree slices matched e=(3,0)->3, e=(2,1)->6, e=(1,2)->12, e=(0,3)->24."

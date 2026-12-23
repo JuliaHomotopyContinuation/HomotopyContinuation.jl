@@ -1,6 +1,6 @@
 name = "acsv_noncomb_extended_12var"
 tier = "C"
-description = "Extended non-combinatorial ACSV minimality critical-point system (3)-(8) for H(z1, z2) = 1 - z1*z2 - z1*z2^2 - 2*z1^2*z2 (arXiv:2208.04490, Lee-Melczer-Smolcic 2022, Section 1.1 Eqs. (3)-(8) & Table 4 Row 2, pp. 6, 14). Twelve expanded polynomial equations in 12 unknowns with exact mixed volume 3276, collapsing by 33x to only 99 finite solutions at the structured real/imag coefficients (3177 paths at infinity/degenerate). Live HC.jl 2.22.4 polyhedral solve failed 4 paths and missed 1 of the 99 solutions (returning only 98)."
+description = "Extended non-combinatorial ACSV minimality critical-point system (3)-(8) for H(z1, z2) = 1 - z1*z2 - z1*z2^2 - 2*z1^2*z2 (arXiv:2208.04490, Lee-Melczer-Smolcic 2022, Section 1.1 Eqs. (3)-(8) & Table 4 Row 2, pp. 6, 14). Twelve expanded polynomial equations in 12 unknowns with exact mixed volume 3276, collapsing by 33x to only 99 finite solutions at the structured real/imag coefficients (3177 paths at infinity/degenerate). Live v2.22.4 polyhedral solve failed 4 paths and missed 1 of the 99 solutions (returning only 98)."
 tags = ["combinatorics", "acsv", "mv-drop", "at-infinity", "hcjl-failure", "paper-extracted", "arxiv:2208.04490"]
 variables = ["a1", "a2", "b1", "b2", "x1", "x2", "y1", "y2", "lR", "lI", "nu", "t"]
 parameters = []
@@ -26,8 +26,8 @@ file = "arXiv:2208.04490 Eqs. (3)-(8) & Table 4 Row 2 pp. 6, 14"
 
 [solutions]
 generic_nonsingular = 3276
-count_source = "Table 4 Row 2 of arXiv:2208.04490 (exact mixed volume = 3276 for generic coefficients of the monomial support); verified by HC.jl 2.22.4."
-target_endpoints = "99 finite nonsingular complex solutions (Table 4 Row 2) plus 3177 paths diverging to infinity (33x MV excess; HC.jl 2.22.4 failed 4 paths and missed 1 solution)."
+count_source = "Table 4 Row 2 of arXiv:2208.04490 (exact mixed volume = 3276 for generic coefficients of the monomial support); verified by v2.22.4."
+target_endpoints = "99 finite nonsingular complex solutions (Table 4 Row 2) plus 3177 paths diverging to infinity (33x MV excess; v2.22.4 failed 4 paths and missed 1 solution)."
 expected_outcome = "Recover all 99 finite complex solutions and cleanly detect the 3177 paths at infinity with 0 failures."
 
 [parametrization]
@@ -36,6 +36,6 @@ description = "Coefficient-parametrized family (every top-level monomial receive
 
 [verification]
 status = "verified"
-method = "Live verified on 3274 cached generic coefficient starts (batch4_starts.jls) to Table 4 Row 2 target (all coeffs = 1). HC.jl 2.22.4: 99/99 nonsing (9 real), 3165 inf, 10 FAILED (max_steps) in 1.886s (8t). Wndr.jl: 99/99 certified distinct (9 real), 3175/3175 at_infinity, 0 fail in 7.734s (8t; 4.1x slower than HC.jl)."
+method = "Live verified on 3274 cached generic coefficient starts (batch4_starts.jls) to Table 4 Row 2 target (all coeffs = 1). v2.22.4: 99/99 nonsing (9 real), 3165 inf, 10 FAILED (max_steps) in 1.886s (8t). Wndr.jl: 99/99 certified distinct (9 real), 3175/3175 at_infinity, 0 fail in 7.734s (8t; 4.1x slower than v2)."
 hc_version = "2.22.4"
 date = "2026-12-09"

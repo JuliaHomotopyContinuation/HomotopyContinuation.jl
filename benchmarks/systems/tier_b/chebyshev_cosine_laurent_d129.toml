@@ -27,4 +27,4 @@ description = "14 cosine coefficients (C1_1..C2_6, c01, c02); target_parameters 
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:2401.12140 p. 24 (cleared by 2*v1^9*v2^8). Live HC.jl 2.22.4 (Z_2-symmetric monodromy: 129 orbit reps = 258 solutions; p0->target in 0.08s: 129/129 orbit reps, 5 real in v, 64 unit-torus pairs = 128 real cosine roots u — exact match to Example 6.5). Live Wndr.jl (p0->target on all 258 expanded starts, 0.011s): 258/258 certified distinct regular (10 real in v = 5 pairs), 0 failed."
+method = "Transcribed verbatim from arXiv:2401.12140 p. 24 (cleared by 2*v1^9*v2^8). Live v2.22.4 (Z_2-symmetric monodromy: 129 orbit reps = 258 solutions; p0->target in 0.08s: 129/129 orbit reps, 5 real in v, 64 unit-torus pairs = 128 real cosine roots u — exact match to Example 6.5). Live Wndr.jl (p0->target on all 258 expanded starts, 0.011s): 258/258 certified distinct regular (10 real in v = 5 pairs), 0 failed."

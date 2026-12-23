@@ -42,4 +42,4 @@ description = "Newton homotopy shift f(x) - p = 0 from p = start_parameters = f(
 
 [verification]
 status = "verified"
-method = "Generated via exact Section 7.2.1 recipe (MersenneTwister(240117973)) with generic complex start_solution avoiding real-axis branch points. Live HC.jl 2.22.4: built System in 0.99s, then stalled/hung >90s in solve() on the single path (reproducing Table 1's >8 GB OOM/blowup; cancelled at 90s). Live Wndr.jl (1 path, 0.0063s — >14,000x faster than HC.jl's 90s timeout): 1/1 certified regular root (16 accepted steps, ||x||=0.9876), 0 failed."
+method = "Generated via exact Section 7.2.1 recipe (MersenneTwister(240117973)) with generic complex start_solution avoiding real-axis branch points. Live v2.22.4: built System in 0.99s, then stalled/hung >90s in solve() on the single path (reproducing Table 1's >8 GB OOM/blowup; cancelled at 90s). Live Wndr.jl (1 path, 0.0063s — >14,000x faster than v2's 90s timeout): 1/1 certified regular root (16 accepted steps, ||x||=0.9876), 0 failed."

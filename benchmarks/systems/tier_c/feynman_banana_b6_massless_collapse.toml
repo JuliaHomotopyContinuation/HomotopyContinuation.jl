@@ -31,7 +31,7 @@ url = "https://arxiv.org/abs/2311.16219"
 
 [solutions]
 generic_nonsingular = 63
-count_source = "Exact generic Euler characteristic 2^6 - 1 = 63 -> 1 at massless limit (Fevola, Mizera, Telen 2024, Prop. 4.16); verified by HC.jl."
+count_source = "Exact generic Euler characteristic 2^6 - 1 = 63 -> 1 at massless limit (Fevola, Mizera, Telen 2024, Prop. 4.16); verified by v2."
 target_endpoints = "1 unique exact rational finite regular root + 62 paths collapsing into the rational pole {G = 0} and toric boundary (98.4% drop)."
 
 [parametrization]
@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=63, 8 threads) in HC.jl 2.22.4 (0.008s: reg=1, cert=1, real_cert=1, sing=0, inf=62, fail=0) and Wndr.jl d7c50fc+wip (0.029s, 3.86x HC: reg=1, cert=1/1 [dist=1, real=1], sing=0 [clusters=0, incon=0], inf=62, fail=0, conf=0, uns=0). Genuine rational 6-edge banana diagram: exact 1/1 certified real rational root + 62 at_infinity (98.4% pole/boundary collapse), 0 fail."
+method = "Live-verified on identical cached generic start set (|S0|=63, 8 threads) in v2.22.4 (0.008s: reg=1, cert=1, real_cert=1, sing=0, inf=62, fail=0) and Wndr.jl d7c50fc+wip (0.029s, 3.86x v2: reg=1, cert=1/1 [dist=1, real=1], sing=0 [clusters=0, incon=0], inf=62, fail=0, conf=0, uns=0). Genuine rational 6-edge banana diagram: exact 1/1 certified real rational root + 62 at_infinity (98.4% pole/boundary collapse), 0 fail."
 hc_version = "2.22.4"
 date = "2026-12-09"

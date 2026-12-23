@@ -31,4 +31,4 @@ description = "30 Fourier data coordinates u1..u30; target_parameters is a fixed
 
 [verification]
 status = "verified"
-method = "Generated verbatim from PhylogeneticData.jl M_T[JCmodel][tree5]. Live HC.jl 2.22.4 (monodromy from linear start pair: 3,819/3,819 in 33.65s; p0->target in 1.23s: 3,817/3,819 nonsing [17 real] + 2 FAILED :terminated_max_steps). Live Wndr.jl (p0->target, 3,819 paths, 0.323s): 3,819/3,819 regular, 3,819/3,819 certified distinct (17 real), 0 failed."
+method = "Generated verbatim from PhylogeneticData.jl M_T[JCmodel][tree5]. Live v2.22.4 (monodromy from linear start pair: 3,819/3,819 in 33.65s; p0->target in 1.23s: 3,817/3,819 nonsing [17 real] + 2 FAILED :terminated_max_steps). Live Wndr.jl (p0->target, 3,819 paths, 0.323s): 3,819/3,819 regular, 3,819/3,819 certified distinct (17 real), 0 failed."

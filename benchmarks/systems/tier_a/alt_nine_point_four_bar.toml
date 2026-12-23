@@ -52,7 +52,7 @@ file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/te
 
 [solutions]
 generic_nonsingular = 8652
-count_source = "Wampler-Morgan-Sommese 1992: 1442 coupler curves (cognate triples) -> 4326 linkages -> 8652 solutions (2-fold relabeling symmetry). Upper bound 1442 proven by Brysiewicz, arXiv:2609.22003. HC.jl example 'Alt's problem' (juliahomotopycontinuation.org/examples/alts-problem) states 6*1442 = 8652 solutions for this 24x24 system."
+count_source = "Wampler-Morgan-Sommese 1992: 1442 coupler curves (cognate triples) -> 4326 linkages -> 8652 solutions (2-fold relabeling symmetry). Upper bound 1442 proven by Brysiewicz, arXiv:2609.22003. v2 example 'Alt's problem' (juliahomotopycontinuation.org/examples/alts-problem) states 6*1442 = 8652 solutions for this 24x24 system."
 notes = "1442 = number of paths when tracking one representative per orbit of the (Z/3 x Z/2) symmetry group (Roberts cognates x relabeling); a full parameter homotopy tracks 8652 paths."
 
 [parametrization]
@@ -60,7 +60,7 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from the start pair of HC.jl test/test_cases/four_bar.jl (start solution refined by Newton, residual 5e-15), threading, max_loops_no_progress = 5, target_solutions_count = 8652: 8652 solutions in 293 s (3 threads). Transcription equals HC.jl four_bar() (rel. err. 0)."
+method = "v2 monodromy_solve from the start pair of v2 test/test_cases/four_bar.jl (start solution refined by Newton, residual 5e-15), threading, max_loops_no_progress = 5, target_solutions_count = 8652: 8652 solutions in 293 s (3 threads). Transcription equals v2 four_bar() (rel. err. 0)."
 hc_version = "2.22.4"
 verified_count = 8652
 date = "2026-11-07"

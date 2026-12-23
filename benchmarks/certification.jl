@@ -8,7 +8,7 @@
 # distinct / real counts, and the detector's verdicts against the certified classes.
 # A second copy of every 4th certified endpoint, perturbed by 1e-9 (relative) and moved
 # back by one Newton step, stands for a second path converging to the same zero.
-# HC.jl's single-threaded time on the same endpoints: benchmarks/hc/certify_time.jl.
+# v2's single-threaded time on the same endpoints: benchmarks/hc/certify_time.jl.
 using HomotopyContinuation, HomotopyContinuation.ModelKit, Serialization, Printf, LinearAlgebra
 include(joinpath(@__DIR__, "harness", "load_system.jl"))
 

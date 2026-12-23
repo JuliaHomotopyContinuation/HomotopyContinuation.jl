@@ -39,13 +39,13 @@ url = "https://arxiv.org/abs/2201.05424"
 
 [solutions]
 generic_nonsingular = 16384
-count_source = "Exact Theorem 4.2 characteristic number N(12,7) = 4^7 = 16,384; verified via HC.jl monodromy."
+count_source = "Exact Theorem 4.2 characteristic number N(12,7) = 4^7 = 16,384; verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=16384) in HC.jl 2.22.4 (t=1.0076s, reg=16384, cert=16384, real=124, sing=0, inf=0, fail=0) and Wndr.jl (t=0.6852s, reg=16384, cert=16384/16384, real=124, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.55e-07). 14-variable cubic-surface characteristic number system N(12,7) = 4^7 = 16,384 (2,187x Bezout deficit): Wndr.jl is 1.47x faster than HC.jl (0.685s vs 1.008s), certifying ALL 16,384/16,384 roots (124 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=16384) in v2.22.4 (t=1.0076s, reg=16384, cert=16384, real=124, sing=0, inf=0, fail=0) and Wndr.jl (t=0.6852s, reg=16384, cert=16384/16384, real=124, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.55e-07). 14-variable cubic-surface characteristic number system N(12,7) = 4^7 = 16,384 (2,187x Bezout deficit): Wndr.jl is 1.47x faster than v2 (0.685s vs 1.008s), certifying ALL 16,384/16,384 roots (124 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

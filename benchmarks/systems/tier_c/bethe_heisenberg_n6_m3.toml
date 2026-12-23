@@ -1,6 +1,6 @@
 name = "bethe_heisenberg_n6_m3"
 tier = "C"
-description = "Cleared polynomial Bethe ansatz equations for the isotropic spin-1/2 Heisenberg quantum spin chain (N = 6 sites, M = 3 down-spins; Hao-Nepomechie-Sommese 2013, Eq. (1.3)) in real-coefficient rotated variables u_k = -2i*lambda_k with boundary twist c1..c3 and shift d. Generic (c, d) yields 486 smooth nonsingular solutions; specializing to the exact isotropic chain (c1=c2=c3=d=1) creates high-multiplicity singular Bethe roots at u = +-1 (lambda = +-i/2) and coincident-root diagonals. Bertini required 2000-bit adaptive precision for high degrees; HC.jl 2.22.4 fails on 266/486 paths (55%) at default settings."
+description = "Cleared polynomial Bethe ansatz equations for the isotropic spin-1/2 Heisenberg quantum spin chain (N = 6 sites, M = 3 down-spins; Hao-Nepomechie-Sommese 2013, Eq. (1.3)) in real-coefficient rotated variables u_k = -2i*lambda_k with boundary twist c1..c3 and shift d. Generic (c, d) yields 486 smooth nonsingular solutions; specializing to the exact isotropic chain (c1=c2=c3=d=1) creates high-multiplicity singular Bethe roots at u = +-1 (lambda = +-i/2) and coincident-root diagonals. Bertini required 2000-bit adaptive precision for high degrees; v2.22.4 fails on 266/486 paths (55%) at default settings."
 tags = [
   "physics", "quantum-integrable", "bethe-ansatz", "singular",
   "high-multiplicity", "hc-failure", "parameter-homotopy", "paper-extracted",
@@ -21,14 +21,14 @@ url = "https://arxiv.org/abs/1308.4645"
 
 [solutions]
 generic_nonsingular = 486
-count_source = "Verified in HC.jl 2.22.4: 486 smooth generic solutions for (c,d); severe singular degeneration at exact (1,1,1,1)."
-target_endpoints = "111 nonsingular Bethe roots (13 certified real) plus high-multiplicity singular Bethe solutions (e.g. (+/-1, +/-1, -/+1)) and paths to infinity; HC.jl 2.22.4 fails on 264/486 paths while Wndr.jl recovers 111 certified regular + 186 singular (37 consistent clusters, top mult 7) + 145 at infinity, with 43 endgame_failed and 1 unsure singular Bethe root."
+count_source = "Verified in v2.22.4: 486 smooth generic solutions for (c,d); severe singular degeneration at exact (1,1,1,1)."
+target_endpoints = "111 nonsingular Bethe roots (13 certified real) plus high-multiplicity singular Bethe solutions (e.g. (+/-1, +/-1, -/+1)) and paths to infinity; v2.22.4 fails on 264/486 paths while Wndr.jl recovers 111 certified regular + 186 singular (37 consistent clusters, top mult 7) + 145 at infinity, with 43 endgame_failed and 1 unsure singular Bethe root."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on 486 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 111/111 certified nonsingular (13 cert real), 10 sing, 96 inf, 264 FAILED in 0.241s track + 0.066s cert (8t). Wndr.jl: 111/112 certified regular (13 real; path #137 at singular Bethe root [1,-1,3.26448] with sv_min=1.52e-12 classified :success/unsure), 186 sing (37 consistent clusters, mults up to 7, 0 inconsistent), 145 inf, 43 :endgame_failed (6x fewer failures than HC.jl) in 3.036s (8t)."
+method = "Live verified on 486 cached generic polyhedral starts (batch5_starts.jls). v2.22.4: 111/111 certified nonsingular (13 cert real), 10 sing, 96 inf, 264 FAILED in 0.241s track + 0.066s cert (8t). Wndr.jl: 111/112 certified regular (13 real; path #137 at singular Bethe root [1,-1,3.26448] with sv_min=1.52e-12 classified :success/unsure), 186 sing (37 consistent clusters, mults up to 7, 0 inconsistent), 145 inf, 43 :endgame_failed (6x fewer failures than v2) in 3.036s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

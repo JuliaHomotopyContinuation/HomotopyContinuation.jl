@@ -28,7 +28,7 @@ description = "Cluster-tightness parameter s = 2^delta (generic complex s ~ O(1)
 
 [verification]
 status = "partial"
-method = "HC.jl 2.22.4: generic polyhedral gives 300 nonsingular (0 inf, 0 failed); at s = 2^24, parameter homotopy p0 -> target gets 0 nonsingular, 200 falsely marked singular, and 100 FAILED (65 :terminated_max_steps, 33 :terminated_step_size_too_small, 2 :terminated_accuracy_limit), while direct target polyhedral gets 0 solutions (100 inf, 200 failed). Wndr.jl (p0 -> target): 200/200 certified regular (4 real), 100 FAILED on the 2^-74-separated cluster around (2^-24, 2^-48) (44.15s)."
+method = "v2.22.4: generic polyhedral gives 300 nonsingular (0 inf, 0 failed); at s = 2^24, parameter homotopy p0 -> target gets 0 nonsingular, 200 falsely marked singular, and 100 FAILED (65 :terminated_max_steps, 33 :terminated_step_size_too_small, 2 :terminated_accuracy_limit), while direct target polyhedral gets 0 solutions (100 inf, 200 failed). Wndr.jl (p0 -> target): 200/200 certified regular (4 real), 100 FAILED on the 2^-74-separated cluster around (2^-24, 2^-48) (44.15s)."
 hc_version = "2.22.4"
 verified_count = 300
 date = "2026-12-09"

@@ -34,4 +34,4 @@ description = "180 entries of the 9x20 hyperplane matrix A; target_parameters is
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:2506.06264 p. 12. Live HC.jl 2.22.4 (monodromy: 42/42 in 3.37s; p0->A_ex44 in 0.11s: 12 nonsing [6 real] + 11 sing [mults 2x4, 1x7; 4 real] + 15 inf, 0 failed, exact match to Example 4.4). Live Wndr.jl (p0->A_ex44, 42 paths, 1.809s): 12/12 certified distinct regular (6 real) + 15 singular in 11 consistent clusters (mults [2,2,2,2,1,1,1,1,1,1,1]) + 15 at_infinity, 0 failed."
+method = "Transcribed verbatim from arXiv:2506.06264 p. 12. Live v2.22.4 (monodromy: 42/42 in 3.37s; p0->A_ex44 in 0.11s: 12 nonsing [6 real] + 11 sing [mults 2x4, 1x7; 4 real] + 15 inf, 0 failed, exact match to Example 4.4). Live Wndr.jl (p0->A_ex44, 42 paths, 1.809s): 12/12 certified distinct regular (6 real) + 15 singular in 11 consistent clusters (mults [2,2,2,2,1,1,1,1,1,1,1]) + 15 at_infinity, 0 failed."

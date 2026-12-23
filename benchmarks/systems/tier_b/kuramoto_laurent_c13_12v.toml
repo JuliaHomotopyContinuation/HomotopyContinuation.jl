@@ -49,6 +49,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=12012) in HC.jl 2.22.4 (warm t=0.6886s, reg=12012, real=4110, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.2321s, reg=12012, cert=12012/12012, real=4110, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.55e-15). Genuine rational Laurent 12x12 Kuramoto synchronization system on odd cycle C_13 (12,012 roots, 786x cleared Bezout deficit): Wndr.jl is 2.97x faster than HC.jl (0.232s vs 0.689s), certifying ALL 12,012/12,012 roots (4,110 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=12012) in v2.22.4 (warm t=0.6886s, reg=12012, real=4110, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.2321s, reg=12012, cert=12012/12012, real=4110, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.55e-15). Genuine rational Laurent 12x12 Kuramoto synchronization system on odd cycle C_13 (12,012 roots, 786x cleared Bezout deficit): Wndr.jl is 2.97x faster than v2 (0.232s vs 0.689s), certifying ALL 12,012/12,012 roots (4,110 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

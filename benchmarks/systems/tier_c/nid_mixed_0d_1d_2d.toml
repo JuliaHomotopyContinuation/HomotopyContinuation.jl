@@ -21,7 +21,7 @@ url = "https://arxiv.org/abs/2608.01966"
 
 [solutions]
 generic_nonsingular = 36
-count_source = "Exact generic count 36 = 8(0D) + 8(1D) + 8(1D) + 12(2D) (verified in 256-bit BigFloat and HC.jl)."
+count_source = "Exact generic count 36 = 8(0D) + 8(1D) + 8(1D) + 12(2D) (verified in 256-bit BigFloat and v2)."
 target_endpoints = "8 isolated regular 0D points {3,5}^3 + 16 singular paths on two 1D deg-4 curves + 12 singular paths on a 2D deg-2 surface (0 at infinity)."
 
 [parametrization]
@@ -29,6 +29,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.001s: reg=8, cert=8, real_cert=8, sing=28, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.002s, 1.14x HC: reg=8, cert=8/8 [dist=8, real=8], sing=28 [clusters=28, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 8/8 certified 0D regular roots + 28 consistent singular endpoints (16 on two 1D deg-4 curves + 12 on 2D quadric surface), 0 fail."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.001s: reg=8, cert=8, real_cert=8, sing=28, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.002s, 1.14x v2: reg=8, cert=8/8 [dist=8, real=8], sing=28 [clusters=28, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 8/8 certified 0D regular roots + 28 consistent singular endpoints (16 on two 1D deg-4 curves + 12 on 2D quadric surface), 0 fail."
 hc_version = "2.22.4"
 date = "2026-12-09"

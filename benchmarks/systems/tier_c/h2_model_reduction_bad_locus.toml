@@ -23,7 +23,7 @@ file = "arXiv:2611.00258 Eq. (6), Prop. 4.4 & Ex. 5.2, 5.4 pp. 5, 16-19"
 
 [solutions]
 generic_nonsingular = 49
-count_source = "Theorem 3.10 & Example 5.2 of arXiv:2611.00258 (49 generic critical points for N=6, n=2); verified by HC.jl 2.22.4."
+count_source = "Theorem 3.10 & Example 5.2 of arXiv:2611.00258 (49 generic critical points for N=6, n=2); verified by v2.22.4."
 target_endpoints = "41 isolated finite nonsingular critical points + 8 paths escaping to infinity into the 4 multiplicity-2 bad-locus points (verifying Corollary 4.3: deg D - deg B = 49 - 8 = 41)."
 expected_outcome = "41 distinct certified finite critical points + 8 paths cleanly detected at infinity."
 
@@ -33,6 +33,6 @@ description = "Numerator coefficients d0..d5 and monic denominator coefficients 
 
 [verification]
 status = "verified"
-method = "Live verified on 49 cached generic starts (batch4_starts.jls) to exact dyadic double-pole c(z) = (z+0.5)^2*(z-0.25)*(z+0.25)*(z^2-0.5z+0.5). HC.jl 2.22.4: 41 nonsing (7 real) + 8 at_infinity, 0 fail in 0.692s. Wndr.jl: 41/41 certified distinct (7 real) + 8 at_infinity, 0 fail in 1.143s (8t). (Also exposed a Wndr.jl tearing=:auto lifting accuracy bug on the non-dyadic 9.5e17-norm near-double-pole variant: cert 41/49 vs 49/49 with tearing=:none.)"
+method = "Live verified on 49 cached generic starts (batch4_starts.jls) to exact dyadic double-pole c(z) = (z+0.5)^2*(z-0.25)*(z+0.25)*(z^2-0.5z+0.5). v2.22.4: 41 nonsing (7 real) + 8 at_infinity, 0 fail in 0.692s. Wndr.jl: 41/41 certified distinct (7 real) + 8 at_infinity, 0 fail in 1.143s (8t). (Also exposed a Wndr.jl tearing=:auto lifting accuracy bug on the non-dyadic 9.5e17-norm near-double-pole variant: cert 41/49 vs 49/49 with tearing=:none.)"
 hc_version = "2.22.4"
 date = "2026-12-09"

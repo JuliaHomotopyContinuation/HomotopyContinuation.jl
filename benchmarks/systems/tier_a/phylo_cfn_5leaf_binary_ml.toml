@@ -48,4 +48,4 @@ description = "16 observed leaf-pattern count parameters u1..u16; target_paramet
 
 [verification]
 status = "verified"
-method = "Generated verbatim from PhylogeneticData.jl jointDistribution(binary5, CFNmodel). Live HC.jl 2.22.4 (monodromy from linear start pair: 5,344/5,344 in 86.15s, bypassing 16GB polyhedral OOM; p0->target in 12.55s: 5,344/5,344 nonsing, 16 real, 0 failed). Live Wndr.jl (p0->target, 5,344 paths, 3.862s): 5,344/5,344 regular, 5,344/5,344 certified distinct (16 real), 0 failed."
+method = "Generated verbatim from PhylogeneticData.jl jointDistribution(binary5, CFNmodel). Live v2.22.4 (monodromy from linear start pair: 5,344/5,344 in 86.15s, bypassing 16GB polyhedral OOM; p0->target in 12.55s: 5,344/5,344 nonsing, 16 real, 0 failed). Live Wndr.jl (p0->target, 5,344 paths, 3.862s): 5,344/5,344 regular, 5,344/5,344 certified distinct (16 real), 0 failed."

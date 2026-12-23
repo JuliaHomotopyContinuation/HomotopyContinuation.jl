@@ -27,13 +27,13 @@ url = "https://arxiv.org/abs/2005.04783"
 
 [solutions]
 generic_nonsingular = 144
-count_source = "Exact deg(S^E_4) = 144 from Fig. 3; verified 144/144 by HC.jl monodromy."
+count_source = "Exact deg(S^E_4) = 144 from Fig. 3; verified 144/144 by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=144) in HC.jl 2.22.4 (warm t=0.0081s, reg=144, real=0, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0071s, reg=144, cert=144/144, real=0, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.56e-10). Genuine rational 5x5 quartic differential-signature jet system with isotropic poles (1+y1^2)^3, (1+y1^2)^6: Wndr.jl is 1.15x faster than HC.jl (0.007s vs 0.008s), certifying all 144/144 roots (0 fail)."
+method = "Live-verified on identical cached generic starts (S0=144) in v2.22.4 (warm t=0.0081s, reg=144, real=0, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0071s, reg=144, cert=144/144, real=0, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.56e-10). Genuine rational 5x5 quartic differential-signature jet system with isotropic poles (1+y1^2)^3, (1+y1^2)^6: Wndr.jl is 1.15x faster than v2 (0.007s vs 0.008s), certifying all 144/144 roots (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

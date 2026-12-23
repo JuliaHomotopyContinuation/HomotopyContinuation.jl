@@ -1,6 +1,6 @@
 name = "bicritical_cycle_issue502"
 tier = "C"
-description = "Bicritical rational maps f(z) = (1 + a z^2)/(1 + b z^2) whose two critical points 0 and infinity lie on one common cycle of length n = 9 (the critical point infinity at position m = 7), from HC.jl issue #502 (L. Bartholdi). Normalized so that f(0) = 1; z2..z6, z8 are the other cycle points. The issue's code also creates an unused variable z7 and an identically zero equation f(0) - 1; both are dropped here. The target has 86 nonsingular solutions, 84 with a != b (the dynamically meaningful maps; a = b is the constant map), and 40 singular endpoints out of mixed volume 127. Default polyhedral solve occasionally loses one of the 84 (56/100 complete runs in 2022)."
+description = "Bicritical rational maps f(z) = (1 + a z^2)/(1 + b z^2) whose two critical points 0 and infinity lie on one common cycle of length n = 9 (the critical point infinity at position m = 7), from v2 issue #502 (L. Bartholdi). Normalized so that f(0) = 1; z2..z6, z8 are the other cycle points. The issue's code also creates an unused variable z7 and an identically zero equation f(0) - 1; both are dropped here. The target has 86 nonsingular solutions, 84 with a != b (the dynamically meaningful maps; a = b is the constant map), and 40 singular endpoints out of mixed volume 127. Default polyhedral solve occasionally loses one of the 84 (56/100 complete runs in 2022)."
 tags = ["dynamics", "rational-maps", "lost-solutions", "singular-endpoint", "user-report", "coefficient-parameter"]
 variables = ["a", "b", "z2", "z3", "z4", "z5", "z6", "z8"]
 parameters = []
@@ -23,8 +23,8 @@ file = ""
 
 [solutions]
 generic_nonsingular = 127
-count_source = "Coefficient family over the monomial supports: mixed volume 127; a polyhedral solve at random complex coefficients gives 127 nonsingular (HC.jl 2.22.4)."
-target_endpoints = "86 nonsingular (10 real; 84 with a != b, 2 with a = b) and 40 singular endpoints (multiplicity 1 in HC.jl's table, i.e. on positive-dimensional or degenerate components). The total-degree homotopy (9216 paths) finds the same 86 nonsingular."
+count_source = "Coefficient family over the monomial supports: mixed volume 127; a polyhedral solve at random complex coefficients gives 127 nonsingular (v2.22.4)."
+target_endpoints = "86 nonsingular (10 real; 84 with a != b, 2 with a = b) and 40 singular endpoints (multiplicity 1 in v2's table, i.e. on positive-dimensional or degenerate components). The total-degree homotopy (9216 paths) finds the same 86 nonsingular."
 expected_outcome = "All 84 nonsingular solutions with a != b, in every run."
 
 [parametrization]
@@ -33,7 +33,7 @@ description = "Fixed instance; parameter homotopy from random complex coefficien
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4: 20 polyhedral solves (seeds 1..20): 19 runs gave 84 (86 nonsingular), seed 14 gave 83 (85). Total degree: 84. Parameter homotopy from 127 generic solutions to the target, 5 runs: 86 nonsingular / 84 with a != b / 40 singular every time. bicrit(2, 9) also gives 84."
+method = "v2.22.4: 20 polyhedral solves (seeds 1..20): 19 runs gave 84 (86 nonsingular), seed 14 gave 83 (85). Total degree: 84. Parameter homotopy from 127 generic solutions to the target, 5 runs: 86 nonsingular / 84 with a != b / 40 singular every time. bicrit(2, 9) also gives 84."
 hc_version = "2.22.4"
 verified_count = 127
 date = "2026-11-08"

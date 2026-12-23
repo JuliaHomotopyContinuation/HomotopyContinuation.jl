@@ -65,7 +65,7 @@
   <rect x="832" y="307" width="60" height="22" fill="#f0fdfa" rx="11"/>
   <text x="862" y="322" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+5</text>
   <rect x="20" y="339" width="880" height="36" fill="#f8fafc" rx="6"/>
-  <text x="184" y="362" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">HC.jl regressions</text>
+  <text x="184" y="362" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">v2 regressions</text>
   <rect x="196.0" y="345" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
   <rect x="196.0" y="360" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
   <rect x="196.0" y="345" width="520.0" height="12" fill="#0f766e" rx="3"/>

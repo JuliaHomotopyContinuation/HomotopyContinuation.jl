@@ -50,6 +50,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=400, 8 threads) in HC.jl 2.22.4 (0.049s: reg=400, cert=400, real_cert=68, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.015s, 0.31x HC: reg=400, cert=400/400 [dist=400, real=68], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Degree-20 dense bivariate Kostlan-harmonic system (400 roots): Wndr.jl is 3.21x faster than HC.jl (0.015s vs 0.049s), certifying all 400/400 roots (68 real, max rel Newton step 7.92e-14, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=400, 8 threads) in v2.22.4 (0.049s: reg=400, cert=400, real_cert=68, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.015s, 0.31x v2: reg=400, cert=400/400 [dist=400, real=68], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Degree-20 dense bivariate Kostlan-harmonic system (400 roots): Wndr.jl is 3.21x faster than v2 (0.015s vs 0.049s), certifying all 400/400 roots (68 real, max rel Newton step 7.92e-14, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

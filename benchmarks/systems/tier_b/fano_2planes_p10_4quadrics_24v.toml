@@ -117,6 +117,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=32768, 8 threads) in HC.jl 2.22.4 (39.277s: reg=32768, cert=32768, real_cert=186, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (8.618s, 0.22x HC: reg=32768, cert=32768/32768 [dist=32768, real=186], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 24-variable, 264-parameter quadratic Fano scheme of 2-planes on 4 quadrics in P^10 (32,768 = 2^15 roots, 512x Bezout deficit): Wndr.jl is 4.56x faster than HC.jl (8.618s vs 39.277s), certifying ALL 32,768/32,768 roots (186 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=32768, 8 threads) in v2.22.4 (39.277s: reg=32768, cert=32768, real_cert=186, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (8.618s, 0.22x v2: reg=32768, cert=32768/32768 [dist=32768, real=186], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 24-variable, 264-parameter quadratic Fano scheme of 2-planes on 4 quadrics in P^10 (32,768 = 2^15 roots, 512x Bezout deficit): Wndr.jl is 4.56x faster than v2 (8.618s vs 39.277s), certifying ALL 32,768/32,768 roots (186 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

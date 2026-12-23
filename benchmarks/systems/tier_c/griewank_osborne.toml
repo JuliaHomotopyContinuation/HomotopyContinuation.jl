@@ -38,7 +38,7 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "HC.jl: total-degree solve at random complex parameters gives 3 nonsingular; parameter homotopy to target_parameters: all 3 paths :success, winding number 3, endpoint (0, 0) with multiplicity 3."
+method = "v2: total-degree solve at random complex parameters gives 3 nonsingular; parameter homotopy to target_parameters: all 3 paths :success, winding number 3, endpoint (0, 0) with multiplicity 3."
 hc_version = "2.22.4"
 verified_count = 3
 date = "2026-11-07"

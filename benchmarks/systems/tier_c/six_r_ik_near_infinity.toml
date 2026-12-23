@@ -1,6 +1,6 @@
 name = "six_r_ik_near_infinity"
 tier = "C"
-description = "Eight-variable 2-homogeneous quadratic family containing the 6R inverse kinematics problem (Cobian-Hauenstein-Wampler 2024, Sec. 8.3 Eqs. (28)-(29) & Tables 13-14). Generic parameters have 64 finite solutions, whereas exact 6R parameters send 32 to infinity; truncating an exact 6R instance to single precision (Table 14 Single column) pulls all 32 infinite roots back into affine space at ||x|| ~ 1e7, where HC.jl 2.22.4 falsely sends 31 to infinity and fails 1."
+description = "Eight-variable 2-homogeneous quadratic family containing the 6R inverse kinematics problem (Cobian-Hauenstein-Wampler 2024, Sec. 8.3 Eqs. (28)-(29) & Tables 13-14). Generic parameters have 64 finite solutions, whereas exact 6R parameters send 32 to infinity; truncating an exact 6R instance to single precision (Table 14 Single column) pulls all 32 infinite roots back into affine space at ||x|| ~ 1e7, where v2.22.4 falsely sends 31 to infinity and fails 1."
 tags = [
   "robotics", "6r-ik", "near-infinity", "large-norm",
   "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:2403.18749",
@@ -38,13 +38,13 @@ url = "https://arxiv.org/abs/2403.18749"
 [solutions]
 generic_nonsingular = 64
 count_source = "Cobian-Hauenstein-Wampler 2024 Sec. 8.3: 64 generic finite solutions (32 O(1) + 32 at ~1e7 for Table 14 Single parameters)."
-target_endpoints = "All 64 roots are finite nonsingular (32 O(1) roots including 12 real, plus 32 large-norm roots pulled back from infinity at ||x|| ~ 1e7-2.55e8 by single-precision truncation); HC.jl 2.22.4 loses all 32 large-norm roots while Wndr.jl certifies all 64/64."
+target_endpoints = "All 64 roots are finite nonsingular (32 O(1) roots including 12 real, plus 32 large-norm roots pulled back from infinity at ||x|| ~ 1e7-2.55e8 by single-precision truncation); v2.22.4 loses all 32 large-norm roots while Wndr.jl certifies all 64/64."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 64 cached generic starts (batch6_starts.jls) targeting Table 14 Single column. HC.jl 2.22.4: 32/32 certified (12 real) + 31 FALSE at_infinity + 1 fail (losing all 32 finite ~1e7-1e8 roots) in 0.015s (8t). Wndr.jl: 64/64 certified distinct (12 real, max||x||=2.55e8), 0 fail in 0.004s (8t)."
+method = "Live verified on exact 64 cached generic starts (batch6_starts.jls) targeting Table 14 Single column. v2.22.4: 32/32 certified (12 real) + 31 FALSE at_infinity + 1 fail (losing all 32 finite ~1e7-1e8 roots) in 0.015s (8t). Wndr.jl: 64/64 certified distinct (12 real, max||x||=2.55e8), 0 fail in 0.004s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

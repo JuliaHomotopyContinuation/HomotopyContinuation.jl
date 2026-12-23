@@ -47,6 +47,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=569, 8 threads) in HC.jl 2.22.4 (0.120s: reg=569, cert=569, real_cert=177, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.034s, 0.29x HC: reg=569, cert=569/569 [dist=569, real=177], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 14x14 lifted Santalo/Wachspress 3D permutahedron ML system (11 linear + 3 rational score eqs): Wndr.jl is 3.53x faster than HC.jl (0.034s vs 0.120s), certifying all 569/569 roots (177 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=569, 8 threads) in v2.22.4 (0.120s: reg=569, cert=569, real_cert=177, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.034s, 0.29x v2: reg=569, cert=569/569 [dist=569, real=177], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 14x14 lifted Santalo/Wachspress 3D permutahedron ML system (11 linear + 3 rational score eqs): Wndr.jl is 3.53x faster than v2 (0.034s vs 0.120s), certifying all 569/569 roots (177 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -30,14 +30,14 @@ file = ""
 
 [solutions]
 generic_nonsingular = 20
-count_source = "Baillieul-Byrnes bound C(2n-2, n-1) = C(6,3) = 20 for n = 4 buses, attained for generic parameters on the complete graph (Chen-Davis-Mehta 2018). See [verification] for the HC.jl check."
+count_source = "Baillieul-Byrnes bound C(2n-2, n-1) = C(6,3) = 20 for n = 4 buses, attained for generic parameters on the complete graph (Chen-Davis-Mehta 2018). See [verification] for the v2 check."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a random start pair found by HC (find_start_pair), max_loops_no_progress = 10 finds 20; polyhedral solve at random complex parameters: 40 paths, 20 nonsingular. At one random real instance (positive b_ij, small P_i) 6 of the 20 are real."
+method = "v2 monodromy_solve from a random start pair found by v2 (find_start_pair), max_loops_no_progress = 10 finds 20; polyhedral solve at random complex parameters: 40 paths, 20 nonsingular. At one random real instance (positive b_ij, small P_i) 6 of the 20 are real."
 hc_version = "2.22.4"
 verified_count = 20
 date = "2026-11-07"

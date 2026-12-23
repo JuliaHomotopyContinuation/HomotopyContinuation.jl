@@ -40,7 +40,7 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "verified"
-method = "HC.jl solve at random complex (a, b): 6 paths, 6 nonsingular."
+method = "v2 solve at random complex (a, b): 6 paths, 6 nonsingular."
 hc_version = "2.22.4"
 verified_count = 6
 date = "2026-11-07"

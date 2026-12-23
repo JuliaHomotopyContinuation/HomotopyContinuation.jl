@@ -37,13 +37,13 @@ url = "https://arxiv.org/abs/2504.01500"
 
 [solutions]
 generic_nonsingular = 22
-count_source = "Exact 22 verified independently by HC.jl monodromy (40 stalled loops) and polyhedral solve (ns=22, fail=0)."
+count_source = "Exact 22 verified independently by v2 monodromy (40 stalled loops) and polyhedral solve (ns=22, fail=0)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=22) in HC.jl 2.22.4 (warm t=0.0265s, reg=22, real=6, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0035s, reg=22, cert=22/22, real=6, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=6.19e-07). 14x14 bilinear/quadratic m=5 degree-20 matrix polynomial scheme (22 roots, exact integer coeffs spanning 4 decades): Wndr.jl is 7.7x faster than HC.jl (0.0035s vs 0.027s), certifying all 22/22 roots (6 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=22) in v2.22.4 (warm t=0.0265s, reg=22, real=6, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0035s, reg=22, cert=22/22, real=6, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=6.19e-07). 14x14 bilinear/quadratic m=5 degree-20 matrix polynomial scheme (22 roots, exact integer coeffs spanning 4 decades): Wndr.jl is 7.7x faster than v2 (0.0035s vs 0.027s), certifying all 22/22 roots (6 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

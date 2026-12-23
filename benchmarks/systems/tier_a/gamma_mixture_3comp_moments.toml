@@ -31,6 +31,6 @@ description = "First eight raw moments m1..m8 of a 3-component Gamma mixture; ex
 
 [verification]
 status = "verified"
-method = "Live verified on 1446 cached generic starts (241/242 S_3 orbits, batch4_starts.jls). HC.jl 2.22.4: 1372 nonsing (36 real), 70 false singular, 4 failed (3 max_steps, 1 step_size_too_small) in 0.382s (8t). Wndr.jl: 1446/1446 certified distinct (36 real), 0 singular, 0 fail in 0.065s (8t)."
+method = "Live verified on 1446 cached generic starts (241/242 S_3 orbits, batch4_starts.jls). v2.22.4: 1372 nonsing (36 real), 70 false singular, 4 failed (3 max_steps, 1 step_size_too_small) in 0.382s (8t). Wndr.jl: 1446/1446 certified distinct (36 real), 0 singular, 0 fail in 0.065s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

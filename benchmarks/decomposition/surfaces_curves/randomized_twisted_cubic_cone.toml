@@ -54,4 +54,4 @@ status = "verified"
 method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 9.42
-notes = "Homogeneous system; HC.jl nid reports projective dim 1, degs [3, 1] (affine cone dim 2, degs [3, 1])."
+notes = "Homogeneous system; v2 nid reports projective dim 1, degs [3, 1] (affine cone dim 2, degs [3, 1])."

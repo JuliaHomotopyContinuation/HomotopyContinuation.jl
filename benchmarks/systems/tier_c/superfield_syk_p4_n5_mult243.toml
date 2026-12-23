@@ -23,14 +23,14 @@ url = "https://arxiv.org/abs/2611.28210"
 
 [solutions]
 generic_nonsingular = 243
-count_source = "Exact full-Bezout count 3^5 = 243 with analytically zero roots at infinity; verified via HC.jl polyhedral solve."
-target_endpoints = "0 regular, 0 at infinity; ALL 243/243 paths collapse into ONE isolated corank-5 (rank 0/5) multiplicity-243 origin vanishing through 2nd order (HC.jl 2.22.4 fails all 243/243 paths!)."
+count_source = "Exact full-Bezout count 3^5 = 243 with analytically zero roots at infinity; verified via v2 polyhedral solve."
+target_endpoints = "0 regular, 0 at infinity; ALL 243/243 paths collapse into ONE isolated corank-5 (rank 0/5) multiplicity-243 origin vanishing through 2nd order (v2.22.4 fails all 243/243 paths!)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=243) in HC.jl 2.22.4 (t=0.0089s, reg=0, cert=0, real=0, sing=0, inf=0, fail=243) and Wndr.jl (t=0.0241s, reg=0, cert=0/0, real=0, sing=243[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win over HC.jl 2.22.4 (which fails ALL 243/243 paths!): Wndr.jl resolves ALL 243/243 paths into ONE exact consistent isolated corank-5 (rank 0/5) cluster [243 => 1] at (0,0,0,0,0) (iso=1, consistent=true, 0 fail) in 0.024s."
+method = "Live-verified on identical cached generic starts (S0=243) in v2.22.4 (t=0.0089s, reg=0, cert=0, real=0, sing=0, inf=0, fail=243) and Wndr.jl (t=0.0241s, reg=0, cert=0/0, real=0, sing=243[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win over v2.22.4 (which fails ALL 243/243 paths!): Wndr.jl resolves ALL 243/243 paths into ONE exact consistent isolated corank-5 (rank 0/5) cluster [243 => 1] at (0,0,0,0,0) (iso=1, consistent=true, 0 fail) in 0.024s."
 hc_version = "2.22.4"
 date = "2026-12-10"

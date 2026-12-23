@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=216, 8 threads) in HC.jl 2.22.4 (0.007s: reg=10, cert=10, real_cert=4, sing=206, inf=0, fail=0) and Wndr.jl b875215 (0.021s, 3.21x HC: reg=10, cert=10/10 [dist=10, real=4], sing=206 [clusters=206, iso=0, noniso=206, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 10/10 regular roots (4 real) and classifies ALL 206/206 corank-3 endpoints on the smooth 3D Segre threefold as isolated=false (noniso=206/206, 0 fail) in 0.021s."
+method = "Live-verified on identical cached generic start set (|S0|=216, 8 threads) in v2.22.4 (0.007s: reg=10, cert=10, real_cert=4, sing=206, inf=0, fail=0) and Wndr.jl b875215 (0.021s, 3.21x v2: reg=10, cert=10/10 [dist=10, real=4], sing=206 [clusters=206, iso=0, noniso=206, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 10/10 regular roots (4 real) and classifies ALL 206/206 corank-3 endpoints on the smooth 3D Segre threefold as isolated=false (noniso=206/206, 0 fail) in 0.021s."
 hc_version = "2.22.4"
 date = "2026-12-09"

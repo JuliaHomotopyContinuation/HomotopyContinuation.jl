@@ -22,13 +22,13 @@ equations = [
 ]
 
 [source]
-citation = "G. Bjorck, R. Froberg, 'A faster way to count the solutions of inhomogeneous systems of algebraic equations, with applications to cyclic n-roots', J. Symb. Comp. 12 (1991); J. Backelin, R. Froberg, 'How we proved that there are exactly 924 cyclic 7-roots', ISSAC 1991. Same system as HC.jl test/test_systems.jl cyclic(n) and PHCpack Demo/cyclic7."
+citation = "G. Bjorck, R. Froberg, 'A faster way to count the solutions of inhomogeneous systems of algebraic equations, with applications to cyclic n-roots', J. Symb. Comp. 12 (1991); J. Backelin, R. Froberg, 'How we proved that there are exactly 924 cyclic 7-roots', ISSAC 1991. Same system as v2 test/test_systems.jl cyclic(n) and PHCpack Demo/cyclic7."
 url = "https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/0cbf1e27d062d7eb01d962c3b948c39444c9a62c/test/test_systems.jl#L72-L77"
 file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:72-77 (cyclic); PHCpack@ed77cc0234aec45099d1d587a90a1617d5bfdacd:src/Demo/cyclic7"
 
 [solutions]
 generic_nonsingular = 924
-count_source = "Backelin-Froberg 1991: exactly 924 cyclic 7-roots; mixed volume 924 (PHCpack Demo/cyclic7). HC.jl test/endgame_test.jl and test/solve_test.jl assert nsolutions == 924 (total degree 5040)."
+count_source = "Backelin-Froberg 1991: exactly 924 cyclic 7-roots; mixed volume 924 (PHCpack Demo/cyclic7). v2 test/endgame_test.jl and test/solve_test.jl assert nsolutions == 924 (total degree 5040)."
 
 [parametrization]
 kind = "coefficients"
@@ -53,7 +53,7 @@ generic_equations = [
 
 [verification]
 status = "verified"
-method = "HC.jl solve (polyhedral): 924 nonsingular (8 s). Transcription equals HC.jl cyclic(7)."
+method = "v2 solve (polyhedral): 924 nonsingular (8 s). Transcription equals v2 cyclic(7)."
 hc_version = "2.22.4"
 verified_count = 924
 date = "2026-11-07"

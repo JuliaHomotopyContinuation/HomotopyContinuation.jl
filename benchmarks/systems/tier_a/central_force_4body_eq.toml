@@ -29,13 +29,13 @@ url = "https://arxiv.org/abs/2106.11416"
 
 [solutions]
 generic_nonsingular = 576
-count_source = "Exact generic affine root count 576 (verified independently by HC.jl polyhedral homotopy and monodromy; supersedes conflicting Table 1 entries in Arustamyan et al. 2021)."
+count_source = "Exact generic affine root count 576 (verified independently by v2 polyhedral homotopy and monodromy; supersedes conflicting Table 1 entries in Arustamyan et al. 2021)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=576, 8 threads) in HC.jl 2.22.4 (0.009s: reg=492, cert=492, real_cert=66, sing=0, inf=84, fail=0) and Wndr.jl b0fade6 (0.045s, 4.97x HC: reg=492, cert=492/492 [dist=492, real=66], sing=0 [clusters=0, incon=0], inf=84, fail=0, conf=0, uns=0). Exact 576 generic roots (superseding conflicting Table 1 entries); 492/492 finite roots certified (66 real, 15 physical with w_i > 0) + 84 at_infinity."
+method = "Live-verified on identical cached generic start set (|S0|=576, 8 threads) in v2.22.4 (0.009s: reg=492, cert=492, real_cert=66, sing=0, inf=84, fail=0) and Wndr.jl b0fade6 (0.045s, 4.97x v2: reg=492, cert=492/492 [dist=492, real=66], sing=0 [clusters=0, incon=0], inf=84, fail=0, conf=0, uns=0). Exact 576 generic roots (superseding conflicting Table 1 entries); 492/492 finite roots certified (66 real, 15 physical with w_i > 0) + 84 at_infinity."
 hc_version = "2.22.4"
 date = "2026-12-09"

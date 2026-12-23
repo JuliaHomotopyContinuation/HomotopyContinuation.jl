@@ -18,13 +18,13 @@ url = "https://arxiv.org/abs/2401.06286"
 
 [solutions]
 generic_nonsingular = 12
-count_source = "Exact degree 12 (Galois group S_12) from Cor. 4.15 & Table 1; verified 12/12 by HC.jl monodromy."
+count_source = "Exact degree 12 (Galois group S_12) from Cor. 4.15 & Table 1; verified 12/12 by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=12) in HC.jl 2.22.4 (warm t=0.0018s, reg=12, real=2, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0005s, reg=12, cert=12/12, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=9.61e-13). 4x4 Heron matroid basis B_35 (12 roots, unsolvable Galois group S_12): Wndr.jl is 3.4x faster than HC.jl (0.0005s vs 0.0018s), certifying all 12/12 roots (2 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=12) in v2.22.4 (warm t=0.0018s, reg=12, real=2, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0005s, reg=12, cert=12/12, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=9.61e-13). 4x4 Heron matroid basis B_35 (12 roots, unsolvable Galois group S_12): Wndr.jl is 3.4x faster than v2 (0.0005s vs 0.0018s), certifying all 12/12 roots (2 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -50,7 +50,7 @@ section = "Section 5.3"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + independent 2-plane slice solve"
+method = "v2.22.4 nid + independent 2-plane slice solve"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 5.24
 notes = "Confirmed exact complex degree 14 (14 nonsingular, 0 singular on generic 2-plane slice; drops 2 at circular points at infinity)."

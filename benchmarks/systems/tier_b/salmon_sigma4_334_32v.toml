@@ -93,13 +93,13 @@ url = "https://arxiv.org/abs/1009.6181"
 
 [solutions]
 generic_nonsingular = 8280
-count_source = "Exact 345 * 4! = 8,280 (Computation 4.1 deg = 345, unique Kruskal decomposition x S_4; verified 345/345 S_4-orbits in HC.jl)."
+count_source = "Exact 345 * 4! = 8,280 (Computation 4.1 deg = 345, unique Kruskal decomposition x S_4; verified 345/345 S_4-orbits in v2)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=8280) in HC.jl 2.22.4 (warm t=8.1115s, reg=8280, real=312, sing=0, inf=0, fail=0) and Wndr.jl (warm t=2.1197s, reg=8280, cert=8280/8280, real=312, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.07e-14). 32-variable RREF slice of Salmon secant variety sigma_4(P^2 x P^2 x P^3) (8,280 = 345*24 S_4 roots, 7.67e8x Bezout deficit): Wndr.jl is 3.83x faster than HC.jl (2.120s vs 8.112s), certifying ALL 8,280/8,280 roots (312 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=8280) in v2.22.4 (warm t=8.1115s, reg=8280, real=312, sing=0, inf=0, fail=0) and Wndr.jl (warm t=2.1197s, reg=8280, cert=8280/8280, real=312, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.07e-14). 32-variable RREF slice of Salmon secant variety sigma_4(P^2 x P^2 x P^3) (8,280 = 345*24 S_4 roots, 7.67e8x Bezout deficit): Wndr.jl is 3.83x faster than v2 (2.120s vs 8.112s), certifying ALL 8,280/8,280 roots (312 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

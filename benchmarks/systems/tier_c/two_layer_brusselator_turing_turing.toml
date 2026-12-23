@@ -1,6 +1,6 @@
 name = "two_layer_brusselator_turing_turing"
 tier = "C"
-description = "Coupled two-layer Brusselator codimension-2 Turing-Turing bifurcation system (4 variables, 24 generic roots): specializing to decoupled layers alpha=beta=0, K2=0.25 yields 8 exact dyadic real regular roots + 4 simultaneous isolated real corank-2 multiplicity-4 roots (HC.jl fails 12/24; alt alpha=8, beta=1 sends 16/24 paths to infinity)."
+description = "Coupled two-layer Brusselator codimension-2 Turing-Turing bifurcation system (4 variables, 24 generic roots): specializing to decoupled layers alpha=beta=0, K2=0.25 yields 8 exact dyadic real regular roots + 4 simultaneous isolated real corank-2 multiplicity-4 roots (v2 fails 12/24; alt alpha=8, beta=1 sends 16/24 paths to infinity)."
 tags = ["singularity", "corank_2", "multiplicity_4", "bifurcation", "reaction_diffusion"]
 variables = ["DU1", "DV1", "DU2", "DV2"]
 parameters = ["alpha", "beta", "K2", "r1", "rq"]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.003s: reg=8, cert=8, real_cert=8, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.008s, 2.54x HC: reg=8, cert=8/8 [dist=8, real=8], sing=16 [clusters=4, iso=4, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl certifies all 8/8 real regular roots and resolves ALL 4/4 simultaneous isolated real corank-2 mult-4 clusters [4 => 4] (iso=4/4, consistent=true, 0 fail) in 0.008s."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.003s: reg=8, cert=8, real_cert=8, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.008s, 2.54x v2: reg=8, cert=8/8 [dist=8, real=8], sing=16 [clusters=4, iso=4, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl certifies all 8/8 real regular roots and resolves ALL 4/4 simultaneous isolated real corank-2 mult-4 clusters [4 => 4] (iso=4/4, consistent=true, 0 fail) in 0.008s."
 hc_version = "2.22.4"
 date = "2026-12-09"

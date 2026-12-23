@@ -311,7 +311,7 @@ end
 
 const _MAX_COMBINATORIAL_ORBITS = 20
 
-# 2-3 orientation DD combinatorial orbit unions (upgraded from HC.jl's `certify_orbit_unions!`):
+# 2-3 orientation DD combinatorial orbit unions (upgraded from v2's `certify_orbit_unions!`):
 # When monodromy stalls with unmerged unverified sub-orbits (2 <= m <= max_orbits) whose own
 # traces do NOT vanish, find minimal unions of >= 2 orbits that pass BOTH the primary DD trace
 # AND an independent tilted orientation (plus a 3rd orientation for weak DD passes > 1e-18)

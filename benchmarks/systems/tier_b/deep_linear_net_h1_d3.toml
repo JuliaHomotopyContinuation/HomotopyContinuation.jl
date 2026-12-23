@@ -50,6 +50,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 2,537 cached generic starts (1+36+36+2,464, batch6_starts.jls) targeting verbatim Table IV. HC.jl 2.22.4: 2,537/2,537 certified nonsingular (33 real), 0 fail in 0.461s track + 0.056s cert (8t). Wndr.jl: 2,537/2,537 certified distinct (33 real, max||F||=2.59e-12), 0 fail in 0.094s total (5.5x faster total, 8t)."
+method = "Live verified on exact 2,537 cached generic starts (1+36+36+2,464, batch6_starts.jls) targeting verbatim Table IV. v2.22.4: 2,537/2,537 certified nonsingular (33 real), 0 fail in 0.461s track + 0.056s cert (8t). Wndr.jl: 2,537/2,537 certified distinct (33 real, max||F||=2.59e-12), 0 fail in 0.094s total (5.5x faster total, 8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -23,6 +23,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in HC.jl 2.22.4 (0.003s: reg=108, cert=108, real_cert=18, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.50x HC: reg=108, cert=108/108 [dist=108, real=18], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 2x2 Euclidean-distance system for 6 anchored lines: Wndr.jl is 1.98x faster than HC.jl (0.002s vs 0.003s), certifying all 108/108 roots (18 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in v2.22.4 (0.003s: reg=108, cert=108, real_cert=18, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.50x v2: reg=108, cert=108/108 [dist=108, real=18], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 2x2 Euclidean-distance system for 6 anchored lines: Wndr.jl is 1.98x faster than v2 (0.002s vs 0.003s), certifying all 108/108 roots (18 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

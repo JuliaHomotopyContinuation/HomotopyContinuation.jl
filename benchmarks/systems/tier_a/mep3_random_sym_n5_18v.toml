@@ -59,13 +59,13 @@ url = "https://arxiv.org/abs/2409.00500"
 
 [solutions]
 generic_nonsingular = 125
-count_source = "Exact n^3 = 5^3 = 125 (tight 4-group multihomogeneous Bezout bound vs 2^15 = 32,768 total degree; verified 125/125 all-real in HC.jl)."
+count_source = "Exact n^3 = 5^3 = 125 (tight 4-group multihomogeneous Bezout bound vs 2^15 = 32,768 total degree; verified 125/125 all-real in v2)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=125) in HC.jl 2.22.4 (warm t=0.0276s, reg=125, real=125, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0120s, reg=125, cert=125/125, real=125, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=9.45e-16). 18x18 symmetric 3-parameter eigenvalue problem (262x Bezout deficit, all 125/125 eigenpairs real and clustered): Wndr.jl is 2.3x faster than HC.jl (0.012s vs 0.028s), certifying all 125/125 real roots (max|F|=9.4e-16, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=125) in v2.22.4 (warm t=0.0276s, reg=125, real=125, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0120s, reg=125, cert=125/125, real=125, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=9.45e-16). 18x18 symmetric 3-parameter eigenvalue problem (262x Bezout deficit, all 125/125 eigenpairs real and clustered): Wndr.jl is 2.3x faster than v2 (0.012s vs 0.028s), certifying all 125/125 real roots (max|F|=9.4e-16, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

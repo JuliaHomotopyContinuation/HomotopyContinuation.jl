@@ -1,6 +1,6 @@
 name = "katsura12"
 tier = "B"
-description = "Katsura-12 (magnetism / mean-field spin glass). n+1 = 13 unknowns x0..x12 (with x_{-i} = x_i): for m = 0..11: sum_{l = -n..n, |m-l| <= n} x_l x_{m-l} - x_m = 0, plus x0 + 2 sum_{i=1..n} x_i - 1 = 0. Number of solutions equals the Bezout number 2^n; standard scaling benchmark (HC.jl, Bertini 2 comparison, algpath-bench, Telen et al. go up to katsura-20)."
+description = "Katsura-12 (magnetism / mean-field spin glass). n+1 = 13 unknowns x0..x12 (with x_{-i} = x_i): for m = 0..11: sum_{l = -n..n, |m-l| <= n} x_l x_{m-l} - x_m = 0, plus x0 + 2 sum_{i=1..n} x_i - 1 = 0. Number of solutions equals the Bezout number 2^n; standard scaling benchmark (v2, Bertini 2 comparison, algpath-bench, Telen et al. go up to katsura-20)."
 tags = [
   "stress",
   "scaling",
@@ -36,7 +36,7 @@ file = "PolynomialTestSystems.jl@e04087ef08cf91ffafd88546c4d4ccb25613a3c7:src/sy
 
 [solutions]
 generic_nonsingular = 4096
-count_source = "Total degree 2^12 = 4096 is attained, all solutions finite and nonsingular (PHCpack Demo/katsura10 lists 1024 solutions for n = 10; Timme arXiv:1902.02968 Sec. 5.4; PolynomialTestSystems.jl). Note: the torus mixed volume can be smaller (HC.jl mixed_volume gives 4020 for n = 12) because some solutions have zero coordinates."
+count_source = "Total degree 2^12 = 4096 is attained, all solutions finite and nonsingular (PHCpack Demo/katsura10 lists 1024 solutions for n = 10; Timme arXiv:1902.02968 Sec. 5.4; PolynomialTestSystems.jl). Note: the torus mixed volume can be smaller (v2 mixed_volume gives 4020 for n = 12) because some solutions have zero coordinates."
 
 [parametrization]
 kind = "coefficients"
@@ -44,7 +44,7 @@ description = "All coefficients are parameters: the generic family multiplies ev
 
 [verification]
 status = "verified"
-method = "HC.jl solve (polyhedral, HC's affine variant): 4096 paths, 4096 nonsingular (51 s). HC.jl mixed_volume (torus) = 4020."
+method = "v2 solve (polyhedral, v2's affine variant): 4096 paths, 4096 nonsingular (51 s). v2 mixed_volume (torus) = 4020."
 hc_version = "2.22.4"
 verified_count = 4096
 date = "2026-11-07"

@@ -169,7 +169,7 @@ for qs in (targets, reverse(targets))
 end
 
 # The first system has a circle and the isolated point (2,1).
-# The rational example is from the HC 2.24.1 documentation for nid.
+# The rational example is from the v2.24.1 documentation for nid.
 const c = x^2 + y^2 - 9
 const mixed = System([c*(x+y-3), c*(x-y-1)], [x, y])
 const rational = System([x^2 + y^2 - z, x/(y-1) + y + z - 1], [x, y, z])

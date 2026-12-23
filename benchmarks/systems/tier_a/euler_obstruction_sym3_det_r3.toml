@@ -35,6 +35,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=49, 8 threads) in HC.jl 2.22.4 (0.004s: reg=49, cert=49, real_cert=21, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.66x HC: reg=49, cert=49/49 [dist=49, real=21], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 8x8 Euler obstruction removal ML system: Wndr.jl is 1.51x faster than HC.jl (0.002s vs 0.004s), certifying all 49/49 roots (21 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=49, 8 threads) in v2.22.4 (0.004s: reg=49, cert=49, real_cert=21, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.66x v2: reg=49, cert=49/49 [dist=49, real=21], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 8x8 Euler obstruction removal ML system: Wndr.jl is 1.51x faster than v2 (0.002s vs 0.004s), certifying all 49/49 roots (21 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

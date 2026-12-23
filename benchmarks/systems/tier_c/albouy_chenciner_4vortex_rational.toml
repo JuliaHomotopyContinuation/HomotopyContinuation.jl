@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=41, 8 threads) in HC.jl 2.22.4 (0.014s: reg=0, cert=0, real_cert=0, sing=38, inf=0, fail=3) and Wndr.jl b875215 (0.035s, 2.50x HC: reg=0, cert=0/0 [dist=0, real=0], sing=26 [clusters=19, iso=0, noniso=0, unk=19, incon=0], inf=15, fail=0, conf=0, uns=0). Huge rational-pole win over HC.jl 2.22.4 (which fails 3 paths and misclassifies 12/15 1/0 collision poles as singular): Wndr.jl cleanly rejects ALL 15/15 1/0 collision poles (inf=15, 0 fail) and recovers the exact 26 singular endpoints on the 1D central-configuration curve (clusters=19, unk=19 since rational systems skip deflation)."
+method = "Live-verified on identical cached generic start set (|S0|=41, 8 threads) in v2.22.4 (0.014s: reg=0, cert=0, real_cert=0, sing=38, inf=0, fail=3) and Wndr.jl b875215 (0.035s, 2.50x v2: reg=0, cert=0/0 [dist=0, real=0], sing=26 [clusters=19, iso=0, noniso=0, unk=19, incon=0], inf=15, fail=0, conf=0, uns=0). Huge rational-pole win over v2.22.4 (which fails 3 paths and misclassifies 12/15 1/0 collision poles as singular): Wndr.jl cleanly rejects ALL 15/15 1/0 collision poles (inf=15, 0 fail) and recovers the exact 26 singular endpoints on the 1D central-configuration curve (clusters=19, unk=19 since rational systems skip deflation)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -35,7 +35,7 @@ file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/te
 
 [solutions]
 generic_nonsingular = 1350
-count_source = "225 orbits under S3 (Amendola-Faugere-Sturmfels; HC.jl test/monodromy_test.jl asserts nsolutions == 225 with group_action = relabeling, which stores one representative per orbit), i.e. 225 * 3! = 1350 solutions if the action is free on generic fibers; see [verification]."
+count_source = "225 orbits under S3 (Amendola-Faugere-Sturmfels; v2 test/monodromy_test.jl asserts nsolutions == 225 with group_action = relabeling, which stores one representative per orbit), i.e. 225 * 3! = 1350 solutions if the action is free on generic fibers; see [verification]."
 
 [parametrization]
 kind = "explicit"
@@ -49,7 +49,7 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a random start pair found by HC (find_start_pair), max_loops_no_progress = 10 WITHOUT group action finds 1350 = 225 * 3!; transcription equals HC.jl moments3()."
+method = "v2 monodromy_solve from a random start pair found by v2 (find_start_pair), max_loops_no_progress = 10 WITHOUT group action finds 1350 = 225 * 3!; transcription equals v2 moments3()."
 hc_version = "2.22.4"
 verified_count = 1350
 date = "2026-11-07"

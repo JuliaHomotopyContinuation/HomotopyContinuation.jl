@@ -37,7 +37,7 @@ url = "https://arxiv.org/abs/1703.02251"
 
 [solutions]
 generic_nonsingular = 64
-count_source = "Exact deg(V) = 64 -> mldeg(V) = 13 at c = 1 (Améndola et al. 2017, Sec. 7.2); verified by HC.jl (positive MLE matches Table 1 to 4.78e-9)."
+count_source = "Exact deg(V) = 64 -> mldeg(V) = 13 at c = 1 (Améndola et al. 2017, Sec. 7.2); verified by v2 (positive MLE matches Table 1 to 4.78e-9)."
 target_endpoints = "13 finite regular solutions (7 real, 1 positive MLE) + 51 paths diverging to infinity."
 
 [parametrization]
@@ -45,6 +45,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in HC.jl 2.22.4 (0.007s: reg=13, cert=13, real_cert=7, sing=0, inf=51, fail=0) and Wndr.jl b0fade6 (0.165s, 22.55x HC: reg=13, cert=13/13 [dist=13, real=7], sing=0 [clusters=0, incon=0], inf=51, fail=0, conf=0, uns=0). Exact 13/13 certified (7 real, positive MLE matches Table 1 to 4.78e-9) + 51 at_infinity; Wndr.jl 22.4x slower due to 13,031 endgame steps (~255/path) on diverging paths."
+method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in v2.22.4 (0.007s: reg=13, cert=13, real_cert=7, sing=0, inf=51, fail=0) and Wndr.jl b0fade6 (0.165s, 22.55x v2: reg=13, cert=13/13 [dist=13, real=7], sing=0 [clusters=0, incon=0], inf=51, fail=0, conf=0, uns=0). Exact 13/13 certified (7 real, positive MLE matches Table 1 to 4.78e-9) + 51 at_infinity; Wndr.jl 22.4x slower due to 13,031 endgame steps (~255/path) on diverging paths."
 hc_version = "2.22.4"
 date = "2026-12-09"

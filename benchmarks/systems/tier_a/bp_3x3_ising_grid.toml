@@ -54,13 +54,13 @@ url = "https://arxiv.org/abs/2209.05464"
 
 [solutions]
 generic_nonsingular = 520
-count_source = "Verified by both polyhedral homotopy and monodromy in HC.jl 2.22.4: 520 generic nonsingular complex fixed points for symmetric 3x3 Ising couplings (out of BKK = 608 for general 2x2 factors)."
+count_source = "Verified by both polyhedral homotopy and monodromy in v2.22.4: 520 generic nonsingular complex fixed points for symmetric 3x3 Ising couplings (out of BKK = 608 for general 2x2 factors)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 520 cached generic polyhedral starts (batch6_starts.jls). HC.jl 2.22.4: 520/520 certified nonsingular (92 real, max_cond=9.35e8), 0 fail in 0.190s track + 11.128s cert (11.318s total, 8t). Wndr.jl: 520/520 certified distinct (92 real, max||F||=1.02e-12), 0 fail in 0.065s total (174x faster total than HC.jl, 8t)."
+method = "Live verified on exact 520 cached generic polyhedral starts (batch6_starts.jls). v2.22.4: 520/520 certified nonsingular (92 real, max_cond=9.35e8), 0 fail in 0.190s track + 11.128s cert (11.318s total, 8t). Wndr.jl: 520/520 certified distinct (92 real, max||F||=1.02e-12), 0 fail in 0.065s total (174x faster total than v2, 8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -1,6 +1,6 @@
 export write_solutions, read_solutions, write_parameters, read_parameters
 
-# HC text files have a count on line one. Each subsequent block has one
+# v2 text files have a count on line one. Each subsequent block has one
 # coordinate per line. The two columns contain its real and imaginary parts.
 function _write_points(filename, count, points)
     open(filename, "w") do io

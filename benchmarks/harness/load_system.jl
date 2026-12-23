@@ -1,4 +1,4 @@
-# Stdlib-only loader for benchmarks/systems/*.toml, shared by the HomotopyContinuation and HC.jl harness scripts.
+# Stdlib-only loader for benchmarks/systems/*.toml, shared by the HomotopyContinuation and v2 harness scripts.
 # Both packages export `Variable` and `System`; `build_system` works with either.
 using TOML
 
@@ -102,7 +102,7 @@ const HARNESS_SYSTEMS = [
     "tier_b/katsura10.toml",
     "hcjl/cyclooctane.toml",
     "tier_a/steiner_conics.toml",
-    # from HC.jl issues (random → random here; → instance in benchmarks/hc/reference.jl)
+    # from v2 issues (random → random here; → instance in benchmarks/hc/reference.jl)
     "tier_b/zero_solution_constant_path_issue647.toml",
     "tier_a/biquadratic_factorization_issue649.toml",
     "tier_c/bicritical_cycle_issue502.toml",

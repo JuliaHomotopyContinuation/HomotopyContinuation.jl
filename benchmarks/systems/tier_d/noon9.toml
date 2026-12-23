@@ -33,7 +33,7 @@ file = "PHCpack@ed77cc0234aec45099d1d587a90a1617d5bfdacd:src/Demo/noon5 (n = 5 m
 
 [solutions]
 generic_nonsingular = 19665
-count_source = "3^n - 2n = 19665 (PHCpack Demo/noon3..noon5: 21, 73, 233 = 3^n - 2n, equal to the mixed volume; HC.jl 2.22.4 mixed_volume gives 3^n - 2n for every n = 5..9). See [verification]."
+count_source = "3^n - 2n = 19665 (PHCpack Demo/noon3..noon5: 21, 73, 233 = 3^n - 2n, equal to the mixed volume; v2.22.4 mixed_volume gives 3^n - 2n for every n = 5..9). See [verification]."
 
 [parametrization]
 kind = "coefficients"
@@ -41,7 +41,7 @@ description = "All coefficients are parameters: the generic family multiplies ev
 
 [verification]
 status = "verified"
-method = "HC.jl solve (polyhedral): stored system 19665 paths, 19665 nonsingular; independent complex Gaussian coefficients on every monomial: 19665 nonsingular. HC.jl mixed_volume = 19665. The generator reproduces tier_b/noon5 exactly for n = 5."
+method = "v2 solve (polyhedral): stored system 19665 paths, 19665 nonsingular; independent complex Gaussian coefficients on every monomial: 19665 nonsingular. v2 mixed_volume = 19665. The generator reproduces tier_b/noon5 exactly for n = 5."
 hc_version = "2.22.4"
 verified_count = 19665
 date = "2026-11-08"

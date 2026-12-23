@@ -1,6 +1,6 @@
 name = "dpp_n4_likelihood_ml"
 tier = "C"
-description = "Maximum likelihood estimation equations for 4x4 symmetric Determinantal Point Processes (DPP) in the birational parametrization theta_1j = sqrt(x1j), theta_ij = xij / sqrt(x1i*x1j) (arXiv:2307.13486, Friedman-Sturmfels-Zubkov 2023, Prop. 4.1 & Examples 4.2, 4.4, pp. 8-10). Ten RATIONAL likelihood equations in 10 unknowns with ML degree 3526. At the S_4-symmetric target data vector u = (1, 12, ..., 12, 1) of Example 4.4, the authors certified only 3221 of the 3526 complex critical points in HC.jl and explicitly reported that the remaining 305 solutions failed/needed more careful path tracking."
+description = "Maximum likelihood estimation equations for 4x4 symmetric Determinantal Point Processes (DPP) in the birational parametrization theta_1j = sqrt(x1j), theta_ij = xij / sqrt(x1i*x1j) (arXiv:2307.13486, Friedman-Sturmfels-Zubkov 2023, Prop. 4.1 & Examples 4.2, 4.4, pp. 8-10). Ten RATIONAL likelihood equations in 10 unknowns with ML degree 3526. At the S_4-symmetric target data vector u = (1, 12, ..., 12, 1) of Example 4.4, the authors certified only 3221 of the 3526 complex critical points in v2 and explicitly reported that the remaining 305 solutions failed/needed more careful path tracking."
 tags = ["statistics", "dpp", "maximum-likelihood", "rational", "symmetry", "hcjl-failure", "paper-extracted", "arxiv:2307.13486"]
 variables = ["th1", "th2", "th3", "th4", "x12", "x13", "x14", "x23", "x24", "x34"]
 parameters = ["u0", "u1", "u2", "u3", "u4", "u12", "u13", "u14", "u23", "u24", "u34", "u123", "u124", "u134", "u234", "u1234"]
@@ -25,8 +25,8 @@ file = "arXiv:2307.13486 Examples 4.2 & 4.4 pp. 8-10"
 
 [solutions]
 generic_nonsingular = 3526
-count_source = "Proposition 4.1 of arXiv:2307.13486 (ML degree mu_4 = 3526, certified lower bound in HC.jl)."
-target_endpoints = "At u = (1, 12, ..., 12, 1), HC.jl 2.22.4 recovers 3097 nonsing (305 real) + 81 sing and fails 345 paths (reproducing Example 4.4's 305 uncertified solutions); many valid roots sit at large birational coordinate scale ||x|| ~ 1e5..5e8."
+count_source = "Proposition 4.1 of arXiv:2307.13486 (ML degree mu_4 = 3526, certified lower bound in v2)."
+target_endpoints = "At u = (1, 12, ..., 12, 1), v2.22.4 recovers 3097 nonsing (305 real) + 81 sing and fails 345 paths (reproducing Example 4.4's 305 uncertified solutions); many valid roots sit at large birational coordinate scale ||x|| ~ 1e5..5e8."
 expected_outcome = "Recover all finite critical points (including the 104 positive-definite solutions) at the S_4-symmetric target u without path failures."
 
 [parametrization]
@@ -35,6 +35,6 @@ description = "Sixteen subset count parameters u_I (I subseteq {1,2,3,4}) enteri
 
 [verification]
 status = "verified"
-method = "Live verified on 3523/3526 cached generic monodromy starts (batch4_starts.jls) to Example 4.4 u=(1,12,...,12,1). HC.jl 2.22.4: 3097 nonsing (305 real), 81 sing, 345 FAILED (244 max_steps, 100 max_extended_steps, 1 step_size_too_small) in 13.481s (8t), reproducing the paper's 305 uncertified paths. Wndr.jl: stalled >3 min on 8 threads; 50-path subset took 26.1s (48/50 success, 1 endgame_failed, 1 step_size_too_small) because large-norm regular/degenerate paths (||x||~1e5..5e8) drop into extended precision and burn 2600-8200 steps at ~2.1 ms/step (1200x slower than normal paths)."
+method = "Live verified on 3523/3526 cached generic monodromy starts (batch4_starts.jls) to Example 4.4 u=(1,12,...,12,1). v2.22.4: 3097 nonsing (305 real), 81 sing, 345 FAILED (244 max_steps, 100 max_extended_steps, 1 step_size_too_small) in 13.481s (8t), reproducing the paper's 305 uncertified paths. Wndr.jl: stalled >3 min on 8 threads; 50-path subset took 26.1s (48/50 success, 1 endgame_failed, 1 step_size_too_small) because large-norm regular/degenerate paths (||x||~1e5..5e8) drop into extended precision and burn 2600-8200 steps at ~2.1 ms/step (1200x slower than normal paths)."
 hc_version = "2.22.4"
 date = "2026-12-09"

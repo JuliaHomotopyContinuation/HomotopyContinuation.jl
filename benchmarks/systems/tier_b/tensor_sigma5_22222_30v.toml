@@ -78,13 +78,13 @@ url = "https://arxiv.org/abs/1502.00203"
 
 [solutions]
 generic_nonsingular = 23040
-count_source = "Exact 96 * 2 * 5! = 23,040 (deg 6*16 = 96, 2-to-1 Bocci-Chiantini fiber x S_5; verified 192/192 S_5-orbits in HC.jl)."
+count_source = "Exact 96 * 2 * 5! = 23,040 (deg 6*16 = 96, 2-to-1 Bocci-Chiantini fiber x S_5; verified 192/192 S_5-orbits in v2)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=23040) in HC.jl 2.22.4 (warm t=21.9365s, reg=23040, real=1440, sing=0, inf=0, fail=0) and Wndr.jl (warm t=3.8545s, reg=23040, cert=23040/23040, real=1440, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=8.17e-14). 30-variable RREF slice of 5th secant variety sigma_5((P^1)^5) (23,040 = 192*120 S_5 roots, 8.06e11x Bezout deficit): Wndr.jl is 5.69x faster than HC.jl (3.854s vs 21.937s), certifying ALL 23,040/23,040 roots (1,440 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=23040) in v2.22.4 (warm t=21.9365s, reg=23040, real=1440, sing=0, inf=0, fail=0) and Wndr.jl (warm t=3.8545s, reg=23040, cert=23040/23040, real=1440, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=8.17e-14). 30-variable RREF slice of 5th secant variety sigma_5((P^1)^5) (23,040 = 192*120 S_5 roots, 8.06e11x Bezout deficit): Wndr.jl is 5.69x faster than v2 (3.854s vs 21.937s), certifying ALL 23,040/23,040 roots (1,440 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

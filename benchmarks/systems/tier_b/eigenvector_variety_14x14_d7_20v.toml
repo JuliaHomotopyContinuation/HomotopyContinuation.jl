@@ -69,6 +69,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=3432, 8 threads) in HC.jl 2.22.4 (1.033s: reg=3432, cert=3432, real_cert=96, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.362s, 0.35x HC: reg=3432, cert=3432/3432 [dist=3432, real=96], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 20-variable generic eigenvector variety E(H) for 7-dim space of 14x14 matrices (3,432 = binomial(14,7) roots): Wndr.jl is 2.85x faster than HC.jl (0.362s vs 1.033s), certifying ALL 3,432/3,432 roots (96 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=3432, 8 threads) in v2.22.4 (1.033s: reg=3432, cert=3432, real_cert=96, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.362s, 0.35x v2: reg=3432, cert=3432/3432 [dist=3432, real=96], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 20-variable generic eigenvector variety E(H) for 7-dim space of 14x14 matrices (3,432 = binomial(14,7) roots): Wndr.jl is 2.85x faster than v2 (0.362s vs 1.033s), certifying ALL 3,432/3,432 roots (96 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"
