@@ -701,9 +701,8 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
     step
 end
 
-# Cold on-demand excess-phase check: called ONLY on the <1% of steps where
-# det(J) undergoes a near-180° reversal (`dot < 0 && dot^2 > 0.94 * prod_a2`).
-# Zero `atan`/`cos` on 99%+ of steps; exactly cancels steady complex rotation (`A6`).
+# Subtract the phase change predicted from the previous step. This cancels
+# steady rotation even when the two steps have different lengths.
 @noinline function _det_excess_flip_cut(p::_RegularHistory, h::Float64,
         dot::Float64, prod_a2::Float64, r2::Float64)
     im1 = muladd(p.det_curr_r, p.det_trial_i, -p.det_curr_i * p.det_trial_r)
@@ -724,7 +723,6 @@ end
 end
 
 # Post-step determinant check and danger detection for event-driven W arming.
-# Zero transcendental calls on 99%+ of steps.
 function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::RegularPathOptions,
         tol::Float64 = 1e-8)
     p = st.history
@@ -753,11 +751,11 @@ function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::Regula
         false
     end
     danger = p.det_cap_active || drop_danger || (_small_radius(τ_fwd, tol) && r2 < (n <= 4 ? 0.50 : 0.16))
-    # Catch blind 1-step jumps straight across a fold (even when W is armed, since a fixed
-    # O(1)-scale probe W can step over a pinched r << 1 root cluster while local det(J) flips
-    # by ~180°). Zero `atan` unless `exact_flip` fires; benign steady complex rotation (`A6`)
-    # is cancelled via excess phase `c_ex` and does NOT arm W.
-    if exact_flip
+    # A rotating equation can mask the sign change across a fold. When the
+    # probe is armed, check the change relative to the previous rotation
+    # even if the absolute phase change is small. The probe can miss a fold
+    # when the nonlinear remainder cancels in its direction.
+    if exact_flip || (p.probe_armed && p.det_has_past)
         fac, flip_danger = _det_excess_flip_cut(p, h, dot, prod_a2, r2)
         fac < 1.0 && return (fac, true)
         danger |= flip_danger

@@ -1,4 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
+include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
 
 @testset "Matching scalar and batch decisions" begin
     hc = HomotopyContinuation
@@ -72,6 +73,35 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
                 end
             end
         end
+    end
+end
+
+@testset "Rotating folds with a cancelling remainder" begin
+    hc = HomotopyContinuation
+    opts = hc._regular_tracking_options(hc.first_pass_options(:default))
+    for (; system, start, goal, p₀, p₁) in direction_cases()
+        H = ParameterHomotopy(InterpretedSystem(system), p₀, p₁; path = :linear)
+        T = Tracker(H; options = opts)
+        @test hc.can_batch_track(T)
+        starts = [copy(start) for _ in 1:hc.BATCH_MIN_PATHS]
+        set_scale!(T, starts)
+        scalar = track(T, start)
+        @test is_success(scalar) && norm(scalar.x - goal, Inf) < 1e-8
+        # Check the first attempt before any retry can hide a branch change.
+        batch = hc.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false)
+        for rec in batch
+            r = only(rec.attempts)
+            @test is_success(r) && norm(r.x - goal, Inf) < 1e-8
+            @test (r.accepted_steps, r.rejected_steps) ==
+                (scalar.accepted_steps, scalar.rejected_steps)
+        end
+        # Move the same parameter interval into the direct finish.
+        b = EndgameOptions().boundary
+        p = p₁ + (p₀ - p₁) / b
+        Hₑ = ParameterHomotopy(InterpretedSystem(system), p, p₁; path = :linear)
+        E = Endgame(Hₑ, starts; options = opts)
+        result = hc.endgame(E, start, b)
+        @test result.kind === :regular && norm(result.x - goal, Inf) < 1e-8
     end
 end
 
