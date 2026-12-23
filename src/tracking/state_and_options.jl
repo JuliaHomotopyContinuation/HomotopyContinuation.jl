@@ -78,7 +78,9 @@ chosen by `floor`:
 - `:start_set`: `fᵢ = scale_floor · sᵢ`, where `sᵢ` is the median of `|xᵢ|` over the start
   solutions of the homotopy (set with [`set_scale!`](@ref)).
 Both variants scale with the coordinate, so the test is invariant under variable scaling
-`x → D x` (and Newton steps are invariant under equation scaling).
+`x → D x` (and Newton steps are invariant under equation scaling). There is one exception:
+if `sᵢ` is only rounding noise compared with the other coordinates, then `sᵢ` is replaced by
+the largest `sⱼ`.
 
 For square systems, `factorization = tag` selects a custom ComplexF64 Jacobian
 factorization. Define [`factorization_workspace`](@ref) for your tag type and
