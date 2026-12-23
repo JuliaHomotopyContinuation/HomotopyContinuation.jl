@@ -136,16 +136,16 @@ With an endgame, these limits apply up to the boundary. Use
 `endgame = EndgameOptions(...)` to set the finish, sampling and
 confirmation limits independently of the main tracker.
 
-For `targets = :isolated`, the default and fast profiles use
-`confirm = :finite`. The solver first tries to reach the target directly.
+For `targets = :isolated`, the solver first tries to reach the target directly.
 If the path grows rapidly, it can also check the path in projective coordinates.
-If the samples then indicate infinity, the solver skips further confirmation.
+A large finite root can look like a pole. The default uses `confirm = :all`
+to check doubtful infinity estimates.
+
+Use `profile = :fast` to skip this extra check for isolated roots.
+To change only this check, use `endgame = EndgameOptions(:isolated; confirm = :finite)`.
+If the samples indicate infinity, the solver can miss a large finite root.
 It records `:at_infinity` with `confirmation = :unconfirmed_infinity`.
 The count from `nunconfirmed(result)` includes these paths.
-
-A large finite root can look like a pole. Use
-`endgame = EndgameOptions(:isolated; confirm = :all)` to check these paths
-with the default precision and work limits.
 Failed paths and doubtful singular clusters still get confirmation in both modes.
 
 The default and fast profiles do not start quad-double retries in the final

@@ -100,11 +100,11 @@ const REWIND_RATIO = 10
   endpoint counts as regular only if it certifies (Krawczyk; systems `certify` accepts)
 - `cluster_rtol = 1e-4`: singular endpoints within this relative distance are one point
   (used by `solve`)
-- `confirm = :finite`: keep the direct finish and the initial projective check.
-  If endgame samples indicate infinity, skip the additional tracking attempt.
-  A large finite root can look like a pole. Use `confirm = :all` to allow a
-  second chart search and tracking from the boundary for doubtful infinity
-  estimates. The thorough profile and targets `:regular` and `:all` use `:all`.
+- `confirm = :all` allows a second chart search and tracking from the boundary
+  for doubtful infinity estimates. A large finite root can look like a pole.
+  The fast profile for isolated roots uses `confirm = :finite`. It keeps the
+  direct finish and the initial projective check. If samples indicate infinity,
+  it skips the additional tracking attempt.
   Both modes check failed paths and doubtful singular clusters. Use `:none`
   to disable confirmation.
 - `confirm_budget = 2000`: step budget of the confirmation
@@ -149,7 +149,7 @@ Base.@kwdef struct EndgameOptions
     cauchy_points::Int = 8
     sing_cond::Float64 = 1e15
     cluster_rtol::Float64 = 1e-4
-    confirm::Symbol = :finite
+    confirm::Symbol = :all
     confirm_budget::Int = 2000
     max_qd_retries::Int = 0
     max_qd_detours::Int = 0
@@ -181,7 +181,7 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
     targets in (:regular, :isolated, :all) ||
         throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
     prof = if profile === :fast
-        (confirm_budget = 800, max_unclosed_radii = 2, max_total_cost = 6_000,
+        (confirm = :finite, confirm_budget = 800, max_unclosed_radii = 2, max_total_cost = 6_000,
          max_dd_steps = 300, max_qd_steps = 30, max_cost_units = 8_000,
          max_winding_search = 32)
     elseif profile === :default

@@ -247,10 +247,9 @@ and diverging paths. Use [`EndgameOptions`](@ref) to set its separate limits.
 2. `verify` tracks the boundary points back to `t = 0`.
 3. Every path that reached the boundary runs the endgame ([`endgame`](@ref)); its record
    gets `kind`, `winding` and the endpoint. Paths that did not reach it are `:failed`.
-   By default, the solver checks failed paths but skips further tracking when
-   samples indicate infinity. Large finite roots can look like poles. Use
-   `endgame = EndgameOptions(:isolated; confirm = :all)` to check these paths
-   or `profile = :thorough` to also permit quad-double recovery.
+   The default checks doubtful infinity estimates because large finite roots
+   can look like poles. For isolated roots, `profile = :fast` skips this
+   extra check. Use `profile = :thorough` to permit quad-double recovery.
 4. The singular endpoints are grouped into [`SingularCluster`](@ref)s and checked for
    complete cycles; only the members of a cluster that is not complete (or a single path
    with winding number 1) are confirmed, then the clusters are regrouped; members of a
