@@ -381,9 +381,8 @@ using MultiFloats: Float64x2, Float64x4
     end
 
     @testset "Batch 6: Batch Polish, Chart Scale Floor & 1-Arg Size Wrapper" begin
-        # 1. `_handoff_polish!` must refresh `T_sc.seg` (`reuse_at = false`) before calling
-        #    `polish!`; otherwise lane 1 polishes against stale parameters and diverges from
-        #    lane 2 on two identical copies `[s, s]`.
+        # 1. The scalar driver must restore the segment before polishing a batch lane.
+        #    Both copies of the same start must use the same parameters.
         @var bp_x bp_y bp_p
         ε_bp = 1e-10
         F_bp = InterpretedSystem(System([
@@ -399,14 +398,14 @@ using MultiFloats: Float64x2, Float64x4
             E1 = Endgame(H_bp, [x0_bp]; options = opts_bp)
             r1 = [HomotopyContinuation.PathRecord(1, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing)]
             d1 = Vector{Any}(nothing, 1)
-            HomotopyContinuation.batch_track_chunk!(W1, E1.confirm, HomotopyContinuation.EndgameFinishSink(r1, E1, [x0_bp], 1.0, nothing, d1),
+            HomotopyContinuation.batch_track_chunk!(W1, E1.confirm, HomotopyContinuation.EndgameFinishSink(r1, E1, nothing, d1),
                 [x0_bp], [1], 1.0, 0.0, lim, true)
 
             W2 = HomotopyContinuation.BatchWorkspace(H_bp)
             E2 = Endgame(H_bp, [x0_bp, x0_bp]; options = opts_bp)
             r2 = [HomotopyContinuation.PathRecord(i, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing) for i in 1:2]
             d2 = Vector{Any}(nothing, 2)
-            HomotopyContinuation.batch_track_chunk!(W2, E2.confirm, HomotopyContinuation.EndgameFinishSink(r2, E2, [x0_bp, x0_bp], 1.0, nothing, d2),
+            HomotopyContinuation.batch_track_chunk!(W2, E2.confirm, HomotopyContinuation.EndgameFinishSink(r2, E2, nothing, d2),
                 [x0_bp, x0_bp], [1, 2], 1.0, 0.0, lim, true)
             if d1[1] isa HomotopyContinuation.PausedTrackerState && d2[1] isa HomotopyContinuation.PausedTrackerState && d2[2] isa HomotopyContinuation.PausedTrackerState
                 @test d2[1].st.r == d2[2].st.r == d1[1].st.r

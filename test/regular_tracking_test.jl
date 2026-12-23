@@ -25,6 +25,18 @@ using HomotopyContinuation, Test
     @test limits(E.finish.options) == (150, 300, 30, 8_000)
     @test limits(E.segment.options) == (300, 300, 30, 8_000)
     @test limits(E.confirm.options) == (800, 300, 30, 8_000)
+    @test E.tracker.options.max_precision === :quad_double
+    @test all(t -> t.options.max_precision === :double_double, (E.finish, E.segment, E.confirm))
+
+    # A path at ordinary precision cannot start a quad-double search.
+    @test endgame(E, ComplexF64[sqrt(3.7)], 0.1).kind === :regular
+    @test all(t -> isnothing(t.qd_buf[]), (E.finish, E.segment, E.confirm))
+    # A boundary point can already require quad-double precision.
+    xq = HomotopyContinuation.ComplexQD[sqrt(3.7)]
+    original = copy(xq)
+    @test endgame(E, xq, 0.1).kind === :regular
+    @test !isnothing(E.confirm.qd_buf[]) && xq == original
+
     raised = EndgameOptions(:isolated, :fast; confirm_budget = 3_000)
     @test raised.max_cost_units ≥ 15 * raised.confirm_budget
     capped = EndgameOptions(:isolated, :fast; confirm_budget = 3_000, max_cost_units = 777)

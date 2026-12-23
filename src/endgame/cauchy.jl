@@ -236,15 +236,12 @@ end
 # scale. Returns `(endgame_result_or_nothing, path_result_or_nothing)`.
 Base.@nospecializeinfer @noinline function _replay_chart_blowup!(E::Endgame, @nospecialize(x_in::AbstractVector), r_e::Float64,
         blowup_thresh::Float64; return_seed_on_fail::Bool = false)
-    set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
-    r_bl = track_line(E.confirm, x_in, E.options.confirm_budget, false, E.σ, blowup_thresh)
+    r_bl = _confirm_segment!(E, x_in, r_e, false, E.σ, blowup_thresh, E.confirm.options.max_dd_steps)
     if r_bl isa TrackState
-        E.steps += r_bl.accepted + r_bl.rejected
         seed_R = EndgameResult(:at_infinity, copy(r_bl.x), 1, Inf, NaN, r_e * r_bl.r, E.steps)
         out = try_chart_confirm!(E, r_bl, r_e, seed_R, E.steps)
         return (out !== nothing ? out : (return_seed_on_fail ? seed_R : nothing), nothing)
     end
-    E.steps += r_bl.accepted_steps + r_bl.rejected_steps
     (nothing, r_bl)
 end
 
@@ -483,6 +480,10 @@ Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nos
     use_chart = _has_charts(E)
     blowup_σ = use_chart ? E.σ : nothing
     blowup_thresh = use_chart ? o.chart_blowup_thresh : Inf
+    if check_reg && o.confirm !== :none && _is_straight_reanchor_candidate(res)
+        recovered = _restart_finish!(E, res, r_e)
+        recovered === nothing || return recovered
+    end
     if is_success(res)
         if check_reg
             f = regular_finish(E, res, E.confirm)
@@ -600,7 +601,7 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
     # Still progressing mid-path or on a pinched/large regular branch: if still far from
     # t = 1 at the first checkpoint, allow one second checkpoint at 90 DD steps (catches
     # slower high-multiplicity crawls like cyclic9) before granting the full DD budget.
-    if st.accepted + st.rejected ≥ o.confirm_budget
+    if _path_steps(st) ≥ o.confirm_budget
         x_ext_max = if EXTENDED_TRACKING && E.confirm.rung[] == DOUBLE_DOUBLE
             copy(dd_buffer(E.confirm).x)
         elseif EXTENDED_TRACKING && E.confirm.rung[] == QUAD_DOUBLE
@@ -617,13 +618,11 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
         return _regular_only_result(E, x_in, x, r_e, res_max, allow_endgame_detour;
             check_reg = true, confirm_valid = true)
     end
-    prev_steps = st.accepted + st.rejected
     next_dd = (allow_second_pause && st.r ≥ 1e-2 && st.dd_steps < 90) ?
         min(E.confirm.options.max_dd_steps, 90) : E.confirm.options.max_dd_steps
-    res2 = drive_line(E.confirm, st, o.confirm_budget, next_dd < E.confirm.options.max_dd_steps,
+    res2 = _confirm_segment!(E, st, r_e, next_dd < E.confirm.options.max_dd_steps,
         blowup_σ, blowup_thresh, next_dd)
     if res2 isa TrackState
-        E.steps += res2.accepted + res2.rejected - prev_steps
         if next_dd < E.confirm.options.max_dd_steps
             return _regular_handle_pause!(E, x_in, x, r_e, res2, blowup_σ, blowup_thresh,
                 allow_endgame_detour; allow_second_pause = false)
@@ -636,7 +635,6 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
         end
         return seed_R
     end
-    E.steps += res2.accepted_steps + res2.rejected_steps - prev_steps
     _regular_only_result(E, x_in, x, r_e, res2, allow_endgame_detour; check_reg = true)
 end
 
@@ -645,20 +643,73 @@ end
 _above_scale(x, σ, factor) = any(j -> abs(x[j]) > factor * σ[j], eachindex(σ))
 _within_scale(x, σ, factor) = all(j -> abs(x[j]) ≤ factor * σ[j], eachindex(σ))
 
-"""
-    endgame(E::Endgame, x, r_e = E.options.boundary; defer_singular = false) -> EndgameResult
+# For isolated targets, test a stable finite limit for regularity before
+# dropping it as a point on a positive-dimensional component.
+function _check_positive_dimensional_ray(E, R, cs, xs)
+    failed = R.kind === :failed
+    y = if failed && length(xs) ≥ 2 && all(isfinite, xs[end]) &&
+            _within_scale(xs[end], E.σ, 100.0) && sigma_reldist(xs[end], xs[end - 1], E.σ) < 1e-4
+        xs[end]
+    elseif R.kind === :singular && R.winding == 1 && all(isfinite, R.x) &&
+            _within_scale(R.x, E.σ, 100.0)
+        R.x
+    else
+        return nothing
+    end
+    rr = residual_ratio(E, y)
+    rr < 1e-8 || return nothing
+    ok, root, acc, κ = check_regular(E, y)
+    ok && return EndgameResult(:regular, root, 1, acc, κ, 0.0, E.steps, :success)
+    Base.inferencebarrier(_probe_endgame_posdim)(E, y)[1]::Bool || return nothing
+    EndgameResult(:singular, copy(y), 1, failed ? rr : R.accuracy, Inf,
+        failed ? cs[end] : R.radius, E.steps, :positive_dim_drop)
+end
 
-Endgame from the point `x` of a path at remaining time `r_e` (see [`EndgameOptions`](@ref)).
-With `defer_singular`, a singular verdict the endgame does not doubt is returned without
-the confirmation (`solve` confirms it if its cluster is not complete).
-"""
+_ray_size(x, σ) = all(isfinite, x) ? maximum(j -> abs(x[j]) / σ[j], eachindex(σ)) : Inf
+
+# Cauchy loops cannot close on a diverging pole. For moderate growth,
+# try a chart first and keep Cauchy as a fallback if confirmation fails.
+function _series_fallback(E, R, xs)
+    R.kind === :failed || return :none
+    o = E.options
+    if _has_charts(E) && !isempty(xs)
+        first_size = _ray_size(first(xs), E.σ)
+        last_size = _ray_size(last(xs), E.σ)
+        limit = o.chart_blowup_thresh
+        if !isfinite(last_size) || last_size > 10 * limit ||
+                (last_size > limit && last_size > 1.5 * first_size)
+            return :none
+        elseif last_size > 100 && last_size > 50 * first_size
+            return o.confirm === :none ? :none : :confirm_first
+        end
+    end
+    o.method === :auto && o.run_cauchy ? :cauchy : :none
+end
+
+function _needs_confirmation(E, R, defer_singular)
+    E.suspect && return true
+    R.kind === :singular && return !defer_singular && R.winding ≤ 1
+    R.kind === :at_infinity || return true
+    R.confirmation in (:certified_infinity, :singular_infinity, :chart_infinity,
+        :rational_pole, :projective_infinity) && return false
+    o = E.options
+    reliable = R.winding > 1 && R.accuracy < 0.1 && o.confirm_budget ≥ o.finish_budget &&
+        ((!_polynomial_target(E) && R.accuracy < 1e-8) ||
+         _within_scale(R.x, E.σ, o.chart_blowup_thresh))
+    !reliable
+end
+
 Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
         @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64}, r_e::Float64,
-        @nospecialize(prefix), @nospecialize(prefix_in), defer_singular::Bool,
+        @nospecialize(prefix), confirm_valid::Bool, defer_singular::Bool,
         allow_endgame_detour::Bool)::EndgameResult
     o = E.options
     if prefix isa PathResult
-        if o.method === :auto && o.confirm === :all && _has_charts(E) &&
+        if o.confirm !== :none && _is_straight_reanchor_candidate(prefix)
+            recovered = _restart_finish!(E, prefix, r_e)
+            recovered === nothing || return recovered
+        end
+        if o.method === :auto && o.confirm !== :none && _has_charts(E) &&
                 all(isfinite, prefix.x) && _above_scale(prefix.x, E.σ, 100.0)
             out_bl, _ = _replay_chart_blowup!(E, x_in, r_e, CHART_BLOWUP_THRESH)
             out_bl === nothing || return out_bl
@@ -668,14 +719,15 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
             rp === nothing || return rp
         end
     elseif prefix isa TrackState
-        if o.method === :auto && o.confirm === :all && _has_charts(E) &&
+        if o.method === :auto && o.confirm !== :none && _has_charts(E) &&
                 prefix.r > 0.0 && _hit_diverging_blowup(E.confirm, prefix.x,
                     prefix.r, E.σ, CHART_BLOWUP_THRESH)
             seed_R = EndgameResult(:at_infinity, copy(prefix.x), 1, Inf, NaN,
                 Float64(r_e) * prefix.r, E.steps)
             out = try_chart_confirm!(E, prefix, r_e, seed_R, E.steps)
             out === nothing || return out
-            if _above_scale(prefix.x, E.σ, 10.0 * CHART_BLOWUP_THRESH)
+            # A second search from the boundary is reserved for full confirmation.
+            if o.confirm === :all && _above_scale(prefix.x, E.σ, 10.0 * CHART_BLOWUP_THRESH)
                 out2, _ = _replay_chart_blowup!(E, x, r_e, CHART_BLOWUP_THRESH)
                 out2 === nothing || return out2
                 prefix = nothing
@@ -703,25 +755,18 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
     # and diverging paths drop immediately.
     if !o.run_puiseux && !o.run_cauchy
         prefix isa PathResult && return _regular_only_result(E, x_in, x, r_e, prefix,
-            allow_endgame_detour; check_reg = false, confirm_valid = (prefix_in === :compute))
+            allow_endgame_detour; check_reg = false, confirm_valid)
         use_chart = _has_charts(E)
         is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
         blowup_σ = (use_chart || (!is_ext_in && !_polynomial_target(E))) ? E.σ : nothing
         blowup_thresh = blowup_σ === nothing ? Inf : (use_chart ? o.chart_blowup_thresh : 1e12)
         reg_dd_pause = min(E.confirm.options.max_dd_steps, 45)
-        prev_steps = prefix isa TrackState ? (prefix.accepted + prefix.rejected) : 0
-        res = if prefix isa TrackState
-            drive_line(E.confirm, prefix, o.confirm_budget, true, blowup_σ, blowup_thresh, reg_dd_pause)
-        else
-            set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
-            track_line(E.confirm, x_in, o.confirm_budget, true, blowup_σ, blowup_thresh, reg_dd_pause)
-        end
+        start = prefix isa TrackState ? prefix : x_in
+        res = _confirm_segment!(E, start, r_e, true, blowup_σ, blowup_thresh, reg_dd_pause)
         if res isa TrackState
-            E.steps += res.accepted + res.rejected - prev_steps
             return _regular_handle_pause!(E, x_in, x, r_e, res, blowup_σ, blowup_thresh,
                 allow_endgame_detour)
         end
-        E.steps += res.accepted_steps + res.rejected_steps - prev_steps
         return _regular_only_result(E, x_in, x, r_e, res, allow_endgame_detour; check_reg = true)
     end
     R = if o.method === :cauchy || !o.run_puiseux
@@ -731,63 +776,15 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
         ray_xs = Vector{ComplexF64}[]
         ray_xs_ext = EXTENDED_TRACKING ? ExtPoint[] : nothing
         R = power_series_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
-        # Early positive-dim drop gate (`targets = :isolated`): when power series failed on a
-        # tightly-converged finite singular point OR converged to a winding-1 finite singular
-        # point (typical of reduced positive-dim curves/surfaces), verify it is NOT a regular
-        # zero (`check_regular`), then check `dim ≥ 1` geometrically and drop immediately.
         if !WASM_BUILD && o.drop_positive_dim && _polynomial_target(E)
-            cand_x = if R.kind === :failed && length(ray_xs) ≥ 2 && all(isfinite, ray_xs[end]) &&
-                    all(j -> abs(ray_xs[end][j]) ≤ 100.0 * E.σ[j], eachindex(E.σ)) &&
-                    sigma_reldist(ray_xs[end], ray_xs[end - 1], E.σ) < 1e-4
-                ray_xs[end]
-            elseif R.kind === :singular && R.winding == 1 && all(isfinite, R.x) &&
-                    _within_scale(R.x, E.σ, 100.0)
-                R.x
-            else
-                nothing
-            end
-            if cand_x !== nothing
-                rr_cand = residual_ratio(E, cand_x)
-                if rr_cand < 1e-8
-                    ok_r, y_r, acc_r, κ_r = check_regular(E, cand_x)
-                    if ok_r
-                        return EndgameResult(:regular, y_r, 1, acc_r, κ_r, 0.0, E.steps, :success)
-                    end
-                    if Base.inferencebarrier(_probe_endgame_posdim)(E, cand_x)[1]::Bool
-                        c_drop = R.kind === :failed ? ray_cs[end] : R.radius
-                        return EndgameResult(:singular, copy(cand_x), 1,
-                            R.kind === :failed ? rr_cand : R.accuracy, Inf,
-                            c_drop, E.steps, :positive_dim_drop)
-                    end
-                end
-            end
+            result = _check_positive_dimensional_ray(E, R, ray_cs, ray_xs)
+            result === nothing || return result
         end
-        # Skip affine `cauchy_endgame` on diverging polynomial pole branches (v < 0):
-        # ∮ x(c) dc diverges as r^(-p/m) → ∞ and can never close; hand off directly to
-        # `confirm()` → `drive_line(..., CHART_BLOWUP_THRESH)` → `try_chart_confirm!`.
-        poly_ray_hard = false
-        poly_ray_soft = false
-        if _has_charts(E) && R.kind === :failed && !isempty(ray_xs)
-            s_start = all(isfinite, ray_xs[1]) ?
-                maximum(j -> abs(ray_xs[1][j]) / E.σ[j], eachindex(E.σ)) : Inf
-            s_last = all(isfinite, ray_xs[end]) ?
-                maximum(j -> abs(ray_xs[end][j]) / E.σ[j], eachindex(E.σ)) : Inf
-            s_max = maximum(xr -> all(isfinite, xr) ?
-                maximum(j -> abs(xr[j]) / E.σ[j], eachindex(E.σ)) : Inf, ray_xs)
-            poly_ray_hard = !isfinite(s_last) ||
-                (s_max > o.chart_blowup_thresh &&
-                 (s_last > 10.0 * o.chart_blowup_thresh ||
-                  (s_last > o.chart_blowup_thresh && s_last > 1.5 * s_start)))
-            poly_ray_soft = !poly_ray_hard && (s_last > 100.0 && s_last > 50.0 * s_start)
-        end
-        if o.method === :auto && o.run_cauchy && R.kind === :failed &&
-                !poly_ray_hard && !poly_ray_soft
+        fallback = _series_fallback(E, R, ray_xs)
+        if fallback === :cauchy
             @endgame_route E series_to_cauchy
             cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
-        elseif poly_ray_soft && o.confirm !== :none
-            # Moderate blowup (100 < s_last < chart_blowup_thresh): try chart confirm first
-            # (fast path for large-σ systems like regular_tetrahedron); if confirm stalls
-            # before hitting chart_blowup_thresh (e.g. binary_octic), fall back to Cauchy.
+        elseif fallback === :confirm_first
             R_try = confirm(E, x_in, r_e, with_fields(R; steps = E.steps); prefix,
                 allow_detour = allow_endgame_detour)
             prefix = nothing
@@ -801,28 +798,33 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
             R
         end
     end
-    # Strict affine `confirm` gate: run affine c: r_e -> 0 confirmation ONLY on suspect
-    # regular predictions, failed/unconfirmed verdicts, or doubtful m == 1 clusters — NEVER
-    # on already-verified infinity, rational poles, or non-suspect m > 1 singular/infinity.
     o.confirm === :none && return R
-    if R.kind === :singular && !E.suspect && (defer_singular || R.winding > 1)
-        return with_fields(R; steps = E.steps)
+    R = with_fields(R; steps = E.steps)
+    _needs_confirmation(E, R, defer_singular) || return R
+    if o.confirm === :finite && R.kind === :at_infinity && R.confirmation === :none
+        return with_fields(R; confirmation = :unconfirmed_infinity)
     end
-    if R.kind === :at_infinity && !E.suspect &&
-            R.confirmation in (:certified_infinity, :singular_infinity, :chart_infinity,
-                :rational_pole, :projective_infinity)
-        return with_fields(R; steps = E.steps)
-    end
-    if R.kind === :at_infinity && R.winding > 1 && !E.suspect &&
-            R.accuracy < 0.1 && o.confirm_budget ≥ o.finish_budget &&
-            ((!_polynomial_target(E) && R.accuracy < 1e-8) ||
-             _within_scale(R.x, E.σ, o.chart_blowup_thresh))
-        return with_fields(R; steps = E.steps)
-    end
-    confirm(E, x_in, r_e, with_fields(R; steps = E.steps); prefix,
-        allow_detour = allow_endgame_detour)
+    confirm(E, x_in, r_e, R; prefix, allow_detour = allow_endgame_detour)
 end
 
+_can_resume_finish(o) = o.confirm !== :none && o.finish_budget ≤ o.confirm_budget
+
+# The first part of the endgame runs on the confirmation tracker. The same
+# pause criteria apply whether the path starts in a scalar or a batch.
+function _finish_limits(E, extended::Bool)
+    max_dd = E.confirm.options.max_dd_steps
+    dd_cap = extended ? max_dd : min(FINISH_DD_LIMIT, max_dd)
+    watch = E.options.method === :auto && !extended
+    (watch ? E.σ : nothing, watch ? FINISH_BLOWUP_THRESH : Inf, dd_cap)
+end
+
+"""
+    endgame(E::Endgame, x, r_e = E.options.boundary; defer_singular = false) -> EndgameResult
+
+Endgame from the point `x` of a path at remaining time `r_e` (see [`EndgameOptions`](@ref)).
+With `defer_singular`, a singular verdict the endgame does not doubt is returned without
+the confirmation (`solve` confirms it if its cluster is not complete).
+"""
 Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::AbstractVector), r_e_in::Real = E.options.boundary;
         defer_singular::Bool = false, @nospecialize(prefix_in = :compute),
         skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true)
@@ -841,39 +843,33 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
     # later resume the identical chord without touching E.homotopy.
     prefix = if prefix_in !== :compute
         prefix_in::Union{Nothing,PathResult,TrackState}
-    elseif o.confirm === :all && o.finish_budget ≤ o.confirm_budget
+    elseif _can_resume_finish(o)
         set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
-        is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
-        dd_cap = is_ext_in ? E.confirm.options.max_dd_steps :
-            min(FINISH_DD_LIMIT, E.confirm.options.max_dd_steps)
-        if o.method === :auto && !is_ext_in
-            track_line(E.confirm, x_in, o.finish_budget, true, E.σ, FINISH_BLOWUP_THRESH, dd_cap)
-        else
-            track_line(E.confirm, x_in, o.finish_budget, true, nothing, Inf, dd_cap)
-        end
+        extended = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
+        track_line(E.confirm, x_in, o.finish_budget, true, _finish_limits(E, extended)...)
     else
         nothing
     end
     if prefix === nothing
         f = finish_attempt(E, x_in, r_e)
         f === nothing || return f
-    elseif prefix isa PathResult
-        E.steps += prefix.accepted_steps + prefix.rejected_steps
-        if !skip_regular_finish
+    else
+        E.steps += _path_steps(prefix)
+        if prefix isa PathResult && !skip_regular_finish
             f = regular_finish(E, prefix, E.confirm)
             if f !== nothing
                 @endgame_route E finish
                 return f
             end
         end
-    else
-        E.steps += prefix.accepted + prefix.rejected
     end
+    # A completed batch lane no longer owns the confirmation tracker's factors.
+    confirm_valid = prefix_in === :compute
     @static if WASM_BUILD
-        return _endgame_nonregular!(E, x_in, x, r_e, prefix, prefix_in, defer_singular,
+        return _endgame_nonregular!(E, x_in, x, r_e, prefix, confirm_valid, defer_singular,
             allow_endgame_detour)
     else
-        return Base.inferencebarrier(_endgame_nonregular!)(E, x_in, x, r_e, prefix, prefix_in,
+        return Base.inferencebarrier(_endgame_nonregular!)(E, x_in, x, r_e, prefix, confirm_valid,
             defer_singular, allow_endgame_detour)::EndgameResult
     end
 end
@@ -891,6 +887,8 @@ Base.@nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::A
     r = track(E.tracker, x₀; to = E.options.boundary)
     is_success(r) || return (r, nothing)
     @endgame_route E boundary
+    # Subsequent derivative probes use the same workspace as the boundary track.
+    E.tracker.rung[] = initial_rung(E.tracker.options)
     result = _with_path_point(r) do x
         endgame(E, x, E.options.boundary)
     end

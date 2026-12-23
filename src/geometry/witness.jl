@@ -359,6 +359,7 @@ function _is_unconfirmed_infinity(r)
     r.kind === :at_infinity || return false
     eg = r.endgame
     isnothing(eg) && return false
+    eg.confirmation === :unconfirmed_infinity && return true
     eg.confirmation === :max_steps || return false
     eg.winding <= 1 || !isfinite(eg.accuracy) || eg.accuracy >= 1e-2 ||
         !isfinite(eg.radius) || eg.radius > 1e-3
@@ -668,6 +669,20 @@ function _cofactor_system(support)
     System(rows, variables(support))
 end
 
+function _slice_retry_plan(statuses, has_cofactors::Bool, endgame_options)
+    # The same slice can contain both uncertain regular endpoints and
+    # incomplete cycles. Apply both corrections in a single replay.
+    uncertain = (:unresolved in statuses) || (:unconfirmed_infinity in statuses)
+    cycles = :inconsistent_cycle in statuses
+    scaling = uncertain ? :none : :auto
+    endgame = cycles && endgame_options === :auto ?
+        EndgameOptions(:all, :thorough; method = :cauchy) : endgame_options
+    action = has_cofactors ? :cofactor_solve :
+        cycles && uncertain ? :unscaled_cauchy : cycles ? :cauchy_endgame :
+        uncertain ? :unscaled_solve : :thorough_solve
+    action, scaling, endgame
+end
+
 Base.@nospecializeinfer @noinline function _slice_with_retry_impl(sys::System, support::System,
     L::LinearSubspace, seed::UInt64, retry::Bool, start_system::Symbol, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
@@ -681,16 +696,7 @@ Base.@nospecializeinfer @noinline function _slice_with_retry_impl(sys::System, s
         :unconfirmed_infinity), r.statuses)
     retry && unresolved(first) > 0 || return W, first
     cofactors = dim(L) > 1 && :failed in first.statuses ? _cofactor_system(support) : nothing
-    # The same slice can contain both uncertain regular endpoints and
-    # incomplete cycles. Apply both corrections in a single replay.
-    uncertain = (:unresolved in first.statuses) || (:unconfirmed_infinity in first.statuses)
-    cycles = :inconsistent_cycle in first.statuses
-    scaling = uncertain ? :none : :auto
-    endgame = cycles && endgame_options === :auto ?
-        EndgameOptions(:all, :thorough; method = :cauchy) : endgame_options
-    action = !isnothing(cofactors) ? :cofactor_solve :
-        cycles && uncertain ? :unscaled_cauchy : cycles ? :cauchy_endgame :
-        uncertain ? :unscaled_solve : :thorough_solve
+    action, scaling, endgame = _slice_retry_plan(first.statuses, !isnothing(cofactors), endgame_options)
     _progress(:retry; action)
     retry_seed = xor(seed, 0x9ca5e4173d3cc99b)
     V, second = _direct_slice_impl(sys, support, L, Random.Xoshiro(seed), start_system, retry_seed,

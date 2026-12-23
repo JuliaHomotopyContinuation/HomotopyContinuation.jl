@@ -32,6 +32,7 @@ JuliaLocalPreferences.toml
 .CondaPkg/
 
 # Harness caches and per-path benchmark results
+benchmarks/**/__pycache__/
 benchmarks/cache/
 benchmarks/results/*.tsv
 benchmarks/hc/Manifest.toml

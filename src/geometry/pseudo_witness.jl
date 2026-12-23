@@ -1457,7 +1457,8 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
                 if _is_unconfirmed_infinity(r)
                     n_susp += 1
                     push!(handles, _record_replay_handle(attempt, :pseudo_specialize, d, nothing, i,
-                        r, :unconfirmed_infinity, :infinity_max_steps;
+                        r, :unconfirmed_infinity, r.endgame.confirmation === :max_steps ?
+                            :infinity_max_steps : :unconfirmed_infinity;
                         x_start = W.points[i], eval_sys = F_full_interp))
                 else
                     n_inf += 1

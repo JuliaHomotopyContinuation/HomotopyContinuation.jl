@@ -75,6 +75,58 @@ Base.@nospecializeinfer @inline track_line(T::Tracker, @nospecialize(x₀::Abstr
     false
 end
 
+# Use the proposed point and the previous step size, before growth or a
+# precision change. Both drivers must take this decision at the same time.
+@inline _tau_scales(st, r, t) = (min(st.Δt, r), t > 0.0 ? min(t, r) : r)
+
+@inline function _needs_tau_refresh(rung, max_level, τ, τ_prev, scale_t, t_end_min)
+    if rung == F64
+        max_level ≥ 1 && (τ < 1e-6 * scale_t || τ < 1e-6 * t_end_min)
+    elseif rung == F64_DD_RESIDUAL
+        max_level ≥ 1 && (τ < 1e-5 * scale_t || τ < 1e-5 * t_end_min)
+    else
+        τ < 1e-4 * scale_t ||
+            (isfinite(τ_prev) && τ_prev > 0.0 && τ < 0.05 * τ_prev) ||
+            τ < 1e-4 * t_end_min
+    end
+end
+
+@inline function _commit_history!(st, h, rules)
+    rules.triggered_probe && _commit_probe!(st, rules)
+    _use_det(rules) && _det_commit!(st, h, rules)
+    nothing
+end
+
+@inline function _advance_step!(st, t_now, opts, τ, iters, nrm, Θ, rung, h,
+        rules, in_endgame_seg, κ̂)
+    _record_accepted!(st, t_now, opts, τ, iters, nrm, rung)
+    # Continuous Θ-based step recovery (Float64 rung only; escalated DD/QD rungs
+    # keep the conservative successes_to_grow cadence for extreme cancellation peaks).
+    if rung == F64
+        apply_f64_step_growth!(st, iters, Θ, opts)
+        rules.limit_growth && (st.Δt = min(st.Δt, 2h))
+    elseif st.successes ≥ opts.successes_to_grow
+        # On well-conditioned extended rungs during main tracking (κ̂ ≤ 1e10), avoid
+        # blindly doubling Δt into a tight curvature wall when Newton needed ≥3 iters
+        # AND contracted poorly (Θ ≥ 0.2) near β·τ; never permanently freeze Δt when
+        # contraction is fast (Θ < 0.05, even at iters == 3 on DD/QD) or Δt ≪ β·τ.
+        grow = if rung < DOUBLE_DOUBLE || in_endgame_seg || κ̂ > 1e10 || iters == 1 ||
+                !isfinite(Θ) || Θ < 0.05
+            2.0
+        elseif Θ < 0.2 || (opts.trust_region && st.Δt < 0.25 * st.β_eff * τ)
+            1.25
+        else
+            1.0
+        end
+        if grow > 1.0
+            st.Δt = min(1.0, st.Δt * grow)
+            st.β_eff < opts.β_τ && (st.β_eff = min(opts.β_τ, st.β_eff * 1.08))
+        end
+        st.successes = 0
+    end
+    nothing
+end
+
 # Cold out-of-line trust-region τ refresh / DD-QD probe helper so `drive_line`'s hot
 # Float64 loop stays compact in LLVM IR and instruction cache.
 @noinline function _refresh_tau_cold!(T::Tracker, st::TrackState, at, r′::Float64,
@@ -133,16 +185,20 @@ end
 @noinline function _dd_escalate!(T::Tracker, x::Vector{ComplexF64}, here, st::TrackState)::Bool
     D = dd_buffer(T)
     D.x .= x
-    extended_newton_update!(T, D, D.x, here, st) &&
-        taylor_coefficients!(T, D.x, here, st; reuse_at = true)
+    if extended_newton_update!(T, D, D.x, here, st) &&
+            taylor_coefficients!(T, D.x, here, st; reuse_at = true)
+        _det_reanchor!(st, D.LU, 1)
+        return true
+    end
+    false
 end
 
 @noinline function _drive_line_start_clock!(T::Tracker, st::TrackState, opts::TrackerOptions,
         limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing,Vector{Float64}}),
         blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing,RetryExtension}),
-        steps_entry::Int, step_mark::Int, t_win_prev::Float64, t_win_cur::Float64)
+        steps_entry::Int)
     _drive_line_core!(T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
-        extension, steps_entry, step_mark, t_win_prev, t_win_cur, Val(true))
+        extension, steps_entry, Val(true))
 end
 
 # The caller owns the tracker until resumption: its SegmentState, Taylor coefficients,
@@ -159,11 +215,7 @@ Base.@nospecializeinfer function drive_line(T::Tracker, st::TrackState, limit::I
         st.cost_units = st.accepted + st.rejected
     end
     t_entry = st.start_clock ? st.t : 1.0 - st.r
-    if isnan(st.chk_t1) && T.rung[] ≤ F64_DD_RESIDUAL && all(isfinite, x) &&
-            (!opts.trust_region || T.τ[] ≥ 1e-3)
-        st.chk_t1 = t_entry
-        copyto!(st.chk_x1, x)
-    end
+    T.rung[] <= F64_DD_RESIDUAL && _initial_checkpoint!(st, opts, T.τ[], t_entry)
     if blowup_σ !== nothing && st.r > 0.0 &&
             _hit_diverging_blowup(T, x, st.r, blowup_σ::Vector{Float64}, blowup_thresh)
         return st
@@ -172,30 +224,39 @@ Base.@nospecializeinfer function drive_line(T::Tracker, st::TrackState, limit::I
     if st.start_clock
         @static if WASM_BUILD
             return _drive_line_start_clock!(T, st, opts, limit, pause, blowup_σ,
-                blowup_thresh, dd_limit, extension, steps_entry, steps_entry, t_entry, t_entry)
+                blowup_thresh, dd_limit, extension, steps_entry)
         else
             return Base.inferencebarrier(_drive_line_start_clock!)(T, st, opts, limit, pause,
-                blowup_σ, blowup_thresh, dd_limit, extension, steps_entry, steps_entry, t_entry, t_entry)
+                blowup_σ, blowup_thresh, dd_limit, extension, steps_entry)
         end
     end
     _drive_line_core!(T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
-        extension, steps_entry, steps_entry, t_entry, t_entry, Val(false))
+        extension, steps_entry, Val(false))
 end
 
 Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::TrackState, opts::TrackerOptions,
         limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing,Vector{Float64}}),
         blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing,RetryExtension}),
-        steps_entry::Int, step_mark::Int, t_win_prev::Float64, t_win_cur::Float64,
+        steps_entry::Int,
         ::Val{SC}) where {SC}
     status = :success
     max_level = max(MAX_LEVEL[opts.max_precision], precision_level(T))
     x = st.x
     in_endgame_seg = opts.mode !== :main
+    rules = _active_rules(T.homotopy, opts)
+    at_target = _segment_ends_at_target(T.seg)
+    use_det = _use_det(rules)
+    if st.accepted == st.rejected == 0
+        if use_det && (st.history === nothing || !st.history.det_has_curr)
+            _det_init_scalar!(st, T)
+            (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, true)
+        end
+        rules.triggered_probe && !_has_probe(st) && _freeze_probe!(st, T.w)
+        _use_probe(rules) && !_has_probe(st) && _scalar_probe!(T, st, true)
+    end
     while st.r > 0.0
         rung_now = T.rung[]
-        if st.accepted + st.rejected ≥ limit ||
-                (st.cost_units ≥ opts.max_cost_units &&
-                    (dd_limit ≥ opts.max_dd_steps || st.r > 1e-12)) ||
+        if _work_limit(st, st.cost_units, opts, limit, dd_limit) ||
                 (rung_now == DOUBLE_DOUBLE && st.dd_steps ≥ dd_limit &&
                     (dd_limit ≥ opts.max_dd_steps || st.r > 1e-12 || st.dd_steps ≥ dd_limit + 15)) ||
                 (rung_now == QUAD_DOUBLE && st.qd_steps ≥ opts.max_qd_steps)
@@ -204,7 +265,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             if extension !== nothing
                 ext = extension::RetryExtension
                 if ext.stop === nothing
-                    stop = _line_result(T, st, status, steps_entry, step_mark, t_win_prev, t_win_cur)
+                    stop = _line_result(T, st, status, steps_entry)
                     _can_extend(stop) || return stop
                     ext.stop = stop
                     # The result owns the old x. All other mutable result data was
@@ -220,18 +281,25 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             end
             break
         end
-        Δs = opts.trust_region ? min(st.Δt, st.β_eff * T.τ[]) : st.Δt
-        if (!SC || !st.start_clock) && Δs < 4 * eps() * st.r && st.r > 0.5 &&
-                homotopy_is_linear_t(T.homotopy) && segment_endpoints(T.seg)[1] == 1
+        regular_f64 = rung_now == F64 && !st.start_clock
+        Δs, q, has_q, τ_fwd, promote = _step_plan(T.tx.data, T.w, st, T.τ[], opts,
+            rules, at_target, rung_now)
+        if promote
+            T.rung[] = rung_now = F64_DD_RESIDUAL
+            regular_f64 = false
+            st.last_change = st.accepted
+            st.clean_steps = 0
+        end
+        if _need_start_clock(Δs, st, segment_endpoints(T.seg)[1], T.homotopy)
             st.t = 1 - st.r
             st.start_clock = true
             if !SC
                 @static if WASM_BUILD
                     return _drive_line_start_clock!(T, st, opts, limit, pause, blowup_σ,
-                        blowup_thresh, dd_limit, extension, steps_entry, step_mark, t_win_prev, t_win_cur)
+                        blowup_thresh, dd_limit, extension, steps_entry)
                 else
                     return Base.inferencebarrier(_drive_line_start_clock!)(T, st, opts, limit, pause,
-                        blowup_σ, blowup_thresh, dd_limit, extension, steps_entry, step_mark, t_win_prev, t_win_cur)
+                        blowup_σ, blowup_thresh, dd_limit, extension, steps_entry)
                 end
             end
         end
@@ -241,8 +309,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             st.qd_steps += 1
         end
         use_sc = SC && st.start_clock
-        if !(Δs >= max(opts.min_step, 4 * eps() * (use_sc ? st.t : st.r))) ||
-                (in_endgame_seg && st.r < 1e-10 && Δs < min(1e-12, 1e-8 * st.r) && st.failures ≥ 12)
+        if _step_too_small(Δs, st, opts)
             status = :step_size_too_small
             break
         end
@@ -251,12 +318,34 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         r′ = use_sc ? 1 - t′ : max(0.0, st.r - Δs)
         at = SC ? (st.start_clock ? StartTime(t′) : r′) : r′
         h = use_sc ? t′ - st.t : st.r - r′
-        predict!(T, h)
-        converged, nrm, Θ, iters = correct!(T, at, st)
+        if regular_f64 && rules.shared_predictor
+            _regular_predict!(T.x̂, T.tx.data, h, q, has_q)
+        else
+            predict!(T, h)
+        end
+        converged, nrm, Θ, iters = correct!(T, at, st, rules)
+        if converged && (use_det || _use_probe(rules))
+            factor = 1.0
+            danger = false
+            if use_det
+                (rules.det_slope || rules.triggered_probe) && _had_record_scalar!(st, T, false)
+                factor, danger = _det_trial_check(st, h, length(T.w), τ_fwd, rules, opts.newton_tol)
+            end
+            action = factor == 1 ? _probe_action(rules, st, danger) : :skip
+            if action !== :skip
+                hit = _scalar_probe!(T, st, false, action === :arm)
+                factor = _probe_factor!(rules, st, danger, hit)
+            end
+            if factor < 1
+                _regular_retry!(st, factor, h)
+                continue
+            end
+        end
         if !converged && st.mixed_predictor
             # Rebuild at the unmodified native QD accepted point: correct! overwrote the QD LU.
             # Retry with the full predictor before shrinking the step or declaring a stall,
             # and back off mixed_predictor exponentially to avoid alternating fail/retry loops.
+            _clear_trial_state!(st)
             st.mixed_predictor = false
             st.mixed_skip = st.mixed_backoff
             st.mixed_backoff = min(st.mixed_backoff * 2, 16)
@@ -286,18 +375,6 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                     Base.inferencebarrier(polish!)(T, at, nrm, st)
                 end
             end
-        end
-        # rounding noise (see NOISE_CONTRACTION), or too many rejections in a row.
-        # On DOUBLE_DOUBLE during main tracking (not endgame `c → 0` spirals) with moderate
-        # condition number (κ̂ ≤ 1e10, e.g. tight rational-denominator basins like dpp_n4),
-        # halve Δt in DD up to 6 times rather than escalating immediately into slow QD.
-        noise = nrm ≤ opts.stall_factor * opts.newton_tol && Θ ≥ NOISE_CONTRACTION
-        well_cond_dd = !converged && !in_endgame_seg && T.rung[] == DOUBLE_DOUBLE &&
-            extended_cond_lower_bound(dd_buffer(T), T.w, nrm) ≤ 1e10
-        stalled = if well_cond_dd
-            (noise && st.failures ≥ 1 && nrm ≤ 1e-12) || st.failures + 1 ≥ 6
-        else
-            noise || st.failures + 1 ≥ opts.stall_rejections
         end
         # Taylor coefficients at the accepted point with the last Newton factorization,
         # taken one converged update (≤ newton_tol in the weighted norm) before x̂, as HC.jl
@@ -340,19 +417,8 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         # if τ is a genuine nearby pole/singularity.
         if accepted_ok && opts.trust_region && r′ > 0
             rung_t = T.rung[]
-            scale_t = min(st.Δt, r′)
-            t_prog = use_sc ? t′ : (1.0 - r′)
-            t_end_min = t_prog > 0.0 ? min(t_prog, r′) : r′
-            need_tau_refresh = if rung_t == F64
-                max_level ≥ 1 && (T.τ[] < 1e-6 * scale_t || T.τ[] < 1e-6 * t_end_min)
-            elseif rung_t == F64_DD_RESIDUAL
-                max_level ≥ 1 && (T.τ[] < 1e-5 * scale_t || T.τ[] < 1e-5 * t_end_min)
-            else
-                T.τ[] < 1e-4 * scale_t ||
-                    (isfinite(τ_prev) && τ_prev > 0.0 && T.τ[] < 0.05 * τ_prev) ||
-                    T.τ[] < 1e-4 * t_end_min
-            end
-            if need_tau_refresh
+            scale_t, t_end_min = _tau_scales(st, r′, use_sc ? t′ : 1.0 - r′)
+            if _needs_tau_refresh(rung_t, max_level, T.τ[], τ_prev, scale_t, t_end_min)
                 accepted_ok = @static WASM_BUILD ?
                     _refresh_tau_cold!(T, st, at, r′, scale_t, t_end_min, max_level) :
                     Base.inferencebarrier(_refresh_tau_cold!)(T, st, at, r′, scale_t, t_end_min, max_level)::Bool
@@ -373,50 +439,24 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             st.t = t′
             SC && (st.start_clock &= st.t < 0.5)
             update_weights!(T, x)
-            st.accepted += 1
-            st.successes += 1
-            st.stalls = 0
-            st.failures = 0
+            _commit_history!(st, h, rules)
+            if use_det
+                if rung != rung_now
+                    _det_reanchor!(st, rung == DOUBLE_DOUBLE ? dd_buffer(T).LU :
+                        (rung == QUAD_DOUBLE ? qd_buffer(T).LU : T.LU), 1)
+                elseif r′ > 0.0
+                    if rung <= F64_DD_RESIDUAL
+                        _qr_maybe_reanchor!(st, T.LU, 1)
+                    elseif rung == DOUBLE_DOUBLE
+                        _qr_maybe_reanchor!(st, dd_buffer(T).LU, 1)
+                    else
+                        Base.inferencebarrier(_qr_maybe_reanchor!)(st, qd_buffer(T).LU, 1)
+                    end
+                end
+            end
             t_now = (SC && st.start_clock) ? st.t : 1.0 - st.r
-            if (st.accepted + st.rejected) - step_mark ≥ 25
-                t_win_prev = t_win_cur
-                t_win_cur = t_now
-                step_mark = st.accepted + st.rejected
-            end
-            if r′ > 0.0 && rung ≤ F64_DD_RESIDUAL &&
-                    iters ≤ 2 && nrm ≤ opts.newton_tol &&
-                    (!opts.trust_region || T.τ[] ≥ 1e-3) &&
-                    (isnan(st.chk_t1) || t_now - st.chk_t1 ≥ 0.02)
-                if !isnan(st.chk_t1)
-                    st.chk_t2 = st.chk_t1
-                    copyto!(st.chk_x2, st.chk_x1)
-                end
-                st.chk_t1 = t_now
-                copyto!(st.chk_x1, x)
-            end
-            # Continuous Θ-based step recovery (Float64 rung only; escalated DD/QD rungs
-            # keep the conservative successes_to_grow cadence for extreme cancellation peaks).
-            if rung == F64
-                apply_f64_step_growth!(st, iters, Θ, opts)
-            elseif st.successes ≥ opts.successes_to_grow
-                # On well-conditioned extended rungs during main tracking (κ̂ ≤ 1e10), avoid
-                # blindly doubling Δt into a tight curvature wall when Newton needed ≥3 iters
-                # AND contracted poorly (Θ ≥ 0.2) near β·τ; never permanently freeze Δt when
-                # contraction is fast (Θ < 0.05, even at iters == 3 on DD/QD) or Δt ≪ β·τ.
-                grow = if rung < DOUBLE_DOUBLE || in_endgame_seg || κ̂ > 1e10 || iters == 1 ||
-                        !isfinite(Θ) || Θ < 0.05
-                    2.0
-                elseif Θ < 0.2 || (opts.trust_region && st.Δt < 0.25 * st.β_eff * T.τ[])
-                    1.25
-                else
-                    1.0
-                end
-                if grow > 1.0
-                    st.Δt = min(1.0, st.Δt * grow)
-                    st.β_eff < opts.β_τ && (st.β_eff = min(opts.β_τ, st.β_eff * 1.08))
-                end
-                st.successes = 0
-            end
+            _advance_step!(st, t_now, opts, T.τ[], iters, nrm, Θ, rung, h,
+                regular_f64 ? rules : _REGULAR_OFF, in_endgame_seg, κ̂)
             if rung ≥ DOUBLE_DOUBLE && r′ > 0.0
                 cond_lim = rung == QUAD_DOUBLE ? DEESC_QD_COND : DEESC_DD_COND
                 clean = iters ≤ 2 && nrm ≤ opts.newton_tol &&
@@ -440,97 +480,118 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
                     _hit_diverging_blowup(T, x, st.r, blowup_σ::Vector{Float64}, blowup_thresh)
                 return st
             end
-        elseif stalled && opts.residual === :adaptive && T.rung[] == F64
-            rule_a = max_level ≥ 1 && (@static WASM_BUILD ? _rule_a_violated(T) :
-                Base.inferencebarrier(_rule_a_violated)(T)::Bool)
-            if rule_a
-                # Rule A violated: Float64 Jacobian/LU is singular or corrupted (κ̂ > 1e12).
-                # Bypass futile F64_DD_RESIDUAL and jump straight to DOUBLE_DOUBLE.
-                if st.last_deesc ≥ 0 && st.accepted - st.last_deesc ≤ 2 * st.deesc_threshold
-                    st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
-                end
-                T.rung[] = DOUBLE_DOUBLE
-                st.β_eff = opts.β_τ
-                st.last_change = st.accepted
-                st.clean_steps = 0
-                st.rejected += 1
-                st.successes = st.failures = 0
-                st.Δt = h
-                here = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-                ok_dd = @static WASM_BUILD ? _dd_escalate!(T, x, here, st) :
-                    Base.inferencebarrier(_dd_escalate!)(T, x, here, st)::Bool
-                if !ok_dd
-                    status = :terminated_nonfinite
-                    break
-                end
-            else
-                # Newton stalled at the Float64 rounding level: retry the same step with a
-                # double-double residual, and keep it for the rest of the path
-                T.rung[] = F64_DD_RESIDUAL
-                st.β_eff = opts.β_τ
-                st.last_change = st.accepted
-                st.clean_steps = 0
-                st.rejected += 1
-                st.successes = st.failures = 0
-                st.Δt = h
-            end
-        elseif stalled && precision_level(T) < max_level &&
-                (st.accepted > st.last_change ||
-                 (T.rung[] == F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
-                 (@static WASM_BUILD ? _rule_a_violated(T) :
-                    Base.inferencebarrier(_rule_a_violated)(T)::Bool))
-            # still stalled with an exact residual: the Jacobian, LU and Taylor coefficients
-            # need more precision. Raise it one level (preserving 106-bit state on DD → QD),
-            # recompute the Taylor coefficients at the accepted point and retry the same step.
-            old_rung = T.rung[]
-            new_rung = precision_level(T) + 2 # the next level, with its own residual
-            if st.last_deesc ≥ 0 && st.accepted - st.last_deesc ≤ 2 * st.deesc_threshold
-                st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
-            end
-            T.rung[] = new_rung
-            st.β_eff = opts.β_τ
-            st.last_change = st.accepted
-            st.clean_steps = 0
-            st.rejected += 1
-            st.successes = st.failures = 0
-            st.Δt = h
-            here = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-            ok_up = if new_rung == DOUBLE_DOUBLE
-                @static WASM_BUILD ? _dd_escalate!(T, x, here, st) :
-                    Base.inferencebarrier(_dd_escalate!)(T, x, here, st)::Bool
-            else
-                Base.inferencebarrier(_qd_escalate!)(T, qd_buffer(T), old_rung, x, here, st)::Bool
-            end
-            if !ok_up
-                status = :terminated_nonfinite
+        else
+            here = SC && st.start_clock ? StartTime(st.t) : st.r
+            retry = _retry_step!(T, st, opts, h, here, nrm, Θ, converged, max_level)
+            if retry !== :retry
+                status = retry
                 break
             end
-        elseif noise && precision_level(T) == max_level && (st.stalls += 1) ≥ opts.accuracy_stalls
-            # Newton keeps ending at rounding noise above the tolerance at the highest
-            # precision allowed: tracking cannot continue. (Rejections in a row alone
-            # are no evidence for this; they also come from too long steps.)
-            st.clean_steps = 0
-            st.rejected += 1
-            status = :accuracy_limit
-            break
-        else
-            pole_capped = T.rung[] == F64 && opts.trust_region && st.β_eff * T.τ[] ≤ st.Δt * 1.01
-            st.clean_steps = 0
-            st.rejected += 1
-            st.failures += 1
-            st.successes = 0
-            if pole_capped
-                # Rejection occurred at the trust-region ceiling: damp β_eff locally
-                # (capped at 0.5 * β_τ) so high-curvature pinches stop bouncing off β_τ*τ.
-                st.β_eff = max(0.5 * opts.β_τ, st.β_eff * 0.8)
-            end
-            st.Δt = h * 0.5
         end
     end
-    _line_result(T, st, status, steps_entry, step_mark, t_win_prev, t_win_cur)
+    _line_result(T, st, status, steps_entry)
 end
 @inline drive_line(T::Tracker, st::TrackState, limit::Int, ::Val{P}, args...) where {P} =
     drive_line(T, st, limit, P::Bool, args...)
+
+@inline function _stall_test(st, opts, nrm, Θ)
+    noise = nrm <= opts.stall_factor * opts.newton_tol && Θ >= NOISE_CONTRACTION
+    noise, noise || st.failures + 1 >= opts.stall_rejections
+end
+
+# Only inspect the factorization if the cheaper stall tests cannot decide.
+@inline _ill_conditioned(T) = @static WASM_BUILD ? _rule_a_violated(T) :
+    Base.inferencebarrier(_rule_a_violated)(T)::Bool
+
+function _retry_rung(T, st, opts, max_level)
+    rung = T.rung[]
+    if rung == F64 && opts.residual === :adaptive
+        # A more accurate residual cannot repair a singular Float64 factorization.
+        return max_level ≥ 1 && _ill_conditioned(T) ? DOUBLE_DOUBLE : F64_DD_RESIDUAL
+    end
+    level = precision_level(T)
+    level ≥ max_level && return rung
+    if st.accepted > st.last_change ||
+            (rung == F64_DD_RESIDUAL && st.failures + 1 ≥ opts.stall_rejections) ||
+            _ill_conditioned(T)
+        return level + 2 # Next precision level with its own residual.
+    end
+    rung
+end
+
+@noinline function _retry_step!(T::Tracker, st::TrackState, opts, h, here, nrm, Θ,
+        converged, max_level)
+    noise, stalled = _stall_test(st, opts, nrm, Θ)
+    old = T.rung[]
+    # A well-conditioned DD path in the main segment can need several smaller steps.
+    if !converged && opts.mode === :main && old == DOUBLE_DOUBLE &&
+            extended_cond_lower_bound(dd_buffer(T), T.w, nrm) ≤ 1e10
+        stalled = (noise && st.failures ≥ 1 && nrm ≤ 1e-12) || st.failures + 1 ≥ 6
+    end
+    next = stalled ? _retry_rung(T, st, opts, max_level) : old
+    if next == old
+        return _reject_step!(st, opts, h, T.τ[], old == F64, noise && precision_level(T) == max_level)
+    end
+
+    # Retry the same step from the accepted point. Rebuild Taylor coefficients
+    # only if the precision of the factorization changes.
+    _clear_trial_state!(st)
+    T.rung[] = next
+    st.β_eff = opts.β_τ
+    st.last_change = st.accepted
+    st.clean_steps = 0
+    st.rejected += 1
+    st.successes = st.failures = 0
+    st.Δt = h
+    next == F64_DD_RESIDUAL && return :retry
+    if st.last_deesc ≥ 0 && st.accepted - st.last_deesc ≤ 2 * st.deesc_threshold
+        st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
+    end
+    ok = if next == DOUBLE_DOUBLE
+        @static WASM_BUILD ? _dd_escalate!(T, st.x, here, st) :
+            Base.inferencebarrier(_dd_escalate!)(T, st.x, here, st)::Bool
+    else
+        Base.inferencebarrier(_qd_escalate!)(T, qd_buffer(T), old, st.x, here, st)::Bool
+    end
+    ok ? :retry : :terminated_nonfinite
+end
+
+@inline function _initial_checkpoint!(st, opts, τ, t)
+    if isnan(st.chk_t1) && all(isfinite, st.x) && (!opts.trust_region || τ >= 1e-3)
+        st.chk_t1 = t
+        copyto!(st.chk_x1, st.x)
+    end
+    nothing
+end
+
+@inline function _record_accepted!(st, t, opts, τ, iters, nrm, rung)
+    st.accepted += 1
+    st.successes += 1
+    st.stalls = st.failures = 0
+    steps = st.accepted + st.rejected
+    if steps - st.step_mark >= 25
+        st.t_win_prev = st.t_win_cur
+        st.t_win_cur = t
+        st.step_mark = steps
+    end
+    if st.r > 0 && rung <= F64_DD_RESIDUAL && iters <= 2 && nrm <= opts.newton_tol &&
+            (!opts.trust_region || τ >= 1e-3) && (isnan(st.chk_t1) || t - st.chk_t1 >= 0.02)
+        if !isnan(st.chk_t1)
+            st.chk_t2 = st.chk_t1
+            copyto!(st.chk_x2, st.chk_x1)
+        end
+        st.chk_t1 = t
+        copyto!(st.chk_x1, st.x)
+    end
+    nothing
+end
+
+@inline function _budget_stalled(st, opts, τ, t, rung, steps_entry)
+    steps = st.accepted + st.rejected
+    progress = t - (steps - st.step_mark >= 15 ? st.t_win_cur : st.t_win_prev)
+    (((opts.trust_region && τ < 1e-4) || st.Δt < 1e-4) && progress < 1e-3) ||
+        (rung >= DOUBLE_DOUBLE && progress < 5e-4 && t < 0.9 && steps - steps_entry >= 25)
+end
 
 @inline function _classify_exit_reason(status::Symbol, x::Vector{ComplexF64},
         s::Vector{Float64}, stalled_now::Bool)
@@ -561,7 +622,7 @@ end
     (NaN, nothing)
 end
 
-function _line_result(T::Tracker, st::TrackState, status, steps_entry, step_mark, t_win_prev, t_win_cur)
+function _line_result(T::Tracker, st::TrackState, status, steps_entry)
     opts, x = T.options, st.x
     # last Newton update of the final (rejected) attempt if tracking stopped
     status, accuracy = status === :success ? refine_endpoint!(T, x, st) :
@@ -574,19 +635,12 @@ function _line_result(T::Tracker, st::TrackState, status, steps_entry, step_mark
         nothing
     end
     t_end = st.start_clock ? st.t : 1.0 - st.r
-    stalled_now = if status === :max_steps
-        tot_steps = st.accepted + st.rejected
-        Δt_win = (tot_steps - step_mark ≥ 15) ? (t_end - t_win_cur) : (t_end - t_win_prev)
-        ((opts.trust_region && T.τ[] < 1e-4) && Δt_win < 1e-3) ||
-            (st.Δt < 1e-4 && Δt_win < 1e-3) ||
-            (T.rung[] ≥ DOUBLE_DOUBLE && Δt_win < 5e-4 && t_end < 0.9 &&
-             tot_steps - steps_entry ≥ 25)
-    else
-        false
-    end
+    r_end = st.start_clock ? 1.0 - st.t : st.r
+    stalled_now = status === :max_steps &&
+        _budget_stalled(st, opts, T.τ[], t_end, T.rung[], steps_entry)
     reason = _classify_exit_reason(status, x, T.s, stalled_now)
     chk_t, chk_x = _pick_checkpoint(st, status, t_end)
     PathResult(status, x, t_end, accuracy, st.accepted,
         st.rejected, st.factorizations, st.solves, x_ext,
-        reason, st.cost_units, chk_t, chk_x)
+        reason, st.cost_units, chk_t, chk_x, r_end)
 end

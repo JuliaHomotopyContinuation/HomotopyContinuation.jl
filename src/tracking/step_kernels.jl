@@ -85,12 +85,12 @@ function predict!(T::Tracker, h::Float64)
     rung == DOUBLE_DOUBLE && return predict_extended!(T, dd_buffer(T), h)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(predict_extended!)(T, qd_buffer(T), h)
     _predict_vec!(T.x̂, nothing, T.tx.data, T.options.predictor_order,
-        T.options.predictor === :pade21, h)
+        _pade_predictor(T.options), h)
 end
 
 predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
     _predict_vec!(B.x̂, T.x̂, B.tx.data, T.options.predictor_order,
-        T.options.predictor === :pade21, h)
+        _pade_predictor(T.options), h)
 
 # Factor H_x at (x, t) and return the Newton update solving H_x Δx = H in T.Δx (and B.Δx
 # on extended rungs), in the precision of the current rung. `r = 1 - t` or `StartTime(t)`.
@@ -237,13 +237,7 @@ end
 end
 
 @inline function _f64_taylor_order!(T::Tracker, ::Val{K}, tx_k, at, st::TrackState) where {K}
-    H = T.homotopy
-    if !WASM_BUILD && _is_solver_homotopy(H) && _is_curved_param(H) &&
-            H.param.F.cache.f64.eval.sequence.is_poly_ops
-        ModelKit._arc_predict!(T.u, H.param.F.cache.f64, Val(K), tx_k, T.seg.param.tp)
-    else
-        homotopy_taylor!(T.u, Val(K), H, T.seg, tx_k, at, nothing; incremental = (K > 1))
-    end
+    _tracking_taylor!(T.u, Val(K), T.homotopy, T.seg, tx_k, at)
     LinearAlgebra.ldiv!(T.ẋ, T.LU, T.u)
     st.solves += 1
     all(isfinite, T.ẋ) || return false
@@ -254,12 +248,12 @@ end
     true
 end
 
-@noinline function _f64_taylor_curved_sh!(T::Tracker, st::TrackState, ord::Int)::Bool
-    _f64_taylor_order!(T, Val(1), T.tx, 0.0, st) || return false
+@noinline function _f64_taylor_full!(T::Tracker, st::TrackState, ord::Int, at)::Bool
+    _f64_taylor_order!(T, Val(1), T.tx, at, st) || return false
     ord == 1 && return true
-    _f64_taylor_order!(T, Val(2), T.tx, 0.0, st) || return false
+    _f64_taylor_order!(T, Val(2), T.tx, at, st) || return false
     ord == 2 && return true
-    _f64_taylor_order!(T, Val(3), T.tx, 0.0, st)
+    _f64_taylor_order!(T, Val(3), T.tx, at, st)
 end
 
 function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
@@ -275,14 +269,7 @@ function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
         _copy_tx_rows!(T.tx3.data, X, Val(3))
         return _f64_taylor_order!(T, Val(3), T.tx3, at, st)
     end
-    if _is_solver_homotopy(T.homotopy)
-        return _f64_taylor_curved_sh!(T, st, ord)
-    end
-    _f64_taylor_order!(T, Val(1), T.tx, at, st) || return false
-    ord == 1 && return true
-    _f64_taylor_order!(T, Val(2), T.tx, at, st) || return false
-    ord == 2 && return true
-    _f64_taylor_order!(T, Val(3), T.tx, at, st)
+    _f64_taylor_full!(T, st, ord, _is_solver_homotopy(T.homotopy) ? 0.0 : at)
 end
 
 @noinline function _ext_taylor_seed_other!(L::Extended, @nospecialize(x_in::AbstractVector))
@@ -440,9 +427,8 @@ end
 # The guard is |x₂ᵢ|/λ² > 1e-14 max(|x₁ᵢ|/λ, |x₂ᵢ|/λ², |x₃ᵢ|/λ³), squared and multiplied
 # by λ⁴ (no high powers of λ to underflow). Squared magnitudes in the loop (abs, i.e.
 # hypot, per entry is measurably slower); |x₂ᵢ| / |x₃ᵢ| only at the minimizing coordinate.
-# the guard of pole_distance (relative, squared there) and τ when no coordinate passes it
-const POLE_NEGLIGIBLE = 1e-14
-const NO_POLE = 1.0
+# `POLE_NEGLIGIBLE`, `NO_POLE`, `_pole_scale`, and `_pole_significant` are defined in
+# `regular_step.jl`.
 pole_distance(T::Tracker) = pole_distance(T.tx.data, T.w)
 # Only the exploding-term exception needs a maximum over all coordinates.
 @noinline function _max_relative_c2(X, w)
@@ -464,12 +450,10 @@ function pole_distance(X::AbstractMatrix, w::AbstractVector)
         q = c² / c³
         q < τ² || continue
         c¹ = abs2(X[2, i])
-        s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
-        s² > 0.0 || (s² = 1.0)
-        λ² = c¹ > 1e-28 * s² ? c¹ : s²
+        s², λ² = _pole_scale(X[1, i], c¹, w[i])
         # Never skip a genuinely exploding high-order term (|x₂| > λ, e.g. cancelled DD Taylor
         # or tight pole τ ≪ 1), while ignoring pure Float64 LU roundoff noise when x₁ ≈ x₂ ≈ 0.
-        if !(c² > POLE_NEGLIGIBLE^2 * max(c¹ * λ², c², c³ / λ²))
+        if !_pole_significant(c¹, c², c³, λ²)
             isfinite(c²) && isfinite(c³) && c³ > 0 && c² > max(λ², 1e-16 * s²) || continue
             max_rel_c2 < 0 && (max_rel_c2 = _max_relative_c2(X, w))
             c² > 1e-20 * s² * max_rel_c2 || continue
@@ -786,24 +770,53 @@ end
 
 const CHORD_CORRECT_MIN_N = 8
 
-@inline _try_chord(opts, n, iters, prev) =
-    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 && prev <= 1e-3
+# A reused factorization cannot supply a new determinant or probe signature.
+@inline function _try_chord(opts, n, iters, prev, rules, st)
+    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 &&
+        prev <= 1e-3 && !(_check_probe(rules, st) && _has_probe(st)) &&
+        !(_use_det(rules) && _det_unstable_for_chord(st))
+end
+
 @inline _accept_chord(opts, nrm, prev) =
     isfinite(nrm) && (nrm <= opts.newton_tol || nrm < min(0.25, opts.max_contraction) * prev)
 
+# Use a single stopping test for scalar, packed and chord corrections. A
+# boundary allowance may relax the error tolerance, never the determinant test.
+@inline function _newton_decision(opts, rules, forcing, interior, k, nrm, prev,
+        det_hard = false, det_early_ok = true)
+    tol = opts.newton_tol
+    isfinite(nrm) || return (:reject, NaN)
+    nrm <= tol && return (det_hard ? :reject : :accept, NaN)
+    k > 1 || return (:continue, NaN)
+    Θ = nrm / prev
+    Θ < opts.max_contraction || return (:reject, Θ)
+    if Θ / (1 - Θ) * nrm <= tol
+        return (det_hard ? :reject : :accept, Θ)
+    end
+    if interior && (rules.early_newton || (forcing && k == 2)) &&
+            _regular_converged(nrm, prev, Θ, tol)
+        det_hard && return (:reject, Θ)
+        det_early_ok && return (:accept, Θ)
+    end
+    (:continue, Θ)
+end
+
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
-# (converged, ‖Δx‖_w of the last update, contraction Θ of the last two, iteration count)
-function correct!(T::Tracker, r′, st::TrackState)
+# (converged, last update norm, contraction Θ, iteration count)
+function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = _REGULAR_OFF)
     rung = T.rung[]
-    rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st)
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st)::Tuple{Bool,Float64,Float64,Int}
+    rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
+    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st, rules)::Tuple{Bool,Float64,Float64,Int}
     opts = T.options
+    interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
+    use_det = _use_det(rules)
+    need_remember = _check_probe(rules, st) || rules.triggered_probe
     prev = Inf
     nrm = Θ = NaN
     for k = 1:opts.max_newton
         used_chord = false
         have_dd_residual = false
-        if _try_chord(opts, size(T.U, 2), k - 1, prev)
+        if _try_chord(opts, size(T.U, 2), k - 1, prev, rules, st)
             if chord_newton_update!(T, T.x̂, r′, st; reuse_at = true)
                 have_dd_residual = true
                 nrm_c = weighted_norm(T.Δx, T.w)
@@ -813,27 +826,23 @@ function correct!(T::Tracker, r′, st::TrackState)
                 end
             end
         end
+        det_hard = false
+        det_early_ok = true
         if !used_chord
             newton_update!(T, T.x̂, r′, st; reuse_at = k > 1, have_dd_residual) || return (false, nrm, Θ, k)
             nrm = weighted_norm(T.Δx, T.w)
             isfinite(nrm) || return (false, nrm, Θ, k)
+            if use_det
+                det_hard, det_early_ok = _det_newton_step!(st, _guard_factors!(st, T.LU, T.U), T.U, 1, k, rules)
+            end
+            need_remember && _remember_probe!(T, st)
         end
         T.x̂ .-= T.Δx
-        if nrm ≤ opts.newton_tol
+        decision, Θ = _newton_decision(opts, rules, T.boundary_forcing, interior,
+            k, nrm, prev, det_hard, det_early_ok)
+        decision === :reject && return (false, nrm, Θ, k)
+        if decision === :accept
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-        end
-        if k > 1
-            Θ = nrm / prev
-            # not contracting (or NaN contraction): the predicted point is outside the Newton region
-            !(Θ < opts.max_contraction) && return (false, nrm, Θ, k)
-            # remaining error after this update, bounded by the observed contraction
-            if Θ / (1 - Θ) * nrm ≤ opts.newton_tol
-                return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-            end
-            if T.boundary_forcing && k == 2 && rung == F64 && r′ isa Float64 && r′ > 0 &&
-                    Θ ≤ 1/32 && Θ / (1 - Θ) * nrm ≤ min(prev / 1000, sqrt(opts.newton_tol))
-                return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
-            end
         end
         prev = nrm
     end
@@ -845,17 +854,25 @@ end
 # (e.g. radius << newton_tol) with zero extra LU on well-converged steps.
 const EXT_SIMP_CONTRACTION = 0.05
 
-function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) where {E}
+function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
+        rules::RegularPathOptions = _REGULAR_OFF) where {E}
     opts = T.options
     H = T.homotopy
     eval_floor = E === ComplexDF64 ? 1e-18 : 1e-44
     cond_eps = E === ComplexDF64 ? 1e-26 : 1e-54
     in_eg = opts.mode !== :main
     max_it = in_eg ? max(opts.max_newton, 4) : max(opts.max_newton, 5)
+    use_det = _use_det(rules)
+    need_remember = (st.accepted == 0 || _fixed_probe(st) !== nothing || rules.triggered_probe) && (_has_probe(st) || rules.triggered_probe)
     prev = Inf
     nrm = Θ = NaN
     for k = 1:max_it
         extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
+        det_hard = false
+        if use_det
+            det_hard, _ = _det_newton_step!(st, B.LU, B.U, 1, k, rules)
+        end
+        need_remember && _remember_probe!(T, st)
         B.x̂ .-= B.Δx
         nrm = weighted_norm(T.Δx, T.w)
         isfinite(nrm) || return (false, nrm, Θ, k)
@@ -898,6 +915,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
                 continue
             end
             if k == 1 || nrm ≤ noise_E || Θ ≤ EXT_SIMP_CONTRACTION || k == max_it
+                det_hard && return (false, nrm, Θ, k)
                 if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                     return (false, nrm, Θ, k)
                 end
@@ -906,6 +924,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
             end
         elseif k > 1 && Θ / (1 - Θ) * nrm ≤ tol_ext &&
                 (Θ ≤ EXT_SIMP_CONTRACTION || k == max_it)
+            det_hard && return (false, nrm, Θ, k)
             if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                 return (false, nrm, Θ, k)
             end
@@ -913,6 +932,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState) whe
             return (true, nrm, Θ, k)
         elseif k == max_it && (nrm ≤ opts.newton_tol ||
                 (k > 1 && Θ / (1 - Θ) * nrm ≤ opts.newton_tol))
+            det_hard && return (false, nrm, Θ, k)
             if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, opts.newton_tol)
                 return (false, nrm, Θ, k)
             end

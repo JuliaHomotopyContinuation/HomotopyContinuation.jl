@@ -592,7 +592,7 @@ end
 
 _qd_confirm_tracker(T::Tracker) = Tracker(T.homotopy;
     options = with_options(T.options;
-        β_τ = min(T.options.β_τ, 0.4),
+        regular = _safety_only(T.options.regular), β_τ = min(T.options.β_τ, 0.4),
         max_precision = :quad_double, max_steps = 1_500,
         max_dd_steps = 800, max_qd_steps = 400))
 _qd_tight_tracker(T::Tracker) = Tracker(T.homotopy;
@@ -611,6 +611,35 @@ _qd_tight_tracker(T::Tracker) = Tracker(T.homotopy;
         r > nr && (nr = r)
     end
     isfinite(nd) && nd <= tol * nr
+end
+
+# Preserve the assignment from the boundary. A certified root reached by a
+# different path can belong to another start, even if its reverse check passed.
+@noinline function _restart_finish!(E::Endgame, stop::PathResult, from::Float64)
+    H = unwrap_homotopy(E.homotopy)
+    H isa ParameterHomotopy && H.path === :linear || return nothing
+    o = E.confirm.options
+    # A fresh clock can recover a lost increment. It cannot resolve a true
+    # endpoint singularity or override the requested minimum step.
+    4eps() * stop.r >= o.min_step || return nothing
+    steps = min(o.max_steps, E.options.confirm_budget) - stop.accepted_steps - stop.rejected_steps
+    cost = min(o.max_cost_units - stop.cost_units, E.options.max_total_cost - E.cost_units)
+    steps > 0 && cost > 0 || return nothing
+    strict = with_options(o; regular = _safety_only(o.regular), max_steps = steps,
+        max_cost_units = cost)
+    r = _track_straight_reanchor(H, stop, strict, E.confirm.s, _line_segment(from, 0.0))
+    E.steps += r.accepted_steps + r.rejected_steps
+    E.cost_units += r.cost_units
+    is_success(r) || return nothing
+    ok, y, acc, κ = check_regular(E, r.x; x_ext = r.x_ext)
+    ok || return nothing
+    EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :success, r.x_ext)
+end
+
+# A failed confirmation after a clock stop cannot establish a regular assignment.
+@inline function _unconfirmed_result(R, stop, steps)
+    unresolved = R.kind === :regular && _is_straight_reanchor_candidate(stop)
+    with_fields(R; kind = unresolved ? :failed : R.kind, steps, confirmation = stop.status)
 end
 
 Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @nospecialize(x_in::AbstractVector),
@@ -636,6 +665,7 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
     retries <= 0 && detours <= 0 && return nothing
     T_qd = if suspect_inf_only
         Tracker(E.confirm.homotopy; options = with_options(E.confirm.options;
+            regular = E.segment.options.regular,
             β_τ = min(E.confirm.options.β_τ, 0.4), max_precision = :quad_double,
             max_steps = 400, max_dd_steps = 250, max_qd_steps = 80))
     else
@@ -723,36 +753,33 @@ Base.@nospecializeinfer @noinline function _confirm_handle_pause!(E::Endgame, st
             end
         end
     end
-    prev_p = st.accepted + st.rejected
-    res2 = drive_line(E.confirm, st, E.options.confirm_budget, false,
-        blowup_σ, blowup_thresh, E.confirm.options.max_dd_steps)
-    if res2 isa TrackState
-        E.steps += res2.accepted + res2.rejected - prev_p
-        return confirm_from_blowup!(E, res2, c_start, R, s₀)
+    res = _confirm_segment!(E, st, c_start, false, blowup_σ, blowup_thresh,
+        E.confirm.options.max_dd_steps)
+    res isa TrackState ? confirm_from_blowup!(E, res, c_start, R, s₀) : res
+end
+
+# A resumed state already includes the work done before the pause. Snapshot
+# the count before drive_line mutates that state, even if it pauses again.
+Base.@nospecializeinfer function _confirm_segment!(E::Endgame, @nospecialize(start), c_start,
+        pause, blowup_σ, blowup_thresh, dd_limit)
+    previous = start isa TrackState ? _path_steps(start) : 0
+    res = if start isa TrackState
+        drive_line(E.confirm, start, E.options.confirm_budget, pause, blowup_σ, blowup_thresh, dd_limit)
+    else
+        set_segment!(E.confirm.seg, E.homotopy, c_start, 0.0)
+        track_line(E.confirm, start, E.options.confirm_budget, pause, blowup_σ, blowup_thresh, dd_limit)
     end
-    E.steps += res2.accepted_steps + res2.rejected_steps - prev_p
-    res2
+    E.steps += _path_steps(res) - previous
+    res
 end
 
 Base.@nospecializeinfer @noinline function _confirm_track_or_drive!(E::Endgame, @nospecialize(x_or_st), c_start::Float64,
         R::EndgameResult, s₀::Int, blowup_σ::Union{Nothing,Vector{Float64}},
         blowup_thresh::Float64, dd_pause::Int)
-    prev_steps = x_or_st isa TrackState ? (x_or_st.accepted + x_or_st.rejected) : 0
-    res = if x_or_st isa TrackState
-        @endgame_route E resume
-        drive_line(E.confirm, x_or_st, E.options.confirm_budget, true,
-            blowup_σ, blowup_thresh, dd_pause)
-    else
-        set_segment!(E.confirm.seg, E.homotopy, c_start, 0.0)
-        track_line(E.confirm, x_or_st, E.options.confirm_budget, true,
-            blowup_σ, blowup_thresh, dd_pause)
-    end
-    if res isa TrackState
-        E.steps += res.accepted + res.rejected - prev_steps
-        return _confirm_handle_pause!(E, res, c_start, R, s₀, blowup_σ, blowup_thresh)
-    end
-    E.steps += res.accepted_steps + res.rejected_steps - prev_steps
-    res
+    x_or_st isa TrackState && (@endgame_route E resume)
+    res = _confirm_segment!(E, x_or_st, c_start, true, blowup_σ, blowup_thresh, dd_pause)
+    res isa TrackState || return res
+    _confirm_handle_pause!(E, res, c_start, R, s₀, blowup_σ, blowup_thresh)
 end
 
 Base.@nospecializeinfer @noinline _try_qd_confirm_failed_pos(E::Endgame,
@@ -808,16 +835,13 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
         # `prefix isa PathResult`: replay with blowup pause hook if huge coordinates appeared
         if use_chart && all(isfinite, prefix.x) &&
                 any(j -> abs(prefix.x[j]) > 100.0 * E.σ[j], eachindex(E.σ))
-            set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
-            res = track_line(E.confirm, x_in, E.options.confirm_budget, false,
-                blowup_σ, blowup_thresh)
+            res = _confirm_segment!(E, x_in, r_e, false, blowup_σ, blowup_thresh,
+                E.confirm.options.max_dd_steps)
             if res isa TrackState
-                E.steps += res.accepted + res.rejected
                 out = confirm_from_blowup!(E, res, r_e, R, s₀)
                 out isa EndgameResult && return out
                 out
             else
-                E.steps += res.accepted_steps + res.rejected_steps
                 res
             end
         else
@@ -833,7 +857,15 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
                     allow_detour)::Union{Nothing,EndgameResult}
             qd_res === nothing || return qd_res
             # A failed retry still consumed tracker steps.
-            return with_fields(R; steps = R.steps + E.steps - s₀, confirmation = prefix.status)
+            return _unconfirmed_result(R, prefix, R.steps + E.steps - s₀)
+        end
+    end
+    if _is_straight_reanchor_candidate(r)
+        # Only a full segment ending at zero can use the endgame restart.
+        ca, cb = segment_endpoints(E.confirm.seg)
+        if cb == 0 && isreal(ca) && 0 < real(ca) <= r_e
+            recovered = _restart_finish!(E, r, Float64(real(ca)))
+            recovered === nothing || return recovered
         end
     end
     steps = R.steps + E.steps - s₀
@@ -856,6 +888,6 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
             allow_detour)::Union{Nothing,EndgameResult}
     qd_res === nothing || return qd_res
     # Include unsuccessful direct retries and detours in the final count.
-    with_fields(R; steps = R.steps + E.steps - s₀, confirmation = r.status)
+    _unconfirmed_result(R, r, R.steps + E.steps - s₀)
 end
 

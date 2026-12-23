@@ -678,7 +678,8 @@ function _monodromy_strict_options(opts::MonodromyOptions)
         β_τ = min(base.β_τ, 0.15),
         max_steps = max(base.max_steps, 5_000),
         max_dd_steps = max(base.max_dd_steps, 1_000),
-        max_qd_steps = max(base.max_qd_steps, 150))
+        max_qd_steps = max(base.max_qd_steps, 150),
+        regular = _safety_only(base.regular))
 end
 
 # Worker-private storage. Allocate a vector only when the chunk first

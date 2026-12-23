@@ -1,5 +1,6 @@
-# Check ordered results outside the timed processes. No certification is implied.
+# Check ordered results and certify the regular roots of the new Tier C cases.
 include("large_inputs.jl")
+include("../harness/load_system.jl")
 BLAS.set_num_threads(1)
 
 function checked_read(path, hash)
@@ -36,12 +37,37 @@ function max_residual(F, xs, p)
     worst
 end
 
-function check(dir, inputs)
-    lines = readlines(joinpath(dir, "solve.tsv"))
+function read_table(path)
+    lines = readlines(path)
     labels = Tuple(Symbol.(split(first(lines), '\t')))
-    rows = [NamedTuple{labels}(Tuple(split(line, '\t'))) for line in lines[2:end]]
+    [NamedTuple{labels}(Tuple(split(line, '\t'))) for line in lines[2:end]]
+end
+
+function check_endgame(name, endpoints, expected)
+    path = "tier_c/$name.toml"
+    F = build_system(load_system(path), Variable, System)
+    p = instance_parameters(path)
+    counts = parse.(Int, (expected.regular, expected.singular, expected.infinity))
+    for arm in ("pr1", "pr8")
+        es = endpoints[arm]
+        actual = map(s -> count(x -> x.status === s, es), (:success, :singular, :at_infinity))
+        actual == counts && sum(actual) == length(es) ||
+            error("$arm $name expected $counts, got $actual on $(length(es)) paths")
+        xs = [x.x for x in es if x.status === :success]
+        isempty(xs) && continue
+        n = ndistinct_certified(certify(F, xs, p; level = :full))
+        n == length(xs) || error("$arm $name certified $n of $(length(xs)) regular endpoints")
+    end
+end
+
+function check(dir, inputs)
+    rows = read_table(joinpath(dir, "solve.tsv"))
     filter!(r -> r.accepted == "1", rows)
-    @assert length(unique(r.system for r in rows)) == 40 + length(LARGE_CASES)
+    legacy = Set(r.system for r in read_table(joinpath(@__DIR__, "../log/extended_84c614a8.tsv")))
+    expected = Dict(r.system => r for r in read_table(joinpath(@__DIR__, "endgame_cases.tsv")))
+    names(acsv) = Set("$(r.system)__v$i" for r in values(expected) if (r.suite == "acsv") == acsv for i in 0:2)
+    routine = names(false)
+    @assert Set(r.system for r in rows) in (legacy, routine, union(legacy, routine), names(true))
     println("system\tpair\tpaths\tstatus_changes\tfinite_pairs\tcoordinate_changes\tmax_error\tstart_residual\ttarget_residual")
     for name in unique(r.system for r in rows)
         rs = filter(r -> r.system == name, rows)
@@ -55,7 +81,10 @@ function check(dir, inputs)
         end
         start = ""
         target = ""
-        if name in LARGE_CASES
+        if occursin("__", name)
+            system = first(split(name, "__"))
+            check_endgame(system, endpoints, expected[system])
+        elseif name in LARGE_CASES
             d = checked_read(joinpath(inputs, name * ".jls"), hash)
             @assert length(d.start) == length(endpoints["main1"])
             F = InterpretedSystem(large_problem(name).F)
@@ -70,4 +99,6 @@ function check(dir, inputs)
         end
     end
 end
-check(ARGS...)
+if abspath(PROGRAM_FILE) == @__FILE__
+    check(ARGS...)
+end

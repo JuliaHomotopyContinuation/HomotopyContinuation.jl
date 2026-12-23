@@ -49,6 +49,15 @@ function check_kernel(T, A, rhs)
     @test (@allocated HomotopyContinuation.ldiv_adjoint!(x, w, rhs)) == 0
 end
 
+@testset "Positional tracker options" begin
+    o = TrackerOptions(; factorization = SplitTag())
+    names = fieldnames(typeof(o))
+    before = TrackerOptions((getfield(o, f) for f in names if f !== :regular)...)
+    @test before == o
+    untagged = TrackerOptions((getfield(o, f) for f in names if f !== :factorization)...)
+    @test untagged == TrackerOptions()
+end
+
 @testset "Tagged tracker factorizations" begin
     @var x y a b
     F = System([x^2 - a, y^2 - b], [x, y], [a, b])

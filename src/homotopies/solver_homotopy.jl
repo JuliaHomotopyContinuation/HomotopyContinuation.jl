@@ -86,6 +86,10 @@ end
 
 SolverSeg(s::SegmentState) = SolverSeg(SEG_PARAM, s.seg, s, nothing)
 SolverSeg(s::ChordSegment) = SolverSeg(SEG_CHORD, s.seg, nothing, s)
+@inline _set_restart!(S::SolverSeg, H::ParameterHomotopy, anchor) =
+    _set_restart!(S.param::SegmentState, H, anchor)
+@inline _segment_ends_at_target(S::SolverSeg) =
+    S.tag == SEG_PARAM ? _segment_ends_at_target(S.param::SegmentState) : S.seg[2] == 0
 
 _start_data(H::SolverHomotopy) = _start_data(unwrap_homotopy(H))
 
@@ -144,9 +148,12 @@ end
 
 @inline homotopy_param_dim(H::SolverHomotopy) =
     H.tag == SH_PARAM ? homotopy_param_dim(H.param::_ParamIntH) : 0
+_can_probe(H::SolverHomotopy) = _can_probe(unwrap_homotopy(H))
+_probe_inputs(H::SolverHomotopy, S::SolverSeg) =
+    _probe_inputs(H.param::_ParamIntH, S.param::SegmentState)
 @inline _is_param_homotopy(H::SolverHomotopy) = H.tag == SH_PARAM
-@inline _is_arc_param(H::SolverHomotopy) =
-    H.tag == SH_PARAM && _curved(H.param::_ParamIntH)
+@inline _keep_batch_tail(H::SolverHomotopy) =
+    H.tag == SH_PARAM && _keep_batch_tail(H.param::_ParamIntH)
 @inline _is_geo_param(H::SolverHomotopy) =
     H.tag == SH_PARAM && (H.param::_ParamIntH).path === :geometric
 @inline _is_curved_param(H::SolverHomotopy) =
@@ -436,6 +443,15 @@ end
     homotopy_prepare_taylor!(H, S, at, nothing; reuse_at)
 @inline _homotopy_prepare_taylor!(H::SolverHomotopy, S::SolverSeg, at, B::Extended, reuse_at::Bool) =
     homotopy_prepare_taylor!(H, S, at, B; reuse_at)
+
+# Only the tracking predictor can use the polynomial tape directly.
+@inline function _tracking_taylor!(u, order::Val{K}, H::SolverHomotopy, S::SolverSeg, tx, at) where {K}
+    if !WASM_BUILD && _is_curved_param(H) && H.param.F.cache.f64.eval.sequence.is_poly_ops
+        ModelKit._arc_predict!(u, H.param.F.cache.f64, order, tx, S.param.tp)
+    else
+        homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
+    end
+end
 
 @eval @noinline function _homotopy_taylor_f64_fallback!(u::Vector{ComplexF64}, ::Val{K},
         H::SolverHomotopy, S::SolverSeg, tx, incremental::Bool) where {K}

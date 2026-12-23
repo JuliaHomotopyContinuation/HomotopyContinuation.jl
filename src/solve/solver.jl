@@ -38,7 +38,8 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     nw = max(1, min(workers, Threads.nthreads(:default)))
     Hs = [k == 1 ? H : worker_homotopy(H) for k = 1:nw]
     forcing = endgame !== nothing && endgame.boundary_forcing
-    Ts_first = [Tracker(Hs[k], options, forcing) for k = 1:nw]
+    opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
+    Ts_first = [Tracker(Hs[k], opts_first, forcing) for k = 1:nw]
     # Each retry can select a different factorization.
     Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k = 1:nw], retrack)
     need_batch = _can_batch_track(Ts_first) || any(_can_batch_track, Ts_retrack) ||
@@ -48,7 +49,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Ts_rev = nothing
     Ws_rev_ref = Ref{Any}(nothing)
     if verify !== :none
-        rev_opts = with_options(TrackerOptions(); factorization = options.factorization)
+        rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)
             Hs_rev = [reverse(Hs[k]) for k = 1:nw]
             Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k = 1:nw]
@@ -486,7 +487,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecial
         return Base.inferencebarrier(_solve_torn_reusing)(S, starts, expected, rtol)::SolveResult
     end
     H = S.base_H
-    R_norm, pilot_time = _maybe_normalize_solve(H, starts;
+    R_norm = _maybe_normalize_solve(H, starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
         endgame = S.endgame, deflation = S.deflation, detours = S.detours,
@@ -496,13 +497,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecial
     pool = S.pool::_SolverPool
     n = isempty(starts) ? 1 : min(S.workers, Threads.nthreads(:default), length(starts))
     _retarget_pool!(pool, H.p, H.q, n)
-    R = _solve_core(pool.Hs[1], starts;
+    _solve_core(pool.Hs[1], starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
         endgame = S.endgame, deflation = S.deflation, detours = S.detours,
         expected, rtol, workers = S.workers, pool)
-    pilot_time > 0.0 && (R.seconds[:first] += pilot_time)
-    R
 end
 
 Base.@nospecializeinfer @noinline _stream_auto_dict(@nospecialize(S::Solver),
