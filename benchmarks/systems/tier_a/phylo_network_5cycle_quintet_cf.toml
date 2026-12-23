@@ -35,13 +35,13 @@ url = "https://arxiv.org/abs/2608.03544"
 
 [solutions]
 generic_nonsingular = 35
-count_source = "Exact Table 4 degree deg(V_{N14(v1)}) = 35; verified via HC.jl monodromy."
+count_source = "Exact Table 4 degree deg(V_{N14(v1)}) = 35; verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=35) in HC.jl 2.22.4 (t=0.007s, reg=35, cert=35, real=5, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0025s, reg=35, cert=35/35, real=5, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.24e-13). 5x5 degree-11 5-cycle phylogenetic network quintet CF witness section (4,600x Bezout deficit): Wndr.jl is 2.80x faster than HC.jl (0.0025s vs 0.0070s), certifying all 35/35 roots (5 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=35) in v2.22.4 (t=0.007s, reg=35, cert=35, real=5, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0025s, reg=35, cert=35/35, real=5, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.24e-13). 5x5 degree-11 5-cycle phylogenetic network quintet CF witness section (4,600x Bezout deficit): Wndr.jl is 2.80x faster than v2 (0.0025s vs 0.0070s), certifying all 35/35 roots (5 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

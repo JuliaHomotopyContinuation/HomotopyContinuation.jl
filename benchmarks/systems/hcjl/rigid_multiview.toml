@@ -1,6 +1,6 @@
 name = "rigid_multiview"
 tier = "HC"
-description = "Rigid two-point multiview triangulation (critical points): two 3D points x, y at prescribed squared distance delta, seen by two cameras A[:, :, k] (3x4, k = 1, 2); minimize the reprojection error of x to image point u and of y to image point v in both cameras, with Lagrange multiplier lambda. RATIONAL equations (gradient of a sum of squares of ratios). 7 unknowns (x1..x3, y1..y3, lambda), 29 parameters (u, v, delta, A). Exported from HC.jl RigidMultiView() without expansion."
+description = "Rigid two-point multiview triangulation (critical points): two 3D points x, y at prescribed squared distance delta, seen by two cameras A[:, :, k] (3x4, k = 1, 2); minimize the reprojection error of x to image point u and of y to image point v in both cameras, with Lagrange multiplier lambda. RATIONAL equations (gradient of a sum of squares of ratios). 7 unknowns (x1..x3, y1..y3, lambda), 29 parameters (u, v, delta, A). Exported from v2 RigidMultiView() without expansion."
 tags = [
   "vision",
   "triangulation",
@@ -34,7 +34,7 @@ file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/te
 
 [solutions]
 count_known = false
-count_source = "Unknown: HC.jl gives no count (the system is only used for evaluation benchmarks) and it was not computed here; see [verification]."
+count_source = "Unknown: v2 gives no count (the system is only used for evaluation benchmarks) and it was not computed here; see [verification]."
 
 [parametrization]
 kind = "explicit"
@@ -44,11 +44,11 @@ notes = "Parameter A1_4_2 means A[1, 4, 2] (row, column, camera). Equations cont
 function = "RigidMultiView()"
 location = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:1-29"
 parametrization = "parameters = [u; v; delta; vec(A)]."
-how_solved = "Not solved in the HC.jl test suite; only part of TEST_SYSTEM_COLLECTION."
+how_solved = "Not solved in the v2 test suite; only part of TEST_SYSTEM_COLLECTION."
 used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jacobian! and taylor! of every system in TEST_SYSTEM_COLLECTION (test/test_systems.jl:1003-1018) for InterpretedSystem and CompiledSystem at random x and p; it does not solve them."
 
 [verification]
 status = "not-verified"
-method = "Transcription equals HC.jl RigidMultiView() (rel. err. 6e-16). Count not determined: find_start_pair fails (parameters enter through denominators) and no start pair is available."
+method = "Transcription equals v2 RigidMultiView() (rel. err. 6e-16). Count not determined: find_start_pair fails (parameters enter through denominators) and no start pair is available."
 hc_version = "2.22.4"
 date = "2026-11-07"

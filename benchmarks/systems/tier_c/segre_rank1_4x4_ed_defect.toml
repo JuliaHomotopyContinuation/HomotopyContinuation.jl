@@ -1,6 +1,6 @@
 name = "segre_rank1_4x4_ed_defect"
 tier = "C"
-description = "Euclidean distance degree defect on the Segre variety of rank-1 4x4 matrices (Maxim, Rodriguez, Wang 2019, Example 3.3 & Eq. (29)). Seven cubic gradient equations in affine chart y_1 = 1 (vars y_2..y_4, z_1..z_4) with 16 data entries u_{jk} and 16 weights w_{jk}. Moving weights from generic w to unit weights w = 1 triggers a 98.6% ED degree drop from gEDdeg = 284 to uEDdeg = 4 (Eckart-Young theorem, 4 real singular vectors), sending 280 paths to infinity along the positive-dimensional singular isotropic locus Z = {y^T y = 0} x {z^T z = 0}; HC.jl 2.22.4 fails 1-2 of the 280 diverging paths."
+description = "Euclidean distance degree defect on the Segre variety of rank-1 4x4 matrices (Maxim, Rodriguez, Wang 2019, Example 3.3 & Eq. (29)). Seven cubic gradient equations in affine chart y_1 = 1 (vars y_2..y_4, z_1..z_4) with 16 data entries u_{jk} and 16 weights w_{jk}. Moving weights from generic w to unit weights w = 1 triggers a 98.6% ED degree drop from gEDdeg = 284 to uEDdeg = 4 (Eckart-Young theorem, 4 real singular vectors), sending 280 paths to infinity along the positive-dimensional singular isotropic locus Z = {y^T y = 0} x {z^T z = 0}; v2.22.4 fails 1-2 of the 280 diverging paths."
 tags = [
   "euclidean-distance", "ed-defect", "degree-drop", "divergent-paths",
   "segre", "hc-failure", "parameter-homotopy", "paper-extracted",
@@ -37,14 +37,14 @@ url = "https://arxiv.org/abs/1905.06758"
 
 [solutions]
 generic_nonsingular = 284
-count_source = "Exact gEDdeg = 284 -> uEDdeg = 4 (Maxim, Rodriguez, Wang 2019, Ex. 3.3); verified by HC.jl monodromy."
-target_endpoints = "4 finite regular real solutions (Eckart-Young rank-1 singular vectors) + 280 diverging paths (HC.jl 2.22.4 fails 1-2; Wndr.jl resolves all 280 with 0 failures)."
+count_source = "Exact gEDdeg = 284 -> uEDdeg = 4 (Maxim, Rodriguez, Wang 2019, Ex. 3.3); verified by v2 monodromy."
+target_endpoints = "4 finite regular real solutions (Eckart-Young rank-1 singular vectors) + 280 diverging paths (v2.22.4 fails 1-2; Wndr.jl resolves all 280 with 0 failures)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=284, 8 threads) in HC.jl 2.22.4 (0.024s: reg=4, cert=4, real_cert=4, sing=0, inf=279, fail=1) and Wndr.jl d7c50fc (0.334s, 13.74x HC: reg=4, cert=4/4 [dist=4, real=4], sing=0 [clusters=0, incon=0], inf=280, fail=0, conf=0, uns=0). Wndr.jl resolves all 4/4 certified real Eckart-Young roots + 280 at_infinity with 0 fail (beating HC.jl fail=1); PERF ISSUE: 2.2x-13.8x slower (0.053s warm / 0.334s cold vs HC 0.024s; 138 MB w=8 vs 44 MB w=1) due to lock-free thundering-herd chart template rebuilds + eager certification_system in make_chart_bundle (68.7% of w=8 samples)."
+method = "Live-verified on identical cached generic start set (|S0|=284, 8 threads) in v2.22.4 (0.024s: reg=4, cert=4, real_cert=4, sing=0, inf=279, fail=1) and Wndr.jl d7c50fc (0.334s, 13.74x v2: reg=4, cert=4/4 [dist=4, real=4], sing=0 [clusters=0, incon=0], inf=280, fail=0, conf=0, uns=0). Wndr.jl resolves all 4/4 certified real Eckart-Young roots + 280 at_infinity with 0 fail (beating v2 fail=1); PERF ISSUE: 2.2x-13.8x slower (0.053s warm / 0.334s cold vs v0.024s; 138 MB w=8 vs 44 MB w=1) due to lock-free thundering-herd chart template rebuilds + eager certification_system in make_chart_bundle (68.7% of w=8 samples)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -1,6 +1,6 @@
 name = "five_point_2view_depth"
 tier = "C"
-description = "Square 9x9 depth formulation of the 5-point 2-view relative pose problem from Hruby-Duff-Leykin-Pajdla (arXiv:2112.03424 Section 7.1 Eq. (1) & SM Section 14), obtained by setting lambda_11 = 1 and dropping pair (4,5). Even for generic data (and at real ETH3D anchor #1 from learning_minimal/5p2v/model/anchors.txt), the system has 96 isolated nonsingular solutions plus TWO isolated singular zero-depth solutions [0,0,0,0, +-a, 0,0,0,0] of extreme multiplicity 32 each (total 160 counted with multiplicities); real HC fails 71.9% of random-pair tracks."
+description = "Square 9x9 depth formulation of the 5-point 2-view relative pose problem from Hruby-Duff-Leykin-Pajdla (arXiv:2112.03424 Section 7.1 Eq. (1) & SM Section 14), obtained by setting lambda_11 = 1 and dropping pair (4,5). Even for generic data (and at real ETH3D anchor #1 from learning_minimal/5p2v/model/anchors.txt), the system has 96 isolated nonsingular solutions plus TWO isolated singular zero-depth solutions [0,0,0,0, +-a, 0,0,0,0] of extreme multiplicity 32 each (total 160 counted with multiplicities); real v2 fails 71.9% of random-pair tracks."
 tags = ["vision", "minimal-problem", "relative-pose", "high-multiplicity", "singular-endpoint", "sparse", "paper-extracted", "arxiv:2112.03424"]
 variables = ["l21", "l31", "l41", "l51", "l12", "l22", "l32", "l42", "l52"]
 parameters = ["u11", "u21", "u31", "u41", "u51", "v11", "v21", "v31", "v41", "v51", "u12", "u22", "u32", "u42", "u52", "v12", "v22", "v32", "v42", "v52"]
@@ -34,4 +34,4 @@ description = "20 image coordinates of 5 points in 2 calibrated cameras; target_
 
 [verification]
 status = "verified"
-method = "Live HC.jl 2.22.4 (generic polyhedral: 512 paths -> 96 nonsing + 2 mult-32 sing + 352 inf, 0 failed; direct target polyhedral in 0.61s: 96 nonsing [32 real] + 2 mult-32 sing [2 real] + 352 inf; p0->target in 1.60s: 96/96 nonsing, 32 real, 0 failed). Live Wndr.jl (p0->target, 96 paths, 0.038s): 96/96 regular, 96/96 certified distinct (32 real), 0 failed."
+method = "Live v2.22.4 (generic polyhedral: 512 paths -> 96 nonsing + 2 mult-32 sing + 352 inf, 0 failed; direct target polyhedral in 0.61s: 96 nonsing [32 real] + 2 mult-32 sing [2 real] + 352 inf; p0->target in 1.60s: 96/96 nonsing, 32 real, 0 failed). Live Wndr.jl (p0->target, 96 paths, 0.038s): 96/96 regular, 96/96 certified distinct (32 real), 0 failed."

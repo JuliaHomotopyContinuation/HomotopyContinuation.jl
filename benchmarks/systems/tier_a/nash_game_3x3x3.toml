@@ -48,6 +48,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 10 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 10/10 certified nonsingular (2 real, max_cond=4.37e4), 0 fail in 0.003s track + 0.007s cert (8t). Wndr.jl: 10/10 certified distinct (2 real, max||F||=8.23e-14), 0 fail in 0.001s total (8t)."
+method = "Live verified on exact 10 cached generic polyhedral starts (batch5_starts.jls). v2.22.4: 10/10 certified nonsingular (2 real, max_cond=4.37e4), 0 fail in 0.003s track + 0.007s cert (8t). Wndr.jl: 10/10 certified distinct (2 real, max||F||=8.23e-14), 0 fail in 0.001s total (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

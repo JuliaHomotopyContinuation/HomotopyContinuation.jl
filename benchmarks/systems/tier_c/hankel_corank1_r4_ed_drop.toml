@@ -1,6 +1,6 @@
 name = "hankel_corank1_r4_ed_drop"
 tier = "C"
-description = "Corank-1 5x5 Hankel matrix Euclidean Distance approximation system (Ottaviani, Spaenlehauer, Sturmfels 2013, Eq. (2.1), Cor. 3.8 & Table 4.1). Ten equations (det(H_5) = 0 plus 9 Lagrange criticality equations) in (x_1..x_9, z_0) with 9 data entries u_1..u_9 and 9 weights w_1..w_9. Generic weights Omega_9 yield exact ED degree (3^5 - 1)/2 = 121; moving to the Bombieri/binomial weights Theta_9 (w_k = binomial(8, k-1)) triggers a sharp ED degree drop 121 -> 53 (68 paths lost), where HC.jl 2.22.4 fails 55 of the 68 dropped paths."
+description = "Corank-1 5x5 Hankel matrix Euclidean Distance approximation system (Ottaviani, Spaenlehauer, Sturmfels 2013, Eq. (2.1), Cor. 3.8 & Table 4.1). Ten equations (det(H_5) = 0 plus 9 Lagrange criticality equations) in (x_1..x_9, z_0) with 9 data entries u_1..u_9 and 9 weights w_1..w_9. Generic weights Omega_9 yield exact ED degree (3^5 - 1)/2 = 121; moving to the Bombieri/binomial weights Theta_9 (w_k = binomial(8, k-1)) triggers a sharp ED degree drop 121 -> 53 (68 paths lost), where v2.22.4 fails 55 of the 68 dropped paths."
 tags = [
   "optimization", "hankel", "euclidean-distance", "ed-defect",
   "degree-drop", "hc-failure", "parameter-homotopy", "paper-extracted",
@@ -39,14 +39,14 @@ url = "https://arxiv.org/abs/1311.2376"
 
 [solutions]
 generic_nonsingular = 121
-count_source = "Exact ED degree 121 (Omega_9) -> 53 (Theta_9) (Ottaviani et al. 2013, Table 4.1); verified by HC.jl monodromy."
-target_endpoints = "53 finite regular solutions (7 real) + 68 dropped paths (HC.jl 2.22.4 classifies 13 at_infinity and fails 55)."
+count_source = "Exact ED degree 121 (Omega_9) -> 53 (Theta_9) (Ottaviani et al. 2013, Table 4.1); verified by v2 monodromy."
+target_endpoints = "53 finite regular solutions (7 real) + 68 dropped paths (v2.22.4 classifies 13 at_infinity and fails 55)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=121, 8 threads) in HC.jl 2.22.4 (0.117s: reg=53, cert=53, real_cert=7, sing=0, inf=13, fail=55) and Wndr.jl b0fade6 (0.545s, 4.65x HC: reg=53, cert=53/53 [dist=53, real=7], sing=0 [clusters=0, incon=0], inf=62, fail=6, conf=0, uns=0). Wndr.jl certifies all 53/53 regular roots (7 real) with 62 at_infinity and 6 endgame_failed (vs HC 13 inf, 55 fail); cross-process endgame_failed varies 5-9 (w=1 == w=8 within a process) while diverging paths burn ~716 endgame steps/path."
+method = "Live-verified on identical cached generic start set (|S0|=121, 8 threads) in v2.22.4 (0.117s: reg=53, cert=53, real_cert=7, sing=0, inf=13, fail=55) and Wndr.jl b0fade6 (0.545s, 4.65x v2: reg=53, cert=53/53 [dist=53, real=7], sing=0 [clusters=0, incon=0], inf=62, fail=6, conf=0, uns=0). Wndr.jl certifies all 53/53 regular roots (7 real) with 62 at_infinity and 6 endgame_failed (vs v2 13 inf, 55 fail); cross-process endgame_failed varies 5-9 (w=1 == w=8 within a process) while diverging paths burn ~716 endgame steps/path."
 hc_version = "2.22.4"
 date = "2026-12-09"

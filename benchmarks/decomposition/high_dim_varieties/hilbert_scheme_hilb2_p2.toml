@@ -89,4 +89,4 @@ status = "verified"
 method = "Randomized codim-10 homogeneous slice (1024 paths -> 21 nonsing pts) + rank(J_45x15)=10"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 122.78
-notes = "HC.jl 2.22.4 nid FAILS (returns empty [] after 122.8s) because I_4 starts with I_5 whose singular locus is Y_4 = Hilb^2(P^2) and HC.jl disables sorted=:randomized on homogeneous systems. Verified independently via 10-eq randomized homogeneous slice (21 nonsingular pts, ||F||=2.6e-16, sv[10:11]=[1.05, 5.5e-16])."
+notes = "v2.22.4 nid FAILS (returns empty [] after 122.8s) because I_4 starts with I_5 whose singular locus is Y_4 = Hilb^2(P^2) and v2 disables sorted=:randomized on homogeneous systems. Verified independently via 10-eq randomized homogeneous slice (21 nonsingular pts, ||F||=2.6e-16, sv[10:11]=[1.05, 5.5e-16])."

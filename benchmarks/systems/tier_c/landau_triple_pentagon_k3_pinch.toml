@@ -46,7 +46,7 @@ url = "https://arxiv.org/abs/2603.25454"
 
 [solutions]
 generic_nonsingular = 16
-count_source = "Exact Landau Schubert degree gamma_(3,3,3) = 16 (Thm. 4.4 & Ex. 8.4); verified by HC.jl polyhedral homotopy."
+count_source = "Exact Landau Schubert degree gamma_(3,3,3) = 16 (Thm. 4.4 & Ex. 8.4); verified by v2 polyhedral homotopy."
 target_endpoints = "All 16 paths singular: 1 isolated corank-3 (rank 9/12) mult-8 origin pinch + 4 corank-1 (rank 11/12) mult-2 points (0 regular, 0 at infinity)."
 
 [parametrization]
@@ -54,6 +54,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=16, 8 threads) in HC.jl 2.22.4 (0.005s: reg=0, cert=0, real_cert=0, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.050s, 10.26x HC: reg=0, cert=0/0 [dist=0, real=0], sing=16 [clusters=5, iso=5, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact mixed-corank collapse: Wndr.jl resolves all 16 paths into 5/5 consistent isolated clusters [2 => 4, 8 => 1] (1 corank-3 mult-8 origin pinch + 4 corank-1 mult-2, iso=5/5, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=16, 8 threads) in v2.22.4 (0.005s: reg=0, cert=0, real_cert=0, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.050s, 10.26x v2: reg=0, cert=0/0 [dist=0, real=0], sing=16 [clusters=5, iso=5, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact mixed-corank collapse: Wndr.jl resolves all 16 paths into 5/5 consistent isolated clusters [2 => 4, 8 => 1] (1 corank-3 mult-8 origin pinch + 4 corank-1 mult-2, iso=5/5, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

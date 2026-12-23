@@ -44,13 +44,13 @@ url = "https://arxiv.org/abs/1910.03305"
 
 [solutions]
 generic_nonsingular = 27383
-count_source = "Exact ED degree 27,383 from Table 1 & Thm. 4.6; verified 27,383/27,383 by HC.jl monodromy."
+count_source = "Exact ED degree 27,383 from Table 1 & Thm. 4.6; verified 27,383/27,383 by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=27383) in HC.jl 2.22.4 (warm t=1.9495s, reg=27383, real=513, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.9730s, reg=27383, cert=27383/27383, real=513, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.38e-12). Genuine rational 14x14 birational reduction of 3D 10-point sphere-fitting ED system (27,383 roots, 2,870x cleared Bezout deficit): Wndr.jl is 2.00x faster than HC.jl (0.973s vs 1.950s), certifying ALL 27,383/27,383 roots (513 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=27383) in v2.22.4 (warm t=1.9495s, reg=27383, real=513, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.9730s, reg=27383, cert=27383/27383, real=513, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.38e-12). Genuine rational 14x14 birational reduction of 3D 10-point sphere-fitting ED system (27,383 roots, 2,870x cleared Bezout deficit): Wndr.jl is 2.00x faster than v2 (0.973s vs 1.950s), certifying ALL 27,383/27,383 roots (513 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -33,6 +33,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in HC.jl 2.22.4 (0.003s: reg=0, cert=0, real_cert=0, sing=6, inf=0, fail=0) and Wndr.jl b875215 (0.006s, 2.19x HC: reg=0, cert=0/0 [dist=0, real=0], sing=6 [clusters=3, iso=0, noniso=0, unk=3, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7x7 embedded corank-3 on 1D line: Wndr.jl resolves all 6/6 paths into the exact [1 => 2, 4 => 1] clusters (2 on 1D line + 4 at embedded corank-3 point mu=243/8, 0 fail; unk=3 since rational systems skip deflation)."
+method = "Live-verified on identical cached generic start set (|S0|=6, 8 threads) in v2.22.4 (0.003s: reg=0, cert=0, real_cert=0, sing=6, inf=0, fail=0) and Wndr.jl b875215 (0.006s, 2.19x v2: reg=0, cert=0/0 [dist=0, real=0], sing=6 [clusters=3, iso=0, noniso=0, unk=3, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 7x7 embedded corank-3 on 1D line: Wndr.jl resolves all 6/6 paths into the exact [1 => 2, 4 => 1] clusters (2 on 1D line + 4 at embedded corank-3 point mu=243/8, 0 fail; unk=3 since rational systems skip deflation)."
 hc_version = "2.22.4"
 date = "2026-12-09"

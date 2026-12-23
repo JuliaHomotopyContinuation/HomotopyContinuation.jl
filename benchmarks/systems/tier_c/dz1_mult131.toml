@@ -30,7 +30,7 @@ description = "Constant-shift family x_i^4 - prod_{j!=i} x_j - p_i = 0; generic 
 
 [verification]
 status = "partial"
-method = "HC.jl 2.22.4: generic total-degree gives 256 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> 0 (and direct total-degree) gets 125 nonsingular + 1 singular origin reported with multiplicity 96 (winding 4) and FAILS 35/256 paths (:terminated_step_size_too_small). Wndr.jl (p0 -> 0): 125/125 certified regular + 1 consistent singular cluster of EXACT multiplicity 131 (windings [3, 4, 8]) at (0,0,0,0), 0 failed (0.14s)."
+method = "v2.22.4: generic total-degree gives 256 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> 0 (and direct total-degree) gets 125 nonsingular + 1 singular origin reported with multiplicity 96 (winding 4) and FAILS 35/256 paths (:terminated_step_size_too_small). Wndr.jl (p0 -> 0): 125/125 certified regular + 1 consistent singular cluster of EXACT multiplicity 131 (windings [3, 4, 8]) at (0,0,0,0), 0 failed (0.14s)."
 hc_version = "2.22.4"
 verified_count = 256
 date = "2026-12-09"

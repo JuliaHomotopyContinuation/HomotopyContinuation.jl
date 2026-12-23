@@ -24,7 +24,7 @@ file = "arXiv:2208.03931 Section 5 Example 5.2 pp. 17-18"
 
 [solutions]
 generic_nonsingular = 499
-count_source = "Live HC.jl 2.22.4 generic polyhedral on the expanded 10-var KKT coefficient family: 506 paths -> 499 nonsingular + 6 inf + 1 failed (:terminated_invalid_startvalue); arXiv:2208.03931 p. 17 reported MV 512 on the unexpanded form -> 484 KKT tuples."
+count_source = "Live v2.22.4 generic polyhedral on the expanded 10-var KKT coefficient family: 506 paths -> 499 nonsingular + 6 inf + 1 failed (:terminated_invalid_startvalue); arXiv:2208.03931 p. 17 reported MV 512 on the unexpanded form -> 484 KKT tuples."
 target_endpoints = "442 regular KKT tuples (96 real, including the 2 verified GNEs) + 5 isolated singular complementarity endpoints (14 paths: mults [4, 4, 2, 2, 2]) + 43 diverging paths at infinity."
 expected_outcome = "All 484 finite KKT tuples (including the 2 verified GNEs) recovered and certified cleanly."
 
@@ -34,4 +34,4 @@ description = "Fixed nonconvex 2-player GNEP KKT system; coefficient-parameter f
 
 [verification]
 status = "verified"
-method = "Derived symbolically from exact Example 5.2 objectives/constraints. Live HC.jl 2.22.4 (generic polyhedral: 506 paths -> 499 nonsing + 6 inf + 1 invalid_startvalue; p0->target in 1.66s: 442 nonsing [96 real] + 2 sing [mults 2,2] + 43 inf + 10 FAILED [8 max_extended_steps, 2 accuracy_limit]). Live Wndr.jl (p0->target, 499 paths, 0.919s): 0 failed, 442/442 certified distinct regular (96 real) + 14 singular in 5 consistent clusters (mults [4, 4, 2, 2, 2], windings [4, 4, 2, 1, 1]) + 43 at_infinity."
+method = "Derived symbolically from exact Example 5.2 objectives/constraints. Live v2.22.4 (generic polyhedral: 506 paths -> 499 nonsing + 6 inf + 1 invalid_startvalue; p0->target in 1.66s: 442 nonsing [96 real] + 2 sing [mults 2,2] + 43 inf + 10 FAILED [8 max_extended_steps, 2 accuracy_limit]). Live Wndr.jl (p0->target, 499 paths, 0.919s): 0 failed, 442/442 certified distinct regular (96 real) + 14 singular in 5 consistent clusters (mults [4, 4, 2, 2, 2], windings [4, 4, 2, 1, 1]) + 43 at_infinity."

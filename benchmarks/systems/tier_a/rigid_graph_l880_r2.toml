@@ -54,13 +54,13 @@ url = "https://arxiv.org/abs/1811.12800"
 
 [solutions]
 generic_nonsingular = 880
-count_source = "Proven complex embedding count c_2(L_880) = 880 (Bartzos et al. 2018, p. 16; MV = 1,536); verified by HC.jl monodromy."
+count_source = "Proven complex embedding count c_2(L_880) = 880 (Bartzos et al. 2018, p. 16; MV = 1,536); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=880, 8 threads) in HC.jl 2.22.4 (0.117s: reg=880, cert=880, real_cert=868, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.123s, 1.05x HC: reg=880, cert=880/880 [dist=880, real=868], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Both solvers rigorously certified 868/880 real realizations (settling the 860 vs 868 Maple uncertainty reported in Bartzos et al. 2018 p. 17)."
+method = "Live-verified on identical cached generic start set (|S0|=880, 8 threads) in v2.22.4 (0.117s: reg=880, cert=880, real_cert=868, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.123s, 1.05x v2: reg=880, cert=880/880 [dist=880, real=868], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Both solvers rigorously certified 868/880 real realizations (settling the 860 vs 868 Maple uncertainty reported in Bartzos et al. 2018 p. 17)."
 hc_version = "2.22.4"
 date = "2026-12-09"

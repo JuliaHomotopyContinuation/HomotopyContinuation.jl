@@ -112,13 +112,13 @@ url = "https://arxiv.org/abs/1011.1091"
 
 [solutions]
 generic_nonsingular = 126
-count_source = "Exact Schubert number 126 (Hauenstein & Sottile 2010, Sec. 5.4); verified by HC.jl monodromy (126/126 all real at osculating target)."
+count_source = "Exact Schubert number 126 (Hauenstein & Sottile 2010, Sec. 5.4); verified by v2 monodromy (126/126 all real at osculating target)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=126, 8 threads) in HC.jl 2.22.4 (0.404s: reg=126, cert=126, real_cert=126, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.353s, 0.87x HC: reg=126, cert=126/126 [dist=126, real=126], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 126/126 solutions rigorously certified real (Shapiro-Shapiro / MTV theorem) on 32x32 bilinear Schubert F_S in 0.353s (1.15x faster than HC.jl)."
+method = "Live-verified on identical cached generic start set (|S0|=126, 8 threads) in v2.22.4 (0.404s: reg=126, cert=126, real_cert=126, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.353s, 0.87x v2: reg=126, cert=126/126 [dist=126, real=126], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 126/126 solutions rigorously certified real (Shapiro-Shapiro / MTV theorem) on 32x32 bilinear Schubert F_S in 0.353s (1.15x faster than v2)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -59,4 +59,4 @@ method = "HomotopyContinuation.jl 2.22.4 nid (sorted = :randomized)"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 6.81
 hcjl_nid_sorted = "randomized"
-notes = "HC.jl nid returns EMPTY [] with BOTH default sorted=true and sorted=false because V(f1,f2) has multiplicity 2; recovers [1 => [2, 2]] with sorted=:randomized. Ignores the 8 embedded singular points."
+notes = "v2 nid returns EMPTY [] with BOTH default sorted=true and sorted=false because V(f1,f2) has multiplicity 2; recovers [1 => [2, 2]] with sorted=:randomized. Ignores the 8 embedded singular points."

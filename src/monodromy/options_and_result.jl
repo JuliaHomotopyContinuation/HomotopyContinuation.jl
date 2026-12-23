@@ -156,7 +156,7 @@ function _monodromy_graph(graph, reuse_loops, slice)
     slice || reuse_loops === :random ? :K4 : :arc_grid
 end
 
-# The HC wrapper also needs the rule to select its default round limit.
+# The v2 wrapper also needs the rule to select its default round limit.
 # It receives the original count keywords, before aliases are resolved.
 function _monodromy_stopping(fixed_limit, slice=false; stopping=:auto, graph=:auto, reuse_loops=:all, edges_per_pair=3,
         expected=nothing, expected_orbits=nothing, target_solutions_count=nothing,
@@ -178,7 +178,7 @@ struct _PointComparison{D}
     distance::D
     atol::Float64
     rtol::Float64
-    triangle_inequality::Bool
+    triangle_inequality::Union{Nothing,Bool}
 end
 
 struct _ClassComparison{C}
@@ -194,6 +194,11 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   `min_solutions = 1`, `timeout = Inf`, `trace_test = :auto`, `trace_tol = 1e-6`,
   `stop_callback = nothing`. If both counts are given, the same fiber must
   reach both targets. The point count includes expanded symmetry images.
+- Set `catch_interrupt = true` to keep the solutions found so far on Ctrl+C. The running
+  batches are completed first, and the result has the status `:interrupted`. A second Ctrl+C
+  stops immediately.
+- With `permutations = true`, the search completes the current round after it reaches the
+  target count. Otherwise the permutations would not be known for all solutions.
 - **Tracking & Certification**: `certify = :auto` (`:auto | :mild | :full | :none`),
   `profile = :fast`, `options = nothing`, `tearing = :safe`,
   `workers = Threads.nthreads(:default)`.
@@ -222,6 +227,9 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   open mesh reset validation, while repaired collisions that still close
   cleanly are treated as neutral. Set `max_loops_no_progress` to
   override the limit.
+- New parameters are drawn at the scale of the given parameters. If one of them is much
+  smaller than the others or than 1, the search changes to a common scale after five rounds
+  without progress. It does not stop before it has used this scale in five rounds.
 - Monodromy tracks regular fibers in `mode = :main` without an endgame.
   Both `endgame = nothing` and `endgame = false` select this behavior.
   Each fast leg allows 10,000 steps, 3,000 double-double steps, 400
@@ -252,6 +260,8 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   this path. Work repeated since the last checkpoint can produce repeated rows.
 - Set `distance`, `unique_points_atol` or `unique_points_rtol` to group
   solutions numerically in full coordinates. This can merge distinct roots.
+  A custom distance is tested for the triangle inequality on a few points. Set
+  `triangle_inequality = false` if it does not hold for all points.
 - Set `same_class = (x, y, p) -> ...` or `same_class = (x, y) -> ...` to
   retain one representative per class. The Boolean relation must be preserved
   in both directions along every tracking path. HomotopyContinuation supplies read-only full
@@ -290,6 +300,7 @@ struct MonodromyOptions{O<:Union{Nothing,TrackerOptions}}
     checkpoint_revision::Int
     failure_log::Union{Nothing,String}
     comparison::Union{Nothing,_PointComparison,_ClassComparison}
+    catch_interrupt::Bool
 end
 
 MonodromyOptions(; kwargs...) = _monodromy_options(nothing, :parameters; kwargs...)
@@ -308,6 +319,7 @@ function _monodromy_options(system, mode::Symbol;
     trace_test_tol::Real = 1e-6,
     trace_tol::Real = trace_test_tol,
     stop_callback = nothing,
+    catch_interrupt::Bool = false,
     endgame = nothing,
     certify::Symbol = :auto,
     profile::Symbol = :fast,
@@ -444,8 +456,8 @@ function _monodromy_options(system, mode::Symbol;
         isfinite(atol) && isfinite(rtol) && min(atol, rtol) >= 0 ||
             throw(ArgumentError("invalid point tolerance"))
         isnothing(sym) || throw(ArgumentError("use either a custom distance or a symmetry group"))
-        ti = something(triangle_inequality, true)
-        comparison = _PointComparison(something(distance, _point_distance), atol, rtol, ti)
+        comparison = _PointComparison(something(distance, _point_distance), atol, rtol,
+            triangle_inequality)
         tearing = :none
     end
     # A start or a target can describe the full fiber. Component searches
@@ -486,6 +498,7 @@ function _monodromy_options(system, mode::Symbol;
         checkpoint_revision,
         isnothing(failure_log) ? nothing : abspath(failure_log),
         comparison,
+        catch_interrupt,
     )
 end
 

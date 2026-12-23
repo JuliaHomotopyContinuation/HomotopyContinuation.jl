@@ -1,6 +1,6 @@
 name = "tacnode_critical_curvature_mult26"
 tier = "C"
-description = "Critical curvature points of a perturbed plane tacnode x^4 - y^2 = 0 (2 variables): specializing (a,b,d)->(0,0,0) collapses ALL 26 finite paths into a single isolated corank-2 multiplicity-26 origin singularity of deflation depth >= 3 (HC.jl fails 25/26 paths)."
+description = "Critical curvature points of a perturbed plane tacnode x^4 - y^2 = 0 (2 variables): specializing (a,b,d)->(0,0,0) collapses ALL 26 finite paths into a single isolated corank-2 multiplicity-26 origin singularity of deflation depth >= 3 (v2 fails 25/26 paths)."
 tags = ["singularity", "high_multiplicity", "corank_2", "deflation_depth_3", "curvature"]
 variables = ["x", "y"]
 parameters = ["a", "b", "d"]
@@ -25,6 +25,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=26, 8 threads) in HC.jl 2.22.4 (0.007s: reg=0, cert=0, real_cert=0, sing=26, inf=0, fail=0) and Wndr.jl b875215 (0.019s, 2.59x HC: reg=0, cert=0/0 [dist=0, real=0], sing=26 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact complete 26-to-1 collapse: Wndr.jl resolves ALL 26/26 paths into the single isolated corank-2 mult-26 origin cluster [26 => 1] with iso=1/1, consistent=true, 0 fail in 0.019s."
+method = "Live-verified on identical cached generic start set (|S0|=26, 8 threads) in v2.22.4 (0.007s: reg=0, cert=0, real_cert=0, sing=26, inf=0, fail=0) and Wndr.jl b875215 (0.019s, 2.59x v2: reg=0, cert=0/0 [dist=0, real=0], sing=26 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact complete 26-to-1 collapse: Wndr.jl resolves ALL 26/26 paths into the single isolated corank-2 mult-26 origin cluster [26 => 1] with iso=1/1, consistent=true, 0 fail in 0.019s."
 hc_version = "2.22.4"
 date = "2026-12-09"

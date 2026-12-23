@@ -35,16 +35,16 @@ julia --project=benchmarks/hc benchmarks/overdetermined/verify_hcjl.jl [name1 na
 
 ---
 
-## Verified Benchmark Roster (30/30 PASS in `HC.jl 2.22.4`)
+## Verified Benchmark Roster (30/30 PASS in `v2.22.4`)
 
 ### Tier 1 — Smoke & Unit Tests (`:smoke`, 6 systems, 3–10 roots)
 
-| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | HC.jl `mon` / `trk` | Key Feature |
+| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | v2 `mon` / `trk` | Key Feature |
 |---|---|---:|---:|---:|---|---|
 | `twisted_cubic_slice` | `1710.06362` / `1912.04394` | `5 × 4` (`1`) | 9 | **3** | 4.9s* / 0.23s | Simplest non-CI curve slice + chart |
 | `seiler_prime_curve_slice` | `1602.00700` §8.4 | `4 × 3` (`1`) | 4 | **3** | 1.6s / 0.07s | Affine rational cubic curve + slice |
 | `eigenvector_pencil_n4_slice` | `2606.20432` Prop. 2.2 | `6 × 4` (`2`) | 9 | **6** | 1.9s / 0.07s | 4 determinantal cubics + slice + chart |
-| `minors_3x5_linear` | HC.jl `minors` companion | `10 × 3` (`7`) | 60 | **10** | 1.9s / 0.07s | Pure cubics; 10 roots vs 27 squared Bézout |
+| `minors_3x5_linear` | v2 `minors` companion | `10 × 3` (`7`) | 60 | **10** | 1.9s / 0.07s | Pure cubics; 10 roots vs 27 squared Bézout |
 | `five_point_demazure_reduced` | `2112.03444` §4 Eqs. 8–10 | `9 × 3` (`6`) | 36 | **10** | 1.6s / 0.07s | Nullspace-reduced 5-pt Demazure cubics |
 | `five_point_demazure_full` | `1710.06362` / `2212.01596` | `16 × 9` (`7`) | 39 | **10** | 2.2s / 0.08s | 9 Demazure + `det(E)` + 5 epipolar + chart (deg 1, 3) |
 
@@ -52,7 +52,7 @@ julia --project=benchmarks/hc benchmarks/overdetermined/verify_hcjl.jl [name1 na
 
 ### Tier 2 — Computer Vision Minimal Problems (`:vision`, 9 systems, 7–312 roots)
 
-| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | HC.jl `mon` / `trk` | Key Feature |
+| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | v2 `mon` / `trk` | Key Feature |
 |---|---|---:|---:|---:|---|---|
 | `five_point_Rt` | `2507.10407` §2.3 & §5 | `12 × 11` (`1`) | 30 | **20** | 2.3s / 0.08s | $\mathbb{Z}_2$ twisted pair (`group_action`); `det(R)-1` locally dependent yet halves 40→20 |
 | `five_point_Rt_redundant` | `2507.10407` §5 (verbatim) | `15 × 11` (`4`) | 30 | **20** | 2.5s / 0.08s | Keeps 3 exact duplicate rows of $RR^\top - I$ |
@@ -66,7 +66,7 @@ julia --project=benchmarks/hc benchmarks/overdetermined/verify_hcjl.jl [name1 na
 
 ### Tier 3 — High-Excess Varieties & Determinantal ED (`:high_excess`, 7 systems, `ex = 3` to `35`)
 
-| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | HC.jl `mon` / `trk` | Key Feature |
+| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | v2 `mon` / `trk` | Key Feature |
 |---|---|---:|---:|---:|---|---|
 | `c3z3_quiver_moduli_slice` | `1210.6038` §4.1.1 | `14 × 9` (`5`) | 50 | **6** | 1.4s / 0.09s | 9 F-term quadrics + 5 affine slices |
 | `grassmann_gr24_ed_11` | `2601.22843` Thm. 5.1 | `10 × 6` (`4`) | 10 | **12** | 3.9s / 0.08s | ED-general surface `(1,1)` in $\operatorname{Gr}(2,4)$, 5×5 minors |
@@ -78,7 +78,7 @@ julia --project=benchmarks/hc benchmarks/overdetermined/verify_hcjl.jl [name1 na
 
 ### Tier 4 — Physics & Exact Polynomial Syzygies (`:physics`, 2 systems)
 
-| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | HC.jl `mon` / `trk` | Key Feature |
+| System | Paper (arXiv) | `m × n` (`ex`) | `k` | Roots | v2 `mon` / `trk` | Key Feature |
 |---|---|---:|---:|---:|---|---|
 | `dipole_cluster_n2` | `1408.4412` SI Eqs. 1–3 | `8 × 6` (`2`) | 9 | **12** | 1.2s / 0.09s | 2 exact cross-product syzygies, $\mathbb{Z}_2$ polarity `x -> -x` |
 | `dipole_cluster_n3` | `1408.4412` SI Eqs. 1–3 | `12 × 9` (`3`) | 27 | **120** | 3.5s / 0.10s | 3 exact syzygies; specializes 120→96 on equilateral triangle |

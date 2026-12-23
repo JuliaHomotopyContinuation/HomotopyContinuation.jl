@@ -49,6 +49,6 @@ section = "Sections 1.3 & 2.1"
 
 [verification]
 status = "verified"
-method = "Multilinear slice verification via HC.jl 2.22.4 solve"
+method = "Multilinear slice verification via v2.22.4 solve"
 hcjl_nid_matches = false
 notes = "Multiprojective system; live slices verified e=(1,0)->3 and e=(0,1)->1 nonsingular witness points (Segre deg 4)."

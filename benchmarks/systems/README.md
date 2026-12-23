@@ -2,7 +2,7 @@
 
 A collection of polynomial systems for benchmarking **parameter-homotopy path
 tracking** that does not depend on any one solver. Each system comes with its provenance and its expected number of
-solutions. Every system is one TOML file that HomotopyContinuation.jl (HC.jl), wndr, or any other solver
+solutions. Every system is one TOML file that HomotopyContinuation.jl (v2), wndr, or any other solver
 can read. The equations use plain infix syntax that Julia's `Meta.parse` accepts.
 
 ```
@@ -11,7 +11,7 @@ benchmarks/systems/
   tier_b/   stress / scaling families (coefficient-parameter families, path-jumping constructions)
   tier_c/   endgame targets: non-generic target parameters with singular or infinite endpoints
   tier_d/   large systems: many unknowns, many terms, many parameters (generate.jl writes them)
-  hcjl/     every system from HC.jl's test suite and benchmarks/ that is not already in tier_a-c
+  hcjl/     every system from v2's test suite and benchmarks/ that is not already in tier_a-c
   validate.jl
 ```
 
@@ -73,8 +73,8 @@ method = "..."
 hc_version = "2.22.4"
 verified_count = 40
 
-[hcjl]                             # hcjl/ files: how HC.jl itself parametrizes and solves the system
-[start_data]                       # pointers to GPU-HC start/target data files
+[hcjl]                             # hcjl/ files: how v2 itself parametrizes and solves the system
+[start_data]                       # pointers to GPU-v2 start/target data files
 [external]                         # kind = "pointer": where the data lives
 ```
 
@@ -97,20 +97,20 @@ evaluator to copy).
   `generic_nonsingular`.
 - `pointer`: the data is too large or is already well curated elsewhere. `[external]` names the
   repository, the revision and the files.
-- `fixed`: not a parameter family (for example HC.jl's overdetermined `minors`).
+- `fixed`: not a parameter family (for example v2's overdetermined `minors`).
 
-**Parameter order matters.** Parameters are listed in the order of the source (for HC.jl systems,
+**Parameter order matters.** Parameters are listed in the order of the source (for v2 systems,
 `System(...).parameters` order). Value vectors such as `start_parameters` use that order.
 
-**Verification.** HC.jl 2.22.4 (Julia 1.13.3) was used in a scratch environment. Equations taken
-from HC.jl were compared with the original HC.jl functions at random complex points. Equations taken
+**Verification.** v2.22.4 (Julia 1.13.3) was used in a scratch environment. Equations taken
+from v2 were compared with the original v2 functions at random complex points. Equations taken
 from PHCpack were compared with the PHCpack Demo files. In both cases the agreement is about 1e-16
 (stewgou40 agrees to 2e-10 because PHCpack rounds its coefficients). The counts were then
 recomputed in one of three ways:
 
 - `monodromy_solve`: a lower bound that stops after 10-20 loops without progress.
 - a polyhedral or total-degree `solve`.
-- for GPU-HC problems, monodromy from one GPU-HC start solution, plus a check that all GPU-HC start
+- for GPU-v2 problems, monodromy from one GPU-v2 start solution, plus a check that all GPU-v2 start
   solutions have a small residual.
 
 `[verification]` records the method used for each system.
@@ -118,9 +118,9 @@ recomputed in one of three ways:
 ## Systems
 
 `#x` / `#p`: number of unknowns / parameters. `count`: generic nonsingular solution count.
-`HC.jl ref` points to the HC.jl source the system was taken from, at commit `0cbf1e27` (HC.jl 2.22.4).
+`v2 ref` points to the v2 source the system was taken from, at commit `0cbf1e27` (v2.22.4).
 
-| tier | system | #x | #p | count | verified (HC.jl 2.22.4) | tags | source | HC.jl ref |
+| tier | system | #x | #p | count | verified (v2.22.4) | tags | source | v2 ref |
 |---|---|---|---|---|---|---|---|---|
 | A | [`acetylene_stretch_bend_cp`](tier_a/acetylene_stretch_bend_cp.toml) | 7 | 3 | 1696 | yes | chemical_physics, molecular_spectroscopy, hamiltonian, symmetry | https://arxiv.org/abs/nlin/0408038 |  |
 | A | [`algebraic_square_peg_d5`](tier_a/algebraic_square_peg_d5.toml) | 4 | 21 | 260 | yes | discrete_geometry, real_algebraic_geometry, symmetry, medium | https://arxiv.org/abs/1403.5979 |  |
@@ -385,20 +385,20 @@ recomputed in one of three ways:
 | C | [`verschelde_cascade_3d2d1d0d`](tier_c/verschelde_cascade_3d2d1d0d.toml) | 4 | 4 | 24 | yes | positive_dimensional, mixed_dimension, excess_3d, excess_2d | https://arxiv.org/abs/1804.03807 |  |
 | C | [`wronski_honeycomb_delta7_mu`](tier_c/wronski_honeycomb_delta7_mu.toml) | 3 | 0 | 1764 | yes | positive-dimensional, missed-solutions, tropical, real-solutions | arXiv:2411.10776 Eq. (18) & Figure 2 (delta=7, omega=mu) |  |
 | C | [`zeng_empirical_singular_ex1`](tier_c/zeng_empirical_singular_ex1.toml) | 3 | 0 | 124 | yes | empirical-data, near-positive-dimensional, ill-conditioned, multiprecision | arXiv:2102.09496 Section 7 Example 1 p. 9 |  |
-| HC | [`biochem_network1`](hcjl/biochem_network1.toml) | 3 | 10 | 3 | yes (3) | chemistry, reaction-network, steady-states | HomotopyContinuation.jl:benchmarks/bio-chemical-rection-networks.jl:19-44 | benchmarks/bio-chemical-rection-networks.jl:19-44 |
-| HC | [`biochem_network2`](hcjl/biochem_network2.toml) | 3 | 8 | 6 | yes (6) | chemistry, reaction-network, steady-states | HomotopyContinuation.jl:benchmarks/bio-chemical-rection-networks.jl:46-104 | benchmarks/bio-chemical-rection-networks.jl:46-104 |
-| HC | [`biochem_network4`](hcjl/biochem_network4.toml) | 1 | 3 | 3 | yes (3) | chemistry, reaction-network, univariate | HomotopyContinuation.jl:benchmarks/bio-chemical-rection-networks.jl:106-125 | benchmarks/bio-chemical-rection-networks.jl:106-125 |
-| HC | [`cyclic5`](hcjl/cyclic5.toml) | 5 | 0 | 70 | yes (70) | coefficient-parameter, symmetric, polyhedral | HomotopyContinuation.jl:test/test_systems.jl:72-77 (cyclic(n), n = 5) | test/test_systems.jl:72-77 |
-| HC | [`cyclooctane`](hcjl/cyclooctane.toml) | 17 | 36 | 1408 | partial | chemistry, molecular-conformation, witness-set | HomotopyContinuation.jl:test/test_systems.jl:57-70 (cyclo, 15 equations, no slice) | test/test_systems.jl:57-70; benchmarks/cyclooctane.jl:1-29 |
-| HC | [`fano_quintic_lines`](hcjl/fano_quintic_lines.toml) | 6 | 125 | 2875 | yes (2875) | enumerative-geometry, parameter-homotopy, large-count | HomotopyContinuation.jl:test/test_systems.jl:730-870 (fano_quintic) | test/test_systems.jl:730-870 |
-| HC | [`four_bar_tracker_case`](hcjl/four_bar_tracker_case.toml) | 24 | 16 | 8652 | yes (single path) | kinematics, single-path, path-jumping | HomotopyContinuation.jl:test/test_cases/four_bar.jl:1-97 | test/test_cases/four_bar.jl:1-97 |
-| HC | [`minors_3x5`](hcjl/minors_3x5.toml) | 3 | 0 | 80 | yes (80) | overdetermined, fixed, excess-solutions | HomotopyContinuation.jl:test/test_systems.jl:131-692 (minors) | test/test_systems.jl:131-692 |
-| HC | [`moments3_gaussian_mixture`](hcjl/moments3_gaussian_mixture.toml) | 9 | 9 | 1350 | yes (1350) | statistics, parameter-homotopy, symmetric | HomotopyContinuation.jl:test/test_systems.jl:903-952 (moments3) | test/test_systems.jl:903-952 |
-| HC | [`rigid_multiview`](hcjl/rigid_multiview.toml) | 7 | 29 | n/a | no | vision, triangulation, critical-points | HomotopyContinuation.jl:test/test_systems.jl:1-29 (RigidMultiView | test/test_systems.jl:1-29 |
-| HC | [`small_rational`](hcjl/small_rational.toml) | 6 | 8 | n/a | n/a | rational, evaluation-only, not-square | HomotopyContinuation.jl:test/test_systems.jl:981-995 (small_rational) | test/test_systems.jl:981-995 |
-| HC | [`sqrt_parameters`](hcjl/sqrt_parameters.toml) | 2 | 2 | 6 | yes (6) | non-polynomial-parameters, sqrt, small | HomotopyContinuation.jl:test/test_systems.jl:997-1001 (sqrt_parameters) | test/test_systems.jl:997-1001 |
-| HC | [`steiner_higher_prec_case`](hcjl/steiner_higher_prec_case.toml) | 15 | 30 | 3264 | yes (single path) | enumerative-geometry, single-path, near-singular | HomotopyContinuation.jl:test/test_cases/steiner_higher_prec.jl:1-153 | test/test_cases/steiner_higher_prec.jl:1-153 |
-| HC | [`tritangents`](hcjl/tritangents.toml) | 12 | 20 | 720 | yes (720) | enumerative-geometry, parameter-homotopy, symmetric | HomotopyContinuation.jl:test/test_systems.jl:31-53 (Tritangtens) | test/test_systems.jl:31-53 |
+| v2 | [`biochem_network1`](hcjl/biochem_network1.toml) | 3 | 10 | 3 | yes (3) | chemistry, reaction-network, steady-states | HomotopyContinuation.jl:benchmarks/bio-chemical-rection-networks.jl:19-44 | benchmarks/bio-chemical-rection-networks.jl:19-44 |
+| v2 | [`biochem_network2`](hcjl/biochem_network2.toml) | 3 | 8 | 6 | yes (6) | chemistry, reaction-network, steady-states | HomotopyContinuation.jl:benchmarks/bio-chemical-rection-networks.jl:46-104 | benchmarks/bio-chemical-rection-networks.jl:46-104 |
+| v2 | [`biochem_network4`](hcjl/biochem_network4.toml) | 1 | 3 | 3 | yes (3) | chemistry, reaction-network, univariate | HomotopyContinuation.jl:benchmarks/bio-chemical-rection-networks.jl:106-125 | benchmarks/bio-chemical-rection-networks.jl:106-125 |
+| v2 | [`cyclic5`](hcjl/cyclic5.toml) | 5 | 0 | 70 | yes (70) | coefficient-parameter, symmetric, polyhedral | HomotopyContinuation.jl:test/test_systems.jl:72-77 (cyclic(n), n = 5) | test/test_systems.jl:72-77 |
+| v2 | [`cyclooctane`](hcjl/cyclooctane.toml) | 17 | 36 | 1408 | partial | chemistry, molecular-conformation, witness-set | HomotopyContinuation.jl:test/test_systems.jl:57-70 (cyclo, 15 equations, no slice) | test/test_systems.jl:57-70; benchmarks/cyclooctane.jl:1-29 |
+| v2 | [`fano_quintic_lines`](hcjl/fano_quintic_lines.toml) | 6 | 125 | 2875 | yes (2875) | enumerative-geometry, parameter-homotopy, large-count | HomotopyContinuation.jl:test/test_systems.jl:730-870 (fano_quintic) | test/test_systems.jl:730-870 |
+| v2 | [`four_bar_tracker_case`](hcjl/four_bar_tracker_case.toml) | 24 | 16 | 8652 | yes (single path) | kinematics, single-path, path-jumping | HomotopyContinuation.jl:test/test_cases/four_bar.jl:1-97 | test/test_cases/four_bar.jl:1-97 |
+| v2 | [`minors_3x5`](hcjl/minors_3x5.toml) | 3 | 0 | 80 | yes (80) | overdetermined, fixed, excess-solutions | HomotopyContinuation.jl:test/test_systems.jl:131-692 (minors) | test/test_systems.jl:131-692 |
+| v2 | [`moments3_gaussian_mixture`](hcjl/moments3_gaussian_mixture.toml) | 9 | 9 | 1350 | yes (1350) | statistics, parameter-homotopy, symmetric | HomotopyContinuation.jl:test/test_systems.jl:903-952 (moments3) | test/test_systems.jl:903-952 |
+| v2 | [`rigid_multiview`](hcjl/rigid_multiview.toml) | 7 | 29 | n/a | no | vision, triangulation, critical-points | HomotopyContinuation.jl:test/test_systems.jl:1-29 (RigidMultiView | test/test_systems.jl:1-29 |
+| v2 | [`small_rational`](hcjl/small_rational.toml) | 6 | 8 | n/a | n/a | rational, evaluation-only, not-square | HomotopyContinuation.jl:test/test_systems.jl:981-995 (small_rational) | test/test_systems.jl:981-995 |
+| v2 | [`sqrt_parameters`](hcjl/sqrt_parameters.toml) | 2 | 2 | 6 | yes (6) | non-polynomial-parameters, sqrt, small | HomotopyContinuation.jl:test/test_systems.jl:997-1001 (sqrt_parameters) | test/test_systems.jl:997-1001 |
+| v2 | [`steiner_higher_prec_case`](hcjl/steiner_higher_prec_case.toml) | 15 | 30 | 3264 | yes (single path) | enumerative-geometry, single-path, near-singular | HomotopyContinuation.jl:test/test_cases/steiner_higher_prec.jl:1-153 | test/test_cases/steiner_higher_prec.jl:1-153 |
+| v2 | [`tritangents`](hcjl/tritangents.toml) | 12 | 20 | 720 | yes (720) | enumerative-geometry, parameter-homotopy, symmetric | HomotopyContinuation.jl:test/test_systems.jl:31-53 (Tritangtens) | test/test_systems.jl:31-53 |
 
 ### Tier D: large systems
 
@@ -415,7 +415,7 @@ other tiers.
 `#terms`: number of monomials in the unknowns, summed over all equations, after expansion
 (parameters count as coefficients).
 
-| system | #x | #p | #terms | max deg | count | verified (HC.jl 2.22.4) | tags | source |
+| system | #x | #p | #terms | max deg | count | verified (v2.22.4) | tags | source |
 |---|---|---|---|---|---|---|---|---|
 | [`katsura15`](tier_d/katsura15.toml) | 16 | 0 | 216 | 2 | 32768 | yes (32768) | sparse, coefficient-parameter | PolynomialTestSystems.jl:src/systems.jl (katsura) |
 | [`katsura20`](tier_d/katsura20.toml) | 21 | 0 | 362 | 2 | 1048576 | no | sparse, coefficient-parameter | PolynomialTestSystems.jl:src/systems.jl (katsura) |
@@ -434,7 +434,7 @@ Notes on tier D:
 - **Counts.** For `cyclic10` the count is for the coefficient family (mixed volume 35940); the
   system with all coefficients 1 has 34940 isolated solutions (Dai-Kim-Kojima 2003).
   `katsura15` and `katsura20` have torus mixed volume below 2^n (32730 for n = 15), like
-  `katsura12`. `eco15` and `noon9`: the counts 2^(n-2) and 3^n - 2n match the HC.jl mixed volume for
+  `katsura12`. `eco15` and `noon9`: the counts 2^(n-2) and 3^n - 2n match the v2 mixed volume for
   every n = 8..16 and n = 5..9.
 - **`bvp_quadratic_n100`** is meant for tracking a few paths (for example the real solutions of the
   unforced problem at `example_parameters`) in a large sparse system. Its count 2^100 does not fit
@@ -446,7 +446,7 @@ Notes on tier D:
 - **Dense systems** are the coefficient-parameter families themselves; the total-degree start
   system is a member (see each file).
 - **Considered but not included**: the Chandrasekhar H-equation for n = 16 (PHCpack `chandra4-6`
-  family, mixed volume 2^(n-1)). HC.jl 2.22.4 polyhedral finds only 124 of 128 solutions at n = 8,
+  family, mixed volume 2^(n-1)). v2.22.4 polyhedral finds only 124 of 128 solutions at n = 8,
   823 of 2048 at n = 12 and about 3000 of 32768 at n = 16 (solutions with norm 1e5 and larger), and
   monodromy did not get past one solution, so the count could not be checked.
 
@@ -456,26 +456,26 @@ Notes on tier D:
   reducible variety (monodromy from one point finds 632 of 1408). `hcjl/biochem_network4` has
   `x = 0` as a separate component (monodromy finds 2 of 3). Count these systems with a
   complete start system.
-- **Endgame findings with HC.jl 2.22.4** (tier C): the parameter homotopy from a generic member
-  of `hyperbolic_6_6` to its target fails on all 12 paths, although HC.jl's total-degree homotopy
+- **Endgame findings with v2.22.4** (tier C): the parameter homotopy from a generic member
+  of `hyperbolic_6_6` to its target fails on all 12 paths, although v2's total-degree homotopy
   handles the target. Issue #614 (`double_root_issue614`) still occasionally fails, in 2 of 10
   runs.
 - **bacillus**: one polyhedral run at a random complex `T` returned 43 instead of 44, so this
   badly scaled system is a useful robustness test.
 - **Alt's four-bar**: `tier_a/alt_nine_point_four_bar` and `hcjl/four_bar_tracker_case` contain
-  the same 24x24 system (HC.jl `four_bar()`). The tier A file is the full 8652-path parameter
-  homotopy; 1442 is the count up to the 6-fold cognate/relabeling symmetry. The hcjl file is HC.jl's
+  the same 24x24 system (v2 `four_bar()`). The tier A file is the full 8652-path parameter
+  homotopy; 1442 is the count up to the 6-fold cognate/relabeling symmetry. The hcjl file is v2's
   single hard path from complex parameters `p` to physical parameters `q`
   (`test/test_cases/four_bar.jl`), with its start solution. It is stored with 8 digits only, so
   its residual is 4.4e-7: refine it with Newton's method before tracking.
-- **Steiner**: `hcjl/steiner_higher_prec_case` is HC.jl's single path (complex `p` -> real `q`)
+- **Steiner**: `hcjl/steiner_higher_prec_case` is v2's single path (complex `p` -> real `q`)
   that passes close to a singularity and needs extended-precision residuals for 1-2 steps.
-- **GPU-HC problems** (5-point, Chicago, triangulation): the equations are copied from the
-  MATLAB generator files. GPU-HC also ships start parameters and start solutions (`[start_data]`,
-  paths relative to `GPU-HC/problems/`). The triangulation counts (31, 142) are for GPU-HC's
+- **GPU-v2 problems** (5-point, Chicago, triangulation): the equations are copied from the
+  MATLAB generator files. GPU-v2 also ships start parameters and start solutions (`[start_data]`,
+  paths relative to `GPU-v2/problems/`). The triangulation counts (31, 142) are for GPU-v2's
   formulation with consecutive-pair epipolar constraints; exact 3-view triangulation has 47
   stationary points.
-- **katsura12**: HC.jl's `mixed_volume` reports 4020 (torus count). The affine count is 4096,
+- **katsura12**: v2's `mixed_volume` reports 4020 (torus count). The affine count is 4096,
   because 76 solutions have a zero coordinate. A purely toric polyhedral start system therefore
   misses solutions.
 - **Pointers only**: `tier_b/algpath_clustered_roots` (algpath-bench JSON instances). The dense
@@ -484,5 +484,5 @@ Notes on tier D:
 - **Not included**: no reliable copyable source with known counts was found for larger power-flow
   instances (for example IEEE test cases). `tier_a/lossless_powerflow_k4` and
   `tier_d/lossless_powerflow_k10` use a complete-graph formulation written for this collection.
-  The larger GPU-HC/MINUS vision problems (e.g. `generalized_3views_6lines`, 600 solutions; `uncalibrated_trifocal_rel_pos_CH`,
-  5344 tracks) are not copied; see `auto-data-gen-tools/p2c-problems/` in the GPU-HC repository.
+  The larger GPU-v2/MINUS vision problems (e.g. `generalized_3views_6lines`, 600 solutions; `uncalibrated_trifocal_rel_pos_CH`,
+  5344 tracks) are not copied; see `auto-data-gen-tools/p2c-problems/` in the GPU-v2 repository.

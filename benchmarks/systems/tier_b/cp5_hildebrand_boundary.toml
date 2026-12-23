@@ -1,6 +1,6 @@
 name = "cp5_hildebrand_boundary"
 tier = "B"
-description = "Line-slice intersection system for the Hildebrand algebraic boundary hypersurface V_Hi of the 5x5 completely positive matrix cone CP_5 (Pfeffer & Samper 2021, Def. 2.5 & Thm. 2.9). Consists of 15 quadratic factorization equations (Y*Y^T)_{ij} = (A_0)_{ij} + t*(A_1)_{ij} for sparse cyclic-band factor matrix Y in W plus the quintic Hildebrand locus equation y11*y22*y33*y44*y55 - y13*y24*y35*y41*y52 = 0 (16x16, 30 parameters). Has exactly 320 generic nonsingular complex solutions (10 distinct t-intersections times 2^5 = 32 column sign-flip symmetry orbits; Groebner bases yield no answer and HC.jl polyhedral homotopy fails 31/2,560 paths)."
+description = "Line-slice intersection system for the Hildebrand algebraic boundary hypersurface V_Hi of the 5x5 completely positive matrix cone CP_5 (Pfeffer & Samper 2021, Def. 2.5 & Thm. 2.9). Consists of 15 quadratic factorization equations (Y*Y^T)_{ij} = (A_0)_{ij} + t*(A_1)_{ij} for sparse cyclic-band factor matrix Y in W plus the quintic Hildebrand locus equation y11*y22*y33*y44*y55 - y13*y24*y35*y41*y52 = 0 (16x16, 30 parameters). Has exactly 320 generic nonsingular complex solutions (10 distinct t-intersections times 2^5 = 32 column sign-flip symmetry orbits; Groebner bases yield no answer and v2 polyhedral homotopy fails 31/2,560 paths)."
 tags = [
   "conic-optimization", "completely-positive", "symmetry", "quintic",
   "parameter-homotopy", "paper-extracted", "arxiv:2108.11928",
@@ -47,13 +47,13 @@ url = "https://arxiv.org/abs/2108.11928"
 
 [solutions]
 generic_nonsingular = 320
-count_source = "Exact count 320 = 10 * 2^5 (verified by HC.jl polyhedral homotopy and Z_2^5-quotiented monodromy; matches Pfeffer & Samper 2021 Cor. 2.10)."
+count_source = "Exact count 320 = 10 * 2^5 (verified by v2 polyhedral homotopy and Z_2^5-quotiented monodromy; matches Pfeffer & Samper 2021 Cor. 2.10)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=320, 8 threads) in HC.jl 2.22.4 (0.029s: reg=320, cert=320, real_cert=64, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.012s, 0.42x HC: reg=320, cert=320/320 [dist=320, real=64], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 2.4x faster than HC.jl (320/320 certified = 10 distinct t values x 2^5 column sign flips)."
+method = "Live-verified on identical cached generic start set (|S0|=320, 8 threads) in v2.22.4 (0.029s: reg=320, cert=320, real_cert=64, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.012s, 0.42x v2: reg=320, cert=320/320 [dist=320, real=64], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 2.4x faster than v2 (320/320 certified = 10 distinct t values x 2^5 column sign flips)."
 hc_version = "2.22.4"
 date = "2026-12-09"

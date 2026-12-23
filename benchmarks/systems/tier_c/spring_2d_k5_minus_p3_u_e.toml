@@ -29,7 +29,7 @@ file = "arXiv:2609.03143 Section 2.2, Fig. 6 & Table 4"
 
 [solutions]
 generic_nonsingular = 1088
-count_source = "HC.jl 2.22.4 polyhedral solve at generic complex parameters: 31,488 paths (matching Table 4 verbatim!) -> 1,088 nonsingular + 26,967 inf + 3,433 failed (lower bound if any failed paths were finite). Monodromy from a single seed finds only 1 solution due to disconnected incidence variety."
+count_source = "v2.22.4 polyhedral solve at generic complex parameters: 31,488 paths (matching Table 4 verbatim!) -> 1,088 nonsingular + 26,967 inf + 3,433 failed (lower bound if any failed paths were finite). Monodromy from a single seed finds only 1 solution due to disconnected incidence variety."
 target_endpoints = "592 nonsingular (248 real, matching Table 4 verbatim!) + 103 singular solutions (695 total in Table 4) + paths diverging to infinity from generic p0."
 expected_outcome = "592 certified distinct regular endpoints + clean singular classification (no LAPACK crash or path failures)."
 
@@ -39,7 +39,7 @@ description = "7 spring stiffnesses k_ij and 7 rest lengths l_ij for the 7 edges
 
 [verification]
 status = "partial"
-method = "HC.jl 2.22.4: matches Table 4's exact 31,488 polyhedral paths and 592 target nonsingular solutions! Generic polyhedral: 1,088 nonsingular + 26,967 inf + 3,433 FAILED (monodromy finds only 1 solution); parameter homotopy p0 -> target (1,088 paths): 592 nonsingular (272 real total) + 44 singular + 250 inf + 176 FAILED. Wndr.jl (p0 -> target, 1,088 paths): CRASHES with ArgumentError('invalid argument #4 to LAPACK call') in cond(J) inside check_regular (src/endgame.jl:657) due to non-finite Jacobian entry."
+method = "v2.22.4: matches Table 4's exact 31,488 polyhedral paths and 592 target nonsingular solutions! Generic polyhedral: 1,088 nonsingular + 26,967 inf + 3,433 FAILED (monodromy finds only 1 solution); parameter homotopy p0 -> target (1,088 paths): 592 nonsingular (272 real total) + 44 singular + 250 inf + 176 FAILED. Wndr.jl (p0 -> target, 1,088 paths): CRASHES with ArgumentError('invalid argument #4 to LAPACK call') in cond(J) inside check_regular (src/endgame.jl:657) due to non-finite Jacobian entry."
 hc_version = "2.22.4"
 verified_count = 1088
 date = "2026-12-09"

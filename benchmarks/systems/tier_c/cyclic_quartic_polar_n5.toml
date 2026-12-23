@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/2002.04707"
 
 [solutions]
 generic_nonsingular = 204
-count_source = "Exact generic nonsingular count 204 for F_A(x) = f_5(Ax) + s_5(Ax)^2 (Bezout 324; verified by HC.jl polyhedral homotopy)."
+count_source = "Exact generic nonsingular count 204 for F_A(x) = f_5(Ax) + s_5(Ax)^2 (Bezout 324; verified by v2 polyhedral homotopy)."
 target_endpoints = "84 finite regular complex solutions + 63 singular points (mults 1, 2, 4) on the positive-dimensional real singular locus."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=204, 8 threads) in HC.jl 2.22.4 (0.105s: reg=84, cert=84, real_cert=0, sing=79, inf=0, fail=0) and Wndr.jl b0fade6 (0.339s, 3.24x HC: reg=84, cert=84/84 [dist=84, real=0], sing=120 [clusters=40, incon=0], inf=0, fail=0, conf=0, uns=0). On deduplicated 204 distinct starts (HC.jl polyhedral emitted 2 exact duplicates before dedup), Wndr.jl resolves 84/84 certified regular + exact 40 consistent singular clusters [2=>20, 4=>20] (incon=0, 0 fail; vs HC 79 fractured singular clusters)."
+method = "Live-verified on identical cached generic start set (|S0|=204, 8 threads) in v2.22.4 (0.105s: reg=84, cert=84, real_cert=0, sing=79, inf=0, fail=0) and Wndr.jl b0fade6 (0.339s, 3.24x v2: reg=84, cert=84/84 [dist=84, real=0], sing=120 [clusters=40, incon=0], inf=0, fail=0, conf=0, uns=0). On deduplicated 204 distinct starts (v2 polyhedral emitted 2 exact duplicates before dedup), Wndr.jl resolves 84/84 certified regular + exact 40 consistent singular clusters [2=>20, 4=>20] (incon=0, 0 fail; vs v2 79 fractured singular clusters)."
 hc_version = "2.22.4"
 date = "2026-12-09"

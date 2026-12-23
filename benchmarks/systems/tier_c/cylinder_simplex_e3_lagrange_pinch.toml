@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.005s: reg=12, cert=12, real_cert=12, sing=22, inf=2, fail=0) and Wndr.jl e54dc52+dirty (0.021s, 4.51x HC: reg=12, cert=12/12 [dist=12, real=12], sing=24 [clusters=14, iso=0, noniso=14, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which misclassifies 2 finite excess-line paths as infinity): Wndr.jl certifies all 12/12 real regular roots and resolves ALL 24/24 singular paths on the 6 1D Lagrange excess lines ([1 => 4, 2 => 10]) with noniso=14/14, inf=0, 0 fail in 0.021s."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.005s: reg=12, cert=12, real_cert=12, sing=22, inf=2, fail=0) and Wndr.jl e54dc52+dirty (0.021s, 4.51x v2: reg=12, cert=12/12 [dist=12, real=12], sing=24 [clusters=14, iso=0, noniso=14, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over v2.22.4 (which misclassifies 2 finite excess-line paths as infinity): Wndr.jl certifies all 12/12 real regular roots and resolves ALL 24/24 singular paths on the 6 1D Lagrange excess lines ([1 => 4, 2 => 10]) with noniso=14/14, inf=0, 0 fail in 0.021s."
 hc_version = "2.22.4"
 date = "2026-12-10"

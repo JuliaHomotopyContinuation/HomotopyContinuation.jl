@@ -37,6 +37,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.002s: reg=4, cert=4, real_cert=2, sing=8, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 0.75x HC: reg=4, cert=4/4 [dist=4, real=2], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl is 1.33x faster than HC.jl (0.001s vs 0.002s), certifying all 4/4 regular roots (2 real) and classifying all 8/8 coordinate-line endpoints as isolated=false (noniso=8/8, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in v2.22.4 (0.002s: reg=4, cert=4, real_cert=2, sing=8, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 0.75x v2: reg=4, cert=4/4 [dist=4, real=2], sing=8 [clusters=8, iso=0, noniso=8, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl is 1.33x faster than v2 (0.001s vs 0.002s), certifying all 4/4 regular roots (2 real) and classifying all 8/8 coordinate-line endpoints as isolated=false (noniso=8/8, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

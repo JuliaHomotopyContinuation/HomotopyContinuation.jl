@@ -31,7 +31,7 @@ url = "https://arxiv.org/abs/1606.05563"
 
 [solutions]
 generic_nonsingular = 256
-count_source = "Exact generic count 2^{n-2} = 256 (Bliss & Verschelde 2016, Sec. 6); verified by HC.jl."
+count_source = "Exact generic count 2^{n-2} = 256 (Bliss & Verschelde 2016, Sec. 6); verified by v2."
 target_endpoints = "1 isolated singular point (0,...,0) of corank 8 and exact multiplicity 256 (all 256 paths collapse simultaneously)."
 
 [parametrization]
@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=256, 8 threads) in HC.jl 2.22.4 (0.005s: reg=0, cert=0, real_cert=0, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc (0.060s, 13.15x HC: reg=0, cert=0/0 [dist=0, real=0], sing=256 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact corank-8 mult-256 total collapse [256=>1] (consistent=true, isolated=true, ||x||=5.3e-31, 0 fail); PERF ISSUE: Wndr.jl 13.1x slower (0.061s vs 0.005s, 112 MB alloc) because check_regular unconditionally invokes 512-bit arb_certify! on all 256 m=2 singular paths (63.5% of endgame time)."
+method = "Live-verified on identical cached generic start set (|S0|=256, 8 threads) in v2.22.4 (0.005s: reg=0, cert=0, real_cert=0, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc (0.060s, 13.15x v2: reg=0, cert=0/0 [dist=0, real=0], sing=256 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact corank-8 mult-256 total collapse [256=>1] (consistent=true, isolated=true, ||x||=5.3e-31, 0 fail); PERF ISSUE: Wndr.jl 13.1x slower (0.061s vs 0.005s, 112 MB alloc) because check_regular unconditionally invokes 512-bit arb_certify! on all 256 m=2 singular paths (63.5% of endgame time)."
 hc_version = "2.22.4"
 date = "2026-12-09"

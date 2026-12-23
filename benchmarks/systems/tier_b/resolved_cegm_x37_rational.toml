@@ -30,13 +30,13 @@ url = "https://arxiv.org/abs/2106.07142"
 
 [solutions]
 generic_nonsingular = 3127
-count_source = "Exact Remark B.1 count (3,127, computed with HC.jl by S. Telen); verified via HC.jl monodromy."
+count_source = "Exact Remark B.1 count (3,127, computed with v2 by S. Telen); verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=3127) in HC.jl 2.22.4 (t=0.3387s, reg=3101, cert=3101, real=2047, sing=20, inf=0, fail=6) and Wndr.jl (t=0.2614s, reg=3123, cert=3123/3123, real=2068, sing=4[cl=4,iso=0,non=0,unk=4,inc=0], inf=0, fail=0, max|F|=4.46e-03). Genuine rational 6x6 resolved CEGM X(3,7) scattering system (3,127 roots, severe multiscale cond up to 4e20): Wndr.jl outperforms HC.jl (certifying 3,123/3,127 with 2,068 real and 0 fail in 0.261s vs HC's 3,101 cert, 20 sing, 6 fail in 0.339s). WNDR ISSUE: 4 genuinely simple real roots (paths 1059, 2398, 2456, 3088; w=1, kappa_eq=1.04e12..3.71e12) are falsely classified as :singular ([1 => 4]) even though certify_endpoint!(cc, r.x, p1, 0; level=:full, max_precision=256) immediately certifies all 4/4. ROOT CAUSE (src/endgame.jl:689-762, 984, 1055-1056): kappa >= pert_cond_limit=1e12 skips Float64 contraction and calls _is_positive_dim_tangent, where stepping delta in (1e-4, 2.718e-4) along v_min yields equilibrated residual ~ delta/kappa <= 2.7e-16 < 1e-11 on iteration 1 even for a linear nonsingular map, returning true and suppressing Arb."
+method = "Live-verified on identical cached generic starts (S0=3127) in v2.22.4 (t=0.3387s, reg=3101, cert=3101, real=2047, sing=20, inf=0, fail=6) and Wndr.jl (t=0.2614s, reg=3123, cert=3123/3123, real=2068, sing=4[cl=4,iso=0,non=0,unk=4,inc=0], inf=0, fail=0, max|F|=4.46e-03). Genuine rational 6x6 resolved CEGM X(3,7) scattering system (3,127 roots, severe multiscale cond up to 4e20): Wndr.jl outperforms v2 (certifying 3,123/3,127 with 2,068 real and 0 fail in 0.261s vs v2's 3,101 cert, 20 sing, 6 fail in 0.339s). WNDR ISSUE: 4 genuinely simple real roots (paths 1059, 2398, 2456, 3088; w=1, kappa_eq=1.04e12..3.71e12) are falsely classified as :singular ([1 => 4]) even though certify_endpoint!(cc, r.x, p1, 0; level=:full, max_precision=256) immediately certifies all 4/4. ROOT CAUSE (src/endgame.jl:689-762, 984, 1055-1056): kappa >= pert_cond_limit=1e12 skips Float64 contraction and calls _is_positive_dim_tangent, where stepping delta in (1e-4, 2.718e-4) along v_min yields equilibrated residual ~ delta/kappa <= 2.7e-16 < 1e-11 on iteration 1 even for a linear nonsingular map, returning true and suppressing Arb."
 hc_version = "2.22.4"
 date = "2026-12-10"

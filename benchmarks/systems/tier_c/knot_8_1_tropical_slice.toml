@@ -1,6 +1,6 @@
 name = "knot_8_1_tropical_slice"
 tier = "C"
-description = "Ten-variable ideal of the A-polynomial curve of the knot 8_1 (Brake-Hauenstein-Liddell 2016, Sec. 5.1 Eq. (6)) intersected with a parametrized hyperplane slice (Algorithm 3). On the torus (C*)^10 the variety is a degree-22 curve C (coexisting with 4 extraneous multiplicity > 1 degree-3 curves in C^10); tracking the 22 generic witness points to the coordinate hyperplane w2 = 0 forces 15 paths to infinity and 7 paths into a multiplicity-7 singular coordinate-axis intersection (Sec. 4.7), where HC.jl 2.22.4 fails on all 7 singular paths while Wndr.jl resolves the consistent mult-7 cluster with 0 failures."
+description = "Ten-variable ideal of the A-polynomial curve of the knot 8_1 (Brake-Hauenstein-Liddell 2016, Sec. 5.1 Eq. (6)) intersected with a parametrized hyperplane slice (Algorithm 3). On the torus (C*)^10 the variety is a degree-22 curve C (coexisting with 4 extraneous multiplicity > 1 degree-3 curves in C^10); tracking the 22 generic witness points to the coordinate hyperplane w2 = 0 forces 15 paths to infinity and 7 paths into a multiplicity-7 singular coordinate-axis intersection (Sec. 4.7), where v2.22.4 fails on all 7 singular paths while Wndr.jl resolves the consistent mult-7 cluster with 0 failures."
 tags = [
   "tropical-geometry", "knot-theory", "singular", "infinity",
   "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:1605.04203",
@@ -37,13 +37,13 @@ url = "https://arxiv.org/abs/1605.04203"
 [solutions]
 generic_nonsingular = 22
 count_source = "Brake-Hauenstein-Liddell 2016 Sec. 5.1: V_{C*}(I) is a degree-22 curve C (22 smooth witness points on a generic hyperplane)."
-target_endpoints = "On the coordinate hyperplane w2 = 0, 15 paths diverge to infinity and 7 paths converge to a single multiplicity-7 singular coordinate-axis corner (z=(1,1,1,0,1), w=(0,0,0,1,0), ||x||=sqrt(5)); HC.jl 2.22.4 fails on all 7 singular paths (terminated_step_size_too_small at t~1e-48) while Wndr.jl resolves the consistent mult-7 winding-7 cluster with 0 failures."
+target_endpoints = "On the coordinate hyperplane w2 = 0, 15 paths diverge to infinity and 7 paths converge to a single multiplicity-7 singular coordinate-axis corner (z=(1,1,1,0,1), w=(0,0,0,1,0), ||x||=sqrt(5)); v2.22.4 fails on all 7 singular paths (terminated_step_size_too_small at t~1e-48) while Wndr.jl resolves the consistent mult-7 winding-7 cluster with 0 failures."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 22 cached generic polyhedral starts (batch5_starts.jls) targeting w2 = 0. HC.jl 2.22.4: 0 reg, 0 sing, 15 inf, 7 FAILED (all terminated_step_size_too_small at t~1e-48..1e-49) in 0.003s (8t). Wndr.jl: 0 reg, 7 sing in 1 consistent cluster of exact mult=7 (winding=7, 0 inconsistent), 15 inf, 0 fail in 0.025s warm (8t)."
+method = "Live verified on exact 22 cached generic polyhedral starts (batch5_starts.jls) targeting w2 = 0. v2.22.4: 0 reg, 0 sing, 15 inf, 7 FAILED (all terminated_step_size_too_small at t~1e-48..1e-49) in 0.003s (8t). Wndr.jl: 0 reg, 7 sing in 1 consistent cluster of exact mult=7 (winding=7, 0 inconsistent), 15 inf, 0 fail in 0.025s warm (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

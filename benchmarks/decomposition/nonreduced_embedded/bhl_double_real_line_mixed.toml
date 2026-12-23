@@ -62,7 +62,7 @@ section = "Section 8.2 / Example 7.4"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + randomized hyperplane slice multiplicity check"
+method = "v2.22.4 nid + randomized hyperplane slice multiplicity check"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 3.86
-notes = "Reduced-only HC.jl nid recovers dim 1 [1, 1] and dim 0 [1], dropping the double real line V(y,z); linear slice confirmed mults [1, 1, 2] with mult-2 on V(y,z)."
+notes = "Reduced-only v2 nid recovers dim 1 [1, 1] and dim 0 [1], dropping the double real line V(y,z); linear slice confirmed mults [1, 1, 2] with mult-2 on V(y,z)."

@@ -175,6 +175,6 @@ description = "lam: load parameter; f1..fN: forcing samples f(t_k). example_para
 
 [verification]
 status = "partial"
-method = "Count by the argument in count_source. Small members checked with HC.jl total-degree solve at lam = 3: N = 8 gives 256 nonsingular for random complex f and for f = 0; N = 10 gives 1024 nonsingular for both."
+method = "Count by the argument in count_source. Small members checked with v2 total-degree solve at lam = 3: N = 8 gives 256 nonsingular for random complex f and for f = 0; N = 10 gives 1024 nonsingular for both."
 hc_version = "2.22.4"
 date = "2026-11-08"

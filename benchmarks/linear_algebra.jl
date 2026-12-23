@@ -1,5 +1,5 @@
 # LU factorization and solve: HomotopyContinuation.SplitLU vs HomotopyContinuation.jl's lu!/lu_ldiv! and LAPACK.
-# HC.jl cannot share an environment with HomotopyContinuation (SymEngine_jll versions differ), so its
+# v2 cannot share an environment with HomotopyContinuation (SymEngine_jll versions differ), so its
 # routines are copied below from v2.22.4 src/linear_algebra.jl (MIT, see
 # LICENSE-HomotopyContinuation).
 #

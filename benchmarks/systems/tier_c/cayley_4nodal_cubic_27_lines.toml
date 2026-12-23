@@ -1,6 +1,6 @@
 name = "cayley_4nodal_cubic_27_lines"
 tier = "C"
-description = "27 lines on the Clebsch-to-Cayley cubic pencil (4 variables): specializing t -> 0 onto the general-position affine Cayley 4-nodal cubic collapses 27 real lines into 3 isolated regular real lines plus 6 simultaneous exact corank-2 multiplicity-4 real lines (HC.jl fails 17/27 paths)."
+description = "27 lines on the Clebsch-to-Cayley cubic pencil (4 variables): specializing t -> 0 onto the general-position affine Cayley 4-nodal cubic collapses 27 real lines into 3 isolated regular real lines plus 6 simultaneous exact corank-2 multiplicity-4 real lines (v2 fails 17/27 paths)."
 tags = ["singularity", "corank_2", "multiplicity_4", "algebraic_geometry", "galois_branch"]
 variables = ["a1", "a2", "b1", "b2"]
 parameters = ["t"]
@@ -27,6 +27,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=27, 8 threads) in HC.jl 2.22.4 (0.025s: reg=0, cert=0, real_cert=0, sing=19, inf=0, fail=8) and Wndr.jl b875215 (0.451s, 18.33x HC: reg=3, cert=3/3 [dist=3, real=3], sing=24 [clusters=6, iso=3, noniso=3, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major endpoint win over HC.jl 2.22.4 (which fails 8/27 and misses all 3 regular real lines!): Wndr.jl certifies all 3/3 regular real lines and resolves all 6 exact corank-2 mult-4 real tetrahedron-edge lines [4 => 6] (0 fail, warm 0.268s = 10.9x HC). ISSUE: deflate_singular! gets iso=true in 1 stage (coranks=[2], res=1.9e-29..7.9e-17) on the 3 edges through V0=(0,0,0), but FAILS (conv=false, stg=3, coranks=[2,1,1], res=Inf, iso=false) on the 3 projectively S_4-isomorphic edges V1-V2, V1-V3, V2-V3 even when started at exact rational coordinates (|F|==0.0 on V1-V2) and with tearing=:none."
+method = "Live-verified on identical cached generic start set (|S0|=27, 8 threads) in v2.22.4 (0.025s: reg=0, cert=0, real_cert=0, sing=19, inf=0, fail=8) and Wndr.jl b875215 (0.451s, 18.33x v2: reg=3, cert=3/3 [dist=3, real=3], sing=24 [clusters=6, iso=3, noniso=3, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major endpoint win over v2.22.4 (which fails 8/27 and misses all 3 regular real lines!): Wndr.jl certifies all 3/3 regular real lines and resolves all 6 exact corank-2 mult-4 real tetrahedron-edge lines [4 => 6] (0 fail, warm 0.268s = 10.9x v2). ISSUE: deflate_singular! gets iso=true in 1 stage (coranks=[2], res=1.9e-29..7.9e-17) on the 3 edges through V0=(0,0,0), but FAILS (conv=false, stg=3, coranks=[2,1,1], res=Inf, iso=false) on the 3 projectively S_4-isomorphic edges V1-V2, V1-V3, V2-V3 even when started at exact rational coordinates (|F|==0.0 on V1-V2) and with tearing=:none."
 hc_version = "2.22.4"
 date = "2026-12-09"

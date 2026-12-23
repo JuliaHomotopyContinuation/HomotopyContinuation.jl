@@ -170,6 +170,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=3700, 8 threads) in HC.jl 2.22.4 (23.740s: reg=3700, cert=3700, real_cert=364, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (3.701s, 0.16x HC: reg=3700, cert=3700/3700 [dist=3700, real=364], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 6.4x faster than HC.jl (3.701s vs 23.740s), certifying all 3,700/3,700 solutions (364 real) on 48x48 bilinear MIMO IA (7.6e10x Bezout deficiency)."
+method = "Live-verified on identical cached generic start set (|S0|=3700, 8 threads) in v2.22.4 (23.740s: reg=3700, cert=3700, real_cert=364, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (3.701s, 0.16x v2: reg=3700, cert=3700/3700 [dist=3700, real=364], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 6.4x faster than v2 (3.701s vs 23.740s), certifying all 3,700/3,700 solutions (364 real) on 48x48 bilinear MIMO IA (7.6e10x Bezout deficiency)."
 hc_version = "2.22.4"
 date = "2026-12-09"

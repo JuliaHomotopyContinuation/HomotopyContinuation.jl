@@ -31,14 +31,14 @@ url = "https://arxiv.org/abs/1810.06271"
 
 [solutions]
 generic_nonsingular = 32
-count_source = "Exact Bezout 2^5 = 32; verified 32/32 by HC.jl monodromy."
-target_endpoints = "At [1,1,1,0,0,0,0]: 100% all-singular 0D (0 regular, 0 inf) — 1 isolated corank-4 (rank 7/11) mult-16 folded conformation + 8 isolated mult-2 singularities (16+16=32; HC.jl fails 3/32)."
+count_source = "Exact Bezout 2^5 = 32; verified 32/32 by v2 monodromy."
+target_endpoints = "At [1,1,1,0,0,0,0]: 100% all-singular 0D (0 regular, 0 inf) — 1 isolated corank-4 (rank 7/11) mult-16 folded conformation + 8 isolated mult-2 singularities (16+16=32; v2 fails 3/32)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=32) in HC.jl 2.22.4 (warm t=0.0037s, reg=1, real=1, sing=10, inf=0, fail=3) and Wndr.jl (warm t=0.0075s, reg=0, cert=0/0, real=0, sing=32[cl=9,iso=9,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 11x11 cyclohexane collinear folded slice (HC.jl fails 3/32 and misclassifies 1 mult-2 root as ns): Wndr.jl resolves the exact 100% all-singular 0D fiber — 1 isolated corank-4 mult-16 folded conformation + 8 isolated mult-2 singularities ([2=>8, 16=>1], iso=9/9, dim=0, 0 fail) in 0.007s."
+method = "Live-verified on identical cached generic starts (S0=32) in v2.22.4 (warm t=0.0037s, reg=1, real=1, sing=10, inf=0, fail=3) and Wndr.jl (warm t=0.0075s, reg=0, cert=0/0, real=0, sing=32[cl=9,iso=9,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 11x11 cyclohexane collinear folded slice (v2 fails 3/32 and misclassifies 1 mult-2 root as ns): Wndr.jl resolves the exact 100% all-singular 0D fiber — 1 isolated corank-4 mult-16 folded conformation + 8 isolated mult-2 singularities ([2=>8, 16=>1], iso=9/9, dim=0, 0 fail) in 0.007s."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -19,14 +19,14 @@ url = "https://arxiv.org/abs/math/0103170"
 
 [solutions]
 generic_nonsingular = 49
-count_source = "Exact full-Bezout count 7^2 = 49 with zero infinity roots; verified via HC.jl polyhedral solve."
-target_endpoints = "32 multiscale regular roots (4 real minima near (+-1,+-1) + 28 outer complex roots up to |x|~45) + 17 paths collapsing into ONE isolated corank-2 mult-17 origin (HC.jl 2.22.4 fails all 17/17 origin paths!)."
+count_source = "Exact full-Bezout count 7^2 = 49 with zero infinity roots; verified via v2 polyhedral solve."
+target_endpoints = "32 multiscale regular roots (4 real minima near (+-1,+-1) + 28 outer complex roots up to |x|~45) + 17 paths collapsing into ONE isolated corank-2 mult-17 origin (v2.22.4 fails all 17/17 origin paths!)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=49) in HC.jl 2.22.4 (t=0.0022s, reg=32, cert=32, real=4, sing=0, inf=0, fail=17) and Wndr.jl (t=0.0032s, reg=32, cert=32/32, real=4, sing=17[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=5.02e-05). Signature win over HC.jl 2.22.4 (which fails ALL 17/17 origin paths!): Wndr.jl certifies all 32/32 multiscale regular roots (4 real global minima near (+-1,+-1) + 28 outer roots up to |x|~45) and resolves all 17/17 paths into ONE exact isolated corank-2 (rank 0/2) cluster [17 => 1] at (0,0) (iso=1, consistent=true, 0 fail) in 0.0032s."
+method = "Live-verified on identical cached generic starts (S0=49) in v2.22.4 (t=0.0022s, reg=32, cert=32, real=4, sing=0, inf=0, fail=17) and Wndr.jl (t=0.0032s, reg=32, cert=32/32, real=4, sing=17[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=5.02e-05). Signature win over v2.22.4 (which fails ALL 17/17 origin paths!): Wndr.jl certifies all 32/32 multiscale regular roots (4 real global minima near (+-1,+-1) + 28 outer roots up to |x|~45) and resolves all 17/17 paths into ONE exact isolated corank-2 (rank 0/2) cluster [17 => 1] at (0,0) (iso=1, consistent=true, 0 fail) in 0.0032s."
 hc_version = "2.22.4"
 date = "2026-12-10"

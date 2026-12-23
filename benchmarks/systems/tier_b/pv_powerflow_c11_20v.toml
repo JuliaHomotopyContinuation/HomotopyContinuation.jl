@@ -46,13 +46,13 @@ url = "https://arxiv.org/abs/2010.03069"
 
 [solutions]
 generic_nonsingular = 2772
-count_source = "Exact cyclic power-flow count for C_11: 11 * binomial(10,5) = 2,772; verified via HC.jl monodromy."
+count_source = "Exact cyclic power-flow count for C_11: 11 * binomial(10,5) = 2,772; verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=2772) in HC.jl 2.22.4 (t=0.1544s, reg=2772, cert=2772, real=566, sing=0, inf=0, fail=0) and Wndr.jl (t=0.077s, reg=2772, cert=2772/2772, real=566, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.17e-06). 20-variable pure quadratic odd-cycle C_11 lossless PV-bus power flow system (2,772 roots, 378x Bezout deficit): Wndr.jl is 2.01x faster than HC.jl (0.077s vs 0.154s), certifying ALL 2,772/2,772 roots (566 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=2772) in v2.22.4 (t=0.1544s, reg=2772, cert=2772, real=566, sing=0, inf=0, fail=0) and Wndr.jl (t=0.077s, reg=2772, cert=2772/2772, real=566, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.17e-06). 20-variable pure quadratic odd-cycle C_11 lossless PV-bus power flow system (2,772 roots, 378x Bezout deficit): Wndr.jl is 2.01x faster than v2 (0.077s vs 0.154s), certifying ALL 2,772/2,772 roots (566 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

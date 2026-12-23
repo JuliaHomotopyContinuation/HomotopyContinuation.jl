@@ -17,7 +17,7 @@ file = "arXiv:2411.10776 Eq. (18) & Figure 2 (delta=7, omega=mu)"
 
 [solutions]
 generic_nonsingular = 1764
-count_source = "Live HC.jl 2.22.4 generic polyhedral (1,924 paths -> 1,764 nonsingular + 5 sing [12,4,4,2,2] + 136 failed :terminated_step_size_too_small). At target unit coefficients, msolve Table 2 proves dim > 0 (positive-dimensional component missed by HC.jl v2.11.0)."
+count_source = "Live v2.22.4 generic polyhedral (1,924 paths -> 1,764 nonsingular + 5 sing [12,4,4,2,2] + 136 failed :terminated_step_size_too_small). At target unit coefficients, msolve Table 2 proves dim > 0 (positive-dimensional component missed by v2.11.0)."
 target_endpoints = "4 certified isolated real solutions + positive-dimensional singular component(s) (dim > 0 proved by msolve Table 2)."
 expected_outcome = "All isolated regular solutions certified alongside clean singular detection of paths landing on the positive-dimensional component."
 
@@ -27,4 +27,4 @@ description = "Fixed Wronski honeycomb meta-system (unit coefficients); coeffici
 
 [verification]
 status = "verified"
-method = "Minimal height mu(i,j) verified against Figure 2 and all 63 tight honeycomb parallelogram inequalities. Live HC.jl 2.22.4 (direct target polyhedral, 1,924 paths, 0.42s: 1,728 nonsing [4 real] + 3 sing [1 real, mults 12,6,6] + 36 inf + 136 FAILED :terminated_step_size_too_small — exact repro of Table 1's 4 cert real + 1 sing real; generic polyhedral: 1,764 nonsing + 5 sing + 136 failed; p0->target on 1,764 starts in 1.43s: 1,728 nonsing [4 real] + 36 inf, 0 failed). Live Wndr.jl (p0->target, 1,764 paths, 0.150s — 9.5x faster): 1,728/1,728 certified distinct (4 real) + 36 at_infinity, 0 failed."
+method = "Minimal height mu(i,j) verified against Figure 2 and all 63 tight honeycomb parallelogram inequalities. Live v2.22.4 (direct target polyhedral, 1,924 paths, 0.42s: 1,728 nonsing [4 real] + 3 sing [1 real, mults 12,6,6] + 36 inf + 136 FAILED :terminated_step_size_too_small — exact repro of Table 1's 4 cert real + 1 sing real; generic polyhedral: 1,764 nonsing + 5 sing + 136 failed; p0->target on 1,764 starts in 1.43s: 1,728 nonsing [4 real] + 36 inf, 0 failed). Live Wndr.jl (p0->target, 1,764 paths, 0.150s — 9.5x faster): 1,728/1,728 certified distinct (4 real) + 36 at_infinity, 0 failed."

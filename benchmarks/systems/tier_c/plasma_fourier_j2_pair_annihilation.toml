@@ -28,7 +28,7 @@ url = "https://arxiv.org/abs/2204.10294"
 
 [solutions]
 generic_nonsingular = 72
-count_source = "Exact 6 * 3! * 2! = 72; verified 72/72 by HC.jl monodromy."
+count_source = "Exact 6 * 3! * 2! = 72; verified 72/72 by v2 monodromy."
 target_endpoints = "At [2,-1,2,1,0]: 24 isolated regular roots + 48 paths onto 1D electron-positron pair-annihilation excess circle (rank 9/10). Alt [1,1,1,0,0]: 72/72 on 2D excess torus."
 
 [parametrization]
@@ -36,6 +36,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=72) in HC.jl 2.22.4 (warm t=0.0037s, reg=24, real=12, sing=36, inf=0, fail=0) and Wndr.jl (warm t=0.0283s, reg=24, cert=24/24, real=0, sing=48[cl=36,iso=0,non=36,unk=0,inc=0], inf=0, fail=0, max|F|=3.54e-15). 10x10 trigonometric Fourier-moment plasma system: Wndr.jl certifies all 24/24 regular roots and correctly classifies all 48 paths across 36 clusters on the 1D pair-annihilation excess circle as isolated=false (non=36/36, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=72) in v2.22.4 (warm t=0.0037s, reg=24, real=12, sing=36, inf=0, fail=0) and Wndr.jl (warm t=0.0283s, reg=24, cert=24/24, real=0, sing=48[cl=36,iso=0,non=36,unk=0,inc=0], inf=0, fail=0, max|F|=3.54e-15). 10x10 trigonometric Fourier-moment plasma system: Wndr.jl certifies all 24/24 regular roots and correctly classifies all 48 paths across 36 clusters on the 1D pair-annihilation excess circle as isolated=false (non=36/36, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -114,7 +114,23 @@ function _validation_decision!(state::_ConnectedValidation, G, stats, n)
     :continue, hold
 end
 
-function _saturation_decision!(G, opts, stats, orbits, points)
+# Change to the common scale of all parameters if the search is about to stop or finds nothing
+# at the scales of the base point. Return true while rounds at the common scale are missing.
+function _wide_round!(G, opts, stats, p_base, stop::Bool)
+    if G.wide_rounds == 0
+        (stop || stats.stagnant_cycles >= _WIDE_ROUNDS) && isnothing(opts.parameter_sampler) &&
+            _has_small_parameter(p_base) || return false
+    end
+    G.wide_rounds += 1
+    G.wide_rounds <= _WIDE_ROUNDS
+end
+
+function _saturation_decision!(G, opts, stats, orbits, points, p_base)
+    decision, hold = _saturation_decision(G, opts, stats, orbits, points)
+    _wide_round!(G, opts, stats, p_base, decision !== :continue) && return :continue, false
+    decision, hold
+end
+function _saturation_decision(G, opts, stats, orbits, points)
     exhausted = stats.stagnant_cycles >= opts.max_loops_no_progress
     enough = points >= opts.min_solutions
     if isnothing(G.validation)

@@ -64,7 +64,7 @@ section = "Examples 8 & 13 (k = 2)"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + randomized 2-plane slice check"
+method = "v2.22.4 nid + randomized 2-plane slice check"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 3.90
-notes = "Reduced-only HC.jl nid returns empty [] as expected; 2-plane slice confirmed 3 non-reduced witness points on the degree-3 cone (mult 3 in primary decomposition, 2001.04700 Ex 8)."
+notes = "Reduced-only v2 nid returns empty [] as expected; 2-plane slice confirmed 3 non-reduced witness points on the degree-3 cone (mult 3 in primary decomposition, 2001.04700 Ex 8)."

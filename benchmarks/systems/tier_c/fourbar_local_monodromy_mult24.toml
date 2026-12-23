@@ -1,6 +1,6 @@
 name = "fourbar_local_monodromy_mult24"
 tier = "C"
-description = "Four-bar linkage branch-locus local monodromy system (Ex. 5.3) where all 24/24 generic paths collide into a single isolated corank-4 (rank 4/8) multiplicity-24 Gorenstein singularity at the origin (Hilbert [1,4,7,7,4,1]); HC.jl 2.22.4 fails 24/24 paths."
+description = "Four-bar linkage branch-locus local monodromy system (Ex. 5.3) where all 24/24 generic paths collide into a single isolated corank-4 (rank 4/8) multiplicity-24 Gorenstein singularity at the origin (Hilbert [1,4,7,7,4,1]); v2.22.4 fails 24/24 paths."
 tags = [
   "singularity", "corank_4", "high_multiplicity", "kinematics",
   "deflation",
@@ -33,6 +33,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.006s: reg=0, cert=0, real_cert=0, sing=0, inf=0, fail=24) and Wndr.jl b875215 (0.012s, 2.12x HC: reg=0, cert=0/0 [dist=0, real=0], sing=24 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Dramatic win over HC.jl 2.22.4 (which fails ALL 24/24 paths!): Wndr.jl resolves ALL 24/24 paths into the exact single isolated mult-24 singularity [24 => 1] (iso=true, consistent=true, 0 fail) in 0.012s."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.006s: reg=0, cert=0, real_cert=0, sing=0, inf=0, fail=24) and Wndr.jl b875215 (0.012s, 2.12x v2: reg=0, cert=0/0 [dist=0, real=0], sing=24 [clusters=1, iso=1, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Dramatic win over v2.22.4 (which fails ALL 24/24 paths!): Wndr.jl resolves ALL 24/24 paths into the exact single isolated mult-24 singularity [24 => 1] (iso=true, consistent=true, 0 fail) in 0.012s."
 hc_version = "2.22.4"
 date = "2026-12-09"

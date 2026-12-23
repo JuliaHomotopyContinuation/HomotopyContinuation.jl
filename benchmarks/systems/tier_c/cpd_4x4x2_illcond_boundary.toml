@@ -1,6 +1,6 @@
 name = "cpd_4x4x2_illcond_boundary"
 tier = "C"
-description = "Dehomogenized square canonical polyadic decomposition (CPD) system for a 4x4x2 tensor of generic rank r = 4 (Beltran-Breiding-Vannieuwenhoven 2019, Sec. 7 & Table 7.1, where E[kappa] = infinity and HC.jl suffered 325/389k failures). Thirty-two cubic equations in 32 variables with 4! = 24 permutation solutions, targeting an O(1)-norm tensor near the secant boundary with two nearly collinear large-norm rank-1 summands (||x|| ~ 1.3e4, Jacobian cond(J) ~ 4.66e17)."
+description = "Dehomogenized square canonical polyadic decomposition (CPD) system for a 4x4x2 tensor of generic rank r = 4 (Beltran-Breiding-Vannieuwenhoven 2019, Sec. 7 & Table 7.1, where E[kappa] = infinity and v2 suffered 325/389k failures). Thirty-two cubic equations in 32 variables with 4! = 24 permutation solutions, targeting an O(1)-norm tensor near the secant boundary with two nearly collinear large-norm rank-1 summands (||x|| ~ 1.3e4, Jacobian cond(J) ~ 4.66e17)."
 tags = [
   "tensors", "tensor-decomposition", "ill-conditioned", "large-norm",
   "symmetry", "parameter-homotopy", "paper-extracted", "arxiv:1903.05527",
@@ -67,13 +67,13 @@ url = "https://arxiv.org/abs/1903.05527"
 [solutions]
 generic_nonsingular = 24
 count_source = "Beltran-Breiding-Vannieuwenhoven 2019 Sec. 7: 4x4x2 rank-4 is generically 4-identifiable, giving 4! = 24 permutation solutions."
-target_endpoints = "24 real permutation-symmetric nonsingular solutions at large norm ||x|| = 3.13e4 and extreme conditioning cond(J) ~ 2e17..5e19 near the secant boundary; HC.jl 2.22.4 falsely sends all 24/24 to infinity while Wndr.jl recovers all 24/24 finite real solutions (12/24 certified under default tearing=:auto vs 24/24 certified with tearing=:none)."
+target_endpoints = "24 real permutation-symmetric nonsingular solutions at large norm ||x|| = 3.13e4 and extreme conditioning cond(J) ~ 2e17..5e19 near the secant boundary; v2.22.4 falsely sends all 24/24 to infinity while Wndr.jl recovers all 24/24 finite real solutions (12/24 certified under default tearing=:auto vs 24/24 certified with tearing=:none)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 24 cached generic monodromy starts (batch5_starts.jls). HC.jl 2.22.4: 0/24 reg, 24/24 FALSE at_infinity (lost all 24 finite roots) in 0.023s (8t). Wndr.jl: recovers all 24/24 finite real solutions (max||F||=1.14e-11) in 0.071s (8t), exposing a tearing=:auto accuracy/certification bug: default tearing=:auto certifies 12/24 whereas tearing=:none certifies all 24/24 in 0.118s."
+method = "Live verified on exact 24 cached generic monodromy starts (batch5_starts.jls). v2.22.4: 0/24 reg, 24/24 FALSE at_infinity (lost all 24 finite roots) in 0.023s (8t). Wndr.jl: recovers all 24/24 finite real solutions (max||F||=1.14e-11) in 0.071s (8t), exposing a tearing=:auto accuracy/certification bug: default tearing=:auto certifies 12/24 whereas tearing=:none certifies all 24/24 in 0.118s."
 hc_version = "2.22.4"
 date = "2026-12-09"

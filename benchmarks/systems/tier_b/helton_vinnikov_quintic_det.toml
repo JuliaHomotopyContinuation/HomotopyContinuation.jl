@@ -37,13 +37,13 @@ url = "https://arxiv.org/abs/1011.6057"
 
 [solutions]
 generic_nonsingular = 33280
-count_source = "Exact Theorem 2.1 count 16 * 2,080 = 33,280 (Z_2^4 diagonal sign symmetry; 1,024 real definite at verbatim target); verified by HC.jl equivariant monodromy."
+count_source = "Exact Theorem 2.1 count 16 * 2,080 = 33,280 (Z_2^4 diagonal sign symmetry; 1,024 real definite at verbatim target); verified by v2 equivariant monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=33280, 8 threads) in HC.jl 2.22.4 (1.596s: reg=33167, cert=33167, real_cert=1024, sing=0, inf=0, fail=113) and Wndr.jl b875215 (5.696s, 3.57x HC: reg=33280, cert=33280/33280 [dist=33280, real=1024], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 33,280/33,280 determinantal representations (exact 1,024 real definite = 16x64, 0 fail), recovering all 113 paths that HC.jl 2.22.4 fails (33,167 reg, 113 fail); steady-state warm time is 1.419s (0.89x HC, faster than HC.jl; 5.696s in batch run was first-call stage-1 extended-precision JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=33280, 8 threads) in v2.22.4 (1.596s: reg=33167, cert=33167, real_cert=1024, sing=0, inf=0, fail=113) and Wndr.jl b875215 (5.696s, 3.57x v2: reg=33280, cert=33280/33280 [dist=33280, real=1024], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 33,280/33,280 determinantal representations (exact 1,024 real definite = 16x64, 0 fail), recovering all 113 paths that v2.22.4 fails (33,167 reg, 113 fail); steady-state warm time is 1.419s (0.89x v2, faster than v2; 5.696s in batch run was first-call stage-1 extended-precision JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

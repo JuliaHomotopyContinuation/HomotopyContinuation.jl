@@ -27,6 +27,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=78, 8 threads) in HC.jl 2.22.4 (0.008s: reg=78, cert=78, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.010s, 1.31x HC: reg=78, cert=78/78 [dist=78, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 3x3 2-binomial mixture ML system (Z_2 swap symmetry): certifies all 78/78 roots (6 real, 0 fail) in 0.010s (1.31x HC)."
+method = "Live-verified on identical cached generic start set (|S0|=78, 8 threads) in v2.22.4 (0.008s: reg=78, cert=78, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.010s, 1.31x v2: reg=78, cert=78/78 [dist=78, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 3x3 2-binomial mixture ML system (Z_2 swap symmetry): certifies all 78/78 roots (6 real, 0 fail) in 0.010s (1.31x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

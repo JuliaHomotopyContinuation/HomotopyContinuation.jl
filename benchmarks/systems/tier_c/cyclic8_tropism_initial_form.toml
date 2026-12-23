@@ -23,7 +23,7 @@ url = "https://arxiv.org/abs/0810.2983"
 
 [solutions]
 generic_nonsingular = 25
-count_source = "Exact mixed volume 25 = 8 (s=0) + 17 (s!=0); verified 25/25 by HC.jl polyhedral solve."
+count_source = "Exact mixed volume 25 = 8 (s=0) + 17 (s!=0); verified 25/25 by v2 polyhedral solve."
 target_endpoints = "At [0,0,0,0,0,0,0,1]: 0 regular; simultaneous 1D excess curve (rank 7/8), 3D excess linear space (rank 5/8), and 5D excess linear space (rank 3/8) + infinities."
 
 [parametrization]
@@ -31,6 +31,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=25) in HC.jl 2.22.4 (warm t=0.0021s, reg=0, real=0, sing=7, inf=18, fail=0) and Wndr.jl (warm t=0.0643s, reg=0, cert=0/0, real=0, sing=15[cl=15,iso=0,non=15,unk=0,inc=0], inf=10, fail=0, max|F|=0.00e+00). 8x8 cyclic-8 tropism initial-form system with simultaneous 1D, 3D, and 5D excess components: Wndr.jl resolves all 25/25 paths (0 fail), correctly classifying all 15 excess endpoints across the mixed-dim components as isolated=false (non=15/15); steady-state 0.019s (8.7x HC)."
+method = "Live-verified on identical cached generic starts (S0=25) in v2.22.4 (warm t=0.0021s, reg=0, real=0, sing=7, inf=18, fail=0) and Wndr.jl (warm t=0.0643s, reg=0, cert=0/0, real=0, sing=15[cl=15,iso=0,non=15,unk=0,inc=0], inf=10, fail=0, max|F|=0.00e+00). 8x8 cyclic-8 tropism initial-form system with simultaneous 1D, 3D, and 5D excess components: Wndr.jl resolves all 25/25 paths (0 fail), correctly classifying all 15 excess endpoints across the mixed-dim components as isolated=false (non=15/15); steady-state 0.019s (8.7x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

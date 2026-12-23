@@ -80,6 +80,6 @@ section = "Examples 4.12 & 6.5"
 
 [verification]
 status = "verified"
-method = "Multilinear slice verification via HC.jl 2.22.4 solve"
+method = "Multilinear slice verification via v2.22.4 solve"
 hcjl_nid_matches = false
 notes = "Multiprojective system; live slices verified e=(2,0)->1, e=(1,1)->1, e=(0,2)->0, e=(1,0)->1, e=(0,1)->2 nonsingular witness points."

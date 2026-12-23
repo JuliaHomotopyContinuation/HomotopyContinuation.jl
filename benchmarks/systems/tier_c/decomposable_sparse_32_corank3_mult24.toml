@@ -36,6 +36,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in HC.jl 2.22.4 (0.007s: reg=0, cert=0, real_cert=0, sing=9, inf=0, fail=23) and Wndr.jl e54dc52+dirty (0.020s, 2.76x HC: reg=0, cert=0/0 [dist=0, real=0], sing=32 [clusters=2, iso=2, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Headline win over HC.jl 2.22.4 (which fails 23/32 paths!): Wndr.jl resolves ALL 32/32 paths into the exact two isolated extreme singularities [8 => 1, 24 => 1] (corank-3 rank-0/3 mult-24 at (1,1,1) + corank-2 mult-8 at (-3,-3,-1/3)) with iso=2/2, consistent=true, 0 fail in 0.020s."
+method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in v2.22.4 (0.007s: reg=0, cert=0, real_cert=0, sing=9, inf=0, fail=23) and Wndr.jl e54dc52+dirty (0.020s, 2.76x v2: reg=0, cert=0/0 [dist=0, real=0], sing=32 [clusters=2, iso=2, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Headline win over v2.22.4 (which fails 23/32 paths!): Wndr.jl resolves ALL 32/32 paths into the exact two isolated extreme singularities [8 => 1, 24 => 1] (corank-3 rank-0/3 mult-24 at (1,1,1) + corank-2 mult-8 at (-3,-3,-1/3)) with iso=2/2, consistent=true, 0 fail in 0.020s."
 hc_version = "2.22.4"
 date = "2026-12-10"

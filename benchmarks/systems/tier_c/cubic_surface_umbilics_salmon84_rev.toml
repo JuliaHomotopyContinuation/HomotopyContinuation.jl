@@ -21,7 +21,7 @@ url = "https://arxiv.org/abs/2206.09130"
 
 [solutions]
 generic_nonsingular = 84
-count_source = "Exact Theorem 1.2 Salmon count 10*3^3 - 28*3^2 + 22*3 = 84; verified via HC.jl polyhedral solve."
+count_source = "Exact Theorem 1.2 Salmon count 10*3^3 - 28*3^2 + 22*3 = 84; verified via v2 polyhedral solve."
 target_endpoints = "0 regular roots; 54 paths collapsing onto real/complex non-reduced corank-2 (rank 5/7) 1D umbilic circles and corank-2 apex + 30 paths diverging to infinity."
 
 [parametrization]
@@ -29,6 +29,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=84) in HC.jl 2.22.4 (t=0.0049s, reg=0, cert=0, real=0, sing=54, inf=30, fail=0) and Wndr.jl (t=0.0423s, reg=0, cert=0/0, real=0, sing=54[cl=54,iso=0,non=54,unk=0,inc=0], inf=30, fail=0, max|F|=0.00e+00). Exact match: catches all 30/30 infinities and classifies all 54/54 singular paths on the non-reduced corank-2 (rank 5/7) 1D umbilic circles as isolated=false (noniso=54/54, 0 fail); warm time 0.024s (4.9x HC)."
+method = "Live-verified on identical cached generic starts (S0=84) in v2.22.4 (t=0.0049s, reg=0, cert=0, real=0, sing=54, inf=30, fail=0) and Wndr.jl (t=0.0423s, reg=0, cert=0/0, real=0, sing=54[cl=54,iso=0,non=54,unk=0,inc=0], inf=30, fail=0, max|F|=0.00e+00). Exact match: catches all 30/30 infinities and classifies all 54/54 singular paths on the non-reduced corank-2 (rank 5/7) 1D umbilic circles as isolated=false (noniso=54/54, 0 fail); warm time 0.024s (4.9x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

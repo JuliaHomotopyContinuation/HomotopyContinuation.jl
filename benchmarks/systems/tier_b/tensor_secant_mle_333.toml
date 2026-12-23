@@ -38,6 +38,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 3,876 cached S_3 monodromy starts (batch6_starts.jls). HC.jl 2.22.4: 3,829/3,829 certified nonsingular (202 cert real, max_cond=5.35e17), 23 false sing, 24 fail in 1.114s track + 0.219s cert (8t). Wndr.jl: 3,872/3,872 certified distinct (218 real, +47 vs HC.jl, -4 lost), 4 :max_steps (paths 769-772 stalled at t~0.195-0.201 near a rational pole burning 20,000 Float64x2 steps / 10.4-11.1s each; 3,860 fast paths take 5.43s) in 38.446s (8t)."
+method = "Live verified on exact 3,876 cached S_3 monodromy starts (batch6_starts.jls). v2.22.4: 3,829/3,829 certified nonsingular (202 cert real, max_cond=5.35e17), 23 false sing, 24 fail in 1.114s track + 0.219s cert (8t). Wndr.jl: 3,872/3,872 certified distinct (218 real, +47 vs v2, -4 lost), 4 :max_steps (paths 769-772 stalled at t~0.195-0.201 near a rational pole burning 20,000 Float64x2 steps / 10.4-11.1s each; 3,860 fast paths take 5.43s) in 38.446s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

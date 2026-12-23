@@ -23,7 +23,7 @@ file = "arXiv:2506.08444 Appendix B Eqs. (B.1)-(B.7) pp. 32-33"
 
 [solutions]
 generic_nonsingular = 60
-count_source = "Verified by HC.jl 2.22.4 polyhedral solve (4,673 paths -> 60 nonsingular) AND monodromy_solve from those 60 starts (60 solutions). At c4 = 2/3, 18 of the 60 solutions are real (note arXiv:2506.08444 Appendix C reports ~24 physical/distinct RK branches per c4)."
+count_source = "Verified by v2.22.4 polyhedral solve (4,673 paths -> 60 nonsingular) AND monodromy_solve from those 60 starts (60 solutions). At c4 = 2/3, 18 of the 60 solutions are real (note arXiv:2506.08444 Appendix C reports ~24 physical/distinct RK branches per c4)."
 target_endpoints = "60 isolated nonsingular complex solutions (18 real) at c4 = 2/3."
 expected_outcome = "All 60 distinct nonsingular solutions (18 real) at c4 = 2/3, 0 failed paths."
 
@@ -33,7 +33,7 @@ description = "1-parameter RK node c4 family over the 7-variable d-form order co
 
 [verification]
 status = "partial"
-method = "Appendix B Eqs. (B.1)-(B.7) verified against Table 6 radical solutions (5,4)3 and (5,4)4 to 4.2e-16 and 2.2e-16. HC.jl 2.22.4: generic polyhedral tracks 4,673 paths yielding 60 nonsingular + 4,585 inf + 28 FAILED (monodromy confirms 60); direct target polyhedral at c4=2/3 gets 60 nonsingular (18 real) + 45 FAILED; parameter homotopy p0 -> 2/3 tracks all 60/60 cleanly (18 real, 0 failed). Wndr.jl (p0 -> 2/3): 60/60 certified distinct regular roots (18 real), 0 failed (0.225s)."
+method = "Appendix B Eqs. (B.1)-(B.7) verified against Table 6 radical solutions (5,4)3 and (5,4)4 to 4.2e-16 and 2.2e-16. v2.22.4: generic polyhedral tracks 4,673 paths yielding 60 nonsingular + 4,585 inf + 28 FAILED (monodromy confirms 60); direct target polyhedral at c4=2/3 gets 60 nonsingular (18 real) + 45 FAILED; parameter homotopy p0 -> 2/3 tracks all 60/60 cleanly (18 real, 0 failed). Wndr.jl (p0 -> 2/3): 60/60 certified distinct regular roots (18 real), 0 failed (0.225s)."
 hc_version = "2.22.4"
 verified_count = 60
 date = "2026-12-09"

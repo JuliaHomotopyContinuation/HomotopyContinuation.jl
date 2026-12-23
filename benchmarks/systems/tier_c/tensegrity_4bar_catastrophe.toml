@@ -26,8 +26,8 @@ file = "arXiv:2009.13408 Section 5 pp. 16-18"
 
 [solutions]
 generic_nonsingular = 64
-count_source = "Section 5 of arXiv:2009.13408 (equilibrium degree = 64); verified by HC.jl 2.22.4."
-target_endpoints = "62 well-separated simple equilibria plus a tension-positive real catastrophe near-fold pair separated by 1.66e-8 (from Float64 rounding of the degree-288 fold p61*): HC.jl 2.22.4 merges them as 1 mult-2 singular root while Wndr.jl resolves & certifies all 64/64 distinct (12 real)."
+count_source = "Section 5 of arXiv:2009.13408 (equilibrium degree = 64); verified by v2.22.4."
+target_endpoints = "62 well-separated simple equilibria plus a tension-positive real catastrophe near-fold pair separated by 1.66e-8 (from Float64 rounding of the degree-288 fold p61*): v2.22.4 merges them as 1 mult-2 singular root while Wndr.jl resolves & certifies all 64/64 distinct (12 real)."
 expected_outcome = "Either 64 certified distinct roots resolving the 1.66e-8 near-fold pair (12 real), or 62 regular + 1 mult-2 fold cluster; 0 path failures."
 
 [parametrization]
@@ -36,6 +36,6 @@ description = "2D control node coordinates (p61, p62); target_parameters lies to
 
 [verification]
 status = "verified"
-method = "Live verified on 64 cached generic starts (batch4_starts.jls) to Float64-truncated degree-288 catastrophe fold (p61*=-1.1430944627852357, p62=0.5; splits fold by 1.66e-8). HC.jl 2.22.4: 62 nonsing + 1 mult-2 singular (11 real) in 0.740s. Wndr.jl: resolves & certifies all 64/64 distinct roots (12 real, resolving the 1.66e-8 fold pair) in 0.085s (8t)."
+method = "Live verified on 64 cached generic starts (batch4_starts.jls) to Float64-truncated degree-288 catastrophe fold (p61*=-1.1430944627852357, p62=0.5; splits fold by 1.66e-8). v2.22.4: 62 nonsing + 1 mult-2 singular (11 real) in 0.740s. Wndr.jl: resolves & certifies all 64/64 distinct roots (12 real, resolving the 1.66e-8 fold pair) in 0.085s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

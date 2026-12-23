@@ -80,7 +80,7 @@ section = "Section 4, Examples 4.1, 4.3, 4.6"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + dim-4 & dim-3 slice multiplicity + Jacobian rank checks"
+method = "v2.22.4 nid + dim-4 & dim-3 slice multiplicity + Jacobian rank checks"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 4.01
-notes = "Reduced-only HC.jl nid recovers the 2 reduced dim-3 components [10, 3] and omits the 3 non-reduced coordinate spaces (dim 4 mult 2, dim 3 mult 2 & mult 4); HC.jl also rejects sorted=:randomized on homogeneous systems."
+notes = "Reduced-only v2 nid recovers the 2 reduced dim-3 components [10, 3] and omits the 3 non-reduced coordinate spaces (dim 4 mult 2, dim 3 mult 2 & mult 4); v2 also rejects sorted=:randomized on homogeneous systems."

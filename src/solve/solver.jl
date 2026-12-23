@@ -25,7 +25,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
         workers::Int)
     H = solver_homotopy(H)
     m_sys, n_sys = size(H)
-    m_sys >= n_sys || throw(ArgumentError("underdetermined systems (m < n) are not supported, got $m_sys × $n_sys"))
+    m_sys >= n_sys || _throw_underdetermined(m_sys, n_sys)
     F_t, _ = target_system_and_params(H)
     csys = certifiable(F_t)
     certify === :none || csys !== nothing || throw(ArgumentError(

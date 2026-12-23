@@ -24,7 +24,7 @@ file = "arXiv:2405.13625 Section 6.1 Eq. (6.3) & Eq. (4.8)"
 
 [solutions]
 generic_nonsingular = 6
-count_source = "Live HC.jl 2.22.4 & Wndr.jl verification: 6 generic nonsingular solutions; at target p = 0, 4 regular critical points + 1 multiplicity-2 singular SDP point (1,0,0,0,0,0,0,1) matching Section 6.1's 5 projected solutions."
+count_source = "Live v2.22.4 & Wndr.jl verification: 6 generic nonsingular solutions; at target p = 0, 4 regular critical points + 1 multiplicity-2 singular SDP point (1,0,0,0,0,0,0,1) matching Section 6.1's 5 projected solutions."
 target_endpoints = "4 isolated regular critical points (2 real) on the 1D branches plus 1 multiplicity-2 isolated singular point at the degenerate SDP solution (1, 0, 0, 0, 0, 0, 0, 1)."
 expected_outcome = "All regular critical points certified and the singular SDP point (1, 0, 0, 0) recovered cleanly without dropping it."
 
@@ -34,4 +34,4 @@ description = "CPM linear map a1..a4, projective slice u0..u3, and constant pert
 
 [verification]
 status = "verified"
-method = "Derived directly from Eq. (6.2)-(6.3) & Eq. (4.8). Live HC.jl 2.22.4 (generic polyhedral: 6/6 nonsing; p0->target in 1.09s: 4 nonsing + 1 singular [mult 2] at (1,0,0,0,0,0,0,1), 3 real, 0 failed). Live Wndr.jl (p0->target, 6 paths, 0.320s): 4/4 certified distinct regular (2 real) + 1 consistent singular cluster of exact multiplicity 2 (windings [2]) at (1,0,0,0), 0 failed."
+method = "Derived directly from Eq. (6.2)-(6.3) & Eq. (4.8). Live v2.22.4 (generic polyhedral: 6/6 nonsing; p0->target in 1.09s: 4 nonsing + 1 singular [mult 2] at (1,0,0,0,0,0,0,1), 3 real, 0 failed). Live Wndr.jl (p0->target, 6 paths, 0.320s): 4/4 certified distinct regular (2 real) + 1 consistent singular cluster of exact multiplicity 2 (windings [2]) at (1,0,0,0), 0 failed."

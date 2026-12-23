@@ -1,6 +1,6 @@
 name = "chicago_trifocal"
 tier = "A"
-description = "'Chicago' trifocal relative pose from lines at points (3 calibrated views, 2 points with tangent lines + 1 point), 30x30 GPU-HC formulation (TPAMI 2022). Unknowns x1..x30 (depths, translations, Cayley rotation parameters), parameters c1..c33 (image data and auxiliary random linear-slice coefficients)."
+description = "'Chicago' trifocal relative pose from lines at points (3 calibrated views, 2 points with tangent lines + 1 point), 30x30 GPU-v2 formulation (TPAMI 2022). Unknowns x1..x30 (depths, translations, Cayley rotation parameters), parameters c1..c33 (image data and auxiliary random linear-slice coefficients)."
 tags = [
   "vision",
   "minimal-problem",
@@ -56,27 +56,27 @@ equations = [
 ]
 
 [source]
-citation = "R. Fabbri, T. Duff, H. Fan, M. Regan, D. da Costa de Pinho, E. Tsigaridas, C. Wampler, J. Hauenstein, P. Giblin, B. Kimia, A. Leykin, T. Pajdla, 'Trifocal Relative Pose from Lines at Points', IEEE TPAMI 45(6), 2022 (CVPR 2020 version: 'TRPLP'); T. Duff, K. Kohn, A. Leykin, T. Pajdla, 'PLMP - Point-Line Minimal Problems in Complete Multi-View Visibility', ICCV 2019. Equations copied from GPU-HC sys_trifocal_2op1p_30x30.m. The original 'MINUS' C++ solver is github.com/rfabbri/minus."
+citation = "R. Fabbri, T. Duff, H. Fan, M. Regan, D. da Costa de Pinho, E. Tsigaridas, C. Wampler, J. Hauenstein, P. Giblin, B. Kimia, A. Leykin, T. Pajdla, 'Trifocal Relative Pose from Lines at Points', IEEE TPAMI 45(6), 2022 (CVPR 2020 version: 'TRPLP'); T. Duff, K. Kohn, A. Leykin, T. Pajdla, 'PLMP - Point-Line Minimal Problems in Complete Multi-View Visibility', ICCV 2019. Equations copied from GPU-v2 sys_trifocal_2op1p_30x30.m. The original 'MINUS' C++ solver is github.com/rfabbri/minus."
 url = "https://github.com/Brown-LEMS/Homotopy-Continuation-Tracker-on-GPU/blob/67df2ab3582eef0ee2aa8e6d3a1c2274ab5105b5/auto-data-gen-tools/p2c-problems/sys_trifocal_2op1p_30x30.m"
-file = "Homotopy-Continuation-Tracker-on-GPU@67df2ab3582eef0ee2aa8e6d3a1c2274ab5105b5:auto-data-gen-tools/p2c-problems/sys_trifocal_2op1p_30x30.m; start/target data in GPU-HC/problems/trifocal_2op1p_30x30/"
+file = "Homotopy-Continuation-Tracker-on-GPU@67df2ab3582eef0ee2aa8e6d3a1c2274ab5105b5:auto-data-gen-tools/p2c-problems/sys_trifocal_2op1p_30x30.m; start/target data in GPU-v2/problems/trifocal_2op1p_30x30/"
 
 [solutions]
 generic_nonsingular = 312
-count_source = "Duff-Kohn-Leykin-Pajdla ICCV 2019 and Fabbri et al. TPAMI 2022: degree 312; GPU-HC gpuhc_settings.yaml Num_Of_Tracks 312 (start_sols.txt holds 312 x 30 values)."
+count_source = "Duff-Kohn-Leykin-Pajdla ICCV 2019 and Fabbri et al. TPAMI 2022: degree 312; GPU-v2 gpuhc_settings.yaml Num_Of_Tracks 312 (start_sols.txt holds 312 x 30 values)."
 
 [parametrization]
 kind = "explicit"
-notes = "Full equations are small enough to store (30 equations, <= 20 terms each). Larger GPU-HC/MINUS variants (e.g. the 312-solution 14x14 formulation in MINUS, generalized_3views_6lines with 600 solutions) are pointer-only: see the GPU-HC p2c-problems directory."
+notes = "Full equations are small enough to store (30 equations, <= 20 terms each). Larger GPU-v2/MINUS variants (e.g. the 312-solution 14x14 formulation in MINUS, generalized_3views_6lines with 600 solutions) are pointer-only: see the GPU-v2 p2c-problems directory."
 
 [start_data]
-format = "GPU-HC text: one complex number per line as 'real<TAB>imag'; start_sols.txt lists all solutions consecutively (num_vars lines each)."
-start_parameters = "GPU-HC/problems/trifocal_2op1p_30x30/start_params.txt"
-start_solutions = "GPU-HC/problems/trifocal_2op1p_30x30/start_sols.txt"
-target_parameters = "GPU-HC/problems/trifocal_2op1p_30x30/target_params.txt"
+format = "GPU-v2 text: one complex number per line as 'real<TAB>imag'; start_sols.txt lists all solutions consecutively (num_vars lines each)."
+start_parameters = "GPU-v2/problems/trifocal_2op1p_30x30/start_params.txt"
+start_solutions = "GPU-v2/problems/trifocal_2op1p_30x30/start_sols.txt"
+target_parameters = "GPU-v2/problems/trifocal_2op1p_30x30/target_params.txt"
 
 [verification]
 status = "verified"
-method = "All 312 GPU-HC start solutions have residual <= 9.3e-12 at the GPU-HC start parameters; HC.jl monodromy_solve from the first one finds 312 (123 s)."
+method = "All 312 GPU-v2 start solutions have residual <= 9.3e-12 at the GPU-v2 start parameters; v2 monodromy_solve from the first one finds 312 (123 s)."
 hc_version = "2.22.4"
 verified_count = 312
 date = "2026-11-07"

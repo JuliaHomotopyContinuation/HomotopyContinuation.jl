@@ -69,4 +69,4 @@ status = "verified"
 method = "HomotopyContinuation.jl 2.22.4 nid (affine cone = proj dim + 1)"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 17.48
-notes = "Reduced-only HC.jl nid recovers all 8 reduced components dim 9 [6x16, 2x8] (tot 112) and drops the mult-2 double-line component (red deg 8, scheme deg 16; total scheme deg 128)."
+notes = "Reduced-only v2 nid recovers all 8 reduced components dim 9 [6x16, 2x8] (tot 112) and drops the mult-2 double-line component (red deg 8, scheme deg 16; total scheme deg 128)."

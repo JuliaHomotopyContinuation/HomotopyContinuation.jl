@@ -31,7 +31,7 @@ url = "https://arxiv.org/abs/1309.0049"
 
 [solutions]
 generic_nonsingular = 243
-count_source = "Exact generic weighted ED degree 3^5 = 243; verified via HC.jl polyhedral solve."
+count_source = "Exact generic weighted ED degree 3^5 = 243; verified via v2 polyhedral solve."
 target_endpoints = "183 regular finite roots + 60 paths diverging into 30 isolated winding-2 projective nodes at infinity."
 
 [parametrization]
@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=243) in HC.jl 2.22.4 (t=0.0093s, reg=183, cert=183, real=13, sing=0, inf=60, fail=0) and Wndr.jl (t=0.0466s, reg=183, cert=183/183, real=13, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=60, fail=0, max|F|=2.77e-14). Exact match: certifies all 183/183 finite regular ED critical points (13 real) and cleanly catches all 60/60 paths diverging into the 30 isolated winding-2 projective nodes at infinity (0 fail); warm time 0.041s (4.4x HC)."
+method = "Live-verified on identical cached generic starts (S0=243) in v2.22.4 (t=0.0093s, reg=183, cert=183, real=13, sing=0, inf=60, fail=0) and Wndr.jl (t=0.0466s, reg=183, cert=183/183, real=13, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=60, fail=0, max|F|=2.77e-14). Exact match: certifies all 183/183 finite regular ED critical points (13 real) and cleanly catches all 60/60 paths diverging into the 30 isolated winding-2 projective nodes at infinity (0 fail); warm time 0.041s (4.4x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

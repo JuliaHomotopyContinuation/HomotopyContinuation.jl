@@ -28,7 +28,7 @@
     @test_throws ArgumentError certify(F, pts; workers = 0)
     @test_throws DimensionMismatch certify(F, [[1.0,1.0], [1.0]]; workers = 4, summary = true)
     @test ncertified(certify(F, roots[1:0]; summary = true)) == 0
-    # A threaded split in HC 2.24.1 can report three distinct roots for this input.
+    # A threaded split in v2.24.1 can report three distinct roots for this input.
     repeated = System([x^2-1], [x])
     for _ in 1:10
         S = certify(repeated, [[1.0], [-1.0], [1.0], [-1.0]];

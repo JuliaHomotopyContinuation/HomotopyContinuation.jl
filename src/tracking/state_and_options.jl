@@ -91,11 +91,11 @@ Base.@kwdef struct TrackerOptions{Tag}
     initial_step::Float64 = 0.05
     predictor::Symbol = :pade21
     predictor_order::Int = 3
-    # smallest step (as HC.jl's min_step_size). The tracker steps in the remaining time
+    # smallest step (as v2's min_step_size). The tracker steps in the remaining time
     # r = 1 - t, which has full relative resolution near the target, so steps far below
     # eps are meaningful there; a step too short to change r ends the path as well.
     min_step::Float64 = 1e-48
-    # accepted + rejected steps per path (HC.jl: max_steps = 10_000)
+    # accepted + rejected steps per path (v2: max_steps = 10_000)
     max_steps::Int = 10_000
     # separate step caps while running in DOUBLE_DOUBLE / QUAD_DOUBLE (~15× / ~150× cost
     # per step vs Float64), preventing a stalled path near a mid-path pole or discriminant
@@ -759,7 +759,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         _extended_tracking_disabled()
     end
     m, n = size(H)
-    m ≥ n || throw(ArgumentError("underdetermined systems (m < n) are not supported, got $m × $n"))
+    m ≥ n || _throw_underdetermined(m, n)
     options.trust_region && options.predictor_order != 3 &&
         throw(ArgumentError("trust_region needs predictor_order = 3"))
     1 ≤ options.predictor_order ≤ 3 ||

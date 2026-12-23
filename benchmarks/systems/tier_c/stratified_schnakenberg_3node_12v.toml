@@ -32,7 +32,7 @@ url = "https://arxiv.org/abs/2006.06619"
 
 [solutions]
 generic_nonsingular = 19
-count_source = "Verified via HC.jl polyhedral solve (19 nonsingular roots, 0 singular)."
+count_source = "Verified via v2 polyhedral solve (19 nonsingular roots, 0 singular)."
 target_endpoints = "0 isolated regular roots; all 19 paths collapse onto 2D excess affine bulk planes (rank 10/12) intersecting an embedded corank-3 (rank 9/12) Turing pitchfork."
 
 [parametrization]
@@ -40,6 +40,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=19) in HC.jl 2.22.4 (t=0.0049s, reg=0, cert=0, real=0, sing=17, inf=0, fail=0) and Wndr.jl (t=0.038s, reg=0, cert=0/0, real=0, sing=19[cl=17,iso=0,non=17,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact match: resolves all 19/19 paths onto the 2D affine bulk planes (16 singletons + 1 embedded corank-3 mult-3 pitchfork cluster [3 => 1]) and classifies ALL 17/17 clusters as isolated=false (noniso=17/17, 0 fail); warm time 0.035s (7.1x HC)."
+method = "Live-verified on identical cached generic starts (S0=19) in v2.22.4 (t=0.0049s, reg=0, cert=0, real=0, sing=17, inf=0, fail=0) and Wndr.jl (t=0.038s, reg=0, cert=0/0, real=0, sing=19[cl=17,iso=0,non=17,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact match: resolves all 19/19 paths onto the 2D affine bulk planes (16 singletons + 1 embedded corank-3 mult-3 pitchfork cluster [3 => 1]) and classifies ALL 17/17 clusters as isolated=false (noniso=17/17, 0 fail); warm time 0.035s (7.1x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -346,6 +346,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb))
     starts = _starts(starts_in)
+    _check_starts(starts, size(H, 2))
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)

@@ -28,7 +28,7 @@ url = "https://arxiv.org/abs/0912.4660"
 
 [solutions]
 generic_nonsingular = 12
-count_source = "Exact 12 verified by HC.jl monodromy."
+count_source = "Exact 12 verified by v2 monodromy."
 target_endpoints = "At uniform r=(1,...,1): 4 isolated regular roots + 8 paths onto 3D excess linear component {a0=1, a2+a3=-1, a4+a5=-1} (exact rank 3/6)."
 
 [parametrization]
@@ -36,6 +36,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=12) in HC.jl 2.22.4 (warm t=0.0026s, reg=4, real=0, sing=7, inf=0, fail=0) and Wndr.jl (warm t=0.0152s, reg=4, cert=4/4, real=0, sing=8[cl=6,iso=0,non=6,unk=0,inc=0], inf=0, fail=0, max|F|=1.23e-15). 6x6 multilinear 2x3x3 info-divergence projection at uniform r=1: Wndr.jl certifies all 4/4 regular roots and correctly classifies all 8 paths (6 clusters) on the 3D excess component (rank 3/6) as isolated=false (non=6/6, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=12) in v2.22.4 (warm t=0.0026s, reg=4, real=0, sing=7, inf=0, fail=0) and Wndr.jl (warm t=0.0152s, reg=4, cert=4/4, real=0, sing=8[cl=6,iso=0,non=6,unk=0,inc=0], inf=0, fail=0, max|F|=1.23e-15). 6x6 multilinear 2x3x3 info-divergence projection at uniform r=1: Wndr.jl certifies all 4/4 regular roots and correctly classifies all 8 paths (6 clusters) on the 3D excess component (rank 3/6) as isolated=false (non=6/6, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

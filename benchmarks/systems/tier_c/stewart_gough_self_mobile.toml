@@ -47,6 +47,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 40 cached generic starts (batch6_starts.jls) targeting Table 12 exact dyadic p_tilde. HC.jl 2.22.4: 32/32 certified (2 real), 6 sing, 2 inf, 0 fail in 0.041s track + 0.072s cert (8t). Wndr.jl: 32/32 certified (2 real), 6 sing (6 consistent clusters), 2 inf, 0 fail in 0.218s (8t); also exposed a worker-buffer aliasing bug on :chart_infinity where r28.x === r28.endgame.x is overwritten in-place by path 35 (vs ||x||=1.28e12 standalone)."
+method = "Live verified on exact 40 cached generic starts (batch6_starts.jls) targeting Table 12 exact dyadic p_tilde. v2.22.4: 32/32 certified (2 real), 6 sing, 2 inf, 0 fail in 0.041s track + 0.072s cert (8t). Wndr.jl: 32/32 certified (2 real), 6 sing (6 consistent clusters), 2 inf, 0 fail in 0.218s (8t); also exposed a worker-buffer aliasing bug on :chart_infinity where r28.x === r28.endgame.x is overwritten in-place by path 35 (vs ||x||=1.28e12 standalone)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -180,6 +180,8 @@ mutable struct MonodromyGraph
     validation::Union{Nothing,_ConnectedValidation}
     # Count insertions across all nodes, including nodes later recycled.
     conjugate_orbits::Union{Nothing,Int}
+    # Rounds at the common scale of all parameters, see `_has_small_parameter`.
+    wide_rounds::Int
 end
 
 @inline function _edge_bend(G, eid, fwd)
@@ -304,7 +306,10 @@ end
 function _refresh_mesh!(G, p, opts; hold = false)
     n = length(G.nodes)
     !hold && n < opts.max_active_nodes && return _grow_mesh!(G, p, opts.edges_per_pair)
-    keep = first(_best_active_node(G))
+    keep, orbits = _best_active_node(G)
+    newest = last(G.active_node_ids)
+    # Leave the scale of the base point. Otherwise all loops contain a node of this scale.
+    G.wide_rounds > 0 && _pool_norbits(G.nodes[newest].pool) == orbits && (keep = newest)
     drop = first(u for u in G.active_node_ids if u != keep &&
         (n == 2 || u != G.protected_node))
     # Keep at least one real parameter node active across mesh refreshes when conjugation
@@ -349,7 +354,7 @@ function _build_initial_graph(
         homogeneous_p, graph_kind, protected_node,
         SchnabelEstimator(), 0, 0, 0, 1.0, 1.0, Vector{Int}[], Float64[],
         opts.stopping === :connected ? _ConnectedValidation() : nothing,
-        opts.conjugation ? 0 : nothing,
+        opts.conjugation ? 0 : nothing, 0,
     )
     n1 = _add_node!(G, p_base)
     if graph_kind === :petal
@@ -393,7 +398,7 @@ function _augment_graph!(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.
 
     if _arc_mesh(G.graph_kind)
         return _refresh_mesh!(G, _call_param_sampler(opts.parameter_sampler, rng,
-            p_base; scale_mult), opts; hold)
+            p_base; scale_mult, wide = G.wide_rounds > 0), opts; hold)
     end
 
     # 1. If not stagnated and a non-adjacent active pair exists, add 1 chord edge (Δβ_1 = +1 in 1d paths)
@@ -438,11 +443,12 @@ function _augment_graph!(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.
 
     # Add 1 fresh node (with multi-scale breathing when stagnant) connected to a rotating anchor pair
     ranked2 = sort(G.active_node_ids; by = nid -> -_pool_norbits(G.nodes[nid].pool))
-    p_new = _call_param_sampler(opts.parameter_sampler, rng, p_base; scale_mult)
+    wide = G.wide_rounds > 0
+    p_new = _call_param_sampler(opts.parameter_sampler, rng, p_base; scale_mult, wide)
     v_new = _add_node!(G, p_new)
     _add_edge!(G, ranked2[1], v_new)
     if length(ranked2) >= 2
-        if stagnant_round == 2 || stagnant_round == 3
+        if stagnant_round == 2 || wide
             # Connect to the most recently added other active node so consecutive scaled-out
             # breathing nodes form a triangle enclosing outer discriminant rings.
             anchor2 = ranked2[2]
@@ -537,6 +543,11 @@ function _target_reached(G::MonodromyGraph, opts::MonodromyOptions)
     end
     0
 end
+
+# Permutations are only complete after all solutions have been tracked along all loops. Finish
+# the current round in this case.
+_stop_at_target(G::MonodromyGraph, opts::MonodromyOptions) =
+    opts.record_permutations ? 0 : _target_reached(G, opts)
 
 # Record a successful edge transition `src_oid -> dst_oid` on edge `e` (direction `is_fwd`),
 # updating `fwd`/`bwd` and queueing 2-to-1 correspondence collisions for lazy strict repair.
@@ -1168,7 +1179,7 @@ end
 
 function _check_stop_conditions(G::MonodromyGraph, opts::MonodromyOptions,
         stats::MonodromyStatistics, t_start::Float64)
-    hit_nid = _target_reached(G, opts)
+    hit_nid = _stop_at_target(G, opts)
     hit_nid != 0 && return (:complete, hit_nid)
     time() - t_start >= opts.timeout && return (:timeout, 0)
     if opts.stop_callback !== nothing
@@ -1176,6 +1187,22 @@ function _check_stop_conditions(G::MonodromyGraph, opts::MonodromyOptions,
         opts.stop_callback(cs, co, stats) === true && return (:callback_stop, 0)
     end
     (nothing, 0)
+end
+
+# Keep the calling task free, so that it receives the interrupt. Then `stop!` lets the workers
+# finish their current batch.
+function _launch_interruptible(f, stop!, workers)
+    with_single_blas_thread() do
+        tasks = [Threads.@spawn(:default, f(w)) for w in workers]
+        try
+            foreach(wait, tasks)
+        catch err
+            _only_interrupt(err) && stop!()
+            foreach(t -> wait(t; throw = false), tasks)
+            _only_interrupt(err) || rethrow()
+            foreach(wait, tasks)
+        end
+    end
 end
 
 function _launch_workers(f, workers)
@@ -1246,6 +1273,14 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                     _save_discovery!(progress)
                     stats.completed_cycles += G.round_cycles
                     best_nid, cur_orbs, cur_sols = _best_active_node(G)
+                    hit_nid = _target_reached(G, opts)
+                    if hit_nid != 0
+                        sched.winning_nid = hit_nid
+                        sched.status = :complete
+                        sched.done = true
+                        notify(sched.cond; all = true)
+                        return nothing
+                    end
                     for _ in 1:max(1, G.round_cycles)
                         push!(stats.solutions, cur_orbs)
                     end
@@ -1268,7 +1303,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                             end
                         end
                     end
-                    stop, hold = _saturation_decision!(G, opts, stats, cur_orbs, cur_sols)
+                    stop, hold = _saturation_decision!(G, opts, stats, cur_orbs, cur_sols, sched.p_base)
                     if stop !== :continue
                         sched.status = stop
                         sched.done = true
@@ -1451,7 +1486,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                 end
 
                 # Immediate target check
-                hit_nid = _target_reached(G, opts)
+                hit_nid = _stop_at_target(G, opts)
                 if hit_nid != 0
                     sched.winning_nid = hit_nid
                     sched.status = :complete
@@ -1466,15 +1501,20 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             w.dedup_secs += time() - t_dd0
         end
     catch err
-        lock(sched.lock)
-        try
-            sched.done = true
-            notify(sched.cond; all = true)
-        finally
-            unlock(sched.lock)
-        end
-        rethrow(err)
+        _stop_scheduler!(sched, err) || rethrow()
+        nothing
     end
+end
+
+# Return `true` if the error is an interrupt that must be caught.
+function _stop_scheduler!(sched, err)
+    caught = sched.opts.catch_interrupt && _only_interrupt(err)
+    lock(sched.lock) do
+        caught && !sched.done && (sched.status = :interrupted)
+        sched.done = true
+        notify(sched.cond; all = true)
+    end
+    caught
 end
 
 ##########################################################################
@@ -1491,14 +1531,15 @@ mutable struct _PetalLoop
 end
 
 function _make_petal(id::Int, p_base::Vector{ComplexF64}, opts::MonodromyOptions,
-        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int)
-    _make_petal_with_sampler(id, p_base, opts.parameter_sampler, rng, homogeneous_p, stagnant_round)
+        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int, wide::Bool = false)
+    _make_petal_with_sampler(id, p_base, opts.parameter_sampler, rng, homogeneous_p, stagnant_round, wide)
 end
 
 # Specialize the loop construction on the actual sampler. An ahead-of-time
 # caller can pass nothing without reaching the user callback in MonodromyOptions.
 function _make_petal_with_sampler(id::Int, p_base::Vector{ComplexF64}, sampler::S,
-        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int) where {S}
+        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int,
+        wide::Bool = false) where {S}
     scale_mult = stagnant_round > 0 ? _STAGNANT_SCALES[mod1(stagnant_round, length(_STAGNANT_SCALES))] : 1.0
     if homogeneous_p
         pa = _call_param_sampler(sampler, rng, p_base; scale_mult = 1.0)
@@ -1508,8 +1549,8 @@ function _make_petal_with_sampler(id::Int, p_base::Vector{ComplexF64}, sampler::
             (γ .* pa, p_base),
         ]
     else
-        pa = _call_param_sampler(sampler, rng, p_base; scale_mult)
-        pb = _call_param_sampler(sampler, rng, p_base; scale_mult)
+        pa = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
+        pb = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
         legs = Tuple{Vector{ComplexF64},Vector{ComplexF64}}[
             (p_base, pa),
             (pa, pb),
@@ -1578,6 +1619,16 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
     status = Ref(:heuristic_stop)
     total_inflight = Ref(0)
 
+    function stop!(err)
+        caught = opts.catch_interrupt && _only_interrupt(err)
+        lock(lk) do
+            caught && !done[] && (status[] = :interrupted)
+            done[] = true
+            notify(cond; all = true)
+        end
+        caught
+    end
+
     function petal_worker!(w::_MonodromyWorker)
         matched_oids = zeros(Int, BATCH_CHUNK)
         unmatched_idx = Int[]
@@ -1632,14 +1683,19 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         # Both queues are empty and all their results have been committed.
                         _save_discovery!(progress, petals)
                         _finish_petals!(G, petals, stats, opts.record_permutations)
-                        if stats.stagnant_cycles >= opts.max_loops_no_progress &&
-                           length(hub_pool.points) >= opts.min_solutions
+                        if _target_reached(G, opts) != 0
+                            status[] = :complete; done[] = true
+                            notify(cond; all = true); return nothing
+                        end
+                        stop = stats.stagnant_cycles >= opts.max_loops_no_progress &&
+                            length(hub_pool.points) >= opts.min_solutions
+                        if !_wide_round!(G, opts, stats, p_base, stop) && stop
                             status[] = :heuristic_stop; done[] = true
                             notify(cond; all = true); return nothing
                         end
                         empty!(petals)
                         push!(petals, _make_petal(stats.completed_cycles + 1, p_base, opts, rng,
-                            G.homogeneous_p, stats.stagnant_cycles))
+                            G.homogeneous_p, stats.stagnant_cycles, G.wide_rounds > 0))
                         notify(cond; all = true)
                     end
                 finally
@@ -1760,7 +1816,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                     finally
                         unlock(hub_pool.lock)
                     end
-                    if _target_reached(G, opts) != 0
+                    if _stop_at_target(G, opts) != 0
                         status[] = :complete
                         done[] = true
                     end
@@ -1773,19 +1829,17 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                 w.dedup_secs += time() - t_dd0
             end
         catch err
-            lock(lk)
-            try
-                done[] = true
-                notify(cond; all = true)
-            finally
-                unlock(lk)
-            end
-            rethrow(err)
+            stop!(err) || rethrow()
+            nothing
         end
     end
 
-    _launch_workers(petal_worker!, workers)
-    _save_discovery!(progress, petals)
+    if opts.catch_interrupt
+        _launch_interruptible(petal_worker!, () -> stop!(InterruptException()), workers)
+    else
+        _launch_workers(petal_worker!, workers)
+    end
+    status[] === :interrupted || _save_discovery!(progress, petals)
     (1, status[])
 end
 
@@ -1829,8 +1883,13 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
         trace_err = NaN
     else
         sched = _SchedulerState(G, opts, rng, p_base, stats, t_start; trace_hook)
-        _launch_workers(wk -> _worker_graph_loop!(wk, sched, F_core, progress, monitor), workers)
-        _save_discovery!(progress)
+        run!(wk) = _worker_graph_loop!(wk, sched, F_core, progress, monitor)
+        if opts.catch_interrupt
+            _launch_interruptible(run!, () -> _stop_scheduler!(sched, InterruptException()), workers)
+        else
+            _launch_workers(run!, workers)
+        end
+        sched.status === :interrupted || _save_discovery!(progress)
         win_nid = sched.winning_nid == 0 ? first(_best_active_node(G)) : sched.winning_nid
         status = sched.status
         trace_err = sched.trace_err

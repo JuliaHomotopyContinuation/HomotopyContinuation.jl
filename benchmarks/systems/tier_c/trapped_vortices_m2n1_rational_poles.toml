@@ -31,6 +31,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.003s: reg=0, cert=0, real_cert=0, sing=19, inf=16, fail=1) and Wndr.jl e54dc52+dirty (0.011s, 3.65x HC: reg=0, cert=0/0 [dist=0, real=0], sing=20 [clusters=20, iso=0, noniso=0, unk=20, incon=0], inf=16, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which fails 1/36): Wndr.jl resolves all 20/20 endpoints on the 1D C* symmetry orbits (0 fail; unk=20 since rational systems skip deflation) and cleanly classifies all 16/16 coupled 1/(z_i-z_k) collision-pole/blowup divergences as at_infinity in 0.011s."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.003s: reg=0, cert=0, real_cert=0, sing=19, inf=16, fail=1) and Wndr.jl e54dc52+dirty (0.011s, 3.65x v2: reg=0, cert=0/0 [dist=0, real=0], sing=20 [clusters=20, iso=0, noniso=0, unk=20, incon=0], inf=16, fail=0, conf=0, uns=0). Win over v2.22.4 (which fails 1/36): Wndr.jl resolves all 20/20 endpoints on the 1D C* symmetry orbits (0 fail; unk=20 since rational systems skip deflation) and cleanly classifies all 16/16 coupled 1/(z_i-z_k) collision-pole/blowup divergences as at_infinity in 0.011s."
 hc_version = "2.22.4"
 date = "2026-12-10"

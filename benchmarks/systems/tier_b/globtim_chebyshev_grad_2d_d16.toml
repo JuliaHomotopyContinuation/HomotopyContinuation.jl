@@ -26,4 +26,4 @@ description = "Expanded monomial-basis gradient equations of the degree-16 Cheby
 
 [verification]
 status = "verified"
-method = "Constructed via exact tensorized Chebyshev least-squares (Eqs. 15-17). Live HC.jl 2.22.4 (generic TD: 225/225 nonsing; p0->target in 1.93s: 225/225 nonsing, 45 real, 0 failed). Live Wndr.jl (p0->target, 225 paths, 1.014s): 225/225 regular, 225/225 certified distinct (45 real), 0 failed."
+method = "Constructed via exact tensorized Chebyshev least-squares (Eqs. 15-17). Live v2.22.4 (generic TD: 225/225 nonsing; p0->target in 1.93s: 225/225 nonsing, 45 real, 0 failed). Live Wndr.jl (p0->target, 225 paths, 1.014s): 225/225 regular, 225/225 certified distinct (45 real), 0 failed."

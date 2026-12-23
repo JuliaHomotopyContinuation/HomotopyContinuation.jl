@@ -1,6 +1,6 @@
 name = "alrashed_ex55_reducible_curves"
 category = "surfaces_curves"
-description = "Three-variable factored system in C^3 from Al-Rashed & Pfister Example 5.5: pure 1-dimensional 100% reduced variety decomposing into the twisted cubic {y=x^2, z=-x^3} and two lines {x=1, z=-1} and {x=1, y=1}. Note: eq 2 is singular along the twisted cubic, so HC.jl nid misses it unless sorted=:randomized."
+description = "Three-variable factored system in C^3 from Al-Rashed & Pfister Example 5.5: pure 1-dimensional 100% reduced variety decomposing into the twisted cubic {y=x^2, z=-x^3} and two lines {x=1, z=-1} and {x=1, y=1}. Note: eq 2 is singular along the twisted cubic, so v2 nid misses it unless sorted=:randomized."
 tags = ["easy", "reduced", "curve", "reducible", "u-regeneration-trap"]
 
 ambient_space = "affine"
@@ -33,7 +33,7 @@ count = 1
 multiplicity = 1
 reduced = true
 embedded = false
-description = "Reduced twisted cubic {y = x^2, z = -x^3} (missed by HC.jl nid without sorted=:randomized)"
+description = "Reduced twisted cubic {y = x^2, z = -x^3} (missed by v2 nid without sorted=:randomized)"
 
 [[components]]
 dim = 1
@@ -56,4 +56,4 @@ method = "HomotopyContinuation.jl 2.22.4 nid (sorted = :randomized) + hyperplane
 hcjl_nid_matches = true
 hcjl_nid_time_s = 3.20
 hcjl_nid_sorted = "randomized"
-notes = "Purely reduced [1 => [3, 1, 1]], verified by hyperplane slice (5 mult-1 witness pts). HC.jl nid misses the twisted cubic with both sorted=true and sorted=false because eq 2 = (x^3+z)(x^2-y) is singular along it; succeeds with sorted=:randomized."
+notes = "Purely reduced [1 => [3, 1, 1]], verified by hyperplane slice (5 mult-1 witness pts). v2 nid misses the twisted cubic with both sorted=true and sorted=false because eq 2 = (x^3+z)(x^2-y) is singular along it; succeeds with sorted=:randomized."

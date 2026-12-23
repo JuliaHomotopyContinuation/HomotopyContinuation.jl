@@ -29,7 +29,7 @@ url = "https://arxiv.org/abs/1410.5620"
 
 [solutions]
 generic_nonsingular = 243
-count_source = "Exact Bezout count 3^5 = 243 of the cubic numerator (unshifted Def. 2.4 deflation adds zero spurious hypersurfaces); verified via HC.jl."
+count_source = "Exact Bezout count 3^5 = 243 of the cubic numerator (unshifted Def. 2.4 deflation adds zero spurious hypersurfaces); verified via v2."
 target_endpoints = "240 surviving regular roots + 3 pitchfork branches crashing simultaneously into the exact 0/0 removable squared-norm deflation pole at u=0."
 
 [parametrization]
@@ -37,6 +37,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=243) in HC.jl 2.22.4 (t=0.0051s, reg=240, cert=240, real=2, sing=3, inf=0, fail=0) and Wndr.jl (t=0.0054s, reg=240, cert=240/240, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=3, fail=0, max|F|=7.32e-16). Clean rational-pole win over HC.jl 2.22.4 (which misclassifies the 3 0/0 deflation poles as singular): Wndr.jl certifies all 240/240 surviving PDE roots (2 real) and cleanly rejects all 3 pitchfork branches colliding into the 0/0 squared-norm deflation pole at u=0 (inf=3, 0 fail) in 0.0054s."
+method = "Live-verified on identical cached generic starts (S0=243) in v2.22.4 (t=0.0051s, reg=240, cert=240, real=2, sing=3, inf=0, fail=0) and Wndr.jl (t=0.0054s, reg=240, cert=240/240, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=3, fail=0, max|F|=7.32e-16). Clean rational-pole win over v2.22.4 (which misclassifies the 3 0/0 deflation poles as singular): Wndr.jl certifies all 240/240 surviving PDE roots (2 real) and cleanly rejects all 3 pitchfork branches colliding into the 0/0 squared-norm deflation pole at u=0 (inf=3, 0 fail) in 0.0054s."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -26,7 +26,7 @@ url = "https://arxiv.org/abs/0806.3874"
 
 [solutions]
 generic_nonsingular = 74
-count_source = "Exact generic affine count 74 -> 8 isolated (2 real) + 66 on 2D complex quadric surface (verified by HC.jl)."
+count_source = "Exact generic affine count 74 -> 8 isolated (2 real) + 66 on 2D complex quadric surface (verified by v2)."
 target_endpoints = "8 isolated regular solutions (2 real) + 66 paths collapsing onto 2D complex quadric surface 1 + x1^2 + x2^2 + x3^2 = 0."
 
 [parametrization]
@@ -34,6 +34,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=74, 8 threads) in HC.jl 2.22.4 (0.002s: reg=8, cert=8, real_cert=2, sing=66, inf=0, fail=0) and Wndr.jl d7c50fc (0.014s, 8.75x HC: reg=8, cert=8/8 [dist=8, real=2], sing=66 [clusters=66, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 8/8 certified isolated roots (2 real) + 66 consistent singular endpoints [1=>66] on 2D complex quadric surface, 0 fail; PERF ISSUE: 6x-8.7x slower (0.011s warm / 0.014s cold vs HC 0.002s) due to 512-bit arb_certify! invoked on all 66 rank-1 singular paths inside check_regular (69% of w=1 runtime)."
+method = "Live-verified on identical cached generic start set (|S0|=74, 8 threads) in v2.22.4 (0.002s: reg=8, cert=8, real_cert=2, sing=66, inf=0, fail=0) and Wndr.jl d7c50fc (0.014s, 8.75x v2: reg=8, cert=8/8 [dist=8, real=2], sing=66 [clusters=66, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 8/8 certified isolated roots (2 real) + 66 consistent singular endpoints [1=>66] on 2D complex quadric surface, 0 fail; PERF ISSUE: 6x-8.7x slower (0.011s warm / 0.014s cold vs v0.002s) due to 512-bit arb_certify! invoked on all 66 rank-1 singular paths inside check_regular (69% of w=1 runtime)."
 hc_version = "2.22.4"
 date = "2026-12-09"

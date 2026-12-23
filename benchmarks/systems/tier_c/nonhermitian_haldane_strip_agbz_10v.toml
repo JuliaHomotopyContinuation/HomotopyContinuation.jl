@@ -31,7 +31,7 @@ url = "https://arxiv.org/abs/2506.22743"
 
 [solutions]
 generic_nonsingular = 32
-count_source = "Verified via HC.jl cleared-Laurent polyhedral solve at generic parameters (32 nonsingular roots)."
+count_source = "Verified via v2 cleared-Laurent polyhedral solve at generic parameters (32 nonsingular roots)."
 target_endpoints = "0 regular roots; 20 paths collapsing onto the 1D Bloch-band curve w=v (rank 9/10) with embedded non-Hermitian exceptional points + 12 paths diverging."
 
 [parametrization]
@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=32) in HC.jl 2.22.4 (t=0.0084s, reg=0, cert=0, real=0, sing=20, inf=12, fail=0) and Wndr.jl (t=0.0134s, reg=0, cert=0/0, real=0, sing=20[cl=20,iso=0,non=0,unk=20,inc=0], inf=12, fail=0, max|F|=0.00e+00). Exact match on 10x10 rational-Laurent non-Hermitian aGBZ system: resolves all 20/20 endpoints on the 1D Bloch-band curve w=v (unk=20 since rational skips deflation) and catches all 12/12 divergences (0 fail) in 0.013s."
+method = "Live-verified on identical cached generic starts (S0=32) in v2.22.4 (t=0.0084s, reg=0, cert=0, real=0, sing=20, inf=12, fail=0) and Wndr.jl (t=0.0134s, reg=0, cert=0/0, real=0, sing=20[cl=20,iso=0,non=0,unk=20,inc=0], inf=12, fail=0, max|F|=0.00e+00). Exact match on 10x10 rational-Laurent non-Hermitian aGBZ system: resolves all 20/20 endpoints on the 1D Bloch-band curve w=v (unk=20 since rational skips deflation) and catches all 12/12 divergences (0 fail) in 0.013s."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -51,4 +51,4 @@ description = "1-parameter perturbation s adding generic diagonal pencils D_k to
 
 [verification]
 status = "verified"
-method = "Generated via Eq. (10.2) (MersenneTwister(180610578)); 144 exact Kronecker Delta start eigenpairs verified to residual 5.15e-13. Live HC.jl 2.22.4 (p0->0 in 3.19s): 64/64 finite nonsing (10 real) + 80 at_infinity, 0 failed (exact match to Table 5's 4n^2 finite + 5n^2 divergent). Live Wndr.jl (p0->0, 144 paths, 4.893s): 64/64 certified distinct regular (10 real) + 80 at_infinity, 0 failed."
+method = "Generated via Eq. (10.2) (MersenneTwister(180610578)); 144 exact Kronecker Delta start eigenpairs verified to residual 5.15e-13. Live v2.22.4 (p0->0 in 3.19s): 64/64 finite nonsing (10 real) + 80 at_infinity, 0 failed (exact match to Table 5's 4n^2 finite + 5n^2 divergent). Live Wndr.jl (p0->0, 144 paths, 4.893s): 64/64 certified distinct regular (10 real) + 80 at_infinity, 0 failed."

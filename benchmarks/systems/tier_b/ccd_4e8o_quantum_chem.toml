@@ -115,13 +115,13 @@ url = "https://arxiv.org/abs/2405.12238"
 
 [solutions]
 generic_nonsingular = 73
-count_source = "Exact proven CCdeg_{4,8}({2}) = 73 (Sverrisdóttir & Faulstich 2024, p. 16); verified by HC.jl monodromy (73/73)."
+count_source = "Exact proven CCdeg_{4,8}({2}) = 73 (Sverrisdóttir & Faulstich 2024, p. 16); verified by v2 monodromy (73/73)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=73, 8 threads) in HC.jl 2.22.4 (0.291s: reg=73, cert=73, real_cert=41, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.192s, 0.66x HC: reg=73, cert=73/73 [dist=73, real=41], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.5x faster than HC.jl (0.191s vs 0.291s) on 37x37 CCD system (10^9 Bezout drop), certifying all 73/73 roots (41 real)."
+method = "Live-verified on identical cached generic start set (|S0|=73, 8 threads) in v2.22.4 (0.291s: reg=73, cert=73, real_cert=41, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.192s, 0.66x v2: reg=73, cert=73/73 [dist=73, real=41], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.5x faster than v2 (0.191s vs 0.291s) on 37x37 CCD system (10^9 Bezout drop), certifying all 73/73 roots (41 real)."
 hc_version = "2.22.4"
 date = "2026-12-09"

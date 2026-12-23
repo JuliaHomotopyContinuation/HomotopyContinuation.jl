@@ -24,7 +24,7 @@ url = "https://arxiv.org/abs/1210.7911"
 
 [solutions]
 generic_nonsingular = 90
-count_source = "Exact 15 * 3! = 90 (Lemma 4.3); verified 90/90 by HC.jl monodromy."
+count_source = "Exact 15 * 3! = 90 (Lemma 4.3); verified 90/90 by v2 monodromy."
 target_endpoints = "At pairwise equal-link target: 100% isolated 0D fiber — 6 regular + 12 mult-2 + 15 mult-4 corank-2 singularities (6+24+60=90). Alt triple-equal target: 1 corank-4 mult-36 + 6 mult-9."
 
 [parametrization]
@@ -32,6 +32,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=90) in HC.jl 2.22.4 (warm t=0.0038s, reg=6, real=33, sing=27, inf=0, fail=0) and Wndr.jl (warm t=0.0726s, reg=6, cert=6/6, real=6, sing=84[cl=27,iso=27,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.43e-13). 6x6 S_3-symmetric cubic network tomography at pairwise equal-link degeneracy: Wndr.jl certifies all 6/6 regular roots and deflates all 27/27 isolated singular clusters ([2=>12, 4=>15], iso=27/27, dim=0, 0 fail); steady-state 0.041s (10.8x HC due to 27 LVZ deflations)."
+method = "Live-verified on identical cached generic starts (S0=90) in v2.22.4 (warm t=0.0038s, reg=6, real=33, sing=27, inf=0, fail=0) and Wndr.jl (warm t=0.0726s, reg=6, cert=6/6, real=6, sing=84[cl=27,iso=27,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.43e-13). 6x6 S_3-symmetric cubic network tomography at pairwise equal-link degeneracy: Wndr.jl certifies all 6/6 regular roots and deflates all 27/27 isolated singular clusters ([2=>12, 4=>15], iso=27/27, dim=0, 0 fail); steady-state 0.041s (10.8x v2 due to 27 LVZ deflations)."
 hc_version = "2.22.4"
 date = "2026-12-10"

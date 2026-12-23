@@ -45,7 +45,7 @@ section = "Example 11"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + randomized hyperplane slice multiplicity check"
+method = "v2.22.4 nid + randomized hyperplane slice multiplicity check"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 4.28
-notes = "Reduced-only HC.jl nid returns empty [] as expected; randomized hyperplane slice confirmed 1 witness point of multiplicity 2."
+notes = "Reduced-only v2 nid returns empty [] as expected; randomized hyperplane slice confirmed 1 witness point of multiplicity 2."

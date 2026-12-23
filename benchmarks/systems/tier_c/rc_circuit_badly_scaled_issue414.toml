@@ -1,6 +1,6 @@
 name = "rc_circuit_badly_scaled_issue414"
 tier = "C"
-description = "Electrical RC-network identification system from HC.jl issue #414: 4 equations in capacitances c1, c2, c12 (physically ~1e-10..1e-6) and resistance r12 (~1e6..1e9), degree 6, coefficients spanning ~1e-32..1e7 (Maple floats). Maple RootFinding[Isolate] finds 22 real solutions, with entries from 1e-15 to 1e21. HC.jl (2020) lost most real solutions because solutions with huge/tiny coordinates are classified as diverging; manual rescaling recovered 13-17 of 22. A hard test for scaling, ill-conditioning and at-infinity classification. Stored as a fixed instance; the coefficient family (every monomial times a parameter) gives a parameter homotopy from a generic member."
+description = "Electrical RC-network identification system from v2 issue #414: 4 equations in capacitances c1, c2, c12 (physically ~1e-10..1e-6) and resistance r12 (~1e6..1e9), degree 6, coefficients spanning ~1e-32..1e7 (Maple floats). Maple RootFinding[Isolate] finds 22 real solutions, with entries from 1e-15 to 1e21. v2 (2020) lost most real solutions because solutions with huge/tiny coordinates are classified as diverging; manual rescaling recovered 13-17 of 22. A hard test for scaling, ill-conditioning and at-infinity classification. Stored as a fixed instance; the coefficient family (every monomial times a parameter) gives a parameter homotopy from a generic member."
 tags = ["badly-scaled", "ill-conditioned", "lost-solutions", "circuit", "user-report", "coefficient-parameter"]
 variables = ["c1", "c2", "c12", "r12"]
 parameters = []
@@ -18,9 +18,9 @@ file = "https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/fil
 
 [solutions]
 generic_nonsingular = 144
-count_source = "Coefficient family over the monomial supports: mixed volume 144, and a polyhedral solve at random complex coefficients returns 144 nonsingular (HC.jl 2.22.4). The stored instance has 22 real solutions according to Maple RootFinding[Isolate] (sols_gold.txt); its complex count is not established."
+count_source = "Coefficient family over the monomial supports: mixed volume 144, and a polyhedral solve at random complex coefficients returns 144 nonsingular (v2.22.4). The stored instance has 22 real solutions according to Maple RootFinding[Isolate] (sols_gold.txt); its complex count is not established."
 real_solutions_reference = 22
-target_endpoints = "22 real solutions (Maple RootFinding[Isolate], reference_real_solutions); complex count and singular / infinite endpoints of the instance unknown. HC.jl 2.22.4 finds 7-10 solutions per polyhedral run, matching 0-6 of the 22."
+target_endpoints = "22 real solutions (Maple RootFinding[Isolate], reference_real_solutions); complex count and singular / infinite endpoints of the instance unknown. v2.22.4 finds 7-10 solutions per polyhedral run, matching 0-6 of the 22."
 expected_outcome = "All 22 real solutions (listed in reference_real_solutions, order c1, c2, c12, r12), including the physical one with all entries positive: c1 = 1.995628625e-7, c2 = 2.307374242e-7, c12 = 3.109109627e-8, r12 = 1.033163359e7."
 reference_real_solutions = [
   ["-0.1469654363e-8", "-0.1546930390e-8", "0.6777931639e-10", "-0.8634797582e21"],
@@ -53,7 +53,7 @@ description = "Fixed instance. Parameter homotopy: coefficient family over the m
 
 [verification]
 status = "partial"
-method = "HC.jl 2.22.4: mixed volume 144; polyhedral solve at random complex coefficients of the same supports gives 144 nonsingular (so generic count of the coefficient family is 144, lower bound). Target instance: 3 polyhedral runs matched 0, 6, 4 of the 22 Maple real solutions (rel. tol 1e-4) and returned 7-10 solutions total; total-degree solve returned 0 solutions. Double-precision Newton from the Maple values converges (is_success) for only 7 of 22; others move by < 1.4e-5 relative but the accuracy estimate stays large because of the 1e-15..1e21 scaling (needs scaled or extended-precision verification)."
+method = "v2.22.4: mixed volume 144; polyhedral solve at random complex coefficients of the same supports gives 144 nonsingular (so generic count of the coefficient family is 144, lower bound). Target instance: 3 polyhedral runs matched 0, 6, 4 of the 22 Maple real solutions (rel. tol 1e-4) and returned 7-10 solutions total; total-degree solve returned 0 solutions. Double-precision Newton from the Maple values converges (is_success) for only 7 of 22; others move by < 1.4e-5 relative but the accuracy estimate stays large because of the 1e-15..1e21 scaling (needs scaled or extended-precision verification)."
 hc_version = "2.22.4"
 verified_count = 144
 date = "2026-11-08"

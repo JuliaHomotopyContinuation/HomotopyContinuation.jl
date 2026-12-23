@@ -31,13 +31,13 @@ url = "https://arxiv.org/abs/1507.04331"
 
 [solutions]
 generic_nonsingular = 7
-count_source = "Exact ED degree 7 proven by exact rational elimination over Q[V] (correcting paper's printed '16'); verified by HC.jl polyhedral homotopy."
+count_source = "Exact ED degree 7 proven by exact rational elimination over Q[V] (correcting paper's printed '16'); verified by v2 polyhedral homotopy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=7, 8 threads) in HC.jl 2.22.4 (0.002s: reg=7, cert=7, real_cert=3, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.000s, 0.18x HC: reg=7, cert=7/7 [dist=7, real=3], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 5.5x faster than HC.jl (0.0003s vs 0.002s), certifying all 7/7 ED critical points (3 real, global min matching all 11 printed Table 4 coordinates)."
+method = "Live-verified on identical cached generic start set (|S0|=7, 8 threads) in v2.22.4 (0.002s: reg=7, cert=7, real_cert=3, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.000s, 0.18x v2: reg=7, cert=7/7 [dist=7, real=3], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 5.5x faster than v2 (0.0003s vs 0.002s), certifying all 7/7 ED critical points (3 real, global min matching all 11 printed Table 4 coordinates)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -26,13 +26,13 @@ url = "https://arxiv.org/abs/2003.11381"
 
 [solutions]
 generic_nonsingular = 54
-count_source = "Exact BKK mixed volume = 54 in (C*)^3 (vs Bezout 1,782); verified 54/54 in HC.jl monodromy."
+count_source = "Exact BKK mixed volume = 54 in (C*)^3 (vs Bezout 1,782); verified 54/54 in v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=54) in HC.jl 2.22.4 (warm t=0.0015s, reg=54, real=2, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0014s, reg=54, cert=54/54, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.12e-08). 3x3 sparse degree-15 Wronski center ideal (33x BKK-vs-Bezout gap, 54 torus roots): Wndr.jl certifies all 54/54 torus roots (2 real, 0 fail) in 0.0014s vs HC.jl 0.0015s."
+method = "Live-verified on identical cached generic starts (S0=54) in v2.22.4 (warm t=0.0015s, reg=54, real=2, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0014s, reg=54, cert=54/54, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.12e-08). 3x3 sparse degree-15 Wronski center ideal (33x BKK-vs-Bezout gap, 54 torus roots): Wndr.jl certifies all 54/54 torus roots (2 real, 0 fail) in 0.0014s vs v0.0015s."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -21,13 +21,13 @@ url = "https://arxiv.org/abs/1401.5780"
 
 [solutions]
 generic_nonsingular = 160
-count_source = "Exact Jacobi transfer-function count (4+1)*2^(2*4-3) = 160; verified via HC.jl polyhedral solve."
+count_source = "Exact Jacobi transfer-function count (4+1)*2^(2*4-3) = 160; verified via v2 polyhedral solve."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=160) in HC.jl 2.22.4 (t=0.0126s, reg=160, cert=160, real=16, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0033s, reg=160, cert=160/160, real=16, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.46e-09). 7x7 closed 4-qubit XX spin-chain Hamiltonian ID system (Z_2^3 sign symmetry, 31.5x Bezout deficit): Wndr.jl is 3.82x faster than HC.jl (0.0033s vs 0.0126s), certifying all 160/160 roots (16 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=160) in v2.22.4 (t=0.0126s, reg=160, cert=160, real=16, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0033s, reg=160, cert=160/160, real=16, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.46e-09). 7x7 closed 4-qubit XX spin-chain Hamiltonian ID system (Z_2^3 sign symmetry, 31.5x Bezout deficit): Wndr.jl is 3.82x faster than v2 (0.0033s vs 0.0126s), certifying all 160/160 roots (16 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

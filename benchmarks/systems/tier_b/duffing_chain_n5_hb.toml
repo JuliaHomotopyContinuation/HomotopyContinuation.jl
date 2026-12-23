@@ -37,6 +37,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=537, 8 threads) in HC.jl 2.22.4 (0.035s: reg=537, cert=537, real_cert=15, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.017s, 0.49x HC: reg=537, cert=537/537 [dist=537, real=15], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 2.0x faster than HC.jl (0.017s vs 0.035s), certifying all 537/537 steady states (15 real, 110x Bezout drop vs 59,049) with 0 failures."
+method = "Live-verified on identical cached generic start set (|S0|=537, 8 threads) in v2.22.4 (0.035s: reg=537, cert=537, real_cert=15, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.017s, 0.49x v2: reg=537, cert=537/537 [dist=537, real=15], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 2.0x faster than v2 (0.017s vs 0.035s), certifying all 537/537 steady states (15 real, 110x Bezout drop vs 59,049) with 0 failures."
 hc_version = "2.22.4"
 date = "2026-12-09"

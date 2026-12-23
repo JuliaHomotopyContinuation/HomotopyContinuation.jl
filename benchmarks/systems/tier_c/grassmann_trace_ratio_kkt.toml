@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/1511.06751"
 
 [solutions]
 generic_nonsingular = 38
-count_source = "Exact 38 = 2 * 19 projective Thom-Porteous pairs; verified 38/38 by cleared-denominator HC.jl polyhedral solve."
+count_source = "Exact 38 = 2 * 19 projective Thom-Porteous pairs; verified 38/38 by cleared-denominator v2 polyhedral solve."
 target_endpoints = "At A=B [7,7,7,10,8,8]: 6 regular roots (+- eigenvectors of C) + 32 finite 0/0 rational poles (D=N=0 with |v|,|lam| finite: 24 eps^(1/2) + 8 eps). Ex. 7.2 [11,5,8,10,9,5]: 38/38 regular."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=38) in HC.jl 2.22.4 (warm t=0.0032s, reg=6, real=6, sing=20, inf=0, fail=0) and Wndr.jl (warm t=0.0117s, reg=6, cert=6/6, real=6, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=32, fail=0, max|F|=3.97e-15). Genuine rational 4x4 Grassmannian trace-ratio KKT system at A=B: Wndr.jl certifies all 6/6 surviving C-eigenvector regular roots (6 real, max|F|=4.0e-15) and cleanly rejects all 32/32 finite 0/0 rational poles (inf=32, 0 fail; HC.jl reports 20 bogus singular clusters)."
+method = "Live-verified on identical cached generic starts (S0=38) in v2.22.4 (warm t=0.0032s, reg=6, real=6, sing=20, inf=0, fail=0) and Wndr.jl (warm t=0.0117s, reg=6, cert=6/6, real=6, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=32, fail=0, max|F|=3.97e-15). Genuine rational 4x4 Grassmannian trace-ratio KKT system at A=B: Wndr.jl certifies all 6/6 surviving C-eigenvector regular roots (6 real, max|F|=4.0e-15) and cleanly rejects all 32/32 finite 0/0 rational poles (inf=32, 0 fail; v2 reports 20 bogus singular clusters)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -56,6 +56,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on 5,220 cached generic monodromy starts (batch6_starts.jls) tracking to a random real U(1) orbit. HC.jl 2.22.4: 5,206/5,206 certified nonsingular (462 real, max_cond=3.77e13), 4 false sing, 10 fail in 1.070s track + 0.094s cert (8t). Wndr.jl: 5,220/5,220 certified distinct (462 real, +14 vs HC.jl, max||x||=1.21e8), 0 fail in 0.189s total (6.2x faster total, 8t)."
+method = "Live verified on 5,220 cached generic monodromy starts (batch6_starts.jls) tracking to a random real U(1) orbit. v2.22.4: 5,206/5,206 certified nonsingular (462 real, max_cond=3.77e13), 4 false sing, 10 fail in 1.070s track + 0.094s cert (8t). Wndr.jl: 5,220/5,220 certified distinct (462 real, +14 vs v2, max||x||=1.21e8), 0 fail in 0.189s total (6.2x faster total, 8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

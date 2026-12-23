@@ -54,6 +54,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=10858) in HC.jl 2.22.4 (t=1.4985s, reg=10854, cert=10854, real=376, sing=4, inf=0, fail=0) and Wndr.jl (t=0.6369s, reg=10858, cert=10858/10858, real=376, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.86e+03). 9-variable degree 7-8 Rabinowitz-saturated Alt four-bar coupler variety system (10,858 = 5,429*2 Z_2 roots, 607x deficit): Wndr.jl is 2.35x faster than HC.jl (0.637s vs 1.499s) and certifies ALL 10,858/10,858 roots (376 real, 0 fail), beating HC.jl 2.22.4 which misclassifies 4 large-norm roots (|x|=9.35e3, |dx|/|x|=1.8e-11) as singular."
+method = "Live-verified on identical cached generic starts (S0=10858) in v2.22.4 (t=1.4985s, reg=10854, cert=10854, real=376, sing=4, inf=0, fail=0) and Wndr.jl (t=0.6369s, reg=10858, cert=10858/10858, real=376, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.86e+03). 9-variable degree 7-8 Rabinowitz-saturated Alt four-bar coupler variety system (10,858 = 5,429*2 Z_2 roots, 607x deficit): Wndr.jl is 2.35x faster than v2 (0.637s vs 1.499s) and certifies ALL 10,858/10,858 roots (376 real, 0 fail), beating v2.22.4 which misclassifies 4 large-norm roots (|x|=9.35e3, |dx|/|x|=1.8e-11) as singular."
 hc_version = "2.22.4"
 date = "2026-12-10"

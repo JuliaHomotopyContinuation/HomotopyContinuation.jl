@@ -30,4 +30,4 @@ description = "Constant-shift family on the 3 eigenpair equations (fixed generic
 
 [verification]
 status = "verified"
-method = "Derived verbatim from Motzkin form Ax^6 (arXiv:1501.04201 Ex. 5.5 Table 6). Live HC.jl 2.22.4 (generic polyhedral: 75/75 nonsing; p0->0 in 1.16s: 46 nonsing + 5 singular [mults 13, 5, 5, 3, 3], 17 real, 0 failed). Live Wndr.jl (p0->0, 75 paths, 1.736s): 46/46 certified distinct regular (14 real) + 29 singular in 5 consistent clusters of exact multiplicities 13 (windings [3,5]), 5 ([5]), 5 ([5]), 3 ([3]), 3 ([3]), 0 failed."
+method = "Derived verbatim from Motzkin form Ax^6 (arXiv:1501.04201 Ex. 5.5 Table 6). Live v2.22.4 (generic polyhedral: 75/75 nonsing; p0->0 in 1.16s: 46 nonsing + 5 singular [mults 13, 5, 5, 3, 3], 17 real, 0 failed). Live Wndr.jl (p0->0, 75 paths, 1.736s): 46/46 certified distinct regular (14 real) + 29 singular in 5 consistent clusters of exact multiplicities 13 (windings [3,5]), 5 ([5]), 5 ([5]), 3 ([3]), 3 ([3]), 0 failed."

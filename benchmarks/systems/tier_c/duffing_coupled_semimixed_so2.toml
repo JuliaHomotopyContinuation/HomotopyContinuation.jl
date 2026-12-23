@@ -31,7 +31,7 @@ url = "https://arxiv.org/abs/2409.13288"
 
 [solutions]
 generic_nonsingular = 25
-count_source = "Exact generic root count 25 (3.24x Bezout deficit vs 81; Thm. 5.8 & Sec. 6.2); verified by HC.jl polyhedral homotopy."
+count_source = "Exact generic root count 25 (3.24x Bezout deficit vs 81; Thm. 5.8 & Sec. 6.2); verified by v2 polyhedral homotopy."
 target_endpoints = "5 isolated real regular equilibria + 20 singular paths collapsing onto 5 real 1D SO(2) periodic-orbit circles (rank 3/4; 0 at infinity)."
 
 [parametrization]
@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=25, 8 threads) in HC.jl 2.22.4 (0.002s: reg=5, cert=5, real_cert=5, sing=20, inf=0, fail=0) and Wndr.jl b875215 (0.003s, 1.55x HC: reg=5, cert=5/5 [dist=5, real=5], sing=20 [clusters=20, iso=0, noniso=20, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 5/5 certified real regular equilibria + 20 singular paths on 5 real 1D SO(2) circles (all 20/20 properly classified isolated=false, 0 fail) in 0.003s."
+method = "Live-verified on identical cached generic start set (|S0|=25, 8 threads) in v2.22.4 (0.002s: reg=5, cert=5, real_cert=5, sing=20, inf=0, fail=0) and Wndr.jl b875215 (0.003s, 1.55x v2: reg=5, cert=5/5 [dist=5, real=5], sing=20 [clusters=20, iso=0, noniso=20, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 5/5 certified real regular equilibria + 20 singular paths on 5 real 1D SO(2) circles (all 20/20 properly classified isolated=false, 0 fail) in 0.003s."
 hc_version = "2.22.4"
 date = "2026-12-09"

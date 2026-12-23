@@ -38,6 +38,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=105, 8 threads) in HC.jl 2.22.4 (0.032s: reg=0, cert=0, real_cert=0, sing=104, inf=0, fail=1) and Wndr.jl b875215 (0.212s, 6.57x HC: reg=0, cert=0/0 [dist=0, real=0], sing=105 [clusters=105, iso=0, noniso=105, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over HC.jl 2.22.4 (which fails 1/105): Wndr.jl resolves ALL 105/105 paths onto the irreducible 3D degree-45 corank-3 variety with noniso=105/105, 0 fail; warm steady-state time 0.051s (1.58x HC; 0.212s in batch run was JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=105, 8 threads) in v2.22.4 (0.032s: reg=0, cert=0, real_cert=0, sing=104, inf=0, fail=1) and Wndr.jl b875215 (0.212s, 6.57x v2: reg=0, cert=0/0 [dist=0, real=0], sing=105 [clusters=105, iso=0, noniso=105, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Win over v2.22.4 (which fails 1/105): Wndr.jl resolves ALL 105/105 paths onto the irreducible 3D degree-45 corank-3 variety with noniso=105/105, 0 fail; warm steady-state time 0.051s (1.58x v2; 0.212s in batch run was JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -23,7 +23,7 @@ url = "https://arxiv.org/abs/1402.2626"
 
 [solutions]
 generic_nonsingular = 32
-count_source = "Exact Bezout 2^5 = 32 (positive Cauchy principal minors force zero roots at infinity for all c!=0); verified 32/32 in HC.jl."
+count_source = "Exact Bezout 2^5 = 32 (positive Cauchy principal minors force zero roots at infinity for all c!=0); verified 32/32 in v2."
 target_endpoints = "At c=1: 100% all-singular (0 regular, 0 inf) — 16 isolated real mult-2 fold singularities (rank 4/5, max|H|=2,792). At c=0.515625: 32/32 all-real nonsingular (max|H|=10,023)."
 
 [parametrization]
@@ -31,6 +31,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=32) in HC.jl 2.22.4 (warm t=0.0022s, reg=0, real=15, sing=17, inf=0, fail=0) and Wndr.jl (warm t=0.0168s, reg=0, cert=0/0, real=0, sing=32[cl=16,iso=16,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 5x5 Hilbert-multiscale discrete Chandrasekhar H-equation at fold bifurcation c=1 (HC.jl splits 1 fold into two m=1): Wndr.jl resolves ALL 32/32 paths cleanly into the exact 16 isolated real mult-2 fold singularities ([2=>16], iso=16/16, dim=0, 0 fail) in 0.017s."
+method = "Live-verified on identical cached generic starts (S0=32) in v2.22.4 (warm t=0.0022s, reg=0, real=15, sing=17, inf=0, fail=0) and Wndr.jl (warm t=0.0168s, reg=0, cert=0/0, real=0, sing=32[cl=16,iso=16,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 5x5 Hilbert-multiscale discrete Chandrasekhar H-equation at fold bifurcation c=1 (v2 splits 1 fold into two m=1): Wndr.jl resolves ALL 32/32 paths cleanly into the exact 16 isolated real mult-2 fold singularities ([2=>16], iso=16/16, dim=0, 0 fail) in 0.017s."
 hc_version = "2.22.4"
 date = "2026-12-10"

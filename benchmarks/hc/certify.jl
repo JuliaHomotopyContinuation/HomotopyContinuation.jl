@@ -1,4 +1,4 @@
-# Certify endpoints with HC.jl's interval-arithmetic (Krawczyk) certification
+# Certify endpoints with v2's interval-arithmetic (Krawczyk) certification
 # (Breiding, Rose, Timme 2023): which successful endpoints are certified solutions, how
 # many of them are distinct, and how many are certified real.
 #
@@ -6,7 +6,7 @@
 #   julia --threads=auto --project=benchmarks/hc benchmarks/hc/certify.jl --solsets
 #
 # The first form certifies HomotopyContinuation's endpoints from benchmarks/cache/endpoints/<run>.jls and
-# HC.jl's endpoints of the same paths, at the target parameters p₁ of each scenario. The
+# v2's endpoints of the same paths, at the target parameters p₁ of each scenario. The
 # second certifies the monodromy solution sets in benchmarks/cache/solsets/. Appends one
 # row per system and tracker to benchmarks/log/certification.tsv.
 using HomotopyContinuation, Serialization, Dates, LinearAlgebra
@@ -17,7 +17,7 @@ const LOG = joinpath(@__DIR__, "..", "log", "certification.tsv")
 const COLUMNS = ["date", "run", "system", "tracker", "paths", "success", "certified",
     "distinct_certified", "real_certified", "distinct_real_certified", "seconds"]
 
-# HC.jl's certify throws (LAPACKException) when an endpoint's Jacobian is exactly singular
+# v2's certify throws (LAPACKException) when an endpoint's Jacobian is exactly singular
 # in Float64. Such endpoints are not certifiable: drop them and certify the rest together.
 function certify_robust(F, xs, p)
     kw = (; show_progress = false, threading = Threads.nthreads() > 1)

@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in HC.jl 2.22.4 (0.004s: reg=48, cert=48, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.43x HC: reg=48, cert=48/48 [dist=48, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Open 2-qubit Lindblad system ID: Wndr.jl is 2.33x faster than HC.jl (0.002s vs 0.004s), certifying all 48/48 roots (8 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in v2.22.4 (0.004s: reg=48, cert=48, real_cert=8, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.002s, 0.43x v2: reg=48, cert=48/48 [dist=48, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Open 2-qubit Lindblad system ID: Wndr.jl is 2.33x faster than v2 (0.002s vs 0.004s), certifying all 48/48 roots (8 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.001s: reg=4, cert=4, real_cert=4, sing=18, inf=2, fail=0) and Wndr.jl b875215 (0.002s, 2.02x HC: reg=4, cert=4/4 [dist=4, real=4], sing=18 [clusters=18, iso=0, noniso=18, unk=0, incon=0], inf=2, fail=0, conf=0, uns=0). Exact 5-regime cascade match: certifies 4/4 regular 0D roots, classifies ALL 18/18 singular paths across 3D (6), 2D (2), and 1D (10) excess components as isolated=false (noniso=18/18), and 2/2 at_infinity (0 fail) in 0.002s."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.001s: reg=4, cert=4, real_cert=4, sing=18, inf=2, fail=0) and Wndr.jl b875215 (0.002s, 2.02x v2: reg=4, cert=4/4 [dist=4, real=4], sing=18 [clusters=18, iso=0, noniso=18, unk=0, incon=0], inf=2, fail=0, conf=0, uns=0). Exact 5-regime cascade match: certifies 4/4 regular 0D roots, classifies ALL 18/18 singular paths across 3D (6), 2D (2), and 1D (10) excess components as isolated=false (noniso=18/18), and 2/2 at_infinity (0 fail) in 0.002s."
 hc_version = "2.22.4"
 date = "2026-12-09"

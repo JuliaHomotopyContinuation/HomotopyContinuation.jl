@@ -16,6 +16,7 @@ function _discovery_snapshot(s, petals)
     skip = isempty(s.G.bends) ? (:nodes, :F_cert, :bends) : (:nodes, :F_cert)
     isnothing(s.G.validation) && (skip = (skip..., :validation))
     isnothing(s.G.conjugate_orbits) && (skip = (skip..., :conjugate_orbits))
+    s.G.wide_rounds == 0 && (skip = (skip..., :wide_rounds))
     graph = _saved_fields(s.G, skip)
     nodes = [(; node.id, node.p, node.active, node.incident_edges,
         pool = _saved_fields(node.pool, (:lock, :class_index, :index))) for node in s.G.nodes]
@@ -72,7 +73,7 @@ end
 Base.@nospecializeinfer @noinline function _discovery_progress_active(@nospecialize(G), @nospecialize(opts),
         @nospecialize(F), @nospecialize(rng), @nospecialize(stats), @nospecialize(workers),
         @nospecialize(trace_rng), @nospecialize(context))
-    skip = (:checkpoints, :checkpoint_interval, :stop_callback,
+    skip = (:checkpoints, :checkpoint_interval, :stop_callback, :catch_interrupt,
         :timeout, :max_loops_no_progress, :failure_log)
     opts.stopping === :rounds && (skip = (skip..., :stopping))
     opts.conjugation || (skip = (skip..., :conjugation))

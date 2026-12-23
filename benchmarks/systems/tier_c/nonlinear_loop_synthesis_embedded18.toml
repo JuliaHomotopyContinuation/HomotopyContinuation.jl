@@ -23,14 +23,14 @@ url = "https://arxiv.org/abs/2505.00620"
 
 [solutions]
 generic_nonsingular = 60
-count_source = "Exact 60 (squarefree F_p resultant degree 60); verified 60/60 by HC.jl monodromy."
-target_endpoints = "At [0,0,0,0,0]: 0 regular; 5 excess 1D lines incl. non-reduced corank-3 mult-6 line containing embedded mult-18 origin (socle deg 9) + 30 infinities (HC.jl fails 18/60)."
+count_source = "Exact 60 (squarefree F_p resultant degree 60); verified 60/60 by v2 monodromy."
+target_endpoints = "At [0,0,0,0,0]: 0 regular; 5 excess 1D lines incl. non-reduced corank-3 mult-6 line containing embedded mult-18 origin (socle deg 9) + 30 infinities (v2 fails 18/60)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=60) in HC.jl 2.22.4 (warm t=0.0149s, reg=0, real=0, sing=12, inf=30, fail=18) and Wndr.jl (warm t=0.1004s, reg=0, cert=0/0, real=0, sing=30[cl=13,iso=1,non=12,unk=0,inc=0], inf=30, fail=0, max|F|=0.00e+00). 5x5 nonlinear loop-synthesis ideal at c=0 (HC.jl fails 18/60 paths!): Wndr.jl resolves all 60/60 paths with 0 fail (30 inf + [1=>12, 18=>1], marking all 12 off-origin excess line points as isolated=false). WNDR ISSUE (FALSE isolated=true on embedded mult-18 origin (0,0,0,0,0), r0=2/5): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:45, 251, 268), probes land on the non-reduced corank-3 mult-6 line Comp1 (res=6.8e-14..8.9e-13, r_cur=2/5) but fail both _passes_euler_residual (eul=false) and _is_semiregular_positive_dim! (corank 3 > dim 1)."
+method = "Live-verified on identical cached generic starts (S0=60) in v2.22.4 (warm t=0.0149s, reg=0, real=0, sing=12, inf=30, fail=18) and Wndr.jl (warm t=0.1004s, reg=0, cert=0/0, real=0, sing=30[cl=13,iso=1,non=12,unk=0,inc=0], inf=30, fail=0, max|F|=0.00e+00). 5x5 nonlinear loop-synthesis ideal at c=0 (v2 fails 18/60 paths!): Wndr.jl resolves all 60/60 paths with 0 fail (30 inf + [1=>12, 18=>1], marking all 12 off-origin excess line points as isolated=false). WNDR ISSUE (FALSE isolated=true on embedded mult-18 origin (0,0,0,0,0), r0=2/5): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:45, 251, 268), probes land on the non-reduced corank-3 mult-6 line Comp1 (res=6.8e-14..8.9e-13, r_cur=2/5) but fail both _passes_euler_residual (eul=false) and _is_semiregular_positive_dim! (corank 3 > dim 1)."
 hc_version = "2.22.4"
 date = "2026-12-10"

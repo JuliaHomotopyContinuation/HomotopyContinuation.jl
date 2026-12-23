@@ -1,5 +1,5 @@
-# Full solution sets for systems where HC.jl's `solve` is too slow or unreliable, computed
-# with HC.jl monodromy. Writes benchmarks/cache/solsets/<name>.jls = (; p, solutions, ...);
+# Full solution sets for systems where v2's `solve` is too slow or unreliable, computed
+# with v2 monodromy. Writes benchmarks/cache/solsets/<name>.jls = (; p, solutions, ...);
 # benchmarks/hc/reference.jl uses these as start data (p₀ = p) when present.
 #
 #   julia --threads=auto --project=benchmarks/hc benchmarks/hc/solution_sets.jl [name ...]
@@ -9,7 +9,7 @@ include(joinpath(@__DIR__, "..", "harness", "load_system.jl"))
 const OUT = joinpath(@__DIR__, "..", "cache", "solsets")
 mkpath(OUT)
 
-# path => expected number of solutions; four-bar starts from HC.jl's test start pair
+# path => expected number of solutions; four-bar starts from v2's test start pair
 const SETS = [
     "hcjl/tritangents.toml" => 720,
     "hcjl/fano_quintic_lines.toml" => 2875,
@@ -38,7 +38,7 @@ function solution_set(path, expected)
             max_loops_no_progress = 10, show_progress = false)
     S = solutions(R)
     data = (; system = path, p = parameters(R), solutions = S, expected,
-        method = "HC.jl 2.22.4 monodromy_solve", seconds = t, threads = Threads.nthreads())
+        method = "v2.22.4 monodromy_solve", seconds = t, threads = Threads.nthreads())
     serialize(joinpath(OUT, sys.name * ".jls"), data)
     println(rpad(sys.name, 30), length(S), " / $expected solutions in ", round(t, digits = 1), " s")
     flush(stdout)

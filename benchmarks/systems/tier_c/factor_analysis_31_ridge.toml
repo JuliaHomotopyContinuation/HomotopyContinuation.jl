@@ -1,6 +1,6 @@
 name = "factor_analysis_31_ridge"
 tier = "C"
-description = "Gaussian factor analysis (p=3, q=1) Maximum Likelihood score equations (Gross, Petrović, Richards, Stasi 2017, Eq. (4.1) & Thm. 4.2). Seven polynomial equations in unique-variance roots (tau_1..tau_3), factor loadings (b_1..b_3), and inverse determinant gam = 1/det(Sigma), parametrized by the 6 entries of sample covariance C_yy. Generically 0-dimensional with 96 regular complex solutions; at the block-diagonal target c13 = c23 = 0, the variety explodes into a 1-dimensional positive-dimensional likelihood ridge (where HC.jl 2.22.4 lands 46 paths on singular points and fails 50/96 paths)."
+description = "Gaussian factor analysis (p=3, q=1) Maximum Likelihood score equations (Gross, Petrović, Richards, Stasi 2017, Eq. (4.1) & Thm. 4.2). Seven polynomial equations in unique-variance roots (tau_1..tau_3), factor loadings (b_1..b_3), and inverse determinant gam = 1/det(Sigma), parametrized by the 6 entries of sample covariance C_yy. Generically 0-dimensional with 96 regular complex solutions; at the block-diagonal target c13 = c23 = 0, the variety explodes into a 1-dimensional positive-dimensional likelihood ridge (where v2.22.4 lands 46 paths on singular points and fails 50/96 paths)."
 tags = [
   "algebraic-statistics", "factor-analysis", "positive-dimensional", "0d-to-1d-blowup",
   "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:1702.04477",
@@ -24,14 +24,14 @@ url = "https://arxiv.org/abs/1702.04477"
 
 [solutions]
 generic_nonsingular = 96
-count_source = "Exact generic regular complex root count 96 (verified by HC.jl polyhedral homotopy)."
-target_endpoints = "0D -> 1D positive-dimensional likelihood ridge blowup at c13 = c23 = 0 (HC.jl 2.22.4: 0 reg, 46 sing, 50 failed)."
+count_source = "Exact generic regular complex root count 96 (verified by v2 polyhedral homotopy)."
+target_endpoints = "0D -> 1D positive-dimensional likelihood ridge blowup at c13 = c23 = 0 (v2.22.4: 0 reg, 46 sing, 50 failed)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=96, 8 threads) in HC.jl 2.22.4 (0.046s: reg=0, cert=0, real_cert=0, sing=48, inf=0, fail=48) and Wndr.jl b0fade6 (0.274s, 5.92x HC: reg=24, cert=0/24 [dist=0, real=0], sing=72 [clusters=72, incon=0], inf=0, fail=0, conf=0, uns=24). ISSUE: Wndr.jl misclassifies 24 corank-1 singular ridge points (sv_min in [1.1e-16, 4.9e-16], cond in [4.9e16, 1.9e17] at t=0, but eg.cond ~ 3e10-1e11 at t>0 with w=1) as :success -> 0/24 certified, unsure=24 (plus 72 singular clusters; vs HC 48 sing, 48 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=96, 8 threads) in v2.22.4 (0.046s: reg=0, cert=0, real_cert=0, sing=48, inf=0, fail=48) and Wndr.jl b0fade6 (0.274s, 5.92x v2: reg=24, cert=0/24 [dist=0, real=0], sing=72 [clusters=72, incon=0], inf=0, fail=0, conf=0, uns=24). ISSUE: Wndr.jl misclassifies 24 corank-1 singular ridge points (sv_min in [1.1e-16, 4.9e-16], cond in [4.9e16, 1.9e17] at t=0, but eg.cond ~ 3e10-1e11 at t>0 with w=1) as :success -> 0/24 certified, unsure=24 (plus 72 singular clusters; vs v2 48 sing, 48 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

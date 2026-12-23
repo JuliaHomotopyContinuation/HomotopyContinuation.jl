@@ -1,6 +1,6 @@
 name = "spheroid_bottleneck_mixed_0d_1d_2d"
 tier = "C"
-description = "Ellipsoid-to-spheroid bottleneck system (8 variables, 24 generic roots): specializing to the spheroid 4x^2 + y^2 + z^2 = 4 (a=[4,1,1], t=s=0) hits ALL four endpoint classes simultaneously: 2 regular real roots + 4 paths on 1D antipodal circle + 10 paths on 2D excess diagonal + 8 at infinity (HC.jl fails 4/24)."
+description = "Ellipsoid-to-spheroid bottleneck system (8 variables, 24 generic roots): specializing to the spheroid 4x^2 + y^2 + z^2 = 4 (a=[4,1,1], t=s=0) hits ALL four endpoint classes simultaneously: 2 regular real roots + 4 paths on 1D antipodal circle + 10 paths on 2D excess diagonal + 8 at infinity (v2 fails 4/24)."
 tags = [
   "positive_dimensional", "mixed_dimension", "bottleneck", "excess_2d", "excess_1d",
   "at_infinity",
@@ -34,6 +34,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.003s: reg=2, cert=2, real_cert=2, sing=14, inf=8, fail=0) and Wndr.jl b875215 (0.336s, 117.75x HC: reg=2, cert=2/2 [dist=2, real=2], sing=14 [clusters=10, iso=0, noniso=10, unk=0, incon=0], inf=8, fail=0, conf=0, uns=0). Exact simultaneous 0D+1D+2D+inf match: Wndr.jl certifies 2/2 real regular roots, 14 singular paths across the 1D circle and 2D diagonal (noniso=10/10), and 8 at_infinity (0 fail); warm steady-state time 0.024s (8.4x HC; 0.336s in batch run was first-call chart JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.003s: reg=2, cert=2, real_cert=2, sing=14, inf=8, fail=0) and Wndr.jl b875215 (0.336s, 117.75x v2: reg=2, cert=2/2 [dist=2, real=2], sing=14 [clusters=10, iso=0, noniso=10, unk=0, incon=0], inf=8, fail=0, conf=0, uns=0). Exact simultaneous 0D+1D+2D+inf match: Wndr.jl certifies 2/2 real regular roots, 14 singular paths across the 1D circle and 2D diagonal (noniso=10/10), and 8 at_infinity (0 fail); warm steady-state time 0.024s (8.4x v2; 0.336s in batch run was first-call chart JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

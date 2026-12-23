@@ -30,7 +30,7 @@ description = "Single homotopy/perturbation parameter t on the x1*x2 term of cyc
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4: generic polyhedral gives 16 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> t=1 gives 8 singular endpoints (4 real, 0 failed), while direct total-degree at t=1 fails 1/24 path (:terminated_max_extended_steps). Wndr.jl (p0 -> t=1): 16 paths collapse cleanly into 8 consistent singular clusters (each mult=2, winding=2) at the 8 ultrasingular points (+-1,+-1,+-1,+-1) and (+-i,+-i,+-i,+-i), 0 failed (0.59s)."
+method = "v2.22.4: generic polyhedral gives 16 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> t=1 gives 8 singular endpoints (4 real, 0 failed), while direct total-degree at t=1 fails 1/24 path (:terminated_max_extended_steps). Wndr.jl (p0 -> t=1): 16 paths collapse cleanly into 8 consistent singular clusters (each mult=2, winding=2) at the 8 ultrasingular points (+-1,+-1,+-1,+-1) and (+-i,+-i,+-i,+-i), 0 failed (0.59s)."
 hc_version = "2.22.4"
 verified_count = 16
 date = "2026-12-09"

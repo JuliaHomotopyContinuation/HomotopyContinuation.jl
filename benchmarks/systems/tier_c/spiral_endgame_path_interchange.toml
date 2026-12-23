@@ -26,6 +26,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=5, 8 threads) in HC.jl 2.22.4 (0.001s: reg=2, cert=2, real_cert=0, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.001s, 0.88x HC: reg=2, cert=2/2 [dist=2, real=0], sing=3 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 2/2 certified tight regular roots (+/- i/8) + 1 consistent mult-3 cluster [3=>1] at z=-1 in 0.001s (0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=5, 8 threads) in v2.22.4 (0.001s: reg=2, cert=2, real_cert=0, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.001s, 0.88x v2: reg=2, cert=2/2 [dist=2, real=0], sing=3 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 2/2 certified tight regular roots (+/- i/8) + 1 consistent mult-3 cluster [3=>1] at z=-1 in 0.001s (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/1912.07507"
 
 [solutions]
 generic_nonsingular = 240
-count_source = "Exact generic root count 2 * (6*5*5 - 30) = 240; verified by HC.jl polyhedral homotopy."
+count_source = "Exact generic root count 2 * (6*5*5 - 30) = 240; verified by v2 polyhedral homotopy."
 target_endpoints = "40 regular + 200 singular paths collapsing 2-to-1 into exactly 100 isolated real mult-2 nodes (rank 3/4, 50 on r=phi and 50 on r=phi_bar; 0 at infinity)."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=240, 8 threads) in HC.jl 2.22.4 (0.005s: reg=40, cert=40, real_cert=12, sing=200, inf=0, fail=0) and Wndr.jl b875215 (0.052s, 11.14x HC: reg=40, cert=40/40 [dist=40, real=12], sing=200 [clusters=100, iso=100, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 40/40 regular polar points (12 real) and resolves ALL 100/100 simultaneous isolated mult-2 nodes [2 => 100] (50 on r=phi + 50 on r=phi_bar, iso=100/100, consistent=true, 0 fail) in 0.052s."
+method = "Live-verified on identical cached generic start set (|S0|=240, 8 threads) in v2.22.4 (0.005s: reg=40, cert=40, real_cert=12, sing=200, inf=0, fail=0) and Wndr.jl b875215 (0.052s, 11.14x v2: reg=40, cert=40/40 [dist=40, real=12], sing=200 [clusters=100, iso=100, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 40/40 regular polar points (12 real) and resolves ALL 100/100 simultaneous isolated mult-2 nodes [2 => 100] (50 on r=phi + 50 on r=phi_bar, iso=100/100, consistent=true, 0 fail) in 0.052s."
 hc_version = "2.22.4"
 date = "2026-12-09"

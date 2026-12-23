@@ -1,6 +1,6 @@
 name = "fano_quintic_lines"
 tier = "HC"
-description = "Lines on a generic quintic threefold. F is a dense affine quintic in x1..x4 (dense_poly(x, 5), last coefficient set to 1, leaving 125 parameters q1..q125). A line is x(t) = (a1 t + b1, a2 t + b2, a3 t + b3, t); the 6 equations are the coefficients of t^0..t^5 of F(x(t)). 6 unknowns a1..a3, b1..b3. Exported from HC.jl fano_quintic() (expanded instead of Horner form)."
+description = "Lines on a generic quintic threefold. F is a dense affine quintic in x1..x4 (dense_poly(x, 5), last coefficient set to 1, leaving 125 parameters q1..q125). A line is x(t) = (a1 t + b1, a2 t + b2, a3 t + b3, t); the 6 equations are the coefficients of t^0..t^5 of F(x(t)). 6 unknowns a1..a3, b1..b3. Exported from v2 fano_quintic() (expanded instead of Horner form)."
 tags = [
   "enumerative-geometry",
   "parameter-homotopy",
@@ -39,13 +39,13 @@ equations = [
 ]
 
 [source]
-citation = "Schubert calculus: 2875 lines on a generic quintic threefold (H. Schubert 1879; S. Katz 1986). HC.jl test/extensive/extensive_test.jl 'Lines on a quintic surface in 3-space'."
+citation = "Schubert calculus: 2875 lines on a generic quintic threefold (H. Schubert 1879; S. Katz 1986). v2 test/extensive/extensive_test.jl 'Lines on a quintic surface in 3-space'."
 url = "https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/0cbf1e27d062d7eb01d962c3b948c39444c9a62c/test/test_systems.jl#L730-L870"
 file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:730-870 (fano_quintic)"
 
 [solutions]
 generic_nonsingular = 2875
-count_source = "Classical count 2875; HC.jl test/extensive/extensive_test.jl asserts nsolutions == 2875 (total degree and polyhedral) and certifies 2875 distinct solutions."
+count_source = "Classical count 2875; v2 test/extensive/extensive_test.jl asserts nsolutions == 2875 (total degree and polyhedral) and certifies 2875 distinct solutions."
 
 [parametrization]
 kind = "explicit"
@@ -59,7 +59,7 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a random start pair found by HC (find_start_pair), max_loops_no_progress = 10; 278 s. Transcription equals HC.jl fano_quintic() (rel. err. 2e-16)."
+method = "v2 monodromy_solve from a random start pair found by v2 (find_start_pair), max_loops_no_progress = 10; 278 s. Transcription equals v2 fano_quintic() (rel. err. 2e-16)."
 hc_version = "2.22.4"
 verified_count = 2875
 date = "2026-11-07"

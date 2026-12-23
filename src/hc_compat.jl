@@ -1,7 +1,7 @@
 """
     using HomotopyContinuation.HCCompat
 
-Use HC conventions for homogeneous coordinates, singular counts and
+Use v2 conventions for homogeneous coordinates, singular counts and
 witness selection. Import this module in place of `using HomotopyContinuation`.
 """
 module HCCompat
@@ -41,7 +41,7 @@ solve(args...; kwargs...) = HomotopyContinuation.solve(args...; kwargs...)
 function solve(F::HomotopyContinuation._StartSystemInput, args...; projective = :auto, kwargs...)
     if length(args) == 1 && args[1] isa AbstractVector && haskey(kwargs, :target_parameters) &&
             !haskey(kwargs, :start_parameters) && !haskey(kwargs, :p₁) && !haskey(kwargs, :start_subspace)
-        # With no initial fiber HC builds a new start system for the target.
+        # With no initial fiber v2 builds a new start system for the target.
         return solve(F; projective, kwargs...)
     end
     if !haskey(kwargs, :start_subspace) && !haskey(kwargs, :target_subspace)
@@ -52,7 +52,7 @@ function solve(F::HomotopyContinuation._StartSystemInput, args...; projective = 
     end
     HomotopyContinuation.solve(F, args...; projective, kwargs...)
 end
-# A reverse solve must use the same path as the forward solve. HC scripts
+# A reverse solve must use the same path as the forward solve. v2 scripts
 # often include the random phase in the supplied start system itself.
 function solve(G::HomotopyContinuation._StartSystemInput, F::HomotopyContinuation._StartSystemInput, starts;
         projective = :auto, gamma = 1, kwargs...)
@@ -130,7 +130,7 @@ export permutations, certify, nnotcertified, start_iterator_length, target_itera
     npaths, IteratorCertificationResult
 
 function permutations(R::MonodromyResult; reduced = true)
-    # HC removes repeated columns but keeps a recorded identity permutation.
+    # v2 removes repeated columns but keeps a recorded identity permutation.
     ps = reduced ? unique(R.permutations) : R.permutations
     isempty(ps) ? zeros(Int, nsolutions(R), 0) : stack(ps)
 end

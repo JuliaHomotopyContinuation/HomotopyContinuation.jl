@@ -1,6 +1,6 @@
 name = "string_vacua_mult30"
 tier = "C"
-description = "Two-variable degree-(14, 13) toy string-vacua potential stationarity system (Mehta 2011, Sec. 3). Adding constant shift parameters (c1, c2) isolates 86 generic nonsingular finite solutions; tracking to the physical Stringvacua target (a, b, c1, c2) = (1, 1, 0, 0) collapses 30 paths into the isolated real multiplicity-30 origin (0, 0) alongside 56 simple solutions (6 real), where HC.jl 2.22.4 fails on 2 paths."
+description = "Two-variable degree-(14, 13) toy string-vacua potential stationarity system (Mehta 2011, Sec. 3). Adding constant shift parameters (c1, c2) isolates 86 generic nonsingular finite solutions; tracking to the physical Stringvacua target (a, b, c1, c2) = (1, 1, 0, 0) collapses 30 paths into the isolated real multiplicity-30 origin (0, 0) alongside 56 simple solutions (6 real), where v2.22.4 fails on 2 paths."
 tags = [
   "string-theory", "high-multiplicity", "singular", "hc-failure",
   "parameter-homotopy", "paper-extracted", "arxiv:1108.1201",
@@ -20,13 +20,13 @@ url = "https://arxiv.org/abs/1108.1201"
 [solutions]
 generic_nonsingular = 86
 count_source = "Mehta 2011 Sec. 3: 86 finite solutions (56 simple + multiplicity-30 origin at c1=c2=0; CBB = 182)."
-target_endpoints = "56 simple solutions (6 real) plus 30 paths coalescing into the isolated real multiplicity-30 origin (0, 0) (winding number 6); HC.jl 2.22.4 drops 2 paths while Wndr.jl resolves the exact mult-30 cluster with 0 failures."
+target_endpoints = "56 simple solutions (6 real) plus 30 paths coalescing into the isolated real multiplicity-30 origin (0, 0) (winding number 6); v2.22.4 drops 2 paths while Wndr.jl resolves the exact mult-30 cluster with 0 failures."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 86 cached generic starts (batch6_starts.jls) targeting (1,1,0,0). HC.jl 2.22.4: 56/56 certified (6 cert real), 1 sing (mult=28), 2 FAILED in 0.002s (8t). Wndr.jl: 56/56 certified distinct (6 real, max||F||=4.44e-15), 30 sing in 1 consistent cluster of exact mult=30 (winding=6, 0 inconsistent) at (0,0), 0 fail in 0.008s (8t)."
+method = "Live verified on exact 86 cached generic starts (batch6_starts.jls) targeting (1,1,0,0). v2.22.4: 56/56 certified (6 cert real), 1 sing (mult=28), 2 FAILED in 0.002s (8t). Wndr.jl: 56/56 certified distinct (6 real, max||F||=4.44e-15), 30 sing in 1 consistent cluster of exact mult=30 (winding=6, 0 inconsistent) at (0,0), 0 fail in 0.008s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

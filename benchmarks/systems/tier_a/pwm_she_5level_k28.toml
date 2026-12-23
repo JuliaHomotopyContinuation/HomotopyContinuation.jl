@@ -1,6 +1,6 @@
 name = "pwm_she_5level_k28"
 tier = "A"
-description = "S_4 x S_3 symmetry-reduced Selective Harmonic Elimination (SHE-PWM) system for a 5-level single-phase power converter with k = 28 (d = 7 quarter-wave switching angles; Miller, Karamanakos, Geyer 2025, Sec. IV.A Eq. (36)). Seven Newton odd-power-sum equations of degrees 1, 3, 5, 7, 9, 11, 13 in elementary symmetric coordinates (a1..a4, b1..b3) of rising/falling edge cosines with 7 odd-harmonic power-sum targets. Despite unreduced Bezout 135,135 (weighted Bezout 938; HC.jl polyhedral homotopy fails 619/848 paths due to excess infinity on x_i = y_j, and EAGO.jl fails), odd power sums are birationally invertible mod S_7 giving exact generic root count C(7,4) = 35, ALL 35 real at the verbatim Eq. (36) target (including alpha_SHE)."
+description = "S_4 x S_3 symmetry-reduced Selective Harmonic Elimination (SHE-PWM) system for a 5-level single-phase power converter with k = 28 (d = 7 quarter-wave switching angles; Miller, Karamanakos, Geyer 2025, Sec. IV.A Eq. (36)). Seven Newton odd-power-sum equations of degrees 1, 3, 5, 7, 9, 11, 13 in elementary symmetric coordinates (a1..a4, b1..b3) of rising/falling edge cosines with 7 odd-harmonic power-sum targets. Despite unreduced Bezout 135,135 (weighted Bezout 938; v2 polyhedral homotopy fails 619/848 paths due to excess infinity on x_i = y_j, and EAGO.jl fails), odd power sums are birationally invertible mod S_7 giving exact generic root count C(7,4) = 35, ALL 35 real at the verbatim Eq. (36) target (including alpha_SHE)."
 tags = [
   "power-electronics", "pwm", "selective-harmonic-elimination", "symmetric-polynomials",
   "all-real", "high-degree", "parameter-homotopy", "paper-extracted",
@@ -28,13 +28,13 @@ url = "https://arxiv.org/abs/2512.08201"
 
 [solutions]
 generic_nonsingular = 35
-count_source = "Exact birational S_7-split count C(7,4) = 35 (verified by HC.jl monodromy and polyhedral; 35/35 real at Eq. 36 target)."
+count_source = "Exact birational S_7-split count C(7,4) = 35 (verified by v2 monodromy and polyhedral; 35/35 real at Eq. 36 target)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=35, 8 threads) in HC.jl 2.22.4 (0.057s: reg=12, cert=12, real_cert=12, sing=0, inf=0, fail=23) and Wndr.jl d7c50fc+wip (0.131s, 2.31x HC: reg=35, cert=35/35 [dist=35, real=35], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 35/35 REAL solutions (0 fail) on the verbatim Eq. (36) target, dramatically outperforming HC.jl 2.22.4 which fails 23/35 paths (12/35 certified)."
+method = "Live-verified on identical cached generic start set (|S0|=35, 8 threads) in v2.22.4 (0.057s: reg=12, cert=12, real_cert=12, sing=0, inf=0, fail=23) and Wndr.jl d7c50fc+wip (0.131s, 2.31x v2: reg=35, cert=35/35 [dist=35, real=35], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 35/35 REAL solutions (0 fail) on the verbatim Eq. (36) target, dramatically outperforming v2.22.4 which fails 23/35 paths (12/35 certified)."
 hc_version = "2.22.4"
 date = "2026-12-09"

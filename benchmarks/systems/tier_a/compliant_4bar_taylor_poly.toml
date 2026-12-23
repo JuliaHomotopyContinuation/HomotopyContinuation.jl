@@ -36,4 +36,4 @@ description = "9 physical linkage geometry and spring stiffness parameters (wdx,
 
 [verification]
 status = "verified"
-method = "Exact G(B1), G(B2) verified against Table 2/p. 15 approximations. Live HC.jl 2.22.4 (generic polyhedral: 200 paths -> 120 nonsing + 80 inf, 0 failed; p0->target in 1.05s: 120/120 nonsing, 18 real, 0 failed, matching arXiv:1109.4547). Live Wndr.jl (p0->target, 120 paths, 0.033s): 120/120 regular, 120/120 certified distinct (18 real), 0 failed."
+method = "Exact G(B1), G(B2) verified against Table 2/p. 15 approximations. Live v2.22.4 (generic polyhedral: 200 paths -> 120 nonsing + 80 inf, 0 failed; p0->target in 1.05s: 120/120 nonsing, 18 real, 0 failed, matching arXiv:1109.4547). Live Wndr.jl (p0->target, 120 paths, 0.033s): 120/120 regular, 120/120 certified distinct (18 real), 0 failed."

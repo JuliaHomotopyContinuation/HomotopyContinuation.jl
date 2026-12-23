@@ -46,6 +46,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 1,368 cached generic monodromy starts (batch6_starts.jls). HC.jl 2.22.4: 1,368/1,368 certified nonsingular (538 real, max_cond=3.25e17), 0 fail in 0.070s track + 0.049s cert (8t). Wndr.jl: 1,368/1,368 certified distinct (538 real, max||F||=5.20e-10), 0 fail in 0.036s total (3.3x faster total, 8t)."
+method = "Live verified on exact 1,368 cached generic monodromy starts (batch6_starts.jls). v2.22.4: 1,368/1,368 certified nonsingular (538 real, max_cond=3.25e17), 0 fail in 0.070s track + 0.049s cert (8t). Wndr.jl: 1,368/1,368 certified distinct (538 real, max||F||=5.20e-10), 0 fail in 0.036s total (3.3x faster total, 8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

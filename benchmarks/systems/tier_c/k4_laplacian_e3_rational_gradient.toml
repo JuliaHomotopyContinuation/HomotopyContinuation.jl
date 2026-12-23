@@ -24,7 +24,7 @@ url = "https://arxiv.org/abs/1412.6185"
 
 [solutions]
 generic_nonsingular = 26
-count_source = "Exact Eulerian number A(5,1) = 26 (Thm. 6.2); verified 26/26 by HC.jl monodromy."
+count_source = "Exact Eulerian number A(5,1) = 26 (Thm. 6.2); verified 26/26 by v2 monodromy."
 target_endpoints = "At [0,1,2,3,5,7,11]: 1 unique exact rational regular root + 25 finite exact 0/0 removable rational poles on 3D singular locus {rank(Lambda_{K4})<=1} (0 infinities)."
 
 [parametrization]
@@ -32,6 +32,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=26) in HC.jl 2.22.4 (warm t=0.0051s, reg=1, real=8, sing=23, inf=0, fail=2) and Wndr.jl (warm t=0.0174s, reg=1, cert=1/1, real=1, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=25, fail=0, max|F|=8.33e-15). Signature win on genuine rational 6x6 K_4 Laplacian/E_3 gradient map at t=0 (HC.jl fails 2 and reports 23 bogus singulars): Wndr.jl certifies the unique exact rational regular root (1/1, max|F|=8.3e-15) and cleanly rejects all 25/25 finite 0/0 poles on the 3D singular locus (0 fail)."
+method = "Live-verified on identical cached generic starts (S0=26) in v2.22.4 (warm t=0.0051s, reg=1, real=8, sing=23, inf=0, fail=2) and Wndr.jl (warm t=0.0174s, reg=1, cert=1/1, real=1, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=25, fail=0, max|F|=8.33e-15). Signature win on genuine rational 6x6 K_4 Laplacian/E_3 gradient map at t=0 (v2 fails 2 and reports 23 bogus singulars): Wndr.jl certifies the unique exact rational regular root (1/1, max|F|=8.3e-15) and cleanly rejects all 25/25 finite 0/0 poles on the 3D singular locus (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

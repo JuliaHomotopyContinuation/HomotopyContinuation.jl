@@ -1,5 +1,5 @@
 # Run with HomotopyContinuation 2.24.1 in a separate environment.
-# The historical HC reference environment targets an older release.
+# The historical v2 reference environment targets an older release.
 using HomotopyContinuation
 
 function partition_check()
@@ -43,6 +43,6 @@ function partition_check()
     errors
 end
 
-println("HC ", pkgversion(HomotopyContinuation))
+println("v2 ", pkgversion(HomotopyContinuation))
 failures = sum(partition_check() for _ in 1:parse(Int, get(ENV, "REPEATS", "1")))
 iszero(failures) || error("Encountered $failures certification errors or incorrect counts")

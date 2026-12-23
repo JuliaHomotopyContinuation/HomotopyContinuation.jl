@@ -28,13 +28,13 @@ url = "https://arxiv.org/abs/1010.6214"
 
 [solutions]
 generic_nonsingular = 56
-count_source = "Exact mixed volume and generic root count 56 (Emiris & Moroz 2017, Sec. 3.3); verified by HC.jl polyhedral homotopy."
+count_source = "Exact mixed volume and generic root count 56 (Emiris & Moroz 2017, Sec. 3.3); verified by v2 polyhedral homotopy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=56, 8 threads) in HC.jl 2.22.4 (0.006s: reg=56, cert=56, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.002s, 0.30x HC: reg=56, cert=56/56 [dist=56, real=24], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.3x faster than HC.jl (0.002s vs 0.006s), certifying all 56/56 Cayley-Menger assembly modes (24 real)."
+method = "Live-verified on identical cached generic start set (|S0|=56, 8 threads) in v2.22.4 (0.006s: reg=56, cert=56, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.002s, 0.30x v2: reg=56, cert=56/56 [dist=56, real=24], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.3x faster than v2 (0.002s vs 0.006s), certifying all 56/56 Cayley-Menger assembly modes (24 real)."
 hc_version = "2.22.4"
 date = "2026-12-09"

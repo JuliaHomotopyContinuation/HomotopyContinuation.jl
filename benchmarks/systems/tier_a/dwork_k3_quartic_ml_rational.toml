@@ -24,13 +24,13 @@ url = "https://arxiv.org/abs/1305.7462"
 
 [solutions]
 generic_nonsingular = 84
-count_source = "Exact Theorem 1.10 ML degree of a smooth quartic surface in P^3 (4 + 4^2 + 4^3 = 84); verified via HC.jl monodromy."
+count_source = "Exact Theorem 1.10 ML degree of a smooth quartic surface in P^3 (4 + 4^2 + 4^3 = 84); verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=84) in HC.jl 2.22.4 (t=0.0035s, reg=84, cert=84, real=8, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0018s, reg=84, cert=84/84, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.11e-12). Genuine rational 4x4 Dwork quartic K3 surface ML score system: Wndr.jl is 1.94x faster than HC.jl (0.0018s vs 0.0035s), certifying all 84/84 roots (8 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=84) in v2.22.4 (t=0.0035s, reg=84, cert=84, real=8, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0018s, reg=84, cert=84/84, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.11e-12). Genuine rational 4x4 Dwork quartic K3 surface ML score system: Wndr.jl is 1.94x faster than v2 (0.0018s vs 0.0035s), certifying all 84/84 roots (8 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

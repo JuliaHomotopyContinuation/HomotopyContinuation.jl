@@ -131,4 +131,4 @@ section = "Section 3.3, Table 1"
 status = "partial"
 method = "Equation check at exact cube configuration + literature Table 1 (1105.6266)"
 hcjl_nid_matches = false
-notes = "All 17 quadrics vanish identically at the unit cube configuration. Stress test: HC.jl 2.22.4 nid hit u-regeneration path failures and exceeded 180s (Bertini took 5.5m on 47 parallel cores in 1105.6266)."
+notes = "All 17 quadrics vanish identically at the unit cube configuration. Stress test: v2.22.4 nid hit u-regeneration path failures and exceeded 180s (Bertini took 5.5m on 47 parallel cores in 1105.6266)."

@@ -20,7 +20,7 @@ url = "https://arxiv.org/abs/2304.08598"
 
 [solutions]
 generic_nonsingular = 8
-count_source = "Exact generic affine root count 8 under additive perturbation (verified by HC.jl polyhedral homotopy)."
+count_source = "Exact generic affine root count 8 under additive perturbation (verified by v2 polyhedral homotopy)."
 target_endpoints = "1 isolated regular root (2/11, 10/11, 12/11) + 7 paths collapsing onto nested 2D quadric Q > mult-2 1D curve C."
 
 [parametrization]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in HC.jl 2.22.4 (0.001s: reg=1, cert=1, real_cert=1, sing=3, inf=0, fail=0) and Wndr.jl b0fade6 (0.008s, 5.64x HC: reg=1, cert=1/1 [dist=1, real=1], sing=7 [clusters=3, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 1/1 certified isolated root (2/11, 10/11, 12/11) + 7 singular paths in 3 consistent clusters [1=>1, 2=>1, 4=>1] on nested 2D quadric > mult-2 1D curve."
+method = "Live-verified on identical cached generic start set (|S0|=8, 8 threads) in v2.22.4 (0.001s: reg=1, cert=1, real_cert=1, sing=3, inf=0, fail=0) and Wndr.jl b0fade6 (0.008s, 5.64x v2: reg=1, cert=1/1 [dist=1, real=1], sing=7 [clusters=3, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 1/1 certified isolated root (2/11, 10/11, 12/11) + 7 singular paths in 3 consistent clusters [1=>1, 2=>1, 4=>1] on nested 2D quadric > mult-2 1D curve."
 hc_version = "2.22.4"
 date = "2026-12-09"

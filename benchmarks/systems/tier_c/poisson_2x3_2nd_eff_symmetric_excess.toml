@@ -20,14 +20,14 @@ url = "https://arxiv.org/abs/1310.6515"
 
 [solutions]
 generic_nonsingular = 28
-count_source = "Exact 28 verified by HC.jl polyhedral solve (vs total Bezout 32)."
-target_endpoints = "At [1,1,1,1,1,1]: 2 isolated regular roots + 13 paths on 2D excess surface {eta4=eta6} (rank 4/6) + 13 infinity drops (HC.jl fails 6/28)."
+count_source = "Exact 28 verified by v2 polyhedral solve (vs total Bezout 32)."
+target_endpoints = "At [1,1,1,1,1,1]: 2 isolated regular roots + 13 paths on 2D excess surface {eta4=eta6} (rank 4/6) + 13 infinity drops (v2 fails 6/28)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=28) in HC.jl 2.22.4 (warm t=0.0110s, reg=2, real=5, sing=9, inf=12, fail=5) and Wndr.jl (warm t=0.1238s, reg=2, cert=2/2, real=0, sing=14[cl=10,iso=0,non=10,unk=0,inc=0], inf=12, fail=0, max|F|=6.16e-15). 6x6 degree-4 Poisson 2x3 efficient estimating equations at symmetric table x=1 (HC.jl fails 5/28): Wndr.jl certifies both 2/2 regular roots, classifies all 14 paths (10 clusters) on the 2D excess surface {eta4=eta6} as isolated=false (non=10/10), and detects all 12 infinities (0 fail)."
+method = "Live-verified on identical cached generic starts (S0=28) in v2.22.4 (warm t=0.0110s, reg=2, real=5, sing=9, inf=12, fail=5) and Wndr.jl (warm t=0.1238s, reg=2, cert=2/2, real=0, sing=14[cl=10,iso=0,non=10,unk=0,inc=0], inf=12, fail=0, max|F|=6.16e-15). 6x6 degree-4 Poisson 2x3 efficient estimating equations at symmetric table x=1 (v2 fails 5/28): Wndr.jl certifies both 2/2 regular roots, classifies all 14 paths (10 clusters) on the 2D excess surface {eta4=eta6} as isolated=false (non=10/10), and detects all 12 infinities (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

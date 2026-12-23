@@ -15,8 +15,8 @@ with the new defaults.
 **Matched rerun at `998af15`** (`matched_998af15.tsv`, `benchmarks/matched/run.sh
 wndr-interpreted` + `certify`): 80,382 distinct certified (as at `dfbf413` / `cddebf1`), warm
 totals 41.38 / 41.51 / 41.45 s (`cddebf1`: 67.6–68.2 s), first calls 115.4 s, external
-verification 21.7 s. HC.jl rows from `matched_dfbf413.tsv`: `:none` 355.4 s, `:all` 267.4 s
-(sum of warm medians; wndr 41.4 s). Still slower than HC.jl on RC #414 (2.29 vs 0.99 s, 76
+verification 21.7 s. v2 rows from `matched_dfbf413.tsv`: `:none` 355.4 s, `:all` 267.4 s
+(sum of warm medians; wndr 41.4 s). Still slower than v2 on RC #414 (2.29 vs 0.99 s, 76
 vs 9 zeros) and on the smallest systems. README benchmark section and chart rebuilt from
 these files.
 
@@ -37,9 +37,9 @@ more heavily loaded four-arm sweep gave 1.515× plain and 1.465× scaled; this
 does not establish the requested 1.5× across both scales. See `numerical_241459b.tsv`
 and `numerical_screens_29be2e9.tsv`; warm-ups excluded in both.
 
-Independent HC joint certificates matched the dense root at **all 80,382 regular
+Independent v2 joint certificates matched the dense root at **all 80,382 regular
 starts** on each scale. No new failures, no nonregular confirmation changes on
-any of the 493 nonregular starts per scale. Stress 223/228 vs HC 188, all 9,960
+any of the 493 nonregular starts per scale. Stress 223/228 vs v2 188, all 9,960
 classifications unchanged. Both 10-loop returns remained bijective on every loop.
 The public switch preserved all ordered endpoints/statuses, tested metadata and
 certificate classes bitwise vs the measured opt-in and off prototypes, and all
@@ -50,7 +50,7 @@ lifts and the flat two-sheet control reached the expected ordered endpoints.
 
 Try the larger first step only in an initial regular finish. Restart the unchanged
 strict prefix from the same boundary on failure. With six speculative attempts,
-all 80,382 regular starts per scale matched baseline in joint HC certification;
+all 80,382 regular starts per scale matched baseline in joint v2 certification;
 all 986 nonregular confirmations across scales, all 9,960 stress confirmation
 flags, and all 120 endgame-on/off certified loop legs passed. Fano and generic
 Steiner were faster in the initial screen; four-bar and Steiner-real g2 slower.
@@ -64,14 +64,14 @@ probe budget, a second control also swapped both starts, this time on a seven-at
 finish where the six-attempt version fell back correctly. Neither shortcut belongs
 in `solve`. See the `boundary finish preserves sheet order` regression.
 
-The full-budget candidate also passed both 40-scenario ordered HC comparisons,
+The full-budget candidate also passed both 40-scenario ordered v2 comparisons,
 223/228 stress cases and 120/120 certified loop legs on the standard corpus.
 It removed a successful confirmation on two stress paths classified at infinity.
 Unpaired gate costs: 45.82/49.93 s plain/scaled, not a speedup measurement.
 
 ## d952b2f prototypes — directional step control, one-LU Newton, proof-first finish (reject)
 
-All three ran the plain and scaled 40-case harness, external HC certification,
+All three ran the plain and scaled 40-case harness, external v2 certification,
 228-system stress suite and both ten-loop regressions. Each reached the same
 80,382 regular roots **by start** on each scale; all prescribed loops completed
 with zero lost paths. Full-set counts hid reasons to reject two of the trackers:
@@ -81,7 +81,7 @@ with zero lost paths. Full-set counts hid reasons to reject two of the trackers:
   Lagrange stress path 277 changed from `at_infinity` to `endgame_failed`.
 - One-LU convergence check (`acb0f56`): 24.639 → 24.682 s across six direct
   and boundary workloads. Steiner-real g2 direct start 545 recovered its own
-  root, but 2250 switched to root 3222. Joint HC certification confirmed the
+  root, but 2250 switched to root 3222. Joint v2 certification confirmed the
   switch despite equal counts. No stress classification changes.
 - Set-wide proof-first regular finish (`9593aa3`): 27.805 → 28.455 s on nine
   warm paired cases. The late fallback repeated earlier work: Steiner-real g2
@@ -103,7 +103,7 @@ failures increased from 3 to 16 although the stress judge stayed at 223/228.
 Start the length-0.1 finish chord with an initial fraction of 0.5 instead of
 0.05, leaving the pole bound and step budgets intact. Tested with Schur and
 with Schur plus boundary-only forcing. Both arms preserved all 80,382 ordered
-regular HC classes on each scale, 223/228 stress verdicts and all loop returns.
+regular v2 classes on each scale, 223/228 stress verdicts and all loop returns.
 Nevertheless **47 → 48** plain RC confirmations exhausted their budget. Scaled
 exhaustions fell from 90 to 81 across all systems. Five plain #502 confirmations
 changed from `success` to `step_size_too_small`; one changed the other way. The
@@ -120,7 +120,7 @@ rewrites, changes to extended precision, symmetry, or inferred path endpoints.
 Warm full `solve` including `certify=:full`, one interpreted Julia/BLAS thread,
 two oppositely ordered pairs on the same 40 sets: **73.03 → 53.01 s plain**,
 **77.59 → 57.41 s scaled** (1.364× pooled). Twelve four-bar/Steiner targets
-qualified; the other 28 used dense LU. Independent HC joint certification agreed
+qualified; the other 28 used dense LU. Independent v2 joint certification agreed
 on the same root for all 80,382 regular starts per scale; 493 nonregular points
 per scale were bitwise unchanged. Three regular confirmation flags changed.
 All 9,960 stress paths unchanged (223/228 judged correct; none eligible), both
@@ -196,7 +196,7 @@ now checks the symbolic constant, not its printed name. Both interpreted and com
 evaluation agree with ordinary powers; `certify` rejects 100 and certifies ±√exp(2.0).
 No benchmark equation was edited. On the integrated `final26` run, every one of
 80,875 statuses and endpoints per scale was bitwise identical to F1. Sets took
-70.5/75.2 s plain/scaled, each 40/40 complete, 80,382 vs cached HC 80,296 distinct.
+70.5/75.2 s plain/scaled, each 40/40 complete, 80,382 vs cached v2 80,296 distinct.
 Fano/four-bar loops took 63.1/248.4 s endgame-off and 80.2/278.1 s endgame-on;
 all 120 legs certified, all 40 returns bijective, zero lost. Four-thread package test:
 34,905 checks passed. Timings throughout this entry were measured under shared load.
@@ -204,14 +204,14 @@ all 120 legs certified, all 40 returns bijective, zero lost. Four-thread package
 The final one-thread matched **interpreted** sweep took 153.1 s first use, then
 67.90, 67.59 and 68.22 s warm (bulk certificate off, another 24.55–24.70 s to verify).
 See `matched_cddebf1.tsv`. The repaired Wndr verifier reproduces every external
-distinct count for both scales, cached HC and all four original matched modes, with
+distinct count for both scales, cached v2 and all four original matched modes, with
 zero undecided pairs; see `proof_cddebf1.tsv`. It reports one fewer *real* certificate
-(13,114 vs HC 13,115) on the complex-parameter #647 zero root; both roots certified.
+(13,114 vs v2 13,115) on the complex-parameter #647 zero root; both roots certified.
 
 ## e9a920c + 905dab9 — enclose the derivative of the actual residual (kept)
 
 On Griffis–Duffy I, exact rational arithmetic put two different zeros strictly inside
-one reported uniqueness box. HC.jl 2.22.4 accepted a false box too. Differentiating
+one reported uniqueness box. v2.22.4 accepted a false box too. Differentiating
 floating coefficient atoms can round derivative coefficients before any ball is
 evaluated; raising Arb precision does not repair the input program. Prepare proof
 programs from the original atoms as exact binary rationals. Do not change the
@@ -221,15 +221,15 @@ Jacobian, the repaired program equals the exact derivative. Two sets of eight ol
 component certificates now give zero, as does the six-point analytic curve; isolated
 controls still certify. Proof preparation took 18.2 ms on RC and 5.5 ms on Griffis–Duffy.
 
-`certjac`: plain/scaled 70.6/73.7 s; both 40/40 complete, 80,382 vs cached HC 80,296.
+`certjac`: plain/scaled 70.6/73.7 s; both 40/40 complete, 80,382 vs cached v2 80,296.
 Fano/four-bar loops 62.3/253.0 s, 60 certified legs, 20 bijections, zero loss. Both
-this rung and `final26` score **223/228 vs HC 188/228** (70.4/70.3 s stress).
+this rung and `final26` score **223/228 vs v2 188/228** (70.4/70.3 s stress).
 On Griffis–Duffy the old candidates inflated the judge's expected number of regular
 roots. The retained solver reports 0 regular/128 singular instead of 8/120; the
 positive-dimensional judge now passes both solvers. This is removal of false claims,
 not eight lost isolated roots or proof of a component decomposition. Excluding that
 row yields **222 vs 187 on 227**; the four genuine gains over F1 are all from T1.
-The repaired verifier and HC agree on all 228 final regular distinct counts for each
+The repaired verifier and v2 agree on all 228 final regular distinct counts for each
 solver (`stress_cddebf1.tsv`). Five cases still miss the judge: sparse10, cluster6,
 eco6/7 and book_lagrange; the last and cluster6 have uncertain reference counts.
 
@@ -240,7 +240,7 @@ and certification interpreted. On the F2 matched matrix, first set calls totaled
 198.7 s instead of 2,073.7 s for fully compiled evaluation. Six alternating warm
 pairs on the integrated B1 parent gave 1.249× Fano and 1.082× four-bar, with all
 12 pairs faster. The 40-set unpaired timing is not evidence for a suite-wide speedup.
-`hybridgate@hybrid`: 77.6/87.0 s plain/scaled. Joint HC certification with the parent
+`hybridgate@hybrid`: 77.6/87.0 s plain/scaled. Joint v2 certification with the parent
 matched all 80,382 regular starts to the same certified roots at each scale; no
 status changes. Stress 223 vs 187 by the legacy judge, only +1 on the invalid
 Griffis–Duffy oracle (not a win). All 120 loop legs certified and 40/40 returns
@@ -252,7 +252,7 @@ A single real-valued probe cannot establish that F commutes with conjugation. A
 linear complex system passed the old probe yet its unique zero has imaginary part
 2.90e−22. Require real parameters/constants and conjugation-compatible instructions
 before reporting `real=true`. This can withhold a realness claim; the root remains
-certifiable as complex. `realproof` took 70.2/90.2 s, with 80,382 vs cached HC 80,296
+certifiable as complex. `realproof` took 70.2/90.2 s, with 80,382 vs cached v2 80,296
 at each scale, 40/40 complete; stress 222 vs 187 in 72.0 s.
 
 ## 283cfe1 / 27a23bb — defect controller / predictor using history (both rejected)
@@ -270,14 +270,14 @@ and 82.5/85.0 s; stress 219 vs 187 in 61.5 and 76.9 s. The sole apparent gain vs
 
 `benchmarks/matched/` measures both set solvers from frozen source, identical input
 hashes, one Julia/BLAS thread each, default endgames, bulk Wndr certification off,
-common external HC certification. Unlike the original bare-tracker table this measures
+common external v2 certification. Unlike the original bare-tracker table this measures
 the same unit of work. See `matched_dfbf413.tsv` for all 160 scenario/mode rows and
-three warm repeats. Interpreted Wndr 80,382 distinct vs HC `:none` 80,260, with no
-scenario loss. Compiled Wndr 80,382 vs HC `:all` 80,257. Warm solve totals respectively
+three warm repeats. Interpreted Wndr 80,382 distinct vs v2 `:none` 80,260, with no
+scenario loss. Compiled Wndr 80,382 vs v2 `:all` 80,257. Warm solve totals respectively
 89.0–89.9 vs 325.6–362.1 s and 71.2–74.1 vs 262.8–276.9 s. First uses 203.1,
 348.3, 2073.7 and 363.3 s respectively. Windows had different host load. Neither
 speed ratios nor certification of singular/infinite endpoints follow from these data.
-Labels `b1`: default harness 78.5/80.1 s, 40/40 complete and 80,382 vs cached HC
+Labels `b1`: default harness 78.5/80.1 s, 40/40 complete and 80,382 vs cached v2
 80,296 at both scales; stress 222/228 vs 187, 69.3 s.
 
 ## 1af383a — W4: task-private parallel path tracking (opt-in)
@@ -286,7 +286,7 @@ Labels `b1`: default harness 78.5/80.1 s, 40/40 complete and 80,382 vs cached HC
 its homotopy, trackers, tapes and scaling scratch. Records are reconciled globally in
 start order. `workers=1` remains the default; four small paths slowed from 0.113 to
 0.769 ms on the prototype. Plain/scaled 38.2/40.6 s, 40/40 complete, certified
-80,382 vs cached HC 80,296 each. Against serial `4b84ed6`, all ordered endpoints and
+80,382 vs cached v2 80,296 each. Against serial `4b84ed6`, all ordered endpoints and
 statuses in both harnesses and all recorded non-time results on 9,960 stress paths
 matched bitwise; stress 222 vs 187 in 33.2 s. Fano/four-bar **endgame-on** loops
 30.7/104.3 s; 60/60 legs certified and 20/20 bijections.
@@ -317,7 +317,7 @@ now reach zero at the right winding, error <3.1e−16. At 32, this costs more (1
 218,984 steps); at 33, failure and cost unchanged. `eg26-winding`: 142.4/111.3 s,
 80,382 vs 80,296 each, every ordered status/endpoint bitwise identical to parent.
 Stress 222 vs 187, 70.1 s: five `book_lagrange` paths changed failed→infinity with
-winding 30, matching same-start HC replays (not a proof of divergence). No changed
+winding 30, matching same-start v2 replays (not a proof of divergence). No changed
 regular zeros. Loops 68.0/285.0 s, zero lost, all legs certified.
 
 ## 35c0ebb — P1: cheaper Taylor passes on the QD rung (kept)
@@ -350,11 +350,11 @@ single step. When this happens on a linear segment starting at p, accumulate ela
 fraction and evaluate the displacement from p; switch back to remaining time at its
 midpoint. The chord, equations and trust cap do not change.
 
-**Stress 218 → 222/228** (HC 187): HC certified 0→9 bigsol7, 0→8 bigsol8, 1→20
+**Stress 218 → 222/228** (v2 187): v2 certified 0→9 bigsol7, 0→8 bigsol8, 1→20
 Wilkinson20 and 0→2 book_unscaled. No other stress counts or pass/fail changed.
 The same 1→39 aggregate held on three additional gamma seeds (12, 987, 2918).
 Both harnesses (`t1`): every ordered endpoint and status bitwise identical to C1;
-80,382 vs cached HC 80,296 distinct each. Cost under load: 95.0 s plain, 123.2 scaled,
+80,382 vs cached v2 80,296 distinct each. Cost under load: 95.0 s plain, 123.2 scaled,
 114.5 stress; Fano/four-bar loops 69.9/286.3 s, 60/60 complete and certified, 20/20
 return bijections. Not a speed claim.
 
@@ -389,8 +389,8 @@ The F2 non-polynomial solve now certifies **4/4** distinct regular roots at `:mi
 before), still 4/4 at `:full`. The certification test suite passed 12,572 checks.
 
 Label `c1`, default solve: all 80,875 statuses and endpoint vectors bitwise identical
-to F1 in each of plain and scaled, 40/40 complete. HC.jl certified 80,382 distinct roots
-for wndr vs 80,296 for HC.jl on each run; no per-scenario changes. Stress: unchanged
+to F1 in each of plain and scaled, 40/40 complete. v2 certified 80,382 distinct roots
+for wndr vs 80,296 for v2 on each run; no per-scenario changes. Stress: unchanged
 counts, certified distinct roots, inconsistencies and verdicts on all 228 systems,
 218 vs 187. Measured cost: 94.8 s plain, 100.3 s scaled, 141.8 s stress on a busy host
 with concurrent trials. These are not quiet-machine speed comparisons.
@@ -403,7 +403,7 @@ internal double-double / quad-double `sincos` (exact FMA reduction by π/2), `at
 `exp` (exact log 2 reduction; MultiFloats' own loses log₂|x| bits), `log1p`, hyperbolic
 functions, and the complex ops (`op_exp`, `op_log`, `op_sin`, …, `op_pow`), with zero signs
 taken from Base so branch cuts match the Float64 evaluation. `2580507` fixes the tape builder
-for `exp(x)` as a factor of a product of three or more terms (an HC.jl leftover).
+for `exp(x)` as a factor of a product of three or more terms (a v2 leftover).
 
 **Accuracy** against 600-bit BigFloat, 3 × 30,000 samples per function including inputs near
 kπ/2 and huge arguments: real ≤ 5.6 u, complex ≤ 7.3 u normwise (u = 2^-104 / 2^-208).
@@ -416,7 +416,7 @@ for these functions, so non-polynomial zeros certify only with `:full` (Arb).
 
 ## e55989d — F1: foundation refactor (review of all three layers; fixes and cleanups)
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S10 / S11 (`7f33b3e`, `src` identical to S10). 26 commits `1790654`..`e55989d`;
 reviews and plan in `.amp/in/review/` (`set_layer.md`, `path_layer.md`, `eval_layer.md`).
 
@@ -448,7 +448,7 @@ layer 127, evaluation 822 evaluator records + 13 `solve` runs, compared after ev
 - Normalization bookkeeping: `retracked` counts both stages; new `SolveResult.normalized`.
 
 **Robustness.** Unchanged: 80,382 certified in all four runs, every row complete, RC 76,
-#574 348, #502 86. Stress suite: same verdict on every system (218, HC.jl 187). Monodromy,
+#574 348, #502 86. Stress suite: same verdict on every system (218, v2 187). Monodromy,
 10 loops, no endgame: Fano and four-bar 0 lost, all 60 legs complete.
 
 **Cost.** Harness base 62.0 s plain (59.0), 64.9 s scaled (63.2); stress 60.8 s (58.4).
@@ -471,7 +471,7 @@ ladder without beating it (Fano 61.4 vs 61.3 s, four-bar 240 vs 234 s). As a rep
 quad-double it falls short: with Float64-only detours Fano still loses 3 solutions over
 10 loops, where the trouble is at the end of the path and nothing can be gone around.
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S10 (`ca430aa`). Port of the Nov 8 prototype (`.amp/in/detour/notes.md`).
 
 **Change.** New `solve` stage after the retracks and the reverse check, outside the
@@ -510,7 +510,7 @@ are at the start of the path (stress class E) and are not rescued either.
 
 **Robustness.** Harness: nothing fails there, so the stage never runs: 80,382 certified in
 all four runs, every row complete, RC 76, #574 348 / 336 / 48, #502 86 / 40 / 1. Stress
-suite identical on all 228 systems (218, HC.jl 187).
+suite identical on all 228 systems (218, v2 187).
 
 **Cost.** Base 59.0 s plain, 63.2 s scaled; instances 4.6 / 5.4 s. Stress suite 58 s.
 
@@ -520,7 +520,7 @@ detours for paths that fail inside the endgame zone.
 
 ## ca430aa — S10: no polish above Float64 (kept); monodromy loops on Fano and four-bar
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S9 (`0a4137f`).
 
 **Why.** New check `benchmarks/harness/monodromy.jl`: 10 loops p₀ → p_a → p_b → p₀ through
@@ -558,7 +558,7 @@ handle near-singular stretches, which is endgame work (pinned).
 
 ## 0a4137f — S9: lone endpoints certified up to 1024 bits (kept); no polish at infinity (rejected)
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S8 (`baf41d2`).
 
 **Change.** `solve` certifies its lone unconverged endpoints (`unsure` without a neighbour)
@@ -578,7 +578,7 @@ confirmations that reach RC's large regular zeros start from verdicts at infinit
 
 ## baf41d2 — S8: corrector contract on ill-conditioned paths (kept)
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S7 (`08a3708`). Second analysis, suggestion 2 (`.amp/in/astra/report_claude.md`).
 
 **Change.** Newton accepts on one update ≤ `newton_tol`, but its contraction region has
@@ -593,7 +593,7 @@ update is ≤ 1e-15 or stops contracting, and never rejects. `Endgame(...)` uses
 
 **Robustness.** No zero lost: 80,382 certified in default plain and geometric scaled, and
 **80,383** in default scaled and geometric plain. The extra one is a 77th RC zero (κ ≈ 2e16,
-|x| ≈ 16, certified by HC.jl; wndr's Krawczyk needs 512 bits), on a path previously
+|x| ≈ 16, certified by v2; wndr's Krawczyk needs 512 bits), on a path previously
 reported "singular, winding 1" (S5 geometric path 61). Those two RC runs are `is_complete =
 false` with `unsure 1`, because `solve`'s `:full` certification stops at 256 bits. RC
 unconfirmed verdicts 48 → 24 (scaled 20, geometric 14 / 16). #574 and #502 unchanged.
@@ -613,7 +613,7 @@ certification could go past 256 bits for the lone uncertified regular endpoint.
 
 ## 08a3708 — S7: endgame trackers capped at double-double (P1, precision part) (kept)
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S6 (`d3bec2b`). Proposed by the second analysis (`.amp/in/astra/report_claude.md`,
 suggestion 1).
 
@@ -627,16 +627,16 @@ steps.
 **Robustness.** Unchanged everywhere: 80,382 / 80,382 certified in all four runs; RC 76 /
 0 / 68 / 0 (geometric 76 / 2 / 66 / 0), #574 348 / 336 / 48 / 0, #502 86 / 40 / 1 / 0,
 the same unconfirmed counts. Stress suite: identical verdicts on all 228 systems (218,
-HC.jl 187).
+v2 187).
 
 **Cost.** Instances 48.2 → **4.5 s** plain, 58.9 → 5.4 s scaled; geometric 65.6 → 8.6 s,
-72.5 → 9.3 s. RC 35.9 → 2.35 s (geometric 53.2 → 6.4 s), #574 11.9 → 2.1 s (HC.jl 10 s),
+72.5 → 9.3 s. RC 35.9 → 2.35 s (geometric 53.2 → 6.4 s), #574 11.9 → 2.1 s (v2 10 s),
 #502 0.44 → 0.07 s. Base unchanged (60.2 s plain, 63.3 s scaled). Stress suite wndr time
 587 → 59 s.
 
 ## d3bec2b — S6: dimensionless endgame decision metrics (P0 of the Astra report) (kept)
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S5 (`3e18224`).
 
 **Change.** The endgame's decisions no longer depend on the units of the variables:
@@ -654,7 +654,7 @@ where the old code called Griewank–Osborne's triple point regular.
 **Robustness.** Certified 80,380 → **80,382** in all four runs. RC (#414) default 74 →
 **76** certified, plain and scaled, now complete: 76 / 0 / 68 / 0 (was 74 / 3 / 63 / 4);
 geometric 76 / 2 / 66 / 0. #574 348 / 336 / 48 / 0 and #502 86 / 40 / 1 / 0 unchanged.
-Stress suite: identical counts on all 228 systems (218 correct, HC.jl 187).
+Stress suite: identical counts on all 228 systems (218 correct, v2 187).
 Unconfirmed verdicts: RC 48 (geometric 46), #574 12 plain / 40 scaled, #502 1.
 
 **Cost.** Single runs, likely sharing the machine with another analysis: base 59.8 →
@@ -667,7 +667,7 @@ cap, no verdict changed).
 
 ## 3e18224 — S5: parameters in full precision for the extended evaluators (kept)
 
-Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with HC.jl.
+Labels `solve-default` and `solve-geometric`, plain and `_scaled`, certified with v2.
 Baseline S4 (`3faed85`, `solve-default-quiet` for timing).
 
 **Change.** `set_remaining!` rounded the parameters c(r) to Float64, and the double-double
@@ -685,7 +685,7 @@ add the two in their own precision. The Float64 value is the same sum. Test: x =
   variants (linear 73). The S4 "singular" geometric paths 4 and 61 now track through r
   ≈ 1e-15 and settle at |x| ≈ 16 by 1e-18.
 Base: 80,380 / 80,380 certified (geometric 80,382), #574 and #502 unchanged. Stress suite:
-identical counts on all 228 systems (218, HC.jl 187).
+identical counts on all 228 systems (218, v2 187).
 
 **Cost.** Base unchanged: 59.8 s plain, 63.8 s scaled. #574 7.2 → 11.3 s plain, 8.1 → 20.8
 s scaled: the same 234k endgame steps, but confirmations of diverging paths now keep
@@ -701,7 +701,7 @@ two-stage is faster (37 vs 50 s).
 ## 3faed85 — S4: geometric parameter path (opt-in) and the winding-1 check (kept)
 
 Labels `solve-default` and `solve-geometric` (`normalize_path=geometric`), plain and
-`_scaled`, certified with HC.jl; `solve-default-quiet` is a timing rerun alone on the
+`_scaled`, certified with v2; `solve-default-quiet` is a timing rerun alone on the
 machine. Baseline S3 (`d259831`). Commits `8ef4ce3`, `d9cea07` (harness options), `3faed85`.
 
 **Change.**
@@ -718,7 +718,7 @@ machine. Baseline S3 (`d259831`). Commits `8ef4ce3`, `d9cea07` (harness options)
   at r → 0 lost 6 of its 40 singular paths).
 
 **Robustness.** All four runs: every regular endpoint certified (80,370 / 80,370), RC 64
-certified distinct (22 real; HC.jl 48), #574 348 / 336 / 48 / 0 with 108 complete
+certified distinct (22 real; v2 48), #574 348 / 336 / 48 / 0 with 108 complete
 clusters, #502 86 / 40 / 1 / 0. RC's false finite singular verdicts (S3 open item):
 - default plain: 5 → 1 singular, 4 failed (they diverge like 1/r below the turn the
   endgame took for a limit; the tracker stalls below r ≈ 1e-12, cond ≈ 1e23). The row is
@@ -729,7 +729,7 @@ clusters, #502 86 / 40 / 1 / 0. RC's false finite singular verdicts (S3 open ite
   1e-5 to 1e-7 and then that coordinate shrinks like r until the tracker stalls at r ≈
   1e-15, where Float64 parameters resolve only ~1% of the remaining motion; no check near
   the verdict's radius sees that.
-Endgame stress suite: 218 / 228 (HC.jl 187), identical counts on all 228 systems
+Endgame stress suite: 218 / 228 (v2 187), identical counts on all 228 systems
 (no total-degree homotopy triggers the normalization; the winding-1 check leaves all 15
 positive-dimensional systems unchanged).
 
@@ -745,7 +745,7 @@ at r ≈ 1e-15. Default stays two-stage until geometric is not slower on RC.
 
 ## d259831 — S3: `solve` normalizes the parameter path (kept)
 
-Label `solve-default`, plain and `_scaled`, certified with HC.jl. Baseline S2 (`682a247`).
+Label `solve-default`, plain and `_scaled`, certified with v2. Baseline S2 (`682a247`).
 **Change.** If some parameter changes by more than `normalize = 1e6` times its nonzero
 target size, `solve` first tracks the starts to a generic intermediate point p̃ᵢ = qᵢγᵢ
 (fixed γᵢ, |γᵢ| ∈ [e^-0.5, e^0.5]) without endgame, then solves p̃ → q. On the harness
@@ -769,7 +769,7 @@ diverging, not singular zeros. Zero targets get no normalization.
 ## 682a247 — S2: `solve` defaults (β_τ 0.8, endgame, mild certification) and endgame robustness (kept)
 
 Label `solve-default` (`solve.jl default [scaled]`), plain and `_scaled`, certified with
-HC.jl. Baseline E1 (`155297e`, endgame opt-in) and `solve-b08` at R9b.
+v2. Baseline E1 (`155297e`, endgame opt-in) and `solve-b08` at R9b.
 
 **Change** (commits `ecad242` … `682a247`):
 - `solve` defaults: first pass `β_τ = 0.8`, `endgame = EndgameOptions()`, `certify =
@@ -790,23 +790,23 @@ HC.jl. Baseline E1 (`155297e`, endgame opt-in) and `solve-b08` at R9b.
   test for singular verdicts (residual ratio ≤ 10 × accuracy), and estimates that fail it
   are never the best.
 
-**Robustness.** Base scenarios (30, plain and scaled): 78,853 / 78,853 certified distinct, every path at its R9b reference endpoint (0 failed, 0 visible, 0 silent), every row complete. Instances: RC (#414) 62 regular (all certified, 22 real) / 0 / 82 / 0, complete (was `unsure` 58, incomplete); #574 348 (all certified) / 336 / 48 / 0 with all 108 clusters complete cycles, plain and scaled alike (E1: 348 / 333 / 51 with 6 inconsistent clusters; scaled at `ecad242`: 336 regular); #502 86 / 40 / 1 / 0 (= HC.jl).
+**Robustness.** Base scenarios (30, plain and scaled): 78,853 / 78,853 certified distinct, every path at its R9b reference endpoint (0 failed, 0 visible, 0 silent), every row complete. Instances: RC (#414) 62 regular (all certified, 22 real) / 0 / 82 / 0, complete (was `unsure` 58, incomplete); #574 348 (all certified) / 336 / 48 / 0 with all 108 clusters complete cycles, plain and scaled alike (E1: 348 / 333 / 51 with 6 inconsistent clusters; scaled at `ecad242`: 336 regular); #502 86 / 40 / 1 / 0 (= v2).
 
 **Endgame stress suite** (`.amp/in/endgame/stress/`: 194 generated total-degree systems
 plus 34 from Bertini 1, Bertini 2 and the SIAM Bertini book, 9,960 paths, truth by
-construction, from the literature or certified): **218 of 228 correct, HC.jl 187**
-(before this rung 175 of 194, HC.jl 159). Wrong: tracker failures with huge coefficients
+construction, from the literature or certified): **218 of 228 correct, v2 187**
+(before this rung 175 of 194, v2 159). Wrong: tracker failures with huge coefficients
 (bigsol7, bigsol8, Wilkinson 20, book_unscaled), paths that blow up before the boundary
-(eco6, eco7; HC.jl fails them too), 2 paths of sparse10, an ill-posed cluster, and
+(eco6, eco7; v2 fails them too), 2 paths of sparse10, an ill-posed cluster, and
 book_lagrange (truth uncertain).
 
-**Cost.** Base scenarios 61.0 s plain / 62.6 s scaled including the endgame and mild certification (`solve-b08` without endgame 52.0 s; HC.jl 162 s). RC 71.5 s (E1 112.7 s; 47 s at `d53855d`, before the pole rule waited for the zone), #574 7.7 s (HC.jl 10 s), #502 0.6 s.
+**Cost.** Base scenarios 61.0 s plain / 62.6 s scaled including the endgame and mild certification (`solve-b08` without endgame 52.0 s; v2 162 s). RC 71.5 s (E1 112.7 s; 47 s at `d53855d`, before the pole rule waited for the zone), #574 7.7 s (v2 10 s), #502 0.6 s.
 
 **Rejected.** A progress rule for the confirmation (stop when r has not halved within 200
 steps): 4.7× cheaper confirmations on Bertini 6R, but RC's confirmations to regular zeros
 crawl up to 650 steps without halving r and 9 of 62 were lost; a safe window (1,000) saves
 little. Confirmation of truly infinite paths stays the main endgame cost (Bertini 6R: 213 s,
-HC.jl 3 s with 7 failed paths).
+v2 3 s with 7 failed paths).
 
 ## 155297e — E1: endgame stage in `solve` (kept, opt-in)
 
@@ -832,8 +832,8 @@ clusters with a complete-cycle check. Off by default. Research notes:
 | scenario | wndr | time | without endgame |
 |---|---|---|---|
 | base scenarios (30) | all regular | as without | — |
-| #502 instance | 86 / 40 / 1 / 0, all clusters complete cycles (= HC.jl) | 0.7 s | 0.8 s, 24 uncertified "successes" |
-| #574 instance | 348 / 333 / 51 / 0, 6 of 107 clusters inconsistent | **8.9 s** | 49 s (HC.jl 10 s) |
+| #502 instance | 86 / 40 / 1 / 0, all clusters complete cycles (= v2) | 0.7 s | 0.8 s, 24 uncertified "successes" |
+| #574 instance | 348 / 333 / 51 / 0, 6 of 107 clusters inconsistent | **8.9 s** | 49 s (v2 10 s) |
 | #414 RC instance | 62 / 0 / 82 / 0 | 112.7 s | 127 s |
 
 **Open.** RC is slow inside the endgame (likely quad-double segments, not profiled); truly
@@ -848,7 +848,7 @@ long path that kept accepting steps ended it (RC instance: 16 paths stopped at
 1 − t ≈ 1e-11…1e-15). It now resets on every accepted step.
 
 **Robustness.** **RC circuit (#414) instance: 62 / 62 successes certified distinct, 22
-real**, which is all 22 real solutions Maple reports (HC.jl: 48 certified, 21 real); was
+real**, which is all 22 real solutions Maple reports (v2: 48 certified, 21 real); was
 36 (13 real). Base 78,853 / 78,853 certified, every path at its R9 endpoint, all four runs.
 #502 and #574 certified counts unchanged. **Cost.** Base: tracker 74.1 s plain / 79.5 s
 scaled, `solve` β_τ 0.8 52.0 / 54.5 s (noise vs R9). RC instance 55 → 127 s: paths that
@@ -916,7 +916,7 @@ Labels `r8b`, mode `interpreted`, plain and `_scaled`. Baseline R8. **Changes.**
 `pole_distance` skips a coordinate whose negligibility test is NaN: a coordinate
 converging to 0 has subnormal coefficients, λ² underflows, and τ came out 0 (725c62b;
 katsura10 scaled path 91 stopped at t = 0.86 under R8). (2) `max_steps` 100,000 →
-10,000 (HC.jl's default; fab92a8). Every harness path needing more than 5,000 steps was
+10,000 (v2's default; fab92a8). Every harness path needing more than 5,000 steps was
 on the #574 instance, going into a singular endpoint.
 
 **Robustness.** Base scenarios 78,853 / 78,853 certified distinct, plain and scaled.
@@ -929,13 +929,13 @@ scaled.
 
 Labels `r8`, mode `interpreted`, plain and `_scaled`. Baseline R7b (61c77e5 run).
 **Change.** The tracker steps in r = 1 − t with parameters q + r (p − q), so it resolves
-times within 1e-16 of the target; `min_step` 1e-14 → 1e-48 (HC.jl's `min_step_size`), and
+times within 1e-16 of the target; `min_step` 1e-14 → 1e-48 (v2's `min_step_size`), and
 a step too short to change r ends the path. **Cause found on the RC circuit instance
 (#414):** 121 of 144 paths reached t > 1 − 1e-7 and stopped with `step_size_too_small`
-far from their endpoints (path 5: r12 = 0.77, HC.jl 3.3e10); they move at 1 − t ≈ 1e-31,
+far from their endpoints (path 5: r12 = 0.77, v3.3e10); they move at 1 − t ≈ 1e-31,
 below the resolution of t near 1.
 
-**Robustness.** RC instance: 4 → 36 certified distinct (13 real; HC.jl 48 / 21). #574
+**Robustness.** RC instance: 4 → 36 certified distinct (13 real; v2 48 / 21). #574
 instance: 402 → 473 successes, the 71 new ones uncertified (singular endpoints). Base
 78,853 / 78,853 plain; scaled lost katsura10 path 91 to a τ underflow bug (fixed in R8b).
 **Cost.** Base 86.9 s plain (82.7 s at 61c77e5), 90.2 s scaled; RC instance 10.7 → 310 s
@@ -978,32 +978,32 @@ solutions, 1e-4), so a duplicate check plus retrack recovers it. (4) A stricter 
 of the reference's uncertified "successes" at singular endpoints and is 2–8× faster
 there; endgame territory.
 
-## 61c77e5 — five systems from HC.jl issues (no tracker change)
+## 61c77e5 — five systems from v2 issues (no tracker change)
 
 Label `issues`, mode `interpreted`, plain and `_scaled`. Tracker as R7b. **Change.** Ten
-scenarios from the HC.jl issue survey, each system random → random and generic → stored
+scenarios from the v2 issue survey, each system random → random and generic → stored
 instance (`_instance`): #647 constant zero path, #649 biquadratic factorization (data at
 1e9–1e10), #502 bicritical 9-cycle, #414 badly scaled RC circuit (random parameters
 normalized by the stored coefficient magnitudes, so only the instance is badly scaled),
 #574 3-torsion on a genus-3 Jacobian. `certify.jl` now drops endpoints whose Jacobian is
-exactly singular (HC.jl's `certify` throws on them) and certifies the rest.
+exactly singular (v2's `certify` throws on them) and certifies the rest.
 
 **Base scenarios.** Unchanged against R7b: 78,853 / 78,853, all certified distinct;
 82.7 s plain, 90.1 s scaled.
 
-**Issue scenarios (certified distinct, wndr vs HC.jl).** All five random → random
+**Issue scenarios (certified distinct, wndr vs v2).** All five random → random
 scenarios and both #647 and #649 instances: complete for both, wndr 1.1–2× faster.
 
-| instance | wndr success / certified distinct | HC.jl success / certified distinct | wndr time | HC.jl time |
+| instance | wndr success / certified distinct | v2 success / certified distinct | wndr time | v2 time |
 |---|---|---|---|---|
 | #502 bicritical (86 nonsingular expected) | 110 / 86 | 87 / 86 | 0.67 s | 0.95 s |
-| #574 Jacobian (348 nonsingular found by HC.jl) | 402 / 348 | 566 / 348 | 88.5 s | 10.0 s |
+| #574 Jacobian (348 nonsingular found by v2) | 402 / 348 | 566 / 348 | 88.5 s | 10.0 s |
 | #414 RC circuit (22 real per Maple) | 4 / 4 (2 real) | 48 / 48 (21 real) | 10.7 s | 5.6 s |
 
 Scaled: the same certified counts. **Findings.** (1) Without an endgame wndr reports
 uncertified "successes" at singular endpoints (24 on #502, 54 on #574) and crawls on paths
 into singular endpoints (#574: 330 `step_size_too_small`, up to 4 s per path). (2) On the
-RC circuit wndr loses 44 nonsingular solutions that HC.jl finds: the paths cross 20
+RC circuit wndr loses 44 nonsingular solutions that v2 finds: the paths cross 20
 orders of magnitude (capacities 1e-10, resistances up to 1e21); open.
 
 ## 798aab0 — R7b: split double-double LU (kept)
@@ -1017,7 +1017,7 @@ n = 6, 12, 24, 48 (same pivots).
 
 **Robustness and cost.** Identical to R7 path by path, plain and scaled: same status and
 step counts on all 78,853 paths, all certified distinct. Total 82.6 s plain, 88.9 s
-scaled (HC.jl 162.1 s); sum of median times per path 15.6 ms. The drop from R7's 88.7 s
+scaled (v162.1 s); sum of median times per path 15.6 ms. The drop from R7's 88.7 s
 is machine load (R7 ran next to another Julia process; this run had the machine to itself),
 not the LU: escalated paths are too few to move the total. This is the clean reference
 time for the current tracker.
@@ -1037,13 +1037,13 @@ LU + solve vs generic: double-double 2.6–2.8×, quad-double 2.6–3.4× faster
 Quad-double stays expensive: on Fano a quad-double step costs ≈ 1 ms (Taylor ≈ 100× Float64).
 
 **Robustness.** 78,853 of 78,853 succeed, plain and scaled (R6 78,850); all endpoints
-certified and distinct, no duplicates, the same 95 Steiner → real `≠HC` matchings. All four
-Fano scenarios are complete, 2875 / 2875 (HC.jl 2863, 2853, 2867, 2859). The three R6
+certified and distinct, no duplicates, the same 95 Steiner → real `≠v2` matchings. All four
+Fano scenarios are complete, 2875 / 2875 (v2 2863, 2853, 2867, 2859). The three R6
 `step_size_too_small` paths (Fano 1635, g1 337, g1 2103) succeed in 0.09–0.13 s each; 9
 other escalated paths changed step counts (+1.0 s together). Plain vs scaled: 1,258 paths
 differ.
 
-**Cost.** Total 84.1 → 88.7 s (scaled 89.5 → 89.9 s; HC.jl 162.1 s); sum of median times
+**Cost.** Total 84.1 → 88.7 s (scaled 89.5 → 89.9 s; v162.1 s); sum of median times
 per path 16.0 → 16.7 ms. Most of the difference is machine load, not quad-double: medians
 rose 2–6% on every system, including those where no path escalates (katsura10, Steiner,
 tritangents), while another thread ran a Julia prototype on the machine. The
@@ -1073,17 +1073,17 @@ rescues 17/37 (prototype); Jacobian and Taylor coefficients need the precision t
 Double-double carries the paths up to |x| ≈ 1e4; 3 paths peak higher and need quad-double.
 
 **Robustness.** 78,850 of 78,853 succeed (R5c 78,816), plain and scaled; all successful
-endpoints certified and distinct, no duplicates, the same 95 Steiner → real `≠HC`
+endpoints certified and distinct, no duplicates, the same 95 Steiner → real `≠v2`
 matchings. Of the 37 R5c `max_steps` paths, 34 succeed; 3 (Fano 1635, g1 337, g1 2103;
 quad-double rescues them) end with `step_size_too_small` after ~110 steps. Fano is now
-2874, 2873, 2875, 2875 / 2875 (HC.jl 2863, 2853, 2867, 2859); with `max_precision =
+2874, 2873, 2875, 2875 / 2875 (v2 2863, 2853, 2867, 2859); with `max_precision =
 :quad_double` all four are complete (43/43 on the Fano failure + crawler set). No other
 path changed status; 22 changed step counts. Plain vs scaled: 1,258 paths differ.
 
-**Cost.** Total wall time 197.6 → 84.1 s (scaled 211.1 → 89.5 s; HC.jl 162.1 s); Fano
-120.0 → 9.0 s (HC.jl 13.2 s). Accepted steps 13.15M → 10.16M, factorizations per accepted step 2.41 →
+**Cost.** Total wall time 197.6 → 84.1 s (scaled 211.1 → 89.5 s; v162.1 s); Fano
+120.0 → 9.0 s (v13.2 s). Accepted steps 13.15M → 10.16M, factorizations per accepted step 2.41 →
 2.18 (both: the 37 paths no longer run 100k steps). Sum of median times per path 16.5 →
-16.0 ms (HC.jl 29.1 ms).
+16.0 ms (v29.1 ms).
 
 **Rejected variant.** The first version (acbbcf9, not kept) counted every stall, including
 3 rejections in a row, with `accuracy_stalls = 10`: four-bar g1 path 4821 (a healthy
@@ -1111,17 +1111,17 @@ refinement at t = 1 always uses double-double. Baseline R3b (double-double alway
 
 **Robustness.** Unchanged: 78,816 of 78,853 succeed (99.95%); scaled 78,814. All
 successful endpoints certified and distinct, no duplicates, the same 95 Steiner → real
-`≠HC` matchings, the same 37 Fano `max_steps` failures. Versus R3b no path changed
+`≠v2` matchings, the same 37 Fano `max_steps` failures. Versus R3b no path changed
 status and 1,268 changed step counts; accepted steps 13.15M, rejections per accepted step
 0.063 and factorizations per accepted step 2.41 are unchanged. Plain vs scaled: 1,259
 paths differ.
 
-**Cost.** Sum of median times per path 21.5 → 16.5 ms (−23%; scaled 22.9 → 17.3; HC.jl
-29.1 ms). Now faster than HC.jl on every scenario except the 2-path toy
+**Cost.** Sum of median times per path 21.5 → 16.5 ms (−23%; scaled 22.9 → 17.3; v2
+29.1 ms). Now faster than v2 on every scenario except the 2-path toy
 `coinciding_paths_no_branch_point`: four-bar 2065 vs 4053 µs, Steiner → real 639 vs
 1131 µs, tritangents 444 vs 681 µs, Fano 756 vs 1013 µs (R3b 1291), katsura10 355 vs
-520 µs. Total wall time 210.5 → 197.6 s (HC.jl 162.1 s); the gap is the Fano `max_steps`
-paths (≈2.9 s each, 37 paths, ≈105 s), which HC.jl abandons after ~100 steps.
+520 µs. Total wall time 210.5 → 197.6 s (v162.1 s); the gap is the Fano `max_steps`
+paths (≈2.9 s each, 37 paths, ≈105 s), which v2 abandons after ~100 steps.
 
 ## d3affdc — R3b: Newton stop from the observed contraction rate (kept)
 
@@ -1131,12 +1131,12 @@ on, Newton accepts when the estimated remaining error Θ/(1−Θ)·‖Δxₖ‖_
 
 **Robustness.** 78,816 of 78,853 succeed (99.95%, R3a 78,814; 2 gained, 0 lost); scaled
 78,814. All successful endpoints certified and distinct, no duplicates, the same 95
-Steiner → real `≠HC` matchings. Remaining failures: 37 Fano `max_steps`. Plain vs
+Steiner → real `≠v2` matchings. Remaining failures: 37 Fano `max_steps`. Plain vs
 scaled: 470 paths differ.
 
 **Cost.** Factorizations per accepted step 2.93 → 2.41, rejections per accepted step
 0.083 → 0.063, accepted steps 13.8M → 13.2M. Sum of median times per path 26.1 → 21.5 ms
-(−18%; HC.jl 29.1 ms). Now faster than HC.jl on every scenario except Fano (1.2–1.3×),
+(−18%; v29.1 ms). Now faster than v2 on every scenario except Fano (1.2–1.3×),
 five-point (1.1×) and the two 2-path toy systems; four-bar 2362 vs 4053 µs, Steiner →
 real 802 vs 1131 µs, tritangents 645 vs 681 µs.
 
@@ -1144,16 +1144,16 @@ real 802 vs 1131 µs, tritangents 645 vs 681 µs.
 
 Labels `r3a`, mode `interpreted`, plain and `_scaled`. **Change.** x₁..x₃ at the accepted
 point use the factorization of the final Newton iteration (one converged update before
-the accepted point), as HC.jl does, instead of a refactor at the accepted point.
+the accepted point), as v2 does, instead of a refactor at the accepted point.
 
 **Robustness.** 78,814 of 78,853 succeed (99.95%); scaled 78,807. All successful endpoints
-certified and distinct, no duplicates, the same 95 Steiner → real `≠HC` matchings.
+certified and distinct, no duplicates, the same 95 Steiner → real `≠v2` matchings.
 katsura10 now 1024 / 1024 (path 773 no longer hits `max_steps`). Remaining failures: 39
-Fano `max_steps` (all also HC.jl failures). Versus R5b, 1 path changed status and 3,674
+Fano `max_steps` (all also v2 failures). Versus R5b, 1 path changed status and 3,674
 changed step count. Plain vs scaled: 520 paths differ.
 
 **Cost.** Factorizations per accepted step 3.9 → 2.9, accepted steps 13.8M (unchanged).
-Sum of median times per path 32.3 → 26.1 ms (−19%; HC.jl 29.1 ms). Faster than HC.jl on
+Sum of median times per path 32.3 → 26.1 ms (−19%; v29.1 ms). Faster than v2 on
 four-bar, Steiner generic and → real, cyclooctane, Stewart–Gough, eco8, six-revolute;
 slower on Fano (1.6×), tritangents (1.1–1.2×), katsura10 (1.16×), five-point.
 
@@ -1165,7 +1165,7 @@ coordinate that is a rounded zero (1e-32 in katsura10) gets a usable weight.
 
 **Robustness.** 78,813 of 78,853 succeed (99.95%, R5a 99.91%); scaled 78,807. All
 successful endpoints certified and distinct, no duplicates; the 95 Steiner → real
-`≠HC` matchings from R5a are unchanged. katsura10: 1023 / 1024 (R5a 990); 33 of the 34
+`≠v2` matchings from R5a are unchanged. katsura10: 1023 / 1024 (R5a 990); 33 of the 34
 former failures now take ~50 steps each, path 773 hits `max_steps` at t ≈ 0.985 (open).
 All other paths take exactly the same steps as R5a. Plain vs scaled: 503 paths differ.
 
@@ -1183,18 +1183,18 @@ Float64 F+J+LU+solve (four-bar 0.2×, Steiner 0.5×, katsura/tritangents 1.0×, 
 **Robustness.** 78,780 of 78,853 succeed (99.91%, R4 94.35%); scaled 78,803. All
 successful endpoints certified and distinct, no duplicates. Complete on every scenario
 except katsura10 (990 / 1024, the weight-floor defect, next rung) and Fano: 2866, 2860,
-2871, 2864 / 2875, now above HC.jl (2863, 2853, 2867, 2859). The 39 Fano failures are
-`max_steps` (100k), all paths HC.jl also fails. Steiner → real: 3264 / 3264 on all four
-targets (R4 2103–2489). **95 `≠HC` on Steiner → real**: all were R4 failures; the sets
+2871, 2864 / 2875, now above v2 (2863, 2853, 2867, 2859). The 39 Fano failures are
+`max_steps` (100k), all paths v2 also fails. Steiner → real: 3264 / 3264 on all four
+targets (R4 2103–2489). **95 `≠v2` on Steiner → real**: all were R4 failures; the sets
 are complete and certified distinct real, so these are start→end matchings that differ
-from HC.jl's (a swap by one of the two trackers), not lost solutions. Plain vs scaled:
+from v2's (a swap by one of the two trackers), not lost solutions. Plain vs scaled:
 step counts differ on only 510 paths (R4 9,344): the rounding noise in borderline
 Newton decisions is gone.
 
 **Cost.** 13.8M accepted steps (R4 10.5M; the 49 max_steps Fano paths account for
 3.3M). Rejections per accepted step 0.08 (R4 0.03), factorizations 3.9 (R4 3.7). Sum of
-median times per path 31.4 ms (R4 22.1, HC.jl 29.1): the residual adds ≈ 40% per path.
-Faster than HC.jl on four-bar, Steiner generic, cyclooctane, Stewart–Gough; slower on
+median times per path 31.4 ms (R4 22.1, v29.1): the residual adds ≈ 40% per path.
+Faster than v2 on four-bar, Steiner generic, cyclooctane, Stewart–Gough; slower on
 Fano (1.9×), tritangents (1.4×), katsura10 and Steiner → real (1.08×).
 
 **Takeaway.** Arithmetic was the main failure source. Always-on double-double is a
@@ -1204,20 +1204,20 @@ from a μ·ω test) should recover most of the 40%.
 ## fd732eb — R4: Padé pole-distance trust region (kept)
 
 Labels `r4`, mode `interpreted`, plain and `_scaled`. **Change.** Every step capped at
-β_τ·τ, τ = minᵢ |x₂ᵢ|/|x₃ᵢ| (HC.jl's trust region, β_τ = 0.4, guard scaled by |x₁ᵢ|
+β_τ·τ, τ = minᵢ |x₂ᵢ|/|x₃ᵢ| (v2's trust region, β_τ = 0.4, guard scaled by |x₁ᵢ|
 instead of an absolute 1e-6). After a rejection the next attempt halves the step just
 tried (previously it halved Δt, which can exceed the capped step).
 
 **Robustness.** 74,398 of 78,853 succeed (94.35%, R2c 94.57%); scaled 74,433. All
-successful endpoints certified and distinct, **no duplicates and no `≠HC` mismatches**
+successful endpoints certified and distinct, **no duplicates and no `≠v2` mismatches**
 (R2c: 1 jump, 2 swaps); the Steiner → real jump at path 816 is gone. Per path vs R2c:
 536 gained, 711 lost. Steiner generic back to 3262–3263 (R2c 3264), Steiner → real
 2103, 2441, 2489, 2228 (R2c 2185–2479), four-bar 8640–8652. 3,785 of the 4,455 failures
 stop within 1e-6 of t = 1. Plain vs scaled: steps differ on 9,344 paths.
 
-**Cost.** 10.48M accepted steps (R2c 6.69M, +57%; HC.jl 11.7M), but rejections per
-accepted step drop 0.35 → 0.03 and factorizations per step 5.0 → 3.7 (HC.jl ≈ 3.5).
-Sum of median times per path 22.1 ms (R2c 18.8, HC.jl 29.1); still faster than HC.jl
+**Cost.** 10.48M accepted steps (R2c 6.69M, +57%; v11.7M), but rejections per
+accepted step drop 0.35 → 0.03 and factorizations per step 5.0 → 3.7 (v2 ≈ 3.5).
+Sum of median times per path 22.1 ms (R2c 18.8, v29.1); still faster than v2
 on every hard system.
 
 **Takeaway.** The cap now sets almost every step, and the ×2/÷2 rule rarely matters.
@@ -1227,7 +1227,7 @@ bound; β_τ = 0.4 should be revisited there.
 ## c7ee8e1 — R2c: coordinate-wise Padé(2,1) predictor (kept, one path jump)
 
 Labels `r2c`, mode `interpreted`, plain and `_scaled`. **Change.** x̂ᵢ = xᵢ + h x₁ᵢ +
-h² x₂ᵢ / (1 − h x₃ᵢ/x₂ᵢ) from the same x₁..x₃ as Taylor-3, HC.jl's fallback to Taylor
+h² x₂ᵢ / (1 − h x₃ᵢ/x₂ᵢ) from the same x₁..x₃ as Taylor-3, v2's fallback to Taylor
 where x₂ᵢ or x₃ᵢ is negligible (step h in place of its trust region). No pole-distance
 step limit yet (R4).
 
@@ -1236,15 +1236,15 @@ generic now complete on all four targets (3264 / 3264, R2b 3262–3263); four-ba
 8646–8652; Steiner → real 2185, 2479, 2467, 2281 / 3264 (R2b 2087–2398); katsura10 990.
 3,644 of the 4,280 failures stop within 1e-6 of t = 1.
 **First path jump:** on `steiner_conics_real`, path 816 ends on path 2547's endpoint
-(certified, so 2185 certified but 2184 distinct; 2547 matches HC.jl, 816 does not). Two
-more `≠HC` paths (steiner_conics_real 816, steiner_conics_real_g1 637) and one in the
-scaled run: certified distinct endpoints, but not the endpoint HC.jl reaches from the
+(certified, so 2185 certified but 2184 distinct; 2547 matches v2, 816 does not). Two
+more `≠v2` paths (steiner_conics_real 816, steiner_conics_real_g1 637) and one in the
+scaled run: certified distinct endpoints, but not the endpoint v2 reaches from the
 same start (a swap by one of the two trackers). Expected without a trust region: the
 rational predictor can leap past a nearby pole. Plain vs scaled: steps differ on 8,343.
 
-**Cost.** 6.69M accepted steps (R2b 8.25M, −19%; HC.jl 11.7M, −43%). Rejections 0.35,
+**Cost.** 6.69M accepted steps (R2b 8.25M, −19%; v11.7M, −43%). Rejections 0.35,
 factorizations 5.0, solves 8.1 per accepted step. Sum of median times per path 18.8 ms
-(R2b 21.5, HC.jl 29.1); faster than HC.jl on every hard system (four-bar 2220 vs 4053 µs,
+(R2b 21.5, v29.1); faster than v2 on every hard system (four-bar 2220 vs 4053 µs,
 Steiner → real 905 vs 1131 µs, tritangents 595 vs 681 µs).
 
 ## 41a2555 — R2b: Taylor predictor of order 3 (kept)
@@ -1254,13 +1254,13 @@ Labels `r2b`, mode `interpreted`, plain and `_scaled`. The tracker code is c4e4a
 one more incremental Taylor pass and one solve, no new LU.
 
 **Robustness.** 74,180 of 78,853 succeed (94.07%, R2a 93.67%); scaled 74,204. All
-successful endpoints certified and distinct, no `≠HC` mismatches. Steiner → real 2087,
+successful endpoints certified and distinct, no `≠v2` mismatches. Steiner → real 2087,
 2365, 2398, 2204 / 3264; katsura10 990; Fano unchanged. 3,990 of the 4,673 failures stop
 within 1e-6 of t = 1. Plain vs scaled: step counts differ on 8,960 paths.
 
-**Cost.** 8.25M accepted steps (R2a 11.3M, −27%; HC.jl 11.7M, so −30% vs HC.jl).
+**Cost.** 8.25M accepted steps (R2a 11.3M, −27%; v11.7M, so −30% vs v2).
 Rejections 0.34 and factorizations 5.0 per accepted step unchanged, solves 8.0. Sum of
-median times per path 21.5 ms (R2a 26.5, HC.jl 29.1). Now faster than HC.jl on every
+median times per path 21.5 ms (R2a 26.5, v29.1). Now faster than v2 on every
 hard system except tritangents base (728 vs 681 µs) and Steiner → real g2 (862 vs 841);
 four-bar 2388 vs 4053 µs, Steiner 433 vs 583 µs.
 
@@ -1271,15 +1271,15 @@ x₂ from one incremental Taylor pass and one solve with the LU already used for
 new LU). Baseline is R1.
 
 **Robustness.** 73,859 of 78,853 succeed (93.67%, R1: 92.77%); scaled 73,884. All
-successful endpoints certified and distinct, no `≠HC` mismatches. Steiner → real
+successful endpoints certified and distinct, no `≠v2` mismatches. Steiner → real
 1997, 2276, 2322, 2147 / 3264 (R1: 1831–2146); katsura10 990 (unchanged), Fano
 unchanged within 3 paths. 4,300 of the 4,994 failures stop within 1e-6 of t = 1
 (accuracy-limited, as for R1). Plain vs scaled: step counts differ on 9,674 paths.
 
-**Cost.** 11.3M accepted steps (R1: 24.4M, −54%; HC.jl 11.7M). Rejections per accepted
+**Cost.** 11.3M accepted steps (R1: 24.4M, −54%; v11.7M). Rejections per accepted
 step 0.34 and factorizations per step 5.0 unchanged (the ×2/÷2 rule); solves per step
 6.0 → 7.0. Sum of median times per path over the 30 scenarios 26.5 ms (R1 49.9 ms,
-HC.jl 29.1 ms). Faster than HC.jl on four-bar (3326 vs 4053 µs), katsura10, cyclooctane,
+v29.1 ms). Faster than v2 on four-bar (3326 vs 4053 µs), katsura10, cyclooctane,
 Steiner generic, Fano; slower on Steiner → real (1369 vs 1131 µs) and tritangents.
 
 ## a07e732 — harness records final t and accuracy; R1 rerun (no tracker change)
@@ -1371,7 +1371,7 @@ equations.
 **Robustness.** 77,687 of 78,853 succeed (98.52%, plain R0: 98.05%); all successful
 endpoints are certified and distinct. R0 is not scale-invariant: success counts move on
 Steiner → real (3016–3061 plain vs 3124–3139 scaled), four-bar and Fano by a few paths,
-and 23 certified Steiner → real endpoints differ from HC.jl's endpoint of the same start
+and 23 certified Steiner → real endpoints differ from v2's endpoint of the same start
 (path swapping by one of the two trackers; not yet investigated).
 
 **Cost.** 20.6M accepted steps vs 21.8M plain; time per path within ±10% of plain on the
@@ -1388,7 +1388,7 @@ target). 30 scenarios, 78,853 paths.
 Every successful R0 endpoint is certified and distinct. The new targets confirm the
 earlier picture, so the spread is target noise, not a single bad instance:
 
-| scenario family | R0 certified distinct (base, g1, g2, g3) | HC.jl |
+| scenario family | R0 certified distinct (base, g1, g2, g3) | v2 |
 |---|---|---|
 | steiner_conics_real | 3016, 3061, 3045, 3035 / 3264 | 3264 each |
 | fano_quintic_lines | 2747, 2725, 2714, 2712 / 2875 | 2863, 2853, 2867, 2859 |
@@ -1396,7 +1396,7 @@ earlier picture, so the spread is target noise, not a single bad instance:
 | steiner_conics | 3262, 3262, 3263, 3262 / 3264 | 3264 each |
 | tritangents | 720 each | 720 each |
 
-**Cost.** 21.8M accepted steps vs HC.jl's 11.7M (1.87×). Time per path 1.4–2.1× HC.jl on
+**Cost.** 21.8M accepted steps vs v2's 11.7M (1.87×). Time per path 1.4–2.1× v2 on
 the hard families (four-bar_g1 4305 vs 3074 µs, steiner_real_g3 2542 vs 1195 µs).
 
 ## 13167e8 — R0 on the hard harness (no tracker change)
@@ -1404,13 +1404,13 @@ the hard families (four-bar_g1 4305 vs 3074 µs, steiner_real_g3 2542 vs 1195 µ
 Label `r0`, mode `interpreted`. Same tracker as fe36a61; the harness gained four-bar
 (8652), Fano quintic (2875), tritangents (720) and Steiner (3264) from certified monodromy
 sets, plus `steiner_conics_real` (generic → real conics, 3264 real solutions). Endpoints
-are certified with HC.jl (`certification.tsv`).
+are certified with v2 (`certification.tsv`).
 
 **Robustness.** 22,137 of 22,528 paths succeed (98.26%); all 391 failures are
 `step_size_too_small`. Every successful R0 endpoint is certified and distinct, so there is
 no path jumping on any system.
 
-| scenario | R0 certified distinct | HC.jl certified distinct |
+| scenario | R0 certified distinct | v2 certified distinct |
 |---|---|---|
 | steiner_conics_real | 3016 / 3264 (real) | 3264 / 3264 (real) |
 | fano_quintic_lines | 2747 / 2875 | 2863 / 2875 |
@@ -1420,7 +1420,7 @@ no path jumping on any system.
 | stewart_gough_fk | 39 / 40 | 40 / 40 |
 | all others | complete | complete |
 
-**Cost.** 6.31M accepted steps vs HC.jl's 3.44M (1.8×). Median time per path 1.5–2.0× HC.jl
+**Cost.** 6.31M accepted steps vs v2's 3.44M (1.8×). Median time per path 1.5–2.0× v2
 on the hard systems (four-bar 5999 vs 4053 µs, steiner real 2242 vs 1131 µs).
 
 **Takeaway.** The generic → real Steiner scenario is the hardest case (248 failures, 7.6%),
@@ -1437,15 +1437,15 @@ rejection, Float64, no endgame. Evaluation via `InterpretedSystem`, linear algeb
 
 **Robustness.** 7,049 of 7,057 paths succeed (99.89%). All 8 failures are
 `step_size_too_small`: steiner_conics 5/3264, cyclooctane 2/1408, stewart_gough_fk 1/40.
-HC.jl tracks all 7,057. No duplicate endpoints and no endpoint mismatches against HC.jl
+v2 tracks all 7,057. No duplicate endpoints and no endpoint mismatches against v2
 on paths both finished, including both path-jumping test systems.
 
 **Cost.**
-- Accepted steps are 1.3–2.2× HC.jl's (steiner 669k vs 300k, katsura10 130k vs 98k).
+- Accepted steps are 1.3–2.2× v2's (steiner 669k vs 300k, katsura10 130k vs 98k).
 - Rejections are high: 25–33% of all steps on the larger systems.
-- About 5.0 factorizations and 6.0 solves per accepted step (HC.jl: ~3.5 and ~6.8). Each
+- About 5.0 factorizations and 6.0 solves per accepted step (v2: ~3.5 and ~6.8). Each
   accepted step refactors at the accepted point; each Newton iteration refactors.
-- Median time per path is 1.1–1.8× HC.jl's (`compile = :all`), e.g. katsura10 600 vs
+- Median time per path is 1.1–1.8× v2's (`compile = :all`), e.g. katsura10 600 vs
   520 µs, steiner_conics 1247 vs 701 µs.
 
 **Next rungs suggested by this.** The step-size rule is the main cost (rejections and

@@ -164,7 +164,7 @@ struct _FamilySampler{F<:_SliceFamily}
     scale::Float64
 end
 _call_param_sampler(s::_FamilySampler, rng::Random.AbstractRNG, ::AbstractVector;
-    scale_mult::Float64 = 1.0) = _slice_sample(s.family, s.scale * scale_mult, rng)
+    scale_mult::Float64 = 1.0, wide::Bool = false) = _slice_sample(s.family, s.scale * scale_mult, rng)
 
 # Add the points that are new, regular lifts of X on this slice.
 function _extend_lifts(X::_LiftSet, S, points; workers)

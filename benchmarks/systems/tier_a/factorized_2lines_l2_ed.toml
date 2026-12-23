@@ -21,13 +21,13 @@ url = "https://arxiv.org/abs/2508.01976"
 
 [solutions]
 generic_nonsingular = 39
-count_source = "Exact 39 (13 double-line Veronese ED roots + 26 distinct-2-lines roots; verified 39/39 by both HC.jl polyhedral and total-degree solves)."
+count_source = "Exact 39 (13 double-line Veronese ED roots + 26 distinct-2-lines roots; verified 39/39 by both v2 polyhedral and total-degree solves)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=39) in HC.jl 2.22.4 (warm t=0.0016s, reg=39, real=5, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0010s, reg=39, cert=39/39, real=5, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.34e-15). 5x5 cubic monomial-L^2 conic factorization ED system (39 roots = 13 double-line + 26 distinct-line orbits): Wndr.jl is 1.67x faster than HC.jl (0.0014s vs 0.0023s), certifying all 39/39 roots (5 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=39) in v2.22.4 (warm t=0.0016s, reg=39, real=5, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0010s, reg=39, cert=39/39, real=5, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=1.34e-15). 5x5 cubic monomial-L^2 conic factorization ED system (39 roots = 13 double-line + 26 distinct-line orbits): Wndr.jl is 1.67x faster than v2 (0.0014s vs 0.0023s), certifying all 39/39 roots (5 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

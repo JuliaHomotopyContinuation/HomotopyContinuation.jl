@@ -75,8 +75,7 @@ end
 function _check_polynomial_and_dims(sys::ModelKit.System)
     m, n = size(sys)
     n >= 1 || throw(ArgumentError("System must have at least 1 variable, got $m × $n."))
-    m >= n || throw(ArgumentError(
-        "Underdetermined systems (m < n, got $m × $n) are not supported by black-box start systems."))
+    m >= n || _throw_underdetermined(m, n)
     ana = ModelKit.analyze_system(sys)
     ana.is_polynomial || throw(ArgumentError(
         "Black-box start systems require polynomial equations; for non-polynomial or " *
@@ -182,6 +181,10 @@ function extract_polynomial_support(
         sizehint!(keep, length(c_raw))
         for k in eachindex(c_raw)
             ck = ComplexF64(c_raw[k])
+            isfinite(c_raw[k]) || throw(ArgumentError("a coefficient of equation $i is not finite"))
+            isfinite(ck) && iszero(ck) == iszero(c_raw[k]) || throw(ArgumentError(
+                "a coefficient of equation $i overflows or underflows when converted to " *
+                "ComplexF64. Rescale the equation or the variables."))
             iszero(ck) || push!(keep, k)
         end
         mi = length(keep)

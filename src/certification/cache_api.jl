@@ -26,7 +26,7 @@ certify(F::_CertificationSystem, xs, p, cache::CertifyCache; kwargs...) =
 
 Copy the parameter values for repeated calls to [`certify_solution`](@ref).
 HomotopyContinuation keeps the input precision and constructs enclosures at each proof
-precision. The HC keyword `prec` does not round the input.
+precision. The v2 keyword `prec` does not round the input.
 """
 function certification_parameters(p::Union{Nothing,AbstractVector}; prec::Int = 256)
     prec > 0 || throw(ArgumentError("expected a positive precision"))

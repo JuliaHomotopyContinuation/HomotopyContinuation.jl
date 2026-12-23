@@ -1,6 +1,6 @@
 name = "tensor_train_p1_3_phys_hamiltonian"
 tier = "C"
-description = "Genuine rational Rayleigh-Ritz critical-point system on the rank-(1,1) tensor-train chart W of (P^1)^3 for a physical 3-qubit Hamiltonian (Borovik, Friedman, Hosten, Pfeffer 2025/2026, Example 7.5 & Table 2). Three rational equations dN/dx_i - (N/D)*dD/dx_i = 0 in (x1, x2, x3) with 36 symmetric 8x8 Hamiltonian parameters have exact generic count RRdeg = 48. At the verbatim sparse Example 7.5 Hamiltonian, the global ground state e_8 (E = -1.5) and 9 other critical points escape out of chart W to infinity (38 finite with max cond ~ 2.38e5 + 10 at infinity; HC.jl 2.22.4 fails 1 escaping path)."
+description = "Genuine rational Rayleigh-Ritz critical-point system on the rank-(1,1) tensor-train chart W of (P^1)^3 for a physical 3-qubit Hamiltonian (Borovik, Friedman, Hosten, Pfeffer 2025/2026, Example 7.5 & Table 2). Three rational equations dN/dx_i - (N/D)*dD/dx_i = 0 in (x1, x2, x3) with 36 symmetric 8x8 Hamiltonian parameters have exact generic count RRdeg = 48. At the verbatim sparse Example 7.5 Hamiltonian, the global ground state e_8 (E = -1.5) and 9 other critical points escape out of chart W to infinity (38 finite with max cond ~ 2.38e5 + 10 at infinity; v2.22.4 fails 1 escaping path)."
 tags = [
   "quantum-physics", "tensor-train", "rayleigh-ritz", "rational",
   "ill-conditioned", "divergent-paths", "hc-failure", "parameter-homotopy",
@@ -34,14 +34,14 @@ url = "https://arxiv.org/abs/2512.06939"
 
 [solutions]
 generic_nonsingular = 48
-count_source = "Exact RRdeg((P^1)^3) = 2^3 * 3! = 48 (Borovik et al. 2026, Table 2); verified by HC.jl monodromy."
-target_endpoints = "38 finite regular critical points (4 real, max cond ~ 2.38e5) + 10 critical points (including global ground state e_8) escaping chart W to infinity (HC.jl 2.22.4 fails 1)."
+count_source = "Exact RRdeg((P^1)^3) = 2^3 * 3! = 48 (Borovik et al. 2026, Table 2); verified by v2 monodromy."
+target_endpoints = "38 finite regular critical points (4 real, max cond ~ 2.38e5) + 10 critical points (including global ground state e_8) escaping chart W to infinity (v2.22.4 fails 1)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in HC.jl 2.22.4 (0.009s: reg=38, cert=38, real_cert=4, sing=0, inf=7, fail=3) and Wndr.jl d7c50fc+wip (0.009s, 0.99x HC: reg=38, cert=38/38 [dist=38, real=4], sing=0 [clusters=0, incon=0], inf=10, fail=0, conf=0, uns=0). Genuine rational (P^1)^3 tensor-train Hamiltonian: Wndr.jl resolves exact 38/38 certified regular (4 real) + 10 at_infinity with 0 fail, beating HC.jl 2.22.4 (3 fail, 7 inf)."
+method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in v2.22.4 (0.009s: reg=38, cert=38, real_cert=4, sing=0, inf=7, fail=3) and Wndr.jl d7c50fc+wip (0.009s, 0.99x v2: reg=38, cert=38/38 [dist=38, real=4], sing=0 [clusters=0, incon=0], inf=10, fail=0, conf=0, uns=0). Genuine rational (P^1)^3 tensor-train Hamiltonian: Wndr.jl resolves exact 38/38 certified regular (4 real) + 10 at_infinity with 0 fail, beating v2.22.4 (3 fail, 7 inf)."
 hc_version = "2.22.4"
 date = "2026-12-09"

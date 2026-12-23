@@ -20,7 +20,7 @@ equations = [
 ]
 
 [source]
-citation = "G. Bjorck, R. Froberg, J. Symb. Comp. 12 (1991). HC.jl cyclic(5)."
+citation = "G. Bjorck, R. Froberg, J. Symb. Comp. 12 (1991). v2 cyclic(5)."
 url = "https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/0cbf1e27d062d7eb01d962c3b948c39444c9a62c/test/test_systems.jl#L72-L77"
 file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:72-77 (cyclic(n), n = 5)"
 
@@ -41,7 +41,7 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "verified"
-method = "HC.jl solve (polyhedral): 70 nonsingular."
+method = "v2 solve (polyhedral): 70 nonsingular."
 hc_version = "2.22.4"
 verified_count = 70
 date = "2026-11-07"

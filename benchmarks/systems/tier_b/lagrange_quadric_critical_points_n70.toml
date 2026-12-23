@@ -96,4 +96,4 @@ description = "70 linear objective coefficients u1..u70 over a fixed dense stric
 
 [verification]
 status = "verified"
-method = "Constructed with dense SPD quadric (n=70); closed-form analytic generic starts verified to residual ~1e-13. Live HC.jl 2.22.4 (p0->target, 2 paths: 125.34s dominated by JIT compilation of dense 71-var quadratics, 2/2 nonsing real, 0 failed; polyhedral fails at n>=70 per arXiv:2302.04117 Table 1). Live Wndr.jl (p0->target, 2 paths, 0.163s — 769x faster): 2/2 regular, 2/2 certified distinct real, 0 failed."
+method = "Constructed with dense SPD quadric (n=70); closed-form analytic generic starts verified to residual ~1e-13. Live v2.22.4 (p0->target, 2 paths: 125.34s dominated by JIT compilation of dense 71-var quadratics, 2/2 nonsing real, 0 failed; polyhedral fails at n>=70 per arXiv:2302.04117 Table 1). Live Wndr.jl (p0->target, 2 paths, 0.163s — 769x faster): 2/2 regular, 2/2 certified distinct real, 0 failed."

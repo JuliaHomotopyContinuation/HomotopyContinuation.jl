@@ -32,14 +32,14 @@ url = "https://arxiv.org/abs/2210.00784"
 
 [solutions]
 generic_nonsingular = 432
-count_source = "Exact Table 3.1 formula 12^3 / 4 = 432; verified via HC.jl cleared-polynomial solve."
-target_endpoints = "230 regular finite torus roots (74 real) + 202 paths collapsing onto intersecting 1D continua (54 singletons) and the two conjugate full-corank-7 (rank 0/7) real-torus intersection points ([74 => 2]); HC.jl 2.22.4 fails 59/432 paths."
+count_source = "Exact Table 3.1 formula 12^3 / 4 = 432; verified via v2 cleared-polynomial solve."
+target_endpoints = "230 regular finite torus roots (74 real) + 202 paths collapsing onto intersecting 1D continua (54 singletons) and the two conjugate full-corank-7 (rank 0/7) real-torus intersection points ([74 => 2]); v2.22.4 fails 59/432 paths."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=432) in HC.jl 2.22.4 (t=0.0529s, reg=230, cert=230, real=74, sing=74, inf=0, fail=59) and Wndr.jl (t=0.0594s, reg=230, cert=230/230, real=74, sing=202[cl=56,iso=0,non=0,unk=56,inc=0], inf=0, fail=0, max|F|=1.62e-15). Major rational-Laurent tracking win over HC.jl 2.22.4 (which fails 59/432 paths!): Wndr.jl certifies all 230/230 regular torus roots (74 real) and cleanly resolves all 202 singular paths with 0 fail into 54 1D-curve singletons plus the two conjugate full-corank-7 (rank 0/7) real-torus intersections [74 => 2] (unk=56 since rational skips deflation) in 0.059s."
+method = "Live-verified on identical cached generic starts (S0=432) in v2.22.4 (t=0.0529s, reg=230, cert=230, real=74, sing=74, inf=0, fail=59) and Wndr.jl (t=0.0594s, reg=230, cert=230/230, real=74, sing=202[cl=56,iso=0,non=0,unk=56,inc=0], inf=0, fail=0, max|F|=1.62e-15). Major rational-Laurent tracking win over v2.22.4 (which fails 59/432 paths!): Wndr.jl certifies all 230/230 regular torus roots (74 real) and cleanly resolves all 202 singular paths with 0 fail into 54 1D-curve singletons plus the two conjugate full-corank-7 (rank 0/7) real-torus intersections [74 => 2] (unk=56 since rational skips deflation) in 0.059s."
 hc_version = "2.22.4"
 date = "2026-12-10"

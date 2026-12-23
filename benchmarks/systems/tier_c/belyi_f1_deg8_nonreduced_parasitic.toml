@@ -34,14 +34,14 @@ url = "https://arxiv.org/abs/1305.7218"
 
 [solutions]
 generic_nonsingular = 82
-count_source = "Verified via HC.jl polyhedral solve at generic complex c (82 nonsingular roots)."
-target_endpoints = "4 isolated proper Belyi roots (2 real) + 18 paths collapsing into the embedded q1=0 point (0,0,0,-3,1,0,3,8,6) (rk=6/9, windings 3 & 12) on the 1D non-reduced parasitic curve p0=q0=0 + 60 infinity divergences; HC.jl 2.22.4 fails 12/82 paths."
+count_source = "Verified via v2 polyhedral solve at generic complex c (82 nonsingular roots)."
+target_endpoints = "4 isolated proper Belyi roots (2 real) + 18 paths collapsing into the embedded q1=0 point (0,0,0,-3,1,0,3,8,6) (rk=6/9, windings 3 & 12) on the 1D non-reduced parasitic curve p0=q0=0 + 60 infinity divergences; v2.22.4 fails 12/82 paths."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=82) in HC.jl 2.22.4 (t=0.0073s, reg=4, cert=4, real=2, sing=1, inf=60, fail=12) and Wndr.jl (t=0.363s, reg=4, cert=4/4, real=2, sing=18[cl=1,iso=1,non=0,unk=0,inc=0], inf=60, fail=0, max|F|=1.59e-14). Tracking win over HC.jl 2.22.4 (which fails 12/82 paths): Wndr.jl certifies all 4/4 proper Belyi roots (2 real), catches all 60/60 infinities, and resolves all 18 singular paths into [18 => 1] at (0,0,0,-3,1,0,3,8,6) (0 fail). WNDR ISSUE: falsely flags c.isolated = true (iso=1) even though the exact 1D non-reduced parasitic curve p0=q0=0 passes through q1=0 (|F|=1.24e-15 at q1=1e-3, rk=7/9 along curve), and warm runtime is 0.108s (14.8x HC's 0.0073s). ROOT CAUSE (src/deflation.jl:473-486, 718): _probe_embedded_positive_dim! probe #4 snaps onto the 1D curve (res=9.15e-14, dist=5.28e-4), but _passes_euler_residual rejects it (eul=false) because |u[i]| > 1e-9 * jr * dist on rows whose gradient vanishes to order 3 along the non-reduced curve."
+method = "Live-verified on identical cached generic starts (S0=82) in v2.22.4 (t=0.0073s, reg=4, cert=4, real=2, sing=1, inf=60, fail=12) and Wndr.jl (t=0.363s, reg=4, cert=4/4, real=2, sing=18[cl=1,iso=1,non=0,unk=0,inc=0], inf=60, fail=0, max|F|=1.59e-14). Tracking win over v2.22.4 (which fails 12/82 paths): Wndr.jl certifies all 4/4 proper Belyi roots (2 real), catches all 60/60 infinities, and resolves all 18 singular paths into [18 => 1] at (0,0,0,-3,1,0,3,8,6) (0 fail). WNDR ISSUE: falsely flags c.isolated = true (iso=1) even though the exact 1D non-reduced parasitic curve p0=q0=0 passes through q1=0 (|F|=1.24e-15 at q1=1e-3, rk=7/9 along curve), and warm runtime is 0.108s (14.8x v2's 0.0073s). ROOT CAUSE (src/deflation.jl:473-486, 718): _probe_embedded_positive_dim! probe #4 snaps onto the 1D curve (res=9.15e-14, dist=5.28e-4), but _passes_euler_residual rejects it (eul=false) because |u[i]| > 1e-9 * jr * dist on rows whose gradient vanishes to order 3 along the non-reduced curve."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=400, 8 threads) in HC.jl 2.22.4 (0.040s: reg=400, cert=400, real_cert=104, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.016s, 0.39x HC: reg=400, cert=400/400 [dist=400, real=104], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 6x6 Gr(2,5) 8-Schubert-divisor arrangement scattering system: Wndr.jl is 2.50x faster than HC.jl (0.016s vs 0.040s), certifying all 400/400 roots (104 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=400, 8 threads) in v2.22.4 (0.040s: reg=400, cert=400, real_cert=104, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.016s, 0.39x v2: reg=400, cert=400/400 [dist=400, real=104], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 6x6 Gr(2,5) 8-Schubert-divisor arrangement scattering system: Wndr.jl is 2.50x faster than v2 (0.016s vs 0.040s), certifying all 400/400 roots (104 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -27,13 +27,13 @@ url = "https://arxiv.org/abs/1403.4960"
 
 [solutions]
 generic_nonsingular = 38
-count_source = "Verified via HC.jl polyhedral solve (38 nonsingular roots, 0 singular)."
+count_source = "Verified via v2 polyhedral solve (38 nonsingular roots, 0 singular)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=38) in HC.jl 2.22.4 (t=0.0033s, reg=38, cert=38, real=8, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0016s, reg=38, cert=38/38, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.02e-14). 7x7 Z_3 semi-annihilating scalar dark matter potential (verbatim Table 2 Benchmark #1, D_3 symmetry): Wndr.jl is 2.06x faster than HC.jl (0.0016s vs 0.0033s), certifying all 38/38 roots (8 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=38) in v2.22.4 (t=0.0033s, reg=38, cert=38, real=8, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0016s, reg=38, cert=38/38, real=8, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.02e-14). 7x7 Z_3 semi-annihilating scalar dark matter potential (verbatim Table 2 Benchmark #1, D_3 symmetry): Wndr.jl is 2.06x faster than v2 (0.0016s vs 0.0033s), certifying all 38/38 roots (8 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

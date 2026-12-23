@@ -37,13 +37,13 @@ url = "https://arxiv.org/abs/1111.3827"
 
 [solutions]
 generic_nonsingular = 180
-count_source = "Exact Groebner-basis count in Table 1 (15 distinct rules * |S_2 x S_3| = 180); verified via HC.jl monodromy."
+count_source = "Exact Groebner-basis count in Table 1 (15 distinct rules * |S_2 x S_3| = 180); verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=180) in HC.jl 2.22.4 (t=0.0433s, reg=180, cert=180, real=108, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0252s, reg=180, cert=180/180, real=108, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.14e-17). 14x14 degree-10 fully-symmetric triangle cubature moment system (S_2 x S_3 symmetry, 15 orbits * 12 = 180): Wndr.jl is 1.72x faster than HC.jl (0.025s vs 0.043s), certifying all 180/180 roots (108 real = 9 real rules * 12, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=180) in v2.22.4 (t=0.0433s, reg=180, cert=180, real=108, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0252s, reg=180, cert=180/180, real=108, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=7.14e-17). 14x14 degree-10 fully-symmetric triangle cubature moment system (S_2 x S_3 symmetry, 15 orbits * 12 = 180): Wndr.jl is 1.72x faster than v2 (0.025s vs 0.043s), certifying all 180/180 roots (108 real = 9 real rules * 12, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

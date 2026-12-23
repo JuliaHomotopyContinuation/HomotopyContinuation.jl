@@ -16,7 +16,7 @@ file = "arXiv:1903.12002 Section 7.3-7.4 Table 3 (n=2, NZ=20, dmax=20)"
 
 [solutions]
 generic_nonsingular = 608
-count_source = "Exact mixed volume 608 (plus 1 fixed singular origin from coordinate support) verified via HC.jl 2.22.4 polyhedral start (614 paths -> 608 nonsing + 1 sing) and Wndr.jl certification (paper Table 3 instance had 622)."
+count_source = "Exact mixed volume 608 (plus 1 fixed singular origin from coordinate support) verified via v2.22.4 polyhedral start (614 paths -> 608 nonsing + 1 sing) and Wndr.jl certification (paper Table 3 instance had 622)."
 target_endpoints = "608 isolated simple roots (8 real) at the seeded degree-20 sparse instance."
 expected_outcome = "100% of mixed-volume solutions recovered and certified without missed paths."
 
@@ -26,4 +26,4 @@ description = "Fixed seeded sparse 2D degree-20 instance; coefficient family att
 
 [verification]
 status = "verified"
-method = "Generated via Section 7.3 recipe (MersenneTwister(190312002)). Live HC.jl 2.22.4 (generic polyhedral: 614 paths -> 608 nonsing + 1 sing; p0->target in 1.29s: 608/608 nonsing, 8 real, 0 failed). Live Wndr.jl (p0->target, 608 paths, 1.161s): 608/608 regular, 608/608 certified distinct (8 real), 0 failed."
+method = "Generated via Section 7.3 recipe (MersenneTwister(190312002)). Live v2.22.4 (generic polyhedral: 614 paths -> 608 nonsing + 1 sing; p0->target in 1.29s: 608/608 nonsing, 8 real, 0 failed). Live Wndr.jl (p0->target, 608 paths, 1.161s): 608/608 regular, 608/608 certified distinct (8 real), 0 failed."

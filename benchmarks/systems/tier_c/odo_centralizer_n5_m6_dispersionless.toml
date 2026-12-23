@@ -22,14 +22,14 @@ url = "https://arxiv.org/abs/2505.01289"
 
 [solutions]
 generic_nonsingular = 42
-count_source = "Exact weighted Bezout (7*8*9*10)/(2*3*4*5) = 42; verified 42/42 by HC.jl monodromy."
-target_endpoints = "At [0,0,0,0,0]: 0 regular; ALL 42/42 paths collapse into ONE isolated corank-4 (rank 0/4) mult-42 origin (HF=[1,4,6,7,7,5,5,3,2,1,1], socle deg 10; HC.jl fails 32/42)."
+count_source = "Exact weighted Bezout (7*8*9*10)/(2*3*4*5) = 42; verified 42/42 by v2 monodromy."
+target_endpoints = "At [0,0,0,0,0]: 0 regular; ALL 42/42 paths collapse into ONE isolated corank-4 (rank 0/4) mult-42 origin (HF=[1,4,6,7,7,5,5,3,2,1,1], socle deg 10; v2 fails 32/42)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=42) in HC.jl 2.22.4 (warm t=0.0073s, reg=0, real=1, sing=1, inf=0, fail=32) and Wndr.jl (warm t=0.0399s, reg=0, cert=0/0, real=0, sing=42[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 4x4 dispersionless ODO centralizer (HC.jl fails 32/42 paths!): Wndr.jl nails ALL 42/42 paths into ONE exact isolated corank-4 (rank 0/4) mult-42 origin cluster [42=>1] (iso=1, dim=0, consistent=true, 0 fail) in 0.040s."
+method = "Live-verified on identical cached generic starts (S0=42) in v2.22.4 (warm t=0.0073s, reg=0, real=1, sing=1, inf=0, fail=32) and Wndr.jl (warm t=0.0399s, reg=0, cert=0/0, real=0, sing=42[cl=1,iso=1,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Signature win on 4x4 dispersionless ODO centralizer (v2 fails 32/42 paths!): Wndr.jl nails ALL 42/42 paths into ONE exact isolated corank-4 (rank 0/4) mult-42 origin cluster [42=>1] (iso=1, dim=0, consistent=true, 0 fail) in 0.040s."
 hc_version = "2.22.4"
 date = "2026-12-10"

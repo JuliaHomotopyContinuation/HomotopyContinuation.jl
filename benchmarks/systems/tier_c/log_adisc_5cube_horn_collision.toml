@@ -37,7 +37,7 @@ url = "https://arxiv.org/abs/2610.29204"
 
 [solutions]
 generic_nonsingular = 120
-count_source = "Exact 5-cube normalized volume 5! = 120 (Goertz, Sturmfels, Telen 2026, Cor. 8.2); verified by HC.jl monodromy."
+count_source = "Exact 5-cube normalized volume 5! = 120 (Goertz, Sturmfels, Telen 2026, Cor. 8.2); verified by v2 monodromy."
 target_endpoints = "118 finite regular critical points + 1 exact isolated interior multiplicity-2 collision at (1,1,1,1,1) (0 at infinity)."
 
 [parametrization]
@@ -45,6 +45,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=120, 8 threads) in HC.jl 2.22.4 (0.011s: reg=118, cert=118, real_cert=50, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.007s, 0.62x HC: reg=118, cert=118/118 [dist=118, real=50], sing=2 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.6x faster than HC.jl (0.007s vs 0.011s) on genuine rational 5-cube log A-discriminant: exact 118/118 certified (50 real) + 1 consistent mult-2 collision [2=>1] at (1,1,1,1,1)."
+method = "Live-verified on identical cached generic start set (|S0|=120, 8 threads) in v2.22.4 (0.011s: reg=118, cert=118, real_cert=50, sing=1, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.007s, 0.62x v2: reg=118, cert=118/118 [dist=118, real=50], sing=2 [clusters=1, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 1.6x faster than v2 (0.007s vs 0.011s) on genuine rational 5-cube log A-discriminant: exact 118/118 certified (50 real) + 1 consistent mult-2 collision [2=>1] at (1,1,1,1,1)."
 hc_version = "2.22.4"
 date = "2026-12-09"

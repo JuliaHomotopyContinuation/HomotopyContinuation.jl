@@ -38,6 +38,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=120, 8 threads) in HC.jl 2.22.4 (0.008s: reg=16, cert=16, real_cert=8, sing=0, inf=104, fail=0) and Wndr.jl b875215 (0.156s, 20.39x HC: reg=16, cert=16/16 [dist=16, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=104, fail=0, conf=0, uns=0). Exact endpoint match (16/16 certified regular, 8 real, 104/104 at_infinity, 0 fail). PERFORMANCE ISSUE: 13.7x slower than HC.jl warm (0.106s vs 0.008s on 8 threads; 0.506s on 1 thread) because the 104 simple (winding=1) infinity paths execute 24,352 endgame steps (med=286, max=450, shrinking radius to med=5.95e-11), spending 70% of runtime in :chart_infinity confirmation (0.033s with confirm=:none)."
+method = "Live-verified on identical cached generic start set (|S0|=120, 8 threads) in v2.22.4 (0.008s: reg=16, cert=16, real_cert=8, sing=0, inf=104, fail=0) and Wndr.jl b875215 (0.156s, 20.39x v2: reg=16, cert=16/16 [dist=16, real=8], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=104, fail=0, conf=0, uns=0). Exact endpoint match (16/16 certified regular, 8 real, 104/104 at_infinity, 0 fail). PERFORMANCE ISSUE: 13.7x slower than v2 warm (0.106s vs 0.008s on 8 threads; 0.506s on 1 thread) because the 104 simple (winding=1) infinity paths execute 24,352 endgame steps (med=286, max=450, shrinking radius to med=5.95e-11), spending 70% of runtime in :chart_infinity confirmation (0.033s with confirm=:none)."
 hc_version = "2.22.4"
 date = "2026-12-09"

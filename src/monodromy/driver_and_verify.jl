@@ -9,8 +9,12 @@ end
 
 function _validate_monodromy_system(F)
     m, n = size(F)
-    m >= n || throw(ArgumentError(
-        "monodromy_solve does not support underdetermined systems (m < n), got $m × $n"))
+    if m < n
+        k = n - m
+        hint = m > 0 && k == 1 ? ". For a homogeneous system, use `HCCompat.monodromy_solve`, which adds an affine chart" : ""
+        throw(ArgumentError("the system has $m equations and $n variables, thus its fibers are " *
+            "not finite. To intersect with linear subspaces, pass `dim = $k` or `codim = $m`" * hint))
+    end
     k = ModelKit.nparameters(F)
     k > 0 || throw(ArgumentError(
         "monodromy_solve requires a parameterized system (nparameters(F) > 0), or pass `dim` / `codim` for LinearSubspace slicing"))
@@ -61,7 +65,9 @@ end
 @inline function _validate_one_start(cc, dc::DuplicateCache, s, p0::Vector{ComplexF64})
     x = Vector{ComplexF64}(s)
     all(isfinite, x) || return nothing
-    w = Float64[(abs(xi) > 1e-12 ? abs(xi) : 1.0) for xi in x]
+    # A coordinate that is zero up to the accuracy of the start is not a scale.
+    floor_w = 1e-4 * maximum(abs, x; init = 0.0)
+    w = Float64[(abs(xi) > 1e-12 ? max(abs(xi), floor_w) : 1.0) for xi in x]
     # Reject points that are far from a zero or off-variety before Newton can jump elsewhere
     jacobian_lu!(dc, x, p0) || return nothing
     LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)

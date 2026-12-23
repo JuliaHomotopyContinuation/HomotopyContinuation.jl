@@ -27,7 +27,7 @@ description = "8 linear-combination coefficients (a1..a4, b1..b4) on the 4-eleme
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4: generic polyhedral gives 7 nonsingular + 2 at infinity (9 paths); parameter homotopy p0 -> target and direct polyhedral/total-degree all recover 7/7 nonsingular roots (1 real, including origin (0,0) and base-locus points), 0 failed. Wndr.jl (p0 -> target): 7/7 certified distinct regular roots (1 real), 0 failed (0.001s)."
+method = "v2.22.4: generic polyhedral gives 7 nonsingular + 2 at infinity (9 paths); parameter homotopy p0 -> target and direct polyhedral/total-degree all recover 7/7 nonsingular roots (1 real, including origin (0,0) and base-locus points), 0 failed. Wndr.jl (p0 -> target): 7/7 certified distinct regular roots (1 real), 0 failed (0.001s)."
 hc_version = "2.22.4"
 verified_count = 7
 date = "2026-12-09"

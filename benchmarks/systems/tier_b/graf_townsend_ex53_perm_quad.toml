@@ -31,4 +31,4 @@ description = "1-parameter scaling family in sigma; target sigma = 0.01 (Fig. 3)
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:2408.02805 Example 5.3. Live HC.jl 2.22.4 (generic TD: 64/64 nonsing; p0->0.01: 64/64 nonsing, 2 real, 0 failed, 0.88s). Live Wndr.jl (p0->0.01, 64 paths, 0.008s): 64/64 regular, 64/64 certified distinct (2 real), 0 failed."
+method = "Transcribed verbatim from arXiv:2408.02805 Example 5.3. Live v2.22.4 (generic TD: 64/64 nonsing; p0->0.01: 64/64 nonsing, 2 real, 0 failed, 0.88s). Live Wndr.jl (p0->0.01, 64 paths, 0.008s): 64/64 regular, 64/64 certified distinct (2 real), 0 failed."

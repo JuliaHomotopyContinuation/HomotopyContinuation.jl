@@ -36,13 +36,13 @@ url = "https://arxiv.org/abs/1408.4412"
 
 [solutions]
 generic_nonsingular = 728
-count_source = "Exact generic root count 728 (MV = 976, 90x Bezout drop vs 65,536); verified by HC.jl polyhedral homotopy (0 fail) and monodromy."
+count_source = "Exact generic root count 728 (MV = 976, 90x Bezout drop vs 65,536); verified by v2 polyhedral homotopy (0 fail) and monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=728, 8 threads) in HC.jl 2.22.4 (0.019s: reg=728, cert=728, real_cert=68, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.028s, 1.50x HC: reg=728, cert=728/728 [dist=728, real=68], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16x16 tetrahedral 4-dipole equilibrium system (90x Bezout drop): Wndr.jl certifies all 728/728 equilibria (68 real, 0 fail) in 0.028s (1.50x HC)."
+method = "Live-verified on identical cached generic start set (|S0|=728, 8 threads) in v2.22.4 (0.019s: reg=728, cert=728, real_cert=68, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.028s, 1.50x v2: reg=728, cert=728/728 [dist=728, real=68], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16x16 tetrahedral 4-dipole equilibrium system (90x Bezout drop): Wndr.jl certifies all 728/728 equilibria (68 real, 0 fail) in 0.028s (1.50x v2)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -1,6 +1,6 @@
 name = "minors_3x5"
 tier = "HC"
-description = "Overdetermined system: 10 polynomials of degree 6 in x, y, z ('maximal minors of a 3 by 5 matrix'), exact rational coefficients. Copied verbatim from the HC.jl source (Julia infix syntax, rationals written as (p / q))."
+description = "Overdetermined system: 10 polynomials of degree 6 in x, y, z ('maximal minors of a 3 by 5 matrix'), exact rational coefficients. Copied verbatim from the v2 source (Julia infix syntax, rationals written as (p / q))."
 tags = [
   "overdetermined",
   "fixed",
@@ -32,7 +32,7 @@ file = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/te
 
 [solutions]
 generic_nonsingular = 80
-count_source = "HC.jl test/solve_test.jl:134-144: solve(minors(); start_system = :total_degree, compile = false) gives count(is_success) == 80 and count(is_excess_solution) == 136 (216 = 6^3 paths after randomizing to a square system)."
+count_source = "v2 test/solve_test.jl:134-144: solve(minors(); start_system = :total_degree, compile = false) gives count(is_success) == 80 and count(is_excess_solution) == 136 (216 = 6^3 paths after randomizing to a square system)."
 
 [parametrization]
 kind = "fixed"
@@ -42,12 +42,12 @@ notes = "Not a parameter homotopy; generic coefficients would make the overdeter
 function = "minors()"
 location = "HomotopyContinuation.jl@0cbf1e27d062d7eb01d962c3b948c39444c9a62c:test/test_systems.jl:131-692"
 parametrization = "none."
-how_solved = "test/solve_test.jl 'overdetermined / 3 by 5 minors': total-degree start system; HC squares up the system by random linear combinations; expects 80 successes and 136 excess solutions."
+how_solved = "test/solve_test.jl 'overdetermined / 3 by 5 minors': total-degree start system; v2 squares up the system by random linear combinations; expects 80 successes and 136 excess solutions."
 used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jacobian! and taylor! of every system in TEST_SYSTEM_COLLECTION (test/test_systems.jl:1003-1018) for InterpretedSystem and CompiledSystem at random x and p; it does not solve them."
 
 [verification]
 status = "verified"
-method = "HC.jl solve(start_system = :total_degree, compile = false): 80 is_success (80 nonsingular), 136 excess solutions, as asserted in test/solve_test.jl. Transcription equals HC.jl minors()."
+method = "v2 solve(start_system = :total_degree, compile = false): 80 is_success (80 nonsingular), 136 excess solutions, as asserted in test/solve_test.jl. Transcription equals v2 minors()."
 hc_version = "2.22.4"
 verified_count = 80
 date = "2026-11-07"

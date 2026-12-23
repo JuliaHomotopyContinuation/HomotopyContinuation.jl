@@ -1,4 +1,4 @@
-# Single-threaded time of HC.jl's `certify` on HomotopyContinuation's endpoints, after a warm-up call
+# Single-threaded time of v2's `certify` on HomotopyContinuation's endpoints, after a warm-up call
 # (the `seconds` column of benchmarks/log/certification.tsv includes compilation for the
 # first system of a run and uses all threads).
 #

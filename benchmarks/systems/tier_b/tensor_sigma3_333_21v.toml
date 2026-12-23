@@ -95,6 +95,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2484, 8 threads) in HC.jl 2.22.4 (1.139s: reg=2484, cert=2484, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl b875215 (1.377s, 1.21x HC: reg=2484, cert=2484/2484 [dist=2484, real=24], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 21-variable, 146-parameter 3x3x3 rank-3 tensor decomposition (S_3 orbit 6 x 414 = 2,484): Wndr.jl certifies all 2,484/2,484 roots (24 real, 0 fail) in 1.377s (1.21x HC)."
+method = "Live-verified on identical cached generic start set (|S0|=2484, 8 threads) in v2.22.4 (1.139s: reg=2484, cert=2484, real_cert=24, sing=0, inf=0, fail=0) and Wndr.jl b875215 (1.377s, 1.21x v2: reg=2484, cert=2484/2484 [dist=2484, real=24], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 21-variable, 146-parameter 3x3x3 rank-3 tensor decomposition (S_3 orbit 6 x 414 = 2,484): Wndr.jl certifies all 2,484/2,484 roots (24 real, 0 fail) in 1.377s (1.21x v2)."
 hc_version = "2.22.4"
 date = "2026-12-09"

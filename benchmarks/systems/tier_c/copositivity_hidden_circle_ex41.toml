@@ -1,6 +1,6 @@
 name = "copositivity_hidden_circle_ex41"
 tier = "C"
-description = "Documented HC.jl-failing copositivity critical system with a hidden 1D real positive singular circle (Feliu, Ferrer, Telek 2026, Example 4.1 & Eqs. (2.5)-(2.6)). Three toric critical equations [g_t, x1*dg_t/dx1, x2*dg_t/dx2] = 0 in (t, x1, x2) parametrized by 13 coefficients c1..c13 with exact generic count 36. At the verbatim Example 4.1 target, g_t factors as ((x1-2)^2+(x2-2)^2-1)^2 at t = 1/1.001 < 1 (plus symmetric -t), creating two 1D singular circles C_+ (real positive!) and C_- absorbing 20 paths alongside isolated and axis solutions; HC.jl 2.22.4 fails 9/36 paths and misses the positive circle (falsely certifying copositivity in Ex. 4.1)."
+description = "Documented v2-failing copositivity critical system with a hidden 1D real positive singular circle (Feliu, Ferrer, Telek 2026, Example 4.1 & Eqs. (2.5)-(2.6)). Three toric critical equations [g_t, x1*dg_t/dx1, x2*dg_t/dx2] = 0 in (t, x1, x2) parametrized by 13 coefficients c1..c13 with exact generic count 36. At the verbatim Example 4.1 target, g_t factors as ((x1-2)^2+(x2-2)^2-1)^2 at t = 1/1.001 < 1 (plus symmetric -t), creating two 1D singular circles C_+ (real positive!) and C_- absorbing 20 paths alongside isolated and axis solutions; v2.22.4 fails 9/36 paths and misses the positive circle (falsely certifying copositivity in Ex. 4.1)."
 tags = [
   "copositivity", "positive-dimensional", "hidden-circle", "singular",
   "hc-failure", "parameter-homotopy", "paper-extracted", "arxiv:2512.07373",
@@ -27,14 +27,14 @@ url = "https://arxiv.org/abs/2512.07373"
 
 [solutions]
 generic_nonsingular = 36
-count_source = "Exact Newton volume / resultant count 36 (24 torus + 12 axes; Feliu et al. 2026, Ex. 4.1); verified by HC.jl."
-target_endpoints = "6 isolated real regular roots (2 torus + 4 axes) + 30 singular paths collapsing onto two 1D circles C_+, C_- (including 8 axis intersections) and two 1D vertical singular lines {(t, +/- i*sqrt(7/2), -/+ i*sqrt(7/2))} (HC.jl 2.22.4 fails 9/36 paths; Wndr.jl resolves all 36/36 with 0 fail)."
+count_source = "Exact Newton volume / resultant count 36 (24 torus + 12 axes; Feliu et al. 2026, Ex. 4.1); verified by v2."
+target_endpoints = "6 isolated real regular roots (2 torus + 4 axes) + 30 singular paths collapsing onto two 1D circles C_+, C_- (including 8 axis intersections) and two 1D vertical singular lines {(t, +/- i*sqrt(7/2), -/+ i*sqrt(7/2))} (v2.22.4 fails 9/36 paths; Wndr.jl resolves all 36/36 with 0 fail)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.002s: reg=4, cert=4, real_cert=4, sing=23, inf=0, fail=9) and Wndr.jl d7c50fc+wip (0.009s, 4.09x HC: reg=6, cert=6/6 [dist=6, real=6], sing=30 [clusters=30, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl resolves all 36/36 paths cleanly (6/6 certified real regular + 30 singular on 1D circles C_+, C_- and vertical lines, 0 fail), beating HC.jl 2.22.4 which fails 9/36 paths."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.002s: reg=4, cert=4, real_cert=4, sing=23, inf=0, fail=9) and Wndr.jl d7c50fc+wip (0.009s, 4.09x v2: reg=6, cert=6/6 [dist=6, real=6], sing=30 [clusters=30, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl resolves all 36/36 paths cleanly (6/6 certified real regular + 30 singular on 1D circles C_+, C_- and vertical lines, 0 fail), beating v2.22.4 which fails 9/36 paths."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -31,6 +31,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=90, 8 threads) in HC.jl 2.22.4 (0.002s: reg=58, cert=58, real_cert=58, sing=27, inf=5, fail=0) and Wndr.jl e54dc52+dirty (0.227s, 93.45x HC: reg=58, cert=58/58 [dist=58, real=58], sing=27 [clusters=27, iso=0, noniso=27, unk=0, incon=0], inf=5, fail=0, conf=0, uns=0). Exact 5-regime combinatorial match: certifies all 58/58 all-real regular roots, classifies all 27/27 paths on the two 1D excess curves + 2D ruling as isolated=false (noniso=27/27), and catches all 5/5 infinities (0 fail); warm steady-state time is 0.0063s (0.227s in batch run was first-call JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=90, 8 threads) in v2.22.4 (0.002s: reg=58, cert=58, real_cert=58, sing=27, inf=5, fail=0) and Wndr.jl e54dc52+dirty (0.227s, 93.45x v2: reg=58, cert=58/58 [dist=58, real=58], sing=27 [clusters=27, iso=0, noniso=27, unk=0, incon=0], inf=5, fail=0, conf=0, uns=0). Exact 5-regime combinatorial match: certifies all 58/58 all-real regular roots, classifies all 27/27 paths on the two 1D excess curves + 2D ruling as isolated=false (noniso=27/27), and catches all 5/5 infinities (0 fail); warm steady-state time is 0.0063s (0.227s in batch run was first-call JIT)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -30,7 +30,7 @@
     @test membership(part, W.points[2]) === :inconclusive
 end
 
-@testset "Shared public methods for HC scripts" begin
+@testset "Shared public methods for v2 scripts" begin
     @var x y p
     H = HomotopyContinuation.HCCompat
     for name in (:seed, :trace, :trace_test, :is_irreducible, :n_components, :system,

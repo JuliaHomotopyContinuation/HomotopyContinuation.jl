@@ -216,7 +216,7 @@ v2.24.1.
   (in `compile = :all` mode, v2.24.1 spends an additional ~475 s in setup and
   first-call JIT compilation/warm-up across the 46 systems, including ~267 s of
   LLVM compilation on the 6 large systems alone; v3 has zero per-system JIT).
-- **Certified** counts are distinct solutions proven by the same external verifier, HC.jl
+- **Certified** counts are distinct solutions proven by the same external verifier, v2
   v2.24.1's interval `certify`, applied to every package's finite endpoints alike.
 - v3 and v2.24.1 ran sequentially on an idle machine in separate Julia processes on the
   exact same serialized start solutions and parameter hashes. Protocol:
@@ -227,9 +227,9 @@ v2.24.1.
 
 ### Per system
 
-Times are warm median seconds. Bold: more certified zeros than both HC.jl modes.
+Times are warm median seconds. Bold: more certified zeros than both v2 modes.
 
-| system | paths | v3 certified | HC.jl `:none` certified | HC.jl `:all` certified | v3 s | HC.jl `:none` s | HC.jl `:all` s | speedup (`:none` / `:all`) |
+| system | paths | v3 certified | v2 `:none` certified | v2 `:all` certified | v3 s | v2 `:none` s | v2 `:all` s | speedup (`:none` / `:all`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `alt_nine_point_four_bar` | 8652 | 8652 | 8652 | 8652 | 2.40 | 28.68 | 25.38 | 11.9× / 10.6× |
 | `alt_nine_point_four_bar_g1` | 8652 | 8652 | 8652 | 8652 | 1.88 | 21.71 | 19.17 | 11.5× / 10.2× |
@@ -283,18 +283,18 @@ Times are warm median seconds. Bold: more certified zeros than both HC.jl modes.
 
 Where v3 is slower:
 
-- **RC circuit, badly scaled (#414)**: 0.85 s against HC.jl's 0.64 / 0.41 s, but v3 returns
-  **88** HC.jl-certified zeros (and 95 v3 Arb-certified regular zeros, up to `|x| ~ 5.7e20`)
-  against HC.jl's 8 / 9. The extra time is the endgame and projective-chart confirmations.
+- **RC circuit, badly scaled (#414)**: 0.85 s against v2's 0.64 / 0.41 s, but v3 returns
+  **88** v2-certified zeros (and 95 v3 Arb-certified regular zeros, up to `|x| ~ 5.7e20`)
+  against v2's 8 / 9. The extra time is the endgame and projective-chart confirmations.
 - **3-torsion, genus 3 (#574)** and **Bicritical cycle (#502)**: 1.52 s vs. 1.23 / 1.06 s
   and 0.03 s vs. 0.02 / 0.01 s, spent confirming and deflating singular clusters (336 and
-  40 singular endpoints respectively; HC.jl recovers 292 singular endpoints on #574).
+  40 singular endpoints respectively; v2 recovers 292 singular endpoints on #574).
 - **The smallest systems** (2–6 paths) take well under 10 ms on both sides; there v3's
   fixed per-solve overhead dominates.
 
 Where the counts differ: RC (+80 / +79 zeros for v3), Fano (v3 finds all 2,875 on every
 target while v2.24.1 loses 2–3 on two targets), `cc_lih_ccs_4_8` (v3 finds all 10,000 while
-v2.24.1 loses 1 in both modes), and one Steiner real target for HC.jl `:none`.
+v2.24.1 loses 1 in both modes), and one Steiner real target for v2 `:none`.
 
 ### Stress suite
 
@@ -304,7 +304,7 @@ not certify singularity, divergence, or component dimension. The `bertini` famil
 `posdim` systems come from the Bertini and Bertini2 repositories and the SIAM book
 *Numerically Solving Polynomial Systems with Bertini*.
 
-| family | systems | v3 passes | HC.jl passes |
+| family | systems | v3 passes | v2 passes |
 |---|---:|---:|---:|
 | dense | 25 | 25 | 25 |
 | deficient | 15 | 15 | 15 |
@@ -314,21 +314,21 @@ not certify singularity, divergence, or component dimension. The `bertini` famil
 | scaling | 22 | **22** | 17 |
 | clusters | 20 | **19** | 12 |
 | classic | 28 | **26** | 21 |
-| HC.jl test systems | 10 | **10** | 9 |
+| v2 test systems | 10 | **10** | 9 |
 | Bertini | 27 | **26** | 24 |
 | **total** | **228** | **223** | **188** |
 
 At `cddebf1`, v3 recovered **38 more distinct certified zeros** on bigsol7/8,
 Wilkinson20 and book_unscaled than at F1. Excluding Griffis–Duffy I, the scores
-changed from 218/227 to **222/227** for v3 and remained **187/227** for HC.
+changed from 218/227 to **222/227** for v3 and remained **187/227** for v2.
 Both packages' scores rose on Griffis–Duffy I because removing false component
 certificates changed the judge's candidate union, not because a solver found more
 isolated roots. HomotopyContinuation now labels its 128 paths singular and certifies none as isolated.
 The unchanged positive-dimensional judge accepts this; it is not a decomposition.
 
 [Per-system stress results](../benchmarks/log/stress_cddebf1.tsv) include uncertain cases.
-The repaired v3 certifier agreed with HC's final regular distinct counts on both
-sets of candidates on every system. v3 took 70.3 s under shared load; HC's stress
+The repaired v3 certifier agreed with v2's final regular distinct counts on both
+sets of candidates on every system. v3 took 70.3 s under shared load; v2's stress
 times include compilation per system and are not comparable.
 
 ### Monodromy
@@ -412,11 +412,11 @@ all assigned batches finish and no new starts remain.
 `:arc_grid` graph and `certify = :auto` (100% Krawczyk/Arb certified distinct roots,
 interpreted DAG with zero per-system compilation; median of three warm repeats).
 HomotopyContinuation.jl v2.24.1 runs with `threading = true`, `timeout = 60.0`, and
-default `compile = :mixed` (so HC.jl times include its per-system JIT compilation) in
+default `compile = :mixed` (so v2 times include its per-system JIT compilation) in
 both default (`duplicate_check = :heuristic`, uncertified) and
 `duplicate_check = :certified` modes.
 
-| system | `n × k` | target | v3 cert (8t) | HC.jl v2.24.1 `:heuristic` | HC.jl v2.24.1 `:certified` | v3 s | HC.jl `:heuristic` s | HC.jl `:certified` s | speedup (heur / cert) |
+| system | `n × k` | target | v3 cert (8t) | v2.24.1 `:heuristic` | v2.24.1 `:certified` | v3 s | v2 `:heuristic` s | v2 `:certified` s | speedup (heur / cert) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `wnt_shuttle_19v_crn` | `19×36` | 9 | 9 | 9 | 9 | **0.002** | 3.291 | 3.624 | 1521× / 1675× |
 | `nash_game_3x3x3` | `6×54` | 10 | 10 | 10 | 10 | **0.001** | 2.506 | 2.562 | 2832× / 2895× |
@@ -434,8 +434,8 @@ both default (`duplicate_check = :heuristic`, uncertified) and
 | `helton_vinnikov_quintic_det` | `10×10` | 33,280 | **33,280** | 33,195 | 17,948† | **0.850** | 40.707 | 64.058† | 47.9× / >75.3× |
 | **total (14)** | | **73,096** | **73,096 (14/14)** | 72,970 (11/14) | 51,109 (10/14) | **7.2** | 204.7 | 351.2† | **28.3× / >48.5×** |
 
-† Hit the 60 s timeout in HC.jl v2.24.1 `:certified`. HomotopyContinuation had **0 tracking failures** across
-all 14 systems (vs. 1,246 failures in HC.jl v2.24.1 `:heuristic` and 312 in `:certified`).
+† Hit the 60 s timeout in v2.24.1 `:certified`. HomotopyContinuation had **0 tracking failures** across
+all 14 systems (vs. 1,246 failures in v2.24.1 `:heuristic` and 312 in `:certified`).
 
 #### Symmetry, scaling, and completeness verification
 

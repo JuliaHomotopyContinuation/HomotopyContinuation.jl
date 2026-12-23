@@ -36,13 +36,13 @@ url = "https://arxiv.org/abs/1203.0409"
 
 [solutions]
 generic_nonsingular = 1458
-count_source = "Exact generic root count 6 * 3^{n_s} = 1,458 for n_s = 5 (Maniatis & Mehta 2012, Table I); verified by HC.jl polyhedral homotopy."
+count_source = "Exact generic root count 6 * 3^{n_s} = 1,458 for n_s = 5 (Maniatis & Mehta 2012, Table I); verified by v2 polyhedral homotopy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=1458, 8 threads) in HC.jl 2.22.4 (0.017s: reg=1458, cert=1458, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.021s, 1.27x HC: reg=1458, cert=1458/1458 [dist=1458, real=6], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 1,458/1,458 solutions (6 real) certified cleanly in 0.021s (6*3^5 exact count)."
+method = "Live-verified on identical cached generic start set (|S0|=1458, 8 threads) in v2.22.4 (0.017s: reg=1458, cert=1458, real_cert=6, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc (0.021s, 1.27x v2: reg=1458, cert=1458/1458 [dist=1458, real=6], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 1,458/1,458 solutions (6 real) certified cleanly in 0.021s (6*3^5 exact count)."
 hc_version = "2.22.4"
 date = "2026-12-09"
