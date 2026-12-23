@@ -237,7 +237,7 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(
         certify::CertifyMode.T, @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), rtol::Float64, normalize::Float64,
         normalize_path::NormalizePath.T, workers::Int, tearing::TearingMode.T
-    )
+    )::Solver
     workers > 0 || throw(ArgumentError("workers must be positive"))
     workers == 1 || has_worker_homotopy(H) || throw(
         ArgumentError(
@@ -259,7 +259,7 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(
                 H_own, torn, targets, profile,
                 opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, rtol,
                 normalize, normalize_path, workers, tear_mode
-            )
+            )::Solver
         end
     end
     pool = _build_solver_pool(H_own, opts_eff, retrack_eff, verify, cert_eff, eg_eff, workers)
@@ -600,7 +600,7 @@ Base.@nospecializeinfer @noinline _solve_torn_reusing(
     lift_bufs = S.lift_bufs
 )
 
-function solve(
+Base.@constprop :aggressive function solve(
         @nospecialize(S::Solver), @nospecialize(starts::AbstractVector);
         start_parameters = nothing,
         target_parameters = nothing,
@@ -610,46 +610,80 @@ function solve(
         catch_interrupt::Bool = false, iterator_only::Bool = false,
         bitmask = nothing, stop_early_cb = nothing
     )
+    prog = _progress_option(progress, show_progress)
+    rtol_f = Float64(rtol)
+    if iterator_only
+        _stream_requested(true, bitmask, stop_early_cb, catch_interrupt)
+        return result_iterator(
+            S, starts; start_parameters, target_parameters, bitmask, rtol = rtol_f
+        )
+    end
+    if !isnothing(stop_early_cb)
+        _stream_requested(false, bitmask, stop_early_cb, catch_interrupt)
+        return _solve_reusing_starts_stop_early(
+            S, starts, start_parameters, target_parameters, expected, rtol_f,
+            prog, catch_interrupt, stop_early_cb
+        )
+    end
+    isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
     return _solve_reusing_starts_entry(
-        S, starts, start_parameters, target_parameters, expected, Float64(rtol),
-        _progress_option(progress, show_progress),
-        catch_interrupt, iterator_only, bitmask, stop_early_cb
+        S, starts, start_parameters, target_parameters, expected, rtol_f,
+        prog, catch_interrupt
     )
 end
 
-@inline _solver_projective_groups(S::Solver) =
-    S.bootstrap_opts === nothing ? nothing : S.bootstrap_opts.projective_groups
+@inline function _solver_projective_groups(S::Solver)::Union{Nothing, Vector{Vector{Int}}}
+    bo = S.bootstrap_opts
+    return bo === nothing ? nothing : bo.projective_groups
+end
+
+function _prepare_reusing_starts(S::Solver, starts_in::AbstractVector)
+    starts = _starts(starts_in)
+    bo = S.bootstrap_opts
+    bo_chart = bo === nothing ? nothing : bo.chart
+    if bo_chart !== nothing && starts !== S.base_starts
+        starts = _chart_starts(bo_chart, starts)
+    end
+    return starts
+end
 
 Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(
         @nospecialize(S::Solver),
         @nospecialize(starts_in::AbstractVector),
         @nospecialize(start_parameters), @nospecialize(target_parameters),
         @nospecialize(expected_in), rtol::Float64,
-        @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
-        @nospecialize(bitmask), @nospecialize(stop_early_cb)
-    )
-    starts = _starts(starts_in)
-    bo_chart = S.bootstrap_opts === nothing ? nothing : S.bootstrap_opts.chart
-    if bo_chart !== nothing && starts !== S.base_starts
-        starts = _chart_starts(bo_chart, starts)
-    end
-    stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
+        @nospecialize(progress), catch_interrupt::Bool
+    )::SolveResult
+    starts = _prepare_reusing_starts(S, starts_in)
     exp_stream = expected_in === _UNSET ? nothing : expected_in
-    R = _with_progress(iterator_only ? false : progress, :solve, S.base_H, nothing; mode = :solve) do
+    R = _with_progress(progress, :solve, S.base_H, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, exp_stream) do
-            if stream
-                return Base.inferencebarrier(_stream_parameters)(
-                    S, starts, stop_early_cb;
-                    bitmask, expected = exp_stream, start_parameters, target_parameters, rtol
-                )
-            end
             exp_val = expected_in === _UNSET ? (S.endgame === nothing ? length(starts) : nothing) : expected_in
             _solve_reusing_starts_impl(
                 S, starts, start_parameters, target_parameters, exp_val, rtol
             )
         end
+    end::SolveResult
+    return _with_projective_groups(R, _solver_projective_groups(S))
+end
+
+Base.@nospecializeinfer @noinline function _solve_reusing_starts_stop_early(
+        @nospecialize(S::Solver),
+        @nospecialize(starts_in::AbstractVector),
+        @nospecialize(start_parameters), @nospecialize(target_parameters),
+        @nospecialize(expected_in), rtol::Float64,
+        @nospecialize(progress), catch_interrupt::Bool, @nospecialize(stop_early_cb)
+    )::SolveResult
+    exp_stream = expected_in === _UNSET ? nothing : expected_in
+    R = _with_progress(progress, :solve, S.base_H, nothing; mode = :solve) do
+        _with_interrupt_recovery(catch_interrupt, S.targets, exp_stream) do
+            it = result_iterator(
+                S, starts_in; start_parameters, target_parameters, rtol
+            )
+            _solve_until(it, stop_early_cb, exp_stream)
+        end
     end
-    _with_projective_groups(R, _solver_projective_groups(S))
+    return _with_projective_groups(R, _solver_projective_groups(S))
 end
 
 Base.@nospecializeinfer function _solve_reusing(
@@ -658,8 +692,8 @@ Base.@nospecializeinfer function _solve_reusing(
         @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
         @nospecialize(expected::Union{Nothing, Int} = S.endgame === nothing ? length(starts) : nothing),
         rtol::Float64 = S.rtol
-    )
-    _solve_reusing_starts_impl(S, starts, start_parameters, target_parameters, expected, rtol)
+    )::SolveResult
+    return _solve_reusing_starts_impl(S, starts, start_parameters, target_parameters, expected, rtol)
 end
 
 Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(
@@ -667,7 +701,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(
         @nospecialize(starts::AbstractVector),
         @nospecialize(start_parameters), @nospecialize(target_parameters),
         @nospecialize(expected), rtol::Float64
-    )
+    )::SolveResult
     p = start_parameters === nothing ? S.base_H.p : start_parameters
     q = target_parameters === nothing ? S.base_H.q : target_parameters
     if start_parameters !== nothing || target_parameters !== nothing
@@ -689,7 +723,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(
     pool = S.pool::_SolverPool
     n = isempty(starts) ? 1 : min(S.workers, Threads.nthreads(:default), length(starts))
     _retarget_pool!(pool, H.p, H.q, n)
-    _solve_core(
+    return _solve_core(
         pool.Hs[1], starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
@@ -698,7 +732,35 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(
     )
 end
 
-function solve(
+function _ensure_bootstrapped!(S::Solver)::Bool
+    S.base_H isa ParameterHomotopy || throw(
+        ArgumentError("Solver does not hold a ParameterHomotopy or ab-initio plan.")
+    )
+    S.base_starts === nothing || return false
+    np = length(S.base_H.p)
+    bo = S.bootstrap_opts
+    bo_torus = bo === nothing ? false : bo.only_torus
+    bo_alg = bo === nothing ? AutoStartSystem() : bo.alg
+    bo_vg = bo === nothing ? nothing : bo.variable_groups
+    bo_sc = bo === nothing ? ScalingMode.Auto : bo.scaling
+    bo_seed = bo === nothing ? nothing : bo.seed
+    bo_fixed = bo === nothing ? 0 : bo.fixed_rows
+    p0 = _generic_base_parameters(np, bo_seed)
+    R0 = _solve_ab_initio(
+        S.base_H.F, bo_alg; target_parameters = p0,
+        only_torus = bo_torus, variable_groups = bo_vg, scaling = bo_sc, seed = bo_seed,
+        balance = !isnothing(bo) && bo.balance,
+        targets = SolveTargets.Regular, certify = CertifyMode.None,
+        workers = S.workers, fixed_rows = bo_fixed
+    )
+    R0.stopped && return true
+    S.base_starts = solutions(R0)
+    S.base_p0 = p0
+    retarget_homotopy!(S.base_H, p0, p0)
+    return false
+end
+
+Base.@constprop :aggressive function solve(
         @nospecialize(S::Solver);
         path_range = nothing,
         target_parameters = nothing,
@@ -709,10 +771,25 @@ function solve(
         iterator_only::Bool = false, bitmask = nothing,
         stop_early_cb = nothing
     )
+    prog = _progress_option(progress, show_progress)
+    rtol_f = Float64(rtol)
+    if iterator_only
+        _stream_requested(true, bitmask, stop_early_cb, catch_interrupt)
+        isnothing(path_range) || throw(ArgumentError("path_range is not supported with streaming"))
+        return result_iterator(S; target_parameters, bitmask, rtol = rtol_f)
+    end
+    if !isnothing(stop_early_cb)
+        _stream_requested(false, bitmask, stop_early_cb, catch_interrupt)
+        isnothing(path_range) || throw(ArgumentError("path_range is not supported with streaming"))
+        return _solve_reusing_noparam_stop_early(
+            S, target_parameters, expected, rtol_f,
+            prog, catch_interrupt, stop_early_cb
+        )
+    end
+    isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
     return _solve_reusing_noparam_entry(
-        S, path_range, target_parameters, expected, Float64(rtol),
-        _progress_option(progress, show_progress),
-        catch_interrupt, iterator_only, bitmask, stop_early_cb
+        S, path_range, target_parameters, expected, rtol_f,
+        prog, catch_interrupt
     )
 end
 
@@ -720,50 +797,58 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(
         @nospecialize(S::Solver),
         @nospecialize(path_range), @nospecialize(target_parameters),
         @nospecialize(expected), rtol::Float64,
-        @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
-        @nospecialize(bitmask), @nospecialize(stop_early_cb)
-    )
-    stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
+        @nospecialize(progress), catch_interrupt::Bool
+    )::SolveResult
     F = isnothing(S.ab_initio) ? S.base_H : S.ab_initio.F_orig
-    R = _with_progress(iterator_only ? false : progress, :solve, F, nothing; mode = :solve) do
+    R = _with_progress(progress, :solve, F, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
-            if stream && !isnothing(S.ab_initio)
-                isnothing(path_range) || throw(ArgumentError("path_range is not supported with streaming"))
+            _solve_reusing_noparam_impl(
+                S, path_range, target_parameters, expected, rtol
+            )
+        end
+    end::SolveResult
+    return _with_projective_groups(R, _solver_projective_groups(S))
+end
+
+Base.@nospecializeinfer @noinline function _solve_reusing_noparam_stop_early(
+        @nospecialize(S::Solver),
+        @nospecialize(target_parameters),
+        @nospecialize(expected), rtol::Float64,
+        @nospecialize(progress), catch_interrupt::Bool, @nospecialize(stop_early_cb)
+    )::SolveResult
+    F = isnothing(S.ab_initio) ? S.base_H : S.ab_initio.F_orig
+    R = _with_progress(progress, :solve, F, nothing; mode = :solve) do
+        _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
+            if !isnothing(S.ab_initio)
                 isnothing(target_parameters) || throw(
                     ArgumentError("Nonparametric Solver has 0 parameters; do not pass `target_parameters`.")
                 )
-                return Base.inferencebarrier(_stream_auto)(S, stop_early_cb; bitmask, expected, rtol)
+                return _solve_until(result_iterator(S; rtol), stop_early_cb, expected)
             end
-            _solve_reusing_noparam_impl(
-                S, path_range, iterator_only,
-                bitmask, stop_early_cb, target_parameters,
-                expected, rtol
-            )
+            _ensure_bootstrapped!(S) &&
+                return _stopped(_empty_solve_result(S.targets, S.certify, S.endgame; expected))
+            it = result_iterator(S; target_parameters, rtol)
+            return _solve_until(it, stop_early_cb, expected)
         end
     end
-    _with_projective_groups(R, _solver_projective_groups(S))
+    return _with_projective_groups(R, _solver_projective_groups(S))
 end
 
 Base.@nospecializeinfer function _solve_reusing(
         @nospecialize(S::Solver);
-        @nospecialize(path_range = nothing), iterator_only::Bool = false,
-        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
+        @nospecialize(path_range = nothing),
         @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
         @nospecialize(expected::Union{Nothing, Int} = nothing),
         rtol::Float64 = S.rtol
-    )
-    _solve_reusing_noparam_impl(
-        S, path_range, iterator_only, bitmask, stop_early_cb,
-        target_parameters, expected, rtol
-    )
+    )::SolveResult
+    return _solve_reusing_noparam_impl(S, path_range, target_parameters, expected, rtol)
 end
 
 Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(
         @nospecialize(S::Solver),
-        @nospecialize(path_range), iterator_only::Bool, @nospecialize(bitmask),
-        @nospecialize(stop_early_cb), @nospecialize(target_parameters),
+        @nospecialize(path_range), @nospecialize(target_parameters),
         @nospecialize(expected), rtol::Float64
-    )
+    )::SolveResult
     plan = S.ab_initio
     if plan !== nothing
         target_parameters === nothing || throw(
@@ -806,42 +891,18 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(
 
     # Parametric Solver without explicit `starts`: lazy offline bootstrap if needed,
     # then fast 1-stage ParameterHomotopy tracking from `S.base_p0 -> target_parameters`.
-    S.base_H isa ParameterHomotopy || throw(
-        ArgumentError(
-            "Solver does not hold a ParameterHomotopy or ab-initio plan."
-        )
-    )
-    np = length(S.base_H.p)
+    _ensure_bootstrapped!(S) &&
+        return _stopped(_empty_solve_result(S.targets, S.certify, S.endgame; expected))
     q_eff = isnothing(target_parameters) ? copy(S.base_H.q) : target_parameters
     bo = S.bootstrap_opts
     bo_torus = bo === nothing ? false : bo.only_torus
-    if S.base_starts === nothing
-        bo_alg = bo === nothing ? AutoStartSystem() : bo.alg
-        bo_vg = bo === nothing ? nothing : bo.variable_groups
-        bo_sc = bo === nothing ? ScalingMode.Auto : bo.scaling
-        bo_seed = bo === nothing ? nothing : bo.seed
-        bo_fixed = bo === nothing ? 0 : bo.fixed_rows
-        p0 = _generic_base_parameters(np, bo_seed)
-        R0 = _solve_ab_initio(
-            S.base_H.F, bo_alg; target_parameters = p0,
-            only_torus = bo_torus, variable_groups = bo_vg, scaling = bo_sc, seed = bo_seed,
-            balance = !isnothing(bo) && bo.balance,
-            targets = SolveTargets.Regular, certify = CertifyMode.None,
-            workers = S.workers, fixed_rows = bo_fixed
-        )
-        R0.stopped && return _stopped(_empty_solve_result(S.targets, S.certify, S.endgame; expected))
-        S.base_starts = solutions(R0)
-        S.base_p0 = p0
-        retarget_homotopy!(S.base_H, p0, p0)
-    end
-    R = solve(
-        S, S.base_starts; start_parameters = S.base_p0, target_parameters = q_eff,
-        expected, rtol, iterator_only, bitmask, stop_early_cb
+    R = _solve_reusing_starts_impl(
+        S, S.base_starts::Vector{Vector{ComplexF64}}, S.base_p0, q_eff, expected, rtol
     )
-    if bo_torus && R isa SolveResult
+    if bo_torus
         R = _filter_torus_boundary!(R; F_cert = S.base_H.F, q_cert = ComplexF64.(q_eff))
     end
-    R
+    return R
 end
 
 # A fresh tracker for the homotopy and tracker options of the solver.

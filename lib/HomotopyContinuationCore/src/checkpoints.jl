@@ -277,7 +277,9 @@ Base.@nospecializeinfer @noinline function _checkpoint_impl!(
         @nospecialize(store::_CheckpointDestination), stage::Symbol, @nospecialize(inputs),
         @nospecialize(validate), @nospecialize(parents::Tuple), revision::Int, refresh::Bool
     )
-    all(p -> p isa Checkpoint, parents) || throw(ArgumentError("expected Checkpoint parents"))
+    for p in parents
+        p isa Checkpoint || throw(ArgumentError("expected Checkpoint parents"))
+    end
     store = _checkpoint_store(store)
     input_bytes = _checkpoint_bytes(inputs)
     key = _checkpoint_key(stage, revision, input_bytes, parents)

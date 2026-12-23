@@ -490,7 +490,7 @@ end
 Base.@nospecializeinfer @noinline function _projective_patch_system(
         @nospecialize(F),
         sys::ModelKit.System, @nospecialize(variable_groups), @nospecialize(seed), projective
-    )
+    )::Tuple{Any, Int, Union{Nothing, Vector{Vector{Int}}}}
     m, n = size(sys)
     groups = _chart_groups(sys, variable_groups)
     if isnothing(groups)
@@ -509,14 +509,14 @@ end
 Base.@nospecializeinfer function _projective_patch_info(
         @nospecialize(F),
         @nospecialize(variable_groups), @nospecialize(seed), projective = :auto
-    )
+    )::Tuple{Any, Int, Union{Nothing, Vector{Vector{Int}}}}
     projective === false && return (F, 0, nothing)
     projective === true || projective === :auto ||
         throw(ArgumentError("projective must be true, false or :auto"))
     sys = _unwrap_modelkit_system(F)
     m, n = size(sys)
     projective === :auto && m >= n && return (F, 0, nothing)
-    Base.inferencebarrier(_projective_patch_system)(F, sys, variable_groups, seed, projective)
+    Base.inferencebarrier(_projective_patch_system)(F, sys, variable_groups, seed, projective)::Tuple{Any, Int, Union{Nothing, Vector{Vector{Int}}}}
 end
 
 Base.@nospecializeinfer function _projective_input_with_fixed(
@@ -786,7 +786,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         rtol::Float64,
         workers::Int,
         @nospecialize(batches),
-    )
+    )::SolveResult
     with_single_blas_thread() do
         n = ModelKit.nvariables(sys_sq)
         st = _analyze_start_strategy(sys_sq, alg; only_torus, variable_groups)
@@ -903,21 +903,14 @@ function solve(
         start_options::StartSystemOptions = StartSystemOptions(),
         progress = :auto,
         show_progress = nothing,
-        iterator_only::Bool = false,
-        bitmask = nothing,
-        stop_early_cb = nothing,
         catch_interrupt::Bool = false,
         target_subspace = nothing,
         projective = :auto,
         intrinsic = :auto,
-        transform_parameters = _UNSET,
-        transform_result = nothing,
-        flatten::Bool = false,
-    )
+    )::SolveResult
     return _solve_ab_initio_entry(
         F, alg, opts, start_options, _progress_option(progress, show_progress),
-        iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
-        projective, intrinsic, transform_parameters, transform_result, flatten
+        catch_interrupt, target_subspace, projective, intrinsic
     )
 end
 
@@ -963,6 +956,7 @@ function solve(
         transform_result = nothing,
         flatten::Bool = false,
     )
+    prog = _progress_option(progress, show_progress)
     opts = SolveOptions(;
         targets, profile, options, tracker_options, retrack, verify, certify,
         endgame, endgame_options, deflation, detours, expected, rtol,
@@ -971,18 +965,44 @@ function solve(
     sopt = StartSystemOptions(;
         only_torus, balance, variable_groups, scaling, target_parameters, seed, fixed_rows
     )
-    return solve(
-        F, alg, opts;
-        start_options = sopt, progress, show_progress, iterator_only,
-        bitmask, stop_early_cb, catch_interrupt, target_subspace,
-        projective, intrinsic, transform_parameters, transform_result, flatten
+    intrinsic === :auto || intrinsic isa Bool || throw(ArgumentError("invalid intrinsic option"))
+    if _many_targets(target_parameters, transform_parameters !== _UNSET)
+        isnothing(target_subspace) ||
+            throw(ArgumentError("use either target_parameters or target_subspace"))
+        return _solve_many_ab_initio(
+            F, alg, opts, sopt, prog,
+            iterator_only, bitmask, stop_early_cb, catch_interrupt, projective,
+            transform_parameters, transform_result, flatten
+        )
+    end
+    transform_parameters === _UNSET && isnothing(transform_result) && !flatten || throw(
+        ArgumentError("transform_parameters, transform_result, and flatten require multiple target_parameters")
+    )
+    if iterator_only
+        _stream_requested(true, bitmask, stop_early_cb, catch_interrupt)
+        return result_iterator(
+            F, alg, opts;
+            start_options = sopt, bitmask, target_subspace, projective, intrinsic
+        )
+    end
+    if !isnothing(stop_early_cb)
+        _stream_requested(false, bitmask, stop_early_cb, catch_interrupt)
+        return _solve_ab_initio_stop_early(
+            F, alg, opts, sopt, stop_early_cb, prog, catch_interrupt,
+            target_subspace, projective, intrinsic
+        )
+    end
+    isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
+    return _solve_ab_initio_entry(
+        F, alg, opts, sopt, prog, catch_interrupt, target_subspace, projective, intrinsic
     )
 end
 
 # Several targets: `target_parameters` is a list of parameter vectors, or any
 # collection when `transform_parameters` turns its elements into parameters.
+@inline _many_targets(::Nothing, ::Bool) = false
+@inline _many_targets(::AbstractVector{<:Number}, has_transform::Bool) = has_transform
 function _many_targets(tp, has_transform::Bool)
-    isnothing(tp) && return false
     has_transform && return true
     return !(tp isa AbstractVector && all(x -> x isa Number, tp))
 end
@@ -993,8 +1013,8 @@ end
 Base.@nospecializeinfer @noinline function _solve_many_ab_initio(
         @nospecialize(F),
         alg::AbstractStartSystemAlgorithm,
-        opts::SolveOptions,
-        sopt::StartSystemOptions,
+        @nospecialize(opts::SolveOptions),
+        @nospecialize(sopt::StartSystemOptions),
         @nospecialize(progress), iterator_only::Bool,
         @nospecialize(bitmask),
         @nospecialize(stop_early_cb), catch_interrupt::Bool, @nospecialize(projective),
@@ -1038,32 +1058,49 @@ Base.@nospecializeinfer @noinline function _solve_many_ab_initio(
     end
 end
 
+Base.@nospecializeinfer @noinline function _solve_ab_initio_stop_early(
+        @nospecialize(F_in::_StartSystemInput),
+        alg::AbstractStartSystemAlgorithm,
+        @nospecialize(opts::SolveOptions),
+        @nospecialize(sopt::StartSystemOptions),
+        @nospecialize(stop_early_cb), @nospecialize(progress), catch_interrupt::Bool,
+        @nospecialize(target_subspace), @nospecialize(projective), @nospecialize(intrinsic)
+    )::SolveResult
+    expected = _expected_or_nothing(opts)
+    seed = sopt.seed
+    R = _with_progress(progress, :solve, F_in, seed; mode = :solve) do
+        _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
+            it = result_iterator(
+                F_in, alg, opts;
+                start_options = sopt, target_subspace, projective, intrinsic
+            )
+            _with_projective_groups(
+                _solve_until(it, stop_early_cb, expected),
+                it.projective_groups
+            )
+        end
+    end::SolveResult
+    return _with_seed(R, seed)
+end
+
 Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
         @nospecialize(F_in::_StartSystemInput),
-        alg::AbstractStartSystemAlgorithm, opts::SolveOptions, sopt::StartSystemOptions,
+        alg::AbstractStartSystemAlgorithm,
+        @nospecialize(opts::SolveOptions),
+        @nospecialize(sopt::StartSystemOptions),
         @nospecialize(progress),
-        iterator_only::Bool, @nospecialize(bitmask), @nospecialize(stop_early_cb),
         catch_interrupt::Bool, @nospecialize(target_subspace), @nospecialize(projective),
-        @nospecialize(intrinsic), @nospecialize(transform_parameters),
-        @nospecialize(transform_result), flatten::Bool
-    )
+        @nospecialize(intrinsic)
+    )::SolveResult
     intrinsic === :auto || intrinsic isa Bool || throw(ArgumentError("invalid intrinsic option"))
-    if _many_targets(sopt.target_parameters, transform_parameters !== _UNSET)
-        isnothing(target_subspace) ||
-            throw(ArgumentError("use either target_parameters or target_subspace"))
-        return _solve_many_ab_initio(
-            F_in, alg, opts, sopt, progress, iterator_only, bitmask, stop_early_cb,
-            catch_interrupt, projective, transform_parameters, transform_result, flatten
-        )
-    end
-    transform_parameters === _UNSET && isnothing(transform_result) && !flatten || throw(
-        ArgumentError("transform_parameters, transform_result, and flatten require multiple target_parameters")
+    _many_targets(sopt.target_parameters, false) && throw(
+        ArgumentError("use solve_many for multiple target_parameters")
     )
     intrinsic === :auto || !isnothing(target_subspace) ||
         throw(ArgumentError("intrinsic requires a target subspace"))
     F = F_in
     if !isnothing(target_subspace)
-        F = Base.inferencebarrier(_sliced_system)(_unwrap_modelkit_system(F), target_subspace)
+        F = Base.inferencebarrier(_sliced_system)(_unwrap_modelkit_system(F), target_subspace)::ModelKit.System
     end
     F, n_fixed, proj_groups = _projective_patch_info(
         F, sopt.variable_groups, sopt.seed, projective
@@ -1073,15 +1110,6 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
     seed = sopt.seed
     expected = _expected_or_nothing(opts)
     eff_fixed = sopt.fixed_rows > 0 ? sopt.fixed_rows : n_fixed
-    if _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
-        R = _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
-            Base.inferencebarrier(_stream_solve)(
-                F, alg, opts, sopt, stop_early_cb;
-                bitmask, fixed_rows = eff_fixed
-            )
-        end
-        return _with_projective_groups(_with_seed(R, seed), proj_groups)
-    end
     eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
     det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
     R = _with_progress(progress, :solve, F, seed; mode = :solve) do
@@ -1113,8 +1141,8 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
                 eff_fixed
             )
         end
-    end
-    _with_projective_groups(_with_seed(R, seed), proj_groups)
+    end::SolveResult
+    return _with_projective_groups(_with_seed(R, seed), proj_groups)
 end
 
 Base.@nospecializeinfer function _solve_ab_initio(
@@ -1229,7 +1257,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
         batch_size::Int,
         checkpoint_revision::Int,
         fixed_rows::Int,
-    )
+    )::SolveResult
     batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
     batches = isnothing(checkpoints) ? nothing :
         (store = _checkpoint_store(checkpoints), size = batch_size, revision = checkpoint_revision)

@@ -32,6 +32,7 @@ const WORKLOADS = (
     :system_to_system_homotopy,
     :reusable_solver,
     :typed_solve_options,
+    :typed_core_verbs,
     :result_iterator,
     :tracker_track,
     :newton_refine,
@@ -253,6 +254,30 @@ function run(::Val{:typed_solve_options})
     R = solve(F, TotalDegree(), opts; start_options = start_opts, progress = false)
     S = Solver(F, TotalDegree(), opts; start_options = start_opts)
     return (R, solve(S; progress = false))
+end
+
+function run(::Val{:typed_core_verbs})
+    F = square_system()
+    Fp = param_system()
+    opts = SolveOptions(;
+        targets = SolveTargets.Regular,
+        profile = SolveProfile.Fast,
+        verify = VerifyMode.None,
+        certify = CertifyMode.Mild,
+        tearing = TearingMode.None,
+        endgame = EndgameMode.Disabled,
+        detours = DetourMode.Disabled,
+    )
+    sopt = StartSystemOptions(; seed = SEED)
+    it = result_iterator(F, TotalDegree(), opts; start_options = sopt)
+    pts = collect(solutions(it))
+    pv = ComplexF64[1.0, 0.0]
+    qv = ComplexF64[2.0, 4.0]
+    res = solve_many(
+        Fp, [ComplexF64[1.0, 1.0]], [pv, qv], opts;
+        start_parameters = pv, seed = SEED, progress = false
+    )
+    return (pts, res)
 end
 
 end

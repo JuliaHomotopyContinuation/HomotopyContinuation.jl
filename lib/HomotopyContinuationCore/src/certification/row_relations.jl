@@ -30,7 +30,11 @@ function _row_identities(F::ModelKit.System, basis = nothing; higher = false)
         return none
     end
     exact(c) = c isa Union{Integer, Rational}
-    all(cs -> all(c -> exact(real(c)) && exact(imag(c)), last(cs)), polys) || return none
+    for cs in polys
+        for c in last(cs)
+            (exact(real(c)) && exact(imag(c))) || return none
+        end
+    end
     monomials = Dict{Vector{Int}, Int}()
     pivots = Dict{Int, Tuple{_SparseRow, _SparseRow}}()
     relations = _SparseRow[]

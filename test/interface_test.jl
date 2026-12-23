@@ -233,6 +233,55 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
         @test nsolutions(solve(Sp, [ComplexF64[-1.0], ComplexF64[1.0]])) == 2
         @test_throws ArgumentError solve(F, TotalDegree(); options = nothing, tracker_options = TrackerOptions())
         @test_throws ArgumentError solve(F, TotalDegree(); flatten = true)
+
+        # Eager solve(F, alg, opts) rejects multi-target StartSystemOptions; use solve_many / result_iterator
+        @test_throws ArgumentError solve(
+            Fp, TotalDegree(), sopts;
+            start_options = StartSystemOptions(; target_parameters = [[4.0], [9.0]]),
+            progress = false
+        )
+        it_td = result_iterator(F, TotalDegree(), sopts; start_options = start_opts)
+        @test nsolutions(it_td) == 4
+        it_h = result_iterator(Hp, [ComplexF64[-1.0], ComplexF64[1.0]], sopts)
+        @test nsolutions(it_h) == 2
+        res_many = solve_many(
+            Fp, [ComplexF64[-1.0], ComplexF64[1.0]], [[4.0], [9.0]], sopts;
+            start_parameters = [1.0], progress = false
+        )
+        @test res_many isa Vector{SolveResult} && length(res_many) == 2
+        @test sort(real.(only.(solutions(res_many[2])))) ≈ [-3.0, 3.0]
+        res_many_ab = solve_many(
+            Fp, TotalDegree(), [[4.0], [9.0]], sopts;
+            start_options = StartSystemOptions(; seed = UInt32(17)), progress = false
+        )
+        @test res_many_ab isa Vector{SolveResult} && length(res_many_ab) == 2
+        @test sort(real.(only.(solutions(res_many_ab[1])))) ≈ [-2.0, 2.0]
+        res_many_s = solve_many(Sp, [ComplexF64[-1.0], ComplexF64[1.0]], [[4.0], [9.0]]; progress = false)
+        @test res_many_s isa Vector{SolveResult} && length(res_many_s) == 2
+
+        # only_torus filters coordinate-hyperplane endpoints in parametric result_iterator and solve_many
+        Ft = System([x * (x - a)], [x], [a])
+        sopts_torus = SolveOptions(; certify = CertifyMode.None)
+        start_torus = StartSystemOptions(; only_torus = true, seed = UInt32(17))
+        St = Solver(Ft, TotalDegree(), sopts_torus; start_options = start_torus)
+        @test nsolutions(result_iterator(St; target_parameters = [2.0])) == 1
+        @test nsolutions(result_iterator(St; target_parameters = [0.0])) == 0
+        res_many_torus = solve_many(
+            Ft, TotalDegree(), [[0.0], [2.0], [3.0]], sopts_torus;
+            start_options = start_torus, progress = false
+        )
+        @test map(nsolutions, res_many_torus) == [0, 1, 1]
+
+        # Subspace solve_many
+        Fs = System([x^2 + y^2 - 1], [x, y])
+        L0 = LinearSubspace([1.0 0.0], [0.0])
+        L1 = LinearSubspace([1.0 0.0], [0.5])
+        L2 = LinearSubspace([0.0 1.0], [0.0])
+        res_many_sub = solve_many(
+            Fs, [ComplexF64[0.0, 1.0], ComplexF64[0.0, -1.0]], [L1, L2], sopts;
+            start_subspace = L0, progress = false
+        )
+        @test res_many_sub isa Vector{SolveResult} && map(nsolutions, res_many_sub) == [2, 2]
     end
 
     @testset "Zero internal method ambiguities" begin

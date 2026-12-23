@@ -1042,7 +1042,8 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
         end
         return false
     end
-    x_pt = r.x_ext !== nothing ? r.x_ext : r.x
+    x_ext = r.x_ext
+    x_pt = x_ext !== nothing ? x_ext : r.x
     for j in eachindex(x_pt)
         sj = (d_scale !== nothing && j <= length(d_scale) && d_scale[j] > 0.0) ?
             d_scale[j] : max(1.0, Float64(LinearAlgebra.norm(x_pt, Inf)))
@@ -1060,7 +1061,7 @@ Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
         d_scale::Union{Nothing, Vector{Float64}} = nothing,
         F_cert::Union{Nothing, ModelKit.InterpretedSystem} = nothing,
         q_cert::Union{Nothing, Vector{ComplexF64}} = nothing,
-    )
+    )::SolveResult
     ok_before = Int[r.start for r in R.records if is_success(r)]
     cert_map = Dict{Int, Certificate}()
     if R.certification !== nothing

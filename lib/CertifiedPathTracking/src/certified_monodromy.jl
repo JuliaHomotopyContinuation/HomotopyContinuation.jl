@@ -258,7 +258,7 @@ function _certify_disjoint_base_fiber(
     # Prove ALL d(d-1)/2 pairs are strictly disjoint!
     # Tightening an overlapping pair must preserve root identity (`enclosure_in_uniqueness`)
     # and re-verify prior pairs / sweep bounds so replacing a box can never create a hidden duplicate.
-    ws_retry::Union{Nothing, CertifiedTrackerWorkspace} = nothing
+    ws_retry_ref = Ref{Union{Nothing, CertifiedTrackerWorkspace}}(nothing)
     function _box_re1_bounds(b::CertifiedBox)
         if b.chart != 0 || !isfinite(b.center[1]) || !isfinite(b.radius[1])
             return (false, -Inf, Inf)
@@ -269,7 +269,11 @@ function _certify_disjoint_base_fiber(
     end
     function _tighten_pair_disjoint!(i::Int, j::Int)
         boxes_disjoint(boxes[i], boxes[j]) && return (true, false)
-        ws_retry === nothing && (ws_retry = CertifiedTrackerWorkspace(prob))
+        ws_r = ws_retry_ref[]
+        if ws_r === nothing
+            ws_r = CertifiedTrackerWorkspace(prob)
+            ws_retry_ref[] = ws_r
+        end
         changed = false
         for idx in (i, j)
             old_b = boxes[idx]
@@ -277,7 +281,7 @@ function _certify_disjoint_base_fiber(
                 min(max_precision, precision(old_b.center_arb[1]) * 2)
             seed_x = old_b.center_arb !== nothing ? old_b.center_arb : old_b.center
             ok_t, b_t, _, _ = _certify_point_box!(
-                ws_retry, old_b.chart, seed_x, p0_exact;
+                ws_r, old_b.chart, seed_x, p0_exact;
                 max_precision = max_precision, start_precision = p_start
             )
             if ok_t && (enclosure_in_uniqueness(b_t, old_b) || enclosure_in_uniqueness(old_b, b_t))
