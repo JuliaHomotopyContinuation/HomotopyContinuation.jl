@@ -422,7 +422,7 @@ end
     _ext_taylor_order!(T, B, Val(3), B.tx, at, st, L)
 end
 
-# τ = minᵢ |x₂ᵢ| / |x₃ᵢ| over coordinates whose x₂ᵢ is not negligible (HC.jl's guard,
+# τ = minᵢ |x₂ᵢ| / |x₃ᵢ| over coordinates whose x₂ᵢ is not negligible (v2's guard,
 # with λᵢ = |x₁ᵢ|, or the weight wᵢ if x₁ᵢ = 0, as the scale of the coordinate's motion).
 # The guard is |x₂ᵢ|/λ² > 1e-14 max(|x₁ᵢ|/λ, |x₂ᵢ|/λ², |x₃ᵢ|/λ³), squared and multiplied
 # by λ⁴ (no high powers of λ to underflow). Squared magnitudes in the loop (abs, i.e.

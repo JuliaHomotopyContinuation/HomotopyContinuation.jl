@@ -34,6 +34,6 @@ description = "Nine Killing-form coefficients b_1..b_9 and ten triple structure 
 
 [verification]
 status = "verified"
-method = "Live verified on exact 5376 cached generic monodromy starts (batch4_starts.jls) to SO(7)/T^3 (b_i=1, L_t=0.2). HC.jl 2.22.4: 4224 nonsing (750 real), 427 sing, 504 inf, 215 FAILED (209 accuracy_limit, 3 max_extended_steps, 3 step_size_too_small) in 0.769s (8t). Wndr.jl: 4224/4224 certified distinct (750 real), 648 sing (600 clusters, 0 inconsistent), 504 inf, 0 fail in 1.910s (8t)."
+method = "Live verified on exact 5376 cached generic monodromy starts (batch4_starts.jls) to SO(7)/T^3 (b_i=1, L_t=0.2). v2.22.4: 4224 nonsing (750 real), 427 sing, 504 inf, 215 FAILED (209 accuracy_limit, 3 max_extended_steps, 3 step_size_too_small) in 0.769s (8t). Wndr.jl: 4224/4224 certified distinct (750 real), 648 sing (600 clusters, 0 inconsistent), 504 inf, 0 fail in 1.910s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -18,8 +18,8 @@ file = "arXiv:2505.21287 Eqs. (58)-(59) pp. 18-19"
 
 [solutions]
 generic_nonsingular = 16
-count_source = "Section 4.3.2 of arXiv:2505.21287 (full Bezout count 4*4 = 16 complex solutions); verified by HC.jl 2.22.4."
-target_endpoints = "14 well-separated simple roots plus a near-fold pair separated by 2.24e-8 (from Float64 rounding of the algebraic fold b*): HC.jl 2.22.4 merges them as 1 mult-2 singular root while Wndr.jl certifies all 16/16 distinct."
+count_source = "Section 4.3.2 of arXiv:2505.21287 (full Bezout count 4*4 = 16 complex solutions); verified by v2.22.4."
+target_endpoints = "14 well-separated simple roots plus a near-fold pair separated by 2.24e-8 (from Float64 rounding of the algebraic fold b*): v2.22.4 merges them as 1 mult-2 singular root while Wndr.jl certifies all 16/16 distinct."
 expected_outcome = "Either 16 certified distinct roots resolving the 2.24e-8 near-fold pair, or 14 regular + 1 mult-2 fold cluster; 0 path failures."
 
 [parametrization]
@@ -28,6 +28,6 @@ description = "Dimensionless hopping a = t^2/pi^2 and on-site interaction b = u^
 
 [verification]
 status = "verified"
-method = "Live verified on 16 cached generic starts (batch4_starts.jls) to Float64-truncated fold (a=8.0, b*=5.211256100271879; splits fold by 2.24e-8). HC.jl 2.22.4: 14 nonsing + 1 mult-2 singular (5 real) in 0.841s. Wndr.jl: resolves & certifies all 16/16 distinct roots (4 real + 1 complex conjugate pair at 2.24e-8 separation) in 0.474s."
+method = "Live verified on 16 cached generic starts (batch4_starts.jls) to Float64-truncated fold (a=8.0, b*=5.211256100271879; splits fold by 2.24e-8). v2.22.4: 14 nonsing + 1 mult-2 singular (5 real) in 0.841s. Wndr.jl: resolves & certifies all 16/16 distinct roots (4 real + 1 complex conjugate pair at 2.24e-8 separation) in 0.474s."
 hc_version = "2.22.4"
 date = "2026-12-09"

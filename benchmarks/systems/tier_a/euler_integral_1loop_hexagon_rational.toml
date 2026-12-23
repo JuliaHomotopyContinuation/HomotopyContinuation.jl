@@ -29,13 +29,13 @@ url = "https://arxiv.org/abs/2208.08967"
 
 [solutions]
 generic_nonsingular = 63
-count_source = "Exact Theorem 2.6 Cayley polytope volume sum_{k=0}^5 2^k = 63; verified via HC.jl monodromy."
+count_source = "Exact Theorem 2.6 Cayley polytope volume sum_{k=0}^5 2^k = 63; verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=63) in HC.jl 2.22.4 (t=0.005s, reg=63, cert=63, real=31, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0027s, reg=63, cert=63/63, real=31, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.51e-12). Genuine rational 5x5 l=2 generalized Euler integral system for the 1-loop massive hexagon: Wndr.jl is 1.85x faster than HC.jl (0.0027s vs 0.0050s), certifying all 63/63 roots (31 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=63) in v2.22.4 (t=0.005s, reg=63, cert=63, real=31, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0027s, reg=63, cert=63/63, real=31, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.51e-12). Genuine rational 5x5 l=2 generalized Euler integral system for the 1-loop massive hexagon: Wndr.jl is 1.85x faster than v2 (0.0027s vs 0.0050s), certifying all 63/63 roots (31 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

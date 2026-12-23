@@ -20,13 +20,13 @@ url = "https://arxiv.org/abs/2006.10654"
 [solutions]
 generic_nonsingular = 3
 count_source = "Bender-Telen 2020 Example 1: BKK = 3 finite nonsingular torus roots for all eps != 0."
-target_endpoints = "3 finite real nonsingular roots, including 1 large-norm root at (-1e10, 1e10) (||x||=1.41e10); HC.jl 2.22.4 falsely truncates it as at_infinity while Wndr.jl recovers and certifies all 3/3."
+target_endpoints = "3 finite real nonsingular roots, including 1 large-norm root at (-1e10, 1e10) (||x||=1.41e10); v2.22.4 falsely truncates it as at_infinity while Wndr.jl recovers and certifies all 3/3."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on exact 3 cached generic starts (batch6_starts.jls). HC.jl 2.22.4: 2/2 certified real nonsingular + 1 FALSE at_infinity (prematurely truncating the finite (-1e10, 1e10) root, reproducing Fig. 1) in 0.001s (8t). Wndr.jl: 3/3 certified distinct real (including ||x||=1.41e10), 0 fail in 0.0003s (8t)."
+method = "Live verified on exact 3 cached generic starts (batch6_starts.jls). v2.22.4: 2/2 certified real nonsingular + 1 FALSE at_infinity (prematurely truncating the finite (-1e10, 1e10) root, reproducing Fig. 1) in 0.001s (8t). Wndr.jl: 3/3 certified distinct real (including ||x||=1.41e10), 0 fail in 0.0003s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

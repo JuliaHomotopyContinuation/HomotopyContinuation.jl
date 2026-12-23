@@ -19,13 +19,13 @@ url = "https://arxiv.org/abs/2111.09610"
 
 [solutions]
 generic_nonsingular = 1140
-count_source = "Exact 1,140 verified identically across two independent HC.jl monodromy runs (max_loops_no_progress=40)."
+count_source = "Exact 1,140 verified identically across two independent v2 monodromy runs (max_loops_no_progress=40)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=1140) in HC.jl 2.22.4 (warm t=0.0238s, reg=1140, real=90, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0132s, reg=1140, cert=1140/1140, real=90, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.92e-12). Genuine rational 5x5 correlation-constant critical system for non-HPP matroid M_431 (1,140 exact roots): Wndr.jl is 1.82x faster than HC.jl (0.013s vs 0.024s), certifying all 1,140/1,140 roots (90 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=1140) in v2.22.4 (warm t=0.0238s, reg=1140, real=90, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0132s, reg=1140, cert=1140/1140, real=90, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.92e-12). Genuine rational 5x5 correlation-constant critical system for non-HPP matroid M_431 (1,140 exact roots): Wndr.jl is 1.82x faster than v2 (0.013s vs 0.024s), certifying all 1,140/1,140 roots (90 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

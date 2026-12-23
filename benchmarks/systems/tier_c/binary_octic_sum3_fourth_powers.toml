@@ -39,14 +39,14 @@ url = "https://arxiv.org/abs/2311.07356"
 
 [solutions]
 generic_nonsingular = 456
-count_source = "Exact 29,184 / 64 = 456 (Remark 3.14 after scaling out w_i=a_i^4); verified 456/456 by HC.jl monodromy."
-target_endpoints = "At [3,12,30,60,77,56,24,8,2]: 54 isolated regular roots + non-reduced 1D excess curve of corank 3 (rank 6/9 everywhere) + infinities (HC.jl fails 329/456)."
+count_source = "Exact 29,184 / 64 = 456 (Remark 3.14 after scaling out w_i=a_i^4); verified 456/456 by v2 monodromy."
+target_endpoints = "At [3,12,30,60,77,56,24,8,2]: 54 isolated regular roots + non-reduced 1D excess curve of corank 3 (rank 6/9 everywhere) + infinities (v2 fails 329/456)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=456) in HC.jl 2.22.4 (warm t=0.1516s, reg=54, real=6, sing=0, inf=56, fail=346) and Wndr.jl (warm t=8.7944s, reg=54, cert=54/54, real=6, sing=124[cl=29,iso=0,non=29,unk=0,inc=11], inf=210, fail=68, max|F|=3.57e-12). 9x9 binary octic sum-of-3-fourth-powers system on non-polyhedral exposed face (non-reduced 1D corank-3 curve; HC.jl fails 346/456): Wndr.jl certifies all 54/54 regular roots (6 real), classifies 29 singular clusters (124 paths) as non-isolated, and cuts failures by 5x vs HC.jl. WNDR ISSUES (67-68 :endgame_failed + 11-12 inconsistent winding-5 clusters + 40-58x wall-time blowup): (1) All 67 failed paths die with :step_size_too_small after 6,099-7,547 DD steps (rad=1.4e-15, |F|=3e-12..8e-11) on the large-norm tail (|x|=399..3,230 > 100*sigma) of the non-reduced corank-3 curve, bypassing confirm_doubtful! fast-exit (src/solve/endgame_stage.jl:297); (2) Because w1+w2+w3=f0 triggers Tier-1 tearing (9v->8v) and nfailed(R_core)>0, src/solve/tearing.jl:329-332 discards R_core and re-runs the entire 3.3s endgame untorn, doubling wall time to 6.0-8.8s (40-58x HC)."
+method = "Live-verified on identical cached generic starts (S0=456) in v2.22.4 (warm t=0.1516s, reg=54, real=6, sing=0, inf=56, fail=346) and Wndr.jl (warm t=8.7944s, reg=54, cert=54/54, real=6, sing=124[cl=29,iso=0,non=29,unk=0,inc=11], inf=210, fail=68, max|F|=3.57e-12). 9x9 binary octic sum-of-3-fourth-powers system on non-polyhedral exposed face (non-reduced 1D corank-3 curve; v2 fails 346/456): Wndr.jl certifies all 54/54 regular roots (6 real), classifies 29 singular clusters (124 paths) as non-isolated, and cuts failures by 5x vs v2. WNDR ISSUES (67-68 :endgame_failed + 11-12 inconsistent winding-5 clusters + 40-58x wall-time blowup): (1) All 67 failed paths die with :step_size_too_small after 6,099-7,547 DD steps (rad=1.4e-15, |F|=3e-12..8e-11) on the large-norm tail (|x|=399..3,230 > 100*sigma) of the non-reduced corank-3 curve, bypassing confirm_doubtful! fast-exit (src/solve/endgame_stage.jl:297); (2) Because w1+w2+w3=f0 triggers Tier-1 tearing (9v->8v) and nfailed(R_core)>0, src/solve/tearing.jl:329-332 discards R_core and re-runs the entire 3.3s endgame untorn, doubling wall time to 6.0-8.8s (40-58x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

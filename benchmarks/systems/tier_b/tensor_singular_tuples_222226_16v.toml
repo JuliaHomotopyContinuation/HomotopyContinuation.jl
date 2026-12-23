@@ -90,6 +90,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=3840, 8 threads) in HC.jl 2.22.4 (1.279s: reg=3840, cert=3840, real_cert=282, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.254s, 0.20x HC: reg=3840, cert=3840/3840 [dist=3840, real=282], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16-variable 6-way (2,2,2,2,2,6) pure-quintic tensor singular tuples (3,840 roots, 3.97e7x Bezout deficit): Wndr.jl is 5.02x faster than HC.jl (0.254s vs 1.279s), certifying ALL 3,840/3,840 roots (282 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=3840, 8 threads) in v2.22.4 (1.279s: reg=3840, cert=3840, real_cert=282, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.254s, 0.20x v2: reg=3840, cert=3840/3840 [dist=3840, real=282], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 16-variable 6-way (2,2,2,2,2,6) pure-quintic tensor singular tuples (3,840 roots, 3.97e7x Bezout deficit): Wndr.jl is 5.02x faster than v2 (0.254s vs 1.279s), certifying ALL 3,840/3,840 roots (282 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

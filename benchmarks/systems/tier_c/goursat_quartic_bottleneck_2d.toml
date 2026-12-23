@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2704, 8 threads) in HC.jl 2.22.4 (0.070s: reg=2124, cert=2124, real_cert=26, sing=484, inf=81, fail=15) and Wndr.jl b875215 (0.579s, 8.30x HC: reg=2124, cert=2124/2124 [dist=2124, real=26], sing=484 [clusters=268, iso=0, noniso=268, unk=0, incon=0], inf=96, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 15 paths): Wndr.jl certifies all 2,124/2,124 regular bottlenecks (26 real), 96 at_infinity, and all 484 singular paths on the 2D diagonal (268 clusters, noniso=268/268, 0 fail); warm steady-state time 0.213s (3.06x HC; 0.579s in batch run was JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=2704, 8 threads) in v2.22.4 (0.070s: reg=2124, cert=2124, real_cert=26, sing=484, inf=81, fail=15) and Wndr.jl b875215 (0.579s, 8.30x v2: reg=2124, cert=2124/2124 [dist=2124, real=26], sing=484 [clusters=268, iso=0, noniso=268, unk=0, incon=0], inf=96, fail=0, conf=0, uns=0). Major win over v2.22.4 (which fails 15 paths): Wndr.jl certifies all 2,124/2,124 regular bottlenecks (26 real), 96 at_infinity, and all 484 singular paths on the 2D diagonal (268 clusters, noniso=268/268, 0 fail); warm steady-state time 0.213s (3.06x v2; 0.579s in batch run was JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

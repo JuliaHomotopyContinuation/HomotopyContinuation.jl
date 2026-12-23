@@ -161,7 +161,7 @@ The final ideal for `prefix` is reduced. Its default order even starts
 with the simple equation. Its empty result needs a separate explanation.
 
 [The membership diagnostic](hc_membership.jl) uses internal functions from
-HC 2.24.1. It constructs both hypersurface witness sets on the same
+v2.24.1. It constructs both hypersurface witness sets on the same
 initial slice. Each set has one point. The largest distance between these
 points in the infinity norm was 1.25 × 10⁻¹⁶ or less. In all three runs,
 `membership` returned false for the simple line's point on the double
@@ -195,7 +195,7 @@ an unresolved partition. A dash cannot establish emptiness.
 The `match` column compares the groups with the known components
 at that dimension. The [comparison code](examples.jl) checks the
 factors, the group sizes and the isolated coordinates. It uses absolute
-and relative tolerances of 10⁻⁷. The HC driver applies the same checks
+and relative tolerances of 10⁻⁷. The v2 driver applies the same checks
 across all dimensions. The comparison does not certify completeness.
 
 | Input | Runs with the expected regular groups | Observation |

@@ -47,7 +47,7 @@ section = "Examples 1.6 & 6.4, Table 1"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + all 6 multiaffine slice checks"
+method = "v2.22.4 nid + all 6 multiaffine slice checks"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 2.45
 notes = "nid matched affine deg 15; all 6 multiaffine slices matched {1100:7, 1010:6, 1001:5, 0110:5, 0101:4, 0011:3}."

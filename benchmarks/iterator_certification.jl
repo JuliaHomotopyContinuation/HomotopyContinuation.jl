@@ -1,5 +1,5 @@
 # julia --project=. -t4 benchmarks/iterator_certification.jl
-# The corresponding HC test is in hc/partition_check.jl.
+# The corresponding v2 test is in hc/partition_check.jl.
 using HomotopyContinuation
 
 function check_iterator()

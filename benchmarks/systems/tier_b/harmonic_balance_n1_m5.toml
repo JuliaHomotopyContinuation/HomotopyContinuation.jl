@@ -35,4 +35,4 @@ description = "80 coefficients c_{r}_{k} of the 10 harmonic-balance equations; t
 
 [verification]
 status = "verified"
-method = "Generated verbatim from SagbiHomotopy.jl oscillators_solve.jl (N=1, M=5). Live HC.jl 2.22.4 (monodromy from linear start pair: 3,125/3,125 in 12.17s; p0->target in 1.63s: 3,125/3,125 nonsing, 1 real, 0 failed). Live Wndr.jl (p0->target, 3,125 paths, 3.392s): 3,125/3,125 regular, 3,125/3,125 certified distinct (1 real), 0 failed."
+method = "Generated verbatim from SagbiHomotopy.jl oscillators_solve.jl (N=1, M=5). Live v2.22.4 (monodromy from linear start pair: 3,125/3,125 in 12.17s; p0->target in 1.63s: 3,125/3,125 nonsing, 1 real, 0 failed). Live Wndr.jl (p0->target, 3,125 paths, 3.392s): 3,125/3,125 regular, 3,125/3,125 certified distinct (1 real), 0 failed."

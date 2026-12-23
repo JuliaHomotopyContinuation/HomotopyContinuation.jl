@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/1412.0480"
 
 [solutions]
 generic_nonsingular = 36
-count_source = "Exact 36 (120 Bezout minus 84 fixed at infinity); verified 36/36 by HC.jl monodromy."
+count_source = "Exact 36 (120 Bezout minus 84 fixed at infinity); verified 36/36 by v2 monodromy."
 target_endpoints = "At [1,1,1,1]: 0 inf; 12 regular roots + 24 paths (eps^(1/2)) onto 4 non-reduced 1D corank-2 (rank 2/4) curves meeting at corank-3 embedded points. At [0.5,...,0.5]: 36/36 regular."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=36) in HC.jl 2.22.4 (warm t=0.0013s, reg=12, real=2, sing=6, inf=0, fail=0) and Wndr.jl (warm t=0.0135s, reg=12, cert=12/12, real=0, sing=24[cl=6,iso=2,non=4,unk=0,inc=0], inf=0, fail=0, max|F|=6.30e-16). 4x4 Reimer-4 at integer target c=(1,1,1,1): Wndr.jl certifies all 12/12 regular roots and resolves all 24/24 excess paths ([2=>4, 8=>2], 0 fail, marking all 4 off-intersection mult-2 clusters as isolated=false). WNDR ISSUE (FALSE isolated=true on BOTH embedded corank-3 mult-8 points (1,0,0,0) and (0,0,1,0), r0=1/4): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:45, 268), probes #1-#3 land cleanly on the non-reduced corank-2 curves (res=1.08e-18..1.66e-14, eul=true, r_cur=2/4) but fail _is_semiregular_positive_dim! because line 45 steps along one generic 2D kernel vector instead of the discovered tangent (x_cur - x_ref)."
+method = "Live-verified on identical cached generic starts (S0=36) in v2.22.4 (warm t=0.0013s, reg=12, real=2, sing=6, inf=0, fail=0) and Wndr.jl (warm t=0.0135s, reg=12, cert=12/12, real=0, sing=24[cl=6,iso=2,non=4,unk=0,inc=0], inf=0, fail=0, max|F|=6.30e-16). 4x4 Reimer-4 at integer target c=(1,1,1,1): Wndr.jl certifies all 12/12 regular roots and resolves all 24/24 excess paths ([2=>4, 8=>2], 0 fail, marking all 4 off-intersection mult-2 clusters as isolated=false). WNDR ISSUE (FALSE isolated=true on BOTH embedded corank-3 mult-8 points (1,0,0,0) and (0,0,1,0), r0=1/4): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:45, 268), probes #1-#3 land cleanly on the non-reduced corank-2 curves (res=1.08e-18..1.66e-14, eul=true, r_cur=2/4) but fail _is_semiregular_positive_dim! because line 45 steps along one generic 2D kernel vector instead of the discovered tangent (x_cur - x_ref)."
 hc_version = "2.22.4"
 date = "2026-12-10"

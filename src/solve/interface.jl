@@ -1,4 +1,4 @@
-# Normalize the common HC spellings at public entry points. Keep the native
+# Normalize the common v2 spellings at public entry points. Keep the native
 # options for nested solves (including custom observers and worker limits).
 function _progress_option(progress, show_progress)
     isnothing(show_progress) && return progress

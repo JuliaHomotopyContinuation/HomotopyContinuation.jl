@@ -19,13 +19,13 @@ url = "https://arxiv.org/abs/1505.02104"
 
 [solutions]
 generic_nonsingular = 183
-count_source = "Exact generic non-pole count 4*N^2 + 6*N + 3 = 183 (196 cleared MV minus mult-13 pole (q,q)); verified by HC.jl monodromy."
+count_source = "Exact generic non-pole count 4*N^2 + 6*N + 3 = 183 (196 cleared MV minus mult-13 pole (q,q)); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=183, 8 threads) in HC.jl 2.22.4 (0.002s: reg=183, cert=183, real_cert=15, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.119s, 51.91x HC: reg=183, cert=183/183 [dist=183, real=15], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational open XXZ Bethe equations: Wndr.jl certifies all 183/183 smooth non-pole roots (15 real, 12 using extended precision x_ext, 0 fail); steady-state warm time is 0.0056s on 8 threads (0.022s on 1 thread; 0.119s in batch run was first-call x_ext JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=183, 8 threads) in v2.22.4 (0.002s: reg=183, cert=183, real_cert=15, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.119s, 51.91x v2: reg=183, cert=183/183 [dist=183, real=15], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational open XXZ Bethe equations: Wndr.jl certifies all 183/183 smooth non-pole roots (15 real, 12 using extended precision x_ext, 0 fail); steady-state warm time is 0.0056s on 8 threads (0.022s on 1 thread; 0.119s in batch run was first-call x_ext JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

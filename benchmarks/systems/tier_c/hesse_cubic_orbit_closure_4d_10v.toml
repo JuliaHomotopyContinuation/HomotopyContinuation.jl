@@ -39,7 +39,7 @@ url = "https://arxiv.org/abs/2006.11688"
 
 [solutions]
 generic_nonsingular = 648
-count_source = "Exact Hesse group orbit size |Hesse_216| * 3 = 648; verified via HC.jl monodromy."
+count_source = "Exact Hesse group orbit size |Hesse_216| * 3 = 648; verified via v2 monodromy."
 target_endpoints = "0 regular roots; 486 paths hitting three 2D excess torus manifolds (rank 8/10) + 162 paths diverging to m -> inf via Puiseux t^(-1/3) scaling."
 
 [parametrization]
@@ -47,6 +47,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=648) in HC.jl 2.22.4 (t=0.0215s, reg=0, cert=0, real=0, sing=486, inf=162, fail=0) and Wndr.jl (t=0.1461s, reg=0, cert=0/0, real=0, sing=486[cl=486,iso=0,non=486,unk=0,inc=0], inf=162, fail=0, max|F|=0.00e+00). Exact match on 648-path orbit-closure collapse: catches all 162/162 Puiseux m->inf escapes and classifies all 486/486 paths hitting the three 2D excess torus manifolds (rank 8/10) as isolated=false (noniso=486/486, 0 fail); warm time 0.124s (5.8x HC)."
+method = "Live-verified on identical cached generic starts (S0=648) in v2.22.4 (t=0.0215s, reg=0, cert=0, real=0, sing=486, inf=162, fail=0) and Wndr.jl (t=0.1461s, reg=0, cert=0/0, real=0, sing=486[cl=486,iso=0,non=486,unk=0,inc=0], inf=162, fail=0, max|F|=0.00e+00). Exact match on 648-path orbit-closure collapse: catches all 162/162 Puiseux m->inf escapes and classifies all 486/486 paths hitting the three 2D excess torus manifolds (rank 8/10) as isolated=false (noniso=486/486, 0 fail); warm time 0.124s (5.8x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

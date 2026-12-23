@@ -5,7 +5,7 @@ Start with `using HomotopyContinuation`. You can call `solve`, `monodromy_solve`
 use the same polynomial variables, system types and tracking algorithms.
 
 Check the defaults in the table before you change an existing script.
-If the script needs the HC defaults, use `import HomotopyContinuation` followed by
+If the script needs the v2 defaults, use `import HomotopyContinuation` followed by
 `using HomotopyContinuation.HCCompat`. For qualified calls, use `import HomotopyContinuation.HCCompat as HC`.
 Use only one `using` statement for these interfaces in each module.
 
@@ -189,7 +189,7 @@ With `stopping = :rounds`, the adapter allows 15 rounds without a new
 solution. Native HomotopyContinuation allows five. Set `max_loops_no_progress` to change
 the limit. Linear subspace searches retain the original graph and trace test.
 
-The loop schedule can differ from HC. The default `reuse_loops = :all`
+The loop schedule can differ from v2. The default `reuse_loops = :all`
 uses the HomotopyContinuation scheduler. The value `:none` discards each completed loop.
 The value `:random` uses a graph of four random parameter points.
 The field `M.statistics.tracked_loops[]` gives a snapshot of the number
@@ -227,26 +227,26 @@ A successful numerical trace test alone cannot establish completeness.
 
 ## Options and defaults
 
-| HC call or option | HomotopyContinuation behavior |
+| v2 call or option | HomotopyContinuation behavior |
 |---|---|
-| `threading = true` | The default, as in HC. Use all Julia threads. `threading = false` uses one. Use `workers = n` instead to set a limit. |
+| `threading = true` | The default, as in v2. Use all Julia threads. `threading = false` uses one. Use `workers = n` instead to set a limit. |
 | `show_progress = false` | Disable progress display. The HomotopyContinuation option `progress` also accepts an IO stream or callback for solves. The display has the layout of v2 and names the method and start system on its first line. `certify` shows progress by default only on an interactive terminal. |
 | `path_info(tracker, x₀, t₁, t₀)`, `path_table` | Available. The table lists, for each step, whether it was accepted, `t`, `Δt`, `|x|` and the precision (`F64`, `DD` or `QD`). The v2 columns `ω`, `|Δx₀|`, `h₀`, `acc`, `μ`, `τ`, `Δx_t` and `Δpred` are not recorded. `path_info(S::Solver, starts, i)` tracks the `i`-th start solution. |
 | `solve(F; target_parameters = [p₁, p₂, …])` | Uses the two-step approach automatically: solve once from scratch for random complex parameters (seeded by `seed`), then track those solutions to every target with a parameter homotopy. v2 instead warned and solved each target from scratch. `start_system` and the other start-system options apply to the first step; `transform_parameters`, `transform_result` and `flatten` apply to the second. |
-| `tracker_options`, `endgame_options` | Supply HomotopyContinuation's `TrackerOptions` and `EndgameOptions`. Their fields can differ from HC. The adapter maps `max_endgame_steps` to per-segment limits and a total cost budget. A zero budget leaves the paths unfinished. |
+| `tracker_options`, `endgame_options` | Supply HomotopyContinuation's `TrackerOptions` and `EndgameOptions`. Their fields can differ from v2. The adapter maps `max_endgame_steps` to per-segment limits and a total cost budget. A zero budget leaves the paths unfinished. |
 | `tracker_options = (parameters = :conservative,)` | Use a smaller initial step, a smaller trust region and slower step growth. |
 | `target_solutions_count` | Set the expected monodromy solution count. The HomotopyContinuation name is `expected`. |
 | `catch_interrupt` | HomotopyContinuation propagates interrupts by default. Set this option to `true` for a partial result. |
 | `nsingular(R; counting_multiplicities = true)` | Count all paths to singular endpoints. |
 
 Use one spelling per option. Use the public functions above instead of
-depending on the fields or concrete types of HC results.
+depending on the fields or concrete types of v2 results.
 
 HomotopyContinuation uses a spatial index to compare certified roots. For an iterator,
 `npaths` counts the paths selected by the mask. `target_iterator_length`
 counts the regular endpoints submitted for certification. HomotopyContinuation does not
-expose an HC partition tree. It uses `leaf_size_bound` as a batch size.
-The HC tree settings for boundaries, coordinate, maximum depth and
+expose a v2 partition tree. It uses `leaf_size_bound` as a batch size.
+The v2 tree settings for boundaries, coordinate, maximum depth and
 oversized leaves have no effect. HomotopyContinuation always stores proof enclosures
 in full certificates. Use `save(path, C)` for a readable record
 of a certification result. The file is for inspection only.

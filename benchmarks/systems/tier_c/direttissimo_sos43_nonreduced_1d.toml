@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/2302.08174"
 
 [solutions]
 generic_nonsingular = 108
-count_source = "Exact Bezout count 4*3^3 = 108 (zero solutions at infinity for generic t); verified by HC.jl total-degree homotopy."
+count_source = "Exact Bezout count 4*3^3 = 108 (zero solutions at infinity for generic t); verified by v2 total-degree homotopy."
 target_endpoints = "28 isolated regular 0D critical points + 80 paths collapsing onto the non-reduced 1D degree-8 singular curve V(g1,g2,g3) (rank 2/4 mult-2 pairs and rank 3/4 points; 0 at infinity)."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in HC.jl 2.22.4 (0.004s: reg=28, cert=28, real_cert=0, sing=80, inf=0, fail=0) and Wndr.jl b875215 (0.032s, 8.88x HC: reg=28, cert=28/28 [dist=28, real=0], sing=80 [clusters=56, iso=14, noniso=42, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 28/28 isolated regular 0D roots and resolves all 80 singular paths on the non-reduced 1D curve V(g1,g2,g3) into 56 clusters [1 => 32, 2 => 24] (0 fail). ISSUE: _probe_embedded_positive_dim! falsely marks 13-14 of the 24 mult-2 rank-2/4 ramification points ON the non-reduced 1D curve (|g|<=3.9e-15, |F(pt_near)|<=1e-13 at dist=1e-3 along curve) as isolated=true (and varies 13 vs 14 across runs due to arbitrary 2D nullspace rotation)."
+method = "Live-verified on identical cached generic start set (|S0|=108, 8 threads) in v2.22.4 (0.004s: reg=28, cert=28, real_cert=0, sing=80, inf=0, fail=0) and Wndr.jl b875215 (0.032s, 8.88x v2: reg=28, cert=28/28 [dist=28, real=0], sing=80 [clusters=56, iso=14, noniso=42, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 28/28 isolated regular 0D roots and resolves all 80 singular paths on the non-reduced 1D curve V(g1,g2,g3) into 56 clusters [1 => 32, 2 => 24] (0 fail). ISSUE: _probe_embedded_positive_dim! falsely marks 13-14 of the 24 mult-2 rank-2/4 ramification points ON the non-reduced 1D curve (|g|<=3.9e-15, |F(pt_near)|<=1e-13 at dist=1e-3 along curve) as isolated=true (and varies 13 vs 14 across runs due to arbitrary 2D nullspace rotation)."
 hc_version = "2.22.4"
 date = "2026-12-09"

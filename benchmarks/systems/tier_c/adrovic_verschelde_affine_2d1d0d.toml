@@ -26,6 +26,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.001s: reg=19, cert=19, real_cert=5, sing=14, inf=3, fail=0) and Wndr.jl b875215 (0.009s, 6.57x HC: reg=19, cert=19/19 [dist=19, real=5], sing=14 [clusters=12, iso=0, noniso=12, unk=0, incon=0], inf=3, fail=0, conf=0, uns=0). Exact mixed-dimension 2D+1D+0D match: certifies all 19/19 regular roots (5 real), 3 at_infinity, and classifies ALL 14 singular paths (12 clusters on the 2D plane and 1D twisted curves) as isolated=false (noniso=12/12, 0 fail) in 0.009s."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.001s: reg=19, cert=19, real_cert=5, sing=14, inf=3, fail=0) and Wndr.jl b875215 (0.009s, 6.57x v2: reg=19, cert=19/19 [dist=19, real=5], sing=14 [clusters=12, iso=0, noniso=12, unk=0, incon=0], inf=3, fail=0, conf=0, uns=0). Exact mixed-dimension 2D+1D+0D match: certifies all 19/19 regular roots (5 real), 3 at_infinity, and classifies ALL 14 singular paths (12 clusters on the 2D plane and 1D twisted curves) as isolated=false (noniso=12/12, 0 fail) in 0.009s."
 hc_version = "2.22.4"
 date = "2026-12-09"

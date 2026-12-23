@@ -47,13 +47,13 @@ url = "https://arxiv.org/abs/1311.2376"
 
 [solutions]
 generic_nonsingular = 2205
-count_source = "Exact generic weighted ED degree 2,205 for 5x5 rank-1 matrices (Ottaviani et al. 2013, Table 2.1); verified by HC.jl monodromy."
+count_source = "Exact generic weighted ED degree 2,205 for 5x5 rank-1 matrices (Ottaviani et al. 2013, Table 2.1); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2205, 8 threads) in HC.jl 2.22.4 (0.163s: reg=2205, cert=2205, real_cert=5, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.048s, 0.29x HC: reg=2205, cert=2205/2205 [dist=2205, real=5], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.4x faster than HC.jl on 2,205 cubic paths (all 2,205/2,205 distinct certified)."
+method = "Live-verified on identical cached generic start set (|S0|=2205, 8 threads) in v2.22.4 (0.163s: reg=2205, cert=2205, real_cert=5, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.048s, 0.29x v2: reg=2205, cert=2205/2205 [dist=2205, real=5], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.4x faster than v2 on 2,205 cubic paths (all 2,205/2,205 distinct certified)."
 hc_version = "2.22.4"
 date = "2026-12-09"

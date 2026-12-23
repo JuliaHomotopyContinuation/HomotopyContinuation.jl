@@ -36,13 +36,13 @@ url = "https://arxiv.org/abs/1211.3196"
 
 [solutions]
 generic_nonsingular = 6776
-count_source = "Exact Theorem 1 / Table 1 ML degree of M_4(5x5) and M_2(5x5) = 6,776; verified via HC.jl monodromy."
+count_source = "Exact Theorem 1 / Table 1 ML degree of M_4(5x5) and M_2(5x5) = 6,776; verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=6776) in HC.jl 2.22.4 (t=0.4323s, reg=6776, cert=6776, real=4, sing=0, inf=0, fail=0) and Wndr.jl (t=0.135s, reg=6776, cert=6776/6776, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.36e-13). Genuine rational 9x9 primal-dual kernel ML system for 5x5 rank-4 matrices (6,776 roots, 25 rational poles): Wndr.jl is 3.20x faster than HC.jl (0.135s vs 0.432s), certifying ALL 6,776/6,776 roots (4 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=6776) in v2.22.4 (t=0.4323s, reg=6776, cert=6776, real=4, sing=0, inf=0, fail=0) and Wndr.jl (t=0.135s, reg=6776, cert=6776/6776, real=4, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.36e-13). Genuine rational 9x9 primal-dual kernel ML system for 5x5 rank-4 matrices (6,776 roots, 25 rational poles): Wndr.jl is 3.20x faster than v2 (0.135s vs 0.432s), certifying ALL 6,776/6,776 roots (4 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

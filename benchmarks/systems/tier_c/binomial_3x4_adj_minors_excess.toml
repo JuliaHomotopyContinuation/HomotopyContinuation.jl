@@ -40,6 +40,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in HC.jl 2.22.4 (0.003s: reg=10, cert=10, real_cert=2, sing=26, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.006s, 2.50x HC: reg=10, cert=10/10 [dist=10, real=2], sing=26 [clusters=26, iso=0, noniso=26, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact mixed-dimension binomial match: certifies all 10/10 toric rank-1 roots (2 real) and classifies all 26/26 paths on the 2D row-2 plane (8) + two 1D col curves (9+9) as isolated=false (noniso=26/26, 0 fail) in 0.006s."
+method = "Live-verified on identical cached generic start set (|S0|=36, 8 threads) in v2.22.4 (0.003s: reg=10, cert=10, real_cert=2, sing=26, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.006s, 2.50x v2: reg=10, cert=10/10 [dist=10, real=2], sing=26 [clusters=26, iso=0, noniso=26, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact mixed-dimension binomial match: certifies all 10/10 toric rank-1 roots (2 real) and classifies all 26/26 paths on the 2D row-2 plane (8) + two 1D col curves (9+9) as isolated=false (noniso=26/26, 0 fail) in 0.006s."
 hc_version = "2.22.4"
 date = "2026-12-10"

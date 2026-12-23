@@ -88,6 +88,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in HC.jl 2.22.4 (0.022s: reg=80, cert=80, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.048s, 2.20x HC: reg=80, cert=80/80 [dist=80, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 41-variable n=40 acoustic-wave quadratic eigenvalue problem: Wndr.jl certifies all 80/80 eigenpairs (0 real, 0 fail); warm steady-state time 0.037s (1.68x HC; 0.048s in batch run)."
+method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in v2.22.4 (0.022s: reg=80, cert=80, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.048s, 2.20x v2: reg=80, cert=80/80 [dist=80, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 41-variable n=40 acoustic-wave quadratic eigenvalue problem: Wndr.jl certifies all 80/80 eigenpairs (0 real, 0 fail); warm steady-state time 0.037s (1.68x v2; 0.048s in batch run)."
 hc_version = "2.22.4"
 date = "2026-12-09"

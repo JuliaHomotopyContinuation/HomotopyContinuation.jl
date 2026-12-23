@@ -1,6 +1,6 @@
 name = "adjacent_minors_2x7_slice_collapse"
 tier = "C"
-description = "Adjacent 2x2 minors of a 2x7 matrix (pure 8D degree-64 variety decomposing into F_7=13 irreducible components) sliced by 6 fixed + 2 parametrized hyperplanes: specializing to a2=b2=0 ([1,1]) collapses all 64/64 generic-start paths onto corank-2 (2D) excess components (63 finite + 1 at infinity along real [0,0]->[1,1]; HC.jl fails 18/64 paths)."
+description = "Adjacent 2x2 minors of a 2x7 matrix (pure 8D degree-64 variety decomposing into F_7=13 irreducible components) sliced by 6 fixed + 2 parametrized hyperplanes: specializing to a2=b2=0 ([1,1]) collapses all 64/64 generic-start paths onto corank-2 (2D) excess components (63 finite + 1 at infinity along real [0,0]->[1,1]; v2 fails 18/64 paths)."
 tags = ["positive_dimensional", "excess_2d", "determinantal", "high_dimension"]
 variables = [
   "a1", "a2", "a3", "a4", "a5", "a6", "a7", "b1",
@@ -41,6 +41,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in HC.jl 2.22.4 (0.055s: reg=1, cert=0, real_cert=0, sing=45, inf=0, fail=18) and Wndr.jl b875215 (0.027s, 0.48x HC: reg=0, cert=0/0 [dist=0, real=0], sing=64 [clusters=64, iso=0, noniso=64, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 18/64 paths and emits 1 false uncertified regular root with sv[13:14]=[1e-15, 2e-16]): Wndr.jl is 2.07x faster than HC.jl (0.027s vs 0.055s) and resolves ALL 64/64 generic-start endpoints onto the corank-2 (2D) excess component with noniso=64/64, 0 fail (along real [0,0]->[1,1], 63 land finitely + 1 inf)."
+method = "Live-verified on identical cached generic start set (|S0|=64, 8 threads) in v2.22.4 (0.055s: reg=1, cert=0, real_cert=0, sing=45, inf=0, fail=18) and Wndr.jl b875215 (0.027s, 0.48x v2: reg=0, cert=0/0 [dist=0, real=0], sing=64 [clusters=64, iso=0, noniso=64, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over v2.22.4 (which fails 18/64 paths and emits 1 false uncertified regular root with sv[13:14]=[1e-15, 2e-16]): Wndr.jl is 2.07x faster than v2 (0.027s vs 0.055s) and resolves ALL 64/64 generic-start endpoints onto the corank-2 (2D) excess component with noniso=64/64, 0 fail (along real [0,0]->[1,1], 63 land finitely + 1 inf)."
 hc_version = "2.22.4"
 date = "2026-12-09"

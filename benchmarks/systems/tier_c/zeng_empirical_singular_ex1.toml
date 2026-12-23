@@ -17,7 +17,7 @@ file = "arXiv:2102.09496 Section 7 Example 1 p. 9"
 
 [solutions]
 generic_nonsingular = 124
-count_source = "Live HC.jl 2.22.4 generic polyhedral (139 paths -> 124 nonsingular + 5 fixed coordinate-axis singular [5,3,3,2,2]). At target 5-digit empirical data (arXiv:2102.09496 p. 9), Bertini gave 36 FP64 vs 77 multiprecision regular solutions."
+count_source = "Live v2.22.4 generic polyhedral (139 paths -> 124 nonsingular + 5 fixed coordinate-axis singular [5,3,3,2,2]). At target 5-digit empirical data (arXiv:2102.09496 p. 9), Bertini gave 36 FP64 vs 77 multiprecision regular solutions."
 target_endpoints = "Highly ill-conditioned shattered isolated roots approximating the underlying ellipsoid, twisted cubic, and lines (36 in Bertini FP64 vs 77 in Bertini multiprecision)."
 expected_outcome = "High recovery of the shattered ill-conditioned roots without path-tracking breakdown."
 
@@ -27,4 +27,4 @@ description = "Fixed 5-digit empirical polynomial system; coefficient-parameter 
 
 [verification]
 status = "verified"
-method = "Transcribed verbatim from arXiv:2102.09496 p. 9 (verified residual 6.9309e-8 at Zeng's ellipsoid stationary point, matching printed 6.93e-8). Live HC.jl 2.22.4 (generic polyhedral: 139 paths -> 124 nonsing + 5 sing; direct target polyhedral: 90/139 FAILED; p0->target on 124 starts in 1.66s: 24 nonsing + 19 sing + 2 inf + 77 FAILED [55 max_extended_steps, 19 accuracy_limit, 3 step_size_too_small]). Live Wndr.jl (p0->target, 124 paths, 12.965s): 0 failed, 27/27 certified distinct regular (7 real) + 75 singular (50 consistent clusters, top mults [5x6, 2, 1...]) + 22 :at_infinity (ISSUE: 17/22 :at_infinity paths are false :at_infinity on finite roots with ||x|| in [0.73, 3.68], including start=39 [||x||=1.258, ||f||=7.14e-14, 10,126 steps] and start=56 [||x||=1.420, ||f||=1.34e-13, conf=success], burning 10k-20k endgame steps)."
+method = "Transcribed verbatim from arXiv:2102.09496 p. 9 (verified residual 6.9309e-8 at Zeng's ellipsoid stationary point, matching printed 6.93e-8). Live v2.22.4 (generic polyhedral: 139 paths -> 124 nonsing + 5 sing; direct target polyhedral: 90/139 FAILED; p0->target on 124 starts in 1.66s: 24 nonsing + 19 sing + 2 inf + 77 FAILED [55 max_extended_steps, 19 accuracy_limit, 3 step_size_too_small]). Live Wndr.jl (p0->target, 124 paths, 12.965s): 0 failed, 27/27 certified distinct regular (7 real) + 75 singular (50 consistent clusters, top mults [5x6, 2, 1...]) + 22 :at_infinity (ISSUE: 17/22 :at_infinity paths are false :at_infinity on finite roots with ||x|| in [0.73, 3.68], including start=39 [||x||=1.258, ||f||=7.14e-14, 10,126 steps] and start=56 [||x||=1.420, ||f||=1.34e-13, conf=success], burning 10k-20k endgame steps)."

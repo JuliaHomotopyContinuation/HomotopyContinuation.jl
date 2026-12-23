@@ -36,6 +36,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in HC.jl 2.22.4 (0.003s: reg=5, cert=5, real_cert=5, sing=7, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 0.52x HC: reg=5, cert=5/5 [dist=5, real=5], sing=7 [clusters=7, iso=0, noniso=7, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl is 1.91x faster than HC.jl (0.0015s vs 0.0028s), certifying all 5/5 real regular roots (including 2 near-curve roots with sv_min/sv_max = 1.7e-5, 3.9e-5) and classifying all 7/7 paths on the 1D excess Schubert curve as isolated=false (0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=12, 8 threads) in v2.22.4 (0.003s: reg=5, cert=5, real_cert=5, sing=7, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 0.52x v2: reg=5, cert=5/5 [dist=5, real=5], sing=7 [clusters=7, iso=0, noniso=7, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: Wndr.jl is 1.91x faster than v2 (0.0015s vs 0.0028s), certifying all 5/5 real regular roots (including 2 near-curve roots with sv_min/sv_max = 1.7e-5, 3.9e-5) and classifying all 7/7 paths on the 1D excess Schubert curve as isolated=false (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

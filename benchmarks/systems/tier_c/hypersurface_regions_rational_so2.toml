@@ -1,6 +1,6 @@
 name = "hypersurface_regions_rational_so2"
 tier = "C"
-description = "Genuine rational log-likelihood gradient system for region sampling of two concentric spheres and a cylinder (Ex. 5, fixing the sign typo on p. 4); at symmetric target [0,0,0,0,0] develops three real 1D SO(2)-invariant singular circles plus 7 regular axial roots and complex infinity degeneration (HC.jl fails 17/29 paths)."
+description = "Genuine rational log-likelihood gradient system for region sampling of two concentric spheres and a cylinder (Ex. 5, fixing the sign typo on p. 4); at symmetric target [0,0,0,0,0] develops three real 1D SO(2)-invariant singular circles plus 7 regular axial roots and complex infinity degeneration (v2 fails 17/29 paths)."
 tags = ["rational", "positive_dimensional", "symmetry_so2", "real_algebraic_geometry"]
 variables = ["x1", "x2", "x3"]
 parameters = ["a1", "a2", "a3", "b1", "b2"]
@@ -26,6 +26,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=29, 8 threads) in HC.jl 2.22.4 (0.006s: reg=6, cert=6, real_cert=6, sing=6, inf=3, fail=14) and Wndr.jl b875215 (0.024s, 4.27x HC: reg=7, cert=7/7 [dist=7, real=7], sing=6 [clusters=6, iso=0, noniso=0, unk=6, incon=0], inf=16, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 14/29 paths and misses the 7th real axial root): Wndr.jl certifies ALL 7/7 real regular axial roots (0 fail), cleanly rejects 16 pole/inf paths, and finds 6 singular endpoints on the SO(2) critical circles (clusters=6, unk=6 since rational systems skip deflation)."
+method = "Live-verified on identical cached generic start set (|S0|=29, 8 threads) in v2.22.4 (0.006s: reg=6, cert=6, real_cert=6, sing=6, inf=3, fail=14) and Wndr.jl b875215 (0.024s, 4.27x v2: reg=7, cert=7/7 [dist=7, real=7], sing=6 [clusters=6, iso=0, noniso=0, unk=6, incon=0], inf=16, fail=0, conf=0, uns=0). Major win over v2.22.4 (which fails 14/29 paths and misses the 7th real axial root): Wndr.jl certifies ALL 7/7 real regular axial roots (0 fail), cleanly rejects 16 pole/inf paths, and finds 6 singular endpoints on the SO(2) critical circles (clusters=6, unk=6 since rational systems skip deflation)."
 hc_version = "2.22.4"
 date = "2026-12-09"

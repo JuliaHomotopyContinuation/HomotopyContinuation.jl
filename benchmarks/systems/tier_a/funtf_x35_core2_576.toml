@@ -27,13 +27,13 @@ url = "https://arxiv.org/abs/1812.10353"
 
 [solutions]
 generic_nonsingular = 576
-count_source = "Exact degree 576 from Table 1 Row 6; verified 576/576 by HC.jl monodromy."
+count_source = "Exact degree 576 from Table 1 Row 6; verified 576/576 by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=576) in HC.jl 2.22.4 (warm t=0.0084s, reg=576, real=72, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0060s, reg=576, cert=576/576, real=72, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.80e-15). 10x10 pure quadratic 3x5 FUNTF 2-core projection (576 roots): Wndr.jl is 1.39x faster than HC.jl (0.006s vs 0.008s), certifying all 576/576 roots (72 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=576) in v2.22.4 (warm t=0.0084s, reg=576, real=72, sing=0, inf=0, fail=0) and Wndr.jl (warm t=0.0060s, reg=576, cert=576/576, real=72, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=3.80e-15). 10x10 pure quadratic 3x5 FUNTF 2-core projection (576 roots): Wndr.jl is 1.39x faster than v2 (0.006s vs 0.008s), certifying all 576/576 roots (72 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -377,7 +377,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             end
         end
         # Taylor coefficients at the accepted point with the last Newton factorization,
-        # taken one converged update (≤ newton_tol in the weighted norm) before x̂, as HC.jl
+        # taken one converged update (≤ newton_tol in the weighted norm) before x̂, as v2
         # does; no refactor at the accepted point
         was_mixed = st.mixed_predictor
         st.mixed_predictor = false

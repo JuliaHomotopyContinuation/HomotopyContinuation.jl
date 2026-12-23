@@ -1,6 +1,6 @@
 name = "strongly_endotactic_positive_oval_2d"
 tier = "C"
-description = "Strongly endotactic, siphon-free, structurally persistent 2-species mass-action chemical reaction network with infinitely many positive steady states (Kothari & Deshpande 2023, Sec. 6.3 Example 3, p. 14). Two reducible degree-6/7 equations in (x, y) with 2 natural rate parameters (k1, k2) and exact generic count 25. At exact integer target [4, 4], the common factor 1 + x^3 + x^2*y^2 - 4*x^2*y = 0 explodes into a closed 1-dimensional positive real limit-cycle oval in R^2_{>0} (absorbing 17 paths at rank 1/2), while 8 isolated regular roots survive including 1 positive equilibrium strictly inside the oval (HC.jl 2.22.4 falsely sends 2 of the 17 oval paths to infinity)."
+description = "Strongly endotactic, siphon-free, structurally persistent 2-species mass-action chemical reaction network with infinitely many positive steady states (Kothari & Deshpande 2023, Sec. 6.3 Example 3, p. 14). Two reducible degree-6/7 equations in (x, y) with 2 natural rate parameters (k1, k2) and exact generic count 25. At exact integer target [4, 4], the common factor 1 + x^3 + x^2*y^2 - 4*x^2*y = 0 explodes into a closed 1-dimensional positive real limit-cycle oval in R^2_{>0} (absorbing 17 paths at rank 1/2), while 8 isolated regular roots survive including 1 positive equilibrium strictly inside the oval (v2.22.4 falsely sends 2 of the 17 oval paths to infinity)."
 tags = [
   "chemical-reaction-networks", "strongly-endotactic", "positive-dimensional", "reducible",
   "mixed-dimension", "singular", "solver-failure", "parameter-homotopy",
@@ -20,7 +20,7 @@ url = "https://arxiv.org/abs/2303.08781"
 
 [solutions]
 generic_nonsingular = 25
-count_source = "Exact generic root count 25 (3 + 8 + 6 + 8 across the 4 factor pairs); verified by HC.jl polyhedral homotopy."
+count_source = "Exact generic root count 25 (3 + 8 + 6 + 8 across the 4 factor pairs); verified by v2 polyhedral homotopy."
 target_endpoints = "8 isolated regular roots (4 real, 1 positive strictly inside oval) + 17 singular paths collapsing onto the 1D positive real oval (rank 1/2, 0 at infinity)."
 
 [parametrization]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=25, 8 threads) in HC.jl 2.22.4 (0.001s: reg=8, cert=8, real_cert=4, sing=15, inf=2, fail=0) and Wndr.jl b875215 (0.006s, 4.85x HC: reg=8, cert=8/8 [dist=8, real=4], sing=17 [clusters=17, iso=0, noniso=17, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 8/8 isolated regular roots (4 real) and resolves ALL 17/17 remaining paths onto the 1D positive real oval (noniso=17/17, 0 inf, 0 fail), beating HC.jl 2.22.4 which falsely sends 2 oval paths to infinity (sing=15, inf=2)."
+method = "Live-verified on identical cached generic start set (|S0|=25, 8 threads) in v2.22.4 (0.001s: reg=8, cert=8, real_cert=4, sing=15, inf=2, fail=0) and Wndr.jl b875215 (0.006s, 4.85x v2: reg=8, cert=8/8 [dist=8, real=4], sing=17 [clusters=17, iso=0, noniso=17, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 8/8 isolated regular roots (4 real) and resolves ALL 17/17 remaining paths onto the 1D positive real oval (noniso=17/17, 0 inf, 0 fail), beating v2.22.4 which falsely sends 2 oval paths to infinity (sing=15, inf=2)."
 hc_version = "2.22.4"
 date = "2026-12-09"

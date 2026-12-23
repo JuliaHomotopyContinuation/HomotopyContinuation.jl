@@ -1,6 +1,6 @@
 name = "reflexive_cube_c4_ml_drop"
 tier = "C"
-description = "Maximum likelihood score equations for the scaled 4-dimensional reflexive cube C_4 translated to [0,2]^4 (Améndola & Oldekop 2023, Thm. 5.3, Thm. 5.9 & Ex. 5.10). Square 5x5 system s*f_c(th) - 1 = 0, s*th_j*df_c/dth_j - b_j = 0 with 81 scaling weights c_1..c_81 and 4 sufficient statistics b_1..b_4. Generic scalings have exact ML degree 4! * 2^4 = 384; tracking to the binomial scaling c_alpha = prod binomial(2, alpha_j) collapses the ML degree all the way from 384 to 1 (99.7% drop, 383 diverging paths with s -> infinity), causing HC.jl 2.22.4 to fail 15 of the 383 diverging paths."
+description = "Maximum likelihood score equations for the scaled 4-dimensional reflexive cube C_4 translated to [0,2]^4 (Améndola & Oldekop 2023, Thm. 5.3, Thm. 5.9 & Ex. 5.10). Square 5x5 system s*f_c(th) - 1 = 0, s*th_j*df_c/dth_j - b_j = 0 with 81 scaling weights c_1..c_81 and 4 sufficient statistics b_1..b_4. Generic scalings have exact ML degree 4! * 2^4 = 384; tracking to the binomial scaling c_alpha = prod binomial(2, alpha_j) collapses the ML degree all the way from 384 to 1 (99.7% drop, 383 diverging paths with s -> infinity), causing v2.22.4 to fail 15 of the 383 diverging paths."
 tags = [
   "algebraic-statistics", "toric-ml", "reflexive-polytope", "extreme-degree-drop",
   "divergent-paths", "hc-failure", "parameter-homotopy", "paper-extracted",
@@ -51,14 +51,14 @@ url = "https://arxiv.org/abs/2311.13572"
 
 [solutions]
 generic_nonsingular = 384
-count_source = "Exact generic ML degree 384 -> 1 at binomial scaling (Améndola & Oldekop 2023, Thm. 5.3 & 5.9); verified by HC.jl monodromy."
-target_endpoints = "1 finite regular solution (real) + 383 diverging paths (HC.jl 2.22.4 classifies 368 at_infinity and fails 15)."
+count_source = "Exact generic ML degree 384 -> 1 at binomial scaling (Améndola & Oldekop 2023, Thm. 5.3 & 5.9); verified by v2 monodromy."
+target_endpoints = "1 finite regular solution (real) + 383 diverging paths (v2.22.4 classifies 368 at_infinity and fails 15)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=384, 8 threads) in HC.jl 2.22.4 (0.036s: reg=1, cert=1, real_cert=1, sing=0, inf=381, fail=2) and Wndr.jl b0fade6 (0.469s, 13.09x HC: reg=1, cert=1/1 [dist=1, real=1], sing=0 [clusters=0, incon=0], inf=383, fail=0, conf=0, uns=0). Wndr.jl resolves all 383/383 diverging paths cleanly (0 fail vs HC 2 fail) + 1/1 certified real MLE; 13.1x slower due to 77,379 endgame steps (~202/path) on diverging paths."
+method = "Live-verified on identical cached generic start set (|S0|=384, 8 threads) in v2.22.4 (0.036s: reg=1, cert=1, real_cert=1, sing=0, inf=381, fail=2) and Wndr.jl b0fade6 (0.469s, 13.09x v2: reg=1, cert=1/1 [dist=1, real=1], sing=0 [clusters=0, incon=0], inf=383, fail=0, conf=0, uns=0). Wndr.jl resolves all 383/383 diverging paths cleanly (0 fail vs v2 2 fail) + 1/1 certified real MLE; 13.1x slower due to 77,379 endgame steps (~202/path) on diverging paths."
 hc_version = "2.22.4"
 date = "2026-12-09"

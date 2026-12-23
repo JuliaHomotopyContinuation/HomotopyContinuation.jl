@@ -21,7 +21,7 @@ url = "https://arxiv.org/abs/1004.3018"
 
 [solutions]
 generic_nonsingular = 18
-count_source = "Exact deg(X^*) = 18 (Sec. 4.4); verified 18/18 by HC.jl monodromy."
+count_source = "Exact deg(X^*) = 18 (Sec. 4.4); verified 18/18 by v2 monodromy."
 target_endpoints = "At [0,0,0,0,1,0,0,-1]: 0 regular; 16 paths on genus-4 sextic curve X + 2 on two 1D lines meeting X at corank-2 points (1,+-i,-+i,0,0,0) (rank 4/6). Alt target: 14 regular + two mult-2 bitangents."
 
 [parametrization]
@@ -29,6 +29,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=18) in HC.jl 2.22.4 (warm t=0.0012s, reg=0, real=0, sing=18, inf=0, fail=0) and Wndr.jl (warm t=0.0022s, reg=0, cert=0/0, real=0, sing=18[cl=18,iso=0,non=18,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 6x6 conormal incidence system for projective dual X^* of genus-4 sextic curve: Wndr.jl resolves all 18/18 paths on the reducible 1D union of X and two lines and classifies all 18/18 as isolated=false (non=18/18, 0 fail) in 0.002s."
+method = "Live-verified on identical cached generic starts (S0=18) in v2.22.4 (warm t=0.0012s, reg=0, real=0, sing=18, inf=0, fail=0) and Wndr.jl (warm t=0.0022s, reg=0, cert=0/0, real=0, sing=18[cl=18,iso=0,non=18,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 6x6 conormal incidence system for projective dual X^* of genus-4 sextic curve: Wndr.jl resolves all 18/18 paths on the reducible 1D union of X and two lines and classifies all 18/18 as isolated=false (non=18/18, 0 fail) in 0.002s."
 hc_version = "2.22.4"
 date = "2026-12-10"

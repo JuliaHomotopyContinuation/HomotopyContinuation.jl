@@ -73,7 +73,7 @@ section = "Example 5"
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4 nid + exact 27-root reduced (x1,u,v) solve + Jacobian SVD rank check"
+method = "v2.22.4 nid + exact 27-root reduced (x1,u,v) solve + Jacobian SVD rank check"
 hcjl_nid_matches = false
 hcjl_nid_time_s = 4.56
-notes = "Reduced-only HC.jl nid recovers all 16 reduced surfaces [14x4, 2x2] and drops all 5 mult-4 ultrasingular surfaces (including Dayton's target {x1=0, x2*x4=1, x3*x5=1} where svd(J)=[5.85, 7.8e-16, 3.7e-16])."
+notes = "Reduced-only v2 nid recovers all 16 reduced surfaces [14x4, 2x2] and drops all 5 mult-4 ultrasingular surfaces (including Dayton's target {x1=0, x2*x4=1, x3*x5=1} where svd(J)=[5.85, 7.8e-16, 3.7e-16])."

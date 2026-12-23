@@ -1,6 +1,6 @@
 name = "noonburg3_mult4_corank2"
 tier = "C"
-description = "3-variable Noonburg adaptive Lotka-Volterra neural network system swept to the critical parameter lam = 0 (Piret & Verschelde 2008, Sec. 6.2 Eq. (10)-(11)). Has 21 generic nonsingular complex roots; at lam = 0, three symmetric multiplicity-4 corank-2 singular roots emerge alongside 6 regular finite roots and 3 roots at infinity (6 + 3*4 + 3 = 21). Passing through lam = 0 leaves the Jacobian determinant sign unchanged, making classical bifurcation detection blind; HC.jl 2.22.4 fails 1 path and misclassifies the third multiplicity-4 corank-2 root."
+description = "3-variable Noonburg adaptive Lotka-Volterra neural network system swept to the critical parameter lam = 0 (Piret & Verschelde 2008, Sec. 6.2 Eq. (10)-(11)). Has 21 generic nonsingular complex roots; at lam = 0, three symmetric multiplicity-4 corank-2 singular roots emerge alongside 6 regular finite roots and 3 roots at infinity (6 + 3*4 + 3 = 21). Passing through lam = 0 leaves the Jacobian determinant sign unchanged, making classical bifurcation detection blind; v2.22.4 fails 1 path and misclassifies the third multiplicity-4 corank-2 root."
 tags = [
   "neural-networks", "bifurcation", "singular", "corank-2",
   "multiplicity-4", "hc-failure", "parameter-homotopy", "paper-extracted",
@@ -21,14 +21,14 @@ url = "https://arxiv.org/abs/0809.5281"
 
 [solutions]
 generic_nonsingular = 21
-count_source = "Exact generic root count 21 (Bezout 27; verified by HC.jl polyhedral homotopy)."
-target_endpoints = "6 regular finite + three mult-4 corank-2 singular roots + 3 at_infinity (HC.jl 2.22.4 fails 1 path and splits the 3rd mult-4 cluster)."
+count_source = "Exact generic root count 21 (Bezout 27; verified by v2 polyhedral homotopy)."
+target_endpoints = "6 regular finite + three mult-4 corank-2 singular roots + 3 at_infinity (v2.22.4 fails 1 path and splits the 3rd mult-4 cluster)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=21, 8 threads) in HC.jl 2.22.4 (0.001s: reg=7, cert=6, real_cert=0, sing=3, inf=3, fail=0) and Wndr.jl b0fade6 (0.036s, 40.56x HC: reg=6, cert=6/6 [dist=6, real=0], sing=12 [clusters=3, incon=0], inf=3, fail=0, conf=0, uns=0). Wndr.jl resolves exact 6/6 certified regular + 3 consistent mult-4 corank-2 clusters [4=>3] (incon=0) + 3 at_infinity, 0 fail (vs HC 7 reg / 6 cert and broken mults [3=>1, 4=>2])."
+method = "Live-verified on identical cached generic start set (|S0|=21, 8 threads) in v2.22.4 (0.001s: reg=7, cert=6, real_cert=0, sing=3, inf=3, fail=0) and Wndr.jl b0fade6 (0.036s, 40.56x v2: reg=6, cert=6/6 [dist=6, real=0], sing=12 [clusters=3, incon=0], inf=3, fail=0, conf=0, uns=0). Wndr.jl resolves exact 6/6 certified regular + 3 consistent mult-4 corank-2 clusters [4=>3] (incon=0) + 3 at_infinity, 0 fail (vs v2 7 reg / 6 cert and broken mults [3=>1, 4=>2])."
 hc_version = "2.22.4"
 date = "2026-12-09"

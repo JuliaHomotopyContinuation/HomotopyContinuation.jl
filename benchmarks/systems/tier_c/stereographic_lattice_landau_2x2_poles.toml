@@ -1,6 +1,6 @@
 name = "stereographic_lattice_landau_2x2_poles"
 tier = "C"
-description = "Genuine rational 6x6 stereographic U(1) lattice Landau gauge-fixing equations on a 2x2 periodic torus (32 generic roots = Kirchhoff spanning-tree count): specializing to the trivial orbit tau=0 collapses 29/32 paths into 1/0 essential poles AND real removable 0/0 poles leaving 3 real regular roots (HC.jl fails 19 and misclassifies 10 poles as singular)."
+description = "Genuine rational 6x6 stereographic U(1) lattice Landau gauge-fixing equations on a 2x2 periodic torus (32 generic roots = Kirchhoff spanning-tree count): specializing to the trivial orbit tau=0 collapses 29/32 paths into 1/0 essential poles AND real removable 0/0 poles leaving 3 real regular roots (v2 fails 19 and misclassifies 10 poles as singular)."
 tags = ["rational", "rational_pole", "removable_pole_0_over_0", "lattice_qcd", "physics"]
 variables = ["c0", "s0", "c1", "s1", "c2", "s2"]
 parameters = ["tau0", "tau1", "tau2", "tau3", "tau4", "tau5", "tau6", "tau7"]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in HC.jl 2.22.4 (0.010s: reg=3, cert=3, real_cert=3, sing=10, inf=0, fail=19) and Wndr.jl b875215 (0.025s, 2.53x HC: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=29, fail=0, conf=0, uns=0). Massive rational-pole win over HC.jl 2.22.4 (which fails 19/32 paths and misclassifies 10 poles as singular): Wndr.jl certifies all 3/3 real regular roots and cleanly rejects ALL 29/29 1/0 and real removable 0/0 poles (sing=0, inf=29, 0 fail) in 0.025s."
+method = "Live-verified on identical cached generic start set (|S0|=32, 8 threads) in v2.22.4 (0.010s: reg=3, cert=3, real_cert=3, sing=10, inf=0, fail=19) and Wndr.jl b875215 (0.025s, 2.53x v2: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=29, fail=0, conf=0, uns=0). Massive rational-pole win over v2.22.4 (which fails 19/32 paths and misclassifies 10 poles as singular): Wndr.jl certifies all 3/3 real regular roots and cleanly rejects ALL 29/29 1/0 and real removable 0/0 poles (sing=0, inf=29, 0 fail) in 0.025s."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -32,13 +32,13 @@ url = "https://arxiv.org/abs/2211.05266"
 
 [solutions]
 generic_nonsingular = 48
-count_source = "Exact generic count 48 (verified by resultant elimination & HC.jl polyhedral; 16 real roots match verbatim certified boxes p. 28)."
+count_source = "Exact generic count 48 (verified by resultant elimination & v2 polyhedral; 16 real roots match verbatim certified boxes p. 28)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in HC.jl 2.22.4 (0.004s: reg=48, cert=48, real_cert=16, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.007s, 1.76x HC: reg=48, cert=48/48 [dist=48, real=16], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 48/48 solutions certified (all 16/16 real roots matching Cheng-Wen Ex. 7 boxes) in 0.007s."
+method = "Live-verified on identical cached generic start set (|S0|=48, 8 threads) in v2.22.4 (0.004s: reg=48, cert=48, real_cert=16, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.007s, 1.76x v2: reg=48, cert=48/48 [dist=48, real=16], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 48/48 solutions certified (all 16/16 real roots matching Cheng-Wen Ex. 7 boxes) in 0.007s."
 hc_version = "2.22.4"
 date = "2026-12-09"

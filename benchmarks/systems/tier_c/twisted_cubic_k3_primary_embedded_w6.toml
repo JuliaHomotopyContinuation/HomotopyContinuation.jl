@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=54, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=54, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.012s, 8.33x HC: reg=0, cert=0/0 [dist=0, real=0], sing=54 [clusters=1, iso=0, noniso=1, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: resolves all 54/54 winding-6 paths into the single corank-3 embedded origin cluster [54 => 1] and correctly classifies it as isolated=false (noniso=1/1, 0 fail) in 0.012s."
+method = "Live-verified on identical cached generic start set (|S0|=54, 8 threads) in v2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=54, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.012s, 8.33x v2: reg=0, cert=0/0 [dist=0, real=0], sing=54 [clusters=1, iso=0, noniso=1, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Exact match: resolves all 54/54 winding-6 paths into the single corank-3 embedded origin cluster [54 => 1] and correctly classifies it as isolated=false (noniso=1/1, 0 fail) in 0.012s."
 hc_version = "2.22.4"
 date = "2026-12-10"

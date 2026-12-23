@@ -28,7 +28,7 @@ file = "arXiv:2312.09160 Section 3 Case 3b & Table 6"
 generic_nonsingular = 98
 count_source = "arXiv:2312.09160 Table 1 & Table 6 (pp. 6, 13): 98 finite complex solutions (88 valid Case 3b solutions + 10 degenerate leg-coincidence solutions)."
 target_endpoints = "98 finite complex solutions at the Section 5.1 planar-base pentapod design (M1=(0,2), M2=(-3/2,9/4), M3=(-3,1), M4=(-1,0), m=(0,1,2,3))."
-expected_outcome = "All 98 finite solutions tracked cleanly without the 38-57 path failures reported for HC.jl polyhedral ab-initio solves."
+expected_outcome = "All 98 finite solutions tracked cleanly without the 38-57 path failures reported for v2 polyhedral ab-initio solves."
 
 [parametrization]
 kind = "explicit"
@@ -36,4 +36,4 @@ description = "12 anchor coordinates (X1..X4, Y1..Y4, R1..R4) of the planar base
 
 [verification]
 status = "verified"
-method = "Derived symbolically from exact Lagrangian L_3b (Eqs. 5-8). Live HC.jl 2.22.4 (generic polyhedral, 3,808 paths, 9.63s: 98 nonsing + 3,667 inf + 43 FAILED [34 max_extended_steps, 3 accuracy_limit, 6 step_size_too_small] — exact live repro of Table 6's 38-57 HC.jl failures; direct target polyhedral: 98 nonsing [42 real] + 18 failed; p0->target in 1.60s: 98/98 nonsing, 42 real, 0 failed). Live Wndr.jl (p0->target, 98 paths, 0.011s — 145x faster): 98/98 certified distinct regular (42 real), 0 failed."
+method = "Derived symbolically from exact Lagrangian L_3b (Eqs. 5-8). Live v2.22.4 (generic polyhedral, 3,808 paths, 9.63s: 98 nonsing + 3,667 inf + 43 FAILED [34 max_extended_steps, 3 accuracy_limit, 6 step_size_too_small] — exact live repro of Table 6's 38-57 v2 failures; direct target polyhedral: 98 nonsing [42 real] + 18 failed; p0->target in 1.60s: 98/98 nonsing, 42 real, 0 failed). Live Wndr.jl (p0->target, 98 paths, 0.011s — 145x faster): 98/98 certified distinct regular (42 real), 0 failed."

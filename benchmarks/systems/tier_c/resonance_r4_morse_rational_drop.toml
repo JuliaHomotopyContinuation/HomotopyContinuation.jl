@@ -35,6 +35,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=370, 8 threads) in HC.jl 2.22.4 (0.011s: reg=121, cert=121, real_cert=121, sing=0, inf=185, fail=64) and Wndr.jl e54dc52+dirty (0.218s, 19.86x HC: reg=121, cert=121/121 [dist=121, real=121], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=249, fail=0, conf=0, uns=0). Accuracy win over HC.jl 2.22.4 (which fails 64/370 coordinate-pole paths): Wndr.jl certifies all 121/121 real regular roots and cleanly rejects all 249/249 poles + balanced O(1/|x|^2) infinities (inf=249, 0 fail). PERFORMANCE NOTE: warm steady-state time is 0.128s (11.6x HC's 0.011s), burning 88,024 endgame steps across the 249 pole/infinity paths."
+method = "Live-verified on identical cached generic start set (|S0|=370, 8 threads) in v2.22.4 (0.011s: reg=121, cert=121, real_cert=121, sing=0, inf=185, fail=64) and Wndr.jl e54dc52+dirty (0.218s, 19.86x v2: reg=121, cert=121/121 [dist=121, real=121], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=249, fail=0, conf=0, uns=0). Accuracy win over v2.22.4 (which fails 64/370 coordinate-pole paths): Wndr.jl certifies all 121/121 real regular roots and cleanly rejects all 249/249 poles + balanced O(1/|x|^2) infinities (inf=249, 0 fail). PERFORMANCE NOTE: warm steady-state time is 0.128s (11.6x v2's 0.011s), burning 88,024 endgame steps across the 249 pole/infinity paths."
 hc_version = "2.22.4"
 date = "2026-12-10"

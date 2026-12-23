@@ -1,6 +1,6 @@
 name = "hhk_tropical_multiscale_1e26"
 tier = "C"
-description = "Hybrid Histidine Kinase (HHK) 6-species mass-action chemical reaction network at the tropical multi-scale parameter lift kappa = t^(7,-6,-2,-3,-3,3) with t = 0.01 and total concentrations T = (10, 20) (Rose & Telek 2024/2025, Sec. 6.3 Eqs. (18)-(20), pp. 25-26). Six linear/quadratic equations in (x1..x6) with 8 natural parameters (k1..k6, T1, T2) and exact generic count 3 (univariate cubic in x5). All 3 target roots are simple, nonsingular, and strictly positive, but span 26 orders of magnitude (Root 3 has x2 = 1.0005e-25 vs x5 = 20.0, 10 orders below eps(10) in Float64). Extreme multi-scale conditioning causes HC.jl 2.22.4 to fail catastrophically (0/3 regular: 1 false at_infinity + 2 false singular, corrupting Root 1 and Root 2)."
+description = "Hybrid Histidine Kinase (HHK) 6-species mass-action chemical reaction network at the tropical multi-scale parameter lift kappa = t^(7,-6,-2,-3,-3,3) with t = 0.01 and total concentrations T = (10, 20) (Rose & Telek 2024/2025, Sec. 6.3 Eqs. (18)-(20), pp. 25-26). Six linear/quadratic equations in (x1..x6) with 8 natural parameters (k1..k6, T1, T2) and exact generic count 3 (univariate cubic in x5). All 3 target roots are simple, nonsingular, and strictly positive, but span 26 orders of magnitude (Root 3 has x2 = 1.0005e-25 vs x5 = 20.0, 10 orders below eps(10) in Float64). Extreme multi-scale conditioning causes v2.22.4 to fail catastrophically (0/3 regular: 1 false at_infinity + 2 false singular, corrupting Root 1 and Root 2)."
 tags = [
   "chemical-reaction-networks", "tropical-geometry", "multiscale", "extreme-conditioning",
   "ill-conditioned", "precision-stress", "solver-failure", "parameter-homotopy",
@@ -27,7 +27,7 @@ url = "https://arxiv.org/abs/2408.15719"
 
 [solutions]
 generic_nonsingular = 3
-count_source = "Exact generic root count 3 (exact univariate cubic reduction in x5); verified by HC.jl polyhedral homotopy and 80-digit exact solve."
+count_source = "Exact generic root count 3 (exact univariate cubic reduction in x5); verified by v2 polyhedral homotopy and 80-digit exact solve."
 target_endpoints = "3 simple strictly positive regular roots spanning 26 orders of magnitude (x2 = 1.0005e-25 to x5 = 20.0; 0 singular, 0 at infinity)."
 
 [parametrization]
@@ -35,6 +35,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=3, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=2, inf=1, fail=0) and Wndr.jl b875215 (0.001s, 0.63x HC: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (0/3 regular: 2 false singular + 1 false at_infinity): Wndr.jl rigorously certifies ALL 3/3 strictly positive regular roots spanning 26 orders of magnitude (18/18 coordinates verified inside CBall enclosures against 256-bit BigFloat, including x2 = 1.0005e-25 +- 1.22e-40) in 0.001s (0.63x HC, 0 fail). Minor polish note: on roots 1-2, r.x_ext holds 11-digit exact x5 (2.0871e-12), while prec=53 cert.solution/r.x rounds by 1.68e-15 (within sound +-2.22e-15 box) due to Float64 x5+x6=20 cancellation."
+method = "Live-verified on identical cached generic start set (|S0|=3, 8 threads) in v2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=2, inf=1, fail=0) and Wndr.jl b875215 (0.001s, 0.63x v2: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over v2.22.4 (0/3 regular: 2 false singular + 1 false at_infinity): Wndr.jl rigorously certifies ALL 3/3 strictly positive regular roots spanning 26 orders of magnitude (18/18 coordinates verified inside CBall enclosures against 256-bit BigFloat, including x2 = 1.0005e-25 +- 1.22e-40) in 0.001s (0.63x v2, 0 fail). Minor polish note: on roots 1-2, r.x_ext holds 11-digit exact x5 (2.0871e-12), while prec=53 cert.solution/r.x rounds by 1.68e-15 (within sound +-2.22e-15 box) due to Float64 x5+x6=20 cancellation."
 hc_version = "2.22.4"
 date = "2026-12-09"

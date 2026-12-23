@@ -261,6 +261,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=1823, 8 threads) in HC.jl 2.22.4 (18.914s: reg=1823, cert=1823, real_cert=201, sing=0, inf=0, fail=0) and Wndr.jl b875215 (12.611s, 0.67x HC: reg=1823, cert=1823/1823 [dist=1823, real=201], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 66-variable, 543-parameter coupled-cluster doubles (4e9o) quantum-chemistry system: Wndr.jl is 1.50x faster than HC.jl (12.611s vs 18.914s), certifying all 1,823/1,823 roots (201 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=1823, 8 threads) in v2.22.4 (18.914s: reg=1823, cert=1823, real_cert=201, sing=0, inf=0, fail=0) and Wndr.jl b875215 (12.611s, 0.67x v2: reg=1823, cert=1823/1823 [dist=1823, real=201], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 66-variable, 543-parameter coupled-cluster doubles (4e9o) quantum-chemistry system: Wndr.jl is 1.50x faster than v2 (12.611s vs 18.914s), certifying all 1,823/1,823 roots (201 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

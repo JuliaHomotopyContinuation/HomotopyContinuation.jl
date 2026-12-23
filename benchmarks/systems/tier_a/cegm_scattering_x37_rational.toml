@@ -40,6 +40,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=1272, 8 threads) in HC.jl 2.22.4 (0.033s: reg=1270, cert=1270, real_cert=1184, sing=2, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.016s, 0.48x HC: reg=1272, cert=1272/1272 [dist=1272, real=1186], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 6x6 CEGM scattering system on X(3,7)^o (28 Plucker minor denominators): Wndr.jl is 2.06x faster than HC.jl (0.016s vs 0.033s) and certifies ALL 1,272/1,272 roots (1,186 real, 0 fail), beating HC.jl 2.22.4 which misclassifies 2 real roots as singular (1,270 reg, 2 sing)."
+method = "Live-verified on identical cached generic start set (|S0|=1272, 8 threads) in v2.22.4 (0.033s: reg=1270, cert=1270, real_cert=1184, sing=2, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.016s, 0.48x v2: reg=1272, cert=1272/1272 [dist=1272, real=1186], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 6x6 CEGM scattering system on X(3,7)^o (28 Plucker minor denominators): Wndr.jl is 2.06x faster than v2 (0.016s vs 0.033s) and certifies ALL 1,272/1,272 roots (1,186 real, 0 fail), beating v2.22.4 which misclassifies 2 real roots as singular (1,270 reg, 2 sing)."
 hc_version = "2.22.4"
 date = "2026-12-10"

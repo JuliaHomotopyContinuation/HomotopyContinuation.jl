@@ -29,6 +29,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2496, 8 threads) in HC.jl 2.22.4 (0.018s: reg=2496, cert=2496, real_cert=112, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.021s, 1.19x HC: reg=2496, cert=2496/2496 [dist=2496, real=112], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Perturbed cyclic-8 (t=0.37, filling the cyclic-4/5/7/9/10 gap): Wndr.jl certifies all 2,496/2,496 roots (112 real, 0 fail) in 0.021s (1.19x HC)."
+method = "Live-verified on identical cached generic start set (|S0|=2496, 8 threads) in v2.22.4 (0.018s: reg=2496, cert=2496, real_cert=112, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.021s, 1.19x v2: reg=2496, cert=2496/2496 [dist=2496, real=112], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Perturbed cyclic-8 (t=0.37, filling the cyclic-4/5/7/9/10 gap): Wndr.jl certifies all 2,496/2,496 roots (112 real, 0 fail) in 0.021s (1.19x v2)."
 hc_version = "2.22.4"
 date = "2026-12-09"

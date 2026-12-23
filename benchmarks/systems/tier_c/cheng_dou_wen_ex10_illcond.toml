@@ -28,7 +28,7 @@ description = "Constant-shift family f_i(x, y) - p_i = 0 preserving the exact 2e
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4: generic total-degree gives 2 nonsingular + 2 at infinity; parameter homotopy p0 -> [0,0] gives 1 singular root at (0,0) (mult=2, winding=2, acc=2.2e-25, 0 failed), while direct total-degree on target fails 1/4 paths (:terminated_accuracy_limit). Wndr.jl (p0 -> [0,0]): 0 regular, 2 singular in 1 consistent cluster (mult=2, winding=2) at (0,0), 0 failed."
+method = "v2.22.4: generic total-degree gives 2 nonsingular + 2 at infinity; parameter homotopy p0 -> [0,0] gives 1 singular root at (0,0) (mult=2, winding=2, acc=2.2e-25, 0 failed), while direct total-degree on target fails 1/4 paths (:terminated_accuracy_limit). Wndr.jl (p0 -> [0,0]): 0 regular, 2 singular in 1 consistent cluster (mult=2, winding=2) at (0,0), 0 failed."
 hc_version = "2.22.4"
 verified_count = 2
 date = "2026-12-09"

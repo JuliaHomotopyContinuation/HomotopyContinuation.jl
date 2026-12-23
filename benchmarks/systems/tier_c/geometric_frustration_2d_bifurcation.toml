@@ -28,4 +28,4 @@ description = "2 physical moduli (xi, gamma); target (0.5, 0.0) is the codimensi
 
 [verification]
 status = "verified"
-method = "Analytic critical points verified identically against Eqs. (E.10)-(E.11). Live HC.jl 2.22.4 (generic total_degree: 9/9 nonsing; p0->(0.5,0): ALL 9/9 FAILED with 7 :terminated_step_size_too_small + 2 :terminated_max_steps, reporting 0 singular roots). Live Wndr.jl (p0->(0.5,0), 9 paths, 0.006s): 0 failed, 1 consistent singular cluster of exact multiplicity 9 (windings [1, 2]) at (0, 0)."
+method = "Analytic critical points verified identically against Eqs. (E.10)-(E.11). Live v2.22.4 (generic total_degree: 9/9 nonsing; p0->(0.5,0): ALL 9/9 FAILED with 7 :terminated_step_size_too_small + 2 :terminated_max_steps, reporting 0 singular roots). Live Wndr.jl (p0->(0.5,0), 9 paths, 0.006s): 0 failed, 1 consistent singular cluster of exact multiplicity 9 (windings [1, 2]) at (0, 0)."

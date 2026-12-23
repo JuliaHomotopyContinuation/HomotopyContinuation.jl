@@ -1,6 +1,6 @@
 name = "three_rpr_extrinsic_singdist"
 tier = "A"
-description = "Closest singular configuration (extrinsic singularity distance D_{bar,bar}) of a planar 3-RPR parallel manipulator with rigid base and platform (arXiv:2304.14199, Nawratil-Rasoulzadeh-Srinivasan 2023, Section 3.1 Table 1, Table 6 & Section 6 Eqs. (67)-(68), pp. 10-11, 23-25). Eleven KKT equations in (c1,d1,c2,d2,c4,d4,c5,d5,lam,kap,mu) with 88 generic complex critical points (confirmed by Bertini regeneration and Maple Groebner basis). Exhibits severe multi-scale ill-conditioning (cond up to 5.7e11 between coordinate scale ~11 and quartic multiplier lam ~1e-4) that caused Bertini/Paramotopy tuning issues in the paper and triggers massive :terminated_invalid_startvalue / accuracy failures in HC.jl 2.22.4."
+description = "Closest singular configuration (extrinsic singularity distance D_{bar,bar}) of a planar 3-RPR parallel manipulator with rigid base and platform (arXiv:2304.14199, Nawratil-Rasoulzadeh-Srinivasan 2023, Section 3.1 Table 1, Table 6 & Section 6 Eqs. (67)-(68), pp. 10-11, 23-25). Eleven KKT equations in (c1,d1,c2,d2,c4,d4,c5,d5,lam,kap,mu) with 88 generic complex critical points (confirmed by Bertini regeneration and Maple Groebner basis). Exhibits severe multi-scale ill-conditioning (cond up to 5.7e11 between coordinate scale ~11 and quartic multiplier lam ~1e-4) that caused Bertini/Paramotopy tuning issues in the paper and triggers massive :terminated_invalid_startvalue / accuracy failures in v2.22.4."
 tags = ["robotics", "kinematics", "singularity-distance", "ill-conditioned", "badly-scaled", "bertini", "hcjl-failure", "paper-extracted", "arxiv:2304.14199"]
 variables = ["c1", "d1", "c2", "d2", "c4", "d4", "c5", "d5", "lam", "kap", "mu"]
 parameters = ["k4x", "k4y", "k5x", "k5y", "k6x", "k6y"]
@@ -34,6 +34,6 @@ description = "Platform anchor coordinates (k4, k5, k6) for the fixed base k1=(0
 
 [verification]
 status = "verified"
-method = "Live verified on 88 cached generic starts (cond up to 5.7e11, batch4_starts.jls) to pose phi = 0.8471710528 rad. HC.jl 2.22.4: 84 nonsing (22 real), 2 sing, 2 fail (1 invalid_startvalue, 1 max_extended_steps) in 3.851s (8t); compile=:none still failed 1 path. Wndr.jl: 88/88 certified distinct (22 real), 0 fail in 0.550s (8t)."
+method = "Live verified on 88 cached generic starts (cond up to 5.7e11, batch4_starts.jls) to pose phi = 0.8471710528 rad. v2.22.4: 84 nonsing (22 real), 2 sing, 2 fail (1 invalid_startvalue, 1 max_extended_steps) in 3.851s (8t); compile=:none still failed 1 path. Wndr.jl: 88/88 certified distinct (22 real), 0 fail in 0.550s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

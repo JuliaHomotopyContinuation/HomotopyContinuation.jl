@@ -85,6 +85,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2730, 8 threads) in HC.jl 2.22.4 (1.577s: reg=2729, cert=2729, real_cert=280, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.370s, 0.23x HC: reg=2730, cert=2730/2730 [dist=2730, real=280], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 4.26x faster than HC.jl (0.370s vs 1.577s) and certifies ALL 2,730/2,730 dynamic feedback laws (280 real, 0 fail), recovering the 1 path HC.jl 2.22.4 fails."
+method = "Live-verified on identical cached generic start set (|S0|=2730, 8 threads) in v2.22.4 (1.577s: reg=2729, cert=2729, real_cert=280, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.370s, 0.23x v2: reg=2730, cert=2730/2730 [dist=2730, real=280], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl is 4.26x faster than v2 (0.370s vs 1.577s) and certifies ALL 2,730/2,730 dynamic feedback laws (280 real, 0 fail), recovering the 1 path v2.22.4 fails."
 hc_version = "2.22.4"
 date = "2026-12-09"

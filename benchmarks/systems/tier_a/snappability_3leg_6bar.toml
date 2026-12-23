@@ -1,6 +1,6 @@
 name = "snappability_3leg_6bar"
 tier = "A"
-description = "Critical points of the Green-Lagrange elastic strain energy U(k') for Nawratil's 3-legged planar parallel manipulator (6 bars, pinned base k1=(0,0), k2=(9,0), k3=(7,4), bar lengths (11,10,5,8,5,5); Example 1 of arXiv:2003.09904). Six cubic gradient equations (Bezout 729) with positive-dimensional circular-point components at infinity (causing 35-39 failures in ab-initio HC.jl total-degree/polyhedral solves); 221 finite generic critical points and near-shaky snapping saddle at singularity-distance 3.2531e-6."
+description = "Critical points of the Green-Lagrange elastic strain energy U(k') for Nawratil's 3-legged planar parallel manipulator (6 bars, pinned base k1=(0,0), k2=(9,0), k3=(7,4), bar lengths (11,10,5,8,5,5); Example 1 of arXiv:2003.09904). Six cubic gradient equations (Bezout 729) with positive-dimensional circular-point components at infinity (causing 35-39 failures in ab-initio v2 total-degree/polyhedral solves); 221 finite generic critical points and near-shaky snapping saddle at singularity-distance 3.2531e-6."
 tags = [
   "robotics", "kinematics", "elastic-energy", "snappability",
   "parameter-homotopy", "paper-extracted", "arxiv:2003.09904",
@@ -36,6 +36,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live verified on 221 cached generic polyhedral starts (batch5_starts.jls). HC.jl 2.22.4: 218/218 certified nonsingular (67 real), 3 failed in 0.019s track + 0.018s cert (8t). Wndr.jl: 219/219 certified distinct (67 real, +1 vs HC.jl), 2 :endgame_failed (paths 87 & 127 approaching the pos-dim circular-point infinity component at ||x||=4.88e4, ||F||=797, burning 1,967 & 1,961 endgame steps) in 2.057s total (0.064s for the 219 finite paths, 8t)."
+method = "Live verified on 221 cached generic polyhedral starts (batch5_starts.jls). v2.22.4: 218/218 certified nonsingular (67 real), 3 failed in 0.019s track + 0.018s cert (8t). Wndr.jl: 219/219 certified distinct (67 real, +1 vs v2), 2 :endgame_failed (paths 87 & 127 approaching the pos-dim circular-point infinity component at ||x||=4.88e4, ||F||=797, burning 1,967 & 1,961 endgame steps) in 2.057s total (0.064s for the 219 finite paths, 8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

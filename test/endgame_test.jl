@@ -1,5 +1,5 @@
 # Endgame test set: total-degree homotopies of small systems with known endpoint structure
-# (HC.jl test/endgame_test.jl, Griewank–Osborne, Dayton–Zeng multiplicity suite, and
+# (v2 test/endgame_test.jl, Griewank–Osborne, Dayton–Zeng multiplicity suite, and
 # constructed controls), written as parameter homotopies
 #   eqᵢ = aᵢ fᵢ(x) + bᵢ (xᵢ^dᵢ - 1),  (a, b): (0, γ) → (1, 0),
 # starts = roots of unity. Expected counts: regular, singular endpoints (and their winding
@@ -67,7 +67,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @test windings(rs) == fill(6, 6)
     end
     @testset "two paths at infinity" begin
-        # HC.jl "Beyond Polyhedral Homotopy Example": equal quadratic parts
+        # v2 "Beyond Polyhedral Homotopy Example": equal quadratic parts
         f = [2.3x^2 + 1.2y^2 + 3x - 2y + 3, 2.3x^2 + 1.2y^2 + 5x + 2y - 5]
         @test counts(run_endgame([x, y], f, [2, 2])) == (2, 0, 2, 0)
         # quadratic parts 1e-8 apart: the two large roots (|x| ≈ 1e8) are finite
@@ -101,7 +101,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @test any(r -> abs(r.x[1] / 1e60 - 1) < 1e-10 && abs(r.x[2] / 1e40 + 1) < 1e-10, rs)
     end
     @testset "winding number family d = $d" for d in (2, 4)
-        # HC.jl test: d + 1 finite solutions, the rest at infinity
+        # v2 test: d + 1 finite solutions, the rest at infinity
         f = [(0.257x^d - 0.139y) * (-1.73x - 0.199y) + 1, (0.257x^d - 0.139y) * (1.79x - 1.32y) + 1]
         @test counts(run_endgame([x, y], f, [d + 1, d + 1])) == (d + 1, 0, d * (d + 1), 0)
     end

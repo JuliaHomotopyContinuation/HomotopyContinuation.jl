@@ -21,14 +21,14 @@ url = "https://arxiv.org/abs/2104.10146"
 
 [solutions]
 generic_nonsingular = 72
-count_source = "Exact 72 = 6 * 12 (80 Bezout minus 8 at infinity); verified 72/72 by HC.jl monodromy."
-target_endpoints = "At [0,0,0]: 0 regular; 72/72 collapse onto two non-reduced mult-2 corank-2 lines t*(1,w,w^2) meeting at embedded corank-3 origin (amult=38, dual deg 10; HC.jl fails 48/72)."
+count_source = "Exact 72 = 6 * 12 (80 Bezout minus 8 at infinity); verified 72/72 by v2 monodromy."
+target_endpoints = "At [0,0,0]: 0 regular; 72/72 collapse onto two non-reduced mult-2 corank-2 lines t*(1,w,w^2) meeting at embedded corank-3 origin (amult=38, dual deg 10; v2 fails 48/72)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=72) in HC.jl 2.22.4 (warm t=0.0022s, reg=0, real=0, sing=16, inf=0, fail=48) and Wndr.jl (warm t=0.0357s, reg=0, cert=0/0, real=0, sing=72[cl=13,iso=1,non=12,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 3x3 PDE power-sum ideal J_{2,5,8} at c=0 (HC.jl fails 48/72 paths!): Wndr.jl resolves all 72/72 paths with 0 fail ([2=>12, 48=>1], correctly marking all 12 off-origin clusters on the two non-reduced corank-2 lines as isolated=false). WNDR ISSUE (FALSE isolated=true on embedded mult-48 origin (0,0,0), r0=0/3): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:251), probes #2/#4 land dead-center on the mult-2 lines (res=2.0e-20/1.6e-20, r_cur=1/3) but are rejected by _passes_euler_residual (eul=false) on the order-8 vanishing row."
+method = "Live-verified on identical cached generic starts (S0=72) in v2.22.4 (warm t=0.0022s, reg=0, real=0, sing=16, inf=0, fail=48) and Wndr.jl (warm t=0.0357s, reg=0, cert=0/0, real=0, sing=72[cl=13,iso=1,non=12,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). 3x3 PDE power-sum ideal J_{2,5,8} at c=0 (v2 fails 48/72 paths!): Wndr.jl resolves all 72/72 paths with 0 fail ([2=>12, 48=>1], correctly marking all 12 off-origin clusters on the two non-reduced corank-2 lines as isolated=false). WNDR ISSUE (FALSE isolated=true on embedded mult-48 origin (0,0,0), r0=0/3): in _probe_embedded_positive_dim! (src/endgame/deflation.jl:251), probes #2/#4 land dead-center on the mult-2 lines (res=2.0e-20/1.6e-20, r_cur=1/3) but are rejected by _passes_euler_residual (eul=false) on the order-8 vanishing row."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -25,13 +25,13 @@ url = "https://arxiv.org/abs/2203.06530"
 
 [solutions]
 generic_nonsingular = 24
-count_source = "Exact generic root count 24 (4x Bezout deficit vs 96, proven across all 4 algebraic branches); verified by HC.jl polyhedral homotopy."
+count_source = "Exact generic root count 24 (4x Bezout deficit vs 96, proven across all 4 algebraic branches); verified by v2 polyhedral homotopy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in HC.jl 2.22.4 (0.002s: reg=23, cert=23, real_cert=7, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.001s, 0.43x HC: reg=24, cert=24/24 [dist=24, real=8], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 24/24 equilibria (8 real, 0 fail) in 0.001s (2.3x faster than HC.jl), beating HC.jl 2.22.4 which fails 1/24 paths (23 reg, 7 real, 1 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=24, 8 threads) in v2.22.4 (0.002s: reg=23, cert=23, real_cert=7, sing=0, inf=0, fail=1) and Wndr.jl b875215 (0.001s, 0.43x v2: reg=24, cert=24/24 [dist=24, real=8], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 24/24 equilibria (8 real, 0 fail) in 0.001s (2.3x faster than v2), beating v2.22.4 which fails 1/24 paths (23 reg, 7 real, 1 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

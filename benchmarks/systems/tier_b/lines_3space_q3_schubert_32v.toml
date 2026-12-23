@@ -75,13 +75,13 @@ url = "https://arxiv.org/abs/2511.21333"
 
 [solutions]
 generic_nonsingular = 2304
-count_source = "Exact Corollary 3.4 Schubert degree gamma_u = 2,304 for Q_3 at u=(2,3,2,3,3,2,3,2); verified via HC.jl monodromy."
+count_source = "Exact Corollary 3.4 Schubert degree gamma_u = 2,304 for Q_3 at u=(2,3,2,3,3,2,3,2); verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=2304) in HC.jl 2.22.4 (t=4.3745s, reg=2304, cert=2304, real=636, sing=0, inf=0, fail=0) and Wndr.jl (t=0.8347s, reg=2304, cert=2304/2304, real=636, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.66e-10). 32-variable pure quadratic 3-cube Q_3 Landau line-incidence Schubert system (2,304 roots, 1.86e6x Bezout deficit): Wndr.jl is 5.24x faster than HC.jl (0.835s vs 4.375s), certifying ALL 2,304/2,304 roots (636 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=2304) in v2.22.4 (t=4.3745s, reg=2304, cert=2304, real=636, sing=0, inf=0, fail=0) and Wndr.jl (t=0.8347s, reg=2304, cert=2304/2304, real=636, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=4.66e-10). 32-variable pure quadratic 3-cube Q_3 Landau line-incidence Schubert system (2,304 roots, 1.86e6x Bezout deficit): Wndr.jl is 5.24x faster than v2 (0.835s vs 4.375s), certifying ALL 2,304/2,304 roots (636 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

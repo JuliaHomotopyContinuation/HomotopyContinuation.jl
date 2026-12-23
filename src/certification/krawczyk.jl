@@ -3,7 +3,7 @@ export certify, Certificate, CertificationResult, is_certified, certificates,
     duplicate_groups, distinctness_proven
 
 # Certification of endpoints with the Krawczyk operator and ε-inflation (Breiding, Rose,
-# Timme 2023; ported from HC.jl's certification.jl). For an approximate zero x̃ of a square
+# Timme 2023; ported from v2's certification.jl). For an approximate zero x̃ of a square
 # system F, a nonsingular matrix C ≈ J(x̃)⁻¹ and a polydisk X ∋ x̃,
 #
 #     K(x̃, X) = x̃ - C F(x̃) + (I - C J(X)) (X - x̃).

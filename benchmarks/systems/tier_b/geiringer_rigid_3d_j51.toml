@@ -47,6 +47,6 @@ description = "Squared edge lengths d_{u,v} for the 18 edges outside the fixed t
 
 [verification]
 status = "verified"
-method = "Live verified on exact 640 cached generic monodromy starts (batch4_starts.jls). HC.jl 2.22.4: 640/640 nonsingular (104 real), 0 fail in 0.199s (8t). Wndr.jl: 640/640 certified distinct (104 real), 0 fail in 0.246s (8t)."
+method = "Live verified on exact 640 cached generic monodromy starts (batch4_starts.jls). v2.22.4: 640/640 nonsingular (104 real), 0 fail in 0.199s (8t). Wndr.jl: 640/640 certified distinct (104 real), 0 fail in 0.246s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

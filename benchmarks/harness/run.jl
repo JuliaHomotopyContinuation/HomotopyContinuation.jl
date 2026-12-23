@@ -1,11 +1,11 @@
-# HomotopyContinuation side of the harness: track HC.jl's start solutions p₀ → p₁ with HomotopyContinuation's tracker.
+# HomotopyContinuation side of the harness: track v2's start solutions p₀ → p₁ with HomotopyContinuation's tracker.
 #
 #   julia --project=benchmarks benchmarks/harness/run.jl <label> [interpreted] [scaled]
 #
 # `scaled` tracks every system after a fixed random rescaling G(y) = c .* F(D y), with
 # row factors cᵢ and column factors D = diag(dⱼ) drawn from 10^U(-3, 3) (seeded), from
 # y₀ = D⁻¹ x₀. The scaling wraps the unchanged program (`Scaled` below): inputs are
-# multiplied by d, outputs by c. Endpoints are mapped back (x = D y) before they are compared with HC.jl
+# multiplied by d, outputs by c. Endpoints are mapped back (x = D y) before they are compared with v2
 # and certified, and system names get the suffix `~scaled`. A scaling-invariant tracker
 # gives the same steps and failures with and without it.
 #
@@ -83,7 +83,7 @@ open(joinpath(RESULTS, results_file), "w") do io
         "solves", "seconds", "t", "accuracy", "hc_status", "hc_accepted", "hc_seconds",
         "matches_hc"], '\t'))
     @printf("%-34s %6s %8s %6s %6s %9s %9s %10s %10s\n", "system", "paths", "success",
-        "dups", "≠HC", "steps", "HC steps", "µs/path", "HC µs/path")
+        "dups", "≠v2", "steps", "v2 steps", "µs/path", "v2 µs/path")
     for f in sort(filter(endswith(".jls"), readdir(CACHE)))
         data = deserialize(joinpath(CACHE, f))
         sys = load_system(data.system)

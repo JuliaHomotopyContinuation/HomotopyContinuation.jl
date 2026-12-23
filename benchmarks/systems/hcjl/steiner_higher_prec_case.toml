@@ -1,6 +1,6 @@
 name = "steiner_higher_prec_case"
 tier = "HC"
-description = "Single-path tracking test case for the Steiner conic system (identical equations to tier_a/steiner_conics.toml / HC.jl steiner()). Complex start parameters p, real target parameters q; the path passes close to a singularity, so the residual needs extended precision for 1-2 steps. HC.jl tracks s_p from p to q (must reach s_q) and back (must return to s_p)."
+description = "Single-path tracking test case for the Steiner conic system (identical equations to tier_a/steiner_conics.toml / v2 steiner()). Complex start parameters p, real target parameters q; the path passes close to a singularity, so the residual needs extended precision for 1-2 steps. v2 tracks s_p from p to q (must reach s_q) and back (must return to s_p)."
 tags = [
   "enumerative-geometry",
   "single-path",
@@ -157,6 +157,6 @@ used_in = "benchmarks/run_system_benchmark.jl times evaluate!, evaluate_and_jaco
 
 [verification]
 status = "verified"
-method = "HC.jl Tracker(ParameterHomotopy(F, p, q)) from s_p: :success for AD = 0..3 (104 steps), |solution - s_q| = 4.6e-15; residuals |F(s_p, p)| = 1.2e-12, |F(s_q, q)| = 1.8e-14."
+method = "v2 Tracker(ParameterHomotopy(F, p, q)) from s_p: :success for AD = 0..3 (104 steps), |solution - s_q| = 4.6e-15; residuals |F(s_p, p)| = 1.2e-12, |F(s_q, q)| = 1.8e-14."
 hc_version = "2.22.4"
 date = "2026-11-07"

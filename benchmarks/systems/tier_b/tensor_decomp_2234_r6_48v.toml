@@ -90,6 +90,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=2880, 8 threads) in HC.jl 2.22.4 (7.539s: reg=2880, cert=2880, real_cert=720, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.928s, 0.12x HC: reg=2880, cert=2880/2880 [dist=2880, real=720], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 48-variable 4-way (2,2,3,4) rank-6 tensor decomposition (2,880 = 4*6! roots, 2.75e25x Bezout deficit): Wndr.jl is 8.12x faster than HC.jl (0.928s vs 7.539s), certifying ALL 2,880/2,880 roots (720 real = 1 full S_6 orbit, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=2880, 8 threads) in v2.22.4 (7.539s: reg=2880, cert=2880, real_cert=720, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.928s, 0.12x v2: reg=2880, cert=2880/2880 [dist=2880, real=720], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 48-variable 4-way (2,2,3,4) rank-6 tensor decomposition (2,880 = 4*6! roots, 2.75e25x Bezout deficit): Wndr.jl is 8.12x faster than v2 (0.928s vs 7.539s), certifying ALL 2,880/2,880 roots (720 real = 1 full S_6 orbit, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"

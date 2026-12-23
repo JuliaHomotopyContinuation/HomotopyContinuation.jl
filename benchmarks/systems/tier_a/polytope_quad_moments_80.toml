@@ -32,13 +32,13 @@ url = "https://arxiv.org/abs/1807.10258"
 
 [solutions]
 generic_nonsingular = 80
-count_source = "Exact fiber degree 80 = 8 * 10 (Kohn et al. 2018, Ex. 6.2); verified by HC.jl monodromy (80/80 all real on Ex. 6.2)."
+count_source = "Exact fiber degree 80 = 8 * 10 (Kohn et al. 2018, Ex. 6.2); verified by v2 monodromy (80/80 all real on Ex. 6.2)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in HC.jl 2.22.4 (0.021s: reg=80, cert=80, real_cert=80, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.013s, 0.62x HC: reg=80, cert=80/80 [dist=80, real=80], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 80/80 solutions rigorously certified real on verbatim Example 6.2 quadrilateral."
+method = "Live-verified on identical cached generic start set (|S0|=80, 8 threads) in v2.22.4 (0.021s: reg=80, cert=80, real_cert=80, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.013s, 0.62x v2: reg=80, cert=80/80 [dist=80, real=80], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). All 80/80 solutions rigorously certified real on verbatim Example 6.2 quadrilateral."
 hc_version = "2.22.4"
 date = "2026-12-09"

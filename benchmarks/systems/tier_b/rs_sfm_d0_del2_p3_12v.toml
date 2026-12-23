@@ -42,6 +42,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=1136, 8 threads) in HC.jl 2.22.4 (0.322s: reg=1130, cert=1130, real_cert=6, sing=0, inf=0, fail=6) and Wndr.jl b875215 (1.760s, 5.46x HC: reg=1136, cert=1136/1136 [dist=1136, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 1,136/1,136 rolling-shutter SfM roots (6 real, 0 fail), recovering all 6 paths that HC.jl 2.22.4 fails (1,130 reg, 6 fail); steady-state warm time is 0.085s (0.26x HC, 3.8x faster than HC.jl; 1.760s in batch run was first-call JIT)."
+method = "Live-verified on identical cached generic start set (|S0|=1136, 8 threads) in v2.22.4 (0.322s: reg=1130, cert=1130, real_cert=6, sing=0, inf=0, fail=6) and Wndr.jl b875215 (1.760s, 5.46x v2: reg=1136, cert=1136/1136 [dist=1136, real=6], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies ALL 1,136/1,136 rolling-shutter SfM roots (6 real, 0 fail), recovering all 6 paths that v2.22.4 fails (1,130 reg, 6 fail); steady-state warm time is 0.085s (0.26x v2, 3.8x faster than v2; 1.760s in batch run was first-call JIT)."
 hc_version = "2.22.4"
 date = "2026-12-09"

@@ -1289,7 +1289,7 @@ const OVERDETERMINED_SUITE = [
      supports_monodromy = true, build = build_eigenvector_pencil_n4_slice,
      notes = "6x4 (ex=2), 6 roots; 4 determinantal cubics + slice + chart (genus-3 sextic curve)."),
     (name = "minors_3x5_linear", tier = :smoke, arxiv = "hcjl-minors",
-     citation = "Linear-entry parameterized companion to HC.jl minors_3x5 (benchmarks/systems/hcjl/minors_3x5.toml)",
+     citation = "Linear-entry parameterized companion to v2 minors_3x5 (benchmarks/systems/hcjl/minors_3x5.toml)",
      supports_monodromy = true, build = build_minors_3x5_linear,
      notes = "10x3 (ex=7), 10 roots (vs 27 squared Bezout); pure cubic determinantal minors."),
     (name = "five_point_demazure_reduced", tier = :smoke, arxiv = "2112.03444",

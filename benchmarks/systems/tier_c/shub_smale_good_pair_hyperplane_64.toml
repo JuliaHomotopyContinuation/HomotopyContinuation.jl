@@ -20,7 +20,7 @@ url = "https://arxiv.org/abs/0912.0920"
 
 [solutions]
 generic_nonsingular = 64
-count_source = "Exact full-Bezout count 4^3 = 64 with zero infinity roots; verified via HC.jl polyhedral solve."
+count_source = "Exact full-Bezout count 4^3 = 64 with zero infinity roots; verified via v2 polyhedral solve."
 target_endpoints = "1 well-conditioned regular root at (0,0,0) + 63 paths collapsing onto the non-reduced mult-3 hyperplane {x1+x2+x3=1} (rank 0/3, vanishing through order 2)."
 
 [parametrization]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=64) in HC.jl 2.22.4 (t=0.0026s, reg=1, cert=1, real=1, sing=21, inf=0, fail=0) and Wndr.jl (t=0.0337s, reg=1, cert=1/1, real=1, sing=63[cl=21,iso=0,non=21,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact match: certifies 1/1 well-conditioned origin root and classifies all 21 mult-3 clusters (63 paths) on the non-reduced rank-0/3 hyperplane {x1+x2+x3=1} as isolated=false (noniso=21/21, 0 fail); warm time 0.016s (6.3x HC)."
+method = "Live-verified on identical cached generic starts (S0=64) in v2.22.4 (t=0.0026s, reg=1, cert=1, real=1, sing=21, inf=0, fail=0) and Wndr.jl (t=0.0337s, reg=1, cert=1/1, real=1, sing=63[cl=21,iso=0,non=21,unk=0,inc=0], inf=0, fail=0, max|F|=0.00e+00). Exact match: certifies 1/1 well-conditioned origin root and classifies all 21 mult-3 clusters (63 paths) on the non-reduced rank-0/3 hyperplane {x1+x2+x3=1} as isolated=false (noniso=21/21, 0 fail); warm time 0.016s (6.3x v2)."
 hc_version = "2.22.4"
 date = "2026-12-10"

@@ -17,14 +17,14 @@ equations = [
 ]
 
 [source]
-citation = "E. Lupoian, 'Three-Torsion Subgroups and Wild Conductor Exponents of Plane Quartics', arXiv:2401.13577 (2024), Section 3.1 (p. 4) & Section 4.3 (pp. 7-8); code in https://github.com/ElviraLupoian/Genus3Conductors (schemes.m, HC.jl)."
+citation = "E. Lupoian, 'Three-Torsion Subgroups and Wild Conductor Exponents of Plane Quartics', arXiv:2401.13577 (2024), Section 3.1 (p. 4) & Section 4.3 (pp. 7-8); code in https://github.com/ElviraLupoian/Genus3Conductors (schemes.m, v2)."
 url = "https://github.com/ElviraLupoian/Genus3Conductors"
 file = "Genus3Conductors:schemes.m (threeTorsScheme on C1)"
 
 [solutions]
 count_known = false
-count_source = "Target C1 has 3^6 - 1 = 728 nontrivial 3-torsion points on Jac(C1) (arXiv:2401.13577 p. 7-8). Its expanded monomial-support coefficient family has 27,619 BKK polyhedral paths (mixed volume) with ~24,500+ generic finite nonsingular roots (~3,085 at infinity); HC.jl 2.22.4 generic polyhedral dropped 39-164 startvalue-singular paths across seeds, yielding 24,477 cached generic starts (seed 2)."
-target_endpoints = "728 isolated regular 3-torsion solutions of C1 alongside massive positive-dimensional singular (~11,731 paths) and at-infinity (~12,004 paths) degenerations. arXiv:2401.13577 reported HC.jl missed 2/728 roots on C1 (reproduced live below: 726/728 direct polyhedral)."
+count_source = "Target C1 has 3^6 - 1 = 728 nontrivial 3-torsion points on Jac(C1) (arXiv:2401.13577 p. 7-8). Its expanded monomial-support coefficient family has 27,619 BKK polyhedral paths (mixed volume) with ~24,500+ generic finite nonsingular roots (~3,085 at infinity); v2.22.4 generic polyhedral dropped 39-164 startvalue-singular paths across seeds, yielding 24,477 cached generic starts (seed 2)."
+target_endpoints = "728 isolated regular 3-torsion solutions of C1 alongside massive positive-dimensional singular (~11,731 paths) and at-infinity (~12,004 paths) degenerations. arXiv:2401.13577 reported v2 missed 2/728 roots on C1 (reproduced live below: 726/728 direct polyhedral)."
 expected_outcome = "All 728 regular solutions recovered cleanly without missed roots, and fast endgame termination on the ~23,700 singular/at-infinity paths."
 
 [parametrization]
@@ -33,4 +33,4 @@ description = "Fixed arithmetic-geometry instance stored in expanded monomial fo
 
 [verification]
 status = "partial"
-method = "Generated symbolically via exact Genus3Conductors/schemes.m algorithm on C1 (shifted z->z-x). Live HC.jl 2.22.4 direct target polyhedral (27,619 paths, 99.1s): 726/728 nonsing (exact live repro of paper's 2 missed roots!) + 8,261 sing + 12,448 inf + 3,671 FAILED. Generic coeff polyhedral (27,619 paths, 57.15s): 24,477 nonsing + 18 sing + 3,085 inf + 39 failed (:terminated_invalid_startvalue_singular_jacobian). Comparing p0->C1 on those exact 24,477 starts: HC.jl 2.22.4 (62.88s, 2.57 ms/path) got 723 nonsing + 8,198 sing + 10,222 inf + 2,717 FAILED (2,332 max_extended_steps, 230 step_size_too_small, 149 accuracy_limit, 4 max_steps, 2 invalid_start); Wndr.jl (156.4s manual 8-thread / ~44 ms/path single-thread — 17x slower per path!) got 723/723 CERTIFIED distinct regular (26 real) + 11,731 sing + 12,004 inf + ONLY 19 :endgame_failed (143x fewer failures than HC.jl; the 5 missing of 728 are due to incomplete generic polyhedral start set S0, while Wndr.jl's 17x slowdown is caused by 1,385-2,537 endgame steps on winding-3 at_infinity paths and 3,500-4,500 steps on positive-dimensional singular paths)."
+method = "Generated symbolically via exact Genus3Conductors/schemes.m algorithm on C1 (shifted z->z-x). Live v2.22.4 direct target polyhedral (27,619 paths, 99.1s): 726/728 nonsing (exact live repro of paper's 2 missed roots!) + 8,261 sing + 12,448 inf + 3,671 FAILED. Generic coeff polyhedral (27,619 paths, 57.15s): 24,477 nonsing + 18 sing + 3,085 inf + 39 failed (:terminated_invalid_startvalue_singular_jacobian). Comparing p0->C1 on those exact 24,477 starts: v2.22.4 (62.88s, 2.57 ms/path) got 723 nonsing + 8,198 sing + 10,222 inf + 2,717 FAILED (2,332 max_extended_steps, 230 step_size_too_small, 149 accuracy_limit, 4 max_steps, 2 invalid_start); Wndr.jl (156.4s manual 8-thread / ~44 ms/path single-thread — 17x slower per path!) got 723/723 CERTIFIED distinct regular (26 real) + 11,731 sing + 12,004 inf + ONLY 19 :endgame_failed (143x fewer failures than v2; the 5 missing of 728 are due to incomplete generic polyhedral start set S0, while Wndr.jl's 17x slowdown is caused by 1,385-2,537 endgame steps on winding-3 at_infinity paths and 3,500-4,500 steps on positive-dimensional singular paths)."

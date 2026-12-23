@@ -37,13 +37,13 @@ url = "https://arxiv.org/abs/2511.07316"
 
 [solutions]
 generic_nonsingular = 3000
-count_source = "Exact Theorem 7.7 formula 7! - 3*6! + 5! = 3,000 (Betti et al. 2026, Ex. 7.4); verified by HC.jl monodromy (3,000/3,000 all real)."
+count_source = "Exact Theorem 7.7 formula 7! - 3*6! + 5! = 3,000 (Betti et al. 2026, Ex. 7.4); verified by v2 monodromy (3,000/3,000 all real)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=3000, 8 threads) in HC.jl 2.22.4 (0.111s: reg=3000, cert=3000, real_cert=3000, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.038s, 0.34x HC: reg=3000, cert=3000/3000 [dist=3000, real=3000], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 2.9x faster than HC.jl (0.038s vs 0.111s) on genuine rational K_10 minus K_3 CHY system, rigorously certifying ALL 3,000/3,000 REAL solutions."
+method = "Live-verified on identical cached generic start set (|S0|=3000, 8 threads) in v2.22.4 (0.111s: reg=3000, cert=3000, real_cert=3000, sing=0, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.038s, 0.34x v2: reg=3000, cert=3000/3000 [dist=3000, real=3000], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 2.9x faster than v2 (0.038s vs 0.111s) on genuine rational K_10 minus K_3 CHY system, rigorously certifying ALL 3,000/3,000 REAL solutions."
 hc_version = "2.22.4"
 date = "2026-12-09"

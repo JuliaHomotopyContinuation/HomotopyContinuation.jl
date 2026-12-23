@@ -1,7 +1,7 @@
 # Large certification jobs and interrupt recovery
 
 Tests on 12 December 2026 used Julia 1.13.3 with four worker threads.
-The HomotopyContinuation baseline was `046b9b4`. The HC tests used HomotopyContinuation.jl
+The HomotopyContinuation baseline was `046b9b4`. The v2 tests used HomotopyContinuation.jl
 2.24.1 in a separate Julia environment.
 
 For the results of a standard `solve(F)`, see the
@@ -12,7 +12,7 @@ For the results of a standard `solve(F)`, see the
 A certificate proves that a root exists in a box. Two paths can reach the
 same root. A large job needs a way to find which boxes require comparison.
 
-[HC](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L3707-L3745)
+[v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L3707-L3745)
 divides the real part of one coordinate into intervals. It tracks selected
 paths again to check smaller groups. If all roots have the same first
 coordinate, this coordinate cannot separate them.
@@ -53,32 +53,32 @@ had 16 roots on a grid, 16 roots with first coordinate 1, or 8 selected
 starts. The [batch tests](../test/streaming_certification_test.jl) also
 check repeated roots, unresolved boxes and arbitrary precision proofs.
 
-The [HC test](../benchmarks/hc/partition_check.jl) ran 10 times for each
+The [v2 test](../benchmarks/hc/partition_check.jl) ran 10 times for each
 combination of options. A limit of two forces splits on small systems.
 The initial boundaries were −2 and 2. The maximum depth was 12.
 
-| HC 2.24.1 | Runs | Incorrect counts | Exceptions |
+| v2.24.1 | Runs | Incorrect counts | Exceptions |
 |---|---:|---:|---:|
 | Limit 50,000, serial and threaded | 80 | 0 | 0 |
 | Limit 2, serial | 110 | 0 | 0 |
 | Limit 2, threaded | 110 | 11 | 2 |
 
-With oversized groups enabled, HC sometimes counted 15 of 16 distinct
+With oversized groups enabled, v2 sometimes counted 15 of 16 distinct
 roots. For four starts at 1, −1, 1, −1 it sometimes counted three distinct
 roots of `x² − 1`. The counts varied between runs. The exceptions occurred
 when a worker tried to store an interval in an array of type `Vector{Nothing}`.
 
-HC can skip the distinctness check for oversized groups. For `x = 1`
+v2 can skip the distinctness check for oversized groups. For `x = 1`
 and `y^16 = 1`, it reported 16 certificates and zero distinct roots
 when the limit was two and it skipped that group. This is documented
 behavior. In 47 of the 300 runs, the test checked the certificate count
-only because HC could skip some groups.
+only because v2 could skip some groups.
 
-The [proposed HC patch](../benchmarks/hc/hc-2.24.1-iterator.patch) makes
+The [proposed v2 patch](../benchmarks/hc/hc-2.24.1-iterator.patch) makes
 the certificate and interval variables local to each worker callback.
 It also lets the two arrays hold an interval or `nothing`. A separate
-copy of HC passed 1,500 runs with the patch. Of those, 200 checked the
-certificate count only. This test does not cover the full HC test suite.
+copy of v2 passed 1,500 runs with the patch. Of those, 200 checked the
+certificate count only. This test does not cover the full v2 test suite.
 
 ## Time and memory
 
@@ -145,8 +145,8 @@ The clean regression runs also used `--compile=min`.
 
 ## Repeat the tests
 
-Use a separate environment for HC. The historical benchmark project uses
-an older version. The HC test exits with an error if it detects incorrect
+Use a separate environment for v2. The historical benchmark project uses
+an older version. The v2 test exits with an error if it detects incorrect
 counts or interval assignment errors.
 
 ```sh
@@ -157,6 +157,6 @@ julia --project="$hc_project" -e 'using Pkg; Pkg.add(PackageSpec(name="HomotopyC
 REPEATS=10 julia --project="$hc_project" -t4 benchmarks/hc/partition_check.jl
 ```
 
-Apply the optional patch only to a separate checkout of HC 2.24.1.
+Apply the optional patch only to a separate checkout of v2.24.1.
 Use that checkout as the active project and repeat the last command
 with `REPEATS=50`.

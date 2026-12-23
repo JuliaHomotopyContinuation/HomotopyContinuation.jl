@@ -34,7 +34,7 @@ url = "https://arxiv.org/abs/2102.06206"
 
 [solutions]
 generic_nonsingular = 360
-count_source = "Exact 6!/2! = 360 (Eq. 2.8); verified 360/360 by HC.jl monodromy."
+count_source = "Exact 6!/2! = 360 (Eq. 2.8); verified 360/360 by v2 monodromy."
 target_endpoints = "At z6=0, z7=1: 24 isolated all-real regular roots on M_{0,7} + 336 paths crashing into non-commuting 0/0 puncture-collision poles (96 at z=0, 96 at z=1, 144 at both)."
 
 [parametrization]
@@ -42,6 +42,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=360) in HC.jl 2.22.4 (warm t=0.0084s, reg=116, real=255, sing=139, inf=0, fail=0) and Wndr.jl (warm t=0.0532s, reg=24, cert=24/24, real=24, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=336, fail=0, max|F|=1.17e-13). Signature win on genuine rational 4x4 partial configuration space C(9,4) dual puncture collision (z6=0, z7=1): HC.jl 2.22.4 misclassifies 92 finite 0/0 puncture-collision poles as nonsingular (reporting reg=116, sing=139), whereas Wndr.jl certifies the exact 24/24 ALL-REAL surviving M_{0,7} roots (max|F|=1.2e-13) and cleanly rejects all 336/336 colliding poles (0 fail)."
+method = "Live-verified on identical cached generic starts (S0=360) in v2.22.4 (warm t=0.0084s, reg=116, real=255, sing=139, inf=0, fail=0) and Wndr.jl (warm t=0.0532s, reg=24, cert=24/24, real=24, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=336, fail=0, max|F|=1.17e-13). Signature win on genuine rational 4x4 partial configuration space C(9,4) dual puncture collision (z6=0, z7=1): v2.22.4 misclassifies 92 finite 0/0 puncture-collision poles as nonsingular (reporting reg=116, sing=139), whereas Wndr.jl certifies the exact 24/24 ALL-REAL surviving M_{0,7} roots (max|F|=1.2e-13) and cleanly rejects all 336/336 colliding poles (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

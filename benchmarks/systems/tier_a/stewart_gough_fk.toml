@@ -51,7 +51,7 @@ notes = "example_parameters = Dietmaier's data (40 real postures) in the order o
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a hand-made start pair (random pose with complex unit vectors, random A/B, leg lengths L_i computed); then parameter homotopy to Dietmaier's example_parameters: 40 nonsingular, all 40 real."
+method = "v2 monodromy_solve from a hand-made start pair (random pose with complex unit vectors, random A/B, leg lengths L_i computed); then parameter homotopy to Dietmaier's example_parameters: 40 nonsingular, all 40 real."
 hc_version = "2.22.4"
 verified_count = 40
 date = "2026-11-07"

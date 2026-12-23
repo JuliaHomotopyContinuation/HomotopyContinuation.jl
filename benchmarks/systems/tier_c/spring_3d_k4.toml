@@ -1,6 +1,6 @@
 name = "spring_3d_k4"
 tier = "C"
-description = "3D complete-graph K4 linear translational spring network in inverse-length formulation (arXiv:2609.03143, Section 2.2 & Section 3.4 Fig. 7), using the standard rigid coordinate frame p1=(0,0,0), p2=(x2,0,0), p3=(x3,y3,0), p4=(x4,y4,z4) with force-balance equations (F2x, F3x, F3y, F4x, F4y, F4z). 12 degree-4 equations in 12 unknowns and 12 parameters (k_ij, l_ij) with 8,000 affine polyhedral paths (~880 generic nonsingular roots; monodromy from a single seed stalls at 50-204 due to disconnected incidence variety). At target_parameters (all k_ij = 0.5, l_ij = 1.0), 3D tetrahedron equilibria coexist with planar z4=0 singular equilibria and y3=0 degeneracies, causing massive path failures in HC.jl and false :at_infinity misclassification in Wndr.jl."
+description = "3D complete-graph K4 linear translational spring network in inverse-length formulation (arXiv:2609.03143, Section 2.2 & Section 3.4 Fig. 7), using the standard rigid coordinate frame p1=(0,0,0), p2=(x2,0,0), p3=(x3,y3,0), p4=(x4,y4,z4) with force-balance equations (F2x, F3x, F3y, F4x, F4y, F4z). 12 degree-4 equations in 12 unknowns and 12 parameters (k_ij, l_ij) with 8,000 affine polyhedral paths (~880 generic nonsingular roots; monodromy from a single seed stalls at 50-204 due to disconnected incidence variety). At target_parameters (all k_ij = 0.5, l_ij = 1.0), 3D tetrahedron equilibria coexist with planar z4=0 singular equilibria and y3=0 degeneracies, causing massive path failures in v2 and false :at_infinity misclassification in Wndr.jl."
 tags = ["mechanics", "spring-network", "singular-endpoint", "dimensional-singularization", "excess-paths", "monodromy-disconnected", "paper-extracted", "arxiv:2609.03143"]
 variables = ["x2", "x3", "y3", "x4", "y4", "z4", "I12", "I13", "I14", "I23", "I24", "I34"]
 parameters = ["k12", "k13", "k14", "k23", "k24", "k34", "l12", "l13", "l14", "l23", "l24", "l34"]
@@ -27,7 +27,7 @@ file = "arXiv:2609.03143 Section 2.2 & Fig. 7"
 
 [solutions]
 generic_nonsingular = 880
-count_source = "HC.jl 2.22.4 polyhedral solve at generic complex parameters (8,000 affine paths -> 880 nonsingular + 7,012 inf + 108 failed; lower bound if any failed paths were finite). Monodromy from a single seed finds only 50-204 roots due to disconnected incidence variety."
+count_source = "v2.22.4 polyhedral solve at generic complex parameters (8,000 affine paths -> 880 nonsingular + 7,012 inf + 108 failed; lower bound if any failed paths were finite). Monodromy from a single seed finds only 50-204 roots due to disconnected incidence variety."
 target_endpoints = "344 nonsingular equilibria (104 real: 8 3D tetrahedra + 48 xy-plane + 48 xz-plane) + >=55-128 finite singular planar (z4=0) equilibria (norm ~4.3-131, residual ~1e-16) + diverging paths."
 expected_outcome = "344 distinct regular endpoints + accurate singular classification of the finite z4=0 planar equilibria (not misclassified as :at_infinity)."
 
@@ -37,7 +37,7 @@ description = "6 spring stiffnesses k_ij and 6 rest lengths l_ij for the 6 edges
 
 [verification]
 status = "partial"
-method = "HC.jl 2.22.4: generic polyhedral tracks 8,000 paths -> 880 nonsingular + 7,012 inf + 108 FAILED; parameter homotopy p0 -> target (880 paths) gives 344 nonsingular (104 real) + 55 finite singular (z4=0, norm 4.3-131, residual 2.5e-16..4.5e-12) + 304 inf + 177 FAILED; direct target polyhedral gives 344 nonsingular + 128 singular + 173 FAILED. Wndr.jl (p0 -> target, 880 paths): 344/344 certified regular (104 real), 0 failed, but MISCLASSIFIES all 55+ finite singular endpoints as :at_infinity (sing=0, inf=536; 19.64s)."
+method = "v2.22.4: generic polyhedral tracks 8,000 paths -> 880 nonsingular + 7,012 inf + 108 FAILED; parameter homotopy p0 -> target (880 paths) gives 344 nonsingular (104 real) + 55 finite singular (z4=0, norm 4.3-131, residual 2.5e-16..4.5e-12) + 304 inf + 177 FAILED; direct target polyhedral gives 344 nonsingular + 128 singular + 173 FAILED. Wndr.jl (p0 -> target, 880 paths): 344/344 certified regular (104 real), 0 failed, but MISCLASSIFIES all 55+ finite singular endpoints as :at_infinity (sing=0, inf=536; 19.64s)."
 hc_version = "2.22.4"
 verified_count = 880
 date = "2026-12-09"

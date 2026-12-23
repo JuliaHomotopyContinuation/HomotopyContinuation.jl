@@ -23,14 +23,14 @@ url = "https://arxiv.org/abs/1802.09436"
 
 [solutions]
 generic_nonsingular = 16
-count_source = "Exact Bezout 4*4 = 16; verified 16/16 by HC.jl monodromy."
-target_endpoints = "At [0,0,0,0,-2,-2]: 0 inf; 3 regular + 1 corank-1 mult-2 extraneous point + 1 isolated corank-2 mult-5 + 1 isolated corank-2 mult-6 (3+2+5+6=16; HC.jl fails 12/16)."
+count_source = "Exact Bezout 4*4 = 16; verified 16/16 by v2 monodromy."
+target_endpoints = "At [0,0,0,0,-2,-2]: 0 inf; 3 regular + 1 corank-1 mult-2 extraneous point + 1 isolated corank-2 mult-5 + 1 isolated corank-2 mult-6 (3+2+5+6=16; v2 fails 12/16)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=16) in HC.jl 2.22.4 (warm t=0.0134s, reg=3, real=1, sing=0, inf=0, fail=13) and Wndr.jl (warm t=0.0046s, reg=3, cert=3/3, real=1, sing=13[cl=3,iso=3,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=8.20e-13). Signature win on 6x6 non-radical rank-2 Hankel complete intersection (HC.jl fails 13/16 paths!): Wndr.jl is 2.86x faster than HC.jl (0.005s vs 0.013s), certifying all 3/3 regular roots and deflating all 3 isolated singular roots ([2=>1, 5=>1, 6=>1], iso=3/3, dim=0, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=16) in v2.22.4 (warm t=0.0134s, reg=3, real=1, sing=0, inf=0, fail=13) and Wndr.jl (warm t=0.0046s, reg=3, cert=3/3, real=1, sing=13[cl=3,iso=3,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=8.20e-13). Signature win on 6x6 non-radical rank-2 Hankel complete intersection (v2 fails 13/16 paths!): Wndr.jl is 2.86x faster than v2 (0.005s vs 0.013s), certifying all 3/3 regular roots and deflating all 3 isolated singular roots ([2=>1, 5=>1, 6=>1], iso=3/3, dim=0, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

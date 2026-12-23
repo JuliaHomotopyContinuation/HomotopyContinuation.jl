@@ -35,13 +35,13 @@ url = "https://arxiv.org/abs/2304.02157"
 
 [solutions]
 generic_nonsingular = 132
-count_source = "Exact count 132 = 2 * 66 disk quadrics (Mancini et al. 2023, Prop. 1.1); verified by HC.jl polyhedral homotopy."
+count_source = "Exact count 132 = 2 * 66 disk quadrics (Mancini et al. 2023, Prop. 1.1); verified by v2 polyhedral homotopy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=132, 8 threads) in HC.jl 2.22.4 (0.040s: reg=129, cert=129, real_cert=97, sing=0, inf=0, fail=3) and Wndr.jl d7c50fc (0.155s, 3.90x HC: reg=132, cert=132/132 [dist=132, real=100], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 132/132 solutions (100 real, 0 fail; 0.037s steady-state vs 0.155s first-solve cert spike), outperforming HC.jl 2.22.4 which fails 3/132 paths (129/132 certified, 97 real) on the verbatim AQUA close-observations dataset."
+method = "Live-verified on identical cached generic start set (|S0|=132, 8 threads) in v2.22.4 (0.040s: reg=129, cert=129, real_cert=97, sing=0, inf=0, fail=3) and Wndr.jl d7c50fc (0.155s, 3.90x v2: reg=132, cert=132/132 [dist=132, real=100], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl certifies all 132/132 solutions (100 real, 0 fail; 0.037s steady-state vs 0.155s first-solve cert spike), outperforming v2.22.4 which fails 3/132 paths (129/132 certified, 97 real) on the verbatim AQUA close-observations dataset."
 hc_version = "2.22.4"
 date = "2026-12-09"

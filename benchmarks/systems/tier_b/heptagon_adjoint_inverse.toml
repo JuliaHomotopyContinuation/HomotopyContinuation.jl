@@ -47,6 +47,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=12096, 8 threads) in HC.jl 2.22.4 (2.701s: reg=12096, cert=12096, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.838s, 0.31x HC: reg=12096, cert=12096/12096 [dist=12096, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 14-variable planar heptagon quartic adjoint inversion (12,096 = 14*864 roots, D_7 symmetry): Wndr.jl is 3.22x faster than HC.jl (0.838s vs 2.701s), certifying ALL 12,096/12,096 roots (0 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=12096, 8 threads) in v2.22.4 (2.701s: reg=12096, cert=12096, real_cert=0, sing=0, inf=0, fail=0) and Wndr.jl e54dc52+dirty (0.838s, 0.31x v2: reg=12096, cert=12096/12096 [dist=12096, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Genuine rational 14-variable planar heptagon quartic adjoint inversion (12,096 = 14*864 roots, D_7 symmetry): Wndr.jl is 3.22x faster than v2 (0.838s vs 2.701s), certifying ALL 12,096/12,096 roots (0 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

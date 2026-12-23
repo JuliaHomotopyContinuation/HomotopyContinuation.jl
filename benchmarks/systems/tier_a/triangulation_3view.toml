@@ -1,6 +1,6 @@
 name = "triangulation_3view"
 tier = "A"
-description = "Optimal 3-view triangulation (L2 reprojection error) via Lagrange multipliers, GPU-HC formulation: unknowns are the corrected image points (2 per view) and one Lagrange multiplier per epipolar constraint between consecutive views (views 1-2, 2-3); parameters are the fundamental-matrix entries of consecutive view pairs (9 per pair, 3rd row/col folded in) and the measured image points (2 per view)."
+description = "Optimal 3-view triangulation (L2 reprojection error) via Lagrange multipliers, GPU-v2 formulation: unknowns are the corrected image points (2 per view) and one Lagrange multiplier per epipolar constraint between consecutive views (views 1-2, 2-3); parameters are the fundamental-matrix entries of consecutive view pairs (9 per pair, 3rd row/col folded in) and the measured image points (2 per view)."
 tags = [
   "vision",
   "triangulation",
@@ -29,26 +29,26 @@ equations = [
 ]
 
 [source]
-citation = "M. Byrod, K. Josephson, K. Astrom, 'Fast optimal three view triangulation', ACCV 2007; C.-H. Chien, H. Fan, A. Abdelfattah, E. Tsigaridas, S. Tomov, B. Kimia, 'GPU-Based Homotopy Continuation for Minimal Problems in Computer Vision', CVPR 2022. Equations copied from GPU-HC."
+citation = "M. Byrod, K. Josephson, K. Astrom, 'Fast optimal three view triangulation', ACCV 2007; C.-H. Chien, H. Fan, A. Abdelfattah, E. Tsigaridas, S. Tomov, B. Kimia, 'GPU-Based Homotopy Continuation for Minimal Problems in Computer Vision', CVPR 2022. Equations copied from GPU-v2."
 url = "https://github.com/Brown-LEMS/Homotopy-Continuation-Tracker-on-GPU/blob/67df2ab3582eef0ee2aa8e6d3a1c2274ab5105b5/auto-data-gen-tools/p2c-problems/sys_3view_triangulation.m"
-file = "Homotopy-Continuation-Tracker-on-GPU@67df2ab3582eef0ee2aa8e6d3a1c2274ab5105b5:auto-data-gen-tools/p2c-problems/sys_3view_triangulation.m; start/target data in GPU-HC/problems/3view_triangulation/"
+file = "Homotopy-Continuation-Tracker-on-GPU@67df2ab3582eef0ee2aa8e6d3a1c2274ab5105b5:auto-data-gen-tools/p2c-problems/sys_3view_triangulation.m; start/target data in GPU-v2/problems/3view_triangulation/"
 
 [solutions]
 generic_nonsingular = 31
-count_source = "GPU-HC gpuhc_settings.yaml Num_Of_Tracks = 31 (number of start solutions obtained by monodromy). Note: this formulation imposes only the epipolar constraints of consecutive view pairs, so its count differs from the 47 stationary points of exact 3-view triangulation (Stewenius-Schaffalitzky-Nister, ICCV 2005)."
+count_source = "GPU-v2 gpuhc_settings.yaml Num_Of_Tracks = 31 (number of start solutions obtained by monodromy). Note: this formulation imposes only the epipolar constraints of consecutive view pairs, so its count differs from the 47 stationary points of exact 3-view triangulation (Stewenius-Schaffalitzky-Nister, ICCV 2005)."
 
 [parametrization]
 kind = "explicit"
 
 [start_data]
-format = "GPU-HC text: one complex number per line as 'real<TAB>imag'."
-start_parameters = "GPU-HC/problems/3view_triangulation/start_params.txt"
-start_solutions = "GPU-HC/problems/3view_triangulation/start_sols.txt"
-target_parameters = "GPU-HC/problems/3view_triangulation/target_params.txt"
+format = "GPU-v2 text: one complex number per line as 'real<TAB>imag'."
+start_parameters = "GPU-v2/problems/3view_triangulation/start_params.txt"
+start_solutions = "GPU-v2/problems/3view_triangulation/start_sols.txt"
+target_parameters = "GPU-v2/problems/3view_triangulation/target_params.txt"
 
 [verification]
 status = "verified"
-method = "All 31 GPU-HC start solutions have residual <= 8.4e-12; HC.jl monodromy_solve from the first one finds 31."
+method = "All 31 GPU-v2 start solutions have residual <= 8.4e-12; v2 monodromy_solve from the first one finds 31."
 hc_version = "2.22.4"
 verified_count = 31
 date = "2026-11-07"

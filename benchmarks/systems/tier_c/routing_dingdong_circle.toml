@@ -22,7 +22,7 @@ url = "https://arxiv.org/abs/2405.18578"
 
 [solutions]
 generic_nonsingular = 11
-count_source = "Exact generic nonsingular count 11 (5 real at Table 1 center; verified by HC.jl polyhedral homotopy)."
+count_source = "Exact generic nonsingular count 11 (5 real at Table 1 center; verified by v2 polyhedral homotopy)."
 target_endpoints = "1 finite regular solution + 10 paths collapsing onto SO(2)-symmetric 1D singular circles at c = (0,0,0)."
 
 [parametrization]
@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=11, 8 threads) in HC.jl 2.22.4 (0.004s: reg=1, cert=1, real_cert=1, sing=10, inf=0, fail=0) and Wndr.jl b0fade6 (0.008s, 2.20x HC: reg=1, cert=1/1 [dist=1, real=1], sing=10 [clusters=10, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 1/1 certified regular + 10 singular paths on the SO(2)-symmetric 1D circle at c = (0,0,0), 0 fail."
+method = "Live-verified on identical cached generic start set (|S0|=11, 8 threads) in v2.22.4 (0.004s: reg=1, cert=1, real_cert=1, sing=10, inf=0, fail=0) and Wndr.jl b0fade6 (0.008s, 2.20x v2: reg=1, cert=1/1 [dist=1, real=1], sing=10 [clusters=10, incon=0], inf=0, fail=0, conf=0, uns=0). Exact 1/1 certified regular + 10 singular paths on the SO(2)-symmetric 1D circle at c = (0,0,0), 0 fail."
 hc_version = "2.22.4"
 date = "2026-12-09"

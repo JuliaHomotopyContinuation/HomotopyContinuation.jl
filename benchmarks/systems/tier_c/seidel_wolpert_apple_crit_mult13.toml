@@ -24,6 +24,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=38, 8 threads) in HC.jl 2.22.4 (0.005s: reg=9, cert=9, real_cert=3, sing=19, inf=0, fail=10) and Wndr.jl e54dc52+dirty (0.016s, 3.08x HC: reg=9, cert=9/9 [dist=9, real=3], sing=29 [clusters=9, iso=9, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over HC.jl 2.22.4 (which fails 10/13 paths into the mult-13 tacnode): Wndr.jl certifies all 9/9 vertical tangents (3 real) and resolves ALL 29/29 singular paths into the exact 9 isolated clusters [2 => 8, 13 => 1] (iso=9/9, consistent=true, 0 fail) in 0.016s."
+method = "Live-verified on identical cached generic start set (|S0|=38, 8 threads) in v2.22.4 (0.005s: reg=9, cert=9, real_cert=3, sing=19, inf=0, fail=10) and Wndr.jl e54dc52+dirty (0.016s, 3.08x v2: reg=9, cert=9/9 [dist=9, real=3], sing=29 [clusters=9, iso=9, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). Major win over v2.22.4 (which fails 10/13 paths into the mult-13 tacnode): Wndr.jl certifies all 9/9 vertical tangents (3 real) and resolves ALL 29/29 singular paths into the exact 9 isolated clusters [2 => 8, 13 => 1] (iso=9/9, consistent=true, 0 fail) in 0.016s."
 hc_version = "2.22.4"
 date = "2026-12-10"

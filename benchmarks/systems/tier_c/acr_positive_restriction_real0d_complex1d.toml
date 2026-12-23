@@ -27,7 +27,7 @@ url = "https://arxiv.org/abs/2401.00078"
 
 [solutions]
 generic_nonsingular = 16
-count_source = "Exact generic root count 16 (4 interior conic intersections x 4 sign lifts); verified by HC.jl polyhedral homotopy."
+count_source = "Exact generic root count 16 (4 interior conic intersections x 4 sign lifts); verified by v2 polyhedral homotopy."
 target_endpoints = "All 16 paths collapse onto a 1D complex prime curve (rank 3/4 at generic complex points, 0 smooth real points; only real locus is 4 isolated corank-2 singular points)."
 
 [parametrization]
@@ -35,6 +35,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=16, 8 threads) in HC.jl 2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 1.32x HC: reg=0, cert=0/0 [dist=0, real=0], sing=16 [clusters=16, iso=0, noniso=16, incon=0], inf=0, fail=0, conf=0, uns=0). All 16/16 paths properly land on the 1D complex prime curve and are classified isolated=false (noniso=16/16, 0 fail) in 0.001s."
+method = "Live-verified on identical cached generic start set (|S0|=16, 8 threads) in v2.22.4 (0.001s: reg=0, cert=0, real_cert=0, sing=16, inf=0, fail=0) and Wndr.jl b875215 (0.001s, 1.32x v2: reg=0, cert=0/0 [dist=0, real=0], sing=16 [clusters=16, iso=0, noniso=16, incon=0], inf=0, fail=0, conf=0, uns=0). All 16/16 paths properly land on the 1D complex prime curve and are classified isolated=false (noniso=16/16, 0 fail) in 0.001s."
 hc_version = "2.22.4"
 date = "2026-12-09"

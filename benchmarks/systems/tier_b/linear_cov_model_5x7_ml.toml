@@ -61,13 +61,13 @@ url = "https://arxiv.org/abs/1909.00566"
 
 [solutions]
 generic_nonsingular = 1245
-count_source = "Exact ML degree phi(5, 7) = 1,245 (Sturmfels, Timme, Zwiernik 2019, Table 1); verified by HC.jl monodromy."
+count_source = "Exact ML degree phi(5, 7) = 1,245 (Sturmfels, Timme, Zwiernik 2019, Table 1); verified by v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=1245, 8 threads) in HC.jl 2.22.4 (0.704s: reg=1245, cert=1245, real_cert=1, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.231s, 0.33x HC: reg=1245, cert=1245/1245 [dist=1245, real=1], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.05x faster than HC.jl on 32x32 sparse bilinear+cubic MLE (all 1,245/1,245 distinct certified)."
+method = "Live-verified on identical cached generic start set (|S0|=1245, 8 threads) in v2.22.4 (0.704s: reg=1245, cert=1245, real_cert=1, sing=0, inf=0, fail=0) and Wndr.jl b0fade6 (0.231s, 0.33x v2: reg=1245, cert=1245/1245 [dist=1245, real=1], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). Wndr.jl 3.05x faster than v2 on 32x32 sparse bilinear+cubic MLE (all 1,245/1,245 distinct certified)."
 hc_version = "2.22.4"
 date = "2026-12-09"

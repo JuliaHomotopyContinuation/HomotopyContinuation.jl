@@ -19,7 +19,7 @@ file = "arXiv:2012.04255 Section 5 Experiment 3 pp. 23-24"
 [solutions]
 generic_nonsingular = 4
 count_source = "Normalized volume of the common Newton polytope = 4 (Section 5 Experiment 3)."
-target_endpoints = "4 finite nonsingular solutions: 2 moderate (~O(1)) and 2 huge finite roots (~1e12 with weighted-projective scaling t1,t2 ~ 1e6..1e12, t3 ~ t1^2). HC.jl misses the 2 large roots."
+target_endpoints = "4 finite nonsingular solutions: 2 moderate (~O(1)) and 2 huge finite roots (~1e12 with weighted-projective scaling t1,t2 ~ 1e6..1e12, t3 ~ t1^2). v2 misses the 2 large roots."
 expected_outcome = "All 4 distinct certified finite nonsingular solutions."
 
 [parametrization]
@@ -28,7 +28,7 @@ description = "Perturbation parameters (e1, e2, e3) on the t1^2 coefficients; ge
 
 [verification]
 status = "partial"
-method = "HC.jl 2.22.4 reproduces the exact bug reported in arXiv:2012.04255: generic polyhedral gives 4 nonsingular (0 inf), but at target_parameters (|e_i|=1e-12) HC.jl finds only 2 of 4 roots and falsely classifies the 2 near-infinity (~1e12) roots as :at_infinity in all 3 modes (parameter homotopy, direct polyhedral, direct total-degree). Wndr.jl (p0 -> target): recovers and certifies ALL 4/4 distinct regular roots (0 inf, 0 failed) in 0.725s."
+method = "v2.22.4 reproduces the exact bug reported in arXiv:2012.04255: generic polyhedral gives 4 nonsingular (0 inf), but at target_parameters (|e_i|=1e-12) v2 finds only 2 of 4 roots and falsely classifies the 2 near-infinity (~1e12) roots as :at_infinity in all 3 modes (parameter homotopy, direct polyhedral, direct total-degree). Wndr.jl (p0 -> target): recovers and certifies ALL 4/4 distinct regular roots (0 inf, 0 failed) in 0.725s."
 hc_version = "2.22.4"
 verified_count = 4
 date = "2026-12-09"

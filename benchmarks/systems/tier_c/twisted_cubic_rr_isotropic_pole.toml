@@ -1,6 +1,6 @@
 name = "twisted_cubic_rr_isotropic_pole"
 tier = "C"
-description = "Genuine rational Rayleigh-Ritz critical equation on the twisted cubic curve [1, x, x^2, x^3] specialized onto the SOS isotropic RR discriminant (Borovik, Friedman, Hosten, Pfeffer 2025/2026, Example 3.13 & Conjecture 3.17). One rational equation dN/dx - (N/D)*dD/dx = 0 with 10 symmetric 4x4 Hamiltonian entries has exact generic count RRdeg = 10. At the exact integer matrix H satisfying the printed SOS isotropic discriminant factor, N(x) and D(x) = 1 + x^2 + x^4 + x^6 vanish simultaneously at x = +/- i, crashing 4 paths (two double roots!) directly into the complex isotropic rational poles 1 + x^2 = 0 while 6 valid simple roots survive (HC.jl 2.22.4 misclassifies the two rational poles as finite mult-2 singular solutions)."
+description = "Genuine rational Rayleigh-Ritz critical equation on the twisted cubic curve [1, x, x^2, x^3] specialized onto the SOS isotropic RR discriminant (Borovik, Friedman, Hosten, Pfeffer 2025/2026, Example 3.13 & Conjecture 3.17). One rational equation dN/dx - (N/D)*dD/dx = 0 with 10 symmetric 4x4 Hamiltonian entries has exact generic count RRdeg = 10. At the exact integer matrix H satisfying the printed SOS isotropic discriminant factor, N(x) and D(x) = 1 + x^2 + x^4 + x^6 vanish simultaneously at x = +/- i, crashing 4 paths (two double roots!) directly into the complex isotropic rational poles 1 + x^2 = 0 while 6 valid simple roots survive (v2.22.4 misclassifies the two rational poles as finite mult-2 singular solutions)."
 tags = [
   "quantum-physics", "rayleigh-ritz", "isotropic-discriminant", "rational-poles",
   "0-over-0", "hc-failure", "parameter-homotopy", "paper-extracted",
@@ -25,14 +25,14 @@ url = "https://arxiv.org/abs/2512.06939"
 
 [solutions]
 generic_nonsingular = 10
-count_source = "Exact RRdeg(twisted cubic) = 10 (Borovik et al. 2026, Ex. 3.13); verified by HC.jl monodromy."
-target_endpoints = "6 finite regular critical points (2 real) + 4 paths (two double roots) crashing directly into complex isotropic rational poles x = +/- i (HC.jl 2.22.4 falsely reports them as finite mult-2 singular roots)."
+count_source = "Exact RRdeg(twisted cubic) = 10 (Borovik et al. 2026, Ex. 3.13); verified by v2 monodromy."
+target_endpoints = "6 finite regular critical points (2 real) + 4 paths (two double roots) crashing directly into complex isotropic rational poles x = +/- i (v2.22.4 falsely reports them as finite mult-2 singular roots)."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=10, 8 threads) in HC.jl 2.22.4 (0.002s: reg=6, cert=6, real_cert=2, sing=2, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.001s, 0.67x HC: reg=10, cert=6/10 [dist=6, real=2], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). ISSUE: Wndr.jl falsely classifies 4 rational 0/0 isotropic pole-crash paths at x = +/- i (|D(x)|~1e-10, |F|~1e-5, |J|~1e5-1e6, eg_cond=1.0 on 1x1) as :success (reg=10), AND leaves R.unsure=0 and R.conflicts=0 despite certify rejecting all 4 (cert=6/10) and pairs colliding at +/- i (vs HC.jl falsely reporting sing=2 [2=>2])."
+method = "Live-verified on identical cached generic start set (|S0|=10, 8 threads) in v2.22.4 (0.002s: reg=6, cert=6, real_cert=2, sing=2, inf=0, fail=0) and Wndr.jl d7c50fc+wip (0.001s, 0.67x v2: reg=10, cert=6/10 [dist=6, real=2], sing=0 [clusters=0, incon=0], inf=0, fail=0, conf=0, uns=0). ISSUE: Wndr.jl falsely classifies 4 rational 0/0 isotropic pole-crash paths at x = +/- i (|D(x)|~1e-10, |F|~1e-5, |J|~1e5-1e6, eg_cond=1.0 on 1x1) as :success (reg=10), AND leaves R.unsure=0 and R.conflicts=0 despite certify rejecting all 4 (cert=6/10) and pairs colliding at +/- i (vs v2 falsely reporting sing=2 [2=>2])."
 hc_version = "2.22.4"
 date = "2026-12-09"

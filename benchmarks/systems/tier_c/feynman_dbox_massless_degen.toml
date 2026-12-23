@@ -1,6 +1,6 @@
 name = "feynman_dbox_massless_degen"
 tier = "C"
-description = "Lee-Pomeransky twisted-cohomology critical point equations (master integral count) for the 2-loop 4-point double-box Feynman diagram dbox (arXiv:2109.08036, Mizera-Telen 2021, Section 5.2 & Table 3, pp. 52-55). Six RATIONAL log-potential equations dW/da_i = 0 in Schwinger parameters (a1..a6) with a7 = 1, having 227 generic complex critical points (master integrals). In the massless degeneration (M_i = 0, m_e = 0), the master integral count collapses from 227 to 12 as 215 paths escape into the pole loci U = 0, F = 0, a_i = 0, or infinity, triggering 91 live path failures in HC.jl 2.22.4."
+description = "Lee-Pomeransky twisted-cohomology critical point equations (master integral count) for the 2-loop 4-point double-box Feynman diagram dbox (arXiv:2109.08036, Mizera-Telen 2021, Section 5.2 & Table 3, pp. 52-55). Six RATIONAL log-potential equations dW/da_i = 0 in Schwinger parameters (a1..a6) with a7 = 1, having 227 generic complex critical points (master integrals). In the massless degeneration (M_i = 0, m_e = 0), the master integral count collapses from 227 to 12 as 215 paths escape into the pole loci U = 0, F = 0, a_i = 0, or infinity, triggering 91 live path failures in v2.22.4."
 tags = ["physics", "feynman-integrals", "rational", "pole-locus", "boundary-degeneration", "hcjl-failure", "paper-extracted", "arxiv:2109.08036"]
 variables = ["a1", "a2", "a3", "a4", "a5", "a6"]
 parameters = ["s", "t", "M1", "M2", "M3", "M4", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8"]
@@ -21,8 +21,8 @@ file = "arXiv:2109.08036 Section 5.2 & Table 3 pp. 52-55"
 
 [solutions]
 generic_nonsingular = 227
-count_source = "Table 3 of arXiv:2109.08036 (|chi(X_dbox)| = 227 for generic masses); verified by HC.jl 2.22.4 monodromy."
-target_endpoints = "12 true finite critical points in X_dbox (massless (0,0) column of Table 3) plus 215 paths collapsing to poles/boundary (a_i=0, U=0, F=0) or infinity (where HC.jl 2.22.4 failed 91 paths)."
+count_source = "Table 3 of arXiv:2109.08036 (|chi(X_dbox)| = 227 for generic masses); verified by v2.22.4 monodromy."
+target_endpoints = "12 true finite critical points in X_dbox (massless (0,0) column of Table 3) plus 215 paths collapsing to poles/boundary (a_i=0, U=0, F=0) or infinity (where v2.22.4 failed 91 paths)."
 expected_outcome = "Cleanly recover all 12 massless master-integral critical points in (C*)^6 \\ V(U*F) while handling the 215 pole-locus/boundary degenerations without crashing."
 
 [parametrization]
@@ -31,6 +31,6 @@ description = "Mandelstam invariants (s, t), external squared masses M1..M4, int
 
 [verification]
 status = "verified"
-method = "Live verified on 227 cached generic monodromy starts (batch4_starts.jls) to massless (M_i=m_e=0) target. HC.jl 2.22.4: 15 nonsing, 22 sing, 100 inf, 89 FAILED (88 step_size_too_small, 1 accuracy_limit) in 0.165s (8t). Wndr.jl: 12/12 certified distinct (exact Table 3 massless count!), 115 sing, 100 inf, 0 fail, 0 unsure in 0.334s (8t)."
+method = "Live verified on 227 cached generic monodromy starts (batch4_starts.jls) to massless (M_i=m_e=0) target. v2.22.4: 15 nonsing, 22 sing, 100 inf, 89 FAILED (88 step_size_too_small, 1 accuracy_limit) in 0.165s (8t). Wndr.jl: 12/12 certified distinct (exact Table 3 massless count!), 115 sing, 100 inf, 0 fail, 0 unsure in 0.334s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

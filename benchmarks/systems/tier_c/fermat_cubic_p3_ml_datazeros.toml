@@ -30,6 +30,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=30, 8 threads) in HC.jl 2.22.4 (0.002s: reg=12, cert=12, real_cert=0, sing=0, inf=2, fail=16) and Wndr.jl e54dc52+dirty (0.003s, 1.27x HC: reg=12, cert=12/12 [dist=12, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=18, fail=0, conf=0, uns=0). Clean rational-pole win over HC.jl 2.22.4 (which fails all 16/16 0/0 pole paths): Wndr.jl certifies all 12/12 interior regular roots and cleanly rejects all 16 single/double removable 0/0 poles (:rational_pole) + 2 Puiseux t^(-1/2) infinity paths (inf=18, 0 fail) in 0.003s."
+method = "Live-verified on identical cached generic start set (|S0|=30, 8 threads) in v2.22.4 (0.002s: reg=12, cert=12, real_cert=0, sing=0, inf=2, fail=16) and Wndr.jl e54dc52+dirty (0.003s, 1.27x v2: reg=12, cert=12/12 [dist=12, real=0], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=18, fail=0, conf=0, uns=0). Clean rational-pole win over v2.22.4 (which fails all 16/16 0/0 pole paths): Wndr.jl certifies all 12/12 interior regular roots and cleanly rejects all 16 single/double removable 0/0 poles (:rational_pole) + 2 Puiseux t^(-1/2) infinity paths (inf=18, 0 fail) in 0.003s."
 hc_version = "2.22.4"
 date = "2026-12-10"

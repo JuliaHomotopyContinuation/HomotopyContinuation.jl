@@ -21,7 +21,7 @@ file = "arXiv:2301.11764 Section 4 Eq. (4.2) pp. 11-13"
 
 [solutions]
 generic_nonsingular = 80
-count_source = "Theorem/Section 4 of arXiv:2301.11764 (80 generic complex solutions = 40 (x,y)<->(y,x) pairs vs mixed volume 1280); confirmed by HC.jl 2.22.4 monodromy."
+count_source = "Theorem/Section 4 of arXiv:2301.11764 (80 generic complex solutions = 40 (x,y)<->(y,x) pairs vs mixed volume 1280); confirmed by v2.22.4 monodromy."
 
 [parametrization]
 kind = "explicit"
@@ -29,6 +29,6 @@ description = "Six 3D reference bead coordinates b1..b6 in R^3 (18 params) and s
 
 [verification]
 status = "verified"
-method = "Live verified on identical 80 cached generic monodromy starts (batch4_starts.jls). HC.jl 2.22.4: 80/80 nonsingular (12 real), 0 fail in 0.386s (8t). Wndr.jl: 80/80 certified distinct (12 real), 0 fail in 0.004s (8t)."
+method = "Live verified on identical 80 cached generic monodromy starts (batch4_starts.jls). v2.22.4: 80/80 nonsingular (12 real), 0 fail in 0.386s (8t). Wndr.jl: 80/80 certified distinct (12 real), 0 fail in 0.004s (8t)."
 hc_version = "2.22.4"
 date = "2026-12-09"

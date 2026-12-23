@@ -26,6 +26,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=81) in HC.jl 2.22.4 (warm t=0.0019s, reg=1, real=5, sing=32, inf=48, fail=0) and Wndr.jl (warm t=0.0200s, reg=1, cert=1/1, real=1, sing=32[cl=32,iso=0,non=32,unk=0,inc=0], inf=48, fail=0, max|F|=0.00e+00). 4x4 pure cubic symmetric 4-qubit entanglement system: Wndr.jl certifies the isolated origin (1/1), classifies all 32/32 paths on the 4 exact 1D excess conics as isolated=false (non=32/32), and detects all 48/48 infinities (0 fail)."
+method = "Live-verified on identical cached generic starts (S0=81) in v2.22.4 (warm t=0.0019s, reg=1, real=5, sing=32, inf=48, fail=0) and Wndr.jl (warm t=0.0200s, reg=1, cert=1/1, real=1, sing=32[cl=32,iso=0,non=32,unk=0,inc=0], inf=48, fail=0, max|F|=0.00e+00). 4x4 pure cubic symmetric 4-qubit entanglement system: Wndr.jl certifies the isolated origin (1/1), classifies all 32/32 paths on the 4 exact 1D excess conics as isolated=false (non=32/32), and detects all 48/48 infinities (0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

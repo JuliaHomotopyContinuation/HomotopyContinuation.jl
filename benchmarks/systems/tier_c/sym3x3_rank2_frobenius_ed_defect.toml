@@ -39,6 +39,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=13, 8 threads) in HC.jl 2.22.4 (0.003s: reg=3, cert=3, real_cert=3, sing=0, inf=10, fail=0) and Wndr.jl e54dc52+dirty (0.012s, 3.55x HC: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=10, fail=0, conf=0, uns=0). Exact Frobenius isotropic-quadric ED defect match: certifies all 3/3 real Eckart-Young roots and classifies all 10/10 Frobenius isotropic-quadric infinity paths as at_infinity (0 fail) in 0.012s."
+method = "Live-verified on identical cached generic start set (|S0|=13, 8 threads) in v2.22.4 (0.003s: reg=3, cert=3, real_cert=3, sing=0, inf=10, fail=0) and Wndr.jl e54dc52+dirty (0.012s, 3.55x v2: reg=3, cert=3/3 [dist=3, real=3], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=10, fail=0, conf=0, uns=0). Exact Frobenius isotropic-quadric ED defect match: certifies all 3/3 real Eckart-Young roots and classifies all 10/10 Frobenius isotropic-quadric infinity paths as at_infinity (0 fail) in 0.012s."
 hc_version = "2.22.4"
 date = "2026-12-10"

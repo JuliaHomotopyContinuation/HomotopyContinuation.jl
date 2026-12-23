@@ -19,7 +19,7 @@ file = "arXiv:math/0602031 Section 6.2 Eq. (30) p. 16"
 
 [solutions]
 generic_nonsingular = 54
-count_source = "Exact Bezout bound 2 * 3 * 9 = 54 with no roots at infinity; verified by HC.jl 2.22.4 total-degree solve at generic constant shifts."
+count_source = "Exact Bezout bound 2 * 3 * 9 = 54 with no roots at infinity; verified by v2.22.4 total-degree solve at generic constant shifts."
 target_endpoints = "36 isolated nonsingular solutions plus 1 isolated singular solution (0, 0, -1) of multiplicity 18 (winding number 6)."
 expected_outcome = "36 distinct regular roots + 1 consistent singular cluster of multiplicity 18 (winding 6) at (0, 0, -1)."
 
@@ -29,7 +29,7 @@ description = "Constant-shift family f_i(x) - p_i = 0; generic p has 54 finite n
 
 [verification]
 status = "verified"
-method = "HC.jl 2.22.4: generic total-degree gives 54 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> 0 gives 36 nonsingular + 1 singular at (0,0,-1) (mult=18, winding=6, acc=9.0e-12, 0 failed). Wndr.jl (p0 -> 0): 36/36 certified regular + 1 consistent singular cluster (mult=18, winding=6) at (0,0,-1), 0 failed (0.37s)."
+method = "v2.22.4: generic total-degree gives 54 nonsingular (0 inf, 0 failed); parameter homotopy p0 -> 0 gives 36 nonsingular + 1 singular at (0,0,-1) (mult=18, winding=6, acc=9.0e-12, 0 failed). Wndr.jl (p0 -> 0): 36/36 certified regular + 1 consistent singular cluster (mult=18, winding=6) at (0,0,-1), 0 failed (0.37s)."
 hc_version = "2.22.4"
 verified_count = 54
 date = "2026-12-09"

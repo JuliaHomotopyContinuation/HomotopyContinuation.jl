@@ -94,13 +94,13 @@ url = "https://arxiv.org/abs/1409.8303"
 
 [solutions]
 generic_nonsingular = 100
-count_source = "Exact 2N = 100 complex stationary points (2-homogeneous Bezout bound vs 2^51 total Bezout; Sec. III.A); verified by exact 100x100 block eigenproblem + HC.jl tracking."
+count_source = "Exact 2N = 100 complex stationary points (2-homogeneous Bezout bound vs 2^51 total Bezout; Sec. III.A); verified by exact 100x100 block eigenproblem + v2 tracking."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=100, 8 threads) in HC.jl 2.22.4 (0.808s: reg=100, cert=100, real_cert=56, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.041s, 0.05x HC: reg=100, cert=100/100 [dist=100, real=56], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). 51x51 mean-field 2-spin spherical spin glass (22.5 trillion x Bezout drop): Wndr.jl is 19.7x faster than HC.jl (0.041s vs 0.808s), certifying all 100/100 stationary points (exact 56 real mid-trivialization)."
+method = "Live-verified on identical cached generic start set (|S0|=100, 8 threads) in v2.22.4 (0.808s: reg=100, cert=100, real_cert=56, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.041s, 0.05x v2: reg=100, cert=100/100 [dist=100, real=56], sing=0 [clusters=0, iso=0, noniso=0, incon=0], inf=0, fail=0, conf=0, uns=0). 51x51 mean-field 2-spin spherical spin glass (22.5 trillion x Bezout drop): Wndr.jl is 19.7x faster than v2 (0.041s vs 0.808s), certifying all 100/100 stationary points (exact 56 real mid-trivialization)."
 hc_version = "2.22.4"
 date = "2026-12-09"

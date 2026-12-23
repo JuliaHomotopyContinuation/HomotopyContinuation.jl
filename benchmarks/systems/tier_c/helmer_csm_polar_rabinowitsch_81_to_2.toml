@@ -20,7 +20,7 @@ url = "https://arxiv.org/abs/1402.2930"
 
 [solutions]
 generic_nonsingular = 81
-count_source = "Exact smooth quartic polar degree g_4 = 3^4 = 81; verified via HC.jl polyhedral solve."
+count_source = "Exact smooth quartic polar degree g_4 = 3^4 = 81; verified via v2 polyhedral solve."
 target_endpoints = "2 finite real rational regular roots (Helmer's g_4 = 2) + 79 (97.5%) partial-infinity Rabinowitsch T -> inf blowups with finite x."
 
 [parametrization]
@@ -28,6 +28,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=81) in HC.jl 2.22.4 (t=0.0047s, reg=2, cert=2, real=2, sing=0, inf=79, fail=0) and Wndr.jl (t=0.0135s, reg=2, cert=2/2, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=79, fail=0, max|F|=9.73e-15). Exact match: certifies both finite real rational roots (2/2, Helmer's g_4=2) and cleanly detects all 79/79 (97.5%) partial-infinity Rabinowitsch T->inf blowups with O(1) x (0 fail) in 0.014s."
+method = "Live-verified on identical cached generic starts (S0=81) in v2.22.4 (t=0.0047s, reg=2, cert=2, real=2, sing=0, inf=79, fail=0) and Wndr.jl (t=0.0135s, reg=2, cert=2/2, real=2, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=79, fail=0, max|F|=9.73e-15). Exact match: certifies both finite real rational roots (2/2, Helmer's g_4=2) and cleanly detects all 79/79 (97.5%) partial-infinity Rabinowitsch T->inf blowups with O(1) x (0 fail) in 0.014s."
 hc_version = "2.22.4"
 date = "2026-12-10"

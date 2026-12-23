@@ -77,13 +77,13 @@ url = "https://arxiv.org/abs/2604.17741"
 
 [solutions]
 generic_nonsingular = 101
-count_source = "Exact Theorem A / Sec. 6.6 formula sum_{t=0}^2 binomial(2,t)^2 binomial(4,t)^2 = 101; verified via HC.jl monodromy."
+count_source = "Exact Theorem A / Sec. 6.6 formula sum_{t=0}^2 binomial(2,t)^2 binomial(4,t)^2 = 101; verified via v2 monodromy."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic starts (S0=101) in HC.jl 2.22.4 (t=0.0214s, reg=101, cert=101, real=17, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0109s, reg=101, cert=101/101, real=17, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.96e-13). 12x12 purely bilinear 180-parameter sparse 4-player network game (40.6x Bezout deficit): Wndr.jl is 1.96x faster than HC.jl (0.011s vs 0.021s), certifying all 101/101 roots (17 real, 0 fail)."
+method = "Live-verified on identical cached generic starts (S0=101) in v2.22.4 (t=0.0214s, reg=101, cert=101, real=17, sing=0, inf=0, fail=0) and Wndr.jl (t=0.0109s, reg=101, cert=101/101, real=17, sing=0[cl=0,iso=0,non=0,unk=0,inc=0], inf=0, fail=0, max|F|=2.96e-13). 12x12 purely bilinear 180-parameter sparse 4-player network game (40.6x Bezout deficit): Wndr.jl is 1.96x faster than v2 (0.011s vs 0.021s), certifying all 101/101 roots (17 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-10"

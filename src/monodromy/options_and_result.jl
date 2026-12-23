@@ -156,7 +156,7 @@ function _monodromy_graph(graph, reuse_loops, slice)
     slice || reuse_loops === :random ? :K4 : :arc_grid
 end
 
-# The HC wrapper also needs the rule to select its default round limit.
+# The v2 wrapper also needs the rule to select its default round limit.
 # It receives the original count keywords, before aliases are resolved.
 function _monodromy_stopping(fixed_limit, slice=false; stopping=:auto, graph=:auto, reuse_loops=:all, edges_per_pair=3,
         expected=nothing, expected_orbits=nothing, target_solutions_count=nothing,

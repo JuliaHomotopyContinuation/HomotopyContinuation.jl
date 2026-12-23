@@ -58,7 +58,7 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "HC.jl monodromy_solve from a random start pair found by HC (find_start_pair), max_loops_no_progress = 10: 48620 solutions (204 s, 16 threads). HC.jl mixed_volume at random complex parameters = 257536. The generator reproduces tier_a/lossless_powerflow_k4 exactly for n = 3."
+method = "v2 monodromy_solve from a random start pair found by v2 (find_start_pair), max_loops_no_progress = 10: 48620 solutions (204 s, 16 threads). v2 mixed_volume at random complex parameters = 257536. The generator reproduces tier_a/lossless_powerflow_k4 exactly for n = 3."
 hc_version = "2.22.4"
 verified_count = 48620
 date = "2026-11-08"

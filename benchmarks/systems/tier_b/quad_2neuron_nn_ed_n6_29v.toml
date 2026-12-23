@@ -63,6 +63,6 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Live-verified on identical cached generic start set (|S0|=8683, 8 threads) in HC.jl 2.22.4 (2.030s: reg=8683, cert=8683, real_cert=23, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.845s, 0.42x HC: reg=8683, cert=8683/8683 [dist=8683, real=23], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 29-variable Kempf-conormal pure-bilinear 2-neuron quadratic NN ED system (8,683 roots, 61,830x Bezout deficit): Wndr.jl is 2.40x faster than HC.jl (0.845s vs 2.030s), certifying ALL 8,683/8,683 roots (23 real, 0 fail)."
+method = "Live-verified on identical cached generic start set (|S0|=8683, 8 threads) in v2.22.4 (2.030s: reg=8683, cert=8683, real_cert=23, sing=0, inf=0, fail=0) and Wndr.jl b875215 (0.845s, 0.42x v2: reg=8683, cert=8683/8683 [dist=8683, real=23], sing=0 [clusters=0, iso=0, noniso=0, unk=0, incon=0], inf=0, fail=0, conf=0, uns=0). 29-variable Kempf-conormal pure-bilinear 2-neuron quadratic NN ED system (8,683 roots, 61,830x Bezout deficit): Wndr.jl is 2.40x faster than v2 (0.845s vs 2.030s), certifying ALL 8,683/8,683 roots (23 real, 0 fail)."
 hc_version = "2.22.4"
 date = "2026-12-09"
