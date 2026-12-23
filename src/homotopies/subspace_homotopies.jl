@@ -551,7 +551,7 @@ function _build_extrinsic_target_system(sys::ModelKit.System, c_dim::Int,
         end
         slice_eqs[i] = acc
     end
-    ModelKit.InterpretedSystem(ModelKit.System(vcat(sys.expressions, slice_eqs),
+    _quick_evaluator(ModelKit.System(vcat(sys.expressions, slice_eqs),
         sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs))
 end
 
@@ -777,9 +777,9 @@ function _build_intrinsic_target_base(F::ModelKit.InterpretedSystem, ncols::Int,
             chart_eq += Y_vars[n + 1, j] * v_vars[j]
         end
         all_eqs = vcat(sys.expressions, ModelKit.Expression[chart_eq])
-        return ModelKit.InterpretedSystem(ModelKit.System(all_eqs, v_vars, vec(Y_vars), nothing, new_defs))
+        return _quick_evaluator(ModelKit.System(all_eqs, v_vars, vec(Y_vars), nothing, new_defs))
     end
-    ModelKit.InterpretedSystem(ModelKit.System(sys.expressions, v_vars,
+    _quick_evaluator(ModelKit.System(sys.expressions, v_vars,
         vcat(vec(Y_vars), u_vars, sys.parameters), nothing, new_defs))
 end
 
@@ -995,12 +995,15 @@ function IntrinsicSubspaceHomotopy(
     _compute_subspace_geodesic!(H, V, W, rng)
 end
 
+_intrinsic_target_system(F, k, p_fixed) =
+    _shared_evaluator(F.system, Symbol(:intrinsic_slice_, k)) do
+        _build_intrinsic_target_base(F, k, p_fixed, false)
+    end
+
 function _get_target_system(H::IntrinsicSubspaceHomotopy)
     ft = H.F_target
     if ft === nothing
-        ft = _shared_evaluator(H.F.system, Symbol(:intrinsic_slice_, H.k)) do
-            _build_intrinsic_target_base(H.F, H.k, H.p_fixed, false)
-        end
+        ft = _intrinsic_target_system(H.F, H.k, H.p_fixed)
         H.F_target = ft
     end
     ft

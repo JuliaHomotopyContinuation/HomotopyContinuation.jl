@@ -433,7 +433,10 @@ function _component_evidence_cards(D::NumericalDecomposition)
             if hasproperty(info, :trace_errors) && 1 <= g_i <= length(info.trace_errors)
                 tr_err = Float64(info.trace_errors[g_i])
             end
-            if hasproperty(info, :merges_certified) && info.merges_certified && merge_loops_cnt > 0
+            if hasproperty(info, :merges_certified) && info.merges_certified &&
+                    any(ml -> get(ml, :method, :none) === :certified_subsystem, mloops)
+                :certified_subsystem
+            elseif hasproperty(info, :merges_certified) && info.merges_certified && merge_loops_cnt > 0
                 :certified_spanning_tree
             elseif any(ml -> get(ml, :method, :none) === :reverse_verified, mloops)
                 :reverse_verified
@@ -471,7 +474,7 @@ function _component_evidence_cards(D::NumericalDecomposition)
         elseif !isempty(xchecks)
             :cross_verified
         elseif dist_level === :certified_disjoint &&
-                (merge_level in (:certified_spanning_tree, :reverse_verified, :proved_linear, :single_point)) &&
+                (merge_level in (:certified_spanning_tree, :certified_subsystem, :reverse_verified, :proved_linear, :single_point)) &&
                 W.trace_status in (:heuristic_complete, :not_applicable)
             :trace_and_merge_verified
         else

@@ -511,7 +511,7 @@ function make_chart_bundle(S::ModelKit.System, H_orig::AbstractSolverHomotopy,
             res = _build_chart_system_with_degs(S, spec)
             res === nothing && return nothing
             cs, degs = res
-            F_c = ModelKit.InterpretedSystem(cs)
+            F_c = _quick_evaluator(cs)
             make_lu(F_c, size(F_c, 1), size(F_c, 2))
             _record_chart_arena_growth!(S, templates, g0)
             ChartTemplate(spec, cs, degs, F_c, is_real_system(F_c, nothing), ReentrantLock(),
@@ -523,7 +523,7 @@ function make_chart_bundle(S::ModelKit.System, H_orig::AbstractSolverHomotopy,
         res = _build_chart_system_with_degs(S, spec)
         res === nothing && return nothing
         csys, degs = res
-        Fw = ModelKit.InterpretedSystem(csys)
+        Fw = _quick_evaluator(csys)
     end
     Hc = chart_homotopy(H_orig, spec, Fw, degs)
     Hc === nothing && return nothing

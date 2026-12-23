@@ -13,7 +13,6 @@ Use only one `using` statement for these interfaces in each module.
 |---|---|---|
 | `solve(F)` | Use a projective chart for homogeneous systems with a positive-dimensional ambient projective space. | Add a chart automatically when there are too few equations for an affine solve. |
 | `nid(F)` | Use projective dimensions for homogeneous input. | Use affine dimensions. Use `projective_nid(F)` for projective input. |
-| `witness_sets(D)` | Group the components by dimension. | Return the sets before decomposition. |
 | `degrees(D)`, `ncomponents(D)` | Exclude undecided groups. | Include undecided groups. |
 | `nsingular(R)` | Count distinct singular endpoints of a stored result. | Count paths to singular endpoints. |
 
@@ -200,6 +199,8 @@ For a parameter fiber, `verify_solution_completeness(F, points, p)`
 uses the numerical trace test. It can return `nothing` if HomotopyContinuation cannot
 verify the input points or complete the test.
 
+`witness_sets(D)` groups the irreducible components by dimension in both interfaces. For
+the sets before the decomposition, use `witness_supersets(D)`.
 Use `witness_sets(D, d)[d]` for components of dimension `d` in either
 interface. Use `ncomponents(D, d)` for their count. The adapter keeps
 the HomotopyContinuation decomposition in `D.native`. Its reports contain the path outcomes.

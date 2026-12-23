@@ -285,7 +285,7 @@ end
     certify_component_groups(D; nloops=15, seed=D.seed, generators=Dict(), loops=Dict(), ...)
 
 Optional post-processing of `nid` or `decompose`. Run on each witness set in
-`witness_sets(D)` order. The optional dictionaries are indexed by witness set,
+`witness_supersets(D)` order. The optional dictionaries are indexed by witness set,
 not dimension. Generator permutations act on the entire set in stored point
 order. See [`certify_component_group`](@ref). Successful loops can be reused
 with `checkpoints`. No discovery result or trace status is changed.

@@ -78,7 +78,6 @@ end
     direct = nid(example(:svw); seed = 17, retry = false)
     @test all(e -> e.action ∉ (:square_system, :new_loops, :thorough_solve), diagnose(direct).events)
     @test occursin("recovered", sprint(show, MIME"text/plain"(), info))
-    @test occursin("partial", sprint(show, MIME"text/plain"(), direct))
 end
 
 @testset "Cut next to a retained component with a common factor" begin

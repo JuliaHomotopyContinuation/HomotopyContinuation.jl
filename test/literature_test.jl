@@ -55,7 +55,8 @@ end
     ]
     @testset "$name" for (name, mult) in multiple
         p = system(name)
-        D = nid(p.F; seed = 17, workers = 1, max_paths = 1024, progress = false,
+        # Regeneration discards components with multiplicities.
+        D = nid(p.F; method = :slices, seed = 17, workers = 1, max_paths = 1024, progress = false,
             certify_overdetermined = true)
         r = check_decomposition(p, D)
         @test r.checked && r.trace && r.status === :recovered

@@ -16,7 +16,8 @@
         @test degrees(D) == Dict(1=>[2], 0=>[1])
         @test ncomponents(D) == 2
         @test ncomponents(D; dim=1) == 1
-        @test witness_sets(D) === D.sets
+        @test witness_supersets(D) === D.sets
+        @test Set(keys(witness_sets(D))) == Set([0, 1])
         W = only(witness_sets(D; dim=1)[1])
         @test W === only(components(D, 1))
         @test membership(W, [2,1]) === :nonmember

@@ -137,16 +137,25 @@ function diagnose(D::NumericalDecomposition)
             end
         elseif haskey(r, :retries)
             _cut_events!(events, r; where_...)
+            for t in get(r, :decisions, NamedTuple[])
+                _event!(events, stage, :singular, t.action,
+                    t.action in (:membership, :line_membership) ? :higher_dimensional : :regularized;
+                    leg = r.leg, indices = t.indices, where_...)
+            end
             if r.coverage === :partial
                 # A singular or infinite endpoint can be expected. Record
                 # it separately from paths recovered by certified tracking.
                 recovered = Set(t.index for t in r.retries if t.result.certified)
+                for t in get(r, :decisions, NamedTuple[])
+                    union!(recovered, t.indices)
+                end
                 groups = Dict{Symbol,Vector{Int}}()
                 index = 0
                 for batch in r.result, path in batch.records
                     index += 1
                     index in recovered && continue
                     is_success(path) && continue
+                    path.kind === :at_infinity && !_is_unconfirmed_infinity(path) && continue
                     push!(get!(groups, path.status, Int[]), index)
                 end
                 for reason in sort!(collect(keys(groups)))
@@ -273,6 +282,10 @@ function Base.show(io::IO, ::MIME"text/plain", report::RecoveryReport)
             "Retrack colliding paths with tighter steps or certified path tracking."
         elseif :torn_containment in reasons || :grey_zone_split in reasons
             "Resample the slice or repeat with a fresh seed to resolve ambiguous containment."
+        elseif any(e -> e.reason === :singular && e.outcome === :unresolved &&
+                e.stage in (:u_regeneration, :regeneration), report.events)
+            "Regeneration discarded singular endpoints. Components with multiplicities can be missing. " *
+            "Use nid(F; method = :slices). If all components are reduced, sorted = :randomized is enough."
         elseif :singular in reasons
             "Check the singular locus and higher dimensions before counting isolated roots."
         elseif report.status === :blocked

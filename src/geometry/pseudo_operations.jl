@@ -142,9 +142,9 @@ Base.@nospecializeinfer function _run_partition(X::_LiftSet, @nospecialize(disco
     certified_tracking && throw(ArgumentError(
         "certified tracking is not available for pseudo-witness sets"))
     S = _slice_data(X, Random.Xoshiro(seed))
-    _family_decompose_impl!(S.family, _to_monodromy_system(X.PW.support), copy.(X.points), S.p0,
+    _family_decompose_impl!(S.family, _evaluator(X.PW.support), copy.(X.points), S.p0,
         nothing, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, seed, :auto, true, combinatorial)
+        checkpoint_revision, seed, :auto, :certified, combinatorial)
 end
 
 function _retry_partition_impl(X::_LiftSet, first, seed::UInt64, certified_tracking::Bool,

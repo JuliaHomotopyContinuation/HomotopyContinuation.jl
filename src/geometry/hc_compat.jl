@@ -63,16 +63,17 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
         show_monodromy_progress = false, warning = true, kwargs...)
     rngseed = isnothing(seed) ? rand(UInt64) : seed
     original, sys, proj = _geometry(F, projective, rngseed)
-    method = get(kwargs, :method, :slices)
+    method = something(get(kwargs, :method, nothing), HomotopyContinuation._default_nid_method(; kwargs...))
     n_patch = proj ? (length(sys) - length(original)) : 0
     rows_sys = inline_defs(sys)
+    regenerative = method in (:regeneration, :u_regeneration)
     if sorted === :randomized
-        body_end = length(rows_sys) - n_patch
-        perm = Random.randperm(Random.Xoshiro(rngseed), body_end)
-        ordered = method in (:regeneration, :u_regeneration) ?
-            vcat(rows_sys[(body_end + 1):end], rows_sys[perm]) :
-            vcat(rows_sys[perm], rows_sys[(body_end + 1):end])
-        sys = System(ordered, variables(sys), parameters(sys))
+        # Regeneration forms random combinations. `:slices` always does.
+        if !regenerative
+            body_end = length(rows_sys) - n_patch
+            perm = Random.randperm(Random.Xoshiro(rngseed), body_end)
+            sys = System(vcat(rows_sys[perm], rows_sys[(body_end + 1):end]), variables(sys), parameters(sys))
+        end
     elseif sorted === false
         if n_patch > 0 && method in (:regeneration, :u_regeneration)
             body_end = length(rows_sys) - n_patch
@@ -89,12 +90,15 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
         hasproperty(monodromy_options, :max_loops_no_progress) &&
             push!(opts_pairs, :max_loops_no_progress => monodromy_options.max_loops_no_progress)
     end
-    if method in (:regeneration, :u_regeneration) && (sorted === false || sorted === :randomized)
+    if regenerative && sorted === false
         push!(opts_pairs, :order => :input)
+    elseif regenerative && sorted === :randomized
+        push!(opts_pairs, :order => :randomized)
+        n_patch > 0 && push!(opts_pairs, :fixed_rows => n_patch)
     elseif method === :slices && n_patch > 0
         push!(opts_pairs, :fixed_rows => n_patch)
     end
-    D = HomotopyContinuation.nid(sys; seed = rngseed, max_codim = _limit(max_codim, proj),
+    D = HomotopyContinuation.nid(sys; seed = rngseed, max_codim = _limit(max_codim, proj), warning,
         (; opts_pairs...)..., kwargs...)
     NumericalIrreducibleDecomposition(D, original, proj, seed)
 end
@@ -104,8 +108,7 @@ function witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims 
     Dict(k => [WitnessSet(W, D.system, D.projective) for W in group] for (k, group) in groups)
 end
 witness_sets(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
-witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing) =
-    HomotopyContinuation._components_by_dimension(D, dim, dims)
+witness_sets(D::NumericalDecomposition; kwargs...) = HomotopyContinuation.witness_sets(D; kwargs...)
 
 function regeneration(F; max_codim = typemax(Int), projective = :auto, seed = 0, kwargs...)
     original, sys, proj = _geometry(F, projective, seed)

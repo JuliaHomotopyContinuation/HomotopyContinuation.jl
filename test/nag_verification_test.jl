@@ -127,9 +127,15 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
     @testset "Certified spanning-tree merges, jump rejection, and group loop reuse" begin
         @var x y
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
-        # Irreducible cubic: spanning-tree merges certified via certify_paths
+        # Irreducible cubic. The merges can be checked by tracking back.
         F3 = System([x^3 - y], [x, y])
         W3 = [ComplexF64[cispi(2j/3), 1] for j in 0:2]
+        r3 = monodromy_decompose!(F3, copy.(W3), L; seed = 17, workers = 1, verify_merges = :reverse)
+        @test r3.components == [[1, 2, 3]] && all(r3.verified)
+        @test !r3.merges_certified && r3.certified_merge_paths == 0 && r3.rejected_jumps == 0
+        @test all(ml -> !ml.certified && ml.method === :reverse_verified, r3.merge_loops)
+        @test_throws ArgumentError monodromy_decompose!(F3, copy.(W3), L; verify_merges = :yes)
+        # By default they are certified via certify_paths.
         r3 = monodromy_decompose!(F3, copy.(W3), L; seed = 17, workers = 1)
         @test r3.components == [[1, 2, 3]]
         @test all(r3.verified)
@@ -147,7 +153,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         rng = Random.Xoshiro(17)
         pa = HomotopyContinuation._subspace_to_params(HomotopyContinuation._sample_scaled_subspace(2, 1, 2.0, rng))
         pb = HomotopyContinuation._subspace_to_params(HomotopyContinuation._sample_scaled_subspace(2, 1, 2.0, rng))
-        cert = HomotopyContinuation._build_merge_certifier(F_slice, W4, p0, nothing, 1)
+        cert = HomotopyContinuation._build_merge_certifier(F_slice, W4, p0, 1)
         @test !isnothing(cert)
         parent = collect(1:4)
         closed = falses(4)
@@ -157,7 +163,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         forged_jump = [3, 2, 1, 4] # illegal swap between parabola 1 and parabola 2!
         accepted = HomotopyContinuation._verify_and_apply_merges!(parent, closed, forged_jump,
             [p0, pa, pb, p0], forged_jump, W4, nothing, (), () -> cert, mloops, uncert, stats, 1;
-            verify_merges = true)
+            verify_merges = :certified)
         @test !accepted
         @test parent == collect(1:4)
         @test stats[:rejected_jumps] == 1
@@ -170,6 +176,105 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         cg = certify_component_groups(D_pair; nloops = length(part_res.merge_loops))
         @test cg.status === :verified
         @test [a.name for a in component_groups(cg)] == ["S2", "S2"]
+    end
+
+    @testset "Certified merges of overdetermined systems use a square subsystem" begin
+        @var x y z w
+        H = HomotopyContinuation
+        # Cone over the twisted cubic: three equations of codimension two
+        F = System([x * z - y^2, x * w - y * z, y * w - z^2], [x, y, z, w])
+        D = nid(F; seed = 3, progress = false)
+        info = last(r for r in D.reports if r.stage === :partition).result
+        @test degrees(D) == Dict(2 => [3]) && info.merges_certified
+        @test all(m -> m.certified && m.method === :certified_subsystem, info.merge_loops)
+        @test only(audit(D).cards).merges === :certified_subsystem
+        # Two of the original equations are enough.
+        W = only(components(D))
+        rows = H._regular_rows(F, 2, W.points)
+        @test length(rows) == 2
+        # No single equation is regular at both points.
+        G = System([x, x + y * z, y * z * (y - z)], [x, y, z])
+        @test H._regular_rows(System([x * y, x * z], [x, y, z]), 1, [ComplexF64[0, 0, 1], ComplexF64[0, 1, 0]]) === nothing
+        C = H._integer_combinations(G, 2)
+        @test length(C) == 2 && ModelKit.exact_system(System(C, [x, y, z])) == System(C, [x, y, z])
+    end
+
+    @testset "Singular endpoints of regeneration" begin
+        @var x[1:4] a b c
+        singular_events(D) = filter(e -> e.reason === :singular, diagnose(D).events)
+        # A component with multiplicity is discarded. The result says so.
+        F = System([(a - b)^2 * (a + b - 1) + c * (a - b), c * (a - b), c * (c - 1)], [a, b, c])
+        D = nid(F; seed = 1, progress = false)
+        @test diagnose(D).status === :partial
+        @test occursin(":slices", sprint(show, MIME"text/plain"(), diagnose(D)))
+        # Endpoints on a component of larger dimension are explained.
+        sphere = a^2 + b^2 + c^2 - 1
+        G = System([(b - a^2) * sphere * (a - 1//2), (c - a^3) * sphere * (b - 1//2),
+            (b - a^2) * (c - a^3) * sphere * (c - 1//2)], [a, b, c])
+        for seed in 1:3
+            D = nid(G; seed, progress = false)
+            @test degrees(D)[2] == [2] && diagnose(D).status === :recovered
+            @test !isempty(singular_events(D))
+            @test all(e -> e.outcome === :higher_dimensional, singular_events(D))
+        end
+        # The curves of cyclic4 are reduced, but an intermediate step is not.
+        C = System([sum(x), sum(x[i] * x[mod1(i + 1, 4)] for i in 1:4),
+            sum(x[i] * x[mod1(i + 1, 4)] * x[mod1(i + 2, 4)] for i in 1:4), prod(x) - 1], x)
+        @test diagnose(nid(C; seed = 1, progress = false)).status === :partial
+        for seed in 1:3
+            D = nid(C; sorted = :randomized, seed, progress = false)
+            @test degrees(D) == Dict(1 => [2, 2])
+            @test all(W -> expressions(W.system) == expressions(C), components(D))
+        end
+    end
+
+    @testset "A coordinate that is only rounding noise is not a scale" begin
+        @var x y z
+        circle = System([z, x^2 + y^2 - 1], [x, y, z])
+        W = witness_set(circle; dim = 1, seed = 1)
+        starts = [p + [0, 0, 4e-16] for p in W.points]
+        L = rand_subspace(3; codim = 1, rng = Random.Xoshiro(5))
+        for intrinsic in (true, false)
+            R = solve(circle, starts; start_subspace = W.slice, target_subspace = L, intrinsic,
+                verify = :all, progress = nothing)
+            @test all(r -> r.kind === :regular && r.reverse === :ok, R.records)
+        end
+    end
+
+    @testset "Calls and options as in version 2" begin
+        H = HomotopyContinuation
+        @var a b c
+        f = (a^2 + b^2 - 1) * ((a - 1)^2 + (b - 1)^2 - 1)
+        @test degrees(nid(f; progress = false), 1) == Dict(1 => [2, 2])
+        for sorted in (true, false, :randomized)
+            @test degrees(nid([f * (a - 3), f * (b - 3)]; sorted, progress = false)) == Dict(1 => [2, 2], 0 => [1])
+        end
+        @test_throws ArgumentError nid([f]; sorted = :unknown)
+        D = nid(f; max_trials_u_homotopy = 2, warning = false, progress = false)
+        @test degree.(witness_sets(D)[1]) == [2, 2] && degree.(witness_supersets(D)) == [4]
+        @test witness_sets(D, 1) == witness_sets(D) && isempty(witness_sets(D, 0))
+        # Example 5.4 in arXiv:2608.01966
+        W = only(regeneration(System([(a - 1)^2, a - 1], [a, b]); sorted = :randomized))
+        @test dim(W) == 1 && degree(W) == 1
+        # A failed path does not spoil the other paths of a loop.
+        valid = H._is_valid_active_injection
+        @test valid([2, 0, 1], falses(3); partial = true) && !valid([2, 0, 1], falses(3); partial = false)
+        @test !valid([2, 2, 1], falses(3); partial = true)
+        # The intersection fills up missing points.
+        Q = System([a^2 + b^2 + c^2 - 1], [a, b, c])
+        W = witness_set(Q; dim = 2, seed = 1)
+        V = witness_set(Q, W.slice, W.points[1:1])
+        @test degree(only(intersect_hypersurface(V, a * b - c; seed = 2).sets)) == 4
+    end
+
+    @testset "Default method of nid" begin
+        @var x y
+        F = System([(x^2 + y^2 - 1) * (x - 2), (x^2 + y^2 - 1) * (y - 3)], [x, y])
+        stages(D) = Set(r.stage for r in D.reports)
+        D = nid(F; seed = 1, progress = false)
+        @test :u_regeneration in stages(D) && degrees(D) == Dict(1 => [2], 0 => [1])
+        D = nid(F; seed = 1, progress = false, dimensions = (1,))
+        @test :slice in stages(D) && degrees(D) == Dict(1 => [2])
     end
 
     @testset "Intermediate numerical layer recovery" begin
@@ -251,7 +356,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         S = System([x^2 + y^2 - 4], vars)
         L = LinearSubspace(ComplexF64[0 0 1; 1 2 0], ComplexF64[3, 1])
         pts = solutions(solve(System([expressions(S); x + 2y - 1; z - 3], vars); progress = false))
-        opts = HC._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false)
+        opts = HC._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 5, true)
         for (method, legs) in ((:u_regeneration, [1, 2, 3]), (:regeneration, [1, 2, 1]))
             reports = NamedTuple[]
             systems = HC._StepSystems(method, S, x * y - 1)

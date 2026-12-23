@@ -633,12 +633,12 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         # Warm cached symbolic analysis / structural LU plan and start-set scale once serially
         # before spawning worker tasks so worker construction is lock-free and O(1).
         m_sys >= n_sys && homotopy_lu(H, m_sys, n_sys)
-        scale = compute_scale!(zeros(Float64, n_sys), starts)
+        scale = _start_scale!(zeros(Float64, n_sys), H, starts)
         Hs = n == 1 ? [H] : Base.inferencebarrier(_make_worker_homotopies)(H, n)
         Ws_ref = Ref{Any}(nothing)
         dcs = nothing
     else
-        scale = compute_scale!(pool.scale_buf, starts)
+        scale = _start_scale!(pool.scale_buf, H, starts)
         Hs = n == length(pool.Hs) ? pool.Hs : view(pool.Hs, 1:n)
         Ws_ref = pool.Ws_ref
         dcs = pool.dcs

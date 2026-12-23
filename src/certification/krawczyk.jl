@@ -263,6 +263,17 @@ function certification_system(F::InterpretedSystem)
     F.certification_system = P
 end
 
+# An evaluator for systems that are used for a few paths only. One program with exact
+# constants serves for tracking and for certification.
+function _quick_evaluator(F::ModelKit.System)
+    exact_sys = ModelKit.exact_system(F)
+    P = InterpretedSystem(exact_sys; optimize = false)
+    exact_sys == F && return P
+    G = InterpretedSystem(F, P.cache)
+    G.certification_system = certification_system(P)
+    G
+end
+
 function CertifyCache(F::InterpretedSystem; lu = nothing)
     m, n = size(F)
     m >= n || throw(ArgumentError("underdetermined systems cannot be certified, got $m × $n"))

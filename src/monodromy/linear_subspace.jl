@@ -15,7 +15,7 @@ function _params_to_subspace(p::Vector{ComplexF64}, c::Int, n::Int)
 end
 
 # The evaluators of a system are built once. Each call returns a copy with its own buffers.
-_evaluator(F::ModelKit.System) = _shared_evaluator(() -> ModelKit.InterpretedSystem(F), F, :evaluator)
+_evaluator(F::ModelKit.System) = _shared_evaluator(() -> _quick_evaluator(F), F, :evaluator)
 function _shared_evaluator(build, F::ModelKit.System, key::Symbol)
     base = ModelKit.solver_cache!(F, key) do
         G = build()
@@ -424,7 +424,8 @@ end
     monodromy_decompose!(F, witness_points, L::LinearSubspace;
                          trace_tol = 1e-6, max_loops_no_progress = 15,
                          workers = Threads.nthreads(:default), seed = ...,
-                         certify = :auto, certified_tracking = false, conjugation = true)
+                         certify = :auto, certified_tracking = false, conjugation = true,
+                         verify_merges = :certified)
         -> (; components, verified, trace_errors, tracked_paths, loops)
 
 Decompose a complete equidimensional witness set `witness_points ⊂ V_k ∩ L` into its
@@ -437,7 +438,13 @@ entry in `verified` indicates a numerical trace pass for that orbit. A union
 of components can also pass. The test cannot detect a missing whole component.
 Numerical partition loops and trace translations use the thorough profile
 with a smaller trust region (`β_τ = 0.2`). This reduces the risk of a path
-jump. With `certified_tracking = true`, a certified loop and endpoint match
+jump. A loop joins two points only after a check of the path. By default,
+certified tracking must confirm it. If this is not possible, the path is tracked
+back and must return to its start. For more equations than unknowns, the certified
+paths use a square subsystem. This proves that the two points lie on one component if
+the first point is a zero of all equations. With `verify_merges = :reverse` tracking back
+comes first and certified tracking only decides if it fails. This is faster, but
+it is not a proof. `verify_merges = :none` omits the check. With `certified_tracking = true`, a certified loop and endpoint match
 establish a connection between witness labels. The separate trace test
 bounds the trace defect using certified paths to translated slices.
 The `trace_statuses` field reports the result of that test for each group.
@@ -465,7 +472,7 @@ Base.@nospecializeinfer function monodromy_decompose!(
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
     certify::Symbol = :auto,
     certified_tracking::Bool = false,
-    verify_merges::Bool = true,
+    verify_merges::Symbol = :certified,
     combinatorial_trace::Bool = true,
 )
     MonodromyDecomposition(_monodromy_decompose_dispatch!(_to_monodromy_system(F_in),
@@ -512,13 +519,15 @@ function Base.show(io::IO, ::MIME"text/plain", M::MonodromyDecomposition)
     end
 end
 
-function _is_valid_active_bijection(hits::Vector{Int}, closed::BitVector)
+# No two paths may have the same endpoint. `hits[i] == 0` if path i has failed.
+function _is_valid_active_injection(hits::Vector{Int}, closed::BitVector; partial::Bool)
     n = length(closed)
     length(hits) == n || return false
     seen = falses(n)
     for i in 1:n
         closed[i] && continue
         j = hits[i]
+        partial && j == 0 && continue
         1 <= j <= n && !closed[j] && !seen[j] || return false
         seen[j] = true
     end
@@ -576,13 +585,8 @@ function _reverse_verify_edges(worker, W0::Vector{Vector{ComplexF64}}, pool_L,
     end
 end
 
-function _build_merge_certifier(F_slice, W0, p0, base_square, eff_workers)
-    isnothing(base_square) || return nothing
-    m, n = size(F_slice)
-    if m > n
-        S_od, _, _ = _syzygy_row_basis(ModelKit.exact_system(F_slice.system))
-        isnothing(S_od) && return nothing
-    end
+# `F_slice` must be square, see `_certifiable_slice_system`.
+function _build_merge_certifier(F_slice, W0, p0, eff_workers; method::Symbol = :certified_paths)
     prob = try
         _prepare_certified_problem(F_slice; projective = false)
     catch
@@ -592,7 +596,7 @@ function _build_merge_certifier(F_slice, W0, p0, base_square, eff_workers)
     ok_base, _, base_boxes = _certify_disjoint_base_fiber(prob, W0, p0_ex;
         workers = eff_workers, max_precision = 512)
     ok_base || return nothing
-    (; prob, p0_ex, base_boxes, ws = CertifiedTrackerWorkspace(prob))
+    (; prob, p0_ex, base_boxes, ws = CertifiedTrackerWorkspace(prob), method)
 end
 
 Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(parent::Vector{Int},
@@ -600,12 +604,13 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(parent::Vec
         perm_record::Vector{Int}, W0::Vector{Vector{ComplexF64}}, @nospecialize(pool_L),
         @nospecialize(loop_workers), @nospecialize(get_certifier), merge_loops::Vector{NamedTuple},
         uncert_members::BitVector, stats_ref::Dict{Symbol,Int}, eff_workers::Int;
-        verify_merges::Bool = true, same_homotopy::Bool = true)
-    _is_valid_active_bijection(hits, is_ver) || return false
+        verify_merges::Symbol = :certified, same_homotopy::Bool = true)
+    # Every merge is checked by itself. A failed path then does not spoil the others.
+    _is_valid_active_injection(hits, is_ver; partial = verify_merges !== :none) || return false
     edges = _spanning_merge_edges(parent, hits, is_ver)
     isempty(edges) && return false
     D = length(W0)
-    if !verify_merges
+    if verify_merges === :none
         for (u, v) in edges
             uf_union!(parent, u, v)
             uncert_members[u] = true
@@ -617,7 +622,11 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(parent::Vec
         return true
     end
 
-    cert = get_certifier()
+    # Track back from the endpoints. The certified paths below are much more expensive. They
+    # decide if a path does not return to its start.
+    back = verify_merges === :reverse &&
+        _reverse_verify_edges(loop_workers[1], W0, pool_L, waypoints, edges)
+    cert = back ? nothing : get_certifier()
     certified_edges = Tuple{Int,Int}[]
     fallback_edges = Tuple{Int,Int}[]
     if !isnothing(cert)
@@ -651,10 +660,10 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(parent::Vec
                         # Forward tracking used a Stiefel/Grassmannian geodesic while certify_paths
                         # used linear slice segments: a different certified endpoint is a distinct
                         # valid monodromy action on the same component, not a path jump.
+                        # Use the certified one. Further loops find the remaining connections.
                         if actual != u && !is_ver[actual]
                             push!(certified_edges, (u, actual))
                         end
-                        push!(fallback_edges, (u, v))
                         continue
                     end
                 end
@@ -677,14 +686,14 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(parent::Vec
         end
         if !isempty(applied_cert)
             push!(merge_loops, (; waypoints = copy.(waypoints), permutation = copy(perm_record),
-                edges = applied_cert, certified = true, method = :certified_paths))
+                edges = applied_cert, certified = true, method = cert.method))
         end
     end
 
     # Only reverse-verify fallback edges that still connect distinct components.
     rem_fallback = Tuple{Int,Int}[(u, v) for (u, v) in fallback_edges if uf_find(parent, u) != uf_find(parent, v)]
     if !isempty(rem_fallback)
-        rev_ok = _reverse_verify_edges(loop_workers[1], W0, pool_L, waypoints, rem_fallback)
+        rev_ok = back || _reverse_verify_edges(loop_workers[1], W0, pool_L, waypoints, rem_fallback)
         if !rev_ok
             stats_ref[:rejected_jumps] += 1
             return merged
@@ -721,7 +730,7 @@ Base.@nospecializeinfer function _monodromy_decompose!(
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
     certify::Symbol = :auto,
     certified_tracking::Bool = false,
-    verify_merges::Bool = true,
+    verify_merges::Symbol = :certified,
     combinatorial_trace::Bool = true,
 )
     _monodromy_decompose_dispatch!(_to_monodromy_system(F_in), witness_points, L0, base_square,
@@ -735,8 +744,10 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
     @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, seed::UInt64, certify::Symbol, certified_tracking::Bool,
-    verify_merges::Bool, combinatorial_trace::Bool,
+    verify_merges::Symbol, combinatorial_trace::Bool,
 )
+    verify_merges in (:reverse, :certified, :none) ||
+        throw(ArgumentError("verify_merges must be :reverse, :certified or :none"))
     D = length(witness_points)
     D == 0 && return (; components = Vector{Int}[], verified = Bool[],
         trace_errors = Float64[], tracked_paths = 0, loops = 0)
@@ -753,7 +764,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     @nospecialize(F_orig), @nospecialize(witness_points), L0::LinearSubspace,
     @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
-    checkpoint_revision::Int, seed::UInt64, certify::Symbol, verify_merges::Bool,
+    checkpoint_revision::Int, seed::UInt64, certify::Symbol, verify_merges::Symbol,
     combinatorial_trace::Bool,
 )
     _, n = size(F_orig)
@@ -772,7 +783,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     p0::Vector{ComplexF64}, @nospecialize(base_square), @nospecialize(discoveries),
     conjugation::Bool, trace_tol::Float64, max_loops_no_progress::Int, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, seed::UInt64, certify::Symbol,
-    verify_merges::Bool, combinatorial_trace::Bool,
+    verify_merges::Symbol, combinatorial_trace::Bool,
 )
     D = length(witness_points)
     D == 0 && return (; components = Vector{Int}[], verified = Bool[],
@@ -924,7 +935,9 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     function get_certifier()
         if !cert_built[]
             cert_built[] = true
-            cert_cache[] = _build_merge_certifier(F_slice, W0, p0, base_square, eff_workers)
+            cert_cache[] = _build_merge_certifier(_certifiable_slice_system(fam, F_orig, F_slice, W0),
+                W0, p0, eff_workers;
+                method = size(F_slice, 1) == n ? :certified_paths : :certified_subsystem)
         end
         cert_cache[]
     end
@@ -1016,7 +1029,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
                         Vector{ComplexF64}[p0, pa, conj.(p0), conj.(apa), p0]
                     merged |= _verify_and_apply_merges!(parent, is_ver, comp_perm, comp_wp, comp_perm,
                         W0, pool_L, loop_workers, get_certifier, merge_loops, uncert_members,
-                        mutable_stats, eff_workers; verify_merges = verify_merges && !isempty(comp_wp),
+                        mutable_stats, eff_workers; verify_merges = isempty(comp_wp) ? :none : verify_merges,
                         same_homotopy = same_hom)
                 end
             end

@@ -578,8 +578,21 @@ function compute_scale!(s::Vector{Float64}, starts)
 end
 
 function set_scale!(T::Tracker, @nospecialize(starts))
-    compute_scale!(T.s, starts)
+    _start_scale!(T.s, T.homotopy, starts)
     T
+end
+
+# A moving slice mixes the coordinates. A coordinate that vanishes on a component is then only
+# zero up to rounding errors of the size of the whole point. This noise is not a scale.
+function _start_scale!(s::Vector{Float64}, H, @nospecialize(starts))
+    compute_scale!(s, starts)
+    if unwrap_homotopy(H) isa AbstractSubspaceHomotopy
+        m = maximum(s; init = 0.0)
+        for i in eachindex(s)
+            s[i] <= 1e-12 * m && (s[i] = m)
+        end
+    end
+    s
 end
 
 # Update Mᵢ with the accepted point x and recompute the weights. A coordinate whose weight

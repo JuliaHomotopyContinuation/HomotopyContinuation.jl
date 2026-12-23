@@ -536,7 +536,7 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
         info = _monodromy_decompose!(W.support, copy.(W.points), W.slice, W.square;
             seed = eff_seed, workers, discoveries, certified_tracking = false,
             conjugation = true, checkpoints, checkpoint_revision, trace_tol,
-            max_loops_no_progress = more_loops, verify_merges = certify_merges,
+            max_loops_no_progress = more_loops, verify_merges = certify_merges ? :certified : :reverse,
             combinatorial_trace = false)
         found_new = !isnothing(discoveries) && !isempty(discoveries)
         whole_err = get(info, :whole_trace_error, NaN)
@@ -556,7 +556,7 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
             info_ct = _monodromy_decompose!(checked.support, copy.(checked.points), checked.slice, checked.square;
                 seed = xor(eff_seed, 0x3c6ef372fe94f82b), workers, certified_tracking = false,
                 conjugation = false, checkpoints, checkpoint_revision, trace_tol,
-                max_loops_no_progress = max(more_loops, 1), verify_merges = certify_merges,
+                max_loops_no_progress = max(more_loops, 1), verify_merges = certify_merges ? :certified : :reverse,
                 combinatorial_trace = true)
             if count(info_ct.verified) > count(info.verified)
                 info = info_ct

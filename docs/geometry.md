@@ -29,8 +29,9 @@ the circle in two points. Use `D.reports` to inspect the paths behind
 this result. A singular path can end on the circle during a search
 for isolated roots.
 
-`witness_sets(D)` returns the sets before the split. `components(D)`
-returns the candidate components. Each `WitnessSet` stores the original
+`witness_sets(D)` returns a dictionary from the dimension to the witness sets of the
+irreducible components. `components(D)` returns all candidate components as a vector
+and `witness_supersets(D)` the sets before the split. Each `WitnessSet` stores the original
 system, the equations for tracking, the slice, the points and the
 certification result. `degree(W)` counts the distinct witnesses found.
 If the set is incomplete, that count can underestimate the degree.
@@ -193,7 +194,10 @@ filter(e -> e.kind in (:layer, :witnesses, :retry, :components), events)
 | `:cascade` | Use the classical embedding. Substitute each slack variable as the negative slice equation. Remove one column of the random matrix at each step. | Batches during the initial solve and each move |
 | `:regenerative_cascade` | Use nested random combinations in descending degree order. Keep the regular nonsolutions of the full system for the next intersection. | A batch per factor move and polynomial deformation |
 | `:regeneration` | Intersect one equation at a time. Start the new equation from a product of general linear forms. | A batch per factor move and polynomial deformation |
-| `:u_regeneration` | Intersect one equation at a time. Lift each witness to the roots of unity. Move the slice, deform the equation and project back. | A batch per homotopy |
+| `:u_regeneration` (default) | Intersect one equation at a time. Lift each witness to the roots of unity. Move the slice, deform the equation and project back. | A batch per homotopy |
+
+`nid` uses `:u_regeneration` by default. It uses `:slices` if you pass one of the
+options `dimensions`, `start_system` or `endgame_options`, which only `:slices` has.
 
 `:regeneration` and `:u_regeneration` use the same routine for the
 intersection with a hypersurface h = 0 of degree d. They differ in the start
@@ -204,8 +208,29 @@ equation h₀. It is a product of d linear forms, or uᵈ − 1 with one more va
 3. Hom3 moves the slice back and removes u. `:regeneration` does not need it.
 
 After Hom1, a short part of each path of Hom2 is tracked. If this fails, a new
-random slice or new linear forms are used, up to five times. The last attempt
-keeps the paths that succeed and marks the result as partial.
+random slice or new linear forms are used, up to five times. Set
+`max_trials_u_homotopy` to change this limit. The last attempt keeps the paths that
+succeed, marks the result as partial and prints a warning. `warning = false` hides it.
+
+### Components with multiplicities
+
+Regeneration starts paths at witness points. Path tracking needs a Jacobian of full
+rank there. Therefore regeneration finds only the reduced components of V(F), and only
+if the components of the first equations from which they arise are reduced, too. See
+Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
+
+`nid` checks every singular endpoint of Hom2. If it lies on a component of larger
+dimension, nothing is lost. Otherwise the result is marked as `:partial`. You have two options.
+
+* `nid(F; method = :slices)` finds components with multiplicities. There the singular
+  points are only the endpoints of paths, and they are deflated afterwards.
+* `nid(F; sorted = :randomized)` replaces the equations by a random triangular system: with
+  decreasing degrees, the i-th equation is a combination of the equations from the i-th on. This
+  is enough if the components are reduced but an intermediate step is not (Proposition 5.3).
+  The equations of largest degree come first, so this can be much slower.
+
+For example, V(F) for the cyclic 4-roots consists of two reduced curves of degree 2.
+The default finds none of them and reports `:partial`. Both options find them.
 
 The [classical cascade](https://arxiv.org/pdf/math/9906198#page=4) uses
 the embedding in equation (5). The
@@ -253,7 +278,7 @@ L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
 W = witness_set(F, L, [ComplexF64[1, 0]])
 D = decompose(W; seed = 41)
 degree(W)                     # 1
-degree(only(witness_sets(D))) # 2
+degree(only(witness_supersets(D))) # 2
 last(D.reports).result.recovery.accepted  # true
 ```
 
@@ -421,6 +446,18 @@ each group. The field `loops` counts attempted loops.
   certified path tracking proves that the path stayed on its branch.
   The change leaves ordinary monodromy discovery and the trace tolerance
   unchanged. HomotopyContinuation recomputes numerical partitions saved with older settings.
+* A numerical loop joins two points only if certified path tracking confirms the
+  path. If this is not possible, the path must return to its start when it is
+  tracked back. The audit reports these merges as `:certified_spanning_tree`
+  or `:reverse_verified`.
+* If there are more equations than the codimension k, the certified paths use k of
+  the equations that are regular at all witness points. Random combinations
+  are only used if there are no such equations. The audit then reports
+  `:certified_subsystem`. A certified zero of k equations need not be a zero of the
+  others, so this does not prove that a witness point lies on V(F). It proves
+  the following. If the start point lies on V(F) and V(F) has codimension k there,
+  then the end point lies on the same component. All points of the path are
+  regular, so the path cannot change the component.
 * For a group that passes, HomotopyContinuation also checks for smaller groups with
   zero trace. Both parts must pass on both slices. HomotopyContinuation checks splits
   with at least two points on each side through degree 12. For degrees
@@ -514,7 +551,7 @@ For a result from `nid`, call `certify_component_groups(D)`. To check
 one component, call `certify_component_group(components(D)[i])`.
 The single-component form takes lists of loops and generators directly.
 The decomposition form takes dictionaries keyed by index in
-`witness_sets(D)`. Two sets can have the same dimension. A permutation
+`witness_supersets(D)`. Two sets can have the same dimension. A permutation
 maps each starting index to its ending index in that set's `points` array.
 
 By default the check uses 15 fresh loops. It translates parallel slices

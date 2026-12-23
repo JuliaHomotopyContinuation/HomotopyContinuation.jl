@@ -199,8 +199,8 @@ function _fused_program(seq::InstructionSequence)
             end
             pre_refs[ins.output] = Int32(i)
         end
-        src = Instruction[]; sizehint!(src, n_v + length(pre_div_denoms))
-        uses = Int[]; sizehint!(uses, n_v + length(pre_div_denoms))
+        rsrc = Instruction[]; sizehint!(rsrc, n_v + length(pre_div_denoms))
+        ruses = Int[]; sizehint!(ruses, n_v + length(pre_div_denoms))
         inv_of = Dict{Int32,Int32}()
         sqr_of = Dict{Int32,Int32}()
         want_inv_src = Set{Int32}()
@@ -211,11 +211,11 @@ function _fused_program(seq::InstructionSequence)
         function emit_src!(inputs::NTuple{4,Int32}, op::OpType, out::Int32)::Int32
             for k = 1:arity(op)
                 a = inputs[k]
-                a > 0 && (uses[Int(a)] += 1)
+                a > 0 && (ruses[Int(a)] += 1)
             end
-            push!(src, Instruction(inputs, op, out))
-            push!(uses, 0)
-            Int32(length(src))
+            push!(rsrc, Instruction(inputs, op, out))
+            push!(ruses, 0)
+            Int32(length(rsrc))
         end
         function get_or_emit_inv!(b::Int32)::Int32
             iv = get(inv_of, b, z0)
@@ -255,9 +255,15 @@ function _fused_program(seq::InstructionSequence)
             refs[ins.output] = out_idx
             Int32(i) in pre_div_denoms && push!(want_inv_src, out_idx)
         end
-        n = length(src)
-        slots = zeros(Int32, n)
+        src, uses, slots = rsrc, ruses, zeros(Int32, length(rsrc))
     end
+    _fuse_instructions(seq, refs, src, uses, slots)
+end
+
+# A separate function, so that the closures below capture variables that are assigned once.
+function _fuse_instructions(seq::InstructionSequence, refs::Vector{Int32}, src::Vector{Instruction},
+        uses::Vector{Int}, slots::Vector{Int32})
+    n = length(src)
     for (_, slot) in seq.assignments
         j = refs[slot]
         if j > 0
@@ -811,8 +817,8 @@ function interpreter(::Type{V}, i::Interpreter) where {V<:AbstractVector}
 end
 interpreter(::Type{T}, i::Interpreter) where {T} = interpreter(Vector{T}, i)
 
-jacobian_interpreter(::Type{T}, F::Union{System,Homotopy}) where {T} =
-    interpreter(T, jacobian_instruction_sequence(F);
+jacobian_interpreter(::Type{T}, F::Union{System,Homotopy}; optimize::Bool = true) where {T} =
+    interpreter(T, jacobian_instruction_sequence(F; optimize);
         variables = Symbol.(variables(F)), parameters = Symbol.(parameters(F)))
 
 @noinline function setprecision!(i::Interpreter{<:AcbRefVector}, prec::Int)

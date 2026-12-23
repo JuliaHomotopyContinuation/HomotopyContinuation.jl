@@ -142,8 +142,10 @@ mutable struct InterpretedSystem <: AbstractSystem
     end
 end
 
-InterpretedSystem(F::System) =
-    InterpretedSystem(F, TapeCache(interpreter(ComplexF64, F), jacobian_interpreter(ComplexF64, F)))
+# `optimize = false` builds the program of the Jacobian faster. It can be slightly longer.
+InterpretedSystem(F::System; optimize::Bool = true) =
+    InterpretedSystem(F, TapeCache(interpreter(ComplexF64, F),
+        jacobian_interpreter(ComplexF64, F; optimize)))
 
 @static if WASM_BUILD
     InterpretedSystem(seq::InstructionSequence) =

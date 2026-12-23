@@ -336,9 +336,9 @@ Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(dis
         conjugation::Bool, trace_tol::Float64, limit::Int, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
         system::System = W.support, @nospecialize(square = W.square))
-    _monodromy_decompose_dispatch!(_to_monodromy_system(system), copy.(W.points), W.slice,
+    _monodromy_decompose_dispatch!(_evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, seed, :auto, certified_tracking, true, combinatorial)
+        checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial)
 end
 
 # Run the partition again with new loops, `run(seed, limit)`, and keep the new result only
@@ -650,14 +650,31 @@ function _restrict_rational_domain(D, original)
     NumericalDecomposition(original, sets, WitnessSet[], reports, D.seed)
 end
 
+# Only `:slices` has these options.
+_default_nid_method(; dimensions = nothing, start_system = :total_degree, endgame_options = :auto, _...) =
+    isnothing(dimensions) && start_system === :total_degree && endgame_options === :auto ?
+    :u_regeneration : :slices
+
 """
-    numerical_irreducible_decomposition(F; method=:slices, seed=0, certify_overdetermined=false, ...)
+    numerical_irreducible_decomposition(F; method=:u_regeneration, seed=0, certify_overdetermined=false, ...)
     nid(F; ...)
 
 Compute a numerical decomposition of the reduced affine zero set. Inspect
 `reports` for unresolved paths and `trace_status` on each returned group.
-Use `method=:slices` for independent slices, `:u_regeneration` for the three-leg
-lift, or `:regeneration` for linear-product regeneration.
+The default `method=:u_regeneration` intersects with one equation after the other, see
+[arXiv:2608.01966](https://arxiv.org/abs/2608.01966). `:regeneration` does the same with
+products of linear forms. `:slices` solves each dimension independently. It is the default
+if one of its options `dimensions`, `start_system` or `endgame_options` is used.
+
+Regeneration does not find components with multiplicities. If it discards singular endpoints
+that it cannot explain, the result is marked as partial. Then use `method=:slices`, or
+`sorted=:randomized` if the components are reduced but an intermediate step is not.
+
+`sorted=true` sorts the equations by increasing degree. `sorted=false` keeps their order and
+`sorted=:randomized` replaces them by a random triangular system, see [`regenerate`](@ref).
+`order` accepts a permutation of the equations instead.
+Regeneration uses at most `max_trials_u_homotopy` (default 5) random slices for each
+intersection. `warning=false` hides the warning if some paths fail in the last attempt.
 
 The partition step can reuse complex conjugates for real systems.
 Pass `conjugation = false` to disable reuse. See [`monodromy_decompose!`](@ref).
@@ -679,7 +696,8 @@ one-argument function for events. Set `max_loops_no_progress` to fix the
 stagnation limit for both partition attempts (default 15, up to 30 on retry).
 """
 Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospecialize(F);
-    method::Symbol = :slices, seed::Integer = 0, @nospecialize(progress = :auto),
+    @nospecialize(method::Union{Nothing,Symbol} = nothing), seed::Integer = 0,
+    @nospecialize(progress = :auto),
     @nospecialize(show_progress = nothing), @nospecialize(threading = nothing),
     @nospecialize(workers = nothing), @nospecialize(target_parameters = nothing),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
@@ -690,15 +708,25 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
     verify::Symbol = :none, start_system::Symbol = :total_degree,
     max_paths::Integer = typemax(Int), @nospecialize(dimensions = nothing),
     batch_size::Int = 64, max_codim::Integer = typemax(Int),
-    @nospecialize(endgame_options = :auto), @nospecialize(order = nothing))
+    @nospecialize(endgame_options = :auto), @nospecialize(order = nothing),
+    @nospecialize(sorted::Union{Bool,Symbol} = true),
+    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
     progress_opt = _progress_option(progress, show_progress)
     nw = _worker_count(workers, threading)
-    F_sys = (F isa AbstractVector{<:ModelKit.Symbolic} || F isa AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}) ? System(F) : F
+    method = something(method, _default_nid_method(; dimensions, start_system, endgame_options))
+    if sorted !== true
+        isnothing(order) || throw(ArgumentError("use either sorted or order"))
+        sorted in (false, :randomized) || throw(ArgumentError("sorted must be true, false or :randomized"))
+        # `:slices` always uses random combinations of all equations.
+        method === :slices || (order = sorted === false ? :input : :randomized)
+    end
+    F_sys = F isa ModelKit.Symbolic ? System([F]) : (F isa AbstractVector{<:ModelKit.Symbolic} || F isa AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}) ? System(F) : F
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     _nid_entry(F_sys, progress_opt, method, UInt64(seed), target_parameters, nw, checkpoints,
         checkpoint_revision, certified_tracking, certify_overdetermined, Float64(trace_tol),
         mlnp, retry, recover, conjugation, fixed_rows, verify, start_system, Int(max_paths),
-        _normalize_dimensions(dimensions), batch_size, Int(max_codim), endgame_options, order)
+        _normalize_dimensions(dimensions), batch_size, Int(max_codim), endgame_options, order,
+        max_trials_u_homotopy, warning)
 end
 
 Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospecialize(progress),
@@ -707,13 +735,14 @@ Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospeci
     certify_overdetermined::Bool, trace_tol::Float64, max_loops_no_progress::Int, retry::Bool,
     recover::Bool, conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol,
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
-    max_codim::Int, @nospecialize(endgame_options), @nospecialize(order))
+    max_codim::Int, @nospecialize(endgame_options), @nospecialize(order), max_trials::Int,
+    warning::Bool)
     with_single_blas_thread() do
         _with_progress(progress, method, F, seed) do
             _nid_impl(F, method, seed, target_parameters, workers, checkpoints, checkpoint_revision,
                 certified_tracking, certify_overdetermined, trace_tol, max_loops_no_progress, retry,
                 recover, conjugation, fixed_rows, verify, start_system, max_paths, dimensions,
-                batch_size, max_codim, endgame_options, order)
+                batch_size, max_codim, endgame_options, order, max_trials, warning)
         end
     end
 end
@@ -724,7 +753,7 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
     trace_tol::Float64, max_loops_no_progress::Int, retry::Bool, recover::Bool,
     conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol, max_paths::Int,
     @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int, max_codim::Int,
-    @nospecialize(endgame_options), @nospecialize(order))
+    @nospecialize(endgame_options), @nospecialize(order), max_trials::Int, warning::Bool)
     verify in (:none, :standard, :thorough, :paranoid) ||
         throw(ArgumentError("unknown verify level :$verify; expected :none, :standard, :thorough, or :paranoid"))
     original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
@@ -741,7 +770,8 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
         isnothing(dimensions) || throw(ArgumentError("dimensions is only supported for method = :slices"))
         D = _regenerate_impl(F_num, method, seed, nothing, workers, checkpoints,
             checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
-            cert_od, max_codim, recover, trace_tol, max_loops_no_progress, fixed_rows)
+            cert_od, max_codim, recover, trace_tol, max_loops_no_progress, fixed_rows,
+            max_trials, warning)
     else
         throw(ArgumentError("unknown decomposition method $method"))
     end

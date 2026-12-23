@@ -18,7 +18,7 @@ end
 
 function check_decomposition(problem, D)
     profile = sort([[dim(W), degree(W)] for W in components(D)])
-    checked = all(witness_sets(D)) do W
+    checked = all(witness_supersets(D)) do W
         C = certification(W)
         !isnothing(C) && ndistinct_certified(C) == degree(W) && distinctness_proven(C) &&
             all(x -> residual_ok(problem, x), W.points)

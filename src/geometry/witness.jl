@@ -1,5 +1,5 @@
 export WitnessSet, NumericalDecomposition, witness_set, witness_superset,
-    numerical_irreducible_decomposition, nid, witness_sets, components, ncomponents,
+    numerical_irreducible_decomposition, nid, witness_sets, witness_supersets, components, ncomponents,
     move_slice, sample, membership, decompose, reduced_support
 
 const _Point = Vector{ComplexF64}
@@ -49,18 +49,24 @@ struct NumericalDecomposition
     seed::UInt64
 end
 """
-    witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing)
-    witness_sets(D::NumericalDecomposition, dim::Int)
+    witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
+    witness_sets(D::NumericalDecomposition, dim::Int; only_irreducible = true)
 
-Without a dimension, return the vector of witness sets before the decomposition into
-components. With `dim` or `dims`, return a dictionary from the dimension to the components
-of that dimension.
+Return a dictionary from the dimension to the witness sets of the irreducible components of
+that dimension. `dim` or `dims` specify the dimensions that should be considered. With
+`only_irreducible = false` include the groups of points without a passed trace test.
+See [`witness_supersets`](@ref) for the witness sets before the decomposition.
 """
-function witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing)
-    isnothing(dim) && isnothing(dims) && return D.sets
-    _components_by_dimension(D, dim, dims)
-end
-witness_sets(D::NumericalDecomposition, d::Int) = witness_sets(D; dim = d)
+witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
+    _components_by_dimension(D, dim, dims; only_irreducible)
+witness_sets(D::NumericalDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
+"""
+    witness_supersets(D::NumericalDecomposition)
+
+Return the vector of witness sets before the decomposition into irreducible components, at
+most one for each dimension and system of equations.
+"""
+witness_supersets(D::NumericalDecomposition) = D.sets
 
 function _components_by_dimension(D, d, dims; only_irreducible = false)
     isnothing(d) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
@@ -76,12 +82,14 @@ function _components_by_dimension(D, d, dims; only_irreducible = false)
 end
 """
     degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    degrees(D::NumericalDecomposition, dim::Int; only_irreducible = false)
 
 Return a dictionary from the dimension to the degrees of the components of that dimension.
 """
 function ModelKit.degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
     Dict(k => degree.(ws) for (k, ws) in _components_by_dimension(D, dim, dims; only_irreducible))
 end
+ModelKit.degrees(D::NumericalDecomposition, d::Int; kwargs...) = ModelKit.degrees(D; dim = d, kwargs...)
 """
     ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
     ncomponents(D::NumericalDecomposition, dim::Int; only_irreducible = false)
