@@ -279,7 +279,7 @@ EndgameResult(kind, x, winding, accuracy, cond, radius, steps, confirmation) =
 Endgame state for the homotopy `H` (trackers for the endgame segments and the finish
 attempt, the projective patch). `starts` sets the problem scale (see [`set_scale!`](@ref)).
 """
-mutable struct Endgame{H <: AbstractSolverHomotopy, T <: Tracker{H}}
+mutable struct Endgame{H <: AbstractSolverHomotopy, T <: Tracker{H}, CS}
     homotopy::H
     options::EndgameOptions
     tracker::T # to the boundary
@@ -295,8 +295,8 @@ mutable struct Endgame{H <: AbstractSolverHomotopy, T <: Tracker{H}}
     # the current verdict may hide a regular endpoint (see `endgame`)
     suspect::Bool
     # the system and task-private cache for certificates in `check_regular`
-    certsys::Any
-    cert_cache::Any
+    certsys::CS
+    cert_cache::Union{Nothing, CertifyCache}
     real_system::Bool
     cert_level::Symbol
     last_cert::Union{Nothing, Certificate}

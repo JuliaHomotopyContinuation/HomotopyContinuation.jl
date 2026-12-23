@@ -138,9 +138,14 @@ end
     return (convert(E, S.c), convert(E, S.omc), convert(E, S.dc))
 end
 
-# Multi-precision evaluation & Taylor hooks
+# Multi-precision evaluation & Taylor hooks.
+# Custom homotopies that override `make_extended_aux(::Type{E}, H)` must also
+# override `extended_aux_type(::Type{E}, ::Type{typeof(H)})` to return the
+# exact concrete type produced by `make_extended_aux`, because `Tracker` stores
+# extended buffers parameterized by `extended_aux_type`.
 homotopy_is_linear_t(::AbstractSolverHomotopy) = true
 homotopy_param_dim(::AbstractSolverHomotopy) = 0
+extended_aux_type(::Type{E}, ::Type{<:AbstractSolverHomotopy}) where {E} = Nothing
 make_extended_aux(::Type{E}, ::AbstractSolverHomotopy) where {E} = nothing
 function homotopy_eval_and_jac! end
 function homotopy_eval! end

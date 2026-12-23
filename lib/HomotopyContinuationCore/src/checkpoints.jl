@@ -105,10 +105,10 @@ function Base.show(io::IO, c::Checkpoint)
 end
 
 """The new value failed validation. No replacement was published."""
-struct CheckpointRejected <: Exception
+struct CheckpointRejected{T} <: Exception
     stage::Symbol
     key::String
-    value::Any
+    value::T
 end
 function Base.showerror(io::IO, e::CheckpointRejected)
     print(io, "Checkpoint validation failed at ", e.stage)
@@ -326,8 +326,8 @@ function _checkpoint_hash(F::ModelKit.System)
 end
 
 # Two slots retain a previous generation if the last write was damaged.
-mutable struct _RollingCheckpoint
-    store::CheckpointStore
+mutable struct _RollingCheckpoint{S <: CheckpointStore}
+    store::S
     key::String
     generation::Int
 end

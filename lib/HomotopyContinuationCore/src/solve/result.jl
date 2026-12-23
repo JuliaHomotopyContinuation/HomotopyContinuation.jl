@@ -166,6 +166,10 @@ With an endgame, `endgame` holds its options, `clusters` the [`SingularCluster`]
 stage k in both stages and `seconds[:normalize]` is the wall time of the first stage; the
 other timings are those of the second.
 """
+@inline _normalize_seed(::Nothing) = nothing
+@inline _normalize_seed(s::Unsigned) = UInt64(s)
+@inline _normalize_seed(s::Integer) = Int64(s)
+
 struct SolveResult
     records::Vector{PathRecord}
     conflicts::Vector{Vector{Int}}
@@ -179,7 +183,7 @@ struct SolveResult
     normalized::Symbol
     targets::Symbol
     stopped::Bool
-    seed::Union{Nothing, Integer}
+    seed::Union{Nothing, Int64, UInt64}
     projective_groups::Union{Nothing, Vector{Vector{Int}}}
     start_system::Symbol
     Base.@nospecializeinfer function SolveResult(
@@ -194,8 +198,8 @@ struct SolveResult
         _set_multiplicities!(records, clusters)
         new(
             records, conflicts, unsure, expected, retracked, seconds, certification,
-            endgame, clusters, normalized, targets, stopped, seed, projective_groups,
-            start_system
+            endgame, clusters, normalized, targets, stopped, _normalize_seed(seed),
+            projective_groups, start_system
         )
     end
 end

@@ -409,7 +409,7 @@ struct ChartTemplate
     real_sys::Bool
     cert_lock::ReentrantLock
     parent_sys::ModelKit.System
-    parent_templates::Any
+    parent_templates_id::UInt
 end
 
 mutable struct ChartBundle{H <: AbstractSolverHomotopy, T <: Tracker{H}}
@@ -511,18 +511,20 @@ end
     end
 end
 
-@inline function _record_chart_arena_growth!(S::ModelKit.System, templates, g0::Int)
-    (g0 < 0 || templates === nothing) && return nothing
+@inline function _record_chart_arena_growth!(S::ModelKit.System, templates_id::UInt, g0::Int)
+    (g0 < 0 || templates_id == UInt(0)) && return nothing
     g1 = _chart_arena_gen()
     g1 == g0 && return nothing
     lock(S._cache_lock) do
         cached = get(S.solver_cache, :chart_templates, nothing)
-        if cached !== nothing && cached[2] === templates && cached[1][] == g0
+        if cached !== nothing && objectid(cached[2]) == templates_id && cached[1][] == g0
             cached[1][] = g1
         end
     end
     return nothing
 end
+@inline _record_chart_arena_growth!(S::ModelKit.System, templates, g0::Int) =
+    _record_chart_arena_growth!(S, templates === nothing ? UInt(0) : objectid(templates), g0)
 
 function make_chart_bundle(
         S::ModelKit.System, H_orig::AbstractSolverHomotopy,
@@ -542,7 +544,7 @@ function make_chart_bundle(
             _record_chart_arena_growth!(S, templates, g0)
             ChartTemplate(
                 spec, cs, degs, F_c, is_real_system(F_c, nothing), ReentrantLock(),
-                S, templates
+                S, objectid(templates)
             )
         end
         tmpl === nothing && return nothing
@@ -585,7 +587,7 @@ function _ensure_chart_cert_sys!(bundle::ChartBundle)
         Pt = lock(tmpl.cert_lock) do
             g0 = _chart_arena_gen()
             P_res = certification_system(tmpl.F_template)
-            _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates, g0)
+            _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates_id, g0)
             P_res
         end
         P = Pt === tmpl.F_template ? bundle.F : _fork_interpreted(Pt)

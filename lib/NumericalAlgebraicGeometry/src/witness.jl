@@ -16,7 +16,7 @@ When only a square subsystem was certified, `certification(W)` is
 struct WitnessSet
     system::System
     support::System
-    slice::LinearSubspace
+    slice::_AnyLinearSubspace
     points::Vector{_Point}
     certification::Union{Nothing, CertificationResult}
     coverage::Symbol

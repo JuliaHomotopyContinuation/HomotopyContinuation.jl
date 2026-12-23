@@ -39,7 +39,7 @@ import HomotopyContinuationCore:
     _needs_unlimited_support, _solve_bundle, _solve_homotopy,
     _start_data, batch_eval_and_jac!, batch_eval_target, batch_scaling,
     batch_taylor!, can_batch_track, can_reverse, chart_source_system,
-    compute_scale!, homotopy_eval!,
+    compute_scale!, extended_aux_type, homotopy_eval!,
     homotopy_eval_and_jac!, homotopy_is_linear_t, homotopy_lu,
     homotopy_param_dim, homotopy_prepare_taylor!, homotopy_taylor!,
     init_batch_homotopy!, make_extended_aux, make_segment,

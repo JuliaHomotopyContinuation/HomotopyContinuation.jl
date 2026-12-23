@@ -44,10 +44,10 @@ end
 ## MonodromyNode, MonodromyEdge & MonodromyGraph
 ##########################################################################
 
-mutable struct MonodromyNode
+mutable struct MonodromyNode{D}
     id::Int
     p::Vector{ComplexF64}
-    pool::FiberPool
+    pool::FiberPool{D}
     active::Bool
     incident_edges::Vector{Int}
 end
@@ -158,16 +158,16 @@ _ConnectedValidation() = _ConnectedValidation(_LoopValidation(), Int[], 0, 0)
 _loop_checks(v) = v
 _loop_checks(v::_ConnectedValidation) = v.checks
 
-mutable struct MonodromyGraph
+mutable struct MonodromyGraph{D}
     n_core::Int
-    nodes::Vector{MonodromyNode}
+    nodes::Vector{MonodromyNode{D}}
     edges::Vector{MonodromyEdge}
     active_node_ids::Vector{Int}
     active_edge_ids::Vector{Int}
     pool_mode::Symbol
     cert_level::Symbol
     auto_escalate_arb::Bool
-    F_cert::Any
+    F_cert::Union{Nothing, ModelKit.InterpretedSystem}
     homogeneous_p::Bool
     graph_kind::Symbol
     protected_node::Int
@@ -188,18 +188,21 @@ mutable struct MonodromyGraph
     wide_rounds::Int
 end
 
+@inline _graph_distance_type(::MonodromyGraph{D}) where {D} = D
+
 @inline function _edge_bend(G, eid, fwd)
     isempty(G.bends) && return 0.0
     return fwd ? G.bends[eid] : -G.bends[eid]
 end
 
-function _make_graph_node(G::MonodromyGraph, p::Vector{ComplexF64}, nid::Int)
+function _make_graph_node(G::MonodromyGraph{D}, p::Vector{ComplexF64}, nid::Int) where {D}
     real_sys = (G.pool_mode === :certified || !isnothing(G.conjugate_orbits)) && G.F_cert !== nothing &&
         is_real_cert_system(G.F_cert, p)
     pool = FiberPool(
         G.n_core, p;
         mode = G.pool_mode, cert_level = G.cert_level,
-        auto_escalate_arb = G.auto_escalate_arb, real_system = real_sys
+        auto_escalate_arb = G.auto_escalate_arb, real_system = real_sys,
+        distance_type = D,
     )
     return MonodromyNode(nid, copy(p), pool, true, Int[])
 end
@@ -358,8 +361,10 @@ function _build_initial_graph(
         graph_kind::Symbol,
         protected_node::Int,
     )
-    G = MonodromyGraph(
-        n_core, MonodromyNode[], MonodromyEdge[], Int[], Int[],
+    D = opts.comparison isa _PointComparison ? typeof(opts.comparison.distance) :
+        typeof(_point_distance)
+    G = MonodromyGraph{D}(
+        n_core, MonodromyNode{D}[], MonodromyEdge[], Int[], Int[],
         pool_mode, cert_level, auto_escalate_arb, F_cert,
         homogeneous_p, graph_kind, protected_node,
         SchnabelEstimator(), 0, 0, 0, 1.0, 1.0, Vector{Int}[], Float64[],
@@ -736,12 +741,12 @@ function _emit_done!(sink::MonodromyBatchSink, k::Int, r::PathResult)
     return nothing
 end
 
-mutable struct _MonodromyWorker{H <: AbstractSolverHomotopy, T <: Tracker, DC}
+mutable struct _MonodromyWorker{H <: AbstractSolverHomotopy, T <: Tracker, BW, DC}
     id::Int
     H::H
     T_fast::T
     T_strict::T
-    W::Any # Union{Nothing,BatchWorkspace}
+    W::BW
     can_batch_fast::Bool
     can_batch_strict::Bool
     cc::Union{Nothing, CertifyCache}
@@ -1081,8 +1086,8 @@ end
 
 include("loop_validation.jl")
 
-mutable struct _SchedulerState{O <: MonodromyOptions}
-    G::MonodromyGraph
+mutable struct _SchedulerState{GType <: MonodromyGraph, O <: MonodromyOptions, TH}
+    G::GType
     opts::O
     rng::Random.Xoshiro
     p_base::Vector{ComplexF64}
@@ -1094,7 +1099,7 @@ mutable struct _SchedulerState{O <: MonodromyOptions}
     done::Bool
     status::Symbol
     winning_nid::Int
-    trace_hook::Any
+    trace_hook::TH
     trace_err::Float64
 end
 

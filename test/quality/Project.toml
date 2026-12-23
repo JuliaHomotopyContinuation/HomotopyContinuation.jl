@@ -1,6 +1,7 @@
 [deps]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 CertifiedPathTracking = "ce3fa7ae-0326-411a-b33c-32af97503ff3"
+CheckConcreteStructs = "73c92db5-9da6-4938-911a-6443a7e94a58"
 ExplicitImports = "7d51a73a-1435-4ff3-83d9-f097790105c7"
 HomotopyContinuation = "f213a82b-91d6-5c5d-acf7-10f1c761b327"
 HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
@@ -23,6 +24,7 @@ PolyhedralHomotopy = {path = "../../lib/PolyhedralHomotopy"}
 
 [compat]
 Aqua = "0.8"
+CheckConcreteStructs = "0.1"
 ExplicitImports = "1"
 MultiFloats = "3.3"
 SemialgebraicSets = "0.3"

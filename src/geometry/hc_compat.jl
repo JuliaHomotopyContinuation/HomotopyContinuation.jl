@@ -14,7 +14,9 @@ struct NumericalIrreducibleDecomposition
     native::NumericalDecomposition
     system::System
     projective::Bool
-    seed::Union{Nothing, Integer}
+    seed::Union{Nothing, Int64, UInt64}
+    NumericalIrreducibleDecomposition(native, system, projective, seed) =
+        new(native, system, projective, HomotopyContinuation.HomotopyContinuationCore._normalize_seed(seed))
 end
 seed(D::NumericalIrreducibleDecomposition) = D.seed
 system(W::Union{WitnessSet, NumericalIrreducibleDecomposition}) = W.system

@@ -304,7 +304,7 @@ is_success(r::PathResult) = r.status === :success
 # Newton and Taylor buffers in element type E: accepted point, predicted/corrector point,
 # Newton update, parameters, cached geometric log-ratios, H(x, t), H_x, its LU, and Taylor
 # coefficients of the path and parameters.
-mutable struct Extended{E, L}
+mutable struct Extended{E, L, Aux}
     const x::Vector{E}
     const x̂::Vector{E}
     const Δx::Vector{E}
@@ -320,7 +320,7 @@ mutable struct Extended{E, L}
     const tx3::ModelKit.TaylorVector{3, E}
     const tp_lin::ModelKit.TaylorVector{2, E}
     const tp_slope_key::Base.RefValue{Tuple{ComplexF64, ComplexF64, Bool, Int}}
-    const aux::Any
+    const aux::Aux
     at_f64::Float64
 end
 @noinline _make_dd_qr(m::Int, n::Int)::SolverDDLA = SolverDDLA(SplitDDQR(m, n))
@@ -653,12 +653,12 @@ end
 
 # Lightweight double-double residual buffers for F64_DD_RESIDUAL (avoids allocating the
 # n × n DD Jacobian/SplitDDLU matrices on solves that never escalate past F64_DD_RESIDUAL).
-mutable struct DDResidualBuf
+mutable struct DDResidualBuf{Aux}
     const x::Vector{ComplexDF64}
     const p::Vector{ComplexDF64}
     const u::Vector{ComplexDF64}
     const L::Vector{ComplexDF64}
-    const aux::Any
+    const aux::Aux
     at_f64::Float64
 end
 function DDResidualBuf(H::AbstractSolverHomotopy, m::Integer, n::Integer)
@@ -688,14 +688,18 @@ end
 @noinline _extended_tracking_disabled() =
     throw(ArgumentError("Use the adaptive Wasm build for higher precision"))
 const _PrecisionState = EXTENDED_TRACKING ? Base.RefValue{Int} : _FixedFloat64
-const _ResidualStorage = EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, DDResidualBuf}} : Nothing
-const _DDStorage = EXTENDED_TRACKING ?
-    Base.RefValue{Union{Nothing, Extended{ComplexDF64, SolverDDLA}}} : Nothing
-const _QDBuffer = Extended{ComplexQD, SolverExtLA{ComplexQD}}
-const _QDStorage = !EXTENDED_TRACKING ? Nothing :
-    WASM_BUILD ? Base.RefValue{Union{Nothing, _QDBuffer}} : Base.RefValue{Any}
+const _QDBuffer{Aux} = Extended{ComplexQD, SolverExtLA{ComplexQD}, Aux}
+@static if EXTENDED_TRACKING
+    const _ResidualStorage{Aux} = Base.RefValue{Union{Nothing, DDResidualBuf{Aux}}}
+    const _DDStorage{Aux} = Base.RefValue{Union{Nothing, Extended{ComplexDF64, SolverDDLA, Aux}}}
+    const _QDStorage{Aux} = Base.RefValue{Union{Nothing, _QDBuffer{Aux}}}
+else
+    const _ResidualStorage{Aux} = Nothing
+    const _DDStorage{Aux} = Nothing
+    const _QDStorage{Aux} = Nothing
+end
 
-mutable struct Tracker{H <: AbstractSolverHomotopy, Seg, L, Tag}
+mutable struct Tracker{H <: AbstractSolverHomotopy, Seg, L, Tag, AuxDD, AuxQD}
     const homotopy::H
     const seg::Seg
     const options::TrackerOptions{Tag}
@@ -721,9 +725,9 @@ mutable struct Tracker{H <: AbstractSolverHomotopy, Seg, L, Tag}
     # extended-precision buffers, allocated lazily on first use of each rung.
     # Native builds normally defer quad-double compilation. AOT builds can
     # specialize the kernels while still allocating the buffer on first use.
-    const dd_res::_ResidualStorage
-    const dd_buf::_DDStorage
-    const qd_buf::_QDStorage
+    const dd_res::_ResidualStorage{AuxDD}
+    const dd_buf::_DDStorage{AuxDD}
+    const qd_buf::_QDStorage{AuxQD}
     # precision of the corrector on the current path: a rung of the precision ladder
     const rung::_PrecisionState
     # reusable scratch TrackState for one-off derivative/refinement helpers
@@ -750,7 +754,7 @@ function dd_buffer(T::Tracker)
     return T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
 end
 @static if WASM_BUILD && EXTENDED_TRACKING
-    @noinline _alloc_qd_buffer(H::AbstractSolverHomotopy, m::Int, n::Int)::_QDBuffer =
+    @noinline _alloc_qd_buffer(H::AbstractSolverHomotopy, m::Int, n::Int) =
         Extended{ComplexQD}(H, m, n)
 else
     @noinline _alloc_qd_buffer(H::AbstractSolverHomotopy, m::Int, n::Int)::Any =
@@ -817,16 +821,20 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
     options.max_cost_units ≥ 1 || throw(ArgumentError("max_cost_units must be ≥ 1"))
     options.mode in (:main, :endgame_sampler, :chart) ||
         throw(ArgumentError("mode must be :main, :endgame_sampler or :chart, got :$(options.mode)"))
-    return Tracker(
-        H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
-        zeros(ComplexF64, m, n), _tracker_factorization(H, m, n, options.factorization),
+    seg = make_segment(H)
+    lu = _tracker_factorization(H, m, n, options.factorization)
+    AuxDD = extended_aux_type(ComplexDF64, typeof(H))
+    AuxQD = extended_aux_type(ComplexQD, typeof(H))
+    return Tracker{typeof(H), typeof(seg), typeof(lu), typeof(options.factorization), AuxDD, AuxQD}(
+        H, seg, options, boundary_forcing, zeros(ComplexF64, m),
+        zeros(ComplexF64, m, n), lu,
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
         ModelKit.TaylorVector{1}(ComplexF64, n), ModelKit.TaylorVector{2}(ComplexF64, n),
         ModelKit.TaylorVector{3}(ComplexF64, n), Ref(Inf),
-        EXTENDED_TRACKING ? _ResidualStorage(nothing) : nothing,
-        EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
-        EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
+        EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, DDResidualBuf{AuxDD}}}(nothing) : nothing,
+        EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, Extended{ComplexDF64, SolverDDLA, AuxDD}}}(nothing) : nothing,
+        EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, _QDBuffer{AuxQD}}}(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
         TrackState(zeros(ComplexF64, n), 0.0)
     )

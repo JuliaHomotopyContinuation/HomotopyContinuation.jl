@@ -105,12 +105,12 @@ fixed(F::System) = InterpretedSystem(F)
 
 struct Slice{F}
     system::F
-    subspace::LinearSubspace
+    subspace::_AnyLinearSubspace
 end
 slice(F, L::LinearSubspace) = Slice(F, L)
 struct SliceSolver{T}
     trackers::Vector{T}
-    target::LinearSubspace
+    target::_AnyLinearSubspace
 end
 Base.broadcastable(S::SliceSolver) = Ref(S)
 function solver_startsolutions(

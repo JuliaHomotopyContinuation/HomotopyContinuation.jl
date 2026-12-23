@@ -20,8 +20,17 @@ struct ResultIterator{S, A, M, F}
     mask::M
     run::F
     rtol::Float64
-    seed::Union{Nothing, Integer}
+    seed::Union{Nothing, Int64, UInt64}
     projective_groups::Union{Nothing, Vector{Vector{Int}}}
+    function ResultIterator(
+            solver::S, starts::A, mask::M, run::F, rtol::Float64,
+            seed::Union{Nothing, Integer},
+            projective_groups::Union{Nothing, Vector{Vector{Int}}}
+        ) where {S, A, M, F}
+        return new{S, A, M, F}(
+            solver, starts, mask, run, rtol, _normalize_seed(seed), projective_groups
+        )
+    end
 end
 ResultIterator(S, starts, mask, run, rtol) =
     ResultIterator(S, starts, mask, run, rtol, nothing, nothing)

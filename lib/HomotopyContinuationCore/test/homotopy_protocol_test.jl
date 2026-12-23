@@ -363,4 +363,16 @@ end
             @test abs(abs(cl.point[2]) - 1.0) < 1.0e-11
         end
     end
+
+    @testset "_build_solver_pool(H) with custom batch_eval_target" begin
+        ModelKit.@var x1 x2
+        G_sys = ModelKit.System([x1^2 - 1, x2^2 - 1], [x1, x2])
+        F_sys = ModelKit.System([x1^2 - 2, x2^2 - 3], [x1, x2])
+        H = make_general_homotopy(F_sys, G_sys)
+        pool = HomotopyContinuationCore._build_solver_pool(
+            H, TrackerOptions(), TrackerOptions[], :none, :none, nothing, 1
+        )
+        @test pool.Ws_ref[] !== nothing
+        @test length(pool.Ws_ref[]) == 1
+    end
 end

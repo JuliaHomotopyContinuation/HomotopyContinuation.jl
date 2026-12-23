@@ -1548,3 +1548,15 @@ ModelKit.taylor!(u, v::Val, G::BufferedSystem, x::ModelKit.TaylorVector, p; kw..
         @test [r.x for r in T.records] == [r.x for r in R.records]
     end
 end
+
+@testset "IO progress on uncertified and certified solves" begin
+    @var x y
+    F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
+    buf = IOBuffer()
+    R_uncert = solve(F, TotalDegree(); seed = 7, certify = :none, progress = buf)
+    @test nsolutions(R_uncert) == 4
+    @test !isempty(String(take!(buf)))
+    R_cert = solve(F, TotalDegree(); seed = 7, certify = :full, progress = buf)
+    @test nsolutions(R_cert) == 4
+    @test !isempty(String(take!(buf)))
+end

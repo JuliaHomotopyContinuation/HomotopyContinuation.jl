@@ -4,18 +4,18 @@ export Solver
 # `(start_parameters, target_parameters)` updates `Hs`, `Ws`, `Hs_rev`, `Ws_rev`, `Es`,
 # and cached chart bundles in place, eliminating repeated preprocessing, symbolic analysis,
 # LU planning, and buffer allocation across repeated solves.
-mutable struct _SolverPool{H <: AbstractSolverHomotopy, T <: Tracker{H}, R, V}
+mutable struct _SolverPool{H <: AbstractSolverHomotopy, T <: Tracker{H}, R, V, BW, EG, DC}
     Hs::Vector{H}
-    Ws_ref::Base.RefValue{Any}
+    Ws_ref::Base.RefValue{Union{Nothing, Vector{BW}}}
     Ts_first::Vector{T}
     Ts_retrack::R
     Hs_rev::Union{Nothing, Vector{H}}
     Ts_rev::V
-    Ws_rev_ref::Base.RefValue{Any}
-    Es::Any
+    Ws_rev_ref::Base.RefValue{Union{Nothing, Vector{BW}}}
+    Es::EG
     chart_templates::Union{Nothing, ChartTemplateDict}
-    ccs::Any
-    dcs::Any
+    ccs::Union{Nothing, Vector{CertifyCache}}
+    dcs::Vector{DC}
     scale_buf::Vector{Float64}
 end
 
@@ -49,10 +49,13 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
     Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k in 1:nw], retrack)
     need_batch = _can_batch_track(Ts_first) || any(_can_batch_track, Ts_retrack) ||
         (endgame !== nothing && can_batch_track(H, with_options(options; mode = :main)))
-    Ws_ref = Ref{Any}(need_batch ? _make_batch_workspaces(Hs) : nothing)
+    BW = BatchWorkspace{typeof(H), typeof(batch_eval_target(H))}
+    Ws_ref = Ref{Union{Nothing, Vector{BW}}}(
+        need_batch ? _make_batch_workspaces(Hs) : nothing
+    )
     Hs_rev = nothing
     Ts_rev = nothing
-    Ws_rev_ref = Ref{Any}(nothing)
+    Ws_rev_ref = Ref{Union{Nothing, Vector{BW}}}(nothing)
     if verify !== :none
         rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)
@@ -80,7 +83,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
         nothing
     elseif Es !== nothing && Es[1].cert_cache !== nothing
         # Reuse task-private CertifyCache already allocated inside each Endgame worker.
-        [Ew.cert_cache for Ew in Es]
+        CertifyCache[Ew.cert_cache::CertifyCache for Ew in Es]
     else
         _make_certify_caches([certifiable(first(target_system_and_params(Hs[k]))) for k in 1:nw], nw)
     end
@@ -103,7 +106,23 @@ Call `solve(S, starts; start_parameters = ..., target_parameters = ...)` repeate
 different parameter pairs and start sets without redoing preprocessing or reallocating
 solver workspaces.
 """
-mutable struct Solver{H <: AbstractSolverHomotopy, R, Tag}
+struct _SolverBootstrapOpts{A <: AbstractStartSystemAlgorithm, VG}
+    alg::A
+    only_torus::Bool
+    variable_groups::VG
+    scaling::Symbol
+    seed::Union{Nothing, Int64, UInt64}
+    balance::Bool
+    chart::Union{Nothing, @NamedTuple{groups::Vector{Vector{Int}}, forms::ModelKit.System}}
+    fixed_rows::Int
+    projective_groups::Union{Nothing, Vector{Vector{Int}}}
+end
+
+const _LiftBufs = Tuple{
+    ModelKit.Interpreter{Vector{ComplexDF64}}, Vector{ComplexDF64}, Vector{ComplexDF64},
+}
+
+mutable struct Solver{H <: AbstractSolverHomotopy, R, Tag, P, CS, BS, AB, BO}
     base_H::H
     targets::Symbol
     profile::Symbol
@@ -119,15 +138,24 @@ mutable struct Solver{H <: AbstractSolverHomotopy, R, Tag}
     normalize_path::Symbol
     workers::Int
     tearing::Symbol
-    pool::Any # _SolverPool or nothing (when torn delegates to core_solver)
+    pool::P # _SolverPool or nothing (when torn delegates to core_solver)
     torn::Union{Nothing, ModelKit.TornSystem}
     torn_plan::Union{Nothing, _TornPlan}
-    core_solver::Any # Union{Nothing,Solver}
-    lift_bufs::Any
-    base_starts::Any # Cached generic-fiber starts for parametric bootstrap
+    core_solver::CS # Union{Nothing,Solver}
+    lift_bufs::Union{Nothing, _LiftBufs}
+    base_starts::BS # Cached generic-fiber starts for parametric bootstrap
     base_p0::Union{Nothing, Vector{ComplexF64}}
-    ab_initio::Union{Nothing, _AbInitioSolverPlan}
-    bootstrap_opts::Any
+    ab_initio::AB
+    bootstrap_opts::BO
+end
+
+function _with_bootstrap_opts(S::Solver{H, R, Tag, P, CS, BS, AB}, bo::BO) where {H, R, Tag, P, CS, BS, AB, BO}
+    return Solver{H, R, Tag, P, CS, BS, AB, BO}(
+        S.base_H, S.targets, S.profile, S.options, S.retrack, S.verify, S.certify,
+        S.endgame, S.deflation, S.detours, S.rtol, S.normalize, S.normalize_path,
+        S.workers, S.tearing, S.pool, S.torn, S.torn_plan, S.core_solver, S.lift_bufs,
+        S.base_starts, S.base_p0, S.ab_initio, bo
+    )
 end
 
 Base.@nospecializeinfer function Solver(
@@ -168,7 +196,10 @@ Base.@nospecializeinfer @noinline function _build_torn_param_solver(
     n_full = length(torn.original.variables)
     ev_dd = ModelKit.tapes(plan.F_lift.cache, Vector{ComplexDF64}).eval
     lift_bufs = (ev_dd, zeros(ComplexDF64, n_core), zeros(ComplexDF64, n_full))
-    Solver(
+    Solver{
+        typeof(H_own), typeof(retrack_eff), typeof(opts_eff.factorization), Nothing,
+        typeof(core_solver), Union{Nothing, Vector{Vector{ComplexF64}}}, Nothing, Nothing,
+    }(
         H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, nothing, torn, plan, core_solver, lift_bufs,
@@ -216,7 +247,10 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(
         end
     end
     pool = _build_solver_pool(H_own, opts_eff, retrack_eff, verify, cert_eff, eg_eff, workers)
-    Solver(
+    Solver{
+        typeof(H_own), typeof(retrack_eff), typeof(opts_eff.factorization), typeof(pool),
+        Nothing, Union{Nothing, Vector{Vector{ComplexF64}}}, Nothing, Nothing,
+    }(
         H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, pool, nothing, nothing, nothing, nothing,
@@ -417,7 +451,13 @@ Base.@nospecializeinfer function Solver(
             variable_groups, scaling, seed, balance, fixed_rows = n_fixed, kw...
         )
         if proj_groups !== nothing
-            S.bootstrap_opts = (; chart = nothing, projective_groups = proj_groups)
+            S = _with_bootstrap_opts(
+                S,
+                _SolverBootstrapOpts(
+                    alg, only_torus, nothing, scaling, _normalize_seed(seed),
+                    balance, nothing, n_fixed, proj_groups
+                )
+            )
         end
         return S
     end
@@ -429,9 +469,12 @@ Base.@nospecializeinfer function Solver(
     if np > 0 || proj_groups !== nothing
         chart = F === input ? nothing :
             _chart_scaling(_unwrap_modelkit_system(input), F, variable_groups)
-        S.bootstrap_opts = (;
-            alg, only_torus, variable_groups, scaling, seed, balance, chart,
-            fixed_rows = n_fixed, projective_groups = proj_groups,
+        S = _with_bootstrap_opts(
+            S,
+            _SolverBootstrapOpts(
+                alg, only_torus, variable_groups, scaling, _normalize_seed(seed),
+                balance, chart, n_fixed, proj_groups
+            )
         )
     end
     if np > 0 && eager_bootstrap
@@ -516,7 +559,7 @@ Base.@nospecializeinfer function solve(
 end
 
 @inline _solver_projective_groups(S::Solver) =
-    S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :projective_groups, nothing)
+    S.bootstrap_opts === nothing ? nothing : S.bootstrap_opts.projective_groups
 
 Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(
         @nospecialize(S::Solver),
@@ -525,7 +568,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(
         @nospecialize(bitmask), @nospecialize(stop_early_cb)
     )
     starts = _starts(starts_in)
-    bo_chart = S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :chart, nothing)
+    bo_chart = S.bootstrap_opts === nothing ? nothing : S.bootstrap_opts.chart
     if bo_chart !== nothing && starts !== S.base_starts
         starts = _chart_starts(bo_chart, starts)
     end
@@ -712,11 +755,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(
     bo = S.bootstrap_opts
     bo_torus = bo === nothing ? false : bo.only_torus
     if S.base_starts === nothing
-        bo_alg = bo === nothing ? AutoStartSystem() : get(bo, :alg, AutoStartSystem())
+        bo_alg = bo === nothing ? AutoStartSystem() : bo.alg
         bo_vg = bo === nothing ? nothing : bo.variable_groups
         bo_sc = bo === nothing ? :auto : bo.scaling
         bo_seed = bo === nothing ? nothing : bo.seed
-        bo_fixed = bo === nothing ? 0 : get(bo, :fixed_rows, 0)
+        bo_fixed = bo === nothing ? 0 : bo.fixed_rows
         p0 = _generic_base_parameters(np, bo_seed)
         R0 = _solve_ab_initio(
             S.base_H.F, bo_alg; target_parameters = p0,

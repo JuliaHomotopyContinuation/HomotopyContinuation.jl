@@ -88,9 +88,9 @@ struct RetrackSink <: AbstractBatchSink
     stage::Int
 end
 
-struct ReverseCheckSink <: AbstractBatchSink
+struct ReverseCheckSink{S} <: AbstractBatchSink
     check::Vector{PathRecord}
-    starts::Any
+    starts::S
     rtol::Float64
     σ::Vector{Float64}
     pinched::Union{Nothing, Vector{Union{Nothing, PathResult}}}
@@ -114,13 +114,13 @@ struct PausedTrackerState
     qd_tx::Union{Nothing, Matrix{ComplexQD}}
 end
 
-@noinline function _snapshot_qd(T::Tracker)
-    Q = qd_buffer(T)::Extended{ComplexQD, SolverExtLA{ComplexQD}}
+@noinline function _snapshot_qd(T::Tracker{H, Seg, L, Tag, AuxDD, AuxQD}) where {H, Seg, L, Tag, AuxDD, AuxQD}
+    Q = qd_buffer(T)::_QDBuffer{AuxQD}
     return (copy(Q.x), copy(Q.tx.data))
 end
 
-@noinline function _restore_qd!(T::Tracker, p::PausedTrackerState)
-    Q = qd_buffer(T)::Extended{ComplexQD, SolverExtLA{ComplexQD}}
+@noinline function _restore_qd!(T::Tracker{H, Seg, L, Tag, AuxDD, AuxQD}, p::PausedTrackerState) where {H, Seg, L, Tag, AuxDD, AuxQD}
+    Q = qd_buffer(T)::_QDBuffer{AuxQD}
     copyto!(Q.x, p.qd_x::Vector{ComplexQD})
     copyto!(Q.tx.data, p.qd_tx::Matrix{ComplexQD})
     return nothing
@@ -295,7 +295,7 @@ function _make_batch_workspaces(Hs)
     return Ws
 end
 
-function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing, Base.RefValue{Any}})
+function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing, Base.RefValue})
     if Ws_ref !== nothing
         cached = Ws_ref[]
         cached === nothing || return cached

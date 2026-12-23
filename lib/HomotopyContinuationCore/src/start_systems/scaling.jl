@@ -931,11 +931,11 @@ Fixed-time fiber `x ↦ H(x, r_e)` of any non-parametric `AbstractSolverHomotopy
 [`slice_system_and_params`](@ref) so boundary duplicate detection refines endpoints in
 double-double precision on the exact `c = r_e` homotopy fiber rather than `c = 0`.
 """
-struct HomotopySliceSystem{H <: AbstractSolverHomotopy, Seg}
+struct HomotopySliceSystem{H <: AbstractSolverHomotopy, Seg, Aux}
     H::H
     r_e::Float64
     seg::Seg
-    dd_buf::DDResidualBuf
+    dd_buf::DDResidualBuf{Aux}
 end
 
 function HomotopySliceSystem(H::AbstractSolverHomotopy, r_e::Real)

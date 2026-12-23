@@ -95,6 +95,7 @@ make_segment(::ToricHomotopy) = make_chord_segment()
     return (omc, -dc)
 end
 
+extended_aux_type(::Type{E}, ::Type{<:ToricHomotopy}) where {E} = _ToricScratch{E}
 make_extended_aux(::Type{E}, H::ToricHomotopy) where {E} = _ToricScratch(E, H.table)
 
 # Evaluate unique monomial values (and partials if `need_jac`) into `sc` (zero allocations)

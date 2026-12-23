@@ -96,14 +96,14 @@ struct EvidenceCard
 end
 
 """Recommended surgical repair action produced by `audit(D)`."""
-struct RepairAction
+struct RepairAction{K <: NamedTuple}
     verb::Symbol
     description::String
-    kwargs::NamedTuple
+    kwargs::K
 end
 
 """Typed diagnostic finding produced by `audit(D)` with provenance and ranked repair actions."""
-struct AuditFinding
+struct AuditFinding{D <: NamedTuple, A <: RepairAction}
     kind::Symbol
     severity::Symbol
     stage_id::Union{Nothing, Int}
@@ -112,8 +112,8 @@ struct AuditFinding
     witness_set_index::Union{Nothing, Int}
     path_indices::Vector{Int}
     handles::Vector{PathReplayHandle}
-    details::NamedTuple
-    actions::Vector{RepairAction}
+    details::D
+    actions::Vector{A}
 end
 
 """Complete structured audit of a `NumericalDecomposition`."""
