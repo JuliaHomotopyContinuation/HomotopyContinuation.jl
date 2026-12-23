@@ -59,8 +59,8 @@ v3-certified distinct zeros (`40/40` complete).
 ## Numerical algebraic geometry
 
 Use [numerical decomposition](geometry.md) to compute witness sets,
-sample a component or test membership. The five methods include the
-classical cascade, the regenerative cascade and u-regeneration.
+sample a component or test membership. The three methods are
+u-regeneration (the default), regeneration and independent slices.
 
 ```julia
 using HomotopyContinuation

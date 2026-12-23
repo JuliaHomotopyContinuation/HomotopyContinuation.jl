@@ -184,12 +184,8 @@ function witness_set(W::WitnessSet, L::LinearSubspace;
     WitnessSet(V, W.system, W.projective)
 end
 function HomotopyContinuation.membership(x::AbstractVector{<:Number}, W::WitnessSet; kwargs...)
-    if W.projective
-        a = transpose(_patch(W)) * x
-        iszero(a) && return missing
-        x = x ./ a
-    end
-    membership(x, W.native; kwargs...)
+    y = _on_chart(W, x)
+    isnothing(y) ? missing : membership(y, W.native; kwargs...)
 end
 function HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
         show_progress = false, kwargs...)
@@ -202,6 +198,50 @@ function HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W
             r
         end
     end
+end
+
+# Use the decomposition as a collection of its components, as in the main interface.
+_wrap(D::NumericalIrreducibleDecomposition, W) = WitnessSet(W, D.system, D.projective)
+HomotopyContinuation.components(D::NumericalIrreducibleDecomposition, args...; kwargs...) =
+    [_wrap(D, W) for W in components(D.native, args...; kwargs...)]
+HomotopyContinuation.dim(D::NumericalIrreducibleDecomposition) = dim(D.native)
+HomotopyContinuation.degree(D::NumericalIrreducibleDecomposition) = degree(D.native)
+Base.length(D::NumericalIrreducibleDecomposition) = length(D.native)
+Base.isempty(D::NumericalIrreducibleDecomposition) = isempty(D.native)
+Base.eltype(::Type{NumericalIrreducibleDecomposition}) = WitnessSet
+function Base.iterate(D::NumericalIrreducibleDecomposition, state...)
+    r = iterate(D.native, state...)
+    isnothing(r) ? nothing : (_wrap(D, first(r)), last(r))
+end
+
+# A representative on the chart, or `nothing` if the point is at infinity.
+function _on_chart(W::WitnessSet, x)
+    W.projective || return x
+    a = transpose(_patch(W)) * x
+    iszero(a) ? nothing : x ./ a
+end
+function HomotopyContinuation.membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition; kwargs...)
+    isempty(D) && return WitnessSet[]
+    y = _on_chart(first(D), x)
+    isnothing(y) && throw(ArgumentError("the point is not on the projective chart"))
+    [_wrap(D, W) for W in membership(y, D.native; kwargs...)]
+end
+HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, D::NumericalIrreducibleDecomposition; kwargs...) =
+    [membership(x, D; kwargs...) for x in xs]
+function Base.in(x::AbstractVector{<:Number}, W::WitnessSet)
+    y = _on_chart(W, x)
+    isnothing(y) && throw(ArgumentError("the point is not on the projective chart"))
+    y in W.native
+end
+function Base.in(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition)
+    isempty(D) && return false
+    y = _on_chart(first(D), x)
+    isnothing(y) && throw(ArgumentError("the point is not on the projective chart"))
+    y in D.native
+end
+function HomotopyContinuation.tangent_space(W::WitnessSet, x::AbstractVector; kwargs...)
+    W.projective && throw(ArgumentError("use an affine witness set"))
+    tangent_space(W.native, x; kwargs...)
 end
 
 trace_test(W::WitnessSet, args...; kwargs...) = trace_test(W.native, args...; kwargs...)
@@ -219,6 +259,7 @@ function Base.intersect(W::WitnessSet, h::Symbolic; kwargs...)
     parts = _cut(W, h; kwargs...)
     length(parts) == 1 ? only(parts) : parts
 end
+Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwargs...)
     @assert variables(X.system) == variables(Y.system) && X.projective == Y.projective "different ambient spaces"
     if length(Y.system) == 1 && Y.native.trace_status === :untested
@@ -227,5 +268,6 @@ function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwa
     X.projective && throw(ArgumentError("use a common chart before intersecting components"))
     result = _intersect_witness_sets_report(X.native, Y.native; show_progress, kwargs...)
     isempty(result.unresolved) || error("inconclusive intersection membership")
+    HomotopyContinuation._warn_hidden(result)
     [WitnessSet(W, W.system, false) for W in result.components]
 end

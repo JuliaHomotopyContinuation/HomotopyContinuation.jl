@@ -22,7 +22,7 @@ The first delivery target is the **reduced complex affine decomposition**.
 A complete implementation also needs separate tests for multiplicities,
 embedded components, projections, products of projective spaces, and real sets.
 The sections below give those tests. The [implementation guide](geometry.md)
-describes the five methods in `nid(F)`, their limits and the supporting
+describes the methods in `nid(F)`, their limits and the supporting
 operations. See [checkpoints](checkpoints.md) for restart and validation.
 The baseline comparison below describes the repository before these changes.
 

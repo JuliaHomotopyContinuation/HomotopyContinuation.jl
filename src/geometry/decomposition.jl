@@ -202,10 +202,13 @@ end
 """
     membership(W, x; assume_complete=false, tol=1e-8, ...)
 
-Numerical slice membership. Return `:member` for a matched endpoint,
-`:nonmember` for a point off the equations or a complete negative test,
-and `:inconclusive` when paths or coverage are missing. The tolerance
-is numerical. No equality proof follows from a close match.
+Test whether the point `x` lies on the variety of `W`. A point off the equations is a
+`:nonmember`. For all other points, the slice moves through `x`. The result is `:member` if
+a path ends at `x`. It is `:nonmember` if every path arrives and none ends at `x`, provided
+that `W` passes the trace test. Otherwise the result is `:inconclusive`: a path failed, or
+witness points are missing. HomotopyContinuation runs the trace test if `W` has no result
+for it. `assume_complete = true` skips this check. The tolerance `tol` is numerical. No
+equality proof follows from a close match.
 """
 Base.@nospecializeinfer function membership(W::WitnessSet, @nospecialize(x::AbstractVector);
     assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0,
@@ -262,12 +265,21 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
             L, points, ok = L2, points2, true
         end
     end
-    if !ok || !(assume_complete || W.coverage === :degree_bound)
+    # Without a hit, the move only decides if no witness points are missing.
+    if !ok || !(assume_complete || W.coverage === :degree_bound || _passes_trace_test(W, seed, workers))
         return _isolated_query(W, y) ? :nonmember : :inconclusive
     end
     F, p = _slice_equations(W.support, L)
     C = certify(F, points, p; workers)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) ? :nonmember : :inconclusive
+end
+
+function _passes_trace_test(W::WitnessSet, seed, workers::Int)
+    is_irreducible(W) === true && return true
+    # A finite set has no moving slice. It is given by its points.
+    dim(W) == 0 && return W.coverage !== :partial
+    W.trace_status === :certified_incomplete && return false
+    trace_test(W; seed, workers, polish = true) < 1e-6
 end
 
 """
@@ -276,6 +288,7 @@ end
 
 Return a Boolean or `missing` if the test is inconclusive. Use `membership(W, point)`
 for the explicit status. An incomplete slice cannot establish nonmembership.
+`point in W` returns a Boolean and throws an error if the test is inconclusive.
 """
 function membership(x::AbstractVector{<:Number}, W::WitnessSet; show_progress = false,
         workers = nothing, threading = nothing, kwargs...)
@@ -292,6 +305,72 @@ function membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
             r
         end
     end
+end
+
+_membership_error() = throw(ArgumentError("the membership test is inconclusive. " *
+    "`membership(W, x)` returns the status without an error"))
+function Base.in(x::AbstractVector{<:Number}, W::WitnessSet)
+    status = membership(W, x)
+    status === :inconclusive ? _membership_error() : status === :member
+end
+
+"""
+    membership(D::NumericalDecomposition, x; ...)
+
+Return `:member` if a component of `D` contains the point `x`, `:nonmember` if no component
+contains it, and `:inconclusive` if a test is not decided. The result is also
+`:inconclusive` if `x` satisfies the equations and no component contains it. Then `D` does
+not contain all components, for example because of `max_codim`.
+"""
+membership(D::NumericalDecomposition, x::AbstractVector{<:Number}; kwargs...) =
+    first(_locate(D, x; first_only = true, kwargs...))
+
+function _locate(D::NumericalDecomposition, x; first_only = false, tol::Real = 1e-8, kwargs...)
+    length(x) == nvariables(D.system) || throw(DimensionMismatch("invalid point dimension"))
+    hits, undecided = WitnessSet[], 0
+    for W in D
+        status = membership(W, x; tol, kwargs...)
+        status === :inconclusive && (undecided += 1)
+        status === :member || continue
+        push!(hits, W)
+        first_only && return :member, hits, undecided
+    end
+    isempty(hits) || return :member, hits, undecided
+    missed = ModelKit.is_polynomial(D.system) && _on_system(D.system, x; tol)
+    undecided > 0 || missed ? :inconclusive : :nonmember, hits, undecided
+end
+
+"""
+    membership(point, D::NumericalDecomposition; ...)
+    membership(points, D::NumericalDecomposition; ...)
+
+Return the components of `D` that contain the point as a vector of witness sets. For a
+vector of points, return one such vector for each point. A warning tells you if a test was
+inconclusive. `point in D` returns a Boolean and throws an error in this case.
+
+```julia
+@var x y
+D = nid([x * y])
+membership([0, 0], D) # both lines
+membership([0, 3], D) # the line x = 0
+[1, 1] in D           # false
+```
+"""
+function membership(x::AbstractVector{<:Number}, D::NumericalDecomposition; workers = nothing,
+        threading = nothing, kwargs...)
+    status, hits, undecided = _locate(D, x; workers = _worker_count(workers, threading), kwargs...)
+    if undecided > 0
+        @warn "the membership test is inconclusive for $(_count_string(undecided, "component"))"
+    elseif status === :inconclusive
+        @warn "the point satisfies the equations, but no component contains it. The decomposition can be incomplete"
+    end
+    hits
+end
+membership(xs::AbstractVector{<:AbstractVector}, D::NumericalDecomposition; kwargs...) =
+    [membership(x, D; kwargs...) for x in xs]
+function Base.in(x::AbstractVector{<:Number}, D::NumericalDecomposition)
+    status = membership(D, x)
+    status === :inconclusive ? _membership_error() : status === :member
 end
 
 function _compatible_partition(first, second)

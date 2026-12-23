@@ -125,3 +125,61 @@ end
     @test length(F ∩ A) == 3
     @test only(solutions(solve(F ∩ A; show_progress = false))) ≈ [1 0 3; 2 1 3; 1 1 1] \ [5, -2, 0]
 end
+
+@testset "Decomposition as a collection and point location" begin
+    @var x y z
+    f = x^2 + y^2 + z^2 - 1
+    F = System([f * (x - 2) * z, f * (y - 1) * z], [x, y, z])
+    opts = (; seed = 1, show_progress = false, threading = false)
+    for decompose_system in (nid, HomotopyContinuation.HCCompat.nid)
+        N = decompose_system(F; opts...)
+        @test (dim(N), degree(N), length(N), isempty(N)) == (2, 3, 3, false)
+        @test sort([(dim(W), degree(W)) for W in N]) == [(1, 1), (2, 1), (2, 2)]
+        @test length(components(N; dim = 2)) == length(components(N; dims = 2:3)) == 2
+        @test length(components(N; only_irreducible = true)) == 3
+        degs(p) = sort([(dim(W), degree(W)) for W in membership(p, N)])
+        @test degs([1, 0, 0]) == [(2, 1), (2, 2)]
+        @test degs([2, 1, 5]) == [(1, 1)]
+        @test isempty(membership([7, 7, 7], N))
+        @test length.(membership([[1, 0, 0], [7, 7, 7]], N)) == [2, 0]
+        @test [2, 1, 5] in N && !([7, 7, 7] in N)
+        S = only(W for W in N if degree(W) == 2)
+        # The point satisfies the equations but lies on another component
+        @test [0, 0, 1] in S && !([2, 1, 5] in S)
+        @test size(tangent_space(S, [1, 0, 0])) == (3, 2)
+        @test_throws ArgumentError tangent_space(S, [2, 1, 5])
+    end
+    N = nid(F; opts...)
+    @test membership(N, [1, 0, 0]) === :member && membership(N, [7, 7, 7]) === :nonmember
+    @test_throws ArgumentError components(N; dim = 1, dims = 1:2)
+    # Without the line, a point on it satisfies the equations but has no component
+    D = NumericalDecomposition(N.system, N.sets, components(N, 2), N.reports, N.seed)
+    @test membership(D, [2, 1, 5]) === :inconclusive
+    @test_throws ArgumentError [2, 1, 5] in D
+    @test_logs (:warn, r"no component contains it") membership([2, 1, 5], D)
+    E = nid(System([x, x - 1], [x]); opts...)
+    @test (dim(E), degree(E), length(E), isempty(E)) == (-1, 0, 0, true)
+end
+
+@testset "Intersect components of the same system" begin
+    @var x y z
+    f = x^2 + y^2 + z^2 - 1
+    rows = [f * (x - 2) * z, f * (y - 1) * z]
+    pick(N, d, k) = only(W for W in N if (dim(W), degree(W)) == (d, k))
+    dd(v) = [(dim(W), degree(W)) for W in v]
+    opts = (; seed = 1, show_progress = false, threading = false)
+    N = nid(System(rows, [x, y, z]); opts...)
+    S, P, L = pick(N, 2, 2), pick(N, 2, 1), pick(N, 1, 1)
+    @test dd(S ∩ P) == dd(S ∩ z) == dd(z ∩ S) == [(1, 2)]
+    @test dd(S ∩ L) == [(0, 1), (0, 1)]
+    @test dd(P ∩ L) == [(0, 1)]
+    @test isempty(singular_locus(S))
+    @test length(ed_critical_points(S, [1.0, 2, 3]).points) == 2
+    @test local_algebra(S, [0, 0, 1]).multiplicity == 1
+    # Expanded equations do not separate the components. The user gets a warning.
+    N = nid(System(expand.(rows), [x, y, z]); opts...)
+    S, P = pick(N, 2, 2), pick(N, 2, 1)
+    @test_logs (:warn, r"can be incomplete") match_mode = :any S ∩ P
+    @test_logs (:warn, r"can be incomplete") match_mode = :any S ∩ z
+    @test dd(S ∩ (x - y)) == [(1, 2)]
+end

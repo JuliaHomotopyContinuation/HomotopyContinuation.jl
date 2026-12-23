@@ -103,14 +103,51 @@ ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irred
 
 ncomponents(D::NumericalDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
 """
-    components(D::NumericalDecomposition)
-    components(D::NumericalDecomposition, dim::Int)
+    components(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    components(D::NumericalDecomposition, dim::Int; only_irreducible = false)
 
-Return the components of `D` as a vector of witness sets, optionally only those of dimension
-`dim`.
+Return the components of `D` as a vector of witness sets. `dim` or `dims` specify the
+dimensions that should be considered. With `only_irreducible = true` return only components
+with a passed trace test.
+
+You can also use `D` as a collection of its components: `for W in D`, `length(D)`,
+`isempty(D)` and `collect(D)`. If `D` is not decomposed, for example the result of
+[`regenerate`](@ref), these functions use the witness sets before the decomposition.
 """
-components(D::NumericalDecomposition) = D.components
-components(D::NumericalDecomposition, d::Int) = filter(W -> dim(W) == d, D.components)
+function components(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    isnothing(dim) && isnothing(dims) && !only_irreducible && return D.components
+    isnothing(dim) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
+    filter(D.components) do W
+        k = codim(W.slice)
+        (isnothing(dim) || k == dim) && (isnothing(dims) || k in dims) &&
+            (!only_irreducible || is_irreducible(W) === true)
+    end
+end
+components(D::NumericalDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
+
+_parts(D::NumericalDecomposition) =
+    isempty(D.components) ? filter(W -> !isempty(W.points), D.sets) : D.components
+Base.length(D::NumericalDecomposition) = length(_parts(D))
+Base.isempty(D::NumericalDecomposition) = isempty(_parts(D))
+Base.eltype(::Type{NumericalDecomposition}) = WitnessSet
+function Base.iterate(D::NumericalDecomposition, (parts, i) = (_parts(D), 1))
+    i > length(parts) ? nothing : (parts[i], (parts, i + 1))
+end
+
+"""
+    dim(D::NumericalDecomposition)
+
+Return the largest dimension of a component of `D`, or `-1` if there is no component.
+"""
+dim(D::NumericalDecomposition) = maximum(dim, _parts(D); init = -1)
+"""
+    degree(D::NumericalDecomposition)
+
+Return the degree of the variety: the sum of the degrees of the components of dimension
+`dim(D)`. The multiplicities do not count. Use [`degrees`](@ref) for all components.
+"""
+ModelKit.degree(D::NumericalDecomposition) =
+    sum(degree, Iterators.filter(W -> dim(W) == dim(D), _parts(D)); init = 0)
 function Base.show(io::IO, D::NumericalDecomposition)
     n = length(D.components)
     if n == 0
@@ -354,6 +391,34 @@ function _checked_set(original, support, L, points; coverage = :supplied, trace_
             throw(ArgumentError("witness box can contain a pole"))
     end
     _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
+end
+
+# The equations of `W` without the factors that vanish at none of the witness points.
+# The variety of `W` stays a component, but other components on these factors disappear.
+function _component_system(W::WitnessSet)
+    (isempty(W.points) || !ModelKit.is_polynomial(W.system)) && return W.system
+    vars = variables(W.system)
+    rows = Expression[Expression(f) for f in ModelKit.inline_defs(W.system)]
+    short = map(rows) do f
+        node = ModelKit._node(f.id)
+        node.kind === ModelKit.NK_MUL || return f
+        all(((_, e),) -> e > 0, node.mul_factors) || return f
+        factors = [ModelKit._expr_from_id(i)^e for (i, e) in node.mul_factors]
+        keep = filter(factors) do g
+            G = System([g], vars)
+            any(x -> _on_system(G, x), W.points)
+        end
+        isempty(keep) || length(keep) == length(factors) ? f : prod(keep)
+    end
+    short == rows ? W.system : System(unique(short), vars)
+end
+function _component_witness(W::WitnessSet; workers::Int = 1)
+    sys = _component_system(W)
+    sys === W.system && return W
+    support = reduced_support(sys)
+    # An overdetermined system is certified on a square subsystem.
+    square = _witness_square(support, W.slice, false)
+    _checked_set(sys, support, W.slice, W.points; W.coverage, W.trace_status, workers, square)
 end
 
 # Check the given points against the system and the slice.

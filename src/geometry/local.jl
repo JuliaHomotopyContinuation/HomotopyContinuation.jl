@@ -254,6 +254,11 @@ W = witness_set(System([(y - x^2)^2], [x, y]); dim = 1)
 local_algebra(W).multiplicity # 2
 ```
 """
+function local_algebra(W::WitnessSet, point::AbstractVector; seed::Integer = 0, kwargs...)
+    point in W || throw(ArgumentError("the point is not on the variety of the witness set"))
+    L = rand_subspace(_Point(point); codim = dim(W), real = false, rng = Random.Xoshiro(UInt64(seed)))
+    local_algebra(_sliced_system(W.system, L), point; kwargs...)
+end
 function local_algebra(F, point::AbstractVector; kwargs...)
     r = _local_algebra(F, point; kwargs...)
     LocalAlgebra(merge(r, (; point = collect(point),

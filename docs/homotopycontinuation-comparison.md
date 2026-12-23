@@ -246,7 +246,7 @@ The separate `sascha/nag-research` worktree adds `WitnessSet`, `nid`, regenerati
 | Test | HC v2.24.1 | HomotopyContinuation research copy |
 |---|---|---|
 | Use `c = x² + y² − 9`. Solve `c(x + y − 3) = c(x − y − 1) = 0`. | One curve of degree 2 and one point of degree 1 | Same with `:slices` and `:u_regeneration`. The curve had status `:heuristic_complete`. |
-| Test membership in the circle at (3, 0) and (2, 1). | True, false | `:member`, `:inconclusive` with both methods. A negative decision needs sufficient coverage. The second result leaves membership open. |
+| Test membership in the circle at (3, 0) and (2, 1). | True, false | `:member`, `:inconclusive` with both methods. A negative decision needs sufficient coverage. The second result leaves membership open. Now the passed trace test decides it: `:nonmember`. |
 | Decompose `x² + y² − z = 0` and `x/(y − 1) + y + z − 1 = 0`. | One curve of degree 4 | `nid` rejected the rational equation. The input check in `src/geometry/witness.jl` requires polynomials. |
 | Find the projective points of `x² − y² = 0`. | `solve` with total degree found two points. | `projective_nid` returned two components of dimension 0 and degree 1. Direct `solve` still rejected the input. |
 

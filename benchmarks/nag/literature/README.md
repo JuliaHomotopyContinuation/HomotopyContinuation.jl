@@ -12,11 +12,11 @@ Run these commands from the repository root with the project installed.
 julia --project=. test/literature_test.jl
 julia --project=. benchmarks/nag/literature/run.jl --recovery=/tmp/hc-recovery.tsv > /tmp/hc-results.tsv
 julia --project=. benchmarks/nag/literature/run.jl --strict --seed=29 macaulay_pair dayton_ultrasingular_surface_c5
-julia --project=. benchmarks/nag/literature/demo.jl alrashed_ex511_spheres_parabolas regenerative_cascade ./sphere-run
+julia --project=. benchmarks/nag/literature/demo.jl alrashed_ex511_spheres_parabolas u_regeneration ./sphere-run
 ```
 
 The [default tests](../../../test/literature_test.jl) check all 442 rows.
-They run selected decompositions, all five methods on three quadrics,
+They run selected decompositions, several methods on three quadrics,
 local branch tests and the independent central curve calculation.
 They also test all seven systems that previously lost multiple witnesses.
 The [survey](run.jl) runs the full comparison. It checks each result

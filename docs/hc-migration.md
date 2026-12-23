@@ -163,7 +163,7 @@ same group. HomotopyContinuation checks the full coordinates in insertion order.
 does not assume the triangle inequality. These options cannot be used
 with a group action or with `duplicate_check = :certified`.
 
-Use HomotopyContinuation's [class comparison](../README.md#find-one-solution-per-class)
+Use HomotopyContinuation's [class comparison](README_v3.md#find-one-solution-per-class)
 when the equivalence relation is preserved along every path. Supply
 `same_class(x, y)` or `same_class(x, y, p)` and set `expected_classes`
 or `target_solutions_count` to the number of classes. HomotopyContinuation retains one
@@ -228,7 +228,9 @@ Intersection with a rational equation also excludes the original poles.
 `membership(point, W)` can return `missing` if HomotopyContinuation cannot decide.
 Check `ismissing` before using this result as a Boolean. The HomotopyContinuation call
 `membership(W.native, point)` returns `:member`, `:nonmember` or `:inconclusive`.
-A successful numerical trace test alone cannot establish completeness.
+Both use the trace test to decide whether witness points are missing. This is numerical evidence.
+In both interfaces, `point in W` returns a Boolean and throws an error if the test is inconclusive.
+`membership(point, D)` returns the components of a decomposition that contain the point.
 
 ## Options and defaults
 

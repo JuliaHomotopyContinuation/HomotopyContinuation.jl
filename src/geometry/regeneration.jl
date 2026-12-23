@@ -793,6 +793,7 @@ Base.@nospecializeinfer @noinline function _intersect_hypersurface_impl(W::Witne
     h::Expression, seed::UInt64, method::Symbol, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, max_paths::Int, certified_tracking::Bool, retry::Bool,
     batch_size::Int, certify_overdetermined::Bool, trace_tol::Float64, max_trials::Int, warning::Bool)
+    W = _component_witness(W; workers)
     vars = variables(W.system)
     sys = System([ModelKit.inline_defs(W.system); h], vars)
     polynomial = _numerator_system(sys)
@@ -807,6 +808,8 @@ Base.@nospecializeinfer @noinline function _intersect_hypersurface_impl(W::Witne
     # The trace test detects lost points. Fill them up with monodromy.
     certified_tracking || _recover_layer_impl!(reports, sets, seed, workers, trace_tol, retry,
         checkpoints, checkpoint_revision, 15)
+    warning && any(r -> r.stage === :merge && r.coverage === :partial, reports) &&
+        @warn "the intersection can be incomplete: singular or failed paths were left out. See the field `reports`"
     D = NumericalDecomposition(polynomial, sets, WitnessSet[], reports, seed)
     rational ? _restrict_rational_domain(D, sys) : D
 end

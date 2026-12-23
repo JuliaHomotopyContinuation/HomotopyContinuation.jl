@@ -464,6 +464,10 @@ components as pseudo-witness sets, see [`intersect_pseudo_witness_sets`](@ref).
 intersect_witness_sets(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...) =
     intersect_pseudo_witness_sets(X, Y; method = :product_nid, kwargs...).components
 
+Base.intersect(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...) = intersect_witness_sets(X, Y; kwargs...)
+Base.intersect(PW::PseudoWitnessSet, h::Symbolic; kwargs...) = intersect_hypersurface(PW, h; kwargs...)
+Base.intersect(h::Symbolic, PW::PseudoWitnessSet; kwargs...) = intersect(PW, h; kwargs...)
+
 """
     diagonal_intersection(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...)
 

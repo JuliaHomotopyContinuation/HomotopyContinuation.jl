@@ -241,8 +241,7 @@ It can reuse individual certificates. A restart can repeat setup,
 retracking, reverse checks, cluster analysis and final processing.
 
 This option applies to `solve(F; ...)` with a polynomial system and no
-supplied start points. The generic slice and classical cascade call
-this method. The [interruption tests](../test/solve_checkpoint_test.jl)
+supplied start points. The method `:slices` of `nid` calls it. The [interruption tests](../test/solve_checkpoint_test.jl)
 stop a solve twice, replace a damaged batch and check a singular cluster
 whose two paths are in different batches.
 

@@ -3,7 +3,7 @@ using HomotopyContinuation
 include("systems.jl")
 
 name = get(ARGS, 1, "alrashed_ex511_spheres_parabolas")
-method = Symbol(get(ARGS, 2, "regenerative_cascade"))
+method = Symbol(get(ARGS, 2, "u_regeneration"))
 problem = Literature.system(name)
 data = problem.data
 get(data, "space", "affine") == "affine" && !haskey(data, "exclude_zeros") ||
