@@ -19,9 +19,40 @@ julia --project=. --startup-file=no -t1 "$D/track.jl" "$OUT/reference" > "$OUT/d
 julia --project=. --startup-file=no -t4 "$D/localize.jl" "$OUT/reference" > "$OUT/boundary.tsv"
 ```
 
-[The small reference](golden.tsv) has 49 paths on eight systems. Each system has an independent formula for the correct root at every point on the line. The tests regenerate path certificates, check the frozen inputs and roots and deliberately exchange roots. The Python check reports solver failures on revision `605e4e87`. The two last commands isolate a problem in direct tracking or at the endgame boundary.
+[The small reference](golden.tsv) has 63 paths on twelve systems. Each system has an independent formula for the correct root at every point on the line. The tests regenerate path certificates, check the frozen inputs and roots and deliberately exchange roots. The Python check reports solver failures on revision `605e4e87`. The two last commands isolate a problem in direct tracking or at the endgame boundary.
 
-On the small examples, direct tracking stops on ten paths that need solver recovery. Keep the results in `direct.tsv` to check the solver separately. To require direct tracking to complete every certified path, put the file in `results/track.tsv` and run the Python check again.
+On the original eight systems, direct tracking stops on ten paths that need solver recovery. Keep the results in `direct.tsv` to check the solver separately. To require direct tracking to complete every certified path, put the file in `results/track.tsv` and run the Python check again.
+
+## Perturbation tests
+
+The [framework](framework.jl) adapts the tests from [PR #788](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/pull/788/commits/24c9f845214e03adf7c182e517453962ec291fcd). Run it from the repository root. The full run can report known failures on both PRs. It writes the report before it returns exit code 1 for failed checks. An invalid suite name stops the run.
+
+```sh
+D=benchmarks/robustness
+OUT="$(mktemp -d)"
+julia --project=. --startup-file=no -t4 "$D/framework.jl" --only S13
+julia --project=. --startup-file=no -t4 "$D/framework.jl" --out "$OUT/checks.tsv"
+HC_BENCH_CACHE="$INPUTS/cache" julia --project=. --startup-file=no -t4 "$D/framework.jl" --only S11
+```
+
+| Suite | Test |
+|---|---|
+| S01, S02 | Change the initial step and the position of a narrow turn. |
+| S03, S04 | Change equation and variable scales, mix equations and rotate coordinates. Compare determinant products with higher precision. |
+| S05, S06 | Add independent variables. Change the number of folds, batch size, start order and segment boundary. |
+| S07, S08 | Check close branch points and smaller gaps. Test the proposed step at exponents on both sides of 1.75. |
+| S09 | Perturb the Fano and Steiner parameters. Compare with a stricter solve and reverse tracking. This measures consistency only. |
+| S10 | Measure extra work on smooth paths. |
+| S11 | Disable one rule at a time. This optional diagnostic prints errors and work. Disabled rules can cause expected failures. |
+| S12 | Vary the trust region factor and Newton tolerance. |
+| S13 | Check [four systems](phase_folds.jl) with analytic assignments and independent path certificates. Include the default solve, a strict round trip and seven and eight starts. |
+| S14 | Test 83,664 scalar paths with known signs. Vary the center, equation multiplier, gap, crossing position and starting sign. |
+
+Use `--ablation` to include S11 in a full run. Its optional timing inputs are Katsura, cyclooctane, tritangents and Steiner. Use a trusted cache. The diagnostic reports missing inputs. Compare work only when the inputs agree.
+
+A trial can contain many paths. The framework reports S14 separately because each trial in S14 contains one path. A jump counts a successful result outside the error tolerance for the assigned target. A failed step bound indicates a problem with the proposal. It does not show that the tracker accepted that step. The certified comparison above uses root enclosures for a stronger test.
+
+The four new examples multiply an equation by a factor that cannot vanish on the real segment. Each root must keep its sign. The strict round trip can exchange both signs twice. Use `golden.tsv` and the saved path certificates to check these cases. No reference comes from the strict round trip.
 
 ## Keep the reference fixed
 

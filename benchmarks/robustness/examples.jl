@@ -1,3 +1,5 @@
+include("phase_folds.jl")
+
 # The signs in these formulas follow the branch continuously along the real segment.
 function examples()
     @var x y p e
@@ -28,5 +30,5 @@ function examples()
             [-15/16,gap], [1/16,gap],
             t -> [ComplexF64[s*(t-im*gap)/hypot(t,gap)] for s in (1,-1)])
     end
-    cases
+    append!(cases, phase_fold_cases())
 end
