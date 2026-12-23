@@ -186,13 +186,12 @@ nfailed(R::SolveResult) =
 """
     nunconfirmed(R::SolveResult)
 
-Paths with a verdict other than regular (singular, at infinity, or failed) whose
-confirmation by plain tracking ran out of `confirm_budget` while still tracking: the
-verdict comes from the endgame's samples alone, and the path could still end at a regular
-zero.
+Count nonregular paths where confirmation reached its step limit or the solver
+skipped confirmation of an infinity estimate. These paths can still lead to
+finite regular roots.
 """
 nunconfirmed(R::SolveResult) = count(r -> r.kind !== :regular && r.endgame !== nothing &&
-    r.endgame.confirmation === :max_steps, R.records)
+    r.endgame.confirmation in (:max_steps, :unconfirmed_infinity), R.records)
 
 """
     solutions(R::SolveResult)
@@ -222,7 +221,7 @@ With an endgame: every path is decided (regular, singular or at infinity), the r
 endpoints are distinct, every singular cluster is consistent (complete cycles), and the
 distinct regular solutions number `expected` if it is given. Regular endpoints are
 certified separately (`certification`); nothing certifies the other verdicts, and
-[`nunconfirmed`](@ref) counts those whose confirmation ran out of budget.
+[`nunconfirmed`](@ref) counts skipped infinity checks and confirmations that hit the step limit.
 """
 function is_complete(R::SolveResult)
     R.stopped && return false

@@ -100,37 +100,36 @@ const REWIND_RATIO = 10
   endpoint counts as regular only if it certifies (Krawczyk; systems `certify` accepts)
 - `cluster_rtol = 1e-4`: singular endpoints within this relative distance are one point
   (used by `solve`)
-- `confirm = :all`: a path whose plain tracking reaches a regular zero is regular, whatever
-  its size. With `:all` every verdict other than regular is confirmed by tracking from the
-  boundary to `r = 0` (at most `confirm_budget` steps); the endpoint, if it passes the
-  regularity test, makes the path regular. `:none` never confirms (`solve` uses it to find
-  which of several paths at the same regular zero reach it without confirmation). `solve`
-  confirms singular verdicts only in clusters that are not complete cycles or consist of
-  one path with winding number 1.
+- `confirm = :finite`: keep the direct finish and the initial projective check.
+  If endgame samples indicate infinity, skip the additional tracking attempt.
+  A large finite root can look like a pole. Use `confirm = :all` to allow a
+  second chart search and tracking from the boundary for doubtful infinity
+  estimates. The thorough profile and targets `:regular` and `:all` use `:all`.
+  Both modes check failed paths and doubtful singular clusters. Use `:none`
+  to disable confirmation.
 - `confirm_budget = 2000`: step budget of the confirmation
 - `rational_recovery_budget = 0`: work units for each additional tracking attempt
   after a possible rational pole in `solve`. The thorough profile uses 2048. Zero
   disables recovery. This check applies to square, interpreted parameter homotopies
-  with variable denominators, `confirm = :all` and certification enabled. It retries
+  with variable denominators, confirmation and certification enabled. It retries
   a suspected pole or a step-size failure from the boundary. The target must certify
   with nonzero denominators, be distinct from all certified regular endpoints and
   pass a reverse check to the same certified boundary root. The reverse check does
   not certify the intervening path.
 - `segment_budget = 300`: step budget of one endgame segment (sample interval or chord)
-- `max_qd_retries = 1`, `max_qd_detours = 1`: after a failed confirmation,
-  try one direct quad-double retry and one complex detour when eligible.
-  The thorough profile permits both direct retries and all six detours.
-  Set either limit to zero to disable that part of the search. These limits
-  are separate from the main tracker and its detour policy.
+- `max_qd_retries = 0`, `max_qd_detours = 0`, `allow_cauchy_qd = false`:
+  the default and fast profiles use no quad-double recovery in the endgame.
+  The thorough profile permits two direct quad-double retries, six complex
+  detours and quad-double retries of Cauchy segments. These settings apply
+  only to recovery. They do not change tracking up to the boundary.
 - `max_dd_steps = 600`, `max_qd_steps = 100`, `max_cost_units = 25_000`:
   per-attempt precision and work limits for finish, sampling and confirmation.
   The main tracker has separate limits. The cumulative Cauchy search uses
   `max_total_cost`.
-- `max_precision = :double_double`: highest precision of the endgame's trackers (lower if
-  the tracker options ask for less). The tracker keeps native double-double / quad-double
-  state once escalated, while capping endgame samplers at `:double_double` avoids costly
-  quad-double stalls on singular paths whose contraction region is limited by multiplicity
-  rather than rounding.
+- `max_precision = :double_double`: highest precision the direct finish, samples
+  and ordinary confirmation can select. The tracker can impose a lower limit.
+  If a path already needs quad-double precision at the boundary, the endgame
+  keeps that precision. Explicit quad-double recovery uses separate trackers.
 - `polish_cond = 1e5`: `polish_cond` of the endgame's trackers (see
   [`TrackerOptions`](@ref); `Inf` turns the polish off): their accepted points are
   converged to the arithmetic's floor once the path is ill-conditioned; below r ≈ 1e-6
@@ -150,10 +149,10 @@ Base.@kwdef struct EndgameOptions
     cauchy_points::Int = 8
     sing_cond::Float64 = 1e15
     cluster_rtol::Float64 = 1e-4
-    confirm::Symbol = :all
+    confirm::Symbol = :finite
     confirm_budget::Int = 2000
-    max_qd_retries::Int = 1
-    max_qd_detours::Int = 1
+    max_qd_retries::Int = 0
+    max_qd_detours::Int = 0
     # steps per endgame segment (one sample interval or Cauchy chord): a healthy segment
     # takes 2–60; one that needs more is past the point where samples help (#414: a single
     # quad-double segment ran 10,000 steps, 3.4 s)
@@ -174,7 +173,7 @@ Base.@kwdef struct EndgameOptions
     max_unclosed_radii::Int = 3
     max_total_cost::Int = 20_000
     max_winding_search::Int = 64
-    allow_cauchy_qd::Bool = true
+    allow_cauchy_qd::Bool = false
     rational_recovery_budget::Int = 0
 end
 
@@ -184,12 +183,12 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
     prof = if profile === :fast
         (confirm_budget = 800, max_unclosed_radii = 2, max_total_cost = 6_000,
          max_dd_steps = 300, max_qd_steps = 30, max_cost_units = 8_000,
-         max_winding_search = 32, allow_cauchy_qd = false)
+         max_winding_search = 32)
     elseif profile === :default
         (confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 20_000,
-         max_winding_search = 64, allow_cauchy_qd = true)
+         max_winding_search = 64)
     elseif profile === :thorough
-        (confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
+        (confirm = :all, confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
          max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
          max_qd_retries = 2, max_qd_detours = 6,
          max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048)
@@ -197,13 +196,13 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end
     targ = if targets === :regular
-        (run_puiseux = false, run_cauchy = false, chart_mode = :rescue_only,
+        (confirm = :all, run_puiseux = false, run_cauchy = false, chart_mode = :rescue_only,
          drop_positive_dim = true, check_cycles = false)
     elseif targets === :isolated
         (run_puiseux = true, run_cauchy = true, chart_mode = :fast_infinity,
          drop_positive_dim = true, check_cycles = true)
     else
-        (run_puiseux = true, run_cauchy = true, chart_mode = :full,
+        (confirm = :all, run_puiseux = true, run_cauchy = true, chart_mode = :full,
          drop_positive_dim = false, check_cycles = true)
     end
     base = merge(prof, targ)
@@ -231,7 +230,8 @@ not computed), `radius` the remaining time of the last sample (0 if tracked to t
 `steps` all tracker steps of the endgame (accepted + rejected). `confirmation` is how the
 confirmation by tracking ended (the tracker status, e.g. `:max_steps` when it ran out of
 `confirm_budget` while still moving; `:none` if there was none): a verdict whose
-confirmation ran out of budget is unresolved, not confirmed.
+confirmation ran out of budget is unresolved. `:unconfirmed_infinity` means that
+the samples indicated infinity and the solver skipped further confirmation.
 `:rational_recovered` identifies a certified regular root recovered by `solve`.
 Its reverse check covers the last segment. The record's `reverse` field still refers
 to the segment from the boundary back to the start.
@@ -354,7 +354,8 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
         throw(ArgumentError("rational_recovery_budget must be nonnegative"))
     endgame.method in (:auto, :power_series, :cauchy) ||
         throw(ArgumentError("endgame method must be :auto, :power_series or :cauchy"))
-    endgame.confirm in (:all, :none) || throw(ArgumentError("confirm must be :all or :none"))
+    endgame.confirm in (:finite, :all, :none) ||
+        throw(ArgumentError("confirm must be :finite, :all or :none"))
     endgame.chart_mode in (:rescue_only, :fast_infinity, :full) ||
         throw(ArgumentError("chart_mode must be :rescue_only, :fast_infinity or :full"))
     endgame.max_precision in keys(MAX_LEVEL) || throw(ArgumentError(
@@ -364,11 +365,13 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
     # relative stopping rule applies only to interior points.
     max_precision = MAX_LEVEL[endgame.max_precision] < MAX_LEVEL[options.max_precision] ?
         endgame.max_precision : options.max_precision
-    options = with_options(options; max_precision, endgame.polish_cond)
+    options = with_options(options; endgame.polish_cond)
     strict = _safety_only(options.regular)
     finish = endgame.boundary_forcing ? options.regular : strict
     # Radial samples and Cauchy chords always use the conservative rules.
     sampling = with_options(options; regular = strict, β_τ = min(options.β_τ, 0.4))
+    # track_endgame uses this tracker up to the boundary. Only the samplers
+    # below use the endgame precision limit.
     T = Tracker(H; options = with_options(sampling; mode = :main))
     if scale === nothing
         set_scale!(T, starts)
@@ -377,7 +380,7 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
     end
     # Set all four limits together. Otherwise with_options can raise the
     # cost limit when it sees a larger step allowance on one of the samplers.
-    sampler = (; mode = :endgame_sampler, endgame.max_dd_steps,
+    sampler = (; mode = :endgame_sampler, max_precision, endgame.max_dd_steps,
         endgame.max_qd_steps, endgame.max_cost_units)
     Tf = Tracker(H; options = with_options(options; sampler..., regular = finish, max_steps = endgame.finish_budget))
     Ts = Tracker(H; options = with_options(sampling; sampler...,

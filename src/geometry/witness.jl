@@ -352,6 +352,7 @@ function _is_unconfirmed_infinity(r)
     r.kind === :at_infinity || return false
     eg = r.endgame
     isnothing(eg) && return false
+    eg.confirmation === :unconfirmed_infinity && return true
     eg.confirmation === :max_steps || return false
     eg.winding <= 1 || !isfinite(eg.accuracy) || eg.accuracy >= 1e-2 ||
         !isfinite(eg.radius) || eg.radius > 1e-3

@@ -480,7 +480,7 @@ Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nos
     use_chart = _has_charts(E)
     blowup_σ = use_chart ? E.σ : nothing
     blowup_thresh = use_chart ? o.chart_blowup_thresh : Inf
-    if check_reg && o.confirm === :all && _is_straight_reanchor_candidate(res)
+    if check_reg && o.confirm !== :none && _is_straight_reanchor_candidate(res)
         recovered = _restart_finish!(E, res, r_e)
         recovered === nothing || return recovered
     end
@@ -705,11 +705,11 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
         allow_endgame_detour::Bool)::EndgameResult
     o = E.options
     if prefix isa PathResult
-        if o.confirm === :all && _is_straight_reanchor_candidate(prefix)
+        if o.confirm !== :none && _is_straight_reanchor_candidate(prefix)
             recovered = _restart_finish!(E, prefix, r_e)
             recovered === nothing || return recovered
         end
-        if o.method === :auto && o.confirm === :all && _has_charts(E) &&
+        if o.method === :auto && o.confirm !== :none && _has_charts(E) &&
                 all(isfinite, prefix.x) && _above_scale(prefix.x, E.σ, 100.0)
             out_bl, _ = _replay_chart_blowup!(E, x_in, r_e, CHART_BLOWUP_THRESH)
             out_bl === nothing || return out_bl
@@ -719,14 +719,15 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
             rp === nothing || return rp
         end
     elseif prefix isa TrackState
-        if o.method === :auto && o.confirm === :all && _has_charts(E) &&
+        if o.method === :auto && o.confirm !== :none && _has_charts(E) &&
                 prefix.r > 0.0 && _hit_diverging_blowup(E.confirm, prefix.x,
                     prefix.r, E.σ, CHART_BLOWUP_THRESH)
             seed_R = EndgameResult(:at_infinity, copy(prefix.x), 1, Inf, NaN,
                 Float64(r_e) * prefix.r, E.steps)
             out = try_chart_confirm!(E, prefix, r_e, seed_R, E.steps)
             out === nothing || return out
-            if _above_scale(prefix.x, E.σ, 10.0 * CHART_BLOWUP_THRESH)
+            # A second search from the boundary is reserved for full confirmation.
+            if o.confirm === :all && _above_scale(prefix.x, E.σ, 10.0 * CHART_BLOWUP_THRESH)
                 out2, _ = _replay_chart_blowup!(E, x, r_e, CHART_BLOWUP_THRESH)
                 out2 === nothing || return out2
                 prefix = nothing
@@ -800,10 +801,13 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
     o.confirm === :none && return R
     R = with_fields(R; steps = E.steps)
     _needs_confirmation(E, R, defer_singular) || return R
+    if o.confirm === :finite && R.kind === :at_infinity && R.confirmation === :none
+        return with_fields(R; confirmation = :unconfirmed_infinity)
+    end
     confirm(E, x_in, r_e, R; prefix, allow_detour = allow_endgame_detour)
 end
 
-_can_resume_finish(o) = o.confirm === :all && o.finish_budget ≤ o.confirm_budget
+_can_resume_finish(o) = o.confirm !== :none && o.finish_budget ≤ o.confirm_budget
 
 # The first part of the endgame runs on the confirmation tracker. The same
 # pause criteria apply whether the path starts in a scalar or a batch.
@@ -883,6 +887,8 @@ Base.@nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::A
     r = track(E.tracker, x₀; to = E.options.boundary)
     is_success(r) || return (r, nothing)
     @endgame_route E boundary
+    # Subsequent derivative probes use the same workspace as the boundary track.
+    E.tracker.rung[] = initial_rung(E.tracker.options)
     result = _with_path_point(r) do x
         endgame(E, x, E.options.boundary)
     end

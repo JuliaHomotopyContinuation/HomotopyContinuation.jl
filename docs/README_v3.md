@@ -135,13 +135,29 @@ limits; raising a step limit via `TrackerOptions(profile; ...)` or
 With an endgame, these limits apply up to the boundary. Use
 `endgame = EndgameOptions(...)` to set the finish, sampling and
 confirmation limits independently of the main tracker.
-After a failed confirmation, the default and fast profiles permit one
-direct quad-double retry and one complex detour. The thorough profile
-permits two direct retries and six detours. Each detour uses two segments.
-The solver checks a candidate on the reverse path before it accepts the solution.
-Use `EndgameOptions(max_qd_retries = 2, max_qd_detours = 6)` to select the
-full retry search with the other default limits. Set either limit to zero
-to disable that part of the search.
+
+For `targets = :isolated`, the default and fast profiles use
+`confirm = :finite`. The solver first tries to reach the target directly.
+If the path grows rapidly, it can also check the path in projective coordinates.
+If the samples then indicate infinity, the solver skips further confirmation.
+It records `:at_infinity` with `confirmation = :unconfirmed_infinity`.
+The count from `nunconfirmed(result)` includes these paths.
+
+A large finite root can look like a pole. Use
+`endgame = EndgameOptions(:isolated; confirm = :all)` to check these paths
+with the default precision and work limits.
+Failed paths and doubtful singular clusters still get confirmation in both modes.
+
+The default and fast profiles do not start quad-double retries in the final
+endgame. They can increase precision up to double-double. If a path already
+needs quad-double precision at the boundary, the solver keeps it. Rounding
+that point can merge distinct roots. The intermediate stage of a normalized
+solve keeps its regular path recovery budget.
+Use `profile = :thorough` for full confirmation, larger budgets and quad-double
+recovery. This permits two direct retries, six complex detours and retries of
+Cauchy segments. Each detour uses two segments and a reverse check.
+To set these limits separately, use `max_qd_retries`, `max_qd_detours` and
+`allow_cauchy_qd` in `EndgameOptions`. Endpoint certification has its own precision limits.
 
 ## Custom Jacobian factorizations
 

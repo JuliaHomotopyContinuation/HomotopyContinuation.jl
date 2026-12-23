@@ -160,7 +160,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     sclusters = eo.check_cycles || deflation.enabled ?
         singular_clusters!(records, eo.cluster_rtol, E.σ) : SingularCluster[]
     if eo.check_cycles && !isempty(sclusters)
-        eo.confirm === :all &&
+        eo.confirm !== :none &&
             (sclusters = Base.inferencebarrier(_confirm_doubtful_impl!)(records, sclusters, Es,
                 boundary, r_e, eo.cluster_rtol, certs, boundary_ext)::Vector{SingularCluster})
         isempty(sclusters) ||
@@ -192,7 +192,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     end
     # All attempts to settle regular owners are complete. A recovery can only
     # add a certified root disjoint from these owners.
-    if certs !== nothing && eo.confirm === :all && eo.rational_recovery_budget > 0 &&
+    if certs !== nothing && eo.confirm !== :none && eo.rational_recovery_budget > 0 &&
             E.denom_state !== nothing && E.cert_cache !== nothing && r_e > 0.0
         Base.inferencebarrier(_recover_rational_endpoints!)(records, Es, boundary, boundary_ext, r_e, options, certs)
     end
@@ -248,7 +248,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
     E = first(Es)
     H, eo = E.homotopy, E.options
     H_raw = unwrap_homotopy(H)
-    if certs === nothing || eo.confirm !== :all || eo.rational_recovery_budget == 0 ||
+    if certs === nothing || eo.confirm === :none || eo.rational_recovery_budget == 0 ||
             E.denom_state === nothing || E.cert_cache === nothing || r_e <= 0 ||
             !(H_raw isa ParameterHomotopy{InterpretedSystem}) || size(H, 1) != size(H, 2)
         return
@@ -260,7 +260,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
         r.endgame.confirmation in (:rational_pole, :step_size_too_small)]
     isempty(ids) && return
     limits = with_options(opts; mode = :main, β_τ = min(0.2, opts.β_τ),
-        max_precision = E.tracker.options.max_precision, max_steps = steps, max_cost_units = budget)
+        max_precision = E.confirm.options.max_precision, max_steps = steps, max_cost_units = budget)
     work = map(view(Es, 1:min(length(ids), length(Es)))) do Ew
         T = Tracker(Ew.homotopy; options = limits)
         copyto!(T.s, Ew.tracker.s)
