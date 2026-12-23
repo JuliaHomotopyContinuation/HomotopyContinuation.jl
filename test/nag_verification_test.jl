@@ -239,6 +239,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
                 verify = :all, progress = nothing)
             @test all(r -> r.kind === :regular && r.reverse === :ok, R.records)
         end
+        # The same for a parameter homotopy
+        @var p[1:3]
+        F = System([x^2 + y^2 - p[1], x * y - p[2], (z * (x + 3) + z^2 * y) * p[3]], [x, y, z], p)
+        for noise in (0.0, 1e-18, 4e-16, 1e-11)
+            R = solve(F, [ComplexF64[1 + im, 2, noise]]; start_parameters = [(1 + im)^2 + 4, 2 + 2im, 1],
+                target_parameters = [1 - im, 2im, 1 + im], targets = :all, verify = :all, progress = nothing)
+            @test only(R.records).kind === :regular && only(R.records).reverse === :ok
+        end
     end
 
     @testset "Calls and options as in version 2" begin

@@ -582,18 +582,23 @@ function set_scale!(T::Tracker, @nospecialize(starts))
     T
 end
 
-# A moving slice mixes the coordinates. A coordinate that vanishes on a component is then only
-# zero up to rounding errors of the size of the whole point. This noise is not a scale.
-function _start_scale!(s::Vector{Float64}, H, @nospecialize(starts))
-    compute_scale!(s, starts)
-    if unwrap_homotopy(H) isa AbstractSubspaceHomotopy
-        m = maximum(s; init = 0.0)
-        for i in eachindex(s)
-            s[i] <= 1e-12 * m && (s[i] = m)
-        end
+# A coordinate that vanishes on all start points is only zero up to rounding errors of the size
+# of the whole point. This noise is not a scale. Such a coordinate gets the scale of the whole
+# point. Then its weight is at least `scale_floor` times the norm of the point, as in version 2,
+# where this bound holds for all coordinates. Here coordinates may have different units.
+# A moving slice mixes the coordinates, so different units are not possible there.
+_noise_level(H) = unwrap_homotopy(H) isa AbstractSubspaceHomotopy ? 1e-8 : 1e-12
+
+function _replace_noise_scales!(s::Vector{Float64}, level::Float64)
+    m = maximum(s; init = 0.0)
+    for i in eachindex(s)
+        s[i] <= level * m && (s[i] = m)
     end
     s
 end
+
+_start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
+    _replace_noise_scales!(compute_scale!(s, starts), _noise_level(H))
 
 # Update Mᵢ with the accepted point x and recompute the weights. A coordinate whose weight
 # is zero gets the largest weight of the others (or 1).

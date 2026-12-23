@@ -1178,9 +1178,9 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     end
     ncheck = length(check)
     s_max = isempty(Tbs[1].s) ? 0.0 : maximum(Tbs[1].s)
-    s_floor = s_max > 0.0 ? 1e-30 * s_max : 0.0
-    s_fallback = s_max > 0.0 ? s_max : 1.0
-    σ_rev = Float64[s > s_floor ? s : s_fallback for s in Tbs[1].s]
+    # Compare with the size of the whole point. The start points are only accurate up to
+    # errors of this size, also in a coordinate that is small.
+    σ_rev = s_max > 0.0 ? max.(Tbs[1].s, 1e-4 * s_max) : ones(length(Tbs[1].s))
     check_has_ext = any(r -> r.x_ext !== nothing, check)
     has_detours = detour_waypoints !== nothing && !isempty(detour_waypoints)
     if !check_has_ext && !has_detours && ncheck ≥ BATCH_MIN_PATHS &&

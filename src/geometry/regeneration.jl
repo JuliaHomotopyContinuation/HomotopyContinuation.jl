@@ -92,8 +92,7 @@ end
 function _set_leg_scale!(T::_LegTracker, starts)
     n = length(first(starts))
     s = Float64[maximum(x -> abs(x[i]), starts) for i in 1:n]
-    m = maximum(s)
-    s .= max.(s, 1e-8 * (iszero(m) ? 1.0 : m))
+    iszero(maximum(s)) ? fill!(s, 1.0) : _replace_noise_scales!(s, 1e-8)
     for E in T.workers
         _refresh_endgame_worker!(E, s, last(target_system_and_params(E.homotopy)))
     end
