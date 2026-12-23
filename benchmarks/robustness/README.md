@@ -73,9 +73,9 @@ Each trial changes one condition. The tests use the previous and next floating-p
 
 `track.jl` tests direct scalar tracking to the target. It uses both the strict defaults and the first-pass options with the full start-set scale. It has no automatic retry or endgame. `localize.jl` uses an additional certified path to the exact boundary on three diagnostic systems. It checks the first attempt, a scalar replay with the same scale, the reverse result and the final assignment.
 
-## All 46 systems
+## Certified reference for the 46 original systems
 
-Use the [matched benchmark inputs](../matched/README.md). Set `INPUTS` to a directory with `cache/` for the original 40 cases and `large/` for the six additional cases. The benchmark uses the order in `benchmarks/log/extended_84c614a8.tsv`. The reference key checks the actual input data.
+Use the [matched benchmark inputs](../matched/README.md). Set `INPUTS` to a directory with `cache/` for the original 40 cases and `large/` for the six additional cases. The benchmark uses the order in `benchmarks/log/extended_84c614a8.tsv`. The reference key checks the actual input data. The separate endgame tests in the routine benchmark check endpoint counts and certify finite regular roots. They do not extend the certified path reference.
 
 ```sh
 D=benchmarks/robustness

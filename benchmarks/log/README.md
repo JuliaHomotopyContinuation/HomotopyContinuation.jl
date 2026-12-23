@@ -24,9 +24,11 @@ the commit `<sha>-dirty`; don't commit those rows.
 
 ## Matched set solves
 
-The [extended benchmark](../matched/README.md) runs the 40 reference cases
-and six additional parameter homotopies on two revisions. Each new case uses
-10,000 starts from monodromy. It measures one and eight compute threads.
+The [extended benchmark](../matched/README.md) runs 40 reference cases,
+six large homotopies and three sets of starts for each of 23 endgame systems.
+It measures two revisions with one and eight compute threads. Use
+`--suite legacy` for the original 46 cases and `--suite acsv` for the large
+divergence test.
 
 `benchmarks/harness/solve.jl LABEL [interpreted|compiled|hybrid] [scaled]` runs Wndr's
 set solve, including bulk certification. `hybrid` compiles only the Float64 joint

@@ -31,9 +31,9 @@ Sorted relative paths (`"tier_c/<name>.toml"`) of all Class C systems.
 """
 tier_c_multistart_systems() = tier_systems(("tier_c",))
 
-function _tier_c_cache_path(path_or_name::AbstractString)
+function _tier_c_cache_path(path_or_name::AbstractString, dir = TIER_C_MULTISTART_DIR)
     nm = replace(basename(String(path_or_name)), ".toml" => "", ".jls" => "")
-    joinpath(TIER_C_MULTISTART_DIR, nm * ".jls")
+    joinpath(dir, nm * ".jls")
 end
 
 """
@@ -43,8 +43,8 @@ Load the full 3-start cache record `(v0, v1, v2)` for a Class C system (given by
 system name, e.g. `"cayley_4nodal_cubic_27_lines"`, or relpath
 `"tier_c/cayley_4nodal_cubic_27_lines.toml"`).
 """
-function load_tier_c_multistart(path_or_name::AbstractString)
-    p = _tier_c_cache_path(path_or_name)
+function load_tier_c_multistart(path_or_name::AbstractString; dir = TIER_C_MULTISTART_DIR)
+    p = _tier_c_cache_path(path_or_name, dir)
     isfile(p) || error("Missing Class C multi-start cache file: $p")
     deserialize(p)
 end
@@ -56,9 +56,9 @@ Load a single `(system, version)` start-target instance (`version in (:v0, :v1, 
 Returns `(; id, name, relpath, version, kind, vars, params, p0, p1, S0, generic_count,
 source, seed, max_rel_res, min_sigma, min_pair_dist, hc_ref)`.
 """
-function load_tier_c_instance(path_or_name::AbstractString, version::Symbol = :v0)
+function load_tier_c_instance(path_or_name::AbstractString, version::Symbol = :v0; dir = TIER_C_MULTISTART_DIR)
     version in TIER_C_VERSIONS || error("Invalid version `$version`; expected one of $TIER_C_VERSIONS")
-    rec = load_tier_c_multistart(path_or_name)
+    rec = load_tier_c_multistart(path_or_name; dir)
     v = getproperty(rec.versions, version)
     return (;
         id = "$(rec.name)__$(version)",
