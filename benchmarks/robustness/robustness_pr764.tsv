@@ -1,0 +1,41 @@
+suite	case	trials	passed	jumps	fails	max_work_ratio	total_lus	notes
+S01_h0_jitter	A1_fold_swap	11	11	0	0	1.082	1962	
+S01_h0_jitter	A5_double_fold	11	11	0	0	1.176	3919	
+S01_h0_jitter	A3_n38_fold_batch	11	11	0	0	1.059	6904	
+S01_h0_jitter	overdet_fold_6x2	11	11	0	0	1.085	8580	
+S01_h0_jitter	narrow_turn_1e-14	11	11	0	0	1.025	3550	
+S01_h0_jitter	fixture_fano_arc	11	11	0	0	1.53	7969	
+S01_h0_jitter	fixture_steiner_real	11	11	0	0	1.026	16830	
+S02_phase_sweep	single_fold_1e-7	23	23	0	0	1.517	3779	
+S02_phase_sweep	double_fold_1e-7	23	23	0	0	1.559	7634	
+S02_phase_sweep	narrow_turn_1e-16	23	23	0	0	2.348	15092	
+S03_scaling	det_subnormal_trap	5	3	0	2	1.0	0	subnorm_trap_f64(sc=0.16,simd=0.04), subnorm_trap_1e160(sc=2.3e-5,simd=2.1e-5)
+S03_scaling	double_fold_scaled_wrap	5	5	0	0	1.0	1815	Scaled disables _can_probe (true->false)
+S04_symmetry	unitary_eq_mix_n6_1fold	6	6	0	0	1.132	1142	
+S04_symmetry	unitary_eq_mix_n4_2fold	6	6	0	0	1.05	2215	
+S04_symmetry	unitary_var_rot_n4_1fold	6	6	0	0	1.039	1095	
+S04_symmetry	unitary_var_rot_n4_2fold	6	6	0	0	1.028	2200	
+S04_symmetry	complex_phase_factor_fold	5	5	0	0	1.092	912	
+S05_dim_cliffs	pad_single_fold_n2..58	10	10	0	0	1.141	1631	
+S05_dim_cliffs	pad_subulp_pinch_n1..16	7	4	0	6	2.574	2870	n=9(fail=2,jump=0,rev_bad=0), n=12(fail=2,jump=0,rev_bad=0), n=16(fail=2,jump=0,rev_bad=0)
+S05_dim_cliffs	multi_vanishing_rows_n12	6	5	24	0	4.257	8889	k=4(j=24,f=0)
+S05_dim_cliffs	had_Q3_4of12_unit	1	0	0	1	1.0	0	dL_eff=0.768 vs log(10)=2.303 (ratio=0.33)
+S06_context	lane_packing_A5	5	5	0	0	1.0	455	
+S06_context	segment_split_near_fold	9	9	0	0	1.407	3642	
+S06_context	parity_fano_sc_vs_bt	2	2	0	0	1.455	1674	sc_LU=682 bt_LU=992
+S06_context	parity_steiner_sc_vs_bt	2	2	0	0	1.009	3046	sc_LU=1516 bt_LU=1530
+S07_adversarial	opposing_fwd_bwd_folds	5	5	0	0	1.045	2273	
+S07_adversarial	branch_alpha_3_2	5	0	6	0	11.481	6891	fail h0=[0.031, 0.045, 0.05, 0.063, 0.081] | α=3/2 unit: d=0.10, τ=0.60, ρ=0.200, plan=0.200 [OVERSHOOTS d!]
+S07_adversarial	cubic_branch_120deg	5	5	0	0	1.054	2272	
+S07_adversarial	asymmetric_twin_folds	5	5	0	0	1.136	1782	
+S07_adversarial	overdet_rotation_plus_fold	5	5	0	0	1.929	2356	
+S08_gap_frontier	single_fold_1e-3..1e-18	7	7	0	0	3.096	5217	
+S08_gap_frontier	double_fold_1e-3..1e-18	7	7	0	0	3.183	10447	
+S08_gap_frontier	overdet_fold_1e-3..1e-12	5	5	0	0	4.416	27016	
+S09_micro_perturb	micro_perturb_fano	4	4	0	0	1.075	2810	
+S09_micro_perturb	micro_perturb_steiner	4	4	0	0	1.644	5251	
+S10_zeno_guard	smooth_inflection	1	1	0	0	1.0	24	guarded=24 vs unguarded=24 LUs
+S10_zeno_guard	smooth_drift_n24	1	1	0	0	1.5	18	guarded=18 vs unguarded=12 LUs
+S10_zeno_guard	steady_phase_rotation_A6	1	1	0	0	1.0	18	guarded=18 vs unguarded=18 LUs
+S12_sensitivity	beta_tau_0.4..0.95	7	5	25	0	1.192	29385	β=0.85(j=12,f=0), β=0.95(j=13,f=0)
+S12_sensitivity	newton_tol_1e-6..1e-10	5	5	0	0	1.182	13141	

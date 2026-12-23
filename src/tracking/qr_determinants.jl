@@ -39,21 +39,21 @@ end
     (p, e)
 end
 
-@inline function _qr_diag_finish(p::Float64, e::Int)
-    e == typemin(Int) && return (false, 0.0, 0.0, 0.0, 0)
+@inline function _qr_diag_finish(p::Float64, e::Int)::_DetVal
+    e == typemin(Int) && return _DET_NONE
     a2 = p * p
     if !(0x1p-200 <= a2 <= 0x1p200)
-        (0.0 < a2 < Inf) || return (false, 0.0, 0.0, 0.0, 0)
+        (0.0 < a2 < Inf) || return _DET_NONE
         ep = Base.Math.exponent(abs(p))
         p = ldexp(p, -ep)
         a2 = p * p
         e += ep
     end
-    (true, p, 0.0, a2, e)
+    _DetVal(p, 0.0, a2, e)
 end
 
-@inline function _qr_diag_det_raw(F::SplitQR, w::Int = 1)
-    F.nonsingular[] || return (false, 0.0, 0.0, 0.0, 0)
+@inline function _qr_diag_det_raw(F::SplitQR, w::Int = 1)::_DetVal
+    F.nonsingular[] || return _DET_NONE
     R = F.re
     p, e = 1.0, 0
     @inbounds for k = 1:F.n
@@ -62,8 +62,8 @@ end
     _qr_diag_finish(p, e)
 end
 
-@inline function _qr_diag_det_raw(F::BatchQR{W}, w::Int) where {W}
-    F.nonsingular[w] || return (false, 0.0, 0.0, 0.0, 0)
+@inline function _qr_diag_det_raw(F::BatchQR{W}, w::Int)::_DetVal where {W}
+    F.nonsingular[w] || return _DET_NONE
     M = F.M
     p, e = 1.0, 0
     @inbounds for k = 1:F.n
@@ -72,8 +72,8 @@ end
     _qr_diag_finish(p, e)
 end
 
-@inline function _qr_diag_det_raw(F::ExtQR, w::Int = 1)
-    F.nonsingular[] || return (false, 0.0, 0.0, 0.0, 0)
+@inline function _qr_diag_det_raw(F::ExtQR, w::Int = 1)::_DetVal
+    F.nonsingular[] || return _DET_NONE
     mat = F.mat
     p, e = 1.0, 0
     @inbounds for k = 1:F.n
@@ -82,14 +82,13 @@ end
     _qr_diag_finish(p, e)
 end
 
+@inline _row_scale_exp(sc::Float64) = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+
 @inline function _qr_row_exp_diff(proj::_QRDetProj, F::SplitQR, w::Int = 1)
-    rs_src = F.row_scale
-    rse = proj.rs_exp
-    esum = 0
-    mdiff = 0
+    rs_src, rse = F.row_scale, proj.rs_exp
+    esum = mdiff = 0
     @inbounds for i = 1:F.m
-        sc = rs_src[i]
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        ei = _row_scale_exp(rs_src[i])
         esum += ei
         d = abs(rse[i] - ei)
         d > mdiff && (mdiff = d)
@@ -98,13 +97,10 @@ end
 end
 
 @inline function _qr_row_exp_diff(proj::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
-    rs_src = F.row_scale
-    rse = proj.rs_exp
-    esum = 0
-    mdiff = 0
+    rs_src, rse = F.row_scale, proj.rs_exp
+    esum = mdiff = 0
     @inbounds for i = 1:F.m
-        sc = rs_src[w, i]
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        ei = _row_scale_exp(rs_src[w, i])
         esum += ei
         d = abs(rse[i] - ei)
         d > mdiff && (mdiff = d)
@@ -113,10 +109,8 @@ end
 end
 
 @inline function _qr_row_exp_diff(proj::_QRDetProj, F::ExtQR, w::Int = 1)
-    rsh = F.row_shift
-    rse = proj.rs_exp
-    esum = 0
-    mdiff = 0
+    rsh, rse = F.row_shift, proj.rs_exp
+    esum = mdiff = 0
     @inbounds for i = 1:F.m
         ei = rsh[i]
         esum += ei
@@ -126,17 +120,24 @@ end
     (esum, mdiff)
 end
 
-@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::SplitQR, w::Int = 1)
-    F.nonsingular[] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+@inline function _qr_store_q_row!(Qr::Matrix{Float64}, Qi::Matrix{Float64},
+        br::Vector{Float64}, bi::Vector{Float64}, j::Int, m::Int)
+    @inbounds for i = 1:m
+        Qr[j, i] = br[i]
+        Qi[j, i] = -bi[i]
+    end
+end
+
+@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::SplitQR, w::Int = 1)::_DetVal
+    F.nonsingular[] || (proj.valid = false; return _DET_NONE)
     m, n = F.m, F.n
     R, I, τr, τi, rs_src = F.re, F.im, F.τr, F.τi, F.row_scale
-    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
-    rs, rse = proj.rs, proj.rs_exp
+    Qr, Qi, br, bi, rs, rse = proj.Qr, proj.Qi, proj.br, proj.bi, proj.rs, proj.rs_exp
     esum = 0
     @inbounds for i = 1:m
         sc = rs_src[i]
         rs[i] = sc
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        ei = _row_scale_exp(sc)
         rse[i] = ei
         esum += ei
     end
@@ -147,29 +148,25 @@ end
         for k = j:-1:1
             _qr_apply_vec!(R, I, br, bi, k, m, τr[k], -τi[k])
         end
-        for i = 1:m
-            Qr[j, i] = br[i]
-            Qi[j, i] = -bi[i]
-        end
+        _qr_store_q_row!(Qr, Qi, br, bi, j, m)
     end
     proj.valid = true
     _qr_diag_det_raw(F, 1)
 end
 
-@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
-    F.nonsingular[w] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::BatchQR{W}, w::Int)::_DetVal where {W}
+    F.nonsingular[w] || (proj.valid = false; return _DET_NONE)
     m, n = F.m, F.n
     raw = reinterpret(reshape, Float64, F.M)
     raw_tau = reinterpret(reshape, Float64, F.τ)
     rs_src = F.row_scale
     wi = W + w
-    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
-    rs, rse = proj.rs, proj.rs_exp
+    Qr, Qi, br, bi, rs, rse = proj.Qr, proj.Qi, proj.br, proj.bi, proj.rs, proj.rs_exp
     esum = 0
     @inbounds for i = 1:m
         sc = rs_src[w, i]
         rs[i] = sc
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+        ei = _row_scale_exp(sc)
         rse[i] = ei
         esum += ei
     end
@@ -178,8 +175,7 @@ end
         fill!(br, 0.0); fill!(bi, 0.0)
         br[j] = 1.0
         for k = j:-1:1
-            tk_r = raw_tau[w, k]
-            tk_i = -raw_tau[wi, k]
+            tk_r, tk_i = raw_tau[w, k], -raw_tau[wi, k]
             sr, si = br[k], bi[k]
             for i = (k + 1):m
                 ur, ui = raw[w, i, k], raw[wi, i, k]
@@ -189,29 +185,24 @@ end
             end
             wr = muladd(tk_r, sr, -tk_i * si)
             wi_v = muladd(tk_r, si, tk_i * sr)
-            br[k] -= wr
-            bi[k] -= wi_v
+            br[k] -= wr; bi[k] -= wi_v
             for i = (k + 1):m
                 ur, ui = raw[w, i, k], raw[wi, i, k]
                 br[i] = muladd(-ur, wr, muladd( ui, wi_v, br[i]))
                 bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))
             end
         end
-        for i = 1:m
-            Qr[j, i] = br[i]
-            Qi[j, i] = -bi[i]
-        end
+        _qr_store_q_row!(Qr, Qi, br, bi, j, m)
     end
     proj.valid = true
     _qr_diag_det_raw(F, w)
 end
 
-@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::ExtQR, w::Int = 1)
-    F.nonsingular[] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::ExtQR, w::Int = 1)::_DetVal
+    F.nonsingular[] || (proj.valid = false; return _DET_NONE)
     m, n = F.m, F.n
     mat, τ, rsh = F.mat, F.τ, F.row_shift
-    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
-    rs, rse = proj.rs, proj.rs_exp
+    Qr, Qi, br, bi, rs, rse = proj.Qr, proj.Qi, proj.br, proj.bi, proj.rs, proj.rs_exp
     esum = 0
     @inbounds for i = 1:m
         ei = rsh[i]
@@ -236,8 +227,7 @@ end
             end
             wr = muladd(tk_r, sr, -tk_i * si)
             wi_v = muladd(tk_r, si, tk_i * sr)
-            br[k] -= wr
-            bi[k] -= wi_v
+            br[k] -= wr; bi[k] -= wi_v
             for i = (k + 1):m
                 uk = ComplexF64(_ext_get(mat, i, k))
                 ur, ui = real(uk), imag(uk)
@@ -245,16 +235,22 @@ end
                 bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))
             end
         end
-        for i = 1:m
-            Qr[j, i] = br[i]
-            Qi[j, i] = -bi[i]
-        end
+        _qr_store_q_row!(Qr, Qi, br, bi, j, m)
     end
     proj.valid = true
     _qr_diag_det_raw(F, 1)
 end
 
-@inline function _qr_proj_det_finish!(proj::_QRDetProj)
+@inline function _qr_proj_accum!(Mr::Matrix{Float64}, Mi::Matrix{Float64},
+        Qr::Matrix{Float64}, Qi::Matrix{Float64}, n::Int, i::Int, c::Int, ur::Float64, ui::Float64)
+    @inbounds @simd ivdep for j = 1:n
+        qr = Qr[j, i]; qi = Qi[j, i]
+        Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
+        Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
+    end
+end
+
+@inline function _qr_proj_det_finish!(proj::_QRDetProj)::_DetVal
     n = proj.n
     Mr, Mi, M = proj.Mr, proj.Mi, proj.M
     @inbounds for c = 1:n, j = 1:n
@@ -264,25 +260,17 @@ end
     _det_raw(proj.lu, 1)
 end
 
-@noinline function _qr_det_eval_mat!(proj::_QRDetProj, U::AbstractMatrix)
-    proj.valid || return (false, 0.0, 0.0, 0.0, 0)
+@noinline function _qr_det_eval_mat!(proj::_QRDetProj, U::AbstractMatrix)::_DetVal
+    proj.valid || return _DET_NONE
     m, n = proj.m, proj.n
-    Qr, Qi, rs = proj.Qr, proj.Qi, proj.rs
-    Mr, Mi = proj.Mr, proj.Mi
+    Qr, Qi, rs, Mr, Mi = proj.Qr, proj.Qi, proj.rs, proj.Mr, proj.Mi
     fill!(Mr, 0.0); fill!(Mi, 0.0)
-    @inbounds for c = 1:n
-        for i = 1:m
-            z = ComplexF64(U[i, c])
-            ur, ui = real(z), imag(z)
-            (ur == 0.0 && ui == 0.0) && continue
-            sc = rs[i]
-            ur *= sc; ui *= sc
-            @simd ivdep for j = 1:n
-                qr = Qr[j, i]; qi = Qi[j, i]
-                Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
-                Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
-            end
-        end
+    @inbounds for c = 1:n, i = 1:m
+        z = ComplexF64(U[i, c])
+        ur, ui = real(z), imag(z)
+        (ur == 0.0 && ui == 0.0) && continue
+        sc = rs[i]
+        _qr_proj_accum!(Mr, Mi, Qr, Qi, n, i, c, ur * sc, ui * sc)
     end
     _qr_proj_det_finish!(proj)
 end
@@ -290,137 +278,99 @@ end
 @inline function _qr_proj_mul_tape!(proj::_QRDetProj, raw_t,
         rp::Vector{Int32}, ci::Vector{Int32}, si::Vector{Int32}, w::Int, width::Int)
     m, n = proj.m, proj.n
-    Qr, Qi, rs = proj.Qr, proj.Qi, proj.rs
-    Mr, Mi = proj.Mr, proj.Mi
+    Qr, Qi, rs, Mr, Mi = proj.Qr, proj.Qi, proj.rs, proj.Mr, proj.Mi
     fill!(Mr, 0.0); fill!(Mi, 0.0)
     wi = width + w
     @inbounds for i = 1:m
         sc = rs[i]
         for idx = Int(rp[i]):(Int(rp[i + 1]) - 1)
             k = Int(si[idx])
-            ur = raw_t[w, k] * sc
-            ui = raw_t[wi, k] * sc
-            c = Int(ci[idx])
-            @simd ivdep for j = 1:n
-                qr = Qr[j, i]; qi = Qi[j, i]
-                Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
-                Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
-            end
+            _qr_proj_accum!(Mr, Mi, Qr, Qi, n, i, Int(ci[idx]), raw_t[w, k] * sc, raw_t[wi, k] * sc)
         end
     end
     nothing
 end
 
 @inline function _qr_det_eval_tape!(proj::_QRDetProj, raw_t,
-        rp::Vector{Int32}, ci::Vector{Int32}, si::Vector{Int32}, w::Int, width::Int)
-    proj.valid || return (false, 0.0, 0.0, 0.0, 0)
+        rp::Vector{Int32}, ci::Vector{Int32}, si::Vector{Int32}, w::Int, width::Int)::_DetVal
+    proj.valid || return _DET_NONE
     _qr_proj_mul_tape!(proj, raw_t, rp, ci, si, w, width)
     _qr_proj_det_finish!(proj)
 end
 
 @inline function _qr_proj_mul_U8!(proj::_QRDetProj, raw_U, w::Int, width::Int)
     m, n = proj.m, proj.n
-    Qr, Qi, rs = proj.Qr, proj.Qi, proj.rs
-    Mr, Mi = proj.Mr, proj.Mi
+    Qr, Qi, rs, Mr, Mi = proj.Qr, proj.Qi, proj.rs, proj.Mr, proj.Mi
     fill!(Mr, 0.0); fill!(Mi, 0.0)
     wi = width + w
-    @inbounds for c = 1:n
-        for i = 1:m
-            ur = raw_U[w, i, c]; ui = raw_U[wi, i, c]
-            (ur == 0.0 && ui == 0.0) && continue
-            sc = rs[i]
-            ur *= sc; ui *= sc
-            @simd ivdep for j = 1:n
-                qr = Qr[j, i]; qi = Qi[j, i]
-                Mr[j, c] = muladd(qr, ur, muladd(-qi, ui, Mr[j, c]))
-                Mi[j, c] = muladd(qr, ui, muladd( qi, ur, Mi[j, c]))
-            end
-        end
+    @inbounds for c = 1:n, i = 1:m
+        ur, ui = raw_U[w, i, c], raw_U[wi, i, c]
+        (ur == 0.0 && ui == 0.0) && continue
+        sc = rs[i]
+        _qr_proj_accum!(Mr, Mi, Qr, Qi, n, i, c, ur * sc, ui * sc)
     end
     nothing
 end
 
-@inline function _qr_det_eval_U8!(proj::_QRDetProj, raw_U, w::Int, width::Int)
-    proj.valid || return (false, 0.0, 0.0, 0.0, 0)
+@inline function _qr_det_eval_U8!(proj::_QRDetProj, raw_U, w::Int, width::Int)::_DetVal
+    proj.valid || return _DET_NONE
     _qr_proj_mul_U8!(proj, raw_U, w, width)
     _qr_proj_det_finish!(proj)
 end
 
-@inline function _det_rescale_history!(p::_RegularHistory,
-        nr::Float64, ni::Float64, na2::Float64, en::Int)
-    ok_c, cr, ci, ca2, ec = _det_div_raw(true, nr, ni, na2, en,
-        true, p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e, false)
-    if ok_c
-        if p.det_has_past
-            pr, pi, ep = _det_scale_accum(p.det_past_r, p.det_past_i, p.det_past_e + ec, cr, ci)
-            ok_p, pr, pi, pa2, ep = _det_norm_raw(pr, pi, ep, false)
-            if ok_p
-                p.det_past_r = pr
-                p.det_past_i = pi
-                p.det_past_a2 = pa2
-                p.det_past_e = ep
-            else
-                p.det_has_past = false
-                p.det_has_slope = false
-            end
+@inline function _det_rescale_history!(p::_RegularHistory, d_new::_DetVal)
+    c = _det_div_raw(d_new, p.det_curr, false)
+    if _det_valid(c)
+        if _det_valid(p.det_past)
+            pr, pi, ep = _det_scale_accum(p.det_past.r, p.det_past.i, p.det_past.e + c.e, c.r, c.i)
+            p.det_past = _det_norm_raw(pr, pi, ep, false)
+            _det_valid(p.det_past) || (p.det_ppast = _DET_NONE)
         end
-        if p.det_has_slope
-            ppr, _, epp = _det_scale_accum(sqrt(p.det_ppast_a2), 0.0, p.det_ppast_e + ec, sqrt(ca2), 0.0)
-            ok_pp, _, _, ppa2, epp = _det_norm_raw(ppr, 0.0, epp, false)
-            if ok_pp
-                p.det_ppast_a2 = ppa2
-                p.det_ppast_e = epp
-            else
-                p.det_has_slope = false
-            end
+        if _det_valid(p.det_ppast)
+            ppr, _, epp = _det_scale_accum(sqrt(p.det_ppast.a2), 0.0, p.det_ppast.e + c.e, sqrt(c.a2), 0.0)
+            p.det_ppast = _det_norm_raw(ppr, 0.0, epp, false)
         end
     else
-        p.det_has_past = false
-        p.det_has_slope = false
+        p.det_past = _DET_NONE
+        p.det_ppast = _DET_NONE
     end
-    p.det_curr_r = nr
-    p.det_curr_i = ni
-    p.det_curr_a2 = na2
-    p.det_curr_e = en
-    p.det_has_curr = true
-    p.det_trial_ok = false
+    p.det_curr = d_new
+    p.det_trial = _DET_NONE
     p.det_iter_k = 0
     nothing
 end
 
 @noinline function _qr_maybe_reanchor!(st, F::Union{SplitQR,BatchQR,ExtQR}, w::Int = 1)
     p = st.history
-    (p === nothing || !p.det_has_curr) && return nothing
+    (p === nothing || !_det_valid(p.det_curr)) && return nothing
     proj = p.qr_proj
     if proj === nothing || !proj.valid
         proj = _qr_proj!(st, F.m, F.n)
-        ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
-        ok && _det_rescale_history!(p, nr, ni, na2, en)
+        d = _qr_anchor_from_factor!(proj, F, w)
+        _det_valid(d) && _det_rescale_history!(p, d)
         return nothing
     end
-    ok_v, _, _, va2, ev = _qr_diag_det_raw(F, w)
-    ok_v || return nothing
+    v = _qr_diag_det_raw(F, w)
+    _det_valid(v) || return nothing
     curr_esum, max_diff = _qr_row_exp_diff(proj, F, w)
-    need_reanchor = max_diff > 16
+    # Re-anchor when any row drifts >8 powers of 2 (catches opposing +9/-9 skew even
+    # when rs_exp_sum cancels) or when the Plücker projection rotates past ~48°.
+    need_reanchor = max_diff > 8
     if !need_reanchor
         shift_d = (2.0 * F.n / F.m) * (proj.rs_exp_sum - curr_esum)
         s_int = round(Int, shift_d)
         s_frac = shift_d - s_int
-        de2 = 2 * (p.det_curr_e - ev) - s_int
+        de2 = 2 * (p.det_curr.e - v.e) - s_int
         r2_rel = if -400 <= de2 <= 400
-            ldexp(p.det_curr_a2 / va2, de2) * exp2(-s_frac)
+            ldexp(p.det_curr.a2 / v.a2, de2) * exp2(-s_frac)
         else
             de2 > 0 ? Inf : 0.0
         end
-        # When D_r(t) == D_r(t_a) (max_diff == 0), r2_rel equals cos^2 Θ exactly:
-        # re-anchor past ~48° (cos^2 < 0.45). When a row crossed a power-of-2 boundary
-        # (max_diff > 0), allow [0.22, 4.5] so harmless 2^{±1} equilibration flips do not
-        # trigger unnecessary Householder Q_a^* reconstructions.
         need_reanchor = max_diff == 0 ? (r2_rel < 0.45) : !(0.22 <= r2_rel <= 4.5)
     end
     if need_reanchor
-        ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
-        ok && _det_rescale_history!(p, nr, ni, na2, en)
+        d = _qr_anchor_from_factor!(proj, F, w)
+        _det_valid(d) && _det_rescale_history!(p, d)
     end
     nothing
 end

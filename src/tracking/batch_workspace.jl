@@ -153,9 +153,6 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     jac_col_idx::Vector{Int32}
     jac_slot_idx::Vector{Int32}
     jac_tape::Union{Nothing,Vector{ComplexVec8}}
-    jac_p_offset::Int
-    probe_x::Vector{ComplexF64}
-    probe_p::Vector{ComplexF64}
     active::Int
     pair::Union{Nothing,_ArcBatch{2}}
     quad::Union{Nothing,_ArcBatch{4}}
@@ -306,7 +303,6 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     jac_col_idx = Int32[]
     jac_slot_idx = Int32[]
     jac_tape = nothing
-    jac_p_offset = 0
     if F_int isa ModelKit.InterpretedSystem && F_int.cache.f64.jac !== nothing
         u_rc = F_int.cache.f64.jac.sequence.U_rc_assignments
         cnts = zeros(Int32, m)
@@ -331,7 +327,6 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         end
         jac8 = ModelKit.tapes(F_int.cache, Vector{ComplexVec8}).jac
         jac_tape = jac8.tape
-        jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
     W = BatchWorkspace(
         H, m, n, np, F_int, lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
@@ -357,8 +352,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         fill(false, BATCH_W),
         zeros(Float64, BATCH_W),
         jac_row_ptr, jac_col_idx, jac_slot_idx,
-        jac_tape, jac_p_offset,
-        zeros(ComplexF64, n), zeros(ComplexF64, np),
+        jac_tape,
         0, nothing, nothing, qr_det_lu,
     )
     init_batch_homotopy!(W, H)
