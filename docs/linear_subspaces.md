@@ -17,6 +17,7 @@ dim(L), codim(L), ambient_dim(L)      # (1, 2, 3)
 x = coord_change(L, Intrinsic, Extrinsic, [0.5])
 [1 0 3; 2 1 3] * x                    # [5, -2]
 L(x)                                  # the residual A * x - b, near zero
+L([0.5], Intrinsic)                   # the point u₀ + Y * [0.5], the same as x
 coord_change(L, Extrinsic, Intrinsic, x)   # [0.5]
 ```
 
@@ -30,6 +31,7 @@ coord_change(L, Extrinsic, Intrinsic, x)   # [0.5]
 | `rand_subspace(x; dim)` | A random subspace through the point x. |
 | `L × K` | The product {(x, y) \| x ∈ L, y ∈ K}. |
 | `intersect(L, K)` | The intersection, or `nothing` if it is empty. |
+| `F ∩ L` | The system with the equations of the system F and of L. |
 | `translate(L, δ)` | The parallel subspace with b + δ. With `ambient = true`, the subspace L + δ. |
 
 ## Products
@@ -68,6 +70,9 @@ export the same function, so `using LinearAlgebra` causes no conflict.
 | `is_linear(L)` | `true` if L contains the origin |
 | `extrinsic(L)` and `intrinsic(L)` | The two descriptions. They unpack as `A, b = extrinsic(L)` and `Y, u0 = intrinsic(L)`. |
 | `coord_change(L, from, to, x)` | Change between the coordinates `Extrinsic` and `Intrinsic` |
+| `L(x)` and `L(v, Intrinsic)` | The residual A * x - b, and the point u₀ + Y * v |
+| `L == K` | `true` if both store the same equations. Different equations can describe the same subspace. Then `geodesic_distance(L, K)` is near zero. |
+| `copy(L)` | A copy that shares no data with L |
 | `geodesic(L, K)` | The geodesic γ with γ(0) = L and γ(1) = K |
 | `geodesic_distance(L, K)` | Its length |
 
@@ -79,7 +84,9 @@ A witness set for a component of dimension d uses a subspace of codimension d.
 @var x y
 W = witness_set(System([x^2 + y^2 - 1], [x, y]); dim = 1)
 linear_subspace(W)
-move_slice(W, LinearSubspace([1 -1], [0]))    # the two points on x = y
+L = LinearSubspace([1 -1], [0])
+move_slice(W, L)                              # the two points on x = y
+witness_set(W.system, L)                      # the same points, without W
 ```
 
 For a pseudo-witness set, `linear_subspace(PW)` is the slice M of the image.

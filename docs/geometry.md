@@ -615,7 +615,8 @@ intersecting also accept pseudo-witness sets. See
 
 | Operation | Result and limits |
 |---|---|
-| `witness_set(F; dim=d)` | Compute one set. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. `witness_set(F, L, points)` checks supplied data. |
+| `witness_set(F; dim=d)` | Compute one set on a random slice. The equations can be rational. Use `codim` instead of `dim` if you prefer. Without both, the dimension is the corank of the Jacobian matrix at a random point, and no component has a smaller dimension. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. |
+| `witness_set(F, L)` | Use the slice L. If L is not generic, points can be missing. `witness_set(F, L, points)` checks supplied data. |
 | `sample(W)` and `move_slice(W, L)` | Move the witnesses to a random slice or to the slice L. An incomplete move throws an error. |
 | `sample_points(W, N)` | Return N points on the variety from random parallel slices. |
 | `trace_test(W)` | Return the relative trace error on two parallel slices. Pass a subset of the points as second argument to test it. A failed path gives `Inf`. |

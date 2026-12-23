@@ -201,6 +201,10 @@ verify the input points or complete the test.
 
 `witness_sets(D)` groups the irreducible components by dimension in both interfaces. For
 the sets before the decomposition, use `witness_supersets(D)`.
+`witness_set(F)`, `witness_set(F, L)` and `witness_set(W, L)` work as in version 2, also for
+rational equations. For a projective variety, `codim(W)` is the codimension of the variety.
+In version 2 it was the dimension of the slice, which is larger by one.
+
 Use `witness_sets(D, d)[d]` for components of dimension `d` in either
 interface. Use `ncomponents(D, d)` for their count. The adapter keeps
 the HomotopyContinuation decomposition in `D.native`. Its reports contain the path outcomes.

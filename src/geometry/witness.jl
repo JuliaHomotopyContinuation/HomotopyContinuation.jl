@@ -356,7 +356,7 @@ function _checked_set(original, support, L, points; coverage = :supplied, trace_
     _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
 end
 
-"""Check supplied regular witnesses against the system and the affine slice."""
+# Check the given points against the system and the slice.
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
     target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading))
     sys = _geometry_system(_slice_system(F), target_parameters)
@@ -823,6 +823,9 @@ _normalize_dimensions(@nospecialize(dimensions)) =
 Slice each dimension independently. Retain all path outcomes in `reports`.
 The regular candidates still need a decomposition. A failed or singular path
 can leave a dimension unresolved, even if its list of regular points is empty.
+
+With `slice = L` only the linear subspace `L` is used, and the dimension is `codim(L)`.
+The equations can be rational. Points at which a denominator can vanish are removed.
 """
 Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
@@ -832,10 +835,11 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
     certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
-    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
+    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0,
+    slice::Union{Nothing,LinearSubspace} = nothing)
     _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
         checkpoints, checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions),
-        batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
+        batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows, slice)
 end
 
 Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize(F),
@@ -843,12 +847,25 @@ Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize
     start_system::Symbol, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
     retry::Bool, certify_overdetermined::Bool, max_codim::Int,
-    @nospecialize(endgame_options), fixed_rows::Int)
+    @nospecialize(endgame_options), fixed_rows::Int, slice::Union{Nothing,LinearSubspace})
+    original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
+    sys = _numerator_system(original)
+    rational = sys !== original
+    # The exclusion of poles needs boxes for all equations.
+    cert_od = certify_overdetermined || rational
     with_single_blas_thread() do
         _with_progress(progress, :slices, F, seed) do
-            _witness_superset_impl(F, target_parameters, seed, start_system, workers, checkpoints,
-                checkpoint_revision, max_paths, dimensions, batch_size, retry,
-                certify_overdetermined, max_codim, endgame_options, fixed_rows)
+            D = if isnothing(slice)
+                _witness_superset_impl(sys, nothing, seed, start_system, workers, checkpoints,
+                    checkpoint_revision, max_paths, dimensions, batch_size, retry,
+                    cert_od, max_codim, endgame_options, fixed_rows)
+            else
+                isnothing(dimensions) || throw(ArgumentError("specify dimensions or slice"))
+                _witness_superset_on_slice(sys, slice, seed, start_system, workers, checkpoints,
+                    checkpoint_revision, max_paths, batch_size, retry, cert_od,
+                    endgame_options, fixed_rows)
+            end
+            rational ? _restrict_rational_domain(D, original) : D
         end
     end
 end
@@ -898,40 +915,120 @@ Base.@nospecializeinfer @noinline function _witness_superset_impl(@nospecialize(
             isnothing(dimensions) || n-k in dimensions || continue
             step += 1
             _progress(:layer; stage = :slice, step, total, dimension = n-k)
-            W, report = _slice_with_retry_impl(sys, support, L, local_seed, retry,
+            _slice_layer!(sets, reports, sys, support, L, local_seed, retry,
                 start_system, workers, checkpoints, checkpoint_revision, max_paths, batch_size,
                 certify_overdetermined, endgame_options, eff_fixed)
-            layer, report = if retry && (!isempty(report.result.clusters) ||
-                    (!isempty(sets) && !isempty(report.result.unsure)))
-                _progress(:singular; dimension = n-k, count = length(report.result.clusters))
-                _resolve_slice_impl(W, report, sets, local_seed, workers, checkpoints, checkpoint_revision)
-            else
-                (isempty(W.points) ? WitnessSet[] : [W]), report
-            end
-            _progress(:witnesses; dimension = n-k, count = sum(degree, layer; init = 0),
-                report.coverage, remaining = nothing)
-            push!(reports, report)
-            append!(sets, layer)
         end
     end
     NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
-"""Compute regular witnesses of the requested dimension on a generic slice."""
-Base.@nospecializeinfer function witness_set(@nospecialize(F); dim::Int,
-    @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
-    seed::Integer = 0, start_system::Symbol = :total_degree,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
-    checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int), batch_size::Int = 64,
-    retry::Bool = true, certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
-    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
-    D = _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
-        checkpoints, checkpoint_revision, Int(max_paths), Int[dim], batch_size, retry,
-        certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
-    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $dim"))
+# Solve on one slice and append the witness sets and the report.
+function _slice_layer!(sets, reports, sys, support, L, seed::UInt64, retry::Bool, start_system,
+        workers, @nospecialize(checkpoints), checkpoint_revision, max_paths, batch_size,
+        certify_overdetermined, @nospecialize(endgame_options), fixed_rows)
+    W, report = _slice_with_retry_impl(sys, support, L, seed, retry,
+        start_system, workers, checkpoints, checkpoint_revision, max_paths, batch_size,
+        certify_overdetermined, endgame_options, fixed_rows)
+    layer, report = if retry && (!isempty(report.result.clusters) ||
+            (!isempty(sets) && !isempty(report.result.unsure)))
+        _progress(:singular; dimension = codim(L), count = length(report.result.clusters))
+        _resolve_slice_impl(W, report, sets, seed, workers, checkpoints, checkpoint_revision)
+    else
+        (isempty(W.points) ? WitnessSet[] : [W]), report
+    end
+    _progress(:witnesses; dimension = codim(L), count = sum(degree, layer; init = 0),
+        report.coverage, remaining = nothing)
+    push!(reports, report)
+    append!(sets, layer)
+end
+
+function _witness_superset_on_slice(F, L::LinearSubspace, seed::UInt64, start_system, workers,
+        @nospecialize(checkpoints), checkpoint_revision, max_paths, batch_size, retry,
+        certify_overdetermined, @nospecialize(endgame_options), fixed_rows)
+    batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
+    sys = _geometry_system(F)
+    support = reduced_support(sys)
+    nvariables(sys) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
+    length(support) >= dim(L) || throw(ArgumentError("insufficient equations for this slice"))
+    sets, reports = WitnessSet[], NamedTuple[]
+    if dim(L) == 0
+        # The slice is a point.
+        _on_system(support, L.u0) &&
+            push!(sets, _checked_set(sys, support, L, [L.u0]; workers))
+    else
+        fixed = length(support) == length(sys) ? fixed_rows : 0
+        _progress(:layer; stage = :slice, step = 1, total = 1, dimension = codim(L))
+        _slice_layer!(sets, reports, sys, support, L, seed, retry, start_system, workers,
+            checkpoints, checkpoint_revision, max_paths, batch_size, certify_overdetermined,
+            endgame_options, fixed)
+    end
+    NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
+end
+
+# The corank of the Jacobian matrix at a random point. All components have at least this dimension.
+function _generic_corank(F::System, seed)
+    E = InterpretedSystem(F)
+    m, n = size(E)
+    u, U = zeros(ComplexF64, m), zeros(ComplexF64, m, n)
+    evaluate_and_jacobian!(u, U, E, randn(Random.Xoshiro(seed), ComplexF64, n), nothing)
+    foreach(row -> iszero(row) || LinearAlgebra.normalize!(row), eachrow(U))
+    n - LinearAlgebra.rank(U; rtol = 1e-10)
+end
+
+"""
+    witness_set(F; dim, codim, seed = 0, options...)
+
+Compute a [`WitnessSet`](@ref) of dimension `dim` on a random slice. The equations can be
+polynomial or rational. Without `dim` and `codim` the dimension is the corank of the Jacobian
+matrix of `F` at a random point. Every component of `F = 0` has at least this dimension.
+
+    witness_set(F, L::LinearSubspace; options...)
+
+Use the slice `L`. The dimension is `codim(L)`. If `L` is not generic, points can be missing.
+
+    witness_set(W::WitnessSet, L::LinearSubspace; options...)
+
+Move `W` to the slice `L`. This is [`move_slice`](@ref).
+
+    witness_set(F, L::LinearSubspace, points)
+
+Check given points on the slice `L`. They must be regular solutions of `F = 0`.
+
+The options are those of [`witness_superset`](@ref).
+
+# Example
+```julia-repl
+julia> @var x y;
+
+julia> F = System([x^2 + y^2 - 5], [x, y]);
+
+julia> dim(witness_set(F)), degree(witness_set(F))
+(1, 2)
+
+julia> W = witness_set(F, LinearSubspace([1 1], [-1]));
+
+julia> sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
+true
+```
+"""
+function witness_set(F; dim::Union{Nothing,Integer} = nothing,
+        codim::Union{Nothing,Integer} = nothing, target_parameters = nothing,
+        seed::Integer = 0, kwargs...)
+    isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
+    sys = _specialize_parameters(_slice_system(F), target_parameters)
+    d = !isnothing(dim) ? Int(dim) :
+        !isnothing(codim) ? nvariables(sys) - Int(codim) : _generic_corank(sys, seed)
+    _only_witness_set(witness_superset(sys; dimensions = (d,), seed, kwargs...), d)
+end
+witness_set(F, L::LinearSubspace; kwargs...) =
+    _only_witness_set(witness_superset(_slice_system(F); slice = L, kwargs...), codim(L))
+witness_set(W::WitnessSet, L::LinearSubspace; kwargs...) = move_slice(W, L; kwargs...)
+
+function _only_witness_set(D::NumericalDecomposition, d::Int)
+    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $d"))
     length(D.sets) == 1 || throw(ArgumentError(
-        "dimension $dim has multiple tracking systems. Use witness_superset(F; dimensions=($dim,)).sets"))
+        "dimension $d has multiple tracking systems. Use witness_superset with the same arguments"))
     only(D.sets)
 end
 

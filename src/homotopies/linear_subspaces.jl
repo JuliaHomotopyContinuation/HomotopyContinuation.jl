@@ -231,6 +231,39 @@ function intrinsic_subspace(
     )
 end
 
+ExtrinsicDescription(d::IntrinsicDescription) = extrinsic(LinearSubspace(d))
+IntrinsicDescription(d::ExtrinsicDescription) = intrinsic(LinearSubspace(d))
+
+# The data of a subspace or of one description. The other fields are computed from it.
+_data(d::ExtrinsicDescription) = (d.A, d.b)
+_data(d::IntrinsicDescription) = (d.Y, d.u0)
+_data(L::LinearSubspace) = (L.A, L.b, L.Y, L.u0, L.Y_proj)
+const _SubspaceData = Union{LinearSubspace,ExtrinsicDescription,IntrinsicDescription}
+
+"""
+    L == K
+
+Return `true` if `L` and `K` store the same equations and the same basis. Different equations
+can describe the same subspace. For a geometric comparison use [`geodesic_distance`](@ref).
+"""
+Base.:(==)(L::LinearSubspace, K::LinearSubspace) = _data(L) == _data(K)
+Base.:(==)(d::ExtrinsicDescription, e::ExtrinsicDescription) = _data(d) == _data(e)
+Base.:(==)(d::IntrinsicDescription, e::IntrinsicDescription) = _data(d) == _data(e)
+Base.isequal(L::T, K::S) where {T<:_SubspaceData,S<:_SubspaceData} =
+    nameof(T) === nameof(S) && isequal(_data(L), _data(K))
+Base.hash(L::_SubspaceData, h::UInt) = hash(_data(L), hash(nameof(typeof(L)), h))
+
+Base.copy(d::ExtrinsicDescription) = ExtrinsicDescription(copy(d.A), copy(d.b))
+Base.copy(d::IntrinsicDescription) = IntrinsicDescription(copy(d.Y), copy(d.u0))
+Base.copy(L::LinearSubspace{T}) where {T} =
+    LinearSubspace{T}(copy(extrinsic(L)), copy(intrinsic(L)), copy(L.Y_proj))
+function Base.copy!(L::LinearSubspace, K::LinearSubspace)
+    size(L.A) == size(K.A) || throw(DimensionMismatch("subspaces of different dimensions"))
+    foreach(copyto!, _data(L), _data(K))
+    L
+end
+Base.broadcastable(L::_SubspaceData) = Ref(L)
+
 """
     ambient_dim(L::LinearSubspace)
 
@@ -243,12 +276,16 @@ ambient_dim(L::LinearSubspace) = size(L.A, 2)
 Codimension of `L`.
 """
 codim(L::LinearSubspace) = size(L.A, 1)
+codim(d::ExtrinsicDescription) = size(d.A, 1)
+codim(d::IntrinsicDescription) = size(d.Y, 1) - size(d.Y, 2)
 """
     dim(L::LinearSubspace)
 
 Dimension of `L`.
 """
 dim(L::LinearSubspace) = size(L.Y, 2)
+dim(d::ExtrinsicDescription) = size(d.A, 2) - size(d.A, 1)
+dim(d::IntrinsicDescription) = size(d.Y, 2)
 """
     extrinsic(L::LinearSubspace)
 
@@ -367,6 +404,7 @@ end
 
 """
     translate(L::LinearSubspace, δb::AbstractVector; ambient = false) -> LinearSubspace
+    translate(L::LinearSubspace, δb::AbstractVector, Extrinsic) -> LinearSubspace
 
 Return the parallel translate of `L` preserving its exact normal matrix `A` and tangent
 basis `Y`. By default (`ambient = false`), `δb` has length `codim(L)` and shifts `b → b + δb`;
@@ -394,6 +432,9 @@ function translate(L::LinearSubspace{T}, δ::AbstractVector{<:Number};
         _make_projective_frame(Y_new, u0_new),
     )
 end
+
+translate(L::LinearSubspace, δ::AbstractVector{<:Number}, ::Union{Type{Extrinsic},Extrinsic}) =
+    translate(L, δ)
 
 """
     intersect(L1::LinearSubspace, L2::LinearSubspace; tol = 1e-12) -> Union{LinearSubspace,Nothing}
@@ -792,5 +833,21 @@ function (g::SubspaceGeodesic{T})(t::Real) where {T}
     intrinsic_subspace(Y_t, u0_t)
 end
 
+"""
+    L(x)
+    L(x, Extrinsic)
+
+Return `A * x - b` for the equations `A * x = b` of `L`. This is zero if `x` is a point of `L`.
+
+    L(v, Intrinsic)
+
+Return the point `u0 + Y * v` of `L`.
+"""
 (L::LinearSubspace)(x::AbstractVector) = L.A * x - L.b
+(L::LinearSubspace)(x::AbstractVector, ::Union{Type{Extrinsic},Extrinsic}) = L(x)
+(L::LinearSubspace)(v::AbstractVector, ::Union{Type{Intrinsic},Intrinsic}) =
+    coord_change(L, Intrinsic, Extrinsic, v)
+(d::ExtrinsicDescription)(x::AbstractVector) = d.A * x - d.b
+(d::IntrinsicDescription)(v::AbstractVector, ::Union{Type{Intrinsic},Intrinsic} = Intrinsic) =
+    d.Y * v + d.u0
 rand_subspace(vars::AbstractVector{<:Variable}; kwargs...) = rand_subspace(length(vars); kwargs...)

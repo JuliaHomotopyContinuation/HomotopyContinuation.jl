@@ -140,11 +140,25 @@ function witness_set(F; dim = nothing, codim = nothing, projective = :auto,
         seed = 0, threading = nothing, workers = nothing, show_progress = false, kwargs...)
     isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
     original, sys, proj = _geometry(F, projective, seed)
-    d = isnothing(dim) ? nvariables(sys) - Int(proj) - something(codim, length(original)) : dim
+    d = !isnothing(dim) ? dim :
+        isnothing(codim) ? HomotopyContinuation._generic_corank(
+            HomotopyContinuation._specialize_parameters(original, get(kwargs, :target_parameters, nothing)), seed) - Int(proj) :
+        nvariables(sys) - Int(proj) - codim
     d >= 0 || throw(ArgumentError("specify a nonnegative dimension"))
     D = witness_superset(sys; seed, dimensions = (d,), workers = HomotopyContinuation._worker_count(workers, threading),
         progress = show_progress, kwargs...)
-    W = only(D.sets)
+    _with_records(D, original, proj, d)
+end
+function witness_set(F, L::LinearSubspace; projective = :auto, seed = 0, threading = nothing,
+        workers = nothing, show_progress = false, kwargs...)
+    # An affine slice belongs to the affine cone.
+    original, sys, proj = _geometry(F, is_linear(L) ? projective : false, seed)
+    D = witness_superset(sys; seed, slice = L, workers = HomotopyContinuation._worker_count(workers, threading),
+        progress = show_progress, kwargs...)
+    _with_records(D, original, proj, HomotopyContinuation.codim(L))
+end
+function _with_records(D, original, proj, d)
+    W = HomotopyContinuation._only_witness_set(D, d)
     # Only expose records retained by the slice calculation.
     records = HomotopyContinuation.PathRecord[]
     for report in D.reports
