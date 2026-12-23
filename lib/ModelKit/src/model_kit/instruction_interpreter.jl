@@ -860,6 +860,7 @@ create_tape(::Type{V}, len) where {V <: AbstractVector} = zero!(similar(V, len))
 create_tape(::Type{Arblib.AcbRefVector}, len) = Arblib.AcbRefVector(len)
 
 function nested_ifs(cond_body, elsebranch = nothing)
+    isempty(cond_body) && return elsebranch
     orig_expr = Expr(:if, cond_body[1][1], cond_body[1][2])
     expr = orig_expr
     for i in 2:length(cond_body)
@@ -1425,7 +1426,7 @@ for has_parameters in (true, false),
 
         _load_tape_inputs!(I, x, $(has_continuation_parameter ? :continuation_parameter : :nothing), parameters)
         if !WASM_BUILD && I.tape isa Vector{<:_FastPolynomialScalar} && I.fused !== nothing
-            _exec_fused!(I.tape, I.fused)
+            _exec_fused!(I.tape, I.fused::_FusedProgram)
         elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)
         else
@@ -3616,341 +3617,339 @@ end
 # 2-lane NEON (`ComplexVec{2}`) fused `lo + hi` updates for shared-read `!high_only` ops (zero
 # stack spills + half the L1 loads), `_LIN_DOT`/`_LIN_DOT2` for flattened sum-of-products trees,
 # and precomputed RLE `(stop, code)` runs for counted inner loops.
-let
-    arg_syms = (:a₁, :a₂, :a₃, :a₄)
+const _LIN_ARG_SYMS = (:a₁, :a₂, :a₃, :a₄)
 
-    # Fused-tree product combiner: uses `op_mulmuladd` (which maps to fused 4-product
-    # `_dd_dot4`/`_qdp_sum4` in DD/QD, higher ILP on SIMD, and bit-exact upstream rounding).
-    function emit_prod_tree(pairs::Vector{Tuple{Any, Any}})
-        n = length(pairs)
-        n == 0 && return nothing
-        n == 1 && return :(op_mul($(pairs[1][1]), $(pairs[1][2])))
-        n == 2 && return :(op_mulmuladd($(pairs[1][1]), $(pairs[1][2]), $(pairs[2][1]), $(pairs[2][2])))
-        n == 3 && return :(
-            op_muladd(
-                $(pairs[1][1]), $(pairs[1][2]),
-                op_mulmuladd($(pairs[2][1]), $(pairs[2][2]), $(pairs[3][1]), $(pairs[3][2]))
-            )
+# Fused-tree product combiner: uses `op_mulmuladd` (which maps to fused 4-product
+# `_dd_dot4`/`_qdp_sum4` in DD/QD, higher ILP on SIMD, and bit-exact upstream rounding).
+function _lin_emit_prod_tree(pairs::Vector{Tuple{Any, Any}})
+    n = length(pairs)
+    n == 0 && return nothing
+    n == 1 && return :(op_mul($(pairs[1][1]), $(pairs[1][2])))
+    n == 2 && return :(op_mulmuladd($(pairs[1][1]), $(pairs[1][2]), $(pairs[2][1]), $(pairs[2][2])))
+    n == 3 && return :(
+        op_muladd(
+            $(pairs[1][1]), $(pairs[1][2]),
+            op_mulmuladd($(pairs[2][1]), $(pairs[2][2]), $(pairs[3][1]), $(pairs[3][2]))
         )
-        return :(
-            op_add(
-                op_mulmuladd($(pairs[1][1]), $(pairs[1][2]), $(pairs[2][1]), $(pairs[2][2])),
-                op_mulmuladd($(pairs[3][1]), $(pairs[3][2]), $(pairs[4][1]), $(pairs[4][2]))
-            )
+    )
+    return :(
+        op_add(
+            op_mulmuladd($(pairs[1][1]), $(pairs[1][2]), $(pairs[2][1]), $(pairs[2][2])),
+            op_mulmuladd($(pairs[3][1]), $(pairs[3][2]), $(pairs[4][1]), $(pairs[4][2]))
         )
+    )
+end
+
+function _lin_emit_lin_comb_tree(p_pairs, q_pairs, c_expr, op::OpType)
+    if op === OP_MUL
+        return _lin_emit_prod_tree(p_pairs)
+    elseif op === OP_MULADD
+        c_expr === nothing && return _lin_emit_prod_tree(p_pairs)
+        isempty(p_pairs) && return c_expr
+        length(p_pairs) == 1 && return :(op_muladd($(p_pairs[1][1]), $(p_pairs[1][2]), $c_expr))
+        return :(op_add($(_lin_emit_prod_tree(p_pairs)), $c_expr))
+    elseif op === OP_MULSUB
+        c_expr === nothing && return _lin_emit_prod_tree(p_pairs)
+        isempty(p_pairs) && return :(op_neg($c_expr))
+        length(p_pairs) == 1 && return :(op_mulsub($(p_pairs[1][1]), $(p_pairs[1][2]), $c_expr))
+        return :(op_sub($(_lin_emit_prod_tree(p_pairs)), $c_expr))
+    elseif op === OP_SUBMUL # c - a*b
+        c_expr === nothing && return isempty(p_pairs) ? nothing : :(op_neg($(_lin_emit_prod_tree(p_pairs))))
+        isempty(p_pairs) && return c_expr
+        length(p_pairs) == 1 && return :(op_submul($(p_pairs[1][1]), $(p_pairs[1][2]), $c_expr))
+        return :(op_sub($c_expr, $(_lin_emit_prod_tree(p_pairs))))
+    elseif op === OP_MULMULADD
+        isempty(q_pairs) && return _lin_emit_prod_tree(p_pairs)
+        isempty(p_pairs) && return _lin_emit_prod_tree(q_pairs)
+        (length(p_pairs) == 1 && length(q_pairs) == 1) &&
+            return :(op_mulmuladd($(p_pairs[1][1]), $(p_pairs[1][2]), $(q_pairs[1][1]), $(q_pairs[1][2])))
+        return :(op_add($(_lin_emit_prod_tree(p_pairs)), $(_lin_emit_prod_tree(q_pairs))))
+    else # OP_MULMULSUB
+        isempty(q_pairs) && return _lin_emit_prod_tree(p_pairs)
+        isempty(p_pairs) && return :(op_neg($(_lin_emit_prod_tree(q_pairs))))
+        (length(p_pairs) == 1 && length(q_pairs) == 1) &&
+            return :(op_mulmulsub($(p_pairs[1][1]), $(p_pairs[1][2]), $(q_pairs[1][1]), $(q_pairs[1][2])))
+        return :(op_sub($(_lin_emit_prod_tree(p_pairs)), $(_lin_emit_prod_tree(q_pairs))))
     end
+end
 
-    function emit_lin_comb_tree(p_pairs, q_pairs, c_expr, op::OpType)
-        if op === OP_MUL
-            return emit_prod_tree(p_pairs)
-        elseif op === OP_MULADD
-            c_expr === nothing && return emit_prod_tree(p_pairs)
-            isempty(p_pairs) && return c_expr
-            length(p_pairs) == 1 && return :(op_muladd($(p_pairs[1][1]), $(p_pairs[1][2]), $c_expr))
-            return :(op_add($(emit_prod_tree(p_pairs)), $c_expr))
-        elseif op === OP_MULSUB
-            c_expr === nothing && return emit_prod_tree(p_pairs)
-            isempty(p_pairs) && return :(op_neg($c_expr))
-            length(p_pairs) == 1 && return :(op_mulsub($(p_pairs[1][1]), $(p_pairs[1][2]), $c_expr))
-            return :(op_sub($(emit_prod_tree(p_pairs)), $c_expr))
-        elseif op === OP_SUBMUL # c - a*b
-            c_expr === nothing && return isempty(p_pairs) ? nothing : :(op_neg($(emit_prod_tree(p_pairs))))
-            isempty(p_pairs) && return c_expr
-            length(p_pairs) == 1 && return :(op_submul($(p_pairs[1][1]), $(p_pairs[1][2]), $c_expr))
-            return :(op_sub($c_expr, $(emit_prod_tree(p_pairs))))
-        elseif op === OP_MULMULADD
-            isempty(q_pairs) && return emit_prod_tree(p_pairs)
-            isempty(p_pairs) && return emit_prod_tree(q_pairs)
-            (length(p_pairs) == 1 && length(q_pairs) == 1) &&
-                return :(op_mulmuladd($(p_pairs[1][1]), $(p_pairs[1][2]), $(q_pairs[1][1]), $(q_pairs[1][2])))
-            return :(op_add($(emit_prod_tree(p_pairs)), $(emit_prod_tree(q_pairs))))
-        else # OP_MULMULSUB
-            isempty(q_pairs) && return emit_prod_tree(p_pairs)
-            isempty(p_pairs) && return :(op_neg($(emit_prod_tree(q_pairs))))
-            (length(p_pairs) == 1 && length(q_pairs) == 1) &&
-                return :(op_mulmulsub($(p_pairs[1][1]), $(p_pairs[1][2]), $(q_pairs[1][1]), $(q_pairs[1][2])))
-            return :(op_sub($(emit_prod_tree(p_pairs)), $(emit_prod_tree(q_pairs))))
-        end
+# Generate a two-row update or only the highest coefficient for the predictor.
+function _lin_emit_case(
+        K::Int, op::OpType, bounds::Tuple, high_only::Bool, stride::Int,
+        hoist_reads::Bool, allow_2lane::Bool = false, prune_zero::Bool = false
+    )
+    reads = Dict{Tuple{Int, Int}, Int}()
+    function use(slot::Int, deg::Int)
+        reads[(slot, deg)] = get(reads, (slot, deg), 0) + 1
+        return Symbol(:_t_, slot, :_, deg)
     end
-
-    # Generate a two-row update or only the highest coefficient for the predictor.
-    function emit_case(
-            K::Int, op::OpType, bounds::Tuple, high_only::Bool, stride::Int,
-            hoist_reads::Bool, allow_2lane::Bool = false, prune_zero::Bool = false
-        )
-        reads = Dict{Tuple{Int, Int}, Int}()
-        function use(slot::Int, deg::Int)
-            reads[(slot, deg)] = get(reads, (slot, deg), 0) + 1
-            return Symbol(:_t_, slot, :_, deg)
-        end
-        function row_rhs(m::Int)
-            if op === OP_IDENTITY
-                return use(1, m)
-            elseif op === OP_NEG
-                return :(op_neg($(use(1, m))))
-            elseif op === OP_ADD
+    function row_rhs(m::Int)
+        if op === OP_IDENTITY
+            return use(1, m)
+        elseif op === OP_NEG
+            return :(op_neg($(use(1, m))))
+        elseif op === OP_ADD
+            (m > bounds[1] && m > bounds[2]) && return :_z_val
+            m > bounds[1] && return use(2, m)
+            m > bounds[2] && return use(1, m)
+            return :(op_add($(use(1, m)), $(use(2, m))))
+        elseif op === OP_SUB
+            if prune_zero
                 (m > bounds[1] && m > bounds[2]) && return :_z_val
-                m > bounds[1] && return use(2, m)
+                m > bounds[1] && return :(op_neg($(use(2, m))))
                 m > bounds[2] && return use(1, m)
-                return :(op_add($(use(1, m)), $(use(2, m))))
-            elseif op === OP_SUB
-                if prune_zero
-                    (m > bounds[1] && m > bounds[2]) && return :_z_val
-                    m > bounds[1] && return :(op_neg($(use(2, m))))
-                    m > bounds[2] && return use(1, m)
-                end
-                return :(op_sub($(use(1, m)), $(use(2, m))))
-            elseif op === OP_ADD3
-                if prune_zero
-                    terms = [use(j, m) for j in 1:3 if m <= bounds[j]]
-                    isempty(terms) && return :_z_val
-                    length(terms) == 1 && return terms[1]
-                    length(terms) == 2 && return :(op_add($(terms[1]), $(terms[2])))
-                end
-                return :(op_add3($(use(1, m)), $(use(2, m)), $(use(3, m))))
-            elseif op === OP_ADD4
-                if prune_zero
-                    terms = [use(j, m) for j in 1:4 if m <= bounds[j]]
-                    isempty(terms) && return :_z_val
-                    length(terms) == 1 && return terms[1]
-                    length(terms) == 2 && return :(op_add($(terms[1]), $(terms[2])))
-                    length(terms) == 3 && return :(op_add3($(terms[1]), $(terms[2]), $(terms[3])))
-                end
-                return :(op_add4($(use(1, m)), $(use(2, m)), $(use(3, m)), $(use(4, m))))
-            elseif op === OP_SQR
-                da = bounds[1]
-                off = Tuple{Any, Any}[]
-                diag = nothing
-                for i in 0:(m ÷ 2)
-                    j = m - i
-                    (i <= da && j <= da) || continue
-                    if i == j
-                        diag = :(op_sqr($(use(1, i))))
-                    else
-                        xi = use(1, i)
-                        push!(
-                            off, (
-                                :(
-                                    let _s = $xi
-                                        op_add(_s, _s)
-                                    end
-                                ), use(1, j),
-                            )
+            end
+            return :(op_sub($(use(1, m)), $(use(2, m))))
+        elseif op === OP_ADD3
+            if prune_zero
+                terms = [use(j, m) for j in 1:3 if m <= bounds[j]]
+                isempty(terms) && return :_z_val
+                length(terms) == 1 && return terms[1]
+                length(terms) == 2 && return :(op_add($(terms[1]), $(terms[2])))
+            end
+            return :(op_add3($(use(1, m)), $(use(2, m)), $(use(3, m))))
+        elseif op === OP_ADD4
+            if prune_zero
+                terms = [use(j, m) for j in 1:4 if m <= bounds[j]]
+                isempty(terms) && return :_z_val
+                length(terms) == 1 && return terms[1]
+                length(terms) == 2 && return :(op_add($(terms[1]), $(terms[2])))
+                length(terms) == 3 && return :(op_add3($(terms[1]), $(terms[2]), $(terms[3])))
+            end
+            return :(op_add4($(use(1, m)), $(use(2, m)), $(use(3, m)), $(use(4, m))))
+        elseif op === OP_SQR
+            da = bounds[1]
+            off = Tuple{Any, Any}[]
+            diag = nothing
+            for i in 0:(m ÷ 2)
+                j = m - i
+                (i <= da && j <= da) || continue
+                if i == j
+                    diag = :(op_sqr($(use(1, i))))
+                else
+                    xi = use(1, i)
+                    push!(
+                        off, (
+                            :(
+                                let _s = $xi
+                                    op_add(_s, _s)
+                                end
+                            ), use(1, j),
                         )
-                    end
+                    )
                 end
-                if diag === nothing
-                    return emit_prod_tree(off)
-                elseif isempty(off)
-                    return diag
-                else
-                    return :(op_muladd($(off[1][1]), $(off[1][2]), $diag))
-                end
+            end
+            if diag === nothing
+                return _lin_emit_prod_tree(off)
+            elseif isempty(off)
+                return diag
             else
-                da, db = bounds[1], bounds[2]
-                p_pairs = Tuple{Any, Any}[(use(1, i), use(2, m - i)) for i in 0:m if i <= da && (m - i) <= db]
-                q_pairs = Tuple{Any, Any}[]
-                c_expr = nothing
-                if op === OP_MULMULADD || op === OP_MULMULSUB
-                    dc, dd = bounds[3], bounds[4]
-                    q_pairs = Tuple{Any, Any}[(use(3, i), use(4, m - i)) for i in 0:m if i <= dc && (m - i) <= dd]
-                elseif op === OP_MULADD || op === OP_MULSUB || op === OP_SUBMUL
-                    m <= bounds[3] && (c_expr = use(3, m))
-                end
-                return emit_lin_comb_tree(p_pairs, q_pairs, c_expr, op)
+                return :(op_muladd($(off[1][1]), $(off[1][2]), $diag))
             end
+        else
+            da, db = bounds[1], bounds[2]
+            p_pairs = Tuple{Any, Any}[(use(1, i), use(2, m - i)) for i in 0:m if i <= da && (m - i) <= db]
+            q_pairs = Tuple{Any, Any}[]
+            c_expr = nothing
+            if op === OP_MULMULADD || op === OP_MULMULSUB
+                dc, dd = bounds[3], bounds[4]
+                q_pairs = Tuple{Any, Any}[(use(3, i), use(4, m - i)) for i in 0:m if i <= dc && (m - i) <= dd]
+            elseif op === OP_MULADD || op === OP_MULSUB || op === OP_SUBMUL
+                m <= bounds[3] && (c_expr = use(3, m))
+            end
+            return _lin_emit_lin_comb_tree(p_pairs, q_pairs, c_expr, op)
         end
+    end
 
-        e_lo = high_only ? nothing : row_rhs(K - 1)
-        e_hi = row_rhs(K)
+    e_lo = high_only ? nothing : row_rhs(K - 1)
+    e_hi = row_rhs(K)
 
-        # For 4-row ComplexVec8 `!high_only` ops with shared reads across rows K and K+1,
-        # process 2 lanes (`ComplexVec{2}`, 2 NEON regs/value) at a time so shared operands
-        # stay in registers across both rows with zero spills and ~40% fewer L1 loads.
-        n_shared = count(>(1), values(reads))
-        if allow_2lane && !WASM_BUILD && !high_only && e_lo !== nothing && 1 <= n_shared <= 10
-            inlines2 = Dict{Symbol, Any}(:_z_val => :(zero(ComplexVec{2})))
-            preludes2 = Expr[]
-            for ((slot, deg), cnt) in sort!(collect(reads))
-                sym = Symbol(:_t_, slot, :_, deg)
-                texpr = :(_load_cv2(p_tape, $(deg + 1) + $stride * ($(arg_syms[slot]) - 1), hoff))
-                if cnt == 1
-                    inlines2[sym] = texpr
-                else
-                    push!(preludes2, :($sym = $texpr))
-                end
-            end
-            subst2(x) = x isa Symbol ? get(inlines2, x, x) :
-                x isa Expr ? Expr(x.head, map(subst2, x.args)...) : x
-            return quote
-                for h in 0:3
-                    hoff = h << 4
-                    $(preludes2...)
-                    _store_cv2(p_tape, $K + $stride * (o - 1), hoff, $(subst2(e_lo)))
-                    _store_cv2(p_tape, $(K + 1) + $stride * (o - 1), hoff, $(subst2(e_hi)))
-                end
-            end
-        end
-
-        tape_ref(row, col) = :(tape[$row + $stride * ($col - 1)])
-
-        # For scalar tapes (`hoist_reads = true`), hoist multi-use reads into local vars.
-        # For 8-wide SIMD (`hoist_reads = false`), inline reads directly so `e_lo` and `e_hi`
-        # never hold 8 × ComplexVec8 (64 NEON regs) simultaneously across both rows.
-        inlines = Dict{Symbol, Any}(:_z_val => (prune_zero ? :(zero(ComplexVec8)) : :(zero(T))))
-        preludes = Expr[]
+    # For 4-row ComplexVec8 `!high_only` ops with shared reads across rows K and K+1,
+    # process 2 lanes (`ComplexVec{2}`, 2 NEON regs/value) at a time so shared operands
+    # stay in registers across both rows with zero spills and ~40% fewer L1 loads.
+    n_shared = count(>(1), values(reads))
+    if allow_2lane && !WASM_BUILD && !high_only && e_lo !== nothing && 1 <= n_shared <= 10
+        inlines2 = Dict{Symbol, Any}(:_z_val => :(zero(ComplexVec{2})))
+        preludes2 = Expr[]
         for ((slot, deg), cnt) in sort!(collect(reads))
             sym = Symbol(:_t_, slot, :_, deg)
-            texpr = tape_ref(deg + 1, arg_syms[slot])
-            if !hoist_reads || cnt == 1
-                inlines[sym] = texpr
+            texpr = :(_load_cv2(p_tape, $(deg + 1) + $stride * ($(_LIN_ARG_SYMS[slot]) - 1), hoff))
+            if cnt == 1
+                inlines2[sym] = texpr
             else
-                push!(preludes, :($sym = $texpr))
+                push!(preludes2, :($sym = $texpr))
             end
         end
-        subst(x) = x isa Symbol ? get(inlines, x, x) :
-            x isa Expr ? Expr(x.head, map(subst, x.args)...) : x
+        subst2(x) = x isa Symbol ? get(inlines2, x, x) :
+            x isa Expr ? Expr(x.head, map(subst2, x.args)...) : x
         return quote
-            $(preludes...)
-            $(high_only ? nothing : :($(tape_ref(K, :o)) = $(subst(e_lo))))
-            $(tape_ref(K + 1, :o)) = $(subst(e_hi))
-        end
-    end
-
-    function emit_run_loop(rhs)
-        return quote
-            for k in lo:hi
-                instr = instructions[k]
-                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
-                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
-                o = Int(instr.output)
-                $rhs
+            for h in 0:3
+                hoff = h << 4
+                $(preludes2...)
+                _store_cv2(p_tape, $K + $stride * (o - 1), hoff, $(subst2(e_lo)))
+                _store_cv2(p_tape, $(K + 1) + $stride * (o - 1), hoff, $(subst2(e_hi)))
             end
         end
     end
 
-    # General 5-row TaylorTape kernels (scalar ComplexF64/DD/QD and 5-row ComplexVec8).
-    for (K, fname) in ((1, :execute_linear_k1!), (2, :execute_linear_k2!), (3, :execute_linear_k3!))
-        specs = _LIN_PASS_SPECS[K]
-        n = length(specs)
-        @assert 2n < _LIN_DOT2_PPAIR_ACC
-        branches = [
-            (:(c == $(UInt8(i))), emit_run_loop(emit_case(K, op, b, false, TAYLOR_MAX_ORDER + 1, true)))
-                for (i, (op, b)) in enumerate(specs)
-        ]
-        high = [
-            (:(c == $(UInt8(i + n))), emit_run_loop(emit_case(K, op, b, true, TAYLOR_MAX_ORDER + 1, false)))
-                for (i, (op, b)) in enumerate(specs)
-        ]
-        fb = emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
-        fallback = :(T === ComplexVec8 ? $(nested_ifs(high, fb)) : $fb)
-        @eval @noinline function $fname(
-                tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
-                runs::Vector{Tuple{Int32, UInt8}}
-            ) where {T}
-            size(tape, 1) == TAYLOR_MAX_ORDER + 1 || throw(DimensionMismatch("invalid Taylor tape stride"))
-            lo = 1
-            @inbounds for (stop, c) in runs
-                hi = Int(stop)
-                $(nested_ifs(branches, fallback))
-                lo = hi + 1
-            end
-            return tape
-        end
-    end
+    tape_ref(row, col) = :(tape[$row + $stride * ($col - 1)])
 
-    # Dedicated 4-row stride-4 RLE kernel for `k1s_fast` (dot-flattened, zero dead row-2 writes!).
-    let k1s_branches = Tuple{Expr, Expr}[]
-        push!(
-            k1s_branches, (
-                :(c == $_LIN_DOT),
-                :(_exec_lin_dot_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, 1)),
-            )
-        )
-        push!(
-            k1s_branches, (
-                :(c == $_K1S_INV),
-                :(_exec_k1s_inv_run!(tape, instructions, lo, hi)),
-            )
-        )
-        for (i, sop) in enumerate(HOT_OPS)
-            call = _op_call_expr(sop, k -> :(tape[1 + 4 * ($(arg_syms[k]) - 1)]), :a₂)
-            push!(k1s_branches, (:(c == $(UInt8(i))), emit_run_loop(:(tape[1 + 4 * (o - 1)] = $call))))
-        end
-        @eval @noinline function execute_k1_scalar_4!(
-                tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
-                runs::Vector{Tuple{Int32, UInt8}},
-                p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
-                dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
-                zero_cols::Vector{Int32},
-            )
-            size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
-            lo = 1
-            @inbounds for (stop, c) in runs
-                hi = Int(stop)
-                $(nested_ifs(k1s_branches))
-                lo = hi + 1
-            end
-            if !isempty(zero_cols)
-                z = zero(ComplexVec8)
-                @inbounds for o in zero_cols
-                    tape[2 + 4 * (Int(o) - 1)] = z
-                end
-            end
-            return tape
-        end
-    end
-
-    # Dedicated 4-row ComplexVec8 batch predictor kernels (stride 4 = `<< 2`, zero-spill!).
-    for (K, fname) in ((1, :execute_linear_k1_4!), (2, :execute_linear_k2_4!), (3, :execute_linear_k3_4!))
-        specs = _LIN_PASS_SPECS[K]
-        n = length(specs)
-        all_branches = Tuple{Expr, Expr}[]
-        dot_body = :(_exec_lin_dot_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $(K + 1)))
-        dot2_body = :(_exec_lin_dot2_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $K))
-        dot2_acc_body = :(_exec_lin_dot2_acc_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $K))
-        dot2_pp_body = :(_exec_lin_dot2_ppair_run!(tape, instructions, p0, p0_off, scalars, dot_args, lo, hi, $K, nc, Val(false)))
-        dot2_ppa_body = :(_exec_lin_dot2_ppair_run!(tape, instructions, p0, p0_off, scalars, dot_args, lo, hi, $K, nc, Val(true)))
-        push!(all_branches, (:(c == $_LIN_DOT), dot_body))
-        push!(all_branches, (:(c == $_LIN_DOT2), dot2_body))
-        push!(all_branches, (:(c == $_LIN_DOT2_ACC), dot2_acc_body))
-        push!(all_branches, (:(c == $_LIN_DOT2_PPAIR), dot2_pp_body))
-        push!(all_branches, (:(c == $_LIN_DOT2_PPAIR_ACC), dot2_ppa_body))
-        if K == 1
-            push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k1_run!(tape, instructions, lo, hi))))
-        elseif K == 2
-            push!(all_branches, (:(c == $_LIN_INV_D1), :(_exec_lin_inv_k2_run!(tape, instructions, lo, hi, Val(1)))))
-            push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k2_run!(tape, instructions, lo, hi, Val(2)))))
+    # For scalar tapes (`hoist_reads = true`), hoist multi-use reads into local vars.
+    # For 8-wide SIMD (`hoist_reads = false`), inline reads directly so `e_lo` and `e_hi`
+    # never hold 8 × ComplexVec8 (64 NEON regs) simultaneously across both rows.
+    inlines = Dict{Symbol, Any}(:_z_val => (prune_zero ? :(zero(ComplexVec8)) : :(zero(T))))
+    preludes = Expr[]
+    for ((slot, deg), cnt) in sort!(collect(reads))
+        sym = Symbol(:_t_, slot, :_, deg)
+        texpr = tape_ref(deg + 1, _LIN_ARG_SYMS[slot])
+        if !hoist_reads || cnt == 1
+            inlines[sym] = texpr
         else
-            push!(all_branches, (:(c == $_LIN_INV_D1), :(_exec_lin_inv_k3_run!(tape, instructions, lo, hi, Val(1)))))
-            push!(all_branches, (:(c == $_LIN_INV_D2), :(_exec_lin_inv_k3_run!(tape, instructions, lo, hi, Val(2)))))
-            push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k3_run!(tape, instructions, lo, hi, Val(3)))))
+            push!(preludes, :($sym = $texpr))
         end
-        for (i, (op, b)) in enumerate(specs)
-            push!(all_branches, (:(c == $(UInt8(i))), emit_run_loop(emit_case(K, op, b, false, 4, false, true, true))))
+    end
+    subst(x) = x isa Symbol ? get(inlines, x, x) :
+        x isa Expr ? Expr(x.head, map(subst, x.args)...) : x
+    return quote
+        $(preludes...)
+        $(high_only ? nothing : :($(tape_ref(K, :o)) = $(subst(e_lo))))
+        $(tape_ref(K + 1, :o)) = $(subst(e_hi))
+    end
+end
+
+function _lin_emit_run_loop(rhs)
+    return quote
+        for k in lo:hi
+            instr = instructions[k]
+            a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
+            a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
+            o = Int(instr.output)
+            $rhs
         end
-        for (i, (op, b)) in enumerate(specs)
-            push!(all_branches, (:(c == $(UInt8(i + n))), emit_run_loop(emit_case(K, op, b, true, 4, false, false, true))))
+    end
+end
+
+# General 5-row TaylorTape kernels (scalar ComplexF64/DD/QD and 5-row ComplexVec8).
+for (K, fname) in ((1, :execute_linear_k1!), (2, :execute_linear_k2!), (3, :execute_linear_k3!))
+    specs = _LIN_PASS_SPECS[K]
+    n = length(specs)
+    @assert 2n < _LIN_DOT2_PPAIR_ACC
+    branches = [
+        (:(c == $(UInt8(i))), _lin_emit_run_loop(_lin_emit_case(K, op, b, false, TAYLOR_MAX_ORDER + 1, true)))
+            for (i, (op, b)) in enumerate(specs)
+    ]
+    high = [
+        (:(c == $(UInt8(i + n))), _lin_emit_run_loop(_lin_emit_case(K, op, b, true, TAYLOR_MAX_ORDER + 1, false)))
+            for (i, (op, b)) in enumerate(specs)
+    ]
+    fb = _lin_emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
+    fallback = :(T === ComplexVec8 ? $(nested_ifs(high, fb)) : $fb)
+    @eval @noinline function $fname(
+            tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
+            runs::Vector{Tuple{Int32, UInt8}}
+        ) where {T}
+        size(tape, 1) == TAYLOR_MAX_ORDER + 1 || throw(DimensionMismatch("invalid Taylor tape stride"))
+        lo = 1
+        @inbounds for (stop, c) in runs
+            hi = Int(stop)
+            $(nested_ifs(branches, fallback))
+            lo = hi + 1
         end
-        fb = emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
-        @eval @noinline function $fname(
-                tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
-                runs::Vector{Tuple{Int32, UInt8}},
-                p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
-                dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32}, nc::Int
-            )
-            size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
-            lo = 1
-            GC.@preserve tape begin
-                p_tape = Ptr{UInt8}(pointer(tape))
-                @inbounds for (stop, c) in runs
-                    hi = Int(stop)
-                    $(nested_ifs(all_branches, fb))
-                    lo = hi + 1
-                end
+        return tape
+    end
+end
+
+# Dedicated 4-row stride-4 RLE kernel for `k1s_fast` (dot-flattened, zero dead row-2 writes!).
+let k1s_branches = Tuple{Expr, Expr}[]
+    push!(
+        k1s_branches, (
+            :(c == $_LIN_DOT),
+            :(_exec_lin_dot_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, 1)),
+        )
+    )
+    push!(
+        k1s_branches, (
+            :(c == $_K1S_INV),
+            :(_exec_k1s_inv_run!(tape, instructions, lo, hi)),
+        )
+    )
+    for (i, sop) in enumerate(HOT_OPS)
+        call = _op_call_expr(sop, k -> :(tape[1 + 4 * ($(_LIN_ARG_SYMS[k]) - 1)]), :a₂)
+        push!(k1s_branches, (:(c == $(UInt8(i))), _lin_emit_run_loop(:(tape[1 + 4 * (o - 1)] = $call))))
+    end
+    @eval @noinline function execute_k1_scalar_4!(
+            tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
+            runs::Vector{Tuple{Int32, UInt8}},
+            p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+            dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
+            zero_cols::Vector{Int32},
+        )
+        size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
+        lo = 1
+        @inbounds for (stop, c) in runs
+            hi = Int(stop)
+            $(nested_ifs(k1s_branches))
+            lo = hi + 1
+        end
+        if !isempty(zero_cols)
+            z = zero(ComplexVec8)
+            @inbounds for o in zero_cols
+                tape[2 + 4 * (Int(o) - 1)] = z
             end
-            return tape
         end
+        return tape
+    end
+end
+
+# Dedicated 4-row ComplexVec8 batch predictor kernels (stride 4 = `<< 2`, zero-spill!).
+for (K, fname) in ((1, :execute_linear_k1_4!), (2, :execute_linear_k2_4!), (3, :execute_linear_k3_4!))
+    specs = _LIN_PASS_SPECS[K]
+    n = length(specs)
+    all_branches = Tuple{Expr, Expr}[]
+    dot_body = :(_exec_lin_dot_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $(K + 1)))
+    dot2_body = :(_exec_lin_dot2_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $K))
+    dot2_acc_body = :(_exec_lin_dot2_acc_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $K))
+    dot2_pp_body = :(_exec_lin_dot2_ppair_run!(tape, instructions, p0, p0_off, scalars, dot_args, lo, hi, $K, nc, Val(false)))
+    dot2_ppa_body = :(_exec_lin_dot2_ppair_run!(tape, instructions, p0, p0_off, scalars, dot_args, lo, hi, $K, nc, Val(true)))
+    push!(all_branches, (:(c == $_LIN_DOT), dot_body))
+    push!(all_branches, (:(c == $_LIN_DOT2), dot2_body))
+    push!(all_branches, (:(c == $_LIN_DOT2_ACC), dot2_acc_body))
+    push!(all_branches, (:(c == $_LIN_DOT2_PPAIR), dot2_pp_body))
+    push!(all_branches, (:(c == $_LIN_DOT2_PPAIR_ACC), dot2_ppa_body))
+    if K == 1
+        push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k1_run!(tape, instructions, lo, hi))))
+    elseif K == 2
+        push!(all_branches, (:(c == $_LIN_INV_D1), :(_exec_lin_inv_k2_run!(tape, instructions, lo, hi, Val(1)))))
+        push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k2_run!(tape, instructions, lo, hi, Val(2)))))
+    else
+        push!(all_branches, (:(c == $_LIN_INV_D1), :(_exec_lin_inv_k3_run!(tape, instructions, lo, hi, Val(1)))))
+        push!(all_branches, (:(c == $_LIN_INV_D2), :(_exec_lin_inv_k3_run!(tape, instructions, lo, hi, Val(2)))))
+        push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k3_run!(tape, instructions, lo, hi, Val(3)))))
+    end
+    for (i, (op, b)) in enumerate(specs)
+        push!(all_branches, (:(c == $(UInt8(i))), _lin_emit_run_loop(_lin_emit_case(K, op, b, false, 4, false, true, true))))
+    end
+    for (i, (op, b)) in enumerate(specs)
+        push!(all_branches, (:(c == $(UInt8(i + n))), _lin_emit_run_loop(_lin_emit_case(K, op, b, true, 4, false, false, true))))
+    end
+    fb = _lin_emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
+    @eval @noinline function $fname(
+            tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
+            runs::Vector{Tuple{Int32, UInt8}},
+            p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+            dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32}, nc::Int
+        )
+        size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
+        lo = 1
+        GC.@preserve tape begin
+            p_tape = Ptr{UInt8}(pointer(tape))
+            @inbounds for (stop, c) in runs
+                hi = Int(stop)
+                $(nested_ifs(all_branches, fb))
+                lo = hi + 1
+            end
+        end
+        return tape
     end
 end
 
@@ -3958,64 +3957,57 @@ end
 # ops, divisions, and transcendentals through `_taylor_op_invoke` (0 B alloc, compact IR).
 const _FAST_TAYLOR_OPS = (OP_IDENTITY, OP_NEG, OP_ADD, OP_SUB, OP_MUL, OP_SQR)
 
-let
-    series(a) = :(_tape_series(tape, $a, V))
-    scalar(a) = :(tape[1, $a])
-    args = (:a₁, :a₂, :a₃, :a₄)
-    function mk_call(f, n, scalar_mask, do_inline)
-        cargs = ((scalar_mask & (1 << (j - 1))) != 0 ? scalar(args[j]) : series(args[j]) for j in 1:n)
-        return do_inline ? :(@inline $f(V, $(cargs...))) : :(_taylor_op_invoke($f, V, $(cargs...)))
-    end
-    function mk_branches(ops, specialize_f64::Bool)
-        return map(ops) do op
-            f = taylor_op_call(op)
-            n = arity(op)
-            do_inline = specialize_f64 && (op in _FAST_TAYLOR_OPS)
-            r = if op === OP_POW_INT
-                :(_taylor_op_invoke($f, V, $(series(:a₁)), a₂))
-            elseif !do_inline || n == 1
-                mk_call(f, n, 0, do_inline)
-            else
-                nested_ifs(
-                    [(:($(args[j]) ≤ scalar_end), mk_call(f, n, 1 << (j - 1), true)) for j in 1:n],
-                    mk_call(f, n, 0, true)
-                )
-            end
-            (
-                :(op == $op), quote
-                    r = $r; _store_taylor!(tape, o, r.val, L, V)
-                end,
+_tt_series(a) = :(_tape_series(tape, $a, V))
+_tt_scalar(a) = :(tape[1, $a])
+function _tt_mk_call(f, n, scalar_mask, do_inline)
+    cargs = ((scalar_mask & (1 << (j - 1))) != 0 ? _tt_scalar(_LIN_ARG_SYMS[j]) : _tt_series(_LIN_ARG_SYMS[j]) for j in 1:n)
+    return do_inline ? :(@inline $f(V, $(cargs...))) : :(_taylor_op_invoke($f, V, $(cargs...)))
+end
+function _tt_mk_branches(ops, specialize_f64::Bool)
+    return map(ops) do op
+        f = taylor_op_call(op)
+        n = arity(op)
+        do_inline = specialize_f64 && (op in _FAST_TAYLOR_OPS)
+        r = if op === OP_POW_INT
+            :(_taylor_op_invoke($f, V, $(_tt_series(:a₁)), a₂))
+        elseif !do_inline || n == 1
+            _tt_mk_call(f, n, 0, do_inline)
+        else
+            nested_ifs(
+                [(:($(_LIN_ARG_SYMS[j]) ≤ scalar_end), _tt_mk_call(f, n, 1 << (j - 1), true)) for j in 1:n],
+                _tt_mk_call(f, n, 0, true)
             )
         end
+        (
+            :(op == $op), quote
+                r = $r; _store_taylor!(tape, o, r.val, L, V)
+            end,
+        )
     end
-    # A curved parameter path uses full series for both factors. Keep the
-    # operand order of the generic Taylor methods. During an incremental
-    # pass only coefficients K-1 and K can change. Inlining the arithmetic
-    # lets the compiler omit the lower coefficients of the result.
-    pair_branches = map(collect(HOT_OPS)) do op
+end
+function _tt_pair_branches()
+    return map(collect(HOT_OPS)) do op
         n = arity(op)
         rhs = if op in (OP_CB, OP_MUL3, OP_MUL4, OP_POW_INT)
             :(_exec_lin_poly_fallback!(tape, $op, a₁, a₂, a₃, a₄, o, V, HIGH ? K : K - 1))
         else
             f = taylor_op_call(op)
-            call = mk_call(f, n, 0, true)
+            call = _tt_mk_call(f, n, 0, true)
             if op in (OP_MULMULADD, OP_MULMULSUB)
-                # Constant multipliers have no higher coefficients. Keep
-                # the same summation order for the two products.
-                scaled = mk_call(f, n, 5, true)
+                scaled = _tt_mk_call(f, n, 5, true)
                 call = :(
                     T <: ComplexVec && a₁ <= scalar_end && a₃ <= scalar_end ?
                         $scaled : $call
                 )
             elseif op in (OP_MULADD, OP_MULSUB, OP_SUBMUL)
-                scaled = mk_call(f, n, 1, true)
+                scaled = _tt_mk_call(f, n, 1, true)
                 call = :(T <: ComplexVec && a₁ <= scalar_end ? $scaled : $call)
             elseif n == 2 && op in _FAST_TAYLOR_OPS
                 scalar_call = nested_ifs(
                     [
                         (
-                            :($(args[j]) ≤ scalar_end),
-                            mk_call(f, n, 1 << (j - 1), true),
+                            :($(_LIN_ARG_SYMS[j]) ≤ scalar_end),
+                            _tt_mk_call(f, n, 1 << (j - 1), true),
                         ) for j in 1:n
                     ], call
                 )
@@ -4040,38 +4032,39 @@ let
             end,
         )
     end
-    @eval @noinline function _execute_taylor_pair!(
-            tape::Matrix{T}, instructions::Vector{Instruction}, V::Val{K}, scalar_end,
-            ::Val{HIGH} = Val(false),
-        ) where {T, K, HIGH}
-        k = 0
-        @inbounds while true
-            op = instructions[k + 1].op
-            $(nested_ifs(pair_branches, :(break)))
-        end
-        return tape
-    end
+end
 
-    for (fname, ops) in (
-            (:execute_taylor_tape_poly!, collect(HOT_OPS)),
-            (:execute_taylor_tape!, ordered_ops()),
+@eval @noinline function _execute_taylor_pair!(
+        tape::Matrix{T}, instructions::Vector{Instruction}, V::Val{K}, scalar_end,
+        ::Val{HIGH} = Val(false),
+    ) where {T, K, HIGH}
+    k = 0
+    @inbounds while true
+        op = instructions[k + 1].op
+        $(nested_ifs(_tt_pair_branches(), :(break)))
+    end
+    return tape
+end
+
+for (fname, ops) in (
+        (:execute_taylor_tape_poly!, collect(HOT_OPS)),
+        (:execute_taylor_tape!, ordered_ops()),
+    )
+    for (sig, br) in (
+            (:(tape::Matrix{ComplexF64}), _tt_mk_branches(ops, true)),
+            (:tape, _tt_mk_branches(ops, false)),
         )
-        for (sig, br) in (
-                (:(tape::Matrix{ComplexF64}), mk_branches(ops, true)),
-                (:tape, mk_branches(ops, false)),
-            )
-            @eval @noinline function $fname($sig, instructions, V::Val{K}, L::Int, scalar_end) where {K}
-                k = 0
-                @inbounds while true
-                    instr = instructions[k += 1]
-                    op = instr.op
-                    a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
-                    a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
-                    o = Int(instr.output)
-                    $(nested_ifs(br, :(break)))
-                end
-                return tape
+        @eval @noinline function $fname($sig, instructions, V::Val{K}, L::Int, scalar_end) where {K}
+            k = 0
+            @inbounds while true
+                instr = instructions[k += 1]
+                op = instr.op
+                a₁ = Int(instr.input[1]); a₂ = Int(instr.input[2])
+                a₃ = Int(instr.input[3]); a₄ = Int(instr.input[4])
+                o = Int(instr.output)
+                $(nested_ifs(br, :(break)))
             end
+            return tape
         end
     end
 end

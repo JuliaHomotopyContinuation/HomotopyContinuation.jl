@@ -278,7 +278,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     use_dense = ms <= max(4 * n + 64, 1024)
     out_dense = use_dense ? zeros(Int, ms) : Int[]
     out_dict = use_dense ? nothing : Dict{Int32, Int}()
-    if use_dense
+    if out_dict === nothing
         @inbounds for i in 1:n
             out_dense[Int(instructions[i].output)] = i
         end
@@ -305,7 +305,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
         for k in 1:na
             should_use_index_not_reference(op, k) && continue
             slot = instr.input[k]
-            v = if use_dense
+            v = if out_dict === nothing
                 si = Int(slot)
                 (1 <= si <= ms) ? out_dense[si] : 0
             else

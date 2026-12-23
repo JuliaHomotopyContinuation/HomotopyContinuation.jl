@@ -50,12 +50,12 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
     need_batch = _can_batch_track(Ts_first) || any(_can_batch_track, Ts_retrack) ||
         (endgame !== nothing && can_batch_track(H, with_options(options; mode = :main)))
     BW = BatchWorkspace{typeof(H), typeof(batch_eval_target(H))}
-    Ws_ref = Ref{Union{Nothing, Vector{BW}}}(
+    Ws_ref = Base.RefValue{Union{Nothing, Vector{BW}}}(
         need_batch ? _make_batch_workspaces(Hs) : nothing
     )
     Hs_rev = nothing
     Ts_rev = nothing
-    Ws_rev_ref = Ref{Union{Nothing, Vector{BW}}}(nothing)
+    Ws_rev_ref = Base.RefValue{Union{Nothing, Vector{BW}}}(nothing)
     if verify !== :none
         rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)

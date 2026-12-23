@@ -568,7 +568,12 @@ end
 function _unscale_records_and_clusters(R::SolveResult, e_var::Vector{Int})
     return _map_records_and_clusters(
         R,
-        r -> (_ldexp_vec(r.x, e_var), r.x_ext === nothing ? nothing : _ldexp_vec(r.x_ext, e_var)),
+        r -> (
+            _ldexp_vec(r.x, e_var),
+            let xe = r.x_ext
+                xe === nothing ? nothing : _ldexp_vec(xe, e_var)
+            end,
+        ),
         a -> PathResult(
             a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
             a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
@@ -749,8 +754,9 @@ function _align_chart_degrees(
             res_row = _build_chart_system_with_degs(S_row, spec)
             res_row === nothing && return nothing
             row_sys, row_degs = res_row
-            cur_d = row_degs[1]
-            any(cg -> cur_d[cg] > target_deg(i, cg), 1:n_groups) && return nothing
+            row_d = row_degs[1]
+            any(cg -> row_d[cg] > target_deg(i, cg), 1:n_groups) && return nothing
+            cur_d = row_d
             cur_expr = ModelKit.expressions(row_sys)[1]
             row_zvars = ModelKit.variables(row_sys)
             if row_zvars != zvars

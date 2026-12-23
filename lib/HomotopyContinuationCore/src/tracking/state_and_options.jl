@@ -465,26 +465,31 @@ function _RegularHistory()
     )
 end
 
-Base.copy(p::_RegularHistory) = _RegularHistory(
-    p.last_h, copy(p.signature), copy(p.update),
-    isnothing(p.fixed) ? nothing : copy(p.fixed),
-    p.det_has_curr, p.det_has_past, p.det_has_slope,
-    p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e,
-    p.det_past_r, p.det_past_i, p.det_past_a2, p.det_past_e,
-    p.det_ppast_a2, p.det_ppast_e, p.det_g_prev,
-    p.det_trial_r, p.det_trial_i, p.det_trial_a2, p.det_trial_e, p.det_trial_ok,
-    p.det_iter_k,
-    p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
-    copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
-    p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
-    ComplexF64[],
-    isnothing(p.qr_proj) ? nothing : copy(p.qr_proj)
-)
+function Base.copy(p::_RegularHistory)
+    fixed = p.fixed
+    qr_proj = p.qr_proj
+    return _RegularHistory(
+        p.last_h, copy(p.signature), copy(p.update),
+        fixed === nothing ? nothing : copy(fixed),
+        p.det_has_curr, p.det_has_past, p.det_has_slope,
+        p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e,
+        p.det_past_r, p.det_past_i, p.det_past_a2, p.det_past_e,
+        p.det_ppast_a2, p.det_ppast_e, p.det_g_prev,
+        p.det_trial_r, p.det_trial_i, p.det_trial_a2, p.det_trial_e, p.det_trial_ok,
+        p.det_iter_k,
+        p.det_cap_active, p.probe_armed, p.probe_cool, p.probe_pending_arm, p.probe_keep_armed,
+        copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
+        p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
+        ComplexF64[],
+        qr_proj === nothing ? nothing : copy(qr_proj)
+    )
+end
 
 function _reset_history!(p::_RegularHistory)
     p.last_h = 0.0
     empty!(p.signature); empty!(p.update)
-    p.fixed === nothing || empty!(p.fixed.scale)
+    fixed = p.fixed
+    fixed === nothing || empty!(fixed.scale)
     p.det_has_curr = false
     p.det_has_past = false
     p.det_has_slope = false
@@ -612,6 +617,7 @@ end
 end
 
 @inline function copy_track_state(st::TrackState, Δt::Float64 = st.Δt)
+    history = st.history
     return TrackState(
         copy(st.x), st.r, Δt, st.factorizations, st.solves, st.accepted, st.rejected,
         st.successes, st.failures, st.last_change, st.stalls, st.start_clock, st.t,
@@ -619,7 +625,7 @@ end
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,
         st.dd_steps, st.qd_steps, st.cost_units, st.step_mark, st.t_win_prev, st.t_win_cur,
         st.chk_t1, st.chk_t2,
-        copy(st.chk_x1), copy(st.chk_x2), st.history === nothing ? nothing : copy(st.history)
+        copy(st.chk_x1), copy(st.chk_x2), history === nothing ? nothing : copy(history)
     )
 end
 

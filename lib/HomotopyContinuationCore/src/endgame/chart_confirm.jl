@@ -296,7 +296,7 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(
     end
 
     # Bounded pass with at most 1 re-pivot on non-pivot blowup
-    local rc::PathResult
+    rc::Union{Nothing, PathResult} = nothing
     for attempt in 1:2
         all_tiny = maximum(abs, z₀) < 1.0e-4
         for j in eachindex(z₀)
@@ -400,7 +400,7 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(
         break
     end
 
-    all(isfinite, rc.x) || return nothing
+    (rc === nothing || !all(isfinite, rc.x)) && return nothing
     q_c = _chart_target_params(bundle)
     c_rem = c_sw * (1.0 - rc.t)
     steps = R.steps + E.steps - s₀

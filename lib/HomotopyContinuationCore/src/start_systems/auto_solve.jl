@@ -288,7 +288,7 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
         end
     end
 
-    if supports !== nothing
+    if supports !== nothing && coeffs !== nothing
         if _check_degree_zero(supports, coeffs) === :inconsistent
             return (;
                 status = :inconsistent, chosen = TotalDegree(), supports, coeffs,

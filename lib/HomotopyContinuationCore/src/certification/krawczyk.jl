@@ -323,7 +323,7 @@ end
 # This requires F(conj(x)) = conj(F(x)), not just a real value at a test point.
 function is_real_system(F::InterpretedSystem, p)
     seq = F.eval_ComplexF64.sequence
-    return (isnothing(p) || all(isreal, p)) && all(isreal, seq.constants) &&
+    return (isnothing(p) || all(isreal, p)) && all(c -> isreal(c)::Bool, seq.constants) &&
         all(i -> i.op in REAL_SYMMETRIC_OPS, seq.instructions)
 end
 is_real_cert_system(F::InterpretedSystem, p) =

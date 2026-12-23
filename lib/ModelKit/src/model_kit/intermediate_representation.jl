@@ -384,7 +384,7 @@ function _lower_dag_node!(
             if lit_isone(mag_c)
                 tnd = _node(tid)
                 if tnd.kind === NK_MUL && !haskey(memo, tid) && get(uses.counts, tid, 0) <= 1 &&
-                        all(e > 0 for (_, e) in tnd.mul_factors)
+                        all(p -> (p[2] > 0)::Bool, tnd.mul_factors)
                     sign_m, nums_m, _ = _lower_mul_factors!(ir, tnd, memo, def_map, uses)
                     dest = sign_m == -1 ? (is_neg ? pos : neg) : tlist
                     if isempty(nums_m)

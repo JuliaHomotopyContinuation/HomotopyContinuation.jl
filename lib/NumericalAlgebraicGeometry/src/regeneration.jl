@@ -334,14 +334,17 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
     geodesic_end(H, v) = target_extrinsic(H, v)
 
     x1 = _Point[]
-    local t, key
     complete = false
     first_report = length(reports) + 1
-    trials = opts.retry ? opts.max_trials : 1
+    trials = max(1, opts.retry ? opts.max_trials : 1)
+    t = sample()
+    key = (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
     for trial in 1:trials
-        t = sample()
+        if trial > 1
+            t = sample()
+            key = (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
+        end
         fail_fast = trial < trials
-        key = (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
         q, r = [in_K(t); s_start(t)], [in_K(t); s_target(t)]
         if isnothing(hom2)
             hom2 = _LegTracker(ParameterHomotopy(_on_slice(S, k), q, r), opts.workers)

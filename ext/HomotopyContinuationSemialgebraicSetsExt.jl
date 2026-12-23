@@ -23,6 +23,7 @@ function SAS.solve(V::SAS.AbstractAlgebraicSet, solver::HomotopyContinuationSolv
     F = HomotopyContinuation.System(V)
     size(F, 1) >= size(F, 2) > 0 || return nothing
     R = HomotopyContinuation.solve(F; solver.options...)
+    R isa HomotopyContinuation.SolveResult || return nothing
     HomotopyContinuation.is_complete(R) && iszero(HomotopyContinuation.nsingular(R)) &&
         iszero(HomotopyContinuation.nfailed(R)) || return nothing
     return HomotopyContinuation.real_solutions(R; tol = solver.real_tol)

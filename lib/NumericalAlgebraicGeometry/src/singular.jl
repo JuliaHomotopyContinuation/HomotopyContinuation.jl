@@ -303,11 +303,13 @@ function _recover_cluster(sys, support, L, full, c)
     mult = _local_multiplicity(full, c.point, c.multiplicity)
     mult == c.multiplicity == length(c.members) || return nothing
     tracking, action = _regularize_cluster(sys, support, L, c.point)
+    sliced = nothing
+    cert = nothing
     if !isnothing(tracking)
         sliced = _sliced_system(tracking, L)
         cert = only(certificates(certify(sliced, [c.point])))
     end
-    if isnothing(tracking) || !is_certified(cert)
+    if isnothing(tracking) || isnothing(cert) || !is_certified(cert)
         tracking = _product_stratum(sys, L, c.point)
         isnothing(tracking) && return nothing
         action = :product_stratum
@@ -315,6 +317,7 @@ function _recover_cluster(sys, support, L, full, c)
         cert = only(certificates(certify(sliced, [c.point])))
         is_certified(cert) || return nothing
     end
+    (isnothing(sliced) || isnothing(cert)) && return nothing
     point = cert.solution
     LinearAlgebra.norm(point - c.point, Inf) <= 1.0e-8 * max(1, LinearAlgebra.norm(point, Inf)) ||
         return nothing

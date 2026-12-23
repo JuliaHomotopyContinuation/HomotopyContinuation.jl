@@ -412,10 +412,13 @@ Base.@nospecializeinfer function _initial_endgames!(
     if length(f64_ok) ≥ BATCH_MIN_PATHS && r_e > 0.0 && _can_resume_finish(eo) &&
             can_batch_track(E.confirm) && all(e -> e.confirm.LU isa SolverLU, Es)
         scalar = Int[i for i in ok_idx if boundary_ext[records[i].start] !== nothing]
-        if isnothing(scratch[])
-            scratch[] = Vector{Any}(nothing, length(records))
+        deferred = let d = scratch[]
+            if d === nothing
+                d = Vector{Any}(nothing, length(records))
+                scratch[] = d
+            end
+            d
         end
-        deferred = scratch[]
         Ws = _get_batch_workspaces(Hs, Ws_ref)
         work = [
             (
