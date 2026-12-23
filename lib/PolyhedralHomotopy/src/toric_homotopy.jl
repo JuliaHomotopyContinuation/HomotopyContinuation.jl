@@ -93,7 +93,7 @@ end
 make_segment(::ToricHomotopy) = make_chord_segment()
 
 @inline function _toric_s0_s1(::Type{E}, S::ChordSegment, at) where {E}
-    _, omc, dc = _chord_c_omc_dc(E, S, at)
+    _, omc, dc = chord_parameters(E, S, at)
     return (omc, -dc)
 end
 
@@ -617,8 +617,8 @@ function batch_taylor!(
     return nothing
 end
 
-@inline _has_reuse_homotopy_eval(::ToricHomotopy) = true
-_start_data(H::ToricHomotopy) = (
+@inline has_reuse_homotopy_eval(::ToricHomotopy) = true
+start_data(H::ToricHomotopy) = (
     :toric, H.table, H.cell_c_hat, H.cell_m_hat,
     H.cell_ρ, H.cell_e, H.has_cell_gauge, H.cell_of_path, _checkpoint_hash(H.F_generic.system),
 )

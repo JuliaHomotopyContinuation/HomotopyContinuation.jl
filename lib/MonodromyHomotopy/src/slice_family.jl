@@ -7,31 +7,32 @@
 ## which coordinates the trace is summed. Everything else (loops, merges, path-jump
 ## checks, trace tests and splits) is the same for every family.
 ##
-## `_LinearSlices` gives witness sets. The pseudo-witness family is defined in
+## `LinearSlices` gives witness sets. The pseudo-witness family is defined in
 ## `geometry/pseudo_operations.jl`.
 ##########################################################################
 
-abstract type _SliceFamily end
+"""Abstract supertype for parametric slice families used by monodromy decomposition."""
+abstract type AbstractSliceFamily end
 
 """
 Affine slices `{A x = b}` of codimension `c` in `ℂⁿ` with parameters `[vec(A); b]`.
 `L0` is the base slice, if known.
 """
-struct _LinearSlices <: _SliceFamily
+struct LinearSlices <: AbstractSliceFamily
     n::Int
     c::Int
     L0::Union{Nothing, _AnyLinearSubspace}
 end
 
-# The square or overdetermined system [F; slice rows] with the slice parameters.
-_slice_system(fam::_LinearSlices, F_orig, rng) = _build_slice_system(F_orig, fam.c, rng)
+"""Construct the parameterized slice system `[F; slice rows]` for slice family `fam`."""
+slice_system(fam::LinearSlices, F_orig, rng) = _build_slice_system(F_orig, fam.c, rng)
 
 # A square slice system for certified path tracking. It contains some of the equations F, or
 # combinations of them, the same for all slices. Call them G. A component X of V(F) is also a component of V(G).
 # A certified path consists of regular points of V(G). Each of them lies on one component
 # only, so a path that starts on X stays on X.
-_certifiable_slice_system(::_SliceFamily, F_orig, F_slice, points) = F_slice
-function _certifiable_slice_system(fam::_LinearSlices, F_orig, F_slice, points)
+_certifiable_slice_system(::AbstractSliceFamily, F_orig, F_slice, points) = F_slice
+function _certifiable_slice_system(fam::LinearSlices, F_orig, F_slice, points)
     size(F_slice, 1) == fam.n && return F_slice
     F = F_orig isa ModelKit.System ? F_orig : F_orig.system
     k = fam.n - fam.c
@@ -75,26 +76,26 @@ function _integer_combinations(F::ModelKit.System, k::Int)
     ]
 end
 
-# The slice parameters that a trace translation moves.
-_slice_trace_indices(fam::_LinearSlices) = (fam.c * fam.n + 1):(fam.c * (fam.n + 1))
+"""Return the parameter indices moved by trace translations in slice family `fam`."""
+slice_trace_indices(fam::LinearSlices) = (fam.c * fam.n + 1):(fam.c * (fam.n + 1))
 
-# Parameters of a random slice of the family. `scale` is the size of the offsets.
-_slice_sample(fam::_LinearSlices, scale, rng) =
+"""Draw random slice parameters at offset scale `scale` for slice family `fam`."""
+slice_sample(fam::LinearSlices, scale, rng) =
     _subspace_to_params(_sample_scaled_subspace(fam.n, fam.c, scale, rng))
 
-# The coordinates whose sum the trace test checks.
-_slice_trace_point(::_LinearSlices, x) = x
+"""Project point `x` to the coordinates summed by the trace test for slice family `fam`."""
+slice_trace_point(::LinearSlices, x) = x
 
-# Extra checkpoint key. `nothing` keeps the keys of witness sets unchanged.
-_slice_key(::_LinearSlices) = nothing
+"""Return an optional extra checkpoint key distinguishing slice family `fam`."""
+slice_key(::LinearSlices) = nothing
 
-# Homotopy template for loop tracking, or `nothing` for square slice systems.
-function _slice_loop_template(fam::_LinearSlices, F_orig, F_slice, p0, rng)
+"""Return a loop-tracking homotopy template for `fam`, or `nothing` for square slices."""
+function slice_loop_template(fam::LinearSlices, F_orig, F_slice, p0, rng)
     size(F_slice, 1) == fam.n && return nothing
     L0 = something(fam.L0, _params_to_subspace(p0, fam.c, fam.n))
     return linear_subspace_homotopy(F_orig, L0, L0; complex_twist = :auto, rng)
 end
 
-# Whether a single point already lies on a linear component (then its trace is exact).
-_slice_is_linear(fam::_LinearSlices, F_orig, F_slice, p0, x, seed) =
+"""Return `true` when `x` already lies on a linear component of `F_orig` under `fam`."""
+slice_is_linear(fam::LinearSlices, F_orig, F_slice, p0, x, seed) =
     _is_linear_component(F_orig, F_slice, p0, x, fam.c; seed)

@@ -281,7 +281,7 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certi
                 center = box[i].m
                 a = CDisk(center) - cc.Δb[i]
                 rad_k = up(a.r + cc.row[i])
-                if !(up(_disk_dist_up(a.m, center) + rad_k) < ε_try[i])
+                if !(up(disk_dist_up(a.m, center) + rad_k) < ε_try[i])
                     ok = false
                     break
                 end

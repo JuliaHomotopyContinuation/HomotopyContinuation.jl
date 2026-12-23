@@ -588,8 +588,8 @@ function ball_krawczyk!(
                 a = CDisk(x̃[i]) - Δb[i]
                 x₁[i] = CDisk(a.m, up(a.r + c.row[i]))
                 r = x₁[i].r
-                certified &= up(_disk_dist_up(x₁[i].m, x̃[i]) + r) < ε[i]
-                conj_inside &= up(_disk_dist_up(conj(x₁[i].m), x̃[i]) + r) < ε[i]
+                certified &= up(disk_dist_up(x₁[i].m, x̃[i]) + r) < ε[i]
+                conj_inside &= up(disk_dist_up(conj(x₁[i].m), x̃[i]) + r) < ε[i]
             end
             certified && return (true, conj_inside && real_system)
         end
@@ -1654,7 +1654,7 @@ end
 function disjoint(A::AbstractVector{CDisk}, B::AbstractVector{CDisk})
     @inbounds for i in eachindex(A)
         (isfinite(A[i]) && isfinite(B[i])) || continue
-        _disk_dist_down(A[i].m, B[i].m) > up(A[i].r + B[i].r) && return true
+        disk_dist_down(A[i].m, B[i].m) > up(A[i].r + B[i].r) && return true
     end
     return false
 end
@@ -1663,7 +1663,7 @@ end
 function inside(A::AbstractVector{CDisk}, U::AbstractVector{CDisk})
     @inbounds for i in eachindex(A)
         (isfinite(A[i]) && isfinite(U[i])) || return false
-        up(_disk_dist_up(A[i].m, U[i].m) + A[i].r) ≤ U[i].r || return false
+        up(disk_dist_up(A[i].m, U[i].m) + A[i].r) ≤ U[i].r || return false
     end
     return true
 end

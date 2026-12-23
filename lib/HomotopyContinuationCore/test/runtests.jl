@@ -10,7 +10,7 @@ struct _CoreTestBatchSink <: HomotopyContinuationCore.AbstractBatchSink
     endpoints::Vector{Vector{ComplexF64}}
 end
 HomotopyContinuationCore._endpoint_copy!(sink::_CoreTestBatchSink, k, x) = (sink.endpoints[k] = copy(x))
-function HomotopyContinuationCore._emit_done!(sink::_CoreTestBatchSink, k::Int, r::PathResult)
+function HomotopyContinuationCore.emit_done!(sink::_CoreTestBatchSink, k::Int, r::PathResult)
     sink.results[k] = r
     return nothing
 end

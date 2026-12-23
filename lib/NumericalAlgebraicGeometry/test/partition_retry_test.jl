@@ -111,12 +111,12 @@ end
     # Only labels 1 and 3 reached the new slice. Label 1 then failed a translation.
     first = [(; certified = i != 1, end_box = box(i + 10)) for i in (1, 3)]
     second = [(; certified = true, end_box = box(i + 20)) for i in (1, 3)]
-    t = CertifiedPathTracking._certified_partition_traces(moved, first, second; indices = [1, 3], moved = 3)
+    t = CertifiedPathTracking.certified_partition_traces(moved, first, second; indices = [1, 3], moved = 3)
     @test t.tracked_paths == 7
     @test t.valid == [false, false, true]
     @test t.first[3].center == [13]
     @test t.second[3].center == [23]
-    status, err = CertifiedPathTracking._certified_trace_verdict(t, [2, 3], 1, -1, 1.0e-6)
+    status, err = CertifiedPathTracking.certified_trace_verdict(t, [2, 3], 1, -1, 1.0e-6)
     @test status === :inconclusive
     @test isnan(err)
 end

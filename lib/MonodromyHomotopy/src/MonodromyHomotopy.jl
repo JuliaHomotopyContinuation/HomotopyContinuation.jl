@@ -5,31 +5,35 @@ import LinearAlgebra
 import Random
 
 import HomotopyContinuationCore:
-    Solver, _emit_done!, _endpoint_copy!, _finish_solver_progress,
-    _kd_store_coord, _kd_store_rad, _slice_system, certification, certify, is_complete,
+    Solver, emit_done!, _endpoint_copy!, finish_solver_progress,
+    _kd_store_coord, _kd_store_rad, certification, certify, is_complete,
     is_success, ncertified_distinct, nresults, nsolutions, orbits,
     real_solutions, results, seed, solutions, solve, trace, with_fields
 
 import CertifiedPathTracking: certify_monodromy_group
 
+using ModelKit:
+    ModelKit, CDisk, ComplexDF64, InterpretedSystem, Symbolic, System,
+    disk_dist_up, certification_system, degrees, nparameters, nvariables,
+    parameters, up, worker_system
+
 using HomotopyContinuationCore:
-    HomotopyContinuationCore, ModelKit,
+    HomotopyContinuationCore,
     @named_result, AbstractBatchSink, AbstractSolverHomotopy,
     AbstractSubspaceHomotopy, AutoStartSystem, BATCH_CHUNK,
-    BATCH_MIN_PATHS, BATCH_W, BatchWorkspace, CDisk, CERTIFY_MAX_PRECISION,
+    BATCH_MIN_PATHS, BATCH_W, BatchWorkspace, CERTIFY_MAX_PRECISION,
     Certificate, CertificationResult, CertifyCache, CheckpointStore,
-    ComplexDF64, DuplicateCache, ExtPoint, ExtrinsicSubspaceHomotopy,
-    InterpretedSystem, LinearSubspace, MAX_LEVEL, NewtonEstimate,
+    DuplicateCache, ExtPoint, ExtrinsicSubspaceHomotopy,
+    LinearSubspace, MAX_LEVEL, NewtonEstimate,
     PackedKDTree, ParameterHomotopy, PathRecord, PathResult, SegmentState,
-    SolverDDLA, SolverSeg, SplitDDQR, Symbolic, SymmetryGroup, System,
-    Tracker, TrackerOptions, UniquePoints, WEYL_A, _AnyLinearSubspace,
-    _BlockPermAction,
-    _CheckpointDestination, _ProgressObserver, _STRICT_RULES,
+    SolverDDLA, SolverSeg, SplitDDQR, SymmetryGroup, Tracker,
+    TrackerOptions, UniquePoints, WEYL_A, _AnyLinearSubspace,
+    _BlockPermAction, _CheckpointDestination, _ProgressObserver, _STRICT_RULES,
     _StartSystemInput, _TornPlan, _acb_mid_to_qd, _box_table,
     _build_slice_system, _certificate_relation, _chart_starts, _check_start,
     _checkpoint_hash, _checkpoint_store, _cond2, _count_string,
     _damped_svd_solve, _dd_scaled_residual, _default_workers, _dense_qr,
-    _disk_dist_up, _emit_progress, _evaluator, _extract_modelkit_system,
+    _emit_progress, _evaluator, _extract_modelkit_system,
     _geometry_stage, _kd_collect_all!, _kd_enc_coord, _kd_find_first,
     _kd_gather_cert!, _kd_gather_scaled!, _kd_insert_id!,
     _kd_is_finite_enc, _kd_vec_coord, _lift_certificates, _lift_point_dd,
@@ -47,31 +51,31 @@ using HomotopyContinuationCore:
     _trace_defect, _trace_parameters, _trace_translate,
     _unwrap_interpreted_system, _widen_krawczyk_matrix!, _with_progress,
     _worker_count, add!, ambient_dim, arb_certify!, ball_krawczyk_matrix!,
-    batch_track_chunk!, can_batch_track, certifiable, certification_system,
+    batch_track_chunk!, can_batch_track, certifiable,
     certify_cache, certify_endpoint!, checkpoint!, checkpoint_value, codim,
-    compute_scale!, confirm, dd_residual!, default_retrack, degrees, dim,
+    compute_scale!, confirm, dd_residual!, default_retrack, dim,
     distinct_classes, distinctness_proven, each_chunk, each_path,
     factorize!, first_pass_options, homotopy_eval_and_jac!, homotopy_lu,
     init_batch_homotopy!, intrinsic, is_certified, is_converged,
     is_real_cert_system, jacobian_lu!, linear_subspace_homotopy,
     make_segment, ncertified, ndistinct_certified, newton_estimate!,
-    nparameters, nvariables, parameters, rand_subspace, refine!,
+    rand_subspace, refine!,
     retarget_homotopy!, retarget_subspaces!, search_in_radius,
     set_scale!, set_segment!, square_up, start_coordinates, stats,
     system_geometry, target_extrinsic, track, uf_find, uf_union!,
-    unwrap_homotopy, up, weighted_krawczyk_rows!, with_options,
-    with_single_blas_thread, wnorm, worker_homotopy, worker_system
+    unwrap_homotopy, weighted_krawczyk_rows!, with_options,
+    with_single_blas_thread, wnorm, worker_homotopy
 
 using CertifiedPathTracking:
     CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
-    _CertifiedPartitionTraces, _ExactSegment, _bezout_bound,
-    _certified_partition_traces, _certified_tilted_traces,
-    _certified_trace_moves, _certified_trace_parameters,
-    _certified_trace_verdict, _certify_disjoint_base_fiber,
-    _certify_paths_compiled, _certify_point_box!, _make_exact_segment,
-    _match_end_box_to_base, _prepare_certified_problem,
-    _to_exact_complex_rat, boxes_disjoint, certify_parallel_trace
+    CertifiedPartitionTraces, ExactSegment, bezout_bound,
+    certified_partition_traces, certified_tilted_traces,
+    certified_trace_moves, certified_trace_parameters,
+    certified_trace_verdict, certify_disjoint_base_fiber,
+    certify_paths_compiled, certify_point_box!, make_exact_segment,
+    match_end_box_to_base, prepare_certified_problem,
+    to_exact_complex_rat, boxes_disjoint, certify_parallel_trace
 
 include("options_and_result.jl")
 include("classes.jl")
@@ -87,5 +91,16 @@ include("linear_subspace.jl")
 include("driver_and_verify.jl")
 include("progress.jl")
 include("displays.jl")
+
+# Slice-family & parameter-sampler extension protocol
+public AbstractSliceFamily, LinearSlices,
+    slice_system, slice_trace_indices, slice_sample, slice_trace_point,
+    slice_key, slice_loop_template, slice_is_linear, sample_parameters
+
+# Internal companion-package seam (NumericalAlgebraicGeometry)
+public _family_decompose_impl!, _monodromy_decompose!,
+    _monodromy_decompose_dispatch!, _partition_trace_error,
+    _partition_traces, _partition_translate, _tilted_traces,
+    _to_monodromy_system
 
 end # module MonodromyHomotopy

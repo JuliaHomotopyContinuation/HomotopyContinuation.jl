@@ -775,10 +775,10 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
 
         # Item 6: Zero heap allocations in _try_step_cd_fast! hot path
         d_alloc = load_algpath_json(joinpath(ALGPATH_DATA_DIR, "deg3-n4-l3.json"))
-        prob_a = CertifiedPathTracking._prepare_certified_problem(d_alloc.F; projective = false)
+        prob_a = CertifiedPathTracking.prepare_certified_problem(d_alloc.F; projective = false)
         ws_a = CertifiedPathTracking.CertifiedTrackerWorkspace(prob_a)
-        seg_a = CertifiedPathTracking._make_exact_segment(d_alloc.path[1], d_alloc.path[2])
-        ok_a0, box_a0, _, _ = CertifiedPathTracking._certify_point_box!(ws_a, 0, d_alloc.fiber[1], seg_a.p0_exact)
+        seg_a = CertifiedPathTracking.make_exact_segment(d_alloc.path[1], d_alloc.path[2])
+        ok_a0, box_a0, _, _ = CertifiedPathTracking.certify_point_box!(ws_a, 0, d_alloc.fiber[1], seg_a.p0_exact)
         @test ok_a0
         copyto!(ws_a.r_core, box_a0.radius)
         copyto!(ws_a.r_uniq, box_a0.uniqueness_radius)

@@ -411,7 +411,7 @@ function homotopy_eval_and_jac!(
         S::ChordSegment, x::Vector{E}, at, B::Extended{E}
     ) where {E}
     aux = _sync_subspace_aux!(_unwrap_sub_aux(E, B.aux), H)
-    cE, _, _ = _chord_c_omc_dc(E, S, at)
+    cE, _, _ = chord_parameters(E, S, at)
     _eval_subspace_frame!(
         aux.work, aux.M_cos, aux.M_sin, aux.Θ,
         isempty(aux.off0) ? nothing : aux.off0, aux.off1, cE, H.arc_alpha, _subspace_row_wise(H)
@@ -424,7 +424,7 @@ function _homotopy_eval_subspace_ext!(
         S::ChordSegment, x::Vector{E}, at, aux::_SubspaceExtAux{E}
     ) where {E}
     _sync_subspace_aux!(aux, H)
-    cE, _, _ = _chord_c_omc_dc(E, S, at)
+    cE, _, _ = chord_parameters(E, S, at)
     _eval_subspace_frame!(
         aux.work, aux.M_cos, aux.M_sin, aux.Θ,
         isempty(aux.off0) ? nothing : aux.off0, aux.off1, cE, H.arc_alpha, _subspace_row_wise(H)
@@ -457,7 +457,7 @@ function homotopy_prepare_taylor!(
         B::Extended{E}
     ) where {E}
     aux = _sync_subspace_aux!(_unwrap_sub_aux(E, B.aux), H)
-    cE, _, dcE = _chord_c_omc_dc(E, S, at)
+    cE, _, dcE = chord_parameters(E, S, at)
     return _eval_subspace_frame_taylor!(
         aux.work, aux.M_cos, aux.M_sin, aux.Θ,
         isempty(aux.off0) ? nothing : aux.off0, aux.off1, cE, dcE, H.arc_alpha, _subspace_row_wise(H)

@@ -100,7 +100,8 @@ end
     return S
 end
 
-@inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at::StartTime) where {E}
+"""Compute `(c, 1 - c, dc)` in scalar type `E` for chord segment `S` at parameter position `at`."""
+@inline function chord_parameters(::Type{E}, S::ChordSegment, at::StartTime) where {E}
     tR = convert(real(E), at.t)
     if !S.chord
         tR == zero(real(E)) && return (one(E), zero(E), -one(E))
@@ -113,7 +114,7 @@ end
     end
 end
 
-@inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, r::Float64) where {E}
+@inline function chord_parameters(::Type{E}, S::ChordSegment, r::Float64) where {E}
     if !S.chord
         r == 0.0 && return (zero(E), one(E), -one(E))
         r == 1.0 && return (one(E), zero(E), -one(E))
@@ -133,8 +134,8 @@ end
     end
 end
 
-@inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at) where {E}
-    at isa Real && return _chord_c_omc_dc(E, S, Float64(at))
+@inline function chord_parameters(::Type{E}, S::ChordSegment, at) where {E}
+    at isa Real && return chord_parameters(E, S, Float64(at))
     return (convert(E, S.c), convert(E, S.omc), convert(E, S.dc))
 end
 
@@ -157,7 +158,8 @@ function homotopy_taylor! end
 
 # Protocol-safe reuse-at wrappers (default to full evaluation for custom homotopies;
 # specialized for `ParameterHomotopy` to reuse cached `B.p`/`S.pt` at unchanged `at`).
-@inline _has_reuse_homotopy_eval(::AbstractSolverHomotopy) = false
+"""Return `true` if `H` supports reusing cached evaluations when tracking at an unchanged `at`."""
+@inline has_reuse_homotopy_eval(::AbstractSolverHomotopy) = false
 @inline _homotopy_eval_and_jac!(u, U, H::AbstractSolverHomotopy, S, x, at, B, ::Bool) =
     homotopy_eval_and_jac!(u, U, H, S, x, at, B)
 @inline _homotopy_prepare_taylor!(H::AbstractSolverHomotopy, S, at, B, ::Bool) =

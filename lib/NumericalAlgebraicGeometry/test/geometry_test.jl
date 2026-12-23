@@ -155,6 +155,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test length(cusp.cycles) == 1
         crit = ed_critical_points(System([x^2 + y^2 - 1], [x, y]), [2, 0])
         @test sort([real(p[1]) for p in crit.real_points]) ≈ [-1, 1]
+
+        # Standalone 1-argument defaults without loading the root umbrella package
+        C_circle = System([x^2 + y^2 - 1], [x, y])
+        @test degree(witness_set(C_circle; dim = 1, seed = 17)) == 2
+        @test degree(only(witness_superset(C_circle; dimensions = (1,), seed = 17).sets)) == 2
+        @test degree(only(components(nid(C_circle; seed = 17, progress = false)))) == 2
+        @test degree(witness_set(C_circle; dim = 1, start_system = :total_degree, seed = 17)) == 2
+        @test_throws ArgumentError witness_set(C_circle; dim = 1, start_system = :polyhedral)
     end
 end
 

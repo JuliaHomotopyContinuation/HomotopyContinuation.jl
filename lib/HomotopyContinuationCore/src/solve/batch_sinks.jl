@@ -178,7 +178,7 @@ EndgameFinishSink(records, E, certs, deferred, batch_regular::Bool = false) =
     sizehint!(Tuple{Int, PathResult, Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular
 )
 
-@noinline function _emit_done!(sink::FirstPassSink, k::Int, r::PathResult)
+@noinline function emit_done!(sink::FirstPassSink, k::Int, r::PathResult)
     sink.records[k] = PathRecord(k, r.status, copy(r.x), 0, [r], :none, :none, 0, 0, nothing, r.x_ext)
     return nothing
 end
@@ -196,14 +196,14 @@ end
     return nothing
 end
 
-@noinline function _emit_done!(sink::RetrackSink, k::Int, r::PathResult)
+@noinline function emit_done!(sink::RetrackSink, k::Int, r::PathResult)
     return _apply_retrack_result!(sink.records[k], r, sink.stage)
 end
 
 @inline _reverse_status(x, start, σ, rtol) =
     sigma_reldist(x, start, σ) < rtol ? :ok : :mismatch
 
-@noinline function _emit_done!(sink::ReverseCheckSink, j::Int, r::PathResult)
+@noinline function emit_done!(sink::ReverseCheckSink, j::Int, r::PathResult)
     rec = sink.check[j]
     if !is_success(r)
         rec.reverse = :failed
@@ -216,12 +216,12 @@ end
     return nothing
 end
 
-function _emit_done!(sink::EndgameFinishSink, i::Int, st::TrackState)
+function emit_done!(sink::EndgameFinishSink, i::Int, st::TrackState)
     sink.deferred[i] = snapshot_paused_tracker(st, sink.E.confirm)
     return nothing
 end
 
-@noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix::PathResult)
+@noinline function emit_done!(sink::EndgameFinishSink, i::Int, prefix::PathResult)
     if !is_success(prefix)
         sink.deferred[i] = prefix
         return nothing

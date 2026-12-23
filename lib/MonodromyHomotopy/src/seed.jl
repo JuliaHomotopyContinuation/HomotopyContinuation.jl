@@ -252,7 +252,7 @@ function _sample_initial_nodes(
         count::Int
     )
     if sampler !== nothing
-        return Vector{ComplexF64}[_call_param_sampler(sampler, rng, p_ref) for _ in 1:count]
+        return Vector{ComplexF64}[sample_parameters(sampler, rng, p_ref) for _ in 1:count]
     end
     sc = _param_scales(p_ref)
     k = length(p_ref)
@@ -277,7 +277,8 @@ function _sample_initial_nodes(
     return out
 end
 
-function _call_param_sampler(
+"""Sample a complex parameter vector using `sampler` (or the default complex Gaussian sampler)."""
+function sample_parameters(
         sampler, rng::Random.AbstractRNG, p_ref::AbstractVector;
         scale_mult::Float64 = 1.0, wide::Bool = false
     )

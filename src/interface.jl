@@ -1,7 +1,6 @@
 # User-facing interface layer preserving upstream's v2/v3 keyword & Symbol API
 # (`start_system = :auto / :total_degree / :multihomogeneous / :polyhedral`) on top
-# of the typed `AbstractStartSystemAlgorithm` dispatch in Core, PolyhedralHomotopy,
-# and NumericalAlgebraicGeometry.
+# of the typed `AbstractStartSystemAlgorithm` dispatch in Core and PolyhedralHomotopy.
 
 function _symbol_to_start_alg(s::Symbol)::AbstractStartSystemAlgorithm
     s === :auto && return AutoPolyhedral()
@@ -71,7 +70,6 @@ end
 function solver_startsolutions(G::Slice, F::Slice; start_system::Symbol = :auto, kwargs...)
     return solver_startsolutions(G, F, _symbol_to_start_alg(start_system); kwargs...)
 end
-_resolve_start_alg(s::Symbol) = _symbol_to_start_alg(s)
 solver_startsolutions(rows::AbstractVector{<:Symbolic}; kwargs...) =
     solver_startsolutions(System(rows); kwargs...)
 solver_startsolutions(
@@ -80,31 +78,3 @@ solver_startsolutions(
     variable_groups = nothing, kwargs...
 ) =
     solver_startsolutions(System(rows; parameters, variables, variable_groups); kwargs...)
-
-Base.@nospecializeinfer function witness_superset(
-        @nospecialize(F);
-        start_system::Symbol = :total_degree, kwargs...
-    )
-    witness_superset(F, _symbol_to_start_alg(start_system); kwargs...)
-end
-
-Base.@nospecializeinfer function witness_set(
-        @nospecialize(F);
-        start_system::Symbol = :total_degree, kwargs...
-    )
-    witness_set(F, _symbol_to_start_alg(start_system); kwargs...)
-end
-
-function witness_set(
-        F, L::LinearSubspace;
-        start_system::Symbol = :total_degree, kwargs...
-    )
-    return witness_set(F, L, _symbol_to_start_alg(start_system); kwargs...)
-end
-
-Base.@nospecializeinfer function numerical_irreducible_decomposition(
-        @nospecialize(F);
-        start_system::Symbol = :total_degree, kwargs...
-    )
-    numerical_irreducible_decomposition(F, _symbol_to_start_alg(start_system); kwargs...)
-end

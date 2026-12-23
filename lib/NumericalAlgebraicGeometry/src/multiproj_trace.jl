@@ -106,7 +106,7 @@ function multiprojective_witness_collection(
     multidegs = Dict{Tuple{Vararg{Int}}, Int}()
     reports = NamedTuple[]
 
-    alg = _resolve_start_alg(start_system)
+    alg = resolve_start_algorithm(start_system)
     for e in tuples
         cuts = Expression[]
         for i in 1:k

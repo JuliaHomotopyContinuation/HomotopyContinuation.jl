@@ -670,7 +670,7 @@ function _batch_needs_polish(
     return (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
 end
 
-# Abstract sink interface implemented by callers (`solve.jl`) to receive completed or
-# paused paths from `batch_track_chunk!` without creating a dependency on `solve` or `endgame`.
+"""Abstract sink interface implemented by callers to receive completed paths from `batch_track_chunk!`."""
 abstract type AbstractBatchSink end
-function _emit_done! end
+"""Deliver a completed or paused path result `r` at index `k` to a batch sink."""
+function emit_done! end

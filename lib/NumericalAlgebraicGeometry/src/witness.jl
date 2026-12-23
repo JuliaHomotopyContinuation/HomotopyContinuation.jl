@@ -580,7 +580,7 @@ function _try_hypersurface_line_slice(
         records, Vector{Int}[], Int[], deg, Int[], Dict{Symbol, Float64}(),
         certs, nothing, SingularCluster[], :none, :all
     )
-    coverage = _is_degree_bound_alg(alg) ? :degree_bound : :numerical
+    coverage = is_degree_bound_algorithm(alg) ? :degree_bound : :numerical
     keep = collect(1:deg)
     W = _witness_subset(
         sys, support, L, P_cert, certs, keep, coverage;
@@ -708,7 +708,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(
     end
     uncertain = !all(_resolved_path, statuses)
     coverage = uncertain ? :partial : tracking === support && k == length(support) && length(keep) == count &&
-        _is_degree_bound_alg(alg) ? :degree_bound : :numerical
+        is_degree_bound_algorithm(alg) ? :degree_bound : :numerical
     W = _witness_subset(
         sys, support, L, P, certs, keep, coverage;
         square = projected ? square : nothing, cert_ids = projected ? positions[keep] : keep
@@ -859,6 +859,14 @@ can leave a dimension unresolved, even if its list of regular points is empty.
 With `slice = L` only the linear subspace `L` is used, and the dimension is `codim(L)`.
 The equations can be rational. Points at which a denominator can vanish are removed.
 """
+Base.@nospecializeinfer function witness_superset(
+        @nospecialize(F);
+        start_system::Union{AbstractStartSystemAlgorithm, Symbol} = TotalDegree(),
+        kwargs...
+    )
+    return witness_superset(F, resolve_start_algorithm(start_system); kwargs...)
+end
+
 Base.@nospecializeinfer function witness_superset(
         @nospecialize(F),
         alg::AbstractStartSystemAlgorithm;
@@ -1077,6 +1085,14 @@ julia> sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
 true
 ```
 """
+Base.@nospecializeinfer function witness_set(
+        @nospecialize(F);
+        start_system::Union{AbstractStartSystemAlgorithm, Symbol} = TotalDegree(),
+        kwargs...
+    )
+    return witness_set(F, resolve_start_algorithm(start_system); kwargs...)
+end
+
 function witness_set(
         F, alg::AbstractStartSystemAlgorithm;
         dim::Union{Nothing, Integer} = nothing,
@@ -1088,6 +1104,13 @@ function witness_set(
     d = !isnothing(dim) ? Int(dim) :
         !isnothing(codim) ? nvariables(sys) - Int(codim) : _generic_corank(sys, seed)
     return _only_witness_set(witness_superset(sys, alg; dimensions = (d,), seed, kwargs...), d)
+end
+function witness_set(
+        F, L::LinearSubspace;
+        start_system::Union{AbstractStartSystemAlgorithm, Symbol} = TotalDegree(),
+        kwargs...
+    )
+    return witness_set(F, L, resolve_start_algorithm(start_system); kwargs...)
 end
 witness_set(F, L::LinearSubspace, alg::AbstractStartSystemAlgorithm; kwargs...) =
     _only_witness_set(witness_superset(_slice_system(F), alg; slice = L, kwargs...), codim(L))
@@ -1131,7 +1154,7 @@ end
 # The slice family through the slice of `W`, its square system, parameters and points.
 function _slice_data(W::WitnessSet, rng)
     c, n = codim(W.slice), ambient_dim(W.slice)
-    family = _LinearSlices(n, c, W.slice)
+    family = LinearSlices(n, c, W.slice)
     return (;
         family, F = _build_slice_system(W.support, c, rng), p0 = _subspace_to_params(W.slice),
         points = W.points,
@@ -1152,8 +1175,8 @@ function trace_test(
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
     _parallel_trace_error(
-        S.F, something(points, S.points), S.p0, _slice_trace_indices(S.family), rng;
-        workers, polish, trace_point = x -> _slice_trace_point(S.family, x)
+        S.F, something(points, S.points), S.p0, slice_trace_indices(S.family), rng;
+        workers, polish, trace_point = x -> slice_trace_point(S.family, x)
     )
 end
 
@@ -1171,17 +1194,17 @@ function sample_points(
     degree(W) > 0 || throw(ArgumentError("the witness set has no points"))
     rng = Random.Xoshiro(UInt64(seed))
     S = _slice_data(W, rng)
-    out = [_slice_trace_point(S.family, x) for x in first(S.points, N)]
+    out = [slice_trace_point(S.family, x) for x in first(S.points, N)]
     length(out) == N && return out
     dim(W) == 0 && throw(ArgumentError("the variety has only $(length(out)) points"))
     scale = max(1.0, maximum(LinearAlgebra.norm, out))
     for _ in 1:(10 * cld(N, degree(W)) + 10)
         p = copy(S.p0)
-        for i in _slice_trace_indices(S.family)
+        for i in slice_trace_indices(S.family)
             p[i] += scale * randn(rng, ComplexF64)
         end
         for r in _trace_translate(S.F, S.points, S.p0, p, workers, :default)
-            is_success(r) && push!(out, _slice_trace_point(S.family, r.x))
+            is_success(r) && push!(out, slice_trace_point(S.family, r.x))
             length(out) == N && return out
         end
     end

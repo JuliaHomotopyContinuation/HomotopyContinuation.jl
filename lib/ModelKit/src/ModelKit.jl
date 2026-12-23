@@ -82,6 +82,17 @@ export @var,
     vjp!,
     with_arena
 
+# Companion-package extension interface
+public WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+    ComplexDF64, ComplexQD, ComplexVec, ComplexVec8,
+    dd_complex, dd_limbs, dd_submul_limbs, op_muladd,
+    worker_system, certification_system,
+    BALL_U, CDisk, DDDisk, TaylorModel3,
+    up, down, l1, abs_up, abs_down, dd_abs_down,
+    disk_mag, dddisk_mag, disk_dist_up, disk_dist_down, mul_01,
+    arb_tm_interpreter, eval_tm_at, eval_tm_range_centered,
+    _quick_evaluator
+
 import MultiFloats
 using MultiFloats: Float64x2, Float64x4
 import Preferences

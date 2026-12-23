@@ -915,6 +915,14 @@ one-argument function for events. Set `max_loops_no_progress` to fix the
 stagnation limit for both partition attempts (default 15, up to 30 on retry).
 """
 Base.@nospecializeinfer function numerical_irreducible_decomposition(
+        @nospecialize(F);
+        start_system::Union{AbstractStartSystemAlgorithm, Symbol} = TotalDegree(),
+        kwargs...
+    )
+    return numerical_irreducible_decomposition(F, resolve_start_algorithm(start_system); kwargs...)
+end
+
+Base.@nospecializeinfer function numerical_irreducible_decomposition(
         @nospecialize(F),
         alg::AbstractStartSystemAlgorithm;
         @nospecialize(method::Union{Nothing, Symbol} = nothing), seed::Integer = 0,

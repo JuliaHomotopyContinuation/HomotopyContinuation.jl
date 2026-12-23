@@ -7,16 +7,19 @@ authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com
 Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
 HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+ModelKit = "15e1f96b-f15a-4a6c-8bb8-b8047915ec64"
 MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 
 [sources]
 HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
+ModelKit = {path = "../ModelKit"}
 
 [compat]
 Arblib = "1.2"
 HomotopyContinuationCore = "0.1"
 LinearAlgebra = "1"
+ModelKit = "0.1"
 MultiFloats = "3.3"
 Random = "1"
 Test = "1"

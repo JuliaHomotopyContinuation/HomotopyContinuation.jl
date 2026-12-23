@@ -812,7 +812,7 @@ function homotopy_eval!(
         u::Vector{ComplexDF64}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
         x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false
     )
-    cE, omcE, _ = _chord_c_omc_dc(ComplexDF64, S, at)
+    cE, omcE, _ = chord_parameters(ComplexDF64, S, at)
     if iszero(cE)
         ModelKit.evaluate!(u, H.F, x, nothing)
         return nothing
@@ -826,7 +826,7 @@ function homotopy_eval_and_jac!(
         u::Vector{E}, U::Matrix{E}, H::AbstractLinearBlendHomotopy,
         S::ChordSegment, x::Vector{E}, at, B::Extended{E}
     ) where {E}
-    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
+    cE, omcE, _ = chord_parameters(E, S, at)
     if iszero(cE)
         ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
         return nothing
@@ -840,7 +840,7 @@ function homotopy_eval!(
         u::Vector{E}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
         x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false
     ) where {E}
-    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
+    cE, omcE, _ = chord_parameters(E, S, at)
     if iszero(cE)
         ModelKit.evaluate!(u, H.F, x, nothing)
         return nothing
@@ -863,7 +863,7 @@ function homotopy_taylor!(
         u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
         S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
     ) where {K, E}
-    c0, omc0, c1 = _chord_c_omc_dc(E, S, at)
+    c0, omc0, c1 = chord_parameters(E, S, at)
     aux = _blend_ext_aux(E, H, B)
     tf = _blend_tf(H, aux)
     ModelKit.taylor!(tf, Val(K), H.F, tx, nothing; incremental, assign_highest_order_only = false)

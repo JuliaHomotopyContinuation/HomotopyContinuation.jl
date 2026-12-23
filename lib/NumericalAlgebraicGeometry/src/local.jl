@@ -421,11 +421,11 @@ function local_branches(
     opts = (; workers, batch_size, revision = checkpoint_revision)
     store = isnothing(checkpoints) ? MemoryCheckpoints() : checkpoints
     run = checkpointed_certify_paths(store, family, xs, path; opts...)
-    prob = _prepare_certified_problem(family)
-    ok, _, base = _certify_disjoint_base_fiber(prob, xs, Any[first(path)]; workers)
+    prob = prepare_certified_problem(family)
+    ok, _, base = certify_disjoint_base_fiber(prob, xs, Any[first(path)]; workers)
     ok || throw(ArgumentError("cannot separate local witnesses"))
     ws = CertifiedTrackerWorkspace(prob)
-    perm = [_match_end_box_to_base(ws, b, base, Any[first(path)], 1024) for b in run.boxes]
+    perm = [match_end_box_to_base(ws, b, base, Any[first(path)], 1024) for b in run.boxes]
     sort(perm) == collect(eachindex(xs)) || throw(ArgumentError("the local fiber did not close"))
     cycles = Vector{Int}[]
     seen = falses(length(xs))

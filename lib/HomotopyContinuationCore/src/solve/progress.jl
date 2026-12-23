@@ -1,7 +1,5 @@
-# Solver observers share the terminal renderer with numerical decomposition.
-# Only the outermost call emits start/finish events. Worker tasks receive a
-# counter explicitly because Julia task-local storage is not inherited.
-function _finish_solver_progress(R::SolveResult)
+"""Emit the final progress summary event for solver result `R` and return `R`."""
+function finish_solver_progress(R::SolveResult)
     cert = R.certification
     recs = R.records
     _progress(
@@ -18,7 +16,7 @@ function _finish_solver_progress(R::SolveResult)
     return R
 end
 
-function _finish_solver_progress(C::CertificationResult)
+function finish_solver_progress(C::CertificationResult)
     _progress(
         :finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
         failed = length(C.certificates) - ncertified(C), distinct = ndistinct_certified(C),
@@ -28,7 +26,7 @@ function _finish_solver_progress(C::CertificationResult)
     return C
 end
 
-function _finish_solver_progress(C::CertificationSummary)
+function finish_solver_progress(C::CertificationSummary)
     _progress(
         :finish; status = :finished, certified = C.certified, real = C.real,
         failed = C.failed, distinct = C.distinct, distinct_real = C.distinct_real,
@@ -37,7 +35,7 @@ function _finish_solver_progress(C::CertificationSummary)
     return C
 end
 
-function _finish_solver_progress(rs::AbstractVector)
+function finish_solver_progress(rs::AbstractVector)
     _progress(:finish; status = :finished, outputs = length(rs))
     return rs
 end

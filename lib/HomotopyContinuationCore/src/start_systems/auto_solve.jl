@@ -8,6 +8,7 @@ export AbstractAlgorithm, AbstractStartSystemAlgorithm,
 abstract type AbstractAlgorithm end
 """Abstract supertype for ab-initio start-system selection algorithms."""
 abstract type AbstractStartSystemAlgorithm <: AbstractAlgorithm end
+"""Abstract supertype for compiled start-system bundles produced by `build_start_system`."""
 abstract type AbstractStartSystemBundle end
 
 """Total-degree (Bezout) start system algorithm."""
@@ -17,21 +18,48 @@ struct MultiHomogeneous <: AbstractStartSystemAlgorithm end
 """Automatic core start-system selector (chooses between total-degree and multi-homogeneous)."""
 struct AutoStartSystem <: AbstractStartSystemAlgorithm end
 
-_resolve_start_alg(alg::AbstractStartSystemAlgorithm) = alg
+"""
+    resolve_start_algorithm(alg::AbstractStartSystemAlgorithm) -> AbstractStartSystemAlgorithm
+    resolve_start_algorithm(s::Symbol) -> AbstractStartSystemAlgorithm
 
-_needs_unlimited_support(::AbstractStartSystemAlgorithm) = false
+Normalize a start-system algorithm specification (`AbstractStartSystemAlgorithm`
+or Core `Symbol` `:total_degree`, `:multihomogeneous`, `:auto`) to a concrete
+`AbstractStartSystemAlgorithm`.
+"""
+resolve_start_algorithm(alg::AbstractStartSystemAlgorithm) = alg
+function resolve_start_algorithm(s::Symbol)::AbstractStartSystemAlgorithm
+    s === :total_degree && return TotalDegree()
+    s === :multihomogeneous && return MultiHomogeneous()
+    s === :auto && return AutoStartSystem()
+    s === :polyhedral && throw(
+        ArgumentError(
+            "start_system = :polyhedral requires PolyhedralHomotopy; pass `Polyhedral()` directly"
+        )
+    )
+    throw(
+        ArgumentError(
+            "start_system must be :auto, :total_degree, or :multihomogeneous, got :$s"
+        )
+    )
+end
+
+"""Return `true` when `alg` requires unlimited polynomial support extraction."""
+needs_unlimited_support(::AbstractStartSystemAlgorithm) = false
 _is_cheap_path_count(::AbstractStartSystemAlgorithm) = false
 _is_cheap_path_count(::TotalDegree) = true
 _is_cheap_path_count(::MultiHomogeneous) = true
 _is_cheap_path_count(::AutoStartSystem) = true
-_is_degree_bound_alg(::AbstractStartSystemAlgorithm) = false
-_is_degree_bound_alg(::TotalDegree) = true
+"""Return `true` when `alg` tracks a complete degree-bound start system."""
+is_degree_bound_algorithm(::AbstractStartSystemAlgorithm) = false
+is_degree_bound_algorithm(::TotalDegree) = true
 _prefers_degree_squaring(::AbstractStartSystemAlgorithm) = false
 _prefers_degree_squaring(::TotalDegree) = true
 _prefers_degree_squaring(::MultiHomogeneous) = true
 
-function _solve_bundle end
-function _build_bundle_solver_pools end
+"""Execute an ab-initio solve directly from a start-system bundle."""
+function solve_start_bundle end
+"""Build worker tracker pools and start solutions for a reusable start-system bundle."""
+function build_bundle_solver_pools end
 
 ##############################################################################
 # 1. Exact Polytope Short-Circuit Predicates for `:auto` Selection
@@ -119,10 +147,11 @@ function _is_product_of_simplices_system(
     return true
 end
 
-# Shared exact polytope short-circuit selector used by both Core (`AutoStartSystem`)
-# and `PolyhedralHomotopy` (`AutoPolyhedral`). `fallback_alg` is chosen at step 6
-# when no cheap 1-stage polytope short-circuit applies.
-Base.@nospecializeinfer @noinline function _analyze_start_strategy_auto_shortcircuit(
+"""
+Analyze polynomial supports and select an automatic start-system strategy via exact
+polytope short-circuits, falling back to `fallback_alg` for general sparse systems.
+"""
+Base.@nospecializeinfer @noinline function analyze_start_strategy_auto(
         sys::ModelKit.System,
         n::Int,
         supports::Union{Nothing, Vector{Matrix{Int32}}},
@@ -225,7 +254,8 @@ end
     return (groups, D_mh)
 end
 
-function _choose_start_strategy(
+"""Select the concrete start-system strategy descriptor for algorithm `alg`."""
+function choose_start_strategy(
         ::TotalDegree, sys::ModelKit.System, n::Int,
         supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool
     )
@@ -235,7 +265,7 @@ function _choose_start_strategy(
     )
 end
 
-function _choose_start_strategy(
+function choose_start_strategy(
         ::MultiHomogeneous, sys::ModelKit.System, n::Int,
         supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool
     )
@@ -251,11 +281,11 @@ function _choose_start_strategy(
     )
 end
 
-function _choose_start_strategy(
+function choose_start_strategy(
         ::AutoStartSystem, sys::ModelKit.System, n::Int,
         supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool
     )
-    return Base.inferencebarrier(_analyze_start_strategy_auto_shortcircuit)(
+    return Base.inferencebarrier(analyze_start_strategy_auto)(
         sys, n, supports, coeffs,
         degs, explicit_groups, has_explicit_kw, nothing
     )
@@ -276,7 +306,7 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
     has_explicit_kw = variable_groups !== nothing
 
     # Extract supports unless unexpanded huge DAG
-    need_unlimited = _needs_unlimited_support(alg)
+    need_unlimited = needs_unlimited_support(alg)
     supports = nothing
     coeffs = nothing
     if need_unlimited
@@ -306,27 +336,28 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
         degs = copy(ana.total_degrees)
     end
 
-    _choose_start_strategy(alg, sys, n, supports, coeffs, degs, explicit_groups, has_explicit_kw)
+    choose_start_strategy(alg, sys, n, supports, coeffs, degs, explicit_groups, has_explicit_kw)
 end
 
 ##############################################################################
 # 2. Public `paths_to_track`
 ##############################################################################
 
-_count_strategy_paths(
+"""Return the exact number of homotopy paths tracked by strategy `st` under `alg`."""
+count_strategy_paths(
     ::AbstractStartSystemAlgorithm, ::TotalDegree, st;
     only_torus::Bool, workers::Int
 ) = _checked_bezout_product(st.degs)
 
-_count_strategy_paths(
+count_strategy_paths(
     ::AbstractStartSystemAlgorithm, ::MultiHomogeneous, st;
     only_torus::Bool, workers::Int
 ) =
     multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
 
-function _count_strategy_paths(st; alg::AbstractStartSystemAlgorithm, only_torus::Bool, workers::Int)
+function count_strategy_paths(st; alg::AbstractStartSystemAlgorithm, only_torus::Bool, workers::Int)
     st.status === :inconsistent && return 0
-    return _count_strategy_paths(alg, st.chosen, st; only_torus, workers)
+    return count_strategy_paths(alg, st.chosen, st; only_torus, workers)
 end
 
 # Fast path-count helper for an already-square (or overdetermined -> squared) system without tearing
@@ -344,7 +375,7 @@ function _paths_count_untorn(
         sys = S_sq.squared.system
     end
     st = _analyze_start_strategy(sys, alg; only_torus, variable_groups)
-    return _count_strategy_paths(st; alg, only_torus, workers)
+    return count_strategy_paths(st; alg, only_torus, workers)
 end
 
 function _torn_has_zero_equation(sys::ModelKit.System)
@@ -594,7 +625,7 @@ function paths_to_track(
         sys = S_sq.squared.system
     end
     st = _analyze_start_strategy(sys, alg; only_torus, variable_groups)
-    return _count_strategy_paths(st; alg, only_torus, workers)
+    return count_strategy_paths(st; alg, only_torus, workers)
 end
 
 ##############################################################################
@@ -620,7 +651,8 @@ function _recertify_on_original(
     return with_fields(R; conflicts, unsure, seconds, certification = cert_out)
 end
 
-function _build_start_for_chosen(
+"""Build the start homotopy, start solutions, or `AbstractStartSystemBundle` for strategy `st`."""
+function build_start_system(
         ::AbstractStartSystemAlgorithm, ::TotalDegree,
         sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
         only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int
@@ -634,7 +666,7 @@ function _build_start_for_chosen(
     return (mode = :single_stage, H = H, starts = starts, bundle = nothing, shifted_torus = false)
 end
 
-function _build_start_for_chosen(
+function build_start_system(
         ::AbstractStartSystemAlgorithm, ::MultiHomogeneous,
         sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
         only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int
@@ -653,7 +685,7 @@ Base.@nospecializeinfer @noinline function _build_ab_initio_start(
         @nospecialize(scaled_coeffs); only_torus::Bool, balance::Bool,
         rng::Random.AbstractRNG, workers::Int
     )
-    _build_start_for_chosen(
+    build_start_system(
         alg, st.chosen, sys_work, st, sc, scaled_coeffs;
         only_torus, balance, rng, workers
     )
@@ -813,7 +845,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         )
         spec.mode === :zero_mv && return _empty_solve_result(targets, certify, endgame; expected = 0)
         R_sc = if spec.bundle !== nothing
-            _solve_bundle(
+            solve_start_bundle(
                 spec.bundle;
                 targets, profile, options, retrack, verify, certify = inner_cert,
                 endgame, deflation, detours, expected, rtol, workers, batches
