@@ -23,7 +23,7 @@ function paths_to_track(
         only_torus::Bool = only_non_zero,
         variable_groups::Union{Nothing, AbstractVector} = nothing,
         target_parameters::Union{Nothing, AbstractVector} = nothing,
-        tearing::Symbol = :safe,
+        tearing = TearingMode.Safe,
         threading::Bool = true,
         workers::Int = _default_workers(threading),
         seed::Union{Nothing, Integer} = nothing,
@@ -35,39 +35,30 @@ function paths_to_track(
     )
 end
 
-Base.@nospecializeinfer function solve(
+function solve(
         @nospecialize(F::_StartSystemInput);
         start_system::Symbol = :auto,
-        @nospecialize(progress = :auto),
-        @nospecialize(show_progress = nothing), iterator_only::Bool = false,
-        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
-        catch_interrupt::Bool = false, @nospecialize(target_subspace = nothing),
-        @nospecialize(projective = :auto), @nospecialize(intrinsic = :auto), kw...
+        kw...
     )
-    alg = _symbol_to_start_alg(start_system)
-    _solve_ab_initio_entry(
-        F, alg, _solve_options_dict(kw), _progress_option(progress, show_progress),
-        iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
-        projective, intrinsic
-    )
+    return solve(F, _symbol_to_start_alg(start_system); kw...)
 end
 
-Base.@nospecializeinfer function Solver(
+function Solver(
         @nospecialize(F::_StartSystemInput);
-        @nospecialize(start_parameters::Union{Nothing, AbstractVector} = nothing),
-        @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
-        path::Symbol = :linear,
-        @nospecialize(start_system::Union{Nothing, Symbol} = nothing),
+        start_parameters::Union{Nothing, AbstractVector} = nothing,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+        path = PathKind.Linear,
+        start_system::Union{Nothing, Symbol} = nothing,
         only_torus::Bool = false,
         balance::Bool = false,
-        @nospecialize(variable_groups::Union{Nothing, AbstractVector} = nothing),
-        scaling::Symbol = :auto,
-        @nospecialize(seed::Union{Nothing, Integer} = nothing),
-        @nospecialize(projective = :auto),
-        fixed_rows::Int = 0, kw...
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+        scaling = ScalingMode.Auto,
+        seed::Union{Nothing, Integer} = nothing,
+        projective = :auto,
+        fixed_rows::Integer = 0, kw...
     )
     alg = start_system === nothing ? AutoPolyhedral() : _symbol_to_start_alg(start_system)
-    Solver(
+    return Solver(
         F, alg; start_parameters, target_parameters, path,
         eager_bootstrap = start_system !== nothing,
         only_torus, balance, variable_groups, scaling, seed, projective, fixed_rows, kw...

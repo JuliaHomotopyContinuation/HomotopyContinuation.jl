@@ -53,41 +53,6 @@ function _solve_options(;
     return opts
 end
 
-@noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol, Any}
-    d = Dict{Symbol, Any}()
-    for (k, v) in pairs(kw)
-        d[k] = v
-    end
-    threading = pop!(d, :threading, nothing)
-    if !isnothing(threading)
-        d[:workers] = _worker_count(get(d, :workers, nothing), threading)
-    end
-    tracker_options = pop!(d, :tracker_options, nothing)
-    if !isnothing(tracker_options)
-        haskey(d, :options) && throw(ArgumentError("use either options or tracker_options"))
-        d[:options] = tracker_options isa NamedTuple ? _tracker_options(; tracker_options...) : tracker_options
-    end
-    endgame_options = pop!(d, :endgame_options, nothing)
-    if !isnothing(endgame_options)
-        haskey(d, :endgame) && throw(ArgumentError("use either endgame or endgame_options"))
-        d[:endgame] = endgame_options
-    end
-    if haskey(d, :endgame) && d[:endgame] isa Bool
-        d[:endgame] = d[:endgame] ? :auto : nothing
-    end
-    return d
-end
-
-@noinline function _check_known_kwargs(
-        @nospecialize(fn), d::Dict{Symbol, Any},
-        allowed::Tuple{Vararg{Symbol}}
-    )
-    for k in keys(d)
-        k in allowed || throw(MethodError(fn, ()))
-    end
-    return nothing
-end
-
 _starts(x::AbstractVector{<:Number}) = [x]
 _starts(xs::AbstractVector) = xs
 

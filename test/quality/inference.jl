@@ -4,7 +4,8 @@ using Random: MersenneTwister
 using HomotopyContinuation
 using HomotopyContinuation: ModelKit, HomotopyContinuationCore, MonodromyHomotopy
 using HomotopyContinuationCore:
-    DeflationOptions, DetourOptions, SplitLU, factorize!, retarget_homotopy!
+    DeflationOptions, DetourOptions, SplitLU, default_retrack,
+    default_solve_options, factorize!, first_pass_options, retarget_homotopy!
 using MonodromyHomotopy: MonodromyOptions
 
 @testset "Public constructors infer" begin
@@ -18,8 +19,32 @@ using MonodromyHomotopy: MonodromyOptions
     @testset "Options" begin
         @test @inferred(TrackerOptions()) isa TrackerOptions
         @test @inferred(EndgameOptions()) isa EndgameOptions
+        @test @inferred(EndgameOptions(SolveTargets.Isolated, SolveProfile.Default)) isa EndgameOptions
         @test @inferred(DeflationOptions()) isa DeflationOptions
+        @test @inferred(DeflationOptions(SolveTargets.Isolated, SolveProfile.Default)) isa DeflationOptions
         @test @inferred(DetourOptions()) isa DetourOptions
+        @test @inferred(DetourOptions(SolveProfile.Default)) isa DetourOptions
+        @test @inferred(SolveOptions()) isa SolveOptions{Nothing, Tuple{}, Nothing}
+        @test @inferred(
+            SolveOptions(;
+                targets = SolveTargets.Regular,
+                profile = SolveProfile.Fast,
+                verify = VerifyMode.None,
+                certify = CertifyMode.Mild,
+                tearing = TearingMode.None,
+                endgame = EndgameMode.Disabled,
+                detours = DetourMode.Disabled,
+            )
+        ) isa SolveOptions{Nothing, Tuple{}, Nothing}
+        make_eg_opts(flag::Bool) = SolveOptions(; endgame = flag)
+        @test @inferred(make_eg_opts(true)) isa SolveOptions{Nothing, Tuple{}, Nothing}
+        @test @inferred(make_eg_opts(false)) isa SolveOptions{Nothing, Tuple{}, Nothing}
+        make_ret_opts(r::Vector{TrackerOptions{Nothing}}) = SolveOptions(; retrack = r)
+        @test @inferred(make_ret_opts([TrackerOptions()])) isa
+            SolveOptions{Nothing, Vector{TrackerOptions{Nothing}}, Nothing}
+        @test @inferred(first_pass_options(SolveProfile.Default)) isa TrackerOptions{Nothing}
+        @test @inferred(default_retrack(SolveProfile.Default)) isa Vector{TrackerOptions{Nothing}}
+        @test @inferred(StartSystemOptions()) isa StartSystemOptions{Nothing, Nothing, Nothing}
         @test @inferred(MonodromyOptions()) isa MonodromyOptions
     end
 
@@ -69,6 +94,7 @@ end
     @test @inferred(ldiv!(u, LU, bvec)) === u
 
     H = @inferred ParameterHomotopy(IS_p, pv, qv)
+    @test @inferred(default_solve_options(H)) isa SolveOptions{Nothing, Tuple{}, Nothing}
     @test @inferred(retarget_homotopy!(H, pv, qv)) === H
 
     T = @inferred Tracker(H)

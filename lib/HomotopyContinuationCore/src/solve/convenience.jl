@@ -142,17 +142,19 @@ function _solve_many_subspaces(
         projective::Union{Bool, Symbol} = :auto,
         complex_twist::Symbol = :auto,
         rng::Random.AbstractRNG = Random.Xoshiro(),
-        certify::Union{Nothing, Symbol} = nothing,
-        profile::Symbol = :default,
+        certify::Union{Nothing, Symbol, CertifyMode.T} = CertifyMode.Auto,
+        profile::Union{Symbol, SolveProfile.T} = SolveProfile.Default,
         transform_result = nothing,
         flatten::Bool = false,
         seed = nothing,
         kwargs...,
     )
+    cert_m = _as_certify_mode(certify)
+    prof_m = _as_solve_profile(profile)
     if get(kwargs, :iterator_only, false) || !isnothing(get(kwargs, :stop_early_cb, nothing))
         opts = (;
             start_subspace, parameters, intrinsic, projective, complex_twist, rng,
-            certify, profile, kwargs...,
+            certify = cert_m, profile = prof_m, kwargs...,
         )
         return _target_results(target_subspaces, transform_result, flatten) do L
             _solve_subspace(F, starts; target_subspace = L, opts...)
@@ -170,8 +172,8 @@ function _solve_many_subspaces(
         rng = Random.Xoshiro(base_seed ⊻ UInt64(1))
     )
     is_ext = H1 isa ExtrinsicSubspaceHomotopy
-    cert_eff = _solve_certification(H1, profile, certify)
-    F_ext_base = (!is_ext && cert_eff !== :none) ?
+    cert_eff = _solve_certification(H1, prof_m, cert_m)
+    F_ext_base = (!is_ext && cert_eff !== CertifyMode.None) ?
         _build_extrinsic_target_system(H1.F, codim(ts_list[1]), H1.p_fixed) : nothing
 
     nw = _sweep_worker_count(kwargs)
@@ -207,11 +209,11 @@ function _solve_many_subspaces(
                 rng = Random.Xoshiro(base_seed ⊻ UInt64(idx))
             )
             raw_results[idx] = if is_ext
-                solve(Hw, starts; certify, profile, kw_in..., progress = false)
+                solve(Hw, starts; certify = cert_m, profile = prof_m, kw_in..., progress = false)
             else
                 starts_H = Vector{ComplexF64}[start_coordinates(Hw, s) for s in starts]
-                R_in = solve(Hw, starts_H; certify, profile, kw_in..., progress = false)
-                _ambient_result(R_in, Hw, L, certify, profile; F_ext_target = Fw, cert_cache = ccw)
+                R_in = solve(Hw, starts_H; certify = cert_m, profile = prof_m, kw_in..., progress = false)
+                _ambient_result(R_in, Hw, L, cert_m, prof_m; F_ext_target = Fw, cert_cache = ccw)
             end
         end
         return _format_sweep_results(raw_results, ts_list, transform_result, flatten)
@@ -226,11 +228,11 @@ function _solve_many_subspaces(
             rng = Random.Xoshiro(base_seed ⊻ UInt64(idx))
         )
         if is_ext
-            return solve(H1, starts; certify, profile, kwargs..., progress = false)
+            return solve(H1, starts; certify = cert_m, profile = prof_m, kwargs..., progress = false)
         end
         starts_H = Vector{ComplexF64}[start_coordinates(H1, s) for s in starts]
-        R_in = solve(H1, starts_H; certify, profile, kwargs..., progress = false)
-        _ambient_result(R_in, H1, L, certify, profile; F_ext_target = F_ext_base, cert_cache = cc_ext1)
+        R_in = solve(H1, starts_H; certify = cert_m, profile = prof_m, kwargs..., progress = false)
+        _ambient_result(R_in, H1, L, cert_m, prof_m; F_ext_target = F_ext_base, cert_cache = cc_ext1)
     end
 end
 

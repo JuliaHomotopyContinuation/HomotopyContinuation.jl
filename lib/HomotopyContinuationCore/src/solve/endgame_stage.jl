@@ -37,7 +37,7 @@ Base.@nospecializeinfer @noinline function _checkpoint_endgames_run!(
         @nospecialize(Hs), @nospecialize(Es), records::Vector{PathRecord},
         boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         ok_idx::Vector{Int}, @nospecialize(options), s_eg::Vector{Float64},
-        eo::EndgameOptions, certify::Symbol, r_e::Float64,
+        eo::EndgameOptions, certify::CertifyMode.T, r_e::Float64,
         certs::Union{Nothing, Vector{Union{Nothing, Certificate}}},
         Ws_ref::Union{Nothing, Base.RefValue},
         scratch::Base.RefValue{Union{Nothing, Vector{Any}}}
@@ -54,7 +54,7 @@ end
 Base.@nospecializeinfer function endgame_stage!(
         records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(starts),
         @nospecialize(options::TrackerOptions), @nospecialize(retrack), eo::EndgameOptions, r_e::Float64,
-        rtol::Float64, certify::Symbol = :none,
+        rtol::Float64, certify::CertifyMode.T = CertifyMode.None,
         certs::Union{Nothing, Vector{Union{Nothing, Certificate}}} = nothing;
         scale::Union{Nothing, Vector{Float64}} = nothing,
         Ws_ref::Union{Nothing, Base.RefValue} = nothing,
@@ -73,7 +73,7 @@ Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(
         records::Vector{PathRecord},
         @nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
         @nospecialize(retrack), eo::EndgameOptions, r_e::Float64, rtol::Float64,
-        certify::Symbol, @nospecialize(s_eg), @nospecialize(chart_templates),
+        certify::CertifyMode.T, @nospecialize(s_eg), @nospecialize(chart_templates),
         boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         @nospecialize(certs), deflation::DeflationOptions, @nospecialize(E), @nospecialize(dup_caches),
         sclusters::Vector{SingularCluster}, conflicts::Vector{Vector{Int}},
@@ -89,7 +89,7 @@ Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(
         nw = min(length(Hs), length(todo))
         Eks = _make_endgame_workers(
             view(Hs, 1:nw), starts; options = o, endgame = eo,
-            certify_level = certify, scale = s_eg, chart_templates
+            certify_level = _to_symbol(certify), scale = s_eg, chart_templates
         )
         each_path(Eks, length(todo)) do Ek, j
             i = todo[j]
@@ -110,7 +110,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(
         records::Vector{PathRecord},
         @nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
         @nospecialize(retrack), eo::EndgameOptions, r_e::Float64, rtol::Float64,
-        certify::Symbol, @nospecialize(certs::Union{Nothing, Vector{Union{Nothing, Certificate}}}),
+        certify::CertifyMode.T, @nospecialize(certs::Union{Nothing, Vector{Union{Nothing, Certificate}}}),
         @nospecialize(scale::Union{Nothing, Vector{Float64}}),
         @nospecialize(Ws_ref::Union{Nothing, Base.RefValue}),
         deflation::DeflationOptions, @nospecialize(Es_pool),
@@ -145,7 +145,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(
         Es_v
     else
         _make_endgame_workers(
-            Hs, starts; options, endgame = eo, certify_level = certify,
+            Hs, starts; options, endgame = eo, certify_level = _to_symbol(certify),
             scale, chart_templates
         )
     end

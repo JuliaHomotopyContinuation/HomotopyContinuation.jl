@@ -31,6 +31,7 @@ const WORKLOADS = (
     :parameter_sweep,
     :system_to_system_homotopy,
     :reusable_solver,
+    :typed_solve_options,
     :result_iterator,
     :tracker_track,
     :newton_refine,
@@ -235,6 +236,23 @@ function run(::Val{:modelkit_evaluation})
     tx[2] = (x[2], 0.5 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im)
     taylor!(u, Val(3), F, tx)
     return (u, U)
+end
+
+function run(::Val{:typed_solve_options})
+    F = square_system()
+    opts = SolveOptions(;
+        targets = SolveTargets.Regular,
+        profile = SolveProfile.Fast,
+        verify = VerifyMode.None,
+        certify = CertifyMode.Mild,
+        tearing = TearingMode.None,
+        endgame = EndgameMode.Disabled,
+        detours = DetourMode.Disabled,
+    )
+    start_opts = StartSystemOptions(; scaling = ScalingMode.Auto, seed = SEED)
+    R = solve(F, TotalDegree(), opts; start_options = start_opts, progress = false)
+    S = Solver(F, TotalDegree(), opts; start_options = start_opts)
+    return (R, solve(S; progress = false))
 end
 
 end

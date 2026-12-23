@@ -369,7 +369,7 @@ end
 Base.@nospecializeinfer function _solve_toric_stage1(
         H1::ToricHomotopy,
         @nospecialize(starts::AbstractVector);
-        profile::Symbol,
+        profile::SolveProfile.T,
         @nospecialize(options::TrackerOptions),
         @nospecialize(retrack),
         detours::DetourOptions,
@@ -388,7 +388,7 @@ end
 Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
         H1::ToricHomotopy,
         @nospecialize(starts::AbstractVector),
-        profile::Symbol,
+        profile::SolveProfile.T,
         @nospecialize(options::TrackerOptions),
         @nospecialize(retrack),
         detours::DetourOptions,
@@ -400,8 +400,8 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     )
     if !H1.has_cell_gauge
         return _solve_core(
-            H1, starts; targets = :regular, profile, options, retrack,
-            verify = :none, certify = :none, endgame = nothing, detours,
+            H1, starts; targets = SolveTargets.Regular, profile, options, retrack,
+            verify = VerifyMode.None, certify = CertifyMode.None, endgame = nothing, detours,
             expected = length(starts), rtol, workers, pool, batches
         )
     end
@@ -478,32 +478,20 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     )
 end
 
+default_solve_options(::ToricHomotopy) = SolveOptions(;
+    targets = SolveTargets.Regular,
+    verify = VerifyMode.None,
+    endgame = EndgameMode.Disabled,
+)
+
 # Direct `solve(H::ToricHomotopy, starts; ...)` override so callers of
 # `H, starts = polyhedral_start_system(F); R = solve(H, starts)` automatically get
 # unscaled shared-`y` solutions satisfying `H.F_generic(y) == 0` (even when `H.has_cell_gauge`).
-Base.@nospecializeinfer function _solve_homotopy(
-        H::ToricHomotopy, @nospecialize(starts::AbstractVector);
-        targets::Symbol = :regular, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing, TrackerOptions} = nothing),
-        @nospecialize(retrack = nothing),
-        verify::Symbol = :none, @nospecialize(certify::Union{Nothing, Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing, EndgameOptions, Symbol} = nothing),
-        @nospecialize(deflation::Union{Nothing, DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol, DetourOptions} = :default),
-        @nospecialize(expected::Union{Nothing, Int} = length(starts)),
-        rtol::Float64 = 1.0e-6, workers::Int = 1
-    )
-    _solve_homotopy_toric_impl(
-        H, starts, targets, profile, options, retrack, verify,
-        certify, endgame, deflation, detours, expected, rtol, workers
-    )
-end
-
 Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(
         H::ToricHomotopy,
-        @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
-        @nospecialize(options), @nospecialize(retrack), verify::Symbol,
-        @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
+        @nospecialize(starts::AbstractVector), targets::SolveTargets.T, profile::SolveProfile.T,
+        @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T,
+        certify::CertifyMode.T, @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int
     )
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
@@ -522,28 +510,30 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(
         H, starts; profile, options = opts_eff, retrack = retrack_eff,
         detours = det_eff, rtol, workers
     )
-    cert_eff === :none && return R
+    cert_eff === CertifyMode.None && return R
     _recertify_on_original(R, H.F_generic, nothing; certify = cert_eff, workers, rtol)
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(
+Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
         H::ToricHomotopy,
-        @nospecialize(starts::AbstractVector), d::Dict{Symbol, Any}
+        @nospecialize(starts::AbstractVector), opts::SolveOptions
     )
-    _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
+    exp_val = _resolve_expected(opts, length(starts))
+    eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
+    det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
     Base.inferencebarrier(_solve_homotopy_toric_impl)(
         H, starts,
-        get(d, :targets, :regular)::Symbol,
-        get(d, :profile, :default)::Symbol,
-        get(d, :options, nothing),
-        get(d, :retrack, nothing),
-        get(d, :verify, :none)::Symbol,
-        get(d, :certify, nothing),
-        get(d, :endgame, nothing),
-        get(d, :deflation, nothing),
-        get(d, :detours, :default),
-        get(d, :expected, length(starts)),
-        Float64(get(d, :rtol, 1.0e-6)),
-        Int(get(() -> _default_workers(H), d, :workers))
+        opts.targets,
+        opts.profile,
+        opts.use_custom_options ? opts.options : nothing,
+        opts.use_custom_retrack ? opts.retrack : nothing,
+        opts.verify,
+        opts.certify,
+        eg_in,
+        opts.use_custom_deflation ? opts.deflation : nothing,
+        det_in,
+        exp_val,
+        opts.rtol,
+        opts.workers
     )
 end

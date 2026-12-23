@@ -177,65 +177,8 @@ Base.@kwdef struct EndgameOptions
     rational_recovery_budget::Int = 0
 end
 
-function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
-    targets in (:regular, :isolated, :all) ||
-        throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
-    prof = if profile === :fast
-        (
-            confirm = :finite, confirm_budget = 800, max_unclosed_radii = 2, max_total_cost = 6_000,
-            max_dd_steps = 300, max_qd_steps = 30, max_cost_units = 8_000,
-            max_winding_search = 32,
-        )
-    elseif profile === :default
-        (
-            confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 20_000,
-            max_winding_search = 64,
-        )
-    elseif profile === :thorough
-        (
-            confirm = :all, confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
-            max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
-            max_qd_retries = 2, max_qd_detours = 6,
-            max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048,
-        )
-    else
-        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    end
-    targ = if targets === :regular
-        (
-            confirm = :all, run_puiseux = false, run_cauchy = false, chart_mode = :rescue_only,
-            drop_positive_dim = true, check_cycles = false,
-        )
-    elseif targets === :isolated
-        (
-            run_puiseux = true, run_cauchy = true, chart_mode = :fast_infinity,
-            drop_positive_dim = true, check_cycles = true,
-        )
-    else
-        (
-            confirm = :all, run_puiseux = true, run_cauchy = true, chart_mode = :full,
-            drop_positive_dim = false, check_cycles = true,
-        )
-    end
-    base = merge(prof, targ)
-    merged = merge(base, values(kw))
-    # Keep the automatic work allowance for a larger confirmation budget.
-    # Respect explicit limits for both the search and the individual attempt.
-    if !haskey(kw, :max_total_cost) && merged.confirm_budget > prof.confirm_budget
-        merged = merge(merged, (max_total_cost = max(merged.max_total_cost, 15 * merged.confirm_budget),))
-        if !haskey(kw, :max_cost_units)
-            merged = merge(
-                merged, (
-                    max_cost_units = max(
-                        get(merged, :max_cost_units, 25_000),
-                        merged.max_total_cost
-                    ),
-                )
-            )
-        end
-    end
-    return EndgameOptions(; merged...)
-end
+EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...) =
+    EndgameOptions(_as_solve_targets(targets), _as_solve_profile(profile); kw...)
 
 Base.show(io::IO, ::MIME"text/plain", o::EndgameOptions) =
     _print_block(io -> _print_fieldnames(io, o), io)

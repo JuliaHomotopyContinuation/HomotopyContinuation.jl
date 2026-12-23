@@ -138,23 +138,25 @@ Base.@nospecializeinfer @noinline function _transport_membership(
         H = linear_subspace_homotopy(W.support, W.slice, L; intrinsic, rng = Random.Xoshiro(seed))
         is_ext = H isa ExtrinsicSubspaceHomotopy
         coords = is_ext ? W.points : Vector{ComplexF64}[start_coordinates(H, s) for s in W.points]
-        options, retrack, _, endgame, deflation, detours =
-            _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
+        options, retrack, _, endgame, deflation, detours = _resolve_solve_options(
+            H, SolveTargets.All, SolveProfile.Default, nothing, nothing,
+            CertifyMode.None, EndgameMode.Auto, nothing, DetourMode.Default
+        )
         chunk = 8
         n_chunks = cld(D, chunk)
         nw = D >= 48 ? max(1, min(workers, Threads.nthreads(:default), cld(n_chunks, 2))) : 1
         if nw == 1
             chk = _OnSystemChecker(W.support, L)
-            pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, 1)
+            pool = _build_solver_pool(H, options, retrack, VerifyMode.All, CertifyMode.None, endgame, 1)
             regular = _Point[]
             sizehint!(regular, D)
             for ci in 1:n_chunks
                 lo = (ci - 1) * chunk + 1
                 hi = min(D, ci * chunk)
                 R_c = _solve_core(
-                    H, coords[lo:hi]; targets = :all, profile = :default,
-                    options, retrack, verify = :all, certify = :none, endgame, deflation,
-                    detours, expected = nothing, rtol = 1.0e-6, workers = 1, pool
+                    H, coords[lo:hi]; targets = SolveTargets.All, profile = SolveProfile.Default,
+                    options, retrack, verify = VerifyMode.All, certify = CertifyMode.None,
+                    endgame, deflation, detours, expected = nothing, rtol = 1.0e-6, workers = 1, pool
                 )
                 for r in R_c.records
                     x_amb = is_ext ? r.x :
@@ -175,7 +177,7 @@ Base.@nospecializeinfer @noinline function _transport_membership(
             work = [
                 begin
                     Hw = k == 1 ? H : worker_homotopy(H)
-                    pw = _build_solver_pool(Hw, options, retrack, :all, :none, endgame, 1)
+                    pw = _build_solver_pool(Hw, options, retrack, VerifyMode.All, CertifyMode.None, endgame, 1)
                     chkw = k == 1 ? chk0 : _worker_on_system_checker(chk0)
                     (Hw, pw, chkw)
                 end
@@ -187,9 +189,9 @@ Base.@nospecializeinfer @noinline function _transport_membership(
                 lo = (ci - 1) * chunk + 1
                 hi = min(D, ci * chunk)
                 R_c = _solve_core(
-                    Hw, coords[lo:hi]; targets = :all, profile = :default,
-                    options, retrack, verify = :all, certify = :none, endgame, deflation,
-                    detours, expected = nothing, rtol = 1.0e-6, workers = 1, pool = pw
+                    Hw, coords[lo:hi]; targets = SolveTargets.All, profile = SolveProfile.Default,
+                    options, retrack, verify = VerifyMode.All, certify = CertifyMode.None,
+                    endgame, deflation, detours, expected = nothing, rtol = 1.0e-6, workers = 1, pool = pw
                 )
                 reg_c = chunk_regular[ci]
                 for r in R_c.records

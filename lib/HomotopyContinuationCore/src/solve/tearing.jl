@@ -52,7 +52,7 @@ function _independent_bilinear_eliminations(torn::ModelKit.TornSystem)
 end
 
 @noinline function _maybe_tear_system_core(
-        sys::ModelKit.System, mode::Symbol,
+        sys::ModelKit.System, mode::TearingMode.T,
         parameter_homotopy::Bool
     )::Union{Nothing, ModelKit.TornSystem}
     m, n = size(sys)
@@ -69,7 +69,7 @@ end
         ana_core.is_polynomial || return nothing
         orig_max = maximum(ana_orig.total_degrees; init = 1)
         core_max = maximum(ana_core.total_degrees; init = 0)
-        if mode === :aggressive
+        if mode === TearingMode.Aggressive
             (core_max <= max(4 * orig_max, 16)) || return nothing
             (n <= 4 && core_max > orig_max) && return nothing
         else
@@ -83,8 +83,8 @@ end
                     _independent_bilinear_eliminations(torn) || return nothing
             end
         end
-    elseif mode === :aggressive
-        # Even in `:aggressive` mode, never eliminate a non-polynomial (rational) equation,
+    elseif mode === TearingMode.Aggressive
+        # Even in aggressive mode, never eliminate a non-polynomial (rational) equation,
         # which could hide a denominator pole on the eliminated branch.
         all(e -> ana_orig.total_degrees[e.equation_index] >= 0, torn.eliminations) || return nothing
     else
@@ -94,7 +94,7 @@ end
 end
 
 function _maybe_tear_system(
-        sys::ModelKit.System; mode::Symbol = :safe,
+        sys::ModelKit.System; mode::Union{TearingMode.T, Symbol} = TearingMode.Safe,
         parameter_homotopy::Bool = false
     )
     m, n = size(sys)
@@ -103,7 +103,7 @@ function _maybe_tear_system(
     # equations for certification and for seed discovery.
     (m == n && n >= 2) || return nothing
     _sys_has_linear_pivot_cand(sys) || return nothing
-    return Base.inferencebarrier(_maybe_tear_system_core)(sys, mode, parameter_homotopy)::Union{Nothing, ModelKit.TornSystem}
+    return Base.inferencebarrier(_maybe_tear_system_core)(sys, _as_tearing_mode(mode), parameter_homotopy)::Union{Nothing, ModelKit.TornSystem}
 end
 
 function _lift_point_dd(
@@ -456,13 +456,13 @@ function _solve_torn(
         H::ParameterHomotopy{ModelKit.InterpretedSystem},
         torn::ModelKit.TornSystem,
         @nospecialize(starts::AbstractVector);
-        targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
+        targets::SolveTargets.T = SolveTargets.Isolated, profile::SolveProfile.T = SolveProfile.Default,
+        @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T, certify::CertifyMode.T,
         @nospecialize(endgame),
         deflation::DeflationOptions = DeflationOptions(targets, profile),
         detours::DetourOptions = DetourOptions(profile),
         @nospecialize(expected), rtol::Float64, @nospecialize(normalize::Real),
-        normalize_path::Symbol, workers::Int,
+        normalize_path::NormalizePath.T, workers::Int,
         @nospecialize(plan::Union{Nothing, _TornPlan} = nothing),
         @nospecialize(core_solver = nothing),
         @nospecialize(lift_bufs = nothing),
@@ -478,10 +478,10 @@ end
         H::ParameterHomotopy{ModelKit.InterpretedSystem},
         torn::ModelKit.TornSystem,
         @nospecialize(starts::AbstractVector),
-        targets::Symbol, profile::Symbol,
-        @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
+        targets::SolveTargets.T, profile::SolveProfile.T,
+        @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T, certify::CertifyMode.T,
         @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
-        @nospecialize(expected), rtol::Float64, normalize::Float64, normalize_path::Symbol,
+        @nospecialize(expected), rtol::Float64, normalize::Float64, normalize_path::NormalizePath.T,
         workers::Int, @nospecialize(plan), @nospecialize(core_solver), @nospecialize(lift_bufs),
     )
     core_idx = torn.core_var_indices
@@ -503,7 +503,7 @@ end
         _solve_homotopy(
             H_core, starts_core; targets, profile, options, retrack, verify, certify,
             endgame, deflation, detours, expected, rtol, normalize, normalize_path, workers,
-            tearing = :none
+            tearing = TearingMode.None
         )
     end
 
@@ -530,7 +530,7 @@ end
     else
         t0 = time()
         c = _lift_certificates(
-            R_core.certification, H.F, F_lift, torn, H.q, certify,
+            R_core.certification, H.F, F_lift, torn, H.q, _to_symbol(certify),
             ev_dd, q_dd, x_dd_buf, out_dd_buf
         )
         # Update certified record endpoints to the high-precision lifted Arb midpoints so
@@ -554,7 +554,7 @@ end
             # A product can overflow even when all retained coordinates are finite.
             all(isfinite, r.x) || push!(bad_set, r.start)
         elseif r.kind !== :singular && r.kind !== :at_infinity &&
-                (targets !== :regular || r.endgame === nothing || r.kind === :failed)
+                (targets !== SolveTargets.Regular || r.endgame === nothing || r.kind === :failed)
             push!(bad_set, r.start)
         end
     end
@@ -585,20 +585,20 @@ end
 
     I_bad = sort!(collect(bad_set))
     if length(I_bad) == length(starts)
-        return solve(
+        return _solve_homotopy(
             H, starts; targets, profile, options, retrack, verify, certify, endgame,
             deflation, detours, expected, rtol, normalize, normalize_path, workers,
-            tearing = :none
+            tearing = TearingMode.None
         )
     end
 
     H_fb = R_core.normalized === :geometric && H.path === :linear ?
         ParameterHomotopy(H.F, H.p, H.q; path = :geometric) : H
     norm_fb = R_core.normalized === :geometric ? Inf : normalize
-    R_fb = solve(
+    R_fb = _solve_homotopy(
         H_fb, starts[I_bad]; targets, profile, options, retrack, verify, certify, endgame,
         deflation, detours, expected = nothing, rtol, normalize = norm_fb, normalize_path,
-        workers, tearing = :none
+        workers, tearing = TearingMode.None
     )
 
     # Preserve already-lifted certificates for untouched paths and fallback certificates for I_bad
@@ -645,7 +645,7 @@ end
     final_unsure = sort!(Int[I_bad[m] for m in R_fb.unsure])
     merged_cert = nothing
 
-    if certify !== :none
+    if certify !== CertifyMode.None
         merged_cert = _certify_records!(
             lifted_records, final_conflicts, final_unsure,
             H.F, H.q, R_core.endgame, certify, rtol, seconds;

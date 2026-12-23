@@ -666,27 +666,8 @@ end
 with_options(o::DetourOptions; kw...) =
     DetourOptions(; (f => getfield(o, f) for f in fieldnames(DetourOptions))..., kw...)
 
-function DetourOptions(profile::Symbol; mode::Union{Nothing, Symbol} = nothing, kw...)
-    prof = if profile === :fast
-        (mode = :local, max_radii = 1, max_chords = 2)
-    elseif profile === :default
-        (mode = :local, max_radii = 2, max_chords = 4)
-    elseif profile === :thorough
-        (mode = :local, max_radii = 4, max_chords = 8)
-    else
-        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    end
-    m = mode === nothing ? prof.mode : mode
-    m in (:none, :local) ||
-        throw(ArgumentError("detours mode must be :none or :local, got :$m"))
-    return DetourOptions(; merge(merge(prof, (mode = m,)), values(kw))...)
-end
-
-function resolve_detour_options(detours::Union{Symbol, DetourOptions}, profile::Symbol)
-    detours isa DetourOptions && return detours
-    detours === :default && return DetourOptions(profile)
-    return DetourOptions(profile; mode = detours)
-end
+DetourOptions(profile::Symbol; mode::Union{Nothing, Symbol} = nothing, kw...) =
+    DetourOptions(_as_solve_profile(profile); mode, kw...)
 
 # Base first-pass settings for solve. Short DD/QD budgets let a stalled
 # start-system path move on to detour retracking. Parameter paths and
@@ -702,23 +683,7 @@ const DEFAULT_RETRACK = (TrackerOptions(), TrackerOptions(; β_τ = 0.1))
 # Settings of the reverse checks: independent of the options that produced the path.
 _reverse_options(factorization) = TrackerOptions(; factorization)
 
-function first_pass_options(profile::Symbol)
-    return if profile === :fast
-        TrackerOptions(
-            :fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300,
-            max_qd_steps = 30, regular = _REGULAR_DEFAULT
-        )
-    elseif profile === :default
-        DEFAULT_FIRST_PASS
-    elseif profile === :thorough
-        TrackerOptions(
-            :thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500,
-            max_qd_steps = 250, regular = _REGULAR_DEFAULT
-        )
-    else
-        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    end
-end
+first_pass_options(profile::Symbol) = first_pass_options(_as_solve_profile(profile))
 
 # A regular parameter path can spend hundreds of steps in double-double
 # precision and still be advancing. Raise the work limit with the step limits.
@@ -733,17 +698,7 @@ function _regular_tracking_options(o::TrackerOptions)
     )
 end
 
-function default_retrack(profile::Symbol)
-    return if profile === :fast
-        (TrackerOptions(:fast),)
-    elseif profile === :default
-        DEFAULT_RETRACK
-    elseif profile === :thorough
-        (TrackerOptions(:thorough), TrackerOptions(:thorough; β_τ = 0.1))
-    else
-        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    end
-end
+default_retrack(profile::Symbol) = default_retrack(_as_solve_profile(profile))
 
 # Unconverged endpoints without a close neighbour are certified at this level and up to this
 # Arb precision, whatever `certify` says: Float64 and double-double balls cannot certify

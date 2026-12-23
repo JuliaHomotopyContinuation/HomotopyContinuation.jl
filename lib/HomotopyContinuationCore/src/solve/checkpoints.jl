@@ -30,8 +30,8 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
     return
 end
 
-function _checkpoint_endgames!(run!, batches, H, records, certs, indices, options, scale, eo, level)
-    signature = _checkpoint_hash((_start_data(H), options, scale, eo, level))
+function _checkpoint_endgames!(run!, batches, H, records, certs, indices, options, scale, eo, level::CertifyMode.T)
+    signature = _checkpoint_hash((_start_data(H), options, scale, eo, _to_symbol(level)))
     n = size(H, 2)
     done = 0
     for chunk in Iterators.partition(indices, batches.size)

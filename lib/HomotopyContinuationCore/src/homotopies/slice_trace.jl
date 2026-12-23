@@ -213,13 +213,22 @@ end
 function _trace_translate(F, xs, p0, p, workers, profile; options = nothing, retrack = nothing)
     H = ParameterHomotopy(F, p0, ComplexF64.(p))
     # A trace check can run on a graph worker. It must not open another panel.
-    opts = (;
-        targets = :regular, certify = :none, verify = :none, endgame = nothing,
-        workers, tearing = :none, normalize = Inf, progress = nothing,
+    prof_m = _as_solve_profile(profile)
+    opts = SolveOptions(;
+        targets = SolveTargets.Regular, profile = prof_m, options, retrack,
+        certify = CertifyMode.None, verify = VerifyMode.None,
+        endgame = EndgameMode.Disabled, workers, tearing = TearingMode.None,
+        normalize = Inf,
     )
-    R = solve(H, xs; profile, options, retrack, opts...)
-    if profile === :fast && !all(is_success, R.records)
-        R = solve(H, xs; profile = :default, opts...)
+    R = solve(H, xs, opts; progress = nothing)
+    if prof_m === SolveProfile.Fast && !all(is_success, R.records)
+        opts_def = SolveOptions(;
+            targets = SolveTargets.Regular, profile = SolveProfile.Default,
+            certify = CertifyMode.None, verify = VerifyMode.None,
+            endgame = EndgameMode.Disabled, workers, tearing = TearingMode.None,
+            normalize = Inf,
+        )
+        R = solve(H, xs, opts_def; progress = nothing)
     end
     return R.records
 end

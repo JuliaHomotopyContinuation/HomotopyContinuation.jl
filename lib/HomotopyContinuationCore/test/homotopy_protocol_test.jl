@@ -370,7 +370,9 @@ end
         F_sys = ModelKit.System([x1^2 - 2, x2^2 - 3], [x1, x2])
         H = make_general_homotopy(F_sys, G_sys)
         pool = HomotopyContinuationCore._build_solver_pool(
-            H, TrackerOptions(), TrackerOptions[], :none, :none, nothing, 1
+            H, TrackerOptions(), TrackerOptions[],
+            HomotopyContinuationCore.VerifyMode.None,
+            HomotopyContinuationCore.CertifyMode.None, nothing, 1
         )
         @test pool.Ws_ref[] !== nothing
         @test length(pool.Ws_ref[]) == 1
