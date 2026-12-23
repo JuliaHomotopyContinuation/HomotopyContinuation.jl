@@ -1,7 +1,7 @@
 export deflate_lvz
 
 """
-    deflate_lvz(F, L, point; max_depth=4, rtol=1e-9, seed=0, workers=1)
+    deflate_lvz(F, L, point; max_depth=4, rtol=1e-9, seed=0, threading=true)
 
 Slice-constrained Leykin-Verschelde-Zhao (LVZ) lifted deflation (adapted from
 Bertini's `deflation.c` / `membership_junk.c`). Augments `F(x) = 0` with auxiliary
@@ -11,7 +11,8 @@ translates `L.A * x = L.b + v` preserve `ker(L.A)`, the deflated system works
 directly in parallel-slice transport, monodromy, and trace tests at high codimension.
 """
 function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
-        max_depth::Int = 4, rtol::Real = 1e-9, seed::Integer = 0, workers::Int = 1)
+        max_depth::Int = 4, rtol::Real = 1e-9, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading))
     sys = _geometry_system(F)
     orig_vars = variables(sys)
     n_orig = length(orig_vars)
@@ -408,7 +409,7 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
             length(W.support) > codim(W) || break
             rows = _square_rows(W.support, codim(W), Random.Xoshiro(seed))
             F = System(rows, variables(W.support))
-            C = certify(_sliced_system(F, W.slice), W.points)
+            C = certify(_sliced_system(F, W.slice), W.points; workers = 1)
             ndistinct_certified(C) == degree(W) && distinctness_proven(C) || break
             V = WitnessSet(W.system, F, W.slice, W.points, C, :supplied, :untested)
         end

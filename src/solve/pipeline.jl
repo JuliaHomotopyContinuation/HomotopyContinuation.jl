@@ -165,7 +165,7 @@ end
           options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
           endgame = :auto, deflation = nothing, detours = :default,
           expected = endgame === nothing ? length(starts) : nothing,
-          rtol = 1e-6, normalize = 1e6, normalize_path = :auto, workers = 1,
+          rtol = 1e-6, normalize = 1e6, normalize_path = :auto, threading = true,
           tearing = :safe) -> SolveResult
 
 Track every start solution of `H(x, 0) = 0` to `t = 1` and resolve the set.
@@ -329,7 +329,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
             Float64(get(d, :rtol, 1e-6)),
             Float64(get(d, :normalize, 1e6)),
             get(d, :normalize_path, :auto)::Symbol,
-            Int(get(d, :workers, 1)),
+            Int(get(() -> _default_workers(H), d, :workers)),
             get(d, :tearing, :safe)::Symbol)
     elseif H isa ToricHomotopy
         _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
@@ -345,7 +345,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
             get(d, :detours, :default),
             get(d, :expected, length(starts)),
             Float64(get(d, :rtol, 1e-6)),
-            Int(get(d, :workers, 1)))
+            Int(get(() -> _default_workers(H), d, :workers)))
     end
     _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
     eg = get(d, :endgame, :auto)
@@ -362,7 +362,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
         get(d, :detours, :default),
         get(d, :expected, exp_default),
         Float64(get(d, :rtol, 1e-6)),
-        Int(get(d, :workers, 1)))
+        Int(get(() -> _default_workers(H), d, :workers)))
 end
 
 Base.@nospecializeinfer @noinline _stream_homotopy_dict(@nospecialize(H), @nospecialize(starts),
@@ -568,7 +568,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
                 _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
                 F_ext_target
             p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache)
+            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
         end
     end
     with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)

@@ -22,7 +22,8 @@ slice rows and add complementary source rows to cut the generic fiber.
 Keep the lifts of each image point. The image can omit points of its closure.
 """
 function project_witness(W::WitnessSet, A::AbstractMatrix; seed::Integer = 0, tol::Real = 1e-8,
-    workers::Int = 1, checkpoints = nothing, checkpoint_revision::Int = 1)
+    threading::Bool = true, workers::Int = _default_workers(threading),
+    checkpoints = nothing, checkpoint_revision::Int = 1)
     m, n = size(A)
     m > 0 && n == ambient_dim(W) || throw(DimensionMismatch("invalid projection matrix"))
     isempty(W.points) && throw(ArgumentError("projection requires witnesses"))
@@ -168,7 +169,8 @@ Use one patch per projective factor. Each tuple of cut counts specifies
 one multidegree entry. Supply multihomogeneous equations.
 """
 function projective_witness_sets(F, dimensions; groups = nothing, seed::Integer = 0,
-    workers::Int = 1, checkpoints = nothing, retry::Bool = true, kwargs...)
+    threading::Bool = true, workers::Int = _default_workers(threading),
+    checkpoints = nothing, retry::Bool = true, kwargs...)
     (; vars, blocks, rows, patches, linear, rng) = _projective_chart(F, groups, seed)
     answers = NamedTuple[]
     for counts in dimensions
@@ -286,7 +288,8 @@ Collect real regular critical points and isolated real points of the
 Jacobian rank-drop locus. The output is a sample. It cannot certify
 emptiness or count connected components.
 """
-function real_points_per_component(F, center::AbstractVector{<:Real}; seed::Integer = 0, workers::Int = 1,
+function real_points_per_component(F, center::AbstractVector{<:Real}; seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
     checkpoints = nothing, checkpoint_revision::Int = 1)
     sys = _geometry_system(F)
     all(f -> all(isreal, last(exponents_coefficients(f, variables(sys)))), ModelKit.inline_defs(sys)) ||
@@ -311,7 +314,8 @@ for a proper intersection. A nontransverse endpoint is retained in the
 path report. Use `intersect_witness_sets` to search for excess dimensions.
 """
 function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
-    checkpoints = nothing, workers::Int = 1, checkpoint_revision::Int = 1)
+    checkpoints = nothing,
+    threading::Bool = true, workers::Int = _default_workers(threading), checkpoint_revision::Int = 1)
     vars = variables(X.support)
     vars == variables(Y.support) || throw(ArgumentError("different variable orders"))
     n = length(vars)
@@ -354,7 +358,8 @@ slice has regular witnesses. Keep the system before deflation in `W.system`.
 A special point can give a different rank sequence from the generic point.
 """
 function deflate_witness(F, L::LinearSubspace, points; max_depth::Int = 3,
-    rtol::Real = 1e-9, max_minors::Int = 10_000, workers::Int = 1)
+    rtol::Real = 1e-9, max_minors::Int = 10_000,
+    threading::Bool = true, workers::Int = _default_workers(threading))
     sys = _geometry_system(F)
     vars = variables(sys)
     current = System(ModelKit.inline_defs(sys), vars)

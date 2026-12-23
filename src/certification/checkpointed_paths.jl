@@ -85,7 +85,8 @@ certificates are trusted on reuse. For independent tracking repeat from leg 1.
 function checkpointed_certify_paths(
     store::_CheckpointDestination, F, starts::AbstractVector{<:AbstractVector}, waypoints::AbstractVector;
     batch_size::Int = 64, restart_from::Union{Nothing,Int} = nothing,
-    workers::Int = Threads.nthreads(:default), revision::Integer = 1, leg_options::AbstractDict = Dict(),
+    threading::Bool = true, workers::Int = _default_workers(threading),
+    revision::Integer = 1, leg_options::AbstractDict = Dict(),
     retry::Bool = true,
     preconditioner::Symbol = :taylor1, max_steps::Int = 50_000, max_precision::Int = 1024,
     min_step::Float64 = 1e-14, initial_step::Float64 = 0.25,

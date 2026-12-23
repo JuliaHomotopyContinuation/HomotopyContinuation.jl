@@ -256,7 +256,7 @@ function _cofactor_cut(W, points, h)
     nodes = [ModelKit._node(f.id) for f in rows]
     ids = unique([i for n in nodes if n.kind === ModelKit.NK_MUL for (i, _) in n.mul_factors])
     isempty(ids) && return nothing
-    starts = certify(_sliced_system(W.support, W.slice), points)
+    starts = certify(_sliced_system(W.support, W.slice), points; workers = 1)
     distinctness_proven(starts) && ndistinct_certified(starts) == length(points) || return nothing
     factors = System(ModelKit._expr_from_id.(ids), vars)
     evaluator = ModelKit.interpreter(Vector{CDisk}, factors)
@@ -291,7 +291,7 @@ function _cofactor_cut(W, points, h)
     length(support) >= codim(W) || return nothing
     full = _sliced_system(support, W.slice)
     all(x -> _on_system(full, x), points) || return nothing
-    C = certify(full, points)
+    C = certify(full, points; workers = 1)
     distinctness_proven(C) && ndistinct_certified(C) == length(points) || return nothing
     WitnessSet(W.system, support, W.slice, points, C, W.coverage, :untested), g
 end
@@ -515,7 +515,8 @@ The result is a collection of witness candidates. Call `decompose` to split it.
 """
 Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :u_generation,
     seed::Integer = 0, @nospecialize(progress = nothing),
-    @nospecialize(target_parameters = nothing), workers::Int = 1,
+    @nospecialize(target_parameters = nothing),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
@@ -660,7 +661,9 @@ end
 
 """Intersect with a polynomial or rational equation. Exclude poles of all original rows."""
 Base.@nospecializeinfer function intersect_hypersurface(W::WitnessSet, h; seed::Integer = 0,
-    method::Symbol = :u_generation, workers::Int = 1, @nospecialize(checkpoints = nothing),
+    method::Symbol = :u_generation,
+    threading::Bool = true, workers::Int = _default_workers(threading),
+    @nospecialize(checkpoints = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
     certify_overdetermined::Bool = false, trace_tol::Real = 1e-6)

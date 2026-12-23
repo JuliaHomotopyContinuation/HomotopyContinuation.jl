@@ -532,7 +532,8 @@ function _project_cert_boxes(π::AbstractProjectionMap, certs::AbstractVector{Ce
         prec::Int = 192, workers::Int = 1)
     K = length(certs)
     boxes = Vector{Union{Nothing,Vector{CDisk}}}(undef, K)
-    ok = trues(K)
+    # Not a BitVector: workers write neighboring entries at the same time.
+    ok = fill(true, K)
     K == 0 && return boxes, ok
     nw = max(1, min(workers, Threads.nthreads(:default), K))
     if nw <= 1 || K < 32
@@ -1194,7 +1195,7 @@ function _projected_trace_on_param_system(F_param::InterpretedSystem, π::Abstra
 end
 
 """
-    projected_trace_test(PW::PseudoWitnessSet; orientations=2, seed=0, workers=1, polish_dd=true, tol=1e-8)
+    projected_trace_test(PW::PseudoWitnessSet; orientations=2, seed=0, threading=true, polish_dd=true, tol=1e-8)
 
 Verify completeness of a `PseudoWitnessSet` using the projected (downstairs) trace test
 (Leykin-Rodriguez-Sottile Rem. 7-8; Chen-Kileel 2019).
@@ -1207,7 +1208,8 @@ independent complex directions.
 projected_trace_test(PW::PseudoWitnessSet; kwargs...) =
     TraceTestResult(merge((; test = :projected), _projected_trace_test_impl(PW; kwargs...)))
 function _projected_trace_test_impl(PW::PseudoWitnessSet;
-        orientations::Int = 2, seed::Integer = 0, workers::Int = 1,
+        orientations::Int = 2, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
     d = PW.image_dim
     if d == 0
@@ -1229,7 +1231,7 @@ function _projected_trace_test_impl(PW::PseudoWitnessSet;
 end
 
 """
-    fiber_trace_test(PW::PseudoWitnessSet; max_fibers=3, orientations=2, seed=0, workers=1, tol=1e-8)
+    fiber_trace_test(PW::PseudoWitnessSet; max_fibers=3, orientations=2, seed=0, threading=true, tol=1e-8)
 
 Verify completeness of generic fiber slices `π⁻¹(yᵢ) ∩ X ∩ L_fib` when `PW.lift_mode === :all_lifts`
 and `PW.fiber_dim > 0`. Holds `PW.image_slice` fixed and translates `PW.fiber_slice` parallel
@@ -1239,7 +1241,8 @@ fiber_trace_test(PW::PseudoWitnessSet; kwargs...) =
     TraceTestResult(merge((; test = :fiber), _fiber_trace_test_impl(PW; kwargs...)))
 function _fiber_trace_test_impl(PW::PseudoWitnessSet;
         max_fibers::Int = 3, orientations::Int = 2, seed::Integer = 0,
-        workers::Int = 1, step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
     f = PW.fiber_dim
     if f == 0 || PW.lift_mode !== :all_lifts || isempty(PW.lifts)
         return (; status = :not_applicable, error = 0.0, fiber_errors = Float64[],
@@ -2131,7 +2134,8 @@ Construct a verified `PseudoWitnessSet` representing `Y = closure(π(X))`.
 """
 Base.@nospecializeinfer function pseudo_witness_set(W::WitnessSet, @nospecialize(map);
         method::Symbol = :auto, seed::Integer = 0, tol::Real = 1e-8,
-        workers::Int = 1, do_trace::Bool = true, trace_orientations::Int = 2,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        do_trace::Bool = true, trace_orientations::Int = 2,
         trace_tol::Real = 1e-8, retry::Bool = true,
         certify_overdetermined::Bool = false,
         max_loops_no_progress::Int = 4, max_loops::Int = 200,
@@ -2179,7 +2183,8 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(F::Union{Nothi
         @nospecialize(map);
         @nospecialize(seed_point = nothing), @nospecialize(seed_points = nothing),
         @nospecialize(target_parameters = nothing), seed::Integer = 0,
-        workers::Int = 1, max_loops_no_progress::Int = 4,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        max_loops_no_progress::Int = 4,
         max_loops::Int = 200, max_points::Int = 100_000,
         max_attempts::Int = 4, do_trace::Bool = true,
         trace_orientations::Int = 2, trace_tol::Real = 1e-8,
@@ -2247,7 +2252,8 @@ end
 Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractProjectionMap);
         @nospecialize(seed_point = nothing), @nospecialize(seed_points = nothing),
         @nospecialize(target_parameters = nothing), seed::Integer = 0,
-        workers::Int = 1, max_loops_no_progress::Int = 4,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        max_loops_no_progress::Int = 4,
         max_loops::Int = 200, max_points::Int = 100_000,
         max_attempts::Int = 4, do_trace::Bool = true,
         trace_orientations::Int = 2, trace_tol::Real = 1e-8,
@@ -2260,13 +2266,14 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractPr
 end
 
 """
-    project_decomposition(D::NumericalDecomposition, map; seed=0, workers=1, method=:auto, prune=false, ...)
+    project_decomposition(D::NumericalDecomposition, map; seed=0, threading=true, method=:auto, prune=false, ...)
 
 Project every irreducible component of a `NumericalDecomposition` under `map`, supporting
 reducible and mixed-image-dimension varieties.
 """
 Base.@nospecializeinfer function project_decomposition(D::NumericalDecomposition,
-        @nospecialize(map); seed::Integer = 0, workers::Int = 1, method::Symbol = :auto,
+        @nospecialize(map); seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), method::Symbol = :auto,
         do_trace::Bool = true, trace_orientations::Int = 2,
         trace_tol::Real = 1e-8, tol::Real = 1e-8, retry::Bool = true,
         prune::Bool = false, certify_overdetermined::Bool = false,
@@ -2318,7 +2325,8 @@ end
 ## 9. Phase 1 Verification Integration (`audit`, `cross_check`, `verify_pseudo_witness`)
 ##########################################################################
 
-function audit(PW::PseudoWitnessSet; workers::Int = 1, dd_tol::Real = 1e-10)
+function audit(PW::PseudoWitnessSet;
+        threading::Bool = true, workers::Int = _default_workers(threading), dd_tol::Real = 1e-10)
     accounting = Pair{Int,PathAccounting}[]
     findings = AuditFinding[]
     handles = PathReplayHandle[]
@@ -2426,7 +2434,8 @@ function audit(PW::PseudoWitnessSet; workers::Int = 1, dd_tol::Real = 1e-10)
     AuditReport(status, ev_level, accounting, findings, [card], handles)
 end
 
-function audit(PD::ProjectedDecomposition; workers::Int = 1, dd_tol::Real = 1e-10)
+function audit(PD::ProjectedDecomposition;
+        threading::Bool = true, workers::Int = _default_workers(threading), dd_tol::Real = 1e-10)
     accounting = Pair{Int,PathAccounting}[]
     findings = AuditFinding[]
     cards = EvidenceCard[]
@@ -2461,7 +2470,7 @@ function audit(PD::ProjectedDecomposition; workers::Int = 1, dd_tol::Real = 1e-1
 end
 
 """
-    cross_check(PW::PseudoWitnessSet; checks=:auto, seed=0, workers=1, tol=1e-8)
+    cross_check(PW::PseudoWitnessSet; checks=:auto, seed=0, threading=true, tol=1e-8)
 
 Run independent verification cross-checks on a `PseudoWitnessSet`:
 - `:projected_trace`: fresh multi-orientation DD projected trace test
@@ -2471,7 +2480,8 @@ Run independent verification cross-checks on a `PseudoWitnessSet`:
 - `:monodromy_vs_specialization`: independent monodromy discovery from one seed point comparing discovered image degree
 """
 Base.@nospecializeinfer function cross_check(PW::PseudoWitnessSet;
-        @nospecialize(checks = :auto), seed::Integer = 0, workers::Int = 1,
+        @nospecialize(checks = :auto), seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         tol::Real = 1e-8, trace_orientations::Int = 3)
     requested = if checks === :auto
         Symbol[:projected_trace, :fiber_trace, :fresh_image_slice, :overdetermined_dd]
@@ -2603,7 +2613,7 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
 end
 
 """
-    verify_pseudo_witness(PW::PseudoWitnessSet; level=:standard, seed=0, workers=1, tol=1e-8)
+    verify_pseudo_witness(PW::PseudoWitnessSet; level=:standard, seed=0, threading=true, tol=1e-8)
 
 End-to-end audit and independent cross-checking of a `PseudoWitnessSet`.
 Levels:
@@ -2612,7 +2622,8 @@ Levels:
 - `:paranoid`: adds `:monodromy_vs_specialization`
 """
 Base.@nospecializeinfer function verify_pseudo_witness(PW::PseudoWitnessSet;
-        level::Symbol = :standard, seed::Integer = 0, workers::Int = 1, tol::Real = 1e-8)
+        level::Symbol = :standard, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
     _verify_pseudo_witness_impl(PW, level, UInt64(seed), workers, Float64(tol))
 end
 

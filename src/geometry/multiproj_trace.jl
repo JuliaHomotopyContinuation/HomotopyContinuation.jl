@@ -70,14 +70,14 @@ function _multidegree_tuples(dims::Vector{Int}, m::Int)
 end
 
 """
-    multiprojective_witness_collection(F, dim; groups, seed=0, workers=1, ...)
+    multiprojective_witness_collection(F, dim; groups, seed=0, threading=true, ...)
 
 Compute the full multiprojective witness collection `{W_e}_{|e| = dim}` of a
 multihomogeneous system `F` in `ℙ^{n₁} × … × ℙ^{n_k}` on a shared generic affine chart
 with shared factor hyperplanes (required by Leykin-Rodriguez-Sottile Algorithm 18).
 """
 function multiprojective_witness_collection(F, m::Int;
-        groups, seed::Integer = 0, workers::Int = 1,
+        groups, seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading),
         retry::Bool = true, kwargs...)
     m >= 0 || throw(ArgumentError("expected non-negative dimension"))
     sys = _geometry_system(F)
@@ -198,7 +198,7 @@ function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
 end
 
 """
-    multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; orientations=2, seed=0, workers=1, tol=1e-8)
+    multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; orientations=2, seed=0, threading=true, tol=1e-8)
 
 Verify completeness of a biprojective witness collection in `ℙ^{n₁} × ℙ^{n₂}` using
 **Leykin-Rodriguez-Sottile (2017) Algorithm 18** (with the boundary fix for single-factor
@@ -213,7 +213,8 @@ varieties `V₁ × {p₂}` and `{p₁} × V₂`):
 multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; kwargs...) =
     TraceTestResult(merge((; test = :multiprojective), _multiprojective_trace_test_impl(MC; kwargs...)))
 function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
-        orientations::Int = 2, seed::Integer = 0, workers::Int = 1, tol::Real = 1e-8)
+        orientations::Int = 2, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
     length(MC.groups) == 2 || throw(ArgumentError(
         "multiprojective_trace_test (LRS Algorithm 18) currently supports 2 projective factors (ℙ^{n₁} × ℙ^{n₂})"))
     m = MC.dim
@@ -408,7 +409,7 @@ function _normalize_to_patches(MC::MultiprojectiveWitnessCollection, pt::Abstrac
 end
 
 """
-    multiprojective_membership(MC::MultiprojectiveWitnessCollection, point; seed=0, workers=1, tol=1e-7)
+    multiprojective_membership(MC::MultiprojectiveWitnessCollection, point; seed=0, threading=true, tol=1e-7)
 
 Test membership of a multiprojective point in `V ⊆ ℙ^{n₁} × … × ℙ^{n_k}` using
 **Hauenstein-Rodriguez (2017) Algorithm 3.2**: iterates over all nonempty multidegree
@@ -418,7 +419,8 @@ inconclusive verdict (Prop. 3.3 guarantees a transversal slice type exists).
 multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::AbstractVector; kwargs...) =
     MultiprojectiveMembership(_multiprojective_membership_impl(MC, pt; kwargs...))
 function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, pt::AbstractVector;
-        seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7)
+        seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7)
     vars = variables(MC.support)
     n = length(vars)
     x_q = _normalize_to_patches(MC, pt)

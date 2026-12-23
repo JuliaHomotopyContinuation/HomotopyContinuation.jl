@@ -540,7 +540,7 @@ function _build_polyhedral_components(
 end
 
 """
-    mixed_volume(F; only_torus = true, target_parameters = nothing, workers = 1) -> Int
+    mixed_volume(F; only_torus = true, target_parameters = nothing, threading = true) -> Int
 
 Compute the BKK mixed volume of polynomial system `F` via `MixedSubdivisions.mixed_volume`:
 - `only_torus = true` (default): classic Bernstein–Khovanskii–Kushnirenko mixed volume
@@ -573,7 +573,7 @@ end
 
 """
     polyhedral_start_system(F; only_torus = false, target_parameters = nothing,
-        scaling = :none, seed = nothing, rng = nothing, workers = 1, balance = false)
+        scaling = :none, seed = nothing, rng = nothing, threading = true, balance = false)
         -> (ToricHomotopy, PolyhedralStartSolutionsIterator)
 
 Construct the Stage-1 polyhedral `ToricHomotopy` (with amoeba-matched generic fiber and
@@ -592,7 +592,7 @@ function polyhedral_start_system(
     seed::Union{Nothing,Integer} = nothing,
     rng::Union{Nothing,Random.AbstractRNG} = nothing,
     balance::Bool = false,
-    workers::Int = 1,
+    threading::Bool = true, workers::Int = _default_workers(threading),
 )
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
     sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)

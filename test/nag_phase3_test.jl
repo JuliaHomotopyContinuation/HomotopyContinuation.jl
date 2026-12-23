@@ -301,6 +301,15 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             ref_od.decomposition.reports)
         @test all(c -> c.equations === :squaring_invariant_dd, evidence_cards(ref_od.decomposition))
 
+        # Workers write the flags of neighboring points at the same time
+        H = HomotopyContinuation
+        pts = [ComplexF64[cispi(2k / 500), cispi(4k / 500)] for k in 1:500]
+        F_dd = H.InterpretedSystem(System([x^500 - 1, y - x^2], [x, y]))
+        for _ in 1:20
+            r = H._refine_dd_system(F_dd, pts; workers = Threads.nthreads())
+            @test r.converged isa Vector{Bool} && all(r.converged)
+        end
+
         # 3. retrack: surgically retrack a path of a :u_generation cut stage non-destructively
         D_ug = regenerate(System([x^2 + y^2 - 1], [x, y]); method = :u_generation, seed = 17, progress = false)
         ug_idx = findlast(r -> r.stage === :u_generation && haskey(r, :starts), D_ug.reports)

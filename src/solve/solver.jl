@@ -129,7 +129,8 @@ Base.@nospecializeinfer function Solver(@nospecialize(H::ParameterHomotopy);
         @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
         @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
         rtol::Float64 = 1e-6, @nospecialize(normalize::Real = 1e6),
-        normalize_path::Symbol = :auto, workers::Int = 1, tearing::Symbol = :safe)
+        normalize_path::Symbol = :auto, workers::Int = _default_workers(H),
+        tearing::Symbol = :safe)
     _solver_param_impl(H, targets, profile, options, retrack, verify, certify, endgame,
         deflation, detours, rtol, Float64(normalize), normalize_path, workers, tearing)
 end
@@ -213,7 +214,7 @@ Base.@nospecializeinfer function _build_nonparametric_solver(
     rtol::Float64 = 1e-6,
     @nospecialize(normalize::Real = 1e6),
     normalize_path::Symbol = :auto,
-    workers::Int = 1,
+    workers::Int = _default_workers(),
     tearing::Symbol = :safe,
     fixed_rows::Int = 0,
 )
