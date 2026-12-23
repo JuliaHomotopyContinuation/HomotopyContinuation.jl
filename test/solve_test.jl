@@ -1047,7 +1047,7 @@ end
     disc0 = sqrt(1 - 4 * pi0[1] * pi0[2])
     s_inf = [let r = (1 + s * disc0) / (2 * pi0[1]); ComplexF64[r, r + 1] end for s in (1, -1)]
     S_isol = Solver(F_inf; start_parameters = pi0, target_parameters = pi1,
-        targets = :all, certify = :mild, tearing = :none)
+        targets = :all, certify = :mild, tearing = :none, workers = 1)
     Ri1 = solve(S_isol, s_inf)
     @test is_complete(Ri1) && ndistinct_certified(Ri1.certification) == 1 && nat_infinity(Ri1) == 1
     @test !isempty(S_isol.pool.Es[1].charts)

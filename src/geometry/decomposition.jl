@@ -40,13 +40,14 @@ Base.@nospecializeinfer @noinline function _transport_impl(W::WitnessSet, L::Lin
 end
 
 """
-    move_slice(W, L; seed=0, workers=1, checkpoints=nothing)
+    move_slice(W, L; seed=0, threading=true, checkpoints=nothing)
 
 Track the witnesses to a new slice. Require one distinct regular endpoint
 per start. An incomplete move throws an error and leaves `W` unchanged.
 """
 Base.@nospecializeinfer function move_slice(W::WitnessSet, L::LinearSubspace; seed::Integer = 0,
-    workers::Int = 1, @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
+    threading::Bool = true, workers::Int = _default_workers(threading),
+    @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     certify_overdetermined::Bool = isnothing(W.square))
     _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, certify_overdetermined)
 end
@@ -209,7 +210,8 @@ and `:inconclusive` when paths or coverage are missing. The tolerance
 is numerical. No equality proof follows from a close match.
 """
 Base.@nospecializeinfer function membership(W::WitnessSet, @nospecialize(x::AbstractVector);
-    assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0, workers::Int = 1,
+    assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
     length(x) == ambient_dim(W) || throw(DimensionMismatch("invalid point dimension"))
     tol_f = Float64(tol)

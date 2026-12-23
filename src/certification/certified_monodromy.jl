@@ -101,8 +101,8 @@ function certify_path(
 end
 
 """
-    certify_paths(F, starts, p_start, p_end; workers = Threads.nthreads(:default), kwargs...)
-    certify_paths(F, starts, waypoints; workers = Threads.nthreads(:default), kwargs...)
+    certify_paths(F, starts, p_start, p_end; threading = true, kwargs...)
+    certify_paths(F, starts, waypoints; threading = true, kwargs...)
         -> Vector{CertifiedPathResult}
 
 Track a batch of roots `starts` along a straight line or polygonal path on ONE compiled
@@ -122,7 +122,7 @@ function certify_paths(
     F,
     starts::AbstractVector{<:AbstractVector},
     waypoints::AbstractVector;
-    workers::Int = Threads.nthreads(:default),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -389,7 +389,7 @@ function certify_monodromy_loop(
     fiber::AbstractVector{<:AbstractVector},
     loop_waypoints::AbstractVector;
     complete_proper_fiber::Bool = false,
-    workers::Int = Threads.nthreads(:default),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -867,7 +867,7 @@ function certify_monodromy_group(
     checkpoints::Union{Nothing,_CheckpointDestination} = nothing,
     checkpoint_revision::Int = 1,
     complete_proper_fiber::Bool = false,
-    workers::Int = Threads.nthreads(:default),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -1604,7 +1604,7 @@ function certify_parallel_trace(
     direction::AbstractVector;
     δ1::Number = 0.13 + 0.17im,
     δ2::Number = -0.19 + 0.11im,
-    workers::Int = Threads.nthreads(:default),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -1679,7 +1679,7 @@ function certify_parallel_trace(
     direction::Union{Nothing,AbstractVector} = nothing,
     δ1::Number = 0.13 + 0.17im,
     δ2::Number = -0.19 + 0.11im,
-    workers::Int = Threads.nthreads(:default),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,

@@ -298,7 +298,7 @@ end
 
 """Check supplied regular witnesses against the system and the affine slice."""
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
-    target_parameters = nothing, workers::Int = 1)
+    target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading))
     sys = _geometry_system(_slice_system(F), target_parameters)
     _checked_set(sys, reduced_support(sys), L, points; workers)
 end
@@ -755,7 +755,8 @@ can leave a dimension unresolved, even if its list of regular points is empty.
 """
 Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
-    seed::Integer = 0, start_system::Symbol = :total_degree, workers::Int = 1,
+    seed::Integer = 0, start_system::Symbol = :total_degree,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
@@ -848,7 +849,8 @@ end
 """Compute regular witnesses of the requested dimension on a generic slice."""
 Base.@nospecializeinfer function witness_set(@nospecialize(F); dim::Int,
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
-    seed::Integer = 0, start_system::Symbol = :total_degree, workers::Int = 1,
+    seed::Integer = 0, start_system::Symbol = :total_degree,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int), batch_size::Int = 64,
     retry::Bool = true, certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
@@ -885,12 +887,13 @@ function _slice_data(W::WitnessSet, rng)
 end
 
 """
-    trace_test(W, points = all points of W; seed = 0, workers = 1, polish = false)
+    trace_test(W, points = all points of W; seed = 0, threading = true, polish = false)
 
 Measure the numerical trace error on two parallel translations of the slice. For a
 pseudo-witness set the image slice is translated and the image points are summed.
 """
-function trace_test(W, points = nothing; seed = 0, workers = 1, polish = false)
+function trace_test(W, points = nothing; seed = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), polish = false)
     dim(W) == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
@@ -899,12 +902,13 @@ function trace_test(W, points = nothing; seed = 0, workers = 1, polish = false)
 end
 
 """
-    sample_points(W, N; seed = 0, workers = 1)
+    sample_points(W, N; seed = 0, threading = true)
 
 Return `N` points on the variety of the witness set `W`. For a pseudo-witness set these
 are points on the image. The slice is moved to random parallel slices.
 """
-function sample_points(W, N::Integer; seed::Integer = 0, workers::Int = 1)
+function sample_points(W, N::Integer; seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading))
     N >= 0 || throw(ArgumentError("N must be nonnegative"))
     degree(W) > 0 || throw(ArgumentError("the witness set has no points"))
     rng = Random.Xoshiro(UInt64(seed))

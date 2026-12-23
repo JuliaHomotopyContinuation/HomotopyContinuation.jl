@@ -1,3 +1,5 @@
+struct _NoWorkerHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
+
 @testset "Solver interface" begin
     @var x p t
     G = System([x^2-1], [x])
@@ -39,6 +41,13 @@
     @test only(roots(solve(A, [1.0]; opts..., par...))) ≈ 2
     @test_throws ArgumentError solve(F; progress=false, show_progress=false)
     @test_throws ArgumentError solve(F; threading=true, workers=1)
+    # As in v2, all threads are used unless `threading = false`.
+    HC = HomotopyContinuation
+    n = Threads.nthreads(:default)
+    @test HC._default_workers() == HC._worker_count(nothing, nothing) == n
+    @test HC._default_workers(false) == HC._worker_count(nothing, false) == 1
+    # A custom homotopy without a copy per thread runs on one thread.
+    @test HC._default_workers(_NoWorkerHomotopy()) == 1
     @test_throws ArgumentError solve(F; options=TrackerOptions(), tracker_options=TrackerOptions())
     @test_throws ArgumentError solve(A, starts; par..., iterator_only=true, catch_interrupt=true)
     @test_throws DimensionMismatch solve(A, starts; start_parameters=[1.0], target_parameters=[2,3])

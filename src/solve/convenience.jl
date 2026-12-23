@@ -101,7 +101,7 @@ function _parameter_progress(n)
 end
 
 function _sweep_worker_count(kwargs)
-    nw = _worker_count(get(kwargs, :workers, nothing), get(kwargs, :threading, nothing), 1)
+    nw = _worker_count(get(kwargs, :workers, nothing), get(kwargs, :threading, nothing))
     max(1, min(Int(nw), Threads.nthreads(:default)))
 end
 

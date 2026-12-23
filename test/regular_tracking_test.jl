@@ -19,7 +19,7 @@ using HomotopyContinuation, Test
         @test S.options == main
         @test all(o -> all(limits(o) .>= generous), S.retrack)
     end
-    fast = Solver(H; profile = :fast, tearing = :none)
+    fast = Solver(H; profile = :fast, tearing = :none, workers = 1)
     @test limits(fast.options) == generous
     E = only(fast.pool.Es)
     @test limits(E.finish.options) == (150, 300, 30, 8_000)

@@ -242,7 +242,7 @@ end
 
 """
     paths_to_track(F; start_system = :auto, only_torus = false, variable_groups = nothing,
-        target_parameters = nothing, tearing = :safe, workers = 1) -> Int
+        target_parameters = nothing, tearing = :safe, threading = true) -> Int
 
 Return the exact number of homotopy paths tracked by `solve(F; start_system, ...)` after
 applying any pre-solve Tier-1 tearing and overdetermined squaring.
@@ -481,7 +481,7 @@ function paths_to_track(
     variable_groups::Union{Nothing,AbstractVector} = nothing,
     target_parameters::Union{Nothing,AbstractVector} = nothing,
     tearing::Symbol = :safe,
-    workers::Int = 1,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     seed::Union{Nothing,Integer} = nothing,
 )
     tearing in (:safe, :aggressive, :none, :auto) ||
@@ -732,7 +732,7 @@ _start_system_name(spec) = spec.mode === :polyhedral ? :polyhedral :
           scaling = :auto, target_parameters = nothing, seed = nothing,
           targets = :isolated, profile = :default, options = nothing, retrack = nothing,
           verify = :retracked, certify = nothing, endgame = :auto, deflation = nothing,
-          detours = :default, expected = nothing, rtol = 1e-6, workers = 1,
+          detours = :default, expected = nothing, rtol = 1e-6, threading = true,
           tearing = :safe, checkpoints = nothing, batch_size = 64, checkpoint_revision = 1) -> SolveResult
 
 With a checkpoint store, save the first tracking pass and initial endgames in
@@ -896,7 +896,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
                 get(d, :detours, :default),
                 expected,
                 Float64(get(d, :rtol, 1e-6)),
-                Int(get(d, :workers, 1)),
+                Int(get(_default_workers, d, :workers)),
                 get(d, :tearing, :safe)::Symbol,
                 get(d, :checkpoints, nothing),
                 Int(get(d, :batch_size, 64)),
