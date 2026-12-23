@@ -1,21 +1,14 @@
 
-# Parameter-scale ratio ρ_p = max_{p_i ≠ q_i, p_i,q_i ≠ 0} max(|p_i/q_i|, |q_i/p_i|)
-# and whether any changing parameter starts or ends at zero.
+# Ignore zero endpoints when comparing the start and target scales.
 function _param_scale_ratio(p::AbstractVector, q::AbstractVector)
     ρ = 1.0
-    any_zero_changing = false
-    @inbounds for i in eachindex(q)
-        pi, qi = p[i], q[i]
-        pi == qi && continue
-        ap, aq = abs(pi), abs(qi)
-        if ap == 0.0 || aq == 0.0
-            any_zero_changing = true
-        else
-            r = ap >= aq ? ap / aq : aq / ap
-            r > ρ && (ρ = r)
-        end
+    @inbounds for i in eachindex(p, q)
+        p[i] == q[i] && continue
+        ap, aq = abs(p[i]), abs(q[i])
+        (iszero(ap) || iszero(aq)) && continue
+        ρ = max(ρ, max(ap, aq) / min(ap, aq))
     end
-    (ρ, any_zero_changing)
+    ρ
 end
 
 function _generic_intermediate_params(p::AbstractVector, q::AbstractVector)
@@ -28,8 +21,7 @@ end
 # parameter changes by more than `normalize` times its nonzero start or target size
 function normalized_parameters(H::ParameterHomotopy, normalize::Real)
     p, q = H.p, H.q
-    ρ, _ = _param_scale_ratio(p, q)
-    ρ > normalize || return nothing
+    _param_scale_ratio(p, q) > normalize || return nothing
     _generic_intermediate_params(p, q)
 end
 
@@ -40,7 +32,15 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
     t0 = time()
     # Stage 1 (p → p̃): generic intermediate fiber only needs regular roots; use
     # `targets = :regular` so huge intermediate roots get chart rescue without Cauchy/LVZ.
-    eg1 = endgame === nothing ? nothing : :auto
+    # This is a regular checkpoint. Keep the original recovery budget here,
+    # even when the final endgame skips quad-double retries.
+    eg1 = if endgame === nothing
+        nothing
+    elseif profile === :thorough
+        :auto
+    else
+        EndgameOptions(:regular, profile; max_qd_retries = 1, max_qd_detours = 1)
+    end
     F_stage1 = H.F isa SquaredSystem ? H.F.squared : H.F
     R1 = _solve_homotopy(ParameterHomotopy(F_stage1, H.p, p̃), starts; targets = :regular, profile,
         verify = :none, endgame = eg1, expected = nothing, certify = :none,
@@ -75,13 +75,7 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
         normalized = :two_stage)
 end
 
-# Single upfront parameter-normalization decision shared by one-shot `solve` and reusable `Solver`:
-# - ρ_p > normalize (default 1e6): `:two_stage` by default (preserves Padé(2,1) rational
-#   exactness across >1e6 transitions like #414 and sub-Float64 clusters like Imbach, and
-#   handles zero-endpoint parameters), respecting explicit `normalize_path = :geometric`.
-# - 10 < ρ_p ≤ normalize and N ≥ 256 (all changing params nonzero): run one 32-path
-#   strided `:regular, :fast` pilot before `first_pass`; >5% mid-path pinch/fail switches
-#   immediately to `:geometric` without ever discarding a completed full `first_pass`.
+# The path must be independent of start order, batch size and tracker performance.
 Base.@nospecializeinfer @noinline function _run_normalize_large(@nospecialize(H::ParameterHomotopy),
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
@@ -99,32 +93,6 @@ Base.@nospecializeinfer @noinline function _run_normalize_large(@nospecialize(H:
         certify, endgame, deflation, detours, expected, rtol, workers)
 end
 
-Base.@nospecializeinfer @noinline function _run_normalize_pilot(@nospecialize(H::ParameterHomotopy),
-        @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
-        @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
-        @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
-        @nospecialize(expected), rtol::Float64, workers::Int)
-    stride = max(1, length(starts) ÷ 32)
-    pilot_idx = collect(1:stride:length(starts))[1:min(32, cld(length(starts), stride))]
-    t_p0 = time()
-    pilot_opts = TrackerOptions(:fast; β_τ = options.β_τ,
-        max_dd_steps = 100, max_qd_steps = 10)
-    R_pil = _solve_homotopy(H, starts[pilot_idx]; targets = :regular, profile = :fast,
-        options = pilot_opts, retrack = (), certify = :none, verify = :none,
-        detours = :none, normalize = Inf, tearing = :none, workers)
-    pilot_time = time() - t_p0
-    n_pil_pinch = count(r -> isempty(r.attempts) || !is_success(r.attempts[1]) ||
-        r.attempts[1].x_ext !== nothing, R_pil.records)
-    if n_pil_pinch > 0.05 * length(pilot_idx)
-        R_geo = _solve_homotopy(ParameterHomotopy(H.F, H.p, H.q; path = :geometric), starts;
-            targets, profile, options, retrack, verify, certify, endgame,
-            deflation, detours, expected, rtol, workers, normalize = Inf, tearing = :none)
-        R_geo.seconds[:first] += pilot_time
-        return with_fields(R_geo; normalized = :geometric), pilot_time
-    end
-    nothing, pilot_time
-end
-
 Base.@nospecializeinfer @noinline function _maybe_normalize_solve(@nospecialize(H::ParameterHomotopy),
         @nospecialize(starts::AbstractVector);
         targets::Symbol, profile::Symbol, @nospecialize(options), @nospecialize(retrack),
@@ -132,20 +100,11 @@ Base.@nospecializeinfer @noinline function _maybe_normalize_solve(@nospecialize(
         deflation::DeflationOptions, detours::DetourOptions,
         @nospecialize(expected), rtol::Float64, normalize::Float64,
         normalize_path::Symbol, workers::Int)
-    if H.path === :linear && normalize < Inf && !isempty(starts)
-        ρ_p, any_zero_changing = _param_scale_ratio(H.p, H.q)
-        if ρ_p > normalize
-            R = Base.inferencebarrier(_run_normalize_large)(H, starts, targets, profile, options,
-                retrack, verify, certify, endgame, deflation, detours, expected, rtol,
-                normalize_path, workers)
-            return R, 0.0
-        elseif 10.0 < ρ_p ≤ normalize && !any_zero_changing && length(starts) ≥ 256 &&
-                endgame !== nothing && normalize_path !== :two_stage
-            return Base.inferencebarrier(_run_normalize_pilot)(H, starts, targets, profile, options,
-                retrack, verify, certify, endgame, deflation, detours, expected, rtol, workers)::Tuple{Any,Float64}
-        end
-    end
-    nothing, 0.0
+    H.path === :linear && normalize < Inf && !isempty(starts) || return nothing
+    _param_scale_ratio(H.p, H.q) > normalize || return nothing
+    Base.inferencebarrier(_run_normalize_large)(H, starts, targets, profile, options,
+        retrack, verify, certify, endgame, deflation, detours, expected, rtol,
+        normalize_path, workers)::SolveResult
 end
 
 # Choose the default before squaring or projecting to intrinsic coordinates.
@@ -160,101 +119,6 @@ function _solve_certification(F, profile, certify)
     profile === :thorough ? :full : :mild
 end
 
-"""
-    solve(H::ParameterHomotopy, starts; targets = :isolated, profile = :default,
-          options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
-          endgame = :auto, deflation = nothing, detours = :default,
-          expected = endgame === nothing ? length(starts) : nothing,
-          rtol = 1e-6, normalize = 1e6, normalize_path = :auto, workers = 1,
-          tearing = :safe) -> SolveResult
-
-Track every start solution of `H(x, 0) = 0` to `t = 1` and resolve the set.
-
-`targets` selects which target solutions are sought:
-- `:isolated` (default): all isolated solutions — regular (certified) and isolated singular
-  (`0D`, deflated with multiplicity) — dropping positive-dimensional components early.
-- `:regular`: non-singular solutions only (fastest for monodromy and parameter sweeps).
-- `:all`: all finite endpoints, retaining and polishing positive-dimensional witness clusters.
-
-1. Track all paths with `options` (stage 0). The default first pass uses twice the
-   tracker's default trust region (`β_τ = 0.8`): faster, and the stages below repair the
-   rare path jumps it causes.
-2. Find duplicate endpoints with the Newton–Kantorovich detector
-   ([`duplicates!`](@ref)).
-   Every member of a duplicate cluster and every endpoint the detector cannot decide is
-   tracked again with the next settings in `retrack` (stages equal to the previous
-   settings are skipped). A failed path is tracked again only at stage 1, and only if
-   stage 1 differs from the first pass: that undoes an optimistic first pass. Smaller steps
-   rescued no failed path on the harness; those failures are singular or near-infinite
-   endpoints (an endgame's job). A path that lands on another path's endpoint
-   has jumped, but the one that looks right may be the jumper, so all members go. The
-   newest successful attempt becomes the record's endpoint. Repeat until no conflicts
-   and no failures remain, or the stages are exhausted.
-3. `verify`: `:retracked` tracks the endpoints of the paths that needed a retrack back to
-   the start parameters with default settings and checks that they return to their start
-   (a per-path check: it also detects swaps, which leave the set intact); `:all` does
-   this for every path, `:none` skips it.
-4. `certify = :mild` or `:full` requests endpoint certificates in `certification`.
-   The default for square systems is `:mild` or `:full` with `profile = :thorough`.
-   Overdetermined targets default to `:none`. Certification requires an
-   `InterpretedSystem`. In a square system the detector
-   can still check an uncertain endpoint with no close neighbour at `:full`
-   up to 1024 bits. A proved regular zero leaves `unsure`.
-
-`expected` is the number of distinct solutions a complete run gives (`nothing` if
-unknown); see [`is_complete`](@ref).
-
-`rtol` is the relative distance within which a reverse-checked path is back at its start,
-and within which an endpoint the detector cannot decide counts as next to another one.
-
-`normalize`: if some parameter changes by more than `normalize` times its (nonzero)
-target size, the parameters reach their target size at very different points of the path
-(#414: starts from 1e-7 to 1e32 against targets of 1, so the system takes its target shape
-one parameter at a time over 33 decades of the remaining time, and every such decade can
-hold branch points). Then `solve` runs in two stages: it tracks the starts to the generic
-point p̃ᵢ = qᵢ γᵢ (fixed generic γᵢ, |γᵢ| between e^-0.5 and e^0.5; parameters with target 0 keep their start
-value) without endgame, and solves from there to the target with the settings above. The
-records, attempts and the reverse check are those of the second stage; a path that fails
-the first stage keeps its failure. `normalize_path = :geometric` instead tracks the
-geometric path from `p` to `q` (see [`ParameterHomotopy`](@ref)) in one stage, where all
-parameters reach their target size together. `normalize = Inf` turns this off.
-
-For regular parameter paths use `endgame = false` or `endgame = nothing` to
-track to `t = 1`. Parameter tracking uses larger default step and work
-limits up to the target or endgame boundary. An explicit `options` argument
-sets the first-pass limits. The default endgame handles singular endpoints
-and diverging paths. Use [`EndgameOptions`](@ref) to set its separate limits.
-
-1. Steps 1–2 track every path only to the endgame boundary `r_e = endgame.boundary`
-   (remaining time). The fiber there consists of distinct regular points, so the duplicate
-   check and the retrack stages work as above, at the parameters of `r_e`.
-2. `verify` tracks the boundary points back to `t = 0`.
-3. Every path that reached the boundary runs the endgame ([`endgame`](@ref)); its record
-   gets `kind`, `winding` and the endpoint. Paths that did not reach it are `:failed`.
-   At-infinity and failed verdicts are confirmed by plain tracking to `t = 1` (see
-   `EndgameOptions` `confirm`): a path that reaches a regular zero is regular.
-4. The singular endpoints are grouped into [`SingularCluster`](@ref)s and checked for
-   complete cycles; only the members of a cluster that is not complete (or a single path
-   with winding number 1) are confirmed, then the clusters are regrouped; members of a
-   cluster that is still not complete get Cauchy loops at smaller radii ([`rewind`](@ref)
-   below the radius where a nearby zero separates). The regular
-   endpoints go through the duplicate detector again: two paths ending at the same
-   regular point jumped inside the endgame zone, and their endgames run again from the
-   boundary with the `retrack` settings; what remains is reported in `conflicts`.
-5. `certify` certifies the regular endpoints.
-
-`workers > 1` uses up to that many Julia tasks in the default thread pool for the
-first pass and initial endgames. Requires an interpreted system or a wrapper implementing
-`HomotopyContinuation.worker_system` to fork all mutable evaluation buffers. Reconciliation is serial.
-
-`tearing = :safe` (default, alias `:auto`) detects constant-pivot linear eliminations via
-`ModelKit.tear(sys; allow_rational = false)` without expanding expressions, solves in the
-reduced core variables, and rigorously lifts endpoints, singular clusters, and Krawczyk
-certificates back to the full `n`-dimensional space. For parameter homotopies with supplied
-starts, the default also permits disjoint products `z = ±x*y` of retained variables with
-unit pivots when the maximum degree increases by at most 50% and at least two variables
-and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
-"""
 Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
         @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
         @nospecialize(certify::Union{Nothing,Symbol}),
@@ -286,7 +150,12 @@ Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(
         throw(ArgumentError("endgame must be :auto, nothing, or EndgameOptions"))
     end
     def_eff = deflation === nothing ? DeflationOptions(targets, profile) : deflation
-    det_eff = resolve_detour_options(detours, profile)
+    det_eff = if detours === :default && eg_eff === nothing && F isa ParameterHomotopy
+        # each start's own endpoint is the result here, and a detour can exchange endpoints
+        DetourOptions(profile; mode = :none)
+    else
+        resolve_detour_options(detours, profile)
+    end
     (opts_eff, retrack_norm, cert_eff, eg_eff, def_eff, det_eff)
 end
 
@@ -300,6 +169,109 @@ const _SOLVE_HOMOTOPY_GENERIC_KWS = (
     :deflation, :detours, :expected, :rtol, :workers,
 )
 
+"""
+    solve(H::ParameterHomotopy, starts; targets = :isolated, profile = :default,
+          options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
+          endgame = :auto, deflation = nothing, detours = :default,
+          expected = endgame === nothing ? length(starts) : nothing,
+          rtol = 1e-6, normalize = 1e6, normalize_path = :auto, threading = true,
+          tearing = :safe) -> SolveResult
+
+Track every start solution of `H(x, 0) = 0` to `t = 1` and resolve the set.
+
+`targets` selects which target solutions are sought:
+- `:isolated` (default): all isolated solutions — regular (certified) and isolated singular
+  (`0D`, deflated with multiplicity) — dropping positive-dimensional components early.
+- `:regular`: non-singular solutions only (fastest for monodromy and parameter sweeps).
+- `:all`: all finite endpoints, retaining and polishing positive-dimensional witness clusters.
+
+1. Track all paths with `options` (stage 0). The default first pass uses twice the
+   tracker's default trust region (`β_τ = 0.8`): faster, and the stages below repair the
+   rare path jumps it causes.
+2. Find duplicate endpoints with the Newton–Kantorovich detector
+   ([`duplicates!`](@ref)).
+   Every member of a duplicate cluster and every endpoint the detector cannot decide is
+   tracked again with the next settings in `retrack` (stages equal to the previous
+   settings are skipped). A failed path is tracked again only at stage 1, and only if
+   stage 1 differs from the first pass: that undoes an optimistic first pass. Smaller steps
+   rescued no failed path on the harness; those failures are singular or near-infinite
+   endpoints (an endgame's job). A path that lands on another path's endpoint
+   has jumped, but the one that looks right may be the jumper, so all members go. The
+   newest successful attempt becomes the record's endpoint. Repeat until no conflicts
+   and no failures remain, or the stages are exhausted.
+3. `verify`: `:retracked` tracks the endpoints of the paths that needed a retrack back to
+   the start parameters with default settings and checks that they return to their start
+   (a per-path check: it also detects swaps, which leave the set intact, except those of
+   a detour, see below); `:all` does this for every path, `:none` skips it.
+4. `certify = :mild` or `:full` requests endpoint certificates in `certification`.
+   The default for square systems is `:mild` or `:full` with `profile = :thorough`.
+   Overdetermined targets default to `:none`. Certification requires an
+   `InterpretedSystem`. In a square system the detector
+   can still check an uncertain endpoint with no close neighbour at `:full`
+   up to 1024 bits. A proved regular zero leaves `unsure`.
+
+`expected` is the number of distinct solutions a complete run gives (`nothing` if
+unknown); see [`is_complete`](@ref).
+
+`detours` decides what happens to a path that stops before the target or the endgame
+boundary. It is first continued on its own segment, with a restarted clock and in projective
+charts. `:local` then allows a short way around the obstacle through complex parameters,
+`:none` reports the path as failed. A detour finds solutions, but it can exchange the
+endpoints of two starts, and the reverse check does not notice because it follows the same
+detour. The default is `:local`, and `:none` for a `ParameterHomotopy` with
+`endgame = nothing`, where the endpoint of each single start is the result.
+
+`rtol` is the relative distance within which a reverse-checked path is back at its start,
+and within which an endpoint the detector cannot decide counts as next to another one.
+
+`normalize` applies only to linear parameter paths. For each parameter with two
+nonzero endpoints, divide the larger magnitude by the smaller one. If any ratio
+exceeds `normalize` (default `1e6`), `solve` uses two stages by default. It first
+tracks to a generic intermediate point p̃ᵢ = qᵢ γᵢ, with fixed generic γᵢ and
+|γᵢ| between e^-0.5 and e^0.5. Parameters with target zero keep their start
+value. The second stage tracks to the target. The records, attempts and reverse
+check refer to the second stage. A path that fails in the first stage keeps its
+failure. Above the same threshold, `normalize_path = :geometric` selects a single
+geometric path instead (see [`ParameterHomotopy`](@ref)). Use `normalize = Inf`
+to disable normalization. Explicit geometric and arc paths stay unchanged.
+
+For regular parameter paths use `endgame = false` or `endgame = nothing` to
+track to `t = 1`. Parameter tracking uses larger default step and work
+limits up to the target or endgame boundary. An explicit `options` argument
+sets the first-pass limits. The default endgame handles singular endpoints
+and diverging paths. Use [`EndgameOptions`](@ref) to set its separate limits.
+
+1. Steps 1–2 track every path only to the endgame boundary `r_e = endgame.boundary`
+   (remaining time). The fiber there consists of distinct regular points, so the duplicate
+   check and the retrack stages work as above, at the parameters of `r_e`.
+2. `verify` tracks the boundary points back to `t = 0`.
+3. Every path that reached the boundary runs the endgame ([`endgame`](@ref)); its record
+   gets `kind`, `winding` and the endpoint. Paths that did not reach it are `:failed`.
+   The default checks doubtful infinity estimates because large finite roots
+   can look like poles. For isolated roots, `profile = :fast` skips this
+   extra check. Use `profile = :thorough` to permit quad-double recovery.
+4. The singular endpoints are grouped into [`SingularCluster`](@ref)s and checked for
+   complete cycles; only the members of a cluster that is not complete (or a single path
+   with winding number 1) are confirmed, then the clusters are regrouped; members of a
+   cluster that is still not complete get Cauchy loops at smaller radii ([`rewind`](@ref)
+   below the radius where a nearby zero separates). The regular
+   endpoints go through the duplicate detector again: two paths ending at the same
+   regular point jumped inside the endgame zone, and their endgames run again from the
+   boundary with the `retrack` settings; what remains is reported in `conflicts`.
+5. `certify` certifies the regular endpoints.
+
+`workers > 1` uses up to that many Julia tasks in the default thread pool for the
+first pass and initial endgames. Requires an interpreted system or a wrapper implementing
+`HomotopyContinuation.worker_system` to fork all mutable evaluation buffers. Reconciliation is serial.
+
+`tearing = :safe` (default, alias `:auto`) detects constant-pivot linear eliminations via
+`ModelKit.tear(sys; allow_rational = false)` without expanding expressions, solves in the
+reduced core variables, and rigorously lifts endpoints, singular clusters, and Krawczyk
+certificates back to the full `n`-dimensional space. For parameter homotopies with supplied
+starts, the default also permits disjoint products `z = ±x*y` of retained variables with
+unit pivots when the maximum degree increases by at most 50% and at least two variables
+and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
+"""
 Base.@nospecializeinfer function solve(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         catch_interrupt::Bool = false, iterator_only::Bool = false,
@@ -329,7 +301,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
             Float64(get(d, :rtol, 1e-6)),
             Float64(get(d, :normalize, 1e6)),
             get(d, :normalize_path, :auto)::Symbol,
-            Int(get(d, :workers, 1)),
+            Int(get(() -> _default_workers(H), d, :workers)),
             get(d, :tearing, :safe)::Symbol)
     elseif H isa ToricHomotopy
         _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
@@ -345,7 +317,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
             get(d, :detours, :default),
             get(d, :expected, length(starts)),
             Float64(get(d, :rtol, 1e-6)),
-            Int(get(d, :workers, 1)))
+            Int(get(() -> _default_workers(H), d, :workers)))
     end
     _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
     eg = get(d, :endgame, :auto)
@@ -362,7 +334,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
         get(d, :detours, :default),
         get(d, :expected, exp_default),
         Float64(get(d, :rtol, 1e-6)),
-        Int(get(d, :workers, 1)))
+        Int(get(() -> _default_workers(H), d, :workers)))
 end
 
 Base.@nospecializeinfer @noinline _stream_homotopy_dict(@nospecialize(H), @nospecialize(starts),
@@ -440,16 +412,14 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
                 normalize, normalize_path, workers)::SolveResult
         end
     end
-    R_norm, pilot_time = _maybe_normalize_solve(H, starts; targets, profile, options = opts_eff,
+    R_norm = _maybe_normalize_solve(H, starts; targets, profile, options = opts_eff,
         retrack = retrack_eff, verify, certify = cert_eff, endgame = eg_eff,
         deflation = def_eff, detours = det_eff, expected, rtol, normalize,
         normalize_path, workers)
     R_norm === nothing || return R_norm
-    R = _solve_core(H, starts; targets, profile, options = opts_eff, retrack = retrack_eff, verify,
+    _solve_core(H, starts; targets, profile, options = opts_eff, retrack = retrack_eff, verify,
         certify = cert_eff, endgame = eg_eff, deflation = def_eff, detours = det_eff,
         expected, rtol, workers)
-    pilot_time > 0.0 && (R.seconds[:first] += pilot_time)
-    R
 end
 
 Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::AbstractSolverHomotopy),
@@ -568,7 +538,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
                 _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
                 F_ext_target
             p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache)
+            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
         end
     end
     with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)
@@ -644,13 +614,14 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         dcs = pool.dcs
     end
     forcing = endgame !== nothing && endgame.boundary_forcing
+    opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
     records = Vector{PathRecord}(undef, length(starts))
     try
-        first_pass(Hs, starts, options, r_e, seconds, forcing; records, scale, Ws_ref, batches,
+        first_pass(Hs, starts, opts_first, r_e, seconds, forcing; records, scale, Ws_ref, batches,
             Ts_pool = pool === nothing ? nothing : pool.Ts_first)
         # With forcing, even a retrack at identical TrackerOptions is a stricter pass.
         conflicts, unsure, paired, retracked, detour_waypoints =
-            retrack_stages!(records, Hs, starts, forcing ? nothing : options, retrack, r_e, params,
+            retrack_stages!(records, Hs, starts, forcing ? nothing : opts_first, retrack, r_e, params,
                 rtol, seconds; scale, Ws_ref, detours,
                 Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs)
         verify === :none ||
@@ -966,7 +937,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                 is_success(r) && continue
                 if defer_pinch && !isempty(r.attempts) &&
                         r.attempts[end].x_ext !== nothing &&
-                        r.attempts[end].reason in (:pinched_singularity, :divisor_blowup)
+                        r.attempts[end].reason in (:divisor_blowup, :pinched_singularity)
                     push!(pinched_deferred, r.start)
                 else
                     push!(f, r.start)
@@ -1014,17 +985,13 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                     1.0, Float64(r_e), o.max_steps, false)
             end
         else
-            # Keep the original stage order. Only failed paths are eligible.
-            # Geometric parameter paths use the scalar tracker throughout.
-            H_raw = unwrap_homotopy(H)
-            resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
-                H_raw.path === :geometric && !isempty(failed)
-            limits = resume ? _expanded_limits(o) : nothing
-            pending = resume ? Vector{Union{Nothing,PathResult}}(nothing, length(todo)) : nothing
+            # Continue only the failed paths of an eligible geometric retry.
+            limits = geo_resume ? _expanded_limits(o) : nothing
+            pending = geo_resume ? Vector{Union{Nothing,PathResult}}(nothing, length(todo)) : nothing
             each_path(Tks, length(todo)) do Tk, j
                 i = todo[j]
                 rec = records[i]
-                r = if resume && !is_success(rec)
+                r = if geo_resume && !is_success(rec)
                     first_stop, pending[j] = Base.inferencebarrier(_retry_with_extension)(Tk, starts[i], r_e, limits)
                     first_stop
                 else
@@ -1032,7 +999,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                 end
                 _apply_retrack_result!(rec, r, k)
             end
-            if resume
+            if geo_resume
                 for j in eachindex(todo)
                     pending[j] === nothing || (continued[todo[j]] = pending[j])
                 end
@@ -1068,6 +1035,15 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                 prog_paths, _expanded_limits(retrack[1]), 1; cached = continued)
             post_recovered = true
         end
+    end
+    # Stay on the prescribed path as long as possible: it alone defines which start belongs
+    # to which endpoint. Restart the local clock if a step is too small to advance the
+    # original Float64 clock, before any detour. Keep the original endpoints for all
+    # parameter evaluations.
+    if !isempty(retrack) && retrack[1].max_steps ≥ 100 && any(!is_success, records) &&
+            Base.inferencebarrier(_recover_straight_reanchor!)(records, H, starts, retrack, r_e, seconds, scale)::Bool
+        conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e)
+        post_recovered = true
     end
     if detours.mode !== :none && any(!is_success, records) &&
             Base.inferencebarrier(_recover_midpath_detours_impl!)(records, Hs, starts, retrack, r_e,
@@ -1107,6 +1083,35 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         end
     end
     conflicts, unsure, paired, retracked, detour_waypoints
+end
+
+# Retry straight paths that exhaust Float64 clock resolution mid-segment.
+# The same recovery applies to each start, regardless of the number of paths.
+@noinline function _recover_straight_reanchor!(records::Vector{PathRecord}, @nospecialize(H),
+        @nospecialize(starts), @nospecialize(retrack), r_e::Float64, seconds::Dict{Symbol,Float64},
+        @nospecialize(scale))::Bool
+    H_raw = unwrap_homotopy(H)
+    (H_raw isa ParameterHomotopy && H_raw.path === :linear && !isempty(retrack)) || return false
+    cands = Int[]
+    for r in records
+        is_success(r) && continue
+        isempty(r.attempts) && continue
+        _is_straight_reanchor_candidate(r.attempts[end]) && push!(cands, r.start)
+    end
+    isempty(cands) && return false
+    t0 = time()
+    o0 = retrack[1]
+    any_ok = false
+    for idx in cands
+        rec = records[idx]
+        res = _track_straight_reanchor(H_raw, rec.attempts[end], o0, scale, _line_segment(1.0, r_e))
+        if is_success(res)
+            _apply_retrack_result!(rec, res, 1)
+            any_ok = true
+        end
+    end
+    seconds[:retrack] += time() - t0
+    any_ok
 end
 
 
@@ -1161,7 +1166,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         end
         Tbs = nw == length(pool.Ts_rev) ? pool.Ts_rev : view(pool.Ts_rev, 1:nw)
     else
-        rev_opts = with_options(TrackerOptions(); factorization)
+        rev_opts = _reverse_options(factorization)
         H_rev = use_reversed ? [reverse(Hs[w]) for w = 1:nw] : Hs
         Tbs = [Tracker(H_rev[w]; options = rev_opts) for w = 1:nw]
     end
@@ -1183,9 +1188,17 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     σ_rev = s_max > 0.0 ? max.(Tbs[1].s, 1e-4 * s_max) : ones(length(Tbs[1].s))
     check_has_ext = any(r -> r.x_ext !== nothing, check)
     has_detours = detour_waypoints !== nothing && !isempty(detour_waypoints)
+    # A restart runs along the line from its start. The way back from the endgame boundary is
+    # the second piece of the reversed line.
+    H_back = unwrap_homotopy(H_rev[1])
+    can_rev_reanchor = (from_boundary || use_reversed) &&
+        H_back isa ParameterHomotopy && H_back.path === :linear
+    can_rev_reanchor && from_boundary && (H_back = reverse(H_back))
+    back = from_boundary ? _line_segment(1 - Float64x4(r_e), 0.0) : _line_segment(1.0, 0.0)
     if !check_has_ext && !has_detours && ncheck ≥ BATCH_MIN_PATHS &&
             _can_batch_track(Tbs)
-        sink = ReverseCheckSink(check, starts, rtol, σ_rev)
+        pinched = can_rev_reanchor ? Vector{Union{Nothing,PathResult}}(nothing, ncheck) : nothing
+        sink = ReverseCheckSink(check, starts, rtol, σ_rev, pinched)
         Ws = use_reversed ?
             (use_pool_rev ? _get_batch_workspaces(H_rev, pool.Ws_rev_ref) : _make_batch_workspaces(H_rev)) :
             _get_batch_workspaces(Hs, Ws_ref)
@@ -1197,13 +1210,31 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             batch_track_chunk!(W, T, sink, check_xs, lo:hi, Float64(from), Float64(to),
                 T.options.max_steps, false)
         end
+        if pinched !== nothing
+            for j = 1:ncheck
+                a_p = pinched[j]
+                a_p === nothing && continue
+                r2 = _track_straight_reanchor(H_back::ParameterHomotopy, a_p, Tbs[1].options, Tbs[1].s, back)
+                if is_success(r2)
+                    x_back = r2.x_ext !== nothing ? r2.x_ext : r2.x
+                    rec = check[j]
+                    rec.reverse = _reverse_status(x_back, starts[rec.start], σ_rev, rtol)
+                end
+            end
+        end
     else
         each_path(Tbs, ncheck) do Tb, j
             rec = check[j]
             x_rev = rec.x_ext !== nothing ? rec.x_ext : rec.x
             wps = has_detours ? get(detour_waypoints, rec.start, nothing) : nothing
             r = if wps === nothing || isempty(wps)
-                track(Tb, x_rev; from, to)
+                r0 = track(Tb, x_rev; from, to)
+                if !is_success(r0) && can_rev_reanchor && _is_straight_reanchor_candidate(r0)
+                    _track_straight_reanchor(from_boundary ? reverse(unwrap_homotopy(Tb.homotopy)) :
+                        unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s, back)
+                else
+                    r0
+                end
             else
                 # Reverse along the exact complex bypass waypoints that avoided the mid-path pole.
                 x_cur = x_rev
@@ -1226,7 +1257,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             end
             x_back = r.x_ext !== nothing ? r.x_ext : r.x
             rec.reverse = !is_success(r) ? :failed :
-                sigma_reldist(x_back, starts[rec.start], σ_rev) < rtol ? :ok : :mismatch
+                _reverse_status(x_back, starts[rec.start], σ_rev, rtol)
         end
     end
     seconds[:verify] += time() - t0

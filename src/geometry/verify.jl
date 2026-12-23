@@ -31,7 +31,8 @@ function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = 
     m, n = size(F_interp)
     out = Vector{Vector{ComplexDF64}}(undef, D)
     step_rels = fill(Inf, D)
-    converged = falses(D)
+    # Not a BitVector: workers write neighboring entries at the same time.
+    converged = fill(false, D)
     (D == 0 || m < n) && begin
         for k in 1:D
             out[k] = ComplexDF64.(xs[k])

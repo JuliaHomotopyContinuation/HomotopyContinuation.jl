@@ -40,7 +40,7 @@ end
 
 """
     retrack(D, stage_id, path_ids=nothing; certified=true, profile=:thorough,
-            scaling=:none, workers=1, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
+            scaling=:none, threading=true, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
 
 Non-destructively retrack specific failed, colliding, or unconfirmed-infinity paths of
 `D.reports[stage_id]` without redoing the full decomposition. When `path_ids === nothing`,
@@ -50,7 +50,8 @@ Returns `(; decomposition, stage_id, retracked, recovered, still_unresolved, new
 Base.@nospecializeinfer function retrack(D::NumericalDecomposition, stage_id::Int,
         @nospecialize(path_ids::Union{Nothing,AbstractVector{<:Integer}} = nothing);
         certified::Bool = true, profile::Symbol = :thorough, scaling::Symbol = :none,
-        workers::Int = 1, @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         seed::Union{Nothing,Integer} = nothing)
     pids = isnothing(path_ids) ? nothing : Int[Int(i) for i in path_ids]
     eff_seed = isnothing(seed) ? xor(D.seed, UInt64(stage_id) * 0x9e3779b97f4a7c15) : UInt64(seed)
@@ -318,7 +319,7 @@ end
 
 """
     resolve_singular(D, stage_id=nothing; max_forward_degree=64, use_lvz=true,
-                     dd_ldt=true, workers=1, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
+                     dd_ldt=true, threading=true, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
 
 Resolve unexplained singular clusters across any stage of `D` (all 5 discovery methods:
 `:slices`, `:u_regeneration`, `:regeneration`, `:cascade`, `:cascade_start`) using early-cutout
@@ -329,7 +330,8 @@ Non-destructive: returns `(; decomposition, resolved_stages, higher_dimensional,
 Base.@nospecializeinfer function resolve_singular(D::NumericalDecomposition,
         stage_id::Union{Nothing,Int} = nothing;
         max_forward_degree::Int = 64, use_lvz::Bool = true, dd_ldt::Bool = true,
-        workers::Int = 1, @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         seed::Union{Nothing,Integer} = nothing)
     sid = isnothing(stage_id) ? -1 : stage_id
     has_seed = !isnothing(seed)
@@ -461,7 +463,7 @@ end
     refine_partition(D, ws_idx=nothing; more_loops=30, recover_missing=true,
                      certify_merges=true, combinatorial_trace=true,
                      confirm_overdetermined=false, trace_tol=1e-6,
-                     seed=nothing, workers=1, checkpoints=nothing, checkpoint_revision=1)
+                     seed=nothing, threading=true, checkpoints=nothing, checkpoint_revision=1)
 
 Surgically refine the monodromy partition of one witness set `ws_idx` (or every witness set
 needing refinement when `ws_idx === nothing`): runs additional loops, witness recovery,
@@ -474,7 +476,8 @@ Base.@nospecializeinfer function refine_partition(D::NumericalDecomposition,
         more_loops::Int = 30, recover_missing::Bool = true, certify_merges::Bool = true,
         combinatorial_trace::Bool = true, confirm_overdetermined::Bool = false,
         trace_tol::Real = 1e-6, seed::Union{Nothing,Integer} = nothing,
-        workers::Int = 1, @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
     wi = isnothing(ws_idx) ? -1 : ws_idx
     has_seed = !isnothing(seed)
     seed_u64 = has_seed ? UInt64(seed) : UInt64(0)
@@ -608,7 +611,7 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
 end
 
 """
-    retry_stage(D, stage_id; action=:auto, seed=nothing, workers=1,
+    retry_stage(D, stage_id; action=:auto, seed=nothing, threading=true,
                 checkpoints=nothing, checkpoint_revision=1, trace_tol=1e-6)
 
 Surgically retry one stage `D.reports[stage_id]` with fresh random parameters without
@@ -619,7 +622,8 @@ re-running unrelated stages:
 - `:u_regeneration` / `:regeneration` / `:prepare`: re-runs the cut leg via `retrack` with certified paths.
 """
 Base.@nospecializeinfer function retry_stage(D::NumericalDecomposition, stage_id::Int;
-        action::Symbol = :auto, seed::Union{Nothing,Integer} = nothing, workers::Int = 1,
+        action::Symbol = :auto, seed::Union{Nothing,Integer} = nothing,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         trace_tol::Real = 1e-6)
     eff_seed = isnothing(seed) ? xor(D.seed, UInt64(stage_id) * 0xa54ff53a5f1d36f1) : UInt64(seed)
@@ -805,7 +809,7 @@ function _component_contained_in(W_src::WitnessSet, W_dst::WitnessSet;
 end
 
 """
-    compare_decompositions(D1, D2; seed=0, tol=1e-8, workers=1, assume_complete=true)
+    compare_decompositions(D1, D2; seed=0, tol=1e-8, threading=true, assume_complete=true)
 
 Compare two `NumericalDecomposition`s geometrically across slices and methods by testing
 mutual component membership at every dimension. Returns a `DecompositionComparison`
@@ -813,7 +817,8 @@ identifying exact 1-to-1 bijections, components present in only one decompositio
 splits/merges (e.g. one solver fused two components), and inconclusive comparisons.
 """
 function compare_decompositions(D1::NumericalDecomposition, D2::NumericalDecomposition;
-        seed::Integer = 0, tol::Real = 1e-8, workers::Int = 1, assume_complete::Bool = true)
+        seed::Integer = 0, tol::Real = 1e-8,
+        threading::Bool = true, workers::Int = _default_workers(threading), assume_complete::Bool = true)
     degs1 = Dict{Int,Vector{Int}}()
     degs2 = Dict{Int,Vector{Int}}()
     c1_by_dim = Dict{Int,Vector{Tuple{Int,WitnessSet}}}()

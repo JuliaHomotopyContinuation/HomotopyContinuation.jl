@@ -429,7 +429,7 @@ function _cross_check_alternate_method(D::NumericalDecomposition, base_seed::UIn
 end
 
 """
-    cross_check(D; checks=(:overdetermined_dd, :degree_slice), seed=nothing, workers=1,
+    cross_check(D; checks=(:overdetermined_dd, :degree_slice), seed=nothing, threading=true,
                 trace_tol=1e-6, nloops=15, max_slice_paths=512, max_alt_paths=typemax(Int),
                 alt_method=nothing, checkpoints=nothing, checkpoint_revision=1)
 
@@ -446,7 +446,8 @@ Appends `:cross_check` reports to the returned non-destructive `decomposition` s
 Base.@nospecializeinfer function cross_check(D::NumericalDecomposition;
         @nospecialize(checks = (:overdetermined_dd, :degree_slice)),
         seed::Union{Nothing,Integer} = nothing,
-        workers::Int = 1, trace_tol::Real = 1e-6, nloops::Int = 15,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        trace_tol::Real = 1e-6, nloops::Int = 15,
         max_slice_paths::Int = 512, max_alt_paths::Integer = typemax(Int),
         @nospecialize(alt_method::Union{Nothing,Symbol} = nothing),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
@@ -653,7 +654,7 @@ _finding_priority(f::AuditFinding) =
 
 """
     repair_decomposition(D; max_rounds=3, upgrade_weak=false, cross_checks=CrossCheckResult[],
-                         seed=nothing, workers=1, checkpoints=nothing, checkpoint_revision=1,
+                         seed=nothing, threading=true, checkpoints=nothing, checkpoint_revision=1,
                          trace_tol=1e-6) -> RepairReport
 
 Automatically drive Phase 3 surgical repair primitives (`retrack`, `resolve_singular`,
@@ -663,7 +664,8 @@ non-destructive loop until `audit(D)` is `:clean` or progress stagnates.
 Base.@nospecializeinfer function repair_decomposition(D::NumericalDecomposition;
         max_rounds::Int = 3, upgrade_weak::Bool = false,
         cross_checks::Vector{CrossCheckResult} = CrossCheckResult[],
-        seed::Union{Nothing,Integer} = nothing, workers::Int = 1,
+        seed::Union{Nothing,Integer} = nothing,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         trace_tol::Real = 1e-6)
     base_seed = isnothing(seed) ? xor(D.seed, 0xe9b5dba5b5c0fbcf) : UInt64(seed)
@@ -890,7 +892,7 @@ end
 """
     verify_decomposition(D; level=:thorough, max_rounds=nothing, max_slice_paths=512,
                          max_alt_paths=typemax(Int), nloops=15, trace_tol=1e-6,
-                         seed=nothing, workers=1, checkpoints=nothing, checkpoint_revision=1,
+                         seed=nothing, threading=true, checkpoints=nothing, checkpoint_revision=1,
                          alt_method=nothing) -> VerificationReport
 
 Spend bounded extra tracking budget to audit, surgically repair, and independently
@@ -907,7 +909,7 @@ Base.@nospecializeinfer function verify_decomposition(D::NumericalDecomposition;
         nloops::Int = 15,
         trace_tol::Real = 1e-6,
         seed::Union{Nothing,Integer} = nothing,
-        workers::Int = 1,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing),
         checkpoint_revision::Int = 1,
         @nospecialize(alt_method::Union{Nothing,Symbol} = nothing))

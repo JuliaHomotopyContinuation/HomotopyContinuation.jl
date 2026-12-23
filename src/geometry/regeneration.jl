@@ -607,7 +607,8 @@ See Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.
 """
 Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :u_regeneration,
     seed::Integer = 0, @nospecialize(progress = nothing),
-    @nospecialize(target_parameters = nothing), workers::Int = 1,
+    @nospecialize(target_parameters = nothing),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
@@ -702,7 +703,8 @@ Base.@nospecializeinfer @noinline function _recover_layer_impl!(reports::Vector{
 end
 
 Base.@nospecializeinfer function _regenerate(@nospecialize(F); method::Symbol, seed::Integer,
-    @nospecialize(target_parameters = nothing), workers::Int = 1,
+    @nospecialize(target_parameters = nothing),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     max_paths::Integer = typemax(Int), certified_tracking::Bool = false, retry::Bool = true,
     batch_size::Int = 64, @nospecialize(order = nothing),
@@ -775,7 +777,9 @@ end
 
 """Intersect with a polynomial or rational equation. Exclude poles of all original rows."""
 Base.@nospecializeinfer function intersect_hypersurface(W::WitnessSet, h; seed::Integer = 0,
-    method::Symbol = :u_regeneration, workers::Int = 1, @nospecialize(checkpoints = nothing),
+    method::Symbol = :u_regeneration,
+    threading::Bool = true, workers::Int = _default_workers(threading),
+    @nospecialize(checkpoints = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
     certify_overdetermined::Bool = false, trace_tol::Real = 1e-6,

@@ -360,7 +360,8 @@ branches. Check stability with smaller radii. A sampled neighborhood alone
 cannot certify that the circle encloses only one critical value.
 """
 function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Real,
-    steps::Int = 16, seed::Integer = 0, workers::Int = 1,
+    steps::Int = 16, seed::Integer = 0,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     checkpoints = nothing, checkpoint_revision::Int = 1, batch_size::Int = 64)
     sys = reduced_support(_geometry_system(F))
     m, n = size(sys)

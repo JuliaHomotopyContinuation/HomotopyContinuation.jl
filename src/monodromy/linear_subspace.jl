@@ -466,7 +466,7 @@ Base.@nospecializeinfer function monodromy_decompose!(
     conjugation::Bool = true,
     trace_tol::Real = 1e-6,
     max_loops_no_progress::Int = 15,
-    workers::Int = Threads.nthreads(:default),
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1,
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,

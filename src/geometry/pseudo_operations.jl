@@ -43,14 +43,15 @@ function _pw_with(PW::PseudoWitnessSet; image_slice = PW.image_slice, fiber_slic
 end
 
 """
-    move_slice(PW::PseudoWitnessSet, M::LinearSubspace, N = fiber_slice(PW); seed = 0, workers = 1)
+    move_slice(PW::PseudoWitnessSet, M::LinearSubspace, N = fiber_slice(PW); seed = 0, threading = true)
 
 Track the lifts of `PW` to the image slice `M` (and the fiber slice `N`) and
 return the pseudo-witness set on the new slice. The slice keeps the product form
 π⁻¹(M) ∩ N. Every lift needs a regular endpoint, otherwise an error is thrown.
 """
 function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::LinearSubspace = PW.fiber_slice;
-        seed::Integer = 0, workers::Int = 1, tol::Real = 1e-8)
+        seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
     ambient_dim(M) == target_dim(PW) && codim(M) == PW.image_dim ||
         throw(DimensionMismatch("expected an image slice of codimension $(PW.image_dim) in ℂ^$(target_dim(PW))"))
     codim(fiber_slice) == PW.fiber_dim ||
@@ -222,7 +223,7 @@ function _pw_component(PW::PseudoWitnessSet, group::Vector{Int}, images, lifts, 
 end
 
 """
-    decompose(PW::PseudoWitnessSet; seed = 0, workers = 1, trace_tol = 1e-8,
+    decompose(PW::PseudoWitnessSet; seed = 0, threading = true, trace_tol = 1e-8,
         max_loops_no_progress = nothing, conjugation = true, retry = true, recover = retry)
 
 Split the image `Y = closure(π(X))` of a pseudo-witness set into irreducible components.
@@ -238,7 +239,8 @@ component.
 Returns a vector of pseudo-witness sets, one per component, with trace status
 `:heuristic_complete`, `:trace_union` or `:inconclusive`.
 """
-function decompose(PW::PseudoWitnessSet; seed::Integer = 0, workers::Int = 1,
+function decompose(PW::PseudoWitnessSet; seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         trace_tol::Real = 1e-8, max_loops_no_progress::Union{Nothing,Int} = nothing,
         conjugation::Bool = true, retry::Bool = true, recover::Bool = retry,
         @nospecialize(checkpoints = nothing),
@@ -447,7 +449,8 @@ Intersect the image with the hypersurface `h = 0`, given in the target coordinat
 Returns the components as pseudo-witness sets, see [`slice_pseudo_witness`](@ref).
 """
 function intersect_hypersurface(PW::PseudoWitnessSet, h; variables = _target_variables(PW),
-        seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7, kwargs...)
+        seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7, kwargs...)
     isnothing(variables) && throw(ArgumentError("pass the target coordinates as `variables`"))
     slice_pseudo_witness(PW, h, variables; seed, workers, tol, kwargs...).components
 end

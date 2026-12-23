@@ -36,7 +36,7 @@ For more see [our user guides](https://www.juliahomotopycontinuation.org/guides/
 
 ## V3
 
-We are currently preparing HC.jlv3. Some progress is already on the main branch.
+We are preparing [HomotopyContinuation.jl v3](docs/README_v3.md) on the main branch.
 
 ## Citing HomotopyContinuation.jl
 

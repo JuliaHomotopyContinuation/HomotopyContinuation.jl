@@ -75,7 +75,9 @@ Base.reverse(H::ParameterHomotopy) = ParameterHomotopy(H.F, H.q, H.p; path = H.p
 make_segment(H::ParameterHomotopy) = SegmentState(H)
 @inline _curved(H::ParameterHomotopy) = H.path === :arc && !iszero(H.bend[])
 @inline _is_param_homotopy(::ParameterHomotopy) = true
-@inline _is_arc_param(H::ParameterHomotopy) = _curved(H)
+_can_probe(H::ParameterHomotopy) =
+    batch_eval_system(H.F) isa ModelKit.InterpretedSystem && batch_scaling(H.F) === nothing
+@inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
 homotopy_is_linear_t(H::ParameterHomotopy) = H.path === :linear || (H.path === :arc && iszero(H.bend[]))
@@ -148,6 +150,22 @@ function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{Com
     nothing
 end
 
+# A restart advances one clock along the original line. Keep both distances
+# so that a very short displacement near either endpoint retains its precision.
+# `l` is the length left to track: `r`, or less if the segment ends at an endgame boundary.
+struct _LinearRestart
+    t::Float64x4
+    r::Float64x4
+    l::Float64x4
+end
+_LinearRestart(t, r) = _LinearRestart(t, r, r)
+
+function _advance_restart(a::_LinearRestart, t::Float64, r::Float64)
+    dt = t < 0.5 ? Float64x4(t) : 1 - Float64x4(r)
+    dr = t < 0.5 ? 1 - dt : Float64x4(r)
+    _LinearRestart(a.t + a.l * dt, (a.r - a.l) + a.l * dr, a.l * dr)
+end
+
 # Per-tracker mutable parameter and chord state (kept off ParameterHomotopy so multiple
 # trackers can share one immutable ParameterHomotopy without interfering).
 #
@@ -166,16 +184,62 @@ mutable struct SegmentState
     tp_lin::ModelKit.TaylorVector{2,ComplexF64}
     seg::Tuple{ComplexF64,ComplexF64}
     chord::Bool
+    restart::Union{Nothing,_LinearRestart}
 end
 function SegmentState(H::ParameterHomotopy)
     p, q = H.p, H.q
     tp = ModelKit.TaylorVector{4}(Matrix(transpose(hcat(p, q .- p, zero(p), zero(p)))))
     tp_lin = ModelKit.TaylorVector{2}(Matrix(transpose(hcat(p, q .- p))))
     S = SegmentState(copy(p), zero(p), trues(length(p)), tp, tp_lin,
-        (ComplexF64(1), ComplexF64(0)), false)
+        (ComplexF64(1), ComplexF64(0)), false, nothing)
     !homotopy_is_linear_t(H) && set_remaining!(S, H, 1.0)
     S
 end
+
+# The tracker uses a fresh unit interval on each retry. Map its clock to the
+# original interval before rounding each coordinate to the working precision.
+@noinline function _restart_parameters!(v, S, H, at, a::_LinearRestart)
+    pos = at isa StartTime ? _advance_restart(a, at.t, 1 - at.t) :
+        _advance_restart(a, 1 - at, at)
+    fromp = pos.t < pos.r
+    s = fromp ? pos.t : -pos.r
+    @inbounds for i in eachindex(v)
+        p, q = ComplexQD(H.p[i]), ComplexQD(H.q[i])
+        d = s * (q - p)
+        v[i] = (fromp ? p : q) + d
+        if v === S.pt
+            S.fromp[i], S.d[i] = fromp, d
+            S.tp.data[1, i] = S.tp_lin.data[1, i] = v[i]
+        end
+    end
+    v
+end
+
+@noinline function _restart_slope!(D, H, a::_LinearRestart)
+    @inbounds for i in axes(D, 2)
+        D[2, i] = a.l * (ComplexQD(H.q[i]) - ComplexQD(H.p[i]))
+    end
+end
+
+_probe_inputs(H::ParameterHomotopy, S::SegmentState) = (H.F, S.pt)
+
+# Both endpoints use remaining time on the original line. Subtract in the
+# higher precision so a short distance at either endpoint survives a restart.
+function _line_segment(from::Real, to::Real)
+    r = Float64x4(from)
+    _LinearRestart(1 - r, r, r - Float64x4(to))
+end
+
+function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
+    set_segment!(S, H, 1, 0)
+    S.restart = a
+    _restart_slope!(S.tp.data, H, a)
+    _restart_slope!(S.tp_lin.data, H, a)
+    set_remaining!(S, H, 1.0)
+end
+
+@inline _segment_ends_at_target(S::SegmentState) =
+    S.restart === nothing ? S.seg[2] == 0 : S.restart.r == S.restart.l
 
 # Parameter i at remaining time c, as the closer end plus the displacement from it:
 # q + c (p - q) or p + (c - 1)(p - q) on the line, q (e^{c L} - 1) + q or p (e^{(c-1) L} - 1)
@@ -197,12 +261,20 @@ end
 # Parameters at remaining time r = 1 - t (see displace!). On a chord (see set_segment!)
 # r is the remaining fraction of the chord.
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
+    if S.restart !== nothing
+        _restart_parameters!(S.pt, S, H, r, S.restart)
+        return S
+    end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
     _curved(H) && return _set_arc!(S, H, r)
     S.chord ? set_line!(S, H, S.seg[2] + r * (S.seg[1] - S.seg[2])) : set_line!(S, H, r)
 end
 
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
+    if S.restart !== nothing
+        _restart_parameters!(S.pt, S, H, clock, S.restart)
+        return S
+    end
     fill!(S.fromp, true)
     @inbounds for i in eachindex(S.pt)
         S.d[i] = clock.t * S.tp.data[2, i]
@@ -332,6 +404,7 @@ end
 
 function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}) where {E}
+    S.restart === nothing || return _restart_parameters!(v, S, H, clock, S.restart)
     if clock.t == 0.0
         @inbounds for i in eachindex(v)
             v[i] = convert(E, H.p[i])
@@ -419,6 +492,7 @@ end
 
 function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, r::Float64, L::AbstractVector{E}) where {E}
+    S.restart === nothing || return _restart_parameters!(v, S, H, r, S.restart)
     # Fast exact endpoint shortcuts on the whole line (used on every refine_endpoint! / check_regular)
     if !S.chord
         if r == 0.0
@@ -496,6 +570,12 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
     if homotopy_is_linear_t(H)
         D = B.tp_lin.data
         _fill_taylor_p0!(D, B, S, H, at, reuse_at)
+        if S.restart !== nothing
+            _restart_slope!(D, H, S.restart)
+            # The standard chord key does not encode the restart time.
+            B.tp_slope_key[] = (0, 0, false, 0)
+            return B
+        end
         key = (S.seg[1], S.seg[2], S.chord, H.version[])
         if B.tp_slope_key[] != key
             if !S.chord
@@ -573,6 +653,7 @@ end
 # restores the whole line exactly.
 function set_segment!(S::SegmentState, H::ParameterHomotopy, ca::Number, cb::Number)
     ca, cb = ComplexF64(ca), ComplexF64(cb)
+    S.restart = nothing
     S.seg = (ca, cb)
     S.chord = !(ca == 1 && cb == 0)
     !homotopy_is_linear_t(H) && return S # rows set by set_remaining!

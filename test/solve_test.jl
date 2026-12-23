@@ -85,7 +85,8 @@ end
 
     # two starts on the same path: the conflict cannot be resolved by retracking, so it is
     # reported, the set is not called complete, and solutions lists the point once
-    R = solve(H, [S; [S[1]]]; options = TrackerOptions(), endgame = nothing, expected = 4)
+    R = solve(H, [S; [S[1]]]; options = TrackerOptions(),
+        endgame = nothing, expected = 4)
     @test R.conflicts == [[1, 5]]
     # stage 1 equals the first pass: skipped, the two members are tracked at stage 2
     @test [length(r.attempts) for r in R.records] == [2, 1, 1, 1, 2]
@@ -219,7 +220,12 @@ end
         @test nunconfirmed(R) == 0
         @test count(r -> r.kind === :at_infinity && r.endgame.confirmation === :certified_infinity,
             R.records) == 2
-        # With a tiny confirmation budget (before blowup), diverging paths remain unconfirmed
+        # A skipped check and a check that exhausts its budget are both unresolved.
+        Rs = solve(H, S; endgame = EndgameOptions(finish_budget = 1, confirm_budget = 2, confirm = :finite),
+            expected = 2, certify = :mild)
+        @test nunconfirmed(Rs) == 2
+        @test count(r -> r.kind === :at_infinity && r.endgame.confirmation === :unconfirmed_infinity,
+            Rs.records) == 2
         Ru = solve(H, S; endgame = EndgameOptions(finish_budget = 1, confirm_budget = 2),
             expected = 2, certify = :mild)
         @test nunconfirmed(Ru) == 2
@@ -856,6 +862,31 @@ end
     @test_throws ArgumentError solve(H_nz, starts_nz; normalize_path = :bogus)
 end
 
+@testset "Parameter path selection depends only on the scale threshold" begin
+    # The old 32-start pilot missed the narrow turn and changed all 256 assignments.
+    @var x y p e
+    F = InterpretedSystem(System([x^2 - (p^2 + e^2), y^128 - 1], [x, y], [p, e]))
+    H = ParameterHomotopy(F, [-1.0, 1e-18], [16.0, 1e-18])
+    starts = [ComplexF64[s, cispi(k / 64)] for k = 0:127 for s in (1, -1)]
+    for R in (solve(H, starts; certify = :none),
+            solve(Solver(H; certify = :none), starts),
+            solve(H, starts; normalize = 16.0, certify = :none))
+        @test R.normalized === :none
+        @test nregular(R) == length(starts)
+        @test all(r -> r.x ≈ [16 * starts[r.start][1], starts[r.start][2]], R.records)
+    end
+    G = InterpretedSystem(System([x^2 - p], [x], [p]))
+    L = ParameterHomotopy(G, [1.0], [16.0])
+    S = [ComplexF64[1], ComplexF64[-1]]
+    @test solve(L, S; normalize = 15).normalized === :two_stage
+    @test solve(Solver(L; normalize = 15, normalize_path = :geometric), S).normalized === :geometric
+    @test solve(L, S; normalize = Inf, normalize_path = :geometric).normalized === :none
+    for path in (:geometric, :arc)
+        H_path = ParameterHomotopy(G, [1.0], [16.0]; path)
+        @test solve(H_path, S; normalize = 15).normalized === :none
+    end
+end
+
 @testset "WP-A6: local checkpoint bypass and reverse_check parity" begin
     # Mid-path square-root branch pinch at c = 0.5 - 1e-15im: with capped precision/budget
     # on straight-line tracking, both paths stall near c = 0.5 with :pinched_singularity
@@ -1016,7 +1047,7 @@ end
     disc0 = sqrt(1 - 4 * pi0[1] * pi0[2])
     s_inf = [let r = (1 + s * disc0) / (2 * pi0[1]); ComplexF64[r, r + 1] end for s in (1, -1)]
     S_isol = Solver(F_inf; start_parameters = pi0, target_parameters = pi1,
-        targets = :all, certify = :mild, tearing = :none)
+        targets = :all, certify = :mild, tearing = :none, workers = 1)
     Ri1 = solve(S_isol, s_inf)
     @test is_complete(Ri1) && ndistinct_certified(Ri1.certification) == 1 && nat_infinity(Ri1) == 1
     @test !isempty(S_isol.pool.Es[1].charts)

@@ -80,9 +80,10 @@ const REWIND_RATIO = 10
     EndgameOptions(; kwargs...)
 
 - `boundary = 0.1`: remaining time `r_e = 1 - t` where the endgame starts
-- `boundary_forcing = true`: in `solve`, allow two strongly contracting Float64
-  Newton steps to stop at a relative error target on the first pass to the boundary.
-  Retracks, the endgame, and endpoint refinement keep their original tolerances.
+- `boundary_forcing = true`: in `solve`, allow strongly contracting Float64 Newton
+  corrections to stop at a relative error target inside the first pass and the
+  direct finish. Boundary points, endpoints and endgame samples keep their full
+  accuracy requirements.
 - `method = :auto`: `:power_series`, `:cauchy` or `:auto` (power series, then Cauchy if
   it gives up)
 - `sample_ratio = 0.25`: geometric ratio of the sample radii
@@ -99,37 +100,36 @@ const REWIND_RATIO = 10
   endpoint counts as regular only if it certifies (Krawczyk; systems `certify` accepts)
 - `cluster_rtol = 1e-4`: singular endpoints within this relative distance are one point
   (used by `solve`)
-- `confirm = :all`: a path whose plain tracking reaches a regular zero is regular, whatever
-  its size. With `:all` every verdict other than regular is confirmed by tracking from the
-  boundary to `r = 0` (at most `confirm_budget` steps); the endpoint, if it passes the
-  regularity test, makes the path regular. `:none` never confirms (`solve` uses it to find
-  which of several paths at the same regular zero reach it without confirmation). `solve`
-  confirms singular verdicts only in clusters that are not complete cycles or consist of
-  one path with winding number 1.
+- `confirm = :all` allows a second chart search and tracking from the boundary
+  for doubtful infinity estimates. A large finite root can look like a pole.
+  The fast profile for isolated roots uses `confirm = :finite`. It keeps the
+  direct finish and the initial projective check. If samples indicate infinity,
+  it skips the additional tracking attempt.
+  Both modes check failed paths and doubtful singular clusters. Use `:none`
+  to disable confirmation.
 - `confirm_budget = 2000`: step budget of the confirmation
 - `rational_recovery_budget = 0`: work units for each additional tracking attempt
   after a possible rational pole in `solve`. The thorough profile uses 2048. Zero
   disables recovery. This check applies to square, interpreted parameter homotopies
-  with variable denominators, `confirm = :all` and certification enabled. It retries
+  with variable denominators, confirmation and certification enabled. It retries
   a suspected pole or a step-size failure from the boundary. The target must certify
   with nonzero denominators, be distinct from all certified regular endpoints and
   pass a reverse check to the same certified boundary root. The reverse check does
   not certify the intervening path.
 - `segment_budget = 300`: step budget of one endgame segment (sample interval or chord)
-- `max_qd_retries = 1`, `max_qd_detours = 1`: after a failed confirmation,
-  try one direct quad-double retry and one complex detour when eligible.
-  The thorough profile permits both direct retries and all six detours.
-  Set either limit to zero to disable that part of the search. These limits
-  are separate from the main tracker and its detour policy.
+- `max_qd_retries = 0`, `max_qd_detours = 0`, `allow_cauchy_qd = false`:
+  the default and fast profiles use no quad-double recovery in the endgame.
+  The thorough profile permits two direct quad-double retries, six complex
+  detours and quad-double retries of Cauchy segments. These settings apply
+  only to recovery. They do not change tracking up to the boundary.
 - `max_dd_steps = 600`, `max_qd_steps = 100`, `max_cost_units = 25_000`:
   per-attempt precision and work limits for finish, sampling and confirmation.
   The main tracker has separate limits. The cumulative Cauchy search uses
   `max_total_cost`.
-- `max_precision = :double_double`: highest precision of the endgame's trackers (lower if
-  the tracker options ask for less). The tracker keeps native double-double / quad-double
-  state once escalated, while capping endgame samplers at `:double_double` avoids costly
-  quad-double stalls on singular paths whose contraction region is limited by multiplicity
-  rather than rounding.
+- `max_precision = :double_double`: highest precision the direct finish, samples
+  and ordinary confirmation can select. The tracker can impose a lower limit.
+  If a path already needs quad-double precision at the boundary, the endgame
+  keeps that precision. Explicit quad-double recovery uses separate trackers.
 - `polish_cond = 1e5`: `polish_cond` of the endgame's trackers (see
   [`TrackerOptions`](@ref); `Inf` turns the polish off): their accepted points are
   converged to the arithmetic's floor once the path is ill-conditioned; below r ≈ 1e-6
@@ -151,8 +151,8 @@ Base.@kwdef struct EndgameOptions
     cluster_rtol::Float64 = 1e-4
     confirm::Symbol = :all
     confirm_budget::Int = 2000
-    max_qd_retries::Int = 1
-    max_qd_detours::Int = 1
+    max_qd_retries::Int = 0
+    max_qd_detours::Int = 0
     # steps per endgame segment (one sample interval or Cauchy chord): a healthy segment
     # takes 2–60; one that needs more is past the point where samples help (#414: a single
     # quad-double segment ran 10,000 steps, 3.4 s)
@@ -173,7 +173,7 @@ Base.@kwdef struct EndgameOptions
     max_unclosed_radii::Int = 3
     max_total_cost::Int = 20_000
     max_winding_search::Int = 64
-    allow_cauchy_qd::Bool = true
+    allow_cauchy_qd::Bool = false
     rational_recovery_budget::Int = 0
 end
 
@@ -181,14 +181,14 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
     targets in (:regular, :isolated, :all) ||
         throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
     prof = if profile === :fast
-        (confirm_budget = 800, max_unclosed_radii = 2, max_total_cost = 6_000,
+        (confirm = :finite, confirm_budget = 800, max_unclosed_radii = 2, max_total_cost = 6_000,
          max_dd_steps = 300, max_qd_steps = 30, max_cost_units = 8_000,
-         max_winding_search = 32, allow_cauchy_qd = false)
+         max_winding_search = 32)
     elseif profile === :default
         (confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 20_000,
-         max_winding_search = 64, allow_cauchy_qd = true)
+         max_winding_search = 64)
     elseif profile === :thorough
-        (confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
+        (confirm = :all, confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
          max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
          max_qd_retries = 2, max_qd_detours = 6,
          max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048)
@@ -196,13 +196,13 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end
     targ = if targets === :regular
-        (run_puiseux = false, run_cauchy = false, chart_mode = :rescue_only,
+        (confirm = :all, run_puiseux = false, run_cauchy = false, chart_mode = :rescue_only,
          drop_positive_dim = true, check_cycles = false)
     elseif targets === :isolated
         (run_puiseux = true, run_cauchy = true, chart_mode = :fast_infinity,
          drop_positive_dim = true, check_cycles = true)
     else
-        (run_puiseux = true, run_cauchy = true, chart_mode = :full,
+        (confirm = :all, run_puiseux = true, run_cauchy = true, chart_mode = :full,
          drop_positive_dim = false, check_cycles = true)
     end
     base = merge(prof, targ)
@@ -233,7 +233,8 @@ not computed), `radius` the remaining time of the last sample (0 if tracked to t
 `steps` all tracker steps of the endgame (accepted + rejected). `confirmation` is how the
 confirmation by tracking ended (the tracker status, e.g. `:max_steps` when it ran out of
 `confirm_budget` while still moving; `:none` if there was none): a verdict whose
-confirmation ran out of budget is unresolved, not confirmed.
+confirmation ran out of budget is unresolved. `:unconfirmed_infinity` means that
+the samples indicated infinity and the solver skipped further confirmation.
 `:rational_recovered` identifies a certified regular root recovered by `solve`.
 Its reverse check covers the last segment. The record's `reverse` field still refers
 to the segment from the boundary back to the start.
@@ -356,20 +357,25 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
         throw(ArgumentError("rational_recovery_budget must be nonnegative"))
     endgame.method in (:auto, :power_series, :cauchy) ||
         throw(ArgumentError("endgame method must be :auto, :power_series or :cauchy"))
-    endgame.confirm in (:all, :none) || throw(ArgumentError("confirm must be :all or :none"))
+    endgame.confirm in (:finite, :all, :none) ||
+        throw(ArgumentError("confirm must be :finite, :all or :none"))
     endgame.chart_mode in (:rescue_only, :fast_infinity, :full) ||
         throw(ArgumentError("chart_mode must be :rescue_only, :fast_infinity or :full"))
     endgame.max_precision in keys(MAX_LEVEL) || throw(ArgumentError(
         "endgame max_precision must be :float64, :double_double or :quad_double"))
-    # the endgame's own tracker settings (see EndgameOptions max_precision, polish_cond)
+    # A direct finish can pause and resume on the confirmation tracker.
+    # Use the same guarded predictor on both sides of that pause. Newton's
+    # relative stopping rule applies only to interior points.
     max_precision = MAX_LEVEL[endgame.max_precision] < MAX_LEVEL[options.max_precision] ?
         endgame.max_precision : options.max_precision
-    options = with_options(options; max_precision, endgame.polish_cond)
-    # Keep endgame radial/loop samplers (`T`, `Ts`) at conservative trust region `β_τ ≤ 0.4`
-    # even when `solve` passes an optimistic first-pass `β_τ = 0.8`, while `Tf`/`Tc` keep
-    # `options.β_τ` for fast regular-finish confirmation (protected by `regular_conflicts`).
-    eg_β = min(options.β_τ, 0.4)
-    T = Tracker(H; options = with_options(options; mode = :main, β_τ = eg_β))
+    options = with_options(options; endgame.polish_cond)
+    strict = _safety_only(options.regular)
+    finish = endgame.boundary_forcing ? options.regular : strict
+    # Radial samples and Cauchy chords always use the conservative rules.
+    sampling = with_options(options; regular = strict, β_τ = min(options.β_τ, 0.4))
+    # track_endgame uses this tracker up to the boundary. Only the samplers
+    # below use the endgame precision limit.
+    T = Tracker(H; options = with_options(sampling; mode = :main))
     if scale === nothing
         set_scale!(T, starts)
     else
@@ -377,12 +383,12 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
     end
     # Set all four limits together. Otherwise with_options can raise the
     # cost limit when it sees a larger step allowance on one of the samplers.
-    sampler = (; mode = :endgame_sampler, endgame.max_dd_steps,
+    sampler = (; mode = :endgame_sampler, max_precision, endgame.max_dd_steps,
         endgame.max_qd_steps, endgame.max_cost_units)
-    Tf = Tracker(H; options = with_options(options; sampler..., max_steps = endgame.finish_budget))
-    Ts = Tracker(H; options = with_options(options; sampler..., β_τ = eg_β,
+    Tf = Tracker(H; options = with_options(options; sampler..., regular = finish, max_steps = endgame.finish_budget))
+    Ts = Tracker(H; options = with_options(sampling; sampler...,
         initial_step = 1.0, max_steps = endgame.segment_budget))
-    Tc = Tracker(H; options = with_options(options; sampler..., max_steps = endgame.confirm_budget))
+    Tc = Tracker(H; options = with_options(options; sampler..., regular = finish, max_steps = endgame.confirm_budget))
     copyto!(Tf.s, T.s)
     copyto!(Ts.s, T.s)
     copyto!(Tc.s, T.s)
@@ -512,7 +518,8 @@ function get_chart!(E::Endgame, spec::ChartSpec)
     key = chart_key(spec)
     haskey(E.charts, key) && return E.charts[key]
     bundle = make_chart_bundle(E.chart_sys, E.homotopy, spec,
-        with_options(E.confirm.options; max_dd_steps = 500, max_qd_steps = 100);
+        with_options(E.confirm.options; regular = E.segment.options.regular,
+            max_dd_steps = 500, max_qd_steps = 100);
         max_steps = E.options.chart_confirm_budget,
         templates = E.chart_templates,
         real_sys = (E.chart_sys === E.poly_sys && E.cert_cache !== nothing) ?
@@ -547,7 +554,7 @@ end
 
 function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number)
     r = track(T, x; from = ca, to = cb)
-    E.steps += r.accepted_steps + r.rejected_steps
+    E.steps += _path_steps(r)
     E.cost_units += _seg_cost_units(r, T.rung[])
     r
 end
@@ -621,6 +628,45 @@ Base.@nospecializeinfer function _try_certify_regular!(E::Endgame, @nospecialize
     :denom_fail
 end
 
+# Scalar and SIMD verification use the same perturbation and contraction test.
+@inline _perturbation_limit(E) = E.certsys === nothing ? E.options.sing_cond :
+    min(E.options.sing_cond, 1e12)
+@inline _rescale_threshold(E) = min(0.01 * E.options.sing_cond, 1e8)
+
+function _perturbation_scale!(sc, y, s)
+    @inbounds for i in eachindex(y)
+        sc[i] = max(abs(y[i]), PERTURBATION_FLOOR * s[i], floatmin())
+    end
+end
+
+function _perturb!(y2, y, sc, phase, δ)
+    @inbounds for i in eachindex(y)
+        y2[i] = y[i] + δ * sc[i] * phase[i]
+    end
+end
+
+function _first_correction!(y2, Δx, sc)
+    n1 = 0.0
+    @inbounds for i in eachindex(y2)
+        n1 = max(n1, abs(Δx[i]) / sc[i])
+        y2[i] -= Δx[i]
+    end
+    n1
+end
+
+# The second update is only needed to measure the contraction and the total drift.
+function _perturbation_test(y2, Δx, sc, y, n1, δ, acc, Θprev = NaN)
+    n2 = drift = 0.0
+    @inbounds for i in eachindex(y)
+        n2 = max(n2, abs(Δx[i]) / sc[i])
+        drift = max(drift, abs((y2[i] - Δx[i]) - y[i]) / sc[i])
+    end
+    Θ = n2 / n1
+    quadratic = Θ < QUADRATIC || (Θ < QUADRATIC_FALL && Θ < QUADRATIC_FALL * Θprev)
+    quadratic || return (:inconclusive, Θ)
+    (drift ≤ max(0.1 * δ, 10.0 * acc) ? :regular : :drift, Θ)
+end
+
 # Evaluate J at `y` (or `x_ext`) and reference `J_ref` at `y + 0.1 * sc * phase`, then
 # column- and row-equilibrate `J` against `max(|J[i,:]| .* sc, |J_ref[i,:]| .* sc)` so
 # vanishing singular rows are not artificially inflated.
@@ -632,9 +678,7 @@ function _equilibrate_jac_with_ref!(J::Matrix{ComplexF64}, J_ref::Matrix{Complex
         ModelKit.evaluate_and_jacobian!(u, J, F_t, point, q_t)
     end
     all(isfinite, J) || return (false, false, 0.0)
-    @inbounds for i in eachindex(y)
-        y2[i] = y[i] + 0.1 * sc[i] * phase[i]
-    end
+    _perturb!(y2, y, sc, phase, 0.1)
     ModelKit.evaluate_and_jacobian!(u_ref, J_ref, F_t, y2, q_t)
     ref_ok = all(isfinite, J_ref)
     @inbounds for j in axes(J, 2)
@@ -733,9 +777,7 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
         allow_arb::Bool)::Tuple{Bool,Vector{ComplexF64},Float64,Float64}
     H, T = E.homotopy, E.tracker
     sc = E.scbuf
-    @inbounds for i in eachindex(y)
-        sc[i] = max(abs(y[i]), PERTURBATION_FLOOR * T.s[i], floatmin())
-    end
+    _perturbation_scale!(sc, y, T.s)
     J, J_ref, y2, phase = E.Jbuf, T.U, E.y2buf, E.phase
     eq_ok, ref_ok, row_min = _equilibrate_jac_with_ref!(J, J_ref, T.u, E.ubuf, F_t, y, q_t,
         sc, y2, phase; x_ext = (extended_check && pre_refined) ? x_ext : nothing)
@@ -749,7 +791,7 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
     end
     # If a coordinate sits near 0 relative to T.s[i], re-check with natural scale
     # `sc_nat[i] = max(|y[i]|, T.s[i])` and adopt it whenever it strictly improves conditioning.
-    if (!isfinite(κ) || κ > min(0.01 * E.options.sing_cond, 1e8)) &&
+    if (!isfinite(κ) || κ > _rescale_threshold(E)) &&
             any(i -> abs(y[i]) < 1e-3 * T.s[i], eachindex(y))
         sc_nat = Float64[max(abs(y[i]), T.s[i], floatmin()) for i in eachindex(y)]
         y2_nat = similar(y2)
@@ -776,45 +818,27 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
     flat_linear = false
     # above sing_cond (or above 1e12 when a certifier is available, where Float64
     # perturbation contractions at δ = 1e-12 are swamped by κ·eps) only a certificate decides
-    pert_cond_limit = E.certsys !== nothing ? min(E.options.sing_cond, 1e12) : E.options.sing_cond
+    pert_cond_limit = _perturbation_limit(E)
     if κ < pert_cond_limit
         set_segment!(T.seg, H, 1, 0)
         T.rung[] = check_rung
         for δ in PERTURBATIONS
-            @inbounds for i in eachindex(y)
-                y2[i] = y[i] + δ * sc[i] * phase[i]
-            end
+            _perturb!(y2, y, sc, phase, δ)
             target_newton_update!(T, y2, E.reg_state; init_segment = false) || continue
-            n1 = 0.0
-            @inbounds for i in eachindex(y)
-                a = abs(T.Δx[i]) / sc[i]
-                a > n1 && (n1 = a)
-                y2[i] -= T.Δx[i]
-            end
+            n1 = _first_correction!(y2, T.Δx, sc)
             target_newton_update!(T, y2, E.reg_state; init_segment = false) || continue
-            n2 = 0.0
-            drift = 0.0
-            @inbounds for i in eachindex(y)
-                a = abs(T.Δx[i]) / sc[i]
-                a > n2 && (n2 = a)
-                d_i = abs((y2[i] - T.Δx[i]) - y[i]) / sc[i]
-                d_i > drift && (drift = d_i)
-            end
-            Θ = n2 / n1
-            is_quad = Θ < QUADRATIC || (Θ < QUADRATIC_FALL && Θ < QUADRATIC_FALL * Θprev)
-            if is_quad
-                if drift ≤ max(0.1 * δ, 10.0 * acc)
-                    if (!_polynomial_target(E) || E.cert_level !== :none) && E.last_cert === nothing
-                        ok_qc = @static WASM_BUILD ?
-                            _check_regular_quad_cert!(E, y, q_t, max_cert_precision) :
-                            Base.inferencebarrier(_check_regular_quad_cert!)(E, y, q_t, max_cert_precision)::Bool
-                        ok_qc || return (false, copy(y), acc, Inf)
-                    end
-                    return (true, copy(y), acc, κ)
-                else
-                    saw_posdim_drift = true
-                    break
+            verdict, Θ = _perturbation_test(y2, T.Δx, sc, y, n1, δ, acc, Θprev)
+            if verdict === :regular
+                if (!_polynomial_target(E) || E.cert_level !== :none) && E.last_cert === nothing
+                    ok_qc = @static WASM_BUILD ?
+                        _check_regular_quad_cert!(E, y, q_t, max_cert_precision) :
+                        Base.inferencebarrier(_check_regular_quad_cert!)(E, y, q_t, max_cert_precision)::Bool
+                    ok_qc || return (false, copy(y), acc, Inf)
                 end
+                return (true, copy(y), acc, κ)
+            elseif verdict === :drift
+                saw_posdim_drift = true
+                break
             elseif κ < 1e8 && row_min > 1e-4 && isfinite(Θprev) &&
                     0.25 ≤ Θ ≤ 1.1 && Θ ≥ 0.7 * Θprev
                 flat_linear = true
@@ -917,7 +941,10 @@ finish_attempt(E::Endgame, x, c) = regular_finish(E, seg!(E, E.finish, x, c, 0.0
 
 function regular_finish(E, r, T_src = nothing)
     is_success(r) || return nothing
-    pre_refined, pre_acc = _check_pre_refined(T_src, r, E.σ)
+    regular_finish(E, r, _check_pre_refined(T_src, r, E.σ)...)
+end
+
+function regular_finish(E, r, pre_refined::Bool, pre_acc::Float64)
     ok, y, acc, κ = check_regular(E, r.x; pre_refined, pre_acc, x_ext = r.x_ext)
     ok ? EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :none, r.x_ext) : nothing
 end

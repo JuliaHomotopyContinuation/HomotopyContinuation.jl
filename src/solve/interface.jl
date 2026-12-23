@@ -6,7 +6,12 @@ function _progress_option(progress, show_progress)
     show_progress::Bool
 end
 
-function _worker_count(workers, threading, default = 1)
+# As in v2: use every thread unless `threading = false`.
+_default_workers(threading::Bool = true) = threading ? Threads.nthreads(:default) : 1
+# A custom homotopy without a task-owned copy runs on one thread.
+_default_workers(H::AbstractSolverHomotopy) = has_worker_homotopy(H) ? _default_workers() : 1
+
+function _worker_count(workers, threading, default = _default_workers())
     isnothing(threading) && return something(workers, default)
     isnothing(workers) || throw(ArgumentError("use either workers or threading"))
     (threading::Bool) ? Threads.nthreads(:default) : 1

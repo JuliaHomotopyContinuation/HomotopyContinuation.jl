@@ -1,7 +1,8 @@
 # Even a complete permutation can contain a path swap. Use a smaller
 # trust region for numerical partition loops and their trace samples.
 # The first retry increases the work budget without relaxing the cap.
-const _PARTITION_OPTIONS = with_options(first_pass_options(:thorough); β_τ = 0.2)
+const _PARTITION_OPTIONS = with_options(first_pass_options(:thorough);
+    β_τ = 0.2, regular = _STRICT_RULES)
 const _PARTITION_RETRACK = map(default_retrack(:thorough)) do o
     with_options(o; β_τ = min(o.β_τ, _PARTITION_OPTIONS.β_τ))
 end

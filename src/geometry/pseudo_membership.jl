@@ -549,7 +549,7 @@ end
 ##########################################################################
 
 """
-    pseudo_membership(PW::PseudoWitnessSet, y; mode=:auto, seed=0, workers=1, tol=1e-7, ...)
+    pseudo_membership(PW::PseudoWitnessSet, y; mode=:auto, seed=0, threading=true, tol=1e-7, ...)
 
 Test whether `y ∈ ℂᵐ` belongs to `closure(π(X))` and/or `π(X)` using Hauenstein-Sommese (2013):
 - `mode = :closure`: tests `y ∈ closure(π(X))` via Basic Membership (`P_y`, tracking 1 lift per
@@ -560,7 +560,8 @@ Test whether `y ∈ ℂᵐ` belongs to `closure(π(X))` and/or `π(X)` using Hau
 """
 Base.@nospecializeinfer function pseudo_membership(PW::PseudoWitnessSet,
         @nospecialize(y_in::AbstractVector);
-        mode::Symbol = :auto, seed::Integer = 0, workers::Int = 1,
+        mode::Symbol = :auto, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         tol::Real = 1e-7, assume_complete::Bool = false,
         @nospecialize(source_witness::Union{Nothing,WitnessSet} = nothing))
     mode in (:auto, :closure, :image) ||
@@ -881,7 +882,7 @@ end
 ##########################################################################
 
 """
-    projection_boundary(PW::PseudoWitnessSet; seed=0, workers=1, tol=1e-7)
+    projection_boundary(PW::PseudoWitnessSet; seed=0, threading=true, tol=1e-7)
 
 Compute the codimension-1 components of the closure boundary
 `closure(closure(π(X)) \\ π(X))` via fiber-only projective homogenization in
@@ -896,7 +897,8 @@ Compute the codimension-1 components of the closure boundary
 projection_boundary(PW::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :projection_boundary), _projection_boundary_impl(PW; kwargs...)))
 function _projection_boundary_impl(PW::PseudoWitnessSet;
-        seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7)
+        seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7)
     PW.image_dim >= 1 || return (; boundary_components = PseudoWitnessSet[],
         candidates = PseudoWitnessSet[], decomposition = nothing)
     rng = Random.Xoshiro(seed)
@@ -952,7 +954,7 @@ end
 ##########################################################################
 
 """
-    slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars; seed=0, workers=1, tol=1e-7)
+    slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars; seed=0, threading=true, tol=1e-7)
 
 Cut `Y = closure(π(X)) ⊆ ℂᵐ` by explicit polynomial equation(s) `G(y) = 0` in target
 coordinates without computing defining equations of `Y`, by pulling `G` back to `X`
@@ -965,7 +967,9 @@ returned in `components`. Parts with an undecided test are returned in `unresolv
 slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable}; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :slice), _slice_pseudo_witness_impl(PW, eqs, target_vars; kwargs...)))
 function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
-        seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7, prune::Bool = true)
+        seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        tol::Real = 1e-7, prune::Bool = true)
     m = target_dim(PW)
     length(target_vars) == m || throw(DimensionMismatch("expected $m target variables"))
     exprs_in = eqs isa ModelKit.Symbolic ? Expression[Expression(eqs)] :
@@ -1020,7 +1024,8 @@ elimination (Hauenstein-Wampler 2017 unification):
 intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :intersection), _intersect_pseudo_witness_sets_impl(PW1, PW2; kwargs...)))
 Base.@nospecializeinfer function _intersect_pseudo_witness_sets_impl(PW1::PseudoWitnessSet,
-        PW2::PseudoWitnessSet; method::Symbol = :auto, seed::Integer = 0, workers::Int = 1,
+        PW2::PseudoWitnessSet; method::Symbol = :auto, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
         tol::Real = 1e-7, do_trace::Bool = true)
     _intersect_pseudo_witness_sets_impl(PW1, PW2, method, UInt64(seed), workers, Float64(tol),
         do_trace)

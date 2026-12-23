@@ -12,8 +12,9 @@ The outcome for one start solution of [`solve`](@ref).
 - `x`: the chosen endpoint (meaningful on success)
 - `stage`: the tracking stage that produced `x` (0 = first pass, k = `retrack[k]`)
 - `attempts`: the `PathResult` of every attempt, in stage order
-- `reverse`: the reverse check (tracking `x` back to the start parameters): `:none` if
-  not checked, `:ok` if it returned to the start solution, `:mismatch` if it returned to
+- `reverse` records the check from the endgame boundary, or from the target if
+  the endgame is off. The value is `:none` if the check was off, `:ok` if it
+  returned to the start solution, `:mismatch` if it returned to
   a different point (evidence of a jump), `:failed` if the reverse track did not finish
   (no evidence either way)
 
@@ -231,13 +232,12 @@ nfailed(R::SolveResult) =
 """
     nunconfirmed(R::SolveResult)
 
-Paths with a verdict other than regular (singular, at infinity, or failed) whose
-confirmation by plain tracking ran out of `confirm_budget` while still tracking: the
-verdict comes from the endgame's samples alone, and the path could still end at a regular
-zero.
+Count nonregular paths where confirmation reached its step limit or the solver
+skipped confirmation of an infinity estimate. These paths can still lead to
+finite regular roots.
 """
 nunconfirmed(R::SolveResult) = count(r -> r.kind !== :regular && r.endgame !== nothing &&
-    r.endgame.confirmation === :max_steps, R.records)
+    r.endgame.confirmation in (:max_steps, :unconfirmed_infinity), R.records)
 
 """
     solutions(R::SolveResult)
@@ -267,7 +267,7 @@ With an endgame: every path is decided (regular, singular or at infinity), the r
 endpoints are distinct, every singular cluster is consistent (complete cycles), and the
 distinct regular solutions number `expected` if it is given. Regular endpoints are
 certified separately (`certification`); nothing certifies the other verdicts, and
-[`nunconfirmed`](@ref) counts those whose confirmation ran out of budget.
+[`nunconfirmed`](@ref) counts skipped infinity checks and confirmations that hit the step limit.
 """
 function is_complete(R::SolveResult)
     R.stopped && return false
@@ -620,17 +620,24 @@ end
 # Base first-pass settings for solve. Short DD/QD budgets let a stalled
 # start-system path move on to detour retracking. Parameter paths and
 # monodromy use the larger limits in _regular_tracking_options below.
+# Work-saving regular path rules (`_REGULAR_DEFAULT`) apply only to first passes;
+# `TrackerOptions()`, retracks, and reverse checks keep `_STRICT_RULES`.
 const DEFAULT_FIRST_PASS = TrackerOptions(; β_τ = 0.8, max_steps = 2_500,
-    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000)
+    max_dd_steps = 600, max_qd_steps = 100, max_cost_units = 25_000,
+    regular = _REGULAR_DEFAULT)
 const DEFAULT_RETRACK = (TrackerOptions(), TrackerOptions(; β_τ = 0.1))
+# Settings of the reverse checks: independent of the options that produced the path.
+_reverse_options(factorization) = TrackerOptions(; factorization)
 
 function first_pass_options(profile::Symbol)
     if profile === :fast
-        TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300, max_qd_steps = 30)
+        TrackerOptions(:fast; β_τ = 0.8, max_steps = 2_000, max_dd_steps = 300,
+            max_qd_steps = 30, regular = _REGULAR_DEFAULT)
     elseif profile === :default
         DEFAULT_FIRST_PASS
     elseif profile === :thorough
-        TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500, max_qd_steps = 250)
+        TrackerOptions(:thorough; β_τ = 0.6, max_steps = 5_000, max_dd_steps = 1_500,
+            max_qd_steps = 250, regular = _REGULAR_DEFAULT)
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end

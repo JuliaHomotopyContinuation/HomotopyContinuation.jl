@@ -10,6 +10,24 @@ import time
 HERE = Path(__file__).resolve().parent
 
 
+def endgame_cases(acsv=False):
+    with (HERE / 'endgame_cases.tsv').open() as stream:
+        for row in csv.DictReader(stream, delimiter='\t'):
+            if (row['suite'] == 'acsv') == acsv:
+                yield row
+
+
+def endgame_inputs(directory, acsv=False):
+    for row in endgame_cases(acsv):
+        name = row['system']
+        path = directory / (name + '.jls')
+        if not path.is_file():
+            raise FileNotFoundError(f'Missing {path}. Run benchmarks/hc/tier_c_multistart.jl first.')
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        for version in ('v0', 'v1', 'v2'):
+            yield f'{name}__{version}', digest, row['suite']
+
+
 def inputs(cache, extra):
     with (HERE.parent / 'log/matched_03d4867.tsv').open() as stream:
         original = {r['system']: r['cache_sha'] for r in csv.DictReader(stream, delimiter='\t')}
@@ -28,14 +46,16 @@ def inputs(cache, extra):
 
 
 def run(args, jobs):
-    cases = inputs(args.cache, args.extra)
+    cases = inputs(args.cache, args.extra) if args.suite in ('routine', 'legacy') else []
+    if args.suite != 'legacy':
+        cases.extend(endgame_inputs(args.tier_c, args.suite == 'acsv'))
     for label, project in [('main', args.main), ('pr', args.pr)]:
         for nt in [1, 8]:
             key = (label, nt)
             stem = args.out / f'{label}{nt}'
             command = [os.getenv('JULIA', 'julia'), '--startup-file=no', '--compiled-modules=existing',
                        f'--threads={nt}', '--gcthreads=1', f'--project={project}',
-                       HERE / 'extended_worker.jl', args.cache, args.extra, stem]
+                       HERE / 'extended_worker.jl', args.cache, args.extra, stem, args.tier_c]
             with stem.with_suffix('.log').open('w') as log:
                 jobs[key] = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                              stderr=log, text=True, env=dict(os.environ, OPENBLAS_NUM_THREADS='1'))
@@ -87,7 +107,11 @@ if __name__ == '__main__':
     for name in ['main', 'pr', 'cache', 'extra', 'out']:
         parser.add_argument(name, type=Path)
     parser.add_argument('--reps', type=int, default=3)
+    parser.add_argument('--suite', choices=['routine', 'legacy', 'endgame', 'acsv'], default='routine')
+    parser.add_argument('--tier-c', type=Path, help='Directory with the three-start Tier C files')
     args = parser.parse_args()
+    if args.tier_c is None:
+        args.tier_c = args.cache / 'tier_c_multistart'
     if args.reps < 1:
         parser.error('Use at least one timed repetition')
     args.out.mkdir(parents=True)

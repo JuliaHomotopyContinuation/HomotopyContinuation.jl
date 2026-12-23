@@ -178,8 +178,15 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         R = endgame(E, x₀, 0.1)
         @test R.kind === :at_infinity
         replay = HomotopyContinuation.confirm(E, x₀, 0.1, R)
-        E = Endgame(H, [[1.0]]; endgame = HomotopyContinuation.with_options(o; confirm = :all))
+        # With a short finish, the samples cannot distinguish this root from a pole.
+        E = Endgame(H, [[1.0]]; endgame = EndgameOptions(:isolated, :fast; finish_budget = 4))
+        estimate = endgame(E, x₀, 0.1)
+        @test estimate.kind === :at_infinity
+        @test estimate.confirmation === :unconfirmed_infinity
+        @test HomotopyContinuation._is_unconfirmed_infinity((; kind = estimate.kind, endgame = estimate))
+        E = Endgame(H, [[1.0]]; endgame = EndgameOptions(finish_budget = 4))
         resumed = endgame(E, x₀, 0.1)
+        @test estimate.steps < resumed.steps
         @test resumed.kind === replay.kind === :regular
         @test resumed.x == replay.x
         @test resumed.confirmation === replay.confirmation === :success
@@ -204,10 +211,19 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
     end
     @testset "Quad-double confirmation budgets" begin
         hc = HomotopyContinuation
+        @test EndgameOptions().confirm === EndgameOptions(:isolated).confirm === :all
+        @test EndgameOptions(:isolated, :fast).confirm === :finite
+        @test EndgameOptions(:isolated, :fast; confirm = :all).confirm === :all
+        @test EndgameOptions(:regular, :fast).confirm === EndgameOptions(:all, :fast).confirm === :all
         for o in (EndgameOptions(), EndgameOptions(:isolated, :fast), EndgameOptions(:isolated))
-            @test (o.max_qd_retries, o.max_qd_detours) == (1, 1)
+            @test (o.max_qd_retries, o.max_qd_detours) == (0, 0)
+            @test !o.allow_cauchy_qd
         end
         thorough = EndgameOptions(:isolated, :thorough)
+        @test thorough.confirm === :all
+        @test thorough.allow_cauchy_qd
+        @test EndgameOptions(:regular).confirm === EndgameOptions(:all).confirm === :all
+        @test EndgameOptions(:isolated, :thorough; confirm = :none).confirm === :none
         @test (thorough.max_qd_retries, thorough.max_qd_detours) == (2, 6)
         @test hc.with_options(thorough; max_qd_detours = 0).max_qd_detours == 0
         @var p

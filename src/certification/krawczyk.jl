@@ -1453,7 +1453,7 @@ certifiable(F) = nothing
 
 """
     certify(F, xs, p = nothing; level = :full, max_precision = CERTIFY_MAX_PRECISION,
-            workers = 1, summary = false, batch_size = 256, cache = nothing,
+            threading = true, summary = false, batch_size = 256, cache = nothing,
             refine_solution = true, show_progress = :auto)
     certify(F, xs, p, cache::CertificationCache; kwargs...)
 
@@ -1475,7 +1475,7 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
         @nospecialize(show_progress = :auto),
-        @nospecialize(target_parameters = nothing), default_workers::Int = 1,
+        @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
         summary::Bool = false, batch_size::Int = 256,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
         refine_solution::Bool = true)

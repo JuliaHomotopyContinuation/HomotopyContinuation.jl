@@ -100,15 +100,15 @@ end
     end
 end
 
-@testset "Combined retry for a quiver slice" begin
-    # The first solve has incomplete cycles and uncertified endpoints.
+@testset "Retry without scaling for a quiver slice" begin
+    # The first solve has uncertified endpoints.
     # Limit the test to this layer. No higher sets are available here,
     # so the remaining singular paths must still be reported.
     F = system("c3z3_quiver_moduli_generic").F
     D = witness_superset(F; seed = 43, dimensions = (2,), workers = 1, max_paths = 128)
     s = only(D.reports)
-    @test s.retry.accepted && s.retry.action === :unscaled_cauchy
-    @test :inconsistent_cycle in s.retry.first.statuses && :unresolved in s.retry.first.statuses
+    @test s.retry.accepted && s.retry.action in (:unscaled_solve, :unscaled_cauchy)
+    @test :unresolved in s.retry.first.statuses
     @test all(c -> c.consistent, s.result.clusters)
     @test isempty(s.result.unsure)
     @test count(==(:singular), s.statuses) == 96

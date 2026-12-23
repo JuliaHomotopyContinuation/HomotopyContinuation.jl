@@ -162,7 +162,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     sclusters = eo.check_cycles || deflation.enabled ?
         singular_clusters!(records, eo.cluster_rtol, E.σ) : SingularCluster[]
     if eo.check_cycles && !isempty(sclusters)
-        eo.confirm === :all &&
+        eo.confirm !== :none &&
             (sclusters = Base.inferencebarrier(_confirm_doubtful_impl!)(records, sclusters, Es,
                 boundary, r_e, eo.cluster_rtol, certs, boundary_ext)::Vector{SingularCluster})
         isempty(sclusters) ||
@@ -194,7 +194,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     end
     # All attempts to settle regular owners are complete. A recovery can only
     # add a certified root disjoint from these owners.
-    if certs !== nothing && eo.confirm === :all && eo.rational_recovery_budget > 0 &&
+    if certs !== nothing && eo.confirm !== :none && eo.rational_recovery_budget > 0 &&
             E.denom_state !== nothing && E.cert_cache !== nothing && r_e > 0.0
         Base.inferencebarrier(_recover_rational_endpoints!)(records, Es, boundary, boundary_ext, r_e, options, certs)
     end
@@ -250,7 +250,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
     E = first(Es)
     H, eo = E.homotopy, E.options
     H_raw = unwrap_homotopy(H)
-    if certs === nothing || eo.confirm !== :all || eo.rational_recovery_budget == 0 ||
+    if certs === nothing || eo.confirm === :none || eo.rational_recovery_budget == 0 ||
             E.denom_state === nothing || E.cert_cache === nothing || r_e <= 0 ||
             !(H_raw isa ParameterHomotopy{InterpretedSystem}) || size(H, 1) != size(H, 2)
         return
@@ -262,7 +262,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
         r.endgame.confirmation in (:rational_pole, :step_size_too_small)]
     isempty(ids) && return
     limits = with_options(opts; mode = :main, β_τ = min(0.2, opts.β_τ),
-        max_precision = E.tracker.options.max_precision, max_steps = steps, max_cost_units = budget)
+        max_precision = E.confirm.options.max_precision, max_steps = steps, max_cost_units = budget)
     work = map(view(Es, 1:min(length(ids), length(Es)))) do Ew
         T = Tracker(Ew.homotopy; options = limits)
         copyto!(T.s, Ew.tracker.s)
@@ -344,30 +344,27 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord},
         Ws_ref::Union{Nothing,Base.RefValue{Any}},
         scratch::Base.RefValue{Union{Nothing,Vector{Any}}},
         @nospecialize(counter = nothing))
-    H, E = Hs[1], Es[1]
+    E = Es[1]
+    scalar = ok_idx
     f64_ok = Int[i for i in ok_idx if boundary_ext[records[i].start] === nothing]
-    ext_ok = Int[i for i in ok_idx if boundary_ext[records[i].start] !== nothing]
-    if length(f64_ok) ≥ BATCH_MIN_PATHS && r_e > 0.0 && eo.confirm === :all &&
-            eo.finish_budget ≤ eo.confirm_budget && can_batch_track(E.confirm) &&
-            all(e -> e.confirm.LU isa SolverLU, Es)
+    if length(f64_ok) ≥ BATCH_MIN_PATHS && r_e > 0.0 && _can_resume_finish(eo) &&
+            can_batch_track(E.confirm) && all(e -> e.confirm.LU isa SolverLU, Es)
+        scalar = Int[i for i in ok_idx if boundary_ext[records[i].start] !== nothing]
         if isnothing(scratch[])
             scratch[] = Vector{Any}(nothing, length(records))
         end
         deferred = scratch[]
         Ws = _get_batch_workspaces(Hs, Ws_ref)
         work = [(Es[k], Ws[k],
-                 EndgameFinishSink(records, Es[k], boundary, Float64(r_e), certs, deferred,
+                 EndgameFinishSink(records, Es[k], certs, deferred,
                      _can_batch_regular(Es[k], Ws[k])))
                 for k in eachindex(Es)]
         chunks = _first_pass_chunks(length(f64_ok))
-        finish_dd_cap = min(FINISH_DD_LIMIT, E.confirm.options.max_dd_steps)
         each_chunk(work, chunks.count) do (Ew, W, sink), c
             paths = _first_pass_range(chunks, c)
             slice = view(f64_ok, paths)
             batch_track_chunk!(W, Ew.confirm, sink, boundary, slice,
-                Float64(r_e), 0.0, eo.finish_budget, true,
-                (eo.method === :auto && Ew.chart_sys !== nothing) ? Ew.σ : nothing,
-                FINISH_BLOWUP_THRESH, finish_dd_cap)
+                r_e, 0.0, eo.finish_budget, true, _finish_limits(Ew, false)...)
             _flush_endgame_sink!(sink, W)
             # Paused paths count only after the scalar endgame has finished.
             if !isnothing(counter)
@@ -375,38 +372,26 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord},
                 _advance_paths!(counter, length(finished); _outcome_counts(records, finished)...)
             end
         end
-        # Phase 2: steal non-regular / paused endgame paths 1-by-1 across all workers so
-        # slow Cauchy / DD / chart-confirm paths never create chunk-level tail stragglers.
-        todo_eg = Int[i for i in f64_ok if deferred[i] !== nothing]
-        if !isempty(todo_eg)
-            nw_eg = min(length(Es), length(todo_eg))
-            each_path(view(Es, 1:nw_eg), length(todo_eg)) do Ew, j
-                i = todo_eg[j]
+        # Distribute slow paths individually so one chunk cannot hold up the others.
+        todo = Int[i for i in f64_ok if deferred[i] !== nothing]
+        if !isempty(todo)
+            each_path(view(Es, 1:min(length(Es), length(todo))), length(todo)) do Ew, j
+                i = todo[j]
                 rec = records[i]
-                p = deferred[i]
-                if p isa PausedTrackerState
-                    restore_paused_tracker!(Ew.confirm, p, Ew.homotopy, Float64(r_e))
-                    _run_endgame_record!(rec, Ew, boundary[rec.start], r_e, certs, counter;
-                        prefix_in = p.st)
-                else
-                    _run_endgame_record!(rec, Ew, boundary[rec.start], r_e, certs, counter;
-                        prefix_in = p, skip_regular_finish = true)
+                prefix = deferred[i]
+                if prefix isa PausedTrackerState
+                    restore_paused_tracker!(Ew.confirm, prefix, Ew.homotopy, r_e)
+                    prefix = prefix.st
                 end
+                _run_endgame_record!(rec, Ew, boundary[rec.start], r_e, certs, counter;
+                    prefix_in = prefix, skip_regular_finish = prefix isa PathResult)
             end
         end
-        if !isempty(ext_ok)
-            nw_ext = min(length(Es), length(ext_ok))
-            each_path(view(Es, 1:nw_ext), length(ext_ok)) do Ew, j
-                i = ext_ok[j]
-                rec = records[i]
-                _run_endgame_record!(rec, Ew, boundary_ext[rec.start], r_e, certs, counter)
-            end
-        end
-    else
-        each_path(Es, length(ok_idx)) do Ew, k
-            i = ok_idx[k]
-            rec = records[i]
-            xb = boundary_ext[rec.start] !== nothing ? boundary_ext[rec.start] : boundary[rec.start]
+    end
+    if !isempty(scalar)
+        each_path(view(Es, 1:min(length(Es), length(scalar))), length(scalar)) do Ew, k
+            rec = records[scalar[k]]
+            xb = something(boundary_ext[rec.start], boundary[rec.start])
             _run_endgame_record!(rec, Ew, xb, r_e, certs, counter)
         end
     end

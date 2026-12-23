@@ -402,17 +402,23 @@ end
     TruncatedTaylorSeries(y)
 end
 
+# Solve q*y = x one coefficient at a time. Both predictors use this order
+# of subtraction so a small derivative survives cancellation.
+@inline function _quotient_coeff(s::R, y, q, inv_y0, k) where {R}
+    @inbounds for j in max(0, k + 1 - length(y)):(k - 1)
+        s = op_submul(q[j + 1], convert(R, y[k - j + 1]), s)
+    end
+    op_mul(s, inv_y0)
+end
+
 @noinline function taylor_op_div(::Val{K}, x::TruncatedTaylorSeries{M,T1}, y::TruncatedTaylorSeries{N,T2}) where {K,M,N,T1,T2}
     R0 = promote_type(T1, T2)
     inv_y0 = op_inv(convert(R0, @inbounds(y.val[1])))
     R = typeof(inv_y0)
     q = _tzero(R, Val(K + 1))
     for k = 0:K
-        s = _tget(R, x, k)
-        for j = max(0, k - N + 1):(k - 1)
-            s = op_submul(@inbounds(q[j + 1]), _tget(R, y, k - j), s)
-        end
-        q = Base.setindex(q, op_mul(s, inv_y0), k + 1)
+        c = _quotient_coeff(_tget(R, x, k), y.val, q, inv_y0, k)
+        q = Base.setindex(q, c, k + 1)
     end
     TruncatedTaylorSeries(q)
 end

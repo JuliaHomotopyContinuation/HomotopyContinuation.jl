@@ -1,9 +1,28 @@
 # Extended parameter homotopy benchmark
 
-The original 40 cases have 80,875 paths. This benchmark adds six cases from
-[the large monodromy suite](../large_scale/README.md). Each new case uses
-10,000 ordered starts for one parameter homotopy. The full run has 140,875 paths.
-The original benchmark and its cache stay unchanged.
+The routine benchmark runs 69 systems with 115 sets of starting solutions.
+It tracks 145,654 paths on each revision and worker count. Each run uses the
+full solver so that the measurements include the endgame.
+
+| `--suite` | Systems | Start sets | Paths |
+|---|---:|---:|---:|
+| `routine` (default) | 69 | 115 | 145,654 |
+| `legacy` | 46 | 46 | 140,875 |
+| `endgame` | 23 | 69 | 4,779 |
+| `acsv` (separate) | 1 | 3 | 9,828 |
+
+The [endgame cases](endgame_cases.tsv) use three sets of generic starts
+(`v0`, `v1`, `v2`) for each target. The table gives expected path counts
+per start set. The 11 divergent and seven mixed systems have 3,786 paths
+to infinity in total. The mixed systems also have 261 paths to finite
+singular roots. Five controls have 321 finite regular endpoints. They test
+whether the solver mistakes large roots for paths to infinity. ACSV alone
+has 9,531 paths to infinity. Measure it separately to keep the smaller
+systems visible in the total.
+
+The legacy group contains the original 40 cases and six cases from
+[the large monodromy suite](../large_scale/README.md). Each large case
+uses 10,000 ordered starts. The original benchmark and its cache stay unchanged.
 
 | System | Variables | Parameters | Work to measure |
 | --- | ---: | ---: | --- |
@@ -39,7 +58,8 @@ runs excluded certification. A new input file with a different hash defines a
 different comparison.
 
 Keep the case order fixed. The original cases use file size and then file name.
-The new cases use file name. Cyclic 11 and the tensor systems share variable
+The six large cases use file name. The endgame cases follow in table order.
+Cyclic 11 and the tensor systems share variable
 names. Building Cyclic 11 first changes the internal variable order. On the
 PR the rank-5 program for evaluation with the Jacobian had 6,721 instructions
 in this suite and 8,611 when built first in a new process.
@@ -56,9 +76,16 @@ D=benchmarks/matched
 CACHE=benchmarks/cache
 LARGE=benchmarks/cache/extended
 julia --project=. --startup-file=no --threads=8 --gcthreads=1 "$D/large_inputs.jl" "$LARGE"
+julia --project=benchmarks/hc --startup-file=no --threads=8 benchmarks/hc/tier_c_multistart.jl \
+    $(awk 'NR > 1 {print $1}' "$D/endgame_cases.tsv")
 ```
 
-The generator starts monodromy at the seed of each problem. It disables symmetry,
+The Tier C generator uses the v2 environment in `benchmarks/hc`. It stores
+the three start sets together in `$CACHE/tier_c_multistart`. To reuse a cache
+elsewhere, pass `--tier-c DIR` to `extended.py`. Use the same files for both
+revisions. The harness checks the file hash and the ordered starts and parameters.
+
+The large case generator starts monodromy at the seed of each problem. It disables symmetry,
 conjugation and certification. It stops when one fiber has at least 10,000
 solutions. It samples 10,000 indices without replacement. It saves the selected
 starts in order, the parameters of that fiber and the target from the problem
@@ -83,8 +110,9 @@ julia --project="$PR" --startup-file=no --threads=1 "$D/check_extended.jl" "$OUT
 ```
 
 The harness starts four Julia processes. Each project uses one and eight compute
-threads. Each process uses one BLAS thread and one GC thread. Warm-up uses all
-starts for each original case and the first 256 starts for each new case.
+threads. Each process uses one BLAS thread and one GC thread.
+Warm-up uses the first 256 starts for each of the six large cases and all
+starts for the other cases.
 Only warm-up can run in parallel across processes. The order changes between
 trials. Each timed call runs the interpreted `solve` with all starts and
 `certify = :none`. Construction, input checks and output checks are outside the timer.
@@ -94,6 +122,9 @@ trials. Each timed call runs the interpreted `solve` with all starts and
   include compilation. Set `--reps N` to change the trial count.
 - `cases.tsv` gives the median of each measurement, input and endpoint hashes,
   and scalar instruction counts for evaluation and evaluation with the Jacobian.
+  It includes the normalization method, the number of unconfirmed paths,
+  the total endgame steps and the endgame steps on paths classified at infinity.
+  Check the normalization method before comparing start-to-root assignments.
 - `summary.tsv` gives the geometric mean of the case ratios and the ratio of
   summed medians. A gain above one means the PR took less time. Scaling divides
   one-thread time by eight-thread time on the same revision.
@@ -101,7 +132,11 @@ trials. Each timed call runs the interpreted `solve` with all starts and
   statuses it counts coordinate differences above
   `1e-8 * max(1, norm(x, Inf), norm(y, Inf))`. The check requires identical
   endpoint hashes across repeated calls in each configuration.
-  On the six new problems it also reports the largest value of
+  For each Tier C start set, the check requires the expected regular, singular
+  and infinity counts on both PR worker counts. It certifies the distinct
+  regular roots outside the timer. This does not prove which start reaches
+  a root or whether each infinity estimate is correct.
+  On the six large problems it also reports the largest value of
   `norm(F, Inf) / max(1, opnorm(J, Inf) * max(1, norm(x, Inf)))`
   at starts and at finite endpoints. Small residuals do not prove
   distinctness, path identity or completeness.

@@ -358,7 +358,7 @@ end
 
 """Check supplied regular witnesses against the system and the affine slice."""
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
-    target_parameters = nothing, workers::Int = 1)
+    target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading))
     sys = _geometry_system(_slice_system(F), target_parameters)
     _checked_set(sys, reduced_support(sys), L, points; workers)
 end
@@ -431,6 +431,7 @@ function _is_unconfirmed_infinity(r)
     r.kind === :at_infinity || return false
     eg = r.endgame
     isnothing(eg) && return false
+    eg.confirmation === :unconfirmed_infinity && return true
     eg.confirmation === :max_steps || return false
     eg.winding <= 1 || !isfinite(eg.accuracy) || eg.accuracy >= 1e-2 ||
         !isfinite(eg.radius) || eg.radius > 1e-3
@@ -739,6 +740,20 @@ function _cofactor_system(support)
     System(rows, variables(support))
 end
 
+function _slice_retry_plan(statuses, has_cofactors::Bool, endgame_options)
+    # The same slice can contain both uncertain regular endpoints and
+    # incomplete cycles. Apply both corrections in a single replay.
+    uncertain = (:unresolved in statuses) || (:unconfirmed_infinity in statuses)
+    cycles = :inconsistent_cycle in statuses
+    scaling = uncertain ? :none : :auto
+    endgame = cycles && endgame_options === :auto ?
+        EndgameOptions(:all, :thorough; method = :cauchy) : endgame_options
+    action = has_cofactors ? :cofactor_solve :
+        cycles && uncertain ? :unscaled_cauchy : cycles ? :cauchy_endgame :
+        uncertain ? :unscaled_solve : :thorough_solve
+    action, scaling, endgame
+end
+
 Base.@nospecializeinfer @noinline function _slice_with_retry_impl(sys::System, support::System,
     L::LinearSubspace, seed::UInt64, retry::Bool, start_system::Symbol, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
@@ -752,16 +767,7 @@ Base.@nospecializeinfer @noinline function _slice_with_retry_impl(sys::System, s
         :unconfirmed_infinity), r.statuses)
     retry && unresolved(first) > 0 || return W, first
     cofactors = dim(L) > 1 && :failed in first.statuses ? _cofactor_system(support) : nothing
-    # The same slice can contain both uncertain regular endpoints and
-    # incomplete cycles. Apply both corrections in a single replay.
-    uncertain = (:unresolved in first.statuses) || (:unconfirmed_infinity in first.statuses)
-    cycles = :inconsistent_cycle in first.statuses
-    scaling = uncertain ? :none : :auto
-    endgame = cycles && endgame_options === :auto ?
-        EndgameOptions(:all, :thorough; method = :cauchy) : endgame_options
-    action = !isnothing(cofactors) ? :cofactor_solve :
-        cycles && uncertain ? :unscaled_cauchy : cycles ? :cauchy_endgame :
-        uncertain ? :unscaled_solve : :thorough_solve
+    action, scaling, endgame = _slice_retry_plan(first.statuses, !isnothing(cofactors), endgame_options)
     _progress(:retry; action)
     retry_seed = xor(seed, 0x9ca5e4173d3cc99b)
     V, second = _direct_slice_impl(sys, support, L, Random.Xoshiro(seed), start_system, retry_seed,
@@ -820,7 +826,8 @@ can leave a dimension unresolved, even if its list of regular points is empty.
 """
 Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
-    seed::Integer = 0, start_system::Symbol = :total_degree, workers::Int = 1,
+    seed::Integer = 0, start_system::Symbol = :total_degree,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
@@ -913,7 +920,8 @@ end
 """Compute regular witnesses of the requested dimension on a generic slice."""
 Base.@nospecializeinfer function witness_set(@nospecialize(F); dim::Int,
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
-    seed::Integer = 0, start_system::Symbol = :total_degree, workers::Int = 1,
+    seed::Integer = 0, start_system::Symbol = :total_degree,
+    threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int), batch_size::Int = 64,
     retry::Bool = true, certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
@@ -961,12 +969,13 @@ function _slice_data(W::WitnessSet, rng)
 end
 
 """
-    trace_test(W, points = all points of W; seed = 0, workers = 1, polish = false)
+    trace_test(W, points = all points of W; seed = 0, threading = true, polish = false)
 
 Measure the numerical trace error on two parallel translations of the slice. For a
 pseudo-witness set the image slice is translated and the image points are summed.
 """
-function trace_test(W, points = nothing; seed = 0, workers = 1, polish = false)
+function trace_test(W, points = nothing; seed = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading), polish = false)
     dim(W) == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
@@ -975,12 +984,13 @@ function trace_test(W, points = nothing; seed = 0, workers = 1, polish = false)
 end
 
 """
-    sample_points(W, N; seed = 0, workers = 1)
+    sample_points(W, N; seed = 0, threading = true)
 
 Return `N` points on the variety of the witness set `W`. For a pseudo-witness set these
 are points on the image. The slice is moved to random parallel slices.
 """
-function sample_points(W, N::Integer; seed::Integer = 0, workers::Int = 1)
+function sample_points(W, N::Integer; seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading))
     N >= 0 || throw(ArgumentError("N must be nonnegative"))
     degree(W) > 0 || throw(ArgumentError("the witness set has no points"))
     rng = Random.Xoshiro(UInt64(seed))
