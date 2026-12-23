@@ -1385,12 +1385,13 @@ end
         @test hc._tracker_options(parameters = :conservative).regular == hc._STRICT_RULES
         @test hc._PARTITION_OPTIONS.regular == hc._STRICT_RULES
         @test hc._use_det(hc.RegularPathOptions(; triggered_probe = true))
-        eg = hc.Endgame(H2, starts2; options = hc.first_pass_options(:default))
-        for tr in (eg.tracker, eg.finish, eg.segment, eg.confirm)
-            @test tr.options.regular == hc._STRICT_RULES
-            @test !tr.options.regular.early_newton
-            @test !tr.options.regular.expand_radius
-            @test !tr.options.regular.shared_predictor
+        for options in (hc.first_pass_options(:default), TrackerOptions()), forcing in (true, false)
+            eg = hc.Endgame(H2, starts2; options,
+                endgame = EndgameOptions(; boundary_forcing = forcing))
+            direct = forcing ? options.regular : hc._STRICT_RULES
+            @test eg.finish.options.regular == eg.confirm.options.regular == direct
+            @test eg.tracker.options.regular == eg.segment.options.regular == hc._STRICT_RULES
+            @test hc._qd_confirm_tracker(eg.confirm).options.regular == hc._STRICT_RULES
         end
 
         # 2. boundary_forcing cleanly controls early_newton on the boundary first pass

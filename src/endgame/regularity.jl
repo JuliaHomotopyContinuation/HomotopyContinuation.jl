@@ -80,9 +80,10 @@ const REWIND_RATIO = 10
     EndgameOptions(; kwargs...)
 
 - `boundary = 0.1`: remaining time `r_e = 1 - t` where the endgame starts
-- `boundary_forcing = true`: in `solve`, allow two strongly contracting Float64
-  Newton steps to stop at a relative error target on the first pass to the boundary.
-  Retracks, the endgame, and endpoint refinement keep their original tolerances.
+- `boundary_forcing = true`: in `solve`, allow strongly contracting Float64 Newton
+  corrections to stop at a relative error target inside the first pass and the
+  direct finish. Boundary points, endpoints and endgame samples keep their full
+  accuracy requirements.
 - `method = :auto`: `:power_series`, `:cauchy` or `:auto` (power series, then Cauchy if
   it gives up)
 - `sample_ratio = 0.25`: geometric ratio of the sample radii
@@ -358,18 +359,17 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
         throw(ArgumentError("chart_mode must be :rescue_only, :fast_infinity or :full"))
     endgame.max_precision in keys(MAX_LEVEL) || throw(ArgumentError(
         "endgame max_precision must be :float64, :double_double or :quad_double"))
-    # the endgame's own tracker settings (see EndgameOptions max_precision, polish_cond).
-    # Strip work-saving regular shortcuts so endgame finish/sampling/confirmation keep
-    # their exact tolerances and never fight `polish_cond`.
+    # A direct finish can pause and resume on the confirmation tracker.
+    # Use the same guarded predictor on both sides of that pause. Newton's
+    # relative stopping rule applies only to interior points.
     max_precision = MAX_LEVEL[endgame.max_precision] < MAX_LEVEL[options.max_precision] ?
         endgame.max_precision : options.max_precision
-    options = with_options(options; max_precision, endgame.polish_cond,
-        regular = _safety_only(options.regular))
-    # Keep endgame radial/loop samplers (`T`, `Ts`) at conservative trust region `β_τ ≤ 0.4`
-    # even when `solve` passes an optimistic first-pass `β_τ = 0.8`, while `Tf`/`Tc` keep
-    # `options.β_τ` for fast regular-finish confirmation (protected by `regular_conflicts`).
-    eg_β = min(options.β_τ, 0.4)
-    T = Tracker(H; options = with_options(options; mode = :main, β_τ = eg_β))
+    options = with_options(options; max_precision, endgame.polish_cond)
+    strict = _safety_only(options.regular)
+    finish = endgame.boundary_forcing ? options.regular : strict
+    # Radial samples and Cauchy chords always use the conservative rules.
+    sampling = with_options(options; regular = strict, β_τ = min(options.β_τ, 0.4))
+    T = Tracker(H; options = with_options(sampling; mode = :main))
     if scale === nothing
         set_scale!(T, starts)
     else
@@ -379,10 +379,10 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
     # cost limit when it sees a larger step allowance on one of the samplers.
     sampler = (; mode = :endgame_sampler, endgame.max_dd_steps,
         endgame.max_qd_steps, endgame.max_cost_units)
-    Tf = Tracker(H; options = with_options(options; sampler..., max_steps = endgame.finish_budget))
-    Ts = Tracker(H; options = with_options(options; sampler..., β_τ = eg_β,
+    Tf = Tracker(H; options = with_options(options; sampler..., regular = finish, max_steps = endgame.finish_budget))
+    Ts = Tracker(H; options = with_options(sampling; sampler...,
         initial_step = 1.0, max_steps = endgame.segment_budget))
-    Tc = Tracker(H; options = with_options(options; sampler..., max_steps = endgame.confirm_budget))
+    Tc = Tracker(H; options = with_options(options; sampler..., regular = finish, max_steps = endgame.confirm_budget))
     copyto!(Tf.s, T.s)
     copyto!(Ts.s, T.s)
     copyto!(Tc.s, T.s)
@@ -512,7 +512,8 @@ function get_chart!(E::Endgame, spec::ChartSpec)
     key = chart_key(spec)
     haskey(E.charts, key) && return E.charts[key]
     bundle = make_chart_bundle(E.chart_sys, E.homotopy, spec,
-        with_options(E.confirm.options; max_dd_steps = 500, max_qd_steps = 100);
+        with_options(E.confirm.options; regular = E.segment.options.regular,
+            max_dd_steps = 500, max_qd_steps = 100);
         max_steps = E.options.chart_confirm_budget,
         templates = E.chart_templates,
         real_sys = (E.chart_sys === E.poly_sys && E.cert_cache !== nothing) ?

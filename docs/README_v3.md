@@ -39,12 +39,14 @@ Two settings are on by default:
   Jacobian's symbolic sparsity and eliminated before the global block is factored.
   Unsupported layouts and unusable pivots fall back to dense LU. `HC_SCHUR=0` forces
   dense LU.
-- **`EndgameOptions(boundary_forcing = true)`**: two strongly contracting Float64 Newton
-  steps may stop at a relative error target **only on the first pass to the endgame
-  boundary**. Retracks, direct finishes, confirmations and certificates stay strict.
-  `boundary_forcing = false` turns it off.
+- **`EndgameOptions(boundary_forcing = true)`** lets the default solver stop strongly
+  contracting Float64 Newton corrections early at interior points of the first pass
+  and the direct finish. The boundary point and final endpoint must still meet the
+  full tolerance. Endgame samples, chart checks and high-precision retries keep the
+  strict rules. Set `boundary_forcing = false` to disable early stopping.
 
-Neither changes the equations or skips a start. Against the previous dense profile, on the 40 interpreted harness scenarios
+Neither changes the equations or skips a start. The original measurements below used
+early stopping only before the endgame boundary. Against the previous dense profile, on the 40 interpreted harness scenarios
 (one Julia/BLAS thread, `certify = :full`) the two together took **47.60 vs 69.64 s plain**
 and **51.74 vs 73.93 s scaled** (1.45×), and every one of the 80,382 regular endpoints
 reached the same externally certified root for the same start, per scale.
