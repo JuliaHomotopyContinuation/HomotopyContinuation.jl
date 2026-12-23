@@ -102,7 +102,7 @@ explains the checks on each replacement. Use `D.reports` for the path
 data. A numerical trace pass alone cannot establish completeness or
 irreducibility.
 
-See [linear subspaces](docs/linear_subspaces.md) for the construction of
+See [linear subspaces](linear_subspaces.md) for the construction of
 slices, for example the product `L × K`.
 
 ## Track regular solutions

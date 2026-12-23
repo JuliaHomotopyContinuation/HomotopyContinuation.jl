@@ -493,8 +493,10 @@ each group. The field `loops` counts attempted loops.
   endpoints agree, a path has jumped. Both paths are tracked again with
   strict settings. Read `retries` and `collisions` in the report. The trace
   test cannot replace this check. A lost line has a vanishing trace by itself.
-* Paths that end on a component of higher dimension are singular. They are
-  dropped, and the affected report is `:partial`.
+* A path can end at a singular point. If the point lies on a component of higher
+  dimension, nothing is lost, and the report records the decision `:membership`.
+  Otherwise the report is `:partial`, see
+  [components with multiplicities](#components-with-multiplicities).
 * If monodromy gives an inconclusive group, HomotopyContinuation can try new loops.
   For ordinary overdetermined tracking it can use a random square system. It keeps both
   partitions in `result.retry`. A retry must pass all trace tests, keep
