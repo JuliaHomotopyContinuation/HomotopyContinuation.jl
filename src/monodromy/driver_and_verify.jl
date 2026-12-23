@@ -9,8 +9,12 @@ end
 
 function _validate_monodromy_system(F)
     m, n = size(F)
-    m >= n || throw(ArgumentError(
-        "monodromy_solve does not support underdetermined systems (m < n), got $m × $n"))
+    if m < n
+        k = n - m
+        hint = m > 0 && k == 1 ? ". For a homogeneous system, use `HCCompat.monodromy_solve`, which adds an affine chart" : ""
+        throw(ArgumentError("the system has $m equations and $n variables, thus its fibers are " *
+            "not finite. To intersect with linear subspaces, pass `dim = $k` or `codim = $m`" * hint))
+    end
     k = ModelKit.nparameters(F)
     k > 0 || throw(ArgumentError(
         "monodromy_solve requires a parameterized system (nparameters(F) > 0), or pass `dim` / `codim` for LinearSubspace slicing"))

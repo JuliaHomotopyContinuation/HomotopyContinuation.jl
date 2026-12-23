@@ -127,6 +127,9 @@ Only completed target endpoints can supply solutions. If the interrupt
 occurs before the target stage, the result can be empty. For a result
 iterator, handle the interrupt in the loop that reads it.
 
+`monodromy_solve(F; catch_interrupt = true)` returns the solutions found so far with the
+status `:interrupted`. Such a result is not complete.
+
 Two tests sent a real SIGINT to a Julia process with four workers.
 During tracking, HomotopyContinuation returned four certified roots and marked three
 paths as interrupted. The same solver then completed all seven paths.

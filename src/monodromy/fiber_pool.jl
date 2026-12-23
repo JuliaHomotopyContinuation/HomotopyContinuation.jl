@@ -463,12 +463,12 @@ end
 
 # Compare a numerical equivalence class using a persistent `UniquePoints` index cached
 # in `pool.class_index` (`PackedKDTree` for Euclidean, `VoronoiTree` for custom metrics
-# with `triangle_inequality = true`, linear scan otherwise). Synchronizes newly admitted points.
+# with the triangle inequality, linear scan otherwise). Synchronizes newly admitted points.
 function _distance_match(pool::FiberPool, x, comparison::_PointComparison)
     isempty(pool.points) && return nothing
     idx_obj = pool.class_index
     if !(idx_obj isa _DistanceIndex) || idx_obj.tree.distance !== comparison.distance ||
-            idx_obj.tree.use_tree != comparison.triangle_inequality
+            idx_obj.tree.use_tree != something(comparison.triangle_inequality, idx_obj.tree.use_tree)
         P = UniquePoints(pool.points[1], pool.point_to_orbit[1];
             distance = comparison.distance,
             triangle_inequality = comparison.triangle_inequality)

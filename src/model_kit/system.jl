@@ -43,6 +43,15 @@ function _check_declared_vars(exprs::Vector{Expression}, vars::Vector{Variable},
     end
 end
 
+# A name that is used twice would get two values, and only one of them would count.
+function _check_distinct_symbols(vars::Vector{Variable}, params::Vector{Variable})
+    allunique(vars) || throw(ArgumentError("a variable is declared more than once"))
+    allunique(params) || throw(ArgumentError("a parameter is declared more than once"))
+    both = intersect(vars, params)
+    isempty(both) || throw(ArgumentError(
+        string(join(both, ", "), " declared both as variable and as parameter")))
+end
+
 struct System
     expressions::Vector{Expression}
     variables::Vector{Variable}
@@ -60,6 +69,7 @@ struct System
         variable_groups::Union{Nothing,Vector{Vector{Variable}}} = nothing,
         defs::Vector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
     )
+        _check_distinct_symbols(vars, params)
         _validate_defs(defs, vars, params)
         _check_declared_vars(exprs, vars, params, defs)
         if variable_groups !== nothing
@@ -86,6 +96,7 @@ struct Homotopy
         defs::Vector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
     )
         vt = vcat(vars, [t])
+        _check_distinct_symbols(vt, params)
         _validate_defs(defs, vt, params)
         _check_declared_vars(exprs, vt, params, defs)
         new(exprs, vars, t, params, defs)

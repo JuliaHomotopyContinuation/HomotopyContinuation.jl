@@ -757,7 +757,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         _extended_tracking_disabled()
     end
     m, n = size(H)
-    m ≥ n || throw(ArgumentError("underdetermined systems (m < n) are not supported, got $m × $n"))
+    m ≥ n || _throw_underdetermined(m, n)
     options.trust_region && options.predictor_order != 3 &&
         throw(ArgumentError("trust_region needs predictor_order = 3"))
     1 ≤ options.predictor_order ≤ 3 ||

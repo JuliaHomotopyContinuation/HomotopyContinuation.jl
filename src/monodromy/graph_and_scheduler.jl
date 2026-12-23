@@ -544,6 +544,11 @@ function _target_reached(G::MonodromyGraph, opts::MonodromyOptions)
     0
 end
 
+# Permutations are only complete after all solutions have been tracked along all loops. Finish
+# the current round in this case.
+_stop_at_target(G::MonodromyGraph, opts::MonodromyOptions) =
+    opts.record_permutations ? 0 : _target_reached(G, opts)
+
 # Record a successful edge transition `src_oid -> dst_oid` on edge `e` (direction `is_fwd`),
 # updating `fwd`/`bwd` and queueing 2-to-1 correspondence collisions for lazy strict repair.
 function _record_edge_match!(e::MonodromyEdge, is_fwd::Bool, src_oid::Int, dst_oid::Int,
@@ -1174,7 +1179,7 @@ end
 
 function _check_stop_conditions(G::MonodromyGraph, opts::MonodromyOptions,
         stats::MonodromyStatistics, t_start::Float64)
-    hit_nid = _target_reached(G, opts)
+    hit_nid = _stop_at_target(G, opts)
     hit_nid != 0 && return (:complete, hit_nid)
     time() - t_start >= opts.timeout && return (:timeout, 0)
     if opts.stop_callback !== nothing
@@ -1182,6 +1187,22 @@ function _check_stop_conditions(G::MonodromyGraph, opts::MonodromyOptions,
         opts.stop_callback(cs, co, stats) === true && return (:callback_stop, 0)
     end
     (nothing, 0)
+end
+
+# Keep the calling task free, so that it receives the interrupt. Then `stop!` lets the workers
+# finish their current batch.
+function _launch_interruptible(f, stop!, workers)
+    with_single_blas_thread() do
+        tasks = [Threads.@spawn(:default, f(w)) for w in workers]
+        try
+            foreach(wait, tasks)
+        catch err
+            _only_interrupt(err) && stop!()
+            foreach(t -> wait(t; throw = false), tasks)
+            _only_interrupt(err) || rethrow()
+            foreach(wait, tasks)
+        end
+    end
 end
 
 function _launch_workers(f, workers)
@@ -1252,6 +1273,14 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                     _save_discovery!(progress)
                     stats.completed_cycles += G.round_cycles
                     best_nid, cur_orbs, cur_sols = _best_active_node(G)
+                    hit_nid = _target_reached(G, opts)
+                    if hit_nid != 0
+                        sched.winning_nid = hit_nid
+                        sched.status = :complete
+                        sched.done = true
+                        notify(sched.cond; all = true)
+                        return nothing
+                    end
                     for _ in 1:max(1, G.round_cycles)
                         push!(stats.solutions, cur_orbs)
                     end
@@ -1457,7 +1486,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                 end
 
                 # Immediate target check
-                hit_nid = _target_reached(G, opts)
+                hit_nid = _stop_at_target(G, opts)
                 if hit_nid != 0
                     sched.winning_nid = hit_nid
                     sched.status = :complete
@@ -1472,15 +1501,20 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             w.dedup_secs += time() - t_dd0
         end
     catch err
-        lock(sched.lock)
-        try
-            sched.done = true
-            notify(sched.cond; all = true)
-        finally
-            unlock(sched.lock)
-        end
-        rethrow(err)
+        _stop_scheduler!(sched, err) || rethrow()
+        nothing
     end
+end
+
+# Return `true` if the error is an interrupt that must be caught.
+function _stop_scheduler!(sched, err)
+    caught = sched.opts.catch_interrupt && _only_interrupt(err)
+    lock(sched.lock) do
+        caught && !sched.done && (sched.status = :interrupted)
+        sched.done = true
+        notify(sched.cond; all = true)
+    end
+    caught
 end
 
 ##########################################################################
@@ -1585,6 +1619,16 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
     status = Ref(:heuristic_stop)
     total_inflight = Ref(0)
 
+    function stop!(err)
+        caught = opts.catch_interrupt && _only_interrupt(err)
+        lock(lk) do
+            caught && !done[] && (status[] = :interrupted)
+            done[] = true
+            notify(cond; all = true)
+        end
+        caught
+    end
+
     function petal_worker!(w::_MonodromyWorker)
         matched_oids = zeros(Int, BATCH_CHUNK)
         unmatched_idx = Int[]
@@ -1639,6 +1683,10 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         # Both queues are empty and all their results have been committed.
                         _save_discovery!(progress, petals)
                         _finish_petals!(G, petals, stats, opts.record_permutations)
+                        if _target_reached(G, opts) != 0
+                            status[] = :complete; done[] = true
+                            notify(cond; all = true); return nothing
+                        end
                         stop = stats.stagnant_cycles >= opts.max_loops_no_progress &&
                             length(hub_pool.points) >= opts.min_solutions
                         if !_wide_round!(G, opts, stats, p_base, stop) && stop
@@ -1768,7 +1816,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                     finally
                         unlock(hub_pool.lock)
                     end
-                    if _target_reached(G, opts) != 0
+                    if _stop_at_target(G, opts) != 0
                         status[] = :complete
                         done[] = true
                     end
@@ -1781,19 +1829,17 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                 w.dedup_secs += time() - t_dd0
             end
         catch err
-            lock(lk)
-            try
-                done[] = true
-                notify(cond; all = true)
-            finally
-                unlock(lk)
-            end
-            rethrow(err)
+            stop!(err) || rethrow()
+            nothing
         end
     end
 
-    _launch_workers(petal_worker!, workers)
-    _save_discovery!(progress, petals)
+    if opts.catch_interrupt
+        _launch_interruptible(petal_worker!, () -> stop!(InterruptException()), workers)
+    else
+        _launch_workers(petal_worker!, workers)
+    end
+    status[] === :interrupted || _save_discovery!(progress, petals)
     (1, status[])
 end
 
@@ -1837,8 +1883,13 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
         trace_err = NaN
     else
         sched = _SchedulerState(G, opts, rng, p_base, stats, t_start; trace_hook)
-        _launch_workers(wk -> _worker_graph_loop!(wk, sched, F_core, progress, monitor), workers)
-        _save_discovery!(progress)
+        run!(wk) = _worker_graph_loop!(wk, sched, F_core, progress, monitor)
+        if opts.catch_interrupt
+            _launch_interruptible(run!, () -> _stop_scheduler!(sched, InterruptException()), workers)
+        else
+            _launch_workers(run!, workers)
+        end
+        sched.status === :interrupted || _save_discovery!(progress)
         win_nid = sched.winning_nid == 0 ? first(_best_active_node(G)) : sched.winning_nid
         status = sched.status
         trace_err = sched.trace_err

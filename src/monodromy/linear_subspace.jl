@@ -282,7 +282,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
         eff_workers, opts.symmetry, opts.expand_orbits, opts.graph,
         opts.max_active_nodes, opts.edges_per_pair, slice_sampler, opts.record_permutations,
         opts.check_starts, opts.seed, opts.checkpoints, opts.checkpoint_interval,
-        opts.checkpoint_revision, opts.failure_log, opts.comparison,
+        opts.checkpoint_revision, opts.failure_log, opts.comparison, opts.catch_interrupt,
     )
 
     graph_kind = opts_slice.graph === :petal ? :petal : :K4

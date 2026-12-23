@@ -122,7 +122,7 @@ end
     Float64(real(@inbounds x[Int(ax)]))
 
 """
-    UniquePoints(example, id; distance = ..., triangle_inequality = true)
+    UniquePoints(example, id; distance = ..., triangle_inequality = nothing, group_action = nothing)
 
 Create an empty set for numerical point searches.
 - For the default Euclidean distance on standard numeric types, searches are backed by
@@ -133,6 +133,13 @@ Create an empty set for numerical point searches.
   leaf pivot-distance triangle-inequality filtering.
 - Pass `triangle_inequality = false` for custom distances that do not satisfy the
   triangle inequality (uses linear scan).
+- By default, a custom distance is tested on a few points. If the triangle inequality fails
+  for one of them, the search uses the linear scan. The test cannot prove the inequality.
+  Pass `triangle_inequality = false` if you are not sure.
+- With `group_action = g` or `group_actions = (g₁, g₂, …)`, points in the same orbit are
+  equal. Each function maps a point to one point or to several points. The orbits belong to
+  the group that the functions generate. A `SymmetryGroup` is also possible, but its
+  functions must not depend on parameters.
 
 The example determines the dimension and coordinate type. The identifier determines the
 type of the labels. Use root certificates when you need proof of equality.
@@ -145,6 +152,7 @@ mutable struct UniquePoints{T,I,D}
     const origin::Vector{T}
     const distance::D
     const use_tree::Bool
+    const group::Union{Nothing,SymmetryGroup}
     # Unified PackedKDTree for default Euclidean metric (`nothing` for custom metrics / linear scan)
     const kd::Union{Nothing,PackedKDTree}
     # Slab-allocated metric VoronoiTree fields (populated ONLY for custom metrics with triangle_inequality)
@@ -175,9 +183,32 @@ mutable struct UniquePoints{T,I,D}
     const tmp_dr::Vector{Float64}
 end
 
-function UniquePoints(x::AbstractVector{T}, id::I;
-        distance = _point_distance, triangle_inequality::Bool = true) where {T<:Number,I}
+# Look for a violation of d(a, c) <= d(a, b) + d(b, c). Without this inequality the tree search
+# would skip points that are close to the query. Random points alone are not sufficient: for
+# squared distances the inequality fails if b lies between a and c.
+function _seems_triangle_inequality(distance, x::AbstractVector{T}) where {T}
+    distance === _point_distance && return true
+    S = T <: Complex ? ComplexF64 : Float64
+    rng = Random.Xoshiro(0x747269)
+    draw() = randn(rng, S, length(x))
+    holds(a, b, c) = distance(a, c) <= (distance(a, b) + distance(b, c)) * (1 + 1e-10)
+    for scale in (1.0, 1e-3, 1e3), _ in 1:4
+        a, b, v = scale .* draw(), scale .* draw(), scale .* draw()
+        y = S.(x) .+ v
+        holds(a, b, v) && holds(a, 2 .* a, 4 .* a) && holds(S.(x), y, y .+ v) || return false
+    end
+    true
+end
+
+function UniquePoints(x::AbstractVector{T}, id::I; distance = _point_distance,
+        triangle_inequality::Union{Nothing,Bool} = nothing,
+        group_action = nothing, group_actions = group_action) where {T<:Number,I}
     isnothing(id) && throw(ArgumentError("nothing is reserved for an unsuccessful search"))
+    isnothing(triangle_inequality) &&
+        (triangle_inequality = _seems_triangle_inequality(distance, x))
+    group = _normalize_symmetry(group_actions)
+    isnothing(group) || !any(group.is_param_dependent) ||
+        throw(ArgumentError("the group action must not depend on parameters"))
     dim = length(x)
     cap_pts = 16
     use_kd = triangle_inequality && (distance === _point_distance) && _kd_eligible(T)
@@ -188,7 +219,7 @@ function UniquePoints(x::AbstractVector{T}, id::I;
     UniquePoints{T,I,typeof(distance)}(
         dim, 0,
         Matrix{T}(undef, dim, cap_pts),
-        I[], zeros(T, dim), distance, triangle_inequality,
+        I[], zeros(T, dim), distance, triangle_inequality, group,
         kd,
         Int32(0), Int32(0),
         Int32[], Int32[], Int32[], Float64[], Int32[], Int32[], Int32[],
@@ -808,8 +839,42 @@ end
 ## Public API (`search_in_radius`, `add!`, `unique_points`, `multiplicities`)
 ##########################################################################
 
-"""Return a label within the specified radius, or nothing if there is no match."""
-function search_in_radius(P::UniquePoints{T,I,D}, x::AbstractVector, radius::Real) where {T,I,D}
+# Search for the other points in the orbit of `x`. A real set contains no complex points.
+function _search_orbit(P::UniquePoints{T,I}, x::AbstractVector, radius::Real) where {T,I}
+    group = P.group::SymmetryGroup
+    orbit = AbstractVector[x]
+    k = 1
+    while k <= length(orbit)
+        for g in group.generators
+            raw = g(orbit[k])
+            for y in (raw isa AbstractVector{<:Number} ? (raw,) : raw)
+                _check_point(P, y)
+                tol = max(1e-14, 1e-10 * Float64(P.distance(y, P.origin)))
+                any(z -> P.distance(y, z) <= tol, orbit) && continue
+                if !(T <: Real) || all(isreal, y)
+                    id = _search_point(P, y, radius)
+                    isnothing(id) || return id
+                end
+                length(orbit) < group.max_orbit || throw(ArgumentError(
+                    "the orbit of a point has more than $(group.max_orbit) points"))
+                push!(orbit, y)
+            end
+        end
+        k += 1
+    end
+    nothing
+end
+
+"""
+Return a label within the specified radius, or nothing if there is no match.
+With a group action, also search for the other points in the orbit.
+"""
+function search_in_radius(P::UniquePoints, x::AbstractVector, radius::Real)
+    id = _search_point(P, x, radius)
+    isnothing(id) && !isnothing(P.group) && P.n_pts > 0 ? _search_orbit(P, x, radius) : id
+end
+
+function _search_point(P::UniquePoints{T,I,D}, x::AbstractVector, radius::Real) where {T,I,D}
     _check_point(P, x)
     r = Float64(radius)
     isfinite(r) && r >= 0.0 || throw(ArgumentError("invalid radius"))
@@ -886,8 +951,16 @@ function add!(P::UniquePoints, x::AbstractVector, id; atol::Real = 1e-14, rtol::
     add!(P, x, id, rad)
 end
 
+function add!(P::UniquePoints{T,I}, x::AbstractVector, id::I, radius::Real) where {T,I}
+    if !isnothing(P.group)
+        known = search_in_radius(P, x, radius)
+        isnothing(known) || return (known, false)
+    end
+    _add_point!(P, x, id, radius)
+end
+
 # Fused search-and-insert (`find_or_insert!`): single root-to-leaf descent.
-function add!(P::UniquePoints{T,I,D}, x::AbstractVector, id::I, radius::Real) where {T,I,D}
+function _add_point!(P::UniquePoints{T,I,D}, x::AbstractVector, id::I, radius::Real) where {T,I,D}
     _check_point(P, x)
     r = Float64(radius)
     isfinite(r) && r >= 0.0 || throw(ArgumentError("invalid radius"))
@@ -989,10 +1062,11 @@ function add!(P::UniquePoints{T,I,D}, x::AbstractVector, id::I, radius::Real) wh
     (id, true)
 end
 
-function _point_groups(points; distance = _point_distance, triangle_inequality::Bool = true, kwargs...)
+function _point_groups(points; distance = _point_distance, triangle_inequality = nothing,
+        group_action = nothing, group_actions = group_action, kwargs...)
     isempty(points) && return Vector{Int}[]
     T = mapreduce(eltype, promote_type, points)
-    P = UniquePoints(Vector{T}(first(points)), 1; distance, triangle_inequality)
+    P = UniquePoints(Vector{T}(first(points)), 1; distance, triangle_inequality, group_actions)
     groups = Vector{Int}[]
     for i in eachindex(points)
         k, inserted = add!(P, points[i], length(groups) + 1; kwargs...)
@@ -1002,10 +1076,29 @@ function _point_groups(points; distance = _point_distance, triangle_inequality::
     groups
 end
 
-"""Return the first representative of each numerical group in input order."""
+"""
+    unique_points(points; distance, triangle_inequality, group_action, atol = 1e-14, rtol = 1e-8)
+
+Return the first representative of each numerical group in input order. See
+[`UniquePoints`](@ref) for the options. With `group_action`, the result contains one point of
+each orbit.
+"""
 unique_points(points::AbstractVector; kwargs...) =
     points[first.(_point_groups(points; kwargs...))]
 
-"""Return groups of repeated point indices. These counts describe the input sample."""
+"""
+    multiplicities(points; distance, triangle_inequality, group_action, atol = 1e-14, rtol = 1e-8)
+    multiplicities(f, points; kwargs...)
+
+Return groups of repeated point indices. These counts describe the input sample. The second
+form compares the values `f(x)`. See [`UniquePoints`](@ref) for the options.
+
+```julia
+X = [[1, 2, 3, 4], [2, 1, 3, 4], [1, 2, 4, 3], [2, 1, 4, 3]]
+multiplicities(X; group_action = x -> [x[2], x[1], x[3], x[4]])  # [[1, 2], [3, 4]]
+```
+"""
 multiplicities(points::AbstractVector; kwargs...) =
     filter(g -> length(g) > 1, _point_groups(points; kwargs...))
+multiplicities(f, points::AbstractVector; kwargs...) =
+    multiplicities(map(f, points); kwargs...)

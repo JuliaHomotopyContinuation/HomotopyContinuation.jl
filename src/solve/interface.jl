@@ -87,6 +87,10 @@ end
 _starts(x::AbstractVector{<:Number}) = [x]
 _starts(xs::AbstractVector) = xs
 
+_throw_underdetermined(m, n) = throw(ArgumentError(
+    "the system has $m equations and $n variables, thus its solution set is not finite. " *
+    "Add $(n - m) equations, or intersect with a linear subspace of codimension $(n - m)"))
+
 # Check supplied points before the tracking kernels use unchecked indexing.
 # Do not enumerate a lazy start collection when constructing its iterator.
 function _check_start(x, n)
@@ -95,6 +99,9 @@ function _check_start(x, n)
     Base.require_one_based_indexing(x)
     x
 end
+# Lazy collections are checked path by path.
+_check_starts(xs, n) = nothing
+_check_starts(xs::Vector, n) = foreach(x -> _check_start(x, n), xs)
 
 function _stream_requested(iterator_only, bitmask, callback, catch_interrupt)
     if iterator_only

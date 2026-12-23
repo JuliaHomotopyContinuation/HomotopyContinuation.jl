@@ -37,10 +37,82 @@
         @test HC._floor_noise_scales([1e-30, 1], [[1e-30, 0]]) == [1e-30, 1]
     end
 
+    @testset "Distances without the triangle inequality" begin
+        square(x, y) = sum(abs2, x - y)
+        line = [ComplexF64[k / 10, 0] for k in 0:400]
+        P = UniquePoints(line[1], 1; distance = square)
+        @test !P.use_tree
+        @test UniquePoints(line[1], 1; distance = (x, y) -> norm(x - y)).use_tree
+        @test UniquePoints([1.0, 2.0], 1; distance = (x, y) -> maximum(abs, x - y)).use_tree
+        @test UniquePoints(line[1], 1; distance = square, triangle_inequality = true).use_tree
+        for (i, p) in enumerate(line)
+            add!(P, p, i, 1e-12)
+        end
+        @test all(p -> !isnothing(search_in_radius(P, p + [0.04, 0], 0.002)), line)
+        @var x p
+        F = System([x^6 - p], [x], [p])
+        @test nsolutions(monodromy_solve(F, [[1.0]], [1.0]; distance = square, seed = 1, opts...)) == 6
+        @test nsolutions(monodromy_solve(F, [[1.0]], [1.0]; seed = 1, opts...,
+            distance = (x, y) -> abs(x[1]^2 - y[1]^2))) == 3
+    end
+
     @testset "Coefficients outside the range of Float64" begin
         @var x y
         for c in (big"1e-400", big"1e400")
             @test_throws ArgumentError solve(System([c * x^2 + x - 1, y - x], [x, y]); opts...)
         end
     end
+end
+
+@testset "Input checks" begin
+    @var x y a b
+    @test_throws ArgumentError System([x^2 - y, y - 2], [x, y], [y])
+    @test_throws ArgumentError System([x - 1], [x, x])
+    @test_throws ArgumentError System([x - a], [x], [a, a])
+    F = System([x^2 - a, y - b * x], [x, y], [a, b])
+    q = (; start_parameters = [1.0, 1], target_parameters = [2.0, 1], show_progress = false)
+    @test nsolutions(solve(F, [[1.0, 1]]; q...)) == 1
+    @test_throws DimensionMismatch solve(F, [[1.0]]; q...)
+    @test_throws DimensionMismatch solve(F, [[1.0, 1, 7]]; q...)
+    @test_throws "not finite" solve(System([NaN * x^2 - 1]); show_progress = false)
+    @test_throws "codimension 1" solve(System([x^2 + y^2 - 1]); show_progress = false)
+    @test_throws "dim = 1" monodromy_solve(System([x^2 + y^2 - a], [x, y], [a]); show_progress = false)
+end
+
+@testset "Group actions for points" begin
+    X = [[1, 2, 3, 4], [2, 1, 3, 4], [1, 2, 4, 3], [2, 1, 4, 3]]
+    g(x) = [x[2], x[1], x[3], x[4]]
+    h(x) = [x[1], x[2], x[4], x[3]]
+    @test multiplicities(X; group_action = g) == [[1, 2], [3, 4]]
+    @test multiplicities(X; group_actions = (g, h)) == [[1, 2, 3, 4]]
+    @test unique_points(X; group_action = g) == X[[1, 3]]
+    @test multiplicities(x -> x .^ 2, [[1.0], [-1.0], [2.0]]) == [[1, 2]]
+    # The orbit has four points, and the generator must be applied more than once.
+    @test length(unique_points([[1.0, 0], [-1.0, 0]]; group_action = v -> [-v[2], v[1]])) == 1
+    @test length(unique_points([[1.0, 0], [0, 1.0]]; group_action = v -> im * v)) == 2
+    @test_throws ArgumentError unique_points([[1.0], [5.5]]; group_action = v -> v .+ 1)
+end
+
+@testset "Permutations and interrupts in monodromy" begin
+    @var x a[1:3]
+    F = System([x^4 - a[1] * x - a[2]], [x], a[1:2])
+    q = (; seed = 3, show_progress = false)
+    for graph in (:auto, :petal)
+        M = monodromy_solve(F; target_solutions_count = 4, permutations = true, graph, q...)
+        @test nsolutions(M) == 4 && !isempty(permutations(M)) && all(isperm, permutations(M))
+    end
+    G = System([a[1] * x^12 + a[2] * x^7 + a[3] * x - 1], [x], a)
+    stop(n, _, _) = n >= 3 ? throw(InterruptException()) : false
+    for graph in (:auto, :petal, :K4), workers in (1, 2)
+        M = monodromy_solve(G; stop_callback = stop, catch_interrupt = true, graph, workers, q...)
+        @test M.status === :interrupted && nsolutions(M) >= 3 && !is_complete(M)
+    end
+    # The interrupt reaches the task that waits for the workers.
+    caller, seen = current_task(), Base.Event()
+    signal = @async (wait(seen); schedule(caller, InterruptException(); error = true))
+    M = monodromy_solve(G; stop_callback = (n, _, _) -> (n >= 3 && (notify(seen); sleep(0.01)); false),
+        catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...)
+    wait(signal)
+    @test M.status === :interrupted && nsolutions(M) >= 3
+    @test_throws Exception monodromy_solve(G; stop_callback = stop, q...)
 end

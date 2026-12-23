@@ -73,7 +73,7 @@ end
 Base.@nospecializeinfer @noinline function _discovery_progress_active(@nospecialize(G), @nospecialize(opts),
         @nospecialize(F), @nospecialize(rng), @nospecialize(stats), @nospecialize(workers),
         @nospecialize(trace_rng), @nospecialize(context))
-    skip = (:checkpoints, :checkpoint_interval, :stop_callback,
+    skip = (:checkpoints, :checkpoint_interval, :stop_callback, :catch_interrupt,
         :timeout, :max_loops_no_progress, :failure_log)
     opts.stopping === :rounds && (skip = (skip..., :stopping))
     opts.conjugation || (skip = (skip..., :conjugation))

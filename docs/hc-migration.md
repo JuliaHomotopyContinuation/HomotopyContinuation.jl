@@ -161,7 +161,8 @@ certification. Use `ncertified_distinct(M)` to count certified roots.
 Use `distance`, `unique_points_atol` or `unique_points_rtol` to group
 solutions numerically. A distance can assign two distinct roots to the
 same group. HomotopyContinuation checks the full coordinates in insertion order. It
-does not assume the triangle inequality. These options cannot be used
+tests a custom distance for the triangle inequality on a few points, as in version 2, and
+compares with all points if it fails. Set `triangle_inequality = false` if you are not sure. These options cannot be used
 with a group action or with `duplicate_check = :certified`.
 
 Use HomotopyContinuation's [class comparison](../README.md#find-one-solution-per-class)
@@ -183,7 +184,8 @@ without progress. If the checks do not pass before the limit, the result is
 The default parameter graph can add complex conjugates at real nodes,
 including when you supply starts or `target_solutions_count`. Set
 `conjugation = false` to stay on the components selected by your starts.
-Recording permutations disables automatic conjugation.
+Recording permutations disables automatic conjugation. With a target count, the search then
+completes the current round, so that the permutations are known for all solutions.
 
 With `stopping = :rounds`, the adapter allows 15 rounds without a new
 solution. Native HomotopyContinuation allows five. Set `max_loops_no_progress` to change
@@ -236,7 +238,10 @@ A successful numerical trace test alone cannot establish completeness.
 | `tracker_options`, `endgame_options` | Supply HomotopyContinuation's `TrackerOptions` and `EndgameOptions`. Their fields can differ from HC. The adapter maps `max_endgame_steps` to per-segment limits and a total cost budget. A zero budget leaves the paths unfinished. |
 | `tracker_options = (parameters = :conservative,)` | Use a smaller initial step, a smaller trust region and slower step growth. |
 | `target_solutions_count` | Set the expected monodromy solution count. The HomotopyContinuation name is `expected`. |
-| `catch_interrupt` | HomotopyContinuation propagates interrupts by default. Set this option to `true` for a partial result. |
+| `only_non_zero = true` | Use `only_torus = true`. |
+| `catch_interrupt` | HomotopyContinuation propagates interrupts by default. Set this option to `true` for a partial result. This also works for `monodromy_solve`, whose result then has the status `:interrupted`. |
+| `loop_finished_callback` | Use `stop_callback = (nsolutions, norbits, statistics) -> Bool` in `monodromy_solve`. |
+| `unique_points(X; group_action = g)` | Same. `multiplicities` and `UniquePoints` also accept `group_action` and `group_actions`. |
 | `nsingular(R; counting_multiplicities = true)` | Count all paths to singular endpoints. |
 
 Use one spelling per option. Use the public functions above instead of
