@@ -96,3 +96,23 @@ function run_S14(opts)
     end
     rows
 end
+
+function run_S15(opts)
+    rows = SuiteRow[]
+    for (;name, system, start, goal, p₀, p₁) in direction_cases()
+        proof = only(certify_paths(system, [start], p₀, p₁; workers=1, max_steps=4096, min_step=1e-35))
+        proof.certified && rel_err(proof.end_box.center, goal) <= 1e-10 ||
+            error("Could not verify the positive branch for $name")
+        H = ParameterHomotopy(InterpretedSystem(system), p₀, p₁; path=:linear)
+        r = eval_paths(H, [start], [goal]; opts)
+        rec = only(solve(H, [start]; workers=1, show_progress=false).records)
+        fails = r.fails + Int(!is_success(rec))
+        wrong = is_success(rec) && rel_err(rec.x, goal) > 1e-8
+        jumps = r.jumps + Int(wrong)
+        lus = r.lus + sum(a.factorizations for a in rec.attempts; init=0)
+        note = "direct_jumps=$(r.jumps) solve_jumps=$(Int(wrong)) certified_steps=$(proof.steps)"
+        push!(rows, SuiteRow("S15_direction", name, 2, 2-jumps-fails,
+                             jumps, fails, 1.0, lus, note))
+    end
+    rows
+end

@@ -1,6 +1,7 @@
 # Perturbation suites S01 to S12 from PR 788, commit 24c9f845.
 # S13 checks the four certified examples added after review.
 # S14 repeats the full analytic sweep from the review.
+# S15 tests cancellation of the nonlinear remainder in fixed directions.
 # See README.md for coverage and reference limits.
 
 using HomotopyContinuation, HomotopyContinuation.ModelKit
@@ -1163,7 +1164,7 @@ function main(args)
         else error("Unknown arg: $(args[i])")
         end
     end
-    valid = Set(@sprintf("S%02d", i) for i in 1:14)
+    valid = Set(@sprintf("S%02d", i) for i in 1:15)
     if only_set !== nothing
         unknown = setdiff(only_set, valid)
         isempty(unknown) || error("Unknown suites: $(join(sort!(collect(unknown)), ", "))")
@@ -1207,6 +1208,7 @@ function main(args)
     want("S12") && emit(run_S12(DEFAULT_REG_OPTS, fixtures))
     want("S13") && emit(run_S13(DEFAULT_REG_OPTS))
     want("S14") && emit(run_S14(DEFAULT_REG_OPTS))
+    want("S15") && emit(run_S15(DEFAULT_REG_OPTS))
 
     println("-"^118)
     # A trial in S14 is one path. Elsewhere a trial can cover many

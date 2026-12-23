@@ -2,7 +2,7 @@
 
 Use this benchmark to find a change of branch, a lost regular path or a change in work. It compares each result with the root that belongs to the original start. A count of distinct roots cannot detect a permutation.
 
-See the [measured failures and controls on PR #764](results-605e4e87.md).
+See the [initial measurements on PR #764](results-605e4e87.md) and the [study of seven alternative tracking rules](probe-study.md).
 
 ## Quick check
 
@@ -47,6 +47,7 @@ HC_BENCH_CACHE="$INPUTS/cache" julia --project=. --startup-file=no -t4 "$D/frame
 | S12 | Vary the trust region factor and Newton tolerance. |
 | S13 | Check [four systems](phase_folds.jl) with analytic assignments and independent path certificates. Include the default solve, a strict round trip and seven and eight starts. |
 | S14 | Test 83,664 scalar paths with known signs. Vary the center, equation multiplier, gap, crossing position and starting sign. |
+| S15 | Check 18 certified examples where a nonlinear probe can give zero on two distinct branches. Compare direct tracking and the default solve. |
 
 Use `--ablation` to include S11 in a full run. Its optional timing inputs are Katsura, cyclooctane, tritangents and Steiner. Use a trusted cache. The diagnostic reports missing inputs. Compare work only when the inputs agree.
 
