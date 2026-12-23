@@ -182,6 +182,9 @@ function extract_polynomial_support(
         sizehint!(keep, length(c_raw))
         for k in eachindex(c_raw)
             ck = ComplexF64(c_raw[k])
+            isfinite(ck) && iszero(ck) == iszero(c_raw[k]) || throw(ArgumentError(
+                "a coefficient of equation $i overflows or underflows when converted to " *
+                "ComplexF64. Rescale the equation or the variables."))
             iszero(ck) || push!(keep, k)
         end
         mi = length(keep)

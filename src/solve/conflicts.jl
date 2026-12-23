@@ -41,6 +41,13 @@ function _median_scale(xs::AbstractVector{<:AbstractVector})
     end
 end
 
+# If a coordinate is zero at all endpoints up to rounding, then its size is not a scale.
+# Newton's method cannot converge in such a weight, and copies of an endpoint look different.
+function _floor_noise_scales(w, xs)
+    top = maximum((w[i] for i in eachindex(w) if any(x -> !iszero(x[i]), xs)); init = 0.0)
+    max.(w, 1e-14 * top)
+end
+
 # Conflict clusters (records whose endpoints are the same zero) and unsure records among the
 # successful records, from the Newton–Kantorovich duplicate detector (`duplicates!`, which
 # also refines the endpoints in place).
@@ -202,6 +209,13 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(@nospecialize(Hs::
             end
         end
         find_duplicates(xs, est; weights)
+    end
+    if !isempty(D.unconverged)
+        # Tiny coordinates of regular endpoints converge with their own scale. Only otherwise
+        # treat them as rounding noise.
+        strict = endpoint_weights(xs)
+        weights = _floor_noise_scales(strict, xs)
+        weights == strict || (D = duplicates!(F1, xs, p_eff; weights))
     end
     conflicts = _conflict_groups(ok, D.cluster)
     paired = sort!(unique!([ok[k] for k in [first.(D.unsure); last.(D.unsure)]]))

@@ -222,6 +222,9 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   open mesh reset validation, while repaired collisions that still close
   cleanly are treated as neutral. Set `max_loops_no_progress` to
   override the limit.
+- New parameters are drawn at the scale of the given parameters. If one of them is much
+  smaller than the others or than 1, the search changes to a common scale after five rounds
+  without progress. It does not stop before it has used this scale in five rounds.
 - Monodromy tracks regular fibers in `mode = :main` without an endgame.
   Both `endgame = nothing` and `endgame = false` select this behavior.
   Each fast leg allows 10,000 steps, 3,000 double-double steps, 400

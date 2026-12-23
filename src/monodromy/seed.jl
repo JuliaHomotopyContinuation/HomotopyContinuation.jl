@@ -181,9 +181,13 @@ function _sample_complex_unit(rng::Random.AbstractRNG, n::Int)
     ComplexF64[_rand_shell_scalar(rng) for _ = 1:n]
 end
 
+# A parameter below this level is zero up to rounding. Its value is not a scale.
+_param_noise_level(p) = 1e-12 * maximum(z -> isfinite(z) ? abs(z) : 0.0, p; init = 0.0)
+
 function _param_scales(p_ref::AbstractVector)
     k = length(p_ref)
-    nz = Float64[abs(z) for z in p_ref if isfinite(z) && abs(z) > 0.0]
+    noise = _param_noise_level(p_ref)
+    nz = Float64[abs(z) for z in p_ref if isfinite(z) && abs(z) > noise]
     isempty(nz) && return ones(Float64, k)
     sort!(nz)
     s_med = nz[(length(nz) + 1) ÷ 2]
@@ -191,19 +195,31 @@ function _param_scales(p_ref::AbstractVector)
     # 0.5 * s_med so a random cancellation in `start_pair` cannot starve that coordinate.
     floor_s = (nz[end] / nz[1] < 1e3) ? (0.5 * s_med) : 0.0
     Float64[
-        (isfinite(p_ref[j]) && abs(p_ref[j]) > 0.0) ? max(abs(p_ref[j]), floor_s) : s_med
+        (isfinite(p_ref[j]) && abs(p_ref[j]) > noise) ? max(abs(p_ref[j]), floor_s) : s_med
         for j = 1:k
     ]
 end
 
 const _STAGNANT_SCALES = (4.0, 16.0, 64.0, 0.25, 16.0)
+# A small value of a parameter does not imply that the branch points are close to zero, too.
+# For x^2 - 1 - a at a = 1e-3, all loops of radius 1e-3 miss the branch point a = -1. After
+# `_WIDE_ROUNDS` rounds without progress, all parameters are therefore drawn at a common scale
+# of at least 1. The search does not stop before it has used this scale in as many rounds.
+const _WIDE_ROUNDS = 5
+function _has_small_parameter(p_ref::AbstractVector)
+    sc = _param_scales(p_ref)
+    any(<=(0.1 * max(1.0, maximum(sc; init = 0.0))), sc)
+end
 
 # Default scale-matched complex parameter sampler `(rng, p_ref) -> q` with optional
 # multi-scale radius multiplier `scale_mult` (used during stagnant exploration).
 # Never touches the global RNG.
 function _default_param_sampler(rng::Random.AbstractRNG, p_ref::AbstractVector;
-        scale_mult::Float64 = 1.0)
+        scale_mult::Float64 = 1.0, wide::Bool = false)
     sc = _param_scales(p_ref)
+    if wide
+        sc .= max.(sc, 1.0, maximum(sc; init = 0.0))
+    end
     out = Vector{ComplexF64}(undef, length(sc))
     @inbounds for j in eachindex(sc)
         z = randn(rng, ComplexF64)
@@ -248,9 +264,9 @@ function _sample_initial_nodes(sampler, rng::Random.AbstractRNG, p_ref::Vector{C
 end
 
 function _call_param_sampler(sampler, rng::Random.AbstractRNG, p_ref::AbstractVector;
-        scale_mult::Float64 = 1.0)
+        scale_mult::Float64 = 1.0, wide::Bool = false)
     if sampler === nothing
-        return _default_param_sampler(rng, p_ref; scale_mult)
+        return _default_param_sampler(rng, p_ref; scale_mult, wide)
     elseif applicable(sampler, rng, p_ref)
         return Vector{ComplexF64}(sampler(rng, p_ref))
     elseif applicable(sampler, rng)
@@ -763,11 +779,12 @@ function _needs_base_recentering(
     # 1. Nearly real parameter vector (all imaginary parts tiny)
     all_real = true
     any_zero = false
+    noise = _param_noise_level(p0)
     @inbounds for z in p0
         if abs(imag(z)) > 1e-12 * max(1.0, abs(real(z)))
             all_real = false
         end
-        if abs(z) == 0.0
+        if abs(z) <= noise
             any_zero = true
         end
     end

@@ -220,7 +220,7 @@ struct _SliceSampler
     scale::Float64
 end
 function _call_param_sampler(s::_SliceSampler, rng::Random.AbstractRNG, ::AbstractVector;
-        scale_mult::Float64 = 1.0)
+        scale_mult::Float64 = 1.0, wide::Bool = false)
     _subspace_to_params(_sample_scaled_subspace(s.n, s.codim, s.scale * scale_mult, rng))
 end
 

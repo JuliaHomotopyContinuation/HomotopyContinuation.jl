@@ -180,6 +180,8 @@ mutable struct MonodromyGraph
     validation::Union{Nothing,_ConnectedValidation}
     # Count insertions across all nodes, including nodes later recycled.
     conjugate_orbits::Union{Nothing,Int}
+    # Rounds at the common scale of all parameters, see `_has_small_parameter`.
+    wide_rounds::Int
 end
 
 @inline function _edge_bend(G, eid, fwd)
@@ -304,7 +306,10 @@ end
 function _refresh_mesh!(G, p, opts; hold = false)
     n = length(G.nodes)
     !hold && n < opts.max_active_nodes && return _grow_mesh!(G, p, opts.edges_per_pair)
-    keep = first(_best_active_node(G))
+    keep, orbits = _best_active_node(G)
+    newest = last(G.active_node_ids)
+    # Leave the scale of the base point. Otherwise all loops contain a node of this scale.
+    G.wide_rounds > 0 && _pool_norbits(G.nodes[newest].pool) == orbits && (keep = newest)
     drop = first(u for u in G.active_node_ids if u != keep &&
         (n == 2 || u != G.protected_node))
     # Keep at least one real parameter node active across mesh refreshes when conjugation
@@ -349,7 +354,7 @@ function _build_initial_graph(
         homogeneous_p, graph_kind, protected_node,
         SchnabelEstimator(), 0, 0, 0, 1.0, 1.0, Vector{Int}[], Float64[],
         opts.stopping === :connected ? _ConnectedValidation() : nothing,
-        opts.conjugation ? 0 : nothing,
+        opts.conjugation ? 0 : nothing, 0,
     )
     n1 = _add_node!(G, p_base)
     if graph_kind === :petal
@@ -393,7 +398,7 @@ function _augment_graph!(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.
 
     if _arc_mesh(G.graph_kind)
         return _refresh_mesh!(G, _call_param_sampler(opts.parameter_sampler, rng,
-            p_base; scale_mult), opts; hold)
+            p_base; scale_mult, wide = G.wide_rounds > 0), opts; hold)
     end
 
     # 1. If not stagnated and a non-adjacent active pair exists, add 1 chord edge (Δβ_1 = +1 in 1d paths)
@@ -438,11 +443,12 @@ function _augment_graph!(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.
 
     # Add 1 fresh node (with multi-scale breathing when stagnant) connected to a rotating anchor pair
     ranked2 = sort(G.active_node_ids; by = nid -> -_pool_norbits(G.nodes[nid].pool))
-    p_new = _call_param_sampler(opts.parameter_sampler, rng, p_base; scale_mult)
+    wide = G.wide_rounds > 0
+    p_new = _call_param_sampler(opts.parameter_sampler, rng, p_base; scale_mult, wide)
     v_new = _add_node!(G, p_new)
     _add_edge!(G, ranked2[1], v_new)
     if length(ranked2) >= 2
-        if stagnant_round == 2 || stagnant_round == 3
+        if stagnant_round == 2 || wide
             # Connect to the most recently added other active node so consecutive scaled-out
             # breathing nodes form a triangle enclosing outer discriminant rings.
             anchor2 = ranked2[2]
@@ -1268,7 +1274,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                             end
                         end
                     end
-                    stop, hold = _saturation_decision!(G, opts, stats, cur_orbs, cur_sols)
+                    stop, hold = _saturation_decision!(G, opts, stats, cur_orbs, cur_sols, sched.p_base)
                     if stop !== :continue
                         sched.status = stop
                         sched.done = true
@@ -1491,14 +1497,15 @@ mutable struct _PetalLoop
 end
 
 function _make_petal(id::Int, p_base::Vector{ComplexF64}, opts::MonodromyOptions,
-        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int)
-    _make_petal_with_sampler(id, p_base, opts.parameter_sampler, rng, homogeneous_p, stagnant_round)
+        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int, wide::Bool = false)
+    _make_petal_with_sampler(id, p_base, opts.parameter_sampler, rng, homogeneous_p, stagnant_round, wide)
 end
 
 # Specialize the loop construction on the actual sampler. An ahead-of-time
 # caller can pass nothing without reaching the user callback in MonodromyOptions.
 function _make_petal_with_sampler(id::Int, p_base::Vector{ComplexF64}, sampler::S,
-        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int) where {S}
+        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int,
+        wide::Bool = false) where {S}
     scale_mult = stagnant_round > 0 ? _STAGNANT_SCALES[mod1(stagnant_round, length(_STAGNANT_SCALES))] : 1.0
     if homogeneous_p
         pa = _call_param_sampler(sampler, rng, p_base; scale_mult = 1.0)
@@ -1508,8 +1515,8 @@ function _make_petal_with_sampler(id::Int, p_base::Vector{ComplexF64}, sampler::
             (γ .* pa, p_base),
         ]
     else
-        pa = _call_param_sampler(sampler, rng, p_base; scale_mult)
-        pb = _call_param_sampler(sampler, rng, p_base; scale_mult)
+        pa = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
+        pb = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
         legs = Tuple{Vector{ComplexF64},Vector{ComplexF64}}[
             (p_base, pa),
             (pa, pb),
@@ -1632,14 +1639,15 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         # Both queues are empty and all their results have been committed.
                         _save_discovery!(progress, petals)
                         _finish_petals!(G, petals, stats, opts.record_permutations)
-                        if stats.stagnant_cycles >= opts.max_loops_no_progress &&
-                           length(hub_pool.points) >= opts.min_solutions
+                        stop = stats.stagnant_cycles >= opts.max_loops_no_progress &&
+                            length(hub_pool.points) >= opts.min_solutions
+                        if !_wide_round!(G, opts, stats, p_base, stop) && stop
                             status[] = :heuristic_stop; done[] = true
                             notify(cond; all = true); return nothing
                         end
                         empty!(petals)
                         push!(petals, _make_petal(stats.completed_cycles + 1, p_base, opts, rng,
-                            G.homogeneous_p, stats.stagnant_cycles))
+                            G.homogeneous_p, stats.stagnant_cycles, G.wide_rounds > 0))
                         notify(cond; all = true)
                     end
                 finally

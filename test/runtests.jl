@@ -26,6 +26,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "tracking_parity_test.jl",
         "endgame_test.jl",
         "duplicates_test.jl",
+        "noise_safeguards_test.jl",
         "solve_test.jl",
         "start_systems_test.jl",
         "solve_checkpoint_test.jl",
