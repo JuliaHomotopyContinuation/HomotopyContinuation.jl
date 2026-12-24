@@ -491,3 +491,34 @@ end
     @test occursin("mixed:", plain(ModelKit.analyze_taylor_tape(tape)))
     @test occursin("for 2 outputs", plain(ModelKit.ArcPredictor{ComplexF64}(seq)))
 end
+
+@testset "Scratch expression storage grows without invalidating earlier terms" begin
+    function exercise_scratch(offset)
+        with_arena() do
+            @var tmpx tmpy
+            a, b = tmpx + tmpy, tmpx * tmpy
+            terms = ModelKit._node(a.id).add_terms
+            factors = ModelKit._node(b.id).mul_factors
+            initial = (copy(terms), copy(factors))
+            # Cross the first node chunk and both term pool boundaries.
+            n = ModelKit.POOL_CHUNK_SIZE ÷ 2 + 2
+            for i in 1:n
+                k = i + offset
+                tmpx + k * tmpy
+                tmpx * tmpy^k
+            end
+            stats = arena_stats()
+            stats.node_chunks > 1 && stats.add_pool_entries > ModelKit.POOL_CHUNK_SIZE &&
+                stats.mul_pool_entries > ModelKit.POOL_CHUNK_SIZE || return false
+            (terms, factors) == initial || return false
+            (ModelKit._node(a.id).add_terms, ModelKit._node(b.id).mul_factors) == initial || return false
+            with_arena() do
+                evaluate(a + b, tmpx => 2, tmpy => 3) == 11
+            end
+        end
+    end
+    before = arena_stats()
+    jobs = [Threads.@spawn exercise_scratch(i) for i in 1:2]
+    @test all(fetch.(jobs))
+    @test arena_stats() == before
+end

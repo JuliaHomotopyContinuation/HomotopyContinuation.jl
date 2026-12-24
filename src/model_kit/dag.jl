@@ -46,6 +46,15 @@ const POOL_CHUNK_MASK  = POOL_CHUNK_SIZE - 1
 const POOL_MAX_CHUNKS  = 32768
 const POOL_SCRATCH_INIT_CHUNKS  = 16
 const ARENA_SCRATCH_INIT_CHUNKS = 16
+const SCRATCH_FIRST_CHUNK = 128
+
+# Most temporary arenas need only a few nodes. Grow their first chunk on
+# demand. Copy instead of resizing so that previously returned views stay
+# valid. Global chunks remain full sized and never move under readers.
+function _grow_first_chunk(old::Vector{T}, needed::Int, limit::Int) where {T}
+    buf = Vector{T}(undef, min(limit, max(needed, 8 * length(old))))
+    copyto!(buf, 1, old, 1, length(old))
+end
 
 mutable struct ChunkedPool{T}
     chunks::Memory{Vector{T}}
@@ -54,11 +63,12 @@ mutable struct ChunkedPool{T}
     oversized::Vector{Vector{T}}
     base_oversized::Int
     n_chunks::Int
+    const first_capacity::Int
 end
 
 ChunkedPool{T}(base_off::Int64 = Int64(0), base_oversized::Int = 0,
-    init_chunks::Int = POOL_MAX_CHUNKS) where {T} =
-    ChunkedPool{T}(Memory{Vector{T}}(undef, init_chunks), Int64(0), base_off, Vector{T}[], base_oversized, 0)
+    init_chunks::Int = POOL_MAX_CHUNKS, first_capacity::Int = POOL_CHUNK_SIZE) where {T} =
+    ChunkedPool{T}(Memory{Vector{T}}(undef, init_chunks), Int64(0), base_off, Vector{T}[], base_oversized, 0, first_capacity)
 
 function _grow_chunk_mem(old::Memory{Vector{T}}, c_idx::Int, max_chunks::Int) where {T}
     new_len = min(max_chunks, max(c_idx, 2 * length(old)))
@@ -80,8 +90,11 @@ function _pool_alloc_slot_unlocked!(pool::ChunkedPool{T}, L::Int) where {T}
     slot = Int(pos & POOL_CHUNK_MASK) + 1
     c_idx > length(pool.chunks) && (pool.chunks = _grow_chunk_mem(pool.chunks, c_idx, POOL_MAX_CHUNKS))
     if !isassigned(pool.chunks, c_idx)
-        pool.chunks[c_idx] = Vector{T}(undef, POOL_CHUNK_SIZE)
+        capacity = c_idx == 1 ? max(L, pool.first_capacity) : POOL_CHUNK_SIZE
+        pool.chunks[c_idx] = Vector{T}(undef, capacity)
         pool.n_chunks += 1
+    elseif c_idx == 1 && slot + L - 1 > length(pool.chunks[1])
+        pool.chunks[1] = _grow_first_chunk(pool.chunks[1], slot + L - 1, POOL_CHUNK_SIZE)
     end
     pool.len = pos + L
     (@inbounds(pool.chunks[c_idx]), slot, Int32(global_off))
@@ -138,11 +151,12 @@ function _make_arena(
 )
     node_cap = parent === nothing ? ARENA_MAX_CHUNKS : ARENA_SCRATCH_INIT_CHUNKS
     pool_cap = parent === nothing ? POOL_MAX_CHUNKS : POOL_SCRATCH_INIT_CHUNKS
+    first_capacity = parent === nothing ? POOL_CHUNK_SIZE : SCRATCH_FIRST_CHUNK
     DAGArena(
         ReentrantLock(), parent, base_nnodes, base_nvars,
         Memory{Vector{Node}}(undef, node_cap), Int32(0), 0,
-        ChunkedPool{Tuple{Int32,LitNum}}(base_add_off, base_add_ov, pool_cap),
-        ChunkedPool{Tuple{Int32,Int64}}(base_mul_off, base_mul_ov, pool_cap),
+        ChunkedPool{Tuple{Int32,LitNum}}(base_add_off, base_add_ov, pool_cap, first_capacity),
+        ChunkedPool{Tuple{Int32,Int64}}(base_mul_off, base_mul_ov, pool_cap, first_capacity),
         zeros(Int32, init_cap), zeros(UInt64, init_cap), 0,
         Symbol[], Dict{Symbol,Int32}(), Int32[], init_unique,
     )
@@ -264,8 +278,11 @@ function _insert_node_unlocked!(arena::DAGArena, nd::Node, h::UInt64)::Int32
     slot = (idx0 & ARENA_CHUNK_MASK) + 1
     c_idx > length(arena.chunks) && (arena.chunks = _grow_chunk_mem(arena.chunks, c_idx, ARENA_MAX_CHUNKS))
     if !isassigned(arena.chunks, c_idx)
-        arena.chunks[c_idx] = Vector{Node}(undef, ARENA_CHUNK_SIZE)
+        capacity = c_idx == 1 && arena.parent !== nothing ? SCRATCH_FIRST_CHUNK : ARENA_CHUNK_SIZE
+        arena.chunks[c_idx] = Vector{Node}(undef, capacity)
         arena.n_node_chunks += 1
+    elseif c_idx == 1 && slot > length(arena.chunks[1])
+        arena.chunks[1] = _grow_first_chunk(arena.chunks[1], slot, ARENA_CHUNK_SIZE)
     end
     @inbounds arena.chunks[c_idx][slot] = nd
     arena.nnodes = new_local
