@@ -89,6 +89,17 @@ is_real
 
 ## Systems from SemialgebraicSets
 
+Load `SemialgebraicSets` before you construct the solver.
+For an overdetermined system, the solver can track a square combination
+of the original equations. A root of this square system can fail the
+original equations. The solver excludes these excess solutions by default.
+
+As in v2, use `SemialgebraicSetsHCSolver(; excess_residual_tol = tol)`
+to accept approximate real points. The maximum absolute residual in the
+original equations must be at most `tol`. Set `real_atol` and `real_rtol`
+to control the test for real coordinates. This option gives no certificate
+of an exact root. An uncertain path still prevents a complete result.
+
 ```@docs
 semialgebraic_solver
 SemialgebraicSetsHCSolver
