@@ -197,6 +197,18 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
     NewtonPolytopeOracle(PW, k, n, deg, a, b, targets, S_toric, F_toric, base_polished)
 end
 
+# On a plane curve of degree d, a face requires two distinct monomials
+# of degree at most d with equal weight. For weights in ratio p/q the
+# primitive exponent difference is (q, -p). Check the supplied direction
+# exactly so slow drift near a ray cannot be mistaken for that ray.
+function _possible_polytope_face(ω, d)
+    length(ω) == 2 && all(isfinite, ω) && !any(iszero, ω) || return true
+    all(w -> w isa Union{Integer,Rational,AbstractFloat}, ω) || return true
+    slope = Rational{BigInt}(ω[1]) / Rational{BigInt}(ω[2])
+    p, q = numerator(slope), denominator(slope)
+    (p > 0 ? max(p, q) : q - p) <= d
+end
+
 """
     query_newton_polytope(O::NewtonPolytopeOracle, ω; max_tau=26.0, ...)
 
@@ -233,6 +245,8 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
         max_ds = maximum(j -> abs(R_eep.records[j].x[1] - O.base_states[j][1]) /
                               max(1.0, abs(O.base_states[j][1])), 1:d)
         if max_ds < 1e-9
+            _possible_polytope_face(ω_in, d) ||
+                return PolytopeOracleResult(:inconclusive, ω, nothing, 0, ComplexF64[], d)
             return PolytopeOracleResult(:eep, ω, nothing, 0, ComplexF64[], 0)
         end
     end
@@ -348,28 +362,27 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
         τ_prev = τ_next
     end
 
-    # Classify any remaining active paths at max_tau using last trend + Aitken extrapolation
-    for (pos, pid) in enumerate(active_ids)
-        s_now = active_states[pos][1]
-        s_p1 = prev_s[pid]
-        s_p2 = prev2_s[pid]
-        # Aitken Δ² limit estimate if geometric convergence
-        denom = s_now - 2.0 * s_p1 + s_p2
-        s_aitken = abs(denom) > 1e-14 ? (s_p2 - (s_p1 - s_p2)^2 / denom) : s_now
-        s_est = isfinite(s_aitken) && abs(s_aitken - s_now) < 0.2 * max(1.0, abs(s_now)) ? s_aitken : s_now
-
-        d_min, best_i = findmin(i -> abs(s_est - O.targets[i]), 1:k)
-        if abs(s_now) > 50.0 * t_scale && abs(s_now) > 1.2 * abs(s_p1)
+    # prev_s already holds the last point. Comparing it with active_states
+    # would give a zero step even for a path still moving toward a vertex.
+    for pid in active_ids
+        s_now = prev_s[pid]
+        s_prev = prev2_s[pid]
+        d_min, best_i = findmin(i -> abs(s_now - O.targets[i]), 1:k)
+        if abs(s_now) > 50.0 * t_scale && abs(s_now) > 1.2 * abs(s_prev)
             β_inf += 1
         elseif d_min < 2e-2 * t_scale
             β[best_i] += 1
-        elseif abs(s_now - s_p1) / max(1.0, abs(s_now)) < 1e-3 && d_min > 2e-2 * t_scale
-            push!(other_roots, s_est)
+        elseif τ_prev > 0.0 && abs(s_now - s_prev) / max(1.0, abs(s_now)) < 1e-3 && d_min > 2e-2 * t_scale
+            push!(other_roots, s_now)
         else
             unresolved += 1
         end
     end
 
+    if !isempty(other_roots) && !_possible_polytope_face(ω_in, d)
+        unresolved += length(other_roots)
+        empty!(other_roots)
+    end
     if unresolved > 0
         return PolytopeOracleResult(:inconclusive, ω, β, β_inf, other_roots, unresolved)
     elseif !isempty(other_roots)
@@ -1052,7 +1065,7 @@ function tropical_membership(PW::PseudoWitnessSet, ω_in::AbstractVector{<:Real}
         "tropical_membership(::PseudoWitnessSet, ω) expects a hypersurface (image_dim == target_dim - 1)"))
     ω = Float64.(ω_in)
     O = newton_polytope_oracle(PW; seed, workers)
-    res = query_newton_polytope(O, ω; workers)
+    res = query_newton_polytope(O, ω_in; workers)
     if res.status === :vertex
         return TropicalMembershipResult(:nonmember_certified, false, ω,
             [(; coords = collect(1:k), result = res)], nothing)
@@ -1081,7 +1094,7 @@ function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
     if m == k - 1 && !generic_toric_transform && isnothing(monomial_matrix)
         PW = pseudo_witness_set(W, LinearProjection(collect(1:k), k; variables = vars);
             seed = rand(rng, UInt64), workers)
-        return tropical_membership(PW, ω; seed = rand(rng, UInt64), workers)
+        return tropical_membership(PW, ω_in; seed = rand(rng, UInt64), workers)
     end
 
     use_toric = generic_toric_transform || !isnothing(monomial_matrix)
@@ -1099,7 +1112,13 @@ function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
     # Under y = φ_A(x) (y_i = ∏ x_j^{A[i,j]}), trop(y) = A * trop(x),
     # so ω ∈ trop(X) ⟺ A * ω ∈ trop(φ_A(X))!
     # Check: if x(t) = c t^v, then y_i(t) = ∏ (c_j t^{v_j})^{A[i,j]} = c' t^{(A v)_i}!
-    ω_eff = isnothing(A_mono) ? ω : Float64.(A_mono * ω)
+    ω_eff = if isnothing(A_mono)
+        ω_in
+    elseif eltype(ω_in) <: Union{Integer,Rational}
+        A_mono * Rational{BigInt}.(ω_in)
+    else
+        A_mono * ω
+    end
     full_map = isnothing(A_mono) ? nothing : _monomial_map(A_mono, vars)
 
     proj_subsets = _index_subsets(k, m + 1)
@@ -1123,9 +1142,9 @@ function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
 
         pw_J = pseudo_witness_set(W, π_J; seed = rand(rng, UInt64), workers)
         O_J = newton_polytope_oracle(pw_J; seed = rand(rng, UInt64), workers)
-        ω_J = Float64[ω_eff[j] for j in J]
+        ω_J = ω_eff[J]
         res_J = query_newton_polytope(O_J, ω_J; workers)
-        push!(proj_results, (; coords = J, ω_proj = ω_J, result = res_J))
+        push!(proj_results, (; coords = J, ω_proj = res_J.direction, result = res_J))
 
         if res_J.status === :vertex
             return TropicalMembershipResult(:nonmember_certified, false, ω, proj_results, A_mono)

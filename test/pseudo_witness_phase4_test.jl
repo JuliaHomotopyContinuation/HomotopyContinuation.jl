@@ -23,6 +23,16 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         r_trop = query_newton_polytope(O_cyl, [1.0, 1.0])
         @test r_trop.status === :face && !isempty(r_trop.other_roots)
 
+        # Close to the ray, slow drift is not convergence. The weights of
+        # 1, x² and y² are 0, 2 and 2(1 + δ). Only y² maximizes.
+        for δ in (0.01, 1e-8, 1e-12)
+            ω = [1.0, 1.0 + δ]
+            near = query_newton_polytope(O_cyl, ω)
+            @test near.status === :inconclusive && near.unresolved > 0
+            tm = tropical_membership(PW_cyl, ω; seed = 3)
+            @test tm.status === :inconclusive && ismissing(tm.in_trop)
+        end
+
         NP_cyl = newton_polytope(O_cyl; seed = 4)
         @test NP_cyl.affine_dim == 2 && NP_cyl.all_facets_confirmed
         @test Set(NP_cyl.vertices) == Set([[0, 0], [2, 0], [0, 2]])
@@ -35,6 +45,11 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         O_cusp = newton_polytope_oracle(PW_cusp; seed = 6)
         r_eep = query_newton_polytope(O_cusp, [2.0, 3.0])
         @test r_eep.status === :eep
+        # Positive rational rescaling preserves the tie 3ω₁ = 2ω₂.
+        @test query_newton_polytope(O_cusp, [2//3, 1//1]).status === :eep
+        @test tropical_membership(PW_cusp, [2//3, 1//1]; seed = 6).in_trop === true
+        # A nearby direction can also look stationary in the first step.
+        @test query_newton_polytope(O_cusp, [2.0, 3.0 - 1e-10]).status === :inconclusive
         NP_cusp = newton_polytope(O_cusp; seed = 7)
         @test NP_cusp.affine_dim == 1 && NP_cusp.all_facets_confirmed
         @test Set(NP_cusp.vertices) == Set([[3, 0], [0, 2]])
