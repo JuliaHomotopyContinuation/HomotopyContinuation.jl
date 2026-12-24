@@ -66,6 +66,72 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
     @test_throws DimensionMismatch solve(A, [Float64[]]; par...)
     @test nsolutions(solve(F; tracker_options=TrackerOptions(), endgame_options=EndgameOptions())) == 2
 
+    @testset "Solver construction and solve settings" begin
+        plain(r) = sprint(show, MIME"text/plain"(), r)
+        for (make, method) in ((polyhedral, :polyhedral), (total_degree, :total_degree))
+            S, xs = make(F; seed = 17)
+            @test seed(S) == 17 && occursin("construction seed → 17", plain(S))
+            @test occursin("start system → $method", plain(S))
+            it = solve(S, xs; iterator_only = true)
+            selected = solve(S, xs[2:2]; iterator_only = true)
+            @test length(selected) == 1
+            @test solution(only(selected)) ≈ solution(track(S, xs[2]))
+            stopped = solve(S, xs; stop_early_cb = _ -> true)
+            @test stopped.stopped && ntracked(stopped) == 1
+            for R in (solve(S, xs), solve(S), it, selected, bitmask_filter(is_success, it), stopped)
+                @test seed(R) == 17 && R.seed_from_solver && R.start_system === method
+                @test occursin("construction_seed: 17", plain(R))
+                @test occursin("start_system: :$method", plain(R))
+                @test !occursin("random_seed", plain(R))
+            end
+            @test roots(it) ≈ roots(solve(S, xs)) ≈ [-2, 2]
+            for R in (solve(F; seed = 17, start_system = method, iterator_only = true),
+                      solve(F; seed = 17, start_system = method, stop_early_cb = _ -> false))
+                @test seed(R) == 17 && !R.seed_from_solver && R.start_system === method
+                @test occursin("random_seed: 17", plain(R))
+            end
+        end
+        # A solver without a recorded seed still knows its actual start method.
+        unseeded = Solver(F)
+        R = solve(unseeded)
+        @test isnothing(seed(unseeded)) && isnothing(seed(R)) && !occursin("seed", plain(R))
+        @test R.start_system === :total_degree
+
+        # With groups, total_degree builds a multihomogeneous start system.
+        @var y z w
+        grouped = System([x^2-z^2, y^2-w^2]; variable_groups = [[x,z],[y,w]])
+        S, xs = total_degree(grouped; seed = 2)
+        for r in (solve(S, xs), solve(S, xs; iterator_only = true))
+            @test r.start_system === :multihomogeneous && seed(r) == 2
+            @test r.projective_groups == [[1,2], [3,4]] && nsolutions(r) == 4
+        end
+
+        # Both immediate and delayed construction of a generic fiber keep its method.
+        for method in (:total_degree, nothing)
+            S = Solver(A; start_system = method, seed = UInt32(11))
+            it = solve(S; target_parameters = [4.0], iterator_only = true)
+            R = solve(S; target_parameters = [9.0])
+            @test seed(R) === seed(it) === UInt32(11)
+            @test it.start_system === R.start_system === :total_degree
+            @test roots(R) ≈ [-3, 3] && roots(it) ≈ [-2, 2]
+            supplied = solve(S, starts; par...)
+            @test supplied.start_system === :none && !occursin("start_system", plain(supplied))
+            @test seed(supplied) === UInt32(11) && supplied.seed_from_solver
+        end
+        S, xs = solver_startsolutions(A; generic_parameters = [1.0], target_parameters = [4.0],
+            seed = 8, start_system = :total_degree)
+        @test solve(S, xs).start_system === :total_degree
+        @test solve(S, copy(xs)).start_system === :none
+        @test seed(solve(S, xs)) == 8
+        B, ys = solver_startsolutions(G, F, starts; gamma = nothing, seed = 13)
+        @test seed(solve(B, ys)) == 13
+        @test seed(solve(H, starts; seed = 9)) == 9
+        # A sweep uses reusable solvers internally. Its seed belongs to the public call.
+        pairs = solve(A, starts; start_parameters = [1.0], target_parameters = [[4.0], [9.0]],
+            seed = 19, show_progress = false)
+        @test all(r -> seed(r) == 19 && !r.seed_from_solver && r.start_system === :none, first.(pairs))
+    end
+
     @testset "Independent targets" begin
         for targets in ([[4.0],[9.0]], [[9.0],[4.0]])
             its = solve(A, starts; opts..., start_parameters=[1.0], target_parameters=targets,

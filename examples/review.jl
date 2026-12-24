@@ -68,9 +68,9 @@ println("Total degree bound  ", orbit_bound)
 orbit_solver, orbit_starts = total_degree(orbit_F; seed = 17, certify = :none)
 display(orbit_solver)
 display(orbit_starts)
-orbit_path = track(orbit_solver, first(orbit_starts))
-@assert is_success(orbit_path)
-display(orbit_path)
+r = track(orbit_solver, first(orbit_starts))
+@assert is_success(r)
+display(r)
 
 # %% [markdown]
 # ### Solve all paths
@@ -140,11 +140,12 @@ demo_section("2  ·  Endpoint certificates")
 orbit_shifted = [circshift(pt, -1) for pt in orbit_points]
 orbit_C = demo_run("Certify and compare the two lists", () ->
     certify(orbit_F, [orbit_points; orbit_shifted]; summary = true, batch_size = 512,
-            workers = 1, show_progress = demo_progress()))
+            workers = 1, progress = demo_progress()))
 display(orbit_C)
 @assert distinctness_proven(orbit_C)
 @assert ncertified(orbit_C) == 2orbit_bound
 @assert ndistinct_certified(orbit_C) == orbit_bound
+@assert ndistinct_complex_certified(orbit_C) == orbit_bound
 
 # %% [markdown]
 # ### Save coordinates and a certificate report
@@ -161,21 +162,23 @@ sample_points = first(orbit_points, 3)
 write_solutions(point_file, sample_points)
 reloaded = read_solutions(point_file)
 @assert reloaded == sample_points
-sample_C = certify(orbit_F, [reloaded; reloaded[1:1]]; show_progress = false)
+sample_C = certify(orbit_F, [reloaded; reloaded[1:1]]; progress = false)
 @assert ncertified(sample_C) == 4 && ndistinct_certified(sample_C) == 3
 @assert distinctness_proven(sample_C)
+println("Read back  ", length(reloaded), " points  ·  All coordinates match")
 display(sample_C)
 println("Repeated candidates  ", duplicate_groups(sample_C))
-println("Report  ", save(report_file, sample_C))
-println(join(first(readlines(report_file), 7), "\n"))
+println("Certificate report for inspection  ", save(report_file, sample_C))
 
 # %% [markdown]
-# Compare the candidate with the two enclosures in one full certificate.
+# Check the verdict and compare the two enclosure radii. Open the saved
+# certificate report to inspect the candidate and both enclosures in full.
 # You can use the solution file to restart a calculation. The report
 # contains the verdict for each candidate and its class.
 
 # %%
-display(first(certificates(sample_C)))
+c = first(certificates(sample_C))
+display(c)
 
 # %% [markdown]
 # ### Stream paths into certification
@@ -193,7 +196,7 @@ display(stream_paths)
 
 # %%
 stream_C = demo_run("Track and certify an iterator", () ->
-    certify(stream_F, stream_paths; batch_size = 512, show_progress = demo_progress()))
+    certify(stream_F, stream_paths; batch_size = 512, progress = demo_progress()))
 display(stream_C)
 @assert distinctness_proven(stream_C)
 @assert npaths(stream_C) == ndistinct_certified(stream_C) == 2^16
@@ -228,6 +231,7 @@ display(sparse_starts)
 sparse_result = demo_run("Polyhedral solve", () ->
     solve(sparse_solver, sparse_starts; progress = demo_progress()))
 display(sparse_result)
+@assert seed(sparse_result) == 17 && sparse_result.start_system === :polyhedral
 @assert is_complete(sparse_result) && nsolutions(sparse_result) == sparse_count
 display(certification(sparse_result))
 
@@ -265,6 +269,8 @@ display(mo_F[1])
 # a matching load. This gives one solution without a preliminary solve.
 # Monodromy follows paths through complex loads. A loop can return to
 # the same load at a different equilibrium.
+# The search can reach the target before the next loop finishes. Compare
+# the last count in the loop history with the final solution count.
 
 # %%
 mo_start = 1 .+ 0.12 * randn(Xoshiro(17), ComplexF64, mo_n) .+ 0.22im
@@ -443,11 +449,11 @@ display(geo_D)
 geo_first, geo_second = components(geo_D)
 geo_n = min(48, degree(geo_first), degree(geo_second))
 geo_test_points = [
-    first(solutions(sample(geo_first; seed = 30, show_progress = false)), geo_n)
-    first(solutions(sample(geo_second; seed = 31, show_progress = false)), geo_n)
+    first(solutions(sample(geo_first; seed = 30, progress = false)), geo_n)
+    first(solutions(sample(geo_second; seed = 31, progress = false)), geo_n)
 ]
 geo_members = demo_run("Test membership in the first curve", () ->
-    membership(geo_test_points, geo_first; seed = 18, show_progress = demo_progress()))
+    membership(geo_test_points, geo_first; seed = 18, progress = demo_progress()))
 display((; members = count(isequal(true), geo_members), nonmembers = count(isequal(false), geo_members),
     inconclusive = count(ismissing, geo_members)))
 @assert isequal(geo_members, [trues(geo_n); falses(geo_n)])
@@ -551,12 +557,13 @@ display(first(ct_meeting))
 ct_pair = certify_paths(ct_small, ct_eight[2:3], ct_start, ct_near;
                         save_tubes = true, progress = demo_progress())
 @assert all(r -> r.certified, ct_pair)
+println("Path 1 of 2  ·  Start root 2")
 display(first(ct_pair))
 
 # %%
 ct_separation = separate_strands(ct_pair; coordinate = 3)
 @assert !isempty(ct_separation) && all(s -> s.certified, ct_separation)
-display(ct_separation)
+display(only(ct_separation))
 
 # %% [markdown]
 # ### Endpoint certificates and path certificates
@@ -589,11 +596,13 @@ display((; certified = length(ct_paths), fewest_steps = minimum(ct_counts),
    median_steps = median(ct_counts), most_steps = maximum(ct_counts)))
 
 # %%
-display(ct_paths[argmax(ct_counts)])
+ct_longest = argmax(ct_counts)
+println("Path $ct_longest of $(length(ct_paths))  ·  Most accepted steps")
+display(ct_paths[ct_longest])
 
 # %% [markdown]
-# For an Arb box, `max_uniq` shows the inner radius after rounding to Float64.
-# This bound can be zero. The proof uses the higher precision box.
+# For an Arb box, the largest uniqueness bound can round down to zero in
+# Float64. The proof uses the higher precision box in `uniqueness_arb`.
 #
 # Match each numerical record to the certified path with the same start number.
 # The distance to the center of the final enclosure is a numerical check.
@@ -619,7 +628,7 @@ ct_tolerance = 1e-8
 review_fold = System([review_x^2 - review_p], [review_x], [review_p])
 review_uncertain = solve(review_fold, [[1.0], [-1.0]]; start_parameters = [1.0],
     target_parameters = [0.0], endgame = nothing, certify = :full,
-    seed = 7, show_progress = false)
+    seed = 7, progress = false)
 println(review_uncertain)
 display(review_uncertain)
 display(statistics(review_uncertain))
@@ -649,6 +658,8 @@ display((; around_plus_two = ct_preview.loops[1].permutation,
 # are distinct. It tracks every path and matches the endpoint to a unique base root.
 # It computes the order of the group generated by these two permutations.
 # The bar restarts for each loop. Expect 4,096 matches per loop and 8,192 in total.
+# Compare the certified paths with the matched endpoints for each loop.
+# Use `display(ct_group.loops[1])` to inspect the first permutation and its step counts.
 
 # %%
 ct_group = demo_run("Prove two permutations of 4,096 roots", () ->
@@ -682,5 +693,8 @@ display((; number_of_pairs = length(ct_pairs), first_three = first(ct_pairs, 3))
 # %%
 demo_section("Run summary")
 demo_times()
-println("\nFiles  ", demo_dir)
-foreach(println, readdir(demo_dir))
+println("\nTemporary directory on the computer that ran the demo\n", demo_dir)
+println("Data     points.txt   ·   read_solutions")
+println("Data     loads.txt    ·   read_parameters")
+println("Plots    periodic-points.svg   ·   spring-load.svg")
+println("Report   certificates.txt   ·   For inspection")

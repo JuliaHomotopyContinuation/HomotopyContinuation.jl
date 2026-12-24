@@ -16,7 +16,7 @@ function demo_run(label, f)
     flush(stdout)
     t = @elapsed value = f()
     push!(times, label => t)
-    @printf("%s  ·  %.2f s\n", label, t)
+    @printf("%s  ·  Total time %.2f s\n", label, t)
     value
 end
 

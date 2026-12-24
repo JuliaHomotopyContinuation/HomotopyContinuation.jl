@@ -844,23 +844,31 @@ function solve(S::Solver, R::MonodromyResult, target_subspace::LinearSubspace;
 end
 
 function certify(R::MonodromyResult;
-        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION, kwargs...)
+        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
+        progress = :auto, show_progress = nothing, summary::Bool = false, kwargs...)
+    option = _progress_option(progress, show_progress)
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     csys = certifiable(R.system)
     csys === nothing && throw(ArgumentError(
         "certify requires an InterpretedSystem, got $(typeof(R.system))"))
     sols = R.solutions
     N = length(sols)
-    N == 0 && return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
     p = R.parameters isa LinearSubspace ? _subspace_to_params(R.parameters) : R.parameters
     C = R.certification
-    # O(1) reuse when already completely certified and proven distinct
-    if C !== nothing && length(C.certificates) == N &&
-       ncertified(C) == N && distinctness_proven(C)
-        return C
+    # A failed start can leave the parameter vector empty. There are no
+    # endpoints to evaluate in that case. Forward custom certification
+    # options to the regular entry point so it can validate and apply them.
+    if N > 0 && (isnothing(C) || length(C.certificates) != N || summary || !isempty(kwargs))
+        return certify(csys, sols, p; level, max_precision, progress = option, summary, kwargs...)
     end
-    # Partial reuse: keep already-certified endpoints, only certify uncertified / undecided ones
-    if C !== nothing && length(C.certificates) == N
+    _with_progress(option, :certification, csys, nothing; mode = :solve) do
+        _solve_stage(:certification, N)
+        if N == 0
+            summary && return CertificationSummary(0, 0, 0, 0, 0, 0, 0, false, 0, 0)
+            return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
+        end
+        # Reuse a complete certificate set without recomputing the roots.
+        ncertified(C) == N && distinctness_proven(C) && return C
         cc = certify_cache(csys)
         real_sys = is_real_cert_system(csys, p)
         undec_set = Set{Int}()
@@ -868,6 +876,7 @@ function certify(R::MonodromyResult;
             push!(undec_set, a); push!(undec_set, b)
         end
         certs = Vector{SolutionCertificate}(undef, N)
+        counter = _path_progress(:certification, N)
         for i = 1:N
             ci = C.certificates[i]
             if ci.certified && !(i in undec_set)
@@ -876,11 +885,15 @@ function certify(R::MonodromyResult;
                 certs[i] = certify_endpoint!(cc, sols[i], p, i;
                     level, max_precision, real_system = real_sys)
             end
+            if !isnothing(counter)
+                _advance_paths!(counter; certified = is_certified(certs[i]),
+                    real_certified = is_real(certs[i]), failed = !is_certified(certs[i]))
+            end
         end
+        _finish_paths!(counter)
         classes, undecided = distinct_classes(certs)
-        return CertificationResult(certs, classes, undecided)
+        CertificationResult(certs, classes, undecided)
     end
-    certify(csys, sols, p; level, max_precision, kwargs...)
 end
 
 ##########################################################################

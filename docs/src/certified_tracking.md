@@ -6,15 +6,9 @@
 
 [`certify_path`](@ref), [`certify_paths`](@ref), [`checkpointed_certify_paths`](@ref),
 [`certify_monodromy_loop`](@ref) and [`certify_monodromy_group`](@ref) use the
-same progress display as [`solve`](@ref). Choose one keyword.
-
-- `progress = :auto` is the default. The panel appears on the first update
-  after 0.4 seconds if `stderr` is a live terminal.
-- `progress = true` or `show_progress = true` requests output even for short
-  runs. Redirected streams receive plain text.
-- `progress = false` or `show_progress = false` disables the display.
-- Use `progress` with an `IO` stream, a [`TerminalProgress`](@ref) object or
-  a function that receives each progress event.
+same [progress controls](@ref progress-controls) as [`solve`](@ref).
+With `progress = :auto`, the panel appears on the first update after
+0.4 seconds if `stderr` is a live terminal.
 
 For one path, the bar shows progress along the current segment. For a batch,
 it counts paths processed. The count restarts for each loop or checkpointed leg.
@@ -23,6 +17,15 @@ The monodromy panel lists inferred destinations separately. They do not
 count as certified paths.
 
 ## Paths and enclosures
+
+The table for `certify_paths` gives the index of each path in the result
+vector. Select a record to see the highest arithmetic precision used for
+tracking and the precision of each enclosure. These can differ.
+
+For a box `b` with an Arb enclosure, `b.center` and `b.radius` give a
+`Float64` approximation and an outer radius. The inner bound
+`b.uniqueness_radius` can decrease to zero after conversion. Use
+`b.center_arb` and `b.uniqueness_arb` to inspect the original enclosures.
 
 ```@docs
 certify_path
@@ -36,6 +39,15 @@ separate_strands
 ```
 
 ## Monodromy groups
+
+For a group `G`, display `G.loops` to check the permutation for each loop.
+The degree is the number of base roots. For each certified path, the tracker
+tries to match its endpoint to a unique base root. An asterisk marks a loop
+with one inferred destination. Both counts exclude that destination.
+
+Display `G.loops[i]` to inspect the permutation, any inferred destination
+and the step counts. Each accepted step advances one path. The tracker can
+retry a rejected step with a smaller step size or higher precision.
 
 ```@docs
 certify_monodromy_loop

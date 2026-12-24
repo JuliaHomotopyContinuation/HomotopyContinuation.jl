@@ -41,13 +41,13 @@ CertifiedBox(center::Vector{ComplexF64}, radius::Vector{Float64},
              uniqueness_radius::Vector{Float64}, chart::Int = 0) =
     CertifiedBox(center, radius, uniqueness_radius, chart, nothing, nothing)
 
+function _box_precision(b::CertifiedBox)
+    isnothing(b.center_arb) && return "Float64 (53 bits)"
+    isempty(b.center_arb) ? "Arb" : "Arb ($(precision(first(b.center_arb))) bits)"
+end
 function Base.show(io::IO, b::CertifiedBox)
-    n = length(b.center)
-    rmax = isempty(b.radius) ? 0.0 : maximum(b.radius)
-    umax = isempty(b.uniqueness_radius) ? 0.0 : maximum(b.uniqueness_radius)
-    prec_str = b.center_arb === nothing ? "f64" : "arb($(precision(b.center_arb[1]))b)"
-    print(io, "CertifiedBox(dim=", n, ", chart=", b.chart, ", ", prec_str,
-        ", max_r=", rmax, ", max_uniq=", umax, ")")
+    print(io, "CertifiedBox(dim=", length(b.center), ", chart=", b.chart, ", ",
+        _box_precision(b), ", max radius=", _preview_number(maximum(b.radius; init = 0.0), 6), ")")
 end
 
 """
@@ -90,11 +90,8 @@ struct CertifiedPathResult
 end
 
 function Base.show(io::IO, r::CertifiedPathResult)
-    print(io, "CertifiedPathResult(certified=", r.certified, ", code=:", r.return_code,
-        ", steps=", r.steps, ", rej=", r.rejections, ", tier=:", r.max_tier,
-        "(", r.max_precision_bits, "b)")
-    r.chart_switches > 0 && print(io, ", switches=", r.chart_switches)
-    print(io, ")")
+    print(io, "CertifiedPathResult(:", r.return_code, ", ", r.steps, " accepted, ",
+        r.rejections, " rejected)")
 end
 
 ###############################################################################

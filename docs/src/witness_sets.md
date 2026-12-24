@@ -8,6 +8,13 @@ the intersection ``V(F) ∩ L`` consists of only finitely many points (witnesses
 WitnessSet
 ```
 
+Both the short and detailed displays identify an affine or a projective
+witness set. The heading gives the dimension of the variety and its degree.
+The detailed display also gives the ambient dimension. For example, three
+homogeneous coordinates describe a projective plane of dimension two.
+The representative points lie on an affine chart. Use `solutions(W)` for
+the complete coordinates.
+
 To compute a [`WitnessSet`](@ref) call [`witness_set`](@ref).
 
 ```@docs

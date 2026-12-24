@@ -128,7 +128,7 @@ function save(filename, result::CertificationResult)
         show(io, MIME"text/plain"(), result)
         println(io, "\n\n## Certificates")
         for c in certificates(result)
-            show(io, MIME"text/plain"(), c)
+            _write_certificate(io, c)
             println(io)
         end
         println(io, "\n## Classes")

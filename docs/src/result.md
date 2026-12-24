@@ -32,6 +32,14 @@ R = solve(F; seed = 17, show_progress = false)
 real_solutions(R)
 ```
 
+### Result statistics
+
+The display for `statistics(R)` shows the number of paths and nonsingular
+solutions first. It includes singular solutions, multiplicities and
+unresolved endpoints when present. Use the properties of the statistics
+object for all counts, including zeros. For example, `statistics(R).unsure`
+gives the number of uncertain endpoints.
+
 ### Uncertain endpoints
 
 When the solver cannot confirm convergence or distinguish nearby roots,
@@ -71,6 +79,11 @@ finite endpoints. Use [`is_nonsingular`](@ref) to select regular endpoints.
 The v2 properties `r.solution`, `r.path_number`, `r.singular` and `r.return_code`
 are available for reading. At a finite singular endpoint `r.return_code` is
 `:success` and `r.status` gives the more specific value `:singular`.
+
+The display gives the path number when available. It shows up to three
+coordinates. Use `solution(r)`, `start_solution(r)` and `valuation(r)` to
+inspect the full vectors. If tracking fails, `solution(r)` gives the last
+point on the path.
 
 Use [`is_real`](@ref) to test whether a finite path ends at a real solution within
 the given tolerances. Use [`certify`](@ref) for a proof.

@@ -572,7 +572,10 @@ Telemetry collected during [`monodromy_solve`](@ref):
 - `estimated_solutions`: advisory cross-edge Schnabel capture-mark-recapture estimate (`NaN` if unavailable)
 - `trace_error`: affine trace test residual (`NaN` if not run)
 - `seconds`: wall-time breakdown (`:seed`, `:track`, `:dedup`, `:lift`, `:total`)
-- `solutions`: the number of solutions (orbits with symmetry) after each completed loop
+- `solutions`: cumulative solution counts (orbit counts with symmetry) after each
+  completed loop. Loops completed in the same round share a count. The search
+  can reach its target before recording another round. The result then shows
+  how many additional solutions or classes it returned.
 """
 mutable struct MonodromyStatistics
     tracked_paths::Int
@@ -788,6 +791,14 @@ function _show_monodromy_result(io::IO, R::MonodromyResult)
         println(io, "• ", nsolutions(R), " ", _plural("solution", nsolutions(R)))
     end
     println(io, "• ", st.completed_cycles, " tracked ", _plural("loop", st.completed_cycles))
+    if !isempty(st.solutions)
+        # The history counts orbits, even when the result expands each orbit.
+        extra = norbits(R) - last(st.solutions)
+        if extra > 0
+            unit = _counts_classes(R) ? (extra == 1 ? "class" : "classes") : _plural("solution", extra)
+            println(io, "• ", extra, " additional ", unit, " since the last recorded loop")
+        end
+    end
     println(io, "• random_seed → ", sprint(show, R.seed))
     isnan(R.trace_error) || println(io, "• trace → ", round(R.trace_error; sigdigits = 5))
     # Information that v2 did not have.
@@ -810,7 +821,22 @@ Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = _print_block(io)
     println(io, "MonodromyStatistics")
     _print_fieldname(io, :tracked_loops, S.completed_cycles)
     _print_fieldname(io, :tracking_failures, S.tracking_failures)
-    _print_fieldname(io, :solutions, S.solutions)
+    if !isempty(S.solutions)
+        println(io, " • solutions after each completed loop (orbits with symmetry)")
+        col = 3
+        print(io, "   ")
+        for (i, n) in enumerate(S.solutions)
+            text = i == length(S.solutions) ? string(n) : string(n, ',')
+            if col > 3 && col + 1 + textwidth(text) > displaysize(io)[2]
+                print(io, "\n   ")
+                col = 3
+            end
+            col > 3 && print(io, ' ')
+            print(io, text)
+            col += textwidth(text) + (col > 3)
+        end
+        println(io)
+    end
     # Information that v2 did not have.
     _print_fieldname(io, :tracked_paths, S.tracked_paths)
     _print_fieldname(io, :loops_without_new_solutions, S.stagnant_cycles)

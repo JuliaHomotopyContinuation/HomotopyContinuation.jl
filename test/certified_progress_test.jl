@@ -171,17 +171,19 @@ end
 
     @testset "Output modes" begin
         # Compare actual terminal frames. Only the phase labels and durations may differ.
-        function bars(run)
+        function bars(run, time_label)
             io = IOBuffer()
             live = TerminalProgress(IOContext(io, :displaysize => (24, 120));
                 live = true, color = false, interval = 0)
             run(live)
-            frames = replace(String(take!(io)), r"\d+:\d\d:\d\d" => "h:mm:ss")
+            output = String(take!(io))
+            @test occursin(time_label, output)
+            frames = replace(output, time_label => "Time:", r"\d+:\d\d:\d\d" => "h:mm:ss")
             unique([m.match for m in eachmatch(r"[━─]+ +(?:0/2 +0|2/2 +100)% +Time: h:mm:ss", frames)])
         end
         ordinary = bars(o -> solve(F, starts; start_parameters = [1], target_parameters = [4],
-            progress = o))
-        certified = bars(o -> certify_paths(F, starts, 1, 4; progress = o))
+            progress = o), "Phase time:")
+        certified = bars(o -> certify_paths(F, starts, 1, 4; progress = o), "Time:")
         @test length(ordinary) == 2 && ordinary == certified
 
         for (title, n, run) in (
@@ -214,6 +216,10 @@ end
             run(progress = TerminalProgress(io; live = true, color = false, interval = 600))
             frames = split(String(take!(io)), "$title  /  done"; limit = 2)
             @test length(frames) == 2 && occursin("# paths certified: $n", last(frames))
+            if title == "certified monodromy"
+                @test occursin("# endpoints matched: $n", last(frames))
+                @test !occursin("accepted / rejected", last(frames))
+            end
         end
         io = IOBuffer()
         certify_monodromy_loop(F, starts, loops[1]; max_steps = 1, progress = io)

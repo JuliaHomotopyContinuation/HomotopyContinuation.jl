@@ -95,7 +95,8 @@ track(T::Tracker, x::AbstractVector, t₁::Number, t₀::Number = 0; kwargs...) 
 function solve(H::ModelKit.Homotopy, starts::AbstractVector;
         parameters = ComplexF64[], seed = nothing, kwargs...)
     path = _symbolic_path(H, parameters)
-    solve(path, starts; kwargs...)
+    R = solve(path, starts; kwargs...)
+    isnothing(seed) ? R : _with_seed(R, seed)
 end
 
 # Paths and results of one target, for the progress counter of v2.
@@ -409,7 +410,23 @@ function Base.getproperty(s::ResultStatistics, name::Symbol)
 end
 Base.propertynames(::ResultStatistics, private::Bool = false) =
     (fieldnames(ResultStatistics)..., :paths, :regular, :excess)
-Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io -> _print_fieldnames(io, s), io)
+Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io) do io
+    _print_header(io, "ResultStatistics")
+    println(io, "• paths tracked: ", s.total)
+    println(io, "• nonsingular solutions: ", s.nonsingular, " (", s.real_nonsingular, " real)")
+    if s.singular > 0
+        println(io, "• singular solutions: ", s.singular, " (", s.real_singular, " real)")
+        if s.singular_with_multiplicity != s.singular
+            println(io, "• singular solutions with multiplicity: ", s.singular_with_multiplicity,
+                " (", s.real_singular_with_multiplicity, " real)")
+        end
+    end
+    s.unsure > 0 && _println_warning(io, "• unsure endpoints: $(s.unsure)")
+    s.failed > 0 && _println_warning(io, "• failed paths: $(s.failed)")
+    s.at_infinity > 0 && println(io, "• at infinity: ", s.at_infinity)
+    s.excess_solution > 0 && println(io, "• excess solutions: ", s.excess_solution)
+    s.stopped && _println_warning(io, "• stopped early")
+end
 
 """
     statistics(R::Result; real_atol = 1e-6, real_rtol = 0.0)

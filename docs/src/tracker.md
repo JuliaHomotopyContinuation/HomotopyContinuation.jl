@@ -70,8 +70,9 @@ solution(T)
 ```
 
 `state(T).t` is the current path parameter. On this path it decreases from
-`1` to `0`. The field `TrackerResult.t` gives the fraction of the segment
-completed. It increases from `0` to `1`.
+`1` to `0`. The field `state(T).segment_fraction` gives the fraction of
+the segment completed. It increases from `0` to `1`. The field
+`TrackerResult.t` gives this fraction when tracking stops.
 
 ```@docs
 track!
@@ -94,6 +95,11 @@ Set `max_precision = :float64` and `residual = :float64` to use only `Float64` a
 1. Newton's method evaluates the residual in double-double arithmetic, but still solves with the `Float64` Jacobian.
 2. If this refinement does not converge, the tracker can compute the Jacobian, its LU factorization and the Taylor coefficients of the predictor in double-double arithmetic, too.
 3. By default, the tracker can also use quad-double arithmetic. Set `max_precision = :double_double` to limit it to the first two stages.
+
+For a result `r`, `r.extended_precision_used` indicates whether tracking
+used extended precision. The tracker can return to `Float64` after that.
+Check `r.extended_precision` to see if `r.x_ext` contains a copy of the
+last point in extended precision.
 
 Use [`path_info`](@ref) to inspect the precision of each step. The memory
 for extended precision is allocated on first use and reused for later paths.

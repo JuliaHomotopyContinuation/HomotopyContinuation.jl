@@ -306,7 +306,7 @@ end
 function _progress_meter!(add, p, e, width, desc; show_counts = true)
     done = p.finished ? p.total : p.done
     finished = p.finished || (p.total > 0 && done >= p.total)
-    timing = _v2_timing(e, e.elapsed - p.phase_start; finished)
+    timing = _v2_timing(e, e.elapsed - p.phase_start; finished, phase = p.mode === :solve)
     line = desc
     if p.total > 0
         percent = string(_progress_units(done, p.total, 100), "%")
@@ -359,11 +359,11 @@ function _v2_time(seconds)
 end
 
 # `ETA: h:mm:ss` while an estimate exists, otherwise the elapsed time.
-function _v2_timing(e, elapsed; finished::Bool = false)
-    finished && return "Time: " * _v2_time(elapsed)
+function _v2_timing(e, elapsed; finished::Bool = false, phase::Bool = false)
     s = e.eta_seconds
-    e.eta_scope !== :none && !isnothing(s) && isfinite(s) && return "ETA: " * _v2_time(ceil(s))
-    "Time: " * _v2_time(elapsed)
+    !finished && e.eta_scope !== :none && !isnothing(s) && isfinite(s) &&
+        return "ETA: " * _v2_time(ceil(s))
+    (phase ? "Phase time: " : "Time: ") * _v2_time(elapsed)
 end
 
 _is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
@@ -557,7 +557,8 @@ function _geometry_lines!(add, p, e)
     witnesses_done = p.decomposing || p.finished
     spin = string(_spinner(e.elapsed), " ")
     head = (witnesses_done ? "✓ " : spin) * "Computing witness sets...    " *
-        _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed; finished = witnesses_done)
+        _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed;
+            finished = witnesses_done, phase = p.decomposing)
     add(head, witnesses_done ? "32" : "1")
     vals = Pair{String,String}[]
     if witnesses_done
@@ -576,7 +577,7 @@ function _geometry_lines!(add, p, e)
     if p.decomposing
         t = e.elapsed - p.witness_time
         head = (p.finished ? "✓ " : spin) * "Decomposing $(p.nsets) witness " *
-            _plural("set", p.nsets) * "    " * "Time: " * _v2_time(t)
+            _plural("set", p.nsets) * "    Phase time: " * _v2_time(t)
         add(head, p.finished ? "32" : "1")
         left = p.points_left > 0 && !p.finished ? " ($(p.points_left) points left to classify)" : ""
         vals = Pair{String,String}["Decomposing witness set" => "$(p.set_index)/$(p.nsets)$left",

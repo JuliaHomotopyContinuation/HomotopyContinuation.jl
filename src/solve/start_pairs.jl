@@ -71,6 +71,8 @@ end
 Return a reusable solver and its starts. Use `track.(solver, starts)` for
 individual paths. Keep each indexed start with its solver. For parameter
 tracking, supply the initial fiber in `generic_parameters`.
+Set `seed` here to repeat the construction. Both `solve(solver)` and
+`solve(solver, starts)` report this seed when it is known.
 """
 function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
         generic_parameters = nothing, p₁ = nothing, start_parameters = p₁,
@@ -82,15 +84,17 @@ function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
             projective, variable_groups, kwargs...)
     end
     sys = _unwrap_modelkit_system(F)
-    patched = _projective_input(sys, variable_groups, seed, projective)
-    fixed = length(patched) - length(sys)
     if !isnothing(generic_parameters)
         R = solve(sys; start_system, target_parameters = generic_parameters, seed, projective,
             variable_groups, only_torus, show_progress, kwargs...)
-        S = Solver(sys; start_parameters = generic_parameters, seed, projective, variable_groups,
+        S = Solver(sys; start_parameters = generic_parameters, seed = R.seed, projective, variable_groups,
             target_parameters = something(target_parameters, generic_parameters), kwargs...)
-        return S, solutions(R)
+        S.base_starts = solutions(R)
+        S.base_p0 = copy(S.base_H.p)
+        S.start_system = R.start_system
+        return S, S.base_starts
     end
+    patched, fixed, groups = _projective_patch_info(sys, variable_groups, seed, projective)
     target = _specialize_parameters(patched, target_parameters)
     m, n = size(target)
     grouped = !isnothing(_resolve_variable_groups(target, variable_groups))
@@ -102,6 +106,7 @@ function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
     opts = _solve_options(; kwargs...)
     S = _build_nonparametric_solver(target; start_system = mode, variable_groups,
         seed, only_torus, tearing = :none, square, opts...)
+    isnothing(groups) || (S.bootstrap_opts = (; chart = nothing, projective_groups = groups))
     S, _StartPaths(S.ab_initio.starts)
 end
 function solver_startsolutions(F::_StartSystemInput, starts::Union{Nothing,AbstractVector};
@@ -116,7 +121,7 @@ end
 
 function solver_startsolutions(H::ParameterHomotopy, starts = nothing;
         show_progress = false, seed = nothing, kwargs...)
-    Solver(H; _solve_options(; kwargs...)...), starts
+    Solver(H; seed, _solve_options(; kwargs...)...), starts
 end
 solver_startsolutions(H::Homotopy, starts = nothing; parameters = ComplexF64[], kwargs...) =
     solver_startsolutions(_symbolic_path(H, parameters), starts; kwargs...)

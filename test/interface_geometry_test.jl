@@ -23,6 +23,25 @@
         @test membership(W, [2,1]) === :nonmember
         @test membership([[3,0], [2,1]], W; show_progress=false) == [true,false]
         @test membership([2,1], only(components(D,0))) === true
+
+        io = IOBuffer()
+        panel = TerminalProgress(io; live = true, color = false, interval = 0)
+        @test membership(W, [2,1]; progress = panel) === :nonmember
+        @test occursin("Points checked: 1 / 1", String(take!(io)))
+        @test membership(D, [2,1]; show_progress = panel) === :member
+        @test occursin("Points checked: 1 / 1", String(take!(io)))
+        @test only(membership([2,1], D; progress = panel)) === only(components(D,0))
+        @test occursin("Points checked: 1 / 1", String(take!(io)))
+
+        events = NamedTuple[]
+        hits = membership([[2,1], [1,1]], D; show_progress = e -> push!(events, e))
+        @test only(hits[1]) === only(components(D,0)) && isempty(hits[2])
+        @test count(e -> e.kind === :start, events) == count(e -> e.kind === :finish, events) == 1
+        @test [(e.done, e.total) for e in events if e.kind === :batch && e.stage === :membership] ==
+            [(1, 2), (2, 2)]
+        for args in ((W, [2,1]), (D, [2,1]), ([2,1], D), ([[2,1]], D))
+            @test_throws ArgumentError membership(args...; progress = true, show_progress = false)
+        end
     end
     W = witness_set(System([c], [x,y]); dim=1)
     part = witness_set(W.system, W.slice, W.points[1:1])
@@ -237,4 +256,62 @@ end
     @test ncomponents(U) == n_components(U) == 0
     @test occursin("0 components and 2 undecided groups", sprint(show, MIME"text/plain"(), U))
     @test degrees(U; only_irreducible = false) == Dict(1 => [1, 1])
+end
+
+@testset "Display and progress in the interface tour" begin
+    @var x y z p
+    txt(r) = sprint(show, MIME"text/plain"(), r; context = :displaysize => (24, 64))
+    conic = System([x^2 + y^2 - 5z^2], [x, y, z])
+    W = witness_set(conic; seed = 17, progress = false)
+    V = witness_set(conic; seed = 17, projective = false, progress = false)
+    for (set, geometry, d, n) in [(W, "Projective", 1, 2), (V, "Affine", 2, 3)]
+        title = "$geometry witness set of dimension $d and degree 2"
+        @test sprint(show, set) == title
+        @test startswith(txt(set), title)
+        @test occursin("ambient dimension: $n", txt(set))
+        @test occursin("trace test:", txt(set))
+        @test occursin("random affine chart", txt(set)) == (set === W)
+        @test occursin(geometry * " witness set", txt([set]))
+        @test all(line -> textwidth(line) <= 64, split(txt(set), '\n'))
+    end
+    wide = sprint(io -> HomotopyContinuation._print_points(io, [fill(1.0 + 2.0im, 20)]);
+        context = :displaysize => (24, 40))
+    @test occursin("more", wide) && textwidth(chomp(wide)) <= 40
+
+    io = IOBuffer()
+    panel = TerminalProgress(io; live = true, color = false, interval = 0)
+    @test membership(first(solutions(W)), W; progress = panel)
+    @test occursin("Points checked: 1 / 1", String(take!(io)))
+    @test membership(solutions(W), W; progress = panel) == [true, true]
+    @test occursin("Points checked: 2 / 2", String(take!(io)))
+    @test_throws ArgumentError membership(solutions(W), W; progress = true, show_progress = false)
+    @test_throws ArgumentError regenerate(conic; progress = panel, show_progress = false)
+    @test_throws ArgumentError regeneration(conic; progress = panel, show_progress = false)
+
+    A = System([x^2-p], [x], [p])
+    M = monodromy_solve(A, [1.0], [1.0]; target_solutions_count = 2,
+        seed = 17, threading = false, progress = false)
+    # Model a stop between loop reports without changing the saved statistics.
+    history = deepcopy(M.statistics)
+    history.solutions = [1]
+    history.completed_cycles = 1
+    partial = HomotopyContinuation.with_fields(M; statistics = history)
+    @test occursin("solutions after each completed loop", txt(history))
+    @test occursin("1 additional solution since the last recorded loop", txt(partial))
+    push!(history.solutions, 2)
+    @test !occursin("additional", txt(partial))
+    empty!(history.solutions)
+    @test !occursin("additional", txt(partial))
+    s = ResultStatistics(; total = 4, nonsingular = 1, singular = 1,
+        singular_with_multiplicity = 2, real = 2, real_nonsingular = 1,
+        real_singular = 1, real_singular_with_multiplicity = 2, at_infinity = 0, unsure = 1)
+    @test occursin("paths tracked: 4", txt(s))
+    @test occursin("singular solutions with multiplicity: 2 (2 real)", txt(s))
+    @test occursin("unsure endpoints: 1", txt(s))
+    @test !occursin("failed", txt(s))
+    @test !occursin("at infinity", txt(s))
+    @test s.failed == s.at_infinity == 0
+    colored = sprint(show, MIME"text/plain"(), s; context = :color => true)
+    @test occursin(r"\e\[(?:0|39)m unsure endpoints: 1", colored)
+    @test replace(colored, r"\e\[[0-9;]*m" => "") == txt(s)
 end

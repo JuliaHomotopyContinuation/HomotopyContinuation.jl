@@ -42,10 +42,13 @@ See [`solutions`](@ref), [`real_solutions`](@ref) and [`results`](@ref) for the 
 
 # General options
 
-- `show_progress`: `true` or `false`. By default the progress is shown on an interactive terminal.
+- `progress = :auto`: show progress on a live terminal. Use `true`, `false`,
+  an IO stream, a [`TerminalProgress`](@ref) panel or a function that receives
+  progress events. The v2 keyword `show_progress` is also supported.
 - `threading = true`: use all Julia threads. `workers = n` sets a limit.
-- `seed`: an integer for the random choices. By default a new one is drawn in each call. The result
-  shows it, and `seed(R)` returns it. Pass it to repeat a computation.
+- `seed`: an integer for the random choices. By default `solve(F)` draws a new seed.
+  The result shows it, and `seed(R)` returns it. For a reusable [`Solver`](@ref),
+  set the seed during construction. The result labels this seed as `construction_seed`.
 - `catch_interrupt = false`: if `true`, Ctrl+C returns the partial result. Check `is_complete(R)`.
   Unfinished paths have the status `:interrupted`. In a Julia script, call
   `Base.exit_on_sigint(false)` before.
@@ -89,10 +92,11 @@ function solve end
 
 # Normalize the common v2 spellings at public entry points. Keep the native
 # options for nested solves (including custom observers and worker limits).
-function _progress_option(progress, show_progress)
+function _progress_option(progress, show_progress, default = nothing)
+    isnothing(progress) && return isnothing(show_progress) ? default : show_progress
     isnothing(show_progress) && return progress
     progress === :auto || throw(ArgumentError("use either progress or show_progress"))
-    show_progress::Bool
+    show_progress
 end
 
 # As in v2: use every thread unless `threading = false`.

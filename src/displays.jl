@@ -63,6 +63,21 @@ end
 Base.show(io::IO, s::StrandSeparation) = print(io, "StrandSeparation(strands ", s.strand_a,
     " and ", s.strand_b, " on piece ", s.piece, ", ", s.certified ? "certified" : "not certified", ")")
 
+function Base.show(io::IO, ::MIME"text/plain", s::StrandSeparation)
+    _print_block(io) do io
+        println(io, "StrandSeparation:")
+        _print_fieldname(io, "certified", s.certified)
+        _print_fieldname(io, "strands", "$(s.strand_a) and $(s.strand_b)")
+        _print_fieldname(io, "piece", s.piece)
+        _print_fieldname(io, "interval", "[$(s.t_start), $(s.t_end)]")
+        if s.certified
+            axis = s.axis === :real ? "real" : "imaginary"
+            order = s.order === :lt ? "<" : ">"
+            _print_fieldname(io, "$axis parts", "strand $(s.strand_a) $order strand $(s.strand_b)")
+        end
+    end
+end
+
 function Base.show(io::IO, s::CertifiedTubeSegment)
     print(io, "CertifiedTubeSegment(t ∈ [", _num(Float64(s.t0)), ", ", _num(Float64(s.t1)),
         "], radius ", _num(maximum(s.tube_radius; init = 0.0)), ")")
@@ -167,10 +182,11 @@ Base.show(io::IO, p::PathStepper) = print(io, "PathStepper(",
 function Base.show(io::IO, ::MIME"text/plain", W::WitnessSet)
     _print_block(io) do io
         _print_header(io, sprint(show, W))
-        vars = variables(W.system)
+        n = ambient_dim(W)
+        println(io, "• ambient dimension: ", n - W.projective)
         println(io, "• system: ", _count_string(length(system(W)), "equation"), " in ",
-            _count_string(length(vars), "variable"), " (", _short_list(string.(vars)), ")")
-        W.projective && println(io, "• projective variety: the points are on a random affine chart")
+            _count_string(n, W.projective ? "homogeneous coordinate" : "variable"))
+        W.projective && println(io, "• chart: random affine chart")
         println(io, "• slice: ", _count_string(dim(W), "linear equation"))
         W.coverage === :partial &&
             _println_warning(io, "• some paths failed: witness points may be missing")
@@ -220,6 +236,32 @@ function Base.show(io::IO, ::MIME"text/plain", PD::ProjectedDecomposition)
     end
 end
 
+function _show_enclosure(io, label, b::CertifiedBox)
+    println(io, " • ", label, " → ", _box_precision(b), ", chart ", b.chart)
+    radius = maximum(b.radius; init = 0.0)
+    bound = maximum(b.uniqueness_radius; init = 0.0)
+    println(io, "   largest radius (Float64) → ", _preview_number(radius, 6))
+    if iszero(bound) && !isempty(b.uniqueness_radius) && !isnothing(b.uniqueness_arb)
+        println(io, "   The Float64 uniqueness bound rounded down to zero.")
+        println(io, "   See uniqueness_arb for the Arb enclosure.")
+    else
+        println(io, "   largest uniqueness bound (Float64) → ", _preview_number(bound, 6))
+    end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", b::CertifiedBox)
+    _print_block(io) do io
+        println(io, "CertifiedBox:")
+        _print_fieldname(io, "dimension", length(b.center))
+        _show_enclosure(io, "enclosure", b)
+        println(io, _point_preview(io, b.center; prefix = " • center (Float64) → "))
+    end
+end
+
+_tracking_arithmetic(tier) = tier === :cdisk ? "Float64" :
+    tier === :mixed_dd ? "Mixed double-double" :
+    tier === :dddisk ? "Double-double" : tier === :arb ? "Arb" : string(tier)
+
 function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
     _print_block(io) do io
         println(io, "CertifiedPathResult:")
@@ -227,11 +269,60 @@ function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
         r.certified ? println(io, line) : _println_warning(io, line)
         println(io, " • certified → ", r.certified)
         _print_steps(io, r.steps, r.rejections)
-        println(io, " • arithmetic → ", r.max_tier, " (", r.max_precision_bits, " bits)")
+        r.return_code === :start_uncertified && return
+        if r.steps + r.rejections > 0
+            println(io, " • peak tracking arithmetic → ", _tracking_arithmetic(r.max_tier),
+                " (", r.max_precision_bits, " bits)")
+        end
         r.chart_switches > 0 && println(io, " • chart switches → ", r.chart_switches)
-        println(io, " • start → ", sprint(show, r.start_box))
-        print(io, " • end → ", sprint(show, r.end_box))
+        _print_fieldname(io, "dimension", length(r.start_box.center))
+        _show_enclosure(io, "start enclosure", r.start_box)
+        (r.certified || r.steps > 0) &&
+            _show_enclosure(io, r.certified ? "endpoint enclosure" : "last enclosure", r.end_box)
     end
+end
+
+function Base.show(io::IO, ::MIME"text/plain", r::CertifiedMonodromyLoop)
+    _print_block(io) do io
+        println(io, "CertifiedMonodromyLoop:")
+        _print_fieldname(io, "return_code", r.return_code)
+        _print_fieldname(io, "degree", length(r.base_boxes))
+        counts = _loop_counts(r)
+        _print_fieldname(io, "certified paths", counts.certified)
+        _print_fieldname(io, "endpoints matched", counts.matched)
+        if r.inferred_last_root > 0
+            i = r.inferred_last_root
+            _print_fieldname(io, "inferred destination", "path $i → $(r.permutation[i])")
+        end
+        r.certified && println(io, _point_preview(io, r.permutation; prefix = " • permutation → ", maxlen = 8))
+        _print_steps(io, r.total_steps, r.total_rejections)
+    end
+end
+
+# The indices refer to the displayed collection. Individual records do not
+# carry a batch number, and can be reused in other collections.
+function Base.show(io::IO, ::MIME"text/plain", records::Union{Vector{CertifiedPathResult},Vector{CertifiedMonodromyLoop}})
+    loops = eltype(records) === CertifiedMonodromyLoop
+    isempty(records) && return print(io, eltype(records), "[]")
+    labels = loops ? ["Loop", "Degree", "Status", "Paths certified", "Endpoints matched"] :
+                     ["Path", "Status", "Accepted steps", "Rejected steps"]
+    count = length(records)
+    n = get(io, :limit, true) ? min(count, max(1, displaysize(io)[1] - 6)) : count
+    rows = map(1:n) do i
+        r = records[i]
+        status = uppercasefirst(replace(string(r.return_code), '_' => ' '))
+        if loops
+            r.inferred_last_root > 0 && (status *= "*")
+            counts = _loop_counts(r)
+            Any[i, length(r.base_boxes), status, counts.certified, counts.matched]
+        else
+            Any[i, status, r.steps, r.rejections]
+        end
+    end
+    _box_table(io, labels, rows; align = :right)
+    loops && any(i -> records[i].inferred_last_root > 0, 1:n) &&
+        print(io, "\n* One destination was inferred.")
+    n < count && print(io, "\n⋮ (", count - n, " more)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", G::CertifiedMonodromyGroup)
@@ -306,11 +397,8 @@ function Base.show(io::IO, ::MIME"text/plain", S::Solver)
         println(io, " • system → ", _count_string(m, "equation"), " in ", _count_string(n, "variable"))
         println(io, " • homotopy → ", nameof(typeof(unwrap_homotopy(S.base_H))))
         S.base_H isa ParameterHomotopy && println(io, " • parameters → ", length(S.base_H.p))
-        if S.ab_initio !== nothing
-            mode = S.ab_initio.mode
-            name = mode === :single_stage ? _start_system_name((; mode, H = unwrap_homotopy(S.base_H))) : mode
-            name === :none || println(io, " • start system → ", name)
-        end
+        S.start_system === :none || println(io, " • start system → ", S.start_system)
+        isnothing(seed(S)) || println(io, " • construction seed → ", sprint(show, seed(S)))
         println(io, " • targets → ", S.targets)
         println(io, " • profile → ", S.profile)
         println(io, " • endgame → ", isnothing(S.endgame) ? "none" : "yes")
@@ -353,9 +441,15 @@ Base.show(io::IO, S::SliceSolver) = print(io, "SliceSolver(", only(S.trackers).t
 Base.show(io::IO, e::CheckpointRejected) = showerror(io, e)
 Base.show(io::IO, r::NewtonResult) = print(io, "NewtonResult(:", r.return_code, ", ",
     _point_string(r.x), ", residual = ", _num(r.residual), ")")
-Base.show(io::IO, s::ResultStatistics) = print(io, "ResultStatistics(",
-    _count_string(s.paths, "path"), ", ", s.regular, " regular, ", s.singular,
-    " singular, ", s.failed, " failed", iszero(s.unsure) ? "" : ", $(s.unsure) unsure", ")")
+function Base.show(io::IO, s::ResultStatistics)
+    print(io, "ResultStatistics(", _count_string(s.paths, "path"), ", ",
+        _count_string(s.solutions, "nonsingular solution"))
+    iszero(s.singular) || print(io, ", ", s.singular, " singular")
+    iszero(s.unsure) || print(io, ", ", s.unsure, " unsure")
+    iszero(s.failed) || print(io, ", ", s.failed, " failed")
+    s.stopped && print(io, ", stopped")
+    print(io, ")")
+end
 function Base.show(io::IO, H::Union{ParameterHomotopy,CoefficientHomotopy,AbstractSubspaceHomotopy})
     m, n = size(H)
     print(io, nameof(typeof(H)), "(", m, "×", n)

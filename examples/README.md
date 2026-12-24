@@ -29,6 +29,8 @@ include("examples/review.jl")
 orbit_result                # Full report
 println(orbit_result)       # Short summary
 statistics(orbit_result)
+solution(r)                 # All coordinates of the first tracked path
+show(IOContext(stdout, :limit => false), "text/plain", c)  # Both enclosures
 first(solutions(orbit_result), 3)
 certification(geo_projective)
 ```
@@ -82,8 +84,9 @@ The second plot shows where the stable equilibrium count drops to one.
 
 The notebook replaces each progress panel in the cell when the counts change.
 It retains the last panel. A terminal shows the native animation. Redirected
-output uses a plain text log. A solve panel times the current phase.
-The demo also measures the full call, including compilation.
+output uses a plain text log. **Phase time** measures one stage of a solve.
+**Total time** measures the full call, including compilation.
+Use `progress = false` to skip the panel for an individual call.
 Certified tracking shows processed paths, successful proofs and step counts.
 Certified monodromy also shows the loop number and endpoint matches.
 Each loop starts at zero. The final panel combines both loops.

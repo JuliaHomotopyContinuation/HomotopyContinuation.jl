@@ -159,8 +159,19 @@ using Test, HomotopyContinuation
         @test !occursin("real/complex", frames)
         panel = last(split(frames, " /  done"))
         @test occursin("Selected paths: 1", panel)
-        @test occursin("# certified (real): 1 (0)", panel)
-        @test occursin("# distinct (real): 1 (0)", panel)
+        @test occursin("# certified: 1 (0 real, 0 proven nonreal, 1 undecided)", panel)
+        @test occursin("# distinct: 1 (0 real, 0 proven nonreal, 1 undecided)", panel)
+        @test occursin("Phase time:", panel)
+
+        # A summary cannot say how many pairs overlap.
+        HomotopyContinuation._with_progress(live, :certification, F, nothing; mode = :solve) do
+            HomotopyContinuation._solve_stage(:certification, 3)
+            CertificationSummary(3, 0, 0, 3, 0, true, 0, 0)
+        end
+        panel = last(split(String(take!(io)), " /  done"))
+        @test occursin("# distinct (at most): 3", panel)
+        @test occursin("Distinctness: not proven", panel)
+        @test !occursin("# undecided pairs", panel)
 
         # Each parameter set produces one output row and two solutions.
         rows = solve(F, [[1.0], [-1.0]]; start_parameters = [1.0],

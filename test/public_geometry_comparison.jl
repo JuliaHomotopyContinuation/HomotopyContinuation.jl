@@ -34,9 +34,12 @@ using HomotopyContinuation, Test
     @test solution.(results(M)) == solutions(M)
     @test sort(only.(real.(solutions(M)))) ≈ [-1, 1]
 
+    # V3 gives the geometry in the heading, including in arrays.
+    heading(d) = pkgversion(HomotopyContinuation).major == 2 ?
+        "Witness set for dimension $d of degree 2" : "Affine witness set of dimension $d and degree 2"
     for (object, title) in (
-        (W, "Witness set for dimension 1 of degree 2"),
-        (C, "Witness set for dimension 0 of degree 2"),
+        (W, heading(1)),
+        (C, heading(0)),
         (D, "Numerical irreducible decomposition with 1 component"),
     )
         display_text = sprint(show, MIME"text/plain"(), object)

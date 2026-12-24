@@ -715,6 +715,7 @@ end
     @test init!(T, [1.0], 1, 0.25)
     first_state = state(T)
     @test first_state.t == 1 && first_state.code == TrackerCode.tracking
+    @test first_state.segment_fraction == 0
     @test steps(first_state) == 0
     @test occursin("TrackerState", sprint(show, MIME"text/plain"(), first_state))
     while is_tracking(status(T))
@@ -723,11 +724,15 @@ end
         current = state(T)
         @test accepted == (current.accepted_steps > previous.accepted_steps)
         @test current.x[1]^2 ≈ 4 - 3 * current.t
+        @test current.t ≈ 1 - 0.75 * current.segment_fraction
     end
     @test first_state.x == [1]
     @test status(T) == TrackerCode.success
     @test !is_terminated(status(T)) && !step!(T)
     @test state(T).t == 0.25
+    snapshot = sprint(show, MIME"text/plain"(), state(T))
+    @test occursin("path parameter t → 0.25", snapshot)
+    @test occursin("segment fraction → 1.0", snapshot)
     @test track!(T, 0) == TrackerCode.success
     @test solution(T) ≈ [2]
     r = track(T, [2.0], 0, 1)
@@ -735,7 +740,10 @@ end
     @test init!(T, r, 1, 0)
     @test is_success(track!(T, r, 1, 0)) && solution(T) ≈ [2]
     @test track(T, r, 1, 0).solution ≈ [2]
-    @test occursin("extended_precision_used", sprint(show, MIME"text/plain"(), r))
+    details = sprint(show, MIME"text/plain"(), r)
+    @test occursin("extended precision during tracking → $(r.extended_precision_used)", details)
+    @test occursin("point stored in extended precision → $(r.extended_precision)", details)
+    @test occursin("segment fraction → 1.0", details)
     @test occursin("PathIterator", sprint(show, iterator(T, [1])))
     points = collect(iterator(T, [1]))
     @test eltype(points) == Tuple{Vector{ComplexF64},Float64}
@@ -766,6 +774,7 @@ end
                               ([0], TrackerCode.terminated_invalid_startvalue_singular_jacobian))
             bad = track(T, start, 1, 0)
             @test is_invalid_startvalue(bad) && steps(bad) == 0
+            @test occursin("last point", sprint(show, MIME"text/plain"(), bad))
             @test bad.return_code === Symbol(code) && solution(bad) == start
             @test is_terminated(status(T)) && status(T) == code
             @test !init!(T, start, 1, 0) && !step!(T)
@@ -806,5 +815,31 @@ end
         @test s isa PathResult && path_number(s) == 7 && start_solution(s) == [0.5]
         @test is_singular(s) && winding_number(s) == 2 && residual(s) < 1e-12
         @test only(valuation(s)) ≈ 0.5 atol = 1e-6
+        details = sprint(show, MIME"text/plain"(), s)
+        @test occursin("singular → true", details) && occursin("winding_number → 2", details)
+        @test occursin("valuation(r)", details)
     end
+end
+
+@testset "Path displays keep diagnostics and limit coordinates" begin
+    x = fill(1.2737389677324469 - 0.47819715780357086im, 17)
+    x[1] = 1 + 1e-18im
+    attempt = TrackerResult(:success, x, 1.0, 1e-14, 2, 1, 3, 4, nothing, :ok, 4, NaN, nothing)
+    r = PathResult(17, :success, x, 0, [attempt], :ok)
+    r.residual = 1e-16
+    r.start_solution = copy(x)
+    ctx = IOContext(IOBuffer(), :displaysize => (24, 64))
+    details = sprint(show, MIME"text/plain"(), r; context = ctx)
+    @test occursin("path_number → 17", details)
+    @test occursin("steps (accepted / rejected) → 2 / 1", details)
+    @test occursin("extended precision during tracking → true", details)
+    @test occursin("point stored in extended precision → false", details)
+    @test first(findfirst("residual", details)) < first(findfirst("17 coordinates", details))
+    @test occursin("…   14 more", details) && occursin("1.0e-18im", details)
+    @test occursin("solution(r)", details) && occursin("start_solution(r)", details)
+    @test maximum(textwidth, split(details, '\n')) <= 64
+    compact = sprint(show, r; context = ctx)
+    @test startswith(compact, "PathResult(path 17, :success")
+    @test textwidth(compact) <= 64 && !occursin('\n', compact)
+    @test solution(r) == x && start_solution(r) == x
 end

@@ -179,34 +179,81 @@ end
 
 _interval_string(d::CDisk) = string(d.m, " ± ", d.r)
 
-Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io) do io
-    println(io, "SolutionCertificate:")
+function _print_candidate(io, c)
     println(io, "solution_candidate = [")
     for z in c.candidate
         println(io, "  ", z, ",")
     end
     println(io, "]")
+end
+
+function _print_certificate_intervals(io, c)
+    for (name, arb, disks) in (
+            (:certified_solution_interval, c.arb_uniqueness, c.uniqueness),
+            (:certified_solution_interval_after_krawczyk, c.arb_enclosure, c.enclosure))
+        println(io, name, " = [")
+        if isnothing(arb)
+            for d in disks
+                println(io, "  ", _interval_string(d), ",")
+            end
+        else
+            for i in 1:length(arb)
+                println(io, "  ", string(arb[i]), ",")
+            end
+        end
+        println(io, "]")
+    end
+end
+
+# Preserve the v2 report format independently of the interactive display.
+_write_certificate(io, c::SolutionCertificate) = _print_block(io) do io
+    println(io, "SolutionCertificate:")
+    _print_candidate(io, c)
     println(io, "is_certified = ", c.certified)
     if c.certified
-        for (name, arb, disks) in (
-                (:certified_solution_interval, c.arb_uniqueness, c.uniqueness),
-                (:certified_solution_interval_after_krawczyk, c.arb_enclosure, c.enclosure))
-            println(io, name, " = [")
-            if isnothing(arb)
-                for d in disks
-                    println(io, "  ", _interval_string(d), ",")
-                end
-            else
-                for i in 1:length(arb)
-                    println(io, "  ", string(arb[i]), ",")
-                end
-            end
-            println(io, "]")
-        end
+        _print_certificate_intervals(io, c)
         println(io, "precision = ", c.precision)
         println(io, "is_real = ", c.real ? "true" : is_complex(c) ? "false" : "undecided")
     end
     println(io, "index = ", c.index)
+end
+
+function _certificate_radius(arb, disks)
+    isnothing(arb) && return maximum(d -> d.r, disks; init = 0.0)
+    # Use the actual Arb intervals. The comparison disks can lose precision.
+    r = Arblib.Mag()
+    for z in arb
+        Arblib.max!(r, r, Arblib.radref(Arblib.realref(z)))
+        Arblib.max!(r, r, Arblib.radref(Arblib.imagref(z)))
+    end
+    r
+end
+
+Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io) do io
+    verdict = !c.certified ? "Not certified" : c.real ? "Certified real root" :
+        is_complex(c) ? "Certified nonreal root" : "Certified root (reality undecided)"
+    _print_header(io, "Certificate $(c.index)   ·   $verdict")
+    n = length(c.candidate)
+    print(io, n, " ", _plural("coordinate", n))
+    if c.certified
+        println(io, "   ·   ", c.precision, " bits of precision")
+        radius = isnothing(c.arb_uniqueness) ? "radius" : "component radius"
+        println(io, "Largest $radius before the Krawczyk step   ",
+            _certificate_radius(c.arb_uniqueness, c.uniqueness))
+        println(io, "Largest $radius after the Krawczyk step    ",
+            _certificate_radius(c.arb_enclosure, c.enclosure))
+    else
+        println(io)
+    end
+    println(io)
+    if n > 3 && get(io, :limit, true)
+        println(io, _point_preview(io, c.candidate; prefix = "Candidate   "))
+        println(io, "Full details for c")
+        print(io, "  show(IOContext(stdout, :limit => false), \"text/plain\", c)")
+    else
+        _print_candidate(io, c)
+        c.certified && _print_certificate_intervals(io, c)
+    end
 end
 
 const _BRANCHED_OPS = (
@@ -1531,13 +1578,14 @@ certifiable(F) = nothing
 """
     certify(F, xs, p = nothing; level = :full, max_precision = CERTIFY_MAX_PRECISION,
             threading = true, summary = false, batch_size = 256, cache = nothing,
-            refine_solution = true, show_progress = :auto)
+            refine_solution = true, progress = :auto)
     certify(F, xs, p, cache::CertificationCache; kwargs...)
 
 Certify the approximate zeros `xs` of the square or overdetermined system `F(x; p)` (a `System` or
 `InterpretedSystem`) with the Krawczyk method, and decide which certified zeros are
 distinct. The default result is a [`CertificationResult`](@ref).
-With `show_progress = :auto` a progress display is shown on a live terminal.
+With `progress = :auto` a progress display is shown on a live terminal.
+The option `show_progress` remains available as an alias for `progress`.
 """
 function certify(F::System, xs, p = nothing; cache::Union{Nothing,CertifyCache} = nothing, kwargs...)
     isnothing(cache) && return certify(InterpretedSystem(F), xs, p; kwargs...)
@@ -1551,7 +1599,7 @@ certify(F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs..
 Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
-        @nospecialize(show_progress = :auto),
+        @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
         summary::Bool = false, batch_size::Int = 256, extended_certificate::Bool = false,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
@@ -1561,9 +1609,10 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
     projective && xs isa AbstractVector && !isempty(xs) && ((F, xs) = _certify_on_chart(F, xs))
     # As in v2, show progress by default, but only on a live terminal and
     # never inside another computation with its own progress display.
-    show = show_progress === :auto ?
+    option = _progress_option(progress, show_progress)
+    show = option === :auto ?
         !haskey(task_local_storage(), _ProgressObserver) && _live_terminal(stderr) :
-        show_progress === nothing ? false : show_progress
+        isnothing(option) ? false : option
     with_single_blas_thread() do
         _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
             target_parameters, default_workers, summary, batch_size, cache, refine_solution)

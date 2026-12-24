@@ -54,7 +54,7 @@ Base.@nospecializeinfer function move_slice(W::WitnessSet, L::LinearSubspace; se
     certify_overdetermined::Bool = isnothing(W.square),
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
     W.projective && !is_linear(L) && _affine_slice_error()
-    option = isnothing(progress) ? something(show_progress, false) : _progress_option(progress, show_progress)
+    option = _progress_option(progress, show_progress, false)
     _with_progress(option, :move_slice, W.system, seed) do
         _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, certify_overdetermined)
     end
@@ -221,8 +221,26 @@ witness points are missing. HomotopyContinuation runs the trace test if `W` has 
 for it. For a projective variety every nonzero multiple of `x` gives the same result.
 `assume_complete = true` skips this check. The tolerance `tol` is numerical. No
 equality proof follows from a close match.
+Use `progress` or `show_progress` to report the number of points checked.
 """
-Base.@nospecializeinfer function membership(W::WitnessSet, @nospecialize(x::AbstractVector);
+function membership(W::WitnessSet, x::AbstractVector;
+        progress = nothing, show_progress = nothing, kwargs...)
+    _membership_one(W, progress, show_progress) do
+        _membership_status(W, x; kwargs...)
+    end
+end
+
+# Count each query once, even when it needs several component tests.
+function _membership_one(f, W, progress, show_progress)
+    option = _progress_option(progress, show_progress, false)
+    _with_progress(option, :membership, W.system, nothing; mode = :membership) do
+        answer = f()
+        _progress_batch(:membership, 1, 1)
+        answer
+    end
+end
+
+Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize(x::AbstractVector);
     assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
@@ -306,7 +324,14 @@ for the explicit status. An incomplete slice cannot establish nonmembership.
 Use `atol` and `rtol` for the v2 point comparison. Its radius is
 `max(atol, rtol * norm(point, Inf))` on the affine chart.
 """
-function membership(x::AbstractVector{<:Number}, W::WitnessSet; show_progress = false,
+function membership(x::AbstractVector{<:Number}, W::WitnessSet;
+        progress = nothing, show_progress = nothing, kwargs...)
+    _membership_one(W, progress, show_progress) do
+        _membership_answer(x, W; kwargs...)
+    end
+end
+
+function _membership_answer(x, W::WitnessSet;
         workers = nothing, threading = nothing, atol = nothing, rtol = nothing, kwargs...)
     if !isnothing(atol) || !isnothing(rtol)
         haskey(kwargs, :tol) && throw(ArgumentError("use either tol or atol and rtol"))
@@ -320,15 +345,16 @@ function membership(x::AbstractVector{<:Number}, W::WitnessSet; show_progress = 
         tol = max(a, b * scale) / max(1.0, scale)
         kwargs = (; kwargs..., tol)
     end
-    status = membership(W, x; workers = _worker_count(workers, threading), kwargs...)
+    status = _membership_status(W, x; workers = _worker_count(workers, threading), kwargs...)
     status === :inconclusive ? missing : status === :member
 end
-function membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
-        show_progress = false, kwargs...)
-    _with_progress(show_progress, :membership, W.system, nothing; mode = :membership) do
+function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,NumericalIrreducibleDecomposition};
+        progress = nothing, show_progress = nothing, kwargs...)
+    option = _progress_option(progress, show_progress, false)
+    _with_progress(option, :membership, W.system, nothing; mode = :membership) do
         n = length(xs)
         map(enumerate(xs)) do (i, x)
-            r = membership(x, W; kwargs...)
+            r = _membership_answer(x, W; kwargs...)
             _progress_batch(:membership, i, n)
             r
         end
@@ -350,14 +376,18 @@ contains it, and `:inconclusive` if a test is not decided. The result is also
 `:inconclusive` if `x` satisfies the equations and no component contains it. Then `D` does
 not contain all components, for example because of `max_codim`.
 """
-membership(D::NumericalIrreducibleDecomposition, x::AbstractVector{<:Number}; kwargs...) =
-    first(_locate(D, x; first_only = true, kwargs...))
+function membership(D::NumericalIrreducibleDecomposition, x::AbstractVector{<:Number};
+        progress = nothing, show_progress = nothing, kwargs...)
+    _membership_one(D, progress, show_progress) do
+        first(_locate(D, x; first_only = true, kwargs...))
+    end
+end
 
 function _locate(D::NumericalIrreducibleDecomposition, x; first_only = false, tol::Real = 1e-8, kwargs...)
     length(x) == nvariables(D.system) || throw(DimensionMismatch("invalid point dimension"))
     hits, undecided = WitnessSet[], 0
     for W in D
-        status = membership(W, x; tol, kwargs...)
+        status = _membership_status(W, x; tol, kwargs...)
         status === :inconclusive && (undecided += 1)
         status === :member || continue
         push!(hits, W)
@@ -385,7 +415,13 @@ membership([0, 3], D) # the line x = 0
 [1, 1] in D           # false
 ```
 """
-function membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition; workers = nothing,
+function membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition;
+        progress = nothing, show_progress = nothing, kwargs...)
+    _membership_one(D, progress, show_progress) do
+        _membership_answer(x, D; kwargs...)
+    end
+end
+function _membership_answer(x, D::NumericalIrreducibleDecomposition; workers = nothing,
         threading = nothing, kwargs...)
     status, hits, undecided = _locate(D, x; workers = _worker_count(workers, threading), kwargs...)
     if undecided > 0
@@ -395,8 +431,6 @@ function membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecompos
     end
     hits
 end
-membership(xs::AbstractVector{<:AbstractVector}, D::NumericalIrreducibleDecomposition; kwargs...) =
-    [membership(x, D; kwargs...) for x in xs]
 function Base.in(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition)
     status = membership(D, x)
     status === :inconclusive ? _membership_error() : status === :member
@@ -646,10 +680,7 @@ Base.@nospecializeinfer function decompose(D::NumericalIrreducibleDecomposition;
         conjugation::Bool = true, trace_tol::Real = 1e-6,
         max_loops_no_progress::Union{Nothing,Int} = nothing,
         certify_overdetermined::Bool = false)
-    if !isnothing(show_progress)
-        isnothing(progress) || throw(ArgumentError("use either progress or show_progress"))
-        progress = show_progress
-    end
+    progress = _progress_option(progress, show_progress)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     _decompose_entry(D, progress, _worker_count(workers, threading), checkpoints,
         checkpoint_revision, certified_tracking, retry, recover, conjugation,
@@ -696,10 +727,7 @@ Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Union{Nothing,In
     certified_tracking::Bool = false, retry::Bool = true, recover::Bool = retry,
     conjugation::Bool = true, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, certify_overdetermined::Bool = false)
-    if !isnothing(show_progress)
-        isnothing(progress) || throw(ArgumentError("use either progress or show_progress"))
-        progress = show_progress
-    end
+    progress = _progress_option(progress, show_progress)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[],
         UInt64(_solve_seed(seed, checkpoints)))
@@ -716,10 +744,7 @@ Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; see
     certified_tracking::Bool = false, retry::Bool = true, recover::Bool = retry,
     conjugation::Bool = true, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, certify_overdetermined::Bool = false)
-    if !isnothing(show_progress)
-        isnothing(progress) || throw(ArgumentError("use either progress or show_progress"))
-        progress = show_progress
-    end
+    progress = _progress_option(progress, show_progress)
     nw = _worker_count(workers, threading)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     s = UInt64(_solve_seed(seed, checkpoints))

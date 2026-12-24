@@ -9,29 +9,39 @@ With `summary = true`, return counts and the distinctness verdict. Keep at
 most one batch of representative certificates in memory, in addition to the
 current input batch. A temporary file holds older proof boxes. The spatial
 index and file offsets grow with the number of distinct representatives.
-Use `distinctness_proven` before using the distinct count.
+Use `distinctness_proven` before using the distinct count. The field
+`undecided` refers to equality between roots. Use `nreal_certified` and
+`ncomplex_certified` for proofs of reality and nonreality. The remaining
+certified roots have undecided reality.
 """
 struct CertificationSummary
     certified::Int
     real::Int
+    nonreal::Int
     failed::Int
     distinct::Int
     distinct_real::Int
+    distinct_nonreal::Int
     undecided::Bool
     spilled::Int
     file_bytes::Int64
 end
+# Older summaries retained only proofs of reality.
+CertificationSummary(c, real, failed, d, dr, undecided, spilled, bytes) =
+    CertificationSummary(c, real, 0, failed, d, dr, 0, undecided, spilled, bytes)
 function Base.show(io::IO, s::CertificationSummary)
-    print(io, "CertificationSummary(", s.certified, " certified, ", s.distinct, " distinct)")
+    bound = s.undecided ? "at most " : ""
+    print(io, "CertificationSummary(", s.certified, " certified, ", bound, s.distinct, " distinct)")
 end
 
 Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = _print_block(io) do io
     _print_header(io, "CertificationSummary")
     println(io, "• $(s.certified) certified $(_plural("interval", s.certified)) ",
-        "($(s.real) real, $(s.certified - s.real) without a proof of reality)")
+        _reality_counts(s.certified, s.real, s.nonreal))
     println(io, "• $(s.failed) not certified")
-    println(io, "• $(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
-        "($(s.distinct_real) real, $(s.distinct - s.distinct_real) without a proof of reality)")
+    bound = s.undecided ? "at most " : ""
+    println(io, "• $bound$(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
+        _reality_counts(s.distinct, s.distinct_real, s.distinct_nonreal))
     # Information that v2 did not have.
     s.undecided && _println_warning(io,
         "• distinctness not proven (overlapping intervals), see distinctness_proven")
@@ -41,8 +51,10 @@ end
 
 ncertified(s::CertificationSummary) = s.certified
 nreal_certified(s::CertificationSummary) = s.real
+ncomplex_certified(s::CertificationSummary) = s.nonreal
 ndistinct_certified(s::CertificationSummary) = s.distinct
 ndistinct_real_certified(s::CertificationSummary) = s.distinct_real
+ndistinct_complex_certified(s::CertificationSummary) = s.distinct_nonreal
 nfailed(s::CertificationSummary) = s.failed
 export nnotcertified, certificate_index
 """
@@ -186,9 +198,8 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
         show_progress::Bool)
     cs = SolutionCertificate[]
-    real = 0
-    real_ids = BitSet()
-    ncert = nreal_cert = nfailed = 0
+    real_ids, nonreal_ids = BitSet(), BitSet()
+    ncert = nreal_cert = nnonreal_cert = nfailed = 0
     done = 0
     seen = 0
     total = length(xs)
@@ -207,30 +218,35 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         end
         done += n
         empty!(points)
+        isnothing(d) && !show_progress && return
         for j in base+1:base+n
             c = cs[j]
-            is_certified(c) ? (ncert += 1; nreal_cert += is_real(c)) : (nfailed += 1)
-        end
-        isnothing(d) && (show_progress && report(); return)
-        for c in cs
             if !is_certified(c)
-                d.failed += 1
+                nfailed += 1
                 continue
             end
-            _, _, representative, _ = _insert_certificate!(d, c;
-                level = options.level, max_precision = options.max_precision, cache = first(caches))
+            ncert += 1
+            if !isnothing(d)
+                _, _, representative, _ = _insert_certificate!(d, c;
+                    level = options.level, max_precision = options.max_precision, cache = first(caches))
+            end
             if is_real(c)
-                real += 1
-                push!(real_ids, representative)
+                nreal_cert += 1
+                isnothing(d) || push!(real_ids, representative)
+            elseif _proven_nonreal(c)
+                nnonreal_cert += 1
+                isnothing(d) || push!(nonreal_ids, representative)
             end
         end
         show_progress && report()
     end
     function report()
         _observing(:monodromy) && return
-        counts = (; certified = ncert, real_certified = nreal_cert, failed = nfailed,
+        counts = (; certified = ncert, real_certified = nreal_cert,
+            nonreal_certified = nnonreal_cert, failed = nfailed,
             paths = seen, iterator = Int(xs isa ResultIterator),
             (isnothing(d) ? (;) : (; distinct = length(d), distinct_real = length(real_ids),
+                distinct_nonreal = length(nonreal_ids),
                 spilled = length(d.roots.offsets), file_bytes = position(d.roots.io)))...)
         _progress(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
     end
@@ -264,6 +280,6 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
     end
     store = d.roots
     seekend(store.io)
-    CertificationSummary(done - d.failed, real, d.failed, length(d), length(real_ids),
-        d.undecided, length(store.offsets), position(store.io))
+    CertificationSummary(ncert, nreal_cert, nnonreal_cert, nfailed, length(d),
+        length(real_ids), length(nonreal_ids), d.undecided, length(store.offsets), position(store.io))
 end

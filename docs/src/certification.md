@@ -11,11 +11,41 @@ certify
 ```
 
 ## CertificationResult
-The result of [`certify`](@ref) is a [`CertificationResult`](@ref):
+By default, [`certify`](@ref) returns a [`CertificationResult`](@ref) for a list of candidates.
 
 ```@docs
 CertificationResult
 ```
+
+## Certification summary
+
+Use `summary = true` to keep the counts without keeping all certificates in
+memory. This option also works with a result iterator. The same functions
+give the counts for a summary and a full result.
+
+```@docs
+CertificationSummary
+```
+
+```@example
+using HomotopyContinuation #hide
+@var x
+F = System([x^4 - 1])
+S = certify(F, [[1.0], [-1.0], [im], [-im], [im]]; summary = true, progress = false)
+@assert ncertified(S) == 5 && nreal_certified(S) == 2 && ncomplex_certified(S) == 3 #hide
+@assert distinctness_proven(S) && ndistinct_certified(S) == 4 #hide
+@assert ndistinct_real_certified(S) == ndistinct_complex_certified(S) == 2 #hide
+S
+```
+
+[`nreal_certified`](@ref) counts proven real roots. [`ncomplex_certified`](@ref)
+counts proven nonreal roots. The number of certified candidates with undecided
+reality is `ncertified(S) - nreal_certified(S) - ncomplex_certified(S)`.
+This count excludes failed candidates.
+
+Check [`distinctness_proven`](@ref) before you use the distinct counts.
+If it returns `false`, two classes can still represent the same root.
+The field `S.undecided` refers to this question of equality.
 
 ## IteratorCertificationResult
 Certifying a [`ResultIterator`](@ref) produces an [`IteratorCertificationResult`](@ref):
@@ -42,8 +72,18 @@ certificate_index
 solution_approximation
 ```
 
-Use [`is_real`](@ref) to check whether the certificate proves that the solution
-is real. If both `is_real(c)` and `is_complex(c)` are false, the test was inconclusive.
+Check [`is_certified`](@ref) first. For a certified root, [`is_real`](@ref)
+and [`is_complex`](@ref) test the two possible proofs. If both return `false`,
+the reality of the root is undecided.
+
+The display gives the verdict first. For a certified root it also gives
+the precision and the largest radius before and after the Krawczyk step.
+For an Arb box, this is the largest radius of a real or imaginary interval.
+For more than three coordinates, the display gives a preview of the candidate.
+Use `show(IOContext(stdout, :limit => false), "text/plain", c)` to see the
+full candidate and both proof regions for certificate `c`.
+[`save`](@ref) writes a text report for inspection and keeps the v2 field order.
+Use [`write_solutions`](@ref) and [`read_solutions`](@ref) to exchange coordinates.
 
 ```@example
 using HomotopyContinuation #hide
@@ -110,7 +150,6 @@ show_straight_line_program
 certification
 distinctness_proven
 duplicate_groups
-CertificationSummary
 ```
 
 Version 3 uses a spatial index to compare certified roots. The binary space

@@ -99,17 +99,29 @@ struct TrackerState
     code::TrackerCode.codes
     accepted_steps::Int
     rejected_steps::Int
+    segment_fraction::Float64
 end
+TrackerState(x, t, code, accepted, rejected) = TrackerState(x, t, code, accepted, rejected, NaN)
 steps(s::TrackerState) = s.accepted_steps + s.rejected_steps
-Base.show(io::IO, s::TrackerState) =
-    print(io, "TrackerState(", s.code, ", t = ", s.t, ", ", _count_string(steps(s), "step"), ")")
-Base.show(io::IO, ::MIME"text/plain", s::TrackerState) =
-    _print_block(io -> _print_fieldnames(io, s; title = "TrackerState"), io)
+function Base.show(io::IO, s::TrackerState)
+    print(io, "TrackerState(", s.code, ", t = ", _preview_number(s.t, 7))
+    isnan(s.segment_fraction) || print(io, ", fraction = ", _preview_number(s.segment_fraction, 7))
+    print(io, ")")
+end
+Base.show(io::IO, ::MIME"text/plain", s::TrackerState) = _print_block(io) do io
+    println(io, "TrackerState:")
+    _print_fieldname(io, :code, s.code)
+    _print_fieldname(io, "path parameter t", _preview_number(s.t, 7))
+    isnan(s.segment_fraction) || _print_fieldname(io, "segment fraction", s.segment_fraction)
+    _print_steps(io, s.accepted_steps, s.rejected_steps)
+    _print_coordinates(io, "point", s.x, "s.x")
+end
 
 """
     state(T::Tracker)
 
-Return a snapshot with the current point `x`, path parameter `t`, tracker code
+Return a snapshot with the current point `x`, path parameter `t`, fraction
+of the segment completed `segment_fraction`, tracker code
 `code`, and the number of accepted and rejected steps. The snapshot remains
 valid after the tracker advances or starts another path.
 """
@@ -117,7 +129,8 @@ function state(T::Tracker)
     s = _current_path(T)
     accepted, rejected = s isa TrackerResult ?
         (s.accepted_steps, s.rejected_steps) : (s.accepted, s.rejected)
-    TrackerState(copy(s.x), _path_parameter(T, s), status(T), accepted, rejected)
+    fraction = (s isa TrackerResult || s.start_clock) ? s.t : 1.0 - s.r
+    TrackerState(copy(s.x), _path_parameter(T, s), status(T), accepted, rejected, fraction)
 end
 solution(T::Tracker) = copy(_current_path(T).x)
 

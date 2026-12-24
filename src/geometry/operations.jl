@@ -201,16 +201,17 @@ Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs..
 
 Return the components of `W ∩ h` as a vector of witness sets.
 """
-function intersect_witness_sets(W::WitnessSet, h::Symbolic; show_progress = false,
+function intersect_witness_sets(W::WitnessSet, h::Symbolic; progress = nothing, show_progress = nothing,
         seed::Integer = 0, kwargs...)
-    _with_progress(show_progress, :intersection, W.system, seed; mode = :intersect) do
+    progress = _progress_option(progress, show_progress, false)
+    _with_progress(progress, :intersection, W.system, seed; mode = :intersect) do
         components(decompose(intersect_hypersurface(W, h; seed, kwargs...)))
     end
 end
 
 function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbolic}; seed::Integer = 0,
     checkpoints = nothing, workers = nothing, threading = nothing, assume_complete::Bool = false,
-    show_progress = false, residual = false, kwargs...)
+    progress = nothing, show_progress = nothing, residual = false, kwargs...)
     workers = _worker_count(workers, threading, 1)
     vars = variables(X.system)
     rows = if Y isa WitnessSet
@@ -227,7 +228,8 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbo
     # regular isolated solutions of the restricted equations.
     system_X = residual ? X.system : _component_system(X)
     F = System([_equation_rows(system_X); rows], vars)
-    _with_progress(show_progress, :intersection, F, seed; mode = :intersect) do
+    progress = _progress_option(progress, show_progress, false)
+    _with_progress(progress, :intersection, F, seed; mode = :intersect) do
         _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; residual, kwargs...)
     end
 end

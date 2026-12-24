@@ -302,10 +302,15 @@ export seed, trace
 
 """
     seed(R)
+    seed(S::Solver)
 
-The random seed of the computation. Pass it as `seed` to repeat the computation.
+The seed for a solve or for the construction of a reusable solver. Returns
+`nothing` if no seed was recorded. To repeat a direct solve, pass the seed
+to `solve`. For `solve(S)` and `solve(S, starts)`, pass the seed to the
+constructor of `S` instead. Reusing the solver does not draw a new seed.
 """
 seed(R::Union{Result,ResultIterator}) = R.seed
+seed(S::Solver) = S.construction_seed
 """
     trace(R)
 

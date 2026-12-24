@@ -222,10 +222,10 @@ struct CertifiedMonodromyLoop
 end
 
 function Base.show(io::IO, r::CertifiedMonodromyLoop)
-    d = length(r.base_boxes)
-    print(io, "CertifiedMonodromyLoop(certified=", r.certified, ", code=:", r.return_code,
-        ", degree=", d, ", steps=", r.total_steps, ", rej=", r.total_rejections)
-    r.inferred_last_root > 0 && print(io, ", inferred=", r.inferred_last_root)
+    counts = _loop_counts(r)
+    print(io, "CertifiedMonodromyLoop(:", r.return_code, ", degree ", length(r.base_boxes),
+        ", ", counts.certified, " paths certified, ", counts.matched, " endpoints matched")
+    r.inferred_last_root > 0 && print(io, ", inferred destination for path ", r.inferred_last_root)
     print(io, ")")
 end
 

@@ -607,7 +607,7 @@ If the first part of an intersection step fails, a new random slice is used, at 
 See Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
 """
 Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :u_regeneration,
-    seed::Integer = 0, @nospecialize(progress = nothing),
+    seed::Integer = 0, @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
     @nospecialize(target_parameters = nothing),
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
@@ -621,6 +621,7 @@ Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     F = _projective_system(F, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(F, max_codim, fixed_rows)
+    progress = _progress_option(progress, show_progress)
     _regenerate_entry(F, progress, method, UInt64(seed), nothing, workers, checkpoints,
         checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size, order,
         certify_overdetermined, Int(max_codim), recover, Float64(trace_tol), mlnp, fixed_rows,
@@ -646,7 +647,8 @@ end
 """Return a vector of witness sets. Use `regenerate` to retain the path reports."""
 Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(sorted = true),
         @nospecialize(threading = nothing), @nospecialize(workers = nothing),
-        @nospecialize(show_progress = false), method::Symbol = :u_regeneration,
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
+        method::Symbol = :u_regeneration,
         seed::Union{Nothing,Integer} = nothing, @nospecialize(target_parameters = nothing),
         @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
         checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
@@ -662,7 +664,8 @@ Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(so
     seed = _solve_seed(seed, checkpoints)
     sys = _projective_system(F, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(sys, max_codim, fixed_rows)
-    D = _regenerate_entry(sys, show_progress, method, UInt64(seed),
+    progress = _progress_option(progress, show_progress, false)
+    D = _regenerate_entry(sys, progress, method, UInt64(seed),
         nothing, _worker_count(workers, threading), checkpoints, checkpoint_revision,
         Int(max_paths), certified_tracking, retry, batch_size, order, certify_overdetermined,
         Int(max_codim), recover, Float64(trace_tol), mlnp, fixed_rows,
@@ -793,8 +796,9 @@ Base.@nospecializeinfer function intersect_hypersurface(W::WitnessSet, h; seed::
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
     certify_overdetermined::Bool = false, trace_tol::Real = 1e-6,
     max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
-    @nospecialize(show_progress = nothing))
-    _with_progress(show_progress, :intersection, W.system, seed; mode = :intersect) do
+    @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
+    progress = _progress_option(progress, show_progress)
+    _with_progress(progress, :intersection, W.system, seed; mode = :intersect) do
         _intersect_hypersurface_impl(W, Expression(h), UInt64(seed), method, workers, checkpoints,
             checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size,
             certify_overdetermined, Float64(trace_tol), max_trials_u_homotopy, warning)

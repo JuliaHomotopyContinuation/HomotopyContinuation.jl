@@ -17,6 +17,7 @@ end
 
 function _finish_solver_progress(C::CertificationResult)
     _progress(:finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
+        nonreal = ncomplex_certified(C), distinct_nonreal = ndistinct_complex_certified(C),
         failed = length(C.certificates) - ncertified(C), distinct = ndistinct_certified(C),
         distinct_real = ndistinct_real_certified(C), undecided = length(C.undecided),
         spilled = 0, file_bytes = 0)
@@ -25,8 +26,9 @@ end
 
 function _finish_solver_progress(C::CertificationSummary)
     _progress(:finish; status = :finished, certified = C.certified, real = C.real,
+        nonreal = C.nonreal, distinct_nonreal = C.distinct_nonreal,
         failed = C.failed, distinct = C.distinct, distinct_real = C.distinct_real,
-        undecided = Int(C.undecided), spilled = C.spilled, file_bytes = C.file_bytes)
+        undecided = C.undecided, spilled = C.spilled, file_bytes = C.file_bytes)
     C
 end
 
@@ -215,7 +217,7 @@ function _update_solver_panel!(p, e, width)
                 p.counts[key] = getfield(e.counts, key)
             end
             haskey(e.counts, :iterator) && (p.counts[:iterator] = Int(e.counts.iterator))
-            for key in (:distinct, :distinct_real, :spilled, :file_bytes)
+            for key in (:nonreal_certified, :distinct, :distinct_real, :distinct_nonreal, :spilled, :file_bytes)
                 haskey(e.counts, key) && (p.counts[key] = getfield(e.counts, key))
             end
         end
@@ -278,13 +280,25 @@ function _solver_values(p)
         else
             push!(vals, "# processed" => string(f === nothing ? p.done : c + failed))
         end
-        # A certificate with no proof of reality can still be undecided.
-        push!(vals, "# certified (real)" => "$c ($r)")
+        # Only report a nonreal count when the certifier supplied it.
+        nr = f === nothing ? get(p.counts, :nonreal_certified, nothing) : f.nonreal
+        if isnothing(nr)
+            push!(vals, "# certified (real)" => "$c ($r)")
+        else
+            push!(vals, "# certified" => "$c " * _reality_counts(c, r, nr))
+        end
         iterator && push!(vals, "Not certified" => string(failed))
-        distinct === nothing || push!(vals, "# distinct (real)" => "$distinct ($distinct_real)")
+        if !isnothing(distinct)
+            dn = f === nothing ? get(p.counts, :distinct_nonreal, nothing) : f.distinct_nonreal
+            label = f !== nothing && f.undecided > 0 ? "# distinct (at most)" : "# distinct"
+            proof = isnothing(dn) ? "($distinct_real real)" : _reality_counts(distinct, distinct_real, dn)
+            push!(vals, label => "$distinct $proof")
+        end
         # Information that v2 did not have.
         if f !== nothing && f.undecided > 0
-            push!(vals, "# undecided pairs" => string(f.undecided))
+            # A streaming summary retains the verdict, not the list of pairs.
+            push!(vals, f.undecided isa Bool ? ("Distinctness" => "not proven") :
+                ("# undecided pairs" => string(f.undecided)))
         end
         spilled = f === nothing ? get(p.counts, :spilled, 0) : f.spilled
         if spilled > 0

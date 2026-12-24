@@ -84,6 +84,15 @@ complete = verify_solution_completeness(sys, mres)
 complete #hide
 ```
 
+### Read the loop history
+
+`M.statistics.solutions` lists the cumulative count after each completed
+loop. With symmetry, this is the number of orbits. Loops in the same round
+can have the same count. The search can reach its target before it records
+another loop. The result lists any additional discoveries separately.
+Use `nsolutions(M)` for the returned solutions and `norbits(M)` for the
+returned orbits. The number of path segments can vary with thread scheduling.
+
 ## Group actions
 
 If there is a group acting on the solution set of the polynomial system this can be provided with the `group_action` keyword for single group actions or with the `group_actions` keyword for compositions

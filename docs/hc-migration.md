@@ -122,10 +122,43 @@ P = System([x^2 + y - 1, x*y - 1], [x, y])
 
 - `solve`, `monodromy_solve` and `nid` draw a new random seed for each call.
   Use `seed = seed(R)` to repeat a computation. With `checkpoints` the default seed is fixed.
+- If you use `solve(S, starts)` with a reusable solver, the result records
+  the seed used to construct `S` when available. It labels this value
+  `construction_seed`. Use the same seed when you construct the next solver.
+  `R.start_system` gives the method that generated the starts. It is `:none`
+  when the method is unknown.
 - `solve` returns a `Result` with one `PathResult` per path. If there are too
   few equations for isolated solutions, `solve(F)` throws a `FiniteException`.
 - `nsingular(R)` counts distinct singular solutions of a stored result.
   Use `counting_multiplicities = true` to count all paths to them.
+
+## Displays and progress
+
+Use `progress` in new code. Existing calls with `show_progress` still work.
+For example, `progress = false` disables the meter. Pass an IO stream to
+record progress or a function to process each event. Use one keyword per
+call. The phase time covers one stage of a solve. A completed progress
+bar means that all items have a result. Check the counts for the number
+of successful paths and certificates.
+
+Julia uses a short description in a list or with `println`. Use `display(R)`
+or `show(stdout, "text/plain", R)` for the detailed view. The display of
+`statistics(R)` omits empty categories. The properties are still available.
+Use `solution(r)` to get all coordinates of a path result. The preview
+rounds the coordinates without changing their values in memory.
+
+The heading for a witness set identifies the affine or projective geometry.
+For a projective variety in `n` homogeneous coordinates, the ambient
+projective dimension is `n - 1`. The dimension in the heading is `dim(W)`.
+These display changes do not change the slice or the interpretation of a point.
+
+The certification summary separates proven real roots, proven nonreal roots
+and roots whose reality is undecided. The last category has a root proof.
+An uncertain path endpoint has no accepted solution. Use
+`show(IOContext(stdout, :limit => false), "text/plain", c)` for the complete
+intervals of certificate `c`. The solution and parameter files keep their
+existing read and write formats. The saved certificate report still contains
+the candidate and the full intervals for each certified root.
 
 ## Replacements for v2 settings
 

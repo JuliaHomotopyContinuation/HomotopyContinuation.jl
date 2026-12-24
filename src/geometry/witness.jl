@@ -141,7 +141,8 @@ set of results, for example when the input consists of coordinates alone.
 results(W::WitnessSet) = W.records
 certification(W::WitnessSet) = W.certification
 function Base.show(io::IO, W::WitnessSet)
-    print(io, "Witness set for dimension ", dim(W), " of degree ", degree(W))
+    print(io, W.projective ? "Projective" : "Affine", " witness set of dimension ",
+        dim(W), " and degree ", degree(W))
     W.residual && print(io, " (residual part of a mixed intersection)")
     W.coverage === :partial && print(io, " (possibly incomplete)")
 end
@@ -1055,10 +1056,7 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     slice::Union{Nothing,LinearSubspace} = nothing, @nospecialize(show_progress = nothing),
     @nospecialize(projective::Union{Bool,Symbol} = :auto), kwargs...)
     _no_more_keywords(:witness_set, witness_superset, kwargs)
-    if !isnothing(show_progress)
-        isnothing(progress) || throw(ArgumentError("use either progress or show_progress"))
-        progress = show_progress
-    end
+    progress = _progress_option(progress, show_progress)
     F = isnothing(slice) ? _projective_system(F, projective, seed, target_parameters) :
         _projective_slice_system(F, slice, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(F, max_codim, fixed_rows)

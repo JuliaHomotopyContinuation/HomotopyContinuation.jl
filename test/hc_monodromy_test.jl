@@ -21,6 +21,20 @@ using Test, HomotopyContinuation
     @test allroots.duplicate_check === :certified
     @test ndiscarded_uncertified(allroots) == 0
     @test allroots.statistics.tracked_loops[] == allroots.statistics.completed_cycles
+    events = NamedTuple[]
+    @test certify(allroots; progress = e -> push!(events, e)) === certification(allroots)
+    @test first(events).kind == :start && last(events).kind == :finish
+    @test last(events).certified == 2 && last(events).distinct == 2
+    @test_throws ArgumentError certify(allroots; progress = true, show_progress = false)
+    @test_throws ArgumentError certify(allroots; show_progres = false)
+    @test_throws ArgumentError certify(allroots; workers = 0)
+    @test_throws ArgumentError certify(allroots; workers = 1, threading = true)
+    summary = certify(allroots; progress = false, summary = true)
+    @test summary isa CertificationSummary && ndistinct_certified(summary) == 2
+    empty_result = HomotopyContinuation._empty_monodromy_result(allroots.system,
+        ComplexF64[], :invalid_start, MonodromyOptions(), allroots.statistics, 1)
+    @test isempty(certificates(certify(empty_result; progress = false)))
+    @test ncertified(certify(empty_result; progress = false, summary = true)) == 0
     for graph in (:K4, :petal)
         R = monodromy_solve(A, [[1.0], [-1.0]], [1.0]; graph,
             distance = (x,y) -> abs(x[1]^2 - y[1]^2), max_loops_no_progress = 2,

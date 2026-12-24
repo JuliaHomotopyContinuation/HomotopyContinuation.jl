@@ -9,6 +9,8 @@ Track one start at a time with a reusable solver. A Boolean mask selects
 start indices. The iterator retains no earlier path records. Individual
 paths have no cross-path checks. Use `certify(F, iterator)` to compare
 their regular endpoints. Use a single task for each iterator.
+The iterator retains the same seed and start system information as a
+[`Result`](@ref), including after [`bitmask_filter`](@ref).
 
 The callback receives each successful record. Return true to stop before
 the next start. A result with untracked paths has `stopped == true` and
@@ -24,16 +26,21 @@ struct ResultIterator{S,A,M,F}
     projective_groups::Union{Nothing,Vector{Vector{Int}}}
     # A reusable solver can change its target between calls to iterate.
     target_parameters::Union{Nothing,AbstractVector}
+    start_system::Symbol
+    seed_from_solver::Bool
 end
-ResultIterator(S, starts, mask, run, rtol) =
-    ResultIterator(S, starts, mask, run, rtol, nothing, nothing, nothing)
-ResultIterator(S, starts, mask, run, rtol, seed) =
-    ResultIterator(S, starts, mask, run, rtol, seed, nothing, nothing)
+ResultIterator(S, starts, mask, run, rtol, seed = nothing, groups = nothing, target = nothing) =
+    ResultIterator(S, starts, mask, run, rtol, seed, groups, target, :none, false)
+function with_fields(it::ResultIterator; mask = it.mask, seed = it.seed,
+        projective_groups = it.projective_groups, start_system = it.start_system,
+        seed_from_solver = it.seed_from_solver)
+    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, seed, projective_groups,
+        it.target_parameters, start_system, seed_from_solver)
+end
 _with_seed(it::ResultIterator, seed) =
-    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed, it.projective_groups, it.target_parameters)
+    with_fields(it; seed, seed_from_solver = false)
 _with_projective_groups(it::ResultIterator, groups::Union{Nothing,Vector{Vector{Int}}}) =
-    isnothing(groups) ? it :
-        ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups, it.target_parameters)
+    isnothing(groups) ? it : with_fields(it; projective_groups = groups)
 
 """
     solver(it::ResultIterator)
@@ -67,16 +74,17 @@ end
 
 Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = _print_block(io) do io
     _print_header(io, "ResultIterator")
-    println(io, "•  start solutions: ", _start_solutions_name(it.starts))
+    println(io, "• start solutions: ", _start_solutions_name(it.starts))
     S = it.solver
     if hasproperty(S, :base_H)
         H = try unwrap_homotopy(S.base_H) catch; S.base_H end
-        println(io, "•  homotopy: ", nameof(typeof(H)))
+        println(io, "• homotopy: ", nameof(typeof(H)))
     end
-    isnothing(it.mask) || println(io, "•  filtering bitmask")
+    isnothing(it.mask) || println(io, "• filtering bitmask")
     # Information that v2 did not have.
     n = length(it)
-    println(io, "•  $n $(_plural("path", n))")
+    println(io, "• $n $(_plural("path", n))")
+    _show_solve_settings(io, it)
 end
 
 """Evaluate the predicate once per selected path. Keep the original start indices."""
@@ -85,7 +93,7 @@ function bitmask_filter(f, it::ResultIterator)
     for r in it
         mask[r.start] = f(r)::Bool
     end
-    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed, it.projective_groups, it.target_parameters)
+    with_fields(it; mask)
 end
 
 function _next_path(it, i)
@@ -130,12 +138,19 @@ function _stream_solve(F, callback; bitmask, expected = nothing, target_paramete
     elseif !isnothing(target_parameters) && !isempty(target_parameters)
         throw(DimensionMismatch("invalid target_parameters"))
     end
-    _stream_auto(Solver(F; kwargs...), callback; bitmask, expected, target_parameters)
+    S = Solver(F; kwargs...)
+    R = _stream_auto(S, callback; bitmask, expected, target_parameters)
+    with_fields(R; start_system = S.start_system)
 end
 
-function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol, target_parameters = nothing)
-    _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol, target_parameters) do i
-        _solve_reusing(S; path_range = i:i, rtol)
+function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol,
+        target_parameters = nothing, path_range = nothing)
+    starts = S.ab_initio.starts
+    indices = isnothing(path_range) ? eachindex(starts) : path_range
+    selected = isnothing(path_range) ? starts : view(starts, indices)
+    _stream_paths(S, selected, callback; bitmask, expected, rtol, target_parameters) do i
+        j = indices[i]
+        _solve_reusing(S; path_range = j:j, rtol)
     end
 end
 
@@ -267,11 +282,12 @@ function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
         println(io, "• start iterator length: ", R.starts)
         println(io, "• tracked paths: ", R.paths)
         c, r = ncertified(R.result), nreal_certified(R.result)
-        println(io, "• individually certified: ", c, " (", r, " real, ", ncomplex_certified(R), " proven nonreal)")
+        println(io, "• individually certified: ", c, " ", _reality_counts(c, r, ncomplex_certified(R)))
         println(io, "• not certified: ", length(certificates(R.result)) - c)
         d, dr = ndistinct_certified(R.result), ndistinct_real_certified(R.result)
         distinctness_proven(R) || _println_warning(io, "• distinctness not proven")
-        print(io, "• distinct certified: ", d, " (", dr, " real, ", ndistinct_complex_certified(R), " proven nonreal)")
+        bound = distinctness_proven(R) ? "" : "at most "
+        print(io, "• distinct certified: ", bound, d, " ", _reality_counts(d, dr, ndistinct_complex_certified(R)))
     end
 end
 """Number of starts before the iterator mask was applied."""

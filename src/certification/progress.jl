@@ -61,6 +61,13 @@ function _finish_proof_progress(r::Union{CertifiedPathResult,Vector{CertifiedPat
     r
 end
 
+function _loop_counts(loop::CertifiedMonodromyLoop, counts = _EMPTY_PROOF_COUNTS)
+    for (i, path) in enumerate(loop.path_results)
+        counts = _add_proof(counts, path, path.certified && loop.permutation[i] != 0)
+    end
+    counts
+end
+
 function _finish_proof_progress(r::Union{CertifiedMonodromyLoop,CertifiedMonodromyGroup})
     records = r isa CertifiedMonodromyLoop ? (r,) : r.loops
     counts = _EMPTY_PROOF_COUNTS
@@ -72,9 +79,7 @@ function _finish_proof_progress(r::Union{CertifiedMonodromyLoop,CertifiedMonodro
         loops += 1
         certified_loops += loop.certified
         inferred += loop.inferred_last_root != 0
-        for (i, path) in enumerate(loop.path_results)
-            counts = _add_proof(counts, path, path.certified && loop.permutation[i] != 0)
-        end
+        counts = _loop_counts(loop, counts)
     end
     _progress(:finish; status = r.certified ? :certified : :incomplete, return_code = code,
         counts..., loops, certified_loops, inferred)
@@ -143,7 +148,8 @@ function _proof_values(p)
         end
         p.finished && p.warning && push!(vals, "First failure" => _label(f.return_code))
     end
-    if (p.finished || p.phase in (:step, :certified_paths)) && haskey(counts, :steps)
+    if p.mode === :certified_tracking && (p.finished || p.phase in (:step, :certified_paths)) &&
+            haskey(counts, :steps)
         push!(vals, "Steps (accepted / rejected)" => "$(counts[:steps]) / $(counts[:rejections])")
     end
     _extra_values!(vals, p)

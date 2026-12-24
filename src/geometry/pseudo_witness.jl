@@ -2198,8 +2198,9 @@ Base.@nospecializeinfer function pseudo_witness_set(W::WitnessSet, @nospecialize
         certify_overdetermined::Bool = false,
         max_loops_no_progress::Int = 4, max_loops::Int = 200,
         max_points::Int = 100_000, max_attempts::Int = 4,
-        @nospecialize(progress = nothing),
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+    progress = _progress_option(progress, show_progress)
     _require_affine(W, "pseudo_witness_set")
     _pseudo_witness_from_witness_entry(W, map, method, UInt64(seed), Float64(tol), workers,
         do_trace, trace_orientations, Float64(trace_tol), retry, certify_overdetermined,
@@ -2248,7 +2249,8 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(F::Union{Nothi
         max_attempts::Int = 4, do_trace::Bool = true,
         trace_orientations::Int = 2, trace_tol::Real = 1e-8,
         tol::Real = 1e-8, certify_overdetermined::Bool = false,
-        @nospecialize(progress = nothing))
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
+    progress = _progress_option(progress, show_progress)
     _pseudo_witness_from_system_entry(F, map, seed_point, seed_points, target_parameters,
         UInt64(seed), workers, max_loops_no_progress, max_loops, max_points, max_attempts,
         do_trace, trace_orientations, Float64(trace_tol), Float64(tol),
@@ -2317,7 +2319,8 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractPr
         max_attempts::Int = 4, do_trace::Bool = true,
         trace_orientations::Int = 2, trace_tol::Real = 1e-8,
         tol::Real = 1e-8, certify_overdetermined::Bool = false,
-        @nospecialize(progress = nothing))
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
+    progress = _progress_option(progress, show_progress)
     _pseudo_witness_from_system_entry(nothing, π, seed_point, seed_points, target_parameters,
         UInt64(seed), workers, max_loops_no_progress, max_loops, max_points, max_attempts,
         do_trace, trace_orientations, Float64(trace_tol), Float64(tol),
@@ -2338,8 +2341,9 @@ Base.@nospecializeinfer function project_decomposition(D::NumericalIrreducibleDe
         prune::Bool = false, certify_overdetermined::Bool = false,
         max_loops_no_progress::Int = 4, max_loops::Int = 200,
         max_points::Int = 100_000, max_attempts::Int = 4,
-        @nospecialize(progress = nothing), @nospecialize(checkpoints = nothing),
-        checkpoint_revision::Int = 1)
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+    progress = _progress_option(progress, show_progress)
     _require_affine(D, "project_decomposition")
     _project_decomposition_impl(D, map, UInt64(seed), workers, method, do_trace,
         trace_orientations, Float64(trace_tol), Float64(tol), retry, prune,
