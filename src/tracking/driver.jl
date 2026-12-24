@@ -151,11 +151,20 @@ end
 end
 
 @inline function _advance_step!(st, t_now, opts, τ, iters, nrm, Θ, rung, h,
-        rules, in_endgame_seg, κ̂)
+        rules, in_endgame_seg, κ̂, power_path = false)
     _record_accepted!(st, t_now, opts, τ, iters, nrm, rung)
     # Continuous Θ-based step recovery (Float64 rung only; escalated DD/QD rungs
     # keep the conservative successes_to_grow cadence for extreme cancellation peaks).
     if rung == F64
+        # A small correction alone cannot exclude a hidden turn. For
+        # xᵈ = a + bt with d ≥ 2, τ = 3/(2 - 1/d) times the distance
+        # to the only branch point. Limit early doubling to half this
+        # distance or less. Linear and constant roots have no such point.
+        if iters == 2 && nrm <= opts.newton_tol &&
+                !(power_path && rules.limit_growth && !in_endgame_seg &&
+                  τ != NO_POLE && isfinite(τ) && 2h <= τ / 4)
+            Θ = NaN
+        end
         apply_f64_step_growth!(st, iters, Θ, opts)
         rules.limit_growth && (st.Δt = min(st.Δt, 2h))
     elseif st.successes ≥ opts.successes_to_grow
@@ -511,7 +520,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             end
             t_now = (SC && st.start_clock) ? st.t : 1.0 - st.r
             _advance_step!(st, t_now, opts, T.τ[], iters, nrm, Θ, rung, h,
-                regular_f64 ? rules : _REGULAR_OFF, in_endgame_seg, κ̂)
+                regular_f64 ? rules : _REGULAR_OFF, in_endgame_seg, κ̂, T.power_path)
             if rung ≥ DOUBLE_DOUBLE && r′ > 0.0
                 cond_lim = rung == QUAD_DOUBLE ? DEESC_QD_COND : DEESC_DD_COND
                 clean = iters ≤ 2 && nrm ≤ opts.newton_tol &&
@@ -537,6 +546,9 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
             end
         else
             here = SC && st.start_clock ? StartTime(st.t) : st.r
+            # A correction within tolerance can still fail a later check.
+            # Its growth estimate is not evidence of a precision stall.
+            regular_f64 && iters == 2 && nrm <= opts.newton_tol && (Θ = NaN)
             retry = _retry_step!(T, st, opts, h, here, nrm, Θ, converged, max_level)
             if retry !== :retry
                 status = retry

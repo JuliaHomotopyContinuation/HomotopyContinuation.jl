@@ -300,3 +300,88 @@ end
         end
     end
 end
+
+@testset "Contraction after a small second correction" begin
+    hc = HomotopyContinuation
+    opts = TrackerOptions()
+    tol = opts.newton_tol
+    decide(k, prev; hard = false, interior = true) =
+        hc._newton_decision(opts, opts.regular, false, interior, k, tol, prev, hard)
+    @test decide(2, 100tol) == (:accept, tol / (100tol))
+    @test isequal(decide(2, 100tol; hard = true), (:reject, NaN))
+    @test isequal(decide(2, 100tol; interior = false), (:accept, NaN))
+    for (k, prev) in ((1, Inf), (2, Inf), (2, NaN), (2, 0.0), (3, 100tol))
+        @test isequal(decide(k, prev), (:accept, NaN))
+    end
+
+    @var x y p
+    F = InterpretedSystem(System([x^16 - p, y^16 - 1], [x, y], [p]))
+    H = ParameterHomotopy(F, [1], [im])
+    starts = [ComplexF64[cispi(i / 8), cispi(-i / 8)] for i in 0:7]
+    T = Tracker(H; options = opts)
+    set_scale!(T, starts)
+    ref = [track(T, x₀) for x₀ in starts]
+    for width in (2, 3, 4, 7, 8)
+        batch = hc.first_pass([H], starts[1:width], opts, 0.0, Dict(:first => 0.0), false)
+        for (i, rec) in enumerate(batch)
+            a, b = ref[i], only(rec.attempts)
+            u, v = starts[i]
+            @test is_success(a) && is_success(b)
+            @test a.accepted_steps == b.accepted_steps < 9
+            @test a.rejected_steps == b.rejected_steps == 0
+            @test norm(a.x - [u * cispi(1 / 32), v], Inf) < 1e-10
+            @test norm(b.x - a.x, Inf) < 1e-10
+        end
+    end
+end
+
+@testset "Two sharp turns can swap roots in both directions" begin
+    # The signs label distinct continuous branches. A reverse pass alone
+    # can miss a swap if it follows the same shortcut on the way back.
+    @var x y p b e c
+    s = (p * (1 - p))^4 - b^4
+    m(t, a) = 2 + t / 8 + a * (t^2 + 0.9t^3)
+    f = (s^2 + e^2) * (x - m(p, c))^2 - (s - im * e)^2
+    F = InterpretedSystem(System([f, y^4 - 1], [x, y], [p, b, e, c]))
+    for gap in (0.015, 0.001)
+        offset = 0.11
+        δ = gap * offset^4
+        H = ParameterHomotopy(F, [0, offset, δ, 0.01], [1, offset, δ, 0.01])
+        function roots(t)
+            d = (t * (1 - t))^4 - offset^4
+            w = (d - im * δ) / hypot(d, δ)
+            [ComplexF64[m(t, 0.01) + σ * w, im^j] for j in 0:3 for σ in (-1, 1)]
+        end
+        a, b₁ = roots(0.0), roots(1.0)
+        for (G, starts, targets) in ((H, a, b₁), (reverse(H), b₁, a)), n in (1, 2, 4, 8)
+            R = solve(G, starts[1:n]; workers = 1, show_progress = false, verify = :all,
+                tearing = :none, detours = :none, targets = :regular, normalize = Inf,
+                endgame = nothing, certify = :none, retrack = ())
+            @test length(R.records) == n
+            for (i, r) in enumerate(R.records)
+                @test r.start == i && r.status == :success && r.reverse == :ok
+                @test norm(r.x - targets[i], Inf) < 1e-8
+            end
+        end
+    end
+end
+
+@testset "Scope of early growth from a small second correction" begin
+    hc = HomotopyContinuation
+    @var x y p q
+    eligible(rows) = hc.ModelKit._is_diagonal_power_system(System(rows, [x, y], [p, q]))
+    @test eligible([3y^3 + p - 2q, x^2 - 1])
+    @test eligible([x - p, y^3 + 2q])
+    @test !eligible([x^2 - p, x^3 - q])
+    @test !eligible([x^2 - p, x * y - q])
+    @test !eligible([x^2 - p, y^3 - x])
+    @test !eligible([x^2 - p * q, y^3 - 1])
+    @test !eligible([x^2 - p^2, y^3 - 1])
+    @test !eligible([x^2 + x - p, y^3 - 1])
+    @test !eligible([x^2 - p, y^3 - q, x - 1])
+    F = InterpretedSystem(System([x^3 - p], [x], [p]))
+    for path in (:linear, :geometric, :arc)
+        H = ParameterHomotopy(F, [1], [im]; path)
+        @test Tracker(H).power_path == (path === :linear)
+    end
+end

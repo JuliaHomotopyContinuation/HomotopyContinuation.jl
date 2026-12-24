@@ -47,6 +47,13 @@ function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
     ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), weights, L, geo, Ref(1))
 end
 
+# Parameter retargeting changes the endpoints, never this structure.
+_power_path(::AbstractSolverHomotopy) = false
+function _power_path(H::ParameterHomotopy{ModelKit.InterpretedSystem})
+    F = H.F.system
+    H.path === :linear && F isa ModelKit.System && ModelKit._is_diagonal_power_system(F)
+end
+
 # Retarget a `ParameterHomotopy` in place to new start/target parameters `(p, q)` with zero
 # heap allocation (used by reusable `Solver` pools and cached chart homotopies).
 function retarget_homotopy!(H::ParameterHomotopy, p::AbstractVector, q::AbstractVector)

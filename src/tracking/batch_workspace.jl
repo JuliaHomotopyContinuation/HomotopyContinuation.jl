@@ -381,6 +381,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
 end
 
 struct BatchCfg{Tag}
+    power_path::Bool
     opts::TrackerOptions{Tag}
     forcing::Bool
     regular::RegularPathOptions

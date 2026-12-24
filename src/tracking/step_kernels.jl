@@ -797,7 +797,13 @@ end
         det_hard = false, det_early_ok = true)
     tol = opts.newton_tol
     isfinite(nrm) || return (:reject, NaN)
-    nrm <= tol && return (det_hard ? :reject : :accept, NaN)
+    if nrm <= tol
+        det_hard && return (:reject, NaN)
+        # A small second correction still gives the step controller a
+        # contraction estimate. The tolerance alone decides convergence here.
+        Θ = interior && k == 2 && 0.0 < prev < Inf ? nrm / prev : NaN
+        return (:accept, Θ)
+    end
     k > 1 || return (:continue, NaN)
     Θ = nrm / prev
     Θ < opts.max_contraction || return (:reject, Θ)

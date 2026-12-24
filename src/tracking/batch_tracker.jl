@@ -942,7 +942,7 @@ Base.@nospecializeinfer @inline function _batch_accept_and_advance!(W::BatchWork
     _commit_history!(st, slot.h, cfg.regular)
     _use_det(cfg.regular) && _qr_maybe_reanchor!(st, qr_F, qr_w)
     _advance_step!(st, t, opts, slot.τ, slot.conv_iters, slot.last_nrm,
-        slot.conv_Θ, F64, slot.h, cfg.regular, opts.mode !== :main, 0.0)
+        slot.conv_Θ, F64, slot.h, cfg.regular, opts.mode !== :main, 0.0, cfg.power_path)
     _enqueue_or_retire!(W, T_sc, sink, cfg, sid)
     nothing
 end
@@ -1456,6 +1456,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         conv = decision === :accept
         rejected = decision === :reject
         if conv && !_batch_overdet_consistent(W, w, wt, nrm, ntol)
+            nrm <= ntol && (Θ = NaN)
             conv = false
             rejected = true
         end
@@ -1603,7 +1604,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
              W.lu8.tag == BLU_SPLIT || W.lu8.tag == BLU_QR || W.lu8.tag == BLU_CONST_ROW)
         direct_only || fill!(W.U8, zero(eltype(W.x8)))
     end
-    cfg = BatchCfg(opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
+    cfg = BatchCfg(T_sc.power_path::Bool, opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
         pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit)
 
     free_slots = W.free_slots
