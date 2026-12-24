@@ -4,24 +4,112 @@ Start with `using HomotopyContinuation`. You can call `solve`, `monodromy_solve`
 `regeneration`, `decompose` and `trace_test` directly. The examples below
 use this interface. See the [manual](src/index.md) and its [solve examples](src/solve_examples.md).
 
-## Defaults
+## Does the system describe affine or projective points?
 
-- If the equations are homogeneous, `solve`, `nid`, `witness_set`, `regeneration` and
-  `monodromy_solve` work in projective space. Dimensions are projective and solutions are
-  representatives on a random affine chart. Use `projective = false` for the affine cone.
-  A system in one variable is always affine.
+Both v2.24.1 and v3 use the equations to make this choice by default.
+**Check one-variable systems and any code that reads `codim(W)`.**
+These cases can give different results after migration.
+
+An affine solution is a vector. A projective solution is a direction.
+All nonzero multiples of a vector represent the same projective point.
+The zero vector has no direction. A chart equation such as `cᵀx = 1`
+selects one representative. A different chart can change every coordinate
+without changing the point.
+
+For an ordinary polynomial system, check the degree of the terms **within
+each equation**. Each equation can have its own degree. Parameters act as
+coefficients. For example, `x^2 - a*y^2` is homogeneous in `x, y` if `a` is
+a parameter. The equation `x^2 - a` is affine for a generic value of `a`.
+With `variable_groups`, check homogeneity separately in each group.
+
+| Input to `solve` | v2.24.1 default | v3 default |
+|---|---|---|
+| `[x^2 - 1]` | Two affine roots, −1 and 1 | Same |
+| `[x]` with one variable | No projective point | One affine root at 0 |
+| `[x^2 - y^2]` | Two projective points | Same directions, with ratios `x/y = ±1` |
+| `[x, y]` | No projective point | Same. Use `projective = false` to get the affine origin. |
+
+In v3, `projective = :auto` is the default. For `solve` it leaves a single
+variable affine. It also leaves a system affine if every group contains
+only one variable. Use `projective = true` to require homogeneous polynomial
+equations. Use `projective = false` to keep affine coordinates. This choice
+can change the dimension of the solution set. For example, `x^2 - y^2 = 0`
+in affine space gives two lines. Use `nid` or a slice to study them.
+An unsliced affine `solve` throws `FiniteException` in this case.
+
+```julia
+using HomotopyContinuation
+@var x y z
+directions = System([x^2 - y^2], [x, y])
+R = solve(directions; seed = UInt32(17), show_progress = false)
+ratios = [q[1] / q[2] for q in solutions(R)]
+@assert sort(ratios; by = real) ≈ [-1, 1]
+
+origin = System([x, y], [x, y])
+@assert nresults(solve(origin; show_progress = false)) == 0
+A = solve(origin; projective = false, show_progress = false)
+@assert maximum(abs, only(solutions(A))) < 1e-10
+```
+
+### Dimensions and witness sets
+
+For `x^2 + y^2 = 5z^2` the projective curve has dimension 1 in a
+projective plane of dimension 2. In v2, `codim(W)` included the chart
+equation and returned 2. In v3 it gives the geometric codimension, 1.
+The degree stays 2. The affine cone has dimension 2 in a space of dimension 3.
+
+```julia
+C = System([x^2 + y^2 - 5z^2], [x, y, z])
+curve = witness_set(C; seed = 17, show_progress = false)
+cone = witness_set(C; projective = false, seed = 17, show_progress = false)
+@assert (dim(curve), codim(curve), degree(curve)) == (1, 1, 2)
+@assert (dim(cone), codim(cone), degree(cone)) == (2, 1, 2)
+```
+
+For homogeneous equations in several declared groups, `solve` can use one
+chart per group. For a product of projective spaces, use `projective_nid`
+or `projective_witness_sets`. The ordinary `nid` and `witness_set` require
+an explicit choice for these systems. Use `projective = false` for the affine cone.
+
+## Does the computation change?
+
+Yes. The same geometry can give different path counts, timings, order of
+solutions and last digits. Compare residuals and sets of roots. For projective
+points compare ratios using a nonzero coordinate in each group.
+
+- **Start systems.** With no supplied starts, v2 used `:polyhedral` by default
+  and `:total_degree` for declared variable groups. V3 uses `:auto`. It can
+  select a polyhedral, total-degree or multihomogeneous start system. It can
+  also eliminate variables before tracking. Use `tearing = :none` to disable
+  that step. To compare runs, select the same start system and pass the same
+  options to `paths_to_track` and `solve`. For a parameterized system in v3,
+  give `paths_to_track` the target parameter values.
+- **Phases.** In both versions `solve(G, F, starts)` uses `gamma = 1` by
+  default. In v3 `gamma = nothing` selects a random phase for this call.
+  A direct `solve(F; start_system = :total_degree)` selects its own phases
+  in v3. Remove the v2 `γ` or `gamma` option from that call.
+- **Tracking and certification.** V3 can retry paths and check endpoints with
+  interval arithmetic. A certificate proves a root near an endpoint. It does
+  not prove which start led to it. Inspect the path records separately.
+- **Randomness.** A fixed seed helps repeat a run within a version. The two
+  versions can draw different charts, slices or start systems with the same seed.
+
+For example, the start system changes the amount of work for the same equations.
+
+```julia
+P = System([x^2 + y - 1, x*y - 1], [x, y])
+@assert paths_to_track(P; start_system = :polyhedral) == 3
+@assert paths_to_track(P; start_system = :total_degree) == 4
+```
+
+## Other defaults
+
 - `solve`, `monodromy_solve` and `nid` draw a new random seed for each call.
   Use `seed = seed(R)` to repeat a computation. With `checkpoints` the default seed is fixed.
 - `solve` returns a `Result` with one `PathResult` per path. If there are too
   few equations for isolated solutions, `solve(F)` throws a `FiniteException`.
-- `solve(G, F, starts)` uses `gamma = 1`. Supply `gamma = nothing` to draw a random phase.
 - `nsingular(R)` counts distinct singular solutions of a stored result.
   Use `counting_multiplicities = true` to count all paths to them.
-
-When the equations are homogeneous in several variable groups, `nid` and
-`witness_set` require an explicit choice. Use `projective_nid` or
-`projective_witness_sets` for products of projective spaces.
-Use `projective = false` for the affine cone.
 
 ## Replacements for v2 settings
 
@@ -32,8 +120,26 @@ Use `projective = false` for the affine cone.
 | `TrackerParameters` and its constants | Use `TrackerOptions` or `tracker_options = (parameters = :conservative,)`. |
 | `BSPPartition`, `bsp` and the tree statistics | Version 3 uses a spatial index. Use the iterator counts below to inspect the work. |
 
-The optional `HomotopyContinuation.HCCompat` adapter still accepts the old
-endgame budget and partition options. Use the main module for new code.
+### Scripts that import `HomotopyContinuation.HCCompat`
+
+The v2 package used `using HomotopyContinuation`. The optional `HCCompat`
+module is a v3 adapter. To use the main module directly, check these calls
+before you change the import.
+
+| Call through `HCCompat` | Call through `HomotopyContinuation` |
+|---|---|
+| `solve(F, x; target_parameters = q)` without start parameters | The adapter discards the supplied vector and solves from scratch. Use `solve(F; target_parameters = q)`. To track known starts, also supply `start_parameters = p`. |
+| `paths_to_track(F)` with free parameters | Supply `target_parameters = q`. The adapter can choose generic values. The actual target can have a different count. |
+| `EndgameOptions(max_endgame_steps = n)` | For a nonnegative integer `n`, use `k = max(1, n)` and `EndgameOptions(finish_budget = k, segment_budget = k, confirm_budget = k, max_total_cost = n)` to reproduce the adapter's limits. |
+| `certify(F, it)` with v2 partition options | Remove `boundaries`, `coordinate`, `max_depth` and `certify_oversized_leaves`. The adapter accepts these options and ignores their values. |
+
+The main module also exports `UniquePoints`, `search_in_radius` and `add!`.
+Qualify these names if another package exports them. If you catch
+`FiniteException`, check the reported deficit before using it as a slice
+dimension. For example, `total_degree` on the conic above reports two
+missing equations in the main module and one through the adapter. The
+projective curve needs one slice. To count the missing equations after
+fixing the scale, use `total_degree(on_affine_chart(C; seed = 12))`.
 
 ## Other interface changes
 
@@ -46,9 +152,6 @@ endgame budget and partition options. Use the main module for new code.
   three-argument form with user-specified intermediate coefficients.
 - ModelKit uses its own symbolic representation. Evaluation does not
   accept the SymEngine `bits` option.
-- Projective codimension uses the projective ambient dimension. For example,
-  a plane conic has codimension one. In v2 the affine slice dimension
-  could give two for this example.
 - As in v2, `real_solutions` and `nreal` include finite singular roots.
   Add `only_nonsingular = true` to exclude them. Filters on a vector of
   path results retain all selected paths because a vector has no clusters.
@@ -75,6 +178,17 @@ Use `path_results(R)` to inspect every path, including failures.
 `results(R)` selects one record per finite endpoint. `solutions(R)`
 selects regular solutions. Set `only_nonsingular = false` to include
 singular endpoints. Set `multiple_results = true` to retain repeated paths.
+
+### Read the result and check uncertain endpoints
+
+V3 uses a short form for `sprint(show, R)`. Use
+`sprint(show, MIME"text/plain"(), R)` to save the full REPL display.
+The line with the solution count can include endpoints in `R.unsure`.
+These are endpoints for which the solver could not decide convergence
+or distinguish nearby roots. Check `R.unsure` and `R.conflicts` before
+you use `nsolutions(R)` as a count of distinct roots. Use
+`ndistinct_certified(C)` to count the distinct roots proved by `certify`.
+This count alone does not establish that the list is complete.
 
 As in v2, `is_success(r)` for a `PathResult` accepts finite singular
 solutions. Use `is_nonsingular(r)` to require a regular solution. The
