@@ -410,6 +410,12 @@ tests a custom distance for the triangle inequality on a few points, as in versi
 compares with all points if it fails. Set `triangle_inequality = false` if you are not sure. These options cannot be used
 with a group action or with `duplicate_check = :certified`.
 
+A search can find the requested number of points at other parameter values.
+After tracking back, v3 applies the same distance and tolerances at the
+requested parameters. If two points now belong to one group, v3 keeps one
+representative. A run that would otherwise be complete reports
+`:incomplete_return` in this case.
+
 Use HomotopyContinuation's [class comparison](README_v3.md#find-one-solution-per-class)
 when the equivalence relation is preserved along every path. Supply
 `same_class(x, y)` or `same_class(x, y, p)` and set `expected_classes`

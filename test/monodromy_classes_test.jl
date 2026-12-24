@@ -99,6 +99,22 @@ using Test, HomotopyContinuation, LinearAlgebra
         @test orbits(r) == [[1]] && isempty(permutations(r; reduced = false))
     end
 
+    @testset "Apply the custom distance at the requested parameters" begin
+        # The projection x ↦ x(x² - 1) separates the two roots away from
+        # p = 1. Both roots project to zero when we return to p = 1.
+        f = System([x^2 - p], [x], [p])
+        project(u) = u[1] * (u[1]^2 - 1)
+        dist(u, v) = abs(project(u) - project(v))
+        r = monodromy_solve(f, [[1.0]], [1.0]; distance = dist,
+            target_solutions_count = 2, seed = 0xb3910c5b151c5aaa, workers = 1,
+            graph = :K4, max_loops_no_progress = 3, show_progress = false)
+        @test r.status === :incomplete_return && !is_complete(r)
+        @test nsolutions(r) == length(unique_points(solutions(r); distance = dist)) == 1
+        @test ndistinct_certified(certification(r)) == 1
+        @test solution(only(results(r))) == only(solutions(r))
+        @test orbits(r) == [[1]]
+    end
+
     @testset "Option contracts" begin
         @test MonodromyOptions(same_class = blocks).tearing === :safe
         @test MonodromyOptions(distance = (u, v) -> norm(u-v)).tearing === :none

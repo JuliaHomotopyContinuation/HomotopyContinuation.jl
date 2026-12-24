@@ -341,10 +341,17 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
     else
         records = _monodromy_records(sols, ids, win_pool.arrivals)
     end
-    # Distinct ordered roots can represent the same class after lifting or
-    # return transport. Never report a complete result after losing a class.
-    if opts.comparison isa _ClassComparison && (need_transport || plan !== nothing)
-        kept = _class_representatives(sols, p_out, opts.comparison.same_class)
+    # Lifting and transport can identify points that were distinct in the
+    # discovery fiber. Apply the requested comparison at the returned points.
+    comparison = opts.comparison
+    if comparison !== nothing && (need_transport || plan !== nothing)
+        kept = if comparison isa _ClassComparison
+            _class_representatives(sols, p_out, comparison.same_class)
+        else
+            first.(_point_groups(sols; distance = comparison.distance,
+                triangle_inequality = comparison.triangle_inequality,
+                atol = comparison.atol, rtol = comparison.rtol))
+        end
         if length(kept) != length(sols)
             return_ok = false
             sols = sols[kept]
