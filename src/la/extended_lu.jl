@@ -1,7 +1,7 @@
 # Extended-precision LU (`ExtendedLU{E}`, `SplitDDLU`) unified via storage traits,
 # plus shared LU contract helpers (`ldiv_adjoint!`, `inv_matrix!`, `condest_1norm!`).
 
-using .ModelKit: dd_complex, dd_limbs, dd_submul_limbs
+using ModelKit: dd_complex, dd_limbs, dd_submul_limbs
 
 _lead_abs2(z::Complex) = abs2(ComplexF64(z))
 

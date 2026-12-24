@@ -9,7 +9,7 @@
 # - Fixed start-index chunks (`BATCH_CHUNK`) ensure 100% bitwise determinism across
 #   `workers = 1, 2, 4, ...`.
 
-using .ModelKit: ComplexVec, ComplexVec8, TaylorVector
+using ModelKit: ComplexVec, ComplexVec8, TaylorVector
 
 const BATCH_W = 8
 const BATCH_POOL = 32

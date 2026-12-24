@@ -1,0 +1,28 @@
+name = "ModelKit"
+uuid = "15e1f96b-f15a-4a6c-8bb8-b8047915ec64"
+version = "0.1.0-DEV"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
+MultivariatePolynomials = "102ac46a-7ee4-5c85-9060-abc95bfdeaa3"
+Preferences = "21216c6a-2e73-6563-6e65-726566657250"
+Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
+
+[compat]
+Arblib = "1.2"
+LinearAlgebra = "1"
+MultiFloats = "3.3"
+MultivariatePolynomials = "0.5, 0.6"
+Preferences = "1"
+Serialization = "1"
+julia = "1.13"
+
+[extras]
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Random", "Test"]

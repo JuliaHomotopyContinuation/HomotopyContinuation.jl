@@ -1,4 +1,4 @@
-include("../test_systems.jl")
+include("test_systems.jl")
 
 function _e2e_acb_vec(v, prec::Int)
     out = Arblib.AcbRefVector(length(v); prec = prec)
@@ -224,7 +224,7 @@ end
     end
 
     @testset "interpreted [$E] against Acb" for (E, tol) in
-                                                ((ComplexDF64, 1e-28), (HomotopyContinuation.ComplexQD, 1e-58))
+                                                ((ComplexDF64, 1e-28), (ModelKit.ComplexQD, 1e-58))
         # Inputs with digits below Float64 resolution: a tape of lower precision than E
         # loses them. The reference runs the AcbRefVector tape at 320/512-bit precision.
         r(k...) = E.(randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1e-20 .+
@@ -371,7 +371,7 @@ end
     end
 
     @testset "InterpretedHomotopy [$E] against Acb" for (E, tol) in
-                                                        ((ComplexDF64, 1e-28), (HomotopyContinuation.ComplexQD, 1e-58))
+                                                        ((ComplexDF64, 1e-28), (ModelKit.ComplexQD, 1e-58))
         @var __t__
         H = InterpretedHomotopy(Homotopy(
             (1 - __t__) .* system.expressions + __t__^2 .* system.expressions,
@@ -455,7 +455,7 @@ end
 end
 
 @testset "elementary functions, interpreted [$E] against Acb" for (E, tol) in
-                                                               ((ComplexDF64, 1e-28), (HomotopyContinuation.ComplexQD, 1e-58))
+                                                               ((ComplexDF64, 1e-28), (ModelKit.ComplexQD, 1e-58))
     # Every transcendental op (and its derivatives in the Jacobian and Taylor tapes) in the
     # precision of the input; the reference runs the AcbRefVector tape at 320/512-bit precision.
     @var x y a b

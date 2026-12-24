@@ -8,10 +8,10 @@ import LinearAlgebra
 import MixedSubdivisions
 import Random
 
-include("ModelKit.jl")
-import .ModelKit: is_real, worker_system, certification_system
-using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
-    ComplexDF64, ComplexQD,
+@reexport using ModelKit
+import ModelKit: is_real, worker_system, certification_system
+using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+    ComplexDF64, ComplexQD, _quick_evaluator,
     BALL_U, up, down, ddup, l1, rot_i,
     CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
     _disk_dist_up, _disk_dist_down, disk_mag, dddisk_mag, TaylorModel3,
