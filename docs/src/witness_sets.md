@@ -65,7 +65,23 @@ N = NumericalIrreducibleDecomposition(dec)
 N #hide
 ```
 
-Membership in witness sets can be tested.
+Use `membership(points, W)` to check several points in one call. The
+solver returns the answers in input order. It can reuse the slice direction
+and the certificate checks on the original witnesses.
+
+```@example membership
+using HomotopyContinuation
+@var x y
+F = System([y - x^2], [x, y])
+L = LinearSubspace([0 1], [1])
+W = witness_set(F, L, [[-1, 1], [1, 1]])
+answers = membership([[2, 4], [2, 5], [0, 0]], W)
+@assert answers == [true, false, true] #hide
+answers #hide
+```
+
+All three queries use the same two witnesses. An incomplete sample can
+give `missing`. Check for this value before you count the members.
 
 ```@docs
 membership

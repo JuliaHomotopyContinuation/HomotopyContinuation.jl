@@ -259,3 +259,23 @@ and six times with two points. The separate verification rejected each
 partial result. For all 20 seeds, partitioning the supplied three points
 gave one group that passed the trace test. Only the experiment and the
 regression test use the larger limit. The solver default remains 5.
+
+## Membership in a witness set
+
+Run [membership.jl](membership.jl) with Julia 1.13 and each project in turn.
+
+```sh
+julia --startup-file=no --threads=1 --project=. benchmarks/nag/membership.jl > v3.tsv
+julia --startup-file=no --threads=1 --project=/path/to/v2.24.1 benchmarks/nag/membership.jl > v2.tsv
+```
+
+Each row gives the time and memory for 64 queries. The script checks
+every answer in input order. It runs each batch three times before it
+records 15 measurements. Compare the median time for each case and mode.
+Check that the compilation time is zero.
+
+The first case uses 64 different points on the parabola. None are on
+the witness slice. The other cases include points off the equations,
+known witnesses and points on a different component of the same system.
+Compare `two_parabolas` and `expanded` to see the cost of path tracking
+when the equations do not give explicit factors.

@@ -465,12 +465,12 @@ function _on_system(chk::_OnSystemChecker, x; tol = 1e-8)
 end
 
 # Use a scale for each row so that a small coefficient alone cannot pass a test.
-function _on_system(F, x; tol = 1e-8)
+function _on_system(F, x; tol = 1e-8, terms = nothing)
     all(isfinite, x) || return false
     vals = F(x)
-    for (f, v) in zip(expressions(F), vals)
+    for (k, (f, v)) in enumerate(zip(expressions(F), vals))
         iszero(v) && continue
-        E, C = exponents_coefficients(f, variables(F))
+        E, C = isnothing(terms) ? exponents_coefficients(f, variables(F)) : terms[k]
         scale = sum(abs(ComplexF64(C[j])) * prod(max(1.0, abs(x[i]))^E[i,j]
             for i in eachindex(x)) for j in eachindex(C))
         isfinite(scale) && abs(v) <= tol * scale || return false
@@ -538,7 +538,7 @@ end
 
 # The equations of `W` without the factors that vanish at none of the witness points.
 # The variety of `W` stays a component, but other components on these factors disappear.
-function _component_system(W::WitnessSet)
+function _component_system(W::WitnessSet; tol = 1e-8)
     (isempty(W.points) || !ModelKit.is_polynomial(W.system)) && return W.system
     vars = variables(W.system)
     rows = Expression[Expression(f) for f in ModelKit.inline_defs(W.system)]
@@ -549,7 +549,7 @@ function _component_system(W::WitnessSet)
         factors = [ModelKit._expr_from_id(i)^e for (i, e) in node.mul_factors]
         keep = filter(factors) do g
             G = System([g], vars)
-            any(x -> _on_system(G, x), W.points)
+            any(x -> _on_system(G, x; tol), W.points)
         end
         isempty(keep) || length(keep) == length(factors) ? f : prod(keep)
     end

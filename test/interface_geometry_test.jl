@@ -49,7 +49,7 @@
     @test membership(part, W.points[2]) === :inconclusive
 end
 
-@testset "Batch membership uses the same paths as individual queries" begin
+@testset "Batch membership and individual slice moves" begin
     HC = HomotopyContinuation
     @var x y z
     W = witness_set(System([y-x^2], [x, y]), LinearSubspace([0 1], [1]),
@@ -76,6 +76,66 @@ end
     Q = witness_set([x^2 + y^2 - z^2]; dim = 1, seed = 3)
     queries = [[3,4,5], [0,1,1], [0,1,2], [6,8,10]]
     @test isequal(membership(queries, Q), [membership(p, Q) for p in queries])
+end
+
+@testset "Membership by a complete certified slice" begin
+    HC = HomotopyContinuation
+    @var x y z
+    L = LinearSubspace([0 1], [1])
+    F = System([y-x^2], [x, y])
+    W = witness_set(F, L, [[-1, 1], [1, 1]])
+    P = [ComplexF64[t, t^2] for t in ((2i-65)/128 for i in 1:64)]
+    @test all(membership(P, W; threading = false))
+    batch = HC._MembershipBatch(W)
+    @test all(p -> HC._membership_status(W, p, batch) === :member, P)
+    @test !isnothing(batch.proof) && isnothing(batch.pool[])
+    @test isnothing(batch.trace)
+    # A supplied subset cannot use the degree bound. Repeating an omitted
+    # witness must not turn an inconclusive answer into a negative one.
+    U = witness_set(F, L, [[1, 1]])
+    @test isnothing(HC._membership_proof(U, UInt64(0)))
+    @test all(ismissing, membership([[-1, 1], [-1, 1]], U))
+    W.points[2] .= W.points[1]
+    @test isnothing(HC._membership_proof(W, UInt64(0)))
+
+    # The generic slice of the graph has degree three after elimination.
+    G = System([y-x^2, z-x*y], [x, y, z])
+    starts = [ComplexF64[a, a^2, 1] for a in (cispi(2k/3) for k in 0:2)]
+    T = witness_set(G, LinearSubspace([0 0 1], [1]), starts)
+    @test !isnothing(HC._membership_proof(T, UInt64(0)))
+    @test membership([[2, 4, 8], [2, 4, 9]], T) == [true, false]
+
+    # Different floating-point evaluation orders can straddle the tolerance.
+    C = witness_set(System([y-x^3], [x,y]), L, [[p[1], 1] for p in starts])
+    a = ComplexF64[1.0000000024876157 + 6.1851607039570794e-9im, 1]
+    @test isequal(membership([a, a], C), fill(membership(a, C), 2))
+
+    # A tiny residual is insufficient, and a singular query needs tracking.
+    M = LinearSubspace([1 0], [1])
+    V = witness_set(System([y^2-1e-10], [x,y]), M, [[1, 1e-5], [1, -1e-5]])
+    @test membership([[2, 0], [2, 1e-5]], V) == [false, true]
+    cusp = witness_set(System([y^2-x^3], [x,y]), L, [[p[1], 1] for p in starts])
+    @test membership(cusp, [0, 0]) === :member
+    pole = witness_set(System([y/(x-2)], [x,y]); dim = 1, seed = 0)
+    @test membership([[2, 0], [3, 0]], pole) == [false, true]
+end
+
+@testset "Membership separates nearby components" begin
+    @var x y
+    L = LinearSubspace([1 0], [1])
+    for (gap, seed, a, tol) in ((5e-8, 3, 2.0, 1e-8), (1e-7, 5, 1.0, 1e-8), (1e-9, 0, 2.0, 1e-12))
+        # The expanded form has no explicit factor. It requires a slice move.
+        for f in (y*(y-gap), y^2-gap*y)
+            W = witness_set(System([f], [x,y]), L, [[1, 0]])
+            P = [[a, gap], [a, 0.0], [a, gap]]
+            @test membership(W, P[1]; seed, tol) === :nonmember
+            @test membership(W, P[2]; seed, tol) === :member
+            @test membership(P, W; seed, atol = tol, rtol = tol) == [false, true, false]
+            store = MemoryCheckpoints()
+            @test membership(P, W; seed, tol, checkpoints = store) == [false, true, false]
+            @test !isempty(store.records)
+        end
+    end
 end
 
 @testset "Monodromy and decomposition calls from v2 scripts" begin

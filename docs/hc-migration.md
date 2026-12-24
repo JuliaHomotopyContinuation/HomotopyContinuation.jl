@@ -572,14 +572,27 @@ Intersection with a rational equation also excludes the original poles.
 `membership(point, W)` can return `missing` if HomotopyContinuation cannot decide.
 Check `ismissing` before using this result as a Boolean. The HomotopyContinuation call
 `membership(W, point)` returns `:member`, `:nonmember` or `:inconclusive`.
-Both use the trace test to decide whether witness points are missing. This is numerical evidence.
 `point in W` returns a Boolean and throws an error if the test is inconclusive.
 `membership(point, D)` returns the components of a decomposition that contain the point.
 
-Use `membership(points, W)` to check a list in input order. As in v2, the
-solver can reuse tracking workspaces. In v3 this applies to repeated slice
-moves for up to eight witness points. A move that can change the coordinate
-system uses a separate solve. Checkpoint replay also uses separate solves.
+Use `membership(points, W)` to check a list in input order. For affine
+queries, v2 chose one random slice direction for the list. It moved the
+slice and stopped at the first matching endpoint.
+
+V3 can avoid these moves for a complete polynomial intersection. It first
+checks that the number of distinct certified witnesses reaches a degree
+bound. For example, a generic line cuts the parabola `y = x^2` at two
+points. With both witnesses, v3 can certify a root on a slice through the
+query. The entire root enclosure must fit within the requested tolerance.
+If an equation excludes the entire tolerance region, v3 can reject the
+point. A small residual alone cannot establish membership.
+
+If the test cannot decide, v3 moves the slice and checks the paths. The
+same applies to checkpoint replay. For a supplied sample, v3 can use a
+trace test before it excludes a point. This gives numerical evidence of
+completeness. V3 reuses this evidence within the list. It still checks
+the endpoints for each query. A small move with up to eight witnesses
+can reuse the same tracking workspace.
 
 ## Options and defaults
 

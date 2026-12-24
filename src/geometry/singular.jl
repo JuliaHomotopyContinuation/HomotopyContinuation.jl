@@ -362,16 +362,17 @@ end
 
 Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSet,
     x::Vector{ComplexF64}, seed::UInt64, alternate::Bool, workers::Int,
-    @nospecialize(checkpoints), checkpoint_revision::Int)
+    @nospecialize(checkpoints), checkpoint_revision::Int, tol::Float64 = 1e-8,
+    @nospecialize(intrinsic = :auto))
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     square = _witness_square(W.support, L, isnothing(W.square))
     C = certify(isnothing(square) ? _sliced_system(W.support, L) : square, [x])
     cert = only(certificates(C))
     is_certified(cert) || return false
-    LinearAlgebra.norm(cert.solution - x, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(x, Inf)) ||
+    LinearAlgebra.norm(cert.solution - x, Inf) <= tol * max(1, LinearAlgebra.norm(x, Inf)) ||
         return false
     tracking = W.support
-    intrinsic = alternate ? true : :auto
+    alternate && (intrinsic = true)
     if alternate && length(tracking) > dim(W.slice)
         rows = _square_rows(tracking, dim(W.slice), Random.Xoshiro(seed))
         tracking = System(rows, variables(tracking))

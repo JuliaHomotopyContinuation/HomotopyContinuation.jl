@@ -127,11 +127,123 @@ end
     (false, false)
 end
 
+# As for slice monodromy, vary only the right hand side b = A*y.
+struct _MembershipProof
+    cache::CertifyCache
+    A::Matrix{ComplexF64}
+    p::Vector{ComplexF64}
+end
+
+# Never share mutable solver or certification workspaces between callers.
+mutable struct _MembershipBatch
+    pool::Union{Nothing,Base.RefValue{Any}}
+    trace::Union{Nothing,Bool}
+    proof::Union{Nothing,_MembershipProof}
+    tried::Bool
+end
+function _MembershipBatch(W::WitnessSet)
+    pool = 0 < degree(W) <= 8 ? Ref{Any}(nothing) : nothing
+    _MembershipBatch(pool, nothing, nothing, false)
+end
+
+function _membership_trace(W, seed, workers, batch)
+    isnothing(batch) && return _passes_trace_test(W, seed, workers)
+    if isnothing(batch.trace)
+        batch.trace = _passes_trace_test(W, seed, workers)
+    end
+    batch.trace::Bool
+end
+
+function _attains_membership_bound(F, d, D)
+    bound = _checked_bezout_product(degrees(F))
+    D == bound && return true
+    # For graph equations such as y=x², z=xy, eliminate constant pivots
+    # before counting. Keep a generic slice with symbolic coefficients.
+    # This gives degree 3 instead of 4 for the twisted cubic.
+    D < bound && length(F) > 1 && _sys_has_linear_pivot_cand(F) || return false
+    G = _build_slice_system(F, d).system
+    reduced_bound = ModelKit.solver_cache!(G, :membership_bound) do
+        T = ModelKit.tear(ModelKit.exact_system(G))
+        _checked_bezout_product(degrees(T.system))
+    end
+    D == reduced_bound
+end
+
+# D distinct regular points persist under a small generic slice perturbation.
+# If D attains the upper bound, no component of the expected dimension can be
+# missing. A regular root of another square slice belongs to the represented set.
+# A trace pass (or assume_complete) alone does not imply this for a component.
+function _membership_proof(W::WitnessSet, seed::UInt64)
+    0 < dim(W) < ambient_dim(W) && degree(W) > 0 && !W.residual &&
+        W.coverage !== :partial && isnothing(W.square) && !isnothing(W.certification) &&
+        length(W.support) == dim(W.slice) && ModelKit.is_polynomial(W.system) &&
+        W.system == W.support || return nothing
+    F = W.support
+    if !_attains_membership_bound(F, dim(W), degree(W))
+        # A product may describe other components. Factor selection is only a
+        # proposal. Check the selected roots against the original equations below.
+        isempty(F.defs) || return nothing
+        F = _component_system(W; tol = eps())
+        F !== W.system && length(F) == dim(W.slice) || return nothing
+        _attains_membership_bound(F, dim(W), degree(W)) || return nothing
+    end
+    G, p = _slice_equations(F, W.slice)
+    cache = certify_cache(G)
+    # Recheck the current points and slice. Both contain mutable arrays.
+    C = certify(G, W.points, p; cache, level = :mild, refine_solution = false,
+        workers = 1, show_progress = false)
+    ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return nothing
+    if F !== W.support
+        # Each reduced equation divides its original row. A root inside the
+        # original uniqueness box must be that witness, even for close factors.
+        H, q = _slice_equations(W.support, W.slice)
+        original = certify(H, W.points, q; level = :mild, refine_solution = false,
+            workers = 1, show_progress = false)
+        for (c, a) in zip(certificates(C), certificates(original))
+            is_certified(a) && isnothing(a.arb_uniqueness) && isnothing(c.arb_enclosure) &&
+                inside(c.enclosure, a.uniqueness) || return nothing
+        end
+    end
+    L = rand_subspace(zeros(ComplexF64, ambient_dim(W)); codim = dim(W), real = false,
+        rng = Random.Xoshiro(seed))
+    _MembershipProof(cache, L.A, _subspace_to_params(L))
+end
+
+function _membership_proof!(batch::_MembershipBatch, W, seed)
+    if !batch.tried
+        batch.proof = _membership_proof(W, seed)
+        batch.tried = true
+    end
+    batch.proof
+end
+
+function _certified_membership(proof::_MembershipProof, y, radius)
+    (; cache, A, p) = proof
+    m = length(y) - size(A, 1)
+    LinearAlgebra.mul!(view(p, (length(A) + 1):length(p)), A, y)
+    # Exclude only on an equation of the variety. The slice rows do not
+    # constrain membership in the variety itself.
+    for i in eachindex(y)
+        cache.xb[i] = CDisk(y[i], radius)
+    end
+    ModelKit.execute!(cache.rb, cache.eval_ball, cache.xb, p)
+    for i in 1:m
+        z = cache.rb[i]
+        isfinite(z) && abs_down(z.m) > z.r && return :nonmember
+    end
+    c = certify_endpoint!(cache, y, p, 1; level = :mild, refine_solution = false,
+        real_system = false)
+    is_certified(c) && isnothing(c.arb_enclosure) || return :inconclusive
+    all(i -> disk_mag(c.enclosure[i] - CDisk(y[i])) <= radius, eachindex(y)) ||
+        return :inconclusive
+    :member
+end
+
 # Reuse one private homotopy and solver pool for successive small membership moves.
 # The same seed gives the same slice twist on every worker, as in the one-shot solve.
-function _membership_records!(cache, W, L, seed, workers)
+function _membership_records!(cache, W, L, seed, workers, intrinsic = :auto)
     if isnothing(cache[])
-        H = linear_subspace_homotopy(W.support, W.slice, L; rng = Random.Xoshiro(seed))
+        H = linear_subspace_homotopy(W.support, W.slice, L; intrinsic, rng = Random.Xoshiro(seed))
         options, retrack, _, endgame, deflation, detours =
             _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
         pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, min(workers, degree(W)))
@@ -238,7 +350,7 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
     # A linear pair can require a new chart. Large shifts can change the coordinate system.
     records = if !isnothing(cache) && !(is_linear(W.slice) && is_linear(L)) &&
             !_large_subspace_shift(W.slice, L)
-        _membership_records!(cache, W, L, seed, workers)
+        _membership_records!(cache, W, L, seed, workers, intrinsic)
     else
         _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
     end
@@ -257,14 +369,19 @@ end
     membership(W, x; assume_complete=false, tol=1e-8, ...)
 
 Test whether the point `x` lies on the variety of `W`. A point off the equations is a
-`:nonmember`. For all other points, the slice moves through `x`. The result is `:member` if
-a path ends at `x`. It is `:nonmember` if every path arrives and none ends at `x`, provided
-that `W` passes the trace test. Otherwise the result is `:inconclusive`: a path failed, or
-witness points are missing. Before excluding a point on the equations, the solver
-checks two slice directions for a supplied or partial sample without a trace verdict.
-For a projective variety every nonzero multiple of `x` gives the same result.
-`assume_complete = true` skips this check. The tolerance `tol` is numerical. No
-equality proof follows from a close match.
+`:nonmember`. A match with a witness point gives `:member`. For a projective variety
+every nonzero multiple of `x` gives the same result.
+
+If the certified witnesses attain a degree bound, the solver can test a slice through
+`x` directly. A certified root within tolerance gives `:member`. An equation that excludes
+the entire tolerance region gives `:nonmember`. Otherwise the solver moves the witness
+slice. A path that ends at `x` gives `:member`. To return `:nonmember` after a move, the
+solver checks that every path arrived at a distinct regular point and none matched.
+For a supplied or partial sample without a trace verdict, it also checks two slice
+directions. `assume_complete = true` skips only this trace check.
+
+The result is `:inconclusive` if the available evidence cannot decide membership.
+The tolerance `tol` is numerical. A close match does not prove exact equality.
 Use `progress` or `show_progress` to report the number of points checked.
 """
 function membership(W::WitnessSet, x::AbstractVector;
@@ -314,14 +431,27 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
         end
         all(isfinite, ModelKit.exact_system(W.system)(Y_ball)) || return :nonmember
     end
-    _on_system(W.support, y; tol) || return :nonmember
-    near(p) = LinearAlgebra.norm(p - y, Inf) <= tol * max(1.0, LinearAlgebra.norm(y, Inf))
+    terms = isnothing(cache) ? nothing : _row_terms(W.support)
+    _on_system(W.support, y; tol, terms) || return :nonmember
+    radius = tol * max(1.0, LinearAlgebra.norm(y, Inf))
+    near(p) = all(i -> abs(p[i] - y[i]) <= radius, eachindex(p, y))
     any(near, W.points) && return :member
+    if isnothing(checkpoints)
+        proof = isnothing(cache) ? _membership_proof(W, seed) : _membership_proof!(cache, W, seed)
+        if !isnothing(proof)
+            status = _certified_membership(proof, y, radius)
+            status === :inconclusive || return status
+        end
+    end
     L = rand_subspace(y; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
+    pool = isnothing(cache) ? nothing : cache.pool
+    # A single witness can select just one of two nearby lines. In local
+    # coordinates a path can switch lines and still pass the reverse check.
+    intrinsic = degree(W) == 1 && !W.projective && W.coverage !== :degree_bound ? false : :auto
     points, ok, matched = _transport_membership(W, L, near, tol, seed, workers, checkpoints,
-        checkpoint_revision, :auto, cache)
+        checkpoint_revision, intrinsic, pool)
     matched && return :member
-    if !ok
+    if !ok && intrinsic === :auto
         # A local coordinate chart can lose rank at the requested point.
         # Retry in ambient coordinates before reporting an incomplete move.
         points, ok, matched = _transport_membership(W, L, near, tol, seed, workers, checkpoints,
@@ -331,7 +461,8 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
     if !ok && 0 < dim(W) < ambient_dim(W)
         # For regular query points, a 1-path reverse move back to W.slice can confirm membership
         # even when another forward path failed. Otherwise retry with a fresh slice L₂ through y.
-        _returns_to_witness_impl(W, y, seed, false, workers, checkpoints, checkpoint_revision) && return :member
+        _returns_to_witness_impl(W, y, seed, false, workers, checkpoints,
+            checkpoint_revision, tol, intrinsic) && return :member
         seed2 = xor(seed, 0x6a09e667f3bcc909)
         L2 = rand_subspace(y; codim = dim(W), real = false, rng = Random.Xoshiro(seed2))
         points2, ok2, matched2 = _transport_membership(W, L2, near, tol, seed2, workers,
@@ -342,7 +473,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
         end
     end
     # Without a hit, the move only decides if no witness points are missing.
-    if !ok || !(assume_complete || W.coverage === :degree_bound || _passes_trace_test(W, seed, workers))
+    if !ok || !(assume_complete || W.coverage === :degree_bound || _membership_trace(W, seed, workers, cache))
         return _isolated_query(W, y) ? :nonmember : :inconclusive
     end
     F, p = _slice_equations(W.support, L)
@@ -409,12 +540,14 @@ function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,Nu
     option = _progress_option(progress, show_progress, false)
     _with_progress(option, :membership, W.system, nothing; mode = :membership) do
         n = length(xs)
-        cache = W isa WitnessSet && n > 1 && 0 < degree(W) <= 8 && isnothing(get(kwargs, :checkpoints, nothing)) ?
-            Ref{Any}(nothing) : nothing
-        map(enumerate(xs)) do (i, x)
-            r = isnothing(cache) ? _membership_answer(x, W; kwargs...) : _membership_answer(x, W, cache; kwargs...)
-            _progress_batch(:membership, i, n)
-            r
+        with_single_blas_thread() do
+            cache = W isa WitnessSet && n > 1 && isnothing(get(kwargs, :checkpoints, nothing)) &&
+                !(option isa Function) ? _MembershipBatch(W) : nothing
+            map(enumerate(xs)) do (i, x)
+                r = isnothing(cache) ? _membership_answer(x, W; kwargs...) : _membership_answer(x, W, cache; kwargs...)
+                _progress_batch(:membership, i, n)
+                r
+            end
         end
     end
 end
