@@ -2019,14 +2019,16 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
 
         # Track a batch of points along a single edge `e_id` in one direction, matching known
         # points in O(1) Float64 and DD-polishing ONLY genuinely new candidates!
-        function track_edge_batch!(e_id::Int, src_indices::Vector{Int}, is_fwd::Bool)
-            isempty(src_indices) && return 0, 0
+        function track_edge_batch!(
+                e_id::Int, src_indices::Vector{Int}, is_fwd::Bool,
+                p_dst_dd::Vector{ComplexDF64}
+            )
+            isempty(src_indices) && return 0, 0, 0, 0, 0, 0
             S_src = is_fwd ? S0 : S1
             S_dst = is_fwd ? S1 : S0
             B_dst = is_fwd ? B1 : B0
             p_src = is_fwd ? edge_p0[e_id] : edge_p1[e_id]
             p_dst = is_fwd ? edge_p1[e_id] : edge_p0[e_id]
-            p_dst_dd = is_fwd ? p1_dd : p0_dd
             fwd_tab = is_fwd ? fwd[e_id] : bwd[e_id]
             bwd_tab = is_fwd ? bwd[e_id] : fwd[e_id]
 
@@ -2036,7 +2038,10 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
                 targets = :regular, certify = :none, verify = :none, endgame = nothing,
                 workers, progress = nothing
             )
-            tracked_attempt += length(starts)
+            d_tracked = length(starts)
+            d_overdet = 0
+            d_poles = 0
+            d_fail = 0
 
             new_raw = _Point[]
             new_src_idx = Int[]
@@ -2044,13 +2049,13 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
             for (k, r) in enumerate(R.records)
                 s_idx = src_indices[k]
                 if !is_success(r)
-                    loop_failures += 1
+                    d_fail += 1
                     fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                     continue
                 end
                 x_end = r.x
                 if !_off_map_poles(π, x_end; tol = 1.0e-10)
-                    rejected_poles += 1
+                    d_poles += 1
                     fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                     continue
                 end
@@ -2078,12 +2083,12 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
                 for (k, x_dd) in enumerate(ref_new)
                     s_idx = new_src_idx[k]
                     if !isnothing(supp_spec) && _dd_scaled_residual(supp_spec, x_dd) > 1.0e-10
-                        rejected_overdet += 1
+                        d_overdet += 1
                         fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                         continue
                     end
                     if !_off_map_poles(π, x_dd; tol = 1.0e-12)
-                        rejected_poles += 1
+                        d_poles += 1
                         fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                         continue
                     end
@@ -2108,7 +2113,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
                     bwd_tab[j_match] == 0 && (bwd_tab[j_match] = s_idx)
                 end
             end
-            added, succeeded
+            added, succeeded, d_tracked, d_overdet, d_poles, d_fail
         end
 
         early_trace = nothing
@@ -2135,8 +2140,9 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
 
             # Wave A: Track all S0 forward along new edge e_new -> S1 (1 single leg!)
             src_f = Int[i0 for i0 in 1:length(S0) if fwd[e_new][i0] == 0]
-            _, sA = track_edge_batch!(e_new, src_f, true)
+            _, sA, dtA, doA, dpA, dfA = track_edge_batch!(e_new, src_f, true, p1_dd)
             round_succ += sA
+            tracked_attempt += dtA; rejected_overdet += doA; rejected_poles += dpA; loop_failures += dfA
 
             # If S1 is still empty on edge 1, resample L_im1 with a different scale
             if isempty(S1) && e_new <= 4
@@ -2163,9 +2169,10 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
                     end
                     added_b = 0
                     for e_id in sort!(collect(keys(b_groups)); rev = true)
-                        a_b, s_b = track_edge_batch!(e_id, b_groups[e_id], false)
+                        a_b, s_b, dtb, dob, dpb, dfb = track_edge_batch!(e_id, b_groups[e_id], false, p0_dd)
                         added_b += a_b
                         round_succ += s_b
+                        tracked_attempt += dtb; rejected_overdet += dob; rejected_poles += dpb; loop_failures += dfb
                     end
 
                     f_groups = Dict{Int, Vector{Int}}()
@@ -2179,9 +2186,10 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(
                     end
                     added_f = 0
                     for e_id in sort!(collect(keys(f_groups)); rev = true)
-                        a_f, s_f = track_edge_batch!(e_id, f_groups[e_id], true)
+                        a_f, s_f, dtf, dof, dpf, dff = track_edge_batch!(e_id, f_groups[e_id], true, p1_dd)
                         added_f += a_f
                         round_succ += s_f
+                        tracked_attempt += dtf; rejected_overdet += dof; rejected_poles += dpf; loop_failures += dff
                     end
 
                     (added_b + added_f) == 0 && break

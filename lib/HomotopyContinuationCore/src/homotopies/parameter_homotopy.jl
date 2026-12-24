@@ -250,8 +250,10 @@ function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
     return set_remaining!(S, H, 1.0)
 end
 
-@inline _segment_ends_at_target(S::SegmentState) =
-    S.restart === nothing ? S.seg[2] == 0 : S.restart.r == S.restart.l
+@inline function _segment_ends_at_target(S::SegmentState)
+    rst = S.restart
+    return rst === nothing ? S.seg[2] == 0 : rst.r == rst.l
+end
 
 # Parameter i at remaining time c, as the closer end plus the displacement from it:
 # q + c (p - q) or p + (c - 1)(p - q) on the line, q (e^{c L} - 1) + q or p (e^{(c-1) L} - 1)
@@ -273,8 +275,9 @@ end
 # Parameters at remaining time r = 1 - t (see displace!). On a chord (see set_segment!)
 # r is the remaining fraction of the chord.
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
-    if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, r, S.restart)
+    rst = S.restart
+    if rst !== nothing
+        _restart_parameters!(S.pt, S, H, r, rst)
         return S
     end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
@@ -283,8 +286,9 @@ function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
 end
 
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
-    if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, clock, S.restart)
+    rst = S.restart
+    if rst !== nothing
+        _restart_parameters!(S.pt, S, H, clock, rst)
         return S
     end
     fill!(S.fromp, true)
@@ -420,7 +424,8 @@ function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, clock, S.restart)
+    rst = S.restart
+    rst === nothing || return _restart_parameters!(v, S, H, clock, rst)
     if clock.t == 0.0
         @inbounds for i in eachindex(v)
             v[i] = convert(E, H.p[i])
@@ -512,7 +517,8 @@ function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, r::Float64, L::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, r, S.restart)
+    rst = S.restart
+    rst === nothing || return _restart_parameters!(v, S, H, r, rst)
     # Fast exact endpoint shortcuts on the whole line (used on every refine_endpoint! / check_regular)
     if !S.chord
         if r == 0.0
@@ -592,8 +598,9 @@ function extended_taylor_params!(
     if homotopy_is_linear_t(H)
         D = B.tp_lin.data
         _fill_taylor_p0!(D, B, S, H, at, reuse_at)
-        if S.restart !== nothing
-            _restart_slope!(D, H, S.restart)
+        rst = S.restart
+        if rst !== nothing
+            _restart_slope!(D, H, rst)
             # The standard chord key does not encode the restart time.
             B.tp_slope_key[] = (0, 0, false, 0)
             return B

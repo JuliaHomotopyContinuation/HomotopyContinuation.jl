@@ -1026,7 +1026,9 @@ end
 # polish_cond); `nrm` is the converged update. Never rejects.
 function polish!(T::Tracker, r′, nrm, st::TrackState; reuse_at::Bool = true)
     opts = T.options
-    (opts.polish_cond < Inf && (κ̂ = cond_lower_bound(T, nrm)) > opts.polish_cond) || return
+    opts.polish_cond < Inf || return
+    κ̂ = cond_lower_bound(T, nrm)
+    κ̂ > opts.polish_cond || return
     κ̂ > POLISH_DD_FACTOR * opts.polish_cond && opts.residual === :adaptive &&
         T.rung[] == F64 && (T.rung[] = F64_DD_RESIDUAL)
     last = nrm

@@ -1024,10 +1024,10 @@ function _memoized_laplace_det(S::Matrix{Expression})
     k = size(S, 1)
     rnnz = [count(j -> !iszero(S[i, j]), 1:k) for i in 1:k]
     cnnz = [count(i -> !iszero(S[i, j]), 1:k) for j in 1:k]
-    if sort(cnnz) < sort(rnnz)
-        S = permutedims(S); rnnz = cnnz
-    end
-    col_masks = [foldl((m, j) -> iszero(S[i, j]) ? m : (m | (UInt64(1) << (j - 1))), 1:k; init = UInt64(0)) for i in 1:k]
+    transpose_s = sort(cnnz) < sort(rnnz)
+    S_mat = transpose_s ? permutedims(S) : S
+    transpose_s && (rnnz = cnnz)
+    col_masks = [foldl((m, j) -> iszero(S_mat[i, j]) ? m : (m | (UInt64(1) << (j - 1))), 1:k; init = UInt64(0)) for i in 1:k]
     used = falses(k); perm = Vector{Int}(undef, k); active_cols = UInt64(0)
     for pos in 1:k
         best, best_new, best_deg = 0, typemax(Int), typemax(Int)
@@ -1041,7 +1041,7 @@ function _memoized_laplace_det(S::Matrix{Expression})
         used[best] = true; perm[pos] = best; active_cols |= col_masks[best]
     end
     inv_cnt = count(p -> perm[p[1]] > perm[p[2]], ((i, j) for i in 1:k for j in (i + 1):k))
-    Sp = S[perm, :]
+    Sp = S_mat[perm, :]
 
     memo = Dict{UInt64, Expression}(); aborted = Ref(false)
     function rec(r::Int, col_mask::UInt64)::Expression

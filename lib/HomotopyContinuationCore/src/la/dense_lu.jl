@@ -108,12 +108,28 @@ _factorize_loop!(F::SplitLU, A::AbstractMatrix{<:Complex}) =
 _factorize_rank2!(F::SplitLU, A::AbstractMatrix{<:Complex}) =
     _factorize_rank2_inplace!(_unpack_split!(F, A))
 
-"""
-    factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
+@noinline function _factorize_split_lapack!(F::SplitLU)
+    LA = F.lapack_A
+    n = size(LA, 1)
+    all_fin = true
+    @inbounds for j in 1:n, i in 1:n
+        all_fin &= isfinite(LA[i, j])
+    end
+    if !all_fin
+        F.nonsingular[] = false
+        return F
+    end
+    _, _, info = LinearAlgebra.LAPACK.getrf!(LA, F.lapack_ipiv)
+    ok = (info == 0)
+    if ok
+        @inbounds for k in 1:n
+            ok &= isfinite(LA[k, k])
+        end
+    end
+    F.nonsingular[] = ok
+    return F
+end
 
-Compute the LU factorization of `A` with partial pivoting (pivot = largest `abs2`) into `F`.
-A zero pivot column is skipped and recorded: `issuccess(F)` is then `false`.
-"""
 @noinline function _factorize_lapack!(F::SplitLU, A::AbstractMatrix{<:Complex})
     LA = F.lapack_A
     n = size(LA, 1)
@@ -163,6 +179,12 @@ end
     return F
 end
 
+"""
+    factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
+
+Compute the LU factorization of `A` with partial pivoting (pivot = largest `abs2`) into `F`.
+A zero pivot column is skipped and recorded: `issuccess(F)` is then `false`.
+"""
 function factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
     n = size(F.re, 1)
     size(A) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")

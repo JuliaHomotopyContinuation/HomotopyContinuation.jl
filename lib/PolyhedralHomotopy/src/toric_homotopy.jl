@@ -60,7 +60,9 @@ function worker_homotopy(H::ToricHomotopy)
         H.cell_of_path,
         Ref(H.active_cell[]),
         worker_system(H.F_generic),
-        H.F_target_scaled === nothing ? nothing : worker_system(H.F_target_scaled),
+        let Fts = H.F_target_scaled
+            Fts === nothing ? nothing : worker_system(Fts)
+        end,
         _ToricScratch(ComplexF64, H.table),
         nothing,
     )

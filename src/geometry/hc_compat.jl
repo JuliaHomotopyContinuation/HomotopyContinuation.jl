@@ -136,7 +136,7 @@ function regeneration(F; max_codim = typemax(Int), projective = :auto, seed = 0,
     return [WitnessSet(W, original, proj) for W in sets]
 end
 function HomotopyContinuation.decompose(W::WitnessSet; kwargs...)
-    D = decompose(W.native; kwargs...)
+    D = decompose(W.native; kwargs...)::NumericalDecomposition
     return [WitnessSet(V, W.system, W.projective) for V in components(D)]
 end
 HomotopyContinuation.decompose(sets::AbstractVector{WitnessSet}; kwargs...) =
@@ -273,7 +273,7 @@ end
 
 trace_test(W::WitnessSet, args...; kwargs...) = trace_test(W.native, args...; kwargs...)
 
-function _cut(W, h; show_progress = false, kwargs...)
+function _cut(W::WitnessSet, h; show_progress = false, kwargs...)
     vars = variables(W.system)
     @assert issubset(variables(h), vars) "different ambient spaces"
     W.projective && !is_homogeneous(h, vars) &&
@@ -293,7 +293,9 @@ function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwa
         return _cut(X, only(inline_defs(Y.system)); show_progress, kwargs...)
     end
     X.projective && throw(ArgumentError("use a common chart before intersecting components"))
-    result = HomotopyContinuation.NumericalAlgebraicGeometry._intersect_witness_sets_report(X.native, Y.native; show_progress, kwargs...)
+    result = HomotopyContinuation.NumericalAlgebraicGeometry._intersect_witness_sets_report(
+        X.native, Y.native; show_progress, kwargs...
+    )
     isempty(result.unresolved) || error("inconclusive intersection membership")
     HomotopyContinuation.NumericalAlgebraicGeometry._warn_hidden(result)
     return [WitnessSet(W, W.system, false) for W in result.components]

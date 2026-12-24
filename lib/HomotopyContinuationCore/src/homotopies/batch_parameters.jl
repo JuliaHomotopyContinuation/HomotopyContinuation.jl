@@ -283,14 +283,14 @@ function _pack_geo_params!(
                 ComplexVec8(
                     ntuple(
                         w -> begin
-                            cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
-                            muladd(ifelse(fp, cw - 1.0, cw), dqr, ifelse(fp, pjr, qjr))
+                            cw = c[w]; fp_w = (cw - 1.0)^2 < cw * cw
+                            muladd(ifelse(fp_w, cw - 1.0, cw), dqr, ifelse(fp_w, pjr, qjr))
                         end, lanes
                     ),
                     ntuple(
                         w -> begin
-                            cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
-                            muladd(ifelse(fp, cw - 1.0, cw), dqi, ifelse(fp, pji, qji))
+                            cw = c[w]; fp_w = (cw - 1.0)^2 < cw * cw
+                            muladd(ifelse(fp_w, cw - 1.0, cw), dqi, ifelse(fp_w, pji, qji))
                         end, lanes
                     ),
                 )

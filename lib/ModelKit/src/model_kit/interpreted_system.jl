@@ -285,7 +285,7 @@ function certification_system(F::InterpretedSystem)
     exact_atom(x) = x isa Union{Integer, Rational, AbstractIrrational} ||
         (x isa Complex && exact_atom(real(x)) && exact_atom(imag(x)))
     for I in (P.eval_ComplexF64, P.jac_ComplexF64)
-        all(exact_atom, I.sequence.constants) || error("inexact constant in certification program")
+        all(c -> exact_atom(c)::Bool, I.sequence.constants) || error("inexact constant in certification program")
     end
     return F.certification_system = P
 end

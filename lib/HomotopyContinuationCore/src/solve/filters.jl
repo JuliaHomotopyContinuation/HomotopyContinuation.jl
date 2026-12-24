@@ -90,11 +90,11 @@ function _real_representative(r::PathRecord)
     return y
 end
 
-is_real(r::PathRecord; atol = 1.0e-6, rtol = 0.0, tol = atol) =
-    is_finite(r) && (
-    isnothing(r.projective_groups) ?
-        _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups)
-)
+function is_real(r::PathRecord; atol = 1.0e-6, rtol = 0.0, tol = atol)
+    is_finite(r) || return false
+    pg = r.projective_groups
+    return isnothing(pg) ? _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, pg)
+end
 is_real(r::PathRecord, atol::Real, rtol::Real = 0.0) = is_real(r; atol, rtol)
 
 # Clusters contain positions in the result. A singular cluster represents one

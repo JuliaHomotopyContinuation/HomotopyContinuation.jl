@@ -3062,9 +3062,10 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         end
         _make_disk_or_dd_box(tier, x0_f64, x0_dd, ws.r_core, ws.r_uniq, cur_chart)
     end
-    _fail(code::Symbol) = CertifiedPathResult(
+    _fail(code::Symbol, steps::Int, rejections::Int, mt::Symbol, mb::Int, cs::Int) =
+        CertifiedPathResult(
         false, code, start_box, _current_state_box(),
-        total_steps, total_rejections, max_tier, max_bits, chart_switches, tubes
+        steps, rejections, mt, mb, cs, tubes
     )
 
     function _maybe_projective_switch!(seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64)
@@ -3105,9 +3106,13 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         consec_rejects = 0
 
         while true
-            cancel !== nothing && cancel[] && return _fail(:cancelled)
+            cancel !== nothing && cancel[] &&
+                return _fail(:cancelled, total_steps, total_rejections, max_tier, max_bits, chart_switches)
             if total_steps >= max_steps || total_rejections >= max(1000, 4 * max_steps)
-                return _fail(total_steps >= max_steps ? :step_limit : :singular)
+                return _fail(
+                    total_steps >= max_steps ? :step_limit : :singular,
+                    total_steps, total_rejections, max_tier, max_bits, chart_switches
+                )
             end
             if tier === :arb
                 st = arb_st::_ArbTrackState
@@ -3177,7 +3182,8 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                     elseif consec_rejects > 8
                         Arblib.mul_2exp!(st.h_arb, st.h_arb, -1)
                         if _arb_h_below_floor(st.h_arb, st.prec)
-                            st.prec * 2 <= max_precision || return _fail(:singular)
+                            st.prec * 2 <= max_precision ||
+                                return _fail(:singular, total_steps, total_rejections, max_tier, max_bits, chart_switches)
                             _arb_state_setprec!(st, st.prec * 2)
                             st.prec > max_bits && (max_bits = st.prec)
                             _fallback_refine_arb!(ws, cw, seg, st); consec_rejects = 0
@@ -3202,14 +3208,15 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                             h_min_a = Arblib.Arb(prec = st.prec); Arblib.set!(h_min_a, min_step)
                             code = (_arb_h_below_floor(st.h_arb, st.prec) || Bool(Arblib.lt(st.h_arb, h_min_a))) ?
                                 :singular : :precision_exhausted
-                            return _fail(code)
+                            return _fail(code, total_steps, total_rejections, max_tier, max_bits, chart_switches)
                         end
                     end
                 elseif status === :adjust_r
                     total_rejections += 1; consec_rejects += 1
                     if consec_rejects == 1 && _fallback_refine_arb!(ws, cw, seg, st)
                     elseif consec_rejects > 12
-                        st.prec * 2 <= max_precision || return _fail(:precision_exhausted)
+                        st.prec * 2 <= max_precision ||
+                            return _fail(:precision_exhausted, total_steps, total_rejections, max_tier, max_bits, chart_switches)
                         _arb_state_setprec!(st, st.prec * 2)
                         st.prec > max_bits && (max_bits = st.prec)
                         _fallback_refine_arb!(ws, cw, seg, st); consec_rejects = 0
@@ -3227,7 +3234,8 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                     end
                 else # :escalate
                     total_rejections += 1
-                    st.prec * 2 <= max_precision || return _fail(:singular)
+                    st.prec * 2 <= max_precision ||
+                        return _fail(:singular, total_steps, total_rejections, max_tier, max_bits, chart_switches)
                     _arb_state_setprec!(st, st.prec * 2)
                     st.prec > max_bits && (max_bits = st.prec)
                     _retighten_arb_at!(seg, cw, t_dd, h, st.prec, st.prec)
