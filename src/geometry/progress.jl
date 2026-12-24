@@ -593,7 +593,9 @@ function _display_progress!(p, e, delay = 0.0)
     out = p.output
     # Check live-TTY delay and frame-interval throttle BEFORE displaysize/formatting on
     # high-frequency `:batch` events so hot loops never pay terminal ioctls per batch.
-    if out.live && e.kind === :batch && !_is_final(p)
+    # The finish event uses the last batch counts for parameter sweeps and
+    # iterators. Always apply those counts, even when we skip the redraw.
+    if out.live && e.kind === :batch && e.done < e.total && !_is_final(p)
         (e.elapsed < delay || e.elapsed - p.last_frame < out.interval) && return
     end
     height, columns = out.live ? displaysize(out.io) : (24, 100)
