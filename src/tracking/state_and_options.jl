@@ -713,6 +713,8 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const rung::_PrecisionState
     # reusable scratch TrackState for one-off derivative/refinement helpers
     const scratch_st::TrackState
+    # Short probes and regular finishes during regeneration only.
+    local_start_step::Bool
     # Public tracking owns the current path. Internal solver kernels use their own workspaces.
     current::Union{Nothing,TrackState,TrackerResult}
 end
@@ -815,7 +817,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
-        TrackState(zeros(ComplexF64, n), 0.0), nothing)
+        TrackState(zeros(ComplexF64, n), 0.0), false, nothing)
 end
 
 # Specialize on the collection so indexing and taking the magnitude of

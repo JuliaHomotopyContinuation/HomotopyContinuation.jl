@@ -103,12 +103,12 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
     valid && reuse_at && _is_solver_homotopy(H) && _is_param_homotopy(H)
 
 function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
-        have_dd_residual::Bool = false)
+        have_dd_residual::Bool = false, float_residual::Vector{ComplexF64} = T.u)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_newton_update!)(T, x, r, st, reuse_at)::Bool
     H, S = T.homotopy, T.seg
-    _homotopy_eval_and_jac!(T.u, T.U, H, S, x, r, nothing, reuse_at)
+    _homotopy_eval_and_jac!(float_residual, T.U, H, S, x, r, nothing, reuse_at)
     if rung == F64_DD_RESIDUAL
         # the same Float64 point x, evaluated without residual rounding error
         B = dd_res_buffer(T)

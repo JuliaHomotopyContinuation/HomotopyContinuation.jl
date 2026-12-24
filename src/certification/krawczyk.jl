@@ -659,11 +659,45 @@ function weighted_krawczyk_rows!(c::CertifyCache, ε, ε_lo = ε)
     ok
 end
 
+function _select_cert_rows!(out, full, S::Vector{Int})
+    @inbounds for j in axes(out, 2), i in axes(out, 1)
+        out[i, j] = full[S[i], j]
+    end
+    out
+end
+
+# The witness projection uses the same binary coefficients as the exact
+# symbolic square. Project only the support rows. Copy the slice rows intact.
+# Converting a ComplexF64 to a disk is exact. Do all subsequent arithmetic
+# in the source type, including interval arithmetic for the proof.
+function _select_cert_rows!(out, full::VecOrMat{T}, R::Matrix{ComplexF64}) where {T}
+    k, m = size(R)
+    n = size(out, 1)
+    size(full, 1) - m == n - k >= 0 && size(out, 2) == size(full, 2) ||
+        throw(DimensionMismatch("invalid witness projection"))
+    @inbounds for j in axes(full, 2)
+        for i in 1:k
+            v = zero(T)
+            for h in 1:m
+                a = R[i, h]
+                iszero(a) && continue
+                term = isone(a) ? full[h, j] : T(a) * full[h, j]
+                v = iszero(v) ? term : term + v
+            end
+            out[i, j] = v
+        end
+        for i in 1:(n - k)
+            out[k+i, j] = full[m+i, j]
+        end
+    end
+    out
+end
+
 # Unified Krawczyk test in Float64/DD Euclidean disk arithmetic at x̃ (C must be set).
-# When `S !== nothing` (overdetermined m > n), evaluates the full-m proof SLP and slices
-# rows `S` into `c`'s n×n buffers with zero heap allocations.
+# When S is given, evaluate all equations before selecting or projecting
+# rows into the square buffers.
 function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
-        residual::Symbol = :float64, S::Union{Nothing,Vector{Int}} = nothing)
+        residual::Symbol = :float64, S::Union{Nothing,Vector{Int},Matrix{ComplexF64}} = nothing)
     n = length(x̃)
     xb, rb, Δb, x₁, J, ε, C = c.xb, c.rb, c.Δb, c.x₁, c.J, c.ε, c.C
     od = c.overdet
@@ -677,9 +711,7 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
                 rb[i] = CDisk(c.rdd[i])
             end
         else
-            @inbounds for k = 1:n
-                rb[k] = CDisk(c.rdd[S[k]])
-            end
+            _select_cert_rows!(rb, c.rdd, S)
         end
     else
         @inbounds for i = 1:n
@@ -690,9 +722,7 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
         else
             ods = od::_OverdetCertState
             ModelKit.execute!(ods.rb_full, c.eval_ball, xb, p)
-            @inbounds for k = 1:n
-                rb[k] = ods.rb_full[S[k]]
-            end
+            _select_cert_rows!(rb, ods.rb_full, S)
         end
     end
     rbm = reshape(rb, n, 1)
@@ -713,9 +743,7 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
         else
             ods = od::_OverdetCertState
             ModelKit.execute!(nothing, ods.Jb_full, c.jac_ball, xb, p)
-            @inbounds for j = 1:n, k = 1:n
-                J[k, j] = ods.Jb_full[S[k], j]
-            end
+            _select_cert_rows!(J, ods.Jb_full, S)
         end
         ball_krawczyk_matrix!(c)
         if weighted_krawczyk_rows!(c, ε)
@@ -1480,6 +1508,43 @@ end
 @inline function _make_f64_cert(c::CertifyCache, index::Int, real::Bool, x̃::AbstractVector{ComplexF64})
     uniq = CDisk[CDisk(x̃[i], c.ε[i]) for i in eachindex(x̃)]
     SolutionCertificate(index, true, real, 53, ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq)
+end
+
+# Fast first pass for a square witness projection. A full slice evaluator
+# already exists for the residual checks. Its overdetermined workspace also
+# holds a square Jacobian and LU, so this needs no new evaluation program.
+function _projected_certificate!(c::CertifyCache, x, p, R, i, real_system)
+    od = c.overdet::_OverdetCertState
+    all(isfinite, x) || return nothing
+    ModelKit.evaluate_and_jacobian!(c.u, c.U, c.F, x, p)
+    _select_cert_rows!(od.U_sub, c.U, R)
+    factorize!(od.lu_sub, od.U_sub)
+    LinearAlgebra.issuccess(od.lu_sub) || return nothing
+    _select_cert_rows!(c.e, c.u, R)
+    LinearAlgebra.ldiv!(c.Δ, od.lu_sub, c.e)
+    all(j -> abs(c.Δ[j]) <= 1e-10 * max(1.0, abs(x[j])), eachindex(x)) || return nothing
+    _certify_inverse!(c, od.lu_sub)
+    all(isfinite, c.C) || return nothing
+    ok, real = ball_krawczyk!(c, x, p, real_system; S = R)
+    ok || return nothing
+    _with_candidate(_make_f64_cert(c, i, real, x), x)
+end
+
+function _projected_certificates(F::InterpretedSystem, p, R, points, workers)
+    n = length(points)
+    n > 0 && workers > 0 || return nothing
+    nw = min(n, workers, Threads.nthreads(:default))
+    caches = [certify_cache(k == 1 ? F : worker_system(F)) for k in 1:nw]
+    real_system = all(isreal, R) && is_real_cert_system(F, p)
+    cs = Vector{SolutionCertificate}(undef, n)
+    each_path(caches, n) do c, i
+        cert = _projected_certificate!(c, points[i], p, R, i, real_system)
+        cs[i] = isnothing(cert) ? SolutionCertificate(i, points[i]) : cert
+    end
+    all(is_certified, cs) || return nothing
+    classes, undecided = distinct_classes(cs)
+    isempty(undecided) || return nothing
+    CertificationResult(cs, classes, undecided)
 end
 
 Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(c::CertifyCache,

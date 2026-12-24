@@ -818,6 +818,64 @@ function _finish_limits(E, extended::Bool)
     (watch ? E.σ : nothing, watch ? FINISH_BLOWUP_THRESH : Inf, dd_cap)
 end
 
+# Only track_endgame can hand off the factors directly. Separate calls
+# and batch lanes do not own the last Newton step on E.tracker.
+struct _BoundaryStart
+    state::TrackState
+end
+
+function _boundary_start!(E::Endgame, r::TrackerResult)
+    B, T, H = E.tracker, E.confirm, E.homotopy
+    c = E.options.boundary
+    # A chord solve can leave the Jacobian at an earlier iterate.
+    # The DD residual buffer records the input to the last full Newton step.
+    _can_resume_finish(E.options) && E.options.max_total_cost > 0 && 0 < c < 1 &&
+        H isa SolverHomotopy && H === B.homotopy === T.homotopy &&
+        (H.tag == SH_PARAM || H.tag in (SH_INTR, SH_EXTR, SH_PROJ)) &&
+        B.current === r && is_success(r) && r.x_ext === nothing &&
+        segment_endpoints(B.seg) == (1, c) && r.accuracy <= B.options.newton_tol &&
+        B.rung[] == F64_DD_RESIDUAL && B.options.final_newton > 0 &&
+        length(r.x) < CHORD_CORRECT_MIN_N && initial_rung(T.options) == F64 &&
+        B.LU isa SolverLU && T.LU isa SolverLU && B.LU.tag == T.LU.tag == LU_SPLIT &&
+        LinearAlgebra.issuccess(B.LU) || return :compute
+    buf = B.dd_res[]
+    buf !== nothing && all(i -> isequal(ComplexF64(buf.x[i]), r.x[i]), eachindex(r.x)) ||
+        return :compute
+    set_segment!(T.seg, H, c, 0.0)
+    if H.tag == SH_PARAM
+        set_remaining!(T.seg, H, 1.0)
+        isequal(T.seg.param.pt, B.seg.param.pt) || return :compute
+    else
+        isequal(T.seg.chord.c, B.seg.chord.c) && isequal(T.seg.chord.omc, B.seg.chord.omc) ||
+            return :compute
+    end
+    # Keep the new segment independent. A paused finish needs its own
+    # factors while the boundary tracker takes derivative samples.
+    src, dst = B.LU.split, T.LU.split
+    (src.use_lapack || dst.use_lapack) && return :compute
+    copyto!(T.U, B.U)
+    copyto!(dst.re, src.re)
+    copyto!(dst.im, src.im)
+    copyto!(dst.ipiv, src.ipiv)
+    copyto!(dst.inv_re, src.inv_re)
+    copyto!(dst.inv_im, src.inv_im)
+    dst.nonsingular[] = true
+    # Recreate the first Float64 correction used by the remainder test.
+    # The boundary correction itself used a DD residual.
+    LinearAlgebra.ldiv!(T.Δx, T.LU, B.ẋ)
+    all(isfinite, T.Δx) || return :compute
+    st = reset_track_state!(T.scratch_st, r.x, T.options)
+    st.solves = 1
+    fill!(T.M, 0.0)
+    T.rung[] = F64
+    update_weights!(T, st.x)
+    # The new chord has a different time scale. Rebuild the derivatives,
+    # trust region and step proposal, then apply the usual branch checks.
+    taylor_coefficients!(T, st.x, st.r, st) || return :compute
+    _apply_local_start!(T, st)
+    _BoundaryStart(st)
+end
+
 """
     endgame(E::Endgame, x, r_e = E.options.boundary; defer_singular = false) -> EndgameResult
 
@@ -842,7 +900,9 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
     # Run the finish prefix on the otherwise idle confirmation tracker. Sampling uses
     # E.finish for its own probes, so this tracker keeps its own SegmentState and can
     # later resume the identical chord without touching E.homotopy.
-    prefix = if prefix_in !== :compute
+    prefix = if prefix_in isa _BoundaryStart
+        drive_line(E.confirm, prefix_in.state, o.finish_budget, true, _finish_limits(E, false)...)
+    elseif prefix_in !== :compute
         prefix_in::Union{Nothing,TrackerResult,TrackState}
     elseif _can_resume_finish(o)
         set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
@@ -865,7 +925,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
         end
     end
     # A completed batch lane no longer owns the confirmation tracker's factors.
-    confirm_valid = prefix_in === :compute
+    confirm_valid = prefix_in === :compute || prefix_in isa _BoundaryStart
     @static if WASM_BUILD
         return _endgame_nonregular!(E, x_in, x, r_e, prefix, confirm_valid, defer_singular,
             allow_endgame_detour)
@@ -888,11 +948,13 @@ Base.@nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::A
     r = track(E.tracker, x₀; to = E.options.boundary)
     is_success(r) || return (r, nothing)
     @endgame_route E boundary
+    prefix_in = WASM_BUILD ? :compute : _boundary_start!(E, r)
     # Subsequent derivative probes use the same workspace as the boundary track.
     E.tracker.rung[] = initial_rung(E.tracker.options)
     result = _with_path_point(r) do x
-        endgame(E, x, E.options.boundary)
+        endgame(E, x, E.options.boundary; prefix_in)
     end
+    result.x === E.confirm.scratch_st.x && (result = with_fields(result; x = copy(result.x)))
     (r, result)
 end
 

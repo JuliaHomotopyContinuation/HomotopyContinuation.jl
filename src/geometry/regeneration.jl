@@ -83,8 +83,15 @@ function _LegTracker(H::AbstractSolverHomotopy, workers::Int; retracking::Bool =
     retracking && (options = last(retries))
     s = ones(size(H, 2))
     E = Endgame(H, _Point[]; options, endgame, scale = s)
-    _LegTracker(Endgame[k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
-        for k in 1:max(1, min(workers, Threads.nthreads(:default)))])
+    pool = Endgame[k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
+        for k in 1:max(1, min(workers, Threads.nthreads(:default)))]
+    if !retracking
+        for worker in pool
+            worker.tracker.local_start_step = true
+            worker.confirm.local_start_step = true
+        end
+    end
+    _LegTracker(pool)
 end
 
 _leg_homotopy(E::Endgame) = unwrap_homotopy(E.homotopy)
@@ -107,8 +114,42 @@ end
 # A verdict that is accepted, as in `is_success(code) && !singular`.
 is_accepted(r::PathResult) = r.kind === :regular
 
-function _track_leg_path(E::Endgame, x, id::Int, to_ambient)
-    path, res = track_endgame(E, x)
+# Only the boundary move is batched. Keep the original index of each start,
+# independent of the order in which the SIMD lanes and workers finish.
+function _leg_boundaries(T::_LegTracker, coordinates, ids, workspaces)
+    n = length(ids)
+    n >= BATCH_MIN_PATHS || return nothing
+    E = first(T.workers)
+    # Overdetermined starts require a separate consistency check on all rows.
+    size(E.homotopy, 1) == size(E.homotopy, 2) || return nothing
+    can_batch_track(E.tracker) || return nothing
+    starts = view(coordinates, ids)
+    foreach(x -> _check_start(x, length(E.tracker.x̂)), starts)
+    chunks = _first_pass_chunks(n)
+    workers = view(T.workers, 1:min(length(T.workers), chunks.count))
+    Ws = _get_batch_workspaces([w.homotopy for w in workers], workspaces)
+    sink = _CheckedBatchSink(Vector{TrackerResult}(undef, n))
+    each_chunk(eachindex(workers), chunks.count) do w, c
+        worker = workers[w]
+        tracker = worker.tracker
+        batch_track_chunk!(Ws[w], tracker, sink, starts, _first_pass_range(chunks, c),
+            1.0, worker.options.boundary, tracker.options.max_steps, false)
+    end
+    sink.results
+end
+
+function _track_leg_path(E::Endgame, x, id::Int, to_ambient, boundary = nothing)
+    if !isnothing(boundary) && is_success(boundary)
+        E.tracker.rung[] = initial_rung(E.tracker.options)
+        path = boundary
+        res = _with_path_point(path) do point
+            endgame(E, point, E.options.boundary)
+        end
+        # Confirm a nonregular verdict on the original scalar path.
+        res.kind === :regular || ((path, res) = track_endgame(E, x))
+    else
+        path, res = track_endgame(E, x)
+    end
     y = to_ambient(_leg_homotopy(E), isnothing(res) ? path.x : res.x)
     rec = PathResult(id, path.status, y, 1, TrackerResult[], :none, :failed, 0, 0, nothing)
     isnothing(res) || set_verdict!(rec, with_fields(res; x = y, x_ext = nothing))
@@ -126,18 +167,21 @@ function track_leg!(reports, T::_LegTracker, starts::Vector{_Point}, opts; info,
     _set_leg_scale!(T, coordinates)
     results = Result[]
     rejected = Int[]
+    workspaces = Ref{Any}(nothing)
     legs = info.stage === :u_regeneration ? 3 : 1
     _progress_batch(info.stage, 0, n; info.leg, legs)
     for ids in Iterators.partition(1:n, opts.batch_size)
         R = _geometry_stage(opts.checkpoints, info.stage, (key, info.leg, starts[ids]),
                 r -> length(r.records) == length(ids); revision = opts.checkpoint_revision) do
             records = Vector{PathResult}(undef, length(ids))
+            boundaries = _leg_boundaries(T, coordinates, ids, workspaces)
             each_path(view(T.workers, 1:min(length(T.workers), length(ids))), length(ids)) do E, k
                 if fail_fast && failed[]
                     records[k] = PathResult(k, :interrupted, starts[ids[k]], 1, TrackerResult[], :none)
                     return
                 end
-                r = _track_leg_path(E, coordinates[ids[k]], k, to_ambient)
+                boundary = isnothing(boundaries) ? nothing : boundaries[k]
+                r = _track_leg_path(E, coordinates[ids[k]], k, to_ambient, boundary)
                 records[k] = r
                 is_accepted(r) || (failed[] = true)
             end
@@ -490,7 +534,7 @@ function _collect_cut!(reports, sys, support, L, points, partial; workers = 1,
     end
     checker = _OnSystemChecker(support, L)
     eligible = _Point[x for x in points if _on_system(checker, x)]
-    square = _witness_square(support, L, certify_overdetermined)
+    square, projection = _witness_projection(support, L, certify_overdetermined)
     overdet_confirmation = nothing
     excess_dd_count = 0
     if !isnothing(square) && !isempty(eligible)
@@ -500,11 +544,11 @@ function _collect_cut!(reports, sys, support, L, points, partial; workers = 1,
         excess_dd_count = length(eligible) - length(keep_e)
         excess_dd_count > 0 && (eligible = eligible[keep_e])
     end
-    C = _certify_witnesses(checker.spec, square, eligible; workers)
+    C = _certify_witnesses(checker.spec, square, eligible; workers, projection)
     # Also rigorously reject any certified point whose root enclosure excludes zero on full.
     proved_excess = 0
     if !isnothing(square) && !isempty(eligible)
-        excl = _interval_excludes_zero(support, certificates(C))
+        excl = _interval_excludes_zero(support, certificates(C); slice = checker.spec)
         proved_excess = count(excl)
     else
         excl = falses(length(eligible))

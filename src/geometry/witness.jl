@@ -508,31 +508,47 @@ end
 # Preserve every slice equation. Use a fixed projection for distinctness
 # checks when the tracking stage did not supply a square system.
 function _witness_square(support, L, certify_overdetermined)
-    (certify_overdetermined || length(support) <= dim(L)) && return nothing
+    square, projection = _witness_projection(support, L, certify_overdetermined)
+    isnothing(projection) || _prepare_witness_square!(square, projection)
+    square
+end
+
+function _witness_projection(support, L, certify_overdetermined)
+    (certify_overdetermined || length(support) <= dim(L)) && return (nothing, nothing)
     R = _squaring_matrix(support, dim(L), Random.Xoshiro(0))
     rows = _combine_square_rows(expressions(support), R)
     square = _sliced_system(System(rows, variables(support)), L)
     # Folding floating coefficients while forming the square can change the
     # exact polynomial. Only compose if the stored equations agree exactly.
-    ModelKit.is_polynomial(support) || return square
+    ModelKit.is_polynomial(support) || return (square, nothing)
     exact = ModelKit.exact_system(square)
     Q = ModelKit.exactify_lit.(R)
     projected = _combine_square_rows(expressions(ModelKit.exact_system(support)), Q)
-    if projected == exact.expressions[1:dim(L)]
-        ModelKit.solver_cache!(square, :evaluator) do
-            P = ModelKit._affine_evaluator(exact, support,
-                ModelKit.exactify_lit.(L.A), ModelKit.exactify_lit.(L.b), Q)
-            G = _with_exact_program(square, P)
-            certification_system(G)
-            G
-        end
+    projected == exact.expressions[1:dim(L)] || return (square, nothing)
+    square, (; support, L, R, Q, exact)
+end
+
+function _prepare_witness_square!(square, projection)
+    (; support, L, Q, exact) = projection
+    ModelKit.solver_cache!(square, :evaluator) do
+        P = ModelKit._affine_evaluator(exact, support,
+            ModelKit.exactify_lit.(L.A), ModelKit.exactify_lit.(L.b), Q)
+        G = _with_exact_program(square, P)
+        certification_system(G)
+        G
     end
-    square
 end
 
 # Certify on the square system if there is one, and on all equations otherwise.
-function _certify_witnesses(spec::_RowScaleSpec, square, points; workers)
+function _certify_witnesses(spec::_RowScaleSpec, square, points; workers, projection = nothing)
     isnothing(square) && return certify(spec.interp, points, spec.p; workers)
+    if !isnothing(projection)
+        C = _projected_certificates(spec.interp, spec.p, projection.R, points, workers)
+        isnothing(C) || return C
+        # Use the original square program for the entire set if any endpoint
+        # needs refinement, higher precision or a stronger distinctness test.
+        _prepare_witness_square!(square, projection)
+    end
     C = certify(_evaluator(square), points; workers)
     # A different evaluation order can widen intervals. Retry the stored
     # equations before rejecting a point or reporting an undecided pair.

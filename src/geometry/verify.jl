@@ -120,13 +120,21 @@ end
 
 # Rigorously prove H(x) != 0 on certified enclosures using exact Arb interval arithmetic.
 # Works for any number of equations m >= 1 (including single-equation containment checks).
-function _interval_excludes_zero(H::System, certs::AbstractVector)
+function _interval_excludes_zero(H::System, certs::AbstractVector; slice = nothing)
     D = length(certs)
     excluded = falses(D)
     m, n = size(H)
     (D == 0 || m == 0) && return excluded
-    H_exact = ModelKit.exact_system(H)
-    I_acb = ModelKit.interpreter(AcbRefVector, H_exact)
+    if isnothing(slice)
+        I_acb = ModelKit.interpreter(AcbRefVector, ModelKit.exact_system(H))
+        p, rows = nothing, m
+    else
+        # The full slice starts with the original m equations. Share only
+        # its exact program. Test every original row, ignoring the slice.
+        E = certification_system(slice.interp)
+        I_acb = ModelKit.interpreter(AcbRefVector, E.eval_ComplexF64)
+        p, rows = slice.p, size(E, 1)
+    end
     mag = Arblib.Mag()
     for (j, c) in enumerate(certs)
         c isa SolutionCertificate && is_certified(c) || continue
@@ -137,8 +145,8 @@ function _interval_excludes_zero(H::System, certs::AbstractVector)
         end
         prec = precision(first(X))
         ModelKit.setprecision!(I_acb, prec)
-        out = AcbRefVector(m; prec)
-        ModelKit.execute!(out, I_acb, X, nothing)
+        out = AcbRefVector(rows; prec)
+        ModelKit.execute!(out, I_acb, X, p)
         for i in 1:m
             v = out[i]
             if isfinite(v) && !Bool(Arblib.contains_zero(v))

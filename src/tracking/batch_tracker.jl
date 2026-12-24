@@ -575,12 +575,23 @@ Base.@nospecializeinfer @noinline function _retire_early!(W::BatchWorkspace, @no
     _retire_result!(W, sink, sid, res)
 end
 
+# A checked square start must pass the same correction test as track. Hand a
+# large or singular correction to the scalar tracker for its precision retry.
+struct _CheckedBatchSink <: AbstractBatchSink
+    results::Vector{TrackerResult}
+end
+function _emit_done!(sink::_CheckedBatchSink, k::Int, r::TrackerResult)
+    sink.results[k] = r
+    nothing
+end
+
 Base.@nospecializeinfer @noinline function _handoff_init_failed!(W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
         cfg::BatchCfg, sid::Int)
     slot = W.slots[sid]
     set_active_path!(T_sc.homotopy, slot.path_idx)
     set_segment!(T_sc.seg, T_sc.homotopy, cfg.ca, cfg.cb)
-    res = track_line(T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
+    res = track_line(T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh,
+        cfg.dd_limit; check_start = sink isa _CheckedBatchSink)
     _retire_result!(W, sink, sid, res)
 end
 
@@ -1058,6 +1069,12 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
                     break
                 end
             end
+        end
+        if ok && sink isa _CheckedBatchSink
+            for i = 1:n
+                slot.Δx[i] = ComplexF64(raw_dx[w, i], raw_dx[w + BATCH_W, i])
+            end
+            ok = _valid_start_correction(slot.st.x, slot.Δx)
         end
         if ok
             push!(conv_lanes, w)

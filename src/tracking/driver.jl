@@ -32,6 +32,17 @@ function _consistent_start(T::Tracker, x)
     true
 end
 
+@inline function _apply_local_start!(T, st)
+    opts = T.options
+    if T.local_start_step && T.rung[] == F64 && opts.trust_region && opts.predictor_order == 3
+        a, b = segment_endpoints(T.seg)
+        if 0 < abs(a - b) <= 0.1
+            st.Δt = _local_start_step(T.tx.data, T.w, T.τ[], st.Δt)
+        end
+    end
+    nothing
+end
+
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
 Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
@@ -98,6 +109,7 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         return TrackerResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
             st.factorizations, st.solves)
     end
+    _apply_local_start!(T, st)
     drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension)
 end
 Base.@nospecializeinfer @inline track_line(T::Tracker, @nospecialize(x₀::AbstractVector),
