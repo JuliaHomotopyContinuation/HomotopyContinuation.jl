@@ -131,6 +131,8 @@ function diagnose(D::NumericalIrreducibleDecomposition)
                 _event!(events, stage, reason, :inspect_witnesses, :unresolved; indices = group, where_...)
             end
         elseif stage === :retry_slice
+            # One restart can supersede several legs. Report its cause once.
+            haskey(r, :trigger) && r.trigger != r.failed_report && continue
             _event!(events, stage, get(r, :reason, :incomplete_move), get(r, :action, :new_slice), :restarted;
                 leg = r.leg, where_...)
         elseif stage === :slice

@@ -446,6 +446,18 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             D_ug = nid(example(:mixed); method = :u_regeneration, seed, progress = false)
             @test [sort(degree.(components(D_ug, d))) for d in (2, 1, 0)] == [[2], [4, 4], ones(Int, 8)]
         end
+        # On seed 8044, two regular Hom2 endpoints can still coincide after
+        # retracking. Losing the intermediate line x = 3, z = 5 costs two points.
+        # The exact path of a retry can vary across platforms.
+        for seed in (24, 8044)
+            D = nid(example(:mixed); seed, workers = 1, progress = false)
+            expected = Dict(2 => [2], 1 => [4, 4], 0 => ones(Int, 8))
+            @test degrees(D) == degrees(D; only_irreducible = false) == expected
+            grid = [only(solutions(W)) for W in components(D, 0)]
+            @test all(count(v -> norm(v - [i, j, k], Inf) < 1e-8, grid) == 1
+                for i in (3, 5), j in (3, 5), k in (3, 5))
+            @test diagnose(D).status in (:ok, :recovered)
+        end
         for method in (:u_regeneration, :regeneration), seed in 1:20
             D_p = nid(example(:planes); projective = false, method, seed, progress = false)
             @test [(dim(W), degree(W)) for W in D_p.components] == [(2, 1), (2, 1)]

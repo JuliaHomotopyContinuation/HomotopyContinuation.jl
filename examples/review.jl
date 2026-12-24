@@ -500,7 +500,9 @@ section_figure(demo_dir, paper_points)
 # **Inspect the two stages.** Regeneration processes one equation at a time.
 # An intersection first moves the slice, then changes one polynomial, then
 # moves the slice again. The algorithm checks the starts for the middle step.
-# It can try a new slice if a check fails.
+# It also tracks paths again when two regular endpoints coincide. If a
+# start check fails, a path fails or a collision persists, it can repeat
+# the whole intersection with a new slice.
 #
 # Each dimension has one set before the split. Monodromy groups the points
 # into components. The numerical trace test checks each group. A small trace
@@ -602,7 +604,10 @@ println("Rational curve  ·  Degree ", degree(paper_RW), "  ·  All four witness
 # **Repeat the mixed example.** Section 5.5 reports 10,000 sequential runs.
 # Use 50 seeds for this short check. A correct degree table can coexist with
 # an unresolved path. Check the diagnostic status separately. Inspect
-# `paper_checks` for the individual seeds.
+# `paper_checks` for the individual seeds. Then check seed 8044, where
+# two paths previously reached the same point. Losing the intermediate
+# line $x=3, z=5$ removes two points from the final grid. Check the
+# coordinates as well as the count. The retries can vary by platform.
 
 # %%
 paper_checks = demo_run("Repeat the mixed example 50 times", () ->
@@ -616,6 +621,13 @@ paper_unresolved = [r.seed for r in paper_checks if r.status in (:partial, :bloc
 println("Expected degree table  ", paper_matches, " / ", length(paper_checks))
 println("Seeds with unresolved diagnostics  ", isempty(paper_unresolved) ? "none" : join(paper_unresolved, ", "))
 @assert paper_matches == length(paper_checks)
+paper_replay = nid(paper_F; seed = 8044, workers = 1, progress = false)
+paper_grid = [only(solutions(W)) for W in components(paper_replay, 0)]
+paper_error = maximum(minimum(norm(pt - [i, j, k], Inf) for pt in paper_grid)
+    for i in (3, 5), j in (3, 5), k in (3, 5))
+@assert degrees(paper_replay) == paper_expected && paper_error < 1e-8
+@printf("Seed 8044  ·  %d isolated points  ·  Maximum grid error %.2e  ·  %s\n",
+    length(paper_grid), paper_error, string(diagnose(paper_replay).status))
 
 # %% [markdown]
 # ## 6. Pseudo-witness sets

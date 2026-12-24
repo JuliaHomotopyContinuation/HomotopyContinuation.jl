@@ -77,6 +77,8 @@ a sphere intersection, equation order, projective dimensions and a rational curv
 The last cell repeats Example 1.1 with 50 seeds. For each seed, `paper_checks`
 records the degree comparison and the diagnostic status separately.
 A match does not prove that the calculation found every component.
+The demo also checks all eight isolated points for seed 8044. Two paths
+reached the same endpoint in an earlier version of v3 for this seed.
 
 ## JupyterLab previews
 

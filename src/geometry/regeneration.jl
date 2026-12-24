@@ -18,7 +18,7 @@ _aux(name, vars) = unique_variable(name, vars, Variable[])
 ## Hom2 moves h₀ to h on the fixed slice K.
 ## Hom3 moves K to L′ ∩ {u = c}. It is not necessary for :regeneration, where K = L′.
 ##
-## Hom1 is run first. If Hom2 cannot start from its endpoints, K or the ℓⱼ are sampled again.
+## Resample K or the ℓⱼ if Hom2 cannot start or any leg loses a path or has a collision.
 ##########################################################################
 
 const HOM2_START_CHECK_TARGET = 0.99
@@ -72,9 +72,13 @@ _on_slice(S::_StepSystems, k::Int) = _intrinsic_target_system(set_up_homotopy_sy
 struct _LegTracker
     workers::Vector{Endgame}
 end
-function _LegTracker(H::AbstractSolverHomotopy, workers::Int; profile::Symbol = :default)
-    options, _, _, endgame, _, _ = _resolve_solve_options(H, :all, profile, nothing, nothing,
+function _LegTracker(H::AbstractSolverHomotopy, workers::Int; retracking::Bool = false)
+    profile = retracking ? :thorough : :default
+    options, retries, _, endgame, _, _ = _resolve_solve_options(H, :all, profile, nothing, nothing,
         :none, :auto, nothing, :default)
+    # A collision gets one more pass. Use the strictest settings of the
+    # solver's retry schedule, including its homotopy-specific limits.
+    retracking && (options = last(retries))
     s = ones(size(H, 2))
     E = Endgame(H, _Point[]; options, endgame, scale = s)
     _LegTracker(Endgame[k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
@@ -165,7 +169,9 @@ function track_leg!(reports, T::_LegTracker, starts::Vector{_Point}, opts; info,
         coverage = lost == 0 && !singular && isempty(collisions) ? :numerical : :partial,
         ready = lost == 0, collisions, probe_failed = rejected,
         aborted_early = fail_fast && failed[]))
-    _Point[records[i].x for i in eachindex(records) if accepted[i]], all(accepted) && isempty(collisions)
+    # Only the preparatory move needs a regular start for every path.
+    complete = lost == 0 && isempty(collisions) && (isnothing(check) || all(accepted))
+    _Point[records[i].x for i in eachindex(records) if accepted[i]], complete
 end
 
 # Different paths have different regular endpoints. If two of them agree, one path jumped.
@@ -177,7 +183,7 @@ function _separate_endpoints!(records, accepted, T::_LegTracker, coordinates, to
     ids = colliding()
     retries = NamedTuple[]
     isempty(ids) && return retries, ids
-    strict = _LegTracker(worker_homotopy(first(T.workers).homotopy), 1; profile = :thorough)
+    strict = _LegTracker(worker_homotopy(first(T.workers).homotopy), 1; retracking = true)
     _set_leg_scale!(strict, coordinates)
     for i in ids
         r = _track_leg_path(only(strict.workers), coordinates[i], records[i].start, to_ambient)
@@ -202,10 +208,11 @@ _leg_result(records) = Result(records, Vector{Int}[], Int[], nothing, Int[],
 # dimension or on a component that is not reduced, which regeneration cannot represent.
 # `candidates[e]` are the witness points of dimension e on `slices[e]`. Move them to a slice
 # through the endpoint. If one path ends there, the endpoint is explained.
-function _explain_singular_endpoints!(reports, range, support, slices, candidates, rng, opts)
+function _explain_singular_endpoints!(reports, range, superseded, support, slices, candidates, rng, opts)
     n = nvariables(support)
     trackers = Dict{Int,_LegTracker}()
     for i in range
+        i in superseded && continue
         r = reports[i]
         get(r, :coverage, :none) === :partial && haskey(r, :probe_failed) && !r.aborted_early || continue
         records = PathResult[q for R in r.result for q in R.records]
@@ -298,9 +305,7 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
     geodesic_start(H, x) = start_coordinates(H, x)
     geodesic_end(H, v) = target_extrinsic(H, v)
 
-    x1 = _Point[]
-    local t, key
-    complete = false
+    x = use_u ? [S.vars; S.u] : S.vars
     first_report = length(reports) + 1
     trials = opts.retry ? opts.max_trials : 1
     for trial in 1:trials
@@ -336,31 +341,43 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
             complete &= ok
             complete || !fail_fast || break
         end
-        complete && break
-        fail_fast || break
-        _progress(:retry; action = use_u ? :new_slice : :new_factors)
-        for i in first_report:length(reports)
-            reports[i].stage === :retry_slice && continue
-            push!(reports, (; stage = :retry_slice, action = use_u ? :new_slice : :new_factors,
+        # Singular endpoints and paths at infinity can be legitimate in Hom2.
+        # Retry only for lost paths or collisions that survive strict retracking.
+        # A new auxiliary slice requires restarting the entire intersection.
+        points_out = _Point[]
+        if !isempty(x1) && (complete || !fail_fast)
+            info = (; stage = S.method, dimension, leg = use_u ? 2 : 1,
+                system = System([expressions(E.system); _slice_rows(t.K, x)], x, E.system.parameters),
+                p = s_start(t), q = s_target(t), subspaces = nothing)
+            x2, ok = track_leg!(reports, hom2, x1, opts; info, key, to_start = to_K(t), to_ambient = from_K(t))
+            complete &= ok
+            if !use_u
+                points_out = x2
+            elseif !isempty(x2) && (complete || !fail_fast)
+                hom3 = _LegTracker(_leg_geodesic(E, t.K, target, t.seeds[2]; p = s_target(t)), opts.workers)
+                info = (; stage = S.method, dimension, leg = 3, system = E.system,
+                    p = s_target(t), q = s_target(t), subspaces = (t.K, target, t.seeds[2]))
+                x3, ok = track_leg!(reports, hom3, x2, opts; info, key,
+                    to_start = geodesic_start, to_ambient = geodesic_end)
+                complete &= ok
+                points_out = _Point[y[1:n] for y in x3]
+            end
+        end
+        if complete || !fail_fast
+            complete || !opts.warning || @warn string("Some homotopy paths of the intersection step failed. The witness set for dimension ",
+                dimension, " can be incomplete.")
+            return points_out
+        end
+        action = use_u ? :new_slice : :new_factors
+        _progress(:retry; action)
+        reason = isempty(last(reports).collisions) ? :incomplete_move : :duplicate_collision
+        trigger = length(reports)
+        for i in first_report:trigger
+            push!(reports, (; stage = :retry_slice, action, reason, trigger,
                 dimension, leg = reports[i].leg, failed_report = i))
         end
         first_report = length(reports) + 1
     end
-    complete || !opts.warning || @warn string("Some homotopy paths of the intersection step failed. The witness set for dimension ",
-        dimension, " can be incomplete.")
-    isempty(x1) && return x1
-
-    x = isnothing(S.u) ? S.vars : [S.vars; S.u]
-    info = (; stage = S.method, dimension, leg = use_u ? 2 : 1,
-        system = System([expressions(E.system); _slice_rows(t.K, x)], x, E.system.parameters),
-        p = s_start(t), q = s_target(t), subspaces = nothing)
-    x2, _ = track_leg!(reports, hom2, x1, opts; info, key, to_start = to_K(t), to_ambient = from_K(t))
-    (use_u && !isempty(x2)) || return x2
-    hom3 = _LegTracker(_leg_geodesic(E, t.K, target, t.seeds[2]; p = s_target(t)), opts.workers)
-    info = (; stage = S.method, dimension, leg = 3, system = E.system, p = s_target(t), q = s_target(t),
-        subspaces = (t.K, target, t.seeds[2]))
-    x3, _ = track_leg!(reports, hom3, x2, opts; info, key, to_start = geodesic_start, to_ambient = geodesic_end)
-    _Point[y[1:n] for y in x3]
 end
 
 # Track one path of a leg again. Used by `retrack`.
@@ -575,9 +592,9 @@ Base.@nospecializeinfer @noinline function _intersect_level!(reports::Vector{Nam
         end
         append!(get!(candidates, d-1, _Point[]), new_points)
     end
-    opts.certified_tracking ||
-        _explain_singular_endpoints!(reports, start+1:length(reports), support, slices, candidates, rng, opts)
     superseded = Set{Int}(r.failed_report for r in @view(reports[start+1:end]) if r.stage === :retry_slice)
+    opts.certified_tracking ||
+        _explain_singular_endpoints!(reports, start+1:length(reports), superseded, support, slices, candidates, rng, opts)
     partial = containment_partial || any(W -> W.coverage === :partial, sets) ||
         any(i -> !(i in superseded) && get(reports[i], :coverage, nothing) === :partial,
             start+1:length(reports))
@@ -610,8 +627,9 @@ variety is projective, see [`nid`](@ref).
 For rational input, use the polynomial numerators and exclude witnesses whose
 certified boxes can meet a pole. The `:domain` reports list the exclusions.
 
-If the first part of an intersection step fails, a new random slice is used, at most
-`max_trials_u_homotopy` times. `warning = false` hides the warning after the last attempt.
+If a start check fails, a path fails or two regular endpoints still coincide after
+retracking, repeat the intersection with new random data. The limit is
+`max_trials_u_homotopy` attempts. `warning = false` hides the warning after the last attempt.
 See Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
 """
 Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :u_regeneration,

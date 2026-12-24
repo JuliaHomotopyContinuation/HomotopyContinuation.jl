@@ -517,7 +517,9 @@ Equation order can affect regeneration. In Examples 5.2 and 5.4, v3 can
 remove the explicit square in `[(x - 1)^2, x - 1]` and recover the line for
 all three settings of `sorted`. Use `sorted = :randomized` to mix equations
 when repeated factors cause problems. This can increase the path count.
-A numerical retry is not a path certificate. Use `diagnose(D)` to check
+If a path fails or two regular endpoints still coincide after retracking,
+v3 can repeat the entire intersection. Set `max_trials_u_homotopy = 1` to
+limit it to one attempt. A numerical retry is not a path certificate. Use `diagnose(D)` to check
 for unresolved paths even when the degree table looks correct.
 
 Version 3 supports [automatic recovery of missing witness points](geometry.md#recover-missing-witness-points).

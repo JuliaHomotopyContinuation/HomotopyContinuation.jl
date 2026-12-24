@@ -209,9 +209,12 @@ has separate functions for `initialize_hypersurfaces`, `intersect_all!`,
 `track_intersection!`, `fill_up!` and `decompose`. After the last trial
 it can continue with the accepted starts and a warning. In v3, check
 `diagnose(D)` for unresolved paths. When two paths reach the same regular
-point, v3 tracks them again with stricter settings. For the first leg, the
-new endpoints must pass the start check for the second leg. A replacement
-slice supersedes the earlier attempt. The original reports remain available
+point, v3 uses the last setting of the solver's strict retry schedule.
+For the first leg, the new endpoints must pass the start check for the
+second leg. If a path fails or a collision persists on any leg, v3 can repeat
+the entire intersection. Singular endpoints and paths to infinity in the
+second leg do not by themselves trigger a restart. The limit is five attempts
+by default. A replacement slice supersedes the earlier attempt. The original reports remain available
 for inspection. A numerical retry has outcome `:numerical`. Only a successful
 path certificate gives the outcome `:certified`.
 
