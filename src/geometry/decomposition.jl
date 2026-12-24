@@ -127,9 +127,32 @@ end
     (false, false)
 end
 
+# Reuse one private homotopy and solver pool for successive small membership moves.
+# The same seed gives the same slice twist on every worker, as in the one-shot solve.
+function _membership_records!(cache, W, L, seed, workers)
+    if isnothing(cache[])
+        H = linear_subspace_homotopy(W.support, W.slice, L; rng = Random.Xoshiro(seed))
+        options, retrack, _, endgame, deflation, detours =
+            _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
+        pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, min(workers, degree(W)))
+        cache[] = (; H, pool, options, retrack, endgame, deflation, detours)
+    else
+        for H in cache[].pool.Hs
+            retarget_subspaces!(unwrap_homotopy(H), W.slice, L; rng = Random.Xoshiro(seed))
+        end
+    end
+    (; H, pool, options, retrack, endgame, deflation, detours) = cache[]
+    ext = H isa ExtrinsicSubspaceHomotopy
+    starts = ext ? W.points : _Point[start_coordinates(H, p) for p in W.points]
+    R = _solve_core(H, starts; targets = :all, profile = :default, options, retrack,
+        verify = :all, certify = :none, endgame, deflation, detours, expected = nothing,
+        rtol = 1e-6, workers, pool)
+    ext ? R.records : _ambient_result(R, H, L, :none, :default; starts = W.points).records
+end
+
 Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, L::LinearSubspace,
     @nospecialize(near), tol::Float64, seed::UInt64, workers::Int, @nospecialize(checkpoints),
-    checkpoint_revision::Int, @nospecialize(intrinsic))
+    checkpoint_revision::Int, @nospecialize(intrinsic), @nospecialize(cache = nothing))
     dim(W) == 0 && return copy.(W.points), true, any(near, W.points)
     dim(W) == ambient_dim(W) && return _Point[L.u0], true, near(L.u0)
     D = degree(W)
@@ -212,7 +235,13 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
         end
     end
 
-    records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
+    # A linear pair can require a new chart. Large shifts can change the coordinate system.
+    records = if !isnothing(cache) && !(is_linear(W.slice) && is_linear(L)) &&
+            !_large_subspace_shift(W.slice, L)
+        _membership_records!(cache, W, L, seed, workers)
+    else
+        _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
+    end
     chk = _OnSystemChecker(W.support, L)
     regular = _Point[]
     matched = false
@@ -255,7 +284,7 @@ function _membership_one(f, W, progress, show_progress)
     end
 end
 
-Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize(x::AbstractVector);
+Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize(x::AbstractVector), @nospecialize(cache = nothing);
     assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
@@ -266,13 +295,13 @@ Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize
     isnothing(x) && return :inconclusive
     with_single_blas_thread() do
         _membership_impl(W, _Point(x), assume_complete, tol_f, UInt64(seed), workers, checkpoints,
-            checkpoint_revision)
+            checkpoint_revision, cache)
     end
 end
 
 Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Vector{ComplexF64},
     assume_complete::Bool, tol::Float64, seed::UInt64, workers::Int, @nospecialize(checkpoints),
-    checkpoint_revision::Int)
+    checkpoint_revision::Int, @nospecialize(cache = nothing))
     if !ModelKit.is_polynomial(W.system)
         # A pole of the original equations can belong to the polynomial closure; enclose a
         # tol-scaled ball around y so irrational poles cannot escape Float64 rounding.
@@ -290,7 +319,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
     any(near, W.points) && return :member
     L = rand_subspace(y; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     points, ok, matched = _transport_membership(W, L, near, tol, seed, workers, checkpoints,
-        checkpoint_revision, :auto)
+        checkpoint_revision, :auto, cache)
     matched && return :member
     if !ok
         # A local coordinate chart can lose rank at the requested point.
@@ -358,7 +387,7 @@ function membership(x::AbstractVector{<:Number}, W::WitnessSet;
     end
 end
 
-function _membership_answer(x, W::WitnessSet;
+function _membership_answer(x, W::WitnessSet, cache = nothing;
         workers = nothing, threading = nothing, atol = nothing, rtol = nothing, kwargs...)
     if !isnothing(atol) || !isnothing(rtol)
         haskey(kwargs, :tol) && throw(ArgumentError("use either tol or atol and rtol"))
@@ -372,7 +401,7 @@ function _membership_answer(x, W::WitnessSet;
         tol = max(a, b * scale) / max(1.0, scale)
         kwargs = (; kwargs..., tol)
     end
-    status = _membership_status(W, x; workers = _worker_count(workers, threading), kwargs...)
+    status = _membership_status(W, x, cache; workers = _worker_count(workers, threading), kwargs...)
     status === :inconclusive ? missing : status === :member
 end
 function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,NumericalIrreducibleDecomposition};
@@ -380,8 +409,10 @@ function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,Nu
     option = _progress_option(progress, show_progress, false)
     _with_progress(option, :membership, W.system, nothing; mode = :membership) do
         n = length(xs)
+        cache = W isa WitnessSet && n > 1 && 0 < degree(W) <= 8 && isnothing(get(kwargs, :checkpoints, nothing)) ?
+            Ref{Any}(nothing) : nothing
         map(enumerate(xs)) do (i, x)
-            r = _membership_answer(x, W; kwargs...)
+            r = isnothing(cache) ? _membership_answer(x, W; kwargs...) : _membership_answer(x, W, cache; kwargs...)
             _progress_batch(:membership, i, n)
             r
         end

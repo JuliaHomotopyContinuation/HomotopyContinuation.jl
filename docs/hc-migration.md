@@ -576,6 +576,11 @@ Both use the trace test to decide whether witness points are missing. This is nu
 `point in W` returns a Boolean and throws an error if the test is inconclusive.
 `membership(point, D)` returns the components of a decomposition that contain the point.
 
+Use `membership(points, W)` to check a list in input order. As in v2, the
+solver can reuse tracking workspaces. In v3 this applies to repeated slice
+moves for up to eight witness points. A move that can change the coordinate
+system uses a separate solve. Checkpoint replay also uses separate solves.
+
 ## Options and defaults
 
 | v2 call or option | HomotopyContinuation behavior |

@@ -1299,11 +1299,7 @@ function linear_subspace_homotopy(
         if is_hom
             true
         else
-            nV = LinearAlgebra.norm(V.u0)
-            nW = LinearAlgebra.norm(W.u0)
-            large_shift = max(nV, nW) > 1e2 * max(1.0, min(nV, nW)) ||
-                LinearAlgebra.norm(V.u0 .- W.u0) > 1e3
-            if large_shift && real(LinearAlgebra.dot(ComplexF64.(V.u0), ComplexF64.(W.u0))) >= 0.0
+            if _large_subspace_shift(V, W) && real(LinearAlgebra.dot(ComplexF64.(V.u0), ComplexF64.(W.u0))) >= 0.0
                 g_chk = grassmannian_svd(ComplexF64.(W.Y_proj), ComplexF64.(V.Y_proj))
                 np1 = n + 1
                 end_min = min(
@@ -1335,6 +1331,12 @@ function linear_subspace_homotopy(
     use_proj ?
         IntrinsicSubspaceProjectiveHomotopy(F, V, W; p, complex_twist, rng) :
         IntrinsicSubspaceHomotopy(F, V, W; p, complex_twist, rng)
+end
+
+function _large_subspace_shift(V, W)
+    nV = LinearAlgebra.norm(V.u0)
+    nW = LinearAlgebra.norm(W.u0)
+    max(nV, nW) > 1e2 * max(1.0, min(nV, nW)) || LinearAlgebra.norm(V.u0 .- W.u0) > 1e3
 end
 
 export set_subspaces!

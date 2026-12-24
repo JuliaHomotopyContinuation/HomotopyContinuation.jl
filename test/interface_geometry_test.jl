@@ -49,6 +49,35 @@
     @test membership(part, W.points[2]) === :inconclusive
 end
 
+@testset "Batch membership uses the same paths as individual queries" begin
+    HC = HomotopyContinuation
+    @var x y z
+    W = witness_set(System([y-x^2], [x, y]), LinearSubspace([0 1], [1]),
+        [ComplexF64[-1, 1], ComplexF64[1, 1]])
+    # The long move can select different coordinates. The next query must
+    # still start on the original slice. Also include a point off the curve.
+    P = [ComplexF64[t, t^2] for t in (0.25, 2+im, 1e3, -0.5, 0.25)]
+    push!(P, [0, 1])
+    for workers in (1, 2)
+        opts = (; workers, seed = 5)
+        expected = [membership(p, W; opts...) for p in P]
+        @test isequal(membership(P, W; opts...), expected)
+        @test isequal(membership(P, W; opts..., checkpoints = MemoryCheckpoints()), expected)
+        cache = Ref{Any}(nothing)
+        fields(r) = (r.start, r.status, r.kind, r.reverse, r.x, r.t, r.accuracy)
+        for i in (1, 2, 4, 5)
+            seed = UInt64(5)
+            L = rand_subspace(P[i]; codim = 1, real = false, rng = Random.Xoshiro(seed))
+            fresh = HC._transport_records_impl(W, L, seed, workers, nothing, 1, :auto)
+            reused = HC._membership_records!(cache, W, L, seed, workers)
+            @test isequal(fields.(fresh), fields.(reused))
+        end
+    end
+    Q = witness_set([x^2 + y^2 - z^2]; dim = 1, seed = 3)
+    queries = [[3,4,5], [0,1,1], [0,1,2], [6,8,10]]
+    @test isequal(membership(queries, Q), [membership(p, Q) for p in queries])
+end
+
 @testset "Monodromy and decomposition calls from v2 scripts" begin
     @var x y p
     @test nid === numerical_irreducible_decomposition
