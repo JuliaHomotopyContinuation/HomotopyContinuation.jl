@@ -131,11 +131,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         D = decompose(lone; seed = 17, workers = 1, recover = false)
         @test isempty(degrees(D))
         @test diagnose(D).status === :partial
+        other = -1e8 - a
+        @test membership(lone, [other, 1 - other]; seed = 0, workers = 1) !== :nonmember
 
         # One point suffices for a genuine line in a reducible curve.
         mixed = System([(y - 1) * (x^2 - y)], [x, y])
         line = witness_set(mixed, M, [ComplexF64[0, 1]])
         @test degrees(decompose(line; seed = 17, workers = 1)) == Dict(1 => [1])
+        @test membership(line, [2, 4]; seed = 17, workers = 1) === :nonmember
     end
 
     @testset "Certified spanning-tree merges, jump rejection, and group loop reuse" begin
@@ -516,6 +519,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # The two x coordinates cancel on every parallel translate of y = 1.
         # The missing witnesses are (i, 1) and (-i, 1).
         @test trace_test(W; seed = 17, polish = true) < 1e-12
+        @test membership(W, [im, 1]; seed = 17, workers = 1) === :inconclusive
+        @test isequal(membership([[1, 1], [im, 1], [0, 1]], W; workers = 1),
+            [true, missing, false])
         for seed in (2, 7)
             D = decompose(W; seed, workers = 1)
             @test degrees(D) == Dict(1 => [4])

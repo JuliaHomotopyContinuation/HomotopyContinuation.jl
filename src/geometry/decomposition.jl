@@ -231,8 +231,9 @@ Test whether the point `x` lies on the variety of `W`. A point off the equations
 `:nonmember`. For all other points, the slice moves through `x`. The result is `:member` if
 a path ends at `x`. It is `:nonmember` if every path arrives and none ends at `x`, provided
 that `W` passes the trace test. Otherwise the result is `:inconclusive`: a path failed, or
-witness points are missing. HomotopyContinuation runs the trace test if `W` has no result
-for it. For a projective variety every nonzero multiple of `x` gives the same result.
+witness points are missing. Before excluding a point on the equations, the solver
+checks two slice directions for a supplied or partial sample without a trace verdict.
+For a projective variety every nonzero multiple of `x` gives the same result.
 `assume_complete = true` skips this check. The tolerance `tol` is numerical. No
 equality proof follows from a close match.
 Use `progress` or `show_progress` to report the number of points checked.
@@ -325,6 +326,18 @@ function _passes_trace_test(W::WitnessSet, seed, workers::Int)
     # A finite set has no moving slice. It is given by its points.
     dim(W) == 0 && return W.coverage !== :partial
     W.trace_status === :certified_incomplete && return false
+    if W.coverage in (:supplied, :partial)
+        # A symmetric subset can pass every parallel translation. The
+        # missing points must not become false negatives in membership.
+        err = _two_orientation_trace_error(W.support, W.points, W.slice; seed, workers)
+        err < 1e-6 || return false
+        if degree(W) == 1 && err > 1e-18
+            F_slice = _build_slice_system(W.support, codim(W.slice), Random.Xoshiro(seed))
+            return _is_linear_component(_evaluator(W.support), F_slice,
+                _subspace_to_params(W.slice), only(W.points), codim(W.slice); seed = UInt64(seed))
+        end
+        return true
+    end
     trace_test(W; seed, workers, polish = true) < 1e-6
 end
 

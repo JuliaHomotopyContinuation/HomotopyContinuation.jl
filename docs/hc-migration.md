@@ -547,6 +547,11 @@ parallel slices. A tilted slice exposes the missing pair. See
 [recovery of missing witness points](geometry.md#recover-missing-witness-points).
 Neither test can find a component with no starting point.
 
+The same issue affects membership. The two supplied points alone cannot
+exclude the point `[im, 1]` from the curve. If the paths miss the point
+and the tilted trace fails, `membership([im, 1], W)` returns `missing`.
+After recovery, all four points belong to the same component.
+
 Julia serialization now saves the chart with the system. The v3 reader
 accepts older files. If the file omitted the chart, recompute the projective
 witness set before using its slice. Older readers cannot read the new chart data.
