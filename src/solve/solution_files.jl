@@ -2,14 +2,21 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 
 # v2 text files have a count on line one. Each subsequent block has one
 # coordinate per line. The two columns contain its real and imaginary parts.
+# Keep integer coordinates exact. Other numeric types (e.g. rationals) must
+# have a decimal representation that the two-column reader can parse.
+_file_number(x::Union{Integer,AbstractFloat}) = x
+_file_number(x::Bool) = Int(x)
+_file_number(x) = Float64(x)
+
 function _write_points(filename, count, points)
     open(filename, "w") do io
         println(io, count)
+        # The release reader expects the blank line even for zero solutions.
+        isempty(points) && println(io)
         for point in points
             println(io)
             for x in point
-                z = ComplexF64(x)
-                println(io, real(z), ' ', imag(z))
+                println(io, _file_number(real(x)), ' ', _file_number(imag(x)))
             end
         end
     end
@@ -39,31 +46,47 @@ Write the parameters `p` to a text file. Use [`read_parameters`](@ref) to read i
 """
 write_parameters(filename, p::AbstractVector{<:Number}) = _write_points(filename, length(p), (p,))
 
-function _read_points(filename)
-    open(filename) do io
-        n = parse(Int, strip(readline(io)))
-        n >= 0 || throw(ArgumentError("negative count"))
-        points = Vector{ComplexF64}[]
-        point = ComplexF64[]
-        for line in eachline(io)
-            parts = split(line)
-            if isempty(parts)
-                isempty(point) || push!(points, point)
-                point = ComplexF64[]
-            else
-                length(parts) == 2 || throw(ArgumentError("expected two numeric columns"))
-                push!(point, complex(parse(Float64, parts[1]), parse(Float64, parts[2])))
-            end
-        end
-        isempty(point) || push!(points, point)
-        n, points
+function _read_coordinate(line)
+    parts = split(line)
+    length(parts) == 2 || throw(ArgumentError("expected two numeric columns"))
+    a, b = tryparse(Int, parts[1]), tryparse(Int, parts[2])
+    if a !== nothing && b !== nothing
+        return complex(a, b)
     end
+    complex(parse(Float64, parts[1]), parse(Float64, parts[2]))
+end
+
+_read_points(filename) = open(_read_points, filename)
+_read_points(bytes::AbstractVector{UInt8}) = _read_points(IOBuffer(bytes))
+function _read_points(io::IO)
+    header = strip(readline(io))
+    n = tryparse(Int, header)
+    if n === nothing
+        count = parse(Float64, header)
+        isinteger(count) && 0 <= count <= typemax(Int) || throw(ArgumentError("invalid count"))
+        n = Int(count)
+    end
+    n >= 0 || throw(ArgumentError("negative count"))
+    points = Vector{<:Complex}[]
+    lines = String[]
+    for line in eachline(io)
+        if !isempty(strip(line))
+            push!(lines, line)
+        elseif !isempty(lines)
+            push!(points, map(_read_coordinate, lines))
+            empty!(lines)
+        end
+    end
+    isempty(lines) || push!(points, map(_read_coordinate, lines))
+    # Infer a concrete element type for uniform files without converting
+    # integers to floating point when the file contains both kinds of point.
+    n, isempty(points) ? Vector{ComplexF64}[] : map(identity, points)
 end
 
 """
     read_solutions(filename)
 
-Read the solutions from a file of [`write_solutions`](@ref).
+Read the solutions from a file, an open stream or a byte vector in the format of [`write_solutions`](@ref).
 """
 function read_solutions(filename)
     n, points = _read_points(filename)
@@ -75,30 +98,45 @@ end
 """
     read_parameters(filename)
 
-Read the parameters from a file of [`write_parameters`](@ref).
+Read the parameters from a file, an open stream or a byte vector in the format of [`write_parameters`](@ref).
 """
 function read_parameters(filename)
     n, points = _read_points(filename)
-    p = reduce(vcat, points; init = ComplexF64[])
+    p = isempty(points) ? ComplexF64[] : collect(Iterators.flatten(points))
     n == length(p) || throw(ArgumentError("incorrect parameter count"))
     p
 end
 
 export save
 
-"""Write a readable record of the certificate enclosures and duplicate classes."""
-function save(path::AbstractString, result::CertificationResult)
-    open(path, "w") do io
-        println(io, result)
+"""
+    save(filename, C::CertificationResult)
+    save(filename, C::IteratorCertificationResult)
+
+Write a text report with the v2 summary and certificate sections. Return
+`filename`. The final section lists the v3 classes and unresolved pairs.
+Only certified endpoints have a class. A disk is shown as its center and
+radius. The report is for inspection. Use [`write_solutions`](@ref) to
+store coordinates for [`read_solutions`](@ref).
+"""
+function save(filename, result::CertificationResult)
+    open(filename, "w") do io
+        println(io, "## Summary")
+        show(io, MIME"text/plain"(), result)
+        println(io, "\n\n## Certificates")
+        for c in certificates(result)
+            show(io, MIME"text/plain"(), c)
+            println(io)
+        end
+        println(io, "\n## Classes")
         for (c, cls) in zip(certificates(result), result.classes)
-            println(io, "Endpoint ", c.index, "  Class ", cls, "  Precision ", c.precision)
-            println(io, "Approximation ", c.solution)
             is_certified(c) || continue
-            println(io, "Enclosure ", something(c.arb_enclosure, c.enclosure))
-            println(io, "Uniqueness ", something(c.arb_uniqueness, c.uniqueness))
+            println(io, "Endpoint ", c.index, "  Class ", cls)
+            println(io, "Approximation ", c.solution)
         end
         println(io, "Unresolved pairs ", result.undecided)
     end
+    filename
 end
 
-save(path::AbstractString, result::IteratorCertificationResult) = save(path, result.result)
+save(filename, result::IteratorCertificationResult) = save(filename, result.result)

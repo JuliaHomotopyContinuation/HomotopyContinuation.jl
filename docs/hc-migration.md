@@ -511,8 +511,22 @@ expose a v2 partition tree. It uses `leaf_size_bound` as a batch size.
 The iterator method of `certify` accepts the deprecated options `boundaries`, `coordinate`,
 `max_depth` and `certify_oversized_leaves`. Remove them. They have no effect on
 certification. HomotopyContinuation always stores proof enclosures
-in full certificates. Use `save(path, C)` for a readable record
-of a certification result. The file is for inspection only.
+in full certificates.
+
+**Files from v2.** Keep using `read_solutions` and `read_parameters`.
+The corresponding writers retain the v2 count, blank lines and two numeric
+columns. The v3 readers check the counts and the dimensions of the points.
+Correct inconsistent files before you import them. See the
+[file example](src/misc.md#storing-solutions-and-parameters).
+
+As in v2, `save(path, C)` writes a certificate report and returns `path`.
+The summary and individual certificates precede the v3 class information.
+A class groups certificates that prove the same zero. Unresolved pairs
+can reduce the final number of distinct zeros. The report can contain
+disks or Arb intervals. Neither release has a reader for this report.
+To use the points again, call `write_solutions(file, distinct_solutions(C))`
+after you check `distinctness_proven(C)`. This saves coordinates only.
+Keep the equations and parameter values to certify the points again.
 
 A trace test and `is_irreducible` give numerical evidence. For an
 independent check of a trace, use `HomotopyContinuation.certify_parallel_trace`. Its

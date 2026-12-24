@@ -143,24 +143,33 @@ end
 distinctness_proven(R::CertificationResult) = isempty(R.undecided)
 
 function Base.show(io::IO, R::CertificationResult)
-    print(io, "CertificationResult(", ncertified(R), " certified, ", ndistinct_certified(R),
-        " distinct)")
+    n = ndistinct_certified(R)
+    label = distinctness_proven(R) ? "$n distinct" : "at most $n distinct, unresolved pairs"
+    print(io, "CertificationResult(", ncertified(R), " certified, ", label, ")")
+end
+
+function _reality_counts(n, real, nonreal)
+    unknown = n - real - nonreal
+    suffix = unknown > 0 ? ", $unknown undecided" : ""
+    "($real real, $nonreal proven nonreal$suffix)"
 end
 
 Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = _print_block(io) do io
     _print_header(io, "CertificationResult")
     n = length(R.certificates)
     println(io, "• $n solution $(_plural("candidate", n)) given")
-    ncert, nreal = ncertified(R), nreal_certified(R)
-    println(io, "• $ncert certified solution $(_plural("interval", ncert)) ",
-        "($nreal real, $(ncomplex_certified(R)) proven nonreal)")
-    ndist, ndreal = ndistinct_certified(R), ndistinct_real_certified(R)
-    println(io, "• $ndist distinct certified solution $(_plural("interval", ndist)) ",
-        "($ndreal real, $(ndistinct_complex_certified(R)) proven nonreal)")
-    # Information that v2 did not have.
-    nund = length(R.undecided)
-    nund > 0 && _println_warning(io,
-        "• $nund undecided $(_plural("pair", nund)) (see distinctness_proven)")
+    c = ncertified(R)
+    println(io, "• $c certified solution $(_plural("interval", c)) ",
+        _reality_counts(c, nreal_certified(R), ncomplex_certified(R)))
+    d = ndistinct_certified(R)
+    if distinctness_proven(R)
+        println(io, "• $d distinct certified solution $(_plural("interval", d)) ",
+            _reality_counts(d, ndistinct_real_certified(R), ndistinct_complex_certified(R)))
+    else
+        nund = length(R.undecided)
+        _println_warning(io, "• at most $d distinct certified solutions, " *
+            "$nund undecided $(_plural("pair", nund)) (see distinctness_proven)")
+    end
 end
 
 function Base.show(io::IO, c::SolutionCertificate)
@@ -195,7 +204,7 @@ Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io)
             println(io, "]")
         end
         println(io, "precision = ", c.precision)
-        println(io, "is_real = ", c.real)
+        println(io, "is_real = ", c.real ? "true" : is_complex(c) ? "false" : "undecided")
     end
     println(io, "index = ", c.index)
 end

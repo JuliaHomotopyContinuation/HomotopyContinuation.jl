@@ -79,8 +79,13 @@ using Test, HomotopyContinuation
             @test read_solutions(file) == pts
             write_parameters(file, ComplexF64[2, 1+im])
             @test read_parameters(file) == [2, 1+im]
-            save(file, C)
-            @test filesize(file) > 0
+            @test save(file, C) == file
+            report = read(file, String)
+            @test startswith(report, "## Summary\nCertificationResult")
+            @test occursin("\n\n## Certificates\n", report)
+            @test count("SolutionCertificate:", report) == length(pts)
+            @test count("is_certified = true", report) == length(pts)
+            @test count("certified_solution_interval = [", report) == length(pts)
         end
         for obj in (R, first(results(R)), statistics(R), C, first(certificates(C)))
             for format in ((), (MIME"text/plain"(),))
@@ -88,6 +93,31 @@ using Test, HomotopyContinuation
                 @test !isempty(strip(output))
                 abspath(PROGRAM_FILE) == (@__FILE__) && println(output)
             end
+        end
+    end
+end
+
+# Compare both versions against literal release files. A matching bug in
+# the writer and reader would pass a round trip within a single version.
+@testset "Solution and parameter files from v2.24.1" begin
+    mktempdir() do dir
+        file = joinpath(dir, "points")
+        for (writer, reader, values, text) in (
+                (write_solutions, read_solutions, [[1, 1], [-1, 2]],
+                    "2\n\n1 0\n1 0\n\n-1 0\n2 0\n"),
+                (write_parameters, read_parameters, [2.0, -3.2 + 2im],
+                    "2\n\n2.0 0.0\n-3.2 2.0\n"),
+                (write_solutions, read_solutions, [[9007199254740993]],
+                    "1\n\n9007199254740993 0\n"),
+                (write_parameters, read_parameters, [9007199254740993],
+                    "1\n\n9007199254740993 0\n"))
+            writer(file, values)
+            @test read(file, String) == text
+            @test reader(file) == values
+            @test reader(read(file)) == values
+            io = IOBuffer(text)
+            @test reader(io) == values
+            @test isopen(io)
         end
     end
 end

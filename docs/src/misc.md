@@ -2,6 +2,16 @@
 
 ## Storing solutions and parameters
 
+The text format is the same as in v2. The first line gives the number of
+solutions or the number of parameters. A blank line follows the count.
+Each coordinate has two columns, real part first and imaginary part second.
+Separate solutions with a blank line. Use a single block for parameters.
+
+Both readers accept a filename, an open stream or a vector of bytes.
+They leave an open stream open. If both entries on a line are machine
+integers, the reader keeps them as integers. It reads decimal values as
+`Float64`. Keep the original data if you need more precision.
+
 ```@docs
 write_solutions
 read_solutions

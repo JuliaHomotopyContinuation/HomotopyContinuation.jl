@@ -99,3 +99,51 @@ end
     end
     @test ncertified_distinct(d) == 2 && nduplicates(d) == 6 && nprocessed(d) == 8
 end
+
+@testset "File compatibility and certificate reports" begin
+    mktempdir() do dir
+        file = joinpath(dir, "points")
+        write_solutions(file, Vector{ComplexF64}[])
+        @test read(file, String) == "0\n\n"  # v2 requires the blank line
+        @test isempty(read_solutions(file))
+        @test isempty(read_solutions(IOBuffer("0\n")))
+        @test isempty(read_parameters(IOBuffer("0\n\n")))
+        points = read_solutions(IOBuffer("1.0\r\n\r\n9007199254740993\t0\r\n0.5 -1e-4"))
+        @test only(points)[1] == 9007199254740993
+        @test only(points)[2] == 0.5 - 1e-4im
+        @test_throws ArgumentError read_solutions(IOBuffer("1.5\n\n1 0"))
+        @test_throws DimensionMismatch read_solutions(IOBuffer("2\n\n1 0\n\n2 0\n3 0"))
+
+        @var x
+        F = System([x^2 - 1], [x])
+        C = certify(F, [[1.0], [1.0], [0.0]]; show_progress = false, threading = false)
+        @test save(file, C) == file
+        report = read(file, String)
+        @test count("solution_candidate = [", report) == 3
+        @test count("is_certified = false", report) == 1
+        @test count("certified_solution_interval_after_krawczyk = [", report) == 2
+        @test occursin("is_certified = false\nindex = 3", report)
+        @test occursin("## Classes\nEndpoint 1  Class 1", report)
+        @test occursin("Endpoint 2  Class 1", report)
+        @test !occursin("Endpoint 3  Class", report)
+        @test occursin("Unresolved pairs", report)
+
+        # A display fixture for the case where two certificates overlap.
+        U = CertificationResult(certificates(C), [1, 2, 0], [(1, 2)])
+        save(file, U)
+        @test occursin("at most 2 distinct", read(file, String))
+        @test occursin("1 undecided pair", read(file, String))
+        @test occursin("at most 2 distinct", sprint(show, U))
+        # A certified zero can be too close to the real axis to classify.
+        near = System([x^2 + 1e-16im * x - 1], [x])
+        Cnear = certify(near, [[1.0]]; show_progress = false)
+        @test ncertified(Cnear) == 1 && nreal_certified(Cnear) == ncomplex_certified(Cnear) == 0
+        save(file, Cnear)
+        @test occursin("0 real, 0 proven nonreal, 1 undecided", read(file, String))
+        @test occursin("is_real = undecided", read(file, String))
+
+        I = certify(F, solve(F; iterator_only = true, show_progress = false); show_progress = false)
+        @test save(file, I) == file
+        @test count("is_certified = true", read(file, String)) == 2
+    end
+end
