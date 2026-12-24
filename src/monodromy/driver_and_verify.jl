@@ -122,7 +122,7 @@ function _validate_and_refine_starts(
     end
     csys = certifiable(F_sys)
     nw = max(1, min(workers, Threads.nthreads(:default), ns))
-    if nw > 1 && ns >= 256 && applicable(worker_system, F_sys)
+    if nw > 1 && ns >= 256
         Fs = [k == 1 ? F_sys : worker_system(F_sys) for k = 1:nw]
         ccs = csys === nothing ? fill(nothing, nw) :
             _make_certify_caches([certifiable(Fw) for Fw in Fs], nw)
@@ -491,11 +491,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_core(
     end
     pool_mode, cert_level, auto_escalate_arb = _monodromy_pool_config(opts, csys_orig !== nothing)
 
-    # Auto-clamp workers to 1 when the system has no task-owned worker evaluator
     eff_workers = min(opts.workers, Threads.nthreads(:default))
-    if eff_workers > 1 && !applicable(worker_system, F_sys)
-        eff_workers = 1
-    end
 
     stats = MonodromyStatistics()
     rng = Random.Xoshiro(opts.seed)

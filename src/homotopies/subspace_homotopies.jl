@@ -324,7 +324,6 @@ can_reverse(::AbstractSubspaceHomotopy) = false
 supports_complex_detours(::AbstractSubspaceHomotopy) = true
 homotopy_is_linear_t(::AbstractSubspaceHomotopy) = false
 homotopy_param_dim(::AbstractSubspaceHomotopy) = 0
-has_worker_homotopy(::AbstractSubspaceHomotopy) = true
 homotopy_lu(::AbstractSubspaceHomotopy, n::Integer) = SolverLU(SplitLU(Int(n)))
 homotopy_lu(::AbstractSubspaceHomotopy, m::Integer, n::Integer) =
     Int(m) > Int(n) ? SolverLU(SplitQR(Int(m), Int(n))) : SolverLU(SplitLU(Int(n)))

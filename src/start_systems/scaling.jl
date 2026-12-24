@@ -639,7 +639,6 @@ end
 abstract type AbstractLinearBlendHomotopy <: AbstractSolverHomotopy end
 
 Base.size(H::AbstractLinearBlendHomotopy) = size(H.F)
-has_worker_homotopy(H::AbstractLinearBlendHomotopy) = applicable(worker_system, H.F)
 can_reverse(::AbstractLinearBlendHomotopy) = false
 supports_complex_detours(::AbstractLinearBlendHomotopy) = true
 homotopy_is_linear_t(::AbstractLinearBlendHomotopy) = true

@@ -26,10 +26,10 @@ _can_probe(::AbstractSolverHomotopy) = false
 @inline _is_solver_homotopy(::AbstractSolverHomotopy) = false
 
 # Lifecycle & concurrency
-has_worker_homotopy(::AbstractSolverHomotopy) = false
-function worker_homotopy(H::AbstractSolverHomotopy)
-    throw(ArgumentError("no task-owned worker_homotopy for $(typeof(H)); use workers = 1"))
-end
+# Each thread uses its own copy. A custom type can define a cheaper copy, or set
+# `has_worker_homotopy` to false if it cannot be copied.
+has_worker_homotopy(::AbstractSolverHomotopy) = true
+worker_homotopy(H::AbstractSolverHomotopy) = deepcopy(H)
 can_reverse(::AbstractSolverHomotopy) = false
 supports_complex_detours(::AbstractSolverHomotopy) = true
 
