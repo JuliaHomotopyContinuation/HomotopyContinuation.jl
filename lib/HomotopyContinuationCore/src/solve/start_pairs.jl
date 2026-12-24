@@ -55,7 +55,9 @@ function solver_startsolutions(
         F::_StartSystemInput, alg::AbstractStartSystemAlgorithm;
         generic_parameters = nothing, target_parameters = nothing, projective = :auto,
         seed = nothing, variable_groups = nothing, only_non_zero = false,
-        only_torus = only_non_zero, show_progress = false, kwargs...
+        only_torus = only_non_zero, show_progress = false,
+        balance::Bool = false, scaling = ScalingMode.Auto, fixed_rows::Integer = 0,
+        kwargs...
     )
     sys = _unwrap_modelkit_system(F)
     patched = _projective_input(sys, variable_groups, seed, projective)
@@ -63,11 +65,12 @@ function solver_startsolutions(
     if !isnothing(generic_parameters)
         R = solve(
             sys, alg; target_parameters = generic_parameters, seed, projective,
-            variable_groups, only_torus, show_progress, kwargs...
+            variable_groups, only_torus, balance, scaling, fixed_rows,
+            show_progress, kwargs...
         )
         S = Solver(
             sys, alg; eager_bootstrap = false, start_parameters = generic_parameters,
-            seed, projective, variable_groups,
+            seed, projective, variable_groups, balance, scaling, fixed_rows,
             target_parameters = something(target_parameters, generic_parameters), kwargs...
         )
         return S, solutions(R)
@@ -80,10 +83,19 @@ function solver_startsolutions(
     # adds paths at infinity and changes the normalization during tracking.
     square = m > n && (_prefers_degree_squaring(mode) || fixed > 0) ?
         square_up(target; mode = :degree, fixed, seed) : nothing
-    opts = _solve_options(; kwargs...)
-    S = _build_nonparametric_solver(
-        target, mode; variable_groups,
-        seed, only_torus, tearing = :none, square, opts...
+    opts = SolveOptions(; tearing = TearingMode.None, kwargs...)
+    eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
+    det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
+    S = _build_nonparametric_solver_impl(
+        target, square, mode, only_torus, balance, variable_groups,
+        _as_scaling_mode(scaling), seed,
+        opts.targets, opts.profile,
+        opts.use_custom_options ? opts.options : nothing,
+        opts.use_custom_retrack ? opts.retrack : nothing,
+        opts.verify, opts.certify, eg_in,
+        opts.use_custom_deflation ? opts.deflation : nothing,
+        det_in, opts.rtol, opts.normalize, opts.normalize_path,
+        opts.workers, opts.tearing, Int(fixed_rows)
     )
     return S, _StartPaths(S.ab_initio.starts)
 end

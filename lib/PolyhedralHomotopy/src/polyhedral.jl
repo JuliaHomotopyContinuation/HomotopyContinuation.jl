@@ -723,12 +723,12 @@ end
 #            carrying extreme binary cell gauges (|e| >= 100) into per-gauge Stage-2 groups.
 Base.@nospecializeinfer function _solve_polyhedral_core(
         bundle::_PolyhedralBundle;
-        targets::Symbol,
-        profile::Symbol,
+        targets::SolveTargets.T,
+        profile::SolveProfile.T,
         @nospecialize(options::TrackerOptions),
         @nospecialize(retrack),
-        verify::Symbol,
-        certify::Symbol,
+        verify::VerifyMode.T,
+        certify::CertifyMode.T,
         @nospecialize(endgame::Union{Nothing, EndgameOptions}),
         deflation::DeflationOptions,
         detours::DetourOptions,
@@ -750,12 +750,12 @@ end
 
 Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         bundle::_PolyhedralBundle,
-        targets::Symbol,
-        profile::Symbol,
+        targets::SolveTargets.T,
+        profile::SolveProfile.T,
         @nospecialize(options::TrackerOptions),
         @nospecialize(retrack),
-        verify::Symbol,
-        certify::Symbol,
+        verify::VerifyMode.T,
+        certify::CertifyMode.T,
         @nospecialize(endgame),
         deflation::DeflationOptions,
         detours::DetourOptions,
@@ -865,8 +865,8 @@ end
 Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         bundle::_PolyhedralBundle, H1::ToricHomotopy, R1::SolveResult, idx1::Vector{Int},
         path_cids::Vector{Int32}, extreme_cells::BitVector, n_sys::Int, t_toric::Float64,
-        targets::Symbol, profile::Symbol, @nospecialize(options::TrackerOptions),
-        @nospecialize(retrack), verify::Symbol, certify::Symbol, @nospecialize(endgame),
+        targets::SolveTargets.T, profile::SolveProfile.T, @nospecialize(options::TrackerOptions),
+        @nospecialize(retrack), verify::VerifyMode.T, certify::CertifyMode.T, @nospecialize(endgame),
         deflation::DeflationOptions, detours::DetourOptions, @nospecialize(expected),
         rtol::Float64, workers::Int, @nospecialize(pool2), @nospecialize(batches),
         @nospecialize(starts),
@@ -906,7 +906,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         :toric => t_toric, :first => 0.0, :retrack => 0.0,
         :verify => 0.0, :endgame => 0.0, :certify => 0.0
     )
-    merged_targets = targets
+    merged_targets = _to_symbol(targets)
     merged_eg = endgame
 
     function _absorb_group!(R_grp::SolveResult, grp_idx::Vector{Int}, e_vec::Union{Nothing, Vector{Int}})
@@ -960,7 +960,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         H_norm = pool2 === nothing ? CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic) : pool2.Hs[1]
         R_norm = _solve_core(
             H_norm, n_starts; targets, profile, options, retrack,
-            verify, certify = :none, endgame, deflation, detours, expected = nothing,
+            verify, certify = CertifyMode.None, endgame, deflation, detours, expected = nothing,
             rtol, workers, pool = pool2, batches
         )
         R_norm.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
@@ -974,7 +974,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         H_e = _build_gauged_stage2_homotopy(bundle, e_vec, ref_cid)
         R_e = _solve_core(
             H_e, g_starts; targets, profile, options, retrack,
-            verify, certify = :none, endgame, deflation, detours, expected = nothing,
+            verify, certify = CertifyMode.None, endgame, deflation, detours, expected = nothing,
             rtol, workers, pool = nothing, batches
         )
         R_e.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
@@ -987,7 +987,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         records, merged_conflicts, merged_unsure, expected,
         merged_retracked, seconds, nothing, merged_eg, merged_clusters, :two_stage, merged_targets
     )
-    certify === :none && return R_merged
+    certify === CertifyMode.None && return R_merged
     _recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
 end
 
@@ -1077,9 +1077,12 @@ _solve_bundle(bundle::_PolyhedralBundle; kwargs...) = _solve_polyhedral_core(bun
 
 function _build_bundle_solver_pools(
         bundle::_PolyhedralBundle, opts_eff, retrack_eff,
-        verify::Symbol, inner_cert::Symbol, eg_eff, workers::Int
+        verify::VerifyMode.T, inner_cert::CertifyMode.T, eg_eff, workers::Int
     )
-    pool1 = _build_solver_pool(bundle.H_toric, opts_eff, retrack_eff, :none, :none, nothing, workers)
+    pool1 = _build_solver_pool(
+        bundle.H_toric, opts_eff, retrack_eff,
+        VerifyMode.None, CertifyMode.None, nothing, workers
+    )
     H_stage2 = CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic)
     pool2 = _build_solver_pool(H_stage2, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
     return (bundle.H_toric, pool1, pool2, bundle.starts)

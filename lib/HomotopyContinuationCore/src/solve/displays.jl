@@ -96,11 +96,11 @@ function Base.show(io::IO, ::MIME"text/plain", S::Solver)
         println(io, " • homotopy → ", nameof(typeof(unwrap_homotopy(S.base_H))))
         S.base_H isa ParameterHomotopy && println(io, " • parameters → ", length(S.base_H.p))
         S.ab_initio === nothing || println(io, " • start system → ", S.ab_initio.mode)
-        println(io, " • targets → ", S.targets)
-        println(io, " • profile → ", S.profile)
+        println(io, " • targets → ", _to_symbol(S.targets))
+        println(io, " • profile → ", _to_symbol(S.profile))
         println(io, " • endgame → ", isnothing(S.endgame) ? "none" : "yes")
-        println(io, " • verify → ", S.verify)
-        println(io, " • certify → ", S.certify)
+        println(io, " • verify → ", _to_symbol(S.verify))
+        println(io, " • certify → ", _to_symbol(S.certify))
         S.torn === nothing || println(
             io, " • tearing → ", length(S.torn.core_var_indices), " of ",
             n, " variables in the core"

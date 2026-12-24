@@ -24,27 +24,8 @@ end
 with_options(o::DeflationOptions; kw...) =
     DeflationOptions(; (f => getfield(o, f) for f in fieldnames(DeflationOptions))..., kw...)
 
-function DeflationOptions(targets::Symbol, profile::Symbol = :default; kw...)
-    targets in (:regular, :isolated, :all) ||
-        throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
-    prof = if profile === :fast
-        (max_stages = 2, max_vars = 32)
-    elseif profile === :default
-        (max_stages = 3, max_vars = 48)
-    elseif profile === :thorough
-        (max_stages = 4, max_vars = 64)
-    else
-        throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
-    end
-    targ = if targets === :regular
-        (enabled = false, drop_positive_dim = true, polish_positive_dim = false)
-    elseif targets === :isolated
-        (enabled = true, drop_positive_dim = true, polish_positive_dim = false)
-    else
-        (enabled = true, drop_positive_dim = false, polish_positive_dim = true)
-    end
-    return DeflationOptions(; merge(merge(prof, targ), values(kw))...)
-end
+DeflationOptions(targets::Symbol, profile::Symbol = :default; kw...) =
+    DeflationOptions(_as_solve_targets(targets), _as_solve_profile(profile); kw...)
 
 struct DeflationResult
     converged::Bool

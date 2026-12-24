@@ -459,13 +459,13 @@ end
 Base.@nospecializeinfer @noinline function _maybe_tear_ab_initio(
         sys_q::ModelKit.System,
         alg::AbstractStartSystemAlgorithm;
-        mode::Symbol,
+        mode::TearingMode.T,
         only_torus::Bool,
         @nospecialize(variable_groups::Union{Nothing, AbstractVector}),
         workers::Int = 1,
     )
     (
-        mode === :none || variable_groups !== nothing ||
+        mode === TearingMode.None || variable_groups !== nothing ||
             ModelKit.variable_groups(sys_q) !== nothing || only_torus
     ) && return nothing
     torn = _maybe_tear_system(sys_q; mode)
@@ -566,13 +566,12 @@ function paths_to_track(
         only_torus::Bool = only_non_zero,
         variable_groups::Union{Nothing, AbstractVector} = nothing,
         target_parameters::Union{Nothing, AbstractVector} = nothing,
-        tearing::Symbol = :safe,
+        tearing::Union{TearingMode.T, Symbol} = TearingMode.Safe,
         threading::Bool = true, workers::Int = _default_workers(threading),
         seed::Union{Nothing, Integer} = nothing,
     )
-    tearing in (:safe, :aggressive, :none, :auto) ||
-        throw(ArgumentError("tearing must be :safe, :aggressive, :none, or :auto, got :$tearing"))
-    tear_mode = tearing === :auto ? :safe : tearing
+    tearing_m = _as_tearing_mode(tearing)
+    tear_mode = tearing_m === TearingMode.Auto ? TearingMode.Safe : tearing_m
     F, n_fixed = _projective_input_with_fixed(F, variable_groups, seed, projective)
     sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
     _check_polynomial_and_dims(sys)
@@ -606,11 +605,11 @@ function _recertify_on_original(
         R::SolveResult,
         F_cert::ModelKit.InterpretedSystem,
         q_cert::Union{Nothing, Vector{ComplexF64}};
-        certify::Symbol,
+        certify::CertifyMode.T,
         workers::Int,
         rtol::Float64,
     )
-    certify === :none && return R
+    certify === CertifyMode.None && return R
     conflicts = [copy(c) for c in R.conflicts]
     unsure = copy(R.unsure)
     seconds = copy(R.seconds)
@@ -671,21 +670,21 @@ Base.@nospecializeinfer @noinline _lift_ab_initio_torn_dispatch(
     R::SolveResult,
     torn::ModelKit.TornSystem, F_sys_q::ModelKit.InterpretedSystem,
     F_orig::ModelKit.InterpretedSystem, q_cert::Union{Nothing, Vector{ComplexF64}},
-    certify::Symbol, workers::Int, rtol::Float64
+    certify::CertifyMode.T, workers::Int, rtol::Float64
 ) =
     _lift_ab_initio_torn_result(R, torn, F_sys_q, F_orig, q_cert; certify, workers, rtol)
 
 @noinline _unscale_solve_result_dispatch(
     R_sc::SolveResult, sc::TorusScaling,
     F_cert_core::ModelKit.InterpretedSystem, q_cert::Union{Nothing, Vector{ComplexF64}},
-    certify::Symbol, workers::Int, rtol::Float64
+    certify::CertifyMode.T, workers::Int, rtol::Float64
 )::SolveResult =
     _unscale_solve_result(R_sc, sc, F_cert_core, q_cert; certify, workers, rtol)
 
 @noinline _recertify_on_original_dispatch(
     R_sc::SolveResult,
     F_cert_core::ModelKit.InterpretedSystem, q_cert::Union{Nothing, Vector{ComplexF64}},
-    certify::Symbol, workers::Int, rtol::Float64
+    certify::CertifyMode.T, workers::Int, rtol::Float64
 )::SolveResult =
     _recertify_on_original(R_sc, F_cert_core, q_cert; certify, workers, rtol)
 
@@ -700,7 +699,7 @@ Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
         @nospecialize(torn::Union{Nothing, ModelKit.TornSystem} = nothing),
         @nospecialize(F_sys_q::Union{Nothing, ModelKit.InterpretedSystem} = nothing),
         @nospecialize(F_orig::Union{Nothing, ModelKit.InterpretedSystem} = nothing),
-        certify::Symbol,
+        certify::CertifyMode.T,
         workers::Int,
         rtol::Float64,
     )
@@ -741,14 +740,14 @@ Base.@nospecializeinfer function _solve_ab_initio_square(
         only_torus::Bool,
         balance::Bool,
         @nospecialize(variable_groups::Union{Nothing, AbstractVector}),
-        scaling::Symbol,
+        scaling::ScalingMode.T,
         @nospecialize(seed::Union{Nothing, Integer}),
-        targets::Symbol,
-        profile::Symbol,
+        targets::SolveTargets.T,
+        profile::SolveProfile.T,
         @nospecialize(options::TrackerOptions),
         @nospecialize(retrack),
-        verify::Symbol,
-        certify::Symbol,
+        verify::VerifyMode.T,
+        certify::CertifyMode.T,
         @nospecialize(endgame::Union{Nothing, EndgameOptions}),
         deflation::DeflationOptions,
         detours::DetourOptions,
@@ -772,14 +771,14 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         only_torus::Bool,
         balance::Bool,
         @nospecialize(variable_groups),
-        scaling::Symbol,
+        scaling::ScalingMode.T,
         @nospecialize(seed),
-        targets::Symbol,
-        profile::Symbol,
+        targets::SolveTargets.T,
+        profile::SolveProfile.T,
         @nospecialize(options::TrackerOptions),
         @nospecialize(retrack),
-        verify::Symbol,
-        certify::Symbol,
+        verify::VerifyMode.T,
+        certify::CertifyMode.T,
         @nospecialize(endgame),
         deflation::DeflationOptions,
         detours::DetourOptions,
@@ -793,9 +792,9 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         st = _analyze_start_strategy(sys_sq, alg; only_torus, variable_groups)
         st.status === :inconsistent && return _empty_solve_result(targets, certify, endgame; expected = 0)
 
-        sc, scaled_coeffs = if scaling === :auto && st.supports !== nothing
+        sc, scaled_coeffs = if scaling === ScalingMode.Auto && st.supports !== nothing
             compute_torus_scaling(st.supports, st.coeffs)
-        elseif scaling === :auto
+        elseif scaling === ScalingMode.Auto
             (compute_dag_scaling(sys_sq), st.coeffs)
         else
             (identity_torus_scaling(n), st.coeffs)
@@ -806,7 +805,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         # skip redundant final certification on F̃ when endgame === nothing, while keeping endgame
         # certification active when endgame !== nothing (needed for fast regular classification).
         need_recert = !sc.is_identity || q_cert_orig !== nothing
-        inner_cert = (need_recert && endgame === nothing) ? :none : certify
+        inner_cert = (need_recert && endgame === nothing) ? CertifyMode.None : certify
 
         spec = _build_ab_initio_start(
             sys_sq, alg, st, sc, scaled_coeffs;
@@ -897,50 +896,96 @@ coordinates. The seed fixes the charts. Solutions retain all coordinates.
 Certificates cover the patched system. A point on an excluded hyperplane
 is outside the chart.
 """
-const _SOLVE_AB_INITIO_KWS = (
-    :only_torus, :balance, :variable_groups, :scaling, :target_parameters,
-    :seed, :targets, :profile, :options, :retrack, :verify, :certify, :endgame, :deflation,
-    :detours, :expected, :rtol, :workers, :tearing, :checkpoints, :batch_size,
-    :checkpoint_revision, :fixed_rows,
-)
-
-Base.@nospecializeinfer @noinline _stream_solve_dict(
-    @nospecialize(F),
-    alg::AbstractStartSystemAlgorithm, @nospecialize(stop_early_cb),
-    @nospecialize(bitmask), fixed_rows::Int, d::Dict{Symbol, Any}
-) =
-    _stream_solve(F, alg, stop_early_cb; bitmask, fixed_rows, pairs(d)...)
-
-Base.@nospecializeinfer function solve(
+function solve(
         @nospecialize(F::_StartSystemInput),
-        alg::AbstractStartSystemAlgorithm; @nospecialize(progress = :auto),
-        @nospecialize(show_progress = nothing), iterator_only::Bool = false,
-        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
-        catch_interrupt::Bool = false, @nospecialize(target_subspace = nothing),
-        @nospecialize(projective = :auto), @nospecialize(intrinsic = :auto), kw...
+        alg::AbstractStartSystemAlgorithm,
+        opts::SolveOptions;
+        start_options::StartSystemOptions = StartSystemOptions(),
+        progress = :auto,
+        show_progress = nothing,
+        iterator_only::Bool = false,
+        bitmask = nothing,
+        stop_early_cb = nothing,
+        catch_interrupt::Bool = false,
+        target_subspace = nothing,
+        projective = :auto,
+        intrinsic = :auto,
+        transform_parameters = _UNSET,
+        transform_result = nothing,
+        flatten::Bool = false,
     )
-    _solve_ab_initio_entry(
-        F, alg, _solve_options_dict(kw), _progress_option(progress, show_progress),
+    return _solve_ab_initio_entry(
+        F, alg, opts, start_options, _progress_option(progress, show_progress),
         iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
-        projective, intrinsic
+        projective, intrinsic, transform_parameters, transform_result, flatten
+    )
+end
+
+function solve(
+        F::_StartSystemInput,
+        alg::AbstractStartSystemAlgorithm;
+        only_torus::Bool = false,
+        balance::Bool = false,
+        variable_groups = nothing,
+        scaling = ScalingMode.Auto,
+        target_parameters = nothing,
+        seed = nothing,
+        fixed_rows::Integer = 0,
+        targets = SolveTargets.Isolated,
+        profile = SolveProfile.Default,
+        options = _UNSET,
+        tracker_options = nothing,
+        retrack = nothing,
+        verify = VerifyMode.Retracked,
+        certify = CertifyMode.Auto,
+        endgame = _UNSET,
+        endgame_options = nothing,
+        deflation = nothing,
+        detours = DetourMode.Default,
+        expected = _UNSET,
+        rtol::Real = 1.0e-6,
+        workers = nothing,
+        threading = nothing,
+        tearing = TearingMode.Safe,
+        checkpoints = nothing,
+        batch_size::Integer = 64,
+        checkpoint_revision::Integer = 1,
+        progress = :auto,
+        show_progress = nothing,
+        iterator_only::Bool = false,
+        bitmask = nothing,
+        stop_early_cb = nothing,
+        catch_interrupt::Bool = false,
+        target_subspace = nothing,
+        projective = :auto,
+        intrinsic = :auto,
+        transform_parameters = _UNSET,
+        transform_result = nothing,
+        flatten::Bool = false,
+    )
+    opts = SolveOptions(;
+        targets, profile, options, tracker_options, retrack, verify, certify,
+        endgame, endgame_options, deflation, detours, expected, rtol,
+        workers, threading, tearing, checkpoints, batch_size, checkpoint_revision
+    )
+    sopt = StartSystemOptions(;
+        only_torus, balance, variable_groups, scaling, target_parameters, seed, fixed_rows
+    )
+    return solve(
+        F, alg, opts;
+        start_options = sopt, progress, show_progress, iterator_only,
+        bitmask, stop_early_cb, catch_interrupt, target_subspace,
+        projective, intrinsic, transform_parameters, transform_result, flatten
     )
 end
 
 # Several targets: `target_parameters` is a list of parameter vectors, or any
 # collection when `transform_parameters` turns its elements into parameters.
-function _many_targets(d::Dict{Symbol, Any})
-    tp = get(d, :target_parameters, nothing)
+function _many_targets(tp, has_transform::Bool)
     isnothing(tp) && return false
-    haskey(d, :transform_parameters) && return true
+    has_transform && return true
     return !(tp isa AbstractVector && all(x -> x isa Number, tp))
 end
-
-# Options of the first step only. The parameter homotopy of the second step has no start system.
-const _FIRST_STEP_ONLY_KWS = (
-    :only_torus, :balance, :scaling, :fixed_rows,
-    :variable_groups,
-)
-const _SECOND_STEP_ONLY_KWS = (:transform_parameters, :transform_result, :flatten)
 
 # Solve for many parameters in two steps, as recommended for HomotopyContinuation v2:
 # solve once for random complex parameters from scratch, then track the solutions
@@ -948,46 +993,72 @@ const _SECOND_STEP_ONLY_KWS = (:transform_parameters, :transform_result, :flatte
 Base.@nospecializeinfer @noinline function _solve_many_ab_initio(
         @nospecialize(F),
         alg::AbstractStartSystemAlgorithm,
-        d::Dict{Symbol, Any}, @nospecialize(progress), iterator_only::Bool,
-        @nospecialize(stop_early_cb), catch_interrupt::Bool, @nospecialize(projective)
+        opts::SolveOptions,
+        sopt::StartSystemOptions,
+        @nospecialize(progress), iterator_only::Bool,
+        @nospecialize(bitmask),
+        @nospecialize(stop_early_cb), catch_interrupt::Bool, @nospecialize(projective),
+        @nospecialize(transform_parameters), @nospecialize(transform_result), flatten::Bool
     )
     F isa Union{ModelKit.System, ModelKit.InterpretedSystem} || throw(
         ArgumentError(
             "solving for many parameters needs a System or an InterpretedSystem"
         )
     )
-    d = copy(d)
-    targets = pop!(d, :target_parameters)
-    seed = get(d, :seed, nothing)
+    _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
+    targets_p = sopt.target_parameters
+    seed = sopt.seed
     rng = isnothing(seed) ? Random.Xoshiro() : Random.Xoshiro(seed)
     p0 = randn(rng, ComplexF64, ModelKit.nparameters(F))
-    first_kws = Dict{Symbol, Any}(k => v for (k, v) in d if !(k in _SECOND_STEP_ONLY_KWS))
-    second_kws = Dict{Symbol, Any}(k => v for (k, v) in d if !(k in _FIRST_STEP_ONLY_KWS))
+    sopt1 = StartSystemOptions(
+        sopt.only_torus, sopt.balance, sopt.variable_groups,
+        sopt.scaling, p0, seed, sopt.fixed_rows
+    )
+    eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
+    det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
+    tp_fn = transform_parameters === _UNSET ? identity : transform_parameters
     _with_progress(iterator_only ? false : progress, :solve, F, seed; mode = :solve) do
-        R0 = solve(F, alg; target_parameters = p0, projective, pairs(first_kws)...)
+        R0 = solve(F, alg, opts; start_options = sopt1, projective)
         solve(
-            F, solutions(R0); start_parameters = p0, target_parameters = targets, projective,
-            iterator_only, stop_early_cb, catch_interrupt, pairs(second_kws)...
+            F, solutions(R0);
+            start_parameters = p0, target_parameters = targets_p, projective,
+            iterator_only, bitmask, stop_early_cb, catch_interrupt,
+            transform_parameters = tp_fn, transform_result, flatten, seed,
+            targets = opts.targets, profile = opts.profile,
+            options = opts.use_custom_options ? opts.options : nothing,
+            retrack = opts.use_custom_retrack ? opts.retrack : nothing,
+            verify = opts.verify, certify = opts.certify,
+            endgame = eg_in,
+            deflation = opts.use_custom_deflation ? opts.deflation : nothing,
+            detours = det_in, expected = _expected_or_nothing(opts),
+            rtol = opts.rtol, normalize = opts.normalize,
+            normalize_path = opts.normalize_path,
+            workers = opts.workers, tearing = opts.tearing,
         )
     end
 end
 
 Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
         @nospecialize(F_in::_StartSystemInput),
-        alg::AbstractStartSystemAlgorithm, d::Dict{Symbol, Any}, @nospecialize(progress),
+        alg::AbstractStartSystemAlgorithm, opts::SolveOptions, sopt::StartSystemOptions,
+        @nospecialize(progress),
         iterator_only::Bool, @nospecialize(bitmask), @nospecialize(stop_early_cb),
         catch_interrupt::Bool, @nospecialize(target_subspace), @nospecialize(projective),
-        @nospecialize(intrinsic)
+        @nospecialize(intrinsic), @nospecialize(transform_parameters),
+        @nospecialize(transform_result), flatten::Bool
     )
     intrinsic === :auto || intrinsic isa Bool || throw(ArgumentError("invalid intrinsic option"))
-    if _many_targets(d)
+    if _many_targets(sopt.target_parameters, transform_parameters !== _UNSET)
         isnothing(target_subspace) ||
             throw(ArgumentError("use either target_parameters or target_subspace"))
         return _solve_many_ab_initio(
-            F_in, alg, d, progress, iterator_only, stop_early_cb,
-            catch_interrupt, projective
+            F_in, alg, opts, sopt, progress, iterator_only, bitmask, stop_early_cb,
+            catch_interrupt, projective, transform_parameters, transform_result, flatten
         )
     end
+    transform_parameters === _UNSET && isnothing(transform_result) && !flatten || throw(
+        ArgumentError("transform_parameters, transform_result, and flatten require multiple target_parameters")
+    )
     intrinsic === :auto || !isnothing(target_subspace) ||
         throw(ArgumentError("intrinsic requires a target subspace"))
     F = F_in
@@ -995,48 +1066,51 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
         F = Base.inferencebarrier(_sliced_system)(_unwrap_modelkit_system(F), target_subspace)
     end
     F, n_fixed, proj_groups = _projective_patch_info(
-        F, get(d, :variable_groups, nothing),
-        get(d, :seed, nothing), projective
+        F, sopt.variable_groups, sopt.seed, projective
     )
     projective === false && size(F, 1) < size(F, 2) &&
         throw(ArgumentError("too few equations for an affine solve"))
-    seed = get(d, :seed, nothing)
-    targets = get(d, :targets, :isolated)
-    expected = get(d, :expected, nothing)
+    seed = sopt.seed
+    expected = _expected_or_nothing(opts)
+    eff_fixed = sopt.fixed_rows > 0 ? sopt.fixed_rows : n_fixed
     if _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
-        R = _with_interrupt_recovery(catch_interrupt, targets, expected) do
-            Base.inferencebarrier(_stream_solve_dict)(F, alg, stop_early_cb, bitmask, n_fixed, d)
+        R = _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
+            Base.inferencebarrier(_stream_solve)(
+                F, alg, opts, sopt, stop_early_cb;
+                bitmask, fixed_rows = eff_fixed
+            )
         end
         return _with_projective_groups(_with_seed(R, seed), proj_groups)
     end
+    eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
+    det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
     R = _with_progress(progress, :solve, F, seed; mode = :solve) do
-        _with_interrupt_recovery(catch_interrupt, targets, expected) do
-            _check_known_kwargs(_solve_ab_initio, d, _SOLVE_AB_INITIO_KWS)
+        _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
             _solve_ab_initio_impl(
                 F, alg,
-                Bool(get(d, :only_torus, false)),
-                Bool(get(d, :balance, false)),
-                get(d, :variable_groups, nothing),
-                get(d, :scaling, :auto)::Symbol,
-                get(d, :target_parameters, nothing),
+                sopt.only_torus,
+                sopt.balance,
+                sopt.variable_groups,
+                sopt.scaling,
+                sopt.target_parameters,
                 seed,
-                get(d, :targets, :isolated)::Symbol,
-                get(d, :profile, :default)::Symbol,
-                get(d, :options, nothing),
-                get(d, :retrack, nothing),
-                get(d, :verify, :retracked)::Symbol,
-                get(d, :certify, nothing),
-                get(d, :endgame, :auto),
-                get(d, :deflation, nothing),
-                get(d, :detours, :default),
+                opts.targets,
+                opts.profile,
+                opts.use_custom_options ? opts.options : nothing,
+                opts.use_custom_retrack ? opts.retrack : nothing,
+                opts.verify,
+                opts.certify,
+                eg_in,
+                opts.use_custom_deflation ? opts.deflation : nothing,
+                det_in,
                 expected,
-                Float64(get(d, :rtol, 1.0e-6)),
-                Int(get(_default_workers, d, :workers)),
-                get(d, :tearing, :safe)::Symbol,
-                get(d, :checkpoints, nothing),
-                Int(get(d, :batch_size, 64)),
-                Int(get(d, :checkpoint_revision, 1)),
-                Int(get(d, :fixed_rows, n_fixed))
+                opts.rtol,
+                opts.workers,
+                opts.tearing,
+                opts.checkpoints,
+                opts.batch_size,
+                opts.checkpoint_revision,
+                eff_fixed
             )
         end
     end
@@ -1049,22 +1123,22 @@ Base.@nospecializeinfer function _solve_ab_initio(
         only_torus::Bool = false,
         balance::Bool = false,
         @nospecialize(variable_groups::Union{Nothing, AbstractVector} = nothing),
-        scaling::Symbol = :auto,
+        scaling::ScalingMode.T = ScalingMode.Auto,
         @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
         @nospecialize(seed::Union{Nothing, Integer} = nothing),
-        targets::Symbol = :isolated,
-        profile::Symbol = :default,
+        targets::SolveTargets.T = SolveTargets.Isolated,
+        profile::SolveProfile.T = SolveProfile.Default,
         @nospecialize(options::Union{Nothing, TrackerOptions} = nothing),
         @nospecialize(retrack = nothing),
-        verify::Symbol = :retracked,
-        @nospecialize(certify::Union{Nothing, Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing, EndgameOptions, Symbol} = :auto),
+        verify::VerifyMode.T = VerifyMode.Retracked,
+        certify::CertifyMode.T = CertifyMode.Auto,
+        @nospecialize(endgame::Union{Nothing, EndgameOptions, EndgameMode.T} = EndgameMode.Auto),
         @nospecialize(deflation::Union{Nothing, DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol, DetourOptions} = :default),
+        @nospecialize(detours::Union{DetourMode.T, DetourOptions} = DetourMode.Default),
         @nospecialize(expected::Union{Nothing, Int} = nothing),
         rtol::Float64 = 1.0e-6,
         workers::Int = 1,
-        tearing::Symbol = :safe,
+        tearing::TearingMode.T = TearingMode.Safe,
         @nospecialize(checkpoints = nothing),
         batch_size::Int = 64,
         checkpoint_revision::Int = 1,
@@ -1081,9 +1155,9 @@ end
 Base.@nospecializeinfer @noinline function _solve_ab_initio_torn(
         torn::ModelKit.TornSystem, sys_q::ModelKit.System,
         F_orig_interp::ModelKit.InterpretedSystem, q_orig::Union{Nothing, Vector{ComplexF64}},
-        alg::AbstractStartSystemAlgorithm, balance::Bool, scaling::Symbol, @nospecialize(seed),
-        targets::Symbol, profile::Symbol, @nospecialize(opts_eff), @nospecialize(retrack_eff),
-        verify::Symbol, cert_eff::Symbol, @nospecialize(eg_eff), def_eff::DeflationOptions,
+        alg::AbstractStartSystemAlgorithm, balance::Bool, scaling::ScalingMode.T, @nospecialize(seed),
+        targets::SolveTargets.T, profile::SolveProfile.T, @nospecialize(opts_eff), @nospecialize(retrack_eff),
+        verify::VerifyMode.T, cert_eff::CertifyMode.T, @nospecialize(eg_eff), def_eff::DeflationOptions,
         det_eff::DetourOptions, @nospecialize(expected), rtol::Float64, workers::Int,
         @nospecialize(checkpoints), batch_size::Int, checkpoint_revision::Int,
     )
@@ -1091,7 +1165,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_torn(
     R_core = _solve_ab_initio_impl(
         torn.system, alg, false, balance, nothing,
         scaling, nothing, seed, targets, profile, opts_eff, retrack_eff, verify,
-        cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, :none,
+        cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, TearingMode.None,
         checkpoints, batch_size, checkpoint_revision, 0
     )
     _lift_ab_initio_torn_result(
@@ -1103,9 +1177,9 @@ end
 Base.@nospecializeinfer @noinline function _solve_ab_initio_overdet(
         sys_q::ModelKit.System, F_orig_interp::ModelKit.InterpretedSystem,
         q_orig::Union{Nothing, Vector{ComplexF64}}, alg::AbstractStartSystemAlgorithm, only_torus::Bool,
-        balance::Bool, @nospecialize(variable_groups), scaling::Symbol, @nospecialize(seed),
-        targets::Symbol, profile::Symbol, @nospecialize(opts_eff), @nospecialize(retrack_eff),
-        verify::Symbol, cert_eff::Symbol, @nospecialize(eg_eff), def_eff::DeflationOptions,
+        balance::Bool, @nospecialize(variable_groups), scaling::ScalingMode.T, @nospecialize(seed),
+        targets::SolveTargets.T, profile::SolveProfile.T, @nospecialize(opts_eff), @nospecialize(retrack_eff),
+        verify::VerifyMode.T, cert_eff::CertifyMode.T, @nospecialize(eg_eff), def_eff::DeflationOptions,
         det_eff::DetourOptions, @nospecialize(expected), rtol::Float64, workers::Int,
         @nospecialize(batches), fixed_rows::Int,
     )
@@ -1135,22 +1209,22 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
         only_torus::Bool,
         balance::Bool,
         @nospecialize(variable_groups),
-        scaling::Symbol,
+        scaling::ScalingMode.T,
         @nospecialize(target_parameters),
         @nospecialize(seed),
-        targets::Symbol,
-        profile::Symbol,
+        targets::SolveTargets.T,
+        profile::SolveProfile.T,
         @nospecialize(options),
         @nospecialize(retrack),
-        verify::Symbol,
-        @nospecialize(certify),
+        verify::VerifyMode.T,
+        certify::CertifyMode.T,
         @nospecialize(endgame),
         @nospecialize(deflation),
         @nospecialize(detours),
         @nospecialize(expected),
         rtol::Float64,
         workers::Int,
-        tearing::Symbol,
+        tearing::TearingMode.T,
         @nospecialize(checkpoints),
         batch_size::Int,
         checkpoint_revision::Int,
@@ -1160,13 +1234,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
     batches = isnothing(checkpoints) ? nothing :
         (store = _checkpoint_store(checkpoints), size = batch_size, revision = checkpoint_revision)
     workers > 0 || throw(ArgumentError("workers must be positive"))
-    verify in (:none, :retracked, :all) ||
-        throw(ArgumentError("verify must be :none, :retracked or :all"))
-    scaling in (:auto, :none) ||
-        throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
-    tearing in (:safe, :aggressive, :none, :auto) ||
-        throw(ArgumentError("tearing must be :safe, :aggressive, :none or :auto"))
-    tear_mode = tearing === :auto ? :safe : tearing
+    tear_mode = tearing === TearingMode.Auto ? TearingMode.Safe : tearing
 
     sys_orig = _unwrap_modelkit_system(F)
     F_orig_interp = _unwrap_interpreted_system(F)

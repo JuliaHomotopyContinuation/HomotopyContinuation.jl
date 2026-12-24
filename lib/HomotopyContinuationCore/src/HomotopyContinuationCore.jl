@@ -1,6 +1,7 @@
 module HomotopyContinuationCore
 
 using Reexport: @reexport
+using EnumX: @enumx
 using MultiFloats: Float64x2, Float64x4
 import Arblib
 using Arblib: Acb, AcbRefVector, AcbRefMatrix
@@ -88,6 +89,7 @@ include("progress.jl")
 # High-level solve pipeline & Core start systems
 include("solve/interface.jl")
 include("solve/result.jl")
+include("options.jl")
 include("solve/conflicts.jl")
 include("solve/interrupts.jl")
 include("solve/batch_sinks.jl")

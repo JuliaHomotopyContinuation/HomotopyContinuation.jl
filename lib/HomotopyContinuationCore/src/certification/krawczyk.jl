@@ -612,7 +612,7 @@ end
 
 # Float64 Euclidean disk (outer) enclosing the rectangular Acb box z:
 # every corner lies at distance ≤ √(rr² + ri²) from (mr, mi).
-@noinline function outer_ball(z)
+@noinline function outer_ball(z::Union{Arblib.Acb, Arblib.AcbRef})
     re, im = Arblib.realref(z), Arblib.imagref(z)
     mr, mi = Float64(Arblib.midref(re)), Float64(Arblib.midref(im))
     rr = up(Float64(Arblib.radref(re), Arblib.ArbRoundUp) + BALL_U * abs(mr))
@@ -621,11 +621,11 @@ end
 end
 
 # Float64 Euclidean disk contained INSIDE the rectangular Acb box z (inscribed disk).
-@noinline function inner_ball(z)
+@noinline function inner_ball(z::Union{Arblib.Acb, Arblib.AcbRef})
     re, im = Arblib.realref(z), Arblib.imagref(z)
     mr, mi = Float64(Arblib.midref(re)), Float64(Arblib.midref(im))
     t = Arblib.Arb(; prec = 64)
-    function inner(x, m)
+    function inner(x::Arblib.ArbRef, m::Float64)
         Arblib.set!(t, Arblib.midref(x))
         Arblib.sub!(t, t, Arblib.Arf(m))
         off = Float64(Arblib.abs_ubound(Arblib.Arf, t), RoundUp)

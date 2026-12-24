@@ -297,7 +297,7 @@ end
 Base.@nospecializeinfer function _reconcile_cert_conflicts!(
         conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
         cert::CertificationResult, ok::Vector{Int}, records::Vector{PathRecord},
-        @nospecialize(endgame), certify::Symbol, rtol::Float64
+        @nospecialize(endgame), certify::CertifyMode.T, rtol::Float64
     )
     isempty(ok) && return
     fcerts = cert.certificates
@@ -323,7 +323,7 @@ Base.@nospecializeinfer function _reconcile_cert_conflicts!(
     end
     uncert_ok = Int[ok[k] for k in eachindex(ok) if !is_certified(fcerts[k])]
     if !isempty(uncert_ok)
-        if endgame !== nothing || certify === :full
+        if endgame !== nothing || certify === CertifyMode.Full
             append!(unsure, uncert_ok)
         else
             w_uc = _median_scale([records[i].x for i in ok])
@@ -376,7 +376,7 @@ end
 Base.@nospecializeinfer function _certify_records!(
         records::Vector{PathRecord}, conflicts::Vector{Vector{Int}},
         unsure::Vector{Int}, @nospecialize(csys), @nospecialize(q), @nospecialize(endgame),
-        certify::Symbol, rtol::Float64, seconds::Dict{Symbol, Float64};
+        certify::CertifyMode.T, rtol::Float64, seconds::Dict{Symbol, Float64};
         workers::Int = 1,
         @nospecialize(Hs = nothing),
         @nospecialize(ccs_pool = nothing),
@@ -396,12 +396,12 @@ end
 Base.@nospecializeinfer @noinline function _certify_records_impl!(
         records::Vector{PathRecord},
         conflicts::Vector{Vector{Int}}, unsure::Vector{Int}, @nospecialize(csys), @nospecialize(q),
-        @nospecialize(endgame), certify::Symbol, rtol::Float64, seconds::Dict{Symbol, Float64},
+        @nospecialize(endgame), certify::CertifyMode.T, rtol::Float64, seconds::Dict{Symbol, Float64},
         workers::Int, @nospecialize(Hs), @nospecialize(ccs_pool), @nospecialize(pre_certs),
         pre_cert_map::Union{Nothing, Dict{Int, Certificate}}, reuse_square_only::Bool,
         tighten_undecided::Bool, progress::Bool
     )
-    certify === :none && return nothing
+    certify === CertifyMode.None && return nothing
     t0 = time()
     ok = Int[r.start for r in records if is_success(r)]
     if isempty(ok)
@@ -442,7 +442,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(
                 final_certs[k] = _reindex_certificate(c, k)
             else
                 xi = records[i].x_ext !== nothing ? records[i].x_ext : records[i].x
-                lvl = records[i].x_ext !== nothing ? :full : certify
+                lvl = records[i].x_ext !== nothing ? :full : _to_symbol(certify)
                 fc = certify_endpoint!(ccw, xi, q, k; level = lvl, real_system = real_sys)
                 # Escalate the rare ill-conditioned regular endpoint that :mild
                 # Float64/DD balls cannot enclose (e.g. cond ~ 1e15) to Arb :full.
@@ -471,7 +471,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(
         end
         CertificationResult(final_certs, classes, undecided)
     else
-        (@__MODULE__).certify(csys, [records[i].x for i in ok], q; level = certify, workers = 1)
+        (@__MODULE__).certify(csys, [records[i].x for i in ok], q; level = _to_symbol(certify), workers = 1)
     end
     if cert !== nothing
         _reconcile_cert_conflicts!(conflicts, unsure, cert, ok, records, endgame, certify, rtol)

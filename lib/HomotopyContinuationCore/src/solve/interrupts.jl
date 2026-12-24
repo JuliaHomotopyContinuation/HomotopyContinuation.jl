@@ -27,7 +27,7 @@ end
 _stopped(R::SolveResult) = with_fields(R; stopped = true)
 
 Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(
-        @nospecialize(f), targets::Symbol,
+        @nospecialize(f), targets::SolveTargets.T,
         @nospecialize(expected)
     )
     scope = _InterruptScope(false)
@@ -37,14 +37,14 @@ Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(
         catch err
             _catch_interrupt(err) || rethrow()
             # There is no target data yet, e.g. during construction of a start system.
-            _empty_solve_result(targets, :none, nothing; expected)
+            _empty_solve_result(targets, CertifyMode.None, nothing; expected)
         end
         scope.stopped && R isa SolveResult ? _stopped(R) : R
     end
 end
 
 Base.@nospecializeinfer function _with_interrupt_recovery(
-        @nospecialize(f), enabled::Bool, targets::Symbol,
+        @nospecialize(f), enabled::Bool, targets::SolveTargets.T,
         @nospecialize(expected)
     )
     if !enabled
@@ -57,7 +57,10 @@ Base.@nospecializeinfer function _with_interrupt_recovery(
     Base.inferencebarrier(_with_interrupt_recovery_active)(f, targets, expected)
 end
 
-function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, level, rtol, seconds)
+function _partial_solve(
+        records, n, F_t, q, csys, targets::SolveTargets.T, expected, endgame,
+        level::CertifyMode.T, rtol, seconds
+    )
     # A successful track to the endgame boundary is not a target endpoint.
     # Preserve the start indices, including holes left by parallel tasks.
     for i in eachindex(records)
@@ -80,7 +83,7 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
     groups = singular_clusters!(records, rtol)
     unsure = Int[]
     conflicts = Vector{Int}[]
-    C = if level === :none
+    C = if level === CertifyMode.None
         append!(conflicts, clusters([r.x for r in records], ok; rtol))
         nothing
     else
@@ -88,10 +91,11 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
         # retained endpoints with a fresh cache and no worker callbacks.
         cache = CertifyCache(worker_system(csys))
         certs = Certificate[]
+        lvl_sym = _to_symbol(level)
         for i in ok
             r = records[i]
             x = isnothing(r.x_ext) ? r.x : r.x_ext
-            push!(certs, certify_endpoint!(cache, x, q, length(certs) + 1; level))
+            push!(certs, certify_endpoint!(cache, x, q, length(certs) + 1; level = lvl_sym))
         end
         C = CertificationResult(certs, distinct_classes(certs)...)
         _reconcile_cert_conflicts!(conflicts, unsure, C, ok, records, endgame, level, rtol)
@@ -104,6 +108,6 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
     end
     return SolveResult(
         records, conflicts, unsure, expected, Int[], seconds, C, endgame,
-        groups, :none, targets, true
+        groups, :none, _to_symbol(targets), true
     )
 end

@@ -116,20 +116,26 @@ function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rto
 end
 
 function _stream_solve(
-        F, alg::AbstractStartSystemAlgorithm, callback; bitmask,
-        expected = nothing, target_parameters = nothing, kwargs...
+        F, alg::AbstractStartSystemAlgorithm, opts::SolveOptions,
+        sopt::StartSystemOptions, callback; bitmask, fixed_rows::Int = sopt.fixed_rows
     )
     sys = _unwrap_modelkit_system(F)
+    tp = sopt.target_parameters
     if !isempty(sys.parameters)
-        isnothing(target_parameters) && throw(ArgumentError("missing target_parameters"))
-        F = fix_parameters(sys, target_parameters)
-    elseif !isnothing(target_parameters) && !isempty(target_parameters)
+        isnothing(tp) && throw(ArgumentError("missing target_parameters"))
+        F = fix_parameters(sys, tp)
+    elseif !isnothing(tp) && !isempty(tp)
         throw(DimensionMismatch("invalid target_parameters"))
     end
-    return _stream_auto(Solver(F, alg; kwargs...), callback; bitmask, expected)
+    sopt_eff = StartSystemOptions(
+        sopt.only_torus, sopt.balance, sopt.variable_groups,
+        sopt.scaling, nothing, sopt.seed, fixed_rows
+    )
+    return _stream_auto(
+        Solver(F, alg, opts; start_options = sopt_eff), callback;
+        bitmask, expected = _expected_or_nothing(opts)
+    )
 end
-_stream_solve(F, callback; bitmask, expected = nothing, target_parameters = nothing, kwargs...) =
-    _stream_solve(F, AutoStartSystem(), callback; bitmask, expected, target_parameters, kwargs...)
 
 function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol)
     return _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol) do i
@@ -156,44 +162,62 @@ function _stream_parameters(
     end
 end
 
-function _stream_homotopy(
-        H::ParameterHomotopy, starts, callback; bitmask,
-        expected = nothing, kwargs...
+function _stream_homotopy_opts(
+        H::ParameterHomotopy, starts, stop_early_cb, bitmask, opts::SolveOptions
     )
-    return _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
+    return _stream_parameters(
+        Solver(H, opts), starts, stop_early_cb;
+        bitmask, expected = _expected_or_nothing(opts), rtol = opts.rtol
+    )
+end
+
+function _stream_homotopy_opts(
+        H::AbstractSolverHomotopy, starts, stop_early_cb, bitmask, opts::SolveOptions;
+        prepare = identity, finish = identity
+    )
+    opts.workers > 0 || throw(ArgumentError("workers must be positive"))
+    options, retrack, certify, endgame, deflation, detours = _resolve_solve_options(H, opts)
+    pool = _build_solver_pool(H, options, retrack, opts.verify, certify, endgame, opts.workers)
+    run_opts = (;
+        targets = opts.targets, profile = opts.profile, options, retrack,
+        verify = opts.verify, certify, endgame, deflation, detours,
+        rtol = opts.rtol, workers = opts.workers, pool,
+    )
+    return _stream_paths(run_opts, starts, stop_early_cb; bitmask, expected = _expected_or_nothing(opts)) do i
+        _with_start(starts, i) do x
+            finish(_solve_core(H, [prepare(x)]; run_opts..., expected = nothing))
+        end
+    end
 end
 
 # Coefficient and slice homotopies have fixed endpoints. Keep their tracking
 # workspaces across starts. A slice conversion must precede the user callback.
 function _stream_homotopy(
         H, starts, callback; bitmask, expected = nothing,
-        prepare = identity, finish = identity, targets = :isolated, profile = :default,
-        options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
-        endgame = :auto, deflation = nothing, detours = :default, rtol = 1.0e-6, workers = 1
+        prepare = identity, finish = identity, targets = SolveTargets.Isolated,
+        profile = SolveProfile.Default,
+        options = nothing, retrack = nothing, verify = VerifyMode.Retracked,
+        certify = CertifyMode.Auto,
+        endgame = EndgameMode.Auto, deflation = nothing, detours = DetourMode.Default,
+        rtol = 1.0e-6, workers = 1
     )
-    workers > 0 || throw(ArgumentError("workers must be positive"))
-    options, retrack, certify, endgame, deflation, detours =
-        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame, deflation, detours)
-    pool = _build_solver_pool(H, options, retrack, verify, certify, endgame, workers)
-    opts = (;
-        targets, profile, options, retrack, verify, certify, endgame, deflation, detours,
-        rtol, workers, pool,
+    opts = SolveOptions(;
+        targets, profile, options, retrack, verify, certify,
+        endgame, deflation, detours, expected, rtol, workers
     )
-    return _stream_paths(opts, starts, callback; bitmask, expected) do i
-        _with_start(starts, i) do x
-            finish(_solve_core(H, [prepare(x)]; opts..., expected = nothing))
-        end
-    end
+    return _stream_homotopy_opts(H, starts, callback, bitmask, opts; prepare, finish)
 end
 
 function _stream_slice(
         H, starts, L; iterator_only = false, bitmask = nothing,
         stop_early_cb = nothing, certify, profile, kwargs...
     )
+    cert_m = _as_certify_mode(certify)
+    prof_m = _as_solve_profile(profile)
     return _stream_homotopy(
-        H, starts, stop_early_cb; bitmask, certify, profile,
+        H, starts, stop_early_cb; bitmask, certify = cert_m, profile = prof_m,
         prepare = s -> start_coordinates(H, s),
-        finish = r -> _ambient_result(r, H, L, certify, profile), kwargs...
+        finish = r -> _ambient_result(r, H, L, cert_m, prof_m), kwargs...
     )
 end
 
@@ -234,7 +258,7 @@ function _solve_until(it, callback, expected)
         end
     end
     ok = findall(is_success, R.records)
-    C = if S.certify === :none
+    C = if S.certify === CertifyMode.None
         append!(R.conflicts, clusters([r.x for r in R.records], ok; rtol = it.rtol))
         nothing
     else
@@ -245,7 +269,7 @@ function _solve_until(it, callback, expected)
     groups = singular_clusters!(R.records, it.rtol)
     return SolveResult(
         R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
-        S.endgame, groups, normalized, S.targets, length(R.records) < length(it)
+        S.endgame, groups, normalized, _to_symbol(S.targets), length(R.records) < length(it)
     )
 end
 
@@ -268,7 +292,7 @@ function _with_start(f, a::_EndpointStarts, i)
     is_success(r) && return f(isnothing(a.chart) ? r.x : _normalize_start(a.chart, r.x))
     # No path was tracked on the new homotopy. Keep the failed slot, but
     # never use the previous stage's last iterate as a valid start.
-    result = _empty_solve_result(:regular, :none, nothing; expected = 1)
+    result = _empty_solve_result(SolveTargets.Regular, CertifyMode.None, nothing; expected = 1)
     push!(result.records, PathRecord(i, :invalid_start, copy(r.x), 0, PathResult[], :none))
     return result
 end

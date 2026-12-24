@@ -288,14 +288,14 @@ function _check_degree_zero_analysis(sys::ModelKit.System, ana::ModelKit.SystemA
 end
 
 function _empty_solve_result(
-        targets::Symbol, certify::Symbol,
+        targets::SolveTargets.T, certify::CertifyMode.T,
         endgame::Union{Nothing, EndgameOptions}; expected::Union{Nothing, Int} = 0
     )
     seconds = Dict(:first => 0.0, :retrack => 0.0, :verify => 0.0, :certify => 0.0, :endgame => 0.0)
-    cert = certify === :none ? nothing : CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
+    cert = certify === CertifyMode.None ? nothing : CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
     return SolveResult(
         PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
-        endgame, SingularCluster[], :none, targets
+        endgame, SingularCluster[], :none, _to_symbol(targets)
     )
 end
 
@@ -597,7 +597,7 @@ function _unscale_solve_result(
         sc::TorusScaling,
         F_cert::ModelKit.InterpretedSystem,
         q_cert::Union{Nothing, Vector{ComplexF64}};
-        certify::Symbol,
+        certify::CertifyMode.T,
         workers::Int,
         rtol::Float64,
     )
@@ -624,7 +624,7 @@ function _lift_ab_initio_torn_result(
         F_sys_q::ModelKit.InterpretedSystem,
         F_orig::ModelKit.InterpretedSystem,
         q_orig::Union{Nothing, Vector{ComplexF64}};
-        certify::Symbol,
+        certify::CertifyMode.T,
         workers::Int,
         rtol::Float64,
     )
@@ -647,7 +647,7 @@ function _lift_ab_initio_torn_result(
     seconds = copy(R_core.seconds)
     ok_idx = Int[i for i in eachindex(lifted_records) if is_success(lifted_records[i])]
 
-    lifted_cert = if certify === :none
+    lifted_cert = if certify === CertifyMode.None
         nothing
     elseif isempty(ok_idx)
         CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
@@ -655,7 +655,7 @@ function _lift_ab_initio_torn_result(
             size(F_orig, 1) == size(F_orig, 2)
         t0 = time()
         c = _lift_certificates(
-            R_core.certification, F_orig, F_lift, torn, q_empty, certify,
+            R_core.certification, F_orig, F_lift, torn, q_empty, _to_symbol(certify),
             ev_dd, q_dd, x_dd_buf, out_dd_buf
         )
         for (k, cert_k) in enumerate(c.certificates)

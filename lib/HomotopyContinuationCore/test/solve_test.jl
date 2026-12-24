@@ -1270,7 +1270,7 @@ end
     Rs_def = solve(S_def, starts_8)
     R_all8 = solve(H_mix8, starts_8; targets = :all)
     @test R_def.targets === :isolated
-    @test S_def.targets === :isolated && Rs_def.targets === :isolated
+    @test S_def.targets === SolveTargets.Isolated && Rs_def.targets === :isolated
     # Both default solve and Solver retain the 0D double root at (2, 3) and drop the 1D circle
     @test length(R_def.clusters) == 1 && R_def.clusters[1].dim == 0 && R_def.clusters[1].multiplicity == 2
     @test norm(R_def.clusters[1].point - ComplexF64[2.0, 3.0]) < 1.0e-10

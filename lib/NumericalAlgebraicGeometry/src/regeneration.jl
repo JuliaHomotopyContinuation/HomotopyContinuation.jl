@@ -76,8 +76,8 @@ struct _LegTracker{E <: Endgame}
 end
 function _LegTracker(H::AbstractSolverHomotopy, workers::Int; profile::Symbol = :default)
     options, _, _, endgame, _, _ = _resolve_solve_options(
-        H, :all, profile, nothing, nothing,
-        :none, :auto, nothing, :default
+        H, SolveTargets.All, _as_solve_profile(profile), nothing, nothing,
+        CertifyMode.None, EndgameMode.Auto, nothing, DetourMode.Default
     )
     s = ones(size(H, 2))
     E = Endgame(H, _Point[]; options, endgame, scale = s)

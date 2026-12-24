@@ -167,6 +167,74 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
         @test ncomponents(P.decomposition) == 1
     end
 
+    @testset "Typed SolveOptions and EnumX modes" begin
+        @var x y a
+        F = System([x^2 + y^2 - 1, x * y - 0.2], [x, y])
+        sopts = SolveOptions(;
+            targets = SolveTargets.Regular,
+            profile = SolveProfile.Fast,
+            verify = VerifyMode.None,
+            certify = CertifyMode.Mild,
+            tearing = TearingMode.None,
+            endgame = EndgameMode.Disabled,
+            detours = DetourMode.Disabled,
+        )
+        @test sopts isa SolveOptions{Nothing, Tuple{}, Nothing}
+        start_opts = StartSystemOptions(; scaling = ScalingMode.Auto, seed = UInt32(17))
+        R_td = solve(F, TotalDegree(), sopts; start_options = start_opts, progress = false)
+        @test nsolutions(R_td) == 4
+        @test R_td.targets === :regular
+        R_poly = solve(F, Polyhedral(), sopts; start_options = start_opts, progress = false)
+        @test nsolutions(R_poly) == 4
+        S_td = Solver(F, TotalDegree(), sopts; start_options = start_opts)
+        @test S_td.targets === SolveTargets.Regular
+        @test S_td.profile === SolveProfile.Fast
+        @test S_td.verify === VerifyMode.None
+        @test S_td.certify === CertifyMode.Mild
+        @test nsolutions(solve(S_td)) == 4
+
+        # EnumX and Symbol preset constructors produce identical EndgameOptions / DeflationOptions
+        for (te, ts) in (
+                    (SolveTargets.Isolated, :isolated),
+                    (SolveTargets.Regular, :regular),
+                    (SolveTargets.All, :all),
+                ), (pe, ps) in (
+                    (SolveProfile.Default, :default),
+                    (SolveProfile.Fast, :fast),
+                    (SolveProfile.Thorough, :thorough),
+                )
+            @test EndgameOptions(te, pe) == EndgameOptions(ts, ps)
+            @test EndgameOptions(te, pe; confirm_budget = 5_000) == EndgameOptions(ts, ps; confirm_budget = 5_000)
+            @test HomotopyContinuationCore.DeflationOptions(te, pe) ==
+                HomotopyContinuationCore.DeflationOptions(ts, ps)
+        end
+        @test EndgameOptions(SolveTargets.Isolated, SolveProfile.Default).chart_mode === :fast_infinity
+
+        # solver_startsolutions accepts both EnumX and Symbol kwargs
+        S_ss, st_ss = solver_startsolutions(
+            F, TotalDegree(); targets = SolveTargets.Regular, profile = SolveProfile.Fast, seed = 17
+        )
+        @test S_ss.targets === SolveTargets.Regular
+        @test is_success(track(S_ss, st_ss[1]))
+        S_ss_sym, _ = solver_startsolutions(F, TotalDegree(); targets = :regular, profile = :fast, seed = 17)
+        @test S_ss_sym.targets === SolveTargets.Regular
+
+        # ToricHomotopy uses default_solve_options(::ToricHomotopy) and _dispatch_solve_homotopy
+        H_toric, st_toric = polyhedral_start_system(F)
+        R_toric = solve(H_toric, st_toric; progress = false)
+        @test nsolutions(R_toric) == 4
+        @test R_toric.targets === :regular
+
+        Fp = System([x^2 - a], [x], [a])
+        Hp = ParameterHomotopy(InterpretedSystem(Fp), ComplexF64[1.0], ComplexF64[4.0])
+        Rp = solve(Hp, [ComplexF64[-1.0], ComplexF64[1.0]], sopts; progress = false)
+        @test nsolutions(Rp) == 2
+        Sp = Solver(Hp, sopts)
+        @test nsolutions(solve(Sp, [ComplexF64[-1.0], ComplexF64[1.0]])) == 2
+        @test_throws ArgumentError solve(F, TotalDegree(); options = nothing, tracker_options = TrackerOptions())
+        @test_throws ArgumentError solve(F, TotalDegree(); flatten = true)
+    end
+
     @testset "Zero internal method ambiguities" begin
         pkgs = (
             HomotopyContinuation,

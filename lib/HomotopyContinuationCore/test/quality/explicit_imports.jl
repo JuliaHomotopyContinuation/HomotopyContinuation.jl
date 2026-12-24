@@ -1,12 +1,22 @@
 using Test: @test, @testset
 using ExplicitImports: check_no_implicit_imports, check_no_stale_explicit_imports
-using HomotopyContinuationCore: HomotopyContinuationCore
+using HomotopyContinuationCore:
+    HomotopyContinuationCore, CertifyMode, DetourMode, EndgameMode,
+    NormalizePath, PathKind, ScalingMode, SolveProfile, SolveTargets,
+    TearingMode, VerifyMode
+
+const ENUMX_MODULES = (
+    HomotopyContinuationCore,
+    SolveTargets, SolveProfile, VerifyMode, CertifyMode,
+    TearingMode, ScalingMode, NormalizePath, PathKind,
+    EndgameMode, DetourMode,
+)
 
 @testset "ExplicitImports (HomotopyContinuationCore)" begin
     @test check_no_implicit_imports(
-        HomotopyContinuationCore; allow_unanalyzable = (HomotopyContinuationCore,),
+        HomotopyContinuationCore; allow_unanalyzable = ENUMX_MODULES,
     ) === nothing
     @test check_no_stale_explicit_imports(
-        HomotopyContinuationCore; allow_unanalyzable = (HomotopyContinuationCore,),
+        HomotopyContinuationCore; allow_unanalyzable = ENUMX_MODULES,
     ) === nothing
 end
