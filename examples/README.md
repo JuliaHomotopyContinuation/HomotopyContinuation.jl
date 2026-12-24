@@ -1,0 +1,105 @@
+# Review the v3 interface
+
+Run the [Jupyter notebook](review.ipynb) or the [Julia script](review.jl).
+Both contain the same examples, explanations and checks. The notebook shows
+the plots with the results. The script prints the paths to the two SVG files.
+
+## Run the demo
+
+Start in the root of this repository. Use Julia 1.13 or later.
+Install the project dependencies once.
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+```
+
+### Julia
+
+Run the script in a terminal to see the live progress panels.
+
+```sh
+julia --project=. --threads=2 examples/review.jl
+```
+
+To inspect the results after the run, start `julia --project=. --threads=2`
+and enter the following commands at the Julia prompt.
+
+```julia
+include("examples/review.jl")
+orbit_result                # Full report
+println(orbit_result)       # Short summary
+statistics(orbit_result)
+first(solutions(orbit_result), 3)
+certification(geo_projective)
+```
+
+### JupyterLab
+
+Use JupyterLab with the IJulia kernel. If you need the kernel, run
+`julia -e 'using Pkg; Pkg.add("IJulia")'` from your usual Julia environment.
+On macOS or Linux, start JupyterLab with this command.
+
+```sh
+JULIA_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 jupyter lab examples/review.ipynb
+```
+
+Select the Julia 1.13 kernel or a later Julia kernel. Select **Run → Run All Cells**.
+You can also use **Shift+Enter** to run one cell at a time. Start with a fresh
+kernel. The first cell checks that Julia loaded the package from this checkout.
+
+## What to inspect
+
+Allow three to four minutes on a fast computer with two Julia threads.
+Initial compilation can take longer. The large examples use real calculations
+to keep the progress panels visible. Run times and the order of the solutions
+can change. Compare the counts and the checks below each result.
+
+| Section | Check |
+| --- | --- |
+| 1. Total degree | Track one path. Solve all 131,072 paths. Compare the short and full reports, the residuals and the plot. |
+| 2. Certification | Shift the periodic sequences. The two lists have 262,144 entries and 131,072 distinct certified roots. Read back the saved points and certify them again. The iterator finds four real roots. |
+| 3. Polyhedral starts | Compare 8,193 paths with the total degree bound of 1,594,323. |
+| 4. Monodromy | Start from one equilibrium. Track 59,049 roots to each of nine loads. The sweep tracks 531,441 paths. Compare the real root counts with the numerical stability test. |
+| 5. Witness sets | Compare an affine surface with a projective curve. Both have degree 59,049. Decompose a different system into two curves of degree 128 and test membership. |
+| 6. Pseudo-witness sets | Inspect 6,561 certified lifts of a polynomial map. The trace test gives numerical evidence of completeness. |
+| 7. Tracking | Inspect a single step and a singular endpoint. Compare endpoint certificates with proofs for 4,096 full paths. In the last example two uncertain endpoints give zero accepted solutions. |
+| 8. Certified permutations | Inspect two loops that permute the same roots. Check the group order of 8,192 and the 2,048 pairs it preserves. |
+
+## JupyterLab previews
+
+The first panel shows a total degree solve in progress. The path count
+increases before the endgame determines the solution count.
+
+![Total degree solve at ten percent](total-degree-progress.png)
+
+The first plot shows the initial coordinates of all periodic sequences.
+
+![Periodic points of the quadratic map](periodic-points.png)
+
+The second plot shows where the stable equilibrium count drops to one.
+
+![Result of the spring load sweep in JupyterLab](spring-load.png)
+
+The notebook replaces each progress panel in the cell when the counts change.
+It retains the last panel. A terminal shows the native animation. Redirected
+output uses a plain text log. A solve panel times the current phase.
+The demo also measures the full call, including compilation.
+The certified tracking functions have no live meter.
+
+The final section lists all measured times and the output directory.
+Each run keeps its own temporary directory. It contains `points.txt`,
+`loads.txt`, `certificates.txt`, `periodic-points.svg` and `spring-load.svg`.
+Use `read_solutions` and `read_parameters` for the first two files.
+The certificate file is a report for inspection.
+
+## Keep the two versions in sync
+
+Edit [review.jl](review.jl). Each `# %%` starts a code cell. Each
+`# %% [markdown]` starts a text cell. Both versions use
+[review_support.jl](review_support.jl) for timing, progress and plots.
+Use Python 3 to generate a clean notebook and check it.
+
+```sh
+python3 examples/build_review.py
+python3 examples/build_review.py --check
+```

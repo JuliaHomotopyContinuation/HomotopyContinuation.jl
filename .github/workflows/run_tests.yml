@@ -74,6 +74,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - name: Check that the notebook matches the Julia script
+        run: python3 examples/build_review.py --check
       - run: git fetch --depth=1 origin tag v2.24.1
       - uses: julia-actions/setup-julia@latest
         with:
