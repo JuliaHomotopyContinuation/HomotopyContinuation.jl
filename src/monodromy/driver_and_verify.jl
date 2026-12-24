@@ -379,6 +379,9 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
     reps = Vector{ComplexF64}[sols[first(grp)] for grp in groups]
     perms = opts.record_permutations && return_ok ? _extract_permutations(G, win_nid) : Vector{Int}[]
     stats.trace_error = trace_err
+    # With unequal orbit sizes, the target can be reached at a different
+    # node from the one with the most orbits. Preserve NaN if unavailable.
+    stats.estimated_solutions = max(stats.estimated_solutions, Float64(length(sols)))
 
     MonodromyResult(
         F_orig,

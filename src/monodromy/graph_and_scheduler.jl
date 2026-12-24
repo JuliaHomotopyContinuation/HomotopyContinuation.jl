@@ -1180,7 +1180,7 @@ end
 end
 
 @inline function _record_schnabel_estimate!(
-    G::MonodromyGraph,
+    estimator::SchnabelEstimator,
     stats::MonodromyStatistics,
     M::Int,
     C_k::Int,
@@ -1189,11 +1189,11 @@ end
     cur_orbs::Int,
     cur_sols::Int,
 )
-    est_orb = _update_schnabel!(G.schnabel, M, C_k, R_k, m_e, cur_orbs)
-    if !isnan(est_orb)
-        orb_mult = cur_orbs > 0 ? (cur_sols / cur_orbs) : 1.0
-        stats.estimated_solutions = max(Float64(cur_sols), est_orb * orb_mult)
-    end
+    est_orb = _update_schnabel!(estimator, M, C_k, R_k, m_e, cur_orbs)
+    orb_mult = cur_orbs > 0 ? (cur_sols / cur_orbs) : 1.0
+    # Propagate NaN when the last recaptures leave the sampling window.
+    # Otherwise the statistics keep a finite estimate from an older batch.
+    stats.estimated_solutions = max(Float64(cur_sols), est_orb * orb_mult)
     nothing
 end
 
@@ -1512,7 +1512,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
 
                         # Repair batches have M_unm == 0. They only update the bound.
                         _, cur_orbs, cur_sols = _best_active_node(G)
-                        _record_schnabel_estimate!(G, stats, M_unm, C_k, R_k, m_e_before, cur_orbs, cur_sols)
+                        _record_schnabel_estimate!(G.schnabel, stats, M_unm, C_k, R_k, m_e_before, cur_orbs, cur_sols)
                     finally
                         unlock(dst_pool.lock)
                     end
@@ -1847,7 +1847,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         end
                         cur_orbs = _pool_norbits(hub_pool)
                         cur_sols = length(hub_pool.points)
-                        _record_schnabel_estimate!(G, stats, M_before - 1, C_k, R_k, 0, cur_orbs, cur_sols)
+                        _record_schnabel_estimate!(G.schnabel, stats, M_before - 1, C_k, R_k, 0, cur_orbs, cur_sols)
                     finally
                         unlock(hub_pool.lock)
                     end

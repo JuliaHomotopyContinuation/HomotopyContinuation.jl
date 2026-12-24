@@ -570,8 +570,8 @@ Telemetry collected during [`monodromy_solve`](@ref):
 - `krawczyk_certifications`: Krawczyk certifications executed
 - `arb_escalations`: Arb `:full` escalations triggered
 - `estimated_solutions`: Schnabel estimate of the total solution count. A finite
-  estimate is at least the number already found. It is `NaN` before enough
-  solutions have been rediscovered. Use the certification result for a proved count.
+  estimate is at least the number already found. It is `NaN` when the current
+  sample has fewer than three recaptures. Use the certification result for a proved count.
 - `trace_error`: affine trace test residual (`NaN` if not run)
 - `seconds`: wall-time breakdown (`:seed`, `:track`, `:dedup`, `:lift`, `:total`)
 - `solutions`: cumulative solution counts (orbit counts with symmetry) after each

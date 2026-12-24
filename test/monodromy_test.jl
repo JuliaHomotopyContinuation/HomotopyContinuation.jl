@@ -504,6 +504,16 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             @test HC._update_schnabel!(est, 0, 5, 0, 0, 17) == 17
             @test HC._update_schnabel!(est, 5, 0, 0, 0, 18) == 18
             @test est.count == 1 && est.total_R == 3
+
+            # Use a one-batch window to force the last recaptures to expire.
+            est = HC.SchnabelEstimator(1)
+            stats = MonodromyStatistics()
+            HC._record_schnabel_estimate!(est, stats, 8, 6, 3, 0, 9, 18)
+            @test stats.estimated_solutions == 32
+            HC._record_schnabel_estimate!(est, stats, 9, 10, 0, 0, 19, 38)
+            @test isnan(stats.estimated_solutions)
+            HC._record_schnabel_estimate!(est, stats, 19, 4, 4, 0, 19, 38)
+            @test stats.estimated_solutions == 38
         end
 
         # Node recycling (`max_active_nodes = 3`) & cross-edge Schnabel CMR telemetry on 12-root system
