@@ -28,9 +28,9 @@ using HomotopyContinuation, LinearAlgebra, Random, Statistics, Printf
 include(joinpath(review_root, "examples", "review_support.jl"))
 using .ReviewSupport
 demo_dir = mktempdir(; prefix = "hc-review-", cleanup = false)
-println("Julia ", VERSION, "  ·  HomotopyContinuation ", pkgversion(HomotopyContinuation),
-        "  ·  ", Threads.nthreads(), " Julia threads")
-println("Files for this run  ", demo_dir)
+flush(stderr)
+println("Julia $VERSION  ·  HomotopyContinuation $(pkgversion(HomotopyContinuation))" *
+        "  ·  $(Threads.nthreads()) Julia threads\nFiles for this run  $demo_dir")
 
 # %% [markdown]
 # ## 1. Find the periodic points of a quadratic map
@@ -78,6 +78,8 @@ display(orbit_path)
 # Watch the path count and the phase of the calculation. The notebook uses the
 # package's terminal panel and replaces the previous frame in this cell.
 # In the terminal, the package draws the panel directly.
+# The progress meter times the current phase. The line below the meter
+# gives the total time for the call, including compilation.
 # Certification comes in the next section. Use at most two workers for this solve.
 
 # %%
@@ -255,6 +257,7 @@ mo_F = System([
     mo_k * (2mo_x[i] - mo_x[mod1(i-1, mo_n)] - mo_x[mod1(i+1, mo_n)]) - mo_p[i]
     for i in 1:mo_n
 ], mo_x, mo_p)
+println("$(length(mo_x)) springs  ·  $(length(mo_p)) load parameters  ·  Degree bound $(3^mo_n)")
 display(mo_F[1])
 
 # %% [markdown]
@@ -364,7 +367,7 @@ force_figure(demo_dir, mo_rows)
 # Thus every spring has the same displacement.
 
 # %% [markdown]
-# ## 5. Affine witness sets
+# ## 5. Affine and projective witness sets
 #
 # Ten cubic equations in twelve complex variables define a surface.
 # Two random linear equations cut this surface in a finite set of points.
@@ -380,6 +383,7 @@ geo_A = randn(geo_rng, ComplexF64, geo_k, geo_k + 2)
 geo_b = randn(geo_rng, ComplexF64, geo_k)
 geo_cubics = geo_A * (geo_x .^ 3)
 geo_surface = System(geo_cubics - geo_b, geo_x)
+println("Affine surface  ·  $(length(geo_surface)) cubics in $(length(geo_x)) variables  ·  2 linear slices")
 println("First three coefficients of the first affine equation")
 display(geo_A[1, 1:3])
 
@@ -407,8 +411,11 @@ for W in (geo_affine, geo_projective)
     @assert degree(W) == 3^geo_k
     @assert distinctness_proven(certification(W)) && ndistinct_certified(certification(W)) == degree(W)
 end
-display((; expected_degree = 3^geo_k, affine_degree = degree(geo_affine),
-    projective_degree = degree(geo_projective)))
+println("Expected degree  $(3^geo_k)")
+@printf("%-15s %10s %8s\n", "Witness set", "Dimension", "Degree")
+for (label, W) in (("Affine", geo_affine), ("Projective", geo_projective))
+    @printf("%-15s %10d %8d\n", label, dim(W), degree(W))
+end
 
 # %% [markdown]
 # ### Decomposition and membership
@@ -592,10 +599,13 @@ display(ct_paths[argmax(ct_counts)])
 # The distance to the center of the final enclosure is a numerical check.
 
 # %%
-ct_error = maximum(norm(solution(r) - ct_paths[path_number(r)].end_box.center, Inf)
-                   for r in results(ct_numeric))
-@assert ct_error < 1e-8
-@printf("Largest distance to the certified center    %.3e\n", ct_error);
+ct_error, ct_path = maximum(
+    (norm(solution(r) - ct_paths[path_number(r)].end_box.center, Inf), path_number(r))
+    for r in results(ct_numeric))
+ct_tolerance = 1e-8
+@assert ct_error < ct_tolerance
+@printf("Largest distance to a certified center  %.3e  ·  Path %d  ·  Tolerance %.1e\n",
+        ct_error, ct_path, ct_tolerance);
 
 # %% [markdown]
 # ### What happens if an endpoint is uncertain?
