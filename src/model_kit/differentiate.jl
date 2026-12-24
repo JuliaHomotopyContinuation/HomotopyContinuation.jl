@@ -123,6 +123,15 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
                end for v in vars]
 end
 
+"""
+    differentiate(expr, var::Variable, k = 1)
+    differentiate(expr, vars::AbstractVector{Variable})
+
+Compute the `k`-th derivative of `expr` with respect to `var`. With a vector
+of variables, return the vector of partial derivatives. For a vector of
+expressions and a vector of variables, return the Jacobian matrix with
+one row per expression and one column per variable.
+"""
 function differentiate(f::Symbolic, v::Variable, k::Int = 1)
     k < 0 && throw(DomainError(k, "Derivative order must be non-negative"))
     ex = Expression(f)

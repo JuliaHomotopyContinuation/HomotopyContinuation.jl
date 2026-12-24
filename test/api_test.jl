@@ -97,7 +97,8 @@ end
     @var x y
     W = witness_set([x * y]; projective = false, show_progress = false)
     @test trace_test(W; show_progress = false) < 1e-8
-    @test length(intersect(W, x - 1; show_progress = false)) == 1
+    @test degree(intersect(W, x - 1; show_progress = false)) == 1
+    @test length(intersect_witness_sets(W, x - 1; show_progress = false)) == 1
     @test length(intersect_hypersurface(W, x - 1; show_progress = false)) == 1
     D = nid(x * y; projective = false, show_progress = false)
     @test length(D) == 2 && D[1] === first(D) && D[end] === last(collect(D))
@@ -144,10 +145,13 @@ end
     @test dim(witness_set(F, LinearSubspace([1 1 1]); show_progress = false)) == 1
     # A slice with constant terms cuts the affine cone.
     @test !witness_set(F, LinearSubspace([1 1 1; 1 2 3], [1, 2]); show_progress = false).projective
-    @test dim.(W ∩ (x - y)) == [0, 0]
+    @test degree(W ∩ (x - y)) == 2
+    @test dim.(intersect_witness_sets(W, x - y)) == [0, 0]
     @test_throws ArgumentError W ∩ (x - 1)
     # The two witness sets are on different charts.
-    @test dim.(W ∩ only(nid([x - 2y + z]; seed = 9, show_progress = false))) == [0, 0]
+    V = only(nid([x - 2y + z]; seed = 9, show_progress = false))
+    @test degree(W ∩ V) == 2
+    @test dim.(intersect_witness_sets(W, V)) == [0, 0]
     @test size(tangent_space(W, [1, 2, 1]), 2) == 1
     # The node of a cubic.
     node = singular_locus([y^2 * z - x^3 - x^2 * z]; expected_rank = 1, opts...)
@@ -167,7 +171,7 @@ end
     R = solve(H; show_progress = false)
     @test nsolutions(R) == 1 && ndistinct_certified(certify(H, R; show_progress = false)) == 1
     @test nsolutions(solve([x^2, y^2]; show_progress = false)) == 0
-    @test nsingular(solve([x^2, y^2]; projective = false, show_progress = false)) == 4
+    @test nsingular(solve([x^2, y^2]; projective = false, show_progress = false); counting_multiplicities = true) == 4
 end
 
 @testset "Random seeds" begin

@@ -141,7 +141,7 @@ function _solve_record_buckets(R::Result; collisions::Set{Int} = Set{Int}(),
             fail += 1
         elseif id in recovered
             reg += 1
-        elseif is_success(r)
+        elseif is_nonsingular(r)
             if r.reverse in (:mismatch, :failed) || local_i in R.unsure
                 susp += 1
             else
@@ -281,7 +281,7 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
                 if id in collisions
                     push!(handles, _record_replay_handle(stage_id, stage, dim, leg, id, rec,
                         :duplicate, :duplicate_collision; x_start = xs, p_start = p_s, p_target = p_t, eval_sys))
-                elseif is_success(rec) && rec.reverse ∉ (:mismatch, :failed) && !(local_i in batch.unsure)
+                elseif is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(local_i in batch.unsure)
                     continue
                 elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&
                         rec.reverse ∉ (:mismatch, :failed)
@@ -305,7 +305,7 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
         end
         for (i, rec) in enumerate(r.result.records)
             i in resolved_ids && continue
-            if is_success(rec) && rec.reverse ∉ (:mismatch, :failed) && !(i in r.result.unsure)
+            if is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(i in r.result.unsure)
                 continue
             elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&
                     rec.reverse ∉ (:mismatch, :failed)

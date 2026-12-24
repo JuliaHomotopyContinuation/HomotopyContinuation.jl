@@ -72,7 +72,7 @@ using HomotopyContinuation: ToricHomotopy, polyhedral_start_system, multihomogen
         @test HomotopyContinuation._ldexp_complex(z_qd, -10) == z_qd / 1024
 
         # Error handling: underdetermined, non-polynomial, identically zero, inconsistent, missing params
-        @test_throws ArgumentError solve(System([x^2 + y^2 - 1], [x, y]))
+        @test_throws FiniteException(1) solve(System([x^2 + y^2 - 1], [x, y]))
         @test_throws ArgumentError solve(System([sin(x) - y, x + y - 1], [x, y]))
         @test_throws ArgumentError solve(System([Expression(0), x + y - 1], [x, y]))
         @var p_param
@@ -436,7 +436,7 @@ using HomotopyContinuation: ToricHomotopy, polyhedral_start_system, multihomogen
         @test nregular(R_oj) == 1
         @test ndistinct_certified(R_oj.certification) == 1
         @test norm(solutions(R_oj)[1] - ComplexF64[-3.0, -6.0], Inf) < 1e-10
-        @test nsingular(R_oj) == 3
+        @test nsingular(R_oj; counting_multiplicities = true) == 3
         @test length(R_oj.clusters) == 1
         cl = R_oj.clusters[1]
         @test cl.multiplicity == 3
@@ -860,7 +860,8 @@ using HomotopyContinuation: ToricHomotopy, polyhedral_start_system, multihomogen
             @test !HomotopyContinuation.allow_batch_schur(H_mh_pb)
             opts_f64_only = TrackerOptions(; max_precision = :float64)
             for ss in (:total_degree, :multihomogeneous)
-                R_pb = solve(sys_pb; start_system = ss, tearing = :none,
+                # The step limits below depend on the randomly chosen start system.
+                R_pb = solve(sys_pb; seed = 8, start_system = ss, tearing = :none,
                     options = opts_f64_only, retrack = (opts_f64_only,),
                     certify = :mild, workers = 1)
                 @test nfailed(R_pb) == 0

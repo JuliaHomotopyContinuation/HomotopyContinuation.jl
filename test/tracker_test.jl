@@ -707,3 +707,87 @@ end
     res_mt = solve(H_geo, starts; workers = 2, certify = :none, show_progress = false)
     @test [r.x for r in res_batch.records] == [r.x for r in res_mt.records]
 end
+
+@testset "Public tracker interface from v2" begin
+    @var x y a t
+    H = Homotopy([x^2 - (4 - 3t)], [x], t)
+    T = Tracker(InterpretedHomotopy(H))
+    @test init!(T, [1.0], 1, 0.25)
+    first_state = state(T)
+    @test first_state.t == 1 && first_state.code == TrackerCode.tracking
+    @test steps(first_state) == 0
+    @test occursin("TrackerState", sprint(show, MIME"text/plain"(), first_state))
+    while is_tracking(status(T))
+        previous = state(T)
+        accepted = step!(T)
+        current = state(T)
+        @test accepted == (current.accepted_steps > previous.accepted_steps)
+        @test current.x[1]^2 ≈ 4 - 3 * current.t
+    end
+    @test first_state.x == [1]
+    @test status(T) == TrackerCode.success
+    @test !is_terminated(status(T)) && !step!(T)
+    @test state(T).t == 0.25
+    @test track!(T, 0) == TrackerCode.success
+    @test solution(T) ≈ [2]
+    r = track(T, [2.0], 0, 1)
+    @test r.return_code === :success && r.solution ≈ [1]
+    @test init!(T, r, 1, 0)
+    @test is_success(track!(T, r, 1, 0)) && solution(T) ≈ [2]
+    @test track(T, r, 1, 0).solution ≈ [2]
+    @test occursin("extended_precision_used", sprint(show, MIME"text/plain"(), r))
+    @test occursin("PathIterator", sprint(show, iterator(T, [1])))
+    points = collect(iterator(T, [1]))
+    @test eltype(points) == Tuple{Vector{ComplexF64},Float64}
+    @test status(T) == TrackerCode.success && last(points)[2] == 0
+    points = collect(iterator(T, [1], 1, 0.4im))
+    @test last(points)[2] == 0.4im
+    @test all(((z, c),) -> z[1]^2 ≈ 4 - 3c, points)
+
+    @testset "Invalid starts stop before the first step" begin
+        for (start, code) in (([100], TrackerCode.terminated_invalid_startvalue),
+                              ([0], TrackerCode.terminated_invalid_startvalue_singular_jacobian))
+            bad = track(T, start, 1, 0)
+            @test is_invalid_startvalue(bad) && steps(bad) == 0
+            @test bad.return_code === Symbol(code) && solution(bad) == start
+            @test is_terminated(status(T)) && status(T) == code
+            @test !init!(T, start, 1, 0) && !step!(T)
+            @test is_finished(init!(T, start)) && is_invalid_startvalue(status(T))
+            @test length(collect(iterator(T, start))) == 1 && status(T) == code
+        end
+        @test_throws DimensionMismatch track(T, [1, 2])
+        @test is_success(track(T, [1.0 + 1e-10]))
+        # A least-squares correction of zero cannot certify an inconsistent start.
+        inconsistent = Tracker(Homotopy([x - 1, x + 1], [x], t))
+        @test is_invalid_startvalue(track(inconsistent, [0.0]))
+        # A very large coordinate must not hide an error in the other coordinate.
+        scaled = Tracker(Homotopy([x - 1e12, y - 1], [x, y], t))
+        @test is_invalid_startvalue(track(scaled, [1e12, 2.0]))
+        limited = Tracker(H; options = (; max_steps = 1))
+        @test track!(limited, [1]) == TrackerCode.terminated_max_steps
+        @test is_terminated(status(limited)) && !is_invalid_startvalue(status(limited))
+    end
+
+    @testset "Parameter changes and endgame tracking" begin
+        F = System([x^2 - a], [x], [a])
+        P = Tracker(ParameterHomotopy(F, [2], [3]); options = (; automatic_differentiation = 3))
+        start_parameters!(P, [1])
+        target_parameters!(P, [4])
+        @test track(P, [1]).solution ≈ [2]
+        E = EndgameTracker(P)
+        @test E isa AbstractPathTracker && occursin("EndgameTracker", sprint(show, E))
+        records = track.(E, [[1.0], [-1.0]])
+        @test all(is_success, records) && solution.(records) ≈ [[2.0], [-2.0]]
+        @test start_solution.(records) == [[1.0], [-1.0]]
+        @test all(r -> last_path_point(r)[2] == E.options.boundary, records)
+        @test is_invalid_startvalue(track(E, [5.0]))
+        @test is_invalid_startvalue(status(E))
+        target_parameters!(E, [9])
+        @test is_success(track!(E, [1.0])) && solution(E) ≈ [3.0]
+        E = EndgameTracker(Homotopy([x^2 - t], [x], t))
+        s = track(E, [0.5], 0.25; path_number = 7)
+        @test s isa PathResult && path_number(s) == 7 && start_solution(s) == [0.5]
+        @test is_singular(s) && winding_number(s) == 2 && residual(s) < 1e-12
+        @test only(valuation(s)) ≈ 0.5 atol = 1e-6
+    end
+end

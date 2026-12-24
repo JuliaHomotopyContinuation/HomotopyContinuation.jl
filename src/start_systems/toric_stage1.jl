@@ -117,7 +117,7 @@ function _toric_gauged_duplicates!(
     cell_e = H.cell_e
     cell_of_path = H.cell_of_path
 
-    ok = Int[i for i = 1:N if is_success(records[i])]
+    ok = Int[i for i = 1:N if is_nonsingular(records[i])]
     M = length(ok)
     M == 0 && return Vector{Int}[], Int[]
 
@@ -233,7 +233,7 @@ function _retrack_toric_path!(
 )
     set_active_start!(T.homotopy, x0)
     copyto!(T.s, scale)
-    pr = track(T, x0; from = 1.0, to = 0.0)
+    pr = _track_segment(T, x0; from = 1.0, to = 0.0)
     push!(r.attempts, pr)
     if is_success(pr)
         r.status = :success
@@ -297,7 +297,7 @@ function _polish_and_unscale_toric_records!(
     z_f64 = Vector{ComplexF64}(undef, n)
 
     for r in records
-        is_success(r) || continue
+        is_nonsingular(r) || continue
         cid = Int(cell_of_path[r.start])
         skip_unscale = skip_unscale_cells !== nothing && skip_unscale_cells[cid]
         ec = @view cell_e[:, cid]
@@ -419,7 +419,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     for (s_idx, opts_r) in enumerate(retrack)
         need_set = Set{Int}()
         for r in records
-            is_success(r) || push!(need_set, r.start)
+            is_nonsingular(r) || push!(need_set, r.start)
         end
         for cl in conflicts
             for pid in cl; push!(need_set, pid); end

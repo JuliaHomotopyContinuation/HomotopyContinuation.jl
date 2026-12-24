@@ -93,9 +93,12 @@ Factors of the equations that do not vanish on the variety of an input are left 
 Otherwise two components of the same system would have the same equations. If the equations
 have no such factors, a part of the intersection can stay hidden in a larger component of
 the combined equations. A warning tells you about this case.
-`X ∩ Y` is the same function.
+Use `X ∩ Y` to collect the accepted components on each slice into one witness set.
 """
-function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...)
+intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...) =
+    _accepted_intersection(X, Y; kwargs...).components
+
+function _accepted_intersection(X, Y; kwargs...)
     r = _intersect_witness_sets_report(X, Y; kwargs...)
     if !isempty(r.unresolved)
         k = length(r.unresolved)
@@ -105,7 +108,7 @@ function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...)
             ". Pass `assume_complete = true` only with independent evidence of complete witness sets.")
     end
     _warn_hidden(r)
-    r.components
+    r
 end
 _warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be incomplete: ",
     _count_string(length(r.hiding), "component"), " of the combined equations ",
@@ -113,24 +116,65 @@ _warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be inc
     "a part of it. Use equations that only one of the varieties satisfies")
 
 """
-    W ∩ h
+    intersect(W::WitnessSet, V::WitnessSet)
     W ∩ V
 
-Intersect the variety of a witness set with the hypersurface `h = 0` or with the variety of
-another witness set. Return the irreducible components as a vector of witness sets. See
-[`intersect_hypersurface`](@ref) and [`intersect_witness_sets`](@ref) for options and reports.
+Intersect the varieties of two witness sets. Collect the accepted components on
+each slice into one [`WitnessSet`](@ref). Return that set when there is only one,
+or a vector for an empty intersection or several sets. See `intersect_witness_sets`
+for the options and for a vector of individual components.
 """
-Base.intersect(X::WitnessSet, Y::WitnessSet; kwargs...) = intersect_witness_sets(X, Y; kwargs...)
-function Base.intersect(W::WitnessSet, h::Symbolic; show_progress = false, seed::Integer = 0, kwargs...)
+function Base.intersect(X::WitnessSet, Y::WitnessSet; kwargs...)
+    r = _accepted_intersection(X, Y; kwargs...)
+    # All components retain the points and slice of their source. Select by exact
+    # coordinates, so a nearby point rejected by membership cannot be included.
+    accepted = Set((W.slice, x) for W in r.components for x in W.points)
+    sets = WitnessSet[]
+    for W in witness_supersets(r.decomposition)
+        ids = findall(x -> (W.slice, x) in accepted, W.points)
+        isempty(ids) && continue
+        if length(ids) == degree(W)
+            push!(sets, W)
+        else
+            square = isnothing(W.square) ? nothing : W.square.system
+            push!(sets, _witness_subset(W.system, W.support, W.slice, W.points,
+                _witness_certificates(W), ids, W.coverage; square, records = W.records))
+        end
+    end
+    length(sets) == 1 ? only(sets) : sets
+end
+
+"""
+    intersect(W::WitnessSet, h::Expression)
+    W ∩ h
+
+Intersect the variety of `W` with the hypersurface `h = 0`. Return one witness
+set if the intersection has one nonempty slice, or a vector otherwise.
+See `intersect_hypersurface` for the options and path reports.
+"""
+function Base.intersect(W::WitnessSet, h::Symbolic; kwargs...)
+    D = intersect_hypersurface(W, h; kwargs...)
+    sets = filter(V -> degree(V) > 0, witness_supersets(D))
+    length(sets) == 1 ? only(sets) : sets
+end
+Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
+
+"""
+    intersect_witness_sets(W::WitnessSet, h::Expression)
+
+Return the components of `W ∩ h` as a vector of witness sets.
+"""
+function intersect_witness_sets(W::WitnessSet, h::Symbolic; show_progress = false,
+        seed::Integer = 0, kwargs...)
     _with_progress(show_progress, :intersection, W.system, seed; mode = :intersect) do
         components(decompose(intersect_hypersurface(W, h; seed, kwargs...)))
     end
 end
-Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 
 function _intersect_witness_sets_report(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
-    checkpoints = nothing, workers::Int = 1, assume_complete::Bool = false,
+    checkpoints = nothing, workers = nothing, threading = nothing, assume_complete::Bool = false,
     show_progress = false, kwargs...)
+    workers = _worker_count(workers, threading, 1)
     variables(X.system) == variables(Y.system) || throw(ArgumentError("different variable orders"))
     X.projective == Y.projective ||
         throw(ArgumentError("one of the varieties is affine and the other one is projective"))
@@ -433,7 +477,7 @@ function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
         solve(product, starts; start_subspace = start, target_subspace = target, rng,
             workers, targets = :all, certify = :none, verify = :all)
     end
-    candidates = _Point[r.x[1:n] for r in R.records if is_success(r) &&
+    candidates = _Point[r.x[1:n] for r in R.records if is_nonsingular(r) &&
         r.reverse ∉ (:mismatch,:failed) && isapprox(r.x[1:n], r.x[n+1:end]; atol = 1e-8, rtol = 1e-8)]
     sys = System([ModelKit.inline_defs(X.system); ModelKit.inline_defs(Y.system)], vars)
     supp_xy = reduced_support(System([expressions(X.support); expressions(Y.support)], vars))

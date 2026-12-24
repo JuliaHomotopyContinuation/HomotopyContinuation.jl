@@ -54,6 +54,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test R_bad.status === :invalid_start
         @test !is_complete(R_bad)
         @test nsolutions(R_bad) == 0
+        @test results(R_bad) isa Vector{PathResult} && isempty(results(R_bad))
 
         # Dimension mismatches
         @test_throws DimensionMismatch monodromy_solve(F_sq, ComplexF64[1.0], ComplexF64[1.0, 1.0])
@@ -198,6 +199,35 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         legacy = monodromy_solve(F9; graph = :K4, workers = 1, seed = 5,
             max_loops_no_progress = 4)
         @test legacy.status === :heuristic_stop && nsolutions(legacy) == 9
+
+        @testset "Path evidence for the accepted fiber" begin
+            F3 = System([x^3 - a], [x], [a])
+            petal = monodromy_solve(F3, [-im], [im];
+                graph = :petal, workers = 1, seed = 5, expected = 3)
+            @test is_complete(petal)
+            seed_record = first(results(petal))
+            @test solution(seed_record) ≈ [-im]
+            @test isempty(seed_record.attempts) && steps(seed_record) == 0
+            @test start_solution(seed_record) ≈ [-im] && isnan(accuracy(seed_record))
+            @test all(r -> steps(r) > 0, results(petal)[2:end])
+            for R in (R1, R_none, legacy, petal)
+                @test results(R) isa Vector{PathResult}
+                @test nresults(R) == nsolutions(R) == length(results(R))
+                @test solution.(results(R)) == solutions(R) == collect(R)
+                @test all(is_nonsingular, results(R))
+                tracked = filter(r -> !isempty(r.attempts), results(R))
+                @test !isempty(tracked)
+                # The automatic graph can find the other roots by conjugation.
+                @test all(results(R)) do r
+                    !isempty(r.attempts) || !isnothing(start_solution(r)) ||
+                        any(t -> solution(t) ≈ conj.(solution(r)), tracked)
+                end
+                @test all(r -> steps(r) > 0 && !isnothing(start_solution(r)), tracked)
+                # The worker reuses its buffers after every chunk and loop.
+                @test all(r -> solution(only(r.attempts)) ≈ solution(r), tracked)
+                @test all(r -> isfinite(accuracy(r)), tracked)
+            end
+        end
         for seed in (15, 22, 34, 38, 42)
             # Five empty rounds used to end these searches before the target.
             target = monodromy_solve(F9; workers = 1, seed, expected = 9)
@@ -232,6 +262,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test nsolutions(R_rec) == 4
         @test parameters(R_rec) == ComplexF64.(p_real)
         @test all(s -> norm(F_real(s, p_real)) < 1e-12, solutions(R_rec))
+        @test solution.(results(R_rec)) == solutions(R_rec)
+        @test all(r -> steps(r) > 0 && residual(r) < 1e-12, results(R_rec))
         @test certification(R_rec) !== nothing
         @test ncertified(certification(R_rec)) == 4
 
@@ -250,6 +282,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         R_torn = monodromy_solve(F_tear; expected = 4, tearing = :safe, workers = 1, seed = 13)
         @test is_complete(R_torn)
         @test nsolutions(R_torn) == 4
+        @test solution.(results(R_torn)) == solutions(R_torn)
         @test all(s -> length(s) == 4 && norm(F_tear(s, parameters(R_torn))) < 1e-12,
             solutions(R_torn))
         C_torn = certification(R_torn)
@@ -282,6 +315,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             @test R.status === :incomplete_return && !is_complete(R)
             @test nsolutions(R) == norbits(R) == 1
             @test only(solutions(R)) ≈ [1, 2]
+            @test solution(only(results(R))) ≈ [1, 2]
+            @test steps(only(results(R))) > 0
             @test orbits(R) == [[1]]
             @test mode === :none ? isnothing(certification(R)) : ncertified(certification(R)) == 1
         end
@@ -292,6 +327,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             R = monodromy_solve(merge, [1.0, 2.0], [0.0]; expected = 3,
                 graph = :K4, workers = 1, seed = 1, tearing = tear, record_permutations = true)
             @test R.status === :incomplete_return && !is_success(R)
+            @test solution.(results(R)) == solutions(R)
             @test ndistinct_certified(certification(R)) < 3
             @test isempty(permutations(R; reduced = false))
         end
@@ -341,6 +377,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test length(orbits(R_sym)) == 4
         @test all(o -> length(o) == 4, orbits(R_sym))
         @test ncertified(certification(R_sym)) == 16
+        @test solution.(results(R_sym)) == solutions(R_sym)
+        @test all(o -> all(i -> isempty(results(R_sym)[i].attempts), o[2:end]), orbits(R_sym))
 
         # Symmetry-breaking target `q_break`: `expand_orbits = true` preserves ALL 4 roots,
         # even when `R` itself was constructed with `expand_orbits = false`!
@@ -532,6 +570,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test is_complete(R_tc)
         @test nsolutions(R_tc) == 3
         @test parameters(R_tc) === L_tc
+        @test solution.(results(R_tc)) == solutions(R_tc)
+        @test any(r -> steps(r) > 0, results(R_tc))
         @test trace_error(R_tc) < 1e-10
         @test verify_completeness(R_tc; trace_tol = 1e-12, workers = 1) === true
 

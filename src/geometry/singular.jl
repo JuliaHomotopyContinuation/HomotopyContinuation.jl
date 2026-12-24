@@ -382,7 +382,7 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
         tracking === W.support ? square : nothing)
     r = only(_transport_records_impl(start, W.slice, seed, workers, checkpoints,
         checkpoint_revision, intrinsic))
-    is_success(r) && r.reverse === :ok || return false
+    is_nonsingular(r) && r.reverse === :ok || return false
     p = r.x
     q = argmin(y -> LinearAlgebra.norm(p - y, Inf), W.points)
     LinearAlgebra.norm(p - q, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(q, Inf)) || return false
@@ -419,7 +419,7 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
                 (r.endgame.confirmation in (:singular_verified, :success) ||
                  (r.status === :singular && r.endgame.confirmation === :none &&
                   isfinite(r.endgame.accuracy) && r.endgame.accuracy <= 1e-8))
-            (is_success(r) || verified) && _on_system(full, r.x; tol = 1e-10) || continue
+            (is_nonsingular(r) || verified) && _on_system(full, r.x; tol = 1e-10) || continue
             LinearAlgebra.norm(r.x - x, Inf) <= 1e-9 * max(1, LinearAlgebra.norm(x, Inf)) &&
                 return true
         end
@@ -521,7 +521,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
     coverage = all(_resolved_path, statuses) ? :numerical : :partial
     result = WitnessSet[]
     isempty(W.points) || push!(result, WitnessSet(sys, support, L, W.points, W.certification,
-        coverage, W.trace_status, W.square))
+        coverage, W.trace_status, W.square, W.records))
     for group in groups
         push!(result, _checked_set(sys, group.tracking, L, group.points; coverage, workers))
     end

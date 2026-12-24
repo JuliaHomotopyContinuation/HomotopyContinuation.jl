@@ -382,8 +382,14 @@ Base.@nospecializeinfer function _intern_mul_reuse!(@nospecialize(c::LitNum), sr
     end
 end
 
-function arena_stats()
-    arena = _current_arena()
+"""
+    arena_stats()
+
+Return a named tuple with the node, variable and storage counts of the
+current expression arena. The field `is_scratch` marks a temporary arena.
+"""
+arena_stats() = _arena_stats(_current_arena())
+function _arena_stats(arena::DAGArena)
     lock(arena.lock) do
         (nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
          add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
@@ -392,6 +398,20 @@ function arena_stats()
     end
 end
 
+function Base.show(io::IO, arena::DAGArena)
+    stats = _arena_stats(arena)
+    print(io, stats.is_scratch ? "Temporary DAGArena" : "DAGArena",
+        " with ", _count_noun(stats.nodes, "node"), " and ", _count_noun(stats.variables, "variable"))
+end
+
+"""
+    with_arena(f)
+
+Run `f()` in a temporary expression arena for this task. The arena can read
+the expressions present on entry. Only return values that are independent
+of the temporary nodes, such as numbers. Expressions and variables created
+inside the call are invalid after the call returns.
+"""
 function with_arena(f::F) where {F}
     parent = _current_arena()
     snap = lock(parent.lock) do
@@ -448,6 +468,9 @@ struct Variable <: Number
     global _make_var(vid::Int32, eid::Int32) = new(vid, eid)
 end
 
+"""
+The union of `Expression` and `Variable`. Use `ModelKit.Symbolic` to accept either type.
+"""
 const Symbolic = Union{Expression,Variable}
 const Basic = Symbolic
 
@@ -525,6 +548,30 @@ Base.hash(v::Variable, h::UInt) = hash(v.expr_id, h)
 Base.hash(e::Expression, h::UInt) = hash(e.id, h)
 Base.copy(x::Symbolic) = x
 Base.broadcastable(x::Symbolic) = Ref(x)
+"""
+    conj(expr::Expression)
+
+Return `expr` unchanged. Complex conjugation is not an algebraic operation.
+To conjugate the coefficients of a polynomial, extract them first.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y;
+
+julia> f = x + im*y;
+
+julia> conj(f) == f
+true
+
+julia> vars = variables(f);
+
+julia> e, c = exponents_coefficients(f, vars);
+
+julia> poly_from_exponents_coefficients(e, conj.(c), vars) == x - im*y
+true
+```
+"""
 Base.conj(x::Symbolic) = x
 Base.adjoint(x::Symbolic) = x
 Base.transpose(x::Symbolic) = x
@@ -612,6 +659,12 @@ Base.complex(x::Real, y::Symbolic) = Expression(x) + Expression(y) * _expr_from_
 ## Variable Helper Macros
 ##########################
 
+"""
+    variables(prefix::Union{Symbol,AbstractString}, indices...)
+
+Create an array of variables with the given `prefix` and indices.
+The expression `@var x[1:3, 1:2]` is equivalent to `x = variables(:x, 1:3, 1:2)`.
+"""
 variables(prefix::Union{Symbol,AbstractString}, indices...) =
     map(i -> Variable(prefix, i...), Iterators.product(indices...))
 
@@ -920,11 +973,21 @@ Base.:^(a::Symbolic, b::Real) = a^Expression(b)
 Base.:^(a::Real, b::Symbolic) = Expression(a)^b
 Base.:^(::Irrational{:ℯ}, b::Symbolic) = exp(b)
 
+"""
+    dag_sum(exs)
+
+Construct a symbolic sum from an iterable in one pass. An empty sum is zero.
+"""
 function dag_sum(exs)
     offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32,LitNum}[]
     for e in exs; _push_add_operand!(offset, pairs, Expression(e).id, Int64(1)); end
     _expr_from_id(_make_add(offset[], pairs))
 end
+"""
+    dag_prod(exs)
+
+Construct a symbolic product from an iterable. An empty product is one.
+"""
 function dag_prod(exs)
     coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32,Int64}[]
     for e in exs
@@ -1126,6 +1189,12 @@ function _peel_single_nz!(E::Matrix{Expression}, rows::Vector{Int}, cols::Vector
     (:none, one(Expression), false)
 end
 
+"""
+    symbolic_det(M)
+
+Compute the determinant of a square matrix as an expression. A matrix
+of inexact numerical constants can use a floating-point factorization.
+"""
 function symbolic_det(M::AbstractMatrix)
     m, n = size(M)
     m == n || throw(DimensionMismatch("Determinant requires a square matrix, got $m × $n"))
@@ -1219,6 +1288,12 @@ function _mahajan_vinay_det_expr(M::AbstractMatrix)
     end
     isodd(m) ? -total : total
 end
+"""
+    mahajan_vinay_det(M)
+
+Compute the determinant of a square matrix with the division-free
+Mahajan–Vinay algorithm.
+"""
 mahajan_vinay_det(M::AbstractMatrix) = _mahajan_vinay_det_expr(M)
 
 ####################################
@@ -1254,9 +1329,32 @@ end
 _has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
     (nd.kind !== NK_ADD || all(t -> is_exact_num(last(t)), nd.add_terms))
 
+"""
+    dag_node_count(ex)
+    dag_node_count(exs)
+
+Count distinct expression nodes reachable from one expression or a collection.
+Shared subexpressions count once.
+"""
 dag_node_count(ex::Symbolic) = length(_reachable_dag_ids((Expression(ex).id,)))
 dag_node_count(exs) = length(_reachable_dag_ids(Expression(e).id for e in exs))
 
+"""
+    variables(expr; parameters = Variable[])
+    variables(F::Union{System,Homotopy})
+
+Obtain all variables in an expression or an array of expressions except those declared
+in `parameters`. For a system or homotopy, return the variables in their specified order.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y a;
+
+julia> variables(x^2 + a*y; parameters = [a]) == [x, y]
+true
+```
+"""
 variables(x::Symbolic; parameters = Variable[]) = variables([Expression(x)]; parameters)
 function variables(exs::AbstractArray{<:Symbolic}; parameters = Variable[])
     vset = Set{Variable}()
@@ -1354,6 +1452,28 @@ _exactify_dag!(memo::Dict{Int32,Expression}, id::Int32) = _rewrite_dag!(memo, id
 const SymbolicSubRule = Union{Pair{<:Symbolic},Pair{<:AbstractArray{<:Symbolic}},AbstractDict}
 
 subs(ex::Symbolic) = Expression(ex)
+"""
+    subs(expr, substitutions...)
+    subs(exprs::AbstractArray, substitutions...)
+
+Apply the given substitutions to the expressions. Specify the substitutions
+with pairs or a dictionary. The substitutions are simultaneous.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y;
+
+julia> subs(x^2, x => y) == y^2
+true
+
+julia> subs(x*y, [x, y] => [x+2, y+2]) == (x*y)([x, y] => [x+2, y+2])
+true
+
+julia> subs([x+y, x^2], x => y+2, y => x+2) == [4+x+y, (2+y)^2]
+true
+```
+"""
 function subs(ex::Symbolic, r1::SymbolicSubRule, rules::SymbolicSubRule...)
     memo = _seed_id_map!(Dict{Int32,Expression}(), Expression, r1, rules...)
     isempty(memo) ? Expression(ex) : _subs_dag!(memo, Expression(ex).id)
@@ -1432,6 +1552,14 @@ function _narrow_array(A::AbstractArray)
     convert.(T, A)
 end
 
+"""
+    evaluate(expr, substitutions...)
+    evaluate(exprs::AbstractArray, substitutions...)
+
+Evaluate an expression or an array of expressions at the specified values.
+For example, `evaluate(x*y, [x, y] => [2, 3])` returns `6`.
+Use [`subs`](@ref) for symbolic substitutions.
+"""
 evaluate(ex::Symbolic, rules...) = _eval_dag!(_seed_eval_memo(rules...), Expression(ex).id)
 function evaluate(exs::AbstractArray{<:Symbolic}, rules...)
     memo = _seed_eval_memo(rules...)

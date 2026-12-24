@@ -152,7 +152,7 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
         R = solve(ParameterHomotopy(F_param, p0, p_new), reps;
             targets = :regular, verify = :none, certify = :none, endgame = nothing,
             workers, progress = nothing)
-        moved = _Point[r.x for r in R.records if is_success(r)]
+        moved = _Point[r.x for r in R.records if is_nonsingular(r)]
         isempty(moved) && continue
         ref = _refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
         for x_dd in ref

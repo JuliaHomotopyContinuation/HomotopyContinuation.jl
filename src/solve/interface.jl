@@ -34,6 +34,7 @@ See [`solutions`](@ref), [`real_solutions`](@ref) and [`results`](@ref) for the 
   `F(x; p) = 0` to solutions of `F(x; q) = 0`.
 - `solve(F, L)` or `solve(F; target_subspace = L)`: solve `F = 0` on the [`LinearSubspace`](@ref) `L`.
 - `solve(G, F, starts)`: track the solutions `starts` of `G = 0` to solutions of `F = 0`.
+  This uses `gamma = 1`. Set `gamma = nothing` for a random phase.
 - `solve(H, starts)`: track along the [`Homotopy`](@ref) `H` from `t = 1` to `t = 0`.
 
 # General options
@@ -238,9 +239,17 @@ end
 _starts(x::AbstractVector{<:Number}) = [x]
 _starts(xs::AbstractVector) = xs
 
-_throw_underdetermined(m, n) = throw(ArgumentError(
-    "the system has $(_count_string(m, "equation")) and $(_count_string(n, "variable")), thus its solution set is not finite. " *
-    "Add $(_count_string(n - m, "equation")), or intersect with a linear subspace of codimension $(n - m)"))
+export FiniteException
+
+"""The system has fewer equations than unknowns. `dim` is the minimum dimension if solutions exist."""
+struct FiniteException <: Exception
+    dim::Int
+end
+Base.showerror(io::IO, err::FiniteException) = print(io,
+    "There are too few equations for isolated solutions. Add ", _count_string(err.dim, "equation"),
+    " or intersect with a linear subspace of codimension ", err.dim, ".")
+Base.show(io::IO, e::FiniteException) = print(io, "FiniteException(", e.dim, ")")
+_throw_underdetermined(m, n) = throw(FiniteException(n - m))
 
 # Check supplied points before the tracking kernels use unchecked indexing.
 # Do not enumerate a lazy start collection when constructing its iterator.

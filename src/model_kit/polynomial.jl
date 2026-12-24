@@ -427,13 +427,31 @@ function poly_from_exponents_coefficients(M::AbstractMatrix{<:Integer}, c::Abstr
     )
 end
 
+"""
+    coefficients(f, vars; expanded = false)
+
+Return all coefficients of the polynomial `f` in the variables `vars`.
+Their order is the same as in [`exponents_coefficients`](@ref).
+"""
 coefficients(f::Symbolic, vars::AbstractVector{Variable}; expanded::Bool = false) =
     exponents_coefficients(f, vars; expanded)[2]
 
+"""
+    degree(f, vars = variables(f); expanded = false)
+
+Compute the total degree of the polynomial `f` in `vars`.
+"""
 function degree(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
     _poly_direct_deg_range(poly, gens, vars)[2]
 end
+"""
+    degrees(fs, vars = variables(fs); expanded = false)
+    degrees(F::System)
+
+Return the degrees of the polynomials in `fs` or the equations in `F`.
+The order is the same as in the input.
+"""
 degrees(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable} = variables(fs); expanded::Bool = false) =
     [degree(f, vars; expanded) for f in fs]
 
@@ -455,6 +473,24 @@ function monomials_exponents(n::Integer, d::Integer; affine::Bool = true)
     sort!([collect(Int, e) for e in Iterators.filter(pred, Iterators.product(Iterators.repeated(0:d, n)...))]; lt = td_order)
 end
 
+"""
+    monomials(vars, d; affine = true, homogeneous = !affine)
+
+Create all monomials of degree at most `d` in `vars`. Use `affine = false` or
+`homogeneous = true` for monomials of degree exactly `d`.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y;
+
+julia> Set(monomials([x, y], 2; affine = false)) == Set([x^2, x*y, y^2])
+true
+
+julia> length(monomials([x, y], 2))
+6
+```
+"""
 function monomials(vars::AbstractVector{<:Symbolic}, d::Integer; affine::Bool = true, homogeneous::Bool = !affine)
     n = length(vars)
     [dag_prod(Expression(vars[i])^e[i] for i = 1:n if e[i] != 0)

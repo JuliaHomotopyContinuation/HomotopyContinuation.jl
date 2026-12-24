@@ -60,17 +60,17 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
         if isassigned(records, i)
             r = records[i]
             if isnothing(endgame)
-                !is_success(r) && continue
+                !is_nonsingular(r) && continue
                 any(a -> is_success(a) && isone(a.t) && a.x == r.x, r.attempts) && continue
             elseif !isnothing(r.endgame) && r.endgame.kind === r.kind &&
-                    r.x == r.endgame.x && is_success(r) == (r.kind === :regular)
+                    r.x == r.endgame.x && is_nonsingular(r) == (r.kind === :regular)
                 continue
             end
         end
         records[i] = PathResult(i, :interrupted, fill(ComplexF64(NaN), n), 0,
             TrackerResult[], :none, :interrupted, 0, 0, nothing)
     end
-    ok = findall(is_success, records)
+    ok = findall(is_nonsingular, records)
     groups = singular_clusters!(records, rtol)
     unsure = Int[]
     conflicts = Vector{Int}[]

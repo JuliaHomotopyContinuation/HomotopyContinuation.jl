@@ -1,4 +1,8 @@
-export Tracker, TrackerOptions, TrackerResult, track, is_success
+export Tracker, TrackerOptions, TrackerResult, track, is_success, AbstractPathTracker
+
+"""Supertype for path trackers that return a path result, such as [`EndgameTracker`](@ref)."""
+abstract type AbstractPathTracker end
+Base.broadcastable(T::AbstractPathTracker) = Ref(T)
 
 # Internal switches of the step control, all on by default. They exist to measure one rule
 # at a time; `_active_rules` decides where they apply
@@ -231,9 +235,12 @@ end
     TrackerResult
 
 `status` is `:success`, `:step_size_too_small`, `:max_steps`, `:accuracy_limit` (Newton
-stalls at `max_precision`) or `:terminated_nonfinite`.
+stalls at `max_precision`), `:terminated_nonfinite` or an invalid start code. Use
+[`is_invalid_startvalue`](@ref) to test the latter. The properties `return_code` and
+`solution` give the v2 code and coordinates. The field `t` is the fraction of the
+segment completed. For the actual path parameter, use `state(tracker).t`.
 `reason` classifies the exit cleanly as `:ok`, `:pinched_singularity`, `:divisor_blowup`,
-`:budget_progressing`, `:accuracy_limit`, or `:nonfinite`.
+`:budget_progressing`, `:accuracy_limit`, `:invalid_start`, or `:nonfinite`.
 `cost_units` records total weighted step work `1*N_f64 + 2*N_ddres + 15*N_dd + 150*N_qd`.
 On non-`:success` exits, `(chk_t, chk_x)` holds the last clean pre-stall checkpoint (if any)
 so local bypass detours can branch right ahead of the obstacle without re-tracking from `t = 0`.
@@ -260,17 +267,18 @@ Base.show(io::IO, ::MIME"text/plain", o::TrackerOptions) =
     _print_block(io -> _print_fieldnames(io, o; title = "TrackerOptions"), io)
 
 function Base.show(io::IO, r::TrackerResult)
-    print(io, "TrackerResult(:", r.status, ", t = ", round(r.t; sigdigits = 5), ")")
+    print(io, "TrackerResult(:", r.return_code, ", fraction = ", round(r.t; sigdigits = 5), ")")
 end
 Base.show(io::IO, ::MIME"text/plain", r::TrackerResult) = _print_block(io) do io
     println(io, "TrackerResult:")
-    println(io, " • return_code → :", r.status)
+    println(io, " • return_code → :", r.return_code)
     _print_fieldname(io, :solution, r.x)
-    _print_fieldname(io, :t, r.t)
+    _print_fieldname(io, "segment fraction", r.t)
     _print_fieldname(io, :accuracy, r.accuracy)
     println(io, " • steps → ", r.accepted_steps, " / ", r.rejected_steps)
     _print_fieldname(io, :factorizations, r.factorizations)
-    _print_fieldname(io, :extended_precision, r.x_ext !== nothing)
+    _print_fieldname(io, :extended_precision, r.extended_precision)
+    _print_fieldname(io, :extended_precision_used, r.extended_precision_used)
 end
 TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
     TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
@@ -699,6 +707,8 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const rung::_PrecisionState
     # reusable scratch TrackState for one-off derivative/refinement helpers
     const scratch_st::TrackState
+    # Public tracking owns the current path. Internal solver kernels use their own workspaces.
+    current::Union{Nothing,TrackState,TrackerResult}
 end
 
 # A SIMD batch has its own fixed LU layout. A tag that declines a
@@ -758,7 +768,8 @@ const MAX_LEVEL = (float64 = 0, double_double = 1, quad_double = 2)
 # the rung a path starts on
 initial_rung(o::TrackerOptions) = o.residual === :double_double ? F64_DD_RESIDUAL : F64
 
-Tracker(H::AbstractSolverHomotopy; options::TrackerOptions = TrackerOptions()) = Tracker(H, options, false)
+Tracker(H::AbstractSolverHomotopy; options = TrackerOptions()) =
+    Tracker(H, options isa NamedTuple ? _tracker_options(; options...) : options, false)
 function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_forcing::Bool)
     H = solver_homotopy(H)
     if !EXTENDED_TRACKING && (options.residual !== :float64 || options.max_precision !== :float64)
@@ -798,7 +809,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
-        TrackState(zeros(ComplexF64, n), 0.0))
+        TrackState(zeros(ComplexF64, n), 0.0), nothing)
 end
 
 # Specialize on the collection so indexing and taking the magnitude of

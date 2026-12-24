@@ -1,13 +1,15 @@
 export DistinctCertifiedSolutions, add_solution!, nduplicates
 
 _reindex_certificate(c, i) = SolutionCertificate(i, c.certified, c.real, c.precision,
-    c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness)
+    c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness, c.candidate)
 
 """
-    DistinctCertifiedSolutions(F, parameters = nothing)
+    DistinctCertifiedSolutions(F, parameters = nothing; thread_safe = false)
 
 Accumulate certified roots of one system and parameter vector. Use one
-accumulator per task and `merge!(dest, src)` to combine them. An unresolved
+accumulator per task and `merge!(dest, src)` to combine them. Alternatively,
+`thread_safe = true` serializes calls to [`add_solution!`](@ref) on the same
+accumulator. Read the results after all writers finish. An unresolved
 overlap keeps both candidates. Check `distinctness_proven(d)` before using
 `length(d)` as the number of distinct roots.
 """
@@ -21,19 +23,20 @@ mutable struct DistinctCertifiedSolutions{P,R}
     failed::Int
     undecided::Bool
     cache::Union{Nothing,CertifyCache}
+    access_lock::Union{Nothing,ReentrantLock}
 end
 DistinctCertifiedSolutions(system::InterpretedSystem, parameters::P, roots::R,
     index::_RootIndex, candidates::Vector{Int}, duplicates::Int, failed::Int,
-    undecided::Bool) where {P,R} =
+    undecided::Bool; thread_safe = false) where {P,R} =
     DistinctCertifiedSolutions{P,R}(system, parameters, roots, index, candidates,
-        duplicates, failed, undecided, nothing)
+        duplicates, failed, undecided, nothing, thread_safe ? ReentrantLock() : nothing)
 
-function DistinctCertifiedSolutions(F::_StartSystemInput, p = nothing)
+function DistinctCertifiedSolutions(F::_StartSystemInput, p = nothing; thread_safe::Bool = false)
     sys = _unwrap_modelkit_system(F)
     length(sys.parameters) == (isnothing(p) ? 0 : length(p)) ||
         throw(DimensionMismatch("invalid parameter count"))
     DistinctCertifiedSolutions(InterpretedSystem(sys), deepcopy(p), SolutionCertificate[],
-        _RootIndex(size(sys, 2)), Int[], 0, 0, false, nothing)
+        _RootIndex(size(sys, 2)), Int[], 0, 0, false; thread_safe)
 end
 
 Base.length(d::DistinctCertifiedSolutions) = length(d.roots)
@@ -52,17 +55,26 @@ solutions(d::DistinctCertifiedSolutions) = [copy(c.solution) for c in d.roots]
 certificates(d::DistinctCertifiedSolutions) = copy(d.roots)
 
 """
-    add_solution!(d, x, index = 0; level = :full, max_precision = CERTIFY_MAX_PRECISION)
+    add_solution!(d, x, index = 0, tid = 1; level = :full, max_precision = CERTIFY_MAX_PRECISION)
 
 Certify a candidate. Return the insertion flag, status, representative
-index and the certified midpoint if inserted.
+index and the certified midpoint if inserted. The optional v2 worker
+number `tid` no longer selects a cache. Each accumulator owns one cache.
 """
-function add_solution!(d::DistinctCertifiedSolutions, x::AbstractVector, index::Integer = 0;
-        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION)
+function add_solution!(d::DistinctCertifiedSolutions, x::AbstractVector, index::Integer = 0,
+        tid::Integer = 1; level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
+        refine_solution::Bool = true)
+    tid > 0 || throw(ArgumentError("expected a positive worker number"))
+    guard = d.access_lock
+    isnothing(guard) && return _add_solution!(d, x, index, level, max_precision, refine_solution)
+    @lock guard _add_solution!(d, x, index, level, max_precision, refine_solution)
+end
+
+function _add_solution!(d, x, index, level, max_precision, refine_solution)
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     length(x) == size(d.system, 2) || throw(DimensionMismatch("invalid point dimension"))
     cc = isnothing(d.cache) ? (d.cache = certify_cache(d.system)) : d.cache::CertifyCache
-    c = certify_endpoint!(cc, x, d.parameters, Int(index); level, max_precision)
+    c = _with_candidate(certify_endpoint!(cc, x, d.parameters, Int(index); level, max_precision, refine_solution), x)
     if !is_certified(c)
         d.failed += 1
         return (false, :not_certified, 0, nothing)
@@ -164,3 +176,7 @@ function distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs;
     end
     d
 end
+
+export nprocessed
+"""Number of candidates processed by a set of distinct certified solutions."""
+nprocessed(d::DistinctCertifiedSolutions) = stats(d).processed

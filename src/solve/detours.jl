@@ -19,7 +19,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
     c_det = ComplexF64(c_star, δ_im)
     c_re = c_star - δ_mag
     c_re ≤ re_f + 1e-4 * span && (c_re = re_f)
-    r1 = track(Td, x_chk; from = ComplexF64(c_chk), to = c_det)
+    r1 = _track_segment(Td, x_chk; from = ComplexF64(c_chk), to = c_det)
     is_success(r1) || return nothing
     x1 = r1.x_ext !== nothing ? r1.x_ext : r1.x
     wps_base = ComplexF64[]
@@ -29,7 +29,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
     # single obstacle); if `c_re` lies in a real-axis pole corridor, reuse `x1` and exit
     # smoothly off the real axis via direct `c_det -> r_e`.
     if c_re > re_f + 1e-12
-        r2 = track(Td, x1; from = c_det, to = ComplexF64(c_re))
+        r2 = _track_segment(Td, x1; from = c_det, to = ComplexF64(c_re))
         if is_success(r2)
             tot_acc = r1.accepted_steps + r2.accepted_steps
             tot_rej = r1.rejected_steps + r2.rejected_steps
@@ -37,7 +37,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
             tot_sol = r1.solves + r2.solves
             tot_cost = r1.cost_units + r2.cost_units
             x2 = r2.x_ext !== nothing ? r2.x_ext : r2.x
-            r3 = track(Td, x2; from = ComplexF64(c_re), to = ComplexF64(re_f))
+            r3 = _track_segment(Td, x2; from = ComplexF64(c_re), to = ComplexF64(re_f))
             if is_success(r3)
                 wps = push!(copy(wps_base), ComplexF64(c_re))
                 return (_combine_bypass_result(r3, tot_acc, tot_rej, tot_fac, tot_sol, tot_cost), wps)
@@ -55,10 +55,10 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
                 δ2 = clamp(max(c_chk2 - c_star2, 0.5 * δ_mag), 5e-4 * span, 0.08 * span)
                 for sgn2 in (sign(δ_im), -sign(δ_im))
                     c_det2 = ComplexF64(c_star2, sgn2 * δ2)
-                    r4 = track(Td, x_chk2; from = ComplexF64(c_chk2), to = c_det2)
+                    r4 = _track_segment(Td, x_chk2; from = ComplexF64(c_chk2), to = c_det2)
                     is_success(r4) || continue
                     x4 = r4.x_ext !== nothing ? r4.x_ext : r4.x
-                    r5 = track(Td, x4; from = c_det2, to = ComplexF64(re_f))
+                    r5 = _track_segment(Td, x4; from = c_det2, to = ComplexF64(re_f))
                     is_success(r5) || continue
                     wps = push!(copy(wps_base), ComplexF64(c_re))
                     c_chk2 < c_re - 1e-12 && push!(wps, ComplexF64(c_chk2))
@@ -72,7 +72,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
         end
     end
     # Direct 2-chord exit `c_chk -> c_det -> r_e` (reusing `x1` at `c_det`)
-    r_dir = track(Td, x1; from = c_det, to = ComplexF64(re_f))
+    r_dir = _track_segment(Td, x1; from = c_det, to = ComplexF64(re_f))
     is_success(r_dir) || return nothing
     pr = _combine_bypass_result(r_dir, r1.accepted_steps, r1.rejected_steps,
         r1.factorizations, r1.solves, r1.cost_units)
@@ -175,7 +175,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
             d_up = 1.0 - cs
             if d_up > 0.05 * span
                 c_pre = cs + min(0.03 * span, 0.5 * d_up)
-                r_pre = track(Td, starts[i]; from = 1.0, to = c_pre)
+                r_pre = _track_segment(Td, starts[i]; from = 1.0, to = c_pre)
                 if is_success(r_pre)
                     c_chks[j] = c_pre
                     x_chks[j] = r_pre.x_ext !== nothing ? r_pre.x_ext : r_pre.x
@@ -446,7 +446,7 @@ Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vec
         end
         bundle === nothing && continue
         z₀ = affine_to_chart(x_bl, spec)
-        rc = track(bundle.tracker, z₀; from = c_sw, to = r_e)
+        rc = _track_segment(bundle.tracker, z₀; from = c_sw, to = r_e)
         is_success(rc) || continue
         x_end_dd = chart_to_affine(ComplexDF64.(rc.x), spec)
         x_end = d === nothing ? ComplexF64.(x_end_dd) : ComplexF64.(x_end_dd ./ d)

@@ -64,3 +64,23 @@ jobs:
             Pkg.add(["SemialgebraicSets", "DynamicPolynomials"])
             include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
           '
+
+  release_comparison:
+    name: Compare public interfaces with v2.24.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: git fetch --depth=1 origin tag v2.24.1
+      - uses: julia-actions/setup-julia@latest
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - run: bash test/compatibility/check.sh "$RUNNER_TEMP/comparison"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-public-interface-comparison
+          path: ${{ runner.temp }}/comparison

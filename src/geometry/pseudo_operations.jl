@@ -62,7 +62,7 @@ function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::Linear
     p1 = _product_params(M, fiber_slice)
     starts = _all_lifts_flat(PW)
     records = _trace_translate(F, starts, p0, p1, workers, :default)
-    ok = count(is_success, records)
+    ok = count(is_nonsingular, records)
     ok == length(starts) || throw(ArgumentError("incomplete slice move ($ok/$(length(starts)))"))
     pts = _Point[r.x for r in records]
     dd = _refine_dd_batch(F, pts, ComplexDF64.(p1), workers)

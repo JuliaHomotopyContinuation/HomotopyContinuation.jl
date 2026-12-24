@@ -162,6 +162,11 @@ function square_up(F::Union{ModelKit.System,ModelKit.InterpretedSystem};
     else
         _dense_squaring_matrix(sys, seed_u64)
     end
+    _squared_system(sys, F_orig, A, mode, basis)
+end
+
+function _squared_system(sys, F_orig, A, mode, basis)
+    m = length(sys)
     r = size(A, 1)
     squared_exprs = Vector{ModelKit.Expression}(undef, r)
     for k = 1:r

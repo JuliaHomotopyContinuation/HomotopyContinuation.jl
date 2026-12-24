@@ -237,7 +237,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
             moved_pos = Int[]
             moved_pts = _Point[]
             for (k, r) in enumerate(R_p.records)
-                if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+                if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
                     push!(moved_pos, k)
                     push!(moved_pts, r.x)
                 end

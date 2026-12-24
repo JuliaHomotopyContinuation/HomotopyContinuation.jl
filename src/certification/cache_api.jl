@@ -54,5 +54,5 @@ function certify_solution(F::_CertificationSystem, x::AbstractVector,
     isnothing(p) || Base.require_one_based_indexing(p)
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     real_system = check_real && is_real_cert_system(f, p)
-    certify_endpoint!(cache, x, p, Int(index); level, max_precision, refine_solution, real_system)
+    _with_candidate(certify_endpoint!(cache, x, p, Int(index); level, max_precision, refine_solution, real_system), x)
 end

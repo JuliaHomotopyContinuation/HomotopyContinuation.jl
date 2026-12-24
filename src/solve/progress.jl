@@ -5,8 +5,8 @@ function _finish_solver_progress(R::Result)
     cert = R.certification
     recs = R.records
     _progress(:finish; status = is_complete(R) ? :complete : :incomplete,
-        paths = length(recs), regular = nregular(R), singular = nsingular(R),
-        real_regular = count(r -> is_success(r) && is_real(r), recs),
+        paths = length(recs), regular = nregular(R), singular = nsingular(R; counting_multiplicities = true),
+        real_regular = count(r -> is_nonsingular(r) && is_real(r), recs),
         real_singular = count(r -> is_singular(r) && is_real(r), recs),
         infinite = nat_infinity(R), failed = nfailed(R), excess = nexcess_solutions(R),
         distinct = length(solutions(R)), retracked = sum(R.retracked),

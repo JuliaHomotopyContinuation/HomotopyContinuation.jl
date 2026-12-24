@@ -39,7 +39,14 @@ struct SolutionCertificate
     uniqueness::Vector{CDisk}
     arb_enclosure::Union{Nothing,Arblib.AcbMatrix}
     arb_uniqueness::Union{Nothing,Arblib.AcbMatrix}
+    candidate::Vector{ComplexF64}
 end
+SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness, arb_enc, arb_uniq) =
+    SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness,
+        arb_enc, arb_uniq, solution)
+_with_candidate(c::SolutionCertificate, x) = SolutionCertificate(c.index, c.certified, c.real,
+    c.precision, c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness,
+    Vector{ComplexF64}(x))
 SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness) =
     SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness, nothing, nothing)
 SolutionCertificate(index, x) = SolutionCertificate(index, false, false, 0, Vector{ComplexF64}(x), CDisk[], CDisk[], nothing, nothing)
@@ -64,7 +71,38 @@ struct CertificationResult
     certificates::Vector{SolutionCertificate}
     classes::Vector{Int}
     undecided::Vector{Tuple{Int,Int}}
+    program::Union{Nothing,ModelKit.InstructionSequence}
 end
+CertificationResult(cs, classes, undecided) = CertificationResult(cs, classes, undecided, nothing)
+
+export show_straight_line_program
+"""
+    show_straight_line_program([io,] C)
+
+Print the evaluation instructions used by [`certify`](@ref). A collection
+assembled from independent certificates need not have a common program.
+"""
+show_straight_line_program(C::CertificationResult) = show_straight_line_program(stdout, C)
+function show_straight_line_program(io::IO, C::CertificationResult)
+    seq = C.program
+    isnothing(seq) && throw(ArgumentError("no common evaluation program was stored"))
+    println(io, seq)
+    for (i, c) in zip(seq.constants_range, seq.constants)
+        println(io, "t[", i, "] = ", c)
+    end
+    for (name, slots) in (("x", seq.variables_range), ("p", seq.parameters_range))
+        for (i, slot) in enumerate(slots)
+            println(io, "t[", slot, "] = ", name, "[", i, "]")
+        end
+    end
+    for instr in seq
+        println(io, instr)
+    end
+    for (i, slot) in seq.u_assignments
+        println(io, "u[", i, "] = t[", slot, "]")
+    end
+end
+
 """
     certificates(C)
 
@@ -115,10 +153,10 @@ Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = _print_block(io)
     println(io, "• $n solution $(_plural("candidate", n)) given")
     ncert, nreal = ncertified(R), nreal_certified(R)
     println(io, "• $ncert certified solution $(_plural("interval", ncert)) ",
-        "($nreal real, $(ncert - nreal) complex)")
+        "($nreal real, $(ncomplex_certified(R)) proven nonreal)")
     ndist, ndreal = ndistinct_certified(R), ndistinct_real_certified(R)
     println(io, "• $ndist distinct certified solution $(_plural("interval", ndist)) ",
-        "($ndreal real, $(ndist - ndreal) complex)")
+        "($ndreal real, $(ndistinct_complex_certified(R)) proven nonreal)")
     # Information that v2 did not have.
     nund = length(R.undecided)
     nund > 0 && _println_warning(io,
@@ -127,21 +165,21 @@ end
 
 function Base.show(io::IO, c::SolutionCertificate)
     print(io, "SolutionCertificate(", c.index, ", ", c.certified ? "certified" : "not certified",
-        c.certified ? (c.real ? ", real" : ", complex") : "", ", ", _point_string(c.solution), ")")
+        c.certified ? (c.real ? ", real" : is_complex(c) ? ", nonreal" : ", reality undecided") : "", ", ", _point_string(c.solution), ")")
 end
 
 _interval_string(d::CDisk) = string(d.m, " ± ", d.r)
 
 Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io) do io
     println(io, "SolutionCertificate:")
-    println(io, "solution = [")
-    for z in c.solution
+    println(io, "solution_candidate = [")
+    for z in c.candidate
         println(io, "  ", z, ",")
     end
     println(io, "]")
     println(io, "is_certified = ", c.certified)
     if c.certified
-        println(io, "certified_solution_interval = [")
+        println(io, "certified_solution_interval_after_krawczyk = [")
         if c.arb_enclosure !== nothing
             for i in 1:length(c.arb_enclosure)
                 println(io, "  ", string(c.arb_enclosure[i]), ",")
@@ -1502,7 +1540,7 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
         @nospecialize(show_progress = :auto),
         @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
-        summary::Bool = false, batch_size::Int = 256,
+        summary::Bool = false, batch_size::Int = 256, extended_certificate::Bool = false,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
         refine_solution::Bool = true, projective::Bool = size(F, 1) < size(F, 2), kwargs...)
     _no_more_keywords(:certify, _certify_inputs, kwargs)
@@ -1697,7 +1735,7 @@ end
             prec <= old.precision && continue
             refined = _refine_certificate_arb!(cc, old, p, i, prec, real_system)
             if is_certified(refined) && _certificate_relation(refined, old) === :same
-                cs[i] = refined
+                cs[i] = _with_candidate(refined, old.candidate)
                 improved = true
             end
         end

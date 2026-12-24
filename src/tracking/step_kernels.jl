@@ -644,7 +644,9 @@ end
 """
     track(T::Tracker, x₀; from = 1.0, to = 0.0) -> TrackerResult
 
-Track the solution `x₀` of `H(x, 0) = 0` to `t = 1`.
+Track a solution of a symbolic homotopy from `t = 1` to `t = 0`. A parameter
+homotopy moves from the start parameters to the target parameters. If the
+start fails the numerical check, [`is_invalid_startvalue`](@ref) returns `true`.
 
 With `from`/`to`, track between two values of the remaining time `c` (`c = 1 - t` on
 the whole path, parameters `q + c (p - q)` on the line, `qᵢ exp(c Lᵢ)` on the geometric
@@ -655,13 +657,22 @@ chord covered (1 on success). `track(T, x₀)` is the whole line, as before.
 """
 function track(T::Tracker, @nospecialize(x₀::AbstractVector);
         @nospecialize(from::Number = 1.0), @nospecialize(to::Number = 0.0))
+    _check_start(x₀, length(T.x̂))
+    T.current = _track_segment(T, x₀; from, to, check_start = true)
+end
+
+# Internal segments start at a previously tracked point or a generated start.
+# The solve entry point checks supplied starts before dispatching to workers.
+function _track_segment(T::Tracker, @nospecialize(x₀::AbstractVector);
+        @nospecialize(from::Number = 1.0), @nospecialize(to::Number = 0.0),
+        check_start::Bool = false)
     from == to && throw(ArgumentError("`from` and `to` must differ"))
     if from isa Real && to isa Real
         set_segment!(T.seg, T.homotopy, Float64(from), Float64(to))
     else
         set_segment!(T.seg, T.homotopy, ComplexF64(from), ComplexF64(to))
     end
-    track_line(T, x₀)::TrackerResult
+    track_line(T, x₀; check_start)::TrackerResult
 end
 
 # Lower bound of the relative condition number ‖J̃⁻¹‖ (J̃ = J·diag(w)) from the Newton

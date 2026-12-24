@@ -15,7 +15,7 @@ using HomotopyContinuation.HCCompat
     @test all(r -> !is_success(r) || norm(P(solution(r)), Inf) < 1e-8, records)
     @test nsolutions(solve(P; seed = 12)) == 2
     @test_throws FiniteException(1) total_degree(System([c], [x,y,z]))
-    @test_throws ArgumentError HomotopyContinuation.solve(System([x^2-y^2], [x,y]); projective = false)
+    @test_throws FiniteException(1) HomotopyContinuation.solve(System([x^2-y^2], [x,y]); projective = false)
     @test_throws ArgumentError solve(System([x^2-1]); projective = true)
     F = System([x*y-a*u*v, x^2-b*u^2]; parameters = [a,b], variable_groups = [[x,u],[y,v]])
     X = [[4,2,3,3], [-4,2,-3,3]]

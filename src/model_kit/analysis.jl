@@ -25,6 +25,12 @@ struct TapeAnalysis
     mixed_ops::Int
 end
 
+function Base.show(io::IO, A::TapeAnalysis)
+    print(io, "TapeAnalysis of ", _count_noun(length(A.dep_x), "column"),
+        " (constant operations: ", A.const_ops, ", variables only: ", A.x_only_ops,
+        ", parameters only: ", A.p_only_ops, ", mixed: ", A.mixed_ops, ")")
+end
+
 function _op_degree(op::OpType, ds::NTuple{4,Int}, pow_exp::Int32)
     if op === OP_IDENTITY || op === OP_NEG
         return ds[1]

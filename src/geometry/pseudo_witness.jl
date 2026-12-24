@@ -1206,10 +1206,10 @@ function _projected_trace_on_param_system(F_param::InterpretedSystem, π::Abstra
             base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, sc)
             r1 = _trace_translate(F_param, reps, p0, p1, workers, :default)
             tracked += N
-            all(is_success, r1) || continue
+            all(is_nonsingular, r1) || continue
             r2 = _trace_translate(F_param, reps, p0, p2, workers, :default)
             tracked += N
-            all(is_success, r2) || continue
+            all(is_nonsingular, r2) || continue
 
             x1_raw = _Point[r.x for r in r1]
             x2_raw = _Point[r.x for r in r2]
@@ -1330,10 +1330,10 @@ function _fiber_trace_test_impl(PW::PseudoWitnessSet;
                 _, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, sc)
                 r1 = _trace_translate(F_param, pts, p0, p1, workers, :default)
                 tracked += length(pts)
-                all(is_success, r1) || continue
+                all(is_nonsingular, r1) || continue
                 r2 = _trace_translate(F_param, pts, p0, p2, workers, :default)
                 tracked += length(pts)
-                all(is_success, r2) || continue
+                all(is_nonsingular, r2) || continue
                 x1_dd = polish_dd ? _refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers) :
                     [ComplexDF64.(r.x) for r in r1]
                 x2_dd = polish_dd ? _refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers) :
@@ -1504,10 +1504,10 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
         F_full_interp = InterpretedSystem(S_full)
         F_track_interp = track_support === W.support ? F_full_interp : InterpretedSystem(S_track)
         for (i, r) in enumerate(R.records)
-            if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+            if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
                 push!(raw_pts, r.x)
                 push!(raw_indices, i)
-            elseif is_success(r)
+            elseif is_nonsingular(r)
                 # Forward track succeeded, but reverse check failed or mismatched -> suspicious
                 n_susp += 1
                 push!(handles, _record_replay_handle(attempt, :pseudo_specialize, d, nothing, i,
@@ -1675,7 +1675,7 @@ function _align_seeds_to_fiber_slice(support::System, π::AbstractProjectionMap,
         H = ParameterHomotopy(F_f, p_start, p_end)
         R = solve(H, [x]; targets = :regular, certify = :none, verify = :none,
             workers, progress = nothing)
-        if length(R.records) == 1 && is_success(R.records[1])
+        if length(R.records) == 1 && is_nonsingular(R.records[1])
             push!(aligned, R.records[1].x)
         end
     end
@@ -1818,7 +1818,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
                 targets = :regular, certify = :none, verify = :none, endgame = nothing,
                 workers, progress = nothing)
             total_tracked_all += length(cur_reps)
-            moved = _Point[r.x for r in R_move.records if is_success(r)]
+            moved = _Point[r.x for r in R_move.records if is_nonsingular(r)]
             if !isempty(moved)
                 L_im = L_im_new
                 p0 = p_new
@@ -1902,7 +1902,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
             succeeded = 0
             for (k, r) in enumerate(R.records)
                 s_idx = src_indices[k]
-                if !is_success(r)
+                if !is_nonsingular(r)
                     loop_failures += 1
                     fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                     continue
@@ -2605,7 +2605,7 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
                 R = solve(ParameterHomotopy(F_param, p0, p1), reps;
                     targets = :regular, certify = :none, verify = :all,
                     workers, progress = nothing)
-                moved = _Point[r.x for r in R.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
+                moved = _Point[r.x for r in R.records if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)]
                 S_new = _specialize_parameters(S_param, p1)
                 C_new = isempty(moved) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
                     certify(S_new, moved; workers)

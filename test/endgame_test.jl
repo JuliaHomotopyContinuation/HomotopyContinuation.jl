@@ -985,7 +985,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         H_u18 = ParameterHomotopy(F_u18, ComplexF64[1.0], ComplexF64[0.0])
         S0_u18 = [ComplexF64[cis(2π * k / 18)] for k = 0:17]
         R_u18 = solve(H_u18, S0_u18; endgame = EndgameOptions(), certify = :mild, workers = 1)
-        @test nsingular(R_u18) == 18 && nfailed(R_u18) == 0 && length(R_u18.clusters) == 1
+        @test nsingular(R_u18; counting_multiplicities = true) == 18 && nfailed(R_u18) == 0 && length(R_u18.clusters) == 1
         @test R_u18.clusters[1].multiplicity == 18 && R_u18.clusters[1].consistent
         @test R_u18.clusters[1].isolated === true && norm(R_u18.clusters[1].point) < 1e-13
 

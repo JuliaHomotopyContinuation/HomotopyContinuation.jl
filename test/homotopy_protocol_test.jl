@@ -1,6 +1,6 @@
 module _HomotopyProtocolTest
     using HomotopyContinuation, HomotopyContinuation.ModelKit
-    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractSolverHomotopy, set_scale!
+    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractSolverHomotopy
 
     # General non-parameter homotopy H(x, c) = γ * c * G(x) + (1 - c) * F(x)
     # where c = 1 is the start system G(x) = 0 and c = 0 is the target system F(x) = 0.
@@ -260,7 +260,7 @@ end
 
         # Zero-allocation Tracker inner step verification on GeneralInterpretedHomotopy
         T = Tracker(H)
-        set_scale!(T, starts)
+        HomotopyContinuation.set_scale!(T, starts)
         st = HomotopyContinuation.TrackState(copy(starts[1]), 0.05)
         HomotopyContinuation.set_segment!(T.seg, H, 1.0, 0.0)
         T.rung[] = HomotopyContinuation.F64
@@ -326,7 +326,7 @@ end
         R_sing = solve(H_sing, starts; certify = :full)
         @test is_complete(R_sing)
         @test nregular(R_sing) == 0
-        @test nsingular(R_sing) == 4
+        @test nsingular(R_sing; counting_multiplicities = true) == 4
         @test length(R_sing.clusters) == 2
         for cl in R_sing.clusters
             @test cl.multiplicity == 2

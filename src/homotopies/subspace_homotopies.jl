@@ -1336,3 +1336,10 @@ function linear_subspace_homotopy(
         IntrinsicSubspaceProjectiveHomotopy(F, V, W; p, complex_twist, rng) :
         IntrinsicSubspaceHomotopy(F, V, W; p, complex_twist, rng)
 end
+
+export set_subspaces!
+"""Change the start and target subspaces of a subspace homotopy."""
+function set_subspaces!(H::AbstractSubspaceHomotopy, V::LinearSubspace, W::LinearSubspace; kwargs...)
+    retarget_subspaces!(H, V, W; kwargs...)
+    H
+end

@@ -154,7 +154,7 @@ function diagnose(D::NumericalIrreducibleDecomposition)
                 for batch in r.result, path in batch.records
                     index += 1
                     index in recovered && continue
-                    is_success(path) && continue
+                    is_nonsingular(path) && continue
                     path.kind === :at_infinity && !_is_unconfirmed_infinity(path) && continue
                     push!(get!(groups, path.status, Int[]), index)
                 end
@@ -223,23 +223,23 @@ function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
             println(io, "• ", sprint(show, W))
         end
     else
-        total = length(comps)
-        _print_header(io, "Numerical irreducible decomposition with $total $(_plural("component", total))")
-        dims = sort!(unique(dim.(comps)); rev = true)
-        for d in dims
+        _print_header(io, sprint(show, D))
+        for d in sort!(unique(dim.(comps)); rev = true)
             Ws = filter(W -> dim(W) == d, comps)
             nund = count(W -> is_irreducible(W) !== true, Ws)
-            line = "• $(_count_string(length(Ws), "component")) of dimension $d."
-            if nund > 0
-                _println_warning(io, line * " ($nund undecided)")
-            else
-                println(io, line)
-            end
+            n = length(Ws) - nund
+            n > 0 && println(io, "• ", _count_string(n, "component"), " of dimension $d.")
+            nund > 0 && _println_warning(io,
+                "• $(_count_string(nund, "undecided group")) of dimension $d.")
         end
-        println(io, "\n degree table of components:")
-        _degree_table(io, [(dim(W), degree(W)) for W in comps])
-        println(io)
+        accepted = components(D; only_irreducible = true)
+        if !isempty(accepted)
+            println(io, "\n degree table of components:")
+            _degree_table(io, [(dim(W), degree(W)) for W in accepted])
+            println(io)
+        end
     end
+    println(io, "• random_seed: ", sprint(show, seed(D)))
     # Information that v2 did not have.
     report = diagnose(D)
     if report.status in (:partial, :blocked)

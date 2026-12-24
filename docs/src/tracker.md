@@ -1,0 +1,115 @@
+# Tracker
+
+[`Tracker`](@ref) is a data structure to track for a given [`AbstractHomotopy`](@ref) ``H(x,t)`` a solution
+``x`` from ``t₁ ∈ ℂ`` to ``t₀ ∈ ℂ``, i.e.,  ``H(x,t₁) = 0`` and ``x'`` with ``H(x',t₀) = 0`` is
+returned.
+This is done by following an implicitly defined smooth path ``x(t)`` using a predictor-corrector
+scheme. In particular, it is assumed that for all ``t`` on the line segment between
+``t₁`` and ``t₀`` the Jacobian ``H_x(x(t),t)`` has full column-rank.
+The algorithm uses as a predictor a Padé approximant of order (2,1) and as a corrector
+Newton's method. The details of the algorithm are described in the article [[Tim20]](https://arxiv.org/abs/1902.02968).
+
+## Constructor and Options
+```@docs
+Tracker
+TrackerOptions
+```
+
+Version 3 replaces `TrackerParameters` and the constants
+`DEFAULT_TRACKER_PARAMETERS`, `CONSERVATIVE_TRACKER_PARAMETERS`
+and `FAST_TRACKER_PARAMETERS` with [`TrackerOptions`](@ref).
+Use `tracker_options = (parameters = :conservative,)` in [`solve`](@ref)
+to reduce the initial step size and to increase the step size more slowly.
+
+## Tracking
+
+```@docs
+track
+iterator
+```
+
+In a straight-line homotopy, each solution of the start system gives a path.
+The dot in `track.(tracker, starts)` applies the tracker to all four starts.
+
+```@example
+using HomotopyContinuation #hide
+@var x y
+F = System([x^2 + y^2 - 3, 2x^2 + 0.5x*y + 3y^2 - 2])
+G = System(im * [x^2 - 1, y^2 - 1])
+H = StraightLineHomotopy(G, F)
+starts = [[1,1], [-1,1], [1,-1], [-1,-1]]
+tracker = Tracker(H)
+paths = track.(tracker, starts)
+@assert count(is_success, paths) == 4 #hide
+count(is_success, paths)
+```
+
+## Result
+```@docs
+TrackerResult
+is_invalid_startvalue
+```
+
+[`solution`](@ref) gives the final point. Check [`is_success`](@ref)
+before you use it. Use [`steps`](@ref), [`accepted_steps`](@ref) and
+[`rejected_steps`](@ref) to examine the work on this path.
+
+## Low-level API
+
+```@example
+using HomotopyContinuation #hide
+@var x t
+H = Homotopy([x^2 - (4 - 3t)], [x], t)
+T = Tracker(H)
+init!(T, [1.0], 1, 0)
+while is_tracking(status(T))
+    step!(T)
+end
+@assert is_success(status(T)) && solution(T) ≈ [2] #hide
+solution(T)
+```
+
+`state(T).t` is the current path parameter. On this path it decreases from
+`1` to `0`. The field `TrackerResult.t` gives the fraction of the segment
+completed. It increases from `0` to `1`.
+
+```@docs
+track!
+init!
+step!
+state
+status
+TrackerCode
+is_tracking
+is_terminated
+PathStepper
+is_finished
+```
+
+## Extended precision
+
+The tracker can increase the precision when roundoff prevents convergence.
+Set `max_precision = :float64` and `residual = :float64` to use only `Float64` arithmetic.
+
+1. Newton's method evaluates the residual in double-double arithmetic, but still solves with the `Float64` Jacobian.
+2. If this refinement does not converge, the tracker can compute the Jacobian, its LU factorization and the Taylor coefficients of the predictor in double-double arithmetic, too.
+3. By default, the tracker can also use quad-double arithmetic. Set `max_precision = :double_double` to limit it to the first two stages.
+
+Use [`path_info`](@ref) to inspect the precision of each step. The memory
+for extended precision is allocated on first use and reused for later paths.
+
+### Paths that get stuck in extended precision
+
+Close to a numerically singular point the tracker can accept steps that are
+so small that the path hardly advances. The options `max_dd_steps` and
+`max_qd_steps` limit the number of steps in double-double and quad-double
+arithmetic. The total limit is `max_steps`.
+
+## Scaling and custom factorizations
+
+```@docs
+HomotopyContinuation.set_scale!
+HomotopyContinuation.FactorizationWorkspace
+HomotopyContinuation.factorization_workspace
+HomotopyContinuation.factorize_jacobian!
+```

@@ -33,7 +33,7 @@ function _rebuild_components_for_set(W::WitnessSet, info::NamedTuple)
         coverage = dim(W) == 0 && !projected ? :degree_bound :
             W.coverage === :partial ? :partial : :numerical
         push!(out, _witness_subset(W.system, W.support, W.slice, W.points,
-            _witness_certificates(W), group, coverage, status; square))
+            _witness_certificates(W), group, coverage, status; square, records = W.records))
     end
     out
 end

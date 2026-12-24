@@ -22,8 +22,8 @@ end
     @var x p
     A = System([x^2-p],[x],[p])
     R = solve(A, [[-1.0],[1.0]]; start_parameters=[1.0], target_parameters=[0.0], show_progress=false)
-    @test nsingular(R) == nsingular(R; counting_multiplicities=true) == 2
-    @test length(singular(R)) == nsingular(R; counting_multiplicities=false) == 1
+    @test nsingular(R; counting_multiplicities=true) == 2
+    @test length(singular(R)) == nsingular(R) == nsingular(R; counting_multiplicities=false) == 1
     @test length(singular(R; multiple_results=true)) == 2
     @test nsolutions(R) == 0
     @test nsolutions(R; only_singular=true) == 1

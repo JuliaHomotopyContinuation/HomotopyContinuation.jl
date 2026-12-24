@@ -1,11 +1,33 @@
 # DAG-native `System`, `Homotopy`, `DAGBuilder`, bottom-up `O(|DAG|)` structural analysis,
 # non-expanding algebraic tearing (`tear`), and matroid-circuit-localized squaring.
 
+"""
+    DAGBuilder()
+
+Collect intermediate expressions for a system or homotopy. Add each definition
+with `ModelKit.let_var!` and pass `defs = builder.defs` to the constructor.
+"""
 mutable struct DAGBuilder
     defs::Vector{Pair{Variable,Expression}}
 end
 DAGBuilder() = DAGBuilder(Pair{Variable,Expression}[])
 
+Base.show(io::IO, b::DAGBuilder) =
+    print(io, "DAGBuilder with ", _count_noun(length(b.defs), "definition"))
+function Base.show(io::IO, ::MIME"text/plain", b::DAGBuilder)
+    show(io, b)
+    for (variable, rhs) in b.defs
+        print(io, "\n ", variable, " = ", rhs)
+    end
+end
+
+"""
+    let_var!(builder, rhs; name = :w)
+    let_var!(builder, name, rhs)
+
+Create a fresh variable for `rhs`, append its definition to `builder` and
+return the variable. Definitions can refer to earlier definitions.
+"""
 function let_var!(b::DAGBuilder, rhs::Symbolic; name::Symbol = :w)
     v = unique_variable(name)
     push!(b.defs, v => Expression(rhs))
@@ -88,8 +110,8 @@ end
 """
     Homotopy(expressions, variables, t; parameters = Variable[])
 
-The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref) and
-[`track`](@ref) follow the solutions from `t = 1` to `t = 0`.
+The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref HomotopyContinuation.solve) and
+[`track`](@ref HomotopyContinuation.track) follow the solutions from `t = 1` to `t = 0`.
 
 ```julia-repl
 julia> @var x t;
@@ -414,13 +436,20 @@ jacobian(F::System, x::AbstractVector, p::Union{Nothing,AbstractVector} = nothin
 
 """
     optimize(F::System)
+    optimize(H::Homotopy)
 
-Rewrite the equations of `F` with [`horner`](@ref) for a faster evaluation.
+Rewrite the equations of a system or homotopy with [`horner`](@ref) for faster evaluation.
+Keep the variable and parameter order and any intermediate definitions.
 """
 function optimize(F::System)
     all_pref = vcat(F.variables, Variable[first(d) for d in F.defs])
     System(Expression[horner(e, all_pref) for e in F.expressions], F.variables, F.parameters,
            F.variable_groups, Pair{Variable,Expression}[lhs => horner(rhs, all_pref) for (lhs, rhs) in F.defs])
+end
+function optimize(H::Homotopy)
+    vars = vcat(H.variables, Variable[first(d) for d in H.defs])
+    Homotopy(Expression[horner(e, vars) for e in H.expressions], H.variables, H.t,
+        H.parameters, Pair{Variable,Expression}[lhs => horner(rhs, vars) for (lhs, rhs) in H.defs])
 end
 
 # `F` itself if all its numbers are exact already.
@@ -463,6 +492,13 @@ end
 ## Bottom-Up `O(|DAG|)` Structural Analysis
 ########################################################################
 
+"""
+Structural information from `ModelKit.analyze_system`. The entry `row_vars[i]`
+lists the variable indices in equation `i` and `col_rows[j]` lists equations
+that use variable `j`. The fields `total_degrees` and `var_degrees` give
+degree bounds per equation and per variable. A negative entry indicates
+that the analysis found no polynomial bound.
+"""
 struct SystemAnalysis
     row_vars::Vector{Vector{Int}}
     col_rows::Vector{Vector{Int}}
@@ -471,6 +507,18 @@ struct SystemAnalysis
     var_degrees::Matrix{Int}
     linear_in_parameters::Bool
     dag_nodes::Int
+end
+
+function Base.show(io::IO, A::SystemAnalysis)
+    print(io, "SystemAnalysis of ", _count_noun(length(A.row_vars), "equation"),
+        " in ", _count_noun(length(A.col_rows), "variable"),
+        A.is_polynomial ? " (polynomial)" : " (nonpolynomial)")
+end
+function Base.show(io::IO, ::MIME"text/plain", A::SystemAnalysis)
+    show(io, A)
+    A.is_polynomial && print(io, "\n• degrees: ", A.total_degrees)
+    print(io, "\n• linear in parameters: ", A.linear_in_parameters,
+        "\n• expression graph nodes: ", A.dag_nodes)
 end
 
 const _DEG_CAP = Int(min(Int64(10)^12, Int64(typemax(Int)) ÷ 2))
@@ -562,6 +610,13 @@ function _analyze_node!(memo::Dict{Int32,_NodeInfo}, id::Int32, n::Int)
     memo[id] = info
 end
 
+"""
+    analyze_system(F::System)
+
+Return a cached `ModelKit.SystemAnalysis` of the expression graph, including
+variable dependencies, degree bounds and the number of nodes. The analysis
+does not expand products, so cancellations can reduce the actual degrees.
+"""
 function analyze_system(F::System)
     lock(F._cache_lock) do
         cached = F._analysis[]
@@ -599,6 +654,10 @@ end
 ## Non-Expanding Algebraic Tearing (`tear` -> `TornSystem`)
 #################################################################
 
+"""
+One equation used by `ModelKit.tear`. The field `pivot` is the coefficient
+of the eliminated `variable`. The field `rhs` gives its replacement.
+"""
 struct TornElimination
     equation_index::Int
     variable::Variable
@@ -608,12 +667,35 @@ struct TornElimination
     constant_pivot::Bool
 end
 
+"""
+The result of `ModelKit.tear`. The fields `original` and `system` contain
+the original and reduced systems. The index vectors `core_var_indices` and
+`core_eq_indices` identify the retained variables and equations.
+"""
 struct TornSystem
     original::System
     system::System
     core_var_indices::Vector{Int}
     core_eq_indices::Vector{Int}
     eliminations::Vector{TornElimination}
+end
+
+function Base.show(io::IO, e::TornElimination)
+    print(io, "Equation ", e.equation_index, " gives ", e.variable, " = ", e.rhs)
+    e.constant_pivot || print(io, " when ", e.pivot, " ≠ 0")
+end
+function Base.show(io::IO, T::TornSystem)
+    m, n = size(T.original)
+    r, s = size(T.system)
+    print(io, "TornSystem from ", m, "×", n, " to ", r, "×", s, " with ",
+        _count_noun(length(T.eliminations), "elimination"))
+end
+function Base.show(io::IO, ::MIME"text/plain", T::TornSystem)
+    show(io, T)
+    for e in T.eliminations
+        print(io, "\n• ", e)
+    end
+    isempty(T.core_var_indices) || print(io, "\n• remaining variables: ", join(variables(T.system), ", "))
 end
 
 function _topo_sort_defs(defs::Vector{Pair{Variable,Expression}})
@@ -634,6 +716,15 @@ function _topo_sort_defs(defs::Vector{Pair{Variable,Expression}})
     ordered
 end
 
+"""
+    tear(F::System; allow_rational = false, preserve_bezout = false)
+
+Eliminate variables that occur linearly in an equation and return a
+`ModelKit.TornSystem`. The default uses nonzero constant pivots.
+With `allow_rational = true` the reduced equations may involve division
+and can miss solutions where a pivot vanishes. For a polynomial system,
+`preserve_bezout = true` rejects eliminations that increase the Bézout bound.
+"""
 function tear(F::System; allow_rational::Bool = false, preserve_bezout::Bool = false)
     if !allow_rational && !preserve_bezout
         return solver_cache!(F, :torn) do; _tear_impl(F, false, false); end::TornSystem
@@ -734,6 +825,12 @@ function _tear_impl(F::System, allow_rational::Bool, preserve_bezout::Bool)
         core_var_idx, core_eq_idx, elims)
 end
 
+"""
+    reconstruct(T::TornSystem, x_core, p = nothing)
+
+Evaluate the saved definitions at a point of `T.system`. Return all coordinates
+in the variable order of `T.original`. Supply `p` for a parameterized system.
+"""
 function reconstruct(T::TornSystem, x_core::AbstractVector, p::Union{Nothing,AbstractVector} = nothing)
     length(x_core) == length(T.core_var_indices) ||
         throw(DimensionMismatch("Expected $(length(T.core_var_indices)) core coordinates, got $(length(x_core))"))
@@ -751,12 +848,26 @@ end
 ## Matroid-Circuit-Localized Squaring for Overdetermined (`m > n`) Systems
 ##########################################################################
 
+"""
+A numerical row basis, the remaining row indices (`excess`) and their
+dependencies (`circuits`). The matrix `A` gives the linear combinations of
+equations computed by `ModelKit.matroid_circuit_squaring`.
+"""
 struct MatroidSquaring
     basis::Vector{Int}
     excess::Vector{Int}
     circuits::Dict{Int,Vector{Int}}
     A::Matrix{ComplexF64}
     preserved_row_vars::Vector{Vector{Int}}
+end
+
+function Base.show(io::IO, M::MatroidSquaring)
+    print(io, "MatroidSquaring from ", size(M.A, 2), " to ",
+        _count_noun(size(M.A, 1), "equation"), " with ", _count_noun(length(M.circuits), "circuit"))
+end
+function Base.show(io::IO, ::MIME"text/plain", M::MatroidSquaring)
+    show(io, M)
+    print(io, "\n• basis rows: ", M.basis, "\n• excess rows: ", M.excess)
 end
 
 @inline function _det_complex(seed::UInt64, idx::Int)
@@ -767,6 +878,13 @@ end
     (0.6 + 0.8 * ((z >> 32) / 4294967296.0)) * cis(2π * ((z & 0xffffffff) / 4294967296.0))
 end
 
+"""
+    matroid_circuit_squaring(F::System; seed, tol = 1e-9)
+
+Sample the Jacobian of an overdetermined system and use numerical row
+dependencies to combine equations. Return a `ModelKit.MatroidSquaring`.
+Check candidate solutions against all the original equations.
+"""
 function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, tol::Float64 = 1e-9)
     m, n = size(F); np = nparameters(F)
     ana = analyze_system(F); FI = InterpretedSystem(F)
@@ -947,6 +1065,12 @@ function _dir_deriv_via_grad(ex::Expression, tang_map::Dict{Int32,Variable})
     isempty(terms) ? zero(Expression) : dag_sum(terms)
 end
 
+"""
+    deflate_system(F::System; patch = nothing, v_vars = nothing)
+
+Extend `F(x) = 0` by the equations `J(x) * v = 0` and `transpose(patch) * v = 1`,
+where `J` is the Jacobian of `F`. Supply `v_vars` to name the tangent variables.
+"""
 function deflate_system(F::System; patch::Union{Nothing,AbstractVector} = nothing,
         v_vars::Union{Nothing,AbstractVector{Variable}} = nothing)
     n = nvariables(F)

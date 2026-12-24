@@ -64,15 +64,23 @@ end
 
 """
     solver_startsolutions(F; start_system=:auto, generic_parameters=nothing, ...)
+    solver_startsolutions(F, starts; start_parameters, target_parameters, ...)
+    solver_startsolutions(G, F, starts; gamma = 1, ...)
+    solver_startsolutions(H, starts; ...)
 
 Return a reusable solver and its starts. Use `track.(solver, starts)` for
 individual paths. Keep each indexed start with its solver. For parameter
 tracking, supply the initial fiber in `generic_parameters`.
 """
 function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
-        generic_parameters = nothing, target_parameters = nothing, projective = :auto,
+        generic_parameters = nothing, p₁ = nothing, start_parameters = p₁,
+        p₀ = nothing, target_parameters = p₀, projective = :auto,
         seed = nothing, variable_groups = nothing, only_non_zero = false,
         only_torus = only_non_zero, show_progress = false, kwargs...)
+    if !isnothing(start_parameters)
+        return solver_startsolutions(F, nothing; start_parameters, target_parameters, seed,
+            projective, variable_groups, kwargs...)
+    end
     sys = _unwrap_modelkit_system(F)
     patched = _projective_input(sys, variable_groups, seed, projective)
     fixed = length(patched) - length(sys)
@@ -96,12 +104,60 @@ function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
         seed, only_torus, tearing = :none, square, opts...)
     S, _StartPaths(S.ab_initio.starts)
 end
-solver_startsolutions(rows::AbstractVector{<:Symbolic}; kwargs...) =
-    solver_startsolutions(System(rows); kwargs...)
-solver_startsolutions(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike};
-        parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
-        variable_groups = nothing, kwargs...) =
-    solver_startsolutions(System(rows; parameters, variables, variable_groups); kwargs...)
+function solver_startsolutions(F::_StartSystemInput, starts::Union{Nothing,AbstractVector};
+        generic_parameters = nothing, p₁ = generic_parameters, start_parameters = p₁,
+        p₀ = generic_parameters, target_parameters = p₀, show_progress = false, kwargs...)
+    isnothing(start_parameters) && return solver_startsolutions(F; target_parameters,
+        show_progress, kwargs...)
+    S = Solver(F; start_parameters, target_parameters = something(target_parameters, start_parameters),
+        kwargs...)
+    S, starts
+end
+
+function solver_startsolutions(H::ParameterHomotopy, starts = nothing;
+        show_progress = false, seed = nothing, kwargs...)
+    Solver(H; _solve_options(; kwargs...)...), starts
+end
+solver_startsolutions(H::Homotopy, starts = nothing; parameters = ComplexF64[], kwargs...) =
+    solver_startsolutions(_symbolic_path(H, parameters), starts; kwargs...)
+solver_startsolutions(H::InterpretedHomotopy, starts = nothing; kwargs...) =
+    solver_startsolutions(H.homotopy, starts; kwargs...)
+
+# Use one parameter for the linear blend so that the ordinary reusable
+# parameter solver owns both the evaluation workspace and the tracking pool.
+function solver_startsolutions(G::_StartSystemInput, F::_StartSystemInput, starts = nothing;
+        γ = 1, gamma = γ, seed = nothing, projective = :auto,
+        start_parameters = nothing, target_parameters = nothing, kwargs...)
+    seed = _solve_seed(seed, nothing)
+    g = _specialize_parameters(_unwrap_modelkit_system(G), start_parameters)
+    f = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
+    size(g) == size(f) || throw(DimensionMismatch("start and target sizes differ"))
+    variables(g) == variables(f) || throw(ArgumentError("the systems have different variables"))
+    patched, fixed, groups = _projective_patch_info(g, nothing, seed, projective)
+    if patched !== g
+        g.variable_groups == f.variable_groups || throw(ArgumentError("projective coordinates must agree"))
+        f = _projective_input(f, nothing, seed, true)
+    end
+    phase = isnothing(gamma) ? cis(2π*rand(Random.Xoshiro(seed))) : ComplexF64(gamma)
+    isfinite(phase) && !iszero(phase) || throw(ArgumentError("expected a finite nonzero gamma"))
+    t = ModelKit.unique_variable(:t)
+    a, b = ModelKit.inline_defs(patched), ModelKit.inline_defs(f)
+    rows = Expression[i > length(a) - fixed ? a[i] :
+        t * phase * a[i] + (1 - t) * b[i] for i in eachindex(a)]
+    S, _ = solver_startsolutions(Homotopy(rows, variables(g), t), starts; seed, kwargs...)
+    if patched !== g
+        S.bootstrap_opts = (; chart = _chart_scaling(g, patched), projective_groups = groups)
+    end
+    S, starts
+end
+function solver_startsolutions(H::CoefficientHomotopy, starts = nothing; kwargs...)
+    solver_startsolutions(H.G, H.F, starts; kwargs...)
+end
+function solver_startsolutions(rows::AbstractVector{<:Union{Symbolic,ModelKit.MP.AbstractPolynomialLike}},
+        args...; parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
+        variable_groups = nothing, kwargs...)
+    solver_startsolutions(System(rows; parameters, variables, variable_groups), args...; kwargs...)
+end
 """
     total_degree(F; options...)
 
@@ -193,8 +249,10 @@ function track(S::SliceSolver, x::AbstractVector)
             r.reason, r.cost_units, r.chk_t, nothing)
     end
     ok = is_success(r_amb)
-    PathResult(1, r_amb.status, copy(r_amb.x), 1, TrackerResult[r_amb], :none,
+    rec = PathResult(1, r_amb.status, copy(r_amb.x), 1, TrackerResult[r_amb], :none,
         ok ? :regular : :failed, ok ? 1 : 0, 0, nothing, r_amb.x_ext)
+    rec.start_solution = Vector{ComplexF64}(x)
+    rec
 end
 
 
@@ -212,3 +270,6 @@ Base.intersect(L::LinearSubspace, F::Union{System,InterpretedSystem}) = F ∩ L
 is_real(S::Slice) = is_real(_slice_system(S.system)) && isreal(S.subspace.A) && isreal(S.subspace.b)
 certify(S::Slice, points; kwargs...) =
     certify(_sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)
+
+(S::Solver)(starts; kwargs...) = solve(S, starts; kwargs...)
+solve(S::Solver, R::Result; kwargs...) = solve(S, solutions(R); kwargs...)

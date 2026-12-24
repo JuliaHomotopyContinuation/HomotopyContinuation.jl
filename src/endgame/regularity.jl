@@ -305,6 +305,7 @@ mutable struct Endgame{H<:AbstractSolverHomotopy,T<:Tracker{H}}
     row_ref::Vector{Float64}
     charts::Dict{ChartKey,Union{Nothing,ChartBundle}}
     chart_templates::Union{Nothing,ChartTemplateDict}
+    valuation::Union{Nothing,Vector{Float64}}
     @static if WASM_BUILD
         routes::Int32
     end
@@ -428,7 +429,7 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
         Jbuf, m_eq == n ? homotopy_lu(H, m_eq, n) : SolverLU(SplitQR(m_eq, n; equilibrate = false)),
         zeros(ComplexF64, n),
         zeros(ComplexF64, n), zeros(ComplexF64, m_eq), TrackState(T.x̂, 0.0), poly_sys,
-        chart_sys, coord_scale, geom, denom_state, row_ref, charts, chart_templates, trace...)
+        chart_sys, coord_scale, geom, denom_state, row_ref, charts, chart_templates, nothing, trace...)
 end
 
 Base.@nospecializeinfer @noinline function _refresh_endgame_charts!(Ew::Endgame, H, q_t)
@@ -553,7 +554,7 @@ function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number, x_ext)
 end
 
 function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number)
-    r = track(T, x; from = ca, to = cb)
+    r = _track_segment(T, x; from = ca, to = cb)
     E.steps += _path_steps(r)
     E.cost_units += _seg_cost_units(r, T.rung[])
     r

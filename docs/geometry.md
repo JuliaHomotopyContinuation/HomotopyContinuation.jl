@@ -36,6 +36,13 @@ and `witness_supersets(D)` the sets before the split. Each `WitnessSet` stores t
 system, the equations for tracking, the slice, the points and the
 certification result. `degree(W)` counts the distinct witnesses found.
 If the set is incomplete, that count can underestimate the degree.
+Use `results(W)` for the retained path records or `solutions(W)` for the points.
+A set without path records returns `nothing` from `results(W)`.
+By default, `degrees(D)` and `ncomponents(D)` count only groups classified
+as irreducible. Set `only_irreducible = false` to include undecided groups.
+
+Without checkpoints, `nid` draws a random seed for each call. Specify
+`seed = seed(D)` to repeat the computation.
 
 Use `max_codim = k` to search through codimension `k`. All methods
 apply the limit before they track paths at higher codimension. Regeneration
@@ -623,8 +630,8 @@ intersecting also accept pseudo-witness sets. See
 | `membership(W, x)` | Move the slice through x. The result is `:member` or `:nonmember` if all paths arrive and W passes the trace test. A failed path or missing witness points give `:inconclusive`. `x in W` returns a Boolean and throws an error if the test is inconclusive. |
 | `membership(x, D)` | Return the components of the decomposition D that contain x. `x in D` returns a Boolean. |
 | `diagonal_intersection(X,Y)` | Move product witnesses to the diagonal for a proper intersection. |
-| `intersect_witness_sets(X,Y)` or `X ∩ Y` | Solve the combined equations and test each component against both inputs. Return the accepted components as a vector of witness sets. Inconclusive components are left out with a warning. See [intersections](#intersect-components-of-one-system). |
-| `W ∩ h` | Return the irreducible components of the intersection with the hypersurface `h = 0`. `intersect_hypersurface(W, h)` also returns the path reports. |
+| `intersect_witness_sets(X,Y)` | Solve the combined equations and test each component against both inputs. Return the accepted components as a vector of witness sets. Inconclusive components are left out with a warning. See [intersections](#intersect-components-of-one-system). |
+| `X ∩ Y` or `W ∩ h` | Intersect two witness sets or intersect a witness set with the hypersurface `h = 0`. The result is a single witness set for one nonempty slice and a vector otherwise. `intersect_hypersurface(W, h)` also returns the path reports. |
 | `project_witness(W,A)` | Estimate the image dimension from the tangent space. Keep the cuts, source lifts and groups of coincident images. |
 | `projection_fiber(F,A,y)` | Solve for affine lifts. For xy = 1, zero lies in the closure of the projection to x but has no affine lift. |
 | `projective_nid(F; groups)` | Split components in a generic affine chart with one patch per projective factor. Read `decomposition` and `patches` from the result. A component outside the chart is invisible. |

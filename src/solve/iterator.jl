@@ -22,16 +22,18 @@ struct ResultIterator{S,A,M,F}
     rtol::Float64
     seed::Union{Nothing,Integer}
     projective_groups::Union{Nothing,Vector{Vector{Int}}}
+    # A reusable solver can change its target between calls to iterate.
+    target_parameters::Union{Nothing,AbstractVector}
 end
 ResultIterator(S, starts, mask, run, rtol) =
-    ResultIterator(S, starts, mask, run, rtol, nothing, nothing)
+    ResultIterator(S, starts, mask, run, rtol, nothing, nothing, nothing)
 ResultIterator(S, starts, mask, run, rtol, seed) =
-    ResultIterator(S, starts, mask, run, rtol, seed, nothing)
+    ResultIterator(S, starts, mask, run, rtol, seed, nothing, nothing)
 _with_seed(it::ResultIterator, seed) =
-    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed, it.projective_groups)
+    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed, it.projective_groups, it.target_parameters)
 _with_projective_groups(it::ResultIterator, groups::Union{Nothing,Vector{Vector{Int}}}) =
     isnothing(groups) ? it :
-        ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups)
+        ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups, it.target_parameters)
 
 """
     solver(it::ResultIterator)
@@ -83,7 +85,7 @@ function bitmask_filter(f, it::ResultIterator)
     for r in it
         mask[r.start] = f(r)::Bool
     end
-    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed, it.projective_groups)
+    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed, it.projective_groups, it.target_parameters)
 end
 
 function _next_path(it, i)
@@ -110,12 +112,13 @@ function Base.iterate(it::ResultIterator, i = 1)
     only(R.records), next
 end
 
-function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rtol)
+function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rtol, target_parameters = nothing)
     if !isnothing(bitmask)
         bitmask isa AbstractVector{Bool} || throw(ArgumentError("expected a Boolean mask"))
         length(bitmask) == length(starts) || throw(DimensionMismatch("one mask entry per start required"))
     end
-    it = ResultIterator(S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol)
+    it = ResultIterator(S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol, nothing, nothing,
+        isnothing(target_parameters) ? nothing : copy(target_parameters))
     isnothing(callback) ? it : _solve_until(it, callback, expected)
 end
 
@@ -127,11 +130,11 @@ function _stream_solve(F, callback; bitmask, expected = nothing, target_paramete
     elseif !isnothing(target_parameters) && !isempty(target_parameters)
         throw(DimensionMismatch("invalid target_parameters"))
     end
-    _stream_auto(Solver(F; kwargs...), callback; bitmask, expected)
+    _stream_auto(Solver(F; kwargs...), callback; bitmask, expected, target_parameters)
 end
 
-function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol)
-    _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol) do i
+function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol, target_parameters = nothing)
+    _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol, target_parameters) do i
         _solve_reusing(S; path_range = i:i, rtol)
     end
 end
@@ -145,10 +148,12 @@ function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
     q = copy(something(target_parameters, S.base_H.q))
     length(p) == length(S.base_H.p) && length(q) == length(S.base_H.q) ||
         throw(DimensionMismatch("invalid parameter count"))
-    _stream_paths(S, starts, callback; bitmask, expected, rtol) do i
+    _stream_paths(S, starts, callback; bitmask, expected, rtol, target_parameters = q) do i
         _with_start(starts, i) do x
             _check_start(x, size(S.base_H, 2))
-            _solve_reusing(S, [x]; start_parameters = p, target_parameters = q, rtol)
+            _with_checked_starts(S.base_H, [x], p) do valid
+                _solve_reusing(S, valid; start_parameters = p, target_parameters = q, rtol)
+            end
         end
     end
 end
@@ -172,7 +177,12 @@ function _stream_homotopy(H, starts, callback; bitmask, expected = nothing,
         rtol, workers, pool)
     _stream_paths(opts, starts, callback; bitmask, expected) do i
         _with_start(starts, i) do x
-            finish(_solve_core(H, [prepare(x)]; opts..., expected = nothing))
+            R = _with_checked_starts(H, [prepare(x)]) do valid
+                _solve_core(H, valid; opts..., expected = nothing)
+            end
+            result = finish(R)
+            only(result.records).start_solution = Vector{ComplexF64}(x)
+            result
         end
     end
 end
@@ -190,9 +200,13 @@ function _solve_until(it, callback, expected)
     cs = SolutionCertificate[]
     retracked = Int[]
     normalized = :none
-    for i in 1:length(it)
+    i = 1
+    while i <= length(it.starts)
         part = try
-            first(_next_path(it, i))
+            item = _next_path(it, i)
+            isnothing(item) && break
+            i = last(item)
+            first(item)
         catch err
             _catch_interrupt(err) || rethrow()
             break
@@ -201,7 +215,7 @@ function _solve_until(it, callback, expected)
         (part.stopped || (!isnothing(scope) && scope.stopped)) && break
         r = only(part.records)
         push!(R.records, r)
-        isempty(part.unsure) || push!(R.unsure, i)
+        isempty(part.unsure) || push!(R.unsure, length(R.records))
         mergewith!(+, R.seconds, part.seconds)
         normalized = part.normalized
         for (k, n) in enumerate(part.retracked)
@@ -209,7 +223,7 @@ function _solve_until(it, callback, expected)
             retracked[k] += n
         end
         is_success(r) || continue
-        if !isnothing(part.certification)
+        if is_nonsingular(r) && !isnothing(part.certification)
             c = only(certificates(part.certification))
             push!(cs, _reindex_certificate(c, length(cs)+1))
         end
@@ -220,7 +234,7 @@ function _solve_until(it, callback, expected)
             break
         end
     end
-    ok = findall(is_success, R.records)
+    ok = findall(is_nonsingular, R.records)
     C = if S.certify === :none
         append!(R.conflicts, clusters([r.x for r in R.records], ok; rtol = it.rtol))
         nothing
@@ -234,8 +248,51 @@ function _solve_until(it, callback, expected)
         S.endgame, groups, normalized, S.targets, length(R.records) < length(it))
 end
 
-function certify(F::InterpretedSystem, it::ResultIterator, p = nothing; kwargs...)
-    _certify_inputs(F, it, p; default_workers = it.solver.workers, kwargs...)
+export IteratorCertificationResult, npaths, start_iterator_length, target_iterator_length
+
+# Retain the actual path and endpoint counts. HomotopyContinuation uses its own spatial
+# index and has no binary space partition to expose.
+"""Certificates of the regular endpoints of an iterator, with its input and path counts."""
+struct IteratorCertificationResult
+    result::CertificationResult
+    starts::Int
+    paths::Int
+end
+Base.show(io::IO, R::IteratorCertificationResult) = print(io, "IteratorCertificationResult(",
+    ncertified(R.result), " certified of ", R.paths, " paths)")
+function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
+    _print_block(io) do io
+        _print_header(io, "IteratorCertificationResult")
+        println(io, "• start iterator length: ", R.starts)
+        println(io, "• tracked paths: ", R.paths)
+        c, r = ncertified(R.result), nreal_certified(R.result)
+        println(io, "• individually certified: ", c, " (", r, " real, ", ncomplex_certified(R), " proven nonreal)")
+        println(io, "• not certified: ", length(certificates(R.result)) - c)
+        d, dr = ndistinct_certified(R.result), ndistinct_real_certified(R.result)
+        distinctness_proven(R) || _println_warning(io, "• distinctness not proven")
+        print(io, "• distinct certified: ", d, " (", dr, " real, ", ndistinct_complex_certified(R), " proven nonreal)")
+    end
+end
+"""Number of starts before the iterator mask was applied."""
+start_iterator_length(R::IteratorCertificationResult) = R.starts
+"""Number of endpoints submitted for certification."""
+target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.result))
+"""Number of selected paths, including unsuccessful paths."""
+npaths(R::IteratorCertificationResult) = R.paths
+nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
+for f in (:certificates, :ncertified, :ndistinct_certified, :nreal_certified,
+          :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
+          :distinctness_proven, :duplicate_groups, :distinct_certificates, :distinct_solutions)
+    @eval $f(R::IteratorCertificationResult) = $f(R.result)
+end
+function certify(F::InterpretedSystem, it::ResultIterator, p = nothing;
+        leaf_size_bound = 256, batch_size = leaf_size_bound, kwargs...)
+    if isnothing(p) && !haskey(kwargs, :target_parameters) && nparameters(F) > 0
+        p = it.target_parameters
+    end
+    C = _certify_inputs(F, it, p; batch_size, default_workers = it.solver.workers, kwargs...)
+    C isa CertificationSummary && return C
+    IteratorCertificationResult(C, length(start_solutions(it)), length(it))
 end
 
 # For a chain of iterators the next stage requests one endpoint at a time.
@@ -250,7 +307,7 @@ Base.size(a::_EndpointStarts) = size(a.indices)
 _with_start(f, starts, i) = f(starts[i])
 function _with_start(f, a::_EndpointStarts, i)
     r = first(iterate(a.source, a.indices[i]))
-    is_success(r) && return f(isnothing(a.chart) ? r.x : _normalize_start(a.chart, r.x))
+    is_nonsingular(r) && return f(isnothing(a.chart) ? r.x : _normalize_start(a.chart, r.x))
     # No path was tracked on the new homotopy. Keep the failed slot, but
     # never use the previous stage's last iterate as a valid start.
     result = _empty_solve_result(:regular, :none, nothing; expected = 1)
@@ -264,6 +321,10 @@ function Base.getindex(a::_EndpointStarts, i::Int)
 end
 
 function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, kwargs...)
+    if !isnothing(it.target_parameters) && !haskey(kwargs, :start_parameters) &&
+            !haskey(kwargs, :p₁) && (haskey(kwargs, :target_parameters) || haskey(kwargs, :p₀))
+        kwargs = (; kwargs..., start_parameters = it.target_parameters)
+    end
     if iterator_only
         indices = isnothing(it.mask) ? eachindex(it.starts) : findall(it.mask)
         return solve(F, _EndpointStarts(it, indices, nothing); iterator_only, kwargs...)
@@ -273,3 +334,6 @@ end
 solve(F::_StartSystemInput, R::Result; kwargs...) = solve(F, solutions(R); kwargs...)
 solve(G::_StartSystemInput, F::_StartSystemInput, R::Result; kwargs...) =
     solve(G, F, solutions(R); kwargs...)
+
+show_straight_line_program(io::IO, C::IteratorCertificationResult) = show_straight_line_program(io, C.result)
+show_straight_line_program(C::IteratorCertificationResult) = show_straight_line_program(stdout, C)

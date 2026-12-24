@@ -601,7 +601,7 @@ function _lift_ab_initio_torn_result(
     conflicts = [copy(c) for c in R_core.conflicts]
     unsure = copy(R_core.unsure)
     seconds = copy(R_core.seconds)
-    ok_idx = Int[i for i in eachindex(lifted_records) if is_success(lifted_records[i])]
+    ok_idx = Int[i for i in eachindex(lifted_records) if is_nonsingular(lifted_records[i])]
 
     lifted_cert = if certify === :none
         nothing

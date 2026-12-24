@@ -108,7 +108,7 @@ julia> [1 0 3; 2 1 3] * x ≈ [5, -2]
 true
 ```
 
-Use [`×`](@ref) for the product of two subspaces and [`intersect`](@ref) for their
+Use [`×`](@ref HomotopyContinuation.LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
 intersection.
 """
 struct LinearSubspace{T<:Union{Float64,ComplexF64}}
@@ -877,3 +877,28 @@ Return the point `u0 + Y * v` of `L`.
 (d::IntrinsicDescription)(v::AbstractVector, ::Union{Type{Intrinsic},Intrinsic} = Intrinsic) =
     d.Y * v + d.u0
 rand_subspace(vars::AbstractVector{<:Variable}; kwargs...) = rand_subspace(length(vars); kwargs...)
+
+export rand_subspace!
+
+"""
+    rand_subspace!(A, b, [x]; affine = true, rng = Random.default_rng())
+
+Fill `A` and `b` with equations for a random subspace. If supplied, the point
+`x` lies in the subspace. Set `affine = false` for a subspace through the origin.
+"""
+function rand_subspace!(A::AbstractMatrix, b::AbstractVector, x = nothing;
+        affine::Bool = true, rng = Random.default_rng())
+    size(A, 1) == length(b) || throw(ArgumentError("incompatible sizes of A and b"))
+    isnothing(x) || size(A, 2) == length(x) || throw(ArgumentError("incompatible sizes of A and x"))
+    Random.randn!(rng, A)
+    if affine
+        isnothing(x) ? Random.randn!(rng, b) : LinearAlgebra.mul!(b, A, x)
+    else
+        fill!(b, zero(eltype(b)))
+        if !isnothing(x) && !all(iszero, x)
+            u = LinearAlgebra.normalize(x)
+            A .-= (A * u) * u'
+        end
+    end
+    LinearSubspace(Matrix(A), Vector(b))
+end

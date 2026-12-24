@@ -21,7 +21,8 @@ end
 Base.@nospecializeinfer function _transport(W::WitnessSet, L::LinearSubspace;
     seed::Integer, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     @nospecialize(intrinsic = :auto))
-    _transport_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, intrinsic)
+    points, ok, _ = _transport_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, intrinsic)
+    points, ok
 end
 
 Base.@nospecializeinfer @noinline function _transport_impl(W::WitnessSet, L::LinearSubspace,
@@ -29,13 +30,13 @@ Base.@nospecializeinfer @noinline function _transport_impl(W::WitnessSet, L::Lin
     @nospecialize(intrinsic))
     ambient_dim(W) == ambient_dim(L) && dim(W) == codim(L) ||
         throw(DimensionMismatch("incompatible target slice"))
-    dim(W) == 0 && return copy.(W.points), true
-    dim(W) == ambient_dim(W) && return _Point[L.u0], true
+    dim(W) == 0 && return copy.(W.points), true, W.records
+    dim(W) == ambient_dim(W) && return _Point[L.u0], true, nothing
     records = _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
     chk = _OnSystemChecker(W.support, L)
-    points = _Point[r.x for r in records if is_success(r) &&
+    points = _Point[r.x for r in records if is_nonsingular(r) &&
         r.reverse ∉ (:mismatch, :failed) && _on_system(chk, r.x)]
-    points, length(points) == degree(W)
+    points, length(points) == degree(W), records
 end
 
 """
@@ -56,10 +57,10 @@ end
 Base.@nospecializeinfer @noinline function _move_slice_impl(W::WitnessSet, L::LinearSubspace,
     seed::UInt64, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     certify_overdetermined::Bool)
-    points, ok = _transport_impl(W, L, seed, workers, checkpoints, checkpoint_revision, :auto)
+    points, ok, records = _transport_impl(W, L, seed, workers, checkpoints, checkpoint_revision, :auto)
     ok || throw(ArgumentError("incomplete slice move ($(length(points))/$(degree(W)))"))
     square = _witness_square(W.support, L, certify_overdetermined || !ModelKit.is_polynomial(W.system))
-    _checked_set(W.system, W.support, L, points; coverage = W.coverage, workers, square)
+    _checked_set(W.system, W.support, L, points; coverage = W.coverage, workers, square, records)
 end
 
 """
@@ -93,7 +94,7 @@ end
 @inline function _membership_check_record(r::PathResult, x_amb::Vector{ComplexF64},
         chk::_OnSystemChecker, @nospecialize(near), tol::Float64)
     r.reverse in (:mismatch, :failed) && return (false, false)
-    if is_success(r) && _on_system(chk, x_amb)
+    if is_nonsingular(r) && _on_system(chk, x_amb)
         return (true, Bool(near(x_amb)))
     elseif r.status === :singular && r.kind === :singular && r.reverse === :ok &&
             !isnothing(r.endgame) &&
@@ -295,9 +296,23 @@ end
 Return a Boolean or `missing` if the test is inconclusive. Use `membership(W, point)`
 for the explicit status. An incomplete slice cannot establish nonmembership.
 `point in W` returns a Boolean and throws an error if the test is inconclusive.
+Use `atol` and `rtol` for the v2 point comparison. Its radius is
+`max(atol, rtol * norm(point, Inf))` on the affine chart.
 """
 function membership(x::AbstractVector{<:Number}, W::WitnessSet; show_progress = false,
-        workers = nothing, threading = nothing, kwargs...)
+        workers = nothing, threading = nothing, atol = nothing, rtol = nothing, kwargs...)
+    if !isnothing(atol) || !isnothing(rtol)
+        haskey(kwargs, :tol) && throw(ArgumentError("use either tol or atol and rtol"))
+        a, b = something(atol, 1e-14), something(rtol, sqrt(eps()))
+        isfinite(a) && a >= 0 && isfinite(b) && b >= 0 ||
+            throw(ArgumentError("expected finite nonnegative tolerances"))
+        y = _on_chart(W, x)
+        isnothing(y) && return missing
+        scale = LinearAlgebra.norm(y, Inf)
+        # The status API uses a relative tolerance with a unit scale floor.
+        tol = max(a, b * scale) / max(1.0, scale)
+        kwargs = (; kwargs..., tol)
+    end
     status = membership(W, x; workers = _worker_count(workers, threading), kwargs...)
     status === :inconclusive ? missing : status === :member
 end
@@ -586,7 +601,7 @@ Base.@nospecializeinfer @noinline function _split_witness_impl(W::WitnessSet, se
     # distinctness on the same equations that produced the witnesses.
     square = projected ? W.square.system : nothing
     checked = _checked_set(W.system, W.support, W.slice, W.points; workers, square,
-        coverage = W.coverage)
+        coverage = W.coverage, records = W.records)
     if dim(W) == 0 || dim(W) == ambient_dim(W)
         groups = [[j] for j in eachindex(W.points)]
         info = (; components = groups, trace_statuses = fill(:not_applicable, length(groups)),
@@ -601,7 +616,7 @@ Base.@nospecializeinfer @noinline function _split_witness_impl(W::WitnessSet, se
         status = statuses[i]
         coverage = dim(W) == 0 && !projected ? :degree_bound : W.coverage == :partial ? :partial : :numerical
         push!(out, _witness_subset(W.system, W.support, W.slice, checked.points,
-            _witness_certificates(checked), group, coverage, status; square))
+            _witness_certificates(checked), group, coverage, status; square, records = checked.records))
     end
     checked, out, info
 end
@@ -667,7 +682,7 @@ Base.@nospecializeinfer @noinline function _decompose_impl(D::NumericalIrreducib
     NumericalIrreducibleDecomposition(D.system, sets, out, reports, D.seed)
 end
 
-Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Integer = 0,
+Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Union{Nothing,Integer} = nothing,
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
     @nospecialize(workers = nothing), @nospecialize(threading = nothing),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
@@ -679,14 +694,15 @@ Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Integer = 0,
         progress = show_progress
     end
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[], UInt64(seed))
+    D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[],
+        UInt64(_solve_seed(seed, checkpoints)))
     _decompose_entry(D, progress, _worker_count(workers, threading), checkpoints,
         checkpoint_revision, certified_tracking, retry, recover, conjugation,
         Float64(trace_tol), mlnp, certify_overdetermined)
 end
 
 """Split a vector of witness sets and return the component witnesses in input order."""
-Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; seed::Integer = 0,
+Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; seed::Union{Nothing,Integer} = nothing,
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
     @nospecialize(workers = nothing), @nospecialize(threading = nothing),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
@@ -699,7 +715,7 @@ Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; see
     end
     nw = _worker_count(workers, threading)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    s = UInt64(seed)
+    s = UInt64(_solve_seed(seed, checkpoints))
     tol = Float64(trace_tol)
     out = WitnessSet[]
     for W in sets
@@ -733,7 +749,7 @@ function _restrict_rational_domain(D, original)
             unresolved = findall(!, keep)))
         any(keep) || continue
         push!(sets, _witness_subset(original, W.support, W.slice, W.points,
-            W.certification, findall(keep), coverage))
+            W.certification, findall(keep), coverage; records = W.records))
     end
     NumericalIrreducibleDecomposition(original, sets, WitnessSet[], reports, D.seed)
 end
@@ -744,10 +760,11 @@ _default_nid_method(; dimensions = nothing, start_system = :total_degree, endgam
     :u_regeneration : :slices
 
 """
-    numerical_irreducible_decomposition(F; method=:u_regeneration, seed=0, certify_overdetermined=false, ...)
+    numerical_irreducible_decomposition(F; method=:u_regeneration, seed=nothing, certify_overdetermined=false, ...)
     nid(F; ...)
 
-Compute a numerical decomposition of the reduced zero set.
+Compute a numerical decomposition of the reduced zero set. Each call draws a new seed.
+Use `seed = seed(D)` to repeat the computation of `D`. With checkpoints the default seed is zero.
 
 If all equations are homogeneous, the variety lies in projective space, and all dimensions are
 projective. Then the solutions are representatives on a random affine chart. Use
@@ -804,7 +821,7 @@ given as `monodromy_options = (; max_loops_no_progress = 10)`. There is only one
 so `show_monodromy_progress` has no effect.
 """
 Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospecialize(F);
-    @nospecialize(method::Union{Nothing,Symbol} = nothing), seed::Integer = 0,
+    @nospecialize(method::Union{Nothing,Symbol} = nothing), seed::Union{Nothing,Integer} = nothing,
     @nospecialize(progress = :auto),
     @nospecialize(show_progress = nothing), @nospecialize(threading = nothing),
     @nospecialize(workers = nothing), @nospecialize(target_parameters = nothing),
@@ -815,13 +832,14 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
     recover::Bool = retry, conjugation::Bool = true, fixed_rows::Int = 0,
     verify::Symbol = :none, start_system::Symbol = :total_degree,
     max_paths::Integer = typemax(Int), @nospecialize(dimensions = nothing),
-    batch_size::Int = 64, max_codim::Integer = typemax(Int),
+    batch_size::Int = 64, max_codim::Union{Nothing,Integer} = nothing,
     @nospecialize(endgame_options = :auto), @nospecialize(order = nothing),
     @nospecialize(sorted::Union{Bool,Symbol} = true),
     max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
     @nospecialize(projective::Union{Bool,Symbol} = :auto),
     @nospecialize(monodromy_options = (;)), @nospecialize(show_monodromy_progress = nothing), kwargs...)
     _no_more_keywords(:nid, numerical_irreducible_decomposition, kwargs)
+    seed = _solve_seed(seed, checkpoints)
     progress_opt = _progress_option(progress, show_progress)
     nw = _worker_count(workers, threading)
     method = something(method, _default_nid_method(; dimensions, start_system, endgame_options))
@@ -902,4 +920,5 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
     D_dec
 end
 
+"""Alias for `numerical_irreducible_decomposition`."""
 const nid = numerical_irreducible_decomposition

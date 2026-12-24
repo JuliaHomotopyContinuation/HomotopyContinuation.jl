@@ -169,10 +169,10 @@ function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
             p2 = ComplexDF64[ComplexDF64(ρ) * ComplexDF64(d_step)]
             r1 = _trace_translate(F_param, pts, p0, p1, workers, :default)
             tracked += length(pts)
-            all(is_success, r1) || continue
+            all(is_nonsingular, r1) || continue
             r2 = _trace_translate(F_param, pts, p0, p2, workers, :default)
             tracked += length(pts)
-            all(is_success, r2) || continue
+            all(is_nonsingular, r2) || continue
 
             x1_dd = _refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers)
             x2_dd = _refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers)
@@ -364,7 +364,7 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         R_move = solve(ParameterHomotopy(F_hom, ComplexF64[0.0], ComplexF64[1.0]), U;
             targets = :regular, verify = :all, certify = :none, workers, progress = nothing)
         total_tracked += length(U)
-        W_g = _Point[r.x for r in R_move.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
+        W_g = _Point[r.x for r in R_move.records if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)]
 
         if length(W_g) != length(U)
             all_passed = false
@@ -481,7 +481,7 @@ function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, 
         S_tgt = System([base_eqs; target_cuts], vars)
         n_reg = 0
         for r in R.records
-            if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+            if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
                 n_reg += 1
                 near_q(r.x) && return (; status = :member, matched_type = e, reason = :regular_match)
             elseif (r.status === :singular || r.kind === :singular) && all(isfinite, r.x)

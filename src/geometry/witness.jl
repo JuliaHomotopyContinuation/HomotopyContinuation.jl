@@ -45,6 +45,7 @@ function _projective_system(F, projective, seed, target_parameters = nothing)
 end
 # The equation of the chart is one more equation. It is never mixed with the others.
 function _chart_options(sys::System, max_codim, fixed_rows)
+    max_codim = something(max_codim, typemax(Int))
     max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
     _is_charted(sys) || return Int(max_codim), fixed_rows
     max_codim == typemax(Int) ? typemax(Int) : Int(max_codim) + 1, max(fixed_rows, 1)
@@ -93,9 +94,14 @@ struct WitnessSet
     trace_status::Symbol
     square::Union{Nothing,@NamedTuple{system::System, certification::CertificationResult}}
     projective::Bool
-    WitnessSet(system, support, slice, points, certification, coverage, trace_status, square) =
+    records::Union{Nothing,Vector{PathResult}}
+    function WitnessSet(system, support, slice, points, certification, coverage, trace_status,
+            square, records = nothing)
+        isnothing(records) || length(records) == length(points) ||
+            throw(DimensionMismatch("expected one result per witness point"))
         new(system, support, slice, points, certification, coverage, trace_status, square,
-            _is_charted(system))
+            _is_charted(system), records)
+    end
 end
 WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
     WitnessSet(sys, support, L, points, C, coverage, trace_status, nothing)
@@ -107,7 +113,22 @@ dim(W::WitnessSet) = codim(W.slice)
 codim(W::WitnessSet) = dim(W.slice) - W.projective
 ambient_dim(W::WitnessSet) = ambient_dim(W.slice)
 ModelKit.degree(W::WitnessSet) = length(W.points)
+"""
+    solutions(W::WitnessSet)
+
+Get the solutions stored in `W`.
+"""
 solutions(W::WitnessSet) = W.points
+
+"""
+    results(W::WitnessSet)
+
+Get the results stored in `W`, in the order of [`solutions`](@ref). These are the
+accepted results of the slice solve or the move to a new slice. A direct univariate
+solve has no tracking steps. Return `nothing` if the points do not have a complete
+set of results, for example when the input consists of coordinates alone.
+"""
+results(W::WitnessSet) = W.records
 certification(W::WitnessSet) = W.certification
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension ", dim(W), " of degree ", degree(W))
@@ -123,16 +144,19 @@ struct NumericalIrreducibleDecomposition
     seed::UInt64
 end
 """
-    NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet})
+    NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet}, seed = nothing)
 
 Collect the witness sets of the irreducible components of one variety, for example the output
 of [`decompose`](@ref).
 """
-function NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet})
+function NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet},
+        seed::Union{Integer,Nothing} = nothing)
     isempty(Ws) && throw(ArgumentError("expected at least one witness set"))
     sets = sort(collect(WitnessSet, Ws); by = dim, rev = true)
-    NumericalIrreducibleDecomposition(first(sets).system, sets, copy(sets), NamedTuple[], UInt64(0))
+    NumericalIrreducibleDecomposition(first(sets).system, sets, copy(sets), NamedTuple[],
+        UInt64(something(seed, 0)))
 end
+NumericalIrreducibleDecomposition(D::NumericalIrreducibleDecomposition) = D
 """
     witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
     witness_sets(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
@@ -166,24 +190,25 @@ function _components_by_dimension(D, d, dims; only_irreducible = false)
     groups
 end
 """
-    degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    degrees(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
+    degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
+    degrees(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
 
 Return a dictionary from the dimension to the degrees of the components of that dimension.
+Use `only_irreducible = false` to include groups whose irreducibility is undecided.
 """
-function ModelKit.degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+function ModelKit.degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
     Dict(k => degree.(ws) for (k, ws) in _components_by_dimension(D, dim, dims; only_irreducible))
 end
 ModelKit.degrees(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ModelKit.degrees(D; dim = d, kwargs...)
 """
-    ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    ncomponents(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
+    ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
+    ncomponents(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
 
 Return the number of components of `D`. `dim` or `dims` specify the dimensions that should be
 considered. With `only_irreducible = true` count only components with a passed trace test.
 `n_components` is the same function.
 """
-ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false) =
+ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
     sum(length, values(_components_by_dimension(D, dim, dims; only_irreducible)); init = 0)
 
 ncomponents(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
@@ -242,7 +267,9 @@ function Base.show(io::IO, D::NumericalIrreducibleDecomposition)
         print(io, "Numerical decomposition with ", length(D.sets), " witness ",
             _plural("set", length(D.sets)), " (not decomposed)")
     else
-        print(io, "Numerical irreducible decomposition with ", n, " ", _plural("component", n))
+        accepted = ncomponents(D)
+        print(io, "Numerical irreducible decomposition with ", _count_string(accepted, "component"))
+        n == accepted || print(io, " and ", _count_string(n - accepted, "undecided group"))
     end
 end
 
@@ -446,17 +473,20 @@ end
 # The caller has already checked these points against this exact slice.
 # Keep the original boxes and reindex them without building another evaluator.
 function _witness_subset(original, support, L, points, C, ids, coverage, trace_status = :untested;
-        square = nothing, cert_ids = ids)
+        square = nothing, cert_ids = ids, records = nothing)
     cs = [_reindex_certificate(C.certificates[j], k) for (k, j) in enumerate(cert_ids)]
     proof = CertificationResult(cs, collect(1:length(cs)), Tuple{Int,Int}[])
     P = _Point[copy(points[j]) for j in ids]
-    _witness_with_proof(original, support, L, P, proof, coverage, trace_status, square)
+    selected = isnothing(records) ? nothing : records[ids]
+    _witness_with_proof(original, support, L, P, proof, coverage, trace_status, square, selected)
 end
 
-function _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
-    isnothing(square) && return WitnessSet(original, support, L, P, C, coverage, trace_status)
+function _witness_with_proof(original, support, L, P, C, coverage, trace_status, square, records = nothing)
+    if isnothing(square)
+        return WitnessSet(original, support, L, P, C, coverage, trace_status, nothing, records)
+    end
     WitnessSet(original, support, L, P, nothing, coverage, trace_status,
-        (; system = square, certification = C))
+        (; system = square, certification = C), records)
 end
 
 # Preserve every slice equation. Use a fixed projection for distinctness
@@ -472,7 +502,7 @@ _certify_witnesses(spec::_RowScaleSpec, square, points; workers) = isnothing(squ
     certify(spec.interp, points, spec.p; workers) : certify(_evaluator(square), points; workers)
 
 function _checked_set(original, support, L, points; coverage = :supplied, trace_status = :untested,
-        workers::Int = 1, square = nothing)
+        workers::Int = 1, square = nothing, records = nothing)
     length(variables(support)) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
     length(support) >= dim(L) || throw(ArgumentError("insufficient equations for this slice"))
     P = _Point[_Point(x) for x in points]
@@ -487,7 +517,7 @@ function _checked_set(original, support, L, points; coverage = :supplied, trace_
         all(c -> _in_rational_domain(evaluator, c), certificates(C)) ||
             throw(ArgumentError("witness box can contain a pole"))
     end
-    _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
+    _witness_with_proof(original, support, L, P, C, coverage, trace_status, square, records)
 end
 
 # The equations of `W` without the factors that vanish at none of the witness points.
@@ -524,7 +554,12 @@ function witness_set(F, L::LinearSubspace, points::AbstractVector;
     target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading),
     projective::Union{Bool,Symbol} = :auto, seed::Integer = 0)
     sys = _geometry_system(_projective_slice_system(F, L, projective, seed, target_parameters))
-    _checked_set(sys, reduced_support(sys), L, [_check_on_chart(sys, x) for x in points]; workers)
+    records = points isa AbstractVector{PathResult} ? collect(points) : nothing
+    if !isnothing(records)
+        all(is_nonsingular, records) || throw(ArgumentError("expected nonsingular path results"))
+        points = solution.(records)
+    end
+    _checked_set(sys, reduced_support(sys), L, [_check_on_chart(sys, x) for x in points]; workers, records)
 end
 WitnessSet(F, L::LinearSubspace, points::AbstractVector; kwargs...) = witness_set(F, L, points; kwargs...)
 
@@ -760,7 +795,7 @@ function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSub
     coverage = start_system === :total_degree ? :degree_bound : :numerical
     keep = collect(1:deg)
     W = _witness_subset(sys, support, L, P_cert, certs, keep, coverage;
-        square = nothing, cert_ids = keep)
+        records)
     report = (; stage = :slice, dimension = codim(L), square = full, slice = L,
         paths = deg, statuses = fill(:regular, deg), result = R, coverage)
     W, report
@@ -810,7 +845,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     undecided_idx = Int[]
     pos = 0
     for (i, r) in enumerate(R.records)
-        is_success(r) || continue
+        is_nonsingular(r) || continue
         pos += 1
         cert = certificates(R.certification)[pos]
         if !is_certified(cert) || i in R.unsure || r.reverse in (:failed, :mismatch)
@@ -867,7 +902,8 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     coverage = uncertain ? :partial : tracking === support && k == length(support) && length(keep) == count &&
         start_system === :total_degree ? :degree_bound : :numerical
     W = _witness_subset(sys, support, L, P, certs, keep, coverage;
-        square = projected ? square : nothing, cert_ids = projected ? positions[keep] : keep)
+        square = projected ? square : nothing, cert_ids = projected ? positions[keep] : keep,
+        records = view(R.records, ids))
     report = isnothing(overdet_confirmation) ?
         (; stage = :slice, dimension = d, square, slice = L, paths = count,
             statuses, result = R, coverage) :
@@ -1172,6 +1208,8 @@ Move `W` to the slice `L`. This is [`move_slice`](@ref).
     witness_set(F, L::LinearSubspace, points)
 
 Check given points on the slice `L`. They must be regular solutions of `F = 0`.
+Pass coordinates or a vector of nonsingular [`PathResult`](@ref)s. For projective points
+the stored results can use a different representative from the one on the chart.
 
 The options are those of [`witness_superset`](@ref).
 
@@ -1216,6 +1254,7 @@ end
 
 export n_components, system, linear_subspace, is_irreducible, trace_test, sample_points
 
+"""Alias for `ncomponents`."""
 const n_components = ncomponents
 seed(D::NumericalIrreducibleDecomposition) = D.seed
 """
@@ -1292,7 +1331,7 @@ function sample_points(W, N::Integer; seed::Integer = 0,
             p[i] += scale * randn(rng, ComplexF64)
         end
         for r in _trace_translate(S.F, S.points, S.p0, p, workers, :default)
-            is_success(r) && push!(out, _slice_trace_point(S.family, r.x))
+            is_nonsingular(r) && push!(out, _slice_trace_point(S.family, r.x))
             length(out) == N && return out
         end
     end

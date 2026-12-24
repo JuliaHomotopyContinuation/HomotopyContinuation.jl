@@ -307,7 +307,7 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
         else
             _set_leg_target!(H -> retarget_homotopy!(H, q, r), hom2)
         end
-        check(w, x) = is_success(track(hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
+        check(w, x) = is_success(_track_segment(hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
             to = HOM2_START_CHECK_TARGET))
         x1 = _Point[]
         complete = true
@@ -647,11 +647,11 @@ end
 Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(sorted = true),
         @nospecialize(threading = nothing), @nospecialize(workers = nothing),
         @nospecialize(show_progress = false), method::Symbol = :u_regeneration,
-        seed::Integer = 0, @nospecialize(target_parameters = nothing),
+        seed::Union{Nothing,Integer} = nothing, @nospecialize(target_parameters = nothing),
         @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
         checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
         certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
-        certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
+        certify_overdetermined::Bool = false, max_codim::Union{Nothing,Integer} = nothing,
         recover::Bool = retry, trace_tol::Real = 1e-6,
         max_loops_no_progress::Union{Nothing,Int} = nothing, fixed_rows::Int = 0,
         max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
@@ -659,6 +659,7 @@ Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(so
     order = sorted === true ? nothing : sorted === false ? :input :
         sorted === :randomized ? sorted : throw(ArgumentError("invalid equation order"))
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
+    seed = _solve_seed(seed, checkpoints)
     sys = _projective_system(F, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(sys, max_codim, fixed_rows)
     D = _regenerate_entry(sys, show_progress, method, UInt64(seed),
@@ -689,7 +690,7 @@ Base.@nospecializeinfer @noinline function _recover_layer_impl!(reports::Vector{
         isfinite(err) && err >= trace_tol || continue
         if !recover
             sets[i] = WitnessSet(W.system, W.support, W.slice, W.points, W.certification,
-                :partial, W.trace_status, W.square)
+                :partial, W.trace_status, W.square, W.records)
             push!(reports, (; stage = :recovery, dimension = dim(W), initial = degree(W),
                 seeded = degree(W), found = degree(W), status = :skipped, trace_error = err,
                 paths = 0, cycles = 0, accepted = false))
@@ -703,7 +704,7 @@ Base.@nospecializeinfer @noinline function _recover_layer_impl!(reports::Vector{
             sets[i] = V
         elseif W.coverage !== :partial
             sets[i] = WitnessSet(W.system, W.support, W.slice, W.points, W.certification,
-                :partial, W.trace_status, W.square)
+                :partial, W.trace_status, W.square, W.records)
         end
         push!(reports, (; stage = :recovery, dimension = dim(W), search..., accepted))
     end

@@ -2,10 +2,9 @@
     using HomotopyContinuation.HCCompat
 
 Names and return values of v2 for old scripts. Import this module in place of
-`using HomotopyContinuation`. The differences are: `solve` throws a `FiniteException` if there
-are too few equations, `solve(G, F, starts)` uses `gamma = 1`, `nsingular` counts without
-multiplicities, and `EndgameOptions` accepts
-`max_endgame_steps`. Projective varieties and random seeds are the same in both interfaces.
+`using HomotopyContinuation`. This module also accepts the old endgame budget and
+partition options. The native interface includes the iterator counts, `FiniteException`,
+`gamma = 1` for start-target systems, and distinct singular solution counts.
 """
 module HCCompat
 import ..HomotopyContinuation
@@ -13,20 +12,14 @@ using ..HomotopyContinuation.ModelKit: Symbolic
 
 # Keep one implementation of the APIs with identical semantics.
 for name in names(HomotopyContinuation)
-    name in (:HomotopyContinuation, :HCCompat, :solve, :nsingular, :paths_to_track, :bezout_number,
+    name in (:HomotopyContinuation, :HCCompat, :solve, :paths_to_track, :bezout_number,
         :total_degree, :polyhedral, :solver_startsolutions, :EndgameOptions, :certify,
         :UniquePoints, :search_in_radius, :add!) && continue
     @eval import ..HomotopyContinuation: $name
     @eval export $name
 end
-export solve, nsingular, paths_to_track, bezout_number, FiniteException,
+export solve, paths_to_track, bezout_number, FiniteException,
     total_degree, polyhedral, solver_startsolutions
-
-struct FiniteException <: Exception
-    dim::Int
-end
-Base.showerror(io::IO, err::FiniteException) =
-    print(io, "expected isolated roots, dimension is at least ", err.dim)
 
 function _coordinates(F, projective, variable_groups = nothing)
     sys = HomotopyContinuation._unwrap_modelkit_system(F)
@@ -77,9 +70,6 @@ function solve(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args.
         variable_groups = nothing, kwargs...)
     solve(System(rows; parameters, variables, variable_groups), args...; kwargs...)
 end
-nsingular(R::Result; counting_multiplicities = false, kwargs...) =
-    HomotopyContinuation.nsingular(R; counting_multiplicities, kwargs...)
-nsingular(R; kwargs...) = HomotopyContinuation.nsingular(R; kwargs...)
 function bezout_number(F; kwargs...)
     Base.depwarn("bezout_number is deprecated, use paths_to_track(F; start_system = :total_degree)", :bezout_number)
     HomotopyContinuation.bezout_number(F; kwargs...)
@@ -130,50 +120,11 @@ function EndgameOptions(; max_endgame_steps = nothing, kwargs...)
         confirm_budget = cap, max_total_cost = max_endgame_steps, kwargs...)
 end
 
-export certify, start_iterator_length, target_iterator_length,
-    npaths, IteratorCertificationResult
-
-# Retain the actual path and endpoint counts. HomotopyContinuation uses its own spatial
-# index and has no binary space partition to expose.
-struct IteratorCertificationResult
-    result::CertificationResult
-    starts::Int
-    paths::Int
-end
-Base.show(io::IO, R::IteratorCertificationResult) = print(io, "IteratorCertificationResult(",
-    ncertified(R.result), " certified of ", R.paths, " paths)")
-function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
-    HomotopyContinuation._print_block(io) do io
-        HomotopyContinuation._print_header(io, "IteratorCertificationResult")
-        println(io, "• start iterator length: ", R.starts)
-        println(io, "• tracked paths: ", R.paths)
-        c, r = ncertified(R.result), nreal_certified(R.result)
-        println(io, "• individually certified: ", c, " (", r, " real, ", c - r, " complex)")
-        println(io, "• not certified: ", length(certificates(R.result)) - c)
-        d, dr = ndistinct_certified(R.result), ndistinct_real_certified(R.result)
-        print(io, "• distinct certified: ", d, " (", dr, " real, ", d - dr, " complex)")
-    end
-end
-start_iterator_length(R::IteratorCertificationResult) = R.starts
-target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.result))
-npaths(R::IteratorCertificationResult) = R.paths
-HomotopyContinuation.nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
-for f in (:certificates, :ncertified, :ndistinct_certified, :nreal_certified,
-          :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
-          :distinctness_proven, :duplicate_groups)
-    @eval HomotopyContinuation.$f(R::IteratorCertificationResult) = HomotopyContinuation.$f(R.result)
-end
-# HomotopyContinuation retains the proof enclosures in every full certificate.
-function certify(args...; extended_certificate::Bool = false, kwargs...)
-    HomotopyContinuation.certify(args...; kwargs...)
-end
-function certify(F, it::ResultIterator, p = nothing; leaf_size_bound = 256,
-        batch_size = leaf_size_bound, boundaries = nothing, coordinate = nothing,
-        certify_oversized_leaves = true, max_depth = nothing,
-        extended_certificate::Bool = false, kwargs...)
-    result = HomotopyContinuation.certify(F, it, p; batch_size, kwargs...)
-    result isa CertificationSummary && return result
-    IteratorCertificationResult(result, length(start_solutions(it)), length(it))
+export certify
+certify(args...; kwargs...) = HomotopyContinuation.certify(args...; kwargs...)
+function certify(F, it::ResultIterator, p = nothing; boundaries = nothing, coordinate = nothing,
+        certify_oversized_leaves = true, max_depth = nothing, kwargs...)
+    HomotopyContinuation.certify(F, it, p; kwargs...)
 end
 
 end

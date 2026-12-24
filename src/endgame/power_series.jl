@@ -464,6 +464,13 @@ function power_series_endgame(E::Endgame, x, c;
             break
         end
         x, x_dd, ẋ_dd = L
+        # Use the derivative in remaining time, before projective scaling.
+        if !WASM_BUILD
+            isnothing(E.valuation) && (E.valuation = similar(x, Float64))
+            for j in eachindex(x)
+                E.valuation[j] = iszero(x_dd[j]) ? NaN : Float64(real(c * ẋ_dd[j] / x_dd[j]))
+            end
+        end
         # Scale-safe rational denominator collapse check on every radial sample (never gated
         # by |x_j| ≤ 1e4 σ_j): catches denominator poles in <15 steps without burning Cauchy.
         if !_polynomial_target(E) && E.denom_state !== nothing && all(isfinite, x) &&

@@ -210,6 +210,13 @@ function vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, F::Interpre
     tp = tapes(F.cache, x, A, p)
     execute_vjp!(u, W, tp.eval, ad_workspace(tp), x, A, nothing, p)
 end
+"""
+    taylor!(u, Val(M), F::InterpretedSystem, x, p = nothing)
+    taylor!(u, Val(M), H::InterpretedHomotopy, x, t, p = nothing)
+
+Evaluate the Taylor series through order `M`. A plain vector `u` receives
+the coefficient of order `M`. Use a [`TaylorVector`](@ref) for all coefficients.
+"""
 function taylor!(u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p = nothing;
         incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector) where {M}
     execute_taylor!(u, Order, taylor_tape(tapes(F.cache, x, p)), x, nothing, p;

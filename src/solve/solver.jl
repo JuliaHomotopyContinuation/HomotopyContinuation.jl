@@ -462,11 +462,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecia
             stream && return Base.inferencebarrier(_stream_parameters_dict)(S, starts, stop_early_cb, bitmask, d)
             _check_known_kwargs(_solve_reusing, d, _SOLVE_REUSING_STARTS_KWS)
             exp_default = S.endgame === nothing ? length(starts) : nothing
-            _solve_reusing_starts_impl(S, starts,
-                get(d, :start_parameters, nothing),
-                get(d, :target_parameters, nothing),
-                get(d, :expected, exp_default),
-                Float64(get(d, :rtol, S.rtol)))
+            p = get(d, :start_parameters, nothing)
+            _with_checked_starts(S.base_H, starts, p) do valid
+                _solve_reusing_starts_impl(S, valid, p, get(d, :target_parameters, nothing),
+                    get(d, :expected, exp_default), Float64(get(d, :rtol, S.rtol)))
+            end
         end
     end
     _with_projective_groups(R, _solver_projective_groups(S))

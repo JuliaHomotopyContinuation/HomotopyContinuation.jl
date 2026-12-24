@@ -627,7 +627,8 @@ Base.propertynames(::MonodromyStatistics, private::Bool = false) =
     MonodromyResult
 
 Self-contained result of [`monodromy_solve`](@ref). Owns the original system `system`,
-the discovered fiber `solutions` at `parameters`, any already-proven `certification`,
+the discovered fiber `solutions` at `parameters`, the [`results`](@ref) for those
+solutions, any already-proven `certification`,
 orbit decomposition (`orbit_representatives`, `orbits`), recorded `permutations`,
 and [`MonodromyStatistics`](@ref).
 
@@ -656,6 +657,29 @@ struct MonodromyResult
     workers::Int
     seed::UInt64
     tearing::Symbol
+    results::Vector{PathResult}
+end
+
+function _monodromy_records(sols, ids = eachindex(sols), arrivals = nothing)
+    map(eachindex(sols)) do i
+        rec = PathResult(i, :success, sols[i], 0, TrackerResult[], :none)
+        rec.multiplicity = 1
+        arrival = isnothing(arrivals) ? nothing : get(arrivals, ids[i], nothing)
+        if !isnothing(arrival)
+            rec.start_solution = first(arrival)
+            isnothing(last(arrival)) || push!(rec.attempts, last(arrival))
+        end
+        rec
+    end
+end
+
+# Preserve the constructor for a fiber supplied without tracking data.
+function MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
+        symmetry, expand_orbits, certification, permutations, trace_error, statistics,
+        workers, seed, tearing)
+    MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
+        symmetry, expand_orbits, certification, permutations, trace_error, statistics,
+        workers, seed, tearing, _monodromy_records(solutions))
 end
 
 function with_fields(R::MonodromyResult;
@@ -664,10 +688,11 @@ function with_fields(R::MonodromyResult;
         orbits = R.orbits, symmetry = R.symmetry, expand_orbits = R.expand_orbits,
         certification = R.certification, permutations = R.permutations,
         trace_error = R.trace_error, statistics = R.statistics,
-        workers = R.workers, seed = R.seed, tearing = R.tearing)
+        workers = R.workers, seed = R.seed, tearing = R.tearing,
+        results = solutions === R.solutions ? R.results : _monodromy_records(solutions))
     MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
         symmetry, expand_orbits, certification, permutations, trace_error, statistics,
-        workers, seed, tearing)
+        workers, seed, tearing, results)
 end
 
 _empty_monodromy_result(F_sys, params, status::Symbol, opts::MonodromyOptions,
@@ -803,7 +828,7 @@ Returns `true` if the search stopped because it found no new solutions for some 
 """
 is_heuristic_stop(R::MonodromyResult) = R.status === :heuristic_stop
 trace(R::MonodromyResult) = trace_error(R)
-nresults(R::MonodromyResult) = nsolutions(R)
+nresults(R::MonodromyResult) = length(R.results)
 # A monodromy result is a list of its solutions.
 Base.length(R::MonodromyResult) = nsolutions(R)
 Base.eltype(::Type{MonodromyResult}) = Vector{ComplexF64}
@@ -811,7 +836,23 @@ Base.iterate(R::MonodromyResult, state...) = iterate(solutions(R), state...)
 Base.getindex(R::MonodromyResult, i) = solutions(R)[i]
 Base.firstindex(R::MonodromyResult) = 1
 Base.lastindex(R::MonodromyResult) = length(R)
-results(R::MonodromyResult) = solutions(R)
+"""
+    results(M::MonodromyResult)
+
+Return one [`PathResult`](@ref) for each accepted solution in the order of
+`solutions(M)`. A record holds the last segment that first reached the solution.
+With variable elimination, the saved start and attempt use the reduced coordinates.
+The solution itself uses the original coordinates and can include refinement.
+If the solver tracked back to the requested parameters, the records come from
+that return solve, with its path numbers and attempts.
+
+Seeds, symmetry images and other points without a recorded incoming path have
+empty `attempts`, zero steps and `NaN` accuracy. A seed keeps its initial coordinates
+after validation in `start_solution(r)`. A symmetry or conjugate image without
+a tracked path has `start_solution(r) === nothing`.
+The records exclude duplicates and failed paths. Iterating over `M` gives coordinates.
+"""
+results(R::MonodromyResult) = R.results
 """
     ndiscarded_uncertified(M::MonodromyResult)
 
@@ -855,4 +896,20 @@ function Base.iterate(G::SymmetricGroup, k::Int = 0)
         perm[i] = popat!(remaining, j + 1)
     end
     perm, k + 1
+end
+
+export independent_normal, weighted_normal
+
+"""Draw independent standard complex normal parameters or a random subspace of the same dimension."""
+independent_normal(p) = independent_normal(Random.default_rng(), p)
+independent_normal(rng::Random.AbstractRNG, p::AbstractVector) = randn(rng, ComplexF64, length(p))
+independent_normal(rng::Random.AbstractRNG, L::LinearSubspace) =
+    rand_subspace(ambient_dim(L); dim = dim(L), rng)
+
+"""Draw complex normal parameters scaled by the absolute values of the original entries."""
+weighted_normal(p) = weighted_normal(Random.default_rng(), p)
+weighted_normal(rng::Random.AbstractRNG, p::AbstractVector) = independent_normal(rng, p) .* abs.(p)
+function weighted_normal(rng::Random.AbstractRNG, L::LinearSubspace)
+    A, b = extrinsic(L)
+    LinearSubspace(randn(rng, ComplexF64, size(A)) .* abs.(A), weighted_normal(rng, b))
 end

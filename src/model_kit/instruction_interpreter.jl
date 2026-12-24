@@ -657,6 +657,12 @@ function _fuse_instructions(seq::InstructionSequence, refs::Vector{Int32}, src::
     _FusedProgram(prog, runs, dot_args, consts, next)
 end
 
+"""
+    Interpreter
+
+An instruction sequence and its numerical workspace. Use [`interpreter`](@ref)
+to prepare an interpreter for a specific arithmetic type.
+"""
 mutable struct Interpreter{V<:AbstractVector}
     sequence::InstructionSequence
     fused::Union{Nothing,_FusedProgram}
@@ -673,6 +679,12 @@ end
 Base.show(io::IO, I::Interpreter{T}) where {T} =
     print(io, "Interpreter{$T} for $(length(I.sequence)) instructions")
 
+"""
+    interpreter(T, F)
+
+Construct an [`Interpreter`](@ref) with a workspace of element type `T`
+for the system or homotopy `F`.
+"""
 interpreter(::Type{T}, F::Union{System,Homotopy}; kwargs...) where {T} =
     interpreter(Vector{T}, F; kwargs...)
 
@@ -1850,6 +1862,11 @@ end
 TaylorTape{T}(seq::InstructionSequence; nrows::Int = TAYLOR_MAX_ORDER + 1) where {T} =
     _make_taylor_tape(T, seq, nrows)[1]
 
+function Base.show(io::IO, A::TaylorTape{T}) where {T}
+    print(io, "TaylorTape{", T, "} through order ", size(A.tape, 1) - 1, " for ",
+        _count_noun(length(A.outputs), "output"))
+end
+
 # On a curved path the predictor needs only row K+1 of each output.
 # Keep both rows for products and their dependencies. Since the tape
 # uses SSA, instructions with no lower-row consumers can run last.
@@ -1859,6 +1876,11 @@ struct ArcPredictor{T}
     tape::Matrix{T}
     full::Vector{Instruction}
     high::Vector{Instruction}
+end
+
+function Base.show(io::IO, A::ArcPredictor{T}) where {T}
+    print(io, "ArcPredictor{", T, "} for ", _count_noun(length(A.outputs), "output"),
+        " with ", _count_noun(length(A.full) + length(A.high), "instruction"))
 end
 
 function ArcPredictor{T}(seq::InstructionSequence) where {T}

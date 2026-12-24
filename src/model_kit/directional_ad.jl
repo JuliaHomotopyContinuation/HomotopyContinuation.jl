@@ -678,7 +678,7 @@ end
     DirectionalEvaluator{T}(S_or_H; max_lanes::Int = 8)
 
 Zero-allocation matrix-free forward (`jvp!`) and reverse (`vjp!`) directional AD evaluator
-backed by an uncompacted SSA [`InstructionSequence`](@ref) (`compact = false`).
+backed by an uncompacted SSA `InstructionSequence` (`compact = false`).
 """
 mutable struct DirectionalEvaluator{T}
     interp::Interpreter{Vector{T}}
@@ -698,6 +698,21 @@ end
 
 DirectionalEvaluator(S_or_H; kwargs...) = DirectionalEvaluator{ComplexF64}(S_or_H; kwargs...)
 
+function Base.show(io::IO, D::DirectionalEvaluator{T}) where {T}
+    print(io, "DirectionalEvaluator{", T, "} for ",
+        _count_noun(D.interp.sequence.output_dim, "equation"), " in ",
+        _count_noun(length(D.interp.variables), "variable"), " with ",
+        _count_noun(size(D.lanes, 1), "lane"))
+end
+
+"""
+    jvp!(u, V, evaluator, x, Q, p = nothing)
+    jvp!(u, V, evaluator, x, Q, t, p = nothing)
+
+Store `J(x) * Q` in `V` for a direction vector or matrix `Q`. Use a
+`ModelKit.DirectionalEvaluator` for a system or a homotopy. Supply `t` for a
+homotopy. Pass `nothing` for `u` to omit the function value.
+"""
 function jvp!(
     u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvaluator{T},
     x::AbstractVector, Q::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
@@ -712,6 +727,14 @@ jvp!(u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvalu
      t::Number, p::Union{Nothing,AbstractVector} = nothing) where {T} =
     jvp!(u, V, de, x, Q, p, t)
 
+"""
+    vjp!(u, W, evaluator, x, A, p = nothing)
+    vjp!(u, W, evaluator, x, A, t, p = nothing)
+
+Store `A * J(x)` in `W` for a matrix `A`, or `transpose(J(x)) * A` for a
+vector `A`. Supply `t` for a homotopy. Pass `nothing` for `u` to omit the
+function value.
+"""
 vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, de::DirectionalEvaluator{T},
      x::AbstractVector, A::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
      p::Union{Nothing,AbstractVector} = nothing, t = nothing) where {T} =

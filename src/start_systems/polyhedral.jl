@@ -760,7 +760,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
     R1.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
     t_toric = time() - t0
 
-    idx1 = Int[r.start for r in R1.records if is_success(r)]
+    idx1 = Int[r.start for r in R1.records if is_nonsingular(r)]
     if !has_extreme
         s1_starts = any(i -> R1.records[i].x_ext !== nothing, idx1) ?
             Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in idx1] :
@@ -772,7 +772,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
 
         records = Vector{PathResult}(undef, length(starts))
         for r in R1.records
-            is_success(r) && continue
+            is_nonsingular(r) && continue
             endgame === nothing || (r.kind = :failed)
             records[r.start] = r
         end
@@ -830,7 +830,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
 
     records = Vector{PathResult}(undef, length(starts))
     for r in R1.records
-        is_success(r) && continue
+        is_nonsingular(r) && continue
         endgame === nothing || (r.kind = :failed)
         records[r.start] = r
     end
@@ -989,7 +989,7 @@ Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
     F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
     q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
 )
-    ok_before = Int[r.start for r in R.records if is_success(r)]
+    ok_before = Int[r.start for r in R.records if is_nonsingular(r)]
     cert_map = Dict{Int,SolutionCertificate}()
     if R.certification !== nothing
         for (k, idx) in enumerate(ok_before)
@@ -998,7 +998,7 @@ Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
     end
     dropped = Set{Int}()
     for r in R.records
-        if is_success(r)
+        if is_nonsingular(r)
             if _endpoint_on_coord_hyperplane(r, get(cert_map, r.start, nothing), d_scale, F_cert, q_cert)
                 r.status = :at_infinity
                 r.kind = :at_infinity

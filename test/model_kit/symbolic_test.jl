@@ -449,3 +449,40 @@ end
         @test u1 ≈ u2 && U1 ≈ U2
     end
 end
+
+@testset "ModelKit displays and homotopy optimization" begin
+    @var x y t a
+    plain(obj) = sprint(show, MIME"text/plain"(), obj)
+    b = DAGBuilder()
+    w = let_var!(b, x + y)
+    @test sprint(show, b) == "DAGBuilder with 1 definition"
+    @test occursin(string(w, " = "), plain(b))
+    H = Homotopy([w^2 + t*a*w], [x, y], t; parameters = [a], defs = b.defs)
+    Hopt = optimize(H)
+    @test Hopt([1, 2], 0.5, [4]) == H([1, 2], 0.5, [4]) == [15]
+    @test first.(definitions(Hopt)) == [w]
+
+    F = System([x - y, y^2 - 1], [x, y])
+    analysis = analyze_system(F)
+    @test occursin("2 equations in 2 variables", sprint(show, analysis))
+    @test occursin("degrees: [1, 2]", plain(analysis))
+    @test occursin("nonpolynomial", plain(analyze_system(System([x/y]))))
+    T = tear(F)
+    @test occursin("2×2 to 1×1 with 1 elimination", sprint(show, T))
+    @test occursin("Equation 1 gives", sprint(show, only(T.eliminations)))
+    @test occursin("remaining variables", plain(T))
+    M = matroid_circuit_squaring(System([x^2, y^2, x*y], [x, y]))
+    @test occursin("from 3 to 2 equations", sprint(show, M))
+    @test occursin("basis rows:", plain(M)) && occursin("excess rows:", plain(M))
+    E = DirectionalEvaluator(F; max_lanes = 3)
+    @test occursin("2 equations in 2 variables with 3 lanes", plain(E))
+    @test with_arena() do
+        startswith(sprint(show, ModelKit._current_arena()), "Temporary DAGArena")
+    end
+
+    seq = interpreter(ComplexF64, F).sequence
+    tape = ModelKit.TaylorTape{ComplexF64}(seq; nrows = 5)
+    @test occursin("through order 4 for 2 outputs", plain(tape))
+    @test occursin("mixed:", plain(ModelKit.analyze_taylor_tape(tape)))
+    @test occursin("for 2 outputs", plain(ModelKit.ArcPredictor{ComplexF64}(seq)))
+end

@@ -829,6 +829,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
         defer_singular::Bool = false, @nospecialize(prefix_in = :compute),
         skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true)
     r_e = Float64(r_e_in)
+    E.valuation = nothing
     E.steps = 0
     E.cost_units = 0
     E.suspect = false

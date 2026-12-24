@@ -2,7 +2,8 @@ export path_results, path_number, ntracked, nresults, nfinite, nnonsingular,
     nonsingular, at_infinity, is_finite, is_failed, is_nonsingular, is_singular,
     is_at_infinity
 
-const _PathResults = Union{Result,ResultIterator}
+const _PathVector = AbstractVector{<:PathResult}
+const _PathResults = Union{Result,ResultIterator,_PathVector}
 
 Base.length(R::Result) = length(R.records)
 Base.iterate(R::Result, state...) = iterate(R.records, state...)
@@ -17,6 +18,7 @@ The results of all paths of `R`, including failed paths and paths to infinity. U
 [`results`](@ref) to get one result for each solution.
 """
 path_results(R::Result) = R.records
+path_results(R::_PathVector) = R
 path_results(it::ResultIterator) = it
 """
     path_number(r)
@@ -36,7 +38,7 @@ ntracked(R::_PathResults) = length(R)
 
 Returns `true` if the path `r` ends at a nonsingular solution.
 """
-is_nonsingular(r::PathResult) = is_success(r)
+is_nonsingular(r::PathResult) = r.status === :success
 """
     is_singular(r)
 
@@ -55,7 +57,7 @@ is_excess_solution(r::PathResult) = r.status === :excess_solution
 
 Returns `true` if the path `r` ends at a finite solution, singular or not.
 """
-is_finite(r::PathResult) = is_success(r) || is_singular(r)
+is_finite(r::PathResult) = is_nonsingular(r) || is_singular(r)
 Base.isfinite(r::PathResult) = is_finite(r)
 """
     is_failed(r)
@@ -150,16 +152,17 @@ function _duplicate_positions(R::Result)
 end
 
 function _selected_paths(R::_PathResults; only_success::Bool = false,
-        only_real::Bool = false, real_atol::Real = 1e-6, real_rtol::Real = 0.0,
+        only_real::Bool = false, real_atol::Real = 1e-6, real_rtol::Real = 0.0, real_tol = nothing,
         only_singular::Bool = false, only_nonsingular::Bool = false,
         only_finite::Bool = true, multiple_results::Bool = false)
+    isnothing(real_tol) || (real_atol = real_tol)
     real_atol >= 0 && real_rtol >= 0 || throw(ArgumentError("tolerances must be nonnegative"))
     keep(r) = (!only_finite || is_finite(r)) &&
-        (!(only_success || only_nonsingular) || is_nonsingular(r)) &&
+        (!only_success || is_success(r)) && (!only_nonsingular || is_nonsingular(r)) &&
         (!only_singular || is_singular(r)) &&
         (!only_real || is_real(r, real_atol, real_rtol))
     paths = path_results(R)
-    if R isa ResultIterator || multiple_results || (isempty(R.conflicts) && isempty(R.clusters))
+    if !(R isa Result) || multiple_results || (isempty(R.conflicts) && isempty(R.clusters))
         return Iterators.filter(keep, paths)
     end
     dup = _duplicate_positions(R)
@@ -173,9 +176,10 @@ end
 Select paths and optionally apply `f`. By default a stored result supplies one
 record per finite endpoint. Use `path_results(R)` for every path. An iterator
 applies filters lazily and keeps no history to identify repeated roots.
+A vector of path results has no cluster information and retains repeated roots.
 """
 results(R::_PathResults; kwargs...) = results(identity, R; kwargs...)
-results(f, R::Result; kwargs...) = [f(r) for r in _selected_paths(R; kwargs...)]
+results(f, R::Union{Result,_PathVector}; kwargs...) = [f(r) for r in _selected_paths(R; kwargs...)]
 results(f, it::ResultIterator; kwargs...) = (f(r) for r in _selected_paths(it; kwargs...))
 """
     nresults(R; only_real = false, only_nonsingular = false, only_singular = false, options...)
@@ -190,7 +194,7 @@ The number of [`solutions`](@ref) for the same options.
 """
 nsolutions(R::_PathResults; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     nresults(R; only_singular, only_nonsingular, kwargs...)
-solutions(it::ResultIterator; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
+solutions(it::Union{ResultIterator,_PathVector}; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     results(solution, it; only_singular, only_nonsingular, kwargs...)
 """
     nonsingular(R; options...)
@@ -218,6 +222,8 @@ The results of the paths that go to infinity.
 at_infinity(R::Result) = filter(is_at_infinity, R.records)
 failed(it::ResultIterator) = Iterators.filter(is_failed, it)
 at_infinity(it::ResultIterator) = Iterators.filter(is_at_infinity, it)
+failed(rs::_PathVector) = filter(is_failed, rs)
+at_infinity(rs::_PathVector) = filter(is_at_infinity, rs)
 """
     nfinite(R)
 
@@ -230,16 +236,17 @@ nfinite(R::_PathResults) = count(is_finite, R)
 The number of paths that end at a nonsingular solution.
 """
 nnonsingular(R::_PathResults) = count(is_nonsingular, R)
-nregular(it::ResultIterator) = nnonsingular(it)
-nsingular(it::ResultIterator; counting_multiplicities = true, kwargs...) =
+nregular(it::Union{ResultIterator,_PathVector}) = nnonsingular(it)
+nsingular(it::Union{ResultIterator,_PathVector}; counting_multiplicities = true, kwargs...) =
     nresults(it; only_singular = true, multiple_results = counting_multiplicities, kwargs...)
-nfailed(it::ResultIterator) = count(is_failed, it)
-nat_infinity(it::ResultIterator) = count(is_at_infinity, it)
-nexcess_solutions(it::ResultIterator) = count(is_excess_solution, it)
+nfailed(it::Union{ResultIterator,_PathVector}) = count(is_failed, it)
+nat_infinity(it::Union{ResultIterator,_PathVector}) = count(is_at_infinity, it)
+nexcess_solutions(it::Union{ResultIterator,_PathVector}) = count(is_excess_solution, it)
 
-"""Select numerically real solutions. Use certificates for a proof of reality."""
+"""Select numerically real solutions, including singular solutions as in v2.
+Use `only_nonsingular = true` to select regular roots. Use certificates for a proof of reality."""
 function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0,
-        only_singular = false, only_nonsingular = !only_singular, kwargs...)
+        only_singular = false, only_nonsingular = false, kwargs...)
     results(_real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
         only_singular, only_nonsingular, kwargs...)
 end
@@ -252,7 +259,7 @@ end
 The number of [`real_solutions`](@ref) for the same options.
 """
 nreal(R::_PathResults; atol = 1e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
-        kwargs...) = nsolutions(R; only_real = true, real_atol, real_rtol, kwargs...)
+        kwargs...) = nresults(R; only_real = true, real_atol, real_rtol, kwargs...)
 
 certify(F::InterpretedSystem, R::Result, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
@@ -276,7 +283,7 @@ export seed, trace
 
 The random seed of the computation. Pass it as `seed` to repeat the computation.
 """
-seed(R::_PathResults) = R.seed
+seed(R::Union{Result,ResultIterator}) = R.seed
 """
     trace(R)
 

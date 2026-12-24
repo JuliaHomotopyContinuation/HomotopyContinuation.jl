@@ -62,7 +62,7 @@ end
     store = MemoryCheckpoints()
     for _ in 1:2
         R = solve(singular; opts..., checkpoints = store, batch_size = 1)
-        @test nsingular(R) == 2
+        @test nsingular(R; counting_multiplicities = true) == 2
         @test only(R.clusters).multiplicity == 2
         @test sort(only(R.clusters).members) == [1,2]
     end

@@ -317,3 +317,62 @@ function Base.show(io::IO, ::MIME"text/plain", S::Solver)
         print(io, " • workers → ", S.workers)
     end
 end
+
+# Keep nested displays short. In particular, never print the tracker's work arrays.
+Base.show(io::IO, ::EuclideanNorm) = print(io, "EuclideanNorm()")
+Base.show(io::IO, ::InfNorm) = print(io, "InfNorm()")
+Base.show(io::IO, w::WeightedNorm) = print(io, "WeightedNorm(", _short_list(w.weights), ", ", w.norm, ")")
+Base.show(io::IO, ::Intrinsic) = print(io, "Intrinsic()")
+Base.show(io::IO, ::Extrinsic) = print(io, "Extrinsic()")
+Base.show(io::IO, g::SubspaceGeodesic) = print(io, "SubspaceGeodesic(", dim(g.V),
+    " in ", ambient_dim(g.V), g.projective ? ", projective)" : ", affine)")
+Base.show(io::IO, X::TaylorVector{N}) where {N} =
+    print(io, "TaylorVector{", N, "}(", _count_string(length(X), "coordinate"), ")")
+Base.show(io::IO, o::TrackerOptions) = print(io, "TrackerOptions(max_steps = ", o.max_steps,
+    ", max_precision = :", o.max_precision, ")")
+Base.show(io::IO, o::EndgameOptions) = print(io, "EndgameOptions(method = :", o.method,
+    ", boundary = ", o.boundary, ")")
+Base.show(io::IO, o::DeflationOptions) = print(io, "DeflationOptions(enabled = ", o.enabled,
+    ", max_stages = ", o.max_stages, ")")
+Base.show(io::IO, o::DetourOptions) = print(io, "DetourOptions(mode = :", o.mode,
+    ", max_chords = ", o.max_chords, ")")
+Base.show(io::IO, E::Endgame) = print(io, "Endgame(", E.tracker, ", ", E.options, ")")
+Base.show(io::IO, S::SliceSolver) = print(io, "SliceSolver(", only(S.trackers).tracker,
+    ", target = ", S.target, ")")
+Base.show(io::IO, e::CheckpointRejected) = showerror(io, e)
+Base.show(io::IO, r::NewtonResult) = print(io, "NewtonResult(:", r.return_code, ", ",
+    _point_string(r.x), ", residual = ", _num(r.residual), ")")
+Base.show(io::IO, s::ResultStatistics) = print(io, "ResultStatistics(",
+    _count_string(s.paths, "path"), ", ", s.regular, " regular, ", s.singular,
+    " singular, ", s.failed, " failed)")
+function Base.show(io::IO, H::Union{ParameterHomotopy,CoefficientHomotopy,AbstractSubspaceHomotopy})
+    m, n = size(H)
+    print(io, nameof(typeof(H)), "(", m, "×", n)
+    H isa ParameterHomotopy && print(io, ", :", H.path, ", ", _count_string(length(H.p), "parameter"))
+    print(io, ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", H::ParameterHomotopy)
+    show(io, H)
+    print(io, "\n • start parameters → ", _point_string(H.p),
+        "\n • target parameters → ", _point_string(H.q))
+end
+
+# Indexed starts and lazy starts must not cause another solve when displayed.
+Base.show(io::IO, p::_StartPath) = print(io, "Start ", p.index, " ", _point_string(p.source[p.index]))
+Base.show(io::IO, ::MIME"text/plain", p::_StartPath) = show(io, p)
+Base.show(io::IO, p::ToricStartPoint) = print(io, "Toric start in cell ", p.cell_id, " ", _point_string(p.y))
+Base.show(io::IO, ::MIME"text/plain", p::ToricStartPoint) = show(io, p)
+Base.show(io::IO, a::_EndpointStarts) = print(io, "Start solutions from ",
+    _count_string(length(a), "path"), " (computed on demand)")
+Base.show(io::IO, ::MIME"text/plain", a::_EndpointStarts) = show(io, a)
+Base.show(io::IO, H::ToricHomotopy) = print(io, "ToricHomotopy(",
+    _count_string(size(H, 2), "variable"), ", ", _count_string(length(H.cell_of_path), "path"), ")")
+Base.show(io::IO, H::TotalDegreeHomotopy) =
+    print(io, "TotalDegreeHomotopy(degrees = ", _short_list(H.degrees), ")")
+Base.show(io::IO, H::MultiHomogeneousHomotopy) = print(io, "MultiHomogeneousHomotopy(",
+    _count_string(H.G.n, "variable"), ", ", _count_string(length(H.G.groups), "group"), ")")
+Base.show(io::IO, r::DeflationResult) = print(io, "DeflationResult(",
+    r.converged ? "converged" : "not converged", ", ", _count_string(r.stages, "stage"),
+    ", residual = ", _num(r.residual), ")")
+Base.show(io::IO, e::NewtonEstimate) = print(io, "NewtonEstimate(β = ", _num(e.β),
+    ", ω = ", _num(e.ω), ", r₋ = ", _num(e.r₋), ", r₊ = ", _num(e.r₊), ")")

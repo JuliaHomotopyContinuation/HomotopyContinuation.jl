@@ -26,7 +26,7 @@ end
 
 Base.@nospecializeinfer function regular_conflicts(@nospecialize(Hs), records::Vector{PathResult},
         @nospecialize(rtol::Real), @nospecialize(certs); @nospecialize(dup_caches = nothing))
-    ok = [r.start for r in records if is_success(r)]
+    ok = [r.start for r in records if is_nonsingular(r)]
     if certs !== nothing && all(i -> certs[i] !== nothing && is_certified(certs[i]), ok)
         return cert_conflicts(ok, certs)
     end
@@ -180,7 +180,7 @@ end
 Base.@nospecializeinfer @noinline function endpoint_conflicts(@nospecialize(Hs::AbstractVector),
         records::Vector{PathResult}, @nospecialize(rtol::Real), @nospecialize(params = nothing),
         @nospecialize(r_e::Real = 0.0); @nospecialize(dup_caches = nothing))
-    ok = [r.start for r in records if is_success(r)]
+    ok = [r.start for r in records if is_nonsingular(r)]
     isempty(ok) && return Vector{Int}[], Int[], Int[]
     F1, p1 = r_e != 0.0 ? slice_system_and_params(Hs[1], r_e) : target_system_and_params(Hs[1])
     p_eff = params === nothing ? p1 : params
@@ -359,7 +359,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
         tighten_undecided::Bool, progress::Bool)
     certify === :none && return nothing
     t0 = time()
-    ok = Int[r.start for r in records if is_success(r)]
+    ok = Int[r.start for r in records if is_nonsingular(r)]
     if isempty(ok)
         seconds[:certify] = get(seconds, :certify, 0.0) + (time() - t0)
         return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])

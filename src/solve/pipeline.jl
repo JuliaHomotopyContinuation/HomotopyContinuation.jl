@@ -47,7 +47,7 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
         normalize = Inf, tearing = :none, detours, kw...)
     R1.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
     t1 = time() - t0
-    idx = [r.start for r in R1.records if is_success(r)]
+    idx = [r.start for r in R1.records if is_nonsingular(r)]
     stage2_starts = any(i -> R1.records[i].x_ext !== nothing, idx) ?
         Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in idx] :
         Vector{ComplexF64}[R1.records[i].x for i in idx]
@@ -56,7 +56,7 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
         normalize = Inf, tearing = :none, kw...)
     records = Vector{PathResult}(undef, length(starts))
     for r in R1.records
-        is_success(r) && continue
+        is_nonsingular(r) && continue
         endgame === nothing || (r.kind = :failed)
         records[r.start] = r
     end
@@ -354,7 +354,9 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
             if stream
                 return Base.inferencebarrier(_stream_homotopy_dict)(H, starts, stop_early_cb, bitmask, d)
             end
-            _dispatch_solve_homotopy_dict(H, starts, d)
+            _with_checked_starts(H, starts) do valid
+                _dispatch_solve_homotopy_dict(H, valid, d)
+            end
         end
     end
 end
@@ -532,7 +534,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
     cert_amb = if cert_eff === :none
         nothing
     else
-        ok_pts = AbstractVector[r.x_ext === nothing ? r.x : r.x_ext for r in records_amb if is_success(r)]
+        ok_pts = AbstractVector[r.x_ext === nothing ? r.x : r.x_ext for r in records_amb if is_nonsingular(r)]
         if isempty(ok_pts)
             CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
         else
@@ -653,6 +655,10 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
             conflicts, unsure, cert, sclusters = Base.inferencebarrier(_filter_excess_solutions!)(
                 records, conflicts, unsure, cert, sclusters, F_t.original, q_t, workers)::Tuple{Vector{Vector{Int}},Vector{Int},Union{Nothing,CertificationResult},Vector{SingularCluster}}
         end
+        for i in eachindex(records)
+            records[i].start_solution = Vector{ComplexF64}(starts[i])
+            records[i].boundary = r_e
+        end
         _fill_residuals!(records, csys, q_t)
         Result(records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
             sclusters, :none, targets)
@@ -672,7 +678,7 @@ end
     @nospecialize(q),
     need_cert::Bool,
 )
-    if is_success(r)
+    if is_nonsingular(r)
         st = _excess_solution_check(cache, F_orig, r.x, q; cert = c_i, prove = false)
         st === :excess && return (:excess, nothing)
         if need_cert
@@ -701,14 +707,14 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
     workers::Int = 1,
 )
     size(F_orig, 1) > size(F_orig, 2) || return (conflicts, unsure, cert, sclusters)
-    ok_before = Int[r.start for r in records if is_success(r)]
+    ok_before = Int[r.start for r in records if is_nonsingular(r)]
     cert_map = Dict{Int,SolutionCertificate}()
     if cert !== nothing
         for (k, idx) in enumerate(ok_before)
             k ≤ length(cert.certificates) && (cert_map[idx] = cert.certificates[k])
         end
     end
-    cand_idx = Int[i for i in eachindex(records) if is_success(records[i]) || records[i].kind === :singular]
+    cand_idx = Int[i for i in eachindex(records) if is_nonsingular(records[i]) || records[i].kind === :singular]
     removed = Set{Int}()
     unverified = Int[]
     need_cert = cert !== nothing
@@ -719,7 +725,7 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
         verdicts = Vector{Symbol}(undef, length(cand_idx))
         new_certs = Vector{Union{Nothing,SolutionCertificate}}(nothing, length(cand_idx))
         orig_certs = Union{Nothing,SolutionCertificate}[
-            is_success(records[i]) ? get(cert_map, records[i].start, nothing) : nothing
+            is_nonsingular(records[i]) ? get(cert_map, records[i].start, nothing) : nothing
             for i in cand_idx
         ]
         each_path(ccs, length(cand_idx)) do ccw, j
@@ -749,7 +755,7 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
         cache = certify_cache(F_orig)
         for i in cand_idx
             r = records[i]
-            c_i = is_success(r) ? get(cert_map, r.start, nothing) : nothing
+            c_i = is_nonsingular(r) ? get(cert_map, r.start, nothing) : nothing
             v, nc = _check_one_excess_record(cache, F_orig, r, c_i, q, need_cert)
             if v === :excess
                 r.status = :excess_solution
@@ -862,7 +868,7 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathResult}, @
     if !isempty(scalar_idx)
         each_path(Ts, length(scalar_idx)) do T, j
             i = scalar_idx[j]
-            r = track(T, starts[i]; to = r_e)
+            r = _track_segment(T, starts[i]; to = r_e)
             records[i] = PathResult(i, r.status, copy(r.x), 0, [r], :none, :none, 0, 0,
                 nothing, r.x_ext)
             if counter === nothing
@@ -910,7 +916,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_impl!(records::Vector
         @nospecialize(scale), @nospecialize(Ws_ref), detours::DetourOptions,
         @nospecialize(Ts_retrack), @nospecialize(dup_caches))
     conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches)
-    if isempty(conflicts) && isempty(paired) && all(is_success, records)
+    if isempty(conflicts) && isempty(paired) && all(is_nonsingular, records)
         return (conflicts, unsure, paired, Int[], Dict{Int,Vector{ComplexF64}}())
     end
     Base.inferencebarrier(_retrack_stages_active!)(records, Hs, starts, options, retrack, r_e,
@@ -998,7 +1004,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
                     first_stop, pending[j] = Base.inferencebarrier(_retry_with_extension)(Tk, starts[i], r_e, limits)
                     first_stop
                 else
-                    track(Tk, starts[i]; to = r_e)
+                    _track_segment(Tk, starts[i]; to = r_e)
                 end
                 _apply_retrack_result!(rec, r, k)
             end
@@ -1018,8 +1024,8 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         t0 = time()
         each_path(Ts_p, length(ids)) do Tp, j
             i = ids[j]
-            r = cached === nothing ? track(Tp, starts[i]; to = r_e) :
-                get(cached, i) do; track(Tp, starts[i]; to = r_e); end
+            r = cached === nothing ? _track_segment(Tp, starts[i]; to = r_e) :
+                get(cached, i) do; _track_segment(Tp, starts[i]; to = r_e); end
             _apply_retrack_result!(records[i], r, stage; overwrite_on_fail)
             clear_detours && is_success(r) && delete!(detour_waypoints, i)
         end
@@ -1128,7 +1134,7 @@ Base.@nospecializeinfer function reverse_check!(records::Vector{PathResult}, @no
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}} = nothing,
         @nospecialize(pool = nothing),
         @nospecialize(factorization = nothing))
-    check = [r for r in records if is_success(r) && (verify === :all || r.stage > 0 ||
+    check = [r for r in records if is_nonsingular(r) && (verify === :all || r.stage > 0 ||
         length(r.attempts) > 1)]
     isempty(check) && return
     Base.inferencebarrier(_reverse_check_active!)(check, Hs, starts, from_boundary, r_e, rtol,
@@ -1231,7 +1237,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             x_rev = rec.x_ext !== nothing ? rec.x_ext : rec.x
             wps = has_detours ? get(detour_waypoints, rec.start, nothing) : nothing
             r = if wps === nothing || isempty(wps)
-                r0 = track(Tb, x_rev; from, to)
+                r0 = _track_segment(Tb, x_rev; from, to)
                 if !is_success(r0) && can_rev_reanchor && _is_straight_reanchor_candidate(r0)
                     _track_straight_reanchor(from_boundary ? reverse(unwrap_homotopy(Tb.homotopy)) :
                         unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s, back)
@@ -1250,13 +1256,13 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
                         ComplexF64(to)
                     end
                     abs(nxt - c_cur) < 1e-12 && continue
-                    r_leg = track(Tb, x_cur; from = c_cur, to = nxt)
+                    r_leg = _track_segment(Tb, x_cur; from = c_cur, to = nxt)
                     r_last = r_leg
                     is_success(r_leg) || break
                     x_cur = r_leg.x_ext !== nothing ? r_leg.x_ext : r_leg.x
                     c_cur = nxt
                 end
-                r_last === nothing ? track(Tb, x_rev; from, to) : r_last
+                r_last === nothing ? _track_segment(Tb, x_rev; from, to) : r_last
             end
             x_back = r.x_ext !== nothing ? r.x_ext : r.x
             rec.reverse = !is_success(r) ? :failed :

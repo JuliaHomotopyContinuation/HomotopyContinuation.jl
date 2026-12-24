@@ -1,53 +1,65 @@
 # Migrating from HomotopyContinuation.jl v2 to v3
 
 Start with `using HomotopyContinuation`. You can call `solve`, `monodromy_solve`, `nid`,
-`regeneration`, `decompose` and `trace_test` directly. Both interfaces
-use the same polynomial variables, system types and tracking algorithms.
+`regeneration`, `decompose` and `trace_test` directly. The examples below
+use this interface. See the [manual](src/index.md) and its [solve examples](src/solve_examples.md).
 
-The defaults are those of v2:
+## Defaults
 
 - If the equations are homogeneous, `solve`, `nid`, `witness_set`, `regeneration` and
   `monodromy_solve` work in projective space. Dimensions are projective and solutions are
   representatives on a random affine chart. Use `projective = false` for the affine cone.
   A system in one variable is always affine.
-- `solve` and `monodromy_solve` draw a new random seed for each call. The result stores and shows
-  it. Use `seed = seed(R)` to repeat a computation. With `checkpoints` the seed is fixed. The
-  default seed of `nid` is fixed, too.
-- `solve` returns a `Result` with one `PathResult` per path. `track(::Tracker, ...)` returns a
-  `TrackerResult`.
+- `solve`, `monodromy_solve` and `nid` draw a new random seed for each call.
+  Use `seed = seed(R)` to repeat a computation. With `checkpoints` the default seed is fixed.
+- `solve` returns a `Result` with one `PathResult` per path. If there are too
+  few equations for isolated solutions, `solve(F)` throws a `FiniteException`.
+- `solve(G, F, starts)` uses `gamma = 1`. Supply `gamma = nothing` to draw a random phase.
+- `nsingular(R)` counts distinct singular solutions of a stored result.
+  Use `counting_multiplicities = true` to count all paths to them.
 
-If the equations are homogeneous in several variable groups, `nid` and `witness_set` ask for a
-choice: `HomotopyContinuation.projective_nid` and `HomotopyContinuation.projective_witness_sets`
-work in products of projective spaces, and `projective = false` in the affine cone.
+When the equations are homogeneous in several variable groups, `nid` and
+`witness_set` require an explicit choice. Use `projective_nid` or
+`projective_witness_sets` for products of projective spaces.
+Use `projective = false` for the affine cone.
 
-A few return values still differ from v2. For old scripts that depend on them, use
-`import HomotopyContinuation` followed by `using HomotopyContinuation.HCCompat` in place of
-`using HomotopyContinuation`:
-
-| Call | `HomotopyContinuation.HCCompat` | `HomotopyContinuation` |
-|---|---|---|
-| `solve(F)` with too few equations | Throw a `FiniteException`. | Throw an `ArgumentError`. |
-| `solve(G, F, starts)` | `gamma = 1` | A random `gamma`. |
-| `nsingular(R)` | Count distinct singular endpoints of a stored result. | Count paths to singular endpoints. |
-| `EndgameOptions` | Accept `max_endgame_steps`. | Use the options of v3. |
-
-These names of v2 are not available:
+## Replacements for v2 settings
 
 | v2 | v3 |
 |---|---|
-| `CompiledSystem`, `MixedSystem`, `CompiledHomotopy`, `MixedHomotopy`, `set_default_compile` | Remove them. v3 does not compile systems. |
-| `AffineChartSystem`, `AffineChartHomotopy` | `on_affine_chart(F)` returns a `System`. |
-| `RandomizedSystem`, `CompositionSystem` | `square_up`, `compose` |
-| `EndgameTracker`, `PolyhedralTracker`, `OverdeterminedTracker` | `Solver` and `solver_startsolutions` |
-| `TrackerParameters` and its constants | `tracker_options = (parameters = :conservative,)` |
-| `start_solution(r)` | `starts[path_number(r)]` |
-| `results(W)` for a witness set | `solutions(W)` |
+| `CompiledSystem`, `MixedSystem`, `CompiledHomotopy`, `MixedHomotopy` | Call `fixed` for interpreted evaluation. |
+| `set_default_compile` | Remove this call. |
+| `TrackerParameters` and its constants | Use `TrackerOptions` or `tracker_options = (parameters = :conservative,)`. |
+| `BSPPartition`, `bsp` and the tree statistics | Version 3 uses a spatial index. Use the iterator counts below to inspect the work. |
+
+The optional `HomotopyContinuation.HCCompat` adapter still accepts the old
+endgame budget and partition options. Use the main module for new code.
+
+## Other interface changes
+
+- `AffineChartSystem`, `AffineChartHomotopy`, `CompositionSystem`,
+  `FixedParameterSystem`, `FixedParameterHomotopy`, `StraightLineHomotopy` and
+  `SemialgebraicSetsHCSolver` are constructor functions. For dispatch, use
+  the type of the returned object. `Intrinsic` and `Extrinsic` are coordinate types.
+- Use `polyhedral(support, target_coeffs)` for a support and coefficients.
+  The v3 algorithm selects its own intermediate coefficients. It has no
+  three-argument form with user-specified intermediate coefficients.
+- ModelKit uses its own symbolic representation. Evaluation does not
+  accept the SymEngine `bits` option.
+- Projective codimension uses the projective ambient dimension. For example,
+  a plane conic has codimension one. In v2 the affine slice dimension
+  could give two for this example.
+- As in v2, `real_solutions` and `nreal` include finite singular roots.
+  Add `only_nonsingular = true` to exclude them. Filters on a vector of
+  path results retain all selected paths because a vector has no clusters.
+- `solve` screens explicit coefficient and parameter starts for large
+  residuals before tracking. It allows approximate input. Single-path
+  tracking checks the Newton correction. Neither check certifies a root.
 
 ## Solve and check the roots
 
 ```julia
-import HomotopyContinuation
-using HomotopyContinuation.HCCompat
+using HomotopyContinuation
 @var x p
 F = System([x^2 - 4], [x])
 R = solve(F; show_progress = false, threading = true, seed = UInt32(17))
@@ -64,11 +76,21 @@ Use `path_results(R)` to inspect every path, including failures.
 selects regular solutions. Set `only_nonsingular = false` to include
 singular endpoints. Set `multiple_results = true` to retain repeated paths.
 
+As in v2, `is_success(r)` for a `PathResult` accepts finite singular
+solutions. Use `is_nonsingular(r)` to require a regular solution. The
+readable v2 properties include `r.solution`, `r.path_number`, `r.return_code`,
+`r.accuracy` and `r.condition_jacobian`. At a finite singular endpoint,
+`r.return_code` is `:success` and `r.singular` is `true`.
+
 The functions `solution`, `accuracy`, `residual`, `cond`, `winding_number`,
 `multiplicity`, `steps`, `accepted_steps`, `rejected_steps`, `path_number` and
-`last_path_point` read the data of one path, as in v2. v3 does not store the
-start solution and the valuation of a path. Use `starts[path_number(r)]` for the
-start solution. In `last_path_point` the path goes from `t = 0` to `t = 1`.
+`last_path_point` read the data of one path. The path goes from `t = 1` to
+`t = 0`. Use `start_solution(r)` for the start coordinates. The pair `(x, t)`
+from `last_path_point(r)` gives the point and path parameter at the start of
+the endgame. Use `valuation(r)` to estimate how each coordinate varies near
+the target. For `x(t) ≈ a*t^v` the estimate is `real(t*x′(t)/x(t))`.
+An undefined estimate gives `NaN`. These three calls can return `nothing` if
+the corresponding data is unavailable.
 
 For a certificate use `is_certified`, `is_real`, `is_complex`,
 `solution_candidate`, `solution_approximation` and `certified_solution_interval`.
@@ -84,7 +106,13 @@ for an endpoint does not identify the path that led to it.
 @var x t
 T = Tracker(Homotopy([x^2 - (4 - 3t)], [x], t))
 r = track(T, [1.0], 1, 0)
+@assert is_success(r) && solution(r) ≈ [2]
+@assert is_invalid_startvalue(track(T, [100.0]))
 ```
+
+`track(T, x)` returns a `TrackerResult`. Use `EndgameTracker` for singular
+endpoints or diverging paths. It returns a `PathResult`. See the
+[low-level tracker API](src/tracker.md#low-level-api) to follow individual steps.
 
 ```julia
 tracker, starts = total_degree(F; seed = 17)
@@ -121,12 +149,15 @@ positive = bitmask_filter(is_positive, iters[1])
 @assert only(only(collect(solutions(positive)))) ≈ 2
 ```
 
-Supply both parameter vectors when you want to track existing points.
-If you supply only `target_parameters`, the adapter uses a new start
-system and ignores the supplied points. The native interface rejects
-this ambiguous call. For a start and target system, the adapter uses
-`gamma = 1` by default. This preserves a phase already present in
-the equations when you reverse a path.
+Supply both parameter vectors when you track an explicit list of points.
+For a `ResultIterator` with stored target parameters, `solve` uses those
+parameters as the new start unless you specify another start.
+
+```julia
+next_it = solve(A, iters[1]; target_parameters = [9.0], iterator_only = true)
+C = certify(A, next_it)
+@assert npaths(C) == target_iterator_length(C) == ndistinct_certified(C) == 2
+```
 
 The standard call returns a result and its target for each entry.
 The iterator call returns one iterator for each target, in input order.
@@ -188,7 +219,17 @@ W = only(witness_sets(D; dim = 1)[1])
 @assert membership([[3,0], [2,1]], W; show_progress = false) == [true, false]
 ```
 
-With `group_action`, both interfaces return one representative per orbit.
+Use `solutions(M)` for the coordinates. Use `results(M)` to inspect the
+path records in that order. Each record describes only the last
+segment that led to a solution. If the solver tracks solutions back to
+the original parameters, the records come from that return solve.
+Otherwise, an accepted start has zero steps and retains its starting
+coordinates. A symmetry or conjugate image without an incoming path has
+zero steps and no start solution. After variable elimination, the path
+starts in reduced coordinates and the final solution uses the original
+coordinates.
+
+With `group_action`, the solver returns one representative per orbit.
 Use `equivalence_classes = false` to return every solution. The HomotopyContinuation
 option `symmetry` returns every solution by default.
 Use `duplicate_check = :certified` for certified comparisons. The function
@@ -209,10 +250,10 @@ or `target_solutions_count` to the number of classes. HomotopyContinuation retai
 representative per class and can eliminate variables during tracking.
 An arbitrary numerical `distance` still disables elimination.
 
-Both interfaces use two nodes and three paths per pair for parameter
+The solver uses two nodes and three paths per pair for parameter
 vectors by default. With a target count, the search stops when it reaches
 the target or after 20 rounds without a new solution. Without a target,
-both interfaces use connected stopping. This rule checks the loop
+the solver uses connected stopping. This rule checks the loop
 permutations and can stop after 20 clean checks. It allows up to 40 rounds
 without progress. If the checks do not pass before the limit, the result is
 `:inconclusive`. A heuristic stop gives no proof of completeness.
@@ -223,8 +264,8 @@ including when you supply starts or `target_solutions_count`. Set
 Recording permutations disables automatic conjugation. With a target count, the search then
 completes the current round, so that the permutations are known for all solutions.
 
-With `stopping = :rounds`, the adapter allows 15 rounds without a new
-solution. Native HomotopyContinuation allows five. Set `max_loops_no_progress` to change
+With `stopping = :rounds`, the solver allows five rounds without a new
+solution. Set `max_loops_no_progress` to change
 the limit. Linear subspace searches retain the original graph and trace test.
 
 The loop schedule can differ from v2. The default `reuse_loops = :all`
@@ -238,27 +279,30 @@ For a parameter fiber, `verify_solution_completeness(F, points, p)`
 uses the numerical trace test. It can return `nothing` if HomotopyContinuation cannot
 verify the input points or complete the test.
 
-`witness_sets(D)` groups the irreducible components by dimension in both interfaces. For
+`witness_sets(D)` groups the irreducible components by dimension. For
 the sets before the decomposition, use `witness_supersets(D)`.
 `witness_set(F)`, `witness_set(F, L)` and `witness_set(W, L)` work as in version 2, also for
 rational equations. For a projective variety, `codim(W)` is the codimension of the variety.
 In version 2 it was the dimension of the slice, which is larger by one.
 
-Use `witness_sets(D, d)[d]` for components of dimension `d` in either
-interface. Use `ncomponents(D, d)` for their count. The adapter keeps
-the HomotopyContinuation decomposition in `D.native`. Its reports contain the path outcomes.
-Use `only_irreducible = false` with the adapter to include undecided
-groups. For HomotopyContinuation, use `degrees(D; only_irreducible = true)` or
-`ncomponents(D; only_irreducible = true)` to exclude them.
+Use `witness_sets(D, d)[d]` for components of dimension `d`.
+Use `ncomponents(D, d)` for their count. The field `D.reports` contains
+the path outcomes. Set `only_irreducible = false` in `witness_sets`,
+`degrees` or `ncomponents` to include undecided groups.
 `is_irreducible(W)` returns `true` or `:undecided`. Test with
 `is_irreducible(W) === true` when you need a Boolean.
 
 Use `regeneration(F; max_codim = k)` to get a vector of witness sets
 through codimension `k`. Use `decompose` to split these sets. For affine
 sets with path reports, use `D = HomotopyContinuation.regenerate(F)` and `HomotopyContinuation.decompose(D)`.
-Both interfaces support [automatic recovery of missing witness points](geometry.md#recover-missing-witness-points).
+Version 3 supports [automatic recovery of missing witness points](geometry.md#recover-missing-witness-points).
 
-The adapter keeps square certificates in `W.native.square` when the
+`results(W)` returns the path records in the order of `solutions(W)`, or
+`nothing` for sets without records. `W ∩ h` and `W ∩ V` return one witness
+set if the intersection has one nonempty slice, or a vector otherwise.
+Use `intersect_witness_sets` to get a vector of individual components.
+
+The solver keeps square certificates in `W.square` when the
 slice has extra equations. In this case `certification(W)` returns
 `nothing`. Use `nid(F; certify_overdetermined = true)` to require proof
 for every equation. Rational inputs always require this proof.
@@ -266,9 +310,9 @@ Intersection with a rational equation also excludes the original poles.
 
 `membership(point, W)` can return `missing` if HomotopyContinuation cannot decide.
 Check `ismissing` before using this result as a Boolean. The HomotopyContinuation call
-`membership(W.native, point)` returns `:member`, `:nonmember` or `:inconclusive`.
+`membership(W, point)` returns `:member`, `:nonmember` or `:inconclusive`.
 Both use the trace test to decide whether witness points are missing. This is numerical evidence.
-In both interfaces, `point in W` returns a Boolean and throws an error if the test is inconclusive.
+`point in W` returns a Boolean and throws an error if the test is inconclusive.
 `membership(point, D)` returns the components of a decomposition that contain the point.
 
 ## Options and defaults
@@ -297,8 +341,8 @@ HomotopyContinuation uses a spatial index to compare certified roots. For an ite
 `npaths` counts the paths selected by the mask. `target_iterator_length`
 counts the regular endpoints submitted for certification. HomotopyContinuation does not
 expose a v2 partition tree. It uses `leaf_size_bound` as a batch size.
-The v2 tree settings for boundaries, coordinate, maximum depth and
-oversized leaves have no effect. HomotopyContinuation always stores proof enclosures
+Only the compatibility adapter accepts the unused v2 tree settings for
+boundaries, coordinate, maximum depth and oversized leaves. HomotopyContinuation always stores proof enclosures
 in full certificates. Use `save(path, C)` for a readable record
 of a certification result. The file is for inspection only.
 

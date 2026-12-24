@@ -6,22 +6,40 @@ mutable struct PathStepper{T<:Tracker}
     state::Union{TrackState,TrackerResult}
 end
 
-"""Initialize one path. Inspect the returned path with `path_info` and advance it with `step!`."""
+"""
+    init!(T::Tracker, x; from = 1, to = 0)
+    init!(T::Tracker, x, t₁, t₀ = 0)
+    init!(T::Tracker, t₀)
+
+Initialize a path from `x` at `t₁` to `t₀`. With keyword bounds the result is a
+[`PathStepper`](@ref). With positional bounds the result is `true` if tracking can
+start. Use [`status`](@ref) to inspect the tracker and [`step!`](@ref) to advance it.
+With only `t₀`, continue from the current point on a new segment.
+"""
 function init!(T::Tracker, x::AbstractVector; from::Number = 1.0, to::Number = 0.0)
     from == to && throw(ArgumentError("from and to must differ"))
-    length(x) == size(T.homotopy, 2) || throw(DimensionMismatch("invalid point dimension"))
+    _check_start(x, length(T.x̂))
     set_segment!(T.seg, T.homotopy, from, to)
-    PathStepper(T, track_line(T, x, 0, true))
+    T.current = track_line(T, x, 0, true; check_start = true)
+    PathStepper(T, T.current)
 end
 
+"""Return `true` when a [`PathStepper`](@ref) has reached a final status, including a failure."""
 is_finished(path::PathStepper) = path.state isa TrackerResult
 is_success(path::PathStepper) = is_finished(path) && is_success(path.state)
 
-"""Attempt one step. The regular tracking limits also apply to paused paths."""
+"""
+    step!(path::PathStepper)
+    step!(T::Tracker)
+
+Attempt one step. The first form returns the path. The second returns `true` if
+the tracker accepted the step. The regular tracking limits also apply to paused paths.
+"""
 function step!(path::PathStepper)
     s = path.state
     s isa TrackerResult && return path
     T = path.tracker
+    T.current === s || throw(ArgumentError("another path now uses this tracker"))
     steps = s.accepted + s.rejected
     if steps + 1 >= T.options.max_steps
         path.state = drive_line(T, s, T.options.max_steps, false)
@@ -32,6 +50,7 @@ function step!(path::PathStepper)
             path.state = drive_line(T, s, steps, false)
         end
     end
+    T.current = path.state
     path
 end
 
@@ -88,14 +107,13 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
     precision = Int[]
     while !is_finished(path)
         s = path.state
-        frac = s.start_clock ? s.t : 1.0 - s.r
-        n = s.accepted
-        push!(t, t₁ + frac * (t₀ - t₁))
-        push!(Δt, min(s.Δt, 1.0 - frac) * abs(t₀ - t₁))
+        n, rejected = s.accepted, s.rejected
+        push!(t, _path_parameter(T, s))
+        push!(Δt, min(s.Δt, s.start_clock ? 1 - s.t : s.r) * abs(t₀ - t₁))
         step!(path)
         st = path.state
         a = st isa TrackerResult ? st.accepted_steps : st.accepted
-        st isa TrackerResult && a == n && st.rejected_steps == s.rejected && (pop!(t); pop!(Δt); break)
+        st isa TrackerResult && a == n && st.rejected_steps == rejected && (pop!(t); pop!(Δt); break)
         push!(accepted, a > n)
         push!(norm_x, maximum(abs, st.x; init = 0.0))
         push!(precision, precision_level(T))
@@ -139,14 +157,16 @@ end
 
 Base.broadcastable(T::Tracker) = Ref(T)
 
-struct _PathIterator{T}
+struct _PathIterator{T,R}
     tracker::T
     x::Vector{ComplexF64}
-    t₁::ComplexF64
-    t₀::ComplexF64
+    t₁::R
+    t₀::R
 end
 Base.IteratorSize(::Type{<:_PathIterator}) = Base.SizeUnknown()
-Base.eltype(::Type{<:_PathIterator}) = Tuple{Vector{ComplexF64},ComplexF64}
+Base.eltype(::Type{_PathIterator{T,R}}) where {T,R} = Tuple{Vector{ComplexF64},R}
+Base.show(io::IO, it::_PathIterator) =
+    print(io, "PathIterator(", it.t₁, " → ", it.t₀, ", ", it.tracker, ")")
 
 """
     iterator(T::Tracker, x₁, t₁ = 1.0, t₀ = 0.0)
@@ -160,8 +180,10 @@ for (x, t) in iterator(T, x₁, 1.0, 0.25)
 end
 ```
 """
-iterator(T::Tracker, x₁::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0) =
-    _PathIterator(T, Vector{ComplexF64}(x₁), ComplexF64(t₁), ComplexF64(t₀))
+function iterator(T::Tracker, x₁::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0)
+    R = t₁ isa Real && t₀ isa Real ? Float64 : ComplexF64
+    _PathIterator(T, Vector{ComplexF64}(x₁), R(t₁), R(t₀))
+end
 
 function Base.iterate(it::_PathIterator)
     path = init!(it.tracker, it.x; from = it.t₁, to = it.t₀)
@@ -175,8 +197,9 @@ function Base.iterate(it::_PathIterator, path)
         s = path.state
         s isa TrackerResult && is_success(s) && return (copy(s.x), it.t₀), path
         !(s isa TrackerResult) && accepted(s) > n || continue
-        frac = s.start_clock ? s.t : 1.0 - s.r
-        return (copy(s.x), it.t₁ + frac * (it.t₀ - it.t₁)), path
+        return (copy(s.x), typeof(it.t₁)(_path_parameter(it.tracker, s))), path
     end
     nothing
 end
+
+include("public.jl")

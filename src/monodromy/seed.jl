@@ -701,7 +701,7 @@ function _start_pair_tier3(
             end
             retarget_homotopy!(H, p_start, p_target)
             set_scale!(T, [x_init])
-            r = track(T, x_init)
+            r = _track_segment(T, x_init)
             is_success(r) || continue
             res = _polish_and_verify_pair(F, r.x, p0, cc; cond_cap = 1e13, strict_cert = is_over)
             res === nothing || return res

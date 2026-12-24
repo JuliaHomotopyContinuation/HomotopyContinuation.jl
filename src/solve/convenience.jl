@@ -3,7 +3,8 @@ export real_solutions, nreal, results, failed, singular, statistics, ResultStati
 
 """Build a system from expressions. Specify the variable order when it matters."""
 function solve(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
-        variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...)
+        variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
+        variable_groups = nothing, kwargs...)
     F = System(rows; variables, parameters, variable_groups)
     solve(F, args...; kwargs...)
 end
@@ -21,13 +22,14 @@ function certify(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
 end
 
 function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic};
-        variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...)
+        variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
+        variable_groups = nothing, kwargs...)
     paths_to_track(System(rows; variables, parameters, variable_groups); kwargs...)
 end
 
-"""Track the supplied zeros of G to F. A seed selects a phase for the start equations."""
+"""Track the supplied zeros of G to F. As in v2, `gamma = 1` preserves the supplied phase. Set `gamma = nothing` for a random phase."""
 function solve(G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVector;
-        seed = nothing, gamma = nothing, start_parameters = nothing, target_parameters = nothing,
+        seed = nothing, γ = 1, gamma = γ, start_parameters = nothing, target_parameters = nothing,
         projective = :auto, kwargs...)
     seed = _solve_seed(seed, get(kwargs, :checkpoints, nothing))
     g = _specialize_parameters(_unwrap_modelkit_system(G), start_parameters)
@@ -397,13 +399,14 @@ Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io -> 
 A summary of the result `R`: the number of paths by outcome, of solutions and of real solutions.
 For a [`MonodromyResult`](@ref) see [`MonodromyStatistics`](@ref).
 """
-statistics(R::Result) = ResultStatistics(length(R.records), nregular(R), nsingular(R),
+statistics(R::Result) = ResultStatistics(length(R.records), nregular(R), nsingular(R; counting_multiplicities = true),
     nfailed(R), nat_infinity(R), nexcess_solutions(R), nsolutions(R), nreal(R), R.stopped)
 
 """
     NewtonResult
 
-The result of [`newton`](@ref) with the fields `return_code`, `x`, `iterations` and `residual`. Use
+The result of [`newton`](@ref) with the fields `return_code`, `x`, `iterations` (also `iters`),
+`residual`, `accuracy` (the norm of the last correction), and `contraction_ratio`. Use
 `is_success(r)` and `solution(r)`.
 """
 struct NewtonResult
@@ -411,7 +414,14 @@ struct NewtonResult
     x::Vector{ComplexF64}
     iterations::Int
     residual::Float64
+    accuracy::Float64
+    contraction_ratio::Float64
 end
+NewtonResult(code, x, k, residual) = NewtonResult(code, x, k, residual, NaN, NaN)
+Base.getproperty(r::NewtonResult, s::Symbol) = s === :iters ? r.iterations : getfield(r, s)
+Base.propertynames(::NewtonResult, private::Bool = false) = (fieldnames(NewtonResult)..., :iters)
+accuracy(r::NewtonResult) = r.accuracy
+residual(r::NewtonResult) = r.residual
 is_success(r::NewtonResult) = r.return_code === :success
 Base.show(io::IO, ::MIME"text/plain", r::NewtonResult) = _print_block(io -> _print_fieldnames(io, r), io)
 """
@@ -435,40 +445,76 @@ function _newton_nonzero_probe(G::InterpretedSystem, y::Vector{ComplexF64}, p)
     any(z -> isfinite(z) && !iszero(z), up)
 end
 
-"""
-    newton(F, x, p = nothing; max_iters = 10, tol = 1e-12)
+export NewtonCache
 
-Refine a point with Newton or least squares steps. Require both a small
-coordinate correction and a small residual. This is a numerical test.
 """
-function newton(F::_StartSystemInput, x::AbstractVector, p = nothing;
-        max_iters::Integer = 10, tol::Real = 1e-12)
-    G = _unwrap_interpreted_system(F)
+    NewtonCache(F)
+
+Preallocate storage for repeated calls to [`newton`](@ref) on one system.
+Use a separate cache for each concurrent call.
+"""
+struct NewtonCache
+    work::CertifyCache
+end
+NewtonCache(F::_StartSystemInput) = NewtonCache(certify_cache(_unwrap_interpreted_system(F)))
+Base.show(io::IO, c::NewtonCache) = print(io, "NewtonCache(", join(size(c.work.F), "×"), ")")
+
+"""
+    newton(F, x, p = nothing, norm = InfNorm(), cache = NewtonCache(F); options...)
+
+Refine a point by Newton or least squares steps. Require both a small
+coordinate correction and a small residual. This is a numerical test.
+
+Use `atol` and `rtol` for the tolerances, `max_iters` for the iteration limit,
+and `max_abs_norm_first_update` or `max_rel_norm_first_update` to reject a
+large initial step. `contraction_factor` sets the required decrease between
+successive steps for the first `min_contraction_iters` iterations.
+"""
+function newton(F::_StartSystemInput, x::AbstractVector, p = nothing,
+        N::AbstractNorm = InfNorm(), cache::NewtonCache = NewtonCache(F);
+        max_iters::Integer = 20, tol::Real = 1e-12, atol::Real = tol, rtol::Real = atol,
+        extended_precision::Bool = true, contraction_factor::Real = 1.0,
+        min_contraction_iters::Integer = typemax(Int), max_abs_norm_first_update::Real = Inf,
+        max_rel_norm_first_update::Real = max_abs_norm_first_update)
+    c = cache.work
+    G = _checked_cache_system(F, c)
     length(x) == size(G, 2) || throw(DimensionMismatch("invalid point dimension"))
     ModelKit.nparameters(G) == (isnothing(p) ? 0 : length(p)) || throw(DimensionMismatch("invalid parameters"))
-    max_iters >= 0 && isfinite(tol) && tol > 0 || throw(ArgumentError("invalid iteration limit or tolerance"))
+    max_iters >= 0 && isfinite(atol) && isfinite(rtol) && atol >= 0 && rtol >= 0 &&
+        max(atol, rtol) > 0 || throw(ArgumentError("invalid iteration limit or tolerance"))
     y = Vector{ComplexF64}(x)
-    c = certify_cache(G)
     isnothing(p) || (c.pd .= p)
+    scale = N(y)
+    threshold = max(atol, rtol * scale)
+    previous = ratio = NaN
+    a = contraction_factor
     for k in 0:max_iters
         all(isfinite, y) || return NewtonResult(:nonfinite, y, k, Inf)
         ok = jacobian_lu!(c, y, p)
-        dd_residual!(c, y, p)
+        extended_precision && dd_residual!(c, y, p)
         residual = LinearAlgebra.norm(c.u, Inf)
         isfinite(residual) || return NewtonResult(:nonfinite, y, k, Inf)
         if iszero(residual)
-            if ok || _newton_nonzero_probe(G, y, p)
-                return NewtonResult(:success, y, k, 0.0)
-            end
-            return NewtonResult(:singular, y, k, 0.0)
+            code = ok || _newton_nonzero_probe(G, y, p) ? :success : :singular
+            return NewtonResult(code, y, k, 0.0, 0.0, k > 0 ? 0.0 : NaN)
         end
         ok || return NewtonResult(:singular, y, k, residual)
         LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
         all(isfinite, c.Δ) || return NewtonResult(:nonfinite, y, k, residual)
-        if residual <= tol && all(i -> abs(c.Δ[i]) <= tol * max(1, abs(y[i])), eachindex(y))
-            return NewtonResult(:success, y, k, residual)
+        step = N(c.Δ)
+        ratio = step / previous
+        if k == 0 && (step > max_abs_norm_first_update || step > max_rel_norm_first_update * scale)
+            return NewtonResult(:rejected, y, k, residual, step, ratio)
         end
-        k == max_iters && return NewtonResult(:max_iters, y, k, residual)
+        if residual <= threshold && step <= threshold
+            return NewtonResult(:success, y, k, residual, step, ratio)
+        end
+        k == max_iters && return NewtonResult(:max_iters, y, k, residual, step, ratio)
+        if k > 0 && k < min_contraction_iters && step >= a * previous
+            return NewtonResult(:rejected, y, k, residual, step, ratio)
+        end
+        k > 0 && (a *= a)
+        previous = step
         y .-= c.Δ
     end
 end

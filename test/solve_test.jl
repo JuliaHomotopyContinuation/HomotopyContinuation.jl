@@ -142,7 +142,7 @@ end
         # Griewank–Osborne: a triple root at 0 (one cycle of winding number 3), 3 at infinity
         H, S = td(u -> [29 // 16 * u[1]^3 - 2u[1] * u[2], u[1]^2 - u[2]], [3, 2])
         R = solve(H, S; endgame = EndgameOptions())
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (0, 3, 3, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (0, 3, 3, 0)
         @test length(R.clusters) == 1
         @test R.clusters[1].multiplicity == 3 && R.clusters[1].windings == [3, 3, 3]
         @test R.clusters[1].consistent && R.clusters[1].isolated === true
@@ -153,7 +153,7 @@ end
         # (#574): the 3 singular paths form a complete 3-cycle, the 4th path is regular
         H, S = td(u -> [u[1]^3 * (u[1] - 0.01)], [4])
         R = solve(H, S)
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (1, 3, 0, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (1, 3, 0, 0)
         @test length(R.clusters) == 1 && R.clusters[1].windings == [3, 3, 3]
         @test is_complete(R) && abs(only(only(solutions(R))) - 0.01) < 1e-12
         # stress test sparse6: 8 regular, 10 at infinity. The confirmation of diverging
@@ -172,7 +172,7 @@ end
             (-1.3504535606020072 + 0.0732522567310765im) * u[1]^2 +
             (0.17302006113631987 - 0.9041354372078858im) * u[1]], [2, 3, 3])
         R = solve(H, S)
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (8, 0, 10, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (8, 0, 10, 0)
         @test is_complete(R)
         # parameters that change by up to 1e30 relative to their targets: solve runs through
         # a generic intermediate point (normalize), with the same records and counts
@@ -212,7 +212,7 @@ end
         H, S = td(u -> [2.3u[1]^2 + 1.2u[2]^2 + 3u[1] - 2u[2] + 3,
             2.3u[1]^2 + 1.2u[2]^2 + 5u[1] + 2u[2] - 5], [2, 2])
         R = solve(H, S; endgame = EndgameOptions(), expected = 2, certify = :mild)
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (2, 0, 2, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (2, 0, 2, 0)
         @test is_complete(R)
         @test ndistinct_certified(R.certification) == 2
         # Valuation-guided projective chart + Krawczyk boundary proof certifies both

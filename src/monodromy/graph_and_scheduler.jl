@@ -891,7 +891,7 @@ end
 # Raising precision near the failed step cannot repair the earlier trajectory.
 # Keep the original diagnostics if restarting the same segment does not help.
 @noinline function _retry_small_step(T::Tracker, start, failed::TrackerResult)
-    retry = track(T, ComplexDF64.(start))
+    retry = _track_segment(T, ComplexDF64.(start))
     @debug "monodromy_precision_retry" status=retry.status
     is_success(retry) ? retry : failed
 end
@@ -915,7 +915,7 @@ function _track_prepared_chunk!(
         batch_track_chunk!(w.W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
         @inbounds for k = 1:m
-            w.sink.results[k] = track(T, starts[k])
+            w.sink.results[k] = _track_segment(T, starts[k])
         end
     end
     T
@@ -1486,6 +1486,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                                     R_k += 1
                                 end
                             else # :new
+                                _save_arrival!(dst_pool, oid_dst, j.starts[k], w.sink.results[k])
                                 if orbit_batches !== nothing
                                     ob = orbit_batches[idx]
                                     for oi = 2:length(ob)
@@ -1827,6 +1828,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             if verdict === :duplicate
                                 oid_dst != cur_oids[k] && (R_k += 1)
                             else
+                                _save_arrival!(hub_pool, oid_dst, cur_pts[k], w.sink.results[k])
                                 if opts.symmetry !== nothing
                                     _, kc_sym, ac_sym = _close_orbit!(hub_pool, oid_dst,
                                         opts.symmetry, F_core, w.cc, w.dc, w.cand_buf, w.lift_ctx)

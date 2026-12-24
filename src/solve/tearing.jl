@@ -483,7 +483,7 @@ end
         R_core, F_lift, ev_dd, core_idx, n_full, H.q, q_dd, att_p_dd, x_dd_buf, out_dd_buf)
 
     seconds = copy(R_core.seconds)
-    ok_idx = Int[i for i in eachindex(lifted_records) if is_success(lifted_records[i])]
+    ok_idx = Int[i for i in eachindex(lifted_records) if is_nonsingular(lifted_records[i])]
     lifted_cert = if R_core.certification === nothing
         nothing
     else
@@ -507,7 +507,7 @@ end
     # path indices `I_bad`, solve `H` untorn on `starts[I_bad]`, and merge back cleanly.
     bad_set = Set{Int}()
     for r in lifted_records
-        if is_success(r)
+        if is_nonsingular(r)
             # A product can overflow even when all retained coordinates are finite.
             all(isfinite, r.x) || push!(bad_set, r.start)
         elseif r.kind !== :singular && r.kind !== :at_infinity &&
@@ -562,7 +562,7 @@ end
         end
     end
     if R_fb.certification !== nothing
-        ok_fb = Int[j for j in eachindex(R_fb.records) if is_success(R_fb.records[j])]
+        ok_fb = Int[j for j in eachindex(R_fb.records) if is_nonsingular(R_fb.records[j])]
         for (k, j) in enumerate(ok_fb)
             if k ≤ length(R_fb.certification.certificates)
                 cert_by_rec[I_bad[j]] = R_fb.certification.certificates[k]

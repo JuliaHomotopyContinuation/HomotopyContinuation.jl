@@ -160,7 +160,7 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
     q_end = vcat(-b, a)
     R = solve(ParameterHomotopy(F_move, q_start, q_end), init_states;
         targets = :regular, verify = :all, certify = :none, workers, progress = nothing)
-    base_states = _Point[r.x for r in R.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
+    base_states = _Point[r.x for r in R.records if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)]
     if length(base_states) != deg
         # Retry via random intermediate line
         u_mid = randn(rng, ComplexF64, k)
@@ -168,10 +168,10 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
         q_mid = vcat(u_mid, d_mid)
         R1 = solve(ParameterHomotopy(F_move, q_start, q_mid), init_states;
             targets = :regular, verify = :none, certify = :none, workers, progress = nothing)
-        mid_pts = _Point[r.x for r in R1.records if is_success(r)]
+        mid_pts = _Point[r.x for r in R1.records if is_nonsingular(r)]
         R2 = solve(ParameterHomotopy(F_move, q_mid, q_end), mid_pts;
             targets = :regular, verify = :none, certify = :none, workers, progress = nothing)
-        base_states = _Point[r.x for r in R2.records if is_success(r)]
+        base_states = _Point[r.x for r in R2.records if is_nonsingular(r)]
     end
     length(base_states) == deg || throw(ArgumentError(
         "failed to move all $deg witnesses onto base toric line (got $(length(base_states)))"))
@@ -229,7 +229,7 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
     R_eep = solve(ParameterHomotopy(O.toric_interp, λ0, λ_eep), O.base_states;
         targets = :regular, verify = :none, certify = :none, endgame = nothing,
         workers, progress = nothing)
-    if length(R_eep.records) == d && all(is_success, R_eep.records)
+    if length(R_eep.records) == d && all(is_nonsingular, R_eep.records)
         max_ds = maximum(j -> abs(R_eep.records[j].x[1] - O.base_states[j][1]) /
                               max(1.0, abs(O.base_states[j][1])), 1:d)
         if max_ds < 1e-9
@@ -273,7 +273,7 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
         T_tr = Tracker(H; options = opts_tr)
 
         for (pos, pid) in enumerate(active_ids)
-            r = track(T_tr, active_states[pos]; from = 1.0, to = 0.0)
+            r = _track_segment(T_tr, active_states[pos]; from = 1.0, to = 0.0)
             if !is_success(r) || !all(isfinite, r.x)
                 # If path blew up during the step, check whether previous s was already large & growing!
                 if abs(prev_s[pid]) > 50.0 * t_scale && abs(prev_s[pid]) > 1.3 * abs(prev2_s[pid])

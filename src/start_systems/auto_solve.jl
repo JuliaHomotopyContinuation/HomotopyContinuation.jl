@@ -811,8 +811,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
     end
     F, n_fixed, proj_groups = _projective_patch_info(F, get(d, :variable_groups, nothing),
         seed, projective)
-    projective === false && size(F, 1) < size(F, 2) &&
-        throw(ArgumentError("too few equations for an affine solve"))
+    size(F, 1) < size(F, 2) && _throw_underdetermined(size(F)...)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
     if _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)

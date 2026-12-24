@@ -181,6 +181,7 @@ function _seed_initial_pool!(
         verdict === :rejected && prep.krawczyk_calls > 0 && (stats.discarded_uncertified += 1)
         stats.arb_escalations += extra_arb
         if verdict === :new
+            pool.arrivals[pool.orbit_rep_point[oid]] = (copy(x), nothing)
             if opts.symmetry !== nothing
                 _, kc_sym, ac_sym = Base.inferencebarrier(_close_orbit!)(pool, oid, opts.symmetry,
                     F_core, cc, dc, cand_buf, lift_ctx)::Tuple{Int,Int,Int}
@@ -265,11 +266,12 @@ Base.@nospecializeinfer @noinline function _transport_monodromy_return(@nospecia
         workers = eff_workers, tearing = :none)
     stats.seconds[:track] += time() - t_tr
     stats.tracked_paths += nstarts
-    stats.tracking_failures += count(!is_success, R_back.records)
+    stats.tracking_failures += count(!is_nonsingular, R_back.records)
 
     # A complete generic fiber can still lose paths or coalesce at the
     # requested parameters. Keep partial results, with consistent indices.
-    sols_out = solutions(R_back)
+    records = nonsingular(R_back)
+    sols_out = solution.(records)
     cert_out = R_back.certification
     groups_out = groups
     if length(sols_out) != nstarts
@@ -278,7 +280,7 @@ Base.@nospecializeinfer @noinline function _transport_monodromy_return(@nospecia
         kept = Int[]
         ok_pos = 0
         for rec in R_back.records
-            is_success(rec) || continue
+            is_nonsingular(rec) || continue
             ok_pos += 1
             rec.start in dup && continue
             push!(kept, ok_pos)
@@ -292,7 +294,7 @@ Base.@nospecializeinfer @noinline function _transport_monodromy_return(@nospecia
             cert_out = CertificationResult(cs, distinct_classes(cs)...)
         end
     end
-    p_out, sols_out, groups_out, cert_out, is_complete(R_back)
+    p_out, sols_out, groups_out, cert_out, is_complete(R_back), records
 end
 
 # Assemble final solutions, orbits, and lifted certification from the winning node `win_nid`
@@ -332,8 +334,12 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
     p_out = p_win
     return_ok = true
     if need_transport
-        p_out, sols, groups, cert, return_ok = Base.inferencebarrier(_transport_monodromy_return)(
-            F_orig, G, sols, groups, p_win, p0_target::Vector{ComplexF64}, stats, eff_workers)::Tuple{Vector{ComplexF64},Vector{Vector{ComplexF64}},Vector{Vector{Int}},Union{Nothing,CertificationResult},Bool}
+        p_out, sols, groups, cert, return_ok, records = Base.inferencebarrier(_transport_monodromy_return)(
+            F_orig, G, sols, groups, p_win, p0_target::Vector{ComplexF64}, stats, eff_workers)::Tuple{
+                Vector{ComplexF64},Vector{Vector{ComplexF64}},Vector{Vector{Int}},
+                Union{Nothing,CertificationResult},Bool,Vector{PathResult}}
+    else
+        records = _monodromy_records(sols, ids, win_pool.arrivals)
     end
     # Distinct ordered roots can represent the same class after lifting or
     # return transport. Never report a complete result after losing a class.
@@ -342,6 +348,7 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
         if length(kept) != length(sols)
             return_ok = false
             sols = sols[kept]
+            records = records[kept]
             groups = [Int[i] for i in eachindex(sols)]
             if cert !== nothing
                 cs = SolutionCertificate[_reindex_certificate(cert.certificates[i], k)
@@ -382,6 +389,7 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
         eff_workers,
         opts.seed,
         opts.tearing,
+        records,
     )
 end
 
@@ -420,7 +428,7 @@ Base.@nospecializeinfer @noinline function _recenter_monodromy_starts(@nospecial
         targets = :regular, profile = :default,
         certify = :none, verify = :none, endgame = nothing,
         workers = eff_workers, tearing = :none)
-    moved = Vector{ComplexF64}[r.x for r in R_rec.records if is_success(r)]
+    moved = Vector{ComplexF64}[r.x for r in R_rec.records if is_nonsingular(r)]
     stats.tracked_paths += length(starts_core)
     if !isempty(moved)
         return p_cand, moved, true
@@ -590,6 +598,7 @@ Base.@nospecializeinfer function _monodromy_input(@nospecialize(F), mode::Symbol
     end
     mode !== :slice && (F = _to_monodromy_system(F))
     # As in v2, `options` can also contain the options of the search.
+    isnothing(options) && return F, _monodromy_options(F, mode; _solve_options(; kwargs...)...)
     options isa NamedTuple && return F, _monodromy_options(F, mode; _solve_options(; options..., kwargs...)...)
     options isa MonodromyOptions || return F, _monodromy_options(F, mode; _solve_options(; options, kwargs...)...)
     changes = _solve_options(; kwargs...)
@@ -975,7 +984,7 @@ Base.@nospecializeinfer @noinline function _build_bilinear_trace_fiber(F_sys::Mo
             targets = :regular, profile = :default,
             certify = :none, verify = :none, endgame = nothing,
             workers = eff_workers, tearing = :none, normalize = Inf)
-        Y_qq = Vector{ComplexF64}[r.x for r in R_qq.records if is_success(r)]
+        Y_qq = Vector{ComplexF64}[r.x for r in R_qq.records if is_nonsingular(r)]
         isempty(Y_qq) && continue
         M_t = Matrix{ComplexF64}(undef, n, length(Y_qq))
         @inbounds for (c_i, y) in enumerate(Y_qq), r_i = 1:n
@@ -1085,13 +1094,13 @@ Base.@nospecializeinfer @noinline function _numerical_completeness(@nospecialize
             targets = :regular, profile = :default,
             certify = :none, verify = :none, endgame = nothing,
             workers = eff_workers, tearing = :none, normalize = Inf)
-        all(is_success, R1.records) || continue
+        all(is_nonsingular, R1.records) || continue
         pts1 = Vector{ComplexF64}[r.x for r in R1.records]
         R2 = solve(ParameterHomotopy(G_bilin, p_1, p_2), pts1;
             targets = :regular, profile = :default,
             certify = :none, verify = :none, endgame = nothing,
             workers = eff_workers, tearing = :none, normalize = Inf)
-        all(is_success, R2.records) || continue
+        all(is_nonsingular, R2.records) || continue
         X1_f64 = pts1
         X2_f64 = Vector{ComplexF64}[r.x for r in R2.records]
         γ_used = γ
@@ -1220,7 +1229,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
                     targets = :regular, profile = :default,
                     certify = :none, verify = :none, endgame = nothing,
                     workers = eff_workers, tearing = :none, normalize = Inf)
-                starts_d = Vector{ComplexF64}[r.x for r in R_d.records if is_success(r)]
+                starts_d = Vector{ComplexF64}[r.x for r in R_d.records if is_nonsingular(r)]
                 isempty(starts_d) && break
                 R_bilin = monodromy_solve(G_bilin, starts_d, p_d; projective = false,
                     parameter_sampler = bilin_sampler, max_loops_no_progress = 6,
@@ -1234,7 +1243,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
                     workers = eff_workers, tearing = :none, normalize = Inf)
                 added_aux = false
                 for rec in R_back.records
-                    is_success(rec) || continue
+                    is_nonsingular(rec) || continue
                     yb = rec.x
                     if abs(yb[end]) < 1e-4
                         x_cand = ComplexF64[yb[i] for i = 1:n]
@@ -1288,6 +1297,12 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
 end
 
 export find_start_pair, verify_solution_completeness
+"""
+    find_start_pair(F; options...)
+
+Try to find a pair `(x, p)` such that `F(x, p) = 0`.
+See [`start_pair`](@ref) for the sampling methods and options.
+"""
 const find_start_pair = start_pair
 
 """Run the numerical trace test on a supplied regular parameter fiber."""

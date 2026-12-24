@@ -221,7 +221,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
     best_rho = NaN
 
     for ρ in radii
-        r_step = track(T, x_cur; from = t_cur, to = ComplexF64(ρ))
+        r_step = _track_segment(T, x_cur; from = t_cur, to = ComplexF64(ρ))
         is_success(r_step) || break
         x_cur = copy(r_step.x)
         t_cur = ComplexF64(ρ)
@@ -241,7 +241,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
             for k in 1:loop_points
                 c_prev = ρ * cis(2 * Base.pi * (k - 1) / loop_points)
                 c_next = ρ * cis(2 * Base.pi * k / loop_points)
-                rl = track(T, x_loop; from = c_prev, to = c_next)
+                rl = _track_segment(T, x_loop; from = c_prev, to = c_next)
                 if !is_success(rl)
                     ok_loop = false
                     break
@@ -353,7 +353,7 @@ function _fiber_homogenized_closure_check(PW::PseudoWitnessSet, y::Vector{Comple
     limits = _Point[]
     all_res = true
     for r in R.records
-        if is_success(r) || ((r.status === :singular || r.kind === :singular) && all(isfinite, r.x))
+        if is_nonsingular(r) || ((r.status === :singular || r.kind === :singular) && all(isfinite, r.x))
             u_end = r.x[1:m]
             push!(limits, copy(u_end))
             if LinearAlgebra.norm(u_end - y, Inf) <= max(Float64(tol), 1e-5) * y_scale
@@ -472,7 +472,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
             next_spec = _row_scale_spec(S_next)
             next_pts = _Point[]
             for r in R.records
-                if is_success(r) && all(isfinite, r.x)
+                if is_nonsingular(r) && all(isfinite, r.x)
                     ref_r = _refine_dd_system(F_next, [r.x]; workers = 1)
                     x_dd = ref_r.points[1]
                     x_f = ComplexF64.(x_dd)
@@ -645,7 +645,7 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     # Guard against divergent paths (e.g. s ~ t^{-2} ~ 1e16) masquerading as finite singular lifts
     lift_norm_cap = 1e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), reps))
     for (i, r) in enumerate(R.records)
-        if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+        if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
             x_dd = only(_refine_dd_batch(F_param, [r.x], p_y_dd, 1))
             x_f = ComplexF64.(x_dd)
             r_dd = _dd_scaled_residual(full_spec, x_dd)
@@ -1179,7 +1179,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         raw_pts = _Point[]
         n_reg = n_exc = n_inf = n_susp = n_fail = 0
         for r in R.records
-            if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+            if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
                 x1_e = r.x[1:n1]
                 x2_e = r.x[(n1 + m + 1):(n1 + m + n2)]
                 push!(raw_pts, vcat(x1_e, x2_e))

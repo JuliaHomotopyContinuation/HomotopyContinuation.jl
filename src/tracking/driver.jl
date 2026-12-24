@@ -8,6 +8,30 @@ end
 
 _can_extend(r::TrackerResult) = r.reason === :budget_progressing && r.t ≥ 0.5
 
+# Test each coordinate separately. A large coordinate must not hide a bad
+# start in another variable. Allow absolute errors near a zero coordinate.
+function _valid_start_correction(x, Δx)
+    for i in eachindex(x, Δx)
+        isfinite(x[i]) && abs(Δx[i]) <= 1e-6 * max(1.0, abs(x[i])) || return false
+    end
+    true
+end
+
+# For more equations than variables a least-squares correction can vanish
+# even if the residual is large. Check the original rows in this case.
+function _consistent_start(T::Tracker, x)
+    length(T.u) == length(x) && return true
+    _homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, 1.0, nothing, false)
+    for i in eachindex(T.u)
+        scale = 0.0
+        for j in eachindex(x)
+            scale += abs(T.U[i, j]) * max(1.0, abs(x[j]))
+        end
+        abs(T.u[i]) <= 1e-6 * scale || return false
+    end
+    true
+end
+
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
 Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
@@ -18,14 +42,14 @@ Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
         @nospecialize(extension::Union{Nothing,RetryExtension{Tag}} = nothing);
-        @nospecialize(workspace::Union{Nothing,TrackState} = nothing)) where {H,Seg,L,Tag}
-    _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace)
+        @nospecialize(workspace::Union{Nothing,TrackState} = nothing), check_start::Bool = false) where {H,Seg,L,Tag}
+    _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start)
 end
 
 Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         @nospecialize(x₀::AbstractVector), limit::Int, pause::Bool,
         @nospecialize(blowup_σ), blowup_thresh::Float64, dd_limit::Int,
-        @nospecialize(extension), @nospecialize(workspace))
+        @nospecialize(extension), @nospecialize(workspace), check_start::Bool)
     set_active_start!(T.homotopy, x₀)
     opts = T.options
     st = if workspace === nothing
@@ -53,7 +77,24 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         ok || (@static WASM_BUILD ? _init_escalate!(T, st) :
             Base.inferencebarrier(_init_escalate!)(T, st)::Bool)
     end
-    if !init_ok
+    if check_start
+        # The Taylor solves leave the initial Newton correction in T.Δx.
+        # A large correction can be rounding error on an ill-conditioned start.
+        valid = init_ok && _valid_start_correction(st.x, T.Δx)
+        if init_ok && !valid && precision_level(T) == 0 && _is_solver_homotopy(T.homotopy) &&
+                T.options.max_precision !== :float64
+            init_ok = @static WASM_BUILD ? _init_escalate!(T, st) :
+                Base.inferencebarrier(_init_escalate!)(T, st)::Bool
+            valid = init_ok && _valid_start_correction(st.x, T.Δx)
+        end
+        if !valid || !_consistent_start(T, st.x)
+            singular = !init_ok && st.solves == 0 && all(isfinite, st.x) && all(isfinite, T.U)
+            code = singular ? :terminated_invalid_startvalue_singular_jacobian :
+                :terminated_invalid_startvalue
+            return TrackerResult(code, st.x, 0.0, NaN, 0, 0, st.factorizations, st.solves,
+                nothing, :invalid_start, 0, NaN, nothing)
+        end
+    elseif !init_ok
         return TrackerResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
             st.factorizations, st.solves)
     end

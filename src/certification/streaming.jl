@@ -28,10 +28,10 @@ end
 Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = _print_block(io) do io
     _print_header(io, "CertificationSummary")
     println(io, "• $(s.certified) certified $(_plural("interval", s.certified)) ",
-        "($(s.real) real, $(s.certified - s.real) complex)")
+        "($(s.real) real, $(s.certified - s.real) without a proof of reality)")
     println(io, "• $(s.failed) not certified")
     println(io, "• $(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
-        "($(s.distinct_real) real, $(s.distinct - s.distinct_real) complex)")
+        "($(s.distinct_real) real, $(s.distinct - s.distinct_real) without a proof of reality)")
     # Information that v2 did not have.
     s.undecided && _println_warning(io,
         "• distinctness not proven (overlapping intervals), see distinctness_proven")
@@ -179,7 +179,7 @@ end
 
 # Keep one producer for ResultIterator. Its solver owns mutable workspaces.
 _cert_candidates(it::ResultIterator) =
-    (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_success(r))
+    (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_nonsingular(r))
 _cert_candidates(xs) = xs
 
 Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @nospecialize(p),
@@ -202,7 +202,8 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         base = isnothing(d) ? done : 0
         resize!(cs, base + n)
         each_path(view(caches, 1:min(n, length(caches))), n) do cc, j
-            cs[base + j] = certify_endpoint!(cc, points[j], p, done + j; options...)
+            c = certify_endpoint!(cc, points[j], p, done + j; options...)
+            cs[base + j] = isnothing(d) ? _with_candidate(c, points[j]) : c
         end
         done += n
         empty!(points)
@@ -236,7 +237,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
     if xs isa ResultIterator
         for r in xs
             seen += 1
-            if is_success(r)
+            if is_nonsingular(r)
                 push!(points, isnothing(r.x_ext) ? r.x : r.x_ext)
                 length(points) == batch_size && flush_batch!()
             elseif show_progress && seen % batch_size == 0
@@ -259,7 +260,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
             classes, undecided = _tighten_undecided_certificates!(
                 cs, undecided, first(caches), p, options.real_system, options.max_precision)
         end
-        return CertificationResult(cs, classes, undecided)
+        return CertificationResult(cs, classes, undecided, first(caches).F.cache.f64.eval.sequence)
     end
     store = d.roots
     seekend(store.io)

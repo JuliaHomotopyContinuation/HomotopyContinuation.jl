@@ -102,7 +102,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
         @nospecialize(dup_caches), @nospecialize(batches))
     if iszero(eo.max_total_cost)
         for rec in records
-            if is_success(rec)
+            if is_nonsingular(rec)
                 set_verdict!(rec, EndgameResult(:failed, rec.x, 0, Inf, NaN, r_e, 0, :budget_exhausted))
             else
                 rec.kind = :failed
@@ -139,7 +139,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     sizehint!(ok_idx, length(records))
     for i in eachindex(records)
         rec = records[i]
-        if is_success(rec)
+        if is_nonsingular(rec)
             boundary[rec.start] = copy(rec.x)
             boundary_ext[rec.start] = rec.x_ext
             push!(ok_idx, i)
@@ -287,7 +287,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
     uncertified_owners = Vector{ComplexF64}[]
     pending = Pair{Int,SolutionCertificate}[]
     for rec in records
-        is_success(rec) || continue
+        is_nonsingular(rec) || continue
         c = certs[rec.start]
         have_cert = c !== nothing && is_certified(c)
         if have_cert
@@ -331,6 +331,7 @@ function _run_endgame_record!(rec::PathResult, Ew::Endgame, xb, r_e::Float64,
         certs, counter; defer_singular::Bool = true, prefix_in = :compute,
         skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true)
     res = endgame(Ew, xb, r_e; defer_singular, prefix_in, skip_regular_finish, allow_endgame_detour)
+    rec.valuation = Ew.valuation
     set_verdict!(rec, res)
     certs === nothing || (certs[rec.start] = res.kind === :regular ? Ew.last_cert : nothing)
     counter === nothing || _advance_paths!(counter; _outcome_counts((rec,), 1:1)...)

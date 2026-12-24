@@ -368,7 +368,7 @@ import Arblib, Serialization
         ]
         R_sing = solve(ParameterHomotopy(F_sing, p_s0, p_s1), st_sing; certify = :mild, workers = 1)
         @test is_complete(R_sing)
-        @test nsingular(R_sing) == 2
+        @test nsingular(R_sing; counting_multiplicities = true) == 2
         @test length(R_sing.clusters) == 1
         @test R_sing.clusters[1].multiplicity == 2
         @test R_sing.clusters[1].consistent

@@ -46,7 +46,8 @@ end
         target_solutions_count = 1, opts...)
     @test is_success(M)
     @test nresults(M) == ncertified_distinct(M) == 1
-    @test results(M) == solutions(M)
+    @test results(M) isa Vector{PathResult}
+    @test solution.(results(M)) == solutions(M)
     @test ndiscarded_uncertified(M) == 0
     @test seed(M) == 41
     @test MonodromyOptions(reuse_loops = :none).graph === :petal
@@ -168,9 +169,11 @@ end
     opts = (; seed = 1, show_progress = false, threading = false)
     N = nid(System(rows, [x, y, z]); opts...)
     S, P, L = pick(N, 2, 2), pick(N, 2, 1), pick(N, 1, 1)
-    @test dd(S ∩ P) == dd(S ∩ z) == dd(z ∩ S) == [(1, 2)]
-    @test dd(S ∩ L) == [(0, 1), (0, 1)]
-    @test dd(P ∩ L) == [(0, 1)]
+    @test dd([S ∩ P, S ∩ z, z ∩ S]) == fill((1, 2), 3)
+    @test dd([S ∩ L, P ∩ L]) == [(0, 2), (0, 1)]
+    @test dd(intersect_witness_sets(S, P)) == [(1, 2)]
+    @test dd(intersect_witness_sets(S, L)) == [(0, 1), (0, 1)]
+    @test dd(intersect_witness_sets(P, L)) == [(0, 1)]
     @test isempty(singular_locus(S))
     @test length(ed_critical_points(S, [1.0, 2, 3]).points) == 2
     @test local_algebra(S, [0, 0, 1]).multiplicity == 1
@@ -179,5 +182,70 @@ end
     S, P = pick(N, 2, 2), pick(N, 2, 1)
     @test_logs (:warn, r"can be incomplete") match_mode = :any S ∩ P
     @test_logs (:warn, r"can be incomplete") match_mode = :any S ∩ z
-    @test dd(S ∩ (x - y)) == [(1, 2)]
+    @test dd([S ∩ (x - y)]) == [(1, 2)]
+end
+
+@testset "Witness results follow the selected points" begin
+    @var x y
+    F = System([x^2 + y^2 - 5], [x, y])
+    L = LinearSubspace([1 1], [-1])
+    opts = (; seed = 41, threading = false, show_progress = false)
+    W = witness_set(F, L; opts...)
+    @test results(W) isa Vector{PathResult}
+    @test solution.(results(W)) == solutions(W)
+    @test all(is_nonsingular, results(W))
+    # A direct univariate solve need not have tracked paths.
+    @test isnothing(results(WitnessSet(F, L, solutions(W))))
+    @test results(WitnessSet(F, L, results(W))) == results(W)
+    # Force the general slice solve, including the checkpoint replay.
+    store = MemoryCheckpoints()
+    for _ in 1:2
+        V = witness_set(F, L; checkpoints = store, opts...)
+        @test solution.(results(V)) == solutions(V)
+        @test all(r -> steps(r) > 0, results(V))
+        @test sort(path_number.(results(V))) == [1, 2]
+    end
+    moved = witness_set(W, LinearSubspace([1 0], [1]); opts...)
+    @test solution.(results(moved)) == solutions(moved)
+    @test sort(last.(real.(solutions(moved)))) ≈ [-2, 2]
+    @test all(x -> first(x) ≈ 1, solutions(moved))
+    @test all(r -> steps(r) > 0, results(moved))
+    @test all(V -> solution.(results(V)) == solutions(V), decompose(moved; opts...))
+    @test membership([1, 2], W; atol = 1e-10, rtol = 0.0) === true
+    @test membership([[1, 2], [2, 2]], W; rtol = 1e-9) == [true, false]
+    @test_throws ArgumentError membership([1, 2], W; atol = -1)
+    @test_throws ArgumentError membership([1, 2], W; tol = 1e-5, rtol = 1e-5)
+
+    # All accepted points on the same slice form one set, even for two isolated points.
+    line = witness_set(System([x - 1], [x, y]); opts...)
+    for cut in (intersect(W, x - 1; opts...), intersect(W, line; opts...))
+        @test cut isa WitnessSet
+        @test (dim(cut), degree(cut)) == (0, 2)
+        @test sort(last.(real.(solutions(cut)))) ≈ [-2, 2]
+        @test all(x -> first(x) ≈ 1, solutions(cut))
+    end
+    @test isempty(intersect(line, x - 2; opts...))
+    pair = witness_set(System([(x - 1) * (y - 2)], [x, y]); opts...)
+    mixed = intersect(pair, (x - 1) * (x - 3); opts...)
+    @test sort([(dim(V), degree(V)) for V in mixed]) == [(0, 1), (1, 1)]
+end
+
+@testset "Decomposition seeds and undecided components" begin
+    @var x y
+    F = System([x^2 - y - 1], [x, y])
+    opts = (; show_progress = false, threading = false)
+    D = nid(F; opts...)
+    @test seed(D) isa Integer && seed(D) != seed(nid(F; opts...))
+    @test occursin(sprint(show, seed(D)), sprint(show, MIME"text/plain"(), D))
+    replay = nid(F; seed = seed(D), max_codim = nothing, opts...)
+    @test solutions(only(D)) ≈ solutions(only(replay))
+    @test seed(nid(F; checkpoints = MemoryCheckpoints(), opts...)) == 0
+    @test seed(NumericalIrreducibleDecomposition(components(D), 41)) == 41
+    @test NumericalIrreducibleDecomposition(D) === D
+    @test degree(only(regeneration(F; max_codim = nothing, seed = nothing, opts...))) == 2
+    U = nid(F; max_loops_no_progress = 0, seed = 41, opts...)
+    @test isempty(degrees(U)) && isempty(witness_sets(U))
+    @test ncomponents(U) == n_components(U) == 0
+    @test occursin("0 components and 2 undecided groups", sprint(show, MIME"text/plain"(), U))
+    @test degrees(U; only_irreducible = false) == Dict(1 => [1, 1])
 end

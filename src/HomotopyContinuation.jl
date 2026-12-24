@@ -4,7 +4,9 @@ using MultiFloats: Float64x2, Float64x4
 import Arblib
 using Arblib: Acb, AcbRefVector, AcbRefMatrix
 import LinearAlgebra
-import MixedSubdivisions
+using DynamicPolynomials: @polyvar
+export @polyvar
+import MixedSubdivisions: MixedSubdivisions, mixed_volume
 import Preferences
 import Random
 
@@ -159,11 +161,11 @@ include("monodromy/trace_partition.jl")
 include("monodromy/conjugate_partition.jl")
 include("monodromy/linear_subspace.jl")
 include("monodromy/driver_and_verify.jl")
+include("solve/point_search.jl")
 include("solve/convenience.jl")
 include("solve/filters.jl")
 include("solve/accessors.jl")
 include("solve/solution_files.jl")
-include("solve/point_search.jl")
 
 # Certified polydisk path tracking, monodromy groups & honest trace verification
 include("certification/certified_tracker.jl")
@@ -192,8 +194,11 @@ include("geometry/multiproj_trace.jl")
 include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 
+include("solve/start_validation.jl")
 include("solve/start_pairs.jl")
 include("displays.jl")
+include("tracking/endgame_tracker.jl")
+include("solve/system_constructors.jl")
 include("hc_compat.jl")
 
 # Native pkgimage precompilation workload

@@ -100,3 +100,5 @@ function save(path::AbstractString, result::CertificationResult)
         println(io, "Unresolved pairs ", result.undecided)
     end
 end
+
+save(path::AbstractString, result::IteratorCertificationResult) = save(path, result.result)
