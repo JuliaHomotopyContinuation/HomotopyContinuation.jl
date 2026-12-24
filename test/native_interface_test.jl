@@ -1,11 +1,20 @@
-module HCCompatTests
-using Test, LinearAlgebra
-import HomotopyContinuation
-using HomotopyContinuation.HCCompat
+module NativeInterfaceTests
+using Test, LinearAlgebra, HomotopyContinuation
 
-@testset "Shared public methods" begin
-    for name in (:solve, :certify, :paths_to_track, :solver_startsolutions, :total_degree, :polyhedral)
-        @test getfield(HomotopyContinuation.HCCompat, name) === getfield(HomotopyContinuation, name)
+@testset "Public solver and point search functions" begin
+    @var x y
+    F = System([x^2 - 1, y^2 - x])
+    @test bezout_number(F) == paths_to_track(F; start_system = :total_degree) == 4
+    for (method, build) in ((:total_degree, total_degree), (:polyhedral, polyhedral))
+        _, starts = build(F; seed = 12)
+        _, generic = solver_startsolutions(F; start_system = method, seed = 12)
+        @test length(starts) == length(generic) == paths_to_track(F; start_system = method) == 4
+        R = solve(F; start_system = method, seed = 12)
+        @test nsolutions(R) == ndistinct_certified(certify(F, R)) == 4
+    end
+
+    for name in (:UniquePoints, :search_in_radius, :add!)
+        @test name in names(HomotopyContinuation)
     end
 end
 
@@ -21,7 +30,7 @@ end
     @test all(r -> !is_success(r) || norm(P(solution(r)), Inf) < 1e-8, records)
     @test nsolutions(solve(P; seed = 12)) == 2
     @test_throws FiniteException(1) total_degree(System([c], [x,y,z]))
-    @test_throws FiniteException(1) HomotopyContinuation.solve(System([x^2-y^2], [x,y]); projective = false)
+    @test_throws FiniteException(1) solve(System([x^2-y^2], [x,y]); projective = false)
     @test_throws ArgumentError solve(System([x^2-1]); projective = true)
     F = System([x*y-a*u*v, x^2-b*u^2]; parameters = [a,b], variable_groups = [[x,u],[y,v]])
     X = [[4,2,3,3], [-4,2,-3,3]]
@@ -82,17 +91,15 @@ end
     @test degree.(regeneration(G; max_codim = 1, sorted = false)) == [1]
     @test_throws ArgumentError regeneration(G; max_codim = -1)
 end
-end
 
 @testset "Budgets and failed starts" begin
     @var x p
-    H = HomotopyContinuation.HCCompat
-    options = H.EndgameOptions(max_endgame_steps = 0)
+    options = EndgameOptions(max_total_cost = 0)
     F = System([x^2-1], [x])
-    R = H.solve(F; endgame_options = options, tearing = :none, start_system = :total_degree)
+    R = solve(F; endgame_options = options, tearing = :none, start_system = :total_degree)
     @test length(R) == nfailed(R) == 2
     @test all(r -> r.endgame.steps == 0 && r.endgame.confirmation === :budget_exhausted, R)
-    @test isempty(H.witness_sets(H.nid(F; endgame_options = options)))
+    @test isempty(witness_sets(nid(F; endgame_options = options)))
     A = System([x^2-p], [x], [p])
     it = solve(A, [[-1],[1]]; p₁ = [1], p₀ = [4], endgame_options = options,
         tearing = :none, iterator_only = true)
@@ -103,40 +110,39 @@ end
 end
 
 @testset "Numerical traces and duplicate classes" begin
-    H = HomotopyContinuation.HCCompat
     @var x y p
     circle, cubic = x^2+y^2-1, y-x^3+2x-1
     F = System([circle*cubic], [x,y])
-    W = only(H.regeneration(F; seed = 0x2d4c1a73))
+    W = only(regeneration(F; seed = 0x2d4c1a73))
     P = solutions(W)
     C = System([circle], [x,y])
     a = findall(q -> abs(only(C(q))) < 1e-8, P)
     b = setdiff(eachindex(P), a)
     @test length(a) == 2 && length(b) == 3
-    @test H.trace_test(W, P[a]) < 1e-6
-    @test H.trace_test(W, P[b]) < 1e-6
-    @test H.trace_test(W, P[b[1:2]]) > 1e-6
-    @test H.trace_test(W) < 1e-6
+    @test trace_test(W, P[a]) < 1e-6
+    @test trace_test(W, P[b]) < 1e-6
+    @test trace_test(W, P[b[1:2]]) > 1e-6
+    @test trace_test(W) < 1e-6
     @test sort(degree.(decompose([W]))) == [2,3]
     partial = P[[first(a), b[1], b[2]]]
-    @test H.trace_test(W, partial) > 1e-6
-    recovered = H.monodromy_solve(F, partial, H.linear_subspace(W);
+    @test trace_test(W, partial) > 1e-6
+    recovered = monodromy_solve(F, partial, linear_subspace(W);
         seed = 0x2d4c1a73, threading = false, max_loops_no_progress = 20)
     @test is_success(recovered)
     @test nsolutions(recovered) == 5
     lines = System([(x-2y)*(x+y-3)*circle], [x,y])
-    pieces = decompose(H.regeneration(lines; seed = 0x5be0f3a1))
+    pieces = decompose(regeneration(lines; seed = 0x5be0f3a1))
     @test sort(degree.(pieces)) == [1,1,2]
-    @test all(V -> H.trace_test(V) < 1e-6, pieces)
+    @test all(V -> trace_test(V) < 1e-6, pieces)
 
     # Repeated points and distinct roots with the same absolute value.
     A = System([x^2-p], [x], [p])
-    d = H.distinct_certified_solutions(A, [[1.0],[-1.0],[1.0]], [1.0];
+    d = distinct_certified_solutions(A, [[1.0],[-1.0],[1.0]], [1.0];
         batch_size = 1, threading = false)
-    @test H.stats(d) == (processed = 3, certified_distinct = 2, duplicates = 1, not_certified = 0)
+    @test stats(d) == (processed = 3, certified_distinct = 2, duplicates = 1, not_certified = 0)
     @test sort(real.(only.(solutions(d)))) ≈ [-1,1]
     @test distinctness_proven(d)
-    d2 = H.distinct_certified_solutions(A, [[-1.0],[1.0]], [1.0]; threading = true)
+    d2 = distinct_certified_solutions(A, [[-1.0],[1.0]], [1.0]; threading = true)
     merge!(d, d2)
     @test length(d) == 2 && nduplicates(d) == 3
     Q = System([x^2-p*y^2], [x,y], [p])
@@ -145,8 +151,5 @@ end
         R = solve(S, [[3,3],[-5,5]]; iterator_only = it)
         @test sort([real(q[1]/q[2]) for q in solutions(R)]) ≈ [-2,2]
     end
-    # UniquePoints is intentionally excluded from HCCompat.
-    @test !(:UniquePoints in names(H))
-    @test !(:search_in_radius in names(H))
-    @test !(:add! in names(H))
+end
 end

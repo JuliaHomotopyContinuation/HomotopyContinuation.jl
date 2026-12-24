@@ -66,6 +66,9 @@ cone = witness_set(C; projective = false, seed = 17, show_progress = false)
 @assert (dim(cone), codim(cone), degree(cone)) == (2, 1, 2)
 ```
 
+For this projective conic, `total_degree(C)` reports one missing equation.
+The chart already fixes the scale. The curve still needs one slice.
+
 For homogeneous equations in several declared groups, `solve` can use one
 chart per group. For a product of projective spaces, use `projective_nid`
 or `projective_witness_sets`. The ordinary `nid` and `witness_set` require
@@ -110,6 +113,7 @@ For example, the start system changes the amount of work for the same equations.
 
 ```julia
 P = System([x^2 + y - 1, x*y - 1], [x, y])
+@assert bezout_number(P) == 4
 @assert paths_to_track(P; start_system = :polyhedral) == 3
 @assert paths_to_track(P; start_system = :total_degree) == 4
 ```
@@ -132,25 +136,45 @@ P = System([x^2 + y - 1, x*y - 1], [x, y])
 | `TrackerParameters` and its constants | Use `TrackerOptions` or `tracker_options = (parameters = :conservative,)`. |
 | `BSPPartition`, `bsp` and the tree statistics | Version 3 uses a spatial index. Use the iterator counts below to inspect the work. |
 
-### Scripts that import `HomotopyContinuation.HCCompat`
+### Imports and endgame limits
 
-The v2 package used `using HomotopyContinuation`. The optional `HCCompat`
-module is a v3 adapter. Both imports now use the same `solve`, start
-systems, path counts and certification methods. Both report one missing
-equation for `total_degree(C)` on the projective conic above. The chart
-already fixes the scale. The curve still needs one slice.
+Replace `using HomotopyContinuation.HCCompat` with `using HomotopyContinuation`.
+The separate module is gone. Scripts that already use the v2 import need
+no change to that line. Keep `bezout_number(F)` for the total-degree bound.
+The package also exports `UniquePoints`, `search_in_radius` and `add!`.
+If another package exports one of these names, qualify it, for example
+`HomotopyContinuation.add!`.
 
-To change the import to `using HomotopyContinuation`, check three items.
+Remove `max_endgame_steps`. To reproduce the limits that the former module
+set for a nonnegative integer `n`, pass the following options to `solve`.
 
-1. For `EndgameOptions(max_endgame_steps = n)` with a nonnegative integer
-   `n`, set `k = max(1, n)`. Use `EndgameOptions(finish_budget = k,
-   segment_budget = k, confirm_budget = k, max_total_cost = n)` to
-   reproduce the adapter's limits. The total cost budget can stop a run
-   before it enters the endgame.
-2. The main module also exports `UniquePoints`, `search_in_radius` and
-   `add!`. Qualify these names if another package exports them.
-3. The adapter deprecates `bezout_number`. To count total-degree paths,
-   use `paths_to_track(F; start_system = :total_degree)`.
+```julia
+n = 300
+k = max(1, n)
+limits = EndgameOptions(finish_budget = k, segment_budget = k,
+    confirm_budget = k, max_total_cost = n)
+@assert limits.max_total_cost == n && limits.segment_budget == k
+```
+
+The three step limits must be positive. They apply to the direct finish,
+each sampling segment and confirmation, respectively. A positive
+`max_total_cost` limits the cumulative work of the Cauchy search. The
+tracker charges more units for higher precision. A limit of 300 units
+therefore does not mean 300 steps. The search checks the cost between
+segments, so the last segment can take the total past the limit.
+
+For `n = 0`, use `EndgameOptions(max_total_cost = 0)`. Tracking can reach
+the boundary. Paths that enter the endgame then fail with zero endgame
+steps and `confirmation = :budget_exhausted`. To track regular paths to the
+target without an endgame, use `solve(H, starts; endgame = false)`.
+
+```julia
+stop_at_boundary = EndgameOptions(max_total_cost = 0)
+R = solve(System([x^2 - 1], [x]); start_system = :total_degree,
+    tearing = :none, endgame_options = stop_at_boundary, seed = 17)
+@assert nfailed(R) == 2 && isempty(solutions(R))
+@assert all(r -> r.endgame.steps == 0 && r.endgame.confirmation === :budget_exhausted, R)
+```
 
 ## Other interface changes
 
@@ -328,8 +352,7 @@ handle interrupts in the loop that reads it.
 
 ## Reuse a certification cache
 
-The native interface and the adapter share the same cache. Use one
-cache per system. Supply new parameter values for each problem.
+Use one cache per system. Supply new parameter values for each problem.
 
 ```julia
 cache = CertificationCache(A)
@@ -467,7 +490,7 @@ Both use the trace test to decide whether witness points are missing. This is nu
 | `show_progress = false` | Disable progress display. The HomotopyContinuation option `progress` also accepts an IO stream or callback for solves. The display has the layout of v2 and names the method and start system on its first line. `certify` shows progress by default only on an interactive terminal. |
 | `path_info(tracker, x₀, t₁, t₀)`, `path_table` | Available. The table lists, for each step, whether it was accepted, `t`, `Δt`, `|x|` and the precision (`F64`, `DD` or `QD`). The v2 columns `ω`, `|Δx₀|`, `h₀`, `acc`, `μ`, `τ`, `Δx_t` and `Δpred` are not recorded. `path_info(S::Solver, starts, i)` tracks the `i`-th start solution. |
 | `solve(F; target_parameters = [p₁, p₂, …])` | Uses the two-step approach automatically: solve once from scratch for random complex parameters (seeded by `seed`), then track those solutions to every target with a parameter homotopy. v2 instead warned and solved each target from scratch. `start_system` and the other start-system options apply to the first step; `transform_parameters`, `transform_result` and `flatten` apply to the second. |
-| `tracker_options`, `endgame_options` | Supply HomotopyContinuation's `TrackerOptions` and `EndgameOptions`. A named tuple works too, for example `endgame_options = (only_nonsingular = true,)`. `only_nonsingular` and `endgame_start` have the meaning of v2. The other fields can differ from v2. The adapter maps `max_endgame_steps` to per-segment limits and a total cost budget. A zero budget leaves the paths unfinished. |
+| `tracker_options`, `endgame_options` | Supply `TrackerOptions` and `EndgameOptions`. A named tuple works too, for example `endgame_options = (only_nonsingular = true,)`. `only_nonsingular` and `endgame_start` keep their v2 meanings. See [endgame limits](#imports-and-endgame-limits) to replace `max_endgame_steps`. |
 | `tracker_options = (parameters = :conservative,)` | Use a smaller initial step, a smaller trust region and slower step growth. |
 | `target_solutions_count` | Set the expected monodromy solution count. The HomotopyContinuation name is `expected`. |
 | `only_non_zero = true` | The same as `only_torus = true`. |
@@ -485,7 +508,7 @@ HomotopyContinuation uses a spatial index to compare certified roots. For an ite
 `npaths` counts the paths selected by the mask. `target_iterator_length`
 counts the regular endpoints submitted for certification. HomotopyContinuation does not
 expose a v2 partition tree. It uses `leaf_size_bound` as a batch size.
-Both imports accept the deprecated iterator options `boundaries`, `coordinate`,
+The iterator method of `certify` accepts the deprecated options `boundaries`, `coordinate`,
 `max_depth` and `certify_oversized_leaves`. Remove them. They have no effect on
 certification. HomotopyContinuation always stores proof enclosures
 in full certificates. Use `save(path, C)` for a readable record

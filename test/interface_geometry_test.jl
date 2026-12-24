@@ -30,15 +30,10 @@
     @test membership(part, W.points[2]) === :inconclusive
 end
 
-@testset "Shared public methods for v2 scripts" begin
+@testset "Monodromy and decomposition calls from v2 scripts" begin
     @var x y p
-    H = HomotopyContinuation.HCCompat
-    for name in (:seed, :trace, :trace_test, :is_irreducible, :n_components, :system,
-                 :linear_subspace, :is_success, :results, :nresults, :find_start_pair,
-                 :verify_solution_completeness, :distinct_certified_solutions, :stats,
-                 :fixed, :slice, :SymmetricGroup)
-        @test getfield(HomotopyContinuation, name) === getfield(H, name)
-    end
+    @test nid === numerical_irreducible_decomposition
+    @test n_components === ncomponents
     opts = (; threading = false, seed = 41, show_progress = false)
     A = System([x^2-p], [x], [p])
     M = monodromy_solve([x^2-p], [1.0], [1.0]; variables = [x], parameters = [p],
@@ -62,38 +57,35 @@ end
     @test degree(W) == 2
     @test only(decompose([W]; opts...)).trace_status === :heuristic_complete
     L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
-    w = H.WitnessSet(fixed(F), L, [[1,0]])
-    @test H.is_irreducible(w) === :undecided
+    w = WitnessSet(fixed(F), L, [[1,0]])
+    @test is_irreducible(w) === :undecided
     @test degree(only(decompose(w; opts...))) == 2
-    D = H.nid(F; max_loops_no_progress = 0, opts...)
+    D = nid(F; max_loops_no_progress = 0, opts...)
     @test ncomponents(D; only_irreducible = true) == 0
-    @test isempty(H.witness_sets(D))
+    @test isempty(witness_sets(D))
     @test ncomponents(D; only_irreducible = false) == 2
-    @test length(H.witness_sets(D, 1; only_irreducible = false)[1]) == 2
+    @test length(witness_sets(D, 1; only_irreducible = false)[1]) == 2
 end
 
 @testset "Witness sets for a given slice and default dimension" begin
     @var x y z
-    H = HomotopyContinuation.HCCompat
     opts = (; seed = 41, threading = false)
     F, L = System([x^2 + y^2 - 5], [x, y]), LinearSubspace([1 1], [-1])
-    for witness in (witness_set, H.witness_set)
-        W = witness(F, L; opts...)
-        @test sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
-        @test linear_subspace(W) == L
-        # The rank of the Jacobian matrix gives the dimension, not the number of equations
-        W = witness(System([x^2 + y^2 - 5, 2x^2 + 2y^2 - 10], [x, y]); opts...)
-        @test (dim(W), degree(W)) == (1, 2)
-        @test degree(witness(F; codim = 1, opts...)) == 2
-        @test degree(witness(W, L)) == 2
-        @test_throws ArgumentError witness(F; dim = 1, codim = 1)
-        # Rational equations. The numerator also vanishes on lines on which the denominator is zero
-        G = System([x * y / (x * z) - 1], [x, y, z])
-        @test degree(witness(G; opts...)) == 1
-        G = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1], [x, y, z])
-        @test degree(witness(G; dim = 1, opts...)) == 4
-    end
-    P = H.witness_set(System([x^2 + y^2 - 5z^2], [x, y, z]), LinearSubspace([1 1 1]); opts...)
+    W = witness_set(F, L; opts...)
+    @test sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
+    @test linear_subspace(W) == L
+    # Use the Jacobian rank to infer the dimension when equations are dependent.
+    W = witness_set(System([x^2 + y^2 - 5, 2x^2 + 2y^2 - 10], [x, y]); opts...)
+    @test (dim(W), degree(W)) == (1, 2)
+    @test degree(witness_set(F; codim = 1, opts...)) == 2
+    @test degree(witness_set(W, L)) == 2
+    @test_throws ArgumentError witness_set(F; dim = 1, codim = 1)
+    # Rational equations. The numerator also vanishes on lines on which the denominator is zero
+    G = System([x * y / (x * z) - 1], [x, y, z])
+    @test degree(witness_set(G; opts...)) == 1
+    G = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1], [x, y, z])
+    @test degree(witness_set(G; dim = 1, opts...)) == 4
+    P = witness_set(System([x^2 + y^2 - 5z^2], [x, y, z]), LinearSubspace([1 1 1]); opts...)
     @test P.projective && degree(P) == 2
     @test_throws ArgumentError witness_set(F, rand_subspace(2; dim = 2))
     @test_throws DimensionMismatch witness_set(F, rand_subspace(3; dim = 1))
@@ -130,25 +122,22 @@ end
     f = x^2 + y^2 + z^2 - 1
     F = System([f * (x - 2) * z, f * (y - 1) * z], [x, y, z])
     opts = (; seed = 1, show_progress = false, threading = false)
-    for decompose_system in (nid, HomotopyContinuation.HCCompat.nid)
-        N = decompose_system(F; opts...)
-        @test (dim(N), degree(N), length(N), isempty(N)) == (2, 3, 3, false)
-        @test sort([(dim(W), degree(W)) for W in N]) == [(1, 1), (2, 1), (2, 2)]
-        @test length(components(N; dim = 2)) == length(components(N; dims = 2:3)) == 2
-        @test length(components(N; only_irreducible = true)) == 3
-        degs(p) = sort([(dim(W), degree(W)) for W in membership(p, N)])
-        @test degs([1, 0, 0]) == [(2, 1), (2, 2)]
-        @test degs([2, 1, 5]) == [(1, 1)]
-        @test isempty(membership([7, 7, 7], N))
-        @test length.(membership([[1, 0, 0], [7, 7, 7]], N)) == [2, 0]
-        @test [2, 1, 5] in N && !([7, 7, 7] in N)
-        S = only(W for W in N if degree(W) == 2)
-        # The point satisfies the equations but lies on another component
-        @test [0, 0, 1] in S && !([2, 1, 5] in S)
-        @test size(tangent_space(S, [1, 0, 0])) == (3, 2)
-        @test_throws ArgumentError tangent_space(S, [2, 1, 5])
-    end
     N = nid(F; opts...)
+    @test (dim(N), degree(N), length(N), isempty(N)) == (2, 3, 3, false)
+    @test sort([(dim(W), degree(W)) for W in N]) == [(1, 1), (2, 1), (2, 2)]
+    @test length(components(N; dim = 2)) == length(components(N; dims = 2:3)) == 2
+    @test length(components(N; only_irreducible = true)) == 3
+    degs(p) = sort([(dim(W), degree(W)) for W in membership(p, N)])
+    @test degs([1, 0, 0]) == [(2, 1), (2, 2)]
+    @test degs([2, 1, 5]) == [(1, 1)]
+    @test isempty(membership([7, 7, 7], N))
+    @test length.(membership([[1, 0, 0], [7, 7, 7]], N)) == [2, 0]
+    @test [2, 1, 5] in N && !([7, 7, 7] in N)
+    S = only(W for W in N if degree(W) == 2)
+    # The point satisfies the equations but lies on another component
+    @test [0, 0, 1] in S && !([2, 1, 5] in S)
+    @test size(tangent_space(S, [1, 0, 0])) == (3, 2)
+    @test_throws ArgumentError tangent_space(S, [2, 1, 5])
     @test membership(N, [1, 0, 0]) === :member && membership(N, [7, 7, 7]) === :nonmember
     @test_throws ArgumentError components(N; dim = 1, dims = 1:2)
     # Without the line, a point on it satisfies the equations but has no component

@@ -291,7 +291,7 @@ using MultiFloats: Float64x2, Float64x4
         @test nsolutions(R_tor) == 0
     end
 
-    @testset "Batch 5: Monodromy, Projective, NAG & HCCompat" begin
+    @testset "Batch 5: Monodromy, Projective, NAG & Slices" begin
         # 1C.3: Automatic conjugation keeps a real node active across mesh refreshes
         @var mx mp
         F_conj = System([mx^2 + mp^2], [mx], [mp])
@@ -360,23 +360,25 @@ using MultiFloats: Float64x2, Float64x4
         @test res_tiny_def.ranks == [0, 1]
         @test degree(res_tiny_def.witnesses) == 1
 
-        # HCCompat fixes: codim, partial monodromy_options, extended_certificate, SliceSolver PathResult
-        H = HomotopyContinuation.HCCompat
+        # A partial set of monodromy options must preserve the witness codimension.
         @var hcx hcy hcz
-        D_hc = H.nid(System([hcx^2 + hcy^2 - 5 * hcz^2], [hcx, hcy, hcz]);
+        D_quadric = nid(System([hcx^2 + hcy^2 - 5 * hcz^2], [hcx, hcy, hcz]);
             seed = 21, monodromy_options = (; max_loops_no_progress = 5))
-        W_hc = only(H.witness_sets(D_hc)[1])
-        @test HomotopyContinuation.codim(W_hc) == 1
+        W_quadric = only(witness_sets(D_quadric)[1])
+        @test codim(W_quadric) == 1
+
+        # Iterator certification accepts extended certificates.
         F_it = System([hcx^2 - 4], [hcx])
-        it_hc = solve(F_it; iterator_only = true)
-        C_hc = H.certify(F_it, it_hc; extended_certificate = true)
-        @test ndistinct_certified(C_hc) == 2
+        it = solve(F_it; iterator_only = true)
+        C_it = certify(F_it, it; extended_certificate = true)
+        @test ndistinct_certified(C_it) == 2
+
         # SliceSolver returns PathResult supporting solution(r)
         F_sl = System([hcx^2 + hcy^2 - 5], [hcx, hcy])
         L1, L2 = LinearSubspace([1 1], [-1]), LinearSubspace([1 -1], [1])
         S_sl, X_sl = solver_startsolutions(slice(F_sl, L1), slice(F_sl, L2); seed = 31)
         r_sl = track(S_sl, first(X_sl))
-        @test r_sl isa HomotopyContinuation.PathResult
+        @test r_sl isa PathResult
         @test norm(L2(solution(r_sl))) < 1e-8
     end
 
@@ -515,8 +517,6 @@ using MultiFloats: Float64x2, Float64x4
         @test real_solutions(solve(System([h_x, h_y]); projective = false, seed = 1)) ≈ [[0.0, 0.0]]
         # As in v2, homogeneous equations are solved in projective space. The display says so.
         @test occursin("projective = false", sprint(show, MIME"text/plain"(), solve(System([h_x, h_y]); seed = 1)))
-        @test only.(real_solutions(HomotopyContinuation.HCCompat.solve(System([h_x]); seed = 1))) ≈ [0.0]
-        @test only.(real_solutions(HomotopyContinuation.HCCompat.solve(System([-2 * h_x]); seed = 1))) ≈ [0.0]
 
         # #716: Unsupported Number subtypes throw clean TypeError / MethodError (no StackOverflowError)
         struct _ForeignNum716 <: Number
@@ -560,9 +560,8 @@ using MultiFloats: Float64x2, Float64x4
         @test size(S_abs) == (2, 2)
         R_abs = solve(abs_polys; seed = 11)
         @test sort(first.(real_solutions(R_abs))) ≈ [-2.0, 2.0]
-        @test nsolutions(HomotopyContinuation.HCCompat.solve(abs_polys; seed = 11)) == 2
+        @test nsolutions(R_abs) == 2
         @test paths_to_track(abs_polys) == 2
-        @test HomotopyContinuation.HCCompat.paths_to_track(abs_polys) == 2
 
         # AbstractPolynomialLike vectors (variables, monomials, mixed) & empty polynomial vector
         @test size(System([vx, vy])) == (2, 2)
@@ -579,13 +578,10 @@ using MultiFloats: Float64x2, Float64x4
         h2 = MP.polynomial([1, -1], [_tm591([vx, vy], [1, 0]), _tm591([vx, vy], [0, 1])])
         @test nsolutions(solve(MP.AbstractPolynomial[h1, h2]; projective = false, seed = 11)) == 1
         @test nsolutions(solve(MP.AbstractPolynomial[h1, h2]; seed = 11)) == 0
-        @test nsolutions(HomotopyContinuation.HCCompat.solve(MP.AbstractPolynomial[h1, h2]; seed = 11)) == 0
 
         # monodromy_solve accepts AbstractVector{<:MP.AbstractPolynomialLike}
         p_param = MP.polynomial([1, -1], [_tm591([vx, va], [2, 0]), _tm591([vx, va], [0, 1])])
         R_mp_mono = monodromy_solve(MP.AbstractPolynomial[p_param]; parameters = [va], expected = 2, workers = 1, seed = 17)
         @test is_complete(R_mp_mono) && nsolutions(R_mp_mono) == 2
-        R_mp_hc = HomotopyContinuation.HCCompat.monodromy_solve(MP.AbstractPolynomial[p_param]; parameters = [va], expected = 2, workers = 1, seed = 17)
-        @test is_complete(R_mp_hc) && nsolutions(R_mp_hc) == 2
     end
 end

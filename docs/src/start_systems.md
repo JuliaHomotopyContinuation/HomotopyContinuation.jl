@@ -10,6 +10,10 @@ multihomogeneous_bezout_number
 HomotopyContinuation.find_optimal_partition
 ```
 
+Use [`bezout_number`](@ref) for the total-degree bound. Use
+[`paths_to_track`](@ref) with the same options as [`solve`](@ref) to
+count the paths for a particular start system.
+
 ```@example
 using HomotopyContinuation #hide
 starts = total_degree_start_solutions([2, 2])

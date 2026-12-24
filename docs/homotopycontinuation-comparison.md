@@ -35,9 +35,12 @@ An isolated root cannot lie on a curve. The
 [membership tests](../test/interface_geometry_test.jl) also cover a partial
 witness set where the answer must remain inconclusive.
 
-Subsequent additions on `main` include the `HomotopyContinuation.HCCompat` compatibility layer
-(for v2 return values, see the [migration guide](hc-migration.md)),
-the `:arc_grid` monodromy default with verified conjugation and `:connected`
+Use `using HomotopyContinuation` in both versions. The v3 package exports
+`bezout_number`, `UniquePoints`, `search_in_radius` and `add!` directly.
+See the [migration guide](hc-migration.md#imports-and-endgame-limits)
+for the endgame limits and changes to imports.
+
+Other additions include the `:arc_grid` monodromy default with verified conjugation and `:connected`
 stopping, the second-slice trace test, overdetermined path and component-group
 certification via exact polynomial syzygies, and the `adaptive` WebAssembly
 profile with double-double/quad-double tracking and `DDDisk` certification.

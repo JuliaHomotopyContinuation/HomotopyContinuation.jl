@@ -60,7 +60,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "interface_geometry_test.jl",
         "interface_paths_test.jl",
         "api_test.jl",
-        "hc_compat_test.jl",
+        "native_interface_test.jl",
         "hc_monodromy_test.jl",
         "hc_certification_test.jl",
         "compatibility/surface.jl",

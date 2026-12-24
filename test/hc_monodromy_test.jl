@@ -1,5 +1,5 @@
 module HCMonodromyTests
-using Test, HomotopyContinuation.HCCompat
+using Test, HomotopyContinuation
 
 @testset "Monodromy and parameter fibers" begin
     @var x p
@@ -44,7 +44,7 @@ using Test, HomotopyContinuation.HCCompat
     @test_throws ArgumentError SymmetricGroup(-1)
 end
 
-@testset "Compatibility defaults for monodromy stopping" begin
+@testset "Monodromy stopping defaults" begin
     @var x p
     F = System([x^3-p], [x], [p])
     a = 1 - 0.25im

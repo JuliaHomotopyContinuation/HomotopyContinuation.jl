@@ -199,7 +199,6 @@ include("solve/start_pairs.jl")
 include("displays.jl")
 include("tracking/endgame_tracker.jl")
 include("solve/system_constructors.jl")
-include("hc_compat.jl")
 
 # Native pkgimage precompilation workload
 !WASM_BUILD && include("precompile.jl")

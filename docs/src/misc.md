@@ -67,6 +67,21 @@ multiplicities
 unique_points
 ```
 
+The package exports `UniquePoints`, `add!` and `search_in_radius` directly.
+If another package exports the same name, qualify it with
+`HomotopyContinuation`. The constructor uses its arguments to determine
+the point and label types. Use `add!` to insert the first point.
+
+```@example
+using HomotopyContinuation
+points = UniquePoints([0.0, 0.0], 1)
+label, inserted = add!(points, [2.0, 3.0], 7)
+@assert inserted && label == 7 #hide
+match_label = search_in_radius(points, [2.01, 3.0], 0.02)
+@assert match_label == 7 #hide
+match_label #hide
+```
+
 To compare points up to a permutation, specify the group action.
 
 ```@example
@@ -84,10 +99,4 @@ m #hide
 path_info
 PathInfo
 path_table
-```
-
-## Compatibility
-
-```@docs
-HomotopyContinuation.HCCompat
 ```
