@@ -329,7 +329,7 @@ import Arblib
         # P0.11b: clusters with rtol > 0.5 and NaN/Inf entries
         xs_c = [[1.0 + 0im], [3.5 + 0im], [NaN + 0im], [Inf + 0im]]
         # sigma_reldist([1], [3.5]) = 2.5 / 3.5 ≈ 0.714 < 0.8 (missed by old 2*rtol*1.0 window)
-        @test HomotopyContinuation.clusters(xs_c, [1, 2, 3, 4]; rtol = 0.8) == [[1, 2]]
+        @test HomotopyContinuationCore.clusters(xs_c, [1, 2, 3, 4]; rtol = 0.8) == [[1, 2]]
 
         # P0.11c: uncertified excess check with vanishing order-2 redundant equation
         F_vanish_ok = System([x^2, 1e15 * x^2], [x])
@@ -365,16 +365,16 @@ import Arblib
         # containment (undecided) and verify _tighten_undecided_certificates! resolves them.
         F_sep = InterpretedSystem(System([x^2 - 1e-6], [x]))
         c1 = Certificate(1, true, true, 53, [1e-3 + 0im],
-            [HomotopyContinuation.CDisk(1e-3 + 0im, 1.5e-3)],
-            [HomotopyContinuation.CDisk(1e-3 + 0im, 1.8e-3)])
+            [ModelKit.CDisk(1e-3 + 0im, 1.5e-3)],
+            [ModelKit.CDisk(1e-3 + 0im, 1.8e-3)])
         c2 = Certificate(2, true, true, 53, [-1e-3 + 0im],
-            [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.5e-3)],
-            [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.8e-3)])
-        @test HomotopyContinuation._certificate_relation(c1, c2) === :undecided
+            [ModelKit.CDisk(-1e-3 + 0im, 1.5e-3)],
+            [ModelKit.CDisk(-1e-3 + 0im, 1.8e-3)])
+        @test HomotopyContinuationCore._certificate_relation(c1, c2) === :undecided
         cs_pair = [c1, c2]
-        cls_before, und_before = HomotopyContinuation.distinct_classes(cs_pair)
+        cls_before, und_before = HomotopyContinuationCore.distinct_classes(cs_pair)
         @test length(und_before) == 1 && Set(und_before[1]) == Set((1, 2))
-        cc_sep = HomotopyContinuation.certify_cache(F_sep)
+        cc_sep = HomotopyContinuationCore.certify_cache(F_sep)
         cls_after, und_after = HomotopyContinuationCore._tighten_undecided_certificates!(
             cs_pair, und_before, cc_sep, nothing, true, 256)
         @test isempty(und_after)

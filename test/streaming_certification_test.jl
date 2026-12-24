@@ -48,7 +48,7 @@
         G = System([x^2-1], [x])
         A = DistinctCertifiedSolutions(G)
         function box(i, center, radius)
-            b = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(ComplexF64(center), radius)]
+            b = ModelKit.CDisk[ModelKit.CDisk(ComplexF64(center), radius)]
             HomotopyContinuation.Certificate(i, true, true, 53, ComplexF64[center], b, b)
         end
         a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
@@ -56,10 +56,10 @@
         @test HomotopyContinuationCore._insert_certificate!(A,b)[2] == :undecided
         @test length(A) == 2 && !distinctness_proven(A)
         pool = HomotopyContinuation.FiberPool(1, ComplexF64[])
-        MonodromyHomotopy._insert_pool_point!(pool, a.solution, a, HomotopyContinuation.NewtonEstimate(0.,0.,0.,Inf), 0, 0)
+        MonodromyHomotopy._insert_pool_point!(pool, a.solution, a, HomotopyContinuationCore.NewtonEstimate(0.,0.,0.,Inf), 0, 0)
         @test first(MonodromyHomotopy._compare_certified!(pool, 1, b, nothing)) == :undecided
         # A failed attempt at higher precision must preserve the open question.
-        singular = HomotopyContinuation.certify_cache(InterpretedSystem(System([x^2], [x])))
+        singular = HomotopyContinuationCore.certify_cache(InterpretedSystem(System([x^2], [x])))
         @test first(MonodromyHomotopy._compare_certified!(pool, 1, b, singular)) == :undecided
     end
 end

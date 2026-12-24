@@ -1,0 +1,34 @@
+name = "NumericalAlgebraicGeometry"
+uuid = "3eb15740-fdcd-4b3a-9a7d-1117fc4089b6"
+version = "0.1.0"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
+CertifiedPathTracking = "ce3fa7ae-0326-411a-b33c-32af97503ff3"
+HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MonodromyHomotopy = "2c110318-41eb-4298-8cac-9239cfe71bab"
+MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+CertifiedPathTracking = {path = "../CertifiedPathTracking"}
+HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
+MonodromyHomotopy = {path = "../MonodromyHomotopy"}
+
+[compat]
+Arblib = "1.2"
+CertifiedPathTracking = "0.1"
+HomotopyContinuationCore = "0.1"
+LinearAlgebra = "1"
+MonodromyHomotopy = "0.1"
+MultiFloats = "3.3"
+Random = "1"
+julia = "1.13"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

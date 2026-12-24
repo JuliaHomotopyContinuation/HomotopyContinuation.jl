@@ -70,11 +70,11 @@ end
     @testset "Default trackers keep the precompiled solver type" begin
         T = typeof(@inferred Tracker(H))
         @test fieldtype(T, :options) === TrackerOptions{Nothing}
-        @test fieldtype(T, :LU) === HomotopyContinuation.SolverLU
+        @test fieldtype(T, :LU) === HomotopyContinuationCore.SolverLU
         for profile in (:fast, :default, :thorough)
-            opts = @inferred HomotopyContinuation.first_pass_options(profile)
+            opts = @inferred HomotopyContinuationCore.first_pass_options(profile)
             @test typeof(@inferred Tracker(H, opts, true)) === T
-            @test all(o -> typeof(o) === TrackerOptions{Nothing}, HomotopyContinuation.default_retrack(profile))
+            @test all(o -> typeof(o) === TrackerOptions{Nothing}, HomotopyContinuationCore.default_retrack(profile))
         end
         pool = Solver(H; workers = 2, verify = :all).pool
         @test eltype(pool.Ts_first) === T
@@ -94,7 +94,7 @@ end
     @testset "Concrete factors and allocation-free solves" begin
         @test TrackerOptions(initial_step = 1).initial_step === 1.0
         standard = @inferred Tracker(H)
-        @test HomotopyContinuation.can_batch_track(standard)
+        @test HomotopyContinuationCore.can_batch_track(standard)
         check_kernel(standard, A, rhs)
         special = Tracker(H; options = TrackerOptions(factorization = SplitTag()))
         @test special.LU isa HomotopyContinuationCore.FactorizationWorkspace{SplitTag}
@@ -104,7 +104,7 @@ end
 
     @testset "Newton, Taylor coefficients and condition estimation" begin
         T = Tracker(H; options)
-        @test !HomotopyContinuation.can_batch_track(T)
+        @test !HomotopyContinuationCore.can_batch_track(T)
         r = @inferred track(T, ComplexF64[1, 1])
         @test is_success(r) && r.x ≈ [2, 3]
         @test tag.calls[] == r.factorizations > 0
@@ -119,7 +119,7 @@ end
 
     @testset "Decline the system or one matrix" begin
         decline = TrackerOptions(; factorization = DenseTag(:decline))
-        @test HomotopyContinuation.can_batch_track(Tracker(H; options = decline))
+        @test HomotopyContinuationCore.can_batch_track(Tracker(H; options = decline))
         over = System([x - a, 2x - 2a], [x], [a])
         qr = Tracker(ParameterHomotopy(over, [1], [2]); options)
         @test qr.LU.tag == HomotopyContinuationCore.LU_QR
@@ -154,7 +154,7 @@ end
             @test S.pool.Ts_first[1].LU.data !== S.pool.Ts_first[2].LU.data
         end
         mixed = Solver(K; options, retrack = (TrackerOptions(),), workers = 1)
-        @test mixed.pool.Ts_retrack[1][1].LU isa HomotopyContinuation.SolverLU
+        @test mixed.pool.Ts_retrack[1][1].LU isa HomotopyContinuationCore.SolverLU
         @test mixed.pool.Es[1].confirm.LU isa HomotopyContinuationCore.FactorizationWorkspace{DenseTag}
         for q in (2im, 3im)
             tag.calls[] = 0

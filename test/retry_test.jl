@@ -4,7 +4,7 @@ using Test, HomotopyContinuation
 include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
 @testset "Combined retry for a quiver slice" begin
-    plan = HomotopyContinuation._slice_retry_plan
+    plan = HomotopyContinuation.NumericalAlgebraicGeometry._slice_retry_plan
     for status in (:unresolved, :unconfirmed_infinity)
         action, scale, eg = plan([status, :inconsistent_cycle], false, :auto)
         @test action === :unscaled_cauchy
@@ -71,9 +71,9 @@ end
     @test diagnose(nid(F)).status === :ok
     left = witness_set(F, W.slice, [W.points[1]])
     right = witness_set(F, W.slice, [W.points[2]])
-    @test HomotopyContinuation._retains_witnesses(left, W)
-    @test !HomotopyContinuation._retains_witnesses(left, right)
-    @test !HomotopyContinuation._retains_witnesses(W, left)
+    @test NumericalAlgebraicGeometry._retains_witnesses(left, W)
+    @test !NumericalAlgebraicGeometry._retains_witnesses(left, right)
+    @test !NumericalAlgebraicGeometry._retains_witnesses(W, left)
 
     D = nid(example(:svw); seed = 17)
     info = diagnose(D)
@@ -121,28 +121,28 @@ end
     t = only(r.decisions)
     @test t.action === :jacobian_minors && t.multiplicity == 2
     @test r.raw_statuses == first(raw.reports).statuses
-    original = HomotopyContinuation._checked_set(F, F, W.slice, Vector{ComplexF64}[])
-    @test HomotopyContinuation._retains_clusters(original, r, r)
+    original = NumericalAlgebraicGeometry._checked_set(F, F, W.slice, Vector{ComplexF64}[])
+    @test NumericalAlgebraicGeometry._retains_clusters(original, r, r)
     empty_result = (; result = (; clusters = HomotopyContinuation.SingularCluster[]))
-    @test !HomotopyContinuation._retains_clusters(original, r, empty_result)
+    @test !NumericalAlgebraicGeometry._retains_clusters(original, r, empty_result)
     # Incomplete windings and counts different from the local algebra
     # must not produce isolated witnesses, even with an accurate center.
     c = only(r.result.clusters)
-    full = HomotopyContinuation._sliced_system(F, W.slice)
+    full = HomotopyContinuationCore._sliced_system(F, W.slice)
     for (count, ok) in ((2, false), (3, true))
         bad = HomotopyContinuation.SingularCluster(collect(1:count), c.point, count, ones(Int, count), ok; dim = 0)
-        @test isnothing(HomotopyContinuation._recover_cluster(F, F, W.slice, full, bad))
+        @test isnothing(NumericalAlgebraicGeometry._recover_cluster(F, F, W.slice, full, bad))
     end
     # Every point of x = 0 lies in the variety. Adding equations y = 0
     # can isolate the origin artificially.
     G = System([x^2, x*y], [x,y])
-    @test isnothing(HomotopyContinuation._local_multiplicity(G, ComplexF64[0,0], 2))
-    @test isnothing(HomotopyContinuation._local_multiplicity(G, ComplexF64[1,0], 2))
+    @test isnothing(NumericalAlgebraicGeometry._local_multiplicity(G, ComplexF64[0,0], 2))
+    @test isnothing(NumericalAlgebraicGeometry._local_multiplicity(G, ComplexF64[1,0], 2))
     circle = witness_set(System([x^2+y^2-1], [x,y]); dim = 1, seed = 17)
-    @test !HomotopyContinuation._line_member(circle, ComplexF64[1,0])
+    @test !NumericalAlgebraicGeometry._line_member(circle, ComplexF64[1,0])
     quartic = System([y-x^4], [x,y])
     start = witness_set(quartic, LinearSubspace([1 0], [0]), [[0,0]])
-    @test !HomotopyContinuation._line_member(start, ComplexF64[1e-4,1e-16])
+    @test !NumericalAlgebraicGeometry._line_member(start, ComplexF64[1e-4,1e-16])
 end
 
 end

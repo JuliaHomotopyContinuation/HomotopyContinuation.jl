@@ -1,10 +1,10 @@
 @testset "Keep proved partition defects on retry" begin
     initial = (; components = [[1],[2],[3,4]], verified = Bool[false,false,true],
         trace_statuses = [:certified_incomplete, :inconclusive, :heuristic_complete])
-    @test !HomotopyContinuation._compatible_partition(initial, initial)
-    @test HomotopyContinuation._compatible_partition(initial, (; components = [[1,2],[3,4]]))
-    @test !HomotopyContinuation._compatible_partition(initial, (; components = [[1,2,3,4]]))
-    @test !HomotopyContinuation._compatible_partition(initial, (; components = [[1,2],[3],[4]]))
+    @test !NumericalAlgebraicGeometry._compatible_partition(initial, initial)
+    @test NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1,2],[3,4]]))
+    @test !NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1,2,3,4]]))
+    @test !NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1,2],[3],[4]]))
 end
 
 @testset "Reject links that cannot come from a permutation" begin
@@ -16,7 +16,7 @@ end
     @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,0,0,0], closed)
     @test parent == collect(1:5)
     @test MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,1,0,0], closed)
-    @test [HomotopyContinuation.uf_find(parent,i) for i in 1:5] == [1,1,1,4,5]
+    @test [HomotopyContinuationCore.uf_find(parent,i) for i in 1:5] == [1,1,1,4,5]
 end
 
 @testset "Require independent evidence before splitting an orbit" begin
@@ -24,7 +24,7 @@ end
     # The full set and both components have zero trace.
     function sample_traces(d)
         n = length(d)
-        MonodromyHomotopy._PartitionTraces([HomotopyContinuation.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
+        MonodromyHomotopy._PartitionTraces([HomotopyContinuationCore.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
     end
     parts(a,b) = MonodromyHomotopy._split_trace_group!(Vector{Int}[], collect(eachindex(a.valid)), a, () -> b, 1e-8)
     a = sample_traces([1, 3, 5, -1, -8])
@@ -102,17 +102,17 @@ end
 end
 
 @testset "A failed move preserves the other witness labels" begin
-    box(i) = HomotopyContinuation.CertifiedBox(ComplexF64[i], [1e-14], [1e-8])
+    box(i) = CertifiedBox(ComplexF64[i], [1e-14], [1e-8])
     moved = box.(1:3)
     # Only labels 1 and 3 reached the new slice. Label 1 then failed a translation.
     first = [(; certified = i != 1, end_box = box(i+10)) for i in (1,3)]
     second = [(; certified = true, end_box = box(i+20)) for i in (1,3)]
-    t = HomotopyContinuation._certified_partition_traces(moved, first, second; indices = [1,3], moved = 3)
+    t = CertifiedPathTracking._certified_partition_traces(moved, first, second; indices = [1,3], moved = 3)
     @test t.tracked_paths == 7
     @test t.valid == [false,false,true]
     @test t.first[3].center == [13]
     @test t.second[3].center == [23]
-    status, err = HomotopyContinuation._certified_trace_verdict(t, [2,3], 1, -1, 1e-6)
+    status, err = CertifiedPathTracking._certified_trace_verdict(t, [2,3], 1, -1, 1e-6)
     @test status === :inconclusive
     @test isnan(err)
 end
@@ -125,7 +125,7 @@ end
     @test !MonodromyHomotopy._merge_reflected_loops!(parent, [3,4,1,2], closed, anchor)
     @test parent == collect(1:4)
     @test MonodromyHomotopy._merge_reflected_loops!(parent, [4,3,2,1], closed, anchor)
-    @test [HomotopyContinuation.uf_find(parent,i) for i in 1:4] == [1,1,3,3]
+    @test [HomotopyContinuationCore.uf_find(parent,i) for i in 1:4] == [1,1,3,3]
 
     @var x y
     F = System([(y-x^2)^2 + x^2], [x,y])

@@ -46,12 +46,12 @@ using Test, HomotopyContinuation
 
     @testset "Counter and text overflow" begin
         n = typemax(Int)
-        @test HomotopyContinuation._progress_units(n-1, n, 100) == 99
-        @test HomotopyContinuation._progress_units(n, n, 100) == 100
-        @test HomotopyContinuation._progress_units(n, 1, 16) == 16
-        @test HomotopyContinuation._progress_units(0, 0, 16) == 0
-        @test startswith(HomotopyContinuation._meter(n, n, 80), "━"^16)
-        @test occursin("paths/s", HomotopyContinuation._throughput(n, 0.1, "paths"))
+        @test HomotopyContinuationCore._progress_units(n-1, n, 100) == 99
+        @test HomotopyContinuationCore._progress_units(n, n, 100) == 100
+        @test HomotopyContinuationCore._progress_units(n, 1, 16) == 16
+        @test HomotopyContinuationCore._progress_units(0, 0, 16) == 0
+        @test startswith(HomotopyContinuationCore._meter(n, n, 80), "━"^16)
+        @test occursin("paths/s", HomotopyContinuationCore._throughput(n, 0.1, "paths"))
         @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 3599.8)) == "Phase ETA 1:00:00"
         @test HomotopyContinuationCore._eta_text((; eta_scope = :leg, eta_seconds = 0.2)) == "Leg ETA <1s"
         @test HomotopyContinuationCore._eta_text((; eta_scope = :target, eta_seconds = 1e30)) == "Target ETA >999d"
@@ -62,14 +62,14 @@ using Test, HomotopyContinuation
         @test HomotopyContinuationCore._clip_progress("a\u0301bb", 2) == "a\u0301…"
         @test HomotopyContinuationCore._clip_progress("界面", 1) == "…"
         @test HomotopyContinuationCore._clip_progress("a\nb\e", 4) == "a b "
-        @test HomotopyContinuation._size_summary(fill(2, 10000)) == "10000 of size 2"
+        @test HomotopyContinuationCore._size_summary(fill(2, 10000)) == "10000 of size 2"
     end
 
     @testset "Resize, clipping and final status" begin
         buffer = IOBuffer()
         output(h, w) = TerminalProgress(IOContext(buffer, :displaysize => (h,w));
             live = true, color = true, interval = 0)
-        panel = HomotopyContinuation._ProgressPanel(output(24, 80))
+        panel = HomotopyContinuationCore._ProgressPanel(output(24, 80))
         panel.mode = :solve
         panel.method = "solve"
         function frame(h, w, event)
@@ -92,7 +92,7 @@ using Test, HomotopyContinuation
         end
         stopped = frame(3, 18, (; kind = :stopped, elapsed = 11.0, error = :InterruptException))
         @test occursin("STOPPED", stopped) && !occursin("ETA", stopped)
-        panel = HomotopyContinuation._ProgressPanel(output(10, 36))
+        panel = HomotopyContinuationCore._ProgressPanel(output(10, 36))
         for d in 1:100
             frame(10, 36, (; kind = :components, elapsed = 15.0, dimension = d,
                 degrees = fill(2, 100), tested = true, passed = false))

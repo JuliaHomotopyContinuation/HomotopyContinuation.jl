@@ -191,7 +191,7 @@
             # Another tracker shares the immutable H on a different chord during the pause.
             T2 = Tracker(H)
             HomotopyContinuation.set_segment!(T2.seg, H, 0.5im, 0.25)
-            HomotopyContinuation.set_remaining!(T2.seg, H, 0.8)
+            HomotopyContinuationCore.set_remaining!(T2.seg, H, 0.8)
             resumed = HomotopyContinuationCore.drive_line(T, prefix, T.options.max_steps, Val(false))
             @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(PathResult))
         end
@@ -460,9 +460,9 @@
         @test_throws ArgumentError Tracker(H; options = TrackerOptions(; mode = :bogus))
         @test_throws ArgumentError Tracker(H; options = TrackerOptions(; max_cost_units = 0))
         o_base = TrackerOptions(:fast)
-        o_up = HomotopyContinuation.with_options(o_base; max_dd_steps = 2_000)
+        o_up = HomotopyContinuationCore.with_options(o_base; max_dd_steps = 2_000)
         @test o_up.max_cost_units ≥ 2_000 * 15
-        o_explicit = HomotopyContinuation.with_options(o_base; max_dd_steps = 2_000, max_cost_units = 9_999)
+        o_explicit = HomotopyContinuationCore.with_options(o_base; max_dd_steps = 2_000, max_cost_units = 9_999)
         @test o_explicit.max_cost_units == 9_999
 
         # Progressing budget cap vs cost-unit cap
@@ -510,9 +510,9 @@ end
     F = InterpretedSystem(System(eqs, x, [p]))
     opts = TrackerOptions(; max_precision = :float64)
     H = ParameterHomotopy(F, [1.0], [4.0])
-    W = HC.BatchWorkspace(H)
-    @test HC.can_batch_track(H, opts)
-    @test !HC.can_batch_track(H, HC.with_options(opts; residual = :double_double))
+    W = HomotopyContinuationCore.BatchWorkspace(H)
+    @test HomotopyContinuationCore.can_batch_track(H, opts)
+    @test !HomotopyContinuationCore.can_batch_track(H, HomotopyContinuationCore.with_options(opts; residual = :double_double))
     @test HomotopyContinuationCore._slot_factors(W)
     @test W.slots[1].lu.tag == Tracker(H).LU.tag
     @test W.slots[1].lu !== W.slots[2].lu
@@ -521,7 +521,7 @@ end
     # factors. The large one must be recomputed at the original trial point.
     W.batch_ids[1:2] .= (1, 2)
     fill!(W.r_buf, 1.0)
-    HC.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
+    HomotopyContinuationCore.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
     s1, s2 = W.slots[1], W.slots[2]
     fill!(s1.x̂, 1.0)
     fill!(s2.x̂, -1.0)
@@ -563,7 +563,7 @@ end
         Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
         T = Tracker(Hpath; options = opts)
         sink = MonodromyHomotopy.MonodromyBatchSink(Vector{PathResult}(undef, length(starts)))
-        HC.batch_track_chunk!(HC.BatchWorkspace(Hpath), T, sink, starts,
+        MonodromyHomotopy.batch_track_chunk!(HomotopyContinuationCore.BatchWorkspace(Hpath), T, sink, starts,
             eachindex(starts), 1.0, 0.0, opts.max_steps, false)
         @test !is_success(sink.results[4])
         for i in eachindex(starts)
@@ -578,10 +578,10 @@ end
     @var x p
     H = ParameterHomotopy(InterpretedSystem(System([x^2 - p], [x], [p])), [1], [4])
     opts = TrackerOptions(; max_cost_units = 1)
-    @test HomotopyContinuation.can_batch_track(H, opts)
+    @test HomotopyContinuationCore.can_batch_track(H, opts)
     for n in (7, 8, 9, 49)
         starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:n]
-        records = HomotopyContinuation.first_pass([H], starts, opts, 0.1, Dict(:first => 0.0), true)
+        records = PolyhedralHomotopy.first_pass([H], starts, opts, 0.1, Dict(:first => 0.0), true)
         @test length(records) == n
         @test all(r -> r.status === :max_steps && only(r.attempts).cost_units == 1, records)
     end
@@ -680,9 +680,9 @@ end
     hc = HomotopyContinuation
     starts = [ComplexF64[i ≤ 60 ? 0 : i, 1, 0] for i in 1:100]
     starts[end][1] = 1e30
-    @test hc.compute_scale!(zeros(3), starts) == [80.5, 1.0, 0.0]
-    @test_throws DimensionMismatch hc.compute_scale!(zeros(2), starts)
-    @test hc.compute_scale!(zeros(3), Vector{ComplexF64}[]) == zeros(3)
+    @test HomotopyContinuationCore.compute_scale!(zeros(3), starts) == [80.5, 1.0, 0.0]
+    @test_throws DimensionMismatch HomotopyContinuationCore.compute_scale!(zeros(2), starts)
+    @test HomotopyContinuationCore.compute_scale!(zeros(3), Vector{ComplexF64}[]) == zeros(3)
 end
 
 @testset "Geometric parameter homotopy 8-wide batch tracking" begin
@@ -692,7 +692,7 @@ end
     p0 = ComplexF64[1.0 + 0.1im, 1.0 - 0.2im, 1.0 + 0.3im, 1.0 - 0.1im]
     p1 = ComplexF64[100.0 + 10im, 0.01 - 0.002im, 50.0 + 5im, 0.02 + 0.01im]
     H_geo = ParameterHomotopy(F, p0, p1; path = :geometric)
-    @test hc.can_batch_track(H_geo, TrackerOptions())
+    @test HomotopyContinuationCore.can_batch_track(H_geo, TrackerOptions())
     r0 = sqrt.(p0)
     starts = [ComplexF64[(((k >> (i - 1)) & 1) == 0 ? 1 : -1) * r0[i] for i = 1:4] for k = 0:15]
     Random.seed!(42)
@@ -716,7 +716,7 @@ end
     hc = HomotopyContinuation
     V = ModelKit.ComplexVec8
     H = ParameterHomotopy(f, ComplexF64[1, 2, 3], ComplexF64[2, 3, 5])
-    W = hc.BatchWorkspace(H)
+    W = HomotopyContinuationCore.BatchWorkspace(H)
     rng = Random.Xoshiro(762)
     sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
     ref = TaylorVector{4}(V, 4)
@@ -725,7 +725,7 @@ end
         W.tp_lin.data .= [sample() for _ = 1:2, _ = 1:3]
         for (k, tx) in enumerate((W.tx1, W.tx2, W.tx3))
             tx.data .= X[1:k, :]
-            hc.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
+            HomotopyContinuationCore.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
             # The public tape still returns the complete series on demand.
             taylor!(ref, Val(k), f, tx, W.tp_lin; incremental = k > 1)
             @test isequal(W.u8, ref.data[k + 1, :])

@@ -136,7 +136,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             2 * u7 - 6 * u1 - 7,
         ], [u1, u2, u3, u4, u5, u6, u7])
         L_c7 = LinearSubspace(zeros(ComplexF64, 0, 7), ComplexF64[])
-        W_c7, rep_c7 = HomotopyContinuation._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
+        W_c7, rep_c7 = NumericalAlgebraicGeometry._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
             alg = TotalDegree(), seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         D_c7 = NumericalDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],

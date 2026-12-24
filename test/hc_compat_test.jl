@@ -103,6 +103,7 @@ end
     F = System([circle*cubic], [x,y])
     W = only(H.regeneration(F; seed = 0x2d4c1a73))
     P = solutions(W)
+    @test H.membership([P[1], ComplexF64[10.0, 10.0]], W) == [true, false]
     C = System([circle], [x,y])
     a = findall(q -> abs(only(C(q))) < 1e-8, P)
     b = setdiff(eachindex(P), a)

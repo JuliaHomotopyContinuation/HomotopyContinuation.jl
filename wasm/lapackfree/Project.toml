@@ -1,8 +1,10 @@
 [deps]
 HomotopyContinuation = "f213a82b-91d6-5c5d-acf7-10f1c761b327"
+HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
 
 [sources]
 HomotopyContinuation = {path = "../.."}
+HomotopyContinuationCore = {path = "../../lib/HomotopyContinuationCore"}
 
 [preferences.HomotopyContinuation]
 lapack = false

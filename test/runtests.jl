@@ -1,5 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit
-import HomotopyContinuationCore, PolyhedralHomotopy, CertifiedPathTracking, MonodromyHomotopy
+import HomotopyContinuationCore, PolyhedralHomotopy, CertifiedPathTracking, MonodromyHomotopy, NumericalAlgebraicGeometry
 import Arblib
 using LinearAlgebra, Test, Random
 using HomotopyContinuation: ComplexDF64
@@ -82,7 +82,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     "nag_cascade" => [
         "cascade_test.jl",
         "retry_test.jl",
-        "partition_retry_test.jl",
+        "../lib/NumericalAlgebraicGeometry/test/partition_retry_test.jl",
         "witness_recovery_test.jl",
         "nag_phase4_test.jl",
     ],

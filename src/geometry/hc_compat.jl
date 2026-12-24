@@ -63,7 +63,7 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
         show_monodromy_progress = false, warning = true, kwargs...)
     rngseed = isnothing(seed) ? rand(UInt64) : seed
     original, sys, proj = _geometry(F, projective, rngseed)
-    method = something(get(kwargs, :method, nothing), HomotopyContinuation._default_nid_method(; kwargs...))
+    method = something(get(kwargs, :method, nothing), HomotopyContinuation.NumericalAlgebraicGeometry._default_nid_method(; kwargs...))
     n_patch = proj ? (length(sys) - length(original)) : 0
     rows_sys = inline_defs(sys)
     regenerative = method in (:regeneration, :u_regeneration)
@@ -141,8 +141,8 @@ function witness_set(F; dim = nothing, codim = nothing, projective = :auto,
     isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
     original, sys, proj = _geometry(F, projective, seed)
     d = !isnothing(dim) ? dim :
-        isnothing(codim) ? HomotopyContinuation._generic_corank(
-            HomotopyContinuation._specialize_parameters(original, get(kwargs, :target_parameters, nothing)), seed) - Int(proj) :
+        isnothing(codim) ? HomotopyContinuation.NumericalAlgebraicGeometry._generic_corank(
+            HomotopyContinuation.HomotopyContinuationCore._specialize_parameters(original, get(kwargs, :target_parameters, nothing)), seed) - Int(proj) :
         nvariables(sys) - Int(proj) - codim
     d >= 0 || throw(ArgumentError("specify a nonnegative dimension"))
     D = witness_superset(sys; seed, dimensions = (d,), workers = HomotopyContinuation._worker_count(workers, threading),
@@ -158,7 +158,7 @@ function witness_set(F, L::LinearSubspace; projective = :auto, seed = 0, threadi
     _with_records(D, original, proj, HomotopyContinuation.codim(L))
 end
 function _with_records(D, original, proj, d)
-    W = HomotopyContinuation._only_witness_set(D, d)
+    W = HomotopyContinuation.NumericalAlgebraicGeometry._only_witness_set(D, d)
     # Only expose records retained by the slice calculation.
     records = HomotopyContinuation.PathRecord[]
     for report in D.reports
@@ -189,12 +189,12 @@ function HomotopyContinuation.membership(x::AbstractVector{<:Number}, W::Witness
 end
 function HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
         show_progress = false, kwargs...)
-    HomotopyContinuation._with_progress(show_progress, :membership, W.system, nothing;
+    HomotopyContinuation.HomotopyContinuationCore._with_progress(show_progress, :membership, W.system, nothing;
             mode = :membership) do
         n = length(xs)
         map(enumerate(xs)) do (i, x)
             r = membership(x, W; kwargs...)
-            n > 1 && HomotopyContinuation._progress_batch(:membership, i, n)
+            n > 1 && HomotopyContinuation.HomotopyContinuationCore._progress_batch(:membership, i, n)
             r
         end
     end
@@ -266,8 +266,8 @@ function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwa
         return _cut(X, only(inline_defs(Y.system)); show_progress, kwargs...)
     end
     X.projective && throw(ArgumentError("use a common chart before intersecting components"))
-    result = _intersect_witness_sets_report(X.native, Y.native; show_progress, kwargs...)
+    result = HomotopyContinuation.NumericalAlgebraicGeometry._intersect_witness_sets_report(X.native, Y.native; show_progress, kwargs...)
     isempty(result.unresolved) || error("inconclusive intersection membership")
-    HomotopyContinuation._warn_hidden(result)
+    HomotopyContinuation.NumericalAlgebraicGeometry._warn_hidden(result)
     [WitnessSet(W, W.system, false) for W in result.components]
 end
