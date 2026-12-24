@@ -78,6 +78,10 @@ pass is numerical evidence. `coverage` records how the set was obtained.
 When only a square subsystem was certified, `certification(W)` is
 `nothing` and `W.square` holds that system and its certification result.
 
+`W.residual` identifies a lower dimensional set in a mixed intersection.
+The next intersection with a hypersurface uses the parent equations.
+Pass `residual = false` to `intersect` to cut this set independently.
+
 If the equations are homogeneous, `W.projective` is `true`, and `W` describes a variety in
 projective space: `dim(W)` is the projective dimension, and `linear_subspace(W)` is a linear
 subspace without constant terms. Each point of `solutions(W)` is one representative. They lie on
@@ -95,16 +99,22 @@ struct WitnessSet
     square::Union{Nothing,@NamedTuple{system::System, certification::CertificationResult}}
     projective::Bool
     records::Union{Nothing,Vector{PathResult}}
+    # A lower dimensional part of a mixed intersection. A further hypersurface
+    # cut must keep the larger components of the parent system in the equations.
+    residual::Bool
     function WitnessSet(system, support, slice, points, certification, coverage, trace_status,
-            square, records = nothing)
+            square, records = nothing, residual = false)
         isnothing(records) || length(records) == length(points) ||
             throw(DimensionMismatch("expected one result per witness point"))
         new(system, support, slice, points, certification, coverage, trace_status, square,
-            _is_charted(system), records)
+            _is_charted(system), records, residual)
     end
 end
 WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
     WitnessSet(sys, support, L, points, C, coverage, trace_status, nothing)
+
+_residual_witness(W::WitnessSet) = WitnessSet(W.system, W.support, W.slice, W.points,
+    W.certification, W.coverage, W.trace_status, W.square, W.records, true)
 
 _witness_certificates(W) = isnothing(W.square) ? W.certification : W.square.certification
 _witness_equations(W) = isnothing(W.square) ? _sliced_system(W.support, W.slice) : W.square.system
@@ -132,6 +142,7 @@ results(W::WitnessSet) = W.records
 certification(W::WitnessSet) = W.certification
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension ", dim(W), " of degree ", degree(W))
+    W.residual && print(io, " (residual part of a mixed intersection)")
     W.coverage === :partial && print(io, " (possibly incomplete)")
 end
 
@@ -1241,7 +1252,10 @@ function witness_set(F; dim::Union{Nothing,Integer} = nothing,
 end
 witness_set(F, L::LinearSubspace; kwargs...) =
     _only_witness_set(witness_superset(_slice_system(F); slice = L, kwargs...), codim(L))
-witness_set(W::WitnessSet, L::LinearSubspace; kwargs...) = move_slice(W, L; kwargs...)
+function witness_set(W::WitnessSet, L::LinearSubspace; compile = nothing, kwargs...)
+    isnothing(compile) || _legacy_compile(compile, :witness_set)
+    move_slice(W, L; kwargs...)
+end
 
 function _only_witness_set(D::NumericalIrreducibleDecomposition, d::Int)
     isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $d" *

@@ -60,7 +60,8 @@ Base.@nospecializeinfer @noinline function _move_slice_impl(W::WitnessSet, L::Li
     points, ok, records = _transport_impl(W, L, seed, workers, checkpoints, checkpoint_revision, :auto)
     ok || throw(ArgumentError("incomplete slice move ($(length(points))/$(degree(W)))"))
     square = _witness_square(W.support, L, certify_overdetermined || !ModelKit.is_polynomial(W.system))
-    _checked_set(W.system, W.support, L, points; coverage = W.coverage, workers, square, records)
+    V = _checked_set(W.system, W.support, L, points; coverage = W.coverage, workers, square, records)
+    W.residual ? _residual_witness(V) : V
 end
 
 """

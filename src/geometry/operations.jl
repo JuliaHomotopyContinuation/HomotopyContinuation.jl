@@ -94,6 +94,8 @@ Otherwise two components of the same system would have the same equations. If th
 have no such factors, a part of the intersection can stay hidden in a larger component of
 the combined equations. A warning tells you about this case.
 Use `X ∩ Y` to collect the accepted components on each slice into one witness set.
+For a lower dimensional set from a mixed intersection, `intersect_witness_sets`
+intersects that set alone, including points it shares with the larger components.
 """
 intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...) =
     _accepted_intersection(X, Y; kwargs...).components
@@ -121,11 +123,27 @@ _warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be inc
 
 Intersect the varieties of two witness sets. Collect the accepted components on
 each slice into one [`WitnessSet`](@ref). Return that set when there is only one,
-or a vector for an empty intersection or several sets. See `intersect_witness_sets`
-for the options and for a vector of individual components.
+or a vector for an empty intersection or several sets. If you intersect each set
+in a mixed-dimensional result with a hypersurface, points on a larger component
+of the full intersection do not count as isolated points. A lower dimensional
+set is then marked `W.residual`. Use `intersect(W, V; residual = false)` to
+intersect that set independently, or [`intersect_witness_sets`](@ref) to get
+its individual components.
 """
-function Base.intersect(X::WitnessSet, Y::WitnessSet; kwargs...)
-    r = _accepted_intersection(X, Y; kwargs...)
+function Base.intersect(X::WitnessSet, Y::WitnessSet;
+        residual::Bool = (X.residual && codim(Y) == 1) || (Y.residual && codim(X) == 1), kwargs...)
+    if residual
+        if Y.residual && codim(X) == 1
+            X, Y = Y, X
+        end
+        X.residual && codim(Y) == 1 ||
+            throw(ArgumentError("expected a residual witness set and a hypersurface"))
+    end
+    r = _accepted_intersection(X, Y; residual, kwargs...)
+    _group_intersection(r, residual)
+end
+
+function _group_intersection(r, residual)
     # All components retain the points and slice of their source. Select by exact
     # coordinates, so a nearby point rejected by membership cannot be included.
     accepted = Set((W.slice, x) for W in r.components for x in W.points)
@@ -141,6 +159,18 @@ function Base.intersect(X::WitnessSet, Y::WitnessSet; kwargs...)
                 _witness_certificates(W), ids, W.coverage; square, records = W.records))
         end
     end
+    # Only use the parent equations if all their components belonged to
+    # the inputs. A rejected component must not suppress a later cut.
+    all_sets = witness_supersets(r.decomposition)
+    full = length(accepted) == sum(degree, all_sets; init = 0)
+    _intersection_result(sets, residual || full ? all_sets : WitnessSet[])
+end
+
+function _intersection_result(sets, all_sets = sets)
+    top = maximum((dim(W) for W in all_sets if degree(W) > 0); init = -1)
+    for (i, W) in pairs(sets)
+        dim(W) < top && (sets[i] = _residual_witness(W))
+    end
     length(sets) == 1 ? only(sets) : sets
 end
 
@@ -149,13 +179,20 @@ end
     W ∩ h
 
 Intersect the variety of `W` with the hypersurface `h = 0`. Return one witness
-set if the intersection has one nonempty slice, or a vector otherwise.
+set if the intersection has one nonempty slice, or a vector otherwise. If
+`W.residual` is true, the cut keeps the equations of the larger components.
+Use `intersect(W, h; residual = false)` to cut `W` alone.
 See `intersect_hypersurface` for the options and path reports.
 """
-function Base.intersect(W::WitnessSet, h::Symbolic; kwargs...)
+function Base.intersect(W::WitnessSet, h::Symbolic; residual::Bool = W.residual, kwargs...)
+    if residual
+        W.residual || throw(ArgumentError("expected a residual witness set"))
+        r = _accepted_intersection(W, h; residual = true, kwargs...)
+        return _group_intersection(r, true)
+    end
     D = intersect_hypersurface(W, h; kwargs...)
     sets = filter(V -> degree(V) > 0, witness_supersets(D))
-    length(sets) == 1 ? only(sets) : sets
+    _intersection_result(sets)
 end
 Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 
@@ -171,29 +208,40 @@ function intersect_witness_sets(W::WitnessSet, h::Symbolic; show_progress = fals
     end
 end
 
-function _intersect_witness_sets_report(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
+function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbolic}; seed::Integer = 0,
     checkpoints = nothing, workers = nothing, threading = nothing, assume_complete::Bool = false,
-    show_progress = false, kwargs...)
+    show_progress = false, residual = false, kwargs...)
     workers = _worker_count(workers, threading, 1)
-    variables(X.system) == variables(Y.system) || throw(ArgumentError("different variable orders"))
-    X.projective == Y.projective ||
-        throw(ArgumentError("one of the varieties is affine and the other one is projective"))
-    F = System([_equation_rows(_component_system(X)); _equation_rows(_component_system(Y))],
-        variables(X.system))
+    vars = variables(X.system)
+    rows = if Y isa WitnessSet
+        vars == variables(Y.system) || throw(ArgumentError("different variable orders"))
+        X.projective == Y.projective ||
+            throw(ArgumentError("one of the varieties is affine and the other one is projective"))
+        _equation_rows(_component_system(Y))
+    else
+        X.projective && !is_homogeneous(Y, vars) &&
+            throw(ArgumentError("the variety is projective. Use a homogeneous equation"))
+        Expression[Y]
+    end
+    # Dropping factors here can turn points on a larger component into
+    # regular isolated solutions of the restricted equations.
+    system_X = residual ? X.system : _component_system(X)
+    F = System([_equation_rows(system_X); rows], vars)
     _with_progress(show_progress, :intersection, F, seed; mode = :intersect) do
-        _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; kwargs...)
+        _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; residual, kwargs...)
     end
 end
 
-function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; kwargs...)
+function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete;
+        residual = false, kwargs...)
     D = nid(F; seed, checkpoints, workers, projective = X.projective, kwargs...)
     accepted, unresolved = WitnessSet[], WitnessSet[]
     contradictions = NamedTuple[]
     # Every component of the intersection has at least this dimension. A larger component of
     # the combined equations that is not in both varieties can contain a component of it.
-    expected = max(dim(X) + dim(Y) - ambient_dim(X) + X.projective, 0)
+    expected = max(dim(X) - (Y isa WitnessSet ? codim(Y) : 1), 0)
     hiding = WitnessSet[]
-    ntests = 2 * sum(W -> length(W.points), components(D); init = 0)
+    ntests = (Y isa WitnessSet ? 2 : 1) * sum(degree, components(D); init = 0)
     tested = 0
     function test(Z, x)
         r = membership(Z, x; seed, workers, checkpoints, assume_complete)
@@ -203,7 +251,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
     end
     for (idx, W) in enumerate(components(D))
         checks_X = [test(X, x) for x in W.points]
-        checks_Y = [test(Y, x) for x in W.points]
+        checks_Y = Y isa WitnessSet ? [test(Y, x) for x in W.points] : Symbol[]
         mixed_X = (:member in checks_X) && (:nonmember in checks_X)
         mixed_Y = (:member in checks_Y) && (:nonmember in checks_Y)
         if mixed_X || mixed_Y
@@ -214,7 +262,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
             push!(accepted, W)
         elseif !(:nonmember in checks_X) && !(:nonmember in checks_Y)
             push!(unresolved, W)
-        elseif dim(W) > expected
+        elseif dim(W) > expected && !(residual && all(==(:member), checks_Y))
             push!(hiding, W)
         end
     end

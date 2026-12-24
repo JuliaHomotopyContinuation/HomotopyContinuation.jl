@@ -63,6 +63,28 @@ membership
 One can intersect two witness sets or intersect a witness set with a hypersurface.
 Use [`intersect_witness_sets`](@ref) to request a vector of individual components.
 
+When an intersection gives sets of different dimensions, the lower dimensional
+sets carry the label `residual`. The next cut with a hypersurface keeps the
+equations of the full intersection. This prevents a point on a larger component
+from also appearing as an isolated point. To cut only the selected set, use
+`residual = false` or [`intersect_witness_sets`](@ref).
+
+For example, the first two equations below give the plane ``x = 0`` and the
+line ``y = z = 1``. The third equation cuts the line at ``x = 0`` and ``x = 2``.
+Only the second point is isolated in the full system.
+
+```@example
+using HomotopyContinuation #hide
+@var x y z
+F = System([x * (y - 1)], [x, y, z])
+plane, line = intersect(witness_set(F), x * (z - 1))
+h = x * (x - 2)
+isolated = intersect(line, h)
+both = intersect(line, h; residual = false)
+@assert line.residual && degree(isolated) == 1 && degree(both) == 2 #hide
+degree(isolated), degree(both)
+```
+
 ```@docs
 Base.intersect(::WitnessSet, ::WitnessSet)
 Base.intersect(::WitnessSet, ::ModelKit.Symbolic)
