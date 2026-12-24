@@ -145,3 +145,21 @@ end
     @test !(:search_in_radius in names(H))
     @test !(:add! in names(H))
 end
+
+@testset "Recover the missing circle and cubic witnesses through HCCompat" begin
+    H = HomotopyContinuation.HCCompat
+    @var x y
+    circle, cubic = x^2+y^2-1, y-x^3+2x-1
+    F = System([circle*cubic], [x,y])
+    opts = (; seed = 0x2d4c1a73, threading = false, show_progress = false)
+    W = only(H.regeneration(F; opts...))
+    C = System([circle], [x,y])
+    pts = solutions(W)
+    a = findall(p -> abs(only(C(p))) < 1e-8, pts)
+    b = setdiff(eachindex(pts), a)
+    partial = H.WitnessSet(F, H.linear_subspace(W), pts[[first(a), b[1], b[2]]])
+    parts = H.decompose(partial; opts...)
+    @test sort(degree.(parts)) == [2,3]
+    @test all(V -> is_irreducible(V) === true && trace_test(V) < 1e-6, parts)
+    @test degree(partial) == 3
+end

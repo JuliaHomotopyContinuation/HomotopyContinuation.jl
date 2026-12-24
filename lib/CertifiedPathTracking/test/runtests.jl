@@ -1,5 +1,6 @@
 using HomotopyContinuationCore
 using CertifiedPathTracking
+import Arblib
 using LinearAlgebra, Test, Random
 
 Random.seed!(0x8b868a97)
@@ -44,10 +45,8 @@ Random.seed!(0x8b868a97)
         @test length(cp_res.boxes) == 2
         @test all(b -> b isa CertifiedBox, cp_res.boxes)
     end
-
-    # Overdetermined system with no interior common zero is rejected
-    V = System([x^2 - p, x^2 - p + (p - 1) * (p - 2)], [x], [p])
-    @test !certify_path(V, [1.0], [1.0], [2.0]).certified
-    @test all(r -> !r.certified, certify_paths(V, [[1.0], [-1.0]], [1.0], [2.0]))
-    @test !certify_monodromy_loop(V, [[1.0], [-1.0]], [[1.0], [2.0], [1.0]]).certified
 end
+
+include("certified_tracking_test.jl")
+include("certified_checkpoints_test.jl")
+include("common_zero_test.jl")

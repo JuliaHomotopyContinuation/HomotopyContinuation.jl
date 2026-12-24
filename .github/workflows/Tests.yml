@@ -1,0 +1,146 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/Tests.yml'
+      - 'Project.toml'
+      - 'src/**'
+      - 'ext/**'
+      - 'test/**'
+      - 'lib/**'
+      - 'wasm/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/Tests.yml'
+      - 'Project.toml'
+      - 'src/**'
+      - 'ext/**'
+      - 'test/**'
+      - 'lib/**'
+      - 'wasm/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+env:
+  JULIA_NUM_THREADS: 4
+  OPENBLAS_NUM_THREADS: 1
+  OMP_NUM_THREADS: 1
+
+jobs:
+  test:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      actions: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: HomotopyContinuation
+            project: .
+            timeout: 30
+          - package: ModelKit
+            project: lib/ModelKit
+            timeout: 20
+          - package: HomotopyContinuationCore
+            project: lib/HomotopyContinuationCore
+            timeout: 35
+          - package: PolyhedralHomotopy
+            project: lib/PolyhedralHomotopy
+            timeout: 25
+          - package: CertifiedPathTracking
+            project: lib/CertifiedPathTracking
+            timeout: 25
+          - package: MonodromyHomotopy
+            project: lib/MonodromyHomotopy
+            timeout: 25
+          - package: NumericalAlgebraicGeometry
+            project: lib/NumericalAlgebraicGeometry
+            timeout: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          show-versioninfo: true
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};package=${{ matrix.package }}
+          include-matrix: false
+      - name: Run ${{ matrix.package }} test suite
+        run: |
+          start=$(date +%s)
+          julia --project=${{ matrix.project }} --color=yes -e 'using Pkg; Pkg.test()'
+          elapsed=$(( $(date +%s) - start ))
+          {
+            echo "### Test Suite: \`${{ matrix.package }}\`"
+            echo ""
+            echo "| Package | Project | Duration |"
+            echo "| --- | --- | ---: |"
+            echo "| \`${{ matrix.package }}\` | \`${{ matrix.project }}\` | ${elapsed}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  semialgebraic_sets:
+    name: SemialgebraicSets extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+          include-matrix: false
+      - name: Run SemialgebraicSets extension test
+        run: |
+          julia --color=yes -e '
+            using Pkg
+            Pkg.activate(; temp = true)
+            Pkg.develop(path = pwd())
+            Pkg.add(["SemialgebraicSets", "DynamicPolynomials"])
+            include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
+          '
+
+  wasm_no_lapack:
+    name: LAPACK-free (WASM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+          include-matrix: false
+      - name: Run LAPACK-free SVD and endgame tests
+        run: |
+          julia --project=wasm/lapackfree --color=yes -e 'using Pkg; Pkg.instantiate()'
+          julia --project=wasm/lapackfree --color=yes wasm/test/no-lapack.jl

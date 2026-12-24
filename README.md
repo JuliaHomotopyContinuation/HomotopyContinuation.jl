@@ -1,7 +1,7 @@
 
 <img src="https://www.juliahomotopycontinuation.org/images/logo_transparent_bg.png" width="320px">
 
- [![Run tests](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/actions/workflows/run_tests.yml/badge.svg)](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/actions/workflows/run_tests.yml)
+ [![Tests](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/actions/workflows/Tests.yml/badge.svg)](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/actions/workflows/Tests.yml)
 
 **HomotopyContinuation.jl** is a Julia package for solving systems of polynomial equations by numerical homotopy continuation.
 
