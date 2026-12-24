@@ -272,6 +272,8 @@ display(mo_F[1])
 # the same load at a different equilibrium.
 # The search can reach the target before the next loop finishes. Compare
 # the last count in the loop history with the final solution count.
+# The estimate uses repeated discoveries. It can exceed the number found.
+# Compare the number of distinct certified solutions with the degree bound.
 
 # %%
 mo_start = 1 .+ 0.12 * randn(Xoshiro(17), ComplexF64, mo_n) .+ 0.22im
@@ -283,6 +285,8 @@ mo_M = demo_run("Monodromy from one equilibrium", () ->
     monodromy_solve(mo_F, mo_start, mo_base; target_solutions_count = mo_bound,
                     seed = 17, progress = demo_progress()))
 @assert is_success(mo_M) && nsolutions(mo_M) == mo_bound
+mo_estimate = mo_M.statistics.estimated_solutions
+@assert isnan(mo_estimate) || mo_estimate >= nsolutions(mo_M)
 @assert distinctness_proven(certification(mo_M))
 @assert ndistinct_certified(certification(mo_M)) == mo_bound
 display(mo_M)

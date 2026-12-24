@@ -23,7 +23,12 @@ SchnabelEstimator(cap::Int = 64) =
 
 function _update_schnabel!(est::SchnabelEstimator, M_unm::Int, C_k::Int, R_k::Int, m_e::Int,
         min_orbits::Int)
-    (M_unm > 0 && C_k > 0) || return est.estimate
+    # A batch can add solutions without supplying a recapture sample.
+    # Keep the sample history, but advance the lower bound. NaN stays NaN.
+    if M_unm <= 0 || C_k <= 0
+        est.estimate = max(est.estimate, Float64(min_orbits))
+        return est.estimate
+    end
     est.head = mod1(est.head + 1, est.cap)
     est.count = min(est.count + 1, est.cap)
     est.num_buf[est.head] = muladd(Float64(m_e), Float64(R_k), Float64(M_unm) * Float64(C_k))
@@ -1187,7 +1192,7 @@ end
     est_orb = _update_schnabel!(G.schnabel, M, C_k, R_k, m_e, cur_orbs)
     if !isnan(est_orb)
         orb_mult = cur_orbs > 0 ? (cur_sols / cur_orbs) : 1.0
-        stats.estimated_solutions = est_orb * orb_mult
+        stats.estimated_solutions = max(Float64(cur_sols), est_orb * orb_mult)
     end
     nothing
 end
@@ -1505,10 +1510,9 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                             _record_edge_match!(e, j.is_fwd, j.src_oids[k], oid_dst, j.is_repair)
                         end
 
-                        if !j.is_repair
-                            _, cur_orbs, cur_sols = _best_active_node(G)
-                            _record_schnabel_estimate!(G, stats, M_unm, C_k, R_k, m_e_before, cur_orbs, cur_sols)
-                        end
+                        # Repair batches have M_unm == 0. They only update the bound.
+                        _, cur_orbs, cur_sols = _best_active_node(G)
+                        _record_schnabel_estimate!(G, stats, M_unm, C_k, R_k, m_e_before, cur_orbs, cur_sols)
                     finally
                         unlock(dst_pool.lock)
                     end
@@ -1843,9 +1847,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         end
                         cur_orbs = _pool_norbits(hub_pool)
                         cur_sols = length(hub_pool.points)
-                        if M_before > 1
-                            _record_schnabel_estimate!(G, stats, M_before - 1, C_k, R_k, 0, cur_orbs, cur_sols)
-                        end
+                        _record_schnabel_estimate!(G, stats, M_before - 1, C_k, R_k, 0, cur_orbs, cur_sols)
                     finally
                         unlock(hub_pool.lock)
                     end

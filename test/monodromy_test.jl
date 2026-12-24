@@ -495,6 +495,17 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             @test sort(π) == collect(1:4)
         end
 
+        @testset "New solutions without a recapture sample" begin
+            HC = HomotopyContinuation
+            est = HC.SchnabelEstimator()
+            @test isnan(HC._update_schnabel!(est, 0, 3, 0, 0, 3))
+            @test HC._update_schnabel!(est, 8, 6, 3, 0, 9) == 16
+            @test HC._update_schnabel!(est, 0, 4, 0, 0, 12) == 16
+            @test HC._update_schnabel!(est, 0, 5, 0, 0, 17) == 17
+            @test HC._update_schnabel!(est, 5, 0, 0, 0, 18) == 18
+            @test est.count == 1 && est.total_R == 3
+        end
+
         # Node recycling (`max_active_nodes = 3`) & cross-edge Schnabel CMR telemetry on 12-root system
         F12 = InterpretedSystem(System(
             [x^3 + a * x * y + b * y^2 + c,
@@ -504,7 +515,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             workers = min(2, Threads.nthreads()), seed = 61)
         @test nsolutions(R12) == 12
         @test isfinite(R12.statistics.estimated_solutions)
-        @test 6.0 <= R12.statistics.estimated_solutions <= 24.0
+        @test nsolutions(R12) <= R12.statistics.estimated_solutions <= 24.0
         @test R12.statistics.duplicate_fast_hits > 0
     end
 
