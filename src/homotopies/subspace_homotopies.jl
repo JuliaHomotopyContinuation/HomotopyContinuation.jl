@@ -546,8 +546,12 @@ function _build_extrinsic_target_system(sys::ModelKit.System, c_dim::Int,
         end
         slice_eqs[i] = acc
     end
-    _quick_evaluator(ModelKit.System(vcat(sys.expressions, slice_eqs),
-        sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs))
+    target = ModelKit.System(vcat(sys.expressions, slice_eqs),
+        sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs)
+    isnothing(p_fixed) && isempty(sys.parameters) || return _quick_evaluator(target)
+    exact = ModelKit.exact_system(target)
+    P = ModelKit._affine_evaluator(exact, sys, Symbol.(A_vars), Symbol.(b_vars))
+    _with_exact_program(target, P)
 end
 
 function _compute_subspace_geodesic!(H::ExtrinsicSubspaceHomotopy, V::LinearSubspace,

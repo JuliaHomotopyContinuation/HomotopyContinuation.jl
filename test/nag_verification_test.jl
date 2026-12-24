@@ -537,6 +537,66 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test HC._row_scales_at(spec, q) ≈ HC._row_scales_at(HC._row_scale_spec(literal), q)
     end
 
+    @testset "Composed slice, projection and regeneration programs" begin
+        HC = HomotopyContinuation
+        @var x y z
+        function check_program(E, v, p = nothing)
+            # E(v,p) uses the symbolic system. Exercise both programs explicitly.
+            u, J = fill(one(eltype(v)), size(E, 1)), fill(one(eltype(v)), size(E))
+            evaluate!(u, E, v, p)
+            @test u ≈ E.system(v, p)
+            fill!(u, one(eltype(v)))
+            evaluate_and_jacobian!(u, J, E, v, p)
+            @test u ≈ E.system(v, p)
+            @test J ≈ jacobian(E.system, v, p)
+        end
+        v = ComplexF64[1 + im, 0.5, 2 - im]
+        F = System([x^5 + y - x*z], [x, y, z])
+        E = HC._build_slice_system(F, 2)
+        worker = HC._build_slice_system(F, 2)
+        @test worker.eval_ComplexF64 !== E.eval_ComplexF64
+        @test worker.eval_ComplexF64.sequence === E.eval_ComplexF64.sequence
+        A = ComplexF64[0 1 0; 0 0 1]
+        p = [vec(A); 0; 1]
+        check_program(E, v, p)
+        check_program(E, v, [vec(ComplexF64[1 im 3; 4 0 5]); 2; 3im])
+        @test nreal_certified(certify(E, [ComplexF64[1, 0, 1]], p)) == 1
+
+        program = HC.ModelKit._row_programs(F)
+        push!(F, x + z)
+        @test HC.ModelKit._row_programs(F) !== program
+        check_program(HC._build_slice_system(F, 1), v, ComplexF64[2, 1, 0, 3])
+
+        L = LinearSubspace([0 0 1], [1])
+        support = System([(x-1)*(y+1), (y-1)*(x+1), (x-1)*(y-1)], [x, y, z])
+        Q = HC._witness_square(support, L, false)
+        @test haskey(Q.solver_cache, :evaluator)
+        G = HC._evaluator(Q)
+        check_program(G, v)
+        c = only(certificates(certify(G, [ComplexF64[1, 1, 1]])))
+        @test is_certified(c)
+        hi = HC._refine_certificate_arb!(HC.certify_cache(G), c, nothing, 1, 192, false)
+        @test is_certified(hi) && HC._certificate_relation(hi, c) === :same
+
+        # Combining the x terms rounds the coefficient. Certify the stored polynomial.
+        B = HC._witness_square(System([x, y, 0.1x], [x, y, z]), L, false)
+        @test !haskey(B.solver_cache, :evaluator)
+        d = HC.ComplexDF64.(v)
+        u, w = similar(d), similar(d)
+        evaluate!(u, HC._evaluator(B), d)
+        evaluate!(w, HC._quick_evaluator(B), d)
+        @test u == w
+        @test ncertified(certify(HC._evaluator(B), [ComplexF64[0, 0, 1]])) == 1
+
+        base = System([x^5 + y - x*z, z], [x, y, z])
+        for method in (:u_regeneration, :regeneration)
+            S = HC._StepSystems(method, base, y^3 + x*z - 1)
+            H = HC.set_up_homotopy_system(S)
+            t = ComplexF64.(1:nparameters(H))
+            check_program(H, isnothing(S.u) ? v : [v; 2im], t)
+        end
+    end
+
     @testset "Slice endgame of a system with parameters" begin
         HC = HomotopyContinuation
         @var x y a

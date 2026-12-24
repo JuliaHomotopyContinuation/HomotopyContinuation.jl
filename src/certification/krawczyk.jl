@@ -391,8 +391,11 @@ end
 # constants serves for tracking and for certification.
 function _quick_evaluator(F::ModelKit.System)
     exact_sys = ModelKit.exact_system(F)
-    P = InterpretedSystem(exact_sys; optimize = false)
-    exact_sys == F && return P
+    _with_exact_program(F, InterpretedSystem(exact_sys; optimize = false))
+end
+
+function _with_exact_program(F::ModelKit.System, P::InterpretedSystem)
+    P.system == F && return P
     G = InterpretedSystem(F, P.cache)
     G.certification_system = certification_system(P)
     G

@@ -21,6 +21,28 @@ and `FAST_TRACKER_PARAMETERS` with [`TrackerOptions`](@ref).
 Use `tracker_options = (parameters = :conservative,)` in [`solve`](@ref)
 to reduce the initial step size and to increase the step size more slowly.
 
+## Custom homotopies
+
+Julia can use the same compiled scalar tracker for several custom homotopy
+types. For a custom implementation of `HomotopyContinuation.AbstractSolverHomotopy`,
+construct the tracker with `Tracker(HomotopyContinuation.AnonymousHomotopy(H))`.
+Reuse it for each start. The first call for a new type still compiles the
+callbacks for that type. Each worker has its own segment and evaluation buffers.
+
+Use this option on native Julia when you frequently introduce new homotopy
+types. The extra function call can increase the time per step. If you have
+many starts for one type, compare the times with `Tracker(H)`. The built-in
+homotopies already share compiled code and support batch tracking where
+applicable. Use them directly.
+
+The example in `benchmarks/anonymous_homotopy.jl` gives two functions for
+the coefficient in ``x^2-a(t)``. It measures setup, the first path and
+subsequent paths separately.
+
+```@docs
+HomotopyContinuation.AnonymousHomotopy
+```
+
 ## Tracking
 
 ```@docs

@@ -129,6 +129,7 @@ include("./model_kit/directional_ad.jl")
 include("./model_kit/analysis.jl")
 include("./model_kit/abstract_system_homotopy.jl")
 include("./model_kit/interpreted_system.jl")
+include("./model_kit/affine_composition.jl")
 include("./model_kit/interpreted_homotopy.jl")
 
 end # module

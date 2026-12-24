@@ -172,6 +172,53 @@ module _HomotopyProtocolTest
     end
 end
 
+@testset "Shared scalar tracker for custom homotopies" begin
+    @var x p
+    custom = _HomotopyProtocolTest.make_general_homotopy(System([x^2-4], [x]), System([x^2-1], [x]))
+    G = ParameterHomotopy(System([x^2-p], [x], [p]), [1], [4]; path = :geometric)
+    T = Tracker(HomotopyContinuation.AnonymousHomotopy(custom))
+    V = Tracker(HomotopyContinuation.AnonymousHomotopy(G))
+    @test typeof(T) === typeof(V)
+    @test typeof(T.seg.inner) !== typeof(V.seg.inner)
+    @test !HomotopyContinuation.can_batch_track(T)
+    @test HomotopyContinuation.worker_homotopy(T.homotopy).inner.H_int !== custom.H_int
+
+    function callback_pass(T, u, U, x, tx, at, buf)
+        H, S = T.homotopy, T.seg
+        HomotopyContinuation.homotopy_eval_and_jac!(u, U, H, S, x, at, buf)
+        HomotopyContinuation.homotopy_prepare_taylor!(H, S, at, buf)
+        HomotopyContinuation.homotopy_taylor!(u, Val(1), H, S, tx, at, buf)
+        HomotopyContinuation._chord_residual!(u, H, S, x, at, buf, false)
+    end
+    function check_calls(T, W, x, tx, at, buf)
+        callback_pass(T, W.u, W.U, x, tx, at, buf)
+        @test (@allocated callback_pass(T, W.u, W.U, x, tx, at, buf)) == 0
+    end
+    function check_mixed(A)
+        D = HomotopyContinuation.dd_res_buffer(A)
+        HomotopyContinuation.homotopy_eval!(D.u, A.homotopy, A.seg, D.x, 0.2, D)
+        @test (@allocated HomotopyContinuation.homotopy_eval!(D.u, A.homotopy, A.seg, D.x, 0.2, D)) == 0
+    end
+    for A in (T, V)
+        start = ComplexF64[1]
+        r = track(A, start)
+        raw = track(Tracker(A.homotopy.inner), start)
+        @test is_success(r) && solution(r) ≈ ComplexF64[2]
+        @test solution(r) ≈ solution(raw)
+        @test track(A, solution(r), 0, 1).solution ≈ start
+        # The custom type has no residual-only Float64 method.
+        @test !HomotopyContinuation._chord_residual!(A.u, A.homotopy, A.seg, start, 0.25, nothing, false)
+        for at in (0.25, HomotopyContinuation.StartTime(1e-20))
+            check_calls(A, A, start, A.homotopy.linear ? A.tx1 : A.tx, at, nothing)
+            for B in (HomotopyContinuation.dd_buffer(A), HomotopyContinuation.qd_buffer(A))
+                B.x .= start
+                check_calls(A, B, B.x, A.homotopy.linear ? B.tx1 : B.tx, at, B)
+            end
+        end
+        check_mixed(A)
+    end
+end
+
 @testset "Float64 chord corrections" begin
     HC = HomotopyContinuation
     opts = TrackerOptions(residual = :float64, max_precision = :float64)

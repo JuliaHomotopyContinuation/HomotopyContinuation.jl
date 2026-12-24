@@ -60,7 +60,9 @@ function set_up_homotopy_system(S::_StepSystems)
     else
         h0 = S.u^S.d - 1
     end
-    S.E[] = _quick_evaluator(System([expressions(S.f); s[1] * h0 + s[2] * S.h], x, s))
+    target = System([expressions(S.f); s[1] * h0 + s[2] * S.h], x, s)
+    P = ModelKit._appended_evaluator(ModelKit.exact_system(target), S.f)
+    S.E[] = _with_exact_program(target, P)
 end
 
 # Hom2 in the coordinates v of the slice {Yv + x₀}. The parameters are (Y, x₀, s).
@@ -349,7 +351,8 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
         fail_fast = trial < trials
         key = isnothing(opts.checkpoints) ? nothing :
             (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
-        q, r = [in_K(t); s_start(t)], [in_K(t); s_target(t)]
+        frame = in_K(t)
+        q, r = [frame; s_start(t)], [frame; s_target(t)]
         if isnothing(hom2)
             hom2 = _LegTracker(ParameterHomotopy(_on_slice(S, k), q, r), opts.workers)
         else

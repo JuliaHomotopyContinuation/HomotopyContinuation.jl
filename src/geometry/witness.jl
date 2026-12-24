@@ -509,13 +509,36 @@ end
 # checks when the tracking stage did not supply a square system.
 function _witness_square(support, L, certify_overdetermined)
     (certify_overdetermined || length(support) <= dim(L)) && return nothing
-    rows = _square_rows(support, dim(L), Random.Xoshiro(0))
-    _sliced_system(System(rows, variables(support)), L)
+    R = _squaring_matrix(support, dim(L), Random.Xoshiro(0))
+    rows = _combine_square_rows(expressions(support), R)
+    square = _sliced_system(System(rows, variables(support)), L)
+    # Folding floating coefficients while forming the square can change the
+    # exact polynomial. Only compose if the stored equations agree exactly.
+    ModelKit.is_polynomial(support) || return square
+    exact = ModelKit.exact_system(square)
+    Q = ModelKit.exactify_lit.(R)
+    projected = _combine_square_rows(expressions(ModelKit.exact_system(support)), Q)
+    if projected == exact.expressions[1:dim(L)]
+        ModelKit.solver_cache!(square, :evaluator) do
+            P = ModelKit._affine_evaluator(exact, support,
+                ModelKit.exactify_lit.(L.A), ModelKit.exactify_lit.(L.b), Q)
+            G = _with_exact_program(square, P)
+            certification_system(G)
+            G
+        end
+    end
+    square
 end
 
 # Certify on the square system if there is one, and on all equations otherwise.
-_certify_witnesses(spec::_RowScaleSpec, square, points; workers) = isnothing(square) ?
-    certify(spec.interp, points, spec.p; workers) : certify(_evaluator(square), points; workers)
+function _certify_witnesses(spec::_RowScaleSpec, square, points; workers)
+    isnothing(square) && return certify(spec.interp, points, spec.p; workers)
+    C = certify(_evaluator(square), points; workers)
+    # A different evaluation order can widen intervals. Retry the stored
+    # equations before rejecting a point or reporting an undecided pair.
+    ncertified(C) == length(points) && distinctness_proven(C) && return C
+    certify(_quick_evaluator(square), points; workers)
+end
 
 function _checked_set(original, support, L, points; coverage = :supplied, trace_status = :untested,
         workers::Int = 1, square = nothing, records = nothing)
