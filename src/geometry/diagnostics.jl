@@ -54,11 +54,19 @@ function diagnose(run::NamedTuple{(:boxes, :history)})
     _recovery_report(events)
 end
 
+# A successful numerical retrack can resolve a path without a path certificate.
+_numerical_retrack(t) = t.result isa NamedTuple && get(t.result, :return_code, nothing) === :retracked
+function _recovered_cut_indices(r)
+    ids = Set{Int}(t.index for t in get(r, :retries, ()) if t.result.certified || _numerical_retrack(t))
+    setdiff!(ids, get(r, :collisions, ()), get(r, :probe_failed, ()))
+end
+
 function _cut_events!(events, r; kwargs...)
     for t in r.retries
-        _event!(events, r.stage, t.reason, :certify_path,
-            t.result.certified ? :certified : :unresolved;
-            indices = [t.index], leg = r.leg, kwargs...)
+        numerical = _numerical_retrack(t)
+        action = numerical ? :retrack : :certify_path
+        outcome = numerical ? :numerical : t.result.certified ? :certified : :unresolved
+        _event!(events, r.stage, t.reason, action, outcome; indices = [t.index], leg = r.leg, kwargs...)
     end
 end
 
@@ -84,7 +92,11 @@ end
 
 function diagnose(D::NumericalIrreducibleDecomposition)
     events = NamedTuple[]
+    # A new slice replaces the entire previous attempt. Keep the restart event.
+    superseded = Set{Int}(r.failed_report for r in D.reports if
+        r.stage === :retry_slice && haskey(r, :failed_report))
     for (i, r) in enumerate(D.reports)
+        i in superseded && continue
         stage = r.stage
         if stage === :restriction
             # The membership test covers components of potentially different dimensions.
@@ -151,12 +163,14 @@ function diagnose(D::NumericalIrreducibleDecomposition)
             end
             if r.coverage === :partial
                 # A singular or infinite endpoint can be expected. Record
-                # it separately from paths recovered by certified tracking.
-                recovered = Set(t.index for t in r.retries if t.result.certified)
+                # it separately from paths recovered by retracking.
+                recovered = _recovered_cut_indices(r)
                 for t in get(r, :decisions, NamedTuple[])
                     union!(recovered, t.indices)
                 end
                 groups = Dict{Symbol,Vector{Int}}()
+                probes = get(r, :probe_failed, Int[])
+                isempty(probes) || (groups[:probe_failed] = probes)
                 index = 0
                 for batch in r.result, path in batch.records
                     index += 1
@@ -197,7 +211,8 @@ function diagnose(D::NumericalIrreducibleDecomposition)
     # reports from the original solve. New points cannot resolve lost paths.
     if !any(e -> e.outcome === :unresolved, events) &&
             (any(W -> W.coverage === :partial, D.sets) ||
-             any(r -> get(r, :coverage, nothing) === :partial, D.reports))
+             any(i -> !(i in superseded) && get(D.reports[i], :coverage, nothing) === :partial,
+                 eachindex(D.reports)))
         _event!(events, :coverage, :partial, :inspect_paths, :unresolved)
     end
     _recovery_report(events)

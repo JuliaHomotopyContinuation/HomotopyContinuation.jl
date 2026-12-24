@@ -226,6 +226,18 @@ using HomotopyContinuation: retarget_subspaces!, SquaredSystem
         g_tiny = HomotopyContinuation.grassmannian_svd(U_base, U_pert)
         @test abs(maximum(g_tiny.Θ) - θ_tiny) / θ_tiny < 1e-3
 
+        # Two different angles whose cosines both round to one.
+        V_close = intrinsic_subspace(Matrix{Float64}(I, 4, 2))
+        W_close = intrinsic_subspace([I(2); 1e-9 .* [5 5; 1 -1]])
+        g_close = geodesic(V_close, W_close)
+        @test norm(W_close.A * g_close(1).Y) < 1e-14
+        @test g_close.svd.Θ ≈ atan.(sqrt(2) * 1e-9 .* [1, 5]) atol = 1e-15
+        @var xc[1:4]
+        F_close = System([xc[1] - 1, xc[2] - 2]; variables = xc)
+        H_close = IntrinsicSubspaceHomotopy(F_close, V_close, W_close; complex_twist = :none)
+        frame = H_close.Q_cos * Diagonal(cos.(H_close.Θ)) + H_close.Q_sin * Diagonal(sin.(H_close.Θ))
+        @test norm(frame - H_close.γ_start) < 1e-14
+
         # 3c. Real pair complex unitary twist escapes Gr_R(k, n) while keeping endpoints exact
         V_real = LinearSubspace(Matrix(qr(randn(rng, 5, 2)).Q)', randn(rng, 2))
         W_real = LinearSubspace(Matrix(qr(randn(rng, 5, 2)).Q)', randn(rng, 2))

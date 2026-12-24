@@ -491,6 +491,12 @@ the sets before the decomposition, use `witness_supersets(D)`.
 rational equations. For a projective variety, `codim(W)` is the codimension of the variety.
 In version 2 it was the dimension of the slice, which is larger by one.
 
+For the special affine line in [Breiding, Example 2.7](https://arxiv.org/pdf/2608.01966),
+`witness_set(W, L)` returns one finite point. The second path goes to infinity.
+The result has `coverage === :partial`. Its point count is one. The degree
+of the original surface is still two. Use `move_slice(W, L)` to require one
+regular endpoint for every start. Both calls reject unresolved paths.
+
 Use `witness_sets(D, d)[d]` for components of dimension `d`.
 Use `ncomponents(D, d)` for their count. The field `D.reports` contains
 the path outcomes. Set `only_irreducible = false` in `witness_sets`,
@@ -501,6 +507,19 @@ the path outcomes. Set `only_irreducible = false` in `witness_sets`,
 Use `regeneration(F; max_codim = k)` to get a vector of witness sets
 through codimension `k`. Use `decompose` to split these sets. For affine
 sets with path reports, use `D = HomotopyContinuation.regenerate(F)` and `HomotopyContinuation.decompose(D)`.
+For rational systems, both stages and `nid` use the polynomial numerators.
+They exclude points where a denominator can vanish in the certified box.
+For homogeneous input, the dimension is projective. For example, the
+surface and curve in Section 5.3 of the paper have dimensions two and one
+in projective three-space.
+
+Equation order can affect regeneration. In Examples 5.2 and 5.4, v3 can
+remove the explicit square in `[(x - 1)^2, x - 1]` and recover the line for
+all three settings of `sorted`. Use `sorted = :randomized` to mix equations
+when repeated factors cause problems. This can increase the path count.
+A numerical retry is not a path certificate. Use `diagnose(D)` to check
+for unresolved paths even when the degree table looks correct.
+
 Version 3 supports [automatic recovery of missing witness points](geometry.md#recover-missing-witness-points).
 
 `results(W)` returns the path records in the order of `solutions(W)`, or

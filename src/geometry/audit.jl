@@ -117,7 +117,7 @@ struct AuditReport
     handles::Vector{PathReplayHandle}
 end
 
-function _solve_record_buckets(R::Result; collisions::Set{Int} = Set{Int}(),
+function _solve_record_buckets(R::Result; rejected::Set{Int} = Set{Int}(),
         recovered::Set{Int} = Set{Int}(), decisions::Vector{NamedTuple} = NamedTuple[],
         offset::Int = 0)
     reg = exc = hdim = defl = cinf = susp = fail = 0
@@ -137,7 +137,7 @@ function _solve_record_buckets(R::Result; collisions::Set{Int} = Set{Int}(),
             hdim += 1
         elseif id in deflated_ids
             defl += 1
-        elseif id in collisions
+        elseif id in rejected
             fail += 1
         elseif id in recovered
             reg += 1
@@ -190,13 +190,14 @@ function path_accounting(r::NamedTuple)
     elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) && haskey(r, :result)
         if r.result isa AbstractVector{Result}
             total = r.paths
-            recovered = Set{Int}(t.index for t in get(r, :retries, NamedTuple[]) if t.result.certified)
-            collisions = Set{Int}(get(r, :collisions, Int[]))
+            recovered = _recovered_cut_indices(r)
+            rejected = Set{Int}(get(r, :collisions, ()))
+            union!(rejected, get(r, :probe_failed, ()))
             decisions = NamedTuple[d for d in get(r, :decisions, NamedTuple[])]
             reg = exc = hdim = defl = cinf = susp = fail = 0
             offset = 0
             for batch in r.result
-                a, b, c, d, e, f, g = _solve_record_buckets(batch; collisions, recovered, decisions, offset)
+                a, b, c, d, e, f, g = _solve_record_buckets(batch; rejected, recovered, decisions, offset)
                 reg += a; exc += b; hdim += c; defl += d; cinf += e; susp += f; fail += g
                 offset += length(batch.records)
             end
@@ -266,8 +267,9 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
         p_t = get(r, :q, nothing)
         leg = get(r, :leg, nothing)
         starts_vec = get(r, :starts, nothing)
-        recovered = Set{Int}(t.index for t in get(r, :retries, NamedTuple[]) if t.result.certified)
+        recovered = _recovered_cut_indices(r)
         collisions = Set{Int}(get(r, :collisions, Int[]))
+        probe_failed = Set{Int}(get(r, :probe_failed, ()))
         resolved_ids = Set{Int}()
         for dec in get(r, :decisions, NamedTuple[])
             union!(resolved_ids, dec.indices)
@@ -281,6 +283,9 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
                 if id in collisions
                     push!(handles, _record_replay_handle(stage_id, stage, dim, leg, id, rec,
                         :duplicate, :duplicate_collision; x_start = xs, p_start = p_s, p_target = p_t, eval_sys))
+                elseif id in probe_failed
+                    push!(handles, _record_replay_handle(stage_id, stage, dim, leg, id, rec,
+                        :invalid_start, :probe_failed; x_start = xs, p_start = p_s, p_target = p_t, eval_sys))
                 elseif is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(local_i in batch.unsure)
                     continue
                 elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&

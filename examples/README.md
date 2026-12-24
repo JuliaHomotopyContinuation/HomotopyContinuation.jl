@@ -2,7 +2,7 @@
 
 Run the [Jupyter notebook](review.ipynb) or the [Julia script](review.jl).
 Both contain the same examples, explanations and checks. The notebook shows
-the plots with the results. The script prints the paths to the two SVG files.
+the plots with the results. The script prints the paths to the three SVG files.
 
 ## Run the demo
 
@@ -51,7 +51,7 @@ kernel. The first cell checks that Julia loaded the package from this checkout.
 
 ## What to inspect
 
-Allow three to four minutes on a fast computer with two Julia threads.
+Allow four to six minutes on a fast computer with two Julia threads.
 Initial compilation can take longer. The large examples use real calculations
 to keep the progress panels visible. Run times and the order of the solutions
 can change. Compare the counts and the checks below each result.
@@ -66,6 +66,17 @@ can change. Compare the counts and the checks below each result.
 | 6. Pseudo-witness sets | Inspect 6,561 certified lifts of a polynomial map. The trace test gives numerical evidence of completeness. |
 | 7. Tracking | Inspect a single step and a singular endpoint. Compare endpoint certificates with proofs for 4,096 full paths. In the last example two uncertain endpoints give zero accepted solutions. |
 | 8. Certified permutations | Inspect two loops that permute the same roots. Check the group order of 8,192 and the 2,048 pairs it preserves. |
+
+### Mixed dimensions in Section 5
+
+The second part of Section 5 follows [Paul Breiding’s paper](https://arxiv.org/pdf/2608.01966).
+Start with the three equations in Example 1.1. Compare `nid` with
+`regeneration` followed by `decompose`. Inspect the two real sections in
+`components.svg`. Check the eight isolated points, a special line, membership,
+a sphere intersection, equation order, projective dimensions and a rational curve.
+The last cell repeats Example 1.1 with 50 seeds. For each seed, `paper_checks`
+records the degree comparison and the diagnostic status separately.
+A match does not prove that the calculation found every component.
 
 ## JupyterLab previews
 
@@ -93,7 +104,8 @@ Each loop starts at zero. The final panel combines both loops.
 
 The final section lists all measured times and the output directory.
 Each run keeps its own temporary directory. It contains `points.txt`,
-`loads.txt`, `certificates.txt`, `periodic-points.svg` and `spring-load.svg`.
+`loads.txt`, `certificates.txt`, `periodic-points.svg`, `spring-load.svg` and
+`components.svg`.
 Use `read_solutions` and `read_parameters` for the first two files.
 The certificate file is a report for inspection.
 

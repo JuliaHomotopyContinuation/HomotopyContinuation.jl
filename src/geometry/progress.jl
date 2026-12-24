@@ -152,7 +152,8 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
         mode === :geometry || return _finish_solver_progress(D)
         if method === :move_slice
             _progress(:witnesses; dimension = dim(D), count = degree(D), D.coverage, remaining = nothing)
-            _progress(:finish; status = :done, issues = 0, reasons = Symbol[],
+            _progress(:finish; status = D.coverage === :partial ? :partial : :done,
+                issues = 0, reasons = Symbol[],
                 witnesses = degree(D), components = 0)
             return D
         end
@@ -487,6 +488,9 @@ function _update_geometry_panel!(p, e)
         p.decomposition_status = "done"
         isnan(p.witness_time) && (p.witness_time = e.elapsed)
         p.warning |= e.status in (:partial, :blocked)
+        if e.status === :partial && p.method == _method_label(:move_slice)
+            return "Status: partial slice   " * _quantity(e.witnesses, "witness point")
+        end
         line = "Status: done   " * _quantity(e.witnesses, "witness point")
         p.decomposing && (line *= "   " * _quantity(e.components, "component"))
         if e.status in (:partial, :blocked)
@@ -561,7 +565,10 @@ function _geometry_lines!(add, p, e)
             finished = witnesses_done, phase = p.decomposing)
     add(head, witnesses_done ? "32" : "1")
     vals = Pair{String,String}[]
-    if witnesses_done
+    partial_slice = p.geometry_status === :partial && p.method == _method_label(:move_slice)
+    if partial_slice
+        push!(vals, "Status" => "partial slice")
+    elseif witnesses_done
         push!(vals, "Status" => "done")
     else
         push!(vals, "Status" => "")
@@ -594,7 +601,7 @@ function _geometry_lines!(add, p, e)
         _extra_values!(vals, p)
         _progress_values!(add, vals)
     end
-    if p.finished && p.geometry_status in (:partial, :blocked)
+    if p.finished && !partial_slice && p.geometry_status in (:partial, :blocked)
         add("Status: $(p.geometry_status) ($(p.issues) unresolved), see diagnose(D)", "1;33")
         isempty(p.reasons) || add("Check " * join(p.reasons, ", "), "33")
     end

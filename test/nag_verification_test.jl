@@ -355,6 +355,50 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test last(T) == "membership  /  done"
     end
 
+    @testset "Numerical retries on a moving slice" begin
+        HC = HomotopyContinuation
+        @var x p
+        F = System([x - p], [x], [p])
+        H = ParameterHomotopy(InterpretedSystem(F), [1], [2])
+        opts = HC._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 2, false)
+        # Identical starts force a collision. The first replacement fails the Hom2 probe.
+        calls = Ref(0)
+        check(w, x) = (calls[] += 1) != 3
+        starts = [ComplexF64[1], ComplexF64[1]]
+        info = (; stage = :u_regeneration, dimension = 0, leg = 1)
+        reports = NamedTuple[]
+        ends, ok = HC.track_leg!(reports, HC._LegTracker(H, 1), starts, opts;
+            info, key = nothing, to_start = (_, x) -> x, to_ambient = (_, x) -> x, check)
+        @test calls[] == 4 && !ok
+        @test only(ends) ≈ [2]
+        @test only(reports).probe_failed == [1]
+        @test !only(only(reports).retries).result.certified
+        @test path_accounting(only(reports)).failed == 1
+        @test only(HC._stage_replay_handles(1, only(reports))).reason === :probe_failed
+        failed = NumericalIrreducibleDecomposition(F, WitnessSet[], WitnessSet[], reports, UInt64(1))
+        @test any(e -> e.reason === :probe_failed && e.indices == [1] &&
+            e.outcome === :unresolved, diagnose(failed).events)
+
+        # If both replacements pass but still coincide, try another intermediate slice.
+        @var y
+        S = System([x - 1], [x, y])
+        L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
+        systems = HC._StepSystems(:u_regeneration, S, y - 2)
+        empty!(reports)
+        HC.intersect_with_hypersurface!(reports, systems, L, [ComplexF64[1, 0], ComplexF64[1, 0]],
+            Random.Xoshiro(1), opts)
+        @test count(r -> r.stage === :u_regeneration && r.leg == 1, reports) == 2
+        @test only(filter(r -> r.stage === :retry_slice, reports)).failed_report == 1
+        @test first(reports).collisions == [1, 2]
+        @test length(HC._stage_replay_handles(1, first(reports))) == 2
+        D = NumericalIrreducibleDecomposition(S, WitnessSet[], WitnessSet[], reports, UInt64(1))
+        events = diagnose(D).events
+        @test all(e -> e.report != 1, events)
+        @test any(e -> e.reason === :collision && e.action === :retrack && e.outcome === :numerical, events)
+        @test any(e -> e.reason === :duplicate_collision && e.outcome === :unresolved, events)
+        @test all(e -> e.outcome !== :certified, events)
+    end
+
     @testset "Intersection with a hypersurface" begin
         HC = HomotopyContinuation
         @var x y z
@@ -388,6 +432,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             rt = retrack(NumericalIrreducibleDecomposition(D.system, D.sets, D.components, reps, D.seed), k)
             @test rt.recovered == [2]
             @test only(rt.new_points) ≈ [r.x for b in D.reports[k].result for r in b.records][2]
+            updated = rt.decomposition.reports[k]
+            @test !last(updated.retries).result.certified
+            @test path_accounting(updated).status === :clean
+            @test any(e -> e.reason === :surgical_retrack && e.action === :retrack &&
+                e.outcome === :numerical, diagnose(rt.decomposition).events)
         end
 
         # Paths that end on a retained component are singular. They are dropped. Seeds 1826

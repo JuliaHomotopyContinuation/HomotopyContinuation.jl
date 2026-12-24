@@ -12,6 +12,7 @@
 # | Can sparsity reduce the work? | Polyhedral starts and mixed volume |
 # | How does a load change stability? | Monodromy, parameter homotopy and a force sweep |
 # | Which points belong to the same curve? | Affine, projective and pseudo-witness sets, decomposition and membership |
+# | What if the components have different dimensions? | U-regeneration, monodromy, special slices and rational equations |
 # | Which root reaches which endpoint? | Stepping, endgames, certified paths and certified permutations |
 #
 # Compare the live panel, the final result and the checks below it.
@@ -459,6 +460,164 @@ display((; members = count(isequal(true), geo_members), nonmembers = count(isequ
 @assert isequal(geo_members, [trues(geo_n); falses(geo_n)])
 
 # %% [markdown]
+# ### From three equations to eleven components
+#
+# The previous example requested only curves. Now let the algorithm find every
+# dimension. Follow Examples 1.1 and 1.2 in Paul Breiding's
+# [Numerical Irreducible Decomposition in Julia](https://arxiv.org/pdf/2608.01966).
+# Read Sections 3–5 before changing the algorithm or interpreting its diagnostics.
+#
+# The common factor $p$ gives a surface. Away from the surface, $z$ must be
+# 3 or 5. At each height, either $q=0$ gives a curve or both $x$ and $y$
+# must be 3 or 5. This predicts one quadric, two quartics and eight points.
+# The default method of `nid` is u-regeneration followed by decomposition.
+
+# %%
+demo_section("5  ·  Mixed dimensions")
+@var x y z
+p = x*y - x^2 - z + 1
+q = x^4 + x^2 - y - 1
+paper_F = [p*q*(x - 3)*(x - 5), p*q*(y - 3)*(y - 5), p*(z - 3)*(z - 5)]
+paper_expected = Dict(2 => [2], 1 => [4, 4], 0 => ones(Int, 8))
+paper_N = demo_run("Find the eleven components", () ->
+    nid(paper_F; seed = 17, progress = demo_progress()))
+display(paper_N)
+@assert degrees(paper_N) == degrees(paper_N; only_irreducible = false) == paper_expected
+
+# %% [markdown]
+# Plot the two real sections. Each panel cuts the same surface.
+# Draw the curves from the equations and the isolated points from the computed
+# witness sets. Check each point against the predicted grid before plotting it.
+
+# %%
+paper_sets = witness_sets(paper_N)
+paper_points = [only(solutions(W)) for W in paper_sets[0]]
+@assert all(count(v -> v ≈ [i, j, k], paper_points) == 1
+    for i in (3, 5), j in (3, 5), k in (3, 5))
+section_figure(demo_dir, paper_points)
+
+# %% [markdown]
+# **Inspect the two stages.** Regeneration processes one equation at a time.
+# An intersection first moves the slice, then changes one polynomial, then
+# moves the slice again. The algorithm checks the starts for the middle step.
+# It can try a new slice if a check fails.
+#
+# Each dimension has one set before the split. Monodromy groups the points
+# into components. The numerical trace test checks each group. A small trace
+# gives numerical evidence of completeness. It does not certify completeness.
+
+# %%
+paper_layers = regeneration(paper_F; seed = 17, progress = false)
+display(paper_layers)
+paper_parts = decompose(paper_layers; seed = 17, progress = false)
+paper_staged = NumericalIrreducibleDecomposition(paper_parts)
+@assert Dict(dim(W) => degree(W) for W in paper_layers) == Dict(2 => 2, 1 => 8, 0 => 8)
+@assert degrees(paper_staged) == degrees(paper_staged; only_irreducible = false) == paper_expected
+println("Direct and staged degree tables agree for all 11 components.")
+
+# %% [markdown]
+# **What changes after decomposition?** In Example 2.6 the first slice
+# gives two points on a circle. The slice alone cannot decide irreducibility.
+# In Example 2.7 the line $x=y=1$ meets the quadric at just $(1,1,1)$.
+# One path goes to infinity. The count on this special line is below the
+# generic degree. The original witness set still has two points.
+
+# %%
+paper_circle = witness_set(x^2 + y^2 - 1; dim = 1, seed = 17, progress = false)
+paper_before = is_irreducible(paper_circle)
+paper_after = is_irreducible(only(decompose(paper_circle; seed = 17, progress = false)))
+@assert paper_before === :undecided && paper_after === true
+println("Circle irreducibility  ·  Before  ", paper_before, "  ·  After  ", paper_after)
+paper_surface = witness_set(p; codim = 1, seed = 17, progress = false)
+paper_line = LinearSubspace([1 0 0; 0 1 0], [1, 1])
+paper_move = witness_set(paper_surface, paper_line; seed = 17, progress = false)
+@assert degree(paper_surface) == 2 && degree(paper_move) == 1
+@assert paper_move.coverage === :partial && only(solutions(paper_move)) ≈ [1, 1, 1]
+println("Generic line  ", degree(paper_surface), " points  ·  Special line  ", degree(paper_move), " finite point")
+display(paper_move)
+
+# %% [markdown]
+# **Which curve contains each point?** Repeat Examples 2.8 and 2.9.
+# Test all eight points against the union and against its first component.
+# The order of the two curves can change. A quadratic cut by the unit sphere
+# gives sixteen complex points. The real sphere cannot reach either height.
+
+# %%
+paper_curves = witness_set([q, (z - 3)*(z - 5)]; codim = 2, seed = 17, progress = false)
+paper_P = solutions(paper_curves)
+paper_pair = decompose(paper_curves; seed = 17, progress = false)
+paper_union = membership(paper_P, paper_curves; seed = 17, progress = false)
+paper_first = membership(paper_P, first(paper_pair); seed = 17, progress = false)
+@assert membership([0, 0, 0], paper_curves; seed = 17, progress = false) === false
+@assert degree.(paper_pair) == [4, 4] && isequal(paper_union, trues(8))
+@assert count(isequal(true), paper_first) == count(isequal(false), paper_first) == 4
+paper_cut = intersect(paper_curves, x^2 + y^2 + z^2 - 1; seed = 17, progress = false)
+@assert dim(paper_cut) == 0 && degree(paper_cut) == 16
+println("Members of the union  ", count(isequal(true), paper_union), "/", length(paper_P),
+    "  ·  Members of the first curve  ", count(isequal(true), paper_first), "/", length(paper_P))
+println("Sphere intersection  ", degree(paper_cut), " complex points")
+
+# %% [markdown]
+# **When does equation order matter?** The first equation in Examples 5.2
+# and 5.4 has a repeated factor. Both equations define the same line.
+# The Jacobian of the first equation vanishes there. V3 can remove explicit
+# powers. Randomization also avoids a repeated first equation in this case.
+# Keep both variables in the system so that $y$ stays free.
+
+# %%
+paper_repeated = System([(x - 1)^2, x - 1], [x, y])
+for order in (true, false, :randomized)
+    line = only(regeneration(paper_repeated; sorted = order, seed = 17, progress = false))
+    @assert (dim(line), degree(line)) == (1, 1)
+    @printf("sorted = %-12s  Dimension %d  ·  Degree %d\n", repr(order), dim(line), degree(line))
+end
+
+# %% [markdown]
+# **Projective and rational inputs.** Section 5.3 uses homogeneous equations
+# in four coordinates. V3 selects projective space automatically.
+# In Section 5.4 the second equation is undefined at $y=1$. Check the four
+# witnesses against the original rational system after excluding the pole.
+
+# %%
+@var h[1:4]
+paper_a = sum(h .^ 2)
+paper_b = h[1]^3 + h[2]^3 + 2h[3]^3 + 3h[4]^3
+paper_c = h[1]^4 + 2h[2]^4 + 4h[3]^4 - h[4]^4
+paper_projective = nid([paper_a*paper_c, paper_b*paper_c]; seed = 17, progress = false)
+@assert all(W -> W.projective, components(paper_projective))
+@assert degrees(paper_projective) == Dict(2 => [4], 1 => [6])
+println("Projective space  ·  Four homogeneous coordinates")
+display(paper_projective)
+
+# %%
+paper_rational = System([x^2 + y^2 - z, x/(y - 1) + y + z - 1], [x, y, z])
+paper_R = nid(paper_rational; seed = 17, progress = false)
+paper_RW = only(regeneration(paper_rational; seed = 17, progress = false))
+@assert degrees(paper_R) == Dict(1 => [4]) && degree(paper_RW) == 4
+@assert all(v -> abs(v[2] - 1) > 1e-8 && norm(paper_rational(v), Inf) < 1e-8,
+    solutions(paper_RW))
+println("Rational curve  ·  Degree ", degree(paper_RW), "  ·  All four witnesses satisfy the original equations")
+
+# %% [markdown]
+# **Repeat the mixed example.** Section 5.5 reports 10,000 sequential runs.
+# Use 50 seeds for this short check. A correct degree table can coexist with
+# an unresolved path. Check the diagnostic status separately. Inspect
+# `paper_checks` for the individual seeds.
+
+# %%
+paper_checks = demo_run("Repeat the mixed example 50 times", () ->
+    map(1:50) do s
+        N = nid(paper_F; seed = s, workers = 1, progress = false)
+        matches = degrees(N) == degrees(N; only_irreducible = false) == paper_expected
+        (; seed = s, matches, status = diagnose(N).status)
+    end)
+paper_matches = count(r -> r.matches, paper_checks)
+paper_unresolved = [r.seed for r in paper_checks if r.status in (:partial, :blocked)]
+println("Expected degree table  ", paper_matches, " / ", length(paper_checks))
+println("Seeds with unresolved diagnostics  ", isempty(paper_unresolved) ? "none" : join(paper_unresolved, ", "))
+@assert paper_matches == length(paper_checks)
+
+# %% [markdown]
 # ## 6. Pseudo-witness sets
 #
 # This polynomial map sends eight coordinates to nine coordinates.
@@ -687,7 +846,7 @@ display((; number_of_pairs = length(ct_pairs), first_three = first(ct_pairs, 3))
 #
 # Revisit a cell to compare its display with the script. Repeat a calculation
 # to see its time after compilation. The Julia variables remain available.
-# The files below contain the two plots, three sample points, the base load
+# The files below contain the three plots, three sample points, the base load
 # and a report for the four certificate candidates.
 
 # %%
@@ -696,5 +855,5 @@ demo_times()
 println("\nTemporary directory on the computer that ran the demo\n", demo_dir)
 println("Data     points.txt   ·   read_solutions")
 println("Data     loads.txt    ·   read_parameters")
-println("Plots    periodic-points.svg   ·   spring-load.svg")
+println("Plots    periodic-points.svg   ·   spring-load.svg   ·   components.svg")
 println("Report   certificates.txt   ·   For inspection")

@@ -45,6 +45,8 @@ end
 Non-destructively retrack specific failed, colliding, or unconfirmed-infinity paths of
 `D.reports[stage_id]` without redoing the full decomposition. When `path_ids === nothing`,
 automatically targets every suspicious or failed path returned by `audit(D)` for that stage.
+For a moving slice, the tracker follows the original geodesic numerically.
+The result of this step is a numerical endpoint even when `certified = true`.
 Returns `(; decomposition, stage_id, retracked, recovered, still_unresolved, new_points)`.
 """
 Base.@nospecializeinfer function retrack(D::NumericalIrreducibleDecomposition, stage_id::Int,
@@ -100,7 +102,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalIrreducible
                     delete!(new_collisions, id)
                     push!(new_points, copy(rec.x))
                     push!(new_retries, (; index = id, reason = :surgical_retrack,
-                        result = (; certified = true, return_code = :retracked)))
+                        result = (; certified = false, return_code = :retracked)))
                 else
                     push!(still_unresolved, id)
                 end

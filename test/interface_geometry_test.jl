@@ -193,6 +193,59 @@ end
     @test dd([S ∩ (x - y)]) == [(1, 2)]
 end
 
+@testset "A special affine line through a quadric (Breiding, Example 2.7)" begin
+    @var x y z
+    L = LinearSubspace([1 0 0; 0 1 0], [1, 1])
+    # The finite result occurs in different path positions for these two seeds.
+    for seed in (0, 17)
+        W = witness_set(x*y - x^2 - z + 1; codim = 1, seed)
+        store = MemoryCheckpoints()
+        events = NamedTuple[]
+        V = witness_set(W, L; seed, checkpoints = store, progress = e -> push!(events, e))
+        @test degree(W) == 2 && degree(V) == 1
+        @test V.coverage === :partial && is_irreducible(V) === :undecided
+        @test only(solutions(V)) ≈ [1, 1, 1]
+        @test solution(only(results(V))) == only(solutions(V))
+        @test is_nonsingular(only(results(V)))
+        @test ndistinct_certified(certification(V)) == 1
+        @test last(events).status === :partial && last(events).witnesses == 1
+        @test occursin("partial coverage", repr("text/plain", V))
+        io = IOBuffer()
+        replay = witness_set(W, L; seed, checkpoints = store, progress = io)
+        @test occursin("partial slice", String(take!(io)))
+        @test solutions(replay) == solutions(V)
+        @test_throws ArgumentError move_slice(W, L; seed, checkpoints = store)
+        @test degree(W) == 2
+    end
+    # A tangent is singular. Its two paths must not produce a regular point.
+    C = witness_set(x^2 + y^2 - 1; dim = 1, seed = 17)
+    @test_throws ArgumentError witness_set(C, LinearSubspace([1 0], [1]); seed = 17)
+end
+
+@testset "Staged rational decomposition (Breiding, Section 5.4)" begin
+    @var x y z
+    F = System([x^2 + y^2 - z, x/(y - 1) + y + z - 1], [x, y, z])
+    opts = (; seed = 17, progress = false)
+    sets = regeneration(F; opts...)
+    W = only(sets)
+    @test dim(W) == 1 && degree(W) == 4
+    @test system(W) == F
+    @test ndistinct_certified(certification(W)) == 4
+    @test all(v -> abs(v[2] - 1) > 1e-8 && norm(F(v), Inf) < 1e-8, solutions(W))
+    D = NumericalIrreducibleDecomposition(decompose(sets; opts...))
+    @test degrees(D) == degrees(nid(F; opts...)) == Dict(1 => [4])
+
+    # Clearing denominators introduces (0, 1). Do not count this pole.
+    G = System([x/(y - 1), y^2 - 1], [x, y])
+    A = HomotopyContinuation.regenerate(G; opts...)
+    @test any(r -> r.stage === :domain && length(r.unresolved) == 1, A.reports)
+    for V in (only(witness_supersets(A)), only(regeneration(G; opts...)))
+        @test only(solutions(V)) ≈ [0, -1]
+        @test ndistinct_certified(certification(V)) == 1
+        @test V.coverage === :partial
+    end
+end
+
 @testset "Witness results follow the selected points" begin
     @var x y
     F = System([x^2 + y^2 - 5], [x, y])

@@ -8,6 +8,10 @@ the intersection ``V(F) ∩ L`` consists of only finitely many points (witnesses
 WitnessSet
 ```
 
+Use a generic slice to determine the degree. A special affine slice can
+have fewer finite points. In this case, `witness_set(W, L)` can return a set
+with partial coverage. Use `move_slice(W, L)` to require a complete move.
+
 Both the short and detailed displays identify an affine or a projective
 witness set. The heading gives the dimension of the variety and its degree.
 The detailed display also gives the ambient dimension. For example, three

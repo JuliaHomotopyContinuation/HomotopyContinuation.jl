@@ -2,7 +2,7 @@
 module ReviewSupport
 using HomotopyContinuation, Printf
 
-export demo_run, demo_progress, demo_section, demo_times, orbit_figure, force_figure
+export demo_run, demo_progress, demo_section, demo_times, orbit_figure, force_figure, section_figure
 
 const times = Pair{String,Float64}[]
 in_notebook() = isdefined(Main, :IJulia) && Main.IJulia.inited
@@ -46,7 +46,7 @@ function demo_progress()
     TerminalProgress(CellPanel(); live = true, color = false, interval = 0.35)
 end
 
-# Make standalone SVGs from the actual roots and the force sweep.
+# Make standalone SVGs from the computed roots, the force sweep and the real sections.
 # Keep the numerical cells independent of plotting packages and GUI backends.
 function figure(draw, dir, file, title, caption)
     buf = IOBuffer()
@@ -142,6 +142,47 @@ function force_figure(dir, rows)
             end
         end
         println(io, """<text x="439" y="467" font-size="14" text-anchor="middle">Force per spring</text>""")
+    end
+end
+
+# Two real sections of the same quadric. The curve at each height is a
+# separate component. The eight isolated points come from the decomposition.
+function section_figure(dir, points)
+    figure(dir, "components.svg", "One surface, two curves and eight isolated points",
+        "Real sections at two heights. Both blue arcs belong to the same surface.") do io
+        println(io, """<path d="M66 109h32" stroke="#22648b" stroke-width="3"/>
+            <text x="108" y="114" font-size="15">Surface section</text>
+            <path d="M343 109h32" stroke="#ab461b" stroke-width="3" stroke-dasharray="6 3"/>
+            <text x="385" y="114" font-size="15">Quartic curve</text>
+            <circle cx="638" cy="109" r="6" fill="#00685e"/>
+            <text x="652" y="114" font-size="15">Isolated point</text>""")
+        for (left, z) in ((80, 3), (483, 5))
+            X(x) = left + 36 * (x + 2)
+            Y(y) = 449 - 36 * (y + 2)
+            println(io, """<text x="$(X(2))" y="148" font-size="17" text-anchor="middle" font-weight="600">z = $z</text>
+                <rect x="$left" y="161" width="288" height="288" fill="white"/>""")
+            for t in -2:2:6
+                color = iszero(t) ? "#829da0" : "#dce6e6"
+                println(io, """<path d="M$(X(t)) 161v288 M$left $(Y(t))h288" fill="none" stroke="$color"/>
+                    <text x="$(X(t))" y="469" text-anchor="middle" font-size="13">$t</text>
+                    <text x="$(left-11)" y="$(Y(t)+4)" text-anchor="end" font-size="13">$t</text>""")
+            end
+            println(io, """<text x="$(X(6)+17)" y="381" font-size="15">x</text>
+                <text x="$(X(0)-15)" y="151" font-size="15">y</text>""")
+            # Visible part of y = x + (z - 1)/x and y = x⁴ + x² - 1.
+            a, b = sqrt(10 - z), sqrt((sqrt(29) - 1) / 2)
+            for (xs, f, color, dash) in (
+                (range(3-a, 3+a; length = 240), x -> x + (z-1)/x, "#22648b", "none"),
+                (range(-b, b; length = 240), x -> x^4 + x^2 - 1, "#ab461b", "6 3"))
+                xy = join((@sprintf("%.2f,%.2f", X(x), Y(f(x))) for x in xs), " ")
+                println(io, """<polyline points="$xy" fill="none" stroke="$color" stroke-width="3" stroke-dasharray="$dash"/>""")
+            end
+            for v in points
+                v[3] ≈ z || continue
+                @printf(io, """<circle cx="%.2f" cy="%.2f" r="6" fill="#00685e" stroke="white" stroke-width="1.5"/>""",
+                    X(real(v[1])), Y(real(v[2])))
+            end
+        end
     end
 end
 end

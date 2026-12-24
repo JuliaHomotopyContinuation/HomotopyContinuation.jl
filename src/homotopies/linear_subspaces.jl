@@ -531,6 +531,24 @@ struct GrassmannSVD{T<:Union{Float64,ComplexF64}}
     V::Matrix{T}         # p × p unitary: γ(1) = B * V
 end
 
+# Cosines of different small principal angles can round to the same value.
+# Resolve their directions from the projected frame, whose singular values
+# are the sines. Reverse the order to match the descending cosines and
+# apply the same change of basis to both endpoints and their coordinates.
+function _resolve_small_angles!(Σ, MV, Q_cos, BV, U, V)
+    k = searchsortedlast(Σ, 1 - sqrt(eps()); rev = true)
+    k < 2 && return
+    block = @view MV[:, 1:k]
+    maximum(abs, block) <= 8eps() && return
+    R = _svd(block).V[:, k:-1:1]
+    for X in (Q_cos, BV, MV, U, V)
+        isnothing(X) && continue
+        cols = @view X[:, 1:k]
+        cols .= cols * R
+    end
+    nothing
+end
+
 """
     grassmannian_svd(A, B) -> GrassmannSVD
 
@@ -563,6 +581,7 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
     # Double projection onto ker(Q_cosᴴ) for full machine accuracy down to θ_j ~ 1e-15
     MV = BV - Q_cos * (Q_cos' * BV)
     MV .-= Q_cos * (Q_cos' * MV)
+    _resolve_small_angles!(Σ, MV, Q_cos, BV, U, V)
 
     Θ = Vector{Float64}(undef, p)
     s_norms = Vector{Float64}(undef, p)
@@ -679,6 +698,7 @@ function _grassmannian_svd!(
     LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
     LinearAlgebra.mul!(C_pp, Q_cos', MV)
     LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
+    _resolve_small_angles!(Σ, MV, Q_cos, BV, U_out, V_out)
 
     s_norms = sc.s_norms
     @inbounds for j = 1:p

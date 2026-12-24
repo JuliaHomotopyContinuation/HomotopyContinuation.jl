@@ -1216,7 +1216,11 @@ For homogeneous equations the variety is projective if `L` has no constant terms
 
     witness_set(W::WitnessSet, L::LinearSubspace; options...)
 
-Move `W` to the slice `L`. This is [`move_slice`](@ref).
+Move `W` to the slice `L`. A special affine slice can have fewer finite
+intersections than a generic slice. If some paths go to infinity and all
+other paths give distinct regular points, return those points with
+`coverage == :partial`. The degree of this set counts only the retained points.
+Use [`move_slice`](@ref) to require one regular point for every start.
 
     witness_set(F, L::LinearSubspace, points)
 
@@ -1256,7 +1260,7 @@ witness_set(F, L::LinearSubspace; kwargs...) =
     _only_witness_set(witness_superset(_slice_system(F); slice = L, kwargs...), codim(L))
 function witness_set(W::WitnessSet, L::LinearSubspace; compile = nothing, kwargs...)
     isnothing(compile) || _legacy_compile(compile, :witness_set)
-    move_slice(W, L; kwargs...)
+    _move_slice(W, L, false; kwargs...)
 end
 
 function _only_witness_set(D::NumericalIrreducibleDecomposition, d::Int)

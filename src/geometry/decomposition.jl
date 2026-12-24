@@ -48,7 +48,10 @@ per start. An incomplete move throws an error and leaves `W` unchanged. If `W` i
 to show one panel for the move. `show_progress = false` also silences the
 internal solve and certification.
 """
-Base.@nospecializeinfer function move_slice(W::WitnessSet, L::LinearSubspace; seed::Integer = 0,
+move_slice(W::WitnessSet, L::LinearSubspace; kwargs...) = _move_slice(W, L, true; kwargs...)
+
+Base.@nospecializeinfer function _move_slice(W::WitnessSet, L::LinearSubspace, require_all::Bool;
+    seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     certify_overdetermined::Bool = isnothing(W.square),
@@ -56,17 +59,28 @@ Base.@nospecializeinfer function move_slice(W::WitnessSet, L::LinearSubspace; se
     W.projective && !is_linear(L) && _affine_slice_error()
     option = _progress_option(progress, show_progress, false)
     _with_progress(option, :move_slice, W.system, seed) do
-        _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, certify_overdetermined)
+        _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision,
+            certify_overdetermined, require_all)
     end
 end
 
 Base.@nospecializeinfer @noinline function _move_slice_impl(W::WitnessSet, L::LinearSubspace,
     seed::UInt64, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
-    certify_overdetermined::Bool)
+    certify_overdetermined::Bool, require_all::Bool)
     points, ok, records = _transport_impl(W, L, seed, workers, checkpoints, checkpoint_revision, :auto)
-    ok || throw(ArgumentError("incomplete slice move ($(length(points))/$(degree(W)))"))
+    if !ok
+        # A special affine slice can lose points at infinity (Breiding, Example 2.7).
+        # Only drop those paths. Any other missing endpoint still invalidates the move.
+        incomplete = ArgumentError("incomplete slice move ($(length(points))/$(degree(W)))")
+        (require_all || W.projective || isempty(points)) && throw(incomplete)
+        records = filter(records) do r
+            !(is_at_infinity(r) && r.status === :at_infinity && r.reverse === :ok)
+        end
+        length(records) == length(points) || throw(incomplete)
+    end
     square = _witness_square(W.support, L, certify_overdetermined || !ModelKit.is_polynomial(W.system))
-    V = _checked_set(W.system, W.support, L, points; coverage = W.coverage, workers, square, records)
+    coverage = ok ? W.coverage : :partial
+    V = _checked_set(W.system, W.support, L, points; coverage, workers, square, records)
     W.residual ? _residual_witness(V) : V
 end
 

@@ -158,20 +158,20 @@ function track_leg!(reports, T::_LegTracker, starts::Vector{_Point}, opts; info,
     end
     records = PathResult[r for R in results for r in R.records]
     retries, collisions = fail_fast && failed[] ? (NamedTuple[], Int[]) :
-        _separate_endpoints!(records, accepted, T, coordinates, to_ambient)
+        _separate_endpoints!(records, accepted, T, coordinates, to_ambient, check, rejected)
     lost = count(r -> r.kind === :failed || r.kind === :none, records) + n - length(records) + length(rejected)
     singular = any(r -> r.kind === :singular, records)
     push!(reports, (; info..., paths = n, starts, result = results, retries,
         coverage = lost == 0 && !singular && isempty(collisions) ? :numerical : :partial,
         ready = lost == 0, collisions, probe_failed = rejected,
         aborted_early = fail_fast && failed[]))
-    _Point[records[i].x for i in eachindex(records) if accepted[i]], all(accepted)
+    _Point[records[i].x for i in eachindex(records) if accepted[i]], all(accepted) && isempty(collisions)
 end
 
 # Different paths have different regular endpoints. If two of them agree, one path jumped.
 # Track these paths again with strict settings. Return the retries and the paths that still
 # agree. A lost point can lie on a line. Then the trace test does not see that it is missing.
-function _separate_endpoints!(records, accepted, T::_LegTracker, coordinates, to_ambient)
+function _separate_endpoints!(records, accepted, T::_LegTracker, coordinates, to_ambient, check, rejected)
     colliding() = sort!(reduce(vcat, clusters([r.x for r in records], findall(accepted); rtol = 1e-8);
         init = Int[]))
     ids = colliding()
@@ -182,9 +182,15 @@ function _separate_endpoints!(records, accepted, T::_LegTracker, coordinates, to
     for i in ids
         r = _track_leg_path(only(strict.workers), coordinates[i], records[i].start, to_ambient)
         is_accepted(r) || continue
+        # A new Hom1 endpoint must also pass the Hom2 start check.
+        if !isnothing(check) && !check(1, r.x)
+            accepted[i] = false
+            push!(rejected, i)
+            continue
+        end
         records[i] = r
         push!(retries, (; index = i, reason = :collision,
-            result = (; certified = true, return_code = :retracked, x = r.x)))
+            result = (; certified = false, return_code = :retracked, x = r.x)))
     end
     retries, colliding()
 end
@@ -601,6 +607,8 @@ replaces the equations by a random triangular system of the same degrees. This r
 the condition on the first equations, but it starts with the equations of largest degree.
 Use `nid(F; method = :slices)` for components with multiplicities. For homogeneous equations the
 variety is projective, see [`nid`](@ref).
+For rational input, use the polynomial numerators and exclude witnesses whose
+certified boxes can meet a pole. The `:domain` reports list the exclusions.
 
 If the first part of an intersection step fails, a new random slice is used, at most
 `max_trials_u_homotopy` times. `warning = false` hides the warning after the last attempt.
@@ -636,10 +644,15 @@ Base.@nospecializeinfer @noinline function _regenerate_entry(@nospecialize(F),
     max_loops_no_progress::Int, fixed_rows::Int, max_trials::Int, warning::Bool)
     with_single_blas_thread() do
         _with_progress(progress, method, F, seed) do
-            _regenerate_impl(F, method, seed, target_parameters, workers, checkpoints,
+            # Apply the same domain checks as nid before returning any witness sets.
+            original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
+            polynomial = _numerator_system(original)
+            rational = polynomial !== original
+            D = _regenerate_impl(polynomial, method, seed, nothing, workers, checkpoints,
                 checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
-                certify_overdetermined, max_codim, recover, trace_tol, max_loops_no_progress, fixed_rows,
-                max_trials, warning)
+                certify_overdetermined || rational, max_codim, recover, trace_tol,
+                max_loops_no_progress, fixed_rows, max_trials, warning)
+            rational ? _restrict_rational_domain(D, original) : D
         end
     end
 end
