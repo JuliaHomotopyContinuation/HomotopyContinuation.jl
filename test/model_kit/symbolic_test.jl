@@ -453,6 +453,11 @@ end
 @testset "ModelKit displays and homotopy optimization" begin
     @var x y t a
     plain(obj) = sprint(show, MIME"text/plain"(), obj)
+    @test Meta.parse(repr((x^y)^2)) == :((x^y)^2)
+    @test Meta.parse(plain((x^y)^t)) == :((x^y)^t)
+    @test Meta.parse(repr(1 / (x^y)^2)) == :(1 / (x^y)^2)
+    @test repr(x^y) == "x^(y)"
+
     b = DAGBuilder()
     w = let_var!(b, x + y)
     @test sprint(show, b) == "DAGBuilder with 1 definition"

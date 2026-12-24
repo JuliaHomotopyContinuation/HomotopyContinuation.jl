@@ -246,8 +246,12 @@ function components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = 
 end
 components(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
 
+# After a restriction, zero surviving components is a valid result. The
+# pre-decomposition sets can still contain rejected points.
+_use_supersets(D::NumericalIrreducibleDecomposition) =
+    isempty(D.components) && !any(r -> r.stage === :restriction, D.reports)
 _parts(D::NumericalIrreducibleDecomposition) =
-    isempty(D.components) ? filter(W -> !isempty(W.points), D.sets) : D.components
+    _use_supersets(D) ? filter(W -> !isempty(W.points), D.sets) : D.components
 Base.length(D::NumericalIrreducibleDecomposition) = length(_parts(D))
 Base.isempty(D::NumericalIrreducibleDecomposition) = isempty(_parts(D))
 Base.eltype(::Type{NumericalIrreducibleDecomposition}) = WitnessSet
@@ -274,7 +278,7 @@ ModelKit.degree(D::NumericalIrreducibleDecomposition) =
     sum(degree, Iterators.filter(W -> dim(W) == dim(D), _parts(D)); init = 0)
 function Base.show(io::IO, D::NumericalIrreducibleDecomposition)
     n = length(D.components)
-    if n == 0
+    if _use_supersets(D)
         print(io, "Numerical decomposition with ", length(D.sets), " witness ",
             _plural("set", length(D.sets)), " (not decomposed)")
     else

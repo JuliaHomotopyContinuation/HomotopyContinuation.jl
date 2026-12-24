@@ -1581,9 +1581,13 @@ end
 (f::Symbolic)(args...) = _is_sym_sub_args(args) ? subs(f, args...) : evaluate(f, args...)
 (F::AbstractArray{<:Symbolic})(args...) = _is_sym_sub_args(args) ? subs(F, args...) : evaluate(F, args...)
 
-function _needs_parens(id::Int32)
+function _needs_parens(id::Int32; power_base::Bool = false, denominator::Bool = false)
     nd = _node(id)
-    nd.kind === NK_ADD || (nd.kind === NK_NUM && (nd.num isa Complex || (nd.num isa Real && nd.num < 0) || nd.num isa Rational))
+    # Julia parses x^y^z as x^(y^z). Preserve a power used as the base.
+    nd.kind === NK_ADD ||
+        (nd.kind === NK_POW && power_base) ||
+        (nd.kind === NK_MUL && (power_base || denominator)) ||
+        (nd.kind === NK_NUM && (nd.num isa Complex || (nd.num isa Real && nd.num < 0) || nd.num isa Rational))
 end
 function _print_wrapped(io::IO, id::Int32, wrap::Bool)
     wrap && print(io, "("); _print_expr(io, id); wrap && print(io, ")")
@@ -1602,7 +1606,7 @@ function _print_expr(io::IO, id::Int32)
     elseif nd.kind === NK_UNARY
         print(io, _UOP_NAMES[Int(nd.aux)], "("); _print_expr(io, nd.aux2); print(io, ")")
     elseif nd.kind === NK_POW
-        _print_wrapped(io, nd.aux, _needs_parens(nd.aux) || _node(nd.aux).kind === NK_MUL)
+        _print_wrapped(io, nd.aux, _needs_parens(nd.aux; power_base = true))
         print(io, "^("); _print_expr(io, nd.aux2); print(io, ")")
     elseif nd.kind === NK_MUL
         num_facs = Tuple{Int32,Int64}[(b, e) for (b, e) in nd.mul_factors if e > 0]
@@ -1615,14 +1619,14 @@ function _print_expr(io::IO, id::Int32)
         end
         for (b, e) in num_facs
             first_tok || print(io, "*"); first_tok = false
-            _print_wrapped(io, b, _needs_parens(b) || (e != 1 && _node(b).kind === NK_MUL))
+            _print_wrapped(io, b, _needs_parens(b; power_base = e != 1))
             e != 1 && print(io, "^", e)
         end
         if !isempty(den_facs)
             print(io, "/"); wrap_den = length(den_facs) > 1; wrap_den && print(io, "(")
             for (idx, (b, e)) in enumerate(den_facs)
                 idx > 1 && print(io, "*")
-                _print_wrapped(io, b, _needs_parens(b) || _node(b).kind === NK_MUL)
+                _print_wrapped(io, b, _needs_parens(b; power_base = e != 1, denominator = true))
                 e != 1 && print(io, "^", e)
             end
             wrap_den && print(io, ")")

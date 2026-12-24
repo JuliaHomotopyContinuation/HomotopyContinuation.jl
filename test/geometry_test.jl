@@ -105,6 +105,25 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test all(x -> any(y -> x ≈ y, back.points), W.points)
         @test membership(W, [1,0]) === :member
         @test membership(W, [0,0]) === :nonmember
+        D = singular_locus(W; seed = 17)
+        @test isempty(D)
+        @test diagnose(D).status === :ok
+        @test occursin("random_seed", sprint(show, MIME"text/plain"(), D))
+        # The isolated singularity (1,1) of the other factor is off x = 0.
+        Fline = System([expand(x * ((x*y - 1)^2 + (x - 1)^2))], [x, y])
+        line = witness_set(Fline, LinearSubspace([0.0 1.0], [0.0]), [[0, 0]])
+        restricted = singular_locus(line; seed = 17, show_progress = false)
+        @test !isempty(witness_supersets(restricted)) && isempty(components(restricted))
+        @test isempty(restricted) && isempty(collect(restricted))
+        @test occursin("0 components", sprint(show, MIME"text/plain"(), restricted))
+
+        # A restriction report has one vector of membership results per component.
+        r = (; stage = :restriction, status = [[:nonmember], [:member, :inconclusive]])
+        partial = NumericalIrreducibleDecomposition(D.system, D.sets, D.components, [r], D.seed)
+        report = diagnose(partial)
+        @test report.status === :partial
+        @test only(report.events).indices == [2]
+        @test occursin("membership_inconclusive", sprint(show, MIME"text/plain"(), partial))
         part = witness_set(W.system, W.slice, W.points[1:1])
         @test membership(part, W.points[2]) === :inconclusive
         @test_throws ArgumentError witness_set(W.system, W.slice, [W.points[1], W.points[1]])

@@ -85,8 +85,15 @@ end
 function diagnose(D::NumericalIrreducibleDecomposition)
     events = NamedTuple[]
     for (i, r) in enumerate(D.reports)
-        where_ = (; report = i, dimension = r.dimension)
         stage = r.stage
+        if stage === :restriction
+            # The membership test covers components of potentially different dimensions.
+            indices = findall(s -> :inconclusive in s, r.status)
+            isempty(indices) || _event!(events, stage, :membership_inconclusive,
+                :inspect_witnesses, :unresolved; report = i, indices)
+            continue
+        end
+        where_ = (; report = i, dimension = r.dimension)
         if stage === :recovery || (stage === :partition && haskey(r.result, :recovery))
             t = stage === :recovery ? r : r.result.recovery
             _event!(events, stage, :trace_defect, :recover_witnesses,
@@ -216,9 +223,8 @@ end
 
 function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     comps = components(D)
-    if isempty(comps)
-        n = length(D.sets)
-        _print_header(io, "Numerical decomposition with $n witness $(_plural("set", n)) (not decomposed)")
+    if _use_supersets(D)
+        _print_header(io, sprint(show, D))
         for W in sort(D.sets; by = dim, rev = true)
             println(io, "• ", sprint(show, W))
         end
