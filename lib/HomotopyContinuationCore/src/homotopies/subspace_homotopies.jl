@@ -1468,8 +1468,10 @@ function linear_subspace_homotopy(
     is_hom = ModelKit.is_homogeneous(F.system)
     use_intr = if intrinsic === :auto
         k >= 1 && m >= k && (k <= div(n, 2) || (is_hom && k <= n - 2))
+    elseif intrinsic isa Bool
+        intrinsic
     else
-        intrinsic::Bool
+        throw(ArgumentError("intrinsic must be true, false, or :auto, got $intrinsic"))
     end
     use_intr || return ExtrinsicSubspaceHomotopy(F, V, W; p, complex_twist, rng)
     use_proj = if projective === :auto
@@ -1506,8 +1508,10 @@ function linear_subspace_homotopy(
                 false
             end
         end
+    elseif projective isa Bool
+        projective
     else
-        projective::Bool
+        throw(ArgumentError("projective must be true, false, or :auto, got $projective"))
     end
     return use_proj ?
         IntrinsicSubspaceProjectiveHomotopy(F, V, W; p, complex_twist, rng) :

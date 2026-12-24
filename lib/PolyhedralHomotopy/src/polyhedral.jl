@@ -766,7 +766,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         @nospecialize(pool2),
         @nospecialize(batches),
         @nospecialize(starts),
-    )
+    )::SolveResult
     t0 = time()
     H1 = (pool1 === nothing ? bundle.H_toric : unwrap_homotopy(pool1.Hs[1]))::ToricHomotopy
     n_sys = size(H1.cell_e, 1)
@@ -1073,7 +1073,7 @@ function _build_start_for_chosen(
     end
 end
 
-_solve_bundle(bundle::_PolyhedralBundle; kwargs...) = _solve_polyhedral_core(bundle; kwargs...)
+_solve_bundle(bundle::_PolyhedralBundle; kwargs...)::SolveResult = _solve_polyhedral_core(bundle; kwargs...)
 
 function _build_bundle_solver_pools(
         bundle::_PolyhedralBundle, opts_eff, retrack_eff,

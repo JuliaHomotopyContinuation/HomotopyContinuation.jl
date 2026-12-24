@@ -1539,16 +1539,20 @@ Certify the approximate zeros `xs` of the square or overdetermined system `F(x; 
 distinct. The default result is a [`CertificationResult`](@ref).
 With `show_progress = :auto` a progress display is shown on a live terminal.
 """
-function certify(F::System, xs, p = nothing; cache::Union{Nothing, CertifyCache} = nothing, kwargs...)
+Base.@constprop :aggressive function certify(
+        F::System, xs, p = nothing; cache::Union{Nothing, CertifyCache} = nothing, kwargs...
+    )
     isnothing(cache) && return certify(InterpretedSystem(F), xs, p; kwargs...)
     return certify(_checked_cache_system(F, cache), xs, p; cache, kwargs...)
 end
-certify(F::InterpretedSystem, xs::AbstractVector{<:AbstractVector}, p = nothing; kwargs...) =
-    _certify_inputs(F, xs, p; kwargs...)
-certify(F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs...) =
-    _certify_inputs(F, [x], p; kwargs...)
+Base.@constprop :aggressive certify(
+    F::InterpretedSystem, xs::AbstractVector{<:AbstractVector}, p = nothing; kwargs...
+) = _certify_inputs(F, xs, p; kwargs...)
+Base.@constprop :aggressive certify(
+    F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs...
+) = _certify_inputs(F, [x], p; kwargs...)
 
-Base.@nospecializeinfer function _certify_inputs(
+Base.@constprop :aggressive function _certify_inputs(
         @nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
@@ -1563,34 +1567,67 @@ Base.@nospecializeinfer function _certify_inputs(
     show = show_progress === :auto ?
         !haskey(task_local_storage(), _ProgressObserver) && _live_terminal(stderr) :
         show_progress === nothing ? false : show_progress
-    with_single_blas_thread() do
-        _certify_inputs_impl(
+    if summary
+        return with_single_blas_thread() do
+            _certify_inputs_summary_impl(
+                F, xs, p, level, max_precision, workers, threading, show,
+                target_parameters, default_workers, batch_size, cache, refine_solution
+            )
+        end
+    end
+    return with_single_blas_thread() do
+        _certify_inputs_result_impl(
             F, xs, p, level, max_precision, workers, threading, show,
-            target_parameters, default_workers, summary, batch_size, cache, refine_solution
+            target_parameters, default_workers, batch_size, cache, refine_solution
         )
     end
 end
 
-Base.@nospecializeinfer @noinline function _certify_inputs_impl(
-        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
-        level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
-        @nospecialize(show_progress), @nospecialize(target_parameters),
-        default_workers::Int, summary::Bool, batch_size::Int, @nospecialize(cache),
-        refine_solution::Bool
+function _prepare_certify_inputs(
+        @nospecialize(p), @nospecialize(target_parameters),
+        @nospecialize(workers), @nospecialize(threading), default_workers::Int
     )
     isnothing(p) || isnothing(target_parameters) ||
         throw(ArgumentError("provide parameters either by position or with target_parameters"))
     q = isnothing(p) ? target_parameters : p
     nw = _worker_count(workers, threading, default_workers)
-    show_progress === false && return _certify_points_impl(
-        F, xs, q, level, max_precision, nw,
-        summary, batch_size, false, cache, refine_solution
+    return q, nw
+end
+
+Base.@nospecializeinfer @noinline function _certify_inputs_result_impl(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
+        @nospecialize(show_progress), @nospecialize(target_parameters),
+        default_workers::Int, batch_size::Int, @nospecialize(cache),
+        refine_solution::Bool
+    )::CertificationResult
+    q, nw = _prepare_certify_inputs(p, target_parameters, workers, threading, default_workers)
+    show_progress === false && return _certify_points_result(
+        F, xs, q, level, max_precision, nw, batch_size, false, cache, refine_solution
     )
-    _with_progress(show_progress, :certification, F, nothing; mode = :solve) do
+    return _with_progress(show_progress, :certification, F, nothing; mode = :solve) do
         _solve_stage(:certification, length(xs))
-        _certify_points_impl(
-            F, xs, q, level, max_precision, nw, summary, batch_size,
-            true, cache, refine_solution
+        _certify_points_result(
+            F, xs, q, level, max_precision, nw, batch_size, true, cache, refine_solution
+        )
+    end
+end
+
+Base.@nospecializeinfer @noinline function _certify_inputs_summary_impl(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
+        @nospecialize(show_progress), @nospecialize(target_parameters),
+        default_workers::Int, batch_size::Int, @nospecialize(cache),
+        refine_solution::Bool
+    )::CertificationSummary
+    q, nw = _prepare_certify_inputs(p, target_parameters, workers, threading, default_workers)
+    show_progress === false && return _certify_points_summary(
+        F, xs, q, level, max_precision, nw, batch_size, false, cache, refine_solution
+    )
+    return _with_progress(show_progress, :certification, F, nothing; mode = :solve) do
+        _solve_stage(:certification, length(xs))
+        _certify_points_summary(
+            F, xs, q, level, max_precision, nw, batch_size, true, cache, refine_solution
         )
     end
 end

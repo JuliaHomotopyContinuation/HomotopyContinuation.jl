@@ -26,35 +26,40 @@ end
 
 _stopped(R::SolveResult) = with_fields(R; stopped = true)
 
-Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(
-        @nospecialize(f), targets::SolveTargets.T,
-        @nospecialize(expected)
-    )
+Base.@nospecializeinfer function _with_interrupt_scope(@nospecialize(f), @nospecialize(fallback), enabled::Bool)
+    if !enabled
+        # A nested solve can rebuild its result after scaling or tearing.
+        # Preserve the outer interrupt flag through these transformations.
+        R = f()
+        outer = get(task_local_storage(), _InterruptScope, nothing)
+        return outer isa _InterruptScope && outer.stopped && R isa SolveResult ? _stopped(R) : R
+    end
+    tls = task_local_storage()
+    has_old = haskey(tls, _InterruptScope)
+    old = has_old ? tls[_InterruptScope] : nothing
     scope = _InterruptScope(false)
-    task_local_storage(_InterruptScope, scope) do
-        R = try
+    tls[_InterruptScope] = scope
+    R = try
+        try
             f()
         catch err
             _catch_interrupt(err) || rethrow()
             # There is no target data yet, e.g. during construction of a start system.
-            _empty_solve_result(targets, CertifyMode.None, nothing; expected)
+            fallback()
         end
-        scope.stopped && R isa SolveResult ? _stopped(R) : R
+    finally
+        has_old ? (tls[_InterruptScope] = old) : delete!(tls, _InterruptScope)
     end
+    return scope.stopped && R isa SolveResult ? _stopped(R) : R
 end
 
 Base.@nospecializeinfer function _with_interrupt_recovery(
         @nospecialize(f), enabled::Bool, targets::SolveTargets.T,
         @nospecialize(expected)
     )
-    if !enabled
-        # A nested solve can rebuild its result after scaling or tearing.
-        # Preserve the outer interrupt flag through these transformations.
-        R = f()
-        outer = get(task_local_storage(), _InterruptScope, nothing)
-        return !isnothing(outer) && outer.stopped && R isa SolveResult ? _stopped(R) : R
-    end
-    Base.inferencebarrier(_with_interrupt_recovery_active)(f, targets, expected)
+    return _with_interrupt_scope(
+        f, () -> _empty_solve_result(targets, CertifyMode.None, nothing; expected), enabled
+    )
 end
 
 function _partial_solve(

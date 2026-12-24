@@ -396,6 +396,7 @@ function _two_orientation_trace_error(
     err1 = _partition_trace_error(primary, idx)
     (isfinite(err1) && err1 < trace_tol) || return err1
     tilted = _tilted_traces(F_slice, points, p0, b_indices, UInt64(seed), workers)
+    isnothing(tilted) && return NaN
     err2 = _partition_trace_error(tilted, idx)
     return isfinite(err2) ? max(err1, err2) : err2
 end

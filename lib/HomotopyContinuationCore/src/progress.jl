@@ -119,10 +119,10 @@ Base.@nospecializeinfer function _emit_progress(@nospecialize(observer), @nospec
     Base.inferencebarrier(_emit_progress_active)(observer, kind, fields)
 end
 
-Base.@nospecializeinfer @noinline function _with_progress_active(
-        @nospecialize(f), @nospecialize(option),
+Base.@nospecializeinfer @noinline function _progress_enter!(
+        @nospecialize(option),
         automatic::Bool, method::Symbol, @nospecialize(F), @nospecialize(seed), mode::Symbol
-    )
+    )::Nothing
     option === true && (option = TerminalProgress())
     option isa IO && (option = TerminalProgress(option))
     emit = if option isa TerminalProgress
@@ -134,24 +134,27 @@ Base.@nospecializeinfer @noinline function _with_progress_active(
     else
         throw(ArgumentError("progress must be :auto, a Bool, an IO, TerminalProgress or a function"))
     end
-    task_local_storage(_ProgressObserver, _ProgressObserver(emit, time_ns(), mode, _ProgressEstimate())) do
-        if mode === :pseudo_witness
-            _progress(
-                :start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
-                workers = F.workers, seed
-            )
-        else
-            m, n = size(mode === :geometry ? _extract_modelkit_system(F) : F)
-            _progress(:start; mode, method, equations = m, variables = n, seed)
-        end
-        D = try
-            f()
-        catch err
-            _progress(:stopped; error = nameof(typeof(err)))
-            rethrow()
-        end
-        _finish_progress_mode!(Val(mode), D)
+    task_local_storage()[_ProgressObserver] = _ProgressObserver(emit, time_ns(), mode, _ProgressEstimate())
+    if mode === :pseudo_witness
+        _progress(
+            :start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
+            workers = F.workers, seed
+        )
+    else
+        m, n = size(mode === :geometry ? _extract_modelkit_system(F) : F)
+        _progress(:start; mode, method, equations = m, variables = n, seed)
     end
+    return nothing
+end
+
+Base.@nospecializeinfer @noinline function _progress_stopped!(@nospecialize(err))::Nothing
+    _progress(:stopped; error = nameof(typeof(err)))
+    return nothing
+end
+
+Base.@nospecializeinfer @noinline function _progress_finish!(mode::Symbol, @nospecialize(D))::Nothing
+    _finish_progress_mode!(Val(mode), D)
+    return nothing
 end
 
 _finish_progress_mode!(::Val, D) = _finish_solver_progress(D)
@@ -176,8 +179,30 @@ Base.@nospecializeinfer function _with_progress(
         _live_terminal(stderr) || return f()
         option = true
     end
-    option === false && return task_local_storage(f, _ProgressObserver, nothing)
-    Base.inferencebarrier(_with_progress_active)(f, option, automatic, method, F, seed, mode)
+    tls = task_local_storage()
+    has_old = haskey(tls, _ProgressObserver)
+    old = has_old ? tls[_ProgressObserver] : nothing
+    if option === false
+        tls[_ProgressObserver] = nothing
+        try
+            return f()
+        finally
+            has_old ? (tls[_ProgressObserver] = old) : delete!(tls, _ProgressObserver)
+        end
+    end
+    try
+        Base.inferencebarrier(_progress_enter!)(option, automatic, method, F, seed, mode)
+        D = try
+            f()
+        catch err
+            Base.inferencebarrier(_progress_stopped!)(err)
+            rethrow()
+        end
+        Base.inferencebarrier(_progress_finish!)(mode, D)
+        return D
+    finally
+        has_old ? (tls[_ProgressObserver] = old) : delete!(tls, _ProgressObserver)
+    end
 end
 
 struct _ProgressSnapshot

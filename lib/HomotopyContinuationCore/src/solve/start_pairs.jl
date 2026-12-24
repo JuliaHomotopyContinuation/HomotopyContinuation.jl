@@ -144,7 +144,8 @@ function track(S::SliceSolver, x::AbstractVector)
         track(T, x)
     else
         r = track(T, start_coordinates(H, x))
-        x_ext = r.x_ext === nothing ? nothing : target_extrinsic(H, r.x_ext)
+        rx = r.x_ext
+        x_ext = rx === nothing ? nothing : target_extrinsic(H, rx)
         x_f64 = x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(x_ext)
         PathResult(
             r.status, x_f64, r.t, r.accuracy,

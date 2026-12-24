@@ -220,9 +220,11 @@ end
     enc = Vector{Acb}(undef, n)
     uniq = Vector{Acb}(undef, n)
     if b.center_arb !== nothing
+        c_arb = b.center_arb
+        u_arb = b.uniqueness_arb::Vector{Acb}
         @inbounds for i in 1:n
-            e = Acb(prec = prec); Arblib.set!(e, b.center_arb[i]); enc[i] = e
-            u = Acb(prec = prec); Arblib.set!(u, b.uniqueness_arb[i]); uniq[i] = u
+            e = Acb(prec = prec); Arblib.set!(e, c_arb[i]); enc[i] = e
+            u = Acb(prec = prec); Arblib.set!(u, u_arb[i]); uniq[i] = u
         end
         return (enc, uniq)
     end
@@ -481,18 +483,22 @@ end
 @noinline function _ensure_arb!(cw::_ChartWorkspace, prec::Int)
     if cw.I_F_arb === nothing
         cs = cw.cs
-        cw.I_F_arb = arb_tm_interpreter(cs.seq_F, cs.vars, cs.params, prec)
-        cw.I_J_arb = arb_tm_interpreter(cs.seq_J, cs.vars, cs.params, prec)
-        cw.I_F_pt_arb = ModelKit.interpreter(AcbRefVector, cs.seq_F; variables = cs.vars, parameters = cs.params)
-        cw.I_J_pt_arb = ModelKit.interpreter(AcbRefVector, cs.seq_J; variables = cs.vars, parameters = cs.params)
-        ModelKit.setprecision!(cw.I_F_pt_arb, prec)
-        ModelKit.setprecision!(cw.I_J_pt_arb, prec)
+        i_f = arb_tm_interpreter(cs.seq_F, cs.vars, cs.params, prec)
+        i_j = arb_tm_interpreter(cs.seq_J, cs.vars, cs.params, prec)
+        i_f_pt = ModelKit.interpreter(AcbRefVector, cs.seq_F; variables = cs.vars, parameters = cs.params)
+        i_j_pt = ModelKit.interpreter(AcbRefVector, cs.seq_J; variables = cs.vars, parameters = cs.params)
+        ModelKit.setprecision!(i_f_pt, prec)
+        ModelKit.setprecision!(i_j_pt, prec)
+        cw.I_F_arb = i_f
+        cw.I_J_arb = i_j
+        cw.I_F_pt_arb = i_f_pt
+        cw.I_J_pt_arb = i_j_pt
         cw.arb_prec = prec
     elseif cw.arb_prec != prec
-        ModelKit.setprecision!(cw.I_F_arb, prec)
-        ModelKit.setprecision!(cw.I_J_arb, prec)
-        ModelKit.setprecision!(cw.I_F_pt_arb, prec)
-        ModelKit.setprecision!(cw.I_J_pt_arb, prec)
+        ModelKit.setprecision!(cw.I_F_arb::ModelKit.Interpreter{Vector{TaylorModel3{Acb}}}, prec)
+        ModelKit.setprecision!(cw.I_J_arb::ModelKit.Interpreter{Vector{TaylorModel3{Acb}}}, prec)
+        ModelKit.setprecision!(cw.I_F_pt_arb::ModelKit.Interpreter{AcbRefVector}, prec)
+        ModelKit.setprecision!(cw.I_J_pt_arb::ModelKit.Interpreter{AcbRefVector}, prec)
         cw.arb_prec = prec
     end
     return cw
@@ -1246,11 +1252,12 @@ function _point_krawczyk_cd!(
             ModelKit.execute!(ws.f_pt_cd, cw.I_F_pt_cd, ws.x_pt_cd, p_cd)
         else
             _ensure_mixed_dd!(cw)
+            I_F_pt_dd = cw.I_F_pt_dd::ModelKit.Interpreter{Vector{DDDisk}}
             dd = _ensure_dd_work!(ws)
             @inbounds for i in 1:n
                 dd.x_pt[i] = DDDisk(x0[i])
             end
-            ModelKit.execute!(dd.f_pt, cw.I_F_pt_dd, dd.x_pt, p_dd)
+            ModelKit.execute!(dd.f_pt, I_F_pt_dd, dd.x_pt, p_dd)
             @inbounds for i in 1:n
                 ws.f_pt_cd[i] = CDisk(dd.f_pt[i])
             end
@@ -1307,10 +1314,13 @@ end
     factorize!(dd.lu, dd.J0)
     _invert_split_lu!(dd.A0, dd.lu, dd.rhs) || return nothing
 
+    _ensure_full_dd!(cw)
+    I_F_pt_dd = cw.I_F_pt_dd::ModelKit.Interpreter{Vector{DDDisk}}
+    I_J_pt_dd = cw.I_J_pt_dd::ModelKit.Interpreter{Vector{DDDisk}}
     @inbounds for i in 1:n
         dd.x_pt[i] = DDDisk(x0[i])
     end
-    ModelKit.execute!(dd.f_pt, cw.I_F_pt_dd, dd.x_pt, p_dd)
+    ModelKit.execute!(dd.f_pt, I_F_pt_dd, dd.x_pt, p_dd)
     all(isfinite, dd.f_pt) || return nothing
     @inbounds for i in 1:n
         acc = zero(DDDisk)
@@ -1329,7 +1339,7 @@ end
             xd = DDDisk(x0[i])
             dd.x_pt[i] = DDDisk(xd.rh, xd.rl, xd.ih, xd.il, ws.r_vec[i])
         end
-        ModelKit.execute!(dd.J_pt_vec, cw.I_J_pt_dd, dd.x_pt, p_dd)
+        ModelKit.execute!(dd.J_pt_vec, I_J_pt_dd, dd.x_pt, p_dd)
         all(isfinite, dd.J_pt) || return nothing
         all_ok = true
         @inbounds for i in 1:n
@@ -1387,6 +1397,8 @@ end
     )
     n, k = ws.n, ws.k
     _ensure_arb!(cw, prec)
+    I_F_pt_arb = cw.I_F_pt_arb::ModelKit.Interpreter{AcbRefVector}
+    I_J_pt_arb = cw.I_J_pt_arb::ModelKit.Interpreter{AcbRefVector}
     p_arb = AcbRefVector(k; prec = prec)
     for j in 1:k
         Arblib.set!(p_arb[j], ModelKit._acb_from_exact(p_exact[j], prec))
@@ -1401,8 +1413,8 @@ end
     J_m = AcbRefMatrix(n, n; prec = prec); C_m = AcbRefMatrix(n, n; prec = prec)
     mag = Arblib.Mag(); tiny_rel = exp2(16 - prec)
     for _ in 1:10
-        ModelKit.execute!(f_v, cw.I_F_pt_arb, x_mid, p_arb)
-        ModelKit.execute!(J_v, cw.I_J_pt_arb, x_mid, p_arb)
+        ModelKit.execute!(f_v, I_F_pt_arb, x_mid, p_arb)
+        ModelKit.execute!(J_v, I_J_pt_arb, x_mid, p_arb)
         _copy_acb_vec_to_mat!(J_m, J_v, n)
         Bool(Arblib.approx_inv!(C_m, J_m)) || return (false, nothing, nothing)
         Arblib.mul!(Δ_v, C_m, f_v)
@@ -1421,8 +1433,8 @@ end
         end
         max_rel <= tiny_rel && break
     end
-    ModelKit.execute!(f_v, cw.I_F_pt_arb, x_mid, p_arb)
-    ModelKit.execute!(J_v, cw.I_J_pt_arb, x_mid, p_arb)
+    ModelKit.execute!(f_v, I_F_pt_arb, x_mid, p_arb)
+    ModelKit.execute!(J_v, I_J_pt_arb, x_mid, p_arb)
     _copy_acb_vec_to_mat!(J_m, J_v, n)
     Bool(Arblib.approx_inv!(C_m, J_m)) || return (false, nothing, Acb[copy(x_mid[i, 1]) for i in 1:n])
     Arblib.mul!(Δ_v, C_m, f_v)
@@ -1445,7 +1457,7 @@ end
         for i in 1:n
             Arblib.set!(x_box[i, 1], x_mid[i, 1]); Arblib.add_error!(x_box[i, 1], eps_mags[i])
         end
-        ModelKit.execute!(J_v, cw.I_J_pt_arb, x_box, p_arb)
+        ModelKit.execute!(J_v, I_J_pt_arb, x_box, p_arb)
         _copy_acb_vec_to_mat!(J_m, J_v, n)
         Arblib.mul!(M_m, C_m, J_m)
         for i in 1:n

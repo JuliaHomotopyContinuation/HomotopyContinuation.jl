@@ -26,7 +26,10 @@ end
 WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
     WitnessSet(sys, support, L, points, C, coverage, trace_status, nothing)
 
-_witness_certificates(W) = isnothing(W.square) ? W.certification : W.square.certification
+function _witness_certificates(W::WitnessSet)::CertificationResult
+    sq = W.square
+    return isnothing(sq) ? W.certification::CertificationResult : sq.certification
+end
 _witness_equations(W) = isnothing(W.square) ? _sliced_system(W.support, W.slice) : W.square.system
 
 dim(W::WitnessSet) = codim(W.slice)

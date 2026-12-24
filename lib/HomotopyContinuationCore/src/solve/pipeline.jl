@@ -30,7 +30,7 @@ Base.@nospecializeinfer @noinline function solve_normalized(
         targets::SolveTargets.T = SolveTargets.Isolated, profile::SolveProfile.T = SolveProfile.Default,
         deflation::Union{Nothing, DeflationOptions} = nothing,
         detours::Union{DetourMode.T, DetourOptions} = DetourMode.Default, kw...
-    )
+    )::SolveResult
     t0 = time()
     # Stage 1 (p → p̃): generic intermediate fiber only needs regular roots; use
     # `SolveTargets.Regular` so huge intermediate roots get chart rescue without Cauchy/LVZ.
@@ -96,7 +96,7 @@ Base.@nospecializeinfer @noinline function _run_normalize_large(
         @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T, certify::CertifyMode.T,
         @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
         @nospecialize(expected), rtol::Float64, normalize_path::NormalizePath.T, workers::Int
-    )
+    )::SolveResult
     chosen = normalize_path === NormalizePath.Auto ? NormalizePath.TwoStage : normalize_path
     if chosen === NormalizePath.Geometric
         R = _solve_homotopy(
@@ -122,10 +122,10 @@ Base.@nospecializeinfer @noinline function _maybe_normalize_solve(
         deflation::DeflationOptions, detours::DetourOptions,
         @nospecialize(expected), rtol::Float64, normalize::Float64,
         normalize_path::NormalizePath.T, workers::Int
-    )
+    )::Union{Nothing, SolveResult}
     H.path === :linear && normalize < Inf && !isempty(starts) || return nothing
     _param_scale_ratio(H.p, H.q) > normalize || return nothing
-    Base.inferencebarrier(_run_normalize_large)(
+    return Base.inferencebarrier(_run_normalize_large)(
         H, starts, targets, profile, options,
         retrack, verify, certify, endgame, deflation, detours, expected, rtol,
         normalize_path, workers
@@ -315,22 +315,20 @@ starts, the default also permits disjoint products `z = ±x*y` of retained varia
 unit pivots when the maximum degree increases by at most 50% and at least two variables
 and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
 """
-Base.@nospecializeinfer function solve(
+function solve(
         @nospecialize(H::AbstractSolverHomotopy),
         @nospecialize(starts::AbstractVector),
         opts::SolveOptions;
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
-        catch_interrupt::Bool = false, iterator_only::Bool = false,
-        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing)
-    )
-    _solve_homotopy_entry(
+        catch_interrupt::Bool = false
+    )::SolveResult
+    return _solve_homotopy_entry(
         H, starts, opts,
-        _progress_option(progress, show_progress), catch_interrupt, iterator_only,
-        bitmask, stop_early_cb
+        _progress_option(progress, show_progress), catch_interrupt
     )
 end
 
-function solve(
+Base.@constprop :aggressive function solve(
         @nospecialize(H::ParameterHomotopy), @nospecialize(starts::AbstractVector);
         targets = SolveTargets.Isolated, profile = SolveProfile.Default,
         options = _UNSET, tracker_options = nothing, retrack = nothing,
@@ -344,18 +342,28 @@ function solve(
         catch_interrupt::Bool = false, iterator_only::Bool = false,
         bitmask = nothing, stop_early_cb = nothing
     )
-    opts = SolveOptions(;
+    prog = _progress_option(progress, show_progress)
+    opts = _merge_solve_options(
+        default_solve_options(H);
         targets, profile, options, tracker_options, retrack, verify, certify,
         endgame, endgame_options, deflation, detours, expected, rtol,
         normalize, normalize_path, workers, threading, tearing
     )
-    return solve(
-        H, starts, opts;
-        progress, show_progress, catch_interrupt, iterator_only, bitmask, stop_early_cb
-    )
+    if iterator_only
+        _stream_requested(true, bitmask, stop_early_cb, catch_interrupt)
+        return result_iterator(H, starts, opts; bitmask)
+    end
+    if !isnothing(stop_early_cb)
+        _stream_requested(false, bitmask, stop_early_cb, catch_interrupt)
+        return _solve_homotopy_stop_early(
+            H, starts, opts, stop_early_cb, prog, catch_interrupt
+        )
+    end
+    isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
+    return _solve_homotopy_entry(H, starts, opts, prog, catch_interrupt)
 end
 
-function solve(
+Base.@constprop :aggressive function solve(
         @nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
         targets = _UNSET, profile = _UNSET,
         options = _UNSET, tracker_options = nothing, retrack = _UNSET,
@@ -368,26 +376,35 @@ function solve(
         catch_interrupt::Bool = false, iterator_only::Bool = false,
         bitmask = nothing, stop_early_cb = nothing
     )
+    prog = _progress_option(progress, show_progress)
     opts = _merge_solve_options(
         default_solve_options(H);
         targets, profile, options, tracker_options, retrack, verify, certify,
         endgame, endgame_options, deflation, detours, expected, rtol,
         workers, threading
     )
-    return solve(
-        H, starts, opts;
-        progress, show_progress, catch_interrupt, iterator_only, bitmask, stop_early_cb
-    )
+    if iterator_only
+        _stream_requested(true, bitmask, stop_early_cb, catch_interrupt)
+        return result_iterator(H, starts, opts; bitmask)
+    end
+    if !isnothing(stop_early_cb)
+        _stream_requested(false, bitmask, stop_early_cb, catch_interrupt)
+        return _solve_homotopy_stop_early(
+            H, starts, opts, stop_early_cb, prog, catch_interrupt
+        )
+    end
+    isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
+    return _solve_homotopy_entry(H, starts, opts, prog, catch_interrupt)
 end
 
 Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
         H::ParameterHomotopy,
-        @nospecialize(starts::AbstractVector), opts::SolveOptions
-    )
+        @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
+    )::SolveResult
     exp_val = _resolve_expected(opts, opts.endgame_mode === EndgameMode.Disabled ? length(starts) : nothing)
     eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
     det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
-    _solve_homotopy_param_impl(
+    return _solve_homotopy_param_impl(
         H, starts,
         opts.targets,
         opts.profile,
@@ -409,12 +426,12 @@ end
 
 Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
         @nospecialize(H::AbstractSolverHomotopy),
-        @nospecialize(starts::AbstractVector), opts::SolveOptions
-    )
+        @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
+    )::SolveResult
     exp_val = _resolve_expected(opts, opts.endgame_mode === EndgameMode.Disabled ? length(starts) : nothing)
     eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
     det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
-    _solve_homotopy_generic_impl(
+    return _solve_homotopy_generic_impl(
         H, starts,
         opts.targets,
         opts.profile,
@@ -433,19 +450,27 @@ end
 
 Base.@nospecializeinfer @noinline function _solve_homotopy_entry(
         @nospecialize(H::AbstractSolverHomotopy),
-        @nospecialize(starts_in::AbstractVector), opts::SolveOptions,
-        @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
-        @nospecialize(bitmask), @nospecialize(stop_early_cb)
-    )
+        @nospecialize(starts_in::AbstractVector), @nospecialize(opts::SolveOptions),
+        @nospecialize(progress), catch_interrupt::Bool
+    )::SolveResult
     starts = _starts(starts_in)
-    stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     expected = _expected_or_nothing(opts)
-    _with_progress(iterator_only ? false : progress, :solve, H, nothing; mode = :solve) do
+    return _with_progress(progress, :solve, H, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
-            if stream
-                return Base.inferencebarrier(_stream_homotopy_opts)(H, starts, stop_early_cb, bitmask, opts)
-            end
             _dispatch_solve_homotopy(H, starts, opts)
+        end
+    end
+end
+
+Base.@nospecializeinfer @noinline function _solve_homotopy_stop_early(
+        @nospecialize(H::AbstractSolverHomotopy),
+        @nospecialize(starts_in::AbstractVector), @nospecialize(opts::SolveOptions),
+        @nospecialize(stop_early_cb), @nospecialize(progress), catch_interrupt::Bool
+    )::SolveResult
+    expected = _expected_or_nothing(opts)
+    return _with_progress(progress, :solve, H, nothing; mode = :solve) do
+        _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
+            _solve_until(result_iterator(H, starts_in, opts), stop_early_cb, expected)
         end
     end
 end
@@ -492,7 +517,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(
         certify::CertifyMode.T, @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64,
         normalize::Float64, normalize_path::NormalizePath.T, workers::Int, tearing::TearingMode.T
-    )
+    )::SolveResult
     workers > 0 || throw(ArgumentError("workers must be positive"))
     workers == 1 || has_worker_homotopy(H) || throw(
         ArgumentError(
@@ -556,7 +581,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_generic_impl(
         @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T,
         certify::CertifyMode.T, @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int
-    )
+    )::SolveResult
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
         _resolve_solve_options(
         H, targets, profile, options, retrack, certify, endgame,
@@ -644,7 +669,8 @@ function _ambient_result(
     records_amb, clusters_amb = _map_records_and_clusters(
         R_in,
         r -> begin
-            x_ext = r.x_ext === nothing ? nothing : target_extrinsic(H, r.x_ext)
+            rx = r.x_ext
+            x_ext = rx === nothing ? nothing : target_extrinsic(H, rx)
             (x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(x_ext), x_ext)
         end,
         a -> PathResult(
@@ -714,7 +740,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
         @nospecialize(expected::Union{Nothing, Int}),
         rtol::Float64, workers::Int,
         @nospecialize(pool), @nospecialize(batches)
-    )
+    )::SolveResult
     workers > 0 || throw(ArgumentError("workers must be positive"))
     workers == 1 || has_worker_homotopy(H) || throw(
         ArgumentError(
@@ -755,8 +781,9 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
         # before spawning worker tasks so worker construction is lock-free and O(1).
         m_sys >= n_sys && homotopy_lu(H, m_sys, n_sys)
         scale = _start_scale!(zeros(Float64, n_sys), H, starts)
-        Hs = n == 1 ? [H] : Base.inferencebarrier(_make_worker_homotopies)(H, n)
-        Ws_ref = Ref{Any}(nothing)
+        Hs = n == 1 ? [H] : Base.inferencebarrier(_make_worker_homotopies)(H, n)::Vector{typeof(H)}
+        BW = BatchWorkspace{typeof(H), typeof(batch_eval_target(H))}
+        Ws_ref = Base.RefValue{Union{Nothing, Vector{BW}}}(nothing)
         dcs = nothing
     else
         scale = _start_scale!(pool.scale_buf, H, starts)

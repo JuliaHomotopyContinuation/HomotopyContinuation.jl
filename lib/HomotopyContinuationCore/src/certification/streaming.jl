@@ -142,16 +142,22 @@ Base.@nospecializeinfer function _certify_points(
         show_progress::Bool = false, @nospecialize(cache = nothing),
         refine_solution::Bool = true
     )
-    _certify_points_impl(
-        F, xs, p, level, max_precision, workers, summary, batch_size,
+    if summary
+        return _certify_points_summary(
+            F, xs, p, level, max_precision, workers, batch_size,
+            show_progress, cache, refine_solution
+        )
+    end
+    return _certify_points_result(
+        F, xs, p, level, max_precision, workers, batch_size,
         show_progress, cache, refine_solution
     )
 end
 
-Base.@nospecializeinfer @noinline function _certify_points_impl(
+Base.@nospecializeinfer @noinline function _prepare_certify_points(
         @nospecialize(F), @nospecialize(xs), @nospecialize(p),
-        level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
-        show_progress::Bool, @nospecialize(cache), refine_solution::Bool
+        level::Symbol, max_precision::Int, workers::Int, batch_size::Int,
+        @nospecialize(cache), refine_solution::Bool
     )
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     workers > 0 && batch_size > 0 || throw(ArgumentError("workers and batch_size must be positive"))
@@ -167,14 +173,47 @@ Base.@nospecializeinfer @noinline function _certify_points_impl(
     first_cache = isnothing(cache) ? certify_cache(F) : cache
     caches = [k == 1 ? first_cache : certify_cache(worker_system(F)) for k in 1:nw]
     options = (; level, max_precision, refine_solution, real_system = is_real_cert_system(F, p))
-    if summary
-        return mktemp() do _, io
-            store = _RootStore(io, size(F, 2), batch_size, Int64[], Certificate[])
-            d = DistinctCertifiedSolutions(F, p, store, _RootIndex(size(F, 2)), Int[], 0, 0, false)
-            _certify_batches(xs, p, caches, options, batch_size, d, show_progress)
-        end
+    return F, caches, options
+end
+
+Base.@nospecializeinfer @noinline function _certify_points_result(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        level::Symbol, max_precision::Int, workers::Int, batch_size::Int,
+        show_progress::Bool, @nospecialize(cache), refine_solution::Bool
+    )::CertificationResult
+    _, caches, options = _prepare_certify_points(
+        F, xs, p, level, max_precision, workers, batch_size, cache, refine_solution
+    )
+    cs, _, _, _ = _certify_batches_loop!(xs, p, caches, options, batch_size, nothing, show_progress)
+    classes, undecided = distinct_classes(cs)
+    if !isempty(undecided) && options.level === :full
+        classes, undecided = _tighten_undecided_certificates!(
+            cs, undecided, first(caches), p, options.real_system, options.max_precision
+        )
     end
-    _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress)
+    return CertificationResult(cs, classes, undecided)
+end
+
+Base.@nospecializeinfer @noinline function _certify_points_summary(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        level::Symbol, max_precision::Int, workers::Int, batch_size::Int,
+        show_progress::Bool, @nospecialize(cache), refine_solution::Bool
+    )::CertificationSummary
+    F_eff, caches, options = _prepare_certify_points(
+        F, xs, p, level, max_precision, workers, batch_size, cache, refine_solution
+    )
+    return mktemp() do _, io
+        store = _RootStore(io, size(F_eff, 2), batch_size, Int64[], Certificate[])
+        d = DistinctCertifiedSolutions(F_eff, p, store, _RootIndex(size(F_eff, 2)), Int[], 0, 0, false)
+        _, done, real, real_ids = _certify_batches_loop!(
+            xs, p, caches, options, batch_size, d, show_progress
+        )
+        seekend(store.io)
+        CertificationSummary(
+            done - d.failed, real, d.failed, length(d), length(real_ids),
+            d.undecided, length(store.offsets), position(store.io)
+        )
+    end
 end
 
 # Keep one producer for ResultIterator. Its solver owns mutable workspaces.
@@ -182,11 +221,11 @@ _cert_candidates(it::ResultIterator) =
     (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_success(r))
 _cert_candidates(xs) = xs
 
-Base.@nospecializeinfer @noinline function _certify_batches(
+Base.@nospecializeinfer @noinline function _certify_batches_loop!(
         @nospecialize(xs), @nospecialize(p),
         @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
         show_progress::Bool
-    )
+    )::Tuple{Vector{Certificate}, Int, Int, BitSet}
     cs = Certificate[]
     real = 0
     real_ids = BitSet()
@@ -263,19 +302,5 @@ Base.@nospecializeinfer @noinline function _certify_batches(
         end
         flush_batch!()
     end
-    if isnothing(d)
-        classes, undecided = distinct_classes(cs)
-        if !isempty(undecided) && options.level === :full
-            classes, undecided = _tighten_undecided_certificates!(
-                cs, undecided, first(caches), p, options.real_system, options.max_precision
-            )
-        end
-        return CertificationResult(cs, classes, undecided)
-    end
-    store = d.roots
-    seekend(store.io)
-    CertificationSummary(
-        done - d.failed, real, d.failed, length(d), length(real_ids),
-        d.undecided, length(store.offsets), position(store.io)
-    )
+    return (cs, done, real, real_ids)
 end

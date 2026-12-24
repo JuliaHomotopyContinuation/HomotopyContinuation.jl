@@ -838,8 +838,10 @@ function _numerator_system(original)
     ModelKit.is_polynomial(original) && return original
     rows = ModelKit.inline_defs(ModelKit.exact_system(original))
     fractions = ModelKit.get_num_den.(rows)
-    all(pair -> all(ModelKit.is_polynomial, pair), fractions) ||
-        throw(ArgumentError("expected polynomial or rational equations"))
+    for pair in fractions
+        (ModelKit.is_polynomial(pair[1]) && ModelKit.is_polynomial(pair[2])) ||
+            throw(ArgumentError("expected polynomial or rational equations"))
+    end
     return System(first.(fractions), variables(original))
 end
 
@@ -848,7 +850,7 @@ function _restrict_rational_domain(D, original)
     sets = WitnessSet[]
     reports = copy(D.reports)
     for W in D.sets
-        keep = [_in_rational_domain(evaluator, c) for c in certificates(W.certification)]
+        keep = [_in_rational_domain(evaluator, c) for c in certificates(_witness_certificates(W))]
         coverage = all(keep) ? W.coverage : :partial
         push!(
             reports, (;

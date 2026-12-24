@@ -995,7 +995,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         end
         hits = zeros(Int, D)
         merged = false
-        if reflect
+        if reflect && anchor !== nothing
             valid = _reflected_permutation!(hits, cur_pts, pool_L, cc, cand_buf)
             if valid
                 sq_perm = hits[hits]
@@ -1064,7 +1064,9 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
             certified_merge_paths = mutable_stats[:certified_merge_paths],
             unverified_merges = mutable_stats[:unverified_merges],
             rejected_jumps = mutable_stats[:rejected_jumps],
-            anchor_pa = isnothing(anchor_pa[]) ? nothing : copy(anchor_pa[]),
+            anchor_pa = let apa_out = anchor_pa[]
+                isnothing(apa_out) ? nothing : copy(apa_out)
+            end,
         )
         _save_partition!(
             log, parent, rng, loops, stagnant, tracked_paths, loop_workers, pool_L;
@@ -1096,7 +1098,13 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     for mem in values(final_groups)
         # Skip heuristic subset splitting when every spanning-tree merge in this group
         # was mathematically proved by certified path tracking.
-        group_all_cert = !any(j -> uncert_members[j], mem)
+        group_all_cert = true
+        for j in mem
+            if uncert_members[j]
+                group_all_cert = false
+                break
+            end
+        end
         if is_ver[first(mem)] && !group_all_cert
             _split_trace_group!(comps, mem, primary, second_trace, trace_tol)
         else

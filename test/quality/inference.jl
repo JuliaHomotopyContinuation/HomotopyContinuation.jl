@@ -116,8 +116,79 @@ end
     @test @inferred(nsingular(R)) isa Int
     @test @inferred(nnonsingular(R)) isa Int
 
-    C = certify(F, R; threading = false, show_progress = false)
+    C = @inferred(certify(F, R; threading = false, show_progress = false))
     @test C isa CertificationResult
+    certify_summary_check(sys, res) =
+        certify(sys, res; threading = false, show_progress = false, summary = true)
+    @test @inferred(certify_summary_check(F, R)) isa CertificationSummary
     @test @inferred(certificates(C)) isa Vector{Certificate}
     @test @inferred(ndistinct_certified(C)) isa Int
+end
+
+@testset "Typed Core solve verbs infer" begin
+    @var x y a b
+    F = System([x^2 + y - 1, x * y - 0.5], [x, y])
+    Fp = System([x^2 - a, x * y - a + b], [x, y], [a, b])
+    IS_p = InterpretedSystem(Fp)
+    pv = ComplexF64[1.0, 0.0]
+    qv = ComplexF64[2.0, 4.0]
+    H = ParameterHomotopy(IS_p, pv, qv)
+    starts = [ComplexF64[1.0, 1.0], ComplexF64[-1.0, -1.0]]
+    opts = SolveOptions(;
+        targets = SolveTargets.Regular,
+        profile = SolveProfile.Fast,
+        verify = VerifyMode.None,
+        certify = CertifyMode.Mild,
+        tearing = TearingMode.None,
+        endgame = EndgameMode.Disabled,
+        detours = DetourMode.Disabled,
+    )
+    sopt = StartSystemOptions(; seed = UInt32(1))
+
+    @test @inferred(solve(F, TotalDegree(), opts; start_options = sopt, progress = false)) isa SolveResult
+    @test @inferred(solve(F, Polyhedral(), opts; start_options = sopt, progress = false)) isa SolveResult
+    @test @inferred(solve(H, starts, opts; progress = false)) isa SolveResult
+
+    S_par = Solver(H, opts)
+    S_ab = Solver(F, TotalDegree(), opts; start_options = sopt)
+    @test @inferred(solve(S_par, starts; progress = false)) isa SolveResult
+    @test @inferred(solve(S_par, starts; target_parameters = qv, progress = false)) isa SolveResult
+    @test @inferred(solve(S_ab; progress = false)) isa SolveResult
+
+    S_par_boot = Solver(Fp, TotalDegree(), opts; start_options = sopt, start_parameters = pv, target_parameters = qv)
+    @test @inferred(solve(S_par_boot; target_parameters = qv, progress = false)) isa SolveResult
+
+    it_par = @inferred(result_iterator(S_par, starts))
+    @test it_par isa ResultIterator
+    @test @inferred(Union{Nothing, Tuple{PathRecord, Int}}, iterate(it_par)) isa Tuple{PathRecord, Int}
+    it_ab = @inferred(result_iterator(S_ab))
+    @test it_ab isa ResultIterator
+
+    rt_ab = Base.infer_return_type(
+        (F, alg, o) -> result_iterator(F, alg, o; start_options = sopt),
+        Tuple{typeof(F), TotalDegree, typeof(opts)}
+    )
+    @test rt_ab !== Union{} && rt_ab <: ResultIterator
+    rt_h = Base.infer_return_type(result_iterator, Tuple{typeof(H), typeof(starts), typeof(opts)})
+    @test rt_h !== Union{} && rt_h <: ResultIterator
+
+    targets_p = [pv, qv]
+    @test @inferred(
+        solve_many(Fp, starts, targets_p, opts; start_parameters = pv, progress = false)
+    ) isa Vector{SolveResult}
+    @test @inferred(
+        solve_many(Fp, TotalDegree(), targets_p, opts; start_options = sopt, progress = false)
+    ) isa Vector{SolveResult}
+    @test @inferred(solve_many(S_par, starts, targets_p; progress = false)) isa Vector{SolveResult}
+    @test @inferred(solve_many(S_par_boot, targets_p; progress = false)) isa Vector{SolveResult}
+
+    F_sub = System([x^2 + y^2 - 1], [x, y])
+    L0 = LinearSubspace([1.0 0.0], [0.0])
+    L1 = LinearSubspace([1.0 0.0], [0.5])
+    @test @inferred(
+        solve_many(
+            F_sub, [ComplexF64[0.0, 1.0], ComplexF64[0.0, -1.0]], [L1], opts;
+            start_subspace = L0, progress = false
+        )
+    ) isa Vector{SolveResult}
 end

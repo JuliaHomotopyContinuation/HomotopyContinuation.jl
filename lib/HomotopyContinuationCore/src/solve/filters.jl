@@ -175,11 +175,13 @@ nreal(
     kwargs...
 ) = nsolutions(R; only_real = true, real_atol, real_rtol, kwargs...)
 
-certify(F::InterpretedSystem, R::SolveResult, p = nothing; kwargs...) =
+Base.@constprop :aggressive certify(F::InterpretedSystem, R::SolveResult, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
-certify(F::InterpretedSystem, r::PathRecord, p = nothing; kwargs...) =
+Base.@constprop :aggressive certify(F::InterpretedSystem, r::PathRecord, p = nothing; kwargs...) =
     certify(F, [r], p; kwargs...)
-function certify(F::InterpretedSystem, records::AbstractVector{PathRecord}, p = nothing; kwargs...)
+Base.@constprop :aggressive function certify(
+        F::InterpretedSystem, records::AbstractVector{PathRecord}, p = nothing; kwargs...
+    )
     all(is_finite, records) || throw(ArgumentError("only finite endpoints can be certified"))
     points = [isnothing(r.x_ext) ? r.x : r.x_ext for r in records]
     return _certify_inputs(F, points, p; kwargs...)

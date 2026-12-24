@@ -21,8 +21,11 @@ mutable struct _DiscoveryMonitor{O <: _ProgressObserver}
     sampled::UInt64
     last_paths::Int
 end
-_discovery_monitor() = _observing(:monodromy) ?
-    _DiscoveryMonitor(_observer(), ReentrantLock(), UInt64(0), -1) : nothing
+function _discovery_monitor()
+    _observing(:monodromy) || return nothing
+    obs = _observer()
+    return obs isa _ProgressObserver ? _DiscoveryMonitor(obs, ReentrantLock(), UInt64(0), -1) : nothing
+end
 
 Base.@nospecializeinfer @noinline function _discovery_snapshot_ui_active(
         m::_DiscoveryMonitor, @nospecialize(G), @nospecialize(opts), @nospecialize(stats),

@@ -397,7 +397,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
         @nospecialize(pool),
         @nospecialize(batches),
         @nospecialize(skip_unscale_cells),
-    )
+    )::SolveResult
     if !H1.has_cell_gauge
         return _solve_core(
             H1, starts; targets = SolveTargets.Regular, profile, options, retrack,
@@ -423,7 +423,8 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
         homotopy_lu(H1, n_sys, n_sys)
         scale = compute_scale!(zeros(Float64, n_sys), starts)
         Hs = ToricHomotopy[k == 1 ? H1 : worker_homotopy(H1) for k in 1:nw]
-        Ws_ref = Ref{Any}(nothing)
+        BW = BatchWorkspace{typeof(H1), typeof(batch_eval_target(H1))}
+        Ws_ref = Base.RefValue{Union{Nothing, Vector{BW}}}(nothing)
         Ts_first = nothing
         Ts_retrack = nothing
     else
@@ -493,7 +494,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(
         @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T,
         certify::CertifyMode.T, @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int
-    )
+    )::SolveResult
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
         _resolve_solve_options(
         H, targets, profile, options, retrack, certify, endgame,
@@ -516,12 +517,12 @@ end
 
 Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
         H::ToricHomotopy,
-        @nospecialize(starts::AbstractVector), opts::SolveOptions
-    )
+        @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
+    )::SolveResult
     exp_val = _resolve_expected(opts, length(starts))
     eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
     det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
-    Base.inferencebarrier(_solve_homotopy_toric_impl)(
+    return _solve_homotopy_toric_impl(
         H, starts,
         opts.targets,
         opts.profile,
