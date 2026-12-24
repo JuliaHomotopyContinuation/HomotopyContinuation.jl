@@ -395,6 +395,7 @@ Base.@kwdef struct ResultStatistics
     at_infinity::Int
     excess_solution::Int = 0
     failed::Int = 0
+    unsure::Int = 0
     solutions::Int = nonsingular
     stopped::Bool = false
 end
@@ -438,7 +439,7 @@ function ResultStatistics(R::Result; real_atol = 1e-6, real_rtol = 0.0, real_tol
         singular_with_multiplicity = singular_paths, real = real_regular + real_singular,
         real_nonsingular = real_regular, real_singular,
         real_singular_with_multiplicity = real_singular_paths, at_infinity = nat_infinity(R),
-        excess_solution = nexcess_solutions(R), failed = nfailed(R), stopped = R.stopped)
+        excess_solution = nexcess_solutions(R), failed = nfailed(R), unsure = length(R.unsure), stopped = R.stopped)
 end
 
 """

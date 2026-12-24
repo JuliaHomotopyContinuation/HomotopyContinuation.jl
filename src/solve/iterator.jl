@@ -227,6 +227,7 @@ function _solve_until(it, callback, expected)
             c = only(certificates(part.certification))
             push!(cs, _reindex_certificate(c, length(cs)+1))
         end
+        isempty(part.unsure) || continue
         try
             callback(r) && break
         catch err
@@ -306,8 +307,9 @@ _chart_starts(chart, a::_EndpointStarts) = _EndpointStarts(a.source, a.indices, 
 Base.size(a::_EndpointStarts) = size(a.indices)
 _with_start(f, starts, i) = f(starts[i])
 function _with_start(f, a::_EndpointStarts, i)
-    r = first(iterate(a.source, a.indices[i]))
-    is_nonsingular(r) && return f(isnothing(a.chart) ? r.x : _normalize_start(a.chart, r.x))
+    part = first(_next_path(a.source, a.indices[i]))
+    r = only(part.records)
+    isempty(part.unsure) && is_nonsingular(r) && return f(isnothing(a.chart) ? r.x : _normalize_start(a.chart, r.x))
     # No path was tracked on the new homotopy. Keep the failed slot, but
     # never use the previous stage's last iterate as a valid start.
     result = _empty_solve_result(:regular, :none, nothing; expected = 1)

@@ -351,7 +351,7 @@ Base.show(io::IO, r::NewtonResult) = print(io, "NewtonResult(:", r.return_code, 
     _point_string(r.x), ", residual = ", _num(r.residual), ")")
 Base.show(io::IO, s::ResultStatistics) = print(io, "ResultStatistics(",
     _count_string(s.paths, "path"), ", ", s.regular, " regular, ", s.singular,
-    " singular, ", s.failed, " failed)")
+    " singular, ", s.failed, " failed", iszero(s.unsure) ? "" : ", $(s.unsure) unsure", ")")
 function Base.show(io::IO, H::Union{ParameterHomotopy,CoefficientHomotopy,AbstractSubspaceHomotopy})
     m, n = size(H)
     print(io, nameof(typeof(H)), "(", m, "×", n)

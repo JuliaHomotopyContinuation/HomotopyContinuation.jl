@@ -32,6 +32,22 @@ R = solve(F; seed = 17, show_progress = false)
 real_solutions(R)
 ```
 
+### Uncertain endpoints
+
+When the solver cannot confirm convergence or distinguish nearby roots,
+it records the positions of the uncertain endpoints in `R.unsure`.
+For a stored [`Result`](@ref), `results(R)`, `solutions(R)` and
+`real_solutions(R)` exclude these endpoints. The same rule applies to
+[`nresults`](@ref), [`nsolutions`](@ref), [`nreal`](@ref), the solution counts
+in [`statistics`](@ref) and the displayed solution total. The full display
+reports uncertainty separately. [`ntracked`](@ref) still counts all paths.
+
+Use `path_results(R)[R.unsure]` to inspect the uncertain records.
+Use [`path_results`](@ref) for every path or `results(R; only_finite = false)`
+to include uncertain records in a selection. A single [`PathResult`](@ref)
+reports the outcome of that path. Its status alone cannot tell you whether
+the solver distinguished its endpoint from the others.
+
 ## Counting
 ```@docs
 nresults

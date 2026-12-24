@@ -3,13 +3,12 @@
 # counter explicitly because Julia task-local storage is not inherited.
 function _finish_solver_progress(R::Result)
     cert = R.certification
-    recs = R.records
+    c = _result_counts(R)
     _progress(:finish; status = is_complete(R) ? :complete : :incomplete,
-        paths = length(recs), regular = nregular(R), singular = nsingular(R; counting_multiplicities = true),
-        real_regular = count(r -> is_nonsingular(r) && is_real(r), recs),
-        real_singular = count(r -> is_singular(r) && is_real(r), recs),
+        paths = length(R.records), regular = c.nonsingular, singular = c.singular,
+        real_regular = c.real_nonsingular, real_singular = c.real_singular,
         infinite = nat_infinity(R), failed = nfailed(R), excess = nexcess_solutions(R),
-        distinct = length(solutions(R)), retracked = sum(R.retracked),
+        distinct = c.nonsingular, retracked = sum(R.retracked),
         conflicts = length(R.conflicts), unsure = length(R.unsure), unconfirmed = nunconfirmed(R),
         ncertified = isnothing(cert) ? nothing : ncertified(cert),
         certified = isnothing(cert) ? nothing : ndistinct_certified(cert))
@@ -311,6 +310,7 @@ function _solver_values(p)
         elseif p.phase === :certification
             push!(vals, "# certified" => string(_count(p, :certified)))
         end
+        f !== nothing && f.unsure > 0 && push!(vals, "# unsure endpoints" => string(f.unsure))
         f !== nothing && f.failed > 0 && push!(vals, "# failed paths" => string(f.failed))
     end
     _extra_values!(vals, p)

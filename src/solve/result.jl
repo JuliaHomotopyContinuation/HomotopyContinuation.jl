@@ -246,7 +246,7 @@ Result(records::Vector{PathResult}, conflicts::Vector{Vector{Int}}, unsure::Vect
 
 The number of paths that end at a nonsingular solution.
 """
-nregular(R::Result) = count(is_nonsingular, R.records)
+nregular(R::Result) = nnonsingular(R)
 """
     nsingular(R; counting_multiplicities = false, options...)
 
@@ -275,8 +275,7 @@ nexcess_solutions(R::Result) = count(r -> r.status === :excess_solution, R.recor
 
 The number of paths where the tracking failed.
 """
-nfailed(R::Result) =
-    length(R.records) - nregular(R) - nsingular(R; counting_multiplicities = true) - nat_infinity(R) - nexcess_solutions(R)
+nfailed(R::Result) = count(is_failed, R.records)
 
 """
     nunconfirmed(R::Result)
@@ -291,17 +290,10 @@ nunconfirmed(R::Result) = count(r -> r.kind !== :regular && r.endgame !== nothin
 """
     solutions(R::Result)
 
-The endpoints of the successful records, one per conflict cluster.
+The decided regular endpoints, one per conflict cluster. Use `path_results(R)[R.unsure]` to inspect uncertain paths.
 """
 function solutions(R::Result; only_singular = false, only_nonsingular = !only_singular, kwargs...)
-    if only_singular || !only_nonsingular || !isempty(kwargs)
-        return results(solution, R; only_singular, only_nonsingular, kwargs...)
-    end
-    dup = Set{Int}()
-    for c in R.conflicts, i in c[2:end]
-        push!(dup, i)
-    end
-    [r.x for (i, r) in enumerate(R.records) if is_nonsingular(r) && !(i in dup)]
+    results(solution, R; only_singular, only_nonsingular, kwargs...)
 end
 
 """

@@ -275,20 +275,20 @@ Base.@nospecializeinfer @noinline function _transport_monodromy_return(@nospecia
     cert_out = R_back.certification
     groups_out = groups
     if length(sols_out) != nstarts
-        dup = BitSet(i for c in R_back.conflicts for i in Iterators.drop(c, 1))
+        accepted = BitSet(r.start for r in records)
         old_to_new = zeros(Int, nstarts)
         kept = Int[]
         ok_pos = 0
         for rec in R_back.records
             is_nonsingular(rec) || continue
             ok_pos += 1
-            rec.start in dup && continue
+            rec.start in accepted || continue
             push!(kept, ok_pos)
             old_to_new[rec.start] = length(kept)
         end
         groups_out = [Int[old_to_new[i] for i in grp if old_to_new[i] != 0] for grp in groups]
         filter!(!isempty, groups_out)
-        if cert_out !== nothing && !isempty(dup)
+        if cert_out !== nothing && length(kept) != length(cert_out.certificates)
             cs = SolutionCertificate[_reindex_certificate(cert_out.certificates[i], k)
                 for (k, i) in enumerate(kept)]
             cert_out = CertificationResult(cs, distinct_classes(cs)...)

@@ -174,20 +174,25 @@ C = certify(F, R; show_progress = false, threading = true)
 ```
 
 `solve([x^2 - 4])` also works. Use `solution(r)` for a single record.
-Use `path_results(R)` to inspect every path, including failures.
-`results(R)` selects one record per finite endpoint. `solutions(R)`
-selects regular solutions. Set `only_nonsingular = false` to include
-singular endpoints. Set `multiple_results = true` to retain repeated paths.
+By default, `results(R)` selects one record per finite solution and
+`solutions(R)` selects regular solutions. Set `only_nonsingular = false` to
+include singular solutions. Set `multiple_results = true` to retain repeated paths.
 
 ### Read the result and check uncertain endpoints
 
-V3 uses a short form for `sprint(show, R)`. Use
-`sprint(show, MIME"text/plain"(), R)` to save the full REPL display.
-The line with the solution count can include endpoints in `R.unsure`.
-These are endpoints for which the solver could not decide convergence
-or distinguish nearby roots. Check `R.unsure` and `R.conflicts` before
-you use `nsolutions(R)` as a count of distinct roots. Use
-`ndistinct_certified(C)` to count the distinct roots proved by `certify`.
+For a stored `Result`, v3 excludes uncertain endpoints from `results(R)`,
+`solutions(R)` and `real_solutions(R)`. The same rule applies to `nresults(R)`,
+`nsolutions(R)`, `nreal(R)` and the solution counts in `statistics(R)` and
+the first line of the display. Use `sprint(show, MIME"text/plain"(), R)`
+for the full display, which reports uncertainty separately.
+
+The solver records positions in `R.unsure` when it cannot confirm convergence
+or distinguish nearby roots. Inspect these records with
+`path_results(R)[R.unsure]`. Use `path_results(R)` for every path, including
+failures, or `results(R; only_finite = false)` to include uncertain records
+in a selection. Check `R.conflicts` for groups of coincident endpoints.
+
+Use `ndistinct_certified(C)` to count the distinct roots proved by `certify`.
 This count alone does not establish that the list is complete.
 
 As in v2, `is_success(r)` for a `PathResult` accepts finite singular

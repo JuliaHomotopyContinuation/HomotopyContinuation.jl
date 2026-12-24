@@ -138,20 +138,44 @@ is_real(r::PathResult; atol = 1e-6, rtol = 0.0, tol = atol) =
         _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups))
 is_real(r::PathResult, atol::Real, rtol::Real = 0.0) = is_real(r; atol, rtol)
 
-# Clusters contain positions in the result. A singular cluster represents one
-# numerical endpoint even when several paths have different winding numbers.
-function _duplicate_positions(R::Result)
-    dup = Set{Int}()
-    for group in R.conflicts, i in Iterators.drop(group, 1)
-        push!(dup, i)
+# Cluster members and unsure entries are positions, not start IDs. Keep the
+# first decided member, even if the first path in a cluster was uncertain.
+function _skip_group!(skip, unsure, group)
+    kept = false
+    for i in group
+        i in unsure && continue
+        kept && push!(skip, i)
+        kept = true
     end
-    for group in R.clusters, i in Iterators.drop(group.members, 1)
-        push!(dup, i)
-    end
-    dup
 end
 
-function _selected_paths(R::_PathResults; only_success::Bool = false,
+function _eligible_paths(R::Result, finite, multiple)
+    drop_unsure = finite && !isempty(R.unsure)
+    deduplicate = !multiple && (!isempty(R.conflicts) || !isempty(R.clusters))
+    !drop_unsure && !deduplicate && return R.records
+    unsure = drop_unsure ? BitSet(R.unsure) : BitSet()
+    skip = deduplicate ? copy(unsure) : unsure
+    if deduplicate
+        for group in R.conflicts
+            _skip_group!(skip, unsure, group)
+        end
+        for cluster in R.clusters
+            _skip_group!(skip, unsure, cluster.members)
+        end
+    end
+    (r for (i, r) in enumerate(R.records) if !(i in skip))
+end
+
+_eligible_paths(rs::_PathVector, finite, multiple) = rs
+function _eligible_paths(it::ResultIterator, finite, multiple)
+    finite || return it
+    # Inspect the single-path result before iteration discards its uncertainty flag.
+    parts = (first(_next_path(it, i)) for i in 1:length(it.starts)
+        if isnothing(it.mask) || it.mask[i])
+    (only(part.records) for part in parts if isempty(part.unsure))
+end
+
+function _selected_paths(R::_PathResults, selecting_solutions = false; only_success::Bool = false,
         only_real::Bool = false, real_atol::Real = 1e-6, real_rtol::Real = 0.0, real_tol = nothing,
         only_singular::Bool = false, only_nonsingular::Bool = false,
         only_finite::Bool = true, multiple_results::Bool = false)
@@ -161,12 +185,8 @@ function _selected_paths(R::_PathResults; only_success::Bool = false,
         (!only_success || is_success(r)) && (!only_nonsingular || is_nonsingular(r)) &&
         (!only_singular || is_singular(r)) &&
         (!only_real || is_real(r, real_atol, real_rtol))
-    paths = path_results(R)
-    if !(R isa Result) || multiple_results || (isempty(R.conflicts) && isempty(R.clusters))
-        return Iterators.filter(keep, paths)
-    end
-    dup = _duplicate_positions(R)
-    (r for (i, r) in enumerate(paths) if !(i in dup) && keep(r))
+    finite = selecting_solutions || only_finite || only_success || only_nonsingular || only_singular || only_real
+    Iterators.filter(keep, _eligible_paths(R, finite, multiple_results))
 end
 
 """
@@ -174,13 +194,15 @@ end
             only_finite=true, multiple_results=false, real_atol=1e-6, real_rtol=0.0)
 
 Select paths and optionally apply `f`. By default a stored result supplies one
-record per finite endpoint. Use `path_results(R)` for every path. An iterator
+record per decided finite endpoint. Uncertain endpoints remain excluded with
+`multiple_results = true`. Use `only_finite = false` without a solution filter
+to include uncertain and failed records. Use `path_results(R)` for every path. An iterator
 applies filters lazily and keeps no history to identify repeated roots.
 A vector of path results has no cluster information and retains repeated roots.
 """
 results(R::_PathResults; kwargs...) = results(identity, R; kwargs...)
-results(f, R::Union{Result,_PathVector}; kwargs...) = [f(r) for r in _selected_paths(R; kwargs...)]
-results(f, it::ResultIterator; kwargs...) = (f(r) for r in _selected_paths(it; kwargs...))
+results(f, R::Union{Result,_PathVector}; kwargs...) = [f(r) for r in _selected_paths(R, f === solution; kwargs...)]
+results(f, it::ResultIterator; kwargs...) = (f(r) for r in _selected_paths(it, f === solution; kwargs...))
 """
     nresults(R; only_real = false, only_nonsingular = false, only_singular = false, options...)
 
@@ -193,7 +215,7 @@ nresults(R::_PathResults; kwargs...) = count(_ -> true, _selected_paths(R; kwarg
 The number of [`solutions`](@ref) for the same options.
 """
 nsolutions(R::_PathResults; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
-    nresults(R; only_singular, only_nonsingular, kwargs...)
+    count(_ -> true, _selected_paths(R, true; only_singular, only_nonsingular, kwargs...))
 solutions(it::Union{ResultIterator,_PathVector}; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     results(solution, it; only_singular, only_nonsingular, kwargs...)
 """
@@ -229,13 +251,13 @@ at_infinity(rs::_PathVector) = filter(is_at_infinity, rs)
 
 The number of paths that end at a finite solution.
 """
-nfinite(R::_PathResults) = count(is_finite, R)
+nfinite(R::_PathResults) = nresults(R; multiple_results = true)
 """
     nnonsingular(R)
 
 The number of paths that end at a nonsingular solution.
 """
-nnonsingular(R::_PathResults) = count(is_nonsingular, R)
+nnonsingular(R::_PathResults) = nresults(R; only_nonsingular = true, multiple_results = true)
 nregular(it::Union{ResultIterator,_PathVector}) = nnonsingular(it)
 nsingular(it::Union{ResultIterator,_PathVector}; counting_multiplicities = true, kwargs...) =
     nresults(it; only_singular = true, multiple_results = counting_multiplicities, kwargs...)
@@ -290,4 +312,22 @@ seed(R::Union{Result,ResultIterator}) = R.seed
 The sum of all finite solutions of `R`. For a [`MonodromyResult`](@ref) this is the error of the
 trace test, see [`trace_error`](@ref).
 """
-trace(R::_PathResults) = sum(solution(r) for r in R if is_finite(r))
+trace(rs::_PathVector) = sum(solution, Iterators.filter(is_finite, rs))
+function trace(it::ResultIterator)
+    # Determine the dimension without running a start twice, even if all paths are unsure.
+    total = nothing
+    i = 1
+    while true
+        item = _next_path(it, i)
+        isnothing(item) && break
+        part, i = item
+        r = only(part.records)
+        isnothing(total) && (total = zero(r.x))
+        isempty(part.unsure) && is_finite(r) && (total .+= r.x)
+    end
+    isnothing(total) ? ComplexF64[] : total
+end
+function trace(R::Result)
+    n = isempty(R.records) ? 0 : length(first(R.records).x)
+    sum(solution, _selected_paths(R; multiple_results = true); init = zeros(ComplexF64, n))
+end

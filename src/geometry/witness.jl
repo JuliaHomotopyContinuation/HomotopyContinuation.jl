@@ -823,7 +823,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     endgame === :auto || (spec = (spec, endgame))
     profile === :default || (spec = (spec, profile, scaling, endgame))
     R = _geometry_stage(checkpoints, :generic_slice, spec,
-        r -> length(r.records) == count && nregular(r) == length(certificates(r.certification));
+        r -> length(r.records) == count && Base.count(is_nonsingular, r.records) == length(certificates(r.certification));
         revision = checkpoint_revision) do
         solve(square; start_system, seed, workers, profile, scaling, endgame, projective = false,
             targets = :all, certify = :full, tearing = :none,
