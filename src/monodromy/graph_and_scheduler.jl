@@ -1528,6 +1528,9 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             end
             _publish_discovery!(monitor, snapshot)
             w.dedup_secs += time() - t_dd0
+            # On one thread the caller needs a turn with the scheduler lock
+            # released to handle an interrupt before the next batch.
+            opts.catch_interrupt && yield()
         end
     catch err
         _stop_scheduler!(sched, err) || rethrow()
@@ -1857,6 +1860,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                 end
                 _publish_discovery!(monitor, snapshot)
                 w.dedup_secs += time() - t_dd0
+                opts.catch_interrupt && yield()
             end
         catch err
             stop!(err) || rethrow()

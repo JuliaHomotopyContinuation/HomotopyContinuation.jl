@@ -108,10 +108,13 @@ end
         @test M.status === :interrupted && nsolutions(M) >= 3 && !is_complete(M)
     end
     # The interrupt reaches the task that waits for the workers.
-    caller, seen = current_task(), Base.Event()
-    signal = @async (wait(seen); schedule(caller, InterruptException(); error = true))
-    M = monodromy_solve(G; stop_callback = (n, _, _) -> (n >= 3 && (notify(seen); sleep(0.01)); false),
-        catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...)
-    wait(signal)
-    @test M.status === :interrupted && nsolutions(M) >= 3
+    for graph in (:auto, :petal)
+        caller, seen = current_task(), Base.Event()
+        signal = @async (wait(seen); schedule(caller, InterruptException(); error = true))
+        M = monodromy_solve(G; graph,
+            stop_callback = (n, _, _) -> (n >= 3 && (notify(seen); sleep(0.01)); false),
+            catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...)
+        wait(signal)
+        @test M.status === :interrupted && nsolutions(M) >= 3
+    end
 end
