@@ -122,6 +122,20 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test r_g.components == [[1, 2]]
         @test all(r_g.verified)
         @test r_g.merges_certified
+
+        # A supplied point near the vertex can pass both trace tests even
+        # when the other intersection is far away.
+        M = LinearSubspace([1 1], [1])
+        a = 2 / (1 + sqrt(1 + 4e-8))
+        lone = witness_set(F_flat, M, [ComplexF64[a, 1e-8 * a^2]])
+        D = decompose(lone; seed = 17, workers = 1, recover = false)
+        @test isempty(degrees(D))
+        @test diagnose(D).status === :partial
+
+        # One point suffices for a genuine line in a reducible curve.
+        mixed = System([(y - 1) * (x^2 - y)], [x, y])
+        line = witness_set(mixed, M, [ComplexF64[0, 1]])
+        @test degrees(decompose(line; seed = 17, workers = 1)) == Dict(1 => [1])
     end
 
     @testset "Certified spanning-tree merges, jump rejection, and group loop reuse" begin
@@ -491,6 +505,28 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             G, q = HC.slice_system_and_params(H, r_e)
             @test length(q) == length(HC.ModelKit.parameters(G))
             @test last(q) == 4
+        end
+    end
+
+    @testset "A symmetric pair can be the entire supplied sample" begin
+        @var x y
+        F = System([x^4 - y], [x, y])
+        L = LinearSubspace([0 1], [1])
+        W = witness_set(F, L, [ComplexF64[1, 1], ComplexF64[-1, 1]])
+        # The two x coordinates cancel on every parallel translate of y = 1.
+        # The missing witnesses are (i, 1) and (-i, 1).
+        @test trace_test(W; seed = 17, polish = true) < 1e-12
+        for seed in (2, 7)
+            D = decompose(W; seed, workers = 1)
+            @test degrees(D) == Dict(1 => [4])
+            @test all(t -> count(p -> norm(p - [t, 1], Inf) < 1e-8,
+                solutions(only(components(D)))) == 1, (1, -1, im, -im))
+        end
+        # With fixed labels, neither tracking mode may accept the pair as a component.
+        for certified_tracking in (false, true)
+            D = decompose(W; seed = 2, workers = 1, certified_tracking, recover = false)
+            @test isempty(degrees(D))
+            @test diagnose(D).status === :partial
         end
     end
 

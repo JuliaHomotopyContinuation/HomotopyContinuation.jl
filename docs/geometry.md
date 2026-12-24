@@ -287,11 +287,17 @@ degree(only(witness_supersets(D))) # 2
 last(D.reports).result.recovery.accepted  # true
 ```
 
-In `nid` and `decompose`, HomotopyContinuation can search for missing points when a
-group remains undecided. The trace error for the full sample must be
-finite and at least `trace_tol`. HomotopyContinuation checks new points from the first
-loops and uses `monodromy_solve` to search for more points on the same
-slice. A component with no starting point can remain undetected.
+In `nid` and `decompose`, the first loops can find new points. A finite
+trace error of at least `trace_tol` on an undecided sample can also start a
+search. HomotopyContinuation checks the new points and uses `monodromy_solve`
+to search for more points on the same slice. A component with no starting
+point can remain undetected.
+
+For supplied and partial samples, a parallel trace can miss a symmetric
+subset. Unless the points reach the total degree bound, the solver checks
+a second slice direction. It also checks a recovered sample before it
+accepts new points. The [migration guide](hc-migration.md#how-does-v3-check-the-witness-sets)
+gives an example.
 
 HomotopyContinuation checks the equations and certifies distinct roots with the same
 system that it used for the input sample. A square certificate still
@@ -301,8 +307,11 @@ groups and known orbits. If a check fails, HomotopyContinuation keeps the origin
 sample. The input stays unchanged. For a partial set, `diagnose(D).status`
 remains `:partial` even after a successful search.
 
-During regeneration HomotopyContinuation can also check a partial set before the next
-cut. Only the equations already applied enter this check. Use
+With numerical tracking, regeneration checks positive-dimensional sets
+before the next cut. Standalone regeneration also checks the last intersection.
+Only the equations already applied enter this check. If a translation
+fails, recovery first tries another translation. If the check still fails
+and recovery cannot verify a larger sample, the set stays partial. Use
 `diagnose(D).events` to find `:recover_witnesses` events. For a partition
 report `r`, inspect `r.result.recovery` if a search occurred.
 

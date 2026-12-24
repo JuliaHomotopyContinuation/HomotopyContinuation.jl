@@ -79,6 +79,10 @@ records the degree comparison and the diagnostic status separately.
 A match does not prove that the calculation found every component.
 The demo also checks all eight isolated points for seed 8044. Two paths
 reached the same endpoint in an earlier version of v3 for this seed.
+The demo sets seeds for repeatable comparisons. To check the published calls
+with their original options, run `julia --project=. test/nid_examples.jl`.
+The [migration guide](../docs/hc-migration.md#how-does-v3-check-the-witness-sets)
+explains how v3 checks a sample and when it changes the chart.
 
 ## JupyterLab previews
 

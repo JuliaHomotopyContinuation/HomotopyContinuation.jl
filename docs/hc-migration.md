@@ -152,6 +152,12 @@ For a projective variety in `n` homogeneous coordinates, the ambient
 projective dimension is `n - 1`. The dimension in the heading is `dim(W)`.
 These display changes do not change the slice or the interpretation of a point.
 
+The monodromy estimate uses repeated discoveries. The order of parallel
+batches can change the estimate. A finite estimate is at least the number
+of solutions found. For the number of distinct certified roots, use
+`ndistinct_certified(certification(M))` when the monodromy result `M`
+has a certificate.
+
 The certification summary separates proven real roots, proven nonreal roots
 and roots whose reality is undecided. The last category has a root proof.
 An uncertain path endpoint has no accepted solution. Use
@@ -522,7 +528,30 @@ v3 can repeat the entire intersection. Set `max_trials_u_homotopy = 1` to
 limit it to one attempt. A numerical retry is not a path certificate. Use `diagnose(D)` to check
 for unresolved paths even when the degree table looks correct.
 
-Version 3 supports [automatic recovery of missing witness points](geometry.md#recover-missing-witness-points).
+### How does v3 check the witness sets?
+
+The [v2.24.1 implementation](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl)
+and v3 both move a slice, change the auxiliary equation and move the slice back.
+These differences can change the work and the result of a numerical test.
+
+| Step | v2.24.1 | v3 |
+| --- | --- | --- |
+| Order the equations | For rational equations, count the points left on each test line after exclusion of poles. | Order the reduced numerators by polynomial degree. Check the original denominators on the witness boxes. |
+| Track projective points | Use homogeneous slices and a random linear form in the auxiliary equation. | Choose an affine chart. Keep the chart equation separate when mixing the other equations. If membership fails near the edge of the chart, the solver can repeat the test in another chart. |
+| Check for missing points | Test the trace after each intersection. Use monodromy if the test fails. | Check the intermediate sets. Standalone regeneration also checks the final intersection. In `nid`, decomposition checks the final sets. |
+| Split a witness set | Test the trace with parallel slices. | Compare the slopes of the trace. Check a second slice direction for a proper subgroup or a supplied or partial sample below the degree bound. |
+
+For example, the line `y = 1` cuts `y = x^4` at four points. If you supply
+only `x = 1` and `x = -1`, the two x coordinates still sum to zero on
+parallel slices. A tilted slice exposes the missing pair. See
+[recovery of missing witness points](geometry.md#recover-missing-witness-points).
+Neither test can find a component with no starting point.
+
+Julia serialization now saves the chart with the system. The v3 reader
+accepts older files. If the file omitted the chart, recompute the projective
+witness set before using its slice. Older readers cannot read the new chart data.
+
+### How do I inspect the result?
 
 `results(W)` returns the path records in the order of `solutions(W)`, or
 `nothing` for sets without records. `W ∩ h` and `W ∩ V` return one witness

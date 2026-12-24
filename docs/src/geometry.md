@@ -10,6 +10,12 @@ review notebook in `examples/review.ipynb`
 compares the two stages with a single call to `nid`. A trace test gives
 numerical evidence about a group of points. It does not certify completeness.
 Check `diagnose(D)` for unresolved paths even when the degrees agree.
+The regression tests in `test/nid_examples.jl` use the calls in the paper
+with their original options. To run them from the repository root, use
+
+```sh
+julia --project=. test/nid_examples.jl
+```
 
 ```@docs
 regenerate

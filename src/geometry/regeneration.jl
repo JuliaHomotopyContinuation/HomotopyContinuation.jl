@@ -208,7 +208,7 @@ _leg_result(records) = Result(records, Vector{Int}[], Int[], nothing, Int[],
 # dimension or on a component that is not reduced, which regeneration cannot represent.
 # `candidates[e]` are the witness points of dimension e on `slices[e]`. Move them to a slice
 # through the endpoint. If one path ends there, the endpoint is explained.
-function _explain_singular_endpoints!(reports, range, superseded, support, slices, candidates, rng, opts)
+function _explain_singular_endpoints!(reports, range, superseded, sys, support, slices, candidates, rng, opts)
     n = nvariables(support)
     trackers = Dict{Int,_LegTracker}()
     for i in range
@@ -226,6 +226,11 @@ function _explain_singular_endpoints!(reports, range, superseded, support, slice
             j = findfirst(dims) do e
                 _ends_at(trackers, support, slices[e], candidates[e], x, rng, opts.workers)
             end
+            if isnothing(j) && opts.retry && _is_charted(sys)
+                j = findfirst(dims) do e
+                    _ends_at_on_new_chart(sys, support, slices[e], candidates[e], x, copy(rng), opts.workers)
+                end
+            end
             isnothing(j) || push!(decisions, (; indices = ids, action = :membership, higher = dims[j]))
         end
         explained = sum(t -> length(t.indices), decisions; init = 0)
@@ -241,7 +246,35 @@ function _endpoint_groups(records, ids)
     [groups; [[i] for i in ids if !(i in grouped)]]
 end
 
-function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers)
+# A point near the edge of the chart can be hard to reach. Center a new chart on x
+# only if the current equations are homogeneous apart from the original chart.
+function _ends_at_on_new_chart(sys, support, L, points, x, rng, workers)
+    rows = filter(!=(last(expressions(sys))), expressions(support))
+    length(rows) + 1 == length(support) || return false
+    F = System(rows, variables(support))
+    is_homogeneous(F) || return false
+    G = _charted_system(F, LinearAlgebra.normalize(conj(x)))
+    y = _on_chart(G, x)
+    isnothing(y) && return false
+    _on_system(G, y) || return false
+    # On cᵀx = 1, Ax = b is the homogeneous slice (A - bcᵀ)x = 0.
+    V = try
+        LinearSubspace(L.A - L.b * transpose(_chart(sys).coefficients))
+    catch err
+        err isa ArgumentError || rethrow()
+        return false
+    end
+    check = _OnSystemChecker(G, V)
+    starts = _Point[]
+    for p in points
+        q = _on_chart(G, p)
+        (isnothing(q) || !_on_system(check, q)) && return false
+        push!(starts, q)
+    end
+    _ends_at(Dict{Int,_LegTracker}(), G, V, starts, y, rng, workers; original = (sys, x))
+end
+
+function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers; original = nothing)
     V = rand_subspace(x; codim = codim(L), real = false, rng)
     seed = rand(rng, UInt64)
     T = get!(trackers, codim(L)) do
@@ -255,7 +288,10 @@ function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers)
         found[] && return
         r = _track_leg_path(E, starts[k], k, target_extrinsic)
         r.kind in (:regular, :singular) || return
-        LinearAlgebra.norm(r.x - x, Inf) <= 1e-6 * max(1, LinearAlgebra.norm(x, Inf)) && (found[] = true)
+        # Compare in the original coordinates with the original tolerance.
+        p, target = isnothing(original) ? (r.x, x) : (_on_chart(original[1], r.x), original[2])
+        isnothing(p) && return
+        LinearAlgebra.norm(p - target, Inf) <= 1e-6 * max(1, LinearAlgebra.norm(target, Inf)) && (found[] = true)
     end
     found[]
 end
@@ -594,7 +630,7 @@ Base.@nospecializeinfer @noinline function _intersect_level!(reports::Vector{Nam
     end
     superseded = Set{Int}(r.failed_report for r in @view(reports[start+1:end]) if r.stage === :retry_slice)
     opts.certified_tracking ||
-        _explain_singular_endpoints!(reports, start+1:length(reports), superseded, support, slices, candidates, rng, opts)
+        _explain_singular_endpoints!(reports, start+1:length(reports), superseded, sys, support, slices, candidates, rng, opts)
     partial = containment_partial || any(W -> W.coverage === :partial, sets) ||
         any(i -> !(i in superseded) && get(reports[i], :coverage, nothing) === :partial,
             start+1:length(reports))
@@ -669,7 +705,7 @@ Base.@nospecializeinfer @noinline function _regenerate_entry(@nospecialize(F),
             D = _regenerate_impl(polynomial, method, seed, nothing, workers, checkpoints,
                 checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
                 certify_overdetermined || rational, max_codim, recover, trace_tol,
-                max_loops_no_progress, fixed_rows, max_trials, warning)
+                max_loops_no_progress, fixed_rows, max_trials, warning; check_final = true)
             rational ? _restrict_rational_domain(D, original) : D
         end
     end
@@ -704,8 +740,8 @@ Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(so
     witness_supersets(D)
 end
 
-# Check every positive-dimensional intermediate layer before it supplies starts
-# for the next equation (not only :partial layers, so silent losses are caught early).
+# Check each positive-dimensional layer before it supplies starts to the next
+# equation or is returned to the user. A silent loss can affect any coverage.
 # Require a two-orientation trace pass before accepting recovered witnesses.
 Base.@nospecializeinfer function _recover_layer!(reports::Vector{NamedTuple},
     sets::Vector{WitnessSet}; seed::Integer, workers::Int, trace_tol::Real,
@@ -719,9 +755,16 @@ Base.@nospecializeinfer @noinline function _recover_layer_impl!(reports::Vector{
     sets::Vector{WitnessSet}, seed::UInt64, workers::Int, trace_tol::Float64, recover::Bool,
     @nospecialize(checkpoints), checkpoint_revision::Int, max_loops_no_progress::Int)
     for (i, W) in pairs(sets)
-        0 < dim(W) < ambient_dim(W) || continue
-        err = trace_test(W; seed, workers, polish = true)
-        isfinite(err) && err >= trace_tol || continue
+        0 < dim(W) < ambient_dim(W) && degree(W) > 0 || continue
+        trace_seed = seed
+        err = trace_test(W; seed = trace_seed, workers, polish = true)
+        if !isfinite(err) && recover
+            # A translation can hit an exceptional slice. Use a new translation
+            # for the retry and for verification of any recovered witnesses.
+            trace_seed = xor(seed, 0xbb67ae8584caa73b)
+            err = trace_test(W; seed = trace_seed, workers, polish = true)
+        end
+        isfinite(err) && err < trace_tol && continue
         if !recover
             sets[i] = WitnessSet(W.system, W.support, W.slice, W.points, W.certification,
                 :partial, W.trace_status, W.square, W.records)
@@ -731,9 +774,9 @@ Base.@nospecializeinfer @noinline function _recover_layer_impl!(reports::Vector{
             continue
         end
         V, search = _search_witnesses_impl(W, err, workers, max_loops_no_progress, W.support,
-            nothing, seed, trace_tol, checkpoints, checkpoint_revision)
+            nothing, trace_seed, trace_tol, checkpoints, checkpoint_revision)
         accepted = !isnothing(V) &&
-            _two_orientation_trace_error(V.support, V.points, V.slice; seed, workers, trace_tol) < trace_tol
+            _two_orientation_trace_error(V.support, V.points, V.slice; seed = trace_seed, workers, trace_tol) < trace_tol
         if accepted
             sets[i] = V
         elseif W.coverage !== :partial
@@ -764,7 +807,7 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
     checkpoint_revision::Int, max_paths::Int, certified_tracking::Bool, retry::Bool,
     batch_size::Int, @nospecialize(order), certify_overdetermined::Bool, max_codim::Int,
     recover::Bool, trace_tol::Float64, max_loops_no_progress::Int, fixed_rows::Int = 0,
-    max_trials::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
+    max_trials::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true; check_final::Bool = false)
     max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
     sys = _geometry_system(F, target_parameters)
     support = reduced_support(sys)
@@ -810,7 +853,9 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
         current = order === :randomized && step == m ? support : System(copy(rows), vars)
         sets = _intersect_level!(reports, sets, sys, current, h, method, rng, opts)
         isempty(sets) && break
-        if step < m && !certified_tracking
+        # Standalone regeneration needs the last check too (v2 fill_up!).
+        # nid already checks the last layer during decomposition.
+        if (step < m || (check_final && m > 1)) && !certified_tracking
             _recover_layer_impl!(reports, sets, seed + UInt64(step), workers, trace_tol,
                 recover && limit > 0, checkpoints, checkpoint_revision, max(limit, 1))
         end

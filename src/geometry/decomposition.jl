@@ -489,14 +489,16 @@ Base.@nospecializeinfer @noinline function _retry_partition_impl(W::WitnessSet,
     end
 end
 
-# One monodromy partition of the points of `W`.
+# One monodromy partition of the points of `W`. A supplied or incomplete
+# sample can itself be a strict subset of one component.
 Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(discoveries),
         conjugation::Bool, trace_tol::Float64, limit::Int, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
-        system::System = W.support, @nospecialize(square = W.square))
+        system::System = W.support, @nospecialize(square = W.square),
+        check_whole::Bool = W.coverage in (:supplied, :partial))
     _monodromy_decompose_dispatch!(_evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial)
+        checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole)
 end
 
 # Run the partition again with new loops, `run(seed, limit)`, and keep the new result only
@@ -604,9 +606,12 @@ Base.@nospecializeinfer @noinline function _recover_partition_impl(@nospecialize
     max_loops_no_progress::Int, defect::Float64)
     V, search = _search_witnesses_impl(W, defect, workers, max_loops_no_progress, _equations(W),
         discoveries, seed, trace_tol, checkpoints, checkpoint_revision)
+    # A larger sample on a special slice can still miss a point at infinity.
+    # Check its new labels on a tilted slice before accepting the recovery.
+    options = V isa WitnessSet ? (; check_whole = true) : (;)
     trial = isnothing(V) ? nothing :
         _run_partition(V, nothing, conjugation, trace_tol, max_loops_no_progress, workers,
-            checkpoints, checkpoint_revision, seed, false, false)
+            checkpoints, checkpoint_revision, seed, false, false; options...)
     trace_ok = !isnothing(trial) && trial.whole_trace_error < trace_tol &&
         _compatible_partition(first, trial)
     accepted = trace_ok && all(trial.verified)

@@ -1,3 +1,36 @@
+@testset "A trace translation can meet an exceptional slice" begin
+    HC = HomotopyContinuation
+    @var x y
+    L = LinearSubspace([1 0], [0])
+    # Put the pole at the first trace sample. Only one of the two points
+    # on the initial slice is supplied.
+    _, translated, _, _ = HC._trace_parameters(HC._subspace_to_params(L), 3:3,
+        Random.Xoshiro(0), 0.2)
+    c = ComplexF64(translated[3])
+    F = System([(x - c)*y^2 - 1], [x, y])
+    W = witness_set(F, L, [[0, sqrt(-1/c)]])
+    @test !isfinite(trace_test(W; seed = 0, polish = true))
+    for recover in (false, true)
+        layer = [W]
+        reports = NamedTuple[]
+        HC._recover_layer!(reports, layer; seed = 0, workers = 1, trace_tol = 1e-6, recover)
+        r = only(reports)
+        @test !r.accepted
+        @test only(layer).coverage === :partial
+        @test degree(only(layer)) == 1
+        if recover
+            # This cubic has two points on x = 0 but three on a generic line.
+            # The pair passes the parallel trace only. Keep the original data.
+            @test isfinite(r.trace_error) && r.trace_error > 1e-6
+            @test r.paths > 0 && r.found == 2
+        else
+            @test !isfinite(r.trace_error) && r.status === :skipped
+        end
+    end
+    D = decompose(W; seed = 0, workers = 1, progress = false)
+    @test ncomponents(D) == 0
+end
+
 @testset "Recover incomplete witness sets" begin
     @var x y
     L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])

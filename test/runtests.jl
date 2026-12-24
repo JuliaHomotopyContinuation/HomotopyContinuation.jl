@@ -93,6 +93,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "nag_verification_test.jl",
         "nag_phase3_test.jl",
         "projective_rational_test.jl",
+        "projective_retry_test.jl",
     ],
     "nag_cascade" => [
         "cascade_test.jl",
@@ -109,6 +110,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     ],
     "literature" => [
         "literature_test.jl",
+        "nid_examples.jl",
     ],
 ]
 
