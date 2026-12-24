@@ -281,44 +281,31 @@ Base.@nospecializeinfer function solve(@nospecialize(H::AbstractSolverHomotopy),
         bitmask, stop_early_cb)
 end
 
+Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(H::ParameterHomotopy,
+        @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
+    _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_PARAM_KWS)
+    eg = get(d, :endgame, :auto)
+    exp_default = eg === nothing ? length(starts) : nothing
+    _solve_homotopy_param_impl(H, starts,
+        get(d, :targets, :isolated)::Symbol,
+        get(d, :profile, :default)::Symbol,
+        get(d, :options, nothing),
+        get(d, :retrack, nothing),
+        get(d, :verify, :retracked)::Symbol,
+        get(d, :certify, nothing),
+        eg,
+        get(d, :deflation, nothing),
+        get(d, :detours, :default),
+        get(d, :expected, exp_default),
+        Float64(get(d, :rtol, 1e-6)),
+        Float64(get(d, :normalize, 1e6)),
+        get(d, :normalize_path, :auto)::Symbol,
+        Int(get(() -> _default_workers(H), d, :workers)),
+        get(d, :tearing, :safe)::Symbol)
+end
+
 Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospecialize(H::AbstractSolverHomotopy),
         @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
-    if H isa ParameterHomotopy
-        _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_PARAM_KWS)
-        eg = get(d, :endgame, :auto)
-        exp_default = eg === nothing ? length(starts) : nothing
-        return _solve_homotopy_param_impl(H, starts,
-            get(d, :targets, :isolated)::Symbol,
-            get(d, :profile, :default)::Symbol,
-            get(d, :options, nothing),
-            get(d, :retrack, nothing),
-            get(d, :verify, :retracked)::Symbol,
-            get(d, :certify, nothing),
-            eg,
-            get(d, :deflation, nothing),
-            get(d, :detours, :default),
-            get(d, :expected, exp_default),
-            Float64(get(d, :rtol, 1e-6)),
-            Float64(get(d, :normalize, 1e6)),
-            get(d, :normalize_path, :auto)::Symbol,
-            Int(get(() -> _default_workers(H), d, :workers)),
-            get(d, :tearing, :safe)::Symbol)
-    elseif H isa ToricHomotopy
-        _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
-        return Base.inferencebarrier(_solve_homotopy_toric_impl)(H, starts,
-            get(d, :targets, :regular)::Symbol,
-            get(d, :profile, :default)::Symbol,
-            get(d, :options, nothing),
-            get(d, :retrack, nothing),
-            get(d, :verify, :none)::Symbol,
-            get(d, :certify, nothing),
-            get(d, :endgame, nothing),
-            get(d, :deflation, nothing),
-            get(d, :detours, :default),
-            get(d, :expected, length(starts)),
-            Float64(get(d, :rtol, 1e-6)),
-            Int(get(() -> _default_workers(H), d, :workers)))
-    end
     _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
     eg = get(d, :endgame, :auto)
     exp_default = eg === nothing ? length(starts) : nothing
@@ -540,7 +527,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
                 _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
                 F_ext_target
             p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
+            (@__MODULE__).certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
         end
     end
     with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)

@@ -247,22 +247,6 @@ mutable struct CertifyCache
     const overdet::Union{Nothing,_OverdetCertState}
 end
 
-# Convert every inexact binary-float atom in `F.system` (including `defs`)
-# to its exact IEEE binary `Rational{BigInt}` via `ModelKit.exact_system` so symbolic
-# differentiation, Horner factoring, and disk/Arb evaluation never round literals.
-function certification_system(F::InterpretedSystem)
-    cached = F.certification_system
-    isnothing(cached) || return cached
-    exact_sys = ModelKit.exact_system(F.system)
-    P = exact_sys == F.system ? F : InterpretedSystem(exact_sys)
-    exact_atom(x) = x isa Union{Integer,Rational,AbstractIrrational} ||
-        (x isa Complex && exact_atom(real(x)) && exact_atom(imag(x)))
-    for I in (P.eval_ComplexF64, P.jac_ComplexF64)
-        all(exact_atom, I.sequence.constants) || error("inexact constant in certification program")
-    end
-    F.certification_system = P
-end
-
 # An evaluator for systems that are used for a few paths only. One program with exact
 # constants serves for tracking and for certification.
 function _quick_evaluator(F::ModelKit.System)

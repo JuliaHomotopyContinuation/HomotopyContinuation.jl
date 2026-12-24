@@ -1114,3 +1114,32 @@ function extract_lane!(dest::SchurLU, src::BatchSchurLU{W}, w::Int) where {W}
     extract_lane!(dest.lu, src.lu, w)
     dest
 end
+
+
+# Invert factored SplitLU / SplitDDLU in-place into dst (zero allocations).
+function _invert_split_lu!(dst::Matrix{T}, lu, rhs::Vector{T}, block = nothing) where {T}
+    n = size(dst, 1)
+    LinearAlgebra.issuccess(lu) || return false
+    if block !== nothing
+        _inverse_columns!(dst, lu, block)
+        return all(isfinite, dst)
+    end
+    if T === ComplexF64 && lu isa SplitLU && USE_LAPACK && n >= LAPACK_INV_MIN
+        try
+            _inv_matrix_lapack!(dst, lu)
+            return all(isfinite, dst)
+        catch err
+            err isa LinearAlgebra.SingularException || rethrow()
+            return false
+        end
+    end
+    @inbounds for j = 1:n
+        fill!(rhs, zero(T))
+        rhs[j] = one(T)
+        LinearAlgebra.ldiv!(view(dst, :, j), lu, rhs)
+        for i = 1:n
+            isfinite(dst[i, j]) || return false
+        end
+    end
+    true
+end

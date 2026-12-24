@@ -115,4 +115,47 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
         @test nsolutions(repeated; multiple_results=true) == 3
         @test length(solutions(repeated; multiple_results=true)) == 3
     end
+
+    @testset "Typed start-system algorithm dispatch" begin
+        @var x y
+        F = System([x^2 + y^2 - 1, x * y - 0.2])
+        for alg in (TotalDegree(), MultiHomogeneous(), AutoStartSystem(), Polyhedral(), AutoPolyhedral())
+            @test paths_to_track(F, alg) == 4
+            R = solve(F, alg; progress = false)
+            @test nsolutions(R) == 4
+            S = Solver(F, alg)
+            @test nsolutions(solve(S)) == 4
+            S_st, starts = solver_startsolutions(F, alg)
+            @test length(starts) == 4
+            @test is_success(track(S_st, starts[1]))
+        end
+        G = System([x^2 + y^2 - 1])
+        W = witness_set(G, TotalDegree(); dim = 1)
+        @test degree(W) == 2
+        WS = witness_superset(G, TotalDegree(); dimensions = (1,))
+        @test length(WS.sets) == 1
+        D = nid(G, TotalDegree(); progress = false)
+        @test ncomponents(D) == 1
+
+        # Sparse system where mixed volume < Bezout/m-homogeneous bound distinguishes
+        # AutoPolyhedral() from AutoStartSystem().
+        @var u v
+        F_sparse = System([u^2 * v - 1, u * v^2 - 1], [u, v])
+        @test paths_to_track(F_sparse, Polyhedral()) < paths_to_track(F_sparse, TotalDegree())
+        @test paths_to_track(F_sparse, AutoPolyhedral()) <= paths_to_track(F_sparse, AutoStartSystem())
+
+        # Slice solver_startsolutions preserves start_system keyword forwarding.
+        L1 = rand_subspace(2; codim = 1)
+        L2 = rand_subspace(2; codim = 1)
+        S_sl, X_sl = solver_startsolutions(slice(G, L1), slice(G, L2); start_system = :total_degree, seed = 7)
+        @test length(X_sl) == 2
+        @test is_success(track(S_sl, X_sl[1]))
+
+        # NAG operations preserve start_system keyword forwarding.
+        crit = ed_critical_points(G, [2.0, 0.0]; start_system = :total_degree, seed = 7)
+        @test length(crit.points) == 2
+        @var p q r
+        P = projective_nid(System([p^2 + q^2 - r^2], [p, q, r]); start_system = :total_degree, seed = 7)
+        @test ncomponents(P.decomposition) == 1
+    end
 end

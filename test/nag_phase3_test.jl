@@ -208,7 +208,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         F_dbl_curve = System([x^4 + 2 * x^2 * y^2 - 2 * x^2 + y^4 - 2 * y^2 + 1], [x, y])
         L_d1 = LinearSubspace(ComplexF64[0.25 + 0.1im 0.9 - 0.15im], ComplexF64[0.2 + 0.05im])
         W_d1, rep_d1 = HomotopyContinuation._direct_slice(F_dbl_curve, F_dbl_curve, L_d1, Random.Xoshiro(17);
-            start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
+            alg = TotalDegree(), seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         @test any(==(:singular), rep_d1.statuses)
         D_dbl = NumericalDecomposition(F_dbl_curve, isempty(W_d1.points) ? WitnessSet[] : [W_d1],
@@ -240,7 +240,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         ], [u1, u2, u3, u4, u5, u6, u7])
         L_c7 = LinearSubspace(zeros(ComplexF64, 0, 7), ComplexF64[])
         W_c7, rep_c7 = HomotopyContinuation._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
-            start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
+            alg = TotalDegree(), seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         @test any(==(:singular), rep_c7.statuses)
         D_c7 = NumericalDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],

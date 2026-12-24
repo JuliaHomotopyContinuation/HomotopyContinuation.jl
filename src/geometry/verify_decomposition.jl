@@ -331,7 +331,7 @@ function _cross_check_fresh_slice_count(D::NumericalDecomposition, base_seed::UI
         L2 = rand_subspace(n; codim = d, rng = rng_d)
         sq_rows = m == k ? expressions(support) : _square_rows(support, k, rng_d)
         probe_sys = _sliced_system(System(sq_rows, vars), L2)
-        n_paths = paths_to_track(probe_sys; start_system = :total_degree, tearing = :none)
+        n_paths = paths_to_track(probe_sys, TotalDegree(); tearing = :none)
         if n_paths > max_slice_paths
             push!(out, CrossCheckResult(:fresh_slice_count, d, false, :skipped,
                 "fresh slice skipped: total-degree bound $n_paths exceeds max_slice_paths=$max_slice_paths",
@@ -339,7 +339,7 @@ function _cross_check_fresh_slice_count(D::NumericalDecomposition, base_seed::UI
             continue
         end
         V, rep = _direct_slice(D.system, support, L2, Random.Xoshiro(xor(s_d, 0x3c6ef372fe94f82b));
-            start_system = :total_degree, seed = s_d, workers, checkpoints, checkpoint_revision,
+            alg = TotalDegree(), seed = s_d, workers, checkpoints, checkpoint_revision,
             max_paths = max_slice_paths, batch_size = 64, certify_overdetermined = false)
         higher = WitnessSet[W for W in D.sets if dim(W) > d]
         res_s = _resolve_slice_enhanced(D.system, support, V, rep, higher;
@@ -396,7 +396,7 @@ function _cross_check_alternate_method(D::NumericalDecomposition, base_seed::UIn
     chosen = _choose_alternate_method(D, alt_method)
     alt_seed = xor(base_seed, 0x1f83d9abfb41bd6b)
     D2 = try
-        nid(D.system; method = chosen, seed = alt_seed, workers,
+        nid(D.system, TotalDegree(); method = chosen, seed = alt_seed, workers,
             max_paths = max_alt_paths, progress = false,
             checkpoints, checkpoint_revision)
     catch err

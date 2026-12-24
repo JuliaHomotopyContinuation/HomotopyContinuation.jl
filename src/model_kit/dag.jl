@@ -1099,7 +1099,7 @@ function symbolic_det(M::AbstractMatrix)
     end
     if all_num
         A = [_node(E[i, j].id).num for i = 1:m, j = 1:m]
-        return all(is_exact_num, A) ? _mahajan_vinay_det_expr(E) : Expression(_dense_det(ComplexF64.(A)))
+        return all(is_exact_num, A) ? _mahajan_vinay_det_expr(E) : Expression(_mk_dense_det(ComplexF64.(A)))
     end
 
     rows, cols = collect(1:m), collect(1:m)

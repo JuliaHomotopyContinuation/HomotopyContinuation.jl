@@ -1,4 +1,4 @@
-export total_degree, polyhedral, solver_startsolutions, start_parameters!, target_parameters!
+export total_degree, solver_startsolutions, start_parameters!, target_parameters!
 
 # A start's coordinates alone can be ambiguous. In particular two mixed
 # cells can have the same binomial root. Keep the index and the owning plan.
@@ -51,7 +51,7 @@ Return a reusable solver and its starts. Use `track.(solver, starts)` for
 individual paths. Keep each indexed start with its solver. For parameter
 tracking, supply the initial fiber in `generic_parameters`.
 """
-function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
+function solver_startsolutions(F::_StartSystemInput, alg::AbstractStartSystemAlgorithm;
         generic_parameters = nothing, target_parameters = nothing, projective = :auto,
         seed = nothing, variable_groups = nothing, only_non_zero = false,
         only_torus = only_non_zero, show_progress = false, kwargs...)
@@ -59,41 +59,34 @@ function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
     patched = _projective_input(sys, variable_groups, seed, projective)
     fixed = length(patched) - length(sys)
     if !isnothing(generic_parameters)
-        R = solve(sys; start_system, target_parameters = generic_parameters, seed, projective,
+        R = solve(sys, alg; target_parameters = generic_parameters, seed, projective,
             variable_groups, only_torus, show_progress, kwargs...)
-        S = Solver(sys; start_parameters = generic_parameters, seed, projective, variable_groups,
+        S = Solver(sys, alg; eager_bootstrap = false, start_parameters = generic_parameters,
+            seed, projective, variable_groups,
             target_parameters = something(target_parameters, generic_parameters), kwargs...)
         return S, solutions(R)
     end
     target = _specialize_parameters(patched, target_parameters)
     m, n = size(target)
     grouped = !isnothing(_resolve_variable_groups(target, variable_groups))
-    mode = start_system === :total_degree && grouped ? :multihomogeneous : start_system
+    mode = alg isa TotalDegree && grouped ? MultiHomogeneous() : alg
     # Keep chart equations separate. Mixing them into higher degree rows
     # adds paths at infinity and changes the normalization during tracking.
-    square = m > n && (mode in (:total_degree, :multihomogeneous) || fixed > 0) ?
+    square = m > n && (_prefers_degree_squaring(mode) || fixed > 0) ?
         square_up(target; mode = :degree, fixed, seed) : nothing
     opts = _solve_options(; kwargs...)
-    S = _build_nonparametric_solver(target; start_system = mode, variable_groups,
+    S = _build_nonparametric_solver(target, mode; variable_groups,
         seed, only_torus, tearing = :none, square, opts...)
     S, _StartPaths(S.ab_initio.starts)
 end
-solver_startsolutions(rows::AbstractVector{<:Symbolic}; kwargs...) =
-    solver_startsolutions(System(rows); kwargs...)
-solver_startsolutions(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike};
+solver_startsolutions(rows::AbstractVector{<:Symbolic}, alg::AbstractStartSystemAlgorithm; kwargs...) =
+    solver_startsolutions(System(rows), alg; kwargs...)
+solver_startsolutions(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
+        alg::AbstractStartSystemAlgorithm;
         parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
         variable_groups = nothing, kwargs...) =
-    solver_startsolutions(System(rows; parameters, variables, variable_groups); kwargs...)
-total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
-polyhedral(F; kwargs...) = solver_startsolutions(F; start_system = :polyhedral, kwargs...)
-function polyhedral(support, coeffs; kwargs...)
-    for row in coeffs, c in row
-        z = ComplexF64(c)
-        isfinite(z) && (!iszero(z) || iszero(c)) ||
-            throw(ArgumentError("coefficient outside the range of ComplexF64"))
-    end
-    polyhedral(System(support, coeffs); kwargs...)
-end
+    solver_startsolutions(System(rows; parameters, variables, variable_groups), alg; kwargs...)
+total_degree(F; kwargs...) = solver_startsolutions(F, TotalDegree(); kwargs...)
 
 export slice, total_degree_start_solutions, fixed
 
@@ -110,10 +103,11 @@ struct SliceSolver{T}
     target::LinearSubspace
 end
 Base.broadcastable(S::SliceSolver) = Ref(S)
-function solver_startsolutions(G::Slice, F::Slice; intrinsic = :auto, seed = nothing, kwargs...)
+function solver_startsolutions(G::Slice, F::Slice, alg::AbstractStartSystemAlgorithm;
+        intrinsic = :auto, seed = nothing, kwargs...)
     G.system === F.system || throw(ArgumentError("slice moves require the same system"))
     H = linear_subspace_homotopy(F.system, G.subspace, F.subspace; intrinsic, rng = Random.Xoshiro(seed))
-    R = solve(G.system; target_subspace = G.subspace, seed, kwargs...)
+    R = solve(G.system, alg; target_subspace = G.subspace, seed, kwargs...)
     opts = _solve_options(; kwargs...)
     t_opts = get(opts, :options, nothing)
     T = isnothing(t_opts) ? Tracker(H) : Tracker(H; options = t_opts)

@@ -586,3 +586,7 @@ function batch_taylor!(W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
     nothing
 end
 
+@inline _has_reuse_homotopy_eval(::ToricHomotopy) = true
+_start_data(H::ToricHomotopy) = (:toric, H.table, H.cell_c_hat, H.cell_m_hat,
+    H.cell_ρ, H.cell_e, H.has_cell_gauge, H.cell_of_path, _checkpoint_hash(H.F_generic.system))
+

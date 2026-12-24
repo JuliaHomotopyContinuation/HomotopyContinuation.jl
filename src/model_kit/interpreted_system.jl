@@ -241,3 +241,41 @@ function (F::InterpretedSystem)(x::AbstractArray{<:BigFloatLike}, p = nothing)
     u = Vector{Complex{BigFloat}}(undef, first(size(F)))
     evaluate!(u, F, x, p)
 end
+
+# Convert every inexact binary-float atom in `F.system` (including `defs`)
+# to its exact IEEE binary `Rational{BigInt}` via `exact_system` so symbolic
+# differentiation, Horner factoring, and disk/Arb evaluation never round literals.
+function certification_system(F::InterpretedSystem)
+    cached = F.certification_system
+    isnothing(cached) || return cached
+    exact_sys = exact_system(F.system)
+    P = exact_sys == F.system ? F : InterpretedSystem(exact_sys)
+    exact_atom(x) = x isa Union{Integer,Rational,AbstractIrrational} ||
+        (x isa Complex && exact_atom(real(x)) && exact_atom(imag(x)))
+    for I in (P.eval_ComplexF64, P.jac_ComplexF64)
+        all(exact_atom, I.sequence.constants) || error("inexact constant in certification program")
+    end
+    F.certification_system = P
+end
+
+"""
+    worker_system(F)
+
+Return a copy of the system `F` for another thread. The default is `deepcopy`. Define a method
+for your own system type if it uses data that `deepcopy` does not copy, for example a global
+buffer or the memory of a C library, or if a cheaper copy is possible.
+"""
+worker_system(F) = deepcopy(F)
+
+# Only the instruction sequences and read-only symbolic metadata can be shared. In
+# particular, the Float64 Jacobian/residual and incremental Taylor tapes are writable.
+function worker_system(F::InterpretedSystem)
+    cache = TapeCache(interpreter(ComplexF64, F.eval_ComplexF64),
+        interpreter(ComplexF64, F.jac_ComplexF64))
+    worker = InterpretedSystem(F.system, cache)
+    # Prepare certification sequences once serially before spawning workers; CertifyCache
+    # forks private evaluation tapes from these immutable sequences.
+    P = certification_system(F)
+    worker.certification_system = P === F ? worker : P
+    worker
+end

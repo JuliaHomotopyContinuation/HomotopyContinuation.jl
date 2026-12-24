@@ -398,7 +398,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     if pool === nothing
         homotopy_lu(H1, n_sys, n_sys)
         scale = compute_scale!(zeros(Float64, n_sys), starts)
-        Hs = SolverHomotopy[solver_homotopy(k == 1 ? H1 : worker_homotopy(H1)) for k = 1:nw]
+        Hs = ToricHomotopy[k == 1 ? H1 : worker_homotopy(H1) for k = 1:nw]
         Ws_ref = Ref{Any}(nothing)
         Ts_first = nothing
         Ts_retrack = nothing
@@ -482,4 +482,22 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(H::ToricHo
         detours = det_eff, rtol, workers)
     cert_eff === :none && return R
     _recertify_on_original(R, H.F_generic, nothing; certify = cert_eff, workers, rtol)
+end
+
+Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(H::ToricHomotopy,
+        @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
+    _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
+    Base.inferencebarrier(_solve_homotopy_toric_impl)(H, starts,
+        get(d, :targets, :regular)::Symbol,
+        get(d, :profile, :default)::Symbol,
+        get(d, :options, nothing),
+        get(d, :retrack, nothing),
+        get(d, :verify, :none)::Symbol,
+        get(d, :certify, nothing),
+        get(d, :endgame, nothing),
+        get(d, :deflation, nothing),
+        get(d, :detours, :default),
+        get(d, :expected, length(starts)),
+        Float64(get(d, :rtol, 1e-6)),
+        Int(get(() -> _default_workers(H), d, :workers)))
 end

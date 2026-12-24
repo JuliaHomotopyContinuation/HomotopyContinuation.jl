@@ -1,228 +1,106 @@
 ##########################################################################
-## `LinearSubspace` Slice Monodromy, In-Loop Affine Trace Test
-## & `monodromy_decompose!` Witness-Set Orbit Breakup (WP-M4 / WP-OD5)
+## `monodromy_solve` Overloads on `LinearSubspace` Slices &
+## `monodromy_decompose!` Witness-Set Orbit Breakup (WP-M4 / WP-OD5)
 ##########################################################################
 
-# Pack / unpack `(A, b)` as a parameter vector `[vec(A); b]` of length `c * (n + 1)`
-function _subspace_to_params(L::LinearSubspace)
-    vcat(vec(ComplexF64.(L.A)), ComplexF64.(L.b))
-end
+# Exact DD affine-plane check for degree-1 components:
+# Test whether `x0 + T_{x0} V` is contained in `V(F_orig)` by refining `x0` and its tangent
+# basis `T` in ComplexDF64 and evaluating `F_orig` at `deg_max + 1` roots of unity along
+# generic directions in `T`. Returns `true` only when every evaluation vanishes to ~1e-22.
+function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSystem,
+        p0::Vector{ComplexF64}, x0::Vector{ComplexF64}, d::Int; seed::UInt64 = UInt64(0))
+    m, n = size(F_orig)
+    (1 <= d < n && m > 0) || return false
+    ModelKit.is_polynomial(F_orig.system) || return false
+    deg_max = maximum(degrees(F_orig.system); init = 0)
+    (1 <= deg_max <= 64) || return false
 
-function _params_to_subspace(p::Vector{ComplexF64}, c::Int, n::Int)
-    A = reshape(copy(view(p, 1:(c * n))), c, n)
-    b = copy(view(p, (c * n + 1):(c * (n + 1))))
-    LinearSubspace(A, b)
-end
+    p0_dd = ComplexDF64.(p0)
+    x0_dd = only(_refine_dd_batch(F_slice, [x0], p0_dd, 1))
+    all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x0_dd) || return false
 
-# The evaluators of a system are built once. Each call returns a copy with its own buffers.
-_evaluator(F::ModelKit.System) = _shared_evaluator(() -> _quick_evaluator(F), F, :evaluator)
-function _shared_evaluator(build, F::ModelKit.System, key::Symbol)
-    base = ModelKit.solver_cache!(F, key) do
-        G = build()
-        certification_system(G)
-        G
+    u_dd = Vector{ComplexDF64}(undef, m)
+    J_dd = Matrix{ComplexDF64}(undef, m, n)
+    ModelKit.evaluate_and_jacobian!(u_dd, J_dd, F_orig, x0_dd, nothing)
+    J_f64 = ComplexF64.(J_dd)
+    all(isfinite, J_f64) || return false
+    T_f64 = _nullspace(J_f64; rtol = 1e-10)
+    size(T_f64, 2) == d || return false
+
+    # Refine each tangent basis vector to DD precision via constrained DD QR least squares.
+    T_dd = Matrix{ComplexDF64}(undef, n, d)
+    A_aug = Matrix{ComplexDF64}(undef, m + d, n)
+    A_aug[1:m, :] .= J_dd
+    for q in 1:d, c in 1:n
+        A_aug[m + q, c] = ComplexDF64(conj(T_f64[c, q]))
     end
-    worker_system(base::ModelKit.InterpretedSystem)
-end
-
-# Build the UN-SQUARED `(m + c) × n` parameterized slice system:
-#   `F_slice(x; vec(A), b) = [F(x; fixed_p); A * x - b] = 0`
-# Zero Bertini squaring (`R_sq` deleted in WP-OD5) — exact variety with zero excess roots.
-function _build_slice_system(
-    F_in::Union{ModelKit.System,ModelKit.InterpretedSystem},
-    c::Int,
-    ::Random.AbstractRNG = Random.Xoshiro();
-    fixed_p::Union{Nothing,AbstractVector} = nothing,
-)
-    F_base = F_in isa ModelKit.System ? F_in : F_in.system
-    m, n = size(F_base)
-    (1 <= c <= n) || throw(ArgumentError("codimension $c out of range 1:$n"))
-    m + c >= n || throw(ArgumentError(
-        "system has $m equations in $n variables, fewer than n - codim = $(n - c)"))
-    k_orig = ModelKit.nparameters(F_base)
-    p_fixed = if k_orig > 0
-        fixed_p === nothing && throw(ArgumentError(
-            "system has $k_orig parameters; fix parameters before LinearSubspace slicing"))
-        fp = Vector{ComplexF64}(fixed_p)
-        length(fp) == k_orig || throw(DimensionMismatch(
-            "expected $k_orig fixed parameters, got $(length(fp))"))
-        fp
-    else
-        nothing
-    end
-    isnothing(p_fixed) || return _build_extrinsic_target_system(F_base, c, p_fixed)
-    _shared_evaluator(() -> _build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
-end
-
-# Sample an orthonormal `LinearSubspace` of codimension `c` in `ℂⁿ` whose offset vector `b`
-# has scale `b_scale` (so slices sweep through varieties far from the origin).
-function _sample_scaled_subspace(
-    n::Int,
-    c::Int,
-    b_scale::Float64,
-    rng::Random.AbstractRNG,
-)
-    A_raw = randn(rng, ComplexF64, c, n)
-    Fqr = _dense_qr(Matrix(A_raw'))
-    Q_full = Fqr.Q * Matrix{ComplexF64}(LinearAlgebra.I, n, n)
-    Q1 = Q_full[:, 1:c]
-    Y = Q_full[:, (c + 1):n]
-    A_orth = Matrix{ComplexF64}(Q1')
-    b_orth = b_scale .* randn(rng, ComplexF64, c)
-    u0 = Q1 * b_orth
-    LinearSubspace{ComplexF64}(
-        ExtrinsicDescription{ComplexF64}(A_orth, b_orth),
-        IntrinsicDescription{ComplexF64}(Y, u0),
-        _make_projective_frame(Y, u0),
-    )
-end
-
-# Refine a batch of approximate zeros of `F_sys(x; p_dd) = 0` in `ComplexDF64` (~32 decimal
-# digits) using `SplitDDLU` (m == n) or `SplitDDQR` (m > n), parallelized across `workers` threads.
-function _refine_dd_batch(
-    F_sys::ModelKit.InterpretedSystem,
-    xs::Vector{Vector{ComplexF64}},
-    p_dd::Vector{ComplexDF64},
-    workers::Int,
-)
-    D = length(xs)
-    m, n = size(F_sys)
-    out = Vector{Vector{ComplexDF64}}(undef, D)
-    D == 0 && return out
-    nw = max(1, min(workers, Threads.nthreads(:default), D))
-
-    function refine_range!(F_w, lo::Int, hi::Int)
-        la = m > n ? SolverDDLA(SplitDDQR(m, n)) : SolverDDLA(SplitDDLU(n))
-        u_dd = Vector{ComplexDF64}(undef, m)
-        U_dd = Matrix{ComplexDF64}(undef, m, n)
-        Δ_dd = Vector{ComplexDF64}(undef, n)
-        for k = lo:hi
-            x_dd = ComplexDF64.(xs[k])
-            for _ = 1:4
-                ModelKit.evaluate_and_jacobian!(u_dd, U_dd, F_w, x_dd, p_dd)
-                factorize!(la, U_dd)
-                LinearAlgebra.issuccess(la) || break
-                LinearAlgebra.ldiv!(Δ_dd, la, u_dd)
-                max_rel = 0.0
-                ok = true
-                @inbounds for i = 1:n
-                    d = Δ_dd[i]
-                    if !isfinite(d)
-                        ok = false
-                        break
-                    end
-                    x_dd[i] -= d
-                    s = max(1.0, Float64(abs(x_dd[i])))
-                    r = Float64(abs(d)) / s
-                    r > max_rel && (max_rel = r)
+    la = SolverDDLA(SplitDDQR(m + d, n))
+    factorize!(la, A_aug)
+    LinearAlgebra.issuccess(la) || return false
+    rhs = Vector{ComplexDF64}(undef, m + d)
+    Δ = Vector{ComplexDF64}(undef, n)
+    j_norm = max(1.0, LinearAlgebra.norm(J_f64))
+    for q in 1:d
+        v = ComplexDF64.(T_f64[:, q])
+        for _ in 1:3
+            for r in 1:m
+                s = zero(ComplexDF64)
+                for c in 1:n
+                    s += J_dd[r, c] * v[c]
                 end
-                ok || break
-                max_rel <= 1e-30 && break
+                rhs[r] = s
             end
-            out[k] = x_dd
-        end
-        nothing
-    end
-
-    if nw == 1
-        refine_range!(F_sys, 1, D)
-    else
-        # Pre-instantiate worker-private evaluators on main thread for zero contention
-        F_ws = [worker_system(F_sys) for _ = 1:nw]
-        chunk = cld(D, nw)
-        with_single_blas_thread() do
-            @sync for w = 1:nw
-                lo = (w - 1) * chunk + 1
-                hi = min(D, w * chunk)
-                lo > hi && continue
-                Fw = F_ws[w]
-                Threads.@spawn :default refine_range!(Fw, lo, hi)
+            for k in 1:d
+                s = zero(ComplexDF64)
+                for c in 1:n
+                    s += A_aug[m + k, c] * v[c]
+                end
+                rhs[m + k] = k == q ? s - one(ComplexDF64) : s
             end
+            LinearAlgebra.ldiv!(Δ, la, rhs)
+            v .-= Δ
+            maximum(z -> Float64(abs(z)), Δ) <= 1e-29 && break
+        end
+        # Confirm refined tangent vector lies accurately in ker(J_dd).
+        err_j = 0.0
+        for r in 1:m
+            s = zero(ComplexDF64)
+            for c in 1:n
+                s += J_dd[r, c] * v[c]
+            end
+            err_j = max(err_j, Float64(abs(s)))
+        end
+        err_j <= 1e-24 * j_norm || return false
+        T_dd[:, q] .= v
+    end
+
+    spec = _row_scale_spec(F_orig.system)
+    rng = Random.Xoshiro(xor(seed, 0x3b7a19e42d85c601))
+    n_lines = d == 1 ? 1 : min(d + 1, 3)
+    n_pts = deg_max + 1
+    x_scale = max(1.0, Float64(LinearAlgebra.norm(x0, Inf)))
+    probe = Vector{ComplexDF64}(undef, n)
+    dir = Vector{ComplexDF64}(undef, n)
+    for _ in 1:n_lines
+        coeffs = ComplexDF64[ComplexDF64(randn(rng, ComplexF64)) for _ in 1:d]
+        fill!(dir, zero(ComplexDF64))
+        for q in 1:d, i in 1:n
+            dir[i] += T_dd[i, q] * coeffs[q]
+        end
+        dnorm = maximum(z -> Float64(abs(z)), dir)
+        dnorm > 0.0 || return false
+        scale_fac = ComplexDF64(x_scale / dnorm)
+        dir .*= scale_fac
+        for j in 0:(n_pts - 1)
+            ω = ComplexDF64(cispi(2 * j / n_pts))
+            @inbounds for i in 1:n
+                probe[i] = x0_dd[i] + ω * dir[i]
+            end
+            _dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
         end
     end
-    out
+    true
 end
-
-# Use one complex line of parallel slices b + t*d. Symmetric samples at
-# t = ±1 cancel identically on any odd branch through the base point.
-# Choose a common phase away from ±1 and compare slopes at t = 1 and t = ρ.
-function _trace_parameters(p0, b_indices, rng, step_scale)
-    step = step_scale * max(1.0, LinearAlgebra.norm(view(p0, b_indices)))
-    ρ = cispi(0.35 + 0.3 * rand(rng))
-    base = ComplexDF64.(p0)
-    p1, p2 = copy(base), copy(base)
-    for i in b_indices
-        d = ComplexDF64(step * cis(2π * rand(rng)))
-        p1[i] += d
-        p2[i] += ComplexDF64(ρ) * d
-    end
-    base, p1, p2, ρ
-end
-
-# Multiply the slope difference by ρ to avoid division. |ρ| = 1.
-@inline _trace_defect(x0, x1, x2, ρ) = (x2 - x0) - ρ * (x1 - x0)
-
-function _trace_translate(F, xs, p0, p, workers, profile; options = nothing, retrack = nothing)
-    H = ParameterHomotopy(F, p0, ComplexF64.(p))
-    # A trace check can run on a graph worker. It must not open another panel.
-    opts = (; targets = :regular, certify = :none, verify = :none, endgame = nothing,
-        workers, tearing = :none, normalize = Inf, progress = nothing)
-    R = solve(H, xs; profile, options, retrack, opts...)
-    if profile === :fast && !all(is_success, R.records)
-        R = solve(H, xs; profile = :default, opts...)
-    end
-    R.records
-end
-
-# Return the trace defect relative to the displacement, or Inf on tracking failure.
-function _parallel_trace_error(
-    F_slice::ModelKit.InterpretedSystem,
-    xs::Vector{Vector{ComplexF64}},
-    p0::Vector{ComplexF64},
-    b_indices::AbstractVector{Int},
-    rng::Random.AbstractRNG;
-    workers::Int = 1,
-    step_scale::Float64 = 0.2,
-    polish::Bool = false,
-    trace_point = identity,
-)
-    isempty(xs) && return Inf
-    base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, step_scale)
-    profile = polish ? :fast : :default
-    r1 = _trace_translate(F_slice, xs, p0, p1, workers, profile)
-    all(is_success, r1) || return Inf
-    r2 = _trace_translate(F_slice, xs, p0, p2, workers, profile)
-    all(is_success, r2) || return Inf
-    xs1 = [r.x for r in r1]
-    xs2 = [r.x for r in r2]
-    if polish
-        return _relative_trace_error(
-            trace_point.(_refine_dd_batch(F_slice, xs, base, workers)),
-            trace_point.(_refine_dd_batch(F_slice, xs1, p1, workers)),
-            trace_point.(_refine_dd_batch(F_slice, xs2, p2, workers)),
-            ComplexDF64(ρ), 1e-12)
-    end
-    _relative_trace_error(trace_point.(xs), trace_point.(xs1), trace_point.(xs2), ρ, 1e-3)
-end
-
-function _relative_trace_error(xs, xs1, xs2, ρ, scale_floor)
-    defect = zeros(typeof(ρ), length(first(xs)))
-    max_disp = 0.0
-    max_x = 1.0
-    for k in eachindex(xs)
-        x0, x1, x2 = xs[k], xs1[k], xs2[k]
-        for i in eachindex(x0)
-            defect[i] += _trace_defect(x0[i], x1[i], x2[i], ρ)
-            max_disp = max(max_disp, Float64(abs(x1[i] - x0[i])), Float64(abs(x2[i] - x0[i])))
-            max_x = max(max_x, Float64(abs(x0[i])))
-        end
-    end
-    maximum(z -> Float64(abs(z)), defect) / max(max_disp, scale_floor * max_x)
-end
-
-##########################################################################
-## `monodromy_solve` Overloads on `LinearSubspace` Slices
-##########################################################################
 
 # The graph scheduler varies the offset scale when it stops finding points.
 # Scale b only. Scaling the packed [A; b] would leave the slice unchanged.

@@ -20,9 +20,9 @@ function certify(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
     certify(System(rows; variables, parameters), args...; kwargs...)
 end
 
-function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic};
+function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
         variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...)
-    paths_to_track(System(rows; variables, parameters, variable_groups); kwargs...)
+    paths_to_track(System(rows; variables, parameters, variable_groups), args...; kwargs...)
 end
 
 """Track the supplied zeros of G to F. A seed selects a phase for the start equations."""
@@ -264,13 +264,13 @@ function _solve_many_parameters(F, starts, p, targets;
             nt = min(nw, n_targets)
             inner_w = max(1, nw ÷ nt)
             kw_in = _replace_workers_kw(kwargs, inner_w)
-            S1 = Solver(F; start_parameters = p, seed, kw_in...)
+            S1 = Solver(F, AutoStartSystem(); eager_bootstrap = false, start_parameters = p, seed, kw_in...)
             Ss = Vector{typeof(S1)}(undef, nt)
             Ss[1] = S1
             with_single_blas_thread() do
                 @sync for k = 2:nt
                     Threads.@spawn :default begin
-                        Ss[k] = Solver(worker_system(S1.base_H.F); start_parameters = p, seed, kw_in...)
+                        Ss[k] = Solver(worker_system(S1.base_H.F), AutoStartSystem(); eager_bootstrap = false, start_parameters = p, seed, kw_in...)
                     end
                 end
             end
@@ -288,12 +288,12 @@ function _solve_many_parameters(F, starts, p, targets;
         end
     end
     # Iterators can be consumed in any order. Never share a mutable target.
-    S = iterator_only ? nothing : Solver(F; start_parameters = p, seed, kwargs...)
+    S = iterator_only ? nothing : Solver(F, AutoStartSystem(); eager_bootstrap = false, start_parameters = p, seed, kwargs...)
     _target_results(targets, transform_result, flatten) do target
         q = transform_parameters(target)
         length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
         if iterator_only
-            T = Solver(F; start_parameters = p, target_parameters = q, seed, kwargs...)
+            T = Solver(F, AutoStartSystem(); eager_bootstrap = false, start_parameters = p, target_parameters = q, seed, kwargs...)
             return _with_projective_groups(
                 solve(T, starts; iterator_only, bitmask, expected, progress = false),
                 proj_groups)
@@ -443,12 +443,3 @@ numerical real regular solutions. It returns nothing if a finite set of
 regular solutions could not be established.
 """
 function semialgebraic_solver end
-
-function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters,
-        kwargs...)
-    if parameters(R) isa LinearSubspace
-        return solve(F, solutions(R); start_subspace = parameters(R),
-            target_subspace = target_parameters, kwargs...)
-    end
-    solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
-end

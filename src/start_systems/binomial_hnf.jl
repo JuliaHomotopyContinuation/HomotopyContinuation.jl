@@ -2,7 +2,7 @@
 # Binomial Cell Solver + Exact Rational Cell Normal + Minimax Möbius Warper + Shared
 # Unique-Monomial Cross-Cell 8-Wide SIMD `ToricHomotopy` + Stage-2 `CoefficientHomotopy`).
 
-export ToricHomotopy, CoefficientHomotopy, PolyhedralStartSolutionsIterator,
+export ToricHomotopy, PolyhedralStartSolutionsIterator,
     ToricStartPoint, mixed_volume, polyhedral_start_system
 
 ##############################################################################

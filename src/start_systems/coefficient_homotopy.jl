@@ -1,5 +1,7 @@
 # WP-SS4 (Part 3): Stage-2 CoefficientHomotopy with Full Weighted/Multi-Projective Charts & 8-Wide SIMD.
 
+export CoefficientHomotopy
+
 ##############################################################################
 # 6. Stage-2 `CoefficientHomotopy`: H(y, c) = (1 - c) F̃(y) + c G̃(y)
 ##############################################################################

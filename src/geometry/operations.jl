@@ -71,12 +71,13 @@ function project_witness(W::WitnessSet, A::AbstractMatrix; seed::Integer = 0, to
 end
 
 """Solve the affine lift equations. A missing lift does not rule out closure membership."""
-function projection_fiber(F, A::AbstractMatrix, y::AbstractVector; kwargs...)
+function projection_fiber(F, A::AbstractMatrix, y::AbstractVector;
+        start_system = TotalDegree(), kwargs...)
     sys = _geometry_system(F)
     size(A) == (length(y), nvariables(sys)) || throw(DimensionMismatch("invalid projection"))
     x = variables(sys)
     cuts = Expression[sum(A[i,j]*x[j] for j in eachindex(x)) - y[i] for i in eachindex(y)]
-    nid(System([ModelKit.inline_defs(sys); cuts], x); kwargs...)
+    nid(System([ModelKit.inline_defs(sys); cuts], x), _resolve_start_alg(start_system); kwargs...)
 end
 
 """
@@ -134,8 +135,9 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::WitnessSet; seed::Inte
     end
 end
 
-function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; kwargs...)
-    D = nid(F; seed, checkpoints, workers, kwargs...)
+function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete;
+        start_system = TotalDegree(), kwargs...)
+    D = nid(F, _resolve_start_alg(start_system); seed, checkpoints, workers, kwargs...)
     accepted, unresolved = WitnessSet[], WitnessSet[]
     contradictions = NamedTuple[]
     # Every component of the intersection has at least this dimension. A larger component of
@@ -174,21 +176,6 @@ function _projective_chart(F, groups, seed)
     _homogeneous_chart(_geometry_system(F), groups, seed)
 end
 
-function _homogeneous_chart(sys, groups, seed)
-    vars = variables(sys)
-    blocks = isnothing(groups) ? [vars] : [collect(Variable, g) for g in groups]
-    flat = reduce(vcat, blocks; init = Variable[])
-    length(flat) == length(vars) && Set(flat) == Set(vars) && all(!isempty, blocks) ||
-        throw(ArgumentError("groups must partition the variables"))
-    rows = ModelKit.inline_defs(sys)
-    all(g -> all(f -> ModelKit.is_homogeneous(f, g), rows), blocks) ||
-        throw(ArgumentError("expected multihomogeneous equations"))
-    rng = Random.Xoshiro(seed)
-    linear(g) = sum(randn(rng, ComplexF64)*x for x in g)
-    patches = [linear(g) - 1 for g in blocks]
-    (; vars, blocks, rows, patches, linear, rng)
-end
-
 """
     projective_nid(F; groups=nothing, seed=0, ...)
 
@@ -197,10 +184,11 @@ chart. Keep one normalization equation per projective factor. A component
 contained in the excluded hyperplanes would be missed. For products,
 the degree of an affine component is not a multidegree.
 """
-function projective_nid(F; groups = nothing, seed::Integer = 0, kwargs...)
+function projective_nid(F; groups = nothing, seed::Integer = 0,
+        start_system = TotalDegree(), kwargs...)
     chart = _projective_chart(F, groups, seed)
     patched = System([chart.rows; chart.patches], chart.vars)
-    D = nid(patched; seed, fixed_rows = length(chart.patches), kwargs...)
+    D = nid(patched, _resolve_start_alg(start_system); seed, fixed_rows = length(chart.patches), kwargs...)
     ProjectiveDecomposition((; system = F, groups = chart.blocks, patches = chart.patches,
         decomposition = D))
 end
@@ -213,8 +201,10 @@ one multidegree entry. Supply multihomogeneous equations.
 """
 function projective_witness_sets(F, dimensions; groups = nothing, seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
-    checkpoints = nothing, retry::Bool = true, kwargs...)
+    checkpoints = nothing, retry::Bool = true,
+    start_system = TotalDegree(), kwargs...)
     (; vars, blocks, rows, patches, linear, rng) = _projective_chart(F, groups, seed)
+    alg = _resolve_start_alg(start_system)
     answers = NamedTuple[]
     for counts in dimensions
         c = counts isa Integer ? (counts,) : Tuple(counts)
@@ -222,7 +212,7 @@ function projective_witness_sets(F, dimensions; groups = nothing, seed::Integer 
             throw(ArgumentError("invalid projective slice type"))
         cuts = Expression[linear(blocks[i]) for i in eachindex(c) for _ in 1:c[i]]
         S = System([rows; patches; cuts], vars)
-        D = witness_superset(S; seed = rand(rng, UInt64), workers, checkpoints, retry,
+        D = witness_superset(S, alg; seed = rand(rng, UInt64), workers, checkpoints, retry,
             dimensions = (0,), fixed_rows = length(patches) + length(cuts), kwargs...)
         points = reduce(vcat, (W.points for W in D.sets); init = _Point[])
         push!(answers, (; counts = c, patches, cuts, points, degree = length(points), reports = D.reports))
@@ -299,7 +289,8 @@ function _restrict_to(D::NumericalDecomposition, W::WitnessSet; workers::Int)
     NumericalDecomposition(D.system, D.sets, components(D)[keep],
         [D.reports; (; stage = :restriction, status)], D.seed)
 end
-function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000, kwargs...)
+function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000,
+        start_system = TotalDegree(), kwargs...)
     sys = _geometry_system(F)
     m, n = size(sys)
     k = expected_rank
@@ -308,7 +299,7 @@ function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000, kwargs.
         throw(ArgumentError("too many Jacobian minors"))
     J = ModelKit.jacobian(sys)
     minors = Expression[LinearAlgebra.det(J[I,K]) for I in _index_subsets(m,k) for K in _index_subsets(n,k)]
-    nid(System([ModelKit.inline_defs(sys); minors], variables(sys)); kwargs...)
+    nid(System([ModelKit.inline_defs(sys); minors], variables(sys)), _resolve_start_alg(start_system); kwargs...)
 end
 
 """
@@ -331,7 +322,8 @@ function ed_critical_points(W::WitnessSet, center::AbstractVector;
     EDCriticalPoints((; points = r.points[status .=== :member],
         real_points = filter(x -> on(x) === :member, r.real_points), r.result, r.center))
 end
-function ed_critical_points(F, center::AbstractVector; kwargs...)
+function ed_critical_points(F, center::AbstractVector;
+        start_system = TotalDegree(), kwargs...)
     sys = _geometry_system(F)
     m, n = size(sys)
     0 < m <= n || throw(ArgumentError("expected a complete intersection presentation"))
@@ -341,7 +333,7 @@ function ed_critical_points(F, center::AbstractVector; kwargs...)
     J = ModelKit.jacobian(sys)
     stationarity = [xs[i] - center[i] + sum(λ[j]*J[j,i] for j in 1:m) for i in 1:n]
     S = System([ModelKit.inline_defs(sys); stationarity], [xs; λ])
-    D = witness_superset(S; dimensions = (0,), kwargs...)
+    D = witness_superset(S, _resolve_start_alg(start_system); dimensions = (0,), kwargs...)
     pts, real_pts = _Point[], _Point[]
     for W in D.sets, (x, cert) in zip(W.points, certificates(W.certification))
         push!(pts, x[1:n])

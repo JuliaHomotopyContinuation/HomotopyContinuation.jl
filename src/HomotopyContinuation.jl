@@ -6,40 +6,21 @@ import Arblib
 using Arblib: Acb, AcbRefVector, AcbRefMatrix
 import LinearAlgebra
 import MixedSubdivisions
-import Preferences
 import Random
 
-# Keep the browser settings in the build projects. Preferences records these
-# choices in Julia's cache key. A direct include has no package UUID.
-_build_option(key, default) = Base.PkgId(@__MODULE__).uuid === nothing ?
-    default : Preferences.load_preference(@__MODULE__, key, default)
-
-const WASM_PROFILE = _build_option("wasm_profile", "native")
-WASM_PROFILE in ("native", "float64", "adaptive") ||
-    throw(ArgumentError("wasm_profile must be native, float64 or adaptive"))
-const WASM_BUILD = WASM_PROFILE != "native"
-const EXTENDED_TRACKING = WASM_PROFILE != "float64"
-const USE_LAPACK = !WASM_BUILD && _build_option("lapack", true)::Bool
-
-include("la/svd.jl")
-include("la/factorizations.jl")
-
-# ModelKit and HomotopyContinuation define methods of the same `is_real` function.
-function is_real end
-
-include("printing.jl")
-export LocalAlgebra, LocalBranches, ProjectedWitness,
-    ProjectiveDecomposition, MultidegreeWitness, EDCriticalPoints, RealPointsPerComponent,
-    DeflatedWitness, LVZDeflation, DecompositionUpdate, CertifiedPaths, ImageDimension,
-    TraceTestResult, PseudoWitnessCollection, MultiprojectiveMembership, Implicitization,
-    MonodromyDecomposition
 include("ModelKit.jl")
-using .ModelKit: ComplexDF64, ComplexQD,
+import .ModelKit: is_real, worker_system, certification_system
+using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+    ComplexDF64, ComplexQD,
     BALL_U, up, down, ddup, l1, rot_i,
     CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
     _disk_dist_up, _disk_dist_down, disk_mag, dddisk_mag, TaylorModel3,
     mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered,
     eval_tm_at, arb_tm_interpreter
+
+include("printing.jl")
+include("la/svd.jl")
+include("la/factorizations.jl")
 
 # Linear algebra
 include("la/dense_lu.jl")
@@ -80,7 +61,7 @@ include("homotopies/batch_parameters.jl")
 include("tracking/batch_tracker.jl")
 include("homotopies/subspace_homotopies.jl")
 
-# Point sets, Krawczyk certification & duplicate detection
+# Point sets, Krawczyk certification & duplicate detection (core subset)
 include("certification/point_sets.jl")
 include("certification/krawczyk.jl")
 include("certification/row_relations.jl")
@@ -101,7 +82,11 @@ include("endgame/chart_confirm.jl")
 include("endgame/power_series.jl")
 include("endgame/cauchy.jl")
 
-# High-level solve pipeline
+# Checkpoints & generic progress engine
+include("checkpoints.jl")
+include("progress.jl")
+
+# High-level solve pipeline & Core start systems
 include("solve/interface.jl")
 include("solve/result.jl")
 include("solve/conflicts.jl")
@@ -112,16 +97,11 @@ include("solve/endgame_stage.jl")
 include("solve/tearing.jl")
 include("solve/pipeline.jl")
 
-# Black-box ab-initio start systems (WP-SS1 .. WP-SS5)
 include("start_systems/scaling.jl")
 include("start_systems/total_degree.jl")
 include("start_systems/mbezout.jl")
 include("start_systems/multihomogeneous.jl")
-include("start_systems/binomial_hnf.jl")
-include("start_systems/toric_homotopy.jl")
-include("start_systems/toric_stage1.jl")
 include("start_systems/coefficient_homotopy.jl")
-include("start_systems/polyhedral.jl")
 include("start_systems/auto_solve.jl")
 
 include("solve/solver.jl")
@@ -130,14 +110,34 @@ include("certification/root_index.jl")
 include("certification/incremental.jl")
 include("certification/streaming.jl")
 include("certification/cache_api.jl")
-
-# Parameterized monodromy solver
-include("checkpoints.jl")
 include("solve/checkpoints.jl")
+include("homotopies/solver_homotopy.jl")
+include("homotopies/slice_trace.jl")
+include("solve/convenience.jl")
+include("solve/filters.jl")
+include("solve/solution_files.jl")
+include("solve/point_search.jl")
+include("solve/start_pairs.jl")
+include("solve/progress.jl")
+include("solve/displays.jl")
+
+# Polyhedral start systems (`lib/PolyhedralHomotopy` candidate)
+include("start_systems/binomial_hnf.jl")
+include("start_systems/toric_homotopy.jl")
+include("start_systems/toric_stage1.jl")
+include("start_systems/polyhedral.jl")
+
+# Certified polydisk path tracking, monodromy groups & honest trace verification
+# (`lib/CertifiedPathTracking` candidate)
+include("certification/certified_tracker.jl")
+include("certification/certified_monodromy.jl")
+include("certification/checkpointed_paths.jl")
+include("certification/displays.jl")
+
+# Parameterized monodromy solver (`lib/MonodromyHomotopy` candidate)
 include("monodromy/options_and_result.jl")
 include("monodromy/classes.jl")
 include("monodromy/seed.jl")
-include("homotopies/solver_homotopy.jl")
 include("monodromy/fiber_pool.jl")
 include("monodromy/failure_log.jl")
 include("monodromy/graph_and_scheduler.jl")
@@ -147,19 +147,11 @@ include("monodromy/trace_partition.jl")
 include("monodromy/conjugate_partition.jl")
 include("monodromy/linear_subspace.jl")
 include("monodromy/driver_and_verify.jl")
-include("solve/convenience.jl")
-include("solve/filters.jl")
-include("solve/solution_files.jl")
-include("solve/point_search.jl")
+include("monodromy/progress.jl")
+include("monodromy/displays.jl")
 
-# Certified polydisk path tracking, monodromy groups & honest trace verification
-include("certification/certified_tracker.jl")
-include("certification/certified_monodromy.jl")
-
-include("certification/checkpointed_paths.jl")
-
+# Numerical algebraic geometry (`lib/NumericalAlgebraicGeometry` candidate)
 include("geometry/progress.jl")
-include("solve/progress.jl")
 include("geometry/witness.jl")
 include("geometry/verify.jl")
 include("geometry/regeneration.jl")
@@ -178,9 +170,10 @@ include("geometry/pseudo_operations.jl")
 include("geometry/multiproj_trace.jl")
 include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
+include("geometry/displays.jl")
 
-include("solve/start_pairs.jl")
-include("displays.jl")
+# User-facing interface layer & v2 compatibility
+include("interface.jl")
 include("hc_compat.jl")
 
 # Native pkgimage precompilation workload

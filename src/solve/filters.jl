@@ -1,4 +1,4 @@
-export path_results, path_number, ntracked, nresults, nfinite, nnonsingular,
+export path_results, path_number, ntracked, nresults, nsolutions, nfinite, nnonsingular,
     nonsingular, at_infinity, is_finite, is_failed, is_nonsingular, is_singular,
     is_at_infinity
 
@@ -162,18 +162,11 @@ function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rt
     results(_real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
         only_singular, only_nonsingular, kwargs...)
 end
-function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
-    [real.(x) for x in solutions(R) if _real_point(x, tol, rtol)]
-end
 nreal(R::_PathResults; atol = 1e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
         kwargs...) = nsolutions(R; only_real = true, real_atol, real_rtol, kwargs...)
 
 certify(F::InterpretedSystem, R::SolveResult, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
-certify(F::InterpretedSystem, R::MonodromyResult, ::Nothing = nothing; kwargs...) =
-    certify(F, solutions(R), parameters(R); kwargs...)
-certify(F::InterpretedSystem, R::MonodromyResult, cache::CertifyCache; kwargs...) =
-    certify(F, solutions(R), parameters(R); cache, kwargs...)
 certify(F::InterpretedSystem, r::PathRecord, p = nothing; kwargs...) =
     certify(F, [r], p; kwargs...)
 function certify(F::InterpretedSystem, records::AbstractVector{PathRecord}, p = nothing; kwargs...)

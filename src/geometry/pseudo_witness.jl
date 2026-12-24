@@ -2290,7 +2290,7 @@ Base.@nospecializeinfer @noinline function _pseudo_witness_from_system_entry(
             end
             _Point[x0]
         else
-            D = nid(sys; seed = rand(rng, UInt64), workers)
+            D = nid(sys, TotalDegree(); seed = rand(rng, UInt64), workers)
             comps = components(D)
             isempty(comps) && throw(ArgumentError("source variety V(F) is empty"))
             length(comps) == 1 || throw(ArgumentError(

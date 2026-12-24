@@ -366,13 +366,6 @@ struct _CertifiedProblem
     orig_params::Vector{Symbol}
 end
 
-function _extract_modelkit_system(F)
-    F isa ModelKit.System && return F
-    F isa ModelKit.InterpretedSystem && return F.system
-    F isa SquaredSystem && return F.original.system
-    throw(ArgumentError("expected a ModelKit.System or InterpretedSystem, got $(typeof(F))"))
-end
-
 function _build_projective_chart_systems(F_exact::ModelKit.System)
     n = ModelKit.nvariables(F_exact)
     F_hom = ModelKit.homogenize(F_exact; variable_groups = [F_exact.variables])
@@ -658,34 +651,6 @@ end
 ###############################################################################
 ## Rigorous Matrix-Vector & Matrix-Matrix Kernels (CDisk, DDDisk, Acb)
 ###############################################################################
-
-# Invert factored SplitLU / SplitDDLU in-place into dst (zero allocations)
-function _invert_split_lu!(dst::Matrix{T}, lu, rhs::Vector{T}, block = nothing) where {T}
-    n = size(dst, 1)
-    LinearAlgebra.issuccess(lu) || return false
-    if block !== nothing
-        _inverse_columns!(dst, lu, block)
-        return all(isfinite, dst)
-    end
-    if T === ComplexF64 && lu isa SplitLU && USE_LAPACK && n >= LAPACK_INV_MIN
-        try
-            _inv_matrix_lapack!(dst, lu)
-            return all(isfinite, dst)
-        catch err
-            err isa LinearAlgebra.SingularException || rethrow()
-            return false
-        end
-    end
-    @inbounds for j = 1:n
-        fill!(rhs, zero(T))
-        rhs[j] = one(T)
-        LinearAlgebra.ldiv!(view(dst, :, j), lu, rhs)
-        for i = 1:n
-            isfinite(dst[i, j]) || return false
-        end
-    end
-    true
-end
 
 # Rigorous point_mat * disk_vec: dst[i] = Σ_j P[i, j] * v[j]
 @inline function _point_mat_disk_vec_mul!(

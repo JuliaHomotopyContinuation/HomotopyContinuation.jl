@@ -419,7 +419,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
         end
         CertificationResult(final_certs, classes, undecided)
     else
-        HomotopyContinuation.certify(csys, [records[i].x for i in ok], q; level = certify, workers = 1)
+        (@__MODULE__).certify(csys, [records[i].x for i in ok], q; level = certify, workers = 1)
     end
     if cert !== nothing
         _reconcile_cert_conflicts!(conflicts, unsure, cert, ok, records, endgame, certify, rtol)

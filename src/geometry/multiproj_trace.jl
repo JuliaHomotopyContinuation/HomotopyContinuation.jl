@@ -78,7 +78,7 @@ with shared factor hyperplanes (required by Leykin-Rodriguez-Sottile Algorithm 1
 """
 function multiprojective_witness_collection(F, m::Int;
         groups, seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading),
-        retry::Bool = true, kwargs...)
+        retry::Bool = true, start_system = TotalDegree(), kwargs...)
     m >= 0 || throw(ArgumentError("expected non-negative dimension"))
     sys = _geometry_system(F)
     support = reduced_support(sys)
@@ -101,6 +101,7 @@ function multiprojective_witness_collection(F, m::Int;
     multidegs = Dict{Tuple{Vararg{Int}},Int}()
     reports = NamedTuple[]
 
+    alg = _resolve_start_alg(start_system)
     for e in tuples
         cuts = Expression[]
         for i in 1:k
@@ -109,7 +110,7 @@ function multiprojective_witness_collection(F, m::Int;
             end
         end
         S_e = System([chart.rows; chart.patches; cuts], chart.vars)
-        D_e = witness_superset(S_e; seed = rand(chart.rng, UInt64), workers, retry,
+        D_e = witness_superset(S_e, alg; seed = rand(chart.rng, UInt64), workers, retry,
             dimensions = (0,), fixed_rows = length(chart.patches) + length(cuts), kwargs...)
         pts = reduce(vcat, (W.points for W in D_e.sets); init = _Point[])
         slices[e] = pts
