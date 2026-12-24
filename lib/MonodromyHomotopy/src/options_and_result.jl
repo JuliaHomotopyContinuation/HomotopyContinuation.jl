@@ -147,7 +147,10 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   Certificates apply to the representatives. The caller supplies the class
   relation. See [`block_permutation_classes`](@ref) for permuted factors.
 """
-struct MonodromyOptions{O <: Union{Nothing, TrackerOptions}}
+struct MonodromyOptions{
+        O <: Union{Nothing, TrackerOptions}, SC, PS,
+        CS <: Union{Nothing, CheckpointStore}, CMP,
+    }
     expected::Union{Nothing, Int}
     expected_orbits::Union{Nothing, Int}
     stopping::Symbol
@@ -157,7 +160,7 @@ struct MonodromyOptions{O <: Union{Nothing, TrackerOptions}}
     timeout::Float64
     trace_test::Symbol
     trace_tol::Float64
-    stop_callback::Any
+    stop_callback::SC
     certify::Symbol
     profile::Symbol
     options::O
@@ -168,15 +171,15 @@ struct MonodromyOptions{O <: Union{Nothing, TrackerOptions}}
     graph::Symbol
     max_active_nodes::Int
     edges_per_pair::Int
-    parameter_sampler::Any
+    parameter_sampler::PS
     record_permutations::Bool
     check_starts::Bool
     seed::UInt64
-    checkpoints::Union{Nothing, CheckpointStore}
+    checkpoints::CS
     checkpoint_interval::Float64
     checkpoint_revision::Int
     failure_log::Union{Nothing, String}
-    comparison::Union{Nothing, _PointComparison, _ClassComparison}
+    comparison::CMP
     catch_interrupt::Bool
 end
 
@@ -474,10 +477,10 @@ not prove one distinct root per solution in automatic or full mode.
 
 Composes directly with `solve(R, q)`, `Solver(R)`, `certify(R)`, and `verify_completeness(R)`.
 """
-struct MonodromyResult
-    system::Any
+struct MonodromyResult{S, P}
+    system::S
     solutions::Vector{Vector{ComplexF64}}
-    parameters::Any
+    parameters::P
     status::Symbol
     orbit_representatives::Vector{Vector{ComplexF64}}
     orbits::Vector{Vector{Int}}

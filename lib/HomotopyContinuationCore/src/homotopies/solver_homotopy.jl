@@ -197,19 +197,38 @@ _extended_log_ratios(::Type{E}, H::SolverHomotopy) where {E} =
 _update_ext_log_ratios!(L::Vector{E}, H::SolverHomotopy) where {E} =
     (H.tag == SH_PARAM && _update_ext_log_ratios!(L, H.param::_ParamIntH); L)
 
+struct _SolverExtAux{E}
+    td::Union{Nothing, ModelKit.TaylorVector{4, E}}
+    mh::Union{Nothing, _MHExtendedAux{E}}
+    coeff::Union{Nothing, _CoeffExtendedAux{E}}
+    sub::Union{Nothing, _SubspaceExtAux{E}}
+end
+
+extended_aux_type(::Type{E}, ::Type{SolverHomotopy}) where {E} = _SolverExtAux{E}
+@inline _unwrap_td_aux(::Type{E}, aux::_SolverExtAux{E}) where {E} =
+    aux.td::ModelKit.TaylorVector{4, E}
+@inline _unwrap_mh_aux(::Type{E}, aux::_SolverExtAux{E}) where {E} =
+    aux.mh::_MHExtendedAux{E}
+@inline _unwrap_coeff_aux(::Type{E}, aux::_SolverExtAux{E}) where {E} =
+    aux.coeff::_CoeffExtendedAux{E}
+@inline _unwrap_sub_aux(::Type{E}, aux::_SolverExtAux{E}) where {E} =
+    aux.sub::_SubspaceExtAux{E}
+
 @eval @noinline function _sh_make_ext_aux_subspace(::Type{E}, H::SolverHomotopy) where {E}
     t = H.tag
     $(_sh_switch(_SH_SUBSPACE, v -> :(make_extended_aux(E, $(_sh_h(v))))))
 end
 
-@eval @noinline function make_extended_aux(::Type{E}, H::SolverHomotopy) where {E}
+@noinline function make_extended_aux(::Type{E}, H::SolverHomotopy) where {E}
     t = H.tag
-    t == SH_PARAM && return nothing
-    return if t <= SH_COEFF
-        $(_sh_switch(_SH_LIN_START, v -> :(make_extended_aux(E, $(_sh_h(v))))))
-    else
-        Base.inferencebarrier(_sh_make_ext_aux_subspace)(E, H)
-    end
+    t == SH_PARAM && return _SolverExtAux{E}(nothing, nothing, nothing, nothing)
+    t == SH_TD && return _SolverExtAux{E}(make_extended_aux(E, H.td::_TDIntH), nothing, nothing, nothing)
+    t == SH_MH && return _SolverExtAux{E}(nothing, make_extended_aux(E, H.mh::_MHIntH), nothing, nothing)
+    t == SH_COEFF && return _SolverExtAux{E}(nothing, nothing, make_extended_aux(E, H.coeff::_CoeffIntH), nothing)
+    return _SolverExtAux{E}(
+        nothing, nothing, nothing,
+        Base.inferencebarrier(_sh_make_ext_aux_subspace)(E, H)::_SubspaceExtAux{E}
+    )
 end
 
 # ---------------------------------------------------------------------------

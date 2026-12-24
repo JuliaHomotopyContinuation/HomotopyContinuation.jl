@@ -39,7 +39,7 @@ Base.@nospecializeinfer @noinline function _checkpoint_endgames_run!(
         ok_idx::Vector{Int}, @nospecialize(options), s_eg::Vector{Float64},
         eo::EndgameOptions, certify::Symbol, r_e::Float64,
         certs::Union{Nothing, Vector{Union{Nothing, Certificate}}},
-        Ws_ref::Union{Nothing, Base.RefValue{Any}},
+        Ws_ref::Union{Nothing, Base.RefValue},
         scratch::Base.RefValue{Union{Nothing, Vector{Any}}}
     )
     _checkpoint_endgames!(batches, Hs[1], records, certs, ok_idx, options, s_eg, eo, certify) do ids
@@ -57,7 +57,7 @@ Base.@nospecializeinfer function endgame_stage!(
         rtol::Float64, certify::Symbol = :none,
         certs::Union{Nothing, Vector{Union{Nothing, Certificate}}} = nothing;
         scale::Union{Nothing, Vector{Float64}} = nothing,
-        Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing,
+        Ws_ref::Union{Nothing, Base.RefValue} = nothing,
         deflation::DeflationOptions = DeflationOptions(),
         @nospecialize(Es_pool = nothing),
         chart_templates_pool::Union{Nothing, ChartTemplateDict} = nothing,
@@ -112,7 +112,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(
         @nospecialize(retrack), eo::EndgameOptions, r_e::Float64, rtol::Float64,
         certify::Symbol, @nospecialize(certs::Union{Nothing, Vector{Union{Nothing, Certificate}}}),
         @nospecialize(scale::Union{Nothing, Vector{Float64}}),
-        @nospecialize(Ws_ref::Union{Nothing, Base.RefValue{Any}}),
+        @nospecialize(Ws_ref::Union{Nothing, Base.RefValue}),
         deflation::DeflationOptions, @nospecialize(Es_pool),
         @nospecialize(chart_templates_pool::Union{Nothing, ChartTemplateDict}),
         @nospecialize(dup_caches), @nospecialize(batches)
@@ -402,7 +402,7 @@ Base.@nospecializeinfer function _initial_endgames!(
         boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         ok_idx::Vector{Int}, r_e::Float64, eo::EndgameOptions,
         certs::Union{Nothing, Vector{Union{Nothing, Certificate}}},
-        Ws_ref::Union{Nothing, Base.RefValue{Any}},
+        Ws_ref::Union{Nothing, Base.RefValue},
         scratch::Base.RefValue{Union{Nothing, Vector{Any}}},
         @nospecialize(counter = nothing)
     )

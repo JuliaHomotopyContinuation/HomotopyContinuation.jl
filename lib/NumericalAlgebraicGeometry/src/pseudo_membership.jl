@@ -34,7 +34,7 @@ image `π(X)` or its Zariski closure `closure(π(X))`.
 - `in_closure::Union{Bool,Missing}`
 - `in_image::Union{Bool,Missing}`
 """
-struct PseudoMembershipResult
+struct PseudoMembershipResult{D <: NamedTuple}
     status::Symbol
     in_closure::Union{Bool, Missing}
     in_image::Union{Bool, Missing}
@@ -45,7 +45,7 @@ struct PseudoMembershipResult
     used_projected_endgame::Bool
     used_fiber_homogenization::Bool
     used_advanced_cascade::Bool
-    details::NamedTuple
+    details::D
 end
 
 function Base.show(io::IO, r::PseudoMembershipResult)

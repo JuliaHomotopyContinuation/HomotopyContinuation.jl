@@ -104,7 +104,7 @@ are `[vec(A_im); b_im; vec(A_f); b_f]`. Trace translations move `b_im`, and the 
 `π(x)`.
 """
 struct _ProductSlices <: _SliceFamily
-    map::AbstractProjectionMap
+    map::Union{LinearProjection, PolynomialMap, RationalMap}
     system::InterpretedSystem
     n::Int
     m::Int

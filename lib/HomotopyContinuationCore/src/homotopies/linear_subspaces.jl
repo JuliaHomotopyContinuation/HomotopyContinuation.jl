@@ -117,6 +117,8 @@ struct LinearSubspace{T <: Union{Float64, ComplexF64}}
     Y_proj::Matrix{T}
 end
 
+const _AnyLinearSubspace = Union{LinearSubspace{Float64}, LinearSubspace{ComplexF64}}
+
 function Base.getproperty(L::LinearSubspace, s::Symbol)
     if s === :A
         return getfield(L, :extrinsic).A
@@ -796,8 +798,8 @@ function geodesic_distance(V::LinearSubspace, W::LinearSubspace)
 end
 
 struct SubspaceGeodesic{T <: Union{Float64, ComplexF64}}
-    V::LinearSubspace
-    W::LinearSubspace
+    V::_AnyLinearSubspace
+    W::_AnyLinearSubspace
     svd::GrassmannSVD{T}
     u0_V::Vector{T}
     u0_W::Vector{T}

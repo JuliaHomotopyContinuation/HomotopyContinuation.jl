@@ -127,7 +127,7 @@ function _build_boundary_cache(
     else
         BoundaryProofCache(P₀, R, :none, active, nothing, nothing, nothing, exprs_q)
     end
-    tmpl !== nothing && _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates, g0)
+    tmpl !== nothing && _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates_id, g0)
     bundle.boundary_cache[P₀] = cache
     return cache
 end

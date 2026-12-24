@@ -716,12 +716,12 @@ lifts per image point), `lift_mode` (`:single_per_image` or `:all_lifts`),
 struct PseudoWitnessSet
     system::System
     support::System
-    map::AbstractProjectionMap
+    map::Union{LinearProjection, PolynomialMap, RationalMap}
     source_dim::Int
     image_dim::Int
     fiber_dim::Int
-    image_slice::LinearSubspace
-    fiber_slice::LinearSubspace
+    image_slice::_AnyLinearSubspace
+    fiber_slice::_AnyLinearSubspace
     images::Vector{_Point}
     lifts::Vector{Vector{_Point}}
     lift_mode::Symbol
@@ -836,7 +836,7 @@ mixed-dimension `NumericalDecomposition` under a map `π`.
 """
 struct ProjectedDecomposition
     source::NumericalDecomposition
-    map::AbstractProjectionMap
+    map::Union{LinearProjection, PolynomialMap, RationalMap}
     components::Vector{PseudoWitnessSet}
     pruned::Vector{NamedTuple}
     reports::Vector{NamedTuple}

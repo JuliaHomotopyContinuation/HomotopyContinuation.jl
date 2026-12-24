@@ -710,7 +710,7 @@ function _probe_deflation_posdim!(
         cache::DeflationCache, x_ref::Vector{ComplexF64},
         corank_tol::Float64
     )
-    base = cache.stages[()]
+    base = cache.stages[_EMPTY_DEFLATION_KEY]
     eval_dd!, eval_dd_ext! = _make_stage_dd_eval_fns(base)
     return probe_positive_dim_branch!(
         base.base_F, eval_dd!, x_ref, cache.q, cache.σ, base.row_ref;

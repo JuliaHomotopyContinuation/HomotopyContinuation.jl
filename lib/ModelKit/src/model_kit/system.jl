@@ -63,6 +63,16 @@ function _check_distinct_symbols(vars::Vector{Variable}, params::Vector{Variable
     )
 end
 
+struct SystemAnalysis
+    row_vars::Vector{Vector{Int}}
+    col_rows::Vector{Vector{Int}}
+    is_polynomial::Bool
+    total_degrees::Vector{Int}
+    var_degrees::Matrix{Int}
+    linear_in_parameters::Bool
+    dag_nodes::Int
+end
+
 struct System
     expressions::Vector{Expression}
     variables::Vector{Variable}
@@ -70,7 +80,7 @@ struct System
     variable_groups::Union{Nothing, Vector{Vector{Variable}}}
     defs::Vector{Pair{Variable, Expression}}
     _jacobian::Base.RefValue{Union{Nothing, Matrix{Expression}}}
-    _analysis::Base.RefValue{Any}
+    _analysis::Base.RefValue{Union{Nothing, SystemAnalysis}}
     solver_cache::Dict{Symbol, Any}
     _cache_lock::ReentrantLock
 
@@ -90,7 +100,8 @@ struct System
         end
         return new(
             exprs, vars, params, variable_groups, defs,
-            Ref{Union{Nothing, Matrix{Expression}}}(nothing), Ref{Any}(nothing),
+            Ref{Union{Nothing, Matrix{Expression}}}(nothing),
+            Ref{Union{Nothing, SystemAnalysis}}(nothing),
             Dict{Symbol, Any}(), ReentrantLock()
         )
     end
@@ -457,16 +468,6 @@ end
 ########################################################################
 ## Bottom-Up `O(|DAG|)` Structural Analysis
 ########################################################################
-
-struct SystemAnalysis
-    row_vars::Vector{Vector{Int}}
-    col_rows::Vector{Vector{Int}}
-    is_polynomial::Bool
-    total_degrees::Vector{Int}
-    var_degrees::Matrix{Int}
-    linear_in_parameters::Bool
-    dag_nodes::Int
-end
 
 const _DEG_CAP = Int(min(Int64(10)^12, Int64(typemax(Int)) ÷ 2))
 @inline _deg_add(a::Int, b::Int) = (a < 0 || b < 0) ? -1 : max(a, b)

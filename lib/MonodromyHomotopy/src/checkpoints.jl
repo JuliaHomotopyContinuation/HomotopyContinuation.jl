@@ -102,11 +102,14 @@ Base.@nospecializeinfer @noinline function _discovery_progress_active(
     )
     if !isnothing(data)
         _restore_fields!(G, data.graph)
-        G.nodes = map(data.nodes) do node
-            pool = _restore_fields!(FiberPool(node.pool.n, node.p), node.pool)
-            _rebuild_pool_index!(pool)
-            MonodromyNode(node.id, node.p, pool, node.active, node.incident_edges)
-        end
+        D = _graph_distance_type(G)
+        G.nodes = MonodromyNode{D}[
+            (
+                pool = _restore_fields!(FiberPool(node.pool.n, node.p; distance_type = D), node.pool);
+                _rebuild_pool_index!(pool);
+                MonodromyNode(node.id, node.p, pool, node.active, node.incident_edges)
+            ) for node in data.nodes
+        ]
         _restore_fields!(stats, _saved_fields(data.stats, ()))
         copy!(rng, data.rng)
         isnothing(trace_rng) || copy!(trace_rng, data.trace_rng)

@@ -393,6 +393,10 @@ function worker_homotopy(H::MultiHomogeneousHomotopy)
     )
 end
 
+extended_aux_type(::Type{E}, ::Type{<:MultiHomogeneousHomotopy}) where {E} =
+    _MHExtendedAux{E}
+@inline _unwrap_mh_aux(::Type{E}, aux::_MHExtendedAux{E}) where {E} = aux
+
 function make_extended_aux(::Type{E}, H::MultiHomogeneousHomotopy) where {E}
     mf = max(1, H.G.max_eq_facs)
     return _MHExtendedAux{E}(
@@ -403,7 +407,7 @@ end
 
 _is_chart_homotopy(H::MultiHomogeneousHomotopy) = H.is_chart
 @inline _blend_ext_aux(::Type{E}, ::MultiHomogeneousHomotopy, B) where {E} =
-    B.aux::_MHExtendedAux{E}
+    _unwrap_mh_aux(E, B.aux)
 @inline _blend_tf(::MultiHomogeneousHomotopy, aux) = aux.tf
 @inline _blend_batch_buf(H::MultiHomogeneousHomotopy) = H.batch::_MHBatchBuf
 

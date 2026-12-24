@@ -219,12 +219,16 @@ function worker_homotopy(H::TotalDegreeHomotopy)
     )
 end
 
+extended_aux_type(::Type{E}, ::Type{<:TotalDegreeHomotopy}) where {E} =
+    ModelKit.TaylorVector{4, E}
+@inline _unwrap_td_aux(::Type{E}, aux::ModelKit.TaylorVector{4, E}) where {E} = aux
+
 make_extended_aux(::Type{E}, H::TotalDegreeHomotopy) where {E} =
     ModelKit.TaylorVector{4}(E, length(H.degrees))
 
 _is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
 @inline _blend_ext_aux(::Type{E}, ::TotalDegreeHomotopy, B) where {E} =
-    B.aux::ModelKit.TaylorVector{4, E}
+    _unwrap_td_aux(E, B.aux)
 @inline _blend_tf(::TotalDegreeHomotopy, aux) = aux
 @inline _blend_batch_buf(H::TotalDegreeHomotopy) = H.batch::_TotalDegreeBatchBuf
 

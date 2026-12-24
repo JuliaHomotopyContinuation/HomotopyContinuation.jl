@@ -84,6 +84,10 @@ function worker_homotopy(H::CoefficientHomotopy)
     )
 end
 
+extended_aux_type(::Type{E}, ::Type{<:CoefficientHomotopy}) where {E} =
+    _CoeffExtendedAux{E}
+@inline _unwrap_coeff_aux(::Type{E}, aux::_CoeffExtendedAux{E}) where {E} = aux
+
 function make_extended_aux(::Type{E}, H::CoefficientHomotopy) where {E}
     m, n = size(H.F)
     return _CoeffExtendedAux{E}(
@@ -95,7 +99,7 @@ function make_extended_aux(::Type{E}, H::CoefficientHomotopy) where {E}
 end
 
 @inline _blend_ext_aux(::Type{E}, ::CoefficientHomotopy, B) where {E} =
-    B.aux::_CoeffExtendedAux{E}
+    _unwrap_coeff_aux(E, B.aux)
 @inline _blend_tf(::CoefficientHomotopy, aux) = aux.tf
 @inline _blend_batch_buf(H::CoefficientHomotopy) = H.batch::_CoeffBatchBuf
 @inline _coeff_g_bufs(H::CoefficientHomotopy, ::Nothing) = (H.uG_f64, H.UG_f64)

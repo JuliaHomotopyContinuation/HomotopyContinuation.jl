@@ -47,8 +47,8 @@ const _PROGRESS_COUNTS = (
     :regular, :real_regular, :singular, :real_singular, :certified,
     :real_certified, :failed, :paths, :results,
 )
-struct _PathProgress
-    observer::_ProgressObserver
+struct _PathProgress{O <: _ProgressObserver}
+    observer::O
     stage::Symbol
     total::Int
     done::Threads.Atomic{Int}
@@ -177,7 +177,7 @@ function _update_solver_panel!(p, e, width)
         return k === :batch && e.done == e.total && e.total > 0 ?
             _phase_description(p) * " done" : ""
     elseif k === :discovery
-        p.discovery = e
+        p.discovery = _progress_snapshot(e)
         isempty(p.homotopy) && (p.homotopy = _label(e.graph))
         p.saved, p.reused = e.saved, Int(e.reused)
         return first(_monodromy_head(p, e)) * "   " *
@@ -187,7 +187,7 @@ function _update_solver_panel!(p, e, width)
         return "Retry: " * _label(e.action)
     elseif k === :finish
         p.finished = true
-        p.final = e
+        p.final = _progress_snapshot(e)
         if p.mode === :monodromy
             return first(_monodromy_head(p, e)) * "   " *
                 join((a * ": " * b for (a, b) in _monodromy_values(p)), "   ")
@@ -253,7 +253,7 @@ function _solver_values(p)
             bytes = f === nothing ? get(p.counts, :file_bytes, 0) : f.file_bytes
             push!(vals, "Certificates moved to disk" => "$spilled ($(Base.format_bytes(bytes)))")
         end
-    elseif p.phase === :parameters || (f !== nothing && haskey(f, :outputs))
+    elseif p.phase === :parameters || (f !== nothing && f.has_outputs)
         push!(vals, "# parameters solved" => string(f === nothing ? p.done : p.total))
         push!(vals, "# paths tracked" => string(_count(p, :paths)))
         _count(p, :results) > 0 && push!(vals, "# results" => string(_count(p, :results)))
@@ -331,7 +331,7 @@ function _solver_lines!(add, p, e, width)
     add(desc * bar * "  " * timing, final ? "32" : "1")
     foreach(l -> add(l), _label_value_lines(_solver_values(p)))
     f = p.final
-    return if f !== nothing && haskey(f, :status) && f.status === :incomplete
+    return if f !== nothing && f.status === :incomplete
         add("The result is incomplete, see is_complete and path_results", "33")
     end
 end

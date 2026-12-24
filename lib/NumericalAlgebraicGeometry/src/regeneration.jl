@@ -71,8 +71,8 @@ _on_slice(S::_StepSystems, k::Int) = _intrinsic_target_system(set_up_homotopy_sy
 
 # One leg. `workers` contains an `Endgame` for each thread. The start and target
 # coordinates are those of the homotopy.
-struct _LegTracker
-    workers::Vector{Endgame}
+struct _LegTracker{E <: Endgame}
+    workers::Vector{E}
 end
 function _LegTracker(H::AbstractSolverHomotopy, workers::Int; profile::Symbol = :default)
     options, _, _, endgame, _, _ = _resolve_solve_options(
@@ -81,8 +81,9 @@ function _LegTracker(H::AbstractSolverHomotopy, workers::Int; profile::Symbol = 
     )
     s = ones(size(H, 2))
     E = Endgame(H, _Point[]; options, endgame, scale = s)
+    ET = typeof(E)
     return _LegTracker(
-        Endgame[
+        ET[
             k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
                 for k in 1:max(1, min(workers, Threads.nthreads(:default)))
         ]
@@ -545,9 +546,9 @@ function _collect_cut!(
     return _witness_subset(sys, support, L, eligible, C, keep, coverage; square)
 end
 
-struct _RegenOpts
+struct _RegenOpts{C}
     workers::Int
-    checkpoints::Union{Nothing, _CheckpointDestination}
+    checkpoints::C
     checkpoint_revision::Int
     retry::Bool
     certified_tracking::Bool

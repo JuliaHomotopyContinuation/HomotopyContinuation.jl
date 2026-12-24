@@ -64,7 +64,8 @@ function DeflationResult(
     return DeflationResult(converged, isolated, x, stages, residual, coranks, d)
 end
 
-const DeflationKey = Tuple{Vararg{Tuple{Int, Int}}}
+const DeflationKey = Vector{Tuple{Int, Int}}
+const _EMPTY_DEFLATION_KEY = Tuple{Int, Int}[]
 
 struct DeflationStage
     key::DeflationKey
@@ -131,7 +132,7 @@ function DeflationCache(
     tt64 = ModelKit.taylor_tape(F.cache.f64)
     row_ref = _compute_base_row_ref(F, qv, σv)
     base_stage = DeflationStage(
-        (), S, ev64, evdd, tt64, nothing, F, n, n, m, UnitRange{Int}[1:m],
+        _EMPTY_DEFLATION_KEY, S, ev64, evdd, tt64, nothing, F, n, n, m, UnitRange{Int}[1:m],
         row_ref, zeros(ComplexF64, m), zeros(ComplexF64, m, n), zeros(ComplexF64, m),
         ModelKit.TaylorVector{2}(ComplexF64, n),
         zeros(ComplexDF64, n), ComplexDF64.(qv), zeros(ComplexDF64, m)
@@ -140,7 +141,7 @@ function DeflationCache(
         S, F, qv, σv, n, Dict{DeflationKey, DeflationStage}(), templates,
         Dict{Vector{Int32}, DeflationStage}(), Dict{Int32, Vector{ModelKit.Expression}}()
     )
-    cache.stages[()] = base_stage
+    cache.stages[_EMPTY_DEFLATION_KEY] = base_stage
     return cache
 end
 
@@ -257,7 +258,9 @@ function _get_or_build_stage!(
         cache::DeflationCache, prev::DeflationStage, d::Int,
         order::Int = 1
     )
-    key = (prev.key..., (d, order))
+    key = DeflationKey(undef, length(prev.key) + 1)
+    copyto!(key, prev.key)
+    key[end] = (d, order)
     haskey(cache.stages, key) && return cache.stages[key]
 
     tmpl = _singleflight_get!(cache.templates, key) do

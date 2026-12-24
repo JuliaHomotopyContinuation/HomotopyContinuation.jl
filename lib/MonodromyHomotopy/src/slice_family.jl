@@ -20,7 +20,7 @@ Affine slices `{A x = b}` of codimension `c` in `ℂⁿ` with parameters `[vec(A
 struct _LinearSlices <: _SliceFamily
     n::Int
     c::Int
-    L0::Union{Nothing, LinearSubspace}
+    L0::Union{Nothing, _AnyLinearSubspace}
 end
 
 # The square or overdetermined system [F; slice rows] with the slice parameters.
