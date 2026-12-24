@@ -271,7 +271,7 @@ end
 const SplitDDQR = ExtQR{ComplexDF64,_SplitDDMat,_SplitDDVec}
 const ExtendedQR{E} = ExtQR{E,_PlainExtMat{E},_PlainExtVec{E}}
 
-function SplitDDQR(m::Integer, n::Integer; equilibrate::Bool = true)
+function SplitDDQR(m::Integer, n::Integer; equilibrate::Bool = m == n)
     mi, ni = Int(m), Int(n)
     mi >= ni >= 0 || throw(ArgumentError("SplitDDQR requires m >= n >= 0, got ($mi, $ni)"))
     SplitDDQR(mi, ni, equilibrate, _SplitDDMat(mi, ni),
@@ -279,7 +279,7 @@ function SplitDDQR(m::Integer, n::Integer; equilibrate::Bool = true)
         zeros(Int, mi), Vector{Int}(undef, mi), Ref(false), Ref(0.0), Ref(false))
 end
 
-function ExtendedQR{E}(m::Integer, n::Integer; equilibrate::Bool = true) where {E}
+function ExtendedQR{E}(m::Integer, n::Integer; equilibrate::Bool = m == n) where {E}
     mi, ni = Int(m), Int(n)
     mi >= ni >= 0 || throw(ArgumentError("ExtendedQR requires m >= n >= 0, got ($mi, $ni)"))
     ExtendedQR{E}(mi, ni, equilibrate, _PlainExtMat{E}(mi, ni),
@@ -424,7 +424,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtQR{E}, b::AbstractVector) 
             v = _ext_vhypot(work, i)
             ores = max(ores, v)
         end
-        F.orth_res[] = ores
+        F.orth_res[] = ores * _inv_scale(invd)
         for j = n:-1:1
             c = _ext_vget(work, j)
             id = real(invd[j])

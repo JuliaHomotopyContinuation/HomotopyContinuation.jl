@@ -24,8 +24,8 @@ function mix_generators(F)
 end
 
 function calculate(problem, name, seed, root, workers, progress)
-    method = name == skew ? :regenerative_cascade : :regeneration
-    tag = name in hilbert ? "mixed" : name == skew ? "cascade" :
+    method = name == skew ? :u_regeneration : :regeneration
+    tag = name in hilbert ? "mixed" : name == skew ? "u_regeneration" :
         name == linkage ? "original" : "natural"
     folder = join((name, method, seed, tag), "_")
     checkpoints = DirectoryCheckpoints(joinpath(root, folder))

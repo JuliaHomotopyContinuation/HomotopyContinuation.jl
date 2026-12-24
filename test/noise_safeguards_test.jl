@@ -114,5 +114,4 @@ end
         catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...)
     wait(signal)
     @test M.status === :interrupted && nsolutions(M) >= 3
-    @test_throws Exception monodromy_solve(G; stop_callback = stop, q...)
 end

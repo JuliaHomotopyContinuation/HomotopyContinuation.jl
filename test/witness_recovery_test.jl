@@ -12,7 +12,7 @@
     @test linear_subspace(W) === L
     for s in (41, 62, 17, 73, 109, 117, 543, 911)
         D = decompose(W; seed = s, show_progress = false, threading = false)
-        V = only(witness_sets(D))
+        V = only(witness_supersets(D))
         @test sort(degrees(D)[1]) == [2,3]
         @test n_components(D) == 2
         @test all(is_irreducible, components(D))
@@ -54,12 +54,14 @@
     @test only(components(D)).trace_status === :heuristic_complete
     @test last(D.reports).result.recovery.accepted
     again = decompose(lone; opts...)
-    @test only(witness_sets(again)).points == only(witness_sets(D)).points
+    @test only(witness_supersets(again)).points == only(witness_supersets(D)).points
     @test HomotopyContinuation._component_partitions(again) == HomotopyContinuation._component_partitions(D)
     for limits in ((; recover = false), (; retry = false), (; max_loops_no_progress = 0),
                    (; certified_tracking = true, max_loops_no_progress = 1))
         limited = decompose(lone; seed = 41, limits...)
-        @test degree(only(witness_sets(limited))) == 1
+        @test degree(only(witness_supersets(limited))) == 1
+        @test isempty(witness_sets(limited))
+        @test length(witness_sets(limited; only_irreducible = false)[1]) == 1
         @test is_irreducible(only(components(limited))) === :undecided
         @test !haskey(last(limited.reports).result, :recovery)
         @test isempty(degrees(limited; only_irreducible = true))
@@ -84,7 +86,7 @@
     dependent = System([Q, 2Q], [x,y])
     projected = HomotopyContinuation._checked_set(dependent, dependent, L, both[1:1]; square, coverage = :partial)
     partial = decompose(projected; seed = 41, workers = 1, progress = false)
-    recovered = only(witness_sets(partial))
+    recovered = only(witness_supersets(partial))
     @test last(partial.reports).result.recovery.accepted
     @test degree(recovered) == 2
     @test diagnose(partial).status === :partial

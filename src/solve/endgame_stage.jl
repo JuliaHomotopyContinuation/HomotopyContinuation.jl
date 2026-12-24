@@ -113,7 +113,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     chart_templates = chart_templates_pool === nothing ? _solve_chart_templates(Hs[1]) : chart_templates_pool
     Es = if Es_pool !== nothing && length(Es_pool) ≥ length(Hs)
         nw_e = length(Hs)
-        sc_e = scale === nothing ? compute_scale!(zeros(Float64, size(Hs[1])[2]), starts) : scale
+        sc_e = scale === nothing ? _start_scale!(zeros(Float64, size(Hs[1])[2]), Hs[1], starts) : scale
         _, q_t = target_system_and_params(Hs[1])
         Es_v = view(Es_pool, 1:nw_e)
         if nw_e == 1

@@ -6,7 +6,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 @testset "Codimension bound before tracking" begin
     @var x y
     F = System([x*(y-1), x*(x-1)], [x,y])
-    for method in (:slices, :regeneration, :u_generation)
+    for method in (:slices, :regeneration, :u_regeneration)
         @test isempty(nid(F; method, max_codim = 0).sets)
         D = nid(F; method, max_codim = 1, seed = 17)
         @test degrees(D) == Dict(1 => [1])
@@ -58,7 +58,7 @@ end
 
 @testset "Shared factors and components in the local catalog" begin
     planes, adjacent, svw = example.(catalog_examples)
-    for method in (:slices, :regeneration, :u_generation)
+    for method in (:slices, :regeneration, :u_regeneration)
         opts = (; method, seed = 17, checkpoints = MemoryCheckpoints())
         P = nid(planes; opts...)
         @test [(dim(W), degree(W)) for W in components(P)] == [(2,1), (2,1)]

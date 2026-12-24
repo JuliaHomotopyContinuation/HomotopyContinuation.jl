@@ -55,7 +55,8 @@ end
     ]
     @testset "$name" for (name, mult) in multiple
         p = system(name)
-        D = nid(p.F; seed = 17, workers = 1, max_paths = 1024, progress = false,
+        # Regeneration discards components with multiplicities.
+        D = nid(p.F; method = :slices, seed = 17, workers = 1, max_paths = 1024, progress = false,
             certify_overdetermined = true)
         r = check_decomposition(p, D)
         @test r.checked && r.trace && r.status === :recovered
@@ -116,7 +117,7 @@ end
 
 @testset "Component identity and isolated solutions" begin
     p = system("pierced_spheres")
-    for method in (:slices, :u_generation, :regeneration)
+    for method in (:slices, :u_regeneration, :regeneration)
         D = nid(p.F; seed = 17, method, progress = false, certify_overdetermined = true)
         result = check_decomposition(p, D)
         @test result.checked && result.trace && result.profile == p.data["profile"]

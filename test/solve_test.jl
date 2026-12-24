@@ -1329,3 +1329,38 @@ end
         @test r.x ≈ targets[i]
     end
 end
+
+# A custom system without a `worker_system` method. The buffer is shared if it is not copied.
+struct BufferedSystem{S}
+    F::S
+    y::Vector{ComplexF64}
+end
+Base.size(G::BufferedSystem) = size(G.F)
+ModelKit.parameters(G::BufferedSystem) = ModelKit.parameters(G.F)
+function ModelKit.evaluate_and_jacobian!(u, U, G::BufferedSystem, x, p = nothing)
+    G.y .= x
+    yield()
+    ModelKit.evaluate_and_jacobian!(u, U, G.F, x == G.y ? x : fill(NaN + 0im, length(x)), p)
+    nothing
+end
+ModelKit.evaluate!(u, G::BufferedSystem, x, p = nothing) = ModelKit.evaluate!(u, G.F, x, p)
+ModelKit.taylor!(u, v::Val, G::BufferedSystem, x::ModelKit.TaylorVector, p; kw...) =
+    ModelKit.taylor!(u, v, G.F, x, p; kw...)
+
+@testset "Copy custom systems for several threads" begin
+    @var x y a b
+    F = System([x^8 - a, y^4 - b * x], [x, y], [a, b])
+    p, q = ComplexF64[1, 1], ComplexF64[2 + im, 3 - im]
+    starts = [[cispi(k / 4), cispi(k / 16 + l / 2)] for k in 0:7 for l in 0:3]
+    G = BufferedSystem(InterpretedSystem(F), zeros(ComplexF64, 2))
+    copied = HomotopyContinuation.worker_system(G)
+    @test copied.y !== G.y && copied.F.jac_ComplexF64 !== G.F.jac_ComplexF64
+    H = ParameterHomotopy(G, p, q)
+    @test HomotopyContinuation._default_workers(H) == Threads.nthreads(:default)
+    R = solve(H, starts; certify = :none, threading = false, show_progress = false)
+    @test nsolutions(R) == 32 && all(x -> norm(F(x, q)) < 1e-10, solutions(R))
+    for kw in ((;), (; threading = true), (; workers = 4))
+        T = solve(H, starts; certify = :none, show_progress = false, kw...)
+        @test [r.x for r in T.records] == [r.x for r in R.records]
+    end
+end

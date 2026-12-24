@@ -165,6 +165,10 @@ end
 end
 @inline _node(id::Int32) = _node_in(_current_arena(), id)
 
+# A closure in `_pool_slice_in` would box `pool` and make every access type unstable.
+@noinline _oversized_slice(arena::DAGArena, pool::ChunkedPool, idx::Int) =
+    lock(() -> @inbounds(pool.oversized[idx - pool.base_oversized]), arena.lock)
+
 @inline function _pool_slice_in(arena::DAGArena, ::Val{F}, empty_view, off::Int32, len::Int32) where {F}
     len == Int32(0) && return empty_view
     if off < Int32(0)
@@ -172,9 +176,7 @@ end
         while arena.parent !== nothing && idx <= getfield(arena, F).base_oversized
             arena = arena.parent::DAGArena
         end
-        pool = getfield(arena, F)
-        v = lock(arena.lock) do; @inbounds pool.oversized[idx - pool.base_oversized]; end
-        return @inbounds @view v[1:Int(len)]
+        return @inbounds @view _oversized_slice(arena, getfield(arena, F), idx)[1:Int(len)]
     end
     off64 = Int64(off)
     while arena.parent !== nothing && off64 <= getfield(arena, F).base_off
@@ -1206,6 +1208,9 @@ function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
     end
     seen
 end
+
+_has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
+    (nd.kind !== NK_ADD || all(t -> is_exact_num(last(t)), nd.add_terms))
 
 dag_node_count(ex::Symbolic) = length(_reachable_dag_ids((Expression(ex).id,)))
 dag_node_count(exs) = length(_reachable_dag_ids(Expression(e).id for e in exs))

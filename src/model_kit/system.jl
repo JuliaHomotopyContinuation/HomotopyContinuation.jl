@@ -373,7 +373,11 @@ function optimize(F::System)
            F.variable_groups, Pair{Variable,Expression}[lhs => horner(rhs, all_pref) for (lhs, rhs) in F.defs])
 end
 
+# `F` itself if all its numbers are exact already.
 function exact_system(F::System)
+    roots = Int32[e.id for e in F.expressions]
+    append!(roots, (rhs.id for (_, rhs) in F.defs))
+    all(id -> _has_exact_literals(_node(id)), _reachable_dag_ids(roots)) && return F
     memo = Dict{Int32,Expression}()
     new_defs = Pair{Variable,Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
     System(Expression[_exactify_dag!(memo, e.id) for e in F.expressions],

@@ -23,12 +23,12 @@ using Test, HomotopyContinuation
         @test isnothing(remaining((; kind = :checkpoint, source = :reused)))
         @test isnothing(remaining(batch(52, 80; stage = :endgame)))
         @test remaining(batch(53, 90; stage = :endgame)) == 1
-        @test isnothing(remaining(batch(54, 0; stage = :u_generation)))
-        @test remaining(batch(64, 20; stage = :u_generation)) == 40
+        @test isnothing(remaining(batch(54, 0; stage = :u_regeneration)))
+        @test remaining(batch(64, 20; stage = :u_regeneration)) == 40
         @test remaining(batch(65, 0)) == 40 # nested solve
         @test remaining(batch(66, 100)) == 40
-        @test remaining(batch(84, 50; stage = :u_generation)) == 30
-        @test isnothing(remaining(batch(85, 0; stage = :u_generation, leg = 2)))
+        @test remaining(batch(84, 50; stage = :u_regeneration)) == 30
+        @test isnothing(remaining(batch(85, 0; stage = :u_regeneration, leg = 2)))
         @test isnothing(remaining(target(90, 60))) # seed or resumed solutions
         @test remaining(target(95, 70)) == 15
         @test isnothing(remaining(target(100, 70; stagnant = 1)))

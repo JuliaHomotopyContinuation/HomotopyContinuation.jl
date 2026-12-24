@@ -1,7 +1,15 @@
 export project_witness, projection_fiber, projective_witness_sets, projective_nid,
     intersect_witness_sets, ed_critical_points, singular_locus, local_algebra, tangent_space
 
-"""Numerical tangent space at a zero. The tangent dimension can exceed the local dimension."""
+"""
+    tangent_space(F, x; rtol = 1e-10)
+    tangent_space(W::WitnessSet, x; rtol = 1e-10)
+
+Return a basis of the kernel of the Jacobian matrix at the zero `x`. Its dimension can exceed
+the local dimension. For a witness set, `x` must lie on the variety of `W`. Factors of the
+equations that do not vanish on `W` are left out. At a point on two components, the kernel can
+still be larger than the tangent space of `W`.
+"""
 function tangent_space(F, point::AbstractVector; rtol::Real = 1e-10)
     sys = _geometry_system(F)
     length(point) == nvariables(sys) || throw(DimensionMismatch("invalid point dimension"))
@@ -12,6 +20,10 @@ function tangent_space(F, point::AbstractVector; rtol::Real = 1e-10)
     A = Matrix{ComplexF64}(undef, m, n)
     ModelKit.evaluate_and_jacobian!(u, A, InterpretedSystem(sys), ComplexF64.(point))
     _nullspace(A; rtol)
+end
+function tangent_space(W::WitnessSet, x::AbstractVector; rtol::Real = 1e-10)
+    x in W || throw(ArgumentError("the point is not on the variety of the witness set"))
+    tangent_space(reduced_support(_component_system(W)), x; rtol)
 end
 
 """
@@ -74,6 +86,12 @@ Compute the intersection by imposing the diagonal in the product equations
 through substitution. Filter the resulting groups by numerical membership
 in each supplied witness set. Return the accepted components as a vector of
 witness sets. Groups whose membership is inconclusive are left out with a warning.
+
+Factors of the equations that do not vanish on the variety of an input are left out.
+Otherwise two components of the same system would have the same equations. If the equations
+have no such factors, a part of the intersection can stay hidden in a larger component of
+the combined equations. A warning tells you about this case.
+`X ∩ Y` is the same function.
 """
 function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...)
     r = _intersect_witness_sets_report(X, Y; kwargs...)
@@ -84,14 +102,33 @@ function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...)
             isempty(r.contradictions) ? "" : " (contradicting tests for $(length(r.contradictions)))",
             ". Pass `assume_complete = true` only with independent evidence of complete witness sets.")
     end
+    _warn_hidden(r)
     r.components
 end
+_warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be incomplete: ",
+    _count_string(length(r.hiding), "component"), " of the combined equations ",
+    length(r.hiding) == 1 ? "is" : "are", " larger than the expected intersection and can contain ",
+    "a part of it. Use equations that only one of the varieties satisfies")
+
+"""
+    W ∩ h
+    W ∩ V
+
+Intersect the variety of a witness set with the hypersurface `h = 0` or with the variety of
+another witness set. Return the irreducible components as a vector of witness sets. See
+[`intersect_hypersurface`](@ref) and [`intersect_witness_sets`](@ref) for options and reports.
+"""
+Base.intersect(X::WitnessSet, Y::WitnessSet; kwargs...) = intersect_witness_sets(X, Y; kwargs...)
+Base.intersect(W::WitnessSet, h::Symbolic; kwargs...) =
+    components(decompose(intersect_hypersurface(W, h; kwargs...)))
+Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 
 function _intersect_witness_sets_report(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     checkpoints = nothing, workers::Int = 1, assume_complete::Bool = false,
     show_progress = false, kwargs...)
     variables(X.system) == variables(Y.system) || throw(ArgumentError("different variable orders"))
-    F = System([ModelKit.inline_defs(X.system); ModelKit.inline_defs(Y.system)], variables(X.system))
+    F = System([ModelKit.inline_defs(_component_system(X)); ModelKit.inline_defs(_component_system(Y))],
+        variables(X.system))
     _with_progress(show_progress, :intersection, F, seed; mode = :intersect) do
         _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; kwargs...)
     end
@@ -101,6 +138,10 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
     D = nid(F; seed, checkpoints, workers, kwargs...)
     accepted, unresolved = WitnessSet[], WitnessSet[]
     contradictions = NamedTuple[]
+    # Every component of the intersection has at least this dimension. A larger component of
+    # the combined equations that is not in both varieties can contain a component of it.
+    expected = max(dim(X) + dim(Y) - ambient_dim(X), 0)
+    hiding = WitnessSet[]
     ntests = 2 * sum(W -> length(W.points), components(D); init = 0)
     tested = 0
     function test(Z, x)
@@ -122,9 +163,11 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
             push!(accepted, W)
         elseif !(:nonmember in checks_X) && !(:nonmember in checks_Y)
             push!(unresolved, W)
+        elseif dim(W) > expected
+            push!(hiding, W)
         end
     end
-    (; components = accepted, unresolved, contradictions, decomposition = D)
+    (; components = accepted, unresolved, hiding, contradictions, decomposition = D)
 end
 
 function _projective_chart(F, groups, seed)
@@ -238,7 +281,24 @@ end
 Add Jacobian minors of the expected rank. For nonreduced input this finds
 rank drops of the original equations. These are candidates for further
 local analysis. Rank alone does not establish an embedded component.
+
+`singular_locus(W)` returns the rank drops on the variety of the witness set `W`. The default
+of `expected_rank` is `codim(W)`. The intersection of `W` with other components of its
+equations also belongs to the result.
 """
+function singular_locus(W::WitnessSet; expected_rank::Int = codim(W), workers::Int = 1, kwargs...)
+    D = singular_locus(_component_system(W); expected_rank, workers, kwargs...)
+    _restrict_to(D, W; workers)
+end
+# Keep the components of `D` that lie on the variety of `W`.
+function _restrict_to(D::NumericalDecomposition, W::WitnessSet; workers::Int)
+    status = [[membership(W, x; workers) for x in V.points] for V in components(D)]
+    keep = [all(==(:member), s) for s in status]
+    any(s -> :inconclusive in s, status) &&
+        @warn "the membership test is inconclusive for a component of the singular locus"
+    NumericalDecomposition(D.system, D.sets, components(D)[keep],
+        [D.reports; (; stage = :restriction, status)], D.seed)
+end
 function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000, kwargs...)
     sys = _geometry_system(F)
     m, n = size(sys)
@@ -258,7 +318,19 @@ Find the Euclidean distance (ED) critical points: the isolated regular
 stationary points of the squared distance to `center` on a smooth
 complete intersection by Lagrange multipliers. Inspect the singular locus
 separately. Real critical points alone do not describe the topology.
+
+For a witness set `W` as first argument, return only the points on the variety of `W`. The
+equations of `W` must still present a complete intersection.
 """
+function ed_critical_points(W::WitnessSet, center::AbstractVector;
+        workers::Int = 1, kwargs...)
+    r = ed_critical_points(_component_system(W), center; workers, kwargs...)
+    on(x) = membership(W, x; workers)
+    status = on.(r.points)
+    :inconclusive in status && @warn "the membership test is inconclusive for a critical point"
+    EDCriticalPoints((; points = r.points[status .=== :member],
+        real_points = filter(x -> on(x) === :member, r.real_points), r.result, r.center))
+end
 function ed_critical_points(F, center::AbstractVector; kwargs...)
     sys = _geometry_system(F)
     m, n = size(sys)

@@ -26,6 +26,51 @@ end
 # The square or overdetermined system [F; slice rows] with the slice parameters.
 _slice_system(fam::_LinearSlices, F_orig, rng) = _build_slice_system(F_orig, fam.c, rng)
 
+# A square slice system for certified path tracking. It contains some of the equations F, or
+# combinations of them, the same for all slices. Call them G. A component X of V(F) is also a component of V(G).
+# A certified path consists of regular points of V(G). Each of them lies on one component
+# only, so a path that starts on X stays on X.
+_certifiable_slice_system(::_SliceFamily, F_orig, F_slice, points) = F_slice
+function _certifiable_slice_system(fam::_LinearSlices, F_orig, F_slice, points)
+    size(F_slice, 1) == fam.n && return F_slice
+    F = F_orig isa ModelKit.System ? F_orig : F_orig.system
+    k = fam.n - fam.c
+    rows = _regular_rows(F, k, points)
+    G = isnothing(rows) ? _integer_combinations(F, k) : F.expressions[rows]
+    _build_slice_system(ModelKit.System(G, ModelKit.variables(F)), fam.c)
+end
+
+# `k` equations of `F` whose gradients are independent at all `points`, or `nothing`.
+# Equations of low degree are preferred.
+function _regular_rows(F::ModelKit.System, k::Int, points)
+    m, n = size(F)
+    E, u = _evaluator(F), zeros(ComplexF64, m)
+    J = map(points) do x
+        U = zeros(ComplexF64, m, n)
+        ModelKit.evaluate_and_jacobian!(u, U, E, x)
+        for i in 1:m
+            s = LinearAlgebra.norm(view(U, i, :))
+            s > 0 && (U[i, :] ./= s)
+        end
+        U
+    end
+    independent(rows) = all(U -> _svdvals(U[rows, :])[end] > 1e-4, J)
+    rows = Int[]
+    for i in sortperm(ModelKit.degrees(F))
+        independent([rows; i]) && push!(rows, i)
+        length(rows) == k && return rows
+    end
+    nothing
+end
+
+# Combinations with small integers keep the coefficients exact and short.
+function _integer_combinations(F::ModelKit.System, k::Int)
+    m, rng = size(F, 1), Random.Xoshiro(0)
+    order = sortperm(ModelKit.degrees(F); rev = true)
+    [F.expressions[order[i]] + sum(rand(rng, (-3, -2, -1, 1, 2, 3)) * F.expressions[order[j]]
+        for j in (k + 1):m) for i in 1:k]
+end
+
 # The slice parameters that a trace translation moves.
 _slice_trace_indices(fam::_LinearSlices) = (fam.c * fam.n + 1):(fam.c * (fam.n + 1))
 

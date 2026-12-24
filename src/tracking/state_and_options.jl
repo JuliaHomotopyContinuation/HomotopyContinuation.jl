@@ -78,7 +78,9 @@ chosen by `floor`:
 - `:start_set`: `fᵢ = scale_floor · sᵢ`, where `sᵢ` is the median of `|xᵢ|` over the start
   solutions of the homotopy (set with [`set_scale!`](@ref)).
 Both variants scale with the coordinate, so the test is invariant under variable scaling
-`x → D x` (and Newton steps are invariant under equation scaling).
+`x → D x` (and Newton steps are invariant under equation scaling). There is one exception:
+if `sᵢ` is only rounding noise compared with the other coordinates, then `sᵢ` is replaced by
+the largest `sⱼ`.
 
 For square systems, `factorization = tag` selects a custom ComplexF64 Jacobian
 factorization. Define [`factorization_workspace`](@ref) for your tag type and
@@ -833,9 +835,27 @@ function compute_scale!(s::Vector{Float64}, starts)
 end
 
 function set_scale!(T::Tracker, @nospecialize(starts))
-    compute_scale!(T.s, starts)
+    _start_scale!(T.s, T.homotopy, starts)
     T
 end
+
+# A coordinate that vanishes on all start points is only zero up to rounding errors of the size
+# of the whole point. This noise is not a scale. Such a coordinate gets the scale of the whole
+# point. Then its weight is at least `scale_floor` times the norm of the point, as in version 2,
+# where this bound holds for all coordinates. Here coordinates may have different units.
+# A moving slice mixes the coordinates, so different units are not possible there.
+_noise_level(H) = unwrap_homotopy(H) isa AbstractSubspaceHomotopy ? 1e-8 : 1e-12
+
+function _replace_noise_scales!(s::Vector{Float64}, level::Float64)
+    m = maximum(s; init = 0.0)
+    for i in eachindex(s)
+        s[i] <= level * m && (s[i] = m)
+    end
+    s
+end
+
+_start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
+    _replace_noise_scales!(compute_scale!(s, starts), _noise_level(H))
 
 # Update Mᵢ with the accepted point x and recompute the weights. A coordinate whose weight
 # is zero gets the largest weight of the others (or 1).

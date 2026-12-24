@@ -23,6 +23,12 @@ export AbstractProjectionMap, LinearProjection, PolynomialMap, RationalMap,
 ## 1. Projection / Map Abstraction
 ##########################################################################
 
+"""
+    AbstractProjectionMap
+
+A map `π` from the variety of a system to ℂᵐ: a [`LinearProjection`](@ref), a
+[`PolynomialMap`](@ref) or a [`RationalMap`](@ref).
+"""
 abstract type AbstractProjectionMap end
 
 """
@@ -717,15 +723,65 @@ struct PseudoWitnessSet
     reports::Vector{NamedTuple}
 end
 
+"""
+    source_dim(PW::PseudoWitnessSet)
+
+Dimension of the variety `X` that is mapped.
+"""
 source_dim(PW::PseudoWitnessSet) = PW.source_dim
+"""
+    target_dim(PW::PseudoWitnessSet)
+
+Dimension of the space that contains the image. This is also `ambient_dim(PW)`.
+"""
 target_dim(PW::PseudoWitnessSet) = target_dim(PW.map)
+"""
+    image_dim(PW::PseudoWitnessSet)
+
+Dimension of the image. This is also `dim(PW)`.
+"""
 image_dim(PW::PseudoWitnessSet) = PW.image_dim
+"""
+    fiber_dim(PW::PseudoWitnessSet)
+
+Dimension of a general fiber, `source_dim(PW) - image_dim(PW)`.
+"""
 fiber_dim(PW::PseudoWitnessSet) = PW.fiber_dim
+"""
+    fiber_degree(PW::PseudoWitnessSet)
+
+Number of points of a general fiber on the fiber slice.
+"""
 fiber_degree(PW::PseudoWitnessSet) = PW.fiber_degree
+"""
+    image_points(PW::PseudoWitnessSet)
+
+The points of the image on the image slice. This is also `solutions(PW)`.
+"""
 image_points(PW::PseudoWitnessSet) = PW.images
+"""
+    lifts(PW::PseudoWitnessSet)
+
+For each point of `image_points(PW)` the vector of its lifts in `X`.
+"""
 lifts(PW::PseudoWitnessSet) = PW.lifts
+"""
+    projection_map(PW::PseudoWitnessSet)
+
+The map `π`, see [`AbstractProjectionMap`](@ref).
+"""
 projection_map(PW::PseudoWitnessSet) = PW.map
+"""
+    image_slice(PW::PseudoWitnessSet)
+
+The linear subspace `M` that cuts the image.
+"""
 image_slice(PW::PseudoWitnessSet) = PW.image_slice
+"""
+    fiber_slice(PW::PseudoWitnessSet)
+
+The linear subspace `N` that cuts a general fiber.
+"""
 fiber_slice(PW::PseudoWitnessSet) = PW.fiber_slice
 
 dim(PW::PseudoWitnessSet) = PW.image_dim
@@ -2682,8 +2738,8 @@ end
 function _update_pseudo_witness_panel!(p::_ProgressPanel, e, width::Int)
     k = e.kind
     if k === :pw_monodromy
-        if p.stage != "PROJECTED MONODROMY"
-            p.stage = "PROJECTED MONODROMY"
+        if p.stage != "finding projected points"
+            p.stage = "finding projected points"
             p.phase_start = e.elapsed
             p.phase_paths = 0
         end
@@ -2695,14 +2751,13 @@ function _update_pseudo_witness_panel!(p::_ProgressPanel, e, width::Int)
         p.preview = _throughput(e.paths - p.phase_paths, e.elapsed - p.phase_start, "paths")
         return "Edge $(e.loops)   $(best_n) pts   $(e.paths) paths   no growth $(e.stagnant)/$(e.limit)"
     elseif k === :pw_stage
-        lbl = e.stage === :certify ? "CERTIFICATION" : "PROJECTED TRACE"
-        p.stage = lbl
+        p.stage = e.stage === :certify ? "certifying" : "projected trace test"
         p.activity = "$(_label(e.stage))   " * _quantity(e.count, "point")
         p.detail = _quantity(e.paths, "total path")
         p.preview = ""
         return p.activity
     elseif k === :finish
-        p.stage = "RESULT"
+        p.stage = "done"
         p.layer = p.activity = p.detail = p.preview = ""
         p.warning = e.coverage === :partial
         empty!(p.completed)

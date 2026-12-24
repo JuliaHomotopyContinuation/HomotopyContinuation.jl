@@ -11,7 +11,7 @@ separately. See the [research report](../../docs/numerical_algebraic_geometry.md
 for the algorithms and the proposed acceptance tests.
 
 The [restart example](checkpoints.jl) uses two paths and three legs of
-u-generation. See the [commands and expected results](../../docs/checkpoints.md).
+u-regeneration. See the [commands and expected results](../../docs/checkpoints.md).
 
 The tables contain the measurements for each seed from
 [Bertini](results/bertini.tsv), [HomotopyContinuation.jl](results/hc.tsv),

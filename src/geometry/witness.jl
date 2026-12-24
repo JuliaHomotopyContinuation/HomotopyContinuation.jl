@@ -1,5 +1,5 @@
 export WitnessSet, NumericalDecomposition, witness_set, witness_superset,
-    numerical_irreducible_decomposition, nid, witness_sets, components, ncomponents,
+    numerical_irreducible_decomposition, nid, witness_sets, witness_supersets, components, ncomponents,
     move_slice, sample, membership, decompose, reduced_support
 
 const _Point = Vector{ComplexF64}
@@ -48,13 +48,25 @@ struct NumericalDecomposition
     reports::Vector{NamedTuple}
     seed::UInt64
 end
-# HomotopyContinuation uses the unsplit set order for component group certificates. Keep
-# that order for the original no-argument call.
-function witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing)
-    isnothing(dim) && isnothing(dims) && return D.sets
-    _components_by_dimension(D, dim, dims)
-end
-witness_sets(D::NumericalDecomposition, d::Int) = witness_sets(D; dim = d)
+"""
+    witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
+    witness_sets(D::NumericalDecomposition, dim::Int; only_irreducible = true)
+
+Return a dictionary from the dimension to the witness sets of the irreducible components of
+that dimension. `dim` or `dims` specify the dimensions that should be considered. With
+`only_irreducible = false` include the groups of points without a passed trace test.
+See [`witness_supersets`](@ref) for the witness sets before the decomposition.
+"""
+witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
+    _components_by_dimension(D, dim, dims; only_irreducible)
+witness_sets(D::NumericalDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
+"""
+    witness_supersets(D::NumericalDecomposition)
+
+Return the vector of witness sets before the decomposition into irreducible components, at
+most one for each dimension and system of equations.
+"""
+witness_supersets(D::NumericalDecomposition) = D.sets
 
 function _components_by_dimension(D, d, dims; only_irreducible = false)
     isnothing(d) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
@@ -68,15 +80,74 @@ function _components_by_dimension(D, d, dims; only_irreducible = false)
     end
     groups
 end
+"""
+    degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    degrees(D::NumericalDecomposition, dim::Int; only_irreducible = false)
+
+Return a dictionary from the dimension to the degrees of the components of that dimension.
+"""
 function ModelKit.degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
     Dict(k => degree.(ws) for (k, ws) in _components_by_dimension(D, dim, dims; only_irreducible))
 end
+ModelKit.degrees(D::NumericalDecomposition, d::Int; kwargs...) = ModelKit.degrees(D; dim = d, kwargs...)
+"""
+    ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    ncomponents(D::NumericalDecomposition, dim::Int; only_irreducible = false)
+
+Return the number of components of `D`. `dim` or `dims` specify the dimensions that should be
+considered. With `only_irreducible = true` count only components with a passed trace test.
+`n_components` is the same function.
+"""
 ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false) =
     sum(length, values(_components_by_dimension(D, dim, dims; only_irreducible)); init = 0)
 
 ncomponents(D::NumericalDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
-components(D::NumericalDecomposition) = D.components
-components(D::NumericalDecomposition, d::Int) = filter(W -> dim(W) == d, D.components)
+"""
+    components(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    components(D::NumericalDecomposition, dim::Int; only_irreducible = false)
+
+Return the components of `D` as a vector of witness sets. `dim` or `dims` specify the
+dimensions that should be considered. With `only_irreducible = true` return only components
+with a passed trace test.
+
+You can also use `D` as a collection of its components: `for W in D`, `length(D)`,
+`isempty(D)` and `collect(D)`. If `D` is not decomposed, for example the result of
+[`regenerate`](@ref), these functions use the witness sets before the decomposition.
+"""
+function components(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    isnothing(dim) && isnothing(dims) && !only_irreducible && return D.components
+    isnothing(dim) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
+    filter(D.components) do W
+        k = codim(W.slice)
+        (isnothing(dim) || k == dim) && (isnothing(dims) || k in dims) &&
+            (!only_irreducible || is_irreducible(W) === true)
+    end
+end
+components(D::NumericalDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
+
+_parts(D::NumericalDecomposition) =
+    isempty(D.components) ? filter(W -> !isempty(W.points), D.sets) : D.components
+Base.length(D::NumericalDecomposition) = length(_parts(D))
+Base.isempty(D::NumericalDecomposition) = isempty(_parts(D))
+Base.eltype(::Type{NumericalDecomposition}) = WitnessSet
+function Base.iterate(D::NumericalDecomposition, (parts, i) = (_parts(D), 1))
+    i > length(parts) ? nothing : (parts[i], (parts, i + 1))
+end
+
+"""
+    dim(D::NumericalDecomposition)
+
+Return the largest dimension of a component of `D`, or `-1` if there is no component.
+"""
+dim(D::NumericalDecomposition) = maximum(dim, _parts(D); init = -1)
+"""
+    degree(D::NumericalDecomposition)
+
+Return the degree of the variety: the sum of the degrees of the components of dimension
+`dim(D)`. The multiplicities do not count. Use [`degrees`](@ref) for all components.
+"""
+ModelKit.degree(D::NumericalDecomposition) =
+    sum(degree, Iterators.filter(W -> dim(W) == dim(D), _parts(D)); init = 0)
 function Base.show(io::IO, D::NumericalDecomposition)
     n = length(D.components)
     if n == 0
@@ -156,80 +227,101 @@ function _sliced_system(F, L)
         variable_groups = F.variable_groups)
 end
 
-# Precompiled residual + row-scale checker for batch `_on_system` checks (avoids
-# recompiling `InterpretedSystem(F)` and `exponents_coefficients` per point).
-struct _OnSystemChecker
+# The evaluator of `support` together with the equations of the slice, and its parameters.
+# All slices of the same dimension share it.
+_slice_equations(support::System, L::LinearSubspace) = codim(L) == 0 ? (_evaluator(support), nothing) :
+    (_build_slice_system(support, codim(L)), _subspace_to_params(L))
+
+# An evaluator, its parameters and the absolute values of the coefficients of each row.
+struct _RowScaleSpec
     sys::System
     interp::InterpretedSystem
-    exps::Union{Nothing,Vector{Matrix{Int32}}}
-    abs_cfs::Union{Nothing,Vector{Vector{Float64}}}
-    u_buf::Vector{ComplexF64}
-    ax_buf::Vector{Float64}
+    p::Union{Nothing,Vector{ComplexF64}}
+    terms::Union{Nothing,Vector{Tuple{Matrix{Int},Vector{Float64}}}}
 end
 
-function _OnSystemChecker(F::System)
-    m, n = size(F)
-    interp = InterpretedSystem(F)
-    exps = nothing
-    abs_cfs = nothing
-    if ModelKit.is_polynomial(F)
-        vars = variables(F)
-        es = Vector{Matrix{Int32}}(undef, m)
-        cs = Vector{Vector{Float64}}(undef, m)
-        ok = true
-        for (idx, f) in enumerate(expressions(F))
-            try
-                E, C = exponents_coefficients(f, vars)
-                es[idx] = Int32.(E)
-                cs[idx] = Float64[abs(ComplexF64(c)) for c in C]
-            catch
-                ok = false
-                break
-            end
-        end
-        if ok
-            exps = es
-            abs_cfs = cs
-        end
+_row_scale_spec(sys::System) = _RowScaleSpec(sys, _evaluator(sys), nothing, _row_terms(sys))
+
+# The rows of `support` followed by those of the slice `L`.
+function _row_scale_spec(support::System, L::LinearSubspace)
+    F, p = _slice_equations(support, L)
+    terms = _row_terms(support)
+    if !isnothing(terms)
+        n = ambient_dim(L)
+        E = [Matrix{Int}(LinearAlgebra.I, n, n) zeros(Int, n)]
+        terms = [terms; [(E, [abs.(ComplexF64.(L.A[i, :])); abs(ComplexF64(L.b[i]))]) for i in 1:codim(L)]]
     end
-    _OnSystemChecker(F, interp, exps, abs_cfs, Vector{ComplexF64}(undef, m), Vector{Float64}(undef, n))
+    _RowScaleSpec(F.system, F, p, terms)
 end
 
-function _worker_on_system_checker(chk::_OnSystemChecker)
-    _OnSystemChecker(chk.sys, worker_system(chk.interp), chk.exps, chk.abs_cfs,
-        similar(chk.u_buf), similar(chk.ax_buf))
+_row_terms(sys::System) = something(ModelKit.solver_cache!(sys, :row_terms) do
+    ModelKit.is_polynomial(sys) && _estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
+    vars = variables(sys)
+    try
+        Some(Tuple{Matrix{Int},Vector{Float64}}[
+            let (E, C) = exponents_coefficients(f, vars)
+                (E, Float64[abs(ComplexF64(c)) for c in C])
+            end for f in expressions(sys)
+        ])
+    catch err
+        err isa ModelKit.PolynomialError || rethrow()
+        Some(nothing)
+    end
+end)
+
+function _row_scales_at(spec::_RowScaleSpec, x::AbstractVector)
+    m, n = size(spec.sys)
+    scales = Vector{Float64}(undef, m)
+    if spec.terms !== nothing
+        ax = Float64[max(1.0, Float64(abs(x[i]))) for i in 1:n]
+        @inbounds for r in 1:m
+            E, C = spec.terms[r]
+            s = 0.0
+            for j in eachindex(C)
+                t = C[j]
+                for i in 1:n
+                    e = E[i, j]
+                    e == 0 || (t *= ax[i]^e)
+                end
+                s += t
+            end
+            scales[r] = s
+        end
+        return scales
+    end
+    # Fallback for huge DAGs: scale by Jacobian row norm * max(1, ‖x‖_∞).
+    u = Vector{ComplexF64}(undef, m)
+    U = Matrix{ComplexF64}(undef, m, n)
+    xf = ComplexF64[ComplexF64(z) for z in x]
+    ModelKit.evaluate_and_jacobian!(u, U, spec.interp, xf, spec.p)
+    xnorm = max(1.0, LinearAlgebra.norm(xf, Inf))
+    @inbounds for r in 1:m
+        rn = 0.0
+        for c in 1:n
+            rn += abs2(U[r, c])
+        end
+        scales[r] = max(1.0, sqrt(rn) * xnorm, abs(u[r]))
+    end
+    scales
 end
+
+# Residual check with the scale of each row for many points.
+struct _OnSystemChecker
+    spec::_RowScaleSpec
+    u::Vector{ComplexF64}
+end
+_OnSystemChecker(spec::_RowScaleSpec) = _OnSystemChecker(spec, Vector{ComplexF64}(undef, size(spec.sys, 1)))
+_OnSystemChecker(F::System) = _OnSystemChecker(_row_scale_spec(F))
+_OnSystemChecker(support::System, L::LinearSubspace) = _OnSystemChecker(_row_scale_spec(support, L))
+_worker_on_system_checker(chk::_OnSystemChecker) = _OnSystemChecker(_RowScaleSpec(chk.spec.sys,
+    worker_system(chk.spec.interp), chk.spec.p, chk.spec.terms))
 
 function _on_system(chk::_OnSystemChecker, x; tol = 1e-8)
     all(isfinite, x) || return false
-    exps = chk.exps
-    abs_cfs = chk.abs_cfs
-    (exps === nothing || abs_cfs === nothing) && return _on_system(chk.sys, x; tol)
-    u = chk.u_buf
-    ModelKit.evaluate!(u, chk.interp, x, nothing)
-    ax = chk.ax_buf
-    @inbounds for i in eachindex(ax)
-        a = abs(x[i])
-        ax[i] = a > 1.0 ? a : 1.0
-    end
-    @inbounds for row in eachindex(u)
-        v = u[row]
-        iszero(v) && continue
-        E = exps[row]
-        C = abs_cfs[row]
-        scale = 0.0
-        for j in eachindex(C)
-            mon = C[j]
-            for i in eachindex(ax)
-                e = E[i, j]
-                e == 0 && continue
-                mon *= ax[i]^e
-            end
-            scale += mon
-        end
-        isfinite(scale) && abs(v) <= tol * scale || return false
-    end
-    true
+    ModelKit.evaluate!(chk.u, chk.spec.interp, x, chk.spec.p)
+    all(iszero, chk.u) && return true
+    scales = _row_scales_at(chk.spec, x)
+    all(i -> iszero(chk.u[i]) || (isfinite(scales[i]) && abs(chk.u[i]) <= tol * scales[i]), eachindex(chk.u))
 end
 
 # Use a scale for each row so that a small coefficient alone cannot pass a test.
@@ -278,14 +370,19 @@ function _witness_square(support, L, certify_overdetermined)
     _sliced_system(System(rows, variables(support)), L)
 end
 
+# Certify on the square system if there is one, and on all equations otherwise.
+_certify_witnesses(spec::_RowScaleSpec, square, points; workers) = isnothing(square) ?
+    certify(spec.interp, points, spec.p; workers) : certify(_evaluator(square), points; workers)
+
 function _checked_set(original, support, L, points; coverage = :supplied, trace_status = :untested,
         workers::Int = 1, square = nothing)
-    S = _sliced_system(support, L)
-    size(S, 1) >= size(S, 2) || throw(ArgumentError("insufficient equations for this slice"))
+    length(variables(support)) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
+    length(support) >= dim(L) || throw(ArgumentError("insufficient equations for this slice"))
     P = _Point[_Point(x) for x in points]
-    all(x -> length(x) == nvariables(S) && _on_system(S, x), P) ||
+    checker = _OnSystemChecker(support, L)
+    all(x -> length(x) == ambient_dim(L) && _on_system(checker, x), P) ||
         throw(ArgumentError("invalid point on witness slice"))
-    C = certify(something(square, S), P; workers)
+    C = _certify_witnesses(checker.spec, square, P; workers)
     ndistinct_certified(C) == length(P) && distinctness_proven(C) ||
         throw(ArgumentError("could not establish distinct regular witnesses"))
     if !ModelKit.is_polynomial(original)
@@ -296,7 +393,35 @@ function _checked_set(original, support, L, points; coverage = :supplied, trace_
     _witness_with_proof(original, support, L, P, C, coverage, trace_status, square)
 end
 
-"""Check supplied regular witnesses against the system and the affine slice."""
+# The equations of `W` without the factors that vanish at none of the witness points.
+# The variety of `W` stays a component, but other components on these factors disappear.
+function _component_system(W::WitnessSet)
+    (isempty(W.points) || !ModelKit.is_polynomial(W.system)) && return W.system
+    vars = variables(W.system)
+    rows = Expression[Expression(f) for f in ModelKit.inline_defs(W.system)]
+    short = map(rows) do f
+        node = ModelKit._node(f.id)
+        node.kind === ModelKit.NK_MUL || return f
+        all(((_, e),) -> e > 0, node.mul_factors) || return f
+        factors = [ModelKit._expr_from_id(i)^e for (i, e) in node.mul_factors]
+        keep = filter(factors) do g
+            G = System([g], vars)
+            any(x -> _on_system(G, x), W.points)
+        end
+        isempty(keep) || length(keep) == length(factors) ? f : prod(keep)
+    end
+    short == rows ? W.system : System(unique(short), vars)
+end
+function _component_witness(W::WitnessSet; workers::Int = 1)
+    sys = _component_system(W)
+    sys === W.system && return W
+    support = reduced_support(sys)
+    # An overdetermined system is certified on a square subsystem.
+    square = _witness_square(support, W.slice, false)
+    _checked_set(sys, support, W.slice, W.points; W.coverage, W.trace_status, workers, square)
+end
+
+# Check the given points against the system and the slice.
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
     target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading))
     sys = _geometry_system(_slice_system(F), target_parameters)
@@ -316,19 +441,31 @@ end
 
 # Keep the highest-degree rows and mix the remaining rows into them.
 # Preserve any `fixed` trailing rows (e.g. projective patches/cuts) untouched.
-function _square_rows(support, k, rng; fixed::Int = 0)
-    all_rows = expressions(support)
-    m = length(all_rows)
+# The coefficients of `k` generic combinations of the rows of `support`. The first rows are
+# those of the highest degrees. The last `fixed` rows are kept as they are.
+function _squaring_matrix(support, k, rng; fixed::Int = 0)
+    m = length(support)
     k <= m || throw(ArgumentError("not enough equations for codimension $k"))
-    use_fixed = fixed > 0 && fixed <= k && fixed < m && m > k
-    n_flex = use_fixed ? m - fixed : m
-    k_flex = use_fixed ? k - fixed : k
-    ordered = all_rows[1:n_flex][sortperm(degrees(support)[1:n_flex]; rev = true)]
-    target = ordered[1:k_flex]
-    for i in 1:k_flex, j in (k_flex + 1):n_flex
-        target[i] += randn(rng, ComplexF64) * ordered[j]
+    use_fixed = 0 < fixed <= k && fixed < m && m > k
+    n_flex, k_flex = use_fixed ? (m - fixed, k - fixed) : (m, k)
+    order = sortperm(degrees(support)[1:n_flex]; rev = true)
+    R = zeros(ComplexF64, k, m)
+    for i in 1:k_flex
+        R[i, order[i]] = 1
+        for j in (k_flex + 1):n_flex
+            R[i, order[j]] = randn(rng, ComplexF64)
+        end
     end
-    use_fixed ? vcat(target, all_rows[(n_flex + 1):m]) : target
+    for i in 1:(k - k_flex)
+        R[k_flex + i, n_flex + i] = 1
+    end
+    R
+end
+
+function _square_rows(support, k, rng; fixed::Int = 0)
+    f, R = expressions(support), _squaring_matrix(support, k, rng; fixed)
+    Expression[sum(isone(R[i, j]) ? f[j] : R[i, j] * f[j] for j in eachindex(f) if !iszero(R[i, j]);
+        init = Expression(0)) for i in 1:k]
 end
 
 function _dedup_certified_indices(C::CertificationResult, positions = eachindex(C.classes))
@@ -391,7 +528,7 @@ function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSub
     M = deg + 1
     u0 = ComplexF64.(L.u0)
     v = ComplexF64[ComplexF64(L.Y[i, 1]) for i = 1:n]
-    f_int = InterpretedSystem(support)
+    f_int = _evaluator(support)
     x_buf = Vector{ComplexF64}(undef, n)
     y_buf = Vector{ComplexF64}(undef, 1)
 
@@ -508,11 +645,10 @@ function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSub
 
     P = _Point[u0 .+ r .* v for r in roots]
     full = _sliced_system(support, L)
-    chk = _OnSystemChecker(full)
+    chk = _OnSystemChecker(support, L)
     all(p -> _on_system(chk, p), P) || return nothing
 
-    original = InterpretedSystem(full)
-    certs = certify(original, P; workers)
+    certs = _certify_witnesses(chk.spec, nothing, P; workers)
     (ndistinct_certified(certs) == deg && distinctness_proven(certs)) || return nothing
 
     P_cert = _Point[copy(cert.solution) for cert in certificates(certs)]
@@ -560,8 +696,8 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
             checkpoints, batch_size, checkpoint_revision)
     end
     full = _sliced_system(support, L)
-    original = InterpretedSystem(full)
-    chk_full = _OnSystemChecker(full)
+    original = _evaluator(full)
+    chk_full = _OnSystemChecker(support, L)
     statuses = [r.kind === :none ? r.status : r.kind for r in R.records]
     for (i, r) in enumerate(R.records)
         _is_unconfirmed_infinity(r) && (statuses[i] = :unconfirmed_infinity)
@@ -752,6 +888,9 @@ _normalize_dimensions(@nospecialize(dimensions)) =
 Slice each dimension independently. Retain all path outcomes in `reports`.
 The regular candidates still need a decomposition. A failed or singular path
 can leave a dimension unresolved, even if its list of regular points is empty.
+
+With `slice = L` only the linear subspace `L` is used, and the dimension is `codim(L)`.
+The equations can be rational. Points at which a denominator can vanish are removed.
 """
 Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
@@ -761,10 +900,11 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
     certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
-    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
+    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0,
+    slice::Union{Nothing,LinearSubspace} = nothing)
     _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
         checkpoints, checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions),
-        batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
+        batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows, slice)
 end
 
 Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize(F),
@@ -772,12 +912,25 @@ Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize
     start_system::Symbol, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
     retry::Bool, certify_overdetermined::Bool, max_codim::Int,
-    @nospecialize(endgame_options), fixed_rows::Int)
+    @nospecialize(endgame_options), fixed_rows::Int, slice::Union{Nothing,LinearSubspace})
+    original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
+    sys = _numerator_system(original)
+    rational = sys !== original
+    # The exclusion of poles needs boxes for all equations.
+    cert_od = certify_overdetermined || rational
     with_single_blas_thread() do
         _with_progress(progress, :slices, F, seed) do
-            _witness_superset_impl(F, target_parameters, seed, start_system, workers, checkpoints,
-                checkpoint_revision, max_paths, dimensions, batch_size, retry,
-                certify_overdetermined, max_codim, endgame_options, fixed_rows)
+            D = if isnothing(slice)
+                _witness_superset_impl(sys, nothing, seed, start_system, workers, checkpoints,
+                    checkpoint_revision, max_paths, dimensions, batch_size, retry,
+                    cert_od, max_codim, endgame_options, fixed_rows)
+            else
+                isnothing(dimensions) || throw(ArgumentError("specify dimensions or slice"))
+                _witness_superset_on_slice(sys, slice, seed, start_system, workers, checkpoints,
+                    checkpoint_revision, max_paths, batch_size, retry, cert_od,
+                    endgame_options, fixed_rows)
+            end
+            rational ? _restrict_rational_domain(D, original) : D
         end
     end
 end
@@ -827,40 +980,120 @@ Base.@nospecializeinfer @noinline function _witness_superset_impl(@nospecialize(
             isnothing(dimensions) || n-k in dimensions || continue
             step += 1
             _progress(:layer; stage = :slice, step, total, dimension = n-k)
-            W, report = _slice_with_retry_impl(sys, support, L, local_seed, retry,
+            _slice_layer!(sets, reports, sys, support, L, local_seed, retry,
                 start_system, workers, checkpoints, checkpoint_revision, max_paths, batch_size,
                 certify_overdetermined, endgame_options, eff_fixed)
-            layer, report = if retry && (!isempty(report.result.clusters) ||
-                    (!isempty(sets) && !isempty(report.result.unsure)))
-                _progress(:singular; dimension = n-k, count = length(report.result.clusters))
-                _resolve_slice_impl(W, report, sets, local_seed, workers, checkpoints, checkpoint_revision)
-            else
-                (isempty(W.points) ? WitnessSet[] : [W]), report
-            end
-            _progress(:witnesses; dimension = n-k, count = sum(degree, layer; init = 0),
-                report.coverage, remaining = nothing)
-            push!(reports, report)
-            append!(sets, layer)
         end
     end
     NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
-"""Compute regular witnesses of the requested dimension on a generic slice."""
-Base.@nospecializeinfer function witness_set(@nospecialize(F); dim::Int,
-    @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
-    seed::Integer = 0, start_system::Symbol = :total_degree,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
-    checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int), batch_size::Int = 64,
-    retry::Bool = true, certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
-    @nospecialize(endgame_options = :auto), fixed_rows::Int = 0)
-    D = _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
-        checkpoints, checkpoint_revision, Int(max_paths), Int[dim], batch_size, retry,
-        certify_overdetermined, Int(max_codim), endgame_options, fixed_rows)
-    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $dim"))
+# Solve on one slice and append the witness sets and the report.
+function _slice_layer!(sets, reports, sys, support, L, seed::UInt64, retry::Bool, start_system,
+        workers, @nospecialize(checkpoints), checkpoint_revision, max_paths, batch_size,
+        certify_overdetermined, @nospecialize(endgame_options), fixed_rows)
+    W, report = _slice_with_retry_impl(sys, support, L, seed, retry,
+        start_system, workers, checkpoints, checkpoint_revision, max_paths, batch_size,
+        certify_overdetermined, endgame_options, fixed_rows)
+    layer, report = if retry && (!isempty(report.result.clusters) ||
+            (!isempty(sets) && !isempty(report.result.unsure)))
+        _progress(:singular; dimension = codim(L), count = length(report.result.clusters))
+        _resolve_slice_impl(W, report, sets, seed, workers, checkpoints, checkpoint_revision)
+    else
+        (isempty(W.points) ? WitnessSet[] : [W]), report
+    end
+    _progress(:witnesses; dimension = codim(L), count = sum(degree, layer; init = 0),
+        report.coverage, remaining = nothing)
+    push!(reports, report)
+    append!(sets, layer)
+end
+
+function _witness_superset_on_slice(F, L::LinearSubspace, seed::UInt64, start_system, workers,
+        @nospecialize(checkpoints), checkpoint_revision, max_paths, batch_size, retry,
+        certify_overdetermined, @nospecialize(endgame_options), fixed_rows)
+    batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
+    sys = _geometry_system(F)
+    support = reduced_support(sys)
+    nvariables(sys) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
+    length(support) >= dim(L) || throw(ArgumentError("insufficient equations for this slice"))
+    sets, reports = WitnessSet[], NamedTuple[]
+    if dim(L) == 0
+        # The slice is a point.
+        _on_system(support, L.u0) &&
+            push!(sets, _checked_set(sys, support, L, [L.u0]; workers))
+    else
+        fixed = length(support) == length(sys) ? fixed_rows : 0
+        _progress(:layer; stage = :slice, step = 1, total = 1, dimension = codim(L))
+        _slice_layer!(sets, reports, sys, support, L, seed, retry, start_system, workers,
+            checkpoints, checkpoint_revision, max_paths, batch_size, certify_overdetermined,
+            endgame_options, fixed)
+    end
+    NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
+end
+
+# The corank of the Jacobian matrix at a random point. All components have at least this dimension.
+function _generic_corank(F::System, seed)
+    E = InterpretedSystem(F)
+    m, n = size(E)
+    u, U = zeros(ComplexF64, m), zeros(ComplexF64, m, n)
+    evaluate_and_jacobian!(u, U, E, randn(Random.Xoshiro(seed), ComplexF64, n), nothing)
+    foreach(row -> iszero(row) || LinearAlgebra.normalize!(row), eachrow(U))
+    n - LinearAlgebra.rank(U; rtol = 1e-10)
+end
+
+"""
+    witness_set(F; dim, codim, seed = 0, options...)
+
+Compute a [`WitnessSet`](@ref) of dimension `dim` on a random slice. The equations can be
+polynomial or rational. Without `dim` and `codim` the dimension is the corank of the Jacobian
+matrix of `F` at a random point. Every component of `F = 0` has at least this dimension.
+
+    witness_set(F, L::LinearSubspace; options...)
+
+Use the slice `L`. The dimension is `codim(L)`. If `L` is not generic, points can be missing.
+
+    witness_set(W::WitnessSet, L::LinearSubspace; options...)
+
+Move `W` to the slice `L`. This is [`move_slice`](@ref).
+
+    witness_set(F, L::LinearSubspace, points)
+
+Check given points on the slice `L`. They must be regular solutions of `F = 0`.
+
+The options are those of [`witness_superset`](@ref).
+
+# Example
+```julia-repl
+julia> @var x y;
+
+julia> F = System([x^2 + y^2 - 5], [x, y]);
+
+julia> dim(witness_set(F)), degree(witness_set(F))
+(1, 2)
+
+julia> W = witness_set(F, LinearSubspace([1 1], [-1]));
+
+julia> sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
+true
+```
+"""
+function witness_set(F; dim::Union{Nothing,Integer} = nothing,
+        codim::Union{Nothing,Integer} = nothing, target_parameters = nothing,
+        seed::Integer = 0, kwargs...)
+    isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
+    sys = _specialize_parameters(_slice_system(F), target_parameters)
+    d = !isnothing(dim) ? Int(dim) :
+        !isnothing(codim) ? nvariables(sys) - Int(codim) : _generic_corank(sys, seed)
+    _only_witness_set(witness_superset(sys; dimensions = (d,), seed, kwargs...), d)
+end
+witness_set(F, L::LinearSubspace; kwargs...) =
+    _only_witness_set(witness_superset(_slice_system(F); slice = L, kwargs...), codim(L))
+witness_set(W::WitnessSet, L::LinearSubspace; kwargs...) = move_slice(W, L; kwargs...)
+
+function _only_witness_set(D::NumericalDecomposition, d::Int)
+    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $d"))
     length(D.sets) == 1 || throw(ArgumentError(
-        "dimension $dim has multiple tracking systems. Use witness_superset(F; dimensions=($dim,)).sets"))
+        "dimension $d has multiple tracking systems. Use witness_superset with the same arguments"))
     only(D.sets)
 end
 
@@ -868,7 +1101,18 @@ export n_components, system, linear_subspace, is_irreducible, trace_test, sample
 
 const n_components = ncomponents
 seed(D::NumericalDecomposition) = D.seed
+"""
+    system(W)
+
+Return the system of a witness set, a pseudo-witness set or a decomposition.
+"""
 system(W::Union{WitnessSet,NumericalDecomposition}) = W.system
+"""
+    linear_subspace(W)
+
+Return the linear subspace of the witness set `W`. For a pseudo-witness set this is the
+image slice.
+"""
 linear_subspace(W::WitnessSet) = W.slice
 
 """Return true for a numerical trace pass or a single isolated point, and :undecided otherwise."""

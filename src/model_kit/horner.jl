@@ -86,6 +86,7 @@ function _best_jacobian_ir(
     exprs::Vector{Expression},
     vars::Vector{Variable};
     defs::Vector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
+    optimize::Bool = true,
 )
     odim, n = length(exprs), length(vars)
     large = odim * n > _COLORED_AD_MN_THRESHOLD
@@ -97,6 +98,12 @@ function _best_jacobian_ir(
         @inline function _pick!(exs)
             cand = intermediate_representation(exs; output_dim = odim)
             length(cand) < length(ir_best) && (ir_best = cand)
+        end
+        # The derivatives of the Horner form are often as short as the best program below.
+        if !optimize
+            hexprs, _ = horner_factor_expressions(exprs, vars)
+            _pick!(vcat(hexprs, vec(differentiate(hexprs, vars))))
+            return ir_best
         end
         J_raw = vec(differentiate(exprs, vars))
         _pick!(vcat(exprs, J_raw))

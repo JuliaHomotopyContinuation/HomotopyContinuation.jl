@@ -54,7 +54,6 @@ mutable struct ToricHomotopy <: AbstractSolverHomotopy
 end
 
 Base.size(H::ToricHomotopy) = (H.table.n, H.table.n)
-has_worker_homotopy(::ToricHomotopy) = true
 function worker_homotopy(H::ToricHomotopy)
     ToricHomotopy(
         H.table, H.cell_c_hat, H.cell_m_hat, H.cell_ρ, H.cell_e, H.has_cell_gauge,

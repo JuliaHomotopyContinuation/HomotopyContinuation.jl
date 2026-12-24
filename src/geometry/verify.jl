@@ -5,72 +5,10 @@
 # - Exact DD affine-plane check for degree-1 linear components
 # - Cached parallel trace helper for intermediate subset checks
 
-struct _RowScaleSpec
-    sys::System
-    interp::InterpretedSystem
-    terms::Union{Nothing,Vector{Tuple{Matrix{Int},Vector{Float64}}}}
-end
-
-function _row_scale_spec(sys::System)
-    interp = InterpretedSystem(sys)
-    terms = if ModelKit.is_polynomial(sys) && _estimate_expanded_terms(sys, 20_000) <= 20_000
-        vars = variables(sys)
-        try
-            Tuple{Matrix{Int},Vector{Float64}}[
-                let (E, C) = exponents_coefficients(f, vars)
-                    (E, Float64[abs(ComplexF64(c)) for c in C])
-                end for f in expressions(sys)
-            ]
-        catch err
-            err isa ModelKit.PolynomialError || rethrow()
-            nothing
-        end
-    else
-        nothing
-    end
-    _RowScaleSpec(sys, interp, terms)
-end
-
-function _row_scales_at(spec::_RowScaleSpec, x::AbstractVector)
-    m, n = size(spec.sys)
-    scales = Vector{Float64}(undef, m)
-    if spec.terms !== nothing
-        ax = Float64[max(1.0, Float64(abs(x[i]))) for i in 1:n]
-        @inbounds for r in 1:m
-            E, C = spec.terms[r]
-            s = 0.0
-            for j in eachindex(C)
-                t = C[j]
-                for i in 1:n
-                    e = E[i, j]
-                    e == 0 || (t *= ax[i]^e)
-                end
-                s += t
-            end
-            scales[r] = s
-        end
-        return scales
-    end
-    # Fallback for huge DAGs: scale by Jacobian row norm * max(1, ‖x‖_∞).
-    u = Vector{ComplexF64}(undef, m)
-    U = Matrix{ComplexF64}(undef, m, n)
-    xf = ComplexF64[ComplexF64(z) for z in x]
-    ModelKit.evaluate_and_jacobian!(u, U, spec.interp, xf, nothing)
-    xnorm = max(1.0, LinearAlgebra.norm(xf, Inf))
-    @inbounds for r in 1:m
-        rn = 0.0
-        for c in 1:n
-            rn += abs2(U[r, c])
-        end
-        scales[r] = max(1.0, sqrt(rn) * xnorm, abs(u[r]))
-    end
-    scales
-end
-
 function _dd_scaled_residual(spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
         u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1)))
     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) || return Inf
-    ModelKit.evaluate!(u_dd, spec.interp, x_dd, nothing)
+    ModelKit.evaluate!(u_dd, spec.interp, x_dd, spec.p)
     scales = _row_scales_at(spec, x_dd)
     worst = 0.0
     @inbounds for i in eachindex(u_dd)
@@ -84,8 +22,10 @@ function _dd_scaled_residual(spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
     worst
 end
 
-# Polish parameterless sliced points in ComplexDF64 using LU (square) or QR (overdetermined).
-function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point};
+# Polish sliced points in ComplexDF64 using LU (square) or QR (overdetermined).
+_refine_dd_system(spec::_RowScaleSpec, xs::Vector{_Point}; kwargs...) =
+    _refine_dd_system(spec.interp, xs; spec.p, kwargs...)
+function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = nothing,
         workers::Int = 1, max_iters::Int = 6, max_drift::Float64 = 1e-4)
     D = length(xs)
     m, n = size(F_interp)
@@ -117,7 +57,7 @@ function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point};
             last_rel = Inf
             ok = true
             for _ in 1:max_iters
-                ModelKit.evaluate_and_jacobian!(u_dd, U_dd, F_w, x_dd, nothing)
+                ModelKit.evaluate_and_jacobian!(u_dd, U_dd, F_w, x_dd, p)
                 factorize!(la, U_dd)
                 if !LinearAlgebra.issuccess(la)
                     ok = false
@@ -241,9 +181,9 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
 
     H_spec = _row_scale_spec(H)
     u_dd = Vector{ComplexDF64}(undef, size(H, 1))
-    S_known = _sliced_system(support, L)
-    refined = if size(S_known, 1) >= size(S_known, 2)
-        _refine_dd_system(InterpretedSystem(S_known), points[check_ids]; workers)
+    refined = if length(support) >= dim(L)
+        F, p = _slice_equations(support, L)
+        _refine_dd_system(F, points[check_ids]; p, workers)
     else
         (; points = [ComplexDF64.(points[j]) for j in check_ids],
            step_rels = fill(Inf, length(check_ids)), converged = falses(length(check_ids)))
@@ -293,7 +233,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
             nothing
         end
         if !isnothing(R_p)
-            S_p = InterpretedSystem(_sliced_system(support, L_p))
+            S_p, q = _slice_equations(support, L_p)
             moved_pos = Int[]
             moved_pts = _Point[]
             for (k, r) in enumerate(R_p.records)
@@ -303,7 +243,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
                 end
             end
             if !isempty(moved_pts)
-                ref_p = _refine_dd_system(S_p, moved_pts; workers)
+                ref_p = _refine_dd_system(S_p, moved_pts; p = q, workers)
                 for (m_idx, k) in enumerate(moved_pos)
                     j = grey[k]
                     r_p = _dd_scaled_residual(H_spec, ref_p.points[m_idx], u_dd)
@@ -367,22 +307,20 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
         return (; verdicts, residuals, steps, refined)
     end
 
-    S_full = _sliced_system(support, L)
-    full_spec = _row_scale_spec(S_full)
-    ref = _refine_dd_system(full_spec.interp, points; workers)
+    full_spec = _row_scale_spec(support, L)
+    ref = _refine_dd_system(full_spec, points; workers)
     refined .= ref.points
 
     # Build an independent second random squaring S₂ on the same slice L.
     rng2 = Random.Xoshiro(xor(seed, 0x51a7e9b3c4d2f019))
-    vars = variables(support)
-    rows2 = _square_rows(support, k, rng2; fixed = fixed_rows)
-    S2 = InterpretedSystem(System([rows2; _slice_rows(L, vars)], vars))
-    n = length(vars)
+    R2 = ComplexDF64.(_squaring_matrix(support, k, rng2; fixed = fixed_rows))
+    m, n = size(support)
     la2 = SolverDDLA(SplitDDLU(n))
     u2 = Vector{ComplexDF64}(undef, n)
     U2 = Matrix{ComplexDF64}(undef, n, n)
     Δ2 = Vector{ComplexDF64}(undef, n)
-    u_full = Vector{ComplexDF64}(undef, size(S_full, 1))
+    u_full = Vector{ComplexDF64}(undef, m + n - k)
+    U_full = Matrix{ComplexDF64}(undef, m + n - k, n)
 
     for j in 1:D
         x_pre = ComplexDF64.(points[j])
@@ -390,7 +328,9 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
         x_dd = ref.points[j]
         r_full = _dd_scaled_residual(full_spec, x_dd, u_full)
         residuals[j] = r_full
-        ModelKit.evaluate_and_jacobian!(u2, U2, S2, x_dd, nothing)
+        ModelKit.evaluate_and_jacobian!(u_full, U_full, full_spec.interp, x_dd, full_spec.p)
+        u2 .= [R2 * u_full[1:m]; u_full[m+1:end]]
+        U2 .= [R2 * U_full[1:m, :]; U_full[m+1:end, :]]
         factorize!(la2, U2)
         s2_rel = Inf
         if LinearAlgebra.issuccess(la2)
@@ -569,8 +509,8 @@ function _two_approx_excess_check(spec::_RowScaleSpec, x1::AbstractVector{Comple
     m == 0 && return (; is_excess = false, worst_ratio = 0.0, min_res = 0.0, max_res = 0.0)
     u1 = Vector{ComplexDF64}(undef, m)
     u2 = Vector{ComplexDF64}(undef, m)
-    ModelKit.evaluate!(u1, spec.interp, x1, nothing)
-    ModelKit.evaluate!(u2, spec.interp, x2, nothing)
+    ModelKit.evaluate!(u1, spec.interp, x1, spec.p)
+    ModelKit.evaluate!(u2, spec.interp, x2, spec.p)
     s1 = _row_scales_at(spec, x1)
     s2 = _row_scales_at(spec, x2)
     is_excess = false

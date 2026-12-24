@@ -24,7 +24,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             (z - 1) * (z - 2) * (y - x^2),
             (z - 1) * (z - 2) * (z - 3),
         ], [x, y, z])
-        for method in (:slices, :u_generation, :regeneration)
+        for method in (:slices, :u_regeneration, :regeneration)
             D = nid(F_mix5; method, seed = 17, progress = false)
             rep = audit(D)
             @test rep isa AuditReport
@@ -49,7 +49,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         end
 
         # Clean 1D smooth circle should have :clean audit status and :certified_spanning_tree merges
-        D_circ = nid(System([x^2 + y^2 - 1], [x, y]); method = :u_generation, seed = 19, progress = false)
+        D_circ = nid(System([x^2 + y^2 - 1], [x, y]); method = :u_regeneration, seed = 19, progress = false)
         rep_circ = audit(D_circ)
         @test rep_circ.status === :clean
         @test isempty(rep_circ.handles)
@@ -295,7 +295,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Also test refine_partition with confirm_overdetermined = true on twisted cubic
         F_tc = System([x^2 - y, x * y - z, y^2 - x * z], [x, y, z])
-        D_tc = nid(F_tc; method = :u_generation, seed = 17, certify_overdetermined = false, progress = false)
+        D_tc = nid(F_tc; method = :u_regeneration, seed = 17, certify_overdetermined = false, progress = false)
         ref_od = refine_partition(D_tc; confirm_overdetermined = true, seed = 37)
         @test any(r -> r.stage === :overdet_confirmation && all(==(:confirmed_dd), r.verdicts),
             ref_od.decomposition.reports)
@@ -310,9 +310,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             @test r.converged isa Vector{Bool} && all(r.converged)
         end
 
-        # 3. retrack: surgically retrack a path of a :u_generation cut stage non-destructively
-        D_ug = regenerate(System([x^2 + y^2 - 1], [x, y]); method = :u_generation, seed = 17, progress = false)
-        ug_idx = findlast(r -> r.stage === :u_generation && haskey(r, :starts), D_ug.reports)
+        # 3. retrack: surgically retrack a path of a :u_regeneration cut stage non-destructively
+        D_ug = regenerate(System([x^2 + y^2 - 4, x*y - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
+        ug_idx = findlast(r -> r.stage === :u_regeneration && haskey(r, :starts), D_ug.reports)
         @test !isnothing(ug_idx)
         # Simulate a collision on path 1 so audit flags it and retrack(D, ug_idx) repairs it
         reps_col = copy(D_ug.reports)
@@ -355,7 +355,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
     @testset "compare_decompositions across methods, slices, and disagreements" begin
         # 1. Exact agreement between two completely different methods & random slices on example(:mixed)
         F_mix = example(:mixed)
-        D1 = nid(F_mix; method = :u_generation, seed = 17, progress = false)
+        D1 = nid(F_mix; method = :u_regeneration, seed = 17, progress = false)
         D2 = nid(F_mix; method = :regeneration, seed = 29, progress = false)
         cmp = compare_decompositions(D1, D2; seed = 53)
         @test cmp isa DecompositionComparison
@@ -378,7 +378,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # 3. Merged vs split component detection across different slices
         @var x y
         F_two = System([(y - x^2) * (y - x^2 - 2)], [x, y])
-        D_split = nid(F_two; method = :u_generation, seed = 17, progress = false)
+        D_split = nid(F_two; method = :u_regeneration, seed = 17, progress = false)
         @test length(components(D_split)) == 2
         W_fused = only(nid(F_two; method = :slices, seed = 31, progress = false).sets)
         # Construct a decomposition where the two degree-2 parabolas were mistakenly fused into 1 degree-4 component

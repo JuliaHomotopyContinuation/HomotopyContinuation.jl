@@ -421,3 +421,31 @@
         @test norm(F0 - F1) < 1e-14
     end
 end
+
+@testset "Access to the expression graph is type stable" begin
+    M = HomotopyContinuation.ModelKit
+    # A captured variable that is assigned twice made each access 100 times slower.
+    for f in (M._add_terms_in, M._mul_factors_in)
+        @test isconcretetype(only(Base.return_types(f, (M.DAGArena, Int32, Int32))))
+    end
+end
+
+@testset "exact_system and the fast program of the Jacobian" begin
+    M = HomotopyContinuation.ModelKit
+    @var x y
+    F = System([x^3 * y + 2 // 3 * x * y - 1, (x + y)^2 - 5])
+    @test M.exact_system(F) === F
+    G = System([0.5x^3 * y + (0.1 + 2im) * x * y, (x + 0.3y)^2 - 5])
+    E = M.exact_system(G)
+    @test E != G && M.exact_system(E) === E
+    H = HomotopyContinuation._quick_evaluator(G)
+    @test H.system === G && H.certification_system.system == E
+    v = randn(ComplexF64, 2)
+    for K in (F, G)
+        u1, u2 = zeros(ComplexF64, 2), zeros(ComplexF64, 2)
+        U1, U2 = zeros(ComplexF64, 2, 2), zeros(ComplexF64, 2, 2)
+        M.evaluate_and_jacobian!(u1, U1, InterpretedSystem(K), v)
+        M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation._quick_evaluator(K), v)
+        @test u1 ≈ u2 && U1 ≈ U2
+    end
+end

@@ -13,7 +13,6 @@ Use only one `using` statement for these interfaces in each module.
 |---|---|---|
 | `solve(F)` | Use a projective chart for homogeneous systems with a positive-dimensional ambient projective space. | Add a chart automatically when there are too few equations for an affine solve. |
 | `nid(F)` | Use projective dimensions for homogeneous input. | Use affine dimensions. Use `projective_nid(F)` for projective input. |
-| `witness_sets(D)` | Group the components by dimension. | Return the sets before decomposition. |
 | `degrees(D)`, `ncomponents(D)` | Exclude undecided groups. | Include undecided groups. |
 | `nsingular(R)` | Count distinct singular endpoints of a stored result. | Count paths to singular endpoints. |
 
@@ -165,7 +164,7 @@ tests a custom distance for the triangle inequality on a few points, as in versi
 compares with all points if it fails. Set `triangle_inequality = false` if you are not sure. These options cannot be used
 with a group action or with `duplicate_check = :certified`.
 
-Use HomotopyContinuation's [class comparison](../README.md#find-one-solution-per-class)
+Use HomotopyContinuation's [class comparison](README_v3.md#find-one-solution-per-class)
 when the equivalence relation is preserved along every path. Supply
 `same_class(x, y)` or `same_class(x, y, p)` and set `expected_classes`
 or `target_solutions_count` to the number of classes. HomotopyContinuation retains one
@@ -202,6 +201,12 @@ For a parameter fiber, `verify_solution_completeness(F, points, p)`
 uses the numerical trace test. It can return `nothing` if HomotopyContinuation cannot
 verify the input points or complete the test.
 
+`witness_sets(D)` groups the irreducible components by dimension in both interfaces. For
+the sets before the decomposition, use `witness_supersets(D)`.
+`witness_set(F)`, `witness_set(F, L)` and `witness_set(W, L)` work as in version 2, also for
+rational equations. For a projective variety, `codim(W)` is the codimension of the variety.
+In version 2 it was the dimension of the slice, which is larger by one.
+
 Use `witness_sets(D, d)[d]` for components of dimension `d` in either
 interface. Use `ncomponents(D, d)` for their count. The adapter keeps
 the HomotopyContinuation decomposition in `D.native`. Its reports contain the path outcomes.
@@ -225,13 +230,15 @@ Intersection with a rational equation also excludes the original poles.
 `membership(point, W)` can return `missing` if HomotopyContinuation cannot decide.
 Check `ismissing` before using this result as a Boolean. The HomotopyContinuation call
 `membership(W.native, point)` returns `:member`, `:nonmember` or `:inconclusive`.
-A successful numerical trace test alone cannot establish completeness.
+Both use the trace test to decide whether witness points are missing. This is numerical evidence.
+In both interfaces, `point in W` returns a Boolean and throws an error if the test is inconclusive.
+`membership(point, D)` returns the components of a decomposition that contain the point.
 
 ## Options and defaults
 
 | v2 call or option | HomotopyContinuation behavior |
 |---|---|
-| `threading = true` | The default, as in v2. Use all Julia threads. `threading = false` uses one. Use `workers = n` instead to set a limit. |
+| `threading = true` | The default, as in v2. Use all Julia threads. `threading = false` uses one. Use `workers = n` instead to set a limit. Each thread gets its own copy of the system. For your own system types this is a `deepcopy`, as in v2. If that is not safe, define `HomotopyContinuation.worker_system(F::MySystem)` or use `threading = false`. |
 | `show_progress = false` | Disable progress display. The HomotopyContinuation option `progress` also accepts an IO stream or callback for solves. The display has the layout of v2 and names the method and start system on its first line. `certify` shows progress by default only on an interactive terminal. |
 | `path_info(tracker, x₀, t₁, t₀)`, `path_table` | Available. The table lists, for each step, whether it was accepted, `t`, `Δt`, `|x|` and the precision (`F64`, `DD` or `QD`). The v2 columns `ω`, `|Δx₀|`, `h₀`, `acc`, `μ`, `τ`, `Δx_t` and `Δpred` are not recorded. `path_info(S::Solver, starts, i)` tracks the `i`-th start solution. |
 | `solve(F; target_parameters = [p₁, p₂, …])` | Uses the two-step approach automatically: solve once from scratch for random complex parameters (seeded by `seed`), then track those solutions to every target with a parameter homotopy. v2 instead warned and solved each target from scratch. `start_system` and the other start-system options apply to the first step; `transform_parameters`, `transform_result` and `flatten` apply to the second. |

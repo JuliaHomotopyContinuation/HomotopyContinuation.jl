@@ -1,8 +1,9 @@
 # Numerical algebraic geometry
 
 Use `nid` to compute numerical witness sets and split them into groups.
-The default method uses independent affine slices. Start with this method
-on small systems. Use another method to check the result. See the
+The default method intersects with one equation after the other. Use the method
+`:slices` for components with multiplicities, or to check the result. See
+[choose a method](#choose-a-method), the
 [research report](numerical_algebraic_geometry.md) for the papers and
 [reference calculations](../benchmarks/nag/README.md) for the test systems. The
 [algorithm index](algorithm_tests.md) links each method to a source and a test.
@@ -15,7 +16,7 @@ using HomotopyContinuation
 c = x^2 + y^2 - 9
 F = System([c*(x+y-3), c*(x-y-1)], [x,y])
 store = DirectoryCheckpoints(mktempdir())
-D = nid(F; method = :u_generation, seed = 17, checkpoints = store)
+D = nid(F; method = :u_regeneration, seed = 17, checkpoints = store)
 
 [(dim(W), degree(W), W.trace_status) for W in components(D)]
 # [(1, 2, :heuristic_complete), (0, 1, :not_applicable)]
@@ -29,13 +30,14 @@ the circle in two points. Use `D.reports` to inspect the paths behind
 this result. A singular path can end on the circle during a search
 for isolated roots.
 
-`witness_sets(D)` returns the sets before the split. `components(D)`
-returns the candidate components. Each `WitnessSet` stores the original
+`witness_sets(D)` returns a dictionary from the dimension to the witness sets of the
+irreducible components. `components(D)` returns all candidate components as a vector
+and `witness_supersets(D)` the sets before the split. Each `WitnessSet` stores the original
 system, the equations for tracking, the slice, the points and the
 certification result. `degree(W)` counts the distinct witnesses found.
 If the set is incomplete, that count can underestimate the degree.
 
-Use `max_codim = k` to search through codimension `k`. All five methods
+Use `max_codim = k` to search through codimension `k`. All methods
 apply the limit before they track paths at higher codimension. Regeneration
 continues to check containment against every remaining input equation.
 The limit can exclude components. An empty result for a limited search
@@ -52,11 +54,11 @@ julia --project=. -t4 benchmarks/nag/terminal_progress.jl
 ```
 
 The display follows the layout of HomotopyContinuation v2. The first line
-names the method, and for `solve` the start system. Below it come a bar or
+reads `method  /  stage`. For `solve` the method includes the start system. Below it come a bar or
 spinner and right-aligned counts. For example:
 
 ```text
-HomotopyContinuation  /  solve · polyhedral
+solve · polyhedral  /  tracking
 Tracking 864 paths...  ━━━━━━━━────────  432/864  50%  ETA: 0:00:09
                   # paths tracked: 432
   # non-singular solutions (real): 432 (0)
@@ -122,49 +124,52 @@ from the repository root. Supply a directory to keep the checkpoints.
 Repeat the same command after an interruption.
 
 ```sh
-julia --project=. benchmarks/nag/literature/demo.jl alrashed_ex511_spheres_parabolas regenerative_cascade ./sphere-run
+julia --project=. benchmarks/nag/literature/demo.jl alrashed_ex511_spheres_parabolas u_regeneration ./sphere-run
 ```
 
-A frame during the last layer can look like this.
+The display during the intersection with the last equation looks like this.
 
 ```text
-HomotopyContinuation  /  regenerative cascade                  Leg ETA 00:02   Elapsed 00:01
-3 equations   3 variables   seed 17
-WITNESS SETS  ──────────────────────────────────────────────────────────
-Layer 3/3   regenerative cascade   dim 0   degree 7
-regeneration   dim 0   49 paths
-regeneration   ━━━━━━━━━━──────  32/49
-  Dim 2   4 witnesses    numerical   5 continue
-  Dim 1   6 witnesses    partial   7 continue
+u-regeneration  /  computing witness sets
+◑ Computing witness sets...    Time: 0:00:30
+                            Status: 
+       Intersect with hypersurface: 3 / 3 (equation 3, degree 9)
+                       Track paths: 0 / 9
+  Current number of witness points:  
+                       Dimension 2: 4
+                       Dimension 1: 7
+      Checkpoints (saved / reused): 7 / 0
 ```
 
-The layer number refers to the current method. Regeneration and
-u-generation show the equation index in the tracking system after
-simplification. An explicit `order` changes the processing sequence.
-The two cascades show descending dimensions. Independent slices show
-the requested dimensions. A cascade can stop early if no starts remain.
+The equations are sorted by degree, so the equation number can differ from the
+position in `F`. An explicit `order` changes the sequence. The method `:slices`
+shows the current slice instead. The time includes compilation.
 
-Each bar counts one batch sequence, leg or trace check. It cannot
+Each bar counts one batch sequence, homotopy or trace check. It cannot
 predict the number of monodromy loops. During partitioning, the display
-shows the current dimension, loops, provisional sizes and trace results. A retry
+shows the current witness set, its status and the degrees found. A retry
 can change the partition. Checkpoint counts include saved stages
 and batches. They do not measure disk space.
 
 ```text
-HomotopyContinuation  /  regenerative cascade                                      00:05
-3 equations   3 variables   seed 17
-COMPONENTS  ────────────────────────────────────────────────────────────
-  Dim 2   2 components    trace passed        degrees 2, 2
-  Dim 1   4 components    trace passed        degrees 1, 1, 2, 2
-  Dim 0   1 component     no trace needed     degrees 1
-51 saved   1 retry
-Check at infinity, singular   ·   diagnose(D)
-PARTIAL   11 witnesses   7 components   4 unresolved
+u-regeneration  /  done
+✓ Computing witness sets...    Time: 0:00:30
+                            Status: done
+  Current number of witness points:  
+                       Dimension 2: 4
+                       Dimension 1: 6
+                       Dimension 0: 1
+✓ Decomposing 3 witness sets    Time: 0:00:14
+          Decomposing witness set: 3/3
+                           Status: done
+  Degrees of components of dim. 2: 2,2
+  Degrees of components of dim. 1: 2,2,1,1
+  Degrees of components of dim. 0: 1
+     Checkpoints (saved / reused): 14 / 0
 ```
 
-The last count refers to diagnostic events. One event can include many
-paths. This example matches the expected components and still has
-unresolved paths. Inspect `diagnose(D).events` for their indices.
+This is the expected result. `diagnose(D)` has the status `:recovered`. Some paths end at
+singular points, and `nid` has checked that these points lie on components of larger dimension.
 
 | Option | Behavior |
 |---|---|
@@ -175,7 +180,7 @@ unresolved paths. Inspect `diagnose(D).events` for their indices.
 | `progress = TerminalProgress(stderr; color = false, interval = 0.25)` | Limit the display to four intermediate frames per second. Use `live = false` to disable cursor motion. The default respects `NO_COLOR`. |
 | `progress = e -> push!(events, e)` | Receive events in sequence. Each event has `kind` and elapsed seconds in `elapsed`. The two solvers can call the function from a worker task. An exception stops the calculation. |
 
-The same options work with `witness_superset`, `regenerate`, `cascade` and
+The same options work with `witness_superset`, `regenerate` and
 `decompose`. These individual operations stay silent unless a caller
 requests progress. Display options do not affect checkpoint keys.
 
@@ -190,22 +195,52 @@ filter(e -> e.kind in (:layer, :witnesses, :retry, :components), events)
 | `method` | Start and continuation | Checkpoint unit |
 |---|---|---|
 | `:slices` | Randomize the equations to the required codimension. Solve each dimension independently. | Batches during tracking and endgames, then the slice result |
-| `:cascade` | Use the classical embedding. Substitute each slack variable as the negative slice equation. Remove one column of the random matrix at each step. | Batches during the initial solve and each move |
-| `:regenerative_cascade` | Use nested random combinations in descending degree order. Keep the regular nonsolutions of the full system for the next intersection. | A batch per factor move and polynomial deformation |
 | `:regeneration` | Intersect one equation at a time. Start the new equation from a product of general linear forms. | A batch per factor move and polynomial deformation |
-| `:u_generation` | Lift each witness to the roots of unity. Move the slice, deform the equation and project back. | A batch per leg |
+| `:u_regeneration` (default) | Intersect one equation at a time. Lift each witness to the roots of unity. Move the slice, deform the equation and project back. | A batch per homotopy |
 
-The [classical cascade](https://arxiv.org/pdf/math/9906198#page=4) uses
-the embedding in equation (5). The
-[regenerative cascade](https://www3.nd.edu/~sommese/preprints/RegenCascade.pdf)
-separates witnesses of the full system from starts for lower dimensions.
-See the [implementation](../src/geometry/cascade.jl). The two equation-by-equation
+`nid` uses `:u_regeneration` by default. It uses `:slices` if you pass one of the
+options `dimensions`, `start_system` or `endgame_options`, which only `:slices` has.
+
+`:regeneration` and `:u_regeneration` use the same routine for the
+intersection with a hypersurface h = 0 of degree d. They differ in the start
+equation h₀. It is a product of d linear forms, or uᵈ − 1 with one more variable u.
+
+1. Hom1 moves the slice until the given witnesses are zeros of h₀.
+2. Hom2 deforms h₀ to h on a fixed slice.
+3. Hom3 moves the slice back and removes u. `:regeneration` does not need it.
+
+After Hom1, a short part of each path of Hom2 is tracked. If this fails, a new
+random slice or new linear forms are used, up to five times. Set
+`max_trials_u_homotopy` to change this limit. The last attempt keeps the paths that
+succeed, marks the result as partial and prints a warning. `warning = false` hides it.
+
+### Components with multiplicities
+
+Regeneration starts paths at witness points. Path tracking needs a Jacobian of full
+rank there. Therefore regeneration finds only the reduced components of V(F), and only
+if the components of the first equations from which they arise are reduced, too. See
+Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
+
+`nid` checks every singular endpoint of Hom2. If it lies on a component of larger
+dimension, nothing is lost. Otherwise the result is marked as `:partial`. You have two options.
+
+* `nid(F; method = :slices)` finds components with multiplicities. There the singular
+  points are only the endpoints of paths, and they are deflated afterwards.
+* `nid(F; sorted = :randomized)` replaces the equations by a random triangular system: with
+  decreasing degrees, the i-th equation is a combination of the equations from the i-th on. This
+  is enough if the components are reduced but an intermediate step is not (Proposition 5.3).
+  The equations of largest degree come first, so this can be much slower.
+
+For example, V(F) for the cyclic 4-roots consists of two reduced curves of degree 2.
+The default finds none of them and reports `:partial`. Both options find them.
+
+See the [implementation](../src/geometry/regeneration.jl). The two equation-by-equation
 methods keep contained witnesses in their original dimension. This
 containment test uses numerical residuals at the supplied generic points.
 An exceptional slice can give a wrong decision. Repeat the test with a
 fresh seed if the geometry is uncertain.
 
-Use `witness_superset(F)`, `cascade(F)` or `regenerate(F)` to stop before
+Use `witness_superset(F)` or `regenerate(F)` to stop before
 partitioning. Use `decompose(D)` to run the split. Supply `target_parameters`
 to fix a parameterized system. Set `max_paths` to limit each initial solve
 or new cut. The limit applies separately to each stage.
@@ -220,7 +255,7 @@ report.events
 
 The Julia display includes a summary for a partial result or a retry.
 For example, if an event refers to report 5, inspect `D.reports[5]`.
-Indices in a path event refer to the starts of that leg. In a partition
+Indices in a path event refer to the starts of that homotopy, the field `leg` of the report. In a partition
 event they refer to the witnesses in that dimension. The outcome of a
 successful retry applies only to the indicated stage.
 
@@ -241,7 +276,7 @@ L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
 W = witness_set(F, L, [ComplexF64[1, 0]])
 D = decompose(W; seed = 41)
 degree(W)                     # 1
-degree(only(witness_sets(D))) # 2
+degree(only(witness_supersets(D))) # 2
 last(D.reports).result.recovery.accepted  # true
 ```
 
@@ -409,6 +444,18 @@ each group. The field `loops` counts attempted loops.
   certified path tracking proves that the path stayed on its branch.
   The change leaves ordinary monodromy discovery and the trace tolerance
   unchanged. HomotopyContinuation recomputes numerical partitions saved with older settings.
+* A numerical loop joins two points only if certified path tracking confirms the
+  path. If this is not possible, the path must return to its start when it is
+  tracked back. The audit reports these merges as `:certified_spanning_tree`
+  or `:reverse_verified`.
+* If there are more equations than the codimension k, the certified paths use k of
+  the equations that are regular at all witness points. Random combinations
+  are only used if there are no such equations. The audit then reports
+  `:certified_subsystem`. A certified zero of k equations need not be a zero of the
+  others, so this does not prove that a witness point lies on V(F). It proves
+  the following. If the start point lies on V(F) and V(F) has codimension k there,
+  then the end point lies on the same component. All points of the path are
+  regular, so the path cannot change the component.
 * For a group that passes, HomotopyContinuation also checks for smaller groups with
   zero trace. Both parts must pass on both slices. HomotopyContinuation checks splits
   with at least two points on each side through degree 12. For degrees
@@ -422,8 +469,8 @@ each group. The field `loops` counts attempted loops.
   `W.square.certification` for the equations and proof. This proof applies only
   to the square system. A small residual can occur without a common root.
 * Use `nid(F; certify_overdetermined = true)` to require a common root of all
-  sliced tracking equations. The same option applies to `witness_superset`,
-  `regenerate` and `cascade`. Inspect `certification(W)` for the proof.
+  sliced tracking equations. The same option applies to `witness_superset`
+  and `regenerate`. Inspect `certification(W)` for the proof.
   An unresolved candidate can leave an empty or partial result. This does
   not prove that the component is absent. A certificate after deflation
   applies to the regularized equations. The original equations remain in
@@ -437,16 +484,17 @@ each group. The field `loops` counts attempted loops.
   the report. Only regular, distinct lifts can move to the final slice.
 * A coordinate near zero can cause a reverse check to fail. HomotopyContinuation can
   retry a suspect path with certified forward tracking. The report
-  retains the first result and each retry. If an ordinary u-generation
-  preparation fails, HomotopyContinuation repeats the cut once with a new auxiliary
-  slice. It starts again from the last checked parent. If the second
-  leg fails after containment kept some witnesses, HomotopyContinuation can simplify
-  the parent equations for this retry. A factor must exclude zero on
-  every certified start box for the cut. For a hypersurface, the retained
-  factor must also divide the new equation, and both witness counts
-  must agree with the degrees. HomotopyContinuation checks the new starts and validates
-  the endpoints against the full equations. The report records this
-  retry as `cofactor_cut` and keeps the failed paths.
+  retains the first result and each retry. If the first homotopy of an
+  intersection fails, it is repeated with new random data, up to five times.
+  The report records each failed attempt with the stage `retry_slice`.
+* Two paths of one homotopy have different regular endpoints. If two
+  endpoints agree, a path has jumped. Both paths are tracked again with
+  strict settings. Read `retries` and `collisions` in the report. The trace
+  test cannot replace this check. A lost line has a vanishing trace by itself.
+* A path can end at a singular point. If the point lies on a component of higher
+  dimension, nothing is lost, and the report records the decision `:membership`.
+  Otherwise the report is `:partial`, see
+  [components with multiplicities](#components-with-multiplicities).
 * If monodromy gives an inconclusive group, HomotopyContinuation can try new loops.
   For ordinary overdetermined tracking it can use a random square system. It keeps both
   partitions in `result.retry`. A retry must pass all trace tests, keep
@@ -503,7 +551,7 @@ For a result from `nid`, call `certify_component_groups(D)`. To check
 one component, call `certify_component_group(components(D)[i])`.
 The single-component form takes lists of loops and generators directly.
 The decomposition form takes dictionaries keyed by index in
-`witness_sets(D)`. Two sets can have the same dimension. A permutation
+`witness_supersets(D)`. Two sets can have the same dimension. A permutation
 maps each starting index to its ending index in that set's `points` array.
 
 By default the check uses 15 fresh loops. It translates parallel slices
@@ -560,29 +608,70 @@ points = sample_points(circle, 10; seed = 5)
 cut = intersect_hypersurface(circle, x)
 ```
 
-Most of these functions also accept pseudo-witness sets. See
-[work with projections](#work-with-projections).
+The functions for moving, sampling, testing, decomposing, projecting and
+intersecting also accept pseudo-witness sets. See
+[operations on images](#operations-on-images). To build slices, see
+[linear subspaces](linear_subspaces.md).
 
 | Operation | Result and limits |
 |---|---|
-| `witness_set(F; dim=d)` | Compute one set. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. `witness_set(F, L, points)` checks supplied data. |
+| `witness_set(F; dim=d)` | Compute one set on a random slice. The equations can be rational. Use `codim` instead of `dim` if you prefer. Without both, the dimension is the corank of the Jacobian matrix at a random point, and no component has a smaller dimension. Use `witness_superset(F; dimensions=(d,)).sets` for multiple tracking systems. |
+| `witness_set(F, L)` | Use the slice L. If L is not generic, points can be missing. `witness_set(F, L, points)` checks supplied data. |
 | `sample(W)` and `move_slice(W, L)` | Move the witnesses to a random slice or to the slice L. An incomplete move throws an error. |
 | `sample_points(W, N)` | Return N points on the variety from random parallel slices. |
 | `trace_test(W)` | Return the relative trace error on two parallel slices. Pass a subset of the points as second argument to test it. A failed path gives `Inf`. |
-| `membership(W, x)` | Move a slice through x. A failed move or missing coverage can give `:inconclusive`. Set `assume_complete=true` only with independent evidence. |
+| `membership(W, x)` | Move the slice through x. The result is `:member` or `:nonmember` if all paths arrive and W passes the trace test. A failed path or missing witness points give `:inconclusive`. `x in W` returns a Boolean and throws an error if the test is inconclusive. |
+| `membership(x, D)` | Return the components of the decomposition D that contain x. `x in D` returns a Boolean. |
 | `diagonal_intersection(X,Y)` | Move product witnesses to the diagonal for a proper intersection. |
-| `intersect_witness_sets(X,Y)` | Impose the diagonal by substitution. Solve the combined equations. Test each group against both inputs. Return the accepted components as a vector of witness sets; inconclusive groups are left out with a warning. |
+| `intersect_witness_sets(X,Y)` or `X ∩ Y` | Solve the combined equations and test each component against both inputs. Return the accepted components as a vector of witness sets. Inconclusive components are left out with a warning. See [intersections](#intersect-components-of-one-system). |
+| `W ∩ h` | Return the irreducible components of the intersection with the hypersurface `h = 0`. `intersect_hypersurface(W, h)` also returns the path reports. |
 | `project_witness(W,A)` | Estimate the image dimension from the tangent space. Keep the cuts, source lifts and groups of coincident images. |
 | `projection_fiber(F,A,y)` | Solve for affine lifts. For xy = 1, zero lies in the closure of the projection to x but has no affine lift. |
 | `projective_nid(F; groups)` | Split components in a generic affine chart with one patch per projective factor. Read `decomposition` and `patches` from the result. A component outside the chart is invisible. |
 | `projective_witness_sets(F, counts; groups)` | Compute each requested multidegree with a random patch per factor. The equations must be homogeneous in each factor. |
-| `tangent_space(F,x)` | Compute the numerical kernel of the Jacobian. At singular points its dimension can exceed the local dimension. |
+| `tangent_space(F,x)` | Compute the numerical kernel of the Jacobian. At singular points its dimension can exceed the local dimension. With a witness set as first argument, x must lie on its variety. |
 | `singular_locus(F; expected_rank)` | Solve the rank-drop equations with Jacobian minors. Further local tests are necessary to identify embedded components. |
 | `deflate_witness(F,L,points)` | Add minors at the observed rank until the slice is regular or the depth limit is reached. Use generic points of equal rank. |
-| `local_algebra(W,i)` | Estimate multiplicity on the original slice. `local_algebra(F,x)` returns a truncated dual basis and numerical Hilbert function. An unstable dimension gives `:truncated`. |
+| `local_algebra(W,i)` | Estimate multiplicity on the original slice at the i-th witness point. If W is not decomposed, this only describes the component of that point. `local_algebra(F,x)` returns a truncated dual basis and numerical Hilbert function. An unstable dimension gives `:truncated`. |
 | `local_branches(F,x; radius, neighborhood)` | Compute local cycles of a complete intersection curve around a generic projection. Check that the neighborhood isolates the desired fiber. Repeat with smaller radii. |
 | `ed_critical_points(F,center)` | Solve the distance Lagrange equations on a smooth complete intersection. |
 | `real_points_per_component(F,center)` | Collect real critical points and isolated real rank drops. This does not certify emptiness or compute real topology. |
+
+`tangent_space`, `singular_locus`, `ed_critical_points` and `local_algebra(W, x)` also accept a
+witness set instead of the system. The results are restricted to the variety of W.
+
+### Use the decomposition
+
+A decomposition is a collection of its components.
+
+```julia
+@var x y z
+f = x^2 + y^2 + z^2 - 1
+D = nid(System([f*(x-2)*z, f*(y-1)*z], [x, y, z]))
+dim(D), degree(D), length(D)   # (2, 3, 3)
+components(D; dim = 2)         # the sphere and the plane z = 0
+[(dim(W), degree(W)) for W in D]
+membership([1, 0, 0], D)       # the sphere and the plane
+[2, 1, 5] in D                 # true, a point on the line
+```
+
+`degree(D)` adds the degrees of the components of the largest dimension. If a point satisfies the
+equations and no component contains it, the decomposition is incomplete, for example because
+of `max_codim`. Then `membership` gives a warning and `in` throws an error.
+
+### Intersect components of one system
+
+```julia
+sphere = only(W for W in D if degree(W) == 2)
+plane = only(W for W in D if dim(W) == 2 && degree(W) == 1)
+only(sphere ∩ plane)           # the circle, dimension 1 and degree 2
+```
+
+Both components have the same equations. HomotopyContinuation leaves out the factors that do
+not vanish on a component. Here this gives `f` for the sphere and `z` for the plane.
+Without explicit factors, for example after `expand`, a part of the intersection can stay
+hidden in a larger component of the combined equations. A warning tells you about this case.
+Then use equations that only one of the components satisfies.
 
 Repeated powers of explicit factors are removed for tracking. Expanded
 repeated factors can require deflation. Keep the original equations for
@@ -667,6 +756,19 @@ works for one witness set and for a vector of witness sets.
 | `intersect_witness_sets(X,Y)` and `diagonal_intersection(X,Y)` | Intersect two images in the same target space. Both return vectors of pseudo-witness sets. Points where two components of the same source equations meet are not found. See below. |
 | `pseudo_witness_set(PW, A)` and `project_witness(PW, A)` | Project the image further by the matrix A. The first form also takes coordinate indices or target variables. |
 | `image_dimension(PW, A)` | Estimate the dimension of the further projection. |
+| `decompose(PW)` | Split the image into components, see above. |
+| `tropical_membership(PW, w)`, `newton_polytope(PW)` and `implicitize(PW)` | Study the equation of a hypersurface. |
+| `local_algebra(PW, i, j)` | Estimate the multiplicity of the source X at the j-th lift of the i-th image point. |
+| `audit(PW)`, `cross_check(PW)` and `verify_pseudo_witness(PW)` | Check the stored data again. |
+| `solutions`, `degree`, `dim`, `codim`, `ambient_dim`, `system` and `certification` | Read the data. The points and dimensions are those of the image. |
+
+The certification of component groups needs equations for the variety itself.
+It is only available for witness sets. `decompose` with
+`certified_tracking = true` is also restricted to witness sets.
+
+`local_algebra(PW, i, j)` describes the source X and not the image. For
+example, y = x², u² = 0 is a double curve, but its image in the (x,y)-plane
+is a reduced parabola.
 
 A component from `decompose` keeps the source equations of the whole set.
 These equations can define more than the component.

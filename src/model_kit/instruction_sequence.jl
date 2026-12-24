@@ -100,8 +100,8 @@ instruction_sequence(F::Union{System,Homotopy}; output_dim::Integer = length(F),
     _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F),
         output_dim, optimize_products = true); compact)
 
-jacobian_instruction_sequence(F::Union{System,Homotopy}) =
-    _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F)))
+jacobian_instruction_sequence(F::Union{System,Homotopy}; optimize::Bool = true) =
+    _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F), optimize))
 
 @inline function _slice_stage(instrs::Vector{Instruction}, lo::Int, hi::Int, stop::Instruction)
     lo <= hi || return Instruction[]

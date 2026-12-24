@@ -1,3 +1,11 @@
+"""
+    worker_system(F)
+
+Return a copy of the system `F` for another thread. The default is `deepcopy`. Define a method
+for your own system type if it uses data that `deepcopy` does not copy, for example a global
+buffer or the memory of a C library, or if a cheaper copy is possible.
+"""
+worker_system(F) = deepcopy(F)
 # Only the instruction sequences and read-only symbolic metadata can be shared. In
 # particular, the Float64 Jacobian/residual and incremental Taylor tapes are writable.
 function worker_system(F::InterpretedSystem)
@@ -12,7 +20,6 @@ function worker_system(F::InterpretedSystem)
 end
 worker_system(S::SquaredSystem) =
     SquaredSystem(worker_system(S.squared), worker_system(S.original), S.A, S.mode, S.basis)
-has_worker_homotopy(H::ParameterHomotopy) = applicable(worker_system, H.F)
 worker_homotopy(H::ParameterHomotopy) =
     ParameterHomotopy(worker_system(H.F), H.p, H.q; path = H.path, bend = H.bend[])
 

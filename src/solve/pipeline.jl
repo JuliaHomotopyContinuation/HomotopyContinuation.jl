@@ -346,7 +346,6 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb))
     starts = _starts(starts_in)
-    _check_starts(starts, size(H, 2))
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
@@ -405,6 +404,8 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
         _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
             deflation, detours)
+    # Tearing selects coordinates, so check the length before.
+    H.F isa ModelKit.InterpretedSystem && _check_starts(starts, size(H, 2))
     if tear_mode !== :none && H.F isa ModelKit.InterpretedSystem
         torn = _maybe_tear_system(H.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
@@ -595,6 +596,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         return SolveResult(PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
             endgame, SingularCluster[], :none, targets)
     end
+    _check_starts(starts, size(H, 2))
     # end of the tracking stages: the target, or the endgame boundary and its parameters
     r_e = endgame === nothing ? 0.0 : endgame.boundary
     _, params = endgame === nothing ? target_system_and_params(H) : slice_system_and_params(H, r_e)
@@ -604,12 +606,12 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         # Warm cached symbolic analysis / structural LU plan and start-set scale once serially
         # before spawning worker tasks so worker construction is lock-free and O(1).
         m_sys >= n_sys && homotopy_lu(H, m_sys, n_sys)
-        scale = compute_scale!(zeros(Float64, n_sys), starts)
+        scale = _start_scale!(zeros(Float64, n_sys), H, starts)
         Hs = n == 1 ? [H] : Base.inferencebarrier(_make_worker_homotopies)(H, n)
         Ws_ref = Ref{Any}(nothing)
         dcs = nothing
     else
-        scale = compute_scale!(pool.scale_buf, starts)
+        scale = _start_scale!(pool.scale_buf, H, starts)
         Hs = n == length(pool.Hs) ? pool.Hs : view(pool.Hs, 1:n)
         Ws_ref = pool.Ws_ref
         dcs = pool.dcs
@@ -1184,9 +1186,9 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     end
     ncheck = length(check)
     s_max = isempty(Tbs[1].s) ? 0.0 : maximum(Tbs[1].s)
-    s_floor = s_max > 0.0 ? 1e-30 * s_max : 0.0
-    s_fallback = s_max > 0.0 ? s_max : 1.0
-    σ_rev = Float64[s > s_floor ? s : s_fallback for s in Tbs[1].s]
+    # Compare with the size of the whole point. The start points are only accurate up to
+    # errors of this size, also in a coordinate that is small.
+    σ_rev = s_max > 0.0 ? max.(Tbs[1].s, 1e-4 * s_max) : ones(length(Tbs[1].s))
     check_has_ext = any(r -> r.x_ext !== nothing, check)
     has_detours = detour_waypoints !== nothing && !isempty(detour_waypoints)
     # A restart runs along the line from its start. The way back from the endgame boundary is

@@ -558,13 +558,7 @@ function _shift_hterm(t::_HTerm, vid::Int32, delta::Int64)
     _HTerm(t.coeff, t.other, s2)
 end
 
-function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int32})
-    isempty(terms) && return zero(Expression)
-    length(terms) == 1 && return _rebuild_hterm(terms[1])
-    counts = Dict{Int32,Int}()
-    for t in terms, (vid, k) in t.syms
-        k > 0 && (counts[vid] = get(counts, vid, 0) + 1)
-    end
+function _most_frequent_variable(counts::Dict{Int32,Int}, prefer::Set{Int32})
     best_v, best_c, best_pref, best_name = Int32(0), 1, false, ""
     for (vid, cnt) in counts
         cnt <= 1 && continue
@@ -573,6 +567,18 @@ function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int32})
             best_v, best_c, best_pref, best_name = vid, cnt, pr, nm
         end
     end
+    best_v
+end
+
+function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int32})
+    isempty(terms) && return zero(Expression)
+    length(terms) == 1 && return _rebuild_hterm(terms[1])
+    counts = Dict{Int32,Int}()
+    for t in terms, (vid, k) in t.syms
+        k > 0 && (counts[vid] = get(counts, vid, 0) + 1)
+    end
+    # The generators below capture `best_v`, so it is assigned once.
+    best_v = _most_frequent_variable(counts, prefer)
     best_v == 0 && return dag_sum(_rebuild_hterm(t) for t in terms)
 
     with_v, without_v = _HTerm[], _HTerm[]

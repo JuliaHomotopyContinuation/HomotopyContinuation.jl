@@ -22,7 +22,7 @@ end
 
 BLAS.set_num_threads(1)
 println("system\tmethod\tseed\tdegrees_descending_dim\tpartial_stages\ttrace_pass\tmatch")
-for name in (examples..., catalog_examples...), method in (:slices, :cascade, :regenerative_cascade, :u_generation, :regeneration),
+for name in (examples..., catalog_examples...), method in (:slices, :u_regeneration, :regeneration),
         seed in seeds
     println(join(compare(name, method, seed), '\t'))
     flush(stdout)

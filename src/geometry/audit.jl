@@ -187,7 +187,7 @@ function path_accounting(r::NamedTuple)
             end
         end
         return PathAccounting(length(r.statuses), reg, exc, hdim, defl, cinf, susp, fail)
-    elseif stage in (:u_generation, :regeneration, :prepare, :cascade) && haskey(r, :result)
+    elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) && haskey(r, :result)
         if r.result isa AbstractVector{SolveResult}
             total = r.paths
             recovered = Set{Int}(t.index for t in get(r, :retries, NamedTuple[]) if t.result.certified)
@@ -257,9 +257,11 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
                 s === :duplicate ? :duplicate_collision : s
             push!(handles, _record_replay_handle(stage_id, stage, dim, nothing, i, rec, s, reason; eval_sys))
         end
-    elseif stage in (:u_generation, :regeneration, :prepare, :cascade) &&
+    elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) &&
             haskey(r, :result) && r.result isa AbstractVector{SolveResult}
-        eval_sys = haskey(r, :system) ? InterpretedSystem(r.system) : nothing
+        subspaces = get(r, :subspaces, nothing)
+        eval_sys = !isnothing(subspaces) ? InterpretedSystem(_sliced_system(r.system, subspaces[2])) :
+            haskey(r, :system) ? InterpretedSystem(r.system) : nothing
         p_s = get(r, :p, nothing)
         p_t = get(r, :q, nothing)
         leg = get(r, :leg, nothing)
@@ -323,10 +325,9 @@ end
 
 function _worst_dd_residual_on_witness(W::WitnessSet)
     isempty(W.points) && return 0.0
-    S = _sliced_system(W.support, W.slice)
-    spec = _row_scale_spec(S)
-    ref = _refine_dd_system(spec.interp, W.points; workers = 1)
-    u = Vector{ComplexDF64}(undef, size(S, 1))
+    spec = _row_scale_spec(W.support, W.slice)
+    ref = _refine_dd_system(spec, W.points; workers = 1)
+    u = Vector{ComplexDF64}(undef, size(spec.sys, 1))
     worst = 0.0
     for (j, x) in enumerate(W.points)
         x_dd = ref.points[j]
@@ -432,7 +433,10 @@ function _component_evidence_cards(D::NumericalDecomposition)
             if hasproperty(info, :trace_errors) && 1 <= g_i <= length(info.trace_errors)
                 tr_err = Float64(info.trace_errors[g_i])
             end
-            if hasproperty(info, :merges_certified) && info.merges_certified && merge_loops_cnt > 0
+            if hasproperty(info, :merges_certified) && info.merges_certified &&
+                    any(ml -> get(ml, :method, :none) === :certified_subsystem, mloops)
+                :certified_subsystem
+            elseif hasproperty(info, :merges_certified) && info.merges_certified && merge_loops_cnt > 0
                 :certified_spanning_tree
             elseif any(ml -> get(ml, :method, :none) === :reverse_verified, mloops)
                 :reverse_verified
@@ -470,7 +474,7 @@ function _component_evidence_cards(D::NumericalDecomposition)
         elseif !isempty(xchecks)
             :cross_verified
         elseif dist_level === :certified_disjoint &&
-                (merge_level in (:certified_spanning_tree, :reverse_verified, :proved_linear, :single_point)) &&
+                (merge_level in (:certified_spanning_tree, :certified_subsystem, :reverse_verified, :proved_linear, :single_point)) &&
                 W.trace_status in (:heuristic_complete, :not_applicable)
             :trace_and_merge_verified
         else
