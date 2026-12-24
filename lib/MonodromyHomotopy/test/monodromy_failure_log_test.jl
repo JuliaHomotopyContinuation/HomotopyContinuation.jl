@@ -1,4 +1,4 @@
-using HomotopyContinuation, Test
+using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Test
 
 @testset "Monodromy failure log" begin
     @var x p
@@ -6,7 +6,7 @@ using HomotopyContinuation, Test
     mktempdir() do dir
         path = joinpath(dir, "bad.tsv")
         write(path, "unrelated data\n")
-        @test_throws ArgumentError HomotopyContinuation._init_failure_log(path)
+        @test_throws ArgumentError MonodromyHomotopy._init_failure_log(path)
         @test read(path, String) == "unrelated data\n"
     end
 
@@ -14,7 +14,7 @@ using HomotopyContinuation, Test
     # made with logging off, then check both file append and a change of path.
     for graph in (:K4, :petal)
         mktempdir() do dir
-            n = graph == :petal ? 2 * HomotopyContinuation.BATCH_CHUNK + 1 : 5
+            n = graph == :petal ? 2 * MonodromyHomotopy.BATCH_CHUNK + 1 : 5
             F = System([x^n - p], [x], [p])
             starts = [[cis((π / 2 + 2π * k) / n)] for k in 0:n-1]
             opts = (; graph, seed = 41, workers = 3, checkpoints = MemoryCheckpoints(),

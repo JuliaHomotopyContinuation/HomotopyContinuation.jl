@@ -10,12 +10,12 @@ end
 @testset "Reject links that cannot come from a permutation" begin
     parent = collect(1:5)
     closed = Bool[false, false, false, true, true]
-    @test !HomotopyContinuation._merge_numerical_loop!(parent, [3,3,4,0,0], closed)
+    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [3,3,4,0,0], closed)
     # Even the unique head of a collision chain is unsafe.
-    @test !HomotopyContinuation._merge_numerical_loop!(parent, [2,3,3,0,0], closed)
-    @test !HomotopyContinuation._merge_numerical_loop!(parent, [2,3,0,0,0], closed)
+    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,3,0,0], closed)
+    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,0,0,0], closed)
     @test parent == collect(1:5)
-    @test HomotopyContinuation._merge_numerical_loop!(parent, [2,3,1,0,0], closed)
+    @test MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,1,0,0], closed)
     @test [HomotopyContinuation.uf_find(parent,i) for i in 1:5] == [1,1,1,4,5]
 end
 
@@ -24,9 +24,9 @@ end
     # The full set and both components have zero trace.
     function sample_traces(d)
         n = length(d)
-        HomotopyContinuation._PartitionTraces([HomotopyContinuation.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
+        MonodromyHomotopy._PartitionTraces([HomotopyContinuation.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
     end
-    parts(a,b) = HomotopyContinuation._split_trace_group!(Vector{Int}[], collect(eachindex(a.valid)), a, () -> b, 1e-8)
+    parts(a,b) = MonodromyHomotopy._split_trace_group!(Vector{Int}[], collect(eachindex(a.valid)), a, () -> b, 1e-8)
     a = sample_traces([1, 3, 5, -1, -8])
     b = sample_traces([-2, 7, 3, 2, -10])
     @test parts(a,b) == [[1,4], [2,3,5]]
@@ -122,9 +122,9 @@ end
     # Their product connects the two witnesses of each component.
     parent, anchor = collect(1:4), Int[]
     closed = falses(4)
-    @test !HomotopyContinuation._merge_reflected_loops!(parent, [3,4,1,2], closed, anchor)
+    @test !MonodromyHomotopy._merge_reflected_loops!(parent, [3,4,1,2], closed, anchor)
     @test parent == collect(1:4)
-    @test HomotopyContinuation._merge_reflected_loops!(parent, [4,3,2,1], closed, anchor)
+    @test MonodromyHomotopy._merge_reflected_loops!(parent, [4,3,2,1], closed, anchor)
     @test [HomotopyContinuation.uf_find(parent,i) for i in 1:4] == [1,1,3,3]
 
     @var x y
@@ -181,7 +181,7 @@ end
             key(g) = only(k for (k,v) in records if v isa NamedTuple && get(v, :generation, 0) == g)
             previous = records[key(5)].value
             @test length(previous.anchor) == n && isperm(previous.anchor)
-            @test !HomotopyContinuation._valid_partition(merge(previous, (; anchor = [1,1])))
+            @test !MonodromyHomotopy._valid_partition(merge(previous, (; anchor = [1,1])))
             delete!(store.records, key(6))
             @test isequal(compute(), r)
         end

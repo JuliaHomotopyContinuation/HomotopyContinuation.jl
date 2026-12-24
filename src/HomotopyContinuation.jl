@@ -10,6 +10,7 @@ import Random
 @reexport using HomotopyContinuationCore
 @reexport using PolyhedralHomotopy
 @reexport using CertifiedPathTracking
+@reexport using MonodromyHomotopy
 import ModelKit
 using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     ComplexDF64, ComplexQD, ComplexVec, ComplexVec8, TaylorVector, _quick_evaluator,
@@ -108,21 +109,19 @@ using CertifiedPathTracking:
     _match_end_box_to_base, _perm_orbits, _prepare_certified_problem,
     _schreier_sims, _to_exact_complex_rat, boxes_disjoint
 
-# Parameterized monodromy solver (`lib/MonodromyHomotopy` candidate)
-include("monodromy/options_and_result.jl")
-include("monodromy/classes.jl")
-include("monodromy/seed.jl")
-include("monodromy/fiber_pool.jl")
-include("monodromy/failure_log.jl")
-include("monodromy/graph_and_scheduler.jl")
-include("monodromy/checkpoints.jl")
-include("monodromy/slice_family.jl")
-include("monodromy/trace_partition.jl")
-include("monodromy/conjugate_partition.jl")
-include("monodromy/linear_subspace.jl")
-include("monodromy/driver_and_verify.jl")
-include("monodromy/progress.jl")
-include("monodromy/displays.jl")
+import MonodromyHomotopy:
+    _call_param_sampler, _slice_is_linear, _slice_key, _slice_loop_template,
+    _slice_sample, _slice_trace_indices, _slice_trace_point
+
+using MonodromyHomotopy:
+    FiberPool, _ChartSymmetryAction, _LinearSlices,
+    _SliceFamily, _clear_pool!,
+    _commit_numerical_candidate!, _family_decompose_impl!, _make_petal_with_sampler,
+    _monodromy_decompose!, _monodromy_decompose_dispatch!,
+    _monodromy_stopping, _normalize_symmetry,
+    _partition_trace_error, _partition_traces, _partition_translate,
+    _prepare_candidate, _tilted_traces,
+    _to_monodromy_system, _wnorm_diff
 
 # Numerical algebraic geometry (`lib/NumericalAlgebraicGeometry` candidate)
 include("geometry/progress.jl")

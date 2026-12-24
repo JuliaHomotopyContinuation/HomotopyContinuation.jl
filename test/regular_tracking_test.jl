@@ -9,11 +9,11 @@ using HomotopyContinuation, Test
     generous = (10_000, 3_000, 400, 60_000)
     for profile in (:fast, :default, :thorough)
         opts = MonodromyOptions(; profile)
-        main = @inferred HomotopyContinuation._monodromy_tracker_options(opts)
+        main = @inferred MonodromyHomotopy._monodromy_tracker_options(opts)
         @test main.mode == :main
         @test all(limits(main) .>= generous)
         @test main.β_τ == HomotopyContinuation.first_pass_options(profile).β_τ
-        @test all(limits(HomotopyContinuation._monodromy_strict_options(opts)) .>= limits(main))
+        @test all(limits(MonodromyHomotopy._monodromy_strict_options(opts)) .>= limits(main))
         S = Solver(H; profile, endgame = false, tearing = :none)
         @test S.endgame === nothing && S.pool.Es === nothing
         @test S.options == main
@@ -44,7 +44,7 @@ using HomotopyContinuation, Test
 
     # A small custom limit in either stage must not change the other.
     custom = TrackerOptions(max_steps = 1, max_dd_steps = 1, max_qd_steps = 1, max_cost_units = 1)
-    @test HomotopyContinuation._monodromy_tracker_options(MonodromyOptions(options = custom)) === custom
+    @test MonodromyHomotopy._monodromy_tracker_options(MonodromyOptions(options = custom)) === custom
     @test_throws ArgumentError MonodromyOptions(options = TrackerOptions(mode = :endgame_sampler))
     @test_throws ArgumentError MonodromyOptions(endgame = EndgameOptions())
     eo = EndgameOptions(finish_budget = 11, segment_budget = 13, confirm_budget = 17,
@@ -74,7 +74,7 @@ using HomotopyContinuation, Test
     Hmix = ParameterHomotopy(G, [1.0], [64.0])
     slow(o) = HomotopyContinuation.with_options(o; β_τ = 8e-4)
     short = slow(HomotopyContinuation.first_pass_options(:fast))
-    long = slow(HomotopyContinuation._monodromy_tracker_options(MonodromyOptions()))
+    long = slow(MonodromyHomotopy._monodromy_tracker_options(MonodromyOptions()))
     stop = track(Tracker(Hmix; options = short), starts[1])
     @test stop.status === :max_steps && stop.reason === :budget_progressing
     done = track(Tracker(Hmix; options = long), starts[1])

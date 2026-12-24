@@ -67,9 +67,9 @@
     pool_k = HomotopyContinuation.FiberPool(2, ComplexF64[]; mode = :kantorovich)
     x_huge = ComplexF64[1e200, 1e200]
     est_ov = HomotopyContinuation.NewtonEstimate(1e-12, 1e200, 1e200, 1e205)
-    HomotopyContinuation._insert_pool_point!(pool_k, x_huge, nothing, est_ov, 0, 0)
+    MonodromyHomotopy._insert_pool_point!(pool_k, x_huge, nothing, est_ov, 0, 0)
     for k in 2:50
-        HomotopyContinuation._insert_pool_point!(pool_k, x_huge .+ k * 1e195, nothing,
+        MonodromyHomotopy._insert_pool_point!(pool_k, x_huge .+ k * 1e195, nothing,
             HomotopyContinuation.NewtonEstimate(1e-12, 1e-10, 1e-10, 1e-5), 0, 0)
     end
     @test 1 in pool_k.index.wide_ids
@@ -80,7 +80,7 @@
     c_ov = Certificate(1, true, false, 53, ComplexF64[1e308],
         [HomotopyContinuation.CDisk(ComplexF64(1e308, 0.0), 1e290)],
         [HomotopyContinuation.CDisk(ComplexF64(-1e308, 0.0), 1e307)])
-    HomotopyContinuation._insert_pool_point!(pool_c, ComplexF64[1e308], c_ov,
+    MonodromyHomotopy._insert_pool_point!(pool_c, ComplexF64[1e308], c_ov,
         HomotopyContinuation.NewtonEstimate(0.0, 0.0, 0.0, Inf), 0, 0)
     @test 1 in pool_c.index.wide_ids
 end

@@ -1,4 +1,4 @@
-using HomotopyContinuation, Test
+using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Test
 
 @testset "Monodromy restart" begin
     @var x p
@@ -62,18 +62,18 @@ end
     key = only(keys(store.records))
     entry = HomotopyContinuationCore._read_rolling(store, key)
     saved = entry.value
-    petals = HomotopyContinuation._saved_petals(saved)
+    petals = MonodromyHomotopy._saved_petals(saved)
     first_loop = only(petals)
     @test first_loop.next_oid == 3 && first_loop.n_ok == 2
     # A legacy checkpoint with an unsafe phase twist must not override
     # the current system's parameter degree check.
     unsafe = (; saved..., graph = (; saved.graph..., homogeneous_p = true),
-        petal = HomotopyContinuation._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0))
+        petal = MonodromyHomotopy._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0))
     HomotopyContinuationCore._write_snapshot(store, key, (; entry.generation, value = unsafe))
     cold = monodromy_solve(F, starts, base; opts..., stop_callback = (_, _, _) -> true)
     @test cold.statistics.tracked_paths == 0
 
-    next_loop(n, initial) = HomotopyContinuation._next_petal!(petals, n, initial,
+    next_loop(n, initial) = MonodromyHomotopy._next_petal!(petals, n, initial,
         base, MonodromyOptions(; opts...), saved.rng, false)
     @test isnothing(next_loop(2, 1)) # no work in flight
     first_loop.inflight = 1
@@ -92,12 +92,12 @@ end
     graph = (; saved.graph..., round_start_best_orbits = 1)
     only(saved.nodes).pool.discovered_via[2] = first_loop.id
     state = (; graph, saved.nodes, petals, saved.stats, saved.rng, saved.trace_rng, saved.workers)
-    @test !HomotopyContinuation._valid_discovery(state)
+    @test !MonodromyHomotopy._valid_discovery(state)
     first_loop.inflight = 0
     second.next_oid = 4
-    @test !HomotopyContinuation._valid_discovery(state)
+    @test !MonodromyHomotopy._valid_discovery(state)
     second.next_oid = 1
-    @test HomotopyContinuation._valid_discovery(state)
+    @test MonodromyHomotopy._valid_discovery(state)
     HomotopyContinuationCore._write_snapshot(store, key, (; entry.generation, value = state))
     resumed = monodromy_solve(F, starts, base; opts...)
     @test resumed.status == :heuristic_stop
@@ -119,8 +119,8 @@ end
 
 @testset "Petal loops finish short batches" begin
     @var x p
-    chunk = HomotopyContinuation.BATCH_CHUNK
-    for n in (1, HomotopyContinuation.BATCH_MIN_PATHS - 1, chunk - 1, chunk, chunk + 1, 2chunk + 3)
+    chunk = MonodromyHomotopy.BATCH_CHUNK
+    for n in (1, MonodromyHomotopy.BATCH_MIN_PATHS - 1, chunk - 1, chunk, chunk + 1, 2chunk + 3)
         # All roots are already present. A short loop away from zero gives the
         # identity permutation, so a missing or repeated start is detectable.
         F = System([x^n - p], [x], [p])

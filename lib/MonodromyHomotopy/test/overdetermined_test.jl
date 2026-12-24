@@ -394,7 +394,7 @@
         end
 
         # 4f. Zero internal HomotopyContinuation-vs-HomotopyContinuation method ambiguities
-        amb = filter(p -> p[1].module == HomotopyContinuation && p[2].module == HomotopyContinuation, Test.detect_ambiguities(HomotopyContinuation))
+        amb = filter(p -> p[1].module == MonodromyHomotopy && p[2].module == MonodromyHomotopy, Test.detect_ambiguities(MonodromyHomotopy))
         @test isempty(amb)
     end
 end

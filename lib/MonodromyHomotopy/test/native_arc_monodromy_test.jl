@@ -1,4 +1,4 @@
-using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
+using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, MonodromyHomotopy.ModelKit, Random
 
 @testset "Native curved graph edges" begin
     @var x p
@@ -47,15 +47,15 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
     opts2=MonodromyOptions(graph=:arc_grid, max_active_nodes=2, edges_per_pair=2, parameter_sampler=sampler)
     opts3=MonodromyOptions(graph=:arc_grid, max_active_nodes=2, edges_per_pair=3, parameter_sampler=sampler)
     base=ComplexF64[a]
-    G=HomotopyContinuation._build_initial_graph(1,base,opts2,rng; pool_mode=:certified, cert_level=:mild,
+    G=MonodromyHomotopy._build_initial_graph(1,base,opts2,rng; pool_mode=:certified, cert_level=:mild,
         auto_escalate_arb=false, F_cert=InterpretedSystem(F), homogeneous_p=false,
         graph_kind=:arc_grid, protected_node=1)
-    G3=HomotopyContinuation._build_initial_graph(1,base,opts3,rng; pool_mode=:certified, cert_level=:mild,
+    G3=MonodromyHomotopy._build_initial_graph(1,base,opts3,rng; pool_mode=:certified, cert_level=:mild,
         auto_escalate_arb=false, F_cert=InterpretedSystem(F), homogeneous_p=false,
         graph_kind=:arc_grid, protected_node=1)
     @test G3.bends == [0.0,-2.0,2.0]
     @test G3.round_cycles == 2
-    HomotopyContinuation._augment_graph!(G3,opts3,rng,base)
+    MonodromyHomotopy._augment_graph!(G3,opts3,rng,base)
     @test G3.bends[G3.active_edge_ids] == [0.0,-2.0,2.0]
     @test G.active_node_ids == [1,2]
     @test G.bends == [0.0,-2.0]
@@ -66,16 +66,16 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
         end
     end
     for fwd in (true,false)
-        e=G.edges[2]=HomotopyContinuation.MonodromyEdge(2,1,2,2,2)
-        HomotopyContinuation._record_edge_match!(e,fwd,1,1,false)
-        @test HomotopyContinuation._record_edge_match!(e,fwd,2,1,false)
-        job=HomotopyContinuation._checkout_repair_job!(G,48)
+        e=G.edges[2]=MonodromyHomotopy.MonodromyEdge(2,1,2,2,2)
+        MonodromyHomotopy._record_edge_match!(e,fwd,1,1,false)
+        @test MonodromyHomotopy._record_edge_match!(e,fwd,2,1,false)
+        job=MonodromyHomotopy._checkout_repair_job!(G,48)
         @test job.is_repair && job.is_fwd == fwd
         @test job.bend == (fwd ? -2.0 : 2.0)
         @test job.src_oids == [1,2]
         @test isempty(G.edges[1].repair_queue)
     end
-    HomotopyContinuation._augment_graph!(G,opts2,rng,base)
+    MonodromyHomotopy._augment_graph!(G,opts2,rng,base)
     @test length(G.active_node_ids) == 2 && length(G.active_edge_ids) == 2
     @test G.bends == [0.0,-2.0]
 end

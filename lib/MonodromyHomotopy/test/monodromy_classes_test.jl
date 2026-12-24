@@ -1,4 +1,4 @@
-using Test, HomotopyContinuation, LinearAlgebra
+using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, LinearAlgebra
 
 @testset "Monodromy on solution classes" begin
     @var x y p q
@@ -6,7 +6,7 @@ using Test, HomotopyContinuation, LinearAlgebra
         # The intermediate value y has two choices. Each has three preimages.
         F = System([y - x^3 + x, (x^3 - x)^2 - p], [x, y], [p])
         same = (u, v) -> isapprox(u[2], v[2]; atol = 1e-8)
-        @test HomotopyContinuation._maybe_tear_system(F; mode = :aggressive).core_var_indices == [1]
+        @test MonodromyHomotopy._maybe_tear_system(F; mode = :aggressive).core_var_indices == [1]
         for graph in (:K4, :petal)
             r = monodromy_solve(F; same_class = same, expected_classes = 2,
                 graph, seed = 21, workers = 2, tearing = :aggressive)
@@ -29,7 +29,7 @@ using Test, HomotopyContinuation, LinearAlgebra
     starts = [ComplexF64[(P[1] + s * sqrt(P[1]^2 - 4a))/2 for s in (-1, 1)] for a in products]
     pairs = vcat(starts, reverse.(starts))
     blocks = block_permutation_classes([1:1, 2:2])
-    @test length(HomotopyContinuation._maybe_tear_system(F).core_var_indices) == 1
+    @test length(MonodromyHomotopy._maybe_tear_system(F).core_var_indices) == 1
     @testset "Full coordinates at each node, with and without tearing" begin
         function same(u, v, param)
             @assert length(u) == length(v) == 2

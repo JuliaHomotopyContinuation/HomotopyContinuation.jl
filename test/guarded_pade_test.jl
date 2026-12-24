@@ -419,8 +419,8 @@ include(joinpath(@__DIR__, "..", "benchmarks", "harness", "load_system.jl"))
     rules = hc._regular_default(; shared_predictor = false, expand_radius = false)
     coordinate = hc.with_options(opts; predictor = :pade21, regular = rules, β_τ = 0.5)
     for selected in (opts, coordinate)
-        w = only(HomotopyContinuation._make_monodromy_workers(F, p, selected, strict, false, 1, nothing, false; arc = true))
-        @test HomotopyContinuation._worker_track_chunk!(w, starts, p, q, false, data["bend"]) == length(starts)
+        w = only(HomotopyContinuation.MonodromyHomotopy._make_monodromy_workers(F, p, selected, strict, false, 1, nothing, false; arc = true))
+        @test HomotopyContinuation.MonodromyHomotopy._worker_track_chunk!(w, starts, p, q, false, data["bend"]) == length(starts)
         for (j, goal) in enumerate(goals)
             r = w.sink.results[j]
             @test r.status === :success
@@ -501,7 +501,7 @@ end
     for prof in (:fast, :default, :thorough)
         o = hc.first_pass_options(prof)
         @test o.regular == hc._REGULAR_DEFAULT
-        strict_m = HomotopyContinuation._monodromy_strict_options(MonodromyOptions(; profile = prof))
+        strict_m = HomotopyContinuation.MonodromyHomotopy._monodromy_strict_options(MonodromyOptions(; profile = prof))
         @test strict_m.regular == hc._safety_only(o.regular)
     end
 
@@ -1383,7 +1383,7 @@ end
             @test hc.first_pass_options(prof).regular == hc._REGULAR_DEFAULT
         end
         @test hc._tracker_options(parameters = :conservative).regular == hc._STRICT_RULES
-        @test HomotopyContinuation._PARTITION_OPTIONS.regular == hc._STRICT_RULES
+        @test HomotopyContinuation.MonodromyHomotopy._PARTITION_OPTIONS.regular == hc._STRICT_RULES
         @test hc._use_det(hc.RegularPathOptions(; triggered_probe = true))
         for options in (hc.first_pass_options(:default), TrackerOptions()), forcing in (true, false)
             eg = hc.Endgame(H2, starts2; options,
