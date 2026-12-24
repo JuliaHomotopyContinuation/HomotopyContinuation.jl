@@ -54,6 +54,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "monodromy_failure_log_test.jl",
         "review_bugfixes_test.jl",
     ],
+    "v2" => ["v2/runtests.jl", "v2/related.jl"],
     "compat_interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
@@ -113,6 +114,7 @@ function _select_test_files(spec::AbstractString)
     end
     shard_map = Dict{String,Vector{String}}(TEST_SHARDS)
     shard_map["benchmarks"] = BENCHMARK_TESTS
+    shard_map["v2_extensive"] = ["v2/extensive.jl"]
     selected = String[]
     for part in split(s, ',')
         key = strip(part)
@@ -120,7 +122,7 @@ function _select_test_files(spec::AbstractString)
         if haskey(shard_map, key)
             append!(selected, shard_map[key])
         else
-            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "non_model_kit", "all"]), ", ")
+            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "v2_extensive", "non_model_kit", "all"]), ", ")
             error("Unknown HC_TESTSET entry $(repr(key)). Valid values: $valid")
         end
     end

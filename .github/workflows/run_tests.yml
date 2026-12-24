@@ -27,6 +27,7 @@ jobs:
           - symbolic_la
           - core_solver
           - monodromy
+          - v2
           - compat_interface
           - certification
           - nag_geometry
