@@ -536,6 +536,69 @@ function _checked_set(original, support, L, points; coverage = :supplied, trace_
     _witness_with_proof(original, support, L, P, C, coverage, trace_status, square, records)
 end
 
+# A reduced row must divide the corresponding polynomial exactly. A small
+# residual is not a test for a removable factor. For a cut, only remove
+# factors of the new equation, which already vanish on a retained component.
+function _factor_slice(W, ids, workers; h = nothing)
+    W.coverage === :numerical && !W.residual && !isempty(ids) || return nothing
+    F = W.support
+    isempty(F.defs) && ModelKit.is_polynomial(F) || return nothing
+    rows, vars = expressions(F), variables(F)
+    nodes = [ModelKit._node(f.id) for f in rows]
+    factors = unique([i for n in nodes if n.kind === ModelKit.NK_MUL for (i, _) in n.mul_factors])
+    isempty(factors) && return nothing
+    if !isnothing(h)
+        n = ModelKit._node(h.id)
+        n.kind === ModelKit.NK_MUL || return nothing
+        intersect!(factors, first.(n.mul_factors))
+        isempty(factors) && return nothing
+    end
+    # A square projection alone need not solve every equation. Only use
+    # the projection made from these rows, and prove the full equations
+    # below by certifying a divisor of every row.
+    if !isnothing(W.square)
+        A = _squaring_matrix(F, dim(W.slice), Random.Xoshiro(0))
+        projected = _combine_square_rows(expressions(ModelKit.exact_system(F)), _to_exact_complex_rat.(A))
+        Q = _sliced_system(System(projected, vars), W.slice)
+        ModelKit.exact_system(W.square.system) == ModelKit.exact_system(Q) || return nothing
+    end
+    original = certificates(_witness_certificates(W))[ids]
+    all(is_certified, original) || return nothing
+    G = System(ModelKit._expr_from_id.(factors), vars)
+    I = ModelKit.interpreter(Vector{CDisk}, ModelKit.exact_system(G))
+    values = zeros(CDisk, length(factors))
+    nonzero = Set(factors)
+    for c in original
+        ModelKit.execute!(values, I, c.enclosure, nothing)
+        for (i, v) in zip(factors, values)
+            _box_excludes_zero(v) || delete!(nonzero, i)
+        end
+    end
+    isempty(nonzero) && return nothing
+    function remove(f)
+        node = ModelKit._node(f.id)
+        node.kind === ModelKit.NK_MUL || return f
+        keep = [ModelKit._expr_from_id(i)^e for (i,e) in node.mul_factors if i ∉ nonzero]
+        isempty(keep) ? Expression(1) : prod(keep)
+    end
+    R = System(unique(remove.(rows)), vars)
+    length(R) == dim(W.slice) && _checked_bezout_product(degrees(R)) == length(ids) ||
+        return nothing
+    # All labels must persist on the new square slice. A reduced zero
+    # must be inside the original uniqueness box, in the same order.
+    E, p = _slice_equations(R, W.slice)
+    C = certify(E, W.points[ids], p; workers, show_progress = false)
+    ndistinct_certified(C) == length(ids) && distinctness_proven(C) || return nothing
+    for (j, (a, c)) in enumerate(zip(original, certificates(C)))
+        isnothing(a.arb_uniqueness) || return nothing
+        inside(c.enclosure, a.uniqueness) && continue
+        tight = _refine_certificate_arb!(certify_cache(E), c, p, j, 192, false)
+        is_certified(tight) && inside(tight.enclosure, a.uniqueness) &&
+            _certificate_relation(tight, c) === :same || return nothing
+    end
+    R, (isnothing(h) ? nothing : remove(h))
+end
+
 # The equations of `W` without the factors that vanish at none of the witness points.
 # The variety of `W` stays a component, but other components on these factors disappear.
 function _component_system(W::WitnessSet; tol = 1e-8)
@@ -613,9 +676,11 @@ function _squaring_matrix(support, k, rng; fixed::Int = 0)
 end
 
 function _square_rows(support, k, rng; fixed::Int = 0)
-    f, R = expressions(support), _squaring_matrix(support, k, rng; fixed)
+    _combine_square_rows(expressions(support), _squaring_matrix(support, k, rng; fixed))
+end
+function _combine_square_rows(f, R)
     Expression[sum(isone(R[i, j]) ? f[j] : R[i, j] * f[j] for j in eachindex(f) if !iszero(R[i, j]);
-        init = Expression(0)) for i in 1:k]
+        init = Expression(0)) for i in axes(R, 1)]
 end
 
 function _dedup_certified_indices(C::CertificationResult, positions = eachindex(C.classes))

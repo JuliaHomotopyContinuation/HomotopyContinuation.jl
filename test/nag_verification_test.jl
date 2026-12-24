@@ -302,6 +302,45 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test :slice in stages(D) && degrees(D) == Dict(1 => [2])
     end
 
+    @testset "Certified factors in regeneration and partition" begin
+        @var x y z u
+        opts = (; seed = 17, workers = 1, sorted = true, show_progress = false)
+        cuts(D) = [r.paths for r in D.reports if r.stage === :u_regeneration && r.leg == 1]
+        a = x^2 + y^2 + z^2 + u^2
+        b = x^3 + y^3 + z^3 + 3u^3
+        c = x^4 + y^4 + 4z^4 - u^4
+        P = nid(System([a*c, b*c], [x, y, z, u]); opts...)
+        @test degrees(P) == Dict(2 => [4], 1 => [6])
+        @test cuts(P) == [6, 6]
+        @test all(w -> w.projective && length(w.support) == 3, components(P))
+        p = x*y - x^2 - z + 1
+        q = x^4 + x^2 - y - 1
+        F = System([p*q*(x-3)*(x-5), p*q*(y-3)*(y-5), p*(z-3)*(z-5)], [x,y,z])
+        M = nid(F; opts...)
+        @test degrees(M) == Dict(2 => [2], 1 => [4,4], 0 => ones(Int, 8))
+        @test cuts(M) == [12, 8]
+        Z = only(filter(w -> dim(w) == 0, witness_supersets(M)))
+        @test ndistinct_certified(certification(Z)) == 8
+        @test all(t -> count(x -> x ≈ collect(t), solutions(Z)) == 1,
+            Iterators.product((3,5), (3,5), (3,5)))
+        for D in (P, M)
+            @test diagnose(D).status === :ok
+            for r in D.reports
+                r.stage === :partition && r.dimension > 0 || continue
+                @test haskey(r.result, :cofactor_system)
+                @test all(r.result.verified) && r.result.merges_certified
+                @test all(m -> m.certified, r.result.merge_loops)
+            end
+        end
+        # The reduced system y = x+y = 0 has a regular root. It is
+        # singular on the full system and belongs to the retained line.
+        for vars in ([x,y], [x,y,z])
+            D = nid(System([x*y, x*(x+y)], vars); projective = length(vars) == 3, opts...)
+            @test degrees(D) == Dict(1 => [1])
+            @test last(cuts(D)) == 2
+        end
+    end
+
     @testset "Intermediate numerical layer recovery" begin
         # Live intermediate trace check must catch an incomplete :numerical layer (not only :partial).
         @var x y

@@ -38,3 +38,43 @@
     @test matches(solutions(sample(line; seed = 42) ∩ h), [[2,1,1]])
     @test_throws ArgumentError intersect(plane, h; residual = true)
 end
+
+@testset "Curve and hypersurface intersection" begin
+    @var x y z
+    opts = (; seed = 17, threading = false, show_progress = false)
+    q = x^4 + x^2 - y - 1
+    h = (z - 3) * (z - 5)
+    sphere = x^2 + y^2 + z^2 - 1
+    F = System([q, h, sphere], [x, y, z])
+    W = witness_set(System([q, h], [x, y, z]); dim = 1, opts...)
+    H = witness_set(System([sphere], [x, y, z]); dim = 2, opts...)
+    A = intersect(W, H; opts...)
+    # An explicit method requests decomposition of all the combined equations.
+    B = intersect(W, H; method = :u_regeneration, opts...)
+    @test dim(A) == dim(B) == 0
+    @test degree(A) == degree(B) == 16
+    @test system(A) == system(B) == F
+    @test ndistinct_certified(certification(A)) == 16
+    @test distinctness_proven(certification(A))
+    @test all(p -> maximum(abs, F(p)) < 1e-8, solutions(A))
+    @test all(p -> count(q -> maximum(abs, p - q) < 1e-8, solutions(B)) == 1, solutions(A))
+    @test solutions(intersect(W, H; opts...)) == solutions(A)
+    events = Symbol[]
+    visible = intersect(W, H; seed = 17, threading = false, progress = e -> push!(events, e.kind))
+    @test :paths in events && last(events) === :finish
+    @test solutions(visible) == solutions(A)
+    @test only.(solutions.(intersect_witness_sets(W, H; opts...))) == solutions(A)
+    @test_throws ArgumentError intersect(W, H; method = :unsupported, opts...)
+
+    # The two circles have only two affine intersections. The degree bound
+    # is four, so the trial cut must defer to the full calculation.
+    f = x^2 + y^2 - 1
+    g = (x - 1)^2 + y^2 - 1
+    X = witness_set(System([z - 1, f], [x, y, z]); dim = 1, opts...)
+    Y = witness_set(System([g], [x, y, z]); dim = 2, opts...)
+    G = System([z - 1, f, g], [x, y, z])
+    @test isnothing(HomotopyContinuation._try_curve_cut(X, Y, G, 17, 1))
+    C = intersect(X, Y; opts...)
+    @test degree(C) == 2
+    @test solutions(C) == solutions(intersect(X, Y; method = :u_regeneration, opts...))
+end

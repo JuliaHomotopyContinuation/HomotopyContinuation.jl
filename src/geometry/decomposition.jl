@@ -695,9 +695,26 @@ Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(dis
         checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
         system::System = W.support, @nospecialize(square = W.square),
         check_whole::Bool = W.coverage in (:supplied, :partial))
+    # A complete square slice of divisors has no other labels to discover.
+    # Keep the original witnesses. Record the system that proved the merges.
+    if !certified_tracking && system === W.support && square === W.square && !combinatorial &&
+            !check_whole && degree(W) > 1 && length(system) > 1
+        proposal = _factor_slice(W, eachindex(W.points), workers)
+        if !isnothing(proposal)
+            R = first(proposal)
+            info = _monodromy_decompose_dispatch!(_evaluator(R), copy.(W.points), W.slice,
+                nothing, nothing, conjugation, trace_tol, limit, workers, checkpoints,
+                checkpoint_revision, seed, :auto, false, :certified, false, false;
+                projective = W.projective)
+            if all(info.verified) && info.merges_certified
+                return (; info..., cofactor_system = R)
+            end
+        end
+    end
     _monodromy_decompose_dispatch!(_evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole)
+        checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole;
+        projective = W.projective)
 end
 
 # Run the partition again with new loops, `run(seed, limit)`, and keep the new result only

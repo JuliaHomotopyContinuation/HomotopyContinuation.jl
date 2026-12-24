@@ -767,7 +767,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
     @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, seed::UInt64, certify::Symbol, certified_tracking::Bool,
-    verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = true,
+    verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = true;
+    projective::Bool = false,
 )
     verify_merges in (:reverse, :certified, :none) ||
         throw(ArgumentError("verify_merges must be :reverse, :certified or :none"))
@@ -786,7 +787,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
     end
     _monodromy_decompose_impl!(F_orig, witness_points, L0, base_square, discoveries, conjugation,
         trace_tol, max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed,
-        certify, verify_merges, combinatorial_trace, check_whole)
+        certify, verify_merges, combinatorial_trace, check_whole, projective)
 end
 
 Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
@@ -794,7 +795,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, seed::UInt64, certify::Symbol, verify_merges::Symbol,
-    combinatorial_trace::Bool, check_whole::Bool,
+    combinatorial_trace::Bool, check_whole::Bool, projective::Bool = false,
 )
     _, n = size(F_orig)
     ambient_dim(L0) == n || throw(DimensionMismatch(
@@ -802,7 +803,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     _family_decompose_impl!(_LinearSlices(n, codim(L0), L0), F_orig, witness_points,
         _subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
         max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, certify,
-        verify_merges, combinatorial_trace, check_whole)
+        verify_merges, combinatorial_trace, check_whole, projective)
 end
 
 # Numerical monodromy decomposition of the points `witness_points` on the slice with
@@ -813,6 +814,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     conjugation::Bool, trace_tol::Float64, max_loops_no_progress::Int, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, seed::UInt64, certify::Symbol,
     verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = false,
+    projective::Bool = false,
 )
     D = length(witness_points)
     D == 0 && return (; components = Vector{Int}[], verified = Bool[],
@@ -876,6 +878,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         isnothing(base_square) || isnothing(checkpoints) ? nothing : _checkpoint_hash(base_square.system))
     family_key = _slice_key(fam)
     isnothing(family_key) || (mode = (mode..., family_key))
+    projective && (mode = (mode..., :projective_slice_scale))
     (r1, r2), trace_id = _trace_samples(checkpoints, F_orig, W0, (p0, p1, p2),
         mode, seed, eff_workers, trace_tol, checkpoint_revision; mirror = !isnothing(partners)) do
         first = _partition_translate(F_slice, W0, p0, p1, eff_workers)
@@ -959,7 +962,9 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     opts_loop = _regular_tracking_options(_PARTITION_OPTIONS)
     loop_workers = _make_monodromy_workers(F_slice, p0, opts_loop, opts_loop, false,
         eff_workers, nothing, false; H_template = H_loop_tmpl, seed = UInt64(seed))
-    b_scale = max(1.0, b_norm, maximum(LinearAlgebra.norm, W0))
+    # A point near the edge of a projective chart can have arbitrarily
+    # large coordinates. Use the base slice offset as in the trace test.
+    b_scale = projective ? b_norm : max(b_norm, maximum(LinearAlgebra.norm, W0))
 
     # Lazily constructed certified verifier for spanning-tree merge edges ("certify the glue").
     cert_built = Ref(false)

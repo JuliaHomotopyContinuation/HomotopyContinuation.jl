@@ -438,7 +438,8 @@ function _component_evidence_cards(D::NumericalIrreducibleDecomposition)
                 tr_err = Float64(info.trace_errors[g_i])
             end
             if hasproperty(info, :merges_certified) && info.merges_certified &&
-                    any(ml -> get(ml, :method, :none) === :certified_subsystem, mloops)
+                    (hasproperty(info, :cofactor_system) ||
+                     any(ml -> get(ml, :method, :none) === :certified_subsystem, mloops))
                 :certified_subsystem
             elseif hasproperty(info, :merges_certified) && info.merges_certified && merge_loops_cnt > 0
                 :certified_spanning_tree

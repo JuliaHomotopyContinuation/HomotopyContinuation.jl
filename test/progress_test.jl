@@ -71,7 +71,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             end
             width == 82 && @test occursin(r"running monodromy \(\d+ loops generated, \d+ group", clean)
             @test !occursin("Group", clean) && !occursin("Order", clean)
-            @test diagnose(D).status === :recovered
+            # The common circle is retained before the two lines are cut.
+            @test diagnose(D).status === :ok
+            @test degrees(D) == Dict(1 => [2], 0 => [1])
             @test_throws ArgumentError nid(F; progress = output, seed = 17, max_paths = 1)
             stopped = last(readlines(IOBuffer(take!(buf))))
             @test occursin("Stopped", stopped)

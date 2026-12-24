@@ -12,6 +12,19 @@ and number of threads are fixed. Run the same script on both revisions
 on an idle machine. A timing difference alone does not establish that
 the solvers did the same work.
 
+Run the same two decompositions and the intersection of two witness sets
+on v2.24.1 and v3 with [shared_factors.jl](shared_factors.jl).
+The command below uses six seeds. To test v2, change `--project=.` to
+the path of an environment with v2.24.1.
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --threads=1 --startup-file=no --project=. benchmarks/nag/shared_factors.jl 17 0 1 18 19 20
+```
+
+The script checks dimensions, degrees, component status and residuals.
+It reports the median of 11 calls after two warmup calls. It excludes
+the construction of the two input witness sets and the result checks.
+
 See the [paper survey](literature/README.md) for 114 systems, the test commands
 and the [results for each system](results/literature.tsv).
 The [large-system runs](literature/large.md) cover the six systems above
