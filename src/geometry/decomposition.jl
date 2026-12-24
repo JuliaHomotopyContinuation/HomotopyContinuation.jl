@@ -40,18 +40,24 @@ Base.@nospecializeinfer @noinline function _transport_impl(W::WitnessSet, L::Lin
 end
 
 """
-    move_slice(W, L; seed=0, threading=true, checkpoints=nothing)
+    move_slice(W, L; seed=0, threading=true, checkpoints=nothing, progress=false)
 
 Track the witnesses to a new slice. Require one distinct regular endpoint
 per start. An incomplete move throws an error and leaves `W` unchanged. If `W` is projective,
-`L` must be a linear subspace without constant terms.
+`L` must be a linear subspace without constant terms. Use `progress = true`
+to show one panel for the move. `show_progress = false` also silences the
+internal solve and certification.
 """
 Base.@nospecializeinfer function move_slice(W::WitnessSet, L::LinearSubspace; seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-    certify_overdetermined::Bool = isnothing(W.square), show_progress::Bool = false)
+    certify_overdetermined::Bool = isnothing(W.square),
+    @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
     W.projective && !is_linear(L) && _affine_slice_error()
-    _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, certify_overdetermined)
+    option = isnothing(progress) ? something(show_progress, false) : _progress_option(progress, show_progress)
+    _with_progress(option, :move_slice, W.system, seed) do
+        _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, certify_overdetermined)
+    end
 end
 
 Base.@nospecializeinfer @noinline function _move_slice_impl(W::WitnessSet, L::LinearSubspace,

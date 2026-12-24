@@ -105,6 +105,19 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test all(x -> any(y -> x ≈ y, back.points), W.points)
         @test membership(W, [1,0]) === :member
         @test membership(W, [0,0]) === :nonmember
+        events = NamedTuple[]
+        observed = sample(W; seed = 12, progress = e -> push!(events, e))
+        @test degree(observed) == degree(V)
+        @test count(e -> e.kind === :start, events) == 1
+        @test first(events).method === :move_slice
+        @test last(events).kind === :finish && last(events).witnesses == 2
+        @test_throws ArgumentError sample(W; progress = true, show_progress = false)
+        empty!(events)
+        HomotopyContinuation._with_progress(e -> push!(events, e), :membership, W.system,
+            nothing; mode = :membership) do
+            sample(W; seed = 12, show_progress = false)
+        end
+        @test [e.kind for e in events] == [:start, :finish]
         io = IOBuffer()
         panel = TerminalProgress(io; live = true, color = false, interval = 600)
         @test membership([[1, 0]], W; show_progress = panel) == [true]

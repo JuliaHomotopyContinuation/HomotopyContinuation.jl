@@ -150,6 +150,12 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
             return D
         end
         mode === :geometry || return _finish_solver_progress(D)
+        if method === :move_slice
+            _progress(:witnesses; dimension = dim(D), count = degree(D), D.coverage, remaining = nothing)
+            _progress(:finish; status = :done, issues = 0, reasons = Symbol[],
+                witnesses = degree(D), components = 0)
+            return D
+        end
         report = diagnose(D)
         issues = [e.reason for e in report.events if e.outcome === :unresolved]
         _progress(:finish; status = report.status, issues = length(issues), reasons = unique(issues),
