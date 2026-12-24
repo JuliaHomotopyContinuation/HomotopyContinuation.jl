@@ -6,7 +6,7 @@ using HomotopyContinuationCore, LinearAlgebra, Test, Random
         for (m, n) in ((0, 0), (0, 3), (3, 0), (1, 3), (3, 3), (4, 7), (9, 5))
             k = min(m, n)
             A = randn(rng, T, m, n)
-            for B in (A, zeros(T, m, n), fill(T(1e150), m, n), 1e-200A, 1e200A)
+            for B in (A, zeros(T, m, n), fill(T(1.0e150), m, n), 1.0e-200A, 1.0e200A)
                 original = copy(B)
                 expected = svdvals(B)
                 for full in (false, true)
@@ -14,22 +14,22 @@ using HomotopyContinuationCore, LinearAlgebra, Test, Random
                     p, q = full ? (m, n) : (k, k)
                     @test size(F.U) == (m, p)
                     @test size(F.Vt) == (q, n)
-                    @test F.U' * F.U ≈ Matrix{T}(I, p, p) atol = 2e-12
-                    @test F.Vt * F.V ≈ Matrix{T}(I, q, q) atol = 2e-12
-                    @test F.U[:, 1:k] * Diagonal(F.S) * F.Vt[1:k, :] ≈ B rtol = 2e-12
+                    @test F.U' * F.U ≈ Matrix{T}(I, p, p) atol = 2.0e-12
+                    @test F.Vt * F.V ≈ Matrix{T}(I, q, q) atol = 2.0e-12
+                    @test F.U[:, 1:k] * Diagonal(F.S) * F.Vt[1:k, :] ≈ B rtol = 2.0e-12
                     @test issorted(F.S; rev = true) && all(>=(0), F.S)
-                    @test F.S ≈ expected rtol = 2e-12
+                    @test F.S ≈ expected rtol = 2.0e-12
                     @test HomotopyContinuationCore._jacobi_svd(B, Val(false)) == F.S
                 end
-                @test HomotopyContinuationCore._svdvals(B) ≈ expected rtol = 2e-12
-                @test HomotopyContinuationCore._svdvals!(copy(B)) ≈ expected rtol = 2e-12
+                @test HomotopyContinuationCore._svdvals(B) ≈ expected rtol = 2.0e-12
+                @test HomotopyContinuationCore._svdvals!(copy(B)) ≈ expected rtol = 2.0e-12
                 @test B == original
             end
         end
     end
-    F = HomotopyContinuationCore._jacobi_svd([1e200 1e-200; 0.0 1e-200])
-    @test F.S[1] ≈ 1e200
-    @test F.S[2] ≈ 1e-200
+    F = HomotopyContinuationCore._jacobi_svd([1.0e200 1.0e-200; 0.0 1.0e-200])
+    @test F.S[1] ≈ 1.0e200
+    @test F.S[2] ≈ 1.0e-200
     @test F.U' * F.U ≈ I
     @test_throws ArgumentError HomotopyContinuationCore._jacobi_svd([NaN 1.0; 1.0 0.0])
     @test_throws ErrorException HomotopyContinuationCore._jacobi_svd([1.0 2.0; 0.0 3.0]; max_sweeps = 0)
@@ -52,9 +52,9 @@ end
                 @test (F.factors isa StridedMatrix) == HomotopyContinuationCore.USE_LAPACK
                 @test Matrix(F.Q) * F.R ≈ (F isa QRPivoted ? M[:, F.p] : M)
             end
-            N = HomotopyContinuationCore._nullspace(M; rtol = 1e-12)
+            N = HomotopyContinuationCore._nullspace(M; rtol = 1.0e-12)
             @test size(N) == (n, max(n - m, 0))
-            @test norm(M * N) <= 1e-12
+            @test norm(M * N) <= 1.0e-12
             if m >= n && T == ComplexF64
                 y = randn(rng, T, m)
                 F = HomotopyContinuationCore._least_squares_factor(M)
@@ -63,10 +63,10 @@ end
         end
     end
     A = [2.0 1.0; 1.0 2.0]
-    @test HomotopyContinuationCore._dense_cholesky!(copy(A)) \ [1.0, 0.0] ≈ [2/3, -1/3]
+    @test HomotopyContinuationCore._dense_cholesky!(copy(A)) \ [1.0, 0.0] ≈ [2 / 3, -1 / 3]
     M = ComplexF64[1 im; -im 1]
-    @test HomotopyContinuationCore._numerical_rank(M; atol = 1e-10) == 1
-    @test first(HomotopyContinuationCore._probe_rank_and_nullspace(M, 1e-10, 0)) == 1
+    @test HomotopyContinuationCore._numerical_rank(M; atol = 1.0e-10) == 1
+    @test first(HomotopyContinuationCore._probe_rank_and_nullspace(M, 1.0e-10, 0)) == 1
     b = M[:, 1]
     y, ok, _, r = HomotopyContinuationCore._damped_svd_solve(M, b)
     @test ok && r == 1

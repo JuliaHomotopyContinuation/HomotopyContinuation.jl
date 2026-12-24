@@ -5,7 +5,7 @@ module _HomotopyProtocolTest
     # General non-parameter homotopy H(x, c) = γ * c * G(x) + (1 - c) * F(x)
     # where c = 1 is the start system G(x) = 0 and c = 0 is the target system F(x) = 0.
     mutable struct LinearTimeSeg
-        seg::Tuple{ComplexF64,ComplexF64}
+        seg::Tuple{ComplexF64, ComplexF64}
         c::ComplexF64
         dc::ComplexF64
         chord::Bool
@@ -14,30 +14,32 @@ module _HomotopyProtocolTest
     struct GeneralInterpretedHomotopy <: HomotopyContinuationCore.AbstractSolverHomotopy
         H_int::ModelKit.InterpretedHomotopy
         F_target::ModelKit.InterpretedSystem
-        q_target::Union{Nothing,Vector{ComplexF64}}
+        q_target::Union{Nothing, Vector{ComplexF64}}
         F_slice::ModelKit.InterpretedSystem
     end
 
-    function make_general_homotopy(F_sys::ModelKit.System, G_sys::ModelKit.System;
-            γ::ComplexF64 = ComplexF64(0.731, 0.682))
+    function make_general_homotopy(
+            F_sys::ModelKit.System, G_sys::ModelKit.System;
+            γ::ComplexF64 = ComplexF64(0.731, 0.682)
+        )
         vars = ModelKit.variables(F_sys)
         ModelKit.@var _t_hom
         H_exprs = ModelKit.Expression[
             γ * _t_hom * ModelKit.expressions(G_sys)[i] +
-            (1 - _t_hom) * ModelKit.expressions(F_sys)[i]
-            for i in eachindex(ModelKit.expressions(F_sys))
+                (1 - _t_hom) * ModelKit.expressions(F_sys)[i]
+                for i in eachindex(ModelKit.expressions(F_sys))
         ]
         H_mk = ModelKit.Homotopy(H_exprs, vars, _t_hom)
         H_int = ModelKit.InterpretedHomotopy(H_mk)
         F_target = ModelKit.InterpretedSystem(F_sys)
         F_slice = ModelKit.InterpretedSystem(ModelKit.System(H_exprs, vars, [_t_hom]))
-        GeneralInterpretedHomotopy(H_int, F_target, nothing, F_slice)
+        return GeneralInterpretedHomotopy(H_int, F_target, nothing, F_slice)
     end
 
     @inline function _ext_c_and_dc(::Type{E}, S::LinearTimeSeg, at::HomotopyContinuationCore.StartTime) where {E}
         caE = convert(E, S.seg[1])
         dcE = convert(E, S.seg[2]) - caE
-        (caE + convert(real(E), at.t) * dcE, dcE)
+        return (caE + convert(real(E), at.t) * dcE, dcE)
     end
     @inline function _ext_c_and_dc(::Type{E}, S::LinearTimeSeg, r::Float64) where {E}
         if !S.chord
@@ -46,7 +48,7 @@ module _HomotopyProtocolTest
         caE = convert(E, S.seg[1])
         cbE = convert(E, S.seg[2])
         cE = r == 0.0 ? cbE : r == 1.0 ? caE : cbE + convert(real(E), r) * (caE - cbE)
-        (cE, cbE - caE)
+        return (cE, cbE - caE)
     end
 
     Base.size(H::GeneralInterpretedHomotopy) = size(H.H_int)
@@ -59,7 +61,7 @@ module _HomotopyProtocolTest
         H_w = ModelKit.InterpretedHomotopy(H.H_int.homotopy, cache_h)
         F_t = HomotopyContinuationCore.worker_system(H.F_target)
         F_s = H.F_slice === H.F_target ? F_t : HomotopyContinuationCore.worker_system(H.F_slice)
-        GeneralInterpretedHomotopy(H_w, F_t, H.q_target, F_s)
+        return GeneralInterpretedHomotopy(H_w, F_t, H.q_target, F_s)
     end
     HomotopyContinuationCore.can_reverse(::GeneralInterpretedHomotopy) = false
     HomotopyContinuationCore.supports_complex_detours(::GeneralInterpretedHomotopy) = true
@@ -70,57 +72,69 @@ module _HomotopyProtocolTest
         S.chord = !(ca == 1 && cb == 0)
         S.dc = ComplexF64(cb) - ComplexF64(ca)
         S.c = ComplexF64(ca)
-        S
+        return S
     end
     function HomotopyContinuationCore.set_remaining!(S::LinearTimeSeg, ::GeneralInterpretedHomotopy, r::Float64)
         S.c = S.chord ? S.seg[2] + r * (S.seg[1] - S.seg[2]) : ComplexF64(r)
-        S
+        return S
     end
     function HomotopyContinuationCore.set_remaining!(S::LinearTimeSeg, ::GeneralInterpretedHomotopy, clock::HomotopyContinuationCore.StartTime)
         S.c = S.seg[1] + clock.t * S.dc
-        S
+        return S
     end
-    @inline function HomotopyContinuationCore.homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-            H::GeneralInterpretedHomotopy, S::LinearTimeSeg, x::AbstractVector, at, ::Nothing = nothing)
+    @inline function HomotopyContinuationCore.homotopy_eval_and_jac!(
+            u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+            H::GeneralInterpretedHomotopy, S::LinearTimeSeg, x::AbstractVector, at, ::Nothing = nothing
+        )
         HomotopyContinuationCore.set_remaining!(S, H, at)
         ModelKit.evaluate_and_jacobian!(u, U, H.H_int, x, S.c)
-        nothing
+        return nothing
     end
-    @inline function HomotopyContinuationCore.homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E},
-            H::GeneralInterpretedHomotopy, S::LinearTimeSeg, x::Vector{E}, at, ::HomotopyContinuationCore.Extended{E}) where {E}
+    @inline function HomotopyContinuationCore.homotopy_eval_and_jac!(
+            u::Vector{E}, U::Matrix{E},
+            H::GeneralInterpretedHomotopy, S::LinearTimeSeg, x::Vector{E}, at, ::HomotopyContinuationCore.Extended{E}
+        ) where {E}
         cE, _ = _ext_c_and_dc(E, S, at)
         ModelKit.evaluate_and_jacobian!(u, U, H.H_int, x, cE)
-        nothing
+        return nothing
     end
-    @inline function HomotopyContinuationCore.homotopy_eval!(u::Vector{ComplexDF64}, H::GeneralInterpretedHomotopy,
-            S::LinearTimeSeg, x::Vector{ComplexDF64}, at, ::HomotopyContinuationCore.DDResidualBuf; reuse_at::Bool = false)
+    @inline function HomotopyContinuationCore.homotopy_eval!(
+            u::Vector{ComplexDF64}, H::GeneralInterpretedHomotopy,
+            S::LinearTimeSeg, x::Vector{ComplexDF64}, at, ::HomotopyContinuationCore.DDResidualBuf; reuse_at::Bool = false
+        )
         cE, _ = _ext_c_and_dc(ComplexDF64, S, at)
         ModelKit.evaluate!(u, H.H_int, x, cE)
-        nothing
+        return nothing
     end
-    @inline function HomotopyContinuationCore.homotopy_eval!(u::Vector{E}, H::GeneralInterpretedHomotopy,
-            S::LinearTimeSeg, x::Vector{E}, at, ::HomotopyContinuationCore.Extended{E}; reuse_at::Bool = false) where {E}
+    @inline function HomotopyContinuationCore.homotopy_eval!(
+            u::Vector{E}, H::GeneralInterpretedHomotopy,
+            S::LinearTimeSeg, x::Vector{E}, at, ::HomotopyContinuationCore.Extended{E}; reuse_at::Bool = false
+        ) where {E}
         cE, _ = _ext_c_and_dc(E, S, at)
         ModelKit.evaluate!(u, H.H_int, x, cE)
-        nothing
+        return nothing
     end
     @inline function HomotopyContinuationCore.homotopy_prepare_taylor!(H::GeneralInterpretedHomotopy, S::LinearTimeSeg, at, ::Nothing)
         HomotopyContinuationCore.set_remaining!(S, H, at)
-        nothing
+        return nothing
     end
     @inline HomotopyContinuationCore.homotopy_prepare_taylor!(::GeneralInterpretedHomotopy, ::LinearTimeSeg, at, ::HomotopyContinuationCore.Extended) = nothing
-    @inline function HomotopyContinuationCore.homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K},
+    @inline function HomotopyContinuationCore.homotopy_taylor!(
+            u::Vector{ComplexF64}, ::Val{K},
             H::GeneralInterpretedHomotopy, S::LinearTimeSeg, tx, at, ::Nothing;
-            incremental::Bool = false) where {K}
+            incremental::Bool = false
+        ) where {K}
         ModelKit.taylor!(u, Val(K), H.H_int, tx, (S.c, S.dc); incremental)
-        nothing
+        return nothing
     end
-    @inline function HomotopyContinuationCore.homotopy_taylor!(u::Vector{E}, ::Val{K},
+    @inline function HomotopyContinuationCore.homotopy_taylor!(
+            u::Vector{E}, ::Val{K},
             H::GeneralInterpretedHomotopy, S::LinearTimeSeg, tx, at, ::HomotopyContinuationCore.Extended{E};
-            incremental::Bool = false) where {K,E}
+            incremental::Bool = false
+        ) where {K, E}
         cE, dcE = _ext_c_and_dc(E, S, at)
         ModelKit.taylor!(u, Val(K), H.H_int, tx, (cE, dcE); incremental)
-        nothing
+        return nothing
     end
 
     HomotopyContinuationCore.target_system_and_params(H::GeneralInterpretedHomotopy) = (H.F_target, H.q_target)
@@ -130,45 +144,55 @@ module _HomotopyProtocolTest
         r_e == 0 ? H.q_target : ComplexDF64[ComplexDF64(r_e)]
     HomotopyContinuationCore.chart_source_system(H::GeneralInterpretedHomotopy) =
         ModelKit.analyze_system(H.F_slice.system).is_polynomial ? H.F_slice.system : nothing
-    function HomotopyContinuationCore.chart_homotopy(::GeneralInterpretedHomotopy, ::HomotopyContinuationCore.ChartSpec,
-            F_chart::ModelKit.InterpretedSystem)
+    function HomotopyContinuationCore.chart_homotopy(
+            ::GeneralInterpretedHomotopy, ::HomotopyContinuationCore.ChartSpec,
+            F_chart::ModelKit.InterpretedSystem
+        )
         csys = F_chart.system
         ps = ModelKit.parameters(csys)
         length(ps) == 1 || return nothing
-        H_mk = ModelKit.Homotopy(ModelKit.expressions(csys), ModelKit.variables(csys), ps[1];
-            defs = ModelKit.definitions(csys))
+        H_mk = ModelKit.Homotopy(
+            ModelKit.expressions(csys), ModelKit.variables(csys), ps[1];
+            defs = ModelKit.definitions(csys)
+        )
         H_int = ModelKit.InterpretedHomotopy(H_mk)
-        GeneralInterpretedHomotopy(H_int, F_chart, ComplexF64[0.0], F_chart)
+        return GeneralInterpretedHomotopy(H_int, F_chart, ComplexF64[0.0], F_chart)
     end
 
     # 8-wide SIMD batch tracking hooks
     function HomotopyContinuationCore.can_batch_track(H::GeneralInterpretedHomotopy, opts::TrackerOptions)
-        opts.residual !== :double_double && opts.predictor_order == 3 &&
+        return opts.residual !== :double_double && opts.predictor_order == 3 &&
             1 ≤ size(H.H_int, 1) ≤ HomotopyContinuationCore.BATCH_MAX_DENSE_N
     end
     HomotopyContinuationCore.batch_eval_target(H::GeneralInterpretedHomotopy) = H.H_int
-    @inline function HomotopyContinuationCore.set_batch_chord!(W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy,
-            ca::Float64, cb::Float64, ::Bool)
+    @inline function HomotopyContinuationCore.set_batch_chord!(
+            W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy,
+            ca::Float64, cb::Float64, ::Bool
+        )
         W.dt8[] = HomotopyContinuationCore.ComplexVec8(ComplexF64(cb - ca))
-        nothing
+        return nothing
     end
-    @inline function HomotopyContinuationCore.pack_batch_homotopy!(W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy,
-            ca::Float64, cb::Float64, is_chord::Bool, ::Bool)
+    @inline function HomotopyContinuationCore.pack_batch_homotopy!(
+            W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy,
+            ca::Float64, cb::Float64, is_chord::Bool, ::Bool
+        )
         r_buf = W.r_buf
         d = ca - cb
         re = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(8))
         im = ntuple(_ -> 0.0, Val(8))
         W.t8[] = HomotopyContinuationCore.ComplexVec8(re, im)
-        nothing
+        return nothing
     end
     @inline function HomotopyContinuationCore.batch_eval_and_jac!(W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy)
         ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, W.t8[])
-        nothing
+        return nothing
     end
-    @inline function HomotopyContinuationCore.batch_taylor!(W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy,
-            ::Val{K}, tx; incremental::Bool = false) where {K}
+    @inline function HomotopyContinuationCore.batch_taylor!(
+            W::HomotopyContinuationCore.BatchWorkspace, ::GeneralInterpretedHomotopy,
+            ::Val{K}, tx; incremental::Bool = false
+        ) where {K}
         ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, (W.t8[], W.dt8[]); incremental)
-        nothing
+        return nothing
     end
 end
 
@@ -177,11 +201,12 @@ end
     opts = TrackerOptions(residual = :float64, max_precision = :float64)
     @testset "Subspace residuals for $kind" for (kind, n) in (
             (ExtrinsicSubspaceHomotopy, 8), (IntrinsicSubspaceHomotopy, 10),
-            (IntrinsicSubspaceProjectiveHomotopy, 9))
+            (IntrinsicSubspaceProjectiveHomotopy, 9),
+        )
         # Two constraints give eight tracking coordinates in each representation.
         m = n - 2
         @var x[1:n]
-        F = InterpretedSystem(System([x[i]^2 + x[end]*x[i] + x[end-1] - 1 for i = 1:m], x))
+        F = InterpretedSystem(System([x[i]^2 + x[end] * x[i] + x[end - 1] - 1 for i in 1:m], x))
         rng = Xoshiro(12345)
         V = LinearSubspace([zeros(ComplexF64, 2, m) Matrix{ComplexF64}(I, 2, 2)], zeros(ComplexF64, 2))
         W = rand_subspace(n; codim = 2, rng)
@@ -204,8 +229,8 @@ end
         y = HC.target_extrinsic(H, r.x)
         f = zeros(ComplexF64, m)
         ModelKit.evaluate!(f, F, y)
-        @test norm(f, Inf) < 1e-10
-        @test norm(W.A * y - W.b, Inf) < 1e-10
+        @test norm(f, Inf) < 1.0e-10
+        @test norm(W.A * y - W.b, Inf) < 1.0e-10
     end
 
     @testset "Joint evaluation only" begin
@@ -221,7 +246,7 @@ end
         @test st.solves == 0
         r = track(T, z)
         @test is_success(r)
-        @test norm(r.x .^ 2 .- 2, Inf) < 1e-10
+        @test norm(r.x .^ 2 .- 2, Inf) < 1.0e-10
     end
 end
 
@@ -233,7 +258,7 @@ end
         F_sys = ModelKit.System([x1^3 - 2x1 + x2 - 0.5, x2^3 - x1 - 3x2 + 0.3], [x1, x2])
         G_sys = ModelKit.System([x1^3 - 1, x2^3 - 1], [x1, x2])
         H = make_general_homotopy(F_sys, G_sys)
-        roots3 = [cis(2π * k / 3) for k = 0:2]
+        roots3 = [cis(2π * k / 3) for k in 0:2]
         starts = [ComplexF64[a, b] for a in roots3 for b in roots3] # 9 ≥ BATCH_MIN_PATHS (8)
 
         @test HomotopyContinuationCore.can_batch_track(H, HomotopyContinuationCore.DEFAULT_FIRST_PASS)
@@ -290,17 +315,19 @@ end
         @test nregular(R_inf) == 1
         @test nat_infinity(R_inf) == 3
         @test ndistinct_certified(R_inf.certification) == 1
-        @test any(r -> r.kind === :at_infinity && r.endgame !== nothing &&
-            r.endgame.confirmation in (:certified_infinity, :chart_infinity, :singular_infinity), R_inf.records)
+        @test any(
+            r -> r.kind === :at_infinity && r.endgame !== nothing &&
+                r.endgame.confirmation in (:certified_infinity, :chart_infinity, :singular_infinity), R_inf.records
+        )
 
         # Large finite roots at |x1| ≈ 1e12 alongside O(1) roots
-        F_big = ModelKit.System([1e-12 * x1^2 - x1 + 1, x2^2 - 2x2 + 1 - 1e-6], [x1, x2])
+        F_big = ModelKit.System([1.0e-12 * x1^2 - x1 + 1, x2^2 - 2x2 + 1 - 1.0e-6], [x1, x2])
         H_big = make_general_homotopy(F_big, G_sys)
         R_big = solve(H_big, starts; certify = :full)
         @test is_complete(R_big)
         @test nregular(R_big) == 4
         @test ndistinct_certified(R_big.certification) == 4
-        @test count(x -> abs(x[1]) > 1e11, solutions(R_big)) == 2
+        @test count(x -> abs(x[1]) > 1.0e11, solutions(R_big)) == 2
     end
 
     @testset "DD / QD precision escalation + Arb certification" begin
@@ -308,7 +335,7 @@ end
         G_sys = ModelKit.System([x1^2 - 1, x2^2 - 1], [x1, x2])
         starts = [ComplexF64[a, b] for a in (-1.0, 1.0) for b in (-1.0, 1.0)]
         # Roots at (±1e-18, ±1e-18) vs start scale O(1): forces DD/QD escalation and Arb certification
-        F_tight = ModelKit.System([x1^2 - 1e-36, x2^2 - 1e-36], [x1, x2])
+        F_tight = ModelKit.System([x1^2 - 1.0e-36, x2^2 - 1.0e-36], [x1, x2])
         H_tight = make_general_homotopy(F_tight, G_sys)
         R_tight = solve(H_tight, starts; certify = :full)
         @test is_complete(R_tight)
@@ -332,8 +359,8 @@ end
             @test cl.multiplicity == 2
             @test cl.consistent
             @test cl.isolated === true
-            @test abs(cl.point[1] - 1.0) < 1e-11
-            @test abs(abs(cl.point[2]) - 1.0) < 1e-11
+            @test abs(cl.point[1] - 1.0) < 1.0e-11
+            @test abs(abs(cl.point[2]) - 1.0) < 1.0e-11
         end
     end
 end

@@ -15,18 +15,18 @@ export MultiHomogeneousHomotopy, MultiHomogeneousStartSolutionsIterator,
 function prune_support_for_degrees(supports::Vector{Matrix{Int32}})
     n = length(supports)
     out = Vector{Matrix{Int32}}(undef, n)
-    for i = 1:n
+    for i in 1:n
         A = supports[i]
         mc = size(A, 2)
         keep = trues(mc)
-        @inbounds for c1 = 1:mc
+        @inbounds for c1 in 1:mc
             keep[c1] || continue
-            for c2 = 1:mc
+            for c2 in 1:mc
                 c1 == c2 && continue
                 keep[c2] || continue
                 dom = true
                 same = true
-                for r = 1:n
+                for r in 1:n
                     a1, a2 = A[r, c1], A[r, c2]
                     if a1 > a2
                         dom = false
@@ -43,23 +43,23 @@ function prune_support_for_degrees(supports::Vector{Matrix{Int32}})
         end
         out[i] = A[:, findall(keep)]
     end
-    out
+    return out
 end
 
 function group_degree_matrix!(
-    D::Matrix{Int},
-    supports::Vector{Matrix{Int32}},
-    groups::Vector{Vector{Int}},
-)
+        D::Matrix{Int},
+        supports::Vector{Matrix{Int32}},
+        groups::Vector{Vector{Int}},
+    )
     n = length(supports)
     k = length(groups)
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         A = supports[i]
         mc = size(A, 2)
-        for g = 1:k
+        for g in 1:k
             grp = groups[g]
             dmax = 0
-            for col = 1:mc
+            for col in 1:mc
                 s = 0
                 for v in grp
                     s += Int(A[v, col])
@@ -69,12 +69,12 @@ function group_degree_matrix!(
             D[i, g] = dmax
         end
     end
-    D
+    return D
 end
 
 function group_degree_matrix(supports::Vector{Matrix{Int32}}, groups::Vector{Vector{Int}})
     D = Matrix{Int}(undef, length(supports), length(groups))
-    group_degree_matrix!(D, supports, groups)
+    return group_degree_matrix!(D, supports, groups)
 end
 
 # O(|DAG| * k) bottom-up multidegree traversal (zero polynomial expansion, preserves `defs`).
@@ -83,13 +83,13 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
     n = length(vars)
     m_eq = length(ModelKit.expressions(sys))
     k = length(groups)
-    group_of_id = Dict{Int32,Int}()
+    group_of_id = Dict{Int32, Int}()
     for (g, grp) in enumerate(groups)
         for j in grp
             group_of_id[vars[j].expr_id] = g
         end
     end
-    memo = Dict{Int32,Vector{Int}}()
+    memo = Dict{Int32, Vector{Int}}()
     zero_d = zeros(Int, k)
 
     function eval_deg(id::Int32)::Vector{Int}
@@ -106,7 +106,7 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
             v = copy(zero_d)
             for (tid, _) in nd.add_terms
                 dt = eval_deg(tid)
-                for g = 1:k
+                for g in 1:k
                     dt[g] > v[g] && (v[g] = dt[g])
                 end
             end
@@ -116,7 +116,7 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
             for (bid, bexp) in nd.mul_factors
                 db = eval_deg(bid)
                 be = Int(bexp)
-                for g = 1:k
+                for g in 1:k
                     v[g] += db[g] * be
                 end
             end
@@ -125,7 +125,7 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
             throw(ArgumentError("Non-polynomial node $(nd.kind) encountered in multidegree analysis."))
         end
         memo[id] = d
-        d
+        return d
     end
 
     for (lhs, rhs) in ModelKit.definitions(sys)
@@ -133,13 +133,13 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
     end
     D = Matrix{Int}(undef, m_eq, k)
     eqs = ModelKit.expressions(sys)
-    for i = 1:m_eq
+    for i in 1:m_eq
         di = eval_deg(eqs[i].id)
-        for g = 1:k
+        for g in 1:k
             D[i, g] = di[g]
         end
     end
-    D
+    return D
 end
 
 ##############################################################################
@@ -150,18 +150,20 @@ end
     Base.checked_add(acc, Base.checked_mul(c, Int128(d)))
 @inline _dp_muladd(::Type{BigInt}, acc::BigInt, c::BigInt, d::Int) = acc + c * BigInt(d)
 
-function _mbezout_dp_sparse(::Type{TK}, ::Type{TV}, D::AbstractMatrix{<:Integer},
+function _mbezout_dp_sparse(
+        ::Type{TK}, ::Type{TV}, D::AbstractMatrix{<:Integer},
         m::AbstractVector{<:Integer}, rem_pos::Matrix{Int},
-        strides::AbstractVector{TK}, total_states::TK, e_digits::Vector{Int}) where {TK<:Integer,TV<:Integer}
+        strides::AbstractVector{TK}, total_states::TK, e_digits::Vector{Int}
+    ) where {TK <: Integer, TV <: Integer}
     n, k = size(D)
-    cur = Dict{TK,TV}(zero(TK) => one(TV))
-    nxt = Dict{TK,TV}()
-    for i = 1:n
+    cur = Dict{TK, TV}(zero(TK) => one(TV))
+    nxt = Dict{TK, TV}()
+    for i in 1:n
         empty!(nxt)
         for (idx, coeff) in cur
             rem = idx
             feasible = true
-            @inbounds for g = 1:k
+            @inbounds for g in 1:k
                 rem, eg_t = fldmod(rem, TK(m[g] + 1))
                 eg = Int(eg_t)
                 e_digits[g] = eg
@@ -171,7 +173,7 @@ function _mbezout_dp_sparse(::Type{TK}, ::Type{TV}, D::AbstractMatrix{<:Integer}
                 end
             end
             feasible || continue
-            @inbounds for g = 1:k
+            @inbounds for g in 1:k
                 dig = Int(D[i, g])
                 (dig == 0 || e_digits[g] >= m[g]) && continue
                 nidx = idx + strides[g]
@@ -181,35 +183,39 @@ function _mbezout_dp_sparse(::Type{TK}, ::Type{TV}, D::AbstractMatrix{<:Integer}
         isempty(nxt) && return zero(TV)
         cur, nxt = nxt, cur
     end
-    get(cur, total_states - one(TK), zero(TV))
+    return get(cur, total_states - one(TK), zero(TV))
 end
 
-function _mbezout_dp_bigint(D::AbstractMatrix{<:Integer}, m::AbstractVector{<:Integer},
-        rem_pos::Union{Nothing,Matrix{Int}} = nothing, e_digits::Union{Nothing,Vector{Int}} = nothing)
+function _mbezout_dp_bigint(
+        D::AbstractMatrix{<:Integer}, m::AbstractVector{<:Integer},
+        rem_pos::Union{Nothing, Matrix{Int}} = nothing, e_digits::Union{Nothing, Vector{Int}} = nothing
+    )
     n, k = size(D)
     if rem_pos === nothing
         rem_pos = zeros(Int, n + 1, k)
-        for i = n:-1:1
+        for i in n:-1:1
             any_pos = false
-            for g = 1:k
+            for g in 1:k
                 pos = D[i, g] > 0
                 any_pos |= pos
                 rem_pos[i, g] = rem_pos[i + 1, g] + (pos ? 1 : 0)
             end
             any_pos || return BigInt(0)
         end
-        for g = 1:k
+        for g in 1:k
             rem_pos[1, g] < m[g] && return BigInt(0)
         end
     end
     strides = Vector{BigInt}(undef, k)
     total_states = BigInt(1)
-    for g = 1:k
+    for g in 1:k
         strides[g] = total_states
         total_states *= BigInt(m[g] + 1)
     end
-    _mbezout_dp_sparse(BigInt, BigInt, D, m, rem_pos, strides, total_states,
-        e_digits === nothing ? zeros(Int, k) : e_digits)
+    return _mbezout_dp_sparse(
+        BigInt, BigInt, D, m, rem_pos, strides, total_states,
+        e_digits === nothing ? zeros(Int, k) : e_digits
+    )
 end
 
 # Reusable workspace for ultra-fast flat-array DP during exact Bell-number partition search
@@ -224,7 +230,7 @@ mutable struct _MBezoutDPScratch
 end
 
 function _MBezoutDPScratch(n::Int)
-    _MBezoutDPScratch(
+    return _MBezoutDPScratch(
         zeros(Int, n + 1, n),
         zeros(Int, n),
         zeros(Int, n),
@@ -243,28 +249,28 @@ dynamic programming with suffix-capacity pruning. Automatically promotes to `Big
 `Int128` overflow.
 """
 function mbezout_dp(
-    D::AbstractMatrix{<:Integer},
-    m::AbstractVector{<:Integer},
-    scratch::Union{Nothing,_MBezoutDPScratch} = nothing,
-)
+        D::AbstractMatrix{<:Integer},
+        m::AbstractVector{<:Integer},
+        scratch::Union{Nothing, _MBezoutDPScratch} = nothing,
+    )
     n, k = size(D)
     length(m) == k && sum(m) == n ||
         throw(ArgumentError("Group sizes m=$m must have length k=$k and sum to n=$n"))
     rem_pos = scratch !== nothing && size(scratch.rem_pos, 1) >= n + 1 && size(scratch.rem_pos, 2) >= k ?
         scratch.rem_pos : zeros(Int, n + 1, k)
-    @inbounds for g = 1:k
+    @inbounds for g in 1:k
         rem_pos[n + 1, g] = 0
     end
-    @inbounds for i = n:-1:1
+    @inbounds for i in n:-1:1
         any_pos = false
-        for g = 1:k
+        for g in 1:k
             pos = D[i, g] > 0
             any_pos |= pos
             rem_pos[i, g] = rem_pos[i + 1, g] + (pos ? 1 : 0)
         end
         any_pos || return Int128(0)
     end
-    @inbounds for g = 1:k
+    @inbounds for g in 1:k
         rem_pos[1, g] < m[g] && return Int128(0)
     end
 
@@ -272,7 +278,7 @@ function mbezout_dp(
     if k == 1
         p = Int128(1)
         try
-            @inbounds for i = 1:n
+            @inbounds for i in 1:n
                 p = Base.checked_mul(p, Int128(D[i, 1]))
             end
             return p
@@ -284,7 +290,7 @@ function mbezout_dp(
     strides = scratch !== nothing && length(scratch.strides) >= k ? scratch.strides : Vector{Int}(undef, k)
     total_states = 1
     try
-        @inbounds for g = 1:k
+        @inbounds for g in 1:k
             strides[g] = total_states
             total_states = Base.checked_mul(total_states, Int(m[g]) + 1)
         end
@@ -322,14 +328,14 @@ function mbezout_dp(
         @inbounds cur[1] = Int128(1)
         push!(act_cur, 0)
         try
-            @inbounds for i = 1:n
+            @inbounds for i in 1:n
                 empty!(act_nxt)
                 for idx in act_cur
                     coeff = cur[idx + 1]
                     cur[idx + 1] = Int128(0)
                     rem = idx
                     feasible = true
-                    for g = 1:k
+                    for g in 1:k
                         r_next, eg = fldmod(rem, Int(m[g]) + 1)
                         rem = r_next
                         e_digits[g] = eg
@@ -339,7 +345,7 @@ function mbezout_dp(
                         end
                     end
                     feasible || continue
-                    for g = 1:k
+                    for g in 1:k
                         dig = Int(D[i, g])
                         (dig == 0 || e_digits[g] >= m[g]) && continue
                         nidx = idx + strides[g]
@@ -368,8 +374,12 @@ function mbezout_dp(
         catch err
             if err isa OverflowError
                 # Clear dirty scratch entries before falling back to BigInt
-                @inbounds for idx in act_cur; cur[idx + 1] = Int128(0); end
-                @inbounds for idx in act_nxt; nxt[idx + 1] = Int128(0); end
+                @inbounds for idx in act_cur
+                    cur[idx + 1] = Int128(0)
+                end
+                @inbounds for idx in act_nxt
+                    nxt[idx + 1] = Int128(0)
+                end
                 return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos, e_digits)
             end
             rethrow()
@@ -389,13 +399,15 @@ end
 # 3. Variable Group Resolution & Automatic Partition Discovery
 ##############################################################################
 
-function _resolve_variable_groups(sys::ModelKit.System,
-        variable_groups::Union{Nothing,AbstractVector})
+function _resolve_variable_groups(
+        sys::ModelKit.System,
+        variable_groups::Union{Nothing, AbstractVector}
+    )
     vars = ModelKit.variables(sys)
     n = length(vars)
     vg = variable_groups === nothing ? ModelKit.variable_groups(sys) : variable_groups
     vg === nothing && return nothing
-    var_to_idx = Dict{ModelKit.Variable,Int}(v => j for (j, v) in enumerate(vars))
+    var_to_idx = Dict{ModelKit.Variable, Int}(v => j for (j, v) in enumerate(vars))
     groups = Vector{Vector{Int}}(undef, length(vg))
     seen = falses(n)
     total = 0
@@ -421,32 +433,32 @@ function _resolve_variable_groups(sys::ModelKit.System,
     end
     total == n || throw(ArgumentError("variable_groups must partition all $n variables (covered $total)."))
     sort!(groups; by = first)
-    groups
+    return groups
 end
 
 # Co-occurrence check on supports: whether variables j1 and j2 ever appear together in a monomial
 function _vars_cooccur(supports::Vector{Matrix{Int32}}, j1::Int, j2::Int)
     for A in supports
-        @inbounds for col = 1:size(A, 2)
+        @inbounds for col in 1:size(A, 2)
             if A[j1, col] > 0 && A[j2, col] > 0
                 return true
             end
         end
     end
-    false
+    return false
 end
 
 function _seed_large_partition(pruned::Vector{Matrix{Int32}})
     n = length(pruned)
     # First cluster variables with identical per-equation single-variable degree vectors
     # that do not co-occur (additive variables in the same block never inflate group degree!)
-    sigs = Dict{Vector{Int32},Vector{Int}}()
-    for j = 1:n
+    sigs = Dict{Vector{Int32}, Vector{Int}}()
+    for j in 1:n
         sig = Vector{Int32}(undef, n)
-        for i = 1:n
+        for i in 1:n
             A = pruned[i]
             dm = Int32(0)
-            @inbounds for col = 1:size(A, 2)
+            @inbounds for col in 1:size(A, 2)
                 v = A[j, col]
                 v > dm && (dm = v)
             end
@@ -479,7 +491,7 @@ function _seed_large_partition(pruned::Vector{Matrix{Int32}})
         while length(clusters) > 8 && merged_any
             merged_any = false
             kc = length(clusters)
-            for a = 1:(kc - 1), b = (a + 1):kc
+            for a in 1:(kc - 1), b in (a + 1):kc
                 co = false
                 for u in clusters[a], v in clusters[b]
                     if _vars_cooccur(pruned, u, v)
@@ -509,26 +521,26 @@ function _seed_large_partition(pruned::Vector{Matrix{Int32}})
         push!(clusters, sort!(vcat(c1, c2)))
     end
     sort!(clusters; by = first)
-    clusters
+    return clusters
 end
 
 Base.@nospecializeinfer @noinline function _find_optimal_partition_large(
-    n::Int,
-    @nospecialize(eval_part),
-    best_groups::Vector{Vector{Int}},
-    best_bound,
-    @nospecialize(initial_large_groups::Union{Nothing,Vector{Vector{Int}}}),
-)
+        n::Int,
+        @nospecialize(eval_part),
+        best_groups::Vector{Vector{Int}},
+        best_bound,
+        @nospecialize(initial_large_groups::Union{Nothing, Vector{Vector{Int}}}),
+    )
     # Agglomerative pairwise-merge trajectory down to k = 1, tracking global best along the curve
     cur = if n <= 16
-        [Int[j] for j = 1:n]
+        [Int[j] for j in 1:n]
     elseif initial_large_groups !== nothing
         [copy(g) for g in initial_large_groups]
     else
         # Partition variables into <= 16 balanced chunks if no support metadata is available
         k0 = min(n, 16)
-        gs = [Int[] for _ = 1:k0]
-        for j = 1:n
+        gs = [Int[] for _ in 1:k0]
+        for j in 1:n
             push!(gs[mod1(j, k0)], j)
         end
         gs
@@ -544,8 +556,8 @@ Base.@nospecializeinfer @noinline function _find_optimal_partition_large(
         k = length(cur)
         best_pair = (1, 2)
         best_merge_b = nothing
-        for a = 1:(k - 1), b = (a + 1):k
-            merged = Vector{Int}[cur[g] for g = 1:k if g != a && g != b]
+        for a in 1:(k - 1), b in (a + 1):k
+            merged = Vector{Int}[cur[g] for g in 1:k if g != a && g != b]
             push!(merged, sort!(vcat(cur[a], cur[b])))
             mb = eval_part(merged)
             if best_merge_b === nothing || mb < best_merge_b
@@ -554,7 +566,7 @@ Base.@nospecializeinfer @noinline function _find_optimal_partition_large(
             end
         end
         a, b = best_pair
-        next_cur = Vector{Int}[cur[g] for g = 1:k if g != a && g != b]
+        next_cur = Vector{Int}[cur[g] for g in 1:k if g != a && g != b]
         push!(next_cur, sort!(vcat(cur[a], cur[b])))
         cur = next_cur
         if best_merge_b < best_bound || (best_merge_b == best_bound && length(cur) < length(best_groups))
@@ -567,11 +579,11 @@ Base.@nospecializeinfer @noinline function _find_optimal_partition_large(
     improved = true
     while improved
         improved = false
-        for v = 1:n
+        for v in 1:n
             g_src = findfirst(g -> v in g, best_groups)::Int
             can_split = length(best_groups[g_src]) > 1 && length(best_groups) < 16
             max_dest = can_split ? length(best_groups) + 1 : length(best_groups)
-            for g_dst = 1:max_dest
+            for g_dst in 1:max_dest
                 g_dst == g_src && continue
                 cand = [filter(!=(v), g) for g in best_groups]
                 if g_dst <= length(cand)
@@ -592,17 +604,19 @@ Base.@nospecializeinfer @noinline function _find_optimal_partition_large(
             improved && break
         end
     end
-    for g in best_groups; sort!(g); end
+    for g in best_groups
+        sort!(g)
+    end
     sort!(best_groups; by = first)
     return best_groups, best_bound
 end
 
 Base.@nospecializeinfer function _find_optimal_partition_core(
-    n::Int,
-    @nospecialize(eval_part);
-    exact_max_n::Int = 9,
-    @nospecialize(initial_large_groups::Union{Nothing,Vector{Vector{Int}}} = nothing),
-)
+        n::Int,
+        @nospecialize(eval_part);
+        exact_max_n::Int = 9,
+        @nospecialize(initial_large_groups::Union{Nothing, Vector{Vector{Int}}} = nothing),
+    )
     if n == 1
         g1 = [Int[1]]
         return g1, eval_part(g1)
@@ -631,7 +645,9 @@ Base.@nospecializeinfer function _find_optimal_partition_core(
             pop!(cur_groups)
         end
         dfs(2)
-        for g in best_groups; sort!(g); end
+        for g in best_groups
+            sort!(g)
+        end
         sort!(best_groups; by = first)
         return best_groups, best_bound
     end
@@ -651,20 +667,20 @@ function find_optimal_partition(supports::Vector{Matrix{Int32}}; exact_max_n::In
     n = length(supports)
     pruned = prune_support_for_degrees(supports)
     scratch = _MBezoutDPScratch(n)
-    D_bufs = [Matrix{Int}(undef, n, k) for k = 1:n]
-    m_bufs = [Vector{Int}(undef, k) for k = 1:n]
+    D_bufs = [Matrix{Int}(undef, n, k) for k in 1:n]
+    m_bufs = [Vector{Int}(undef, k) for k in 1:n]
     function eval_part(groups::Vector{Vector{Int}})
         k = length(groups)
         D = D_bufs[k]
         m = m_bufs[k]
         group_degree_matrix!(D, pruned, groups)
-        @inbounds for g = 1:k
+        @inbounds for g in 1:k
             m[g] = length(groups[g])
         end
-        mbezout_dp(D, m, scratch)
+        return mbezout_dp(D, m, scratch)
     end
     init_large = n > 16 ? _seed_large_partition(pruned) : nothing
-    _find_optimal_partition_core(n, eval_part; exact_max_n, initial_large_groups = init_large)
+    return _find_optimal_partition_core(n, eval_part; exact_max_n, initial_large_groups = init_large)
 end
 
 function find_optimal_partition(sys::ModelKit.System; exact_max_n::Int = 9)
@@ -673,14 +689,14 @@ function find_optimal_partition(sys::ModelKit.System; exact_max_n::Int = 9)
     function eval_part(groups::Vector{Vector{Int}})
         D = dag_group_degree_matrix(sys, groups)
         m = Int[length(g) for g in groups]
-        mbezout_dp(D, m, scratch)
+        return mbezout_dp(D, m, scratch)
     end
     # For large DAG systems, cluster by single-variable degree signatures
     init_large = if n > 16
         ana = ModelKit.analyze_system(sys)
-        sigs = Dict{Vector{Int},Vector{Int}}()
-        for j = 1:n
-            sig = Int[ana.var_degrees[i, j] for i = 1:n]
+        sigs = Dict{Vector{Int}, Vector{Int}}()
+        for j in 1:n
+            sig = Int[ana.var_degrees[i, j] for i in 1:n]
             push!(get!(sigs, sig, Int[]), j)
         end
         cl = collect(values(sigs))
@@ -697,6 +713,5 @@ function find_optimal_partition(sys::ModelKit.System; exact_max_n::Int = 9)
     else
         nothing
     end
-    _find_optimal_partition_core(n, eval_part; exact_max_n, initial_large_groups = init_large)
+    return _find_optimal_partition_core(n, eval_part; exact_max_n, initial_large_groups = init_large)
 end
-

@@ -5,7 +5,7 @@ function _e2e_acb_vec(v, prec::Int)
     for i in eachindex(v)
         out[i] = ModelKit._acb_from_exact(v[i], prec)
     end
-    out
+    return out
 end
 
 function _e2e_acb_relerr(v, ref; prec::Int = 320)
@@ -17,23 +17,23 @@ function _e2e_acb_relerr(v, ref; prec::Int = 320)
         ar = abs(ri)
         den = max(den, Float64(Arblib.midref(ar)))
     end
-    num / den
+    return num / den
 end
 
 function _e2e_acb_taylor_oracle(
-    F_or_H,
-    X_mat::AbstractMatrix,
-    t_coeffs,
-    P_arg;
-    max_k::Int = 3,
-    prec::Int = 512,
-)
+        F_or_H,
+        X_mat::AbstractMatrix,
+        t_coeffs,
+        P_arg;
+        max_k::Int = 3,
+        prec::Int = 512,
+    )
     m = size(F_or_H, 1)
     n = size(X_mat, 2)
     kx = size(X_mat, 1)
-    X_a = [ModelKit._acb_from_exact(X_mat[r, j], prec) for r = 1:kx, j = 1:n]
+    X_a = [ModelKit._acb_from_exact(X_mat[r, j], prec) for r in 1:kx, j in 1:n]
     t_a = t_coeffs === nothing ? nothing :
-          [ModelKit._acb_from_exact(c, prec) for c in t_coeffs]
+        [ModelKit._acb_from_exact(c, prec) for c in t_coeffs]
     has_p = P_arg !== nothing && !isempty(P_arg)
     P_is_mat = has_p && P_arg isa AbstractMatrix
     P_a = if !has_p
@@ -48,17 +48,17 @@ function _e2e_acb_taylor_oracle(
     pi_a = Arblib.const_pi!(Arblib.Arb(prec = prec))
     rad = Arblib.Arb(1; prec = prec)
     Arblib.mul_2exp!(rad, rad, -30)
-    out = [Arblib.Acb(0; prec = prec) for _ = 0:max_k, _ = 1:m]
+    out = [Arblib.Acb(0; prec = prec) for _ in 0:max_k, _ in 1:m]
     xs = Arblib.AcbRefVector(n; prec = prec)
     ps = P_is_mat ? Arblib.AcbRefVector(size(P_arg, 2); prec = prec) : P_a
     u_s = Arblib.AcbRefVector(m; prec = prec)
 
-    for m_i = 0:(M_pts - 1)
+    for m_i in 0:(M_pts - 1)
         θ = (2 * pi_a * m_i) / M_pts
         s = rad * Arblib.Acb(cos(θ), sin(θ); prec = prec)
-        for j = 1:n
+        for j in 1:n
             acc = X_a[kx, j]
-            for r = (kx - 1):-1:1
+            for r in (kx - 1):-1:1
                 acc = acc * s + X_a[r, j]
             end
             xs[j] = acc
@@ -67,7 +67,7 @@ function _e2e_acb_taylor_oracle(
             kp = size(P_a, 1)
             for j in axes(P_a, 2)
                 acc = P_a[kp, j]
-                for r = (kp - 1):-1:1
+                for r in (kp - 1):-1:1
                     acc = acc * s + P_a[r, j]
                 end
                 ps[j] = acc
@@ -78,26 +78,26 @@ function _e2e_acb_taylor_oracle(
         else
             kt = length(t_a)
             ts = t_a[kt]
-            for r = (kt - 1):-1:1
+            for r in (kt - 1):-1:1
                 ts = ts * s + t_a[r]
             end
             evaluate!(u_s, F_or_H, xs, ts, ps; prec = prec)
         end
-        for k = 0:max_k
+        for k in 0:max_k
             θk = (-2 * pi_a * k * m_i) / M_pts
             phase = Arblib.Acb(cos(θk), sin(θk); prec = prec)
-            for i = 1:m
+            for i in 1:m
                 out[k + 1, i] += u_s[i] * phase
             end
         end
     end
-    for k = 0:max_k
+    for k in 0:max_k
         scale = Arblib.Acb(M_pts; prec = prec) * rad^k
-        for i = 1:m
+        for i in 1:m
             out[k + 1, i] /= scale
         end
     end
-    out
+    return out
 end
 
 @testset "interpreter: $name" for (name, system) in TEST_SYSTEM_COLLECTION
@@ -131,25 +131,27 @@ end
 
         J(x, p) = begin
             M = jf(x, p)
-            ComplexF64.(map(M) do m
-                if m isa Expression
-                    ModelKit.to_number(expand(m))
-                else
-                    m
+            ComplexF64.(
+                map(M) do m
+                    if m isa Expression
+                        ModelKit.to_number(expand(m))
+                    else
+                        m
+                    end
                 end
-            end)
+            )
         end
         evaluate!(u, F, x, p)
-        @test u ≈ system(x, p) rtol = 1e-12
+        @test u ≈ system(x, p) rtol = 1.0e-12
 
         u .= 0
         evaluate_and_jacobian!(u, U, F, x, p)
-        @test u ≈ system(x, p) rtol = 1e-12
-        @test vec(U) ≈ J(x, p) rtol = 1e-12
+        @test u ≈ system(x, p) rtol = 1.0e-12
+        @test vec(U) ≈ J(x, p) rtol = 1.0e-12
 
         U .= 0
         jacobian!(U, F, x, p)
-        @test vec(U) ≈ J(x, p) rtol = 1e-12
+        @test vec(U) ≈ J(x, p) rtol = 1.0e-12
     end
 
     @testset "$mode evaluate [ComplexDF64]" for mode in [InterpretedSystem]
@@ -160,7 +162,7 @@ end
         p = randn(ComplexF64, nparameters(system))
 
         evaluate!(u, F, x, p)
-        @test u ≈ system(x, p) rtol = 1e-12
+        @test u ≈ system(x, p) rtol = 1.0e-12
     end
 
     @testset "interpreted jacobian [ComplexDF64] matches Acb" begin
@@ -173,14 +175,16 @@ end
         u₁, U₁ = zeros(ComplexDF64, m), zeros(ComplexDF64, m, n)
         u₂, U₂ = Arblib.AcbRefVector(m; prec = 256), Arblib.AcbRefMatrix(m, n; prec = 256)
         evaluate_and_jacobian!(u₁, U₁, F, x, p)
-        evaluate_and_jacobian!(u₂, U₂, F, _e2e_acb_vec(x, 256),
-            isempty(p) ? nothing : _e2e_acb_vec(p, 256); prec = 256)
-        @test _e2e_acb_relerr(U₁, U₂; prec = 256) < 1e-26
-        @test _e2e_acb_relerr(u₁, u₂; prec = 256) < 1e-26
+        evaluate_and_jacobian!(
+            u₂, U₂, F, _e2e_acb_vec(x, 256),
+            isempty(p) ? nothing : _e2e_acb_vec(p, 256); prec = 256
+        )
+        @test _e2e_acb_relerr(U₁, U₂; prec = 256) < 1.0e-26
+        @test _e2e_acb_relerr(u₁, u₂; prec = 256) < 1.0e-26
     end
 
     @testset "$mode taylor order $K [ComplexF64]" for mode in [InterpretedSystem],
-        K = 1:3
+            K in 1:3
 
         F = mode(system)
 
@@ -191,15 +195,15 @@ end
 
         taylor!(u, Val(K), F, x, p)
         @var λ
-        tx = [sum(xi .* λ .^ (0:length(xi)-1)) for xi in eachcol(x.data)]
-        for k = 0:K
+        tx = [sum(xi .* λ .^ (0:(length(xi) - 1))) for xi in eachcol(x.data)]
+        for k in 0:K
             true_value =
                 (differentiate(Expression.(system(tx, p)), λ, k)).(λ => 0) / factorial(k)
-            @test vectors(u)[k+1] ≈ true_value rtol = 1e-12
+            @test vectors(u)[k + 1] ≈ true_value rtol = 1.0e-12
             if k > 0
                 v .= 0
                 taylor!(v, Val(k), F, x, p)
-                @test v ≈ true_value rtol = 1e-12
+                @test v ≈ true_value rtol = 1.0e-12
             end
         end
 
@@ -214,21 +218,21 @@ end
         u, v = zeros(ComplexF64, m), zeros(ComplexF64, m)
         taylor!(u, Val(1), F, X[1, :], p)
         taylor!(v, Val(1), InterpretedSystem(system), X[1, :], p)
-        @test u ≈ v rtol = 1e-12
-        for K = 2:3
+        @test u ≈ v rtol = 1.0e-12
+        for K in 2:3
             x = TaylorVector{K}(X[1:K, :])
             taylor!(u, Val(K), F, x, p; incremental = true)
             taylor!(v, Val(K), InterpretedSystem(system), x, p)
-            @test u ≈ v rtol = 1e-12
+            @test u ≈ v rtol = 1.0e-12
         end
     end
 
     @testset "interpreted [$E] against Acb" for (E, tol) in
-                                                ((ComplexDF64, 1e-28), (ModelKit.ComplexQD, 1e-58))
+        ((ComplexDF64, 1.0e-28), (ModelKit.ComplexQD, 1.0e-58))
         # Inputs with digits below Float64 resolution: a tape of lower precision than E
         # loses them. The reference runs the AcbRefVector tape at 320/512-bit precision.
-        r(k...) = E.(randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1e-20 .+
-                  E.(randn(ComplexF64, k...)) .* 1e-40
+        r(k...) = E.(randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1.0e-20 .+
+            E.(randn(ComplexF64, k...)) .* 1.0e-40
         m, n, np = length(system), nvariables(system), nparameters(system)
         x, p = r(n), r(np)
         F = InterpretedSystem(system)
@@ -251,7 +255,7 @@ end
         # Taylor series: full series, and the predictor pattern (orders 1, 2, 3 at the
         # same point, incremental, parameters as a series)
         X, P = r(4, n), r(4, np)
-        for K = 1:3
+        for K in 1:3
             tu = TaylorVector{K + 1}(E, m)
             taylor!(tu, Val(K), F, TaylorVector{K}(X[1:K, :]), p)
             tuA = _e2e_acb_taylor_oracle(F, X[1:K, :], nothing, p; max_k = K)
@@ -259,12 +263,14 @@ end
         end
         XX = zeros(E, 4, n)
         XX[1, :] = X[1, :]
-        for K = 1:3
-            taylor!(u, Val(K), F, TaylorVector{4}(XX), TaylorVector{4}(P);
-                incremental = K > 1)
+        for K in 1:3
+            taylor!(
+                u, Val(K), F, TaylorVector{4}(XX), TaylorVector{4}(P);
+                incremental = K > 1
+            )
             tuA = _e2e_acb_taylor_oracle(F, XX, nothing, P; max_k = K)
             @test _e2e_acb_relerr(u, tuA[K + 1, :]; prec = 512) < tol
-            XX[K+1, :] = X[K+1, :]
+            XX[K + 1, :] = X[K + 1, :]
         end
     end
 
@@ -285,25 +291,27 @@ end
 
         J(x, p) = begin
             M = jf(x, p)
-            ComplexF64.(map(M) do m
-                if m isa Expression
-                    ModelKit.to_number(expand(m))
-                else
-                    m
+            ComplexF64.(
+                map(M) do m
+                    if m isa Expression
+                        ModelKit.to_number(expand(m))
+                    else
+                        m
+                    end
                 end
-            end)
+            )
         end
         evaluate!(u, F, acb_x, acb_p)
-        @test ComplexF64.(u) ≈ system(x, p) rtol = 1e-12
+        @test ComplexF64.(u) ≈ system(x, p) rtol = 1.0e-12
 
         ModelKit.zero!(u)
         evaluate_and_jacobian!(u, U, F, acb_x, acb_p)
-        @test ComplexF64.(u) ≈ system(x, p) rtol = 1e-12
-        @test ComplexF64.(vec(U)) ≈ J(x, p) rtol = 1e-12
+        @test ComplexF64.(u) ≈ system(x, p) rtol = 1.0e-12
+        @test ComplexF64.(vec(U)) ≈ J(x, p) rtol = 1.0e-12
 
         ModelKit.zero!(U)
         jacobian!(U, F, acb_x, acb_p)
-        @test ComplexF64.(vec(U)) ≈ J(x, p) rtol = 1e-12
+        @test ComplexF64.(vec(U)) ≈ J(x, p) rtol = 1.0e-12
     end
 
     @testset "$mode [ComplexF64]" for mode in [InterpretedHomotopy]
@@ -329,26 +337,28 @@ end
 
         J(x, p) = begin
             M = jf(x, p)
-            j = ComplexF64.(map(M) do m
-                if m isa Expression
-                    ModelKit.to_number(expand(m))
-                else
-                    m
+            j = ComplexF64.(
+                map(M) do m
+                    if m isa Expression
+                        ModelKit.to_number(expand(m))
+                    else
+                        m
+                    end
                 end
-            end)
+            )
             (1 - t) .* j + t^2 .* j
         end
         evaluate!(u, H, x, t, p)
-        @test u ≈ (1 - t) .* system(x, p) + t^2 .* system(x, p) rtol = 1e-12
+        @test u ≈ (1 - t) .* system(x, p) + t^2 .* system(x, p) rtol = 1.0e-12
 
         u .= 0
         evaluate_and_jacobian!(u, U, H, x, t, p)
-        @test u ≈ (1 - t) .* system(x, p) + t^2 .* system(x, p) rtol = 1e-12
-        @test vec(U) ≈ J(x, p) rtol = 1e-12
+        @test u ≈ (1 - t) .* system(x, p) + t^2 .* system(x, p) rtol = 1.0e-12
+        @test vec(U) ≈ J(x, p) rtol = 1.0e-12
 
         U .= 0
         jacobian!(U, H, x, t, p)
-        @test vec(U) ≈ J(x, p) rtol = 1e-12
+        @test vec(U) ≈ J(x, p) rtol = 1.0e-12
     end
 
     @testset "$mode evaluate [ComplexDF64]" for mode in [InterpretedHomotopy]
@@ -367,20 +377,22 @@ end
         t = randn(ComplexF64)
         p = randn(ComplexF64, nparameters(system))
         evaluate!(u, H, x, t, p)
-        @test u ≈ (1 - t) .* system(x, p) + t^2 .* system(x, p) rtol = 1e-12
+        @test u ≈ (1 - t) .* system(x, p) + t^2 .* system(x, p) rtol = 1.0e-12
     end
 
     @testset "InterpretedHomotopy [$E] against Acb" for (E, tol) in
-                                                        ((ComplexDF64, 1e-28), (ModelKit.ComplexQD, 1e-58))
+        ((ComplexDF64, 1.0e-28), (ModelKit.ComplexQD, 1.0e-58))
         @var __t__
-        H = InterpretedHomotopy(Homotopy(
-            (1 - __t__) .* system.expressions + __t__^2 .* system.expressions,
-            variables(system),
-            __t__,
-            parameters(system),
-        ))
-        r(k...) = E.(randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1e-20 .+
-                  E.(randn(ComplexF64, k...)) .* 1e-40
+        H = InterpretedHomotopy(
+            Homotopy(
+                (1 - __t__) .* system.expressions + __t__^2 .* system.expressions,
+                variables(system),
+                __t__,
+                parameters(system),
+            )
+        )
+        r(k...) = E.(randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1.0e-20 .+
+            E.(randn(ComplexF64, k...)) .* 1.0e-40
         m, n, np = length(system), nvariables(system), nparameters(system)
         x, p, t = r(n), r(np), r(1)[1]
 
@@ -400,7 +412,7 @@ end
         @test _e2e_acb_relerr(U, UA) < tol
 
         X = r(3, n)
-        for K = 1:3
+        for K in 1:3
             tu = TaylorVector{K + 1}(E, m)
             taylor!(tu, Val(K), H, TaylorVector{K}(X[1:K, :]), t, p)
             tuA = _e2e_acb_taylor_oracle(H, X[1:K, :], (t, one(t)), p; max_k = K)
@@ -409,7 +421,7 @@ end
     end
 
     @testset "$mode taylor order $K [ComplexF64]" for mode in [InterpretedHomotopy],
-        K = 1:3
+            K in 1:3
 
         @var __t__
         h = Homotopy(
@@ -429,15 +441,15 @@ end
 
         taylor!(u, Val(K), F, x, t, p)
         @var λ
-        tx = [sum(xi .* λ .^ (0:length(xi)-1)) for xi in eachcol(x.data)]
-        for k = 0:K
+        tx = [sum(xi .* λ .^ (0:(length(xi) - 1))) for xi in eachcol(x.data)]
+        for k in 0:K
             true_value =
                 (differentiate(Expression.(h(tx, t + λ, p)), λ, k)).(λ => 0) / factorial(k)
-            @test vectors(u)[k+1] ≈ true_value rtol = 1e-12
+            @test vectors(u)[k + 1] ≈ true_value rtol = 1.0e-12
             if k > 0
                 v .= 0
                 taylor!(v, Val(k), F, x, t, p)
-                @test v ≈ true_value rtol = 1e-12
+                @test v ≈ true_value rtol = 1.0e-12
             end
         end
 
@@ -455,19 +467,22 @@ end
 end
 
 @testset "elementary functions, interpreted [$E] against Acb" for (E, tol) in
-                                                               ((ComplexDF64, 1e-28), (ModelKit.ComplexQD, 1e-58))
+    ((ComplexDF64, 1.0e-28), (ModelKit.ComplexQD, 1.0e-58))
     # Every transcendental op (and its derivatives in the Jacobian and Taylor tapes) in the
     # precision of the input; the reference runs the AcbRefVector tape at 320/512-bit precision.
     @var x y a b
     system = System(
-        [sin(x) * exp(y) + log(x + a) + asin(x / 3) + sqrt(y + b) - x^2.5,
-         cos(x * y) + tan(y) / (1 + a) + sinh(x) - cosh(y) * tanh(x) + acos(y / 4) +
-         (x + b)^(1 / 3)];
-        variables = [x, y], parameters = [a, b])
-    r(k...) = E.(0.5 .* randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1e-20 .+
-              E.(randn(ComplexF64, k...)) .* 1e-40
+        [
+            sin(x) * exp(y) + log(x + a) + asin(x / 3) + sqrt(y + b) - x^2.5,
+            cos(x * y) + tan(y) / (1 + a) + sinh(x) - cosh(y) * tanh(x) + acos(y / 4) +
+                (x + b)^(1 / 3),
+        ];
+        variables = [x, y], parameters = [a, b]
+    )
+    r(k...) = E.(0.5 .* randn(ComplexF64, k...)) .+ E.(randn(ComplexF64, k...)) .* 1.0e-20 .+
+        E.(randn(ComplexF64, k...)) .* 1.0e-40
     F = InterpretedSystem(system)
-    for _ = 1:3
+    for _ in 1:3
         xv, p = r(2) .+ E(0.4), r(2) .+ E(1)
         uA, UA = Arblib.AcbRefVector(2; prec = 320), Arblib.AcbRefMatrix(2, 2; prec = 320)
         evaluate_and_jacobian!(uA, UA, F, _e2e_acb_vec(xv, 320), _e2e_acb_vec(p, 320); prec = 320)
@@ -479,11 +494,11 @@ end
         X, P = r(4, 2) .+ [E(0.4) E(0.4); 0 0; 0 0; 0 0], r(4, 2) .+ [E(1) E(1); 0 0; 0 0; 0 0]
         XX = zeros(E, 4, 2)
         XX[1, :] = X[1, :]
-        for K = 1:3
+        for K in 1:3
             taylor!(u, Val(K), F, TaylorVector{4}(XX), TaylorVector{4}(P); incremental = K > 1)
             tuA = _e2e_acb_taylor_oracle(F, XX, nothing, P; max_k = K)
             @test _e2e_acb_relerr(u, tuA[K + 1, :]; prec = 512) < tol
-            XX[K+1, :] = X[K+1, :]
+            XX[K + 1, :] = X[K + 1, :]
         end
     end
 end

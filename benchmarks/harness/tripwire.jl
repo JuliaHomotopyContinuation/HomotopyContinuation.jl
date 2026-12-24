@@ -51,8 +51,10 @@ function main(args)
     snapshot = Dict{String, Any}()
     mismatches = 0
 
-    @printf("%-46s %6s %5s %5s %5s %5s %4s  %7s %7s %7s %7s\n",
-        "case", "paths", "reg", "sing", "inf", "fail", "unc", "total_s", "first", "eg", "cert")
+    @printf(
+        "%-46s %6s %5s %5s %5s %5s %4s  %7s %7s %7s %7s\n",
+        "case", "paths", "reg", "sing", "inf", "fail", "unc", "total_s", "first", "eg", "cert"
+    )
     println("-"^116)
     flush(stdout)
 
@@ -83,12 +85,16 @@ function main(args)
         for _ in 1:reps
             R = solve(H, starts; certify = cert_level)
         end
-        elapsed = (time_ns() - t0) / 1e9 / reps
+        elapsed = (time_ns() - t0) / 1.0e9 / reps
         total_warm += elapsed
 
         obs = (
-            records = [(r.start, r.status, r.kind, r.winding, r.cluster, r.stage, r.reverse,
-                r.x .* d) for r in R.records],
+            records = [
+                (
+                    r.start, r.status, r.kind, r.winding, r.cluster, r.stage, r.reverse,
+                    r.x .* d,
+                ) for r in R.records
+            ],
             step_totals = (
                 sum(r -> r.attempts[1].accepted_steps, R.records),
                 sum(r -> r.attempts[1].rejected_steps, R.records),
@@ -105,9 +111,11 @@ function main(args)
         )
         snapshot[key] = obs
 
-        @printf("%-46s %6d %5d %5d %5d %5d %4d  %7.3f %7.3f %7.3f %7.3f",
+        @printf(
+            "%-46s %6d %5d %5d %5d %5d %4d  %7.3f %7.3f %7.3f %7.3f",
             key, length(starts), nregular(R), nsingular(R), nat_infinity(R), nfailed(R),
-            nunconfirmed(R), elapsed, R.seconds[:first], R.seconds[:endgame], R.seconds[:certify])
+            nunconfirmed(R), elapsed, R.seconds[:first], R.seconds[:endgame], R.seconds[:certify]
+        )
 
         if baseline !== nothing && haskey(baseline, key)
             ref = baseline[key]
@@ -125,8 +133,10 @@ function main(args)
                     k = findfirst(k -> !isequal(obs.records[k], ref.records[k]), eachindex(obs.records))
                     if k !== nothing
                         println("    first diff path $k:")
-                        println("      obs: ", obs.records[k][1:7], " max|Δx|=",
-                            maximum(abs, obs.records[k][8] .- ref.records[k][8]))
+                        println(
+                            "      obs: ", obs.records[k][1:7], " max|Δx|=",
+                            maximum(abs, obs.records[k][8] .- ref.records[k][8])
+                        )
                         println("      ref: ", ref.records[k][1:7])
                     end
                 end
@@ -151,7 +161,7 @@ function main(args)
         println("Saved baseline snapshot to $save_path")
     end
 
-    if mismatches > 0
+    return if mismatches > 0
         println(stderr, "FAIL: $mismatches case(s) differed from baseline.")
         exit(1)
     end

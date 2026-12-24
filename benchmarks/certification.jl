@@ -19,21 +19,23 @@ function with_duplicates(G, xs, p)
     c = HomotopyContinuation.DuplicateCache(G)
     origin = collect(eachindex(xs))
     for k in 1:4:length(xs)
-        x = xs[k] .* (1 .+ 1e-9 .* cis.(2π .* mod.(0.31 .* (1:length(xs[k])) .+ 0.17k, 1)))
+        x = xs[k] .* (1 .+ 1.0e-9 .* cis.(2π .* mod.(0.31 .* (1:length(xs[k])) .+ 0.17k, 1)))
         ModelKit.evaluate_and_jacobian!(c.u, c.U, G, x, p)
         HomotopyContinuation.factorize!(c.LU, c.U)
         LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
         push!(ys, x .- c.Δ)
         push!(origin, k)
     end
-    ys, origin
+    return ys, origin
 end
 
 run = ARGS[1]
 E = deserialize(joinpath(CACHE, "endpoints", run * ".jls"))
 names = length(ARGS) > 1 ? ARGS[2:end] : sort(collect(keys(E)))
-@printf("%-36s %6s %9s %9s %9s  %-22s %s\n", "system", "points", "mild µs", "full µs",
-    "dups µs", "certified/distinct/real", "detector: merge split unsure unconverged")
+@printf(
+    "%-36s %6s %9s %9s %9s  %-22s %s\n", "system", "points", "mild µs", "full µs",
+    "dups µs", "certified/distinct/real", "detector: merge split unsure unconverged"
+)
 for name in names
     data = deserialize(joinpath(CACHE, name * ".jls"))
     G = InterpretedSystem(build_system(load_system(data.system), Variable, System))
@@ -55,12 +57,12 @@ for name in names
     bad = Set(D.unconverged)
     merges = splits = 0
     # pairs within a detector cluster or a true class (all other pairs agree)
-    groups = Dict{Tuple{Symbol,Int},Vector{Int}}()
+    groups = Dict{Tuple{Symbol, Int}, Vector{Int}}()
     for i in eachindex(ys)
         push!(get!(groups, (:det, D.cluster[i]), Int[]), i)
         push!(get!(groups, (:cls, truth[i]), Int[]), i)
     end
-    seen = Set{Tuple{Int,Int}}()
+    seen = Set{Tuple{Int, Int}}()
     for g in values(groups), i in g, j in g
         i < j && (i, j) ∉ seen || continue
         push!(seen, (i, j))
@@ -68,8 +70,10 @@ for name in names
         merges += same && !real_same
         splits += !same && real_same && (i, j) ∉ unsure && i ∉ bad && j ∉ bad
     end
-    @printf("%-36s %6d %9.1f %9.1f %9.1f  %-22s %d %d %d %d\n", name, length(xs),
-        1e6tm / length(xs), 1e6tf / length(xs), 1e6td / length(ys),
+    @printf(
+        "%-36s %6d %9.1f %9.1f %9.1f  %-22s %d %d %d %d\n", name, length(xs),
+        1.0e6tm / length(xs), 1.0e6tf / length(xs), 1.0e6td / length(ys),
         "$(ncertified(R))/$(ndistinct_certified(R))/$(nreal_certified(R))",
-        merges, splits, length(D.unsure), length(D.unconverged))
+        merges, splits, length(D.unsure), length(D.unconverged)
+    )
 end

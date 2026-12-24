@@ -14,14 +14,14 @@ The callback receives each successful record. Return true to stop before
 the next start. A result with untracked paths has `stopped == true` and
 `is_complete(result) == false`.
 """
-struct ResultIterator{S,A,M,F}
+struct ResultIterator{S, A, M, F}
     solver::S
     starts::A
     mask::M
     run::F
     rtol::Float64
-    seed::Union{Nothing,Integer}
-    projective_groups::Union{Nothing,Vector{Vector{Int}}}
+    seed::Union{Nothing, Integer}
+    projective_groups::Union{Nothing, Vector{Vector{Int}}}
 end
 ResultIterator(S, starts, mask, run, rtol) =
     ResultIterator(S, starts, mask, run, rtol, nothing, nothing)
@@ -29,9 +29,9 @@ ResultIterator(S, starts, mask, run, rtol, seed) =
     ResultIterator(S, starts, mask, run, rtol, seed, nothing)
 _with_seed(it::ResultIterator, seed) =
     ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, seed, it.projective_groups)
-_with_projective_groups(it::ResultIterator, groups::Union{Nothing,Vector{Vector{Int}}}) =
+_with_projective_groups(it::ResultIterator, groups::Union{Nothing, Vector{Vector{Int}}}) =
     isnothing(groups) ? it :
-        ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups)
+    ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups)
 
 solver(it::ResultIterator) = it.solver
 start_solutions(it::ResultIterator) = it.starts
@@ -43,7 +43,7 @@ Base.show(io::IO, it::ResultIterator) = print(io, "ResultIterator(", length(it),
 
 function _start_solutions_name(starts)
     starts isa _StartPaths && return _start_solutions_name(starts.source)
-    string(nameof(typeof(starts)))
+    return string(nameof(typeof(starts)))
 end
 
 Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = _print_block(io) do io
@@ -51,7 +51,11 @@ Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = _print_block(io) do 
     println(io, "•  start solutions: ", _start_solutions_name(it.starts))
     S = it.solver
     if hasproperty(S, :base_H)
-        H = try unwrap_homotopy(S.base_H) catch; S.base_H end
+        H = try
+            unwrap_homotopy(S.base_H)
+        catch
+            S.base_H
+        end
         println(io, "•  homotopy: ", nameof(typeof(H)))
     end
     isnothing(it.mask) || println(io, "•  filtering bitmask")
@@ -66,7 +70,7 @@ function bitmask_filter(f, it::ResultIterator)
     for r in it
         mask[r.start] = f(r)::Bool
     end
-    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed, it.projective_groups)
+    return ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, it.seed, it.projective_groups)
 end
 
 function _next_path(it, i)
@@ -83,14 +87,14 @@ function _next_path(it, i)
     if !isnothing(it.projective_groups)
         rec.projective_groups = it.projective_groups
     end
-    R, i+1
+    return R, i + 1
 end
 
 function Base.iterate(it::ResultIterator, i = 1)
     item = _next_path(it, i)
     isnothing(item) && return nothing
     R, next = item
-    only(R.records), next
+    return only(R.records), next
 end
 
 function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rtol)
@@ -99,11 +103,13 @@ function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rto
         length(bitmask) == length(starts) || throw(DimensionMismatch("one mask entry per start required"))
     end
     it = ResultIterator(S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol)
-    isnothing(callback) ? it : _solve_until(it, callback, expected)
+    return isnothing(callback) ? it : _solve_until(it, callback, expected)
 end
 
-function _stream_solve(F, alg::AbstractStartSystemAlgorithm, callback; bitmask,
-        expected = nothing, target_parameters = nothing, kwargs...)
+function _stream_solve(
+        F, alg::AbstractStartSystemAlgorithm, callback; bitmask,
+        expected = nothing, target_parameters = nothing, kwargs...
+    )
     sys = _unwrap_modelkit_system(F)
     if !isempty(sys.parameters)
         isnothing(target_parameters) && throw(ArgumentError("missing target_parameters"))
@@ -111,19 +117,21 @@ function _stream_solve(F, alg::AbstractStartSystemAlgorithm, callback; bitmask,
     elseif !isnothing(target_parameters) && !isempty(target_parameters)
         throw(DimensionMismatch("invalid target_parameters"))
     end
-    _stream_auto(Solver(F, alg; kwargs...), callback; bitmask, expected)
+    return _stream_auto(Solver(F, alg; kwargs...), callback; bitmask, expected)
 end
 _stream_solve(F, callback; bitmask, expected = nothing, target_parameters = nothing, kwargs...) =
     _stream_solve(F, AutoStartSystem(), callback; bitmask, expected, target_parameters, kwargs...)
 
 function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol)
-    _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol) do i
+    return _stream_paths(S, S.ab_initio.starts, callback; bitmask, expected, rtol) do i
         _solve_reusing(S; path_range = i:i, rtol)
     end
 end
 
-function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
-        start_parameters = nothing, target_parameters = nothing, rtol = S.rtol)
+function _stream_parameters(
+        S, starts, callback; bitmask, expected = nothing,
+        start_parameters = nothing, target_parameters = nothing, rtol = S.rtol
+    )
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     # A reusable solver can be retargeted between calls to iterate. Snapshot
     # both parameter vectors, including when they are already stored in S.
@@ -131,7 +139,7 @@ function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
     q = copy(something(target_parameters, S.base_H.q))
     length(p) == length(S.base_H.p) && length(q) == length(S.base_H.q) ||
         throw(DimensionMismatch("invalid parameter count"))
-    _stream_paths(S, starts, callback; bitmask, expected, rtol) do i
+    return _stream_paths(S, starts, callback; bitmask, expected, rtol) do i
         _with_start(starts, i) do x
             _check_start(x, size(S.base_H, 2))
             _solve_reusing(S, [x]; start_parameters = p, target_parameters = q, rtol)
@@ -139,35 +147,45 @@ function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
     end
 end
 
-function _stream_homotopy(H::ParameterHomotopy, starts, callback; bitmask,
-        expected = nothing, kwargs...)
-    _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
+function _stream_homotopy(
+        H::ParameterHomotopy, starts, callback; bitmask,
+        expected = nothing, kwargs...
+    )
+    return _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
 end
 
 # Coefficient and slice homotopies have fixed endpoints. Keep their tracking
 # workspaces across starts. A slice conversion must precede the user callback.
-function _stream_homotopy(H, starts, callback; bitmask, expected = nothing,
+function _stream_homotopy(
+        H, starts, callback; bitmask, expected = nothing,
         prepare = identity, finish = identity, targets = :isolated, profile = :default,
         options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
-        endgame = :auto, deflation = nothing, detours = :default, rtol = 1e-6, workers = 1)
+        endgame = :auto, deflation = nothing, detours = :default, rtol = 1.0e-6, workers = 1
+    )
     workers > 0 || throw(ArgumentError("workers must be positive"))
     options, retrack, certify, endgame, deflation, detours =
         _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame, deflation, detours)
     pool = _build_solver_pool(H, options, retrack, verify, certify, endgame, workers)
-    opts = (; targets, profile, options, retrack, verify, certify, endgame, deflation, detours,
-        rtol, workers, pool)
-    _stream_paths(opts, starts, callback; bitmask, expected) do i
+    opts = (;
+        targets, profile, options, retrack, verify, certify, endgame, deflation, detours,
+        rtol, workers, pool,
+    )
+    return _stream_paths(opts, starts, callback; bitmask, expected) do i
         _with_start(starts, i) do x
             finish(_solve_core(H, [prepare(x)]; opts..., expected = nothing))
         end
     end
 end
 
-function _stream_slice(H, starts, L; iterator_only = false, bitmask = nothing,
-        stop_early_cb = nothing, certify, profile, kwargs...)
-    _stream_homotopy(H, starts, stop_early_cb; bitmask, certify, profile,
+function _stream_slice(
+        H, starts, L; iterator_only = false, bitmask = nothing,
+        stop_early_cb = nothing, certify, profile, kwargs...
+    )
+    return _stream_homotopy(
+        H, starts, stop_early_cb; bitmask, certify, profile,
         prepare = s -> start_coordinates(H, s),
-        finish = r -> _ambient_result(r, H, L, certify, profile), kwargs...)
+        finish = r -> _ambient_result(r, H, L, certify, profile), kwargs...
+    )
 end
 
 function _solve_until(it, callback, expected)
@@ -197,7 +215,7 @@ function _solve_until(it, callback, expected)
         is_success(r) || continue
         if !isnothing(part.certification)
             c = only(certificates(part.certification))
-            push!(cs, _reindex_certificate(c, length(cs)+1))
+            push!(cs, _reindex_certificate(c, length(cs) + 1))
         end
         try
             callback(r) && break
@@ -216,17 +234,19 @@ function _solve_until(it, callback, expected)
         cert
     end
     groups = singular_clusters!(R.records, it.rtol)
-    SolveResult(R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
-        S.endgame, groups, normalized, S.targets, length(R.records) < length(it))
+    return SolveResult(
+        R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
+        S.endgame, groups, normalized, S.targets, length(R.records) < length(it)
+    )
 end
 
 function certify(F::InterpretedSystem, it::ResultIterator, p = nothing; kwargs...)
-    _certify_inputs(F, it, p; default_workers = it.solver.workers, kwargs...)
+    return _certify_inputs(F, it, p; default_workers = it.solver.workers, kwargs...)
 end
 
 # For a chain of iterators the next stage requests one endpoint at a time.
 # An unsuccessful start cannot silently change the path numbering.
-struct _EndpointStarts{I,J,C} <: AbstractVector{Vector{ComplexF64}}
+struct _EndpointStarts{I, J, C} <: AbstractVector{Vector{ComplexF64}}
     source::I
     indices::J
     chart::C
@@ -241,12 +261,12 @@ function _with_start(f, a::_EndpointStarts, i)
     # never use the previous stage's last iterate as a valid start.
     result = _empty_solve_result(:regular, :none, nothing; expected = 1)
     push!(result.records, PathRecord(i, :invalid_start, copy(r.x), 0, PathResult[], :none))
-    result
+    return result
 end
 function Base.getindex(a::_EndpointStarts, i::Int)
     x = _with_start(identity, a, i)
     x isa SolveResult && throw(ArgumentError("path $i has no regular endpoint"))
-    x
+    return x
 end
 
 function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, kwargs...)
@@ -254,7 +274,7 @@ function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, 
         indices = isnothing(it.mask) ? eachindex(it.starts) : findall(it.mask)
         return solve(F, _EndpointStarts(it, indices, nothing); iterator_only, kwargs...)
     end
-    solve(F, collect(solutions(it)); kwargs...)
+    return solve(F, collect(solutions(it)); kwargs...)
 end
 solve(F::_StartSystemInput, R::SolveResult; kwargs...) = solve(F, solutions(R); kwargs...)
 solve(G::_StartSystemInput, F::_StartSystemInput, R::SolveResult; kwargs...) =

@@ -24,7 +24,7 @@ function start_pair(path, F)
     x = parse.(ComplexF64, d["start_solution"])
     r = newton(F, x, p)
     is_success(r) || error("four-bar start solution did not refine")
-    (solution(r), p)
+    return (solution(r), p)
 end
 
 function solution_set(path, expected)
@@ -32,16 +32,22 @@ function solution_set(path, expected)
     F = build_system(sys, Variable, System)
     sp = start_pair(path, F)
     t = @elapsed R = isnothing(sp) ?
-        monodromy_solve(F; target_solutions_count = expected, max_loops_no_progress = 10,
-            show_progress = false) :
-        monodromy_solve(F, [sp[1]], sp[2]; target_solutions_count = expected,
-            max_loops_no_progress = 10, show_progress = false)
+        monodromy_solve(
+            F; target_solutions_count = expected, max_loops_no_progress = 10,
+            show_progress = false
+        ) :
+        monodromy_solve(
+            F, [sp[1]], sp[2]; target_solutions_count = expected,
+            max_loops_no_progress = 10, show_progress = false
+        )
     S = solutions(R)
-    data = (; system = path, p = parameters(R), solutions = S, expected,
-        method = "v2.22.4 monodromy_solve", seconds = t, threads = Threads.nthreads())
+    data = (;
+        system = path, p = parameters(R), solutions = S, expected,
+        method = "v2.22.4 monodromy_solve", seconds = t, threads = Threads.nthreads(),
+    )
     serialize(joinpath(OUT, sys.name * ".jls"), data)
     println(rpad(sys.name, 30), length(S), " / $expected solutions in ", round(t, digits = 1), " s")
-    flush(stdout)
+    return flush(stdout)
 end
 
 for (path, n) in SETS

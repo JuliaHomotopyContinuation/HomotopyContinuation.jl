@@ -5,12 +5,12 @@
 # QR-specific storage primitives
 @inline _ext_qr_clamp(::Type{ComplexDF64}) = 900
 @inline _ext_qr_clamp(::Type) = 850
-@inline _ext_qr_mmax_bounds(::Type{ComplexDF64}) = (1e-130, 1e130)
-@inline _ext_qr_mmax_bounds(::Type) = (1e-110, 1e110)
+@inline _ext_qr_mmax_bounds(::Type{ComplexDF64}) = (1.0e-130, 1.0e130)
+@inline _ext_qr_mmax_bounds(::Type) = (1.0e-110, 1.0e110)
 
 @inline function _ext_scale_row!(M::_PlainExtMat, i::Int, n::Int, sh::Int)
     A = M.A
-    @inbounds for j = 1:n
+    return @inbounds for j in 1:n
         z = A[i, j]
         iszero(z) && continue
         A[i, j] = _ldexp_ext(z, sh)
@@ -18,7 +18,7 @@
 end
 @inline function _ext_scale_row!(M::_SplitDDMat, i::Int, n::Int, sh::Int)
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
-    @inbounds for j = 1:n
+    return @inbounds for j in 1:n
         rh, ih = RH[i, j], IH[i, j]
         rl, il = RL[i, j], IL[i, j]
         (rh == 0.0 && ih == 0.0 && rl == 0.0 && il == 0.0) && continue
@@ -36,7 +36,7 @@ end
         iszero(akj) && return nothing
         A[k, j] = akj - ModelKit.op_mul(tk, akj)
     end
-    nothing
+    return nothing
 end
 @inline function _ext_qr_apply_col_diag!(M::_SplitDDMat, k::Int, j::Int, tk::ComplexDF64)
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
@@ -46,14 +46,14 @@ end
         z = dd_complex(rh, rl, ih, il)
         RH[k, j], RL[k, j], IH[k, j], IL[k, j] = dd_limbs(z - ModelKit.op_mul(tk, z))
     end
-    nothing
+    return nothing
 end
 
 @inline function _ext_qr_apply_col_nz!(M::_PlainExtMat, k::Int, j::Int, nz::Vector{Int}, nnz::Int, tk)
     A = M.A
     @inbounds begin
         acc = A[k, j]
-        for p = 1:nnz
+        for p in 1:nnz
             i = nz[p]
             aij = A[i, j]
             iszero(aij) && continue
@@ -63,18 +63,18 @@ end
         w = ModelKit.op_mul(tk, acc)
         iszero(w) && return nothing
         A[k, j] -= w
-        for p = 1:nnz
+        for p in 1:nnz
             i = nz[p]
             A[i, j] = ModelKit.op_submul(A[i, k], w, A[i, j])
         end
     end
-    nothing
+    return nothing
 end
 @inline function _ext_qr_apply_col_nz!(M::_SplitDDMat, k::Int, j::Int, nz::Vector{Int}, nnz::Int, tk::ComplexDF64)
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
     @inbounds begin
         srh, srl, sih, sil = RH[k, j], RL[k, j], IH[k, j], IL[k, j]
-        for p = 1:nnz
+        for p in 1:nnz
             i = nz[p]
             arh, aih = RH[i, j], IH[i, j]
             arl, ail = RL[i, j], IL[i, j]
@@ -91,7 +91,7 @@ end
         (wrh == 0.0 && wih == 0.0 && wrl == 0.0 && wil == 0.0) && return nothing
         RH[k, j], RL[k, j], IH[k, j], IL[k, j] =
             dd_limbs(dd_complex(RH[k, j], RL[k, j], IH[k, j], IL[k, j]) - w)
-        for p = 1:nnz
+        for p in 1:nnz
             i = nz[p]
             RH[i, j], RL[i, j], IH[i, j], IL[i, j] = dd_submul_limbs(
                 RH[i, j], RL[i, j], IH[i, j], IL[i, j],
@@ -100,14 +100,14 @@ end
             )
         end
     end
-    nothing
+    return nothing
 end
 
 @inline function _ext_qr_apply_col!(M::_PlainExtMat, k::Int, j::Int, m::Int, tk)
     A = M.A
     @inbounds begin
         acc = A[k, j]
-        for i = (k + 1):m
+        for i in (k + 1):m
             aij = A[i, j]
             iszero(aij) && continue
             acc = ModelKit.op_submul(-conj(A[i, k]), aij, acc)
@@ -116,17 +116,17 @@ end
         w = ModelKit.op_mul(tk, acc)
         iszero(w) && return nothing
         A[k, j] -= w
-        for i = (k + 1):m
+        for i in (k + 1):m
             A[i, j] = ModelKit.op_submul(A[i, k], w, A[i, j])
         end
     end
-    nothing
+    return nothing
 end
 @inline function _ext_qr_apply_col!(M::_SplitDDMat, k::Int, j::Int, m::Int, tk::ComplexDF64)
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
     @inbounds begin
         srh, srl, sih, sil = RH[k, j], RL[k, j], IH[k, j], IL[k, j]
-        for i = (k + 1):m
+        for i in (k + 1):m
             arh, aih = RH[i, j], IH[i, j]
             arl, ail = RL[i, j], IL[i, j]
             (arh == 0.0 && aih == 0.0 && arl == 0.0 && ail == 0.0) && continue
@@ -142,7 +142,7 @@ end
         (wrh == 0.0 && wih == 0.0 && wrl == 0.0 && wil == 0.0) && return nothing
         RH[k, j], RL[k, j], IH[k, j], IL[k, j] =
             dd_limbs(dd_complex(RH[k, j], RL[k, j], IH[k, j], IL[k, j]) - w)
-        @simd ivdep for i = (k + 1):m
+        @simd ivdep for i in (k + 1):m
             RH[i, j], RL[i, j], IH[i, j], IL[i, j] = dd_submul_limbs(
                 RH[i, j], RL[i, j], IH[i, j], IL[i, j],
                 RH[i, k], RL[i, k], IH[i, k], IL[i, k],
@@ -150,7 +150,7 @@ end
             )
         end
     end
-    nothing
+    return nothing
 end
 
 @inline function _ext_qr_apply_vec!(M::_PlainExtMat, V::_PlainExtVec, k::Int, m::Int, tk, sparse::Bool = false)
@@ -158,7 +158,7 @@ end
     @inbounds begin
         acc = bv[k]
         if sparse
-            for i = (k + 1):m
+            for i in (k + 1):m
                 aik = A[i, k]
                 iszero(aik) && continue
                 bi = bv[i]
@@ -169,23 +169,23 @@ end
             w = ModelKit.op_mul(tk, acc)
             iszero(w) && return nothing
             bv[k] -= w
-            for i = (k + 1):m
+            for i in (k + 1):m
                 aik = A[i, k]
                 iszero(aik) && continue
                 bv[i] = ModelKit.op_submul(aik, w, bv[i])
             end
         else
-            for i = (k + 1):m
+            for i in (k + 1):m
                 acc = ModelKit.op_submul(-conj(A[i, k]), bv[i], acc)
             end
             w = ModelKit.op_mul(tk, acc)
             bv[k] -= w
-            for i = (k + 1):m
+            for i in (k + 1):m
                 bv[i] = ModelKit.op_submul(A[i, k], w, bv[i])
             end
         end
     end
-    nothing
+    return nothing
 end
 @inline function _ext_qr_apply_vec!(M::_SplitDDMat, V::_SplitDDVec, k::Int, m::Int, tk::ComplexDF64, sparse::Bool = false)
     RH, RL, IH, IL = M.rh, M.rl, M.ih, M.il
@@ -193,7 +193,7 @@ end
     @inbounds begin
         srh, srl, sih, sil = brh[k], brl[k], bih[k], bil[k]
         if sparse
-            for i = (k + 1):m
+            for i in (k + 1):m
                 urh, uih = RH[i, k], IH[i, k]
                 url, uil = RL[i, k], IL[i, k]
                 (urh == 0.0 && uih == 0.0 && url == 0.0 && uil == 0.0) && continue
@@ -212,7 +212,7 @@ end
             (wrh == 0.0 && wih == 0.0 && wrl == 0.0 && wil == 0.0) && return nothing
             brh[k], brl[k], bih[k], bil[k] =
                 dd_limbs(dd_complex(brh[k], brl[k], bih[k], bil[k]) - w)
-            for i = (k + 1):m
+            for i in (k + 1):m
                 urh, uih = RH[i, k], IH[i, k]
                 url, uil = RL[i, k], IL[i, k]
                 (urh == 0.0 && uih == 0.0 && url == 0.0 && uil == 0.0) && continue
@@ -223,7 +223,7 @@ end
                 )
             end
         else
-            for i = (k + 1):m
+            for i in (k + 1):m
                 srh, srl, sih, sil = dd_submul_limbs(
                     srh, srl, sih, sil,
                     -RH[i, k], -RL[i, k], IH[i, k], IL[i, k],
@@ -234,7 +234,7 @@ end
             wrh, wrl, wih, wil = dd_limbs(w)
             brh[k], brl[k], bih[k], bil[k] =
                 dd_limbs(dd_complex(brh[k], brl[k], bih[k], bil[k]) - w)
-            @simd ivdep for i = (k + 1):m
+            @simd ivdep for i in (k + 1):m
                 brh[i], brl[i], bih[i], bil[i] = dd_submul_limbs(
                     brh[i], brl[i], bih[i], bil[i],
                     RH[i, k], RL[i, k], IH[i, k], IL[i, k],
@@ -243,7 +243,7 @@ end
             end
         end
     end
-    nothing
+    return nothing
 end
 
 @inline _ext_vhypot(V::_PlainExtVec, i::Int) =
@@ -253,7 +253,7 @@ end
 # ---------------------------------------------------------------------------
 # Unified `ExtQR{E,M,V}` with compatibility aliases `SplitDDQR` & `ExtendedQR{E}`
 # ---------------------------------------------------------------------------
-struct ExtQR{E,M,V}
+struct ExtQR{E, M, V}
     m::Int
     n::Int
     equilibrate::Bool
@@ -268,23 +268,27 @@ struct ExtQR{E,M,V}
     nonsingular::Base.RefValue{Bool}
 end
 
-const SplitDDQR = ExtQR{ComplexDF64,_SplitDDMat,_SplitDDVec}
-const ExtendedQR{E} = ExtQR{E,_PlainExtMat{E},_PlainExtVec{E}}
+const SplitDDQR = ExtQR{ComplexDF64, _SplitDDMat, _SplitDDVec}
+const ExtendedQR{E} = ExtQR{E, _PlainExtMat{E}, _PlainExtVec{E}}
 
 function SplitDDQR(m::Integer, n::Integer; equilibrate::Bool = m == n)
     mi, ni = Int(m), Int(n)
     mi >= ni >= 0 || throw(ArgumentError("SplitDDQR requires m >= n >= 0, got ($mi, $ni)"))
-    SplitDDQR(mi, ni, equilibrate, _SplitDDMat(mi, ni),
+    return SplitDDQR(
+        mi, ni, equilibrate, _SplitDDMat(mi, ni),
         zeros(ComplexDF64, ni), zeros(ComplexDF64, ni), _SplitDDVec(mi),
-        zeros(Int, mi), Vector{Int}(undef, mi), Ref(false), Ref(0.0), Ref(false))
+        zeros(Int, mi), Vector{Int}(undef, mi), Ref(false), Ref(0.0), Ref(false)
+    )
 end
 
 function ExtendedQR{E}(m::Integer, n::Integer; equilibrate::Bool = m == n) where {E}
     mi, ni = Int(m), Int(n)
     mi >= ni >= 0 || throw(ArgumentError("ExtendedQR requires m >= n >= 0, got ($mi, $ni)"))
-    ExtendedQR{E}(mi, ni, equilibrate, _PlainExtMat{E}(mi, ni),
+    return ExtendedQR{E}(
+        mi, ni, equilibrate, _PlainExtMat{E}(mi, ni),
         zeros(E, ni), zeros(E, ni), _PlainExtVec{E}(mi),
-        zeros(Int, mi), Vector{Int}(undef, mi), Ref(false), Ref(0.0), Ref(false))
+        zeros(Int, mi), Vector{Int}(undef, mi), Ref(false), Ref(0.0), Ref(false)
+    )
 end
 
 Base.size(F::ExtQR) = (F.m, F.n)
@@ -303,9 +307,9 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
 
     @inbounds begin
         if F.equilibrate
-            for i = 1:m
+            for i in 1:m
                 rm = 0.0
-                for j = 1:n
+                for j in 1:n
                     v = _ext_lead_max(mat, i, j)
                     rm = max(rm, v)
                 end
@@ -323,12 +327,12 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
 
         nonsingular = true
         nz_total = 0
-        for k = 1:n
+        for k in 1:n
             mmax = _ext_lead_max(mat, k, k)
             bad = !isfinite(mmax)
             nnz = 0
             if !bad
-                for i = (k + 1):m
+                for i in (k + 1):m
                     v = _ext_lead_max(mat, i, k)
                     if !isfinite(v)
                         bad = true; break
@@ -351,7 +355,7 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
             α_s = sh == 0 ? z0 : _ldexp_ext(z0, sh)
             ar_s, ai_s = reim(α_s)
             s = ar_s * ar_s + ai_s * ai_s
-            for p = 1:nnz
+            for p in 1:nnz
                 i = nz[p]
                 z = _ext_get(mat, i, k)
                 zs = sh == 0 ? z : _ldexp_ext(z, sh)
@@ -361,7 +365,7 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
             β_s = Float64(ar_s) >= 0.0 ? -ν_s : ν_s
             if nnz > 0
                 inv_v1 = inv(Complex(ar_s - β_s, ai_s))
-                for p = 1:nnz
+                for p in 1:nnz
                     i = nz[p]
                     z = _ext_get(mat, i, k)
                     zs = sh == 0 ? z : _ldexp_ext(z, sh)
@@ -382,16 +386,16 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
             invd[k] = Complex(inv_β, zero(R_T))
             if nnz == 0
                 if !iszero(tk)
-                    for j = (k + 1):n
+                    for j in (k + 1):n
                         _ext_qr_apply_col_diag!(mat, k, j, tk)
                     end
                 end
             elseif 4 * nnz <= 3 * (m - k)
-                for j = (k + 1):n
+                for j in (k + 1):n
                     _ext_qr_apply_col_nz!(mat, k, j, nz, nnz, tk)
                 end
             else
-                for j = (k + 1):n
+                for j in (k + 1):n
                     _ext_qr_apply_col!(mat, k, j, m, tk)
                 end
             end
@@ -401,7 +405,7 @@ function factorize!(F::ExtQR{E}, M::AbstractMatrix) where {E}
         F.nonsingular[] = nonsingular
         F.orth_res[] = 0.0
     end
-    F
+    return F
 end
 
 function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtQR{E}, b::AbstractVector) where {E}
@@ -411,21 +415,21 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtQR{E}, b::AbstractVector) 
     mat, τ, invd, work, rsh = F.mat, F.τ, F.invd, F.work, F.row_shift
     sp = F.sparse[]
     @inbounds begin
-        for i = 1:m
+        for i in 1:m
             bi = E(b[i])
             sh = rsh[i]
             _ext_vset!(work, i, sh == 0 ? bi : _ldexp_ext(bi, sh))
         end
-        for k = 1:n
+        for k in 1:n
             _ext_qr_apply_vec!(mat, work, k, m, τ[k], sp)
         end
         ores = 0.0
-        for i = (n + 1):m
+        for i in (n + 1):m
             v = _ext_vhypot(work, i)
             ores = max(ores, v)
         end
         F.orth_res[] = ores * _inv_scale(invd)
-        for j = n:-1:1
+        for j in n:-1:1
             c = _ext_vget(work, j)
             id = real(invd[j])
             y = Complex(real(c) * id, imag(c) * id)
@@ -434,53 +438,53 @@ function LinearAlgebra.ldiv!(x::AbstractVector, F::ExtQR{E}, b::AbstractVector) 
         end
         _ext_vstore!(x, work, n)
     end
-    x
+    return x
 end
 
 # ---------------------------------------------------------------------------
 # Concrete 2-tag LU/QR wrapper (`LUOrQR{LU,QR}`) with compat aliases
 # ---------------------------------------------------------------------------
-struct LUOrQR{LU,QR}
+struct LUOrQR{LU, QR}
     is_qr::Bool
-    lu::Union{Nothing,LU}
-    qr::Union{Nothing,QR}
+    lu::Union{Nothing, LU}
+    qr::Union{Nothing, QR}
 end
-LUOrQR{LU,QR}(F::LU) where {LU,QR} = LUOrQR{LU,QR}(false, F, nothing)
-LUOrQR{LU,QR}(F::QR) where {LU,QR} = LUOrQR{LU,QR}(true, nothing, F)
-LUOrQR{LU,QR}(F::LUOrQR{LU,QR}) where {LU,QR} = F
+LUOrQR{LU, QR}(F::LU) where {LU, QR} = LUOrQR{LU, QR}(false, F, nothing)
+LUOrQR{LU, QR}(F::QR) where {LU, QR} = LUOrQR{LU, QR}(true, nothing, F)
+LUOrQR{LU, QR}(F::LUOrQR{LU, QR}) where {LU, QR} = F
 
-const SolverDDLA = LUOrQR{SplitDDLU,SplitDDQR}
-const SolverExtLA{E} = LUOrQR{ExtendedLU{E},ExtendedQR{E}}
+const SolverDDLA = LUOrQR{SplitDDLU, SplitDDQR}
+const SolverExtLA{E} = LUOrQR{ExtendedLU{E}, ExtendedQR{E}}
 
 SolverExtLA(F::ExtendedLU{E}) where {E} = SolverExtLA{E}(F)
 SolverExtLA(F::ExtendedQR{E}) where {E} = SolverExtLA{E}(F)
 SolverExtLA(F::SolverExtLA) = F
 
-@noinline _luorqr_qr_size(F)::Tuple{Int,Int} = size(F)
+@noinline _luorqr_qr_size(F)::Tuple{Int, Int} = size(F)
 @noinline _luorqr_qr_issuccess(F)::Bool = LinearAlgebra.issuccess(F)
 @noinline _luorqr_qr_orth(F)::Float64 = orth_residual(F)
 @noinline _luorqr_qr_factorize!(F, A::AbstractMatrix) = (factorize!(F, A); nothing)
 @noinline _luorqr_qr_ldiv!(x::AbstractVector, F, b::AbstractVector) = (LinearAlgebra.ldiv!(x, F, b); nothing)
 
-@inline Base.size(F::LUOrQR{LU,QR}) where {LU,QR} =
-    F.is_qr ? Base.inferencebarrier(_luorqr_qr_size)(F.qr::QR)::Tuple{Int,Int} : size(F.lu::LU)
-@inline LinearAlgebra.issuccess(F::LUOrQR{LU,QR}) where {LU,QR} =
+@inline Base.size(F::LUOrQR{LU, QR}) where {LU, QR} =
+    F.is_qr ? Base.inferencebarrier(_luorqr_qr_size)(F.qr::QR)::Tuple{Int, Int} : size(F.lu::LU)
+@inline LinearAlgebra.issuccess(F::LUOrQR{LU, QR}) where {LU, QR} =
     F.is_qr ? Base.inferencebarrier(_luorqr_qr_issuccess)(F.qr::QR)::Bool : LinearAlgebra.issuccess(F.lu::LU)
-@inline orth_residual(F::LUOrQR{LU,QR}) where {LU,QR} =
+@inline orth_residual(F::LUOrQR{LU, QR}) where {LU, QR} =
     F.is_qr ? Base.inferencebarrier(_luorqr_qr_orth)(F.qr::QR)::Float64 : 0.0
-@inline function factorize!(F::LUOrQR{LU,QR}, A::AbstractMatrix) where {LU,QR}
+@inline function factorize!(F::LUOrQR{LU, QR}, A::AbstractMatrix) where {LU, QR}
     if F.is_qr
         Base.inferencebarrier(_luorqr_qr_factorize!)(F.qr::QR, A)
     else
         factorize!(F.lu::LU, A)
     end
-    F
+    return F
 end
-@inline function LinearAlgebra.ldiv!(x::AbstractVector, F::LUOrQR{LU,QR}, b::AbstractVector) where {LU,QR}
+@inline function LinearAlgebra.ldiv!(x::AbstractVector, F::LUOrQR{LU, QR}, b::AbstractVector) where {LU, QR}
     if F.is_qr
         Base.inferencebarrier(_luorqr_qr_ldiv!)(x, F.qr::QR, b)
     else
         LinearAlgebra.ldiv!(x, F.lu::LU, b)
     end
-    x
+    return x
 end

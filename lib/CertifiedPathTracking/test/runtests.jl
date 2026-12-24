@@ -12,7 +12,7 @@ Random.seed!(0x8b868a97)
     F = System([x^2 - p], [x], [p])
     res1 = certify_path(F, [1.0], [1.0], [4.0])
     @test res1.certified
-    @test abs(res1.end_box.center[1] - 2.0) < 1e-10
+    @test abs(res1.end_box.center[1] - 2.0) < 1.0e-10
 
     res_all = certify_paths(F, [[1.0], [-1.0]], [1.0], [4.0])
     @test length(res_all) == 2
@@ -40,8 +40,10 @@ Random.seed!(0x8b868a97)
 
     # Checkpointed certified paths round-trip
     mktempdir() do dir
-        cp_res = checkpointed_certify_paths(dir, F, [[1.0], [-1.0]], [[1.0], [4.0]];
-            workers = 1)
+        cp_res = checkpointed_certify_paths(
+            dir, F, [[1.0], [-1.0]], [[1.0], [4.0]];
+            workers = 1
+        )
         @test length(cp_res.boxes) == 2
         @test all(b -> b isa CertifiedBox, cp_res.boxes)
     end

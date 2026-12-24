@@ -12,7 +12,7 @@
         @test length(ModelKit.instruction_sequence(sys)) == length(ordered) + 1
         @test ModelKit._try_symbolic_jacobian(eqs, length(vars))
         @test length(ModelKit._best_jacobian_ir(eqs, vars)) <=
-              length(ModelKit._colored_jacobian_ir(eqs, vars))
+            length(ModelKit._colored_jacobian_ir(eqs, vars))
 
         F = InterpretedSystem(sys)
         rng = Random.Xoshiro(762)
@@ -33,16 +33,16 @@
             @test all(i -> close(J[i, 26], x[i] * x[25]), 1:24)
         end
         a, b, c = vars[1:3]
-        for f in (a*b/c, a*b*c^9, sin(a*b*c), (a*b*c + 1)^3)
+        for f in (a * b / c, a * b * c^9, sin(a * b * c), (a * b * c + 1)^3)
             @test !ModelKit._try_symbolic_jacobian([f], length(vars))
         end
         @test !ModelKit._try_symbolic_jacobian(eqs, 1000)
-        @test !ModelKit._try_symbolic_jacobian(fill(a*b*c, 4096), 1)
+        @test !ModelKit._try_symbolic_jacobian(fill(a * b * c, 4096), 1)
     end
 
     @testset "Scalar and SIMD value programs retain all outputs" begin
         @var x[1:48] p[1:2]
-        s = System([x[i]^2 + x[i+1]^2 + x[i+2]^2 - p[1]*p[2] for i = 1:3:46], x, p)
+        s = System([x[i]^2 + x[i + 1]^2 + x[i + 2]^2 - p[1] * p[2] for i in 1:3:46], x, p)
         seq = ModelKit.instruction_sequence(s)
         rng = Random.Xoshiro(91)
         for T in (ComplexF64, ModelKit.ComplexVec{2}, ModelKit.ComplexVec4, ModelKit.ComplexVec8)
@@ -53,10 +53,10 @@
             @test a.fused !== nothing
             b.fused = nothing
             u, v = zeros(T, 16), zeros(T, 16)
-            for _ = 1:2
+            for _ in 1:2
                 q = [sample(), sample()]
-                for _ = 1:2
-                    z = [sample() for _ = 1:48]
+                for _ in 1:2
+                    z = [sample() for _ in 1:48]
                     ModelKit.execute!(u, a, z, q)
                     ModelKit.execute!(v, b, z, q)
                     @test isequal(u, v)
@@ -67,7 +67,7 @@
 
     @testset "Worker programs share instructions and keep private parameters" begin
         @var x[1:48] p[1:2]
-        s = System([x[i]^2 + x[i+1]^2 + x[i+2]^2 - p[1]*p[2] for i = 1:3:46], x, p)
+        s = System([x[i]^2 + x[i + 1]^2 + x[i + 2]^2 - p[1] * p[2] for i in 1:3:46], x, p)
         f = InterpretedSystem(s)
         g = ModelKit.worker_system(f)
         program = f.cache.f64.eval.fused
@@ -100,10 +100,16 @@
 
     @testset "Curved predictor agrees with full series at every width" begin
         @var x y z p q
-        a = x*y + p*z
-        b = a + q*x
-        f = InterpretedSystem(System([a*b + q*y - x, a + b + x^3, x*y*z + p*q,
-            x^5 - z, x, q, 0], [x, y, z], [p, q]))
+        a = x * y + p * z
+        b = a + q * x
+        f = InterpretedSystem(
+            System(
+                [
+                    a * b + q * y - x, a + b + x^3, x * y * z + p * q,
+                    x^5 - z, x, q, 0,
+                ], [x, y, z], [p, q]
+            )
+        )
         rng = Random.Xoshiro(982)
         for T in (ComplexF64, ModelKit.ComplexVec{2}, ModelKit.ComplexVec4, ModelKit.ComplexVec8)
             sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
@@ -111,9 +117,9 @@
             cache = ModelKit.tapes(f.cache, Vector{T})
             u, v = zeros(T, 7), zeros(T, 7)
             for height in (4, 6, 4)
-                tx = TaylorVector{4}([sample() for i = 1:4, j = 1:3])
-                tp = TaylorVector{4}([sample() for i = 1:height, j = 1:2])
-                for k = 1:3
+                tx = TaylorVector{4}([sample() for i in 1:4, j in 1:3])
+                tp = TaylorVector{4}([sample() for i in 1:height, j in 1:2])
+                for k in 1:3
                     # The scalar tracker uses four rows. The batch tracker exposes
                     # only rows 1:k and treats the missing coefficient as zero.
                     X = T === ComplexF64 ? tx : TaylorVector{k}(tx)
@@ -123,13 +129,15 @@
                     # between inlined `_execute_taylor_pair!` and out-of-line `_taylor_op_invoke`
                     # on x86_64 (~1–6 ULP).
                     if T === ComplexF64
-                        @test isapprox(u, v; rtol = 1e-13, atol = 1e-14)
+                        @test isapprox(u, v; rtol = 1.0e-13, atol = 1.0e-14)
                     else
                         @test all(eachindex(u)) do idx
                             au, av = u[idx], v[idx]
-                            all(w -> isapprox(au.r[w], av.r[w]; rtol = 1e-13, atol = 1e-14) &&
-                                     isapprox(au.i[w], av.i[w]; rtol = 1e-13, atol = 1e-14),
-                                eachindex(au.r))
+                            all(
+                                w -> isapprox(au.r[w], av.r[w]; rtol = 1.0e-13, atol = 1.0e-14) &&
+                                    isapprox(au.i[w], av.i[w]; rtol = 1.0e-13, atol = 1.0e-14),
+                                eachindex(au.r)
+                            )
                         end
                     end
                     @test isequal(u[5], v[5]) && isequal(u[6], v[6]) && isequal(u[7], v[7])
@@ -144,8 +152,12 @@
     @testset "Combined Jacobian operations retain cached inputs and output slots" begin
         n = 20
         @var x[1:n] p[1:2]
-        f = System([x[i]^2 + x[mod1(i + 1, n)]^2 + x[mod1(i + 2, n)]^2 - p[1]*p[2]
-                    for i = 1:n], x, p)
+        f = System(
+            [
+                x[i]^2 + x[mod1(i + 1, n)]^2 + x[mod1(i + 2, n)]^2 - p[1] * p[2]
+                    for i in 1:n
+            ], x, p
+        )
         seq = ModelKit.jacobian_instruction_sequence(f)
         @test seq.has_param_stage
         rng = Random.Xoshiro(763)
@@ -158,10 +170,10 @@
             b.fused = nothing
             u, v = zeros(T, n), zeros(T, n)
             J, K = zeros(T, n, n), zeros(T, n, n)
-            for _ = 1:2
+            for _ in 1:2
                 q = [sample(), sample()]
-                for _ = 1:2
-                    z = [sample() for _ = 1:n]
+                for _ in 1:2
+                    z = [sample() for _ in 1:n]
                     ModelKit.execute!(u, J, a, z, q)
                     ModelKit.execute!(v, K, b, z, q)
                     @test isequal(u, v)
@@ -175,7 +187,7 @@
         # The default live-value limit interrupts the runs of independent products.
         n = 80
         @var x[1:n] p[1:3]
-        F = System([(x[i]^2 + p[1]*p[2])*x[mod1(i+1, n)] + p[3]*x[i] for i = 1:n], x, p)
+        F = System([(x[i]^2 + p[1] * p[2]) * x[mod1(i + 1, n)] + p[3] * x[i] for i in 1:n], x, p)
         raw = ModelKit.instruction_sequence(F; compact = false)
         f = InterpretedSystem(F)
         seq = f.cache.f64.eval.sequence
@@ -186,16 +198,16 @@
         J = zeros(ComplexF64, n, n)
         rng = Random.Xoshiro(730)
         for q in (ComplexF64[2, 3, 5], ComplexF64[1im, 2, -3])
-            for _ = 1:2
+            for _ in 1:2
                 z = randn(rng, ComplexF64, n)
                 evaluate_and_jacobian!(u, J, f, z, q)
-                expected = (z.^2 .+ q[1]*q[2]) .* circshift(z, -1) .+ q[3].*z
+                expected = (z .^ 2 .+ q[1] * q[2]) .* circshift(z, -1) .+ q[3] .* z
                 @test u ≈ expected
                 ref = zeros(ComplexF64, n, n)
-                for i = 1:n
-                    j = mod1(i+1, n)
-                    ref[i, i] = 2*z[i]*z[j] + q[3]
-                    ref[i, j] = z[i]^2 + q[1]*q[2]
+                for i in 1:n
+                    j = mod1(i + 1, n)
+                    ref[i, i] = 2 * z[i] * z[j] + q[3]
+                    ref[i, j] = z[i]^2 + q[1] * q[2]
                 end
                 @test J ≈ ref
                 evaluate!(u, f, z, q)
@@ -206,7 +218,7 @@
 
     @testset "Quad-double Jacobian reuses the instruction tape" begin
         @var x y p
-        f = InterpretedSystem(System([x^2 + p*y, x*y - p^2], [x, y], [p]))
+        f = InterpretedSystem(System([x^2 + p * y, x * y - p^2], [x, y], [p]))
         point = ModelKit.ComplexQD[2, 3]
         params = ModelKit.ComplexQD[5]
         u = similar(point)
@@ -258,7 +270,7 @@
 
             evaluate_and_jacobian!(u, U, H, v, t, [p; q])
             @test U ≈
-                  differentiate(f, [x, y])([x, y] => v, [a, b, c] => t * p + (1 - t) * q)
+                differentiate(f, [x, y])([x, y] => v, [a, b, c] => t * p + (1 - t) * q)
         end
     end
 
@@ -284,8 +296,8 @@
             tu = TaylorVector{4}(ComplexF64, 1)
             taylor!(tu, Val(3), TF, tx, p₀)
 
-            xλ = sum(tx[1][k] * λ^k for k = 0:3)
-            for k = 0:3
+            xλ = sum(tx[1][k] * λ^k for k in 0:3)
+            for k in 0:3
                 expected =
                     differentiate((xλ + 1)^(3 // 2) - p₀[1], λ, k)(λ => 0) / factorial(k)
                 @test tu[1][k] ≈ expected
@@ -299,12 +311,12 @@
         @var x[0:n] ẋ[0:n] ẍ[0:n] x3[0:n] t γ
         K = [
             (
-                sum(x[abs(l)+1] * x[abs(m - l)+1] for l = -n:n if abs(m - l) <= n) - x[m+1] for m = 0:n-1
+                sum(x[abs(l) + 1] * x[abs(m - l) + 1] for l in -n:n if abs(m - l) <= n) - x[m + 1] for m in 0:(n - 1)
             )...,
-            x[1] + 2 * sum(x[i+1] for i = 1:n) - 1,
+            x[1] + 2 * sum(x[i + 1] for i in 1:n) - 1,
         ]
 
-        h = γ .* t .* [x[1:n] .^ 2 .- 1; x[n+1] - 1] + (1 - t) .* K
+        h = γ .* t .* [x[1:n] .^ 2 .- 1; x[n + 1] - 1] + (1 - t) .* K
         H = ModelKit.Homotopy(h, x, t, [γ])
         TH = InterpretedHomotopy(H)
 
@@ -393,9 +405,11 @@
         for G in (InterpretedSystem(F),)
             @test_throws BoundsError evaluate!(zeros(ComplexF64, 1), G, w, p)
             @test_throws BoundsError evaluate_and_jacobian!(
-                zeros(ComplexF64, 1), zeros(ComplexF64, 2, 2), G, w, p)
+                zeros(ComplexF64, 1), zeros(ComplexF64, 2, 2), G, w, p
+            )
             @test_throws BoundsError evaluate_and_jacobian!(
-                zeros(ComplexF64, 2), zeros(ComplexF64, 2, 1), G, w, p)
+                zeros(ComplexF64, 2), zeros(ComplexF64, 2, 1), G, w, p
+            )
             @test_throws BoundsError jacobian!(zeros(ComplexF64, 1, 2), G, w, p)
         end
         G = InterpretedSystem(F)
@@ -411,9 +425,9 @@
         f₂ = x^2 + 2x * y^2 - 2 * y^2 - 1 / 2
         F = System([f₁, f₂])
         for I in [
-            Arblib.AcbMatrix(randn(ComplexF64, 2, 1)),
-            Arblib.AcbRefVector(randn(ComplexF64, 2)),
-        ]
+                Arblib.AcbMatrix(randn(ComplexF64, 2, 1)),
+                Arblib.AcbRefVector(randn(ComplexF64, 2)),
+            ]
             @test all(!iszero, F(I))
 
             u = Arblib.AcbVector(2)
@@ -431,9 +445,9 @@
         f₂ = (x - y^4 + 4)^(-4 / 3)
         F = System([f₁, f₂])
         for I in [
-            Arblib.AcbMatrix(randn(ComplexF64, 2, 1)),
-            Arblib.AcbRefVector(randn(ComplexF64, 2)),
-        ]
+                Arblib.AcbMatrix(randn(ComplexF64, 2, 1)),
+                Arblib.AcbRefVector(randn(ComplexF64, 2)),
+            ]
             @test all(!iszero, F(I))
 
             u = Arblib.AcbVector(2)
@@ -465,7 +479,7 @@
 
         for (label, eqs) in (("poly", poly_eqs), ("transcendental", trans_eqs))
             F = InterpretedSystem(System(eqs, x, p))
-            for (E, rtol) in ((ComplexF64, 1e-12), (ModelKit.ComplexDF64, 1e-26), (ModelKit.ComplexQD, 1e-54))
+            for (E, rtol) in ((ComplexF64, 1.0e-12), (ModelKit.ComplexDF64, 1.0e-26), (ModelKit.ComplexQD, 1.0e-54))
                 for pmode in (:scalar, :linear, :curved)
                     tx_full = TaylorVector{4}(E, 3)
                     tx_full.data .= E.(randn(rng, ComplexF64, 4, 3))
@@ -491,7 +505,7 @@
                     u_inc = zeros(E, 3)
                     u_ref = zeros(E, 3)
 
-                    for k = 1:3
+                    for k in 1:3
                         k > 1 && (tx_inc.data[k, :] .= tx_full.data[k, :])
                         if k == 1
                             taylor!(u_inc, Val(1), F, tx_inc, tp_arg; incremental = false)
@@ -510,10 +524,10 @@
                             taylor!(u_ref, Val(3), F_ref, tx_inc, tp_arg; incremental = false)
                         end
                         @test norm(ComplexF64.(u_inc .- u_ref)) ≤
-                              rtol * max(1.0, norm(ComplexF64.(u_ref)))
+                            rtol * max(1.0, norm(ComplexF64.(u_ref)))
                         # Exact match (incremental must reproduce non-incremental)
                         if E === ComplexF64
-                            @test maximum(abs, u_inc .- u_ref) ≤ 1e-14 * max(1.0, maximum(abs, u_ref))
+                            @test maximum(abs, u_inc .- u_ref) ≤ 1.0e-14 * max(1.0, maximum(abs, u_ref))
                         end
                     end
                 end
@@ -566,8 +580,12 @@
     @testset "Batch predictor skips zero Taylor coefficients" begin
         @var x[1:6] p[1:2]
         row = 2x[1] + 3x[2] - x[3] + 5x[4] + 7x[5] - x[6]
-        f = System([row - p[1], 2x[2] + p[2], x[1]*x[3] + p[1],
-                    x[5]^3 + x[4]^5, x[2] * p[2], x[3]*x[6] + x[2]], x, p)
+        f = System(
+            [
+                row - p[1], 2x[2] + p[2], x[1] * x[3] + p[1],
+                x[5]^3 + x[4]^5, x[2] * p[2], x[3] * x[6] + x[2],
+            ], x, p
+        )
         V = ModelKit.ComplexVec8
         seq = ModelKit.instruction_sequence(f)
         pred = ModelKit._predictor_tape(seq)
@@ -578,31 +596,39 @@
         rng = Random.Xoshiro(763)
         sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
         u, v = zeros(V, 6), zeros(V, 6)
-        for rep = 1:4
-            X = [sample() for _ = 1:3, _ = 1:6]
-            p0 = [sample() for _ = 1:2]
-            ps = [randn(rng, ComplexF64) for _ = 1:2]
+        for rep in 1:4
+            X = [sample() for _ in 1:3, _ in 1:6]
+            p0 = [sample() for _ in 1:2]
+            ps = [randn(rng, ComplexF64) for _ in 1:2]
             P = TaylorVector{2}(vcat(permutedims(p0), permutedims(V.(ps))))
-            for k = 1:3
+            for k in 1:3
                 tx = TaylorVector{k}(X)
                 ModelKit.execute_linear_predictor_fast!(u, Val(k), pred, tx, p0, ps, (UInt(1), rep), k > 1)
                 ModelKit.execute_taylor!(v, Val(k), full, tx, nothing, P; incremental = k > 1)
                 # Skipped zero coefficients must be exact zero; lowered high-degree powers
                 # (`x^3`, `x^5`) match full series arithmetic to machine precision.
-                @test all(i -> all(w -> iszero(ModelKit.lane(v[i], w)) ?
-                    ModelKit.lane(u[i], w) == 0 :
-                    isapprox(ModelKit.lane(u[i], w), ModelKit.lane(v[i], w); rtol = 1e-13, atol = 1e-14),
-                    1:8), eachindex(u))
+                @test all(
+                    i -> all(
+                        w -> iszero(ModelKit.lane(v[i], w)) ?
+                            ModelKit.lane(u[i], w) == 0 :
+                            isapprox(ModelKit.lane(u[i], w), ModelKit.lane(v[i], w); rtol = 1.0e-13, atol = 1.0e-14),
+                        1:8
+                    ), eachindex(u)
+                )
             end
         end
     end
 
     @testset "Incremental Taylor passes on curved polynomial paths" begin
         @var x[1:4] p[1:4]
-        f = System([(x[1] + p[1])^3 + 3x[2] - p[2], p[2] * x[1] * x[2],
-                    p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5,
-                    x[2] * x[3] + p[2] * x[4], x[1] * x[3] - p[4] * x[2],
-                    2x[2] + 3x[4] + p[2] * x[4], 4x[1] - p[4] * x[2]], x, p)
+        f = System(
+            [
+                (x[1] + p[1])^3 + 3x[2] - p[2], p[2] * x[1] * x[2],
+                p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5,
+                x[2] * x[3] + p[2] * x[4], x[1] * x[3] - p[4] * x[2],
+                2x[2] + 3x[4] + p[2] * x[4], 4x[1] - p[4] * x[2],
+            ], x, p
+        )
         seq = ModelKit.instruction_sequence(f)
         @test seq.is_poly_ops
         rng = Random.Xoshiro(764)
@@ -611,16 +637,18 @@
                 ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
             tape = ModelKit.TaylorTape{T}(seq)
             u = zeros(T, length(f))
-            for _ = 1:2
-                X = [sample() for _ = 1:3, _ = 1:4]
-                P = TaylorVector{4}([sample() for _ = 1:4, _ = 1:4])
-                for k = 1:3
+            for _ in 1:2
+                X = [sample() for _ in 1:3, _ in 1:4]
+                P = TaylorVector{4}([sample() for _ in 1:4, _ in 1:4])
+                for k in 1:3
                     tx = TaylorVector{k}(X[1:k, :])
                     ModelKit.execute_taylor!(u, Val(k), tape, tx, nothing, P; incremental = k > 1)
                     # Recompute every coefficient on the original polynomial tape.
                     ref = copy(tape.tape)
-                    ModelKit.execute_taylor_tape_poly!(ref, tape.instructions, Val(k), 0,
-                        last(seq.constants_range))
+                    ModelKit.execute_taylor_tape_poly!(
+                        ref, tape.instructions, Val(k), 0,
+                        last(seq.constants_range)
+                    )
                     @test isequal(tape.tape, ref)
                     @test isequal(u, ref[k + 1, tape.outputs])
                 end
@@ -630,8 +658,12 @@
 
     @testset "Linear Taylor products match full series arithmetic" begin
         @var x[1:4] p[1:4]
-        sys = System([(x[1] + p[1])^3, p[2] * x[1] * x[2],
-                      p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5], x, p)
+        sys = System(
+            [
+                (x[1] + p[1])^3, p[2] * x[1] * x[2],
+                p[3] * x[1] * x[3] * x[4], (x[2] + p[4])^5,
+            ], x, p
+        )
         F, F_ref = InterpretedSystem(sys), InterpretedSystem(sys)
         tt = ModelKit.taylor_tape(F.cache.f64)
         @test tt.sequence.is_poly_ops
@@ -686,7 +718,7 @@
         ]
         for eqs in (poly_eqs, trans_eqs)
             F = InterpretedSystem(System(eqs, x, p))
-            for (E, rtol) in ((ComplexF64, 1e-13), (ModelKit.ComplexDF64, 1e-26), (ModelKit.ComplexQD, 1e-54))
+            for (E, rtol) in ((ComplexF64, 1.0e-13), (ModelKit.ComplexDF64, 1.0e-26), (ModelKit.ComplexQD, 1.0e-54))
                 x0 = E.(randn(rng, ComplexF64, 3) .+ 0.5)
                 x1 = E.(randn(rng, ComplexF64, 3) .* 0.1)
                 x2 = E.(randn(rng, ComplexF64, 3) .* 0.1)
@@ -747,7 +779,7 @@
             ui, uinc = zeros(ComplexF64, 3), zeros(ComplexF64, 3)
             taylor!(ui, K, Fi, txk, tp2; incremental = false)
             taylor!(uinc, K, Fi, txk, tp2; incremental = K != Val(1))
-            @test ui ≈ uinc rtol = 1e-13
+            @test ui ≈ uinc rtol = 1.0e-13
         end
     end
 
@@ -782,29 +814,41 @@
         u_int, u_raw = zeros(ComplexF64, 3), zeros(ComplexF64, 3)
         J_int, J_raw = zeros(ComplexF64, 3, 3), zeros(ComplexF64, 3, 3)
         evaluate_and_jacobian!(u_int, J_int, F_int, xv, pv)
-        seq_raw_jc = ModelKit.instruction_sequence(ir_raw_jc;
-            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys)))
-        I_raw_jc = ModelKit.interpreter(Vector{ComplexF64}, seq_raw_jc;
-            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys)))
+        seq_raw_jc = ModelKit.instruction_sequence(
+            ir_raw_jc;
+            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys))
+        )
+        I_raw_jc = ModelKit.interpreter(
+            Vector{ComplexF64}, seq_raw_jc;
+            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys))
+        )
         ModelKit.execute!(u_raw, J_raw, I_raw_jc, xv, pv)
-        @test u_int ≈ u_raw rtol = 1e-13
-        @test J_int ≈ J_raw rtol = 1e-13
+        @test u_int ≈ u_raw rtol = 1.0e-13
+        @test J_int ≈ J_raw rtol = 1.0e-13
 
         # Exact rational equivalence in certification_system
         Fcert = ModelKit.certification_system(F_int)
         @test Fcert isa InterpretedSystem
-        @test all(c -> c isa Union{Integer,Rational,Complex{<:Integer},Complex{<:Rational}},
-                  Fcert.eval_ComplexF64.sequence.constants)
-        @test all(c -> c isa Union{Integer,Rational,Complex{<:Integer},Complex{<:Rational}},
-                  Fcert.jac_ComplexF64.sequence.constants)
+        @test all(
+            c -> c isa Union{Integer, Rational, Complex{<:Integer}, Complex{<:Rational}},
+            Fcert.eval_ComplexF64.sequence.constants
+        )
+        @test all(
+            c -> c isa Union{Integer, Rational, Complex{<:Integer}, Complex{<:Rational}},
+            Fcert.jac_ComplexF64.sequence.constants
+        )
         # Exact evaluation in Complex{Rational{BigInt}} matches unfactored symbolic IR bit-for-bit
         xq = Complex{Rational{BigInt}}[1 // 3 + (2 // 5) * im, -3 // 7 + (1 // 4) * im, 5 // 6 - (1 // 3) * im]
-        pq = Complex{Rational{BigInt}}[(k // (k + 2)) + ((k - 3) // 5) * im for k = 1:6]
+        pq = Complex{Rational{BigInt}}[(k // (k + 2)) + ((k - 3) // 5) * im for k in 1:6]
         I_cert_q = ModelKit.interpreter(Vector{Complex{Rational{BigInt}}}, Fcert.eval_ComplexF64)
-        seq_raw_ev = ModelKit.instruction_sequence(ir_raw_ev;
-            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys)))
-        I_raw_q = ModelKit.interpreter(Vector{Complex{Rational{BigInt}}}, seq_raw_ev;
-            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys)))
+        seq_raw_ev = ModelKit.instruction_sequence(
+            ir_raw_ev;
+            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys))
+        )
+        I_raw_q = ModelKit.interpreter(
+            Vector{Complex{Rational{BigInt}}}, seq_raw_ev;
+            variables = Symbol.(variables(sys)), parameters = Symbol.(parameters(sys))
+        )
         uq_cert = zeros(Complex{Rational{BigInt}}, 3)
         uq_raw = zeros(Complex{Rational{BigInt}}, 3)
         ModelKit.execute!(uq_cert, I_cert_q, xq, pq)
@@ -815,11 +859,13 @@
     @testset "WP-R2: Continuation-t Taylor 3-pass, SIMD ComplexVec8, higher-order t & Acb oracle" begin
         @var tx[1:3] tt tp[1:2]
         # 1. Parameter-free homotopy with linear, quadratic, and transcendental t dependence
-        H_nop = Homotopy([
-            tt * (tx[1]^3 + tx[2] * tx[3] - 1) + (1 - tt) * (tx[1]^2 - 2 * tx[3] + 3),
-            tt^2 * tx[2]^2 + (1 - tt) * tx[1] * tx[3] + sin(tt + 0.2 * tx[1]) - tx[2],
-            exp(0.3 * tt) * tx[3] + tx[1] * tx[2] - tt * (tx[3]^2 + 1),
-        ], tx, tt)
+        H_nop = Homotopy(
+            [
+                tt * (tx[1]^3 + tx[2] * tx[3] - 1) + (1 - tt) * (tx[1]^2 - 2 * tx[3] + 3),
+                tt^2 * tx[2]^2 + (1 - tt) * tx[1] * tx[3] + sin(tt + 0.2 * tx[1]) - tx[2],
+                exp(0.3 * tt) * tx[3] + tx[1] * tx[2] - tt * (tx[3]^2 + 1),
+            ], tx, tt
+        )
         IH_nop = InterpretedHomotopy(H_nop)
 
         # Verify 3-pass LinTaylorInstr is actually populated for continuation-t homotopy!
@@ -829,16 +875,18 @@
         @test length(tt_f64.lin_k3) > 1
 
         # 2. Parameterized homotopy (both constant p and Taylor p) + symbolic_det homotopy
-        H_par = Homotopy([
-            tt * (tp[1] * tx[1]^2 + tx[2] * tx[3]) + (1 - tt) * (tx[1] - tp[2]),
-            tt * (tx[2]^3 - tp[2] * tx[1]) + (1 - tt) * (tx[2] + tp[1] * tx[3]),
-            tt * (tx[3]^2 + tx[1] * tx[2] - tp[1] * tp[2]) + (1 - tt) * (tx[3] - 1),
-        ], tx, tt, tp)
+        H_par = Homotopy(
+            [
+                tt * (tp[1] * tx[1]^2 + tx[2] * tx[3]) + (1 - tt) * (tx[1] - tp[2]),
+                tt * (tx[2]^3 - tp[2] * tx[1]) + (1 - tt) * (tx[2] + tp[1] * tx[3]),
+                tt * (tx[3]^2 + tx[1] * tx[2] - tp[1] * tp[2]) + (1 - tt) * (tx[3] - 1),
+            ], tx, tt, tp
+        )
         IH_par = InterpretedHomotopy(H_par)
 
         M5_h = Expression[
             (i == j ? tt * tx[mod1(i, 3)] + (1 - tt) * (i + 1) : Expression(0.2 * (i - j))) +
-            0.1 * tt * tx[mod1(i + j, 3)] for i = 1:5, j = 1:5
+                0.1 * tt * tx[mod1(i + j, 3)] for i in 1:5, j in 1:5
         ]
         H_det = Homotopy([symbolic_det(M5_h) - 1, tt * tx[1]^2 + tx[2] - 1, tx[3]^2 - tt], tx, tt)
         IH_det = InterpretedHomotopy(H_det)
@@ -849,7 +897,7 @@
             m_out = size(IH, 1)
             n_v = size(IH, 2)
             kx = size(x_mat, 1)
-            X_a = [ModelKit._acb_from_exact(x_mat[r, j], prec) for r = 1:kx, j = 1:n_v]
+            X_a = [ModelKit._acb_from_exact(x_mat[r, j], prec) for r in 1:kx, j in 1:n_v]
             t_a = [ModelKit._acb_from_exact(c, prec) for c in t_coeffs]
             P_is_mat = p_mat isa AbstractMatrix
             P_a = if p_mat === nothing
@@ -858,7 +906,9 @@
                 [ModelKit._acb_from_exact(p_mat[r, j], prec) for r in axes(p_mat, 1), j in axes(p_mat, 2)]
             else
                 pv = Arblib.AcbRefVector(length(p_mat); prec = prec)
-                for j in eachindex(p_mat); pv[j] = ModelKit._acb_from_exact(p_mat[j], prec); end
+                for j in eachindex(p_mat)
+                    pv[j] = ModelKit._acb_from_exact(p_mat[j], prec)
+                end
                 pv
             end
             M_pts = 16
@@ -868,36 +918,46 @@
             xs = Arblib.AcbRefVector(n_v; prec = prec)
             ps = P_is_mat ? Arblib.AcbRefVector(size(p_mat, 2); prec = prec) : P_a
             u_s = Arblib.AcbRefVector(m_out; prec = prec)
-            out = [Arblib.Acb(0; prec = prec) for _ = 0:max_k, _ = 1:m_out]
-            for m_i = 0:(M_pts - 1)
+            out = [Arblib.Acb(0; prec = prec) for _ in 0:max_k, _ in 1:m_out]
+            for m_i in 0:(M_pts - 1)
                 θ = (2 * pi_a * m_i) / M_pts
                 s = rad * Arblib.Acb(cos(θ), sin(θ); prec = prec)
-                for j = 1:n_v
+                for j in 1:n_v
                     acc = X_a[kx, j]
-                    for r = (kx - 1):-1:1; acc = acc * s + X_a[r, j]; end
+                    for r in (kx - 1):-1:1
+                        acc = acc * s + X_a[r, j]
+                    end
                     xs[j] = acc
                 end
                 kt = length(t_a)
                 ts = t_a[kt]
-                for r = (kt - 1):-1:1; ts = ts * s + t_a[r]; end
+                for r in (kt - 1):-1:1
+                    ts = ts * s + t_a[r]
+                end
                 if P_is_mat
                     kp = size(P_a, 1)
                     for j in axes(P_a, 2)
                         acc = P_a[kp, j]
-                        for r = (kp - 1):-1:1; acc = acc * s + P_a[r, j]; end
+                        for r in (kp - 1):-1:1
+                            acc = acc * s + P_a[r, j]
+                        end
                         ps[j] = acc
                     end
                 end
                 evaluate!(u_s, IH, xs, ts, ps; prec = prec)
-                for k = 0:max_k
+                for k in 0:max_k
                     θk = (-2 * pi_a * k * m_i) / M_pts
                     phase = Arblib.Acb(cos(θk), sin(θk); prec = prec)
-                    for i = 1:m_out; out[k + 1, i] += u_s[i] * phase; end
+                    for i in 1:m_out
+                        out[k + 1, i] += u_s[i] * phase
+                    end
                 end
             end
-            for k = 0:max_k
+            for k in 0:max_k
                 scale = Arblib.Acb(M_pts; prec = prec) * rad^k
-                for i = 1:m_out; out[k + 1, i] /= scale; end
+                for i in 1:m_out
+                    out[k + 1, i] /= scale
+                end
             end
             out
         end
@@ -910,7 +970,7 @@
         x_base = ComplexF64[
             0.4 - 0.2im   -0.3 + 0.5im   0.6 + 0.1im;
             0.15 + 0.1im   0.2 - 0.05im -0.1 + 0.25im;
-           -0.05 + 0.03im  0.04 + 0.02im 0.06 - 0.04im;
+            -0.05 + 0.03im  0.04 + 0.02im 0.06 - 0.04im;
             0.01 - 0.02im -0.015 + 0.01im 0.02 + 0.01im
         ]
         # Linear chord jet t = (t0, dt) with dt != 1
@@ -921,17 +981,17 @@
 
         # Test ComplexF64, ComplexDF64, ComplexQD (linear chord t AND scalar t AND nonlinear t)
         for (H_sym, IH, p_arg) in (
-            (H_nop, IH_nop, nothing),
-            (H_par, IH_par, p_const),
-            (H_det, IH_det, nothing),
-        )
+                (H_nop, IH_nop, nothing),
+                (H_par, IH_par, p_const),
+                (H_det, IH_det, nothing),
+            )
             # Linear chord t = (t0, dt) with incremental Val(1) -> Val(2) -> Val(3)
             # Note: predictor calls pass TaylorVector{K} where x_K = 0!
             ref_k1 = acb_taylor_oracle(IH, x_base[1:1, :], t_lin, p_arg; max_k = 1)
             ref_k2 = acb_taylor_oracle(IH, x_base[1:2, :], t_lin, p_arg; max_k = 2)
             ref_k3 = acb_taylor_oracle(IH, x_base[1:3, :], t_lin, p_arg; max_k = 3)
 
-            for (T, tol) in ((ComplexF64, 1e-12), (ModelKit.ComplexDF64, 1e-27), (ModelKit.ComplexQD, 1e-56))
+            for (T, tol) in ((ComplexF64, 1.0e-12), (ModelKit.ComplexDF64, 1.0e-27), (ModelKit.ComplexQD, 1.0e-56))
                 tx1 = TaylorVector{1}(T.(x_base[1:1, :]))
                 tx2 = TaylorVector{2}(T.(x_base[1:2, :]))
                 tx3 = TaylorVector{3}(T.(x_base[1:3, :]))
@@ -944,13 +1004,13 @@
                     taylor!(u2_, Val(2), IH_, tx2_, tT_, pT_; incremental = true)
                     taylor!(u3_, Val(3), IH_, tx3_, tT_, pT_; incremental = true)
                     (@allocated taylor!(u1_, Val(1), IH_, tx1_, tT_, pT_; incremental = false)),
-                    (@allocated taylor!(u2_, Val(2), IH_, tx2_, tT_, pT_; incremental = true)),
-                    (@allocated taylor!(u3_, Val(3), IH_, tx3_, tT_, pT_; incremental = true))
+                        (@allocated taylor!(u2_, Val(2), IH_, tx2_, tT_, pT_; incremental = true)),
+                        (@allocated taylor!(u3_, Val(3), IH_, tx3_, tT_, pT_; incremental = true))
                 end
                 a1, a2, a3 = _run_inc(IH, u1, u2, u3, tx1, tx2, tx3, tT, pT)
                 @test a1 == 0 && a2 == 0 && a3 == 0
 
-                for i = 1:3
+                for i in 1:3
                     @test _acb_err_ub(u1[i], ref_k1[2, i]) <= tol * _acb_abs_lb(ref_k1[2, i])
                     @test _acb_err_ub(u2[i], ref_k2[3, i]) <= tol * _acb_abs_lb(ref_k2[3, i])
                     @test _acb_err_ub(u3[i], ref_k3[4, i]) <= tol * _acb_abs_lb(ref_k3[4, i])
@@ -966,27 +1026,31 @@
             taylor!(u2c, Val(2), IH, tx4, t_curv, p_arg; incremental = true)
             taylor!(u3c, Val(3), IH, tx4, t_curv, p_arg; incremental = true)
             taylor!(u3c_dir, Val(3), IH, tx4, t_curv, p_arg; incremental = false)
-            @test norm(u3c - u3c_dir) < 1e-13
-            @test norm(u1c - ComplexF64.(ref_curv[2, :])) < 1e-12 * max(1.0, norm(ComplexF64.(ref_curv[2, :])))
-            @test norm(u2c - ComplexF64.(ref_curv[3, :])) < 1e-12 * max(1.0, norm(ComplexF64.(ref_curv[3, :])))
-            @test norm(u3c - ComplexF64.(ref_curv[4, :])) < 1e-12 * max(1.0, norm(ComplexF64.(ref_curv[4, :])))
+            @test norm(u3c - u3c_dir) < 1.0e-13
+            @test norm(u1c - ComplexF64.(ref_curv[2, :])) < 1.0e-12 * max(1.0, norm(ComplexF64.(ref_curv[2, :])))
+            @test norm(u2c - ComplexF64.(ref_curv[3, :])) < 1.0e-12 * max(1.0, norm(ComplexF64.(ref_curv[3, :])))
+            @test norm(u3c - ComplexF64.(ref_curv[4, :])) < 1.0e-12 * max(1.0, norm(ComplexF64.(ref_curv[4, :])))
         end
 
         # 3. 8-wide SIMD `ComplexVec8` with 8 distinct lanes of (x, t0, dt) on H_nop, H_par, and H_det + 0 B alloc!
         V8 = ModelKit.ComplexVec8
         for (IH, p_arg) in ((IH_nop, nothing), (IH_par, p_const), (IH_det, nothing))
-            x_lanes = [x_base .* (1.0 + 0.05 * l * im) .+ 0.03 * l for l = 1:8]
-            t0_lanes = [t_lin[1] + 0.04 * l - 0.02im * l for l = 1:8]
-            dt_lanes = [t_lin[2] * (0.8 + 0.07 * l) for l = 1:8]
+            x_lanes = [x_base .* (1.0 + 0.05 * l * im) .+ 0.03 * l for l in 1:8]
+            t0_lanes = [t_lin[1] + 0.04 * l - 0.02im * l for l in 1:8]
+            dt_lanes = [t_lin[2] * (0.8 + 0.07 * l) for l in 1:8]
             t0_v8 = V8(ntuple(l -> real(t0_lanes[l]), Val(8)), ntuple(l -> imag(t0_lanes[l]), Val(8)))
             dt_v8 = V8(ntuple(l -> real(dt_lanes[l]), Val(8)), ntuple(l -> imag(dt_lanes[l]), Val(8)))
             t_v8 = (t0_v8, dt_v8)
             p_v8 = p_arg === nothing ? nothing : V8.(p_arg)
 
-            pack_tv(K) = TaylorVector{K}(Matrix{V8}([
-                V8(ntuple(l -> real(x_lanes[l][k, j]), Val(8)), ntuple(l -> imag(x_lanes[l][k, j]), Val(8)))
-                for k = 1:K, j = 1:3
-            ]))
+            pack_tv(K) = TaylorVector{K}(
+                Matrix{V8}(
+                    [
+                        V8(ntuple(l -> real(x_lanes[l][k, j]), Val(8)), ntuple(l -> imag(x_lanes[l][k, j]), Val(8)))
+                            for k in 1:K, j in 1:3
+                    ]
+                )
+            )
             tx1_v8 = pack_tv(1); tx2_v8 = pack_tv(2); tx3_v8 = pack_tv(3)
             u1_v8 = Vector{V8}(undef, 3); u2_v8 = Vector{V8}(undef, 3); u3_v8 = Vector{V8}(undef, 3)
 
@@ -995,23 +1059,23 @@
                 taylor!(u2_, Val(2), IH_, tx2_, t_, p_; incremental = true)
                 taylor!(u3_, Val(3), IH_, tx3_, t_, p_; incremental = true)
                 (@allocated taylor!(u1_, Val(1), IH_, tx1_, t_, p_; incremental = false)),
-                (@allocated taylor!(u2_, Val(2), IH_, tx2_, t_, p_; incremental = true)),
-                (@allocated taylor!(u3_, Val(3), IH_, tx3_, t_, p_; incremental = true))
+                    (@allocated taylor!(u2_, Val(2), IH_, tx2_, t_, p_; incremental = true)),
+                    (@allocated taylor!(u3_, Val(3), IH_, tx3_, t_, p_; incremental = true))
             end
             av1, av2, av3 = _run_v8_inc(IH, u1_v8, u2_v8, u3_v8, tx1_v8, tx2_v8, tx3_v8, t_v8, p_v8)
             @test av1 == 0 && av2 == 0 && av3 == 0
 
             # Compare every lane against scalar ComplexF64!
             u1_s = zeros(ComplexF64, 3); u2_s = zeros(ComplexF64, 3); u3_s = zeros(ComplexF64, 3)
-            for l = 1:8
+            for l in 1:8
                 tl = (t0_lanes[l], dt_lanes[l])
                 taylor!(u1_s, Val(1), IH, TaylorVector{1}(x_lanes[l][1:1, :]), tl, p_arg; incremental = false)
                 taylor!(u2_s, Val(2), IH, TaylorVector{2}(x_lanes[l][1:2, :]), tl, p_arg; incremental = true)
                 taylor!(u3_s, Val(3), IH, TaylorVector{3}(x_lanes[l][1:3, :]), tl, p_arg; incremental = true)
-                for i = 1:3
-                    @test abs(ModelKit.lane(u1_v8[i], l) - u1_s[i]) < 1e-12 * max(1.0, abs(u1_s[i]))
-                    @test abs(ModelKit.lane(u2_v8[i], l) - u2_s[i]) < 1e-12 * max(1.0, abs(u2_s[i]))
-                    @test abs(ModelKit.lane(u3_v8[i], l) - u3_s[i]) < 1e-12 * max(1.0, abs(u3_s[i]))
+                for i in 1:3
+                    @test abs(ModelKit.lane(u1_v8[i], l) - u1_s[i]) < 1.0e-12 * max(1.0, abs(u1_s[i]))
+                    @test abs(ModelKit.lane(u2_v8[i], l) - u2_s[i]) < 1.0e-12 * max(1.0, abs(u2_s[i]))
+                    @test abs(ModelKit.lane(u3_v8[i], l) - u3_s[i]) < 1.0e-12 * max(1.0, abs(u3_s[i]))
                 end
             end
         end
@@ -1040,33 +1104,37 @@
 
         # 8-wide SIMD eval + jac vs scalar ComplexF64 (including extreme denominator scale in lane 8)
         V8 = ModelKit.ComplexVec8
-        xs = [randn(rng, ComplexF64, 4) for _ = 1:8]
-        ps = [randn(rng, ComplexF64, 4) for _ = 1:8]
-        xs[8] .*= 1e-80; ps[8] .*= 1e-80 # triggers non-Montgomery safe fallback inside _op_inv4
-        x8 = [V8(ntuple(w -> real(xs[w][i]), 8), ntuple(w -> imag(xs[w][i]), 8)) for i = 1:4]
-        p8 = [V8(ntuple(w -> real(ps[w][i]), 8), ntuple(w -> imag(ps[w][i]), 8)) for i = 1:4]
+        xs = [randn(rng, ComplexF64, 4) for _ in 1:8]
+        ps = [randn(rng, ComplexF64, 4) for _ in 1:8]
+        xs[8] .*= 1.0e-80; ps[8] .*= 1.0e-80 # triggers non-Montgomery safe fallback inside _op_inv4
+        x8 = [V8(ntuple(w -> real(xs[w][i]), 8), ntuple(w -> imag(xs[w][i]), 8)) for i in 1:4]
+        p8 = [V8(ntuple(w -> real(ps[w][i]), 8), ntuple(w -> imag(ps[w][i]), 8)) for i in 1:4]
         u8 = Vector{V8}(undef, 4); U8 = Matrix{V8}(undef, 4, 4)
         ModelKit.evaluate_and_jacobian!(u8, U8, F, x8, p8)
         u_s = Vector{ComplexF64}(undef, 4); U_s = Matrix{ComplexF64}(undef, 4, 4)
-        for w = 1:8
+        for w in 1:8
             ModelKit.evaluate_and_jacobian!(u_s, U_s, F, xs[w], ps[w])
-            for i = 1:4
-                @test abs(ModelKit.lane(u8[i], w) - u_s[i]) <= 1e-12 * max(1.0, abs(u_s[i]))
-                for j = 1:4
-                    @test abs(ModelKit.lane(U8[i, j], w) - U_s[i, j]) <= 1e-12 * max(1.0, abs(U_s[i, j]))
+            for i in 1:4
+                @test abs(ModelKit.lane(u8[i], w) - u_s[i]) <= 1.0e-12 * max(1.0, abs(u_s[i]))
+                for j in 1:4
+                    @test abs(ModelKit.lane(U8[i, j], w) - U_s[i, j]) <= 1.0e-12 * max(1.0, abs(U_s[i, j]))
                 end
             end
         end
 
         # 4-row incremental linear predictor `execute_linear_predictor_fast!` for rational system
         p_slope = randn(rng, ComplexF64, 4)
-        p0_lanes = [randn(rng, ComplexF64, 4) for _ = 1:8]
-        x_lanes = [randn(rng, ComplexF64, 3, 4) for _ = 1:8]
-        p0_v8 = [V8(ntuple(w -> real(p0_lanes[w][i]), 8), ntuple(w -> imag(p0_lanes[w][i]), 8)) for i = 1:4]
-        pack_tv(K) = TaylorVector{K}(Matrix{V8}([
-            V8(ntuple(w -> real(x_lanes[w][k, j]), 8), ntuple(w -> imag(x_lanes[w][k, j]), 8))
-            for k = 1:K, j = 1:4
-        ]))
+        p0_lanes = [randn(rng, ComplexF64, 4) for _ in 1:8]
+        x_lanes = [randn(rng, ComplexF64, 3, 4) for _ in 1:8]
+        p0_v8 = [V8(ntuple(w -> real(p0_lanes[w][i]), 8), ntuple(w -> imag(p0_lanes[w][i]), 8)) for i in 1:4]
+        pack_tv(K) = TaylorVector{K}(
+            Matrix{V8}(
+                [
+                    V8(ntuple(w -> real(x_lanes[w][k, j]), 8), ntuple(w -> imag(x_lanes[w][k, j]), 8))
+                        for k in 1:K, j in 1:4
+                ]
+            )
+        )
         tx1, tx2, tx3 = pack_tv(1), pack_tv(2), pack_tv(3)
         ptape = ModelKit._predictor_tape(F.cache)
         u1 = Vector{V8}(undef, 4); u2 = Vector{V8}(undef, 4); u3 = Vector{V8}(undef, 4)
@@ -1075,15 +1143,15 @@
         ModelKit.execute_linear_predictor_fast!(u2, Val(2), ptape, tx2, p0_v8, p_slope, tag, true, 0)
         ModelKit.execute_linear_predictor_fast!(u3, Val(3), ptape, tx3, p0_v8, p_slope, tag, true, 0)
         r1 = zeros(ComplexF64, 4); r2 = zeros(ComplexF64, 4); r3 = zeros(ComplexF64, 4)
-        for w = 1:8
-            tp_w = TaylorVector{2}(hcat([[p0_lanes[w][j], p_slope[j]] for j = 1:4]...))
+        for w in 1:8
+            tp_w = TaylorVector{2}(hcat([[p0_lanes[w][j], p_slope[j]] for j in 1:4]...))
             taylor!(r1, Val(1), F, TaylorVector{1}(x_lanes[w][1:1, :]), tp_w; incremental = false)
             taylor!(r2, Val(2), F, TaylorVector{2}(x_lanes[w][1:2, :]), tp_w; incremental = true)
             taylor!(r3, Val(3), F, TaylorVector{3}(x_lanes[w][1:3, :]), tp_w; incremental = true)
-            for i = 1:4
-                @test abs(ModelKit.lane(u1[i], w) - r1[i]) <= 1e-11 * max(1.0, abs(r1[i]))
-                @test abs(ModelKit.lane(u2[i], w) - r2[i]) <= 1e-11 * max(1.0, abs(r2[i]))
-                @test abs(ModelKit.lane(u3[i], w) - r3[i]) <= 1e-11 * max(1.0, abs(r3[i]))
+            for i in 1:4
+                @test abs(ModelKit.lane(u1[i], w) - r1[i]) <= 1.0e-11 * max(1.0, abs(r1[i]))
+                @test abs(ModelKit.lane(u2[i], w) - r2[i]) <= 1.0e-11 * max(1.0, abs(r2[i]))
+                @test abs(ModelKit.lane(u3[i], w) - r3[i]) <= 1.0e-11 * max(1.0, abs(r3[i]))
             end
         end
     end
@@ -1095,27 +1163,31 @@
         tape = ModelKit._predictor_tape(F.cache)
         # Compare relative errors. An absolute tolerance would hide cancellation
         # in the second and third derivatives of this nearly constant quotient.
-        g = 1e-22
+        g = 1.0e-22
         a = ntuple(i -> -exp2(-i), 8)
         p0 = [V(a, ntuple(_ -> 0.0, 8)), V(g)]
         slope = ComplexF64[0.9, 0]
         u = zeros(V, 1)
         for k in 1:3
             tx = TaylorVector{k}(zeros(V, k, 1))
-            ModelKit.execute_linear_predictor_fast!(u, Val(k), tape, tx, p0, slope,
-                (UInt(1), 1), k > 1)
+            ModelKit.execute_linear_predictor_fast!(
+                u, Val(k), tape, tx, p0, slope,
+                (UInt(1), 1), k > 1
+            )
             for i in 1:8
                 expected = -2im * g * (-slope[1])^k / (a[i] + im * g)^(k + 1)
-                @test ModelKit.lane(u[1], i) ≈ expected rtol = 1e-13
+                @test ModelKit.lane(u[1], i) ≈ expected rtol = 1.0e-13
             end
         end
         # A new step must refresh the quotient even if the slope is unchanged.
         p0[2] = V(2g)
-        ModelKit.execute_linear_predictor_fast!(u, Val(3), tape,
-            TaylorVector{3}(zeros(V, 3, 1)), p0, slope, (UInt(1), 1), false)
+        ModelKit.execute_linear_predictor_fast!(
+            u, Val(3), tape,
+            TaylorVector{3}(zeros(V, 3, 1)), p0, slope, (UInt(1), 1), false
+        )
         for i in 1:8
             expected = -4im * g * (-slope[1])^3 / (a[i] + 2im * g)^4
-            @test ModelKit.lane(u[1], i) ≈ expected rtol = 1e-13
+            @test ModelKit.lane(u[1], i) ≈ expected rtol = 1.0e-13
         end
     end
 end

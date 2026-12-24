@@ -21,7 +21,7 @@ function symbols!(acc, ex::Expr)
     ex.head == :call || error("unsupported expression head `$(ex.head)` in `$ex`")
     ex.args[1] in OPS || error("unsupported operation `$(ex.args[1])` in `$ex`")
     foreach(a -> symbols!(acc, a), ex.args[2:end])
-    acc
+    return acc
 end
 
 evaluate(x::Number, env) = complex(Float64(x))
@@ -37,7 +37,7 @@ end
 function parse_equation(s::AbstractString)
     ex = Meta.parse(s; raise = true)
     ex isa Expr && ex.head in (:incomplete, :error) && error("cannot parse `$s`")
-    ex
+    return ex
 end
 
 function check_exponents(ex)
@@ -46,14 +46,14 @@ function check_exponents(ex)
         e = ex.args[3]
         e isa Integer && e >= 0 || error("exponent must be a nonnegative integer literal in `$ex`")
     end
-    foreach(check_exponents, ex.args[2:end])
+    return foreach(check_exponents, ex.args[2:end])
 end
 
 isname(s) = s isa String && Base.isidentifier(s) && s != "im"
 
 function check_equations(eqs, vars, params, label, errs; require_all_vars = true)
     names = Set(Symbol.([vars; params]))
-    env = Dict{Symbol,ComplexF64}(n => (0.6 + 0.35 * rand()) * cis(2π * rand()) for n in names)
+    env = Dict{Symbol, ComplexF64}(n => (0.6 + 0.35 * rand()) * cis(2π * rand()) for n in names)
     used = Set{Symbol}()
     parsed = Any[]
     nerrs = length(errs)
@@ -86,14 +86,14 @@ function check_homogeneity(parsed, vars, params, ambient, vgroups, errs)
     else
         [vars]
     end
-    base_env = Dict{Symbol,ComplexF64}(
+    base_env = Dict{Symbol, ComplexF64}(
         Symbol(n) => (0.65 + 0.3 * rand()) * cis(2π * rand()) for n in [vars; params]
     )
     λ1 = 1.37 * cis(0.73)
     λ2 = 1.83 * cis(-1.19)
     for (i, ex) in enumerate(parsed)
         v0 = evaluate(ex, base_env)
-        abs(v0) > 1e-12 || continue
+        abs(v0) > 1.0e-12 || continue
         for (gi, grp) in enumerate(groups)
             env1 = copy(base_env)
             env2 = copy(base_env)
@@ -107,11 +107,12 @@ function check_homogeneity(parsed, vars, params, ambient, vgroups, errs)
             r1 = v1 / v0
             d_est = round(Int, real(log(abs(r1)) / log(abs(λ1))))
             ok = d_est >= 0 &&
-                 abs(r1 - λ1^d_est) / max(1.0, abs(λ1^d_est)) < 1e-7 &&
-                 abs((v2 / v0) - λ2^d_est) / max(1.0, abs(λ2^d_est)) < 1e-7
+                abs(r1 - λ1^d_est) / max(1.0, abs(λ1^d_est)) < 1.0e-7 &&
+                abs((v2 / v0) - λ2^d_est) / max(1.0, abs(λ2^d_est)) < 1.0e-7
             ok || push!(errs, "equations[$i]: failed homogeneity check in variable group $gi (ambient=$ambient)")
         end
     end
+    return
 end
 
 function check_values(vals, params, key, errs)
@@ -121,12 +122,13 @@ function check_values(vals, params, key, errs)
         try
             ex = parse_equation(string(v))
             isempty(setdiff(symbols!(Set{Symbol}(), ex), (:im,))) || error("not a number")
-            val = evaluate(ex, Dict{Symbol,ComplexF64}())
+            val = evaluate(ex, Dict{Symbol, ComplexF64}())
             isfinite(val) || error("non-finite value $val")
         catch e
             push!(errs, "$key: cannot evaluate `$v` as a number ($(sprint(showerror, e)))")
         end
     end
+    return
 end
 
 function validate(path)
@@ -138,9 +140,11 @@ function validate(path)
     end
 
     catdir = basename(dirname(path))
-    for key in ("name", "category", "description", "tags", "ambient_space",
-                "variables", "parameters", "equations", "structure",
-                "components", "source", "verification")
+    for key in (
+            "name", "category", "description", "tags", "ambient_space",
+            "variables", "parameters", "equations", "structure",
+            "components", "source", "verification",
+        )
         haskey(d, key) || push!(errs, "missing top-level key `$key`")
     end
     isempty(errs) || return errs, d
@@ -185,9 +189,11 @@ function validate(path)
 
     # Check [structure]
     st = d["structure"]
-    for k in ("n_vars", "n_eqs", "is_square", "is_homogeneous", "is_complete_intersection",
-              "is_equidimensional", "is_reduced", "has_embedded_components",
-              "max_dim", "min_dim", "degrees_by_dim", "components_by_dim")
+    for k in (
+            "n_vars", "n_eqs", "is_square", "is_homogeneous", "is_complete_intersection",
+            "is_equidimensional", "is_reduced", "has_embedded_components",
+            "max_dim", "min_dim", "degrees_by_dim", "components_by_dim",
+        )
         haskey(st, k) || push!(errs, "missing structure.$k")
     end
     if isempty(errs)
@@ -203,9 +209,9 @@ function validate(path)
     comps = d["components"]
     (comps isa AbstractVector && !isempty(comps)) || push!(errs, "components must be a non-empty array of tables")
     if comps isa AbstractVector && !isempty(comps)
-        iso_deg = Dict{Int,Int}()
-        iso_cnt = Dict{Int,Int}()
-        iso_sch = Dict{Int,Int}()
+        iso_deg = Dict{Int, Int}()
+        iso_cnt = Dict{Int, Int}()
+        iso_sch = Dict{Int, Int}()
         has_emb = false
         all_iso_reduced = true
         iso_dims = Int[]
@@ -291,8 +297,12 @@ end
 
 function main()
     Random.seed!(0x2026)
-    files = sort([joinpath(ROOT, cat, f) for cat in CATEGORIES if isdir(joinpath(ROOT, cat))
-                  for f in readdir(joinpath(ROOT, cat)) if endswith(f, ".toml")])
+    files = sort(
+        [
+            joinpath(ROOT, cat, f) for cat in CATEGORIES if isdir(joinpath(ROOT, cat))
+                for f in readdir(joinpath(ROOT, cat)) if endswith(f, ".toml")
+        ]
+    )
     nbad = 0
     for f in files
         errs, d = validate(f)
@@ -310,7 +320,7 @@ function main()
         end
     end
     println("\n$(length(files) - nbad)/$(length(files)) decomposition systems valid")
-    exit(nbad == 0 ? 0 : 1)
+    return exit(nbad == 0 ? 0 : 1)
 end
 
 main()

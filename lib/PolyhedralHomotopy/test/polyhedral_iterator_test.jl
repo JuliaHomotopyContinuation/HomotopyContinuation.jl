@@ -1,7 +1,11 @@
 @testset "Mixed cells in single-path solves" begin
     @var x y a[1:6]
-    F = System([(a[1]*x^2 + a[2]*y)*(a[3]*x + a[4]*y) + 1,
-                (a[1]*x^2 + a[2]*y)*(a[5]*x + a[6]*y) + 1]; parameters = a)
+    F = System(
+        [
+            (a[1] * x^2 + a[2] * y) * (a[3] * x + a[4] * y) + 1,
+            (a[1] * x^2 + a[2] * y) * (a[5] * x + a[6] * y) + 1,
+        ]; parameters = a
+    )
     p = [0.257, -0.139, -1.73, -0.199, 1.79, -1.32]
     for seed in (0, 1, 42), workers in (1, 4)
         S = Solver(fix_parameters(F, p), Polyhedral(); seed, workers)
@@ -54,7 +58,7 @@ end
     H, starts = polyhedral_start_system(F2; seed = 7)
     tc = PolyhedralHomotopy._ToricCellDupCache(H)
     zt = collect(starts[1])
-    ρ = 2e-4
+    ρ = 2.0e-4
     for probes in (2, 3)
         PolyhedralHomotopy._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
         δ = [ρ * tc.w[i] * HomotopyContinuationCore.probe_phase(i, probes) for i in eachindex(zt)]

@@ -5,9 +5,9 @@ using HomotopyContinuation
 
 function grid(n)
     @var x[1:n] y
-    F = System([y-1; [xi^2-1 for xi in x]], [y; x])
-    P = [ComplexF64[1; [isodd(k>>i) ? 1 : -1 for i in 0:n-1]] for k in 0:(2^n-1)]
-    F, P
+    F = System([y - 1; [xi^2 - 1 for xi in x]], [y; x])
+    P = [ComplexF64[1; [isodd(k >> i) ? 1 : -1 for i in 0:(n - 1)]] for k in 0:(2^n - 1)]
+    return F, P
 end
 
 function insert_all(F, cs)
@@ -16,7 +16,7 @@ function insert_all(F, cs)
         HomotopyContinuation._insert_certificate!(d, c)
     end
     @assert distinctness_proven(d)
-    d
+    return d
 end
 
 function compare(n)
@@ -32,26 +32,30 @@ function compare(n)
     s = streamed.value
     t = @timed insert_all(F, certificates(batch.value))
     @assert length(t.value) == nduplicates(t.value) == length(P)
-    println((; roots = length(P), workers = w, batch_seconds = batch.time,
-        summary_seconds = streamed.time, insertion_seconds = t.time,
-        batch_result_bytes = Base.summarysize(batch.value), summary_result_bytes = Base.summarysize(s),
-        s.spilled, s.file_bytes))
-    flush(stdout)
+    println(
+        (;
+            roots = length(P), workers = w, batch_seconds = batch.time,
+            summary_seconds = streamed.time, insertion_seconds = t.time,
+            batch_result_bytes = Base.summarysize(batch.value), summary_result_bytes = Base.summarysize(s),
+            s.spilled, s.file_bytes,
+        )
+    )
+    return flush(stdout)
 end
 
 function witness(n, workers)
     F, P = grid(n)
-    L = LinearSubspace(zeros(0,n+1), Float64[])
+    L = LinearSubspace(zeros(0, n + 1), Float64[])
     W = witness_set(F, L, P; workers)
     D = NumericalDecomposition(F, [W], WitnessSet[], NamedTuple[], UInt64(17))
     A = decompose(D; workers, progress = false)
     @assert length(A.components) == length(P)
     @assert all(w -> ndistinct_certified(certification(w)) == 1, A.components)
-    degree(W)
+    return degree(W)
 end
 
 compare(4)
-for n in (10,12,14)
+for n in (10, 12, 14)
     compare(n)
 end
 for workers in unique([1, Threads.nthreads(:default)])

@@ -17,6 +17,8 @@ for name in (length(ARGS) > 1 ? ARGS[2:end] : sort(collect(keys(E))))
     isempty(xs) && continue
     certify(F, xs[1:1], data.p₁; show_progress = false, threading = false)
     t = @elapsed C = certify(F, xs, data.p₁; show_progress = false, threading = false)
-    @printf("%-36s %6d endpoints  %d/%d/%d certified/distinct/real  %.1f µs/endpoint\n", name,
-        length(xs), ncertified(C), ndistinct_certified(C), nreal_certified(C), 1e6t / length(xs))
+    @printf(
+        "%-36s %6d endpoints  %d/%d/%d certified/distinct/real  %.1f µs/endpoint\n", name,
+        length(xs), ncertified(C), ndistinct_certified(C), nreal_certified(C), 1.0e6t / length(xs)
+    )
 end

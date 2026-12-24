@@ -13,14 +13,18 @@ function _extract_modelkit_system(F)
     throw(ArgumentError("expected a ModelKit.System or InterpretedSystem, got $(typeof(F))"))
 end
 
-_slice_rows(L, vars) = Expression[sum(L.A[i,j]*vars[j] for j in eachindex(vars)) -
-    L.b[i] for i in 1:codim(L)]
+_slice_rows(L, vars) = Expression[
+    sum(L.A[i, j] * vars[j] for j in eachindex(vars)) -
+        L.b[i] for i in 1:codim(L)
+]
 
 function _sliced_system(F, L)
     vars = variables(F)
     length(vars) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
-    System([ModelKit.inline_defs(F); _slice_rows(L, vars)], vars, F.parameters;
-        variable_groups = F.variable_groups)
+    return System(
+        [ModelKit.inline_defs(F); _slice_rows(L, vars)], vars, F.parameters;
+        variable_groups = F.variable_groups
+    )
 end
 
 function _homogeneous_chart(sys, groups, seed)
@@ -33,20 +37,20 @@ function _homogeneous_chart(sys, groups, seed)
     all(g -> all(f -> ModelKit.is_homogeneous(f, g), rows), blocks) ||
         throw(ArgumentError("expected multihomogeneous equations"))
     rng = Random.Xoshiro(seed)
-    linear(g) = sum(randn(rng, ComplexF64)*x for x in g)
+    linear(g) = sum(randn(rng, ComplexF64) * x for x in g)
     patches = [linear(g) - 1 for g in blocks]
-    (; vars, blocks, rows, patches, linear, rng)
+    return (; vars, blocks, rows, patches, linear, rng)
 end
 
 # Pack / unpack `(A, b)` as a parameter vector `[vec(A); b]` of length `c * (n + 1)`
 function _subspace_to_params(L::LinearSubspace)
-    vcat(vec(ComplexF64.(L.A)), ComplexF64.(L.b))
+    return vcat(vec(ComplexF64.(L.A)), ComplexF64.(L.b))
 end
 
 function _params_to_subspace(p::Vector{ComplexF64}, c::Int, n::Int)
     A = reshape(copy(view(p, 1:(c * n))), c, n)
     b = copy(view(p, (c * n + 1):(c * (n + 1))))
-    LinearSubspace(A, b)
+    return LinearSubspace(A, b)
 end
 
 # The evaluators of a system are built once. Each call returns a copy with its own buffers.
@@ -57,46 +61,55 @@ function _shared_evaluator(build, F::ModelKit.System, key::Symbol)
         certification_system(G)
         G
     end
-    worker_system(base::ModelKit.InterpretedSystem)
+    return worker_system(base::ModelKit.InterpretedSystem)
 end
 
 # Build the UN-SQUARED `(m + c) × n` parameterized slice system:
 #   `F_slice(x; vec(A), b) = [F(x; fixed_p); A * x - b] = 0`
 # Zero Bertini squaring — exact variety with zero excess roots.
 function _build_slice_system(
-    F_in::Union{ModelKit.System,ModelKit.InterpretedSystem},
-    c::Int,
-    ::Random.AbstractRNG = Random.Xoshiro();
-    fixed_p::Union{Nothing,AbstractVector} = nothing,
-)
+        F_in::Union{ModelKit.System, ModelKit.InterpretedSystem},
+        c::Int,
+        ::Random.AbstractRNG = Random.Xoshiro();
+        fixed_p::Union{Nothing, AbstractVector} = nothing,
+    )
     F_base = F_in isa ModelKit.System ? F_in : F_in.system
     m, n = size(F_base)
     (1 <= c <= n) || throw(ArgumentError("codimension $c out of range 1:$n"))
-    m + c >= n || throw(ArgumentError(
-        "system has $m equations in $n variables, fewer than n - codim = $(n - c)"))
+    m + c >= n || throw(
+        ArgumentError(
+            "system has $m equations in $n variables, fewer than n - codim = $(n - c)"
+        )
+    )
     k_orig = ModelKit.nparameters(F_base)
     p_fixed = if k_orig > 0
-        fixed_p === nothing && throw(ArgumentError(
-            "system has $k_orig parameters; fix parameters before LinearSubspace slicing"))
+        fixed_p === nothing && throw(
+            ArgumentError(
+                "system has $k_orig parameters; fix parameters before LinearSubspace slicing"
+            )
+        )
         fp = Vector{ComplexF64}(fixed_p)
-        length(fp) == k_orig || throw(DimensionMismatch(
-            "expected $k_orig fixed parameters, got $(length(fp))"))
+        length(fp) == k_orig || throw(
+            DimensionMismatch(
+                "expected $k_orig fixed parameters, got $(length(fp))"
+            )
+        )
         fp
     else
         nothing
     end
     isnothing(p_fixed) || return _build_extrinsic_target_system(F_base, c, p_fixed)
-    _shared_evaluator(() -> _build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
+    return _shared_evaluator(() -> _build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
 end
 
 # Sample an orthonormal `LinearSubspace` of codimension `c` in `ℂⁿ` whose offset vector `b`
 # has scale `b_scale` (so slices sweep through varieties far from the origin).
 function _sample_scaled_subspace(
-    n::Int,
-    c::Int,
-    b_scale::Float64,
-    rng::Random.AbstractRNG,
-)
+        n::Int,
+        c::Int,
+        b_scale::Float64,
+        rng::Random.AbstractRNG,
+    )
     A_raw = randn(rng, ComplexF64, c, n)
     Fqr = _dense_qr(Matrix(A_raw'))
     Q_full = Fqr.Q * Matrix{ComplexF64}(LinearAlgebra.I, n, n)
@@ -105,7 +118,7 @@ function _sample_scaled_subspace(
     A_orth = Matrix{ComplexF64}(Q1')
     b_orth = b_scale .* randn(rng, ComplexF64, c)
     u0 = Q1 * b_orth
-    LinearSubspace{ComplexF64}(
+    return LinearSubspace{ComplexF64}(
         ExtrinsicDescription{ComplexF64}(A_orth, b_orth),
         IntrinsicDescription{ComplexF64}(Y, u0),
         _make_projective_frame(Y, u0),
@@ -115,11 +128,11 @@ end
 # Refine a batch of approximate zeros of `F_sys(x; p_dd) = 0` in `ComplexDF64` (~32 decimal
 # digits) using `SplitDDLU` (m == n) or `SplitDDQR` (m > n), parallelized across `workers` threads.
 function _refine_dd_batch(
-    F_sys::ModelKit.InterpretedSystem,
-    xs::Vector{Vector{ComplexF64}},
-    p_dd::Vector{ComplexDF64},
-    workers::Int,
-)
+        F_sys::ModelKit.InterpretedSystem,
+        xs::Vector{Vector{ComplexF64}},
+        p_dd::Vector{ComplexDF64},
+        workers::Int,
+    )
     D = length(xs)
     m, n = size(F_sys)
     out = Vector{Vector{ComplexDF64}}(undef, D)
@@ -131,16 +144,16 @@ function _refine_dd_batch(
         u_dd = Vector{ComplexDF64}(undef, m)
         U_dd = Matrix{ComplexDF64}(undef, m, n)
         Δ_dd = Vector{ComplexDF64}(undef, n)
-        for k = lo:hi
+        for k in lo:hi
             x_dd = ComplexDF64.(xs[k])
-            for _ = 1:4
+            for _ in 1:4
                 ModelKit.evaluate_and_jacobian!(u_dd, U_dd, F_w, x_dd, p_dd)
                 factorize!(la, U_dd)
                 LinearAlgebra.issuccess(la) || break
                 LinearAlgebra.ldiv!(Δ_dd, la, u_dd)
                 max_rel = 0.0
                 ok = true
-                @inbounds for i = 1:n
+                @inbounds for i in 1:n
                     d = Δ_dd[i]
                     if !isfinite(d)
                         ok = false
@@ -152,21 +165,21 @@ function _refine_dd_batch(
                     r > max_rel && (max_rel = r)
                 end
                 ok || break
-                max_rel <= 1e-30 && break
+                max_rel <= 1.0e-30 && break
             end
             out[k] = x_dd
         end
-        nothing
+        return nothing
     end
 
     if nw == 1
         refine_range!(F_sys, 1, D)
     else
         # Pre-instantiate worker-private evaluators on main thread for zero contention
-        F_ws = [worker_system(F_sys) for _ = 1:nw]
+        F_ws = [worker_system(F_sys) for _ in 1:nw]
         chunk = cld(D, nw)
         with_single_blas_thread() do
-            @sync for w = 1:nw
+            @sync for w in 1:nw
                 lo = (w - 1) * chunk + 1
                 hi = min(D, w * chunk)
                 lo > hi && continue
@@ -175,7 +188,7 @@ function _refine_dd_batch(
             end
         end
     end
-    out
+    return out
 end
 
 # Use one complex line of parallel slices b + t*d. Symmetric samples at
@@ -191,7 +204,7 @@ function _trace_parameters(p0, b_indices, rng, step_scale)
         p1[i] += d
         p2[i] += ComplexDF64(ρ) * d
     end
-    base, p1, p2, ρ
+    return base, p1, p2, ρ
 end
 
 # Multiply the slope difference by ρ to avoid division. |ρ| = 1.
@@ -200,27 +213,29 @@ end
 function _trace_translate(F, xs, p0, p, workers, profile; options = nothing, retrack = nothing)
     H = ParameterHomotopy(F, p0, ComplexF64.(p))
     # A trace check can run on a graph worker. It must not open another panel.
-    opts = (; targets = :regular, certify = :none, verify = :none, endgame = nothing,
-        workers, tearing = :none, normalize = Inf, progress = nothing)
+    opts = (;
+        targets = :regular, certify = :none, verify = :none, endgame = nothing,
+        workers, tearing = :none, normalize = Inf, progress = nothing,
+    )
     R = solve(H, xs; profile, options, retrack, opts...)
     if profile === :fast && !all(is_success, R.records)
         R = solve(H, xs; profile = :default, opts...)
     end
-    R.records
+    return R.records
 end
 
 # Return the trace defect relative to the displacement, or Inf on tracking failure.
 function _parallel_trace_error(
-    F_slice::ModelKit.InterpretedSystem,
-    xs::Vector{Vector{ComplexF64}},
-    p0::Vector{ComplexF64},
-    b_indices::AbstractVector{Int},
-    rng::Random.AbstractRNG;
-    workers::Int = 1,
-    step_scale::Float64 = 0.2,
-    polish::Bool = false,
-    trace_point = identity,
-)
+        F_slice::ModelKit.InterpretedSystem,
+        xs::Vector{Vector{ComplexF64}},
+        p0::Vector{ComplexF64},
+        b_indices::AbstractVector{Int},
+        rng::Random.AbstractRNG;
+        workers::Int = 1,
+        step_scale::Float64 = 0.2,
+        polish::Bool = false,
+        trace_point = identity,
+    )
     isempty(xs) && return Inf
     base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, step_scale)
     profile = polish ? :fast : :default
@@ -235,9 +250,10 @@ function _parallel_trace_error(
             trace_point.(_refine_dd_batch(F_slice, xs, base, workers)),
             trace_point.(_refine_dd_batch(F_slice, xs1, p1, workers)),
             trace_point.(_refine_dd_batch(F_slice, xs2, p2, workers)),
-            ComplexDF64(ρ), 1e-12)
+            ComplexDF64(ρ), 1.0e-12
+        )
     end
-    _relative_trace_error(trace_point.(xs), trace_point.(xs1), trace_point.(xs2), ρ, 1e-3)
+    _relative_trace_error(trace_point.(xs), trace_point.(xs1), trace_point.(xs2), ρ, 1.0e-3)
 end
 
 function _relative_trace_error(xs, xs1, xs2, ρ, scale_floor)
@@ -252,7 +268,7 @@ function _relative_trace_error(xs, xs1, xs2, ρ, scale_floor)
             max_x = max(max_x, Float64(abs(x0[i])))
         end
     end
-    maximum(z -> Float64(abs(z)), defect) / max(max_disp, scale_floor * max_x)
+    return maximum(z -> Float64(abs(z)), defect) / max(max_disp, scale_floor * max_x)
 end
 
 # The evaluator of `support` together with the equations of the slice, and its parameters.
@@ -265,8 +281,8 @@ _slice_equations(support::System, L::LinearSubspace) = codim(L) == 0 ? (_evaluat
 struct _RowScaleSpec
     sys::System
     interp::InterpretedSystem
-    p::Union{Nothing,Vector{ComplexF64}}
-    terms::Union{Nothing,Vector{Tuple{Matrix{Int},Vector{Float64}}}}
+    p::Union{Nothing, Vector{ComplexF64}}
+    terms::Union{Nothing, Vector{Tuple{Matrix{Int}, Vector{Float64}}}}
 end
 
 _row_scale_spec(sys::System) = _RowScaleSpec(sys, _evaluator(sys), nothing, _row_terms(sys))
@@ -280,23 +296,27 @@ function _row_scale_spec(support::System, L::LinearSubspace)
         E = [Matrix{Int}(LinearAlgebra.I, n, n) zeros(Int, n)]
         terms = [terms; [(E, [abs.(ComplexF64.(L.A[i, :])); abs(ComplexF64(L.b[i]))]) for i in 1:codim(L)]]
     end
-    _RowScaleSpec(F.system, F, p, terms)
+    return _RowScaleSpec(F.system, F, p, terms)
 end
 
-_row_terms(sys::System) = something(ModelKit.solver_cache!(sys, :row_terms) do
-    ModelKit.is_polynomial(sys) && _estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
-    vars = variables(sys)
-    try
-        Some(Tuple{Matrix{Int},Vector{Float64}}[
-            let (E, C) = exponents_coefficients(f, vars)
-                (E, Float64[abs(ComplexF64(c)) for c in C])
-            end for f in expressions(sys)
-        ])
-    catch err
-        err isa ModelKit.PolynomialError || rethrow()
-        Some(nothing)
+_row_terms(sys::System) = something(
+    ModelKit.solver_cache!(sys, :row_terms) do
+        ModelKit.is_polynomial(sys) && _estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
+        vars = variables(sys)
+        try
+            Some(
+                Tuple{Matrix{Int}, Vector{Float64}}[
+                    let (E, C) = exponents_coefficients(f, vars)
+                        (E, Float64[abs(ComplexF64(c)) for c in C])
+                    end for f in expressions(sys)
+                ]
+            )
+        catch err
+            err isa ModelKit.PolynomialError || rethrow()
+            Some(nothing)
+        end
     end
-end)
+)
 
 function _row_scales_at(spec::_RowScaleSpec, x::AbstractVector)
     m, n = size(spec.sys)
@@ -331,11 +351,13 @@ function _row_scales_at(spec::_RowScaleSpec, x::AbstractVector)
         end
         scales[r] = max(1.0, sqrt(rn) * xnorm, abs(u[r]))
     end
-    scales
+    return scales
 end
 
-function _dd_scaled_residual(spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
-        u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1)))
+function _dd_scaled_residual(
+        spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
+        u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1))
+    )
     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) || return Inf
     ModelKit.evaluate!(u_dd, spec.interp, x_dd, spec.p)
     scales = _row_scales_at(spec, x_dd)
@@ -348,5 +370,5 @@ function _dd_scaled_residual(spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
         r = v / s
         r > worst && (worst = r)
     end
-    worst
+    return worst
 end

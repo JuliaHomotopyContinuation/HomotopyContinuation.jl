@@ -17,7 +17,7 @@ function run(io, args; recovery = nothing)
     seed >= 0 || error("Expected a nonnegative seed")
     selected = filter(s -> s != "--strict" && !(s in limits) && !(s in seeds), args)
     names = isempty(selected) ? sort(collect(keys(cases))) : selected
-    previous = Dict{String,Vector{SubString{String}}}()
+    previous = Dict{String, Vector{SubString{String}}}()
     for line in eachline(joinpath(@__DIR__, "..", "results", "literature.tsv"))
         row = split(line, '\t')
         previous[first(row)] = row
@@ -45,16 +45,20 @@ function run(io, args; recovery = nothing)
         # A known disagreement is still reported. Fail if it changes without
         # reaching the expected answer, or if any earlier check regresses.
         if strict ? (!resolved(status) || match != "true" || points != "true" || trace == "false") :
-            (fields[2:4] != old[2:4] || fields[6] != old[6] || status == "error" ||
-            (resolved(old[7]) && !resolved(status)) || (old[7] != "budget" && status == "budget") ||
-            (match != "true" && observed != old[8]) || (old[9] == "true" && points != "true") ||
-            (old[10] == "true" && trace != "true"))
+                (
+                    fields[2:4] != old[2:4] || fields[6] != old[6] || status == "error" ||
+                    (resolved(old[7]) && !resolved(status)) || (old[7] != "budget" && status == "budget") ||
+                    (match != "true" && observed != old[8]) || (old[9] == "true" && points != "true") ||
+                    (old[10] == "true" && trace != "true")
+                )
             push!(failures, name)
         end
     end
-    println(stderr, "$passed matched, $partial matched with partial stages, ",
-        "$mismatch mismatched, $skipped over budget")
-    isempty(failures) || error("Check " * join(failures, ", "))
+    println(
+        stderr, "$passed matched, $partial matched with partial stages, ",
+        "$mismatch mismatched, $skipped over budget"
+    )
+    return isempty(failures) || error("Check " * join(failures, ", "))
 end
 
 report = filter(s -> startswith(s, "--recovery="), ARGS)

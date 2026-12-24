@@ -28,12 +28,12 @@ struct LinearProductStartSystem
 end
 
 function _build_lp_csr(
-    n::Int,
-    groups::Vector{Vector{Int}},
-    D::Matrix{Int},
-    A_lin::Matrix{Matrix{ComplexF64}},
-    b_lin::Matrix{Vector{ComplexF64}},
-)
+        n::Int,
+        groups::Vector{Vector{Int}},
+        D::Matrix{Int},
+        A_lin::Matrix{Matrix{ComplexF64}},
+        b_lin::Matrix{Vector{ComplexF64}},
+    )
     k = length(groups)
     eq_fac_ptr = Vector{Int}(undef, n + 1)
     fac_grp = Int[]
@@ -41,19 +41,19 @@ function _build_lp_csr(
     fac_a_ptr = Int[1]
     fac_a = ComplexF64[]
     max_eq = 0
-    for i = 1:n
+    for i in 1:n
         eq_fac_ptr[i] = length(fac_grp) + 1
         nf_i = 0
-        for g = 1:k
+        for g in 1:k
             d = D[i, g]
             d == 0 && continue
             mg = length(groups[g])
             A = A_lin[i, g]
             b = b_lin[i, g]
-            for l = 1:d
+            for l in 1:d
                 push!(fac_grp, g)
                 push!(fac_b, b[l])
-                for r = 1:mg
+                for r in 1:mg
                     push!(fac_a, A[l, r])
                 end
                 push!(fac_a_ptr, length(fac_a) + 1)
@@ -63,27 +63,27 @@ function _build_lp_csr(
         nf_i > max_eq && (max_eq = nf_i)
     end
     eq_fac_ptr[n + 1] = length(fac_grp) + 1
-    eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq
+    return eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq
 end
 
 function LinearProductStartSystem(
-    groups::Vector{Vector{Int}},
-    D::Matrix{Int};
-    rng::Random.AbstractRNG = Random.Xoshiro(0x4d48535441525401),
-)
+        groups::Vector{Vector{Int}},
+        D::Matrix{Int};
+        rng::Random.AbstractRNG = Random.Xoshiro(0x4d48535441525401),
+    )
     n, k = size(D)
-    γ = ComplexF64[cis(2π * rand(rng)) for _ = 1:n]
+    γ = ComplexF64[cis(2π * rand(rng)) for _ in 1:n]
     A_lin = Matrix{Matrix{ComplexF64}}(undef, n, k)
     b_lin = Matrix{Vector{ComplexF64}}(undef, n, k)
-    for i = 1:n, g = 1:k
+    for i in 1:n, g in 1:k
         d = D[i, g]
         mg = length(groups[g])
         A = Matrix{ComplexF64}(undef, d, mg)
         b = Vector{ComplexF64}(undef, d)
-        for l = 1:d
+        for l in 1:d
             # Haar unit-sphere Bombieri-Weyl normalized hyperplane: ||(a, b)||_2 = 1
             nrm2 = 0.0
-            for r = 1:mg
+            for r in 1:mg
                 z = complex(randn(rng), randn(rng))
                 A[l, r] = z
                 nrm2 += abs2(z)
@@ -91,7 +91,7 @@ function LinearProductStartSystem(
             zb = complex(randn(rng), randn(rng))
             nrm2 += abs2(zb)
             inv_nrm = inv(sqrt(nrm2))
-            for r = 1:mg
+            for r in 1:mg
                 A[l, r] *= inv_nrm
             end
             b[l] = zb * inv_nrm
@@ -101,8 +101,10 @@ function LinearProductStartSystem(
     end
     eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq =
         _build_lp_csr(n, groups, D, A_lin, b_lin)
-    LinearProductStartSystem(n, groups, D, γ, A_lin, b_lin,
-        eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq)
+    return LinearProductStartSystem(
+        n, groups, D, γ, A_lin, b_lin,
+        eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq
+    )
 end
 
 # Exact algebraic multi-projective chart transformation of every linear factor:
@@ -121,7 +123,7 @@ function _chart_transform_linear_product(G::LinearProductStartSystem, spec::Char
     A_new = Matrix{Matrix{ComplexF64}}(undef, n, k)
     b_new = Matrix{Vector{ComplexF64}}(undef, n, k)
     σ = spec.σ
-    for i = 1:n, g = 1:k
+    for i in 1:n, g in 1:k
         d = G.D[i, g]
         grp = G.groups[g]
         mg = length(grp)
@@ -131,16 +133,16 @@ function _chart_transform_linear_product(G::LinearProductStartSystem, spec::Char
         b1 = Vector{ComplexF64}(undef, d)
         piv = pivot_of_group[g]
         if piv == 0
-            for l = 1:d
-                for r = 1:mg
+            for l in 1:d
+                for r in 1:mg
                     A1[l, r] = A0[l, r] * σ[grp[r]]
                 end
                 b1[l] = b0[l]
             end
         else
-            for l = 1:d
+            for l in 1:d
                 b1_val = zero(ComplexF64)
-                for r = 1:mg
+                for r in 1:mg
                     j = grp[r]
                     if j == piv
                         A1[l, r] = -b0[l]
@@ -157,22 +159,24 @@ function _chart_transform_linear_product(G::LinearProductStartSystem, spec::Char
     end
     eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq =
         _build_lp_csr(n, G.groups, G.D, A_new, b_new)
-    LinearProductStartSystem(n, G.groups, G.D, G.γ, A_new, b_new,
-        eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq)
+    return LinearProductStartSystem(
+        n, G.groups, G.D, G.γ, A_new, b_new,
+        eq_fac_ptr, fac_grp, fac_b, fac_a_ptr, fac_a, max_eq
+    )
 end
 
 # Zero-safe, zero-allocation prefix-suffix blend:
 # u[i] = omc * u[i] + c * G_i(y), U[i, j] = omc * U[i, j] + c * ∂G_i/∂y_j
 function _lp_blend_eval_and_jac!(
-    u::AbstractVector{T},
-    U::Union{Nothing,AbstractMatrix{T}},
-    G::LinearProductStartSystem,
-    y::AbstractVector{T},
-    c::T,
-    omc::T,
-    vals::Vector{T},
-    pref::Vector{T},
-) where {T}
+        u::AbstractVector{T},
+        U::Union{Nothing, AbstractMatrix{T}},
+        G::LinearProductStartSystem,
+        y::AbstractVector{T},
+        c::T,
+        omc::T,
+        vals::Vector{T},
+        pref::Vector{T},
+    ) where {T}
     if T <: Complex && iszero(c)
         return nothing
     end
@@ -199,7 +203,7 @@ function _lp_blend_eval_and_jac!(
             end
         end
     end
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         f0 = eq_ptr[i]
         f1 = eq_ptr[i + 1] - 1
         nf = f1 - f0 + 1
@@ -209,7 +213,7 @@ function _lp_blend_eval_and_jac!(
             continue
         end
         pref[1] = cγ
-        for q = 1:nf
+        for q in 1:nf
             f = f0 + q - 1
             grp = groups[fac_grp[f]]
             ap = fac_a_ptr[f]
@@ -223,7 +227,7 @@ function _lp_blend_eval_and_jac!(
         u[i] = omc_zero ? pref[nf + 1] : (omc * u[i] + pref[nf + 1])
         if U !== nothing
             suff = one(T)
-            for q = nf:-1:1
+            for q in nf:-1:1
                 dG_dv = pref[q] * suff
                 f = f0 + q - 1
                 grp = groups[fac_grp[f]]
@@ -236,20 +240,20 @@ function _lp_blend_eval_and_jac!(
             end
         end
     end
-    nothing
+    return nothing
 end
 
 # Zero-allocation truncated polynomial product 3-jet blend for linear-product start system
 function _lp_blend_taylor!(
-    u::AbstractVector{T},
-    ::Val{K},
-    G::LinearProductStartSystem,
-    tf::AbstractMatrix{T},
-    ty::AbstractMatrix{T},
-    c0::T,
-    omc0::T,
-    c1::T,
-) where {K,T}
+        u::AbstractVector{T},
+        ::Val{K},
+        G::LinearProductStartSystem,
+        tf::AbstractMatrix{T},
+        ty::AbstractMatrix{T},
+        c0::T,
+        omc0::T,
+        c1::T,
+    ) where {K, T}
     n = G.n
     groups = G.groups
     eq_ptr = G.eq_fac_ptr
@@ -258,14 +262,14 @@ function _lp_blend_taylor!(
     fac_a_ptr = G.fac_a_ptr
     fac_a = G.fac_a
     zT = zero(T)
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         f0 = eq_ptr[i]
         f1 = eq_ptr[i + 1] - 1
         p0 = convert(T, G.γ[i])
         p1 = zT
         p2 = zT
         p3 = zT
-        for f = f0:f1
+        for f in f0:f1
             grp = groups[fac_grp[f]]
             ap = fac_a_ptr[f]
             v0 = -convert(T, fac_b[f])
@@ -302,7 +306,7 @@ function _lp_blend_taylor!(
         end
         u[i] = omc0 * tf[K + 1, i] + c0 * tg_k + c1 * (tg_km1 - tf[K, i])
     end
-    nothing
+    return nothing
 end
 
 ##############################################################################
@@ -310,7 +314,7 @@ end
 ##############################################################################
 
 struct _MHExtendedAux{E}
-    tf::ModelKit.TaylorVector{4,E}
+    tf::ModelKit.TaylorVector{4, E}
     vals::Vector{E}
     pref::Vector{E}
 end
@@ -319,7 +323,7 @@ mutable struct _MHBatchBuf
     c8::ComplexVec8
     omc8::ComplexVec8
     dc8::ComplexVec8
-    tf8::ModelKit.TaylorVector{4,ComplexVec8}
+    tf8::ModelKit.TaylorVector{4, ComplexVec8}
     vals8::Vector{ComplexVec8}
     pref8::Vector{ComplexVec8}
 end
@@ -337,10 +341,10 @@ mutable struct MultiHomogeneousHomotopy{S} <: AbstractLinearBlendHomotopy
     G::LinearProductStartSystem
     is_chart::Bool
     jac_subset_F::Bool
-    tf_f64::ModelKit.TaylorVector{4,ComplexF64}
+    tf_f64::ModelKit.TaylorVector{4, ComplexF64}
     vals_f64::Vector{ComplexF64}
     pref_f64::Vector{ComplexF64}
-    batch::Union{Nothing,_MHBatchBuf}
+    batch::Union{Nothing, _MHBatchBuf}
 end
 
 function _mh_jac_subset_F(F, G::LinearProductStartSystem)
@@ -349,7 +353,7 @@ function _mh_jac_subset_F(F, G::LinearProductStartSystem)
     length(rv) == G.n || return false
     D = G.D
     groups = G.groups
-    @inbounds for i = 1:G.n
+    @inbounds for i in 1:G.n
         rvi = rv[i]
         for g in eachindex(groups)
             D[i, g] > 0 || continue
@@ -358,37 +362,43 @@ function _mh_jac_subset_F(F, G::LinearProductStartSystem)
             end
         end
     end
-    true
+    return true
 end
 
 function MultiHomogeneousHomotopy(
-    F::ModelKit.InterpretedSystem,
-    G::LinearProductStartSystem;
-    is_chart::Bool = false,
-)
+        F::ModelKit.InterpretedSystem,
+        G::LinearProductStartSystem;
+        is_chart::Bool = false,
+    )
     m, n = size(F)
     (m == n && n == G.n) || throw(DimensionMismatch("Expected $(G.n)×$(G.n) system, got $m×$n"))
     mf = max(1, G.max_eq_facs)
-    MultiHomogeneousHomotopy(F, G, is_chart, _mh_jac_subset_F(F, G),
+    return MultiHomogeneousHomotopy(
+        F, G, is_chart, _mh_jac_subset_F(F, G),
         ModelKit.TaylorVector{4}(ComplexF64, n),
         Vector{ComplexF64}(undef, mf),
         Vector{ComplexF64}(undef, mf + 1),
-        nothing)
+        nothing
+    )
 end
 
 function worker_homotopy(H::MultiHomogeneousHomotopy)
     mf = max(1, H.G.max_eq_facs)
-    MultiHomogeneousHomotopy(worker_system(H.F), H.G, H.is_chart, H.jac_subset_F,
+    return MultiHomogeneousHomotopy(
+        worker_system(H.F), H.G, H.is_chart, H.jac_subset_F,
         ModelKit.TaylorVector{4}(ComplexF64, H.G.n),
         Vector{ComplexF64}(undef, mf),
         Vector{ComplexF64}(undef, mf + 1),
-        nothing)
+        nothing
+    )
 end
 
 function make_extended_aux(::Type{E}, H::MultiHomogeneousHomotopy) where {E}
     mf = max(1, H.G.max_eq_facs)
-    _MHExtendedAux{E}(ModelKit.TaylorVector{4}(E, H.G.n),
-        Vector{E}(undef, mf), Vector{E}(undef, mf + 1))
+    return _MHExtendedAux{E}(
+        ModelKit.TaylorVector{4}(E, H.G.n),
+        Vector{E}(undef, mf), Vector{E}(undef, mf + 1)
+    )
 end
 
 _is_chart_homotopy(H::MultiHomogeneousHomotopy) = H.is_chart
@@ -397,13 +407,15 @@ _is_chart_homotopy(H::MultiHomogeneousHomotopy) = H.is_chart
 @inline _blend_tf(::MultiHomogeneousHomotopy, aux) = aux.tf
 @inline _blend_batch_buf(H::MultiHomogeneousHomotopy) = H.batch::_MHBatchBuf
 
-function homotopy_chart_spec(H::MultiHomogeneousHomotopy, x::AbstractVector{ComplexF64},
-        σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
-        min_scaled::Float64 = 1e3, allow_weighted::Bool = true)
+function homotopy_chart_spec(
+        H::MultiHomogeneousHomotopy, x::AbstractVector{ComplexF64},
+        σ::Vector{Float64}; v::Union{Nothing, Vector{Float64}} = nothing,
+        min_scaled::Float64 = 1.0e3, allow_weighted::Bool = true
+    )
     n = length(x)
     u = Vector{Float64}(undef, n)
     umax = 0.0
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         uj = abs(x[j]) / σ[j]
         u[j] = uj
         uj > umax && (umax = uj)
@@ -418,7 +430,7 @@ function homotopy_chart_spec(H::MultiHomogeneousHomotopy, x::AbstractVector{Comp
         end
     end
     if isempty(div_blocks)
-        thresh = max(100.0, 1e-3 * umax)
+        thresh = max(100.0, 1.0e-3 * umax)
         for (g, grp) in enumerate(H.G.groups)
             if any(j -> u[j] > thresh, grp)
                 push!(div_blocks, g)
@@ -441,11 +453,13 @@ function homotopy_chart_spec(H::MultiHomogeneousHomotopy, x::AbstractVector{Comp
         end
         cpivots[idx] = piv
     end
-    ChartSpec(cgroups, cpivots, σ)
+    return ChartSpec(cgroups, cpivots, σ)
 end
 
-function chart_homotopy(H::MultiHomogeneousHomotopy, spec::ChartSpec,
-        F_chart::ModelKit.InterpretedSystem, degs::Vector{Vector{Int}})
+function chart_homotopy(
+        H::MultiHomogeneousHomotopy, spec::ChartSpec,
+        F_chart::ModelKit.InterpretedSystem, degs::Vector{Vector{Int}}
+    )
     G_chart = _chart_transform_linear_product(H.G, spec)
     G_chart === nothing && return nothing
     n = H.G.n
@@ -457,7 +471,7 @@ function chart_homotopy(H::MultiHomogeneousHomotopy, spec::ChartSpec,
         gi = findfirst(==(cgrp), H.G.groups)
         gi === nothing && return nothing
         g_map[cg] = gi
-        for i = 1:n
+        for i in 1:n
             if degs[i][cg] != H.G.D[i, gi]
                 all_match = false
             end
@@ -466,17 +480,21 @@ function chart_homotopy(H::MultiHomogeneousHomotopy, spec::ChartSpec,
     all_match && return MultiHomogeneousHomotopy(F_chart, G_chart; is_chart = true)
     csys = certifiable(H.F)
     csys isa ModelKit.InterpretedSystem || return nothing
-    S_adj = _align_chart_degrees(csys.system, F_chart.system, spec, degs, n, G_chart_count,
-        (i, cg) -> H.G.D[i, g_map[cg]])
+    S_adj = _align_chart_degrees(
+        csys.system, F_chart.system, spec, degs, n, G_chart_count,
+        (i, cg) -> H.G.D[i, g_map[cg]]
+    )
     S_adj === nothing && return nothing
-    MultiHomogeneousHomotopy(ModelKit.InterpretedSystem(S_adj), G_chart; is_chart = true)
+    return MultiHomogeneousHomotopy(ModelKit.InterpretedSystem(S_adj), G_chart; is_chart = true)
 end
 
-function chart_homotopy(H::MultiHomogeneousHomotopy, spec::ChartSpec,
-        F_chart::ModelKit.InterpretedSystem)
+function chart_homotopy(
+        H::MultiHomogeneousHomotopy, spec::ChartSpec,
+        F_chart::ModelKit.InterpretedSystem
+    )
     G_chart = _chart_transform_linear_product(H.G, spec)
     G_chart === nothing && return nothing
-    MultiHomogeneousHomotopy(F_chart, G_chart; is_chart = true)
+    return MultiHomogeneousHomotopy(F_chart, G_chart; is_chart = true)
 end
 
 @inline _blend_eval_and_jac!(u, U, H::MultiHomogeneousHomotopy, x, c, omc, ::Nothing) =
@@ -486,20 +504,24 @@ end
 @inline _blend_eval_and_jac!(u, U, H::MultiHomogeneousHomotopy, x, c, omc, B::_MHBatchBuf) =
     _lp_blend_eval_and_jac!(u, U, H.G, x, c, omc, B.vals8, B.pref8)
 
-@inline _blend_taylor!(u, ::Val{K}, H::MultiHomogeneousHomotopy, tf, tx, c0, omc0, c1, ::Any;
-        incremental::Bool = false) where {K} =
+@inline _blend_taylor!(
+    u, ::Val{K}, H::MultiHomogeneousHomotopy, tf, tx, c0, omc0, c1, ::Any;
+    incremental::Bool = false
+) where {K} =
     _lp_blend_taylor!(u, Val(K), H.G, tf, tx.data, c0, omc0, c1)
 
 function init_batch_homotopy!(::BatchWorkspace, H::MultiHomogeneousHomotopy)
     if H.batch === nothing
         z = zero(ComplexVec8)
         mf = max(1, H.G.max_eq_facs)
-        H.batch = _MHBatchBuf(z, z, z,
+        H.batch = _MHBatchBuf(
+            z, z, z,
             ModelKit.TaylorVector{4}(ComplexVec8, H.G.n),
             Vector{ComplexVec8}(undef, mf),
-            Vector{ComplexVec8}(undef, mf + 1))
+            Vector{ComplexVec8}(undef, mf + 1)
+        )
     end
-    nothing
+    return nothing
 end
 
 ##############################################################################
@@ -510,7 +532,7 @@ struct _MHAssignmentBlock
     eqs_per_group::Vector{Vector{Int}}
     group_sizes::Vector{Int}
     cum_offset::Int
-    cached_sols::Vector{Union{Nothing,Vector{Vector{ComplexF64}}}}
+    cached_sols::Vector{Union{Nothing, Vector{Vector{ComplexF64}}}}
 end
 
 """
@@ -528,40 +550,44 @@ struct MultiHomogeneousStartSolutionsIterator <: AbstractVector{Vector{ComplexF6
     total::Int
 end
 Base.show(io::IO, it::MultiHomogeneousStartSolutionsIterator) =
-    print(io, "Solutions iterator for a multi-homogeneous start system (", it.total, " start ",
-        _plural("solution", it.total), ")")
+    print(
+    io, "Solutions iterator for a multi-homogeneous start system (", it.total, " start ",
+    _plural("solution", it.total), ")"
+)
 Base.show(io::IO, ::MIME"text/plain", it::MultiHomogeneousStartSolutionsIterator) = show(io, it)
 
 function _solve_group_linear_tuple(
-    G::LinearProductStartSystem,
-    g::Int,
-    eqs_g::Vector{Int},
-    local_idx::Int,
-)
+        G::LinearProductStartSystem,
+        g::Int,
+        eqs_g::Vector{Int},
+        local_idx::Int,
+    )
     mg = length(eqs_g)
     M = Matrix{ComplexF64}(undef, mg, mg)
     rhs = Vector{ComplexF64}(undef, mg)
     rem = local_idx
-    @inbounds for r = 1:mg
+    @inbounds for r in 1:mg
         eq = eqs_g[r]
         dg = G.D[eq, g]
         rem, l0 = fldmod(rem, dg)
         l = l0 + 1
         A = G.A_lin[eq, g]
-        for c = 1:mg
+        for c in 1:mg
             M[r, c] = A[l, c]
         end
         rhs[r] = G.b_lin[eq, g][l]
     end
-    LinearAlgebra.ldiv!(_dense_lu!(M), rhs)
+    return LinearAlgebra.ldiv!(_dense_lu!(M), rhs)
 end
 
-function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
-        cache_group_max::Int = 2048, cache_total_cap::Int = 200_000)
+function MultiHomogeneousStartSolutionsIterator(
+        G::LinearProductStartSystem;
+        cache_group_max::Int = 2048, cache_total_cap::Int = 200_000
+    )
     n, k = size(G.D)
     m = Int[length(grp) for grp in G.groups]
     rem_pos = zeros(Int, n + 1, k)
-    for i = n:-1:1, g = 1:k
+    for i in n:-1:1, g in 1:k
         rem_pos[i, g] = rem_pos[i + 1, g] + (G.D[i, g] > 0 ? 1 : 0)
     end
 
@@ -573,28 +599,34 @@ function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
     counts = zeros(Int, k)
 
     function emit_block!()
-        eqs_per_group = [Int[] for _ = 1:k]
-        for i = 1:n
+        eqs_per_group = [Int[] for _ in 1:k]
+        for i in 1:n
             push!(eqs_per_group[assign[i]], i)
         end
         group_sizes = Vector{Int}(undef, k)
         blk_prod128 = Int128(1)
-        for g = 1:k
+        for g in 1:k
             pg128 = Int128(1)
             for eq in eqs_per_group[g]
                 pg128 = Base.checked_mul(pg128, Int128(G.D[eq, g]))
-                pg128 > Int128(typemax(Int)) && throw(OverflowError(
-                    "Multi-homogeneous group root count exceeds typemax(Int)"))
+                pg128 > Int128(typemax(Int)) && throw(
+                    OverflowError(
+                        "Multi-homogeneous group root count exceeds typemax(Int)"
+                    )
+                )
             end
             group_sizes[g] = Int(pg128)
             blk_prod128 = Base.checked_mul(blk_prod128, pg128)
         end
         new_tot = Base.checked_add(total128, blk_prod128)
-        new_tot > Int128(typemax(Int)) && throw(OverflowError(
-            "Multi-homogeneous Bézout bound exceeds typemax(Int)"))
+        new_tot > Int128(typemax(Int)) && throw(
+            OverflowError(
+                "Multi-homogeneous Bézout bound exceeds typemax(Int)"
+            )
+        )
 
-        cached = Vector{Union{Nothing,Vector{Vector{ComplexF64}}}}(nothing, k)
-        for g = 1:k
+        cached = Vector{Union{Nothing, Vector{Vector{ComplexF64}}}}(nothing, k)
+        for g in 1:k
             ng = group_sizes[g]
             if ng <= cache_group_max && ng <= cached_budget[]
                 eqs_g = eqs_per_group[g]
@@ -602,15 +634,15 @@ function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
                 sols_g = Vector{Vector{ComplexF64}}(undef, ng)
                 M = Matrix{ComplexF64}(undef, mg, mg)
                 rhs = Vector{ComplexF64}(undef, mg)
-                for idx0 = 0:(ng - 1)
+                for idx0 in 0:(ng - 1)
                     rem = idx0
-                    @inbounds for r = 1:mg
+                    @inbounds for r in 1:mg
                         eq = eqs_g[r]
                         dg = G.D[eq, g]
                         rem, l0 = fldmod(rem, dg)
                         l = l0 + 1
                         A = G.A_lin[eq, g]
-                        for c = 1:mg
+                        for c in 1:mg
                             M[r, c] = A[l, c]
                         end
                         rhs[r] = G.b_lin[eq, g][l]
@@ -624,7 +656,7 @@ function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
         off = Int(total128)
         push!(blocks, _MHAssignmentBlock(eqs_per_group, group_sizes, off, cached))
         push!(offsets, off)
-        total128 = new_tot
+        return total128 = new_tot
     end
 
     function backtrack(i::Int)
@@ -632,12 +664,12 @@ function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
             emit_block!()
             return
         end
-        for g = 1:k
+        for g in 1:k
             G.D[i, g] > 0 || continue
             counts[g] < m[g] || continue
             counts[g] += 1
             ok = true
-            @inbounds for h = 1:k
+            @inbounds for h in 1:k
                 if counts[h] + rem_pos[i + 1, h] < m[h]
                     ok = false
                     break
@@ -649,10 +681,11 @@ function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
             end
             counts[g] -= 1
         end
+        return
     end
 
     backtrack(1)
-    MultiHomogeneousStartSolutionsIterator(G, blocks, offsets, Int(total128))
+    return MultiHomogeneousStartSolutionsIterator(G, blocks, offsets, Int(total128))
 end
 
 Base.size(it::MultiHomogeneousStartSolutionsIterator) = (it.total,)
@@ -668,7 +701,7 @@ function Base.getindex(it::MultiHomogeneousStartSolutionsIterator, idx::Int)
     G = it.G
     k = length(G.groups)
     y = Vector{ComplexF64}(undef, G.n)
-    @inbounds for g = 1:k
+    @inbounds for g in 1:k
         ng = blk.group_sizes[g]
         rem, dg = fldmod(rem, ng)
         cg = blk.cached_sols[g]
@@ -678,7 +711,7 @@ function Base.getindex(it::MultiHomogeneousStartSolutionsIterator, idx::Int)
             y[grp[r]] = yg[r]
         end
     end
-    y
+    return y
 end
 
 # Efficient O(min(N, 2048) * n) scale computation (single pass over sampled start vectors)
@@ -694,7 +727,7 @@ function compute_scale!(s::Vector{Float64}, starts::MultiHomogeneousStartSolutio
     for (p, idx) in enumerate(idxs)
         pts[p] = starts[idx]
     end
-    compute_scale!(s, pts)
+    return compute_scale!(s, pts)
 end
 
 ##############################################################################
@@ -702,11 +735,11 @@ end
 ##############################################################################
 
 function multihomogeneous_bezout_number(
-    D::AbstractMatrix{<:Integer},
-    m::AbstractVector{<:Integer},
-)
+        D::AbstractMatrix{<:Integer},
+        m::AbstractVector{<:Integer},
+    )
     b = mbezout_dp(D, m)
-    b <= typemax(Int) ? Int(b) : BigInt(b)
+    return b <= typemax(Int) ? Int(b) : BigInt(b)
 end
 
 """
@@ -717,10 +750,10 @@ Return the multi-homogeneous Bézout bound for polynomial system `F`, honoring e
 partition optimization ([`find_optimal_partition`](@ref)).
 """
 function multihomogeneous_bezout_number(
-    F::_StartSystemInput;
-    variable_groups::Union{Nothing,AbstractVector} = nothing,
-    target_parameters::Union{Nothing,AbstractVector} = nothing,
-)
+        F::_StartSystemInput;
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+    )
     sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
     ana = _check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
@@ -746,7 +779,7 @@ function multihomogeneous_bezout_number(
         return multihomogeneous_bezout_number(D, ms)
     end
     _, b = supports !== nothing ? find_optimal_partition(supports) : find_optimal_partition(sys)
-    b <= typemax(Int) ? Int(b) : BigInt(b)
+    return b <= typemax(Int) ? Int(b) : BigInt(b)
 end
 
 """
@@ -758,18 +791,21 @@ start solutions iterator for polynomial system `F`.
 Defaults to `scaling = :none` so `H(x, 0) = 0` is directly in `F`'s original coordinates.
 """
 function multihomogeneous_start_system(
-    F::_StartSystemInput;
-    variable_groups::Union{Nothing,AbstractVector} = nothing,
-    target_parameters::Union{Nothing,AbstractVector} = nothing,
-    scaling::Symbol = :none,
-    seed::Union{Nothing,Integer} = nothing,
-)
+        F::_StartSystemInput;
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+        scaling::Symbol = :none,
+        seed::Union{Nothing, Integer} = nothing,
+    )
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
     sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
     ana = _check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
-    m_sys == n || throw(ArgumentError(
-        "multihomogeneous_start_system requires a square system (got $m_sys × $n); use `solve` or `square_up` first."))
+    m_sys == n || throw(
+        ArgumentError(
+            "multihomogeneous_start_system requires a square system (got $m_sys × $n); use `solve` or `square_up` first."
+        )
+    )
     explicit_groups = _resolve_variable_groups(sys, variable_groups)
     supports = nothing
     coeffs = nothing
@@ -805,5 +841,5 @@ function multihomogeneous_start_system(
     G = LinearProductStartSystem(groups, D; rng)
     H = MultiHomogeneousHomotopy(F_sc, G)
     starts = MultiHomogeneousStartSolutionsIterator(G)
-    H, starts
+    return H, starts
 end

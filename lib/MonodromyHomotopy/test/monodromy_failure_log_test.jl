@@ -16,17 +16,21 @@ using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Test
         mktempdir() do dir
             n = graph == :petal ? 2 * MonodromyHomotopy.BATCH_CHUNK + 1 : 5
             F = System([x^n - p], [x], [p])
-            starts = [[cis((π / 2 + 2π * k) / n)] for k in 0:n-1]
-            opts = (; graph, seed = 41, workers = 3, checkpoints = MemoryCheckpoints(),
+            starts = [[cis((π / 2 + 2π * k) / n)] for k in 0:(n - 1)]
+            opts = (;
+                graph, seed = 41, workers = 3, checkpoints = MemoryCheckpoints(),
                 options = TrackerOptions(max_steps = 1), tearing = :none,
-                max_loops_no_progress = 6)
+                max_loops_no_progress = 6,
+            )
             function advance(prev, path)
                 initial = Ref(-1)
-                result = monodromy_solve(F, starts, [im]; opts..., failure_log = path,
+                result = monodromy_solve(
+                    F, starts, [im]; opts..., failure_log = path,
                     stop_callback = (_, _, s) -> begin
                         initial[] < 0 && (initial[] = s.tracking_failures)
                         s.tracking_failures > prev
-                    end)
+                    end
+                )
                 @test initial[] == prev
                 @test result.statistics.tracking_failures > prev
                 result.statistics.tracking_failures
@@ -55,8 +59,10 @@ using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Test
                 @test z("x_start")^n ≈ z("p_start")
                 @test z("p_stop") ≈ z("p_start") + parse(Float64, row["t"]) *
                     (z("p_target") - z("p_start"))
-                @test isapprox(abs(z("x_stop")^n - z("p_stop")),
-                    parse(Float64, row["residual_inf"]); atol = 1e-11)
+                @test isapprox(
+                    abs(z("x_stop")^n - z("p_stop")),
+                    parse(Float64, row["residual_inf"]); atol = 1.0e-11
+                )
             end
             other = joinpath(dir, "second.tsv")
             count3 = advance(count2, other)

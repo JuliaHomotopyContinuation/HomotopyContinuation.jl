@@ -1,12 +1,15 @@
 @testset "Certified restart at a u-regeneration waypoint" begin
     @var x u t a b c
-    F = System([(1 - t) * (u^2 - 1) + im * t * (x^2 - 4), a*x + b*u - c],
-        [x, u], [t, a, b, c])
+    F = System(
+        [(1 - t) * (u^2 - 1) + im * t * (x^2 - 4), a * x + b * u - c],
+        [x, u], [t, a, b, c]
+    )
     starts = [[0, 1], [0, -1]]
-    path = [[0, 1, 0, 0], [0, 1, 1, 1//4], [1, 1, 1, 1//4], [1, 0, 1, 0]]
+    path = [[0, 1, 0, 0], [0, 1, 1, 1 // 4], [1, 1, 1, 1 // 4], [1, 0, 1, 0]]
     mktempdir() do dir
         track(points; kwargs...) = checkpointed_certify_paths(
-            DirectoryCheckpoints(dir), F, starts, points; batch_size = 1, kwargs...)
+            DirectoryCheckpoints(dir), F, starts, points; batch_size = 1, kwargs...
+        )
         prefix = track(path[1:3]; workers = 1)
         @test length(prefix.history) == 4
         run = track(path; workers = 2)
@@ -40,7 +43,8 @@ end
     G = System([z^2 - p], [z], [p])
     store = MemoryCheckpoints()
     track_roots(points; starts = [[1], [-1]]) = checkpointed_certify_paths(
-        store, G, starts, points; max_precision = 128, max_steps = 64)
+        store, G, starts, points; max_precision = 128, max_steps = 64
+    )
     @test_throws ArgumentError track_roots([1, 4]; starts = [[1], [1]])
     @test isempty(store.records)
     err = try
@@ -70,8 +74,10 @@ end
 
     # The same starting fiber and waypoints can belong to a different system.
     H = System([z^2 - 2p + 1], [z], [p])
-    changed = checkpointed_certify_paths(store, H, [[1], [-1]], [1, 4, 9];
-        max_precision = 128, max_steps = 64)
+    changed = checkpointed_certify_paths(
+        store, H, [[1], [-1]], [1, 4, 9];
+        max_precision = 128, max_steps = 64
+    )
     @test all(h -> h.source != :reused, changed.history)
     @test [real(b.center[1]) for b in changed.boxes] ≈ [sqrt(17), -sqrt(17)]
 end
@@ -79,17 +85,17 @@ end
 @testset "Restart from an arbitrary-precision root box" begin
     @var x p
     # The two roots at p = 1 are separated by only 2 sqrt(10^-87).
-    c = 1//big(3) - 1//big(10)^87
-    F = System([x^2 + p*c - 1//big(3)], [x], [p])
-    starts = [[sqrt(1/3)]]
+    c = 1 // big(3) - 1 // big(10)^87
+    F = System([x^2 + p * c - 1 // big(3)], [x], [p])
+    starts = [[sqrt(1 / 3)]]
     mktempdir() do dir
         arrive = checkpointed_certify_paths(DirectoryCheckpoints(dir), F, starts, [0, 1])
         box = only(arrive.boxes)
         @test box.center_arb !== nothing
         @test precision(only(box.center_arb)) >= 256
-        @test abs(real(only(box.center)) - sqrt(1e-87)) <= only(box.radius)
+        @test abs(real(only(box.center)) - sqrt(1.0e-87)) <= only(box.radius)
         back = checkpointed_certify_paths(DirectoryCheckpoints(dir), F, starts, [0, 1, 0])
         @test [h.source for h in back.history] == [:reused, :computed]
-        @test real(only(only(back.boxes).center)) ≈ sqrt(1/3)
+        @test real(only(only(back.boxes).center)) ≈ sqrt(1 / 3)
     end
 end

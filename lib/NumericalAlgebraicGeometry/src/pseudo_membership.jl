@@ -36,12 +36,12 @@ image `π(X)` or its Zariski closure `closure(π(X))`.
 """
 struct PseudoMembershipResult
     status::Symbol
-    in_closure::Union{Bool,Missing}
-    in_image::Union{Bool,Missing}
+    in_closure::Union{Bool, Missing}
+    in_image::Union{Bool, Missing}
     query::Vector{ComplexF64}
     lifts::Vector{_Point}
     projected_limits::Vector{_Point}
-    accounting::Union{Nothing,PathAccounting}
+    accounting::Union{Nothing, PathAccounting}
     used_projected_endgame::Bool
     used_fiber_homogenization::Bool
     used_advanced_cascade::Bool
@@ -49,9 +49,11 @@ struct PseudoMembershipResult
 end
 
 function Base.show(io::IO, r::PseudoMembershipResult)
-    print(io, "PseudoMembershipResult(", r.status,
+    return print(
+        io, "PseudoMembershipResult(", r.status,
         ", in_closure=", r.in_closure, ", in_image=", r.in_image,
-        ", lifts=", length(r.lifts), ")")
+        ", lifts=", length(r.lifts), ")"
+    )
 end
 
 ##########################################################################
@@ -67,9 +69,13 @@ function _linear_fiber_split(π::LinearProjection, vars::Vector{Variable})
         u_idx = π.coordinate_indices
         s_idx = Int[j for j in 1:n if !(j in u_idx)]
         M_pinv = zeros(ComplexF64, n, m)
-        for (i, j) in enumerate(u_idx); M_pinv[j, i] = 1.0 + 0.0im; end
+        for (i, j) in enumerate(u_idx)
+            M_pinv[j, i] = 1.0 + 0.0im
+        end
         N_fib = zeros(ComplexF64, n, length(s_idx))
-        for (i, j) in enumerate(s_idx); N_fib[j, i] = 1.0 + 0.0im; end
+        for (i, j) in enumerate(s_idx)
+            N_fib[j, i] = 1.0 + 0.0im
+        end
         return (; u_idx, s_idx, M_pinv, N_fib, is_coord = true)
     end
     # General full-row-rank linear projection: SVD/QR split
@@ -77,9 +83,9 @@ function _linear_fiber_split(π::LinearProjection, vars::Vector{Variable})
     r, _, _ = _robust_numerical_rank(M)
     r == m || return nothing
     M_pinv = M' * inv(M * M')
-    N_fib = _nullspace(M; rtol = 1e-10)
+    N_fib = _nullspace(M; rtol = 1.0e-10)
     size(N_fib, 2) == n - m || return nothing
-    (; u_idx = nothing, s_idx = nothing, M_pinv, N_fib, is_coord = false)
+    return (; u_idx = nothing, s_idx = nothing, M_pinv, N_fib, is_coord = false)
 end
 
 # Homogenize a polynomial system `sys` ONLY in the fiber coordinates `s` using `s0`,
@@ -99,7 +105,7 @@ function _fiber_homogenize_linear(sys::System, π::LinearProjection, rng::Random
     hom_vars = vcat(u_vars, [s0], s_vars)
 
     # Express each original variable x_j as affine linear combination of u and (s / s0)
-    x_subs = Dict{Variable,Expression}()
+    x_subs = Dict{Variable, Expression}()
     if split.is_coord
         for (i, j) in enumerate(split.u_idx)
             x_subs[vars[j]] = Expression(u_vars[i])
@@ -112,11 +118,11 @@ function _fiber_homogenize_linear(sys::System, π::LinearProjection, rng::Random
             terms = Expression[]
             for i in 1:m
                 c = split.M_pinv[j, i]
-                abs(c) > 1e-14 && push!(terms, c * u_vars[i])
+                abs(c) > 1.0e-14 && push!(terms, c * u_vars[i])
             end
             for i in 1:k
                 c = split.N_fib[j, i]
-                abs(c) > 1e-14 && push!(terms, c * (Expression(s_vars[i]) / Expression(s0)))
+                abs(c) > 1.0e-14 && push!(terms, c * (Expression(s_vars[i]) / Expression(s0)))
             end
             x_subs[vars[j]] = isempty(terms) ? zero(Expression) : sum(terms)
         end
@@ -143,24 +149,26 @@ function _fiber_homogenize_linear(sys::System, π::LinearProjection, rng::Random
         end
         denom = patch_coeffs[1] + sum(patch_coeffs[j + 1] * s_aff[j] for j in 1:k)
         s0_val = inv(denom)
-        vcat(u, [s0_val], s0_val .* s_aff)
+        return vcat(u, [s0_val], s0_val .* s_aff)
     end
 
     # Helper to homogenize an extra linear fiber slice L_fib(x) = 0 into the same coordinates
     function hom_slice_rows(L_fib::LinearSubspace)
         codim(L_fib) == 0 && return Expression[]
         raw = _slice_rows(L_fib, vars)
-        Expression[first(ModelKit.get_num_den(ModelKit.subs(r, x_subs))) for r in raw]
+        return Expression[first(ModelKit.get_num_den(ModelKit.subs(r, x_subs))) for r in raw]
     end
 
-    (; system = System(hom_eqs, hom_vars),
-       patched_system = System([hom_eqs; patch], hom_vars),
-       patch, patch_coeffs, vars = hom_vars, u_vars, s0, s_vars,
-       x_subs, split, lift_point, hom_slice_rows)
+    return (;
+        system = System(hom_eqs, hom_vars),
+        patched_system = System([hom_eqs; patch], hom_vars),
+        patch, patch_coeffs, vars = hom_vars, u_vars, s0, s_vars,
+        x_subs, split, lift_point, hom_slice_rows,
+    )
 end
 
 # Lift a nonlinear PolynomialMap or RationalMap to a graph system with LinearProjection onto u
-function _graph_lift_map(support::System, π::Union{PolynomialMap,RationalMap})
+function _graph_lift_map(support::System, π::Union{PolynomialMap, RationalMap})
     vars = variables(support)
     m = target_dim(π)
     u_vars = [_aux(Symbol(:_gr_u_, i), vars) for i in 1:m]
@@ -192,7 +200,7 @@ function _graph_lift_map(support::System, π::Union{PolynomialMap,RationalMap})
             lift_fn = function (x)
                 xc = ComplexF64.(x)
                 qv = Q_interp(xc)[1]
-                vcat(xc, [inv(qv)], π(xc))
+                return vcat(xc, [inv(qv)], π(xc))
             end
             return S, P_lin, lift_fn
         end
@@ -206,10 +214,12 @@ end
 # Track a single divergent path `x_start` along `H(x, t)` (`t: 1 -> 0`) down to small
 # radii `ρ`, evaluating a Cauchy loop average of `π(x(t))` around `t = 0`.
 # Returns `(; converged::Bool, limit::Union{Nothing,_Point}, err::Float64, winding::Int, best_rho::Float64)`.
-function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionMap,
+function _projected_cauchy_limit(
+        H::ParameterHomotopy, proj::AbstractProjectionMap,
         x_start::Vector{ComplexF64};
-        radii::Tuple = (1e-2, 1e-3, 1e-4, 1e-5),
-        loop_points::Int = 8, max_winding::Int = 8, tol::Real = 1e-5)
+        radii::Tuple = (1.0e-2, 1.0e-3, 1.0e-4, 1.0e-5),
+        loop_points::Int = 8, max_winding::Int = 8, tol::Real = 1.0e-5
+    )
     opts = TrackerOptions(; max_steps = 5_000, max_precision = :double_double)
     T = Tracker(H; options = opts)
     t_cur = ComplexF64(1.0)
@@ -258,7 +268,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
             # Check closure either upstairs (scaled) or downstairs
             dx = LinearAlgebra.norm(x_loop - x_cur, Inf) / x0_scale
             dy = LinearAlgebra.norm(proj(x_loop) - y_direct, Inf) / y0_scale
-            if dx < 1e-5 || (w >= 1 && dy < 1e-6 && dx < 1e-2)
+            if dx < 1.0e-5 || (w >= 1 && dy < 1.0e-6 && dx < 1.0e-2)
                 closed_w = w
                 break
             end
@@ -287,14 +297,16 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
         end
         prev_mean = copy(y_est)
     end
-    conv = !isnothing(best_limit) && best_err <= max(10.0 * Float64(tol), 1e-4)
-    (; converged = conv, limit = best_limit, err = best_err, winding = best_w, best_rho)
+    conv = !isnothing(best_limit) && best_err <= max(10.0 * Float64(tol), 1.0e-4)
+    return (; converged = conv, limit = best_limit, err = best_err, winding = best_w, best_rho)
 end
 
 # Fiber-homogenized P_y check on a subset of divergent start representatives
-function _fiber_homogenized_closure_check(PW::PseudoWitnessSet, y::Vector{ComplexF64},
+function _fiber_homogenized_closure_check(
+        PW::PseudoWitnessSet, y::Vector{ComplexF64},
         L_y::LinearSubspace, div_reps::Vector{_Point}, rng::Random.AbstractRNG;
-        workers::Int = 1, tol::Real = 1e-6)
+        workers::Int = 1, tol::Real = 1.0e-6
+    )
     isempty(div_reps) && return (; matched = false, limits = _Point[], used = false, all_resolved = true)
     # Build linear projection (either directly or via graph lift for nonlinear/rational maps)
     S_lin, P_lin, lift_map = if PW.map isa LinearProjection
@@ -326,7 +338,7 @@ function _fiber_homogenized_closure_check(PW::PseudoWitnessSet, y::Vector{Comple
     params = vcat(a_params, b_params)
     im_eqs = Expression[
         sum(a_params[(j - 1) * d + i] * fh.u_vars[j] for j in 1:m) - b_params[i]
-        for i in 1:d
+            for i in 1:d
     ]
 
     # Square up if overdetermined in homogeneous coordinates
@@ -345,8 +357,10 @@ function _fiber_homogenized_closure_check(PW::PseudoWitnessSet, y::Vector{Comple
     p0 = _subspace_to_params(PW.image_slice)
     py = _subspace_to_params(L_y)
     H = ParameterHomotopy(F_hom, p0, py)
-    R = solve(H, starts_hom; targets = :all, verify = :none, certify = :none,
-        endgame = EndgameOptions(:all, :default), workers, progress = nothing)
+    R = solve(
+        H, starts_hom; targets = :all, verify = :none, certify = :none,
+        endgame = EndgameOptions(:all, :default), workers, progress = nothing
+    )
 
     y_scale = max(1.0, LinearAlgebra.norm(y, Inf))
     matched = false
@@ -356,14 +370,14 @@ function _fiber_homogenized_closure_check(PW::PseudoWitnessSet, y::Vector{Comple
         if is_success(r) || ((r.status === :singular || r.kind === :singular) && all(isfinite, r.x))
             u_end = r.x[1:m]
             push!(limits, copy(u_end))
-            if LinearAlgebra.norm(u_end - y, Inf) <= max(Float64(tol), 1e-5) * y_scale
+            if LinearAlgebra.norm(u_end - y, Inf) <= max(Float64(tol), 1.0e-5) * y_scale
                 matched = true
             end
         elseif r.kind !== :at_infinity
             all_res = false
         end
     end
-    (; matched, limits, used = true, all_resolved = all_res)
+    return (; matched, limits, used = true, all_resolved = all_res)
 end
 
 ##########################################################################
@@ -374,17 +388,19 @@ end
 # For constrained X = V(F), implements the exact HS 2013 Lemma 4 regenerative slice cascade
 # M_0 → M_1 → … → M_d starting from a witness set W_0 of the irreducible component X.
 # For unconstrained X = ℂⁿ, checks directly whether the fiber π⁻¹(y) ∩ (domain of π) is nonempty.
-function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{ComplexF64},
+function _advanced_constructible_membership(
+        PW::PseudoWitnessSet, y::Vector{ComplexF64},
         rng::Random.AbstractRNG;
-        source_witness::Union{Nothing,WitnessSet} = nothing,
-        workers::Int = 1, tol::Real = 1e-7)
+        source_witness::Union{Nothing, WitnessSet} = nothing,
+        workers::Int = 1, tol::Real = 1.0e-7
+    )
     vars = variables(PW.support)
     n = length(vars)
     m = target_dim(PW)
     d = PW.image_dim
     ℓ = PW.source_dim
     y_scale = max(1.0, LinearAlgebra.norm(y, Inf))
-    near_y(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= max(10.0 * Float64(tol), 1e-5) * y_scale
+    near_y(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= max(10.0 * Float64(tol), 1.0e-5) * y_scale
 
     # Fast exact path for unconstrained X = ℂⁿ: solve π(x) = y directly!
     if isempty(expressions(PW.support))
@@ -400,19 +416,23 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
         found_lifts = _Point[]
         for Wc in components(D_fib)
             for x in Wc.points
-                _off_map_poles(PW.map, x; tol = 1e-10) || continue
+                _off_map_poles(PW.map, x; tol = 1.0e-10) || continue
                 near_y(PW.map(x)) && push!(found_lifts, copy(x))
             end
         end
         if !isempty(found_lifts)
-            return (; in_image = true, lifts = found_lifts, steps = 1,
-                method = :direct_unconstrained_fiber)
+            return (;
+                in_image = true, lifts = found_lifts, steps = 1,
+                method = :direct_unconstrained_fiber,
+            )
         end
         # Check whether D_fib had any unresolved loss
         aud = audit(D_fib)
         verdict = aud.status === :clean ? false : missing
-        return (; in_image = verdict, lifts = _Point[], steps = 1,
-            method = :direct_unconstrained_fiber)
+        return (;
+            in_image = verdict, lifts = _Point[], steps = 1,
+            method = :direct_unconstrained_fiber,
+        )
     end
 
     # Constrained variety X ⊆ V(F):
@@ -450,7 +470,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
         all_clean = true
 
         # Guard against divergent paths (e.g. s ~ 1e16) masquerading as finite lifts
-        lift_norm_cap = 1e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), W0.points))
+        lift_norm_cap = 1.0e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), W0.points))
         # Cascade i = 1 .. d: replace row i of (cur_A, cur_b) with (A_hat[i,:], b_hat[i])
         for step in 1:d
             isempty(cur_pts) && break
@@ -461,11 +481,13 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
             L_cur = LinearSubspace(cur_A, cur_b)
             L_next = LinearSubspace(next_A, next_b)
 
-            R = solve(W0.support, cur_pts;
+            R = solve(
+                W0.support, cur_pts;
                 start_subspace = L_cur, target_subspace = L_next,
                 rng = Random.Xoshiro(rand(rng, UInt64)), workers,
                 targets = :all, verify = :none, certify = :none,
-                endgame = EndgameOptions(:all, :default), progress = nothing)
+                endgame = EndgameOptions(:all, :default), progress = nothing
+            )
 
             S_next = _sliced_system(W0.support, L_next)
             F_next = InterpretedSystem(S_next)
@@ -478,20 +500,22 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
                     x_f = ComplexF64.(x_dd)
                     r_dd = _dd_scaled_residual(next_spec, x_dd)
                     if all(isfinite, x_f) && LinearAlgebra.norm(x_f, Inf) <= lift_norm_cap &&
-                            isfinite(r_dd) && r_dd <= max(1e-8, 100.0 * Float64(tol))
+                            isfinite(r_dd) && r_dd <= max(1.0e-8, 100.0 * Float64(tol))
                         q = PW.map(x_f)
-                        if near_y(q) && _on_system(PW.support, x_f; tol = max(10.0 * Float64(tol), 1e-8))
+                        if near_y(q) && _on_system(PW.support, x_f; tol = max(10.0 * Float64(tol), 1.0e-8))
                             push!(found_lifts, x_f)
                         else
                             push!(next_pts, x_f)
                         end
                     end
                 elseif (r.status === :singular || r.kind === :singular) && all(isfinite, r.x)
-                    eg_ok = isnothing(r.endgame) || (r.endgame.confirmation !== :max_steps &&
-                        (!isfinite(r.endgame.accuracy) || r.endgame.accuracy <= max(100.0 * Float64(tol), 1e-4)))
+                    eg_ok = isnothing(r.endgame) || (
+                        r.endgame.confirmation !== :max_steps &&
+                            (!isfinite(r.endgame.accuracy) || r.endgame.accuracy <= max(100.0 * Float64(tol), 1.0e-4))
+                    )
                     if eg_ok && LinearAlgebra.norm(r.x, Inf) <= lift_norm_cap &&
-                            _on_system(S_next, r.x; tol = max(10.0 * Float64(tol), 1e-6)) &&
-                            _on_system(PW.support, r.x; tol = max(10.0 * Float64(tol), 1e-6))
+                            _on_system(S_next, r.x; tol = max(10.0 * Float64(tol), 1.0e-6)) &&
+                            _on_system(PW.support, r.x; tol = max(10.0 * Float64(tol), 1.0e-6))
                         q = PW.map(r.x)
                         if near_y(q)
                             push!(found_lifts, copy(r.x))
@@ -502,16 +526,20 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
                 end
             end
             if !isempty(found_lifts)
-                return (; in_image = true, lifts = found_lifts, steps = step,
-                    method = :hs_lemma4_cascade)
+                return (;
+                    in_image = true, lifts = found_lifts, steps = step,
+                    method = :hs_lemma4_cascade,
+                )
             end
             cur_A = next_A
             cur_b = next_b
             cur_pts = next_pts
         end
         verdict = all_clean ? false : missing
-        return (; in_image = verdict, lifts = _Point[], steps = d,
-            method = :hs_lemma4_cascade)
+        return (;
+            in_image = verdict, lifts = _Point[], steps = d,
+            method = :hs_lemma4_cascade,
+        )
     end
 
     # General nonlinear/rational constrained fallback: solve fiber X ∩ π⁻¹(y) directly via NID
@@ -529,7 +557,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
     found_lifts = _Point[]
     for Wc in components(D_fib)
         for x in Wc.points
-            _off_map_poles(PW.map, x; tol = 1e-10) || continue
+            _off_map_poles(PW.map, x; tol = 1.0e-10) || continue
             near_y(PW.map(x)) || continue
             if isnothing(W0) || membership(W0, x; seed = rand(rng, UInt64), workers) === :member
                 push!(found_lifts, copy(x))
@@ -541,7 +569,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
     end
     aud = audit(D_fib)
     verdict = aud.status === :clean ? false : missing
-    (; in_image = verdict, lifts = _Point[], steps = 1, method = :direct_fiber_nid)
+    return (; in_image = verdict, lifts = _Point[], steps = 1, method = :direct_fiber_nid)
 end
 
 ##########################################################################
@@ -558,36 +586,44 @@ Test whether `y ∈ ℂᵐ` belongs to `closure(π(X))` and/or `π(X)` using Hau
   (`y ∈ closure(π(X)) \\ π(X)`), `:nonmember`, and `:inconclusive`, automatically invoking
   Hauenstein-Sommese Lemma 4 (regenerative slice cascade) when `y ∈ P_y \\ C_y` and `dim(Y) > 1`.
 """
-Base.@nospecializeinfer function pseudo_membership(PW::PseudoWitnessSet,
+Base.@nospecializeinfer function pseudo_membership(
+        PW::PseudoWitnessSet,
         @nospecialize(y_in::AbstractVector);
         mode::Symbol = :auto, seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading),
-        tol::Real = 1e-7, assume_complete::Bool = false,
-        @nospecialize(source_witness::Union{Nothing,WitnessSet} = nothing))
+        tol::Real = 1.0e-7, assume_complete::Bool = false,
+        @nospecialize(source_witness::Union{Nothing, WitnessSet} = nothing)
+    )
     mode in (:auto, :closure, :image) ||
         throw(ArgumentError("mode must be :auto, :closure, or :image; got :$mode"))
     m = target_dim(PW)
     length(y_in) == m || throw(DimensionMismatch("expected query point of length $m, got $(length(y_in))"))
     tol_f = Float64(tol)
     tol_f > 0 && all(isfinite, y_in) || throw(ArgumentError("expected finite query point and positive tol"))
-    _pseudo_membership_impl(PW, ComplexF64[ComplexF64(z) for z in y_in], mode, UInt64(seed),
-        workers, tol_f, assume_complete, source_witness)
+    _pseudo_membership_impl(
+        PW, ComplexF64[ComplexF64(z) for z in y_in], mode, UInt64(seed),
+        workers, tol_f, assume_complete, source_witness
+    )
 end
 
-Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWitnessSet,
+Base.@nospecializeinfer @noinline function _pseudo_membership_impl(
+        PW::PseudoWitnessSet,
         y::Vector{ComplexF64}, mode::Symbol, seed::UInt64, workers::Int, tol::Float64,
-        assume_complete::Bool, @nospecialize(source_witness::Union{Nothing,WitnessSet}))
+        assume_complete::Bool, @nospecialize(source_witness::Union{Nothing, WitnessSet})
+    )
     m = target_dim(PW)
     y_scale = max(1.0, LinearAlgebra.norm(y, Inf))
     near_y(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= tol * y_scale
-    near_y_loose(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= max(100.0 * tol, 1e-5) * y_scale
+    near_y_loose(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= max(100.0 * tol, 1.0e-5) * y_scale
 
     # Fast check: already matches one of the stored image points
     for (idx, q) in enumerate(PW.images)
         if near_y(q)
-            return PseudoMembershipResult(:in_image, true, true, y,
+            return PseudoMembershipResult(
+                :in_image, true, true, y,
                 [copy(first(PW.lifts[idx]))], [copy(q)], nothing, false, false, false,
-                (; matched_existing = idx))
+                (; matched_existing = idx)
+            )
         end
     end
 
@@ -596,38 +632,50 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     if d == 0
         is_complete_pw = assume_complete || PW.coverage in (:degree_bound, :numerical)
         if is_complete_pw
-            return PseudoMembershipResult(:nonmember, false, false, y,
-                _Point[], copy.(PW.images), nothing, false, false, false, (;))
+            return PseudoMembershipResult(
+                :nonmember, false, false, y,
+                _Point[], copy.(PW.images), nothing, false, false, false, (;)
+            )
         else
-            return PseudoMembershipResult(:inconclusive, missing, missing, y,
-                _Point[], copy.(PW.images), nothing, false, false, false, (; reason = :partial_pw))
+            return PseudoMembershipResult(
+                :inconclusive, missing, missing, y,
+                _Point[], copy.(PW.images), nothing, false, false, false, (; reason = :partial_pw)
+            )
         end
     end
 
     # Dominant map (image_dim == target_dim): closure(π(X)) == ℂᵐ!
     if d == m && mode === :closure
-        return PseudoMembershipResult(:in_closure, true, missing, y,
-            _Point[], [copy(y)], nothing, false, false, false, (; dominant = true))
+        return PseudoMembershipResult(
+            :in_closure, true, missing, y,
+            _Point[], [copy(y)], nothing, false, false, false, (; dominant = true)
+        )
     end
 
     rng = Random.Xoshiro(seed)
     reps = _representative_lifts(PW)
-    isempty(reps) && return PseudoMembershipResult(:inconclusive, missing, missing, y,
-        _Point[], _Point[], nothing, false, false, false, (; reason = :empty_pw))
+    isempty(reps) && return PseudoMembershipResult(
+        :inconclusive, missing, missing, y,
+        _Point[], _Point[], nothing, false, false, false, (; reason = :empty_pw)
+    )
 
     # Tier 1: Basic Membership Test (HS 2013 Lem. 1 & Rem. 2) — deg(Y) paths!
-    S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
-        PW.fiber_slice, d, rng)
+    S_param, _, _ = _build_projected_param_system(
+        PW.support, PW.map, PW.source_dim,
+        PW.fiber_slice, d, rng
+    )
     F_param = InterpretedSystem(S_param)
     p0 = _subspace_to_params(PW.image_slice)
     L_y = _slice_through_point(y, d, rng)
     p_y = _subspace_to_params(L_y)
 
     H_basic = ParameterHomotopy(F_param, p0, p_y)
-    R = solve(H_basic, reps;
+    R = solve(
+        H_basic, reps;
         targets = :all, verify = :all, certify = :none,
         endgame = EndgameOptions(:all, :default),
-        workers, progress = nothing)
+        workers, progress = nothing
+    )
 
     S_target_full = _build_upstairs_sliced_system(PW.support, PW.map, L_y, PW.fiber_slice)
     full_spec = _row_scale_spec(S_target_full)
@@ -643,19 +691,19 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     n_reg = n_exc = n_hdim = n_defl = n_inf = n_susp = n_fail = 0
 
     # Guard against divergent paths (e.g. s ~ t^{-2} ~ 1e16) masquerading as finite singular lifts
-    lift_norm_cap = 1e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), reps))
+    lift_norm_cap = 1.0e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), reps))
     for (i, r) in enumerate(R.records)
         if is_success(r) && r.reverse ∉ (:mismatch, :failed)
             x_dd = only(_refine_dd_batch(F_param, [r.x], p_y_dd, 1))
             x_f = ComplexF64.(x_dd)
             r_dd = _dd_scaled_residual(full_spec, x_dd)
             if all(isfinite, x_f) && LinearAlgebra.norm(x_f, Inf) <= lift_norm_cap &&
-                    isfinite(r_dd) && r_dd <= max(1e-8, 100.0 * Float64(tol)) &&
-                    _off_map_poles(PW.map, x_dd; tol = 1e-12)
+                    isfinite(r_dd) && r_dd <= max(1.0e-8, 100.0 * Float64(tol)) &&
+                    _off_map_poles(PW.map, x_dd; tol = 1.0e-12)
                 n_reg += 1
                 q = ComplexF64.(PW.map(x_dd))
                 push!(proj_limits, q)
-                if near_y(q) && LinearAlgebra.norm(L_y.A * q - L_y.b, Inf) <= max(1e-8, 100.0 * Float64(tol)) * y_scale
+                if near_y(q) && LinearAlgebra.norm(L_y.A * q - L_y.b, Inf) <= max(1.0e-8, 100.0 * Float64(tol)) * y_scale
                     matched_Cy = true
                     matched_Py = true
                     push!(finite_lifts, x_f)
@@ -670,15 +718,17 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
             # Retain genuine finite singular endpoints (cusps, branch points, singular points of Y),
             # but route huge-norm or unconverged singular endpoints to the divergent P_y detector!
             x_norm = LinearAlgebra.norm(r.x, Inf)
-            eg_ok = isnothing(r.endgame) || (r.endgame.confirmation !== :max_steps &&
-                (!isfinite(r.endgame.accuracy) || r.endgame.accuracy <= max(100.0 * Float64(tol), 1e-4)))
+            eg_ok = isnothing(r.endgame) || (
+                r.endgame.confirmation !== :max_steps &&
+                    (!isfinite(r.endgame.accuracy) || r.endgame.accuracy <= max(100.0 * Float64(tol), 1.0e-4))
+            )
             if x_norm <= lift_norm_cap && eg_ok &&
-                    _on_system(S_target_full, r.x; tol = max(10.0 * Float64(tol), 1e-6)) &&
-                    _off_map_poles(PW.map, r.x; tol = 1e-10)
+                    _on_system(S_target_full, r.x; tol = max(10.0 * Float64(tol), 1.0e-6)) &&
+                    _off_map_poles(PW.map, r.x; tol = 1.0e-10)
                 q = PW.map(r.x)
                 slice_err = LinearAlgebra.norm(L_y.A * q - L_y.b, Inf)
                 push!(proj_limits, q)
-                if near_y_loose(q) && slice_err <= max(100.0 * Float64(tol), 1e-5) * y_scale
+                if near_y_loose(q) && slice_err <= max(100.0 * Float64(tol), 1.0e-5) * y_scale
                     matched_Cy = true
                     matched_Py = true
                     push!(finite_lifts, copy(r.x))
@@ -703,9 +753,11 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
 
     # If y ∈ C_y already found -> immediately `:in_image`!
     if matched_Cy
-        return PseudoMembershipResult(:in_image, true, true, y,
+        return PseudoMembershipResult(
+            :in_image, true, true, y,
             finite_lifts, proj_limits, acct, false, false, false,
-            (; in_Cy = true, in_Py = true, diverged = length(div_indices)))
+            (; in_Cy = true, in_Py = true, diverged = length(div_indices))
+        )
     end
 
     # Check divergent paths for P_y via Projected Cauchy Endgame, then Fiber Homogenization if ambiguous
@@ -716,7 +768,7 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     if !isempty(div_indices)
         used_proj_eg = true
         for idx in div_indices
-            res_c = _projected_cauchy_limit(H_basic, PW.map, reps[idx]; tol = max(10.0 * Float64(tol), 1e-5))
+            res_c = _projected_cauchy_limit(H_basic, PW.map, reps[idx]; tol = max(10.0 * Float64(tol), 1.0e-5))
             if !isnothing(res_c.limit)
                 push!(proj_limits, res_c.limit)
                 if near_y_loose(res_c.limit)
@@ -733,8 +785,10 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     # Escalate unresolved divergent paths (or any divergent path on dominant map where P_y must be true)
     # to exact fiber homogenization in `ℙ^{n_fib} × ℂᵐ`!
     if !matched_Py && !isempty(ambiguous_div)
-        fh_res = _fiber_homogenized_closure_check(PW, y, L_y, reps[ambiguous_div], rng;
-            workers, tol = max(10.0 * Float64(tol), 1e-5))
+        fh_res = _fiber_homogenized_closure_check(
+            PW, y, L_y, reps[ambiguous_div], rng;
+            workers, tol = max(10.0 * Float64(tol), 1.0e-5)
+        )
         used_fib_hom = fh_res.used
         append!(proj_limits, fh_res.limits)
         if fh_res.matched
@@ -755,64 +809,84 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
         is_complete_pw = assume_complete ||
             (PW.coverage in (:degree_bound, :numerical) && PW.trace_status in (:heuristic_complete, :not_applicable))
         if is_complete_pw && isempty(ambiguous_div) && n_fail == 0 && n_susp == 0
-            return PseudoMembershipResult(:nonmember, false, false, y,
+            return PseudoMembershipResult(
+                :nonmember, false, false, y,
                 _Point[], proj_limits, acct, used_proj_eg, used_fib_hom, false,
-                (; in_Cy = false, in_Py = false))
+                (; in_Cy = false, in_Py = false)
+            )
         else
-            return PseudoMembershipResult(:inconclusive, missing, missing, y,
+            return PseudoMembershipResult(
+                :inconclusive, missing, missing, y,
                 _Point[], proj_limits, acct, used_proj_eg, used_fib_hom, false,
-                (; in_Cy = false, in_Py = false, ambiguous_diverged = length(ambiguous_div),
-                   complete_pw = is_complete_pw))
+                (;
+                    in_Cy = false, in_Py = false, ambiguous_diverged = length(ambiguous_div),
+                    complete_pw = is_complete_pw,
+                )
+            )
         end
     end
 
     # Here: y ∈ P_y \ C_y (confirmed in closure, no finite lift found in Basic Test!)
     if mode === :closure
-        return PseudoMembershipResult(:in_closure, true, missing, y,
+        return PseudoMembershipResult(
+            :in_closure, true, missing, y,
             _Point[], proj_limits, acct, used_proj_eg, used_fib_hom, false,
-            (; in_Cy = false, in_Py = true))
+            (; in_Cy = false, in_Py = true)
+        )
     end
 
     # HS 2013 Lemma 1(3): when dim(Y) == 1, y ∈ C_y ⟺ y ∈ π(X) -> immediately `:in_closure_only`!
     if d == 1 && n_fail == 0 && n_susp == 0
-        return PseudoMembershipResult(:in_closure_only, true, false, y,
+        return PseudoMembershipResult(
+            :in_closure_only, true, false, y,
             _Point[], proj_limits, acct, used_proj_eg, used_fib_hom, false,
-            (; in_Cy = false, in_Py = true, lemma1_dim1 = true))
+            (; in_Cy = false, in_Py = true, lemma1_dim1 = true)
+        )
     end
 
     # Tier 2: HS 2013 Lemma 4 Advanced Membership Test (when dim(Y) > 1 or suspicious basic path)
     adv = _advanced_constructible_membership(PW, y, rng; source_witness, workers, tol)
     if adv.in_image === true
-        return PseudoMembershipResult(:in_image, true, true, y,
+        return PseudoMembershipResult(
+            :in_image, true, true, y,
             adv.lifts, proj_limits, acct, used_proj_eg, used_fib_hom, true,
-            (; in_Cy = false, in_Py = true, advanced = adv))
+            (; in_Cy = false, in_Py = true, advanced = adv)
+        )
     elseif adv.in_image === false
-        return PseudoMembershipResult(:in_closure_only, true, false, y,
+        return PseudoMembershipResult(
+            :in_closure_only, true, false, y,
             _Point[], proj_limits, acct, used_proj_eg, used_fib_hom, true,
-            (; in_Cy = false, in_Py = true, advanced = adv))
+            (; in_Cy = false, in_Py = true, advanced = adv)
+        )
     else
-        return PseudoMembershipResult(:in_closure, true, missing, y,
+        return PseudoMembershipResult(
+            :in_closure, true, missing, y,
             _Point[], proj_limits, acct, used_proj_eg, used_fib_hom, true,
-            (; in_Cy = false, in_Py = true, advanced = adv))
+            (; in_Cy = false, in_Py = true, advanced = adv)
+        )
     end
 end
 
 function membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...)
-    pseudo_membership(PW, y; kwargs...).status
+    return pseudo_membership(PW, y; kwargs...).status
 end
 
-function membership(y::AbstractVector{<:Number}, PW::PseudoWitnessSet;
-        mode::Symbol = :closure, kwargs...)
+function membership(
+        y::AbstractVector{<:Number}, PW::PseudoWitnessSet;
+        mode::Symbol = :closure, kwargs...
+    )
     res = pseudo_membership(PW, y; mode, kwargs...)
-    mode === :image ? res.in_image : res.in_closure
+    return mode === :image ? res.in_image : res.in_closure
 end
 
 function membership(ys::AbstractVector{<:AbstractVector}, PW::PseudoWitnessSet; kwargs...)
-    [membership(y, PW; kwargs...) for y in ys]
+    return [membership(y, PW; kwargs...) for y in ys]
 end
 
-function membership(PD::ProjectedDecomposition, y::AbstractVector;
-        mode::Symbol = :auto, kwargs...)
+function membership(
+        PD::ProjectedDecomposition, y::AbstractVector;
+        mode::Symbol = :auto, kwargs...
+    )
     best = :nonmember
     any_inconc = false
     for PW in PD.components
@@ -824,15 +898,17 @@ function membership(PD::ProjectedDecomposition, y::AbstractVector;
             any_inconc = true
         end
     end
-    best !== :nonmember ? best : (any_inconc ? :inconclusive : :nonmember)
+    return best !== :nonmember ? best : (any_inconc ? :inconclusive : :nonmember)
 end
 
 ##########################################################################
 ## 5. Phase 2 Containment Pruning Upgrade for `project_decomposition`
 ##########################################################################
 
-function _prune_projected_components(pws::Vector{PseudoWitnessSet};
-        seed::Integer = 0, workers::Int = 1, tol::Real = 1e-7)
+function _prune_projected_components(
+        pws::Vector{PseudoWitnessSet};
+        seed::Integer = 0, workers::Int = 1, tol::Real = 1.0e-7
+    )
     # Sort descending by (image_dim, degree) so maximal components are kept first
     order = sortperm(eachindex(pws); by = i -> (image_dim(pws[i]), degree(pws[i])), rev = true)
     rng = Random.Xoshiro(seed)
@@ -848,8 +924,10 @@ function _prune_projected_components(pws::Vector{PseudoWitnessSet};
         reason = :none
         for (kj, kw) in enumerate(kept)
             image_dim(kw) < image_dim(pw) && continue
-            res = pseudo_membership(kw, y_probe; mode = :closure,
-                seed = rand(rng, UInt64), workers, tol)
+            res = pseudo_membership(
+                kw, y_probe; mode = :closure,
+                seed = rand(rng, UInt64), workers, tol
+            )
             if res.in_closure === true
                 if image_dim(kw) > image_dim(pw)
                     contained_in = kept_orig[kj]
@@ -857,8 +935,10 @@ function _prune_projected_components(pws::Vector{PseudoWitnessSet};
                     break
                 elseif degree(kw) == degree(pw)
                     # Check reverse inclusion to confirm identical irreducible closure
-                    rev = pseudo_membership(pw, kw.images[1]; mode = :closure,
-                        seed = rand(rng, UInt64), workers, tol)
+                    rev = pseudo_membership(
+                        pw, kw.images[1]; mode = :closure,
+                        seed = rand(rng, UInt64), workers, tol
+                    )
                     if rev.in_closure === true
                         contained_in = kept_orig[kj]
                         reason = :duplicate_image
@@ -874,7 +954,7 @@ function _prune_projected_components(pws::Vector{PseudoWitnessSet};
             push!(kept_orig, idx)
         end
     end
-    kept, pruned
+    return kept, pruned
 end
 
 ##########################################################################
@@ -896,11 +976,15 @@ Compute the codimension-1 components of the closure boundary
 """
 projection_boundary(PW::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :projection_boundary), _projection_boundary_impl(PW; kwargs...)))
-function _projection_boundary_impl(PW::PseudoWitnessSet;
+function _projection_boundary_impl(
+        PW::PseudoWitnessSet;
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7)
-    PW.image_dim >= 1 || return (; boundary_components = PseudoWitnessSet[],
-        candidates = PseudoWitnessSet[], decomposition = nothing)
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1.0e-7
+    )
+    PW.image_dim >= 1 || return (;
+        boundary_components = PseudoWitnessSet[],
+        candidates = PseudoWitnessSet[], decomposition = nothing,
+    )
     rng = Random.Xoshiro(seed)
 
     # Lift nonlinear/rational maps to their graph with linear projection onto target coords
@@ -910,14 +994,19 @@ function _projection_boundary_impl(PW::PseudoWitnessSet;
         _graph_lift_map(PW.support, PW.map)
     end
     fh = _fiber_homogenize_linear(S_lin, P_lin, rng)
-    isnothing(fh) && throw(ArgumentError(
-        "projection_boundary requires a fiber dimension or non-injective ambient coordinates (n > m)"))
+    isnothing(fh) && throw(
+        ArgumentError(
+            "projection_boundary requires a fiber dimension or non-injective ambient coordinates (n > m)"
+        )
+    )
 
     # Intersect V_P (on random fiber patch) with fiber infinity {s_0 = 0}
     S_inf = System([expressions(fh.patched_system); Expression(fh.s0)], fh.vars)
     target_src_dim = PW.source_dim - 1
-    target_src_dim >= 0 || return (; boundary_components = PseudoWitnessSet[],
-        candidates = PseudoWitnessSet[], decomposition = nothing)
+    target_src_dim >= 0 || return (;
+        boundary_components = PseudoWitnessSet[],
+        candidates = PseudoWitnessSet[], decomposition = nothing,
+    )
 
     D_inf = nid(S_inf, TotalDegree(); dimensions = (target_src_dim,), seed = rand(rng, UInt64), workers)
     P_u = LinearProjection(fh.u_vars, fh.vars)
@@ -929,24 +1018,30 @@ function _projection_boundary_impl(PW::PseudoWitnessSet;
         dinfo = image_dimension(Wc.support, P_u, Wc.points; expected_source_dim = target_src_dim)
         dinfo.consistent_image || continue
         dinfo.image_dim == PW.image_dim - 1 || continue
-        pw_c = pseudo_witness_set(Wc, P_u; method = :specialization,
-            seed = rand(rng, UInt64), workers, tol, do_trace = (dinfo.image_dim > 0))
+        pw_c = pseudo_witness_set(
+            Wc, P_u; method = :specialization,
+            seed = rand(rng, UInt64), workers, tol, do_trace = (dinfo.image_dim > 0)
+        )
         isempty(pw_c.images) && continue
         push!(candidates, pw_c)
         # Test whether generic point of this infinity projection lies in closure(π(X)) \ π(X)
         y_test = pw_c.images[1]
-        mres = pseudo_membership(PW, y_test; mode = :image,
-            seed = rand(rng, UInt64), workers, tol)
+        mres = pseudo_membership(
+            PW, y_test; mode = :image,
+            seed = rand(rng, UInt64), workers, tol
+        )
         if mres.status === :in_closure_only
             push!(boundary_comps, pw_c)
         end
     end
 
     if length(boundary_comps) > 1
-        boundary_comps, _ = _prune_projected_components(boundary_comps;
-            seed = rand(rng, UInt64), workers, tol)
+        boundary_comps, _ = _prune_projected_components(
+            boundary_comps;
+            seed = rand(rng, UInt64), workers, tol
+        )
     end
-    (; boundary_components = boundary_comps, candidates, decomposition = D_inf)
+    return (; boundary_components = boundary_comps, candidates, decomposition = D_inf)
 end
 
 ##########################################################################
@@ -966,15 +1061,17 @@ returned in `components`. Parts with an undecided test are returned in `unresolv
 """
 slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable}; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :slice), _slice_pseudo_witness_impl(PW, eqs, target_vars; kwargs...)))
-function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
+function _slice_pseudo_witness_impl(
+        PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
         seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading),
-        tol::Real = 1e-7, prune::Bool = true)
+        tol::Real = 1.0e-7, prune::Bool = true
+    )
     m = target_dim(PW)
     length(target_vars) == m || throw(DimensionMismatch("expected $m target variables"))
     exprs_in = eqs isa ModelKit.Symbolic ? Expression[Expression(eqs)] :
-               eqs isa System ? expressions(eqs) :
-               Expression.(eqs)
+        eqs isa System ? expressions(eqs) :
+        Expression.(eqs)
     vars = variables(PW.support)
     # Substitute target_vars => π(x) and clear denominators if RationalMap
     sub_dict = if PW.map isa RationalMap
@@ -997,17 +1094,19 @@ function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::Abst
     pws, unresolved = PseudoWitnessSet[], PseudoWitnessSet[]
     for Wc in components(D_cut)
         isempty(Wc.points) && continue
-        all(x -> _off_map_poles(PW.map, x; tol = 1e-10), Wc.points) || continue
+        all(x -> _off_map_poles(PW.map, x; tol = 1.0e-10), Wc.points) || continue
         pw_c = pseudo_witness_set(Wc, PW.map; seed = rand(rng, UInt64), workers, tol)
         isempty(pw_c.images) && continue
-        inside = pseudo_membership(PW, first(pw_c.images); mode = :closure,
-            seed = rand(rng, UInt64), workers, tol).in_closure
+        inside = pseudo_membership(
+            PW, first(pw_c.images); mode = :closure,
+            seed = rand(rng, UInt64), workers, tol
+        ).in_closure
         ismissing(inside) ? push!(unresolved, pw_c) : inside && push!(pws, pw_c)
     end
     if prune && length(pws) > 1
         pws, _ = _prune_projected_components(pws; seed = rand(rng, UInt64), workers, tol)
     end
-    (; components = pws, unresolved, decomposition = D_cut)
+    return (; components = pws, unresolved, decomposition = D_cut)
 end
 
 """
@@ -1023,17 +1122,22 @@ elimination (Hauenstein-Wampler 2017 unification):
 """
 intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :intersection), _intersect_pseudo_witness_sets_impl(PW1, PW2; kwargs...)))
-Base.@nospecializeinfer function _intersect_pseudo_witness_sets_impl(PW1::PseudoWitnessSet,
+Base.@nospecializeinfer function _intersect_pseudo_witness_sets_impl(
+        PW1::PseudoWitnessSet,
         PW2::PseudoWitnessSet; method::Symbol = :auto, seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading),
-        tol::Real = 1e-7, do_trace::Bool = true)
-    _intersect_pseudo_witness_sets_impl(PW1, PW2, method, UInt64(seed), workers, Float64(tol),
-        do_trace)
+        tol::Real = 1.0e-7, do_trace::Bool = true
+    )
+    _intersect_pseudo_witness_sets_impl(
+        PW1, PW2, method, UInt64(seed), workers, Float64(tol),
+        do_trace
+    )
 end
 
 Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         PW1::PseudoWitnessSet, PW2::PseudoWitnessSet, method::Symbol, seed::UInt64,
-        workers::Int, tol::Float64, do_trace::Bool)
+        workers::Int, tol::Float64, do_trace::Bool
+    )
     m = target_dim(PW1)
     m == target_dim(PW2) || throw(DimensionMismatch("target dimensions $(m) and $(target_dim(PW2)) do not match"))
     d1, d2 = image_dim(PW1), image_dim(PW2)
@@ -1060,7 +1164,8 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         RationalMap(
             Expression[ModelKit.subs(e, sub2) for e in expressions(PW2.map.numerators)],
             Expression[ModelKit.subs(e, sub2) for e in expressions(PW2.map.denominators)],
-            v2)
+            v2
+        )
     end
 
     # Combined projection map π_prod(x, z) = π1(x)
@@ -1074,8 +1179,11 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
     end
 
     if eff_method === :diagonal
-        d_exp >= 0 || throw(ArgumentError(
-            "expected intersection dimension d1 + d2 - m = $d_exp < 0; use method = :product_nid"))
+        d_exp >= 0 || throw(
+            ArgumentError(
+                "expected intersection dimension d1 + d2 - m = $d_exp < 0; use method = :product_nid"
+            )
+        )
 
         # Run the diagonal homotopy in graph coordinates (x, u1, z, u2) so BOTH start slices
         # {L_im1(u1) = 0, L_im2(u2) = 0} and target slices {u1 - u2 = 0, L_common(u1) = 0}
@@ -1087,12 +1195,12 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         # Square up each source factor if overdetermined
         cod1 = n1 - PW1.source_dim
         src1 = cod1 == 0 ? Expression[] :
-               length(expressions(PW1.support)) == cod1 ? expressions(PW1.support) :
-               _square_rows(PW1.support, cod1, rng)
+            length(expressions(PW1.support)) == cod1 ? expressions(PW1.support) :
+            _square_rows(PW1.support, cod1, rng)
         cod2 = n2 - PW2.source_dim
         src2 = cod2 == 0 ? Expression[] :
-               length(eq2_all) == cod2 ? eq2_all :
-               _square_rows(S2_v2, cod2, rng)
+            length(eq2_all) == cod2 ? eq2_all :
+            _square_rows(S2_v2, cod2, rng)
 
         fib1 = codim(PW1.fiber_slice) == 0 ? Expression[] : _slice_rows(PW1.fiber_slice, v1)
         fib2 = codim(PW2.fiber_slice) == 0 ? Expression[] : _slice_rows(PW2.fiber_slice, v2)
@@ -1118,11 +1226,12 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         # Purely linear start slices in (u1, u2)
         im_start = vcat(
             _slice_rows(PW1.image_slice, u1),
-            _slice_rows(PW2.image_slice, u2))
+            _slice_rows(PW2.image_slice, u2)
+        )
 
         # Purely linear target slices in (u1, u2): diagonal u1 - u2 = 0 + L_common(u1) = 0
         L_common = d_exp == 0 ? LinearSubspace(zeros(ComplexF64, 0, m), ComplexF64[]) :
-                   rand_subspace(m; codim = d_exp, rng)
+            rand_subspace(m; codim = d_exp, rng)
         diag_u = Expression[u1[i] - u2[i] for i in 1:m]
         common_u = d_exp == 0 ? Expression[] : _slice_rows(L_common, u1)
         im_target = vcat(diag_u, common_u)
@@ -1139,8 +1248,10 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         starts = _Point[vcat(x1, PW1.map(x1), x2, π2_v2(x2)) for x1 in reps1 for x2 in reps2]
 
         H = ParameterHomotopy(F_hom, ComplexF64[0.0], ComplexF64[1.0])
-        R = solve(H, starts; targets = :all, verify = :all, certify = :none,
-            endgame = EndgameOptions(:all, :default), workers, progress = nothing)
+        R = solve(
+            H, starts; targets = :all, verify = :all, certify = :none,
+            endgame = EndgameOptions(:all, :default), workers, progress = nothing
+        )
 
         # Build diagonal equations in (v1, v2) for the returned PseudoWitnessSet
         diag_eqs = Expression[]
@@ -1168,7 +1279,8 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
             codim(PW1.fiber_slice) == 0 ? zeros(ComplexF64, 0, n1 + n2) :
                 hcat(PW1.fiber_slice.A, zeros(ComplexF64, codim(PW1.fiber_slice), n2)),
             codim(PW2.fiber_slice) == 0 ? zeros(ComplexF64, 0, n1 + n2) :
-                hcat(zeros(ComplexF64, codim(PW2.fiber_slice), n1), PW2.fiber_slice.A))
+                hcat(zeros(ComplexF64, codim(PW2.fiber_slice), n1), PW2.fiber_slice.A)
+        )
         b_fib_prod = vcat(PW1.fiber_slice.b, PW2.fiber_slice.b)
         L_fib_prod = LinearSubspace(A_fib_prod, b_fib_prod)
 
@@ -1199,12 +1311,12 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         for k in eachindex(raw_pts)
             x_dd = ref.points[k]
             r_dd = _dd_scaled_residual(full_spec, x_dd)
-            if isfinite(r_dd) && r_dd <= max(1e-8, 100.0 * Float64(tol)) &&
-                    _off_map_poles(PW1.map, x_dd[1:n1]) && _off_map_poles(π2_v2, x_dd[(n1+1):end])
+            if isfinite(r_dd) && r_dd <= max(1.0e-8, 100.0 * Float64(tol)) &&
+                    _off_map_poles(PW1.map, x_dd[1:n1]) && _off_map_poles(π2_v2, x_dd[(n1 + 1):end])
                 y1 = PW1.map(x_dd[1:n1])
-                y2 = π2_v2(x_dd[(n1+1):end])
+                y2 = π2_v2(x_dd[(n1 + 1):end])
                 if maximum(i -> Float64(abs(y1[i] - y2[i])), 1:m) <=
-                        max(1e-8, 100.0 * Float64(tol)) * max(1.0, LinearAlgebra.norm(ComplexF64.(y1), Inf))
+                        max(1.0e-8, 100.0 * Float64(tol)) * max(1.0, LinearAlgebra.norm(ComplexF64.(y1), Inf))
                     push!(kept, ComplexF64.(x_dd))
                     push!(kept_dd, x_dd)
                     push!(kept_conv, ref.converged[k])
@@ -1216,9 +1328,11 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
             end
         end
 
-        S_sq_target, _ = _build_upstairs_square_system(S_prod_supp, π_prod, d_exp + PW1.fiber_dim + PW2.fiber_dim,
-            L_common, L_fib_prod, rng)
-        C_up = isempty(kept) ? CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+        S_sq_target, _ = _build_upstairs_square_system(
+            S_prod_supp, π_prod, d_exp + PW1.fiber_dim + PW2.fiber_dim,
+            L_common, L_fib_prod, rng
+        )
+        C_up = isempty(kept) ? CertificationResult(Certificate[], Int[], Tuple{Int, Int}[]) :
             certify(S_sq_target, kept; workers)
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
         n_susp += length(unres_ids) + length(dup_ids)
@@ -1226,7 +1340,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         final_dd = kept_dd[keep_ids]
         final_conv = kept_conv[keep_ids]
         final_certs = [_reindex_certificate(C_up.certificates[j], k) for (k, j) in enumerate(keep_ids)]
-        C_clean = CertificationResult(final_certs, collect(1:length(final_certs)), Tuple{Int,Int}[])
+        C_clean = CertificationResult(final_certs, collect(1:length(final_certs)), Tuple{Int, Int}[])
         n_reg = length(final_pts)
         acct = PathAccounting(length(starts), n_reg, n_exc, 0, 0, n_inf, n_susp, n_fail)
 
@@ -1237,24 +1351,32 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         src_dim_prod = d_exp + f_prod
         cov = acct.status === :clean && !ambig ? :numerical : :partial
 
-        rep = (; stage = :pseudo_diagonal_intersect, image_dim = d_exp, fiber_dim = f_prod,
-            accounting = acct, boxes_disjoint = boxes_ok, ambiguous_grouping = ambig)
-        pw_int = PseudoWitnessSet(S_prod_sys, S_prod_supp, π_prod, src_dim_prod, d_exp, f_prod,
+        rep = (;
+            stage = :pseudo_diagonal_intersect, image_dim = d_exp, fiber_dim = f_prod,
+            accounting = acct, boxes_disjoint = boxes_ok, ambiguous_grouping = ambig,
+        )
+        pw_int = PseudoWitnessSet(
+            S_prod_sys, S_prod_supp, π_prod, src_dim_prod, d_exp, f_prod,
             L_common, L_fib_prod, imgs, single_lifts, :single_per_image, nothing,
             nothing, img_boxes, cov, d_exp == 0 ? :not_applicable : :untested,
             d_exp == 0 ? 0.0 : NaN, (; system = S_sq_target, certification = C_clean),
-            NamedTuple[rep])
+            NamedTuple[rep]
+        )
         if do_trace && d_exp > 0 && !isempty(imgs)
             tr = projected_trace_test(pw_int; seed = rand(rng, UInt64), workers, tol)
-            pw_int = PseudoWitnessSet(pw_int.system, pw_int.support, pw_int.map, pw_int.source_dim,
+            pw_int = PseudoWitnessSet(
+                pw_int.system, pw_int.support, pw_int.map, pw_int.source_dim,
                 pw_int.image_dim, pw_int.fiber_dim, pw_int.image_slice, pw_int.fiber_slice,
                 pw_int.images, pw_int.lifts, pw_int.lift_mode, pw_int.fiber_degree,
                 pw_int.certification, pw_int.image_boxes, pw_int.coverage,
                 tr.status, tr.error, pw_int.square,
-                vcat(pw_int.reports, [(; stage = :projected_trace, tr...)]))
+                vcat(pw_int.reports, [(; stage = :projected_trace, tr...)])
+            )
         end
-        return (; components = isempty(imgs) ? PseudoWitnessSet[] : [pw_int],
-            accounting = acct, method = :diagonal)
+        return (;
+            components = isempty(imgs) ? PseudoWitnessSet[] : [pw_int],
+            accounting = acct, method = :diagonal,
+        )
     elseif eff_method === :product_nid
         # Full fiber product NID for excess/mixed-dimension intersections
         diag_eqs = Expression[]
@@ -1280,7 +1402,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         accepted = PseudoWitnessSet[]
         for Wc in components(D_prod)
             isempty(Wc.points) && continue
-            all(pt -> _off_map_poles(PW1.map, pt[1:n1]) && _off_map_poles(π2_v2, pt[(n1+1):end]), Wc.points) || continue
+            all(pt -> _off_map_poles(PW1.map, pt[1:n1]) && _off_map_poles(π2_v2, pt[(n1 + 1):end]), Wc.points) || continue
             pw_c = pseudo_witness_set(Wc, π_prod; seed = rand(rng, UInt64), workers, tol)
             isempty(pw_c.images) && continue
             y_test = pw_c.images[1]
@@ -1310,11 +1432,13 @@ Other fields: `candidates`, `decomposition`, `accounting`, `method`.
 _pw_components(C::PseudoWitnessCollection) =
     haskey(C, :components) ? C.components : C.boundary_components
 
-Base.show(io::IO, C::PseudoWitnessCollection) = print(io, "PseudoWitnessCollection(:",
-    C.operation, ", ", _count_string(length(_pw_components(C)), "component"), ")")
+Base.show(io::IO, C::PseudoWitnessCollection) = print(
+    io, "PseudoWitnessCollection(:",
+    C.operation, ", ", _count_string(length(_pw_components(C)), "component"), ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", C::PseudoWitnessCollection)
-    _print_block(io) do io
+    return _print_block(io) do io
         comps = _pw_components(C)
         n = length(comps)
         title = C.operation === :projection_boundary ? "Projection boundary" :
@@ -1322,8 +1446,12 @@ function Base.show(io::IO, ::MIME"text/plain", C::PseudoWitnessCollection)
         _print_header(io, "$title with $n $(_plural("component", n))")
         haskey(C, :method) && println(io, "• method: ", C.method)
         if n > 0
-            rows = [[image_dim(PW), degree(PW), PW.fiber_dim, PW.fiber_degree, PW.coverage,
-                PW.trace_status] for PW in comps]
+            rows = [
+                [
+                    image_dim(PW), degree(PW), PW.fiber_dim, PW.fiber_degree, PW.coverage,
+                    PW.trace_status,
+                ] for PW in comps
+            ]
             _box_table(io, ["image dim", "degree", "fiber dim", "fiber degree", "coverage", "trace"], rows)
             println(io)
         end

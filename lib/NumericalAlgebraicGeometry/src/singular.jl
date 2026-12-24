@@ -10,9 +10,11 @@ nullvector variables `ξ` constrained strictly to `ker(L.A)` rather than expandi
 translates `L.A * x = L.b + v` preserve `ker(L.A)`, the deflated system works
 directly in parallel-slice transport, monodromy, and trace tests at high codimension.
 """
-function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
-        max_depth::Int = 4, rtol::Real = 1e-9, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+function deflate_lvz(
+        F, L::LinearSubspace, point::AbstractVector;
+        max_depth::Int = 4, rtol::Real = 1.0e-9, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     sys = _geometry_system(F)
     orig_vars = variables(sys)
     n_orig = length(orig_vars)
@@ -22,7 +24,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
     cur_sys = System(ModelKit.inline_defs(sys), orig_vars)
     cur_L = L
     cur_x = _Point(point)
-    _on_system(_sliced_system(cur_sys, cur_L), cur_x; tol = max(Float64(rtol), 1e-8)) ||
+    _on_system(_sliced_system(cur_sys, cur_L), cur_x; tol = max(Float64(rtol), 1.0e-8)) ||
         throw(ArgumentError("point is off the sliced equations"))
 
     rng = Random.Xoshiro(UInt64(seed))
@@ -64,8 +66,10 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
                     square_sys = _sliced_system(System(sq_rows, cur_vars), cur_L)
                     C_sq = certify(square_sys, [x_pol]; workers)
                     c_sq = only(certificates(C_sq))
-                    od = _confirm_overdetermined_roots(cur_sys, cur_L, [x_pol];
-                        seed = xor(UInt64(seed), UInt64(depth)), workers)
+                    od = _confirm_overdetermined_roots(
+                        cur_sys, cur_L, [x_pol];
+                        seed = xor(UInt64(seed), UInt64(depth)), workers
+                    )
                     if is_certified(c_sq) && only(od.verdicts) !== :excess_dd
                         cert = c_sq
                         x_pol = copy(c_sq.solution)
@@ -73,10 +77,14 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
                 end
             end
             if !isnothing(cert)
-                return LVZDeflation((; system = cur_sys, slice = cur_L, point = x_pol,
-                    ambient_point = x_pol[1:n_orig], cert, square = square_sys,
-                    depth, ambient_dim = n_orig, lifted_dim = n_cur, ranks,
-                    regular = true, parallel_invariant = true))
+                return LVZDeflation(
+                    (;
+                        system = cur_sys, slice = cur_L, point = x_pol,
+                        ambient_point = x_pol[1:n_orig], cert, square = square_sys,
+                        depth, ambient_dim = n_orig, lifted_dim = n_cur, ranks,
+                        regular = true, parallel_invariant = true,
+                    )
+                )
             end
         end
         depth == max_depth && break
@@ -85,7 +93,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         k_cur = n_cur - d
         k_cur > 0 || break
         K = d == 0 ? Matrix{ComplexF64}(LinearAlgebra.I, n_cur, n_cur) :
-            _nullspace(Matrix{ComplexF64}(cur_L.A); rtol = 1e-12)
+            _nullspace(Matrix{ComplexF64}(cur_L.A); rtol = 1.0e-12)
         size(K, 2) == k_cur || break
         J_cur_expr = ModelKit.jacobian(cur_sys)
         J_K = J_cur_val * K
@@ -97,11 +105,11 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         # preserves generic transversality while drastically reducing symbolic fill-in in `K * B`.
         B = zeros(ComplexF64, k_cur, q_dim)
         perm = LinearAlgebra.qr(J_K, LinearAlgebra.ColumnNorm()).p
-        @inbounds for j = 1:q_dim
+        @inbounds for j in 1:q_dim
             B[perm[j], j] = one(ComplexF64)
         end
         if q_dim < k_cur
-            @inbounds for j = 1:q_dim, i = (q_dim + 1):k_cur
+            @inbounds for j in 1:q_dim, i in (q_dim + 1):k_cur
                 B[perm[i], j] = randn(rng, ComplexF64)
             end
         end
@@ -118,7 +126,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         h_vec = randn(rng, ComplexF64, q_dim)
         h_vec ./= LinearAlgebra.norm(h_vec)
         denom = sum(h_vec[j] * ξ0[j] for j in 1:q_dim)
-        if abs(denom) < 1e-8
+        if abs(denom) < 1.0e-8
             h_vec = conj.(ξ0) ./ LinearAlgebra.norm(ξ0)
             denom = sum(h_vec[j] * ξ0[j] for j in 1:q_dim)
         end
@@ -167,10 +175,14 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
             LinearSubspace([cur_L.A zeros(ComplexF64, d, q_dim)], cur_L.b)
         cur_x = [cur_x; ξ0]
     end
-    LVZDeflation((; system = cur_sys, slice = cur_L, point = cur_x,
-        ambient_point = cur_x[1:n_orig], cert = nothing, square = nothing, depth = max_depth,
-        ambient_dim = n_orig, lifted_dim = length(cur_x), ranks, regular = false,
-        parallel_invariant = true))
+    return LVZDeflation(
+        (;
+            system = cur_sys, slice = cur_L, point = cur_x,
+            ambient_point = cur_x[1:n_orig], cert = nothing, square = nothing, depth = max_depth,
+            ambient_dim = n_orig, lifted_dim = length(cur_x), ranks, regular = false,
+            parallel_invariant = true,
+        )
+    )
 end
 
 """
@@ -183,11 +195,13 @@ regular point, or `nothing`), `square`, `depth`, `ambient_dim`, `lifted_dim`, `r
 """
 @named_result LVZDeflation
 
-Base.show(io::IO, D::LVZDeflation) = print(io, "LVZDeflation(depth ", D.depth, ", ",
-    D.regular ? "regular" : "not regular", ")")
+Base.show(io::IO, D::LVZDeflation) = print(
+    io, "LVZDeflation(depth ", D.depth, ", ",
+    D.regular ? "regular" : "not regular", ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", D::LVZDeflation)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "LVZ deflation of ", _point_string(D.ambient_point), ":")
         println(io, " • depth → ", D.depth)
         println(io, " • Jacobian ranks → ", join(D.ranks, ", "))
@@ -203,7 +217,7 @@ end
 # a point on a higher-dimensional component into a spurious isolated root.
 function _local_multiplicity_info(full, x, multiplicity; precision::Symbol = :dd)
     multiplicity >= 2 || return (; multiplicity = nothing, isolated = nothing)
-    _on_system(full, x; tol = 1e-10) || return (; multiplicity = nothing, isolated = nothing)
+    _on_system(full, x; tol = 1.0e-10) || return (; multiplicity = nothing, isolated = nothing)
     max_entries = 500_000
     max_order = 0
     for d in 1:min(5, multiplicity)
@@ -215,7 +229,7 @@ function _local_multiplicity_info(full, x, multiplicity; precision::Symbol = :dd
     # Use Bertini-style early cutout with `mult_bound = multiplicity`:
     # immediately proves non-isolation if cumulative Hilbert sum exceeds `multiplicity`.
     res = local_algebra(full, x; max_order, max_entries, mult_bound = multiplicity, precision)
-    (; multiplicity = res.multiplicity, isolated = res.isolated)
+    return (; multiplicity = res.multiplicity, isolated = res.isolated)
 end
 
 _local_multiplicity(full, x, multiplicity; precision::Symbol = :dd) =
@@ -226,11 +240,11 @@ _local_multiplicity(full, x, multiplicity; precision::Symbol = :dd) =
 # The proposed support must have the requested rank BEFORE the affine cuts.
 function _regularize_cluster(sys, support, L, x)
     vars = variables(sys)
-    zeros_at_x = findall(z -> abs(z) <= 1e-12, x)
+    zeros_at_x = findall(z -> abs(z) <= 1.0e-12, x)
     if 0 < length(zeros_at_x) <= dim(L)
         rows = [expressions(support); vars[zeros_at_x]]
         restricted = reduced_support(System(rows, vars))
-        if _on_system(restricted, x; tol = 1e-10) &&
+        if _on_system(restricted, x; tol = 1.0e-10) &&
                 size(tangent_space(restricted, x), 2) == codim(L)
             return restricted, :coordinate_stratum
         end
@@ -258,20 +272,20 @@ function _product_stratum(sys, L, x)
     n <= 16 && dim(L) <= 6 || return nothing
     vars = variables(sys)
     rows = Expression[]
-    substitutions = Dict{Variable,Expression}()
+    substitutions = Dict{Variable, Expression}()
     used = falses(n)
     for i in 1:n, j in i:n
         (used[i] || used[j]) && continue
-        z = i == j ? x[i] : x[i]*x[j]
+        z = i == j ? x[i] : x[i] * x[j]
         isfinite(z) && abs(z) < 2.0^30 || continue
         a = round(Int, real(z))
-        abs(z-a) <= 1e-10 && (i == j || a != 0) || continue
+        abs(z - a) <= 1.0e-10 && (i == j || a != 0) || continue
         if i == j
             push!(rows, vars[i] - a)
             substitutions[vars[i]] = Expression(a)
         else
-            push!(rows, vars[i]*vars[j] - a)
-            substitutions[vars[i]] = Expression(a)/vars[j]
+            push!(rows, vars[i] * vars[j] - a)
+            substitutions[vars[i]] = Expression(a) / vars[j]
         end
         used[i] = used[j] = true
     end
@@ -281,7 +295,7 @@ function _product_stratum(sys, L, x)
         g, _ = ModelKit.get_num_den(ModelKit.subs(f, substitutions))
         all(iszero, last(exponents_coefficients(g, vars))) || return nothing
     end
-    System(rows, vars)
+    return System(rows, vars)
 end
 
 function _recover_cluster(sys, support, L, full, c)
@@ -302,11 +316,11 @@ function _recover_cluster(sys, support, L, full, c)
         is_certified(cert) || return nothing
     end
     point = cert.solution
-    LinearAlgebra.norm(point - c.point, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(point, Inf)) ||
+    LinearAlgebra.norm(point - c.point, Inf) <= 1.0e-8 * max(1, LinearAlgebra.norm(point, Inf)) ||
         return nothing
     _on_system(sliced, point) || return nothing
-    _on_system(full, point; tol = 1e-10) && _on_system(sys, point; tol = 1e-10) || return nothing
-    (; point, cert, mult, tracking, action)
+    _on_system(full, point; tol = 1.0e-10) && _on_system(sys, point; tol = 1.0e-10) || return nothing
+    return (; point, cert, mult, tracking, action)
 end
 
 # A retry must preserve isolated multiple witnesses too. Compare certified
@@ -320,7 +334,7 @@ function _retains_clusters(W, first, second)
         retained = any(second.result.clusters) do other
             other.multiplicity == witness.mult || return false
             LinearAlgebra.norm(other.point - witness.point, Inf) <=
-                1e-8 * max(1, LinearAlgebra.norm(witness.point, Inf)) || return false
+                1.0e-8 * max(1, LinearAlgebra.norm(witness.point, Inf)) || return false
             new = _recover_cluster(W.system, W.support, W.slice, full, other)
             isnothing(new) && return false
             C = certify(_sliced_system(witness.tracking, W.slice), [witness.point, new.point])
@@ -328,7 +342,7 @@ function _retains_clusters(W, first, second)
         end
         retained || return false
     end
-    true
+    return true
 end
 
 # At an intersection a move through x can be singular. Test the restriction
@@ -337,15 +351,15 @@ end
 function _line_member(W, x)
     n = maximum(degrees(W.support)) + 1
     n <= 32 || return false
-    any(W.points) do p
+    return any(W.points) do p
         v = x - p
         s = max(1.0, LinearAlgebra.norm(p, Inf))
         distance = LinearAlgebra.norm(v, Inf)
-        isfinite(distance) && distance > 1e-6 * s || return false
+        isfinite(distance) && distance > 1.0e-6 * s || return false
         # A tiny chord near a tangent can make every residual small.
         # Sample at the scale of the known witness, independently of x.
         v .*= s / distance
-        all(j -> _on_system(W.support, p + cispi(2*j/n)*v; tol = 1e-11), 0:n-1)
+        all(j -> _on_system(W.support, p + cispi(2 * j / n) * v; tol = 1.0e-11), 0:(n - 1))
     end
 end
 
@@ -354,21 +368,25 @@ end
 # Start at the candidate and move ONE path to the known slice. The
 # reverse move costs degree(W) paths and also works for some special points
 # that cannot be certified as starts.
-Base.@nospecializeinfer function _returns_to_witness(W::WitnessSet, x::Vector{ComplexF64};
-    seed::Integer, alternate::Bool = false, workers::Int = 1,
-    @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+Base.@nospecializeinfer function _returns_to_witness(
+        W::WitnessSet, x::Vector{ComplexF64};
+        seed::Integer, alternate::Bool = false, workers::Int = 1,
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1
+    )
     _returns_to_witness_impl(W, x, UInt64(seed), alternate, workers, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSet,
-    x::Vector{ComplexF64}, seed::UInt64, alternate::Bool, workers::Int,
-    @nospecialize(checkpoints), checkpoint_revision::Int)
+Base.@nospecializeinfer @noinline function _returns_to_witness_impl(
+        W::WitnessSet,
+        x::Vector{ComplexF64}, seed::UInt64, alternate::Bool, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int
+    )
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     square = _witness_square(W.support, L, isnothing(W.square))
     C = certify(isnothing(square) ? _sliced_system(W.support, L) : square, [x])
     cert = only(certificates(C))
     is_certified(cert) || return false
-    LinearAlgebra.norm(cert.solution - x, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(x, Inf)) ||
+    LinearAlgebra.norm(cert.solution - x, Inf) <= 1.0e-8 * max(1, LinearAlgebra.norm(x, Inf)) ||
         return false
     tracking = W.support
     intrinsic = alternate ? true : :auto
@@ -378,29 +396,39 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
         C = certify(_sliced_system(tracking, L), [cert.solution])
         ncertified(C) == 1 || return false
     end
-    start = _witness_with_proof(W.system, tracking, L, [cert.solution], C, :supplied, :untested,
-        tracking === W.support ? square : nothing)
-    r = only(_transport_records_impl(start, W.slice, seed, workers, checkpoints,
-        checkpoint_revision, intrinsic))
+    start = _witness_with_proof(
+        W.system, tracking, L, [cert.solution], C, :supplied, :untested,
+        tracking === W.support ? square : nothing
+    )
+    r = only(
+        _transport_records_impl(
+            start, W.slice, seed, workers, checkpoints,
+            checkpoint_revision, intrinsic
+        )
+    )
     is_success(r) && r.reverse === :ok || return false
     p = r.x
     q = argmin(y -> LinearAlgebra.norm(p - y, Inf), W.points)
-    LinearAlgebra.norm(p - q, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(q, Inf)) || return false
+    LinearAlgebra.norm(p - q, Inf) <= 1.0e-8 * max(1, LinearAlgebra.norm(q, Inf)) || return false
     pair = certify(_witness_equations(W), [p, q])
     pair.classes[1] != 0 && pair.classes[1] == pair.classes[2]
 end
 
 # A component intersection or an embedded point can be singular on the
 # target slice. Accept it only as membership evidence, never as a new start.
-Base.@nospecializeinfer function _forward_member(W::WitnessSet, x::Vector{ComplexF64};
-    seed::Integer, workers::Int = 1, @nospecialize(checkpoints = nothing),
-    checkpoint_revision::Int = 1)
+Base.@nospecializeinfer function _forward_member(
+        W::WitnessSet, x::Vector{ComplexF64};
+        seed::Integer, workers::Int = 1, @nospecialize(checkpoints = nothing),
+        checkpoint_revision::Int = 1
+    )
     _forward_member_impl(W, x, UInt64(seed), workers, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
-    x::Vector{ComplexF64}, seed::UInt64, workers::Int,
-    @nospecialize(checkpoints), checkpoint_revision::Int)
+Base.@nospecializeinfer @noinline function _forward_member_impl(
+        W::WitnessSet,
+        x::Vector{ComplexF64}, seed::UInt64, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int
+    )
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     full = _sliced_system(W.support, L)
     for square in (false, true)
@@ -416,30 +444,40 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
         for r in _transport_records_impl(V, L, seed, workers, checkpoints, checkpoint_revision, :auto)
             r.reverse === :ok || continue
             verified = r.kind === :singular && !isnothing(r.endgame) &&
-                (r.endgame.confirmation in (:singular_verified, :success) ||
-                 (r.status === :singular && r.endgame.confirmation === :none &&
-                  isfinite(r.endgame.accuracy) && r.endgame.accuracy <= 1e-8))
-            (is_success(r) || verified) && _on_system(full, r.x; tol = 1e-10) || continue
-            LinearAlgebra.norm(r.x - x, Inf) <= 1e-9 * max(1, LinearAlgebra.norm(x, Inf)) &&
+                (
+                r.endgame.confirmation in (:singular_verified, :success) ||
+                    (
+                    r.status === :singular && r.endgame.confirmation === :none &&
+                        isfinite(r.endgame.accuracy) && r.endgame.accuracy <= 1.0e-8
+                )
+            )
+            (is_success(r) || verified) && _on_system(full, r.x; tol = 1.0e-10) || continue
+            LinearAlgebra.norm(r.x - x, Inf) <= 1.0e-9 * max(1, LinearAlgebra.norm(x, Inf)) &&
                 return true
         end
     end
     false
 end
 
-Base.@nospecializeinfer function _higher_witness(sets::Vector{WitnessSet}, x::Vector{ComplexF64},
-    d::Int, @nospecialize(estimate); seed::Integer, max_forward_degree::Int = 8,
-    workers::Int = 1, @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
-    _higher_witness_impl(sets, x, d, estimate, UInt64(seed), max_forward_degree, workers,
-        checkpoints, checkpoint_revision)
+Base.@nospecializeinfer function _higher_witness(
+        sets::Vector{WitnessSet}, x::Vector{ComplexF64},
+        d::Int, @nospecialize(estimate); seed::Integer, max_forward_degree::Int = 8,
+        workers::Int = 1, @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1
+    )
+    _higher_witness_impl(
+        sets, x, d, estimate, UInt64(seed), max_forward_degree, workers,
+        checkpoints, checkpoint_revision
+    )
 end
 
-Base.@nospecializeinfer @noinline function _higher_witness_impl(sets::Vector{WitnessSet},
-    x::Vector{ComplexF64}, d::Int, @nospecialize(estimate), seed::UInt64,
-    max_forward_degree::Int, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int)
-    candidates = [i for (i,W) in enumerate(sets) if dim(W) > d && _on_system(W.support, x)]
+Base.@nospecializeinfer @noinline function _higher_witness_impl(
+        sets::Vector{WitnessSet},
+        x::Vector{ComplexF64}, d::Int, @nospecialize(estimate), seed::UInt64,
+        max_forward_degree::Int, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int
+    )
+    candidates = [i for (i, W) in enumerate(sets) if dim(W) > d && _on_system(W.support, x)]
     # The local dimension on a randomized slice is only a hint.
-    sort!(candidates; by = i -> dim(sets[i])-d != estimate)
+    sort!(candidates; by = i -> dim(sets[i]) - d != estimate)
     for i in candidates
         W = sets[i]
         _returns_to_witness_impl(W, x, seed, false, workers, checkpoints, checkpoint_revision) && return (i, :membership)
@@ -457,15 +495,19 @@ Base.@nospecializeinfer @noinline function _higher_witness_impl(sets::Vector{Wit
     nothing
 end
 
-Base.@nospecializeinfer function _resolve_slice(W::WitnessSet, @nospecialize(report),
-    higher::Vector{WitnessSet}; seed::Integer, workers::Int,
-    @nospecialize(checkpoints), checkpoint_revision::Int)
+Base.@nospecializeinfer function _resolve_slice(
+        W::WitnessSet, @nospecialize(report),
+        higher::Vector{WitnessSet}; seed::Integer, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int
+    )
     _resolve_slice_impl(W, report, higher, UInt64(seed), workers, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
-    @nospecialize(report), higher::Vector{WitnessSet}, seed::UInt64, workers::Int,
-    @nospecialize(checkpoints), checkpoint_revision::Int)
+Base.@nospecializeinfer @noinline function _resolve_slice_impl(
+        W::WitnessSet,
+        @nospecialize(report), higher::Vector{WitnessSet}, seed::UInt64, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int
+    )
     sys, support, L = W.system, W.support, W.slice
     full = _sliced_system(support, L)
     statuses = copy(report.statuses)
@@ -473,8 +515,10 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
     groups = NamedTuple[]
     boxes = copy(certificates(_witness_certificates(W)))
     function check_membership(indices, x, estimate)
-        hit = _higher_witness_impl(higher, x, dim(W), estimate, seed, 8, workers,
-            checkpoints, checkpoint_revision)
+        hit = _higher_witness_impl(
+            higher, x, dim(W), estimate, seed, 8, workers,
+            checkpoints, checkpoint_revision
+        )
         isnothing(hit) && return
         j, action = hit
         statuses[indices] .= :higher_dimensional
@@ -486,12 +530,12 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
         statuses[i] === :unresolved || continue
         r = report.result.records[i]
         r.reverse in (:failed, :mismatch) && continue
-        _on_system(full, r.x; tol = 1e-10) || continue
+        _on_system(full, r.x; tol = 1.0e-10) || continue
         check_membership([i], r.x, nothing)
     end
     clusters = report.result.clusters
     for (index, c) in enumerate(clusters)
-        index % 16 == 0 && _progress_batch(:singular, index-1, length(clusters))
+        index % 16 == 0 && _progress_batch(:singular, index - 1, length(clusters))
         c.consistent && all(i -> statuses[i] === :singular, c.members) || continue
         _on_system(full, c.point) || continue
         recovered = _recover_cluster(sys, support, L, full, c)
@@ -513,15 +557,25 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
         push!(groups[j].points, point)
         statuses[c.members] .= :deflated
         set_index = j + !isempty(W.points)
-        push!(decisions, (; indices = c.members, action, multiplicity = mult,
-            witness_set = length(higher) + set_index, point = length(groups[j].points)))
+        push!(
+            decisions, (;
+                indices = c.members, action, multiplicity = mult,
+                witness_set = length(higher) + set_index, point = length(groups[j].points),
+            )
+        )
     end
-    _progress(:resolution; dimension = dim(W), recovered = sum(g -> length(g.points), groups; init = 0),
-        higher = count(==(:higher_dimensional), statuses), unresolved = count(!_resolved_path, statuses))
+    _progress(
+        :resolution; dimension = dim(W), recovered = sum(g -> length(g.points), groups; init = 0),
+        higher = count(==(:higher_dimensional), statuses), unresolved = count(!_resolved_path, statuses)
+    )
     coverage = all(_resolved_path, statuses) ? :numerical : :partial
     result = WitnessSet[]
-    isempty(W.points) || push!(result, WitnessSet(sys, support, L, W.points, W.certification,
-        coverage, W.trace_status, W.square))
+    isempty(W.points) || push!(
+        result, WitnessSet(
+            sys, support, L, W.points, W.certification,
+            coverage, W.trace_status, W.square
+        )
+    )
     for group in groups
         push!(result, _checked_set(sys, group.tracking, L, group.points; coverage, workers))
     end

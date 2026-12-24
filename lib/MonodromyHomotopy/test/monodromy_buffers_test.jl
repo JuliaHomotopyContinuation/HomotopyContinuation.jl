@@ -22,18 +22,20 @@ using Test, Random, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHo
         @test (@allocated MonodromyHomotopy._load_starts!(batch, pool)) == 0
 
         opts = MonodromyOptions(graph = :K4)
-        G = MonodromyHomotopy._build_initial_graph(1, p, opts, Random.Xoshiro(42);
+        G = MonodromyHomotopy._build_initial_graph(
+            1, p, opts, Random.Xoshiro(42);
             pool_mode = :kantorovich, cert_level = :mild, auto_escalate_arb = false,
-            F_cert = nothing, homogeneous_p = false, graph_kind = :K4, protected_node = 1)
+            F_cert = nothing, homogeneous_p = false, graph_kind = :K4, protected_node = 1
+        )
         G.nodes[1].pool = pool
         edge = G.edges[1]
         edge.γ_u = 1.0 + 1.0im
-        append!(edge.repair_queue, [(true,1), (false,1), (true,2), (true,3)])
+        append!(edge.repair_queue, [(true, 1), (false, 1), (true, 2), (true, 3)])
         job = MonodromyHomotopy._checkout_repair_job!(G, 2, batch)
         @test job.eid == 1 && job.is_fwd && job.is_repair
-        @test job.src_oids == [1,2] && job.starts == [[4],[3]]
+        @test job.src_oids == [1, 2] && job.starts == [[4], [3]]
         @test job.p_src == [1 + im] && job.p_dst == G.nodes[2].p
-        @test edge.repair_queue == [(false,1), (true,3)]
+        @test edge.repair_queue == [(false, 1), (true, 3)]
         @test job.p_dst !== G.nodes[2].p
         # The next checkout reuses both parameter arrays in the other direction.
         push!(G.nodes[2].pool.points, ComplexF64[7])
@@ -42,12 +44,12 @@ using Test, Random, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHo
         @test !back.is_fwd && back.starts == [[7]]
         @test back.p_src === job.p_src && back.p_dst === job.p_dst
         @test back.p_src == G.nodes[2].p && back.p_dst == [1 + im]
-        @test edge.repair_queue == [(true,3)]
+        @test edge.repair_queue == [(true, 3)]
     end
 
     @testset "Endpoint lifetime and batch slot reuse" begin
         @var x p
-        F = InterpretedSystem(System([x^2-p], [x], [p]))
+        F = InterpretedSystem(System([x^2 - p], [x], [p]))
         a, b = ComplexF64[1], ComplexF64[4]
         opts = TrackerOptions()
         w = only(MonodromyHomotopy._make_monodromy_workers(F, a, opts, opts, true, 1, nothing, false))
@@ -59,19 +61,23 @@ using Test, Random, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHo
         @test all(i -> xs[i] !== starts[i], 1:m)
         @test length(Set(objectid.(xs))) == m
         # Keep a pool entry and a certificate across subsequent chunks.
-        prep = MonodromyHomotopy._prepare_candidate(:certified, :mild, false, true, [1.0], true,
-            w.cc, w.dc, xs[1], nothing, b)
+        prep = MonodromyHomotopy._prepare_candidate(
+            :certified, :mild, false, true, [1.0], true,
+            w.cc, w.dc, xs[1], nothing, b
+        )
         @test prep.ok && prep.cert.certified
         pool = MonodromyHomotopy.FiberPool(1, b)
         @test first(MonodromyHomotopy._commit_candidate!(pool, prep, 1, w.cc, w.cand_buf)) == :new
         box = copy(prep.cert.uniqueness)
-        @test only(box).r >= 1e-8
+        @test only(box).r >= 1.0e-8
         MonodromyHomotopy._worker_track_chunk!(w, starts[1:11], a, b, true)
         MonodromyHomotopy._worker_track_chunk!(w, starts, a, ComplexF64[9], false)
         @test all(i -> w.sink.results[i].x === xs[i], 1:m)
         @test all(i -> xs[i] ≈ 3 .* starts[i], 1:m)
-        again = MonodromyHomotopy._prepare_candidate(:certified, :mild, false, true, [1.0], true,
-            w.cc, w.dc, xs[1], nothing, ComplexF64[9])
+        again = MonodromyHomotopy._prepare_candidate(
+            :certified, :mild, false, true, [1.0], true,
+            w.cc, w.dc, xs[1], nothing, ComplexF64[9]
+        )
         @test again.ok && again.cert.certified
         @test only(pool.points) ≈ [2]
         @test only(pool.certs).solution ≈ [2]
@@ -79,8 +85,10 @@ using Test, Random, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHo
         @test again.cert.uniqueness !== prep.cert.uniqueness
         # Force refinement after the initial Krawczyk check fails.
         rough = ComplexF64[3]
-        quick = MonodromyHomotopy.certify_endpoint!(w.cc, rough, b, 1; level = :mild,
-            pre_refined = true, refine_solution = false)
+        quick = MonodromyHomotopy.certify_endpoint!(
+            w.cc, rough, b, 1; level = :mild,
+            pre_refined = true, refine_solution = false
+        )
         @test !quick.certified
         c = MonodromyHomotopy.certify_endpoint!(w.cc, rough, b, 1; level = :mild, pre_refined = true)
         @test c.certified && c.solution ≈ [2]
@@ -104,10 +112,10 @@ end
         arr = fwd ? e.fwd : e.bwd
         pending = fwd ? e.pending_fwd : e.pending_bwd
         original = copy(pending)
-        arr[1:w-1] .= -1
+        arr[1:(w - 1)] .= -1
         @test MonodromyHomotopy._edge_pending_count(e, fwd) == w + 1
         @test MonodromyHomotopy._edge_pending_count(e, fwd, w) == w
-        arr[w:w+1] .= 1
+        arr[w:(w + 1)] .= 1
         @test MonodromyHomotopy._edge_pending_count(e, fwd, w) == w - 1
         # A repair can release an entry previously skipped by the count.
         arr[w] = 0
@@ -120,9 +128,11 @@ end
     hc = MonodromyHomotopy
     opts = MonodromyOptions(graph = :arc_grid, expected = 20, workers = 4)
     for fwd in (true, false)
-        G = MonodromyHomotopy._build_initial_graph(1, ComplexF64[1], opts, Random.Xoshiro(42);
+        G = MonodromyHomotopy._build_initial_graph(
+            1, ComplexF64[1], opts, Random.Xoshiro(42);
             pool_mode = :kantorovich, cert_level = :mild, auto_escalate_arb = false,
-            F_cert = nothing, homogeneous_p = false, graph_kind = :arc_grid, protected_node = 1)
+            F_cert = nothing, homogeneous_p = false, graph_kind = :arc_grid, protected_node = 1
+        )
         for node in G.nodes
             append!(node.pool.points, [ComplexF64[i] for i in 1:4])
             append!(node.pool.orbit_rep_point, 1:4)

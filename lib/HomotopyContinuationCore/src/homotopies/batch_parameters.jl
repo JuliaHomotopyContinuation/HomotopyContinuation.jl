@@ -25,7 +25,7 @@ function can_batch_track(H::ParameterHomotopy, options::TrackerOptions)
     trl !== nothing && trl.g ≤ BATCH_MAX_DENSE_N && return true
     bl = banded_layout(F_int)
     bl !== nothing && (bl.kl + bl.ku) ≤ BATCH_MAX_DENSE_N && return true
-    !WASM_BUILD && n ≤ BATCH_MAX_SLOT_N && H.F isa ModelKit.InterpretedSystem
+    return !WASM_BUILD && n ≤ BATCH_MAX_SLOT_N && H.F isa ModelKit.InterpretedSystem
 end
 
 function init_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy)
@@ -34,29 +34,35 @@ function init_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy)
     resize!(W.qH, np); copyto!(W.qH, H.q)
     resize!(W.pq, np)
     resize!(W.p_slope_sc, np)
-    @inbounds for j = 1:np
+    @inbounds for j in 1:np
         W.pq[j] = H.p[j] - H.q[j]
     end
     W.slope_gen = 0
-    nothing
+    return nothing
 end
 
-function batch_taylor!(A::_ArcBatch, H::ParameterHomotopy, order::Val, tx;
-        incremental::Bool = false)
+function batch_taylor!(
+        A::_ArcBatch, H::ParameterHomotopy, order::Val, tx;
+        incremental::Bool = false
+    )
     ModelKit._arc_predict!(A.u8, A.tapes, order, tx, A.tp_arc)
-    nothing
+    return nothing
 end
 
-@inline function pack_batch_homotopy!(A::_ArcBatch, H::ParameterHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
+@inline function pack_batch_homotopy!(
+        A::_ArcBatch, H::ParameterHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
+    )
     _pack_arc_params!(A, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
-    nothing
+    return nothing
 end
 
 # Fill 8-wide chord parameters at remaining chord fractions `r_buf[1..8]` matching `set_line!`
 # directly into `dest[offset + j]`.
-function _pack_batch_params_into!(dest::Vector{ComplexVec8}, offset::Int,
-        W::BatchWorkspace, ca::Float64, cb::Float64, is_chord::Bool)
+function _pack_batch_params_into!(
+        dest::Vector{ComplexVec8}, offset::Int,
+        W::BatchWorkspace, ca::Float64, cb::Float64, is_chord::Bool
+    )
     r_buf = W.r_buf
     pq = W.pq
     pH, qH = W.pH, W.qH
@@ -67,9 +73,9 @@ function _pack_batch_params_into!(dest::Vector{ComplexVec8}, offset::Int,
         fp_tup = ntuple(w -> (c_tup[w] - 1.0)^2 < c_tup[w] * c_tup[w], lanes)
         s_tup = ntuple(w -> ifelse(fp_tup[w], c_tup[w] - 1.0, c_tup[w]), lanes)
         all_fp = fp_tup[1] & fp_tup[2] & fp_tup[3] & fp_tup[4] &
-                 fp_tup[5] & fp_tup[6] & fp_tup[7] & fp_tup[8]
+            fp_tup[5] & fp_tup[6] & fp_tup[7] & fp_tup[8]
         any_fp = fp_tup[1] | fp_tup[2] | fp_tup[3] | fp_tup[4] |
-                 fp_tup[5] | fp_tup[6] | fp_tup[7] | fp_tup[8]
+            fp_tup[5] | fp_tup[6] | fp_tup[7] | fp_tup[8]
         if all_fp
             for j in eachindex(pq)
                 pj = pH[j]; dq = pq[j]
@@ -105,36 +111,42 @@ function _pack_batch_params_into!(dest::Vector{ComplexVec8}, offset::Int,
             end
         end
     end
-    dest
+    return dest
 end
 
-@inline function _pack_batch_params!(W::BatchWorkspace,
-        ca::Float64, cb::Float64, is_chord::Bool)
+@inline function _pack_batch_params!(
+        W::BatchWorkspace,
+        ca::Float64, cb::Float64, is_chord::Bool
+    )
     W.p_in_jac = false
-    _pack_batch_params_into!(W.p8, 0, W, ca, cb, is_chord)
+    return _pack_batch_params_into!(W.p8, 0, W, ca, cb, is_chord)
 end
 
-function _set_chord_slopes!(W::BatchWorkspace,
-        ca::Float64, cb::Float64, is_chord::Bool)
+function _set_chord_slopes!(
+        W::BatchWorkspace,
+        ca::Float64, cb::Float64, is_chord::Bool
+    )
     raw_D = reinterpret(reshape, Float64, W.tp_lin.data) # (16, 2, np)
     p_sc = W.p_slope_sc
     d = ca - cb
     pH, qH = W.pH, W.qH
-    @inbounds for j = 1:W.np
+    @inbounds for j in 1:W.np
         sl = is_chord ? (-d * W.pq[j]) : (qH[j] - pH[j])
         p_sc[j] = sl
         sr, si = real(sl), imag(sl)
-        @simd ivdep for w = 1:BATCH_W
-            raw_D[w, 2, j]           = sr
+        @simd ivdep for w in 1:BATCH_W
+            raw_D[w, 2, j] = sr
             raw_D[BATCH_W + w, 2, j] = si
         end
     end
     W.slope_gen = Threads.atomic_add!(_SLOPE_GEN_COUNTER, 1) + 1
-    nothing
+    return nothing
 end
 
-@inline set_batch_chord!(W::BatchWorkspace, ::ParameterHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool) =
+@inline set_batch_chord!(
+    W::BatchWorkspace, ::ParameterHomotopy,
+    ca::Float64, cb::Float64, is_chord::Bool
+) =
     _set_chord_slopes!(W, ca, cb, is_chord)
 
 # Curved edges carry per-coordinate quadratic arc weights `_arc_weight(j)`.
@@ -170,7 +182,7 @@ function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::
             tp[4, j] = zero(eltype(tp))
         end
     end
-    W.p8
+    return W.p8
 end
 
 @inline function _geo_param_lane(pj::ComplexF64, qj::ComplexF64, Lj::ComplexF64, cw::Float64)
@@ -185,8 +197,10 @@ end
     end
 end
 
-function _pack_geo_taylor_from_p8!(W::BatchWorkspace, H::ParameterHomotopy,
-        ca::Float64, cb::Float64)
+function _pack_geo_taylor_from_p8!(
+        W::BatchWorkspace, H::ParameterHomotopy,
+        ca::Float64, cb::Float64
+    )
     d = ca - cb
     p8 = W.p8
     tp = W.tp_arc.data
@@ -208,20 +222,22 @@ function _pack_geo_taylor_from_p8!(W::BatchWorkspace, H::ParameterHomotopy,
             tp[4, j] = z
         end
     end
-    nothing
+    return nothing
 end
 
 # Keep the eight lane evaluations explicit. Replacing them with a tuple map
 # can change the rounding of the Taylor coefficients on ARM.
-function _pack_geo_params!(W::BatchWorkspace, H::ParameterHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
+function _pack_geo_params!(
+        W::BatchWorkspace, H::ParameterHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
+    )
     d = ca - cb
     r = W.r_buf
     lanes = Val(BATCH_W)
     c = ntuple(w -> @inbounds(is_chord ? (r[w] == 1.0 ? ca : muladd(r[w], d, cb)) : r[w]), lanes)
     c1 = c[1]
     all_same = (c[2] == c1) & (c[3] == c1) & (c[4] == c1) &
-               (c[5] == c1) & (c[6] == c1) & (c[7] == c1) & (c[8] == c1)
+        (c[5] == c1) & (c[6] == c1) & (c[7] == c1) & (c[8] == c1)
     pH, qH, pq = W.pH, W.qH, W.pq
     geo, L = H.geo, H.L
     p8 = W.p8
@@ -265,14 +281,18 @@ function _pack_geo_params!(W::BatchWorkspace, H::ParameterHomotopy,
             else
                 pjr, pji = reim(pj); qjr, qji = reim(qj); dqr, dqi = reim(dq)
                 ComplexVec8(
-                    ntuple(w -> begin
-                        cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
-                        muladd(ifelse(fp, cw - 1.0, cw), dqr, ifelse(fp, pjr, qjr))
-                    end, lanes),
-                    ntuple(w -> begin
-                        cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
-                        muladd(ifelse(fp, cw - 1.0, cw), dqi, ifelse(fp, pji, qji))
-                    end, lanes),
+                    ntuple(
+                        w -> begin
+                            cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
+                            muladd(ifelse(fp, cw - 1.0, cw), dqr, ifelse(fp, pjr, qjr))
+                        end, lanes
+                    ),
+                    ntuple(
+                        w -> begin
+                            cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
+                            muladd(ifelse(fp, cw - 1.0, cw), dqi, ifelse(fp, pji, qji))
+                        end, lanes
+                    ),
                 )
             end
             p8[j] = a8
@@ -284,11 +304,13 @@ function _pack_geo_params!(W::BatchWorkspace, H::ParameterHomotopy,
             end
         end
     end
-    p8
+    return p8
 end
 
-@inline function pack_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
+@inline function pack_batch_homotopy!(
+        W::BatchWorkspace, H::ParameterHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
+    )
     W.p_in_jac = false
     if _curved(H)
         _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
@@ -298,18 +320,20 @@ end
         return nothing
     end
     _pack_batch_params!(W, ca, cb, is_chord)
-    if for_taylor && !(W.F_int isa ModelKit.InterpretedSystem &&
-            (W.F_int.cache.f64.eval.sequence.is_poly_ops || W.F_int.cache.f64.eval.sequence.is_rat_ops))
+    if for_taylor && !(
+            W.F_int isa ModelKit.InterpretedSystem &&
+                (W.F_int.cache.f64.eval.sequence.is_poly_ops || W.F_int.cache.f64.eval.sequence.is_rat_ops)
+        )
         raw_tp = reinterpret(reshape, Float64, W.tp_lin.data)
         raw_p = reinterpret(reshape, Float64, W.p8)
-        @inbounds for j = 1:W.np
-            @simd ivdep for w = 1:BATCH_W
-                raw_tp[w, 1, j]           = raw_p[w, j]
+        @inbounds for j in 1:W.np
+            @simd ivdep for w in 1:BATCH_W
+                raw_tp[w, 1, j] = raw_p[w, j]
                 raw_tp[BATCH_W + w, 1, j] = raw_p[BATCH_W + w, j]
             end
         end
     end
-    nothing
+    return nothing
 end
 
 @inline function batch_eval_and_jac!(W::BatchWorkspace, ::ParameterHomotopy)
@@ -319,7 +343,7 @@ end
     else
         ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, W.p8)
     end
-    nothing
+    return nothing
 end
 
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
@@ -342,11 +366,13 @@ end
     else
         ModelKit.taylor!(W.u8, Val(3), W.F_int, W.tx3, W.tp_arc; incremental)
     end
-    nothing
+    return nothing
 end
 
-@inline function batch_taylor!(W::BatchWorkspace, H::ParameterHomotopy, ::Val{K}, tx;
-        incremental::Bool = false) where {K}
+@inline function batch_taylor!(
+        W::BatchWorkspace, H::ParameterHomotopy, ::Val{K}, tx;
+        incremental::Bool = false
+    ) where {K}
     if _curved(H) || H.path === :geometric
         Base.inferencebarrier(_batch_taylor_arc!)(W, K, incremental)
     elseif W.F_int isa ModelKit.InterpretedSystem
@@ -355,11 +381,15 @@ end
             if W.p_in_jac
                 jac = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8}).jac
                 p0_off = first(jac.sequence.parameters_range) - 1
-                ModelKit.execute_linear_predictor_fast!(W.u8, Val(K), tape, tx, jac.tape,
-                    W.p_slope_sc, (objectid(W), W.slope_gen), incremental, p0_off)
+                ModelKit.execute_linear_predictor_fast!(
+                    W.u8, Val(K), tape, tx, jac.tape,
+                    W.p_slope_sc, (objectid(W), W.slope_gen), incremental, p0_off
+                )
             else
-                ModelKit.execute_linear_predictor_fast!(W.u8, Val(K), tape, tx, W.p8,
-                    W.p_slope_sc, (objectid(W), W.slope_gen), incremental, 0)
+                ModelKit.execute_linear_predictor_fast!(
+                    W.u8, Val(K), tape, tx, W.p8,
+                    W.p_slope_sc, (objectid(W), W.slope_gen), incremental, 0
+                )
             end
         else
             ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, W.tp_lin; incremental)
@@ -367,14 +397,14 @@ end
     else
         ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, W.tp_lin; incremental)
     end
-    nothing
+    return nothing
 end
 
 # The Jacobian tape can own the only copy of the current parameters.
 # Repeated chord corrections may reuse the previous transfer to the value tape.
 @inline function _batch_values!(A::_ArcBatch, u, x, first_call)
     ModelKit.execute!(u, A.tapes.eval, x, A.p8)
-    nothing
+    return nothing
 end
 
 @inline function _batch_values!(W::BatchWorkspace, u, x, first_call)
@@ -399,13 +429,13 @@ end
         W.p_in_jac = false
     end
     ModelKit.execute!(u, ev, x, W.p8)
-    nothing
+    return nothing
 end
 
 @inline function batch_eval_chord!(W::_BatchBuffers, first_call::Bool = true)
     _batch_values!(W, W.u8, W.x8, first_call)
     W isa BatchWorkspace && _scale_u!(W)
-    nothing
+    return nothing
 end
 
 @inline batch_eval_probe!(W::_BatchBuffers, u, x) = _batch_values!(W, u, x, true)
@@ -438,7 +468,7 @@ end
         end
         pack_batch_homotopy!(W, H, ca, cb, is_chord, true)
     end
-    incremental_rows
+    return incremental_rows
 end
 
 # Large linear parameter vectors can go straight into a fused Jacobian tape.
@@ -449,17 +479,21 @@ end
         _is_param_homotopy(A.homotopy) && !_is_curved_param(A.homotopy) &&
         A.F_int isa ModelKit.InterpretedSystem &&
         (A.F_int.cache.f64.eval.sequence.is_poly_ops || A.F_int.cache.f64.eval.sequence.is_rat_ops) &&
-        (lu8.tag == BLU_SPLIT || lu8.tag == BLU_QR || lu8.tag == BLU_CONST_ROW ||
-         A.tri_schur_input !== nothing || A.block_schur_input !== nothing ||
-         A.schur_input !== nothing || A.banded_input !== nothing)
+        (
+        lu8.tag == BLU_SPLIT || lu8.tag == BLU_QR || lu8.tag == BLU_CONST_ROW ||
+            A.tri_schur_input !== nothing || A.block_schur_input !== nothing ||
+            A.schur_input !== nothing || A.banded_input !== nothing
+    )
     if direct_p
         jac = ModelKit.tapes(A.F_int.cache, Vector{ComplexVec8}).jac
         if jac.fused !== nothing && !jac.sequence.has_param_stage && !jac.sequence.has_t_stage
-            _pack_batch_params_into!(jac.tape, first(jac.sequence.parameters_range) - 1,
-                A, cfg.ca, cfg.cb, cfg.is_chord)
+            _pack_batch_params_into!(
+                jac.tape, first(jac.sequence.parameters_range) - 1,
+                A, cfg.ca, cfg.cb, cfg.is_chord
+            )
             A.p_in_jac = true
             return nothing
         end
     end
-    pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
+    return pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
 end

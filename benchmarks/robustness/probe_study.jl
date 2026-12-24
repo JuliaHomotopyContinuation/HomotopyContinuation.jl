@@ -16,12 +16,14 @@ println(stderr, "Experimental tracker on PR 764: ", mode)
     @inline _check_probe(r::RegularPathOptions, st) = r.triggered_probe
     function _active_rules(H, opts)
         opts.trust_region && _pade_predictor(opts) && opts.β_τ > 0 &&
-            size(H,1) >= size(H,2) >= 1 || return _REGULAR_OFF
+            size(H, 1) >= size(H, 2) >= 1 || return _REGULAR_OFF
         !UNIFORM_PROBE && opts.β_τ > 0.8 && return _REGULAR_OFF
         o = opts.β_τ > 0.8 ? _safety_only(opts.regular) : opts.regular
         enabled = PROBE_STUDY !== :none && o.triggered_probe && _can_probe(H)
-        with_options(o; first_probe=enabled, triggered_probe=enabled,
-                     newton_det_guard=false, det_slope=false)
+        return with_options(
+            o; first_probe = enabled, triggered_probe = enabled,
+            newton_det_guard = false, det_slope = false
+        )
     end
 
     # Compute the radius at commit. A rejected trial can overwrite f.trial.
@@ -41,7 +43,7 @@ println(stderr, "Experimental tracker on PR 764: ", mode)
             p.last_h = ratio > 1 ? h / (sqrt(ratio) - 1) : Inf
         end
         p.signature, f.trial = f.trial, p.signature
-        nothing
+        return nothing
     end
 
     # For a fixed diagonal scale D and direction v, getz is the difference
@@ -50,7 +52,7 @@ println(stderr, "Experimental tracker on PR 764: ", mode)
         f = _fixed_probe(st)
         f === nothing && return false
         a = st.history.signature
-        is_init && resize!(a,length(w))
+        is_init && resize!(a, length(w))
         cross = prev = curr = 0.0
         flip = false
         for i in eachindex(w)
@@ -59,7 +61,7 @@ println(stderr, "Experimental tracker on PR 764: ", mode)
                 a[i] = b
             else
                 f.trial[i] = b
-                dot = real(conj(a[i])*b)
+                dot = real(conj(a[i]) * b)
                 cross += dot
                 prev += abs2(a[i])
                 curr += abs2(b)
@@ -67,7 +69,7 @@ println(stderr, "Experimental tracker on PR 764: ", mode)
             end
         end
         is_init && return false
-        PROBE_STUDY === :global ? cross < 0 && min(prev,curr) > eps(Float64) : flip
+        return PROBE_STUDY === :global ? cross < 0 && min(prev, curr) > eps(Float64) : flip
     end
 end
 
@@ -86,7 +88,7 @@ if mode in (:power, :growth, :conjugate)
         # If a response L grows like 1/d, then L_now/L_prev = 1 + h_prev/d.
         function probe_growth_radius(st)
             p = st.history
-            (p === nothing || p.last_h <= 0) ? Inf : p.last_h
+            return (p === nothing || p.last_h <= 0) ? Inf : p.last_h
         end
 
         # Use the original proposal and precision rules. Change only the
@@ -103,10 +105,10 @@ if mode in (:power, :growth, :conjugate)
                 elseif rules.forward_small_radius && τ_fwd < τ
                     step = min(step, st.β_eff * τ_fwd)
                 end
-                cap = max(0.9*ρ, τ/3)
+                cap = max(0.9 * ρ, τ / 3)
                 if PROBE_STUDY === :power
                     m = _regular_moments_scaled(X, w)[2]
-                    if real(z) > 0 && real(conj(z)*m) > 0
+                    if real(z) > 0 && real(conj(z) * m) > 0
                         cap = 0.9 / abs(z)
                     end
                 elseif rules.triggered_probe
@@ -119,7 +121,7 @@ if mode in (:power, :growth, :conjugate)
             if rules.forward_small_radius && !_singular_target(z, st.r, at_target)
                 step = _guarded_limit_fwd(step, τ_fwd, opts.newton_tol)
             end
-            step, q, has_q, τ_fwd, promote
+            return step, q, has_q, τ_fwd, promote
         end
     end
 end

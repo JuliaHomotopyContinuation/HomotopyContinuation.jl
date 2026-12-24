@@ -47,33 +47,38 @@ struct NewtonPolytopeOracle
 end
 
 function Base.show(io::IO, O::NewtonPolytopeOracle)
-    print(io, "NewtonPolytopeOracle(ambient_dim=", O.k, ", degree=", O.deg, ")")
+    return print(io, "NewtonPolytopeOracle(ambient_dim=", O.k, ", degree=", O.deg, ")")
 end
 
 """Result of one Hauenstein-Sottile / Brysiewicz direction query `O(ω)`."""
 struct PolytopeOracleResult
     status::Symbol                   # :vertex | :face | :eep | :inconclusive
     direction::Vector{Float64}
-    vertex::Union{Nothing,Vector{Int}} # exact vertex if :vertex, or min(P_ω) if :face
+    vertex::Union{Nothing, Vector{Int}} # exact vertex if :vertex, or min(P_ω) if :face
     beta_inf::Int                    # count of paths diverging to ∞ in s (d - |β| for vertex)
     other_roots::Vector{ComplexF64}  # finite non-target roots (nonempty iff :face)
     unresolved::Int
 end
 
 function Base.show(io::IO, r::PolytopeOracleResult)
-    print(io, "PolytopeOracleResult(", r.status,
+    return print(
+        io, "PolytopeOracleResult(", r.status,
         isnothing(r.vertex) ? "" : ", β=$(r.vertex)",
         ", β_∞=", r.beta_inf,
         isempty(r.other_roots) ? "" : ", other_roots=$(length(r.other_roots))",
-        r.unresolved > 0 ? ", unresolved=$(r.unresolved)" : "", ")")
+        r.unresolved > 0 ? ", unresolved=$(r.unresolved)" : "", ")"
+    )
 end
 
 # Check that PW is a reduced hypersurface: image_dim == target_dim - 1 and rank(J_F) equals
 # the codimension at every representative lift.
-function _verify_reduced_hypersurface(PW::PseudoWitnessSet; rtol::Real = 1e-8)
+function _verify_reduced_hypersurface(PW::PseudoWitnessSet; rtol::Real = 1.0e-8)
     k = target_dim(PW)
-    PW.image_dim == k - 1 || throw(ArgumentError(
-        "the Newton polytope oracle requires a hypersurface (image_dim == target_dim - 1); got image_dim=$(PW.image_dim), target_dim=$k"))
+    PW.image_dim == k - 1 || throw(
+        ArgumentError(
+            "the Newton polytope oracle requires a hypersurface (image_dim == target_dim - 1); got image_dim=$(PW.image_dim), target_dim=$k"
+        )
+    )
     reps = _representative_lifts(PW)
     isempty(reps) && throw(ArgumentError("PseudoWitnessSet has no witness points"))
     n = source_dim(PW.map)
@@ -87,11 +92,14 @@ function _verify_reduced_hypersurface(PW::PseudoWitnessSet; rtol::Real = 1e-8)
         ModelKit.evaluate_and_jacobian!(u, J, F_interp, x, nothing)
         r, _, _ = _robust_numerical_rank(J; rtol)
         if r < expected_rank
-            throw(ArgumentError(
-                "non-reduced source component detected at witness $idx (rank(J_F)=$r < codim=$expected_rank); deflate or radicalize before building the oracle"))
+            throw(
+                ArgumentError(
+                    "non-reduced source component detected at witness $idx (rank(J_F)=$r < codim=$expected_rank); deflate or radicalize before building the oracle"
+                )
+            )
         end
     end
-    true
+    return true
 end
 
 """
@@ -101,8 +109,10 @@ Construct a reusable Hauenstein-Sottile / Brysiewicz Newton polytope oracle for 
 reduced hypersurface `PseudoWitnessSet` (`image_dim == target_dim - 1`).
 Pre-tracks the `deg(H)` witnesses once to the generic toric line `ℓ_i(s) = a_i s - b_i`.
 """
-function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+function newton_polytope_oracle(
+        PW::PseudoWitnessSet; seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     _verify_reduced_hypersurface(PW)
     rng = Random.Xoshiro(seed)
     vars = variables(PW.support)
@@ -158,23 +168,32 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
 
     q_start = vcat(u0, d0)
     q_end = vcat(-b, a)
-    R = solve(ParameterHomotopy(F_move, q_start, q_end), init_states;
-        targets = :regular, verify = :all, certify = :none, workers, progress = nothing)
+    R = solve(
+        ParameterHomotopy(F_move, q_start, q_end), init_states;
+        targets = :regular, verify = :all, certify = :none, workers, progress = nothing
+    )
     base_states = _Point[r.x for r in R.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
     if length(base_states) != deg
         # Retry via random intermediate line
         u_mid = randn(rng, ComplexF64, k)
         d_mid = randn(rng, ComplexF64, k); d_mid ./= LinearAlgebra.norm(d_mid)
         q_mid = vcat(u_mid, d_mid)
-        R1 = solve(ParameterHomotopy(F_move, q_start, q_mid), init_states;
-            targets = :regular, verify = :none, certify = :none, workers, progress = nothing)
+        R1 = solve(
+            ParameterHomotopy(F_move, q_start, q_mid), init_states;
+            targets = :regular, verify = :none, certify = :none, workers, progress = nothing
+        )
         mid_pts = _Point[r.x for r in R1.records if is_success(r)]
-        R2 = solve(ParameterHomotopy(F_move, q_mid, q_end), mid_pts;
-            targets = :regular, verify = :none, certify = :none, workers, progress = nothing)
+        R2 = solve(
+            ParameterHomotopy(F_move, q_mid, q_end), mid_pts;
+            targets = :regular, verify = :none, certify = :none, workers, progress = nothing
+        )
         base_states = _Point[r.x for r in R2.records if is_success(r)]
     end
-    length(base_states) == deg || throw(ArgumentError(
-        "failed to move all $deg witnesses onto base toric line (got $(length(base_states)))"))
+    length(base_states) == deg || throw(
+        ArgumentError(
+            "failed to move all $deg witnesses onto base toric line (got $(length(base_states)))"
+        )
+    )
 
     # Build reusable toric-scaled line system G_NP(s, x; λ_1..λ_k) = 0:
     #   π_i(x) - λ_i * (a_i * s - b_i) = 0
@@ -194,7 +213,7 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
     ref = _refine_dd_batch(F_toric, base_states, ones(ComplexDF64, k), workers)
     base_polished = _Point[ComplexF64.(z) for z in ref]
 
-    NewtonPolytopeOracle(PW, k, n, deg, a, b, targets, S_toric, F_toric, base_polished)
+    return NewtonPolytopeOracle(PW, k, n, deg, a, b, targets, S_toric, F_toric, base_polished)
 end
 
 """
@@ -204,9 +223,11 @@ Evaluate the Hauenstein-Sottile / Brysiewicz Newton polytope oracle in direction
 by tracking `H ∩ L_t` (`ℓ_{(t,i)}(s) = t^{ω_i}(a_i s - b_i)`) in log-time `τ = log t → ∞`
 with double-double escalation and individual path convergence/divergence monitoring.
 """
-function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:Real};
-        max_tau::Float64 = 26.0, target_tol::Float64 = 1e-4,
-        div_thresh::Float64 = 1e5, threading::Bool = true, workers::Int = _default_workers(threading))
+function query_newton_polytope(
+        O::NewtonPolytopeOracle, ω_in::AbstractVector{<:Real};
+        max_tau::Float64 = 26.0, target_tol::Float64 = 1.0e-4,
+        div_thresh::Float64 = 1.0e5, threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     k = O.k
     length(ω_in) == k || throw(DimensionMismatch("direction ω must have length $k"))
     ω = Float64.(ω_in)
@@ -220,19 +241,23 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
     d = O.deg
     t_scale = max(1.0, maximum(abs, O.targets))
     div_cut = div_thresh * t_scale
-    min_tsep = k == 1 ? 1.0 : minimum(abs(O.targets[i] - O.targets[j]) for i in 1:k for j in (i+1):k)
+    min_tsep = k == 1 ? 1.0 : minimum(abs(O.targets[i] - O.targets[j]) for i in 1:k for j in (i + 1):k)
     eff_target_tol = min(target_tol, 0.05 * min_tsep)
 
     # Step 0: Quick EEP check from τ = 0 to τ = 0.7 (t ≈ 2.01)
     λ0 = ones(ComplexF64, k)
     λ_eep = ComplexF64[exp(0.7 * ω_hat[i]) for i in 1:k]
-    R_eep = solve(ParameterHomotopy(O.toric_interp, λ0, λ_eep), O.base_states;
+    R_eep = solve(
+        ParameterHomotopy(O.toric_interp, λ0, λ_eep), O.base_states;
         targets = :regular, verify = :none, certify = :none, endgame = nothing,
-        workers, progress = nothing)
+        workers, progress = nothing
+    )
     if length(R_eep.records) == d && all(is_success, R_eep.records)
-        max_ds = maximum(j -> abs(R_eep.records[j].x[1] - O.base_states[j][1]) /
-                              max(1.0, abs(O.base_states[j][1])), 1:d)
-        if max_ds < 1e-9
+        max_ds = maximum(
+            j -> abs(R_eep.records[j].x[1] - O.base_states[j][1]) /
+                max(1.0, abs(O.base_states[j][1])), 1:d
+        )
+        if max_ds < 1.0e-9
             return PolytopeOracleResult(:eep, ω, nothing, 0, ComplexF64[], 0)
         end
     end
@@ -262,7 +287,7 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
         τ_next > max_tau + 4.0 && break
         λ_next = ComplexF64[exp(τ_next * ω_hat[i]) for i in 1:k]
         # Avoid overflow in Float64 (exp(300) ok, exp(30) ≈ 1e13 super safe!)
-        if any(z -> !isfinite(z) || abs(z) > 1e150 || abs(z) < 1e-150, λ_next)
+        if any(z -> !isfinite(z) || abs(z) > 1.0e150 || abs(z) < 1.0e-150, λ_next)
             break
         end
 
@@ -281,9 +306,9 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
                 else
                     # Check if already very close to a target before Jacobian turned singular (multiplicity > 1!)
                     d_min, best_i = findmin(i -> abs(prev_s[pid] - O.targets[i]), 1:k)
-                    if d_min < 1e-2 * t_scale
+                    if d_min < 1.0e-2 * t_scale
                         β[best_i] += 1
-                    elseif step_idx >= 3 && abs(prev_s[pid] - prev2_s[pid]) < 1e-3 * max(1.0, abs(prev_s[pid]))
+                    elseif step_idx >= 3 && abs(prev_s[pid] - prev2_s[pid]) < 1.0e-3 * max(1.0, abs(prev_s[pid]))
                         push!(other_roots, prev_s[pid])
                     else
                         unresolved += 1
@@ -302,7 +327,7 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
                 if abs(s_now) > 1.5 * abs(s_p1)
                     div_streak[pid] += 1
                 end
-                if div_streak[pid] >= 2 || abs(s_now) > 1e8 * t_scale
+                if div_streak[pid] >= 2 || abs(s_now) > 1.0e8 * t_scale
                     β_inf += 1
                     continue
                 end
@@ -311,10 +336,10 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
             # 2. Check convergence to one of the known targets γ_i
             d_min, best_i = findmin(i -> abs(s_now - O.targets[i]), 1:k)
             d_prev = abs(s_p1 - O.targets[best_i])
-            if d_min < eff_target_tol && (d_min < 0.7 * d_prev || d_min < 1e-8)
+            if d_min < eff_target_tol && (d_min < 0.7 * d_prev || d_min < 1.0e-8)
                 tgt_streak[pid] = (tgt_idx_prev[pid] == best_i) ? (tgt_streak[pid] + 1) : 1
                 tgt_idx_prev[pid] = best_i
-                if tgt_streak[pid] >= 2 || d_min < 1e-8
+                if tgt_streak[pid] >= 2 || d_min < 1.0e-8
                     β[best_i] += 1
                     continue
                 end
@@ -325,9 +350,9 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
 
             # 3. Check convergence to a finite NON-target root (tropical face!)
             ds_rel = abs(s_now - s_p1) / max(1.0, abs(s_now))
-            if step_idx >= 3 && ds_rel < 1e-5 && d_min > 5.0 * eff_target_tol && abs(s_now) < 0.1 * div_cut
+            if step_idx >= 3 && ds_rel < 1.0e-5 && d_min > 5.0 * eff_target_tol && abs(s_now) < 0.1 * div_cut
                 stable_other_streak[pid] += 1
-                if stable_other_streak[pid] >= 2 || ds_rel < 1e-8
+                if stable_other_streak[pid] >= 2 || ds_rel < 1.0e-8
                     push!(other_roots, s_now)
                     continue
                 end
@@ -355,15 +380,15 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
         s_p2 = prev2_s[pid]
         # Aitken Δ² limit estimate if geometric convergence
         denom = s_now - 2.0 * s_p1 + s_p2
-        s_aitken = abs(denom) > 1e-14 ? (s_p2 - (s_p1 - s_p2)^2 / denom) : s_now
+        s_aitken = abs(denom) > 1.0e-14 ? (s_p2 - (s_p1 - s_p2)^2 / denom) : s_now
         s_est = isfinite(s_aitken) && abs(s_aitken - s_now) < 0.2 * max(1.0, abs(s_now)) ? s_aitken : s_now
 
         d_min, best_i = findmin(i -> abs(s_est - O.targets[i]), 1:k)
         if abs(s_now) > 50.0 * t_scale && abs(s_now) > 1.2 * abs(s_p1)
             β_inf += 1
-        elseif d_min < 2e-2 * t_scale
+        elseif d_min < 2.0e-2 * t_scale
             β[best_i] += 1
-        elseif abs(s_now - s_p1) / max(1.0, abs(s_now)) < 1e-3 && d_min > 2e-2 * t_scale
+        elseif abs(s_now - s_p1) / max(1.0, abs(s_now)) < 1.0e-3 && d_min > 2.0e-2 * t_scale
             push!(other_roots, s_est)
         else
             unresolved += 1
@@ -396,23 +421,23 @@ function _simplex_facet_normal(pts::Matrix{Float64}, verts::Vector{Int}, interio
             M[j - 1, i] = pts[i, verts[j]] - v0[i]
         end
     end
-    N = _nullspace(ComplexF64.(M); rtol = 1e-10)
+    N = _nullspace(ComplexF64.(M); rtol = 1.0e-10)
     size(N, 2) >= 1 || return nothing, NaN
     nrm_v = Float64.(real.(N[:, 1]))
     len = LinearAlgebra.norm(nrm_v)
-    len > 1e-12 || return nothing, NaN
+    len > 1.0e-12 || return nothing, NaN
     nrm_v ./= len
     off = LinearAlgebra.dot(nrm_v, v0)
     if LinearAlgebra.dot(nrm_v, interior_pt) > off
         nrm_v .*= -1.0
         off = -off
     end
-    nrm_v, off
+    return nrm_v, off
 end
 
 # Compute unique outward facet inequalities `n_F ⋅ x <= b_F` for a full-dimensional point cloud
 # `pts ∈ ℝ^{r × m}` (`r >= 1`). Returns `(normals::Vector{Vector{Float64}}, offsets::Vector{Float64})`.
-function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1e-7)
+function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1.0e-7)
     r, m = size(pts)
     if r == 1
         lo, hi = extrema(vec(pts))
@@ -422,7 +447,7 @@ function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1e-7)
         # 2D exact Andrew's monotone chain -> exact edge outward normals!
         order = sortperm(1:m; by = j -> (pts[1, j], pts[2, j]))
         cross2(o, a, b) = (pts[1, a] - pts[1, o]) * (pts[2, b] - pts[2, o]) -
-                          (pts[2, a] - pts[2, o]) * (pts[1, b] - pts[1, o])
+            (pts[2, a] - pts[2, o]) * (pts[1, b] - pts[1, o])
         lower = Int[]
         for idx in order
             while length(lower) >= 2 && cross2(lower[end - 1], lower[end], idx) <= tol
@@ -469,7 +494,7 @@ function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1e-7)
             d .-= LinearAlgebra.dot(view(basis, :, c), d) .* view(basis, :, c)
         end
         dn = LinearAlgebra.norm(d)
-        if dn > 1e-8
+        if dn > 1.0e-8
             push!(simp, j)
             basis = hcat(basis, d ./ dn)
             length(simp) == r + 1 && break
@@ -479,7 +504,7 @@ function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1e-7)
 
     interior = vec(sum(pts[:, simp]; dims = 2)) ./ (r + 1)
     # Represent each simplicial facet as `(verts::Vector{Int}, normal::Vector{Float64}, offset::Float64)`
-    FacetT = Tuple{Vector{Int},Vector{Float64},Float64}
+    FacetT = Tuple{Vector{Int}, Vector{Float64}, Float64}
     facets = FacetT[]
     for drop_k in 1:(r + 1)
         fv = Int[simp[j] for j in 1:(r + 1) if j != drop_k]
@@ -498,7 +523,7 @@ function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1e-7)
 
         # Count ridge occurrences among visible facets: horizon ridges appear ONCE in visible
         # and ONCE in non-visible facets (equivalently appear odd/once in visible facets!).
-        ridge_vis = Dict{Vector{Int},Int}()
+        ridge_vis = Dict{Vector{Int}, Int}()
         for (fi, f) in enumerate(facets)
             vis_mask[fi] || continue
             fv = f[1]
@@ -523,12 +548,12 @@ function _convex_hull_facets(pts::Matrix{Float64}; tol::Float64 = 1e-7)
     uniq_n = Vector{Float64}[]
     uniq_b = Float64[]
     for (_, nrm, off) in facets
-        if !any(i -> LinearAlgebra.norm(uniq_n[i] - nrm, Inf) < 1e-6 && abs(uniq_b[i] - off) < 1e-5, eachindex(uniq_n))
+        if !any(i -> LinearAlgebra.norm(uniq_n[i] - nrm, Inf) < 1.0e-6 && abs(uniq_b[i] - off) < 1.0e-5, eachindex(uniq_n))
             push!(uniq_n, nrm)
             push!(uniq_b, off)
         end
     end
-    uniq_n, uniq_b
+    return uniq_n, uniq_b
 end
 
 ##########################################################################
@@ -559,12 +584,14 @@ struct NewtonPolytopeResult
 end
 
 function Base.show(io::IO, P::NewtonPolytopeResult)
-    print(io, "NewtonPolytopeResult(ambient_dim=", P.ambient_dim,
+    return print(
+        io, "NewtonPolytopeResult(ambient_dim=", P.ambient_dim,
         ", affine_dim=", P.affine_dim,
         ", vertices=", length(P.vertices),
         ", facets=", length(P.b_ineq),
         ", queries=", P.queries,
-        ", confirmed=", P.all_facets_confirmed, ")")
+        ", confirmed=", P.all_facets_confirmed, ")"
+    )
 end
 
 """
@@ -577,17 +604,21 @@ driven by an adaptive beneath-beyond convex-hull loop.
 Optional `symmetries` accepts a collection of coordinate permutation vectors (e.g. `[[2,1,3], ...]`)
 to expand every discovered vertex across its symmetry orbit automatically.
 """
-Base.@nospecializeinfer function newton_polytope(O::NewtonPolytopeOracle;
-        @nospecialize(symmetries::Union{Nothing,AbstractVector{<:AbstractVector{Int}}} = nothing),
+Base.@nospecializeinfer function newton_polytope(
+        O::NewtonPolytopeOracle;
+        @nospecialize(symmetries::Union{Nothing, AbstractVector{<:AbstractVector{Int}}} = nothing),
         seed::Integer = 0, max_queries::Int = 300,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     syms = isnothing(symmetries) ? nothing : Vector{Int}[Vector{Int}(p) for p in symmetries]
     _newton_polytope_impl(O, syms, UInt64(seed), max_queries, workers)
 end
 
-Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolytopeOracle,
-        @nospecialize(symmetries::Union{Nothing,Vector{Vector{Int}}}), seed::UInt64,
-        max_queries::Int, workers::Int)
+Base.@nospecializeinfer @noinline function _newton_polytope_impl(
+        O::NewtonPolytopeOracle,
+        @nospecialize(symmetries::Union{Nothing, Vector{Vector{Int}}}), seed::UInt64,
+        max_queries::Int, workers::Int
+    )
     k = O.k
     rng = Random.Xoshiro(seed)
     verts = Vector{Int}[]
@@ -620,7 +651,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
         added
     end
 
-    function probe_vertex!(ω::Vector{Float64}; jitter::Float64 = 1e-4)
+    function probe_vertex!(ω::Vector{Float64}; jitter::Float64 = 1.0e-4)
         n_queries >= max_queries && return nothing
         # Add tiny generic perturbation so we always hit a fast vertex, never a slow tropical face
         ω_n = LinearAlgebra.norm(ω)
@@ -635,7 +666,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
         end
         # Retry once with slightly larger generic perturbation if we brushed a tropical wall
         if n_queries < max_queries && res.status !== :eep
-            ω_q2 = (ω_n > 0 ? (ω ./ ω_n) : randn(rng, k)) .+ (5.0 * jitter + 2e-3) .* randn(rng, k)
+            ω_q2 = (ω_n > 0 ? (ω ./ ω_n) : randn(rng, k)) .+ (5.0 * jitter + 2.0e-3) .* randn(rng, k)
             n_queries += 1
             res2 = query_newton_polytope(O, ω_q2; workers)
             if res2.status === :vertex && !isnothing(res2.vertex)
@@ -684,7 +715,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
         push!(init_dirs, randn(rng, k))
     end
     for ω in init_dirs
-        v = probe_vertex!(ω; jitter = 2e-3)
+        v = probe_vertex!(ω; jitter = 2.0e-3)
         !isnothing(v) && add_vertex!(v)
     end
     isempty(verts) && throw(ArgumentError("failed to discover any vertices of Newton polytope"))
@@ -695,7 +726,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
         length(vs) == 1 && return v0, zeros(Float64, k, 0), Matrix{Float64}(LinearAlgebra.I, k, k)
         D = hcat([Float64.(v) .- v0 for v in vs[2:end]]...)
         F = LinearAlgebra.svd(D; full = true)
-        r = count(s -> s > 1e-8 * max(1.0, F.S[1]), F.S)
+        r = count(s -> s > 1.0e-8 * max(1.0, F.S[1]), F.S)
         U = Matrix{Float64}(F.U[:, 1:r])
         N_perp = Matrix{Float64}(F.U[:, (r + 1):k])
         v0, U, N_perp
@@ -718,7 +749,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
                     end
                 elseif res.status === :face
                     # Exposed a face strictly beyond? Probe with tiny jitter to get the vertex
-                    v = probe_vertex!(sgn .* u_orth; jitter = 1e-3)
+                    v = probe_vertex!(sgn .* u_orth; jitter = 1.0e-3)
                     if !isnothing(v) && add_vertex!(v)
                         found_new_dim = true
                         break
@@ -741,14 +772,16 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
 
     # Trivial 0-dimensional polytope (single monomial)
     if r == 0
-        return NewtonPolytopeResult(verts, k, 0, O.deg,
-            zeros(Float64, 0, k), Float64[], A_eq, b_eq, n_queries, true)
+        return NewtonPolytopeResult(
+            verts, k, 0, O.deg,
+            zeros(Float64, 0, k), Float64[], A_eq, b_eq, n_queries, true
+        )
     end
 
     # Step 3: Beneath-Beyond facet verification loop in intrinsic r-dimensional coordinates!
     confirmed_normals = Vector{Float64}[]
     function confirm_normal!(n_in::Vector{Float64})
-        if !any(cn -> LinearAlgebra.norm(cn - n_in, Inf) < 1e-6, confirmed_normals)
+        if !any(cn -> LinearAlgebra.norm(cn - n_in, Inf) < 1.0e-6, confirmed_normals)
             push!(confirmed_normals, copy(n_in))
         end
         if !isnothing(symmetries)
@@ -758,7 +791,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
                 cur = popfirst!(q_n)
                 for perm in symmetries
                     nv = Float64[cur[perm[i]] for i in 1:k]
-                    if !any(cn -> LinearAlgebra.norm(cn - nv, Inf) < 1e-6, confirmed_normals)
+                    if !any(cn -> LinearAlgebra.norm(cn - nv, Inf) < 1.0e-6, confirmed_normals)
                         push!(confirmed_normals, nv)
                         push!(q_n, nv)
                     end
@@ -799,7 +832,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
         any_unchecked = false
         for fi in 1:length(b_ineq_amb)
             n_amb = vec(A_ineq_amb[fi, :])
-            if any(cn -> LinearAlgebra.norm(cn - n_amb, Inf) < 1e-6, confirmed_normals)
+            if any(cn -> LinearAlgebra.norm(cn - n_amb, Inf) < 1.0e-6, confirmed_normals)
                 continue
             end
             any_unchecked = true
@@ -807,11 +840,11 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
             # normal `n_amb` first (O(1) gap, avoiding Fig. 3's slow near-tropical band!).
             n_queries += 1
             res_ex = query_newton_polytope(O, n_amb; workers)
-            facet_verts = [v for v in verts if LinearAlgebra.dot(n_amb, Float64.(v)) >= b_ineq_amb[fi] - 1e-4]
+            facet_verts = [v for v in verts if LinearAlgebra.dot(n_amb, Float64.(v)) >= b_ineq_amb[fi] - 1.0e-4]
 
             if res_ex.status === :vertex && !isnothing(res_ex.vertex)
                 val_hit = LinearAlgebra.dot(n_amb, Float64.(res_ex.vertex))
-                if val_hit > b_ineq_amb[fi] + 1e-5 || add_vertex!(res_ex.vertex)
+                if val_hit > b_ineq_amb[fi] + 1.0e-5 || add_vertex!(res_ex.vertex)
                     add_vertex!(res_ex.vertex)
                     found_new_vert = true
                     break
@@ -845,7 +878,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
                 # Fallback: moderate jitter well outside near-tropical slowdown band
                 v_hit = probe_vertex!(n_amb; jitter = 0.12)
                 if !isnothing(v_hit)
-                    if LinearAlgebra.dot(n_amb, Float64.(v_hit)) > b_ineq_amb[fi] + 1e-5 || add_vertex!(v_hit)
+                    if LinearAlgebra.dot(n_amb, Float64.(v_hit)) > b_ineq_amb[fi] + 1.0e-5 || add_vertex!(v_hit)
                         add_vertex!(v_hit)
                         found_new_vert = true
                         break
@@ -872,12 +905,16 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
     else
         extreme = sort!(verts)
     end
-    NewtonPolytopeResult(extreme, k, r, O.deg, A_ineq_amb, b_ineq_amb, A_eq, b_eq,
-        n_queries, all_confirmed)
+    NewtonPolytopeResult(
+        extreme, k, r, O.deg, A_ineq_amb, b_ineq_amb, A_eq, b_eq,
+        n_queries, all_confirmed
+    )
 end
 
-newton_polytope(PW::PseudoWitnessSet; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), kwargs...) =
+newton_polytope(
+    PW::PseudoWitnessSet; seed::Integer = 0,
+    threading::Bool = true, workers::Int = _default_workers(threading), kwargs...
+) =
     newton_polytope(newton_polytope_oracle(PW; seed, workers); seed, workers, kwargs...)
 
 """
@@ -886,7 +923,7 @@ newton_polytope(PW::PseudoWitnessSet; seed::Integer = 0,
 Enumerate all integer lattice points `α ∈ ℤᵏ ∩ New(H)` as columns of a `k × M` matrix,
 using coordinate bounding box + exact half-space and affine-equality pruning.
 """
-function polytope_lattice_points(P::NewtonPolytopeResult; max_points::Int = 100_000, tol::Float64 = 1e-5)
+function polytope_lattice_points(P::NewtonPolytopeResult; max_points::Int = 100_000, tol::Float64 = 1.0e-5)
     k = P.ambient_dim
     isempty(P.vertices) && return zeros(Int, k, 0)
     lo = Int[minimum(v[i] for v in P.vertices) for i in 1:k]
@@ -934,10 +971,10 @@ function polytope_lattice_points(P::NewtonPolytopeResult; max_points::Int = 100_
         for r in 1:n_ineq
             a = P.A_ineq[r, pos]
             rem_slack = P.b_ineq[r] + tol - cur_ineq[r] - ineq_min_rem[r, pos + 1]
-            if a > 1e-12
-                u_p = min(u_p, floor(Int, rem_slack / a + 1e-9))
-            elseif a < -1e-12
-                l_p = max(l_p, ceil(Int, rem_slack / a - 1e-9))
+            if a > 1.0e-12
+                u_p = min(u_p, floor(Int, rem_slack / a + 1.0e-9))
+            elseif a < -1.0e-12
+                l_p = max(l_p, ceil(Int, rem_slack / a - 1.0e-9))
             elseif rem_slack < 0
                 return
             end
@@ -946,12 +983,12 @@ function polytope_lattice_points(P::NewtonPolytopeResult; max_points::Int = 100_
             a = P.A_eq[r, pos]
             rhs_lo = P.b_eq[r] - tol - cur_eq[r] - eq_max_rem[r, pos + 1]
             rhs_hi = P.b_eq[r] + tol - cur_eq[r] - eq_min_rem[r, pos + 1]
-            if a > 1e-12
-                l_p = max(l_p, ceil(Int, rhs_lo / a - 1e-9))
-                u_p = min(u_p, floor(Int, rhs_hi / a + 1e-9))
-            elseif a < -1e-12
-                l_p = max(l_p, ceil(Int, rhs_hi / a - 1e-9))
-                u_p = min(u_p, floor(Int, rhs_lo / a + 1e-9))
+            if a > 1.0e-12
+                l_p = max(l_p, ceil(Int, rhs_lo / a - 1.0e-9))
+                u_p = min(u_p, floor(Int, rhs_hi / a + 1.0e-9))
+            elseif a < -1.0e-12
+                l_p = max(l_p, ceil(Int, rhs_hi / a - 1.0e-9))
+                u_p = min(u_p, floor(Int, rhs_lo / a + 1.0e-9))
             elseif rhs_hi < 0 || rhs_lo > 0
                 return
             end
@@ -959,18 +996,27 @@ function polytope_lattice_points(P::NewtonPolytopeResult; max_points::Int = 100_
         l_p <= u_p || return
         for v in l_p:u_p
             cur[pos] = v
-            for r in 1:n_ineq; cur_ineq[r] += P.A_ineq[r, pos] * v; end
-            for r in 1:n_eq; cur_eq[r] += P.A_eq[r, pos] * v; end
+            for r in 1:n_ineq
+                cur_ineq[r] += P.A_ineq[r, pos] * v
+            end
+            for r in 1:n_eq
+                cur_eq[r] += P.A_eq[r, pos] * v
+            end
             dfs(pos + 1)
-            for r in 1:n_ineq; cur_ineq[r] -= P.A_ineq[r, pos] * v; end
-            for r in 1:n_eq; cur_eq[r] -= P.A_eq[r, pos] * v; end
+            for r in 1:n_ineq
+                cur_ineq[r] -= P.A_ineq[r, pos] * v
+            end
+            for r in 1:n_eq
+                cur_eq[r] -= P.A_eq[r, pos] * v
+            end
             length(pts) >= max_points && return
         end
+        return
     end
 
     dfs(1)
     isempty(pts) && return zeros(Int, k, 0)
-    hcat(pts...)
+    return hcat(pts...)
 end
 
 ##########################################################################
@@ -980,15 +1026,17 @@ end
 """Result of `tropical_membership(W, ω)`."""
 struct TropicalMembershipResult
     status::Symbol # :nonmember_certified | :member_coordinate_projections_only | :member_certified_generic_toric | :inconclusive
-    in_trop::Union{Bool,Missing}
+    in_trop::Union{Bool, Missing}
     direction::Vector{Float64}
     projection_results::Vector{NamedTuple}
-    monomial_matrix::Union{Nothing,Matrix{Int}}
+    monomial_matrix::Union{Nothing, Matrix{Int}}
 end
 
 function Base.show(io::IO, r::TropicalMembershipResult)
-    print(io, "TropicalMembershipResult(", r.status, ", in_trop=", r.in_trop,
-        ", projections=", length(r.projection_results), ")")
+    return print(
+        io, "TropicalMembershipResult(", r.status, ", in_trop=", r.in_trop,
+        ", projections=", length(r.projection_results), ")"
+    )
 end
 
 # Generate a small-entry unimodular matrix A ∈ GL_k(ℤ) (det = ±1) for generic toric projection
@@ -1001,7 +1049,7 @@ function _random_unimodular(k::Int, rng::Random.AbstractRNG; shears::Int = 2 * k
         s = rand(rng, (-1, 1))
         A[i, :] .+= s .* A[j, :]
     end
-    A
+    return A
 end
 
 # Build monomial automorphism φ_A(x)_i = ∏_j x_j^{A[i,j]} as RationalMap / PolynomialMap
@@ -1045,30 +1093,43 @@ Test whether `ω ∈ trop(X)` (max convention) using Brysiewicz (2018) Algorithm
     invertible monomial coordinate change `φ_A` with `ω ↦ A⁻¹ ω` (Theorem 1 / Maclagan-Sturmfels Cor. 3.2.13)
     to certify membership.
 """
-function tropical_membership(PW::PseudoWitnessSet, ω_in::AbstractVector{<:Real};
-        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading))
+function tropical_membership(
+        PW::PseudoWitnessSet, ω_in::AbstractVector{<:Real};
+        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     k = target_dim(PW)
-    PW.image_dim == k - 1 || throw(ArgumentError(
-        "tropical_membership(::PseudoWitnessSet, ω) expects a hypersurface (image_dim == target_dim - 1)"))
+    PW.image_dim == k - 1 || throw(
+        ArgumentError(
+            "tropical_membership(::PseudoWitnessSet, ω) expects a hypersurface (image_dim == target_dim - 1)"
+        )
+    )
     ω = Float64.(ω_in)
     O = newton_polytope_oracle(PW; seed, workers)
     res = query_newton_polytope(O, ω; workers)
     if res.status === :vertex
-        return TropicalMembershipResult(:nonmember_certified, false, ω,
-            [(; coords = collect(1:k), result = res)], nothing)
+        return TropicalMembershipResult(
+            :nonmember_certified, false, ω,
+            [(; coords = collect(1:k), result = res)], nothing
+        )
     elseif res.status in (:face, :eep)
-        return TropicalMembershipResult(:member_certified_generic_toric, true, ω,
-            [(; coords = collect(1:k), result = res)], nothing)
+        return TropicalMembershipResult(
+            :member_certified_generic_toric, true, ω,
+            [(; coords = collect(1:k), result = res)], nothing
+        )
     else
-        return TropicalMembershipResult(:inconclusive, missing, ω,
-            [(; coords = collect(1:k), result = res)], nothing)
+        return TropicalMembershipResult(
+            :inconclusive, missing, ω,
+            [(; coords = collect(1:k), result = res)], nothing
+        )
     end
 end
 
-function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
+function tropical_membership(
+        W::WitnessSet, ω_in::AbstractVector{<:Real};
         generic_toric_transform::Bool = false,
-        monomial_matrix::Union{Nothing,Matrix{Int}} = nothing,
-        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading))
+        monomial_matrix::Union{Nothing, Matrix{Int}} = nothing,
+        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     k = ambient_dim(W)
     m = dim(W)
     length(ω_in) == k || throw(DimensionMismatch("direction ω must have length $k"))
@@ -1078,8 +1139,10 @@ function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
 
     # Hypersurface directly
     if m == k - 1 && !generic_toric_transform && isnothing(monomial_matrix)
-        PW = pseudo_witness_set(W, LinearProjection(collect(1:k), k; variables = vars);
-            seed = rand(rng, UInt64), workers)
+        PW = pseudo_witness_set(
+            W, LinearProjection(collect(1:k), k; variables = vars);
+            seed = rand(rng, UInt64), workers
+        )
         return tropical_membership(PW, ω; seed = rand(rng, UInt64), workers)
     end
 
@@ -1137,5 +1200,5 @@ function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
         return TropicalMembershipResult(:inconclusive, missing, ω, proj_results, A_mono)
     end
     st = use_toric ? :member_certified_generic_toric : :member_coordinate_projections_only
-    TropicalMembershipResult(st, true, ω, proj_results, A_mono)
+    return TropicalMembershipResult(st, true, ω, proj_results, A_mono)
 end

@@ -11,19 +11,20 @@ function _jet_indices(n, d)
         end
         for e in 0:k
             a[i] = e
-            add!(i+1, k-e)
+            add!(i + 1, k - e)
         end
+        return
     end
     for k in 0:d
         add!(1, k)
     end
-    out
+    return out
 end
 
 function _jet_shape(m, n, d)
-    cols = binomial(big(n+d), d)
-    rows = binomial(big(n+d-1), d-1)*m
-    rows, cols
+    cols = binomial(big(n + d), d)
+    rows = binomial(big(n + d - 1), d - 1) * m
+    return rows, cols
 end
 
 _to_macaulay_scalar(::Type{ComplexF64}, c) = ComplexF64(c)
@@ -44,29 +45,31 @@ end
 # Exact truncated Taylor shift of a polynomial `f(x)` around `a` in precision `T`
 # (`ComplexF64` or `ComplexDF64`) keeping only terms of total degree `1 <= |α| <= max_order`.
 # Avoids Float64 cancellation when shifting around large or high-multiplicity points.
-function _shifted_poly_terms(f::Expression, vars::Vector{Variable}, a::AbstractVector{T},
-        max_order::Int, rtol::Float64) where {T}
+function _shifted_poly_terms(
+        f::Expression, vars::Vector{Variable}, a::AbstractVector{T},
+        max_order::Int, rtol::Float64
+    ) where {T}
     E, C = exponents_coefficients(f, vars)
     n = length(vars)
-    acc = Dict{NTuple{n,Int},T}()
+    acc = Dict{NTuple{n, Int}, T}()
     for j in eachindex(C)
         coeff = _to_macaulay_scalar(T, C[j])
         iszero(coeff) && continue
         # Multiply univariate expansions (a_k + x_k)^{e_k} truncated to total degree <= max_order.
-        cur = Dict{NTuple{n,Int},T}(ntuple(_ -> 0, n) => coeff)
+        cur = Dict{NTuple{n, Int}, T}(ntuple(_ -> 0, n) => coeff)
         for k in 1:n
             ek = Int(E[k, j])
             ek == 0 && continue
             ak = a[k]
             pmax = min(ek, max_order)
-            bterms = Vector{Tuple{Int,T}}()
+            bterms = Vector{Tuple{Int, T}}()
             for p in 0:pmax
                 bcoef = ek <= 62 ? _to_macaulay_scalar(T, binomial(ek, p)) :
                     _to_macaulay_scalar(T, binomial(big(ek), p))
                 val = bcoef * (ek == p ? one(T) : ak^(ek - p))
                 iszero(val) || push!(bterms, (p, val))
             end
-            nxt = Dict{NTuple{n,Int},T}()
+            nxt = Dict{NTuple{n, Int}, T}()
             for (deg_tup, c0) in cur
                 s0 = sum(deg_tup)
                 for (p, bp) in bterms
@@ -84,15 +87,15 @@ function _shifted_poly_terms(f::Expression, vars::Vector{Variable}, a::AbstractV
         end
     end
     scale = maximum(v -> Float64(abs(v)), values(acc); init = 0.0)
-    scale == 0.0 && return Tuple{NTuple{n,Int},T}[]
+    scale == 0.0 && return Tuple{NTuple{n, Int}, T}[]
     inv_scale = inv(T(scale))
-    out = Tuple{NTuple{n,Int},T}[]
+    out = Tuple{NTuple{n, Int}, T}[]
     for (e, c) in acc
         if Float64(abs(c)) > rtol * scale
             push!(out, (e, c * inv_scale))
         end
     end
-    out
+    return out
 end
 
 function _build_macaulay_matrix(::Type{T}, coeffs, indices, pos, rows::Int, cols::Int, d::Int) where {T}
@@ -108,18 +111,20 @@ function _build_macaulay_matrix(::Type{T}, coeffs, indices, pos, rows::Int, cols
             end
         end
     end
-    M
+    return M
 end
 
-function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
-    rtol::Union{Nothing,Real} = nothing, max_entries::Int = 10^7,
-    mult_bound::Union{Nothing,Int} = nothing, precision::Symbol = :f64,
-    second_point::Union{Nothing,AbstractVector} = nothing, ratio_tol::Real = 0.99)
+function _local_algebra(
+        F, point::AbstractVector; max_order::Int = 6,
+        rtol::Union{Nothing, Real} = nothing, max_entries::Int = 10^7,
+        mult_bound::Union{Nothing, Int} = nothing, precision::Symbol = :f64,
+        second_point::Union{Nothing, AbstractVector} = nothing, ratio_tol::Real = 0.99
+    )
     sys = _geometry_system(F)
     vars = variables(sys)
     n = length(vars)
     length(point) == n || throw(DimensionMismatch("invalid point"))
-    user_rtol = isnothing(rtol) ? 1e-10 : Float64(rtol)
+    user_rtol = isnothing(rtol) ? 1.0e-10 : Float64(rtol)
     max_order >= 1 && 0 < user_rtol < 1 || throw(ArgumentError("invalid order or tolerance"))
     precision in (:f64, :dd) || throw(ArgumentError("precision must be :f64 or :dd"))
     !isnothing(second_point) && length(second_point) != n &&
@@ -136,9 +141,11 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
     # below even 4th-order vanishing of a Float64 ~1e-12 endgame approximation).
     eff_rtol = if use_dd && isnothing(rtol)
         spec_chk = _row_scale_spec(sys)
-        r_pt = _dd_scaled_residual(spec_chk, ComplexDF64.(point),
-            Vector{ComplexDF64}(undef, size(sys, 1)))
-        r_pt <= 1e-55 ? 1e-18 : 1e-10
+        r_pt = _dd_scaled_residual(
+            spec_chk, ComplexDF64.(point),
+            Vector{ComplexDF64}(undef, size(sys, 1))
+        )
+        r_pt <= 1.0e-55 ? 1.0e-18 : 1.0e-10
     else
         user_rtol
     end
@@ -159,8 +166,10 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
         M2 = isnothing(coeffs2) ? nothing :
             _build_macaulay_matrix(T, coeffs2, indices, pos, Int(rows), Int(cols), d)
         if use_dd
-            rr = _dd_rrqr_nullspace(M1; rtol = eff_rtol, second_M = M2,
-                ratio_tol = Float64(ratio_tol))
+            rr = _dd_rrqr_nullspace(
+                M1; rtol = eff_rtol, second_M = M2,
+                ratio_tol = Float64(ratio_tol)
+            )
             dual = ComplexF64.(rr.nullspace)
             last_sv_gap = rr.sv_gap
         else
@@ -168,7 +177,7 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
                 F_svd = _svd(M1; full = size(M1, 1) < size(M1, 2))
                 s1 = F_svd.S
                 rk = isempty(s1) || s1[1] == 0.0 ? 0 : count(v -> v > eff_rtol * s1[1], s1)
-                last_sv_gap = (0 < rk < length(s1)) ? (s1[rk] / max(s1[rk + 1], 1e-300)) :
+                last_sv_gap = (0 < rk < length(s1)) ? (s1[rk] / max(s1[rk + 1], 1.0e-300)) :
                     (rk == 0 ? 1.0 : Inf)
                 dual = Matrix(F_svd.V[:, (rk + 1):end])
             else
@@ -188,7 +197,7 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
                         end
                     end
                 end
-                last_sv_gap = (0 < rk < length(s1)) ? (s1[rk] / max(s1[rk + 1], 1e-300)) :
+                last_sv_gap = (0 < rk < length(s1)) ? (s1[rk] / max(s1[rk + 1], 1.0e-300)) :
                     (rk == 0 ? 1.0 : Inf)
                 dual = Matrix(F_svd1.V[:, (rk + 1):end])
             end
@@ -199,18 +208,23 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
         # Bertini early-cutout LDT: prove non-isolation as soon as multiplicity exceeds mult_bound
         # (including fast order-1 check `mult_bound < 1 + corank`), without waiting for stabilization.
         if !isnothing(mult_bound) && !stable && dimensions[end] > mult_bound
-            return (; dimensions, hilbert, indices, dual,
+            return (;
+                dimensions, hilbert, indices, dual,
                 multiplicity = nothing, isolated = false, sv_gap = last_sv_gap,
-                status = :non_isolated_early)
+                status = :non_isolated_early,
+            )
         end
         if stable || d == max_order
-            return (; dimensions, hilbert, indices, dual,
+            return (;
+                dimensions, hilbert, indices, dual,
                 multiplicity = stable ? last(dimensions) : nothing,
                 isolated = stable ? true : nothing,
                 sv_gap = last_sv_gap,
-                status = stable ? :numerically_stable : :truncated)
+                status = stable ? :numerically_stable : :truncated,
+            )
         end
     end
+    return
 end
 
 local_algebra(W::WitnessSet, i::Int = 1; kwargs...) =
@@ -257,17 +271,23 @@ local_algebra(W).multiplicity # 2
 function local_algebra(W::WitnessSet, point::AbstractVector; seed::Integer = 0, kwargs...)
     point in W || throw(ArgumentError("the point is not on the variety of the witness set"))
     L = rand_subspace(_Point(point); codim = dim(W), real = false, rng = Random.Xoshiro(UInt64(seed)))
-    local_algebra(_sliced_system(W.system, L), point; kwargs...)
+    return local_algebra(_sliced_system(W.system, L), point; kwargs...)
 end
 function local_algebra(F, point::AbstractVector; kwargs...)
     r = _local_algebra(F, point; kwargs...)
-    LocalAlgebra(merge(r, (; point = collect(point),
-        variables = string.(variables(_geometry_system(F))))))
+    return LocalAlgebra(
+        merge(
+            r, (;
+                point = collect(point),
+                variables = string.(variables(_geometry_system(F))),
+            )
+        )
+    )
 end
 
 # Reduced echelon form of the functionals (rows), pivoting on the monomials of
 # highest order first. Each functional then has its own leading monomial.
-function _echelon_dual(dual::AbstractMatrix, tol = 1e-8)
+function _echelon_dual(dual::AbstractMatrix, tol = 1.0e-8)
     B = Matrix{ComplexF64}(transpose(dual))
     k, N = size(B)
     scale = maximum(abs, B; init = 0.0)
@@ -285,21 +305,21 @@ function _echelon_dual(dual::AbstractMatrix, tol = 1e-8)
         row += 1
     end
     B[abs.(B) .<= tol * max(scale, 1.0)] .= 0
-    B
+    return B
 end
 
 function _monomial_string(a, vars)
     s = join(("∂" * vars[i] * (e > 1 ? _superscript(e) : "") for (i, e) in enumerate(a) if e > 0), "")
-    isempty(s) ? "1" : s
+    return isempty(s) ? "1" : s
 end
 _superscript(e::Integer) = map(c -> "⁰¹²³⁴⁵⁶⁷⁸⁹"[nextind("⁰¹²³⁴⁵⁶⁷⁸⁹", 0, c - '0' + 1)], string(e))
 
 function _coefficient_string(c::Complex)
     c ≈ 1 && return ""
     c ≈ -1 && return "-"
-    r = abs(imag(c)) <= 1e-8 * abs(c) ? _num(real(c)) :
+    r = abs(imag(c)) <= 1.0e-8 * abs(c) ? _num(real(c)) :
         "(" * _num(real(c)) * (imag(c) < 0 ? " - " : " + ") * _num(abs(imag(c))) * "im)"
-    r * "·"
+    return r * "·"
 end
 
 function _functional_string(b::AbstractVector, indices, vars; maxterms::Int = 4)
@@ -312,35 +332,43 @@ function _functional_string(b::AbstractVector, indices, vars; maxterms::Int = 4)
         push!(terms, t)
     end
     length(nz) > maxterms && push!(terms, "+ …")
-    join(terms, " ")
+    return join(terms, " ")
 end
 
-Base.show(io::IO, A::LocalAlgebra) = print(io, "LocalAlgebra(",
+Base.show(io::IO, A::LocalAlgebra) = print(
+    io, "LocalAlgebra(",
     isnothing(A.multiplicity) ? "multiplicity unknown" : "multiplicity $(A.multiplicity)",
-    ", :", A.status, ")")
+    ", :", A.status, ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", A::LocalAlgebra)
-    _print_block(io) do io
+    return _print_block(io) do io
         _print_header(io, "Local algebra at " * _point_string(A.point))
         if A.status === :numerically_stable
             println(io, "• multiplicity: ", A.multiplicity, " (isolated)")
         elseif A.status === :non_isolated_early
             _println_warning(io, "• not isolated: the dual space exceeds mult_bound")
         else
-            _println_warning(io, "• truncated: the dimensions did not stabilize up to order " *
-                string(length(A.dimensions) - 1))
+            _println_warning(
+                io, "• truncated: the dimensions did not stabilize up to order " *
+                    string(length(A.dimensions) - 1)
+            )
         end
         println(io, "• Hilbert function: ", join(A.hilbert, ", "))
         println(io, "• dual space dimension by order: ", join(A.dimensions, ", "))
-        isfinite(A.sv_gap) && println(io, "• singular value gap: ",
-            A.sv_gap >= 1e200 ? "exact" : _num(A.sv_gap))
+        isfinite(A.sv_gap) && println(
+            io, "• singular value gap: ",
+            A.sv_gap >= 1.0e200 ? "exact" : _num(A.sv_gap)
+        )
         k = size(A.dual, 2)
         println(io, "• dual basis (∂ᵃ/a!), ", _count_string(k, "functional"), ":")
         B = _echelon_dual(A.dual)
-        rows = sort(collect(1:size(B, 1)); by = i -> begin
-            nz = findall(!iszero, B[i, :])
-            isempty(nz) ? 0 : maximum(j -> sum(A.indices[j]), nz)
-        end)
+        rows = sort(
+            collect(1:size(B, 1)); by = i -> begin
+                nz = findall(!iszero, B[i, :])
+                isempty(nz) ? 0 : maximum(j -> sum(A.indices[j]), nz)
+            end
+        )
         # Keep the block short: at most 6 functionals, each clipped to the terminal width.
         width = displaysize(io)[2] - 4
         for i in Iterators.take(rows, 6)
@@ -364,27 +392,31 @@ The neighborhood selects the local fiber. The output cycles estimate local
 branches. Check stability with smaller radii. A sampled neighborhood alone
 cannot certify that the circle encloses only one critical value.
 """
-function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Real,
-    steps::Int = 16, seed::Integer = 0,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    checkpoints = nothing, checkpoint_revision::Int = 1, batch_size::Int = 64)
+function local_branches(
+        F, point::AbstractVector; radius::Real, neighborhood::Real,
+        steps::Int = 16, seed::Integer = 0,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        checkpoints = nothing, checkpoint_revision::Int = 1, batch_size::Int = 64
+    )
     sys = reduced_support(_geometry_system(F))
     m, n = size(sys)
-    m == n-1 || throw(ArgumentError("expected a complete intersection curve"))
+    m == n - 1 || throw(ArgumentError("expected a complete intersection curve"))
     _on_system(sys, point) || throw(ArgumentError("point is off the curve"))
     steps >= 3 && radius > 0 && neighborhood > 0 || throw(ArgumentError("invalid loop"))
     rng = Random.Xoshiro(seed)
     a = randn(rng, ComplexF64, n)
     a ./= LinearAlgebra.norm(a)
     offset = sum(a .* point)
-    L = LinearSubspace(reshape(a,1,n), [offset + radius])
-    W, report = _direct_slice(sys, sys, L, rng; alg = TotalDegree(), seed,
-        workers, checkpoints, checkpoint_revision, batch_size, max_paths = typemax(Int))
+    L = LinearSubspace(reshape(a, 1, n), [offset + radius])
+    W, report = _direct_slice(
+        sys, sys, L, rng; alg = TotalDegree(), seed,
+        workers, checkpoints, checkpoint_revision, batch_size, max_paths = typemax(Int)
+    )
     xs = filter(x -> LinearAlgebra.norm(x - point) < neighborhood, W.points)
     isempty(xs) && throw(ArgumentError("no regular witnesses inside the neighborhood"))
     p = _aux(:projection_parameter, variables(sys))
     family = System([expressions(sys); sum(a .* variables(sys)) - p], variables(sys), [p])
-    path = ComplexF64[offset + radius*cispi(2j/steps) for j in 0:(steps-1)]
+    path = ComplexF64[offset + radius * cispi(2j / steps) for j in 0:(steps - 1)]
     push!(path, first(path))
     opts = (; workers, batch_size, revision = checkpoint_revision)
     store = isnothing(checkpoints) ? MemoryCheckpoints() : checkpoints
@@ -408,8 +440,12 @@ function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Re
         end
         push!(cycles, cycle)
     end
-    LocalBranches((; points = xs, permutation = perm, cycles, history = run.history, report,
-        point = collect(point), radius = Float64(radius), neighborhood = Float64(neighborhood)))
+    return LocalBranches(
+        (;
+            points = xs, permutation = perm, cycles, history = run.history, report,
+            point = collect(point), radius = Float64(radius), neighborhood = Float64(neighborhood),
+        )
+    )
 end
 
 """
@@ -421,14 +457,18 @@ Result of [`local_branches`](@ref). Fields: `points` (the local fiber), `permuta
 """
 @named_result LocalBranches
 
-Base.show(io::IO, B::LocalBranches) = print(io, "LocalBranches(",
-    _count_string(length(B.cycles), "branch"), ")")
+Base.show(io::IO, B::LocalBranches) = print(
+    io, "LocalBranches(",
+    _count_string(length(B.cycles), "branch"), ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", B::LocalBranches)
-    _print_block(io) do io
+    return _print_block(io) do io
         _print_header(io, "Local branches at " * _point_string(B.point))
-        println(io, "• ", _count_string(length(B.cycles), "local branch"), " through ",
-            _count_string(length(B.points), "local fiber point"))
+        println(
+            io, "• ", _count_string(length(B.cycles), "local branch"), " through ",
+            _count_string(length(B.points), "local fiber point")
+        )
         lens = sort(length.(B.cycles); rev = true)
         println(io, "• cycle lengths (winding numbers): ", join(lens, ", "))
         println(io, "• loop of radius ", B.radius, ", fiber within distance ", B.neighborhood)

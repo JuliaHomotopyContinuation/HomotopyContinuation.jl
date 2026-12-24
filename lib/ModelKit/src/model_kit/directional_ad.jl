@@ -15,18 +15,22 @@ mutable struct DirectionalADWorkspace{T}
 end
 
 function DirectionalADWorkspace{T}(
-    seq::InstructionSequence;
-    lanes::Int = 4,
-    uncompacted::Bool = false,
-) where {T}
+        seq::InstructionSequence;
+        lanes::Int = 4,
+        uncompacted::Bool = false,
+    ) where {T}
     tape_len = seq.tape_space_needed
     x_instrs = seq.has_stages ? seq.x_instrs : seq.instructions
     n_x = isempty(x_instrs) ? 0 : length(x_instrs) - 1
     is_x = falses(tape_len)
-    for k in seq.variables_range; is_x[k] = true; end
-    for idx = 1:n_x; is_x[Int(x_instrs[idx].output)] = true; end
+    for k in seq.variables_range
+        is_x[k] = true
+    end
+    for idx in 1:n_x
+        is_x[Int(x_instrs[idx].output)] = true
+    end
     cap = max(lanes, 1)
-    DirectionalADWorkspace{T}(
+    return DirectionalADWorkspace{T}(
         zeros(T, tape_len), zeros(T, cap, tape_len),
         zeros(T, tape_len), zeros(T, cap, tape_len),
         uncompacted ? T[] : Vector{T}(undef, n_x),
@@ -36,23 +40,23 @@ end
 
 @inline function _ensure_jvp_lanes!(ws::DirectionalADWorkspace{T}, c::Int) where {T}
     size(ws.jvp_mat, 1) < c && (ws.jvp_mat = zeros(T, c, length(ws.jvp_vec)))
-    ws.jvp_mat
+    return ws.jvp_mat
 end
 @inline function _ensure_vjp_lanes!(ws::DirectionalADWorkspace{T}, c::Int) where {T}
     size(ws.vjp_mat, 1) < c && (ws.vjp_mat = zeros(T, c, length(ws.vjp_vec)))
-    ws.vjp_mat
+    return ws.vjp_mat
 end
 
 @inline function _ad_prepare_primal_inputs!(
-    I::Interpreter{Vector{T}}, x::AbstractVector, t_val, p::Union{Nothing,AbstractVector},
-) where {T}
+        I::Interpreter{Vector{T}}, x::AbstractVector, t_val, p::Union{Nothing, AbstractVector},
+    ) where {T}
     seq = I.sequence
     n_p = length(seq.parameters_range)
     if n_p > 0
         p === nothing && throw(ArgumentError("Expected $n_p parameters, got `nothing`"))
         length(p) >= n_p || throw(DimensionMismatch("Expected at least $n_p parameters, got $(length(p))"))
     end
-    _load_tape_inputs!(I, x, t_val, p)
+    return _load_tape_inputs!(I, x, t_val, p)
 end
 
 # Exact local unary derivative df/da for all non-polynomial unary OpTypes
@@ -110,7 +114,7 @@ end
     p == 1 && return one(T)
     p == 2 && return op_add(va, va)
     p == -1 && return op_neg(op_sqr(vo))
-    p * op_pow_int(va, p - 1)
+    return p * op_pow_int(va, p - 1)
 end
 
 # Generate unary primal dispatch and VJP forward pass directly from `op_call`.
@@ -118,27 +122,33 @@ end
 # loops, so LLVM can hoist bounds checks and avoid `pgcstack` rooting on every branch).
 let
     arg_syms = (:a1, :a2, :a3, :a4)
-    unary_branches = [(:(op === $op), :($(op_call(op))(va)))
-                      for op in ordered_ops() if arity(op) == 1]
+    unary_branches = [
+        (:(op === $op), :($(op_call(op))(va)))
+            for op in ordered_ops() if arity(op) == 1
+    ]
     @eval @noinline function _ad_eval_unary(op::OpType, va::T) where {T}
         $(nested_ifs(unary_branches, :(error("Unsupported unary OpType $op in directional AD"))))
     end
 
     cold_ops = [op for op in ordered_ops() if !(op in HOT_OPS)]
-    cold_fwd = [(:(op === $op), :(tape[o] = $(_op_call_expr(op, k -> :(tape[$(arg_syms[k])]), :a2))))
-                for op in cold_ops]
+    cold_fwd = [
+        (:(op === $op), :(tape[o] = $(_op_call_expr(op, k -> :(tape[$(arg_syms[k])]), :a2))))
+            for op in cold_ops
+    ]
     @eval @noinline function _ad_vjp_fwd_cold!(tape::Vector{T}, op::OpType, a1::Int, a2::Int, o::Int) where {T}
         @inbounds $(nested_ifs(cold_fwd, :(error("Unsupported OpType $op in directional AD"))))
-        nothing
+        return nothing
     end
 
-    poly_fwd = [(:(op === $op), :(tape[o] = $(_op_call_expr(op, k -> :(tape[$(arg_syms[k])]), :a2))))
-                for op in HOT_OPS]
+    poly_fwd = [
+        (:(op === $op), :(tape[o] = $(_op_call_expr(op, k -> :(tape[$(arg_syms[k])]), :a2))))
+            for op in HOT_OPS
+    ]
     @eval @noinline function _execute_vjp_forward!(tape::Vector{T}, ws::DirectionalADWorkspace{T}) where {T}
         instrs = ws.x_instrs
         undo = ws.undo
         save_undo = !ws.uncompacted
-        @inbounds for idx = 1:ws.n_x
+        @inbounds for idx in 1:ws.n_x
             instr = instrs[idx]
             op = instr.op
             a1 = Int(instr.input[1]); a2 = Int(instr.input[2])
@@ -147,7 +157,7 @@ let
             save_undo && (undo[idx] = tape[o])
             $(nested_ifs(poly_fwd, :(_ad_vjp_fwd_cold!(tape, op, a1, a2, o))))
         end
-        nothing
+        return nothing
     end
 end
 
@@ -158,7 +168,15 @@ end
 let
     function lane_wrap(is_mat::Bool, use_simd::Bool, body)
         !is_mat && return body
-        use_simd ? :(@simd for l = 1:c; $body; end) : :(for l = 1:c; $body; end)
+        return use_simd ? :(
+                @simd for l in 1:c
+                    $body
+            end
+            ) : :(
+                for l in 1:c
+                    $body
+            end
+            )
     end
     tref(arr, slot, is_mat::Bool) = is_mat ? :($arr[l, $slot]) : :($arr[$slot])
 
@@ -170,64 +188,80 @@ let
         ta, tb, tc, td, to = tr(:a1), tr(:a2), tr(:a3), tr(:a4), tr(:o)
 
         any_nz_block(slot, body_nz) = is_mat ? quote
-            any_nz = false
-            for l = 1:c; !iszero(tang[l, $slot]) && (any_nz = true; break); end
-            if any_nz
-                $body_nz
-            else
-                for l = 1:c; tang[l, o] = zero(T); end
+                any_nz = false
+                for l in 1:c
+                    !iszero(tang[l, $slot]) && (any_nz = true; break)
             end
-        end : quote
-            ta_v = tang[$slot]
-            if iszero(ta_v)
-                tang[o] = zero(T)
+                if any_nz
+                    $body_nz
             else
-                $body_nz
+                    for l in 1:c
+                        tang[l, o] = zero(T)
+                end
             end
-        end
+            end : quote
+                ta_v = tang[$slot]
+                if iszero(ta_v)
+                    tang[o] = zero(T)
+            else
+                    $body_nz
+            end
+            end
 
         div_loop = is_mat ? quote
-            for l = 1:c
-                ta_l = tang[l, a1]; tb_l = tang[l, a2]
-                tang[l, o] = (iszero(ta_l) && iszero(tb_l)) ? zero(T) : op_mul(op_submul(vo, tb_l, ta_l), inv_b)
+                for l in 1:c
+                    ta_l = tang[l, a1]; tb_l = tang[l, a2]
+                    tang[l, o] = (iszero(ta_l) && iszero(tb_l)) ? zero(T) : op_mul(op_submul(vo, tb_l, ta_l), inv_b)
             end
-        end : quote
-            ta_l = tang[a1]; tb_l = tang[a2]
-            tang[o] = (iszero(ta_l) && iszero(tb_l)) ? zero(T) : op_mul(op_submul(vo, tb_l, ta_l), inv_b)
-        end
+            end : quote
+                ta_l = tang[a1]; tb_l = tang[a2]
+                tang[o] = (iszero(ta_l) && iszero(tb_l)) ? zero(T) : op_mul(op_submul(vo, tb_l, ta_l), inv_b)
+            end
         pow_body = is_mat ? quote
-            va, vb = tape[a1], tape[a2]
-            vo = op_pow(va, vb); tape[o] = vo
-            has_a = false
-            if is_x[a1]; for l = 1:c; !iszero(tang[l, a1]) && (has_a = true; break); end; end
-            has_b = false
-            if is_x[a2]; for l = 1:c; !iszero(tang[l, a2]) && (has_b = true; break); end; end
-            da = has_a ? op_mul(vb, op_pow(va, op_sub(vb, one(T)))) : zero(T)
-            db = has_b ? op_mul(vo, op_log(va)) : zero(T)
-            for l = 1:c
-                acc = (has_a && !iszero(tang[l, a1])) ? op_mul(da, tang[l, a1]) : zero(T)
-                has_b && !iszero(tang[l, a2]) && (acc = op_muladd(db, tang[l, a2], acc))
-                tang[l, o] = acc
+                va, vb = tape[a1], tape[a2]
+                vo = op_pow(va, vb); tape[o] = vo
+                has_a = false
+                if is_x[a1]
+                    for l in 1:c
+                        !iszero(tang[l, a1]) && (has_a = true; break)
+                end
             end
-        end : quote
-            va, vb = tape[a1], tape[a2]
-            ta_l = tang[a1]; tb_l = tang[a2]
-            vo = op_pow(va, vb); tape[o] = vo
-            acc = (is_x[a1] && !iszero(ta_l)) ? op_mul(op_mul(vb, op_pow(va, op_sub(vb, one(T)))), ta_l) : zero(T)
-            is_x[a2] && !iszero(tb_l) && (acc = op_muladd(op_mul(vo, op_log(va)), tb_l, acc))
-            tang[o] = acc
-        end
+                has_b = false
+                if is_x[a2]
+                    for l in 1:c
+                        !iszero(tang[l, a2]) && (has_b = true; break)
+                end
+            end
+                da = has_a ? op_mul(vb, op_pow(va, op_sub(vb, one(T)))) : zero(T)
+                db = has_b ? op_mul(vo, op_log(va)) : zero(T)
+                for l in 1:c
+                    acc = (has_a && !iszero(tang[l, a1])) ? op_mul(da, tang[l, a1]) : zero(T)
+                    has_b && !iszero(tang[l, a2]) && (acc = op_muladd(db, tang[l, a2], acc))
+                    tang[l, o] = acc
+            end
+            end : quote
+                va, vb = tape[a1], tape[a2]
+                ta_l = tang[a1]; tb_l = tang[a2]
+                vo = op_pow(va, vb); tape[o] = vo
+                acc = (is_x[a1] && !iszero(ta_l)) ? op_mul(op_mul(vb, op_pow(va, op_sub(vb, one(T)))), ta_l) : zero(T)
+                is_x[a2] && !iszero(tb_l) && (acc = op_muladd(op_mul(vo, op_log(va)), tb_l, acc))
+                tang[o] = acc
+            end
         scale_a1(deriv_expr) = is_mat ? quote
-            da = $deriv_expr
-            for l = 1:c; ta_l = tang[l, a1]; tang[l, o] = iszero(ta_l) ? zero(T) : op_mul(da, ta_l); end
-        end : :(tang[o] = op_mul($deriv_expr, ta_v))
+                da = $deriv_expr
+                for l in 1:c
+                    ta_l = tang[l, a1]; tang[l, o] = iszero(ta_l) ? zero(T) : op_mul(da, ta_l)
+            end
+            end : :(tang[o] = op_mul($deriv_expr, ta_v))
 
         pow_sig = is_mat ?
             (:(tape::Vector{T}), :(tang::Matrix{T}), :(c::Int), :(is_x::BitVector), :(a1::Int), :(a2::Int), :(o::Int)) :
             (:(tape::Vector{T}), :(tang::Vector{T}), :(is_x::BitVector), :(a1::Int), :(a2::Int), :(o::Int))
         @eval @noinline function $pow_fn($(pow_sig...)) where {T}
-            @inbounds begin $pow_body end
-            nothing
+            @inbounds begin
+                $pow_body
+            end
+            return nothing
         end
 
         variants = is_mat ? ((true, true), (false, false)) : ((false, false),)
@@ -235,30 +269,40 @@ let
             lw(e) = lane_wrap(is_mat, use_simd, :($to = $e))
             mul_rhs(e_da, e_db) = :(op_mulmuladd($e_da, $ta, $e_db, $tb))
             mul3_body = is_mat ? quote
-                va, vb, vc = tape[a1], tape[a2], tape[a3]
-                ab = op_mul(va, vb); da = op_mul(vb, vc); db = op_mul(va, vc)
-                tape[o] = op_mul(ab, vc)
-                $(lane_wrap(true, use_simd, :(tang[l, o] = op_muladd(ab, tang[l, a3], op_mulmuladd(da, tang[l, a1], db, tang[l, a2])))))
-            end : quote
-                va, vb, vc = tape[a1], tape[a2], tape[a3]
-                ab = op_mul(va, vb)
-                tape[o] = op_mul(ab, vc)
-                tang[o] = op_muladd(ab, tang[a3], op_mul(vc, op_mulmuladd(vb, tang[a1], va, tang[a2])))
-            end
+                    va, vb, vc = tape[a1], tape[a2], tape[a3]
+                    ab = op_mul(va, vb); da = op_mul(vb, vc); db = op_mul(va, vc)
+                    tape[o] = op_mul(ab, vc)
+                    $(lane_wrap(true, use_simd, :(tang[l, o] = op_muladd(ab, tang[l, a3], op_mulmuladd(da, tang[l, a1], db, tang[l, a2])))))
+                end : quote
+                    va, vb, vc = tape[a1], tape[a2], tape[a3]
+                    ab = op_mul(va, vb)
+                    tape[o] = op_mul(ab, vc)
+                    tang[o] = op_muladd(ab, tang[a3], op_mul(vc, op_mulmuladd(vb, tang[a1], va, tang[a2])))
+                end
             mul4_body = is_mat ? quote
-                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                ab = op_mul(va, vb); cd = op_mul(vc, vd)
-                da = op_mul(vb, cd); db = op_mul(va, cd); dc = op_mul(ab, vd); dd = op_mul(ab, vc)
-                tape[o] = op_mul(ab, cd)
-                $(lane_wrap(true, use_simd, :(tang[l, o] = op_add(op_mulmuladd(da, tang[l, a1], db, tang[l, a2]),
-                                                                  op_mulmuladd(dc, tang[l, a3], dd, tang[l, a4])))))
-            end : quote
-                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                ab = op_mul(va, vb); cd = op_mul(vc, vd)
-                tape[o] = op_mul(ab, cd)
-                tang[o] = op_mulmuladd(cd, op_mulmuladd(vb, tang[a1], va, tang[a2]),
-                                       ab, op_mulmuladd(vd, tang[a3], vc, tang[a4]))
-            end
+                    va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                    ab = op_mul(va, vb); cd = op_mul(vc, vd)
+                    da = op_mul(vb, cd); db = op_mul(va, cd); dc = op_mul(ab, vd); dd = op_mul(ab, vc)
+                    tape[o] = op_mul(ab, cd)
+                    $(
+                        lane_wrap(
+                            true, use_simd, :(
+                                tang[l, o] = op_add(
+                                    op_mulmuladd(da, tang[l, a1], db, tang[l, a2]),
+                                    op_mulmuladd(dc, tang[l, a3], dd, tang[l, a4])
+                                )
+                            )
+                        )
+                    )
+                end : quote
+                    va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                    ab = op_mul(va, vb); cd = op_mul(vc, vd)
+                    tape[o] = op_mul(ab, cd)
+                    tang[o] = op_mulmuladd(
+                        cd, op_mulmuladd(vb, tang[a1], va, tang[a2]),
+                        ab, op_mulmuladd(vd, tang[a3], vc, tang[a4])
+                    )
+                end
             hdr = if f64_only
                 :($fn(tape::Vector{ComplexF64}, tang::Matrix{ComplexF64}, c::Int, ws::DirectionalADWorkspace{ComplexF64}))
             elseif is_mat
@@ -268,82 +312,86 @@ let
             end
             t_bind = f64_only ? :(T = ComplexF64) : :nothing
             pow_call = is_mat ? :($pow_fn(tape, tang, c, ws.is_x_slot, a1, a2, o)) :
-                                :($pow_fn(tape, tang, ws.is_x_slot, a1, a2, o))
+                :($pow_fn(tape, tang, ws.is_x_slot, a1, a2, o))
 
-            @eval @noinline $(Expr(:function, hdr, quote
-                $t_bind
-                instrs = ws.x_instrs
-                @inbounds for idx = 1:ws.n_x
-                    instr = instrs[idx]
-                    op = instr.op
-                    a1 = Int(instr.input[1]); a2 = Int(instr.input[2])
-                    a3 = Int(instr.input[3]); a4 = Int(instr.input[4])
-                    o = Int(instr.output)
-                    if op === OP_MULADD
-                        va, vb, vc = tape[a1], tape[a2], tape[a3]
-                        tape[o] = op_muladd(va, vb, vc)
-                        $(lw(:(op_add($(mul_rhs(:vb, :va)), $tc))))
-                    elseif op === OP_MUL
-                        va, vb = tape[a1], tape[a2]
-                        tape[o] = op_mul(va, vb)
-                        $(lw(mul_rhs(:vb, :va)))
-                    elseif op === OP_ADD
-                        tape[o] = op_add(tape[a1], tape[a2])
-                        $(lw(:(op_add($ta, $tb))))
-                    elseif op === OP_SUB
-                        tape[o] = op_sub(tape[a1], tape[a2])
-                        $(lw(:(op_sub($ta, $tb))))
-                    elseif op === OP_MULMULADD
-                        va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                        tape[o] = op_mulmuladd(va, vb, vc, vd)
-                        $(lw(:(op_add($(mul_rhs(:vb, :va)), op_mulmuladd(vd, $tc, vc, $td)))))
-                    elseif op === OP_MULSUB
-                        va, vb, vc = tape[a1], tape[a2], tape[a3]
-                        tape[o] = op_mulsub(va, vb, vc)
-                        $(lw(:(op_sub($(mul_rhs(:vb, :va)), $tc))))
-                    elseif op === OP_SUBMUL
-                        va, vb, vc = tape[a1], tape[a2], tape[a3]
-                        tape[o] = op_submul(va, vb, vc)
-                        $(lw(:(op_sub($tc, $(mul_rhs(:vb, :va))))))
-                    elseif op === OP_MULMULSUB
-                        va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                        tape[o] = op_mulmulsub(va, vb, vc, vd)
-                        $(lw(:(op_sub($(mul_rhs(:vb, :va)), op_mulmuladd(vd, $tc, vc, $td)))))
-                    elseif op === OP_SQR
-                        va = tape[a1]; da = op_add(va, va)
-                        tape[o] = op_sqr(va)
-                        $(lw(:(op_mul(da, $ta))))
-                    elseif op === OP_ADD3
-                        tape[o] = op_add3(tape[a1], tape[a2], tape[a3])
-                        $(lw(:(op_add3($ta, $tb, $tc))))
-                    elseif op === OP_ADD4
-                        tape[o] = op_add4(tape[a1], tape[a2], tape[a3], tape[a4])
-                        $(lw(:(op_add4($ta, $tb, $tc, $td))))
-                    elseif op === OP_MUL3
-                        $mul3_body
-                    elseif op === OP_MUL4
-                        $mul4_body
-                    elseif op === OP_NEG
-                        tape[o] = op_neg(tape[a1])
-                        $(lw(:(op_neg($ta))))
-                    elseif op === OP_IDENTITY
-                        tape[o] = tape[a1]
-                        $(lw(ta))
-                    elseif op === OP_DIV
-                        va, vb = tape[a1], tape[a2]
-                        inv_b = op_inv(vb); vo = op_mul(va, inv_b); tape[o] = vo
-                        $div_loop
-                    elseif op === OP_POW
-                        $pow_call
-                    else
-                        va = tape[a1]
-                        vo = op === OP_POW_INT ? op_pow_int(va, a2) : _ad_eval_unary(op, va)
-                        tape[o] = vo
-                        $(any_nz_block(:a1, scale_a1(:(op === OP_POW_INT ? _ad_pow_int_deriv(va, vo, a2) : _ad_unary_deriv(op, va, vo)))))
+            @eval @noinline $(
+                Expr(
+                    :function, hdr, quote
+                        $t_bind
+                        instrs = ws.x_instrs
+                        @inbounds for idx in 1:ws.n_x
+                            instr = instrs[idx]
+                            op = instr.op
+                            a1 = Int(instr.input[1]); a2 = Int(instr.input[2])
+                            a3 = Int(instr.input[3]); a4 = Int(instr.input[4])
+                            o = Int(instr.output)
+                            if op === OP_MULADD
+                                va, vb, vc = tape[a1], tape[a2], tape[a3]
+                                tape[o] = op_muladd(va, vb, vc)
+                                $(lw(:(op_add($(mul_rhs(:vb, :va)), $tc))))
+                            elseif op === OP_MUL
+                                va, vb = tape[a1], tape[a2]
+                                tape[o] = op_mul(va, vb)
+                                $(lw(mul_rhs(:vb, :va)))
+                            elseif op === OP_ADD
+                                tape[o] = op_add(tape[a1], tape[a2])
+                                $(lw(:(op_add($ta, $tb))))
+                            elseif op === OP_SUB
+                                tape[o] = op_sub(tape[a1], tape[a2])
+                                $(lw(:(op_sub($ta, $tb))))
+                            elseif op === OP_MULMULADD
+                                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                                tape[o] = op_mulmuladd(va, vb, vc, vd)
+                                $(lw(:(op_add($(mul_rhs(:vb, :va)), op_mulmuladd(vd, $tc, vc, $td)))))
+                            elseif op === OP_MULSUB
+                                va, vb, vc = tape[a1], tape[a2], tape[a3]
+                                tape[o] = op_mulsub(va, vb, vc)
+                                $(lw(:(op_sub($(mul_rhs(:vb, :va)), $tc))))
+                            elseif op === OP_SUBMUL
+                                va, vb, vc = tape[a1], tape[a2], tape[a3]
+                                tape[o] = op_submul(va, vb, vc)
+                                $(lw(:(op_sub($tc, $(mul_rhs(:vb, :va))))))
+                            elseif op === OP_MULMULSUB
+                                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                                tape[o] = op_mulmulsub(va, vb, vc, vd)
+                                $(lw(:(op_sub($(mul_rhs(:vb, :va)), op_mulmuladd(vd, $tc, vc, $td)))))
+                            elseif op === OP_SQR
+                                va = tape[a1]; da = op_add(va, va)
+                                tape[o] = op_sqr(va)
+                                $(lw(:(op_mul(da, $ta))))
+                            elseif op === OP_ADD3
+                                tape[o] = op_add3(tape[a1], tape[a2], tape[a3])
+                                $(lw(:(op_add3($ta, $tb, $tc))))
+                            elseif op === OP_ADD4
+                                tape[o] = op_add4(tape[a1], tape[a2], tape[a3], tape[a4])
+                                $(lw(:(op_add4($ta, $tb, $tc, $td))))
+                            elseif op === OP_MUL3
+                                $mul3_body
+                            elseif op === OP_MUL4
+                                $mul4_body
+                            elseif op === OP_NEG
+                                tape[o] = op_neg(tape[a1])
+                                $(lw(:(op_neg($ta))))
+                            elseif op === OP_IDENTITY
+                                tape[o] = tape[a1]
+                                $(lw(ta))
+                            elseif op === OP_DIV
+                                va, vb = tape[a1], tape[a2]
+                                inv_b = op_inv(vb); vo = op_mul(va, inv_b); tape[o] = vo
+                                $div_loop
+                            elseif op === OP_POW
+                                $pow_call
+                            else
+                                va = tape[a1]
+                                vo = op === OP_POW_INT ? op_pow_int(va, a2) : _ad_eval_unary(op, va)
+                                tape[o] = vo
+                                $(any_nz_block(:a1, scale_a1(:(op === OP_POW_INT ? _ad_pow_int_deriv(va, vo, a2) : _ad_unary_deriv(op, va, vo)))))
+                            end
+                        end
+                        nothing
                     end
-                end
-                nothing
-            end))
+                )
+            )
         end
     end
 
@@ -354,13 +402,15 @@ let
         ar(s) = tref(:adj, s, is_mat)
         aa, ab, ac, ad, ao = ar(:a1), ar(:a2), ar(:a3), ar(:a4), ar(:o)
         function nz_bw(pre, per_lane...)
-            if is_mat
+            return if is_mat
                 quote
                     any_nz = false
-                    for l = 1:c; !iszero(adj[l, o]) && (any_nz = true; break); end
+                    for l in 1:c
+                        !iszero(adj[l, o]) && (any_nz = true; break)
+                    end
                     if any_nz
                         $pre
-                        for l = 1:c
+                        for l in 1:c
                             g = adj[l, o]; adj[l, o] = zero(T)
                             iszero(g) && continue
                             $(per_lane...)
@@ -383,32 +433,36 @@ let
             (:(tape::Vector{T}), :(adj::Vector{T}), :(is_x::BitVector), :(a1::Int), :(a2::Int), :(o::Int), :(vo::T))
         @eval @noinline function $pow_fn($(pow_sig...)) where {T}
             @inbounds begin
-                $(nz_bw(quote
+                $(
+                    nz_bw(
+                        quote
                             va, vb = tape[a1], tape[a2]
                             ha, hb = is_x[a1], is_x[a2]
                             da = ha ? op_mul(vb, op_pow(va, op_sub(vb, one(T)))) : zero(T)
                             db = hb ? op_mul(vo, op_log(va)) : zero(T)
                         end,
                         :(ha && ($aa = op_muladd(g, da, $aa))),
-                        :(hb && ($ab = op_muladd(g, db, $ab)))))
+                        :(hb && ($ab = op_muladd(g, db, $ab)))
+                    )
+                )
             end
-            nothing
+            return nothing
         end
 
         variants = is_mat ? ((true, true), (false, false)) : ((false, false),)
         for (f64_only, use_simd) in variants
             function bw(stmts...)
-                if is_mat
+                return if is_mat
                     if use_simd
                         quote
-                            @simd for l = 1:c
+                            @simd for l in 1:c
                                 g = $ao; $ao = zero(T)
                                 $(stmts...)
                             end
                         end
                     else
                         quote
-                            for l = 1:c
+                            for l in 1:c
                                 g = $ao; $ao = zero(T)
                                 $(stmts...)
                             end
@@ -430,81 +484,105 @@ let
             end
             t_bind = f64_only ? :(T = ComplexF64) : :nothing
             pow_call = is_mat ? :($pow_fn(tape, adj, c, ws.is_x_slot, a1, a2, o, vo)) :
-                                :($pow_fn(tape, adj, ws.is_x_slot, a1, a2, o, vo))
+                :($pow_fn(tape, adj, ws.is_x_slot, a1, a2, o, vo))
 
-            @eval @noinline $(Expr(:function, hdr, quote
-                $t_bind
-                instrs = ws.x_instrs
-                undo = ws.undo
-                restore_undo = !ws.uncompacted
-                @inbounds for idx = ws.n_x:-1:1
-                    instr = instrs[idx]
-                    op = instr.op
-                    a1 = Int(instr.input[1]); a2 = Int(instr.input[2])
-                    a3 = Int(instr.input[3]); a4 = Int(instr.input[4])
-                    o = Int(instr.output)
-                    vo = tape[o]
-                    restore_undo && (tape[o] = undo[idx])
+            @eval @noinline $(
+                Expr(
+                    :function, hdr, quote
+                        $t_bind
+                        instrs = ws.x_instrs
+                        undo = ws.undo
+                        restore_undo = !ws.uncompacted
+                        @inbounds for idx in ws.n_x:-1:1
+                            instr = instrs[idx]
+                            op = instr.op
+                            a1 = Int(instr.input[1]); a2 = Int(instr.input[2])
+                            a3 = Int(instr.input[3]); a4 = Int(instr.input[4])
+                            o = Int(instr.output)
+                            vo = tape[o]
+                            restore_undo && (tape[o] = undo[idx])
 
-                    if op === OP_MULADD
-                        va, vb = tape[a1], tape[a2]
-                        $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)), :($ac = op_add($ac, g))))
-                    elseif op === OP_MUL
-                        va, vb = tape[a1], tape[a2]
-                        $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab))))
-                    elseif op === OP_ADD
-                        $(bw(:($aa = op_add($aa, g)), :($ab = op_add($ab, g))))
-                    elseif op === OP_SUB
-                        $(bw(:($aa = op_add($aa, g)), :($ab = op_sub($ab, g))))
-                    elseif op === OP_MULMULADD
-                        va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                        $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)),
-                             :($ac = op_muladd(g, vd, $ac)), :($ad = op_muladd(g, vc, $ad))))
-                    elseif op === OP_MULSUB
-                        va, vb = tape[a1], tape[a2]
-                        $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)), :($ac = op_sub($ac, g))))
-                    elseif op === OP_SUBMUL
-                        va, vb = tape[a1], tape[a2]
-                        $(bw(:($aa = op_submul(g, vb, $aa)), :($ab = op_submul(g, va, $ab)), :($ac = op_add($ac, g))))
-                    elseif op === OP_MULMULSUB
-                        va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                        $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)),
-                             :($ac = op_submul(g, vd, $ac)), :($ad = op_submul(g, vc, $ad))))
-                    elseif op === OP_SQR
-                        va = tape[a1]; da = op_add(va, va)
-                        $(bw(:($aa = op_muladd(g, da, $aa))))
-                    elseif op === OP_ADD3
-                        $(bw(:($aa = op_add($aa, g)), :($ab = op_add($ab, g)), :($ac = op_add($ac, g))))
-                    elseif op === OP_ADD4
-                        $(bw(:($aa = op_add($aa, g)), :($ab = op_add($ab, g)), :($ac = op_add($ac, g)), :($ad = op_add($ad, g))))
-                    elseif op === OP_MUL3
-                        va, vb, vc = tape[a1], tape[a2], tape[a3]
-                        da = op_mul(vb, vc); db = op_mul(va, vc); dc = op_mul(va, vb)
-                        $(bw(:($aa = op_muladd(g, da, $aa)), :($ab = op_muladd(g, db, $ab)), :($ac = op_muladd(g, dc, $ac))))
-                    elseif op === OP_MUL4
-                        va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
-                        ab0 = op_mul(va, vb); cd0 = op_mul(vc, vd)
-                        da = op_mul(vb, cd0); db = op_mul(va, cd0); dc = op_mul(ab0, vd); dd = op_mul(ab0, vc)
-                        $(bw(:($aa = op_muladd(g, da, $aa)), :($ab = op_muladd(g, db, $ab)),
-                             :($ac = op_muladd(g, dc, $ac)), :($ad = op_muladd(g, dd, $ad))))
-                    elseif op === OP_NEG
-                        $(bw(:($aa = op_sub($aa, g))))
-                    elseif op === OP_IDENTITY
-                        $(bw(:($aa = op_add($aa, g))))
-                    elseif op === OP_DIV
-                        $(nz_bw(:(inv_b = op_inv(tape[a2])),
-                                :(gi = op_mul(g, inv_b)),
-                                :($aa = op_add($aa, gi)),
-                                :($ab = op_submul(gi, vo, $ab))))
-                    elseif op === OP_POW
-                        $pow_call
-                    else
-                        $(nz_bw(:(da = op === OP_POW_INT ? _ad_pow_int_deriv(tape[a1], vo, a2) : _ad_unary_deriv(op, tape[a1], vo)),
-                                :($aa = op_muladd(g, da, $aa))))
+                            if op === OP_MULADD
+                                va, vb = tape[a1], tape[a2]
+                                $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)), :($ac = op_add($ac, g))))
+                            elseif op === OP_MUL
+                                va, vb = tape[a1], tape[a2]
+                                $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab))))
+                            elseif op === OP_ADD
+                                $(bw(:($aa = op_add($aa, g)), :($ab = op_add($ab, g))))
+                            elseif op === OP_SUB
+                                $(bw(:($aa = op_add($aa, g)), :($ab = op_sub($ab, g))))
+                            elseif op === OP_MULMULADD
+                                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                                $(
+                                    bw(
+                                        :($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)),
+                                        :($ac = op_muladd(g, vd, $ac)), :($ad = op_muladd(g, vc, $ad))
+                                    )
+                                )
+                            elseif op === OP_MULSUB
+                                va, vb = tape[a1], tape[a2]
+                                $(bw(:($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)), :($ac = op_sub($ac, g))))
+                            elseif op === OP_SUBMUL
+                                va, vb = tape[a1], tape[a2]
+                                $(bw(:($aa = op_submul(g, vb, $aa)), :($ab = op_submul(g, va, $ab)), :($ac = op_add($ac, g))))
+                            elseif op === OP_MULMULSUB
+                                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                                $(
+                                    bw(
+                                        :($aa = op_muladd(g, vb, $aa)), :($ab = op_muladd(g, va, $ab)),
+                                        :($ac = op_submul(g, vd, $ac)), :($ad = op_submul(g, vc, $ad))
+                                    )
+                                )
+                            elseif op === OP_SQR
+                                va = tape[a1]; da = op_add(va, va)
+                                $(bw(:($aa = op_muladd(g, da, $aa))))
+                            elseif op === OP_ADD3
+                                $(bw(:($aa = op_add($aa, g)), :($ab = op_add($ab, g)), :($ac = op_add($ac, g))))
+                            elseif op === OP_ADD4
+                                $(bw(:($aa = op_add($aa, g)), :($ab = op_add($ab, g)), :($ac = op_add($ac, g)), :($ad = op_add($ad, g))))
+                            elseif op === OP_MUL3
+                                va, vb, vc = tape[a1], tape[a2], tape[a3]
+                                da = op_mul(vb, vc); db = op_mul(va, vc); dc = op_mul(va, vb)
+                                $(bw(:($aa = op_muladd(g, da, $aa)), :($ab = op_muladd(g, db, $ab)), :($ac = op_muladd(g, dc, $ac))))
+                            elseif op === OP_MUL4
+                                va, vb, vc, vd = tape[a1], tape[a2], tape[a3], tape[a4]
+                                ab0 = op_mul(va, vb); cd0 = op_mul(vc, vd)
+                                da = op_mul(vb, cd0); db = op_mul(va, cd0); dc = op_mul(ab0, vd); dd = op_mul(ab0, vc)
+                                $(
+                                    bw(
+                                        :($aa = op_muladd(g, da, $aa)), :($ab = op_muladd(g, db, $ab)),
+                                        :($ac = op_muladd(g, dc, $ac)), :($ad = op_muladd(g, dd, $ad))
+                                    )
+                                )
+                            elseif op === OP_NEG
+                                $(bw(:($aa = op_sub($aa, g))))
+                            elseif op === OP_IDENTITY
+                                $(bw(:($aa = op_add($aa, g))))
+                            elseif op === OP_DIV
+                                $(
+                                    nz_bw(
+                                        :(inv_b = op_inv(tape[a2])),
+                                        :(gi = op_mul(g, inv_b)),
+                                        :($aa = op_add($aa, gi)),
+                                        :($ab = op_submul(gi, vo, $ab))
+                                    )
+                                )
+                            elseif op === OP_POW
+                                $pow_call
+                            else
+                                $(
+                                    nz_bw(
+                                        :(da = op === OP_POW_INT ? _ad_pow_int_deriv(tape[a1], vo, a2) : _ad_unary_deriv(op, tape[a1], vo)),
+                                        :($aa = op_muladd(g, da, $aa))
+                                    )
+                                )
+                            end
+                        end
+                        nothing
                     end
-                end
-                nothing
-            end))
+                )
+            )
         end
     end
 end
@@ -519,19 +597,19 @@ end
     @inbounds for (i, k) in seq.u_assignments
         u[i] = tape[k]
     end
-    nothing
+    return nothing
 end
 
 function execute_jvp!(
-    u::Union{Nothing,AbstractVector},
-    v_out::AbstractVector,
-    I::Interpreter{Vector{T}},
-    ws::DirectionalADWorkspace{T},
-    x::AbstractVector,
-    q::AbstractVector,
-    t_val = nothing,
-    p::Union{Nothing,AbstractVector} = nothing,
-) where {T}
+        u::Union{Nothing, AbstractVector},
+        v_out::AbstractVector,
+        I::Interpreter{Vector{T}},
+        ws::DirectionalADWorkspace{T},
+        x::AbstractVector,
+        q::AbstractVector,
+        t_val = nothing,
+        p::Union{Nothing, AbstractVector} = nothing,
+    ) where {T}
     seq = I.sequence
     vars_range = seq.variables_range
     n, m = length(vars_range), seq.output_dim
@@ -542,25 +620,29 @@ function execute_jvp!(
 
     _ad_prepare_primal_inputs!(I, x, t_val, p)
     tang = ws.jvp_vec
-    @inbounds for (j, k) in enumerate(vars_range); tang[k] = q[j]; end
+    @inbounds for (j, k) in enumerate(vars_range)
+        tang[k] = q[j]
+    end
     _execute_jvp_vec!(I.tape, tang, ws)
 
     seq.all_u_assigned || zero!(v_out)
-    @inbounds for (i, k) in seq.u_assignments; v_out[i] = tang[k]; end
+    @inbounds for (i, k) in seq.u_assignments
+        v_out[i] = tang[k]
+    end
     _ad_write_primal!(u, seq, I.tape)
-    v_out
+    return v_out
 end
 
 function execute_jvp!(
-    u::Union{Nothing,AbstractVector},
-    V::AbstractMatrix,
-    I::Interpreter{Vector{T}},
-    ws::DirectionalADWorkspace{T},
-    x::AbstractVector,
-    Q::Union{AbstractMatrix,LinearAlgebra.UniformScaling},
-    t_val = nothing,
-    p::Union{Nothing,AbstractVector} = nothing,
-) where {T}
+        u::Union{Nothing, AbstractVector},
+        V::AbstractMatrix,
+        I::Interpreter{Vector{T}},
+        ws::DirectionalADWorkspace{T},
+        x::AbstractVector,
+        Q::Union{AbstractMatrix, LinearAlgebra.UniformScaling},
+        t_val = nothing,
+        p::Union{Nothing, AbstractVector} = nothing,
+    ) where {T}
     seq = I.sequence
     vars_range = seq.variables_range
     n, m = length(vars_range), seq.output_dim
@@ -574,29 +656,37 @@ function execute_jvp!(
     seq.all_u_assigned || zero!(V)
     if c == 1
         tang = ws.jvp_vec
-        @inbounds for (j, k) in enumerate(vars_range); tang[k] = Q[j, 1]; end
+        @inbounds for (j, k) in enumerate(vars_range)
+            tang[k] = Q[j, 1]
+        end
         _execute_jvp_vec!(I.tape, tang, ws)
-        @inbounds for (i, k) in seq.u_assignments; V[i, 1] = tang[k]; end
+        @inbounds for (i, k) in seq.u_assignments
+            V[i, 1] = tang[k]
+        end
     else
         tang = _ensure_jvp_lanes!(ws, c)
-        @inbounds for (j, k) in enumerate(vars_range), l = 1:c; tang[l, k] = Q[j, l]; end
+        @inbounds for (j, k) in enumerate(vars_range), l in 1:c
+            tang[l, k] = Q[j, l]
+        end
         _execute_jvp_mat!(I.tape, tang, c, ws)
-        @inbounds for (i, k) in seq.u_assignments, l = 1:c; V[i, l] = tang[l, k]; end
+        @inbounds for (i, k) in seq.u_assignments, l in 1:c
+            V[i, l] = tang[l, k]
+        end
     end
     _ad_write_primal!(u, seq, I.tape)
-    V
+    return V
 end
 
 function execute_vjp!(
-    u::Union{Nothing,AbstractVector},
-    w_out::AbstractVector,
-    I::Interpreter{Vector{T}},
-    ws::DirectionalADWorkspace{T},
-    x::AbstractVector,
-    a::AbstractVector,
-    t_val = nothing,
-    p::Union{Nothing,AbstractVector} = nothing,
-) where {T}
+        u::Union{Nothing, AbstractVector},
+        w_out::AbstractVector,
+        I::Interpreter{Vector{T}},
+        ws::DirectionalADWorkspace{T},
+        x::AbstractVector,
+        a::AbstractVector,
+        t_val = nothing,
+        p::Union{Nothing, AbstractVector} = nothing,
+    ) where {T}
     seq = I.sequence
     vars_range = seq.variables_range
     n, m = length(vars_range), seq.output_dim
@@ -611,22 +701,26 @@ function execute_vjp!(
 
     adj = ws.vjp_vec
     fill!(adj, zero(T))
-    @inbounds for (i, k) in seq.u_assignments; adj[k] = op_add(adj[k], convert(T, a[i])); end
+    @inbounds for (i, k) in seq.u_assignments
+        adj[k] = op_add(adj[k], convert(T, a[i]))
+    end
     _execute_vjp_backward_vec!(I.tape, adj, ws)
-    @inbounds for (j, k) in enumerate(vars_range); w_out[j] = adj[k]; end
-    w_out
+    @inbounds for (j, k) in enumerate(vars_range)
+        w_out[j] = adj[k]
+    end
+    return w_out
 end
 
 function execute_vjp!(
-    u::Union{Nothing,AbstractVector},
-    W::AbstractMatrix,
-    I::Interpreter{Vector{T}},
-    ws::DirectionalADWorkspace{T},
-    x::AbstractVector,
-    A::Union{AbstractMatrix,LinearAlgebra.UniformScaling},
-    t_val = nothing,
-    p::Union{Nothing,AbstractVector} = nothing,
-) where {T}
+        u::Union{Nothing, AbstractVector},
+        W::AbstractMatrix,
+        I::Interpreter{Vector{T}},
+        ws::DirectionalADWorkspace{T},
+        x::AbstractVector,
+        A::Union{AbstractMatrix, LinearAlgebra.UniformScaling},
+        t_val = nothing,
+        p::Union{Nothing, AbstractVector} = nothing,
+    ) where {T}
     seq = I.sequence
     vars_range = seq.variables_range
     n, m = length(vars_range), seq.output_dim
@@ -646,12 +740,18 @@ function execute_vjp!(
         fill!(adj, zero(T))
         if is_us
             λ = convert(T, A.λ)
-            @inbounds for (i, k) in seq.u_assignments; i == 1 && (adj[k] = op_add(adj[k], λ)); end
+            @inbounds for (i, k) in seq.u_assignments
+                i == 1 && (adj[k] = op_add(adj[k], λ))
+            end
         else
-            @inbounds for (i, k) in seq.u_assignments; adj[k] = op_add(adj[k], convert(T, A[1, i])); end
+            @inbounds for (i, k) in seq.u_assignments
+                adj[k] = op_add(adj[k], convert(T, A[1, i]))
+            end
         end
         _execute_vjp_backward_vec!(I.tape, adj, ws)
-        @inbounds for (j, k) in enumerate(vars_range); W[1, j] = adj[k]; end
+        @inbounds for (j, k) in enumerate(vars_range)
+            W[1, j] = adj[k]
+        end
         return W
     end
 
@@ -659,15 +759,19 @@ function execute_vjp!(
     fill!(adj, zero(T))
     if is_us
         λ = convert(T, A.λ)
-        @inbounds for (i, k) in seq.u_assignments; adj[i, k] = op_add(adj[i, k], λ); end
+        @inbounds for (i, k) in seq.u_assignments
+            adj[i, k] = op_add(adj[i, k], λ)
+        end
     else
-        @inbounds for (i, k) in seq.u_assignments, l = 1:c
+        @inbounds for (i, k) in seq.u_assignments, l in 1:c
             adj[l, k] = op_add(adj[l, k], convert(T, A[l, i]))
         end
     end
     _execute_vjp_backward_mat!(I.tape, adj, c, ws)
-    @inbounds for (j, k) in enumerate(vars_range), l = 1:c; W[l, j] = adj[l, k]; end
-    W
+    @inbounds for (j, k) in enumerate(vars_range), l in 1:c
+        W[l, j] = adj[l, k]
+    end
+    return W
 end
 
 ##########################################################################
@@ -688,35 +792,43 @@ mutable struct DirectionalEvaluator{T}
     ws::DirectionalADWorkspace{T}
 end
 
-function DirectionalEvaluator{T}(S_or_H::Union{System,Homotopy}; max_lanes::Int = 8) where {T}
+function DirectionalEvaluator{T}(S_or_H::Union{System, Homotopy}; max_lanes::Int = 8) where {T}
     seq = instruction_sequence(S_or_H; compact = false)
-    interp = interpreter(Vector{T}, seq;
-        variables = Symbol.(variables(S_or_H)), parameters = Symbol.(parameters(S_or_H)))
+    interp = interpreter(
+        Vector{T}, seq;
+        variables = Symbol.(variables(S_or_H)), parameters = Symbol.(parameters(S_or_H))
+    )
     ws = DirectionalADWorkspace{T}(seq; lanes = max_lanes, uncompacted = true)
-    DirectionalEvaluator{T}(interp, interp.tape, ws.jvp_mat, ws.is_x_slot, ws)
+    return DirectionalEvaluator{T}(interp, interp.tape, ws.jvp_mat, ws.is_x_slot, ws)
 end
 
 DirectionalEvaluator(S_or_H; kwargs...) = DirectionalEvaluator{ComplexF64}(S_or_H; kwargs...)
 
 function jvp!(
-    u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvaluator{T},
-    x::AbstractVector, Q::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
-    p::Union{Nothing,AbstractVector} = nothing, t = nothing,
-) where {T}
+        u::Union{Nothing, AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvaluator{T},
+        x::AbstractVector, Q::Union{AbstractVecOrMat, LinearAlgebra.UniformScaling},
+        p::Union{Nothing, AbstractVector} = nothing, t = nothing,
+    ) where {T}
     res = execute_jvp!(u, V, de.interp, de.ws, x, Q, t, p)
     de.ws.jvp_mat !== de.lanes && (de.lanes = de.ws.jvp_mat)
-    res
+    return res
 end
-jvp!(u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvaluator{T},
-     x::AbstractVector, Q::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
-     t::Number, p::Union{Nothing,AbstractVector} = nothing) where {T} =
+jvp!(
+    u::Union{Nothing, AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvaluator{T},
+    x::AbstractVector, Q::Union{AbstractVecOrMat, LinearAlgebra.UniformScaling},
+    t::Number, p::Union{Nothing, AbstractVector} = nothing
+) where {T} =
     jvp!(u, V, de, x, Q, p, t)
 
-vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, de::DirectionalEvaluator{T},
-     x::AbstractVector, A::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
-     p::Union{Nothing,AbstractVector} = nothing, t = nothing) where {T} =
+vjp!(
+    u::Union{Nothing, AbstractVector}, W::AbstractVecOrMat, de::DirectionalEvaluator{T},
+    x::AbstractVector, A::Union{AbstractVecOrMat, LinearAlgebra.UniformScaling},
+    p::Union{Nothing, AbstractVector} = nothing, t = nothing
+) where {T} =
     execute_vjp!(u, W, de.interp, de.ws, x, A, t, p)
-vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, de::DirectionalEvaluator{T},
-     x::AbstractVector, A::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
-     t::Number, p::Union{Nothing,AbstractVector} = nothing) where {T} =
+vjp!(
+    u::Union{Nothing, AbstractVector}, W::AbstractVecOrMat, de::DirectionalEvaluator{T},
+    x::AbstractVector, A::Union{AbstractVecOrMat, LinearAlgebra.UniformScaling},
+    t::Number, p::Union{Nothing, AbstractVector} = nothing
+) where {T} =
     vjp!(u, W, de, x, A, p, t)

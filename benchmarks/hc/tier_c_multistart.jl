@@ -44,9 +44,9 @@ const HOMOGENEOUS_LINEAR_PARAM_SYSTEMS = Set(["dpp_n4_likelihood_ml"])
 # so isotropic displacement at ||p1|| would overflow nonlinear/concentration terms.
 const CUSTOM_PARAM_SCALES = Dict{String, Vector{Float64}}(
     # k1,m,l1,n (2nd-order binding rates) ~ 3e8; 1st-order rates ~ 1; concentrations c1..c3 ~ 5
-    "erk_reduced_hopf_10var" => [3e8, 1.0, 1.0, 1.0, 3e8, 3e8, 1.0, 1.0, 1.0, 3e8, 5.0, 5.0, 5.0],
+    "erk_reduced_hopf_10var" => [3.0e8, 1.0, 1.0, 1.0, 3.0e8, 3.0e8, 1.0, 1.0, 1.0, 3.0e8, 5.0, 5.0, 5.0],
     # k1..k6 (homogeneous rate constants) ~ 1e12; conserved totals T1, T2 ~ 15
-    "hhk_tropical_multiscale_1e26" => [1e12, 1e12, 1e12, 1e12, 1e12, 1e12, 15.0, 15.0],
+    "hhk_tropical_multiscale_1e26" => [1.0e12, 1.0e12, 1.0e12, 1.0e12, 1.0e12, 1.0e12, 15.0, 15.0],
     # G, csig, ssig, cdel, sdel ~ O(1); r2 and Pload ~ 3000 (keeps w ~ O(55), cs,ss ~ O(1))
     "db_src_decoupling_w4_mult4" => [1.0, 1.0, 1.0, 1.0, 1.0, 3000.0, 3000.0],
     # al, be, ga, de ~ O(1); s and T ~ 400
@@ -59,14 +59,14 @@ function fnv1a64(s::AbstractString)::UInt64
     h = UInt64(0xcbf29ce484222325)
     for b in codeunits(String(s))
         h = xor(h, UInt64(b))
-        h *= UInt64(0x100000001b3)
+        h *= UInt64(0x00000100000001b3)
     end
     return h
 end
 
 function coefficient_scales(sys)
     env = Dict{Symbol, Any}(v => 1.0 for v in sys.vars)
-    [abs(_ev(term.args[3], env)) for e in sys.eqs for term in e.args[2:end]]
+    return [abs(_ev(term.args[3], env)) for e in sys.eqs for term in e.args[2:end]]
 end
 
 # Fast, mathematically exact minimum pairwise relative distance.
@@ -83,7 +83,7 @@ function min_pairwise_reldist(S::Vector{Vector{ComplexF64}})
         r1i = re1[i]
         # Exact upper bound on |re(si[1]) - re(sj[1])| whenever rel_dist(si, sj) < dmin < 0.5
         bound = dmin < 0.5 ? (dmin / (1.0 - dmin)) * ni : Inf
-        for j in (i+1):n
+        for j in (i + 1):n
             if re1[j] - r1i > bound
                 break
             end
@@ -99,11 +99,13 @@ function min_pairwise_reldist(S::Vector{Vector{ComplexF64}})
 end
 
 # O(N) bucketed deduplication preserving first occurrence (after polishing).
-function dedup_bucketed(S::Vector{Vector{ComplexF64}}; tol = 1e-6)
+function dedup_bucketed(S::Vector{Vector{ComplexF64}}; tol = 1.0e-6)
     isempty(S) && return Vector{ComplexF64}[]
-    key(x) = (round(Int, 1e3 * real(x[1]) / max(1.0, norm(x))),
-              round(Int, 1e3 * imag(x[1]) / max(1.0, norm(x))))
-    B = Dict{Tuple{Int,Int}, Vector{Int}}()
+    key(x) = (
+        round(Int, 1.0e3 * real(x[1]) / max(1.0, norm(x))),
+        round(Int, 1.0e3 * imag(x[1]) / max(1.0, norm(x))),
+    )
+    B = Dict{Tuple{Int, Int}, Vector{Int}}()
     out = Vector{ComplexF64}[]
     for x in S
         all(isfinite, x) || continue
@@ -125,8 +127,10 @@ function dedup_bucketed(S::Vector{Vector{ComplexF64}}; tol = 1e-6)
     return out
 end
 
-function eval_rel_res_and_sv(CF, u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-                             x::Vector{ComplexF64}, p::Vector{ComplexF64})
+function eval_rel_res_and_sv(
+        CF, u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+        x::Vector{ComplexF64}, p::Vector{ComplexF64}
+    )
     all(isfinite, x) || return (Inf, 0.0)
     evaluate_and_jacobian!(u, U, CF, x, p)
     (all(isfinite, u) && all(isfinite, U)) || return (Inf, 0.0)
@@ -143,8 +147,10 @@ end
 # Thread-safe monotonic Newton polish + strict verification using CompiledSystem(F)
 # (avoids v2.22.4's InterpretedSystem evaluation bug on systems with variable `e`,
 # such as hankel_rank2_nonradical and khovanskii_rolle_fewnomial_5v).
-function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Vector{ComplexF64};
-                                 do_polish::Bool = true)
+function polish_and_verify_fiber(
+        F::System, S::Vector{Vector{ComplexF64}}, p::Vector{ComplexF64};
+        do_polish::Bool = true
+    )
     n = length(S)
     nv = length(variables(F))
     n == 0 && return (S, Inf, 0.0, 0.0, false)
@@ -166,10 +172,10 @@ function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Ve
             for i in idxs
                 x = S_out[i]
                 rr, smin = eval_rel_res_and_sv(CS, u, U, x, p)
-                if do_polish && isfinite(rr) && rr > 1e-15
+                if do_polish && isfinite(rr) && rr > 1.0e-15
                     # 1. Up to 6 manual Float64 Newton steps (monotonic acceptance against CS)
                     for _ in 1:6
-                        rr <= 1e-15 && break
+                        rr <= 1.0e-15 && break
                         try
                             dx = lu!(copy(U)) \ u
                             all(isfinite, dx) || break
@@ -186,11 +192,13 @@ function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Ve
                         end
                     end
                     # 2. If still > 1e-14, try v2 extended-precision Newton (monotonically verified against CS)
-                    if rr > 1e-14
+                    if rr > 1.0e-14
                         try
                             CF_ext === nothing && (CF_ext = HomotopyContinuation.ModelKit.InterpretedSystem(F))
-                            nr = HomotopyContinuation.newton(CF_ext, x, p;
-                                extended_precision = true, max_iters = 10)
+                            nr = HomotopyContinuation.newton(
+                                CF_ext, x, p;
+                                extended_precision = true, max_iters = 10
+                            )
                             x_try = ComplexF64.(solution(nr))
                             rr_try, smin_try = eval_rel_res_and_sv(CS, u, U, x_try, p)
                             if rr_try < rr
@@ -203,7 +211,7 @@ function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Ve
                 S_out[i] = x
                 rr_vec[i] = rr
                 sv_vec[i] = smin
-                ok_vec[i] = all(isfinite, x) && isfinite(rr) && rr < 1e-13 && isfinite(smin) && smin > 0.0
+                ok_vec[i] = all(isfinite, x) && isfinite(rr) && rr < 1.0e-13 && isfinite(smin) && smin > 0.0
             end
         end
     end
@@ -212,7 +220,7 @@ function polish_and_verify_fiber(F::System, S::Vector{Vector{ComplexF64}}, p::Ve
     max_rr = maximum(rr_vec)
     min_sv = minimum(sv_vec)
     dmin = min_pairwise_reldist(S_out)
-    all_ok = all(ok_vec) && dmin > 1e-7
+    all_ok = all(ok_vec) && dmin > 1.0e-7
     return (S_out, max_rr, min_sv, dmin, all_ok)
 end
 
@@ -228,7 +236,7 @@ function load_v0_catalog()
             d = deserialize(f)
             for (k, v) in d
                 rp = hasproperty(v, :relpath) ? String(v.relpath) :
-                     occursin("/", string(k)) ? string(k) : "tier_c/$(replace(string(k), ".toml" => "")).toml"
+                    occursin("/", string(k)) ? string(k) : "tier_c/$(replace(string(k), ".toml" => "")).toml"
                 startswith(rp, "tier_c/") || continue
                 nm = replace(basename(rp), ".toml" => "")
                 p0 = ComplexF64.(v isa Tuple ? v[1] : v.p0)
@@ -292,10 +300,12 @@ function load_v0_catalog()
 end
 
 # Deterministic generator for p0_v1, p0_v2 respecting natural scale and strict approach geometry.
-function generate_candidate_p0(name::String, sys, kind::String,
-                               p0_existing::Vector{Vector{ComplexF64}},
-                               p1::Vector{ComplexF64},
-                               ver::Symbol, attempt::Int)
+function generate_candidate_p0(
+        name::String, sys, kind::String,
+        p0_existing::Vector{Vector{ComplexF64}},
+        p1::Vector{ComplexF64},
+        ver::Symbol, attempt::Int
+    )
     np = length(p1)
     ver_idx = ver === :v1 ? 1 : 2
     seed = fnv1a64("tier_c_multistart:$(name):$(ver):attempt=$(attempt)")
@@ -309,11 +319,11 @@ function generate_candidate_p0(name::String, sys, kind::String,
         r0 = abs(d0[1]) > 0 ? abs(d0[1]) : max(1.0, abs(p1[1]))
         θ0 = abs(d0[1]) > 0 ? angle(d0[1]) : 0.0
         for _ in 1:200
-            θ = θ0 + ver_idx * (2π / 3) + (rand(rng) - 0.5) * 0.30
+            θ = θ0 + ver_idx * (2π / 3) + (rand(rng) - 0.5) * 0.3
             r = r0 * (0.78 + 0.48 * rand(rng))
             cand = ComplexF64[p1[1] + r * cis(θ)]
             # Keep away from 0 if p0_v0 is nonzero
-            if abs(cand[1]) < 0.15 * min(r0, max(1e-12, abs(p0_v0[1])))
+            if abs(cand[1]) < 0.15 * min(r0, max(1.0e-12, abs(p0_v0[1])))
                 continue
             end
             ok_ph = all(q -> abs(angle((cand[1] - p1[1]) / (q[1] - p1[1]))) >= 1.2, p0_existing)
@@ -336,7 +346,7 @@ function generate_candidate_p0(name::String, sys, kind::String,
             q = randn(rng, ComplexF64, np)
             # Rotate dominant 1/sigma coordinate to ~120 deg separated phase
             rdom = 0.75 + 0.55 * rand(rng)
-            θdom = θ0_dom + ver_idx * (2π / 3) + (rand(rng) - 0.5) * 0.30
+            θdom = θ0_dom + ver_idx * (2π / 3) + (rand(rng) - 0.5) * 0.3
             q[kdom] = p1[kdom] * σ[kdom] + rdom * cis(θdom)
             cand = q ./ σ
             dc_w = (cand - p1) .* w_disp
@@ -366,14 +376,14 @@ function generate_candidate_p0(name::String, sys, kind::String,
     # If ||p1|| > 1.2 * ||p0_v0|| (or if uncentered fails to satisfy cos_cap), center
     # isotropic Gaussian around p1 at scale ||p0_v0 - p1|| so approach vectors d_k = p0_vk - p1
     # don't collapse onto -p1.
-    prefer_centered = norm(p1) > 1.2 * max(norm(p0_v0), 1e-12)
+    prefer_centered = norm(p1) > 1.2 * max(norm(p0_v0), 1.0e-12)
     modes = prefer_centered ? (true,) : (false, true)
     for use_centered in modes
         s_iso = use_centered ? (norm(d0) / sqrt(np)) : max(norm(p0_v0) / sqrt(np), 1.0)
-        s_iso = max(s_iso, 1e-3)
+        s_iso = max(s_iso, 1.0e-3)
         for _ in 1:800
             cand = use_centered ? (p1 .+ s_iso .* randn(rng, ComplexF64, np)) :
-                                  (s_iso .* randn(rng, ComplexF64, np))
+                (s_iso .* randn(rng, ComplexF64, np))
             dc = cand - p1
             norm(dc) > 0.1 * s_iso || continue
             ok = all(p_prev -> ccos(p_prev - p1, dc) < cos_cap, p0_existing)
@@ -385,22 +395,28 @@ end
 
 # Fast, near-lossless generic-to-generic fiber transport p0_src -> p0_dst with targeted
 # S_miss 2-leg bridges + polyhedral/monodromy fallback.
-function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
-                         p_src::Vector{ComplexF64}, p_dst::Vector{ComplexF64},
-                         N::Int, seed::UInt64; compile_mode::Symbol = :mixed,
-                         allow_polyhedral::Bool = true)
+function transport_fiber(
+        F::System, S_src::Vector{Vector{ComplexF64}},
+        p_src::Vector{ComplexF64}, p_dst::Vector{ComplexF64},
+        N::Int, seed::UInt64; compile_mode::Symbol = :mixed,
+        allow_polyhedral::Bool = true
+    )
     rng = MersenneTwister(xor(seed, UInt64(0x9e3779b97f4a7c15)))
     np = length(p_src)
     topts_fast = TrackerOptions(max_steps = 10_000)
     topts_hard = TrackerOptions(max_steps = 25_000)
 
     # Helper to bucket-merge new verified nonsingular endpoints into S_found
-    function merge_solutions!(S_found::Vector{Vector{ComplexF64}},
-                              cands::Vector{Vector{ComplexF64}}; tol = 1e-6)
+    function merge_solutions!(
+            S_found::Vector{Vector{ComplexF64}},
+            cands::Vector{Vector{ComplexF64}}; tol = 1.0e-6
+        )
         isempty(cands) && return 0
-        key(x) = (round(Int, 1e3 * real(x[1]) / max(1.0, norm(x))),
-                  round(Int, 1e3 * imag(x[1]) / max(1.0, norm(x))))
-        B = Dict{Tuple{Int,Int}, Vector{Int}}()
+        key(x) = (
+            round(Int, 1.0e3 * real(x[1]) / max(1.0, norm(x))),
+            round(Int, 1.0e3 * imag(x[1]) / max(1.0, norm(x))),
+        )
+        B = Dict{Tuple{Int, Int}, Vector{Int}}()
         for (i, s) in enumerate(S_found)
             push!(get!(B, key(s), Int[]), i)
         end
@@ -427,16 +443,20 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
     end
 
     # Leg 0: direct generic-to-generic track
-    R0 = solve(F, S_src; start_parameters = p_src, target_parameters = p_dst,
-               tracker_options = topts_fast, compile = compile_mode,
-               threading = true, show_progress = false)
+    R0 = solve(
+        F, S_src; start_parameters = p_src, target_parameters = p_dst,
+        tracker_options = topts_fast, compile = compile_mode,
+        threading = true, show_progress = false
+    )
     prs = path_results(R0)
     S_found = Vector{ComplexF64}[]
     miss_idx = Int[]
     # Track collisions & failures so we only re-track problematic start paths
-    key_ep(x) = (round(Int, 1e3 * real(x[1]) / max(1.0, norm(x))),
-                 round(Int, 1e3 * imag(x[1]) / max(1.0, norm(x))))
-    ep_buckets = Dict{Tuple{Int,Int}, Vector{Int}}()
+    key_ep(x) = (
+        round(Int, 1.0e3 * real(x[1]) / max(1.0, norm(x))),
+        round(Int, 1.0e3 * imag(x[1]) / max(1.0, norm(x))),
+    )
+    ep_buckets = Dict{Tuple{Int, Int}, Vector{Int}}()
     for (idx, pr) in enumerate(prs)
         if is_success(pr) && !is_at_infinity(pr)
             x = ComplexF64.(solution(pr))
@@ -445,7 +465,7 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
                 dup = false
                 for da in -1:1, db in -1:1
                     for j in get(ep_buckets, (k[1] + da, k[2] + db), Int[])
-                        if norm(x - S_found[j]) / max(1.0, norm(x), norm(S_found[j])) < 1e-6
+                        if norm(x - S_found[j]) / max(1.0, norm(x), norm(S_found[j])) < 1.0e-6
                             dup = true; break
                         end
                     end
@@ -465,8 +485,10 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
         end
     end
 
-    all_finite_endpoints(R) = [ComplexF64.(solution(pr)) for pr in path_results(R)
-                               if is_success(pr) && !is_at_infinity(pr) && all(isfinite, solution(pr))]
+    all_finite_endpoints(R) = [
+        ComplexF64.(solution(pr)) for pr in path_results(R)
+            if is_success(pr) && !is_at_infinity(pr) && all(isfinite, solution(pr))
+    ]
 
     # Targeted 2-leg complex bridges ONLY for missing/collided paths (up to 6 bridges)
     bridge = 0
@@ -474,16 +496,20 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
         bridge += 1
         retry_set = isempty(miss_idx) ? S_src : S_src[miss_idx]
         # Scale midpoint coordinate-wise to respect multiscale parameters
-        scale_mid = max.(abs.(p_src), abs.(p_dst), 1e-12)
+        scale_mid = max.(abs.(p_src), abs.(p_dst), 1.0e-12)
         p_mid = 0.5 .* (p_src .+ p_dst) .+ 0.5 .* scale_mid .* randn(rng, ComplexF64, np)
-        R1 = solve(F, retry_set; start_parameters = p_src, target_parameters = p_mid,
-                   tracker_options = topts_hard, compile = compile_mode,
-                   threading = true, show_progress = false)
+        R1 = solve(
+            F, retry_set; start_parameters = p_src, target_parameters = p_mid,
+            tracker_options = topts_hard, compile = compile_mode,
+            threading = true, show_progress = false
+        )
         S_mid = all_finite_endpoints(R1)
         isempty(S_mid) && continue
-        R2 = solve(F, S_mid; start_parameters = p_mid, target_parameters = p_dst,
-                   tracker_options = topts_hard, compile = compile_mode,
-                   threading = true, show_progress = false)
+        R2 = solve(
+            F, S_mid; start_parameters = p_mid, target_parameters = p_dst,
+            tracker_options = topts_hard, compile = compile_mode,
+            threading = true, show_progress = false
+        )
         S_leg2 = all_finite_endpoints(R2)
         merge_solutions!(S_found, S_leg2)
         # Keep retrying missing paths across 6 independent random bridges
@@ -496,8 +522,10 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
     # systems like dpp_n4_likelihood_ml whose cleared/total-degree start is astronomically huge).
     if allow_polyhedral && length(S_found) < N && N <= 30_000
         try
-            R_poly = solve(F; target_parameters = p_dst, tracker_options = topts_hard,
-                           compile = compile_mode, threading = true, show_progress = false)
+            R_poly = solve(
+                F; target_parameters = p_dst, tracker_options = topts_hard,
+                compile = compile_mode, threading = true, show_progress = false
+            )
             S_poly = all_finite_endpoints(R_poly)
             merge_solutions!(S_found, S_poly)
         catch
@@ -508,14 +536,16 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
     # so stuck loops abort quickly rather than burning 25k steps)
     if length(S_found) < N && !isempty(S_found)
         try
-            M = monodromy_solve(F, S_found, p_dst;
-                                target_solutions_count = N,
-                                max_loops_no_progress = 8,
-                                timeout = 120.0,
-                                compile = compile_mode,
-                                threading = true,
-                                show_progress = false,
-                                seed = UInt32(seed & 0xffffffff))
+            M = monodromy_solve(
+                F, S_found, p_dst;
+                target_solutions_count = N,
+                max_loops_no_progress = 8,
+                timeout = 120.0,
+                compile = compile_mode,
+                threading = true,
+                show_progress = false,
+                seed = UInt32(seed & 0xffffffff)
+            )
             S_mon = [ComplexF64.(x) for x in solutions(M)]
             merge_solutions!(S_found, S_mon)
         catch
@@ -526,18 +556,24 @@ function transport_fiber(F::System, S_src::Vector{Vector{ComplexF64}},
 end
 
 # Run v2 reference solve p0 -> p1 and summarize endpoints.
-function run_hc_reference(F::System, S0::Vector{Vector{ComplexF64}},
-                          p0::Vector{ComplexF64}, p1::Vector{ComplexF64};
-                          compile_mode::Symbol = :mixed)
-    t = @elapsed R = solve(F, S0; start_parameters = p0, target_parameters = p1,
-                           compile = compile_mode, threading = true, show_progress = false)
+function run_hc_reference(
+        F::System, S0::Vector{Vector{ComplexF64}},
+        p0::Vector{ComplexF64}, p1::Vector{ComplexF64};
+        compile_mode::Symbol = :mixed
+    )
+    t = @elapsed R = solve(
+        F, S0; start_parameters = p0, target_parameters = p1,
+        compile = compile_mode, threading = true, show_progress = false
+    )
     n_reg = nnonsingular(R)
     n_sing = nsingular(R)
     n_inf = nat_infinity(R)
     n_fail = nfailed(R)
     n_real_reg = length(real_solutions(R; only_nonsingular = true))
-    return (; reg = n_reg, sing = n_sing, inf = n_inf, fail = n_fail,
-              real_reg = n_real_reg, seconds = round(t, digits = 4))
+    return (;
+        reg = n_reg, sing = n_sing, inf = n_inf, fail = n_fail,
+        real_reg = n_real_reg, seconds = round(t, digits = 4),
+    )
 end
 
 function verify_record_strict(rec, F::System, expected_toml_count::Int, weights)
@@ -582,9 +618,9 @@ function build_one_system(rp::String, v0_cat::Dict{String, NamedTuple}; force::B
     if !force && isfile(out_path)
         rec = deserialize(out_path)
         if hasproperty(rec, :schema_version) && rec.schema_version == 1 &&
-           rec.system == rp && length(rec.p1) == length(p1) &&
-           norm(rec.p1 - p1) <= 1e-10 * max(1.0, norm(p1)) &&
-           (exp_n <= 0 || rec.generic_count == exp_n)
+                rec.system == rp && length(rec.p1) == length(p1) &&
+                norm(rec.p1 - p1) <= 1.0e-10 * max(1.0, norm(p1)) &&
+                (exp_n <= 0 || rec.generic_count == exp_n)
             return (:cached, rec)
         end
     end
@@ -615,14 +651,16 @@ function build_one_system(rp::String, v0_cat::Dict{String, NamedTuple}; force::B
 
     # If v0 is short of TOML generic_nonsingular, complete it via monodromy
     if exp_n > 0 && length(S0_v0_raw) < exp_n
-        M0 = monodromy_solve(F, S0_v0_raw, p0_v0;
-                             target_solutions_count = exp_n,
-                             max_loops_no_progress = 10,
-                             timeout = 120.0,
-                             compile = compile_mode,
-                             threading = true,
-                             show_progress = false,
-                             seed = UInt32(fnv1a64("complete:$(nm)") & 0xffffffff))
+        M0 = monodromy_solve(
+            F, S0_v0_raw, p0_v0;
+            target_solutions_count = exp_n,
+            max_loops_no_progress = 10,
+            timeout = 120.0,
+            compile = compile_mode,
+            threading = true,
+            show_progress = false,
+            seed = UInt32(fnv1a64("complete:$(nm)") & 0xffffffff)
+        )
         S0_v0_raw = dedup_bucketed([ComplexF64.(x) for x in solutions(M0)])
         p0_v0 = ComplexF64.(parameters(M0))
         v0_src = v0_src * "+monodromy"
@@ -672,14 +710,16 @@ function build_one_system(rp::String, v0_cat::Dict{String, NamedTuple}; force::B
                     end
                 end
                 found_seed || continue
-                rm = monodromy_solve(F, [x0_h], u0_unit;
-                                     target_solutions_count = N,
-                                     max_loops_no_progress = 15,
-                                     timeout = 240.0,
-                                     compile = compile_mode,
-                                     threading = true,
-                                     show_progress = false,
-                                     seed = UInt32(seed_k & 0xffffffff))
+                rm = monodromy_solve(
+                    F, [x0_h], u0_unit;
+                    target_solutions_count = N,
+                    max_loops_no_progress = 15,
+                    timeout = 240.0,
+                    compile = compile_mode,
+                    threading = true,
+                    show_progress = false,
+                    seed = UInt32(seed_k & 0xffffffff)
+                )
                 S_raw = [ComplexF64.(x) for x in solutions(rm)]
                 p_rm = ComplexF64.(parameters(rm))
                 c_exact = dot(u0_unit, p0_vk) / dot(u0_unit, u0_unit)
@@ -687,8 +727,10 @@ function build_one_system(rp::String, v0_cat::Dict{String, NamedTuple}; force::B
                 src_label = "homog_monodromy_attempt$(attempt)"
             else
                 p0_vk, seed_k, _ = generate_candidate_p0(nm, sys, kind, p0_list, p1, ver, attempt)
-                S_raw = transport_fiber(F, S0_v0, p0_v0, p0_vk, N, seed_k;
-                                        compile_mode = compile_mode, allow_polyhedral = allow_polyhedral)
+                S_raw = transport_fiber(
+                    F, S0_v0, p0_v0, p0_vk, N, seed_k;
+                    compile_mode = compile_mode, allow_polyhedral = allow_polyhedral
+                )
                 src_label = "transport_v0_attempt$(attempt)"
             end
             if length(S_raw) != N
@@ -698,8 +740,10 @@ function build_one_system(rp::String, v0_cat::Dict{String, NamedTuple}; force::B
             end
             S_pol, rr_k, sv_k, dmin_k, ok_k = polish_and_verify_fiber(F, S_raw, p0_vk; do_polish = true)
             if !ok_k
-                @printf("  [RETRY] %s %s attempt %d: verify failed (rr=%.2e sv=%.2e dmin=%.2e)\n",
-                    nm, ver, attempt, rr_k, sv_k, dmin_k)
+                @printf(
+                    "  [RETRY] %s %s attempt %d: verify failed (rr=%.2e sv=%.2e dmin=%.2e)\n",
+                    nm, ver, attempt, rr_k, sv_k, dmin_k
+                )
                 flush(stdout)
                 continue
             end
@@ -751,26 +795,34 @@ function write_manifests(rps::Vector{String})
     reg_var_list = String[]
 
     open(manifest_path, "w") do mio
-        println(mio, join([
-            "relpath", "name", "version", "kind", "n_vars", "n_params", "n_starts",
-            "max_rel_res", "min_sigma", "min_pair_dist",
-            "cos_v0_v1", "cos_v0_v2", "cos_v1_v2",
-            "scaled_cos_v0_v1", "scaled_cos_v0_v2", "scaled_cos_v1_v2",
-            "phase_v0_v1", "phase_v0_v2", "phase_v1_v2",
-            "hc_reg", "hc_sing", "hc_inf", "hc_fail", "hc_real_reg", "hc_seconds",
-            "source", "seed",
-        ], '\t'))
+        println(
+            mio, join(
+                [
+                    "relpath", "name", "version", "kind", "n_vars", "n_params", "n_starts",
+                    "max_rel_res", "min_sigma", "min_pair_dist",
+                    "cos_v0_v1", "cos_v0_v2", "cos_v1_v2",
+                    "scaled_cos_v0_v1", "scaled_cos_v0_v2", "scaled_cos_v1_v2",
+                    "phase_v0_v1", "phase_v0_v2", "phase_v1_v2",
+                    "hc_reg", "hc_sing", "hc_inf", "hc_fail", "hc_real_reg", "hc_seconds",
+                    "source", "seed",
+                ], '\t'
+            )
+        )
 
         open(hcref_path, "w") do hio
-            println(hio, join([
-                "name", "kind", "n_params", "n_starts",
-                "reg_v0", "reg_v1", "reg_v2",
-                "sing_v0", "sing_v1", "sing_v2",
-                "inf_v0", "inf_v1", "inf_v2",
-                "fail_v0", "fail_v1", "fail_v2",
-                "reg_varies", "fail_varies",
-                "sec_v0", "sec_v1", "sec_v2",
-            ], '\t'))
+            println(
+                hio, join(
+                    [
+                        "name", "kind", "n_params", "n_starts",
+                        "reg_v0", "reg_v1", "reg_v2",
+                        "sing_v0", "sing_v1", "sing_v2",
+                        "inf_v0", "inf_v1", "inf_v2",
+                        "fail_v0", "fail_v1", "fail_v2",
+                        "reg_varies", "fail_varies",
+                        "sec_v0", "sec_v1", "sec_v2",
+                    ], '\t'
+                )
+            )
 
             for rp in rps
                 p = _tier_c_cache_path(rp)
@@ -780,40 +832,54 @@ function write_manifests(rps::Vector{String})
                 for ver in TIER_C_VERSIONS
                     v = getproperty(rec.versions, ver)
                     hr = v.hc_ref
-                    println(mio, join(Any[
-                        rec.system, rec.name, ver, rec.kind, length(rec.vars), length(rec.params),
-                        rec.generic_count,
-                        @sprintf("%.3e", v.max_rel_res),
-                        @sprintf("%.3e", v.min_sigma),
-                        @sprintf("%.3e", v.min_pair_dist),
-                        @sprintf("%.4f", g.cos_v0_v1), @sprintf("%.4f", g.cos_v0_v2), @sprintf("%.4f", g.cos_v1_v2),
-                        @sprintf("%.4f", g.scaled_cos_v0_v1), @sprintf("%.4f", g.scaled_cos_v0_v2), @sprintf("%.4f", g.scaled_cos_v1_v2),
-                        isnan(g.phase_diff_v0_v1) ? "NaN" : @sprintf("%.4f", g.phase_diff_v0_v1),
-                        isnan(g.phase_diff_v0_v2) ? "NaN" : @sprintf("%.4f", g.phase_diff_v0_v2),
-                        isnan(g.phase_diff_v1_v2) ? "NaN" : @sprintf("%.4f", g.phase_diff_v1_v2),
-                        hr.reg, hr.sing, hr.inf, hr.fail, hr.real_reg, hr.seconds,
-                        v.source, "0x" * string(v.seed; base = 16),
-                    ], '\t'))
+                    println(
+                        mio, join(
+                            Any[
+                                rec.system, rec.name, ver, rec.kind, length(rec.vars), length(rec.params),
+                                rec.generic_count,
+                                @sprintf("%.3e", v.max_rel_res),
+                                @sprintf("%.3e", v.min_sigma),
+                                @sprintf("%.3e", v.min_pair_dist),
+                                @sprintf("%.4f", g.cos_v0_v1), @sprintf("%.4f", g.cos_v0_v2), @sprintf("%.4f", g.cos_v1_v2),
+                                @sprintf("%.4f", g.scaled_cos_v0_v1), @sprintf("%.4f", g.scaled_cos_v0_v2), @sprintf("%.4f", g.scaled_cos_v1_v2),
+                                isnan(g.phase_diff_v0_v1) ? "NaN" : @sprintf("%.4f", g.phase_diff_v0_v1),
+                                isnan(g.phase_diff_v0_v2) ? "NaN" : @sprintf("%.4f", g.phase_diff_v0_v2),
+                                isnan(g.phase_diff_v1_v2) ? "NaN" : @sprintf("%.4f", g.phase_diff_v1_v2),
+                                hr.reg, hr.sing, hr.inf, hr.fail, hr.real_reg, hr.seconds,
+                                v.source, "0x" * string(v.seed; base = 16),
+                            ], '\t'
+                        )
+                    )
                 end
 
                 h0, h1, h2 = rec.versions.v0.hc_ref, rec.versions.v1.hc_ref, rec.versions.v2.hc_ref
                 rv = !(h0.reg == h1.reg == h2.reg)
                 fv = !(h0.fail == h1.fail == h2.fail)
-                rv && (n_reg_var += 1; push!(reg_var_list,
-                    @sprintf("%-42s N=%5d reg=(%d,%d,%d) fail=(%d,%d,%d)",
-                        rec.name, rec.generic_count, h0.reg, h1.reg, h2.reg, h0.fail, h1.fail, h2.fail)))
+                rv && (
+                    n_reg_var += 1; push!(
+                        reg_var_list,
+                        @sprintf(
+                            "%-42s N=%5d reg=(%d,%d,%d) fail=(%d,%d,%d)",
+                            rec.name, rec.generic_count, h0.reg, h1.reg, h2.reg, h0.fail, h1.fail, h2.fail
+                        )
+                    )
+                )
                 fv && (n_fail_var += 1)
                 (h0.fail > 0 || h1.fail > 0 || h2.fail > 0) && (n_any_hc_fail += 1)
 
-                println(hio, join(Any[
-                    rec.name, rec.kind, length(rec.params), rec.generic_count,
-                    h0.reg, h1.reg, h2.reg,
-                    h0.sing, h1.sing, h2.sing,
-                    h0.inf, h1.inf, h2.inf,
-                    h0.fail, h1.fail, h2.fail,
-                    rv, fv,
-                    h0.seconds, h1.seconds, h2.seconds,
-                ], '\t'))
+                println(
+                    hio, join(
+                        Any[
+                            rec.name, rec.kind, length(rec.params), rec.generic_count,
+                            h0.reg, h1.reg, h2.reg,
+                            h0.sing, h1.sing, h2.sing,
+                            h0.inf, h1.inf, h2.inf,
+                            h0.fail, h1.fail, h2.fail,
+                            rv, fv,
+                            h0.seconds, h1.seconds, h2.seconds,
+                        ], '\t'
+                    )
+                )
             end
         end
     end
@@ -821,9 +887,11 @@ function write_manifests(rps::Vector{String})
     println("\n=== MANIFESTS WRITTEN ===")
     println("  $manifest_path")
     println("  $hcref_path")
-    @printf("  v2 start-dependent reg counts: %d systems | fail varies: %d | any fail>0: %d\n",
-        n_reg_var, n_fail_var, n_any_hc_fail)
-    if !isempty(reg_var_list)
+    @printf(
+        "  v2 start-dependent reg counts: %d systems | fail varies: %d | any fail>0: %d\n",
+        n_reg_var, n_fail_var, n_any_hc_fail
+    )
+    return if !isempty(reg_var_list)
         println("  Systems where v2 regular count varies across (v0, v1, v2):")
         for s in reg_var_list
             println("    ", s)
@@ -876,7 +944,7 @@ function main(args)
 
     # Process smallest systems first so fast progress & early bug detection happen immediately!
     sort_key(rp) = haskey(v0_cat, replace(basename(rp), ".toml" => "")) ?
-                   length(v0_cat[replace(basename(rp), ".toml" => "")].S0) : 10^9
+        length(v0_cat[replace(basename(rp), ".toml" => "")].S0) : 10^9
     ordered_rps = sort(rps; by = sort_key)
 
     n_built = 0
@@ -902,9 +970,11 @@ function main(args)
                 @sprintf("scos<=%.2f", max(g.scaled_cos_v0_v1, g.scaled_cos_v0_v2, g.scaled_cos_v1_v2)) :
                 @sprintf("cos<=%.2f", max(g.cos_v0_v1, g.cos_v0_v2, g.cos_v1_v2))
             max_rr = max(rec.versions.v0.max_rel_res, rec.versions.v1.max_rel_res, rec.versions.v2.max_rel_res)
-            @printf("[%3d/%d] %-6s %-42s N=%5d | %s rr<=%.1e | v2 reg=(%d,%d,%d) fail=(%d,%d,%d) | %.2fs\n",
+            @printf(
+                "[%3d/%d] %-6s %-42s N=%5d | %s rr<=%.1e | v2 reg=(%d,%d,%d) fail=(%d,%d,%d) | %.2fs\n",
                 idx, length(ordered_rps), status, rec.name, rec.generic_count,
-                gmetric, max_rr, h0.reg, h1.reg, h2.reg, h0.fail, h1.fail, h2.fail, time() - t0)
+                gmetric, max_rr, h0.reg, h1.reg, h2.reg, h0.fail, h1.fail, h2.fail, time() - t0
+            )
             flush(stdout)
         catch err
             n_err += 1
@@ -915,14 +985,16 @@ function main(args)
         end
     end
 
-    @printf("\n=== DONE in %.1fs: built=%d, cached=%d, errors=%d ===\n",
-        time() - t_all, n_built, n_cached, n_err)
+    @printf(
+        "\n=== DONE in %.1fs: built=%d, cached=%d, errors=%d ===\n",
+        time() - t_all, n_built, n_cached, n_err
+    )
     if !isempty(errors_list)
         println("ERRORS:")
         foreach(e -> println("  ", e), errors_list)
     end
     write_manifests(all_rps)
-    n_err == 0 || exit(1)
+    return n_err == 0 || exit(1)
 end
 
 main(ARGS)

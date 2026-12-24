@@ -6,7 +6,7 @@ const LARGE_CASES = readlines(joinpath(@__DIR__, "large_cases.txt"))
 
 function large_problem(name)
     spec = get_benchmark(name)
-    spec.build(Variable, System; det_fn = ModelKit.symbolic_det, rng = MersenneTwister(1))
+    return spec.build(Variable, System; det_fn = ModelKit.symbolic_det, rng = MersenneTwister(1))
 end
 
 function prepare(dir, name, n)
@@ -24,12 +24,14 @@ function prepare(dir, name, n)
             flush(stdout)
             next += 500
         end
-        ns >= n
+        return ns >= n
     end
     Random.seed!(1)
-    result = @time monodromy_solve(F, [prob.x0], prob.p0; stop_callback = stop,
+    result = @time monodromy_solve(
+        F, [prob.x0], prob.p0; stop_callback = stop,
         workers = Threads.nthreads(:default), symmetry = nothing, conjugation = false,
-        certify = :none, seed = 1, show_progress = false)
+        certify = :none, seed = 1, show_progress = false
+    )
     @assert result.symmetry === nothing
     xs = solutions(result)
     length(xs) >= n || error("Only $(length(xs)) starts for $name")
@@ -42,7 +44,7 @@ function prepare(dir, name, n)
     serialize(tmp, data)
     mv(tmp, file)
     println(name, " ", n, " of ", length(xs), " ", bytes2hex(open(sha256, file)))
-    flush(stdout)
+    return flush(stdout)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

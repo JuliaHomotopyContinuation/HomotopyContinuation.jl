@@ -3,7 +3,7 @@ export retrack, resolve_singular, refine_partition, retry_stage,
 
 function _latest_partition_map(D::NumericalDecomposition)
     parts = [r for r in D.reports if r.stage === :partition]
-    by_ws = Dict{Int,NamedTuple}()
+    by_ws = Dict{Int, NamedTuple}()
     if length(parts) >= length(D.sets)
         for (i, r) in enumerate(last(parts, length(D.sets)))
             by_ws[i] = r.result
@@ -17,7 +17,7 @@ function _latest_partition_map(D::NumericalDecomposition)
             end
         end
     end
-    by_ws
+    return by_ws
 end
 
 function _rebuild_components_for_set(W::WitnessSet, info::NamedTuple)
@@ -32,10 +32,14 @@ function _rebuild_components_for_set(W::WitnessSet, info::NamedTuple)
             any(j -> j in union_members, group) ? :trace_union : :heuristic_complete
         coverage = dim(W) == 0 && !projected ? :degree_bound :
             W.coverage === :partial ? :partial : :numerical
-        push!(out, _witness_subset(W.system, W.support, W.slice, W.points,
-            _witness_certificates(W), group, coverage, status; square))
+        push!(
+            out, _witness_subset(
+                W.system, W.support, W.slice, W.points,
+                _witness_certificates(W), group, coverage, status; square
+            )
+        )
     end
-    out
+    return out
 end
 
 """
@@ -47,22 +51,28 @@ Non-destructively retrack specific failed, colliding, or unconfirmed-infinity pa
 automatically targets every suspicious or failed path returned by `audit(D)` for that stage.
 Returns `(; decomposition, stage_id, retracked, recovered, still_unresolved, new_points)`.
 """
-Base.@nospecializeinfer function retrack(D::NumericalDecomposition, stage_id::Int,
-        @nospecialize(path_ids::Union{Nothing,AbstractVector{<:Integer}} = nothing);
+Base.@nospecializeinfer function retrack(
+        D::NumericalDecomposition, stage_id::Int,
+        @nospecialize(path_ids::Union{Nothing, AbstractVector{<:Integer}} = nothing);
         certified::Bool = true, profile::Symbol = :thorough, scaling::Symbol = :none,
         threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-        seed::Union{Nothing,Integer} = nothing)
+        seed::Union{Nothing, Integer} = nothing
+    )
     pids = isnothing(path_ids) ? nothing : Int[Int(i) for i in path_ids]
     eff_seed = isnothing(seed) ? xor(D.seed, UInt64(stage_id) * 0x9e3779b97f4a7c15) : UInt64(seed)
-    _retrack_impl(D, stage_id, pids, certified, profile, scaling, workers, checkpoints,
-        checkpoint_revision, eff_seed)
+    _retrack_impl(
+        D, stage_id, pids, certified, profile, scaling, workers, checkpoints,
+        checkpoint_revision, eff_seed
+    )
 end
 
-Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecomposition, stage_id::Int,
-        @nospecialize(path_ids::Union{Nothing,Vector{Int}}), certified::Bool, profile::Symbol,
+Base.@nospecializeinfer @noinline function _retrack_impl(
+        D::NumericalDecomposition, stage_id::Int,
+        @nospecialize(path_ids::Union{Nothing, Vector{Int}}), certified::Bool, profile::Symbol,
         scaling::Symbol, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
-        eff_seed::UInt64)
+        eff_seed::UInt64
+    )
     1 <= stage_id <= length(D.reports) || throw(ArgumentError("invalid stage_id $stage_id"))
     r = D.reports[stage_id]
     stage = r.stage
@@ -70,8 +80,12 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
     ids = isnothing(path_ids) ? Int[h.path_index for h in handles] : copy(path_ids)
     sort!(unique!(ids))
     if isempty(ids)
-        return DecompositionUpdate((; operation = :retrack, decomposition = D, stage_id,
-            retracked = Int[], recovered = Int[], still_unresolved = Int[], new_points = _Point[]))
+        return DecompositionUpdate(
+            (;
+                operation = :retrack, decomposition = D, stage_id,
+                retracked = Int[], recovered = Int[], still_unresolved = Int[], new_points = _Point[],
+            )
+        )
     end
     reports = copy(D.reports)
     sets = copy(D.sets)
@@ -99,8 +113,12 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
                     push!(recovered, id)
                     delete!(new_collisions, id)
                     push!(new_points, copy(rec.x))
-                    push!(new_retries, (; index = id, reason = :surgical_retrack,
-                        result = (; certified = true, return_code = :retracked)))
+                    push!(
+                        new_retries, (;
+                            index = id, reason = :surgical_retrack,
+                            result = (; certified = true, return_code = :retracked),
+                        )
+                    )
                 else
                     push!(still_unresolved, id)
                 end
@@ -116,8 +134,10 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
                 end
             else
                 H = ParameterHomotopy(sys_interp, p, q)
-                R = solve(H, [x0]; workers = 1, profile, scaling, targets = :all,
-                    tearing = :none, normalize = Inf, certify = :full, verify = :all)
+                R = solve(
+                    H, [x0]; workers = 1, profile, scaling, targets = :all,
+                    tearing = :none, normalize = Inf, certify = :full, verify = :all
+                )
                 rec = only(R.records)
                 if is_success(rec) && rec.reverse ∉ (:mismatch, :failed) &&
                         !isempty(certificates(R.certification)) &&
@@ -128,8 +148,12 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
                     push!(new_points, pt)
                     # Record a compatible retry entry for downstream accounting.
                     c = only(certificates(R.certification))
-                    push!(new_retries, (; index = id, reason = :surgical_retrack,
-                        result = (; certified = true, return_code = :certified, end_box = c.enclosure)))
+                    push!(
+                        new_retries, (;
+                            index = id, reason = :surgical_retrack,
+                            result = (; certified = true, return_code = :certified, end_box = c.enclosure),
+                        )
+                    )
                 else
                     push!(still_unresolved, id)
                 end
@@ -148,17 +172,23 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
         end
         old_acc = path_accounting(merge(r, (; retries = new_retries, collisions = col_vec)))
         new_cov = !isnothing(old_acc) && old_acc.status === :clean ? :numerical : :partial
-        reports[stage_id] = merge(r, (; retries = new_retries, collisions = col_vec,
-            coverage = new_cov))
+        reports[stage_id] = merge(
+            r, (;
+                retries = new_retries, collisions = col_vec,
+                coverage = new_cov,
+            )
+        )
     elseif stage === :slice && haskey(r, :slice) && haskey(r, :statuses)
         support = reduced_support(D.system)
         L = r.slice
         W_idx = findfirst(W -> W.slice.A == L.A && W.slice.b == L.b && dim(W) == r.dimension, sets)
-        V, r2 = _direct_slice(D.system, support, L, Random.Xoshiro(eff_seed);
+        V, r2 = _direct_slice(
+            D.system, support, L, Random.Xoshiro(eff_seed);
             alg = TotalDegree(), seed = eff_seed, workers, checkpoints,
             checkpoint_revision, max_paths = typemax(Int), batch_size = 64,
             profile, scaling, endgame = EndgameOptions(:all, :thorough; method = :cauchy),
-            certify_overdetermined = !isnothing(W_idx) && isnothing(sets[W_idx].square))
+            certify_overdetermined = !isnothing(W_idx) && isnothing(sets[W_idx].square)
+        )
         if !isnothing(W_idx)
             old_W = sets[W_idx]
             V_ext = _recovered_witness(old_W, [old_W.points; V.points]; workers)
@@ -173,25 +203,43 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
         old_unres = count(!_resolved_path, r.statuses)
         new_unres = count(!_resolved_path, r2.statuses)
         if new_unres < old_unres && (isnothing(W_idx) || _retains_witnesses(sets[W_idx], V; workers))
-            reports[stage_id] = merge(r2, (; surgical_retrack = (; previous = r, seed = eff_seed,
-                profile, scaling, path_ids = ids)))
+            reports[stage_id] = merge(
+                r2, (;
+                    surgical_retrack = (;
+                        previous = r, seed = eff_seed,
+                        profile, scaling, path_ids = ids,
+                    ),
+                )
+            )
             recovered = copy(ids)
         else
-            reports[stage_id] = merge(r, (; surgical_retrack = (; attempt = r2, seed = eff_seed,
-                profile, scaling, path_ids = ids, accepted = false)))
+            reports[stage_id] = merge(
+                r, (;
+                    surgical_retrack = (;
+                        attempt = r2, seed = eff_seed,
+                        profile, scaling, path_ids = ids, accepted = false,
+                    ),
+                )
+            )
             still_unresolved = copy(ids)
         end
     elseif stage === :cascade_start && haskey(r, :system)
-        R2 = solve(r.system, TotalDegree(); targets = :all, certify = :full,
+        R2 = solve(
+            r.system, TotalDegree(); targets = :all, certify = :full,
             profile, scaling, workers, seed = eff_seed, tearing = :none, checkpoints,
-            checkpoint_revision)
+            checkpoint_revision
+        )
         acc1 = path_accounting(r)
         acc2 = path_accounting(merge(r, (; result = R2)))
         if !isnothing(acc1) && !isnothing(acc2) &&
                 (acc2.failed + acc2.suspicious) < (acc1.failed + acc1.suspicious)
-            reports[stage_id] = merge(r, (; result = R2,
-                coverage = acc2.status === :clean ? :numerical : :partial,
-                surgical_retrack = (; previous = r.result, seed = eff_seed, accepted = true)))
+            reports[stage_id] = merge(
+                r, (;
+                    result = R2,
+                    coverage = acc2.status === :clean ? :numerical : :partial,
+                    surgical_retrack = (; previous = r.result, seed = eff_seed, accepted = true),
+                )
+            )
             recovered = copy(ids)
         else
             still_unresolved = copy(ids)
@@ -201,23 +249,33 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
     end
 
     D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
-    DecompositionUpdate((; operation = :retrack, decomposition = D_new, stage_id,
-        retracked = ids, recovered, still_unresolved, new_points))
+    DecompositionUpdate(
+        (;
+            operation = :retrack, decomposition = D_new, stage_id,
+            retracked = ids, recovered, still_unresolved, new_points,
+        )
+    )
 end
 
-Base.@nospecializeinfer function _resolve_slice_enhanced(sys::System, support::System,
-        @nospecialize(W::Union{Nothing,WitnessSet}), @nospecialize(report),
+Base.@nospecializeinfer function _resolve_slice_enhanced(
+        sys::System, support::System,
+        @nospecialize(W::Union{Nothing, WitnessSet}), @nospecialize(report),
         higher::Vector{WitnessSet}; seed::Integer, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, max_forward_degree::Int = 64, use_lvz::Bool = true,
-        dd_ldt::Bool = true)
-    _resolve_slice_enhanced_impl(sys, support, W, report, higher, UInt64(seed), workers,
-        checkpoints, checkpoint_revision, max_forward_degree, use_lvz, dd_ldt)
+        dd_ldt::Bool = true
+    )
+    _resolve_slice_enhanced_impl(
+        sys, support, W, report, higher, UInt64(seed), workers,
+        checkpoints, checkpoint_revision, max_forward_degree, use_lvz, dd_ldt
+    )
 end
 
-Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::System,
-        support::System, @nospecialize(W::Union{Nothing,WitnessSet}), @nospecialize(report),
+Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(
+        sys::System,
+        support::System, @nospecialize(W::Union{Nothing, WitnessSet}), @nospecialize(report),
         higher::Vector{WitnessSet}, seed::UInt64, workers::Int, @nospecialize(checkpoints),
-        checkpoint_revision::Int, max_forward_degree::Int, use_lvz::Bool, dd_ldt::Bool)
+        checkpoint_revision::Int, max_forward_degree::Int, use_lvz::Bool, dd_ldt::Bool
+    )
     L = report.slice
     full = _sliced_system(support, L)
     statuses = copy(report.statuses)
@@ -237,8 +295,10 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
             (; multiplicity = nothing, isolated = c.isolated)
         mult = lm.multiplicity
         if lm.isolated === false || isnothing(mult) || mult != c.multiplicity || mult != length(c.members)
-            hit = _higher_witness(higher, c.point, report.dimension, c.dim;
-                seed, workers, checkpoints, checkpoint_revision, max_forward_degree)
+            hit = _higher_witness(
+                higher, c.point, report.dimension, c.dim;
+                seed, workers, checkpoints, checkpoint_revision, max_forward_degree
+            )
             if !isnothing(hit)
                 j, action = hit
                 statuses[c.members] .= :higher_dimensional
@@ -247,8 +307,12 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
                 continue
             elseif lm.isolated === false && !isempty(higher)
                 # Proved non-isolated by early-cutout LDT even when forward membership missed
-                push!(decisions, (; indices = c.members, action = :ldt_non_isolated,
-                    multiplicity_bound = c.multiplicity))
+                push!(
+                    decisions, (;
+                        indices = c.members, action = :ldt_non_isolated,
+                        multiplicity_bound = c.multiplicity,
+                    )
+                )
             end
             continue
         end
@@ -260,8 +324,12 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
                 W_new = _checked_set(sys, rec.tracking, L, [rec.point]; coverage = :numerical, workers)
                 push!(recovered_sets, W_new)
                 statuses[c.members] .= :deflated
-                push!(decisions, (; indices = c.members, action = rec.action,
-                    multiplicity = rec.mult, witness_set = length(higher) + length(recovered_sets), point = 1))
+                push!(
+                    decisions, (;
+                        indices = c.members, action = rec.action,
+                        multiplicity = rec.mult, witness_set = length(higher) + length(recovered_sets), point = 1,
+                    )
+                )
                 n_deflated += length(c.members)
                 continue
             end
@@ -276,15 +344,21 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
             if !isnothing(lvz) && lvz.regular
                 statuses[c.members] .= :deflated
                 push!(lvz_deflations, (; indices = c.members, multiplicity = mult, lvz))
-                push!(decisions, (; indices = c.members, action = :lvz_deflation,
-                    multiplicity = mult, depth = lvz.depth, lifted_dim = lvz.lifted_dim))
+                push!(
+                    decisions, (;
+                        indices = c.members, action = :lvz_deflation,
+                        multiplicity = mult, depth = lvz.depth, lifted_dim = lvz.lifted_dim,
+                    )
+                )
                 n_deflated += length(c.members)
                 continue
             end
         end
         # 4. Still unresolved: try higher-dim membership as last resort.
-        hit = _higher_witness(higher, c.point, report.dimension, c.dim;
-            seed, workers, checkpoints, checkpoint_revision, max_forward_degree)
+        hit = _higher_witness(
+            higher, c.point, report.dimension, c.dim;
+            seed, workers, checkpoints, checkpoint_revision, max_forward_degree
+        )
         if !isnothing(hit)
             j, action = hit
             statuses[c.members] .= :higher_dimensional
@@ -298,9 +372,11 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
         statuses[i] === :unresolved || continue
         rec = report.result.records[i]
         rec.reverse in (:failed, :mismatch) && continue
-        _on_system(full, rec.x; tol = 1e-10) || continue
-        hit = _higher_witness(higher, rec.x, report.dimension, nothing;
-            seed, workers, checkpoints, checkpoint_revision, max_forward_degree)
+        _on_system(full, rec.x; tol = 1.0e-10) || continue
+        hit = _higher_witness(
+            higher, rec.x, report.dimension, nothing;
+            seed, workers, checkpoints, checkpoint_revision, max_forward_degree
+        )
         isnothing(hit) && continue
         j, action = hit
         statuses[i] = :higher_dimensional
@@ -309,12 +385,18 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
     end
 
     coverage = all(_resolved_path, statuses) ? :numerical : :partial
-    new_report = merge(report, (; statuses,
-        raw_statuses = get(report, :raw_statuses, report.statuses),
-        decisions, coverage))
-    (; report = new_report, recovered_sets, lvz_deflations,
+    new_report = merge(
+        report, (;
+            statuses,
+            raw_statuses = get(report, :raw_statuses, report.statuses),
+            decisions, coverage,
+        )
+    )
+    (;
+        report = new_report, recovered_sets, lvz_deflations,
         higher_dimensional = n_higher_resolved, deflated = n_deflated,
-        remaining_singular = count(==(:singular), statuses))
+        remaining_singular = count(==(:singular), statuses),
+    )
 end
 
 """
@@ -327,28 +409,36 @@ DD Macaulay LDT, higher-dimensional membership (up to `max_forward_degree`), amb
 regularization, and slice-constrained LVZ lifted deflation (`deflate_lvz`).
 Non-destructive: returns `(; decomposition, resolved_stages, higher_dimensional, deflated, lvz_deflations, remaining_singular)`.
 """
-Base.@nospecializeinfer function resolve_singular(D::NumericalDecomposition,
-        stage_id::Union{Nothing,Int} = nothing;
+Base.@nospecializeinfer function resolve_singular(
+        D::NumericalDecomposition,
+        stage_id::Union{Nothing, Int} = nothing;
         max_forward_degree::Int = 64, use_lvz::Bool = true, dd_ldt::Bool = true,
         threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-        seed::Union{Nothing,Integer} = nothing)
+        seed::Union{Nothing, Integer} = nothing
+    )
     sid = isnothing(stage_id) ? -1 : stage_id
     has_seed = !isnothing(seed)
     seed_u64 = has_seed ? UInt64(seed) : UInt64(0)
-    _resolve_singular_impl(D, sid, max_forward_degree, use_lvz, dd_ldt, workers, checkpoints,
-        checkpoint_revision, has_seed, seed_u64)
+    _resolve_singular_impl(
+        D, sid, max_forward_degree, use_lvz, dd_ldt, workers, checkpoints,
+        checkpoint_revision, has_seed, seed_u64
+    )
 end
 
-Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _resolve_singular_impl(
+        D::NumericalDecomposition,
         stage_id_raw::Int, max_forward_degree::Int, use_lvz::Bool, dd_ldt::Bool, workers::Int,
-        @nospecialize(checkpoints), checkpoint_revision::Int, has_seed::Bool, seed_u64::UInt64)
+        @nospecialize(checkpoints), checkpoint_revision::Int, has_seed::Bool, seed_u64::UInt64
+    )
     stage_id = stage_id_raw < 0 ? nothing : stage_id_raw
     seed = has_seed ? seed_u64 : nothing
     target_ids = if isnothing(stage_id)
-        Int[i for (i, r) in enumerate(D.reports) if
-            (r.stage === :slice && (:singular in r.statuses || :unresolved in r.statuses)) ||
-            (r.stage in (:u_regeneration, :regeneration, :cascade, :cascade_start) && haskey(r, :result))]
+        Int[
+            i for (i, r) in enumerate(D.reports) if
+                (r.stage === :slice && (:singular in r.statuses || :unresolved in r.statuses)) ||
+                (r.stage in (:u_regeneration, :regeneration, :cascade, :cascade_start) && haskey(r, :result))
+        ]
     else
         1 <= stage_id <= length(D.reports) || throw(ArgumentError("invalid stage_id $stage_id"))
         Int[stage_id]
@@ -373,9 +463,11 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
             W_match = findfirst(W -> W.slice.A == r.slice.A && W.slice.b == r.slice.b && dim(W) == r.dimension, sets)
             W_cur = isnothing(W_match) ? nothing : sets[W_match]
             sup_cur = isnothing(W_cur) ? support : W_cur.support
-            res = _resolve_slice_enhanced(D.system, sup_cur, W_cur, r, higher;
+            res = _resolve_slice_enhanced(
+                D.system, sup_cur, W_cur, r, higher;
                 seed = eff_seed, workers, checkpoints, checkpoint_revision,
-                max_forward_degree, use_lvz, dd_ldt)
+                max_forward_degree, use_lvz, dd_ldt
+            )
             reports[sid] = res.report
             if !isempty(res.recovered_sets)
                 append!(sets, res.recovered_sets)
@@ -408,10 +500,12 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
                     all(m -> !(m in already), g_members) || continue
                     length(c.point) >= n_amb || continue
                     x_amb = _Point(c.point[1:n_amb])
-                    _on_system(support, x_amb; tol = 1e-8) || continue
-                    hit = _higher_witness(higher, x_amb, r.dimension, c.dim;
+                    _on_system(support, x_amb; tol = 1.0e-8) || continue
+                    hit = _higher_witness(
+                        higher, x_amb, r.dimension, c.dim;
                         seed = eff_seed, workers, checkpoints, checkpoint_revision,
-                        max_forward_degree)
+                        max_forward_degree
+                    )
                     if !isnothing(hit)
                         j, action = hit
                         push!(decisions, (; indices = g_members, action, higher = j))
@@ -419,10 +513,12 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
                         stage_changed = true
                         continue
                     end
-                    if use_lvz && !isnothing(L_dim) && _on_system(_sliced_system(support, L_dim), x_amb; tol = 1e-8)
+                    if use_lvz && !isnothing(L_dim) && _on_system(_sliced_system(support, L_dim), x_amb; tol = 1.0e-8)
                         full = _sliced_system(support, L_dim)
-                        mult = _local_multiplicity(full, x_amb, c.multiplicity;
-                            precision = dd_ldt ? :dd : :f64)
+                        mult = _local_multiplicity(
+                            full, x_amb, c.multiplicity;
+                            precision = dd_ldt ? :dd : :f64
+                        )
                         if !isnothing(mult) && mult > 0
                             lvz = try
                                 deflate_lvz(support, L_dim, x_amb; seed = eff_seed, workers)
@@ -430,10 +526,18 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
                                 nothing
                             end
                             if !isnothing(lvz) && lvz.regular
-                                push!(all_lvz, (; stage_id = sid, indices = g_members,
-                                    multiplicity = mult, lvz))
-                                push!(decisions, (; indices = g_members, action = :lvz_deflation,
-                                    multiplicity = mult, depth = lvz.depth, lifted_dim = lvz.lifted_dim))
+                                push!(
+                                    all_lvz, (;
+                                        stage_id = sid, indices = g_members,
+                                        multiplicity = mult, lvz,
+                                    )
+                                )
+                                push!(
+                                    decisions, (;
+                                        indices = g_members, action = :lvz_deflation,
+                                        multiplicity = mult, depth = lvz.depth, lifted_dim = lvz.lifted_dim,
+                                    )
+                                )
                                 total_deflated += length(g_members)
                                 stage_changed = true
                                 continue
@@ -454,9 +558,13 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
     end
 
     D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
-    DecompositionUpdate((; operation = :resolve_singular, decomposition = D_new,
-        resolved_stages, higher_dimensional = total_higher, deflated = total_deflated,
-        lvz_deflations = all_lvz, remaining_singular = total_rem_sing))
+    DecompositionUpdate(
+        (;
+            operation = :resolve_singular, decomposition = D_new,
+            resolved_stages, higher_dimensional = total_higher, deflated = total_deflated,
+            lvz_deflations = all_lvz, remaining_singular = total_rem_sing,
+        )
+    )
 end
 
 """
@@ -471,37 +579,45 @@ spanning-tree merge certification, overdetermined DD QR confirmation, and option
 orientation DD combinatorial orbit unions. Rebuilds `D.components` and records updated
 `:partition` reports non-destructively.
 """
-Base.@nospecializeinfer function refine_partition(D::NumericalDecomposition,
-        ws_idx::Union{Nothing,Int} = nothing;
+Base.@nospecializeinfer function refine_partition(
+        D::NumericalDecomposition,
+        ws_idx::Union{Nothing, Int} = nothing;
         more_loops::Int = 30, recover_missing::Bool = true, certify_merges::Bool = true,
         combinatorial_trace::Bool = true, confirm_overdetermined::Bool = false,
-        trace_tol::Real = 1e-6, seed::Union{Nothing,Integer} = nothing,
+        trace_tol::Real = 1.0e-6, seed::Union{Nothing, Integer} = nothing,
         threading::Bool = true, workers::Int = _default_workers(threading),
-        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1
+    )
     wi = isnothing(ws_idx) ? -1 : ws_idx
     has_seed = !isnothing(seed)
     seed_u64 = has_seed ? UInt64(seed) : UInt64(0)
-    _refine_partition_impl(D, wi, more_loops, recover_missing, certify_merges,
+    _refine_partition_impl(
+        D, wi, more_loops, recover_missing, certify_merges,
         combinatorial_trace, confirm_overdetermined, Float64(trace_tol), has_seed, seed_u64,
-        workers, checkpoints, checkpoint_revision)
+        workers, checkpoints, checkpoint_revision
+    )
 end
 
-Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _refine_partition_impl(
+        D::NumericalDecomposition,
         ws_idx_raw::Int, more_loops::Int, recover_missing::Bool, certify_merges::Bool,
         combinatorial_trace::Bool, confirm_overdetermined::Bool, trace_tol::Float64,
         has_seed::Bool, seed_u64::UInt64, workers::Int, @nospecialize(checkpoints),
-        checkpoint_revision::Int)
+        checkpoint_revision::Int
+    )
     ws_idx = ws_idx_raw < 0 ? nothing : ws_idx_raw
     seed = has_seed ? seed_u64 : nothing
     by_ws = _latest_partition_map(D)
     targets = if isnothing(ws_idx)
-        Int[i for (i, W) in enumerate(D.sets) if begin
-            info = get(by_ws, i, nothing)
-            isnothing(info) || !all(info.verified) ||
-                (hasproperty(info, :trace_unions) && !isempty(info.trace_unions)) ||
-                (certify_merges && hasproperty(info, :merges_certified) && !info.merges_certified) ||
-                (confirm_overdetermined && isnothing(W.certification) && !isnothing(W.square))
-        end]
+        Int[
+            i for (i, W) in enumerate(D.sets) if begin
+                    info = get(by_ws, i, nothing)
+                    isnothing(info) || !all(info.verified) ||
+                    (hasproperty(info, :trace_unions) && !isempty(info.trace_unions)) ||
+                    (certify_merges && hasproperty(info, :merges_certified) && !info.merges_certified) ||
+                    (confirm_overdetermined && isnothing(W.certification) && !isnothing(W.square))
+                end
+        ]
     else
         1 <= ws_idx <= length(D.sets) || throw(ArgumentError("invalid witness set index $ws_idx"))
         Int[ws_idx]
@@ -511,21 +627,27 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
     refined_sets = Int[]
     upgraded_components = Int[]
     recovered_witnesses = 0
-    updated_info = Dict{Int,NamedTuple}(by_ws)
+    updated_info = Dict{Int, NamedTuple}(by_ws)
 
     for idx in targets
         W = sets[idx]
         eff_seed = isnothing(seed) ? xor(D.seed, UInt64(idx) * 0x6a09e667f3bcc909) : UInt64(seed)
         if confirm_overdetermined && isnothing(W.certification) && !isnothing(W.square)
             od = _confirm_overdetermined_roots(W.support, W.slice, W.points; seed = eff_seed, workers)
-            push!(reports, (; stage = :overdet_confirmation, dimension = dim(W), witness_set = idx,
-                od.verdicts, od.residuals, od.steps))
+            push!(
+                reports, (;
+                    stage = :overdet_confirmation, dimension = dim(W), witness_set = idx,
+                    od.verdicts, od.residuals, od.steps,
+                )
+            )
         end
         if dim(W) == 0 || dim(W) == ambient_dim(W)
             old_info0 = get(updated_info, idx, nothing)
             groups = [[j] for j in eachindex(W.points)]
-            updated_info[idx] = (; components = groups, trace_statuses = fill(:not_applicable, length(groups)),
-                verified = trues(length(groups)), tracked_paths = 0, loops = 0)
+            updated_info[idx] = (;
+                components = groups, trace_statuses = fill(:not_applicable, length(groups)),
+                verified = trues(length(groups)), tracked_paths = 0, loops = 0,
+            )
             if isnothing(old_info0) || length(old_info0.components) != length(groups)
                 push!(refined_sets, idx)
                 push!(upgraded_components, length(groups))
@@ -536,31 +658,39 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
         old_deg = degree(W)
         discoveries = recover_missing ? _Point[] : nothing
         checked = W
-        info = _monodromy_decompose!(W.support, copy.(W.points), W.slice, W.square;
+        info = _monodromy_decompose!(
+            W.support, copy.(W.points), W.slice, W.square;
             seed = eff_seed, workers, discoveries, certified_tracking = false,
             conjugation = true, checkpoints, checkpoint_revision, trace_tol,
             max_loops_no_progress = more_loops, verify_merges = certify_merges ? :certified : :reverse,
-            combinatorial_trace = false)
+            combinatorial_trace = false
+        )
         found_new = !isnothing(discoveries) && !isempty(discoveries)
         whole_err = get(info, :whole_trace_error, NaN)
         if recover_missing && !found_new && !all(info.verified) && isnan(whole_err)
             whole_err = trace_test(checked; seed = xor(eff_seed, 0xbb67ae8584caa73b), workers, polish = true)
         end
         if recover_missing && (found_new || (!all(info.verified) && isfinite(whole_err) && whole_err >= trace_tol))
-            checked, info = _recover_partition_impl(checked, info, discoveries, eff_seed, workers,
-                checkpoints, true, checkpoint_revision, trace_tol, more_loops, Float64(whole_err))
+            checked, info = _recover_partition_impl(
+                checked, info, discoveries, eff_seed, workers,
+                checkpoints, true, checkpoint_revision, trace_tol, more_loops, Float64(whole_err)
+            )
         end
         if !all(info.verified)
-            info = _retry_partition_impl(checked, info, eff_seed, false, more_loops, workers,
-                checkpoints, checkpoint_revision, trace_tol)
+            info = _retry_partition_impl(
+                checked, info, eff_seed, false, more_loops, workers,
+                checkpoints, checkpoint_revision, trace_tol
+            )
         end
         # If combinatorial_trace was requested explicitly and still not all verified, run a pass with it enabled.
         if combinatorial_trace && !all(info.verified)
-            info_ct = _monodromy_decompose!(checked.support, copy.(checked.points), checked.slice, checked.square;
+            info_ct = _monodromy_decompose!(
+                checked.support, copy.(checked.points), checked.slice, checked.square;
                 seed = xor(eff_seed, 0x3c6ef372fe94f82b), workers, certified_tracking = false,
                 conjugation = false, checkpoints, checkpoint_revision, trace_tol,
                 max_loops_no_progress = max(more_loops, 1), verify_merges = certify_merges ? :certified : :reverse,
-                combinatorial_trace = true)
+                combinatorial_trace = true
+            )
             if count(info_ct.verified) > count(info.verified)
                 info = info_ct
             end
@@ -570,10 +700,14 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
             sum(length, old_info.components; init = 0) != degree(checked) ||
             degree(checked) > old_deg ||
             count(info.verified) > count(old_info.verified) ||
-            (all(info.verified) && hasproperty(old_info, :trace_unions) && !isempty(old_info.trace_unions) &&
-                (!hasproperty(info, :trace_unions) || isempty(info.trace_unions))) ||
-            (all(info.verified) && hasproperty(info, :merges_certified) && info.merges_certified &&
-                (!hasproperty(old_info, :merges_certified) || !old_info.merges_certified))
+            (
+            all(info.verified) && hasproperty(old_info, :trace_unions) && !isempty(old_info.trace_unions) &&
+                (!hasproperty(info, :trace_unions) || isempty(info.trace_unions))
+        ) ||
+            (
+            all(info.verified) && hasproperty(info, :merges_certified) && info.merges_certified &&
+                (!hasproperty(old_info, :merges_certified) || !old_info.merges_certified)
+        )
         if improved
             sets[idx] = checked
             updated_info[idx] = info
@@ -590,9 +724,11 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
         for (i, W) in enumerate(sets)
             info_i = get(updated_info, i, nothing)
             if isnothing(info_i)
-                W_i, c_i, info_i = _split_witness_impl(W, D.seed + UInt64(i), workers, checkpoints,
+                W_i, c_i, info_i = _split_witness_impl(
+                    W, D.seed + UInt64(i), workers, checkpoints,
                     checkpoint_revision, true, recover_missing, false, trace_tol, more_loops,
-                    isnothing(W.square), true)
+                    isnothing(W.square), true
+                )
                 sets[i] = W_i
                 append!(new_comps, c_i)
                 push!(reports, (; stage = :partition, dimension = dim(W_i), witness_set = i, result = info_i))
@@ -606,8 +742,12 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
     end
 
     D_new = NumericalDecomposition(D.system, sets, new_comps, reports, D.seed)
-    DecompositionUpdate((; operation = :refine_partition, decomposition = D_new,
-        refined_sets, upgraded_components, recovered_witnesses))
+    DecompositionUpdate(
+        (;
+            operation = :refine_partition, decomposition = D_new,
+            refined_sets, upgraded_components, recovered_witnesses,
+        )
+    )
 end
 
 """
@@ -621,19 +761,25 @@ re-running unrelated stages:
 - `:cascade_start`: thorough unscaled re-solve with fresh seed
 - `:u_regeneration` / `:regeneration` / `:prepare`: re-runs the cut leg via `retrack` with certified paths.
 """
-Base.@nospecializeinfer function retry_stage(D::NumericalDecomposition, stage_id::Int;
-        action::Symbol = :auto, seed::Union{Nothing,Integer} = nothing,
+Base.@nospecializeinfer function retry_stage(
+        D::NumericalDecomposition, stage_id::Int;
+        action::Symbol = :auto, seed::Union{Nothing, Integer} = nothing,
         threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-        trace_tol::Real = 1e-6)
+        trace_tol::Real = 1.0e-6
+    )
     eff_seed = isnothing(seed) ? xor(D.seed, UInt64(stage_id) * 0xa54ff53a5f1d36f1) : UInt64(seed)
-    _retry_stage_impl(D, stage_id, action, eff_seed, workers, checkpoints, checkpoint_revision,
-        Float64(trace_tol))
+    _retry_stage_impl(
+        D, stage_id, action, eff_seed, workers, checkpoints, checkpoint_revision,
+        Float64(trace_tol)
+    )
 end
 
-Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _retry_stage_impl(
+        D::NumericalDecomposition,
         stage_id::Int, action::Symbol, eff_seed::UInt64, workers::Int,
-        @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64)
+        @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64
+    )
     1 <= stage_id <= length(D.reports) || throw(ArgumentError("invalid stage_id $stage_id"))
     r = D.reports[stage_id]
     stage = r.stage
@@ -651,16 +797,20 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
             rand_subspace(ambient_dim(r.slice); dim = dim(r.slice), rng = Random.Xoshiro(eff_seed)) :
             r.slice
         W_idx = findfirst(W -> W.slice.A == r.slice.A && W.slice.b == r.slice.b && dim(W) == r.dimension, sets)
-        V, r2 = _direct_slice(D.system, support, L_try, Random.Xoshiro(eff_seed);
+        V, r2 = _direct_slice(
+            D.system, support, L_try, Random.Xoshiro(eff_seed);
             alg = TotalDegree(), seed = eff_seed, workers, checkpoints,
             checkpoint_revision, max_paths = typemax(Int), batch_size = 64,
             profile = :thorough, scaling = :none,
             endgame = EndgameOptions(:all, :thorough; method = :cauchy),
-            certify_overdetermined = !isnothing(W_idx) && isnothing(sets[W_idx].square))
+            certify_overdetermined = !isnothing(W_idx) && isnothing(sets[W_idx].square)
+        )
         higher = WitnessSet[W for W in sets if dim(W) > r.dimension]
         if !isempty(r2.result.clusters) || (!isempty(higher) && !isempty(r2.result.unsure))
-            res_sing = _resolve_slice_enhanced(D.system, support, V, r2, higher;
-                seed = eff_seed, workers, checkpoints, checkpoint_revision)
+            res_sing = _resolve_slice_enhanced(
+                D.system, support, V, r2, higher;
+                seed = eff_seed, workers, checkpoints, checkpoint_revision
+            )
             r2 = res_sing.report
         end
         old_unres = count(!_resolved_path, r.statuses)
@@ -684,9 +834,11 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
         L_ref = haskey(r, :slice) ? r.slice : (!isnothing(W_idx) ? sets[W_idx].slice : nothing)
         pts = _Point[r.keep; r.cut]
         if !isnothing(sup_ref) && !isnothing(L_ref) && !isempty(pts)
-            cls = _classify_on_equations(sup_ref, L_ref, r.equation, pts;
-                dd_on_tol = 1e-28, dd_off_tol = 1e-2, resample = true,
-                rng = Random.Xoshiro(eff_seed), workers)
+            cls = _classify_on_equations(
+                sup_ref, L_ref, r.equation, pts;
+                dd_on_tol = 1.0e-28, dd_off_tol = 1.0e-2, resample = true,
+                rng = Random.Xoshiro(eff_seed), workers
+            )
             tr = _parallel_trace_cache(sup_ref, pts, L_ref; seed = eff_seed, workers)
             torn = false
             trace_info = nothing
@@ -695,14 +847,20 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
                 err_keep = isempty(cls.on) ? 0.0 : _partition_trace_error(tr, cls.on)
                 err_cut = isempty(cls.off) ? 0.0 : _partition_trace_error(tr, cls.off)
                 torn = isfinite(err_all) && err_all < trace_tol &&
-                    ((isfinite(err_keep) && err_keep >= trace_tol) ||
-                     (isfinite(err_cut) && err_cut >= trace_tol))
+                    (
+                    (isfinite(err_keep) && err_keep >= trace_tol) ||
+                        (isfinite(err_cut) && err_cut >= trace_tol)
+                )
                 trace_info = (; err_all, err_keep, err_cut, repaired = !torn)
             end
             improved = (!torn && get(r, :torn, false)) ||
                 (length(cls.grey_zone) < length(get(r, :grey_zone, Int[])))
-            reports[stage_id] = merge(r, (; keep = pts[cls.on], cut = pts[cls.off],
-                verdicts = cls.verdicts, grey_zone = cls.grey_zone, trace = trace_info, torn))
+            reports[stage_id] = merge(
+                r, (;
+                    keep = pts[cls.on], cut = pts[cls.off],
+                    verdicts = cls.verdicts, grey_zone = cls.grey_zone, trace = trace_info, torn,
+                )
+            )
         end
     elseif stage === :split && haskey(r, :hits) && haskey(r, :remaining)
         eff_action = :recheck_containment
@@ -724,44 +882,62 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
                 scale = max(1.0, LinearAlgebra.norm(x, Inf))
                 same_pt = ref.converged[k] &&
                     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) &&
-                    LinearAlgebra.norm(ComplexF64.(x_dd) - x, Inf) <= 1e-10 * scale
+                    LinearAlgebra.norm(ComplexF64.(x_dd) - x, Inf) <= 1.0e-10 * scale
                 res_dd = _dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u_dd)
-                if res_dd <= 1e-20
+                if res_dd <= 1.0e-20
                     push!(hits_new, x)
                     push!(verdicts_new, :on_dd)
-                elseif res_dd >= 1e-6
+                elseif res_dd >= 1.0e-6
                     push!(rem_new, x)
                     push!(verdicts_new, :off_dd)
                 else
                     push!(grey_new, k)
-                    push!(res_dd < 1e-12 ? hits_new : rem_new, x)
+                    push!(res_dd < 1.0e-12 ? hits_new : rem_new, x)
                     push!(verdicts_new, :grey_zone)
                 end
             end
             improved = length(grey_new) < length(get(r, :grey_zone, Int[]))
-            reports[stage_id] = merge(r, (; hits = hits_new, remaining = rem_new,
-                verdicts = verdicts_new, grey_zone = grey_new))
+            reports[stage_id] = merge(
+                r, (;
+                    hits = hits_new, remaining = rem_new,
+                    verdicts = verdicts_new, grey_zone = grey_new,
+                )
+            )
         end
     elseif stage === :cascade_start
         eff_action = :unscaled_solve
-        rt = retrack(D, stage_id; certified = false, profile = :thorough, scaling = :none,
-            workers, checkpoints, checkpoint_revision, seed = eff_seed)
-        return DecompositionUpdate((; operation = :retry_stage,
-            decomposition = rt.decomposition, stage_id, action = eff_action,
-            improved = !isempty(rt.recovered)))
+        rt = retrack(
+            D, stage_id; certified = false, profile = :thorough, scaling = :none,
+            workers, checkpoints, checkpoint_revision, seed = eff_seed
+        )
+        return DecompositionUpdate(
+            (;
+                operation = :retry_stage,
+                decomposition = rt.decomposition, stage_id, action = eff_action,
+                improved = !isempty(rt.recovered),
+            )
+        )
     elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade)
         eff_action = :certify_failed_paths
         rt = retrack(D, stage_id; certified = true, workers, checkpoints, checkpoint_revision, seed = eff_seed)
-        return DecompositionUpdate((; operation = :retry_stage,
-            decomposition = rt.decomposition, stage_id, action = eff_action,
-            improved = !isempty(rt.recovered)))
+        return DecompositionUpdate(
+            (;
+                operation = :retry_stage,
+                decomposition = rt.decomposition, stage_id, action = eff_action,
+                improved = !isempty(rt.recovered),
+            )
+        )
     else
         throw(ArgumentError("stage [$stage_id] (:$stage) does not support retry_stage"))
     end
 
     D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
-    DecompositionUpdate((; operation = :retry_stage, decomposition = D_new, stage_id,
-        action = eff_action, improved))
+    DecompositionUpdate(
+        (;
+            operation = :retry_stage, decomposition = D_new, stage_id,
+            action = eff_action, improved,
+        )
+    )
 end
 
 """
@@ -772,26 +948,30 @@ computed with different slices, seeds, or discovery methods).
 """
 struct DecompositionComparison
     agree::Bool
-    degrees_1::Dict{Int,Vector{Int}}
-    degrees_2::Dict{Int,Vector{Int}}
+    degrees_1::Dict{Int, Vector{Int}}
+    degrees_2::Dict{Int, Vector{Int}}
     matches::Vector{NamedTuple}
-    only_in_first::Vector{Tuple{Int,Int}}
-    only_in_second::Vector{Tuple{Int,Int}}
+    only_in_first::Vector{Tuple{Int, Int}}
+    only_in_second::Vector{Tuple{Int, Int}}
     splits_or_merges::Vector{NamedTuple}
     inconclusive::Vector{NamedTuple}
 end
 
 function Base.show(io::IO, c::DecompositionComparison)
-    print(io, "DecompositionComparison(agree=", c.agree,
+    return print(
+        io, "DecompositionComparison(agree=", c.agree,
         ", matches=", count(m -> m.relation === :exact_match, c.matches),
         ", only_1=", length(c.only_in_first),
         ", only_2=", length(c.only_in_second),
         ", splits_or_merges=", length(c.splits_or_merges),
-        ", inconclusive=", length(c.inconclusive), ")")
+        ", inconclusive=", length(c.inconclusive), ")"
+    )
 end
 
-function _component_contained_in(W_src::WitnessSet, W_dst::WitnessSet;
-        seed::Integer = 0, tol::Real = 1e-8, workers::Int = 1, assume_complete::Bool = true)
+function _component_contained_in(
+        W_src::WitnessSet, W_dst::WitnessSet;
+        seed::Integer = 0, tol::Real = 1.0e-8, workers::Int = 1, assume_complete::Bool = true
+    )
     dim(W_src) == dim(W_dst) || return :nonmember
     isempty(W_src.points) && return :inconclusive
     if dim(W_src) == 0
@@ -805,7 +985,7 @@ function _component_contained_in(W_src::WitnessSet, W_dst::WitnessSet;
     all(==(:member), verdicts) && return :member
     all(==(:nonmember), verdicts) && return :nonmember
     (:member in verdicts && :nonmember in verdicts) && return :partial_overlap
-    :inconclusive
+    return :inconclusive
 end
 
 """
@@ -816,44 +996,54 @@ mutual component membership at every dimension. Returns a `DecompositionComparis
 identifying exact 1-to-1 bijections, components present in only one decomposition,
 splits/merges (e.g. one solver fused two components), and inconclusive comparisons.
 """
-function compare_decompositions(D1::NumericalDecomposition, D2::NumericalDecomposition;
-        seed::Integer = 0, tol::Real = 1e-8,
-        threading::Bool = true, workers::Int = _default_workers(threading), assume_complete::Bool = true)
-    degs1 = Dict{Int,Vector{Int}}()
-    degs2 = Dict{Int,Vector{Int}}()
-    c1_by_dim = Dict{Int,Vector{Tuple{Int,WitnessSet}}}()
-    c2_by_dim = Dict{Int,Vector{Tuple{Int,WitnessSet}}}()
+function compare_decompositions(
+        D1::NumericalDecomposition, D2::NumericalDecomposition;
+        seed::Integer = 0, tol::Real = 1.0e-8,
+        threading::Bool = true, workers::Int = _default_workers(threading), assume_complete::Bool = true
+    )
+    degs1 = Dict{Int, Vector{Int}}()
+    degs2 = Dict{Int, Vector{Int}}()
+    c1_by_dim = Dict{Int, Vector{Tuple{Int, WitnessSet}}}()
+    c2_by_dim = Dict{Int, Vector{Tuple{Int, WitnessSet}}}()
     for (i, W) in enumerate(components(D1))
         d = dim(W)
-        push!(get!(c1_by_dim, d, Tuple{Int,WitnessSet}[]), (i, W))
+        push!(get!(c1_by_dim, d, Tuple{Int, WitnessSet}[]), (i, W))
         push!(get!(degs1, d, Int[]), degree(W))
     end
     for (j, W) in enumerate(components(D2))
         d = dim(W)
-        push!(get!(c2_by_dim, d, Tuple{Int,WitnessSet}[]), (j, W))
+        push!(get!(c2_by_dim, d, Tuple{Int, WitnessSet}[]), (j, W))
         push!(get!(degs2, d, Int[]), degree(W))
     end
-    for v in values(degs1); sort!(v; rev = true); end
-    for v in values(degs2); sort!(v; rev = true); end
+    for v in values(degs1)
+        sort!(v; rev = true)
+    end
+    for v in values(degs2)
+        sort!(v; rev = true)
+    end
 
     all_dims = sort!(collect(union(keys(c1_by_dim), keys(c2_by_dim))); rev = true)
     matches = NamedTuple[]
-    only_1 = Tuple{Int,Int}[]
-    only_2 = Tuple{Int,Int}[]
+    only_1 = Tuple{Int, Int}[]
+    only_2 = Tuple{Int, Int}[]
     splits_or_merges = NamedTuple[]
     inconclusive = NamedTuple[]
 
     for d in all_dims
-        list1 = get(c1_by_dim, d, Tuple{Int,WitnessSet}[])
-        list2 = get(c2_by_dim, d, Tuple{Int,WitnessSet}[])
+        list1 = get(c1_by_dim, d, Tuple{Int, WitnessSet}[])
+        list2 = get(c2_by_dim, d, Tuple{Int, WitnessSet}[])
         n1, n2 = length(list1), length(list2)
         fwd = Matrix{Symbol}(undef, n1, n2)
         bwd = Matrix{Symbol}(undef, n2, n1)
         for a in 1:n1, b in 1:n2
-            fwd[a, b] = _component_contained_in(list1[a][2], list2[b][2];
-                seed = UInt64(seed) + UInt64(a * 131 + b), tol, workers, assume_complete)
-            bwd[b, a] = _component_contained_in(list2[b][2], list1[a][2];
-                seed = UInt64(seed) + UInt64(b * 257 + a + 17), tol, workers, assume_complete)
+            fwd[a, b] = _component_contained_in(
+                list1[a][2], list2[b][2];
+                seed = UInt64(seed) + UInt64(a * 131 + b), tol, workers, assume_complete
+            )
+            bwd[b, a] = _component_contained_in(
+                list2[b][2], list1[a][2];
+                seed = UInt64(seed) + UInt64(b * 257 + a + 17), tol, workers, assume_complete
+            )
         end
         matched2 = falses(n2)
         recorded_merged2 = Set{Int}()
@@ -868,29 +1058,43 @@ function compare_decompositions(D1::NumericalDecomposition, D2::NumericalDecompo
                 rev_hits = [a2 for a2 in 1:n1 if fwd[a2, b] === :member]
                 if length(rev_hits) == 1 && bwd[b, a] === :member && degree(W1) == degree(W2)
                     matched2[b] = true
-                    push!(matches, (; dimension = d, first_index = idx1, second_index = idx2,
-                        degree_1 = degree(W1), degree_2 = degree(W2), relation = :exact_match))
+                    push!(
+                        matches, (;
+                            dimension = d, first_index = idx1, second_index = idx2,
+                            degree_1 = degree(W1), degree_2 = degree(W2), relation = :exact_match,
+                        )
+                    )
                 else
                     matched2[b] = true
                     if !(b in recorded_merged2)
                         push!(recorded_merged2, b)
-                        rec = (; dimension = d, first_indices = [list1[a2][1] for a2 in rev_hits],
+                        rec = (;
+                            dimension = d, first_indices = [list1[a2][1] for a2 in rev_hits],
                             second_index = idx2, degree_1 = degree(W1), degree_2 = degree(W2),
-                            relation = length(rev_hits) > 1 ? :merged_in_second : :degree_mismatch)
+                            relation = length(rev_hits) > 1 ? :merged_in_second : :degree_mismatch,
+                        )
                         push!(splits_or_merges, rec)
                         push!(matches, rec)
                     end
                 end
             elseif !isempty(hits_partial)
-                for b in hits_partial; matched2[b] = true; end
-                rec = (; dimension = d, first_index = idx1,
+                for b in hits_partial
+                    matched2[b] = true
+                end
+                rec = (;
+                    dimension = d, first_index = idx1,
                     second_indices = [list2[b][1] for b in hits_partial],
-                    relation = :split_in_second)
+                    relation = :split_in_second,
+                )
                 push!(splits_or_merges, rec)
                 push!(matches, rec)
             elseif !isempty(hits_inc)
-                push!(inconclusive, (; dimension = d, first_index = idx1,
-                    candidates_second = [list2[b][1] for b in hits_inc]))
+                push!(
+                    inconclusive, (;
+                        dimension = d, first_index = idx1,
+                        candidates_second = [list2[b][1] for b in hits_inc],
+                    )
+                )
             else
                 push!(only_1, (d, idx1))
             end
@@ -913,8 +1117,10 @@ function compare_decompositions(D1::NumericalDecomposition, D2::NumericalDecompo
 
     agree = isempty(only_1) && isempty(only_2) && isempty(splits_or_merges) &&
         isempty(inconclusive) && degs1 == degs2
-    DecompositionComparison(agree, degs1, degs2, matches, only_1, only_2,
-        splits_or_merges, inconclusive)
+    return DecompositionComparison(
+        agree, degs1, degs2, matches, only_1, only_2,
+        splits_or_merges, inconclusive
+    )
 end
 
 """
@@ -927,8 +1133,10 @@ describe the changes; they depend on the operation.
 """
 @named_result DecompositionUpdate
 
-Base.show(io::IO, U::DecompositionUpdate) = print(io, "DecompositionUpdate(:", U.operation,
-    ", ", _update_summary(U), ")")
+Base.show(io::IO, U::DecompositionUpdate) = print(
+    io, "DecompositionUpdate(:", U.operation,
+    ", ", _update_summary(U), ")"
+)
 
 _update_value(v::AbstractVector) = isempty(v) ? "none" :
     eltype(v) <: Integer ? _short_list(v) : string(length(v))
@@ -943,7 +1151,7 @@ function _update_summary(U::DecompositionUpdate)
     op === :refine_partition && return "$(length(U.refined_sets)) witness sets refined"
     op === :retry_stage && return U.improved ? "improved" : "no improvement"
     op === :cross_check && return U.passed ? "passed" : "failed"
-    ""
+    return ""
 end
 
 const _UPDATE_LABELS = Dict(
@@ -954,10 +1162,11 @@ const _UPDATE_LABELS = Dict(
     :remaining_singular => "remaining singular endpoints", :refined_sets => "refined witness sets",
     :upgraded_components => "upgraded components", :recovered_witnesses => "recovered witnesses",
     :action => "action", :improved => "improved", :passed => "passed",
-    :results => "checks", :extra_paths => "extra paths")
+    :results => "checks", :extra_paths => "extra paths"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", U::DecompositionUpdate)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "DecompositionUpdate (", U.operation, "):")
         for k in keys(U)
             k in (:operation, :decomposition) && continue

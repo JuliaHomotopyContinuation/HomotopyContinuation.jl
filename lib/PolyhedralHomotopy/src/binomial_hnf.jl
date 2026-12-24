@@ -18,20 +18,20 @@ export ToricHomotopy, PolyhedralStartSolutionsIterator,
 @inline _hnf_mul(::Type{BigInt}, a::BigInt, b::BigInt) = a * b
 @inline _hnf_neg(::Type{BigInt}, a::BigInt) = -a
 
-function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<:Integer}
+function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T <: Integer}
     n = size(V_in, 1)
     L = Matrix{T}(V_in)
     U = Matrix{T}(LinearAlgebra.I, n, n)
     zeroT = zero(T)
     oneT = one(T)
     negoneT = -oneT
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         # Smallest-nonzero-pivot RoundNearest reduction keeps unimodular U entries dramatically
         # smaller than pairwise gcdx (prevents Int128 -> BigInt swell on n >= 10).
         while true
             p = 0
             best = zeroT
-            for j = k:n
+            for j in k:n
                 v = L[k, j]
                 v == zeroT && continue
                 av = v < zeroT ? _hnf_neg(T, v) : v
@@ -43,40 +43,40 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
             end
             p == 0 && throw(LinearAlgebra.SingularException(k))
             if p != k
-                for r = k:n
+                for r in k:n
                     L[r, k], L[r, p] = L[r, p], L[r, k]
                 end
-                for r = 1:n
+                for r in 1:n
                     U[r, k], U[r, p] = U[r, p], U[r, k]
                 end
             end
             piv = L[k, k]
             if piv == oneT || piv == negoneT
                 # Unit-pivot fast path: exact elimination in a single pass with zero divisions.
-                for j = (k + 1):n
+                for j in (k + 1):n
                     v = L[k, j]
                     v == zeroT && continue
                     q = piv == oneT ? v : _hnf_neg(T, v)
                     L[k, j] = zeroT
-                    for r = (k + 1):n
+                    for r in (k + 1):n
                         L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
                     end
-                    for r = 1:n
+                    for r in 1:n
                         U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
                     end
                 end
                 break
             end
             any_rem = false
-            for j = (k + 1):n
+            for j in (k + 1):n
                 v = L[k, j]
                 v == zeroT && continue
                 q = div(v, piv, RoundNearest)
                 if q != zeroT
-                    for r = k:n
+                    for r in k:n
                         L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
                     end
-                    for r = 1:n
+                    for r in 1:n
                         U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
                     end
                 end
@@ -85,41 +85,41 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T<
             any_rem || break
         end
         if L[k, k] < zeroT
-            for r = k:n
+            for r in k:n
                 L[r, k] = _hnf_neg(T, L[r, k])
             end
-            for r = 1:n
+            for r in 1:n
                 U[r, k] = _hnf_neg(T, U[r, k])
             end
         end
         piv = L[k, k]
         if piv == oneT
             # h_kk == 1 fast path: q = L[k, j] directly (no fld division), L[k, j] -> 0.
-            for j = 1:(k - 1)
+            for j in 1:(k - 1)
                 q = L[k, j]
                 q == zeroT && continue
                 L[k, j] = zeroT
-                for r = (k + 1):n
+                for r in (k + 1):n
                     L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
                 end
-                for r = 1:n
+                for r in 1:n
                     U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
                 end
             end
         else
-            for j = 1:(k - 1)
+            for j in 1:(k - 1)
                 q = fld(L[k, j], piv)
                 q == zeroT && continue
-                for r = k:n
+                for r in k:n
                     L[r, j] = _hnf_sub(T, L[r, j], _hnf_mul(T, q, L[r, k]))
                 end
-                for r = 1:n
+                for r in 1:n
                     U[r, j] = _hnf_sub(T, U[r, j], _hnf_mul(T, q, U[r, k]))
                 end
             end
         end
     end
-    L, U
+    return L, U
 end
 
 """
@@ -146,33 +146,33 @@ end
 ##############################################################################
 
 Base.@nospecializeinfer function _exact_cell_exponents_typed(
-    ::Type{TI},
-    supports::Vector{Matrix{Int32}},
-    @nospecialize(lifting::AbstractVector{<:AbstractVector{<:Integer}}),
-    cell::MixedSubdivisions.MixedCell,
-    @nospecialize(L::AbstractMatrix),
-    @nospecialize(U::AbstractMatrix),
-    eq_ptr::Vector{Int32},
-) where {TI<:Integer}
+        ::Type{TI},
+        supports::Vector{Matrix{Int32}},
+        @nospecialize(lifting::AbstractVector{<:AbstractVector{<:Integer}}),
+        cell::MixedSubdivisions.MixedCell,
+        @nospecialize(L::AbstractMatrix),
+        @nospecialize(U::AbstractMatrix),
+        eq_ptr::Vector{Int32},
+    ) where {TI <: Integer}
     n = length(supports)
     RT = Rational{TI}
     Δω = Vector{RT}(undef, n)
-    for i = 1:n
+    for i in 1:n
         ai, bi = cell.indices[i]
         Δω[i] = RT(TI(lifting[i][bi]) - TI(lifting[i][ai]))
     end
     z = Vector{RT}(undef, n)
-    for k = 1:n
+    for k in 1:n
         acc = Δω[k]
-        for q = 1:(k - 1)
+        for q in 1:(k - 1)
             acc -= RT(TI(L[k, q])) * z[q]
         end
         z[k] = acc / RT(TI(L[k, k]))
     end
     γ = Vector{RT}(undef, n)
-    for j = 1:n
+    for j in 1:n
         s = zero(RT)
-        for k = 1:n
+        for k in 1:n
             s += RT(TI(U[j, k])) * z[k]
         end
         γ[j] = s
@@ -182,25 +182,25 @@ Base.@nospecializeinfer function _exact_cell_exponents_typed(
     m_rat = Vector{RT}(undef, M_tot)
     has_pos = false
     m_min = zero(RT)
-    for i = 1:n
+    for i in 1:n
         A = supports[i]
         ω = lifting[i]
         ai, bi = cell.indices[i]
         βi = RT(TI(ω[ai]))
         βi_chk = RT(TI(ω[bi]))
-        for j = 1:n
+        for j in 1:n
             βi += RT(TI(A[j, ai])) * γ[j]
             βi_chk += RT(TI(A[j, bi])) * γ[j]
         end
         βi == βi_chk || error("Exact cell normal mismatch on equation $i: $βi vs $βi_chk")
         t0 = Int(eq_ptr[i]) - 1
         mi = size(A, 2)
-        for k = 1:mi
+        for k in 1:mi
             if k == ai || k == bi
                 m_rat[t0 + k] = zero(RT)
             else
                 val = RT(TI(ω[k])) - βi
-                for j = 1:n
+                for j in 1:n
                     val += RT(TI(A[j, k])) * γ[j]
                 end
                 val > 0 || error("Non-positive lifted gap $val at equation $i, term $k")
@@ -215,7 +215,7 @@ Base.@nospecializeinfer function _exact_cell_exponents_typed(
     inv_min = has_pos ? inv(m_min) : one(RT)
     m_hat = Vector{Float64}(undef, M_tot)
     m_max = 1.0
-    for t = 1:M_tot
+    for t in 1:M_tot
         v = Float64(m_rat[t] * inv_min)
         m_hat[t] = v
         v > m_max && (m_max = v)
@@ -224,13 +224,13 @@ Base.@nospecializeinfer function _exact_cell_exponents_typed(
 end
 
 Base.@nospecializeinfer function exact_cell_exponents(
-    supports::Vector{Matrix{Int32}},
-    @nospecialize(lifting::AbstractVector{<:AbstractVector{<:Integer}}),
-    cell::MixedSubdivisions.MixedCell,
-    @nospecialize(L::AbstractMatrix),
-    @nospecialize(U::AbstractMatrix),
-    eq_ptr::Vector{Int32},
-)::Tuple{Vector{Float64},Float64}
+        supports::Vector{Matrix{Int32}},
+        @nospecialize(lifting::AbstractVector{<:AbstractVector{<:Integer}}),
+        cell::MixedSubdivisions.MixedCell,
+        @nospecialize(L::AbstractMatrix),
+        @nospecialize(U::AbstractMatrix),
+        eq_ptr::Vector{Int32},
+    )::Tuple{Vector{Float64}, Float64}
     if eltype(L) === Int128 && eltype(U) === Int128
         try
             return _exact_cell_exponents_typed(Int128, supports, lifting, cell, L, U, eq_ptr)
@@ -238,7 +238,7 @@ Base.@nospecializeinfer function exact_cell_exponents(
             err isa OverflowError || rethrow()
         end
     end
-    Base.inferencebarrier(_exact_cell_exponents_typed)(BigInt, supports, lifting, cell, L, U, eq_ptr)::Tuple{Vector{Float64},Float64}
+    Base.inferencebarrier(_exact_cell_exponents_typed)(BigInt, supports, lifting, cell, L, U, eq_ptr)::Tuple{Vector{Float64}, Float64}
 end
 
 ##############################################################################
@@ -273,8 +273,8 @@ struct _ToricCellSolver
     φ_turns::Vector{Float64x2}
     V::Matrix{Int32}
     neg_gb_over_ga::Vector{ComplexF64}
-    L_big::Union{Nothing,Matrix{BigInt}}
-    U_big::Union{Nothing,Matrix{BigInt}}
+    L_big::Union{Nothing, Matrix{BigInt}}
+    U_big::Union{Nothing, Matrix{BigInt}}
     fast_phase::Bool
     max_V::Int32
     volume::Int
@@ -298,8 +298,10 @@ end
 
 Base.size(it::PolyhedralStartSolutionsIterator) = (it.total,)
 Base.show(io::IO, it::PolyhedralStartSolutionsIterator) =
-    print(io, "PolyhedralStartSolutionsIterator() with ", it.total, " start ",
-        _plural("solution", it.total))
+    print(
+    io, "PolyhedralStartSolutionsIterator() with ", it.total, " start ",
+    _plural("solution", it.total)
+)
 Base.show(io::IO, ::MIME"text/plain", it::PolyhedralStartSolutionsIterator) = show(io, it)
 Base.length(it::PolyhedralStartSolutionsIterator) = it.total
 Base.IndexStyle(::Type{PolyhedralStartSolutionsIterator}) = IndexLinear()
@@ -307,7 +309,7 @@ Base.IndexStyle(::Type{PolyhedralStartSolutionsIterator}) = IndexLinear()
 # Fast signed integer power of a general nonzero complex number (no conj assumption)
 @inline function _signed_pow(z::ComplexF64, e::Int32)
     e == 0 && return ComplexF64(1.0, 0.0)
-    e > 0 ? _td_pow(z, Int(e)) : inv(_td_pow(z, -Int(e)))
+    return e > 0 ? _td_pow(z, Int(e)) : inv(_td_pow(z, -Int(e)))
 end
 
 @noinline function _binomial_phases_big!(y::Vector{ComplexF64}, cell::_ToricCellSolver, rem0::Int)
@@ -328,13 +330,13 @@ end
         twopi = 2 * BigFloat(π)
         ψ = Vector{BigFloat}(undef, n)
         rem = rem0
-        for k = 1:n
+        for k in 1:n
             dk = cell.diagL[k]
             rem, mk = fldmod(rem, dk)
             rk = cell.neg_gb_over_ga[k]
             φk = atan(BigFloat(imag(rk)), BigFloat(real(rk))) / twopi
             acc = φk + BigFloat(mk)
-            for q = 1:(k - 1)
+            for q in 1:(k - 1)
                 lkq = L_big[k, q]
                 iszero(lkq) && continue
                 acc -= BigFloat(lkq) * ψ[q]
@@ -342,9 +344,9 @@ end
             ψ[k] = dk == 1 ? acc : acc / BigFloat(L_big[k, k])
         end
         r0 = cell.r0
-        for j = 1:n
+        for j in 1:n
             α = BigFloat(0)
-            for k = 1:n
+            for k in 1:n
                 ujk = U_big[j, k]
                 iszero(ujk) && continue
                 t = BigFloat(ujk) * ψ[k]
@@ -355,7 +357,7 @@ end
             y[j] = r0[j] * ComplexF64(c, s)
         end
     end
-    y
+    return y
 end
 
 function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
@@ -372,26 +374,26 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
         ψ = Vector{Float64}(undef, n)
         φ = cell.φ_f64
         r0 = cell.r0
-        @inbounds for k = 1:n
+        @inbounds for k in 1:n
             dk = cell.diagL[k]
             if dk == 1
                 acc = φ[k]
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     acc -= L[k, q] * ψ[q]
                 end
                 ψ[k] = acc
             else
                 rem, mk = fldmod(rem, dk)
                 acc = φ[k] + (2.0 * π) * Float64(mk)
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     acc -= L[k, q] * ψ[q]
                 end
                 ψ[k] = acc / L[k, k]
             end
         end
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             θ = 0.0
-            for k = 1:n
+            for k in 1:n
                 θ += U[j, k] * ψ[k]
             end
             y[j] = r0[j] * cis(θ)
@@ -407,11 +409,11 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
         inv_dL = cell.inv_diagL_dd
         φ_turns = cell.φ_turns
         r0 = cell.r0
-        @inbounds for k = 1:n
+        @inbounds for k in 1:n
             dk = cell.diagL[k]
             if dk == 1
                 acc = φ_turns[k]
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     lkq = L_dd[k, q]
                     iszero(lkq) && continue
                     acc -= lkq * ψ[q]
@@ -420,7 +422,7 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
             else
                 rem, mk = fldmod(rem, dk)
                 acc = φ_turns[k] + Float64x2(mk)
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     lkq = L_dd[k, q]
                     iszero(lkq) && continue
                     acc -= lkq * ψ[q]
@@ -428,9 +430,9 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
                 ψ[k] = acc * inv_dL[k]
             end
         end
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             α = zero(Float64x2)
-            for k = 1:n
+            for k in 1:n
                 ujk = U_dd[j, k]
                 iszero(ujk) && continue
                 t = ujk * ψ[k]
@@ -450,9 +452,9 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
         rhs = cell.neg_gb_over_ga
         δ = Vector{ComplexF64}(undef, n)
         max_res = 0.0
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             mon = ComplexF64(1.0, 0.0)
-            for j = 1:n
+            for j in 1:n
                 e = V[i, j]
                 e == 0 && continue
                 mon *= _signed_pow(y[j], e)
@@ -463,27 +465,27 @@ function Base.getindex(it::PolyhedralStartSolutionsIterator, idx::Int)
             ad = abs(di)
             ad > max_res && (max_res = ad)
         end
-        noise_floor = max(1e-13, 64.0 * eps() * Float64(max_V) * Float64(n))
-        if isfinite(max_res) && noise_floor < max_res < 1e-2
+        noise_floor = max(1.0e-13, 64.0 * eps() * Float64(max_V) * Float64(n))
+        if isfinite(max_res) && noise_floor < max_res < 1.0e-2
             Δψ = Vector{ComplexF64}(undef, n)
-            @inbounds for k = 1:n
+            @inbounds for k in 1:n
                 acc = δ[k]
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     acc -= L[k, q] * Δψ[q]
                 end
                 lkk = L[k, k]
                 Δψ[k] = lkk == 1.0 ? acc : acc / lkk
             end
-            @inbounds for j = 1:n
+            @inbounds for j in 1:n
                 Δz = zero(ComplexF64)
-                for k = 1:n
+                for k in 1:n
                     Δz += U[j, k] * Δψ[k]
                 end
                 y[j] *= exp(Δz)
             end
         end
     end
-    ToricStartPoint(y, cell.cell_id)
+    return ToricStartPoint(y, cell.cell_id)
 end
 
 # Cell-gauged polyhedral start roots satisfy |z^{(0)}_j| ∈ [1/√2, √2] (or O(1) if unclamped)
@@ -495,7 +497,7 @@ function compute_scale!(s::Vector{Float64}, it::PolyhedralStartSolutionsIterator
             rj > s[j] && (s[j] = rj)
         end
     end
-    s
+    return s
 end
 
 ##############################################################################
@@ -517,11 +519,11 @@ struct _UniqueMonomialTable
 end
 
 function _build_unique_monomial_table(
-    supports::Vector{Matrix{Int32}},
-    g_coeffs::Vector{Vector{ComplexF64}},
-)
+        supports::Vector{Matrix{Int32}},
+        g_coeffs::Vector{Vector{ComplexF64}},
+    )
     n = length(supports)
-    col_to_id = Dict{Vector{Int32},Int32}()
+    col_to_id = Dict{Vector{Int32}, Int32}()
     monom_ptr = Int32[1]
     monom_var = Int32[]
     monom_exp = Int32[]
@@ -531,19 +533,19 @@ function _build_unique_monomial_table(
     term_g = ComplexF64[]
     n_uniq = 0
 
-    for i = 1:n
+    for i in 1:n
         A = supports[i]
         g = g_coeffs[i]
         eq_ptr[i] = Int32(length(term_monom) + 1)
         mi = size(A, 2)
-        for k = 1:mi
+        for k in 1:mi
             key = Vector{Int32}(@view A[:, k])
             uid = get(col_to_id, key, Int32(0))
             if uid == 0
                 n_uniq += 1
                 uid = Int32(n_uniq)
                 col_to_id[key] = uid
-                for j = 1:n
+                for j in 1:n
                     e = key[j]
                     if e > 0
                         push!(monom_var, Int32(j))
@@ -559,8 +561,10 @@ function _build_unique_monomial_table(
     end
     eq_ptr[n + 1] = Int32(length(term_monom) + 1)
     max_p = min(Int(maximum(max_deg_var; init = Int32(0))), 32)
-    _UniqueMonomialTable(n, n_uniq, length(term_monom), max_p, max_deg_var,
-        monom_ptr, monom_var, monom_exp, eq_ptr, term_monom, term_g)
+    return _UniqueMonomialTable(
+        n, n_uniq, length(term_monom), max_p, max_deg_var,
+        monom_ptr, monom_var, monom_exp, eq_ptr, term_monom, term_g
+    )
 end
 
 # Minimax Möbius time warper τ_C(s) = ρ s / (1 + (ρ - 1) s) for s(t) = s0 + s1 * t
@@ -575,10 +579,10 @@ end
     r = -(α * s1) * inv_q0
     τ2 = τ1 * r
     τ3 = τ2 * r
-    (τ0, τ1, τ2, τ3)
+    return (τ0, τ1, τ2, τ3)
 end
 
-@inline function _toric_cpow(z::T, μ::Float64) where {T<:Union{ComplexF64,ComplexDF64,ComplexQD}}
+@inline function _toric_cpow(z::T, μ::Float64) where {T <: Union{ComplexF64, ComplexDF64, ComplexQD}}
     μ == 0.0 && return one(T)
     μ == 1.0 && return z
     μ == 2.0 && return z * z
@@ -588,17 +592,17 @@ end
         imag(z) == 0.0 && real(z) > 0.0 && return ComplexF64(real(z)^μ, 0.0)
         return exp(μ * log(z))
     end
-    ModelKit.op_exp(ModelKit.op_log(z) * real(T)(μ))
+    return ModelKit.op_exp(ModelKit.op_log(z) * real(T)(μ))
 end
 
 @inline function _toric_cpow_hoisted(
-    τ0::T,
-    μ::Float64,
-    at_zero::Bool,
-    is_pos_real::Bool,
-    log_τ0_r::Float64,
-    log_τ0_c::T,
-) where {T<:Union{ComplexF64,ComplexDF64,ComplexQD}}
+        τ0::T,
+        μ::Float64,
+        at_zero::Bool,
+        is_pos_real::Bool,
+        log_τ0_r::Float64,
+        log_τ0_c::T,
+    ) where {T <: Union{ComplexF64, ComplexDF64, ComplexQD}}
     μ == 0.0 && return one(T)
     μ == 1.0 && return τ0
     μ == 2.0 && return τ0 * τ0
@@ -608,10 +612,10 @@ end
         is_pos_real && return ComplexF64(exp(μ * log_τ0_r), 0.0)
         return exp(μ * log_τ0_c)
     end
-    ModelKit.op_exp(log_τ0_c * real(T)(μ))
+    return ModelKit.op_exp(log_τ0_c * real(T)(μ))
 end
 
-@inline function _toric_hoist_log(τ0::T) where {T<:Union{ComplexF64,ComplexDF64,ComplexQD}}
+@inline function _toric_hoist_log(τ0::T) where {T <: Union{ComplexF64, ComplexDF64, ComplexQD}}
     at_zero = iszero(τ0)
     if T === ComplexF64
         is_pos_real = !at_zero && imag(τ0) == 0.0 && real(τ0) > 0.0
@@ -620,24 +624,24 @@ end
         return (at_zero, is_pos_real, log_r, log_c)
     end
     log_c = at_zero ? zero(T) : ModelKit.op_log(τ0)
-    (at_zero, false, 0.0, log_c)
+    return (at_zero, false, 0.0, log_c)
 end
 
 @inline function _toric_weight_jet(
-    gk::T,
-    μ::Float64,
-    τ0::T,
-    τ1::T,
-    τ2::T,
-    τ3::T,
-    at_zero::Bool,
-    is_pos_real::Bool,
-    log_τ0_r::Float64,
-    log_τ0_c::T,
-    u1::T,
-    u2::T,
-    u3::T,
-) where {T}
+        gk::T,
+        μ::Float64,
+        τ0::T,
+        τ1::T,
+        τ2::T,
+        τ3::T,
+        at_zero::Bool,
+        is_pos_real::Bool,
+        log_τ0_r::Float64,
+        log_τ0_c::T,
+        u1::T,
+        u2::T,
+        u3::T,
+    ) where {T}
     zT = zero(T)
     if μ == 0.0
         return (gk, zT, zT, zT)
@@ -667,4 +671,3 @@ end
         return (p0, w1, w2, w3)
     end
 end
-

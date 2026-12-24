@@ -1,9 +1,9 @@
 export PathStepper, init!, step!, path_info, is_finished, PathInfo, path_table
 
 """State of a paused scalar path. The path has exclusive use of its tracker."""
-mutable struct PathStepper{T<:Tracker}
+mutable struct PathStepper{T <: Tracker}
     tracker::T
-    state::Union{TrackState,PathResult}
+    state::Union{TrackState, PathResult}
 end
 
 """Initialize one path. Inspect the returned path with `path_info` and advance it with `step!`."""
@@ -11,7 +11,7 @@ function init!(T::Tracker, x::AbstractVector; from::Number = 1.0, to::Number = 0
     from == to && throw(ArgumentError("from and to must differ"))
     length(x) == size(T.homotopy, 2) || throw(DimensionMismatch("invalid point dimension"))
     set_segment!(T.seg, T.homotopy, from, to)
-    PathStepper(T, track_line(T, x, 0, true))
+    return PathStepper(T, track_line(T, x, 0, true))
 end
 
 is_finished(path::PathStepper) = path.state isa PathResult
@@ -26,13 +26,13 @@ function step!(path::PathStepper)
     if steps + 1 >= T.options.max_steps
         path.state = drive_line(T, s, T.options.max_steps, false)
     else
-        path.state = drive_line(T, s, steps+1, true)
+        path.state = drive_line(T, s, steps + 1, true)
         # A cost or precision budget can stop a path before the next step.
         if !is_finished(path) && s.accepted + s.rejected == steps
             path.state = drive_line(T, s, steps, false)
         end
     end
-    path
+    return path
 end
 
 """Return a snapshot. The value of t is the fraction of the segment completed."""
@@ -41,11 +41,13 @@ function path_info(path::PathStepper)
     if s isa PathResult
         status, t, accepted, rejected = s.status, s.t, s.accepted_steps, s.rejected_steps
     else
-        status, t = :tracking, s.start_clock ? s.t : 1.0-s.r
+        status, t = :tracking, s.start_clock ? s.t : 1.0 - s.r
         accepted, rejected = s.accepted, s.rejected
     end
-    (; status, t, x = copy(s.x), accepted, rejected, weights = copy(path.tracker.w),
-        factorizations = s.factorizations, solves = s.solves)
+    return (;
+        status, t, x = copy(s.x), accepted, rejected, weights = copy(path.tracker.w),
+        factorizations = s.factorizations, solves = s.solves,
+    )
 end
 
 """
@@ -100,7 +102,7 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
         push!(norm_x, maximum(abs, st.x; init = 0.0))
         push!(precision, precision_level(T))
     end
-    PathInfo(t, Δt, accepted, norm_x, precision, path.state)
+    return PathInfo(t, Δt, accepted, norm_x, precision, path.state)
 end
 
 path_table(info::PathInfo) = path_table(stdout, info)
@@ -111,28 +113,36 @@ Print the table of steps of a [`PathInfo`](@ref).
 """
 function path_table(io::IO, info::PathInfo)
     fmt(x) = isfinite(x) ? string(round(x; sigdigits = 3)) : string(x)
-    tfmt(z) = abs(imag(z)) < 1e-14 * max(1, abs(z)) ? fmt(real(z)) : fmt(real(z)) * (imag(z) < 0 ? " - " : " + ") * fmt(abs(imag(z))) * "im"
-    rows = [Any[info.accepted[i] ? "✓" : "✗", tfmt(info.t[i]), fmt(info.Δt[i]), fmt(info.norm_x[i]),
-        _PRECISION_NAMES[min(info.precision[i], 2) + 1]] for i in eachindex(info.accepted)]
+    tfmt(z) = abs(imag(z)) < 1.0e-14 * max(1, abs(z)) ? fmt(real(z)) : fmt(real(z)) * (imag(z) < 0 ? " - " : " + ") * fmt(abs(imag(z))) * "im"
+    rows = [
+        Any[
+            info.accepted[i] ? "✓" : "✗", tfmt(info.t[i]), fmt(info.Δt[i]), fmt(info.norm_x[i]),
+            _PRECISION_NAMES[min(info.precision[i], 2) + 1],
+        ] for i in eachindex(info.accepted)
+    ]
     highlight(i, j) = j == 1 ? (info.accepted[i] ? :green : :red) :
         j == 5 && info.precision[i] > 0 ? :blue : nothing
-    _box_table(io, ["", "t", "Δt", "|x|", "precision"], rows;
-        align = [:center, :right, :right, :right, :center], highlight)
+    return _box_table(
+        io, ["", "t", "Δt", "|x|", "precision"], rows;
+        align = [:center, :right, :right, :right, :center], highlight
+    )
 end
 
 function Base.show(io::IO, info::PathInfo)
-    print(io, "PathInfo(:", info.result.status, ", ", length(info.accepted), " steps)")
+    return print(io, "PathInfo(:", info.result.status, ", ", length(info.accepted), " steps)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", info::PathInfo)
     r = info.result
     println(io, "PathInfo:")
     _print_fieldname(io, "# return code", r.status)
-    _print_fieldname(io, "# steps (✓/✗)",
-        "$(length(info.accepted)) ( $(count(info.accepted)) / $(count(!, info.accepted)) )")
+    _print_fieldname(
+        io, "# steps (✓/✗)",
+        "$(length(info.accepted)) ( $(count(info.accepted)) / $(count(!, info.accepted)) )"
+    )
     _print_fieldname(io, "# factorizations", r.factorizations)
     _print_fieldname(io, "# ldivs", r.solves)
     ext = count(>(0), info.precision)
     ext > 0 && _print_fieldname(io, "# extended precision steps", ext)
-    isempty(info.accepted) || path_table(io, info)
+    return isempty(info.accepted) || path_table(io, info)
 end

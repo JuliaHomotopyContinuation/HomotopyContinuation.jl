@@ -5,7 +5,7 @@ export monodromy_solve, start_pair,
     permutations, trace_error,
     verify_completeness, monodromy_decompose!
 
-struct _ChartSymmetryAction{G,C}
+struct _ChartSymmetryAction{G, C}
     gen::G
     is_param_dep::Bool
     chart::C
@@ -13,7 +13,7 @@ end
 function (act::_ChartSymmetryAction)(x::AbstractVector, p)
     images = Vector{ComplexF64}[]
     _apply_symmetry_gen!(images, act.gen, act.is_param_dep, x, p, length(x))
-    _chart_starts(act.chart, images)
+    return _chart_starts(act.chart, images)
 end
 
 ##########################################################################
@@ -28,14 +28,16 @@ const _ARC_BENDS = (0.0, -2.0, 2.0, -5.0, 5.0)
 function _monodromy_graph(graph, reuse_loops, slice)
     graph !== :auto && return graph
     reuse_loops === :none && return :petal
-    slice || reuse_loops === :random ? :K4 : :arc_grid
+    return slice || reuse_loops === :random ? :K4 : :arc_grid
 end
 
 # The v2 wrapper also needs the rule to select its default round limit.
 # It receives the original count keywords, before aliases are resolved.
-function _monodromy_stopping(fixed_limit, slice=false; stopping=:auto, graph=:auto, reuse_loops=:all, edges_per_pair=3,
-        expected=nothing, expected_orbits=nothing, target_solutions_count=nothing,
-        expected_classes=nothing, kwargs...)
+function _monodromy_stopping(
+        fixed_limit, slice = false; stopping = :auto, graph = :auto, reuse_loops = :all, edges_per_pair = 3,
+        expected = nothing, expected_orbits = nothing, target_solutions_count = nothing,
+        expected_classes = nothing, kwargs...
+    )
     # A repair resets the clean run. Leave room for another 20 checks.
     stopping === :connected && return :connected, 40
     stopping === :auto || return stopping, fixed_limit
@@ -46,14 +48,14 @@ function _monodromy_stopping(fixed_limit, slice=false; stopping=:auto, graph=:au
         # factor. Stop immediately at the target, but allow a longer gap.
         return unknown ? (:connected, 40) : (:rounds, 20)
     end
-    :rounds, fixed_limit
+    return :rounds, fixed_limit
 end
 
 struct _PointComparison{D}
     distance::D
     atol::Float64
     rtol::Float64
-    triangle_inequality::Union{Nothing,Bool}
+    triangle_inequality::Union{Nothing, Bool}
 end
 
 struct _ClassComparison{C}
@@ -145,9 +147,9 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   Certificates apply to the representatives. The caller supplies the class
   relation. See [`block_permutation_classes`](@ref) for permuted factors.
 """
-struct MonodromyOptions{O<:Union{Nothing,TrackerOptions}}
-    expected::Union{Nothing,Int}
-    expected_orbits::Union{Nothing,Int}
+struct MonodromyOptions{O <: Union{Nothing, TrackerOptions}}
+    expected::Union{Nothing, Int}
+    expected_orbits::Union{Nothing, Int}
     stopping::Symbol
     conjugation::Bool
     max_loops_no_progress::Int
@@ -161,7 +163,7 @@ struct MonodromyOptions{O<:Union{Nothing,TrackerOptions}}
     options::O
     tearing::Symbol
     workers::Int
-    symmetry::Union{Nothing,SymmetryGroup}
+    symmetry::Union{Nothing, SymmetryGroup}
     expand_orbits::Bool
     graph::Symbol
     max_active_nodes::Int
@@ -170,65 +172,69 @@ struct MonodromyOptions{O<:Union{Nothing,TrackerOptions}}
     record_permutations::Bool
     check_starts::Bool
     seed::UInt64
-    checkpoints::Union{Nothing,CheckpointStore}
+    checkpoints::Union{Nothing, CheckpointStore}
     checkpoint_interval::Float64
     checkpoint_revision::Int
-    failure_log::Union{Nothing,String}
-    comparison::Union{Nothing,_PointComparison,_ClassComparison}
+    failure_log::Union{Nothing, String}
+    comparison::Union{Nothing, _PointComparison, _ClassComparison}
     catch_interrupt::Bool
 end
 
 MonodromyOptions(; kwargs...) = _monodromy_options(nothing, :parameters; kwargs...)
 
-function _monodromy_options(system, mode::Symbol;
-    expected::Union{Nothing,Int} = nothing,
-    target_solutions_count::Union{Nothing,Int} = nothing,
-    expected_orbits::Union{Nothing,Int} = nothing,
-    expected_classes::Union{Nothing,Int} = nothing,
-    stopping::Symbol = :auto,
-    conjugation::Union{Nothing,Bool} = nothing,
-    max_loops_no_progress::Union{Nothing,Int} = nothing,
-    min_solutions::Int = 1,
-    timeout::Real = Inf,
-    trace_test::Union{Bool,Symbol} = :auto,
-    trace_test_tol::Real = 1e-6,
-    trace_tol::Real = trace_test_tol,
-    stop_callback = nothing,
-    catch_interrupt::Bool = false,
-    endgame = nothing,
-    certify::Symbol = :auto,
-    profile::Symbol = :fast,
-    options::Union{Nothing,TrackerOptions} = nothing,
-    tearing::Symbol = :safe,
-    workers::Int = Threads.nthreads(:default),
-    symmetry = nothing,
-    group_action = nothing,
-    group_actions = group_action,
-    same_class = nothing,
-    equivalence_classes::Bool = !isnothing(group_actions) || !isnothing(same_class),
-    expand_orbits::Bool = !equivalence_classes,
-    duplicate_check = nothing,
-    reuse_loops::Symbol = :all,
-    triangle_inequality::Union{Nothing,Bool} = nothing,
-    graph::Symbol = :auto,
-    max_active_nodes::Union{Nothing,Int} = nothing,
-    edges_per_pair::Int = 3,
-    parameter_sampler = nothing,
-    permutations::Bool = false,
-    record_permutations::Bool = permutations,
-    check_starts::Bool = true,
-    checkpoints::Union{Nothing,_CheckpointDestination} = nothing,
-    checkpoint_interval::Real = 120,
-    checkpoint_revision::Int = 1,
-    failure_log::Union{Nothing,AbstractString} = nothing,
-    distance = nothing,
-    unique_points_atol = nothing,
-    unique_points_rtol = nothing,
-    seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
-)
+function _monodromy_options(
+        system, mode::Symbol;
+        expected::Union{Nothing, Int} = nothing,
+        target_solutions_count::Union{Nothing, Int} = nothing,
+        expected_orbits::Union{Nothing, Int} = nothing,
+        expected_classes::Union{Nothing, Int} = nothing,
+        stopping::Symbol = :auto,
+        conjugation::Union{Nothing, Bool} = nothing,
+        max_loops_no_progress::Union{Nothing, Int} = nothing,
+        min_solutions::Int = 1,
+        timeout::Real = Inf,
+        trace_test::Union{Bool, Symbol} = :auto,
+        trace_test_tol::Real = 1.0e-6,
+        trace_tol::Real = trace_test_tol,
+        stop_callback = nothing,
+        catch_interrupt::Bool = false,
+        endgame = nothing,
+        certify::Symbol = :auto,
+        profile::Symbol = :fast,
+        options::Union{Nothing, TrackerOptions} = nothing,
+        tearing::Symbol = :safe,
+        workers::Int = Threads.nthreads(:default),
+        symmetry = nothing,
+        group_action = nothing,
+        group_actions = group_action,
+        same_class = nothing,
+        equivalence_classes::Bool = !isnothing(group_actions) || !isnothing(same_class),
+        expand_orbits::Bool = !equivalence_classes,
+        duplicate_check = nothing,
+        reuse_loops::Symbol = :all,
+        triangle_inequality::Union{Nothing, Bool} = nothing,
+        graph::Symbol = :auto,
+        max_active_nodes::Union{Nothing, Int} = nothing,
+        edges_per_pair::Int = 3,
+        parameter_sampler = nothing,
+        permutations::Bool = false,
+        record_permutations::Bool = permutations,
+        check_starts::Bool = true,
+        checkpoints::Union{Nothing, _CheckpointDestination} = nothing,
+        checkpoint_interval::Real = 120,
+        checkpoint_revision::Int = 1,
+        failure_log::Union{Nothing, AbstractString} = nothing,
+        distance = nothing,
+        unique_points_atol = nothing,
+        unique_points_rtol = nothing,
+        seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
+    )
     trace_test isa Bool && (trace_test = trace_test ? :always : :never)
-    endgame === nothing || endgame === false || throw(ArgumentError(
-        "monodromy tracks regular fibers without an endgame. Use solve for singular targets."))
+    endgame === nothing || endgame === false || throw(
+        ArgumentError(
+            "monodromy tracks regular fibers without an endgame. Use solve for singular targets."
+        )
+    )
     !isnothing(options) && options.mode !== :main &&
         throw(ArgumentError("monodromy requires TrackerOptions(mode = :main)"))
     if !isnothing(group_actions)
@@ -283,8 +289,10 @@ function _monodromy_options(system, mode::Symbol;
     sym = _normalize_symmetry(symmetry)
     expected_orbits !== nothing && sym === nothing && same_class === nothing &&
         throw(ArgumentError("expected_orbits requires symmetry or same_class"))
-    stopping, default_limit = _monodromy_stopping(5;
-        stopping, graph, edges_per_pair, expected, expected_orbits)
+    stopping, default_limit = _monodromy_stopping(
+        5;
+        stopping, graph, edges_per_pair, expected, expected_orbits
+    )
     max_loops_no_progress = something(max_loops_no_progress, default_limit)
     max_loops_no_progress >= 1 ||
         throw(ArgumentError("max_loops_no_progress must be >= 1, got $max_loops_no_progress"))
@@ -308,8 +316,11 @@ function _monodromy_options(system, mode::Symbol;
     max_active_nodes >= 2 ||
         throw(ArgumentError("max_active_nodes must be >= 2, got $max_active_nodes"))
     stopping in (:rounds, :connected) || throw(ArgumentError("unknown stopping rule"))
-    conjugation === true && !_arc_mesh(graph) && throw(ArgumentError(
-        "conjugation requires graph = :arc_grid"))
+    conjugation === true && !_arc_mesh(graph) && throw(
+        ArgumentError(
+            "conjugation requires graph = :arc_grid"
+        )
+    )
     if stopping === :connected
         _arc_mesh(graph) && edges_per_pair >= 3 ||
             throw(ArgumentError("stopping = :connected requires :arc_grid with at least 3 edges per pair"))
@@ -326,13 +337,15 @@ function _monodromy_options(system, mode::Symbol;
     end
     comparison = isnothing(same_class) ? nothing : _ClassComparison(same_class)
     if !isnothing(distance) || !isnothing(unique_points_atol) || !isnothing(unique_points_rtol)
-        atol = Float64(something(unique_points_atol, 1e-14))
-        rtol = Float64(something(unique_points_rtol, 1e-8))
+        atol = Float64(something(unique_points_atol, 1.0e-14))
+        rtol = Float64(something(unique_points_rtol, 1.0e-8))
         isfinite(atol) && isfinite(rtol) && min(atol, rtol) >= 0 ||
             throw(ArgumentError("invalid point tolerance"))
         isnothing(sym) || throw(ArgumentError("use either a custom distance or a symmetry group"))
-        comparison = _PointComparison(something(distance, _point_distance), atol, rtol,
-            triangle_inequality)
+        comparison = _PointComparison(
+            something(distance, _point_distance), atol, rtol,
+            triangle_inequality
+        )
         tearing = :none
     end
     # A start or a target can describe the full fiber. Component searches
@@ -343,7 +356,7 @@ function _monodromy_options(system, mode::Symbol;
             isnothing(parameter_sampler) && !record_permutations &&
             is_real_cert_system(certifiable(system), nothing)
     end
-    MonodromyOptions(
+    return MonodromyOptions(
         expected,
         expected_orbits,
         stopping,
@@ -408,14 +421,14 @@ mutable struct MonodromyStatistics
     arb_escalations::Int
     estimated_solutions::Float64
     trace_error::Float64
-    seconds::Dict{Symbol,Float64}
+    seconds::Dict{Symbol, Float64}
     solutions::Vector{Int}
 end
 
 function MonodromyStatistics()
-    MonodromyStatistics(
+    return MonodromyStatistics(
         0, 0, 0, 0, 0, :none, 0, 0, 0, 0, NaN, NaN,
-        Dict{Symbol,Float64}(
+        Dict{Symbol, Float64}(
             :seed => 0.0, :track => 0.0, :dedup => 0.0, :lift => 0.0, :total => 0.0,
         ),
         Int[],
@@ -427,19 +440,19 @@ end
 _solutions_current_loop(s::MonodromyStatistics, n::Int) =
     isempty(s.solutions) ? n : n - s.solutions[end]
 _solutions_last_loop(s::MonodromyStatistics) = length(s.solutions) > 1 ?
-    s.solutions[end] - s.solutions[end-1] : 0
+    s.solutions[end] - s.solutions[end - 1] : 0
 function _loops_no_change(s::MonodromyStatistics, n::Int)
     k = 0
     for i in length(s.solutions):-1:1
         s.solutions[i] == n || break
         k += 1
     end
-    max(k - 1, 0)
+    return max(k - 1, 0)
 end
 
 function Base.getproperty(s::MonodromyStatistics, name::Symbol)
     name === :tracked_loops && return Ref(getfield(s, :completed_cycles))
-    getfield(s, name)
+    return getfield(s, name)
 end
 Base.propertynames(::MonodromyStatistics, private::Bool = false) =
     (fieldnames(MonodromyStatistics)..., :tracked_loops)
@@ -468,9 +481,9 @@ struct MonodromyResult
     status::Symbol
     orbit_representatives::Vector{Vector{ComplexF64}}
     orbits::Vector{Vector{Int}}
-    symmetry::Union{Nothing,SymmetryGroup}
+    symmetry::Union{Nothing, SymmetryGroup}
     expand_orbits::Bool
-    certification::Union{Nothing,CertificationResult}
+    certification::Union{Nothing, CertificationResult}
     permutations::Vector{Vector{Int}}
     trace_error::Float64
     statistics::MonodromyStatistics
@@ -479,27 +492,35 @@ struct MonodromyResult
     tearing::Symbol
 end
 
-function with_fields(R::MonodromyResult;
+function with_fields(
+        R::MonodromyResult;
         system = R.system, solutions = R.solutions, parameters = R.parameters,
         status = R.status, orbit_representatives = R.orbit_representatives,
         orbits = R.orbits, symmetry = R.symmetry, expand_orbits = R.expand_orbits,
         certification = R.certification, permutations = R.permutations,
         trace_error = R.trace_error, statistics = R.statistics,
-        workers = R.workers, seed = R.seed, tearing = R.tearing)
-    MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
+        workers = R.workers, seed = R.seed, tearing = R.tearing
+    )
+    return MonodromyResult(
+        system, solutions, parameters, status, orbit_representatives, orbits,
         symmetry, expand_orbits, certification, permutations, trace_error, statistics,
-        workers, seed, tearing)
+        workers, seed, tearing
+    )
 end
 
-_empty_monodromy_result(F_sys, params, status::Symbol, opts::MonodromyOptions,
-        stats::MonodromyStatistics, eff_workers::Int; tearing::Symbol = opts.tearing) =
-    MonodromyResult(F_sys, Vector{ComplexF64}[], params, status,
-        Vector{ComplexF64}[], Vector{Int}[], opts.symmetry, opts.expand_orbits,
-        nothing, Vector{Int}[], NaN, stats, eff_workers, opts.seed, tearing)
+_empty_monodromy_result(
+    F_sys, params, status::Symbol, opts::MonodromyOptions,
+    stats::MonodromyStatistics, eff_workers::Int; tearing::Symbol = opts.tearing
+) =
+    MonodromyResult(
+    F_sys, Vector{ComplexF64}[], params, status,
+    Vector{ComplexF64}[], Vector{Int}[], opts.symmetry, opts.expand_orbits,
+    nothing, Vector{Int}[], NaN, stats, eff_workers, opts.seed, tearing
+)
 
 function Base.getproperty(R::MonodromyResult, name::Symbol)
     name === :duplicate_check && return getfield(R, :statistics).duplicate_check
-    getfield(R, name)
+    return getfield(R, name)
 end
 Base.propertynames(::MonodromyResult, private::Bool = false) =
     (fieldnames(MonodromyResult)..., :duplicate_check)
@@ -517,14 +538,16 @@ trace_error(R::MonodromyResult) = R.trace_error
 
 function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters, kwargs...)
     if parameters(R) isa LinearSubspace
-        return solve(F, solutions(R); start_subspace = parameters(R),
-            target_subspace = target_parameters, kwargs...)
+        return solve(
+            F, solutions(R); start_subspace = parameters(R),
+            target_subspace = target_parameters, kwargs...
+        )
     end
-    solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
+    return solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
 end
 
-function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
-    [real.(x) for x in solutions(R) if _real_point(x, tol, rtol)]
+function real_solutions(R::MonodromyResult; atol::Real = 1.0e-6, tol::Real = atol, rtol::Real = 0.0)
+    return [real.(x) for x in solutions(R) if _real_point(x, tol, rtol)]
 end
 
 certify(F::InterpretedSystem, R::MonodromyResult, ::Nothing = nothing; kwargs...) =
@@ -550,14 +573,14 @@ function permutations(R::MonodromyResult; reduced::Bool = true)
             push!(out, copy(π))
         end
     end
-    out
+    return out
 end
 
 # With symmetry or `duplicate_check = :class` v2 counted classes of solutions.
 _counts_classes(R::MonodromyResult) = R.duplicate_check === :class || R.symmetry !== nothing
 
 function Base.show(io::IO, R::MonodromyResult)
-    if _counts_classes(R)
+    return if _counts_classes(R)
         print(io, "MonodromyResult(", nclasses(R), " classes of solutions)")
     else
         print(io, "MonodromyResult(", nsolutions(R), " ", _plural("solution", nsolutions(R)), ")")
@@ -584,16 +607,20 @@ function _show_monodromy_result(io::IO, R::MonodromyResult)
         println(io, "• ", nsolutions(R), " solutions in total")
     end
     C = R.certification
-    C === nothing || println(io, "• ", ncertified(C), " certified ",
-        _plural("solution", ncertified(C)), " (", ndistinct_certified(C), " distinct)")
+    C === nothing || println(
+        io, "• ", ncertified(C), " certified ",
+        _plural("solution", ncertified(C)), " (", ndistinct_certified(C), " distinct)"
+    )
     isnan(st.estimated_solutions) ||
         println(io, "• estimated number of solutions → ", round(st.estimated_solutions; digits = 1))
-    st.tracking_failures > 0 && _println_warning(io,
-        "• $(st.tracking_failures) failed path $(_plural("leg", st.tracking_failures))")
+    return st.tracking_failures > 0 && _println_warning(
+        io,
+        "• $(st.tracking_failures) failed path $(_plural("leg", st.tracking_failures))"
+    )
 end
 
 function Base.show(io::IO, S::MonodromyStatistics)
-    print(io, "MonodromyStatistics(", S.completed_cycles, " tracked loops)")
+    return print(io, "MonodromyStatistics(", S.completed_cycles, " tracked loops)")
 end
 Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = _print_block(io) do io
     println(io, "MonodromyStatistics")
@@ -617,7 +644,7 @@ results(R::MonodromyResult) = solutions(R)
 ndiscarded_uncertified(R::MonodromyResult) = R.statistics.discarded_uncertified
 function ncertified_distinct(R::MonodromyResult)
     C = certification(R)
-    isnothing(C) ? 0 : ndistinct_certified(C)
+    return isnothing(C) ? 0 : ndistinct_certified(C)
 end
 
 export SymmetricGroup
@@ -630,10 +657,10 @@ function SymmetricGroup(n::Integer)
         remaining = collect(1:n)
         perm = similar(remaining)
         for i in eachindex(perm)
-            j, k = divrem(k, factorial(n-i))
-            perm[i] = popat!(remaining, j+1)
+            j, k = divrem(k, factorial(n - i))
+            perm[i] = popat!(remaining, j + 1)
         end
-        perm
+        return perm
     end
-    (permutation(k) for k in 0:factorial(n)-1)
+    return (permutation(k) for k in 0:(factorial(n) - 1))
 end

@@ -1,22 +1,24 @@
 @testset "Keep proved partition defects on retry" begin
-    initial = (; components = [[1],[2],[3,4]], verified = Bool[false,false,true],
-        trace_statuses = [:certified_incomplete, :inconclusive, :heuristic_complete])
+    initial = (;
+        components = [[1], [2], [3, 4]], verified = Bool[false, false, true],
+        trace_statuses = [:certified_incomplete, :inconclusive, :heuristic_complete],
+    )
     @test !NumericalAlgebraicGeometry._compatible_partition(initial, initial)
-    @test NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1,2],[3,4]]))
-    @test !NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1,2,3,4]]))
-    @test !NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1,2],[3],[4]]))
+    @test NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1, 2], [3, 4]]))
+    @test !NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1, 2, 3, 4]]))
+    @test !NumericalAlgebraicGeometry._compatible_partition(initial, (; components = [[1, 2], [3], [4]]))
 end
 
 @testset "Reject links that cannot come from a permutation" begin
     parent = collect(1:5)
     closed = Bool[false, false, false, true, true]
-    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [3,3,4,0,0], closed)
+    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [3, 3, 4, 0, 0], closed)
     # Even the unique head of a collision chain is unsafe.
-    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,3,0,0], closed)
-    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,0,0,0], closed)
+    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2, 3, 3, 0, 0], closed)
+    @test !MonodromyHomotopy._merge_numerical_loop!(parent, [2, 3, 0, 0, 0], closed)
     @test parent == collect(1:5)
-    @test MonodromyHomotopy._merge_numerical_loop!(parent, [2,3,1,0,0], closed)
-    @test [HomotopyContinuationCore.uf_find(parent,i) for i in 1:5] == [1,1,1,4,5]
+    @test MonodromyHomotopy._merge_numerical_loop!(parent, [2, 3, 1, 0, 0], closed)
+    @test [HomotopyContinuationCore.uf_find(parent, i) for i in 1:5] == [1, 1, 1, 4, 5]
 end
 
 @testset "Require independent evidence before splitting an orbit" begin
@@ -24,17 +26,17 @@ end
     # The full set and both components have zero trace.
     function sample_traces(d)
         n = length(d)
-        MonodromyHomotopy._PartitionTraces([HomotopyContinuationCore.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
+        MonodromyHomotopy._PartitionTraces([HomotopyContinuationCore.ComplexDF64[v] for v in d], ones(n), trues(n), 1.0e-12, 2n)
     end
-    parts(a,b) = MonodromyHomotopy._split_trace_group!(Vector{Int}[], collect(eachindex(a.valid)), a, () -> b, 1e-8)
+    parts(a, b) = MonodromyHomotopy._split_trace_group!(Vector{Int}[], collect(eachindex(a.valid)), a, () -> b, 1.0e-8)
     a = sample_traces([1, 3, 5, -1, -8])
     b = sample_traces([-2, 7, 3, 2, -10])
-    @test parts(a,b) == [[1,4], [2,3,5]]
-    @test parts(a,sample_traces([1,2,3,4,-10])) == [collect(1:5)]
+    @test parts(a, b) == [[1, 4], [2, 3, 5]]
+    @test parts(a, sample_traces([1, 2, 3, 4, -10])) == [collect(1:5)]
     b.valid[3] = false
-    @test parts(a,b) == [collect(1:5)]
-    c = sample_traces([1,2,-3,4,5,-9])
-    @test parts(c,c) == [[1,2,3],[4,5,6]]
+    @test parts(a, b) == [collect(1:5)]
+    c = sample_traces([1, 2, -3, 4, 5, -9])
+    @test parts(c, c) == [[1, 2, 3], [4, 5, 6]]
 end
 
 @testset "Special slices and components of equal degree" begin
@@ -43,18 +45,18 @@ end
     opts = (; workers = 1, seed = 41)
     # Opposite pairs on y=1 have zero trace under parallel translations,
     # even though y=x^4 is irreducible.
-    F = System([x^4-y], [x,y])
-    P = [ComplexF64[t,1] for t in (1,-1,im,-im)]
+    F = System([x^4 - y], [x, y])
+    P = [ComplexF64[t, 1] for t in (1, -1, im, -im)]
     S = monodromy_decompose!(F, P, L; opts...)
-    @test S.components == [[1,2,3,4]]
+    @test S.components == [[1, 2, 3, 4]]
     @test all(S.verified)
     # Two equal-degree components have the same accidental cancellation
     # on the initial slice. Both must remain separate after a restart.
-    G = System([(x^2-y)*(x^2-4y)], [x,y])
-    Q = [ComplexF64[t,1] for t in (1,2,-1,-2)]
+    G = System([(x^2 - y) * (x^2 - 4y)], [x, y])
+    Q = [ComplexF64[t, 1] for t in (1, 2, -1, -2)]
     store = MemoryCheckpoints()
     D = monodromy_decompose!(G, copy.(Q), L; opts..., checkpoints = store)
-    @test D.components == [[1,3],[2,4]]
+    @test D.components == [[1, 3], [2, 4]]
     @test all(D.verified)
     @test D.tracked_paths >= 5length(Q)
     snapshot = copy(store.records)
@@ -66,8 +68,8 @@ end
     @var x y
     L = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
     opts = (; workers = 1, seed = 17, certified_tracking = true)
-    F = System([x^8-y], [x,y])
-    W = [ComplexF64[cispi(2j/8),1] for j in 0:7]
+    F = System([x^8 - y], [x, y])
+    W = [ComplexF64[cispi(2j / 8), 1] for j in 0:7]
     # Each alternating set sums to zero on every parallel translate of y = 1.
     @test certify_parallel_trace(F, W[1:2:end], L; workers = 1).status === :heuristic_complete
     initial = monodromy_decompose!(F, copy.(W), L; opts..., max_loops_no_progress = 0)
@@ -87,13 +89,15 @@ end
     @test snapshot == store.records
 
     # Both lines pass both checks. The two groups share the extra paths.
-    G = System([x^2-1], [x,y])
-    P = [ComplexF64[t,1] for t in (-1,1)]
+    G = System([x^2 - 1], [x, y])
+    P = [ComplexF64[t, 1] for t in (-1, 1)]
     cache = MemoryCheckpoints()
-    split() = monodromy_decompose!(G, copy.(P), L; opts..., max_loops_no_progress = 0,
-        checkpoints = cache)
+    split() = monodromy_decompose!(
+        G, copy.(P), L; opts..., max_loops_no_progress = 0,
+        checkpoints = cache
+    )
     lines = split()
-    @test lines.components == [[1],[2]]
+    @test lines.components == [[1], [2]]
     @test all(lines.verified)
     @test lines.tracked_paths == 5length(P)
     snapshot = copy(cache.records)
@@ -102,17 +106,17 @@ end
 end
 
 @testset "A failed move preserves the other witness labels" begin
-    box(i) = CertifiedBox(ComplexF64[i], [1e-14], [1e-8])
+    box(i) = CertifiedBox(ComplexF64[i], [1.0e-14], [1.0e-8])
     moved = box.(1:3)
     # Only labels 1 and 3 reached the new slice. Label 1 then failed a translation.
-    first = [(; certified = i != 1, end_box = box(i+10)) for i in (1,3)]
-    second = [(; certified = true, end_box = box(i+20)) for i in (1,3)]
-    t = CertifiedPathTracking._certified_partition_traces(moved, first, second; indices = [1,3], moved = 3)
+    first = [(; certified = i != 1, end_box = box(i + 10)) for i in (1, 3)]
+    second = [(; certified = true, end_box = box(i + 20)) for i in (1, 3)]
+    t = CertifiedPathTracking._certified_partition_traces(moved, first, second; indices = [1, 3], moved = 3)
     @test t.tracked_paths == 7
-    @test t.valid == [false,false,true]
+    @test t.valid == [false, false, true]
     @test t.first[3].center == [13]
     @test t.second[3].center == [23]
-    status, err = CertifiedPathTracking._certified_trace_verdict(t, [2,3], 1, -1, 1e-6)
+    status, err = CertifiedPathTracking._certified_trace_verdict(t, [2, 3], 1, -1, 1.0e-6)
     @test status === :inconclusive
     @test isnan(err)
 end
@@ -122,15 +126,17 @@ end
     # Their product connects the two witnesses of each component.
     parent, anchor = collect(1:4), Int[]
     closed = falses(4)
-    @test !MonodromyHomotopy._merge_reflected_loops!(parent, [3,4,1,2], closed, anchor)
+    @test !MonodromyHomotopy._merge_reflected_loops!(parent, [3, 4, 1, 2], closed, anchor)
     @test parent == collect(1:4)
-    @test MonodromyHomotopy._merge_reflected_loops!(parent, [4,3,2,1], closed, anchor)
-    @test [HomotopyContinuationCore.uf_find(parent,i) for i in 1:4] == [1,1,3,3]
+    @test MonodromyHomotopy._merge_reflected_loops!(parent, [4, 3, 2, 1], closed, anchor)
+    @test [HomotopyContinuationCore.uf_find(parent, i) for i in 1:4] == [1, 1, 3, 3]
 
     @var x y
-    F = System([(y-x^2)^2 + x^2], [x,y])
-    points(b) = [ComplexF64[(-k + s*sqrt(complex(4b-1)))/2, b]
-        for k in (im, -im) for s in (-1, 1)]
+    F = System([(y - x^2)^2 + x^2], [x, y])
+    points(b) = [
+        ComplexF64[(-k + s * sqrt(complex(4b - 1))) / 2, b]
+            for k in (im, -im) for s in (-1, 1)
+    ]
     L = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
     W = points(1)
     opts = (; workers = 1, seed = 41)
@@ -142,7 +148,7 @@ end
     @test a.verified == b.verified == falses(4)
     @test monodromy_decompose!(F, copy.(W[1:3]), L; trace_only...).tracked_paths == 6
     @test monodromy_decompose!(F, copy.(W), L; trace_only..., certify = :none).tracked_paths == 8
-    G = System([y-x^2-im*x], [x,y])
+    G = System([y - x^2 - im * x], [x, y])
     @test monodromy_decompose!(G, copy.(W[1:2]), L; trace_only...).tracked_paths == 4
 
     for offset in (1, im)
@@ -150,7 +156,7 @@ end
         store = MemoryCheckpoints()
         run() = monodromy_decompose!(F, points(offset), slice; opts..., checkpoints = store)
         r = run()
-        @test r.components == [[1,2],[3,4]]
+        @test r.components == [[1, 2], [3, 4]]
         @test all(r.verified)
         snapshot = copy(store.records)
         @test isequal(r, run())
@@ -161,12 +167,12 @@ end
 @testset "A repeated permutation cannot prove a partition" begin
     @var x y
     for (n, seed) in ((2, 29), (3, 92), (2, 74))
-        F = System([y-x^n], [x,y])
+        F = System([y - x^n], [x, y])
         L = rand_subspace(2; codim = 1, rng = Random.Xoshiro(seed))
-        a, b = -L.A[1,1] / L.A[1,2], L.b[1] / L.A[1,2]
-        roots = n == 2 ? [(a + s*sqrt(a^2+4b))/2 for s in (-1,1)] :
+        a, b = -L.A[1, 1] / L.A[1, 2], L.b[1] / L.A[1, 2]
+        roots = n == 2 ? [(a + s * sqrt(a^2 + 4b)) / 2 for s in (-1, 1)] :
             eigvals(ComplexF64[0 0 b; 1 0 a; 0 1 0])
-        W = [ComplexF64[t,t^n] for t in roots]
+        W = [ComplexF64[t, t^n] for t in roots]
         store = MemoryCheckpoints()
         compute() = monodromy_decompose!(F, copy.(W), L; seed, workers = 1, checkpoints = store)
         r = compute()
@@ -175,13 +181,13 @@ end
         if seed == 74
             # Four triangles, two reflected maps and two trace samples.
             @test r.loops == 6
-            @test r.tracked_paths == (4*3 + 2*2 + 2) * n
+            @test r.tracked_paths == (4 * 3 + 2 * 2 + 2) * n
             # Resume between the two reflected maps.
             records = Dict(k => HomotopyContinuationCore._read_rolling(store, k) for k in keys(store.records))
-            key(g) = only(k for (k,v) in records if v isa NamedTuple && get(v, :generation, 0) == g)
+            key(g) = only(k for (k, v) in records if v isa NamedTuple && get(v, :generation, 0) == g)
             previous = records[key(5)].value
             @test length(previous.anchor) == n && isperm(previous.anchor)
-            @test !MonodromyHomotopy._valid_partition(merge(previous, (; anchor = [1,1])))
+            @test !MonodromyHomotopy._valid_partition(merge(previous, (; anchor = [1, 1])))
             delete!(store.records, key(6))
             @test isequal(compute(), r)
         end
@@ -196,24 +202,24 @@ end
         (16, 43, false, 1.0), (32, 42, false, 1.0),  # duplicate endpoints
         (32, 102, false, 1.0), (32, 239, false, 1.0), # second slice swaps
         (32, 236, true, 1.0), (32, 211, false, 1.0), # complete but incorrect permutations
-        (16, 315, false, 1/16),                       # nearby components
+        (16, 315, false, 1 / 16),                       # nearby components
     )
     for (n, seed, real_slice, δ) in cases
-        F = System([(y-x^n)^2 + δ^2*(x+1)^2], [x,y])
+        F = System([(y - x^n)^2 + δ^2 * (x + 1)^2], [x, y])
         rng = Random.Xoshiro(seed)
-        draw() = real_slice ? 2rand(rng)-1 : cispi(2rand(rng))
+        draw() = real_slice ? 2rand(rng) - 1 : cispi(2rand(rng))
         a = 0.42 * draw()
         b = 0.84 + 0.39 * draw()
         L = LinearSubspace(ComplexF64[-a 1], ComplexF64[b])
         W = Vector{ComplexF64}[]
-        for k in (im*δ, -im*δ)
+        for k in (im * δ, -im * δ)
             # Companion matrix of x^n + (k-a)x + k-b.
             C = zeros(ComplexF64, n, n)
-            for i = 1:n-1
-                C[i+1,i] = 1
+            for i in 1:(n - 1)
+                C[i + 1, i] = 1
             end
-            C[1,n], C[2,n] = b-k, a-k
-            append!(W, [ComplexF64[t,a*t+b] for t in eigvals(C)])
+            C[1, n], C[2, n] = b - k, a - k
+            append!(W, [ComplexF64[t, a * t + b] for t in eigvals(C)])
         end
         order = randperm(rng, 2n)
         r = monodromy_decompose!(F, W[order], L; workers = 1, seed)

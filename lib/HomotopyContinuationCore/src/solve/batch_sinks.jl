@@ -10,7 +10,7 @@ Base.@nospecializeinfer function each_path(@nospecialize(f), @nospecialize(work)
     _blas_guard_enter!()
     try
         if length(work) == 1
-            for i = 1:n
+            for i in 1:n
                 f(work[1], i)
             end
             return nothing
@@ -67,7 +67,7 @@ Base.@nospecializeinfer each_chunk(@nospecialize(f), @nospecialize(work), nchunk
     large = max(0, n ÷ width - 16)
     tail = min(width, 2 * BATCH_CHUNK)
     count = large + cld(n - large * width, tail)
-    (; n, width, large, tail, count)
+    return (; n, width, large, tail, count)
 end
 
 @inline function _first_pass_range(chunks, c::Int)
@@ -75,7 +75,7 @@ end
         return ((c - 1) * chunks.width + 1):(c * chunks.width)
     end
     offset = chunks.large * chunks.width + (c - chunks.large - 1) * chunks.tail
-    (offset + 1):min(offset + chunks.tail, chunks.n)
+    return (offset + 1):min(offset + chunks.tail, chunks.n)
 end
 
 # Concrete result sinks for `batch_track_chunk!` (avoid closure-type specialization)
@@ -93,7 +93,7 @@ struct ReverseCheckSink <: AbstractBatchSink
     starts::Any
     rtol::Float64
     σ::Vector{Float64}
-    pinched::Union{Nothing,Vector{Union{Nothing,PathResult}}}
+    pinched::Union{Nothing, Vector{Union{Nothing, PathResult}}}
 end
 ReverseCheckSink(check, starts, rtol, σ) = ReverseCheckSink(check, starts, rtol, σ, nothing)
 
@@ -108,22 +108,22 @@ struct PausedTrackerState
     tx::Matrix{ComplexF64}
     τ::Float64
     Δx::Vector{ComplexF64}
-    dd_x::Union{Nothing,Vector{ComplexDF64}}
-    dd_tx::Union{Nothing,Matrix{ComplexDF64}}
-    qd_x::Union{Nothing,Vector{ComplexQD}}
-    qd_tx::Union{Nothing,Matrix{ComplexQD}}
+    dd_x::Union{Nothing, Vector{ComplexDF64}}
+    dd_tx::Union{Nothing, Matrix{ComplexDF64}}
+    qd_x::Union{Nothing, Vector{ComplexQD}}
+    qd_tx::Union{Nothing, Matrix{ComplexQD}}
 end
 
 @noinline function _snapshot_qd(T::Tracker)
-    Q = qd_buffer(T)::Extended{ComplexQD,SolverExtLA{ComplexQD}}
-    (copy(Q.x), copy(Q.tx.data))
+    Q = qd_buffer(T)::Extended{ComplexQD, SolverExtLA{ComplexQD}}
+    return (copy(Q.x), copy(Q.tx.data))
 end
 
 @noinline function _restore_qd!(T::Tracker, p::PausedTrackerState)
-    Q = qd_buffer(T)::Extended{ComplexQD,SolverExtLA{ComplexQD}}
+    Q = qd_buffer(T)::Extended{ComplexQD, SolverExtLA{ComplexQD}}
     copyto!(Q.x, p.qd_x::Vector{ComplexQD})
     copyto!(Q.tx.data, p.qd_tx::Matrix{ComplexQD})
-    nothing
+    return nothing
 end
 
 Base.@nospecializeinfer @noinline function snapshot_paused_tracker(st::TrackState, T::Tracker)
@@ -135,14 +135,18 @@ Base.@nospecializeinfer @noinline function snapshot_paused_tracker(st::TrackStat
         dd_x = copy(D.x)
         dd_tx = copy(D.tx.data)
     elseif rung == QUAD_DOUBLE
-        qd_x, qd_tx = Base.inferencebarrier(_snapshot_qd)(T)::Tuple{Vector{ComplexQD},Matrix{ComplexQD}}
+        qd_x, qd_tx = Base.inferencebarrier(_snapshot_qd)(T)::Tuple{Vector{ComplexQD}, Matrix{ComplexQD}}
     end
-    PausedTrackerState(st, rung, copy(T.M), copy(T.w), copy(T.tx.data), T.τ[],
-        copy(T.Δx), dd_x, dd_tx, qd_x, qd_tx)
+    PausedTrackerState(
+        st, rung, copy(T.M), copy(T.w), copy(T.tx.data), T.τ[],
+        copy(T.Δx), dd_x, dd_tx, qd_x, qd_tx
+    )
 end
 
-Base.@nospecializeinfer @noinline function restore_paused_tracker!(T::Tracker, p::PausedTrackerState,
-        H::AbstractSolverHomotopy, r_e::Float64)
+Base.@nospecializeinfer @noinline function restore_paused_tracker!(
+        T::Tracker, p::PausedTrackerState,
+        H::AbstractSolverHomotopy, r_e::Float64
+    )
     set_segment!(T.seg, H, r_e, 0.0)
     T.rung[] = p.rung
     copyto!(T.M, p.M)
@@ -163,33 +167,37 @@ end
 struct EndgameFinishSink{E} <: AbstractBatchSink
     records::Vector{PathRecord}
     E::E
-    certs::Union{Nothing,Vector{Union{Nothing,Certificate}}}
+    certs::Union{Nothing, Vector{Union{Nothing, Certificate}}}
     deferred::Vector{Any}
-    pending_reg::Vector{Tuple{Int,PathResult,Float64}}
+    pending_reg::Vector{Tuple{Int, PathResult, Float64}}
     batch_regular::Bool
 end
 EndgameFinishSink(records, E, certs, deferred, batch_regular::Bool = false) =
-    EndgameFinishSink(records, E, certs, deferred,
-        sizehint!(Tuple{Int,PathResult,Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular)
+    EndgameFinishSink(
+    records, E, certs, deferred,
+    sizehint!(Tuple{Int, PathResult, Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular
+)
 
 @noinline function _emit_done!(sink::FirstPassSink, k::Int, r::PathResult)
     sink.records[k] = PathRecord(k, r.status, copy(r.x), 0, [r], :none, :none, 0, 0, nothing, r.x_ext)
-    nothing
+    return nothing
 end
 
-@inline function _apply_retrack_result!(rec::PathRecord, r::PathResult, stage::Int;
-        overwrite_on_fail::Bool = true)
+@inline function _apply_retrack_result!(
+        rec::PathRecord, r::PathResult, stage::Int;
+        overwrite_on_fail::Bool = true
+    )
     push!(rec.attempts, r)
     if is_success(r)
         rec.status, rec.x, rec.x_ext, rec.stage = :success, copy(r.x), r.x_ext, stage
     elseif overwrite_on_fail && !is_success(rec)
         rec.status, rec.x, rec.x_ext, rec.stage = r.status, copy(r.x), r.x_ext, stage
     end
-    nothing
+    return nothing
 end
 
 @noinline function _emit_done!(sink::RetrackSink, k::Int, r::PathResult)
-    _apply_retrack_result!(sink.records[k], r, sink.stage)
+    return _apply_retrack_result!(sink.records[k], r, sink.stage)
 end
 
 @inline _reverse_status(x, start, σ, rtol) =
@@ -205,12 +213,12 @@ end
     else
         rec.reverse = _reverse_status(r.x, sink.starts[rec.start], sink.σ, sink.rtol)
     end
-    nothing
+    return nothing
 end
 
 function _emit_done!(sink::EndgameFinishSink, i::Int, st::TrackState)
     sink.deferred[i] = snapshot_paused_tracker(st, sink.E.confirm)
-    nothing
+    return nothing
 end
 
 @noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix::PathResult)
@@ -225,7 +233,7 @@ end
     else
         _finish_or_defer!(sink, i, prefix, pre_refined, acc)
     end
-    nothing
+    return nothing
 end
 
 function _finish_or_defer!(sink, i, prefix, pre_refined, acc)
@@ -241,7 +249,7 @@ function _finish_or_defer!(sink, i, prefix, pre_refined, acc)
         set_verdict!(rec, result)
         sink.certs === nothing || (sink.certs[rec.start] = E.last_cert)
     end
-    nothing
+    return nothing
 end
 
 # A single remaining path uses the same scalar test as any unconfirmed lane.
@@ -254,8 +262,12 @@ end
             i, prefix, acc = pending[lo + w - 1]
             if isodd(mask >> (w - 1))
                 rec = sink.records[i]
-                set_verdict!(rec, EndgameResult(:regular, copy(prefix.x), 1, acc, W.r_buf[w],
-                    0.0, _path_steps(prefix), :none, nothing))
+                set_verdict!(
+                    rec, EndgameResult(
+                        :regular, copy(prefix.x), 1, acc, W.r_buf[w],
+                        0.0, _path_steps(prefix), :none, nothing
+                    )
+                )
                 sink.certs === nothing || (sink.certs[rec.start] = nothing)
             else
                 _finish_or_defer!(sink, i, prefix, true, acc)
@@ -263,7 +275,7 @@ end
         end
     end
     empty!(pending)
-    nothing
+    return nothing
 end
 
 function _make_batch_workspaces(Hs)
@@ -273,17 +285,17 @@ function _make_batch_workspaces(Hs)
     Ws[1] = W1
     if nw > 1
         with_single_blas_thread() do
-            @sync for k = 2:nw
+            @sync for k in 2:nw
                 Threads.@spawn :default begin
                     Ws[k] = BatchWorkspace(Hs[k])
                 end
             end
         end
     end
-    Ws
+    return Ws
 end
 
-function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing,Base.RefValue{Any}})
+function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing, Base.RefValue{Any}})
     if Ws_ref !== nothing
         cached = Ws_ref[]
         cached === nothing || return cached
@@ -291,17 +303,19 @@ function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing,Base.RefValue{Any}})
         Ws_ref[] = Ws
         return Ws
     end
-    _make_batch_workspaces(Hs)
+    return _make_batch_workspaces(Hs)
 end
 
-Base.@nospecializeinfer @noinline function _make_scaled_trackers(@nospecialize(Hs),
+Base.@nospecializeinfer @noinline function _make_scaled_trackers(
+        @nospecialize(Hs),
         @nospecialize(options::TrackerOptions), @nospecialize(starts),
         @nospecialize(scale), nw::Int = length(Hs);
-        forcing::Bool = false, @nospecialize(Ts_pool = nothing))
+        forcing::Bool = false, @nospecialize(Ts_pool = nothing)
+    )
     Ts = if Ts_pool !== nothing && length(Ts_pool) ≥ nw
         nw == length(Ts_pool) ? Ts_pool : view(Ts_pool, 1:nw)
     else
-        [Tracker(Hs[w], options, forcing) for w = 1:nw]
+        [Tracker(Hs[w], options, forcing) for w in 1:nw]
     end
     if scale === nothing
         set_scale!(Ts[1], starts)
@@ -309,7 +323,7 @@ Base.@nospecializeinfer @noinline function _make_scaled_trackers(@nospecialize(H
         copyto!(Ts[1].s, scale)
     end
     _refresh_tracker_log_ratios!(Ts[1])
-    for w = 2:nw
+    for w in 2:nw
         copyto!(Ts[w].s, Ts[1].s)
         _refresh_tracker_log_ratios!(Ts[w])
     end

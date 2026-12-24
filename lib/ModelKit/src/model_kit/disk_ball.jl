@@ -31,7 +31,7 @@ underflow-safe across the full IEEE 754 exponent range.
     re = abs(real(z))
     im = abs(imag(z))
     mx = max(re, im)
-    if mx <= 1e150 && mx >= 1e-150
+    if mx <= 1.0e150 && mx >= 1.0e-150
         # re*re + im*im has ≤ 2 roundings (+ ≤ 2^-1075 subnormal error << u * mx^2),
         # sqrt has ≤ 1 rounding => fl(sqrt) ≥ |z| * (1 - 2.1u). Multiplying by 1 + 4u
         # guarantees result ≥ |z| even after final multiplication rounding.
@@ -51,7 +51,7 @@ finite `z` (and `NaN` for `NaN`).
     re = abs(real(z))
     im = abs(imag(z))
     mx = max(re, im)
-    if mx <= 1e150 && mx >= 1e-150
+    if mx <= 1.0e150 && mx >= 1.0e-150
         return sqrt(muladd(re, re, im * im)) * (1.0 - 0x1p-51)
     end
     iszero(mx) && return 0.0
@@ -72,7 +72,7 @@ round-to-nearest operations (returns `0.0` if non-positive or underflowing).
 @inline function down(r::Float64)
     (r > 0.0 && isfinite(r)) || return r > 0.0 ? r : 0.0
     v = r * (1.0 - 0x1p-49) - floatmin(Float64)
-    v > 0.0 ? v : 0.0
+    return v > 0.0 ? v : 0.0
 end
 
 # Sound upper/lower Euclidean distance bounds |u - v| using IEEE 754 exactness of subnormal
@@ -80,7 +80,7 @@ end
 @inline _disk_dist_up(u::ComplexF64, v::ComplexF64) = abs_up(u - v) * (1.0 + 2 * BALL_U)
 @inline function _disk_dist_down(u::ComplexF64, v::ComplexF64)
     d = u - v
-    (isfinite(real(d)) && isfinite(imag(d))) ? abs_down(d) * (1.0 - 2 * BALL_U) :
+    return (isfinite(real(d)) && isfinite(imag(d))) ? abs_down(d) * (1.0 - 2 * BALL_U) :
         (isfinite(u) && isfinite(v) ? floatmax(Float64) : NaN)
 end
 
@@ -91,7 +91,7 @@ end
 @inline function _ddball_two_sum(a::Float64, b::Float64)
     s = a + b
     bb = s - a
-    s, (a - (s - bb)) + (b - bb)
+    return s, (a - (s - bb)) + (b - bb)
 end
 
 # x + y for double-doubles: (zh, zl, S) with |zh + zl - (x + y)| ≤ u S
@@ -100,7 +100,7 @@ end
     t1 = xl + yl
     t2 = sl + t1
     zh, zl = _ddball_two_sum(sh, t2)
-    zh, zl, abs(t1) + abs(t2)
+    return zh, zl, abs(t1) + abs(t2)
 end
 
 # x y: (zh, zl, S) with |zh + zl - x y| ≤ u S (plus underflow)
@@ -113,13 +113,13 @@ end
     s2 = s1 + t3
     s3 = pl + s2
     zh, zl = _ddball_two_sum(ph, s3)
-    zh, zl, abs(t1) + abs(t2) + abs(t3) + abs(s1) + abs(s2) + abs(s3)
+    return zh, zl, abs(t1) + abs(t2) + abs(t3) + abs(s1) + abs(s2) + abs(s3)
 end
 
 # Preserve the mantissa of the input, even if its precision exceeds the current BigFloat precision.
 function exact_binary_rational(x::BigFloat)
     m, k, d = Base.decompose(x)
-    (m // d) * (big(2) // 1)^k
+    return (m // d) * (big(2) // 1)^k
 end
 
 # A real constant as h + l, with an upper bound of |x - (h + l)|
@@ -127,7 +127,7 @@ function dd_split(x::Real)
     h = Float64(x)
     h == x && return (h, 0.0, 0.0)
     isfinite(h) || return (h, 0.0, Inf)
-    if x isa Union{Integer,Rational,BigFloat}
+    if x isa Union{Integer, Rational, BigFloat}
         q = x isa BigFloat ? exact_binary_rational(x) : Rational{BigInt}(x)
         rest = q - Rational{BigInt}(h)
         l = Float64(rest)
@@ -138,7 +138,7 @@ function dd_split(x::Real)
         h, l, e = dd_split(BigFloat(x; precision = 256))
         return (h, l, ddup(e + 0x1p-254 * abs(h)))
     end
-    (h, 0.0, ddup(2 * BALL_U * abs(h)))
+    return (h, 0.0, ddup(2 * BALL_U * abs(h)))
 end
 
 ###############################################################################
@@ -168,18 +168,18 @@ const NODDDISK = DDDisk(NaN, 0.0, NaN, 0.0, Inf)
 @inline _nodisk(x::AbstractDisk) = _nodisk(typeof(x))
 
 # Shared AbstractDisk boilerplate
-Base.convert(::Type{T}, x::Number) where {T<:AbstractDisk} = T(x)
-Base.convert(::Type{T}, x::T) where {T<:AbstractDisk} = x
+Base.convert(::Type{T}, x::Number) where {T <: AbstractDisk} = T(x)
+Base.convert(::Type{T}, x::T) where {T <: AbstractDisk} = x
 Base.promote_rule(::Type{CDisk}, ::Type{<:Number}) = CDisk
 Base.promote_rule(::Type{DDDisk}, ::Type{<:Number}) = DDDisk
 Base.promote_rule(::Type{DDDisk}, ::Type{CDisk}) = DDDisk
-Base.zero(d::T) where {T<:AbstractDisk} = zero(T)
-Base.one(d::T) where {T<:AbstractDisk} = one(T)
+Base.zero(d::T) where {T <: AbstractDisk} = zero(T)
+Base.one(d::T) where {T <: AbstractDisk} = one(T)
 Base.copy(d::AbstractDisk) = d
 
 @inline op_cb(a::AbstractDisk) = op_sqr(a) * a
-@inline Base.:/(a::T, b::T) where {T<:AbstractDisk} = a * inv(b)
-Base.FastMath.div_fast(a::T, b::T) where {T<:AbstractDisk} = a / b
+@inline Base.:/(a::T, b::T) where {T <: AbstractDisk} = a * inv(b)
+Base.FastMath.div_fast(a::T, b::T) where {T <: AbstractDisk} = a / b
 Base.FastMath.inv_fast(b::AbstractDisk) = inv(b)
 @noinline Base.:^(b::AbstractDisk, p::Integer) =
     p >= 0 ? Base.power_by_squaring(b, p) : inv(Base.power_by_squaring(b, -p))
@@ -210,25 +210,25 @@ Base.:^(x::AbstractDisk, ::Number) = _nodisk(x)
 ## CDisk: Float64 midpoint + Float64 Euclidean radius
 ###############################################################################
 
-CDisk(z::Union{Float64,ComplexF64}) = CDisk(ComplexF64(z), 0.0)
+CDisk(z::Union{Float64, ComplexF64}) = CDisk(ComplexF64(z), 0.0)
 CDisk(d::CDisk) = d
 @inline function CDisk(x::Float64x2)
     h, l = x._limbs[1], x._limbs[2]
     isfinite(h) && isfinite(l) || return NODISK
-    CDisk(ComplexF64(h, 0.0), iszero(l) ? 0.0 : up(abs(l)))
+    return CDisk(ComplexF64(h, 0.0), iszero(l) ? 0.0 : up(abs(l)))
 end
 @inline function CDisk(z::ComplexDF64)
     rh, rl = real(z)._limbs[1], real(z)._limbs[2]
     ih, il = imag(z)._limbs[1], imag(z)._limbs[2]
     (isfinite(rh) && isfinite(rl) && isfinite(ih) && isfinite(il)) || return NODISK
     r = (iszero(rl) && iszero(il)) ? 0.0 : up(abs_up(ComplexF64(rl, il)))
-    CDisk(ComplexF64(rh, ih), r)
+    return CDisk(ComplexF64(rh, ih), r)
 end
 function CDisk(b::DDDisk)
     mr, mi = b.rh + b.rl, b.ih + b.il
     r = up(b.r + BALL_U * abs_up(ComplexF64(mr, mi)))
     (isfinite(mr) && isfinite(mi) && isfinite(r)) || return NODISK
-    CDisk(ComplexF64(mr, mi), r)
+    return CDisk(ComplexF64(mr, mi), r)
 end
 function CDisk(z::Number)
     m = ComplexF64(z)
@@ -236,7 +236,7 @@ function CDisk(z::Number)
     m == z && return CDisk(m, 0.0)
     # Componentwise rounding error is ≤ u |Re m| + η and ≤ u |Im m| + η; Euclidean error
     # is ≤ u |m| + √2 η ≤ 2 u abs_up(m) + floatmin(Float64).
-    CDisk(m, up(2 * BALL_U * abs_up(m)))
+    return CDisk(m, up(2 * BALL_U * abs_up(m)))
 end
 
 Base.zero(::Type{CDisk}) = CDisk(0.0 + 0.0im, 0.0)
@@ -252,24 +252,24 @@ Base.show(io::IO, d::CDisk) = print(io, "CDisk(", d.m, " ± ", d.r, ")")
 @inline function Base.:+(a::CDisk, b::CDisk)
     m = a.m + b.m
     # |fl(a.m + b.m) - (a.m + b.m)| ≤ u |m| ≤ u l1(m) (exact for subnormals in +)
-    CDisk(m, up(a.r + b.r + BALL_U * l1(m)))
+    return CDisk(m, up(a.r + b.r + BALL_U * l1(m)))
 end
 @inline function Base.:-(a::CDisk, b::CDisk)
     m = a.m - b.m
-    CDisk(m, up(a.r + b.r + BALL_U * l1(m)))
+    return CDisk(m, up(a.r + b.r + BALL_U * l1(m)))
 end
 @inline function Base.:*(a::CDisk, b::CDisk)
     A = abs_up(a.m)
     B = abs_up(b.m)
     # Euclidean midpoint error of ComplexF64 mul is ≤ √2 (2u + u^2) |ma||mb| + 5η < 4u A B + floatmin
     r = up(fma(B, a.r, fma(A, b.r, fma(a.r, b.r, 4 * BALL_U * (A * B)))))
-    CDisk(a.m * b.m, r)
+    return CDisk(a.m * b.m, r)
 end
 @inline function op_sqr(a::CDisk)
     A = abs_up(a.m)
     # op_sqr(ComplexF64) has Euclidean midpoint error ≤ √(3.1^2 + 1) u |m|^2 + 2η < 4u A^2 + floatmin
     r = up(fma(2.0 * A + a.r, a.r, 4 * BALL_U * (A * A)))
-    CDisk(op_sqr(a.m), r)
+    return CDisk(op_sqr(a.m), r)
 end
 
 @noinline function Base.inv(b::CDisk)
@@ -284,7 +284,7 @@ end
     a_minus_r > 0.0 || return NODISK
     m = inv(b.m)
     isfinite(m) || return NODISK
-    CDisk(m, up(s / a_minus_r + 8 * BALL_U * abs_up(m)))
+    return CDisk(m, up(s / a_minus_r + 8 * BALL_U * abs_up(m)))
 end
 
 @inline rot_i(z::CDisk) = CDisk(complex(-imag(z.m), real(z.m)), z.r)
@@ -309,7 +309,7 @@ end
         v = op_sqr(v)
         isfinite(v) || return NODISK
     end
-    v
+    return v
 end
 
 @noinline function Base.expm1(z::CDisk)
@@ -323,7 +323,7 @@ end
         v = z * v
         return CDisk(v.m, up(v.r + 0x1p-64))
     end
-    exp(z) - one(CDisk)
+    return exp(z) - one(CDisk)
 end
 
 ###############################################################################
@@ -333,13 +333,13 @@ end
 # For any finite Float64s a, b, fl(a + b) = (a + b) / (1 + δ) with |δ| ≤ u (exact underflow),
 # so |a + b| ≤ (1 + u) |fl(a + b)| and |a + b| ≥ (1 - u) |fl(a + b)| even under cancellation.
 @inline function dd_abs_up(b::DDDisk)
-    abs_up(ComplexF64(b.rh + b.rl, b.ih + b.il)) * (1.0 + 0x1p-51)
+    return abs_up(ComplexF64(b.rh + b.rl, b.ih + b.il)) * (1.0 + 0x1p-51)
 end
 @inline function dd_abs_down(b::DDDisk)
     mr = b.rh + b.rl
     mi = b.ih + b.il
     (isfinite(mr) && isfinite(mi)) || return NaN
-    abs_down(ComplexF64(mr, mi)) * (1.0 - 0x1p-51)
+    return abs_down(ComplexF64(mr, mi)) * (1.0 - 0x1p-51)
 end
 
 "Upper bound on `|z|` for every `z ∈ b`."
@@ -353,7 +353,7 @@ DDDisk(z::ComplexF64) = DDDisk(real(z), 0.0, imag(z), 0.0, 0.0)
 @inline function DDDisk(x::Float64x4)
     r1, r2, r3, r4 = x._limbs
     re = abs(r3) + abs(r4)
-    DDDisk(r1, r2, 0.0, 0.0, re == 0.0 ? 0.0 : ddup(re))
+    return DDDisk(r1, r2, 0.0, 0.0, re == 0.0 ? 0.0 : ddup(re))
 end
 @inline function DDDisk(z::ComplexQD)
     r1, r2, r3, r4 = real(z)._limbs
@@ -361,14 +361,14 @@ end
     re = abs(r3) + abs(r4)
     ie = abs(i3) + abs(i4)
     err = (re == 0.0 && ie == 0.0) ? 0.0 : ddup(abs_up(ComplexF64(re, ie)))
-    DDDisk(r1, r2, i1, i2, err)
+    return DDDisk(r1, r2, i1, i2, err)
 end
 DDDisk(b::DDDisk) = b
 @inline DDDisk(b::CDisk) = DDDisk(real(b.m), 0.0, imag(b.m), 0.0, b.r)
 function DDDisk(z::Number)
     (ah, al, ae), (bh, bl, be) = dd_split(real(z)), dd_split(imag(z))
     r = (ae == 0.0 && be == 0.0) ? 0.0 : ddup(abs_up(ComplexF64(ae, be)))
-    DDDisk(ah, al, bh, bl, r)
+    return DDDisk(ah, al, bh, bl, r)
 end
 
 Base.zero(::Type{DDDisk}) = DDDisk(0.0, 0.0, 0.0, 0.0, 0.0)
@@ -385,7 +385,7 @@ Base.show(io::IO, b::DDDisk) =
     rh, rl, e1 = dd_add(a.rh, a.rl, b.rh, b.rl)
     ih, il, e2 = dd_add(a.ih, a.il, b.ih, b.il)
     # Euclidean midpoint error ≤ √((u e1)^2 + (u e2)^2) ≤ u (e1 + e2)
-    DDDisk(rh, rl, ih, il, ddup(a.r + b.r + BALL_U * (e1 + e2)))
+    return DDDisk(rh, rl, ih, il, ddup(a.r + b.r + BALL_U * (e1 + e2)))
 end
 @noinline Base.:-(a::DDDisk, b::DDDisk) = a + (-b)
 
@@ -400,7 +400,7 @@ end
     A = dd_abs_up(a)
     B = dd_abs_up(b)
     r = fma(B, a.r, fma(A, b.r, fma(a.r, b.r, e)))
-    DDDisk(rh, rl, ih, il, ddup(r))
+    return DDDisk(rh, rl, ih, il, ddup(r))
 end
 
 @noinline function op_sqr(a::DDDisk)
@@ -412,7 +412,7 @@ end
     e = BALL_U * ((e1 + e2 + e3) + 2.0 * e4)
     A = dd_abs_up(a)
     r = fma(2.0 * A + a.r, a.r, e)
-    DDDisk(rh, rl, ih, il, ddup(r))
+    return DDDisk(rh, rl, ih, il, ddup(r))
 end
 
 @noinline function Base.inv(b::DDDisk)
@@ -426,8 +426,10 @@ end
         b_s = DDDisk(ldexp(b.rh, -k), ldexp(b.rl, -k), ldexp(b.ih, -k), ldexp(b.il, -k), r_s)
         inv_s = inv(b_s)
         isfinite(inv_s) || return NODDDISK
-        res = DDDisk(ldexp(inv_s.rh, -k), ldexp(inv_s.rl, -k),
-            ldexp(inv_s.ih, -k), ldexp(inv_s.il, -k), ddup(ldexp(inv_s.r, -k)))
+        res = DDDisk(
+            ldexp(inv_s.rh, -k), ldexp(inv_s.rl, -k),
+            ldexp(inv_s.ih, -k), ldexp(inv_s.il, -k), ddup(ldexp(inv_s.r, -k))
+        )
         return isfinite(res) ? res : NODDDISK
     end
     a_lo = dd_abs_down(b)
@@ -442,7 +444,7 @@ end
     q = DDDisk(Q.rh, Q.rl, Q.ih, Q.il, 0.0)
     e = dddisk_mag(one(DDDisk) - q * b)
     isfinite(e) || return NODDDISK
-    DDDisk(q.rh, q.rl, q.ih, q.il, ddup(e / lb))
+    return DDDisk(q.rh, q.rl, q.ih, q.il, ddup(e / lb))
 end
 
 @inline rot_i(b::DDDisk) = DDDisk(-b.ih, -b.il, b.rh, b.rl, b.r)
@@ -466,7 +468,7 @@ const DDDISK_INV_INT = ntuple(j -> DDDisk(1 // j), 24)
         v = op_sqr(v)
         isfinite(v) || return NODDDISK
     end
-    v
+    return v
 end
 
 @noinline function Base.expm1(z::DDDisk)
@@ -479,5 +481,5 @@ end
         v = z * v
         return DDDisk(v.rh, v.rl, v.ih, v.il, ddup(v.r + 0x1p-130))
     end
-    exp(z) - one(DDDisk)
+    return exp(z) - one(DDDisk)
 end

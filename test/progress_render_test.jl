@@ -5,8 +5,10 @@ using Test, HomotopyContinuation
     batch(t, n; stage = :tracking, total = 100, leg = 1) =
         (; kind = :batch, elapsed = Float64(t), stage, done = n, total, leg, legs = 1)
     target(t, n; expected = 100, expected_orbits = nothing, stagnant = 0) =
-        (; kind = :discovery, elapsed = Float64(t), solutions = n, orbits = n ÷ 2,
-            expected, expected_orbits, stagnant)
+        (;
+        kind = :discovery, elapsed = Float64(t), solutions = n, orbits = n ÷ 2,
+        expected, expected_orbits, stagnant,
+    )
     trace(t, n; resumed = false) =
         (; kind = :loop, elapsed = Float64(t), verified = n, total = 10, resumed)
     estimate = HomotopyContinuationCore._ProgressEstimate()
@@ -46,7 +48,7 @@ using Test, HomotopyContinuation
 
     @testset "Counter and text overflow" begin
         n = typemax(Int)
-        @test HomotopyContinuationCore._progress_units(n-1, n, 100) == 99
+        @test HomotopyContinuationCore._progress_units(n - 1, n, 100) == 99
         @test HomotopyContinuationCore._progress_units(n, n, 100) == 100
         @test HomotopyContinuationCore._progress_units(n, 1, 16) == 16
         @test HomotopyContinuationCore._progress_units(0, 0, 16) == 0
@@ -54,7 +56,7 @@ using Test, HomotopyContinuation
         @test occursin("paths/s", HomotopyContinuationCore._throughput(n, 0.1, "paths"))
         @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 3599.8)) == "Phase ETA 1:00:00"
         @test HomotopyContinuationCore._eta_text((; eta_scope = :leg, eta_seconds = 0.2)) == "Leg ETA <1s"
-        @test HomotopyContinuationCore._eta_text((; eta_scope = :target, eta_seconds = 1e30)) == "Target ETA >999d"
+        @test HomotopyContinuationCore._eta_text((; eta_scope = :target, eta_seconds = 1.0e30)) == "Target ETA >999d"
         @test HomotopyContinuationCore._eta_text((; eta_scope = :target, eta_seconds = nothing)) == "Target ETA --:--"
         @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 14) == "ETA 00:42"
         @test HomotopyContinuationCore._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 6) == "00:42"
@@ -67,8 +69,10 @@ using Test, HomotopyContinuation
 
     @testset "Resize, clipping and final status" begin
         buffer = IOBuffer()
-        output(h, w) = TerminalProgress(IOContext(buffer, :displaysize => (h,w));
-            live = true, color = true, interval = 0)
+        output(h, w) = TerminalProgress(
+            IOContext(buffer, :displaysize => (h, w));
+            live = true, color = true, interval = 0
+        )
         panel = HomotopyContinuationCore._ProgressPanel(output(24, 80))
         panel.mode = :solve
         panel.method = "solve"
@@ -83,19 +87,23 @@ using Test, HomotopyContinuation
         nested = (; batch(7, 0)..., eta_scope = :leg, eta_seconds = 30.0)
         HomotopyContinuationCore._display_progress!(panel, nested)
         @test isempty(take!(buffer))
-        for (h,w) in ((4,36), (2,18), (1,1), (0,0), (12,2), (25,99), (5,40))
-            text = frame(h, w, batch(8, typemax(Int)-1; total = typemax(Int)))
+        for (h, w) in ((4, 36), (2, 18), (1, 1), (0, 0), (12, 2), (25, 99), (5, 40))
+            text = frame(h, w, batch(8, typemax(Int) - 1; total = typemax(Int)))
             @test !occursin("\e[1A", text)
             rows = readlines(IOBuffer(clean(text)))
-            @test length(rows) <= max(h-1, 0)
+            @test length(rows) <= max(h - 1, 0)
             @test all(row -> textwidth(row) < w, rows)
         end
         stopped = frame(3, 18, (; kind = :stopped, elapsed = 11.0, error = :InterruptException))
         @test occursin("STOPPED", stopped) && !occursin("ETA", stopped)
         panel = HomotopyContinuationCore._ProgressPanel(output(10, 36))
         for d in 1:100
-            frame(10, 36, (; kind = :components, elapsed = 15.0, dimension = d,
-                degrees = fill(2, 100), tested = true, passed = false))
+            frame(
+                10, 36, (;
+                    kind = :components, elapsed = 15.0, dimension = d,
+                    degrees = fill(2, 100), tested = true, passed = false,
+                )
+            )
         end
         @test length(panel.completed) == 7
         @test occursin("trace unresolved", last(panel.completed))

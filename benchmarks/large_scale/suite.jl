@@ -39,7 +39,7 @@ using LinearAlgebra
 using Random
 
 export LARGE_SCALE_SUITE, TIER_A_BENCHMARKS, TIER_B_BENCHMARKS,
-       get_benchmark, list_benchmarks
+    get_benchmark, list_benchmarks
 
 # ---------------------------------------------------------------------------
 # Non-conjugating algebraic & symbolic helpers (safe on Expressions & ComplexF64)
@@ -122,6 +122,7 @@ function _combinations(n::Int, k::Int)
             buf[depth] = v
             rec(v + 1, depth + 1)
         end
+        return
     end
     rec(1, 1)
     return out
@@ -185,7 +186,7 @@ end
 # that appear in rows `active_idx` (zero unused parameters!).
 function _cc_active_sym_pairs(N::Int, active_idx::Vector{Int})
     active_set = Set(active_idx)
-    pairs = Tuple{Int,Int}[]
+    pairs = Tuple{Int, Int}[]
     for i in active_idx
         for j in 1:N
             if j in active_set
@@ -208,15 +209,17 @@ end
 function build_cubic_surface_pgl4_orbit(Variable, System; det_fn = nothing, rng = MersenneTwister(1))
     # Fixed generic homogeneous cubic f(x1,x2,x3,x4) (20 monomials) & fixed linear chart Γ
     fix_rng = MersenneTwister(190906620)
-    monoms = NTuple{4,Int}[]
+    monoms = NTuple{4, Int}[]
     for e1 in 0:3, e2 in 0:(3 - e1), e3 in 0:(3 - e1 - e2)
         push!(monoms, (e1, e2, e3, 3 - e1 - e2 - e3))
     end
     coeffs = _rc(fix_rng, length(monoms))
     Γ = _rc(fix_rng, 4, 4)
 
-    eval_f(x) = sum(coeffs[t] * x[1]^monoms[t][1] * x[2]^monoms[t][2] *
-                    x[3]^monoms[t][3] * x[4]^monoms[t][4] for t in eachindex(monoms))
+    eval_f(x) = sum(
+        coeffs[t] * x[1]^monoms[t][1] * x[2]^monoms[t][2] *
+            x[3]^monoms[t][3] * x[4]^monoms[t][4] for t in eachindex(monoms)
+    )
 
     A = [Variable(Symbol("a_", i, "_", j)) for i in 1:4, j in 1:4]
     vars = vec(A)
@@ -248,8 +251,8 @@ function build_cubic_surface_pgl4_orbit(Variable, System; det_fn = nothing, rng 
         d = V_inv * vals # [d0, d1, d2, d3]
         C_comp = ComplexF64[
             -d[3] / d[4]  -d[2] / d[4]  -d[1] / d[4];
-             1.0           0.0           0.0;
-             0.0           1.0           0.0
+            1.0           0.0           0.0;
+            0.0           1.0           0.0
         ]
         p4 = eigvals(C_comp)[1]
         append!(p0, (p2, p3, p4))
@@ -262,15 +265,17 @@ function build_cubic_surface_pgl4_orbit(Variable, System; det_fn = nothing, rng 
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:coeffs => coeffs, :Gamma => Γ),
+        extra = Dict{Symbol, Any}(:coeffs => coeffs, :Gamma => Γ),
     )
 end
 
 # ---------------------------------------------------------------------------
 # A2. so7_orthogonal_group (1609.08722, 49×49, k=21 [or k=1050], 111,616 roots)
 # ---------------------------------------------------------------------------
-function build_so7_orthogonal_group(Variable, System; det_fn = nothing,
-        rng = MersenneTwister(1), full_slice::Bool = false)
+function build_so7_orthogonal_group(
+        Variable, System; det_fn = nothing,
+        rng = MersenneTwister(1), full_slice::Bool = false
+    )
     X = [Variable(Symbol("x_", i, "_", j)) for i in 1:7, j in 1:7]
     vars = vec(X) # length 49
 
@@ -318,7 +323,7 @@ function build_so7_orthogonal_group(Variable, System; det_fn = nothing,
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:full_slice => full_slice, :det_X0 => det(X0)),
+        extra = Dict{Symbol, Any}(:full_slice => full_slice, :det_X0 => det(X0)),
     )
 end
 
@@ -329,19 +334,19 @@ function build_cc_li_ccsd_3_8(Variable, System; det_fn = nothing, rng = Mersenne
     d_e, n_orb = 3, 8
     basis = _combinations(n_orb, d_e) # 56 sorted 3-subsets; basis[1] == [1,2,3]
     N = length(basis)
-    idx_of = Dict{Vector{Int},Int}(basis[i] => i for i in 1:N)
+    idx_of = Dict{Vector{Int}, Int}(basis[i] => i for i in 1:N)
 
     # Levels: 0 (1), 1 (15), 2 (30), 3 (10)
     sigma_idx = [i for i in 2:N if count(>(d_e), basis[i]) <= 2] # 45 amps
     active_idx = vcat([1], sigma_idx)                            # 46 eqs
-    sigma_pos = Dict{Int,Int}(sigma_idx[k] => k for k in eachindex(sigma_idx))
+    sigma_pos = Dict{Int, Int}(sigma_idx[k] => k for k in eachindex(sigma_idx))
 
     z_vars = [Variable(Symbol("z_", join(basis[i]))) for i in sigma_idx]
     λ = Variable(:lambda)
     vars = vcat(z_vars, [λ])
 
     # Build strictly lower-triangular 56×56 cluster operator entries (j, i, sgn, z_pos)
-    T_entries = Tuple{Int,Int,Int,Int}[]
+    T_entries = Tuple{Int, Int, Int, Int}[]
     for i in 1:N
         I_set = basis[i]
         for j in 1:N
@@ -396,7 +401,7 @@ function build_cc_li_ccsd_3_8(Variable, System; det_fn = nothing, rng = Mersenne
 
     # Symmetric Hamiltonian parameters (1,541 active entries)
     pairs = _cc_active_sym_pairs(N, active_idx)
-    H_map = Dict{Tuple{Int,Int},Any}()
+    H_map = Dict{Tuple{Int, Int}, Any}()
     params = Any[]
     for (i, j) in pairs
         hv = Variable(Symbol("h_", i, "_", j))
@@ -439,7 +444,7 @@ function build_cc_li_ccsd_3_8(Variable, System; det_fn = nothing, rng = Mersenne
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:n_T_entries => length(T_entries)),
+        extra = Dict{Symbol, Any}(:n_T_entries => length(T_entries)),
     )
 end
 
@@ -469,7 +474,7 @@ function build_cc_lih_ccs_4_8(Variable, System; det_fn = nothing, rng = Mersenne
     ψ = Any[_sym_det(M[:, I], dfn) for I in basis]
 
     pairs = _cc_active_sym_pairs(N, active_idx) # 1054 params
-    H_map = Dict{Tuple{Int,Int},Any}()
+    H_map = Dict{Tuple{Int, Int}, Any}()
     params = Any[]
     for (i, j) in pairs
         hv = Variable(Symbol("h_", i, "_", j))
@@ -497,7 +502,7 @@ function build_cc_lih_ccs_4_8(Variable, System; det_fn = nothing, rng = Mersenne
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -510,9 +515,9 @@ function build_positive_gr29_ml(Variable, System; det_fn = nothing, rng = Mersen
     vars = vcat(a, b)
 
     # 36 parameters u_{i,j} (1 <= i < j <= 9)
-    u_map = Dict{Tuple{Int,Int},Any}()
+    u_map = Dict{Tuple{Int, Int}, Any}()
     params = Any[]
-    u_pairs = Tuple{Int,Int}[]
+    u_pairs = Tuple{Int, Int}[]
     for i in 1:9, j in (i + 1):9
         uv = Variable(Symbol("u_", i, "_", j))
         push!(params, uv)
@@ -526,14 +531,18 @@ function build_positive_gr29_ml(Variable, System; det_fn = nothing, rng = Mersen
     eqs = Any[]
     for r in 1:7
         dS_da = -1 - sum((b[j] for j in 1:(r - 1)); init = 0) + sum((b[k] for k in (r + 1):7); init = 0)
-        term_q = sum(b[k] * u_map[(2 + min(r, k), 2 + max(r, k))] / (a[r] * b[k] - a[k] * b[r])
-                     for k in 1:7 if k != r)
+        term_q = sum(
+            b[k] * u_map[(2 + min(r, k), 2 + max(r, k))] / (a[r] * b[k] - a[k] * b[r])
+                for k in 1:7 if k != r
+        )
         push!(eqs, u_map[(2, 2 + r)] / a[r] + term_q - u_plus * dS_da / S)
     end
     for r in 1:7
         dS_db = 1 + sum((a[j] for j in 1:(r - 1)); init = 0) - sum((a[k] for k in (r + 1):7); init = 0)
-        term_q = sum(a[k] * u_map[(2 + min(r, k), 2 + max(r, k))] / (a[r] * b[k] - a[k] * b[r])
-                     for k in 1:7 if k != r)
+        term_q = sum(
+            a[k] * u_map[(2 + min(r, k), 2 + max(r, k))] / (a[r] * b[k] - a[k] * b[r])
+                for k in 1:7 if k != r
+        )
         push!(eqs, u_map[(1, 2 + r)] / b[r] - term_q - u_plus * dS_db / S)
     end
 
@@ -543,7 +552,7 @@ function build_positive_gr29_ml(Variable, System; det_fn = nothing, rng = Mersen
     a0 = _rc(rng, 7)
     b0 = _rc(rng, 7)
     S0 = 1 + sum(b0) - sum(a0) + sum(a0[j] * b0[k] - a0[k] * b0[j] for j in 1:7 for k in (j + 1):7)
-    u0_map = Dict{Tuple{Int,Int},ComplexF64}()
+    u0_map = Dict{Tuple{Int, Int}, ComplexF64}()
     for j in 1:7, k in (j + 1):7
         u0_map[(2 + j, 2 + k)] = _rc(rng)
     end
@@ -551,10 +560,14 @@ function build_positive_gr29_ml(Variable, System; det_fn = nothing, rng = Mersen
     for r in 1:7
         dS_da0 = -1 - sum((b0[j] for j in 1:(r - 1)); init = 0.0im) + sum((b0[k] for k in (r + 1):7); init = 0.0im)
         dS_db0 = 1 + sum((a0[j] for j in 1:(r - 1)); init = 0.0im) - sum((a0[k] for k in (r + 1):7); init = 0.0im)
-        qa = sum(b0[k] * u0_map[(2 + min(r, k), 2 + max(r, k))] / (a0[r] * b0[k] - a0[k] * b0[r])
-                 for k in 1:7 if k != r)
-        qb = sum(a0[k] * u0_map[(2 + min(r, k), 2 + max(r, k))] / (a0[r] * b0[k] - a0[k] * b0[r])
-                 for k in 1:7 if k != r)
+        qa = sum(
+            b0[k] * u0_map[(2 + min(r, k), 2 + max(r, k))] / (a0[r] * b0[k] - a0[k] * b0[r])
+                for k in 1:7 if k != r
+        )
+        qb = sum(
+            a0[k] * u0_map[(2 + min(r, k), 2 + max(r, k))] / (a0[r] * b0[k] - a0[k] * b0[r])
+                for k in 1:7 if k != r
+        )
         u0_map[(2, 2 + r)] = a0[r] * (u_plus0 * dS_da0 / S0 - qa)
         u0_map[(1, 2 + r)] = b0[r] * (u_plus0 * dS_db0 / S0 + qb)
     end
@@ -569,7 +582,7 @@ function build_positive_gr29_ml(Variable, System; det_fn = nothing, rng = Mersen
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -578,8 +591,10 @@ end
 # ---------------------------------------------------------------------------
 function build_cluster_scattering_d7(Variable, System; det_fn = nothing, rng = MersenneTwister(1))
     # Vars: [z3, z4, z5, z6, z7, zm, zp] -> indices 1..7
-    z = [Variable(:z3), Variable(:z4), Variable(:z5), Variable(:z6), Variable(:z7),
-         Variable(:zm), Variable(:zp)]
+    z = [
+        Variable(:z3), Variable(:z4), Variable(:z5), Variable(:z6), Variable(:z7),
+        Variable(:zm), Variable(:zp),
+    ]
     zm, zp = z[6], z[7]
     c = [Variable(Symbol("c_", α)) for α in 1:49]
 
@@ -588,7 +603,7 @@ function build_cluster_scattering_d7(Variable, System; det_fn = nothing, rng = M
     function build_letters(zv)
         zmv, zpv = zv[6], zv[7]
         L = Any[]
-        dL = Vector{Vector{Tuple{Int,Any}}}()
+        dL = Vector{Vector{Tuple{Int, Any}}}()
         # 1. z_r (7)
         for r in 1:7
             push!(L, zv[r]); push!(dL, [(r, 1)])
@@ -617,8 +632,12 @@ function build_cluster_scattering_d7(Variable, System; det_fn = nothing, rng = M
         # 7. -z_i + z_j + z_i*z_j - z_i*zm - z_i*zp + zm*zp for 1 <= i < j <= 5 (10)
         for i in 1:5, j in (i + 1):5
             push!(L, -zv[i] + zv[j] + zv[i] * zv[j] - zv[i] * zmv - zv[i] * zpv + zmv * zpv)
-            push!(dL, [(i, -1 + zv[j] - zmv - zpv), (j, 1 + zv[i]),
-                       (6, zpv - zv[i]), (7, zmv - zv[i])])
+            push!(
+                dL, [
+                    (i, -1 + zv[j] - zmv - zpv), (j, 1 + zv[i]),
+                    (6, zpv - zv[i]), (7, zmv - zv[i]),
+                ]
+            )
         end
         return L, dL
     end
@@ -660,7 +679,7 @@ function build_cluster_scattering_d7(Variable, System; det_fn = nothing, rng = M
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -704,10 +723,12 @@ function build_cyclic11(Variable, System; det_fn = nothing, rng = MersenneTwiste
         x0, p0, p1,
         expected_roots = 184_756, expected_orbits = 16_796,
         is_lower_bound = false,
-        symmetry_spec = (kind = :generators, generators = Function[g_z11],
-                         max_orbit = 11, expand_orbits = true),
+        symmetry_spec = (
+            kind = :generators, generators = Function[g_z11],
+            max_orbit = 11, expand_orbits = true,
+        ),
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:p_cyclic11_exact => p_exact),
+        extra = Dict{Symbol, Any}(:p_cyclic11_exact => p_exact),
     )
 end
 
@@ -749,8 +770,10 @@ function build_line_multiview_m11_ed(Variable, System; det_fn = nothing, rng = M
 
     eqs = Any[]
     for a in 1:4
-        s = sum(2 * ts[i] * _dot([ts[i] * κ[i][r] - u[3 * (i - 1) + r] for r in 1:3], dκ[i][a])
-                for i in 1:m_cam)
+        s = sum(
+            2 * ts[i] * _dot([ts[i] * κ[i][r] - u[3 * (i - 1) + r] for r in 1:3], dκ[i][a])
+                for i in 1:m_cam
+        )
         push!(eqs, s)
     end
     for i in 1:m_cam
@@ -792,24 +815,24 @@ function build_line_multiview_m11_ed(Variable, System; det_fn = nothing, rng = M
         is_lower_bound = true,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:cameras => cams),
+        extra = Dict{Symbol, Any}(:cameras => cams),
     )
 end
 
 # ---------------------------------------------------------------------------
 # A9. cegm_gr38_scattering (2012.05041, 8×8, k=48, 188,112 roots) — USES symbolic_det!
 # ---------------------------------------------------------------------------
-const _CEGM_GR38_EQ14 = Dict{NTuple{3,Int},Int}(
-    (1,3,5)=>632, (2,3,5)=>5076, (1,4,5)=>6368, (2,4,5)=>619, (3,4,5)=>8083,
-    (1,3,6)=>5762, (2,3,6)=>2099, (1,4,6)=>7767, (2,4,6)=>9208, (3,4,6)=>4889,
-    (1,5,6)=>4412, (2,5,6)=>1024, (3,5,6)=>5988, (4,5,6)=>924,
-    (1,3,7)=>3430, (2,3,7)=>1017, (1,4,7)=>6235, (2,4,7)=>8010, (3,4,7)=>9867,
-    (1,5,7)=>2364, (2,5,7)=>9661, (3,5,7)=>7008, (4,5,7)=>4706, (1,6,7)=>2892,
-    (2,6,7)=>7670, (3,6,7)=>5769, (4,6,7)=>3188, (5,6,7)=>9696,
-    (1,3,8)=>6264, (2,3,8)=>5878, (1,4,8)=>1442, (2,4,8)=>1501, (3,4,8)=>4225,
-    (1,5,8)=>579, (2,5,8)=>7524, (3,5,8)=>394, (4,5,8)=>878, (1,6,8)=>7684,
-    (2,6,8)=>5985, (3,6,8)=>9306, (4,6,8)=>8429, (5,6,8)=>648, (1,7,8)=>697,
-    (2,7,8)=>8414, (3,7,8)=>3151, (4,7,8)=>369, (5,7,8)=>3176, (6,7,8)=>8649,
+const _CEGM_GR38_EQ14 = Dict{NTuple{3, Int}, Int}(
+    (1, 3, 5) => 632, (2, 3, 5) => 5076, (1, 4, 5) => 6368, (2, 4, 5) => 619, (3, 4, 5) => 8083,
+    (1, 3, 6) => 5762, (2, 3, 6) => 2099, (1, 4, 6) => 7767, (2, 4, 6) => 9208, (3, 4, 6) => 4889,
+    (1, 5, 6) => 4412, (2, 5, 6) => 1024, (3, 5, 6) => 5988, (4, 5, 6) => 924,
+    (1, 3, 7) => 3430, (2, 3, 7) => 1017, (1, 4, 7) => 6235, (2, 4, 7) => 8010, (3, 4, 7) => 9867,
+    (1, 5, 7) => 2364, (2, 5, 7) => 9661, (3, 5, 7) => 7008, (4, 5, 7) => 4706, (1, 6, 7) => 2892,
+    (2, 6, 7) => 7670, (3, 6, 7) => 5769, (4, 6, 7) => 3188, (5, 6, 7) => 9696,
+    (1, 3, 8) => 6264, (2, 3, 8) => 5878, (1, 4, 8) => 1442, (2, 4, 8) => 1501, (3, 4, 8) => 4225,
+    (1, 5, 8) => 579, (2, 5, 8) => 7524, (3, 5, 8) => 394, (4, 5, 8) => 878, (1, 6, 8) => 7684,
+    (2, 6, 8) => 5985, (3, 6, 8) => 9306, (4, 6, 8) => 8429, (5, 6, 8) => 648, (1, 7, 8) => 697,
+    (2, 7, 8) => 8414, (3, 7, 8) => 3151, (4, 7, 8) => 369, (5, 7, 8) => 3176, (6, 7, 8) => 8649,
 )
 
 function build_cegm_gr38_scattering(Variable, System; det_fn = nothing, rng = MersenneTwister(1))
@@ -825,8 +848,8 @@ function build_cegm_gr38_scattering(Variable, System; det_fn = nothing, rng = Me
         1   0  0  1  ys[1] ys[2] ys[3] ys[4]
     ]
 
-    const_triples = Set([(1,2,3), (1,2,4), (1,2,5), (1,2,6), (1,2,7), (1,2,8), (1,3,4), (2,3,4)])
-    triples = NTuple{3,Int}[]
+    const_triples = Set([(1, 2, 3), (1, 2, 4), (1, 2, 5), (1, 2, 6), (1, 2, 7), (1, 2, 8), (1, 3, 4), (2, 3, 4)])
+    triples = NTuple{3, Int}[]
     for comb in _combinations(8, 3)
         t = (comb[1], comb[2], comb[3])
         t in const_triples || push!(triples, t)
@@ -880,7 +903,7 @@ function build_cegm_gr38_scattering(Variable, System; det_fn = nothing, rng = Me
         1   0  0  1  y0[1] y0[2] y0[3] y0[4]
     ]
     p0_vals = ComplexF64[det(M0[:, collect(t)]) for t in triples]
-    t_idx = Dict{NTuple{3,Int},Int}(triples[i] => i for i in eachindex(triples))
+    t_idx = Dict{NTuple{3, Int}, Int}(triples[i] => i for i in eachindex(triples))
     pivots = Set(vcat([(1, 3, 4 + a) for a in 1:4], [(2, 3, 4 + a) for a in 1:4]))
     s0 = zeros(ComplexF64, 48)
     for (idx, t) in enumerate(triples)
@@ -913,7 +936,7 @@ function build_cegm_gr38_scattering(Variable, System; det_fn = nothing, rng = Me
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:p_real_eq14 => p_eq14, :triples => triples),
+        extra = Dict{Symbol, Any}(:p_real_eq14 => p_eq14, :triples => triples),
     )
 end
 
@@ -930,8 +953,10 @@ function _solve_circle_pair(u, ub, v, vb, w, wb)
     return (t, 1 / t, s, 1 / s)
 end
 
-function build_watt1_sixbar_n7(Variable, System; det_fn = nothing,
-        rng = MersenneTwister(1), fixed::Symbol = :A, N::Int = 7)
+function build_watt1_sixbar_n7(
+        Variable, System; det_fn = nothing,
+        rng = MersenneTwister(1), fixed::Symbol = :A, N::Int = 7
+    )
     M = N - 1 # 6 displacements for N=7
     A, Ab = Variable(:A), Variable(:Ab)
     B, Bb = Variable(:B), Variable(:Bb)
@@ -1040,7 +1065,7 @@ function build_watt1_sixbar_n7(Variable, System; det_fn = nothing,
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:fixed => fixed, :N => N),
+        extra = Dict{Symbol, Any}(:fixed => fixed, :N => N),
     )
 end
 
@@ -1093,7 +1118,7 @@ function build_tensor_singular_tuples_6_8_13(Variable, System; det_fn = nothing,
     w1 = v1 .- λ1_0 .* x1_0
     w2 = v2 .- λ2_0 .* x2_0
     w3 = v3 .- λ3_0 .* x3_0
-    U0 = Array{ComplexF64,3}(undef, n1, n2, n3)
+    U0 = Array{ComplexF64, 3}(undef, n1, n2, n3)
     for j1 in 1:n1, j2 in 1:n2, j3 in 1:n3
         U0[j1, j2, j3] = R[j1, j2, j3] -
             w1[j1] * x2_0[j2] * x3_0[j3] / (q2 * q3) -
@@ -1111,13 +1136,15 @@ function build_tensor_singular_tuples_6_8_13(Variable, System; det_fn = nothing,
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
 # Helper for identifiable secant varieties σ_{r; n1, n2, n3}
-function _build_tensor_secant(Variable, System, r::Int, n1::Int, n2::Int, n3::Int,
-        fix_seed::Int, exp_orbits::Int; rng = MersenneTwister(1))
+function _build_tensor_secant(
+        Variable, System, r::Int, n1::Int, n2::Int, n3::Int,
+        fix_seed::Int, exp_orbits::Int; rng = MersenneTwister(1)
+    )
     dim_T = n1 * n2 * n3
     blk_len = (n1 - 1) + (n2 - 1) + n3
     n_vars = r * blk_len
@@ -1149,7 +1176,7 @@ function _build_tensor_secant(Variable, System, r::Int, n1::Int, n2::Int, n3::In
     rhs = [Variable(Symbol("rhs_", i)) for i in 1:n_vars]
     eqs = Any[
         T_flat[i] - sum(A_fix[i, q] * T_flat[n_vars + q] for q in 1:codim) - rhs[i]
-        for i in 1:n_vars
+            for i in 1:n_vars
     ]
     F = _make_sys(eqs, vars, rhs, Variable, System)
 
@@ -1182,7 +1209,7 @@ function _build_tensor_secant(Variable, System, r::Int, n1::Int, n2::Int, n3::In
         is_lower_bound = false,
         symmetry_spec = (kind = :blocks, blocks = blocks, max_orbit = ord, expand_orbits = false),
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:A_fix => A_fix, :orbit_fingerprint => orbit_fp),
+        extra = Dict{Symbol, Any}(:A_fix => A_fix, :orbit_fingerprint => orbit_fp),
     )
 end
 
@@ -1250,9 +1277,9 @@ function build_tensor_decomp_4_5_7(Variable, System; det_fn = nothing, rng = Mer
         is_lower_bound = true,
         symmetry_spec = nothing,   # 10! too large for explicit BFS; requires quotient dedup
         needs_quotient_dedup = true,
-        extra = Dict{Symbol,Any}(
+        extra = Dict{Symbol, Any}(
             :symmetry_order => factorial(10),
-            :blocks => [collect((t - 1) * blk_len + 1 : t * blk_len) for t in 1:r],
+            :blocks => [collect(((t - 1) * blk_len + 1):(t * blk_len)) for t in 1:r],
             :orbit_fingerprint => orbit_fp,
         ),
     )
@@ -1310,7 +1337,7 @@ function build_gaussian_mixture_4_moments(Variable, System; det_fn = nothing, rn
         is_lower_bound = false,
         symmetry_spec = (kind = :blocks, blocks = blocks, max_orbit = 24, expand_orbits = true),
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -1330,7 +1357,7 @@ function build_cc_spinor_splus_n7(Variable, System; det_fn = nothing, rng = Mers
     t_vars = [Variable(Symbol("t_", p[1], "_", p[2])) for p in sub2]
     λ = Variable(:lambda)
     vars = vcat(t_vars, [λ])
-    pair_map = Dict{Tuple{Int,Int},Any}( (sub2[k][1], sub2[k][2]) => t_vars[k] for k in eachindex(sub2) )
+    pair_map = Dict{Tuple{Int, Int}, Any}((sub2[k][1], sub2[k][2]) => t_vars[k] for k in eachindex(sub2))
 
     function build_pfaffians(pmap)
         pf = Any[]
@@ -1338,7 +1365,7 @@ function build_cc_spinor_splus_n7(Variable, System; det_fn = nothing, rng = Mers
         for I in sub2
             push!(pf, pmap[(I[1], I[2])])
         end
-        pf4_map = Dict{NTuple{4,Int},Any}()
+        pf4_map = Dict{NTuple{4, Int}, Any}()
         for I in sub4
             i, j, k, l = I[1], I[2], I[3], I[4]
             val = pmap[(i, j)] * pmap[(k, l)] - pmap[(i, k)] * pmap[(j, l)] + pmap[(i, l)] * pmap[(j, k)]
@@ -1362,7 +1389,7 @@ function build_cc_spinor_splus_n7(Variable, System; det_fn = nothing, rng = Mers
 
     ψ = build_pfaffians(pair_map)
     pairs = _cc_active_sym_pairs(N, active_idx) # 1177 params
-    H_map = Dict{Tuple{Int,Int},Any}()
+    H_map = Dict{Tuple{Int, Int}, Any}()
     params = Any[]
     for (i, j) in pairs
         hv = Variable(Symbol("h_", i, "_", j))
@@ -1375,7 +1402,7 @@ function build_cc_spinor_splus_n7(Variable, System; det_fn = nothing, rng = Mers
 
     t0 = _rc(rng, 21)
     λ0 = _rc(rng)
-    pmap0 = Dict{Tuple{Int,Int},ComplexF64}( (sub2[k][1], sub2[k][2]) => t0[k] for k in eachindex(sub2) )
+    pmap0 = Dict{Tuple{Int, Int}, ComplexF64}((sub2[k][1], sub2[k][2]) => t0[k] for k in eachindex(sub2))
     v0 = ComplexF64[ComplexF64(v) for v in build_pfaffians(pmap0)]
     H0 = _cc_symmetric_H_seed(rng, N, active_idx, v0, λ0)
     p0 = ComplexF64[H0[i, j] for (i, j) in pairs]
@@ -1388,7 +1415,7 @@ function build_cc_spinor_splus_n7(Variable, System; det_fn = nothing, rng = Mers
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -1400,9 +1427,9 @@ function build_chy_scattering_m012(Variable, System; det_fn = nothing, rng = Mer
     x = [Variable(Symbol("x_", a)) for a in 1:n]
     s0 = [Variable(Symbol("s0_", a)) for a in 1:n]
     s1 = [Variable(Symbol("s1_", a)) for a in 1:n]
-    sab_map = Dict{Tuple{Int,Int},Any}()
+    sab_map = Dict{Tuple{Int, Int}, Any}()
     sab_list = Any[]
-    sab_pairs = Tuple{Int,Int}[]
+    sab_pairs = Tuple{Int, Int}[]
     for a in 1:n, b in (a + 1):n
         sv = Variable(Symbol("s_", a, "_", b))
         sab_map[(a, b)] = sv
@@ -1421,11 +1448,13 @@ function build_chy_scattering_m012(Variable, System; det_fn = nothing, rng = Mer
 
     x0 = _rc(rng, n)
     s1_0 = _rc(rng, n)
-    sab_0 = Dict{Tuple{Int,Int},ComplexF64}(pr => _rc(rng) for pr in sab_pairs)
+    sab_0 = Dict{Tuple{Int, Int}, ComplexF64}(pr => _rc(rng) for pr in sab_pairs)
     s0_0 = ComplexF64[
-        -x0[a] * (s1_0[a] / (x0[a] - 1) +
-                  sum(sab_0[(min(a, b), max(a, b))] / (x0[a] - x0[b]) for b in 1:n if b != a))
-        for a in 1:n
+        -x0[a] * (
+            s1_0[a] / (x0[a] - 1) +
+                sum(sab_0[(min(a, b), max(a, b))] / (x0[a] - x0[b]) for b in 1:n if b != a)
+        )
+            for a in 1:n
     ]
     p0 = vcat(s0_0, s1_0, ComplexF64[sab_0[pr] for pr in sab_pairs])
     p1 = _rc(rng, 54)
@@ -1438,7 +1467,7 @@ function build_chy_scattering_m012(Variable, System; det_fn = nothing, rng = Mer
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:p_all_real => p_all_real),
+        extra = Dict{Symbol, Any}(:p_all_real => p_all_real),
     )
 end
 
@@ -1472,8 +1501,12 @@ function build_rayleigh_ritz_determinantal(Variable, System; det_fn = nothing, r
         BC = _mat_mul(Bmat, Cmat)
         Ψ = Matrix{Any}(undef, 5, 5)
         for j in 1:5
-            for i in 1:3; Ψ[i, j] = Cmat[i, j]; end
-            for i in 1:2; Ψ[3 + i, j] = BC[i, j]; end
+            for i in 1:3
+                Ψ[i, j] = Cmat[i, j]
+            end
+            for i in 1:2
+                Ψ[3 + i, j] = BC[i, j]
+            end
         end
         ψ = vec(Ψ)
         # Exact sparse analytical derivatives ∂ψ/∂x_k (length 20, each column as Vector{Any})
@@ -1549,7 +1582,7 @@ function build_rayleigh_ritz_determinantal(Variable, System; det_fn = nothing, r
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -1650,7 +1683,7 @@ function build_rolling_shutter_scanline_532k(Variable, System; det_fn = nothing,
         is_lower_bound = true,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -1661,8 +1694,8 @@ function build_matmul_secant_sigma5(Variable, System; det_fn = nothing, rng = Me
     res = _build_tensor_secant(Variable, System, 5, 3, 4, 5, 151204312, 581_584; rng)
     # Also attach the motivating matrix multiplication tensor M_3 ∈ C^{3×4×5}
     M3 = zeros(Int, 3, 4, 5)
-    M3[1,1,1] = 1; M3[2,3,1] = 1; M3[2,4,2] = 1
-    M3[1,2,3] = 1; M3[3,1,4] = 1; M3[3,2,5] = 1
+    M3[1, 1, 1] = 1; M3[2, 3, 1] = 1; M3[2, 4, 2] = 1
+    M3[1, 2, 3] = 1; M3[3, 1, 4] = 1; M3[3, 2, 5] = 1
     res.extra[:M3_tensor] = M3
     return res
 end
@@ -1679,7 +1712,9 @@ function build_projection_gr_d10(Variable, System; det_fn = nothing, rng = Merse
     for _ in 1:16
         A = _rc(fix_rng, 10, 10)
         Cs = A + transpose(A)
-        for i in 1:10; Cs[i, i] = 0.0; end
+        for i in 1:10
+            Cs[i, i] = 0.0
+        end
         push!(C_mats, Cs)
     end
 
@@ -1754,7 +1789,7 @@ function build_projection_gr_d10(Variable, System; det_fn = nothing, rng = Merse
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:C_mats => C_mats),
+        extra = Dict{Symbol, Any}(:C_mats => C_mats),
     )
 end
 
@@ -1848,7 +1883,7 @@ function build_rayleigh_ritz_binary_tt6(Variable, System; det_fn = nothing, rng 
         is_lower_bound = true,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -1953,7 +1988,7 @@ function build_quartic_symmetroid_q4(Variable, System; det_fn = nothing, rng = M
         is_lower_bound = true,
         symmetry_spec = nothing,
         needs_quotient_dedup = true, # 9D nonlinear fiber: deduplicate modulo w(b) ∈ C^35!
-        extra = Dict{Symbol,Any}(
+        extra = Dict{Symbol, Any}(
             :S_fix => S_fix, :s_fix => s_fix, :X_nodes => X_nodes,
             :orbit_fingerprint => eval_w_num,
         ),
@@ -1963,8 +1998,10 @@ end
 # ---------------------------------------------------------------------------
 # B7. resonance_arrangement_r6 (2412.20869, 6×6, k=64, 1,066,044 all-real roots)
 # ---------------------------------------------------------------------------
-function build_resonance_arrangement_r6(Variable, System; det_fn = nothing,
-        rng = MersenneTwister(1), centered::Bool = false)
+function build_resonance_arrangement_r6(
+        Variable, System; det_fn = nothing,
+        rng = MersenneTwister(1), centered::Bool = false
+    )
     d = 6
     fix_rng = MersenneTwister(241220869)
     a_fix = centered ? zeros(Float64, d) : randn(fix_rng, d)
@@ -2023,7 +2060,7 @@ function build_resonance_arrangement_r6(Variable, System; det_fn = nothing,
         is_lower_bound = false,
         symmetry_spec = sym_spec,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:p_all_real => p_all_real, :a_fix => a_fix, :b_fix => b_fix, :centered => centered),
+        extra = Dict{Symbol, Any}(:p_all_real => p_all_real, :a_fix => a_fix, :b_fix => b_fix, :centered => centered),
     )
 end
 
@@ -2158,7 +2195,7 @@ function build_rolling_shutter_rs1_1628k(Variable, System; det_fn = nothing, rng
         is_lower_bound = true,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:excess => 3),
+        extra = Dict{Symbol, Any}(:excess => 3),
     )
 end
 
@@ -2177,9 +2214,9 @@ function build_cc_flag_fl234_7(Variable, System; det_fn = nothing, rng = Mersenn
     active_idx = Int[]
     for (idx, J) in enumerate(active_basis)
         if J == [1, 2, 3] ||
-           (length(J) == 2 && all(<=(3), J)) ||
-           (length(J) == 3 && count(>(3), J) == 1) ||
-           (length(J) == 4 && all(in(J), (1, 2, 3)))
+                (length(J) == 2 && all(<=(3), J)) ||
+                (length(J) == 3 && count(>(3), J) == 1) ||
+                (length(J) == 4 && all(in(J), (1, 2, 3)))
             push!(active_idx, idx)
         end
     end
@@ -2194,8 +2231,12 @@ function build_cc_flag_fl234_7(Variable, System; det_fn = nothing, rng = Mersenn
 
     # 4 × 8 matrix M(t) (1-based rows 1..4 = 0-based rows 0..3; cols 1..8 = 0-based cols 0..7)
     M = Matrix{Any}(undef, 4, 8)
-    for r in 1:4, c in 1:8; M[r, c] = 0; end
-    for b in 1:4; M[1, 4 + b] = t_0b[b]; end
+    for r in 1:4, c in 1:8
+        M[r, c] = 0
+    end
+    for b in 1:4
+        M[1, 4 + b] = t_0b[b]
+    end
     for i in 1:3
         M[i + 1, 1] = t_i0[i]
         M[i + 1, i + 1] = 1
@@ -2217,7 +2258,7 @@ function build_cc_flag_fl234_7(Variable, System; det_fn = nothing, rng = Mersenn
     end
 
     pairs = _cc_active_sym_pairs(N, active_idx) # 1630 params
-    H_map = Dict{Tuple{Int,Int},Any}()
+    H_map = Dict{Tuple{Int, Int}, Any}()
     params = Any[]
     for (i, j) in pairs
         hv = Variable(Symbol("h_", i, "_", j))
@@ -2261,7 +2302,7 @@ function build_cc_flag_fl234_7(Variable, System; det_fn = nothing, rng = Mersenn
         is_lower_bound = false,
         symmetry_spec = nothing,
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(),
+        extra = Dict{Symbol, Any}(),
     )
 end
 
@@ -2283,8 +2324,10 @@ function build_pv_powerflow_c20(Variable, System; det_fn = nothing, rng = Mersen
     push!(eqs, -bs[1] * ys[1] + bs[2] * (xs[1] * ys[2] - xs[2] * ys[1]))
     # 2 <= k <= 18
     for k in 2:(N - 2)
-        push!(eqs, bs[k] * (xs[k] * ys[k - 1] - xs[k - 1] * ys[k]) +
-                   bs[k + 1] * (xs[k] * ys[k + 1] - xs[k + 1] * ys[k]))
+        push!(
+            eqs, bs[k] * (xs[k] * ys[k - 1] - xs[k - 1] * ys[k]) +
+                bs[k + 1] * (xs[k] * ys[k + 1] - xs[k + 1] * ys[k])
+        )
     end
     # k = 19: b18*(x19*y18 - x18*y19) - b19*y19 = 0
     push!(eqs, bs[N - 1] * (xs[N - 1] * ys[N - 2] - xs[N - 2] * ys[N - 1]) - bs[N] * ys[N - 1])
@@ -2299,7 +2342,7 @@ function build_pv_powerflow_c20(Variable, System; det_fn = nothing, rng = Mersen
     c_flow = _rc(rng)
     b0 = ComplexF64[
         c_flow / (x_full[k] * y_full[mod1(k + 1, N)] - x_full[mod1(k + 1, N)] * y_full[k])
-        for k in 1:N
+            for k in 1:N
     ]
     p1 = _rc(rng, N)
 
@@ -2320,10 +2363,12 @@ function build_pv_powerflow_c20(Variable, System; det_fn = nothing, rng = Mersen
         expected_roots = 1_323_272,   # irreducible nontrivial component (+ 524,288 trivial = 1,847,560)
         expected_orbits = 330_818,    # 1,323,272 / 4 under Z_2 × Z_2
         is_lower_bound = false,
-        symmetry_spec = (kind = :generators, generators = Function[g1, g3],
-                         max_orbit = 4, expand_orbits = false),
+        symmetry_spec = (
+            kind = :generators, generators = Function[g1, g3],
+            max_orbit = 4, expand_orbits = false,
+        ),
         needs_quotient_dedup = false,
-        extra = Dict{Symbol,Any}(:total_with_trivial => 1_847_560, :trivial_roots => 524_288),
+        extra = Dict{Symbol, Any}(:total_with_trivial => 1_847_560, :trivial_roots => 524_288),
     )
 end
 
@@ -2762,7 +2807,7 @@ function get_benchmark(name::AbstractString)
     return LARGE_SCALE_SUITE[idx]
 end
 
-function list_benchmarks(; tier::Union{Nothing,Symbol} = nothing)
+function list_benchmarks(; tier::Union{Nothing, Symbol} = nothing)
     tier === nothing && return [b.name for b in LARGE_SCALE_SUITE]
     return [b.name for b in LARGE_SCALE_SUITE if b.tier === tier]
 end

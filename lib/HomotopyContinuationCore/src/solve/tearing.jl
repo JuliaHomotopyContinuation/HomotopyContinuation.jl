@@ -20,7 +20,7 @@ function _expr_has_linear_var_cand(id::Int32, var_ids::Set{Int32})::Bool
         end
         return false
     end
-    true
+    return true
 end
 
 function _sys_has_linear_pivot_cand(sys::ModelKit.System)::Bool
@@ -29,7 +29,7 @@ function _sys_has_linear_pivot_cand(sys::ModelKit.System)::Bool
     for ex in sys.expressions
         _expr_has_linear_var_cand(ex.id, var_ids) && return true
     end
-    false
+    return false
 end
 
 # Accept only disjoint products z = ±x*y with unit pivots. Restrict factors to
@@ -48,11 +48,13 @@ function _independent_bilinear_eliminations(torn::ModelKit.TornSystem)
             delete!(unused, id)
         end
     end
-    true
+    return true
 end
 
-@noinline function _maybe_tear_system_core(sys::ModelKit.System, mode::Symbol,
-        parameter_homotopy::Bool)::Union{Nothing,ModelKit.TornSystem}
+@noinline function _maybe_tear_system_core(
+        sys::ModelKit.System, mode::Symbol,
+        parameter_homotopy::Bool
+    )::Union{Nothing, ModelKit.TornSystem}
     m, n = size(sys)
     torn = ModelKit.tear(sys; allow_rational = false)
     isempty(torn.eliminations) && return nothing
@@ -88,35 +90,39 @@ end
     else
         all_affine || return nothing
     end
-    torn
+    return torn
 end
 
-function _maybe_tear_system(sys::ModelKit.System; mode::Symbol = :safe,
-        parameter_homotopy::Bool = false)
+function _maybe_tear_system(
+        sys::ModelKit.System; mode::Symbol = :safe,
+        parameter_homotopy::Bool = false
+    )
     m, n = size(sys)
     # Eliminating a variable can hide an exact row identity behind a
     # parameter-dependent substitution. Retain the original overdetermined
     # equations for certification and for seed discovery.
     (m == n && n >= 2) || return nothing
     _sys_has_linear_pivot_cand(sys) || return nothing
-    Base.inferencebarrier(_maybe_tear_system_core)(sys, mode, parameter_homotopy)::Union{Nothing,ModelKit.TornSystem}
+    return Base.inferencebarrier(_maybe_tear_system_core)(sys, mode, parameter_homotopy)::Union{Nothing, ModelKit.TornSystem}
 end
 
-function _lift_point_dd(ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
+function _lift_point_dd(
+        ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
         x_core::AbstractVector{ComplexF64}, core_idx::Vector{Int}, n_full::Int,
-        q_dd::Vector{ComplexDF64}, x_dd_buf::Vector{ComplexDF64}, out_dd_buf::Vector{ComplexDF64})
+        q_dd::Vector{ComplexDF64}, x_dd_buf::Vector{ComplexDF64}, out_dd_buf::Vector{ComplexDF64}
+    )
     if all(isfinite, x_core)
         @inbounds for k in eachindex(x_core)
             x_dd_buf[k] = ComplexDF64(x_core[k])
         end
         ModelKit.execute!(out_dd_buf, ev_dd, x_dd_buf, q_dd)
-        return ComplexF64[ComplexF64(out_dd_buf[j]) for j = 1:n_full]
+        return ComplexF64[ComplexF64(out_dd_buf[j]) for j in 1:n_full]
     end
     out = fill(complex(NaN, NaN), n_full)
     @inbounds for (k, j) in enumerate(core_idx)
         out[j] = x_core[k]
     end
-    out
+    return out
 end
 
 # Construct full `n`-dimensional uniqueness box `X_full` from core `(K_core, X_core)` and
@@ -124,12 +130,12 @@ end
 # isomorphism `(x_core, w) ↦ (x_core, Φ(x_core; q))`, any `X_w` strictly containing `K_w`
 # and `W_uniq` gives a rigorously unique zero of `F(x; q) = 0` inside `X_full = (X_core, X_w)`.
 @noinline function _lift_point_qd(
-    F_lift::ModelKit.InterpretedSystem,
-    x_core::Vector{ComplexQD},
-    core_idx::Vector{Int},
-    n_full::Int,
-    q::Vector{ComplexF64},
-)
+        F_lift::ModelKit.InterpretedSystem,
+        x_core::Vector{ComplexQD},
+        core_idx::Vector{Int},
+        n_full::Int,
+        q::Vector{ComplexF64},
+    )
     ev_qd = ModelKit.tapes(F_lift.cache, Vector{ComplexQD}).eval
     q_qd = ComplexQD.(q)
     out_qd = Vector{ComplexQD}(undef, n_full)
@@ -137,22 +143,22 @@ end
     @inbounds for (k, j) in enumerate(core_idx)
         out_qd[j] = x_core[k]
     end
-    (ComplexF64.(out_qd), out_qd)
+    return (ComplexF64.(out_qd), out_qd)
 end
 
 function _lift_point_ext(
-    F_lift::ModelKit.InterpretedSystem,
-    ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
-    x_core::AbstractVector,
-    core_idx::Vector{Int},
-    n_full::Int,
-    q::Vector{ComplexF64},
-    q_dd::Vector{ComplexDF64},
-    x_dd_buf::Vector{ComplexDF64},
-    out_dd_buf::Vector{ComplexDF64},
-)
+        F_lift::ModelKit.InterpretedSystem,
+        ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
+        x_core::AbstractVector,
+        core_idx::Vector{Int},
+        n_full::Int,
+        q::Vector{ComplexF64},
+        q_dd::Vector{ComplexDF64},
+        x_dd_buf::Vector{ComplexDF64},
+        out_dd_buf::Vector{ComplexDF64},
+    )
     if x_core isa Vector{ComplexQD}
-        return Base.inferencebarrier(_lift_point_qd)(F_lift, x_core, core_idx, n_full, q)::Tuple{Vector{ComplexF64},ExtPoint}
+        return Base.inferencebarrier(_lift_point_qd)(F_lift, x_core, core_idx, n_full, q)::Tuple{Vector{ComplexF64}, ExtPoint}
     elseif x_core isa Vector{ComplexDF64}
         ModelKit.execute!(out_dd_buf, ev_dd, x_core, q_dd)
         @inbounds for (k, j) in enumerate(core_idx)
@@ -165,10 +171,10 @@ function _lift_point_ext(
     end
 end
 
-@noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector,Arblib.AcbMatrix})
+@noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector, Arblib.AcbMatrix})
     n = size(V, 1)
     out = Vector{ComplexQD}(undef, n)
-    for i = 1:n
+    for i in 1:n
         vi = V isa Arblib.AcbMatrix ? V[i, 1] : V[i]
         re = Arblib.midref(Arblib.realref(vi))
         im = Arblib.midref(Arblib.imagref(vi))
@@ -185,19 +191,19 @@ end
         i4 = Float64(t)
         out[i] = ComplexQD(Float64x4((r1, r2, r3, r4)), Float64x4((i1, i2, i3, i4)))
     end
-    out
+    return out
 end
 
 function _assemble_lifted_boxes!(
-    K_full::Vector{CDisk},
-    X_full::Vector{CDisk},
-    W_uniq::Vector{CDisk},
-    K_core::Vector{CDisk},
-    X_core::Vector{CDisk},
-    core_idx::Vector{Int},
-    core_mask::BitVector,
-    real_full::Bool,
-)
+        K_full::Vector{CDisk},
+        X_full::Vector{CDisk},
+        W_uniq::Vector{CDisk},
+        K_core::Vector{CDisk},
+        X_core::Vector{CDisk},
+        core_idx::Vector{Int},
+        core_mask::BitVector,
+        real_full::Bool,
+    )
     @inbounds for (k, j) in enumerate(core_idx)
         K_full[j] = K_core[k]
         X_full[j] = X_core[k]
@@ -212,27 +218,27 @@ function _assemble_lifted_boxes!(
         dk = _disk_dist_up(kj.m, m_x)
         dk_c = real_full ? _disk_dist_up(conj(kj.m), m_x) : 0.0
         r_k = up(max(dk, dk_c) + kj.r)
-        r_x = up(max(r_w, r_k) * (1.0 + 1e-7) + floatmin(Float64))
+        r_x = up(max(r_w, r_k) * (1.0 + 1.0e-7) + floatmin(Float64))
         isfinite(r_x) || return false
         X_full[j] = CDisk(m_x, r_x)
     end
-    all(isfinite, K_full) && all(isfinite, X_full) && inside(K_full, X_full)
+    return all(isfinite, K_full) && all(isfinite, X_full) && inside(K_full, X_full)
 end
 
 function _lift_certificates(
-    cert_core::CertificationResult,
-    F_orig::ModelKit.InterpretedSystem,
-    F_lift::ModelKit.InterpretedSystem,
-    torn::ModelKit.TornSystem,
-    q::Vector{ComplexF64},
-    level::Symbol,
-    ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
-    q_dd::Vector{ComplexDF64},
-    x_dd_buf::Vector{ComplexDF64},
-    out_dd_buf::Vector{ComplexDF64},
-)
+        cert_core::CertificationResult,
+        F_orig::ModelKit.InterpretedSystem,
+        F_lift::ModelKit.InterpretedSystem,
+        torn::ModelKit.TornSystem,
+        q::Vector{ComplexF64},
+        level::Symbol,
+        ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
+        q_dd::Vector{ComplexDF64},
+        x_dd_buf::Vector{ComplexDF64},
+        out_dd_buf::Vector{ComplexDF64},
+    )
     N = length(cert_core.certificates)
-    N == 0 && return CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+    N == 0 && return CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
 
     n_full = length(torn.original.variables)
     n_core = length(torn.core_var_indices)
@@ -245,25 +251,27 @@ function _lift_certificates(
     P_lift = certification_system(F_lift)
     lift_is_real = is_real_cert_system(F_lift, q)
     ev_cball = ModelKit.interpreter(Vector{CDisk}, P_lift.eval_ComplexF64)
-    ev_arbs = Dict{Int,Tuple{ModelKit.Interpreter{AcbRefVector},AcbRefVector,AcbRefVector,AcbRefVector,AcbRefVector}}()
+    ev_arbs = Dict{Int, Tuple{ModelKit.Interpreter{AcbRefVector}, AcbRefVector, AcbRefVector, AcbRefVector, AcbRefVector}}()
     mag = Arblib.Mag()
 
     K_full = Vector{CDisk}(undef, n_full)
     W_uniq = Vector{CDisk}(undef, n_full)
     X_full = Vector{CDisk}(undef, n_full)
-    full_cc_ref = Ref{Union{Nothing,CertifyCache}}(nothing)
-    full_real_ref = Ref{Union{Nothing,Bool}}(nothing)
+    full_cc_ref = Ref{Union{Nothing, CertifyCache}}(nothing)
+    full_real_ref = Ref{Union{Nothing, Bool}}(nothing)
 
     function get_arb_lift(prec::Int)
-        get!(ev_arbs, prec) do
+        return get!(ev_arbs, prec) do
             ev_a = ModelKit.setprecision!(ModelKit.interpreter(AcbRefVector, P_lift.eval_ComplexF64), prec)
-            (ev_a, AcbRefVector(n_core; prec), AcbRefVector(n_core; prec),
-                AcbRefVector(n_full; prec), AcbRefVector(n_full; prec))
+            (
+                ev_a, AcbRefVector(n_core; prec), AcbRefVector(n_core; prec),
+                AcbRefVector(n_full; prec), AcbRefVector(n_full; prec),
+            )
         end
     end
 
     lifted = Vector{Certificate}(undef, N)
-    for k = 1:N
+    for k in 1:N
         cc = cert_core.certificates[k]
         if !cc.certified || size(F_orig, 1) > size(F_orig, 2)
             xf = _lift_point_dd(ev_dd, cc.solution, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf)
@@ -272,8 +280,10 @@ function _lift_certificates(
                     full_cc_ref[] = certify_cache(F_orig)
                     full_real_ref[] = is_real_cert_system(F_orig, q)
                 end
-                lifted[k] = certify_endpoint!(full_cc_ref[]::CertifyCache, xf, q, cc.index;
-                    level, real_system = full_real_ref[]::Bool)
+                lifted[k] = certify_endpoint!(
+                    full_cc_ref[]::CertifyCache, xf, q, cc.index;
+                    level, real_system = full_real_ref[]::Bool
+                )
             else
                 lifted[k] = Certificate(cc.index, xf)
             end
@@ -285,14 +295,16 @@ function _lift_certificates(
         if cc.precision == 53
             ModelKit.execute!(K_full, ev_cball, cc.enclosure, q)
             ModelKit.execute!(W_uniq, ev_cball, cc.uniqueness, q)
-            ok_lift = _assemble_lifted_boxes!(K_full, X_full, W_uniq,
-                cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full)
+            ok_lift = _assemble_lifted_boxes!(
+                K_full, X_full, W_uniq,
+                cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full
+            )
         end
         if !ok_lift
             prec = max(128, cc.precision)
             ev_a, enc_a, uniq_a, K_a, W_a = get_arb_lift(prec)
             if cc.arb_enclosure !== nothing && cc.arb_uniqueness !== nothing
-                @inbounds for j = 1:n_core
+                @inbounds for j in 1:n_core
                     Arblib.set!(enc_a[j], cc.arb_enclosure[j, 1])
                     Arblib.set!(uniq_a[j], cc.arb_uniqueness[j, 1])
                 end
@@ -302,30 +314,36 @@ function _lift_certificates(
             end
             ModelKit.execute!(K_a, ev_a, enc_a, q)
             ModelKit.execute!(W_a, ev_a, uniq_a, q)
-            @inbounds for j = 1:n_full
+            @inbounds for j in 1:n_full
                 K_full[j] = outer_ball(K_a[j])
                 W_uniq[j] = outer_ball(W_a[j])
             end
-            ok_lift = _assemble_lifted_boxes!(K_full, X_full, W_uniq,
-                cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full)
+            ok_lift = _assemble_lifted_boxes!(
+                K_full, X_full, W_uniq,
+                cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full
+            )
             lift_prec = prec
             if ok_lift
                 sol_full = ComplexF64[b.m for b in K_full]
                 arb_enc_full = Arblib.AcbMatrix(n_full, 1; prec)
                 arb_uniq_full = Arblib.AcbMatrix(n_full, 1; prec)
-                @inbounds for j = 1:n_full
+                @inbounds for j in 1:n_full
                     Arblib.set!(arb_enc_full[j, 1], K_a[j])
                     Arblib.set!(arb_uniq_full[j, 1], W_a[j])
                 end
-                lifted[k] = Certificate(cc.index, true, real_full, lift_prec, sol_full,
-                    copy(K_full), copy(X_full), arb_enc_full, arb_uniq_full)
+                lifted[k] = Certificate(
+                    cc.index, true, real_full, lift_prec, sol_full,
+                    copy(K_full), copy(X_full), arb_enc_full, arb_uniq_full
+                )
                 continue
             end
         end
         if ok_lift
             sol_full = ComplexF64[b.m for b in K_full]
-            lifted[k] = Certificate(cc.index, true, real_full, lift_prec, sol_full,
-                copy(K_full), copy(X_full))
+            lifted[k] = Certificate(
+                cc.index, true, real_full, lift_prec, sol_full,
+                copy(K_full), copy(X_full)
+            )
         else
             # Ultra-rare fallback: certify directly in full n-space using high-precision
             # lifted midpoint when Arb enclosures were available (avoids 53-bit truncation
@@ -337,7 +355,7 @@ function _lift_certificates(
             xf_seed = if cc.arb_enclosure !== nothing
                 prec = max(256, cc.precision)
                 ev_a, enc_a, _, K_a, _ = get_arb_lift(prec)
-                @inbounds for j = 1:n_core
+                @inbounds for j in 1:n_core
                     Arblib.set!(enc_a[j], cc.arb_enclosure[j, 1])
                 end
                 ModelKit.execute!(K_a, ev_a, enc_a, q)
@@ -345,14 +363,16 @@ function _lift_certificates(
             else
                 _lift_point_dd(ev_dd, cc.solution, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf)
             end
-            lifted[k] = certify_endpoint!(full_cc_ref[]::CertifyCache, xf_seed, q, cc.index;
+            lifted[k] = certify_endpoint!(
+                full_cc_ref[]::CertifyCache, xf_seed, q, cc.index;
                 level = :full, max_precision = max(CERTIFY_MAX_PRECISION, cc.precision),
-                real_system = full_real_ref[]::Bool)
+                real_system = full_real_ref[]::Bool
+            )
         end
     end
 
     classes, undecided = distinct_classes(lifted)
-    CertificationResult(lifted, classes, undecided)
+    return CertificationResult(lifted, classes, undecided)
 end
 
 struct _TornPlan
@@ -365,8 +385,8 @@ function _torn_plan(F::ModelKit.InterpretedSystem, torn::ModelKit.TornSystem)
     key = (torn.core_var_indices, torn.core_eq_indices)
     base = lock(F.system._cache_lock) do
         plans = get!(F.cache.other, _TornPlan) do
-            Dict{Tuple{Vector{Int},Vector{Int}},_TornPlan}()
-        end::Dict{Tuple{Vector{Int},Vector{Int}},_TornPlan}
+            Dict{Tuple{Vector{Int}, Vector{Int}}, _TornPlan}()
+        end::Dict{Tuple{Vector{Int}, Vector{Int}}, _TornPlan}
         get!(plans, key) do
             F_core = ModelKit.InterpretedSystem(torn.system)
             lift_sys = ModelKit.System(
@@ -381,28 +401,40 @@ function _torn_plan(F::ModelKit.InterpretedSystem, torn::ModelKit.TornSystem)
         end
     end
     # Return worker-isolated copies so concurrent solves sharing `F` never race on tapes.
-    _TornPlan(base.torn, worker_system(base.F_core), worker_system(base.F_lift))
+    return _TornPlan(base.torn, worker_system(base.F_core), worker_system(base.F_lift))
 end
 
-function _lift_torn_records_and_clusters(R_core::SolveResult, F_lift::ModelKit.InterpretedSystem,
+function _lift_torn_records_and_clusters(
+        R_core::SolveResult, F_lift::ModelKit.InterpretedSystem,
         ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}}, core_idx::Vector{Int}, n_full::Int,
         q::Vector{ComplexF64}, q_dd::Vector{ComplexDF64}, att_p_dd::Vector{ComplexDF64},
-        x_dd_buf::Vector{ComplexDF64}, out_dd_buf::Vector{ComplexDF64})
-    _map_records_and_clusters(R_core,
-        r -> _lift_point_ext(F_lift, ev_dd, r.x_ext !== nothing ? r.x_ext : r.x,
-            core_idx, n_full, q, q_dd, x_dd_buf, out_dd_buf),
-        a -> PathResult(a.status,
+        x_dd_buf::Vector{ComplexDF64}, out_dd_buf::Vector{ComplexDF64}
+    )
+    return _map_records_and_clusters(
+        R_core,
+        r -> _lift_point_ext(
+            F_lift, ev_dd, r.x_ext !== nothing ? r.x_ext : r.x,
+            core_idx, n_full, q, q_dd, x_dd_buf, out_dd_buf
+        ),
+        a -> PathResult(
+            a.status,
             _lift_point_dd(ev_dd, a.x, core_idx, n_full, att_p_dd, x_dd_buf, out_dd_buf),
             a.t, a.accuracy, a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
-            nothing, a.reason, a.cost_units, NaN, nothing),
-        (eg, xf, xf_ext) -> EndgameResult(eg.kind, copy(xf), eg.winding, eg.accuracy,
-            eg.cond, eg.radius, eg.steps, eg.confirmation, xf_ext),
-        pt -> _lift_point_dd(ev_dd, pt, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf))
+            nothing, a.reason, a.cost_units, NaN, nothing
+        ),
+        (eg, xf, xf_ext) -> EndgameResult(
+            eg.kind, copy(xf), eg.winding, eg.accuracy,
+            eg.cond, eg.radius, eg.steps, eg.confirmation, xf_ext
+        ),
+        pt -> _lift_point_dd(ev_dd, pt, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf)
+    )
 end
 
-function _merge_torn_clusters!(records::Vector{PathRecord},
+function _merge_torn_clusters!(
+        records::Vector{PathRecord},
         core_clusters::Vector{SingularCluster}, fb_clusters::Vector{SingularCluster},
-        bad_set::Set{Int}, I_bad::Vector{Int}, rtol::Float64, σ::Vector{Float64})
+        bad_set::Set{Int}, I_bad::Vector{Int}, rtol::Float64, σ::Vector{Float64}
+    )
     merged = SingularCluster[]
     for cl in core_clusters
         kept = Int[m for m in cl.members if !(m in bad_set)]
@@ -417,39 +449,41 @@ function _merge_torn_clusters!(records::Vector{PathRecord},
         cons = all(w -> w > 0 && count(==(w), ws) % w == 0, ws)
         push!(merged, SingularCluster(remapped, cl.point, length(remapped), ws, cons, cl.dim, cl.isolated))
     end
-    _merge_singular_clusters!(records, merged, rtol, σ)
+    return _merge_singular_clusters!(records, merged, rtol, σ)
 end
 
 function _solve_torn(
-    H::ParameterHomotopy{ModelKit.InterpretedSystem},
-    torn::ModelKit.TornSystem,
-    @nospecialize(starts::AbstractVector);
-    targets::Symbol = :isolated, profile::Symbol = :default,
-    @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
-    @nospecialize(endgame),
-    deflation::DeflationOptions = DeflationOptions(targets, profile),
-    detours::DetourOptions = DetourOptions(profile),
-    @nospecialize(expected), rtol::Float64, @nospecialize(normalize::Real),
-    normalize_path::Symbol, workers::Int,
-    @nospecialize(plan::Union{Nothing,_TornPlan} = nothing),
-    @nospecialize(core_solver = nothing),
-    @nospecialize(lift_bufs = nothing),
-)
-    _solve_torn_impl(H, torn, starts, targets, profile, options, retrack, verify, certify,
+        H::ParameterHomotopy{ModelKit.InterpretedSystem},
+        torn::ModelKit.TornSystem,
+        @nospecialize(starts::AbstractVector);
+        targets::Symbol = :isolated, profile::Symbol = :default,
+        @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
+        @nospecialize(endgame),
+        deflation::DeflationOptions = DeflationOptions(targets, profile),
+        detours::DetourOptions = DetourOptions(profile),
+        @nospecialize(expected), rtol::Float64, @nospecialize(normalize::Real),
+        normalize_path::Symbol, workers::Int,
+        @nospecialize(plan::Union{Nothing, _TornPlan} = nothing),
+        @nospecialize(core_solver = nothing),
+        @nospecialize(lift_bufs = nothing),
+    )
+    return _solve_torn_impl(
+        H, torn, starts, targets, profile, options, retrack, verify, certify,
         endgame, deflation, detours, expected, rtol, Float64(normalize), normalize_path,
-        workers, plan, core_solver, lift_bufs)
+        workers, plan, core_solver, lift_bufs
+    )
 end
 
 @noinline function _solve_torn_impl(
-    H::ParameterHomotopy{ModelKit.InterpretedSystem},
-    torn::ModelKit.TornSystem,
-    @nospecialize(starts::AbstractVector),
-    targets::Symbol, profile::Symbol,
-    @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
-    @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
-    @nospecialize(expected), rtol::Float64, normalize::Float64, normalize_path::Symbol,
-    workers::Int, @nospecialize(plan), @nospecialize(core_solver), @nospecialize(lift_bufs),
-)
+        H::ParameterHomotopy{ModelKit.InterpretedSystem},
+        torn::ModelKit.TornSystem,
+        @nospecialize(starts::AbstractVector),
+        targets::Symbol, profile::Symbol,
+        @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
+        @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
+        @nospecialize(expected), rtol::Float64, normalize::Float64, normalize_path::Symbol,
+        workers::Int, @nospecialize(plan), @nospecialize(core_solver), @nospecialize(lift_bufs),
+    )
     core_idx = torn.core_var_indices
     n_full = length(torn.original.variables)
     n_core = length(core_idx)
@@ -460,27 +494,34 @@ end
     starts_core = Vector{ComplexF64}[ComplexF64[s[j] for j in core_idx] for s in starts]
 
     R_core = if core_solver !== nothing
-        solve(core_solver, starts_core; start_parameters = H.p, target_parameters = H.q,
-            expected, rtol)
+        solve(
+            core_solver, starts_core; start_parameters = H.p, target_parameters = H.q,
+            expected, rtol
+        )
     else
         H_core = ParameterHomotopy(F_core, H.p, H.q; path = H.path, bend = H.bend[])
-        _solve_homotopy(H_core, starts_core; targets, profile, options, retrack, verify, certify,
+        _solve_homotopy(
+            H_core, starts_core; targets, profile, options, retrack, verify, certify,
             endgame, deflation, detours, expected, rtol, normalize, normalize_path, workers,
-            tearing = :none)
+            tearing = :none
+        )
     end
 
     ev_dd, x_dd_buf, out_dd_buf = if lift_bufs !== nothing
         lift_bufs
     else
-        (ModelKit.tapes(F_lift.cache, Vector{ComplexDF64}).eval,
-         zeros(ComplexDF64, n_core), zeros(ComplexDF64, n_full))
+        (
+            ModelKit.tapes(F_lift.cache, Vector{ComplexDF64}).eval,
+            zeros(ComplexDF64, n_core), zeros(ComplexDF64, n_full),
+        )
     end
     q_dd = ComplexDF64.(H.q)
     r_e = endgame === nothing ? 0.0 : endgame.boundary
     att_p_dd = ComplexDF64.(endgame === nothing ? H.q : parameters_at(H, r_e))
 
     lifted_records, lifted_clusters = _lift_torn_records_and_clusters(
-        R_core, F_lift, ev_dd, core_idx, n_full, H.q, q_dd, att_p_dd, x_dd_buf, out_dd_buf)
+        R_core, F_lift, ev_dd, core_idx, n_full, H.q, q_dd, att_p_dd, x_dd_buf, out_dd_buf
+    )
 
     seconds = copy(R_core.seconds)
     ok_idx = Int[i for i in eachindex(lifted_records) if is_success(lifted_records[i])]
@@ -488,8 +529,10 @@ end
         nothing
     else
         t0 = time()
-        c = _lift_certificates(R_core.certification, H.F, F_lift, torn, H.q, certify,
-            ev_dd, q_dd, x_dd_buf, out_dd_buf)
+        c = _lift_certificates(
+            R_core.certification, H.F, F_lift, torn, H.q, certify,
+            ev_dd, q_dd, x_dd_buf, out_dd_buf
+        )
         # Update certified record endpoints to the high-precision lifted Arb midpoints so
         # Float64 coordinates of large-norm lifted solutions match full-space certification.
         for (k, cert_k) in enumerate(c.certificates)
@@ -534,26 +577,32 @@ end
     end
 
     if R_core.stopped || isempty(bad_set)
-        return with_fields(R_core; records = lifted_records, seconds,
-            certification = lifted_cert, clusters = lifted_clusters)
+        return with_fields(
+            R_core; records = lifted_records, seconds,
+            certification = lifted_cert, clusters = lifted_clusters
+        )
     end
 
     I_bad = sort!(collect(bad_set))
     if length(I_bad) == length(starts)
-        return solve(H, starts; targets, profile, options, retrack, verify, certify, endgame,
+        return solve(
+            H, starts; targets, profile, options, retrack, verify, certify, endgame,
             deflation, detours, expected, rtol, normalize, normalize_path, workers,
-            tearing = :none)
+            tearing = :none
+        )
     end
 
     H_fb = R_core.normalized === :geometric && H.path === :linear ?
         ParameterHomotopy(H.F, H.p, H.q; path = :geometric) : H
     norm_fb = R_core.normalized === :geometric ? Inf : normalize
-    R_fb = solve(H_fb, starts[I_bad]; targets, profile, options, retrack, verify, certify, endgame,
+    R_fb = solve(
+        H_fb, starts[I_bad]; targets, profile, options, retrack, verify, certify, endgame,
         deflation, detours, expected = nothing, rtol, normalize = norm_fb, normalize_path,
-        workers, tearing = :none)
+        workers, tearing = :none
+    )
 
     # Preserve already-lifted certificates for untouched paths and fallback certificates for I_bad
-    cert_by_rec = Dict{Int,Certificate}()
+    cert_by_rec = Dict{Int, Certificate}()
     if lifted_cert !== nothing
         for (k, i) in enumerate(ok_idx)
             if !(i in bad_set) && k ≤ length(lifted_cert.certificates)
@@ -579,23 +628,29 @@ end
 
     σ_full = compute_scale!(zeros(Float64, n_full), starts)
     c_rtol = endgame === nothing ? rtol : endgame.cluster_rtol
-    merged_clusters = _merge_torn_clusters!(lifted_records, lifted_clusters, R_fb.clusters,
-        bad_set, I_bad, c_rtol, σ_full)
+    merged_clusters = _merge_torn_clusters!(
+        lifted_records, lifted_clusters, R_fb.clusters,
+        bad_set, I_bad, c_rtol, σ_full
+    )
 
     for (k, v) in R_fb.seconds
         seconds[k] = get(seconds, k, 0.0) + v
     end
-    retracked = Int[get(R_core.retracked, k, 0) + get(R_fb.retracked, k, 0)
-        for k = 1:max(length(R_core.retracked), length(R_fb.retracked))]
+    retracked = Int[
+        get(R_core.retracked, k, 0) + get(R_fb.retracked, k, 0)
+            for k in 1:max(length(R_core.retracked), length(R_fb.retracked))
+    ]
 
     final_conflicts = Vector{Int}[sort!(Int[I_bad[m] for m in c]) for c in R_fb.conflicts]
     final_unsure = sort!(Int[I_bad[m] for m in R_fb.unsure])
     merged_cert = nothing
 
     if certify !== :none
-        merged_cert = _certify_records!(lifted_records, final_conflicts, final_unsure,
+        merged_cert = _certify_records!(
+            lifted_records, final_conflicts, final_unsure,
             H.F, H.q, R_core.endgame, certify, rtol, seconds;
-            workers, pre_cert_map = cert_by_rec)
+            workers, pre_cert_map = cert_by_rec
+        )
     else
         # Without certification, check conflicts across the combined torn + fallback endpoints
         cfl_all, uns_all, _ = endpoint_conflicts([H], lifted_records, rtol, H.q, 0.0)
@@ -603,7 +658,9 @@ end
         final_unsure = uns_all
     end
 
-    with_fields(R_core; records = lifted_records, conflicts = final_conflicts,
+    return with_fields(
+        R_core; records = lifted_records, conflicts = final_conflicts,
         unsure = final_unsure, expected, retracked, seconds, certification = merged_cert,
-        clusters = merged_clusters, stopped = R_core.stopped || R_fb.stopped)
+        clusters = merged_clusters, stopped = R_core.stopped || R_fb.stopped
+    )
 end

@@ -4,33 +4,35 @@ export InterpretedSystem
 ## Tape caches ##
 #################
 
-mutable struct Tapes{V<:AbstractVector,E}
+mutable struct Tapes{V <: AbstractVector, E}
     eval::Interpreter{V}
     @static if WASM_BUILD
-        jac::Union{Nothing,Interpreter{V}}
+        jac::Union{Nothing, Interpreter{V}}
     else
         jac::Interpreter{V}
     end
-    taylor::Union{Nothing,TaylorTape{E}}
-    ad::Union{Nothing,DirectionalADWorkspace{E}}
-    arc::Union{Nothing,ArcPredictor{E}}
+    taylor::Union{Nothing, TaylorTape{E}}
+    ad::Union{Nothing, DirectionalADWorkspace{E}}
+    arc::Union{Nothing, ArcPredictor{E}}
 end
-Tapes(eval::Interpreter{V}, jac::Union{Nothing,Interpreter{V}}) where {V} =
-    Tapes{V,eltype(V)}(eval, jac, nothing, nothing, nothing)
+Tapes(eval::Interpreter{V}, jac::Union{Nothing, Interpreter{V}}) where {V} =
+    Tapes{V, eltype(V)}(eval, jac, nothing, nothing, nothing)
 
-function taylor_tape(T::Tapes{V,E}) where {V,E}
+function taylor_tape(T::Tapes{V, E}) where {V, E}
     tape = T.taylor
-    tape === nothing ? (T.taylor = TaylorTape{E}(T.eval.sequence)) : tape
+    return tape === nothing ? (T.taylor = TaylorTape{E}(T.eval.sequence)) : tape
 end
-function ad_workspace(T::Tapes{V,E}) where {V,E}
+function ad_workspace(T::Tapes{V, E}) where {V, E}
     ws = T.ad
-    ws === nothing ? (T.ad = DirectionalADWorkspace{E}(T.eval.sequence)) : ws
+    return ws === nothing ? (T.ad = DirectionalADWorkspace{E}(T.eval.sequence)) : ws
 end
 
 # Only used for the predictor passes K = 1, 2, 3 in sequence. Full-series
 # requests and non-polynomial paths keep the standard Taylor tape.
-function _arc_predict!(u::Vector{T}, t::Tapes{Vector{T},T}, order::Val{K},
-        x::TaylorVector{L,T}, p::TaylorVector{4,T}) where {T,K,L}
+function _arc_predict!(
+        u::Vector{T}, t::Tapes{Vector{T}, T}, order::Val{K},
+        x::TaylorVector{L, T}, p::TaylorVector{4, T}
+    ) where {T, K, L}
     1 <= K <= 3 && L >= K || throw(ArgumentError("invalid predictor order"))
     a = t.arc
     if a === nothing
@@ -48,8 +50,10 @@ function _arc_predict!(u::Vector{T}, t::Tapes{Vector{T},T}, order::Val{K},
     # taller matrix, in which case consecutive columns have a larger stride.
     if K == 1 && !isempty(seq.parameters_range)
         if size(p.data, 1) == 4
-            copyto!(tape, 4 * (first(seq.parameters_range) - 1) + 1,
-                p.data, 1, 4 * length(seq.parameters_range))
+            copyto!(
+                tape, 4 * (first(seq.parameters_range) - 1) + 1,
+                p.data, 1, 4 * length(seq.parameters_range)
+            )
         else
             @inbounds for (i, j) in enumerate(seq.parameters_range), l in 1:4
                 tape[l, j] = p.data[l, i]
@@ -62,26 +66,26 @@ function _arc_predict!(u::Vector{T}, t::Tapes{Vector{T},T}, order::Val{K},
     @inbounds for (i, j) in enumerate(a.outputs)
         u[i] = j == 0 ? zero(T) : tape[K + 1, j]
     end
-    nothing
+    return nothing
 end
 
 mutable struct TapeCache
-    f64::Tapes{Vector{ComplexF64},ComplexF64}
-    dd::Tapes{Vector{ComplexDF64},ComplexDF64}
-    qd::Union{Nothing,Tapes{Vector{ComplexQD},ComplexQD}}
-    simd8::Union{Nothing,Tapes{Vector{ComplexVec8},ComplexVec8}}
-    predictor::Union{Nothing,TaylorTape{ComplexVec8}}
-    other::Dict{Type,Any}
+    f64::Tapes{Vector{ComplexF64}, ComplexF64}
+    dd::Tapes{Vector{ComplexDF64}, ComplexDF64}
+    qd::Union{Nothing, Tapes{Vector{ComplexQD}, ComplexQD}}
+    simd8::Union{Nothing, Tapes{Vector{ComplexVec8}, ComplexVec8}}
+    predictor::Union{Nothing, TaylorTape{ComplexVec8}}
+    other::Dict{Type, Any}
 end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
 TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) =
-    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, nothing, Dict{Type,Any}())
+    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, nothing, Dict{Type, Any}())
 
 # Cache the pruned tape separately. A full Taylor series needs every row.
 function _predictor_tape(C::TapeCache)
     t = C.predictor
-    t === nothing ? (C.predictor = _predictor_tape(C.f64.eval.sequence)) : t
+    return t === nothing ? (C.predictor = _predictor_tape(C.f64.eval.sequence)) : t
 end
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
@@ -92,25 +96,25 @@ tapes(C::TapeCache, ::Type{Vector{ComplexQD}}) =
 tapes(C::TapeCache, ::Type{Vector{ComplexVec8}}) =
     (T = C.simd8; T === nothing ? (C.simd8 = build_tapes(C, Vector{ComplexVec8})) : T)
 tapes(C::TapeCache, ::Type{V}) where {V} =
-    get!(() -> build_tapes(C, V), C.other, V)::Tapes{V,eltype(V)}
+    get!(() -> build_tapes(C, V), C.other, V)::Tapes{V, eltype(V)}
 
-const AcbLike = Union{Acb,AcbRef}
-const BigFloatLike = Union{BigFloat,Complex{BigFloat}}
+const AcbLike = Union{Acb, AcbRef}
+const BigFloatLike = Union{BigFloat, Complex{BigFloat}}
 _bf_elem_prec(x::AbstractArray{BigFloat}) = isempty(x) ? precision(BigFloat) : precision(first(x))
 _bf_elem_prec(x::AbstractArray{Complex{BigFloat}}) =
     isempty(x) ? precision(BigFloat) : max(precision(real(first(x))), precision(imag(first(x))))
 _bf_acb_prec(x::AbstractArray{<:BigFloatLike}) = max(precision(BigFloat), _bf_elem_prec(x)) + 64
 coefficient_type(::Type{T}) where {T} = T
-coefficient_type(::Type{TruncatedTaylorSeries{N,T}}) where {N,T} = T
-coefficient_type(::Type{Tuple{T,Vararg{T,N}}}) where {N,T} = T
+coefficient_type(::Type{TruncatedTaylorSeries{N, T}}) where {N, T} = T
+coefficient_type(::Type{Tuple{T, Vararg{T, N}}}) where {N, T} = T
 input_eltype(::Nothing) = ComplexF64
 input_eltype(x::Number) = typeof(x)
 input_eltype(::ComplexVec{W}) where {W} = ComplexVec{W}
-input_eltype(::TruncatedTaylorSeries{N,T}) where {N,T} = T
-input_eltype(::Tuple{T,Vararg{T,N}}) where {N,T} = T
+input_eltype(::TruncatedTaylorSeries{N, T}) where {N, T} = T
+input_eltype(::Tuple{T, Vararg{T, N}}) where {N, T} = T
 @inline input_eltype(x::Tuple) = promote_type(map(input_eltype, x)...)
 input_eltype(::AbstractArray{T}) where {T} = coefficient_type(T)
-input_eltype(::TaylorVector{N,T}) where {N,T} = T
+input_eltype(::TaylorVector{N, T}) where {N, T} = T
 input_eltype(::LinearAlgebra.UniformScaling{T}) where {T} = T
 
 has_acb() = false
@@ -119,7 +123,7 @@ function tape_vector_type(Ts::Type...)
     has_acb(Ts...) && return AcbRefVector
     E = promote_type(ComplexF64, Ts...)
     isconcretetype(E) || throw(ArgumentError("no evaluation with element type $E"))
-    Vector{E}
+    return Vector{E}
 end
 tape_vector_type(args...) = tape_vector_type(map(input_eltype, args)...)
 tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
@@ -130,12 +134,12 @@ tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
 
 mutable struct InterpretedSystem <: AbstractSystem
     @static if WASM_BUILD
-        system::Union{System,InstructionSequence}
+        system::Union{System, InstructionSequence}
     else
         system::System
     end
     cache::TapeCache
-    certification_system::Union{Nothing,InterpretedSystem}
+    certification_system::Union{Nothing, InterpretedSystem}
     InterpretedSystem(F::System, C::TapeCache) = new(F, C, nothing)
     @static if WASM_BUILD
         InterpretedSystem(C::TapeCache) = new(C.f64.eval.sequence, C, nothing)
@@ -144,8 +148,12 @@ end
 
 # `optimize = false` builds the program of the Jacobian faster. It can be slightly longer.
 InterpretedSystem(F::System; optimize::Bool = true) =
-    InterpretedSystem(F, TapeCache(interpreter(ComplexF64, F),
-        jacobian_interpreter(ComplexF64, F; optimize)))
+    InterpretedSystem(
+    F, TapeCache(
+        interpreter(ComplexF64, F),
+        jacobian_interpreter(ComplexF64, F; optimize)
+    )
+)
 
 @static if WASM_BUILD
     InterpretedSystem(seq::InstructionSequence) =
@@ -172,48 +180,64 @@ function evaluate_and_jacobian!(u, U, tp::Tapes, x, p)
     else
         execute!(u, U, jac, x, p)
     end
-    nothing
+    return nothing
 end
 jacobian!(U, F::InterpretedSystem, x, p = nothing) = (evaluate_and_jacobian!(nothing, U, F, x, p); U)
 
-function jvp!(u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, F::InterpretedSystem,
-        x::AbstractVector, Q::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
-        p::Union{Nothing,AbstractVector} = nothing)
+function jvp!(
+        u::Union{Nothing, AbstractVector}, V::AbstractVecOrMat, F::InterpretedSystem,
+        x::AbstractVector, Q::Union{AbstractVecOrMat, LinearAlgebra.UniformScaling},
+        p::Union{Nothing, AbstractVector} = nothing
+    )
     tp = tapes(F.cache, x, Q, p)
-    execute_jvp!(u, V, tp.eval, ad_workspace(tp), x, Q, nothing, p)
+    return execute_jvp!(u, V, tp.eval, ad_workspace(tp), x, Q, nothing, p)
 end
-function vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, F::InterpretedSystem,
-        x::AbstractVector, A::Union{AbstractVecOrMat,LinearAlgebra.UniformScaling},
-        p::Union{Nothing,AbstractVector} = nothing)
+function vjp!(
+        u::Union{Nothing, AbstractVector}, W::AbstractVecOrMat, F::InterpretedSystem,
+        x::AbstractVector, A::Union{AbstractVecOrMat, LinearAlgebra.UniformScaling},
+        p::Union{Nothing, AbstractVector} = nothing
+    )
     tp = tapes(F.cache, x, A, p)
-    execute_vjp!(u, W, tp.eval, ad_workspace(tp), x, A, nothing, p)
+    return execute_vjp!(u, W, tp.eval, ad_workspace(tp), x, A, nothing, p)
 end
-function taylor!(u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p = nothing;
-        incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector) where {M}
-    execute_taylor!(u, Order, taylor_tape(tapes(F.cache, x, p)), x, nothing, p;
-        incremental, assign_highest_order_only)
-    u
+function taylor!(
+        u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p = nothing;
+        incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector
+    ) where {M}
+    execute_taylor!(
+        u, Order, taylor_tape(tapes(F.cache, x, p)), x, nothing, p;
+        incremental, assign_highest_order_only
+    )
+    return u
 end
 
 # Acb precision-adjusted evaluation
-function evaluate!(u::AbstractArray{<:AcbLike}, F::InterpretedSystem, x::AbstractArray{<:AcbLike}, p = nothing;
-        prec = max(precision(first(u)), precision(first(x))))
+function evaluate!(
+        u::AbstractArray{<:AcbLike}, F::InterpretedSystem, x::AbstractArray{<:AcbLike}, p = nothing;
+        prec = max(precision(first(u)), precision(first(x)))
+    )
     I = setprecision!(tapes(F.cache, AcbRefVector).eval, prec)
-    execute!(u, I, x, p)
+    return execute!(u, I, x, p)
 end
-function evaluate_and_jacobian!(u, U, F::InterpretedSystem, x::AbstractArray{<:AcbLike}, p = nothing;
-        prec = max(precision(first(u)), precision(first(U)), precision(first(x))))
+function evaluate_and_jacobian!(
+        u, U, F::InterpretedSystem, x::AbstractArray{<:AcbLike}, p = nothing;
+        prec = max(precision(first(u)), precision(first(U)), precision(first(x)))
+    )
     I = setprecision!(tapes(F.cache, AcbRefVector).jac, prec)
-    execute!(u, U, I, x, p); nothing
+    execute!(u, U, I, x, p)
+    return nothing
 end
-function jacobian!(U, F::InterpretedSystem, x::AbstractArray{<:AcbLike}, p = nothing;
-        prec = max(precision(first(U)), precision(first(x))))
+function jacobian!(
+        U, F::InterpretedSystem, x::AbstractArray{<:AcbLike}, p = nothing;
+        prec = max(precision(first(U)), precision(first(x)))
+    )
     I = setprecision!(tapes(F.cache, AcbRefVector).jac, prec)
-    execute!(nothing, U, I, x, p); U
+    execute!(nothing, U, I, x, p)
+    return U
 end
 function (F::InterpretedSystem)(x::AbstractArray{<:AcbLike}, p = nothing)
     u = Arblib.AcbVector(first(size(F)); prec = precision(first(x)))
-    evaluate!(u, F, x, p)
+    return evaluate!(u, F, x, p)
 end
 (F::System)(x::AbstractVector{<:AcbLike}, p::Nothing = nothing) = InterpretedSystem(F)(x, p)
 (F::System)(x::AbstractVector{<:AcbLike}, p::AbstractVector) = InterpretedSystem(F)(x, p)
@@ -221,25 +245,33 @@ end
 
 # Route BigFloat / Complex{BigFloat} evaluation through the compiled AcbRefVector tape
 # (+64 guard bits) so BigFloat inputs reuse Arb instead of compiling BigFloat tapes.
-function evaluate!(u::AbstractArray{Complex{BigFloat}}, F::InterpretedSystem,
-        x::AbstractArray{<:BigFloatLike}, p = nothing; prec = _bf_acb_prec(x))
+function evaluate!(
+        u::AbstractArray{Complex{BigFloat}}, F::InterpretedSystem,
+        x::AbstractArray{<:BigFloatLike}, p = nothing; prec = _bf_acb_prec(x)
+    )
     I = setprecision!(tapes(F.cache, AcbRefVector).eval, prec)
-    execute!(u, I, x, p)
+    return execute!(u, I, x, p)
 end
-function evaluate_and_jacobian!(u::Union{Nothing,AbstractArray{Complex{BigFloat}}},
+function evaluate_and_jacobian!(
+        u::Union{Nothing, AbstractArray{Complex{BigFloat}}},
         U::AbstractArray{Complex{BigFloat}}, F::InterpretedSystem,
-        x::AbstractArray{<:BigFloatLike}, p = nothing; prec = _bf_acb_prec(x))
+        x::AbstractArray{<:BigFloatLike}, p = nothing; prec = _bf_acb_prec(x)
+    )
     I = setprecision!(tapes(F.cache, AcbRefVector).jac, prec)
-    execute!(u, U, I, x, p); nothing
+    execute!(u, U, I, x, p)
+    return nothing
 end
-function jacobian!(U::AbstractArray{Complex{BigFloat}}, F::InterpretedSystem,
-        x::AbstractArray{<:BigFloatLike}, p = nothing; prec = _bf_acb_prec(x))
+function jacobian!(
+        U::AbstractArray{Complex{BigFloat}}, F::InterpretedSystem,
+        x::AbstractArray{<:BigFloatLike}, p = nothing; prec = _bf_acb_prec(x)
+    )
     I = setprecision!(tapes(F.cache, AcbRefVector).jac, prec)
-    execute!(nothing, U, I, x, p); U
+    execute!(nothing, U, I, x, p)
+    return U
 end
 function (F::InterpretedSystem)(x::AbstractArray{<:BigFloatLike}, p = nothing)
     u = Vector{Complex{BigFloat}}(undef, first(size(F)))
-    evaluate!(u, F, x, p)
+    return evaluate!(u, F, x, p)
 end
 
 # Convert every inexact binary-float atom in `F.system` (including `defs`)
@@ -250,12 +282,12 @@ function certification_system(F::InterpretedSystem)
     isnothing(cached) || return cached
     exact_sys = exact_system(F.system)
     P = exact_sys == F.system ? F : InterpretedSystem(exact_sys)
-    exact_atom(x) = x isa Union{Integer,Rational,AbstractIrrational} ||
+    exact_atom(x) = x isa Union{Integer, Rational, AbstractIrrational} ||
         (x isa Complex && exact_atom(real(x)) && exact_atom(imag(x)))
     for I in (P.eval_ComplexF64, P.jac_ComplexF64)
         all(exact_atom, I.sequence.constants) || error("inexact constant in certification program")
     end
-    F.certification_system = P
+    return F.certification_system = P
 end
 
 """
@@ -270,14 +302,16 @@ worker_system(F) = deepcopy(F)
 # Only the instruction sequences and read-only symbolic metadata can be shared. In
 # particular, the Float64 Jacobian/residual and incremental Taylor tapes are writable.
 function worker_system(F::InterpretedSystem)
-    cache = TapeCache(interpreter(ComplexF64, F.eval_ComplexF64),
-        interpreter(ComplexF64, F.jac_ComplexF64))
+    cache = TapeCache(
+        interpreter(ComplexF64, F.eval_ComplexF64),
+        interpreter(ComplexF64, F.jac_ComplexF64)
+    )
     worker = InterpretedSystem(F.system, cache)
     # Prepare certification sequences once serially before spawning workers; CertifyCache
     # forks private evaluation tapes from these immutable sequences.
     P = certification_system(F)
     worker.certification_system = P === F ? worker : P
-    worker
+    return worker
 end
 
 # An evaluator for systems that are used for a few paths only. One program with exact
@@ -288,7 +322,7 @@ function _quick_evaluator(F::System)
     exact_sys == F && return P
     G = InterpretedSystem(F, P.cache)
     G.certification_system = certification_system(P)
-    G
+    return G
 end
 
 compose(outer::InterpretedSystem, inner::System) = compose(outer.system, inner)

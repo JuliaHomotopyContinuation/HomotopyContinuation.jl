@@ -23,7 +23,7 @@ const _DET_LN2 = 0.6931471805599453
         nr = ldexp(nr, -en); ni = ldexp(ni, -en)
         e += en
     end
-    (nr, ni, e)
+    return (nr, ni, e)
 end
 
 @inline function _det_norm_raw(pr::Float64, pi::Float64, e::Int, odd::Bool)
@@ -39,11 +39,13 @@ end
     if odd
         pr = -pr; pi = -pi
     end
-    (true, pr, pi, a2, e)
+    return (true, pr, pi, a2, e)
 end
 
-@inline function _det_div_raw(ok_c::Bool, cr::Float64, ci::Float64, ca2::Float64, ec::Int,
-        ok_l::Bool, lr::Float64, li::Float64, la2::Float64, el::Int, odd_l::Bool)
+@inline function _det_div_raw(
+        ok_c::Bool, cr::Float64, ci::Float64, ca2::Float64, ec::Int,
+        ok_l::Bool, lr::Float64, li::Float64, la2::Float64, el::Int, odd_l::Bool
+    )
     (ok_c && ok_l && 0.0 < la2 < Inf) || return (false, 0.0, 0.0, 0.0, 0)
     inv_la2 = inv(la2)
     pr = muladd(cr, lr, ci * li) * inv_la2
@@ -56,47 +58,47 @@ end
     if odd_l
         pr = -pr; pi = -pi
     end
-    (true, pr, pi, a2, e)
+    return (true, pr, pi, a2, e)
 end
 
 # Static parity of a permutation vector (used only on rare Schur/Block/Tri fallback).
 @noinline function _perm_odd(p::Vector{Int})
     n = length(p)
     odd = false
-    @inbounds for i = 1:n-1
+    @inbounds for i in 1:(n - 1)
         pi = p[i]
-        for j = i+1:n
+        for j in (i + 1):n
             odd ⊻= (pi > p[j])
         end
     end
-    odd
+    return odd
 end
 
-@noinline function _schur_static_odd(groups::Vector{NTuple{5,Int}}, globals::Vector{Int})
+@noinline function _schur_static_odd(groups::Vector{NTuple{5, Int}}, globals::Vector{Int})
     K = length(groups)
     n = 3K
     rp = Vector{Int}(undef, n)
     cp = Vector{Int}(undef, n)
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a0, b0, c0, h, k = groups[i]
         rp[2i - 1] = a0; rp[2i] = b0; rp[2K + i] = c0
         cp[2i - 1] = h;  cp[2i] = k;  cp[2K + i] = globals[i]
     end
-    _perm_odd(rp) ⊻ _perm_odd(cp)
+    return _perm_odd(rp) ⊻ _perm_odd(cp)
 end
 
-@noinline function _block_schur_static_odd(F::Union{BlockSchurLU,BatchBlockSchurLU})
+@noinline function _block_schur_static_odd(F::Union{BlockSchurLU, BatchBlockSchurLU})
     n = F.n
     rp = Vector{Int}(undef, n)
     cp = Vector{Int}(undef, n)
     loc_r = Int[]; schur_r = Int[]; loc_c = Int[]
     for blk in F.blocks
         l = length(blk.lcols)
-        for k = 1:l
+        for k in 1:l
             push!(loc_r, blk.rows[k])
             push!(loc_c, blk.lcols[k])
         end
-        for k = l+1:length(blk.rows)
+        for k in (l + 1):length(blk.rows)
             push!(schur_r, blk.rows[k])
         end
     end
@@ -105,7 +107,7 @@ end
     copyto!(rp, length(loc_r) + 1, schur_r, 1, length(schur_r))
     copyto!(cp, 1, loc_c, 1, length(loc_c))
     copyto!(cp, length(loc_c) + 1, F.globals, 1, length(F.globals))
-    _perm_odd(rp) ⊻ _perm_odd(cp)
+    return _perm_odd(rp) ⊻ _perm_odd(cp)
 end
 
 @noinline function _tri_schur_static_odd(spec::TriSchurSpec)
@@ -117,10 +119,10 @@ end
     copyto!(rp, k + 1, spec.rem_rows, 1, spec.g)
     copyto!(cp, 1, spec.tri_cols, 1, k)
     copyto!(cp, k + 1, spec.rem_cols, 1, spec.g)
-    _perm_odd(rp) ⊻ _perm_odd(cp)
+    return _perm_odd(rp) ⊻ _perm_odd(cp)
 end
 
-@noinline _banded_static_odd(F::Union{BandedLU,BatchBandedLU}) =
+@noinline _banded_static_odd(F::Union{BandedLU, BatchBandedLU}) =
     _perm_odd(F.rperm) ⊻ _perm_odd(F.cperm)
 
 # --- SplitLU ---
@@ -140,7 +142,7 @@ end
             pr, pi, e = _det_scale_accum(pr, pi, e, R[k, k], I[k, k])
         end
     end
-    _det_norm_raw(pr, pi, e, odd)
+    return _det_norm_raw(pr, pi, e, odd)
 end
 
 @inline function _det_raw(F::SplitLU, w::Int = 1)
@@ -173,7 +175,7 @@ end
         end
         return (true, pr, pi, a2, 0)
     end
-    _det_raw_scaled(F, w)
+    return _det_raw_scaled(F, w)
 end
 
 # --- BatchSplitLU ---
@@ -181,12 +183,12 @@ end
     M, ipiv = F.M, F.ipiv
     n = size(M, 1)
     pr, pi, e, odd = 1.0, 0.0, 0, false
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         odd ⊻= (ipiv[w, k] != k)
         a = M[k, k]
         pr, pi, e = _det_scale_accum(pr, pi, e, a.r[w], a.i[w])
     end
-    _det_norm_raw(pr, pi, e, odd)
+    return _det_norm_raw(pr, pi, e, odd)
 end
 
 @inline function _det_raw(F::BatchSplitLU{W}, w::Int) where {W}
@@ -194,7 +196,7 @@ end
     M, ipiv = F.M, F.ipiv
     n = size(M, 1)
     pr, pi, odd = 1.0, 0.0, false
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         odd ⊻= (ipiv[w, k] != k)
         a = M[k, k]
         zr, zi = a.r[w], a.i[w]
@@ -209,14 +211,14 @@ end
         end
         return (true, pr, pi, a2, 0)
     end
-    _det_raw_scaled(F, w)
+    return _det_raw_scaled(F, w)
 end
 
 # --- SchurLU & BatchSchurLU ---
 @noinline function _det_raw_local_scaled(F::SchurLU)
     K = length(F.groups)
     pr, pi, e, odd = 1.0, 0.0, 0, false
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a, b, c = F.piv[1, i], F.piv[2, i], F.piv[3, i]
         odd ⊻= (a > b) ⊻ (a > c) ⊻ (b > c)
         ip = F.loc[1, i]; iq = F.loc[5, i]
@@ -224,7 +226,7 @@ end
         pr, pi, e = _det_scale_accum(pr, pi, e, real(iq), imag(iq))
     end
     ok_l, lr, li, la2, el = _det_norm_raw(pr, pi, e, false)
-    (ok_l, lr, li, la2, el, odd)
+    return (ok_l, lr, li, la2, el, odd)
 end
 
 function _det_raw(F::SchurLU, w::Int = 1)
@@ -239,7 +241,7 @@ function _det_raw(F::SchurLU, w::Int = 1)
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
     K = length(F.groups)
     lr, li, odd = 1.0, 0.0, false
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a, b, c = F.piv[1, i], F.piv[2, i], F.piv[3, i]
         odd ⊻= (a > b) ⊻ (a > c) ⊻ (b > c)
         ip = F.loc[1, i]; iq = F.loc[5, i]
@@ -253,13 +255,13 @@ function _det_raw(F::SchurLU, w::Int = 1)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F)
-    _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
+    return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
 end
 
 @noinline function _det_raw_local_scaled(F::BatchSchurLU{W}, w::Int) where {W}
     K = F.K
     pr, pi, e, odd = 1.0, 0.0, 0, false
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a, b, c = F.piv[w, 1, i], F.piv[w, 2, i], F.piv[w, 3, i]
         odd ⊻= (a > b) ⊻ (a > c) ⊻ (b > c)
         ip = F.ip[i]; iq = F.iq[i]
@@ -267,7 +269,7 @@ end
         pr, pi, e = _det_scale_accum(pr, pi, e, iq.r[w], iq.i[w])
     end
     ok_l, lr, li, la2, el = _det_norm_raw(pr, pi, e, false)
-    (ok_l, lr, li, la2, el, odd)
+    return (ok_l, lr, li, la2, el, odd)
 end
 
 @inline function _det_raw(F::BatchSchurLU{W}, w::Int) where {W}
@@ -282,7 +284,7 @@ end
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
     K = F.K
     lr, li, odd = 1.0, 0.0, false
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a, b, c = F.piv[w, 1, i], F.piv[w, 2, i], F.piv[w, 3, i]
         odd ⊻= (a > b) ⊻ (a > c) ⊻ (b > c)
         ip = F.ip[i]; iq = F.iq[i]
@@ -296,7 +298,7 @@ end
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F, w)
-    _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
+    return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
 end
 
 # --- BlockSchurLU & BatchBlockSchurLU ---
@@ -305,13 +307,13 @@ end
     @inbounds for blk in F.blocks
         l = length(blk.lcols)
         Lr, Li, piv = blk.Lr, blk.Li, blk.piv
-        for k = 1:l
+        for k in 1:l
             odd ⊻= (piv[k] != k)
             pr, pi, e = _det_scale_accum(pr, pi, e, Lr[k, k], Li[k, k])
         end
     end
     ok_l, lr, li, la2, el = _det_norm_raw(pr, pi, e, false)
-    (ok_l, lr, li, la2, el, odd)
+    return (ok_l, lr, li, la2, el, odd)
 end
 
 function _det_raw(F::BlockSchurLU, w::Int = 1)
@@ -328,7 +330,7 @@ function _det_raw(F::BlockSchurLU, w::Int = 1)
     @inbounds for blk in F.blocks
         l = length(blk.lcols)
         Lr, Li, piv = blk.Lr, blk.Li, blk.piv
-        for k = 1:l
+        for k in 1:l
             odd ⊻= (piv[k] != k)
             zr, zi = Lr[k, k], Li[k, k]
             nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
@@ -339,7 +341,7 @@ function _det_raw(F::BlockSchurLU, w::Int = 1)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F)
-    _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
+    return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
 end
 
 @noinline function _det_raw_local_scaled(F::BatchBlockSchurLU{W}, w::Int) where {W}
@@ -347,14 +349,14 @@ end
     @inbounds for blk in F.blocks
         l = length(blk.lcols)
         L, piv = blk.L, blk.piv
-        for k = 1:l
+        for k in 1:l
             odd ⊻= (piv[w, k] != k)
             a = L[k, k]
             pr, pi, e = _det_scale_accum(pr, pi, e, a.r[w], a.i[w])
         end
     end
     ok_l, lr, li, la2, el = _det_norm_raw(pr, pi, e, false)
-    (ok_l, lr, li, la2, el, odd)
+    return (ok_l, lr, li, la2, el, odd)
 end
 
 @inline function _det_raw(F::BatchBlockSchurLU{W}, w::Int) where {W}
@@ -371,7 +373,7 @@ end
     @inbounds for blk in F.blocks
         l = length(blk.lcols)
         L, piv = blk.L, blk.piv
-        for k = 1:l
+        for k in 1:l
             odd ⊻= (piv[w, k] != k)
             a = L[k, k]
             zr, zi = a.r[w], a.i[w]
@@ -383,7 +385,7 @@ end
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
     end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F, w)
-    _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
+    return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
 end
 
 # --- ConstRowSchurLU & BatchConstRowSchurLU ---
@@ -395,7 +397,7 @@ end
         dlu = F.dense_lu
         return dlu === nothing ? (false, 0.0, 0.0, 0.0, 0) : _det_raw(dlu, 1)
     end
-    _det_raw(F.lu, 1)
+    return _det_raw(F.lu, 1)
 end
 
 @inline function _det_raw(F::BatchConstRowSchurLU{W}, w::Int) where {W}
@@ -404,7 +406,7 @@ end
         dlu = F.dense_lu
         return dlu === nothing ? (false, 0.0, 0.0, 0.0, 0) : _det_raw(dlu, w)
     end
-    _det_raw(F.lu, w)
+    return _det_raw(F.lu, w)
 end
 
 # --- TriSchurLU & BatchTriSchurLU ---
@@ -413,10 +415,10 @@ end
 @noinline function _det_raw_local_scaled(F::TriSchurLU)
     inv_dr, inv_di = F.inv_dr, F.inv_di
     pr, pi, e = 1.0, 0.0, 0
-    @inbounds for i = 1:F.spec.k
+    @inbounds for i in 1:F.spec.k
         pr, pi, e = _det_scale_accum(pr, pi, e, inv_dr[i], inv_di[i])
     end
-    _det_norm_raw(pr, pi, e, false)
+    return _det_norm_raw(pr, pi, e, false)
 end
 
 function _det_raw(F::TriSchurLU, w::Int = 1)
@@ -431,7 +433,7 @@ function _det_raw(F::TriSchurLU, w::Int = 1)
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
     inv_dr, inv_di = F.inv_dr, F.inv_di
     lr, li = 1.0, 0.0
-    @inbounds for i = 1:F.spec.k
+    @inbounds for i in 1:F.spec.k
         zr, zi = inv_dr[i], inv_di[i]
         nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
     end
@@ -440,17 +442,17 @@ function _det_raw(F::TriSchurLU, w::Int = 1)
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, false)
     end
     ok_l, lr, li, la2, el = _det_raw_local_scaled(F)
-    _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, false)
+    return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, false)
 end
 
 @noinline function _det_raw_local_scaled(F::BatchTriSchurLU{W}, w::Int) where {W}
     inv_d = F.inv_d
     pr, pi, e = 1.0, 0.0, 0
-    @inbounds for i = 1:F.spec.k
+    @inbounds for i in 1:F.spec.k
         a = inv_d[i]
         pr, pi, e = _det_scale_accum(pr, pi, e, a.r[w], a.i[w])
     end
-    _det_norm_raw(pr, pi, e, false)
+    return _det_norm_raw(pr, pi, e, false)
 end
 
 @inline function _det_raw(F::BatchTriSchurLU{W}, w::Int) where {W}
@@ -465,7 +467,7 @@ end
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
     inv_d = F.inv_d
     lr, li = 1.0, 0.0
-    @inbounds for i = 1:F.spec.k
+    @inbounds for i in 1:F.spec.k
         a = inv_d[i]
         zr, zi = a.r[w], a.i[w]
         nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
@@ -475,26 +477,26 @@ end
         return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, false)
     end
     ok_l, lr, li, la2, el = _det_raw_local_scaled(F, w)
-    _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, false)
+    return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, false)
 end
 
 # --- BandedLU & BatchBandedLU ---
 @noinline function _det_raw_scaled(F::BandedLU, w::Int = 1)
     Br, Bi, ipiv, diag = F.Br, F.Bi, F.ipiv, F.diag
     pr, pi, e, odd = 1.0, 0.0, 0, false
-    @inbounds for k = 1:F.n
+    @inbounds for k in 1:F.n
         odd ⊻= (ipiv[k] != k)
         pr, pi, e = _det_scale_accum(pr, pi, e, Br[diag, k], Bi[diag, k])
     end
     ok_l, lr, li, la2, el = _det_norm_raw(pr, pi, e, false)
-    _det_div_raw(true, 1.0, 0.0, 1.0, 0, ok_l, lr, li, la2, el, odd)
+    return _det_div_raw(true, 1.0, 0.0, 1.0, 0, ok_l, lr, li, la2, el, odd)
 end
 
 function _det_raw(F::BandedLU, w::Int = 1)
     F.nonsingular[] || return (false, 0.0, 0.0, 0.0, 0)
     Br, Bi, ipiv, diag = F.Br, F.Bi, F.ipiv, F.diag
     lr, li, odd = 1.0, 0.0, false
-    @inbounds for k = 1:F.n
+    @inbounds for k in 1:F.n
         odd ⊻= (ipiv[k] != k)
         zr, zi = Br[diag, k], Bi[diag, k]
         nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
@@ -503,26 +505,26 @@ function _det_raw(F::BandedLU, w::Int = 1)
     if 0x1p-200 <= la2 <= 0x1p200
         return _det_div_raw(true, 1.0, 0.0, 1.0, 0, true, lr, li, la2, 0, odd)
     end
-    _det_raw_scaled(F, w)
+    return _det_raw_scaled(F, w)
 end
 
 @noinline function _det_raw_scaled(F::BatchBandedLU{W}, w::Int) where {W}
     B, ipiv, diag = F.B, F.ipiv, F.diag
     pr, pi, e, odd = 1.0, 0.0, 0, false
-    @inbounds for k = 1:F.n
+    @inbounds for k in 1:F.n
         odd ⊻= (ipiv[w, k] != k)
         a = B[diag, k]
         pr, pi, e = _det_scale_accum(pr, pi, e, a.r[w], a.i[w])
     end
     ok_l, lr, li, la2, el = _det_norm_raw(pr, pi, e, false)
-    _det_div_raw(true, 1.0, 0.0, 1.0, 0, ok_l, lr, li, la2, el, odd)
+    return _det_div_raw(true, 1.0, 0.0, 1.0, 0, ok_l, lr, li, la2, el, odd)
 end
 
 @inline function _det_raw(F::BatchBandedLU{W}, w::Int) where {W}
     F.nonsingular[w] || return (false, 0.0, 0.0, 0.0, 0)
     B, ipiv, diag = F.B, F.ipiv, F.diag
     lr, li, odd = 1.0, 0.0, false
-    @inbounds for k = 1:F.n
+    @inbounds for k in 1:F.n
         odd ⊻= (ipiv[w, k] != k)
         a = B[diag, k]
         zr, zi = a.r[w], a.i[w]
@@ -532,7 +534,7 @@ end
     if 0x1p-200 <= la2 <= 0x1p200
         return _det_div_raw(true, 1.0, 0.0, 1.0, 0, true, lr, li, la2, 0, odd)
     end
-    _det_raw_scaled(F, w)
+    return _det_raw_scaled(F, w)
 end
 
 # --- Extended LU (DD / QD) ---
@@ -544,7 +546,7 @@ end
         z = ComplexF64(_ext_get(F.mat, k, k))
         pr, pi, e = _det_scale_accum(pr, pi, e, real(z), imag(z))
     end
-    _det_norm_raw(pr, pi, e, odd)
+    return _det_norm_raw(pr, pi, e, odd)
 end
 
 function _det_raw(F::ExtLU, w::Int = 1)
@@ -564,7 +566,7 @@ function _det_raw(F::ExtLU, w::Int = 1)
         end
         return (true, pr, pi, a2, 0)
     end
-    _det_raw_scaled(F, w)
+    return _det_raw_scaled(F, w)
 end
 
 # --- Tagged wrappers ---
@@ -576,7 +578,7 @@ end
     t == LU_BANDED && return _det_raw(F.banded::BandedLU, 1)
     t == LU_CONST_ROW && return _det_raw(F.const_row::ConstRowSchurLU, 1)
     t == LU_TRI_SCHUR && return _det_raw(F.tri_schur::TriSchurLU, 1)
-    (false, 0.0, 0.0, 0.0, 0)
+    return (false, 0.0, 0.0, 0.0, 0)
 end
 
 @inline function _det_raw(F::BatchSolverLU, w::Int)
@@ -587,7 +589,7 @@ end
     t == BLU_CONST_ROW && return _det_raw(F.const_row::BatchConstRowSchurLU{8}, w)
     t == BLU_TRI_SCHUR && return _det_raw(F.tri_schur::BatchTriSchurLU{8}, w)
     t == BLU_BANDED && return _det_raw(F.banded::BatchBandedLU{8}, w)
-    (false, 0.0, 0.0, 0.0, 0)
+    return (false, 0.0, 0.0, 0.0, 0)
 end
 
 @inline _det_raw(F::SolverDDLA, w::Int = 1) =
@@ -608,7 +610,7 @@ function _det_raw(F::LinearAlgebra.LU{ComplexF64}, w::Int = 1)
         z = F.factors[k, k]
         pr, pi, e = _det_scale_accum(pr, pi, e, real(z), imag(z))
     end
-    _det_norm_raw(pr, pi, e, odd)
+    return _det_norm_raw(pr, pi, e, odd)
 end
 
 # Use the standard factors for the guard if a custom solver has no determinant.
@@ -617,13 +619,13 @@ function _guard_factors!(st, F::FactorizationWorkspace, J)
     first(_det_raw(F.factors)) && return F.factors
     factorize!(F.default, J)
     st.factorizations += 1
-    F.default
+    return F.default
 end
 @inline _guard_factors!(st, F, J) = F
 
 @noinline function _det_raw_ext(T, rung::Int)
     B = rung == DOUBLE_DOUBLE ? dd_buffer(T) : qd_buffer(T)
-    _det_raw(B.LU, 1)
+    return _det_raw(B.LU, 1)
 end
 
 # Log-polar compatibility wrapper (used by unit tests and diagnostics)
@@ -631,7 +633,7 @@ function _det_logpolar(F, w::Int = 1)
     ok, pr, pi, a2, e = _det_raw(F, w)
     ok || return (false, -Inf, zero(ComplexF64))
     a = sqrt(a2)
-    (true, log(a) + e * _DET_LN2, ComplexF64(pr / a, pi / a))
+    return (true, log(a) + e * _DET_LN2, ComplexF64(pr / a, pi / a))
 end
 
 @inline function _det_ratio2(a2_num::Float64, e_num::Int, a2_den::Float64, e_den::Int)

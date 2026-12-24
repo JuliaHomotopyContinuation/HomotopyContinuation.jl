@@ -29,7 +29,7 @@ function solution_digest(r)
     for x in solutions(r)
         write(io, x)
     end
-    bytes2hex(sha256(take!(io)))
+    return bytes2hex(sha256(take!(io)))
 end
 
 function disk_digest(c)
@@ -53,13 +53,17 @@ function disk_digest(c)
             end
         end
     end
-    bytes2hex(sha256(take!(io)))
+    return bytes2hex(sha256(take!(io)))
 end
 
-const MONODROMY_HEADER = join(("case", "system", "seed", "rep", "time_s", "bytes",
-    "gc_s", "compile_s", "target", "solutions", "distinct", "status", "paths",
-    "failures", "repairs", "cycles", "proofs", "arb", "seed_s", "track_s",
-    "dedup_s", "lift_s", "solution_sha256", "disk_sha256", "discarded", "fast_hits"), '\t')
+const MONODROMY_HEADER = join(
+    (
+        "case", "system", "seed", "rep", "time_s", "bytes",
+        "gc_s", "compile_s", "target", "solutions", "distinct", "status", "paths",
+        "failures", "repairs", "cycles", "proofs", "arb", "seed_s", "track_s",
+        "dedup_s", "lift_s", "solution_sha256", "disk_sha256", "discarded", "fast_hits",
+    ), '\t'
+)
 
 function benchmark_monodromy(F, i, seed, rep)
     path, target = MONODROMY_CASES[i]
@@ -68,8 +72,10 @@ function benchmark_monodromy(F, i, seed, rep)
     # Timed runs always start a new discovery graph and run to completion.
     stop = rep == 0 ? ((_, _, s) -> s.tracked_paths >= 256) : nothing
     GC.gc()
-    t = @timed monodromy_solve(F; expected = target, seed, workers = 1, certify = :auto,
-        symmetry = nothing, conjugation = false, stop_callback = stop, show_progress = false)
+    t = @timed monodromy_solve(
+        F; expected = target, seed, workers = 1, certify = :auto,
+        symmetry = nothing, conjugation = false, stop_callback = stop, show_progress = false
+    )
     r = t.value
     s, c = r.statistics, certification(r)
     @assert r.workers == 1 && r.symmetry === nothing
@@ -77,13 +83,19 @@ function benchmark_monodromy(F, i, seed, rep)
         @assert is_complete(r) && distinctness_proven(c)
         @assert nsolutions(r) == ndistinct_certified(c) == target
     end
-    println(join((i, basename(path), seed, rep, t.time, t.bytes, t.gctime, t.compile_time,
-        target, nsolutions(r), ndistinct_certified(c), r.status, s.tracked_paths,
-        s.tracking_failures, s.jump_collisions_repaired, s.completed_cycles,
-        s.krawczyk_certifications, s.arb_escalations, s.seconds[:seed], s.seconds[:track],
-        s.seconds[:dedup], s.seconds[:lift], solution_digest(r), disk_digest(c),
-        s.discarded_uncertified, s.duplicate_fast_hits), '\t'))
-    flush(stdout)
+    println(
+        join(
+            (
+                i, basename(path), seed, rep, t.time, t.bytes, t.gctime, t.compile_time,
+                target, nsolutions(r), ndistinct_certified(c), r.status, s.tracked_paths,
+                s.tracking_failures, s.jump_collisions_repaired, s.completed_cycles,
+                s.krawczyk_certifications, s.arb_escalations, s.seconds[:seed], s.seconds[:track],
+                s.seconds[:dedup], s.seconds[:lift], solution_digest(r), disk_digest(c),
+                s.discarded_uncertified, s.duplicate_fast_hits,
+            ), '\t'
+        )
+    )
+    return flush(stdout)
 end
 
 function monodromy_bench_main()
@@ -92,15 +104,15 @@ function monodromy_bench_main()
     println(stderr, "Julia ", VERSION, " on ", Sys.CPU_NAME)
     println(MONODROMY_HEADER)
     flush(stdout)
-    inputs = Dict{Int,InterpretedSystem}()
+    inputs = Dict{Int, InterpretedSystem}()
     function measure(i, seed, rep)
         F = get!(inputs, i) do
             sys = load_system(first(MONODROMY_CASES[i]) * ".toml")
             InterpretedSystem(build_system(sys, Variable, System))
         end
-        benchmark_monodromy(F, i, seed, rep)
+        return benchmark_monodromy(F, i, seed, rep)
     end
-    if "--pipe" in ARGS
+    return if "--pipe" in ARGS
         for line in eachline(stdin)
             measure(parse.(Int, split(line))...)
         end

@@ -13,8 +13,10 @@ struct ExpVec
 end
 function ExpVec(v::Vector{Int64})
     h = 0x9e3779b97f4a7c15 % UInt
-    @inbounds for x in v; h = hash(x, h); end
-    ExpVec(v, h)
+    @inbounds for x in v
+        h = hash(x, h)
+    end
+    return ExpVec(v, h)
 end
 Base.hash(a::ExpVec, h::UInt) = hash(a.h, h)
 Base.:(==)(a::ExpVec, b::ExpVec) = a.h == b.h && a.v == b.v
@@ -23,32 +25,38 @@ Base.:(==)(a::ExpVec, b::ExpVec) = a.h == b.h && a.v == b.v
 @inline _zero_key(::Type{ExpVec}, ng::Int) = ExpVec(zeros(Int64, ng))
 @inline _unit_key(::Type{UInt128}, ::Int, idx::Int, deg::Int) = UInt128(deg) << (8 * (idx - 1))
 @inline function _unit_key(::Type{ExpVec}, ng::Int, idx::Int, deg::Int)
-    v = zeros(Int64, ng); v[idx] = Int64(deg); ExpVec(v)
+    v = zeros(Int64, ng); v[idx] = Int64(deg)
+    return ExpVec(v)
 end
 @inline _add_key(a::UInt128, b::UInt128) = a + b
 @inline function _add_key(a::ExpVec, b::ExpVec)
     n = length(a.v); out = Vector{Int64}(undef, n)
-    @inbounds for i = 1:n; out[i] = Base.Checked.checked_add(a.v[i], b.v[i]); end
-    ExpVec(out)
+    @inbounds for i in 1:n
+        out[i] = Base.Checked.checked_add(a.v[i], b.v[i])
+    end
+    return ExpVec(out)
 end
 @inline _scale_key(a::UInt128, k::Int) = a * UInt128(k)
 @inline function _scale_key(a::ExpVec, k::Int)
     n = length(a.v); out = Vector{Int64}(undef, n); ki = Int64(k)
-    @inbounds for i = 1:n; out[i] = Base.Checked.checked_mul(a.v[i], ki); end
-    ExpVec(out)
+    @inbounds for i in 1:n
+        out[i] = Base.Checked.checked_mul(a.v[i], ki)
+    end
+    return ExpVec(out)
 end
 @inline _extract_exp(k::UInt128, j::Int) = Int64((k >> (8 * (j - 1))) & UInt128(0xff))
 @inline _extract_exp(k::ExpVec, j::Int) = k.v[j]
 
-const SparsePoly{K} = Dict{K,LitNum}
+const SparsePoly{K} = Dict{K, LitNum}
 
 function _poly_const(::Type{K}, ng::Int, c::LitNum) where {K}
     d = SparsePoly{K}()
     lit_iszero(c) || (d[_zero_key(K, ng)] = c)
-    d
+    return d
 end
 function _poly_gen(::Type{K}, ng::Int, idx::Int, deg::Int = 1) where {K}
-    d = SparsePoly{K}(); d[_unit_key(K, ng, idx, deg)] = Int64(1); d
+    d = SparsePoly{K}(); d[_unit_key(K, ng, idx, deg)] = Int64(1)
+    return d
 end
 
 @inline function _poly_accum!(acc::SparsePoly{K}, k::K, v::LitNum) where {K}
@@ -59,13 +67,15 @@ end
     else
         acc[k] = v
     end
-    acc
+    return acc
 end
 
 function _poly_add_scaled!(acc::SparsePoly{K}, p::SparsePoly{K}, s::LitNum) where {K}
     lit_iszero(s) && return acc
-    for (k, v) in p; _poly_accum!(acc, k, lit_mul(s, v)); end
-    acc
+    for (k, v) in p
+        _poly_accum!(acc, k, lit_mul(s, v))
+    end
+    return acc
 end
 
 function _poly_mul(a::SparsePoly{K}, b::SparsePoly{K}) where {K}
@@ -76,7 +86,7 @@ function _poly_mul(a::SparsePoly{K}, b::SparsePoly{K}) where {K}
     for (ka, va) in a, (kb, vb) in b
         _poly_accum!(out, _add_key(ka, kb), lit_mul(va, vb))
     end
-    out
+    return out
 end
 
 function _poly_pow(::Type{K}, ng::Int, base::SparsePoly{K}, e::Int) where {K}
@@ -93,19 +103,21 @@ function _poly_pow(::Type{K}, ng::Int, base::SparsePoly{K}, e::Int) where {K}
         rem_e >>= 1
         rem_e > 0 && (cur = _poly_mul(cur, cur))
     end
-    res
+    return res
 end
 
 @inline _sat_add_deg(a::Int, b::Int) = (a >= 256 || b >= 256) ? 256 : min(a + b, 256)
 @inline _sat_mul_deg(a::Int, b::Int64) = (a == 0 || b == 0) ? 0 :
     ((a >= 256 || b >= 256) ? 256 : min(a * Int(b), 256))
 
-@inline function _reg_gen!(gen_idx::Dict{Int32,Int}, gens::Vector{Int32}, id::Int32)
-    haskey(gen_idx, id) || (push!(gens, id); gen_idx[id] = length(gens))
+@inline function _reg_gen!(gen_idx::Dict{Int32, Int}, gens::Vector{Int32}, id::Int32)
+    return haskey(gen_idx, id) || (push!(gens, id); gen_idx[id] = length(gens))
 end
 
-function _discover_poly_gens!(gen_idx::Dict{Int32,Int}, gens::Vector{Int32},
-        deg_memo::Dict{Int32,Int}, up_cache::Dict{Int32,Int32}, id::Int32)
+function _discover_poly_gens!(
+        gen_idx::Dict{Int32, Int}, gens::Vector{Int32},
+        deg_memo::Dict{Int32, Int}, up_cache::Dict{Int32, Int32}, id::Int32
+    )
     haskey(deg_memo, id) && return deg_memo[id]
     nd = _node(id)
     d = if nd.kind === NK_NUM
@@ -120,7 +132,7 @@ function _discover_poly_gens!(gen_idx::Dict{Int32,Int}, gens::Vector{Int32},
             if bexp > 0
                 sd = _sat_add_deg(sd, _sat_mul_deg(_discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, bid), bexp))
             else
-                _reg_gen!(gen_idx, gens, _make_mul(Int64(1), Tuple{Int32,Int64}[(bid, -1)]))
+                _reg_gen!(gen_idx, gens, _make_mul(Int64(1), Tuple{Int32, Int64}[(bid, -1)]))
                 sd = _sat_add_deg(sd, _sat_mul_deg(1, -bexp))
             end
         end
@@ -133,14 +145,16 @@ function _discover_poly_gens!(gen_idx::Dict{Int32,Int}, gens::Vector{Int32},
         end
         sk = _node(exp_self).kind
         sk === NK_NUM ? 0 :
-        !(sk in (NK_UNARY, NK_POW)) ? _discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, exp_self) :
-        (_reg_gen!(gen_idx, gens, exp_self); 1)
+            !(sk in (NK_UNARY, NK_POW)) ? _discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, exp_self) :
+            (_reg_gen!(gen_idx, gens, exp_self); 1)
     end
-    deg_memo[id] = d
+    return deg_memo[id] = d
 end
 
-function _eval_poly_dag!(::Type{K}, ng::Int, memo::Dict{Int32,SparsePoly{K}},
-        gen_idx::Dict{Int32,Int}, up_cache::Dict{Int32,Int32}, id::Int32) where {K}
+function _eval_poly_dag!(
+        ::Type{K}, ng::Int, memo::Dict{Int32, SparsePoly{K}},
+        gen_idx::Dict{Int32, Int}, up_cache::Dict{Int32, Int32}, id::Int32
+    ) where {K}
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     p = if nd.kind === NK_NUM
@@ -159,7 +173,7 @@ function _eval_poly_dag!(::Type{K}, ng::Int, memo::Dict{Int32,SparsePoly{K}},
             if bexp > 0
                 acc_m = _poly_mul(acc_m, _poly_pow(K, ng, _eval_poly_dag!(K, ng, memo, gen_idx, up_cache, bid), Int(bexp)))
             else
-                inv_id = _make_mul(Int64(1), Tuple{Int32,Int64}[(bid, -1)])
+                inv_id = _make_mul(Int64(1), Tuple{Int32, Int64}[(bid, -1)])
                 acc_m = _poly_mul(acc_m, _poly_gen(K, ng, gen_idx[inv_id], Int(-bexp)))
             end
         end
@@ -167,29 +181,33 @@ function _eval_poly_dag!(::Type{K}, ng::Int, memo::Dict{Int32,SparsePoly{K}},
     else
         exp_self = up_cache[id]; sk = _node(exp_self).kind
         sk === NK_NUM ? _poly_const(K, ng, _node(exp_self).num) :
-        !(sk in (NK_UNARY, NK_POW)) ? _eval_poly_dag!(K, ng, memo, gen_idx, up_cache, exp_self) :
-        _poly_gen(K, ng, gen_idx[exp_self], 1)
+            !(sk in (NK_UNARY, NK_POW)) ? _eval_poly_dag!(K, ng, memo, gen_idx, up_cache, exp_self) :
+            _poly_gen(K, ng, gen_idx[exp_self], 1)
     end
-    memo[id] = p
+    return memo[id] = p
 end
 
-@inline function _push_gen_factor!(coeff::Base.RefValue{LitNum}, facs::Vector{Tuple{Int32,Int64}},
-        gid::Int32, ej::Int64)
+@inline function _push_gen_factor!(
+        coeff::Base.RefValue{LitNum}, facs::Vector{Tuple{Int32, Int64}},
+        gid::Int32, ej::Int64
+    )
     gnd = _node(gid)
-    if gnd.kind === NK_MUL && lit_isone(gnd.num) && length(gnd.mul_factors) == 1 && gnd.mul_factors[1][2] == -1
+    return if gnd.kind === NK_MUL && lit_isone(gnd.num) && length(gnd.mul_factors) == 1 && gnd.mul_factors[1][2] == -1
         _push_mul_operand!(coeff, facs, gnd.mul_factors[1][1], -ej)
     else
         _push_mul_operand!(coeff, facs, gid, ej)
     end
 end
 
-@noinline _eval_poly_dag_expvec(ng::Int, gen_idx::Dict{Int32,Int},
-        up_cache::Dict{Int32,Int32}, id::Int32) =
-    _eval_poly_dag!(ExpVec, ng, Dict{Int32,SparsePoly{ExpVec}}(), gen_idx, up_cache, id)
+@noinline _eval_poly_dag_expvec(
+    ng::Int, gen_idx::Dict{Int32, Int},
+    up_cache::Dict{Int32, Int32}, id::Int32
+) =
+    _eval_poly_dag!(ExpVec, ng, Dict{Int32, SparsePoly{ExpVec}}(), gen_idx, up_cache, id)
 
 function _expand_to_sparse_poly(id::Int32; allow_sqrt::Bool = false)
-    gen_idx = Dict{Int32,Int}(); gens = Int32[]
-    deg_memo = Dict{Int32,Int}(); up_cache = Dict{Int32,Int32}()
+    gen_idx = Dict{Int32, Int}(); gens = Int32[]
+    deg_memo = Dict{Int32, Int}(); up_cache = Dict{Int32, Int32}()
     max_d = _discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, id)
     ng = length(gens)
     if !allow_sqrt
@@ -199,22 +217,22 @@ function _expand_to_sparse_poly(id::Int32; allow_sqrt::Bool = false)
         end
     end
     if ng <= 16 && max_d < 255
-        return (_eval_poly_dag!(UInt128, ng, Dict{Int32,SparsePoly{UInt128}}(), gen_idx, up_cache, id), gens)
+        return (_eval_poly_dag!(UInt128, ng, Dict{Int32, SparsePoly{UInt128}}(), gen_idx, up_cache, id), gens)
     end
-    (Base.inferencebarrier(_eval_poly_dag_expvec)(ng, gen_idx, up_cache, id), gens)
+    return (Base.inferencebarrier(_eval_poly_dag_expvec)(ng, gen_idx, up_cache, id), gens)
 end
 
 Base.@nospecializeinfer function _sparse_poly_to_expr(@nospecialize(poly::SparsePoly), gens::Vector{Int32})
     isempty(poly) && return (zero(Expression), false)
     K = keytype(poly)
     ng = length(gens); zkey = _zero_key(K, ng)
-    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32,LitNum}[]; sizehint!(pairs, length(poly))
+    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32, LitNum}[]; sizehint!(pairs, length(poly))
     needs_reexpand = false
     for (k, c) in poly
         lit_iszero(c) && continue
         k == zkey && (offset[] = lit_add(offset[], c); continue)
-        coeff = Ref{LitNum}(c); facs = Tuple{Int32,Int64}[]
-        for j = 1:ng
+        coeff = Ref{LitNum}(c); facs = Tuple{Int32, Int64}[]
+        for j in 1:ng
             ej = _extract_exp(k, j); ej == 0 && continue
             gid = gens[j]; gnd = _node(gid)
             if ej >= 2 && gnd.kind === NK_UNARY && gnd.aux == Int32(UOP_SQRT) &&
@@ -233,7 +251,7 @@ function expand(ex::Symbolic)
     _node(id).kind in (NK_NUM, NK_VAR, NK_CONST) && return _expr_from_id(id)
     poly, gens = _expand_to_sparse_poly(id; allow_sqrt = true)
     res, needs_reexpand = _sparse_poly_to_expr(poly, gens)
-    (needs_reexpand && res.id != id) ? expand(res) : res
+    return (needs_reexpand && res.id != id) ? expand(res) : res
 end
 
 ############################################################
@@ -242,7 +260,7 @@ end
 
 function td_order(x::AbstractVector, y::AbstractVector)
     sx, sy = sum(x), sum(y)
-    sx == sy ? (x > y) : (sx > sy)
+    return sx == sy ? (x > y) : (sx > sy)
 end
 
 _depends_on_id(root::Int32, target::Int32) =
@@ -250,11 +268,11 @@ _depends_on_id(root::Int32, target::Int32) =
 
 function _classify_poly_gens(gens::Vector{Int32}, vars::AbstractVector{Variable})
     ng = length(gens)
-    var_pos = Dict{Int32,Int}(v.expr_id => i for (i, v) in enumerate(vars))
+    var_pos = Dict{Int32, Int}(v.expr_id => i for (i, v) in enumerate(vars))
     gen_var_pos = zeros(Int, ng)
     gen_forbidden = falses(ng)
     all_target = true
-    for j = 1:ng
+    for j in 1:ng
         pos = get(var_pos, gens[j], 0)
         if pos > 0
             gen_var_pos[j] = pos
@@ -265,32 +283,36 @@ function _classify_poly_gens(gens::Vector{Int32}, vars::AbstractVector{Variable}
             end
         end
     end
-    gen_var_pos, gen_forbidden, all_target
+    return gen_var_pos, gen_forbidden, all_target
 end
 
 function _push_bucket_term!(buckets, d::Vector{Int}, c_expr::Expression)
     iszero(c_expr) && return
-    off_ref, pairs = get!(buckets, d) do; (Ref{LitNum}(Int64(0)), Tuple{Int32,LitNum}[]); end
+    off_ref, pairs = get!(buckets, d) do;
+        (Ref{LitNum}(Int64(0)), Tuple{Int32, LitNum}[])
+    end
     id = c_expr.id; nd = _node(id)
     if nd.kind === NK_NUM
         off_ref[] = lit_add(off_ref[], nd.num)
     elseif nd.kind === NK_ADD
         lit_iszero(nd.num) || (off_ref[] = lit_add(off_ref[], nd.num))
-        for (tid, tc) in nd.add_terms; push!(pairs, (tid, tc)); end
+        for (tid, tc) in nd.add_terms
+            push!(pairs, (tid, tc))
+        end
     else
         c, core = _split_coeff_core(id); push!(pairs, (core, c))
     end
-    nothing
+    return nothing
 end
 
 Base.@nospecializeinfer function _sparse_poly_to_dict(@nospecialize(poly::SparsePoly), gens::Vector{Int32}, @nospecialize(vars::AbstractVector{Variable}))
     n, ng = length(vars), length(gens)
     gen_var_pos, gen_forbidden, _ = _classify_poly_gens(gens, vars)
-    buckets = Dict{Vector{Int},Tuple{Base.RefValue{LitNum},Vector{Tuple{Int32,LitNum}}}}()
+    buckets = Dict{Vector{Int}, Tuple{Base.RefValue{LitNum}, Vector{Tuple{Int32, LitNum}}}}()
     for (k, c) in poly
         lit_iszero(c) && continue
-        e = zeros(Int, n); coeff_facs = Tuple{Int32,Int64}[]; coeff_num = Ref{LitNum}(c)
-        for j = 1:ng
+        e = zeros(Int, n); coeff_facs = Tuple{Int32, Int64}[]; coeff_num = Ref{LitNum}(c)
+        for j in 1:ng
             ej = _extract_exp(k, j); ej == 0 && continue
             pos = gen_var_pos[j]
             if pos > 0
@@ -304,7 +326,7 @@ Base.@nospecializeinfer function _sparse_poly_to_dict(@nospecialize(poly::Sparse
         c_ex = isempty(coeff_facs) ? Expression(coeff_num[]) : _expr_from_id(_make_mul(coeff_num[], coeff_facs))
         _push_bucket_term!(buckets, e, c_ex)
     end
-    D = Dict{Vector{Int},Expression}(); sizehint!(D, length(buckets))
+    D = Dict{Vector{Int}, Expression}(); sizehint!(D, length(buckets))
     for (e, (off_ref, pairs)) in buckets
         ex = _expr_from_id(_make_add(off_ref[], pairs))
         iszero(ex) || (D[e] = ex)
@@ -316,12 +338,12 @@ function _to_sparse_poly_clean(f::Symbolic)
     id = Expression(f).id
     sp = _expand_to_sparse_poly(id; allow_sqrt = false)
     sp !== nothing && return sp
-    _expand_to_sparse_poly(expand(f).id; allow_sqrt = true)
+    return _expand_to_sparse_poly(expand(f).id; allow_sqrt = true)
 end
 
 function to_dict(expr::Symbolic, vars::AbstractVector{Variable})
     poly, gens = _to_sparse_poly_clean(expr)
-    _sparse_poly_to_dict(poly, gens, vars)
+    return _sparse_poly_to_dict(poly, gens, vars)
 end
 
 function _poly_direct_deg_range(poly::SparsePoly{K}, gens::Vector{Int32}, vars::AbstractVector{Variable}) where {K}
@@ -331,7 +353,7 @@ function _poly_direct_deg_range(poly::SparsePoly{K}, gens::Vector{Int32}, vars::
     for (k, c) in poly
         lit_iszero(c) && continue
         s = 0
-        @inbounds for j = 1:ng
+        @inbounds for j in 1:ng
             ej = Int(_extract_exp(k, j)); ej == 0 && continue
             if gen_var_pos[j] > 0
                 s += ej
@@ -341,10 +363,10 @@ function _poly_direct_deg_range(poly::SparsePoly{K}, gens::Vector{Int32}, vars::
         end
         s < lo && (lo = s); s > hi && (hi = s)
     end
-    hi < 0 ? (0, 0) : (lo, hi)
+    return hi < 0 ? (0, 0) : (lo, hi)
 end
 
-function _dict_to_exp_coeff(D::Dict{Vector{Int},Expression}, n::Int, unpack_coeffs::Bool)
+function _dict_to_exp_coeff(D::Dict{Vector{Int}, Expression}, n::Int, unpack_coeffs::Bool)
     m = length(D)
     m == 0 && return zeros(Int, n, 1), unpack_coeffs ? [0] : [zero(Expression)]
     E = sort!(collect(keys(D)); lt = td_order)
@@ -354,21 +376,23 @@ function _dict_to_exp_coeff(D::Dict{Vector{Int},Expression}, n::Int, unpack_coef
         M[:, j] = e
         raw_c[j] = unpack_coeffs ? to_number(D[e]) : D[e]
     end
-    M, (isconcretetype(eltype(raw_c)) ? raw_c : _narrow_array(raw_c))
+    return M, (isconcretetype(eltype(raw_c)) ? raw_c : _narrow_array(raw_c))
 end
 
-function exponents_coefficients(f::Symbolic, vars::AbstractVector{Variable};
-        expanded::Bool = false, unpack_coeffs::Bool = true)
+function exponents_coefficients(
+        f::Symbolic, vars::AbstractVector{Variable};
+        expanded::Bool = false, unpack_coeffs::Bool = true
+    )
     poly, gens = _to_sparse_poly_clean(f)
     n, ng = length(vars), length(gens)
     gen_var_pos, _, all_target = _classify_poly_gens(gens, vars)
     if all_target
         # Pure-numeric polynomial in `vars`: zero arena nodes interned when `unpack_coeffs=true`
-        entries = Tuple{Vector{Int},LitNum}[]; sizehint!(entries, length(poly))
+        entries = Tuple{Vector{Int}, LitNum}[]; sizehint!(entries, length(poly))
         for (k, c) in poly
             lit_iszero(c) && continue
             e = zeros(Int, n)
-            @inbounds for j = 1:ng
+            @inbounds for j in 1:ng
                 ej = Int(_extract_exp(k, j)); ej > 0 && (e[gen_var_pos[j]] += ej)
             end
             push!(entries, (e, c))
@@ -376,24 +400,32 @@ function exponents_coefficients(f::Symbolic, vars::AbstractVector{Variable};
         isempty(entries) && return zeros(Int, n, 1), unpack_coeffs ? [0] : [zero(Expression)]
         sort!(entries; lt = (a, b) -> td_order(a[1], b[1]))
         m = length(entries); M = Matrix{Int}(undef, n, m); raw_c = Vector{Any}(undef, m)
-        @inbounds for j = 1:m
+        @inbounds for j in 1:m
             e, c = entries[j]
-            for i = 1:n; M[i, j] = e[i]; end
+            for i in 1:n
+                M[i, j] = e[i]
+            end
             raw_c[j] = unpack_coeffs ? c : Expression(c)
         end
         return M, (isconcretetype(eltype(raw_c)) ? raw_c : _narrow_array(raw_c))
     end
-    _dict_to_exp_coeff(_sparse_poly_to_dict(poly, gens, vars), n, unpack_coeffs)
+    return _dict_to_exp_coeff(_sparse_poly_to_dict(poly, gens, vars), n, unpack_coeffs)
 end
 
-function poly_from_exponents_coefficients(M::AbstractMatrix{<:Integer}, c::AbstractVector,
-        vars::AbstractVector{<:Symbolic})
+function poly_from_exponents_coefficients(
+        M::AbstractMatrix{<:Integer}, c::AbstractVector,
+        vars::AbstractVector{<:Symbolic}
+    )
     size(M, 1) == length(vars) || throw(DimensionMismatch("Exponent rows must match length(vars)"))
     size(M, 2) == length(c) || throw(DimensionMismatch("Exponent cols must match length(c)"))
-    dag_sum(
-        dag_prod(vcat(Expression[Expression(c[j])],
-            Expression[Expression(vars[i])^Int(M[i, j]) for i in eachindex(vars) if M[i, j] != 0]))
-        for j in eachindex(c)
+    return dag_sum(
+        dag_prod(
+            vcat(
+                Expression[Expression(c[j])],
+                Expression[Expression(vars[i])^Int(M[i, j]) for i in eachindex(vars) if M[i, j] != 0]
+            )
+        )
+            for j in eachindex(c)
     )
 end
 
@@ -402,7 +434,7 @@ coefficients(f::Symbolic, vars::AbstractVector{Variable}; expanded::Bool = false
 
 function degree(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
-    _poly_direct_deg_range(poly, gens, vars)[2]
+    return _poly_direct_deg_range(poly, gens, vars)[2]
 end
 degrees(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable} = variables(fs); expanded::Bool = false) =
     [degree(f, vars; expanded) for f in fs]
@@ -410,30 +442,32 @@ degrees(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable} = variabl
 function is_homogeneous(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
     lo, hi = _poly_direct_deg_range(poly, gens, vars)
-    lo == hi
+    return lo == hi
 end
 
 function monomials_exponents(n::Integer, d::Integer; affine::Bool = true)
     pred = affine ? (x -> sum(x) <= d) : (x -> sum(x) == d)
-    sort!([collect(Int, e) for e in Iterators.filter(pred, Iterators.product(Iterators.repeated(0:d, n)...))]; lt = td_order)
+    return sort!([collect(Int, e) for e in Iterators.filter(pred, Iterators.product(Iterators.repeated(0:d, n)...))]; lt = td_order)
 end
 
 function monomials(vars::AbstractVector{<:Symbolic}, d::Integer; affine::Bool = true, homogeneous::Bool = !affine)
     n = length(vars)
-    [dag_prod(Expression(vars[i])^e[i] for i = 1:n if e[i] != 0)
-     for e in monomials_exponents(n, d; affine = !homogeneous)]
+    return [
+        dag_prod(Expression(vars[i])^e[i] for i in 1:n if e[i] != 0)
+            for e in monomials_exponents(n, d; affine = !homogeneous)
+    ]
 end
 
 function dense_poly(vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false, coeff_name::Symbol = gensym(:c))
     M = monomials(vars, d; affine = !homogeneous)
-    c = [Variable(coeff_name, i) for i = 1:length(M)]
-    dag_sum(c[i] * M[i] for i in eachindex(M)), c
+    c = [Variable(coeff_name, i) for i in 1:length(M)]
+    return dag_sum(c[i] * M[i] for i in eachindex(M)), c
 end
 
 function coeffs_as_dense_poly(f::Symbolic, vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false)
     vvars = Variable[v isa Variable ? v : error("Expected Variable") for v in vars]
     D = to_dict(f, vvars)
-    _narrow_array([haskey(D, e) ? to_number(D[e]) : 0 for e in monomials_exponents(length(vvars), d; affine = !homogeneous)])
+    return _narrow_array([haskey(D, e) ? to_number(D[e]) : 0 for e in monomials_exponents(length(vvars), d; affine = !homogeneous)])
 end
 
 rand_poly(::Type{T}, vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false) where {T} =
@@ -445,44 +479,50 @@ rand_poly(vars::AbstractVector{<:Symbolic}, d::Integer; kwargs...) = rand_poly(C
 ####################################
 
 function _den_factor_pows(id::Int32)
-    dnd = _node(id); pows = Dict{Int32,Int64}(); c_den::LitNum = Int64(1)
+    dnd = _node(id); pows = Dict{Int32, Int64}(); c_den::LitNum = Int64(1)
     if dnd.kind === NK_MUL
         c_den = dnd.num
-        for (bid, bexp) in dnd.mul_factors; pows[bid] = bexp; end
+        for (bid, bexp) in dnd.mul_factors
+            pows[bid] = bexp
+        end
     elseif dnd.kind === NK_NUM
         c_den = dnd.num
     elseif id != ID_ONE
         pows[id] = 1
     end
-    c_den, pows
+    return c_den, pows
 end
 
 function get_num_den(expr::Symbolic)
     id = Expression(expr).id; nd = _node(id)
     if nd.kind === NK_ADD
-        terms = Tuple{Expression,Expression}[]
+        terms = Tuple{Expression, Expression}[]
         lit_iszero(nd.num) || push!(terms, (Expression(nd.num), one(Expression)))
         for (tid, tc) in nd.add_terms
             n, d = get_num_den(_expr_from_id(tid))
             push!(terms, (Expression(tc) * n, d))
         end
         isempty(terms) && return (zero(Expression), one(Expression))
-        max_powers = Dict{Int32,Int64}()
+        max_powers = Dict{Int32, Int64}()
         all_unit_den = true
         for (_, den) in terms
             den.id == ID_ONE && continue
             all_unit_den = false
             _, dpows = _den_factor_pows(den.id)
-            for (bid, bexp) in dpows; max_powers[bid] = max(get(max_powers, bid, 0), bexp); end
+            for (bid, bexp) in dpows
+                max_powers[bid] = max(get(max_powers, bid, 0), bexp)
+            end
         end
         all_unit_den && return (Expression(expr), one(Expression))
-        Q_coeff = Ref{LitNum}(Int64(1)); Q_facs = Tuple{Int32,Int64}[]
-        for (b, p) in max_powers; p > 0 && _push_mul_operand!(Q_coeff, Q_facs, b, p); end
+        Q_coeff = Ref{LitNum}(Int64(1)); Q_facs = Tuple{Int32, Int64}[]
+        for (b, p) in max_powers
+            p > 0 && _push_mul_operand!(Q_coeff, Q_facs, b, p)
+        end
         Q = _expr_from_id(_make_mul(Q_coeff[], Q_facs))
         P_terms = Expression[]
         for (n, d) in terms
             c_den, d_pows = _den_factor_pows(d.id)
-            mc = Ref{LitNum}(lit_div(Int64(1), c_den)); mfacs = Tuple{Int32,Int64}[]
+            mc = Ref{LitNum}(lit_div(Int64(1), c_den)); mfacs = Tuple{Int32, Int64}[]
             for (b, p) in max_powers
                 rem_p = p - get(d_pows, b, 0)
                 rem_p > 0 && _push_mul_operand!(mc, mfacs, b, rem_p)
@@ -505,20 +545,20 @@ function get_num_den(expr::Symbolic)
         end
         return (dag_prod(P_facs), isempty(Q_facs) ? one(Expression) : dag_prod(Q_facs))
     end
-    (_expr_from_id(id), one(Expression))
+    return (_expr_from_id(id), one(Expression))
 end
 
-is_polynomial(ex::Symbolic) = _is_poly_dag!(Dict{Int32,Bool}(), Expression(ex).id)
+is_polynomial(ex::Symbolic) = _is_poly_dag!(Dict{Int32, Bool}(), Expression(ex).id)
 is_polynomial(fs::AbstractArray{<:Symbolic}) = all(is_polynomial, fs)
 
-function _is_poly_dag!(memo::Dict{Int32,Bool}, id::Int32)
+function _is_poly_dag!(memo::Dict{Int32, Bool}, id::Int32)
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     ok = nd.kind in (NK_NUM, NK_CONST, NK_VAR) ? true :
-         nd.kind === NK_ADD ? all(((tid, _),) -> _is_poly_dag!(memo, tid), nd.add_terms) :
-         nd.kind === NK_MUL ? all(((bid, bexp),) -> (bexp > 0 ? _is_poly_dag!(memo, bid) : _node(bid).kind === NK_NUM), nd.mul_factors) :
-         isempty(variables(_expr_from_id(id)))
-    memo[id] = ok
+        nd.kind === NK_ADD ? all(((tid, _),) -> _is_poly_dag!(memo, tid), nd.add_terms) :
+        nd.kind === NK_MUL ? all(((bid, bexp),) -> (bexp > 0 ? _is_poly_dag!(memo, bid) : _node(bid).kind === NK_NUM), nd.mul_factors) :
+        isempty(variables(_expr_from_id(id)))
+    return memo[id] = ok
 end
 
 #########################################################
@@ -527,12 +567,12 @@ end
 
 struct _HTerm
     coeff::LitNum
-    other::Vector{Tuple{Int32,Int64}}
-    syms::Dict{Int32,Int64}
+    other::Vector{Tuple{Int32, Int64}}
+    syms::Dict{Int32, Int64}
 end
 
 Base.@nospecializeinfer function _extract_hterm(tid::Int32, @nospecialize(tc::LitNum))
-    nd = _node(tid); syms = Dict{Int32,Int64}(); other = Tuple{Int32,Int64}[]; c = tc
+    nd = _node(tid); syms = Dict{Int32, Int64}(); other = Tuple{Int32, Int64}[]; c = tc
     if nd.kind === NK_VAR
         syms[tid] = 1
     elseif nd.kind === NK_MUL
@@ -548,17 +588,19 @@ end
 
 function _rebuild_hterm(t::_HTerm)
     facs = copy(t.other)
-    for (vid, p) in t.syms; p > 0 && push!(facs, (vid, p)); end
-    _expr_from_id(_make_mul(t.coeff, facs))
+    for (vid, p) in t.syms
+        p > 0 && push!(facs, (vid, p))
+    end
+    return _expr_from_id(_make_mul(t.coeff, facs))
 end
 
 function _shift_hterm(t::_HTerm, vid::Int32, delta::Int64)
     s2 = copy(t.syms)
     s2[vid] == delta ? delete!(s2, vid) : (s2[vid] -= delta)
-    _HTerm(t.coeff, t.other, s2)
+    return _HTerm(t.coeff, t.other, s2)
 end
 
-function _most_frequent_variable(counts::Dict{Int32,Int}, prefer::Set{Int32})
+function _most_frequent_variable(counts::Dict{Int32, Int}, prefer::Set{Int32})
     best_v, best_c, best_pref, best_name = Int32(0), 1, false, ""
     for (vid, cnt) in counts
         cnt <= 1 && continue
@@ -567,13 +609,13 @@ function _most_frequent_variable(counts::Dict{Int32,Int}, prefer::Set{Int32})
             best_v, best_c, best_pref, best_name = vid, cnt, pr, nm
         end
     end
-    best_v
+    return best_v
 end
 
 function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int32})
     isempty(terms) && return zero(Expression)
     length(terms) == 1 && return _rebuild_hterm(terms[1])
-    counts = Dict{Int32,Int}()
+    counts = Dict{Int32, Int}()
     for t in terms, (vid, k) in t.syms
         k > 0 && (counts[vid] = get(counts, vid, 0) + 1)
     end
@@ -600,14 +642,16 @@ function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int32})
         end
     end
     prod_ex = (_expr_from_id(best_v))^minp * _horner_terms(_HTerm[_shift_hterm(t, best_v, minp) for t in with_v], prefer)
-    isempty(without_v) ? prod_ex : (prod_ex + _horner_terms(without_v, prefer))
+    return isempty(without_v) ? prod_ex : (prod_ex + _horner_terms(without_v, prefer))
 end
 
 horner(ex::Symbolic, vars::AbstractVector{Variable} = variables(ex)) =
-    _horner_dag!(Dict{Int32,Expression}(), Expression(ex).id, Set{Int32}(v.expr_id for v in vars))
+    _horner_dag!(Dict{Int32, Expression}(), Expression(ex).id, Set{Int32}(v.expr_id for v in vars))
 
-Base.@nospecializeinfer function _collect_flat_add_terms!(offset::Base.RefValue{LitNum}, out::Vector{Tuple{Int32,LitNum}},
-        id::Int32, @nospecialize(scale::LitNum))
+Base.@nospecializeinfer function _collect_flat_add_terms!(
+        offset::Base.RefValue{LitNum}, out::Vector{Tuple{Int32, LitNum}},
+        id::Int32, @nospecialize(scale::LitNum)
+    )
     nd = _node(id)
     if nd.kind === NK_ADD
         lit_iszero(nd.num) || (offset[] = lit_add(offset[], lit_mul(scale, nd.num)))
@@ -622,17 +666,17 @@ Base.@nospecializeinfer function _collect_flat_add_terms!(offset::Base.RefValue{
     end
 end
 
-function _horner_dag!(memo::Dict{Int32,Expression}, id::Int32, prefer::Set{Int32})
+function _horner_dag!(memo::Dict{Int32, Expression}, id::Int32, prefer::Set{Int32})
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     res = if nd.kind === NK_ADD
-        offset = Ref{LitNum}(Int64(0)); flat = Tuple{Int32,LitNum}[]
+        offset = Ref{LitNum}(Int64(0)); flat = Tuple{Int32, LitNum}[]
         _collect_flat_add_terms!(offset, flat, id, Int64(1))
         if length(flat) > 1
             sort!(flat; by = first)
-            merged = Tuple{Int32,LitNum}[]; sizehint!(merged, length(flat))
+            merged = Tuple{Int32, LitNum}[]; sizehint!(merged, length(flat))
             cur_id, cur_c = flat[1]
-            for k = 2:length(flat)
+            for k in 2:length(flat)
                 tid, tc = flat[k]
                 if tid == cur_id
                     cur_c = lit_add(cur_c, tc)
@@ -647,10 +691,14 @@ function _horner_dag!(memo::Dict{Int32,Expression}, id::Int32, prefer::Set{Int32
         terms = _HTerm[_extract_hterm(_horner_dag!(memo, tid, prefer).id, tc) for (tid, tc) in flat]
         Expression(offset[]) + _horner_terms(terms, prefer)
     elseif nd.kind === NK_MUL
-        dag_prod(vcat(Expression[Expression(nd.num)],
-            Expression[_horner_dag!(memo, bid, prefer)^bexp for (bid, bexp) in nd.mul_factors]))
+        dag_prod(
+            vcat(
+                Expression[Expression(nd.num)],
+                Expression[_horner_dag!(memo, bid, prefer)^bexp for (bid, bexp) in nd.mul_factors]
+            )
+        )
     else
         _expr_from_id(id)
     end
-    memo[id] = res
+    return memo[id] = res
 end

@@ -33,7 +33,7 @@ tier_c_multistart_systems() = tier_systems(("tier_c",))
 
 function _tier_c_cache_path(path_or_name::AbstractString, dir = TIER_C_MULTISTART_DIR)
     nm = replace(basename(String(path_or_name)), ".toml" => "", ".jls" => "")
-    joinpath(dir, nm * ".jls")
+    return joinpath(dir, nm * ".jls")
 end
 
 """
@@ -46,7 +46,7 @@ system name, e.g. `"cayley_4nodal_cubic_27_lines"`, or relpath
 function load_tier_c_multistart(path_or_name::AbstractString; dir = TIER_C_MULTISTART_DIR)
     p = _tier_c_cache_path(path_or_name, dir)
     isfile(p) || error("Missing Class C multi-start cache file: $p")
-    deserialize(p)
+    return deserialize(p)
 end
 
 """
@@ -89,9 +89,9 @@ Return a flat ordered list of all `(system, version)` instances across the Class
 subset of `versions` to filter.
 """
 function tier_c_multistart_entries(;
-    versions = TIER_C_VERSIONS,
-    systems::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
-)
+        versions = TIER_C_VERSIONS,
+        systems::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    )
     rps = systems === nothing ? tier_c_multistart_systems() : String.(systems)
     out = NamedTuple[]
     sizehint!(out, length(rps) * length(versions))
@@ -99,25 +99,27 @@ function tier_c_multistart_entries(;
         rec = load_tier_c_multistart(rp)
         for ver in versions
             v = getproperty(rec.versions, ver)
-            push!(out, (;
-                id = "$(rec.name)__$(ver)",
-                name = rec.name,
-                relpath = rec.system,
-                version = ver,
-                kind = rec.kind,
-                vars = rec.vars,
-                params = rec.params,
-                p0 = v.p0,
-                p1 = rec.p1,
-                S0 = v.S0,
-                generic_count = rec.generic_count,
-                source = v.source,
-                seed = v.seed,
-                max_rel_res = v.max_rel_res,
-                min_sigma = v.min_sigma,
-                min_pair_dist = v.min_pair_dist,
-                hc_ref = v.hc_ref,
-            ))
+            push!(
+                out, (;
+                    id = "$(rec.name)__$(ver)",
+                    name = rec.name,
+                    relpath = rec.system,
+                    version = ver,
+                    kind = rec.kind,
+                    vars = rec.vars,
+                    params = rec.params,
+                    p0 = v.p0,
+                    p1 = rec.p1,
+                    S0 = v.S0,
+                    generic_count = rec.generic_count,
+                    source = v.source,
+                    seed = v.seed,
+                    max_rel_res = v.max_rel_res,
+                    min_sigma = v.min_sigma,
+                    min_pair_dist = v.min_pair_dist,
+                    hc_ref = v.hc_ref,
+                )
+            )
         end
     end
     return out
@@ -132,12 +134,12 @@ is supplied (e.g. `coefficient_scales` for badly-scaled coefficient families), a
 returns the weighted cosines in normalized coefficient space.
 """
 function tier_c_approach_metrics(
-    p0_v0::AbstractVector{<:Number},
-    p0_v1::AbstractVector{<:Number},
-    p0_v2::AbstractVector{<:Number},
-    p1::AbstractVector{<:Number};
-    weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
-)
+        p0_v0::AbstractVector{<:Number},
+        p0_v1::AbstractVector{<:Number},
+        p0_v2::AbstractVector{<:Number},
+        p1::AbstractVector{<:Number};
+        weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    )
     d0 = ComplexF64.(p0_v0) .- ComplexF64.(p1)
     d1 = ComplexF64.(p0_v1) .- ComplexF64.(p1)
     d2 = ComplexF64.(p0_v2) .- ComplexF64.(p1)

@@ -14,11 +14,18 @@ function trace_trials()
         for limit in (5, 30)
             R = monodromy_solve(F, P[1], L; workers = 1, seed, max_loops_no_progress = limit)
             check = verify_completeness(R; workers = 1)
-            println(join((seed, limit, nsolutions(R), is_complete(R), check,
-                join(length.(d.components), ","), all(d.verified)), '\t'))
+            println(
+                join(
+                    (
+                        seed, limit, nsolutions(R), is_complete(R), check,
+                        join(length.(d.components), ","), all(d.verified),
+                    ), '\t'
+                )
+            )
             flush(stdout)
         end
     end
+    return
 end
 
 trace_trials()

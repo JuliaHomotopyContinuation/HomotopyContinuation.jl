@@ -23,8 +23,10 @@
         u3 = (-a_l + sd2) / (2 * b_l); v3 = u3^2
         u4 = (-a_l - sd2) / (2 * b_l); v4 = u4^2
         W0 = [ComplexF64[u1, v1], ComplexF64[u2, v2], ComplexF64[u3, v3], ComplexF64[u4, v4]]
-        dec = monodromy_decompose!(F_red, copy.(W0), L0;
-            certified_tracking = true, workers = 1, seed = 123)
+        dec = monodromy_decompose!(
+            F_red, copy.(W0), L0;
+            certified_tracking = true, workers = 1, seed = 123
+        )
         @test length(dec.components) == 2
         @test sort(length.(dec.components)) == [2, 2]
         @test all(dec.verified)
@@ -49,15 +51,19 @@
         b0_16 = 100.7 + 37.3im
         L0_16 = LinearSubspace(ComplexF64[1.0 1.0], ComplexF64[b0_16])
         x1_16 = ComplexF64[b0_16 / 2, b0_16 / 2]
-        dec_16 = monodromy_decompose!(F_1e16, [copy(x1_16)], L0_16;
-            certified_tracking = true, workers = 1, seed = 11)
+        dec_16 = monodromy_decompose!(
+            F_1e16, [copy(x1_16)], L0_16;
+            certified_tracking = true, workers = 1, seed = 11
+        )
         @test length(dec_16.components) == 1
         @test dec_16.trace_statuses == [:heuristic_complete]
 
-        tight = monodromy_decompose!(F_1e16, [copy(x1_16)], L0_16;
+        tight = monodromy_decompose!(
+            F_1e16, [copy(x1_16)], L0_16;
             certified_tracking = true, workers = 1, seed = 11,
-            max_loops_no_progress = 0, trace_tol = 1e-100)
-        @test only(tight.trace_errors) >= 1e-100
+            max_loops_no_progress = 0, trace_tol = 1.0e-100
+        )
+        @test only(tight.trace_errors) >= 1.0e-100
         @test !only(tight.verified)
         @test tight.trace_statuses == [:inconclusive]
 
@@ -68,15 +74,19 @@
             ComplexF64[p0_rs[2], p0_rs[1] / p0_rs[2]],
             ComplexF64[2 * p0_rs[2], p0_rs[1] / (2 * p0_rs[2])],
         ]
-        R_rs = monodromy_solve(F_red_sub, starts_rs, p0_rs;
-            max_loops_no_progress = 2, workers = 1, seed = 17)
+        R_rs = monodromy_solve(
+            F_red_sub, starts_rs, p0_rs;
+            max_loops_no_progress = 2, workers = 1, seed = 17
+        )
         @test nsolutions(R_rs) == 2
         vc_rs = verify_completeness(R_rs; certified_tracking = true, workers = 1)
         @test vc_rs.status !== :certified_incomplete
         @test vc_rs.status in (:heuristic_complete, :inconclusive)
 
-        R_sb_inc = monodromy_solve(F_subbez, [R_sb.solutions[1]], R_sb.parameters;
-            expected = 1, workers = 1, seed = 9)
+        R_sb_inc = monodromy_solve(
+            F_subbez, [R_sb.solutions[1]], R_sb.parameters;
+            expected = 1, workers = 1, seed = 9
+        )
         @test nsolutions(R_sb_inc) == 1
         vc_sb_inc = verify_completeness(R_sb_inc; certified_tracking = true, workers = 1)
         @test vc_sb_inc.status === :certified_incomplete
@@ -90,7 +100,7 @@
         end
         a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
         pool = MonodromyHomotopy.FiberPool(1, ComplexF64[])
-        MonodromyHomotopy._insert_pool_point!(pool, a.solution, a, HomotopyContinuationCore.NewtonEstimate(0., 0., 0., Inf), 0, 0)
+        MonodromyHomotopy._insert_pool_point!(pool, a.solution, a, HomotopyContinuationCore.NewtonEstimate(0.0, 0.0, 0.0, Inf), 0, 0)
         @test first(MonodromyHomotopy._compare_certified!(pool, 1, b, nothing)) == :undecided
         singular = HomotopyContinuationCore.certify_cache(InterpretedSystem(System([x^2], [x])))
         @test first(MonodromyHomotopy._compare_certified!(pool, 1, b, singular)) == :undecided
@@ -113,9 +123,11 @@
         starts = [[cis((π / 2 + 2π * k) / 9)] for k in 0:8]
         calls = Threads.Atomic{Int}(0)
         tag = _MonodromyDenseTag(calls)
-        M = monodromy_solve(G, starts, base; graph = :petal, workers = 2, seed = 41,
+        M = monodromy_solve(
+            G, starts, base; graph = :petal, workers = 2, seed = 41,
             max_loops_no_progress = 1, tracker_options = (; factorization = tag),
-            parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q)
+            parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q
+        )
         @test calls[] > 0
         @test M.statistics.tracked_paths == 27
         @test M.statistics.tracking_failures == 0

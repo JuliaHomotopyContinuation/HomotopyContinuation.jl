@@ -50,14 +50,14 @@ _cross(u, v) = [
 _skew(t) = [
     0     -t[3]  t[2];
     t[3]   0    -t[1];
-   -t[2]  t[1]   0
+    -t[2]  t[1]   0
 ]
 _tr(M) = sum(M[i, i] for i in 1:size(M, 1))
 _det2(A, r1, r2, c1, c2) = A[r1, c1] * A[r2, c2] - A[r1, c2] * A[r2, c1]
 function _det3(M)
-    M[1, 1] * (M[2, 2] * M[3, 3] - M[2, 3] * M[3, 2]) -
-    M[1, 2] * (M[2, 1] * M[3, 3] - M[2, 3] * M[3, 1]) +
-    M[1, 3] * (M[2, 1] * M[3, 2] - M[2, 2] * M[3, 1])
+    return M[1, 1] * (M[2, 2] * M[3, 3] - M[2, 3] * M[3, 2]) -
+        M[1, 2] * (M[2, 1] * M[3, 3] - M[2, 3] * M[3, 1]) +
+        M[1, 3] * (M[2, 1] * M[3, 2] - M[2, 2] * M[3, 1])
 end
 function _det_laplace(M)
     k = size(M, 1)
@@ -77,11 +77,11 @@ function _mat_mul(A, B)
     m, r = size(A)
     r2, n = size(B)
     @assert r == r2
-    [sum(A[i, k] * B[k, j] for k in 1:r) for i in 1:m, j in 1:n]
+    return [sum(A[i, k] * B[k, j] for k in 1:r) for i in 1:m, j in 1:n]
 end
 function _mat_vec(A, v)
     m, r = size(A)
-    [sum(A[i, k] * v[k] for k in 1:r) for i in 1:m]
+    return [sum(A[i, k] * v[k] for k in 1:r) for i in 1:m]
 end
 _mat_T(A) = [A[j, i] for i in 1:size(A, 2), j in 1:size(A, 1)]
 
@@ -108,7 +108,7 @@ function _alg_nullspace(A::AbstractMatrix{ComplexF64})
     # Wait: svd(A) returns A = U * Diagonal(S) * Vt where Vt = V', so columns of V are
     # right singular vectors: A * v = 0 <=> conj(row of Vt) = v! Yes! A * V[:, k] == 0!)
     F = svd(A; full = true)
-    r = count(s -> s > 1e-10 * max(1.0, F.S[1]), F.S)
+    r = count(s -> s > 1.0e-10 * max(1.0, F.S[1]), F.S)
     return Matrix{ComplexF64}(F.V[:, (r + 1):end])
 end
 
@@ -132,7 +132,7 @@ function _load_toml_equations(relpath::String, Variable; root = DECOMP_ROOT)
     d = TOML.parsefile(joinpath(root, relpath))
     vnames = Symbol.(d["variables"])
     vars = [Variable(v) for v in vnames]
-    env = Dict{Symbol,Any}(vnames[i] => vars[i] for i in eachindex(vars))
+    env = Dict{Symbol, Any}(vnames[i] => vars[i] for i in eachindex(vars))
     eqs = [_eval_ast(Meta.parse(s), env) for s in d["equations"]]
     return (; d, vars, eqs)
 end
@@ -149,8 +149,10 @@ end
 # Append d parameterized affine linear slices (+ optional 1 projective chart) to a variety V
 # Parameter layout: for each slice j = 1..d, (a_{j,1},...,a_{j,n}, b_j);
 # if projective=true, chart c_1*x_1 + ... + c_n*x_n - 1 = 0 with fixed generic c_0 (or parameterized)
-function _slice_variety(eqs, vars, d::Int, x0::Vector{ComplexF64}, Variable, System;
-                        projective::Bool = false, rng = MersenneTwister(1))
+function _slice_variety(
+        eqs, vars, d::Int, x0::Vector{ComplexF64}, Variable, System;
+        projective::Bool = false, rng = MersenneTwister(1)
+    )
     n = length(vars)
     params = Any[]
     slice_eqs = Any[]
@@ -195,8 +197,10 @@ function build_twisted_cubic_slice(Variable, System; rng = MersenneTwister(1))
     t0 = _rc(rng)
     x0 = ComplexF64[1, t0, t0^2, t0^3]
     res = _slice_variety(eqs, vars, 1, x0, Variable, System; projective = true, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => [2, 2, 2, 1, 1]))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => [2, 2, 2, 1, 1]),
+    )
 end
 
 function build_seiler_prime_curve_slice(Variable, System; rng = MersenneTwister(2))
@@ -205,32 +209,36 @@ function build_seiler_prime_curve_slice(Variable, System; rng = MersenneTwister(
     t0 = _rc(rng)
     x0 = ComplexF64[t0^2, t0 - t0^3, t0^3]
     res = _slice_variety(loaded.eqs, loaded.vars, 1, x0, Variable, System; projective = false, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => [2, 2, 2, 1]))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => [2, 2, 2, 1]),
+    )
 end
 
 function build_eigenvector_pencil_n4_slice(Variable, System; rng = MersenneTwister(3))
     # arXiv:2606.20432 Prop. 2.2: 4 cubics (3x3 minors of [H1*x | H2*x | x]) + 1 slice + 1 chart = 6x4, 6 roots
     # Exact matrices from benchmarks/decomposition/surfaces_curves/eigenvector_pencil_n4_sextic.toml
     H1 = ComplexF64[
-         1  2 -1  0;
-         0 -2  1  3;
-         2  0  1 -1;
+        1  2 -1  0;
+        0 -2  1  3;
+        2  0  1 -1;
         -1  1  2  2
     ]
     H2 = ComplexF64[
-         0 -1  2  1;
-         3  1  0 -2;
+        0 -1  2  1;
+        3  1  0 -2;
         -1  2 -1  1;
-         1  0 -2  3
+        1  0 -2  3
     ]
     loaded = _load_toml_equations("surfaces_curves/eigenvector_pencil_n4_sextic.toml", Variable)
     mu0 = _rc(rng)
     ev = eigen(H1 + mu0 * H2)
     x0 = ComplexF64.(ev.vectors[:, 1])
     res = _slice_variety(loaded.eqs, loaded.vars, 1, x0, Variable, System; projective = true, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 6, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => [3, 3, 3, 3, 1, 1]))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 6, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => [3, 3, 3, 3, 1, 1]),
+    )
 end
 
 function build_minors_3x5_linear(Variable, System; rng = MersenneTwister(4))
@@ -255,9 +263,11 @@ function build_minors_3x5_linear(Variable, System; rng = MersenneTwister(4))
     A0_0 = R2 - x0[1] * A1_0 - x0[2] * A2_0 - x0[3] * A3_0
     p0 = vcat(vec(A0_0), vec(A1_0), vec(A2_0), vec(A3_0))
     p1 = _rc(rng, length(params))
-    return (; F, m = 10, n = 3, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 10, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => fill(3, 10), :squared_bezout => 27))
+    return (;
+        F, m = 10, n = 3, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 10, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => fill(3, 10), :squared_bezout => 27),
+    )
 end
 
 function build_five_point_demazure_reduced(Variable, System; rng = MersenneTwister(5))
@@ -284,9 +294,11 @@ function build_five_point_demazure_reduced(Variable, System; rng = MersenneTwist
     E4_0 = E0 - x0[1] * E1_0 - x0[2] * E2_0 - x0[3] * E3_0
     p0 = vcat(vec(E1_0), vec(E2_0), vec(E3_0), vec(E4_0))
     p1 = _rc(rng, length(params))
-    return (; F, m = 9, n = 3, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 10, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => fill(3, 9), :squared_bezout => 27))
+    return (;
+        F, m = 9, n = 3, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 10, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => fill(3, 9), :squared_bezout => 27),
+    )
 end
 
 function build_five_point_demazure_full(Variable, System; rng = MersenneTwister(6))
@@ -316,9 +328,11 @@ function build_five_point_demazure_full(Variable, System; rng = MersenneTwister(
     u0 = [R0 * v0[i] + t0 for i in 1:5]
     p0 = vcat(vcat(u0...), vcat(v0...), c0)
     p1 = _rc(rng, length(params))
-    return (; F, m = 16, n = 9, k = length(params), x0 = vec(E0), p0, p1, p_inconsistent = nothing,
-            expected_roots = 10, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => vcat(fill(3, 10), fill(1, 6))))
+    return (;
+        F, m = 16, n = 9, k = length(params), x0 = vec(E0), p0, p1, p_inconsistent = nothing,
+        expected_roots = 10, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => vcat(fill(3, 10), fill(1, 6))),
+    )
 end
 
 # ---------------------------------------------------------------------------
@@ -363,9 +377,11 @@ function _build_five_point_Rt_impl(Variable, System; redundant::Bool = false, rn
         H = (2 / _dot(tv, tv)) * (tv * transpose(tv)) - Matrix{eltype(x)}(I, 3, 3)
         return vcat(x[1:2], vec(H * Rm))
     end
-    return (; F, m = length(eqs), n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 20, group_action = twisted_pair,
-            extra = Dict{Symbol,Any}(:galois_group => "C_2^9 ⋊ S_10", :orbits => 10))
+    return (;
+        F, m = length(eqs), n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 20, group_action = twisted_pair,
+        extra = Dict{Symbol, Any}(:galois_group => "C_2^9 ⋊ S_10", :orbits => 10),
+    )
 end
 
 build_five_point_Rt(Variable, System; rng = MersenneTwister(7)) =
@@ -417,9 +433,11 @@ function build_six_point_radial_distortion(Variable, System; rng = MersenneTwist
     x0 = vcat(vec(E0), [lam0])
     p0 = vcat(vcat(xp0...), vcat(yp0...), c0)
     p1 = _rc(rng, length(params))
-    return (; F, m = 16, n = 10, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 52, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => vcat(fill(3, 9), fill(4, 6), [1])))
+    return (;
+        F, m = 16, n = 10, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 52, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => vcat(fill(3, 9), fill(4, 6), [1])),
+    )
 end
 
 function _projective_3view_cameras(Variable)
@@ -513,9 +531,11 @@ function build_projective_2pt_6line(Variable, System; rng = MersenneTwister(10))
         end
     end
     p1 = _rc(rng, length(params))
-    return (; F, m = 36, n = 18, k = length(params), x0 = vcat(a0, b0), p0, p1,
-            p_inconsistent = nothing, expected_roots = 7, group_action = nothing,
-            extra = Dict{Symbol,Any}(:squared_bezout => 2^18))
+    return (;
+        F, m = 36, n = 18, k = length(params), x0 = vcat(a0, b0), p0, p1,
+        p_inconsistent = nothing, expected_roots = 7, group_action = nothing,
+        extra = Dict{Symbol, Any}(:squared_bezout => 2^18),
+    )
 end
 
 function build_projective_9line_3view(Variable, System; rng = MersenneTwister(11))
@@ -548,9 +568,11 @@ function build_projective_9line_3view(Variable, System; rng = MersenneTwister(11
         end
     end
     p1 = _rc(rng, length(params))
-    return (; F, m = 36, n = 18, k = length(params), x0 = vcat(a0, b0), p0, p1,
-            p_inconsistent = nothing, expected_roots = 36, group_action = nothing,
-            extra = Dict{Symbol,Any}(:squared_bezout => 2^18))
+    return (;
+        F, m = 36, n = 18, k = length(params), x0 = vcat(a0, b0), p0, p1,
+        p_inconsistent = nothing, expected_roots = 36, group_action = nothing,
+        extra = Dict{Symbol, Any}(:squared_bezout => 2^18),
+    )
 end
 
 function _calibrated_3view_setup(Variable)
@@ -592,8 +614,10 @@ function build_calibrated_3collinear_1pt(Variable, System; rng = MersenneTwister
     pts_w = [[w[v][1], w[v][2], (1 - sv[v]) * w[v][1] + sv[v] * w[v][2], w[v][3]] for v in 1:3]
     eqs = Any[]
     for i in 1:4
-        M = _point_red_2x4(R2, t2, R3, t3, Any[pts_u[1][i], pts_w[1][i], 1],
-                           pts_u[2][i], pts_w[2][i], pts_u[3][i], pts_w[3][i])
+        M = _point_red_2x4(
+            R2, t2, R3, t3, Any[pts_u[1][i], pts_w[1][i], 1],
+            pts_u[2][i], pts_w[2][i], pts_u[3][i], pts_w[3][i]
+        )
         append!(eqs, _all_2x2_minors(M))
     end
     F = _make_sys(eqs, vars, params, Variable, System)
@@ -613,9 +637,11 @@ function build_calibrated_3collinear_1pt(Variable, System; rng = MersenneTwister
         append!(p0, [u1, w1, u2, w2, u4, w4, s0])
     end
     p1 = _rc(rng, length(params))
-    return (; F, m = 24, n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 64, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => fill(3, 24)))
+    return (;
+        F, m = 24, n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 64, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => fill(3, 24)),
+    )
 end
 
 function build_rolling_shutter_7pt_linear(Variable, System; rng = MersenneTwister(13))
@@ -672,9 +698,11 @@ function build_rolling_shutter_7pt_linear(Variable, System; rng = MersenneTwiste
     x0 = vcat(vec(R0), ComplexF64[t21_0, t22_0, s1_0, s2_0])
     p0 = vcat(ComplexF64[b1_0, b2_0], v1_0, u1_0, v2_0, u2_0)
     p1 = _rc(rng, length(params))
-    return (; F, m = 14, n = 13, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 140, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => vcat(fill(2, 6), [3], fill(2, 7))))
+    return (;
+        F, m = 14, n = 13, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 140, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => vcat(fill(2, 6), [3], fill(2, 7))),
+    )
 end
 
 function build_cleveland_3pt_1line(Variable, System; rng = MersenneTwister(14))
@@ -723,9 +751,11 @@ function build_cleveland_3pt_1line(Variable, System; rng = MersenneTwister(14))
         push!(p0, lv[1] / lv[3], lv[2] / lv[3])
     end
     p1 = _rc(rng, length(params))
-    return (; F, m = 22, n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 216, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => vcat(fill(3, 21), [4])))
+    return (;
+        F, m = 22, n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 216, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => vcat(fill(3, 21), [4])),
+    )
 end
 
 function build_chicago_3pt_2line(Variable, System; rng = MersenneTwister(15))
@@ -743,12 +773,14 @@ function build_chicago_3pt_2line(Variable, System; rng = MersenneTwister(15))
             push!(us[v], uv); push!(ws[v], wv)
             push!(params, uv, wv)
         end
-        M = _point_red_2x4(R2, t2, R3, t3, Any[us[1][i], ws[1][i], 1],
-                           us[2][i], ws[2][i], us[3][i], ws[3][i])
+        M = _point_red_2x4(
+            R2, t2, R3, t3, Any[us[1][i], ws[1][i], 1],
+            us[2][i], ws[2][i], us[3][i], ws[3][i]
+        )
         append!(eqs, _all_2x2_minors(M))
     end
     alphas = [Variable(Symbol("al_$v")) for v in 1:3]
-    betas  = [Variable(Symbol("be_$v")) for v in 1:3]
+    betas = [Variable(Symbol("be_$v")) for v in 1:3]
     append!(params, alphas); append!(params, betas)
     for (j, slopes) in ((1, alphas), (2, betas))
         l1 = Any[1, slopes[1], -(us[1][j] + slopes[1] * ws[1][j])]
@@ -777,9 +809,11 @@ function build_chicago_3pt_2line(Variable, System; rng = MersenneTwister(15))
     end
     append!(p0, al0); append!(p0, be0)
     p1 = _rc(rng, length(params))
-    return (; F, m = 20, n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 312, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => vcat(fill(3, 18), [4, 4])))
+    return (;
+        F, m = 20, n = 11, k = length(params), x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 312, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => vcat(fill(3, 18), [4, 4])),
+    )
 end
 
 # ---------------------------------------------------------------------------
@@ -792,8 +826,10 @@ function build_c3z3_quiver_moduli_slice(Variable, System; rng = MersenneTwister(
     v = _rc(rng, 3)
     x0 = vcat(v, _rc(rng) .* v, _rc(rng) .* v) # collinear triple (v, αv, βv)
     res = _slice_variety(loaded.eqs, loaded.vars, 5, x0, Variable, System; projective = false, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 6, group_action = nothing,
-            extra = Dict{Symbol,Any}(:degrees => vcat(fill(2, 9), fill(1, 5))))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 6, group_action = nothing,
+        extra = Dict{Symbol, Any}(:degrees => vcat(fill(2, 9), fill(1, 5))),
+    )
 end
 
 function build_grassmann_gr24_ed_11(Variable, System; rng = MersenneTwister(17))
@@ -810,7 +846,7 @@ function build_grassmann_gr24_ed_11(Variable, System; rng = MersenneTwister(17))
         Q[j, i] = qvars[idx]
     end
     X = Any[
-         0     x[1]  x[2]  x[3];
+        0     x[1]  x[2]  x[3];
         -x[1]  0     x[4]  x[5];
         -x[2] -x[4]  0     x[6];
         -x[3] -x[5] -x[6]  0
@@ -856,7 +892,7 @@ function build_grassmann_gr24_ed_11(Variable, System; rng = MersenneTwister(17))
     # Fabricate Q0 so row1(x0, Q0) ∈ span{row2(x0), row3(x0), h1, h2}
     # Build linear map L: q (10) -> upper-tri(X0*Q + Q*X0) (6)
     X0 = ComplexF64[
-         0     x0[1]  x0[2]  x0[3];
+        0     x0[1]  x0[2]  x0[3];
         -x0[1]  0     x0[4]  x0[5];
         -x0[2] -x0[4]  0     x0[6];
         -x0[3] -x0[5] -x0[6]  0
@@ -879,9 +915,11 @@ function build_grassmann_gr24_ed_11(Variable, System; rng = MersenneTwister(17))
     sol_aug = N_aug * _rc(rng, size(N_aug, 2))
     p0 = sol_aug[1:10]
     p1 = _rc(rng, 10)
-    return (; F, m = 10, n = 6, k = 10, x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = 12, group_action = nothing,
-            extra = Dict{Symbol,Any}(:formula => "2*d1*d2*(d1^2+d2^2+d1*d2+3) = 12"))
+    return (;
+        F, m = 10, n = 6, k = 10, x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = 12, group_action = nothing,
+        extra = Dict{Symbol, Any}(:formula => "2*d1*d2*(d1^2+d2^2+d1*d2+3) = 12"),
+    )
 end
 
 function build_hilbert_gr26_slice(Variable, System; rng = MersenneTwister(18))
@@ -890,8 +928,10 @@ function build_hilbert_gr26_slice(Variable, System; rng = MersenneTwister(18))
     u, v = _rc(rng, 6), _rc(rng, 6)
     x0 = ComplexF64[u[i] * v[j] - u[j] * v[i] for i in 1:6 for j in (i + 1):6]
     res = _slice_variety(loaded.eqs, loaded.vars, 8, x0, Variable, System; projective = true, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 14, group_action = nothing,
-            extra = Dict{Symbol,Any}(:variety => "Gr(2,6) in P^14"))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 14, group_action = nothing,
+        extra = Dict{Symbol, Any}(:variety => "Gr(2,6) in P^14"),
+    )
 end
 
 function build_hilbert_hilb2_p2_slice(Variable, System; rng = MersenneTwister(19))
@@ -903,12 +943,16 @@ function build_hilbert_hilb2_p2_slice(Variable, System; rng = MersenneTwister(19
     u, v = v2(p), v2(q)
     x0 = ComplexF64[u[i] * v[j] - u[j] * v[i] for i in 1:6 for j in (i + 1):6]
     res = _slice_variety(loaded.eqs, loaded.vars, 4, x0, Variable, System; projective = true, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 21, group_action = nothing,
-            extra = Dict{Symbol,Any}(:variety => "Hilb^2(P^2) in P^14", :squared_bezout => 1024, :excess_roots => 1003))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 21, group_action = nothing,
+        extra = Dict{Symbol, Any}(:variety => "Hilb^2(P^2) in P^14", :squared_bezout => 1024, :excess_roots => 1003),
+    )
 end
 
-function _build_lowrank_ed_impl(p::Int, q::Int, r::Int, s::Int, expected_ed::Int, Variable, System;
-                                rng = MersenneTwister(20))
+function _build_lowrank_ed_impl(
+        p::Int, q::Int, r::Int, s::Int, expected_ed::Int, Variable, System;
+        rng = MersenneTwister(20)
+    )
     # arXiv:2010.15636 Tables 2-6: ED critical points on rank <= r matrices with diagonal zeros S = {(1,1)..(s,s)}
     # Normal-space bilinear + (r+1)x(r+1) minors: n = p*q, m = C(p,r+1)*C(q,r+1) + p^2 + q^2, k = p*q - s linear params
     Sset = Set((i, i) for i in 1:s)
@@ -981,9 +1025,11 @@ function _build_lowrank_ed_impl(p::Int, q::Int, r::Int, s::Int, expected_ed::Int
         end
     end
     p1 = _rc(rng, length(params))
-    return (; F, m = length(eqs), n = length(vars), k = length(params), x0, p0, p1,
-            p_inconsistent = nothing, expected_roots = expected_ed, group_action = nothing,
-            extra = Dict{Symbol,Any}(:matrix_size => (p, q), :rank => r, :zeros => s))
+    return (;
+        F, m = length(eqs), n = length(vars), k = length(params), x0, p0, p1,
+        p_inconsistent = nothing, expected_roots = expected_ed, group_action = nothing,
+        extra = Dict{Symbol, Any}(:matrix_size => (p, q), :rank => r, :zeros => s),
+    )
 end
 
 build_lowrank_ed_3x3_r2_s2(Variable, System; rng = MersenneTwister(20)) =
@@ -1013,20 +1059,20 @@ function build_skew6_rank4_slice(Variable, System; rng = MersenneTwister(22))
     # S[5,6] =  3y1 -2y2 -4y3 +5y4 +3
     coeffs = Dict(
         (1, 2) => [-4, -4, -4, -4, -4],
-        (1, 3) => [ 1,  4, -4, -1,  3],
-        (1, 4) => [-5,  1, -4,  2, -3],
-        (1, 5) => [ 4, -2, -4,  5,  4],
-        (1, 6) => [ 5, -5, -4, -3, -2],
-        (2, 3) => [-1,  3, -4,  1,  5],
-        (2, 4) => [ 4,  4, -4,  3, -1],
-        (2, 5) => [-2, -3, -4, -5,  6],
-        (2, 6) => [ 3,  5, -4, -2,  3],
-        (3, 4) => [-3,  2, -4,  1, -6],
-        (3, 5) => [ 2, -1, -4,  4,  1],
+        (1, 3) => [1, 4, -4, -1, 3],
+        (1, 4) => [-5, 1, -4, 2, -3],
+        (1, 5) => [4, -2, -4, 5, 4],
+        (1, 6) => [5, -5, -4, -3, -2],
+        (2, 3) => [-1, 3, -4, 1, 5],
+        (2, 4) => [4, 4, -4, 3, -1],
+        (2, 5) => [-2, -3, -4, -5, 6],
+        (2, 6) => [3, 5, -4, -2, 3],
+        (3, 4) => [-3, 2, -4, 1, -6],
+        (3, 5) => [2, -1, -4, 4, 1],
         (3, 6) => [-4, -4, -4, -4, -5],
-        (4, 5) => [ 1,  4, -4, -1,  2],
-        (4, 6) => [-5,  1, -4,  2, -4],
-        (5, 6) => [ 3, -2, -4,  5,  3],
+        (4, 5) => [1, 4, -4, -1, 2],
+        (4, 6) => [-5, 1, -4, 2, -4],
+        (5, 6) => [3, -2, -4, 5, 3],
     )
     function _Smat(y)
         M = zeros(ComplexF64, 6, 6)
@@ -1049,8 +1095,10 @@ function build_skew6_rank4_slice(Variable, System; rng = MersenneTwister(22))
     K = N / N[1:2, :]
     x0 = vcat(ComplexF64[y1, y2, y3, y4], K[3:6, 1], K[3:6, 2])
     res = _slice_variety(loaded.eqs, loaded.vars, 3, x0, Variable, System; projective = false, rng)
-    return (; res..., p_inconsistent = nothing, expected_roots = 45, group_action = nothing,
-            extra = Dict{Symbol,Any}(:bidegrees => (3, 6, 12, 24)))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 45, group_action = nothing,
+        extra = Dict{Symbol, Any}(:bidegrees => (3, 6, 12, 24)),
+    )
 end
 
 # ---------------------------------------------------------------------------
@@ -1107,9 +1155,11 @@ function _build_dipole_cluster_impl(N::Int, expected_generic::Int, Variable, Sys
     Nw = _alg_nullspace(Aw)
     p0 = Aw \ rhs + (size(Nw, 2) > 0 ? Nw * _rc(rng, size(Nw, 2)) : zeros(ComplexF64, k))
     p1 = _rc(rng, k)
-    return (; F, m = 4 * N, n = 3 * N, k, x0, p0, p1, p_inconsistent = nothing,
-            expected_roots = expected_generic, group_action = x -> -x,
-            extra = Dict{Symbol,Any}(:N => N, :syzygies => N, :symmetry => "Z2 polarity x -> -x"))
+    return (;
+        F, m = 4 * N, n = 3 * N, k, x0, p0, p1, p_inconsistent = nothing,
+        expected_roots = expected_generic, group_action = x -> -x,
+        extra = Dict{Symbol, Any}(:N => N, :syzygies => N, :symmetry => "Z2 polarity x -> -x"),
+    )
 end
 
 build_dipole_cluster_n2(Variable, System; rng = MersenneTwister(23)) =
@@ -1127,9 +1177,11 @@ function build_wampler_sommese_3lines(Variable, System; rng = MersenneTwister(25
     x, y = Variable(:x), Variable(:y)
     a, b, c = x - 1, y - 1, x + y - 3
     F = System([a * b, a * c, b * c]; variables = [x, y])
-    return (; F, m = 3, n = 2, k = 0, x0 = nothing, p0 = nothing, p1 = nothing,
-            p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
-            extra = Dict{Symbol,Any}(:exact_roots => [[1.0, 1.0], [1.0, 2.0], [2.0, 1.0]]))
+    return (;
+        F, m = 3, n = 2, k = 0, x0 = nothing, p0 = nothing, p1 = nothing,
+        p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
+        extra = Dict{Symbol, Any}(:exact_roots => [[1.0, 1.0], [1.0, 2.0], [2.0, 1.0]]),
+    )
 end
 
 function build_bassik_3dm_no_instance(Variable, System; rng = MersenneTwister(26))
@@ -1146,9 +1198,11 @@ function build_bassik_3dm_no_instance(Variable, System; rng = MersenneTwister(26
         L1 * (x2 - 1) + L2 * (x1 - 1) + L3 * (x2 - 1), # triple (2,1,2)
     ]
     F = System(eqs; variables = [x1, x2, s])
-    return (; F, m = 4, n = 3, k = 0, x0 = nothing, p0 = nothing, p1 = nothing,
-            p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
-            extra = Dict{Symbol,Any}(:exact_roots => [[1.0, 1.0, 1.0], [1.0, 1.0, 2.0], [1.0, 1.0, 3.0]]))
+    return (;
+        F, m = 4, n = 3, k = 0, x0 = nothing, p0 = nothing, p1 = nothing,
+        p_inconsistent = nothing, expected_roots = 3, group_action = nothing,
+        extra = Dict{Symbol, Any}(:exact_roots => [[1.0, 1.0, 1.0], [1.0, 1.0, 2.0], [1.0, 1.0, 3.0]]),
+    )
 end
 
 function build_unlabeled_sensing_q4(Variable, System; rng = MersenneTwister(27))
@@ -1158,12 +1212,12 @@ function build_unlabeled_sensing_q4(Variable, System; rng = MersenneTwister(27))
     x = [Variable(Symbol("x$i")) for i in 1:3]
     z = [Variable(Symbol("z$k")) for k in 1:4]
     A = Float64[
-         1  2 -1;
-         3 -1  2;
+        1  2 -1;
+        3 -1  2;
         -2  1  3;
-         2  3  1;
+        2  3  1;
         -1 -2  2;
-         1 -3 -1
+        1 -3 -1
     ]
     Ax = _mat_vec(A, x)
     eqs = [sum(Ax[i]^k for i in 1:6) - z[k] for k in 1:4]
@@ -1178,10 +1232,14 @@ function build_unlabeled_sensing_q4(Variable, System; rng = MersenneTwister(27))
     p1 = ComplexF64[sum(y1[i]^k for i in 1:6) for k in 1:4]
     # Generic inconsistent noisy target (off resultant hypersurface R(A, z) = 0)
     p_inc = p0 .+ ComplexF64[0.0, 0.0, 0.0, 0.5 + 0.3im]
-    return (; F, m = 4, n = 3, k = 4, x0, p0, p1, p_inconsistent = p_inc,
-            expected_roots = 1, group_action = nothing,
-            extra = Dict{Symbol,Any}(:square_roots => 6, :x1_true => x1_true,
-                                     :note => "Straight line p0->p1 leaves consistent hypersurface!"))
+    return (;
+        F, m = 4, n = 3, k = 4, x0, p0, p1, p_inconsistent = p_inc,
+        expected_roots = 1, group_action = nothing,
+        extra = Dict{Symbol, Any}(
+            :square_roots => 6, :x1_true => x1_true,
+            :note => "Straight line p0->p1 leaves consistent hypersurface!"
+        ),
+    )
 end
 
 function build_two_4simplex_gravity(Variable, System; rng = MersenneTwister(28))
@@ -1213,9 +1271,11 @@ function build_two_4simplex_gravity(Variable, System; rng = MersenneTwister(28))
     x0 = fill(beta, 14)
     p0 = ones(ComplexF64, 16)
     p_inc = _rc(rng, 16) # generic v is INCONSISTENT (0 roots!)
-    return (; F, m = 16, n = 14, k = 16, x0, p0, p1 = nothing, p_inconsistent = p_inc,
-            expected_roots = 176, group_action = x -> -x,
-            extra = Dict{Symbol,Any}(:equiarea_roots => 176, :generic_roots => 0, :squared_bezout => 16384))
+    return (;
+        F, m = 16, n = 14, k = 16, x0, p0, p1 = nothing, p_inconsistent = p_inc,
+        expected_roots = 176, group_action = x -> -x,
+        extra = Dict{Symbol, Any}(:equiarea_roots => 176, :generic_roots => 0, :squared_bezout => 16384),
+    )
 end
 
 function build_c3z3_quiver_reducible_slice(Variable, System; rng = MersenneTwister(29))
@@ -1246,10 +1306,14 @@ function build_c3z3_quiver_reducible_slice(Variable, System; rng = MersenneTwist
         aj = p0_deg1[(off + 1):(off + 9)]
         p0_deg1[off + 10] = -_dot(aj, x0_deg1)
     end
-    return (; res..., p_inconsistent = nothing, expected_roots = 6, group_action = nothing,
-            extra = Dict{Symbol,Any}(:total_degree_all_components => 21,
-                                     :component_degrees => [6, 6, 6, 1, 1, 1],
-                                     :x0_deg1 => x0_deg1, :p0_deg1 => p0_deg1, :expected_deg1 => 1))
+    return (;
+        res..., p_inconsistent = nothing, expected_roots = 6, group_action = nothing,
+        extra = Dict{Symbol, Any}(
+            :total_degree_all_components => 21,
+            :component_degrees => [6, 6, 6, 1, 1, 1],
+            :x0_deg1 => x0_deg1, :p0_deg1 => p0_deg1, :expected_deg1 => 1
+        ),
+    )
 end
 
 function build_cyclic9_sliced_singular(Variable, System; rng = MersenneTwister(30))
@@ -1265,9 +1329,11 @@ function build_cyclic9_sliced_singular(Variable, System; rng = MersenneTwister(3
     push!(eqs, x[1] - x[4])
     push!(eqs, x[1] - x[7])
     F = System(eqs; variables = x)
-    return (; F, m = 11, n = 9, k = 0, x0 = nothing, p0 = nothing, p1 = nothing,
-            p_inconsistent = nothing, expected_roots = 108, group_action = nothing,
-            extra = Dict{Symbol,Any}(:regular_roots => 54, :mult2_singular_roots => 54))
+    return (;
+        F, m = 11, n = 9, k = 0, x0 = nothing, p0 = nothing, p1 = nothing,
+        p_inconsistent = nothing, expected_roots = 108, group_action = nothing,
+        extra = Dict{Symbol, Any}(:regular_roots => 54, :mult2_singular_roots => 54),
+    )
 end
 
 # ---------------------------------------------------------------------------
@@ -1276,134 +1342,194 @@ end
 
 const OVERDETERMINED_SUITE = [
     # Tier 1: Tiny Smoke & Unit Tests
-    (name = "twisted_cubic_slice", tier = :smoke, arxiv = "1710.06362",
-     citation = "Hauenstein & Regan (2017) Ex. 3.1 / Crowley et al. (2019) arXiv:1912.04394 Sec. 1.2",
-     supports_monodromy = true, build = build_twisted_cubic_slice,
-     notes = "5x4 (ex=1), 3 roots; simplest non-CI curve linear-slice monodromy smoke test."),
-    (name = "seiler_prime_curve_slice", tier = :smoke, arxiv = "1602.00700",
-     citation = "Brake, Hauenstein & Liddell (2016) arXiv:1602.00700 Sec. 8.4",
-     supports_monodromy = true, build = build_seiler_prime_curve_slice,
-     notes = "4x3 (ex=1), 3 roots; affine rational cubic curve cut out by 3 quadrics + 1 slice."),
-    (name = "eigenvector_pencil_n4_slice", tier = :smoke, arxiv = "2606.20432",
-     citation = "Di Rocco, Sturmfels & Sverrisdottir (2026) arXiv:2606.20432 Prop. 2.2",
-     supports_monodromy = true, build = build_eigenvector_pencil_n4_slice,
-     notes = "6x4 (ex=2), 6 roots; 4 determinantal cubics + slice + chart (genus-3 sextic curve)."),
-    (name = "minors_3x5_linear", tier = :smoke, arxiv = "hcjl-minors",
-     citation = "Linear-entry parameterized companion to v2 minors_3x5 (benchmarks/systems/hcjl/minors_3x5.toml)",
-     supports_monodromy = true, build = build_minors_3x5_linear,
-     notes = "10x3 (ex=7), 10 roots (vs 27 squared Bezout); pure cubic determinantal minors."),
-    (name = "five_point_demazure_reduced", tier = :smoke, arxiv = "2112.03444",
-     citation = "Chien et al. (2022) arXiv:2112.03444 Sec. 4 Eqs. (8)-(10)",
-     supports_monodromy = true, build = build_five_point_demazure_reduced,
-     notes = "9x3 (ex=6), 10 roots (vs 27 Bezout); nullspace-reduced 5-pt Demazure cubics."),
-    (name = "five_point_demazure_full", tier = :smoke, arxiv = "1710.06362",
-     citation = "Hauenstein & Regan (2017) arXiv:1710.06362 Sec. 7.1 / Breiding et al. (2022) arXiv:2212.01596",
-     supports_monodromy = true, build = build_five_point_demazure_full,
-     notes = "16x9 (ex=7), 10 roots; full E-matrix Demazure + det(E) + 5 epipolar + chart (mixed deg 1, 3)."),
+    (
+        name = "twisted_cubic_slice", tier = :smoke, arxiv = "1710.06362",
+        citation = "Hauenstein & Regan (2017) Ex. 3.1 / Crowley et al. (2019) arXiv:1912.04394 Sec. 1.2",
+        supports_monodromy = true, build = build_twisted_cubic_slice,
+        notes = "5x4 (ex=1), 3 roots; simplest non-CI curve linear-slice monodromy smoke test.",
+    ),
+    (
+        name = "seiler_prime_curve_slice", tier = :smoke, arxiv = "1602.00700",
+        citation = "Brake, Hauenstein & Liddell (2016) arXiv:1602.00700 Sec. 8.4",
+        supports_monodromy = true, build = build_seiler_prime_curve_slice,
+        notes = "4x3 (ex=1), 3 roots; affine rational cubic curve cut out by 3 quadrics + 1 slice.",
+    ),
+    (
+        name = "eigenvector_pencil_n4_slice", tier = :smoke, arxiv = "2606.20432",
+        citation = "Di Rocco, Sturmfels & Sverrisdottir (2026) arXiv:2606.20432 Prop. 2.2",
+        supports_monodromy = true, build = build_eigenvector_pencil_n4_slice,
+        notes = "6x4 (ex=2), 6 roots; 4 determinantal cubics + slice + chart (genus-3 sextic curve).",
+    ),
+    (
+        name = "minors_3x5_linear", tier = :smoke, arxiv = "hcjl-minors",
+        citation = "Linear-entry parameterized companion to v2 minors_3x5 (benchmarks/systems/hcjl/minors_3x5.toml)",
+        supports_monodromy = true, build = build_minors_3x5_linear,
+        notes = "10x3 (ex=7), 10 roots (vs 27 squared Bezout); pure cubic determinantal minors.",
+    ),
+    (
+        name = "five_point_demazure_reduced", tier = :smoke, arxiv = "2112.03444",
+        citation = "Chien et al. (2022) arXiv:2112.03444 Sec. 4 Eqs. (8)-(10)",
+        supports_monodromy = true, build = build_five_point_demazure_reduced,
+        notes = "9x3 (ex=6), 10 roots (vs 27 Bezout); nullspace-reduced 5-pt Demazure cubics.",
+    ),
+    (
+        name = "five_point_demazure_full", tier = :smoke, arxiv = "1710.06362",
+        citation = "Hauenstein & Regan (2017) arXiv:1710.06362 Sec. 7.1 / Breiding et al. (2022) arXiv:2212.01596",
+        supports_monodromy = true, build = build_five_point_demazure_full,
+        notes = "16x9 (ex=7), 10 roots; full E-matrix Demazure + det(E) + 5 epipolar + chart (mixed deg 1, 3).",
+    ),
 
     # Tier 2: Computer Vision Minimal Problems
-    (name = "five_point_Rt", tier = :vision, arxiv = "2507.10407",
-     citation = "Duff (ISSAC 2025) arXiv:2507.10407 Sec. 2.3 & Sec. 5",
-     supports_monodromy = true, build = build_five_point_Rt,
-     notes = "12x11 (ex=1), 20 roots (10 twisted pairs); det(R)-1 is locally dependent on O(3) yet globally halves 40->20!"),
-    (name = "five_point_Rt_redundant", tier = :vision, arxiv = "2507.10407",
-     citation = "Duff (ISSAC 2025) arXiv:2507.10407 Sec. 5 (verbatim 15-eq M2 formulation)",
-     supports_monodromy = true, build = build_five_point_Rt_redundant,
-     notes = "15x11 (ex=4), 20 roots; keeps 3 symmetric duplicate rows of RR^T-I (tests redundant row handling)."),
-    (name = "six_point_radial_distortion", tier = :vision, arxiv = "1710.06362",
-     citation = "Hauenstein & Regan (2017) arXiv:1710.06362 Sec. 7.2 Eq. (12)",
-     supports_monodromy = true, build = build_six_point_radial_distortion,
-     notes = "16x10 (ex=6), 52 roots; P^8 x C radial-distortion pose, mixed degrees (1, 3, 4), nonlinear params."),
-    (name = "projective_2pt_6line", tier = :vision, arxiv = "2503.04351",
-     citation = "Kiehn, Ahlback & Kohn (ICCV 2025) arXiv:2503.04351 Table 9 (2,0,6,0)",
-     supports_monodromy = true, build = build_projective_2pt_6line,
-     notes = "36x18 (ex=18, m=2n!), 7 roots (vs 2^18 = 262,144 Bezout!); pure quadrics."),
-    (name = "projective_9line_3view", tier = :vision, arxiv = "2503.04351",
-     citation = "Kiehn, Ahlback & Kohn (ICCV 2025) arXiv:2503.04351 Table 9 (0,0,9,0)",
-     supports_monodromy = true, build = build_projective_9line_3view,
-     notes = "36x18 (ex=18, m=2n!), 36 roots (vs 262,144 Bezout); pure bilinear quadrics, unconstrained params."),
-    (name = "calibrated_3collinear_1pt", tier = :vision, arxiv = "1903.10008",
-     citation = "Duff, Kohn, Leykin & Pajdla (2019) arXiv:1903.10008 Table 1 (3100_0)",
-     supports_monodromy = true, build = build_calibrated_3collinear_1pt,
-     notes = "24x11 (ex=13), 64 roots; pure cubics, spurious d_v=0 components avoided by seeded monodromy."),
-    (name = "rolling_shutter_7pt_linear", tier = :vision, arxiv = "2403.11295",
-     citation = "Hahn, Kohn, Marigliano & Pajdla (CVPR 2025) arXiv:2403.11295 Fig. 4 & App. A.6 (270000001)",
-     supports_monodromy = true, build = build_rolling_shutter_7pt_linear,
-     notes = "14x13 (ex=1), 140 roots; mixed deg 2 & 3, breaks twisted-pair symmetry; det(R)-1 halves 280->140."),
-    (name = "cleveland_3pt_1line", tier = :vision, arxiv = "1903.10008",
-     citation = "Duff, Kohn, Leykin & Pajdla (2019) arXiv:1903.10008 Table 1 (3010_0 Cleveland)",
-     supports_monodromy = true, build = build_cleveland_3pt_1line,
-     notes = "22x11 (ex=11), 216 roots; mixed deg 3 & 4, completely unconstrained 24D parameter space."),
-    (name = "chicago_3pt_2line", tier = :vision, arxiv = "1903.10008",
-     citation = "Duff, Kohn, Leykin & Pajdla (2019) arXiv:1903.10008 Table 1 (3002_1 Chicago)",
-     supports_monodromy = true, build = build_chicago_3pt_2line,
-     notes = "20x11 (ex=9), 312 roots; mixed deg 3 & 4, landmark calibrated trifocal minimal problem."),
+    (
+        name = "five_point_Rt", tier = :vision, arxiv = "2507.10407",
+        citation = "Duff (ISSAC 2025) arXiv:2507.10407 Sec. 2.3 & Sec. 5",
+        supports_monodromy = true, build = build_five_point_Rt,
+        notes = "12x11 (ex=1), 20 roots (10 twisted pairs); det(R)-1 is locally dependent on O(3) yet globally halves 40->20!",
+    ),
+    (
+        name = "five_point_Rt_redundant", tier = :vision, arxiv = "2507.10407",
+        citation = "Duff (ISSAC 2025) arXiv:2507.10407 Sec. 5 (verbatim 15-eq M2 formulation)",
+        supports_monodromy = true, build = build_five_point_Rt_redundant,
+        notes = "15x11 (ex=4), 20 roots; keeps 3 symmetric duplicate rows of RR^T-I (tests redundant row handling).",
+    ),
+    (
+        name = "six_point_radial_distortion", tier = :vision, arxiv = "1710.06362",
+        citation = "Hauenstein & Regan (2017) arXiv:1710.06362 Sec. 7.2 Eq. (12)",
+        supports_monodromy = true, build = build_six_point_radial_distortion,
+        notes = "16x10 (ex=6), 52 roots; P^8 x C radial-distortion pose, mixed degrees (1, 3, 4), nonlinear params.",
+    ),
+    (
+        name = "projective_2pt_6line", tier = :vision, arxiv = "2503.04351",
+        citation = "Kiehn, Ahlback & Kohn (ICCV 2025) arXiv:2503.04351 Table 9 (2,0,6,0)",
+        supports_monodromy = true, build = build_projective_2pt_6line,
+        notes = "36x18 (ex=18, m=2n!), 7 roots (vs 2^18 = 262,144 Bezout!); pure quadrics.",
+    ),
+    (
+        name = "projective_9line_3view", tier = :vision, arxiv = "2503.04351",
+        citation = "Kiehn, Ahlback & Kohn (ICCV 2025) arXiv:2503.04351 Table 9 (0,0,9,0)",
+        supports_monodromy = true, build = build_projective_9line_3view,
+        notes = "36x18 (ex=18, m=2n!), 36 roots (vs 262,144 Bezout); pure bilinear quadrics, unconstrained params.",
+    ),
+    (
+        name = "calibrated_3collinear_1pt", tier = :vision, arxiv = "1903.10008",
+        citation = "Duff, Kohn, Leykin & Pajdla (2019) arXiv:1903.10008 Table 1 (3100_0)",
+        supports_monodromy = true, build = build_calibrated_3collinear_1pt,
+        notes = "24x11 (ex=13), 64 roots; pure cubics, spurious d_v=0 components avoided by seeded monodromy.",
+    ),
+    (
+        name = "rolling_shutter_7pt_linear", tier = :vision, arxiv = "2403.11295",
+        citation = "Hahn, Kohn, Marigliano & Pajdla (CVPR 2025) arXiv:2403.11295 Fig. 4 & App. A.6 (270000001)",
+        supports_monodromy = true, build = build_rolling_shutter_7pt_linear,
+        notes = "14x13 (ex=1), 140 roots; mixed deg 2 & 3, breaks twisted-pair symmetry; det(R)-1 halves 280->140.",
+    ),
+    (
+        name = "cleveland_3pt_1line", tier = :vision, arxiv = "1903.10008",
+        citation = "Duff, Kohn, Leykin & Pajdla (2019) arXiv:1903.10008 Table 1 (3010_0 Cleveland)",
+        supports_monodromy = true, build = build_cleveland_3pt_1line,
+        notes = "22x11 (ex=11), 216 roots; mixed deg 3 & 4, completely unconstrained 24D parameter space.",
+    ),
+    (
+        name = "chicago_3pt_2line", tier = :vision, arxiv = "1903.10008",
+        citation = "Duff, Kohn, Leykin & Pajdla (2019) arXiv:1903.10008 Table 1 (3002_1 Chicago)",
+        supports_monodromy = true, build = build_chicago_3pt_2line,
+        notes = "20x11 (ex=9), 312 roots; mixed deg 3 & 4, landmark calibrated trifocal minimal problem.",
+    ),
 
     # Tier 3: High-Excess Varieties & Determinantal ED Monodromy
-    (name = "c3z3_quiver_moduli_slice", tier = :high_excess, arxiv = "1210.6038",
-     citation = "Hauenstein, He & Mehta (2013) arXiv:1210.6038 Sec. 4.1.1",
-     supports_monodromy = true, build = build_c3z3_quiver_moduli_slice,
-     notes = "14x9 (ex=5), 6 roots; 9 Levi-Civita F-term quadrics + 5 slices."),
-    (name = "grassmann_gr24_ed_11", tier = :high_excess, arxiv = "2601.22843",
-     citation = "Friedman, Rosana & Sturmfels (2026) arXiv:2601.22843 Thm. 5.1",
-     supports_monodromy = true, build = build_grassmann_gr24_ed_11,
-     notes = "10x6 (ex=4), 12 roots; ED-general surface (1,1) in Gr(2,4), 5x5 Jacobian minors, linear params."),
-    (name = "hilbert_gr26_slice", tier = :high_excess, arxiv = "2103.16363",
-     citation = "Hauenstein, Manivel & Szendroi (2021) arXiv:2103.16363 Prop. 1.2 (I_8)",
-     supports_monodromy = true, build = build_hilbert_gr26_slice,
-     notes = "24x15 (ex=9), 14 roots; 15 Plucker quadrics of Gr(2,6) + 8 slices + chart."),
-    (name = "hilbert_hilb2_p2_slice", tier = :high_excess, arxiv = "2103.16363",
-     citation = "Hauenstein, Manivel & Szendroi (2021) arXiv:2103.16363 Prop. 1.2 (I_4)",
-     supports_monodromy = true, build = build_hilbert_hilb2_p2_slice,
-     notes = "50x15 (ex=35!), 21 roots (1,003 excess roots in 10-eq squaring!); extreme-excess monodromy stress test."),
-    (name = "lowrank_ed_3x3_r2_s2", tier = :high_excess, arxiv = "2010.15636",
-     citation = "Kubjas, Sodomaco & Tsigaridas (2020) arXiv:2010.15636 Table 3",
-     supports_monodromy = true, build = build_lowrank_ed_3x3_r2_s2,
-     notes = "19x9 (ex=10), 25 roots; rank<=2 3x3 ED with 2 diagonal zeros, linear params, lower-rank spurious loci."),
-    (name = "lowrank_ed_4x4_r2_s1", tier = :high_excess, arxiv = "2010.15636",
-     citation = "Kubjas, Sodomaco & Tsigaridas (2020) arXiv:2010.15636 Table 3",
-     supports_monodromy = true, build = build_lowrank_ed_4x4_r2_s1,
-     notes = "48x16 (ex=32!), 21 roots; rank<=2 4x4 ED with 1 zero, 16 cubic minors + 32 quadrics, linear params."),
-    (name = "skew6_rank4_slice", tier = :high_excess, arxiv = "1507.07069",
-     citation = "Hauenstein & Rodriguez (2020) arXiv:1507.07069 Sec. 5.3 Table 4",
-     supports_monodromy = true, build = build_skew6_rank4_slice,
-     notes = "15x12 (ex=3), 45 roots; kernel-parameterized rank-4 skew-symmetric 6x6 variety + 3 slices."),
+    (
+        name = "c3z3_quiver_moduli_slice", tier = :high_excess, arxiv = "1210.6038",
+        citation = "Hauenstein, He & Mehta (2013) arXiv:1210.6038 Sec. 4.1.1",
+        supports_monodromy = true, build = build_c3z3_quiver_moduli_slice,
+        notes = "14x9 (ex=5), 6 roots; 9 Levi-Civita F-term quadrics + 5 slices.",
+    ),
+    (
+        name = "grassmann_gr24_ed_11", tier = :high_excess, arxiv = "2601.22843",
+        citation = "Friedman, Rosana & Sturmfels (2026) arXiv:2601.22843 Thm. 5.1",
+        supports_monodromy = true, build = build_grassmann_gr24_ed_11,
+        notes = "10x6 (ex=4), 12 roots; ED-general surface (1,1) in Gr(2,4), 5x5 Jacobian minors, linear params.",
+    ),
+    (
+        name = "hilbert_gr26_slice", tier = :high_excess, arxiv = "2103.16363",
+        citation = "Hauenstein, Manivel & Szendroi (2021) arXiv:2103.16363 Prop. 1.2 (I_8)",
+        supports_monodromy = true, build = build_hilbert_gr26_slice,
+        notes = "24x15 (ex=9), 14 roots; 15 Plucker quadrics of Gr(2,6) + 8 slices + chart.",
+    ),
+    (
+        name = "hilbert_hilb2_p2_slice", tier = :high_excess, arxiv = "2103.16363",
+        citation = "Hauenstein, Manivel & Szendroi (2021) arXiv:2103.16363 Prop. 1.2 (I_4)",
+        supports_monodromy = true, build = build_hilbert_hilb2_p2_slice,
+        notes = "50x15 (ex=35!), 21 roots (1,003 excess roots in 10-eq squaring!); extreme-excess monodromy stress test.",
+    ),
+    (
+        name = "lowrank_ed_3x3_r2_s2", tier = :high_excess, arxiv = "2010.15636",
+        citation = "Kubjas, Sodomaco & Tsigaridas (2020) arXiv:2010.15636 Table 3",
+        supports_monodromy = true, build = build_lowrank_ed_3x3_r2_s2,
+        notes = "19x9 (ex=10), 25 roots; rank<=2 3x3 ED with 2 diagonal zeros, linear params, lower-rank spurious loci.",
+    ),
+    (
+        name = "lowrank_ed_4x4_r2_s1", tier = :high_excess, arxiv = "2010.15636",
+        citation = "Kubjas, Sodomaco & Tsigaridas (2020) arXiv:2010.15636 Table 3",
+        supports_monodromy = true, build = build_lowrank_ed_4x4_r2_s1,
+        notes = "48x16 (ex=32!), 21 roots; rank<=2 4x4 ED with 1 zero, 16 cubic minors + 32 quadrics, linear params.",
+    ),
+    (
+        name = "skew6_rank4_slice", tier = :high_excess, arxiv = "1507.07069",
+        citation = "Hauenstein & Rodriguez (2020) arXiv:1507.07069 Sec. 5.3 Table 4",
+        supports_monodromy = true, build = build_skew6_rank4_slice,
+        notes = "15x12 (ex=3), 45 roots; kernel-parameterized rank-4 skew-symmetric 6x6 variety + 3 slices.",
+    ),
 
     # Tier 4: Physics & Syzygy Systems
-    (name = "dipole_cluster_n2", tier = :physics, arxiv = "1408.4412",
-     citation = "Schonke, Schneider & Rehberg (2014) arXiv:1408.4412 SI Eqs. (1)-(3) (N=2)",
-     supports_monodromy = true, build = build_dipole_cluster_n2,
-     notes = "8x6 (ex=2), 12 generic roots (8 for physical traceless dipole-dipole); 2 exact cross-product syzygies, Z2 polarity x -> -x."),
-    (name = "dipole_cluster_n3", tier = :physics, arxiv = "1408.4412",
-     citation = "Schonke, Schneider & Rehberg (2014) arXiv:1408.4412 SI Eqs. (1)-(3) (N=3)",
-     supports_monodromy = true, build = build_dipole_cluster_n3,
-     notes = "12x9 (ex=3), 120 generic roots (96 for equilateral triangle); 3 exact polynomial syzygies, Z2 polarity; dropping 1 eq/dipole creates 1D spurious loci."),
+    (
+        name = "dipole_cluster_n2", tier = :physics, arxiv = "1408.4412",
+        citation = "Schonke, Schneider & Rehberg (2014) arXiv:1408.4412 SI Eqs. (1)-(3) (N=2)",
+        supports_monodromy = true, build = build_dipole_cluster_n2,
+        notes = "8x6 (ex=2), 12 generic roots (8 for physical traceless dipole-dipole); 2 exact cross-product syzygies, Z2 polarity x -> -x.",
+    ),
+    (
+        name = "dipole_cluster_n3", tier = :physics, arxiv = "1408.4412",
+        citation = "Schonke, Schneider & Rehberg (2014) arXiv:1408.4412 SI Eqs. (1)-(3) (N=3)",
+        supports_monodromy = true, build = build_dipole_cluster_n3,
+        notes = "12x9 (ex=3), 120 generic roots (96 for equilateral triangle); 3 exact polynomial syzygies, Z2 polarity; dropping 1 eq/dipole creates 1D spurious loci.",
+    ),
 
     # Tier 5: Adversarial & Edge-Case Torture Tests
-    (name = "wampler_sommese_3lines", tier = :edge_cases, arxiv = "2609.28909",
-     citation = "Bassik (2026) arXiv:2609.28909 Ex. 1.3 (Wampler-Sommese)",
-     supports_monodromy = false, build = build_wampler_sommese_3lines,
-     notes = "3x2 (ex=1), 3 simple roots; EVERY 2-eq subset has a 1D line (proves subset selection fails)."),
-    (name = "bassik_3dm_no_instance", tier = :edge_cases, arxiv = "2609.28909",
-     citation = "Bassik (2026) arXiv:2609.28909 Thm. 4.1 (q=2)",
-     supports_monodromy = false, build = build_bassik_3dm_no_instance,
-     notes = "4x3 (ex=1), 3 simple rational roots, radical ideal; NO 3-eq subset keeps all 3 roots isolated!"),
-    (name = "unlabeled_sensing_q4", tier = :edge_cases, arxiv = "2405.16407",
-     citation = "Liang, Lu, Tsakiris & Zhi (2024) arXiv:2405.16407 Thm. 1",
-     supports_monodromy = false, build = build_unlabeled_sensing_q4,
-     notes = "4x3 (ex=1), degs [1,2,3,4]: 1 unique root at consistent p0, 0 roots (INCONSISTENT!) at p_inconsistent (vs 6 for Q_3)."),
-    (name = "two_4simplex_gravity", tier = :edge_cases, arxiv = "2402.17080",
-     citation = "Asante & Brysiewicz (2024) arXiv:2402.17080 Sec. VI.A Eq. (19)",
-     supports_monodromy = false, build = build_two_4simplex_gravity,
-     notes = "16x14 (ex=2): INCONSISTENT (0 roots) for generic v, vs 176 exact isolated nonsingular roots on equi-area v=(1..1)!"),
-    (name = "c3z3_quiver_reducible_slice", tier = :edge_cases, arxiv = "1210.6038",
-     citation = "Hauenstein, He & Mehta (2013) arXiv:1210.6038 Sec. 4.1.2",
-     supports_monodromy = true, build = build_c3z3_quiver_reducible_slice,
-     notes = "12x9 (ex=3), REDUCIBLE 6 components [6,6,6,1,1,1]: monodromy from x0 finds 6, from x0_deg1 finds 1 (no component jumping)."),
-    (name = "cyclic9_sliced_singular", tier = :edge_cases, arxiv = "1408.2721",
-     citation = "Hauenstein, Mourrain & Szanto (2014) arXiv:1408.2721 Sec. 4.3",
-     supports_monodromy = false, build = build_cyclic9_sliced_singular,
-     notes = "11x9 (ex=2), fixed: 54 nonsingular + 54 multiplicity-2 singular roots (overdetermined singular endgame test!)."),
+    (
+        name = "wampler_sommese_3lines", tier = :edge_cases, arxiv = "2609.28909",
+        citation = "Bassik (2026) arXiv:2609.28909 Ex. 1.3 (Wampler-Sommese)",
+        supports_monodromy = false, build = build_wampler_sommese_3lines,
+        notes = "3x2 (ex=1), 3 simple roots; EVERY 2-eq subset has a 1D line (proves subset selection fails).",
+    ),
+    (
+        name = "bassik_3dm_no_instance", tier = :edge_cases, arxiv = "2609.28909",
+        citation = "Bassik (2026) arXiv:2609.28909 Thm. 4.1 (q=2)",
+        supports_monodromy = false, build = build_bassik_3dm_no_instance,
+        notes = "4x3 (ex=1), 3 simple rational roots, radical ideal; NO 3-eq subset keeps all 3 roots isolated!",
+    ),
+    (
+        name = "unlabeled_sensing_q4", tier = :edge_cases, arxiv = "2405.16407",
+        citation = "Liang, Lu, Tsakiris & Zhi (2024) arXiv:2405.16407 Thm. 1",
+        supports_monodromy = false, build = build_unlabeled_sensing_q4,
+        notes = "4x3 (ex=1), degs [1,2,3,4]: 1 unique root at consistent p0, 0 roots (INCONSISTENT!) at p_inconsistent (vs 6 for Q_3).",
+    ),
+    (
+        name = "two_4simplex_gravity", tier = :edge_cases, arxiv = "2402.17080",
+        citation = "Asante & Brysiewicz (2024) arXiv:2402.17080 Sec. VI.A Eq. (19)",
+        supports_monodromy = false, build = build_two_4simplex_gravity,
+        notes = "16x14 (ex=2): INCONSISTENT (0 roots) for generic v, vs 176 exact isolated nonsingular roots on equi-area v=(1..1)!",
+    ),
+    (
+        name = "c3z3_quiver_reducible_slice", tier = :edge_cases, arxiv = "1210.6038",
+        citation = "Hauenstein, He & Mehta (2013) arXiv:1210.6038 Sec. 4.1.2",
+        supports_monodromy = true, build = build_c3z3_quiver_reducible_slice,
+        notes = "12x9 (ex=3), REDUCIBLE 6 components [6,6,6,1,1,1]: monodromy from x0 finds 6, from x0_deg1 finds 1 (no component jumping).",
+    ),
+    (
+        name = "cyclic9_sliced_singular", tier = :edge_cases, arxiv = "1408.2721",
+        citation = "Hauenstein, Mourrain & Szanto (2014) arXiv:1408.2721 Sec. 4.3",
+        supports_monodromy = false, build = build_cyclic9_sliced_singular,
+        notes = "11x9 (ex=2), fixed: 54 nonsingular + 54 multiplicity-2 singular roots (overdetermined singular endgame test!).",
+    ),
 ]
 
 function get_benchmark(name::AbstractString)
@@ -1415,6 +1541,6 @@ end
 
 list_benchmarks(; tier = nothing) =
     tier === nothing ? [b.name for b in OVERDETERMINED_SUITE] :
-                       [b.name for b in OVERDETERMINED_SUITE if b.tier == tier]
+    [b.name for b in OVERDETERMINED_SUITE if b.tier == tier]
 
 end # module OverdeterminedSuite

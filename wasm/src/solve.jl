@@ -1,20 +1,20 @@
 # Serial solver for a prepared polynomial family. One module instance
 # owns the tracker's reusable work arrays. No worker tasks or Julia I/O.
 const Point = Vector{ComplexF64}
-const Leg = Tuple{Point,Point}
+const Leg = Tuple{Point, Point}
 const path_budget = Ref(10000)
 function set_path_budget(count::Int32)
     count > 0 || return Int32(-34)
     path_budget[] = Int(count)
-    Int32(0)
+    return Int32(0)
 end
 
 mutable struct Seed <: HomotopyContinuation.Random.AbstractRNG
     state::UInt32
 end
 function uniform!(r::Seed)
-    r.state = 0x0019660d*r.state + 0x3c6ef35f
-    Float64(r.state) * 0x1p-32
+    r.state = 0x0019660d * r.state + 0x3c6ef35f
+    return Float64(r.state) * 0x1p-32
 end
 
 struct Polynomial
@@ -61,21 +61,21 @@ function polynomial(n, normalize = true)
         # would exceed the 32-bit result ABI. -1 denotes an unknown bound.
         bound = 0 < bound <= typemax(Int32) ÷ degrees[i] ? bound * degrees[i] : -1
     end
-    Polynomial(c, target, degrees, bound)
+    return Polynomial(c, target, degrees, bound)
 end
 
 function start_parameters(f, rng)
     support = active[].support
     a = zeros(ComplexF64, length(f.target))
     for i in eachindex(f.degrees)
-        g = cis(2π*uniform!(rng))
+        g = cis(2π * uniform!(rng))
         a[support.offsets[i]] = -g
         key = unit_power(length(f.degrees), i, f.degrees[i])
         for k in slots(support, i)
             support.powers[k] == key && (a[k] = g)
         end
     end
-    a
+    return a
 end
 
 # A dense parameter vector includes slots for terms above the actual
@@ -90,7 +90,7 @@ function (sampler::DegreeSampler)(rng::Seed, p::Point)
         scale = 0.0
         for k in slots(support, i)
             sum(support.powers[k]) > sampler.degrees[i] && continue
-            z = complex(2uniform!(rng)-1, 2uniform!(rng)-1)
+            z = complex(2uniform!(rng) - 1, 2uniform!(rng) - 1)
             a[k] = z
             scale = max(scale, abs(z))
         end
@@ -98,7 +98,7 @@ function (sampler::DegreeSampler)(rng::Seed, p::Point)
             a[k] /= scale
         end
     end
-    a
+    return a
 end
 
 struct Root
@@ -158,16 +158,16 @@ function residual(c, x)
         err = abs(v)
         isfinite(size) && isfinite(err) || return Inf, Inf
         worst = max(worst, err)
-        relative = max(relative, err/max(1.0, size))
+        relative = max(relative, err / max(1.0, size))
     end
-    worst, relative
+    return worst, relative
 end
 
 function components(n)
-    @static if HomotopyContinuation.EXTENDED_TRACKING
+    return @static if HomotopyContinuation.EXTENDED_TRACKING
         a = zeros(2n, Int(endpoint_limbs()))
         for j in axes(a, 2), i in axes(a, 1)
-            a[i, j] = coordinate_limb(Int32(i-1), Int32(j-1))
+            a[i, j] = coordinate_limb(Int32(i - 1), Int32(j - 1))
         end
         a
     else
@@ -178,7 +178,7 @@ end
 function _parts_close(parts_a::Matrix{Float64}, parts_b::Matrix{Float64})
     size(parts_a) == size(parts_b) && size(parts_a, 2) >= 2 || return nothing
     n2, nlimbs = size(parts_a)
-    tol = nlimbs >= 4 ? 1e-24 : 1e-13
+    tol = nlimbs >= 4 ? 1.0e-24 : 1.0e-13
     for i in 1:n2
         # Compare high+low limbs without cancelling the leading limb in Float64
         dh = parts_a[i, 1] - parts_b[i, 1]
@@ -186,7 +186,7 @@ function _parts_close(parts_a::Matrix{Float64}, parts_b::Matrix{Float64})
         scale = max(1.0, abs(parts_a[i, 1]), abs(parts_b[i, 1]))
         abs(dh + dl) <= tol * scale || return false
     end
-    true
+    return true
 end
 
 # Singular endpoints and ill-conditioned points may not have a Newton
@@ -195,8 +195,10 @@ function duplicate_index!(s, f, roots, x, box, parts)
     numerical_match = false
     if kind[] == 1
         p = s.pool
-        cand = HomotopyContinuation._prepare_candidate(:kantorovich, :mild, false, false, p.scale, p.scale_init,
-                                       nothing, s.duplicates, x, nothing, f.target)
+        cand = HomotopyContinuation._prepare_candidate(
+            :kantorovich, :mild, false, false, p.scale, p.scale_init,
+            nothing, s.duplicates, x, nothing, f.target
+        )
         if cand.ok
             status, _, _ = HomotopyContinuation._commit_numerical_candidate!(p, cand, 1, Int[])
             numerical_match = status === :duplicate
@@ -214,11 +216,11 @@ function duplicate_index!(s, f, roots, x, box, parts)
         y = last(r.path)
         close = true
         for j in eachindex(x)
-            close &= abs(x[j]-y[j]) <= 1e-7*max(1.0, abs(y[j]), abs(x[j]))
+            close &= abs(x[j] - y[j]) <= 1.0e-7 * max(1.0, abs(y[j]), abs(x[j]))
         end
-        (close || (numerical_match && HomotopyContinuation._wnorm_diff(x, y, s.pool.scale) <= 1e-7)) && return i
+        (close || (numerical_match && HomotopyContinuation._wnorm_diff(x, y, s.pool.scale) <= 1.0e-7)) && return i
     end
-    0
+    return 0
 end
 
 function path!(roots, stats, f, method, start, legs, index)
@@ -242,7 +244,7 @@ function path!(roots, stats, f, method, start, legs, index)
     end
     x = last(path)
     err, rel = residual(f.coefficients, x)
-    if !(rel <= 1e-10 && last(residual(f.target, x)) < 1e-10)
+    if !(rel <= 1.0e-10 && last(residual(f.target, x)) < 1.0e-10)
         stats.failed += 1
         return -5
     end
@@ -258,10 +260,14 @@ function path!(roots, stats, f, method, start, legs, index)
     parts = components(n)
     existing = duplicate_index!(s, f, roots, x, box, parts)
     existing > 0 && return existing
-    push!(roots,
-          Root(path, index, stats.loops, kind[], winding[], accuracy[], s.E.routes,
-               parts, err, rel, box))
-    length(roots)
+    push!(
+        roots,
+        Root(
+            path, index, stats.loops, kind[], winding[], accuracy[], s.E.routes,
+            parts, err, rel, box
+        )
+    )
+    return length(roots)
 end
 
 function finish(f, roots, stats)
@@ -273,18 +279,18 @@ function finish(f, roots, stats)
             ok &= separate(a, roots[j].box)
         end
     end
-    Result(variables[1:length(f.degrees)], f.degrees, f.bound, roots, stats, ok)
+    return Result(variables[1:length(f.degrees)], f.degrees, f.bound, roots, stats, ok)
 end
 
 function reset_pool!(f)
     pool = active[].pool
     HomotopyContinuation._clear_pool!(pool)
-    copyto!(pool.p, f.target)
+    return copyto!(pool.p, f.target)
 end
 
 function start_points(f)
-    unity = [ComplexF64[cispi(2*k/d) for k in 0:(d-1)] for d in f.degrees]
-    TotalDegreeStartSolutionsIterator(f.degrees, unity, f.bound)
+    unity = [ComplexF64[cispi(2 * k / d) for k in 0:(d - 1)] for d in f.degrees]
+    return TotalDegreeStartSolutionsIterator(f.degrees, unity, f.bound)
 end
 
 # Use HomotopyContinuation's mixed-radix start iterator. A retry gets a new set of
@@ -300,13 +306,13 @@ function _total_degree(f::Polynomial, rng::Seed, method::Int32)
         legs = Leg[(start_parameters(f, rng), f.target)]
         roots = Root[]
         for i in 1:length(starts)
-            path!(roots, stats, f, method, starts[i], legs, i-1)
+            path!(roots, stats, f, method, starts[i], legs, i - 1)
         end
         length(roots) > length(best) && (best = roots)
         non_inf_fail = (stats.failed - prev_failed) - (stats.infinite - prev_inf)
         (length(best) == f.bound || non_inf_fail == 0) && break
     end
-    finish(f, best, stats)
+    return finish(f, best, stats)
 end
 
 function _monodromy(f::Polynomial, rng::Seed, method::Int32)
@@ -338,10 +344,10 @@ function _monodromy(f::Polynomial, rng::Seed, method::Int32)
         # New roots become starts on the next loop.
         for i in 1:length(roots)
             roots[i].kind == 1 || continue
-            path!(roots, stats, f, method, last(roots[i].path), petal.legs, i-1)
+            path!(roots, stats, f, method, last(roots[i].path), petal.legs, i - 1)
             length(roots) == f.bound && break
         end
         stagnant = length(roots) > before ? 0 : stagnant + 1
     end
-    finish(f, roots, stats)
+    return finish(f, roots, stats)
 end

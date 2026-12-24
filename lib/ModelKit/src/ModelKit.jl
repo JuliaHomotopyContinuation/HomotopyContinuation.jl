@@ -100,7 +100,7 @@ function _build_option(key::String, default)
         v = Preferences.load_preference(_HC_UMBRELLA_UUID, key, nothing)
         v !== nothing && return v
     end
-    default
+    return default
 end
 
 const WASM_PROFILE = _build_option("wasm_profile", "native")::String
@@ -146,10 +146,10 @@ else
         _, n = size(A)
         Q = Matrix{ComplexF64}(A)
         R = zeros(ComplexF64, n, n)
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             q = @view Q[:, j]
-            for _ = 1:2
-                for i = 1:j-1
+            for _ in 1:2
+                for i in 1:(j - 1)
                     qi = @view Q[:, i]
                     r_ij = LinearAlgebra.dot(qi, q)
                     R[i, j] += r_ij
@@ -162,14 +162,14 @@ else
         end
         (Q, R)
     end
-    function _mk_ls_solve(QR::Tuple{Matrix{ComplexF64},Matrix{ComplexF64}}, b::AbstractVector{ComplexF64})
+    function _mk_ls_solve(QR::Tuple{Matrix{ComplexF64}, Matrix{ComplexF64}}, b::AbstractVector{ComplexF64})
         Q, R = QR
         n = size(R, 1)
         rhs = Q' * b
         x = zeros(ComplexF64, n)
-        @inbounds for i = n:-1:1
+        @inbounds for i in n:-1:1
             s = rhs[i]
-            for j = i+1:n
+            for j in (i + 1):n
                 s -= R[i, j] * x[j]
             end
             d = R[i, i]

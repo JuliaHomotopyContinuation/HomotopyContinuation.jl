@@ -1,5 +1,7 @@
-const policies = [EndgameOptions(; method, max_precision = TrackerOptions().max_precision)
-                  for method in (:auto, :power_series, :cauchy)]
+const policies = [
+    EndgameOptions(; method, max_precision = TrackerOptions().max_precision)
+        for method in (:auto, :power_series, :cauchy)
+]
 
 function workspace(support, F = InterpretedSystem(instructions(support)))
     n = size(F, 2)
@@ -13,5 +15,5 @@ function workspace(support, F = InterpretedSystem(instructions(support)))
     proof = proof_workspace(n, F)
     pool = HomotopyContinuation.FiberPool(n, q; mode = :kantorovich, auto_escalate_arb = false)
     duplicates = HomotopyContinuation.DuplicateCache(F)
-    (; p, q, T, start, state, E, proof, pool, duplicates, support)
+    return (; p, q, T, start, state, E, proof, pool, duplicates, support)
 end

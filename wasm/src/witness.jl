@@ -6,14 +6,14 @@ const trace_error = Ref(Inf)
 witness_trace() = trace_error[]
 function slice_value(i::Int32)
     0 <= i < 2length(witness_slice) || return NaN
-    z = witness_slice[1+(i>>1)]
-    iseven(i) ? real(z) : imag(z)
+    z = witness_slice[1 + (i >> 1)]
+    return iseven(i) ? real(z) : imag(z)
 end
 function translated_points(model, shift, factor, method)
     n = length(model.names)
     copyto!(staged, witness_slice)
     for i in eachindex(shift)
-        staged[i*(n+1)] += factor*shift[i]
+        staged[i * (n + 1)] += factor * shift[i]
     end
     entry = solve_target(model, 0, method)
     entry.error == 0 && length(entry.result.roots) == length(starts[]) || return Point[]
@@ -22,7 +22,7 @@ function translated_points(model, shift, factor, method)
         i > 0 && entry.result.roots[i].kind == 1 || return Point[]
         push!(points, last(entry.result.roots[i].path))
     end
-    points
+    return points
 end
 function wasm_witness(method::Int32, seed::Int32)
     empty!(witness_slice)
@@ -36,7 +36,7 @@ function wasm_witness(method::Int32, seed::Int32)
     0 <= method <= 2 || return Int32(-22)
     rng = Seed(reinterpret(UInt32, seed))
     for _ in 1:model.width
-        push!(staged, complex(2uniform!(rng)-1, 2uniform!(rng)-1))
+        push!(staged, complex(2uniform!(rng) - 1, 2uniform!(rng) - 1))
     end
     status = bind!(model, 0)
     status < 0 && return status
@@ -50,15 +50,15 @@ function wasm_witness(method::Int32, seed::Int32)
     base_coefficients[] = f.coefficients
     append!(witness_slice, staged)
     if !isempty(starts[])
-        shift = ComplexF64[0.2cis(2π*uniform!(rng)) for _ in 1:model.slices]
+        shift = ComplexF64[0.2cis(2π * uniform!(rng)) for _ in 1:model.slices]
         left = translated_points(model, shift, -1.0, method)
         right = translated_points(model, shift, 1.0, method)
         if !isempty(left) && !isempty(right)
-            trace_error[] = HomotopyContinuation._relative_trace_error(starts[], left, right, ComplexF64(-1), 1e-3)
+            trace_error[] = HomotopyContinuation._relative_trace_error(starts[], left, right, ComplexF64(-1), 1.0e-3)
         end
     end
     empty!(staged)
     answer[] = result
-    Int32(length(result.roots))
+    return Int32(length(result.roots))
 end
 push!(prepared_exports, (wasm_witness, (Int32, Int32)), (slice_value, (Int32,)), (witness_trace, ()))

@@ -45,18 +45,20 @@ struct NumericalInterpolationTable
 end
 
 function Base.show(io::IO, T::NumericalInterpolationTable)
-    print(io, "NumericalInterpolationTable(deg=", T.degree,
+    return print(
+        io, "NumericalInterpolationTable(deg=", T.degree,
         ", monomials=", size(T.exponents, 2),
         ", samples=", length(T.sample_points),
         ", dim(I_d)=", T.hilbert_ideal_dim,
-        ", gap=", round(T.gap_ratio; sigdigits = 3), ")")
+        ", gap=", round(T.gap_ratio; sigdigits = 3), ")"
+    )
 end
 
 """Extracted floating-point or exact integer equations with held-out multi-point verification."""
 struct ImplicitEquationsResult
     equations::Vector{Expression}
     coefficients::Matrix{ComplexF64}
-    exact_coefficients::Union{Nothing,Matrix{BigInt}}
+    exact_coefficients::Union{Nothing, Matrix{BigInt}}
     exponents::Matrix{Int}
     variables::Vector{Variable}
     exact_mode::Symbol
@@ -66,10 +68,12 @@ struct ImplicitEquationsResult
 end
 
 function Base.show(io::IO, r::ImplicitEquationsResult)
-    print(io, "ImplicitEquationsResult(", length(r.equations), " equations, mode=", r.exact_mode,
+    return print(
+        io, "ImplicitEquationsResult(", length(r.equations), " equations, mode=", r.exact_mode,
         ", verified=", r.verified,
         ", max_res=", round(r.max_verification_residual; sigdigits = 3),
-        " on ", r.n_verification_points, " held-out pts)")
+        " on ", r.n_verification_points, " held-out pts)"
+    )
 end
 
 ##########################################################################
@@ -98,14 +102,17 @@ function _monomial_exponents(m::Int, d::Int; homogeneous::Bool = false)
             buf[pos] = v
             rec(pos + 1, rem - v, exact)
         end
+        return
     end
     rec(1, d, homogeneous)
-    hcat(cols...)
+    return hcat(cols...)
 end
 
 # Sample `count` fresh generic image points from a `PseudoWitnessSet`
-function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.AbstractRNG;
-        workers::Int = 1)
+function _sample_image_points(
+        PW::PseudoWitnessSet, count::Int, rng::Random.AbstractRNG;
+        workers::Int = 1
+    )
     pts = _Point[]
     # Fast path: unconstrained X = ℂⁿ -> direct random evaluation!
     if isempty(expressions(PW.support))
@@ -115,9 +122,9 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
         while length(pts) < count && tries < max_tries
             tries += 1
             x = randn(rng, ComplexF64, n)
-            _off_map_poles(PW.map, x; tol = 1e-8) || continue
+            _off_map_poles(PW.map, x; tol = 1.0e-8) || continue
             y = PW.map(x)
-            all(isfinite, y) && LinearAlgebra.norm(y, Inf) > 1e-10 && push!(pts, y)
+            all(isfinite, y) && LinearAlgebra.norm(y, Inf) > 1.0e-10 && push!(pts, y)
         end
         return pts
     end
@@ -128,13 +135,15 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
     reps = _representative_lifts(PW)
     isempty(reps) && return pts
     for y in PW.images
-        LinearAlgebra.norm(y, Inf) > 1e-10 && push!(pts, copy(y))
+        LinearAlgebra.norm(y, Inf) > 1.0e-10 && push!(pts, copy(y))
         length(pts) >= count && return pts
     end
     d == 0 && return pts
 
-    S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
-        PW.fiber_slice, d, rng)
+    S_param, _, _ = _build_projected_param_system(
+        PW.support, PW.map, PW.source_dim,
+        PW.fiber_slice, d, rng
+    )
     F_param = InterpretedSystem(S_param)
     p0 = _subspace_to_params(PW.image_slice)
     # Use median (NOT maximum!) norm so a single near-infinity image point never ratchets
@@ -149,20 +158,22 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
         sc_r = med_scale * scale_schedule[mod1(r_idx, length(scale_schedule))]
         L_new = _sample_scaled_subspace(m, d, sc_r, rng)
         p_new = _subspace_to_params(L_new)
-        R = solve(ParameterHomotopy(F_param, p0, p_new), reps;
+        R = solve(
+            ParameterHomotopy(F_param, p0, p_new), reps;
             targets = :regular, verify = :none, certify = :none, endgame = nothing,
-            workers, progress = nothing)
+            workers, progress = nothing
+        )
         moved = _Point[r.x for r in R.records if is_success(r)]
         isempty(moved) && continue
         ref = _refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
         for x_dd in ref
-            _off_map_poles(PW.map, x_dd; tol = 1e-12) || continue
+            _off_map_poles(PW.map, x_dd; tol = 1.0e-12) || continue
             y = ComplexF64.(PW.map(x_dd))
-            all(isfinite, y) && LinearAlgebra.norm(y, Inf) > 1e-10 && push!(pts, y)
+            all(isfinite, y) && LinearAlgebra.norm(y, Inf) > 1.0e-10 && push!(pts, y)
             length(pts) >= count && break
         end
     end
-    pts
+    return pts
 end
 
 function _sample_image_points(π::AbstractProjectionMap, count::Int, rng::Random.AbstractRNG)
@@ -173,17 +184,19 @@ function _sample_image_points(π::AbstractProjectionMap, count::Int, rng::Random
     while length(pts) < count && tries < max_tries
         tries += 1
         x = randn(rng, ComplexF64, n)
-        _off_map_poles(π, x; tol = 1e-8) || continue
+        _off_map_poles(π, x; tol = 1.0e-8) || continue
         y = π(x)
-        all(isfinite, y) && LinearAlgebra.norm(y, Inf) > 1e-10 && push!(pts, y)
+        all(isfinite, y) && LinearAlgebra.norm(y, Inf) > 1.0e-10 && push!(pts, y)
     end
-    pts
+    return pts
 end
 
 # Build Vandermonde matrix A (M × N) with optional unit-sphere normalization (for homogeneous)
 # or scaled affine evaluation (for inhomogeneous / polytope bases).
-function _build_vandermonde(pts::Vector{_Point}, E::Matrix{Int};
-        homogeneous::Bool = false)
+function _build_vandermonde(
+        pts::Vector{_Point}, E::Matrix{Int};
+        homogeneous::Bool = false
+    )
     m, N = size(E)
     M = length(pts)
     A = Matrix{ComplexF64}(undef, M, N)
@@ -192,7 +205,7 @@ function _build_vandermonde(pts::Vector{_Point}, E::Matrix{Int};
         # Normalize homogeneous points onto unit sphere (skipping zero norm)
         if homogeneous
             nrm = LinearAlgebra.norm(p)
-            p_eval = nrm > 1e-14 ? (p ./ nrm) : p
+            p_eval = nrm > 1.0e-14 ? (p ./ nrm) : p
         else
             p_eval = p
         end
@@ -206,7 +219,7 @@ function _build_vandermonde(pts::Vector{_Point}, E::Matrix{Int};
             A[i, j] = val
         end
     end
-    A
+    return A
 end
 
 ##########################################################################
@@ -227,17 +240,19 @@ or a vector of pre-sampled points `Vector{Vector{ComplexF64}}`.
 Pass `polytope::NewtonPolytopeResult` (from `newton_polytope`) to prune the monomial basis
 strictly to `New(H) ∩ ℤᵐ`.
 """
-function numerical_hilbert_function(target, d::Int;
+function numerical_hilbert_function(
+        target, d::Int;
         homogeneous::Bool = false,
-        polytope::Union{Nothing,NewtonPolytopeResult} = nothing,
-        exponents::Union{Nothing,Matrix{Int}} = nothing,
+        polytope::Union{Nothing, NewtonPolytopeResult} = nothing,
+        exponents::Union{Nothing, Matrix{Int}} = nothing,
         oversample::Real = 1.5,
         n_verify::Int = 12,
         precondition::Bool = true,
-        rtol::Real = 1e-9,
-        gap_ratio::Real = 1e5,
+        rtol::Real = 1.0e-9,
+        gap_ratio::Real = 1.0e5,
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = _default_workers(threading)
+    )
     rng = Random.Xoshiro(seed)
     m = if target isa PseudoWitnessSet
         target_dim(target)
@@ -271,8 +286,11 @@ function numerical_hilbert_function(target, d::Int;
     else
         _Point[ComplexF64.(p) for p in target]
     end
-    length(all_pts) >= N || throw(ArgumentError(
-        "insufficient image samples ($(length(all_pts))) for $N monomials"))
+    length(all_pts) >= N || throw(
+        ArgumentError(
+            "insufficient image samples ($(length(all_pts))) for $N monomials"
+        )
+    )
 
     n_hold = min(n_verify, max(0, length(all_pts) - N))
     fit_pts = all_pts[1:(length(all_pts) - n_hold)]
@@ -285,7 +303,7 @@ function numerical_hilbert_function(target, d::Int;
     if precondition
         for i in 1:size(A_svd, 1)
             rn = LinearAlgebra.norm(view(A_svd, i, :))
-            rn > 1e-14 && (A_svd[i, :] ./= rn)
+            rn > 1.0e-14 && (A_svd[i, :] ./= rn)
         end
     end
 
@@ -296,8 +314,10 @@ function numerical_hilbert_function(target, d::Int;
     nullity = N - rank_est
     V_null = nullity > 0 ? Matrix{ComplexF64}(F_svd.V[:, (rank_est + 1):N]) : zeros(ComplexF64, N, 0)
 
-    NumericalInterpolationTable(d, homogeneous, m, E, nullity, rank_est,
-        collect(Float64, S), best_gap, A, V_null, fit_pts, ver_pts)
+    return NumericalInterpolationTable(
+        d, homogeneous, m, E, nullity, rank_est,
+        collect(Float64, S), best_gap, A, V_null, fit_pts, ver_pts
+    )
 end
 
 ##########################################################################
@@ -325,7 +345,7 @@ function _lll_reduce_columns(B_in::Matrix{BigInt}; δ::Float64 = 0.75, max_swaps
             end
             for i in 1:(j - 1)
                 denom = Bstar_norm2[i]
-                if denom > 1e-300
+                if denom > 1.0e-300
                     num = 0.0
                     @inbounds for r in 1:M
                         num += Bf[r, j] * Bstar[r, i]
@@ -345,6 +365,7 @@ function _lll_reduce_columns(B_in::Matrix{BigInt}; δ::Float64 = 0.75, max_swaps
             end
             Bstar_norm2[j] = n2
         end
+        return
     end
 
     update_gs!(1)
@@ -384,24 +405,26 @@ function _lll_reduce_columns(B_in::Matrix{BigInt}; δ::Float64 = 0.75, max_swaps
             update_gs!(k - 1)
         end
     end
-    B
+    return B
 end
 
 # Rationalize a 1D complex vector v (unique hypersurface equation!) into primitive BigInt coefficients
-function _rationalize_hypersurface_vector(v::AbstractVector{ComplexF64};
-        clean_tol::Float64 = 1e-6, max_den::Int = 10^6)
+function _rationalize_hypersurface_vector(
+        v::AbstractVector{ComplexF64};
+        clean_tol::Float64 = 1.0e-6, max_den::Int = 10^6
+    )
     _, pivot = findmax(abs, v)
-    abs(v[pivot]) > 1e-14 || return nothing
+    abs(v[pivot]) > 1.0e-14 || return nothing
     vn = v ./ v[pivot]
     # Check nearly real after normalizing by pivot
-    maximum(z -> abs(imag(z)), vn) <= 1e-5 || return nothing
+    maximum(z -> abs(imag(z)), vn) <= 1.0e-5 || return nothing
     vr = Float64.(real.(vn))
     rats = Rational{BigInt}[]
     for val in vr
         if abs(val) <= clean_tol
             push!(rats, Rational{BigInt}(0, 1))
         else
-            r = rationalize(BigInt, val; tol = max(clean_tol, 1e-7))
+            r = rationalize(BigInt, val; tol = max(clean_tol, 1.0e-7))
             denominator(r) <= max_den || return nothing
             push!(rats, r)
         end
@@ -413,12 +436,14 @@ function _rationalize_hypersurface_vector(v::AbstractVector{ComplexF64};
     # Canonicalize sign: first nonzero entry positive
     idx1 = findfirst(!iszero, ints)
     !isnothing(idx1) && ints[idx1] < 0 && (ints .*= -1)
-    ints
+    return ints
 end
 
 # Recover exact integer kernel basis of length `k_null` via BigInt LLL on [I_N; round(scale * B)]
-function _lll_exact_kernel(T::NumericalInterpolationTable, rng::Random.AbstractRNG;
-        scale_digits::Int = 7, clean_tol::Float64 = 1e-6)
+function _lll_exact_kernel(
+        T::NumericalInterpolationTable, rng::Random.AbstractRNG;
+        scale_digits::Int = 7, clean_tol::Float64 = 1.0e-6
+    )
     N = size(T.exponents, 2)
     k_null = T.hilbert_ideal_dim
     k_null == 0 && return zeros(BigInt, N, 0)
@@ -442,7 +467,7 @@ function _lll_exact_kernel(T::NumericalInterpolationTable, rng::Random.AbstractR
     B_real = Matrix{Float64}(undef, M_use, N)
     for i in 1:M_use
         rn = LinearAlgebra.norm(view(A, i, :))
-        inv_rn = rn > 1e-14 ? inv(rn) : 1.0
+        inv_rn = rn > 1.0e-14 ? inv(rn) : 1.0
         for j in 1:N
             v = A[i, j] * inv_rn
             B_real[i, j] = α * real(v) + β * imag(v)
@@ -469,12 +494,14 @@ function _lll_exact_kernel(T::NumericalInterpolationTable, rng::Random.AbstractR
         !isnothing(idx1) && col[idx1] < 0 && (col .*= -1)
         D_out[:, c] .= col
     end
-    D_out
+    return D_out
 end
 
 # Build symbolic ModelKit Expressions from coefficient columns and exponent matrix E
-function _coeffs_to_expressions(C::AbstractMatrix, E::Matrix{Int}, vars::Vector{Variable};
-        clean_tol::Float64 = 1e-8)
+function _coeffs_to_expressions(
+        C::AbstractMatrix, E::Matrix{Int}, vars::Vector{Variable};
+        clean_tol::Float64 = 1.0e-8
+    )
     m, N = size(E)
     K = size(C, 2)
     eqs = Expression[]
@@ -503,19 +530,21 @@ function _coeffs_to_expressions(C::AbstractMatrix, E::Matrix{Int}, vars::Vector{
         end
         push!(eqs, isempty(terms) ? zero(Expression) : sum(terms))
     end
-    eqs
+    return eqs
 end
 
 # Verify candidate equations on held-out independent verification points (scale-normalized!)
-function _verify_equations_on_points(C::Matrix{ComplexF64}, E::Matrix{Int},
-        pts::Vector{_Point}; homogeneous::Bool = false)
+function _verify_equations_on_points(
+        C::Matrix{ComplexF64}, E::Matrix{Int},
+        pts::Vector{_Point}; homogeneous::Bool = false
+    )
     isempty(pts) || size(C, 2) == 0 && return 0.0
     m, N = size(E)
     K = size(C, 2)
     worst = 0.0
     for p in pts
         nrm = homogeneous ? LinearAlgebra.norm(p) : 1.0
-        p_eval = (homogeneous && nrm > 1e-14) ? (p ./ nrm) : p
+        p_eval = (homogeneous && nrm > 1.0e-14) ? (p ./ nrm) : p
         mon_vals = Vector{ComplexF64}(undef, N)
         @inbounds for j in 1:N
             v = ComplexF64(1.0)
@@ -534,11 +563,11 @@ function _verify_equations_on_points(C::Matrix{ComplexF64}, E::Matrix{Int},
                 val += term
                 scale += abs(term)
             end
-            rel = scale > 1e-14 ? abs(val) / scale : abs(val)
+            rel = scale > 1.0e-14 ? abs(val) / scale : abs(val)
             rel > worst && (worst = rel)
         end
     end
-    worst
+    return worst
 end
 
 """
@@ -551,10 +580,12 @@ Extract a basis of `I(Y)_d` from a `NumericalInterpolationTable`:
   rationalization (for hypersurfaces) or pure-Julia BigInt column-LLL, independently
   verified on ALL held-out verification points `T.verification_points`.
 """
-function extract_image_equations(T::NumericalInterpolationTable,
+function extract_image_equations(
+        T::NumericalInterpolationTable,
         target_vars::AbstractVector{Variable} = [Variable(Symbol(:y_, i)) for i in 1:T.ambient_dim];
-        exact::Symbol = :none, clean_tol::Float64 = 1e-7,
-        verify_tol::Float64 = 1e-6, scale_digits::Int = 7, seed::Integer = 0)
+        exact::Symbol = :none, clean_tol::Float64 = 1.0e-7,
+        verify_tol::Float64 = 1.0e-6, scale_digits::Int = 7, seed::Integer = 0
+    )
     exact in (:none, :lll) || throw(ArgumentError("exact must be :none or :lll; got :$exact"))
     vars = collect(Variable, target_vars)
     length(vars) == T.ambient_dim || throw(DimensionMismatch("expected $(T.ambient_dim) target variables"))
@@ -562,15 +593,17 @@ function extract_image_equations(T::NumericalInterpolationTable,
     K = T.hilbert_ideal_dim
 
     if K == 0
-        return ImplicitEquationsResult(Expression[], zeros(ComplexF64, N, 0), nothing,
-            T.exponents, vars, exact, true, 0.0, length(T.verification_points))
+        return ImplicitEquationsResult(
+            Expression[], zeros(ComplexF64, N, 0), nothing,
+            T.exponents, vars, exact, true, 0.0, length(T.verification_points)
+        )
     end
 
     if exact === :none
         C = copy(T.V_null)
         for col in 1:K
             _, piv = findmax(i -> abs(C[i, col]), 1:N)
-            if abs(C[piv, col]) > 1e-14
+            if abs(C[piv, col]) > 1.0e-14
                 C[:, col] ./= C[piv, col]
             end
             for i in 1:N
@@ -579,16 +612,18 @@ function extract_image_equations(T::NumericalInterpolationTable,
         end
         eqs = _coeffs_to_expressions(C, T.exponents, vars; clean_tol)
         ver_pts = isempty(T.verification_points) ? T.sample_points[1:min(10, length(T.sample_points))] :
-                  T.verification_points
+            T.verification_points
         max_res = _verify_equations_on_points(C, T.exponents, ver_pts; homogeneous = T.homogeneous)
-        return ImplicitEquationsResult(eqs, C, nothing, T.exponents, vars, :none,
-            isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts))
+        return ImplicitEquationsResult(
+            eqs, C, nothing, T.exponents, vars, :none,
+            isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts)
+        )
     else
         rng = Random.Xoshiro(seed)
         D_int = _lll_exact_kernel(T, rng; scale_digits, clean_tol)
         C_f = ComplexF64.(D_int)
         ver_pts = isempty(T.verification_points) ? T.sample_points[1:min(10, length(T.sample_points))] :
-                  T.verification_points
+            T.verification_points
         max_res = _verify_equations_on_points(C_f, T.exponents, ver_pts; homogeneous = T.homogeneous)
         # If first LLL scale failed verification, retry with higher scale_digits
         if !isfinite(max_res) || max_res > verify_tol
@@ -600,8 +635,10 @@ function extract_image_equations(T::NumericalInterpolationTable,
             end
         end
         eqs = _coeffs_to_expressions(D_int, T.exponents, vars; clean_tol = 0.0)
-        return ImplicitEquationsResult(eqs, C_f, D_int, T.exponents, vars, :lll,
-            isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts))
+        return ImplicitEquationsResult(
+            eqs, C_f, D_int, T.exponents, vars, :lll,
+            isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts)
+        )
     end
 end
 
@@ -616,24 +653,31 @@ End-to-end numerical implicitization of a hypersurface `PseudoWitnessSet` `H = c
 3. Extracts the defining equation via `extract_image_equations(T; exact)` verified on held-out samples.
 """
 implicitize(PW::PseudoWitnessSet; kwargs...) = Implicitization(_implicitize_impl(PW; kwargs...))
-function _implicitize_impl(PW::PseudoWitnessSet;
-        target_vars::Union{Nothing,AbstractVector{Variable}} = nothing,
+function _implicitize_impl(
+        PW::PseudoWitnessSet;
+        target_vars::Union{Nothing, AbstractVector{Variable}} = nothing,
         use_polytope::Bool = true,
         exact::Symbol = :lll,
-        symmetries::Union{Nothing,AbstractVector{<:AbstractVector{Int}}} = nothing,
-        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading), kwargs...)
+        symmetries::Union{Nothing, AbstractVector{<:AbstractVector{Int}}} = nothing,
+        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading), kwargs...
+    )
     m = target_dim(PW)
-    PW.image_dim == m - 1 || throw(ArgumentError(
-        "implicitize(::PseudoWitnessSet) currently requires a hypersurface (image_dim == target_dim - 1); for higher codimension use numerical_hilbert_function + extract_image_equations"))
+    PW.image_dim == m - 1 || throw(
+        ArgumentError(
+            "implicitize(::PseudoWitnessSet) currently requires a hypersurface (image_dim == target_dim - 1); for higher codimension use numerical_hilbert_function + extract_image_equations"
+        )
+    )
     d = degree(PW)
     vars = isnothing(target_vars) ? [Variable(Symbol(:y_, i)) for i in 1:m] : collect(Variable, target_vars)
     rng = Random.Xoshiro(seed)
 
     NP = use_polytope ? newton_polytope(PW; symmetries, seed = rand(rng, UInt64), workers) : nothing
-    T = numerical_hilbert_function(PW, d; homogeneous = false, polytope = NP,
-        seed = rand(rng, UInt64), workers, kwargs...)
+    T = numerical_hilbert_function(
+        PW, d; homogeneous = false, polytope = NP,
+        seed = rand(rng, UInt64), workers, kwargs...
+    )
     eq_res = extract_image_equations(T, vars; exact, seed = rand(rng, UInt64))
-    (; equations = eq_res.equations, result = eq_res, table = T, polytope = NP)
+    return (; equations = eq_res.equations, result = eq_res, table = T, polytope = NP)
 end
 
 """
@@ -645,11 +689,13 @@ image), `result` (an [`ImplicitEquationsResult`](@ref)), `table` (the
 """
 @named_result Implicitization
 
-Base.show(io::IO, I::Implicitization) = print(io, "Implicitization(",
-    _count_string(length(I.equations), "equation"), ")")
+Base.show(io::IO, I::Implicitization) = print(
+    io, "Implicitization(",
+    _count_string(length(I.equations), "equation"), ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", I::Implicitization)
-    _print_block(io) do io
+    return _print_block(io) do io
         n = length(I.equations)
         _print_header(io, "Implicitization with $n $(_plural("equation", n))")
         for (k, f) in enumerate(I.equations)
@@ -663,8 +709,10 @@ function Base.show(io::IO, ::MIME"text/plain", I::Implicitization)
             string(_num(r.max_verification_residual)) * ")"
         r.verified ? println(io, line) : _println_warning(io, "• not " * line[3:end])
         T = I.table
-        println(io, "• interpolation in degree ", T.degree, ": ", size(T.exponents, 2),
-            " monomials, singular value gap ", _num(T.gap_ratio))
+        println(
+            io, "• interpolation in degree ", T.degree, ": ", size(T.exponents, 2),
+            " monomials, singular value gap ", _num(T.gap_ratio)
+        )
         print(io, "• Newton polytope: ", isnothing(I.polytope) ? "not used" : sprint(show, I.polytope))
     end
 end

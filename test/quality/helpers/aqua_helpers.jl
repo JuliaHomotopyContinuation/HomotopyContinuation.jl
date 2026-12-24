@@ -34,6 +34,7 @@ function _in_module(m::Method, root::Module)::Bool
         p === cur && return false
         cur = p
     end
+    return
 end
 
 function run_aqua_suite(mod::Module; piracies = true)

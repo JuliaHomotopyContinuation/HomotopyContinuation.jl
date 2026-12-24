@@ -25,7 +25,7 @@ struct TapeAnalysis
     mixed_ops::Int
 end
 
-function _op_degree(op::OpType, ds::NTuple{4,Int}, pow_exp::Int32)
+function _op_degree(op::OpType, ds::NTuple{4, Int}, pow_exp::Int32)
     if op === OP_IDENTITY || op === OP_NEG
         return ds[1]
     elseif op === OP_ADD || op === OP_SUB
@@ -55,7 +55,7 @@ function _op_degree(op::OpType, ds::NTuple{4,Int}, pow_exp::Int32)
     elseif op === OP_INV || op === OP_INVSQR
         return ds[1] == 0 ? 0 : -1
     else
-        for k = 1:arity(op)
+        for k in 1:arity(op)
             ds[k] != 0 && return -1
         end
         return 0
@@ -87,7 +87,7 @@ function _analyze_ssa(seq::InstructionSequence, instructions::Vector{Instruction
         pd = ntuple(Val(4)) do k
             (k > na || should_use_index_not_reference(op, k)) ? 0 : p_deg[Int(instr.input[k])]
         end
-        for k = 1:na
+        for k in 1:na
             should_use_index_not_reference(op, k) && continue
             a = Int(instr.input[k])
             dx |= dep_x[a]; dp |= dep_p[a]; dt |= dep_t[a]
@@ -106,7 +106,7 @@ function _analyze_ssa(seq::InstructionSequence, instructions::Vector{Instruction
             const_ops += 1
         end
     end
-    TapeAnalysis(dep_x, dep_p, dep_t, x_deg, p_deg, const_ops, x_only_ops, p_only_ops, mixed_ops)
+    return TapeAnalysis(dep_x, dep_p, dep_t, x_deg, p_deg, const_ops, x_only_ops, p_only_ops, mixed_ops)
 end
 
 """
@@ -123,5 +123,5 @@ Analyze `seq` in SSA form without allocating a numerical Taylor tape matrix.
 """
 function analyze_sequence(seq::InstructionSequence)
     instructions, _, n = _to_ssa_instructions(seq)
-    _analyze_ssa(seq, instructions, Int(n))
+    return _analyze_ssa(seq, instructions, Int(n))
 end

@@ -73,7 +73,7 @@ const _OP_SPEC = (
     (OP_MULMULADD, 4, :op_mulmuladd), (OP_MULMULSUB, 4, :op_mulmulsub),
 )
 const _OP_ARITY = ntuple(i -> _OP_SPEC[i][2], length(_OP_SPEC))
-const _OP_CALL  = ntuple(i -> _OP_SPEC[i][3], length(_OP_SPEC))
+const _OP_CALL = ntuple(i -> _OP_SPEC[i][3], length(_OP_SPEC))
 
 @inline arity(op::OpType) = @inbounds _OP_ARITY[Int(op) + 1]
 @inline op_call(op::OpType) = @inbounds _OP_CALL[Int(op) + 1]
@@ -95,12 +95,12 @@ op_cb(x) = x * x * x
     x, y = reim(z)
     a = (x + y) * (x - y)   # real part of z²
     b = (x + x) * y          # imag part of z²
-    Complex(a * x - b * y, a * y + b * x)
+    return Complex(a * x - b * y, a * y + b * x)
 end
 
 @inline function op_sqr(z::Complex)
     x, y = reim(z)
-    Complex((x + y) * (x - y), (x + x) * y)
+    return Complex((x + y) * (x - y), (x + x) * y)
 end
 op_cos(x) = cos(x)
 op_cosh(x) = cosh(x)
@@ -116,7 +116,7 @@ op_inv(x) = inv(x)
     if _in_fast_inv_window(d)
         return ComplexF64(a / d, -b / d)
     end
-    _op_inv_slow(x)
+    return _op_inv_slow(x)
 end
 op_inv(x::Complex) = inv(x)
 op_invsqr(x) = op_sqr(op_inv(x))
@@ -150,14 +150,14 @@ op_div(a, b) = a / b
         ar, ai = reim(a)
         return ComplexF64(muladd(ar, ir, -ai * ii), muladd(ar, ii, ai * ir))
     end
-    _op_div_slow(a, b)
+    return _op_div_slow(a, b)
 end
 op_mul(a, b) = a * b
 op_sub(a, b) = a - b
 
 function op_pow_int(x, p::Integer)
     p == 0 && return one(x)
-    p > 0 ? Base.power_by_squaring(x, p) : Base.power_by_squaring(op_inv(x), -Int64(p))
+    return p > 0 ? Base.power_by_squaring(x, p) : Base.power_by_squaring(op_inv(x), -Int64(p))
 end
 op_pow(x, y) = x^y
 
@@ -167,7 +167,7 @@ op_pow(x, y) = x^y
 # Generic: plain multiply-add
 @inline op_muladd(x, y, z) = x * y + z
 # For real floats, use muladd which maps to a hardware FMA instruction when available
-@inline op_muladd(x::T, y::T, z::T) where {T<:AbstractFloat} = muladd(x, y, z)
+@inline op_muladd(x::T, y::T, z::T) where {T <: AbstractFloat} = muladd(x, y, z)
 @inline op_mulsub(x, y, z) = x * y - z
 @inline op_submul(x, y, z) = z - x * y
 
@@ -182,7 +182,11 @@ op_pow(x, y) = x^y
 # inside multi-op interpreter, Taylor, and directional-AD switches.
 for T in (BigInt, BigFloat, Rational{BigInt}, Complex{BigInt}, Complex{BigFloat}, Complex{Rational{BigInt}})
     sqr_body = T <: Complex ?
-        :(begin a, b = reim(x); Complex((a + b) * (a - b), (a + a) * b) end) : :(x * x)
+        :(
+            begin
+                a, b = reim(x); Complex((a + b) * (a - b), (a + a) * b)
+            end
+        ) : :(x * x)
     @eval begin
         @noinline op_neg(x::$T) = -x
         @noinline op_sqr(x::$T) = $sqr_body
@@ -206,8 +210,10 @@ for T in (BigInt, BigFloat, Rational{BigInt}, Complex{BigInt}, Complex{BigFloat}
         @noinline op_mulmuladd(a::$T, b::$T, c::$T, d::$T) = a * b + c * d
         @noinline op_mulmulsub(a::$T, b::$T, c::$T, d::$T) = a * b - c * d
     end
-    for f in (:acos, :asin, :cos, :cosh, :exp, :log, :sin, :sincos, :sinh,
-              :sqrt, :tan, :tanh, :atan, :asinh, :acosh, :atanh, :log1p, :expm1)
+    for f in (
+            :acos, :asin, :cos, :cosh, :exp, :log, :sin, :sincos, :sinh,
+            :sqrt, :tan, :tanh, :atan, :asinh, :acosh, :atanh, :log1p, :expm1,
+        )
         @eval @noinline $(Symbol(:op_, f))(x::$T) = Base.$f(x)
     end
     @eval @noinline op_cbrt(x::$T) = $(T <: Complex ? :(_dag_cbrt(x)) : :(cbrt(x)))

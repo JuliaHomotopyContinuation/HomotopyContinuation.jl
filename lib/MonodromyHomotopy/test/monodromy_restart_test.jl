@@ -5,18 +5,24 @@ using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Test
     F = System([x^5 - p], [x], [p])
     for graph in (:K4, :petal), workers in (1, 2)
         mktempdir() do dir
-            opts = (; graph, seed = 3, max_loops_no_progress = 3, workers,
-                checkpoint_interval = 0)
-            paused = monodromy_solve(F, [1], [1]; opts..., checkpoints = dir,
-                stop_callback = (_, _, s) -> s.tracked_paths >= 5)
+            opts = (;
+                graph, seed = 3, max_loops_no_progress = 3, workers,
+                checkpoint_interval = 0,
+            )
+            paused = monodromy_solve(
+                F, [1], [1]; opts..., checkpoints = dir,
+                stop_callback = (_, _, s) -> s.tracked_paths >= 5
+            )
             @test paused.status == :callback_stop
             @test length(readdir(dir)) in 1:2
             start_count = Ref(-1)
-            resumed = monodromy_solve(F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
+            resumed = monodromy_solve(
+                F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
                 stop_callback = (_, _, s) -> begin
                     start_count[] == -1 && (start_count[] = s.tracked_paths)
                     false
-                end)
+                end
+            )
             # Finalization can track additional paths back to the requested fiber.
             @test 5 <= start_count[] <= paused.statistics.tracked_paths
             @test nsolutions(resumed) == 5
@@ -27,16 +33,26 @@ using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Test
                 @test solutions(resumed) == solutions(direct)
             end
             # One old slot remains if the most recent write is lost.
-            records = [(path, HomotopyContinuationCore._read_snapshot(DirectoryCheckpoints(dir),
-                splitext(basename(path))[1])) for path in readdir(dir; join = true)]
+            records = [
+                (
+                    path, HomotopyContinuationCore._read_snapshot(
+                        DirectoryCheckpoints(dir),
+                        splitext(basename(path))[1]
+                    ),
+                ) for path in readdir(dir; join = true)
+            ]
             newest = argmax(pair -> HomotopyContinuationCore.Serialization.deserialize(IOBuffer(pair[2].payload)).generation, records)
             write(newest[1], UInt8[0])
             observe = (_, _, s) -> (start_count[] = s.tracked_paths; true)
-            monodromy_solve(F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
-                stop_callback = observe)
+            monodromy_solve(
+                F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
+                stop_callback = observe
+            )
             saved = start_count[]
-            monodromy_solve(F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
-                checkpoint_revision = 2, stop_callback = observe)
+            monodromy_solve(
+                F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
+                checkpoint_revision = 2, stop_callback = observe
+            )
             cold = start_count[]
             monodromy_solve(F, [1], [1]; opts..., stop_callback = observe)
             @test saved > cold
@@ -52,12 +68,16 @@ end
     base = ComplexF64[2im]
     starts = [[1 + im], [-1 - im]]
     store = MemoryCheckpoints()
-    opts = (; graph = :petal, seed = 3, workers = 2, record_permutations = true,
-        checkpoints = store, max_loops_no_progress = 1)
+    opts = (;
+        graph = :petal, seed = 3, workers = 2, record_permutations = true,
+        checkpoints = store, max_loops_no_progress = 1,
+    )
     # Take a single-loop checkpoint with a complete permutation. Reproduce the
     # scheduling decision under the lock without depending on thread timing.
-    paused = monodromy_solve(F, starts, base; opts...,
-        stop_callback = (_, _, s) -> s.tracked_paths >= 6)
+    paused = monodromy_solve(
+        F, starts, base; opts...,
+        stop_callback = (_, _, s) -> s.tracked_paths >= 6
+    )
     @test paused.status == :callback_stop
     key = only(keys(store.records))
     entry = HomotopyContinuationCore._read_rolling(store, key)
@@ -67,14 +87,18 @@ end
     @test first_loop.next_oid == 3 && first_loop.n_ok == 2
     # A legacy checkpoint with an unsafe phase twist must not override
     # the current system's parameter degree check.
-    unsafe = (; saved..., graph = (; saved.graph..., homogeneous_p = true),
-        petal = MonodromyHomotopy._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0))
+    unsafe = (;
+        saved..., graph = (; saved.graph..., homogeneous_p = true),
+        petal = MonodromyHomotopy._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0),
+    )
     HomotopyContinuationCore._write_snapshot(store, key, (; entry.generation, value = unsafe))
     cold = monodromy_solve(F, starts, base; opts..., stop_callback = (_, _, _) -> true)
     @test cold.statistics.tracked_paths == 0
 
-    next_loop(n, initial) = MonodromyHomotopy._next_petal!(petals, n, initial,
-        base, MonodromyOptions(; opts...), saved.rng, false)
+    next_loop(n, initial) = MonodromyHomotopy._next_petal!(
+        petals, n, initial,
+        base, MonodromyOptions(; opts...), saved.rng, false
+    )
     @test isnothing(next_loop(2, 1)) # no work in flight
     first_loop.inflight = 1
     @test isnothing(next_loop(2, 2)) # no growth
@@ -125,10 +149,12 @@ end
         # identity permutation, so a missing or repeated start is detectable.
         F = System([x^n - p], [x], [p])
         starts = [[cis((π / 2 + 2π * k) / n)] for k in 0:(n - 1)]
-        result = monodromy_solve(F, starts, [im]; graph = :petal, workers = 8,
+        result = monodromy_solve(
+            F, starts, [im]; graph = :petal, workers = 8,
             seed = 41, tearing = :none, max_loops_no_progress = 1,
             parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q,
-            record_permutations = true)
+            record_permutations = true
+        )
         @test result.status == :heuristic_stop
         @test result.statistics.completed_cycles == 1
         @test result.statistics.tracked_paths == 3n
@@ -144,25 +170,31 @@ end
     base = ComplexF64[im]
     for seed in (1, 3, 5)
         store = MemoryCheckpoints()
-        opts = (; graph = :petal, workers = 4, seed, expected = 13, checkpoints = store,
-            record_permutations = true, max_loops_no_progress = 50)
-        paused = monodromy_solve(F, start, base; opts...,
-            stop_callback = (_, _, s) -> s.tracked_paths >= 15)
+        opts = (;
+            graph = :petal, workers = 4, seed, expected = 13, checkpoints = store,
+            record_permutations = true, max_loops_no_progress = 50,
+        )
+        paused = monodromy_solve(
+            F, start, base; opts...,
+            stop_callback = (_, _, s) -> s.tracked_paths >= 15
+        )
         # A worker may reach the target while other workers finish their batches.
         @test paused.status in (:complete, :callback_stop)
         initial = Ref(-1)
-        result = monodromy_solve(F, start, base; opts...,
+        result = monodromy_solve(
+            F, start, base; opts...,
             stop_callback = (_, _, s) -> begin
                 initial[] < 0 && (initial[] = s.tracked_paths)
                 false
-            end)
+            end
+        )
         if paused.status === :callback_stop
             @test initial[] == paused.statistics.tracked_paths
         end
         @test is_complete(result)
         @test nsolutions(result) == ndistinct_certified(certification(result)) == 13
         @test distinctness_proven(certification(result))
-        @test all(v -> abs(only(v)^13 - im) < 1e-9, solutions(result))
+        @test all(v -> abs(only(v)^13 - im) < 1.0e-9, solutions(result))
     end
 end
 
@@ -189,8 +221,8 @@ end
 
 @testset "Certified loop records" begin
     @var x p
-    F = System([x^2-p], [x], [p])
-    starts = [[1],[-1]]
+    F = System([x^2 - p], [x], [p])
+    starts = [[1], [-1]]
     loops = [[1, im, -1, -im, 1], [1, 2, 1]]
     store = MemoryCheckpoints()
     G = certify_monodromy_group(F, starts, loops; checkpoints = store, workers = 1)

@@ -2,7 +2,7 @@ export path_results, path_number, ntracked, nresults, nsolutions, nfinite, nnons
     nonsingular, at_infinity, is_finite, is_failed, is_nonsingular, is_singular,
     is_at_infinity
 
-const _PathResults = Union{SolveResult,ResultIterator}
+const _PathResults = Union{SolveResult, ResultIterator}
 
 Base.length(R::SolveResult) = length(R.records)
 Base.iterate(R::SolveResult, state...) = iterate(R.records, state...)
@@ -27,7 +27,7 @@ function _real_point(x, atol, rtol)
     atol >= 0 && rtol >= 0 || throw(ArgumentError("tolerances must be nonnegative"))
     all(isfinite, x) || return false
     bound = iszero(rtol) ? atol : max(atol, rtol * sum(abs, x))
-    all(z -> abs(imag(z)) <= bound, x)
+    return all(z -> abs(imag(z)) <= bound, x)
 end
 
 # Normalize each projective block by its max-magnitude coordinate so real projective
@@ -63,7 +63,7 @@ function _real_projective_point(x, atol, rtol, groups::Vector{Vector{Int}})
             abs(imag(x[j])) <= bound || return false
         end
     end
-    true
+    return true
 end
 
 function _real_representative(r::PathRecord)
@@ -87,12 +87,14 @@ function _real_representative(r::PathRecord)
             y[j] = real(x[j] / xp)
         end
     end
-    y
+    return y
 end
 
-is_real(r::PathRecord; atol = 1e-6, rtol = 0.0, tol = atol) =
-    is_finite(r) && (isnothing(r.projective_groups) ?
-        _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups))
+is_real(r::PathRecord; atol = 1.0e-6, rtol = 0.0, tol = atol) =
+    is_finite(r) && (
+    isnothing(r.projective_groups) ?
+        _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups)
+)
 is_real(r::PathRecord, atol::Real, rtol::Real = 0.0) = is_real(r; atol, rtol)
 
 # Clusters contain positions in the result. A singular cluster represents one
@@ -105,13 +107,15 @@ function _duplicate_positions(R::SolveResult)
     for group in R.clusters, i in Iterators.drop(group.members, 1)
         push!(dup, i)
     end
-    dup
+    return dup
 end
 
-function _selected_paths(R::_PathResults; only_success::Bool = false,
-        only_real::Bool = false, real_atol::Real = 1e-6, real_rtol::Real = 0.0,
+function _selected_paths(
+        R::_PathResults; only_success::Bool = false,
+        only_real::Bool = false, real_atol::Real = 1.0e-6, real_rtol::Real = 0.0,
         only_singular::Bool = false, only_nonsingular::Bool = false,
-        only_finite::Bool = true, multiple_results::Bool = false)
+        only_finite::Bool = true, multiple_results::Bool = false
+    )
     real_atol >= 0 && real_rtol >= 0 || throw(ArgumentError("tolerances must be nonnegative"))
     keep(r) = (!only_finite || is_finite(r)) &&
         (!(only_success || only_nonsingular) || is_nonsingular(r)) &&
@@ -122,7 +126,7 @@ function _selected_paths(R::_PathResults; only_success::Bool = false,
         return Iterators.filter(keep, paths)
     end
     dup = _duplicate_positions(R)
-    (r for (i, r) in enumerate(paths) if !(i in dup) && keep(r))
+    return (r for (i, r) in enumerate(paths) if !(i in dup) && keep(r))
 end
 
 """
@@ -157,13 +161,19 @@ nat_infinity(it::ResultIterator) = count(is_at_infinity, it)
 nexcess_solutions(it::ResultIterator) = count(is_excess_solution, it)
 
 """Select numerically real solutions. Use certificates for a proof of reality."""
-function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0,
-        only_singular = false, only_nonsingular = !only_singular, kwargs...)
-    results(_real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
-        only_singular, only_nonsingular, kwargs...)
+function real_solutions(
+        R::_PathResults; atol::Real = 1.0e-6, tol::Real = atol, rtol::Real = 0.0,
+        only_singular = false, only_nonsingular = !only_singular, kwargs...
+    )
+    return results(
+        _real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
+        only_singular, only_nonsingular, kwargs...
+    )
 end
-nreal(R::_PathResults; atol = 1e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
-        kwargs...) = nsolutions(R; only_real = true, real_atol, real_rtol, kwargs...)
+nreal(
+    R::_PathResults; atol = 1.0e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
+    kwargs...
+) = nsolutions(R; only_real = true, real_atol, real_rtol, kwargs...)
 
 certify(F::InterpretedSystem, R::SolveResult, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
@@ -172,7 +182,7 @@ certify(F::InterpretedSystem, r::PathRecord, p = nothing; kwargs...) =
 function certify(F::InterpretedSystem, records::AbstractVector{PathRecord}, p = nothing; kwargs...)
     all(is_finite, records) || throw(ArgumentError("only finite endpoints can be certified"))
     points = [isnothing(r.x_ext) ? r.x : r.x_ext for r in records]
-    _certify_inputs(F, points, p; kwargs...)
+    return _certify_inputs(F, points, p; kwargs...)
 end
 
 export seed, trace

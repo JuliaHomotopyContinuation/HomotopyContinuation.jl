@@ -12,33 +12,35 @@ end
 
 function _ClassLift(F::ModelKit.InterpretedSystem)
     m, n = size(F)
-    _ClassLift(ModelKit.tapes(F.cache, Vector{ComplexDF64}).eval,
+    return _ClassLift(
+        ModelKit.tapes(F.cache, Vector{ComplexDF64}).eval,
         zeros(ComplexDF64, ModelKit.nparameters(F)), zeros(ComplexDF64, n),
-        zeros(ComplexDF64, m), zeros(ComplexF64, m), zeros(ComplexF64, m))
+        zeros(ComplexDF64, m), zeros(ComplexF64, m), zeros(ComplexF64, m)
+    )
 end
 
 function _try_reconstruct!(out, ctx::_ClassLift, x)
     copyto!(ctx.core, x)
     ModelKit.execute!(ctx.full, ctx.eval, ctx.core, ctx.params)
     copyto!(out, ctx.full)
-    all(isfinite, out) ? out : nothing
+    return all(isfinite, out) ? out : nothing
 end
 
 function _reconstruct!(out, ctx::_ClassLift, x)
     res = _try_reconstruct!(out, ctx, x)
     isnothing(res) && throw(ArgumentError("nonfinite class representative after lifting"))
-    res
+    return res
 end
 
 _class_candidate(::Nothing, x, p) = x
 function _class_candidate(ctx::_ClassLift, x, p)
     copyto!(ctx.params, p)
-    _reconstruct!(ctx.candidate, ctx, x)
+    return _reconstruct!(ctx.candidate, ctx, x)
 end
 _try_class_candidate(::Nothing, x, p) = x
 function _try_class_candidate(ctx::_ClassLift, x, p)
     copyto!(ctx.params, p)
-    _try_reconstruct!(ctx.candidate, ctx, x)
+    return _try_reconstruct!(ctx.candidate, ctx, x)
 end
 _class_other(::Nothing, x) = x
 _class_other(ctx::_ClassLift, x) = _reconstruct!(ctx.other, ctx, x)
@@ -47,10 +49,12 @@ _class_other(ctx::_ClassLift, x) = _reconstruct!(ctx.other, ctx, x)
 # refined endpoints (`acc <= 1e-10`) so rough arrivals still fall through to
 # Krawczyk/Arb certification before class evaluation.
 _fast_match_class(pool, x, acc::Float64, ::Any, lift) = 0
-function _fast_match_class(pool, x::Vector{ComplexF64}, acc::Float64,
-        comparison::_ClassComparison, lift)
+function _fast_match_class(
+        pool, x::Vector{ComplexF64}, acc::Float64,
+        comparison::_ClassComparison, lift
+    )
     isempty(pool.points) && return 0
-    (isfinite(acc) && acc <= 1e-10 && all(isfinite, x)) || return 0
+    (isfinite(acc) && acc <= 1.0e-10 && all(isfinite, x)) || return 0
     cand = _try_class_candidate(lift, x, pool.p)
     isnothing(cand) && return 0
     same = comparison.same_class
@@ -61,7 +65,7 @@ function _fast_match_class(pool, x::Vector{ComplexF64}, acc::Float64,
         isnothing(pool.class_index) && (pool.class_index = _class_index(same))
     end
     pid = _class_match(pool.points, cand, pool.p, same, lift, pool.class_index)
-    isnothing(pid) ? 0 : pool.point_to_orbit[pid]
+    return isnothing(pid) ? 0 : pool.point_to_orbit[pid]
 end
 
 # Return a point index, not an edge partner. The same relation is used after
@@ -73,7 +77,7 @@ function _class_match(points, x, p, same, lift, index)
         match = with_p ? same(x, y, p) : same(x, y)
         match::Bool && return i
     end
-    nothing
+    return nothing
 end
 
 struct _BlockClasses
@@ -94,20 +98,20 @@ The comparison uses a matching algorithm without enumerating permutations.
 Only use this relation if continuation preserves these classes. The
 tolerance determines numerical equality and can merge nearby classes.
 """
-function block_permutation_classes(blocks; atol::Real = 1e-14, rtol::Real = 1e-8)
+function block_permutation_classes(blocks; atol::Real = 1.0e-14, rtol::Real = 1.0e-8)
     isempty(blocks) && throw(ArgumentError("expected at least one block"))
     w = length(first(blocks))
     w > 0 && all(b -> length(b) == w, blocks) &&
-        reduce(vcat, blocks) == collect(1:w*length(blocks)) ||
+        reduce(vcat, blocks) == collect(1:(w * length(blocks))) ||
         throw(ArgumentError("expected contiguous blocks of equal length in variable order"))
     a, r = Float64(atol), Float64(rtol)
     isfinite(a) && isfinite(r) && min(a, r) >= 0 ||
         throw(ArgumentError("invalid block tolerance"))
-    _BlockClasses(w, length(blocks), a, r)
+    return _BlockClasses(w, length(blocks), a, r)
 end
 
 function _check_class_dimension(c::_BlockClasses, n)
-    c.width * c.count == n || throw(DimensionMismatch("blocks must cover all $n variables"))
+    return c.width * c.count == n || throw(DimensionMismatch("blocks must cover all $n variables"))
 end
 _check_class_dimension(c, n) = nothing
 
@@ -118,7 +122,7 @@ function _assign_block!(x, y, w, r, i, owner, seen)
         seen[j] && continue
         close = true
         for k in 1:w
-            if abs(x[(i-1)*w+k] - y[(j-1)*w+k]) > r
+            if abs(x[(i - 1) * w + k] - y[(j - 1) * w + k]) > r
                 close = false
                 break
             end
@@ -130,7 +134,7 @@ function _assign_block!(x, y, w, r, i, owner, seen)
             return true
         end
     end
-    false
+    return false
 end
 
 function _within_blocks(x, y, w, r, owner, seen)
@@ -138,7 +142,7 @@ function _within_blocks(x, y, w, r, owner, seen)
     for i in eachindex(owner)
         _assign_block!(x, y, w, r, i, owner, fill!(seen, false)) || return false
     end
-    true
+    return true
 end
 
 function (c::_BlockClasses)(x, y)
@@ -146,28 +150,28 @@ function (c::_BlockClasses)(x, y)
     _check_class_dimension(c, length(y))
     all(isfinite, x) && all(isfinite, y) || return false
     radius = max(c.atol, c.rtol * LinearAlgebra.norm(x, Inf))
-    _within_blocks(x, y, c.width, radius, zeros(Int, c.count), falses(c.count))
+    return _within_blocks(x, y, c.width, radius, zeros(Int, c.count), falses(c.count))
 end
 
 # One index per append-only pool. Rebuild on demand after a restart. No
 # index retains a reference to the points of a retired graph node.
 mutable struct _BlockClassIndex
-    buckets::Dict{Int,Vector{Int}}
+    buckets::Dict{Int, Vector{Int}}
     indexed::Int
     owner::Vector{Int}
     seen::BitVector
 end
 _class_index(c::_BlockClasses) =
-    _BlockClassIndex(Dict{Int,Vector{Int}}(), 0, zeros(Int, c.count), falses(c.count))
+    _BlockClassIndex(Dict{Int, Vector{Int}}(), 0, zeros(Int, c.count), falses(c.count))
 _class_index(c) = nothing
-_class_bucket(s) = floor(Int, 1e5 * log1p(s))
+_class_bucket(s) = floor(Int, 1.0e5 * log1p(s))
 
 function _class_match(points, x, p, c::_BlockClasses, lift, idx::_BlockClassIndex)
     _check_class_dimension(c, length(x))
     s = LinearAlgebra.norm(x, Inf)
     r = max(c.atol, c.rtol * s)
     isfinite(s) && isfinite(r) || throw(ArgumentError("invalid block comparison radius"))
-    for i in idx.indexed+1:length(points)
+    for i in (idx.indexed + 1):length(points)
         y = _class_other(lift, points[i])
         key = _class_bucket(LinearAlgebra.norm(y, Inf))
         push!(get!(Vector{Int}, idx.buckets, key), i)
@@ -175,8 +179,8 @@ function _class_match(points, x, p, c::_BlockClasses, lift, idx::_BlockClassInde
     idx.indexed = length(points)
     # The infinity norm is invariant under block permutation. Use the
     # reverse triangle inequality only as a filter, then test all blocks.
-    lo = _class_bucket(max(0.0, s-r)) - 1
-    hi = isfinite(s+r) ? _class_bucket(s+r) + 1 : typemax(Int)
+    lo = _class_bucket(max(0.0, s - r)) - 1
+    hi = isfinite(s + r) ? _class_bucket(s + r) + 1 : typemax(Int)
     if hi == typemax(Int) || hi - lo > length(points)
         for i in eachindex(points)
             y = _class_other(lift, points[i])
@@ -197,7 +201,7 @@ function _class_match(points, x, p, c::_BlockClasses, lift, idx::_BlockClassInde
             end
         end
     end
-    best == typemax(Int) ? nothing : best
+    return best == typemax(Int) ? nothing : best
 end
 
 function _class_representatives(xs, p, same)
@@ -209,5 +213,5 @@ function _class_representatives(xs, p, same)
         push!(points, x)
         push!(kept, i)
     end
-    kept
+    return kept
 end

@@ -3,7 +3,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 # v2 text files have a count on line one. Each subsequent block has one
 # coordinate per line. The two columns contain its real and imaginary parts.
 function _write_points(filename, count, points)
-    open(filename, "w") do io
+    return open(filename, "w") do io
         println(io, count)
         for point in points
             println(io)
@@ -21,13 +21,13 @@ function write_solutions(filename, points::AbstractVector{<:AbstractVector{<:Num
         n > 0 && all(x -> length(x) == n, points) ||
             throw(DimensionMismatch("expected points of equal positive dimension"))
     end
-    _write_points(filename, length(points), points)
+    return _write_points(filename, length(points), points)
 end
 write_solutions(filename, R::SolveResult) = write_solutions(filename, solutions(R))
 write_parameters(filename, p::AbstractVector{<:Number}) = _write_points(filename, length(p), (p,))
 
 function _read_points(filename)
-    open(filename) do io
+    return open(filename) do io
         n = parse(Int, strip(readline(io)))
         n >= 0 || throw(ArgumentError("negative count"))
         points = Vector{ComplexF64}[]
@@ -52,20 +52,20 @@ function read_solutions(filename)
     n == length(points) || throw(ArgumentError("incorrect solution count"))
     all(x -> length(x) == length(first(points)), points) ||
         throw(DimensionMismatch("inconsistent point dimensions"))
-    points
+    return points
 end
 function read_parameters(filename)
     n, points = _read_points(filename)
     p = reduce(vcat, points; init = ComplexF64[])
     n == length(p) || throw(ArgumentError("incorrect parameter count"))
-    p
+    return p
 end
 
 export save
 
 """Write a readable record of the certificate enclosures and duplicate classes."""
 function save(path::AbstractString, result::CertificationResult)
-    open(path, "w") do io
+    return open(path, "w") do io
         println(io, result)
         for (c, cls) in zip(certificates(result), result.classes)
             println(io, "Endpoint ", c.index, "  Class ", cls, "  Precision ", c.precision)

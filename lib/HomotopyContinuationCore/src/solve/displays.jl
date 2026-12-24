@@ -1,12 +1,14 @@
 # Displays for core solver, tracker, certification, checkpoint, and option types.
 
 function Base.show(io::IO, c::SingularCluster)
-    print(io, "SingularCluster(", _count_string(length(c.members), "path"), " at ",
-        _point_string(c.point), ", multiplicity ", c.multiplicity, ")")
+    return print(
+        io, "SingularCluster(", _count_string(length(c.members), "path"), " at ",
+        _point_string(c.point), ", multiplicity ", c.multiplicity, ")"
+    )
 end
 
 function Base.show(io::IO, ::MIME"text/plain", c::SingularCluster)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "SingularCluster:")
         println(io, " • point → ", _point_string(c.point; maxlen = 10))
         println(io, " • multiplicity → ", c.multiplicity)
@@ -18,11 +20,13 @@ function Base.show(io::IO, ::MIME"text/plain", c::SingularCluster)
     end
 end
 
-Base.show(io::IO, e::EndgameResult) = print(io, "EndgameResult(:", e.kind,
-    e.winding > 1 ? ", winding $(e.winding)" : "", ")")
+Base.show(io::IO, e::EndgameResult) = print(
+    io, "EndgameResult(:", e.kind,
+    e.winding > 1 ? ", winding $(e.winding)" : "", ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", e::EndgameResult)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "EndgameResult:")
         println(io, " • kind → ", e.kind)
         println(io, " • solution → ", _point_string(e.x; maxlen = 10))
@@ -36,15 +40,17 @@ function Base.show(io::IO, ::MIME"text/plain", e::EndgameResult)
     end
 end
 
-Base.show(io::IO, D::DuplicateResult) = print(io, "DuplicateResult(",
-    _count_string(nclusters(D), "cluster"), " of ", _count_string(length(D.cluster), "point"), ")")
+Base.show(io::IO, D::DuplicateResult) = print(
+    io, "DuplicateResult(",
+    _count_string(nclusters(D), "cluster"), " of ", _count_string(length(D.cluster), "point"), ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", D::DuplicateResult)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "DuplicateResult:")
         println(io, " • points → ", length(D.cluster))
         println(io, " • clusters → ", nclusters(D))
-        groups = Dict{Int,Vector{Int}}()
+        groups = Dict{Int, Vector{Int}}()
         for (i, c) in enumerate(D.cluster)
             push!(get!(groups, c, Int[]), i)
         end
@@ -60,22 +66,30 @@ Base.show(io::IO, ::MIME"text/plain", o::DeflationOptions) =
 Base.show(io::IO, ::MIME"text/plain", o::DetourOptions) =
     _print_block(io -> _print_fieldnames(io, o; title = "DetourOptions"), io)
 
-Base.show(io::IO, c::CertifyCache) = print(io, "CertificationCache(",
-    size(c.F, 1), "×", size(c.F, 2), " system)")
-Base.show(io::IO, c::MemoryCheckpoints) = print(io, "MemoryCheckpoints(",
-    _count_string(length(c.records), "record"), ")")
+Base.show(io::IO, c::CertifyCache) = print(
+    io, "CertificationCache(",
+    size(c.F, 1), "×", size(c.F, 2), " system)"
+)
+Base.show(io::IO, c::MemoryCheckpoints) = print(
+    io, "MemoryCheckpoints(",
+    _count_string(length(c.records), "record"), ")"
+)
 Base.show(io::IO, c::DirectoryCheckpoints) = print(io, "DirectoryCheckpoints(", repr(c.path), ")")
-Base.show(io::IO, t::TerminalProgress) = print(io, "TerminalProgress(",
-    t.live ? "live" : "log", t.color ? ", color" : "", ")")
+Base.show(io::IO, t::TerminalProgress) = print(
+    io, "TerminalProgress(",
+    t.live ? "live" : "log", t.color ? ", color" : "", ")"
+)
 function Base.show(io::IO, T::Tracker)
     H = T.homotopy isa SolverHomotopy ? unwrap_homotopy(T.homotopy) : T.homotopy
-    print(io, "Tracker(", size(T.homotopy, 1), "×", size(T.homotopy, 2), " ", nameof(typeof(H)), ")")
+    return print(io, "Tracker(", size(T.homotopy, 1), "×", size(T.homotopy, 2), " ", nameof(typeof(H)), ")")
 end
-Base.show(io::IO, p::PathStepper) = print(io, "PathStepper(",
-    is_finished(p) ? ":" * string(p.state.status) : "tracking", ")")
+Base.show(io::IO, p::PathStepper) = print(
+    io, "PathStepper(",
+    is_finished(p) ? ":" * string(p.state.status) : "tracking", ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", S::Solver)
-    _print_block(io) do io
+    return _print_block(io) do io
         m, n = size(S.base_H)
         println(io, "Solver:")
         println(io, " • system → ", _count_string(m, "equation"), " in ", _count_string(n, "variable"))
@@ -87,8 +101,10 @@ function Base.show(io::IO, ::MIME"text/plain", S::Solver)
         println(io, " • endgame → ", isnothing(S.endgame) ? "none" : "yes")
         println(io, " • verify → ", S.verify)
         println(io, " • certify → ", S.certify)
-        S.torn === nothing || println(io, " • tearing → ", length(S.torn.core_var_indices), " of ",
-            n, " variables in the core")
+        S.torn === nothing || println(
+            io, " • tearing → ", length(S.torn.core_var_indices), " of ",
+            n, " variables in the core"
+        )
         print(io, " • workers → ", S.workers)
     end
 end

@@ -7,8 +7,10 @@
 # Polish sliced points in ComplexDF64 using LU (square) or QR (overdetermined).
 _refine_dd_system(spec::_RowScaleSpec, xs::Vector{_Point}; kwargs...) =
     _refine_dd_system(spec.interp, xs; spec.p, kwargs...)
-function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = nothing,
-        workers::Int = 1, max_iters::Int = 6, max_drift::Float64 = 1e-4)
+function _refine_dd_system(
+        F_interp::InterpretedSystem, xs::Vector{_Point}; p = nothing,
+        workers::Int = 1, max_iters::Int = 6, max_drift::Float64 = 1.0e-4
+    )
     D = length(xs)
     m, n = size(F_interp)
     out = Vector{Vector{ComplexDF64}}(undef, D)
@@ -60,7 +62,7 @@ function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = 
                 end
                 ok || break
                 last_rel = max_rel
-                max_rel <= 1e-29 && break
+                max_rel <= 1.0e-29 && break
             end
             drift = 0.0
             if ok
@@ -69,17 +71,17 @@ function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = 
                     di > drift && (drift = di)
                 end
             end
-            if ok && drift <= max_drift * x0_scale && last_rel <= 1e-12
+            if ok && drift <= max_drift * x0_scale && last_rel <= 1.0e-12
                 out[k] = x_dd
                 step_rels[k] = last_rel
-                converged[k] = last_rel <= 1e-22
+                converged[k] = last_rel <= 1.0e-22
             else
                 out[k] = ComplexDF64.(x0)
                 step_rels[k] = Inf
                 converged[k] = false
             end
         end
-        nothing
+        return nothing
     end
 
     if nw == 1
@@ -97,7 +99,7 @@ function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = 
             end
         end
     end
-    (; points = out, step_rels, converged)
+    return (; points = out, step_rels, converged)
 end
 
 # Rigorously prove H(x) != 0 on certified enclosures using exact Arb interval arithmetic.
@@ -129,7 +131,7 @@ function _interval_excludes_zero(H::System, certs::AbstractVector)
             end
         end
     end
-    excluded
+    return excluded
 end
 
 # 3-tier point-on-equations classifier:
@@ -138,10 +140,12 @@ end
 #   Tier 3: Perturbed-slice resampling for grey-zone points (when dim(L_slice) > 0)
 #           -> :on_resampled / :off_resampled / :on_grey / :off_grey
 # Note: `H` must contain ONLY the unsliced test equations (never `L`) so Tier 3 can move `L`.
-function _classify_on_equations(support::System, L::LinearSubspace, H::System,
-        points::Vector{_Point}; certs = nothing, tol::Real = 1e-8,
-        dd_on_tol::Real = 1e-22, dd_off_tol::Real = 1e-6,
-        resample::Bool = true, rng = Random.Xoshiro(0), workers::Int = 1)
+function _classify_on_equations(
+        support::System, L::LinearSubspace, H::System,
+        points::Vector{_Point}; certs = nothing, tol::Real = 1.0e-8,
+        dd_on_tol::Real = 1.0e-22, dd_off_tol::Real = 1.0e-6,
+        resample::Bool = true, rng = Random.Xoshiro(0), workers::Int = 1
+    )
     D = length(points)
     verdicts = Vector{Symbol}(undef, D)
     residuals = fill(NaN, D)
@@ -167,8 +171,10 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
         F, p = _slice_equations(support, L)
         _refine_dd_system(F, points[check_ids]; p, workers)
     else
-        (; points = [ComplexDF64.(points[j]) for j in check_ids],
-           step_rels = fill(Inf, length(check_ids)), converged = falses(length(check_ids)))
+        (;
+            points = [ComplexDF64.(points[j]) for j in check_ids],
+            step_rels = fill(Inf, length(check_ids)), converged = falses(length(check_ids)),
+        )
     end
 
     grey = Int[]
@@ -176,8 +182,8 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
         r_dd = _dd_scaled_residual(H_spec, refined.points[pos], u_dd)
         residuals[j] = r_dd
         if refined.converged[pos]
-            on_thresh = max(Float64(dd_on_tol), 1e3 * refined.step_rels[pos])
-            if r_dd <= min(on_thresh, 1e-14)
+            on_thresh = max(Float64(dd_on_tol), 1.0e3 * refined.step_rels[pos])
+            if r_dd <= min(on_thresh, 1.0e-14)
                 verdicts[j] = :on_dd
             elseif r_dd >= dd_off_tol
                 verdicts[j] = :off_dd
@@ -186,9 +192,9 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
                 push!(grey, j)
             end
         else
-            if r_dd <= min(Float64(tol), 1e-14)
+            if r_dd <= min(Float64(tol), 1.0e-14)
                 verdicts[j] = :on_dd
-            elseif r_dd >= max(Float64(dd_off_tol), 1e2 * Float64(tol))
+            elseif r_dd >= max(Float64(dd_off_tol), 1.0e2 * Float64(tol))
                 verdicts[j] = :off_dd
             else
                 verdicts[j] = :grey
@@ -201,16 +207,18 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
     c = codim(L)
     n = ambient_dim(L)
     if !isempty(grey) && resample && 0 < c < n && size(support, 1) >= n - c
-        ε = 1e-2
+        ε = 1.0e-2
         a_scale = max(1.0, LinearAlgebra.norm(L.A))
         b_scale = max(1.0, LinearAlgebra.norm(L.b))
         A_p = L.A .+ (ε * a_scale / sqrt(length(L.A))) .* randn(rng, ComplexF64, size(L.A))
         b_p = L.b .+ (ε * b_scale / sqrt(length(L.b))) .* randn(rng, ComplexF64, length(L.b))
         L_p = LinearSubspace(A_p, b_p)
         R_p = try
-            solve(support, points[grey]; start_subspace = L, target_subspace = L_p,
+            solve(
+                support, points[grey]; start_subspace = L, target_subspace = L_p,
                 rng, workers, verify = :all, targets = :regular, certify = :none,
-                progress = nothing)
+                progress = nothing
+            )
         catch
             nothing
         end
@@ -229,7 +237,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
                 for (m_idx, k) in enumerate(moved_pos)
                     j = grey[k]
                     r_p = _dd_scaled_residual(H_spec, ref_p.points[m_idx], u_dd)
-                    if ref_p.converged[m_idx] && r_p <= 1e-20
+                    if ref_p.converged[m_idx] && r_p <= 1.0e-20
                         verdicts[j] = :on_resampled
                         residuals[j] = r_p
                         push!(resampled, j)
@@ -262,16 +270,18 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
     end
     sort!(on)
     sort!(off)
-    (; on, off, verdicts, residuals, grey_zone, resampled)
+    return (; on, off, verdicts, residuals, grey_zone, resampled)
 end
 
 # Confirm overdetermined witnesses without symbolic syzygies by:
 # 1. Polishing on ALL rows of `_sliced_system(support, L)` via DD QR (`SplitDDQR`)
 # 2. Checking invariance under a second independent random squaring `S₂` via DD LU step `Δ₂`
 # Returns per-point verdicts in (:confirmed_dd, :excess_dd, :undecided_dd).
-function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
+function _confirm_overdetermined_roots(
+        support::System, L::LinearSubspace,
         points::Vector{_Point}; seed::UInt64 = UInt64(0), workers::Int = 1,
-        fixed_rows::Int = 0)
+        fixed_rows::Int = 0
+    )
     D = length(points)
     k = dim(L)
     verdicts = Vector{Symbol}(undef, D)
@@ -311,8 +321,8 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
         r_full = _dd_scaled_residual(full_spec, x_dd, u_full)
         residuals[j] = r_full
         ModelKit.evaluate_and_jacobian!(u_full, U_full, full_spec.interp, x_dd, full_spec.p)
-        u2 .= [R2 * u_full[1:m]; u_full[m+1:end]]
-        U2 .= [R2 * U_full[1:m, :]; U_full[m+1:end, :]]
+        u2 .= [R2 * u_full[1:m]; u_full[(m + 1):end]]
+        U2 .= [R2 * U_full[1:m, :]; U_full[(m + 1):end, :]]
         factorize!(la2, U2)
         s2_rel = Inf
         if LinearAlgebra.issuccess(la2)
@@ -326,27 +336,33 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
         # root stagnates at |f_i(x*)| > 0 with min/max > 0.99.
         shrinking = !ref.converged[j] && isfinite(r_full) && isfinite(r_pre) &&
             r_pre > 0.0 && r_full < 0.5 * r_pre
-        ratio_chk = _two_approx_excess_check(full_spec, x_dd, x_pre;
-            zero_tol = 1e-14, max_ratio = 0.99)
-        if ref.converged[j] && r_full <= 1e-20 && s2_rel <= 1e-20
+        ratio_chk = _two_approx_excess_check(
+            full_spec, x_dd, x_pre;
+            zero_tol = 1.0e-14, max_ratio = 0.99
+        )
+        if ref.converged[j] && r_full <= 1.0e-20 && s2_rel <= 1.0e-20
             verdicts[j] = :confirmed_dd
-        elseif !shrinking && (!isfinite(r_full) || r_full > 1e-6 ||
-                (ref.converged[j] && r_full > 1e-14 && (!isfinite(s2_rel) || s2_rel > 1e-14)) ||
-                (ratio_chk.is_excess && (!isfinite(s2_rel) || s2_rel > 1e-14)) ||
-                (r_full > 1e-12 && isfinite(s2_rel) && s2_rel > 1e-12))
+        elseif !shrinking && (
+                !isfinite(r_full) || r_full > 1.0e-6 ||
+                    (ref.converged[j] && r_full > 1.0e-14 && (!isfinite(s2_rel) || s2_rel > 1.0e-14)) ||
+                    (ratio_chk.is_excess && (!isfinite(s2_rel) || s2_rel > 1.0e-14)) ||
+                    (r_full > 1.0e-12 && isfinite(s2_rel) && s2_rel > 1.0e-12)
+            )
             verdicts[j] = :excess_dd
         else
             verdicts[j] = :undecided_dd
         end
     end
-    (; verdicts, residuals, steps, refined)
+    return (; verdicts, residuals, steps, refined)
 end
 
 # Compute ONE pair of parallel translations on (support, L) and return `_PartitionTraces`
 # so multiple subsets (`all`, `keep`, `cut`, `hits`, `remaining`) can be trace-checked
 # in O(|subset| * n) without extra tracking.
-function _parallel_trace_cache(support::System, points::Vector{_Point}, L::LinearSubspace;
-        seed::Integer = 0, workers::Int = 1)
+function _parallel_trace_cache(
+        support::System, points::Vector{_Point}, L::LinearSubspace;
+        seed::Integer = 0, workers::Int = 1
+    )
     c, n = codim(L), ambient_dim(L)
     isempty(points) && return nothing
     (0 < c < n) || return nothing
@@ -357,13 +373,15 @@ function _parallel_trace_cache(support::System, points::Vector{_Point}, L::Linea
     base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, 0.2)
     r1 = _partition_translate(F_slice, points, p0, p1, workers)
     r2 = _partition_translate(F_slice, points, p0, p2, workers)
-    _partition_traces(F_slice, points, base, p1, p2, ρ, r1, r2, workers)
+    return _partition_traces(F_slice, points, base, p1, p2, ρ, r1, r2, workers)
 end
 
 # Check trace on BOTH the base slice orientation AND a second tilted orientation
 # (with round-trip verification) to prevent symmetric false passes during layer recovery.
-function _two_orientation_trace_error(support::System, points::Vector{_Point}, L::LinearSubspace;
-        seed::Integer = 0, workers::Int = 1, trace_tol::Real = 1e-6)
+function _two_orientation_trace_error(
+        support::System, points::Vector{_Point}, L::LinearSubspace;
+        seed::Integer = 0, workers::Int = 1, trace_tol::Real = 1.0e-6
+    )
     c, n = codim(L), ambient_dim(L)
     (isempty(points) || c == 0 || c == n) && return NaN
     rng = Random.Xoshiro(UInt64(seed))
@@ -379,15 +397,17 @@ function _two_orientation_trace_error(support::System, points::Vector{_Point}, L
     (isfinite(err1) && err1 < trace_tol) || return err1
     tilted = _tilted_traces(F_slice, points, p0, b_indices, UInt64(seed), workers)
     err2 = _partition_trace_error(tilted, idx)
-    isfinite(err2) ? max(err1, err2) : err2
+    return isfinite(err2) ? max(err1, err2) : err2
 end
 
 # Bertini-style two-approximation residual ratio test in ComplexDF64:
 # Compare per-row scaled residuals at two approximations `x1` and `x2`.
 # Excess roots stagnate with min(r1, r2) >= zero_tol and min/max > max_ratio (0.99),
 # whereas slow-converging singular common roots decay (min/max << 0.99).
-function _two_approx_excess_check(spec::_RowScaleSpec, x1::AbstractVector{ComplexDF64},
-        x2::AbstractVector{ComplexDF64}; zero_tol::Float64 = 1e-15, max_ratio::Float64 = 0.99)
+function _two_approx_excess_check(
+        spec::_RowScaleSpec, x1::AbstractVector{ComplexDF64},
+        x2::AbstractVector{ComplexDF64}; zero_tol::Float64 = 1.0e-15, max_ratio::Float64 = 0.99
+    )
     m = size(spec.sys, 1)
     m == 0 && return (; is_excess = false, worst_ratio = 0.0, min_res = 0.0, max_res = 0.0)
     u1 = Vector{ComplexDF64}(undef, m)
@@ -417,7 +437,7 @@ function _two_approx_excess_check(spec::_RowScaleSpec, x1::AbstractVector{Comple
             ratio > max_ratio && (is_excess = true)
         end
     end
-    (; is_excess, worst_ratio, min_res = worst_min, max_res = worst_max)
+    return (; is_excess, worst_ratio, min_res = worst_min, max_res = worst_max)
 end
 
 # Column-pivoted Householder QR in ComplexDF64 for arbitrary m × n matrices.
@@ -488,29 +508,35 @@ function _dd_colpiv_qr(A::AbstractMatrix{ComplexDF64})
         end
     end
     diag = Float64[Float64(abs(R[k, k])) for k in 1:kmax]
-    (; R, perm, diag)
+    return (; R, perm, diag)
 end
 
 # Rank-revealing ComplexDF64 nullspace via column-pivoted QR, with optional
 # Bertini-style two-approximation ratio test (`second_M`) separating decaying zero
 # singular values from stable nonzero ones.
-function _dd_rrqr_nullspace(M::AbstractMatrix{ComplexDF64}; rtol::Float64 = 1e-18,
-        second_M::Union{Nothing,AbstractMatrix{ComplexDF64}} = nothing,
-        ratio_tol::Float64 = 0.99)
+function _dd_rrqr_nullspace(
+        M::AbstractMatrix{ComplexDF64}; rtol::Float64 = 1.0e-18,
+        second_M::Union{Nothing, AbstractMatrix{ComplexDF64}} = nothing,
+        ratio_tol::Float64 = 0.99
+    )
     m, n = size(M)
     if n == 0
         return (; nullspace = zeros(ComplexDF64, 0, 0), rank = 0, diag = Float64[], sv_gap = Inf)
     end
     if m == 0
-        return (; nullspace = Matrix{ComplexDF64}(LinearAlgebra.I, n, n),
-            rank = 0, diag = Float64[], sv_gap = Inf)
+        return (;
+            nullspace = Matrix{ComplexDF64}(LinearAlgebra.I, n, n),
+            rank = 0, diag = Float64[], sv_gap = Inf,
+        )
     end
     qr1 = _dd_colpiv_qr(M)
     d1 = qr1.diag
     scale = isempty(d1) ? 0.0 : d1[1]
     if scale == 0.0 || !isfinite(scale)
-        return (; nullspace = Matrix{ComplexDF64}(LinearAlgebra.I, n, n),
-            rank = 0, diag = d1, sv_gap = 1.0)
+        return (;
+            nullspace = Matrix{ComplexDF64}(LinearAlgebra.I, n, n),
+            rank = 0, diag = d1, sv_gap = 1.0,
+        )
     end
     r = if isnothing(second_M)
         count(v -> v > rtol * scale, d1)
@@ -531,7 +557,7 @@ function _dd_rrqr_nullspace(M::AbstractMatrix{ComplexDF64}; rtol::Float64 = 1e-1
         end
         rk
     end
-    sv_gap = (0 < r < length(d1)) ? (d1[r] / max(d1[r + 1], 1e-300)) :
+    sv_gap = (0 < r < length(d1)) ? (d1[r] / max(d1[r + 1], 1.0e-300)) :
         (r == 0 ? 1.0 : Inf)
     nulldim = n - r
     nulldim == 0 && return (; nullspace = zeros(ComplexDF64, n, 0), rank = r, diag = d1, sv_gap)
@@ -575,13 +601,15 @@ function _dd_rrqr_nullspace(M::AbstractMatrix{ComplexDF64}; rtol::Float64 = 1e-1
             end
         end
     end
-    (; nullspace = V, rank = r, diag = d1, sv_gap)
+    return (; nullspace = V, rank = r, diag = d1, sv_gap)
 end
 
 # Two-approximation Jacobian corank test (Bertini `corank_d/mp` upgraded to Float64 ratio_tol
 # without Bertini's int truncation bug, using ComplexDF64 Jacobian evaluation).
-function _two_approx_corank(F_interp::InterpretedSystem, x1::AbstractVector, x2::AbstractVector;
-        sv_tol::Float64 = 1e-12, ratio_tol::Float64 = 0.99)
+function _two_approx_corank(
+        F_interp::InterpretedSystem, x1::AbstractVector, x2::AbstractVector;
+        sv_tol::Float64 = 1.0e-12, ratio_tol::Float64 = 0.99
+    )
     m, n = size(F_interp)
     u = Vector{ComplexDF64}(undef, m)
     J1 = Matrix{ComplexDF64}(undef, m, n)
@@ -605,7 +633,7 @@ function _two_approx_corank(F_interp::InterpretedSystem, x1::AbstractVector, x2:
             break
         end
     end
-    sv_gap = (0 < rank < length(s1)) ? (s1[rank] / max(s1[rank + 1], 1e-300)) :
+    sv_gap = (0 < rank < length(s1)) ? (s1[rank] / max(s1[rank + 1], 1.0e-300)) :
         (rank == 0 ? 1.0 : Inf)
-    (; corank = n - rank, rank, sv_gap, s1, s2)
+    return (; corank = n - rank, rank, sv_gap, s1, s2)
 end

@@ -10,7 +10,7 @@ const HOT_OPS = (
 @inline _is_rat_op(op::OpType) = _is_poly_op(op) || op === OP_DIV || op === OP_INV || op === OP_INVSQR
 
 struct Instruction
-    input::NTuple{4,Int32}
+    input::NTuple{4, Int32}
     op::OpType
     output::Int32
 end
@@ -35,7 +35,7 @@ function _build_op_runs(instrs::Vector{Instruction})
         push!(runs, OpRun(op, Int32(i), Int32(j)))
         i = j + 1
     end
-    runs
+    return runs
 end
 
 struct InstructionSequence
@@ -48,13 +48,13 @@ struct InstructionSequence
     constants_range::UnitRange{Int}
     parameters_range::UnitRange{Int}
     variables_range::UnitRange{Int}
-    continuation_parameter_index::Union{Nothing,Int}
-    assignments::Vector{Tuple{Int,Int}}
+    continuation_parameter_index::Union{Nothing, Int}
+    assignments::Vector{Tuple{Int, Int}}
     output_dim::Int
     tape_space_needed::Int
-    u_assignments::Vector{Tuple{Int,Int}}
-    U_assignments::Vector{Tuple{Int,Int}}
-    U_rc_assignments::Vector{Tuple{Int32,Int32,Int32}}
+    u_assignments::Vector{Tuple{Int, Int}}
+    U_assignments::Vector{Tuple{Int, Int}}
+    U_rc_assignments::Vector{Tuple{Int32, Int32, Int32}}
     all_u_assigned::Bool
     all_U_assigned::Bool
     is_poly_ops::Bool
@@ -75,10 +75,12 @@ end
 
 function Base.show(io::IO, instr::Instruction)
     print(io, "t[$(instr.output)] = ", string(Symbol(instr.op)), "(")
-    args = [should_use_index_not_reference(instr.op, k) ? "$a" : "t[$a]"
-            for (k, a) in enumerate(instr.input[1:arity(instr.op)])]
+    args = [
+        should_use_index_not_reference(instr.op, k) ? "$a" : "t[$a]"
+            for (k, a) in enumerate(instr.input[1:arity(instr.op)])
+    ]
     join(io, args, ",")
-    print(io, ")")
+    return print(io, ")")
 end
 
 Base.show(io::IO, seq::InstructionSequence) =
@@ -86,8 +88,8 @@ Base.show(io::IO, seq::InstructionSequence) =
 Base.length(seq::InstructionSequence) = length(seq.instructions)
 Base.iterate(seq::InstructionSequence, st...) = iterate(seq.instructions, st...)
 
-function _seq_from_ir(F::Union{System,Homotopy}, ir::IntermediateRepresentation; compact::Bool = true)
-    instruction_sequence(
+function _seq_from_ir(F::Union{System, Homotopy}, ir::IntermediateRepresentation; compact::Bool = true)
+    return instruction_sequence(
         ir;
         variables = Symbol.(variables(F)),
         parameters = Symbol.(parameters(F)),
@@ -96,32 +98,36 @@ function _seq_from_ir(F::Union{System,Homotopy}, ir::IntermediateRepresentation;
     )
 end
 
-instruction_sequence(F::Union{System,Homotopy}; output_dim::Integer = length(F), compact::Bool = true) =
-    _seq_from_ir(F, _best_ir(expressions(F), variables(F); defs = definitions(F),
-        output_dim, optimize_products = true); compact)
+instruction_sequence(F::Union{System, Homotopy}; output_dim::Integer = length(F), compact::Bool = true) =
+    _seq_from_ir(
+    F, _best_ir(
+        expressions(F), variables(F); defs = definitions(F),
+        output_dim, optimize_products = true
+    ); compact
+)
 
-jacobian_instruction_sequence(F::Union{System,Homotopy}; optimize::Bool = true) =
+jacobian_instruction_sequence(F::Union{System, Homotopy}; optimize::Bool = true) =
     _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F), optimize))
 
 @inline function _slice_stage(instrs::Vector{Instruction}, lo::Int, hi::Int, stop::Instruction)
     lo <= hi || return Instruction[]
     v = instrs[lo:hi]
     push!(v, stop)
-    v
+    return v
 end
 
 function instruction_sequence(
-    ir::IntermediateRepresentation;
-    variables::Vector{Symbol},
-    parameters::Vector{Symbol} = Symbol[],
-    continuation_parameter::Union{Symbol,Nothing} = nothing,
-    compact::Bool = true,
-)
-    arg_index_map = Dict{IRStatementArg,Int32}()
+        ir::IntermediateRepresentation;
+        variables::Vector{Symbol},
+        parameters::Vector{Symbol} = Symbol[],
+        continuation_parameter::Union{Symbol, Nothing} = nothing,
+        compact::Bool = true,
+    )
+    arg_index_map = Dict{IRStatementArg, Int32}()
     tape_index = 0
     constants = Number[]
     for stmt in ir
-        for k = 1:4
+        for k in 1:4
             arg = stmt.args[k]
             (arg isa Number && !should_use_index_not_reference(stmt.op, k) && !haskey(arg_index_map, arg)) || continue
             push!(constants, arg)
@@ -135,7 +141,9 @@ function instruction_sequence(
     end
     constants_range = 1:length(constants)
 
-    for v in parameters; arg_index_map[v] = Int32(tape_index += 1); end
+    for v in parameters
+        arg_index_map[v] = Int32(tape_index += 1)
+    end
     parameters_range = range(length(constants) + 1, length = length(parameters))
 
     continuation_parameter_index = nothing
@@ -144,7 +152,9 @@ function instruction_sequence(
         continuation_parameter_index = tape_index
     end
 
-    for v in variables; arg_index_map[v] = Int32(tape_index += 1); end
+    for v in variables
+        arg_index_map[v] = Int32(tape_index += 1)
+    end
     variables_range = range(tape_index - length(variables) + 1, length = length(variables))
 
     input_block_size = tape_index
@@ -156,9 +166,9 @@ function instruction_sequence(
         args = ntuple(Val(4)) do i
             arg = stmt.args[i]
             prev = isnothing(arg) ? prev :
-                   should_use_index_not_reference(op, i) ? Int32(arg) :
-                   arg isa IRStatementRef ? Int32(arg.i + input_block_size) :
-                   arg_index_map[arg]
+                should_use_index_not_reference(op, i) ? Int32(arg) :
+                arg isa IRStatementRef ? Int32(arg.i + input_block_size) :
+                arg_index_map[arg]
         end
         Instruction(args, op, Int32(stmt.target.i + input_block_size))
     end
@@ -181,14 +191,16 @@ function instruction_sequence(
 
     if !compact
         tape_space_needed = input_block_size + initial_space
-        updated_assignments = Tuple{Int,Int}[
+        updated_assignments = Tuple{Int, Int}[
             (k, Int(rs)) for ((k, _), rs) in zip(ir.assignments, raw_assigned_slots)
         ]
     else
         instructions, tape_space_needed, index_map =
-            reduce_space(instructions, input_block_size, is_assigned_raw;
-                max_raw_slot, const_end, param_end, t_end)
-        updated_assignments = Tuple{Int,Int}[
+            reduce_space(
+            instructions, input_block_size, is_assigned_raw;
+            max_raw_slot, const_end, param_end, t_end
+        )
+        updated_assignments = Tuple{Int, Int}[
             (k, Int(index_map[rs])) for ((k, _), rs) in zip(ir.assignments, raw_assigned_slots)
         ]
     end
@@ -213,15 +225,15 @@ function instruction_sequence(
     x_runs = _build_op_runs(x_instrs)
 
     odim = ir.output_dim
-    u_assignments = Tuple{Int,Int}[(i, k) for (i, k) in updated_assignments if i <= odim]
-    U_assignments = Tuple{Int,Int}[(i - odim, k) for (i, k) in updated_assignments if i > odim]
-    U_rc_assignments = Vector{Tuple{Int32,Int32,Int32}}(undef, length(U_assignments))
+    u_assignments = Tuple{Int, Int}[(i, k) for (i, k) in updated_assignments if i <= odim]
+    U_assignments = Tuple{Int, Int}[(i - odim, k) for (i, k) in updated_assignments if i > odim]
+    U_rc_assignments = Vector{Tuple{Int32, Int32, Int32}}(undef, length(U_assignments))
     @inbounds for (m, (j, k)) in enumerate(U_assignments)
         col_m1, row_m1 = divrem(j - 1, odim)
         U_rc_assignments[m] = (Int32(row_m1 + 1), Int32(col_m1 + 1), Int32(k))
     end
 
-    InstructionSequence(
+    return InstructionSequence(
         instructions, constants, constants_range, parameters_range, variables_range,
         continuation_parameter_index, updated_assignments, odim,
         max(tape_space_needed, input_block_size), u_assignments, U_assignments, U_rc_assignments,
@@ -238,18 +250,18 @@ const _GH_DEFAULT_REG_CAP = 48
 @inline function _gh_bucket(creates::Bool, freed::Int8)::Int
     delta = Int(creates) - Int(freed)
     b = delta + 4
-    b < 1 ? 1 : (b > 5 ? 5 : b)
+    return b < 1 ? 1 : (b > 5 ? 5 : b)
 end
 
 # O(n) Goodman-Hsu register-capped opcode-run scheduler using `unemitted_xor`
 # last-use tracking and 5 register-delta buckets x per-opcode bitmask stacks.
 function optimize_instruction_order(
-    instructions::Vector{Instruction};
-    live_out_slots::Union{Nothing,BitVector} = nothing,
-    max_slot::Int = 0,
-    reg_cap::Int = _GH_DEFAULT_REG_CAP,
-)
-    first(_schedule_stage(instructions, live_out_slots, max_slot, reg_cap))
+        instructions::Vector{Instruction};
+        live_out_slots::Union{Nothing, BitVector} = nothing,
+        max_slot::Int = 0,
+        reg_cap::Int = _GH_DEFAULT_REG_CAP,
+    )
+    return first(_schedule_stage(instructions, live_out_slots, max_slot, reg_cap))
 end
 
 function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
@@ -258,21 +270,21 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
 
     ms = max_slot
     if ms <= 0
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             o = Int(instructions[i].output)
             o > ms && (ms = o)
         end
     end
     use_dense = ms <= max(4 * n + 64, 1024)
     out_dense = use_dense ? zeros(Int, ms) : Int[]
-    out_dict = use_dense ? nothing : Dict{Int32,Int}()
+    out_dict = use_dense ? nothing : Dict{Int32, Int}()
     if use_dense
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             out_dense[Int(instructions[i].output)] = i
         end
     else
         sizehint!(out_dict, n)
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             out_dict[instructions[i].output] = i
         end
     end
@@ -285,12 +297,12 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     unemitted_xor = zeros(Int, n)
     total_edges = 0
 
-    @inbounds for u = 1:n
+    @inbounds for u in 1:n
         instr = instructions[u]
         op = instr.op
         na = arity(op)
         cnt = 0
-        for k = 1:na
+        for k in 1:na
             should_use_index_not_reference(op, k) && continue
             slot = instr.input[k]
             v = if use_dense
@@ -301,7 +313,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
             end
             v == 0 && continue
             dup = false
-            for j = 1:cnt
+            for j in 1:cnt
                 if deps_v[j, u] == v
                     dup = true
                     break
@@ -320,13 +332,13 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
 
     user_ptr = Vector{Int}(undef, n + 1)
     user_ptr[1] = 1
-    @inbounds for v = 1:n
+    @inbounds for v in 1:n
         user_ptr[v + 1] = user_ptr[v] + uses_rem[v]
     end
     user_idx = Vector{Int}(undef, total_edges)
     user_fill = copy(user_ptr)
-    @inbounds for u = 1:n
-        for j = 1:Int(deps_len[u])
+    @inbounds for u in 1:n
+        for j in 1:Int(deps_len[u])
             v = deps_v[j, u]
             p = user_fill[v]
             user_idx[p] = u
@@ -337,20 +349,20 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     live_out = falses(n)
     if live_out_slots !== nothing
         nlo = length(live_out_slots)
-        @inbounds for u = 1:n
+        @inbounds for u in 1:n
             o = Int(instructions[u].output)
             1 <= o <= nlo && live_out_slots[o] && (live_out[u] = true)
         end
     end
     creates_live = BitVector(undef, n)
-    @inbounds for u = 1:n
+    @inbounds for u in 1:n
         creates_live[u] = live_out[u] || uses_rem[u] > 0
     end
 
     freed_count = zeros(Int8, n)
-    @inbounds for u = 1:n
+    @inbounds for u in 1:n
         f = Int8(0)
-        for j = 1:Int(deps_len[u])
+        for j in 1:Int(deps_len[u])
             v = deps_v[j, u]
             (!live_out[v] && uses_rem[v] == 1) && (f += Int8(1))
         end
@@ -358,11 +370,11 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     end
 
     op_ids = Vector{Int}(undef, n)
-    @inbounds for u = 1:n
+    @inbounds for u in 1:n
         op_ids[u] = Int(instructions[u].op) + 1
     end
 
-    stacks = [Int[] for _ = 1:5, _ = 1:_GH_NOPS]
+    stacks = [Int[] for _ in 1:5, _ in 1:_GH_NOPS]
     bucket_cnt = zeros(Int, 5, _GH_NOPS)
     op_cnt = zeros(Int, _GH_NOPS)
     op_mask = zeros(UInt8, _GH_NOPS)
@@ -370,7 +382,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     cur_bucket = zeros(Int8, n)
 
     @inline function push_ready!(u::Int, b::Int, oid::Int)
-        @inbounds begin
+        return @inbounds begin
             cur_bucket[u] = Int8(b)
             push!(stacks[b, oid], u)
             bucket_cnt[b, oid] += 1
@@ -381,7 +393,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     end
 
     @inline function promote_ready!(u::Int, new_b::Int, oid::Int)
-        @inbounds begin
+        return @inbounds begin
             old_b = Int(cur_bucket[u])
             new_b == old_b && return
             cur_bucket[u] = Int8(new_b)
@@ -399,7 +411,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     end
 
     @inline function pop_from!(b::Int, oid::Int)::Int
-        @inbounds begin
+        return @inbounds begin
             st = stacks[b, oid]
             u = pop!(st)
             while cur_bucket[u] != Int8(b)
@@ -418,7 +430,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     end
 
     # Push in reverse index order so LIFO pops visit lower original indices first on ties.
-    @inbounds for u = n:-1:1
+    @inbounds for u in n:-1:1
         pred_rem[u] == Int8(0) && push_ready!(u, _gh_bucket(creates_live[u], freed_count[u]), op_ids[u])
     end
 
@@ -427,7 +439,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     cur_op = 0
     runs = peak = 0
 
-    @inbounds for step = 1:n
+    @inbounds for step in 1:n
         chosen_b = 0
         chosen_op = 0
 
@@ -466,7 +478,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
                     end
                 end
             else
-                for b = 1:5
+                for b in 1:5
                     bm = bkt_mask[b]
                     bm == UInt64(0) && continue
                     chosen_b = b
@@ -494,7 +506,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
         ordered[step] = instructions[u]
         live += Int(creates_live[u]) - Int(freed_count[u])
 
-        for j = 1:Int(deps_len[u])
+        for j in 1:Int(deps_len[u])
             v = deps_v[j, u]
             ur = (uses_rem[v] -= 1)
             unemitted_xor[v] ⊻= u
@@ -508,7 +520,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
             end
         end
 
-        for p = user_ptr[u]:(user_ptr[u + 1] - 1)
+        for p in user_ptr[u]:(user_ptr[u + 1] - 1)
             w = user_idx[p]
             if (pred_rem[w] -= Int8(1)) == Int8(0)
                 push_ready!(w, _gh_bucket(creates_live[w], freed_count[w]), op_ids[w])
@@ -516,7 +528,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
         end
     end
 
-    ordered, runs, peak
+    return ordered, runs, peak
 end
 
 # A tight live-value limit can split long runs of the same operation. Retry
@@ -533,33 +545,37 @@ function _order_variable_stage(stage, live_out, max_slot, n, inputs, compact_pol
             return candidate
         end
     end
-    baseline
+    return baseline
 end
 
 # Partition SSA instructions into 4 topological stages: const (1) / param (2) / t (3) / x (4).
 function _partition_and_order_stages(
-    instructions::Vector{Instruction}, constants_range::UnitRange{Int},
-    parameters_range::UnitRange{Int}, continuation_parameter_index::Union{Nothing,Int},
-    variables_range::UnitRange{Int}, max_slot::Int, is_assigned_raw::BitVector,
-    compact_poly::Bool,
-)
+        instructions::Vector{Instruction}, constants_range::UnitRange{Int},
+        parameters_range::UnitRange{Int}, continuation_parameter_index::Union{Nothing, Int},
+        variables_range::UnitRange{Int}, max_slot::Int, is_assigned_raw::BitVector,
+        compact_poly::Bool,
+    )
     slot_stage = ones(Int8, max(max_slot, 1))
-    for s in parameters_range; slot_stage[s] = Int8(2); end
+    for s in parameters_range
+        slot_stage[s] = Int8(2)
+    end
     continuation_parameter_index !== nothing && (slot_stage[continuation_parameter_index] = Int8(3))
-    for s in variables_range; slot_stage[s] = Int8(4); end
+    for s in variables_range
+        slot_stage[s] = Int8(4)
+    end
 
     stages = (Instruction[], Instruction[], Instruction[], Instruction[])
     live_out_slots = copy(is_assigned_raw)
     @inbounds for instr in instructions
         st = Int8(1)
         na = arity(instr.op)
-        for k = 1:na
+        for k in 1:na
             should_use_index_not_reference(instr.op, k) && continue
             s = slot_stage[instr.input[k]]
             s > st && (st = s)
         end
         slot_stage[instr.output] = st
-        for k = 1:na
+        for k in 1:na
             should_use_index_not_reference(instr.op, k) && continue
             inp = instr.input[k]
             slot_stage[inp] < st && (live_out_slots[inp] = true)
@@ -568,8 +584,10 @@ function _partition_and_order_stages(
     end
 
     s1, s2, s3a = map(s -> optimize_instruction_order(s; live_out_slots, max_slot), stages[1:3])
-    s3b = _order_variable_stage(stages[4], live_out_slots, max_slot, length(instructions),
-        last(variables_range), compact_poly)
+    s3b = _order_variable_stage(
+        stages[4], live_out_slots, max_slot, length(instructions),
+        last(variables_range), compact_poly
+    )
     c_end = length(s1)
     p_end = c_end + length(s2)
     t_end = p_end + length(s3a)
@@ -578,14 +596,14 @@ function _partition_and_order_stages(
     for st in (s1, s2, s3a, s3b), ins in st
         ordered[pos += 1] = ins
     end
-    ordered, c_end, p_end, t_end
+    return ordered, c_end, p_end, t_end
 end
 
 function reduce_space(
-    instructions::Vector{Instruction}, input_block_size::Int, is_assigned_raw::BitVector;
-    max_raw_slot::Int = length(is_assigned_raw),
-    const_end::Int = 0, param_end::Int = 0, t_end::Int = 0,
-)
+        instructions::Vector{Instruction}, input_block_size::Int, is_assigned_raw::BitVector;
+        max_raw_slot::Int = length(is_assigned_raw),
+        const_end::Int = 0, param_end::Int = 0, t_end::Int = 0,
+    )
     index_map, space_needed = index_compactification_mapping(
         instructions, input_block_size, is_assigned_raw;
         max_raw_slot, const_end, param_end, t_end,
@@ -599,26 +617,26 @@ function reduce_space(
         end
         compacted[idx] = Instruction(args, op, index_map[instr.output])
     end
-    compacted, space_needed, index_map
+    return compacted, space_needed, index_map
 end
 
 function index_compactification_mapping(
-    instructions::Vector{Instruction}, input_block_size::Int, is_assigned_raw::BitVector;
-    max_raw_slot::Int = length(is_assigned_raw),
-    const_end::Int = 0, param_end::Int = 0, t_end::Int = 0,
-)
+        instructions::Vector{Instruction}, input_block_size::Int, is_assigned_raw::BitVector;
+        max_raw_slot::Int = length(is_assigned_raw),
+        const_end::Int = 0, param_end::Int = 0, t_end::Int = 0,
+    )
     ms = max(max_raw_slot, input_block_size, 1)
     index_map = zeros(Int32, ms)
-    @inbounds for i = 1:input_block_size
+    @inbounds for i in 1:input_block_size
         index_map[i] = Int32(i)
     end
 
     lifetime_end = zeros(Int32, ms)
     n_instr = length(instructions)
-    @inbounds for instr_idx = n_instr:-1:1
+    @inbounds for instr_idx in n_instr:-1:1
         instr = instructions[instr_idx]
         op = instr.op
-        for i = 1:arity(op)
+        for i in 1:arity(op)
             should_use_index_not_reference(op, i) && continue
             idx = instr.input[i]
             lifetime_end[idx] == Int32(0) && (lifetime_end[idx] = Int32(instr_idx))
@@ -626,18 +644,18 @@ function index_compactification_mapping(
     end
 
     # Assigned outputs survive until after all stages execute.
-    @inbounds for s = (input_block_size + 1):length(is_assigned_raw)
+    @inbounds for s in (input_block_size + 1):length(is_assigned_raw)
         is_assigned_raw[s] && (lifetime_end[s] = typemax(Int32))
     end
 
     # Stage-boundary live values (written in an earlier stage, read in a later stage)
     # must stay pinned so cached stage outputs are never overwritten by later stages.
     if const_end > 0 || param_end > const_end || t_end > param_end
-        @inbounds for instr_idx = 1:n_instr
+        @inbounds for instr_idx in 1:n_instr
             out = instructions[instr_idx].output
             stage_end = instr_idx <= const_end ? const_end :
-                        instr_idx <= param_end ? param_end :
-                        instr_idx <= t_end ? t_end : n_instr
+                instr_idx <= param_end ? param_end :
+                instr_idx <= t_end ? t_end : n_instr
             if stage_end < n_instr && lifetime_end[out] > Int32(stage_end)
                 lifetime_end[out] = typemax(Int32)
             end
@@ -648,7 +666,7 @@ function index_compactification_mapping(
     unused_indices = Int32[]
     n_alloc = 0
 
-    @inbounds for instr_idx = 1:n_instr
+    @inbounds for instr_idx in 1:n_instr
         instr = instructions[instr_idx]
         out = instr.output
         r = isempty(unused_indices) ? Int32(input_block_size + (n_alloc += 1)) : pop!(unused_indices)
@@ -656,7 +674,7 @@ function index_compactification_mapping(
         index_map[out] = r
 
         op = instr.op
-        for i = 1:arity(op)
+        for i in 1:arity(op)
             should_use_index_not_reference(op, i) && continue
             input_idx = instr.input[i]
             if input_idx > input_block_size && Int32(instr_idx) == lifetime_end[input_idx]
@@ -675,5 +693,5 @@ function index_compactification_mapping(
     end
 
     space_needed = input_block_size + n_alloc
-    index_map, space_needed
+    return index_map, space_needed
 end

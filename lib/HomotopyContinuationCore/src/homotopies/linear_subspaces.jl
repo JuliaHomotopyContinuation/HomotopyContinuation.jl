@@ -36,7 +36,7 @@ struct Extrinsic <: Coordinates end
 Orthonormal extrinsic representation `{x ∈ ℂⁿ : A x = b}` of an affine subspace with
 `A ∈ T^(c × n)`, `A Aᴴ = I_c`, and `b ∈ T^c`. Iterates as `(A, b)`.
 """
-struct ExtrinsicDescription{T<:Union{Float64,ComplexF64}}
+struct ExtrinsicDescription{T <: Union{Float64, ComplexF64}}
     A::Matrix{T}
     b::Vector{T}
 end
@@ -53,7 +53,7 @@ Orthonormal intrinsic representation `{u0 + Y v : v ∈ ℂᵏ}` of an affine su
 `Y ∈ T^(n × k)`, `Yᴴ Y = I_k`, and minimum-norm offset `u0 ∈ T^n` (`Yᴴ u0 = 0`).
 Iterates as `(Y, u0)`.
 """
-struct IntrinsicDescription{T<:Union{Float64,ComplexF64}}
+struct IntrinsicDescription{T <: Union{Float64, ComplexF64}}
     Y::Matrix{T}
     u0::Vector{T}
 end
@@ -65,19 +65,19 @@ Base.getindex(d::IntrinsicDescription, i::Int) =
 
 # Orthonormal projective Stiefel frame Y_proj ∈ St(k+1, n+1) spanning colspan([Y u0; 0 1]).
 # Because Yᴴ Y = I_k and Yᴴ u0 = 0, the columns of [Y u0; 0 1] are already orthogonal.
-function _make_projective_frame(Y::Matrix{T}, u0::Vector{T}) where {T<:Union{Float64,ComplexF64}}
+function _make_projective_frame(Y::Matrix{T}, u0::Vector{T}) where {T <: Union{Float64, ComplexF64}}
     n, k = size(Y)
     Yp = zeros(T, n + 1, k + 1)
-    @inbounds for j = 1:k, i = 1:n
+    @inbounds for j in 1:k, i in 1:n
         Yp[i, j] = Y[i, j]
     end
     ν = hypot(one(Float64), LinearAlgebra.norm(u0))
     inv_ν = inv(ν)
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         Yp[i, k + 1] = u0[i] * inv_ν
     end
     @inbounds Yp[n + 1, k + 1] = T(inv_ν)
-    Yp
+    return Yp
 end
 
 """
@@ -111,7 +111,7 @@ true
 Use [`×`](@ref) for the product of two subspaces and [`intersect`](@ref) for their
 intersection.
 """
-struct LinearSubspace{T<:Union{Float64,ComplexF64}}
+struct LinearSubspace{T <: Union{Float64, ComplexF64}}
     extrinsic::ExtrinsicDescription{T}
     intrinsic::IntrinsicDescription{T}
     Y_proj::Matrix{T}
@@ -133,10 +133,16 @@ end
 
 function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number})
     c, n = size(A)
-    length(b) == c || throw(DimensionMismatch(
-        "expected b of length $c matching rows of A, got $(length(b))"))
-    (0 <= c <= n) || throw(ArgumentError(
-        "codimension c = $c must satisfy 0 <= c <= n = $n"))
+    length(b) == c || throw(
+        DimensionMismatch(
+            "expected b of length $c matching rows of A, got $(length(b))"
+        )
+    )
+    (0 <= c <= n) || throw(
+        ArgumentError(
+            "codimension c = $c must satisfy 0 <= c <= n = $n"
+        )
+    )
     T = (eltype(A) <: Real && eltype(b) <: Real) ? Float64 : ComplexF64
     if c == 0
         A_orth = zeros(T, 0, n)
@@ -156,14 +162,14 @@ function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number}
     R = Fqr.R
     rmin = minimum(i -> abs(R[i, i]), 1:c)
     rmax = maximum(i -> abs(R[i, i]), 1:c)
-    rank_ok = isfinite(rmax) && rmax > 0.0 && rmin > 1e-13 * rmax
+    rank_ok = isfinite(rmax) && rmax > 0.0 && rmin > 1.0e-13 * rmax
     # Unpivoted QR diagonal can look benign on ill-conditioned Kahan-like matrices:
     # check 1-norm condition of R and verify via SVD only if R appears near-singular.
     if rank_ok && c >= 2
         Rc = LinearAlgebra.UpperTriangular(R)
-        if !(LinearAlgebra.cond(Rc, 1) < 1e13)
+        if !(LinearAlgebra.cond(Rc, 1) < 1.0e13)
             sv = LinearAlgebra.svdvals(Ac)
-            rank_ok = !isempty(sv) && isfinite(sv[1]) && sv[1] > 0.0 && sv[end] > 1e-13 * sv[1]
+            rank_ok = !isempty(sv) && isfinite(sv[1]) && sv[1] > 0.0 && sv[end] > 1.0e-13 * sv[1]
         end
     end
     rank_ok || throw(ArgumentError("LinearSubspace matrix A is rank-deficient"))
@@ -173,7 +179,7 @@ function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number}
     A_orth = Matrix{T}(Q1')
     b_orth = Vector{T}(_solve_adjoint_upper(R, bc))
     u0 = Q1 * b_orth
-    LinearSubspace{T}(
+    return LinearSubspace{T}(
         ExtrinsicDescription{T}(A_orth, b_orth),
         IntrinsicDescription{T}(Y, u0),
         _make_projective_frame(Y, u0),
@@ -192,14 +198,20 @@ Construct a [`LinearSubspace`](@ref) from an intrinsic basis matrix `Y ∈ ℂ^(
 and base point `u0 ∈ ℂⁿ` (`L = {u0 + Y v : v ∈ ℂᵏ}`).
 """
 function intrinsic_subspace(
-    Y::AbstractMatrix{<:Number},
-    u0::AbstractVector{<:Number} = zeros(eltype(Y) <: Real ? Float64 : ComplexF64, size(Y, 1)),
-)
+        Y::AbstractMatrix{<:Number},
+        u0::AbstractVector{<:Number} = zeros(eltype(Y) <: Real ? Float64 : ComplexF64, size(Y, 1)),
+    )
     n, k = size(Y)
-    length(u0) == n || throw(DimensionMismatch(
-        "expected u0 of length $n matching rows of Y, got $(length(u0))"))
-    (0 <= k <= n) || throw(ArgumentError(
-        "subspace dimension k = $k must satisfy 0 <= k <= n = $n"))
+    length(u0) == n || throw(
+        DimensionMismatch(
+            "expected u0 of length $n matching rows of Y, got $(length(u0))"
+        )
+    )
+    (0 <= k <= n) || throw(
+        ArgumentError(
+            "subspace dimension k = $k must satisfy 0 <= k <= n = $n"
+        )
+    )
     T = (eltype(Y) <: Real && eltype(u0) <: Real) ? Float64 : ComplexF64
     u0c = Vector{T}(u0)
     if k == 0
@@ -216,7 +228,7 @@ function intrinsic_subspace(
     R = Fqr.R
     rmin = minimum(i -> abs(R[i, i]), 1:k)
     rmax = maximum(i -> abs(R[i, i]), 1:k)
-    (isfinite(rmax) && rmax > 0.0 && rmin > 1e-13 * rmax) ||
+    (isfinite(rmax) && rmax > 0.0 && rmin > 1.0e-13 * rmax) ||
         throw(ArgumentError("intrinsic_subspace basis matrix Y is rank-deficient"))
     Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
     Y_orth = Q_full[:, 1:k]
@@ -224,7 +236,7 @@ function intrinsic_subspace(
     A_orth = Matrix{T}(Q_perp')
     b_orth = A_orth * u0c
     u0_min = Q_perp * b_orth
-    LinearSubspace{T}(
+    return LinearSubspace{T}(
         ExtrinsicDescription{T}(A_orth, b_orth),
         IntrinsicDescription{T}(Y_orth, u0_min),
         _make_projective_frame(Y_orth, u0_min),
@@ -238,7 +250,7 @@ IntrinsicDescription(d::ExtrinsicDescription) = intrinsic(LinearSubspace(d))
 _data(d::ExtrinsicDescription) = (d.A, d.b)
 _data(d::IntrinsicDescription) = (d.Y, d.u0)
 _data(L::LinearSubspace) = (L.A, L.b, L.Y, L.u0, L.Y_proj)
-const _SubspaceData = Union{LinearSubspace,ExtrinsicDescription,IntrinsicDescription}
+const _SubspaceData = Union{LinearSubspace, ExtrinsicDescription, IntrinsicDescription}
 
 """
     L == K
@@ -249,7 +261,7 @@ can describe the same subspace. For a geometric comparison use [`geodesic_distan
 Base.:(==)(L::LinearSubspace, K::LinearSubspace) = _data(L) == _data(K)
 Base.:(==)(d::ExtrinsicDescription, e::ExtrinsicDescription) = _data(d) == _data(e)
 Base.:(==)(d::IntrinsicDescription, e::IntrinsicDescription) = _data(d) == _data(e)
-Base.isequal(L::T, K::S) where {T<:_SubspaceData,S<:_SubspaceData} =
+Base.isequal(L::T, K::S) where {T <: _SubspaceData, S <: _SubspaceData} =
     nameof(T) === nameof(S) && isequal(_data(L), _data(K))
 Base.hash(L::_SubspaceData, h::UInt) = hash(_data(L), hash(nameof(typeof(L)), h))
 
@@ -260,7 +272,7 @@ Base.copy(L::LinearSubspace{T}) where {T} =
 function Base.copy!(L::LinearSubspace, K::LinearSubspace)
     size(L.A) == size(K.A) || throw(DimensionMismatch("subspaces of different dimensions"))
     foreach(copyto!, _data(L), _data(K))
-    L
+    return L
 end
 Base.broadcastable(L::_SubspaceData) = Ref(L)
 
@@ -303,13 +315,15 @@ intrinsic(L::LinearSubspace) = getfield(L, :intrinsic)
 
 Return `true` if `L` contains the origin.
 """
-is_linear(L::LinearSubspace) = all(z -> abs(z) <= 1e-14, L.b)
+is_linear(L::LinearSubspace) = all(z -> abs(z) <= 1.0e-14, L.b)
 Base.eltype(::Type{LinearSubspace{T}}) where {T} = T
 Base.eltype(L::LinearSubspace) = eltype(typeof(L))
 
 function Base.show(io::IO, L::LinearSubspace{T}) where {T}
-    print(io, "LinearSubspace{", T, "}(dim=", dim(L), ", codim=", codim(L),
-        ", ambient=", ambient_dim(L), is_linear(L) ? ", linear" : "", ")")
+    return print(
+        io, "LinearSubspace{", T, "}(dim=", dim(L), ", codim=", codim(L),
+        ", ambient=", ambient_dim(L), is_linear(L) ? ", linear" : "", ")"
+    )
 end
 
 """
@@ -318,21 +332,31 @@ end
 Convert a point between [`Extrinsic`](@ref) ambient coordinates `x ∈ L ⊂ ℂⁿ` and
 [`Intrinsic`](@ref) coordinates `v ∈ ℂᵏ` (`x = L.u0 + L.Y * v`, `v = L.Yᴴ * (x - L.u0)`).
 """
-function coord_change(L::LinearSubspace, ::Union{Type{Extrinsic},Extrinsic},
-        ::Union{Type{Intrinsic},Intrinsic}, x::AbstractVector)
-    length(x) == ambient_dim(L) || throw(DimensionMismatch(
-        "expected extrinsic vector of length $(ambient_dim(L)), got $(length(x))"))
-    L.Y' * (x .- L.u0)
+function coord_change(
+        L::LinearSubspace, ::Union{Type{Extrinsic}, Extrinsic},
+        ::Union{Type{Intrinsic}, Intrinsic}, x::AbstractVector
+    )
+    length(x) == ambient_dim(L) || throw(
+        DimensionMismatch(
+            "expected extrinsic vector of length $(ambient_dim(L)), got $(length(x))"
+        )
+    )
+    return L.Y' * (x .- L.u0)
 end
-function coord_change(L::LinearSubspace, ::Union{Type{Intrinsic},Intrinsic},
-        ::Union{Type{Extrinsic},Extrinsic}, v::AbstractVector)
-    length(v) == dim(L) || throw(DimensionMismatch(
-        "expected intrinsic vector of length $(dim(L)), got $(length(v))"))
-    L.u0 .+ L.Y * v
+function coord_change(
+        L::LinearSubspace, ::Union{Type{Intrinsic}, Intrinsic},
+        ::Union{Type{Extrinsic}, Extrinsic}, v::AbstractVector
+    )
+    length(v) == dim(L) || throw(
+        DimensionMismatch(
+            "expected intrinsic vector of length $(dim(L)), got $(length(v))"
+        )
+    )
+    return L.u0 .+ L.Y * v
 end
-coord_change(L::LinearSubspace, ::Union{Type{Intrinsic},Intrinsic}, x::AbstractVector) =
+coord_change(L::LinearSubspace, ::Union{Type{Intrinsic}, Intrinsic}, x::AbstractVector) =
     coord_change(L, Extrinsic, Intrinsic, x)
-coord_change(L::LinearSubspace, ::Union{Type{Extrinsic},Extrinsic}, v::AbstractVector) =
+coord_change(L::LinearSubspace, ::Union{Type{Extrinsic}, Extrinsic}, v::AbstractVector) =
     coord_change(L, Intrinsic, Extrinsic, v)
 
 """
@@ -346,13 +370,13 @@ Sample a Haar-random orthonormal affine (or linear when `affine = false`) subspa
 through `x` (`A x = b`).
 """
 function rand_subspace(
-    n::Int;
-    dim::Union{Nothing,Int} = nothing,
-    codim::Union{Nothing,Int} = nothing,
-    affine::Bool = true,
-    real::Bool = false,
-    rng::Random.AbstractRNG = Random.Xoshiro(),
-)
+        n::Int;
+        dim::Union{Nothing, Int} = nothing,
+        codim::Union{Nothing, Int} = nothing,
+        affine::Bool = true,
+        real::Bool = false,
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+    )
     (dim === nothing) ⊻ (codim === nothing) ||
         throw(ArgumentError("specify exactly one of `dim` or `codim`"))
     c = codim !== nothing ? codim : (n - dim::Int)
@@ -361,17 +385,17 @@ function rand_subspace(
     c == 0 && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
     A = randn(rng, T, c, n)
     b = affine ? randn(rng, T, c) : zeros(T, c)
-    LinearSubspace(A, b)
+    return LinearSubspace(A, b)
 end
 
 function rand_subspace(
-    x::AbstractVector{<:Number};
-    dim::Union{Nothing,Int} = nothing,
-    codim::Union{Nothing,Int} = nothing,
-    affine::Bool = true,
-    real::Bool = (eltype(x) <: Real),
-    rng::Random.AbstractRNG = Random.Xoshiro(),
-)
+        x::AbstractVector{<:Number};
+        dim::Union{Nothing, Int} = nothing,
+        codim::Union{Nothing, Int} = nothing,
+        affine::Bool = true,
+        real::Bool = (eltype(x) <: Real),
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+    )
     n = length(x)
     (dim === nothing) ⊻ (codim === nothing) ||
         throw(ArgumentError("specify exactly one of `dim` or `codim`"))
@@ -399,7 +423,7 @@ function rand_subspace(
     Fqr = _dense_qr(M)
     Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
     A = Matrix{T}(Q_full[:, (n - c + 1):n]')
-    LinearSubspace(A, zeros(T, c))
+    return LinearSubspace(A, zeros(T, c))
 end
 
 """
@@ -411,29 +435,37 @@ basis `Y`. By default (`ambient = false`), `δb` has length `codim(L)` and shift
 when `ambient = true`, `δb` has length `ambient_dim(L)` and shifts `L → L + δb`
 (`b → b + A * δb`).
 """
-function translate(L::LinearSubspace{T}, δ::AbstractVector{<:Number};
-        ambient::Bool = false) where {T}
+function translate(
+        L::LinearSubspace{T}, δ::AbstractVector{<:Number};
+        ambient::Bool = false
+    ) where {T}
     Tnew = (T === Float64 && eltype(δ) <: Real) ? Float64 : ComplexF64
     A_new = Tnew === T ? L.A : Matrix{Tnew}(L.A)
     Y_new = Tnew === T ? L.Y : Matrix{Tnew}(L.Y)
     b_new = if ambient
-        length(δ) == ambient_dim(L) || throw(DimensionMismatch(
-            "expected ambient shift of length $(ambient_dim(L)), got $(length(δ))"))
+        length(δ) == ambient_dim(L) || throw(
+            DimensionMismatch(
+                "expected ambient shift of length $(ambient_dim(L)), got $(length(δ))"
+            )
+        )
         Vector{Tnew}(L.b) .+ A_new * Vector{Tnew}(δ)
     else
-        length(δ) == codim(L) || throw(DimensionMismatch(
-            "expected translation vector of length $(codim(L)), got $(length(δ))"))
+        length(δ) == codim(L) || throw(
+            DimensionMismatch(
+                "expected translation vector of length $(codim(L)), got $(length(δ))"
+            )
+        )
         Vector{Tnew}(L.b) .+ Vector{Tnew}(δ)
     end
     u0_new = A_new' * b_new
-    LinearSubspace{Tnew}(
+    return LinearSubspace{Tnew}(
         ExtrinsicDescription{Tnew}(A_new, b_new),
         IntrinsicDescription{Tnew}(Y_new, u0_new),
         _make_projective_frame(Y_new, u0_new),
     )
 end
 
-translate(L::LinearSubspace, δ::AbstractVector{<:Number}, ::Union{Type{Extrinsic},Extrinsic}) =
+translate(L::LinearSubspace, δ::AbstractVector{<:Number}, ::Union{Type{Extrinsic}, Extrinsic}) =
     translate(L, δ)
 
 """
@@ -441,11 +473,16 @@ translate(L::LinearSubspace, δ::AbstractVector{<:Number}, ::Union{Type{Extrinsi
 
 Return the affine intersection `L1 ∩ L2`, or `nothing` if the subspaces are disjoint.
 """
-function Base.intersect(L1::LinearSubspace{T1}, L2::LinearSubspace{T2};
-        tol::Float64 = 1e-12) where {T1,T2}
+function Base.intersect(
+        L1::LinearSubspace{T1}, L2::LinearSubspace{T2};
+        tol::Float64 = 1.0e-12
+    ) where {T1, T2}
     n = ambient_dim(L1)
-    ambient_dim(L2) == n || throw(DimensionMismatch(
-        "cannot intersect subspaces in ambient dims $n and $(ambient_dim(L2))"))
+    ambient_dim(L2) == n || throw(
+        DimensionMismatch(
+            "cannot intersect subspaces in ambient dims $n and $(ambient_dim(L2))"
+        )
+    )
     T = (T1 === Float64 && T2 === Float64) ? Float64 : ComplexF64
     A_st = vcat(Matrix{T}(L1.A), Matrix{T}(L2.A))
     b_st = vcat(Vector{T}(L1.b), Vector{T}(L2.b))
@@ -461,7 +498,7 @@ function Base.intersect(L1::LinearSubspace{T1}, L2::LinearSubspace{T2};
     r == 0 && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
     A_int = Matrix{T}(sv.V[:, 1:r]')
     b_int = Vector{T}((sv.U[:, 1:r]' * b_st) ./ sv.S[1:r])
-    LinearSubspace(A_int, b_int)
+    return LinearSubspace(A_int, b_int)
 end
 
 """
@@ -485,19 +522,21 @@ true
 
 The product can have more than two factors, `L₁ × L₂ × L₃`.
 """
-function LinearAlgebra.cross(L::LinearSubspace{T1}, K::LinearSubspace{T2}) where {T1,T2}
+function LinearAlgebra.cross(L::LinearSubspace{T1}, K::LinearSubspace{T2}) where {T1, T2}
     T = promote_type(T1, T2)
     A, Y = Matrix{T}(cat(L.A, K.A; dims = (1, 2))), Matrix{T}(cat(L.Y, K.Y; dims = (1, 2)))
     b, u0 = T[L.b; K.b], T[L.u0; K.u0]
-    LinearSubspace{T}(ExtrinsicDescription{T}(A, b), IntrinsicDescription{T}(Y, u0),
-        _make_projective_frame(Y, u0))
+    return LinearSubspace{T}(
+        ExtrinsicDescription{T}(A, b), IntrinsicDescription{T}(Y, u0),
+        _make_projective_frame(Y, u0)
+    )
 end
 
 ##########################################################################
 ## `atan`-Stabilized Grassmannian SVD (Lim–Wong–Ye 2019, Corollary 4.3)
 ##########################################################################
 
-struct GrassmannSVD{T<:Union{Float64,ComplexF64}}
+struct GrassmannSVD{T <: Union{Float64, ComplexF64}}
     Q_cos::Matrix{T}     # N × p, orthonormal: γ(0) = Q_cos = A * U
     Q::Matrix{T}         # N × p, orthogonal to Q_cos, unit cols for θ_j > 0
     Θ::Vector{Float64}   # p principal angles in [0, π/2]
@@ -517,16 +556,21 @@ with `γ(0) = A * U` and `γ(1) = B * V`. Principal angles are recovered via
 `θ_j = atan(‖(I - A Aᴴ) (B V)_{:, j}‖₂, Σ_j)`, maintaining full 16-digit accuracy down to
 `θ_j = 0` and preserving exact angle-to-column pairing without column-pivoted QR swaps.
 """
-function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T1<:Number,T2<:Number}
+function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T1 <: Number, T2 <: Number}
     N, p = size(A)
-    size(B) == (N, p) || throw(DimensionMismatch(
-        "Stiefel frames must have identical size, got $(size(A)) and $(size(B))"))
+    size(B) == (N, p) || throw(
+        DimensionMismatch(
+            "Stiefel frames must have identical size, got $(size(A)) and $(size(B))"
+        )
+    )
     T = (T1 <: Real && T2 <: Real) ? Float64 : ComplexF64
     Ac = Matrix{T}(A)
     Bc = Matrix{T}(B)
     if p == 0
-        return GrassmannSVD{T}(zeros(T, N, 0), zeros(T, N, 0), Float64[],
-            zeros(T, 0, 0), zeros(T, 0, 0))
+        return GrassmannSVD{T}(
+            zeros(T, N, 0), zeros(T, N, 0), Float64[],
+            zeros(T, 0, 0), zeros(T, 0, 0)
+        )
     end
     F_svd = _svd(Ac' * Bc)
     U = Matrix{T}(F_svd.U)
@@ -540,7 +584,7 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
 
     Θ = Vector{Float64}(undef, p)
     s_norms = Vector{Float64}(undef, p)
-    @inbounds for j = 1:p
+    @inbounds for j in 1:p
         sj = LinearAlgebra.norm(@view MV[:, j])
         s_norms[j] = sj
         Θ[j] = atan(sj, Σ[j])
@@ -550,18 +594,18 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
     Q = zeros(T, N, p)
     col_active = falses(p)
     q_work = Vector{T}(undef, N)
-    for j = p:-1:1
+    for j in p:-1:1
         sj = s_norms[j]
         sj > 0.0 || continue
         copyto!(q_work, @view MV[:, j])
         # Re-orthogonalize against Q_cos and previously built Q columns (2 passes for small angles)
         npasses = sj < 0.1 ? 2 : 1
-        for _ = 1:npasses
-            for i = 1:p
+        for _ in 1:npasses
+            for i in 1:p
                 d = LinearAlgebra.dot(@view(Q_cos[:, i]), q_work)
                 LinearAlgebra.axpy!(-d, @view(Q_cos[:, i]), q_work)
             end
-            for l = (j + 1):p
+            for l in (j + 1):p
                 col_active[l] || continue
                 d = LinearAlgebra.dot(@view(Q[:, l]), q_work)
                 LinearAlgebra.axpy!(-d, @view(Q[:, l]), q_work)
@@ -570,13 +614,13 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
         nq = LinearAlgebra.norm(q_work)
         if nq > 0.0
             inv_nq = inv(nq)
-            @inbounds for i = 1:N
+            @inbounds for i in 1:N
                 Q[i, j] = q_work[i] * inv_nq
             end
             col_active[j] = true
         end
     end
-    GrassmannSVD{T}(Q_cos, Q, Θ, U, V)
+    return GrassmannSVD{T}(Q_cos, Q, Θ, U, V)
 end
 
 struct _GrassmannScratch
@@ -595,7 +639,7 @@ struct _GrassmannScratch
 end
 
 function _GrassmannScratch(N::Int, p::Int)
-    _GrassmannScratch(
+    return _GrassmannScratch(
         Matrix{ComplexF64}(undef, N, p),
         Matrix{ComplexF64}(undef, N, p),
         Matrix{ComplexF64}(undef, N, p),
@@ -613,15 +657,15 @@ end
 
 # Zero-matrix-allocation in-place Grassmannian SVD into preallocated output/scratch buffers.
 function _grassmannian_svd!(
-    Q_cos::Matrix{ComplexF64},
-    Q::Matrix{ComplexF64},
-    Θ::Vector{Float64},
-    U_out::Union{Nothing,Matrix{ComplexF64}},
-    V_out::Union{Nothing,Matrix{ComplexF64}},
-    Ac::Matrix{ComplexF64},
-    Bc::Matrix{ComplexF64},
-    sc::_GrassmannScratch,
-)
+        Q_cos::Matrix{ComplexF64},
+        Q::Matrix{ComplexF64},
+        Θ::Vector{Float64},
+        U_out::Union{Nothing, Matrix{ComplexF64}},
+        V_out::Union{Nothing, Matrix{ComplexF64}},
+        Ac::Matrix{ComplexF64},
+        Bc::Matrix{ComplexF64},
+        sc::_GrassmannScratch,
+    )
     N, p = size(Ac)
     if p == 0
         return nothing
@@ -655,7 +699,7 @@ function _grassmannian_svd!(
     LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
 
     s_norms = sc.s_norms
-    @inbounds for j = 1:p
+    @inbounds for j in 1:p
         sj = LinearAlgebra.norm(@view MV[:, j])
         s_norms[j] = sj
         Θ[j] = atan(sj, Σ[j])
@@ -665,17 +709,17 @@ function _grassmannian_svd!(
     col_active = sc.col_active
     fill!(col_active, false)
     q_work = sc.q_work
-    for j = p:-1:1
+    for j in p:-1:1
         sj = s_norms[j]
         sj > 0.0 || continue
         copyto!(q_work, @view MV[:, j])
         npasses = sj < 0.1 ? 2 : 1
-        for _ = 1:npasses
-            for i = 1:p
+        for _ in 1:npasses
+            for i in 1:p
                 d = LinearAlgebra.dot(@view(Q_cos[:, i]), q_work)
                 LinearAlgebra.axpy!(-d, @view(Q_cos[:, i]), q_work)
             end
-            for l = (j + 1):p
+            for l in (j + 1):p
                 col_active[l] || continue
                 d = LinearAlgebra.dot(@view(Q[:, l]), q_work)
                 LinearAlgebra.axpy!(-d, @view(Q[:, l]), q_work)
@@ -684,45 +728,49 @@ function _grassmannian_svd!(
         nq = LinearAlgebra.norm(q_work)
         if nq > 0.0
             inv_nq = inv(nq)
-            @inbounds for i = 1:N
+            @inbounds for i in 1:N
                 Q[i, j] = q_work[i] * inv_nq
             end
             col_active[j] = true
         end
     end
-    nothing
+    return nothing
 end
 
 function _is_effectively_real(M::AbstractMatrix)
     @inbounds for z in M
-        abs(imag(z)) > 1e-13 * max(1.0, abs(real(z))) && return false
+        abs(imag(z)) > 1.0e-13 * max(1.0, abs(real(z))) && return false
     end
-    true
+    return true
 end
 
 # Zero-allocation check for whether a geodesic needs a complex parameter arc `z(c) = c + iα c(1-c)`.
-@inline function _need_complex_arc(A_ref::AbstractMatrix, B_src::AbstractMatrix,
-        complex_twist::Symbol, p::Int)
+@inline function _need_complex_arc(
+        A_ref::AbstractMatrix, B_src::AbstractMatrix,
+        complex_twist::Symbol, p::Int
+    )
     complex_twist in (:auto, :always, :none) ||
         throw(ArgumentError("complex_twist must be :auto, :always or :none, got :$complex_twist"))
     p > 0 || return false
     complex_twist === :always && return true
     complex_twist === :none && return false
-    _is_effectively_real(A_ref) && _is_effectively_real(B_src)
+    return _is_effectively_real(A_ref) && _is_effectively_real(B_src)
 end
 
 # Determine whether a real-endpoint geodesic needs a complex parameter arc `z(c) = c + iα c(1-c)`
 # to lift the Grassmannian path off `Gr_ℝ(p, N)` into `Gr_ℂ(p, N)` for ALL `p >= 1`.
 # (A right unitary frame twist `B -> B U_γ` preserves `Gr_ℝ(p, N)` because `Gr_ℝ` is totally
 # geodesic in `Gr_ℂ`, so the complex parameter arc is required for every `p >= 1`.)
-function _complex_frame_twist(A_ref::AbstractMatrix, B_src::AbstractMatrix,
-        complex_twist::Symbol, rng::Random.AbstractRNG)
+function _complex_frame_twist(
+        A_ref::AbstractMatrix, B_src::AbstractMatrix,
+        complex_twist::Symbol, rng::Random.AbstractRNG
+    )
     complex_twist in (:auto, :always, :none) ||
         throw(ArgumentError("complex_twist must be :auto, :always or :none, got :$complex_twist"))
     p = size(B_src, 2)
     both_real = _is_effectively_real(A_ref) && _is_effectively_real(B_src)
     need = (complex_twist === :always) || (complex_twist === :auto && both_real)
-    (ComplexF64.(B_src), Matrix{ComplexF64}(LinearAlgebra.I, p, p), need && p > 0)
+    return (ComplexF64.(B_src), Matrix{ComplexF64}(LinearAlgebra.I, p, p), need && p > 0)
 end
 
 """
@@ -733,15 +781,21 @@ Riemannian geodesic distance `‖Θ‖₂` between `V` and `W` in the projective
 `V` and `W` are linear).
 """
 function geodesic_distance(V::LinearSubspace, W::LinearSubspace)
-    ambient_dim(V) == ambient_dim(W) || throw(DimensionMismatch(
-        "subspaces live in different ambient dimensions $(ambient_dim(V)) vs $(ambient_dim(W))"))
-    dim(V) == dim(W) || throw(DimensionMismatch(
-        "subspaces have different dimensions $(dim(V)) vs $(dim(W))"))
+    ambient_dim(V) == ambient_dim(W) || throw(
+        DimensionMismatch(
+            "subspaces live in different ambient dimensions $(ambient_dim(V)) vs $(ambient_dim(W))"
+        )
+    )
+    dim(V) == dim(W) || throw(
+        DimensionMismatch(
+            "subspaces have different dimensions $(dim(V)) vs $(dim(W))"
+        )
+    )
     g = grassmannian_svd(V.Y_proj, W.Y_proj)
-    LinearAlgebra.norm(g.Θ)
+    return LinearAlgebra.norm(g.Θ)
 end
 
-struct SubspaceGeodesic{T<:Union{Float64,ComplexF64}}
+struct SubspaceGeodesic{T <: Union{Float64, ComplexF64}}
     V::LinearSubspace
     W::LinearSubspace
     svd::GrassmannSVD{T}
@@ -759,16 +813,22 @@ Construct the Grassmannian geodesic `γ` with `γ(0) ≡ V` and `γ(1) ≡ W`. C
 for `t ∈ [0, 1]` returns the intermediate [`LinearSubspace`](@ref).
 """
 function geodesic(
-    V::LinearSubspace,
-    W::LinearSubspace;
-    projective::Bool = false,
-    complex_twist::Symbol = :none,
-    rng::Random.AbstractRNG = Random.Xoshiro(),
-)
-    ambient_dim(V) == ambient_dim(W) || throw(DimensionMismatch(
-        "subspaces live in different ambient dimensions $(ambient_dim(V)) vs $(ambient_dim(W))"))
-    dim(V) == dim(W) || throw(DimensionMismatch(
-        "subspaces have different dimensions $(dim(V)) vs $(dim(W))"))
+        V::LinearSubspace,
+        W::LinearSubspace;
+        projective::Bool = false,
+        complex_twist::Symbol = :none,
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+    )
+    ambient_dim(V) == ambient_dim(W) || throw(
+        DimensionMismatch(
+            "subspaces live in different ambient dimensions $(ambient_dim(V)) vs $(ambient_dim(W))"
+        )
+    )
+    dim(V) == dim(W) || throw(
+        DimensionMismatch(
+            "subspaces have different dimensions $(dim(V)) vs $(dim(W))"
+        )
+    )
     A0 = projective ? V.Y_proj : V.Y
     B0 = projective ? W.Y_proj : W.Y
     if complex_twist === :none
@@ -779,9 +839,9 @@ function geodesic(
     B_tw, _, need_arc = _complex_frame_twist(A0, B0, complex_twist, rng)
     g = grassmannian_svd(ComplexF64.(A0), B_tw)
     max_θ = isempty(g.Θ) ? 0.0 : maximum(g.Θ)
-    has_shift = LinearAlgebra.norm(ComplexF64.(V.u0) .- ComplexF64.(W.u0)) > 1e-13
-    α = (need_arc && (max_θ > 1e-13 || has_shift)) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
-    SubspaceGeodesic{ComplexF64}(V, W, g, ComplexF64.(V.u0), ComplexF64.(W.u0), projective, α)
+    has_shift = LinearAlgebra.norm(ComplexF64.(V.u0) .- ComplexF64.(W.u0)) > 1.0e-13
+    α = (need_arc && (max_θ > 1.0e-13 || has_shift)) ? (rand(rng, Bool) ? 0.17 : -0.17) : 0.0
+    return SubspaceGeodesic{ComplexF64}(V, W, g, ComplexF64.(V.u0), ComplexF64.(W.u0), projective, α)
 end
 
 geodesic_distance(g::SubspaceGeodesic) = LinearAlgebra.norm(g.svd.Θ)
@@ -791,9 +851,9 @@ function (g::SubspaceGeodesic{T})(t::Real) where {T}
     zt = g.arc_alpha == 0.0 ? T(tf) : ComplexF64(tf, g.arc_alpha * tf * (1.0 - tf))
     N, p = size(g.svd.Q_cos)
     Γ = Matrix{T}(undef, N, p)
-    @inbounds for j = 1:p
+    @inbounds for j in 1:p
         sj, cj = sincos(zt * g.svd.Θ[j])
-        for i = 1:N
+        for i in 1:N
             Γ[i, j] = g.svd.Q_cos[i, j] * cj + g.svd.Q[i, j] * sj
         end
     end
@@ -806,7 +866,7 @@ function (g::SubspaceGeodesic{T})(t::Real) where {T}
     k = p - 1
     row_bot = vec(@view Γ[N, :])
     nb = LinearAlgebra.norm(row_bot)
-    nb > 1e-14 || throw(ArgumentError("projective geodesic hit the hyperplane at infinity at t = $t"))
+    nb > 1.0e-14 || throw(ArgumentError("projective geodesic hit the hyperplane at infinity at t = $t"))
     # Rotate columns of Γ by unitary Householder/QR so last row is [0, ..., 0, nb]
     # Equivalently, find unit vector e_bot = row_bot' / nb; its orthogonal complement gives Y!
     e_bot = conj.(row_bot) ./ nb
@@ -814,15 +874,15 @@ function (g::SubspaceGeodesic{T})(t::Real) where {T}
     M[:, p] .= e_bot
     # Complete orthonormal basis of ℂ^p with e_bot in column p
     col = 1
-    for j = 1:p
+    for j in 1:p
         col == p && break
         v = zeros(T, p); v[j] = one(T)
         v .-= LinearAlgebra.dot(e_bot, v) .* e_bot
-        for l = 1:(col - 1)
+        for l in 1:(col - 1)
             v .-= LinearAlgebra.dot(@view(M[:, l]), v) .* @view(M[:, l])
         end
         nv = LinearAlgebra.norm(v)
-        if nv > 1e-10
+        if nv > 1.0e-10
             M[:, col] .= v ./ nv
             col += 1
         end
@@ -830,7 +890,7 @@ function (g::SubspaceGeodesic{T})(t::Real) where {T}
     Γ_aff = Γ * M
     Y_t = Γ_aff[1:n, 1:k]
     u0_t = Γ_aff[1:n, p] ./ Γ_aff[N, p]
-    intrinsic_subspace(Y_t, u0_t)
+    return intrinsic_subspace(Y_t, u0_t)
 end
 
 """
@@ -844,10 +904,10 @@ Return `A * x - b` for the equations `A * x = b` of `L`. This is zero if `x` is 
 Return the point `u0 + Y * v` of `L`.
 """
 (L::LinearSubspace)(x::AbstractVector) = L.A * x - L.b
-(L::LinearSubspace)(x::AbstractVector, ::Union{Type{Extrinsic},Extrinsic}) = L(x)
-(L::LinearSubspace)(v::AbstractVector, ::Union{Type{Intrinsic},Intrinsic}) =
+(L::LinearSubspace)(x::AbstractVector, ::Union{Type{Extrinsic}, Extrinsic}) = L(x)
+(L::LinearSubspace)(v::AbstractVector, ::Union{Type{Intrinsic}, Intrinsic}) =
     coord_change(L, Intrinsic, Extrinsic, v)
 (d::ExtrinsicDescription)(x::AbstractVector) = d.A * x - d.b
-(d::IntrinsicDescription)(v::AbstractVector, ::Union{Type{Intrinsic},Intrinsic} = Intrinsic) =
+(d::IntrinsicDescription)(v::AbstractVector, ::Union{Type{Intrinsic}, Intrinsic} = Intrinsic) =
     d.Y * v + d.u0
 rand_subspace(vars::AbstractVector{<:Variable}; kwargs...) = rand_subspace(length(vars); kwargs...)

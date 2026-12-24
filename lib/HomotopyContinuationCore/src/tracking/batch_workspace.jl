@@ -47,7 +47,7 @@ mutable struct BatchSlot
 end
 
 function BatchSlot(m::Int, n::Int, lu)
-    BatchSlot(
+    return BatchSlot(
         0,
         TrackState(Vector{ComplexF64}(undef, n), 0.05),
         Vector{ComplexF64}(undef, n),
@@ -81,10 +81,10 @@ mutable struct _ArcBatch{N}
     Δx8::Vector{ComplexVec{N}}
     dy1::Vector{ComplexVec{N}}
     dy2::Vector{ComplexVec{N}}
-    tx1::TaylorVector{1,ComplexVec{N}}
-    tx2::TaylorVector{2,ComplexVec{N}}
-    tx3::TaylorVector{3,ComplexVec{N}}
-    tp_arc::TaylorVector{4,ComplexVec{N}}
+    tx1::TaylorVector{1, ComplexVec{N}}
+    tx2::TaylorVector{2, ComplexVec{N}}
+    tx3::TaylorVector{3, ComplexVec{N}}
+    tp_arc::TaylorVector{4, ComplexVec{N}}
     scale_c::Nothing
     scale_d::Nothing
     pH::Vector{ComplexF64}
@@ -96,20 +96,20 @@ mutable struct _ArcBatch{N}
     r_buf::Vector{Float64}
     fp_buf::Vector{Bool}
     s_buf::Vector{Float64}
-    tapes::ModelKit.Tapes{Vector{ComplexVec{N}},ComplexVec{N}}
+    tapes::ModelKit.Tapes{Vector{ComplexVec{N}}, ComplexVec{N}}
 end
 
-mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
+mutable struct BatchWorkspace{H <: AbstractSolverHomotopy, E8}
     homotopy::H
     m::Int
     n::Int
     np::Int
     F_int::E8
     lu8::BatchSolverLU
-    schur_input::Union{Nothing,SchurTapePlan}
-    block_schur_input::Union{Nothing,BlockSchurTapePlan}
-    tri_schur_input::Union{Nothing,TriSchurTapePlan}
-    banded_input::Union{Nothing,BandedTapePlan}
+    schur_input::Union{Nothing, SchurTapePlan}
+    block_schur_input::Union{Nothing, BlockSchurTapePlan}
+    tri_schur_input::Union{Nothing, TriSchurTapePlan}
+    banded_input::Union{Nothing, BandedTapePlan}
     direct_jac::Bool
     p_in_jac::Bool
     immediate_thresh::Int
@@ -124,14 +124,14 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     Δx8::Vector{ComplexVec8}
     dy1::Vector{ComplexVec8}
     dy2::Vector{ComplexVec8}
-    tx1::TaylorVector{1,ComplexVec8}
-    tx2::TaylorVector{2,ComplexVec8}
-    tx3::TaylorVector{3,ComplexVec8}
-    tp_lin::TaylorVector{2,ComplexVec8}
-    tp_arc::TaylorVector{4,ComplexVec8}
+    tx1::TaylorVector{1, ComplexVec8}
+    tx2::TaylorVector{2, ComplexVec8}
+    tx3::TaylorVector{3, ComplexVec8}
+    tp_lin::TaylorVector{2, ComplexVec8}
+    tp_arc::TaylorVector{4, ComplexVec8}
     # Optional row/column scaling for G(y) = c .* F(d .* y)
-    scale_c::Union{Nothing,Vector{Float64}}
-    scale_d::Union{Nothing,Vector{Float64}}
+    scale_c::Union{Nothing, Vector{Float64}}
+    scale_d::Union{Nothing, Vector{Float64}}
     # Precomputed chord parameter vectors (avoid touching ParameterHomotopy in hot loops)
     pH::Vector{ComplexF64}
     qH::Vector{ComplexF64}
@@ -152,29 +152,31 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     jac_row_ptr::Vector{Int32}
     jac_col_idx::Vector{Int32}
     jac_slot_idx::Vector{Int32}
-    jac_tape::Union{Nothing,Vector{ComplexVec8}}
+    jac_tape::Union{Nothing, Vector{ComplexVec8}}
     jac_p_offset::Int
     probe_x::Vector{ComplexF64}
     probe_p::Vector{ComplexF64}
     active::Int
-    pair::Union{Nothing,_ArcBatch{2}}
-    quad::Union{Nothing,_ArcBatch{4}}
-    qr_det_lu::Union{Nothing,BatchSplitLU{8}}
+    pair::Union{Nothing, _ArcBatch{2}}
+    quad::Union{Nothing, _ArcBatch{4}}
+    qr_det_lu::Union{Nothing, BatchSplitLU{8}}
 end
 
-const _BatchBuffers = Union{BatchWorkspace,_ArcBatch}
+const _BatchBuffers = Union{BatchWorkspace, _ArcBatch}
 @inline _width(::BatchWorkspace) = BATCH_W
 @inline _width(::_ArcBatch{N}) where {N} = N
 
 function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
     T = ComplexVec{N}
     n, np = W.n, W.np
-    _ArcBatch{N}(W.homotopy.param, n, n, W.F_int, BatchSplitLU{N}(n),
+    return _ArcBatch{N}(
+        W.homotopy.param, n, n, W.F_int, BatchSplitLU{N}(n),
         zeros(T, n), zeros(T, np), zeros(T, n), zeros(T, n), zeros(T, n), zeros(T, n),
         TaylorVector{1}(T, n), TaylorVector{2}(T, n), TaylorVector{3}(T, n),
         TaylorVector{4}(T, np), nothing, nothing, W.pH, W.qH, W.pq,
         W.slots, W.batch_ids, W.conv_lanes, W.r_buf, W.fp_buf, W.s_buf,
-        ModelKit.tapes(W.F_int.cache, Vector{T}))
+        ModelKit.tapes(W.F_int.cache, Vector{T})
+    )
 end
 
 @inline function _batch_buffers(W::BatchWorkspace, m, opts)
@@ -189,13 +191,13 @@ end
         A = W.quad
         return A === nothing ? (W.quad = _ArcBatch(W, Val(4))) : A
     end
-    W
+    return W
 end
 
 function _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions)
     ModelKit.execute!(A.u8, A.lu8.M, A.tapes.jac, A.x8, A.p8)
     _factor_batch_split!(A.lu8)
-    nothing
+    return nothing
 end
 @inline _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions, ::Bool) = _evaluate_factor!(A, opts)
 
@@ -211,73 +213,83 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         throw(ArgumentError("homotopy $(typeof(H)) does not support batch tracking"))
     m, n = size(H)
     np = batch_param_dim(H)
-    layout = (m == n && allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem &&
-        size(F_int) == (m, n)) ? schur_layout(F_int) : nothing
-    blayout = (layout === nothing && m == n && allow_batch_schur(H) &&
-        F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
+    layout = (
+            m == n && allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem &&
+            size(F_int) == (m, n)
+        ) ? schur_layout(F_int) : nothing
+    blayout = (
+            layout === nothing && m == n && allow_batch_schur(H) &&
+            F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)
+        ) ?
         block_schur_layout(F_int) : nothing
     if blayout !== nothing && length(blayout.globals) > BATCH_MAX_BLOCK_SCHUR_G
         blayout = nothing
     end
     sc = batch_scaling(H)
-    crlayout = (layout === nothing && blayout === nothing && sc === nothing && m == n &&
-        allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
+    crlayout = (
+            layout === nothing && blayout === nothing && sc === nothing && m == n &&
+            allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)
+        ) ?
         const_row_layout(F_int) : nothing
     if crlayout !== nothing && crlayout.m > BATCH_MAX_DENSE_N
         crlayout = nothing
     end
-    trlayout = (layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
-        allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
+    trlayout = (
+            layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
+            allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)
+        ) ?
         tri_schur_layout(F_int) : nothing
     if trlayout !== nothing && trlayout.g > BATCH_MAX_DENSE_N
         trlayout = nothing
     end
-    bandlayout = (layout === nothing && blayout === nothing && crlayout === nothing &&
-        trlayout === nothing && m == n && allow_batch_schur(H) &&
-        F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
+    bandlayout = (
+            layout === nothing && blayout === nothing && crlayout === nothing &&
+            trlayout === nothing && m == n && allow_batch_schur(H) &&
+            F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)
+        ) ?
         banded_layout(F_int) : nothing
     if bandlayout !== nothing && (bandlayout.kl + bandlayout.ku) > BATCH_MAX_DENSE_N
         bandlayout = nothing
     end
     if m > n
         lu8 = BatchSolverLU(BatchQR{BATCH_W}(m, n))
-        slots = [BatchSlot(m, n, SplitQR(m, n)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(m, n, SplitQR(m, n)) for _ in 1:BATCH_POOL]
         immediate_thresh = 8
         qr_det_lu = BatchSplitLU{BATCH_W}(n)
     elseif layout !== nothing
         lu8 = BatchSolverLU(BatchSchurLU{BATCH_W}(layout))
-        slots = [BatchSlot(n, n, SchurLU(layout)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, n, SchurLU(layout)) for _ in 1:BATCH_POOL]
         immediate_thresh = 5
         qr_det_lu = nothing
     elseif blayout !== nothing
         lu8 = BatchSolverLU(BatchBlockSchurLU{BATCH_W}(blayout, n))
-        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ in 1:BATCH_POOL]
         immediate_thresh = 5
         qr_det_lu = nothing
     elseif crlayout !== nothing
         lu8 = BatchSolverLU(BatchConstRowSchurLU{BATCH_W}(crlayout))
-        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ in 1:BATCH_POOL]
         immediate_thresh = 5
         qr_det_lu = nothing
     elseif trlayout !== nothing
         lu8 = BatchSolverLU(BatchTriSchurLU{BATCH_W}(trlayout))
-        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ in 1:BATCH_POOL]
         immediate_thresh = 5
         qr_det_lu = nothing
     elseif bandlayout !== nothing
         lu8 = BatchSolverLU(BatchBandedLU{BATCH_W}(bandlayout, n))
-        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ in 1:BATCH_POOL]
         immediate_thresh = 5
         qr_det_lu = nothing
     elseif _is_param_homotopy(H) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
             !WASM_BUILD && F_int isa ModelKit.InterpretedSystem
         lu8 = BatchSolverLU(Val(:slot))
-        slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ in 1:BATCH_POOL]
         immediate_thresh = 8
         qr_det_lu = nothing
     else
         lu8 = BatchSolverLU(BatchSplitLU{BATCH_W}(n))
-        slots = [BatchSlot(n, n, SplitLU(n)) for _ = 1:BATCH_POOL]
+        slots = [BatchSlot(n, n, SplitLU(n)) for _ in 1:BATCH_POOL]
         immediate_thresh = n >= 12 ? 5 : 8
         qr_det_lu = nothing
     end
@@ -290,13 +302,17 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
     end
     block_schur_input = if !WASM_BUILD && blayout !== nothing && sc === nothing &&
             _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
-        BlockSchurTapePlan(blayout, n, F_int.cache.f64.jac.sequence,
-            length(F_int.cache.f64.jac.tape) + 1)
+        BlockSchurTapePlan(
+            blayout, n, F_int.cache.f64.jac.sequence,
+            length(F_int.cache.f64.jac.tape) + 1
+        )
     end
     tri_schur_input = if !WASM_BUILD && trlayout !== nothing && sc === nothing &&
             _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
-        TriSchurTapePlan(trlayout, F_int.cache.f64.jac.sequence,
-            length(F_int.cache.f64.jac.tape) + 1)
+        TriSchurTapePlan(
+            trlayout, F_int.cache.f64.jac.sequence,
+            length(F_int.cache.f64.jac.tape) + 1
+        )
     end
     banded_input = if !WASM_BUILD && bandlayout !== nothing && sc === nothing &&
             _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
@@ -315,7 +331,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         end
         jac_row_ptr = Vector{Int32}(undef, m + 1)
         jac_row_ptr[1] = Int32(1)
-        @inbounds for i = 1:m
+        @inbounds for i in 1:m
             jac_row_ptr[i + 1] = jac_row_ptr[i] + cnts[i]
         end
         nnz = length(u_rc)
@@ -362,7 +378,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         0, nothing, nothing, qr_det_lu,
     )
     init_batch_homotopy!(W, H)
-    W
+    return W
 end
 
 struct BatchCfg{Tag}
@@ -376,17 +392,19 @@ struct BatchCfg{Tag}
     limit::Int
     pause::Bool
     max_level::Int
-    blowup_σ::Union{Nothing,Vector{Float64}}
+    blowup_σ::Union{Nothing, Vector{Float64}}
     blowup_thresh::Float64
     dd_limit::Int
 end
 
-@inline function _batch_hit_diverging_blowup(slot::BatchSlot, x::Vector{ComplexF64},
-        r::Float64, σ::Vector{Float64}, thresh::Float64)
+@inline function _batch_hit_diverging_blowup(
+        slot::BatchSlot, x::Vector{ComplexF64},
+        r::Float64, σ::Vector{Float64}, thresh::Float64
+    )
     @inbounds for j in eachindex(x)
         _is_diverging_coord(x[j], slot.tx[2, j], r, σ[j], thresh) && return true
     end
-    false
+    return false
 end
 
 @inline _batch_update_weights!(slot::BatchSlot, opts::TrackerOptions, s::Vector{Float64}) =
@@ -517,7 +535,7 @@ end
     batch_eval_and_jac!(W, W.homotopy)
     _scale_u_and_U!(W)
     batch_factorize!(lu8, W.U8)
-    nothing
+    return nothing
 end
 
 function _pack_batch_x!(W::_BatchBuffers, m::Int, use_xhat::Bool)
@@ -527,30 +545,30 @@ function _pack_batch_x!(W::_BatchBuffers, m::Int, use_xhat::Bool)
     n = W.n
     d = W.scale_d
     if d === nothing
-        @inbounds for w = 1:_width(W)
+        @inbounds for w in 1:_width(W)
             slot = slots[batch_ids[w ≤ m ? w : 1]]
             src = use_xhat ? slot.x̂ : slot.st.x
             wi = _width(W) + w
-            for i = 1:n
+            for i in 1:n
                 zi = src[i]
-                raw_x[w, i]  = real(zi)
+                raw_x[w, i] = real(zi)
                 raw_x[wi, i] = imag(zi)
             end
         end
     else
-        @inbounds for w = 1:_width(W)
+        @inbounds for w in 1:_width(W)
             slot = slots[batch_ids[w ≤ m ? w : 1]]
             src = use_xhat ? slot.x̂ : slot.st.x
             wi = _width(W) + w
-            for i = 1:n
+            for i in 1:n
                 di = d[i]
                 zi = src[i]
-                raw_x[w, i]  = di * real(zi)
+                raw_x[w, i] = di * real(zi)
                 raw_x[wi, i] = di * imag(zi)
             end
         end
     end
-    W.x8
+    return W.x8
 end
 
 @inline function _scale_u_and_U!(W::BatchWorkspace)
@@ -559,30 +577,32 @@ end
     d = W.scale_d::Vector{Float64}
     u8, U8 = W.u8, W.U8
     m, n = W.m, W.n
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         dj = d[j]
-        for i = 1:m
+        for i in 1:m
             U8[i, j] = (c[i] * dj) * U8[i, j]
         end
     end
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         u8[i] = c[i] * u8[i]
     end
-    nothing
+    return nothing
 end
 
 @inline function _scale_u!(W::_BatchBuffers)
     c = W.scale_c
     c === nothing && return nothing
     u8 = W.u8
-    @inbounds for i = 1:W.m
+    @inbounds for i in 1:W.m
         u8[i] = c[i] * u8[i]
     end
-    nothing
+    return nothing
 end
 
-function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64},
-        nrm::Float64, threshold::Float64)
+function _batch_needs_polish_tape(
+        W::BatchWorkspace, w::Int, wt::Vector{Float64},
+        nrm::Float64, threshold::Float64
+    )
     jac = ModelKit.tapes((W.F_int::ModelKit.InterpretedSystem).cache, Vector{ComplexVec8}).jac
     raw_t = reinterpret(reshape, Float64, jac.tape)
     raw_u = reinterpret(reshape, Float64, W.u8)
@@ -592,12 +612,12 @@ function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64}
     thr2 = threshold * threshold
     use_sq = isfinite(nrm2) && isfinite(thr2) && nrm2 > 0x1p-900 && nrm2 < 0x1p900 && thr2 < 0x1p900
     den2 = 0.0
-    @inbounds for i = 1:W.m
+    @inbounds for i in 1:W.m
         p1 = Int(row_ptr[i])
         p2 = Int(row_ptr[i + 1]) - 1
         p1 > p2 && continue
         s = 0.0
-        for p = p1:p2
+        for p in p1:p2
             k = Int(slot_idx[p])
             ur = raw_t[w, k]
             ui = raw_t[wi, k]
@@ -616,19 +636,21 @@ function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64}
             end
         end
     end
-    (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
+    return (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
 end
 
-function _batch_needs_polish(U8::Matrix{ComplexVec8}, u8::Vector{ComplexVec8},
-        w::Int, wt::Vector{Float64}, nrm::Float64, threshold::Float64)
+function _batch_needs_polish(
+        U8::Matrix{ComplexVec8}, u8::Vector{ComplexVec8},
+        w::Int, wt::Vector{Float64}, nrm::Float64, threshold::Float64
+    )
     raw_U = reinterpret(reshape, Float64, U8)
     raw_u = reinterpret(reshape, Float64, u8)
     m, n = size(U8)
     wi = BATCH_W + w
     den2 = 0.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         s = 0.0
-        for j = 1:n
+        for j in 1:n
             ur = raw_U[w, i, j]
             ui = raw_U[wi, i, j]
             wj = wt[j]
@@ -645,7 +667,7 @@ function _batch_needs_polish(U8::Matrix{ComplexVec8}, u8::Vector{ComplexVec8},
             end
         end
     end
-    (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
+    return (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
 end
 
 # Abstract sink interface implemented by callers (`solve.jl`) to receive completed or

@@ -3,14 +3,14 @@
 # on a numerical evaluation at the current parameters.
 struct SchurTapePlan
     slots::Matrix{Int}
-    single::Union{Nothing,Matrix{NTuple{2,Int}}}
+    single::Union{Nothing, Matrix{NTuple{2, Int}}}
     # Grouped by row ∈ (a, b, c) for each group i = 1:K so `_factor_schur_tape!` keeps
     # only 1 `(m1, c2, cS)` triple live at a time (16 NEON regs, 0 spills, 0 branches).
-    single_a::Union{Nothing,Vector{Vector{NTuple{2,Int}}}}
-    single_b::Union{Nothing,Vector{Vector{NTuple{2,Int}}}}
-    single_c::Union{Nothing,Vector{Vector{NTuple{2,Int}}}}
+    single_a::Union{Nothing, Vector{Vector{NTuple{2, Int}}}}
+    single_b::Union{Nothing, Vector{Vector{NTuple{2, Int}}}}
+    single_c::Union{Nothing, Vector{Vector{NTuple{2, Int}}}}
 end
-SchurTapePlan(slots::Matrix{Int}, single::Union{Nothing,Matrix{NTuple{2,Int}}}) =
+SchurTapePlan(slots::Matrix{Int}, single::Union{Nothing, Matrix{NTuple{2, Int}}}) =
     SchurTapePlan(slots, single, nothing, nothing, nothing)
 
 function SchurTapePlan(layout, seq::ModelKit.InstructionSequence)
@@ -22,10 +22,10 @@ function SchurTapePlan(layout, seq::ModelKit.InstructionSequence)
     end
     # In some systems just one row in each triple has a global entry.
     # Cache its tape address and row. Retain the general map for other systems.
-    single = Matrix{NTuple{2,Int}}(undef, K, K)
-    sa = [NTuple{2,Int}[] for _ = 1:K]
-    sb = [NTuple{2,Int}[] for _ = 1:K]
-    sc = [NTuple{2,Int}[] for _ = 1:K]
+    single = Matrix{NTuple{2, Int}}(undef, K, K)
+    sa = [NTuple{2, Int}[] for _ in 1:K]
+    sb = [NTuple{2, Int}[] for _ in 1:K]
+    sc = [NTuple{2, Int}[] for _ in 1:K]
     for (i, (a, b, c)) in enumerate(groups), (j, g) in enumerate(globals)
         ia, ib, ic = slots[a, g], slots[b, g], slots[c, g]
         (ia > 0) + (ib > 0) + (ic > 0) == 1 || return SchurTapePlan(slots, nothing, nothing, nothing, nothing)
@@ -40,7 +40,7 @@ function SchurTapePlan(layout, seq::ModelKit.InstructionSequence)
             push!(sc[i], (j, ic))
         end
     end
-    SchurTapePlan(slots, single, sa, sb, sc)
+    return SchurTapePlan(slots, single, sa, sb, sc)
 end
 
 struct SchurTape{W}
@@ -50,11 +50,11 @@ end
 
 Base.@propagate_inbounds function Base.getindex(A::SchurTape{W}, r::Int, c::Int) where {W}
     k = A.plan.slots[r, c]
-    iszero(k) ? zero(ComplexVec{W}) : A.tape[k]
+    return iszero(k) ? zero(ComplexVec{W}) : A.tape[k]
 end
 
 @inline function _pivoted_entry(z::ComplexVec{W}, piv, r, i, row) where {W}
-    ComplexVec{W}(
+    return ComplexVec{W}(
         ntuple(w -> @inbounds(ifelse(piv[w, r, i] == row, z.r[w], 0.0)), Val(W)),
         ntuple(w -> @inbounds(ifelse(piv[w, r, i] == row, z.i[w], 0.0)), Val(W)),
     )
@@ -62,15 +62,15 @@ end
 
 @inline function _schur_mul(a::ComplexVec{W}, b::ComplexVec{W}, order::Val) where {W}
     values = ntuple(w -> _schur_multiplier(a.r[w], a.i[w], b.r[w], b.i[w], order), Val(W))
-    ComplexVec{W}(ntuple(w -> values[w][1], Val(W)), ntuple(w -> values[w][2], Val(W)))
+    return ComplexVec{W}(ntuple(w -> values[w][1], Val(W)), ntuple(w -> values[w][2], Val(W)))
 end
 
 @inline function _choose_lanes(mask, x::NTuple{W}, y::NTuple{W}) where {W}
-    ntuple(w -> ifelse(mask[w], x[w], y[w]), Val(W))
+    return ntuple(w -> ifelse(mask[w], x[w], y[w]), Val(W))
 end
 
 @inline function _choose_lanes(mask, x::ComplexVec{W}, y::ComplexVec{W}) where {W}
-    ComplexVec{W}(_choose_lanes(mask, x.r, y.r), _choose_lanes(mask, x.i, y.i))
+    return ComplexVec{W}(_choose_lanes(mask, x.r, y.r), _choose_lanes(mask, x.i, y.i))
 end
 
 @inline function _schur_local_pivots!(F::BatchSchurLU{W}, A, i, a, b, c, h, k) where {W}
@@ -84,7 +84,7 @@ end
         sab = _choose_lanes(mb, sb, sa)
         mc = ntuple(w -> sc[w] > sab[w], Val(W))
         s = _choose_lanes(mc, sc, sab)
-        all(d -> 1e-290 < d < 1e290, s) || return false
+        all(d -> 1.0e-290 < d < 1.0e290, s) || return false
         x, y = _choose_lanes(mb, y, x), _choose_lanes(mb, x, y)
         x, z = _choose_lanes(mc, z, x), _choose_lanes(mc, x, z)
         u, v = _choose_lanes(mb, v, u), _choose_lanes(mb, u, v)
@@ -97,9 +97,9 @@ end
         sw = ntuple(w -> sr[w] > sq0[w], Val(W))
         sq = _choose_lanes(sw, sr, sq0)
         su, sv, st = abs2(u), abs2(v), abs2(t)
-        for w = 1:W
+        for w in 1:W
             scale = max(su[w], sv[w], st[w])
-            (1e-290 < sq[w] < 1e290 && scale * (32eps())^2 < sq[w]) || return false
+            (1.0e-290 < sq[w] < 1.0e290 && scale * (32eps())^2 < sq[w]) || return false
         end
         q, r = _choose_lanes(sw, r, q), _choose_lanes(sw, q, r)
         iq = ComplexVec{W}(ModelKit._vdiv(q.r, sq), ModelKit._vdiv(ModelKit._vneg(q.i), sq))
@@ -107,7 +107,7 @@ end
         F.m[i], F.n_mul[i] = _choose_lanes(sw, n, m), _choose_lanes(sw, m, n)
         F.t[i] = u
         F.w_mul[i] = _schur_mul(r, iq, Val(true))
-        for w = 1:W
+        for w in 1:W
             pa, pb = ifelse(mb[w], b, a), ifelse(mb[w], a, b)
             pa, pc = ifelse(mc[w], c, pa), ifelse(mc[w], pa, c)
             F.piv[w, 1, i] = pa
@@ -115,11 +115,11 @@ end
             F.piv[w, 3, i] = ifelse(sw[w], pb, pc)
         end
     end
-    true
+    return true
 end
 
-@inline function _mask_lanes(mask::NTuple{W,Bool}, z::ComplexVec{W}) where {W}
-    ComplexVec{W}(
+@inline function _mask_lanes(mask::NTuple{W, Bool}, z::ComplexVec{W}) where {W}
+    return ComplexVec{W}(
         ntuple(w -> @inbounds(ifelse(mask[w], z.r[w], 0.0)), Val(W)),
         ntuple(w -> @inbounds(ifelse(mask[w], z.i[w], 0.0)), Val(W)),
     )
@@ -129,18 +129,18 @@ end
     m1 = ntuple(w -> @inbounds(piv[w, 1, i] == row), Val(W))
     m2 = ntuple(w -> @inbounds(piv[w, 2, i] == row), Val(W))
     m3 = ntuple(w -> @inbounds(piv[w, 3, i] == row), Val(W))
-    (m1, m2, m3)
+    return (m1, m2, m3)
 end
 
 function _factor_schur_tape!(F::BatchSchurLU{W}, A::SchurTape{W}) where {W}
     K, piv, single, S = F.K, F.piv, A.plan.single, F.lu.M
     sa_all = A.plan.single_a
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a, b, c, h, k = F.groups[i]
         _schur_local_pivots!(F, A, i, a, b, c, h, k) || return false
         mv, nv, wv = F.m[i], F.n_mul[i], F.w_mul[i]
         if single === nothing
-            for j = 1:K
+            for j in 1:K
                 g = F.globals[j]
                 aa, ab, ac = A[a, g], A[b, g], A[c, g]
                 av = _gather3(aa, ab, ac, piv, 1, i, a, b)
@@ -169,7 +169,7 @@ function _factor_schur_tape!(F::BatchSchurLU{W}, A::SchurTape{W}) where {W}
                     S[i, j] = _fnmadd(wv, bb, _fnmadd(nv, av, cv))
                 end
             end
-            sb = (A.plan.single_b::Vector{Vector{NTuple{2,Int}}})[i]
+            sb = (A.plan.single_b::Vector{Vector{NTuple{2, Int}}})[i]
             if !isempty(sb)
                 m1, m2, m3 = _schur_row_masks(piv, i, b, Val(W))
                 for (j, address) in sb
@@ -183,7 +183,7 @@ function _factor_schur_tape!(F::BatchSchurLU{W}, A::SchurTape{W}) where {W}
                     S[i, j] = _fnmadd(wv, bb, _fnmadd(nv, av, cv))
                 end
             end
-            sc = (A.plan.single_c::Vector{Vector{NTuple{2,Int}}})[i]
+            sc = (A.plan.single_c::Vector{Vector{NTuple{2, Int}}})[i]
             if !isempty(sc)
                 m1, m2, m3 = _schur_row_masks(piv, i, c, Val(W))
                 for (j, address) in sc
@@ -198,7 +198,7 @@ function _factor_schur_tape!(F::BatchSchurLU{W}, A::SchurTape{W}) where {W}
                 end
             end
         else
-            for j = 1:K
+            for j in 1:K
                 address, row = single[j, i]
                 z = A.tape[address]
                 av = _pivoted_entry(z, piv, 1, i, row)
@@ -215,5 +215,5 @@ function _factor_schur_tape!(F::BatchSchurLU{W}, A::SchurTape{W}) where {W}
     all(F.lu.nonsingular) || return false
     fill!(F.fallback, false)
     fill!(F.nonsingular, true)
-    true
+    return true
 end

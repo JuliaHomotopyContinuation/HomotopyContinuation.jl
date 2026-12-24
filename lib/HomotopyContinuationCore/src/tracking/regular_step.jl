@@ -4,14 +4,14 @@
 # underdetermined.
 # Significance guard of `pole_distance` and `_regular_step_fast`, and τ when no
 # coordinate passes it.
-const POLE_NEGLIGIBLE = 1e-14
+const POLE_NEGLIGIBLE = 1.0e-14
 const NO_POLE = 1.0
 
 @inline function _pole_scale(x0, c1, wi)
     s2 = max(abs2(x0), wi > 0 ? wi * wi : zero(wi))
     s2 > 0 || (s2 = one(s2))
-    λ2 = c1 > 1e-28 * s2 ? c1 : s2
-    (s2, λ2)
+    λ2 = c1 > 1.0e-28 * s2 ? c1 : s2
+    return (s2, λ2)
 end
 
 @inline _pole_significant(c1, c2, c3, λ2) =
@@ -21,14 +21,14 @@ function _active_rules(H, opts)
     rules = opts.regular
     opts.trust_region && _pade_predictor(opts) && 0.0 < opts.β_τ <= 0.8 &&
         size(H, 1) >= size(H, 2) >= 1 || return _REGULAR_OFF
-    _use_probe(rules) && !_can_probe(H) ? _without_probe(rules) : rules
+    return _use_probe(rules) && !_can_probe(H) ? _without_probe(rules) : rules
 end
 
 @inline _ldexp_c(z::ComplexF64, e::Int) = ComplexF64(ldexp(real(z), e), ldexp(imag(z), e))
 
 @inline function _div_scaled(z::ComplexF64, wi::Float64, e::Int)
     ew = (0.0 < wi < Inf) ? Base.Math.exponent(wi) : 0
-    _ldexp_c(z, -(e + ew)) / ldexp(wi, -ew)
+    return _ldexp_c(z, -(e + ew)) / ldexp(wi, -ew)
 end
 
 # Overflow/underflow-safe power-of-2 rescaled moment ratios for `_regular_step_fast`
@@ -66,7 +66,7 @@ end
         ldexp(sqrt(bb / cc), eb - ec) : NaN
     has_bc = eb != typemin(Int) && ec != typemin(Int) && 0.0 < bb < Inf && 0.0 < cc < Inf && isfinite(x3_x2)
     cancelled = eb != typemin(Int) && ec != typemin(Int) && bb > 0 && cc > 0 && abs2(bc) <= eps() * bb * cc
-    (x2_x1, x3_x2, δ, has_bc, cancelled)
+    return (x2_x1, x3_x2, δ, has_bc, cancelled)
 end
 
 # Minimize ||c - q*b||_w in the weighted Euclidean norm. Preserve the
@@ -111,10 +111,12 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
                     c1 = abs2(X[2, i])
                     s2, λ2 = _pole_scale(X[1, i], c1, wi)
                     if _pole_significant(c1, u2, v2, λ2) ||
-                            (rules.forward_small_radius && v2 > 1e-26 * s2 &&
-                             u2 > 4.0 * c1 && v2 > 4.0 * u2 &&
-                             real(conj(X[2, i]) * u) > 0.0 &&
-                             0.25 * c1 * v2 <= u2 * u2 <= 4.0 * c1 * v2)
+                            (
+                            rules.forward_small_radius && v2 > 1.0e-26 * s2 &&
+                                u2 > 4.0 * c1 && v2 > 4.0 * u2 &&
+                                real(conj(X[2, i]) * u) > 0.0 &&
+                                0.25 * c1 * v2 <= u2 * u2 <= 4.0 * c1 * v2
+                        )
                         fwd_half² = q2
                     end
                 end
@@ -124,9 +126,9 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
     τ_fwd = isfinite(fwd_half²) ? sqrt(fwd_half²) : Inf
     τ_eff = (rules.forward_small_radius && τ_fwd < τ) ? τ_fwd : τ
     moments_safe = (0x1p-400 < aa < 0x1p400 || aa == 0.0) &&
-                   (0x1p-400 < bb < 0x1p400 || bb == 0.0) &&
-                   (0x1p-400 < cc < 0x1p400 || cc == 0.0) &&
-                   isfinite(ab) && isfinite(bc)
+        (0x1p-400 < bb < 0x1p400 || bb == 0.0) &&
+        (0x1p-400 < cc < 0x1p400 || cc == 0.0) &&
+        isfinite(ab) && isfinite(bc)
     if moments_safe
         x2_x1 = ab / aa
         x3_x2 = bc / bb
@@ -162,7 +164,7 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
     # Dimensionless speed guard: only intervene when the predicted weighted
     # linear displacement over the step is genuinely large (not merely because
     # τ and r are both small in a smooth narrow corridor).
-    if rules.dimless_speed && speed² > 1e6
+    if rules.dimless_speed && speed² > 1.0e6
         spd = sqrt(speed²)
         disp = base * spd
         if disp > 1.0
@@ -178,12 +180,12 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
         return base, zero(ComplexF64), false, τ_fwd, ρ, z
     end
     if rules.expand_radius
-        if isfinite(δ) && δ > τ_eff > 1e-9
+        if isfinite(δ) && δ > τ_eff > 1.0e-9
             radius = max(τ_eff, min(2τ_eff, 0.6δ, sqrt(forward²)))
             return min(st.Δt, st.β_eff * radius), q, use_q, τ_fwd, ρ, z
         end
     end
-    base, q, use_q, τ_fwd, ρ, z
+    return base, q, use_q, τ_fwd, ρ, z
 end
 
 # Distance to an algebraic singularity a + b (s - s₀)^α from three Taylor coefficients:
@@ -194,14 +196,14 @@ end
 # where x₃/x₂ → -1/(3 s_inf) < 0) and do not upper-clamp at τ, so `expand_radius` keeps
 # its headroom on smooth paths while keeping the τ/3 floor for forward/transverse breakdowns.
 @inline function _singularity_distance(x₂_x₁::ComplexF64, x₃_x₂::ComplexF64, τ::Float64)
-    _singularity_distance(3x₃_x₂ - 2x₂_x₁, τ)
+    return _singularity_distance(3x₃_x₂ - 2x₂_x₁, τ)
 end
 
 @inline function _singularity_distance(z::ComplexF64, τ::Float64)
     a = abs(z)
     (a > 0.0 && isfinite(a)) || return Inf
     real(z) < -0.5 * a && return Inf
-    max(1 / a, τ / 3)
+    return max(1 / a, τ / 3)
 end
 
 # Require the estimated complex position 1/z to be within r/4 of the target.
@@ -229,7 +231,7 @@ end
         step = _guarded_limit_fwd(step, τ_fwd, opts.newton_tol)
     end
     rules.det_slope && (step = _det_step_cap(st, step, rules))
-    step, q, has_q, τ_fwd, promote
+    return step, q, has_q, τ_fwd, promote
 end
 
 @inline _need_start_clock(step, st, from, H) =
@@ -237,11 +239,11 @@ end
 
 @inline _step_too_small(step, st, opts) =
     !(step >= max(opts.min_step, 4eps() * (st.start_clock ? st.t : st.r))) ||
-    (opts.mode !== :main && st.r < 1e-10 && step < min(1e-12, 1e-8 * st.r) && st.failures >= 12)
+    (opts.mode !== :main && st.r < 1.0e-10 && step < min(1.0e-12, 1.0e-8 * st.r) && st.failures >= 12)
 
 @inline _work_limit(st, cost, opts, limit, dd_limit) =
     st.accepted + st.rejected >= limit ||
-    (cost >= opts.max_cost_units && (dd_limit >= opts.max_dd_steps || st.r > 1e-12))
+    (cost >= opts.max_cost_units && (dd_limit >= opts.max_dd_steps || st.r > 1.0e-12))
 
 @inline function _reject_step!(st, opts, h, τ, f64, noise_at_limit)
     _clear_trial_state!(st)
@@ -257,13 +259,13 @@ end
         st.β_eff = max(0.5 * opts.β_τ, st.β_eff * 0.8)
     end
     st.Δt = 0.5h
-    :retry
+    return :retry
 end
 
 # Compatibility wrapper for unit tests inspecting `_regular_step`.
 function _regular_step(X, w, st, τ, rules = _REGULAR_DEFAULT)
     step, q, has_q = _regular_step_fast(X, w, st, τ, rules)
-    step, (has_q ? q : nothing)
+    return step, (has_q ? q : nothing)
 end
 
 # Match the entire cubic jet, even when b and c are not collinear.
@@ -276,7 +278,7 @@ function _regular_predict!(x, X, h, q::ComplexF64, has_q::Bool)
         x[i] = X[1, i] + h * (X[2, i] + h * (X[3, i] + _pade_div(h * X[4, i], den)))
         isfinite(x[i]) || return _predict_vec!(x, nothing, X, 3, true, h)
     end
-    x
+    return x
 end
 _regular_predict!(x, X, h, q::Nothing) = _predict_vec!(x, nothing, X, 3, true, h)
 _regular_predict!(x, X, h, q::ComplexF64) = _regular_predict!(x, X, h, q, true)
@@ -284,7 +286,7 @@ _regular_predict!(x, X, h, q::ComplexF64) = _regular_predict!(x, X, h, q, true)
 # The local residual budget applies only to interior points. This extends
 # the existing boundary forcing rule to the last correction as well.
 @inline _regular_converged(nrm, prev, θ, tol) =
-    θ <= 1 / 32 && θ / (1 - θ) * nrm <= min(prev * 1e-3, sqrt(tol))
+    θ <= 1 / 32 && θ / (1 - θ) * nrm <= min(prev * 1.0e-3, sqrt(tol))
 
 # =========================================================================
 # Small-radius, adaptive-residual, and retry helpers
@@ -301,12 +303,12 @@ function _guarded_residual(τ, opts, X, w)
     @inbounds for i in eachindex(w)
         τ * abs(X[2, i]) <= (128 * opts.newton_tol) * w[i] || return false
     end
-    true
+    return true
 end
 
 @inline function _regular_history!(st)
     st.history === nothing && (st.history = _RegularHistory())
-    st.history::_RegularHistory
+    return st.history::_RegularHistory
 end
 
 function _regular_retry!(st, factor, h)
@@ -315,5 +317,5 @@ function _regular_retry!(st, factor, h)
     st.rejected += 1
     st.successes = 0
     st.clean_steps = 0
-    nothing
+    return nothing
 end

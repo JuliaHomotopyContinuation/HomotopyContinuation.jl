@@ -11,7 +11,7 @@ symbolic_system(F::InterpretedSystem) = F.system
 schur_model(F) = symbolic_system(F)
 
 @inline function _safe_cinv(z::ComplexF64, s2::Float64)
-    if 1e-290 < s2 < 1e290
+    return if 1.0e-290 < s2 < 1.0e290
         ComplexF64(real(z) / s2, -imag(z) / s2)
     else
         inv(z)
@@ -23,21 +23,21 @@ end
 @inline function _schur_multiplier(ar, ai, br, bi, ::Val{FuseReal}) where {FuseReal}
     re = fma(ar, br, -ai * bi)
     im = FuseReal ? fma(ar, bi, ai * br) : fma(ai, br, ar * bi)
-    re, im
+    return re, im
 end
 
 # Exact 3×2 local block partial-pivoting elimination with hardware FMA, shared by
 # `SchurLU` and `BatchSchurLU`.
 @inline function _schur_elim32(
-    a::Int, b::Int, c::Int,
-    ahr_a::Float64, ahi_a::Float64,
-    ahr_b::Float64, ahi_b::Float64,
-    ahr_c::Float64, ahi_c::Float64,
-    akr_a::Float64, aki_a::Float64,
-    akr_b::Float64, aki_b::Float64,
-    akr_c::Float64, aki_c::Float64,
-    ::Val{Batch} = Val(false),
-) where {Batch}
+        a::Int, b::Int, c::Int,
+        ahr_a::Float64, ahi_a::Float64,
+        ahr_b::Float64, ahi_b::Float64,
+        ahr_c::Float64, ahi_c::Float64,
+        akr_a::Float64, aki_a::Float64,
+        akr_b::Float64, aki_b::Float64,
+        akr_c::Float64, aki_c::Float64,
+        ::Val{Batch} = Val(false),
+    ) where {Batch}
     sa = muladd(ahr_a, ahr_a, ahi_a * ahi_a)
     sb = muladd(ahr_b, ahr_b, ahi_b * ahi_b)
     sc = muladd(ahr_c, ahr_c, ahi_c * ahi_c)
@@ -63,17 +63,19 @@ end
         nr, ni = _schur_multiplier(ahr_c, ahi_c, ipr, ipi, Val(true))
     else
         mr = muladd(ahr_b, ipr, -ahi_b * ipi)
-        mi = muladd(ahr_b, ipi,  ahi_b * ipr)
+        mi = muladd(ahr_b, ipi, ahi_b * ipr)
         nr = muladd(ahr_c, ipr, -ahi_c * ipi)
-        ni = muladd(ahr_c, ipi,  ahi_c * ipr)
+        ni = muladd(ahr_c, ipi, ahi_c * ipr)
     end
     qr = muladd(-mr, akr_a, muladd(mi, aki_a, akr_b))
     qi = muladd(-mr, aki_a, muladd(-mi, akr_a, aki_b))
     vr = muladd(-nr, akr_a, muladd(ni, aki_a, akr_c))
     vi = muladd(-nr, aki_a, muladd(-ni, akr_a, aki_c))
-    scale = max(muladd(akr_a, akr_a, aki_a * aki_a),
-                muladd(akr_b, akr_b, aki_b * aki_b),
-                muladd(akr_c, akr_c, aki_c * aki_c))
+    scale = max(
+        muladd(akr_a, akr_a, aki_a * aki_a),
+        muladd(akr_b, akr_b, aki_b * aki_b),
+        muladd(akr_c, akr_c, aki_c * aki_c)
+    )
     sq = muladd(qr, qr, qi * qi)
     sv = muladd(vr, vr, vi * vi)
     if sv > sq
@@ -91,9 +93,9 @@ end
         wr, wi = _schur_multiplier(vr, vi, iqr, iqi, Val(true))
     else
         wr = muladd(vr, iqr, -vi * iqi)
-        wi = muladd(vr, iqi,  vi * iqr)
+        wi = muladd(vr, iqi, vi * iqr)
     end
-    (true, a, b, c, ipr, ipi, mr, mi, nr, ni, akr_a, aki_a, iqr, iqi, wr, wi)
+    return (true, a, b, c, ipr, ipi, mr, mi, nr, ni, akr_a, aki_a, iqr, iqi, wr, wi)
 end
 
 # Optimized layout: k disjoint row triples, two local columns in each, k globals.
@@ -102,14 +104,14 @@ function schur_layout(F)
     sys = schur_model(F); isnothing(sys) && return nothing
     sa = ModelKit.analyze_system(sys)
     length(sa.col_rows) == n && length(sa.row_vars) == n || return nothing
-    short = Tuple{Int,Vector{Int}}[]
-    for j = 1:n
+    short = Tuple{Int, Vector{Int}}[]
+    for j in 1:n
         r = sa.col_rows[j]
         isempty(r) && return nothing
         length(r) <= 3 && push!(short, (j, r))
     end
     length(short) == 2 * (n ÷ 3) || return nothing
-    groups = NTuple{5,Int}[]; used = falses(n)
+    groups = NTuple{5, Int}[]; used = falses(n)
     for (j, r) in short
         used[first(r)] && continue
         mates = filter(t -> t[1] != j && !isdisjoint(r, t[2]), short)
@@ -120,11 +122,11 @@ function schur_layout(F)
     end
     all(used) && length(groups) == n ÷ 3 || return nothing
     length(Set(c for g in groups for c in g[4:5])) == length(short) || return nothing
-    (groups, setdiff(1:n, first.(short)))
+    return (groups, setdiff(1:n, first.(short)))
 end
 
 struct SchurLU
-    groups::Vector{NTuple{5,Int}}
+    groups::Vector{NTuple{5, Int}}
     globals::Vector{Int}
     piv::Matrix{Int}
     loc::Matrix{ComplexF64}
@@ -142,7 +144,7 @@ struct SchurLU
 end
 function SchurLU(p)
     k = length(p[1])
-    SchurLU(
+    return SchurLU(
         p...,
         zeros(Int, 3, k),
         zeros(ComplexF64, 6, k),
@@ -164,7 +166,7 @@ function factorize!(F::SchurLU, A)
     u1r, u1i, u2r, u2i = F.u1r, F.u1i, F.u2r, F.u2i
     Sr, Si = F.lu.re, F.lu.im
     globals = F.globals
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         a0, b0, c0, h, k = F.groups[i]
         ahr_a, ahi_a = reim(ComplexF64(A[a0, h]))
         ahr_b, ahi_b = reim(ComplexF64(A[b0, h]))
@@ -182,7 +184,7 @@ function factorize!(F::SchurLU, A)
         F.loc[1, i] = ComplexF64(ipr, ipi); F.loc[2, i] = ComplexF64(mr, mi)
         F.loc[3, i] = ComplexF64(nr, ni);   F.loc[4, i] = ComplexF64(tr0, ti0)
         F.loc[5, i] = ComplexF64(iqr, iqi); F.loc[6, i] = ComplexF64(wr, wi)
-        for j = 1:K
+        for j in 1:K
             s = globals[j]
             ar, ai = reim(A[a, s])
             br, bi = reim(A[b, s])
@@ -199,7 +201,7 @@ function factorize!(F::SchurLU, A)
     end
     _factorize_split_in_place!(F.lu)
     LinearAlgebra.issuccess(F.lu) || return dense_retry!(F, A)
-    F
+    return F
 end
 
 function LinearAlgebra.ldiv!(x, F::SchurLU, b)
@@ -210,7 +212,7 @@ function LinearAlgebra.ldiv!(x, F::SchurLU, b)
     u1r, u1i, u2r, u2i = F.u1r, F.u1i, F.u2r, F.u2i
     y1r, y1i, y2r, y2i = F.y1r, F.y1i, F.y2r, F.y2i
     xr, xi = F.lu.xre, F.lu.xim
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         ar, ai = reim(b[piv[1, i]])
         br, bi = reim(b[piv[2, i]])
         cr, ci = reim(b[piv[3, i]])
@@ -227,11 +229,11 @@ function LinearAlgebra.ldiv!(x, F::SchurLU, b)
         xi[i] = muladd(-wr, di, muladd(-wi, dr, ti))
     end
     _ldiv_split_in_place!(F.lu)
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         x[globals[i]] = complex(xr[i], xi[i])
         ar, ai = y1r[i], y1i[i]
         dr, di = y2r[i], y2i[i]
-        @simd ivdep for j = 1:K
+        @simd ivdep for j in 1:K
             gr, gi = xr[j], xi[j]
             u1rj, u1ij = u1r[j, i], u1i[j, i]
             u2rj, u2ij = u2r[j, i], u2i[j, i]
@@ -242,7 +244,7 @@ function LinearAlgebra.ldiv!(x, F::SchurLU, b)
         end
         iqr, iqi = reim(loc[5, i])
         vr = muladd(dr, iqr, -di * iqi)
-        vi = muladd(dr, iqi,  di * iqr)
+        vi = muladd(dr, iqi, di * iqr)
         x[groups[i][5]] = complex(vr, vi)
         tr, ti = reim(loc[4, i])
         ur = muladd(-tr, vr, muladd(ti, vi, ar))
@@ -250,7 +252,7 @@ function LinearAlgebra.ldiv!(x, F::SchurLU, b)
         ipr, ipi = reim(loc[1, i])
         x[groups[i][4]] = complex(muladd(ur, ipr, -ui * ipi), muladd(ur, ipi, ui * ipr))
     end
-    x
+    return x
 end
 
 # Adjoint solve Aᴴ x = b, exact conjugate transpose of `ldiv!`. Safe when `x === b`.
@@ -260,16 +262,16 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SchurLU, b::AbstractVect
     u1r, u1i, u2r, u2i = F.u1r, F.u1i, F.u2r, F.u2i
     y1r, y1i, y2r, y2i = F.y1r, F.y1i, F.y2r, F.y2i
     xr, xi = F.lu.xre, F.lu.xim
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         h, k = F.groups[i][4], F.groups[i][5]
         α = conj(F.loc[1, i]) * b[h]
         β = conj(F.loc[5, i]) * (b[k] - conj(F.loc[4, i]) * α)
         y1r[i], y1i[i] = reim(α)
         y2r[i], y2i[i] = reim(β)
     end
-    @inbounds for j = 1:K
+    @inbounds for j in 1:K
         sr, si = reim(b[F.globals[j]])
-        for i = 1:K
+        for i in 1:K
             u1rj, u1ij = u1r[j, i], u1i[j, i]
             u2rj, u2ij = u2r[j, i], u2i[j, i]
             αr, αi = y1r[i], y1i[i]
@@ -282,12 +284,12 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SchurLU, b::AbstractVect
         xr[j] = sr; xi[j] = si
     end
     _ldiv_adjoint_split_in_place!(F.lu)
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         γ = complex(xr[i], xi[i])
         δ = complex(y2r[i], y2i[i]) - conj(F.loc[6, i]) * γ
         x[F.piv[3, i]] = γ
         x[F.piv[2, i]] = δ
         x[F.piv[1, i]] = complex(y1r[i], y1i[i]) - conj(F.loc[2, i]) * δ - conj(F.loc[3, i]) * γ
     end
-    x
+    return x
 end

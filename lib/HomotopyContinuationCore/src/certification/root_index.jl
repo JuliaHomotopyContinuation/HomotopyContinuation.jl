@@ -72,8 +72,10 @@ end
 
 const _RootIndex = PackedKDTree
 
-function PackedKDTree(n::Int; is_complex::Bool = true, has_radii::Bool = true,
-        cap_items::Int = 64)
+function PackedKDTree(
+        n::Int; is_complex::Bool = true, has_radii::Bool = true,
+        cap_items::Int = 64
+    )
     rdim = is_complex ? 2 * n : n
     cap_leaves = max(8, cld(cap_items, 16))
     cap_nodes = max(16, 2 * cap_leaves)
@@ -85,7 +87,7 @@ function PackedKDTree(n::Int; is_complex::Bool = true, has_radii::Bool = true,
     leaf_ax2 = Int32[]; sizehint!(leaf_ax2, cap_leaves)
     r_mat1 = has_radii ? Matrix{Float64}(undef, _KD_LEAF, cap_leaves) : Matrix{Float64}(undef, 0, 0)
     r_mat2 = has_radii ? Matrix{Float64}(undef, _KD_LEAF, cap_leaves) : Matrix{Float64}(undef, 0, 0)
-    PackedKDTree(
+    return PackedKDTree(
         n, rdim, is_complex, has_radii,
         Int32(0), 0, nodes, rebuild_at,
         Matrix{Int32}(undef, _KD_LEAF, cap_leaves),
@@ -114,7 +116,7 @@ function Base.empty!(T::PackedKDTree)
     empty!(T.free_nodes)
     empty!(T.free_leaves)
     empty!(T.wide_ids)
-    T
+    return T
 end
 
 ##########################################################################
@@ -124,7 +126,7 @@ end
 @inline function _kd_vec_coord(x::AbstractVector{<:Complex}, ax::Int32)::Float64
     a = Int(ax)
     z = @inbounds x[(a + 1) >> 1]
-    isodd(a) ? Float64(real(z)) : Float64(imag(z))
+    return isodd(a) ? Float64(real(z)) : Float64(imag(z))
 end
 @inline _kd_vec_coord(x::AbstractVector{<:Real}, ax::Int32)::Float64 =
     Float64(@inbounds x[Int(ax)])
@@ -132,19 +134,19 @@ end
 @inline function _kd_enc_coord(enc::Vector{CDisk}, ax::Int32)::Float64
     a = Int(ax)
     z = @inbounds enc[(a + 1) >> 1].m
-    isodd(a) ? real(z) : imag(z)
+    return isodd(a) ? real(z) : imag(z)
 end
 @inline _kd_enc_rad(enc::Vector{CDisk}, ax::Int32)::Float64 =
     @inbounds enc[(Int(ax) + 1) >> 1].r
 
 # Backing store: Matrix{T} (point slab in UniquePoints)
-@inline function _kd_store_coord(M::Matrix{T}, id::Int, ax::Int32)::Float64 where {T<:Complex}
+@inline function _kd_store_coord(M::Matrix{T}, id::Int, ax::Int32)::Float64 where {T <: Complex}
     a = Int(ax)
     z = @inbounds M[(a + 1) >> 1, id]
-    isodd(a) ? Float64(real(z)) : Float64(imag(z))
+    return isodd(a) ? Float64(real(z)) : Float64(imag(z))
 end
-@inline function _kd_store_coord(M::Matrix{T}, id::Int, ax::Int32)::Float64 where {T<:Real}
-    Float64(@inbounds M[Int(ax), id])
+@inline function _kd_store_coord(M::Matrix{T}, id::Int, ax::Int32)::Float64 where {T <: Real}
+    return Float64(@inbounds M[Int(ax), id])
 end
 @inline _kd_store_rad(::Matrix, ::Int, ::Int32)::Float64 = 0.0
 
@@ -158,7 +160,7 @@ end
 # per split/rebuild instead of re-reading from disk on every candidate axis.
 struct _CertBatchView
     certs::Vector{Certificate}
-    id_to_pos::Dict{Int32,Int}
+    id_to_pos::Dict{Int32, Int}
 end
 @inline _kd_store_coord(v::_CertBatchView, id::Int, ax::Int32)::Float64 =
     _kd_enc_coord(@inbounds(v.certs[v.id_to_pos[Int32(id)]]).enclosure, ax)
@@ -174,7 +176,7 @@ end
     @inbounds for b in enc
         (isfinite(real(b.m)) && isfinite(imag(b.m)) && isfinite(b.r) && b.r >= 0.0) || return false
     end
-    true
+    return true
 end
 
 ##########################################################################
@@ -211,7 +213,7 @@ end
     end
     push!(T.leaf_ax1, ax1)
     push!(T.leaf_ax2, ax2)
-    ls
+    return ls
 end
 
 @inline function _kd_alloc_node!(T::PackedKDTree, nd::_KDNode)::Int32
@@ -223,7 +225,7 @@ end
     end
     push!(T.nodes, nd)
     push!(T.rebuild_at, Int32(0))
-    Int32(length(T.nodes))
+    return Int32(length(T.nodes))
 end
 
 ##########################################################################
@@ -242,7 +244,7 @@ function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::
     start_a = mod1(salt * 5 + 1, rdim)
     # Sample at most 64 points when estimating spread inside large rebuilds.
     p_step = max(1, (hi - lo + 1) ÷ 64)
-    @inbounds for s = 0:(n_samp - 1)
+    @inbounds for s in 0:(n_samp - 1)
         ax = Int32(mod1(start_a + s * stride, rdim))
         v0 = _kd_store_coord(store, Int(pts[lo]), ax)
         lo_v = v0; hi_v = v0
@@ -267,11 +269,11 @@ function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::
         end
     end
     if best_sp <= 0.0 || (sec_sp <= 0.0 && rdim > n_samp)
-        @inbounds for a = 1:rdim
+        @inbounds for a in 1:rdim
             ax = Int32(a)
             v0 = _kd_store_coord(store, Int(pts[lo]), ax)
             lo_v = v0; hi_v = v0
-            for i = (lo + 1):hi
+            for i in (lo + 1):hi
                 v = _kd_store_coord(store, Int(pts[i]), ax)
                 v < lo_v && (lo_v = v)
                 v > hi_v && (hi_v = v)
@@ -285,7 +287,7 @@ function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::
             end
         end
     end
-    best_ax, sec_ax, best_sp
+    return best_ax, sec_ax, best_sp
 end
 
 @noinline function _kd_split_leaf!(T::PackedKDTree, store, u::Int32, new_pt::Int32)::Bool
@@ -296,7 +298,7 @@ end
     vals = T.split_vals
     rads = T.split_rads
     perm = T.split_perm
-    @inbounds for i = 1:_KD_LEAF
+    @inbounds for i in 1:_KD_LEAF
         spts[i] = T.leaf_pts[i, ls]
     end
     @inbounds spts[n_tot] = new_pt
@@ -308,7 +310,7 @@ end
         push!(T.wide_ids, Int(new_pt))
         return false
     end
-    @inbounds for i = 1:n_tot
+    @inbounds for i in 1:n_tot
         pi = Int(spts[i])
         vals[i] = _kd_store_coord(snap, pi, best_ax)
         if T.has_radii
@@ -317,7 +319,7 @@ end
         perm[i] = Int32(i)
     end
     # Zero-alloc insertion sort on 33 elements
-    @inbounds for i = 2:n_tot
+    @inbounds for i in 2:n_tot
         ki = perm[i]
         vi = vals[ki]
         j = i - 1
@@ -333,7 +335,7 @@ end
     if @inbounds vals[perm[mid]] < vals[perm[mid + 1]]
         cut = mid
     else
-        @inbounds for off = 1:(n_tot - 1)
+        @inbounds for off in 1:(n_tot - 1)
             if mid - off >= 1 && vals[perm[mid - off]] < vals[perm[mid - off + 1]]
                 cut = mid - off
                 break
@@ -356,12 +358,12 @@ end
 
     mo = 0.0
     if T.has_radii
-        @inbounds for i = 1:cut
+        @inbounds for i in 1:cut
             idx = perm[i]
             ov = (vals[idx] - thr) + rads[idx]
             ov > mo && (mo = ov)
         end
-        @inbounds for i = (cut + 1):n_tot
+        @inbounds for i in (cut + 1):n_tot
             idx = perm[i]
             ov = (thr - vals[idx]) + rads[idx]
             ov > mo && (mo = ov)
@@ -374,7 +376,7 @@ end
     ls_r = _kd_alloc_leaf!(T, ax1, ax2)
     @inbounds T.leaf_ax1[ls_l] = ax1
     @inbounds T.leaf_ax2[ls_l] = ax2
-    @inbounds for i = 1:cut
+    @inbounds for i in 1:cut
         idx = perm[i]
         p = spts[idx]
         pi = Int(p)
@@ -387,7 +389,7 @@ end
         end
     end
     nr = n_tot - cut
-    @inbounds for i = 1:nr
+    @inbounds for i in 1:nr
         idx = perm[cut + i]
         p = spts[idx]
         pi = Int(p)
@@ -402,7 +404,7 @@ end
     lc = _kd_alloc_node!(T, _KDNode(-ls_l, Int32(cut), Int32(0), Int32(cut), 0.0, 0.0))
     rc = _kd_alloc_node!(T, _KDNode(-ls_r, Int32(nr), Int32(0), Int32(nr), 0.0, 0.0))
     @inbounds T.nodes[u] = _KDNode(lc, rc, best_ax, Int32(n_tot), thr, mo)
-    true
+    return true
 end
 
 function _kd_collect_and_free!(T::PackedKDTree, u::Int32, free_root::Bool)
@@ -415,7 +417,7 @@ function _kd_collect_and_free!(T::PackedKDTree, u::Int32, free_root::Bool)
         nd = T.nodes[v]
         if nd.left < Int32(0)
             ls = -nd.left
-            for i = 1:Int(nd.right)
+            for i in 1:Int(nd.right)
                 push!(buf, T.leaf_pts[i, ls])
             end
             push!(T.free_leaves, ls)
@@ -425,16 +427,18 @@ function _kd_collect_and_free!(T::PackedKDTree, u::Int32, free_root::Bool)
         end
         (v != u || free_root) && push!(T.free_nodes, v)
     end
-    nothing
+    return nothing
 end
 
-function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::Int,
-        reuse_u::Int32, depth::Int)::Int32
+function _kd_build_subtree!(
+        T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::Int,
+        reuse_u::Int32, depth::Int
+    )::Int32
     cnt = hi - lo + 1
     if cnt <= _KD_LEAF
         ax1, ax2, _ = _kd_pick_axes(T, store, pts, lo, hi, depth + lo)
         ls = _kd_alloc_leaf!(T, ax1, ax2)
-        @inbounds for i = 1:cnt
+        @inbounds for i in 1:cnt
             p = pts[lo + i - 1]
             pi = Int(p)
             T.leaf_pts[i, ls] = p
@@ -458,7 +462,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
         # Degenerate identical-center subtree: keep first _KD_LEAF in leaf, rest in wide_ids
         n_keep = min(cnt, _KD_LEAF)
         ls = _kd_alloc_leaf!(T, Int32(1), Int32(min(2, max(1, T.rdim))))
-        @inbounds for i = 1:n_keep
+        @inbounds for i in 1:n_keep
             p = pts[lo + i - 1]
             pi = Int(p)
             T.leaf_pts[i, ls] = p
@@ -469,7 +473,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
                 T.leaf_r2[i, ls] = T.rdim >= 2 ? _kd_store_rad(store, pi, Int32(2)) : T.leaf_r1[i, ls]
             end
         end
-        @inbounds for i = (n_keep + 1):cnt
+        @inbounds for i in (n_keep + 1):cnt
             push!(T.wide_ids, Int(pts[lo + i - 1]))
         end
         nd = _KDNode(-ls, Int32(n_keep), Int32(0), Int32(n_keep), 0.0, 0.0)
@@ -484,7 +488,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
     n_s = min(cnt, 65)
     vals = T.rebuild_vals
     resize!(vals, n_s)
-    @inbounds for i = 1:n_s
+    @inbounds for i in 1:n_s
         idx = lo + div((i - 1) * (cnt - 1), max(1, n_s - 1))
         vals[i] = _kd_store_coord(store, Int(pts[idx]), best_ax)
     end
@@ -493,7 +497,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
     thr = @inbounds _kd_midpoint(vals[mid_s], vals[mid_s + 1])
     if @inbounds vals[mid_s] == vals[mid_s + 1]
         found = false
-        @inbounds for off = 1:(n_s - 1)
+        @inbounds for off in 1:(n_s - 1)
             if mid_s - off >= 1 && vals[mid_s - off] < vals[mid_s - off + 1]
                 thr = _kd_midpoint(vals[mid_s - off], vals[mid_s - off + 1])
                 thr >= vals[mid_s - off + 1] && (thr = vals[mid_s - off])
@@ -508,7 +512,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
             # Exact min/max midpoint guarantees strict split when best_sp > 0
             vmin = _kd_store_coord(store, Int(pts[lo]), best_ax)
             vmax = vmin
-            @inbounds for i = (lo + 1):hi
+            @inbounds for i in (lo + 1):hi
                 v = _kd_store_coord(store, Int(pts[i]), best_ax)
                 v < vmin && (vmin = v)
                 v > vmax && (vmax = v)
@@ -523,7 +527,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
     tl = T.rebuild_tmp_l; tr = T.rebuild_tmp_r
     empty!(tl); empty!(tr)
     mo = 0.0
-    @inbounds for i = lo:hi
+    @inbounds for i in lo:hi
         p = pts[i]
         pi = Int(p)
         v = _kd_store_coord(store, pi, best_ax)
@@ -546,7 +550,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
         # Fallback: exact min/max midpoint split
         vmin = _kd_store_coord(store, Int(pts[lo]), best_ax)
         vmax = vmin
-        @inbounds for i = (lo + 1):hi
+        @inbounds for i in (lo + 1):hi
             v = _kd_store_coord(store, Int(pts[i]), best_ax)
             v < vmin && (vmin = v)
             v > vmax && (vmax = v)
@@ -554,7 +558,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
         thr = _kd_midpoint(vmin, vmax)
         thr >= vmax && (thr = vmin)
         empty!(tl); empty!(tr); mo = 0.0
-        @inbounds for i = lo:hi
+        @inbounds for i in lo:hi
             p = pts[i]; pi = Int(p)
             v = _kd_store_coord(store, pi, best_ax)
             if v <= thr
@@ -573,8 +577,12 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
         end
         nl = length(tl); nr = length(tr)
     end
-    @inbounds for i = 1:nl; pts[lo + i - 1] = tl[i]; end
-    @inbounds for i = 1:nr; pts[lo + nl + i - 1] = tr[i]; end
+    @inbounds for i in 1:nl
+        pts[lo + i - 1] = tl[i]
+    end
+    @inbounds for i in 1:nr
+        pts[lo + nl + i - 1] = tr[i]
+    end
     u = reuse_u != Int32(0) ? reuse_u : _kd_alloc_node!(T, _KDNode(Int32(0), Int32(0), best_ax, Int32(cnt), thr, mo))
     lc = _kd_build_subtree!(T, store, pts, lo, lo + nl - 1, Int32(0), depth + 1)
     rc = _kd_build_subtree!(T, store, pts, lo + nl, hi, Int32(0), depth + 1)
@@ -582,7 +590,7 @@ function _kd_build_subtree!(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int,
     @inbounds T.nodes[u] = _KDNode(lc, rc, best_ax, sz, thr, mo)
     # Cooldown if split remained lopsided (e.g. heavy discrete skew)
     @inbounds T.rebuild_at[u] = (max(nl, nr) * 4 > cnt * 3) ? Int32(sz + max(32, sz >> 1)) : Int32(0)
-    u
+    return u
 end
 
 @noinline function _kd_rebuild_subtree!(T::PackedKDTree, store, u::Int32)::Int32
@@ -592,7 +600,7 @@ end
     cnt == 0 && return Int32(0)
     snap = _kd_snapshot(store, T.rebuild_buf, 1, cnt)
     _kd_build_subtree!(T, snap, T.rebuild_buf, 1, cnt, u, 0)
-    Int32(cnt) - @inbounds(T.nodes[u].subsize)
+    return Int32(cnt) - @inbounds(T.nodes[u].subsize)
 end
 
 @inline function _kd_adjust_path_subsize!(T::PackedKDTree, pu::Vector{Int32}, stop_u::Int32, delta::Int32)
@@ -603,7 +611,7 @@ end
         nd = nodes[anc]
         nodes[anc] = _KDNode(nd.left, nd.right, nd.axis, nd.subsize - delta, nd.thresh, nd.max_over)
     end
-    nothing
+    return nothing
 end
 
 ##########################################################################
@@ -688,7 +696,7 @@ function _kd_insert_id!(T::PackedKDTree, store, id::Int)
         moved = _kd_rebuild_subtree!(T, store, scapegoat)
         _kd_adjust_path_subsize!(T, pu, scapegoat, moved)
     end
-    nothing
+    return nothing
 end
 
 ##########################################################################
@@ -701,7 +709,7 @@ function _kd_insert_cert!(T::PackedKDTree, store, id::Int, enc::Vector{CDisk})
         push!(T.wide_ids, id)
         return nothing
     end
-    _kd_insert_id!(T, store, id)
+    return _kd_insert_id!(T, store, id)
 end
 _kd_insert_cert!(T::PackedKDTree, certs::AbstractVector{Certificate}, id::Int) =
     _kd_insert_cert!(T, certs, id, @inbounds(certs[id]).enclosure)
@@ -718,7 +726,7 @@ function _kd_collect_all!(cand::Vector{Int}, T::PackedKDTree)
             nd = nodes[v]
             if nd.left < Int32(0)
                 ls = -nd.left
-                for i = 1:Int(nd.right)
+                for i in 1:Int(nd.right)
                     push!(cand, Int(T.leaf_pts[i, ls]))
                 end
             else
@@ -730,7 +738,7 @@ function _kd_collect_all!(cand::Vector{Int}, T::PackedKDTree)
     if !isempty(T.wide_ids)
         append!(cand, T.wide_ids)
     end
-    cand
+    return cand
 end
 
 function _kd_gather_cert!(cand::Vector{Int}, T::PackedKDTree, enc::Vector{CDisk})
@@ -753,10 +761,10 @@ function _kd_gather_cert!(cand::Vector{Int}, T::PackedKDTree, enc::Vector{CDisk}
                 c2 = _kd_enc_coord(enc, ax2); r2 = _kd_enc_rad(enc, ax2)
                 lc1 = T.leaf_c1; lr1 = T.leaf_r1
                 lc2 = T.leaf_c2; lr2 = T.leaf_r2
-                for i = 1:len
-                    s1 = (r1 + lr1[i, ls]) * (1.0 + 1e-12) + 1e-300
+                for i in 1:len
+                    s1 = (r1 + lr1[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                     if abs(c1 - lc1[i, ls]) <= s1
-                        s2 = (r2 + lr2[i, ls]) * (1.0 + 1e-12) + 1e-300
+                        s2 = (r2 + lr2[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                         if abs(c2 - lc2[i, ls]) <= s2
                             push!(cand, Int(T.leaf_pts[i, ls]))
                         end
@@ -769,7 +777,7 @@ function _kd_gather_cert!(cand::Vector{Int}, T::PackedKDTree, enc::Vector{CDisk}
                 q = _kd_enc_coord(enc, ax)
                 rq = _kd_enc_rad(enc, ax)
                 δ = q - nd.thresh
-                m = (rq + nd.max_over) * (1.0 + 1e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1e-300
+                m = (rq + nd.max_over) * (1.0 + 1.0e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300
                 if δ <= 0.0
                     -δ <= m && push!(st, nd.right)
                     u = nd.left
@@ -783,7 +791,7 @@ function _kd_gather_cert!(cand::Vector{Int}, T::PackedKDTree, enc::Vector{CDisk}
     if !isempty(T.wide_ids)
         append!(cand, T.wide_ids)
     end
-    cand
+    return cand
 end
 
 # Fused gather-for-insert: descends once to the target insertion leaf `u` while recording
@@ -810,7 +818,7 @@ function _kd_gather_cert_for_insert!(cand::Vector{Int}, T::PackedKDTree, enc::Ve
         go_l = δ <= 0.0
         ov = go_l ? (δ + rq) : (-δ + rq)
         push!(pu, u); push!(pl, go_l); push!(po, ov)
-        m = (rq + nd.max_over) * (1.0 + 1e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1e-300
+        m = (rq + nd.max_over) * (1.0 + 1.0e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300
         if go_l
             -δ <= m && push!(st, nd.right)
             u = nd.left
@@ -830,10 +838,10 @@ function _kd_gather_cert_for_insert!(cand::Vector{Int}, T::PackedKDTree, enc::Ve
             c2 = _kd_enc_coord(enc, ax2); r2 = _kd_enc_rad(enc, ax2)
             lc1 = T.leaf_c1; lr1 = T.leaf_r1
             lc2 = T.leaf_c2; lr2 = T.leaf_r2
-            for i = 1:len
-                s1 = (r1 + lr1[i, ls]) * (1.0 + 1e-12) + 1e-300
+            for i in 1:len
+                s1 = (r1 + lr1[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                 if abs(c1 - lc1[i, ls]) <= s1
-                    s2 = (r2 + lr2[i, ls]) * (1.0 + 1e-12) + 1e-300
+                    s2 = (r2 + lr2[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                     if abs(c2 - lc2[i, ls]) <= s2
                         push!(cand, Int(T.leaf_pts[i, ls]))
                     end
@@ -846,7 +854,7 @@ function _kd_gather_cert_for_insert!(cand::Vector{Int}, T::PackedKDTree, enc::Ve
             q = _kd_enc_coord(enc, ax)
             rq = _kd_enc_rad(enc, ax)
             δ = q - nd.thresh
-            m = (rq + nd.max_over) * (1.0 + 1e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1e-300
+            m = (rq + nd.max_over) * (1.0 + 1.0e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300
             if δ <= 0.0
                 -δ <= m && push!(st, nd.right)
                 u = nd.left
@@ -859,7 +867,7 @@ function _kd_gather_cert_for_insert!(cand::Vector{Int}, T::PackedKDTree, enc::Ve
     if !isempty(T.wide_ids)
         append!(cand, T.wide_ids)
     end
-    target_leaf
+    return target_leaf
 end
 
 function _kd_commit_cert_path!(T::PackedKDTree, store, id::Int, enc::Vector{CDisk}, leaf_u::Int32)
@@ -907,10 +915,12 @@ function _kd_commit_cert_path!(T::PackedKDTree, store, id::Int, enc::Vector{CDis
         moved = _kd_rebuild_subtree!(T, store, scapegoat)
         _kd_adjust_path_subsize!(T, pu, scapegoat, moved)
     end
-    nothing
+    return nothing
 end
-function _kd_gather_scaled!(cand::Vector{Int}, T::PackedKDTree, x::AbstractVector{ComplexF64},
-        r_base::Float64, scale::Vector{Float64})
+function _kd_gather_scaled!(
+        cand::Vector{Int}, T::PackedKDTree, x::AbstractVector{ComplexF64},
+        r_base::Float64, scale::Vector{Float64}
+    )
     empty!(cand)
     T.n_items == 0 && return cand
     if !isfinite(r_base) || !all(isfinite, x)
@@ -930,10 +940,10 @@ function _kd_gather_scaled!(cand::Vector{Int}, T::PackedKDTree, x::AbstractVecto
                 c2 = _kd_vec_coord(x, ax2); r2 = r_base * scale[(Int(ax2) + 1) >> 1]
                 lc1 = T.leaf_c1; lr1 = T.leaf_r1
                 lc2 = T.leaf_c2; lr2 = T.leaf_r2
-                for i = 1:len
-                    s1 = (r1 + lr1[i, ls]) * (1.0 + 1e-12) + 1e-300
+                for i in 1:len
+                    s1 = (r1 + lr1[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                     if abs(c1 - lc1[i, ls]) <= s1
-                        s2 = (r2 + lr2[i, ls]) * (1.0 + 1e-12) + 1e-300
+                        s2 = (r2 + lr2[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                         if abs(c2 - lc2[i, ls]) <= s2
                             push!(cand, Int(T.leaf_pts[i, ls]))
                         end
@@ -946,7 +956,7 @@ function _kd_gather_scaled!(cand::Vector{Int}, T::PackedKDTree, x::AbstractVecto
                 q = _kd_vec_coord(x, ax)
                 rq = r_base * scale[(Int(ax) + 1) >> 1]
                 δ = q - nd.thresh
-                m = (rq + nd.max_over) * (1.0 + 1e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1e-300
+                m = (rq + nd.max_over) * (1.0 + 1.0e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300
                 if δ <= 0.0
                     -δ <= m && push!(st, nd.right)
                     u = nd.left
@@ -960,14 +970,16 @@ function _kd_gather_scaled!(cand::Vector{Int}, T::PackedKDTree, x::AbstractVecto
     if !isempty(T.wide_ids)
         append!(cand, T.wide_ids)
     end
-    cand
+    return cand
 end
 
 # Early-exit search over box-aware PackedKDTree (zero allocations; used by `_fast_match_orbit`).
 # Query point `x` has per-coordinate tolerance `r_tol * max(1.0, abs(x[j]))`.
 # Calls `check_fn(pid::Int)::Int`; stops immediately on first nonzero return value.
-function _kd_find_first(check_fn::F, T::PackedKDTree, x::AbstractVector{ComplexF64},
-        r_tol::Float64)::Int where {F}
+function _kd_find_first(
+        check_fn::F, T::PackedKDTree, x::AbstractVector{ComplexF64},
+        r_tol::Float64
+    )::Int where {F}
     T.n_items == 0 && return 0
     if T.root != Int32(0)
         nodes = T.nodes
@@ -984,10 +996,10 @@ function _kd_find_first(check_fn::F, T::PackedKDTree, x::AbstractVector{ComplexF
                 c2 = _kd_vec_coord(x, ax2); r2 = r_tol * max(1.0, abs(x[j2]))
                 lc1 = T.leaf_c1; lr1 = T.leaf_r1
                 lc2 = T.leaf_c2; lr2 = T.leaf_r2
-                for i = 1:len
-                    s1 = (r1 + lr1[i, ls]) * (1.0 + 1e-12) + 1e-300
+                for i in 1:len
+                    s1 = (r1 + lr1[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                     if abs(c1 - lc1[i, ls]) <= s1
-                        s2 = (r2 + lr2[i, ls]) * (1.0 + 1e-12) + 1e-300
+                        s2 = (r2 + lr2[i, ls]) * (1.0 + 1.0e-12) + 1.0e-300
                         if abs(c2 - lc2[i, ls]) <= s2
                             res = check_fn(Int(T.leaf_pts[i, ls]))
                             res != 0 && return res
@@ -1002,7 +1014,7 @@ function _kd_find_first(check_fn::F, T::PackedKDTree, x::AbstractVector{ComplexF
                 q = _kd_vec_coord(x, ax)
                 rq = r_tol * max(1.0, abs(x[j]))
                 δ = q - nd.thresh
-                m = (rq + nd.max_over) * (1.0 + 1e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1e-300
+                m = (rq + nd.max_over) * (1.0 + 1.0e-12) + 8.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300
                 if δ <= 0.0
                     -δ <= m && push!(st, nd.right)
                     u = nd.left
@@ -1017,7 +1029,7 @@ function _kd_find_first(check_fn::F, T::PackedKDTree, x::AbstractVector{ComplexF
         res = check_fn(pid)
         res != 0 && return res
     end
-    0
+    return 0
 end
 
 ##########################################################################
@@ -1031,24 +1043,24 @@ function _certificate_relation(c, other)
     if !isnothing(c.arb_enclosure) && !isnothing(other.arb_enclosure)
         _arb_disjoint(c.arb_enclosure, other.arb_enclosure) && return :distinct
         if (!isnothing(other.arb_uniqueness) && _arb_inside(c.arb_enclosure, other.arb_uniqueness)) ||
-           (!isnothing(c.arb_uniqueness) && _arb_inside(other.arb_enclosure, c.arb_uniqueness))
+                (!isnothing(c.arb_uniqueness) && _arb_inside(other.arb_enclosure, c.arb_uniqueness))
             return :same
         end
     elseif inside(c.enclosure, other.uniqueness) || inside(other.enclosure, c.uniqueness)
         return :same
     end
-    :undecided
+    return :undecided
 end
 
 function _indexed_classes(certs::AbstractVector{Certificate})
     N = length(certs)
     first_id = findfirst(is_certified, certs)
-    isnothing(first_id) && return zeros(Int, N), Tuple{Int,Int}[]
+    isnothing(first_id) && return zeros(Int, N), Tuple{Int, Int}[]
     n = length(certs[first_id].enclosure)
     index = PackedKDTree(n; is_complex = true, has_radii = true, cap_items = N)
     classes = zeros(Int, N)
     cand = Int[]
-    undecided_cand = Tuple{Int,Int}[]
+    undecided_cand = Tuple{Int, Int}[]
     @inbounds for k in first_id:N
         c = certs[k]
         is_certified(c) || continue
@@ -1067,12 +1079,12 @@ function _indexed_classes(certs::AbstractVector{Certificate})
     @inbounds for k in eachindex(classes)
         iszero(classes[k]) || (classes[k] = uf_find(classes, k))
     end
-    undecided = Tuple{Int,Int}[]
+    undecided = Tuple{Int, Int}[]
     if !isempty(undecided_cand)
         for (i, j) in undecided_cand
             classes[i] == classes[j] || push!(undecided, (i, j))
         end
         sort!(undecided)
     end
-    classes, undecided
+    return classes, undecided
 end
