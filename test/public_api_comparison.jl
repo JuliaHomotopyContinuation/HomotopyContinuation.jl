@@ -19,7 +19,6 @@ using Test, HomotopyContinuation
     @test nresults(records) == nreal(records) == nnonsingular(records) == 2
     @test real_solutions(records) == real_solutions(R)
     @test solutions(records) == solutions(R)
-    @test isempty(failed(records)) && isempty(at_infinity(records))
     @test mixed_volume([Int32[0 2]]; show_progress = false) == 2
     @test results(solution, R; only_real = true) ≈ solutions(R)
     for r in results(R)
@@ -34,7 +33,7 @@ using Test, HomotopyContinuation
         @test r.return_code == :success && !r.singular
     end
     @test bezout_number(F) == paths_to_track(F; start_system = :total_degree) == 2
-    S, X = total_degree(F; options...)
+    S, X = total_degree(F)
     @test length(X) == 2
     @test sort(only.(real.(solution.(track.(S, X))))) ≈ [-2, 2]
     A = System([x^2 - p], [x], [p])

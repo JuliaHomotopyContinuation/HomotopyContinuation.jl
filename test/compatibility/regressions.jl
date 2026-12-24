@@ -8,6 +8,7 @@ using HomotopyContinuation, Test
     R = solve(F, starts; opts...)
     @test path_number.(results(R)) == [1, 3]
     @test nfailed(R) == 1 && !is_complete(R)
+    @test failed(path_results(R)) == [R[2]] && isempty(at_infinity(path_results(R)))
     @test is_invalid_startvalue(R[2]) && steps(R[2]) == 0
     @test R[2].return_code == :terminated_invalid_startvalue
     @test !is_success(R[2]) && R[2].t == 1

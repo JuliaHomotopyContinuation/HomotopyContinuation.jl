@@ -36,3 +36,8 @@ names and changes to constructors, defaults and numerical methods.
 These checks establish coverage of the listed names, display methods,
 documentation entries and executable cases. They cannot establish
 equivalence for every type, input, keyword, numerical path or display.
+
+Two cases are v3 regression checks because the release itself fails on them.
+In v2.24.1, `failed(path_results(R))` calls a missing vector method, and
+`show_straight_line_program(io, C)` reads a missing interpreter field.
+Use [regressions.jl](regressions.jl) for the corresponding v3 assertions.
