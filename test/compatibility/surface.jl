@@ -33,6 +33,11 @@ const baseline = readlines(joinpath(@__DIR__, "v2.24.1.tsv"))
         push!(types, T)
         m = which(show, Tuple{IO,T})
         @test m.module in (HC, HC.ModelKit, HC.TrackerCode)
+        # Base's generic text method forwards to show(io, x). A more specific
+        # Base method (e.g. for Function) can hide the intended display.
+        plain = which(show, Tuple{IO,MIME"text/plain",T})
+        @test plain.module in (HC, HC.ModelKit, HC.TrackerCode) ||
+            plain === which(show, Tuple{IO,MIME"text/plain",Any})
     end
     println(nameof(mod), " — ", length(old), " release names, ", length(intersect(old, names(mod))),
         " retained, ", length(types), " display types checked")

@@ -179,17 +179,21 @@ Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io)
     println(io, "]")
     println(io, "is_certified = ", c.certified)
     if c.certified
-        println(io, "certified_solution_interval_after_krawczyk = [")
-        if c.arb_enclosure !== nothing
-            for i in 1:length(c.arb_enclosure)
-                println(io, "  ", string(c.arb_enclosure[i]), ",")
+        for (name, arb, disks) in (
+                (:certified_solution_interval, c.arb_uniqueness, c.uniqueness),
+                (:certified_solution_interval_after_krawczyk, c.arb_enclosure, c.enclosure))
+            println(io, name, " = [")
+            if isnothing(arb)
+                for d in disks
+                    println(io, "  ", _interval_string(d), ",")
+                end
+            else
+                for i in 1:length(arb)
+                    println(io, "  ", string(arb[i]), ",")
+                end
             end
-        else
-            for d in c.enclosure
-                println(io, "  ", _interval_string(d), ",")
-            end
+            println(io, "]")
         end
-        println(io, "]")
         println(io, "precision = ", c.precision)
         println(io, "is_real = ", c.real)
     end

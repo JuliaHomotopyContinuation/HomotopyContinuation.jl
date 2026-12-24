@@ -26,6 +26,10 @@ using HomotopyContinuation, Test
     @test all(r -> r.return_code == :success && r.singular, rs)
     @test nregular(rs) == 0 && isempty(solutions(rs))
     @test nreal(rs) == length(real_solutions(rs)) == 1
+    counts = statistics(rs)
+    @test counts.singular == counts.real_singular == 1
+    @test counts.singular_with_multiplicity == counts.real_singular_with_multiplicity == 2
+    @test occursin("real_singular_with_multiplicity", sprint(show, MIME"text/plain"(), counts))
     @test isempty(real_solutions(rs; only_nonsingular = true))
     @test all(r -> isnothing(valuation(r)) || isapprox(only(valuation(r)), 0.5; atol = 1e-4), rs)
     for r in rs
@@ -74,7 +78,10 @@ end
     c = certify_solution(G, [1.00001], nothing, CertificationCache(G))
     @test solution_candidate(c) == [1.00001]
     @test solution_approximation(c) ≈ [1]
+    @test occursin("certified_solution_interval = [", sprint(show, MIME"text/plain"(), c))
     @test occursin("certified_solution_interval_after_krawczyk", sprint(show, MIME"text/plain"(), c))
+    w = WeightedNorm([1., 2.], InfNorm())
+    @test occursin("WeightedNorm([1.0, 2.0], InfNorm())", sprint(show, MIME"text/plain"(), w))
     for obj in (TrackerOptions(), EndgameOptions(), NewtonCache(G), CertificationCache(G),
                 DeflationOptions(), DetourOptions(), WeightedNorm(InfNorm(), 2), G, Q,
                 geodesic(L, L), excess_solution_check(Q), newton(G, [1.1]))

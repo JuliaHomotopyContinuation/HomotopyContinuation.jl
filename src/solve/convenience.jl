@@ -378,29 +378,68 @@ is_positive(r::PathResult; kwargs...) = is_success(r) && is_positive(r.x; kwargs
 """
     ResultStatistics
 
-Path counts of a [`Result`](@ref), see [`statistics`](@ref).
+Path and solution counts for a [`Result`](@ref). As in v2, `singular`
+counts distinct singular endpoints and `singular_with_multiplicity` counts
+paths to them. The properties `paths`, `regular` and `excess` are aliases
+of `total`, `nonsingular` and `excess_solution`.
 """
-struct ResultStatistics
-    paths::Int
-    regular::Int
+Base.@kwdef struct ResultStatistics
+    total::Int
+    nonsingular::Int
     singular::Int
-    failed::Int
-    at_infinity::Int
-    excess::Int
-    solutions::Int
+    singular_with_multiplicity::Int = singular
     real::Int
-    stopped::Bool
+    real_nonsingular::Int
+    real_singular::Int
+    real_singular_with_multiplicity::Int = real_singular
+    at_infinity::Int
+    excess_solution::Int = 0
+    failed::Int = 0
+    solutions::Int = nonsingular
+    stopped::Bool = false
 end
+
+function Base.getproperty(s::ResultStatistics, name::Symbol)
+    name === :paths && return s.total
+    name === :regular && return s.nonsingular
+    name === :excess && return s.excess_solution
+    getfield(s, name)
+end
+Base.propertynames(::ResultStatistics, private::Bool = false) =
+    (fieldnames(ResultStatistics)..., :paths, :regular, :excess)
 Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io -> _print_fieldnames(io, s), io)
 
 """
-    statistics(R)
+    statistics(R::Result; real_atol = 1e-6, real_rtol = 0.0)
 
-A summary of the result `R`: the number of paths by outcome, of solutions and of real solutions.
+Count paths by outcome, distinct solutions and real solutions. Pass
+`real_atol` and `real_rtol` to adjust the tolerances of [`is_real`](@ref).
 For a [`MonodromyResult`](@ref) see [`MonodromyStatistics`](@ref).
 """
-statistics(R::Result) = ResultStatistics(length(R.records), nregular(R), nsingular(R; counting_multiplicities = true),
-    nfailed(R), nat_infinity(R), nexcess_solutions(R), nsolutions(R), nreal(R), R.stopped)
+statistics(R::Result; kwargs...) = ResultStatistics(R; kwargs...)
+function ResultStatistics(R::Result; real_atol = 1e-6, real_rtol = 0.0, real_tol = nothing)
+    atol = something(real_tol, real_atol)
+    regular = singular_count = real_regular = real_singular = 0
+    singular_paths = real_singular_paths = 0
+    for r in _selected_paths(R)
+        real_root = is_real(r, atol, real_rtol)
+        if is_singular(r)
+            m = something(multiplicity(r), 1)
+            singular_count += 1
+            singular_paths += m
+            real_singular += real_root
+            real_singular_paths += real_root ? m : 0
+        else
+            regular += 1
+            real_regular += real_root
+        end
+    end
+    ResultStatistics(; total = ntracked(R), nonsingular = regular, singular = singular_count,
+        singular_with_multiplicity = singular_paths, real = real_regular + real_singular,
+        real_nonsingular = real_regular, real_singular,
+        real_singular_with_multiplicity = real_singular_paths, at_infinity = nat_infinity(R),
+        excess_solution = nexcess_solutions(R), failed = nfailed(R), stopped = R.stopped)
+end
 
 """
     NewtonResult

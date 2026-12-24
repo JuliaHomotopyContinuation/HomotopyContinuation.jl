@@ -22,7 +22,7 @@ inventories and logs as `v2-public-interface-comparison`.
 | `comparison.tsv` | One row per release binding, with its kind, signature counts and display dispatch in both versions. An absent binding is marked explicitly. |
 | `v2/methods.tsv`, `v3/methods.tsv` | Positional signatures and declared keyword names grouped by binding. This covers methods in the package modules and the defining module. The exact matches are textual. A changed signature can still accept the original calls. A forwarded keyword may have additional constraints. |
 | `v2/tests.log`, `v3/tests.log` | The same assertions in both versions for symbolic operations, solving, tracking, geometry, monodromy, certification, file formats and displays. |
-| [surface.jl](surface.jl) | All retained names are defined. A new omission or a stale exception fails the check. Concrete exported types and the listed additional result types have a package `show` method. The method check cannot establish visual quality. |
+| [surface.jl](surface.jl) | All retained names are defined. A new omission or a stale exception fails the check. Concrete exported types and the listed additional result types have a package `show` method. The plain-text display must use a package method or the generic forwarder. The method check cannot establish visual quality. |
 | [regressions.jl](regressions.jl) | Further v3 checks, including invalid starts, singular results, lazy iterator chaining, proof output and concurrent insertion. These run with the interface test group. |
 | [Documentation checks](../../docs/README.md) | Location of each release heading and documentation entry, exported docstrings, examples, doctests and links. |
 

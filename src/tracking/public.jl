@@ -22,6 +22,7 @@ module TrackerCode
     endgame_failed
 end
 Base.show(io::IO, c::codes) = print(io, "TrackerCode.", Symbol(c))
+Base.show(io::IO, ::MIME"text/plain", c::codes) = show(io, c)
 end
 
 is_success(c::TrackerCode.codes) = c == TrackerCode.success

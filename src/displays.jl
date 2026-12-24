@@ -321,7 +321,14 @@ end
 # Keep nested displays short. In particular, never print the tracker's work arrays.
 Base.show(io::IO, ::EuclideanNorm) = print(io, "EuclideanNorm()")
 Base.show(io::IO, ::InfNorm) = print(io, "InfNorm()")
-Base.show(io::IO, w::WeightedNorm) = print(io, "WeightedNorm(", _short_list(w.weights), ", ", w.norm, ")")
+Base.show(io::IO, w::WeightedNorm) = print(io, "WeightedNorm([", _short_list(w.weights), "], ", w.norm, ")")
+Base.show(io::IO, ::MIME"text/plain", n::Union{EuclideanNorm,InfNorm}) = show(io, n)
+Base.show(io::IO, ::MIME"text/plain", w::WeightedNorm) = _print_block(io) do io
+    println(io, w)
+    _print_fieldname(io, :scale_min, w.scale_min)
+    _print_fieldname(io, :scale_abs_min, w.scale_abs_min)
+    _print_fieldname(io, :scale_max, w.scale_max)
+end
 Base.show(io::IO, ::Intrinsic) = print(io, "Intrinsic()")
 Base.show(io::IO, ::Extrinsic) = print(io, "Extrinsic()")
 Base.show(io::IO, g::SubspaceGeodesic) = print(io, "SubspaceGeodesic(", dim(g.V),

@@ -13,7 +13,10 @@ using Test, HomotopyContinuation
     @test nsingular(R) == nfailed(R) == nat_infinity(R) == nexcess_solutions(R) == 0
     @test isempty(singular(R)) && isempty(failed(R)) && isempty(at_infinity(R))
     @test sort(only.(real_solutions(R))) ≈ [-2, 2]
-    @test statistics(R) isa ResultStatistics
+    counts = statistics(R; real_atol = 1e-7)
+    @test counts isa ResultStatistics
+    @test counts.total == counts.nonsingular == counts.real_nonsingular == 2
+    @test counts.singular_with_multiplicity == counts.real_singular == counts.excess_solution == 0
     @test path_results(R) == results(R) == nonsingular(R)
     records = path_results(R)
     @test nresults(records) == nreal(records) == nnonsingular(records) == 2
