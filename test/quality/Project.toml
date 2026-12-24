@@ -1,4 +1,5 @@
 [deps]
+AllocCheck = "9b6a8646-10ed-4001-bbdc-1d2f46dfbb1a"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 CertifiedPathTracking = "ce3fa7ae-0326-411a-b33c-32af97503ff3"
 CheckConcreteStructs = "73c92db5-9da6-4938-911a-6443a7e94a58"
@@ -24,6 +25,7 @@ NumericalAlgebraicGeometry = {path = "../../lib/NumericalAlgebraicGeometry"}
 PolyhedralHomotopy = {path = "../../lib/PolyhedralHomotopy"}
 
 [compat]
+AllocCheck = "0.1, 0.2"
 Aqua = "0.8"
 CheckConcreteStructs = "0.1"
 ExplicitImports = "1"
