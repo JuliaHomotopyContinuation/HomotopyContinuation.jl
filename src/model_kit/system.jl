@@ -1135,13 +1135,18 @@ function Serialization.serialize(s::Serialization.AbstractSerializer, F::System)
     _ser_sym_common(s, F) || return
     vg_syms = F.variable_groups === nothing ? nothing :
         Vector{Symbol}[Symbol[name(v) for v in g] for g in F.variable_groups]
-    Serialization.serialize(s, vg_syms)
+    # Keep the original last field for systems without a projective chart.
+    # An extra field would consume the next object when reading older streams.
+    chart = F._chart[]
+    Serialization.serialize(s, isnothing(chart) ? vg_syms : (; vg_syms, chart))
 end
 function Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{System})
     exprs, vars, params, defs = _deser_sym_common(s)
-    vg_syms = Serialization.deserialize(s)::Union{Nothing,Vector{Vector{Symbol}}}
+    data = Serialization.deserialize(s)
+    vg_syms = (data isa NamedTuple ? data.vg_syms : data)::Union{Nothing,Vector{Vector{Symbol}}}
     vgroups = vg_syms === nothing ? nothing : Vector{Variable}[Variable[Variable(sym) for sym in g] for g in vg_syms]
     F = System(exprs, vars, params, vgroups, defs)
+    data isa NamedTuple && (F._chart[] = data.chart)
     Serialization.deserialize_cycle(s, F); F
 end
 

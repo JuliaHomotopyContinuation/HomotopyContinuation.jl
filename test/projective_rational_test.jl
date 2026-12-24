@@ -1,3 +1,5 @@
+import Serialization
+
 @testset "Automatic projective charts" begin
     @var x y u v p
     F = System([x^2-y^2], [x,y])
@@ -14,6 +16,25 @@
     @test length(solutions(solve(G; seed = 17))) == 2
     H = System([x^2-p*y^2], [x,y], [p])
     @test length(solutions(solve(H; seed = 17, target_parameters = [4]))) == 2
+end
+
+@testset "Projective witness set after serialization" begin
+    @var x y z
+    F = System([x^2 + y^2 - z^2], [x, y, z])
+    W = witness_set(F; dim = 1, seed = 17)
+    @test W.projective && !is_linear(W.slice)
+    # Include both old forms of the final field and repeated system references.
+    G = System([x*y - z]; variable_groups = [[x, y], [z]])
+    io = IOBuffer()
+    Serialization.serialize(io, (W, system(W), G, W.system))
+    V, original, grouped, charted = Serialization.deserialize(seekstart(io))
+    @test V.projective
+    @test V.system === charted
+    @test system(V) === original
+    @test expressions(original) == expressions(F)
+    @test variable_groups(grouped) == variable_groups(G)
+    @test linear_subspace(V) == linear_subspace(W)
+    @test membership(V, 2 .* first(solutions(W))) === :member
 end
 
 @testset "Witnesses and rational domains" begin
