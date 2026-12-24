@@ -308,7 +308,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         # Widen just the root enclosures to exercise a pair whose original
         # uniqueness boxes still identify the two roots.
         original = certification(R)
-        wide = [HomotopyContinuation.Certificate(c.index, true, c.real, c.precision, c.solution,
+        wide = [HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, c.solution,
             [HomotopyContinuation.CDisk(x, 2.0) for x in c.solution], c.uniqueness)
             for c in certificates(original)]
         overlap = HomotopyContinuation.CertificationResult(wide, HomotopyContinuation.distinct_classes(wide)...)
@@ -443,19 +443,17 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test is_complete(R_grid) && nsolutions(R_grid) == 4
         perms_red = permutations(R_grid; reduced = true)
         perms_all = permutations(R_grid; reduced = false)
-        @test length(perms_all) >= length(perms_red)
-        for π in perms_all
+        @test size(perms_all, 2) >= size(perms_red, 2)
+        for π in eachcol(perms_all)
             @test sort(π) == collect(1:4)
         end
-        for π in perms_red
-            @test π != collect(1:4)
-        end
+        @test allunique(eachcol(perms_red))
 
         # `:petal` mode + permutations
         R_pet = monodromy_solve(F_hom; expected = 4, graph = :petal,
             record_permutations = true, workers = 1, seed = 53)
         @test is_complete(R_pet) && nsolutions(R_pet) == 4
-        for π in permutations(R_pet; reduced = false)
+        for π in eachcol(permutations(R_pet; reduced = false))
             @test sort(π) == collect(1:4)
         end
 

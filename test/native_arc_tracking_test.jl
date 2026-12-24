@@ -38,7 +38,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
         for (c,d) in ((1.,0.), (1.,0.625))
             T = Tracker(H)
             W = HomotopyContinuation.BatchWorkspace(H)
-            sink = HomotopyContinuation.MonodromyBatchSink(Vector{PathResult}(undef,m))
+            sink = HomotopyContinuation.MonodromyBatchSink(Vector{TrackerResult}(undef,m))
             HomotopyContinuation.batch_track_chunk!(W,T,sink,starts,1:m,c,d,T.options.max_steps,false)
             for k=1:m
                 rs = track(T, starts[k]; from=c,to=d)
@@ -146,7 +146,7 @@ end
     W = HC.BatchWorkspace(H)
     T = Tracker(H)
     opts = T.options
-    sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, 8))
+    sink = HC.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
     starts = [ComplexF64[isodd(i) ? -1 : 1, i <= 2 ? -2 : 2] for i in 1:4]
     for m in 1:4
         A = HC._batch_buffers(W, m, opts)

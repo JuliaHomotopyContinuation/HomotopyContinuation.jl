@@ -182,6 +182,8 @@ mutable struct MonodromyGraph
     conjugate_orbits::Union{Nothing,Int}
     # Rounds at the common scale of all parameters, see `_has_small_parameter`.
     wide_rounds::Int
+    # `petal_perms` permutes the solutions of this node. Meshes keep the loops of earlier rounds.
+    perm_node::Int
 end
 
 @inline function _edge_bend(G, eid, fwd)
@@ -318,6 +320,7 @@ function _refresh_mesh!(G, p, opts; hold = false)
             !any(u -> u != drop && G.nodes[u].pool.real_system, G.active_node_ids)
         p .= sqrt(2.0) .* real.(p)
     end
+    opts.record_permutations && _record_loops!(G, keep)
     slots = G.nodes[drop].incident_edges
     G.nodes[drop] = _make_graph_node(G, p, drop)
     G.nodes[drop].incident_edges = slots
@@ -354,7 +357,7 @@ function _build_initial_graph(
         homogeneous_p, graph_kind, protected_node,
         SchnabelEstimator(), 0, 0, 0, 1.0, 1.0, Vector{Int}[], Float64[],
         opts.stopping === :connected ? _ConnectedValidation() : nothing,
-        opts.conjugation ? 0 : nothing, 0,
+        opts.conjugation ? 0 : nothing, 0, protected_node,
     )
     n1 = _add_node!(G, p_base)
     if graph_kind === :petal
@@ -599,8 +602,8 @@ function _record_edge_match!(e::MonodromyEdge, is_fwd::Bool, src_oid::Int, dst_o
     false
 end
 
-# Extract monodromy permutations along fundamental cycles of a spanning tree rooted at `root_nid`
-# (or directly from `G.petal_perms` in `:petal` mode).
+# Extract monodromy permutations along fundamental cycles of a spanning tree rooted at `root_nid`,
+# after those of the earlier rounds (or directly from `G.petal_perms` in `:petal` mode).
 function _extract_permutations(G::MonodromyGraph, root_nid::Int)
     d = _pool_norbits(G.nodes[root_nid].pool)
     d == 0 && return Vector{Int}[]
@@ -623,6 +626,31 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         end
         return out
     end
+    copy(_record_loops!(G, root_nid))
+end
+
+# Add the loops of the current mesh to `G.petal_perms`. The labels of the solutions differ from
+# node to node, so move the loops of earlier rounds to `root_nid` first.
+function _record_loops!(G::MonodromyGraph, root_nid::Int)
+    d = _pool_norbits(G.nodes[root_nid].pool)
+    path_to, perms = _mesh_loops(G, root_nid, d)
+    if G.perm_node != root_nid
+        P = get(path_to, G.perm_node, nothing)
+        if isnothing(P)
+            empty!(G.petal_perms)
+        else
+            Pinv = invperm(P)
+            filter!(π -> length(π) == d, G.petal_perms)
+            map!(π -> Int[Pinv[π[P[i]]] for i in 1:d], G.petal_perms, G.petal_perms)
+        end
+        G.perm_node = root_nid
+    end
+    # A loop from a round with fewer solutions does not act on all of them.
+    filter!(π -> length(π) == d, G.petal_perms)
+    append!(G.petal_perms, perms)
+end
+
+function _mesh_loops(G::MonodromyGraph, root_nid::Int, d::Int)
     path_to = Dict{Int,Vector{Int}}(root_nid => collect(1:d))
     tree_edges = Set{Int}()
     queue = Int[root_nid]
@@ -671,7 +699,7 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         π = Int[pv_inv[bij_uv[pu[i]]] for i = 1:d]
         push!(perms, π)
     end
-    perms
+    path_to, perms
 end
 
 ##########################################################################
@@ -703,7 +731,7 @@ function _copy_chunk_point!(buffers, k, x)
 end
 
 struct MonodromyBatchSink <: AbstractBatchSink
-    results::Vector{PathResult}
+    results::Vector{TrackerResult}
     endpoints::Vector{Vector{ComplexF64}}
 end
 MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF64}}(undef, length(results)))
@@ -711,7 +739,7 @@ MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF
 # These endpoints are borrowed until the next chunk on this worker.
 _endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoints, k, x)
 
-function _emit_done!(sink::MonodromyBatchSink, k::Int, r::PathResult)
+function _emit_done!(sink::MonodromyBatchSink, k::Int, r::TrackerResult)
     sink.results[k] = r
     nothing
 end
@@ -771,7 +799,7 @@ end
         Wk = bfast || bstrict ? BatchWorkspace(Hk) : nothing
         cck = need_cert ? certify_cache(certifiable(Fk)) : nothing
         dck = DuplicateCache(Fk)
-        sink = MonodromyBatchSink(Vector{PathResult}(undef, BATCH_CHUNK))
+        sink = MonodromyBatchSink(Vector{TrackerResult}(undef, BATCH_CHUNK))
         lctx = _make_lift_ctx(plan, need_sym, comparison, k)
         wrk_rng = Random.Xoshiro(seed ⊻ (UInt64(k) * 0x9e3779b97f4a7c15))
         _MonodromyWorker(k, Hk, Tf, Ts, Wk, bfast, bstrict, cck, dck, sink,
@@ -862,7 +890,7 @@ end
 # A poorly conditioned start can corrupt the initial Taylor coefficients.
 # Raising precision near the failed step cannot repair the earlier trajectory.
 # Keep the original diagnostics if restarting the same segment does not help.
-@noinline function _retry_small_step(T::Tracker, start, failed::PathResult)
+@noinline function _retry_small_step(T::Tracker, start, failed::TrackerResult)
     retry = track(T, ComplexDF64.(start))
     @debug "monodromy_precision_retry" status=retry.status
     is_success(retry) ? retry : failed
@@ -913,7 +941,7 @@ function _worker_track_chunk!(
         @inbounds for k in 1:m
             r = w.sink.results[k]
             r.status === :step_size_too_small || continue
-            w.sink.results[k] = Base.inferencebarrier(_retry_small_step)(T, starts[k], r)::PathResult
+            w.sink.results[k] = Base.inferencebarrier(_retry_small_step)(T, starts[k], r)::TrackerResult
         end
     end
     m
@@ -943,7 +971,7 @@ end
             r = w.sink.results[k]
             if is_success(r)
                 x_amb = target_extrinsic(H, r.x)
-                w.sink.results[k] = PathResult(r.status, x_amb, r.t, r.accuracy,
+                w.sink.results[k] = TrackerResult(r.status, x_amb, r.t, r.accuracy,
                     r.accepted_steps, r.rejected_steps, r.factorizations, r.solves,
                     nothing, r.reason, r.cost_units, r.chk_t, nothing)
             end
@@ -1076,7 +1104,7 @@ function _fast_match_batch!(
     unmatched_idx::Vector{Int},
     scale_snap::Vector{Float64},
     node::MonodromyNode,
-    results::Vector{PathResult},
+    results::Vector{TrackerResult},
     m::Int,
     comparison,
     lift_ctx,

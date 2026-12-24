@@ -33,11 +33,28 @@ _with_projective_groups(it::ResultIterator, groups::Union{Nothing,Vector{Vector{
     isnothing(groups) ? it :
         ResultIterator(it.solver, it.starts, it.mask, it.run, it.rtol, it.seed, groups)
 
+"""
+    solver(it::ResultIterator)
+
+The [`Solver`](@ref) of the iterator.
+"""
 solver(it::ResultIterator) = it.solver
+"""
+    start_solutions(it::ResultIterator)
+
+The start solutions of the iterator.
+"""
 start_solutions(it::ResultIterator) = it.starts
+"""
+    bitmask(it::ResultIterator)
+    bitmask(f, it::ResultIterator)
+
+The Boolean vector that selects the paths of the iterator, or `nothing`. With a function `f`, track all
+paths and return the vector of the values `f(r)`. See [`bitmask_filter`](@ref).
+"""
 bitmask(it::ResultIterator) = isnothing(it.mask) ? nothing : copy(it.mask)
 bitmask(f, it::ResultIterator) = BitVector(f(r)::Bool for r in it)
-Base.eltype(::Type{<:ResultIterator}) = PathRecord
+Base.eltype(::Type{<:ResultIterator}) = PathResult
 Base.length(it::ResultIterator) = isnothing(it.mask) ? length(it.starts) : count(it.mask)
 Base.show(io::IO, it::ResultIterator) = print(io, "ResultIterator(", length(it), " paths)")
 
@@ -170,7 +187,7 @@ end
 function _solve_until(it, callback, expected)
     S = it.solver
     R = _empty_solve_result(S.targets, S.certify, S.endgame; expected)
-    cs = Certificate[]
+    cs = SolutionCertificate[]
     retracked = Int[]
     normalized = :none
     for i in 1:length(it)
@@ -213,7 +230,7 @@ function _solve_until(it, callback, expected)
         cert
     end
     groups = singular_clusters!(R.records, it.rtol)
-    SolveResult(R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
+    Result(R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
         S.endgame, groups, normalized, S.targets, length(R.records) < length(it))
 end
 
@@ -237,12 +254,12 @@ function _with_start(f, a::_EndpointStarts, i)
     # No path was tracked on the new homotopy. Keep the failed slot, but
     # never use the previous stage's last iterate as a valid start.
     result = _empty_solve_result(:regular, :none, nothing; expected = 1)
-    push!(result.records, PathRecord(i, :invalid_start, copy(r.x), 0, PathResult[], :none))
+    push!(result.records, PathResult(i, :invalid_start, copy(r.x), 0, TrackerResult[], :none))
     result
 end
 function Base.getindex(a::_EndpointStarts, i::Int)
     x = _with_start(identity, a, i)
-    x isa SolveResult && throw(ArgumentError("path $i has no regular endpoint"))
+    x isa Result && throw(ArgumentError("path $i has no regular endpoint"))
     x
 end
 
@@ -253,6 +270,6 @@ function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, 
     end
     solve(F, collect(solutions(it)); kwargs...)
 end
-solve(F::_StartSystemInput, R::SolveResult; kwargs...) = solve(F, solutions(R); kwargs...)
-solve(G::_StartSystemInput, F::_StartSystemInput, R::SolveResult; kwargs...) =
+solve(F::_StartSystemInput, R::Result; kwargs...) = solve(F, solutions(R); kwargs...)
+solve(G::_StartSystemInput, F::_StartSystemInput, R::Result; kwargs...) =
     solve(G, F, solutions(R); kwargs...)

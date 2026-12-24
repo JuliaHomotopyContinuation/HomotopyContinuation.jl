@@ -61,9 +61,61 @@ function SymmetryGroup(generators...; max_orbit::Int = 1024)
     SymmetryGroup(gens, pdeps, max_orbit)
 end
 
+"""
+    GroupActions(actions::Function...)
+
+Store a bunch of group actions `(f1, f2, f3, ...)`. An action returns one point, or a tuple or
+vector of points. The actions are applied in the following sense:
+1. `f1` is applied on the original solution `s`
+2. `f2` is applied on `s` and the results of 1
+3. `f3` is applied on `s` and the results of 1 and 2
+and so on. `GroupActions(f1, f2)(s)` returns all these points, starting with `s`.
+
+[`monodromy_solve`](@ref) and [`unique_points`](@ref) accept it as `group_actions`. They use the
+whole group that the actions generate.
+
+```julia-repl
+julia> GroupActions(s -> (s * s,), s -> (2s, -s, 5s))(3)
+8-element Vector{Int64}:
+  3
+  9
+ 18
+ -9
+ 45
+  6
+ -3
+ 15
+```
+"""
+struct GroupActions{T<:Tuple}
+    actions::T
+end
+GroupActions(::Nothing) = GroupActions(())
+GroupActions(actions::GroupActions) = actions
+GroupActions(actions::Function...) = GroupActions(actions)
+GroupActions(actions::AbstractVector) = GroupActions(Tuple(actions))
+function (G::GroupActions)(s::T) where {T}
+    S = T[s]
+    _apply_actions(y -> y != s && push!(S, convert(T, y)), G.actions, s)
+    S
+end
+function _apply_actions(f, actions::Tuple, x)
+    y = first(actions)(x)
+    rest = Base.tail(actions)
+    for z in (y isa AbstractVector{<:Number} || y isa Number ? (y,) : y)
+        f(z)
+        _apply_actions(f, rest, z)
+    end
+    _apply_actions(f, rest, x)
+end
+_apply_actions(f, ::Tuple{}, x) = nothing
+Base.show(io::IO, G::GroupActions) =
+    print(io, "GroupActions(", _count_string(length(G.actions), "action"), ")")
+
 function _normalize_symmetry(sym)
     sym === nothing && return nothing
     sym isa SymmetryGroup && return sym
+    sym isa GroupActions && return SymmetryGroup(sym.actions...)
     if sym isa Tuple || sym isa AbstractVector
         return SymmetryGroup(sym...)
     end
@@ -350,7 +402,9 @@ function _monodromy_options(system, mode::Symbol;
     unique_points_atol = nothing,
     unique_points_rtol = nothing,
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
+    kwargs...,
 )
+    _no_more_keywords(:monodromy_solve, _monodromy_options, kwargs)
     trace_test isa Bool && (trace_test = trace_test ? :always : :never)
     endgame === nothing || endgame === false || throw(ArgumentError(
         "monodromy tracks regular fibers without an endgame. Use solve for singular targets."))
@@ -632,33 +686,57 @@ solutions(R::MonodromyResult) = R.solutions
 nsolutions(R::MonodromyResult) = length(R.solutions)
 ModelKit.parameters(R::MonodromyResult) = R.parameters
 is_complete(R::MonodromyResult) = R.status === :complete
+"""
+    orbits(M::MonodromyResult)
+
+The orbits of the solutions under the group action, as vectors of indices of `solutions(M)`.
+"""
 orbits(R::MonodromyResult) = R.orbits
+"""
+    norbits(M::MonodromyResult)
+
+The number of orbits of solutions under the group action.
+"""
 norbits(R::MonodromyResult) = length(R.orbit_representatives)
 """Return the number of solution classes represented in a monodromy result."""
 nclasses(R::MonodromyResult) = norbits(R)
+"""
+    orbit_representatives(M::MonodromyResult)
+
+One solution for each orbit of the group action.
+"""
 orbit_representatives(R::MonodromyResult) = R.orbit_representatives
 certification(R::MonodromyResult) = R.certification
+"""
+    trace_error(M::MonodromyResult)
+
+The error of the trace test, or `NaN` if there was no trace test. A value close to zero indicates
+that all solutions were found.
+"""
 trace_error(R::MonodromyResult) = R.trace_error
 
+"""
+    permutations(M::MonodromyResult; reduced = true)
+
+The permutations of the solutions along the monodromy loops, as a matrix with one column per loop.
+The loop `j` moves solution `i` to solution `permutations(M)[i, j]`. With `reduced = true` every
+permutation occurs only once. Compute `M` with the option `permutations = true`.
+
+```julia
+@var x[1:2] a b c
+c1 = (x[1] - 2)^2 + x[2]^2 - 1
+c2 = (x[1] + 2)^2 + x[2]^2 - 1
+F = [c1 * c2; a * x[1] + b * x[2] - c]
+M = monodromy_solve(F, [[1, 0]], [1, 1, 1]; parameters = [a, b, c], permutations = true)
+permutations(M)
+```
+
+The start solution lies on the circle `c1 = 0`. The loops permute its two intersection points with
+the line and never reach the other circle.
+"""
 function permutations(R::MonodromyResult; reduced::Bool = true)
-    reduced || return copy(R.permutations)
-    out = Vector{Int}[]
-    seen = Set{Vector{Int}}()
-    for π in R.permutations
-        is_id = true
-        @inbounds for i in eachindex(π)
-            if π[i] != i
-                is_id = false
-                break
-            end
-        end
-        is_id && continue
-        if !(π in seen)
-            push!(seen, π)
-            push!(out, copy(π))
-        end
-    end
-    out
+    ps = reduced ? unique(R.permutations) : R.permutations
+    isempty(ps) ? zeros(Int, norbits(R), 0) : stack(ps)
 end
 
 # With symmetry or `duplicate_check = :class` v2 counted classes of solutions.
@@ -666,7 +744,7 @@ _counts_classes(R::MonodromyResult) = R.duplicate_check === :class || R.symmetry
 
 function Base.show(io::IO, R::MonodromyResult)
     if _counts_classes(R)
-        print(io, "MonodromyResult(", nclasses(R), " classes of solutions)")
+        print(io, "MonodromyResult(", nclasses(R), nclasses(R) == 1 ? " class" : " classes", " of solutions)")
     else
         print(io, "MonodromyResult(", nsolutions(R), " ", _plural("solution", nsolutions(R)), ")")
     end
@@ -680,7 +758,7 @@ function _show_monodromy_result(io::IO, R::MonodromyResult)
     println(io, "• return_code → :", R.status)
     st = R.statistics
     if _counts_classes(R)
-        println(io, "• ", nclasses(R), " classes of solutions (modulo group action)")
+        println(io, "• ", nclasses(R), nclasses(R) == 1 ? " class" : " classes", " of solutions (modulo group action)")
     else
         println(io, "• ", nsolutions(R), " ", _plural("solution", nsolutions(R)))
     end
@@ -718,30 +796,63 @@ export is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct
 
 seed(R::MonodromyResult) = R.seed
 is_success(R::MonodromyResult) = is_complete(R)
+"""
+    is_heuristic_stop(M::MonodromyResult)
+
+Returns `true` if the search stopped because it found no new solutions for some time.
+"""
 is_heuristic_stop(R::MonodromyResult) = R.status === :heuristic_stop
 trace(R::MonodromyResult) = trace_error(R)
 nresults(R::MonodromyResult) = nsolutions(R)
+# A monodromy result is a list of its solutions.
+Base.length(R::MonodromyResult) = nsolutions(R)
+Base.eltype(::Type{MonodromyResult}) = Vector{ComplexF64}
+Base.iterate(R::MonodromyResult, state...) = iterate(solutions(R), state...)
+Base.getindex(R::MonodromyResult, i) = solutions(R)[i]
+Base.firstindex(R::MonodromyResult) = 1
+Base.lastindex(R::MonodromyResult) = length(R)
 results(R::MonodromyResult) = solutions(R)
+"""
+    ndiscarded_uncertified(M::MonodromyResult)
+
+The number of solutions that were discarded because they could not be certified.
+"""
 ndiscarded_uncertified(R::MonodromyResult) = R.statistics.discarded_uncertified
 function ncertified_distinct(R::MonodromyResult)
     C = certification(R)
     isnothing(C) ? 0 : ndistinct_certified(C)
 end
 
-export SymmetricGroup
+export SymmetricGroup, GroupActions
 
-# Factoradic unranking lets a relabeling function enumerate permutations
-# repeatedly without retaining the whole group.
-function SymmetricGroup(n::Integer)
-    n >= 0 || throw(ArgumentError("negative permutation size"))
-    function permutation(k)
-        remaining = collect(1:n)
-        perm = similar(remaining)
-        for i in eachindex(perm)
-            j, k = divrem(k, factorial(n-i))
-            perm[i] = popat!(remaining, j+1)
-        end
-        perm
+"""
+    SymmetricGroup(n)
+
+The symmetric group on `n` elements. Iterate it to get all permutations of `1:n` as vectors.
+
+```julia
+relabeling(v) = map(p -> v[p], SymmetricGroup(3))
+```
+"""
+struct SymmetricGroup
+    n::Int
+    function SymmetricGroup(n::Integer)
+        n >= 0 || throw(ArgumentError("negative permutation size"))
+        new(n)
     end
-    (permutation(k) for k in 0:factorial(n)-1)
+end
+Base.length(G::SymmetricGroup) = factorial(G.n)
+Base.eltype(::Type{SymmetricGroup}) = Vector{Int}
+Base.show(io::IO, G::SymmetricGroup) = print(io, "SymmetricGroup(", G.n, ")")
+# Factoradic unranking lists the permutations without storing the group.
+function Base.iterate(G::SymmetricGroup, k::Int = 0)
+    k < length(G) || return nothing
+    remaining = collect(1:G.n)
+    perm = similar(remaining)
+    r = k
+    for i in eachindex(perm)
+        j, r = divrem(r, factorial(G.n - i))
+        perm[i] = popat!(remaining, j + 1)
+    end
+    perm, k + 1
 end

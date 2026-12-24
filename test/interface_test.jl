@@ -1,4 +1,6 @@
 struct _NoWorkerHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
+HomotopyContinuation.has_worker_homotopy(::_NoWorkerHomotopy) = false
+struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
 
 @testset "Solver interface" begin
     @var x p t
@@ -46,7 +48,8 @@ struct _NoWorkerHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
     n = Threads.nthreads(:default)
     @test HC._default_workers() == HC._worker_count(nothing, nothing) == n
     @test HC._default_workers(false) == HC._worker_count(nothing, false) == 1
-    # A custom homotopy without a copy per thread runs on one thread.
+    # A custom homotopy is copied for each thread, unless it opts out.
+    @test HC._default_workers(_CopiedHomotopy()) == n
     @test HC._default_workers(_NoWorkerHomotopy()) == 1
     @test_throws ArgumentError solve(F; options=TrackerOptions(), tracker_options=TrackerOptions())
     @test_throws ArgumentError solve(A, starts; par..., iterator_only=true, catch_interrupt=true)

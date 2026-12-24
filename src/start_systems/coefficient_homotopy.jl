@@ -211,3 +211,27 @@ function init_batch_homotopy!(::BatchWorkspace, H::CoefficientHomotopy)
     nothing
 end
 
+export StraightLineHomotopy
+"""
+    StraightLineHomotopy(G::System, F::System; gamma = 1)
+
+The homotopy `H(x, t) = γ t G(x) + (1 - t) F(x)` from the start system `G` at `t = 1` to the target
+system `F` at `t = 0`. The result is a [`CoefficientHomotopy`](@ref).
+
+```julia
+@var x y
+F = System([x^2 + y^2 - 3, 2x^2 + 0.5x*y + 3y^2 - 2])
+G = System(im * [x^2 - 1, y^2 - 1])
+T = Tracker(StraightLineHomotopy(G, F))
+results = track.(T, [[1, 1], [-1, 1], [1, -1], [-1, -1]])
+```
+"""
+function StraightLineHomotopy(G, F; gamma::Number = 1)
+    g, f = _unwrap_modelkit_system(G), _unwrap_modelkit_system(F)
+    g.variables == f.variables || throw(ArgumentError("the systems have different variables"))
+    isempty(g.parameters) && isempty(f.parameters) ||
+        throw(ArgumentError("fix the parameters with fix_parameters first"))
+    isfinite(gamma) && !iszero(gamma) || throw(ArgumentError("expected a finite nonzero gamma"))
+    isone(gamma) || (g = System(gamma .* ModelKit.inline_defs(g), g.variables))
+    CoefficientHomotopy(InterpretedSystem(f), InterpretedSystem(g))
+end

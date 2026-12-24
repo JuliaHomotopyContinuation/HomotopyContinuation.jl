@@ -427,11 +427,21 @@ const ID_IM   = _intern_leaf!(NK_NUM, Complex{Int64}(0, 1), :none, Int32(0), Int
 ## Variable & Expression
 ########################
 
+"""
+    Expression <: Number
+
+A symbolic expression in [`Variable`](@ref)s. Arithmetic with variables gives expressions.
+"""
 struct Expression <: Number
     id::Int32
     global _expr_from_id(id::Int32) = new(id)
 end
 
+"""
+    Variable(name::Union{Symbol,String}, indices...) <: Number
+
+A variable. Usually variables are declared with [`@var`](@ref).
+"""
 struct Variable <: Number
     var_id::Int32
     expr_id::Int32
@@ -553,6 +563,11 @@ Base.one(::Symbolic) = _expr_from_id(ID_ONE)
 
 Base.iszero(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM && lit_iszero(nd.num))
 Base.isone(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM && lit_isone(nd.num))
+"""
+    is_number(x)
+
+Returns `true` if the expression `x` is a number.
+"""
 is_number(x::Symbolic) = _node(Expression(x).id).kind in (NK_NUM, NK_CONST)
 is_number(::Number) = true
 
@@ -561,6 +576,11 @@ const MATH_CONST_VALS = Dict{Symbol,Irrational}(
     :γ => Base.MathConstants.γ, :catalan => Base.MathConstants.catalan,
 )
 
+"""
+    to_number(x)
+
+Convert the expression `x` to a number if possible. Otherwise return `x`.
+"""
 function to_number(x::Symbolic)
     nd = _node(Expression(x).id)
     nd.kind === NK_NUM && return nd.num
@@ -595,6 +615,11 @@ Base.complex(x::Real, y::Symbolic) = Expression(x) + Expression(y) * _expr_from_
 variables(prefix::Union{Symbol,AbstractString}, indices...) =
     map(i -> Variable(prefix, i...), Iterators.product(indices...))
 
+"""
+    unique_variable(name::Symbol)
+
+A new variable whose name starts with `name`. No other variable has this name.
+"""
 function unique_variable(base::Symbol = :w)
     arena = _current_arena()
     k = lock(arena.lock) do; arena.unique_counter += 1; end
@@ -629,10 +654,27 @@ function _buildvars(args; unique::Bool = false)
     vars, exprs
 end
 
+"""
+    @var variable1 variable2 ...
+
+Declare variables with the given names and bind them to these names. Indices create arrays of
+variables.
+
+```julia-repl
+julia> @var a b x[1:2] y[1:2,1:3]
+(a, b, Variable[x₁, x₂], Variable[y₁₋₁ y₁₋₂ y₁₋₃; y₂₋₁ y₂₋₂ y₂₋₃])
+```
+"""
 macro var(args...)
     vars, exprs = _buildvars(args; unique = false)
     :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
 end
+"""
+    @unique_var variable1 variable2 ...
+
+Like [`@var`](@ref), but the names get a unique suffix. The variables are still bound to the declared
+names. This avoids name collisions.
+"""
 macro unique_var(args...)
     vars, exprs = _buildvars(args; unique = true)
     :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
@@ -1322,6 +1364,11 @@ function subs(exs::AbstractArray{<:Symbolic}, r1::SymbolicSubRule, rules::Symbol
     isempty(memo) ? Expression.(exs) : map(e -> _subs_dag!(memo, Expression(e).id), exs)
 end
 
+"""
+    rationalize_literals(f)
+
+Replace the floating point numbers in the expression `f` by exact numbers of the same value.
+"""
 rationalize_literals(ex::Symbolic) = _exactify_dag!(Dict{Int32,Expression}(), Expression(ex).id)
 function rationalize_literals(exs::AbstractArray{<:Symbolic})
     memo = Dict{Int32,Expression}()

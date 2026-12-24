@@ -642,7 +642,7 @@ function path_series(T::Tracker, x, r; h = nothing)
 end
 
 """
-    track(T::Tracker, x₀; from = 1.0, to = 0.0) -> PathResult
+    track(T::Tracker, x₀; from = 1.0, to = 0.0) -> TrackerResult
 
 Track the solution `x₀` of `H(x, 0) = 0` to `t = 1`.
 
@@ -650,7 +650,7 @@ With `from`/`to`, track between two values of the remaining time `c` (`c = 1 - t
 the whole path, parameters `q + c (p - q)` on the line, `qᵢ exp(c Lᵢ)` on the geometric
 path): `x₀` solves the system at `c = from` and the path
 is followed along the straight chord from `from` to `to` in the complex `c`-plane (both
-may be complex, e.g. arcs of a Cauchy loop). `PathResult.t` is then the fraction of the
+may be complex, e.g. arcs of a Cauchy loop). `TrackerResult.t` is then the fraction of the
 chord covered (1 on success). `track(T, x₀)` is the whole line, as before.
 """
 function track(T::Tracker, @nospecialize(x₀::AbstractVector);
@@ -661,7 +661,7 @@ function track(T::Tracker, @nospecialize(x₀::AbstractVector);
     else
         set_segment!(T.seg, T.homotopy, ComplexF64(from), ComplexF64(to))
     end
-    track_line(T, x₀)::PathResult
+    track_line(T, x₀)::TrackerResult
 end
 
 # Lower bound of the relative condition number ‖J̃⁻¹‖ (J̃ = J·diag(w)) from the Newton

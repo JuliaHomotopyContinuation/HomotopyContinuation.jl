@@ -198,7 +198,7 @@ end
 function _subset_certification(C, lifts::Vector{_Point})
     isnothing(C) && return nothing
     certs = certificates(C)
-    out = Certificate[]
+    out = SolutionCertificate[]
     for x in lifts
         k = findfirst(c -> LinearAlgebra.norm(c.solution - x, Inf) <=
             1e-6 * max(1.0, LinearAlgebra.norm(x, Inf)), certs)

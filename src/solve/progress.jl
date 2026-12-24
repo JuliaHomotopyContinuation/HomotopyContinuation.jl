@@ -1,7 +1,7 @@
 # Solver observers share the terminal renderer with numerical decomposition.
 # Only the outermost call emits start/finish events. Worker tasks receive a
 # counter explicitly because Julia task-local storage is not inherited.
-function _finish_solver_progress(R::SolveResult)
+function _finish_solver_progress(R::Result)
     cert = R.certification
     recs = R.records
     _progress(:finish; status = is_complete(R) ? :complete : :incomplete,

@@ -1,8 +1,72 @@
-export WitnessSet, NumericalDecomposition, witness_set, witness_superset,
+export WitnessSet, NumericalIrreducibleDecomposition, witness_set, witness_superset,
     numerical_irreducible_decomposition, nid, witness_sets, witness_supersets, components, ncomponents,
     move_slice, sample, membership, decompose, reduced_support
 
 const _Point = Vector{ComplexF64}
+
+# As in v2, homogeneous equations define a variety in projective space. All computations use a
+# random affine chart: the last equation is cᵀx = 1. `_chart` returns the system without this
+# equation and the vector c.
+_chart(sys::System) = sys._chart[]
+_is_charted(sys::System) = !isnothing(_chart(sys))
+_original_system(sys::System) = _is_charted(sys) ? _chart(sys).system : sys
+function _charted_system(sys::System, c::Vector{ComplexF64})
+    vars = variables(sys)
+    S = System([ModelKit.inline_defs(sys); sum(c[i] * vars[i] for i in eachindex(vars)) - 1], vars)
+    S._chart[] = (; system = sys, coefficients = c)
+    S
+end
+# A system with other equations `rows` on the same chart as `sys`.
+_replace_equations(sys::System, rows) = _is_charted(sys) ?
+    _charted_system(System(rows, variables(sys)), _chart(sys).coefficients) : System(rows, variables(sys))
+# The rows of a system without the equation of the chart.
+_equation_rows(sys::System) = ModelKit.inline_defs(_original_system(sys))
+
+# The system for the geometric algorithms: on a chart if the variety is projective.
+function _projective_system(F, projective, seed, target_parameters = nothing)
+    projective === :auto || projective isa Bool ||
+        throw(ArgumentError("projective must be true, false or :auto"))
+    sys = _specialize_parameters(_slice_system(F), target_parameters)
+    (projective === false || _is_charted(sys)) && return sys
+    if projective === :auto
+        length(sys) > 0 && nvariables(sys) > 1 && ModelKit.is_polynomial(sys) && is_homogeneous(sys) ||
+            return sys
+    end
+    groups = ModelKit.variable_groups(sys)
+    isnothing(groups) || length(groups) == 1 || throw(ArgumentError("the variety lies in a product of " *
+        "projective spaces. Use projective_nid(F; groups) or projective_witness_sets, or " *
+        "`projective = false` for the affine cone"))
+    ModelKit.is_polynomial(sys) && is_homogeneous(sys) ||
+        throw(ArgumentError("expected homogeneous polynomial equations"))
+    # The random slices use the same seed. A separate stream keeps the chart independent of
+    # them: a slice parallel to the chart has all its points at infinity.
+    rng = Random.Xoshiro(seed ⊻ 0x9b05688c2b3e6c1f)
+    _charted_system(sys, LinearAlgebra.normalize(randn(rng, ComplexF64, nvariables(sys))))
+end
+# The equation of the chart is one more equation. It is never mixed with the others.
+function _chart_options(sys::System, max_codim, fixed_rows)
+    max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
+    _is_charted(sys) || return Int(max_codim), fixed_rows
+    max_codim == typemax(Int) ? typemax(Int) : Int(max_codim) + 1, max(fixed_rows, 1)
+end
+
+# The representative of a projective point on the chart, or `nothing` if it is not on the chart.
+function _on_chart(sys::System, x::AbstractVector)
+    _is_charted(sys) || return x
+    c = _chart(sys).coefficients
+    length(x) == length(c) || throw(DimensionMismatch("invalid point dimension"))
+    all(iszero, x) && throw(ArgumentError("the zero vector is not a point in projective space"))
+    a = sum(c[i] * x[i] for i in eachindex(c))
+    abs(a) <= eps() * LinearAlgebra.norm(c) * LinearAlgebra.norm(x) ? nothing : x ./ a
+end
+function _check_on_chart(sys::System, x::AbstractVector)
+    y = _on_chart(sys, x)
+    isnothing(y) ? throw(ArgumentError("a point is not on the affine chart. Use another seed")) : y
+end
+_on_chart(W, x::AbstractVector) = _on_chart(W.system, x)
+
+_require_affine(W, name) = _is_charted(W.system) && throw(ArgumentError(
+    "$name needs an affine variety. Use `projective = false` for the affine cone"))
 
 """
     WitnessSet
@@ -12,6 +76,12 @@ the original ones. `support` is the system used for transport. A trace
 pass is numerical evidence. `coverage` records how the set was obtained.
 When only a square subsystem was certified, `certification(W)` is
 `nothing` and `W.square` holds that system and its certification result.
+
+If the equations are homogeneous, `W.projective` is `true`, and `W` describes a variety in
+projective space: `dim(W)` is the projective dimension, and `linear_subspace(W)` is a linear
+subspace without constant terms. Each point of `solutions(W)` is one representative. They lie on
+a random affine chart `cᵀx = 1`. The field `system` contains this equation as the last row, and
+`system(W)` returns the equations without it.
 """
 struct WitnessSet
     system::System
@@ -22,6 +92,10 @@ struct WitnessSet
     coverage::Symbol
     trace_status::Symbol
     square::Union{Nothing,@NamedTuple{system::System, certification::CertificationResult}}
+    projective::Bool
+    WitnessSet(system, support, slice, points, certification, coverage, trace_status, square) =
+        new(system, support, slice, points, certification, coverage, trace_status, square,
+            _is_charted(system))
 end
 WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
     WitnessSet(sys, support, L, points, C, coverage, trace_status, nothing)
@@ -30,7 +104,7 @@ _witness_certificates(W) = isnothing(W.square) ? W.certification : W.square.cert
 _witness_equations(W) = isnothing(W.square) ? _sliced_system(W.support, W.slice) : W.square.system
 
 dim(W::WitnessSet) = codim(W.slice)
-codim(W::WitnessSet) = dim(W.slice)
+codim(W::WitnessSet) = dim(W.slice) - W.projective
 ambient_dim(W::WitnessSet) = ambient_dim(W.slice)
 ModelKit.degree(W::WitnessSet) = length(W.points)
 solutions(W::WitnessSet) = W.points
@@ -41,7 +115,7 @@ function Base.show(io::IO, W::WitnessSet)
 end
 
 """Witness sets, numerical components and the path evidence for each stage."""
-struct NumericalDecomposition
+struct NumericalIrreducibleDecomposition
     system::System
     sets::Vector{WitnessSet}
     components::Vector{WitnessSet}
@@ -49,24 +123,35 @@ struct NumericalDecomposition
     seed::UInt64
 end
 """
-    witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
-    witness_sets(D::NumericalDecomposition, dim::Int; only_irreducible = true)
+    NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet})
+
+Collect the witness sets of the irreducible components of one variety, for example the output
+of [`decompose`](@ref).
+"""
+function NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet})
+    isempty(Ws) && throw(ArgumentError("expected at least one witness set"))
+    sets = sort(collect(WitnessSet, Ws); by = dim, rev = true)
+    NumericalIrreducibleDecomposition(first(sets).system, sets, copy(sets), NamedTuple[], UInt64(0))
+end
+"""
+    witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
+    witness_sets(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
 
 Return a dictionary from the dimension to the witness sets of the irreducible components of
 that dimension. `dim` or `dims` specify the dimensions that should be considered. With
 `only_irreducible = false` include the groups of points without a passed trace test.
 See [`witness_supersets`](@ref) for the witness sets before the decomposition.
 """
-witness_sets(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
+witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
     _components_by_dimension(D, dim, dims; only_irreducible)
-witness_sets(D::NumericalDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
+witness_sets(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
 """
-    witness_supersets(D::NumericalDecomposition)
+    witness_supersets(D::NumericalIrreducibleDecomposition)
 
 Return the vector of witness sets before the decomposition into irreducible components, at
 most one for each dimension and system of equations.
 """
-witness_supersets(D::NumericalDecomposition) = D.sets
+witness_supersets(D::NumericalIrreducibleDecomposition) = D.sets
 
 function _components_by_dimension(D, d, dims; only_irreducible = false)
     isnothing(d) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
@@ -81,30 +166,30 @@ function _components_by_dimension(D, d, dims; only_irreducible = false)
     groups
 end
 """
-    degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    degrees(D::NumericalDecomposition, dim::Int; only_irreducible = false)
+    degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    degrees(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
 
 Return a dictionary from the dimension to the degrees of the components of that dimension.
 """
-function ModelKit.degrees(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+function ModelKit.degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
     Dict(k => degree.(ws) for (k, ws) in _components_by_dimension(D, dim, dims; only_irreducible))
 end
-ModelKit.degrees(D::NumericalDecomposition, d::Int; kwargs...) = ModelKit.degrees(D; dim = d, kwargs...)
+ModelKit.degrees(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ModelKit.degrees(D; dim = d, kwargs...)
 """
-    ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    ncomponents(D::NumericalDecomposition, dim::Int; only_irreducible = false)
+    ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    ncomponents(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
 
 Return the number of components of `D`. `dim` or `dims` specify the dimensions that should be
 considered. With `only_irreducible = true` count only components with a passed trace test.
 `n_components` is the same function.
 """
-ncomponents(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false) =
+ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false) =
     sum(length, values(_components_by_dimension(D, dim, dims; only_irreducible)); init = 0)
 
-ncomponents(D::NumericalDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
+ncomponents(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
 """
-    components(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    components(D::NumericalDecomposition, dim::Int; only_irreducible = false)
+    components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+    components(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
 
 Return the components of `D` as a vector of witness sets. `dim` or `dims` specify the
 dimensions that should be considered. With `only_irreducible = true` return only components
@@ -114,7 +199,7 @@ You can also use `D` as a collection of its components: `for W in D`, `length(D)
 `isempty(D)` and `collect(D)`. If `D` is not decomposed, for example the result of
 [`regenerate`](@ref), these functions use the witness sets before the decomposition.
 """
-function components(D::NumericalDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
+function components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
     isnothing(dim) && isnothing(dims) && !only_irreducible && return D.components
     isnothing(dim) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
     filter(D.components) do W
@@ -123,32 +208,35 @@ function components(D::NumericalDecomposition; dim = nothing, dims = nothing, on
             (!only_irreducible || is_irreducible(W) === true)
     end
 end
-components(D::NumericalDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
+components(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
 
-_parts(D::NumericalDecomposition) =
+_parts(D::NumericalIrreducibleDecomposition) =
     isempty(D.components) ? filter(W -> !isempty(W.points), D.sets) : D.components
-Base.length(D::NumericalDecomposition) = length(_parts(D))
-Base.isempty(D::NumericalDecomposition) = isempty(_parts(D))
-Base.eltype(::Type{NumericalDecomposition}) = WitnessSet
-function Base.iterate(D::NumericalDecomposition, (parts, i) = (_parts(D), 1))
+Base.length(D::NumericalIrreducibleDecomposition) = length(_parts(D))
+Base.isempty(D::NumericalIrreducibleDecomposition) = isempty(_parts(D))
+Base.eltype(::Type{NumericalIrreducibleDecomposition}) = WitnessSet
+Base.getindex(D::NumericalIrreducibleDecomposition, i) = _parts(D)[i]
+Base.firstindex(::NumericalIrreducibleDecomposition) = 1
+Base.lastindex(D::NumericalIrreducibleDecomposition) = length(D)
+function Base.iterate(D::NumericalIrreducibleDecomposition, (parts, i) = (_parts(D), 1))
     i > length(parts) ? nothing : (parts[i], (parts, i + 1))
 end
 
 """
-    dim(D::NumericalDecomposition)
+    dim(D::NumericalIrreducibleDecomposition)
 
 Return the largest dimension of a component of `D`, or `-1` if there is no component.
 """
-dim(D::NumericalDecomposition) = maximum(dim, _parts(D); init = -1)
+dim(D::NumericalIrreducibleDecomposition) = maximum(dim, _parts(D); init = -1)
 """
-    degree(D::NumericalDecomposition)
+    degree(D::NumericalIrreducibleDecomposition)
 
 Return the degree of the variety: the sum of the degrees of the components of dimension
 `dim(D)`. The multiplicities do not count. Use [`degrees`](@ref) for all components.
 """
-ModelKit.degree(D::NumericalDecomposition) =
+ModelKit.degree(D::NumericalIrreducibleDecomposition) =
     sum(degree, Iterators.filter(W -> dim(W) == dim(D), _parts(D)); init = 0)
-function Base.show(io::IO, D::NumericalDecomposition)
+function Base.show(io::IO, D::NumericalIrreducibleDecomposition)
     n = length(D.components)
     if n == 0
         print(io, "Numerical decomposition with ", length(D.sets), " witness ",
@@ -159,7 +247,8 @@ function Base.show(io::IO, D::NumericalDecomposition)
 end
 
 function _geometry_system(F, parameters = nothing)
-    sys = _specialize_parameters(_extract_modelkit_system(F), parameters)
+    sys = _specialize_parameters(F isa Union{Symbolic,AbstractVector} ? _slice_system(F) :
+        _extract_modelkit_system(F), parameters)
     nvariables(sys) > 0 || throw(ArgumentError("expected at least one variable"))
     ModelKit.is_polynomial(sys) || throw(ArgumentError("expected polynomial equations"))
     sys
@@ -216,6 +305,14 @@ function reduced_support(F)
     end
     System(unique(rows), variables(sys))
 end
+
+# A slice with constant terms cuts the affine cone.
+function _projective_slice_system(F, L::LinearSubspace, projective, seed, target_parameters)
+    is_linear(L) || (projective === true ? _affine_slice_error() : (projective = false))
+    _projective_system(F, projective, seed, target_parameters)
+end
+_affine_slice_error() = throw(ArgumentError("the variety is projective. Use a linear subspace " *
+    "without constant terms"))
 
 _slice_rows(L, vars) = Expression[sum(L.A[i,j]*vars[j] for j in eachindex(vars)) -
     L.b[i] for i in 1:codim(L)]
@@ -410,7 +507,8 @@ function _component_system(W::WitnessSet)
         end
         isempty(keep) || length(keep) == length(factors) ? f : prod(keep)
     end
-    short == rows ? W.system : System(unique(short), vars)
+    short == rows ? W.system :
+        _replace_equations(W.system, unique(W.projective ? short[1:(end - 1)] : short))
 end
 function _component_witness(W::WitnessSet; workers::Int = 1)
     sys = _component_system(W)
@@ -423,9 +521,10 @@ end
 
 # Check the given points against the system and the slice.
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
-    target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading))
-    sys = _geometry_system(_slice_system(F), target_parameters)
-    _checked_set(sys, reduced_support(sys), L, points; workers)
+    target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading),
+    projective::Union{Bool,Symbol} = :auto, seed::Integer = 0)
+    sys = _geometry_system(_projective_slice_system(F, L, projective, seed, target_parameters))
+    _checked_set(sys, reduced_support(sys), L, [_check_on_chart(sys, x) for x in points]; workers)
 end
 WitnessSet(F, L::LinearSubspace, points::AbstractVector; kwargs...) = witness_set(F, L, points; kwargs...)
 
@@ -652,11 +751,11 @@ function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSub
     (ndistinct_certified(certs) == deg && distinctness_proven(certs)) || return nothing
 
     P_cert = _Point[copy(cert.solution) for cert in certificates(certs)]
-    records = PathRecord[
-        PathRecord(i, :success, copy(P_cert[i]), 0, PathResult[], :skipped, :regular, 1, 0, nothing)
+    records = PathResult[
+        PathResult(i, :success, copy(P_cert[i]), 0, TrackerResult[], :skipped, :regular, 1, 0, nothing)
         for i = 1:deg
     ]
-    R = SolveResult(records, Vector{Int}[], Int[], deg, Int[], Dict{Symbol,Float64}(),
+    R = Result(records, Vector{Int}[], Int[], deg, Int[], Dict{Symbol,Float64}(),
         certs, nothing, SingularCluster[], :none, :all)
     coverage = start_system === :total_degree ? :degree_bound : :numerical
     keep = collect(1:deg)
@@ -682,7 +781,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     eff_fixed = tracking === support ? fixed_rows : 0
     target = _square_rows(tracking, k, rng; fixed = eff_fixed)
     square = System([target; _slice_rows(L, vars)], vars)
-    count = paths_to_track(square; start_system, tearing = :none, workers)
+    count = paths_to_track(square; start_system, projective = false, tearing = :none, workers)
     count <= max_paths || throw(ArgumentError("slice needs $count paths, limit is $max_paths"))
     _progress(:paths; stage = :square_slice, dimension = d, total = count)
     spec = (_checkpoint_hash(square), start_system, seed, count)
@@ -691,7 +790,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     R = _geometry_stage(checkpoints, :generic_slice, spec,
         r -> length(r.records) == count && nregular(r) == length(certificates(r.certification));
         revision = checkpoint_revision) do
-        solve(square; start_system, seed, workers, profile, scaling, endgame,
+        solve(square; start_system, seed, workers, profile, scaling, endgame, projective = false,
             targets = :all, certify = :full, tearing = :none,
             checkpoints, batch_size, checkpoint_revision)
     end
@@ -890,6 +989,7 @@ The regular candidates still need a decomposition. A failed or singular path
 can leave a dimension unresolved, even if its list of regular points is empty.
 
 With `slice = L` only the linear subspace `L` is used, and the dimension is `codim(L)`.
+For homogeneous equations the dimensions are projective, see [`nid`](@ref).
 The equations can be rational. Points at which a denominator can vanish are removed.
 """
 Base.@nospecializeinfer function witness_superset(@nospecialize(F);
@@ -901,8 +1001,17 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
     certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
     @nospecialize(endgame_options = :auto), fixed_rows::Int = 0,
-    slice::Union{Nothing,LinearSubspace} = nothing)
-    _witness_superset_entry(F, progress, target_parameters, UInt64(seed), start_system, workers,
+    slice::Union{Nothing,LinearSubspace} = nothing, @nospecialize(show_progress = nothing),
+    @nospecialize(projective::Union{Bool,Symbol} = :auto), kwargs...)
+    _no_more_keywords(:witness_set, witness_superset, kwargs)
+    if !isnothing(show_progress)
+        isnothing(progress) || throw(ArgumentError("use either progress or show_progress"))
+        progress = show_progress
+    end
+    F = isnothing(slice) ? _projective_system(F, projective, seed, target_parameters) :
+        _projective_slice_system(F, slice, projective, seed, target_parameters)
+    max_codim, fixed_rows = _chart_options(F, max_codim, fixed_rows)
+    _witness_superset_entry(F, progress, nothing, UInt64(seed), start_system, workers,
         checkpoints, checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions),
         batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows, slice)
 end
@@ -958,7 +1067,7 @@ Base.@nospecializeinfer @noinline function _witness_superset_impl(@nospecialize(
     batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
     sys = _geometry_system(F, target_parameters)
     support = reduced_support(sys)
-    eff_fixed = (fixed_rows > 0 && length(support) == length(sys)) ? fixed_rows : 0
+    eff_fixed = (fixed_rows == 1 || length(support) == length(sys)) ? fixed_rows : 0
     m, n = size(support)
     sets = WitnessSet[]
     reports = NamedTuple[]
@@ -985,7 +1094,7 @@ Base.@nospecializeinfer @noinline function _witness_superset_impl(@nospecialize(
                 certify_overdetermined, endgame_options, eff_fixed)
         end
     end
-    NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
+    NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
 # Solve on one slice and append the witness sets and the report.
@@ -1022,13 +1131,13 @@ function _witness_superset_on_slice(F, L::LinearSubspace, seed::UInt64, start_sy
         _on_system(support, L.u0) &&
             push!(sets, _checked_set(sys, support, L, [L.u0]; workers))
     else
-        fixed = length(support) == length(sys) ? fixed_rows : 0
+        fixed = (fixed_rows == 1 || length(support) == length(sys)) ? fixed_rows : 0
         _progress(:layer; stage = :slice, step = 1, total = 1, dimension = codim(L))
         _slice_layer!(sets, reports, sys, support, L, seed, retry, start_system, workers,
             checkpoints, checkpoint_revision, max_paths, batch_size, certify_overdetermined,
             endgame_options, fixed)
     end
-    NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
+    NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
 # The corank of the Jacobian matrix at a random point. All components have at least this dimension.
@@ -1048,9 +1157,13 @@ Compute a [`WitnessSet`](@ref) of dimension `dim` on a random slice. The equatio
 polynomial or rational. Without `dim` and `codim` the dimension is the corank of the Jacobian
 matrix of `F` at a random point. Every component of `F = 0` has at least this dimension.
 
+If the equations are homogeneous, the witness set describes a variety in projective space, and
+`dim`, `codim` are projective. Use `projective = false` for the affine cone.
+
     witness_set(F, L::LinearSubspace; options...)
 
 Use the slice `L`. The dimension is `codim(L)`. If `L` is not generic, points can be missing.
+For homogeneous equations the variety is projective if `L` has no constant terms (`is_linear(L)`).
 
     witness_set(W::WitnessSet, L::LinearSubspace; options...)
 
@@ -1079,19 +1192,23 @@ true
 """
 function witness_set(F; dim::Union{Nothing,Integer} = nothing,
         codim::Union{Nothing,Integer} = nothing, target_parameters = nothing,
-        seed::Integer = 0, kwargs...)
+        seed::Integer = 0, projective::Union{Bool,Symbol} = :auto, kwargs...)
     isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
-    sys = _specialize_parameters(_slice_system(F), target_parameters)
-    d = !isnothing(dim) ? Int(dim) :
-        !isnothing(codim) ? nvariables(sys) - Int(codim) : _generic_corank(sys, seed)
-    _only_witness_set(witness_superset(sys; dimensions = (d,), seed, kwargs...), d)
+    sys = _projective_system(F, projective, seed, target_parameters)
+    original, k = _original_system(sys), Int(_is_charted(sys))
+    d = (!isnothing(dim) ? Int(dim) :
+        !isnothing(codim) ? nvariables(sys) - k - Int(codim) : _generic_corank(original, seed) - k)
+    d >= 0 || throw(ArgumentError("the variety is empty: the dimension is negative"))
+    _only_witness_set(witness_superset(sys; dimensions = (d,), seed, projective = false, kwargs...), d)
 end
 witness_set(F, L::LinearSubspace; kwargs...) =
     _only_witness_set(witness_superset(_slice_system(F); slice = L, kwargs...), codim(L))
 witness_set(W::WitnessSet, L::LinearSubspace; kwargs...) = move_slice(W, L; kwargs...)
 
-function _only_witness_set(D::NumericalDecomposition, d::Int)
-    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $d"))
+function _only_witness_set(D::NumericalIrreducibleDecomposition, d::Int)
+    isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $d" *
+        (_is_charted(D.system) ? ". The equations are homogeneous and the dimension is projective. " *
+            "Use `projective = false` for the affine cone" : "")))
     length(D.sets) == 1 || throw(ArgumentError(
         "dimension $d has multiple tracking systems. Use witness_superset with the same arguments"))
     only(D.sets)
@@ -1100,20 +1217,26 @@ end
 export n_components, system, linear_subspace, is_irreducible, trace_test, sample_points
 
 const n_components = ncomponents
-seed(D::NumericalDecomposition) = D.seed
+seed(D::NumericalIrreducibleDecomposition) = D.seed
 """
     system(W)
 
-Return the system of a witness set, a pseudo-witness set or a decomposition.
+Return the system of a witness set, a pseudo-witness set or a decomposition. For a projective
+variety these are the homogeneous equations without the affine chart.
 """
-system(W::Union{WitnessSet,NumericalDecomposition}) = W.system
+system(W::Union{WitnessSet,NumericalIrreducibleDecomposition}) = _original_system(W.system)
 """
     linear_subspace(W)
 
 Return the linear subspace of the witness set `W`. For a pseudo-witness set this is the
 image slice.
 """
-linear_subspace(W::WitnessSet) = W.slice
+function linear_subspace(W::WitnessSet)
+    L = W.slice
+    # On the chart cᵀx = 1 the equations Ax = b and (A - bcᵀ)x = 0 are the same.
+    !W.projective || is_linear(L) ? L :
+        LinearSubspace(L.A - L.b * transpose(_chart(W.system).coefficients))
+end
 
 """Return true for a numerical trace pass or a single isolated point, and :undecided otherwise."""
 function is_irreducible(W::WitnessSet)
@@ -1137,7 +1260,8 @@ Measure the numerical trace error on two parallel translations of the slice. For
 pseudo-witness set the image slice is translated and the image points are summed.
 """
 function trace_test(W, points = nothing; seed = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), polish = false)
+        threading::Bool = true, workers::Int = _default_workers(threading), polish = false,
+        show_progress::Bool = false) # short enough for no display
     dim(W) == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
@@ -1152,7 +1276,8 @@ Return `N` points on the variety of the witness set `W`. For a pseudo-witness se
 are points on the image. The slice is moved to random parallel slices.
 """
 function sample_points(W, N::Integer; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        show_progress::Bool = false) # short enough for no display
     N >= 0 || throw(ArgumentError("N must be nonnegative"))
     degree(W) > 0 || throw(ArgumentError("the witness set has no points"))
     rng = Random.Xoshiro(UInt64(seed))

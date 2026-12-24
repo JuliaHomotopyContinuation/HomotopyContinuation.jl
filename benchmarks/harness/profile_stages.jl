@@ -3,7 +3,7 @@
 #   julia --startup-file=no -t1 --project=benchmarks benchmarks/harness/profile_stages.jl [interpreted] [regex]
 #
 # Reports:
-# 1. Exact SolveResult stage wall times (:first, :retrack, :verify, :endgame, :certify, :normalize)
+# 1. Exact Result stage wall times (:first, :retrack, :verify, :endgame, :certify, :normalize)
 #    plus accepted/rejected/factorization/solve counts from first pass and endgame steps.
 # 2. Isolated warm per-call micro-timings (ns/call) for F+J, F(DD), Taylor k=1..3,
 #    LU factor+solve, check_regular (total vs cond(J) SVD), duplicates!, and certify (:mild).

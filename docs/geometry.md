@@ -788,18 +788,25 @@ intersect two components, describe them by separate equations if possible.
 
 ## Work in projective space
 
+Homogeneous equations define a variety in projective space. Dimensions, codimensions and
+slices are then projective:
+
 ```julia
 using HomotopyContinuation
 @var x y z w
 C = System([x*z-y^2, x*w-y*z, y*w-z^2], [x,y,z,w])
-P = projective_nid(C; seed = 17)
-degree(only(components(P.decomposition)))  # 3
+D = nid(C)
+degrees(D)                        # Dict(1 => [3]), a curve of degree 3
+W = witness_set(C; dim = 1)
+is_linear(linear_subspace(W))     # true, the slice has no constant terms
 ```
 
-The example uses a generic chart of projective three-space. Repeat the
-calculation with another seed to check the choice of chart. For a product
-of projective spaces, a degree in the chart can differ from a multidegree.
-Use `projective_witness_sets` for the specified slice types.
+The points of a witness set are representatives on a random affine chart. Use
+`projective = false` for the affine cone. Its dimension is larger by one.
+
+For a product of projective spaces use `HomotopyContinuation.projective_nid(F; groups)` or, for the
+specified slice types, `HomotopyContinuation.projective_witness_sets`. A degree in the chart can
+differ from a multidegree.
 
 ## Restart a run
 

@@ -396,7 +396,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
             g = _map_expressions(PW.map, vars)
             Expression[g[i] - y[i] for i in 1:m]
         end
-        D_fib = nid(System(fiber_eqs, vars); seed = rand(rng, UInt64), workers)
+        D_fib = nid(System(fiber_eqs, vars); projective = false, seed = rand(rng, UInt64), workers)
         found_lifts = _Point[]
         for Wc in components(D_fib)
             for x in Wc.points
@@ -419,7 +419,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
     # Obtain generic witness set W_0 for the specific irreducible component X containing PW's lifts.
     W0 = source_witness
     if isnothing(W0)
-        D_src = nid(PW.support; dimensions = (ℓ,), seed = rand(rng, UInt64), workers)
+        D_src = nid(PW.support; projective = false, dimensions = (ℓ,), seed = rand(rng, UInt64), workers)
         comps = components(D_src, ℓ)
         if length(comps) == 1
             W0 = only(comps)
@@ -525,7 +525,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
         Expression[g[i] - y[i] for i in 1:m]
     end
     S_fib = System([expressions(PW.support); fiber_eqs], vars)
-    D_fib = nid(S_fib; seed = rand(rng, UInt64), workers)
+    D_fib = nid(S_fib; projective = false, seed = rand(rng, UInt64), workers)
     found_lifts = _Point[]
     for Wc in components(D_fib)
         for x in Wc.points
@@ -919,7 +919,7 @@ function _projection_boundary_impl(PW::PseudoWitnessSet;
     target_src_dim >= 0 || return (; boundary_components = PseudoWitnessSet[],
         candidates = PseudoWitnessSet[], decomposition = nothing)
 
-    D_inf = nid(S_inf; dimensions = (target_src_dim,), seed = rand(rng, UInt64), workers)
+    D_inf = nid(S_inf; projective = false, dimensions = (target_src_dim,), seed = rand(rng, UInt64), workers)
     P_u = LinearProjection(fh.u_vars, fh.vars)
 
     candidates = PseudoWitnessSet[]
@@ -991,7 +991,7 @@ function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::Abst
         iszero(num) || push!(pulled, num)
     end
     S_cut = System([expressions(PW.support); pulled], vars)
-    D_cut = nid(S_cut; seed, workers)
+    D_cut = nid(S_cut; projective = false, seed, workers)
     # Filter to components lying off RationalMap poles, then project
     rng = Random.Xoshiro(seed)
     pws, unresolved = PseudoWitnessSet[], PseudoWitnessSet[]
@@ -1218,7 +1218,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
 
         S_sq_target, _ = _build_upstairs_square_system(S_prod_supp, π_prod, d_exp + PW1.fiber_dim + PW2.fiber_dim,
             L_common, L_fib_prod, rng)
-        C_up = isempty(kept) ? CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+        C_up = isempty(kept) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
             certify(S_sq_target, kept; workers)
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
         n_susp += length(unres_ids) + length(dup_ids)
@@ -1276,7 +1276,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
             end
         end
         S_prod = System([expressions(PW1.support); eq2_all; diag_eqs], all_vars)
-        D_prod = nid(S_prod; seed = rand(rng, UInt64), workers)
+        D_prod = nid(S_prod; projective = false, seed = rand(rng, UInt64), workers)
         accepted = PseudoWitnessSet[]
         for Wc in components(D_prod)
             isempty(Wc.points) && continue

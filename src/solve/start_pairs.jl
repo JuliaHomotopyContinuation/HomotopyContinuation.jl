@@ -21,6 +21,14 @@ function Base.getindex(p::_StartPaths, i::Int)
     _StartPath(p.source, i)
 end
 Base.broadcastable(S::Solver) = Ref(S)
+# The paths of the solver that belong to the given start solutions, `nothing` for all paths.
+function _start_indices(S::Solver, starts)
+    all_starts = S.ab_initio.starts
+    starts isa _StartPaths && starts.source === all_starts && return nothing
+    all(p -> p isa _StartPath && p.source === all_starts, starts) ||
+        throw(ArgumentError("use the start solutions from solver_startsolutions"))
+    Int[p.index for p in starts]
+end
 function track(S::Solver, p::_StartPath)
     !isnothing(S.ab_initio) && S.ab_initio.starts === p.source ||
         throw(ArgumentError("start belongs to a different solver"))
@@ -33,11 +41,21 @@ function track(S::Solver, x::AbstractVector)
     only(solve(S, [x]; progress = false).records)
 end
 
+"""
+    start_parameters!(S::Solver, p)
+
+Set the start parameters of `S` to `p`.
+"""
 function start_parameters!(S::Solver, p)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     retarget_homotopy!(S.base_H, p, S.base_H.q)
     S
 end
+"""
+    target_parameters!(S::Solver, q)
+
+Set the target parameters of `S` to `q`.
+"""
 function target_parameters!(S::Solver, q)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     retarget_homotopy!(S.base_H, S.base_H.p, q)
@@ -84,7 +102,25 @@ solver_startsolutions(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}
         parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
         variable_groups = nothing, kwargs...) =
     solver_startsolutions(System(rows; parameters, variables, variable_groups); kwargs...)
+"""
+    total_degree(F; options...)
+
+A solver for the total degree start system and its start solutions. The same as
+`solver_startsolutions(F; start_system = :total_degree, options...)`.
+
+```julia
+S, starts = total_degree(F)
+results = track.(S, starts)
+```
+"""
 total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
+"""
+    polyhedral(F; options...)
+    polyhedral(support, coefficients; options...)
+
+A solver for the polyhedral start system and its start solutions. The same as
+`solver_startsolutions(F; start_system = :polyhedral, options...)`.
+"""
 polyhedral(F; kwargs...) = solver_startsolutions(F; start_system = :polyhedral, kwargs...)
 function polyhedral(support, coeffs; kwargs...)
     for row in coeffs, c in row
@@ -97,14 +133,38 @@ end
 
 export slice, total_degree_start_solutions, fixed
 
+"""
+    total_degree_start_solutions(degrees)
+
+An iterator over the solutions of `xᵢ^dᵢ = 1` for the given degrees `dᵢ`.
+"""
 total_degree_start_solutions(d) = TotalDegreeStartSolutionsIterator(d)
+"""
+    fixed(F::System)
+
+Prepare `F` for a fast numerical evaluation. The same as [`InterpretedSystem`](@ref)`(F)`.
+"""
 fixed(F::System) = InterpretedSystem(F)
 
 struct Slice{F}
     system::F
     subspace::LinearSubspace
 end
+"""
+    slice(F, L::LinearSubspace)
+
+The system `F` restricted to the linear subspace `L`. The same as `F ∩ L`, but `F` and `L` are kept
+separately.
+"""
 slice(F, L::LinearSubspace) = Slice(F, L)
+Base.show(io::IO, S::Slice) = print(io, "Slice(", _count_string(size(S.system, 1), "equation"), " in ",
+    _count_string(size(S.system, 2), "variable"), ", ", S.subspace, ")")
+Base.show(io::IO, m::MIME"text/plain", S::Slice) = _print_block(io) do io
+    println(io, "Slice of the system")
+    show(io, m, S.system)
+    println(io, "\nwith the")
+    show(io, m, S.subspace)
+end
 struct SliceSolver{T}
     trackers::Vector{T}
     target::LinearSubspace
@@ -128,12 +188,12 @@ function track(S::SliceSolver, x::AbstractVector)
         r = track(T, start_coordinates(H, x))
         x_ext = r.x_ext === nothing ? nothing : target_extrinsic(H, r.x_ext)
         x_f64 = x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(x_ext)
-        PathResult(r.status, x_f64, r.t, r.accuracy,
+        TrackerResult(r.status, x_f64, r.t, r.accuracy,
             r.accepted_steps, r.rejected_steps, r.factorizations, r.solves, x_ext,
             r.reason, r.cost_units, r.chk_t, nothing)
     end
     ok = is_success(r_amb)
-    PathRecord(1, r_amb.status, copy(r_amb.x), 1, PathResult[r_amb], :none,
+    PathResult(1, r_amb.status, copy(r_amb.x), 1, TrackerResult[r_amb], :none,
         ok ? :regular : :failed, ok ? 1 : 0, 0, nothing, r_amb.x_ext)
 end
 

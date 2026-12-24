@@ -231,6 +231,7 @@ function UniquePoints(x::AbstractVector{T}, id::I; distance = _point_distance,
 end
 
 Base.length(P::UniquePoints) = P.n_pts
+Base.broadcastable(P::UniquePoints) = Ref(P)
 Base.show(io::IO, P::UniquePoints) =
     print(io, "UniquePoints with ", length(P), " ", _plural("point", length(P)))
 
@@ -1102,3 +1103,35 @@ multiplicities(points::AbstractVector; kwargs...) =
     filter(g -> length(g) > 1, _point_groups(points; kwargs...))
 multiplicities(f, points::AbstractVector; kwargs...) =
     multiplicities(map(f, points); kwargs...)
+
+export AbstractNorm, EuclideanNorm, InfNorm, distance
+
+"""
+    AbstractNorm
+
+A norm `N`. Use it as the option `distance`, for example in [`unique_points`](@ref), or call
+`distance(u, v, N)` and `norm(u, N)`. Available are [`EuclideanNorm`](@ref) and [`InfNorm`](@ref).
+"""
+abstract type AbstractNorm <: Function end
+"""
+    EuclideanNorm()
+
+The Euclidean norm. See [`AbstractNorm`](@ref).
+"""
+struct EuclideanNorm <: AbstractNorm end
+"""
+    InfNorm()
+
+The maximum norm. See [`AbstractNorm`](@ref).
+"""
+struct InfNorm <: AbstractNorm end
+"""
+    distance(u, v, N::AbstractNorm)
+
+The distance of `u` and `v` in the norm `N`.
+"""
+distance(u, v, N::AbstractNorm) = N(u, v)
+(::EuclideanNorm)(u, v) = _point_distance(u, v)
+(::InfNorm)(u, v) = maximum(((a, b),) -> abs(a - b), zip(u, v); init = 0.0)
+LinearAlgebra.norm(u, ::EuclideanNorm) = LinearAlgebra.norm(u)
+LinearAlgebra.norm(u, ::InfNorm) = LinearAlgebra.norm(u, Inf)

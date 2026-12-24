@@ -3,11 +3,9 @@
 ## Certified Braid Separation, and Honest Parallel-Slice Trace Test (WP-CERT3 & WP-CERT4)
 ###############################################################################
 
-export certify_path, certify_paths,
-    CertifiedMonodromyLoop, certify_monodromy_loop,
-    CertifiedMonodromyGroup, certify_monodromy_group,
-    group_order, is_transitive, is_primitive, minimal_block_systems,
-    StrandSeparation, separate_strands, separate_pair_at,
+export certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
+    CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
+    is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
     CertifiedTraceResult, certify_parallel_trace
 
 ###############################################################################
@@ -815,10 +813,30 @@ struct CertifiedMonodromyGroup
     loops::Vector{CertifiedMonodromyLoop}
 end
 
+"""
+    group_order(G)
+
+The number of elements of the group `G`.
+"""
 group_order(G::CertifiedMonodromyGroup) = G.order
 orbits(G::CertifiedMonodromyGroup) = G.orbits
+"""
+    is_transitive(G)
+
+Returns `true` if the monodromy group `G` is transitive.
+"""
 is_transitive(G::CertifiedMonodromyGroup) = G.transitive
+"""
+    is_primitive(G)
+
+Returns `true` if the monodromy group `G` is primitive.
+"""
 is_primitive(G::CertifiedMonodromyGroup) = G.primitive
+"""
+    minimal_block_systems(G)
+
+The minimal block systems of the monodromy group `G`.
+"""
 minimal_block_systems(G::CertifiedMonodromyGroup) = G.minimal_blocks
 
 Base.in(π::AbstractVector{<:Integer}, G::CertifiedMonodromyGroup) = _in_group(π, G)
@@ -1544,22 +1562,6 @@ function _certified_tilted_traces(prob, points, boxes, p, b_indices, scale, δ1,
     _certified_partition_traces(base, r1, r2; indices, moved = length(points))
 end
 
-"""
-    certify_parallel_trace(F, subset, p0, direction;
-        δ1 = 0.13 + 0.17im, δ2 = -0.19 + 0.11im,
-        workers = Threads.nthreads(:default), projective = false,
-        max_steps = 50_000, max_precision = 1024) -> CertifiedTraceResult
-
-Run the mathematically honest certified parallel-slice trace test on `subset` at base
-parameter `p0` moving along `p(δ) = p0 + δ * direction` at **asymmetric complex** steps
-`{0, δ1, δ2}` (avoiding symmetric `±δ` false cancellation on odd-degree curves).
-
-- If `0 ∉ □Δ_slope(subset)`: returns `status === :certified_incomplete` (**proven missing roots**).
-- If a deterministic Bézout bound `∏ dᵢ` is saturated by pairwise-disjoint certified roots:
-  returns `status === :certified_complete`.
-- If `0 ∈ □Δ_slope(subset)` without a global root-count bound saturation: returns
-  `status === :heuristic_complete` (never overclaims `:certified_complete` from trace test alone).
-"""
 # Symbolically verify that `F(x; p0 + δ * direction)` is a polynomial parallel affine-linear
 # slice family: `F` is polynomial, and every equation depending on an active parameter `p_j`
 # (`direction[j] != 0`) is affine-linear in `x` with active parameters entering only as
@@ -1597,6 +1599,22 @@ function _is_parallel_affine_slice_family(sys::ModelKit.System, direction::Abstr
     true
 end
 
+"""
+    certify_parallel_trace(F, subset, p0, direction;
+        δ1 = 0.13 + 0.17im, δ2 = -0.19 + 0.11im,
+        workers = Threads.nthreads(:default), projective = false,
+        max_steps = 50_000, max_precision = 1024) -> CertifiedTraceResult
+
+Run the mathematically honest certified parallel-slice trace test on `subset` at base
+parameter `p0` moving along `p(δ) = p0 + δ * direction` at **asymmetric complex** steps
+`{0, δ1, δ2}` (avoiding symmetric `±δ` false cancellation on odd-degree curves).
+
+- If `0 ∉ □Δ_slope(subset)`: returns `status === :certified_incomplete` (**proven missing roots**).
+- If a deterministic Bézout bound `∏ dᵢ` is saturated by pairwise-disjoint certified roots:
+  returns `status === :certified_complete`.
+- If `0 ∈ □Δ_slope(subset)` without a global root-count bound saturation: returns
+  `status === :heuristic_complete` (never overclaims `:certified_complete` from trace test alone).
+"""
 function certify_parallel_trace(
     F,
     subset::AbstractVector{<:AbstractVector},

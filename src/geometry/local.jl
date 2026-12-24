@@ -256,6 +256,7 @@ local_algebra(W).multiplicity # 2
 """
 function local_algebra(W::WitnessSet, point::AbstractVector; seed::Integer = 0, kwargs...)
     point in W || throw(ArgumentError("the point is not on the variety of the witness set"))
+    point = _on_chart(W, point)
     L = rand_subspace(_Point(point); codim = dim(W), real = false, rng = Random.Xoshiro(UInt64(seed)))
     local_algebra(_sliced_system(W.system, L), point; kwargs...)
 end

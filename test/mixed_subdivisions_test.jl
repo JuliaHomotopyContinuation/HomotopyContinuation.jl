@@ -1,3 +1,4 @@
+using HomotopyContinuation: polyhedral_start_system
 @testset "MixedSubdivisions v2" begin
     MS = HomotopyContinuation.MixedSubdivisions
     @test pkgversion(MS).major == 2

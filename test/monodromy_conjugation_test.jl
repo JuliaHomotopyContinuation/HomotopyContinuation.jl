@@ -60,8 +60,8 @@ import Arblib
         @test r.parameters == [a]
         @test all(z -> abs(only(z)^2-a) < 1e-12, solutions(r))
         @test ndistinct_certified(certify(F,solutions(r),[a];level=:full)) == 2
-        @test all(isperm,permutations(r;reduced=false))
-        @test isempty(permutations(r))
+        @test all(isperm,eachcol(permutations(r;reduced=false)))
+        @test all(p -> p == 1:length(p), eachcol(permutations(r)))
         @test r.statistics.tracking_failures == 0
     end
     # Honor the custom sampler. At a complex node conj(x) is not a root.

@@ -15,16 +15,16 @@ end
 # Conflict clusters and undecided pairs directly from already-proven Certificates
 # (O(N log N) via `distinct_classes`, replacing `duplicates!` when every regular endpoint
 # certified during the endgame).
-function cert_conflicts(ok::Vector{Int}, certs::Vector{Union{Nothing,Certificate}})
+function cert_conflicts(ok::Vector{Int}, certs::Vector{Union{Nothing,SolutionCertificate}})
     isempty(ok) && return Vector{Int}[], Int[], Int[]
-    cs = Certificate[certs[i]::Certificate for i in ok]
+    cs = SolutionCertificate[certs[i]::SolutionCertificate for i in ok]
     classes, undecided = distinct_classes(cs)
     conflicts = _conflict_groups(ok, classes)
     paired = sort!(unique!([ok[k] for k in [first.(undecided); last.(undecided)]]))
     conflicts, copy(paired), paired
 end
 
-Base.@nospecializeinfer function regular_conflicts(@nospecialize(Hs), records::Vector{PathRecord},
+Base.@nospecializeinfer function regular_conflicts(@nospecialize(Hs), records::Vector{PathResult},
         @nospecialize(rtol::Real), @nospecialize(certs); @nospecialize(dup_caches = nothing))
     ok = [r.start for r in records if is_success(r)]
     if certs !== nothing && all(i -> certs[i] !== nothing && is_certified(certs[i]), ok)
@@ -56,7 +56,7 @@ endpoint_conflicts(H::AbstractSolverHomotopy, records, rtol,
     endpoint_conflicts([H], records, rtol, params, r_e)
 
 Base.@nospecializeinfer @noinline function _refine_ext_conflicts(conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
-        paired::Vector{Int}, records::Vector{PathRecord}, @nospecialize(Hs::AbstractVector),
+        paired::Vector{Int}, records::Vector{PathResult}, @nospecialize(Hs::AbstractVector),
         @nospecialize(params), r_e::Float64 = 0.0)
     F1, _ = r_e != 0.0 ? slice_system_and_params(Hs[1], r_e) : target_system_and_params(Hs[1])
     csys = certifiable(F1)
@@ -83,7 +83,7 @@ Base.@nospecializeinfer @noinline function _refine_ext_conflicts(conflicts::Vect
         slice_system_and_params(Hs[w], r_e) : target_system_and_params(Hs[w])))) for w = 1:nw]
     any(isnothing, ccs) && return conflicts, unsure, paired
     real_sys = is_real_cert_system(csys, params)
-    certs_sub = Vector{Certificate}(undef, length(check_idx))
+    certs_sub = Vector{SolutionCertificate}(undef, length(check_idx))
     each_path(ccs, length(check_idx)) do ccw, k
         i = check_idx[k]
         xi = records[i].x_ext !== nothing ? records[i].x_ext : records[i].x
@@ -178,7 +178,7 @@ end
 end
 
 Base.@nospecializeinfer @noinline function endpoint_conflicts(@nospecialize(Hs::AbstractVector),
-        records::Vector{PathRecord}, @nospecialize(rtol::Real), @nospecialize(params = nothing),
+        records::Vector{PathResult}, @nospecialize(rtol::Real), @nospecialize(params = nothing),
         @nospecialize(r_e::Real = 0.0); @nospecialize(dup_caches = nothing))
     ok = [r.start for r in records if is_success(r)]
     isempty(ok) && return Vector{Int}[], Int[], Int[]
@@ -242,7 +242,7 @@ end
 
 # Singular endpoints grouped by scale-invariant relative distance `rtol` (singletons
 # included), with the complete-cycle check; sets `cluster` of the records (0 for the others)
-Base.@nospecializeinfer function singular_clusters!(records::Vector{PathRecord},
+Base.@nospecializeinfer function singular_clusters!(records::Vector{PathResult},
         @nospecialize(rtol::Real),
         @nospecialize(σ::Union{Nothing,AbstractVector{<:Real}} = nothing))
     foreach(rec -> rec.cluster = 0, records)
@@ -263,7 +263,7 @@ Base.@nospecializeinfer function singular_clusters!(records::Vector{PathRecord},
 end
 
 Base.@nospecializeinfer function _reconcile_cert_conflicts!(conflicts::Vector{Vector{Int}}, unsure::Vector{Int},
-        cert::CertificationResult, ok::Vector{Int}, records::Vector{PathRecord},
+        cert::CertificationResult, ok::Vector{Int}, records::Vector{PathResult},
         @nospecialize(endgame), certify::Symbol, rtol::Float64)
     isempty(ok) && return
     fcerts = cert.certificates
@@ -320,8 +320,8 @@ Base.@nospecializeinfer @noinline function _make_certify_caches(@nospecialize(sy
 end
 
 Base.@nospecializeinfer @noinline function _tighten_undecided_certs!(@nospecialize(ccs),
-        final_certs::Vector{Certificate}, undecided::Vector{Tuple{Int,Int}},
-        ok::Vector{Int}, records::Vector{PathRecord}, @nospecialize(q), real_sys::Bool)
+        final_certs::Vector{SolutionCertificate}, undecided::Vector{Tuple{Int,Int}},
+        ok::Vector{Int}, records::Vector{PathResult}, @nospecialize(q), real_sys::Bool)
     u_ks = sort!(unique!(vcat(first.(undecided), last.(undecided))))
     each_path(view(ccs, 1:min(length(ccs), length(u_ks))), length(u_ks)) do ccw, j
         k = u_ks[j]
@@ -335,14 +335,14 @@ Base.@nospecializeinfer @noinline function _tighten_undecided_certs!(@nospeciali
     distinct_classes(final_certs)
 end
 
-Base.@nospecializeinfer function _certify_records!(records::Vector{PathRecord}, conflicts::Vector{Vector{Int}},
+Base.@nospecializeinfer function _certify_records!(records::Vector{PathResult}, conflicts::Vector{Vector{Int}},
         unsure::Vector{Int}, @nospecialize(csys), @nospecialize(q), @nospecialize(endgame),
         certify::Symbol, rtol::Float64, seconds::Dict{Symbol,Float64};
         workers::Int = 1,
         @nospecialize(Hs = nothing),
         @nospecialize(ccs_pool = nothing),
         @nospecialize(pre_certs = nothing),
-        pre_cert_map::Union{Nothing,Dict{Int,Certificate}} = nothing,
+        pre_cert_map::Union{Nothing,Dict{Int,SolutionCertificate}} = nothing,
         reuse_square_only::Bool = false,
         tighten_undecided::Bool = true,
         progress::Bool = false)
@@ -351,18 +351,18 @@ Base.@nospecializeinfer function _certify_records!(records::Vector{PathRecord}, 
         progress)
 end
 
-Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vector{PathResult},
         conflicts::Vector{Vector{Int}}, unsure::Vector{Int}, @nospecialize(csys), @nospecialize(q),
         @nospecialize(endgame), certify::Symbol, rtol::Float64, seconds::Dict{Symbol,Float64},
         workers::Int, @nospecialize(Hs), @nospecialize(ccs_pool), @nospecialize(pre_certs),
-        pre_cert_map::Union{Nothing,Dict{Int,Certificate}}, reuse_square_only::Bool,
+        pre_cert_map::Union{Nothing,Dict{Int,SolutionCertificate}}, reuse_square_only::Bool,
         tighten_undecided::Bool, progress::Bool)
     certify === :none && return nothing
     t0 = time()
     ok = Int[r.start for r in records if is_success(r)]
     if isempty(ok)
         seconds[:certify] = get(seconds, :certify, 0.0) + (time() - t0)
-        return CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+        return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
     end
     nw = Hs !== nothing ? min(length(Hs), length(ok)) :
         max(1, min(workers, Threads.nthreads(:default), length(ok)))
@@ -376,7 +376,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
     cert = if ccs !== nothing
         real_sys = is_real_cert_system(csys, q)
         can_reuse = !reuse_square_only || (let (mc, nc) = size(csys); mc == nc; end)
-        final_certs = Vector{Certificate}(undef, length(ok))
+        final_certs = Vector{SolutionCertificate}(undef, length(ok))
         counter = progress ? _path_progress(:certification, length(ok)) : nothing
         progress && _observing(:solve) && _progress_batch(:certification, 0, length(ok))
         each_path(ccs, length(ok)) do ccw, k

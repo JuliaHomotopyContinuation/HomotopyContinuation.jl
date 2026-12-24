@@ -36,7 +36,7 @@ end
 """
     certify_solution(F, x, p, cache, index = 1, check_real = true; kwargs...)
 
-Return one [`Certificate`](@ref) for the candidate `x`. Set `check_real` to
+Return one [`SolutionCertificate`](@ref) for the candidate `x`. Set `check_real` to
 false to skip the reality test. A true value still requires a real system
 and real parameters. Set `refine_solution = false` to skip initial Newton
 refinement. HomotopyContinuation retains the proof boxes for every successful certificate.

@@ -1,19 +1,20 @@
 """
     using HomotopyContinuation.HCCompat
 
-Use v2 conventions for homogeneous coordinates, singular counts and
-witness selection. Import this module in place of `using HomotopyContinuation`.
+Names and return values of v2 for old scripts. Import this module in place of
+`using HomotopyContinuation`. The differences are: `solve` throws a `FiniteException` if there
+are too few equations, `solve(G, F, starts)` uses `gamma = 1`, `nsingular` counts without
+multiplicities, and `EndgameOptions` accepts
+`max_endgame_steps`. Projective varieties and random seeds are the same in both interfaces.
 """
 module HCCompat
 import ..HomotopyContinuation
-import Random
+using ..HomotopyContinuation.ModelKit: Symbolic
 
 # Keep one implementation of the APIs with identical semantics.
 for name in names(HomotopyContinuation)
     name in (:HomotopyContinuation, :HCCompat, :solve, :nsingular, :paths_to_track, :bezout_number,
-        :total_degree, :polyhedral, :solver_startsolutions, :nid, :witness_set,
-        :witness_sets, :numerical_irreducible_decomposition, :WitnessSet, :EndgameOptions, :PathResult,
-        :monodromy_solve, :permutations, :certify, :regeneration,
+        :total_degree, :polyhedral, :solver_startsolutions, :EndgameOptions, :certify,
         :UniquePoints, :search_in_radius, :add!) && continue
     @eval import ..HomotopyContinuation: $name
     @eval export $name
@@ -47,9 +48,6 @@ function solve(F::HomotopyContinuation._StartSystemInput, args...; projective = 
     if !haskey(kwargs, :start_subspace) && !haskey(kwargs, :target_subspace)
         projective = _coordinates(F, projective, get(kwargs, :variable_groups, nothing))
     end
-    if isempty(args) && !haskey(kwargs, :seed)
-        return HomotopyContinuation.solve(F; projective, seed = rand(Random.RandomDevice(), UInt32), kwargs...)
-    end
     HomotopyContinuation.solve(F, args...; projective, kwargs...)
 end
 # A reverse solve must use the same path as the forward solve. v2 scripts
@@ -79,7 +77,7 @@ function solve(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args.
         variable_groups = nothing, kwargs...)
     solve(System(rows; parameters, variables, variable_groups), args...; kwargs...)
 end
-nsingular(R::SolveResult; counting_multiplicities = false, kwargs...) =
+nsingular(R::Result; counting_multiplicities = false, kwargs...) =
     HomotopyContinuation.nsingular(R; counting_multiplicities, kwargs...)
 nsingular(R; kwargs...) = HomotopyContinuation.nsingular(R; kwargs...)
 function bezout_number(F; kwargs...)
@@ -121,19 +119,20 @@ polyhedral(support, coeffs; kwargs...) = HomotopyContinuation.polyhedral(support
 solver_startsolutions(G::HomotopyContinuation.Slice, F::HomotopyContinuation.Slice; kwargs...) =
     HomotopyContinuation.solver_startsolutions(G, F; kwargs...)
 
-const PathResult = HomotopyContinuation.PathRecord
-export PathResult
-include("geometry/hc_compat.jl")
-include("monodromy/hc_compat.jl")
+export EndgameOptions
+function EndgameOptions(; max_endgame_steps = nothing, kwargs...)
+    isnothing(max_endgame_steps) && return HomotopyContinuation.EndgameOptions(; kwargs...)
+    max_endgame_steps >= 0 || throw(ArgumentError("negative endgame budget"))
+    # Trackers have a positive per-segment step cap. A zero total budget
+    # stops the calculation before any tracker enters the endgame.
+    cap = max(1, max_endgame_steps)
+    HomotopyContinuation.EndgameOptions(; finish_budget = cap, segment_budget = cap,
+        confirm_budget = cap, max_total_cost = max_endgame_steps, kwargs...)
+end
 
-export permutations, certify, nnotcertified, start_iterator_length, target_iterator_length,
+export certify, start_iterator_length, target_iterator_length,
     npaths, IteratorCertificationResult
 
-function permutations(R::MonodromyResult; reduced = true)
-    # v2 removes repeated columns but keeps a recorded identity permutation.
-    ps = reduced ? unique(R.permutations) : R.permutations
-    isempty(ps) ? zeros(Int, nsolutions(R), 0) : stack(ps)
-end
 # Retain the actual path and endpoint counts. HomotopyContinuation uses its own spatial
 # index and has no binary space partition to expose.
 struct IteratorCertificationResult
@@ -158,7 +157,7 @@ end
 start_iterator_length(R::IteratorCertificationResult) = R.starts
 target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.result))
 npaths(R::IteratorCertificationResult) = R.paths
-nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
+HomotopyContinuation.nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
 for f in (:certificates, :ncertified, :ndistinct_certified, :nreal_certified,
           :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
           :distinctness_proven, :duplicate_groups)

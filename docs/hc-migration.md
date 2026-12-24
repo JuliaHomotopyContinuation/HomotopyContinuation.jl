@@ -4,22 +4,44 @@ Start with `using HomotopyContinuation`. You can call `solve`, `monodromy_solve`
 `regeneration`, `decompose` and `trace_test` directly. Both interfaces
 use the same polynomial variables, system types and tracking algorithms.
 
-Check the defaults in the table before you change an existing script.
-If the script needs the v2 defaults, use `import HomotopyContinuation` followed by
-`using HomotopyContinuation.HCCompat`. For qualified calls, use `import HomotopyContinuation.HCCompat as HC`.
-Use only one `using` statement for these interfaces in each module.
+The defaults are those of v2:
+
+- If the equations are homogeneous, `solve`, `nid`, `witness_set`, `regeneration` and
+  `monodromy_solve` work in projective space. Dimensions are projective and solutions are
+  representatives on a random affine chart. Use `projective = false` for the affine cone.
+  A system in one variable is always affine.
+- `solve` and `monodromy_solve` draw a new random seed for each call. The result stores and shows
+  it. Use `seed = seed(R)` to repeat a computation. With `checkpoints` the seed is fixed. The
+  default seed of `nid` is fixed, too.
+- `solve` returns a `Result` with one `PathResult` per path. `track(::Tracker, ...)` returns a
+  `TrackerResult`.
+
+If the equations are homogeneous in several variable groups, `nid` and `witness_set` ask for a
+choice: `HomotopyContinuation.projective_nid` and `HomotopyContinuation.projective_witness_sets`
+work in products of projective spaces, and `projective = false` in the affine cone.
+
+A few return values still differ from v2. For old scripts that depend on them, use
+`import HomotopyContinuation` followed by `using HomotopyContinuation.HCCompat` in place of
+`using HomotopyContinuation`:
 
 | Call | `HomotopyContinuation.HCCompat` | `HomotopyContinuation` |
 |---|---|---|
-| `solve(F)` | Use a projective chart for homogeneous systems with a positive-dimensional ambient projective space. | Add a chart automatically when there are too few equations for an affine solve. |
-| `nid(F)` | Use projective dimensions for homogeneous input. | Use affine dimensions. Use `projective_nid(F)` for projective input. |
-| `degrees(D)`, `ncomponents(D)` | Exclude undecided groups. | Include undecided groups. |
+| `solve(F)` with too few equations | Throw a `FiniteException`. | Throw an `ArgumentError`. |
+| `solve(G, F, starts)` | `gamma = 1` | A random `gamma`. |
 | `nsingular(R)` | Count distinct singular endpoints of a stored result. | Count paths to singular endpoints. |
+| `EndgameOptions` | Accept `max_endgame_steps`. | Use the options of v3. |
 
-Use `projective = false` for the affine cone. A projective solve keeps all
-coordinates. It fixes one scale per variable group. It rescales supplied
-starts to the same chart as the target. An excluded hyperplane can contain
-solutions. Use `HomotopyContinuation.projective_witness_sets` for products of projective spaces.
+These names of v2 are not available:
+
+| v2 | v3 |
+|---|---|
+| `CompiledSystem`, `MixedSystem`, `CompiledHomotopy`, `MixedHomotopy`, `set_default_compile` | Remove them. v3 does not compile systems. |
+| `AffineChartSystem`, `AffineChartHomotopy` | `on_affine_chart(F)` returns a `System`. |
+| `RandomizedSystem`, `CompositionSystem` | `square_up`, `compose` |
+| `EndgameTracker`, `PolyhedralTracker`, `OverdeterminedTracker` | `Solver` and `solver_startsolutions` |
+| `TrackerParameters` and its constants | `tracker_options = (parameters = :conservative,)` |
+| `start_solution(r)` | `starts[path_number(r)]` |
+| `results(W)` for a witness set | `solutions(W)` |
 
 ## Solve and check the roots
 
@@ -42,11 +64,27 @@ Use `path_results(R)` to inspect every path, including failures.
 selects regular solutions. Set `only_nonsingular = false` to include
 singular endpoints. Set `multiple_results = true` to retain repeated paths.
 
+The functions `solution`, `accuracy`, `residual`, `cond`, `winding_number`,
+`multiplicity`, `steps`, `accepted_steps`, `rejected_steps`, `path_number` and
+`last_path_point` read the data of one path, as in v2. v3 does not store the
+start solution and the valuation of a path. Use `starts[path_number(r)]` for the
+start solution. In `last_path_point` the path goes from `t = 0` to `t = 1`.
+
+For a certificate use `is_certified`, `is_real`, `is_complex`,
+`solution_candidate`, `solution_approximation` and `certified_solution_interval`.
+`distinct_certificates` and `distinct_solutions` select one entry per zero.
+
 `real_solutions` uses numerical tolerances. Supply `atol` and `rtol` if
 the classification matters. Use a certificate for a proof. A certificate
 for an endpoint does not identify the path that led to it.
 
 ## Track individual starts
+
+```julia
+@var x t
+T = Tracker(Homotopy([x^2 - (4 - 3t)], [x], t))
+r = track(T, [1.0], 1, 0)
+```
 
 ```julia
 tracker, starts = total_degree(F; seed = 17)
@@ -171,7 +209,6 @@ or `target_solutions_count` to the number of classes. HomotopyContinuation retai
 representative per class and can eliminate variables during tracking.
 An arbitrary numerical `distance` still disables elimination.
 
-The adapter keeps a recorded identity column in `permutations(M)`.
 Both interfaces use two nodes and three paths per pair for parameter
 vectors by default. With a target count, the search stops when it reaches
 the target or after 20 rounds without a new solution. Without a target,
@@ -242,10 +279,12 @@ In both interfaces, `point in W` returns a Boolean and throws an error if the te
 | `show_progress = false` | Disable progress display. The HomotopyContinuation option `progress` also accepts an IO stream or callback for solves. The display has the layout of v2 and names the method and start system on its first line. `certify` shows progress by default only on an interactive terminal. |
 | `path_info(tracker, x₀, t₁, t₀)`, `path_table` | Available. The table lists, for each step, whether it was accepted, `t`, `Δt`, `|x|` and the precision (`F64`, `DD` or `QD`). The v2 columns `ω`, `|Δx₀|`, `h₀`, `acc`, `μ`, `τ`, `Δx_t` and `Δpred` are not recorded. `path_info(S::Solver, starts, i)` tracks the `i`-th start solution. |
 | `solve(F; target_parameters = [p₁, p₂, …])` | Uses the two-step approach automatically: solve once from scratch for random complex parameters (seeded by `seed`), then track those solutions to every target with a parameter homotopy. v2 instead warned and solved each target from scratch. `start_system` and the other start-system options apply to the first step; `transform_parameters`, `transform_result` and `flatten` apply to the second. |
-| `tracker_options`, `endgame_options` | Supply HomotopyContinuation's `TrackerOptions` and `EndgameOptions`. Their fields can differ from v2. The adapter maps `max_endgame_steps` to per-segment limits and a total cost budget. A zero budget leaves the paths unfinished. |
+| `tracker_options`, `endgame_options` | Supply HomotopyContinuation's `TrackerOptions` and `EndgameOptions`. A named tuple works too, for example `endgame_options = (only_nonsingular = true,)`. `only_nonsingular` and `endgame_start` have the meaning of v2. The other fields can differ from v2. The adapter maps `max_endgame_steps` to per-segment limits and a total cost budget. A zero budget leaves the paths unfinished. |
 | `tracker_options = (parameters = :conservative,)` | Use a smaller initial step, a smaller trust region and slower step growth. |
 | `target_solutions_count` | Set the expected monodromy solution count. The HomotopyContinuation name is `expected`. |
-| `only_non_zero = true` | Use `only_torus = true`. |
+| `only_non_zero = true` | The same as `only_torus = true`. |
+| `compile` | Remove it. v3 does not compile systems. |
+| A misspelled keyword | An error with a suggestion. v2 ignored some of them. |
 | `catch_interrupt` | HomotopyContinuation propagates interrupts by default. Set this option to `true` for a partial result. This also works for `monodromy_solve`, whose result then has the status `:interrupted`. |
 | `loop_finished_callback` | Use `stop_callback = (nsolutions, norbits, statistics) -> Bool` in `monodromy_solve`. |
 | `unique_points(X; group_action = g)` | Same. `multiplicities` and `UniquePoints` also accept `group_action` and `group_actions`. |

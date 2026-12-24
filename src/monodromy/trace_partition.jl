@@ -100,7 +100,7 @@ function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 
         total_moved += D
         ok_fwd = findall(is_success, moved)
         xs_fwd = Vector{ComplexF64}[moved[j].x for j in ok_fwd]
-        returned = isempty(xs_fwd) ? PathRecord[] : _partition_translate(F, xs_fwd, q, p0, workers)
+        returned = isempty(xs_fwd) ? PathResult[] : _partition_translate(F, xs_fwd, q, p0, workers)
         total_moved += length(xs_fwd)
         indices = Int[]
         xs = Vector{ComplexF64}[]
@@ -120,8 +120,8 @@ function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 
             continue
         end
         base, q1, q2, ρ = _trace_parameters(q, b_indices, rng, 0.2)
-        r1 = isempty(xs) ? PathRecord[] : _partition_translate(F, xs, q, q1, workers)
-        r2 = isempty(xs) ? PathRecord[] : _partition_translate(F, xs, q, q2, workers)
+        r1 = isempty(xs) ? PathResult[] : _partition_translate(F, xs, q, q1, workers)
+        r2 = isempty(xs) ? PathResult[] : _partition_translate(F, xs, q, q2, workers)
         return _partition_traces(F, xs, base, q1, q2, ρ, r1, r2, workers;
             indices, D, moved = total_moved, trace_point = x -> _slice_trace_point(family, x))
     end

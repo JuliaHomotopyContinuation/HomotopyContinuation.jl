@@ -36,7 +36,7 @@ An isolated root cannot lie on a curve. The
 witness set where the answer must remain inconclusive.
 
 Subsequent additions on `main` include the `HomotopyContinuation.HCCompat` compatibility layer
-(for v2 defaults on projective coordinates, singular counts and witness sets),
+(for v2 return values, see the [migration guide](hc-migration.md)),
 the `:arc_grid` monodromy default with verified conjugation and `:connected`
 stopping, the second-slice trace test, overdetermined path and component-group
 certification via exact polynomial syzygies, and the `adaptive` WebAssembly
@@ -129,7 +129,7 @@ Pkg.add(PackageSpec(url = "https://github.com/saschatimme/MixedSubdivisions.jl.g
 ```
 
 [Polyhedral starts](../src/start_systems/polyhedral.jl) use 64-bit lifting
-heights. Use `polyhedral_start_system(F; rng = Random.Xoshiro(17))` with
+heights. Use `HomotopyContinuation.polyhedral_start_system(F; rng = Random.Xoshiro(17))` with
 `using Random` to supply a generator. Supply only one of `rng` and `seed`.
 The same generator supplies all attempts. The cell order fixes the path
 numbers across worker counts. Set `balance = true` in
@@ -211,7 +211,7 @@ The tables compare tasks. A different function name alone does not count as a mi
 | Pass an expression vector directly to `solve` | Wrap the vector in `System` first. The direct call failed in HomotopyContinuation. Both packages accept a system. HomotopyContinuation also has a constructor for MultivariatePolynomials. | Run · [constructors](../src/model_kit/system.jl#L100-L175) · [v2 inputs](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L71-L115) |
 | Use total degree or a polyhedral start system | Available. Each method returned −2 and 2 for `x² − 4` in both packages. | Run · [HomotopyContinuation start selection](../src/start_systems/auto_solve.jl#L590-L629) · [v2 starts](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/start_systems/) |
 | Use variable groups, mixed volume, torus restrictions and path counts | Available. HomotopyContinuation can select a variable partition and a start system automatically. It can compute mixed cells with multiple threads. | Review · [start tests](../test/start_systems_test.jl#L107) · [mixed cells](../src/start_systems/polyhedral.jl#L55-L81) |
-| Solve homogeneous equations directly in projective space | Partial. With total degree, v2 returned the ratios −1 and 1 for `x² − y² = 0`. HomotopyContinuation rejected one equation in two variables. Both succeeded after adding `y = 1`. That chart can miss points with `y = 0` in other systems. | Run · [dimension check](../src/start_systems/scaling.jl#L141-L151) · [v2 charts](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl#L48-L114) |
+| Solve homogeneous equations directly in projective space | Available. As in v2, `solve`, `nid`, `witness_set` and `monodromy_solve` use a random affine chart for homogeneous equations. | Run · [dimension check](../src/start_systems/scaling.jl#L141-L151) · [v2 charts](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl#L48-L114) |
 | Move a linear slice | Available with intrinsic, extrinsic and projective coordinates. HomotopyContinuation also uses projective charts in the endgame. This does not supply an automatic chart for the preceding input. | Review · [slice tests](../test/overdetermined_test.jl#L238-L264) · [v2 homotopies](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/homotopies/) |
 | Supply a start system, target system and start points | Partial. v2 accepts `solve(G, F, starts)`. HomotopyContinuation returned the same roots for this example with `CoefficientHomotopy(InterpretedSystem(F), InterpretedSystem(G))`. The target comes first. | Run · [HomotopyContinuation constructor](../src/start_systems/coefficient_homotopy.jl#L24-L69) · [v2 constructor](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L311-L355) |
 | Solve a symbolic `Homotopy` directly | Missing adapter. HomotopyContinuation can evaluate it. The solver expects `AbstractSolverHomotopy`. A test implements the adapter for a linear homotopy. | Run · [protocol](../src/homotopies/abstract_homotopy.jl) · [test adapter](../test/homotopy_protocol_test.jl#L1-L175) |

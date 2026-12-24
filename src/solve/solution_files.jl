@@ -15,6 +15,14 @@ function _write_points(filename, count, points)
     end
 end
 
+"""
+    write_solutions(filename, solutions)
+    write_solutions(filename, R)
+
+Write solutions to a text file. The first line is the number of solutions. Each coordinate has its own
+line with the real and the imaginary part. An empty line separates the solutions. Use
+[`read_solutions`](@ref) to read the file.
+"""
 function write_solutions(filename, points::AbstractVector{<:AbstractVector{<:Number}})
     if !isempty(points)
         n = length(first(points))
@@ -23,7 +31,12 @@ function write_solutions(filename, points::AbstractVector{<:AbstractVector{<:Num
     end
     _write_points(filename, length(points), points)
 end
-write_solutions(filename, R::SolveResult) = write_solutions(filename, solutions(R))
+write_solutions(filename, R::Result) = write_solutions(filename, solutions(R))
+"""
+    write_parameters(filename, p)
+
+Write the parameters `p` to a text file. Use [`read_parameters`](@ref) to read it.
+"""
 write_parameters(filename, p::AbstractVector{<:Number}) = _write_points(filename, length(p), (p,))
 
 function _read_points(filename)
@@ -47,6 +60,11 @@ function _read_points(filename)
     end
 end
 
+"""
+    read_solutions(filename)
+
+Read the solutions from a file of [`write_solutions`](@ref).
+"""
 function read_solutions(filename)
     n, points = _read_points(filename)
     n == length(points) || throw(ArgumentError("incorrect solution count"))
@@ -54,6 +72,11 @@ function read_solutions(filename)
         throw(DimensionMismatch("inconsistent point dimensions"))
     points
 end
+"""
+    read_parameters(filename)
+
+Read the parameters from a file of [`write_parameters`](@ref).
+"""
 function read_parameters(filename)
     n, points = _read_points(filename)
     p = reduce(vcat, points; init = ComplexF64[])

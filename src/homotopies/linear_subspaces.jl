@@ -311,6 +311,32 @@ function Base.show(io::IO, L::LinearSubspace{T}) where {T}
     print(io, "LinearSubspace{", T, "}(dim=", dim(L), ", codim=", codim(L),
         ", ambient=", ambient_dim(L), is_linear(L) ? ", linear" : "", ")")
 end
+Base.show(io::IO, ::MIME"text/plain", L::LinearSubspace) = _print_block(io) do io
+    k = dim(L)
+    println(io, k, "-dimensional ", is_linear(L) ? "linear" : "affine", " subspace {x | A x = b} of ",
+        eltype(L) <: Real ? "ℝ" : "ℂ", "^", ambient_dim(L), ":")
+    _show_named_arrays(io, :A => L.A, :b => L.b)
+end
+Base.show(io::IO, d::ExtrinsicDescription) =
+    print(io, "ExtrinsicDescription(", size(d.A, 1), " equations in ", size(d.A, 2), " variables)")
+Base.show(io::IO, ::MIME"text/plain", d::ExtrinsicDescription) = _print_block(io) do io
+    println(io, "ExtrinsicDescription {x | A x = b}:")
+    _show_named_arrays(io, :A => d.A, :b => d.b)
+end
+Base.show(io::IO, d::IntrinsicDescription) =
+    print(io, "IntrinsicDescription(dimension ", size(d.Y, 2), " in ", size(d.Y, 1), " variables)")
+Base.show(io::IO, ::MIME"text/plain", d::IntrinsicDescription) = _print_block(io) do io
+    println(io, "IntrinsicDescription {Y v + u0}:")
+    _show_named_arrays(io, :Y => d.Y, :u0 => d.u0)
+end
+function _show_named_arrays(io::IO, arrays::Pair...)
+    ctx = IOContext(io, :limit => true, :compact => true)
+    for (name, M) in arrays
+        print(io, name, ": ")
+        show(ctx, MIME"text/plain"(), M)
+        println(io)
+    end
+end
 
 """
     coord_change(L::LinearSubspace, from, to, v)

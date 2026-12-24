@@ -108,7 +108,7 @@ end
 # Isometric cell-local Kantorovich convergence & cross-cell duplicate detector:
 # Compares pairs (i, k) across distinct binary gauges via exact `ldexp(z_k[j], e_{C_k, j} - e_{C_i, j})`.
 function _toric_gauged_duplicates!(
-    records::Vector{PathRecord},
+    records::Vector{PathResult},
     H::ToricHomotopy,
     dc::_ToricCellDupCache,
 )
@@ -225,7 +225,7 @@ end
 # Retrack a single gauged ToricHomotopy path with optional local complex detour fallback
 function _retrack_toric_path!(
     T::Tracker,
-    r::PathRecord,
+    r::PathResult,
     x0::ToricStartPoint,
     stage_idx::Int,
     detours::DetourOptions,
@@ -271,7 +271,7 @@ function _retrack_toric_path!(
     false
 end
 
-@noinline function _unscale_toric_qd!(r::PathRecord, ec::AbstractVector{Int})
+@noinline function _unscale_toric_qd!(r::PathResult, ec::AbstractVector{Int})
     y_qd = _ldexp_vec(r.x_ext::Vector{ComplexQD}, ec)
     @inbounds for j = 1:length(y_qd)
         r.x[j] = ComplexF64(y_qd[j])
@@ -284,7 +284,7 @@ end
 # followed by bit-exact `_ldexp_vec` unscaling into shared y-coordinates (skipped for cells
 # in `skip_unscale_cells` that carry their binary gauge into Stage 2).
 function _polish_and_unscale_toric_records!(
-    records::Vector{PathRecord},
+    records::Vector{PathResult},
     H::ToricHomotopy,
     dc::_ToricCellDupCache;
     skip_unscale_cells::Union{Nothing,BitVector} = nothing,
@@ -389,7 +389,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     seconds = Dict{Symbol,Float64}(:first => 0.0, :retrack => 0.0, :verify => 0.0,
         :endgame => 0.0, :certify => 0.0)
     if N == 0
-        return SolveResult(PathRecord[], Vector{Int}[], Int[], 0, Int[], seconds,
+        return Result(PathResult[], Vector{Int}[], Int[], 0, Int[], seconds,
             nothing, nothing, SingularCluster[], :none, :regular)
     end
 
@@ -444,7 +444,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     _polish_and_unscale_toric_records!(records, H1, dc; skip_unscale_cells)
     seconds[:retrack] += time() - t_ret0
 
-    SolveResult(records, conflicts, unsure, N, retracked, seconds,
+    Result(records, conflicts, unsure, N, retracked, seconds,
         nothing, nothing, SingularCluster[], :none, :regular)
 end
 

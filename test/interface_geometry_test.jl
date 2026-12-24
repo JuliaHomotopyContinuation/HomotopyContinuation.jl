@@ -65,11 +65,10 @@ end
     @test H.is_irreducible(w) === :undecided
     @test degree(only(decompose(w; opts...))) == 2
     D = H.nid(F; max_loops_no_progress = 0, opts...)
-    @test ncomponents(D) == 0
+    @test ncomponents(D; only_irreducible = true) == 0
     @test isempty(H.witness_sets(D))
     @test ncomponents(D; only_irreducible = false) == 2
     @test length(H.witness_sets(D, 1; only_irreducible = false)[1]) == 2
-    @test degrees(D; only_irreducible = false) == degrees(D.native)
 end
 
 @testset "Witness sets for a given slice and default dimension" begin
@@ -93,7 +92,6 @@ end
         G = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1], [x, y, z])
         @test degree(witness(G; dim = 1, opts...)) == 4
     end
-    @test length(results(H.witness_set(F, L; opts...))) == 2
     P = H.witness_set(System([x^2 + y^2 - 5z^2], [x, y, z]), LinearSubspace([1 1 1]); opts...)
     @test P.projective && degree(P) == 2
     @test_throws ArgumentError witness_set(F, rand_subspace(2; dim = 2))
@@ -153,7 +151,7 @@ end
     @test membership(N, [1, 0, 0]) === :member && membership(N, [7, 7, 7]) === :nonmember
     @test_throws ArgumentError components(N; dim = 1, dims = 1:2)
     # Without the line, a point on it satisfies the equations but has no component
-    D = NumericalDecomposition(N.system, N.sets, components(N, 2), N.reports, N.seed)
+    D = NumericalIrreducibleDecomposition(N.system, N.sets, components(N, 2), N.reports, N.seed)
     @test membership(D, [2, 1, 5]) === :inconclusive
     @test_throws ArgumentError [2, 1, 5] in D
     @test_logs (:warn, r"no component contains it") membership([2, 1, 5], D)

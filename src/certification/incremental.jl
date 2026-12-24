@@ -1,6 +1,6 @@
 export DistinctCertifiedSolutions, add_solution!, nduplicates
 
-_reindex_certificate(c, i) = Certificate(i, c.certified, c.real, c.precision,
+_reindex_certificate(c, i) = SolutionCertificate(i, c.certified, c.real, c.precision,
     c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness)
 
 """
@@ -32,7 +32,7 @@ function DistinctCertifiedSolutions(F::_StartSystemInput, p = nothing)
     sys = _unwrap_modelkit_system(F)
     length(sys.parameters) == (isnothing(p) ? 0 : length(p)) ||
         throw(DimensionMismatch("invalid parameter count"))
-    DistinctCertifiedSolutions(InterpretedSystem(sys), deepcopy(p), Certificate[],
+    DistinctCertifiedSolutions(InterpretedSystem(sys), deepcopy(p), SolutionCertificate[],
         _RootIndex(size(sys, 2)), Int[], 0, 0, false, nothing)
 end
 
@@ -40,6 +40,11 @@ Base.length(d::DistinctCertifiedSolutions) = length(d.roots)
 Base.show(io::IO, d::DistinctCertifiedSolutions) =
     print(io, "DistinctCertifiedSolutions with $(length(d)) distinct ",
         _plural("solution", length(d)))
+"""
+    nduplicates(d)
+
+The number of certified solutions that were equal to an earlier one.
+"""
 nduplicates(d::DistinctCertifiedSolutions) = d.duplicates
 nfailed(d::DistinctCertifiedSolutions) = d.failed
 distinctness_proven(d::DistinctCertifiedSolutions) = !d.undecided
@@ -112,13 +117,35 @@ end
 
 export stats, distinct_certified_solutions, distinct_certified_solutions!, ncertified_distinct
 
+"""
+    stats(d::DistinctCertifiedSolutions)
+
+The number of processed, distinct, repeated and not certified solutions.
+"""
 stats(d::DistinctCertifiedSolutions) = (processed = length(d) + nduplicates(d) + nfailed(d),
     certified_distinct = length(d), duplicates = nduplicates(d), not_certified = nfailed(d))
 
+"""
+    ncertified_distinct(d)
+
+The number of distinct certified solutions.
+"""
 ncertified_distinct(d::DistinctCertifiedSolutions) = length(d)
+"""
+    distinct_certified_solutions(F, xs, p = nothing; options...)
+
+Certify the solutions `xs` of `F(x; p) = 0` in batches and keep only the distinct ones. `xs` can be a
+lazy collection such as a [`ResultIterator`](@ref). Returns [`DistinctCertifiedSolutions`](@ref). The
+options are those of [`certify`](@ref).
+"""
 function distinct_certified_solutions(F, xs, p = nothing; kwargs...)
     distinct_certified_solutions!(DistinctCertifiedSolutions(F, p), xs; kwargs...)
 end
+"""
+    distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs; options...)
+
+Add the distinct certified solutions of `xs` to `d`. See [`distinct_certified_solutions`](@ref).
+"""
 function distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs;
         batch_size = 256, kwargs...)
     batch_size > 0 || throw(ArgumentError("expected a positive batch size"))

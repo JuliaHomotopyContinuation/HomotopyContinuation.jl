@@ -1,5 +1,10 @@
 export InterpretedHomotopy
 
+"""
+    InterpretedHomotopy(H::Homotopy)
+
+The homotopy `H` prepared for a fast numerical evaluation.
+"""
 mutable struct InterpretedHomotopy <: AbstractHomotopy
     homotopy::Homotopy
     cache::TapeCache

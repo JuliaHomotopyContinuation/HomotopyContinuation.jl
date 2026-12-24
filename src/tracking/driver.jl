@@ -3,10 +3,10 @@
 # the attempt log and for conflict checks before the expanded-budget stage.
 mutable struct RetryExtension{Tag}
     limits::TrackerOptions{Tag}
-    stop::Union{Nothing,PathResult}
+    stop::Union{Nothing,TrackerResult}
 end
 
-_can_extend(r::PathResult) = r.reason === :budget_progressing && r.t ≥ 0.5
+_can_extend(r::TrackerResult) = r.reason === :budget_progressing && r.t ≥ 0.5
 
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
@@ -54,7 +54,7 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
             Base.inferencebarrier(_init_escalate!)(T, st)::Bool)
     end
     if !init_ok
-        return PathResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
+        return TrackerResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
             st.factorizations, st.solves)
     end
     drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension)
@@ -640,7 +640,7 @@ function _line_result(T::Tracker, st::TrackState, status, steps_entry)
         _budget_stalled(st, opts, T.τ[], t_end, T.rung[], steps_entry)
     reason = _classify_exit_reason(status, x, T.s, stalled_now)
     chk_t, chk_x = _pick_checkpoint(st, status, t_end)
-    PathResult(status, x, t_end, accuracy, st.accepted,
+    TrackerResult(status, x, t_end, accuracy, st.accepted,
         st.rejected, st.factorizations, st.solves, x_ext,
         reason, st.cost_units, chk_t, chk_x, r_end)
 end

@@ -372,8 +372,8 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
         return false
     tracking = W.support
     intrinsic = alternate ? true : :auto
-    if alternate && length(tracking) > codim(W)
-        rows = _square_rows(tracking, codim(W), Random.Xoshiro(seed))
+    if alternate && length(tracking) > dim(W.slice)
+        rows = _square_rows(tracking, dim(W.slice), Random.Xoshiro(seed))
         tracking = System(rows, variables(tracking))
         C = certify(_sliced_system(tracking, L), [cert.solution])
         ncertified(C) == 1 || return false
@@ -406,8 +406,8 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
     for square in (false, true)
         V = W
         if square
-            length(W.support) > codim(W) || break
-            rows = _square_rows(W.support, codim(W), Random.Xoshiro(seed))
+            length(W.support) > dim(W.slice) || break
+            rows = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
             F = System(rows, variables(W.support))
             C = certify(_sliced_system(F, W.slice), W.points; workers = 1)
             ndistinct_certified(C) == degree(W) && distinctness_proven(C) || break

@@ -455,7 +455,7 @@ function _find_smooth_variety_point(
 end
 
 @noinline _polish_pair_arb_cert(cc::CertifyCache, x::Vector{ComplexF64},
-        p0::Vector{ComplexF64})::Certificate =
+        p0::Vector{ComplexF64})::SolutionCertificate =
     certify_endpoint!(cc, x, p0, 1; level = :full, max_precision = 256)
 
 # Polish `x0` at fixed `p0` with DD-residual Newton, verify regularity (`cond(Jx) < cond_cap`),
@@ -504,7 +504,7 @@ function _polish_and_verify_pair(
     if strict_cert
         cert = certify_endpoint!(cc, x, p0, 1; level = :mild, pre_refined = true)
         if !is_certified(cert)
-            cert = Base.inferencebarrier(_polish_pair_arb_cert)(cc, x, p0)::Certificate
+            cert = Base.inferencebarrier(_polish_pair_arb_cert)(cc, x, p0)::SolutionCertificate
         end
         is_certified(cert) || return nothing
         copyto!(x, cert.solution)

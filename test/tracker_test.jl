@@ -1,3 +1,4 @@
+using HomotopyContinuation: set_scale!
 @testset "tracker" begin
     @var x y a b
     F = System([x^2 + y^2 - a, x * y - b], [x, y], [a, b])
@@ -193,7 +194,7 @@
             HomotopyContinuation.set_segment!(T2.seg, H, 0.5im, 0.25)
             HomotopyContinuation.set_remaining!(T2.seg, H, 0.8)
             resumed = HomotopyContinuation.drive_line(T, prefix, T.options.max_steps, Val(false))
-            @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(PathResult))
+            @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(TrackerResult))
         end
     end
     @testset "lazy extended buffers" begin
@@ -562,7 +563,7 @@ end
     for path in (:linear, :arc)
         Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
         T = Tracker(Hpath; options = opts)
-        sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, length(starts)))
+        sink = HC.MonodromyBatchSink(Vector{TrackerResult}(undef, length(starts)))
         HC.batch_track_chunk!(HC.BatchWorkspace(Hpath), T, sink, starts,
             eachindex(starts), 1.0, 0.0, opts.max_steps, false)
         @test !is_success(sink.results[4])
@@ -593,7 +594,7 @@ end
     H = ParameterHomotopy(F, [1], [1e6]; path = :geometric)
     start = ComplexF64[1]
     run(o) = track(Tracker(H; options = o), start; to = 0.1)
-    same(a, b) = all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(PathResult))
+    same(a, b) = all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(TrackerResult))
     full = run(TrackerOptions())
     @test is_success(full)
     n = full.accepted_steps + full.rejected_steps
@@ -606,7 +607,7 @@ end
         for limits in (HomotopyContinuation._expanded_limits(o), TrackerOptions(; max_steps = n - 1))
             a, b = HomotopyContinuation._retry_with_extension(Tracker(H; options = o), start, 0.1, limits)
             @test same(a, original)
-            @test b isa PathResult
+            @test b isa TrackerResult
             @test a.x !== b.x
             @test same(b, run(limits))
             @test b.status === (limits.max_steps == n - 1 ? :max_steps : :success)

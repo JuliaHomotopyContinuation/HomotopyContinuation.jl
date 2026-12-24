@@ -42,12 +42,14 @@ end
     move_slice(W, L; seed=0, threading=true, checkpoints=nothing)
 
 Track the witnesses to a new slice. Require one distinct regular endpoint
-per start. An incomplete move throws an error and leaves `W` unchanged.
+per start. An incomplete move throws an error and leaves `W` unchanged. If `W` is projective,
+`L` must be a linear subspace without constant terms.
 """
 Base.@nospecializeinfer function move_slice(W::WitnessSet, L::LinearSubspace; seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-    certify_overdetermined::Bool = isnothing(W.square))
+    certify_overdetermined::Bool = isnothing(W.square), show_progress::Bool = false)
+    W.projective && !is_linear(L) && _affine_slice_error()
     _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision, certify_overdetermined)
 end
 
@@ -71,7 +73,8 @@ Base.@nospecializeinfer function sample(@nospecialize(W); seed::Integer = 0, kwa
     slice = _random_slice(W, rng)
     move_slice(W, slice...; seed = rand(rng, UInt64), kwargs...)
 end
-_random_slice(W::WitnessSet, rng) = (rand_subspace(ambient_dim(W); codim = dim(W), rng),)
+_random_slice(W::WitnessSet, rng) =
+    (rand_subspace(ambient_dim(W); codim = dim(W), affine = !W.projective, rng),)
 
 # Every point in a positive-dimensional component is non-isolated.
 # A uniqueness box of the unsliced equations can exclude the query even
@@ -87,7 +90,7 @@ function _isolated_query(W, y)
     inside([CDisk(z, 0.0) for z in y], c.uniqueness)
 end
 
-@inline function _membership_check_record(r::PathRecord, x_amb::Vector{ComplexF64},
+@inline function _membership_check_record(r::PathResult, x_amb::Vector{ComplexF64},
         chk::_OnSystemChecker, @nospecialize(near), tol::Float64)
     r.reverse in (:mismatch, :failed) && return (false, false)
     if is_success(r) && _on_system(chk, x_amb)
@@ -207,7 +210,8 @@ Test whether the point `x` lies on the variety of `W`. A point off the equations
 a path ends at `x`. It is `:nonmember` if every path arrives and none ends at `x`, provided
 that `W` passes the trace test. Otherwise the result is `:inconclusive`: a path failed, or
 witness points are missing. HomotopyContinuation runs the trace test if `W` has no result
-for it. `assume_complete = true` skips this check. The tolerance `tol` is numerical. No
+for it. For a projective variety every nonzero multiple of `x` gives the same result.
+`assume_complete = true` skips this check. The tolerance `tol` is numerical. No
 equality proof follows from a close match.
 """
 Base.@nospecializeinfer function membership(W::WitnessSet, @nospecialize(x::AbstractVector);
@@ -217,6 +221,8 @@ Base.@nospecializeinfer function membership(W::WitnessSet, @nospecialize(x::Abst
     length(x) == ambient_dim(W) || throw(DimensionMismatch("invalid point dimension"))
     tol_f = Float64(tol)
     tol_f > 0 && all(isfinite, x) || throw(ArgumentError("expected finite point and positive tolerance"))
+    x = _on_chart(W, x)
+    isnothing(x) && return :inconclusive
     with_single_blas_thread() do
         _membership_impl(W, _Point(x), assume_complete, tol_f, UInt64(seed), workers, checkpoints,
             checkpoint_revision)
@@ -315,17 +321,17 @@ function Base.in(x::AbstractVector{<:Number}, W::WitnessSet)
 end
 
 """
-    membership(D::NumericalDecomposition, x; ...)
+    membership(D::NumericalIrreducibleDecomposition, x; ...)
 
 Return `:member` if a component of `D` contains the point `x`, `:nonmember` if no component
 contains it, and `:inconclusive` if a test is not decided. The result is also
 `:inconclusive` if `x` satisfies the equations and no component contains it. Then `D` does
 not contain all components, for example because of `max_codim`.
 """
-membership(D::NumericalDecomposition, x::AbstractVector{<:Number}; kwargs...) =
+membership(D::NumericalIrreducibleDecomposition, x::AbstractVector{<:Number}; kwargs...) =
     first(_locate(D, x; first_only = true, kwargs...))
 
-function _locate(D::NumericalDecomposition, x; first_only = false, tol::Real = 1e-8, kwargs...)
+function _locate(D::NumericalIrreducibleDecomposition, x; first_only = false, tol::Real = 1e-8, kwargs...)
     length(x) == nvariables(D.system) || throw(DimensionMismatch("invalid point dimension"))
     hits, undecided = WitnessSet[], 0
     for W in D
@@ -336,13 +342,14 @@ function _locate(D::NumericalDecomposition, x; first_only = false, tol::Real = 1
         first_only && return :member, hits, undecided
     end
     isempty(hits) || return :member, hits, undecided
-    missed = ModelKit.is_polynomial(D.system) && _on_system(D.system, x; tol)
+    y = _on_chart(D.system, x)
+    missed = ModelKit.is_polynomial(D.system) && (isnothing(y) || _on_system(D.system, y; tol))
     undecided > 0 || missed ? :inconclusive : :nonmember, hits, undecided
 end
 
 """
-    membership(point, D::NumericalDecomposition; ...)
-    membership(points, D::NumericalDecomposition; ...)
+    membership(point, D::NumericalIrreducibleDecomposition; ...)
+    membership(points, D::NumericalIrreducibleDecomposition; ...)
 
 Return the components of `D` that contain the point as a vector of witness sets. For a
 vector of points, return one such vector for each point. A warning tells you if a test was
@@ -350,13 +357,13 @@ inconclusive. `point in D` returns a Boolean and throws an error in this case.
 
 ```julia
 @var x y
-D = nid([x * y])
+D = nid([x * y]; projective = false)
 membership([0, 0], D) # both lines
 membership([0, 3], D) # the line x = 0
 [1, 1] in D           # false
 ```
 """
-function membership(x::AbstractVector{<:Number}, D::NumericalDecomposition; workers = nothing,
+function membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition; workers = nothing,
         threading = nothing, kwargs...)
     status, hits, undecided = _locate(D, x; workers = _worker_count(workers, threading), kwargs...)
     if undecided > 0
@@ -366,9 +373,9 @@ function membership(x::AbstractVector{<:Number}, D::NumericalDecomposition; work
     end
     hits
 end
-membership(xs::AbstractVector{<:AbstractVector}, D::NumericalDecomposition; kwargs...) =
+membership(xs::AbstractVector{<:AbstractVector}, D::NumericalIrreducibleDecomposition; kwargs...) =
     [membership(x, D; kwargs...) for x in xs]
-function Base.in(x::AbstractVector{<:Number}, D::NumericalDecomposition)
+function Base.in(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition)
     status = membership(D, x)
     status === :inconclusive ? _membership_error() : status === :member
 end
@@ -394,11 +401,11 @@ end
 Base.@nospecializeinfer @noinline function _retry_partition_impl(W::WitnessSet,
     @nospecialize(first), seed::UInt64, certified_tracking::Bool, max_loops_no_progress::Int,
     workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64)
-    square = !certified_tracking && length(W.support) > codim(W)
+    square = !certified_tracking && length(W.support) > dim(W.slice)
     system = W.support
     retry_seed = xor(seed, 0x7d826a2745d19b31)
     if square
-        fixed = _square_rows(W.support, codim(W), Random.Xoshiro(seed))
+        fixed = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
         system = System(fixed, variables(W.support))
         F, p = _slice_equations(system, W.slice)
         C = certify(F, W.points, p; workers)
@@ -609,7 +616,7 @@ to keep the original labels. Certified tracking never adds numerical points.
 Set `conjugation = false` to use ordinary loops and two trace translations
 for all numerical partitions. See [`monodromy_decompose!`](@ref).
 """
-Base.@nospecializeinfer function decompose(D::NumericalDecomposition;
+Base.@nospecializeinfer function decompose(D::NumericalIrreducibleDecomposition;
         @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
@@ -627,7 +634,7 @@ Base.@nospecializeinfer function decompose(D::NumericalDecomposition;
         Float64(trace_tol), mlnp, certify_overdetermined)
 end
 
-Base.@nospecializeinfer @noinline function _decompose_entry(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _decompose_entry(D::NumericalIrreducibleDecomposition,
     @nospecialize(progress), workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     certified_tracking::Bool, retry::Bool, recover::Bool, conjugation::Bool, trace_tol::Float64,
     max_loops_no_progress::Int, certify_overdetermined::Bool)
@@ -639,7 +646,7 @@ Base.@nospecializeinfer @noinline function _decompose_entry(D::NumericalDecompos
     end
 end
 
-Base.@nospecializeinfer @noinline function _decompose_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _decompose_impl(D::NumericalIrreducibleDecomposition,
     workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, certified_tracking::Bool,
     retry::Bool, recover::Bool, conjugation::Bool, trace_tol::Float64, max_loops_no_progress::Int,
     certify_overdetermined::Bool)
@@ -657,7 +664,7 @@ Base.@nospecializeinfer @noinline function _decompose_impl(D::NumericalDecomposi
         append!(out, parts)
         push!(reports, (; stage = :partition, dimension = dim(W), result = info))
     end
-    NumericalDecomposition(D.system, sets, out, reports, D.seed)
+    NumericalIrreducibleDecomposition(D.system, sets, out, reports, D.seed)
 end
 
 Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Integer = 0,
@@ -672,7 +679,7 @@ Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Integer = 0,
         progress = show_progress
     end
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    D = NumericalDecomposition(W.system, [W], WitnessSet[], NamedTuple[], UInt64(seed))
+    D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[], UInt64(seed))
     _decompose_entry(D, progress, _worker_count(workers, threading), checkpoints,
         checkpoint_revision, certified_tracking, retry, recover, conjugation,
         Float64(trace_tol), mlnp, certify_overdetermined)
@@ -696,7 +703,7 @@ Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; see
     tol = Float64(trace_tol)
     out = WitnessSet[]
     for W in sets
-        D = NumericalDecomposition(W.system, [W], WitnessSet[], NamedTuple[], s)
+        D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[], s)
         append!(out, components(_decompose_entry(D, progress, nw, checkpoints, checkpoint_revision,
             certified_tracking, retry, recover, conjugation, tol, mlnp, certify_overdetermined)))
     end
@@ -728,7 +735,7 @@ function _restrict_rational_domain(D, original)
         push!(sets, _witness_subset(original, W.support, W.slice, W.points,
             W.certification, findall(keep), coverage))
     end
-    NumericalDecomposition(original, sets, WitnessSet[], reports, D.seed)
+    NumericalIrreducibleDecomposition(original, sets, WitnessSet[], reports, D.seed)
 end
 
 # Only `:slices` has these options.
@@ -740,7 +747,25 @@ _default_nid_method(; dimensions = nothing, start_system = :total_degree, endgam
     numerical_irreducible_decomposition(F; method=:u_regeneration, seed=0, certify_overdetermined=false, ...)
     nid(F; ...)
 
-Compute a numerical decomposition of the reduced affine zero set. Inspect
+Compute a numerical decomposition of the reduced zero set.
+
+If all equations are homogeneous, the variety lies in projective space, and all dimensions are
+projective. Then the solutions are representatives on a random affine chart. Use
+`projective = false` to decompose the affine cone.
+
+```julia-repl
+julia> @var x y z;
+
+julia> degrees(nid([x^2 + y^2 - z^2]))
+Dict{Int64, Vector{Int64}} with 1 entry:
+  1 => [2]
+
+julia> degrees(nid([x^2 + y^2 - z^2]; projective = false))
+Dict{Int64, Vector{Int64}} with 1 entry:
+  2 => [2]
+```
+
+Inspect
 `reports` for unresolved paths and `trace_status` on each returned group.
 The default `method=:u_regeneration` intersects with one equation after the other, see
 [arXiv:2608.01966](https://arxiv.org/abs/2608.01966). `:regeneration` does the same with
@@ -774,7 +799,9 @@ excluded or unresolved points. Degrees refer to the polynomial closure.
 `progress=:auto` displays stages on an interactive stderr. Pass `false` for
 silence, an IO for a log, `TerminalProgress` for a custom panel, or a
 one-argument function for events. Set `max_loops_no_progress` to fix the
-stagnation limit for both partition attempts (default 15, up to 30 on retry).
+stagnation limit for both partition attempts (default 15, up to 30 on retry). It can also be
+given as `monodromy_options = (; max_loops_no_progress = 10)`. There is only one progress display,
+so `show_monodromy_progress` has no effect.
 """
 Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospecialize(F);
     @nospecialize(method::Union{Nothing,Symbol} = nothing), seed::Integer = 0,
@@ -791,7 +818,10 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
     batch_size::Int = 64, max_codim::Integer = typemax(Int),
     @nospecialize(endgame_options = :auto), @nospecialize(order = nothing),
     @nospecialize(sorted::Union{Bool,Symbol} = true),
-    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
+    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
+    @nospecialize(projective::Union{Bool,Symbol} = :auto),
+    @nospecialize(monodromy_options = (;)), @nospecialize(show_monodromy_progress = nothing), kwargs...)
+    _no_more_keywords(:nid, numerical_irreducible_decomposition, kwargs)
     progress_opt = _progress_option(progress, show_progress)
     nw = _worker_count(workers, threading)
     method = something(method, _default_nid_method(; dimensions, start_system, endgame_options))
@@ -802,8 +832,14 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospeciali
         method === :slices || (order = sorted === false ? :input : :randomized)
     end
     F_sys = F isa ModelKit.Symbolic ? System([F]) : (F isa AbstractVector{<:ModelKit.Symbolic} || F isa AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}) ? System(F) : F
+    if hasproperty(monodromy_options, :max_loops_no_progress) && isnothing(max_loops_no_progress)
+        max_loops_no_progress = monodromy_options.max_loops_no_progress
+    end
+    hasproperty(monodromy_options, :trace_tol) && (trace_tol = monodromy_options.trace_tol)
+    F_sys = _projective_system(F_sys, projective, seed, target_parameters)
+    max_codim, fixed_rows = _chart_options(F_sys, max_codim, fixed_rows)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    _nid_entry(F_sys, progress_opt, method, UInt64(seed), target_parameters, nw, checkpoints,
+    _nid_entry(F_sys, progress_opt, method, UInt64(seed), nothing, nw, checkpoints,
         checkpoint_revision, certified_tracking, certify_overdetermined, Float64(trace_tol),
         mlnp, retry, recover, conjugation, fixed_rows, verify, start_system, Int(max_paths),
         _normalize_dimensions(dimensions), batch_size, Int(max_codim), endgame_options, order,

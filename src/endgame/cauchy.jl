@@ -474,7 +474,7 @@ Base.@nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::A
 end
 
 Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
-        r_e::Float64, res::PathResult, allow_endgame_detour::Bool; check_reg::Bool = true,
+        r_e::Float64, res::TrackerResult, allow_endgame_detour::Bool; check_reg::Bool = true,
         confirm_valid::Bool = true)
     o = E.options
     use_chart = _has_charts(E)
@@ -612,7 +612,7 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
         chk_t = isfinite(st.chk_t2) ? st.chk_t2 : st.chk_t1
         chk_x = isfinite(st.chk_t2) ? copy(st.chk_x2) :
                 isfinite(st.chk_t1) ? copy(st.chk_x1) : nothing
-        res_max = PathResult(:max_steps, copy(st.x), 1.0 - st.r, NaN,
+        res_max = TrackerResult(:max_steps, copy(st.x), 1.0 - st.r, NaN,
             st.accepted, st.rejected, st.factorizations, st.solves,
             x_ext_max, :budget_progressing, st.cost_units, chk_t, chk_x)
         return _regular_only_result(E, x_in, x, r_e, res_max, allow_endgame_detour;
@@ -704,7 +704,7 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
         @nospecialize(prefix), confirm_valid::Bool, defer_singular::Bool,
         allow_endgame_detour::Bool)::EndgameResult
     o = E.options
-    if prefix isa PathResult
+    if prefix isa TrackerResult
         if o.confirm !== :none && _is_straight_reanchor_candidate(prefix)
             recovered = _restart_finish!(E, prefix, r_e)
             recovered === nothing || return recovered
@@ -754,7 +754,7 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
     # chart rescue so huge or tightly-clustered regular roots are NEVER lost while singular
     # and diverging paths drop immediately.
     if !o.run_puiseux && !o.run_cauchy
-        prefix isa PathResult && return _regular_only_result(E, x_in, x, r_e, prefix,
+        prefix isa TrackerResult && return _regular_only_result(E, x_in, x, r_e, prefix,
             allow_endgame_detour; check_reg = false, confirm_valid)
         use_chart = _has_charts(E)
         is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
@@ -842,7 +842,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
     # E.finish for its own probes, so this tracker keeps its own SegmentState and can
     # later resume the identical chord without touching E.homotopy.
     prefix = if prefix_in !== :compute
-        prefix_in::Union{Nothing,PathResult,TrackState}
+        prefix_in::Union{Nothing,TrackerResult,TrackState}
     elseif _can_resume_finish(o)
         set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
         extended = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
@@ -855,7 +855,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
         f === nothing || return f
     else
         E.steps += _path_steps(prefix)
-        if prefix isa PathResult && !skip_regular_finish
+        if prefix isa TrackerResult && !skip_regular_finish
             f = regular_finish(E, prefix, E.confirm)
             if f !== nothing
                 @endgame_route E finish
@@ -875,7 +875,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
 end
 
 """
-    track_endgame(E::Endgame, x₀) -> (PathResult, EndgameResult or nothing)
+    track_endgame(E::Endgame, x₀) -> (TrackerResult, EndgameResult or nothing)
 
 Track the start solution `x₀` to the boundary and run the endgame from there (`nothing`
 if tracking to the boundary failed).

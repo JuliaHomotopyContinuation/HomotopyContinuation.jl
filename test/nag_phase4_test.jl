@@ -55,7 +55,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         bad_info = merge(D_two.reports[part_rep].result, (; components = bad_groups, verified = [true, true]))
         bad_reps = copy(D_two.reports)
         bad_reps[part_rep] = merge(bad_reps[part_rep], (; result = bad_info))
-        D_scrambled = NumericalDecomposition(D_two.system, D_two.sets, D_two.components, bad_reps, D_two.seed)
+        D_scrambled = NumericalIrreducibleDecomposition(D_two.system, D_two.sets, D_two.components, bad_reps, D_two.seed)
         xc_bad = cross_check(D_scrambled; checks = (:degree_slice,), seed = 31)
         @test !xc_bad.passed
         @test xc_bad.results[1].severity === :contradiction
@@ -118,7 +118,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         ug_idx = findlast(r -> r.stage === :u_regeneration && haskey(r, :starts), D_ug.reports)
         reps_col = copy(D_ug.reports)
         reps_col[ug_idx] = merge(reps_col[ug_idx], (; collisions = [1], coverage = :partial))
-        D_col = NumericalDecomposition(D_ug.system, D_ug.sets, D_ug.components, reps_col, D_ug.seed)
+        D_col = NumericalIrreducibleDecomposition(D_ug.system, D_ug.sets, D_ug.components, reps_col, D_ug.seed)
         rep_col = repair_decomposition(D_col; max_rounds = 2, seed = 59)
         @test rep_col.initial_status === :loss
         @test rep_col.final_status === :clean
@@ -139,7 +139,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         W_c7, rep_c7 = HomotopyContinuation._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
             start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
-        D_c7 = NumericalDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
+        D_c7 = NumericalIrreducibleDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
             WitnessSet[], NamedTuple[rep_c7], UInt64(17))
         rep_sing = repair_decomposition(D_c7; max_rounds = 2, seed = 61)
         @test rep_sing.initial_status === :needs_resolution
@@ -152,7 +152,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         c_idx = findfirst(r -> r.stage === :containment, D_ih.reports)
         reps_torn = copy(D_ih.reports)
         reps_torn[c_idx] = merge(reps_torn[c_idx], (; torn = true))
-        D_torn = NumericalDecomposition(D_ih.system, D_ih.sets, D_ih.components, reps_torn, D_ih.seed)
+        D_torn = NumericalIrreducibleDecomposition(D_ih.system, D_ih.sets, D_ih.components, reps_torn, D_ih.seed)
         rep_torn = repair_decomposition(D_torn; max_rounds = 2, seed = 67)
         @test rep_torn.initial_status === :contradiction
         @test rep_torn.final_status === :clean
@@ -213,7 +213,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # 4. Self-heal a FUSED component (two degree-2 parabolas mistakenly grouped as 1 degree-4 component)
         W_fused = only(nid(F_two; method = :slices, seed = 31, progress = false).sets)
-        D_fused = NumericalDecomposition(F_two, [W_fused], [W_fused], NamedTuple[], UInt64(31))
+        D_fused = NumericalIrreducibleDecomposition(F_two, [W_fused], [W_fused], NamedTuple[], UInt64(31))
         vr_fused = verify_decomposition(D_fused; level = :paranoid, seed = 89)
         @test vr_fused.status === :repaired_and_verified
         @test sort(degree.(components(vr_fused.decomposition))) == [2, 2]

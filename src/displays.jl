@@ -168,8 +168,9 @@ function Base.show(io::IO, ::MIME"text/plain", W::WitnessSet)
     _print_block(io) do io
         _print_header(io, sprint(show, W))
         vars = variables(W.system)
-        println(io, "• system: ", _count_string(length(W.system), "equation"), " in ",
+        println(io, "• system: ", _count_string(length(system(W)), "equation"), " in ",
             _count_string(length(vars), "variable"), " (", _short_list(string.(vars)), ")")
+        W.projective && println(io, "• projective variety: the points are on a random affine chart")
         println(io, "• slice: ", _count_string(dim(W), "linear equation"))
         W.coverage === :partial &&
             _println_warning(io, "• some paths failed: witness points may be missing")

@@ -44,6 +44,20 @@ nreal_certified(s::CertificationSummary) = s.real
 ndistinct_certified(s::CertificationSummary) = s.distinct
 ndistinct_real_certified(s::CertificationSummary) = s.distinct_real
 nfailed(s::CertificationSummary) = s.failed
+export nnotcertified, certificate_index
+"""
+    nnotcertified(C)
+
+The number of given solutions that could not be certified.
+"""
+nnotcertified(s::CertificationSummary) = s.failed
+nnotcertified(C::CertificationResult) = length(certificates(C)) - ncertified(C)
+"""
+    certificate_index(c::SolutionCertificate)
+
+The index of the solution that `c` belongs to in the list given to [`certify`](@ref).
+"""
+certificate_index(c::SolutionCertificate) = c.index
 nduplicates(s::CertificationSummary) = s.certified - s.distinct
 distinctness_proven(s::CertificationSummary) = !s.undecided
 
@@ -54,11 +68,11 @@ struct _RootStore
     dimension::Int
     capacity::Int
     offsets::Vector{Int64}
-    recent::Vector{Certificate}
+    recent::Vector{SolutionCertificate}
 end
 Base.length(r::_RootStore) = length(r.offsets) + length(r.recent)
 
-function Base.push!(r::_RootStore, c::Certificate)
+function Base.push!(r::_RootStore, c::SolutionCertificate)
     if length(r.recent) == r.capacity
         seekend(r.io)
         for old in r.recent
@@ -82,11 +96,11 @@ end
 function Base.getindex(r::_RootStore, i::Int)
     i > length(r.offsets) && return r.recent[i-length(r.offsets)]
     seek(r.io, r.offsets[i])
-    read(r.io, Bool) && return Serialization.deserialize(r.io)::Certificate
+    read(r.io, Bool) && return Serialization.deserialize(r.io)::SolutionCertificate
     index, real, precision = read(r.io, Int), read(r.io, Bool), read(r.io, Int)
     enc = read!(r.io, Vector{CDisk}(undef, r.dimension))
     uniq = read!(r.io, similar(enc))
-    Certificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
+    SolutionCertificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
 end
 
 @inline function _kd_store_coord(r::_RootStore, id::Int, ax::Int32)::Float64
@@ -117,7 +131,7 @@ function _kd_snapshot(r::_RootStore, pts::Vector{Int32}, lo::Int, hi::Int)
         ids[i] = pts[lo + i - 1]
     end
     sort!(ids)
-    certs = Vector{Certificate}(undef, cnt)
+    certs = Vector{SolutionCertificate}(undef, cnt)
     id_to_pos = Dict{Int32,Int}()
     sizehint!(id_to_pos, cnt)
     @inbounds for i = 1:cnt
@@ -155,7 +169,7 @@ Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F)
     options = (; level, max_precision, refine_solution, real_system = is_real_cert_system(F, p))
     if summary
         return mktemp() do _, io
-            store = _RootStore(io, size(F, 2), batch_size, Int64[], Certificate[])
+            store = _RootStore(io, size(F, 2), batch_size, Int64[], SolutionCertificate[])
             d = DistinctCertifiedSolutions(F, p, store, _RootIndex(size(F, 2)), Int[], 0, 0, false)
             _certify_batches(xs, p, caches, options, batch_size, d, show_progress)
         end
@@ -171,7 +185,7 @@ _cert_candidates(xs) = xs
 Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @nospecialize(p),
         @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
         show_progress::Bool)
-    cs = Certificate[]
+    cs = SolutionCertificate[]
     real = 0
     real_ids = BitSet()
     ncert = nreal_cert = nfailed = 0

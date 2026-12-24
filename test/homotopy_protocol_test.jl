@@ -1,6 +1,6 @@
 module _HomotopyProtocolTest
     using HomotopyContinuation, HomotopyContinuation.ModelKit
-    using HomotopyContinuation: ComplexDF64, ComplexQD
+    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractSolverHomotopy, set_scale!
 
     # General non-parameter homotopy H(x, c) = γ * c * G(x) + (1 - c) * F(x)
     # where c = 1 is the start system G(x) = 0 and c = 0 is the target system F(x) = 0.

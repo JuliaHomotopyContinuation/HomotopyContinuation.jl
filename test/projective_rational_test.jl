@@ -52,7 +52,7 @@ end
     @test all(q -> abs(q[2]-1) > 1e-8 && norm(F(q), Inf) < 1e-7, V.points)
     @test ncertified(certification(V)) == 16
     @test isempty(intersect_hypersurface(W, y-1).sets)
-    L = witness_set(System([y], [x,y]); dim = 1)
+    L = witness_set(System([y], [x,y]); dim = 1, projective = false)
     U = intersect_hypersurface(L, (x^2-1)/(x-1))
     @test only(only(U.sets).points) ≈ [-1,0]
 end

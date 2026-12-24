@@ -1,4 +1,4 @@
-@reexport module ModelKit
+module ModelKit
 
 export @var,
     @unique_var,

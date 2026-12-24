@@ -183,7 +183,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         H = HomotopyContinuation
         # Cone over the twisted cubic: three equations of codimension two
         F = System([x * z - y^2, x * w - y * z, y * w - z^2], [x, y, z, w])
-        D = nid(F; seed = 3, progress = false)
+        D = nid(F; projective = false, seed = 3, progress = false)
         info = last(r for r in D.reports if r.stage === :partition).result
         @test degrees(D) == Dict(2 => [3]) && info.merges_certified
         @test all(m -> m.certified && m.method === :certified_subsystem, info.merge_loops)
@@ -307,7 +307,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test membership(W_node, [0.0, 0.0]) === :member
 
         # Singular vertex of a cone must return :member.
-        W_cone = witness_set(System([x^2 + y^2 - z^2], [x, y, z]); dim = 2, seed = 17)
+        W_cone = witness_set(System([x^2 + y^2 - z^2], [x, y, z]); dim = 2, projective = false, seed = 17)
         @test membership(W_cone, [0.0, 0.0, 0.0]) === :member
 
         # :unconfirmed_infinity is NOT treated as a resolved path, and distinguishes
@@ -322,7 +322,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Clean intersect_witness_sets reports zero contradictions.
         Wc = witness_set(System([x^2 + y^2 - 1], [x, y]); dim = 1, seed = 17)
-        Wl = witness_set(System([y], [x, y]); dim = 1, seed = 17)
+        Wl = witness_set(System([y], [x, y]); dim = 1, projective = false, seed = 17)
         res = HomotopyContinuation._intersect_witness_sets_report(Wc, Wl; seed = 17)
         @test length(res.components) == 2
         @test isempty(res.contradictions)
@@ -385,7 +385,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             k = findfirst(r -> get(r, :leg, 0) == leg, D.reports)
             reps = copy(D.reports)
             reps[k] = merge(reps[k], (; collisions = [2], coverage = :partial))
-            rt = retrack(NumericalDecomposition(D.system, D.sets, D.components, reps, D.seed), k)
+            rt = retrack(NumericalIrreducibleDecomposition(D.system, D.sets, D.components, reps, D.seed), k)
             @test rt.recovered == [2]
             @test only(rt.new_points) ≈ [r.x for b in D.reports[k].result for r in b.records][2]
         end
@@ -398,7 +398,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             @test [sort(degree.(components(D_ug, d))) for d in (2, 1, 0)] == [[2], [4, 4], ones(Int, 8)]
         end
         for method in (:u_regeneration, :regeneration), seed in 1:20
-            D_p = nid(example(:planes); method, seed, progress = false)
+            D_p = nid(example(:planes); projective = false, method, seed, progress = false)
             @test [(dim(W), degree(W)) for W in D_p.components] == [(2, 1), (2, 1)]
         end
 
@@ -492,7 +492,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             whole_trace_error = 1e-30, tracked_paths = 10, loops = 1,
             merge_loops = NamedTuple[], trace_unions = unions4,
             merges_certified = false, certified_merge_paths = 0, rejected_jumps = 0))
-        D_tu = NumericalDecomposition(F4, [W_base], [W_tu], NamedTuple[fake_part], UInt64(17))
+        D_tu = NumericalIrreducibleDecomposition(F4, [W_base], [W_tu], NamedTuple[fake_part], UInt64(17))
         diag_tu = diagnose(D_tu)
         @test diag_tu.status === :recovered
         @test any(e -> e.action === :combinatorial_trace_union && e.outcome === :trace_union, diag_tu.events)

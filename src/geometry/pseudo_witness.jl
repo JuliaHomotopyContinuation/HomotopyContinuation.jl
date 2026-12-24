@@ -446,7 +446,7 @@ function _param_pullback_slice_rows(π::AbstractProjectionMap, d::Int, vars::Vec
     end
 end
 
-# Interval-arithmetic projection of an upstairs certified box `c::Certificate` -> `(box::Vector{CDisk}, ok::Bool)`.
+# Interval-arithmetic projection of an upstairs certified box `c::SolutionCertificate` -> `(box::Vector{CDisk}, ok::Bool)`.
 # For `RationalMap`, `ok == false` if any denominator enclosure contains 0 (potential pole).
 function _acb_vec_to_cballs(V::AcbRefVector)
     m = length(V)
@@ -466,7 +466,7 @@ function _acb_vec_to_cballs(V::AcbRefVector)
     out
 end
 
-function _project_cert_box(π::LinearProjection, c::Certificate; prec::Int = 192)
+function _project_cert_box(π::LinearProjection, c::SolutionCertificate; prec::Int = 192)
     is_certified(c) || return nothing, false
     n = source_dim(π)
     m = target_dim(π)
@@ -491,7 +491,7 @@ function _project_cert_box(π::LinearProjection, c::Certificate; prec::Int = 192
     _acb_vec_to_cballs(Y), true
 end
 
-function _project_cert_box(π::PolynomialMap, c::Certificate;
+function _project_cert_box(π::PolynomialMap, c::SolutionCertificate;
         interp_acb = nothing, prec::Int = 192)
     is_certified(c) || return nothing, false
     n = source_dim(π)
@@ -508,7 +508,7 @@ function _project_cert_box(π::PolynomialMap, c::Certificate;
     _acb_vec_to_cballs(Y), true
 end
 
-function _project_cert_box(π::RationalMap, c::Certificate;
+function _project_cert_box(π::RationalMap, c::SolutionCertificate;
         num_acb = nothing, den_acb = nothing, prec::Int = 192)
     is_certified(c) || return nothing, false
     n = source_dim(π)
@@ -534,7 +534,7 @@ function _project_cert_box(π::RationalMap, c::Certificate;
     _acb_vec_to_cballs(Y), true
 end
 
-function _project_cert_boxes(π::AbstractProjectionMap, certs::AbstractVector{Certificate};
+function _project_cert_boxes(π::AbstractProjectionMap, certs::AbstractVector{SolutionCertificate};
         prec::Int = 192, workers::Int = 1)
     K = length(certs)
     boxes = Vector{Union{Nothing,Vector{CDisk}}}(undef, K)
@@ -818,10 +818,10 @@ end
     ProjectedDecomposition
 
 Collection of `PseudoWitnessSet`s obtained by projecting a reducible or
-mixed-dimension `NumericalDecomposition` under a map `π`.
+mixed-dimension `NumericalIrreducibleDecomposition` under a map `π`.
 """
 struct ProjectedDecomposition
-    source::NumericalDecomposition
+    source::NumericalIrreducibleDecomposition
     map::AbstractProjectionMap
     components::Vector{PseudoWitnessSet}
     pruned::Vector{NamedTuple}
@@ -984,6 +984,7 @@ function _image_dimension_impl(F, map, points::AbstractVector;
 end
 
 function image_dimension(W::WitnessSet, map; kwargs...)
+    _require_affine(W, "image_dimension")
     image_dimension(W.support, map, W.points; expected_source_dim = dim(W), kwargs...)
 end
 
@@ -997,7 +998,7 @@ function _group_projected_points(π::AbstractProjectionMap,
         upstairs::Vector{_Point},
         upstairs_dd::Vector{Vector{ComplexDF64}},
         dd_converged::AbstractVector{Bool},
-        certs::Union{Nothing,Vector{Certificate}};
+        certs::Union{Nothing,Vector{SolutionCertificate}};
         tol::Real = 1e-8, workers::Int = 1)
     K = length(upstairs)
     K == 0 && return _Point[], Vector{_Point}[], Vector{Int}[],
@@ -1555,7 +1556,7 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
 
         cert_sys = (was_overdet && !certify_overdetermined) ? S_sq : S_track
         C_up = isempty(kept_pts) ?
-            CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+            CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
             certify(cert_sys, kept_pts; workers)
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
         n_susp += length(unres_ids) + length(dup_ids)
@@ -2199,6 +2200,7 @@ Base.@nospecializeinfer function pseudo_witness_set(W::WitnessSet, @nospecialize
         max_points::Int = 100_000, max_attempts::Int = 4,
         @nospecialize(progress = nothing),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+    _require_affine(W, "pseudo_witness_set")
     _pseudo_witness_from_witness_entry(W, map, method, UInt64(seed), Float64(tol), workers,
         do_trace, trace_orientations, Float64(trace_tol), retry, certify_overdetermined,
         max_loops_no_progress, max_loops, max_points, max_attempts, progress, checkpoints,
@@ -2290,7 +2292,7 @@ Base.@nospecializeinfer @noinline function _pseudo_witness_from_system_entry(
             end
             _Point[x0]
         else
-            D = nid(sys; seed = rand(rng, UInt64), workers)
+            D = nid(sys; projective = false, seed = rand(rng, UInt64), workers)
             comps = components(D)
             isempty(comps) && throw(ArgumentError("source variety V(F) is empty"))
             length(comps) == 1 || throw(ArgumentError(
@@ -2323,12 +2325,12 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractPr
 end
 
 """
-    project_decomposition(D::NumericalDecomposition, map; seed=0, threading=true, method=:auto, prune=false, ...)
+    project_decomposition(D::NumericalIrreducibleDecomposition, map; seed=0, threading=true, method=:auto, prune=false, ...)
 
-Project every irreducible component of a `NumericalDecomposition` under `map`, supporting
+Project every irreducible component of a `NumericalIrreducibleDecomposition` under `map`, supporting
 reducible and mixed-image-dimension varieties.
 """
-Base.@nospecializeinfer function project_decomposition(D::NumericalDecomposition,
+Base.@nospecializeinfer function project_decomposition(D::NumericalIrreducibleDecomposition,
         @nospecialize(map); seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading), method::Symbol = :auto,
         do_trace::Bool = true, trace_orientations::Int = 2,
@@ -2338,13 +2340,14 @@ Base.@nospecializeinfer function project_decomposition(D::NumericalDecomposition
         max_points::Int = 100_000, max_attempts::Int = 4,
         @nospecialize(progress = nothing), @nospecialize(checkpoints = nothing),
         checkpoint_revision::Int = 1)
+    _require_affine(D, "project_decomposition")
     _project_decomposition_impl(D, map, UInt64(seed), workers, method, do_trace,
         trace_orientations, Float64(trace_tol), Float64(tol), retry, prune,
         certify_overdetermined, max_loops_no_progress, max_loops, max_points, max_attempts,
         progress, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _project_decomposition_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _project_decomposition_impl(D::NumericalIrreducibleDecomposition,
         @nospecialize(map), seed::UInt64, workers::Int, method::Symbol, do_trace::Bool,
         trace_orientations::Int, trace_tol::Float64, tol::Float64, retry::Bool, prune::Bool,
         certify_overdetermined::Bool, max_loops_no_progress::Int, max_loops::Int,
@@ -2604,7 +2607,7 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
                     workers, progress = nothing)
                 moved = _Point[r.x for r in R.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
                 S_new = _specialize_parameters(S_param, p1)
-                C_new = isempty(moved) ? CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+                C_new = isempty(moved) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
                     certify(S_new, moved; workers)
                 keep_ids, _, _ = _dedup_certified_indices(C_new)
                 ref_new = _refine_dd_batch(F_param, moved[keep_ids], ComplexDF64.(p1), workers)

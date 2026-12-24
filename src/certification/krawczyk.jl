@@ -1,4 +1,4 @@
-export certify, Certificate, CertificationResult, is_certified, certificates,
+export certify, SolutionCertificate, CertificationResult, is_certified, certificates,
     ncertified, nreal_certified, ndistinct_certified, ndistinct_real_certified,
     duplicate_groups, distinctness_proven
 
@@ -18,7 +18,7 @@ const BALL_INFLATION = 4.0
 const CERTIFY_MAX_PRECISION = 256
 
 """
-    Certificate
+    SolutionCertificate
 
 Result of certifying one endpoint. For a certified square system the uniqueness polydisk
 contains exactly one zero, and the enclosure contains that zero. Use `uniqueness`
@@ -29,7 +29,7 @@ holds comparison data. A narrow Arb box can contain no representable Float64 poi
 `solution` is the midpoint of `enclosure`. `precision` is 53 for the Float64 disk
 test or the working precision of the Arb test. `real` means the zero is proven real.
 """
-struct Certificate
+struct SolutionCertificate
     index::Int
     certified::Bool
     real::Bool
@@ -40,11 +40,16 @@ struct Certificate
     arb_enclosure::Union{Nothing,Arblib.AcbMatrix}
     arb_uniqueness::Union{Nothing,Arblib.AcbMatrix}
 end
-Certificate(index, certified, real, precision, solution, enclosure, uniqueness) =
-    Certificate(index, certified, real, precision, solution, enclosure, uniqueness, nothing, nothing)
-Certificate(index, x) = Certificate(index, false, false, 0, Vector{ComplexF64}(x), CDisk[], CDisk[], nothing, nothing)
-is_certified(c::Certificate) = c.certified
-is_real(c::Certificate) = c.real
+SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness) =
+    SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness, nothing, nothing)
+SolutionCertificate(index, x) = SolutionCertificate(index, false, false, 0, Vector{ComplexF64}(x), CDisk[], CDisk[], nothing, nothing)
+"""
+    is_certified(c::SolutionCertificate)
+
+Returns `true` if `c` proves that there is exactly one zero in its interval.
+"""
+is_certified(c::SolutionCertificate) = c.certified
+is_real(c::SolutionCertificate) = c.real
 
 """
     CertificationResult
@@ -56,15 +61,36 @@ overlap but are not proven equal (empty for all practical inputs; then the class
 exactly the distinct zeros).
 """
 struct CertificationResult
-    certificates::Vector{Certificate}
+    certificates::Vector{SolutionCertificate}
     classes::Vector{Int}
     undecided::Vector{Tuple{Int,Int}}
 end
+"""
+    certificates(C)
+
+The [`SolutionCertificate`](@ref)s of `C`, one for each given solution.
+"""
 certificates(R::CertificationResult) = R.certificates
+"""
+    ncertified(C)
+
+The number of certified solutions of `C`. Some of them can be equal, see
+[`ndistinct_certified`](@ref).
+"""
 ncertified(R::CertificationResult) = count(is_certified, R.certificates)
+"""
+    nreal_certified(C)
+
+The number of certified real solutions of `C`.
+"""
 nreal_certified(R::CertificationResult) = count(is_real, R.certificates)
 "Number of distinct certified zeros (classes), assuming undecided pairs are distinct."
 ndistinct_certified(R::CertificationResult) = length(unique(filter(!iszero, R.classes)))
+"""
+    ndistinct_real_certified(C)
+
+The number of distinct certified real solutions of `C`.
+"""
 ndistinct_real_certified(R::CertificationResult) =
     length(unique(R.classes[i] for i in eachindex(R.classes) if is_real(R.certificates[i])))
 "Groups of endpoints (indices, length ≥ 2) proven to be the same zero."
@@ -99,15 +125,15 @@ Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = _print_block(io)
         "• $nund undecided $(_plural("pair", nund)) (see distinctness_proven)")
 end
 
-function Base.show(io::IO, c::Certificate)
-    print(io, "Certificate(", c.index, ", ", c.certified ? "certified" : "not certified",
-        c.certified ? (c.real ? ", real" : ", complex") : "", ")")
+function Base.show(io::IO, c::SolutionCertificate)
+    print(io, "SolutionCertificate(", c.index, ", ", c.certified ? "certified" : "not certified",
+        c.certified ? (c.real ? ", real" : ", complex") : "", ", ", _point_string(c.solution), ")")
 end
 
 _interval_string(d::CDisk) = string(d.m, " ± ", d.r)
 
-Base.show(io::IO, ::MIME"text/plain", c::Certificate) = _print_block(io) do io
-    println(io, "Certificate:")
+Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io) do io
+    println(io, "SolutionCertificate:")
     println(io, "solution = [")
     for z in c.solution
         println(io, "  ", z, ",")
@@ -1213,10 +1239,10 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis_arb!(c::CertifyCac
         has_f64_C = has_C && !x_is_ext && !p_is_ext, start_precision, S)
     if st === :ok
         od.last_basis = S
-        return (:ok, Certificate(index, true, real, prec,
+        return (:ok, SolutionCertificate(index, true, real, prec,
             ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq))
     end
-    (st, Certificate(index, x_orig))
+    (st, SolutionCertificate(index, x_orig))
 end
 
 Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, od::_OverdetCertState, S::Vector{Int},
@@ -1244,17 +1270,17 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, 
                 uniq = CDisk[CDisk(x_f64[i], c.ε[i]) for i = 1:n]
                 if _proves_common_zero(od, S, c.x₁, uniq, p)
                     od.last_basis = S
-                    return (:ok, Certificate(index, true, real, 53,
+                    return (:ok, SolutionCertificate(index, true, real, 53,
                         ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq))
                 end
             elseif ex === :rejected
-                return (:rejected, Certificate(index, x_orig))
+                return (:rejected, SolutionCertificate(index, x_orig))
             end
         end
     end
-    level === :full || return (:failed, Certificate(index, x_orig))
+    level === :full || return (:failed, SolutionCertificate(index, x_orig))
     Base.inferencebarrier(_overdet_try_basis_arb!)(c, od, S, x_cand, x_orig, p, index,
-        max_precision, real_system, has_C, x_is_ext, p_is_ext)::Tuple{Symbol,Certificate}
+        max_precision, real_system, has_C, x_is_ext, p_is_ext)::Tuple{Symbol,SolutionCertificate}
 end
 
 function _max_scaled_residual(u::AbstractVector, row_scale::Vector{Float64})
@@ -1271,7 +1297,7 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
         @nospecialize(x::AbstractVector), @nospecialize(p), index::Int;
         level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool)
     x̃ = Vector{ComplexF64}(x)
-    all(isfinite, x̃) || return Certificate(index, x)
+    all(isfinite, x̃) || return SolutionCertificate(index, x)
     x_is_ext = _is_ext_vec(x)
     p_is_ext = _is_ext_vec(p) || _needs_exact_acb_params(p)
     p_f64 = p === nothing ? nothing : (p_is_ext ? ComplexF64.(p) : p)
@@ -1306,10 +1332,10 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
                 ModelKit.evaluate_and_jacobian!(c.u, c.U, c.F, x̃, p)
                 _fill_row_scale!(od.row_scale, c.U, x̃)
                 ModelKit.evaluate!(od.ud_work, c.F, od.xd_work, isnothing(p) ? nothing : c.pd)
-                _max_scaled_residual(od.ud_work, od.row_scale) ≤ 1e-2 || return Certificate(index, x)
+                _max_scaled_residual(od.ud_work, od.row_scale) ≤ 1e-2 || return SolutionCertificate(index, x)
                 x_cand = od.xd_work
             else
-                return Certificate(index, x)
+                return SolutionCertificate(index, x)
             end
         else
             x_cand = x̃
@@ -1321,7 +1347,7 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
 
     if isempty(od.default_basis)
         S0 = _select_row_basis!(od, c.U)
-        isempty(S0) && return Certificate(index, x)
+        isempty(S0) && return SolutionCertificate(index, x)
         od.default_basis = copy(S0)
     end
     S0 = od.default_basis
@@ -1347,23 +1373,23 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
             st === :ok && return cert
         end
     end
-    Certificate(index, x)
+    SolutionCertificate(index, x)
 end
 
 @inline function _make_f64_cert(c::CertifyCache, index::Int, real::Bool, x̃::AbstractVector{ComplexF64})
     uniq = CDisk[CDisk(x̃[i], c.ε[i]) for i in eachindex(x̃)]
-    Certificate(index, true, real, 53, ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq)
+    SolutionCertificate(index, true, real, 53, ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq)
 end
 
 Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(c::CertifyCache,
         od::_OverdetCertState, @nospecialize(x::AbstractVector), @nospecialize(p), index::Int,
-        level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool)::Certificate
+        level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool)::SolutionCertificate
     _certify_overdetermined!(c, od, x, p, index; level, max_precision, real_system, pre_refined)
 end
 
 Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(c::CertifyCache,
         @nospecialize(x::AbstractVector), x̃::Vector{ComplexF64}, @nospecialize(p), index::Int,
-        level::Symbol, max_precision::Int, real_system::Bool)::Certificate
+        level::Symbol, max_precision::Int, real_system::Bool)::SolutionCertificate
     p_is_ext = _needs_exact_acb_params(p)
     if !p_is_ext && jacobian_lu!(c, x̃, p) &&
             (_certify_inverse!(c, c.LU); all(isfinite, c.C))
@@ -1371,21 +1397,21 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(c::CertifyCach
         certified || ((certified, real) = ball_krawczyk!(c, x̃, p, real_system; residual = :double_double))
         certified && return _make_f64_cert(c, index, real, x̃)
     end
-    level === :full || return Certificate(index, x)
+    level === :full || return SolutionCertificate(index, x)
     is_qd = _is_qd_vec(x) || _is_qd_vec(p)
     start_prec = is_qd ? 256 : 128
     max_prec = max(max_precision, is_qd ? 512 : 256)
     certified, real, prec, enc, uniq, arb_enc, arb_uniq =
         arb_certify!(c, x, p, real_system, max_prec;
             has_f64_C = false, start_precision = start_prec)
-    certified || return Certificate(index, x)
-    Certificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq,
+    certified || return SolutionCertificate(index, x)
+    SolutionCertificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq,
         arb_enc, arb_uniq)
 end
 
 Base.@nospecializeinfer @noinline function _certify_endpoint_arb!(c::CertifyCache,
         work::Vector{ComplexF64}, @nospecialize(x::AbstractVector), @nospecialize(p),
-        index::Int, real_system::Bool, max_precision::Int, ok_ref::Bool)::Certificate
+        index::Int, real_system::Bool, max_precision::Int, ok_ref::Bool)::SolutionCertificate
     certified, real, prec, enc, uniq, arb_enc, arb_uniq =
         arb_certify!(c, work, p, real_system, max_precision; has_f64_C = ok_ref)
     if !certified && ok_ref
@@ -1393,8 +1419,8 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_arb!(c::CertifyCach
             arb_certify!(c, Vector{ComplexF64}(x), p,
                 real_system, max_precision; has_f64_C = false)
     end
-    certified || return Certificate(index, x)
-    Certificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
+    certified || return SolutionCertificate(index, x)
+    SolutionCertificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
 """
@@ -1410,13 +1436,13 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
     pre_refined::Bool = false, refine_solution::Bool = true)
     if c.overdet !== nothing
         return Base.inferencebarrier(_certify_overdet_dispatch!)(c, c.overdet::_OverdetCertState,
-            x, p, index, level, max_precision, real_system, pre_refined || !refine_solution)::Certificate
+            x, p, index, level, max_precision, real_system, pre_refined || !refine_solution)::SolutionCertificate
     end
     x̃ = pre_refined && x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-    all(isfinite, x̃) || return Certificate(index, x)
+    all(isfinite, x̃) || return SolutionCertificate(index, x)
     if _is_ext_vec(x) || _needs_exact_acb_params(p)
         return Base.inferencebarrier(_certify_endpoint_ext!)(c, x, x̃, p, index, level,
-            max_precision, real_system)::Certificate
+            max_precision, real_system)::SolutionCertificate
     end
     fast_ok = false
     if jacobian_lu!(c, x̃, p)
@@ -1443,9 +1469,9 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
     else
         copyto!(work, x)
     end
-    level === :full || return Certificate(index, x)
+    level === :full || return SolutionCertificate(index, x)
     Base.inferencebarrier(_certify_endpoint_arb!)(c, work, x, p, index, real_system,
-        max_precision, ok_ref)::Certificate
+        max_precision, ok_ref)::SolutionCertificate
 end
 
 certifiable(F::ModelKit.InterpretedSystem) = F
@@ -1478,7 +1504,10 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
         summary::Bool = false, batch_size::Int = 256,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
-        refine_solution::Bool = true)
+        refine_solution::Bool = true, projective::Bool = size(F, 1) < size(F, 2), kwargs...)
+    _no_more_keywords(:certify, _certify_inputs, kwargs)
+    # Representatives of projective solutions are certified on an affine chart.
+    projective && xs isa AbstractVector && !isempty(xs) && ((F, xs) = _certify_on_chart(F, xs))
     # As in v2, show progress by default, but only on a live terminal and
     # never inside another computation with its own progress display.
     show = show_progress === :auto ?
@@ -1488,6 +1517,13 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
             target_parameters, default_workers, summary, batch_size, cache, refine_solution)
     end
+end
+
+Base.@nospecializeinfer @noinline function _certify_on_chart(@nospecialize(F), @nospecialize(xs))
+    sys = _unwrap_modelkit_system(F)
+    patched = _projective_input(sys, nothing, 0)
+    patched === sys && return F, xs
+    InterpretedSystem(patched), _chart_starts(sys, patched, xs)
 end
 
 Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
@@ -1563,7 +1599,7 @@ end
 Union of certified endpoints proven to be the same zero (an enclosure inside the other's
 uniqueness polydisk). `undecided` lists overlapping pairs proven neither equal nor distinct.
 """
-function distinct_classes(certs::AbstractVector{Certificate})
+function distinct_classes(certs::AbstractVector{SolutionCertificate})
     if length(certs) >= 1024
         result = _indexed_classes(certs)
         isnothing(result) || return result
@@ -1571,7 +1607,7 @@ function distinct_classes(certs::AbstractVector{Certificate})
     _distinct_classes_sweep(certs)
 end
 
-function _distinct_classes_sweep(certs::AbstractVector{Certificate})
+function _distinct_classes_sweep(certs::AbstractVector{SolutionCertificate})
     N = length(certs)
     idx = [i for i = 1:N if certs[i].certified]
     classes = zeros(Int, N)
@@ -1609,7 +1645,7 @@ end
 
 # Refine a single certified endpoint at explicit Arb precision `prec` so overlapping
 # `:undecided` pairs can be separated or merged rigorously.
-@noinline function _refine_certificate_arb!(cc::CertifyCache, c::Certificate, @nospecialize(p),
+@noinline function _refine_certificate_arb!(cc::CertifyCache, c::SolutionCertificate, @nospecialize(p),
         index::Int, prec::Int, real_system::Bool)
     x = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
     if cc.overdet !== nothing
@@ -1617,13 +1653,13 @@ end
     end
     ok, real, bits, enc, uniq, arb_enc, arb_uniq = arb_certify!(
         cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec)
-    ok || return Certificate(index, c.solution)
-    Certificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
+    ok || return SolutionCertificate(index, c.solution)
+    SolutionCertificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
 # Resolve a single overlapping `:undecided` pair by escalating Arb precision on both
 # endpoints while verifying that each refined proof still refers to its original zero.
-@noinline function _resolve_undecided_pair!(cc::CertifyCache, a::Certificate, b::Certificate,
+@noinline function _resolve_undecided_pair!(cc::CertifyCache, a::SolutionCertificate, b::SolutionCertificate,
         @nospecialize(p), real_system::Bool, max_precision::Int)
     limit = max(512, max_precision)
     prec = max(128, max(a.precision, b.precision) + 64)
@@ -1645,7 +1681,7 @@ end
 end
 
 # Auto-tighten overlapping `:undecided` pairs in standalone `certify` results.
-@noinline function _tighten_undecided_certificates!(cs::Vector{Certificate},
+@noinline function _tighten_undecided_certificates!(cs::Vector{SolutionCertificate},
         undecided::Vector{Tuple{Int,Int}}, cc::CertifyCache, @nospecialize(p),
         real_system::Bool, max_precision::Int)
     limit = max(512, max_precision)
@@ -1672,16 +1708,26 @@ end
 end
 
 export ncomplex_certified, ndistinct_complex_certified
-@noinline function _proven_nonreal(c::Certificate)
+@noinline function _proven_nonreal(c::SolutionCertificate)
     is_certified(c) || return false
     isnothing(c.arb_enclosure) && return any(z -> abs(imag(z.m)) > z.r, c.enclosure)
     any(z -> !Bool(Arblib.contains_zero(imag(z))), c.arb_enclosure)
 end
+"""
+    ncomplex_certified(C)
+
+The number of certified solutions of `C` that are proven not to be real.
+"""
 ncomplex_certified(R::CertificationResult) = count(_proven_nonreal, certificates(R))
+"""
+    ndistinct_complex_certified(C)
+
+The number of distinct certified solutions of `C` that are proven not to be real.
+"""
 ndistinct_complex_certified(R::CertificationResult) =
     length(Set(R.classes[i] for i in eachindex(R.classes) if _proven_nonreal(R.certificates[i])))
 
-@noinline function is_positive(c::Certificate, i::Integer)
+@noinline function is_positive(c::SolutionCertificate, i::Integer)
     is_certified(c) && is_real(c) || return false
     if isnothing(c.arb_enclosure)
         z = c.enclosure[i]
@@ -1689,5 +1735,5 @@ ndistinct_complex_certified(R::CertificationResult) =
     end
     Bool(Arblib.is_positive(real(c.arb_enclosure[i, 1])))
 end
-is_positive(c::Certificate) = is_certified(c) && is_real(c) &&
+is_positive(c::SolutionCertificate) = is_certified(c) && is_real(c) &&
     all(i -> is_positive(c, i), eachindex(c.solution))

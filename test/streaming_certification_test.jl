@@ -49,7 +49,7 @@
         A = DistinctCertifiedSolutions(G)
         function box(i, center, radius)
             b = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(ComplexF64(center), radius)]
-            HomotopyContinuation.Certificate(i, true, true, 53, ComplexF64[center], b, b)
+            HomotopyContinuation.SolutionCertificate(i, true, true, 53, ComplexF64[center], b, b)
         end
         a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
         @test HomotopyContinuation._insert_certificate!(A,a)[2] == :certified_distinct

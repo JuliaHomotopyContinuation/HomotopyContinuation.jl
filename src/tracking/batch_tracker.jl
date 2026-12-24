@@ -516,7 +516,7 @@ _endpoint_copy!(sink, k, x) = copy(x)
     stalled_now = status === :max_steps && _budget_stalled(st, opts, τ, t_end, F64, 0)
     reason = _classify_exit_reason(status, x, s, stalled_now)
     chk_t, chk_x = _pick_checkpoint(st, status, t_end)
-    PathResult(status, x, t_end, accuracy, st.accepted, st.rejected, st.factorizations,
+    TrackerResult(status, x, t_end, accuracy, st.accepted, st.rejected, st.factorizations,
         st.solves, nothing, reason, st.accepted + st.rejected, chk_t, chk_x, st.r)
 end
 
@@ -526,7 +526,7 @@ Base.@nospecializeinfer function _emit_endpoint!(@nospecialize(sink), k::Int, st
         τ::Float64 = NO_POLE)
     x = _endpoint_copy!(sink, k, st.x)
     res = if status === :success || s === nothing || opts === nothing
-        PathResult(status, x, 1.0, accuracy, st.accepted, st.rejected, st.factorizations,
+        TrackerResult(status, x, 1.0, accuracy, st.accepted, st.rejected, st.factorizations,
             st.solves, nothing, _default_exit_reason(status), st.accepted + st.rejected, NaN, nothing)
     else
         _batch_path_result(st, status, x, accuracy, s::Vector{Float64}, opts::TrackerOptions, τ)
@@ -1064,7 +1064,7 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
         elseif cfg.max_level > 0 && all(isfinite, slot.st.x)
             Base.inferencebarrier(_handoff_init_failed!)(W, T_sc, sink, cfg, sid)
         else
-            res = PathResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
+            res = TrackerResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
                 0, 0, slot.st.factorizations, slot.st.solves)
             _retire_result!(W, sink, sid, res)
         end
@@ -1106,7 +1106,7 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
         elseif cfg.max_level > 0 && all(isfinite, slot.st.x)
             Base.inferencebarrier(_handoff_init_failed!)(W, T_sc, sink, cfg, sid)
         else
-            res = PathResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
+            res = TrackerResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
                 0, 0, slot.st.factorizations, slot.st.solves)
             _retire_result!(W, sink, sid, res)
         end

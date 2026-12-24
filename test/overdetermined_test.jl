@@ -1,3 +1,4 @@
+using HomotopyContinuation: retarget_subspaces!, SquaredSystem
 @testset "Overdetermined Systems, Subspaces & Geodesic Monodromy (WP-OD1..OD5)" begin
 
     # ------------------------------------------------------------------
@@ -323,11 +324,13 @@
         @var t0 t1 t2 t3
         F_tc = System([t0*t2 - t1^2, t1*t3 - t2^2, t0*t3 - t1*t2];
             variables = [t0, t1, t2, t3])
-        R_tc = monodromy_solve(F_tc; dim = 2, workers = 1, seed = 1)
+        R_tc = monodromy_solve(F_tc; dim = 2, projective = false, workers = 1, seed = 1)
         @test nsolutions(R_tc) == 3
         @test is_complete(R_tc)
         @test trace_error(R_tc) < 1e-12
         @test count(is_certified, certification(R_tc).certificates) == 3
+        # The projective curve has dimension 1
+        @test nsolutions(monodromy_solve(F_tc; dim = 1, workers = 1, seed = 1)) == 3
         # Downstream geodesic specialization solve(R_tc, L_new)
         L_tc_new = rand_subspace(4; codim = 2, rng = Random.Xoshiro(99))
         @test isnothing(solve(R_tc, L_tc_new; workers = 1).certification)
@@ -347,7 +350,7 @@
             c_*o_ - d_*n_ + e_*m_, f_*m_ - g_*k_ + h_*j_, f_*n_ - g_*l_ + i2*j_,
             f_*o_ - h_*l_ + i2*k_, g_*o_ - h_*n_ + i2*m_, j_*o_ - k_*n_ + l_*m_,
         ]; variables = g)
-        R_gr26 = monodromy_solve(F_gr26; dim = 9, workers = 1, seed = 1)
+        R_gr26 = monodromy_solve(F_gr26; dim = 9, projective = false, workers = 1, seed = 1)
         @test nsolutions(R_gr26) == 14
         @test is_complete(R_gr26)
         @test trace_error(R_gr26) < 1e-12

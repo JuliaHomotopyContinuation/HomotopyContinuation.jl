@@ -19,7 +19,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
         direct = monodromy_solve(F, v, [a]; opts..., record_permutations=true)
         @test nsolutions(direct) == 3
         @test any(π -> isperm(π) && all(i -> π[i] != i, 1:3),
-            permutations(direct; reduced=false))
+            eachcol(permutations(direct; reduced=false)))
         mktempdir() do dir
             # A checkpoint must keep the original direction and shape of each path.
             store=joinpath(dir, "state")

@@ -1069,6 +1069,7 @@ function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
         generic_toric_transform::Bool = false,
         monomial_matrix::Union{Nothing,Matrix{Int}} = nothing,
         seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading))
+    _require_affine(W, "tropical_membership")
     k = ambient_dim(W)
     m = dim(W)
     length(ω_in) == k || throw(DimensionMismatch("direction ω must have length $k"))

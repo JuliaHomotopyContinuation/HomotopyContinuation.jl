@@ -129,7 +129,7 @@ function _interval_excludes_zero(H::System, certs::AbstractVector)
     I_acb = ModelKit.interpreter(AcbRefVector, H_exact)
     mag = Arblib.Mag()
     for (j, c) in enumerate(certs)
-        c isa Certificate && is_certified(c) || continue
+        c isa SolutionCertificate && is_certified(c) || continue
         X = if !isnothing(c.arb_enclosure)
             c.arb_enclosure
         else

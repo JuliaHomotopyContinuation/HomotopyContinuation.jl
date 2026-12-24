@@ -78,7 +78,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
     @testset "Inputs and evidence" begin
         @var x y p
         @test isempty(components(nid(System([1], [x, y]))))
-        ambient = only(components(nid(System([0], [x, y]))))
+        ambient = only(components(nid(System([0], [x, y]); projective = false)))
         @test dim(ambient) == 2 && degree(ambient) == 1
         @test_throws ArgumentError nid(System([x^2-p], [x], [p]))
         d = nid(System([x^2-p], [x], [p]); target_parameters = [1])
@@ -114,7 +114,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test degree(only(own.sets)) == 2 && dim(only(own.sets)) == 1
         cut = intersect_hypersurface(W, y)
         @test dim(only(cut.sets)) == 0 && degree(only(cut.sets)) == 2
-        V = witness_set(System([y], [x,y]); dim = 1)
+        V = witness_set(System([y], [x,y]); dim = 1, projective = false)
         @test length(intersect_witness_sets(W, V)) == 2
     end
 

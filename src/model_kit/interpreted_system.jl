@@ -128,6 +128,12 @@ tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
 ## InterpretedSystem ##
 #######################
 
+"""
+    InterpretedSystem(F::System)
+
+The system `F` prepared for a fast numerical evaluation. `solve` and the other functions do this step
+themselves. It is useful if you evaluate `F` many times.
+"""
 mutable struct InterpretedSystem <: AbstractSystem
     @static if WASM_BUILD
         system::Union{System,InstructionSequence}
@@ -157,8 +163,19 @@ InterpretedSystem(F::System; optimize::Bool = true) =
 end
 
 (F::InterpretedSystem)(x, p = nothing) = F.system(x, p)
+"""
+    evaluate!(u, F, x, p = nothing)
+
+Evaluate the system `F` at `x` and the parameters `p`. Store the values in `u`.
+"""
 evaluate!(u, F::InterpretedSystem, x, p = nothing) =
     execute!(u, tapes(F.cache, x, p).eval, x, p)
+"""
+    evaluate_and_jacobian!(u, U, F, x, p = nothing)
+
+Evaluate the system `F` and its Jacobian matrix at `x` and the parameters `p`. Store the values in `u`
+and `U`.
+"""
 evaluate_and_jacobian!(u, U, F::InterpretedSystem, x, p = nothing) =
     evaluate_and_jacobian!(u, U, tapes(F.cache, x, p), x, p)
 
@@ -174,6 +191,11 @@ function evaluate_and_jacobian!(u, U, tp::Tapes, x, p)
     end
     nothing
 end
+"""
+    jacobian!(U, F, x, p = nothing)
+
+Store the Jacobian matrix of `F` at `x` and the parameters `p` in `U`.
+"""
 jacobian!(U, F::InterpretedSystem, x, p = nothing) = (evaluate_and_jacobian!(nothing, U, F, x, p); U)
 
 function jvp!(u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, F::InterpretedSystem,

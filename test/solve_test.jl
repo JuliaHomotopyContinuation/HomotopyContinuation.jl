@@ -429,7 +429,7 @@ end
 
     # Post-deflation cluster merge: two pre-deflation split clusters near triple root (0,0)
     Ego = Endgame(Hgo, Sgo)
-    recs_go = [PathRecord(i, :singular, ComplexF64[0, 0], 0, PathResult[], :none, :singular, 3,
+    recs_go = [PathResult(i, :singular, ComplexF64[0, 0], 0, TrackerResult[], :none, :singular, 3,
         i <= 2 ? 1 : 2, nothing) for i = 1:3]
     split_cl = [
         SingularCluster([1, 2], ComplexF64[2e-4, 1e-5], 2, [3, 3], false, nothing),
@@ -448,7 +448,7 @@ end
         [su, sv], [sp]))
     E_semi = Endgame(ParameterHomotopy(F_semi, ComplexF64[1.0], ComplexF64[0.0]),
         [ComplexF64[1.0, 0.0]])
-    recs_semi = [PathRecord(1, :singular, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 0, PathResult[],
+    recs_semi = [PathResult(1, :singular, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 0, TrackerResult[],
         :none, :singular, 2, 1, nothing)]
     cl_semi = [SingularCluster([1], ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 1, [2], false, nothing)]
     out_semi = HomotopyContinuation.deflate_clusters!(cl_semi, recs_semi, E_semi, 1e-4)
@@ -943,7 +943,7 @@ end
     p0_snap, pa_snap = copy(H_orig.p), copy(H_orig.q)
     R_oneshot = solve(H_orig, starts8; targets = :isolated, certify = :mild, verify = :all, workers = 1)
     S_reuse = Solver(H_orig; targets = :isolated, certify = :mild, verify = :all, workers = 1)
-    @test occursin("Solver(3×3", repr(S_reuse))
+    @test occursin("Solver(3 equations in 3 variables", repr(S_reuse))
     R_reuse = solve(S_reuse, starts8)
     @test is_complete(R_reuse) && ndistinct_certified(R_reuse.certification) == 8
     @test all(i -> R_reuse.records[i].x == R_oneshot.records[i].x, 1:8)

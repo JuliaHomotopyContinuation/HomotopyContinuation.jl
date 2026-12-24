@@ -1,4 +1,4 @@
-export AbstractSolverHomotopy
+
 
 # Homotopy abstraction protocol separating solver algorithms (`Tracker`, `BatchWorkspace`,
 # `Endgame`, `ChartBundle`, `solve`) from concrete homotopy representations

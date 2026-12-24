@@ -1,4 +1,4 @@
-export ParameterHomotopy
+export ParameterHomotopy, parameter_homotopy
 
 """
     ParameterHomotopy(F, p, q; path = :linear, bend = 0.0)
@@ -768,3 +768,10 @@ end
     nothing
 end
 
+"""
+    parameter_homotopy(F::System; start_parameters, target_parameters)
+
+The [`ParameterHomotopy`](@ref) from `start_parameters` to `target_parameters`.
+"""
+parameter_homotopy(F; start_parameters::AbstractVector, target_parameters::AbstractVector) =
+    ParameterHomotopy(F, start_parameters, target_parameters)

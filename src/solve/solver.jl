@@ -131,7 +131,8 @@ Base.@nospecializeinfer function Solver(@nospecialize(H::ParameterHomotopy);
         @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
         rtol::Float64 = 1e-6, @nospecialize(normalize::Real = 1e6),
         normalize_path::Symbol = :auto, workers::Int = _default_workers(H),
-        tearing::Symbol = :safe)
+        tearing::Symbol = :safe, kwargs...)
+    _no_more_keywords(:solve, (_SOLVE_HOMOTOPY_PARAM_KWS..., _SOLVE_ENTRY_KWS...), kwargs)
     _solver_param_impl(H, targets, profile, options, retrack, verify, certify, endgame,
         deflation, detours, rtol, Float64(normalize), normalize_path, workers, tearing)
 end
@@ -217,8 +218,9 @@ Base.@nospecializeinfer function _build_nonparametric_solver(
     normalize_path::Symbol = :auto,
     workers::Int = _default_workers(),
     tearing::Symbol = :safe,
-    fixed_rows::Int = 0,
+    fixed_rows::Int = 0, kwargs...,
 )
+    _no_more_keywords(:solve, (_SOLVE_AB_INITIO_KWS..., _SOLVE_ENTRY_KWS...), kwargs)
     _build_nonparametric_solver_impl(F, square, start_system, only_torus, balance,
         variable_groups, scaling, seed, targets, profile, options, retrack, verify,
         certify, endgame, deflation, detours, rtol, Float64(normalize), normalize_path,
@@ -387,11 +389,9 @@ end
 function Base.show(io::IO, S::Solver)
     m, n = size(S.base_H)
     np = S.base_H isa ParameterHomotopy ? length(S.base_H.p) : 0
-    print(io, "Solver(", m, "×", n, ", ", np, " params, targets=:", S.targets,
-        ", profile=:", S.profile, ", workers=", S.workers)
-    S.torn === nothing || print(io, ", torn=", length(S.torn.core_var_indices), "/", n)
-    S.ab_initio === nothing || print(io, ", ab_initio=:", S.ab_initio.mode)
-    S.base_p0 === nothing || print(io, ", bootstrapped=", length(S.base_starts))
+    print(io, "Solver(", _count_string(m, "equation"), " in ", _count_string(n, "variable"))
+    np > 0 && print(io, ", ", _count_string(np, "parameter"))
+    S.ab_initio === nothing || print(io, ", ", length(S.ab_initio.starts), " paths")
     print(io, ")")
 end
 
@@ -445,6 +445,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecia
         @nospecialize(starts_in::AbstractVector), d::Dict{Symbol,Any},
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb))
+    if !isnothing(S.ab_initio)
+        d[:path_range] = _start_indices(S, starts_in)
+        return _solve_reusing_noparam_entry(S, d, progress, catch_interrupt, iterator_only,
+            bitmask, stop_early_cb)
+    end
     starts = _starts(starts_in)
     bo_chart = S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :chart, nothing)
     if bo_chart !== nothing && starts !== S.base_starts
@@ -485,7 +490,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecial
         retarget_homotopy!(S.base_H, p, q)
     end
     if S.core_solver !== nothing
-        return Base.inferencebarrier(_solve_torn_reusing)(S, starts, expected, rtol)::SolveResult
+        return Base.inferencebarrier(_solve_torn_reusing)(S, starts, expected, rtol)::Result
     end
     H = S.base_H
     R_norm = _maybe_normalize_solve(H, starts;
@@ -611,7 +616,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
     end
     R = solve(S, S.base_starts; start_parameters = S.base_p0, target_parameters = q_eff,
         expected, rtol, iterator_only, bitmask, stop_early_cb)
-    if bo_torus && R isa SolveResult
+    if bo_torus && R isa Result
         R = _filter_torus_boundary!(R; F_cert = S.base_H.F, q_cert = ComplexF64.(q_eff))
     end
     R

@@ -1,4 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
+using HomotopyContinuation: set_scale!
 include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
 
 @testset "Matching scalar and batch decisions" begin
@@ -242,7 +243,7 @@ end
     @test hc._can_batch_regular(E, W)
     # The first lane is singular. The active lanes have holes and the last group is short.
     xs = [ComplexF64[v] for v in (1, 0, 1, 0, 1, 0, 0, 1, 1)]
-    pending = [(i, hc.PathResult(:success, y, 1.0, 0.0, 2, 1, 4, 5), 0.0)
+    pending = [(i, hc.TrackerResult(:success, y, 1.0, 0.0, 2, 1, 4, 5), 0.0)
                for (i, y) in enumerate(xs)]
     for (lo, m) in ((2, 8), (2, 6), (4, 3), (6, 2))
         mask = hc._batch_regular_mask!(E, W, pending, lo, m)
@@ -285,7 +286,7 @@ end
     @test ref.kind === :at_infinity
     for n in (8, 9)
         starts = [copy(xb) for _ in 1:n]
-        records = [hc.PathRecord(i, :success, copy(xb), 0, hc.PathResult[],
+        records = [hc.PathResult(i, :success, copy(xb), 0, hc.TrackerResult[],
             :none, :none, 0, 0, nothing, nothing) for i in 1:n]
         scratch = Ref{Union{Nothing,Vector{Any}}}(nothing)
         hc._initial_endgames!(records, [H], [E], starts, Vector{hc.ExtPoint}(nothing, n),

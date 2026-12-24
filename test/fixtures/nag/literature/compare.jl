@@ -51,7 +51,8 @@ function trial(problem; method = :slices, seed = 17, max_paths = 1024)
     if get(data, "space", "") == "projective"
         D = projective_nid(F; method, opts...).decomposition
     else
-        D = nid(F; method, opts...)
+        # The reference dimensions are affine.
+        D = nid(F; method, projective = false, opts...)
     end
     check_decomposition(problem, D)
 end

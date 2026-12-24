@@ -242,6 +242,19 @@ end
     opts.certify in (:auto, :full),
 )
 
+# On the chart cᵀx = 1 the equations Ax = 0 and (A + bcᵀ)x = b are the same. The loops use the
+# second form with a random b, because all their other slices also have constant terms.
+Base.@nospecializeinfer function _monodromy_solve_projective_subspace(@nospecialize(sys::System),
+        @nospecialize(starts), L0::LinearSubspace, @nospecialize(opts::MonodromyOptions),
+        @nospecialize(intrinsic))
+    rng = Random.Xoshiro(opts.seed ⊻ 0x5be0cd19137e2179)
+    b = randn(rng, ComplexF64, codim(L0)) ./ LinearAlgebra.norm(_chart(sys).coefficients)
+    L = LinearSubspace(L0.A + b * transpose(_chart(sys).coefficients), b)
+    R = _monodromy_solve_subspace(sys, starts, L; opts, intrinsic, projective = false)
+    with_fields(R; parameters = L0)
+end
+_is_projective_slice(F, L::LinearSubspace) = F isa System && _is_charted(F) && is_linear(L)
+
 Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
     @nospecialize(F_in),
     @nospecialize(starts_in::AbstractVector{<:AbstractVector{<:Number}}),
@@ -383,7 +396,9 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_unseeded(
         return _empty_monodromy_result(F_slice, L0, :invalid_start, opts,
             MonodromyStatistics(), min(opts.workers, Threads.nthreads(:default)); tearing = :none)
     end
-    L0 = rand_subspace(x0; codim = c_slice, rng)
+    L0 = rand_subspace(x0; codim = c_slice, affine = !(F_in isa System && _is_charted(F_in)), rng)
+    _is_projective_slice(F_in, L0) &&
+        return _monodromy_solve_projective_subspace(F_in, Vector{ComplexF64}[x0], L0, opts, intrinsic)
     _monodromy_solve_subspace(F_orig, Vector{ComplexF64}[x0], L0;
         opts, intrinsic, projective)
 end
@@ -400,6 +415,8 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_entry(@nosp
         @nospecialize(progress), @nospecialize(intrinsic), @nospecialize(projective))
     with_single_blas_thread() do
         _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+            _is_projective_slice(F, L₀) &&
+                return _monodromy_solve_projective_subspace(F, starts, L₀, opts, intrinsic)
             _monodromy_solve_subspace(F, starts, L₀; opts, intrinsic, projective)
         end
     end
@@ -413,6 +430,11 @@ Base.@nospecializeinfer function monodromy_solve(@nospecialize(F),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing), kwargs...)
     progress_opt = _progress_option(progress, show_progress)
     F_in, opts = _monodromy_input(F, :slice; kwargs...)
+    F_in = _projective_slice_system(F_in, L₀, projective, opts.seed, nothing)
+    if _is_charted(F_in)
+        starts = [_check_on_chart(F_in, x) for x in starts]
+        projective = false
+    end
     _monodromy_solve_subspace_entry(F_in, starts, L₀, opts, progress_opt, intrinsic, projective)
 end
 

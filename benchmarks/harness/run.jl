@@ -18,6 +18,7 @@
 # `<commit>` is the short HEAD hash, suffixed `-dirty` if the worktree has changes to
 # src/ or benchmarks/harness/ (such runs are for exploration, not for the log).
 using HomotopyContinuation, HomotopyContinuation.ModelKit, Serialization, Statistics, Printf, Dates, Random
+using HomotopyContinuation: set_scale!
 include(joinpath(@__DIR__, "load_system.jl"))
 include(joinpath(@__DIR__, "scaled.jl"))
 
@@ -102,7 +103,7 @@ open(joinpath(RESULTS, results_file), "w") do io
         results = map(data.start) do s
             t = @elapsed r = track(T, s ./ d)
             # back to the original coordinates
-            (PathResult(r.status, d .* r.x, r.t, r.accuracy, r.accepted_steps,
+            (TrackerResult(r.status, d .* r.x, r.t, r.accuracy, r.accepted_steps,
                 r.rejected_steps, r.factorizations, r.solves), t)
         end
         rs = first.(results)

@@ -88,7 +88,7 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
     end
 
     @testset "Ordinary solve retains the endpoint" begin
-        sink = HomotopyContinuation.FirstPassSink(Vector{HomotopyContinuation.PathRecord}(undef, 1))
+        sink = HomotopyContinuation.FirstPassSink(Vector{HomotopyContinuation.PathResult}(undef, 1))
         st = HomotopyContinuation.TrackState(ComplexF64[2], 0.1)
         HomotopyContinuation._emit_endpoint!(sink, 1, st, :success, 0.0)
         st.x[1] = -2

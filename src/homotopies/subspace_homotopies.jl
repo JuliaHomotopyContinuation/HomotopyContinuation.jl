@@ -1,9 +1,5 @@
-export AbstractSubspaceHomotopy,
-    ExtrinsicSubspaceHomotopy,
-    IntrinsicSubspaceHomotopy,
-    IntrinsicSubspaceProjectiveHomotopy,
-    linear_subspace_homotopy,
-    retarget_subspaces!
+export ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
+    IntrinsicSubspaceProjectiveHomotopy, linear_subspace_homotopy
 
 ##########################################################################
 ## Stiefel–Grassmannian Geodesic Linear-Subspace Homotopies (WP-OD4)

@@ -5,6 +5,7 @@
 # See README.md for coverage and reference limits.
 
 using HomotopyContinuation, HomotopyContinuation.ModelKit
+using HomotopyContinuation: set_scale!
 using LinearAlgebra, Printf, Random, Serialization, Statistics, TOML
 
 const HC = HomotopyContinuation

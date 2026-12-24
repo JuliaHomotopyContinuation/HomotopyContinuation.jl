@@ -1,4 +1,4 @@
-export DuplicateResult, duplicates!, endpoint_weights, nclusters
+export DuplicateResult, duplicates!, nclusters
 
 # Non-certified duplicate detection for an endpoint set, from Newton–Kantorovich balls.
 #
@@ -271,6 +271,11 @@ struct DuplicateResult
     unsure::Vector{Tuple{Int,Int}}
     unconverged::Vector{Int}
 end
+"""
+    nclusters(D::DuplicateResult)
+
+The number of groups of equal points.
+"""
 nclusters(D::DuplicateResult) = count(i -> D.cluster[i] == i, eachindex(D.cluster))
 
 """

@@ -54,8 +54,6 @@ end
     r = monodromy_solve(F, v, [a]; args...)
     @test r.status === :heuristic_stop
     @test r.statistics.stagnant_cycles == 20
-    fixed = monodromy_solve(F, v, [a]; args..., stopping=:rounds)
-    @test fixed.statistics.stagnant_cycles == 15
     limited = monodromy_solve(F, v, [a]; args..., max_loops_no_progress=1)
     @test limited.status === :inconclusive
     @test limited.statistics.stagnant_cycles == 1

@@ -24,7 +24,7 @@ function _catch_interrupt(@nospecialize(err))
     Base.inferencebarrier(_catch_interrupt_active)(scope::_InterruptScope, err)::Bool
 end
 
-_stopped(R::SolveResult) = with_fields(R; stopped = true)
+_stopped(R::Result) = with_fields(R; stopped = true)
 
 Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(@nospecialize(f), targets::Symbol,
         @nospecialize(expected))
@@ -37,7 +37,7 @@ Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(@nosp
             # There is no target data yet, e.g. during construction of a start system.
             _empty_solve_result(targets, :none, nothing; expected)
         end
-        scope.stopped && R isa SolveResult ? _stopped(R) : R
+        scope.stopped && R isa Result ? _stopped(R) : R
     end
 end
 
@@ -48,7 +48,7 @@ Base.@nospecializeinfer function _with_interrupt_recovery(@nospecialize(f), enab
         # Preserve the outer interrupt flag through these transformations.
         R = f()
         outer = get(task_local_storage(), _InterruptScope, nothing)
-        return !isnothing(outer) && outer.stopped && R isa SolveResult ? _stopped(R) : R
+        return !isnothing(outer) && outer.stopped && R isa Result ? _stopped(R) : R
     end
     Base.inferencebarrier(_with_interrupt_recovery_active)(f, targets, expected)
 end
@@ -67,8 +67,8 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
                 continue
             end
         end
-        records[i] = PathRecord(i, :interrupted, fill(ComplexF64(NaN), n), 0,
-            PathResult[], :none, :interrupted, 0, 0, nothing)
+        records[i] = PathResult(i, :interrupted, fill(ComplexF64(NaN), n), 0,
+            TrackerResult[], :none, :interrupted, 0, 0, nothing)
     end
     ok = findall(is_success, records)
     groups = singular_clusters!(records, rtol)
@@ -81,7 +81,7 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
         # The interrupt can occur in the middle of certification. Recheck
         # retained endpoints with a fresh cache and no worker callbacks.
         cache = CertifyCache(worker_system(csys))
-        certs = Certificate[]
+        certs = SolutionCertificate[]
         for i in ok
             r = records[i]
             x = isnothing(r.x_ext) ? r.x : r.x_ext
@@ -95,6 +95,6 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
         conflicts, unsure, C, groups = _filter_excess_solutions!(
             records, conflicts, unsure, C, groups, F_t.original, q)
     end
-    SolveResult(records, conflicts, unsure, expected, Int[], seconds, C, endgame,
+    Result(records, conflicts, unsure, expected, Int[], seconds, C, endgame,
         groups, :none, targets, true)
 end

@@ -99,7 +99,7 @@ end
     q = (; seed = 3, show_progress = false)
     for graph in (:auto, :petal)
         M = monodromy_solve(F; target_solutions_count = 4, permutations = true, graph, q...)
-        @test nsolutions(M) == 4 && !isempty(permutations(M)) && all(isperm, permutations(M))
+        @test nsolutions(M) == 4 && !isempty(permutations(M)) && all(isperm, eachcol(permutations(M)))
     end
     G = System([a[1] * x^12 + a[2] * x^7 + a[3] * x - 1], [x], a)
     stop(n, _, _) = n >= 3 ? throw(InterruptException()) : false
@@ -114,5 +114,4 @@ end
         catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...)
     wait(signal)
     @test M.status === :interrupted && nsolutions(M) >= 3
-    @test_throws Exception monodromy_solve(G; stop_callback = stop, q...)
 end

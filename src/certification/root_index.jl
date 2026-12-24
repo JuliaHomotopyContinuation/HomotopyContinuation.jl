@@ -148,16 +148,16 @@ end
 end
 @inline _kd_store_rad(::Matrix, ::Int, ::Int32)::Float64 = 0.0
 
-# Backing store: AbstractVector{Certificate} (DistinctCertifiedSolutions & _indexed_classes)
-@inline _kd_store_coord(cs::AbstractVector{Certificate}, id::Int, ax::Int32)::Float64 =
+# Backing store: AbstractVector{SolutionCertificate} (DistinctCertifiedSolutions & _indexed_classes)
+@inline _kd_store_coord(cs::AbstractVector{SolutionCertificate}, id::Int, ax::Int32)::Float64 =
     _kd_enc_coord(@inbounds(cs[id]).enclosure, ax)
-@inline _kd_store_rad(cs::AbstractVector{Certificate}, id::Int, ax::Int32)::Float64 =
+@inline _kd_store_rad(cs::AbstractVector{SolutionCertificate}, id::Int, ax::Int32)::Float64 =
     _kd_enc_rad(@inbounds(cs[id]).enclosure, ax)
 
-# Snapshot wrapper for on-disk stores (e.g. `_RootStore`): loads each needed Certificate ONCE
+# Snapshot wrapper for on-disk stores (e.g. `_RootStore`): loads each needed SolutionCertificate ONCE
 # per split/rebuild instead of re-reading from disk on every candidate axis.
 struct _CertBatchView
-    certs::Vector{Certificate}
+    certs::Vector{SolutionCertificate}
     id_to_pos::Dict{Int32,Int}
 end
 @inline _kd_store_coord(v::_CertBatchView, id::Int, ax::Int32)::Float64 =
@@ -692,7 +692,7 @@ function _kd_insert_id!(T::PackedKDTree, store, id::Int)
 end
 
 ##########################################################################
-## Certified Box Gather & Insert (`Vector{Certificate}` & `_RootStore`)
+## Certified Box Gather & Insert (`Vector{SolutionCertificate}` & `_RootStore`)
 ##########################################################################
 
 function _kd_insert_cert!(T::PackedKDTree, store, id::Int, enc::Vector{CDisk})
@@ -703,7 +703,7 @@ function _kd_insert_cert!(T::PackedKDTree, store, id::Int, enc::Vector{CDisk})
     end
     _kd_insert_id!(T, store, id)
 end
-_kd_insert_cert!(T::PackedKDTree, certs::AbstractVector{Certificate}, id::Int) =
+_kd_insert_cert!(T::PackedKDTree, certs::AbstractVector{SolutionCertificate}, id::Int) =
     _kd_insert_cert!(T, certs, id, @inbounds(certs[id]).enclosure)
 
 function _kd_collect_all!(cand::Vector{Int}, T::PackedKDTree)
@@ -1021,7 +1021,7 @@ function _kd_find_first(check_fn::F, T::PackedKDTree, x::AbstractVector{ComplexF
 end
 
 ##########################################################################
-## Certificate Relation & Batch Distinctness (`_indexed_classes`)
+## SolutionCertificate Relation & Batch Distinctness (`_indexed_classes`)
 ##########################################################################
 
 # Spatial proximity only selects candidates. Equality requires containment in
@@ -1040,7 +1040,7 @@ function _certificate_relation(c, other)
     :undecided
 end
 
-function _indexed_classes(certs::AbstractVector{Certificate})
+function _indexed_classes(certs::AbstractVector{SolutionCertificate})
     N = length(certs)
     first_id = findfirst(is_certified, certs)
     isnothing(first_id) && return zeros(Int, N), Tuple{Int,Int}[]

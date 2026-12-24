@@ -179,7 +179,7 @@ end
 # Accept only lanes that pass the first perturbation. All other lanes go
 # through the full scalar check, including smaller perturbations.
 @noinline function _batch_regular_mask!(Ew::Endgame, W::BatchWorkspace,
-        pending::Vector{Tuple{Int,PathResult,Float64}}, lo::Int, m::Int)
+        pending::Vector{Tuple{Int,TrackerResult,Float64}}, lo::Int, m::Int)
     m == 0 && return 0
     _, q_t = target_system_and_params(Ew.homotopy)
     @inbounds for j in eachindex(W.p8)

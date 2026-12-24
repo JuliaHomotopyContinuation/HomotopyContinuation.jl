@@ -1,8 +1,7 @@
 # WP-SS2: Total-Degree Homotopy, Direct O(n) Start Kernel, 8-Wide SIMD,
 # Unweighted ℙ^n Chart Compactification, and Memoryless Start Solutions Iterator.
 
-export TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator,
-    bezout_number, total_degree_start_system
+export bezout_number
 
 ##############################################################################
 # 1. Exact 1D Power & Closed-Form 3-Jet (Division-Free, z₀ = 0 Safe)

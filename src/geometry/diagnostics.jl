@@ -82,7 +82,7 @@ function diagnose(err::CheckpointRejected)
     _recovery_report(events)
 end
 
-function diagnose(D::NumericalDecomposition)
+function diagnose(D::NumericalIrreducibleDecomposition)
     events = NamedTuple[]
     for (i, r) in enumerate(D.reports)
         where_ = (; report = i, dimension = r.dimension)
@@ -198,7 +198,7 @@ end
 
 # The layout of v2. Give the user a visible warning at the REPL without
 # printing every path.
-Base.show(io::IO, ::MIME"text/plain", D::NumericalDecomposition) =
+Base.show(io::IO, ::MIME"text/plain", D::NumericalIrreducibleDecomposition) =
     _print_block(io -> _show_decomposition(io, D), io)
 
 # v2's table of dimensions and degrees for `(dimension, degree)` pairs.
@@ -214,7 +214,7 @@ function _degree_table(io::IO, dd; title = "degrees of components")
     _box_table(io, ["dimension", title], rows)
 end
 
-function _show_decomposition(io::IO, D::NumericalDecomposition)
+function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     comps = components(D)
     if isempty(comps)
         n = length(D.sets)
@@ -229,7 +229,7 @@ function _show_decomposition(io::IO, D::NumericalDecomposition)
         for d in dims
             Ws = filter(W -> dim(W) == d, comps)
             nund = count(W -> is_irreducible(W) !== true, Ws)
-            line = "• $(length(Ws)) component(s) of dimension $d."
+            line = "• $(_count_string(length(Ws), "component")) of dimension $d."
             if nund > 0
                 _println_warning(io, line * " ($nund undecided)")
             else

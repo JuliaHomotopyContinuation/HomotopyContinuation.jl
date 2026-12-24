@@ -62,6 +62,8 @@ struct System
     _analysis::Base.RefValue{Any}
     solver_cache::Dict{Symbol,Any}
     _cache_lock::ReentrantLock
+    # Set for a homogeneous system with the last row cᵀx = 1: the original system and c.
+    _chart::Base.RefValue{Any}
 
     function System(
         exprs::Vector{Expression}, vars::Vector{Variable},
@@ -79,10 +81,27 @@ struct System
         end
         new(exprs, vars, params, variable_groups, defs,
             Ref{Union{Nothing,Matrix{Expression}}}(nothing), Ref{Any}(nothing),
-            Dict{Symbol,Any}(), ReentrantLock())
+            Dict{Symbol,Any}(), ReentrantLock(), Ref{Any}(nothing))
     end
 end
 
+"""
+    Homotopy(expressions, variables, t; parameters = Variable[])
+
+The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref) and
+[`track`](@ref) follow the solutions from `t = 1` to `t = 0`.
+
+```julia-repl
+julia> @var x t;
+
+julia> H = Homotopy([x^2 - (4 - 3t)], [x], t);
+
+julia> solutions(solve(H, [[1.0], [-1.0]]))
+2-element Vector{Vector{ComplexF64}}:
+ [2.0 + 0.0im]
+ [-2.0 + 0.0im]
+```
+"""
 struct Homotopy
     expressions::Vector{Expression}
     variables::Vector{Variable}
@@ -219,11 +238,26 @@ Base.size(F::_SymContainer) = (length(F.expressions), length(F.variables))
 Base.size(F::_SymContainer, i::Integer) = size(F)[i]
 Base.length(F::_SymContainer) = length(F.expressions)
 Base.iterate(F::System, st...) = iterate(F.expressions, st...)
+Base.eltype(::Type{System}) = Expression
+Base.getindex(F::System, i) = F.expressions[i]
+Base.firstindex(::System) = 1
+Base.lastindex(F::System) = length(F)
 nvariables(F::_SymContainer) = length(F.variables)
 nparameters(F::_SymContainer) = length(F.parameters)
+"""
+    expressions(F)
+
+The expressions of the system or homotopy `F`.
+"""
 expressions(F::_SymContainer) = F.expressions
 variables(F::_SymContainer) = F.variables
 parameters(F::_SymContainer) = F.parameters
+"""
+    definitions(F)
+
+The intermediate variables of `F` as pairs `variable => expression`. Use [`inline_defs`](@ref) to
+remove them.
+"""
 definitions(F::_SymContainer) = F.defs
 variable_groups(F::System) = F.variable_groups
 variable_groups(::Homotopy) = nothing
@@ -237,6 +271,7 @@ Base.:(==)(H::Homotopy, G::Homotopy) =
 Base.hash(S::System, h::UInt) = hash(S.defs, hash(S.expressions, hash(S.variables, hash(S.parameters, h))))
 Base.hash(H::Homotopy, h::UInt) = hash(H.defs, hash(H.expressions, hash(H.variables, hash(H.t, hash(H.parameters, h)))))
 
+_count_noun(n, word) = string(n, " ", word, n == 1 ? "" : "s")
 function Base.show(io::IO, F::_SymContainer)
     if get(io, :compact, false)
         print(io, "[", join(F.expressions, ", "), "]")
@@ -244,17 +279,17 @@ function Base.show(io::IO, F::_SymContainer)
     end
     if F isa Homotopy
         println(io, "Homotopy in ", F.t, " of length ", length(F.expressions))
-        print(io, " $(length(F.variables)) variables: ", join(F.variables, ", "))
+        print(io, " ", _count_noun(length(F.variables), "variable"), ": ", join(F.variables, ", "))
     else
         println(io, "System of length $(length(F.expressions))")
         if F.variable_groups === nothing
-            print(io, " $(length(F.variables)) variables: ", join(F.variables, ", "))
+            print(io, " ", _count_noun(length(F.variables), "variable"), ": ", join(F.variables, ", "))
         else
-            print(io, length(F.variables), " variables (", length(F.variable_groups), " groups): ",
+            print(io, _count_noun(length(F.variables), "variable"), " (", _count_noun(length(F.variable_groups), "group"), "): ",
                 join(["[" * join(g, ", ") * "]" for g in F.variable_groups], ", "))
         end
     end
-    isempty(F.parameters) || print(io, "\n $(length(F.parameters)) parameters: ", join(F.parameters, ", "))
+    isempty(F.parameters) || print(io, "\n ", _count_noun(length(F.parameters), "parameter"), ": ", join(F.parameters, ", "))
     isempty(F.defs) || print(io, "\n $(length(F.defs)) shared defs: ", join([string(first(d)) for d in F.defs], ", "))
     print(io, "\n\n")
     for (v, rhs) in F.defs; println(io, " let ", v, " = ", rhs); end
@@ -288,6 +323,11 @@ evaluate(H::Homotopy, x::AbstractVector, t_val, p::Union{Nothing,AbstractVector}
 (H::Homotopy)(x::AbstractVector, t_val, p::Nothing = nothing) = evaluate(H, x, t_val)
 (H::Homotopy)(x::AbstractVector, t_val, p::AbstractVector) = evaluate(H, x, t_val, p)
 
+"""
+    inline_defs(F)
+
+The expressions of `F` after the substitution of all intermediate variables.
+"""
 function inline_defs(F::_SymContainer)
     isempty(F.defs) && return copy(F.expressions)
     memo = Dict{Int32,Expression}()
@@ -318,6 +358,11 @@ function _invalidate_caches!(F::System)
     F
 end
 
+"""
+    sub_system(F::System, indices)
+
+The system of the equations of `F` with the given indices, in the same variables.
+"""
 function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
     sub_exprs = Expression[S.expressions[i] for i in eq_indices]
     vg = S.variable_groups === nothing ? nothing : [copy(g) for g in S.variable_groups]
@@ -367,6 +412,11 @@ jacobian(F::System, x::AbstractVector, p::Union{Nothing,AbstractVector} = nothin
     p === nothing ? evaluate(jacobian(F), F.variables => x) :
         evaluate(jacobian(F), F.variables => x, F.parameters => p)
 
+"""
+    optimize(F::System)
+
+Rewrite the equations of `F` with [`horner`](@ref) for a faster evaluation.
+"""
 function optimize(F::System)
     all_pref = vcat(F.variables, Variable[first(d) for d in F.defs])
     System(Expression[horner(e, all_pref) for e in F.expressions], F.variables, F.parameters,
@@ -374,6 +424,11 @@ function optimize(F::System)
 end
 
 # `F` itself if all its numbers are exact already.
+"""
+    exact_system(F::System)
+
+The system `F` with all floating point numbers replaced by exact numbers of the same value.
+"""
 function exact_system(F::System)
     roots = Int32[e.id for e in F.expressions]
     append!(roots, (rhs.id for (_, rhs) in F.defs))
@@ -389,6 +444,12 @@ degrees(F::System) = analyze_system(F).total_degrees
 
 _with_inlined_exprs(f, F::System) = isempty(F.defs) ? f(F.expressions) : with_arena(() -> f(inline_defs(F)))
 
+"""
+    multi_degrees(F::System)
+
+The degrees of the equations of `F` in each variable group. The result has one row per group and one
+column per equation.
+"""
 multi_degrees(F::System) = _with_inlined_exprs(F) do inlined
     F.variable_groups === nothing ? reshape(degrees(inlined, F.variables), 1, length(F.expressions)) :
         reduce(vcat, [reshape(degrees(inlined, g), 1, length(F.expressions)) for g in F.variable_groups])
@@ -818,6 +879,12 @@ function _homogenize_node!(memo::Dict{Int32,Tuple{Expression,Vector{Int}}}, id::
     memo[id] = res
 end
 
+"""
+    homogenize(F::System; variable_groups, hom_vars)
+
+Homogenize the equations of `F` with a new variable, or with one new variable for each variable group.
+`hom_vars` are the names of the new variables. See also [`dehomogenize`](@ref).
+"""
 function homogenize(F::System;
         variable_groups::Union{Nothing,AbstractVector{<:AbstractVector{Variable}}} = nothing,
         hom_vars::Union{Nothing,AbstractVector{Variable}} = nothing)
@@ -849,6 +916,12 @@ function homogenize(F::System;
         System(new_eqs, vcat(new_vars, unlisted), F.parameters, nothing, new_defs)
 end
 
+"""
+    dehomogenize(F::System; hom_vars)
+
+Set the variables `hom_vars` to one. By default this is the last variable, or the last variable of each
+variable group. The inverse of [`homogenize`](@ref).
+"""
 function dehomogenize(F::System; hom_vars::Union{Nothing,Variable,AbstractVector{Variable}} = nothing)
     hvars = hom_vars isa Variable ? Variable[hom_vars] :
             hom_vars !== nothing ? collect(Variable, hom_vars) :

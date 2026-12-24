@@ -1,7 +1,7 @@
 
-@inline function _combine_bypass_result(r_last::PathResult,
+@inline function _combine_bypass_result(r_last::TrackerResult,
         acc::Int, rej::Int, fac::Int, sol::Int, cost::Int)
-    PathResult(:success, copy(r_last.x), 1.0, r_last.accuracy,
+    TrackerResult(:success, copy(r_last.x), 1.0, r_last.accuracy,
         acc + r_last.accepted_steps, rej + r_last.rejected_steps,
         fac + r_last.factorizations, sol + r_last.solves,
         r_last.x_ext, :ok, cost + r_last.cost_units, NaN, nothing)
@@ -10,7 +10,7 @@ end
 # Local 2-chord checkpoint bypass: `c_chk -> c_star + i*δ_im -> c_re -> r_e` where
 # `c_re = max(r_e, c_star - |δ_im|)`. If `c_re -> r_e` encounters a second mid-path pinch
 # and `max_chords ≥ 4`, chains at most one additional local bypass around the second pinch.
-# Returns `(PathResult, waypoints)` where `waypoints` are the exact intermediate c-points
+# Returns `(TrackerResult, waypoints)` where `waypoints` are the exact intermediate c-points
 # between `1.0` and `r_e` so `reverse_check!` can trace the identical bypass backward.
 Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospecialize(x_chk::AbstractVector), c_chk::Float64,
         c_star::Float64, δ_im::Float64, re_f::Float64; max_chords::Int = 4)
@@ -81,12 +81,12 @@ end
 
 # Rescue mid-path stalled/failed paths via a local 2-chord complex checkpoint bypass
 # `c_chk -> c_star ± i*δ -> max(r_e, c_star - |δ|) -> r_e` around the stall point in c-space.
-# Uses the clean pre-stall checkpoint `(chk_t, chk_x)` from `PathResult` (or a single cheap
+# Uses the clean pre-stall checkpoint `(chk_t, chk_x)` from `TrackerResult` (or a single cheap
 # F64 advance to `c_pre` when batch tracking crawled into the pinch without a scalar checkpoint).
 # If a bypass lands in conflict with another path (crossed a branch cut), retries on the
 # opposite half-plane (homotopic to the real segment) and tighter/wider scales, reverting
 # any conflict that remains after the exact audit so straight-line fallback runs.
-Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol,Float64};
         @nospecialize(scale::Union{Nothing,Vector{Float64}} = nothing),
@@ -96,7 +96,7 @@ Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathRe
         scale, detour_waypoints, detours)
 end
 
-Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(records::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(records::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol,Float64}, @nospecialize(scale),
         @nospecialize(detour_waypoints), detours::DetourOptions)
@@ -143,7 +143,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
     used_δ = zeros(Float64, n_st)
     used_wps = Vector{Union{Nothing,Vector{ComplexF64}}}(nothing, n_st)
     saved = Vector{Tuple{Symbol,Vector{ComplexF64},ExtPoint,Int}}(undef, n_st)
-    results = Vector{Union{Nothing,PathResult}}(nothing, n_st)
+    results = Vector{Union{Nothing,TrackerResult}}(nothing, n_st)
     for j = 1:n_st
         rec = records[stalled[j]]
         saved[j] = (rec.status, rec.x, rec.x_ext, rec.stage)
@@ -352,7 +352,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
             nw_r = min(nw, length(retry_j))
             Tds_deep = _make_scaled_trackers(Hs, o_det_deep, starts, Tds[1].s, nw_r)
         end
-        retry_res = Vector{Union{Nothing,PathResult}}(nothing, length(retry_j))
+        retry_res = Vector{Union{Nothing,TrackerResult}}(nothing, length(retry_j))
         retry_wps = Vector{Union{Nothing,Vector{ComplexF64}}}(nothing, length(retry_j))
         retry_δ = zeros(Float64, length(retry_j))
         each_path(view(Tds_deep, 1:min(length(Tds_deep), length(retry_j))), length(retry_j)) do Td, k
@@ -408,7 +408,7 @@ end
 
 # Rescue paths that still failed after all `retrack` stages due to a mid-path blowup
 # before `r_e`, by switching through a valuation-guided multi-projective chart.
-Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vector{PathResult},
         @nospecialize(H), @nospecialize(starts), r_e::Float64, @nospecialize(retrack),
         @nospecialize(options), seconds::Dict{Symbol,Float64})
     failed = [r.start for r in records if !is_success(r)]
@@ -466,7 +466,7 @@ Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vec
         end
         if ok_ref && all(isfinite, x_end)
             rec = records[i]
-            pr = PathResult(:success, x_end, 1.0, weighted_norm(Tk.Δx, Tk.w),
+            pr = TrackerResult(:success, x_end, 1.0, weighted_norm(Tk.Δx, Tk.w),
                 res.accepted + rc.accepted_steps, res.rejected + rc.rejected_steps,
                 res.factorizations + rc.factorizations, res.solves + rc.solves,
                 nothing, :ok, res.cost_units + rc.cost_units, NaN, nothing)

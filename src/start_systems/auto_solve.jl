@@ -240,13 +240,6 @@ end
 # 2. Public `paths_to_track`
 ##############################################################################
 
-"""
-    paths_to_track(F; start_system = :auto, only_torus = false, variable_groups = nothing,
-        target_parameters = nothing, tearing = :safe, threading = true) -> Int
-
-Return the exact number of homotopy paths tracked by `solve(F; start_system, ...)` after
-applying any pre-solve Tier-1 tearing and overdetermined squaring.
-"""
 function _count_strategy_paths(st; start_system::Symbol, only_torus::Bool, workers::Int)
     st.status === :inconsistent && return 0
     if st.chosen === :total_degree
@@ -426,6 +419,7 @@ Base.@nospecializeinfer @noinline function _projective_patch_system(@nospecializ
         projective === true && throw(ArgumentError("expected homogeneous polynomial equations"))
         return (F, 0, nothing)
     end
+    projective === :auto && n <= length(groups) && return (F, 0, nothing)
     m + length(groups) >= n || return (F, 0, nothing)
     chart = _homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0))
     patched = ModelKit.System([chart.rows; chart.patches], chart.vars, sys.parameters;
@@ -440,7 +434,7 @@ Base.@nospecializeinfer function _projective_patch_info(@nospecialize(F),
         throw(ArgumentError("projective must be true, false or :auto"))
     sys = _unwrap_modelkit_system(F)
     m, n = size(sys)
-    projective === :auto && m >= n && return (F, 0, nothing)
+    projective === :auto && n <= 1 && return (F, 0, nothing)
     Base.inferencebarrier(_projective_patch_system)(F, sys, variable_groups, seed, projective)
 end
 
@@ -472,6 +466,13 @@ end
 _chart_starts(chart, starts) = map(x -> _normalize_start(chart, x), starts)
 _chart_starts(sys, patched, starts) = _chart_starts(_chart_scaling(sys, patched), starts)
 
+"""
+    paths_to_track(F; start_system = :auto, only_torus = false, variable_groups = nothing,
+        target_parameters = nothing, tearing = :safe, threading = true) -> Int
+
+Return the exact number of homotopy paths tracked by `solve(F; start_system, ...)` after
+applying any pre-solve Tier-1 tearing and overdetermined squaring.
+"""
 function paths_to_track(
     F::_StartSystemInput;
     start_system::Symbol = :auto,
@@ -512,7 +513,7 @@ end
 ##############################################################################
 
 function _recertify_on_original(
-    R::SolveResult,
+    R::Result,
     F_cert::ModelKit.InterpretedSystem,
     q_cert::Union{Nothing,Vector{ComplexF64}};
     certify::Symbol,
@@ -574,29 +575,29 @@ Base.@nospecializeinfer @noinline function _build_ab_initio_start(sys_work::Mode
     (mode = :single_stage, H = H, starts = starts, built = nothing, shifted_torus = false)
 end
 
-Base.@nospecializeinfer @noinline _filter_torus_boundary_dispatch!(R::SolveResult,
+Base.@nospecializeinfer @noinline _filter_torus_boundary_dispatch!(R::Result,
         d_scale::Union{Nothing,Vector{Float64}}, F_cert::ModelKit.InterpretedSystem,
         q_cert::Union{Nothing,Vector{ComplexF64}}) =
     _filter_torus_boundary!(R; d_scale, F_cert, q_cert)
 
-Base.@nospecializeinfer @noinline _lift_ab_initio_torn_dispatch(R::SolveResult,
+Base.@nospecializeinfer @noinline _lift_ab_initio_torn_dispatch(R::Result,
         torn::ModelKit.TornSystem, F_sys_q::ModelKit.InterpretedSystem,
         F_orig::ModelKit.InterpretedSystem, q_cert::Union{Nothing,Vector{ComplexF64}},
         certify::Symbol, workers::Int, rtol::Float64) =
     _lift_ab_initio_torn_result(R, torn, F_sys_q, F_orig, q_cert; certify, workers, rtol)
 
-@noinline _unscale_solve_result_dispatch(R_sc::SolveResult, sc::TorusScaling,
+@noinline _unscale_solve_result_dispatch(R_sc::Result, sc::TorusScaling,
         F_cert_core::ModelKit.InterpretedSystem, q_cert::Union{Nothing,Vector{ComplexF64}},
-        certify::Symbol, workers::Int, rtol::Float64)::SolveResult =
+        certify::Symbol, workers::Int, rtol::Float64)::Result =
     _unscale_solve_result(R_sc, sc, F_cert_core, q_cert; certify, workers, rtol)
 
-@noinline _recertify_on_original_dispatch(R_sc::SolveResult,
+@noinline _recertify_on_original_dispatch(R_sc::Result,
         F_cert_core::ModelKit.InterpretedSystem, q_cert::Union{Nothing,Vector{ComplexF64}},
-        certify::Symbol, workers::Int, rtol::Float64)::SolveResult =
+        certify::Symbol, workers::Int, rtol::Float64)::Result =
     _recertify_on_original(R_sc, F_cert_core, q_cert; certify, workers, rtol)
 
 Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
-    R_sc::SolveResult,
+    R_sc::Result,
     sc::TorusScaling,
     F_cert_core::ModelKit.InterpretedSystem,
     @nospecialize(q_cert::Union{Nothing,Vector{ComplexF64}});
@@ -611,14 +612,14 @@ Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
     rtol::Float64,
 )
     R = if !sc.is_identity
-        Base.inferencebarrier(_unscale_solve_result_dispatch)(R_sc, sc, F_cert_core, q_cert, certify, workers, rtol)::SolveResult
+        Base.inferencebarrier(_unscale_solve_result_dispatch)(R_sc, sc, F_cert_core, q_cert, certify, workers, rtol)::Result
     elseif recertify || q_cert !== nothing
-        Base.inferencebarrier(_recertify_on_original_dispatch)(R_sc, F_cert_core, q_cert, certify, workers, rtol)::SolveResult
+        Base.inferencebarrier(_recertify_on_original_dispatch)(R_sc, F_cert_core, q_cert, certify, workers, rtol)::Result
     else
         R_sc
     end
     only_torus && (R = Base.inferencebarrier(_filter_torus_boundary_dispatch!)(
-        R, sc.d_scale, F_cert_core, q_cert)::SolveResult)
+        R, sc.d_scale, F_cert_core, q_cert)::Result)
     if F_excess !== nothing
         conflicts, unsure, cert_f, sclusters = Base.inferencebarrier(_filter_excess_solutions!)(
             R.records, R.conflicts, R.unsure, R.certification, R.clusters, F_excess, q_cert)::Tuple{Vector{Vector{Int}},Vector{Int},Union{Nothing,CertificationResult},Vector{SingularCluster}}
@@ -627,7 +628,7 @@ Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
     if torn !== nothing
         R = Base.inferencebarrier(_lift_ab_initio_torn_dispatch)(R, torn,
             F_sys_q::ModelKit.InterpretedSystem, F_orig::ModelKit.InterpretedSystem,
-            q_cert, certify, workers, rtol)::SolveResult
+            q_cert, certify, workers, rtol)::Result
     end
     torn === nothing && _fill_residuals!(R.records, F_cert_core, q_cert)
     R
@@ -727,66 +728,6 @@ _start_system_name(spec) = spec.mode === :polyhedral ? :polyhedral :
     spec.H isa MultiHomogeneousHomotopy ? :multihomogeneous :
     spec.H isa TotalDegreeHomotopy ? :total_degree : :none
 
-"""
-    solve(F; start_system = :auto, only_torus = false, balance = false, variable_groups = nothing,
-          scaling = :auto, target_parameters = nothing, seed = nothing,
-          targets = :isolated, profile = :default, options = nothing, retrack = nothing,
-          verify = :retracked, certify = nothing, endgame = :auto, deflation = nothing,
-          detours = :default, expected = nothing, rtol = 1e-6, threading = true,
-          tearing = :safe, checkpoints = nothing, batch_size = 64, checkpoint_revision = 1) -> SolveResult
-
-With a checkpoint store, save the first tracking pass and initial endgames in
-batches. Repeat the same call to reuse these results. All cross-path checks
-run on the full set, including paths from earlier batches.
-
-Black-box ab-initio solver for a polynomial system `F(x) = 0` (or `F(x; target_parameters) = 0`):
-
-1. Specializes `target_parameters` (if `F` has parameters), runs Tier-1 safe tearing
-   (`tearing = :safe`) and overdetermined matroid squaring (`m > n`), and checks
-   polynomiality and degree-0 equations.
-2. Applies exact power-of-2 within-equation `log₂`-covariance torus preconditioning
-   (`scaling = :auto`), then unscales solutions via `ldexp`. Endpoint certificates
-   refer to the unscaled original system `F`.
-3. Selects a start system via `start_system`:
-   - `:auto` (default): exact polytope short-circuits choose 1-stage `:total_degree` on
-     univariate or full-simplex systems, 1-stage `:multihomogeneous` on product-of-simplices
-     or huge unexpanded DAG systems, and 2-stage `:polyhedral` on general sparse systems.
-   - `:total_degree`: `(1 - c) F̃(y) + c γ ⊙ (y^d - 1)` with unweighted `ℙ^n` charts.
-   - `:multihomogeneous`: Haar Bombieri-Weyl linear-product homotopy with automatic optimal
-     variable partition discovery and `∏ ℙ^{m_g}` charts.
-   - `:polyhedral`: `MixedSubdivisions.jl` + Column HNF unit-torus binomial starts +
-     minimax Möbius `ToricHomotopy` (cross-cell 8-wide SIMD) + Stage-2 `CoefficientHomotopy`.
-     `only_torus = false` (default) uses Li–Wang `0`-augmentation to recover all isolated
-     affine roots in `ℂ^n` (including `x_j = 0`); `only_torus = true` restricts to `(ℂ*)^n`.
-     Set `balance = true` to lower the lifting heights of non-vertex terms.
-     This preserves the mixed cells. The other start methods ignore this option.
-
-Square systems use endpoint certification by default. Overdetermined systems
-use a numerical residual test to exclude excess roots. In this case
-`result.certification` defaults to `nothing`. Use `certify = :mild` or
-`certify = :full` to require a proof for all original equations after squaring.
-Regular candidates without this proof get the status `:unverified`.
-
-Use `iterator_only = true` to get a [`ResultIterator`](@ref). The optional Boolean
-`bitmask` selects individual starts. To return a partial `SolveResult`, supply
-`stop_early_cb` instead. HomotopyContinuation calls this function after each successful path
-and stops when it returns `true`.
-
-Set `catch_interrupt = true` to return a partial result on an interrupt.
-Check `result.stopped` and `is_complete(result)`. Unfinished paths have
-status `:interrupted`. The default propagates the interrupt. In a Julia
-script, call `Base.exit_on_sigint(false)` before solving to enable exception
-handling for Ctrl+C. For an iterator, handle Ctrl+C in the consuming loop.
-
-Use `target_subspace = L` to include the equations of an initial slice.
-For homogeneous input with too few equations for an affine solve, HomotopyContinuation
-adds one random chart equation per projective factor if this supplies
-enough equations. Use `projective = true` to request charts even for a
-square or overdetermined system. Use `projective = false` for affine
-coordinates. The seed fixes the charts. Solutions retain all coordinates.
-Certificates cover the patched system. A point on an excluded hyperplane
-is outside the chart.
-"""
 const _SOLVE_AB_INITIO_KWS = (
     :start_system, :only_torus, :balance, :variable_groups, :scaling, :target_parameters,
     :seed, :targets, :profile, :options, :retrack, :verify, :certify, :endgame, :deflation,
@@ -807,6 +748,12 @@ Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput); @nos
         iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
         projective, intrinsic)
 end
+
+# Without a seed draw a new one, so that a second attempt makes other random choices. The
+# result stores it. Checkpoints need the same choices in every run.
+_solve_seed(@nospecialize(seed), @nospecialize(checkpoints) = nothing) = !isnothing(seed) ? seed :
+    isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt32) : UInt32(0)
+_with_run_info(R, seed, groups) = _with_projective_groups(_with_seed(R, seed), groups)
 
 # Several targets: `target_parameters` is a list of parameter vectors, or any
 # collection when `transform_parameters` turns its elements into parameters.
@@ -832,8 +779,8 @@ Base.@nospecializeinfer @noinline function _solve_many_ab_initio(@nospecialize(F
         "solving for many parameters needs a System or an InterpretedSystem"))
     d = copy(d)
     targets = pop!(d, :target_parameters)
-    seed = get(d, :seed, nothing)
-    rng = isnothing(seed) ? Random.Xoshiro() : Random.Xoshiro(seed)
+    seed = d[:seed]
+    rng = Random.Xoshiro(seed)
     p0 = randn(rng, ComplexF64, ModelKit.nparameters(F))
     first_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _SECOND_STEP_ONLY_KWS))
     second_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _FIRST_STEP_ONLY_KWS))
@@ -849,6 +796,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         @nospecialize(bitmask), @nospecialize(stop_early_cb), catch_interrupt::Bool,
         @nospecialize(target_subspace), @nospecialize(projective), @nospecialize(intrinsic))
     intrinsic === :auto || intrinsic isa Bool || throw(ArgumentError("invalid intrinsic option"))
+    seed = d[:seed] = _solve_seed(get(d, :seed, nothing), get(d, :checkpoints, nothing))
     if _many_targets(d)
         isnothing(target_subspace) ||
             throw(ArgumentError("use either target_parameters or target_subspace"))
@@ -862,17 +810,16 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         F = Base.inferencebarrier(_sliced_system)(_unwrap_modelkit_system(F), target_subspace)
     end
     F, n_fixed, proj_groups = _projective_patch_info(F, get(d, :variable_groups, nothing),
-        get(d, :seed, nothing), projective)
+        seed, projective)
     projective === false && size(F, 1) < size(F, 2) &&
         throw(ArgumentError("too few equations for an affine solve"))
-    seed = get(d, :seed, nothing)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
     if _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
         R = _with_interrupt_recovery(catch_interrupt, targets, expected) do
             Base.inferencebarrier(_stream_solve_dict)(F, stop_early_cb, bitmask, n_fixed, d)
         end
-        return _with_projective_groups(_with_seed(R, seed), proj_groups)
+        return _with_run_info(R, seed, proj_groups)
     end
     R = _with_progress(progress, :solve, F, seed; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, targets, expected) do
@@ -904,7 +851,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
                 Int(get(d, :fixed_rows, n_fixed)))
         end
     end
-    _with_projective_groups(_with_seed(R, seed), proj_groups)
+    _with_run_info(R, seed, proj_groups)
 end
 
 Base.@nospecializeinfer function _solve_ab_initio(
@@ -1037,7 +984,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
         return Base.inferencebarrier(_solve_ab_initio_torn)(torn, sys_q, F_orig_interp, q_orig,
             start_system, balance, scaling, seed, targets, profile, opts_eff, retrack_eff, verify,
             cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, checkpoints, batch_size,
-            checkpoint_revision)::SolveResult
+            checkpoint_revision)::Result
     end
 
     # Overdetermined (m > n): matroid-circuit squaring upfront + post-solve excess filtering
@@ -1046,7 +993,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
         return Base.inferencebarrier(_solve_ab_initio_overdet)(sys_q, F_orig_interp, q_orig,
             start_system, only_torus, balance, variable_groups, scaling, seed, targets, profile,
             opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol,
-            workers, batches, fixed_rows)::SolveResult
+            workers, batches, fixed_rows)::Result
     end
 
     _solve_ab_initio_square_impl(sys_q, F_orig_interp, q_orig, start_system, only_torus,

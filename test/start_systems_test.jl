@@ -1,3 +1,4 @@
+using HomotopyContinuation: ToricHomotopy, polyhedral_start_system, multihomogeneous_start_system, total_degree_start_system
 @testset "Black-Box Start Systems (WP-SS1 .. WP-SS6)" begin
     # Helper builders
     function _ss_make_katsura(n::Int)

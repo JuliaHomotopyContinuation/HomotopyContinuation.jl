@@ -10,6 +10,7 @@
 # back by one Newton step, stands for a second path converging to the same zero.
 # v2's single-threaded time on the same endpoints: benchmarks/hc/certify_time.jl.
 using HomotopyContinuation, HomotopyContinuation.ModelKit, Serialization, Printf, LinearAlgebra
+using HomotopyContinuation: endpoint_weights
 include(joinpath(@__DIR__, "harness", "load_system.jl"))
 
 const CACHE = joinpath(@__DIR__, "cache")

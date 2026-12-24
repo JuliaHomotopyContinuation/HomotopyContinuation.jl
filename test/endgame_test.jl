@@ -234,7 +234,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             E.chart_sys = nothing
             E.steps = 7
             R = hc.EndgameResult(:failed, ComplexF64[10], 1, Inf, NaN, 0.1, 7)
-            prefix = hc.PathResult(:step_size_too_small, ComplexF64[1e8], 0.9, Inf, 5, 2, 0, 0)
+            prefix = hc.TrackerResult(:step_size_too_small, ComplexF64[1e8], 0.9, Inf, 5, 2, 0, 0)
             r = hc.confirm(E, ComplexF64[10], 0.1, R; prefix, allow_detour)
             @test r.kind === :failed && r.confirmation === :step_size_too_small
             @test r.steps == E.steps
@@ -1232,8 +1232,8 @@ end
         r = E.options.boundary
         boundary = [ComplexF64[1 / (2 - r)] for _ in 1:n]
         bx = HomotopyContinuation.ExtPoint[ext for _ in 1:n]
-        certs = Vector{Union{Nothing,Certificate}}(nothing, n)
-        records = [PathRecord(i, :success, copy(boundary[i]), 2, PathResult[], :ok) for i in 1:n]
+        certs = Vector{Union{Nothing,SolutionCertificate}}(nothing, n)
+        records = [PathResult(i, :success, copy(boundary[i]), 2, TrackerResult[], :ok) for i in 1:n]
         for rec in records
             HomotopyContinuation.set_verdict!(rec, EndgameResult(:at_infinity, rec.x, 1, NaN, NaN, r, 7, reason))
         end
@@ -1276,12 +1276,12 @@ end
         endgame = thorough, certify_level = :full)
     r = thorough.boundary
     b2 = [ComplexF64[-sqrt(2 - r)], ComplexF64[sqrt(2 - r)]]
-    recs = [PathRecord(i, :success, copy(b2[i]), 0, PathResult[], :none) for i in 1:2]
+    recs = [PathResult(i, :success, copy(b2[i]), 0, TrackerResult[], :none) for i in 1:2]
     HomotopyContinuation.set_verdict!(recs[1], EndgameResult(:regular, ComplexF64[-sqrt(2.0)], 1,
         0.0, 1.0, 0.0, 2))
     HomotopyContinuation.set_verdict!(recs[2], EndgameResult(:at_infinity, b2[2], 1, NaN, NaN, r, 7,
         :rational_pole))
-    pending = Vector{Union{Nothing,Certificate}}(nothing, 2)
+    pending = Vector{Union{Nothing,SolutionCertificate}}(nothing, 2)
     HomotopyContinuation._recover_rational_endpoints!(recs, [E2], b2, HomotopyContinuation.ExtPoint[nothing, nothing],
         r, TrackerOptions(), pending)
     @test all(is_success, recs)

@@ -60,7 +60,8 @@ function _specialize_parameters(sys::ModelKit.System, p_val::Union{Nothing,Abstr
     params = ModelKit.parameters(sys)
     isempty(params) && return sys
     p_val === nothing && throw(ArgumentError(
-        "System has $(length(params)) parameter(s); pass `target_parameters` to solve or count roots."))
+        "the system has $(_count_string(length(params), "parameter")). Specify the values with `target_parameters = p`, " *
+        "or use `monodromy_solve` to solve for random parameters"))
     length(p_val) == length(params) || throw(DimensionMismatch(
         "Expected $(length(params)) target_parameters, got $(length(p_val))."))
     sub_dict = Dict{ModelKit.Symbolic,Any}(params[k] => ComplexF64(p_val[k]) for k in eachindex(params))
@@ -267,8 +268,8 @@ end
 function _empty_solve_result(targets::Symbol, certify::Symbol,
         endgame::Union{Nothing,EndgameOptions}; expected::Union{Nothing,Int} = 0)
     seconds = Dict(:first => 0.0, :retrack => 0.0, :verify => 0.0, :certify => 0.0, :endgame => 0.0)
-    cert = certify === :none ? nothing : CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
-    SolveResult(PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
+    cert = certify === :none ? nothing : CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
+    Result(PathResult[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
         endgame, SingularCluster[], :none, targets)
 end
 
@@ -536,10 +537,10 @@ function build_scaled_system(
     ModelKit.System(new_eqs, vars, ModelKit.Variable[], ModelKit.variable_groups(sys_spec), new_defs)
 end
 
-function _unscale_records_and_clusters(R::SolveResult, e_var::Vector{Int})
+function _unscale_records_and_clusters(R::Result, e_var::Vector{Int})
     _map_records_and_clusters(R,
         r -> (_ldexp_vec(r.x, e_var), r.x_ext === nothing ? nothing : _ldexp_vec(r.x_ext, e_var)),
-        a -> PathResult(a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
+        a -> TrackerResult(a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
             a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
             a.x_ext === nothing ? nothing : _ldexp_vec(a.x_ext, e_var),
             a.reason, a.cost_units, a.chk_t,
@@ -550,10 +551,10 @@ function _unscale_records_and_clusters(R::SolveResult, e_var::Vector{Int})
         pt -> _ldexp_vec(pt, e_var))
 end
 
-# Bit-exact unscaling of a SolveResult tracked on F̃(y) back to original coordinates x_j = ldexp(y_j, e_j),
+# Bit-exact unscaling of a Result tracked on F̃(y) back to original coordinates x_j = ldexp(y_j, e_j),
 # followed by Krawczyk certification directly on the unscaled system `F_cert` at `q_cert`.
 function _unscale_solve_result(
-    R::SolveResult,
+    R::Result,
     sc::TorusScaling,
     F_cert::ModelKit.InterpretedSystem,
     q_cert::Union{Nothing,Vector{ComplexF64}};
@@ -572,10 +573,10 @@ function _unscale_solve_result(
         certification = cert_out, clusters = unscaled_clusters)
 end
 
-# Lift an ab-initio SolveResult solved on `torn.system` back to the full `n`-variable space
+# Lift an ab-initio Result solved on `torn.system` back to the full `n`-variable space
 # and certify rigorously on the full system `(F_full, q_full)`.
 function _lift_ab_initio_torn_result(
-    R_core::SolveResult,
+    R_core::Result,
     torn::ModelKit.TornSystem,
     F_sys_q::ModelKit.InterpretedSystem,
     F_orig::ModelKit.InterpretedSystem,
@@ -605,7 +606,7 @@ function _lift_ab_initio_torn_result(
     lifted_cert = if certify === :none
         nothing
     elseif isempty(ok_idx)
-        CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+        CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
     elseif q_orig === nothing && R_core.certification !== nothing &&
             size(F_orig, 1) == size(F_orig, 2)
         t0 = time()

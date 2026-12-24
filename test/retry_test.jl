@@ -96,9 +96,11 @@ end
     # Some paths of the cut end on the retained component, where the equations are singular.
     @var x y z w
     for seed in 1:3
-        D = nid(System([x*z, x*w], [x,y,z,w]); method = :u_regeneration, seed, progress = false)
+        D = nid(System([x*z, x*w], [x,y,z,w]); method = :u_regeneration,
+            projective = false, seed, progress = false)
         @test sort([(dim(W), degree(W)) for W in components(D)]) == [(2, 1), (3, 1)]
-        D = nid(System([x*z, x*w, y*z, y*w], [x,y,z,w]); method = :u_regeneration, seed, progress = false)
+        D = nid(System([x*z, x*w, y*z, y*w], [x,y,z,w]); method = :u_regeneration,
+            projective = false, seed, progress = false)
         @test [(dim(W), degree(W)) for W in components(D)] == [(2, 1), (2, 1)]
     end
 end
