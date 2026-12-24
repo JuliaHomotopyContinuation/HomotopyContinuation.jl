@@ -107,12 +107,12 @@ end
     _det_sync_handoff_slow!(p, lu8, lu)
 end
 
-@noinline function _det_sync_handoff_slow!(p::_RegularHistory, lu8::BatchSolverLU, lu::SolverLU)
+@noinline function _det_sync_handoff_slow!(p::_RegularHistory, lu8::BatchSolverLU{W}, lu::SolverLU) where {W}
     bt, stg = lu8.tag, lu.tag
-    odd_b = bt == BLU_SCHUR ? _schur_static_odd((lu8.schur::BatchSchurLU{8}).groups, (lu8.schur::BatchSchurLU{8}).globals) :
-            bt == BLU_BLOCK_SCHUR ? _block_schur_static_odd(lu8.block_schur::BatchBlockSchurLU{8}) :
-            bt == BLU_TRI_SCHUR ? _tri_schur_static_odd((lu8.tri_schur::BatchTriSchurLU{8}).spec) :
-            bt == BLU_BANDED ? _banded_static_odd(lu8.banded::BatchBandedLU{8}) : false
+    odd_b = bt == BLU_SCHUR ? _schur_static_odd((lu8.schur::BatchSchurLU{W}).groups, (lu8.schur::BatchSchurLU{W}).globals) :
+            bt == BLU_BLOCK_SCHUR ? _block_schur_static_odd(lu8.block_schur::BatchBlockSchurLU{W}) :
+            bt == BLU_TRI_SCHUR ? _tri_schur_static_odd((lu8.tri_schur::BatchTriSchurLU{W}).spec) :
+            bt == BLU_BANDED ? _banded_static_odd(lu8.banded::BatchBandedLU{W}) : false
     odd_s = stg == LU_SCHUR ? _schur_static_odd((lu.schur::SchurLU).groups, (lu.schur::SchurLU).globals) :
             stg == LU_BLOCK_SCHUR ? _block_schur_static_odd(lu.block_schur::BlockSchurLU) :
             stg == LU_TRI_SCHUR ? _tri_schur_static_odd((lu.tri_schur::TriSchurLU).spec) :
@@ -225,27 +225,19 @@ end
 @inline _det_newton_step!(st, F, ::AbstractMatrix, w::Int, k::Int, rules::RegularPathOptions) =
     _det_newton_step!(st, F, w, k, rules)
 
-# Specialized concrete-LU batch helpers: dispatch `lu8.tag` ONCE per 8-lane batch
-# outside `@nospecializeinfer _fire_newton!` / `_fire_init!`.
-# Fast 8-wide SIMD determinant product for BatchSplitLU{8}, BatchSchurLU{8},
-# BatchBlockSchurLU{8}, and BatchConstRowSchurLU{8}: computes all 8 lanes in one
-# ComplexVec8 pass with branchless parity (zero closures, zero allocations), falling
-# back to scalar `_det_raw` only for lanes outside safe Float64 range or LU fallback.
-@inline function _simd_det_split8(F::BatchSplitLU{8})
+# Dispatch on the factorization once per batch. Bit w-1 records the pivot
+# parity of lane w, including for a partially occupied batch. Use scalar
+# _det_raw for products outside the safe range and for LU fallbacks.
+@inline function _simd_det_split8(F::BatchSplitLU{W}) where {W}
     M, ipiv = F.M, F.ipiv
     n = size(M, 1)
-    p = ModelKit.ComplexVec8(1.0)
+    p = ModelKit.ComplexVec{W}(1.0)
     odd = UInt8(0)
     @inbounds for k = 1:n
         p = p * M[k, k]
-        odd ⊻= (UInt8(ipiv[1, k] != k)) |
-               (UInt8(ipiv[2, k] != k) << 1) |
-               (UInt8(ipiv[3, k] != k) << 2) |
-               (UInt8(ipiv[4, k] != k) << 3) |
-               (UInt8(ipiv[5, k] != k) << 4) |
-               (UInt8(ipiv[6, k] != k) << 5) |
-               (UInt8(ipiv[7, k] != k) << 6) |
-               (UInt8(ipiv[8, k] != k) << 7)
+        for w = 1:W
+            odd ⊻= UInt8(ipiv[w, k] != k) << (w - 1)
+        end
     end
     (p.r, p.i, odd)
 end
@@ -255,8 +247,8 @@ end
     UInt8((a > b) ⊻ (a > c) ⊻ (b > c))
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchSplitLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchSplitLU{W},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
     pr8, pi8, odd8 = _simd_det_split8(F)
     hard_mask = UInt8(0)
     early_mask = UInt8(0)
@@ -282,9 +274,9 @@ end
 end
 
 @inline function _batch_det_newton_schur_finish!(slots, batch_ids::Vector{Int}, F,
-        cr8::NTuple{8,Float64}, ci8::NTuple{8,Float64}, lr8::NTuple{8,Float64}, li8::NTuple{8,Float64},
+        cr8::NTuple{W,Float64}, ci8::NTuple{W,Float64}, lr8::NTuple{W,Float64}, li8::NTuple{W,Float64},
         odd8::UInt8, fb::Vector{Bool}, c_ok::Vector{Bool}, ok_vec::Vector{Bool},
-        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
     hard_mask = UInt8(0)
     early_mask = UInt8(0)
     @inbounds for w = 1:m
@@ -318,57 +310,47 @@ end
     (hard_mask, early_mask)
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchSchurLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchSchurLU{W},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
     cr8, ci8, codd8 = _simd_det_split8(F.lu)
     K = F.K
     ip_v, iq_v, piv = F.ip, F.iq, F.piv
-    lp = ModelKit.ComplexVec8(1.0)
+    lp = ModelKit.ComplexVec{W}(1.0)
     lodd = UInt8(0)
     @inbounds for i = 1:K
         lp = (lp * ip_v[i]) * iq_v[i]
-        lodd ⊻= _piv3_odd_lane(piv, 1, i) |
-                (_piv3_odd_lane(piv, 2, i) << 1) |
-                (_piv3_odd_lane(piv, 3, i) << 2) |
-                (_piv3_odd_lane(piv, 4, i) << 3) |
-                (_piv3_odd_lane(piv, 5, i) << 4) |
-                (_piv3_odd_lane(piv, 6, i) << 5) |
-                (_piv3_odd_lane(piv, 7, i) << 6) |
-                (_piv3_odd_lane(piv, 8, i) << 7)
-    end
-    _batch_det_newton_schur_finish!(slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
-        codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules)
-end
-
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchBlockSchurLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
-    cr8, ci8, codd8 = _simd_det_split8(F.lu)
-    lp = ModelKit.ComplexVec8(1.0)
-    lodd = UInt8(0)
-    @inbounds for blk in F.blocks
-        l = length(blk.lcols)
-        L, piv = blk.L, blk.piv
-        for k = 1:l
-            lp = lp * L[k, k]
-            lodd ⊻= (UInt8(piv[1, k] != k)) |
-                    (UInt8(piv[2, k] != k) << 1) |
-                    (UInt8(piv[3, k] != k) << 2) |
-                    (UInt8(piv[4, k] != k) << 3) |
-                    (UInt8(piv[5, k] != k) << 4) |
-                    (UInt8(piv[6, k] != k) << 5) |
-                    (UInt8(piv[7, k] != k) << 6) |
-                    (UInt8(piv[8, k] != k) << 7)
+        for w = 1:W
+            lodd ⊻= _piv3_odd_lane(piv, w, i) << (w - 1)
         end
     end
     _batch_det_newton_schur_finish!(slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
         codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules)
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchConstRowSchurLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchBlockSchurLU{W},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
+    cr8, ci8, codd8 = _simd_det_split8(F.lu)
+    lp = ModelKit.ComplexVec{W}(1.0)
+    lodd = UInt8(0)
+    @inbounds for blk in F.blocks
+        l = length(blk.lcols)
+        L, piv = blk.L, blk.piv
+        for k = 1:l
+            lp = lp * L[k, k]
+            for w = 1:W
+                lodd ⊻= UInt8(piv[w, k] != k) << (w - 1)
+            end
+        end
+    end
+    _batch_det_newton_schur_finish!(slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
+        codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules)
+end
+
+@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchConstRowSchurLU{W},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
     lu = F.use_dense[] ? F.dense_lu : F.lu
     lu === nothing && return (UInt8(0), UInt8(0xff))
-    _batch_det_newton_typed!(slots, batch_ids, lu::BatchSplitLU{8}, ok_vec, m, rules)
+    _batch_det_newton_typed!(slots, batch_ids, lu::BatchSplitLU{W}, ok_vec, m, rules)
 end
 
 @inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F, ok_vec::Vector{Bool},
@@ -387,22 +369,22 @@ end
     (hard_mask, early_mask)
 end
 
-@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU,
-        m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0))::Tuple{UInt8,UInt8}
+@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU{W},
+        m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0))::Tuple{UInt8,UInt8} where {W}
     t = lu8.tag
     ok_vec = lu8.nonsingular
     if t == BLU_SPLIT
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.split::BatchSplitLU{8}, ok_vec, m, rules)
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m, rules)
     elseif t == BLU_SCHUR
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{8}, ok_vec, m, rules)
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m, rules)
     elseif t == BLU_BLOCK_SCHUR
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{8}, ok_vec, m, rules)
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m, rules)
     elseif t == BLU_CONST_ROW
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{8}, ok_vec, m, rules)
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m, rules)
     elseif t == BLU_TRI_SCHUR
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{8}, ok_vec, m, rules)
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{W}, ok_vec, m, rules)
     elseif t == BLU_BANDED
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{8}, ok_vec, m, rules)
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{W}, ok_vec, m, rules)
     elseif t == BLU_QR
         return A === nothing ? (UInt8(0), UInt8(0xff)) :
             _batch_det_newton_qr!(slots, batch_ids, A, ok_vec, m, rules)
@@ -450,23 +432,23 @@ end
     nothing
 end
 
-@noinline function _batch_det_init!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU, m::Int)
+@noinline function _batch_det_init!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU{W}, m::Int) where {W}
     t = lu8.tag
     ok_vec = lu8.nonsingular
     if t == BLU_SPLIT
-        _batch_det_init_typed!(slots, batch_ids, lu8.split::BatchSplitLU{8}, ok_vec, m)
+        _batch_det_init_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m)
     elseif t == BLU_SCHUR
-        _batch_det_init_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{8}, ok_vec, m)
+        _batch_det_init_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m)
     elseif t == BLU_BLOCK_SCHUR
-        _batch_det_init_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{8}, ok_vec, m)
+        _batch_det_init_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m)
     elseif t == BLU_CONST_ROW
-        _batch_det_init_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{8}, ok_vec, m)
+        _batch_det_init_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m)
     elseif t == BLU_TRI_SCHUR
-        _batch_det_init_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{8}, ok_vec, m)
+        _batch_det_init_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{W}, ok_vec, m)
     elseif t == BLU_BANDED
-        _batch_det_init_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{8}, ok_vec, m)
+        _batch_det_init_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{W}, ok_vec, m)
     elseif t == BLU_QR
-        _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{8}, ok_vec, m)
+        _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{W}, ok_vec, m)
     elseif t == BLU_SLOT
         @inbounds for w = 1:m
             ok_vec[w] || continue

@@ -1,5 +1,5 @@
 # W-wide cross-path SIMD Householder QR factorization (`BatchQR{W}`) and
-# non-parametric 8-wide tagged wrapper (`BatchSolverLU`).
+# tagged wrapper for the same SIMD width (`BatchSolverLU{W}`).
 
 using .ModelKit: op_muladd
 
@@ -750,7 +750,7 @@ function extract_lane!(dest::SplitQR, src::BatchQR{W}, w::Int) where {W}
 end
 
 # ---------------------------------------------------------------------------
-# Tagged non-parametric 8-wide batch wrapper
+# Tagged batch wrapper
 # ---------------------------------------------------------------------------
 const BLU_SPLIT       = UInt8(1)
 const BLU_SCHUR       = UInt8(2)
@@ -761,85 +761,86 @@ const BLU_TRI_SCHUR   = UInt8(6)
 const BLU_BANDED      = UInt8(7)
 const BLU_SLOT        = UInt8(8)  # Only the success flags are shared. Each path owns its factors.
 
-struct BatchSolverLU
+struct BatchSolverLU{W}
     tag::UInt8
     nonsingular::Vector{Bool}
-    split::Union{Nothing,BatchSplitLU{8}}
-    schur::Union{Nothing,BatchSchurLU{8}}
-    qr::Union{Nothing,BatchQR{8}}
-    block_schur::Union{Nothing,BatchBlockSchurLU{8}}
-    const_row::Union{Nothing,BatchConstRowSchurLU{8}}
-    tri_schur::Union{Nothing,BatchTriSchurLU{8}}
-    banded::Union{Nothing,BatchBandedLU{8}}
+    split::Union{Nothing,BatchSplitLU{W}}
+    schur::Union{Nothing,BatchSchurLU{W}}
+    qr::Union{Nothing,BatchQR{W}}
+    block_schur::Union{Nothing,BatchBlockSchurLU{W}}
+    const_row::Union{Nothing,BatchConstRowSchurLU{W}}
+    tri_schur::Union{Nothing,BatchTriSchurLU{W}}
+    banded::Union{Nothing,BatchBandedLU{W}}
 end
-BatchSolverLU(F::BatchSplitLU{8})         = BatchSolverLU(BLU_SPLIT,       F.nonsingular, F, nothing, nothing, nothing, nothing, nothing, nothing)
-BatchSolverLU(F::BatchSchurLU{8})         = BatchSolverLU(BLU_SCHUR,       F.nonsingular, nothing, F, nothing, nothing, nothing, nothing, nothing)
-BatchSolverLU(F::BatchQR{8})              = BatchSolverLU(BLU_QR,          F.nonsingular, nothing, nothing, F, nothing, nothing, nothing, nothing)
-BatchSolverLU(F::BatchBlockSchurLU{8})    = BatchSolverLU(BLU_BLOCK_SCHUR, F.nonsingular, nothing, nothing, nothing, F, nothing, nothing, nothing)
-BatchSolverLU(F::BatchConstRowSchurLU{8}) = BatchSolverLU(BLU_CONST_ROW,   F.nonsingular, nothing, nothing, nothing, nothing, F, nothing, nothing)
-BatchSolverLU(F::BatchTriSchurLU{8})      = BatchSolverLU(BLU_TRI_SCHUR,   F.nonsingular, nothing, nothing, nothing, nothing, nothing, F, nothing)
-BatchSolverLU(F::BatchBandedLU{8})        = BatchSolverLU(BLU_BANDED,      F.nonsingular, nothing, nothing, nothing, nothing, nothing, nothing, F)
-BatchSolverLU(F::BatchSolverLU)           = F
-BatchSolverLU(::Val{:slot})               = BatchSolverLU(BLU_SLOT, fill(false, 8), nothing, nothing, nothing, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchSplitLU{W}) where {W}         = BatchSolverLU{W}(BLU_SPLIT,       F.nonsingular, F, nothing, nothing, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchSchurLU{W}) where {W}         = BatchSolverLU{W}(BLU_SCHUR,       F.nonsingular, nothing, F, nothing, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchQR{W}) where {W}              = BatchSolverLU{W}(BLU_QR,          F.nonsingular, nothing, nothing, F, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchBlockSchurLU{W}) where {W}    = BatchSolverLU{W}(BLU_BLOCK_SCHUR, F.nonsingular, nothing, nothing, nothing, F, nothing, nothing, nothing)
+BatchSolverLU(F::BatchConstRowSchurLU{W}) where {W} = BatchSolverLU{W}(BLU_CONST_ROW,   F.nonsingular, nothing, nothing, nothing, nothing, F, nothing, nothing)
+BatchSolverLU(F::BatchTriSchurLU{W}) where {W}      = BatchSolverLU{W}(BLU_TRI_SCHUR,   F.nonsingular, nothing, nothing, nothing, nothing, nothing, F, nothing)
+BatchSolverLU(F::BatchBandedLU{W}) where {W}        = BatchSolverLU{W}(BLU_BANDED,      F.nonsingular, nothing, nothing, nothing, nothing, nothing, nothing, F)
+BatchSolverLU(F::BatchSolverLU) = F
+BatchSolverLU(::Val{:slot}, ::Val{W} = Val(8)) where {W} =
+    BatchSolverLU{W}(BLU_SLOT, fill(false, W), nothing, nothing, nothing, nothing, nothing, nothing, nothing)
 const _BATCH_LU_VARIANTS = (
-    (:BLU_SPLIT,       :split,       :(BatchSplitLU{8})),
-    (:BLU_SCHUR,       :schur,       :(BatchSchurLU{8})),
-    (:BLU_QR,          :qr,          :(BatchQR{8})),
-    (:BLU_BLOCK_SCHUR, :block_schur, :(BatchBlockSchurLU{8})),
-    (:BLU_CONST_ROW,   :const_row,   :(BatchConstRowSchurLU{8})),
-    (:BLU_TRI_SCHUR,   :tri_schur,   :(BatchTriSchurLU{8})),
-    (:BLU_BANDED,      :banded,      :(BatchBandedLU{8})),
+    (:BLU_SPLIT,       :split,       :(BatchSplitLU{W})),
+    (:BLU_SCHUR,       :schur,       :(BatchSchurLU{W})),
+    (:BLU_QR,          :qr,          :(BatchQR{W})),
+    (:BLU_BLOCK_SCHUR, :block_schur, :(BatchBlockSchurLU{W})),
+    (:BLU_CONST_ROW,   :const_row,   :(BatchConstRowSchurLU{W})),
+    (:BLU_TRI_SCHUR,   :tri_schur,   :(BatchTriSchurLU{W})),
+    (:BLU_BANDED,      :banded,      :(BatchBandedLU{W})),
 )
-@eval @inline function batch_factorize!(F::BatchSolverLU, A::Matrix{ComplexVec8})
+@eval @inline function batch_factorize!(F::BatchSolverLU{W}, A::Matrix{ComplexVec{W}}) where {W}
     $(_tagged_branch_body(:F, :(batch_factorize!(_, A)), _BATCH_LU_VARIANTS))
     F
 end
-@eval @inline function batch_ldiv!(X::Vector{ComplexVec8}, F::BatchSolverLU, B::Vector{ComplexVec8})
+@eval @inline function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchSolverLU{W}, B::Vector{ComplexVec{W}}) where {W}
     $(_tagged_branch_body(:F, :(batch_ldiv!(X, _, B)), _BATCH_LU_VARIANTS))
 end
-@inline function extract_lane!(dest::SolverLU, src::BatchSolverLU, w::Int)
+@inline function extract_lane!(dest::SolverLU, src::BatchSolverLU{W}, w::Int) where {W}
     t = src.tag
     if t == BLU_SPLIT
-        extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{8}, w)
+        extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{W}, w)
     elseif t == BLU_SCHUR
-        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{8}, w)
+        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{W}, w)
     elseif t == BLU_BLOCK_SCHUR
-        extract_lane!(dest.block_schur::BlockSchurLU, src.block_schur::BatchBlockSchurLU{8}, w)
+        extract_lane!(dest.block_schur::BlockSchurLU, src.block_schur::BatchBlockSchurLU{W}, w)
     elseif t == BLU_CONST_ROW
-        extract_lane!(dest.const_row::ConstRowSchurLU, src.const_row::BatchConstRowSchurLU{8}, w)
+        extract_lane!(dest.const_row::ConstRowSchurLU, src.const_row::BatchConstRowSchurLU{W}, w)
     elseif t == BLU_TRI_SCHUR
-        extract_lane!(dest.tri_schur::TriSchurLU, src.tri_schur::BatchTriSchurLU{8}, w)
+        extract_lane!(dest.tri_schur::TriSchurLU, src.tri_schur::BatchTriSchurLU{W}, w)
     elseif t == BLU_BANDED
-        extract_lane!(dest.banded::BandedLU, src.banded::BatchBandedLU{8}, w)
+        extract_lane!(dest.banded::BandedLU, src.banded::BatchBandedLU{W}, w)
     else
-        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{8}, w)
+        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{W}, w)
     end
     dest
 end
 
-@inline function try_extract_lane!(dest::SolverLU, src::BatchSolverLU, w::Int)::Bool
+@inline function try_extract_lane!(dest::SolverLU, src::BatchSolverLU{W}, w::Int)::Bool where {W}
     st = src.tag
     dt = dest.tag
     if st == BLU_SPLIT && dt == LU_SPLIT
-        extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{8}, w)
+        extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{W}, w)
         return true
     elseif st == BLU_SCHUR && dt == LU_SCHUR
-        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{8}, w)
+        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{W}, w)
         return true
     elseif st == BLU_BLOCK_SCHUR && dt == LU_BLOCK_SCHUR
-        extract_lane!(dest.block_schur::BlockSchurLU, src.block_schur::BatchBlockSchurLU{8}, w)
+        extract_lane!(dest.block_schur::BlockSchurLU, src.block_schur::BatchBlockSchurLU{W}, w)
         return true
     elseif st == BLU_CONST_ROW && dt == LU_CONST_ROW
-        extract_lane!(dest.const_row::ConstRowSchurLU, src.const_row::BatchConstRowSchurLU{8}, w)
+        extract_lane!(dest.const_row::ConstRowSchurLU, src.const_row::BatchConstRowSchurLU{W}, w)
         return true
     elseif st == BLU_TRI_SCHUR && dt == LU_TRI_SCHUR
-        extract_lane!(dest.tri_schur::TriSchurLU, src.tri_schur::BatchTriSchurLU{8}, w)
+        extract_lane!(dest.tri_schur::TriSchurLU, src.tri_schur::BatchTriSchurLU{W}, w)
         return true
     elseif st == BLU_BANDED && dt == LU_BANDED
-        extract_lane!(dest.banded::BandedLU, src.banded::BatchBandedLU{8}, w)
+        extract_lane!(dest.banded::BandedLU, src.banded::BatchBandedLU{W}, w)
         return true
     elseif st == BLU_QR && dt == LU_QR
-        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{8}, w)
+        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{W}, w)
         return true
     end
     false

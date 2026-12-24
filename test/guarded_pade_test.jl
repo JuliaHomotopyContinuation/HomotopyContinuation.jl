@@ -883,6 +883,7 @@ end
             starts = [ComplexF64[s * root(-b, gap)] for s in (1, -1)]
             for endgame in (nothing, :auto)
                 R = solve(H_p, starts; endgame, verify = :all, tearing = :none)
+                @test all(r -> r.reverse === :ok, R.records)
                 @test all(j -> is_success(R.records[j]) &&
                     R.records[j].x[1] ≈ (1, -1)[j] * root(1 - b, gap), 1:2)
             end

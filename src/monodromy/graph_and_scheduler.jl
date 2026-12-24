@@ -754,7 +754,7 @@ mutable struct _MonodromyWorker{H<:AbstractSolverHomotopy,T<:Tracker,DC}
     H::H
     T_fast::T
     T_strict::T
-    W::Any # Union{Nothing,BatchWorkspace}
+    workspaces::Vector{Any} # Lazy per-worker buffers for widths 2, 4 and 8.
     can_batch_fast::Bool
     can_batch_strict::Bool
     cc::Union{Nothing,CertifyCache}
@@ -801,7 +801,7 @@ end
         Tf = Tracker(Hk, opts_fast, false)
         Ts = Tracker(Hk, opts_strict, false)
         bfast, bstrict = can_batch_track(Tf), can_batch_track(Ts)
-        Wk = bfast || bstrict ? BatchWorkspace(Hk) : nothing
+        Wk = Vector{Any}(nothing, 3)
         cck = need_cert ? certify_cache(certifiable(Fk)) : nothing
         dck = DuplicateCache(Fk)
         sink = MonodromyBatchSink(Vector{TrackerResult}(undef, BATCH_CHUNK))
@@ -914,10 +914,17 @@ function _track_prepared_chunk!(
     copyto!(T.s, w.scale_buf)
     _refresh_tracker_log_ratios!(T)
     use_batch = (is_strict ? w.can_batch_strict : w.can_batch_fast) &&
-        w.W !== nothing && m >= BATCH_MIN_PATHS
+        _batch_group(w.H, m)
     if use_batch
-        init_batch && init_batch_homotopy!(w.W, w.W.homotopy)
-        batch_track_chunk!(w.W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+        width = _batch_width(w.H, m)
+        index = trailing_zeros(width)
+        W = w.workspaces[index]
+        if W === nothing
+            W = w.workspaces[index] = BatchWorkspace(w.H, Val(width))
+        elseif init_batch
+            init_batch_homotopy!(W, W.homotopy)
+        end
+        batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
         @inbounds for k = 1:m
             w.sink.results[k] = _track_segment(T, starts[k])
@@ -927,7 +934,7 @@ function _track_prepared_chunk!(
 end
 
 # Track a chunk of `m <= BATCH_CHUNK` start points along `(p_src -> p_dst)` completely UNLOCKED
-# using 8-wide SIMD `BatchWorkspace` when eligible, else scalar `Tracker`.
+# using SIMD `BatchWorkspace` when eligible, else scalar `Tracker`.
 function _worker_track_chunk!(
     w::_MonodromyWorker{<:ParameterHomotopy},
     starts::Vector{Vector{ComplexF64}},
@@ -1357,7 +1364,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             j = job::_EdgeChunkJob
             m = length(j.starts)
 
-            # 2. Track chunk completely UNLOCKED (8-wide SIMD `BatchWorkspace`)
+            # 2. Track chunk completely UNLOCKED (SIMD `BatchWorkspace`)
             t_tr0 = time()
             _worker_track_chunk!(w, j.starts, j.p_src, j.p_dst, j.is_repair, j.bend)
             w.track_secs += time() - t_tr0
@@ -1701,7 +1708,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             chunk = BATCH_CHUNK
                             if pet !== first(petals)
                                 free = length(workers) - total_inflight[]
-                                chunk = clamp(cld(norb - lo + 1, free), BATCH_MIN_PATHS, BATCH_CHUNK)
+                                chunk = clamp(cld(norb - lo + 1, free), BATCH_W, BATCH_CHUNK)
                             end
                             hi = min(norb, lo + chunk - 1)
                             pet.next_oid = hi + 1

@@ -118,8 +118,8 @@ is_accepted(r::PathResult) = r.kind === :regular
 # independent of the order in which the SIMD lanes and workers finish.
 function _leg_boundaries(T::_LegTracker, coordinates, ids, workspaces)
     n = length(ids)
-    n >= BATCH_MIN_PATHS || return nothing
     E = first(T.workers)
+    _batch_group(E.homotopy, n) || return nothing
     # Overdetermined starts require a separate consistency check on all rows.
     size(E.homotopy, 1) == size(E.homotopy, 2) || return nothing
     can_batch_track(E.tracker) || return nothing
@@ -127,7 +127,7 @@ function _leg_boundaries(T::_LegTracker, coordinates, ids, workspaces)
     foreach(x -> _check_start(x, length(E.tracker.x̂)), starts)
     chunks = _first_pass_chunks(n)
     workers = view(T.workers, 1:min(length(T.workers), chunks.count))
-    Ws = _get_batch_workspaces([w.homotopy for w in workers], workspaces)
+    Ws = _get_batch_workspaces([w.homotopy for w in workers], workspaces, n)
     sink = _CheckedBatchSink(Vector{TrackerResult}(undef, n))
     each_chunk(eachindex(workers), chunks.count) do w, c
         worker = workers[w]

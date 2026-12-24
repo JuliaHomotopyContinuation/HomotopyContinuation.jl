@@ -1,7 +1,7 @@
-# WP-SS4 (Part 2): Stage-1 ToricHomotopy with Deduplicated Monomials & Cross-Cell 8-Wide SIMD.
+# WP-SS4 (Part 2): Stage-1 ToricHomotopy with Deduplicated Monomials & Cross-Cell SIMD.
 
 ##############################################################################
-# 5. Stage-1 `ToricHomotopy` (Deduplicated Table + Cross-Cell 8-Wide SIMD)
+# 5. Stage-1 `ToricHomotopy` (Deduplicated Table + Cross-Cell SIMD)
 ##############################################################################
 
 struct _ToricScratch{T}
@@ -35,7 +35,7 @@ Stage-1 polyhedral toric homotopy over all fine mixed cells with:
 - deduplicated unique-monomial power table (`y_j = 0` safe prefix-suffix),
 - exact `Rational{Int128}` per-cell minimum-gap normalized exponents (`min m̂ == 1.0`),
 - minimax Möbius time warper `τ_C(s) = ρ_C s / (1 + (ρ_C - 1) s)`,
-- cross-cell 8-wide `ComplexVec8` SIMD batching (`cell_of_path[slot.path_idx]`),
+- cross-cell SIMD batching (`cell_of_path[slot.path_idx]`),
 - full `ComplexDF64` and `ComplexQD` precision ladder support.
 """
 mutable struct ToricHomotopy <: AbstractSolverHomotopy
@@ -50,7 +50,7 @@ mutable struct ToricHomotopy <: AbstractSolverHomotopy
     F_generic::ModelKit.InterpretedSystem
     F_target_scaled::Union{Nothing,ModelKit.InterpretedSystem}
     scratch_f64::_ToricScratch{ComplexF64}
-    batch::Union{Nothing,_ToricScratch{ComplexVec8}}
+    batch::Union{Nothing,_HomotopyBatch{_ToricScratch}}
 end
 
 Base.size(H::ToricHomotopy) = (H.table.n, H.table.n)
@@ -443,7 +443,7 @@ function homotopy_taylor!(u::Vector{E}, ::Val{K}, H::ToricHomotopy,
     nothing
 end
 
-# Cross-Cell 8-Wide `ComplexVec8` SIMD Batch Tracking for `ToricHomotopy`!
+# Cross-Cell SIMD Batch Tracking for `ToricHomotopy`!
 function can_batch_track(H::ToricHomotopy, options::TrackerOptions)
     F_int = batch_eval_system(H.F_generic)
     F_int === nothing && return false
@@ -456,18 +456,17 @@ end
 batch_eval_target(H::ToricHomotopy) = batch_eval_system(H.F_generic)
 batch_scaling(::ToricHomotopy) = nothing
 
-function init_batch_homotopy!(::BatchWorkspace, H::ToricHomotopy)
-    if H.batch === nothing
-        H.batch = _ToricScratch(ComplexVec8, H.table)
+function init_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy)
+    _init_batch_work!(W, H, _ToricScratch) do T
+        _ToricScratch(T, H.table)
     end
-    nothing
 end
 
 set_batch_chord!(::BatchWorkspace, ::ToricHomotopy, ::Float64, ::Float64, ::Bool) = nothing
 
 function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
-    sc = H.batch::_ToricScratch{ComplexVec8}
+    sc = _batch_work(W, H)
     tbl = H.table
     M_tot = tbl.M_tot
     c_hat = H.cell_c_hat
@@ -481,12 +480,12 @@ function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
     s1_f = is_chord ? d : 1.0
     s1_c = ComplexF64(s1_f, 0.0)
     om_cb = 1.0 - cb
-    raw_w = reinterpret(reshape, Float64, sc.w_jet) # (16, 4, M_tot)
+    raw_w = reinterpret(reshape, Float64, sc.w_jet) # (2N, 4, M_tot)
 
     n_slots = length(slots)
     n_paths = length(cell_of_path)
-    @inbounds for w = 1:BATCH_W
-        wi = BATCH_W + w
+    @inbounds for w = 1:_width(W)
+        wi = _width(W) + w
         sid = batch_ids[w]
         pid = (1 <= sid <= n_slots) ? slots[sid].path_idx : 0
         cid = (1 <= pid <= n_paths) ? Int(cell_of_path[pid]) : 1
@@ -521,11 +520,11 @@ function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
 end
 
 function batch_eval_and_jac!(W::BatchWorkspace, H::ToricHomotopy)
-    sc = H.batch::_ToricScratch{ComplexVec8}
+    sc = _batch_work(W, H)
     tbl = H.table
     _eval_unique_monomials!(sc, tbl, W.x8, true)
     u8, U8 = W.u8, W.U8
-    fill!(U8, zero(ComplexVec8))
+    fill!(U8, zero(eltype(W.x8)))
     eq_ptr = tbl.eq_ptr
     t_mon = tbl.term_monom
     m_val = sc.m_val
@@ -535,7 +534,7 @@ function batch_eval_and_jac!(W::BatchWorkspace, H::ToricHomotopy)
     w_jet = sc.w_jet
 
     @inbounds for i = 1:tbl.n
-        acc = zero(ComplexVec8)
+        acc = zero(eltype(W.x8))
         t_lo = Int(eq_ptr[i])
         t_hi = Int(eq_ptr[i + 1]) - 1
         for t = t_lo:t_hi
@@ -556,7 +555,7 @@ end
 
 function batch_taylor!(W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {K}
-    sc = H.batch::_ToricScratch{ComplexVec8}
+    sc = _batch_work(W, H)
     tbl = H.table
     _taylor_unique_monomials!(sc, Val(K), tbl, tx.data)
     u8 = W.u8
@@ -566,7 +565,7 @@ function batch_taylor!(W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
     w_jet = sc.w_jet
 
     @inbounds for i = 1:tbl.n
-        acc = zero(ComplexVec8)
+        acc = zero(eltype(W.x8))
         t_lo = Int(eq_ptr[i])
         t_hi = Int(eq_ptr[i + 1]) - 1
         for t = t_lo:t_hi

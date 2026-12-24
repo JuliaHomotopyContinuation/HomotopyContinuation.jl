@@ -10,7 +10,9 @@ end
         β_τ = min(0.25, o0.β_τ),
         max_steps = min(1_000, o0.max_steps),
         max_dd_steps = min(n_vars <= 8 ? 300 : 25, o0.max_dd_steps),
-        max_qd_steps = min(n_vars <= 8 ? 40 : 2, o0.max_qd_steps))
+        # A restart near a pole can require more than 40 quad-double trials
+        # before the tracker can continue in double precision.
+        max_qd_steps = min(n_vars <= 8 ? 64 : 2, o0.max_qd_steps))
     cur = a
     accepted = rejected = factorizations = solves = cost = 0
     for attempt = 1:2

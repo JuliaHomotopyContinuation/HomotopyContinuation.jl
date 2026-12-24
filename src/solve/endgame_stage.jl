@@ -348,14 +348,14 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathResult},
     E = Es[1]
     scalar = ok_idx
     f64_ok = Int[i for i in ok_idx if boundary_ext[records[i].start] === nothing]
-    if length(f64_ok) ≥ BATCH_MIN_PATHS && r_e > 0.0 && _can_resume_finish(eo) &&
+    if _batch_group(first(Hs), length(f64_ok)) && r_e > 0.0 && _can_resume_finish(eo) &&
             can_batch_track(E.confirm) && all(e -> e.confirm.LU isa SolverLU, Es)
         scalar = Int[i for i in ok_idx if boundary_ext[records[i].start] !== nothing]
         if isnothing(scratch[])
             scratch[] = Vector{Any}(nothing, length(records))
         end
         deferred = scratch[]
-        Ws = _get_batch_workspaces(Hs, Ws_ref)
+        Ws = _get_batch_workspaces(Hs, Ws_ref, length(f64_ok))
         work = [(Es[k], Ws[k],
                  EndgameFinishSink(records, Es[k], certs, deferred,
                      _can_batch_regular(Es[k], Ws[k])))

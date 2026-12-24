@@ -19,12 +19,15 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "model_kit/operations_test.jl",
         "model_kit/e2e_test.jl",
         "model_kit/slp_test.jl",
+        "simd_interpreter_test.jl",
     ],
     "symbolic_la" => [
         "linear_algebra_test.jl",
+        "simd_la_test.jl",
         "factorization_test.jl",
         "svd_test.jl",
         "homotopy_protocol_test.jl",
+        "simd_homotopies_test.jl",
         "symbolic_kit_integration_test.jl",
     ],
     "core_solver" => [
@@ -32,6 +35,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "regular_tracking_test.jl",
         "guarded_pade_test.jl",
         "tracking_parity_test.jl",
+        "simd_tracking_test.jl",
         "endgame_test.jl",
         "duplicates_test.jl",
         "noise_safeguards_test.jl",

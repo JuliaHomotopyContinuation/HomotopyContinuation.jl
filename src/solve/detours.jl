@@ -99,21 +99,33 @@ end
 Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(records::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol,Float64}, @nospecialize(scale),
-        @nospecialize(detour_waypoints), detours::DetourOptions)
+        @nospecialize(detour_waypoints), detours::DetourOptions,
+        retry::Union{Nothing,BitSet} = nothing)
     H = Hs[1]
     (detours.mode !== :none && !isempty(retrack) &&
         supports_complex_detours(H) && r_e < 1.0) || return false
     o1 = retrack[1]
     o1.max_steps ≥ 100 || return false
     stalled = Int[]
+    anchors = TrackerResult[]
     for r in records
-        is_success(r) && continue
         isempty(r.attempts) && continue
         a = r.attempts[end]
-        if a.reason in (:pinched_singularity, :divisor_blowup, :accuracy_limit) ||
-                a.x_ext !== nothing || (a.accepted_steps + a.rejected_steps ≥ 100)
-            push!(stalled, r.start)
+        if retry === nothing
+            is_success(r) && continue
+            a.reason in (:pinched_singularity, :divisor_blowup, :accuracy_limit) ||
+                a.x_ext !== nothing || a.accepted_steps + a.rejected_steps ≥ 100 || continue
+        else
+            is_success(r) && r.start in retry || continue
+            haskey(detour_waypoints, r.start) && continue
+            if is_success(a)
+                length(r.attempts) ≥ 2 || continue
+                a = r.attempts[end - 1]
+            end
+            a.reason === :pinched_singularity && _is_straight_reanchor_candidate(a) || continue
         end
+        push!(stalled, r.start)
+        push!(anchors, a)
     end
     isempty(stalled) && return false
     t0 = time()
@@ -147,7 +159,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
     for j = 1:n_st
         rec = records[stalled[j]]
         saved[j] = (rec.status, rec.x, rec.x_ext, rec.stage)
-        a = rec.attempts[end]
+        a = anchors[j]
         c_stall = re_f + (1.0 - a.t) * span
         c_stars[j] = clamp(c_stall, re_f + 1e-4 * span, 1.0 - 1e-4 * span)
         c_chks[j] = 1.0
@@ -156,8 +168,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
     end
     each_path(Tds, n_st) do Td, j
         i = stalled[j]
-        rec = records[i]
-        a = rec.attempts[end]
+        a = anchors[j]
         cs = c_stars[j]
         # Obtain clean local launch checkpoint `(c_chk, x_chk)` right before `c_star`.
         have_chk = false

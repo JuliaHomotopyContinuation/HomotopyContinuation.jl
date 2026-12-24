@@ -647,6 +647,27 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         verify === :none ||
             reverse_check!(records, Hs, starts, verify, endgame !== nothing, r_e, rtol, seconds;
                 scale, Ws_ref, detour_waypoints, pool, factorization = options.factorization)
+        # Across a branch point, a straight restart can reach a regular
+        # root on the wrong sheet. Reuse the pinch checkpoint only after
+        # the straight retries leave a collision or a failed reverse check.
+        if detours.mode !== :none && (!isempty(conflicts) ||
+                any(r -> r.reverse in (:failed, :mismatch), records))
+            retry = BitSet(Iterators.flatten(conflicts))
+            for r in records
+                r.reverse in (:failed, :mismatch) && push!(retry, r.start)
+            end
+            if Base.inferencebarrier(_recover_midpath_detours_impl!)(records, Hs, starts,
+                    retrack, r_e, params, rtol, seconds, scale, detour_waypoints, detours,
+                    retry)::Bool
+                conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e)
+                if verify !== :none
+                    changed = [records[i] for i in retry if haskey(detour_waypoints, i)]
+                    reverse_check!(changed, Hs, starts, :all, endgame !== nothing, r_e, rtol,
+                        seconds; scale, Ws_ref, detour_waypoints, pool,
+                        factorization = options.factorization)
+                end
+            end
+        end
         sclusters = SingularCluster[]
         certs = certify === :none || csys === nothing ? nothing :
             Vector{Union{Nothing,SolutionCertificate}}(nothing, length(starts))
@@ -821,7 +842,7 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     # Keep global indices for the toric cell lookup and the output sink.
     # Convert mixed-precision starts once, only for the SIMD pass.
     starts_v = if !(starts isa AbstractVector{<:AbstractVector{ComplexF64}}) &&
-            nstarts ≥ BATCH_MIN_PATHS && r_e < 1.0 && _can_batch_track(Ts)
+            _batch_group(first(Hs), nstarts) && r_e < 1.0 && _can_batch_track(Ts)
         Vector{ComplexF64}[Vector{ComplexF64}(x) for x in starts]
     else
         starts
@@ -852,18 +873,18 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathResult}, @
     batch_idx, scalar_idx = if !can_batch
         (Int[], indices)
     elseif !has_ext
-        nstarts ≥ BATCH_MIN_PATHS ? (indices, Int[]) : (Int[], indices)
+        _batch_group(first(Hs), nstarts) ? (indices, Int[]) : (Int[], indices)
     else
         f64 = Int[i for i in indices if !(starts[i] isa AbstractVector{ComplexDF64} ||
             starts[i] isa AbstractVector{ComplexQD})]
         ext = Int[i for i in indices if starts[i] isa AbstractVector{ComplexDF64} ||
             starts[i] isa AbstractVector{ComplexQD}]
-        length(f64) ≥ BATCH_MIN_PATHS ? (f64, ext) : (Int[], indices)
+        _batch_group(first(Hs), length(f64)) ? (f64, ext) : (Int[], indices)
     end
     if !isempty(batch_idx)
         nb = length(batch_idx)
         sink = FirstPassSink(records)
-        Ws = _get_batch_workspaces(Hs, Ws_ref)
+        Ws = _get_batch_workspaces(Hs, Ws_ref, nb)
         work = [(Ts[k], Ws[k]) for k in eachindex(Hs)]
         chunks = _first_pass_chunks(nb)
         each_chunk(work, chunks.count) do (T, W), c
@@ -993,13 +1014,13 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         H_raw = unwrap_homotopy(H)
         geo_resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
             H_raw.path === :geometric && !isempty(failed)
-        if !geo_resume && !todo_has_ext && length(todo) ≥ BATCH_MIN_PATHS && r_e < 1.0 && _can_batch_track(Tks)
+        if !geo_resume && !todo_has_ext && _batch_group(first(Hs), length(todo)) && r_e < 1.0 && _can_batch_track(Tks)
             if starts_v === nothing
                 starts_v = starts isa AbstractVector{<:AbstractVector{ComplexF64}} ? starts :
                     Vector{ComplexF64}[Vector{ComplexF64}(x) for x in starts]
             end
             sink = RetrackSink(records, k)
-            Ws = _get_batch_workspaces(Hs, Ws_ref)
+            Ws = _get_batch_workspaces(Hs, Ws_ref, length(todo))
             work = [(Tks[w], Ws[w]) for w = 1:nw]
             nchunks = cld(length(todo), BATCH_CHUNK)
             each_chunk(work, nchunks) do (T, W), c
@@ -1173,8 +1194,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             H_rev = nw == length(pool.Hs_rev) ? pool.Hs_rev : view(pool.Hs_rev, 1:nw)
             W_rev = pool.Ws_rev_ref[]
             if W_rev !== nothing && nw > length(W_rev)
-                W_rev = _make_batch_workspaces(pool.Hs_rev)
-                pool.Ws_rev_ref[] = W_rev
+                W_rev = pool.Ws_rev_ref[] = nothing
             end
             for w = 1:nw
                 hr = unwrap_homotopy(H_rev[w])
@@ -1219,13 +1239,14 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         H_back isa ParameterHomotopy && H_back.path === :linear
     can_rev_reanchor && from_boundary && (H_back = reverse(H_back))
     back = from_boundary ? _line_segment(1 - Float64x4(r_e), 0.0) : _line_segment(1.0, 0.0)
-    if !check_has_ext && !has_detours && ncheck ≥ BATCH_MIN_PATHS &&
+    if !check_has_ext && !has_detours && _batch_group(first(Hs), ncheck) &&
             _can_batch_track(Tbs)
         pinched = can_rev_reanchor ? Vector{Union{Nothing,TrackerResult}}(nothing, ncheck) : nothing
         sink = ReverseCheckSink(check, starts, rtol, σ_rev, pinched)
         Ws = use_reversed ?
-            (use_pool_rev ? _get_batch_workspaces(H_rev, pool.Ws_rev_ref) : _make_batch_workspaces(H_rev)) :
-            _get_batch_workspaces(Hs, Ws_ref)
+            (use_pool_rev ? _get_batch_workspaces(H_rev, pool.Ws_rev_ref, ncheck) :
+                _get_batch_workspaces(H_rev, nothing, ncheck)) :
+            _get_batch_workspaces(Hs, Ws_ref, ncheck)
         work = [(Tbs[w], Ws[w]) for w = 1:nw]
         nchunks = cld(ncheck, BATCH_CHUNK)
         each_chunk(work, nchunks) do (T, W), c

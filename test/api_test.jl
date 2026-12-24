@@ -167,6 +167,15 @@ end
         @test verify_solution_completeness(P, M) === true
         @test ndistinct_certified(certify(P, M; show_progress = false)) == 2
     end
+    # The line crosses the discriminant at a = -sqrt(8). A straight
+    # restart can collide or reach a different start on the way back.
+    for seed in (1, 3, 5, 13)
+        M = monodromy_solve(P, [[4, 2]], [-3, 2]; seed, show_progress = false)
+        R = solve(M, [1, 2]; verify = :all, show_progress = false)
+        @test nsolutions(R) == 2
+        @test all(r -> r.reverse === :ok, R.records)
+        @test sort([imag(r.x[1] / r.x[2]) for r in R.records]) ≈ [-sqrt(7), sqrt(7)] / 2
+    end
     H = [x^2 - y^2, x * y - y^2]
     R = solve(H; show_progress = false)
     @test nsolutions(R) == 1 && ndistinct_certified(certify(H, R; show_progress = false)) == 1

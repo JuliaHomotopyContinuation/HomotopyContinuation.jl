@@ -17,9 +17,9 @@
     end
 
     # Compare branches in start order across the SIMD and worker boundaries.
-    scalar, ok, _ = run_leg(tracker(1), starts, 7)
+    scalar, ok, _ = run_leg(tracker(1), starts, 1)
     @test ok && all(isapprox.(scalar, target))
-    for (workers, width) in ((1, 13), (2, 64))
+    for (workers, width) in ((1, 2), (1, 3), (2, 4), (2, 6), (1, 13), (2, 64))
         ends, ok, report = run_leg(tracker(workers), starts, width)
         @test ok && all(isapprox.(ends, scalar))
         @test all(all(r.start == i && r.endgame.kind === :regular
@@ -47,7 +47,13 @@
     T = tracker(1)
     HC._set_leg_scale!(T, xs)
     ws = Ref{Any}(nothing)
-    @test isnothing(HC._leg_boundaries(T, xs, 1:7, ws))
+    @test isnothing(HC._leg_boundaries(T, xs, 1:1, ws))
+    # Do not keep a cached width when the final batch is smaller.
+    for (n, width) in ((7, 4), (3, 2), (2, 2), (4, 4), (8, 8), (6, 4))
+        paths = HC._leg_boundaries(T, xs, 1:n, ws)
+        @test HC._width(only(ws[])) == width
+        @test findall(!is_success, paths) == (n < 3 ? Int[] : [3])
+    end
     paths = HC._leg_boundaries(T, xs, 1:8, ws)
     @test findall(!is_success, paths) == [3]
     @test is_invalid_startvalue(paths[3])

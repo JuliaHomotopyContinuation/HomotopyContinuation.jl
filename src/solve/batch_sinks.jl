@@ -267,8 +267,8 @@ end
 # A single remaining path uses the same scalar test as any unconfirmed lane.
 @noinline function _flush_endgame_sink!(sink::EndgameFinishSink, W::BatchWorkspace)
     pending = sink.pending_reg
-    for lo in 1:BATCH_W:length(pending)
-        m = min(BATCH_W, length(pending) - lo + 1)
+    for lo in 1:_width(W):length(pending)
+        m = min(_width(W), length(pending) - lo + 1)
         mask = m == 1 ? 0 : _batch_regular_mask!(sink.E, W, pending, lo, m)
         @inbounds for w in 1:m
             i, prefix, acc = pending[lo + w - 1]
@@ -286,16 +286,16 @@ end
     nothing
 end
 
-function _make_batch_workspaces(Hs)
+function _make_batch_workspaces(Hs, width::Int = BATCH_W)
     nw = length(Hs)
-    W1 = BatchWorkspace(Hs[1])
+    W1 = BatchWorkspace(Hs[1], Val(width))
     Ws = Vector{typeof(W1)}(undef, nw)
     Ws[1] = W1
     if nw > 1
         with_single_blas_thread() do
             @sync for k = 2:nw
                 Threads.@spawn :default begin
-                    Ws[k] = BatchWorkspace(Hs[k])
+                    Ws[k] = BatchWorkspace(Hs[k], Val(width))
                 end
             end
         end
@@ -303,15 +303,17 @@ function _make_batch_workspaces(Hs)
     Ws
 end
 
-function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing,Base.RefValue{Any}})
+function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing,Base.RefValue{Any}}, n::Int = BATCH_W)
+    width = _batch_width(first(Hs), n)
     if Ws_ref !== nothing
         cached = Ws_ref[]
-        cached === nothing || return cached
-        Ws = _make_batch_workspaces(Hs)
-        Ws_ref[] = Ws
-        return Ws
+        if cached !== nothing && length(cached) >= length(Hs) && _width(first(cached)) == width
+            return cached
+        end
     end
-    _make_batch_workspaces(Hs)
+    Ws = _make_batch_workspaces(Hs, width)
+    Ws_ref === nothing || (Ws_ref[] = Ws)
+    Ws
 end
 
 Base.@nospecializeinfer @noinline function _make_scaled_trackers(@nospecialize(Hs),

@@ -120,7 +120,7 @@ end
 @testset "Petal loops finish short batches" begin
     @var x p
     chunk = HomotopyContinuation.BATCH_CHUNK
-    for n in (1, HomotopyContinuation.BATCH_MIN_PATHS - 1, chunk - 1, chunk, chunk + 1, 2chunk + 3)
+    for n in (1, 2, 4, 7, 8, chunk - 1, chunk, chunk + 1, 2chunk + 3)
         # All roots are already present. A short loop away from zero gives the
         # identity permutation, so a missing or repeated start is detectable.
         F = System([x^n - p], [x], [p])

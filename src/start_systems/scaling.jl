@@ -720,9 +720,9 @@ function _align_chart_degrees(
     ModelKit.System(eqs_c, zvars, ModelKit.parameters(S_chart))
 end
 
-# Unified F64 / DD / QD / 8-wide SIMD evaluation & Taylor dispatch for all linear-blend
+# Unified F64 / DD / QD / SIMD evaluation & Taylor dispatch for all linear-blend
 # homotopies. Concrete subtypes only implement `_blend_eval_and_jac!`, `_blend_taylor!`,
-# `_blend_ext_aux`, `_blend_batch_buf`, and `init_batch_homotopy!`.
+# `_blend_ext_aux`, and `init_batch_homotopy!`.
 function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
         H::AbstractLinearBlendHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
     set_remaining!(S, H, at)
@@ -815,29 +815,29 @@ end
 batch_eval_target(H::AbstractLinearBlendHomotopy) = batch_eval_system(H.F)
 batch_scaling(H::AbstractLinearBlendHomotopy) = batch_scaling(H.F)
 
-@inline function set_batch_chord!(::BatchWorkspace, H::AbstractLinearBlendHomotopy,
+@inline function set_batch_chord!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy,
         ca::Float64, cb::Float64, ::Bool)
-    B = _blend_batch_buf(H)
-    B.dc8 = ComplexVec8(ComplexF64(cb - ca))
+    B = _batch_work(W, H)
+    B.dc8 = eltype(W.x8)(ComplexF64(cb - ca))
     nothing
 end
 
 @inline function pack_batch_homotopy!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, ::Bool)
-    B = _blend_batch_buf(H)
+    B = _batch_work(W, H)
     r_buf = W.r_buf
     d = ca - cb
     om_cb = 1.0 - cb
-    cr = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(BATCH_W))
-    omr = ntuple(w -> @inbounds(is_chord ? (om_cb - r_buf[w] * d) : (1.0 - r_buf[w])), Val(BATCH_W))
-    zi = ntuple(_ -> 0.0, Val(BATCH_W))
-    B.c8 = ComplexVec8(cr, zi)
-    B.omc8 = ComplexVec8(omr, zi)
+    cr = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(_width(W)))
+    omr = ntuple(w -> @inbounds(is_chord ? (om_cb - r_buf[w] * d) : (1.0 - r_buf[w])), Val(_width(W)))
+    zi = ntuple(_ -> 0.0, Val(_width(W)))
+    B.c8 = ComplexVec(cr, zi)
+    B.omc8 = ComplexVec(omr, zi)
     nothing
 end
 
 @inline function batch_eval_and_jac!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy)
-    B = _blend_batch_buf(H)
+    B = _batch_work(W, H)
     ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, nothing)
     _blend_eval_and_jac!(W.u8, W.U8, H, W.x8, B.c8, B.omc8, B)
     nothing
@@ -845,7 +845,7 @@ end
 
 @inline function batch_taylor!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {K}
-    B = _blend_batch_buf(H)
+    B = _batch_work(W, H)
     ModelKit.taylor!(B.tf8, Val(K), W.F_int, tx, nothing; incremental, assign_highest_order_only = false)
     _blend_taylor!(W.u8, Val(K), H, B.tf8.data, tx, B.c8, B.omc8, B.dc8, B; incremental)
     nothing

@@ -64,7 +64,7 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
             @test hc.can_batch_track(T)
             set_scale!(T, starts)
             ref = [track(T, x; to = b) for x in starts]
-            for n in (7, 8, 9, 17)
+            for n in (1, 2, 3, 4, 6, 7, 8, 9, 17)
                 rec = hc.first_pass([H], starts[1:n], o, b, Dict(:first => 0.0), forcing)
                 for i = 1:n
                     a, r = ref[i], only(rec[i].attempts)
@@ -80,11 +80,11 @@ end
 @testset "Rotating folds with a cancelling remainder" begin
     hc = HomotopyContinuation
     opts = hc._regular_tracking_options(hc.first_pass_options(:default))
-    for (; system, start, goal, p₀, p₁) in direction_cases()
+    for (; system, start, goal, p₀, p₁) in direction_cases(), width in (2, 4, 8)
         H = ParameterHomotopy(InterpretedSystem(system), p₀, p₁; path = :linear)
         T = Tracker(H; options = opts)
         @test hc.can_batch_track(T)
-        starts = [copy(start) for _ in 1:hc.BATCH_MIN_PATHS]
+        starts = [copy(start) for _ in 1:width]
         set_scale!(T, starts)
         scalar = track(T, start)
         @test is_success(scalar) && norm(scalar.x - goal, Inf) < 1e-8
@@ -124,10 +124,12 @@ end
     F = System([x^2 - (p - im * e) / (p + im * e), y^4 - 1], [x, y], [p, e])
     H = ParameterHomotopy(F, [-0.5, gap], [0.5, gap])
     starts, targets = roots(-0.5, gap), roots(0.5, gap)
-    scalar = check(H, starts, targets, 7)
-    batch = check(H, starts, targets, 8)
-    @test (scalar.status, scalar.accepted_steps, scalar.rejected_steps) ==
-          (batch.status, batch.accepted_steps, batch.rejected_steps)
+    scalar = check(H, starts, targets, 1)
+    for n in (2, 4, 7, 8)
+        batch = check(H, starts, targets, n)
+        @test (scalar.status, scalar.accepted_steps, scalar.rejected_steps) ==
+              (batch.status, batch.accepted_steps, batch.rejected_steps)
+    end
 
     hc = HomotopyContinuation
     opts = hc._regular_tracking_options(hc.first_pass_options(:default))
@@ -159,7 +161,7 @@ end
     roots(s) = [ComplexF64[sign * (s - im*g) / hypot(s, g), cispi(k / 4)]
                 for k = 0:7 for sign in (1, -1)]
     starts, goals = roots(start), roots(target)
-    for n in (2, 15, 16), boundary in (0.1, 1/32), forcing in (true, false)
+    for n in (1, 2, 4, 7, 8, 15, 16), boundary in (0.1, 1/32), forcing in (true, false)
         eg = EndgameOptions(; boundary, boundary_forcing = forcing, max_qd_detours = 0)
         R = solve(H, starts[1:n]; endgame = eg, detours = :none, verify = :all, workers = 1)
         @test ndistinct_certified(R.certification) == n

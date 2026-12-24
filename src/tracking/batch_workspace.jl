@@ -1,6 +1,6 @@
-# 8-wide decoupled active-lane-refill SIMD batch tracker (`src/batch_tracker.jl`).
+# Variable-width decoupled active-lane-refill SIMD batch tracker (`src/batch_tracker.jl`).
 #
-# The four queues keep polynomial, Jacobian and Taylor evaluation eight lanes
+# The four queues keep polynomial, Jacobian and Taylor evaluation up to eight lanes
 # wide. Larger square systems use scalar LU factors that stay with each slot.
 #
 # Architecture notes (keeping compile times < 1s globally):
@@ -14,7 +14,16 @@ using .ModelKit: ComplexVec, ComplexVec8, TaylorVector
 const BATCH_W = 8
 const BATCH_POOL = 32
 const BATCH_CHUNK = 48
-const BATCH_MIN_PATHS = 8
+const BATCH_MIN_PATHS = 2
+
+# Keep one width through initialization, prediction, correction and verification.
+# Custom homotopies can have external hooks that assume eight lanes.
+@inline _batch_width(n::Int) = n >= 8 ? 8 : n >= 4 ? 4 : 2
+@inline _batch_width(H, n::Int) =
+    n >= BATCH_W || !_is_solver_homotopy(solver_homotopy(H)) ? BATCH_W : _batch_width(n)
+@inline _batch_group(H, n::Int) = n >= BATCH_W ||
+    (n >= BATCH_MIN_PATHS && _is_solver_homotopy(solver_homotopy(H)))
+
 const BATCH_MAX_DENSE_N = 56
 const BATCH_MAX_BLOCK_SCHUR_G = 80
 # Bound the memory for 32 independent factorizations and the packed Jacobian.
@@ -99,13 +108,13 @@ mutable struct _ArcBatch{N}
     tapes::ModelKit.Tapes{Vector{ComplexVec{N}},ComplexVec{N}}
 end
 
-mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
+mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8,N}
     homotopy::H
     m::Int
     n::Int
     np::Int
     F_int::E8
-    lu8::BatchSolverLU
+    lu8::BatchSolverLU{N}
     schur_input::Union{Nothing,SchurTapePlan}
     block_schur_input::Union{Nothing,BlockSchurTapePlan}
     tri_schur_input::Union{Nothing,TriSchurTapePlan}
@@ -114,21 +123,21 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     p_in_jac::Bool
     immediate_thresh::Int
     slope_gen::Int
-    # Preallocated 8-wide SIMD evaluation buffers
-    x8::Vector{ComplexVec8}
-    p8::Vector{ComplexVec8}
-    t8::Base.RefValue{ComplexVec8}
-    dt8::Base.RefValue{ComplexVec8}
-    u8::Vector{ComplexVec8}
-    U8::Matrix{ComplexVec8}
-    Δx8::Vector{ComplexVec8}
-    dy1::Vector{ComplexVec8}
-    dy2::Vector{ComplexVec8}
-    tx1::TaylorVector{1,ComplexVec8}
-    tx2::TaylorVector{2,ComplexVec8}
-    tx3::TaylorVector{3,ComplexVec8}
-    tp_lin::TaylorVector{2,ComplexVec8}
-    tp_arc::TaylorVector{4,ComplexVec8}
+    # Preallocated SIMD evaluation buffers
+    x8::Vector{ComplexVec{N}}
+    p8::Vector{ComplexVec{N}}
+    t8::Base.RefValue{ComplexVec{N}}
+    dt8::Base.RefValue{ComplexVec{N}}
+    u8::Vector{ComplexVec{N}}
+    U8::Matrix{ComplexVec{N}}
+    Δx8::Vector{ComplexVec{N}}
+    dy1::Vector{ComplexVec{N}}
+    dy2::Vector{ComplexVec{N}}
+    tx1::TaylorVector{1,ComplexVec{N}}
+    tx2::TaylorVector{2,ComplexVec{N}}
+    tx3::TaylorVector{3,ComplexVec{N}}
+    tp_lin::TaylorVector{2,ComplexVec{N}}
+    tp_arc::TaylorVector{4,ComplexVec{N}}
     # Optional row/column scaling for G(y) = c .* F(d .* y)
     scale_c::Union{Nothing,Vector{Float64}}
     scale_d::Union{Nothing,Vector{Float64}}
@@ -152,18 +161,18 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8}
     jac_row_ptr::Vector{Int32}
     jac_col_idx::Vector{Int32}
     jac_slot_idx::Vector{Int32}
-    jac_tape::Union{Nothing,Vector{ComplexVec8}}
+    jac_tape::Union{Nothing,Vector{ComplexVec{N}}}
     jac_p_offset::Int
     probe_x::Vector{ComplexF64}
     probe_p::Vector{ComplexF64}
     active::Int
     pair::Union{Nothing,_ArcBatch{2}}
     quad::Union{Nothing,_ArcBatch{4}}
-    qr_det_lu::Union{Nothing,BatchSplitLU{8}}
+    qr_det_lu::Union{Nothing,BatchSplitLU{N}}
 end
 
 const _BatchBuffers = Union{BatchWorkspace,_ArcBatch}
-@inline _width(::BatchWorkspace) = BATCH_W
+@inline _width(::BatchWorkspace{H,E,N}) where {H,E,N} = N
 @inline _width(::_ArcBatch{N}) where {N} = N
 
 function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
@@ -178,7 +187,7 @@ function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
 end
 
 @inline function _batch_buffers(W::BatchWorkspace, m, opts)
-    if !WASM_BUILD && 1 <= m <= 4 && W.lu8.tag == BLU_SPLIT && opts.polish_cond == Inf &&
+    if !WASM_BUILD && 1 <= m <= 4 && m <= _width(W) ÷ 2 && W.lu8.tag == BLU_SPLIT && opts.polish_cond == Inf &&
             _is_solver_homotopy(W.homotopy) && _keep_batch_tail(W.homotopy) &&
             W.scale_c === nothing && W.F_int isa ModelKit.InterpretedSystem &&
             W.F_int.cache.f64.jac.sequence.is_poly_ops && W.F_int.cache.f64.eval.sequence.is_poly_ops
@@ -204,7 +213,13 @@ end
 
 init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
 
-function BatchWorkspace(H::AbstractSolverHomotopy)
+BatchWorkspace(H::AbstractSolverHomotopy) = BatchWorkspace(H, Val(BATCH_W))
+
+function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
+    N isa Int && N in (2, 4, 8) || throw(ArgumentError("SIMD width must be 2, 4 or 8"))
+    # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
+    # the full pool and refill slots as paths finish.
+    pool = N == BATCH_W ? BATCH_POOL : 2N - 1
     H = solver_homotopy(H)
     F_int = batch_eval_target(H)
     F_int === nothing &&
@@ -240,48 +255,48 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         bandlayout = nothing
     end
     if m > n
-        lu8 = BatchSolverLU(BatchQR{BATCH_W}(m, n))
-        slots = [BatchSlot(m, n, SplitQR(m, n)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 8
-        qr_det_lu = BatchSplitLU{BATCH_W}(n)
+        lu8 = BatchSolverLU(BatchQR{N}(m, n))
+        slots = [BatchSlot(m, n, SplitQR(m, n)) for _ = 1:pool]
+        immediate_thresh = N
+        qr_det_lu = BatchSplitLU{N}(n)
     elseif layout !== nothing
-        lu8 = BatchSolverLU(BatchSchurLU{BATCH_W}(layout))
-        slots = [BatchSlot(n, n, SchurLU(layout)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 5
+        lu8 = BatchSolverLU(BatchSchurLU{N}(layout))
+        slots = [BatchSlot(n, n, SchurLU(layout)) for _ = 1:pool]
+        immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif blayout !== nothing
-        lu8 = BatchSolverLU(BatchBlockSchurLU{BATCH_W}(blayout, n))
-        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 5
+        lu8 = BatchSolverLU(BatchBlockSchurLU{N}(blayout, n))
+        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ = 1:pool]
+        immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif crlayout !== nothing
-        lu8 = BatchSolverLU(BatchConstRowSchurLU{BATCH_W}(crlayout))
-        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 5
+        lu8 = BatchSolverLU(BatchConstRowSchurLU{N}(crlayout))
+        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ = 1:pool]
+        immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif trlayout !== nothing
-        lu8 = BatchSolverLU(BatchTriSchurLU{BATCH_W}(trlayout))
-        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 5
+        lu8 = BatchSolverLU(BatchTriSchurLU{N}(trlayout))
+        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ = 1:pool]
+        immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif bandlayout !== nothing
-        lu8 = BatchSolverLU(BatchBandedLU{BATCH_W}(bandlayout, n))
-        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 5
+        lu8 = BatchSolverLU(BatchBandedLU{N}(bandlayout, n))
+        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ = 1:pool]
+        immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif _is_param_homotopy(H) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
             !WASM_BUILD && F_int isa ModelKit.InterpretedSystem
-        lu8 = BatchSolverLU(Val(:slot))
-        slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ = 1:BATCH_POOL]
-        immediate_thresh = 8
+        lu8 = BatchSolverLU(Val(:slot), Val(N))
+        slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ = 1:pool]
+        immediate_thresh = N
         qr_det_lu = nothing
     else
-        lu8 = BatchSolverLU(BatchSplitLU{BATCH_W}(n))
-        slots = [BatchSlot(n, n, SplitLU(n)) for _ = 1:BATCH_POOL]
-        immediate_thresh = n >= 12 ? 5 : 8
+        lu8 = BatchSolverLU(BatchSplitLU{N}(n))
+        slots = [BatchSlot(n, n, SplitLU(n)) for _ = 1:pool]
+        immediate_thresh = n >= 12 ? min(5, N) : N
         qr_det_lu = nothing
     end
-    z = zero(ComplexVec8)
+    z = zero(ComplexVec{N})
     scale_c = sc === nothing ? nothing : Vector{Float64}(sc[1])
     scale_d = sc === nothing ? nothing : Vector{Float64}(sc[2])
     schur_input = if !WASM_BUILD && layout !== nothing && sc === nothing &&
@@ -329,7 +344,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
             jac_slot_idx[p] = k32
             fill_pos[r] = Int32(p + 1)
         end
-        jac8 = ModelKit.tapes(F_int.cache, Vector{ComplexVec8}).jac
+        jac8 = ModelKit.tapes(F_int.cache, Vector{ComplexVec{N}}).jac
         jac_tape = jac8.tape
         jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
@@ -338,24 +353,24 @@ function BatchWorkspace(H::AbstractSolverHomotopy)
         immediate_thresh, 0,
         fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, m),
-        TaylorVector{1}(ComplexVec8, n),
-        TaylorVector{2}(ComplexVec8, n),
-        TaylorVector{3}(ComplexVec8, n),
-        TaylorVector{2}(ComplexVec8, np),
-        TaylorVector{4}(ComplexVec8, np),
+        TaylorVector{1}(ComplexVec{N}, n),
+        TaylorVector{2}(ComplexVec{N}, n),
+        TaylorVector{3}(ComplexVec{N}, n),
+        TaylorVector{2}(ComplexVec{N}, np),
+        TaylorVector{4}(ComplexVec{N}, np),
         scale_c, scale_d,
         ComplexF64[], ComplexF64[], ComplexF64[], ComplexF64[],
         slots,
-        collect(BATCH_POOL:-1:1),
-        sizehint!(Int[], BATCH_POOL),
-        sizehint!(Int[], BATCH_POOL),
-        sizehint!(Int[], BATCH_POOL),
-        sizehint!(Int[], BATCH_POOL),
-        zeros(Int, BATCH_W),
-        sizehint!(Int[], BATCH_W),
-        zeros(Float64, BATCH_W),
-        fill(false, BATCH_W),
-        zeros(Float64, BATCH_W),
+        collect(pool:-1:1),
+        sizehint!(Int[], pool),
+        sizehint!(Int[], pool),
+        sizehint!(Int[], pool),
+        sizehint!(Int[], pool),
+        zeros(Int, N),
+        sizehint!(Int[], N),
+        zeros(Float64, N),
+        fill(false, N),
+        zeros(Float64, N),
         jac_row_ptr, jac_col_idx, jac_slot_idx,
         jac_tape, jac_p_offset,
         zeros(ComplexF64, n), zeros(ComplexF64, np),
@@ -407,11 +422,11 @@ end
     if !WASM_BUILD && !need_U8 && _is_solver_homotopy(W.homotopy) &&
             _is_param_homotopy(W.homotopy) && W.F_int isa ModelKit.InterpretedSystem &&
             W.scale_c === nothing
-        jac = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8}).jac
+        jac = ModelKit.tapes(W.F_int.cache, typeof(W.x8)).jac
         preloaded = W.p_in_jac
         plan = W.schur_input
         if plan !== nothing
-            F = lu8.schur::BatchSchurLU{BATCH_W}
+            F = lu8.schur::BatchSchurLU{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
             else
@@ -423,7 +438,7 @@ end
             end
             # Reconstruct the original matrix for the existing per-lane fallback.
             # The tape is intact even if a local pivot or the Schur core failed.
-            fill!(W.U8, zero(ComplexVec8))
+            fill!(W.U8, zero(eltype(W.x8)))
             ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
             W.direct_jac = false
             batch_factorize!(F, W.U8)
@@ -431,7 +446,7 @@ end
         end
         bplan = W.block_schur_input
         if bplan !== nothing
-            F = lu8.block_schur::BatchBlockSchurLU{BATCH_W}
+            F = lu8.block_schur::BatchBlockSchurLU{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
             else
@@ -441,14 +456,14 @@ end
                 W.direct_jac = true
                 return nothing
             end
-            fill!(W.U8, zero(ComplexVec8))
+            fill!(W.U8, zero(eltype(W.x8)))
             ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
             W.direct_jac = false
             batch_factorize!(F, W.U8)
             return nothing
         end
         if lu8.tag == BLU_CONST_ROW
-            F = lu8.const_row::BatchConstRowSchurLU{BATCH_W}
+            F = lu8.const_row::BatchConstRowSchurLU{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
             else
@@ -460,7 +475,7 @@ end
         end
         tplan = W.tri_schur_input
         if tplan !== nothing
-            F = lu8.tri_schur::BatchTriSchurLU{BATCH_W}
+            F = lu8.tri_schur::BatchTriSchurLU{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
             else
@@ -470,7 +485,7 @@ end
                 W.direct_jac = true
                 return nothing
             end
-            fill!(W.U8, zero(ComplexVec8))
+            fill!(W.U8, zero(eltype(W.x8)))
             ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
             W.direct_jac = false
             batch_factorize!(F, W.U8)
@@ -478,7 +493,7 @@ end
         end
         bandplan = W.banded_input
         if bandplan !== nothing
-            F = lu8.banded::BatchBandedLU{BATCH_W}
+            F = lu8.banded::BatchBandedLU{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
             else
@@ -491,7 +506,7 @@ end
         if lu8.tag == BLU_SPLIT
             # Write directly into the LU workspace. The interpreter clears
             # old multipliers first if the Jacobian has structural zeros.
-            F = lu8.split::BatchSplitLU{BATCH_W}
+            F = lu8.split::BatchSplitLU{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, F.M, jac, W.x8)
             else
@@ -502,7 +517,7 @@ end
             return nothing
         end
         if lu8.tag == BLU_QR
-            F = lu8.qr::BatchQR{BATCH_W}
+            F = lu8.qr::BatchQR{_width(W)}
             if preloaded
                 ModelKit.execute_preloaded_p!(W.u8, F.M, jac, W.x8)
             else
@@ -583,11 +598,11 @@ end
 
 function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64},
         nrm::Float64, threshold::Float64)
-    jac = ModelKit.tapes((W.F_int::ModelKit.InterpretedSystem).cache, Vector{ComplexVec8}).jac
+    jac = ModelKit.tapes((W.F_int::ModelKit.InterpretedSystem).cache, typeof(W.x8)).jac
     raw_t = reinterpret(reshape, Float64, jac.tape)
     raw_u = reinterpret(reshape, Float64, W.u8)
     row_ptr, col_idx, slot_idx = W.jac_row_ptr, W.jac_col_idx, W.jac_slot_idx
-    wi = BATCH_W + w
+    wi = _width(W) + w
     nrm2 = nrm * nrm
     thr2 = threshold * threshold
     use_sq = isfinite(nrm2) && isfinite(thr2) && nrm2 > 0x1p-900 && nrm2 < 0x1p900 && thr2 < 0x1p900
@@ -619,12 +634,12 @@ function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64}
     (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
 end
 
-function _batch_needs_polish(U8::Matrix{ComplexVec8}, u8::Vector{ComplexVec8},
-        w::Int, wt::Vector{Float64}, nrm::Float64, threshold::Float64)
+function _batch_needs_polish(U8::Matrix{ComplexVec{N}}, u8::Vector{ComplexVec{N}},
+        w::Int, wt::Vector{Float64}, nrm::Float64, threshold::Float64) where {N}
     raw_U = reinterpret(reshape, Float64, U8)
     raw_u = reinterpret(reshape, Float64, u8)
     m, n = size(U8)
-    wi = BATCH_W + w
+    wi = N + w
     den2 = 0.0
     @inbounds for i = 1:m
         s = 0.0

@@ -42,9 +42,8 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     Ts_first = [Tracker(Hs[k], opts_first, forcing) for k = 1:nw]
     # Each retry can select a different factorization.
     Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k = 1:nw], retrack)
-    need_batch = _can_batch_track(Ts_first) || any(_can_batch_track, Ts_retrack) ||
-        (endgame !== nothing && can_batch_track(H, with_options(options; mode = :main)))
-    Ws_ref = Ref{Any}(need_batch ? _make_batch_workspaces(Hs) : nothing)
+    # The number of starts determines the SIMD width at the first solve.
+    Ws_ref = Ref{Any}(nothing)
     Hs_rev = nothing
     Ts_rev = nothing
     Ws_rev_ref = Ref{Any}(nothing)
@@ -53,9 +52,6 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
         if endgame === nothing && can_reverse(H)
             Hs_rev = [reverse(Hs[k]) for k = 1:nw]
             Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k = 1:nw]
-            if _can_batch_track(Ts_rev)
-                Ws_rev_ref[] = _make_batch_workspaces(Hs_rev)
-            end
         else
             Ts_rev = [Tracker(Hs[k]; options = rev_opts) for k = 1:nw]
         end
@@ -409,8 +405,7 @@ end
 function _retarget_pool!(pool::_SolverPool, p::AbstractVector, q::AbstractVector, n::Int)
     Ws = pool.Ws_ref[]
     if Ws !== nothing && n > length(Ws)
-        Ws = _make_batch_workspaces(pool.Hs)
-        pool.Ws_ref[] = Ws
+        Ws = pool.Ws_ref[] = nothing
     end
     for k = 1:n
         retarget_homotopy!(pool.Hs[k], p, q)

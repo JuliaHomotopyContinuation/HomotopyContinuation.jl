@@ -1,4 +1,4 @@
-# WP-SS4 (Part 3): Stage-2 CoefficientHomotopy with Full Weighted/Multi-Projective Charts & 8-Wide SIMD.
+# WP-SS4 (Part 3): Stage-2 CoefficientHomotopy with Full Weighted/Multi-Projective Charts & SIMD.
 
 ##############################################################################
 # 6. Stage-2 `CoefficientHomotopy`: H(y, c) = (1 - c) F̃(y) + c G̃(y)
@@ -11,14 +11,14 @@ struct _CoeffExtendedAux{E}
     UG::Matrix{E}
 end
 
-mutable struct _CoeffBatchBuf
-    c8::ComplexVec8
-    omc8::ComplexVec8
-    dc8::ComplexVec8
-    tf8::ModelKit.TaylorVector{4,ComplexVec8}
-    tg8::ModelKit.TaylorVector{4,ComplexVec8}
-    uG8::Vector{ComplexVec8}
-    UG8::Matrix{ComplexVec8}
+mutable struct _CoeffBatchBuf{T}
+    c8::T
+    omc8::T
+    dc8::T
+    tf8::ModelKit.TaylorVector{4,T}
+    tg8::ModelKit.TaylorVector{4,T}
+    uG8::Vector{T}
+    UG8::Matrix{T}
 end
 
 """
@@ -27,7 +27,7 @@ end
 Linear-in-`c` coefficient homotopy `H(y, c) = (1 - c) F(y) + c G(y)` (`c: 1 → 0`), used
 as Stage 2 of the two-stage polyhedral homotopy. Because `supp(G_i) \\ {0} ≡ supp(F_i) \\ {0}`,
 supports full unrestricted weighted and multi-projective `ChartSpec` compactifications,
-8-wide `ComplexVec8` SIMD batch tracking, and zero-allocation `DD`/`QD` rungs.
+SIMD batch tracking, and zero-allocation `DD`/`QD` rungs.
 """
 mutable struct CoefficientHomotopy{SF,SG} <: AbstractLinearBlendHomotopy
     F::SF
@@ -37,7 +37,7 @@ mutable struct CoefficientHomotopy{SF,SG} <: AbstractLinearBlendHomotopy
     tg_f64::ModelKit.TaylorVector{4,ComplexF64}
     uG_f64::Vector{ComplexF64}
     UG_f64::Matrix{ComplexF64}
-    batch::Union{Nothing,_CoeffBatchBuf}
+    batch::Union{Nothing,_HomotopyBatch{_CoeffBatchBuf}}
 end
 
 function _coeff_jac_subset_F(F, G::ModelKit.InterpretedSystem)
@@ -91,7 +91,6 @@ end
 @inline _blend_ext_aux(::Type{E}, ::CoefficientHomotopy, B) where {E} =
     B.aux::_CoeffExtendedAux{E}
 @inline _blend_tf(::CoefficientHomotopy, aux) = aux.tf
-@inline _blend_batch_buf(H::CoefficientHomotopy) = H.batch::_CoeffBatchBuf
 @inline _coeff_g_bufs(H::CoefficientHomotopy, ::Nothing) = (H.uG_f64, H.UG_f64)
 @inline _coeff_g_bufs(::CoefficientHomotopy, aux::_CoeffExtendedAux) = (aux.uG, aux.UG)
 @inline _coeff_g_bufs(::CoefficientHomotopy, B::_CoeffBatchBuf) = (B.uG8, B.UG8)
@@ -198,17 +197,16 @@ end
     nothing
 end
 
-function init_batch_homotopy!(::BatchWorkspace, H::CoefficientHomotopy)
-    if H.batch === nothing
+function init_batch_homotopy!(W::BatchWorkspace, H::CoefficientHomotopy)
+    _init_batch_work!(W, H, _CoeffBatchBuf) do T
         m, n = size(H.F)
-        z = zero(ComplexVec8)
-        H.batch = _CoeffBatchBuf(z, z, z,
-            ModelKit.TaylorVector{4}(ComplexVec8, m),
-            ModelKit.TaylorVector{4}(ComplexVec8, m),
+        z = zero(T)
+        _CoeffBatchBuf(z, z, z,
+            ModelKit.TaylorVector{4}(T, m),
+            ModelKit.TaylorVector{4}(T, m),
             fill(z, m),
             fill(z, m, n))
     end
-    nothing
 end
 
 export StraightLineHomotopy

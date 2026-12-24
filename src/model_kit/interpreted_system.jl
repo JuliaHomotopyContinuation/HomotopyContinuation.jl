@@ -69,28 +69,45 @@ mutable struct TapeCache
     f64::Tapes{Vector{ComplexF64},ComplexF64}
     dd::Tapes{Vector{ComplexDF64},ComplexDF64}
     qd::Union{Nothing,Tapes{Vector{ComplexQD},ComplexQD}}
+    simd2::Union{Nothing,Tapes{Vector{ComplexVec2},ComplexVec2}}
+    simd4::Union{Nothing,Tapes{Vector{ComplexVec4},ComplexVec4}}
     simd8::Union{Nothing,Tapes{Vector{ComplexVec8},ComplexVec8}}
+    predictor2::Union{Nothing,TaylorTape{ComplexVec2}}
+    predictor4::Union{Nothing,TaylorTape{ComplexVec4}}
     predictor::Union{Nothing,TaylorTape{ComplexVec8}}
     other::Dict{Type,Any}
 end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
-TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) =
-    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, nothing, Dict{Type,Any}())
-
-# Cache the pruned tape separately. A full Taylor series needs every row.
-function _predictor_tape(C::TapeCache)
-    t = C.predictor
-    t === nothing ? (C.predictor = _predictor_tape(C.f64.eval.sequence)) : t
-end
+TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) = TapeCache(
+    Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing,
+    nothing, nothing, nothing, nothing, nothing, nothing, Dict{Type,Any}(),
+)
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
 tapes(C::TapeCache, ::Type{Vector{ComplexF64}}) = C.f64
 tapes(C::TapeCache, ::Type{Vector{ComplexDF64}}) = C.dd
 tapes(C::TapeCache, ::Type{Vector{ComplexQD}}) =
     (T = C.qd; T === nothing ? (C.qd = build_tapes(C, Vector{ComplexQD})) : T)
-tapes(C::TapeCache, ::Type{Vector{ComplexVec8}}) =
-    (T = C.simd8; T === nothing ? (C.simd8 = build_tapes(C, Vector{ComplexVec8})) : T)
+# Allocate only the active widths. The pruned predictor must not replace the
+# full Taylor tape, which needs all rows for higher derivatives.
+_predictor_tape(C::TapeCache) = _predictor_tape(C, ComplexVec8)
+for (T, simd, pred) in (
+    (ComplexVec2, :simd2, :predictor2),
+    (ComplexVec4, :simd4, :predictor4),
+    (ComplexVec8, :simd8, :predictor),
+)
+    @eval begin
+        function _predictor_tape(C::TapeCache, ::Type{$T})
+            t = C.$pred
+            t === nothing ? (C.$pred = _predictor_tape(C.f64.eval.sequence, $T)) : t
+        end
+        function tapes(C::TapeCache, ::Type{Vector{$T}})
+            t = C.$simd
+            t === nothing ? (C.$simd = build_tapes(C, Vector{$T})) : t
+        end
+    end
+end
 tapes(C::TapeCache, ::Type{V}) where {V} =
     get!(() -> build_tapes(C, V), C.other, V)::Tapes{V,eltype(V)}
 

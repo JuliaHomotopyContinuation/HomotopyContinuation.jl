@@ -67,7 +67,7 @@ end
     for cap in (:float64, :double_double)
         w = worker(HomotopyContinuation.with_options(options; max_precision=cap))
         @test w.can_batch_fast
-        for m in (1, HomotopyContinuation.BATCH_MIN_PATHS), strict in (false, true)
+        for m in (1, 2, 4, 8), strict in (false, true)
             starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:m]
             @test HomotopyContinuation._worker_track_chunk!(w, starts, a, b, strict) == m
             for i in 1:m
