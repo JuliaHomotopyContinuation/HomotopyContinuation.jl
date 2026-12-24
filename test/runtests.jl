@@ -1,5 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit
-import HomotopyContinuationCore
+import HomotopyContinuationCore, PolyhedralHomotopy
 import Arblib
 using LinearAlgebra, Test, Random
 using HomotopyContinuation: ComplexDF64
@@ -35,7 +35,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "iterator_test.jl",
         "convenience_test.jl",
         "../lib/HomotopyContinuationCore/test/solver_tools_test.jl",
-        "mixed_subdivisions_test.jl",
+        "../lib/PolyhedralHomotopy/test/mixed_subdivisions_test.jl",
         "../lib/HomotopyContinuationCore/test/point_search_test.jl",
         "interrupt_test.jl",
         "p0_fixes_test.jl",
