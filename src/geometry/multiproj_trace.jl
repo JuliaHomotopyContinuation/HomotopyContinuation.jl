@@ -399,7 +399,7 @@ function _normalize_to_patches(MC::MultiprojectiveWitnessCollection, pt::Abstrac
     for (i, grp) in enumerate(MC.groups)
         idx = [findfirst(==(v), vars) for v in grp]
         # Patch is linear(grp) - 1 = 0 => evaluate linear part = patch(x) + 1
-        val = InterpretedSystem(System([MC.patches[i] + 1], vars))(out)[1]
+        val = System([MC.patches[i] + 1], vars)(out)[1]
         abs(val) > 1e-13 || return nothing # point lies at infinity of chart i
         for j in idx
             out[j] /= val

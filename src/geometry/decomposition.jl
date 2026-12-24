@@ -7,8 +7,10 @@ end
 Base.@nospecializeinfer @noinline function _transport_records_impl(W::WitnessSet,
     L::LinearSubspace, seed::UInt64, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, @nospecialize(intrinsic))
-    inputs = (_checkpoint_hash(W.support), W.slice.A, W.slice.b, W.points, L.A, L.b, seed)
-    intrinsic === :auto || (inputs = (inputs, intrinsic))
+    inputs = if !isnothing(checkpoints)
+        key = (_checkpoint_hash(W.support), W.slice.A, W.slice.b, W.points, L.A, L.b, seed)
+        intrinsic === :auto ? key : (key, intrinsic)
+    end
     _geometry_stage(checkpoints, :move_slice, inputs,
         rs -> length(rs) == degree(W) && all(i -> rs[i].start == i, eachindex(rs));
         revision = checkpoint_revision) do
@@ -59,8 +61,10 @@ Base.@nospecializeinfer function _move_slice(W::WitnessSet, L::LinearSubspace, r
     W.projective && !is_linear(L) && _affine_slice_error()
     option = _progress_option(progress, show_progress, false)
     _with_progress(option, :move_slice, W.system, seed) do
-        _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision,
-            certify_overdetermined, require_all)
+        _with_slice_blas(checkpoints) do
+            _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision,
+                certify_overdetermined, require_all)
+        end
     end
 end
 
@@ -145,6 +149,11 @@ function _MembershipBatch(W::WitnessSet)
     pool = 0 < degree(W) <= 8 ? Ref{Any}(nothing) : nothing
     _MembershipBatch(pool, nothing, nothing, false)
 end
+
+# Each component has its own slice and its own trace verdict. Keep the
+# component order used by _locate, including undecomposed witness sets.
+_membership_batch(W::WitnessSet) = _MembershipBatch(W)
+_membership_batch(D::NumericalIrreducibleDecomposition) = [_MembershipBatch(W) for W in D]
 
 function _membership_trace(W, seed, workers, batch)
     isnothing(batch) && return _passes_trace_test(W, seed, workers)
@@ -541,13 +550,24 @@ function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,Nu
     _with_progress(option, :membership, W.system, nothing; mode = :membership) do
         n = length(xs)
         with_single_blas_thread() do
-            cache = W isa WitnessSet && n > 1 && isnothing(get(kwargs, :checkpoints, nothing)) &&
-                !(option isa Function) ? _MembershipBatch(W) : nothing
+            cache = n > 1 && isnothing(get(kwargs, :checkpoints, nothing)) &&
+                !(option isa Function) ? _membership_batch(W) : nothing
             map(enumerate(xs)) do (i, x)
-                r = isnothing(cache) ? _membership_answer(x, W; kwargs...) : _membership_answer(x, W, cache; kwargs...)
+                r = _membership_answer(x, W, cache; kwargs...)
                 _progress_batch(:membership, i, n)
                 r
             end
+        end
+    end
+end
+
+# Internal geometry operations need all three statuses. Preserve the same
+# checks as scalar membership and keep nested solves off the caller's panel.
+function _membership_statuses(W::WitnessSet, points, cache = _MembershipBatch(W);
+        workers, seed = 0, tol = 1e-8, assume_complete = false)
+    _with_progress(false, :membership, W.system, nothing; mode = :membership) do
+        with_single_blas_thread() do
+            Symbol[_membership_status(W, p, cache; workers, seed, tol, assume_complete) for p in points]
         end
     end
 end
@@ -574,11 +594,13 @@ function membership(D::NumericalIrreducibleDecomposition, x::AbstractVector{<:Nu
     end
 end
 
-function _locate(D::NumericalIrreducibleDecomposition, x; first_only = false, tol::Real = 1e-8, kwargs...)
+function _locate(D::NumericalIrreducibleDecomposition, x, caches = nothing;
+        first_only = false, tol::Real = 1e-8, kwargs...)
     length(x) == nvariables(D.system) || throw(DimensionMismatch("invalid point dimension"))
     hits, undecided = WitnessSet[], 0
-    for W in D
-        status = _membership_status(W, x; tol, kwargs...)
+    for (i, W) in enumerate(D)
+        cache = isnothing(caches) ? nothing : caches[i]
+        status = _membership_status(W, x, cache; tol, kwargs...)
         status === :inconclusive && (undecided += 1)
         status === :member || continue
         push!(hits, W)
@@ -612,9 +634,9 @@ function membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecompos
         _membership_answer(x, D; kwargs...)
     end
 end
-function _membership_answer(x, D::NumericalIrreducibleDecomposition; workers = nothing,
-        threading = nothing, kwargs...)
-    status, hits, undecided = _locate(D, x; workers = _worker_count(workers, threading), kwargs...)
+function _membership_answer(x, D::NumericalIrreducibleDecomposition, caches = nothing;
+        workers = nothing, threading = nothing, kwargs...)
+    status, hits, undecided = _locate(D, x, caches; workers = _worker_count(workers, threading), kwargs...)
     if undecided > 0
         @warn "the membership test is inconclusive for $(_count_string(undecided, "component"))"
     elseif status === :inconclusive

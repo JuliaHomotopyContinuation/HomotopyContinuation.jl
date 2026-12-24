@@ -347,7 +347,8 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
     for trial in 1:trials
         t = sample()
         fail_fast = trial < trials
-        key = (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
+        key = isnothing(opts.checkpoints) ? nothing :
+            (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
         q, r = [in_K(t); s_start(t)], [in_K(t); s_target(t)]
         if isnothing(hom2)
             hom2 = _LegTracker(ParameterHomotopy(_on_slice(S, k), q, r), opts.workers)

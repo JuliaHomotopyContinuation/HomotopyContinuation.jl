@@ -1,5 +1,17 @@
 # Numerical decomposition experiments
 
+Run the [NAG interface benchmark](api_sweep.jl) from the repository root.
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --threads=1 --startup-file=no --project=. benchmarks/nag/api_sweep.jl
+```
+
+The script checks each result before it reports the median time and
+allocated bytes. It omits two warm-up calls. The input order, seeds,
+and number of threads are fixed. Run the same script on both revisions
+on an idle machine. A timing difference alone does not establish that
+the solvers did the same work.
+
 See the [paper survey](literature/README.md) for 114 systems, the test commands
 and the [results for each system](results/literature.tsv).
 The [large-system runs](literature/large.md) cover the six systems above

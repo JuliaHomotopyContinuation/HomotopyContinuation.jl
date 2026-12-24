@@ -835,9 +835,12 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     count = paths_to_track(square; start_system, projective = false, tearing = :none, workers)
     count <= max_paths || throw(ArgumentError("slice needs $count paths, limit is $max_paths"))
     _progress(:paths; stage = :square_slice, dimension = d, total = count)
-    spec = (_checkpoint_hash(square), start_system, seed, count)
-    endgame === :auto || (spec = (spec, endgame))
-    profile === :default || (spec = (spec, profile, scaling, endgame))
+    spec = nothing
+    if !isnothing(checkpoints)
+        spec = (_checkpoint_hash(square), start_system, seed, count)
+        endgame === :auto || (spec = (spec, endgame))
+        profile === :default || (spec = (spec, profile, scaling, endgame))
+    end
     R = _geometry_stage(checkpoints, :generic_slice, spec,
         r -> length(r.records) == count && Base.count(is_nonsingular, r.records) == length(certificates(r.certification));
         revision = checkpoint_revision) do
@@ -1189,12 +1192,20 @@ function _witness_superset_on_slice(F, L::LinearSubspace, seed::UInt64, start_sy
     NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
+# Share the optimized Jacobian program. Each call needs its own writable tape.
+function _geometry_jacobian(F::System, x::Vector{ComplexF64})
+    program = ModelKit.solver_cache!(F, :geometry_jacobian) do
+        ModelKit.jacobian_interpreter(ComplexF64, F)
+    end
+    U = Matrix{ComplexF64}(undef, size(F))
+    ModelKit.execute!(nothing, U, ModelKit.interpreter(ComplexF64, program), x, nothing)
+    U
+end
+
 # The corank of the Jacobian matrix at a random point. All components have at least this dimension.
 function _generic_corank(F::System, seed)
-    E = InterpretedSystem(F)
-    m, n = size(E)
-    u, U = zeros(ComplexF64, m), zeros(ComplexF64, m, n)
-    evaluate_and_jacobian!(u, U, E, randn(Random.Xoshiro(seed), ComplexF64, n), nothing)
+    n = nvariables(F)
+    U = _geometry_jacobian(F, randn(Random.Xoshiro(seed), ComplexF64, n))
     foreach(row -> iszero(row) || LinearAlgebra.normalize!(row), eachrow(U))
     n - LinearAlgebra.rank(U; rtol = 1e-10)
 end
@@ -1304,6 +1315,13 @@ function is_irreducible(W::WitnessSet)
     :undecided
 end
 
+# Keep one BLAS guard across repeated solves. Preserve the existing BLAS
+# scope for progress callbacks and checkpoint operations.
+function _with_slice_blas(f, checkpoints = nothing)
+    isnothing(_observer()) && isnothing(checkpoints) || return f()
+    with_single_blas_thread(f)
+end
+
 # The slice family through the slice of `W`, its square system, parameters and points.
 function _slice_data(W::WitnessSet, rng)
     c, n = codim(W.slice), ambient_dim(W.slice)
@@ -1324,8 +1342,10 @@ function trace_test(W, points = nothing; seed = 0,
     dim(W) == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
-    _parallel_trace_error(S.F, something(points, S.points), S.p0, _slice_trace_indices(S.family), rng;
-        workers, polish, trace_point = x -> _slice_trace_point(S.family, x))
+    _with_slice_blas() do
+        _parallel_trace_error(S.F, something(points, S.points), S.p0, _slice_trace_indices(S.family), rng;
+            workers, polish, trace_point = x -> _slice_trace_point(S.family, x))
+    end
 end
 
 """
@@ -1340,20 +1360,23 @@ function sample_points(W, N::Integer; seed::Integer = 0,
     N >= 0 || throw(ArgumentError("N must be nonnegative"))
     degree(W) > 0 || throw(ArgumentError("the witness set has no points"))
     rng = Random.Xoshiro(UInt64(seed))
+    W isa WitnessSet && N <= degree(W) && return first(W.points, N)
     S = _slice_data(W, rng)
     out = [_slice_trace_point(S.family, x) for x in first(S.points, N)]
     length(out) == N && return out
     dim(W) == 0 && throw(ArgumentError("the variety has only $(length(out)) points"))
-    scale = max(1.0, maximum(LinearAlgebra.norm, out))
-    for _ in 1:(10 * cld(N, degree(W)) + 10)
-        p = copy(S.p0)
-        for i in _slice_trace_indices(S.family)
-            p[i] += scale * randn(rng, ComplexF64)
+    _with_slice_blas() do
+        scale = max(1.0, maximum(LinearAlgebra.norm, out))
+        for _ in 1:(10 * cld(N, degree(W)) + 10)
+            p = copy(S.p0)
+            for i in _slice_trace_indices(S.family)
+                p[i] += scale * randn(rng, ComplexF64)
+            end
+            for r in _trace_translate(S.F, S.points, S.p0, p, workers, :default)
+                is_nonsingular(r) && push!(out, _slice_trace_point(S.family, r.x))
+                length(out) == N && return out
+            end
         end
-        for r in _trace_translate(S.F, S.points, S.p0, p, workers, :default)
-            is_nonsingular(r) && push!(out, _slice_trace_point(S.family, r.x))
-            length(out) == N && return out
-        end
+        throw(ArgumentError("failed to sample $N points: only $(length(out)) tracks succeeded"))
     end
-    throw(ArgumentError("failed to sample $N points: only $(length(out)) tracks succeeded"))
 end

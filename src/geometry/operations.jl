@@ -16,15 +16,12 @@ function tangent_space(F, point::AbstractVector; rtol::Real = 1e-10)
     length(point) == nvariables(sys) || throw(DimensionMismatch("invalid point dimension"))
     _on_system(sys, point) || throw(ArgumentError("point is off the equations"))
     isempty(expressions(sys)) && return Matrix{ComplexF64}(LinearAlgebra.I, nvariables(sys), nvariables(sys))
-    m, n = size(sys)
-    u = Vector{ComplexF64}(undef, m)
-    A = Matrix{ComplexF64}(undef, m, n)
-    ModelKit.evaluate_and_jacobian!(u, A, InterpretedSystem(sys), ComplexF64.(point))
-    _nullspace(A; rtol)
+    _nullspace(_geometry_jacobian(sys, Vector{ComplexF64}(point)); rtol)
 end
 function tangent_space(W::WitnessSet, x::AbstractVector; rtol::Real = 1e-10)
     x in W || throw(ArgumentError("the point is not on the variety of the witness set"))
-    tangent_space(reduced_support(_component_system(W)), _on_chart(W, x); rtol)
+    F = reduced_support(_component_system(W))
+    tangent_space(F == W.support ? W.support : F, _on_chart(W, x); rtol)
 end
 
 """
@@ -243,17 +240,24 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
     # the combined equations that is not in both varieties can contain a component of it.
     expected = max(dim(X) - (Y isa WitnessSet ? codim(Y) : 1), 0)
     hiding = WitnessSet[]
-    ntests = (Y isa WitnessSet ? 2 : 1) * sum(degree, components(D); init = 0)
+    npoints = sum(degree, components(D); init = 0)
+    ntests = (Y isa WitnessSet ? 2 : 1) * npoints
+    # Keep one workspace per input. Progress callbacks can change the input
+    # points. Checkpoints must preserve the work of each individual test.
+    reuse = npoints > 1 && isnothing(checkpoints) && isnothing(_observer())
+    batch_X = reuse ? _MembershipBatch(X) : nothing
+    batch_Y = reuse && Y isa WitnessSet ? _MembershipBatch(Y) : nothing
     tested = 0
-    function test(Z, x)
-        r = membership(Z, x; seed, workers, checkpoints, assume_complete)
+    function test(Z, x, batch)
+        r = isnothing(batch) ? membership(Z, x; seed, workers, checkpoints, assume_complete) :
+            _membership_status(Z, x, batch; seed, workers, assume_complete)
         tested += 1
         _progress_batch(:membership, tested, ntests)
         r
     end
     for (idx, W) in enumerate(components(D))
-        checks_X = [test(X, x) for x in W.points]
-        checks_Y = Y isa WitnessSet ? [test(Y, x) for x in W.points] : Symbol[]
+        checks_X = [test(X, x, batch_X) for x in W.points]
+        checks_Y = Y isa WitnessSet ? [test(Y, x, batch_Y) for x in W.points] : Symbol[]
         mixed_X = (:member in checks_X) && (:nonmember in checks_X)
         mixed_Y = (:member in checks_Y) && (:nonmember in checks_Y)
         if mixed_X || mixed_Y
@@ -408,7 +412,8 @@ function singular_locus(W::WitnessSet; expected_rank::Int = codim(W), workers::I
 end
 # Keep the components of `D` that lie on the variety of `W`.
 function _restrict_to(D::NumericalIrreducibleDecomposition, W::WitnessSet; workers::Int)
-    status = [[membership(W, x; workers) for x in V.points] for V in components(D)]
+    cache = _MembershipBatch(W)
+    status = [_membership_statuses(W, V.points, cache; workers) for V in components(D)]
     keep = [all(==(:member), s) for s in status]
     any(s -> :inconclusive in s, status) &&
         @warn "the membership test is inconclusive for a component of the singular locus"
@@ -442,11 +447,12 @@ function ed_critical_points(W::WitnessSet, center::AbstractVector;
         workers::Int = 1, kwargs...)
     _require_affine(W, "ed_critical_points")
     r = ed_critical_points(_component_system(W), center; workers, kwargs...)
-    on(x) = membership(W, x; workers)
-    status = on.(r.points)
+    status = _membership_statuses(W, r.points; workers)
     :inconclusive in status && @warn "the membership test is inconclusive for a critical point"
-    EDCriticalPoints((; points = r.points[status .=== :member],
-        real_points = filter(x -> on(x) === :member, r.real_points), r.result, r.center))
+    points = r.points[status .=== :member]
+    # The real points are copies of a subset of r.points in the same order.
+    real_points = filter(in(Set(points)), r.real_points)
+    EDCriticalPoints((; points, real_points, r.result, r.center))
 end
 function ed_critical_points(F, center::AbstractVector; kwargs...)
     sys = _geometry_system(F)
@@ -521,7 +527,8 @@ function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     L = rand_subspace(n; codim = d, rng)
     I = Matrix{ComplexF64}(LinearAlgebra.I,n,n)
     target = LinearSubspace([I -I; L.A zeros(d,n)], [zeros(n); L.b])
-    inputs = (_checkpoint_hash(product), starts, start.A, start.b, target.A, target.b, seed)
+    inputs = isnothing(checkpoints) ? nothing :
+        (_checkpoint_hash(product), starts, start.A, start.b, target.A, target.b, seed)
     R = _geometry_stage(checkpoints, :diagonal, inputs, r -> length(r.records) == length(starts);
         revision = checkpoint_revision) do
         solve(product, starts; start_subspace = start, target_subspace = target, rng,

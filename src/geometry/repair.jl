@@ -803,7 +803,7 @@ function _component_contained_in(W_src::WitnessSet, W_dst::WitnessSet;
         return any(q -> LinearAlgebra.norm(p - q, Inf) <= tol * s, W_dst.points) ? :member : :nonmember
     end
     # Positive-dim: test witness points of W_src for membership in W_dst across slices.
-    verdicts = Symbol[membership(W_dst, p; seed, tol, workers, assume_complete) for p in W_src.points]
+    verdicts = _membership_statuses(W_dst, W_src.points; seed, tol, workers, assume_complete)
     all(==(:member), verdicts) && return :member
     all(==(:nonmember), verdicts) && return :nonmember
     (:member in verdicts && :nonmember in verdicts) && return :partial_overlap

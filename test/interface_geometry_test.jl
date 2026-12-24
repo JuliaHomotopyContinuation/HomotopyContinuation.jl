@@ -120,6 +120,63 @@ end
     @test membership([[2, 0], [3, 0]], pole) == [false, true]
 end
 
+@testset "Membership batches keep each component separate" begin
+    @var x y
+    L = LinearSubspace([0 1], [1])
+    points = [[0, 0], [1, 3], [0, 1], [2, 6], [0, 0]]
+    for f in ((y-x^2)*(y-x^2-2), y^2-2x^2*y+x^4-2y+2x^2)
+        F = System([f], [x, y])
+        U = witness_set(F, L, [[-1, 1], [1, 1]])
+        V = witness_set(F, L, [[-im, 1], [im, 1]])
+        D = NumericalIrreducibleDecomposition([U, V])
+        expected = [[U], [V], WitnessSet[], [V], [U]]
+        @test [membership(p, D) for p in points] == expected
+        @test membership(points, D) == expected
+        @test membership(reverse(points), D; workers = 2) == reverse(expected)
+        store = MemoryCheckpoints()
+        @test membership(points, D; checkpoints = store) == expected
+        @test !isempty(store.records)
+        events = []
+        @test membership(points, D; progress = e -> push!(events, e)) == expected
+        @test [e.done for e in events if e.kind === :batch && e.stage === :membership] ==
+            collect(eachindex(points))
+        raw = NumericalIrreducibleDecomposition(F, [U, V], WitnessSet[], NamedTuple[], D.seed)
+        @test membership(points, raw) == expected
+        push!(raw.reports, (; stage = :restriction))
+        @test all(isempty, membership([[0, 1], [0, 1]], raw))
+    end
+    U = witness_set(System([y-x^2], [x, y]), L, [[1, 1]])
+    D = NumericalIrreducibleDecomposition([U])
+    @test_logs (:warn, r"inconclusive") (:warn, r"inconclusive") all(isempty,
+        membership([[-1, 1], [-1, 1]], D))
+end
+
+@testset "Geometry Jacobian workspaces" begin
+    @var x y
+    F = System([y-x^2], [x, y])
+    W = witness_set(F, LinearSubspace([0 1], [1]), [[-1, 1], [1, 1]])
+    check(t, A) = size(A) == (2, 1) && norm(A) ≈ 1 && abs(A[2] - 2t*A[1]) < 1e-12
+    ts = [-1.0, 0.0, 0.25, 2.0]
+    tasks = [Threads.@spawn tangent_space(F, [t, t^2]) for t in ts]
+    @test all(check.(ts, fetch.(tasks)))
+    @test all(t -> check(t, tangent_space(W, [t, t^2])), ts)
+    @test_throws ArgumentError tangent_space(F, [2, 1])
+    @test sample_points(W, 0) == Vector{ComplexF64}[]
+    @test sample_points(W, 1) == W.points[1:1]
+    @test sample_points(W, 2) == W.points
+    @test length(sample_points(W, 8; workers = 2)) == 8
+end
+
+@testset "Critical points on a witness set" begin
+    @var x y
+    F = System([x^2 + y^2 - 1], [x, y])
+    W = witness_set(F, LinearSubspace([0 1], [0]), [[1, 0], [-1, 0]])
+    r = ed_critical_points(W, [2, 0])
+    @test length(r.points) == 2
+    @test r.real_points == r.points
+    @test sort(real.(first.(r.real_points))) ≈ [-1, 1]
+end
+
 @testset "Membership separates nearby components" begin
     @var x y
     L = LinearSubspace([1 0], [1])

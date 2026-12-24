@@ -248,7 +248,7 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
     stage = r.stage
     dim = get(r, :dimension, -1)
     if stage === :slice && haskey(r, :statuses) && haskey(r, :result) && r.result isa Result
-        eval_sys = haskey(r, :square) ? InterpretedSystem(r.square) : nothing
+        eval_sys = get(r, :square, nothing)
         for (i, s) in enumerate(r.statuses)
             _resolved_path(s) && continue
             rec = r.result.records[i]
@@ -261,8 +261,7 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
     elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) &&
             haskey(r, :result) && r.result isa AbstractVector{Result}
         subspaces = get(r, :subspaces, nothing)
-        eval_sys = !isnothing(subspaces) ? InterpretedSystem(_sliced_system(r.system, subspaces[2])) :
-            haskey(r, :system) ? InterpretedSystem(r.system) : nothing
+        eval_sys = isnothing(subspaces) ? get(r, :system, nothing) : _sliced_system(r.system, subspaces[2])
         p_s = get(r, :p, nothing)
         p_t = get(r, :q, nothing)
         leg = get(r, :leg, nothing)
@@ -303,7 +302,7 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
             offset += length(batch.records)
         end
     elseif stage === :cascade_start && haskey(r, :result) && r.result isa Result
-        eval_sys = haskey(r, :system) ? InterpretedSystem(r.system) : nothing
+        eval_sys = get(r, :system, nothing)
         resolved_ids = Set{Int}()
         for dec in get(r, :decisions, NamedTuple[])
             union!(resolved_ids, dec.indices)

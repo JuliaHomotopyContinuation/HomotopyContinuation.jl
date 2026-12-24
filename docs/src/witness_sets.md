@@ -83,6 +83,12 @@ answers #hide
 All three queries use the same two witnesses. An incomplete sample can
 give `missing`. Check for this value before you count the members.
 
+For a decomposition `D`, `membership(points, D)` returns one list of
+components per point. A point on two components occurs in both tests.
+The solver keeps the slice and the certificate checks separate for each
+component. It gives a warning if a test is inconclusive. Use
+`membership(D, point)` to check the status of an individual point.
+
 ```@docs
 membership
 ```

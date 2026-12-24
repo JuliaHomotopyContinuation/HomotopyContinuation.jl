@@ -548,6 +548,14 @@ end
 ## 4. Main Entry Points: `pseudo_membership` & `membership`
 ##########################################################################
 
+# Local to one ordered batch. The system can contain random row combinations,
+# so each query needs its own copy of the RNG just after construction.
+struct _PseudoMembershipSetup
+    F::InterpretedSystem
+    p0::Vector{ComplexF64}
+    rng::Random.Xoshiro
+end
+
 """
     pseudo_membership(PW::PseudoWitnessSet, y; mode=:auto, seed=0, threading=true, tol=1e-7, ...)
 
@@ -558,8 +566,11 @@ Test whether `y ∈ ℂᵐ` belongs to `closure(π(X))` and/or `π(X)` using Hau
   (`y ∈ closure(π(X)) \\ π(X)`), `:nonmember`, and `:inconclusive`, automatically invoking
   Hauenstein-Sommese Lemma 4 (regenerative slice cascade) when `y ∈ P_y \\ C_y` and `dim(Y) > 1`.
 """
-Base.@nospecializeinfer function pseudo_membership(PW::PseudoWitnessSet,
-        @nospecialize(y_in::AbstractVector);
+pseudo_membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...) =
+    _pseudo_membership(PW, y, nothing; kwargs...)
+
+Base.@nospecializeinfer function _pseudo_membership(PW::PseudoWitnessSet,
+        @nospecialize(y_in::AbstractVector), cache;
         mode::Symbol = :auto, seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading),
         tol::Real = 1e-7, assume_complete::Bool = false,
@@ -571,12 +582,12 @@ Base.@nospecializeinfer function pseudo_membership(PW::PseudoWitnessSet,
     tol_f = Float64(tol)
     tol_f > 0 && all(isfinite, y_in) || throw(ArgumentError("expected finite query point and positive tol"))
     _pseudo_membership_impl(PW, ComplexF64[ComplexF64(z) for z in y_in], mode, UInt64(seed),
-        workers, tol_f, assume_complete, source_witness)
+        workers, tol_f, assume_complete, source_witness, cache)
 end
 
 Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWitnessSet,
         y::Vector{ComplexF64}, mode::Symbol, seed::UInt64, workers::Int, tol::Float64,
-        assume_complete::Bool, @nospecialize(source_witness::Union{Nothing,WitnessSet}))
+        assume_complete::Bool, @nospecialize(source_witness::Union{Nothing,WitnessSet}), cache)
     m = target_dim(PW)
     y_scale = max(1.0, LinearAlgebra.norm(y, Inf))
     near_y(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= tol * y_scale
@@ -610,16 +621,22 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
             _Point[], [copy(y)], nothing, false, false, false, (; dominant = true))
     end
 
-    rng = Random.Xoshiro(seed)
     reps = _representative_lifts(PW)
     isempty(reps) && return PseudoMembershipResult(:inconclusive, missing, missing, y,
         _Point[], _Point[], nothing, false, false, false, (; reason = :empty_pw))
 
     # Tier 1: Basic Membership Test (HS 2013 Lem. 1 & Rem. 2) — deg(Y) paths!
-    S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
-        PW.fiber_slice, d, rng)
-    F_param = InterpretedSystem(S_param)
-    p0 = _subspace_to_params(PW.image_slice)
+    setup = isnothing(cache) ? nothing : cache[]
+    if isnothing(setup)
+        rng = Random.Xoshiro(seed)
+        S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
+            PW.fiber_slice, d, rng)
+        F_param = InterpretedSystem(S_param)
+        p0 = _subspace_to_params(PW.image_slice)
+        isnothing(cache) || (cache[] = _PseudoMembershipSetup(F_param, p0, copy(rng)))
+    else
+        F_param, p0, rng = setup.F, setup.p0, copy(setup.rng)
+    end
     L_y = _slice_through_point(y, d, rng)
     p_y = _subspace_to_params(L_y)
 
@@ -801,14 +818,21 @@ function membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...)
     pseudo_membership(PW, y; kwargs...).status
 end
 
-function membership(y::AbstractVector{<:Number}, PW::PseudoWitnessSet;
+function _pseudo_membership_value(y::AbstractVector{<:Number}, PW::PseudoWitnessSet, cache;
         mode::Symbol = :closure, kwargs...)
-    res = pseudo_membership(PW, y; mode, kwargs...)
+    res = _pseudo_membership(PW, y, cache; mode, kwargs...)
     mode === :image ? res.in_image : res.in_closure
 end
 
+membership(y::AbstractVector{<:Number}, PW::PseudoWitnessSet; kwargs...) =
+    _pseudo_membership_value(y, PW, nothing; kwargs...)
+
 function membership(ys::AbstractVector{<:AbstractVector}, PW::PseudoWitnessSet; kwargs...)
-    [membership(y, PW; kwargs...) for y in ys]
+    length(ys) <= 1 && return [membership(y, PW; kwargs...) for y in ys]
+    _with_slice_blas() do
+        cache = Ref{Union{Nothing,_PseudoMembershipSetup}}(nothing)
+        [_pseudo_membership_value(y, PW, cache; kwargs...) for y in ys]
+    end
 end
 
 function membership(PD::ProjectedDecomposition, y::AbstractVector;
