@@ -9,6 +9,7 @@ import Random
 
 @reexport using HomotopyContinuationCore
 @reexport using PolyhedralHomotopy
+@reexport using CertifiedPathTracking
 import ModelKit
 using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     ComplexDF64, ComplexQD, ComplexVec, ComplexVec8, TaylorVector, _quick_evaluator,
@@ -96,12 +97,16 @@ using HomotopyContinuationCore:
     uf_find, uf_union!, unwrap_homotopy, update_weights!,
     weighted_krawczyk_rows!, with_options, with_single_blas_thread, wnorm
 
-# Certified polydisk path tracking, monodromy groups & honest trace verification
-# (`lib/CertifiedPathTracking` candidate)
-include("certification/certified_tracker.jl")
-include("certification/certified_monodromy.jl")
-include("certification/checkpointed_paths.jl")
-include("certification/displays.jl")
+import CertifiedPathTracking: certify_monodromy_group, group_order
+using CertifiedPathTracking:
+    CertifiedTrackerWorkspace, _CertifiedPartitionTraces, _ExactSegment,
+    _StabLevel, _bezout_bound, _certified_partition_traces,
+    _certified_tilted_traces, _certified_trace_moves,
+    _certified_trace_parameters, _certified_trace_verdict,
+    _certify_disjoint_base_fiber, _certify_paths_compiled,
+    _certify_point_box!, _in_group, _make_exact_segment,
+    _match_end_box_to_base, _perm_orbits, _prepare_certified_problem,
+    _schreier_sims, _to_exact_complex_rat, boxes_disjoint
 
 # Parameterized monodromy solver (`lib/MonodromyHomotopy` candidate)
 include("monodromy/options_and_result.jl")

@@ -1,5 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit
-import HomotopyContinuationCore, PolyhedralHomotopy
+import HomotopyContinuationCore, PolyhedralHomotopy, CertifiedPathTracking
 import Arblib
 using LinearAlgebra, Test, Random
 using HomotopyContinuation: ComplexDF64
