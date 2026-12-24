@@ -3,8 +3,14 @@ export AffineChartSystem, AffineChartHomotopy, CompositionSystem, FixedParameter
     excess_solution_check!, SemialgebraicSetsHCSolver
 
 """Prepare a homotopy for repeated numerical evaluation."""
-fixed(H::Homotopy) = InterpretedHomotopy(H)
-fixed(F::Union{InterpretedSystem,InterpretedHomotopy}) = F
+function fixed(H::Homotopy; compile = nothing)
+    isnothing(compile) || _legacy_compile(compile, :fixed)
+    InterpretedHomotopy(H)
+end
+function fixed(F::Union{InterpretedSystem,InterpretedHomotopy}; compile = nothing)
+    isnothing(compile) || _legacy_compile(compile, :fixed)
+    F
+end
 """Compose two systems, in the order `outer(inner(x))`."""
 CompositionSystem(outer, inner) = compose(outer, inner)
 

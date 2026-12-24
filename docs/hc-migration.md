@@ -71,6 +71,16 @@ chart per group. For a product of projective spaces, use `projective_nid`
 or `projective_witness_sets`. The ordinary `nid` and `witness_set` require
 an explicit choice for these systems. Use `projective = false` for the affine cone.
 
+### What counts as an isolated point after another intersection?
+
+If the first intersection gives a surface and a line, the next equation
+can cut the line at a point on the surface. If that point belongs to a
+curve or surface in the full intersection, it is not isolated. As in v2,
+`intersect` keeps the full equations for the next hypersurface cut on
+the lower-dimensional part. In v3, look for `W.residual` in this case.
+Use `intersect(W, h; residual = false)` to cut the selected set alone.
+The [witness set example](src/witness_sets.md) shows why the counts differ.
+
 ## Does the computation change?
 
 Yes. The same geometry can give different path counts, timings, order of
@@ -82,8 +92,10 @@ points compare ratios using a nonzero coordinate in each group.
   select a polyhedral, total-degree or multihomogeneous start system. It can
   also eliminate variables before tracking. Use `tearing = :none` to disable
   that step. To compare runs, select the same start system and pass the same
-  options to `paths_to_track` and `solve`. For a parameterized system in v3,
-  give `paths_to_track` the target parameter values.
+  options to `paths_to_track` and `solve`. If you omit the target values,
+  `paths_to_track` uses generic complex parameters. A coefficient can vanish
+  at a specific target and change the path count. Supply `target_parameters`
+  to count the paths for that target.
 - **Phases.** In both versions `solve(G, F, starts)` uses `gamma = 1` by
   default. In v3 `gamma = nothing` selects a random phase for this call.
   A direct `solve(F; start_system = :total_degree)` selects its own phases
@@ -123,23 +135,22 @@ P = System([x^2 + y - 1, x*y - 1], [x, y])
 ### Scripts that import `HomotopyContinuation.HCCompat`
 
 The v2 package used `using HomotopyContinuation`. The optional `HCCompat`
-module is a v3 adapter. To use the main module directly, check these calls
-before you change the import.
+module is a v3 adapter. Both imports now use the same `solve`, start
+systems, path counts and certification methods. Both report one missing
+equation for `total_degree(C)` on the projective conic above. The chart
+already fixes the scale. The curve still needs one slice.
 
-| Call through `HCCompat` | Call through `HomotopyContinuation` |
-|---|---|
-| `solve(F, x; target_parameters = q)` without start parameters | The adapter discards the supplied vector and solves from scratch. Use `solve(F; target_parameters = q)`. To track known starts, also supply `start_parameters = p`. |
-| `paths_to_track(F)` with free parameters | Supply `target_parameters = q`. The adapter can choose generic values. The actual target can have a different count. |
-| `EndgameOptions(max_endgame_steps = n)` | For a nonnegative integer `n`, use `k = max(1, n)` and `EndgameOptions(finish_budget = k, segment_budget = k, confirm_budget = k, max_total_cost = n)` to reproduce the adapter's limits. |
-| `certify(F, it)` with v2 partition options | Remove `boundaries`, `coordinate`, `max_depth` and `certify_oversized_leaves`. The adapter accepts these options and ignores their values. |
+To change the import to `using HomotopyContinuation`, check three items.
 
-The main module also exports `UniquePoints`, `search_in_radius` and `add!`.
-Qualify these names if another package exports them. If you catch
-`FiniteException`, check the reported deficit before using it as a slice
-dimension. For example, `total_degree` on the conic above reports two
-missing equations in the main module and one through the adapter. The
-projective curve needs one slice. To count the missing equations after
-fixing the scale, use `total_degree(on_affine_chart(C; seed = 12))`.
+1. For `EndgameOptions(max_endgame_steps = n)` with a nonnegative integer
+   `n`, set `k = max(1, n)`. Use `EndgameOptions(finish_budget = k,
+   segment_budget = k, confirm_budget = k, max_total_cost = n)` to
+   reproduce the adapter's limits. The total cost budget can stop a run
+   before it enters the endgame.
+2. The main module also exports `UniquePoints`, `search_in_radius` and
+   `add!`. Qualify these names if another package exports them.
+3. The adapter deprecates `bezout_number`. To count total-degree paths,
+   use `paths_to_track(F; start_system = :total_degree)`.
 
 ## Other interface changes
 
@@ -269,6 +280,20 @@ positive = bitmask_filter(is_positive, iters[1])
 ```
 
 Supply both parameter vectors when you track an explicit list of points.
+For `solve(A, starts; target_parameters = q)` with a vector of starts
+and no start parameters, both versions discard the vector and solve
+at `q` from scratch. This can change the number of roots you get.
+For example, one start at `p = 1` tracks to one root at `p = 4`.
+A fresh solve at `p = 4` finds both roots.
+
+```julia
+one_start = [[1.0]]
+tracked = solve(A, one_start; start_parameters = [1.0], target_parameters = [4.0])
+fresh = solve(A, one_start; target_parameters = [4.0])
+@assert only(only(solutions(tracked))) ≈ 2
+@assert sort(only.(real_solutions(fresh))) ≈ [-2, 2]
+```
+
 For a `ResultIterator` with stored target parameters, `solve` uses those
 parameters as the new start unless you specify another start.
 
@@ -446,7 +471,7 @@ Both use the trace test to decide whether witness points are missing. This is nu
 | `tracker_options = (parameters = :conservative,)` | Use a smaller initial step, a smaller trust region and slower step growth. |
 | `target_solutions_count` | Set the expected monodromy solution count. The HomotopyContinuation name is `expected`. |
 | `only_non_zero = true` | The same as `only_torus = true`. |
-| `compile` | Remove it. v3 does not compile systems. |
+| `compile` | Remove this deprecated option. `solve`, `fixed`, `certify`, `witness_set` and `monodromy_solve` accept `true`, `false`, `:all`, `:none` and `:mixed`. All settings use the v3 interpreter. |
 | A misspelled keyword | An error with a suggestion. v2 ignored some of them. |
 | `catch_interrupt` | HomotopyContinuation propagates interrupts by default. Set this option to `true` for a partial result. This also works for `monodromy_solve`, whose result then has the status `:interrupted`. |
 | `loop_finished_callback` | Use `stop_callback = (nsolutions, norbits, statistics) -> Bool` in `monodromy_solve`. |
@@ -460,8 +485,9 @@ HomotopyContinuation uses a spatial index to compare certified roots. For an ite
 `npaths` counts the paths selected by the mask. `target_iterator_length`
 counts the regular endpoints submitted for certification. HomotopyContinuation does not
 expose a v2 partition tree. It uses `leaf_size_bound` as a batch size.
-Only the compatibility adapter accepts the unused v2 tree settings for
-boundaries, coordinate, maximum depth and oversized leaves. HomotopyContinuation always stores proof enclosures
+Both imports accept the deprecated iterator options `boundaries`, `coordinate`,
+`max_depth` and `certify_oversized_leaves`. Remove them. They have no effect on
+certification. HomotopyContinuation always stores proof enclosures
 in full certificates. Use `save(path, C)` for a readable record
 of a certification result. The file is for inspection only.
 

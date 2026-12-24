@@ -482,9 +482,19 @@ using MultiFloats: Float64x2, Float64x4
         @test evaluate(sqrt(cp_a), cp_a => -4) ≈ 2.0im
         @test evaluate(cbrt(cp_x), cp_y => 1) == cbrt(cp_x)
         for ex in (cp_x^2 - sqrt(cp_a), cp_x^2 - cp_a^(1 // 2), cp_x^2 - cp_a^(1 / 2))
-            R_neg = solve(System([ex], [cp_x], [cp_a]); target_parameters = [-4.0], seed = 7)
-            @test nsolutions(R_neg) == 2
-            @test all(s -> isapprox(only(s)^2, 2.0im; atol = 1e-12), solutions(R_neg))
+            F_neg = System([ex], [cp_x], [cp_a])
+            R_neg = solve(F_neg; target_parameters = [-4.0], seed = 7)
+            # The parameter is on the branch cut. Check both computed points even
+            # when the interval evaluator cannot certify the square root.
+            points = sort(only.(solution.(path_results(R_neg))); by = real)
+            @test points ≈ [-1 - im, 1 + im] atol = 1e-12
+            @test all(is_success, path_results(R_neg))
+            @test R_neg.unsure == [1, 2]
+            @test nsolutions(R_neg) == 0 && isempty(results(R_neg))
+
+            numerical = solve(F_neg; target_parameters = [-4.0], seed = 7, certify = :none)
+            @test nsolutions(numerical) == 2 && isempty(numerical.unsure)
+            @test all(s -> isapprox(only(s)^2, 2.0im; atol = 1e-12), solutions(numerical))
         end
         R_cube = solve(System([cp_x^2 - cp_a^(1 // 3)], [cp_x], [cp_a]); target_parameters = [8.0], seed = 7)
         @test sort(only.(real_solutions(R_cube))) ≈ [-sqrt(2), sqrt(2)]

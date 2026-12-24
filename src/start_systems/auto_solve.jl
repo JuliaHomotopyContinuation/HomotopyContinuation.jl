@@ -420,7 +420,7 @@ Base.@nospecializeinfer @noinline function _projective_patch_system(@nospecializ
         return (F, 0, nothing)
     end
     projective === :auto && n <= length(groups) && return (F, 0, nothing)
-    m + length(groups) >= n || return (F, 0, nothing)
+    m + length(groups) >= n || _throw_underdetermined(m + length(groups), n)
     chart = _homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0))
     patched = ModelKit.System([chart.rows; chart.patches], chart.vars, sys.parameters;
         variable_groups = sys.variable_groups)
@@ -470,8 +470,10 @@ _chart_starts(sys, patched, starts) = _chart_starts(_chart_scaling(sys, patched)
     paths_to_track(F; start_system = :auto, only_torus = false, variable_groups = nothing,
         target_parameters = nothing, tearing = :safe, threading = true) -> Int
 
-Return the exact number of homotopy paths tracked by `solve(F; start_system, ...)` after
-applying any pre-solve Tier-1 tearing and overdetermined squaring.
+Count the paths for `solve(F; start_system, ...)` after variable elimination and squaring.
+If `F` has parameters and `target_parameters` is omitted, count paths for generic
+complex parameter values. Supply `target_parameters` for the count at a specific
+target, where coefficients can vanish.
 """
 function paths_to_track(
     F::_StartSystemInput;
@@ -489,7 +491,11 @@ function paths_to_track(
         throw(ArgumentError("tearing must be :safe, :aggressive, :none, or :auto, got :$tearing"))
     tear_mode = tearing === :auto ? :safe : tearing
     F, n_fixed = _projective_input_with_fixed(F, variable_groups, seed, projective)
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
+    sys = _unwrap_modelkit_system(F)
+    if isnothing(target_parameters) && nparameters(sys) > 0
+        target_parameters = _generic_base_parameters(nparameters(sys), seed)
+    end
+    sys = _specialize_parameters(sys, target_parameters)
     _check_polynomial_and_dims(sys)
     torn = _maybe_tear_ab_initio(sys; mode = tear_mode, start_system, only_torus,
         variable_groups, workers)

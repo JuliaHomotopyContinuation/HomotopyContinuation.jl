@@ -270,6 +270,9 @@ using HomotopyContinuation: retarget_subspaces!, SquaredSystem
         @test length(solutions(R_ext)) == 16 && count(is_certified, R_ext.certification.certificates) == 16
         @test length(solutions(R_int)) == 16 && count(is_certified, R_int.certification.certificates) == 16
         @test length(solutions(R_prj)) == 16 && count(is_certified, R_prj.certification.certificates) == 16
+        for R in (R_ext, R_int, R_prj)
+            @test all(r -> start_solution(r) == starts_16[path_number(r)], path_results(R))
+        end
         # Verify all three formulations find the exact same 16 target points
         sols_ext = solutions(R_ext)
         for s in solutions(R_int)
@@ -337,6 +340,9 @@ using HomotopyContinuation: retarget_subspaces!, SquaredSystem
         S_tc = solve(R_tc, L_tc_new; workers = 1, certify = :full)
         @test length(solutions(S_tc)) == 3
         @test count(is_certified, S_tc.certification.certificates) == 3
+        # Certification on the exact slice can resolve uncertainty in intrinsic coordinates.
+        @test ndistinct_certified(S_tc.certification) == 3
+        @test isempty(S_tc.unsure)
 
         # 4d. Homogeneous overdetermined Grassmannian Gr(2, 6) in P^14 (15 Plucker quadrics, dim 9, deg 14)
         @var g[1:15]

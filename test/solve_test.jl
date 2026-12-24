@@ -3,6 +3,37 @@ struct OpaqueSystem{S}
     F::S
 end
 
+@testset "Target parameters without a starting parameter vector" begin
+    @var x y a b c
+    F = System([x^2 + y^2 - 1, a*x + b*y + c]; parameters = [a, b, c])
+    start = [-0.6-0.8im, -1.2+0.4im]
+    opts = (; seed = 41, show_progress = false)
+    R = solve(F, start; target_parameters = [1, 2, 3], opts...)
+    @test nsolutions(R) == 2
+    @test all(q -> norm(F(q, [1, 2, 3]), Inf) < 1e-10, solutions(R))
+    @test verify_solution_completeness(F, solutions(R), [1, 2, 3]) === true
+
+    A = System([x^2 - a], [x], [a])
+    it = solve(InterpretedSystem(A), [[2.0]]; target_parameters = [4.0], iterator_only = true, opts...)
+    @test sort(only.(collect(real_solutions(it)))) ≈ [-2, 2]
+    @test only(solutions(solve(A, [1.0]; p₁ = [1.0], target_parameters = [4.0], opts...))) ≈ [2]
+    @test_throws ArgumentError solve(A, [1.0]; start_parameters = [1.0], opts...)
+    @test_throws ArgumentError solve(System([x^2 - 4]), [2.0]; target_parameters = [4.0], opts...)
+end
+
+@testset "Parameter homotopies need enough equations in each coordinate system" begin
+    @var x y z u v a b
+    opts = (; p₁ = [1, 0], p₀ = [2, 4], show_progress = false)
+    F = System([x^2 - a], [x, y], [a, b])
+    @test_throws FiniteException(1) solve(F, [[1, 1]]; opts...)
+    P = System([x*y + (b-a)*z^2], [x, y, z], [a, b])
+    @test_throws FiniteException(1) solve(P, [[1, 1, 1]]; opts...)
+    @test_throws FiniteException(2) solve(P, [[1, 1, 1]]; projective = false, opts...)
+    M = System([x*y - a*u*v]; parameters = [a,b], variable_groups = [[x,u], [y,v]])
+    @test_throws FiniteException(1) solve(M, [[1, 1, 1, 1]]; opts...)
+    @test_throws FiniteException(1) total_degree(System([x^2 + y^2 - z^2], [x, y, z]))
+end
+
 @testset "boundary finish preserves sheet order" begin
     # ±A/D² never meet on the real path. Both have zero first three derivatives
     # at p=0, but each reaches its opposite at p=1/2 and p=1. A half-chord from

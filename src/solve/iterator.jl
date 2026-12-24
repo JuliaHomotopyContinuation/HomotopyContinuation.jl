@@ -188,10 +188,10 @@ function _stream_homotopy(H, starts, callback; bitmask, expected = nothing,
 end
 
 function _stream_slice(H, starts, L; iterator_only = false, bitmask = nothing,
-        stop_early_cb = nothing, certify, profile, kwargs...)
-    _stream_homotopy(H, starts, stop_early_cb; bitmask, certify, profile,
+        stop_early_cb = nothing, certify, profile, rtol = 1e-6, kwargs...)
+    _stream_homotopy(H, starts, stop_early_cb; bitmask, certify, profile, rtol,
         prepare = s -> start_coordinates(H, s),
-        finish = r -> _ambient_result(r, H, L, certify, profile), kwargs...)
+        finish = r -> _ambient_result(r, H, L, certify, profile; rtol), kwargs...)
 end
 
 function _solve_until(it, callback, expected)
@@ -287,7 +287,12 @@ for f in (:certificates, :ncertified, :ndistinct_certified, :nreal_certified,
     @eval $f(R::IteratorCertificationResult) = $f(R.result)
 end
 function certify(F::InterpretedSystem, it::ResultIterator, p = nothing;
-        leaf_size_bound = 256, batch_size = leaf_size_bound, kwargs...)
+        leaf_size_bound = 256, batch_size = leaf_size_bound, boundaries = nothing,
+        coordinate = nothing, max_depth = nothing, certify_oversized_leaves = nothing, kwargs...)
+    if !isnothing(boundaries) || !isnothing(coordinate) || !isnothing(max_depth) ||
+            !isnothing(certify_oversized_leaves)
+        Base.depwarn("Remove the v2 partition options. Iterator certification uses a spatial index and ignores these settings.", :certify)
+    end
     if isnothing(p) && !haskey(kwargs, :target_parameters) && nparameters(F) > 0
         p = it.target_parameters
     end

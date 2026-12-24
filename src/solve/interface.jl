@@ -32,6 +32,9 @@ See [`solutions`](@ref), [`real_solutions`](@ref) and [`results`](@ref) for the 
   for random parameters. Then the solutions are tracked to each `pᵢ`.
 - `solve(F, starts; start_parameters = p, target_parameters = q)`: track the solutions `starts` of
   `F(x; p) = 0` to solutions of `F(x; q) = 0`.
+- `solve(F, starts; target_parameters = q)`: without start parameters, v2 and v3 ignore
+  the vector and solve the parameterized system at `q` from scratch. Supply both parameter
+  vectors to track the given starts.
 - `solve(F, L)` or `solve(F; target_subspace = L)`: solve `F = 0` on the [`LinearSubspace`](@ref) `L`.
 - `solve(G, F, starts)`: track the solutions `starts` of `G = 0` to solutions of `F = 0`.
   This uses `gamma = 1`. Set `gamma = nothing` for a random phase.
@@ -49,6 +52,7 @@ See [`solutions`](@ref), [`real_solutions`](@ref) and [`results`](@ref) for the 
 - `stop_early_cb`: a function of a path result. The computation stops when it returns `true`.
 - `iterator_only = false`: if `true`, return a [`ResultIterator`](@ref) that tracks the paths on
   demand. The option `bitmask` selects single paths.
+- `compile` (deprecated): v2 settings are accepted. Evaluation always uses the interpreter.
 - `tracker_options`, `endgame_options`: a named tuple, or a [`TrackerOptions`](@ref) and an
   [`EndgameOptions`](@ref).
 - `checkpoints`: save the finished paths in batches. Repeat the same call to continue. See
@@ -130,8 +134,16 @@ function _endgame_options(targets::Symbol, profile::Symbol; only_nonsingular::Bo
     targets, EndgameOptions(targets, profile; opts...)
 end
 
+# v2 selected a system evaluator with this keyword. v3 only interprets.
+function _legacy_compile(mode, caller)
+    mode isa Bool || mode === :all || mode === :none || mode === :mixed ||
+        throw(ArgumentError("compile must be true, false, :all, :none or :mixed"))
+    Base.depwarn("Remove the compile keyword. HomotopyContinuation v3 always interprets systems.", caller)
+end
+
 function _solve_options(; threading = nothing, tracker_options = nothing,
-        endgame_options = nothing, kwargs...)
+        endgame_options = nothing, compile = nothing, kwargs...)
+    isnothing(compile) || _legacy_compile(compile, :solve)
     opts = (; kwargs...)
     if !isnothing(threading)
         opts = (; opts..., workers = _worker_count(get(opts, :workers, nothing), threading))
@@ -160,7 +172,11 @@ end
 @noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol,Any}
     d = Dict{Symbol,Any}()
     for (k, v) in pairs(kw)
-        d[k] = v
+        if k === :compile
+            _legacy_compile(v, :solve)
+        else
+            d[k] = v
+        end
     end
     if haskey(d, :only_non_zero)
         haskey(d, :only_torus) && throw(ArgumentError("use either only_non_zero or only_torus"))
@@ -222,8 +238,16 @@ end
     end
     throw(ArgumentError(msg))
 end
-_no_more_keywords(fname::Symbol, f, kwargs) = isempty(kwargs) ? nothing :
-    Base.inferencebarrier(_unknown_keyword)(fname, first(keys(kwargs)), _keyword_names(f))
+function _no_more_keywords(fname::Symbol, f, kwargs)
+    for (k, v) in pairs(kwargs)
+        if k === :compile
+            _legacy_compile(v, fname)
+        else
+            Base.inferencebarrier(_unknown_keyword)(fname, k, _keyword_names(f))
+        end
+    end
+    nothing
+end
 # Only for error messages.
 _keyword_names(f) = [k for m in methods(f) for k in Base.kwarg_decl(m) if !endswith(string(k), "...")]
 _keyword_names(names::Tuple) = names

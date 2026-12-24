@@ -465,6 +465,12 @@ and intrinsic subspace coordinates when intrinsic tracking is selected.
 Base.@nospecializeinfer function solve(@nospecialize(F::Union{ModelKit.System,ModelKit.InterpretedSystem}),
         @nospecialize(starts::AbstractVector); @nospecialize(progress = :auto),
         @nospecialize(show_progress = nothing), catch_interrupt::Bool = false, kw...)
+    # As in v2, without a starting parameter vector there is no parameter
+    # homotopy. Generate a start system for the target instead.
+    if !isnothing(get(kw, :target_parameters, nothing)) && !haskey(kw, :start_parameters) &&
+            !haskey(kw, :p₁) && !haskey(kw, :start_subspace) && nparameters(F) > 0
+        return solve(F; progress, show_progress, catch_interrupt, kw...)
+    end
     _solve_from_starts_entry(F, starts, _solve_options_dict(kw),
         _progress_option(progress, show_progress), catch_interrupt)
 end
@@ -509,11 +515,11 @@ function _solve_subspace(
     end
     starts_H = Vector{ComplexF64}[start_coordinates(H, s) for s in starts]
     R_in = solve(H, starts_H; certify, profile, kwargs...)
-    _ambient_result(R_in, H, target_subspace, certify, profile)
+    _ambient_result(R_in, H, target_subspace, certify, profile; starts, rtol = get(kwargs, :rtol, 1e-6))
 end
 
 function _ambient_result(R_in, H, target_subspace, certify, profile;
-        F_ext_target = nothing, cert_cache = nothing)
+        starts = nothing, rtol = 1e-6, F_ext_target = nothing, cert_cache = nothing)
     # Map endpoints, attempt endpoints, and singular clusters back to ambient ℂⁿ
     records_amb, clusters_amb = _map_records_and_clusters(R_in,
         r -> begin
@@ -528,24 +534,33 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
             eg.cond, eg.radius, eg.steps, eg.confirmation,
             eg.x_ext === nothing ? x_amb_ext : target_extrinsic(H, eg.x_ext)),
         pt -> target_extrinsic(H, pt))
+    # Keep the supplied ambient start, without a round trip through the intrinsic basis.
+    if !isnothing(starts)
+        for r in records_amb
+            r.start_solution = Vector{ComplexF64}(starts[r.start])
+        end
+    end
     # Re-certify surviving ambient endpoints on the exact extrinsic target `[F(x); W.A x - W.b]`
     # so `R.certification` encloses the ambient n-dimensional coordinates directly.
     cert_eff = _solve_certification(H, profile, certify)
-    cert_amb = if cert_eff === :none
-        nothing
+    cert_eff === :none && return with_fields(R_in; records = records_amb,
+        certification = nothing, clusters = clusters_amb)
+    ok = findall(is_nonsingular, records_amb)
+    cert_amb = if isempty(ok)
+        CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
     else
-        ok_pts = AbstractVector[r.x_ext === nothing ? r.x : r.x_ext for r in records_amb if is_nonsingular(r)]
-        if isempty(ok_pts)
-            CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
-        else
-            F_ext = F_ext_target === nothing ?
-                _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
-                F_ext_target
-            p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-            HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
-        end
+        ok_pts = AbstractVector[r.x_ext === nothing ? r.x : r.x_ext for r in view(records_amb, ok)]
+        F_ext = F_ext_target === nothing ?
+            _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
+            F_ext_target
+        p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
+        HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
     end
-    with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)
+    # The exact slice can resolve uncertain intrinsic endpoints or expose new undecided pairs.
+    conflicts, unsure = copy(R_in.conflicts), copy(R_in.unsure)
+    _reconcile_cert_conflicts!(conflicts, unsure, cert_amb, ok, records_amb,
+        R_in.endgame, cert_eff, Float64(rtol))
+    with_fields(R_in; records = records_amb, conflicts, unsure, certification = cert_amb, clusters = clusters_amb)
 end
 
 Base.@nospecializeinfer function _solve_core(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);

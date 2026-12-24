@@ -189,6 +189,7 @@ function _solve_many_subspaces(
         rng = Random.Xoshiro(base_seed ⊻ UInt64(1)))
     is_ext = H1 isa ExtrinsicSubspaceHomotopy
     cert_eff = _solve_certification(H1, profile, certify)
+    rtol = get(kwargs, :rtol, 1e-6)
     F_ext_base = (!is_ext && cert_eff !== :none) ?
         _build_extrinsic_target_system(H1.F, codim(ts_list[1]), H1.p_fixed) : nothing
 
@@ -223,7 +224,7 @@ function _solve_many_subspaces(
             else
                 starts_H = Vector{ComplexF64}[start_coordinates(Hw, s) for s in starts]
                 R_in = solve(Hw, starts_H; certify, profile, kw_in..., progress = false)
-                _ambient_result(R_in, Hw, L, certify, profile; F_ext_target = Fw, cert_cache = ccw)
+                _ambient_result(R_in, Hw, L, certify, profile; starts, rtol, F_ext_target = Fw, cert_cache = ccw)
             end
             raw_results[idx] = _with_seed(R, seed)
         end
@@ -241,7 +242,7 @@ function _solve_many_subspaces(
         end
         starts_H = Vector{ComplexF64}[start_coordinates(H1, s) for s in starts]
         R_in = solve(H1, starts_H; certify, profile, kwargs..., progress = false)
-        _with_seed(_ambient_result(R_in, H1, L, certify, profile; F_ext_target = F_ext_base,
+        _with_seed(_ambient_result(R_in, H1, L, certify, profile; starts, rtol, F_ext_target = F_ext_base,
             cert_cache = cc_ext1), seed)
     end
 end
@@ -282,7 +283,7 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
         starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
         F = patched
     end
-    size(F, 1) >= size(F, 2) || throw(ArgumentError("too few equations for parameter tracking"))
+    size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
     np = ModelKit.nparameters(F)
     length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
     if transform_parameters === identity && target_parameters isa AbstractVector{<:Number}

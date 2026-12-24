@@ -3,6 +3,12 @@ using Test, LinearAlgebra
 import HomotopyContinuation
 using HomotopyContinuation.HCCompat
 
+@testset "Shared public methods" begin
+    for name in (:solve, :certify, :paths_to_track, :solver_startsolutions, :total_degree, :polyhedral)
+        @test getfield(HomotopyContinuation.HCCompat, name) === getfield(HomotopyContinuation, name)
+    end
+end
+
 @testset "Start systems and projective coordinates" begin
     @var x y z u v a b
     c = x^2 + y^2 - z^2

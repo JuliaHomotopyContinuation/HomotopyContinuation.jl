@@ -1,4 +1,19 @@
 using HomotopyContinuation: ToricHomotopy, polyhedral_start_system, multihomogeneous_start_system, total_degree_start_system
+
+@testset "Path counts with and without target parameters" begin
+    @var x y a
+    F = System([2y + a*y^2 - x*y^3, x + 4x^2 - 2x^3*y]; parameters = [a])
+    @test paths_to_track(F; start_system = :total_degree) == 16
+    @test paths_to_track(F; start_system = :polyhedral) == 8
+    @test paths_to_track(InterpretedSystem(F); start_system = :polyhedral, seed = 41) == 8
+
+    G = System([a*x^3 + x^2 - 1]; parameters = [a])
+    @test paths_to_track(G; start_system = :total_degree) == 3
+    @test paths_to_track(G; start_system = :total_degree, target_parameters = [0]) == 2
+    @test_throws DimensionMismatch paths_to_track(G; target_parameters = [1, 2])
+    @test_throws ArgumentError solve(G; show_progress = false)
+end
+
 @testset "Black-Box Start Systems (WP-SS1 .. WP-SS6)" begin
     # Helper builders
     function _ss_make_katsura(n::Int)

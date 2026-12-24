@@ -200,7 +200,10 @@ total_degree_start_solutions(d) = TotalDegreeStartSolutionsIterator(d)
 
 Prepare `F` for a fast numerical evaluation. The same as [`InterpretedSystem`](@ref)`(F)`.
 """
-fixed(F::System) = InterpretedSystem(F)
+function fixed(F::System; compile = nothing)
+    isnothing(compile) || _legacy_compile(compile, :fixed)
+    InterpretedSystem(F)
+end
 
 struct Slice{F}
     system::F

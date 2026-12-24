@@ -30,7 +30,9 @@ struct ParameterHomotopy{S} <: AbstractSolverHomotopy
     geo::BitVector
     version::Base.RefValue{Int}
 end
-function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector; path::Symbol = :linear, bend::Real = 0.0)
+function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
+        path::Symbol = :linear, bend::Real = 0.0, compile = nothing)
+    isnothing(compile) || _legacy_compile(compile, :ParameterHomotopy)
     F isa ModelKit.System && return ParameterHomotopy(ModelKit.InterpretedSystem(F), p, q; path, bend)
     length(p) == length(q) || throw(DimensionMismatch("parameter vector lengths differ"))
     F isa ModelKit.InterpretedSystem &&

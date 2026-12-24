@@ -118,6 +118,9 @@ partition (`bsp`) from v2 no longer applies. This also removes the tree statisti
 `nleaves`, `max_leaf_size`, `oversized_leaves`, `unsplittable_leaves`
 and `nleaf_splits`. Use [`npaths`](@ref) and [`target_iterator_length`](@ref)
 to compare the number of paths with the number of submitted endpoints.
+Remove the iterator options `boundaries`, `coordinate`, `max_depth` and
+`certify_oversized_leaves`. Version 3 accepts them for old scripts and ignores
+their values. Use `batch_size` to set the number of endpoints per batch.
 
 ## Certification cache
 

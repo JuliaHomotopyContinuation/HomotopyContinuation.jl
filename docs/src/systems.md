@@ -10,7 +10,8 @@ Use a [`System`](@ref) to formulate a problem symbolically.
 Use [`fixed`](@ref) to prepare it for fast numerical evaluation.
 Version 3 uses an [`InterpretedSystem`](@ref) for this step.
 Replace `CompiledSystem` and `MixedSystem` with `fixed` and remove
-`set_default_compile` from v2 scripts.
+`set_default_compile` from v2 scripts. The deprecated `compile` keyword
+on `fixed` and `solve` accepts v2 settings. Each setting uses the interpreter.
 
 ```@docs
 InterpretedSystem

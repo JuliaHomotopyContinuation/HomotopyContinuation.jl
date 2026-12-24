@@ -1313,7 +1313,7 @@ function verify_solution_completeness(F, points, p; trace_tol = 1e-12, seed = 0,
     sys = _unwrap_interpreted_system(F)
     length(p) == nparameters(sys) || throw(DimensionMismatch("invalid parameter count"))
     for opts in (monodromy_options, parameter_homotopy_options)
-        isempty(opts) || throw(ArgumentError("unsupported trace test option"))
+        _no_more_keywords(:verify_solution_completeness, (), opts)
     end
     xs = Vector{ComplexF64}[_check_start(x, nvariables(sys)) for x in points]
     isempty(xs) && return false

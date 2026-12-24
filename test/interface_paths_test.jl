@@ -96,3 +96,29 @@ end
         show_progress = false)
     @test is_invalid_startvalue(only(onward))
 end
+
+@testset "v2 evaluation and iterator options" begin
+    @var x p
+    F = System([x^2 - 1], [x])
+    for mode in (true, false, :all, :none, :mixed)
+        @test fixed(F; compile = mode) isa InterpretedSystem
+    end
+    @test_throws ArgumentError fixed(F; compile = :invalid)
+    @test_throws ArgumentError solve(F; compile = :invalid)
+    @test_throws ArgumentError solve(F; compile = false, shwo_progress = false)
+    R = solve(F; compile = false, seed = 17)
+    @test sort(only.(real_solutions(R))) ≈ [-1, 1]
+    @test ndistinct_certified(certify(F, R; compile = true)) == 2
+    for start in (total_degree, polyhedral)
+        solver, starts = start(F; compile = :none)
+        @test count(is_success, track.(solver, starts)) == 2
+    end
+    it = solve(F; compile = :mixed, iterator_only = true)
+    C = certify(F, it; coordinate = 1, boundaries = -3:3, max_depth = 0,
+        certify_oversized_leaves = true, leaf_size_bound = 2)
+    @test ncertified(C) == ndistinct_certified(C) == 2
+    @test_throws ArgumentError certify(F, it; boundaries = -3:3, max_dept = 1)
+    G = System([x^2 - p], [x], [p])
+    H = ParameterHomotopy(G, [1.0], [4.0]; compile = false)
+    @test nsolutions(solve(H, [[-1.0], [1.0]]; compile = false)) == 2
+end

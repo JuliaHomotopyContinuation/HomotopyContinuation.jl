@@ -105,3 +105,18 @@ end
         @test [solution(track(S, start)) for start in xs] ≈ [[2.], [-2.]]
     end
 end
+
+@testset "Parameter counts and supplied starts" begin
+    @var x p
+    A = System([x^2 - p], [x], [p])
+    options = (; seed = UInt32(1234), threading = false, show_progress = false,
+        target_parameters = [4.0], compile = false)
+    @test paths_to_track(A; start_system = :total_degree) == 2
+    @test paths_to_track(A; start_system = :polyhedral) == 2
+    tracked = solve(A, [[1.0]]; start_parameters = [1.0], options...)
+    fresh = solve(A, [[1.0]]; options...)
+    @test only(only(solutions(tracked))) ≈ 2
+    @test sort(only.(real_solutions(fresh))) ≈ [-2, 2]
+    C = certify(A, fresh, [4.0]; compile = false, show_progress = false)
+    @test ndistinct_real_certified(C) == 2
+end

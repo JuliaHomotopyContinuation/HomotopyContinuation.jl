@@ -226,7 +226,8 @@ T = Tracker(StraightLineHomotopy(G, F))
 results = track.(T, [[1, 1], [-1, 1], [1, -1], [-1, -1]])
 ```
 """
-function StraightLineHomotopy(G, F; gamma::Number = 1)
+function StraightLineHomotopy(G, F; gamma::Number = 1, compile = nothing)
+    isnothing(compile) || _legacy_compile(compile, :StraightLineHomotopy)
     g, f = _unwrap_modelkit_system(G), _unwrap_modelkit_system(F)
     g.variables == f.variables || throw(ArgumentError("the systems have different variables"))
     isempty(g.parameters) && isempty(f.parameters) ||
