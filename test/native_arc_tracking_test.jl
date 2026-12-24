@@ -16,14 +16,14 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
     for r in (0., 0.25, 0.5, 0.75, 1.)
         t = 1-r
         val = b + (t + im*t*r)*(a-b)
-        @test only(HomotopyContinuation.parameters_at(H, r)) ≈ val
-        @test HomotopyContinuation.parameters_at(reverse(H), t) ≈ [val]
+        @test only(HomotopyContinuationCore.parameters_at(H, r)) ≈ val
+        @test HomotopyContinuationCore.parameters_at(reverse(H), t) ≈ [val]
         HomotopyContinuation.set_remaining!(S, H, r)
         @test S.tp.data[:, 1] ≈ [val,(1+im*(2r-1))*(a-b),-im*(a-b),0]
         for E in (HomotopyContinuation.ComplexDF64, HomotopyContinuation.ComplexQD)
             B = HomotopyContinuation.Extended{E}(H, 1)
-            HomotopyContinuation.extended_parameters_at!(B.p,S,H,r,B.L)
-            HomotopyContinuation.extended_taylor_params!(B,S,H,r)
+            HomotopyContinuationCore.extended_parameters_at!(B.p,S,H,r,B.L)
+            HomotopyContinuationCore.extended_taylor_params!(B,S,H,r)
             @test ComplexF64.(B.tp.data) ≈ S.tp.data
             @test ComplexF64(only(B.p)) ≈ val
         end
@@ -103,7 +103,7 @@ end
     # Workers can start on a straight edge and then track arcs in either direction.
     H = HC.worker_homotopy(ParameterHomotopy(F, a, b; path = :arc))
     weights = H.arc_weights
-    @test weights == HC._arc_weight.(1:3)
+    @test weights == HomotopyContinuationCore._arc_weight.(1:3)
     S = HC.make_segment(H)
     W = HC.BatchWorkspace(H)
     W.r_buf .= range(0.0, 1.0; length = HC.BATCH_W)
@@ -121,16 +121,16 @@ end
         r = 0.375
         HC.set_remaining!(S, H, r)
         value, deriv = similar(a), similar(a)
-        HC.homotopy_params_and_deriv!(value, deriv, H, r)
+        HomotopyContinuationCore.homotopy_params_and_deriv!(value, deriv, H, r)
         expected = target .+ (r .- im .* bend .* weights .* r .* (1 - r)) .* (start .- target)
         @test S.pt ≈ expected
         @test value ≈ expected
         @test deriv ≈ -S.tp.data[2, :]
-        @test HC.parameters_at(reverse(H), 1 - r) ≈ expected
+        @test HomotopyContinuationCore.parameters_at(reverse(H), 1 - r) ≈ expected
         for E in (HC.ComplexDF64, HC.ComplexQD)
             B = HC.Extended{E}(H, 1)
-            HC.extended_parameters_at!(B.p, S, H, r, B.L)
-            HC.extended_taylor_params!(B, S, H, r)
+            HomotopyContinuationCore.extended_parameters_at!(B.p, S, H, r, B.L)
+            HomotopyContinuationCore.extended_taylor_params!(B, S, H, r)
             @test ComplexF64.(B.p) ≈ expected
             @test ComplexF64.(B.tp.data) ≈ S.tp.data
         end
@@ -149,10 +149,10 @@ end
     sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, 8))
     starts = [ComplexF64[isodd(i) ? -1 : 1, i <= 2 ? -2 : 2] for i in 1:4]
     for m in 1:4
-        A = HC._batch_buffers(W, m, opts)
-        @test HC._width(A) == (m <= 2 ? 2 : 4)
-        @test HC._batch_buffers(W, m, opts) === A
-        @test HC._batch_buffers(W, m, HC.with_options(opts; polish_cond = 1e5)) === W
+        A = HomotopyContinuationCore._batch_buffers(W, m, opts)
+        @test HomotopyContinuationCore._width(A) == (m <= 2 ? 2 : 4)
+        @test HomotopyContinuationCore._batch_buffers(W, m, opts) === A
+        @test HomotopyContinuationCore._batch_buffers(W, m, HC.with_options(opts; polish_cond = 1e5)) === W
         @test A.slots === W.slots
         HC.batch_track_chunk!(W, T, sink, starts, 1:m, 1.0, 0.0, opts.max_steps, false)
         for i = 1:m
@@ -161,14 +161,14 @@ end
             @test r.x ≈ starts[i] .* [2, 1.5]
         end
     end
-    @test HC._batch_buffers(W, 5, opts) === W
+    @test HomotopyContinuationCore._batch_buffers(W, 5, opts) === W
     H.bend[] = 0.0
-    @test HC._batch_buffers(W, 2, opts) === W
+    @test HomotopyContinuationCore._batch_buffers(W, 2, opts) === W
     H.bend[] = -0.5
     HC.retarget_homotopy!(H, b, a)
     HC.init_batch_homotopy!(W, H)
     for m in (2, 4)
-        A = HC._batch_buffers(W, m, opts)
+        A = HomotopyContinuationCore._batch_buffers(W, m, opts)
         W.r_buf .= range(0.0, 1.0; length = HC.BATCH_W)
         for B in (A, W)
             HC.pack_batch_homotopy!(B, B.homotopy, 0.875, 0.25, true, true)
@@ -181,7 +181,7 @@ end
     H2 = ParameterHomotopy(InterpretedSystem(System([sin(x) - p], [x], [p])),
         ComplexF64[0], ComplexF64[1]; path = :arc, bend = 0.25)
     W2 = HC.BatchWorkspace(H2)
-    @test HC._batch_buffers(W2, 1, opts) === W2
+    @test HomotopyContinuationCore._batch_buffers(W2, 1, opts) === W2
 end
 
 @testset "Scalar arc parameters retain the complex formula" begin
@@ -194,7 +194,7 @@ end
     for bend in (-0.5, 0.25), r in (-0.0, 0.0, 1e-14, 0.25, 0.5, 0.75, 1.0)
         H.bend[] = bend
         HC.set_remaining!(S, H, r)
-        fp, lin, quad, d, z, d2 = HC._arc_base(S, r, ComplexF64)
+        fp, lin, quad, d, z, d2 = HomotopyContinuationCore._arc_base(S, r, ComplexF64)
         for i in eachindex(H.p)
             j = complex(0.0, bend * H.arc_weights[i])
             diff = H.p[i] - H.q[i]
@@ -216,7 +216,7 @@ end
     W = HC.BatchWorkspace(H)
     opts = Tracker(H).options
     for m in (2, 4, 8), (a, b) in ((1.0, 0.0), (0.25, 0.9375)), taylor in (false, true)
-        B = HC._batch_buffers(W, m, opts)
+        B = HomotopyContinuationCore._batch_buffers(W, m, opts)
         B.r_buf .= (1.0, 0.0, 0.5, 0.25, 0.875, 1e-14, 0.71, 0.9)
         d = a - b
         HC.pack_batch_homotopy!(B, B.homotopy, a, b, true, taylor)

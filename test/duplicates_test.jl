@@ -90,7 +90,7 @@ end
             @test HC.is_converged(est)
             @test z == [1, 1]
             # Recompute the final correction with the last factorization.
-            HC.dd_update!(dc, z, nothing)
+            HomotopyContinuationCore.dd_update!(dc, z, nothing)
             @test est.β == HC.wnorm(dc.Δ, w) + 4 * eps() * HC.wnorm(z, w)
         end
     end
@@ -103,9 +103,9 @@ end
         # Views use the generic full sort.
         ref = [view(z, :) for z in xs]
         @test endpoint_weights(xs) == endpoint_weights(ref)
-        @test HC._median_scale(xs) == HC._median_scale(ref)
+        @test HomotopyContinuationCore._median_scale(xs) == HomotopyContinuationCore._median_scale(ref)
     end
     ok = [8, 3, 5, 2, 4, 6, 7]
-    @test isempty(HC._conflict_groups(ok, collect(eachindex(ok))))
-    @test HC._conflict_groups(ok, [1, 0, 3, 3, 1, 6, 1]) == [[2, 5], [4, 7, 8]]
+    @test isempty(HomotopyContinuationCore._conflict_groups(ok, collect(eachindex(ok))))
+    @test HomotopyContinuationCore._conflict_groups(ok, [1, 0, 3, 3, 1, 6, 1]) == [[2, 5], [4, 7, 8]]
 end

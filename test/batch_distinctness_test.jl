@@ -9,8 +9,8 @@
     insert!(xs, 200, ComplexF64[0, 0])
     C = certify(F, xs; workers = 4)
     cs = certificates(C)
-    reference = HomotopyContinuation._distinct_classes_sweep(cs)
-    @test HomotopyContinuation._indexed_classes(cs) == reference == (C.classes, C.undecided)
+    reference = HomotopyContinuationCore._distinct_classes_sweep(cs)
+    @test HomotopyContinuationCore._indexed_classes(cs) == reference == (C.classes, C.undecided)
     @test distinctness_proven(C) && ndistinct_certified(C) == 1024
     @test ncertified(C) == 1280 && length(duplicate_groups(C)) == 256
     @test C.classes[1] == C.classes[200] == 0
@@ -29,21 +29,21 @@
     z = 0.5
     edges = [box(1, 0); box(2, z - 1e-13, 1e-12, 4e-12);
         box(3, z + 1e-13, 1e-12, 4e-12); blank]
-    @test HomotopyContinuation._indexed_classes(edges) == HomotopyContinuation._distinct_classes_sweep(edges)
-    @test HomotopyContinuation.distinct_classes(edges) == HomotopyContinuation._distinct_classes_sweep(edges)
+    @test HomotopyContinuationCore._indexed_classes(edges) == HomotopyContinuationCore._distinct_classes_sweep(edges)
+    @test HomotopyContinuation.distinct_classes(edges) == HomotopyContinuationCore._distinct_classes_sweep(edges)
     @test first(HomotopyContinuation.distinct_classes(edges))[3] == 2
     # Wide boxes are handled directly by box-aware PackedKDTree (via max_over).
     wide = [box(1, 0, 0.1, 0.25); box(2, 0.05); blank]
-    @test HomotopyContinuation._indexed_classes(wide) == HomotopyContinuation._distinct_classes_sweep(wide)
-    @test HomotopyContinuation.distinct_classes(wide) == HomotopyContinuation._distinct_classes_sweep(wide)
+    @test HomotopyContinuationCore._indexed_classes(wide) == HomotopyContinuationCore._distinct_classes_sweep(wide)
+    @test HomotopyContinuation.distinct_classes(wide) == HomotopyContinuationCore._distinct_classes_sweep(wide)
     # Preserve undecided overlaps, including the original pair order.
     pair = [box(1, 1, 1e-12); box(2, 1 + 1.5e-12, 1e-12); blank]
-    @test HomotopyContinuation._indexed_classes(pair) == HomotopyContinuation._distinct_classes_sweep(pair)
-    @test HomotopyContinuation.distinct_classes(pair) == HomotopyContinuation._distinct_classes_sweep(pair)
+    @test HomotopyContinuationCore._indexed_classes(pair) == HomotopyContinuationCore._distinct_classes_sweep(pair)
+    @test HomotopyContinuation.distinct_classes(pair) == HomotopyContinuationCore._distinct_classes_sweep(pair)
     @test length(last(HomotopyContinuation.distinct_classes(pair))) == 1
     # Tightly clustered boxes are split cleanly via gap-aware PackedKDTree.
     crowded = [box(k, 1 + k*1e-10) for k in 1:1024]
-    @test HomotopyContinuation._indexed_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
+    @test HomotopyContinuationCore._indexed_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
     @test HomotopyContinuation.distinct_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
 
     # Regression: >32 bit-identical centers spilling to wide_ids keep ancestor subsize exact
@@ -51,8 +51,8 @@
     id_certs = [k <= 100 ? box(k, 1.5 - 2.5im, k * 1e-6) : box(k, k * 0.1, 1e-6) for k in 1:200]
     cand_id = Int[]
     for k in 1:200
-        lu = HomotopyContinuation._kd_gather_cert_for_insert!(cand_id, T_id, id_certs[k].enclosure)
-        HomotopyContinuation._kd_commit_cert_path!(T_id, id_certs, k, id_certs[k].enclosure, lu)
+        lu = HomotopyContinuationCore._kd_gather_cert_for_insert!(cand_id, T_id, id_certs[k].enclosure)
+        HomotopyContinuationCore._kd_commit_cert_path!(T_id, id_certs, k, id_certs[k].enclosure, lu)
     end
     function check_subsize(T, u)
         nd = T.nodes[u]

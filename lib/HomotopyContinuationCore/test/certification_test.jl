@@ -1,4 +1,4 @@
-using HomotopyContinuation: CDisk
+using HomotopyContinuationCore: CDisk
 
 @testset "Certification" begin
     @testset "CDisk encloses exact results" begin
@@ -35,7 +35,7 @@ using HomotopyContinuation: CDisk
     end
 
     @testset "DDDisk encloses exact results" begin
-        DDDisk = HomotopyContinuation.DDDisk
+        DDDisk = HomotopyContinuationCore.DDDisk
         rng = Random.MersenneTwister(11)
         setprecision(BigFloat, 512) do
             mid(b) = complex(big(b.rh) + big(b.rl), big(b.ih) + big(b.il))
@@ -67,7 +67,7 @@ using HomotopyContinuation: CDisk
                 @test inside(b, big(c) + 0im) && b.r ≤ 1e-31 * abs(c)
             end
         end
-        @test !isfinite(inv(HomotopyContinuation.DDDisk(1e-20, 0.0, 0.0, 0.0, 1.0)))
+        @test !isfinite(inv(HomotopyContinuationCore.DDDisk(1e-20, 0.0, 0.0, 0.0, 1.0)))
     end
 
     @testset "certify" begin
@@ -127,12 +127,12 @@ using HomotopyContinuation: CDisk
         # Independent exact derivative, not a comparison between two certifiers
         # using the same symbolic differentiation. 5*a is not a binary64 number.
         Q = Complex{Rational{BigInt}}
-        P = HomotopyContinuation.certification_system(F)
+        P = HomotopyContinuationCore.certification_system(F)
         J = zeros(Q,2,2)
         ModelKit.execute!(nothing, J, ModelKit.interpreter(Q, P.jac_ComplexF64), Q[1,a], nothing)
         @test J == [-5Q(a) 1; -5Q(a) 1]
         @test J[1,1] != Q(-5a)
-        cache = HomotopyContinuation.CertifyCache(F)
+        cache = HomotopyContinuationCore.CertifyCache(F)
         Jb = zeros(CDisk,2,2)
         ModelKit.execute!(nothing, Jb, cache.jac_ball, CDisk.(Q[1,a]), nothing)
         @test abs(real(J[1,1]-Q(Jb[1,1].m))) ≤ Jb[1,1].r
@@ -140,7 +140,7 @@ using HomotopyContinuation: CDisk
         # The MPFR atom may have more bits than the current Julia precision.
         δ = 1 // big(2)^410
         c = BigFloat(1 + δ; precision = 512)
-        P = HomotopyContinuation.certification_system(InterpretedSystem(System([c*x-1])))
+        P = HomotopyContinuationCore.certification_system(InterpretedSystem(System([c*x-1])))
         u = zeros(Q, 1)
         ModelKit.execute!(u, ModelKit.interpreter(Q, P.eval_ComplexF64), Q[1], nothing)
         @test only(u) == δ
@@ -152,14 +152,14 @@ using HomotopyContinuation: CDisk
         v = [complex(c, BigFloat(2)^-1200)]
         R = certify(L, [[1.0]], v)
         @test ncertified(R) == 1 && nreal_certified(R) == 0
-        W = HomotopyContinuation.arb_work(HomotopyContinuation.CertifyCache(L), 256)
+        W = HomotopyContinuationCore.arb_work(HomotopyContinuationCore.CertifyCache(L), 256)
         W.x̃[1] = 1
         ModelKit.execute!(W.r₀, W.eval, W.x̃, v)
         @test Bool(Arblib.contains(W.r₀[1], Arblib.Acb(complex(-δ, -1//big(2)^1200); prec=512)))
         @test !iszero(Arblib.imagref(W.r₀[1]))
         q = 1 + 1//big(2)^55 + 1//big(2)^91
         setprecision(BigFloat, 32) do
-            b = HomotopyContinuation.DDDisk(BigFloat(q; precision=512))
+            b = HomotopyContinuationCore.DDDisk(BigFloat(q; precision=512))
             @test abs(q - real(Q(b.rh)) - real(Q(b.rl))) ≤ b.r
         end
 
@@ -185,7 +185,7 @@ using HomotopyContinuation: CDisk
         D = ModelKit.DF64
         v = [complex(D((1.0, 2.0^-300)), D(0))]
         exact_p = 1 + inv(big(2)^300 // 1)
-        buf = HomotopyContinuation._set_acb_exact!(Arblib.AcbRefVector(1; prec=128), v, 128)
+        buf = HomotopyContinuationCore._set_acb_exact!(Arblib.AcbRefVector(1; prec=128), v, 128)
         @test buf[1] == Arblib.Acb(exact_p; prec=512)
 
         # For this exact parameter the polynomial is x - 1. At 128 bits the
@@ -201,9 +201,9 @@ using HomotopyContinuation: CDisk
         @var x y
         # Concrete LU field type in CertifyCache and cache reuse on InterpretedSystem
         F0 = InterpretedSystem(System([x^2 - 1, y^2 - 4]))
-        @test isconcretetype(typeof(HomotopyContinuation.CertifyCache(F0).LU))
-        c1 = HomotopyContinuation.certify_cache(F0)
-        c2 = HomotopyContinuation.certify_cache(F0)
+        @test isconcretetype(typeof(HomotopyContinuationCore.CertifyCache(F0).LU))
+        c1 = HomotopyContinuationCore.certify_cache(F0)
+        c2 = HomotopyContinuationCore.certify_cache(F0)
         @test c1 === c2
 
         # Multi-decade regular root (1e-11, 1e21), exact binary-friendly powers of 2/10:
@@ -243,7 +243,7 @@ using HomotopyContinuation: CDisk
         # DDDisk enclosures for elementary functions: rigorous containment and DD precision
         setprecision(BigFloat, 256) do
             for z0 in (0.5 + 0.2im, -3.2 + 1.7im, 1e-8 - 2e-8im, 0.0 + 0.0im)
-                zdd = HomotopyContinuation.DDDisk(z0)
+                zdd = HomotopyContinuationCore.DDDisk(z0)
                 zb = Complex{BigFloat}(BigFloat(real(z0)), BigFloat(imag(z0)))
                 for f in (exp, sin, cos, sinh, cosh, tan, tanh)
                     b = f(zdd)
@@ -264,9 +264,9 @@ using HomotopyContinuation: CDisk
             u1^2 + g1 - 1, v1^2 + g2 - 2, u1 * v1 + g1 * g2 - 3,
             u2^2 + g1 - 4, v2^2 + g2 - 5, u2 * v2 + g1 - g2,
         ], [g1, g2, u1, v1, u2, v2]))
-        cc_schur = HomotopyContinuation.CertifyCache(F_schur)
-        @test cc_schur.LU isa HomotopyContinuation.SolverLU && cc_schur.LU.tag == HomotopyContinuation.LU_SCHUR &&
-            cc_schur.LU.schur isa HomotopyContinuation.SchurLU
+        cc_schur = HomotopyContinuationCore.CertifyCache(F_schur)
+        @test cc_schur.LU isa HomotopyContinuationCore.SolverLU && cc_schur.LU.tag == HomotopyContinuationCore.LU_SCHUR &&
+            cc_schur.LU.schur isa HomotopyContinuationCore.SchurLU
 
         # Batch 4: arb_krawczyk! must recover (no NaN poisoning) when the inflated box
         # Jacobian at initial precision crosses a rational denominator pole.
@@ -285,23 +285,23 @@ using HomotopyContinuation: CDisk
              convert(T, c_mat[3][i]), convert(T, c_mat[4][i]))) for i = 1:2]
         u_f64 = zeros(ComplexF64, 2)
         ModelKit.taylor!(u_f64, Val(3), F_div, tts(ComplexF64))
-        u_dd = zeros(HomotopyContinuation.ComplexDF64, 2)
-        ModelKit.taylor!(u_dd, Val(3), F_div, tts(HomotopyContinuation.ComplexDF64))
-        u_qd = zeros(HomotopyContinuation.ComplexQD, 2)
-        ModelKit.taylor!(u_qd, Val(3), F_div, tts(HomotopyContinuation.ComplexQD))
+        u_dd = zeros(HomotopyContinuationCore.ComplexDF64, 2)
+        ModelKit.taylor!(u_dd, Val(3), F_div, tts(HomotopyContinuationCore.ComplexDF64))
+        u_qd = zeros(HomotopyContinuationCore.ComplexQD, 2)
+        ModelKit.taylor!(u_qd, Val(3), F_div, tts(HomotopyContinuationCore.ComplexQD))
         @test ComplexF64.(u_dd) ≈ u_f64 rtol = 1e-14
-        @test HomotopyContinuation.ComplexDF64.(u_qd) ≈ u_dd rtol = 1e-28
+        @test HomotopyContinuationCore.ComplexDF64.(u_qd) ≈ u_dd rtol = 1e-28
         # Verify exact 3rd Taylor coeff via Cauchy integral on small circle r = 1e-2 (in DD)
-        c_dd = [HomotopyContinuation.ComplexDF64.(v) for v in c_mat]
-        r_c = HomotopyContinuation.Float64x2(1e-2)
+        c_dd = [HomotopyContinuationCore.ComplexDF64.(v) for v in c_mat]
+        r_c = HomotopyContinuationCore.Float64x2(1e-2)
         N_c = 32
-        ref_dd = zeros(HomotopyContinuation.ComplexDF64, 2)
-        tmp_u = zeros(HomotopyContinuation.ComplexDF64, 2)
-        tmp_x = zeros(HomotopyContinuation.ComplexDF64, 2)
+        ref_dd = zeros(HomotopyContinuationCore.ComplexDF64, 2)
+        tmp_u = zeros(HomotopyContinuationCore.ComplexDF64, 2)
+        tmp_x = zeros(HomotopyContinuationCore.ComplexDF64, 2)
         setprecision(BigFloat, 256) do
             for k = 0:(N_c - 1)
                 θ = 2 * BigFloat(π) * BigFloat(k) / BigFloat(N_c)
-                z = HomotopyContinuation.ComplexDF64(r_c * HomotopyContinuation.Float64x2(cos(θ)), r_c * HomotopyContinuation.Float64x2(sin(θ)))
+                z = HomotopyContinuationCore.ComplexDF64(r_c * HomotopyContinuationCore.Float64x2(cos(θ)), r_c * HomotopyContinuationCore.Float64x2(sin(θ)))
                 for i = 1:2
                     tmp_x[i] = c_dd[1][i] + z * (c_dd[2][i] + z * (c_dd[3][i] + z * c_dd[4][i]))
                 end
@@ -309,7 +309,7 @@ using HomotopyContinuation: CDisk
                 ref_dd .+= tmp_u .* (z^(-3))
             end
         end
-        ref_dd ./= HomotopyContinuation.Float64x2(N_c)
+        ref_dd ./= HomotopyContinuationCore.Float64x2(N_c)
         @test u_dd ≈ ref_dd rtol = 1e-24
         # SIMD batch ComplexVec{8}
         CV = ModelKit.ComplexVec{8}
@@ -322,7 +322,7 @@ using HomotopyContinuation: CDisk
 end
 
 @testset "Refresh an Arb inverse only when another test can use it" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuationCore
     @var x
     cache = hc.CertifyCache(InterpretedSystem(System([x - 1], [x])))
     W = hc.arb_work(cache, 128)
@@ -356,7 +356,7 @@ end
 end
 
 @testset "Keep the Arb inverse when the chord update fails" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuationCore
     @var x
     c = hc.CertifyCache(InterpretedSystem(System([x^2 + 1], [x])))
     W = hc.arb_work(c, 128)
@@ -369,7 +369,7 @@ end
 end
 
 @testset "Arb contraction screen and residual reuse" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuationCore
     @var x[1:4]
     c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
     W = hc.arb_work(c, 128)
@@ -391,7 +391,7 @@ end
 end
 
 @testset "Widening reuses only identical Jacobian midpoints" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuationCore
     @var x[1:4]
     c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
     rng = Random.Xoshiro(475)
@@ -414,7 +414,7 @@ end
 end
 
 @testset "Small Krawczyk products enclose the disk image" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuationCore
     rng = Random.Xoshiro(116)
     for n in (1, 2, 5, 10, 11, 12, 13)
         @var x[1:n]

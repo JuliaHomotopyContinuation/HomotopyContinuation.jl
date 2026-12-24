@@ -177,7 +177,7 @@ end
             @test r.loops == 6
             @test r.tracked_paths == (4*3 + 2*2 + 2) * n
             # Resume between the two reflected maps.
-            records = Dict(k => HomotopyContinuation._read_rolling(store, k) for k in keys(store.records))
+            records = Dict(k => HomotopyContinuationCore._read_rolling(store, k) for k in keys(store.records))
             key(g) = only(k for (k,v) in records if v isa NamedTuple && get(v, :generation, 0) == g)
             previous = records[key(5)].value
             @test length(previous.anchor) == n && isperm(previous.anchor)

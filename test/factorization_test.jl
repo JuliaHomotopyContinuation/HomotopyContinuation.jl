@@ -4,10 +4,10 @@ using HomotopyContinuation, LinearAlgebra, Test
 
 struct SplitTag end
 
-function HomotopyContinuation.factorization_workspace(tag::SplitTag, H, default)
-    HomotopyContinuation.FactorizationWorkspace(tag, default, HomotopyContinuation.SplitLU(size(H, 2)))
+function HomotopyContinuationCore.factorization_workspace(tag::SplitTag, H, default)
+    HomotopyContinuationCore.FactorizationWorkspace(tag, default, HomotopyContinuation.SplitLU(size(H, 2)))
 end
-HomotopyContinuation.factorize_jacobian!(w::HomotopyContinuation.FactorizationWorkspace{SplitTag}, J) =
+HomotopyContinuationCore.factorize_jacobian!(w::HomotopyContinuationCore.FactorizationWorkspace{SplitTag}, J) =
     HomotopyContinuation.factorize!(w.factors, J)
 
 struct DenseTag
@@ -16,14 +16,14 @@ struct DenseTag
 end
 DenseTag(mode = :normal) = DenseTag(Threads.Atomic{Int}(0), mode)
 
-function HomotopyContinuation.factorization_workspace(tag::DenseTag, H, default)
+function HomotopyContinuationCore.factorization_workspace(tag::DenseTag, H, default)
     size(H, 1) == size(H, 2) || error("square only")
     tag.mode === :decline && return nothing
     work = zeros(ComplexF64, size(H))
-    HomotopyContinuation.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
+    HomotopyContinuationCore.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
 end
 
-function HomotopyContinuation.factorize_jacobian!(w::HomotopyContinuation.FactorizationWorkspace{DenseTag}, J)
+function HomotopyContinuationCore.factorize_jacobian!(w::HomotopyContinuationCore.FactorizationWorkspace{DenseTag}, J)
     Threads.atomic_add!(w.tag.calls, 1)
     if w.tag.mode === :alternate
         J[1, 1] == 2 && return nothing
@@ -43,10 +43,10 @@ function check_kernel(T, A, rhs)
     @test (@inferred HomotopyContinuation.factorize!(w, A)) === w
     @test (@inferred issuccess(w))
     @test (@inferred ldiv!(x, w, rhs)) ≈ A \ rhs
-    @test (@inferred HomotopyContinuation.ldiv_adjoint!(x, w, rhs)) ≈ A' \ rhs
+    @test (@inferred HomotopyContinuationCore.ldiv_adjoint!(x, w, rhs)) ≈ A' \ rhs
     @test (@allocated HomotopyContinuation.factorize!(w, A)) == 0
     @test (@allocated ldiv!(x, w, rhs)) == 0
-    @test (@allocated HomotopyContinuation.ldiv_adjoint!(x, w, rhs)) == 0
+    @test (@allocated HomotopyContinuationCore.ldiv_adjoint!(x, w, rhs)) == 0
 end
 
 @testset "Positional tracker options" begin
@@ -97,7 +97,7 @@ end
         @test HomotopyContinuation.can_batch_track(standard)
         check_kernel(standard, A, rhs)
         special = Tracker(H; options = TrackerOptions(factorization = SplitTag()))
-        @test special.LU isa HomotopyContinuation.FactorizationWorkspace{SplitTag}
+        @test special.LU isa HomotopyContinuationCore.FactorizationWorkspace{SplitTag}
         check_kernel(special, A, rhs)
         @test (@inferred track(special, ComplexF64[1, 1])).x == track(standard, ComplexF64[1, 1]).x
     end
@@ -109,12 +109,12 @@ end
         @test is_success(r) && r.x ≈ [2, 3]
         @test tag.calls[] == r.factorizations > 0
         @test r.solves > r.factorizations
-        @test isfinite(HomotopyContinuation.equilibrated_condest_f64(T))
+        @test isfinite(HomotopyContinuationCore.equilibrated_condest_f64(T))
         original = copy(A)
         @inferred HomotopyContinuation.factorize!(T.LU, A)
         @test A == original
         @test (@inferred ldiv!(similar(rhs), T.LU, rhs)) ≈ A \ rhs
-        @test (@inferred HomotopyContinuation.ldiv_adjoint!(similar(rhs), T.LU, rhs)) ≈ A' \ rhs
+        @test (@inferred HomotopyContinuationCore.ldiv_adjoint!(similar(rhs), T.LU, rhs)) ≈ A' \ rhs
     end
 
     @testset "Decline the system or one matrix" begin
@@ -122,7 +122,7 @@ end
         @test HomotopyContinuation.can_batch_track(Tracker(H; options = decline))
         over = System([x - a, 2x - 2a], [x], [a])
         qr = Tracker(ParameterHomotopy(over, [1], [2]); options)
-        @test qr.LU.tag == HomotopyContinuation.LU_QR
+        @test qr.LU.tag == HomotopyContinuationCore.LU_QR
         T = Tracker(H; options = TrackerOptions(factorization = DenseTag(:alternate)))
         for i in 1:4
             J = ComplexF64[i im; 0 2]
@@ -130,7 +130,7 @@ end
             @test issuccess(T.LU)
             @test T.LU.use_default == (i in (2, 3))
             @test ldiv!(similar(rhs), T.LU, rhs) ≈ J \ rhs
-            @test HomotopyContinuation.ldiv_adjoint!(similar(rhs), T.LU, rhs) ≈ J' \ rhs
+            @test HomotopyContinuationCore.ldiv_adjoint!(similar(rhs), T.LU, rhs) ≈ J' \ rhs
         end
         HomotopyContinuation.factorize!(T.LU, zeros(ComplexF64, 2, 2))
         @test !issuccess(T.LU)
@@ -149,13 +149,13 @@ end
         S = Solver(K; options, targets = :regular, workers = 2,
             certify = :full, verify = :none, endgame = nothing)
         @test all(o -> o.factorization === tag, S.retrack)
-        @test !HomotopyContinuation._can_batch_track(S.pool.Ts_first)
+        @test !HomotopyContinuationCore._can_batch_track(S.pool.Ts_first)
         if length(S.pool.Ts_first) > 1
             @test S.pool.Ts_first[1].LU.data !== S.pool.Ts_first[2].LU.data
         end
         mixed = Solver(K; options, retrack = (TrackerOptions(),), workers = 1)
         @test mixed.pool.Ts_retrack[1][1].LU isa HomotopyContinuation.SolverLU
-        @test mixed.pool.Es[1].confirm.LU isa HomotopyContinuation.FactorizationWorkspace{DenseTag}
+        @test mixed.pool.Es[1].confirm.LU isa HomotopyContinuationCore.FactorizationWorkspace{DenseTag}
         for q in (2im, 3im)
             tag.calls[] = 0
             R = solve(S, starts; target_parameters = [q])

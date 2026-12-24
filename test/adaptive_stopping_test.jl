@@ -104,8 +104,8 @@ end
         omit!(G, 1)
         draw(2)
         buf = IOBuffer()
-        HomotopyContinuation.Serialization.serialize(buf, G.validation)
-        G.validation = HomotopyContinuation.Serialization.deserialize(seekstart(buf))
+        HomotopyContinuationCore.Serialization.serialize(buf, G.validation)
+        G.validation = HomotopyContinuationCore.Serialization.deserialize(seekstart(buf))
         omit!(G, 1000)
         @test first(draw(3)) == :continue
         @test G.validation.checks.mixed == 1

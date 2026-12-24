@@ -1,7 +1,7 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random, Test
 
 @testset "Invariant regular Padé tracking" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @test !(:RegularPathOptions in names(hc))
     opts = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
     @test TrackerOptions().regular == hc._STRICT_RULES
@@ -406,7 +406,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, Test, LinearAlgebra
 include(joinpath(@__DIR__, "..", "benchmarks", "harness", "load_system.jl"))
 
 @testset "Fano branch assignment" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     sys = load_system("hcjl/fano_quintic_lines.toml")
     F = InterpretedSystem(build_system(sys, Variable, System))
     data = TOML.parsefile(joinpath(@__DIR__, "fixtures", "guarded_fano.toml"))
@@ -419,8 +419,8 @@ include(joinpath(@__DIR__, "..", "benchmarks", "harness", "load_system.jl"))
     rules = hc._regular_default(; shared_predictor = false, expand_radius = false)
     coordinate = hc.with_options(opts; predictor = :pade21, regular = rules, β_τ = 0.5)
     for selected in (opts, coordinate)
-        w = only(hc._make_monodromy_workers(F, p, selected, strict, false, 1, nothing, false; arc = true))
-        @test hc._worker_track_chunk!(w, starts, p, q, false, data["bend"]) == length(starts)
+        w = only(HomotopyContinuation._make_monodromy_workers(F, p, selected, strict, false, 1, nothing, false; arc = true))
+        @test HomotopyContinuation._worker_track_chunk!(w, starts, p, q, false, data["bend"]) == length(starts)
         for (j, goal) in enumerate(goals)
             r = w.sink.results[j]
             @test r.status === :success
@@ -434,7 +434,7 @@ include(joinpath(@__DIR__, "..", "benchmarks", "harness", "load_system.jl"))
 end
 
 @testset "Steiner conics with rapid motion in a small parameter interval" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     sys = load_system("tier_a/steiner_conics.toml")
     F = InterpretedSystem(build_system(sys, Variable, System))
     data = TOML.parsefile(joinpath(@__DIR__, "fixtures", "guarded_steiner.toml"))
@@ -458,7 +458,7 @@ end
 end
 
 @testset "Guarded first step with block-Schur and slot factors" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @var x[1:40] p
     z = [v^2 - p for v in x]
     g = sum(z[1:10])
@@ -496,12 +496,12 @@ end
 end
 
 @testset "Matrix-invariant determinant guards and re-anchoring" begin
-    hc = HomotopyContinuation
+    hc = HomotopyContinuation.HomotopyContinuationCore
     @test hc.DEFAULT_FIRST_PASS.regular == hc._REGULAR_DEFAULT
     for prof in (:fast, :default, :thorough)
         o = hc.first_pass_options(prof)
         @test o.regular == hc._REGULAR_DEFAULT
-        strict_m = hc._monodromy_strict_options(MonodromyOptions(; profile = prof))
+        strict_m = HomotopyContinuation._monodromy_strict_options(MonodromyOptions(; profile = prof))
         @test strict_m.regular == hc._safety_only(o.regular)
     end
 
@@ -1383,7 +1383,7 @@ end
             @test hc.first_pass_options(prof).regular == hc._REGULAR_DEFAULT
         end
         @test hc._tracker_options(parameters = :conservative).regular == hc._STRICT_RULES
-        @test hc._PARTITION_OPTIONS.regular == hc._STRICT_RULES
+        @test HomotopyContinuation._PARTITION_OPTIONS.regular == hc._STRICT_RULES
         @test hc._use_det(hc.RegularPathOptions(; triggered_probe = true))
         for options in (hc.first_pass_options(:default), TrackerOptions()), forcing in (true, false)
             eg = hc.Endgame(H2, starts2; options,

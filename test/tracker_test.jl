@@ -23,7 +23,7 @@
         @testset "$mode" for mode in (InterpretedSystem,)
             T = Tracker(ParameterHomotopy(mode(G), p₀, p₁);
                 options = TrackerOptions(predictor_order = 3))
-            P = HomotopyContinuation.path_series(T, x₀, 1.0)
+            P = HomotopyContinuationCore.path_series(T, x₀, 1.0)
             for k = 1:3
                 @test P.X[k+1, :] ≈ expected[k] rtol = 1e-12
             end
@@ -38,7 +38,7 @@
         # h close to the radius of convergence |p₀₁|/|p₁₁ − p₀₁| ≈ 0.74 of the Taylor
         # series, where Taylor-3 is far off but Padé(2,1) stays exact
         h = 0.6
-        P = HomotopyContinuation.path_series(T, x₀, 1.0; h)
+        P = HomotopyContinuationCore.path_series(T, x₀, 1.0; h)
         @test P.x̂[1] ≈ 1 / (p₀[1] + h * (p₁[1] - p₀[1])) rtol = 1e-12
         @test P.x̂[2] ≈ 1 + h rtol = 1e-12
         # trust region: the pole of x(t) = 1/a(t) is at distance |p₀₁| / |p₁₁ − p₀₁| in t
@@ -50,15 +50,15 @@
         X = zeros(ComplexF64, 4, 2) # rows x, x₁, x₂, x₃
         X[2:4, 1] .= [1.0, 0.5, 0.25] # τ = 2 from the first coordinate
         X[2:4, 2] .= [4.3e-320, 0.0, 1.2e-318]
-        @test HomotopyContinuation.pole_distance(X, ones(2)) == 2
+        @test HomotopyContinuationCore.pole_distance(X, ones(2)) == 2
         # Exploding high-order cancelled term (|x₂| > |x₁|) must NEVER be skipped as NO_POLE,
         # while tiny linear-path perturbation (|x₂| ≪ |x₁|) stays skipped.
         X_exp = zeros(ComplexF64, 4, 1)
         X_exp[2:4, 1] .= [1.67e7, 2.03e27, 4.46e48]
-        @test HomotopyContinuation.pole_distance(X_exp, [1.5e7]) ≈ 2.03e27 / 4.46e48 rtol = 1e-12
+        @test HomotopyContinuationCore.pole_distance(X_exp, [1.5e7]) ≈ 2.03e27 / 4.46e48 rtol = 1e-12
         X_lin = zeros(ComplexF64, 4, 1)
         X_lin[2:4, 1] .= [1.54e7, 1.48e-3, 29.95]
-        @test HomotopyContinuation.pole_distance(X_lin, [1.8e5]) == HomotopyContinuation.NO_POLE
+        @test HomotopyContinuationCore.pole_distance(X_lin, [1.8e5]) == HomotopyContinuationCore.NO_POLE
     end
     @testset "path that moves within 1e-30 of the target" begin
         # x = 1/a, a from 1 to 1e-30: x reaches 1e30 only in the last 1e-30 of t, far
@@ -178,7 +178,7 @@
         for (path, ca, cb, h) in ((:linear, 1, 0.25im, 1e-20),
                 (:geometric, 0.75, 0.25im, 0.05))
             H = ParameterHomotopy(G, [1.0], [2.0]; path)
-            s = sqrt.(HomotopyContinuation.parameters_at(H, ca))
+            s = sqrt.(HomotopyContinuationCore.parameters_at(H, ca))
             T = Tracker(H; options = TrackerOptions(initial_step = h))
             replay = track(T, s; from = ca, to = cb)
             @test is_success(replay)
@@ -192,7 +192,7 @@
             T2 = Tracker(H)
             HomotopyContinuation.set_segment!(T2.seg, H, 0.5im, 0.25)
             HomotopyContinuation.set_remaining!(T2.seg, H, 0.8)
-            resumed = HomotopyContinuation.drive_line(T, prefix, T.options.max_steps, Val(false))
+            resumed = HomotopyContinuationCore.drive_line(T, prefix, T.options.max_steps, Val(false))
             @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(PathResult))
         end
     end
@@ -256,7 +256,7 @@
         r_dd = track(T_dd, ComplexF64[z0, z0 + 1])
         @test is_success(r_dd)
         @test T_dd.dd_buf[] !== nothing
-        @test T_dd.rung[] == HomotopyContinuation.F64_DD_RESIDUAL
+        @test T_dd.rung[] == HomotopyContinuationCore.F64_DD_RESIDUAL
         @test norm(r_dd.x - [z0, z0 + 1]) < 1e-12
 
         # 3. Hysteresis de-escalation from QUAD_DOUBLE: degree-6 peak (1e36 cancellation at c=0.5)
@@ -271,7 +271,7 @@
         r_qd = track(T_qd, ComplexF64[z0q, z0q + 1])
         @test is_success(r_qd)
         @test T_qd.qd_buf[] !== nothing
-        @test T_qd.rung[] < HomotopyContinuation.QUAD_DOUBLE
+        @test T_qd.rung[] < HomotopyContinuationCore.QUAD_DOUBLE
         @test norm(r_qd.x - [z0q, z0q + 1]) < 1e-12
 
         # 4. Extended op_expm1 preserves full DD/QD precision for tiny complex arguments
@@ -294,7 +294,7 @@
         ], [u, v], [c, d]))
         H_sing = ParameterHomotopy(F_sing, ComplexF64[1.0, 1e-20], ComplexF64[0.0, 1e-20])
         T_sing = Tracker(H_sing)
-        L_sing = HomotopyContinuation.refine_with_derivative!(T_sing, ComplexF64[1.5, 0.875], 0.5)
+        L_sing = HomotopyContinuationCore.refine_with_derivative!(T_sing, ComplexF64[1.5, 0.875], 0.5)
         @test L_sing !== nothing
         @test norm(L_sing[1] - [1.5, 0.875]) < 1e-14
         @test norm(L_sing[2] - [0.5, 0.25]) < 1e-12
@@ -308,7 +308,7 @@
         ], [u, v], [c, d]))
         T_nd = Tracker(ParameterHomotopy(F_nd, ComplexF64[1.0, 1e-20], ComplexF64[0.0, 1e-20]))
         T_nd.rung[] = HomotopyContinuation.DOUBLE_DOUBLE
-        L_nd = HomotopyContinuation.refine_with_derivative!(T_nd, ComplexF64[1.35, 0.9], 0.5)
+        L_nd = HomotopyContinuationCore.refine_with_derivative!(T_nd, ComplexF64[1.35, 0.9], 0.5)
         @test L_nd !== nothing
         @test norm(L_nd[1] - [1.35, 0.9]) < 1e-14
         @test norm(L_nd[2] - [0.3, 0.2]) < 1e-12
@@ -323,15 +323,15 @@
         du_ex_dd = inv(2 * u_ex_dd)
         c_du_ex_dd = c_dd * du_ex_dd
         T_lc = Tracker(H_lin_c)
-        L_lc_f64 = HomotopyContinuation.refine_with_derivative!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
-            rung = HomotopyContinuation.F64_DD_RESIDUAL)
+        L_lc_f64 = HomotopyContinuationCore.refine_with_derivative!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
+            rung = HomotopyContinuationCore.F64_DD_RESIDUAL)
         @test L_lc_f64 !== nothing
         @test abs(L_lc_f64[2][1] - ComplexF64(du_ex_dd)) < 1e-14
-        L_lc_dd = HomotopyContinuation.refine_with_derivative_dd!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
+        L_lc_dd = HomotopyContinuationCore.refine_with_derivative_dd!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
             rung = HomotopyContinuation.DOUBLE_DOUBLE)
         @test L_lc_dd !== nothing
         @test Float64(abs(L_lc_dd[3][1] - du_ex_dd)) < 1e-28
-        S_lc_dd = HomotopyContinuation.scaled_derivative_dd!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
+        S_lc_dd = HomotopyContinuationCore.scaled_derivative_dd!(T_lc, ComplexF64[ComplexF64(u_ex_dd)], c_tiny;
             rung = HomotopyContinuation.DOUBLE_DOUBLE)
         @test S_lc_dd !== nothing
         @test Float64(abs(S_lc_dd[3][1] - c_du_ex_dd)) < 1e-28 * abs(c_tiny)
@@ -339,8 +339,8 @@
         c_prev = 1e-14 * cis(π / 6)
         r_lc = track(T_lc, ComplexF64[sqrt(1 + c_prev)]; from = c_prev, to = c_tiny)
         @test is_success(r_lc)
-        S_lc_reuse = HomotopyContinuation.scaled_derivative_dd!(T_lc, r_lc.x, c_tiny;
-            rung = max(HomotopyContinuation.F64_DD_RESIDUAL, T_lc.rung[]), reuse_lu = true)
+        S_lc_reuse = HomotopyContinuationCore.scaled_derivative_dd!(T_lc, r_lc.x, c_tiny;
+            rung = max(HomotopyContinuationCore.F64_DD_RESIDUAL, T_lc.rung[]), reuse_lu = true)
         @test S_lc_reuse !== nothing
         @test Float64(abs(S_lc_reuse[3][1] - c_du_ex_dd)) < 1e-13 * abs(c_tiny)
 
@@ -353,15 +353,15 @@
         ug_dd = ModelKit.op_exp((c_gdd * ln2_dd) / 2)
         dug_dd = (ln2_dd / 2) * ug_dd
         T_gc = Tracker(H_geo_c)
-        L_gc_f64 = HomotopyContinuation.refine_with_derivative!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
-            rung = HomotopyContinuation.F64_DD_RESIDUAL)
+        L_gc_f64 = HomotopyContinuationCore.refine_with_derivative!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
+            rung = HomotopyContinuationCore.F64_DD_RESIDUAL)
         @test L_gc_f64 !== nothing
         @test abs(L_gc_f64[2][1] - ComplexF64(dug_dd)) < 1e-14
-        L_gc_dd = HomotopyContinuation.refine_with_derivative_dd!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
+        L_gc_dd = HomotopyContinuationCore.refine_with_derivative_dd!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
             rung = HomotopyContinuation.DOUBLE_DOUBLE)
         @test L_gc_dd !== nothing
         @test Float64(abs(L_gc_dd[3][1] - dug_dd)) < 1e-28
-        S_gc_dd = HomotopyContinuation.scaled_derivative_dd!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
+        S_gc_dd = HomotopyContinuationCore.scaled_derivative_dd!(T_gc, ComplexF64[ComplexF64(ug_dd)], c_gtiny;
             rung = HomotopyContinuation.DOUBLE_DOUBLE)
         @test S_gc_dd !== nothing
         @test Float64(abs(S_gc_dd[3][1] - c_gdd * dug_dd)) < 1e-28 * abs(c_gtiny)
@@ -513,7 +513,7 @@ end
     W = HC.BatchWorkspace(H)
     @test HC.can_batch_track(H, opts)
     @test !HC.can_batch_track(H, HC.with_options(opts; residual = :double_double))
-    @test HC._slot_factors(W)
+    @test HomotopyContinuationCore._slot_factors(W)
     @test W.slots[1].lu.tag == Tracker(H).LU.tag
     @test W.slots[1].lu !== W.slots[2].lu
 
@@ -525,8 +525,8 @@ end
     s1, s2 = W.slots[1], W.slots[2]
     fill!(s1.x̂, 1.0)
     fill!(s2.x̂, -1.0)
-    HC._pack_batch_x!(W, 2, true)
-    HC._slot_newton!(W, opts, 2, false)
+    HomotopyContinuationCore._pack_batch_x!(W, 2, true)
+    HomotopyContinuationCore._slot_newton!(W, opts, 2, false)
     @test s1.st.factorizations == s2.st.factorizations == 1
     @test s1.st.history.had_has_trial && s2.st.history.had_has_trial
     rows = copy(s1.st.history.had_trial)
@@ -535,8 +535,8 @@ end
     fill!(s1.x̂, 1 + 1e-6)
     fill!(s2.x̂, -1.1)
     W.batch_ids[1:2] .= (2, 1)
-    HC._pack_batch_x!(W, 2, true)
-    reused = HC._slot_newton!(W, opts, 2, false)
+    HomotopyContinuationCore._pack_batch_x!(W, 2, true)
+    reused = HomotopyContinuationCore._slot_newton!(W, opts, 2, false)
     @test reused == 0x02
     @test s1.st.history.had_trial == rows
     @test s2.st.history.had_trial ≈ 1.1^2 .* rows
@@ -549,8 +549,8 @@ end
     # Combine a new step with an eligible correction in the same batch.
     s1.iters = 0
     fill!(s2.x̂, -1.0)
-    HC._pack_batch_x!(W, 2, true)
-    HC._slot_newton!(W, opts, 2, false)
+    HomotopyContinuationCore._pack_batch_x!(W, 2, true)
+    HomotopyContinuationCore._slot_newton!(W, opts, 2, false)
     @test (s1.st.factorizations, s1.st.solves) == (2, 3)
     @test (s2.st.factorizations, s2.st.solves) == (2, 4)
     @test all(iszero, s2.ẋ)
@@ -602,9 +602,9 @@ end
     for budget in ((max_steps = n - 2,), (max_cost_units = n - 2,))
         o = TrackerOptions(; budget...)
         original = run(o)
-        @test HomotopyContinuation._can_extend(original)
-        for limits in (HomotopyContinuation._expanded_limits(o), TrackerOptions(; max_steps = n - 1))
-            a, b = HomotopyContinuation._retry_with_extension(Tracker(H; options = o), start, 0.1, limits)
+        @test HomotopyContinuationCore._can_extend(original)
+        for limits in (HomotopyContinuationCore._expanded_limits(o), TrackerOptions(; max_steps = n - 1))
+            a, b = HomotopyContinuationCore._retry_with_extension(Tracker(H; options = o), start, 0.1, limits)
             @test same(a, original)
             @test b isa PathResult
             @test a.x !== b.x
@@ -613,8 +613,8 @@ end
         end
     end
     for o in (TrackerOptions(; max_steps = 1), TrackerOptions())
-        a, b = HomotopyContinuation._retry_with_extension(Tracker(H; options = o), start, 0.1,
-            HomotopyContinuation._expanded_limits(o))
+        a, b = HomotopyContinuationCore._retry_with_extension(Tracker(H; options = o), start, 0.1,
+            HomotopyContinuationCore._expanded_limits(o))
         @test same(a, run(o))
         @test b === nothing
     end
@@ -624,18 +624,18 @@ end
     values = ComplexF64[0, 1, -im, 1 + im, -1 + 3im, 3 - im, 1e-310 + 1e-308im,
         1e200 + im, 1e-200 - 1e-310im, -0.0 + 1.0im, Inf, NaN]
     for a in values, b in values
-        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+        @test isequal(HomotopyContinuationCore._pade_div(a, b), a / b)
     end
     rng = MersenneTwister(53)
     for _ in 1:128
         a, b = randn(rng, ComplexF64), randn(rng, ComplexF64)
-        @test isequal(HomotopyContinuation._pade_div(a, b), a / b)
+        @test isequal(HomotopyContinuationCore._pade_div(a, b), a / b)
     end
 end
 
 @testset "Newton fallback after a chord solve" begin
     hc = HomotopyContinuation
-    n = hc.CHORD_CORRECT_MIN_N
+    n = HomotopyContinuationCore.CHORD_CORRECT_MIN_N
     @var x[1:n] a
     F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
     opts = TrackerOptions(residual = :double_double)
@@ -647,11 +647,11 @@ end
         y = fill(1.1 + 0.25im, n)
         st = hc.TrackState(copy(z), 0.05)
         for r in (0.32, 0.0)
-            @test hc.newton_update!(T, z, r, st)
-            @test hc.chord_newton_update!(T, y, r, st)
-            @test hc.newton_update!(T, y, r, st; reuse_at = true, have_dd_residual = true)
+            @test HomotopyContinuationCore.newton_update!(T, z, r, st)
+            @test HomotopyContinuationCore.chord_newton_update!(T, y, r, st)
+            @test HomotopyContinuationCore.newton_update!(T, y, r, st; reuse_at = true, have_dd_residual = true)
             u, J, dx = copy(T.u), copy(T.U), copy(T.Δx)
-            @test hc.newton_update!(T, y, r, st)
+            @test HomotopyContinuationCore.newton_update!(T, y, r, st)
             @test isequal(T.u, u)
             @test isequal(T.U, J)
             @test isequal(T.Δx, dx)
@@ -660,7 +660,7 @@ end
 end
 @testset "Stationary endpoint refinements" begin
     hc = HomotopyContinuation
-    for n in (hc.CHORD_CORRECT_MIN_N - 1, hc.CHORD_CORRECT_MIN_N)
+    for n in (HomotopyContinuationCore.CHORD_CORRECT_MIN_N - 1, HomotopyContinuationCore.CHORD_CORRECT_MIN_N)
         @var x[1:n] a
         F = InterpretedSystem(System([x[i]^2 - a for i = 1:n], x, [a]))
         H = ParameterHomotopy(F, ComplexF64[2], ComplexF64[1])
@@ -669,10 +669,10 @@ end
         fill!(T.w, 1.0)
         z = ones(ComplexF64, n)
         st = hc.TrackState(copy(z), 0.05)
-        @test hc.refine_endpoint!(T, z, st) == (:success, 0.0)
+        @test HomotopyContinuationCore.refine_endpoint!(T, z, st) == (:success, 0.0)
         @test z == ones(ComplexF64, n)
         @test st.factorizations == 3
-        @test st.solves == (n == hc.CHORD_CORRECT_MIN_N ? 5 : 3)
+        @test st.solves == (n == HomotopyContinuationCore.CHORD_CORRECT_MIN_N ? 5 : 3)
     end
 end
 

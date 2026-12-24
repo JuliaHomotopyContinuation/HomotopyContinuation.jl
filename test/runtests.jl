@@ -1,4 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit
+import HomotopyContinuationCore
 import Arblib
 using LinearAlgebra, Test, Random
 using HomotopyContinuation: ComplexDF64
@@ -13,18 +14,19 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "../lib/ModelKit/test/slp_test.jl",
     ],
     "symbolic_la" => [
-        "linear_algebra_test.jl",
+        "../lib/HomotopyContinuationCore/test/core_api_test.jl",
+        "../lib/HomotopyContinuationCore/test/linear_algebra_test.jl",
         "factorization_test.jl",
-        "svd_test.jl",
-        "homotopy_protocol_test.jl",
-        "symbolic_kit_integration_test.jl",
+        "../lib/HomotopyContinuationCore/test/svd_test.jl",
+        "../lib/HomotopyContinuationCore/test/homotopy_protocol_test.jl",
+        "../lib/HomotopyContinuationCore/test/symbolic_kit_integration_test.jl",
     ],
     "core_solver" => [
         "tracker_test.jl",
         "regular_tracking_test.jl",
         "guarded_pade_test.jl",
         "tracking_parity_test.jl",
-        "endgame_test.jl",
+        "../lib/HomotopyContinuationCore/test/endgame_test.jl",
         "duplicates_test.jl",
         "noise_safeguards_test.jl",
         "solve_test.jl",
@@ -32,9 +34,9 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "solve_checkpoint_test.jl",
         "iterator_test.jl",
         "convenience_test.jl",
-        "solver_tools_test.jl",
+        "../lib/HomotopyContinuationCore/test/solver_tools_test.jl",
         "mixed_subdivisions_test.jl",
-        "point_search_test.jl",
+        "../lib/HomotopyContinuationCore/test/point_search_test.jl",
         "interrupt_test.jl",
         "p0_fixes_test.jl",
     ],
@@ -57,13 +59,13 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     "compat_interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
-        "interface_paths_test.jl",
+        "../lib/HomotopyContinuationCore/test/interface_paths_test.jl",
         "hc_compat_test.jl",
         "hc_monodromy_test.jl",
         "hc_certification_test.jl",
     ],
     "certification" => [
-        "certification_test.jl",
+        "../lib/HomotopyContinuationCore/test/certification_test.jl",
         "certified_tracking_test.jl",
         "checkpoints_test.jl",
         "streaming_certification_test.jl",

@@ -164,13 +164,13 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         b = ComplexF64[3.0 - 0.4im, 5.0 + 0.3im]
         H2 = ParameterHomotopy(F2, a, b; path = :arc, bend = 1.0)
         # Leaves the 1D complex line span(a, b)
-        mid = HomotopyContinuation.parameters_at(H2, 0.5)
+        mid = HomotopyContinuationCore.parameters_at(H2, 0.5)
         λ1 = (mid[1] - b[1]) / (a[1] - b[1])
         λ2 = (mid[2] - b[2]) / (a[2] - b[2])
         @test abs(λ1 - λ2) > 0.01
         # Exact reversal under reverse(H2)
         for r in (0.0, 0.25, 0.5, 0.75, 1.0)
-            @test HomotopyContinuation.parameters_at(reverse(H2), 1.0 - r) ≈ HomotopyContinuation.parameters_at(H2, r)
+            @test HomotopyContinuationCore.parameters_at(reverse(H2), 1.0 - r) ≈ HomotopyContinuationCore.parameters_at(H2, r)
         end
         # Extended precision and batch tracker match scalar step-for-step
         S2 = HomotopyContinuation.make_segment(H2)
@@ -178,8 +178,8 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
             HomotopyContinuation.set_remaining!(S2, H2, r)
             for E in (ComplexDF64, ComplexQD)
                 B = HomotopyContinuation.Extended{E}(H2, 2)
-                HomotopyContinuation.extended_parameters_at!(B.p, S2, H2, r, B.L)
-                HomotopyContinuation.extended_taylor_params!(B, S2, H2, r)
+                HomotopyContinuationCore.extended_parameters_at!(B.p, S2, H2, r, B.L)
+                HomotopyContinuationCore.extended_taylor_params!(B, S2, H2, r)
                 @test ComplexF64.(B.tp.data) ≈ S2.tp.data
             end
         end
@@ -245,8 +245,8 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         a_dd = ComplexDF64[ComplexDF64(1.0, 0.0)]
         b_dd = ComplexDF64[ComplexDF64(1.0, 0.0) + ComplexDF64(1e-10, 0.0)]
         c_dd = ComplexDF64[ComplexDF64(1.0, 0.0) + ComplexDF64(1e-24, 0.0)]
-        @test !HomotopyContinuation._ext_points_match(a_dd, b_dd)
-        @test HomotopyContinuation._ext_points_match(a_dd, c_dd)
+        @test !HomotopyContinuationCore._ext_points_match(a_dd, b_dd)
+        @test HomotopyContinuationCore._ext_points_match(a_dd, c_dd)
     end
 
     @testset "Track 3A: Subspace homotopy deduplication and projective batch arc" begin

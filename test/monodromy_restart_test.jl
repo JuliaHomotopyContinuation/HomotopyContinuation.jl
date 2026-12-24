@@ -27,9 +27,9 @@ using HomotopyContinuation, Test
                 @test solutions(resumed) == solutions(direct)
             end
             # One old slot remains if the most recent write is lost.
-            records = [(path, HomotopyContinuation._read_snapshot(DirectoryCheckpoints(dir),
+            records = [(path, HomotopyContinuationCore._read_snapshot(DirectoryCheckpoints(dir),
                 splitext(basename(path))[1])) for path in readdir(dir; join = true)]
-            newest = argmax(pair -> HomotopyContinuation.Serialization.deserialize(IOBuffer(pair[2].payload)).generation, records)
+            newest = argmax(pair -> HomotopyContinuationCore.Serialization.deserialize(IOBuffer(pair[2].payload)).generation, records)
             write(newest[1], UInt8[0])
             observe = (_, _, s) -> (start_count[] = s.tracked_paths; true)
             monodromy_solve(F, [1], [1]; opts..., checkpoints = DirectoryCheckpoints(dir),
@@ -60,7 +60,7 @@ end
         stop_callback = (_, _, s) -> s.tracked_paths >= 6)
     @test paused.status == :callback_stop
     key = only(keys(store.records))
-    entry = HomotopyContinuation._read_rolling(store, key)
+    entry = HomotopyContinuationCore._read_rolling(store, key)
     saved = entry.value
     petals = HomotopyContinuation._saved_petals(saved)
     first_loop = only(petals)
@@ -69,7 +69,7 @@ end
     # the current system's parameter degree check.
     unsafe = (; saved..., graph = (; saved.graph..., homogeneous_p = true),
         petal = HomotopyContinuation._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0))
-    HomotopyContinuation._write_snapshot(store, key, (; entry.generation, value = unsafe))
+    HomotopyContinuationCore._write_snapshot(store, key, (; entry.generation, value = unsafe))
     cold = monodromy_solve(F, starts, base; opts..., stop_callback = (_, _, _) -> true)
     @test cold.statistics.tracked_paths == 0
 
@@ -98,7 +98,7 @@ end
     @test !HomotopyContinuation._valid_discovery(state)
     second.next_oid = 1
     @test HomotopyContinuation._valid_discovery(state)
-    HomotopyContinuation._write_snapshot(store, key, (; entry.generation, value = state))
+    HomotopyContinuationCore._write_snapshot(store, key, (; entry.generation, value = state))
     resumed = monodromy_solve(F, starts, base; opts...)
     @test resumed.status == :heuristic_stop
     @test resumed.statistics.tracked_paths == 12
@@ -108,7 +108,7 @@ end
     perms = permutations(resumed; reduced = false)
     @test length(perms) == 2 && all(isperm, perms)
     @test first(perms) == first_loop.perm
-    latest = argmax(r -> r.generation, [HomotopyContinuation._read_rolling(store, k) for k in keys(store.records)])
+    latest = argmax(r -> r.generation, [HomotopyContinuationCore._read_rolling(store, k) for k in keys(store.records)])
     @test all(p -> p.next_oid == 3 && p.inflight == 0, latest.value.petals)
     # A saturated checkpoint is replayed without counting a cycle twice.
     replay = monodromy_solve(F, starts, base; opts...)
