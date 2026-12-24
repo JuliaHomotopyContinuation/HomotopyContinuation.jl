@@ -21,6 +21,17 @@ const HC = HomotopyContinuation
             for (a, b) in zip(certificates(C), certificates(ref)))
         @test [c.candidate for c in certificates(C)] == xs
     end
+    # Decomposition checks the public points again. A different fixed system
+    # cannot use the projection, even if it shares a root with the support.
+    W = HC._checked_set(F, F, L, xs[1:4]; square = Q)
+    @test solutions(W) == xs[1:4]
+    @test !haskey(Q.solver_cache, :evaluator)
+    @test_throws ArgumentError HC._checked_set(F, F, L, [ComplexF64[2, 1, 1]]; square = Q)
+    other = System([x-1, y-1, z-1], [x, y, z])
+    V = HC._checked_set(F, F, L, xs[1:1]; square = other)
+    @test solutions(V) == xs[1:1]
+    @test haskey(other.solver_cache, :evaluator)
+
     # Later requests for the fixed system still have the original equations.
     @test ncertified(certify(HC._evaluator(Q), xs)) == length(xs)
     cc = HC.certify_cache(spec.interp)

@@ -564,7 +564,14 @@ function _checked_set(original, support, L, points; coverage = :supplied, trace_
     checker = _OnSystemChecker(support, L)
     all(x -> length(x) == ambient_dim(L) && _on_system(checker, x), P) ||
         throw(ArgumentError("invalid point on witness slice"))
-    C = _certify_witnesses(checker.spec, square, P; workers)
+    # A later decomposition must check the public points again. Use the
+    # current support and slice only if they give the stored square exactly.
+    projection = if !isnothing(square)
+        _, candidate = _witness_projection(support, L, false)
+        !isnothing(candidate) && candidate.exact == ModelKit.exact_system(square) ?
+            candidate : nothing
+    end
+    C = _certify_witnesses(checker.spec, square, P; workers, projection)
     ndistinct_certified(C) == length(P) && distinctness_proven(C) ||
         throw(ArgumentError("could not establish distinct regular witnesses"))
     if !ModelKit.is_polynomial(original)
