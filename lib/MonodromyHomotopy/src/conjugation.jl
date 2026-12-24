@@ -6,13 +6,15 @@ _reflect_box(::Nothing) = nothing
 @noinline function _reflect_box(A::Arblib.AcbMatrix)
     B = similar(A)
     Arblib.conjugate!(B, A)
-    B
+    return B
 end
 
 function _reflected_certificate(c::Certificate, x)
-    Certificate(0, c.certified, c.real, c.precision, x,
+    return Certificate(
+        0, c.certified, c.real, c.precision, x,
         _reflect_box.(c.enclosure), _reflect_box.(c.uniqueness),
-        _reflect_box(c.arb_enclosure), _reflect_box(c.arb_uniqueness))
+        _reflect_box(c.arb_enclosure), _reflect_box(c.arb_uniqueness)
+    )
 end
 
 # Called once per new representative under the scheduler and pool locks
@@ -39,5 +41,5 @@ function _insert_conjugate!(G, nid, oid, origin, F, opts, stats, cc, dc, buf, li
     # Keep the originating edge ID for the recapture estimator, but this
     # point has no edge match, even on the edge that supplied its partner.
     _notify_new_orbit!(G, nid, other, 0)
-    nothing
+    return nothing
 end

@@ -18,33 +18,33 @@ function symbolic_adjugate(M::AbstractMatrix)
     end
     M_expr = vec(Expression.(M))
     packed = with_arena() do
-        P = [unique_variable(:_adjM) for _ = 1:m, _ = 1:m]
+        P = [unique_variable(:_adjM) for _ in 1:m, _ in 1:m]
         grad_M = subs(symbolic_gradient(symbolic_det(P), vec(P)), vec(P) => M_expr)
         _pack_dag_roots(Int32[e.id for e in grad_M])
     end
     unpacked = _unpack_dag_roots(packed)
-    Expression[_expr_from_id(unpacked[(i - 1) * m + j]) for i = 1:m, j = 1:m]
+    return Expression[_expr_from_id(unpacked[(i - 1) * m + j]) for i in 1:m, j in 1:m]
 end
 
 function _diff_unary(uop::UnaryOp, u::Expression)
     ONE = one(Expression)
-    uop === UOP_SIN   ? cos(u) :
-    uop === UOP_COS   ? -sin(u) :
-    uop === UOP_TAN   ? ONE + tan(u)^2 :
-    uop === UOP_ASIN  ? ONE / sqrt(ONE - u^2) :
-    uop === UOP_ACOS  ? -ONE / sqrt(ONE - u^2) :
-    uop === UOP_SINH  ? cosh(u) :
-    uop === UOP_COSH  ? sinh(u) :
-    uop === UOP_TANH  ? ONE - tanh(u)^2 :
-    uop === UOP_EXP   ? exp(u) :
-    uop === UOP_LOG   ? ONE / u :
-    uop === UOP_ATAN  ? ONE / (ONE + u^2) :
-    uop === UOP_ASINH ? ONE / sqrt(u^2 + ONE) :
-    uop === UOP_ACOSH ? ONE / (sqrt(u - ONE) * sqrt(u + ONE)) :
-    uop === UOP_ATANH ? ONE / (ONE - u^2) :
-    uop === UOP_CBRT  ? ONE / (Expression(3) * cbrt(u)^2) :
-    uop === UOP_LOG1P ? ONE / (ONE + u) :
-    uop === UOP_EXPM1 ? exp(u) : ONE / (Expression(2) * sqrt(u))
+    return uop === UOP_SIN ? cos(u) :
+        uop === UOP_COS ? -sin(u) :
+        uop === UOP_TAN ? ONE + tan(u)^2 :
+        uop === UOP_ASIN ? ONE / sqrt(ONE - u^2) :
+        uop === UOP_ACOS ? -ONE / sqrt(ONE - u^2) :
+        uop === UOP_SINH ? cosh(u) :
+        uop === UOP_COSH ? sinh(u) :
+        uop === UOP_TANH ? ONE - tanh(u)^2 :
+        uop === UOP_EXP ? exp(u) :
+        uop === UOP_LOG ? ONE / u :
+        uop === UOP_ATAN ? ONE / (ONE + u^2) :
+        uop === UOP_ASINH ? ONE / sqrt(u^2 + ONE) :
+        uop === UOP_ACOSH ? ONE / (sqrt(u - ONE) * sqrt(u + ONE)) :
+        uop === UOP_ATANH ? ONE / (ONE - u^2) :
+        uop === UOP_CBRT ? ONE / (Expression(3) * cbrt(u)^2) :
+        uop === UOP_LOG1P ? ONE / (ONE + u) :
+        uop === UOP_EXPM1 ? exp(u) : ONE / (Expression(2) * sqrt(u))
 end
 
 """
@@ -75,14 +75,14 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
     end
     root in has_var || return fill(zero(Expression), n)
 
-    adj_terms = Dict{Int32,Vector{Expression}}(root => Expression[one(Expression)])
+    adj_terms = Dict{Int32, Vector{Expression}}(root => Expression[one(Expression)])
     @inline function acc_adj!(cid::Int32, delta::Expression)
         (cid in has_var && delta.id != ID_ZERO) || return
         vt = get(adj_terms, cid, nothing)
         vt === nothing ? (adj_terms[cid] = Expression[delta]) : push!(vt, delta)
     end
 
-    for idx = length(topo):-1:1
+    for idx in length(topo):-1:1
         id = topo[idx]
         vt = get(adj_terms, id, nothing)
         vt === nothing && continue
@@ -95,11 +95,11 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
             end
         elseif nd.kind === NK_MUL
             nf = length(nd.mul_factors)
-            for k = 1:nf
+            for k in 1:nf
                 bid, bexp = nd.mul_factors[k]
                 bid in has_var || continue
-                facs = Tuple{Int32,Int64}[]
-                for r = 1:nf
+                facs = Tuple{Int32, Int64}[]
+                for r in 1:nf
                     rb, re = nd.mul_factors[r]
                     if r == k
                         (re - 1) != 0 && push!(facs, (rb, re - 1))
@@ -118,19 +118,21 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
         end
     end
 
-    Expression[let vt = get(adj_terms, v.expr_id, nothing)
-                   vt === nothing ? zero(Expression) : (length(vt) == 1 ? vt[1] : dag_sum(vt))
-               end for v in vars]
+    Expression[
+        let vt = get(adj_terms, v.expr_id, nothing)
+            vt === nothing ? zero(Expression) : (length(vt) == 1 ? vt[1] : dag_sum(vt))
+        end for v in vars
+    ]
 end
 
 function differentiate(f::Symbolic, v::Variable, k::Int = 1)
     k < 0 && throw(DomainError(k, "Derivative order must be non-negative"))
     ex = Expression(f)
-    for _ = 1:k
+    for _ in 1:k
         ex = symbolic_gradient(ex, (v,))[1]
         ex.id == ID_ZERO && break
     end
-    ex
+    return ex
 end
 
 differentiate(f::Symbolic, vars::AbstractVector{Variable}) = symbolic_gradient(f, vars)
@@ -140,9 +142,11 @@ differentiate(fs::AbstractVector{<:Symbolic}, v::Variable, k::Int = 1) =
 function differentiate(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable}; mode::Symbol = :auto)
     m, n = length(fs), length(vars)
     J = Matrix{Expression}(undef, m, n)
-    for i = 1:m
+    for i in 1:m
         g = symbolic_gradient(fs[i], vars)
-        for j = 1:n; J[i, j] = g[j]; end
+        for j in 1:n
+            J[i, j] = g[j]
+        end
     end
-    J
+    return J
 end

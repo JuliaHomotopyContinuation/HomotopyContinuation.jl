@@ -24,12 +24,12 @@ export TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator,
         e >>= 1
         e > 0 && (base = base * base)
     end
-    res
+    return res
 end
 
 # Exact coefficients ([s^0], [s^1], [s^2], [s^3]) of (z0 + z1*s + z2*s^2)^d (mod s^4).
 # Zero divisions, zero allocations, works for ComplexF64, ComplexVec8, ComplexDF64, ComplexQD.
-@noinline function _td_pow_jet(z0::T, z1::T, z2::T, d::Int, ::Val{K}) where {T,K}
+@noinline function _td_pow_jet(z0::T, z1::T, z2::T, d::Int, ::Val{K}) where {T, K}
     zT = zero(T)
     if d == 0
         return (one(T), zT, zT, zT)
@@ -117,11 +117,14 @@ function TotalDegreeStartSolutionsIterator(degrees::AbstractVector{<:Integer})
     for (i, d) in enumerate(degs)
         d >= 1 || throw(ArgumentError("Each equation degree must be ≥ 1, got d[$i] = $d"))
         prod128 = Base.checked_mul(prod128, Int128(d))
-        prod128 > Int128(typemax(Int)) && throw(OverflowError(
-            "Total-degree Bézout bound exceeds typemax(Int) ($(prod128))"))
-        roots[i] = ComplexF64[cispi(2 * k / d) for k = 0:(d - 1)]
+        prod128 > Int128(typemax(Int)) && throw(
+            OverflowError(
+                "Total-degree Bézout bound exceeds typemax(Int) ($(prod128))"
+            )
+        )
+        roots[i] = ComplexF64[cispi(2 * k / d) for k in 0:(d - 1)]
     end
-    TotalDegreeStartSolutionsIterator(degs, roots, Int(prod128))
+    return TotalDegreeStartSolutionsIterator(degs, roots, Int(prod128))
 end
 
 Base.size(it::TotalDegreeStartSolutionsIterator) = (it.total,)
@@ -133,18 +136,18 @@ function Base.getindex(it::TotalDegreeStartSolutionsIterator, idx::Int)
     n = length(it.degrees)
     y = Vector{ComplexF64}(undef, n)
     rem = idx - 1
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         di = it.degrees[i]
         rem, k = fldmod(rem, di)
         y[i] = it.roots[i][k + 1]
     end
-    y
+    return y
 end
 
 # Every total-degree start root has |y_j| == 1 exactly!
 function compute_scale!(s::Vector{Float64}, ::TotalDegreeStartSolutionsIterator)
     fill!(s, 1.0)
-    s
+    return s
 end
 
 ##############################################################################
@@ -155,7 +158,7 @@ mutable struct _TotalDegreeBatchBuf
     c8::ComplexVec8
     omc8::ComplexVec8
     dc8::ComplexVec8
-    tf8::ModelKit.TaylorVector{4,ComplexVec8}
+    tf8::ModelKit.TaylorVector{4, ComplexVec8}
 end
 
 """
@@ -173,43 +176,47 @@ mutable struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
     F::S
     degrees::Vector{Int}
     γ::Vector{ComplexF64}
-    chart_spec::Union{Nothing,ChartSpec}
+    chart_spec::Union{Nothing, ChartSpec}
     jac_subset_F::Bool
-    tf_f64::ModelKit.TaylorVector{4,ComplexF64}
-    batch::Union{Nothing,_TotalDegreeBatchBuf}
+    tf_f64::ModelKit.TaylorVector{4, ComplexF64}
+    batch::Union{Nothing, _TotalDegreeBatchBuf}
 end
 
-function _td_jac_subset_F(F, chart_spec::Union{Nothing,ChartSpec})
+function _td_jac_subset_F(F, chart_spec::Union{Nothing, ChartSpec})
     chart_spec === nothing || return false
     F isa ModelKit.InterpretedSystem || return false
     rv = ModelKit.analyze_system(F.system).row_vars
     @inbounds for i in eachindex(rv)
         i in rv[i] || return false
     end
-    true
+    return true
 end
 
 function TotalDegreeHomotopy(
-    F::ModelKit.InterpretedSystem,
-    degrees::AbstractVector{<:Integer},
-    γ::AbstractVector{ComplexF64};
-    chart_spec::Union{Nothing,ChartSpec} = nothing,
-)
+        F::ModelKit.InterpretedSystem,
+        degrees::AbstractVector{<:Integer},
+        γ::AbstractVector{ComplexF64};
+        chart_spec::Union{Nothing, ChartSpec} = nothing,
+    )
     m, n = size(F)
     m == n || throw(ArgumentError("TotalDegreeHomotopy requires a square system, got $m × $n"))
     length(degrees) == n || throw(DimensionMismatch("Expected $n degrees, got $(length(degrees))"))
     length(γ) == n || throw(DimensionMismatch("Expected $n γ phases, got $(length(γ))"))
     degs = Int[Int(d) for d in degrees]
     all(>=(1), degs) || throw(ArgumentError("All degrees must be ≥ 1, got $degs"))
-    TotalDegreeHomotopy(F, degs, Vector{ComplexF64}(γ), chart_spec,
+    return TotalDegreeHomotopy(
+        F, degs, Vector{ComplexF64}(γ), chart_spec,
         _td_jac_subset_F(F, chart_spec),
-        ModelKit.TaylorVector{4}(ComplexF64, n), nothing)
+        ModelKit.TaylorVector{4}(ComplexF64, n), nothing
+    )
 end
 
 function worker_homotopy(H::TotalDegreeHomotopy)
     n = length(H.degrees)
-    TotalDegreeHomotopy(worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F,
-        ModelKit.TaylorVector{4}(ComplexF64, n), nothing)
+    return TotalDegreeHomotopy(
+        worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F,
+        ModelKit.TaylorVector{4}(ComplexF64, n), nothing
+    )
 end
 
 make_extended_aux(::Type{E}, H::TotalDegreeHomotopy) where {E} =
@@ -217,17 +224,19 @@ make_extended_aux(::Type{E}, H::TotalDegreeHomotopy) where {E} =
 
 _is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
 @inline _blend_ext_aux(::Type{E}, ::TotalDegreeHomotopy, B) where {E} =
-    B.aux::ModelKit.TaylorVector{4,E}
+    B.aux::ModelKit.TaylorVector{4, E}
 @inline _blend_tf(::TotalDegreeHomotopy, aux) = aux
 @inline _blend_batch_buf(H::TotalDegreeHomotopy) = H.batch::_TotalDegreeBatchBuf
 
-function homotopy_chart_spec(H::TotalDegreeHomotopy, x::AbstractVector{ComplexF64},
-        σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
-        min_scaled::Float64 = 1e3, allow_weighted::Bool = true)
+function homotopy_chart_spec(
+        H::TotalDegreeHomotopy, x::AbstractVector{ComplexF64},
+        σ::Vector{Float64}; v::Union{Nothing, Vector{Float64}} = nothing,
+        min_scaled::Float64 = 1.0e3, allow_weighted::Bool = true
+    )
     n = length(x)
     piv = 1
     umax = -1.0
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         uj = abs(x[j]) / σ[j]
         if uj > umax
             umax = uj
@@ -235,11 +244,13 @@ function homotopy_chart_spec(H::TotalDegreeHomotopy, x::AbstractVector{ComplexF6
         end
     end
     umax > min_scaled || return nothing
-    ChartSpec([collect(1:n)], [piv], σ)
+    return ChartSpec([collect(1:n)], [piv], σ)
 end
 
-function chart_homotopy(H::TotalDegreeHomotopy, spec::ChartSpec,
-        F_chart::ModelKit.InterpretedSystem, degs::Vector{Vector{Int}})
+function chart_homotopy(
+        H::TotalDegreeHomotopy, spec::ChartSpec,
+        F_chart::ModelKit.InterpretedSystem, degs::Vector{Vector{Int}}
+    )
     n = length(H.degrees)
     (length(spec.groups) == 1 && length(spec.groups[1]) == n && !is_weighted(spec)) ||
         return nothing
@@ -249,29 +260,33 @@ function chart_homotopy(H::TotalDegreeHomotopy, spec::ChartSpec,
     end
     csys = certifiable(H.F)
     csys isa ModelKit.InterpretedSystem || return nothing
-    S_adj = _align_chart_degrees(csys.system, F_chart.system, spec, degs, n, 1,
-        (i, _) -> H.degrees[i])
+    S_adj = _align_chart_degrees(
+        csys.system, F_chart.system, spec, degs, n, 1,
+        (i, _) -> H.degrees[i]
+    )
     S_adj === nothing && return nothing
-    TotalDegreeHomotopy(ModelKit.InterpretedSystem(S_adj), H.degrees, H.γ; chart_spec = spec)
+    return TotalDegreeHomotopy(ModelKit.InterpretedSystem(S_adj), H.degrees, H.γ; chart_spec = spec)
 end
 
-function chart_homotopy(H::TotalDegreeHomotopy, spec::ChartSpec,
-        F_chart::ModelKit.InterpretedSystem)
+function chart_homotopy(
+        H::TotalDegreeHomotopy, spec::ChartSpec,
+        F_chart::ModelKit.InterpretedSystem
+    )
     n = length(H.degrees)
     (length(spec.groups) == 1 && length(spec.groups[1]) == n && !is_weighted(spec)) ||
         return nothing
-    TotalDegreeHomotopy(F_chart, H.degrees, H.γ; chart_spec = spec)
+    return TotalDegreeHomotopy(F_chart, H.degrees, H.γ; chart_spec = spec)
 end
 
 # Core O(n) start-term blend for evaluation & Jacobian (affine or ℙ^n chart)
 function _td_blend_eval_and_jac!(
-    u::AbstractVector{T},
-    U::Union{Nothing,AbstractMatrix{T}},
-    H::TotalDegreeHomotopy,
-    x::AbstractVector{T},
-    c::T,
-    omc::T,
-) where {T}
+        u::AbstractVector{T},
+        U::Union{Nothing, AbstractMatrix{T}},
+        H::TotalDegreeHomotopy,
+        x::AbstractVector{T},
+        c::T,
+        omc::T,
+    ) where {T}
     if T <: Complex && iszero(c)
         return nothing
     end
@@ -296,7 +311,7 @@ function _td_blend_eval_and_jac!(
         end
     end
     if spec === nothing
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             di = degs[i]
             cγ = c * convert(T, γ[i])
             xi = x[i]
@@ -311,7 +326,7 @@ function _td_blend_eval_and_jac!(
         p = spec.pivots[1]
         σ = spec.σ
         zp = x[p]
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             di = degs[i]
             cγ = c * convert(T, γ[i])
             zp_dm1 = _td_pow(zp, di - 1)
@@ -335,26 +350,26 @@ function _td_blend_eval_and_jac!(
             end
         end
     end
-    nothing
+    return nothing
 end
 
 function _td_blend_taylor!(
-    u::AbstractVector{T},
-    ::Val{K},
-    H::TotalDegreeHomotopy,
-    tf::AbstractMatrix{T},
-    tx::AbstractMatrix{T},
-    c0::T,
-    omc0::T,
-    c1::T,
-) where {K,T}
+        u::AbstractVector{T},
+        ::Val{K},
+        H::TotalDegreeHomotopy,
+        tf::AbstractMatrix{T},
+        tx::AbstractMatrix{T},
+        c0::T,
+        omc0::T,
+        c1::T,
+    ) where {K, T}
     degs = H.degrees
     γ = H.γ
     n = length(degs)
     spec = H.chart_spec
     zT = zero(T)
     if spec === nothing
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             di = degs[i]
             γi = convert(T, γ[i])
             x0 = tx[1, i]
@@ -376,7 +391,7 @@ function _td_blend_taylor!(
         zp0 = tx[1, p]
         zp1 = K >= 2 ? tx[2, p] : zT
         zp2 = K >= 3 ? tx[3, p] : zT
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             di = degs[i]
             γi = convert(T, γ[i])
             p0, p1, p2, p3 = _td_pow_jet(zp0, zp1, zp2, di, Val(K))
@@ -406,14 +421,16 @@ function _td_blend_taylor!(
             u[i] = omc0 * tf[K + 1, i] + c0 * tg_k + c1 * (tg_km1 - tf[K, i])
         end
     end
-    nothing
+    return nothing
 end
 
 @inline _blend_eval_and_jac!(u, U, H::TotalDegreeHomotopy, x, c, omc, ::Any) =
     _td_blend_eval_and_jac!(u, U, H, x, c, omc)
 
-@inline _blend_taylor!(u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
-        incremental::Bool = false) where {K} =
+@inline _blend_taylor!(
+    u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
+    incremental::Bool = false
+) where {K} =
     _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
 
 function init_batch_homotopy!(::BatchWorkspace, H::TotalDegreeHomotopy)
@@ -421,24 +438,26 @@ function init_batch_homotopy!(::BatchWorkspace, H::TotalDegreeHomotopy)
         z = zero(ComplexVec8)
         H.batch = _TotalDegreeBatchBuf(z, z, z, ModelKit.TaylorVector{4}(ComplexVec8, length(H.degrees)))
     end
-    nothing
+    return nothing
 end
 
 ##############################################################################
 # 4. Exact Total Degrees, `bezout_number`, and `total_degree_start_system`
 ##############################################################################
 
-function _exact_total_degrees(sys::ModelKit.System;
-        supports::Union{Nothing,Vector{Matrix{Int32}}} = nothing)
+function _exact_total_degrees(
+        sys::ModelKit.System;
+        supports::Union{Nothing, Vector{Matrix{Int32}}} = nothing
+    )
     if supports !== nothing
         n = length(supports)
         degs = Vector{Int}(undef, n)
-        for i = 1:n
+        for i in 1:n
             A = supports[i]
             dmax = 0
-            @inbounds for col = 1:size(A, 2)
+            @inbounds for col in 1:size(A, 2)
                 s = 0
-                for j = 1:size(A, 1)
+                for j in 1:size(A, 1)
                     s += Int(A[j, col])
                 end
                 s > dmax && (dmax = s)
@@ -452,7 +471,7 @@ function _exact_total_degrees(sys::ModelKit.System;
         sc = extract_polynomial_support(sys; max_terms = 50_000)
         sc !== nothing && return _exact_total_degrees(sys; supports = sc[1])
     end
-    copy(ana.total_degrees)
+    return copy(ana.total_degrees)
 end
 
 function _checked_bezout_product(degs::AbstractVector{Int})
@@ -469,7 +488,7 @@ function _checked_bezout_product(degs::AbstractVector{Int})
             return bp
         end
     end
-    p <= Int128(typemax(Int)) ? Int(p) : BigInt(p)
+    return p <= Int128(typemax(Int)) ? Int(p) : BigInt(p)
 end
 
 """
@@ -478,8 +497,10 @@ end
 Return the total-degree Bézout bound `∏_i deg(f_i)` of polynomial system `F`.
 Returns `0` if `F` contains an inconsistent nonzero constant equation.
 """
-function bezout_number(F::_StartSystemInput;
-        target_parameters::Union{Nothing,AbstractVector} = nothing)
+function bezout_number(
+        F::_StartSystemInput;
+        target_parameters::Union{Nothing, AbstractVector} = nothing
+    )
     sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
     ana = _check_polynomial_and_dims(sys)
     m, n = size(sys)
@@ -494,7 +515,7 @@ function bezout_number(F::_StartSystemInput;
         return _checked_bezout_product(_exact_total_degrees(sys; supports = sc[1]))
     end
     _check_degree_zero_analysis(sys, ana) === :inconsistent && return 0
-    _checked_bezout_product(ana.total_degrees)
+    return _checked_bezout_product(ana.total_degrees)
 end
 
 """
@@ -505,16 +526,21 @@ Construct the total-degree homotopy `H(x, c) = (1 - c) F(x) + c γ ⊙ (x^d - 1)
 memoryless start solutions iterator for polynomial system `F`.
 Defaults to `scaling = :none` so `H(x, 0) = 0` is directly in `F`'s original coordinates.
 """
-function total_degree_start_system(F::_StartSystemInput;
-        target_parameters::Union{Nothing,AbstractVector} = nothing,
+function total_degree_start_system(
+        F::_StartSystemInput;
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
         scaling::Symbol = :none,
-        seed::Union{Nothing,Integer} = nothing)
+        seed::Union{Nothing, Integer} = nothing
+    )
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
     sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
     ana = _check_polynomial_and_dims(sys)
     m, n = size(sys)
-    m == n || throw(ArgumentError(
-        "total_degree_start_system requires a square system (got $m × $n); use `solve` or `square_up` first."))
+    m == n || throw(
+        ArgumentError(
+            "total_degree_start_system requires a square system (got $m × $n); use `solve` or `square_up` first."
+        )
+    )
     supports = nothing
     coeffs = nothing
     sc_ext = extract_polynomial_support(sys; max_terms = 50_000)
@@ -541,8 +567,8 @@ function total_degree_start_system(F::_StartSystemInput;
     end
     F_sc = ModelKit.InterpretedSystem(sc[2])
     rng = seed === nothing ? Random.Xoshiro(0x70da1d36e2026001) : Random.Xoshiro(UInt64(hash(seed)))
-    γ = ComplexF64[cis(2π * rand(rng)) for _ = 1:n]
+    γ = ComplexF64[cis(2π * rand(rng)) for _ in 1:n]
     H = TotalDegreeHomotopy(F_sc, degs, γ)
     starts = TotalDegreeStartSolutionsIterator(degs)
-    H, starts
+    return H, starts
 end

@@ -35,19 +35,19 @@ mutable struct FiberPool
     orbit_members::Vector{Vector{Int}}
     discovered_via::Vector{Int}
     index::PackedKDTree
-    class_index::Union{Nothing,_BlockClassIndex,_DistanceIndex}
+    class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex}
     lock::ReentrantLock
 end
 
 function FiberPool(
-    n::Int,
-    p::Vector{ComplexF64};
-    mode::Symbol = :certified,
-    cert_level::Symbol = :mild,
-    auto_escalate_arb::Bool = true,
-    real_system::Bool = false,
-)
-    FiberPool(
+        n::Int,
+        p::Vector{ComplexF64};
+        mode::Symbol = :certified,
+        cert_level::Symbol = :mild,
+        auto_escalate_arb::Bool = true,
+        real_system::Bool = false,
+    )
+    return FiberPool(
         n,
         copy(p),
         mode,
@@ -74,12 +74,12 @@ _pool_norbits(pool::FiberPool) = length(pool.orbit_rep_point)
 
 function _ensure_scale!(pool::FiberPool, x::AbstractVector{ComplexF64})
     pool.scale_init && return nothing
-    @inbounds for i = 1:pool.n
+    @inbounds for i in 1:pool.n
         ax = abs(x[i])
-        pool.scale[i] = (isfinite(ax) && ax > 1e-12) ? ax : 1.0
+        pool.scale[i] = (isfinite(ax) && ax > 1.0e-12) ? ax : 1.0
     end
     pool.scale_init = true
-    nothing
+    return nothing
 end
 
 struct _FiberPoolStore
@@ -92,7 +92,7 @@ end
         c = @inbounds pool.certs[pid]
         return _kd_enc_coord(c.enclosure, ax)
     end
-    _kd_vec_coord(@inbounds(pool.points[pid]), ax)
+    return _kd_vec_coord(@inbounds(pool.points[pid]), ax)
 end
 
 @inline function _kd_store_rad(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
@@ -105,11 +105,11 @@ end
         # Covers both `enclosure[j].r` (sound for `_certificate_relation`) and
         # `0.5 * uniqueness[j].r` (fast hits in `_fast_match_orbit`) while bounding
         # pathological linear-variable uniqueness radii.
-        r_u = min(0.5 * u.r, 1e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
+        r_u = min(0.5 * u.r, 1.0e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
         return max(e.r, r_u)
     end
     est = @inbounds pool.estimates[pid]
-    max(est.r₋, 1e-8) * @inbounds(pool.scale[j])
+    return max(est.r₋, 1.0e-8) * @inbounds(pool.scale[j])
 end
 
 function _index_pool_point!(pool::FiberPool, pid::Int)
@@ -118,10 +118,10 @@ function _index_pool_point!(pool::FiberPool, pid::Int)
         ok = c.certified && !isempty(c.enclosure) && _kd_is_finite_enc(c.enclosure) &&
             _kd_is_finite_enc(c.uniqueness)
         if ok
-            @inbounds for j = 1:pool.n
+            @inbounds for j in 1:pool.n
                 e = c.enclosure[j]
                 u = c.uniqueness[j]
-                r_u = min(0.5 * u.r, 1e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
+                r_u = min(0.5 * u.r, 1.0e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
                 if !isfinite(r_u)
                     ok = false
                     break
@@ -139,8 +139,8 @@ function _index_pool_point!(pool::FiberPool, pid::Int)
         x = @inbounds pool.points[pid]
         ok = is_converged(est) && isfinite(est.r₋) && all(isfinite, x)
         if ok
-            rm = max(est.r₋, 1e-8)
-            @inbounds for j = 1:pool.n
+            rm = max(est.r₋, 1.0e-8)
+            @inbounds for j in 1:pool.n
                 if !isfinite(rm * pool.scale[j])
                     ok = false
                     break
@@ -154,15 +154,15 @@ function _index_pool_point!(pool::FiberPool, pid::Int)
             push!(pool.index.wide_ids, pid)
         end
     end
-    nothing
+    return nothing
 end
 
 function _rebuild_pool_index!(pool::FiberPool)
     empty!(pool.index)
-    for pid = 1:length(pool.points)
+    for pid in 1:length(pool.points)
         _index_pool_point!(pool, pid)
     end
-    pool
+    return pool
 end
 
 function _clear_pool!(pool::FiberPool)
@@ -176,30 +176,34 @@ function _clear_pool!(pool::FiberPool)
     empty!(pool.index)
     pool.class_index = nothing
     pool.scale_init = false
-    pool
+    return pool
 end
 
-@inline function _wnorm_diff(a::AbstractVector{ComplexF64}, b::AbstractVector{ComplexF64},
-        w::Vector{Float64})
+@inline function _wnorm_diff(
+        a::AbstractVector{ComplexF64}, b::AbstractVector{ComplexF64},
+        w::Vector{Float64}
+    )
     m = 0.0
     @inbounds for i in eachindex(a)
         d = abs(a[i] - b[i]) / w[i]
         d > m && (m = d)
     end
-    m
+    return m
 end
 
 # O(n) contraction-basin duplicate test against existing point `pid`.
-@inline function _in_half_uniqueness(pool::FiberPool, pid::Int,
-        x::AbstractVector{ComplexF64}, accuracy::Float64)
+@inline function _in_half_uniqueness(
+        pool::FiberPool, pid::Int,
+        x::AbstractVector{ComplexF64}, accuracy::Float64
+    )
     if pool.mode === :certified
         c = pool.certs[pid]
         c.certified || return false
         U = c.uniqueness
         n = pool.n
-        acc_ok = isfinite(accuracy) && accuracy <= 1e-8
+        acc_ok = isfinite(accuracy) && accuracy <= 1.0e-8
         acc_ok || return false
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             u = U[i]
             r = u.r
             r > 0.0 || return false
@@ -210,14 +214,16 @@ end
             (dr + di < hr || abs(xi - u.m) < hr) || return false
             qr = 0.25 * r
             acc16 = 16.0 * accuracy
-            (acc16 * max(1.0, abs(real(xi)) + abs(imag(xi))) < qr ||
-                acc16 * max(1.0, abs(xi)) < qr) || return false
+            (
+                acc16 * max(1.0, abs(real(xi)) + abs(imag(xi))) < qr ||
+                    acc16 * max(1.0, abs(xi)) < qr
+            ) || return false
         end
         return true
     else
         est = pool.estimates[pid]
         is_converged(est) || return false
-        isfinite(accuracy) && accuracy <= 1e-8 || return false
+        isfinite(accuracy) && accuracy <= 1.0e-8 || return false
         d = _wnorm_diff(x, pool.points[pid], pool.scale)
         return d < 0.5 * est.r₊ && 16.0 * accuracy < 0.25 * est.r₊
     end
@@ -227,9 +233,9 @@ end
 # Returns matching `orbit_id > 0` on contraction-basin hit, or `0` on miss.
 function _fast_match_orbit(pool::FiberPool, x::AbstractVector{ComplexF64}, accuracy::Float64)
     isempty(pool.points) && return 0
-    (isfinite(accuracy) && accuracy <= 1e-8 && all(isfinite, x)) || return 0
-    r_tol = max(1e-6, 16.0 * accuracy)
-    _kd_find_first(pool.index, x, r_tol) do pid
+    (isfinite(accuracy) && accuracy <= 1.0e-8 && all(isfinite, x)) || return 0
+    r_tol = max(1.0e-6, 16.0 * accuracy)
+    return _kd_find_first(pool.index, x, r_tol) do pid
         _in_half_uniqueness(pool, pid, x, accuracy) ? @inbounds(pool.point_to_orbit[pid]) : 0
     end
 end
@@ -247,9 +253,9 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certi
     box = cert.uniqueness
     n = length(box)
     ε_try = cc.ε
-    for α in (1e-5, 1e-8)
+    for α in (1.0e-5, 1.0e-8)
         need_try = false
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             u = box[i]
             e = max(α * max(abs(u.m), 1.0), 64.0 * u.r)
             ε_try[i] = e
@@ -259,7 +265,7 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certi
         need_try || return cert
         if od !== nothing
             ModelKit.execute!(nothing, od.Jb_full, cc.jac_ball, cc.xb, p)
-            @inbounds for j = 1:n, k = 1:n
+            @inbounds for j in 1:n, k in 1:n
                 cc.J[k, j] = od.Jb_full[od.last_basis[k], j]
             end
         else
@@ -270,7 +276,7 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certi
         od === nothing ? _widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
         if weighted_krawczyk_rows!(cc, ε_try)
             ok = true
-            @inbounds for i = 1:n
+            @inbounds for i in 1:n
                 center = box[i].m
                 a = CDisk(center) - cc.Δb[i]
                 rad_k = up(a.r + cc.row[i])
@@ -285,7 +291,7 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certi
             end
         end
     end
-    cert
+    return cert
 end
 
 # Prepare (certify or Kantorovich-estimate) a single endpoint completely OUTSIDE any lock
@@ -293,37 +299,41 @@ end
 struct _PreparedCandidate
     ok::Bool
     x::Vector{ComplexF64}
-    cert::Union{Nothing,Certificate}
+    cert::Union{Nothing, Certificate}
     est::NewtonEstimate
     krawczyk_calls::Int
     arb_calls::Int
 end
 
-@noinline function _escalate_candidate_arb(cc::CertifyCache, @nospecialize(xin),
-        p::Vector{ComplexF64}, real_system::Bool)::Certificate
-    certify_endpoint!(cc, xin, p, 0; level = :full, max_precision = 512, real_system)
+@noinline function _escalate_candidate_arb(
+        cc::CertifyCache, @nospecialize(xin),
+        p::Vector{ComplexF64}, real_system::Bool
+    )::Certificate
+    return certify_endpoint!(cc, xin, p, 0; level = :full, max_precision = 512, real_system)
 end
 
 function _prepare_candidate(
-    mode::Symbol,
-    cert_level::Symbol,
-    auto_escalate_arb::Bool,
-    real_system::Bool,
-    scale::Vector{Float64},
-    scale_init::Bool,
-    cc::Union{Nothing,CertifyCache},
-    dc::DuplicateCache,
-    x::Vector{ComplexF64},
-    x_ext::ExtPoint,
-    p::Vector{ComplexF64};
-    pre_refined::Bool = true,
-)
+        mode::Symbol,
+        cert_level::Symbol,
+        auto_escalate_arb::Bool,
+        real_system::Bool,
+        scale::Vector{Float64},
+        scale_init::Bool,
+        cc::Union{Nothing, CertifyCache},
+        dc::DuplicateCache,
+        x::Vector{ComplexF64},
+        x_ext::ExtPoint,
+        p::Vector{ComplexF64};
+        pre_refined::Bool = true,
+    )
     all(isfinite, x) || return _PreparedCandidate(false, x, nothing, NewtonEstimate(Inf, Inf, Inf, 0.0), 0, 0)
     if mode === :certified && cc !== nothing
         xin = x_ext !== nothing ? x_ext : x
         lvl = x_ext !== nothing ? :full : cert_level
-        cert = certify_endpoint!(cc, xin, p, 0;
-            level = lvl, real_system, pre_refined = pre_refined && x_ext === nothing)
+        cert = certify_endpoint!(
+            cc, xin, p, 0;
+            level = lvl, real_system, pre_refined = pre_refined && x_ext === nothing
+        )
         kc = 1
         ac = lvl === :full ? 1 : 0
         if !is_certified(cert) && lvl === :mild && auto_escalate_arb
@@ -334,14 +344,16 @@ function _prepare_candidate(
             if cert.precision == 53
                 cert = _widen_uniqueness!(cc, p, cert)
             end
-            return _PreparedCandidate(true, cert.solution, cert,
-                NewtonEstimate(0.0, 0.0, 0.0, Inf), kc, ac)
+            return _PreparedCandidate(
+                true, cert.solution, cert,
+                NewtonEstimate(0.0, 0.0, 0.0, Inf), kc, ac
+            )
         end
         # If explicit `:mild` (no Arb escalation), fall back to Kantorovich verification so
         # ill-conditioned roots are still retained rather than silently dropped.
         if !auto_escalate_arb
             xc = copy(x)
-            w = scale_init ? scale : Float64[max(abs(xi), 1e-12) for xi in xc]
+            w = scale_init ? scale : Float64[max(abs(xi), 1.0e-12) for xi in xc]
             est = newton_estimate!(dc, xc, p, w)
             if is_converged(est)
                 return _PreparedCandidate(true, xc, Certificate(0, xc), est, kc, ac)
@@ -350,7 +362,7 @@ function _prepare_candidate(
         return _PreparedCandidate(false, x, cert, NewtonEstimate(Inf, Inf, Inf, 0.0), kc, ac)
     else
         xc = copy(x)
-        w = scale_init ? scale : Float64[(abs(xi) > 1e-12 ? abs(xi) : 1.0) for xi in xc]
+        w = scale_init ? scale : Float64[(abs(xi) > 1.0e-12 ? abs(xi) : 1.0) for xi in xc]
         est = newton_estimate!(dc, xc, p, w)
         is_converged(est) || return _PreparedCandidate(false, xc, nothing, est, 0, 0)
         return _PreparedCandidate(true, xc, nothing, est, 0, 0)
@@ -360,21 +372,23 @@ end
 # Insert a point into `pool` (either starting a new orbit if `orbit_id == 0`, or adding
 # an orbit member to existing `orbit_id > 0`). Caller holds `pool.lock`.
 function _insert_pool_point!(
-    pool::FiberPool,
-    x::Vector{ComplexF64},
-    cert::Union{Nothing,Certificate},
-    est::NewtonEstimate,
-    orbit_id::Int,
-    edge_id::Int,
-)
+        pool::FiberPool,
+        x::Vector{ComplexF64},
+        cert::Union{Nothing, Certificate},
+        est::NewtonEstimate,
+        orbit_id::Int,
+        edge_id::Int,
+    )
     _ensure_scale!(pool, x)
     pid = length(pool.points) + 1
     push!(pool.points, copy(x))
     if pool.mode === :certified
         c_ins = cert === nothing ? Certificate(pid, x) :
-            Certificate(pid, cert.certified, cert.real, cert.precision,
+            Certificate(
+                pid, cert.certified, cert.real, cert.precision,
                 copy(cert.solution), cert.enclosure, cert.uniqueness,
-                cert.arb_enclosure, cert.arb_uniqueness)
+                cert.arb_enclosure, cert.arb_uniqueness
+            )
         push!(pool.certs, c_ins)
     end
     push!(pool.estimates, est)
@@ -390,7 +404,7 @@ function _insert_pool_point!(
         push!(pool.point_to_orbit, oid)
     end
     _index_pool_point!(pool, pid)
-    (pid, oid)
+    return (pid, oid)
 end
 
 _cert_seed_point(c::Certificate) = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
@@ -403,18 +417,19 @@ function _refine_monodromy_certificate(cc, c, p, index, prec, real_system)
         return certify_endpoint!(cc, x, p, index; level = :full, max_precision = prec, real_system)
     end
     ok, real, bits, enc, uniq, arb_enc, arb_uniq = arb_certify!(
-        cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec)
+        cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec
+    )
     ok || return Certificate(index, c.solution)
-    Certificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
+    return Certificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
 @noinline function _resolve_undecided_arb!(
-    pool::FiberPool,
-    pid::Int,
-    cert::Certificate,
-    existing::Certificate,
-    cc::CertifyCache,
-)::Tuple{Symbol,Certificate,Int}
+        pool::FiberPool,
+        pid::Int,
+        cert::Certificate,
+        existing::Certificate,
+        cc::CertifyCache,
+    )::Tuple{Symbol, Certificate, Int}
     prec = max(256, max(cert.precision, existing.precision) + 64)
     arb_calls = 0
     while prec <= 1024
@@ -431,24 +446,24 @@ end
         end
         prec += 128
     end
-    (:undecided, cert, arb_calls)
+    return (:undecided, cert, arb_calls)
 end
 
 # Rigorous pairwise check between prepared candidate `cand` and existing point `pid`.
 # Compare both proofs again at higher precision if their overlap is unresolved.
 function _compare_certified!(
-    pool::FiberPool,
-    pid::Int,
-    cert::Certificate,
-    cc::Union{Nothing,CertifyCache},
-)
+        pool::FiberPool,
+        pid::Int,
+        cert::Certificate,
+        cc::Union{Nothing, CertifyCache},
+    )
     existing = pool.certs[pid]
     if existing.certified && cert.certified
         relation = _certificate_relation(cert, existing)
         relation === :undecided || return (relation, cert, 0)
         # Undecided overlap: escalate BOTH boxes in Arb to decide rigorously (never falsely merge!).
         if cc !== nothing
-            return Base.inferencebarrier(_resolve_undecided_arb!)(pool, pid, cert, existing, cc)::Tuple{Symbol,Certificate,Int}
+            return Base.inferencebarrier(_resolve_undecided_arb!)(pool, pid, cert, existing, cc)::Tuple{Symbol, Certificate, Int}
         end
         return (:undecided, cert, 0)
     end
@@ -458,7 +473,7 @@ function _compare_certified!(
     if is_converged(e_old) && d <= e_old.r₊
         return (:same, cert, 0)
     end
-    d < 1e-10 ? (:same, cert, 0) : (:distinct, cert, 0)
+    return d < 1.0e-10 ? (:same, cert, 0) : (:distinct, cert, 0)
 end
 
 # Compare a numerical equivalence class using a persistent `UniquePoints` index cached
@@ -469,9 +484,11 @@ function _distance_match(pool::FiberPool, x, comparison::_PointComparison)
     idx_obj = pool.class_index
     if !(idx_obj isa _DistanceIndex) || idx_obj.tree.distance !== comparison.distance ||
             idx_obj.tree.use_tree != something(comparison.triangle_inequality, idx_obj.tree.use_tree)
-        P = UniquePoints(pool.points[1], pool.point_to_orbit[1];
+        P = UniquePoints(
+            pool.points[1], pool.point_to_orbit[1];
             distance = comparison.distance,
-            triangle_inequality = comparison.triangle_inequality)
+            triangle_inequality = comparison.triangle_inequality
+        )
         idx_obj = _DistanceIndex(P, Ref(0))
         pool.class_index = idx_obj
     end
@@ -485,11 +502,13 @@ function _distance_match(pool::FiberPool, x, comparison::_PointComparison)
     idx_obj.synced[] = n_pool
     radius = iszero(comparison.rtol) ? comparison.atol :
         max(comparison.atol, comparison.rtol * comparison.distance(x, P.origin))
-    search_in_radius(P, x, radius)
+    return search_in_radius(P, x, radius)
 end
 
-function _match_or_insert_certified!(pool::FiberPool, prep::_PreparedCandidate,
-        orbit_id::Int, edge_id::Int, cc::Union{Nothing,CertifyCache}, cand_buf::Vector{Int})
+function _match_or_insert_certified!(
+        pool::FiberPool, prep::_PreparedCandidate,
+        orbit_id::Int, edge_id::Int, cc::Union{Nothing, CertifyCache}, cand_buf::Vector{Int}
+    )
     _ensure_scale!(pool, prep.x)
     extra_arb = 0
     cert = prep.cert::Certificate
@@ -504,31 +523,35 @@ function _match_or_insert_certified!(pool::FiberPool, prep::_PreparedCandidate,
         verdict === :same && return (:duplicate, 0, pool.point_to_orbit[pid], extra_arb)
     end
     new_pid, oid = _insert_pool_point!(pool, cert.solution, cert, prep.est, orbit_id, edge_id)
-    (:new, new_pid, oid, extra_arb)
+    return (:new, new_pid, oid, extra_arb)
 end
 
-function _match_or_insert_numerical!(pool::FiberPool, prep::_PreparedCandidate,
-        orbit_id::Int, edge_id::Int, cand_buf::Vector{Int})
+function _match_or_insert_numerical!(
+        pool::FiberPool, prep::_PreparedCandidate,
+        orbit_id::Int, edge_id::Int, cand_buf::Vector{Int}
+    )
     x = prep.x
     _ensure_scale!(pool, x)
     est = prep.est
-    r_est = (is_converged(est) && isfinite(est.r₋)) ? max(est.r₋, 1e-8) : Inf
+    r_est = (is_converged(est) && isfinite(est.r₋)) ? max(est.r₋, 1.0e-8) : Inf
     _kd_gather_scaled!(cand_buf, pool.index, x, r_est, pool.scale)
     for pid in cand_buf
         e_old = pool.estimates[pid]
         d = _wnorm_diff(x, pool.points[pid], pool.scale)
         distinct = d > est.r₋ + e_old.r₋
         same = d + est.r₋ <= e_old.r₊ || d + e_old.r₋ <= est.r₊
-        if (same && !distinct) || (!distinct && d < 1e-8)
+        if (same && !distinct) || (!distinct && d < 1.0e-8)
             return (:duplicate, 0, pool.point_to_orbit[pid], 0)
         end
     end
     new_pid, oid = _insert_pool_point!(pool, x, nothing, est, orbit_id, edge_id)
-    (:new, new_pid, oid, 0)
+    return (:new, new_pid, oid, 0)
 end
 
-@noinline function _check_candidate_comparison(pool::FiberPool, x::Vector{ComplexF64},
-        @nospecialize(comparison), @nospecialize(lift_ctx))::Int
+@noinline function _check_candidate_comparison(
+        pool::FiberPool, x::Vector{ComplexF64},
+        @nospecialize(comparison), @nospecialize(lift_ctx)
+    )::Int
     if comparison isa _ClassComparison
         same = comparison.same_class
         isnothing(pool.class_index) && (pool.class_index = _class_index(same))
@@ -537,21 +560,21 @@ end
         return isnothing(pid) ? 0 : pool.point_to_orbit[pid]
     end
     match = _distance_match(pool, x, comparison)
-    isnothing(match) ? 0 : match::Int
+    return isnothing(match) ? 0 : match::Int
 end
 
 # Commit a `_PreparedCandidate` into `pool`. Caller holds `pool.lock`.
 # Returns `(status::Symbol, orbit_id::Int, extra_arb_calls::Int)` where
 # `status ∈ (:new, :duplicate, :rejected)`.
 function _commit_candidate!(
-    pool::FiberPool,
-    prep::_PreparedCandidate,
-    edge_id::Int,
-    cc::Union{Nothing,CertifyCache},
-    cand_buf::Vector{Int},
-    comparison::Union{Nothing,_PointComparison,_ClassComparison} = nothing,
-    lift_ctx = nothing,
-)
+        pool::FiberPool,
+        prep::_PreparedCandidate,
+        edge_id::Int,
+        cc::Union{Nothing, CertifyCache},
+        cand_buf::Vector{Int},
+        comparison::Union{Nothing, _PointComparison, _ClassComparison} = nothing,
+        lift_ctx = nothing,
+    )
     prep.ok || return (:rejected, 0, 0)
     if !isnothing(comparison)
         dup_oid = Base.inferencebarrier(_check_candidate_comparison)(pool, prep.x, comparison, lift_ctx)::Int
@@ -559,45 +582,56 @@ function _commit_candidate!(
     end
     pool.mode === :certified || return _commit_numerical_candidate!(pool, prep, edge_id, cand_buf)
     status, _, oid, extra_arb = _match_or_insert_certified!(pool, prep, 0, edge_id, cc, cand_buf)
-    (status, oid, extra_arb)
+    return (status, oid, extra_arb)
 end
 
 # The serial caller can use this path without compiling Arb comparisons.
 # The caller owns the pool or holds its lock, as for _commit_candidate!.
-function _commit_numerical_candidate!(pool::FiberPool, prep::_PreparedCandidate,
-        edge_id::Int, cand_buf::Vector{Int})
+function _commit_numerical_candidate!(
+        pool::FiberPool, prep::_PreparedCandidate,
+        edge_id::Int, cand_buf::Vector{Int}
+    )
     pool.mode === :certified && throw(ArgumentError("certified pool requires certificate comparison"))
     prep.ok || return (:rejected, 0, 0)
     status, _, oid, _ = _match_or_insert_numerical!(pool, prep, 0, edge_id, cand_buf)
-    (status, oid, 0)
+    return (status, oid, 0)
 end
 
 # Apply a single symmetry generator `g` to `x_full` (with optional `p`), normalizing
 # single-point and multi-point return values into `out::Vector{Vector{ComplexF64}}`.
 function _apply_symmetry_gen!(
-    out::Vector{Vector{ComplexF64}},
-    g,
-    is_pdep::Bool,
-    x_full::Vector{ComplexF64},
-    p::Vector{ComplexF64},
-    n_full::Int,
-)
+        out::Vector{Vector{ComplexF64}},
+        g,
+        is_pdep::Bool,
+        x_full::Vector{ComplexF64},
+        p::Vector{ComplexF64},
+        n_full::Int,
+    )
     empty!(out)
     raw = is_pdep ? g(x_full, p) : g(x_full)
     if raw isa AbstractVector{<:Number}
-        length(raw) == n_full || throw(DimensionMismatch(
-            "SymmetryGroup generator returned length $(length(raw)), expected $n_full"))
+        length(raw) == n_full || throw(
+            DimensionMismatch(
+                "SymmetryGroup generator returned length $(length(raw)), expected $n_full"
+            )
+        )
         push!(out, Vector{ComplexF64}(raw))
     else
         for item in raw
-            item isa AbstractVector{<:Number} || throw(ArgumentError(
-                "SymmetryGroup generator iterable must yield vectors of numbers, got $(typeof(item))"))
-            length(item) == n_full || throw(DimensionMismatch(
-                "SymmetryGroup generator returned length $(length(item)), expected $n_full"))
+            item isa AbstractVector{<:Number} || throw(
+                ArgumentError(
+                    "SymmetryGroup generator iterable must yield vectors of numbers, got $(typeof(item))"
+                )
+            )
+            length(item) == n_full || throw(
+                DimensionMismatch(
+                    "SymmetryGroup generator returned length $(length(item)), expected $n_full"
+                )
+            )
             push!(out, Vector{ComplexF64}(item))
         end
     end
-    out
+    return out
 end
 
 # Lift context allowing `SymmetryGroup` (defined on full `n`-space) to compose seamlessly
@@ -609,19 +643,21 @@ struct _SymmetryLiftCtx
     x_full_buf::Vector{ComplexF64}
 end
 
-function _make_lift_ctx(plan::Union{Nothing,_TornPlan}, need_sym, comparison, k = 1)
+function _make_lift_ctx(plan::Union{Nothing, _TornPlan}, need_sym, comparison, k = 1)
     (plan === nothing || !(need_sym || comparison isa _ClassComparison)) && return nothing
     F = k == 1 ? plan.F_lift : worker_system(plan.F_lift)
     comparison isa _ClassComparison && return _ClassLift(F)
     n_full = length(plan.torn.original.variables)
-    _SymmetryLiftCtx(F, plan.torn.core_var_indices, n_full, zeros(ComplexF64, n_full))
+    return _SymmetryLiftCtx(F, plan.torn.core_var_indices, n_full, zeros(ComplexF64, n_full))
 end
 
 # Verify `y` is genuinely near a zero of `F_core(·; p)` using double-double residual
 # and coordinate-relative step norm (prevents degree-5+ Float64 cancellation drops on
 # large-norm symmetry images while rejecting bogus non-symmetry points).
-function _is_valid_symmetry_image(dc::DuplicateCache, y::Vector{ComplexF64},
-        p::Vector{ComplexF64}, scale::Vector{Float64})
+function _is_valid_symmetry_image(
+        dc::DuplicateCache, y::Vector{ComplexF64},
+        p::Vector{ComplexF64}, scale::Vector{Float64}
+    )
     all(isfinite, y) || return false
     jacobian_lu!(dc, y, p) || return false
     dc.pd .= p
@@ -630,30 +666,30 @@ function _is_valid_symmetry_image(dc::DuplicateCache, y::Vector{ComplexF64},
     all(isfinite, dc.Δ) || return false
     rel = 0.0
     @inbounds for i in eachindex(y)
-        den = max(scale[i], abs(y[i]), 1e-12)
+        den = max(scale[i], abs(y[i]), 1.0e-12)
         r = abs(dc.Δ[i]) / den
         r > rel && (rel = r)
     end
-    rel < 1e-3
+    return rel < 1.0e-3
 end
 
 # Expand and prepare (certify/estimate) an entire BFS symmetry orbit OUTSIDE any locks!
 # Returns `Vector{_PreparedCandidate}` starting with `rep_prep` followed by all distinct
 # BFS orbit images (already certified using worker-private `cc`/`dc`).
 function _expand_and_prepare_orbit(
-    rep_prep::_PreparedCandidate,
-    G::SymmetryGroup,
-    mode::Symbol,
-    cert_level::Symbol,
-    auto_escalate_arb::Bool,
-    real_system::Bool,
-    scale::Vector{Float64},
-    scale_init::Bool,
-    p::Vector{ComplexF64},
-    cc::Union{Nothing,CertifyCache},
-    dc::DuplicateCache,
-    lift_ctx::Union{Nothing,_SymmetryLiftCtx},
-)
+        rep_prep::_PreparedCandidate,
+        G::SymmetryGroup,
+        mode::Symbol,
+        cert_level::Symbol,
+        auto_escalate_arb::Bool,
+        real_system::Bool,
+        scale::Vector{Float64},
+        scale_init::Bool,
+        p::Vector{ComplexF64},
+        cc::Union{Nothing, CertifyCache},
+        dc::DuplicateCache,
+        lift_ctx::Union{Nothing, _SymmetryLiftCtx},
+    )
     out = _PreparedCandidate[rep_prep]
     (!rep_prep.ok || isempty(G.generators)) && return out
     n_core = length(rep_prep.x)
@@ -680,14 +716,16 @@ function _expand_and_prepare_orbit(
             lift_ctx.x_full_buf
         end
         for gi in eachindex(G.generators)
-            _apply_symmetry_gen!(imgs, G.generators[gi], G.is_param_dependent[gi],
-                x_for_g, p, n_full)
+            _apply_symmetry_gen!(
+                imgs, G.generators[gi], G.is_param_dependent[gi],
+                x_for_g, p, n_full
+            )
             for y_full in imgs
                 length(out) >= G.max_orbit && break
                 y = lift_ctx === nothing ? y_full :
                     ComplexF64[y_full[j] for j in lift_ctx.core_idx]
                 all(isfinite, y) || continue
-                _fast_match_orbit(local_pool, y, 1e-12) != 0 && continue
+                _fast_match_orbit(local_pool, y, 1.0e-12) != 0 && continue
                 _is_valid_symmetry_image(dc, y, p, local_pool.scale) || continue
                 prep = _prepare_candidate(
                     mode, cert_level, auto_escalate_arb, real_system,
@@ -703,43 +741,43 @@ function _expand_and_prepare_orbit(
             end
         end
     end
-    out
+    return out
 end
 
 # Commit pre-prepared orbit members (`orbit_preps[2:end]`) into `pool` under orbit `oid`.
 # Caller holds `pool.lock`. Zero `certify_endpoint!` calls inside lock (except rare undecided overlap).
 function _commit_orbit_members!(
-    pool::FiberPool,
-    oid::Int,
-    orbit_preps::Vector{_PreparedCandidate},
-    cc::Union{Nothing,CertifyCache},
-    cand_buf::Vector{Int},
-)
+        pool::FiberPool,
+        oid::Int,
+        orbit_preps::Vector{_PreparedCandidate},
+        cc::Union{Nothing, CertifyCache},
+        cand_buf::Vector{Int},
+    )
     extra_arb = 0
-    for idx = 2:length(orbit_preps)
+    for idx in 2:length(orbit_preps)
         prep = orbit_preps[idx]
         prep.ok || continue
-        _fast_match_orbit(pool, prep.x, 1e-12) != 0 && continue
+        _fast_match_orbit(pool, prep.x, 1.0e-12) != 0 && continue
         _, _, _, arb_n = pool.mode === :certified ?
             _match_or_insert_certified!(pool, prep, oid, 0, cc, cand_buf) :
             _match_or_insert_numerical!(pool, prep, oid, 0, cand_buf)
         extra_arb += arb_n
     end
-    extra_arb
+    return extra_arb
 end
 
 # Close the orbit of newly discovered representative `oid` via BFS over `G.generators`.
 # Caller holds `pool.lock`. Returns `(added_points, krawczyk_calls, arb_calls)`.
 function _close_orbit!(
-    pool::FiberPool,
-    oid::Int,
-    G::SymmetryGroup,
-    F_core,
-    cc::Union{Nothing,CertifyCache},
-    dc::DuplicateCache,
-    cand_buf::Vector{Int},
-    lift_ctx::Union{Nothing,_SymmetryLiftCtx} = nothing,
-)
+        pool::FiberPool,
+        oid::Int,
+        G::SymmetryGroup,
+        F_core,
+        cc::Union{Nothing, CertifyCache},
+        dc::DuplicateCache,
+        cand_buf::Vector{Int},
+        lift_ctx::Union{Nothing, _SymmetryLiftCtx} = nothing,
+    )
     isempty(G.generators) && return (0, 0, 0)
     rep_pid = pool.orbit_rep_point[oid]
     queue = Int[rep_pid]
@@ -758,14 +796,16 @@ function _close_orbit!(
             lift_ctx.x_full_buf
         end
         for gi in eachindex(G.generators)
-            _apply_symmetry_gen!(imgs, G.generators[gi], G.is_param_dependent[gi],
-                x_for_g, pool.p, n_full)
+            _apply_symmetry_gen!(
+                imgs, G.generators[gi], G.is_param_dependent[gi],
+                x_for_g, pool.p, n_full
+            )
             for y_full in imgs
                 length(pool.orbit_members[oid]) >= G.max_orbit && break
                 y = lift_ctx === nothing ? y_full :
                     ComplexF64[y_full[j] for j in lift_ctx.core_idx]
                 all(isfinite, y) || continue
-                _fast_match_orbit(pool, y, 1e-12) != 0 && continue
+                _fast_match_orbit(pool, y, 1.0e-12) != 0 && continue
                 _is_valid_symmetry_image(dc, y, pool.p, pool.scale) || continue
                 prep = _prepare_candidate(
                     pool.mode, pool.cert_level, pool.auto_escalate_arb, pool.real_system,
@@ -786,7 +826,7 @@ function _close_orbit!(
             end
         end
     end
-    (added, k_calls, a_calls)
+    return (added, k_calls, a_calls)
 end
 
 # Build a `CertificationResult` directly from `pool`'s already-proven certificates
@@ -798,16 +838,18 @@ function _pool_certification_result(pool::FiberPool, expand_orbits::Bool)
     else
         copy(pool.orbit_rep_point)
     end
-    isempty(pids) && return CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+    isempty(pids) && return CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
     certs = Vector{Certificate}(undef, length(pids))
     all_cert = true
     @inbounds for (k, pid) in enumerate(pids)
         c = pool.certs[pid]
         all_cert &= c.certified
-        certs[k] = Certificate(k, c.certified, c.real, c.precision,
+        certs[k] = Certificate(
+            k, c.certified, c.real, c.precision,
             copy(c.solution), c.enclosure, c.uniqueness,
-            c.arb_enclosure, c.arb_uniqueness)
+            c.arb_enclosure, c.arb_uniqueness
+        )
     end
     classes, undecided = distinct_classes(certs)
-    CertificationResult(certs, classes, undecided)
+    return CertificationResult(certs, classes, undecided)
 end

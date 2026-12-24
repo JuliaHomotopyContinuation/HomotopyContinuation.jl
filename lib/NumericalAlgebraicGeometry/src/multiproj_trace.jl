@@ -30,8 +30,8 @@ struct MultiprojectiveWitnessCollection
     dim::Int
     patches::Vector{Expression}
     hyperplanes::Vector{Vector{Expression}}
-    slices::Dict{Tuple{Vararg{Int}},Vector{_Point}}
-    multidegrees::Dict{Tuple{Vararg{Int}},Int}
+    slices::Dict{Tuple{Vararg{Int}}, Vector{_Point}}
+    multidegrees::Dict{Tuple{Vararg{Int}}, Int}
     reports::Vector{NamedTuple}
     seed::UInt64
 end
@@ -43,8 +43,10 @@ ModelKit.degrees(MC::MultiprojectiveWitnessCollection) = copy(MC.multidegrees)
 function Base.show(io::IO, MC::MultiprojectiveWitnessCollection)
     degs = sort!(collect(MC.multidegrees); by = first)
     factors = join(("ℙ^$(length(g) - 1)" for g in MC.groups), " × ")
-    print(io, "MultiprojectiveWitnessCollection(dimension ", MC.dim, " in ", factors,
-        ", multidegrees ", join(("$(e) => $(d)" for (e, d) in degs), ", "), ")")
+    return print(
+        io, "MultiprojectiveWitnessCollection(dimension ", MC.dim, " in ", factors,
+        ", multidegrees ", join(("$(e) => $(d)" for (e, d) in degs), ", "), ")"
+    )
 end
 
 # Enumerate all multidegree tuples e = (e_1, ..., e_k) with sum(e) == m and 0 <= e_i <= dim_i
@@ -64,9 +66,10 @@ function _multidegree_tuples(dims::Vector{Int}, m::Int)
             buf[pos] = v
             rec(pos + 1, rem - v)
         end
+        return
     end
     rec(1, m)
-    out
+    return out
 end
 
 """
@@ -76,9 +79,11 @@ Compute the full multiprojective witness collection `{W_e}_{|e| = dim}` of a
 multihomogeneous system `F` in `ℙ^{n₁} × … × ℙ^{n_k}` on a shared generic affine chart
 with shared factor hyperplanes (required by Leykin-Rodriguez-Sottile Algorithm 18).
 """
-function multiprojective_witness_collection(F, m::Int;
+function multiprojective_witness_collection(
+        F, m::Int;
         groups, seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading),
-        retry::Bool = true, start_system = TotalDegree(), kwargs...)
+        retry::Bool = true, start_system = TotalDegree(), kwargs...
+    )
     m >= 0 || throw(ArgumentError("expected non-negative dimension"))
     sys = _geometry_system(F)
     support = reduced_support(sys)
@@ -97,8 +102,8 @@ function multiprojective_witness_collection(F, m::Int;
     end
 
     tuples = _multidegree_tuples(pdims, m)
-    slices = Dict{Tuple{Vararg{Int}},Vector{_Point}}()
-    multidegs = Dict{Tuple{Vararg{Int}},Int}()
+    slices = Dict{Tuple{Vararg{Int}}, Vector{_Point}}()
+    multidegs = Dict{Tuple{Vararg{Int}}, Int}()
     reports = NamedTuple[]
 
     alg = _resolve_start_alg(start_system)
@@ -110,21 +115,29 @@ function multiprojective_witness_collection(F, m::Int;
             end
         end
         S_e = System([chart.rows; chart.patches; cuts], chart.vars)
-        D_e = witness_superset(S_e, alg; seed = rand(chart.rng, UInt64), workers, retry,
-            dimensions = (0,), fixed_rows = length(chart.patches) + length(cuts), kwargs...)
+        D_e = witness_superset(
+            S_e, alg; seed = rand(chart.rng, UInt64), workers, retry,
+            dimensions = (0,), fixed_rows = length(chart.patches) + length(cuts), kwargs...
+        )
         pts = reduce(vcat, (W.points for W in D_e.sets); init = _Point[])
         slices[e] = pts
         multidegs[e] = length(pts)
-        push!(reports, (; stage = :multiproj_slice, multidegree = e, degree = length(pts),
-            reports = D_e.reports))
+        push!(
+            reports, (;
+                stage = :multiproj_slice, multidegree = e, degree = length(pts),
+                reports = D_e.reports,
+            )
+        )
     end
 
-    MultiprojectiveWitnessCollection(sys, support, blocks, m, chart.patches,
-        hyperplanes, slices, multidegs, reports, UInt64(seed))
+    return MultiprojectiveWitnessCollection(
+        sys, support, blocks, m, chart.patches,
+        hyperplanes, slices, multidegs, reports, UInt64(seed)
+    )
 end
 
 # Check Khovanskii-Teissier log-concavity `d_{m1,m2}^2 >= d_{m1-1,m2+1} * d_{m1+1,m2-1}` (LRS Eq. 1)
-function _check_log_concavity_biproj(multidegs::Dict{Tuple{Vararg{Int}},Int}, m::Int)
+function _check_log_concavity_biproj(multidegs::Dict{Tuple{Vararg{Int}}, Int}, m::Int)
     violations = NamedTuple[]
     for m1 in 1:(m - 1)
         m2 = m - m1
@@ -135,14 +148,16 @@ function _check_log_concavity_biproj(multidegs::Dict{Tuple{Vararg{Int}},Int}, m:
             push!(violations, (; m1, m2, d_mid, d_lo, d_hi))
         end
     end
-    isempty(violations), violations
+    return isempty(violations), violations
 end
 
 # Run affine curve DD trace test on `pts` on `S_curve` cut by affine linear form `g_aff + τ = 0`
-function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
+function _affine_curve_dd_trace(
+        S_curve::System, g_aff::Expression,
         pts::Vector{_Point}, rng::Random.AbstractRNG;
         orientations::Int = 2, step_scale::Float64 = 0.15,
-        workers::Int = 1, tol::Real = 1e-8)
+        workers::Int = 1, tol::Real = 1.0e-8
+    )
     isempty(pts) && return (; passed = true, error = 0.0, tracked_paths = 0)
     vars = variables(S_curve)
     n = length(vars)
@@ -157,7 +172,9 @@ function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
 
     x0_dd = _refine_dd_batch(F_param, pts, ComplexDF64.(p0), workers)
     S0 = zeros(ComplexDF64, n)
-    for x in x0_dd; S0 .+= x; end
+    for x in x0_dd
+        S0 .+= x
+    end
 
     worst_err = 0.0
     tracked = 0
@@ -189,13 +206,13 @@ function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
             def_norm = sqrt(sum(j -> Float64(abs2(defect[j])), 1:n))
             d1_norm = sqrt(sum(j -> Float64(abs2(S1[j] - S0[j])), 1:n))
             d2_norm = sqrt(sum(j -> Float64(abs2(S2[j] - S0[j])), 1:n))
-            scale = max(d1_norm, d2_norm, disp_sum / sqrt(length(pts)), 1e-12)
+            scale = max(d1_norm, d2_norm, disp_sum / sqrt(length(pts)), 1.0e-12)
             err_o = def_norm / scale
             break
         end
         worst_err = max(worst_err, err_o)
     end
-    (; passed = isfinite(worst_err) && worst_err <= tol, error = worst_err, tracked_paths = tracked)
+    return (; passed = isfinite(worst_err) && worst_err <= tol, error = worst_err, tracked_paths = tracked)
 end
 
 """
@@ -213,11 +230,16 @@ varieties `V₁ × {p₂}` and `{p₁} × V₂`):
 """
 multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; kwargs...) =
     TraceTestResult(merge((; test = :multiprojective), _multiprojective_trace_test_impl(MC; kwargs...)))
-function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
+function _multiprojective_trace_test_impl(
+        MC::MultiprojectiveWitnessCollection;
         orientations::Int = 2, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
-    length(MC.groups) == 2 || throw(ArgumentError(
-        "multiprojective_trace_test (LRS Algorithm 18) currently supports 2 projective factors (ℙ^{n₁} × ℙ^{n₂})"))
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1.0e-8
+    )
+    length(MC.groups) == 2 || throw(
+        ArgumentError(
+            "multiprojective_trace_test (LRS Algorithm 18) currently supports 2 projective factors (ℙ^{n₁} × ℙ^{n₂})"
+        )
+    )
     m = MC.dim
     vars = variables(MC.support)
     n = length(vars)
@@ -229,14 +251,18 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
 
     # Identify all nonempty witness slices
     nonempty_types = [e for (e, pts) in MC.slices if !isempty(pts)]
-    isempty(nonempty_types) && return (; passed = false, status = :failed,
+    isempty(nonempty_types) && return (;
+        passed = false, status = :failed,
         max_error = Inf, log_concave = log_ok, pair_results = NamedTuple[],
-        tracked_paths = 0, reason = :empty_collection)
+        tracked_paths = 0, reason = :empty_collection,
+    )
 
     # Dimension 0: finite points, no curve trace needed
     if m == 0
-        return (; passed = true, status = :not_applicable, max_error = 0.0,
-            log_concave = true, pair_results = NamedTuple[], tracked_paths = 0, reason = :dim0)
+        return (;
+            passed = true, status = :not_applicable, max_error = 0.0,
+            log_concave = true, pair_results = NamedTuple[], tracked_paths = 0, reason = :dim0,
+        )
     end
 
     # Base patched system
@@ -258,10 +284,12 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         info2 = image_dimension(S_patched, P2, [x_sample]; expected_source_dim = m)
         ranks_match = (info1.image_dim == m1) && (info2.image_dim == m2)
         if !ranks_match
-            return (; passed = false, status = :failed, max_error = Inf,
+            return (;
+                passed = false, status = :failed, max_error = Inf,
                 log_concave = log_ok, pair_results = NamedTuple[], tracked_paths = 0,
                 reason = :projection_rank_mismatch,
-                details = (; expected = (m1, m2), observed = (info1.image_dim, info2.image_dim)))
+                details = (; expected = (m1, m2), observed = (info1.image_dim, info2.image_dim)),
+            )
         end
 
         total_tracked = 0
@@ -274,14 +302,16 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
             for pt in pts
                 p1 = pt[idx1]
                 p2 = pt[idx2]
-                any(q -> isapprox(p1, q; atol = 1e-6, rtol = 1e-6), u1) || push!(u1, p1)
-                any(q -> isapprox(p2, q; atol = 1e-6, rtol = 1e-6), u2) || push!(u2, p2)
+                any(q -> isapprox(p1, q; atol = 1.0e-6, rtol = 1.0e-6), u1) || push!(u1, p1)
+                any(q -> isapprox(p2, q; atol = 1.0e-6, rtol = 1.0e-6), u2) || push!(u2, p2)
             end
             if length(pts) != length(u1) * length(u2)
-                return (; passed = false, status = :failed, max_error = Inf,
+                return (;
+                    passed = false, status = :failed, max_error = Inf,
                     log_concave = log_ok, pair_results = NamedTuple[], tracked_paths = 0,
                     reason = :not_cartesian_product,
-                    details = (; found = length(pts), product_size = length(u1) * length(u2)))
+                    details = (; found = length(pts), product_size = length(u1) * length(u2)),
+                )
             end
         end
 
@@ -292,10 +322,13 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
             # Slice 2nd factor down to fixed point (keep m2 cuts on g2), leave 1st factor curve (m1 - 1 cuts on g1)
             cuts_curve = vcat(
                 Expression[MC.hyperplanes[1][j] for j in 1:(m1 - 1)],
-                Expression[MC.hyperplanes[2][j] for j in 1:m2])
+                Expression[MC.hyperplanes[2][j] for j in 1:m2]
+            )
             S_c1 = System([base_eqs; cuts_curve], vars)
-            tr1 = _affine_curve_dd_trace(S_c1, MC.hyperplanes[1][m1], pts, rng;
-                orientations, workers, tol)
+            tr1 = _affine_curve_dd_trace(
+                S_c1, MC.hyperplanes[1][m1], pts, rng;
+                orientations, workers, tol
+            )
             total_tracked += tr1.tracked_paths
             worst_err = max(worst_err, tr1.error)
             ok_all &= tr1.passed
@@ -303,17 +336,22 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         if m2 > 0
             cuts_curve = vcat(
                 Expression[MC.hyperplanes[1][j] for j in 1:m1],
-                Expression[MC.hyperplanes[2][j] for j in 1:(m2 - 1)])
+                Expression[MC.hyperplanes[2][j] for j in 1:(m2 - 1)]
+            )
             S_c2 = System([base_eqs; cuts_curve], vars)
-            tr2 = _affine_curve_dd_trace(S_c2, MC.hyperplanes[2][m2], pts, rng;
-                orientations, workers, tol)
+            tr2 = _affine_curve_dd_trace(
+                S_c2, MC.hyperplanes[2][m2], pts, rng;
+                orientations, workers, tol
+            )
             total_tracked += tr2.tracked_paths
             worst_err = max(worst_err, tr2.error)
             ok_all &= tr2.passed
         end
-        return (; passed = ok_all && log_ok, status = ok_all && log_ok ? :heuristic_complete : :failed,
+        return (;
+            passed = ok_all && log_ok, status = ok_all && log_ok ? :heuristic_complete : :failed,
             max_error = worst_err, log_concave = log_ok, pair_results = NamedTuple[],
-            tracked_paths = total_tracked, reason = :single_multidegree)
+            tracked_paths = total_tracked, reason = :single_multidegree,
+        )
     end
 
     # Case 2 (LRS Alg. 18 Lines 6-10): At least two nonempty witness sets!
@@ -345,7 +383,8 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         # Sliced curve C_{m1}: V ∩ {patches, ℓ^(1)_1..ℓ^(1)_{m1}, ℓ^(2)_1..ℓ^(2)_{m2-1}}
         curve_cuts = vcat(
             Expression[MC.hyperplanes[1][j] for j in 1:m1],
-            Expression[MC.hyperplanes[2][j] for j in 1:(m2 - 1)])
+            Expression[MC.hyperplanes[2][j] for j in 1:(m2 - 1)]
+        )
         S_curve = System([base_eqs; curve_cuts], vars)
 
         # Generic affine hyperplane g = k^(1)(x) + k^(2)(y) + 1 in the chart {h^(1)=1, h^(2)=1}
@@ -362,16 +401,22 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         S_hom = System([eq_c_sq; h_t], vars, [t_var])
         F_hom = InterpretedSystem(S_hom)
 
-        R_move = solve(ParameterHomotopy(F_hom, ComplexF64[0.0], ComplexF64[1.0]), U;
-            targets = :regular, verify = :all, certify = :none, workers, progress = nothing)
+        R_move = solve(
+            ParameterHomotopy(F_hom, ComplexF64[0.0], ComplexF64[1.0]), U;
+            targets = :regular, verify = :all, certify = :none, workers, progress = nothing
+        )
         total_tracked += length(U)
         W_g = _Point[r.x for r in R_move.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
 
         if length(W_g) != length(U)
             all_passed = false
             worst_err = Inf
-            push!(pair_results, (; pair = (e_left, e_right), expected = length(U),
-                moved = length(W_g), passed = false, error = Inf))
+            push!(
+                pair_results, (;
+                    pair = (e_left, e_right), expected = length(U),
+                    moved = length(W_g), passed = false, error = Inf,
+                )
+            )
             continue
         end
 
@@ -379,13 +424,19 @@ function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         total_tracked += tr.tracked_paths
         worst_err = max(worst_err, tr.error)
         all_passed &= tr.passed
-        push!(pair_results, (; pair = (e_left, e_right), expected = length(U),
-            moved = length(W_g), passed = tr.passed, error = tr.error))
+        push!(
+            pair_results, (;
+                pair = (e_left, e_right), expected = length(U),
+                moved = length(W_g), passed = tr.passed, error = tr.error,
+            )
+        )
     end
 
-    (; passed = all_passed, status = all_passed ? :heuristic_complete : :failed,
+    return (;
+        passed = all_passed, status = all_passed ? :heuristic_complete : :failed,
         max_error = worst_err, log_concave = log_ok, log_violations = log_viols,
-        pair_results, tracked_paths = total_tracked, reason = :adjacent_curve_trace)
+        pair_results, tracked_paths = total_tracked, reason = :adjacent_curve_trace,
+    )
 end
 
 ##########################################################################
@@ -401,12 +452,12 @@ function _normalize_to_patches(MC::MultiprojectiveWitnessCollection, pt::Abstrac
         idx = [findfirst(==(v), vars) for v in grp]
         # Patch is linear(grp) - 1 = 0 => evaluate linear part = patch(x) + 1
         val = InterpretedSystem(System([MC.patches[i] + 1], vars))(out)[1]
-        abs(val) > 1e-13 || return nothing # point lies at infinity of chart i
+        abs(val) > 1.0e-13 || return nothing # point lies at infinity of chart i
         for j in idx
             out[j] /= val
         end
     end
-    out
+    return out
 end
 
 """
@@ -419,17 +470,21 @@ inconclusive verdict (Prop. 3.3 guarantees a transversal slice type exists).
 """
 multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::AbstractVector; kwargs...) =
     MultiprojectiveMembership(_multiprojective_membership_impl(MC, pt; kwargs...))
-function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, pt::AbstractVector;
+function _multiprojective_membership_impl(
+        MC::MultiprojectiveWitnessCollection, pt::AbstractVector;
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7)
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1.0e-7
+    )
     vars = variables(MC.support)
     n = length(vars)
     x_q = _normalize_to_patches(MC, pt)
-    isnothing(x_q) && return (; status = :inconclusive, matched_type = nothing,
-        reason = :on_chart_infinity)
+    isnothing(x_q) && return (;
+        status = :inconclusive, matched_type = nothing,
+        reason = :on_chart_infinity,
+    )
 
     # Fast check against defining equations
-    if !_on_system(MC.support, x_q; tol = max(Float64(tol), 1e-7))
+    if !_on_system(MC.support, x_q; tol = max(Float64(tol), 1.0e-7))
         return (; status = :nonmember, matched_type = nothing, reason = :off_equations)
     end
 
@@ -455,7 +510,7 @@ function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, 
             xq_block = x_q[idx]
             # Draw e[i] generic homogeneous linear forms in grp vanishing at xq_block
             # (rows of transpose(nullspace(xq_block^T)) satisfy r * xq_block == 0 without conjugation)
-            N_b = _nullspace(reshape(xq_block, 1, length(idx)); rtol = 1e-12)
+            N_b = _nullspace(reshape(xq_block, 1, length(idx)); rtol = 1.0e-12)
             # Take random linear combinations of columns of N_b
             C_rand = randn(rng, ComplexF64, e[i], size(N_b, 2))
             A_blk = C_rand * transpose(N_b) # each row r satisfies r * xq_block = 0
@@ -466,8 +521,10 @@ function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, 
         end
 
         γ = cis(2π * rand(rng))
-        hom_cuts = Expression[(1 - t_var) * γ * start_cuts[j] + t_var * target_cuts[j]
-            for j in eachindex(start_cuts)]
+        hom_cuts = Expression[
+            (1 - t_var) * γ * start_cuts[j] + t_var * target_cuts[j]
+                for j in eachindex(start_cuts)
+        ]
         needed_base = n - length(hom_cuts)
         eq_b = length(base_eqs) > needed_base ?
             vcat(_square_rows(MC.support, needed_base - length(MC.patches), rng), MC.patches) :
@@ -475,9 +532,11 @@ function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, 
         S_hom = System([eq_b; hom_cuts], vars, [t_var])
         F_hom = InterpretedSystem(S_hom)
 
-        R = solve(ParameterHomotopy(F_hom, ComplexF64[0.0], ComplexF64[1.0]), pts;
+        R = solve(
+            ParameterHomotopy(F_hom, ComplexF64[0.0], ComplexF64[1.0]), pts;
             targets = :all, verify = :all, certify = :none,
-            endgame = EndgameOptions(:all, :default), workers, progress = nothing)
+            endgame = EndgameOptions(:all, :default), workers, progress = nothing
+        )
 
         S_tgt = System([base_eqs; target_cuts], vars)
         n_reg = 0
@@ -486,8 +545,8 @@ function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, 
                 n_reg += 1
                 near_q(r.x) && return (; status = :member, matched_type = e, reason = :regular_match)
             elseif (r.status === :singular || r.kind === :singular) && all(isfinite, r.x)
-                if _on_system(S_tgt, r.x; tol = max(100.0 * Float64(tol), 1e-5)) &&
-                        LinearAlgebra.norm(r.x - x_q, Inf) <= max(100.0 * Float64(tol), 1e-5) * xq_scale
+                if _on_system(S_tgt, r.x; tol = max(100.0 * Float64(tol), 1.0e-5)) &&
+                        LinearAlgebra.norm(r.x - x_q, Inf) <= max(100.0 * Float64(tol), 1.0e-5) * xq_scale
                     return (; status = :member, matched_type = e, reason = :singular_match)
                 end
             end
@@ -514,11 +573,13 @@ the point) and `reason`.
 """
 @named_result MultiprojectiveMembership
 
-Base.show(io::IO, M::MultiprojectiveMembership) = print(io, "MultiprojectiveMembership(:",
-    M.status, ", ", M.reason, ")")
+Base.show(io::IO, M::MultiprojectiveMembership) = print(
+    io, "MultiprojectiveMembership(:",
+    M.status, ", ", M.reason, ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", M::MultiprojectiveMembership)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "MultiprojectiveMembership:")
         status = " • status → " * string(M.status)
         M.status === :inconclusive ? _println_warning(io, status) : println(io, status)

@@ -24,7 +24,8 @@ _regular_default(; kw...) = RegularPathOptions(;
     shared_predictor = true, early_newton = true, expand_radius = true,
     limit_growth = true, adaptive_residual = true,
     first_probe = true, triggered_probe = true, newton_det_guard = true,
-    det_slope = true, forward_small_radius = true, dimless_speed = true, kw...)
+    det_slope = true, forward_small_radius = true, dimless_speed = true, kw...
+)
 
 const _REGULAR_OFF = RegularPathOptions()
 const _REGULAR_DEFAULT = _regular_default()
@@ -38,7 +39,7 @@ const _REGULAR_DEFAULT = _regular_default()
 @inline function with_options(o::RegularPathOptions; kw...)
     fields = fieldnames(RegularPathOptions)
     values = ntuple(i -> getfield(o, i), Val(fieldcount(RegularPathOptions)))
-    RegularPathOptions(; merge(NamedTuple{fields}(values), (; kw...))...)
+    return RegularPathOptions(; merge(NamedTuple{fields}(values), (; kw...))...)
 end
 
 # Default TrackerOptions, retracks, reverse checks, and endgame samplers keep the
@@ -94,7 +95,7 @@ Base.@kwdef struct TrackerOptions{Tag}
     # smallest step (as v2's min_step_size). The tracker steps in the remaining time
     # r = 1 - t, which has full relative resolution near the target, so steps far below
     # eps are meaningful there; a step too short to change r ends the path as well.
-    min_step::Float64 = 1e-48
+    min_step::Float64 = 1.0e-48
     # accepted + rejected steps per path (v2: max_steps = 10_000)
     max_steps::Int = 10_000
     # separate step caps while running in DOUBLE_DOUBLE / QUAD_DOUBLE (~15× / ~150× cost
@@ -103,9 +104,9 @@ Base.@kwdef struct TrackerOptions{Tag}
     max_dd_steps::Int = 3_000
     max_qd_steps::Int = 400
     max_newton::Int = 3
-    newton_tol::Float64 = 1e-8
+    newton_tol::Float64 = 1.0e-8
     floor::Symbol = :path_max
-    scale_floor::Float64 = 1e-4
+    scale_floor::Float64 = 1.0e-4
     successes_to_grow::Int = 3
     # Newton stops when the estimated remaining error Θ/(1−Θ)·‖Δxₖ‖_w ≤ newton_tol
     # (Θ = ‖Δxₖ‖/‖Δxₖ₋₁‖) and aborts (rejects the step) once Θ ≥ max_contraction
@@ -123,7 +124,7 @@ Base.@kwdef struct TrackerOptions{Tag}
     # :adaptive switches when a rejected attempt ended with ‖Δx‖_w ≤ stall_factor ·
     # newton_tol and contraction Θ ≥ 0.1 (rounding noise, not a too long step), or after
     # stall_rejections rejections in a row (noise far above the tolerance)
-    stall_factor::Float64 = 1e3
+    stall_factor::Float64 = 1.0e3
     stall_rejections::Int = 3
     # Highest precision of the Newton corrector (Jacobian, residual, LU, solve) and the
     # Taylor coefficients: :float64, :double_double or :quad_double (default). A stall (as for
@@ -144,7 +145,7 @@ Base.@kwdef struct TrackerOptions{Tag}
     # stops contracting. Float64 rungs only. It never rejects: an update that grows leaves
     # the point as accepted.
     polish_cond::Float64 = Inf
-    polish_tol::Float64 = 1e-15
+    polish_tol::Float64 = 1.0e-15
     # Unified per-path work budget: 1*N_f64 + 2*N_ddres + 15*N_dd + 150*N_qd
     max_cost_units::Int = 60_000
     # Explicit tracker mode (:main, :endgame_sampler, :chart), replacing segment-endpoint heuristics
@@ -156,27 +157,31 @@ end
 
 # Preserve conversion of numeric keywords such as initial_step = 1. The
 # generated outer constructor for a parametric struct requires exact types.
-TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions)}) =
+TrackerOptions(args::Vararg{Any, fieldcount(TrackerOptions)}) =
     TrackerOptions{typeof(last(args))}(args...)
 
 # Keep positional callers from before the regular path option.
-function TrackerOptions(args::Vararg{Any,fieldcount(TrackerOptions) - 1})
+function TrackerOptions(args::Vararg{Any, fieldcount(TrackerOptions) - 1})
     i = Base.fieldindex(TrackerOptions{Nothing}, :regular)
     # Positional calls from the revision without a factorization tag.
     args[i] isa RegularPathOptions && return TrackerOptions(args..., nothing)
     regular = args[2] === :pade21 ? _STRICT_RULES : _REGULAR_OFF
-    TrackerOptions(args[1:i-1]..., regular, args[i:end]...)
+    return TrackerOptions(args[1:(i - 1)]..., regular, args[i:end]...)
 end
 
 @inline function _auto_floor_cost_units(merged, base_steps::Int, base_dd::Int, base_qd::Int, kw)
     if !haskey(kw, :max_cost_units) &&
-            (merged.max_steps > base_steps || merged.max_dd_steps > base_dd ||
-             merged.max_qd_steps > base_qd)
-        floor_cost = max(merged.max_cost_units,
-            merged.max_steps + 15 * merged.max_dd_steps + 150 * merged.max_qd_steps)
+            (
+            merged.max_steps > base_steps || merged.max_dd_steps > base_dd ||
+                merged.max_qd_steps > base_qd
+        )
+        floor_cost = max(
+            merged.max_cost_units,
+            merged.max_steps + 15 * merged.max_dd_steps + 150 * merged.max_qd_steps
+        )
         return merge(merged, (max_cost_units = floor_cost,))
     end
-    merged
+    return merged
 end
 
 function TrackerOptions(profile::Symbol; kw...)
@@ -189,9 +194,11 @@ function TrackerOptions(profile::Symbol; kw...)
     else
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     end
-    merged = _auto_floor_cost_units(merge(base, values(kw)),
-        base.max_steps, base.max_dd_steps, base.max_qd_steps, kw)
-    TrackerOptions(; merged...)
+    merged = _auto_floor_cost_units(
+        merge(base, values(kw)),
+        base.max_steps, base.max_dd_steps, base.max_qd_steps, kw
+    )
+    return TrackerOptions(; merged...)
 end
 
 # a copy of options `o` with the fields in `kw` replaced.
@@ -203,9 +210,11 @@ function with_options(o::TrackerOptions; kw...)
     if haskey(vals, :predictor) && vals.predictor !== o.predictor && !haskey(vals, :regular)
         vals = merge(vals, (regular = vals.predictor === :pade21 ? _STRICT_RULES : _REGULAR_OFF,))
     end
-    merged = _auto_floor_cost_units(merge(base, vals),
-        o.max_steps, o.max_dd_steps, o.max_qd_steps, kw)
-    TrackerOptions(; merged...)
+    merged = _auto_floor_cost_units(
+        merge(base, vals),
+        o.max_steps, o.max_dd_steps, o.max_qd_steps, kw
+    )
+    return TrackerOptions(; merged...)
 end
 
 # Honor EndgameOptions.boundary_forcing on the boundary first pass so
@@ -213,7 +222,7 @@ end
 @inline function _first_pass_boundary_options(options::TrackerOptions, forcing::Bool)
     _pade_predictor(options) || return options
     options.regular.early_newton == forcing && return options
-    with_options(options; regular = with_options(options.regular; early_newton = forcing))
+    return with_options(options; regular = with_options(options.regular; early_newton = forcing))
 end
 
 """
@@ -229,15 +238,15 @@ so local bypass detours can branch right ahead of the obstacle without re-tracki
 `accuracy` is the last Newton update in the weighted norm: at the endpoint on success,
 at the point where tracking stopped otherwise.
 """
-const ExtPoint = Union{Nothing,Vector{ComplexDF64},Vector{ComplexQD}}
+const ExtPoint = Union{Nothing, Vector{ComplexDF64}, Vector{ComplexQD}}
 
 @inline function _default_exit_reason(status::Symbol)
-    status === :success ? :ok :
-    status === :accuracy_limit ? :accuracy_limit :
-    status === :terminated_nonfinite ? :nonfinite :
-    status === :terminated_off_variety ? :off_variety :
-    status === :step_size_too_small ? :pinched_singularity :
-    :budget_progressing
+    return status === :success ? :ok :
+        status === :accuracy_limit ? :accuracy_limit :
+        status === :terminated_nonfinite ? :nonfinite :
+        status === :terminated_off_variety ? :off_variety :
+        status === :step_size_too_small ? :pinched_singularity :
+        :budget_progressing
 end
 
 struct PathResult
@@ -253,14 +262,14 @@ struct PathResult
     reason::Symbol
     cost_units::Int
     chk_t::Float64
-    chk_x::Union{Nothing,Vector{ComplexF64}}
+    chk_x::Union{Nothing, Vector{ComplexF64}}
     r::Float64
 end
 Base.show(io::IO, ::MIME"text/plain", o::TrackerOptions) =
     _print_block(io -> _print_fieldnames(io, o; title = "TrackerOptions"), io)
 
 function Base.show(io::IO, r::PathResult)
-    print(io, "PathResult(:", r.status, ", t = ", round(r.t; sigdigits = 5), ")")
+    return print(io, "PathResult(:", r.status, ", t = ", round(r.t; sigdigits = 5), ")")
 end
 Base.show(io::IO, ::MIME"text/plain", r::PathResult) = _print_block(io) do io
     println(io, "PathResult:")
@@ -273,21 +282,29 @@ Base.show(io::IO, ::MIME"text/plain", r::PathResult) = _print_block(io) do io
     _print_fieldname(io, :extended_precision, r.x_ext !== nothing)
 end
 PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
-    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
-        nothing, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t))
+    PathResult(
+    status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+    nothing, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t)
+)
 PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves, x_ext) =
-    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
-        x_ext, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t))
-PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
-        x_ext, reason, cost_units, chk_t, chk_x) =
-    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
-        x_ext, reason, cost_units, chk_t, chk_x, 1.0 - Float64(t))
+    PathResult(
+    status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+    x_ext, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t)
+)
+PathResult(
+    status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+    x_ext, reason, cost_units, chk_t, chk_x
+) =
+    PathResult(
+    status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+    x_ext, reason, cost_units, chk_t, chk_x, 1.0 - Float64(t)
+)
 is_success(r::PathResult) = r.status === :success
 
 # Newton and Taylor buffers in element type E: accepted point, predicted/corrector point,
 # Newton update, parameters, cached geometric log-ratios, H(x, t), H_x, its LU, and Taylor
 # coefficients of the path and parameters.
-mutable struct Extended{E,L}
+mutable struct Extended{E, L}
     const x::Vector{E}
     const x̂::Vector{E}
     const Δx::Vector{E}
@@ -296,13 +313,13 @@ mutable struct Extended{E,L}
     const u::Vector{E}
     const U::Matrix{E}
     const LU::L
-    const tx::ModelKit.TaylorVector{4,E}
-    const tp::ModelKit.TaylorVector{4,E}
-    const tx1::ModelKit.TaylorVector{1,E}
-    const tx2::ModelKit.TaylorVector{2,E}
-    const tx3::ModelKit.TaylorVector{3,E}
-    const tp_lin::ModelKit.TaylorVector{2,E}
-    const tp_slope_key::Base.RefValue{Tuple{ComplexF64,ComplexF64,Bool,Int}}
+    const tx::ModelKit.TaylorVector{4, E}
+    const tp::ModelKit.TaylorVector{4, E}
+    const tx1::ModelKit.TaylorVector{1, E}
+    const tx2::ModelKit.TaylorVector{2, E}
+    const tx3::ModelKit.TaylorVector{3, E}
+    const tp_lin::ModelKit.TaylorVector{2, E}
+    const tp_slope_key::Base.RefValue{Tuple{ComplexF64, ComplexF64, Bool, Int}}
     const aux::Any
     at_f64::Float64
 end
@@ -318,13 +335,15 @@ _update_ext_log_ratios!(L::Vector{E}, ::AbstractSolverHomotopy) where {E} = L
 function Extended{E}(H::AbstractSolverHomotopy, m::Integer, n::Integer) where {E}
     mi, ni = Int(m), Int(n)
     np = homotopy_param_dim(H)
-    Extended(zeros(E, ni), zeros(E, ni), zeros(E, ni),
+    return Extended(
+        zeros(E, ni), zeros(E, ni), zeros(E, ni),
         zeros(E, np), _extended_log_ratios(E, H), zeros(E, mi), zeros(E, mi, ni),
         extended_lu(E, mi, ni), ModelKit.TaylorVector{4}(E, ni), ModelKit.TaylorVector{4}(E, np),
         ModelKit.TaylorVector{1}(E, ni), ModelKit.TaylorVector{2}(E, ni),
         ModelKit.TaylorVector{3}(E, ni), ModelKit.TaylorVector{2}(E, np),
         Ref((ComplexF64(NaN, NaN), ComplexF64(NaN, NaN), false, 0)),
-        make_extended_aux(E, H), 0.0)
+        make_extended_aux(E, H), 0.0
+    )
 end
 Extended{E}(H::AbstractSolverHomotopy, n::Integer) where {E} = Extended{E}(H, n, n)
 
@@ -332,14 +351,14 @@ Extended{E}(H::AbstractSolverHomotopy, n::Integer) where {E} = Extended{E}(H, n,
 const DEESC_INITIAL = 8
 const DEESC_MAX = 512
 const DEESC_CONTRACTION = 0.05
-const DEESC_DD_COND = 1e8
-const DEESC_QD_COND = 1e22
+const DEESC_DD_COND = 1.0e8
+const DEESC_QD_COND = 1.0e22
 
 # Rule A precision escalation thresholds (4-5 decades above DEESC_*_COND for hysteresis)
-const COND_ESCALATE_DD = 1e12
-const COND_ESCALATE_QD = 1e27
+const COND_ESCALATE_DD = 1.0e12
+const COND_ESCALATE_QD = 1.0e27
 # Guard on DD-RHS mixed Taylor predictor in QUAD_DOUBLE: beyond κ ≈ 1e12 even κ³·ε_DD ≳ 1
-const QD_MIXED_TAYLOR_COND = 1e12
+const QD_MIXED_TAYLOR_COND = 1.0e12
 
 # Per-path history for the matrix-invariant regular tracker (allocated lazily).
 # Keeps determinant, Hadamard row-norm-squared, and W-probe state across retries
@@ -372,25 +391,29 @@ mutable struct _QRDetProj
 end
 
 function _QRDetProj(m::Int, n::Int)
-    _QRDetProj(m, n,
+    return _QRDetProj(
+        m, n,
         Matrix{Float64}(undef, n, m), Matrix{Float64}(undef, n, m),
         ones(Float64, m), zeros(Int, m), 0,
         Vector{Float64}(undef, m), Vector{Float64}(undef, m),
         Matrix{Float64}(undef, n, n), Matrix{Float64}(undef, n, n),
-        Matrix{ComplexF64}(undef, n, n), SplitLU(n), false)
+        Matrix{ComplexF64}(undef, n, n), SplitLU(n), false
+    )
 end
 
 function Base.copy(q::_QRDetProj)
-    _QRDetProj(q.m, q.n, copy(q.Qr), copy(q.Qi), copy(q.rs), copy(q.rs_exp), q.rs_exp_sum,
+    return _QRDetProj(
+        q.m, q.n, copy(q.Qr), copy(q.Qi), copy(q.rs), copy(q.rs_exp), q.rs_exp_sum,
         similar(q.br), similar(q.bi), similar(q.Mr), similar(q.Mi), similar(q.M),
-        SplitLU(q.n), q.valid)
+        SplitLU(q.n), q.valid
+    )
 end
 
 mutable struct _RegularHistory
     last_h::Float64
     signature::Vector{ComplexF64}
     update::Vector{ComplexF64}
-    fixed::Union{Nothing,_FixedProbe}
+    fixed::Union{Nothing, _FixedProbe}
     # Universal matrix-invariant determinant & triggered-probe state (zero-alloc, zero-log fast path)
     det_has_curr::Bool
     det_has_past::Bool
@@ -428,19 +451,22 @@ mutable struct _RegularHistory
     had_has_ppast::Bool
     had_has_trial::Bool
     u_probe::Vector{ComplexF64}
-    qr_proj::Union{Nothing,_QRDetProj}
+    qr_proj::Union{Nothing, _QRDetProj}
 end
 
 function _RegularHistory()
-    _RegularHistory(0.0, ComplexF64[], ComplexF64[], nothing,
+    return _RegularHistory(
+        0.0, ComplexF64[], ComplexF64[], nothing,
         false, false, false, 1.0, 0.0, 1.0, 0, 1.0, 0.0, 1.0, 0, 1.0, 0, 0.0,
         1.0, 0.0, 1.0, 0, false, 0,
         false, false, 0, false, false,
         Float64[], Float64[], Float64[], Float64[], Float64[],
-        false, false, false, false, ComplexF64[], nothing)
+        false, false, false, false, ComplexF64[], nothing
+    )
 end
 
-Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), copy(p.update),
+Base.copy(p::_RegularHistory) = _RegularHistory(
+    p.last_h, copy(p.signature), copy(p.update),
     isnothing(p.fixed) ? nothing : copy(p.fixed),
     p.det_has_curr, p.det_has_past, p.det_has_slope,
     p.det_curr_r, p.det_curr_i, p.det_curr_a2, p.det_curr_e,
@@ -452,7 +478,8 @@ Base.copy(p::_RegularHistory) = _RegularHistory(p.last_h, copy(p.signature), cop
     copy(p.had_curr), copy(p.had_past), copy(p.had_ppast), copy(p.had_trial), copy(p.had_buf),
     p.had_has_curr, p.had_has_past, p.had_has_ppast, p.had_has_trial,
     ComplexF64[],
-    isnothing(p.qr_proj) ? nothing : copy(p.qr_proj))
+    isnothing(p.qr_proj) ? nothing : copy(p.qr_proj)
+)
 
 function _reset_history!(p::_RegularHistory)
     p.last_h = 0.0
@@ -488,7 +515,7 @@ function _reset_history!(p::_RegularHistory)
     p.had_has_ppast = false
     p.had_has_trial = false
     p.qr_proj === nothing || (p.qr_proj.valid = false)
-    nothing
+    return nothing
 end
 
 # Mutable tracking progress and checkpoint state for `drive_line` (replaces positional
@@ -527,11 +554,13 @@ mutable struct TrackState
     chk_t2::Float64
     chk_x1::Vector{ComplexF64}
     chk_x2::Vector{ComplexF64}
-    history::Union{Nothing,_RegularHistory}
+    history::Union{Nothing, _RegularHistory}
 end
 TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
-    TrackState(x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
-        β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing)
+    TrackState(
+    x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
+    β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing
+)
 
 _path_steps(st::TrackState) = st.accepted + st.rejected
 _path_steps(r::PathResult) = r.accepted_steps + r.rejected_steps
@@ -568,7 +597,7 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
     st.chk_t2 = NaN
     p = st.history
     p !== nothing && _reset_history!(p)
-    st
+    return st
 end
 
 @inline function _clear_trial_state!(st::TrackState)
@@ -579,17 +608,19 @@ end
     p.had_has_trial = false
     p.probe_pending_arm = false
     p.probe_keep_armed = false
-    nothing
+    return nothing
 end
 
 @inline function copy_track_state(st::TrackState, Δt::Float64 = st.Δt)
-    TrackState(copy(st.x), st.r, Δt, st.factorizations, st.solves, st.accepted, st.rejected,
+    return TrackState(
+        copy(st.x), st.r, Δt, st.factorizations, st.solves, st.accepted, st.rejected,
         st.successes, st.failures, st.last_change, st.stalls, st.start_clock, st.t,
         st.mixed_predictor, st.clean_steps, st.deesc_threshold, st.last_deesc, st.β_eff,
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,
         st.dd_steps, st.qd_steps, st.cost_units, st.step_mark, st.t_win_prev, st.t_win_cur,
         st.chk_t1, st.chk_t2,
-        copy(st.chk_x1), copy(st.chk_x2), st.history === nothing ? nothing : copy(st.history))
+        copy(st.chk_x1), copy(st.chk_x2), st.history === nothing ? nothing : copy(st.history)
+    )
 end
 
 @inline function step_growth_factor(iters::Int, Θ::Float64, opts::TrackerOptions)
@@ -597,14 +628,16 @@ end
         return (2.0, 1.15)
     elseif iters == 2 && isfinite(Θ) && Θ < 0.05
         # For 3rd-order predictor, Θ ∝ h⁴ => safe scale ~ (0.1 / Θ)^(1/4)
-        return (clamp(sqrt(sqrt(0.1 / max(Θ, 1e-6))), 1.0, 2.0), 1.1)
+        return (clamp(sqrt(sqrt(0.1 / max(Θ, 1.0e-6))), 1.0, 2.0), 1.1)
     else
         return (0.0, 1.0)
     end
 end
 
-@inline function apply_f64_step_growth!(st::TrackState, iters::Int, Θ::Float64,
-        opts::TrackerOptions)
+@inline function apply_f64_step_growth!(
+        st::TrackState, iters::Int, Θ::Float64,
+        opts::TrackerOptions
+    )
     fac, β_mult = step_growth_factor(iters, Θ, opts)
     if fac > 0.0
         st.Δt = min(1.0, st.Δt * fac)
@@ -615,7 +648,7 @@ end
         st.successes = 0
         st.β_eff < opts.β_τ && (st.β_eff = min(opts.β_τ, st.β_eff * 1.08))
     end
-    nothing
+    return nothing
 end
 
 # Lightweight double-double residual buffers for F64_DD_RESIDUAL (avoids allocating the
@@ -630,8 +663,10 @@ mutable struct DDResidualBuf
 end
 function DDResidualBuf(H::AbstractSolverHomotopy, m::Integer, n::Integer)
     np = homotopy_param_dim(H)
-    DDResidualBuf(zeros(ComplexDF64, Int(n)), zeros(ComplexDF64, np), zeros(ComplexDF64, Int(m)),
-        _extended_log_ratios(ComplexDF64, H), make_extended_aux(ComplexDF64, H), 0.0)
+    return DDResidualBuf(
+        zeros(ComplexDF64, Int(n)), zeros(ComplexDF64, np), zeros(ComplexDF64, Int(m)),
+        _extended_log_ratios(ComplexDF64, H), make_extended_aux(ComplexDF64, H), 0.0
+    )
 end
 DDResidualBuf(H::AbstractSolverHomotopy, n::Integer) = DDResidualBuf(H, n, n)
 
@@ -648,19 +683,19 @@ struct _FixedFloat64 end
 @inline Base.getindex(::_FixedFloat64) = F64
 @inline function Base.setindex!(::_FixedFloat64, level::Int)
     level == F64 || _extended_tracking_disabled()
-    level
+    return level
 end
 @noinline _extended_tracking_disabled() =
     throw(ArgumentError("Use the adaptive Wasm build for higher precision"))
 const _PrecisionState = EXTENDED_TRACKING ? Base.RefValue{Int} : _FixedFloat64
-const _ResidualStorage = EXTENDED_TRACKING ? Base.RefValue{Union{Nothing,DDResidualBuf}} : Nothing
+const _ResidualStorage = EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, DDResidualBuf}} : Nothing
 const _DDStorage = EXTENDED_TRACKING ?
-    Base.RefValue{Union{Nothing,Extended{ComplexDF64,SolverDDLA}}} : Nothing
-const _QDBuffer = Extended{ComplexQD,SolverExtLA{ComplexQD}}
+    Base.RefValue{Union{Nothing, Extended{ComplexDF64, SolverDDLA}}} : Nothing
+const _QDBuffer = Extended{ComplexQD, SolverExtLA{ComplexQD}}
 const _QDStorage = !EXTENDED_TRACKING ? Nothing :
-    WASM_BUILD ? Base.RefValue{Union{Nothing,_QDBuffer}} : Base.RefValue{Any}
+    WASM_BUILD ? Base.RefValue{Union{Nothing, _QDBuffer}} : Base.RefValue{Any}
 
-mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
+mutable struct Tracker{H <: AbstractSolverHomotopy, Seg, L, Tag}
     const homotopy::H
     const seg::Seg
     const options::TrackerOptions{Tag}
@@ -677,10 +712,10 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     # problem scale sᵢ for `floor = :start_set`, see `set_scale!`
     const s::Vector{Float64}
     # Taylor coefficients of the path at the accepted point: row k+1 holds x_k
-    const tx::ModelKit.TaylorVector{4,ComplexF64}
-    const tx1::ModelKit.TaylorVector{1,ComplexF64}
-    const tx2::ModelKit.TaylorVector{2,ComplexF64}
-    const tx3::ModelKit.TaylorVector{3,ComplexF64}
+    const tx::ModelKit.TaylorVector{4, ComplexF64}
+    const tx1::ModelKit.TaylorVector{1, ComplexF64}
+    const tx2::ModelKit.TaylorVector{2, ComplexF64}
+    const tx3::ModelKit.TaylorVector{3, ComplexF64}
     # trust region τ (pole distance) at the accepted point
     const τ::Base.RefValue{Float64}
     # extended-precision buffers, allocated lazily on first use of each rung.
@@ -699,20 +734,20 @@ end
 # homotopy leaves the tracker eligible for the regular batch kernels.
 can_batch_track(T::Tracker) = T.LU isa SolverLU && can_batch_track(T.homotopy, T.options)
 function _can_batch_track(Ts)
-    can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
+    return can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
 end
 
 function dd_res_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.dd_res[]
     b !== nothing && return b
-    T.dd_res[] = DDResidualBuf(T.homotopy, length(T.u), length(T.x̂))
+    return T.dd_res[] = DDResidualBuf(T.homotopy, length(T.u), length(T.x̂))
 end
 function dd_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.dd_buf[]
     b !== nothing && return b
-    T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
+    return T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
 end
 @static if WASM_BUILD && EXTENDED_TRACKING
     @noinline _alloc_qd_buffer(H::AbstractSolverHomotopy, m::Int, n::Int)::_QDBuffer =
@@ -725,7 +760,7 @@ function qd_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.qd_buf[]
     b !== nothing && return b
-    @static if WASM_BUILD && EXTENDED_TRACKING
+    return @static if WASM_BUILD && EXTENDED_TRACKING
         T.qd_buf[] = _alloc_qd_buffer(T.homotopy, length(T.u), length(T.x̂))
     else
         T.qd_buf[] = Base.inferencebarrier(_alloc_qd_buffer)(T.homotopy, length(T.u), length(T.x̂))
@@ -743,7 +778,7 @@ function _refresh_tracker_log_ratios!(T::Tracker)
     b_dd !== nothing && _update_ext_log_ratios!(b_dd.L, H)
     b_qd = T.qd_buf[]
     b_qd !== nothing && Base.inferencebarrier(_refresh_qd_log_ratios!)(b_qd, H)
-    nothing
+    return nothing
 end
 
 # the precision of Jacobian, LU and Taylor coefficients of a rung, as in `MAX_LEVEL`
@@ -782,7 +817,8 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
     options.max_cost_units ≥ 1 || throw(ArgumentError("max_cost_units must be ≥ 1"))
     options.mode in (:main, :endgame_sampler, :chart) ||
         throw(ArgumentError("mode must be :main, :endgame_sampler or :chart, got :$(options.mode)"))
-    Tracker(H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
+    return Tracker(
+        H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
         zeros(ComplexF64, m, n), _tracker_factorization(H, m, n, options.factorization),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
@@ -792,7 +828,8 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
-        TrackState(zeros(ComplexF64, n), 0.0))
+        TrackState(zeros(ComplexF64, n), 0.0)
+    )
 end
 
 """
@@ -809,7 +846,7 @@ function compute_scale!(s::Vector{Float64}, starts)
     v = Vector{Float64}(undef, k)
     hi_idx = max(1, k - min(k ÷ 50, 3))
     @inbounds for i in eachindex(s)
-        for j = 1:k
+        for j in 1:k
             x = starts[j]
             i == 1 && _check_start(x, length(s))
             v[j] = Float64(abs(x[i]))
@@ -819,7 +856,7 @@ function compute_scale!(s::Vector{Float64}, starts)
         # Exclude numerical-zero coordinates from invariant coordinate hyperplanes (e.g.
         # z = 0 on >50% of start solutions), while staying exactly scale-invariant under
         # xᵢ ↦ dᵢ xᵢ and immune to up to 3 upper outliers when k ≥ 50.
-        thr = 1e-12 * v_hi
+        thr = 1.0e-12 * v_hi
         lo = 1
         if thr > 0.0
             while lo ≤ k && v[lo] ≤ thr
@@ -831,12 +868,12 @@ function compute_scale!(s::Vector{Float64}, starts)
         mid = lo + (m - 1) ÷ 2
         s[i] = isodd(m) ? v[mid] : (v[mid] + v[mid + 1]) / 2
     end
-    s
+    return s
 end
 
 function set_scale!(T::Tracker, @nospecialize(starts))
     _start_scale!(T.s, T.homotopy, starts)
-    T
+    return T
 end
 
 # A coordinate that vanishes on all start points is only zero up to rounding errors of the size
@@ -844,14 +881,14 @@ end
 # point. Then its weight is at least `scale_floor` times the norm of the point, as in version 2,
 # where this bound holds for all coordinates. Here coordinates may have different units.
 # A moving slice mixes the coordinates, so different units are not possible there.
-_noise_level(H) = unwrap_homotopy(H) isa AbstractSubspaceHomotopy ? 1e-8 : 1e-12
+_noise_level(H) = unwrap_homotopy(H) isa AbstractSubspaceHomotopy ? 1.0e-8 : 1.0e-12
 
 function _replace_noise_scales!(s::Vector{Float64}, level::Float64)
     m = maximum(s; init = 0.0)
     for i in eachindex(s)
         s[i] <= level * m && (s[i] = m)
     end
-    s
+    return s
 end
 
 _start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
@@ -859,9 +896,11 @@ _start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
 
 # Update Mᵢ with the accepted point x and recompute the weights. A coordinate whose weight
 # is zero gets the largest weight of the others (or 1).
-@inline function _update_weights!(M::Vector{Float64}, w::Vector{Float64}, x::AbstractVector,
+@inline function _update_weights!(
+        M::Vector{Float64}, w::Vector{Float64}, x::AbstractVector,
         s::Vector{Float64}, opts::TrackerOptions,
-        inv_w::Union{Nothing,Vector{Float64}} = nothing)
+        inv_w::Union{Nothing, Vector{Float64}} = nothing
+    )
     δ = opts.scale_floor
     use_start = opts.floor === :start_set
     wmax = 0.0
@@ -894,7 +933,7 @@ _start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
             end
         end
     end
-    w
+    return w
 end
 
 update_weights!(T::Tracker, x) = _update_weights!(T.M, T.w, x, T.s, T.options)
@@ -905,7 +944,7 @@ update_weights!(T::Tracker, x) = _update_weights!(T.M, T.w, x, T.s, T.options)
         a = abs(v[i]) / w[i]
         m = max(m, a)
     end
-    m
+    return m
 end
 
 # Branchless SIMD-friendly scaled squared-norm fast path in the normal Float64 window
@@ -919,6 +958,5 @@ function weighted_norm(v, w)
         sr, si = real(vi) / wi, imag(vi) / wi
         nrm2 = max(nrm2, muladd(sr, sr, si * si))
     end
-    (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(v, w)
+    return (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(v, w)
 end
-

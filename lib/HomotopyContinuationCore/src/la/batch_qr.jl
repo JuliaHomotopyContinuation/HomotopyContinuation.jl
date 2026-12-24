@@ -3,9 +3,9 @@
 
 using ModelKit: op_muladd
 
-@inline function _rmul_vec(a::ComplexVec{W}, d::NTuple{W,Float64}) where {W}
+@inline function _rmul_vec(a::ComplexVec{W}, d::NTuple{W, Float64}) where {W}
     ar, ai = a.r, a.i
-    ComplexVec{W}(
+    return ComplexVec{W}(
         ntuple(w -> @inbounds(ar[w] * d[w]), Val(W)),
         ntuple(w -> @inbounds(ai[w] * d[w]), Val(W)),
     )
@@ -14,17 +14,25 @@ end
 @static if !WASM_BUILD
     # 2-lane NEON conjugate multiply-add: `conj(a) * b + c`
     @inline function _fcmadd2(ar::_V2, ai::_V2, br::_V2, bi::_V2, cr::_V2, ci::_V2)
-        nr = (muladd(ar[1], br[1], muladd(ai[1], bi[1], cr[1])),
-              muladd(ar[2], br[2], muladd(ai[2], bi[2], cr[2])))
-        ni = (muladd(ar[1], bi[1], muladd(-ai[1], br[1], ci[1])),
-              muladd(ar[2], bi[2], muladd(-ai[2], br[2], ci[2])))
+        nr = (
+            muladd(ar[1], br[1], muladd(ai[1], bi[1], cr[1])),
+            muladd(ar[2], br[2], muladd(ai[2], bi[2], cr[2])),
+        )
+        ni = (
+            muladd(ar[1], bi[1], muladd(-ai[1], br[1], ci[1])),
+            muladd(ar[2], bi[2], muladd(-ai[2], br[2], ci[2])),
+        )
         (nr, ni)
     end
     @inline function _fmadd2(ar::_V2, ai::_V2, br::_V2, bi::_V2, cr::_V2, ci::_V2)
-        nr = (muladd(ar[1], br[1], muladd(-ai[1], bi[1], cr[1])),
-              muladd(ar[2], br[2], muladd(-ai[2], bi[2], cr[2])))
-        ni = (muladd(ar[1], bi[1], muladd(ai[1], br[1], ci[1])),
-              muladd(ar[2], bi[2], muladd(ai[2], br[2], ci[2])))
+        nr = (
+            muladd(ar[1], br[1], muladd(-ai[1], bi[1], cr[1])),
+            muladd(ar[2], br[2], muladd(-ai[2], bi[2], cr[2])),
+        )
+        ni = (
+            muladd(ar[1], bi[1], muladd(ai[1], br[1], ci[1])),
+            muladd(ar[2], bi[2], muladd(ai[2], br[2], ci[2])),
+        )
         (nr, ni)
     end
     @inline function _csub2(ar::_V2, ai::_V2, br::_V2, bi::_V2)
@@ -54,33 +62,37 @@ end
 function BatchQR{W}(m::Int, n::Int; equilibrate::Bool = m == n) where {W}
     m >= n >= 0 || throw(ArgumentError("BatchQR requires m >= n >= 0, got ($m, $n)"))
     z = zero(ComplexVec{W})
-    BatchQR{W}(m, n, equilibrate, fill(z, m, n), fill(z, n), zeros(Float64, W, n),
+    return BatchQR{W}(
+        m, n, equilibrate, fill(z, m, n), fill(z, n), zeros(Float64, W, n),
         fill(z, 1), fill(z, m), fill(z, 10), ones(Float64, W, m),
-        zeros(Float64, W), zeros(Float64, W), fill(false, W))
+        zeros(Float64, W), zeros(Float64, W), fill(false, W)
+    )
 end
 
-@inline function _batch_qr_apply_vec!(M::Matrix{ComplexVec{W}}, v::AbstractVector{ComplexVec{W}},
-        k::Int, m::Int, tk::ComplexVec{W}) where {W}
-    @inbounds begin
+@inline function _batch_qr_apply_vec!(
+        M::Matrix{ComplexVec{W}}, v::AbstractVector{ComplexVec{W}},
+        k::Int, m::Int, tk::ComplexVec{W}
+    ) where {W}
+    return @inbounds begin
         s = v[k]
-        for i = (k + 1):m
+        for i in (k + 1):m
             s = op_muladd(conj(M[i, k]), v[i], s)
         end
         wv = _cmul_vec(tk, s)
         v[k] = v[k] - wv
-        for i = (k + 1):m
+        for i in (k + 1):m
             v[i] = _fnmadd(M[i, k], wv, v[i])
         end
     end
 end
 
 @noinline function _batch_qr_reflector_lane_safe!(
-    raw, raw_tau, invd, raw_iv1, ok, k::Int, m::Int, w::Int, W::Int,
-)
+        raw, raw_tau, invd, raw_iv1, ok, k::Int, m::Int, w::Int, W::Int,
+    )
     wi = W + w
     @inbounds begin
         mmax = 0.0
-        for i = k:m
+        for i in k:m
             v = max(abs(raw[w, i, k]), abs(raw[wi, i, k]))
             if !isfinite(v)
                 ok[w] = false
@@ -98,16 +110,16 @@ end
         end
         sh = -exponent(mmax)
         s = 0.0
-        for i = k:m
+        for i in k:m
             rr = ldexp(raw[w, i, k], sh); ii = ldexp(raw[wi, i, k], sh)
             s = muladd(rr, rr, muladd(ii, ii, s))
         end
         β_s, iv1r, iv1i, tr, ti, inv_β_s =
             _householder_step_f64(ldexp(raw[w, k, k], sh), ldexp(raw[wi, k, k], sh), sqrt(s))
-        for i = (k + 1):m
+        for i in (k + 1):m
             rr = ldexp(raw[w, i, k], sh); ii = ldexp(raw[wi, i, k], sh)
-            raw[w, i, k]  = muladd(rr, iv1r, -ii * iv1i)
-            raw[wi, i, k] = muladd(rr, iv1i,  ii * iv1r)
+            raw[w, i, k] = muladd(rr, iv1r, -ii * iv1i)
+            raw[wi, i, k] = muladd(rr, iv1i, ii * iv1r)
         end
         β = ldexp(β_s, -sh); inv_β = ldexp(inv_β_s, sh)
         if !isfinite(β) || !isfinite(inv_β)
@@ -120,7 +132,7 @@ end
         raw_tau[w, k] = tr; raw_tau[wi, k] = ti; invd[w, k] = inv_β
         raw_iv1[w, 1] = 1.0; raw_iv1[wi, 1] = 0.0
     end
-    nothing
+    return nothing
 end
 
 @static if !WASM_BUILD
@@ -128,24 +140,24 @@ end
 
     # Apply single reflector k (in col k of M) to columns j_lo:j_hi of M using zero-spill 2-lane NEON.
     @noinline function _qr_apply_cols_2l!(
-        M::Matrix{ComplexVec8}, τ::Vector{ComplexVec8},
-        k::Int, j_lo::Int, j_hi::Int, m::Int,
-    )
+            M::Matrix{ComplexVec8}, τ::Vector{ComplexVec8},
+            k::Int, j_lo::Int, j_hi::Int, m::Int,
+        )
         j_lo > j_hi && return nothing
         GC.@preserve M τ begin
             pM = Ptr{Float64}(pointer(M))
             pTau = Ptr{Float64}(pointer(τ)) + ((k - 1) << 7)
             col_bytes = m << 7
             pk0 = pM + (k - 1) * col_bytes + ((k - 1) << 7)
-            for h = 0:3
+            for h in 0:3
                 hoff = h << 4
                 tr, ti = _load_c2(pTau + hoff)
                 pk = pk0 + hoff
                 pj = pM + (j_lo - 1) * col_bytes + ((k - 1) << 7) + hoff
-                for _ = j_lo:j_hi
+                for _ in j_lo:j_hi
                     sr, si = _load_c2(pj)
                     qu = pk + 128; qa = pj + 128
-                    for _ = (k + 1):m
+                    for _ in (k + 1):m
                         ur, ui = _load_c2(qu)
                         ar, ai = _load_c2(qa)
                         sr, si = _fcmadd2(ur, ui, ar, ai, sr, si)
@@ -156,7 +168,7 @@ end
                     a0r, a0i = _csub2(a0r, a0i, wr, wi)
                     _store_c2(pj, a0r, a0i)
                     qu = pk + 128; qa = pj + 128
-                    for _ = (k + 1):m
+                    for _ in (k + 1):m
                         ur, ui = _load_c2(qu)
                         ar, ai = _load_c2(qa)
                         ar, ai = _fnmadd2(ur, ui, wr, wi, ar, ai)
@@ -172,9 +184,9 @@ end
 
     # Build packed 10-entry lower-triangular 4×4 compact-WY T for panel j0..j0+3.
     @noinline function _qr_build_T4_2l!(
-        T::Vector{ComplexVec8}, M::Matrix{ComplexVec8}, τ::Vector{ComplexVec8},
-        j0::Int, m::Int,
-    )
+            T::Vector{ComplexVec8}, M::Matrix{ComplexVec8}, τ::Vector{ComplexVec8},
+            j0::Int, m::Int,
+        )
         GC.@preserve T M τ begin
             pT = Ptr{Float64}(pointer(T))
             pM = Ptr{Float64}(pointer(M))
@@ -184,7 +196,7 @@ end
             pY1 = pY0 + col_bytes
             pY2 = pY1 + col_bytes
             pY3 = pY2 + col_bytes
-            for h = 0:3
+            for h in 0:3
                 hoff = h << 4
                 t11r, t11i = _load_c2(pTau + hoff)
                 t22r, t22i = _load_c2(pTau + 128 + hoff)
@@ -210,7 +222,7 @@ end
                 q1 = pY1 + 512 + hoff
                 q2 = pY2 + 512 + hoff
                 q3 = pY3 + 512 + hoff
-                for _ = (j0 + 4):m
+                for _ in (j0 + 4):m
                     a0r, a0i = _load_c2(q0)
                     a1r, a1i = _load_c2(q1)
                     a2r, a2i = _load_c2(q2)
@@ -250,14 +262,14 @@ end
                 t43r, t43i = _cmul2(nt44r, nt44i, sr, si)
 
                 pt = pT + hoff
-                _store_c2(pt,        t11r, t11i)
-                _store_c2(pt + 128,  t21r, t21i)
-                _store_c2(pt + 256,  t22r, t22i)
-                _store_c2(pt + 384,  t31r, t31i)
-                _store_c2(pt + 512,  t32r, t32i)
-                _store_c2(pt + 640,  t33r, t33i)
-                _store_c2(pt + 768,  t41r, t41i)
-                _store_c2(pt + 896,  t42r, t42i)
+                _store_c2(pt, t11r, t11i)
+                _store_c2(pt + 128, t21r, t21i)
+                _store_c2(pt + 256, t22r, t22i)
+                _store_c2(pt + 384, t31r, t31i)
+                _store_c2(pt + 512, t32r, t32i)
+                _store_c2(pt + 640, t33r, t33i)
+                _store_c2(pt + 768, t41r, t41i)
+                _store_c2(pt + 896, t42r, t42i)
                 _store_c2(pt + 1024, t43r, t43i)
                 _store_c2(pt + 1152, t44r, t44i)
             end
@@ -267,9 +279,9 @@ end
 
     # Apply (I - Y T Y^H) from panel j0..j0+3 to trailing columns (j0+4):n using zero-spill 2-lane NEON.
     @noinline function _qr_apply_wy4_2l!(
-        M::Matrix{ComplexVec8}, T::Vector{ComplexVec8},
-        j0::Int, m::Int, n::Int,
-    )
+            M::Matrix{ComplexVec8}, T::Vector{ComplexVec8},
+            j0::Int, m::Int, n::Int,
+        )
         j_start = j0 + 4
         j_start > n && return nothing
         GC.@preserve M T begin
@@ -280,7 +292,7 @@ end
             pY1 = pY0 + col_bytes
             pY2 = pY1 + col_bytes
             pY3 = pY2 + col_bytes
-            for h = 0:3
+            for h in 0:3
                 hoff = h << 4
                 pt = pT + hoff
                 py0 = pY0 + hoff; py1 = pY1 + hoff; py2 = pY2 + hoff; py3 = pY3 + hoff
@@ -321,7 +333,7 @@ end
                     # Pass 1 bottom rows: Z += Y_bot^H * A_bot
                     q0 = py0 + 512; q1 = py1 + 512; q2 = py2 + 512; q3 = py3 + 512
                     qa = pA + 512; qb = pB + 512
-                    for _ = j_start:m
+                    for _ in j_start:m
                         ar, ai = _load_c2(qa)
                         br, bi = _load_c2(qb)
                         yr, yi = _load_c2(q0)
@@ -406,7 +418,7 @@ end
                     # Pass 2 bottom rows: A_bot -= Y_bot * W
                     q0 = py0 + 512; q1 = py1 + 512; q2 = py2 + 512; q3 = py3 + 512
                     qa = pA + 512; qb = pB + 512
-                    for _ = j_start:m
+                    for _ in j_start:m
                         ar, ai = _load_c2(qa)
                         br, bi = _load_c2(qb)
                         yr, yi = _load_c2(q0)
@@ -440,7 +452,7 @@ end
                     yr, yi = _load_c2(py2 + 384); z2r, z2i = _fcmadd2(yr, yi, a3r, a3i, a2r, a2i)
                     z3r, z3i = a3r, a3i
                     q0 = py0 + 512; q1 = py1 + 512; q2 = py2 + 512; q3 = py3 + 512; qa = pA + 512
-                    for _ = j_start:m
+                    for _ in j_start:m
                         ar, ai = _load_c2(qa)
                         yr, yi = _load_c2(q0); z0r, z0i = _fcmadd2(yr, yi, ar, ai, z0r, z0i)
                         yr, yi = _load_c2(q1); z1r, z1i = _fcmadd2(yr, yi, ar, ai, z1r, z1i)
@@ -472,7 +484,7 @@ end
                     ar, ai = _csub2(ar, ai, w3r, w3i); _store_c2(pA + 384, ar, ai)
 
                     q0 = py0 + 512; q1 = py1 + 512; q2 = py2 + 512; q3 = py3 + 512; qa = pA + 512
-                    for _ = j_start:m
+                    for _ in j_start:m
                         ar, ai = _load_c2(qa)
                         yr, yi = _load_c2(q0); ar, ai = _fnmadd2(yr, yi, w0r, w0i, ar, ai)
                         yr, yi = _load_c2(q1); ar, ai = _fnmadd2(yr, yi, w1r, w1i, ar, ai)
@@ -489,8 +501,8 @@ end
 
     # Zero-spill 2-lane NEON `batch_ldiv!` for `BatchQR{8}` (row-scale + Q^H b + orth_res + R \ b).
     @noinline function _batch_qr_ldiv_2l!(
-        X::Vector{ComplexVec8}, F::BatchQR{8}, B::Vector{ComplexVec8},
-    )
+            X::Vector{ComplexVec8}, F::BatchQR{8}, B::Vector{ComplexVec8},
+        )
         m, n, M, τ, invd, bbuf, rs = F.m, F.n, F.M, F.τ, F.invd, F.bbuf, F.row_scale
         GC.@preserve X B M τ invd bbuf rs begin
             pX = Ptr{Float64}(pointer(X))
@@ -501,11 +513,11 @@ end
             pBuf = Ptr{Float64}(pointer(bbuf))
             pRs = Ptr{Float64}(pointer(rs))
             col_bytes = m << 7
-            for h = 0:3
+            for h in 0:3
                 hoff = h << 4
                 # Scale RHS into bbuf
                 pb = pB + hoff; pq = pBuf + hoff; pr = pRs + hoff
-                for _ = 1:m
+                for _ in 1:m
                     br, bi = _load_c2(pb)
                     sc = unsafe_load(Ptr{_V2}(pr))
                     br, bi = _rmul2(br, bi, sc)
@@ -516,11 +528,11 @@ end
                 pk_col = pM + hoff
                 pt = pTau + hoff
                 pb_k = pBuf + hoff
-                for k = 1:n
+                for k in 1:n
                     sr, si = _load_c2(pb_k)
                     qu = pk_col + (k << 7) # M[k+1, k]
                     qb = pb_k + 128
-                    for _ = (k + 1):m
+                    for _ in (k + 1):m
                         ur, ui = _load_c2(qu)
                         br, bi = _load_c2(qb)
                         sr, si = _fcmadd2(ur, ui, br, bi, sr, si)
@@ -533,7 +545,7 @@ end
                     _store_c2(pb_k, b0r, b0i)
                     qu = pk_col + (k << 7)
                     qb = pb_k + 128
-                    for _ = (k + 1):m
+                    for _ in (k + 1):m
                         ur, ui = _load_c2(qu)
                         br, bi = _load_c2(qb)
                         br, bi = _fnmadd2(ur, ui, wr, wi, br, bi)
@@ -543,7 +555,7 @@ end
                     pk_col += col_bytes; pt += 128; pb_k += 128
                 end
                 # Back-substitution R \ b
-                for j = n:-1:1
+                for j in n:-1:1
                     pj_off = (j - 1) << 7
                     br, bi = _load_c2(pBuf + pj_off + hoff)
                     id = unsafe_load(Ptr{_V2}(pInvd + ((j - 1) << 6) + hoff))
@@ -551,7 +563,7 @@ end
                     _store_c2(pX + pj_off + hoff, yr, yi)
                     qm = pM + (j - 1) * col_bytes + hoff
                     qb = pBuf + hoff
-                    for _ = 1:(j - 1)
+                    for _ in 1:(j - 1)
                         mr, mi = _load_c2(qm)
                         cr, ci = _load_c2(qb)
                         cr, ci = _fnmadd2(mr, mi, yr, yi, cr, ci)
@@ -562,9 +574,9 @@ end
             end
         end
         raw_b = reinterpret(reshape, Float64, bbuf)
-        @inbounds for w = 1:8
+        @inbounds for w in 1:8
             ores = 0.0; wi = 8 + w
-            for i = (n + 1):m
+            for i in (n + 1):m
                 v = hypot(raw_b[w, i], raw_b[wi, i])
                 ores = max(ores, v)
             end
@@ -575,20 +587,20 @@ end
 end
 
 @inline function _batch_qr_reflector_col!(
-    F::BatchQR{W}, raw, raw_tau, raw_iv1, k::Int,
-) where {W}
+        F::BatchQR{W}, raw, raw_tau, raw_iv1, k::Int,
+    ) where {W}
     m, M, invd, norm2, ok = F.m, F.M, F.invd, F.norm2, F.nonsingular
     @inbounds begin
         fill!(norm2, 0.0)
-        for i = k:m
-            @simd ivdep for w = 1:W
+        for i in k:m
+            @simd ivdep for w in 1:W
                 rr = raw[w, i, k]; ii = raw[W + w, i, k]
                 norm2[w] = muladd(rr, rr, muladd(ii, ii, norm2[w]))
             end
         end
-        for w = 1:W
+        for w in 1:W
             s = norm2[w]
-            if 1e-290 < s < 1e290
+            if 1.0e-290 < s < 1.0e290
                 wi = W + w
                 β, iv1r, iv1i, tr, ti, inv_β =
                     _householder_step_f64(raw[w, k, k], raw[wi, k, k], sqrt(s))
@@ -600,11 +612,11 @@ end
             end
         end
         iv1 = F.iv1[1]
-        for i = (k + 1):m
+        for i in (k + 1):m
             M[i, k] = _cmul_vec(M[i, k], iv1)
         end
     end
-    nothing
+    return nothing
 end
 
 function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
@@ -618,8 +630,8 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
         fill!(ok, true); fill!(F.orth_res, 0.0)
         if F.equilibrate && m > 0 && n > 0
             fill!(rs, 0.0)
-            for j = 1:n, i = 1:m
-                @simd ivdep for w = 1:W
+            for j in 1:n, i in 1:m
+                @simd ivdep for w in 1:W
                     v = max(abs(raw[w, i, j]), abs(raw[W + w, i, j]))
                     rs[w, i] = max(v, rs[w, i])
                 end
@@ -627,8 +639,8 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
             for k in eachindex(rs)
                 rs[k] = _qr_row_scale(rs[k])
             end
-            for j = 1:n, i = 1:m
-                @simd ivdep for w = 1:W
+            for j in 1:n, i in 1:m
+                @simd ivdep for w in 1:W
                     raw[w, i, j] *= rs[w, i]
                     raw[W + w, i, j] *= rs[w, i]
                 end
@@ -641,7 +653,7 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
             j0 = 1
             while j0 + 3 <= n
                 k_end = j0 + 3
-                for k = j0:k_end
+                for k in j0:k_end
                     _batch_qr_reflector_col!(F, raw, raw_tau, raw_iv1, k)
                     k < k_end && _qr_apply_cols_2l!(M, τ, k, k + 1, k_end, m)
                 end
@@ -651,29 +663,29 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
                 end
                 j0 += 4
             end
-            for k = j0:n
+            for k in j0:n
                 _batch_qr_reflector_col!(F, raw, raw_tau, raw_iv1, k)
                 k < n && _qr_apply_cols_2l!(M, τ, k, k + 1, n, m)
             end
             return F
         end
 
-        for k = 1:n
+        for k in 1:n
             _batch_qr_reflector_col!(F, raw, raw_tau, raw_iv1, k)
             tk = τ[k]
             j = k + 1
             while j + 1 <= n
                 s1 = M[k, j]; s2 = M[k, j + 1]
-                for i = (k + 1):m
+                for i in (k + 1):m
                     cu = conj(M[i, k])
-                    s1 = op_muladd(cu, M[i, j],     s1)
+                    s1 = op_muladd(cu, M[i, j], s1)
                     s2 = op_muladd(cu, M[i, j + 1], s2)
                 end
                 w1 = _cmul_vec(tk, s1); w2 = _cmul_vec(tk, s2)
                 M[k, j] = M[k, j] - w1; M[k, j + 1] = M[k, j + 1] - w2
-                for i = (k + 1):m
+                for i in (k + 1):m
                     u = M[i, k]
-                    M[i, j]     = _fnmadd(u, w1, M[i, j])
+                    M[i, j] = _fnmadd(u, w1, M[i, j])
                     M[i, j + 1] = _fnmadd(u, w2, M[i, j + 1])
                 end
                 j += 2
@@ -683,12 +695,12 @@ function _factorize_batch_qr_inplace!(F::BatchQR{W}) where {W}
             end
         end
     end
-    F
+    return F
 end
 
 function batch_factorize!(F::BatchQR{W}, A::Matrix{ComplexVec{W}}) where {W}
     copyto!(F.M, A)
-    _factorize_batch_qr_inplace!(F)
+    return _factorize_batch_qr_inplace!(F)
 end
 
 function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchQR{W}, B::Vector{ComplexVec{W}}) where {W}
@@ -699,34 +711,34 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchQR{W}, B::Vector{ComplexV
     raw_B = reinterpret(reshape, Float64, B)
     raw_b = reinterpret(reshape, Float64, bbuf)
     @inbounds begin
-        for i = 1:m
-            @simd ivdep for w = 1:W
+        for i in 1:m
+            @simd ivdep for w in 1:W
                 sc = rs[w, i]
-                raw_b[w, i]     = sc * raw_B[w, i]
+                raw_b[w, i] = sc * raw_B[w, i]
                 raw_b[W + w, i] = sc * raw_B[W + w, i]
             end
         end
-        for k = 1:n
+        for k in 1:n
             _batch_qr_apply_vec!(M, bbuf, k, m, τ[k])
         end
-        for w = 1:W
+        for w in 1:W
             ores = 0.0; wi = W + w
-            for i = (n + 1):m
+            for i in (n + 1):m
                 v = hypot(raw_b[w, i], raw_b[wi, i])
                 ores = max(ores, v)
             end
             F.orth_res[w] = ores * _inv_scale(view(invd, w, :))
         end
-        for j = n:-1:1
+        for j in n:-1:1
             id = ntuple(w -> @inbounds(invd[w, j]), Val(W))
             yj = _rmul_vec(bbuf[j], id)
             X[j] = yj
-            for i = 1:(j - 1)
+            for i in 1:(j - 1)
                 bbuf[i] = _fnmadd(M[i, j], yj, bbuf[i])
             end
         end
     end
-    X
+    return X
 end
 
 function extract_lane!(dest::SplitQR, src::BatchQR{W}, w::Int) where {W}
@@ -734,65 +746,65 @@ function extract_lane!(dest::SplitQR, src::BatchQR{W}, w::Int) where {W}
     raw = reinterpret(reshape, Float64, src.M)
     raw_tau = reinterpret(reshape, Float64, src.τ)
     wi = W + w
-    @inbounds for j = 1:n, i = 1:m
+    @inbounds for j in 1:n, i in 1:m
         dest.re[i, j] = raw[w, i, j]; dest.im[i, j] = raw[wi, i, j]
     end
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         dest.τr[k] = raw_tau[w, k]; dest.τi[k] = raw_tau[wi, k]
         dest.invd[k] = src.invd[w, k]
     end
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         dest.row_scale[i] = src.row_scale[w, i]
     end
     dest.orth_res[] = src.orth_res[w]
     dest.nonsingular[] = src.nonsingular[w]
-    dest
+    return dest
 end
 
 # ---------------------------------------------------------------------------
 # Tagged non-parametric 8-wide batch wrapper
 # ---------------------------------------------------------------------------
-const BLU_SPLIT       = UInt8(1)
-const BLU_SCHUR       = UInt8(2)
-const BLU_QR          = UInt8(3)
+const BLU_SPLIT = UInt8(1)
+const BLU_SCHUR = UInt8(2)
+const BLU_QR = UInt8(3)
 const BLU_BLOCK_SCHUR = UInt8(4)
-const BLU_CONST_ROW   = UInt8(5)
-const BLU_TRI_SCHUR   = UInt8(6)
-const BLU_BANDED      = UInt8(7)
-const BLU_SLOT        = UInt8(8)  # Only the success flags are shared. Each path owns its factors.
+const BLU_CONST_ROW = UInt8(5)
+const BLU_TRI_SCHUR = UInt8(6)
+const BLU_BANDED = UInt8(7)
+const BLU_SLOT = UInt8(8)  # Only the success flags are shared. Each path owns its factors.
 
 struct BatchSolverLU
     tag::UInt8
     nonsingular::Vector{Bool}
-    split::Union{Nothing,BatchSplitLU{8}}
-    schur::Union{Nothing,BatchSchurLU{8}}
-    qr::Union{Nothing,BatchQR{8}}
-    block_schur::Union{Nothing,BatchBlockSchurLU{8}}
-    const_row::Union{Nothing,BatchConstRowSchurLU{8}}
-    tri_schur::Union{Nothing,BatchTriSchurLU{8}}
-    banded::Union{Nothing,BatchBandedLU{8}}
+    split::Union{Nothing, BatchSplitLU{8}}
+    schur::Union{Nothing, BatchSchurLU{8}}
+    qr::Union{Nothing, BatchQR{8}}
+    block_schur::Union{Nothing, BatchBlockSchurLU{8}}
+    const_row::Union{Nothing, BatchConstRowSchurLU{8}}
+    tri_schur::Union{Nothing, BatchTriSchurLU{8}}
+    banded::Union{Nothing, BatchBandedLU{8}}
 end
-BatchSolverLU(F::BatchSplitLU{8})         = BatchSolverLU(BLU_SPLIT,       F.nonsingular, F, nothing, nothing, nothing, nothing, nothing, nothing)
-BatchSolverLU(F::BatchSchurLU{8})         = BatchSolverLU(BLU_SCHUR,       F.nonsingular, nothing, F, nothing, nothing, nothing, nothing, nothing)
-BatchSolverLU(F::BatchQR{8})              = BatchSolverLU(BLU_QR,          F.nonsingular, nothing, nothing, F, nothing, nothing, nothing, nothing)
-BatchSolverLU(F::BatchBlockSchurLU{8})    = BatchSolverLU(BLU_BLOCK_SCHUR, F.nonsingular, nothing, nothing, nothing, F, nothing, nothing, nothing)
-BatchSolverLU(F::BatchConstRowSchurLU{8}) = BatchSolverLU(BLU_CONST_ROW,   F.nonsingular, nothing, nothing, nothing, nothing, F, nothing, nothing)
-BatchSolverLU(F::BatchTriSchurLU{8})      = BatchSolverLU(BLU_TRI_SCHUR,   F.nonsingular, nothing, nothing, nothing, nothing, nothing, F, nothing)
-BatchSolverLU(F::BatchBandedLU{8})        = BatchSolverLU(BLU_BANDED,      F.nonsingular, nothing, nothing, nothing, nothing, nothing, nothing, F)
-BatchSolverLU(F::BatchSolverLU)           = F
-BatchSolverLU(::Val{:slot})               = BatchSolverLU(BLU_SLOT, fill(false, 8), nothing, nothing, nothing, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchSplitLU{8}) = BatchSolverLU(BLU_SPLIT, F.nonsingular, F, nothing, nothing, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchSchurLU{8}) = BatchSolverLU(BLU_SCHUR, F.nonsingular, nothing, F, nothing, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchQR{8}) = BatchSolverLU(BLU_QR, F.nonsingular, nothing, nothing, F, nothing, nothing, nothing, nothing)
+BatchSolverLU(F::BatchBlockSchurLU{8}) = BatchSolverLU(BLU_BLOCK_SCHUR, F.nonsingular, nothing, nothing, nothing, F, nothing, nothing, nothing)
+BatchSolverLU(F::BatchConstRowSchurLU{8}) = BatchSolverLU(BLU_CONST_ROW, F.nonsingular, nothing, nothing, nothing, nothing, F, nothing, nothing)
+BatchSolverLU(F::BatchTriSchurLU{8}) = BatchSolverLU(BLU_TRI_SCHUR, F.nonsingular, nothing, nothing, nothing, nothing, nothing, F, nothing)
+BatchSolverLU(F::BatchBandedLU{8}) = BatchSolverLU(BLU_BANDED, F.nonsingular, nothing, nothing, nothing, nothing, nothing, nothing, F)
+BatchSolverLU(F::BatchSolverLU) = F
+BatchSolverLU(::Val{:slot}) = BatchSolverLU(BLU_SLOT, fill(false, 8), nothing, nothing, nothing, nothing, nothing, nothing, nothing)
 const _BATCH_LU_VARIANTS = (
-    (:BLU_SPLIT,       :split,       :(BatchSplitLU{8})),
-    (:BLU_SCHUR,       :schur,       :(BatchSchurLU{8})),
-    (:BLU_QR,          :qr,          :(BatchQR{8})),
+    (:BLU_SPLIT, :split, :(BatchSplitLU{8})),
+    (:BLU_SCHUR, :schur, :(BatchSchurLU{8})),
+    (:BLU_QR, :qr, :(BatchQR{8})),
     (:BLU_BLOCK_SCHUR, :block_schur, :(BatchBlockSchurLU{8})),
-    (:BLU_CONST_ROW,   :const_row,   :(BatchConstRowSchurLU{8})),
-    (:BLU_TRI_SCHUR,   :tri_schur,   :(BatchTriSchurLU{8})),
-    (:BLU_BANDED,      :banded,      :(BatchBandedLU{8})),
+    (:BLU_CONST_ROW, :const_row, :(BatchConstRowSchurLU{8})),
+    (:BLU_TRI_SCHUR, :tri_schur, :(BatchTriSchurLU{8})),
+    (:BLU_BANDED, :banded, :(BatchBandedLU{8})),
 )
 @eval @inline function batch_factorize!(F::BatchSolverLU, A::Matrix{ComplexVec8})
     $(_tagged_branch_body(:F, :(batch_factorize!(_, A)), _BATCH_LU_VARIANTS))
-    F
+    return F
 end
 @eval @inline function batch_ldiv!(X::Vector{ComplexVec8}, F::BatchSolverLU, B::Vector{ComplexVec8})
     $(_tagged_branch_body(:F, :(batch_ldiv!(X, _, B)), _BATCH_LU_VARIANTS))
@@ -814,7 +826,7 @@ end
     else
         extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{8}, w)
     end
-    dest
+    return dest
 end
 
 @inline function try_extract_lane!(dest::SolverLU, src::BatchSolverLU, w::Int)::Bool
@@ -842,5 +854,5 @@ end
         extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{8}, w)
         return true
     end
-    false
+    return false
 end

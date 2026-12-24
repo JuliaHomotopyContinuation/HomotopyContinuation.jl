@@ -5,8 +5,8 @@ using HomotopyContinuation.HCCompat
 
 @testset "Reuse the public certification cache" begin
     @var x p
-    F = System([x^2-p], [x], [p])
-    G = System([x^2+p], [x], [p])
+    F = System([x^2 - p], [x], [p])
+    G = System([x^2 + p], [x], [p])
     @test HomotopyContinuation.CertificationCache === CertificationCache
     @test certification_parameters(nothing) === nothing
     for f in (F, fixed(F))
@@ -20,7 +20,7 @@ using HomotopyContinuation.HCCompat
         @test !is_certified(certify_solution(f, [0.0], [0.0], cache))
         @test c.solution == [1.0]
         @test is_certified(certify_solution(f, [1im], [-1], cache; extended_certificate = true))
-        @test !is_real(certify_solution(f, [1+im], [2im], cache, 2, true))
+        @test !is_real(certify_solution(f, [1 + im], [2im], cache, 2, true))
         xs = [[-2.0], [2.0], [2.0]]
         R = certify(f, xs, p0, cache; threading = true)
         @test ncertified(R) == 3 && ndistinct_certified(R) == 2
@@ -37,7 +37,7 @@ using HomotopyContinuation.HCCompat
     @test is_certified(certify_solution(S, [1.0], nothing, cache))
     @test ncertified(certify(S, [1.0], nothing, cache)) == 1
     # A cached square proof must never certify a different or inconsistent system.
-    T = System([x-1, x-2], [x])
+    T = System([x - 1, x - 2], [x])
     @test !is_certified(certify_solution(T, [1.0], nothing, CertificationCache(T)))
     @test_throws ArgumentError certify_solution(T, [1.0], nothing, cache)
 end
@@ -46,8 +46,10 @@ end
     @var x p
     # Equal norms collide in a radial index. Nearby roots can share a spatial
     # bucket. Exercise both cases without replacing any search data.
-    for (F, a, b) in ((System([x^2-p], [x], [p]), 1.0, -1.0),
-                      (System([(x-p)*(x-p-2.0^-18)], [x], [p]), 1.0, 1.0+2.0^-18))
+    for (F, a, b) in (
+            (System([x^2 - p], [x], [p]), 1.0, -1.0),
+            (System([(x - p) * (x - p - 2.0^-18)], [x], [p]), 1.0, 1.0 + 2.0^-18),
+        )
         d = DistinctCertifiedSolutions(F, [1.0])
         for (i, t) in enumerate((a, b, b, a))
             added, status, id, _ = add_solution!(d, [t], i)
@@ -57,22 +59,28 @@ end
         end
         @test distinctness_proven(d)
         @test only.(solutions(d)) == [a, b]
-        @test stats(d) == (processed = 4, certified_distinct = 2,
-            duplicates = 2, not_certified = 0)
+        @test stats(d) == (
+            processed = 4, certified_distinct = 2,
+            duplicates = 2, not_certified = 0,
+        )
     end
 end
 
 @testset "Check the root independently of a singular path label" begin
     @var x p
-    F = System([x^2-p], [x], [p])
-    record(t) = PathResult(1, :singular, ComplexF64[t], 0, HomotopyContinuation.PathResult[],
-        :none, :singular, 2, 0, nothing)
+    F = System([x^2 - p], [x], [p])
+    record(t) = PathResult(
+        1, :singular, ComplexF64[t], 0, HomotopyContinuation.PathResult[],
+        :none, :singular, 2, 0, nothing
+    )
     r = record(1)
     @test is_singular(r)
     C = certify(F, r, [1.0])
     @test ncertified(C) == 1
-    M = monodromy_solve(F, solution(r), [1.0]; duplicate_check = :certified,
-        target_solutions_count = 2, seed = 41, threading = false)
+    M = monodromy_solve(
+        F, solution(r), [1.0]; duplicate_check = :certified,
+        target_solutions_count = 2, seed = 41, threading = false
+    )
     @test is_success(M)
     @test ncertified_distinct(M) == 2
     @test sort(real.(only.(solutions(M)))) ≈ [-1, 1]

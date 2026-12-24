@@ -6,20 +6,20 @@
         @var x y a b
         F = System([x^2 - 1 - a, y^2 - b * x], [x, y], [a, b])
         # The value of a is zero up to rounding
-        @test HC.MonodromyHomotopy._param_scales([1e-16, 1.0]) == [1, 1]
+        @test HC.MonodromyHomotopy._param_scales([1.0e-16, 1.0]) == [1, 1]
         for seed in 1:3
-            @test nsolutions(monodromy_solve(F, [[1.0, 1.0]], [1e-16, 1.0]; seed, opts...)) == 4
+            @test nsolutions(monodromy_solve(F, [[1.0, 1.0]], [1.0e-16, 1.0]; seed, opts...)) == 4
         end
         # All loops at the scale of a miss the branch point a = -1
         @test count(1:10) do seed
-            nsolutions(monodromy_solve(F, [[1.0, 1.0]], [1e-6, 1.0]; seed, opts...)) == 4
+            nsolutions(monodromy_solve(F, [[1.0, 1.0]], [1.0e-6, 1.0]; seed, opts...)) == 4
         end >= 7
     end
 
     @testset "Start with a coordinate that is almost zero" begin
         @var x z a b
         F = System([x^2 - a, z - b * (x - 1)], [x, z], [a, b])
-        for z0 in (0.0, 1e-14, 1e-11, 1e-8)
+        for z0 in (0.0, 1.0e-14, 1.0e-11, 1.0e-8)
             @test nsolutions(monodromy_solve(F, [[1.0, z0]], [1.0, 1.0]; seed = 1, opts...)) == 2
         end
         R = @test_logs (:warn,) match_mode = :any monodromy_solve(F, [[1.0, 0.5]], [1.0, 1.0]; seed = 1, opts...)
@@ -29,12 +29,14 @@
     @testset "Duplicates with a coordinate that is almost zero" begin
         @var x y z a
         F = System([x^2 - a, y - x, z - (x - y) * (1 + a) / 3], [x, y, z], [a])
-        R = solve(F, [[1.0, 1, 0], [-1.0, -1, 0], [1.0, 1, 0]]; start_parameters = [1.0],
-            target_parameters = [2.3 + 0.1im], certify = :none, opts...)
+        R = solve(
+            F, [[1.0, 1, 0], [-1.0, -1, 0], [1.0, 1, 0]]; start_parameters = [1.0],
+            target_parameters = [2.3 + 0.1im], certify = :none, opts...
+        )
         @test nsolutions(R) == 2
-        @test HC.HomotopyContinuationCore._floor_noise_scales([1, 1e-20], [[1, 1e-20]]) == [1, 1e-14]
-        @test HC.HomotopyContinuationCore._floor_noise_scales([1, 1e-10], [[1, 1e-10]]) == [1, 1e-10]
-        @test HC.HomotopyContinuationCore._floor_noise_scales([1e-30, 1], [[1e-30, 0]]) == [1e-30, 1]
+        @test HC.HomotopyContinuationCore._floor_noise_scales([1, 1.0e-20], [[1, 1.0e-20]]) == [1, 1.0e-14]
+        @test HC.HomotopyContinuationCore._floor_noise_scales([1, 1.0e-10], [[1, 1.0e-10]]) == [1, 1.0e-10]
+        @test HC.HomotopyContinuationCore._floor_noise_scales([1.0e-30, 1], [[1.0e-30, 0]]) == [1.0e-30, 1]
     end
 
     @testset "Distances without the triangle inequality" begin
@@ -46,14 +48,18 @@
         @test UniquePoints([1.0, 2.0], 1; distance = (x, y) -> maximum(abs, x - y)).use_tree
         @test UniquePoints(line[1], 1; distance = square, triangle_inequality = true).use_tree
         for (i, p) in enumerate(line)
-            add!(P, p, i, 1e-12)
+            add!(P, p, i, 1.0e-12)
         end
         @test all(p -> !isnothing(search_in_radius(P, p + [0.04, 0], 0.002)), line)
         @var x p
         F = System([x^6 - p], [x], [p])
         @test nsolutions(monodromy_solve(F, [[1.0]], [1.0]; distance = square, seed = 1, opts...)) == 6
-        @test nsolutions(monodromy_solve(F, [[1.0]], [1.0]; seed = 1, opts...,
-            distance = (x, y) -> abs(x[1]^2 - y[1]^2))) == 3
+        @test nsolutions(
+            monodromy_solve(
+                F, [[1.0]], [1.0]; seed = 1, opts...,
+                distance = (x, y) -> abs(x[1]^2 - y[1]^2)
+            )
+        ) == 3
     end
 
     @testset "Coefficients outside the range of Float64" begin
@@ -110,8 +116,10 @@ end
     # The interrupt reaches the task that waits for the workers.
     caller, seen = current_task(), Base.Event()
     signal = @async (wait(seen); schedule(caller, InterruptException(); error = true))
-    M = monodromy_solve(G; stop_callback = (n, _, _) -> (n >= 3 && (notify(seen); sleep(0.01)); false),
-        catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...)
+    M = monodromy_solve(
+        G; stop_callback = (n, _, _) -> (n >= 3 && (notify(seen); sleep(0.01)); false),
+        catch_interrupt = true, stopping = :rounds, max_loops_no_progress = 10^6, timeout = 60, q...
+    )
     wait(signal)
     @test M.status === :interrupted && nsolutions(M) >= 3
 end

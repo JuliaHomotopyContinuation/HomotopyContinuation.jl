@@ -17,7 +17,7 @@ using Test, HomotopyContinuationCore, MonodromyHomotopy, NumericalAlgebraicGeome
         # Each component lies on one circle.
         for c in C
             vals = [(p[1]^2 + p[2]^2 - 1, (p[1] - 3)^2 + p[2]^2 - 1) for p in image_points(c)]
-            @test all(v -> abs(v[1]) < 1e-8, vals) || all(v -> abs(v[2]) < 1e-8, vals)
+            @test all(v -> abs(v[1]) < 1.0e-8, vals) || all(v -> abs(v[2]) < 1.0e-8, vals)
         end
         @test degree.(decompose([PW, PW]; seed = 3)) == [2, 2, 2, 2]
     end
@@ -46,11 +46,13 @@ using Test, HomotopyContinuationCore, MonodromyHomotopy, NumericalAlgebraicGeome
     @testset "decompose recovers missing lifts" begin
         W = witness_set(System([(x^2 + y^2 - 1) * ((x - 3)^2 + y^2 - 1)], [x, y, z]), TotalDegree(); dim = 2, seed = 1)
         PW = pseudo_witness_set(W, [x, y]; seed = 2)
-        on_first(k) = abs(image_points(PW)[k][1]^2 + image_points(PW)[k][2]^2 - 1) < 1e-8
+        on_first(k) = abs(image_points(PW)[k][1]^2 + image_points(PW)[k][2]^2 - 1) < 1.0e-8
         a, b = findfirst(on_first, 1:4), findfirst(!on_first, 1:4)
         # Keep one image point on each circle.
-        part = NumericalAlgebraicGeometry._pw_with(PW; images = PW.images[[a, b]], lifts = PW.lifts[[a, b]],
-            certification = nothing, image_boxes = nothing, square = nothing, coverage = :partial)
+        part = NumericalAlgebraicGeometry._pw_with(
+            PW; images = PW.images[[a, b]], lifts = PW.lifts[[a, b]],
+            certification = nothing, image_boxes = nothing, square = nothing, coverage = :partial
+        )
         @test degree(part) == 2
         for s in 1:3
             C = decompose(part; seed = s)
@@ -65,14 +67,14 @@ using Test, HomotopyContinuationCore, MonodromyHomotopy, NumericalAlgebraicGeome
         M = rand_subspace(2; codim = 1, rng = Random.Xoshiro(5))
         P = move_slice(PW, M)
         @test degree(P) == 2 && image_slice(P) === M
-        @test all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1e-8, image_points(P))
+        @test all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1.0e-8, image_points(P))
         @test degree(sample(PW; seed = 6)) == 2
         pts = sample_points(PW, 9; seed = 7)
-        @test length(pts) == 9 && all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1e-8, pts)
-        @test trace_test(PW) < 1e-6 && trace_test(PW; polish = true) < 1e-12
-        @test trace_test(PW, [first(lifts(PW)[1])]) > 1e-6
+        @test length(pts) == 9 && all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1.0e-8, pts)
+        @test trace_test(PW) < 1.0e-6 && trace_test(PW; polish = true) < 1.0e-12
+        @test trace_test(PW, [first(lifts(PW)[1])]) > 1.0e-6
         # The same functions work for witness sets.
-        @test all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1e-8, sample_points(W, 9; seed = 7))
+        @test all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1.0e-8, sample_points(W, 9; seed = 7))
         @test linear_subspace(PW) === image_slice(PW)
     end
 
@@ -97,8 +99,10 @@ using Test, HomotopyContinuationCore, MonodromyHomotopy, NumericalAlgebraicGeome
 
     @testset "local_algebra of the source" begin
         @var x y u
-        mults(PW; kw...) = [local_algebra(PW, i, j; kw...).multiplicity
-            for i in eachindex(lifts(PW)) for j in eachindex(lifts(PW)[i])]
+        mults(PW; kw...) = [
+            local_algebra(PW, i, j; kw...).multiplicity
+                for i in eachindex(lifts(PW)) for j in eachindex(lifts(PW)[i])
+        ]
         # Reduced image, but the source is double in the direction of the fibers
         PW = pseudo_witness_set(System([y - x^2, u^2], [x, y, u]), [x, y]; seed = 1)
         @test mults(PW) == [2, 2]

@@ -5,12 +5,14 @@ export checkpointed_certify_paths
 _same_checkpoint_root(a, b) =
     enclosure_in_uniqueness(a, b) || enclosure_in_uniqueness(b, a)
 
-function _checkpoint_path_options(; preconditioner::Symbol, max_steps::Int,
-    max_precision::Int, min_step::Float64, initial_step::Float64)
+function _checkpoint_path_options(;
+        preconditioner::Symbol, max_steps::Int,
+        max_precision::Int, min_step::Float64, initial_step::Float64
+    )
     preconditioner in (:taylor1, :secant1) || throw(ArgumentError("invalid preconditioner"))
     max_steps > 0 && max_precision >= 128 && 0 < min_step <= initial_step <= 1 ||
         throw(ArgumentError("invalid step or precision limits"))
-    (; preconditioner, max_steps, max_precision, min_step, initial_step)
+    return (; preconditioner, max_steps, max_precision, min_step, initial_step)
 end
 
 function _check_path_batch!(dest, ws, batch, spec, anchors)
@@ -25,16 +27,18 @@ function _check_path_batch!(dest, ws, batch, spec, anchors)
         # the new enclosure into the next leg, including after a disk restart.
         b = r.end_box
         guess = isnothing(b.center_arb) ? b.center : b.center_arb
-        ok, fresh, _, _ = _certify_point_box!(ws, 0, guess, spec.to;
-            max_precision = spec.options.max_precision)
+        ok, fresh, _, _ = _certify_point_box!(
+            ws, 0, guess, spec.to;
+            max_precision = spec.options.max_precision
+        )
         ok || return (i, :endpoint_uncertified)
         _same_checkpoint_root(fresh, b) || return (i, :endpoint_mismatch)
-        for j in 1:(i-1)
+        for j in 1:(i - 1)
             boxes_disjoint(dest[j], fresh) || return (i, :overlapping_endpoints)
         end
         dest[i] = fresh
     end
-    nothing
+    return nothing
 end
 
 # Retry only the affected paths. Keep the same segments, starts and precision
@@ -50,15 +54,21 @@ function _retry_certified_paths!(results, prob, boxes, seg, input, workers)
         other = opts.preconditioner === :taylor1 ? :secant1 : :taylor1
         options = merge(opts, (; preconditioner = other, initial_step = step))
         subset = boxes[ids]
-        fresh = _certify_paths_compiled(prob, [b.center for b in subset], [seg];
-            workers, start_boxes = subset, options...)
+        fresh = _certify_paths_compiled(
+            prob, [b.center for b in subset], [seg];
+            workers, start_boxes = subset, options...
+        )
         for (j, r) in zip(ids, fresh)
-            push!(retries, (; index = input.indices[j], reason, previous = results[j],
-                options, outcome = r.return_code))
+            push!(
+                retries, (;
+                    index = input.indices[j], reason, previous = results[j],
+                    options, outcome = r.return_code,
+                )
+            )
             results[j] = r
         end
     end
-    retries
+    return retries
 end
 
 """
@@ -83,14 +93,14 @@ starts. This does not establish that the starts exhaust the fiber. Prior path
 certificates are trusted on reuse. For independent tracking repeat from leg 1.
 """
 function checkpointed_certify_paths(
-    store::_CheckpointDestination, F, starts::AbstractVector{<:AbstractVector}, waypoints::AbstractVector;
-    batch_size::Int = 64, restart_from::Union{Nothing,Int} = nothing,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    revision::Integer = 1, leg_options::AbstractDict = Dict(),
-    retry::Bool = true,
-    preconditioner::Symbol = :taylor1, max_steps::Int = 50_000, max_precision::Int = 1024,
-    min_step::Float64 = 1e-14, initial_step::Float64 = 0.25,
-)
+        store::_CheckpointDestination, F, starts::AbstractVector{<:AbstractVector}, waypoints::AbstractVector;
+        batch_size::Int = 64, restart_from::Union{Nothing, Int} = nothing,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        revision::Integer = 1, leg_options::AbstractDict = Dict(),
+        retry::Bool = true,
+        preconditioner::Symbol = :taylor1, max_steps::Int = 50_000, max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14, initial_step::Float64 = 0.25,
+    )
     store = _checkpoint_store(store)
     sys = _extract_modelkit_system(F)
     m, n = size(sys)
@@ -104,13 +114,17 @@ function checkpointed_certify_paths(
     all(k -> k isa Integer && k in eachindex(segments), keys(leg_options)) ||
         throw(ArgumentError("leg_options must refer to existing legs"))
     options = map(eachindex(segments)) do leg
-        _checkpoint_path_options(; preconditioner, max_steps, max_precision,
-            min_step, initial_step, get(leg_options, leg, (;))...)
+        _checkpoint_path_options(;
+            preconditioner, max_steps, max_precision,
+            min_step, initial_step, get(leg_options, leg, (;))...
+        )
     end
 
     prob = _prepare_certified_problem(sys)
-    ok, code, initial = _certify_disjoint_base_fiber(prob, starts, first(segments).p0_exact;
-        workers, max_precision = first(options).max_precision)
+    ok, code, initial = _certify_disjoint_base_fiber(
+        prob, starts, first(segments).p0_exact;
+        workers, max_precision = first(options).max_precision
+    )
     ok || throw(ArgumentError("cannot certify distinct starts ($code)"))
     system_id = _checkpoint_hash(sys)
     ws = CertifiedTrackerWorkspace(prob)
@@ -124,24 +138,28 @@ function checkpointed_certify_paths(
         _progress_batch(:certified_paths, 0, length(starts); leg, legs = length(segments))
         for (k, indices) in enumerate(ranges)
             parents = leg == 1 ? () : (previous[k],)
-            spec = (; system_id, leg, indices, from = seg.p0_exact, to = seg.p1_exact,
-                starts = leg == 1 ? starts[indices] : nothing, options = options[leg])
+            spec = (;
+                system_id, leg, indices, from = seg.p0_exact, to = seg.p1_exact,
+                starts = leg == 1 ? starts[indices] : nothing, options = options[leg],
+            )
             # If a predecessor was lost or rejected, replay this branch even
             # when recomputation happens to produce exactly the same bytes.
             refresh = (!isnothing(restart_from) && leg >= restart_from) ||
                 (leg > 1 && previous[k].source !== :reused)
-            failure = Ref{Union{Nothing,Tuple{Int,Symbol}}}(nothing)
+            failure = Ref{Union{Nothing, Tuple{Int, Symbol}}}(nothing)
             attempts = Ref(NamedTuple[])
             validate = function (batch, input, _...)
                 attempts[] = get(batch, :retries, NamedTuple[])
                 failure[] = _check_path_batch!(dest, ws, batch, input, anchors)
-                isnothing(failure[])
+                return isnothing(failure[])
             end
             c = try
                 checkpoint!(store, :certified_paths, spec; parents, refresh, validate, revision) do input, _...
                     boxes = anchors[input.indices]
-                    results = _certify_paths_compiled(prob, [b.center for b in boxes], [seg];
-                        workers, start_boxes = boxes, input.options...)
+                    results = _certify_paths_compiled(
+                        prob, [b.center for b in boxes], [seg];
+                        workers, start_boxes = boxes, input.options...
+                    )
                     retries = retry ? _retry_certified_paths!(results, prob, boxes, seg, input, workers) :
                         NamedTuple[]
                     for _ in retries
@@ -162,7 +180,7 @@ function checkpointed_certify_paths(
         previous = current
         anchors = dest
     end
-    CertifiedPaths((; boxes = anchors, history))
+    return CertifiedPaths((; boxes = anchors, history))
 end
 
 """
@@ -173,11 +191,13 @@ one per start) and `history` (one entry per checkpointed batch and segment).
 """
 @named_result CertifiedPaths
 
-Base.show(io::IO, C::CertifiedPaths) = print(io, "CertifiedPaths(",
-    _count_string(length(C.boxes), "certified path"), ")")
+Base.show(io::IO, C::CertifiedPaths) = print(
+    io, "CertifiedPaths(",
+    _count_string(length(C.boxes), "certified path"), ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", C::CertifiedPaths)
-    _print_block(io) do io
+    return _print_block(io) do io
         println(io, "CertifiedPaths:")
         println(io, " • certified paths → ", length(C.boxes))
         nseg = isempty(C.history) ? 0 : maximum(h -> h.leg, C.history)

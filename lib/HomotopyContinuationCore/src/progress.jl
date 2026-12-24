@@ -18,10 +18,12 @@ end
 
 _live_terminal(io) = get(io, :live, io isa Base.TTY) && get(ENV, "TERM", "") != "dumb"
 
-function TerminalProgress(io::IO = stderr; live::Bool = _live_terminal(io),
-    color::Bool = get(io, :color, live) && !haskey(ENV, "NO_COLOR"), interval::Real = 0.1)
+function TerminalProgress(
+        io::IO = stderr; live::Bool = _live_terminal(io),
+        color::Bool = get(io, :color, live) && !haskey(ENV, "NO_COLOR"), interval::Real = 0.1
+    )
     isfinite(interval) && interval >= 0 || throw(ArgumentError("invalid refresh interval"))
-    TerminalProgress(io, live, live && color, Float64(interval))
+    return TerminalProgress(io, live, live && color, Float64(interval))
 end
 
 # A target is local to one phase, path leg, discovery run or trace test.
@@ -32,7 +34,7 @@ Base.@kwdef mutable struct _ProgressEstimate
     initial::Int = 0
     previous::Int = 0
     reused::Bool = false
-    seconds::Union{Nothing,Float64} = nothing
+    seconds::Union{Nothing, Float64} = nothing
 end
 
 function _estimate!(a, scope, elapsed, done, total; restart = false, stalled = false)
@@ -50,7 +52,7 @@ function _estimate!(a, scope, elapsed, done, total; restart = false, stalled = f
     else
         (elapsed - a.start) * (total - done) / (done - a.initial)
     end
-    nothing
+    return nothing
 end
 
 function _update_estimate!(a, e)
@@ -64,11 +66,15 @@ function _update_estimate!(a, e)
     elseif e.kind === :discovery
         done, target = isnothing(e.expected_orbits) ? (e.solutions, e.expected) :
             (e.orbits, e.expected_orbits)
-        _estimate!(a, :target, e.elapsed, done, target;
-            stalled = e.stagnant > 0 && done == a.previous)
+        _estimate!(
+            a, :target, e.elapsed, done, target;
+            stalled = e.stagnant > 0 && done == a.previous
+        )
     elseif e.kind === :loop
-        _estimate!(a, :trace, e.elapsed, e.verified, e.total;
-            restart = e.resumed, stalled = e.verified == a.previous)
+        _estimate!(
+            a, :trace, e.elapsed, e.verified, e.total;
+            restart = e.resumed, stalled = e.verified == a.previous
+        )
     elseif e.kind === :checkpoint
         if e.source === :reused
             a.reused = true
@@ -77,7 +83,7 @@ function _update_estimate!(a, e)
     elseif e.kind !== :retry || e.action in (:new_slice, :cofactor_cut, :square_system, :new_loops)
         a.scope, a.seconds, a.reused = :none, nothing, false
     end
-    nothing
+    return nothing
 end
 
 # One observer per top-level calculation. A checkpoint never includes it.
@@ -95,7 +101,7 @@ _observing(mode) = (o = _observer(); !isnothing(o) && o.mode === mode)
 
 Base.@nospecializeinfer @noinline function _emit_progress_active(@nospecialize(observer), @nospecialize(kind), @nospecialize(fields))
     lock(observer.lock) do
-        elapsed = (time_ns() - observer.start) / 1e9
+        elapsed = (time_ns() - observer.start) / 1.0e9
         e = (; kind, elapsed, fields...)
         a = observer.estimate
         _update_estimate!(a, e)
@@ -113,8 +119,10 @@ Base.@nospecializeinfer function _emit_progress(@nospecialize(observer), @nospec
     Base.inferencebarrier(_emit_progress_active)(observer, kind, fields)
 end
 
-Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f), @nospecialize(option),
-        automatic::Bool, method::Symbol, @nospecialize(F), @nospecialize(seed), mode::Symbol)
+Base.@nospecializeinfer @noinline function _with_progress_active(
+        @nospecialize(f), @nospecialize(option),
+        automatic::Bool, method::Symbol, @nospecialize(F), @nospecialize(seed), mode::Symbol
+    )
     option === true && (option = TerminalProgress())
     option isa IO && (option = TerminalProgress(option))
     emit = if option isa TerminalProgress
@@ -128,8 +136,10 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
     end
     task_local_storage(_ProgressObserver, _ProgressObserver(emit, time_ns(), mode, _ProgressEstimate())) do
         if mode === :pseudo_witness
-            _progress(:start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
-                workers = F.workers, seed)
+            _progress(
+                :start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
+                workers = F.workers, seed
+            )
         else
             m, n = size(mode === :geometry ? _extract_modelkit_system(F) : F)
             _progress(:start; mode, method, equations = m, variables = n, seed)
@@ -147,15 +157,17 @@ end
 _finish_progress_mode!(::Val, D) = _finish_solver_progress(D)
 function _finish_progress_mode!(::Val{:intersect}, D)
     _progress(:finish; status = :done)
-    D
+    return D
 end
 function _finish_progress_mode!(::Val{:membership}, D)
     _progress(:finish; status = :done)
-    D
+    return D
 end
 
-Base.@nospecializeinfer function _with_progress(@nospecialize(f), @nospecialize(option), method::Symbol,
-        @nospecialize(F), @nospecialize(seed); mode::Symbol = :geometry)
+Base.@nospecializeinfer function _with_progress(
+        @nospecialize(f), @nospecialize(option), method::Symbol,
+        @nospecialize(F), @nospecialize(seed); mode::Symbol = :geometry
+    )
     option === nothing && return f()  # Nested stages inherit the active observer.
     automatic = option === :auto
     if automatic
@@ -172,7 +184,7 @@ Base.@kwdef mutable struct _ProgressPanel
     output::TerminalProgress
     mode::Symbol = :geometry
     lines::Int = 0
-    last_size::Tuple{Int,Int} = (0, 0)
+    last_size::Tuple{Int, Int} = (0, 0)
     last_frame::Float64 = -Inf
     method::String = ""
     homotopy::String = ""
@@ -201,16 +213,16 @@ Base.@kwdef mutable struct _ProgressPanel
     done::Int = 0
     total::Int = 0
     tracked::Int = 0
-    counts::Dict{Symbol,Int} = Dict{Symbol,Int}()
-    final::Union{Nothing,NamedTuple} = nothing
+    counts::Dict{Symbol, Int} = Dict{Symbol, Int}()
+    final::Union{Nothing, NamedTuple} = nothing
     # monodromy_solve
-    discovery::Union{Nothing,NamedTuple} = nothing
+    discovery::Union{Nothing, NamedTuple} = nothing
     # Decomposition: the witness set block and the decomposition block.
     layer_label::String = ""
     layer_value::String = ""
     task_label::String = ""
     task_value::String = ""
-    witness_points::Vector{Pair{Int,Int}} = Pair{Int,Int}[]
+    witness_points::Vector{Pair{Int, Int}} = Pair{Int, Int}[]
     witness_time::Float64 = NaN
     decomposing::Bool = false
     nsets::Int = 0
@@ -218,7 +230,7 @@ Base.@kwdef mutable struct _ProgressPanel
     points_left::Int = 0
     decomposition_status::String = "partitioning points"
     current_dim::Int = -1
-    degrees::Vector{Pair{Int,Vector{Int}}} = Pair{Int,Vector{Int}}[]
+    degrees::Vector{Pair{Int, Vector{Int}}} = Pair{Int, Vector{Int}}[]
     geometry_status::Symbol = :none
     issues::Int = 0
     reasons::Vector{String} = String[]
@@ -244,7 +256,7 @@ function _progress_stage(p)
         return p.phase === :membership ? "membership test" :
             p.phase === :decomposing ? "decomposing witness sets" : "computing witness sets"
     end
-    p.phase === :none ? "preparing" :
+    return p.phase === :none ? "preparing" :
         p.phase === :parameters ? "solving for parameters" :
         p.phase === :certification ? "certifying" : _label(p.phase)
 end
@@ -252,7 +264,7 @@ function _duration(seconds)
     t = floor(Int, seconds)
     minutes, s = divrem(t, 60)
     h, m = divrem(minutes, 60)
-    string(h == 0 ? "" : "$h:", lpad(m, 2, '0'), ":", lpad(s, 2, '0'))
+    return string(h == 0 ? "" : "$h:", lpad(m, 2, '0'), ":", lpad(s, 2, '0'))
 end
 
 function _eta_text(e, width = 98)
@@ -270,7 +282,7 @@ function _eta_text(e, width = 98)
     end
     label = uppercasefirst(string(scope)) * " ETA " * duration
     textwidth(label) <= width && return label
-    textwidth(duration) + 4 <= width ? "ETA " * duration : duration
+    return textwidth(duration) + 4 <= width ? "ETA " * duration : duration
 end
 
 _progress_units(done, total, units) = total <= 0 ? 0 :
@@ -281,12 +293,18 @@ function _meter(done, total, width)
     width < 6 && return "$done/$total"
     slots = min(width, 16)
     n = _progress_units(done, total, slots)
-    repeat("━", n) * repeat("─", slots - n) * "  $done/$total"
+    return repeat("━", n) * repeat("─", slots - n) * "  $done/$total"
 end
 
 function _counts(panel)
-    join(("$n $name" for (n,name) in ((panel.saved,"saved"), (panel.reused,"reused"),
-        (panel.repaired,"repaired"), (panel.retries, panel.retries == 1 ? "retry" : "retries")) if n > 0), "   ")
+    return join(
+        (
+            "$n $name" for (n, name) in (
+                    (panel.saved, "saved"), (panel.reused, "reused"),
+                    (panel.repaired, "repaired"), (panel.retries, panel.retries == 1 ? "retry" : "retries"),
+                ) if n > 0
+        ), "   "
+    )
 end
 
 _quantity(n, noun) = "$n " * noun * (n == 1 ? "" : endswith(noun, "witness") ? "es" : "s")
@@ -294,17 +312,17 @@ _quantity(n, noun) = "$n " * noun * (n == 1 ? "" : endswith(noun, "witness") ? "
 function _size_summary(sizes)
     length(sizes) <= 10 && return join(sizes, ", ")
     # Keep large layers readable when many orbits are singletons.
-    counts = Dict{Int,Int}()
+    counts = Dict{Int, Int}()
     for d in sizes
         counts[d] = get(counts, d, 0) + 1
     end
-    join(("$(counts[d]) of size $d" for d in sort!(collect(keys(counts)))), "   ")
+    return join(("$(counts[d]) of size $d" for d in sort!(collect(keys(counts)))), "   ")
 end
 
 function _remember_row!(p, row)
     p.output.live || return
     length(p.completed) >= 7 && popfirst!(p.completed)
-    push!(p.completed, row)
+    return push!(p.completed, row)
 end
 
 # v2 durations: h:mm:ss.
@@ -312,7 +330,7 @@ function _v2_time(seconds)
     t = isfinite(seconds) ? max(0, floor(Int, seconds)) : 0
     minutes, sec = divrem(t, 60)
     h, m = divrem(minutes, 60)
-    string(h, ":", lpad(m, 2, '0'), ":", lpad(sec, 2, '0'))
+    return string(h, ":", lpad(m, 2, '0'), ":", lpad(sec, 2, '0'))
 end
 
 # `ETA: h:mm:ss` while an estimate exists, otherwise the elapsed time.
@@ -320,7 +338,7 @@ function _v2_timing(e, elapsed; finished::Bool = false)
     finished && return "Time: " * _v2_time(elapsed)
     s = e.eta_seconds
     e.eta_scope !== :none && !isnothing(s) && isfinite(s) && return "ETA: " * _v2_time(ceil(s))
-    "Time: " * _v2_time(elapsed)
+    return "Time: " * _v2_time(elapsed)
 end
 
 _is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
@@ -350,13 +368,13 @@ function _update_panel!(p, e, width)
     elseif p.mode === :intersect || p.mode === :membership
         return _update_intersect_panel!(p, e)
     end
-    _update_panel_mode!(Val(p.mode), p, e, width)
+    return _update_panel_mode!(Val(p.mode), p, e, width)
 end
 
-function _set_entry!(v::Vector{Pair{Int,T}}, d::Int, x::T) where {T}
+function _set_entry!(v::Vector{Pair{Int, T}}, d::Int, x::T) where {T}
     i = findfirst(q -> first(q) == d, v)
     isnothing(i) ? push!(v, d => x) : (v[i] = d => x)
-    v
+    return v
 end
 
 _trace_verdict(e) = e.tested ? (e.passed ? "trace test passed" : "trace test unresolved") :
@@ -449,7 +467,7 @@ function _update_geometry_panel!(p, e)
         end
         return line
     end
-    ""
+    return ""
 end
 
 # v2's "Intersecting..." block, and the membership test of several points.
@@ -462,8 +480,10 @@ function _update_intersect_panel!(p, e)
     elseif k === :finish
         p.finished = true
         return "Status: done"
-    elseif p.mode === :intersect && k in (:layer, :paths, :batch, :singular, :resolution,
-            :containment, :retry, :witnesses)
+    elseif p.mode === :intersect && k in (
+            :layer, :paths, :batch, :singular, :resolution,
+            :containment, :retry, :witnesses,
+        )
         p.phase = :solving
         return _update_geometry_panel!(p, e)
     elseif p.mode === :intersect && k in (:partition, :loop, :components)
@@ -475,34 +495,40 @@ function _update_intersect_panel!(p, e)
         end
         return ""
     end
-    ""
+    return ""
 end
 
 function _intersect_lines!(add, p, e)
     title = p.mode === :intersect ? "Intersecting..." : "Membership test"
-    add((p.finished ? "✓ " : string(_spinner(e.elapsed), " ")) * title * "    " *
-        "Time: " * _v2_time(e.elapsed), p.finished ? "32" : "1")
-    vals = Pair{String,String}["Status" => p.finished ? "done" : ""]
+    add(
+        (p.finished ? "✓ " : string(_spinner(e.elapsed), " ")) * title * "    " *
+            "Time: " * _v2_time(e.elapsed), p.finished ? "32" : "1"
+    )
+    vals = Pair{String, String}["Status" => p.finished ? "done" : ""]
     if !p.finished
         isempty(p.layer_label) || push!(vals, p.layer_label => p.layer_value)
         isempty(p.task_label) || push!(vals, p.task_label => p.task_value)
-        p.phase === :membership && push!(vals,
-            (p.mode === :intersect ? "Membership test" : "Points checked") => "$(p.done) / $(p.total)")
+        p.phase === :membership && push!(
+            vals,
+            (p.mode === :intersect ? "Membership test" : "Points checked") => "$(p.done) / $(p.total)"
+        )
     elseif p.mode === :membership
         push!(vals, "Points checked" => "$(p.total) / $(p.total)")
     end
     _extra_values!(vals, p)
-    foreach(l -> add(l), _label_value_lines(vals))
+    return foreach(l -> add(l), _label_value_lines(vals))
 end
 
 # Counters added in v3: retries and checkpoints.
 function _extra_values!(vals, p)
     p.retries > 0 && push!(vals, "Retries" => string(p.retries))
     if p.saved + p.reused + p.repaired > 0
-        push!(vals, "Checkpoints (saved / reused)" => "$(p.saved) / $(p.reused)" *
-            (p.repaired > 0 ? " ($(p.repaired) repaired)" : ""))
+        push!(
+            vals, "Checkpoints (saved / reused)" => "$(p.saved) / $(p.reused)" *
+                (p.repaired > 0 ? " ($(p.repaired) repaired)" : "")
+        )
     end
-    vals
+    return vals
 end
 
 const _SPINNER = ('◐', '◓', '◑', '◒')
@@ -514,7 +540,7 @@ function _geometry_lines!(add, p, e)
     head = (witnesses_done ? "✓ " : spin) * "Computing witness sets...    " *
         _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed; finished = witnesses_done)
     add(head, witnesses_done ? "32" : "1")
-    vals = Pair{String,String}[]
+    vals = Pair{String, String}[]
     if witnesses_done
         push!(vals, "Status" => "done")
     else
@@ -534,8 +560,10 @@ function _geometry_lines!(add, p, e)
             _plural("set", p.nsets) * "    " * "Time: " * _v2_time(t)
         add(head, p.finished ? "32" : "1")
         left = p.points_left > 0 && !p.finished ? " ($(p.points_left) points left to classify)" : ""
-        vals = Pair{String,String}["Decomposing witness set" => "$(p.set_index)/$(p.nsets)$left",
-            "Status" => p.decomposition_status]
+        vals = Pair{String, String}[
+            "Decomposing witness set" => "$(p.set_index)/$(p.nsets)$left",
+            "Status" => p.decomposition_status,
+        ]
         dims = sort!(unique([first.(p.degrees); p.current_dim >= 0 ? [p.current_dim] : Int[]]); rev = true)
         for d in dims
             i = findfirst(q -> first(q) == d, p.degrees)
@@ -548,7 +576,7 @@ function _geometry_lines!(add, p, e)
         _extra_values!(vals, p)
         foreach(l -> add(l), _label_value_lines(vals))
     end
-    if p.finished && p.geometry_status in (:partial, :blocked)
+    return if p.finished && p.geometry_status in (:partial, :blocked)
         add("Status: $(p.geometry_status) ($(p.issues) unresolved), see diagnose(D)", "1;33")
         isempty(p.reasons) || add("Check " * join(p.reasons, ", "), "33")
     end
@@ -568,7 +596,7 @@ function _generic_lines!(add, p, e)
     end
     add(_counts(p), "2")
     add(p.reason, "33")
-    add(p.summary, p.warning ? "1;33" : "1;32")
+    return add(p.summary, p.warning ? "1;33" : "1;32")
 end
 
 # Count terminal cells. A character can occupy two columns or be part of a
@@ -583,7 +611,7 @@ function _clip_progress(s, width)
         cells >= width && break
         stop += ncodeunits(cluster)
     end
-    SubString(s, 1, prevind(s, stop + 1)) * "…"
+    return SubString(s, 1, prevind(s, stop + 1)) * "…"
 end
 
 function _display_progress!(p, e, delay = 0.0)
@@ -618,7 +646,7 @@ function _display_progress!(p, e, delay = 0.0)
     function add(s, color = "")
         isempty(s) && return
         text = _clip_progress(s, width)
-        push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
+        return push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
     end
     # The method line of v3, then the blocks of v2.
     add(_progress_title(p), "1;36")
@@ -643,12 +671,12 @@ function _display_progress!(p, e, delay = 0.0)
     end
     write(out.io, take!(frame))
     flush(out.io)
-    p.lines = length(lines)
+    return p.lines = length(lines)
 end
 
 function _progress_batch(stage, done, total; leg = 1, legs = 1)
     _observing(:monodromy) && return
-    _progress(:batch; stage, done, total, leg, legs)
+    return _progress(:batch; stage, done, total, leg, legs)
 end
 
 function _progress_loop(parent, verified, loop, paths; resumed = false)
@@ -660,6 +688,8 @@ function _progress_loop(parent, verified, loop, paths; resumed = false)
         sizes[uf_find(roots, i)] += 1
     end
     sort!(filter!(!iszero, sizes))
-    _progress(:loop; loop, paths, resumed, total = length(parent), verified = count(verified),
-        groups = length(sizes), sizes)
+    return _progress(
+        :loop; loop, paths, resumed, total = length(parent), verified = count(verified),
+        groups = length(sizes), sizes
+    )
 end

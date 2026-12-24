@@ -1,8 +1,10 @@
 using HomotopyContinuationCore, Test
 
 struct InterruptedCheckpointWrite end
-function HomotopyContinuationCore.Serialization.serialize(s::HomotopyContinuationCore.Serialization.AbstractSerializer,
-    ::InterruptedCheckpointWrite)
+function HomotopyContinuationCore.Serialization.serialize(
+        s::HomotopyContinuationCore.Serialization.AbstractSerializer,
+        ::InterruptedCheckpointWrite
+    )
     write(s.io, UInt8[1, 2, 3])
     throw(InterruptException())
 end
@@ -21,15 +23,21 @@ end
         again.payload[end] ⊻= 0x01
         @test_throws ArgumentError checkpoint_value(again)
         @test checkpoint_value(first) == a
-        replacement = checkpoint!(_ -> reverse(a) .+ 0x01, path, :large, 1;
-            refresh = true, validate = (x, _) -> all(==(8), x))
+        replacement = checkpoint!(
+            _ -> reverse(a) .+ 0x01, path, :large, 1;
+            refresh = true, validate = (x, _) -> all(==(8), x)
+        )
         @test checkpoint_value(first) == a
         @test all(==(8), checkpoint_value(replacement))
-        @test_throws InterruptException checkpoint!(_ -> InterruptedCheckpointWrite(),
-            path, :large, 1; refresh = true, validate = (_, _) -> true)
+        @test_throws InterruptException checkpoint!(
+            _ -> InterruptedCheckpointWrite(),
+            path, :large, 1; refresh = true, validate = (_, _) -> true
+        )
         @test readdir(path) == [first.key * ".hc"]
-        @test checkpoint!(identity, path, :large, 1;
-            validate = (x, _) -> all(==(8), x)).id == replacement.id
+        @test checkpoint!(
+            identity, path, :large, 1;
+            validate = (x, _) -> all(==(8), x)
+        ).id == replacement.id
 
         # A rolling write must not allocate the encoded record in memory.
         # Warm the writer and reader before measuring allocations.
@@ -69,28 +77,38 @@ end
             @test again.source == :reused
             @test again.id == first_stage.id
             @test checkpoint!(identity, store, :input, data; validate = isequal).id != again.id
-            @test checkpoint!(identity, store, :input, [1, 2]; revision = 2,
-                validate = isequal).id != again.id
+            @test checkpoint!(
+                identity, store, :input, [1, 2]; revision = 2,
+                validate = isequal
+            ).id != again.id
 
             # Neither an interruption nor a failed validation may replace a good result.
-            @test_throws ErrorException checkpoint!(fail, store, :input, [1, 2];
-                validate = isequal, refresh = true)
-            @test_throws CheckpointRejected checkpoint!(empty!, store, :input, [1, 2];
-                validate = isequal, refresh = true)
+            @test_throws ErrorException checkpoint!(
+                fail, store, :input, [1, 2];
+                validate = isequal, refresh = true
+            )
+            @test_throws CheckpointRejected checkpoint!(
+                empty!, store, :input, [1, 2];
+                validate = isequal, refresh = true
+            )
             @test checkpoint!(fail, store, :input, [1, 2]; validate = isequal).id == again.id
 
             # A different valid output for the same key changes the dependent stage.
             root = checkpoint!(sqrt, store, :root, 4; validate = (x, y) -> x^2 == y)
             function combine(a, b)
-                checkpoint!(store, :combine, 1; parents = (a, b),
-                    validate = (v, i, xs, y) -> v == xs[i] + y) do i, xs, y
+                checkpoint!(
+                    store, :combine, 1; parents = (a, b),
+                    validate = (v, i, xs, y) -> v == xs[i] + y
+                ) do i, xs, y
                     xs[i] + y
                 end
             end
             old = combine(again, root)
             @test combine(again, root).source == :reused
-            alt = checkpoint!(x -> -sqrt(x), store, :root, 4;
-                validate = (x, y) -> x < 0 && x^2 == y)
+            alt = checkpoint!(
+                x -> -sqrt(x), store, :root, 4;
+                validate = (x, y) -> x < 0 && x^2 == y
+            )
             @test alt.source == :repaired
             @test alt.key == root.key && alt.id != root.id
             new = combine(again, alt)

@@ -2,8 +2,10 @@
 include("compare.jl")
 
 function localize(io, dir)
-    row(io, :system,:trial,:start,:first_status,:first_accepted,:first_rejected,:first_match,
-        :scalar_status,:scalar_match,:reverse,:final_match,:stage)
+    row(
+        io, :system, :trial, :start, :first_status, :first_accepted, :first_rejected, :first_match,
+        :scalar_status, :scalar_match, :reverse, :final_match, :stage
+    )
     for d in examples()
         d.name in ("flat", "cubic_turn", "pole_1.0e-22") || continue
         ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
@@ -15,7 +17,7 @@ function localize(io, dir)
             r = v.boundary
             exact = Complex{Rational{BigInt}}
             mid = exact.(d.p₁) .+ Rational{BigInt}(r) .* (exact.(d.p₀) .- exact.(d.p₁))
-            paths = certify_paths(d.F, d.start, d.p₀, mid; min_step=1e-35)
+            paths = certify_paths(d.F, d.start, d.p₀, mid; min_step = 1.0e-35)
             for (p, gold) in zip(paths, ref.paths)
                 p.certified && HC._same_checkpoint_root(p.start_box, gold.start_box) ||
                     error("Unproven boundary for $(d.name)")
@@ -27,19 +29,22 @@ function localize(io, dir)
             for rec in R.records
                 i = v.order[rec.start]
                 first_try = first(rec.attempts)
-                scalar = track(T, d.start[i]; to=r)
+                scalar = track(T, d.start[i]; to = r)
                 function verdict(a)
                     is_success(a) || return :stopped
-                    classify(paths[i].end_box, point_box(ws, a.x, mid), a.x)
+                    return classify(paths[i].end_box, point_box(ws, a.x, mid), a.x)
                 end
                 final = is_success(rec) ?
                     classify(targets[i], point_box(ws, rec.x, d.p₁), rec.x) : :stopped
-                row(io, d.name, v.tag, i, first_try.status, first_try.accepted_steps,
+                row(
+                    io, d.name, v.tag, i, first_try.status, first_try.accepted_steps,
                     first_try.rejected_steps, verdict(first_try), scalar.status, verdict(scalar),
-                    rec.reverse, final, rec.stage)
+                    rec.reverse, final, rec.stage
+                )
             end
         end
     end
+    return
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

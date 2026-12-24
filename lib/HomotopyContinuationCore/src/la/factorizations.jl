@@ -61,7 +61,7 @@ const _BLAS_GUARD_SAVED = Ref{Int}(1)
             _BLAS_GUARD_COUNT[] = c + 1
         end
     end
-    nothing
+    return nothing
 end
 
 @noinline function _blas_guard_exit!()
@@ -75,7 +75,7 @@ end
             end
         end
     end
-    nothing
+    return nothing
 end
 
 @inline function with_single_blas_thread(f::F) where {F}
@@ -91,27 +91,29 @@ end
 # Equilibrated truncated-SVD / Levenberg–Marquardt solver for arbitrary m × N matrices
 # (handles underdetermined m < N, overdetermined m > N, and rank-deficient manifolds like
 # Demazure essential matrix or SO(3) cleanly).
-function _damped_svd_solve(A::AbstractMatrix{ComplexF64}, rhs::AbstractVector{ComplexF64};
-        tol::Float64 = 1e-11, reg::Float64 = 0.0)
+function _damped_svd_solve(
+        A::AbstractMatrix{ComplexF64}, rhs::AbstractVector{ComplexF64};
+        tol::Float64 = 1.0e-11, reg::Float64 = 0.0
+    )
     m, N = size(A)
     m == 0 && return (zeros(ComplexF64, N), true, 1.0, 0)
     # Row-equilibrate A and rhs so multi-scale equations don't distort rank truncation
     Ae = Matrix{ComplexF64}(undef, m, N)
     be = Vector{ComplexF64}(undef, m)
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         rm = 0.0
-        for j = 1:N
+        for j in 1:N
             a = abs(A[i, j])
             a > rm && (rm = a)
         end
         if rm > 0.0 && isfinite(rm)
             s = inv(rm)
-            for j = 1:N
+            for j in 1:N
                 Ae[i, j] = A[i, j] * s
             end
             be[i] = rhs[i] * s
         else
-            for j = 1:N
+            for j in 1:N
                 Ae[i, j] = zero(ComplexF64)
             end
             be[i] = rhs[i]
@@ -136,5 +138,5 @@ function _damped_svd_solve(A::AbstractMatrix{ComplexF64}, rhs::AbstractVector{Co
     end
     sol = sv.V * utr
     cond_est = rk > 0 ? (S[1] / S[rk]) : Inf
-    (sol, all(isfinite, sol), cond_est, rk)
+    return (sol, all(isfinite, sol), cond_est, rk)
 end

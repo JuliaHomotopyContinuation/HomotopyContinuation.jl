@@ -93,9 +93,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test length(xc_alt.results) == 1
         @test xc_alt.results[1].details.alt_method === :regeneration
         @test xc_alt.results[1].details.comparison.agree
-        @test all(c -> :alternate_method in c.cross_checks &&
-            c.evidence_level in (:cross_verified, :certified_global),
-            evidence_cards(xc_alt.decomposition))
+        @test all(
+            c -> :alternate_method in c.cross_checks &&
+                c.evidence_level in (:cross_verified, :certified_global),
+            evidence_cards(xc_alt.decomposition)
+        )
         @test occursin("CrossCheckResult(", sprint(show, xc_alt.results[1]))
     end
 
@@ -114,7 +116,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test occursin("RepairReport(", sprint(show, rep_inc))
 
         # 2. Collision loss on :u_regeneration -> auto-repaired via retrack
-        D_ug = regenerate(System([x^2 + y^2 - 4, x*y - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
+        D_ug = regenerate(System([x^2 + y^2 - 4, x * y - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
         ug_idx = findlast(r -> r.stage === :u_regeneration && haskey(r, :starts), D_ug.reports)
         reps_col = copy(D_ug.reports)
         reps_col[ug_idx] = merge(reps_col[ug_idx], (; collisions = [1], coverage = :partial))
@@ -126,21 +128,27 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # 3. Unresolved high-codimension singular cluster (dim(L) = 7) -> auto-repaired via resolve_singular (LVZ!)
         @var u1 u2 u3 u4 u5 u6 u7
-        F_c7 = System([
-            4 * u1^2 + 12 * u1 + 9,
-            2 * u2 - 4 * u1 - 1,
-            2 * u3 - 6 * u1 + 1,
-            2 * u4 - 2 * u1 + 3,
-            2 * u5 - 4 * u1 + 5,
-            2 * u6 - 2 * u1 - 5,
-            2 * u7 - 6 * u1 - 7,
-        ], [u1, u2, u3, u4, u5, u6, u7])
+        F_c7 = System(
+            [
+                4 * u1^2 + 12 * u1 + 9,
+                2 * u2 - 4 * u1 - 1,
+                2 * u3 - 6 * u1 + 1,
+                2 * u4 - 2 * u1 + 3,
+                2 * u5 - 4 * u1 + 5,
+                2 * u6 - 2 * u1 - 5,
+                2 * u7 - 6 * u1 - 7,
+            ], [u1, u2, u3, u4, u5, u6, u7]
+        )
         L_c7 = LinearSubspace(zeros(ComplexF64, 0, 7), ComplexF64[])
-        W_c7, rep_c7 = NumericalAlgebraicGeometry._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
+        W_c7, rep_c7 = NumericalAlgebraicGeometry._direct_slice(
+            F_c7, F_c7, L_c7, Random.Xoshiro(17);
             alg = TotalDegree(), seed = 17, workers = 1, checkpoints = nothing,
-            checkpoint_revision = 1, max_paths = 100, batch_size = 64)
-        D_c7 = NumericalDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
-            WitnessSet[], NamedTuple[rep_c7], UInt64(17))
+            checkpoint_revision = 1, max_paths = 100, batch_size = 64
+        )
+        D_c7 = NumericalDecomposition(
+            F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
+            WitnessSet[], NamedTuple[rep_c7], UInt64(17)
+        )
         rep_sing = repair_decomposition(D_c7; max_rounds = 2, seed = 61)
         @test rep_sing.initial_status === :needs_resolution
         @test rep_sing.final_status === :clean

@@ -18,13 +18,13 @@ abstract type CheckpointStore end
 
 """An in-memory checkpoint store. Reads and writes copy the encoded record."""
 struct MemoryCheckpoints <: CheckpointStore
-    records::Dict{String,Vector{UInt8}}
+    records::Dict{String, Vector{UInt8}}
     lock::ReentrantLock
 end
-MemoryCheckpoints() = MemoryCheckpoints(Dict{String,Vector{UInt8}}(), ReentrantLock())
+MemoryCheckpoints() = MemoryCheckpoints(Dict{String, Vector{UInt8}}(), ReentrantLock())
 
 function read_checkpoint(store::MemoryCheckpoints, key::String)
-    lock(store.lock) do
+    return lock(store.lock) do
         data = get(store.records, key, nothing)
         isnothing(data) ? nothing : copy(data)
     end
@@ -34,7 +34,7 @@ function write_checkpoint!(store::MemoryCheckpoints, key::String, bytes::Vector{
     lock(store.lock) do
         store.records[key] = copy(bytes)
     end
-    nothing
+    return nothing
 end
 
 """
@@ -50,29 +50,29 @@ struct DirectoryCheckpoints <: CheckpointStore
         isempty(strip(path)) && throw(ArgumentError("provide a nonempty checkpoint directory"))
         dir = abspath(path)
         mkpath(dir)
-        new(dir)
+        return new(dir)
     end
 end
 
-const _CheckpointDestination = Union{AbstractString,CheckpointStore}
+const _CheckpointDestination = Union{AbstractString, CheckpointStore}
 _checkpoint_store(path::AbstractString) = DirectoryCheckpoints(path)
-_checkpoint_store(store::Union{Nothing,CheckpointStore}) = store
+_checkpoint_store(store::Union{Nothing, CheckpointStore}) = store
 _checkpoint_store(_) = throw(ArgumentError("provide a checkpoint directory or a CheckpointStore"))
 
 function _checkpoint_path(store::DirectoryCheckpoints, key::String)
     occursin(r"\A[0-9a-f]{64}\z", key) || throw(ArgumentError("invalid checkpoint key"))
-    joinpath(store.path, key * ".hc")
+    return joinpath(store.path, key * ".hc")
 end
 
 function read_checkpoint(store::DirectoryCheckpoints, key::String)
     path = _checkpoint_path(store, key)
-    isfile(path) ? read(path) : nothing
+    return isfile(path) ? read(path) : nothing
 end
 
 function _publish_checkpoint(f, store::DirectoryCheckpoints, key::String)
     path = _checkpoint_path(store, key)
     # A same-directory rename replaces the old file without an unlink window.
-    mktemp(store.path) do temp, io
+    return mktemp(store.path) do temp, io
         result = f(io)
         flush(io)
         @static if Sys.isunix()
@@ -85,7 +85,7 @@ function _publish_checkpoint(f, store::DirectoryCheckpoints, key::String)
 end
 
 function write_checkpoint!(store::DirectoryCheckpoints, key::String, bytes::Vector{UInt8})
-    _publish_checkpoint(store, key) do io
+    return _publish_checkpoint(store, key) do io
         write(io, bytes) == length(bytes) || error("incomplete checkpoint write")
         nothing
     end
@@ -101,7 +101,7 @@ struct Checkpoint
 end
 
 function Base.show(io::IO, c::Checkpoint)
-    print(io, "Checkpoint(:", c.stage, ", :", c.source, ", ", c.id[1:12], "…)")
+    return print(io, "Checkpoint(:", c.stage, ", :", c.source, ", ", c.id[1:12], "…)")
 end
 
 """The new value failed validation. No replacement was published."""
@@ -118,7 +118,7 @@ function Base.showerror(io::IO, e::CheckpointRejected)
         end
         haskey(e.value, :reason) && print(io, " (", e.value.reason, ")")
     end
-    print(io, ". Use diagnose(err) for details. Key ", e.key)
+    return print(io, ". Use diagnose(err) for details. Key ", e.key)
 end
 
 Base.@nospecializeinfer @noinline function _checkpoint_bytes(@nospecialize(value))
@@ -133,7 +133,7 @@ function _checkpoint_digest(key, bytes)
     ctx = SHA.SHA2_256_CTX()
     SHA.update!(ctx, codeunits(key))
     SHA.update!(ctx, bytes)
-    SHA.digest!(ctx)
+    return SHA.digest!(ctx)
 end
 
 # Preserve the v2 layout: SHA256(key || serialized value), then the value.
@@ -148,7 +148,7 @@ function _checkpoint_digest(key, io::IOStream)
         n = readbytes!(io, buf)
         SHA.update!(ctx, buf, n)
     end
-    SHA.digest!(ctx)
+    return SHA.digest!(ctx)
 end
 
 function _verified_checkpoint(f, store::DirectoryCheckpoints, key; map_payload = false)
@@ -162,7 +162,7 @@ function _verified_checkpoint(f, store::DirectoryCheckpoints, key; map_payload =
         map_payload && err isa SystemError || rethrow()
         open(path, "r")
     end
-    try
+    return try
         filesize(io) > _DIGEST_BYTES || return :damaged
         expected = read(io, _DIGEST_BYTES)
         _checkpoint_digest(key, io) == expected || return :damaged
@@ -180,11 +180,13 @@ function _stage_payload(io::IOStream)
     n = filesize(io) - _DIGEST_BYTES
     # A mapped file may prevent the publication rename on Windows.
     (n <= 64 * 1024 || !iswritable(io) || Sys.iswindows()) && return read(io, n)
-    Mmap.mmap(io, Vector{UInt8}, (n,), _DIGEST_BYTES; grow = false, shared = false)
+    return Mmap.mmap(io, Vector{UInt8}, (n,), _DIGEST_BYTES; grow = false, shared = false)
 end
 
-Base.@nospecializeinfer @noinline function _write_snapshot(store::DirectoryCheckpoints,
-    key::String, @nospecialize(value), @nospecialize(check = nothing))
+Base.@nospecializeinfer @noinline function _write_snapshot(
+        store::DirectoryCheckpoints,
+        key::String, @nospecialize(value), @nospecialize(check = nothing)
+    )
     _publish_checkpoint(store, key) do io
         write(io, zeros(UInt8, _DIGEST_BYTES))
         Serialization.serialize(io, value)
@@ -203,8 +205,10 @@ Base.@nospecializeinfer @noinline function _write_snapshot(store::DirectoryCheck
 end
 
 # Explicit memory stores and third-party stores retain the byte-vector API.
-Base.@nospecializeinfer @noinline function _write_snapshot(@nospecialize(store::CheckpointStore),
-    key::String, @nospecialize(value), @nospecialize(check = nothing))
+Base.@nospecializeinfer @noinline function _write_snapshot(
+        @nospecialize(store::CheckpointStore),
+        key::String, @nospecialize(value), @nospecialize(check = nothing)
+    )
     payload = _checkpoint_bytes(value)
     isnothing(check) || check(Serialization.deserialize(IOBuffer(payload)))
     digest = _checkpoint_digest(key, payload)
@@ -217,13 +221,15 @@ Base.@nospecializeinfer @noinline _checkpoint_hash(@nospecialize(value)) =
 
 function _checkpoint_key(stage, revision, inputs, parents)
     # Bump the format for incompatible changes to the record or its interpretation.
-    env = (:hc_checkpoint_v3, VERSION, Sys.MACHINE, pkgversion(@__MODULE__),
-        pkgversion(Arblib), pkgversion(MultiFloats))
-    _checkpoint_hash((env, stage, revision, inputs, map(p -> p.id, parents)))
+    env = (
+        :hc_checkpoint_v3, VERSION, Sys.MACHINE, pkgversion(@__MODULE__),
+        pkgversion(Arblib), pkgversion(MultiFloats),
+    )
+    return _checkpoint_hash((env, stage, revision, inputs, map(p -> p.id, parents)))
 end
 
 function _read_snapshot(store::DirectoryCheckpoints, key)
-    _verified_checkpoint(store, key; map_payload = true) do io, id
+    return _verified_checkpoint(store, key; map_payload = true) do io, id
         (; payload = _stage_payload(io), id)
     end
 end
@@ -235,14 +241,14 @@ function _read_snapshot(store, key)
     payload = record[33:end]
     digest = _checkpoint_digest(key, payload)
     digest == view(record, 1:32) || return :damaged
-    (; payload, id = bytes2hex(digest))
+    return (; payload, id = bytes2hex(digest))
 end
 
 """Decode an independent copy. Mutating the copy cannot change the snapshot."""
 function checkpoint_value(c::Checkpoint)
     bytes2hex(_checkpoint_digest(c.key, c.payload)) == c.id ||
         throw(ArgumentError("damaged checkpoint in memory"))
-    Serialization.deserialize(IOBuffer(c.payload))
+    return Serialization.deserialize(IOBuffer(c.payload))
 end
 
 """
@@ -257,16 +263,20 @@ Include all numerical inputs, random choices and options in `inputs`. Change
 `revision` when the algorithm or validation policy changes. Use serializable
 data, not live workspaces. Pass earlier snapshots in the ordered tuple `parents`.
 """
-Base.@nospecializeinfer function checkpoint!(@nospecialize(compute),
-    @nospecialize(store::_CheckpointDestination), stage::Symbol, @nospecialize(inputs);
-    @nospecialize(validate), @nospecialize(parents::Tuple = ()),
-    revision::Integer = 1, refresh::Bool = false)
+Base.@nospecializeinfer function checkpoint!(
+        @nospecialize(compute),
+        @nospecialize(store::_CheckpointDestination), stage::Symbol, @nospecialize(inputs);
+        @nospecialize(validate), @nospecialize(parents::Tuple = ()),
+        revision::Integer = 1, refresh::Bool = false
+    )
     _checkpoint_impl!(compute, store, stage, inputs, validate, parents, Int(revision), refresh)
 end
 
-Base.@nospecializeinfer @noinline function _checkpoint_impl!(@nospecialize(compute),
-    @nospecialize(store::_CheckpointDestination), stage::Symbol, @nospecialize(inputs),
-    @nospecialize(validate), @nospecialize(parents::Tuple), revision::Int, refresh::Bool)
+Base.@nospecializeinfer @noinline function _checkpoint_impl!(
+        @nospecialize(compute),
+        @nospecialize(store::_CheckpointDestination), stage::Symbol, @nospecialize(inputs),
+        @nospecialize(validate), @nospecialize(parents::Tuple), revision::Int, refresh::Bool
+    )
     all(p -> p isa Checkpoint, parents) || throw(ArgumentError("expected Checkpoint parents"))
     store = _checkpoint_store(store)
     input_bytes = _checkpoint_bytes(inputs)
@@ -289,7 +299,7 @@ end
 # The order of terms in ModelKit can depend on which variables a session
 # interned first. Hash the DAG by content, sorting only commutative operations.
 function _checkpoint_hash(F::ModelKit.System)
-    seen = Dict{Int32,String}()
+    seen = Dict{Int32, String}()
     function fingerprint(id)
         haskey(seen, id) && return seen[id]
         node = ModelKit._node(id)
@@ -304,11 +314,15 @@ function _checkpoint_hash(F::ModelKit.System)
         else
             (node.sym, node.num)
         end
-        seen[id] = _checkpoint_hash((k, data))
+        return seen[id] = _checkpoint_hash((k, data))
     end
-    _checkpoint_hash((F.variables, F.parameters, F.variable_groups,
-        [(ModelKit.name(v), fingerprint(e.id)) for (v, e) in F.defs],
-        [fingerprint(e.id) for e in F.expressions]))
+    return _checkpoint_hash(
+        (
+            F.variables, F.parameters, F.variable_groups,
+            [(ModelKit.name(v), fingerprint(e.id)) for (v, e) in F.defs],
+            [fingerprint(e.id) for e in F.expressions],
+        )
+    )
 end
 
 # Two slots retain a previous generation if the last write was damaged.
@@ -319,14 +333,14 @@ mutable struct _RollingCheckpoint
 end
 
 function _read_rolling(store::DirectoryCheckpoints, key)
-    _verified_checkpoint(store, key) do io, _
+    return _verified_checkpoint(store, key) do io, _
         Serialization.deserialize(io)
     end
 end
 
 function _read_rolling(store::CheckpointStore, key)
     data = _read_snapshot(store, key)
-    data isa NamedTuple ? Serialization.deserialize(IOBuffer(data.payload)) : nothing
+    return data isa NamedTuple ? Serialization.deserialize(IOBuffer(data.payload)) : nothing
 end
 
 function _open_rolling(store, stage, inputs, validate)
@@ -342,11 +356,13 @@ function _open_rolling(store, stage, inputs, validate)
             log.generation = entry.generation
         end
     end
-    log, latest
+    return log, latest
 end
 
-Base.@nospecializeinfer @noinline function _save_rolling!(log::_RollingCheckpoint,
-    @nospecialize(value), @nospecialize(validate))
+Base.@nospecializeinfer @noinline function _save_rolling!(
+        log::_RollingCheckpoint,
+        @nospecialize(value), @nospecialize(validate)
+    )
     generation = log.generation + 1
     key = _checkpoint_hash((log.key, generation % 2))
     validate(value) || throw(CheckpointRejected(:monodromy, key, value))
@@ -355,12 +371,16 @@ Base.@nospecializeinfer @noinline function _save_rolling!(log::_RollingCheckpoin
     nothing
 end
 
-Base.@nospecializeinfer @noinline function _geometry_stage(@nospecialize(f),
-    @nospecialize(store), name::Symbol, @nospecialize(inputs), @nospecialize(validate);
-    revision::Int = 1)
+Base.@nospecializeinfer @noinline function _geometry_stage(
+        @nospecialize(f),
+        @nospecialize(store), name::Symbol, @nospecialize(inputs), @nospecialize(validate);
+        revision::Int = 1
+    )
     isnothing(store) && return f()
-    c = checkpoint!(_ -> f(), store, name, inputs;
-        validate = (result, _) -> validate(result), revision)
+    c = checkpoint!(
+        _ -> f(), store, name, inputs;
+        validate = (result, _) -> validate(result), revision
+    )
     _progress(:checkpoint; stage = name, c.source)
     checkpoint_value(c)
 end

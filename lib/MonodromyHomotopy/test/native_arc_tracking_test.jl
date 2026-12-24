@@ -2,7 +2,7 @@
     @var x p
     a, b = 1 - 0.25im, -1 - 0.25im
     F = InterpretedSystem(System([x^3 - p], [x], [p]))
-    v = ComplexF64[a^(1/3)]
+    v = ComplexF64[a^(1 / 3)]
     y = track(Tracker(ParameterHomotopy(F, [a], [b])), v)
     @test is_success(y)
     H = ParameterHomotopy(F, [b], [a]; path = :arc, bend = 1)
@@ -12,35 +12,35 @@
     @test HomotopyContinuationCore.can_batch_track(H, TrackerOptions())
     @test HomotopyContinuationCore.worker_homotopy(H).bend !== H.bend
     S = HomotopyContinuationCore.make_segment(H)
-    for r in (0., 0.25, 0.5, 0.75, 1.)
-        t = 1-r
-        val = b + (t + im*t*r)*(a-b)
+    for r in (0.0, 0.25, 0.5, 0.75, 1.0)
+        t = 1 - r
+        val = b + (t + im * t * r) * (a - b)
         @test only(HomotopyContinuationCore.parameters_at(H, r)) ≈ val
         @test HomotopyContinuationCore.parameters_at(reverse(H), t) ≈ [val]
         HomotopyContinuationCore.set_remaining!(S, H, r)
-        @test S.tp.data[:, 1] ≈ [val,(1+im*(2r-1))*(a-b),-im*(a-b),0]
+        @test S.tp.data[:, 1] ≈ [val, (1 + im * (2r - 1)) * (a - b), -im * (a - b), 0]
         for E in (HomotopyContinuationCore.ComplexDF64, HomotopyContinuationCore.ComplexQD)
             B = HomotopyContinuationCore.Extended{E}(H, 1)
-            HomotopyContinuationCore.extended_parameters_at!(B.p,S,H,r,B.L)
-            HomotopyContinuationCore.extended_taylor_params!(B,S,H,r)
+            HomotopyContinuationCore.extended_parameters_at!(B.p, S, H, r, B.L)
+            HomotopyContinuationCore.extended_taylor_params!(B, S, H, r)
             @test ComplexF64.(B.tp.data) ≈ S.tp.data
             @test ComplexF64(only(B.p)) ≈ val
         end
     end
     r = track(Tracker(H), y.x)
-    @test is_success(r) && r.x ≈ v .* cis(-2π/3)
+    @test is_success(r) && r.x ≈ v .* cis(-2π / 3)
     @test track(Tracker(reverse(H)), r.x).x ≈ y.x
     @test track(Tracker(H), HomotopyContinuationCore.ComplexDF64.(y.x)).x ≈ r.x
     @test track(Tracker(H), HomotopyContinuationCore.ComplexQD.(y.x)).x ≈ r.x
     for m in (8, 11, 48)
-        starts = [y.x .* cis(2π*k/3) for k = 1:m]
-        for (c,d) in ((1.,0.), (1.,0.625))
+        starts = [y.x .* cis(2π * k / 3) for k in 1:m]
+        for (c, d) in ((1.0, 0.0), (1.0, 0.625))
             T = Tracker(H)
             W = HomotopyContinuationCore.BatchWorkspace(H)
-            sink = MonodromyHomotopy.MonodromyBatchSink(Vector{PathResult}(undef,m))
-            HomotopyContinuationCore.batch_track_chunk!(W,T,sink,starts,1:m,c,d,T.options.max_steps,false)
-            for k=1:m
-                rs = track(T, starts[k]; from=c,to=d)
+            sink = MonodromyHomotopy.MonodromyBatchSink(Vector{PathResult}(undef, m))
+            HomotopyContinuationCore.batch_track_chunk!(W, T, sink, starts, 1:m, c, d, T.options.max_steps, false)
+            for k in 1:m
+                rs = track(T, starts[k]; from = c, to = d)
                 @test is_success(rs) && is_success(sink.results[k])
                 @test sink.results[k].x ≈ rs.x
                 @test sink.results[k].accepted_steps == rs.accepted_steps
@@ -51,20 +51,26 @@ end
 
 @testset "Monodromy retries a small step from the original solution" begin
     @var x p
-    F = InterpretedSystem(System([x^2-p], [x], [p]))
+    F = InterpretedSystem(System([x^2 - p], [x], [p]))
     a, b = ComplexF64[1], ComplexF64[2]
     # Require one full step to sqrt(2). The correction cannot reach this
     # tolerance in Float64. Defer the usual mid-step precision change.
-    options = TrackerOptions(initial_step=1.0, min_step=0.8, trust_region=false,
-        max_newton=8, newton_tol=1e-22, stall_factor=0.0, stall_rejections=100,
-        max_precision=:double_double)
-    H = ParameterHomotopy(F, a, b; path=:arc)
+    options = TrackerOptions(
+        initial_step = 1.0, min_step = 0.8, trust_region = false,
+        max_newton = 8, newton_tol = 1.0e-22, stall_factor = 0.0, stall_rejections = 100,
+        max_precision = :double_double
+    )
+    H = ParameterHomotopy(F, a, b; path = :arc)
     raw = track(Tracker(H; options), ComplexF64[1])
     @test raw.status === :step_size_too_small
-    worker(opts) = only(MonodromyHomotopy._make_monodromy_workers(F, a, opts, opts, false,
-        1, nothing, false; arc=true))
+    worker(opts) = only(
+        MonodromyHomotopy._make_monodromy_workers(
+            F, a, opts, opts, false,
+            1, nothing, false; arc = true
+        )
+    )
     for cap in (:float64, :double_double)
-        w = worker(HomotopyContinuationCore.with_options(options; max_precision=cap))
+        w = worker(HomotopyContinuationCore.with_options(options; max_precision = cap))
         @test w.can_batch_fast
         for m in (1, HomotopyContinuationCore.BATCH_MIN_PATHS), strict in (false, true)
             starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:m]
@@ -83,9 +89,10 @@ end
 
     # A limit that rules out the very first step also blocks the retry.
     # Record one retry and keep the original diagnostics.
-    w = worker(HomotopyContinuationCore.with_options(options; min_step=2.0))
-    @test_logs (:debug, "monodromy_precision_retry") min_level=Base.CoreLogging.Debug MonodromyHomotopy._worker_track_chunk!(
-        w, [ComplexF64[1]], a, b, false, 2.0)
+    w = worker(HomotopyContinuationCore.with_options(options; min_step = 2.0))
+    @test_logs (:debug, "monodromy_precision_retry") min_level = Base.CoreLogging.Debug MonodromyHomotopy._worker_track_chunk!(
+        w, [ComplexF64[1]], a, b, false, 2.0
+    )
     @test w.sink.results[1].status === :step_size_too_small
     @test w.sink.results[1].t == 0.0
 end
@@ -151,10 +158,10 @@ end
         A = HomotopyContinuationCore._batch_buffers(W, m, opts)
         @test HomotopyContinuationCore._width(A) == (m <= 2 ? 2 : 4)
         @test HomotopyContinuationCore._batch_buffers(W, m, opts) === A
-        @test HomotopyContinuationCore._batch_buffers(W, m, HomotopyContinuationCore.with_options(opts; polish_cond = 1e5)) === W
+        @test HomotopyContinuationCore._batch_buffers(W, m, HomotopyContinuationCore.with_options(opts; polish_cond = 1.0e5)) === W
         @test A.slots === W.slots
         HomotopyContinuationCore.batch_track_chunk!(W, T, sink, starts, 1:m, 1.0, 0.0, opts.max_steps, false)
-        for i = 1:m
+        for i in 1:m
             r = sink.results[i]
             @test is_success(r)
             @test r.x ≈ starts[i] .* [2, 1.5]
@@ -172,13 +179,15 @@ end
         for B in (A, W)
             HomotopyContinuationCore.pack_batch_homotopy!(B, B.homotopy, 0.875, 0.25, true, true)
         end
-        for lane = 1:m
+        for lane in 1:m
             @test map(v -> ModelKit.lane(v, lane), A.tp_arc.data) ==
                 map(v -> ModelKit.lane(v, lane), W.tp_arc.data)
         end
     end
-    H2 = ParameterHomotopy(InterpretedSystem(System([sin(x) - p], [x], [p])),
-        ComplexF64[0], ComplexF64[1]; path = :arc, bend = 0.25)
+    H2 = ParameterHomotopy(
+        InterpretedSystem(System([sin(x) - p], [x], [p])),
+        ComplexF64[0], ComplexF64[1]; path = :arc, bend = 0.25
+    )
     W2 = HomotopyContinuationCore.BatchWorkspace(H2)
     @test HomotopyContinuationCore._batch_buffers(W2, 1, opts) === W2
 end
@@ -187,10 +196,12 @@ end
     HC = HomotopyContinuationCore
     @var x p[1:3]
     F = InterpretedSystem(System([x^2 - sum(p)], [x], p))
-    H = ParameterHomotopy(F, ComplexF64[0, 1, 3im], ComplexF64[0, 1+im, -2];
-        path = :arc, bend = 0.25)
+    H = ParameterHomotopy(
+        F, ComplexF64[0, 1, 3im], ComplexF64[0, 1 + im, -2];
+        path = :arc, bend = 0.25
+    )
     S = HomotopyContinuationCore.make_segment(H)
-    for bend in (-0.5, 0.25), r in (-0.0, 0.0, 1e-14, 0.25, 0.5, 0.75, 1.0)
+    for bend in (-0.5, 0.25), r in (-0.0, 0.0, 1.0e-14, 0.25, 0.5, 0.75, 1.0)
         H.bend[] = bend
         HomotopyContinuationCore.set_remaining!(S, H, r)
         fp, lin, quad, d, z, d2 = HomotopyContinuationCore._arc_base(S, r, ComplexF64)
@@ -199,8 +210,12 @@ end
             diff = H.p[i] - H.q[i]
             offset = (lin - j * quad) * diff
             @test S.d[i] === offset
-            @test isequal(S.tp.data[:, i], ComplexF64[(fp ? H.p[i] : H.q[i]) + offset,
-                (-d * (1.0 + j * z)) * diff, (j * d2) * diff, 0])
+            @test isequal(
+                S.tp.data[:, i], ComplexF64[
+                    (fp ? H.p[i] : H.q[i]) + offset,
+                    (-d * (1.0 + j * z)) * diff, (j * d2) * diff, 0,
+                ]
+            )
         end
     end
 end
@@ -210,13 +225,15 @@ end
     @var x p[1:7]
     F = InterpretedSystem(System([x^2 - sum(p)], [x], p))
     rng = Random.Xoshiro(762)
-    H = ParameterHomotopy(F, randn(rng, ComplexF64, 7), randn(rng, ComplexF64, 7);
-        path = :arc, bend = -0.375)
+    H = ParameterHomotopy(
+        F, randn(rng, ComplexF64, 7), randn(rng, ComplexF64, 7);
+        path = :arc, bend = -0.375
+    )
     W = HomotopyContinuationCore.BatchWorkspace(H)
     opts = Tracker(H).options
     for m in (2, 4, 8), (a, b) in ((1.0, 0.0), (0.25, 0.9375)), taylor in (false, true)
         B = HomotopyContinuationCore._batch_buffers(W, m, opts)
-        B.r_buf .= (1.0, 0.0, 0.5, 0.25, 0.875, 1e-14, 0.71, 0.9)
+        B.r_buf .= (1.0, 0.0, 0.5, 0.25, 0.875, 1.0e-14, 0.71, 0.9)
         d = a - b
         HomotopyContinuationCore.pack_batch_homotopy!(B, B.homotopy, a, b, true, taylor)
         for w in 1:m, j in eachindex(H.p)
@@ -231,9 +248,13 @@ end
             if taylor
                 slope = -d * α * (2c - 1)
                 quad = α * (d * d)
-                @test isequal(map(v -> ModelKit.lane(v, w), B.tp_arc.data[:, j]),
-                    ComplexF64[value, complex(-d * dr - slope * di, -d * di + slope * dr),
-                        complex(-quad * di, quad * dr), 0])
+                @test isequal(
+                    map(v -> ModelKit.lane(v, w), B.tp_arc.data[:, j]),
+                    ComplexF64[
+                        value, complex(-d * dr - slope * di, -d * di + slope * dr),
+                        complex(-quad * di, quad * dr), 0,
+                    ]
+                )
             end
         end
     end

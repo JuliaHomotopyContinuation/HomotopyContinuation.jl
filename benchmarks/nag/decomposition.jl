@@ -9,15 +9,15 @@ function compare(name, method, seed)
     D = nid(F; method, seed, workers = 1)
     profile = String[]
     matches = true
-    for d in (nvariables(F)-1):-1:0
-        parts = components(D,d)
+    for d in (nvariables(F) - 1):-1:0
+        parts = components(D, d)
         matches &= matches_components(name, d, [W.points for W in parts])
         push!(profile, isempty(parts) ? "-" : join(sort(degree.(parts)), ","))
     end
     traces = all(W -> W.trace_status in (:not_applicable, :heuristic_complete), components(D))
     # Count partial stages separately from agreement with the known components.
     partial = count(r -> get(r, :coverage, nothing) === :partial, D.reports)
-    (name, method, seed, join(profile, "/"), partial, traces, matches)
+    return (name, method, seed, join(profile, "/"), partial, traces, matches)
 end
 
 BLAS.set_num_threads(1)

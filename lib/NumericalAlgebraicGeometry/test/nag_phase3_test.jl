@@ -19,11 +19,13 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Exact path conservation across all 3 discovery methods on a fast mixed-dim benchmark
         # (dim 2 plane z=1, dim 1 circle z=2 & x^2+y^2=1, dim 0 four points z=3 & x^2+y^2=1 & y=x^2)
         @var x y z
-        F_mix5 = System([
-            (z - 1) * (x^2 + y^2 - 1),
-            (z - 1) * (z - 2) * (y - x^2),
-            (z - 1) * (z - 2) * (z - 3),
-        ], [x, y, z])
+        F_mix5 = System(
+            [
+                (z - 1) * (x^2 + y^2 - 1),
+                (z - 1) * (z - 2) * (y - x^2),
+                (z - 1) * (z - 2) * (z - 3),
+            ], [x, y, z]
+        )
         for method in (:slices, :u_regeneration, :regeneration)
             D = nid(F_mix5, TotalDegree(); method, seed = 17, progress = false)
             rep = audit(D)
@@ -37,7 +39,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             @test length(rep.cards) == length(components(D)) == 6
             @test length(evidence_cards(D)) == length(components(D))
             for card in rep.cards
-                @test card.worst_dd_residual <= 1e-22
+                @test card.worst_dd_residual <= 1.0e-22
                 @test card.distinctness === :certified_disjoint
                 @test card.equations in (:arb_full, :squaring_invariant_dd)
                 @test card.evidence_level in (:certified_global, :trace_and_merge_verified, :cross_verified)
@@ -55,7 +57,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test isempty(rep_circ.handles)
         @test length(rep_circ.cards) == 1
         @test rep_circ.cards[1].merges === :certified_spanning_tree
-        @test rep_circ.cards[1].worst_dd_residual <= 1e-24
+        @test rep_circ.cards[1].worst_dd_residual <= 1.0e-24
         @test rep_circ.cards[1].trace_status === :heuristic_complete
 
         # Unverified partition produces typed AuditFinding with exact ws_idx and RepairAction
@@ -73,37 +75,43 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
     @testset "Bertini-inspired two-approx ratio tests & DD Macaulay LDT with early cutout" begin
         @var x y z
         # 1. Two-approx residual ratio test: stagnating excess vs decaying singular root
-        F_exc = System([x^2 - 1, y^2 - 1, y - (1 + 1e-5)], [x, y])
+        F_exc = System([x^2 - 1, y^2 - 1, y - (1 + 1.0e-5)], [x, y])
         spec_exc = NumericalAlgebraicGeometry._row_scale_spec(F_exc)
         # Excess root at (1, 1): two nearby iterates both have |f_3| ≈ 1e-5 -> ratio ≈ 1.0
-        chk_exc = NumericalAlgebraicGeometry._two_approx_excess_check(spec_exc,
-            ComplexDF64[1.0 + 1e-12, 1.0 - 1e-12],
-            ComplexDF64[1.0 + 1e-10, 1.0 - 1e-10];
-            zero_tol = 1e-14, max_ratio = 0.99)
+        chk_exc = NumericalAlgebraicGeometry._two_approx_excess_check(
+            spec_exc,
+            ComplexDF64[1.0 + 1.0e-12, 1.0 - 1.0e-12],
+            ComplexDF64[1.0 + 1.0e-10, 1.0 - 1.0e-10];
+            zero_tol = 1.0e-14, max_ratio = 0.99
+        )
         @test chk_exc.is_excess
         @test chk_exc.worst_ratio > 0.99
 
         # Genuine singular common root at (0, 0) for [x^2, x*y, y^2]: residuals decay by 100x
         F_sing = System([x^2, x * y, y^2], [x, y])
         spec_sing = NumericalAlgebraicGeometry._row_scale_spec(F_sing)
-        chk_sing = NumericalAlgebraicGeometry._two_approx_excess_check(spec_sing,
-            ComplexDF64[1e-6, 1e-6],
-            ComplexDF64[1e-5, 1e-5];
-            zero_tol = 1e-14, max_ratio = 0.99)
+        chk_sing = NumericalAlgebraicGeometry._two_approx_excess_check(
+            spec_sing,
+            ComplexDF64[1.0e-6, 1.0e-6],
+            ComplexDF64[1.0e-5, 1.0e-5];
+            zero_tol = 1.0e-14, max_ratio = 0.99
+        )
         @test !chk_sing.is_excess
         @test chk_sing.worst_ratio < 0.1
 
         # 2. _dd_rrqr_nullspace and _two_approx_corank
         M_dd = ComplexDF64[1 2 3; 2 4 6; 1 0 1]
-        rr = NumericalAlgebraicGeometry._dd_rrqr_nullspace(M_dd; rtol = 1e-18)
+        rr = NumericalAlgebraicGeometry._dd_rrqr_nullspace(M_dd; rtol = 1.0e-18)
         @test rr.rank == 2
         @test size(rr.nullspace) == (3, 1)
-        @test maximum(abs, ComplexF64.(M_dd * rr.nullspace)) < 1e-28
+        @test maximum(abs, ComplexF64.(M_dd * rr.nullspace)) < 1.0e-28
 
         # Two-approx corank on J(x) = diag(1, 2*y) at decaying y = 1e-6 vs 1e-4 -> corank 1
         F_cor = InterpretedSystem(System([x - 1, y^2], [x, y]))
-        cr = NumericalAlgebraicGeometry._two_approx_corank(F_cor, ComplexF64[1.0, 1e-6], ComplexF64[1.0, 1e-4];
-            sv_tol = 1e-12, ratio_tol = 0.99)
+        cr = NumericalAlgebraicGeometry._two_approx_corank(
+            F_cor, ComplexF64[1.0, 1.0e-6], ComplexF64[1.0, 1.0e-4];
+            sv_tol = 1.0e-12, ratio_tol = 0.99
+        )
         @test cr.rank == 1
         @test cr.corank == 1
 
@@ -114,7 +122,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test la3.multiplicity == 3
         @test la3.isolated === true
         @test la3.hilbert == [1, 2, 0]
-        @test la3.sv_gap > 1e10
+        @test la3.sv_gap > 1.0e10
 
         # Multiplicity 4: <x^2, y^2> shifted away from origin at (10, -7) in DD
         F_m4 = System([(x - 10)^2, (y + 7)^2], [x, y])
@@ -133,8 +141,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test length(la_ni.dimensions) == 2 # stopped immediately at order 1 (1 + 3 = 4 > 2)!
 
         # Float64 noisy singular root (~1e-12 perturbation) still works safely with precision=:dd
-        la_noisy = local_algebra(F_m4, ComplexF64[10 + 1e-12, -7 - 1e-12];
-            max_order = 5, rtol = 1e-9, precision = :dd)
+        la_noisy = local_algebra(
+            F_m4, ComplexF64[10 + 1.0e-12, -7 - 1.0e-12];
+            max_order = 5, rtol = 1.0e-9, precision = :dd
+        )
         @test la_noisy.status === :numerically_stable
         @test la_noisy.multiplicity == 4
     end
@@ -154,7 +164,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test lvz1.parallel_invariant
         @test lvz1.depth == 1
         @test !isnothing(lvz1.cert) && is_certified(lvz1.cert)
-        @test norm(lvz1.ambient_point - pt_dbl, Inf) < 1e-12
+        @test norm(lvz1.ambient_point - pt_dbl, Inf) < 1.0e-12
 
         # Parallel-slice transport invariance: shift L1.b -> L1.b + δ and track lvz1.point on lvz1.system!
         # Because ξ is constrained to ker(L1.A), the deflated system remains regular on parallel translates!
@@ -169,16 +179,18 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         else
             expressions(lvz1.system)
         end
-        H_par = ParameterHomotopy(System([sys_rows; slice_row], lifted_vars, [b_param]),
-            ComplexF64[L1.b[1]], ComplexF64[L1.b[1] + 0.15 - 0.08im])
+        H_par = ParameterHomotopy(
+            System([sys_rows; slice_row], lifted_vars, [b_param]),
+            ComplexF64[L1.b[1]], ComplexF64[L1.b[1] + 0.15 - 0.08im]
+        )
         R_par = solve(H_par, [lvz1.point]; targets = :all, certify = :full, tearing = :none)
         @test nregular(R_par) == 1
         x_moved = only(solutions(R_par))
         x_amb_moved = x_moved[1:2]
         # Moved ambient point lies on the underlying circle AND on the parallel translated slice!
-        @test abs(x_amb_moved[1]^2 + x_amb_moved[2]^2 - 1) < 1e-12
-        @test abs((L1.A * x_amb_moved)[1] - (L1.b[1] + 0.15 - 0.08im)) < 1e-12
-        @test norm(x_amb_moved - pt_dbl) > 1e-2 # genuinely moved along the nonreduced curve!
+        @test abs(x_amb_moved[1]^2 + x_amb_moved[2]^2 - 1) < 1.0e-12
+        @test abs((L1.A * x_amb_moved)[1] - (L1.b[1] + 0.15 - 0.08im)) < 1.0e-12
+        @test norm(x_amb_moved - pt_dbl) > 1.0e-2 # genuinely moved along the nonreduced curve!
 
         # 2. Overdetermined isolated multiplicity-3 singular point [x^2, x*y, y^2] at (0, 0)
         F_iso3 = System([x^2, x * y, y^2], [x, y])
@@ -187,18 +199,20 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test lvz_iso.regular
         @test lvz_iso.depth >= 1
         @test !isnothing(lvz_iso.cert) && is_certified(lvz_iso.cert)
-        @test norm(lvz_iso.ambient_point, Inf) < 1e-12
+        @test norm(lvz_iso.ambient_point, Inf) < 1.0e-12
 
         # 3. Nonreduced space curve in C^3: [(x^2 + y^2 - 1)^2, z - x - 2*y]
         F_c3 = System([(x^2 + y^2 - 1)^2, z - x - 2 * y], [x, y, z])
         L3 = LinearSubspace(ComplexF64[0.2 0.7 -0.4], ComplexF64[0.3])
-        R_c3_red = solve(NumericalAlgebraicGeometry._sliced_system(System([x^2 + y^2 - 1, z - x - 2 * y], [x, y, z]), L3), TotalDegree();
-            seed = 9, certify = :full)
+        R_c3_red = solve(
+            NumericalAlgebraicGeometry._sliced_system(System([x^2 + y^2 - 1, z - x - 2 * y], [x, y, z]), L3), TotalDegree();
+            seed = 9, certify = :full
+        )
         pt_c3 = first(solutions(R_c3_red))
         lvz_c3 = deflate_lvz(F_c3, L3, pt_c3; seed = 23)
         @test lvz_c3.regular
         @test !isnothing(lvz_c3.cert) && is_certified(lvz_c3.cert)
-        @test norm(lvz_c3.ambient_point - pt_c3, Inf) < 1e-12
+        @test norm(lvz_c3.ambient_point - pt_c3, Inf) < 1.0e-12
     end
 
     @testset "Surgical repair API: resolve_singular, refine_partition, retrack, retry_stage" begin
@@ -207,12 +221,16 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # 1. resolve_singular on a slice with unresolved singulars (expanded nonreduced double circle)
         F_dbl_curve = System([x^4 + 2 * x^2 * y^2 - 2 * x^2 + y^4 - 2 * y^2 + 1], [x, y])
         L_d1 = LinearSubspace(ComplexF64[0.25 + 0.1im 0.9 - 0.15im], ComplexF64[0.2 + 0.05im])
-        W_d1, rep_d1 = NumericalAlgebraicGeometry._direct_slice(F_dbl_curve, F_dbl_curve, L_d1, Random.Xoshiro(17);
+        W_d1, rep_d1 = NumericalAlgebraicGeometry._direct_slice(
+            F_dbl_curve, F_dbl_curve, L_d1, Random.Xoshiro(17);
             alg = TotalDegree(), seed = 17, workers = 1, checkpoints = nothing,
-            checkpoint_revision = 1, max_paths = 100, batch_size = 64)
+            checkpoint_revision = 1, max_paths = 100, batch_size = 64
+        )
         @test any(==(:singular), rep_d1.statuses)
-        D_dbl = NumericalDecomposition(F_dbl_curve, isempty(W_d1.points) ? WitnessSet[] : [W_d1],
-            WitnessSet[], NamedTuple[rep_d1], UInt64(17))
+        D_dbl = NumericalDecomposition(
+            F_dbl_curve, isempty(W_d1.points) ? WitnessSet[] : [W_d1],
+            WitnessSet[], NamedTuple[rep_d1], UInt64(17)
+        )
         aud_before = audit(D_dbl)
         @test aud_before.status === :needs_resolution
         @test any(f -> f.kind === :unexplained_singular, aud_before.findings)
@@ -229,22 +247,28 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Use exact integer/dyadic coefficients with non-integer root u1 = -3/2 so the multiplicity-2
         # root is exact in both Float64 and ComplexDF64 (no binary-rounding splitting).
         @var u1 u2 u3 u4 u5 u6 u7
-        F_c7 = System([
-            4 * u1^2 + 12 * u1 + 9,
-            2 * u2 - 4 * u1 - 1,
-            2 * u3 - 6 * u1 + 1,
-            2 * u4 - 2 * u1 + 3,
-            2 * u5 - 4 * u1 + 5,
-            2 * u6 - 2 * u1 - 5,
-            2 * u7 - 6 * u1 - 7,
-        ], [u1, u2, u3, u4, u5, u6, u7])
+        F_c7 = System(
+            [
+                4 * u1^2 + 12 * u1 + 9,
+                2 * u2 - 4 * u1 - 1,
+                2 * u3 - 6 * u1 + 1,
+                2 * u4 - 2 * u1 + 3,
+                2 * u5 - 4 * u1 + 5,
+                2 * u6 - 2 * u1 - 5,
+                2 * u7 - 6 * u1 - 7,
+            ], [u1, u2, u3, u4, u5, u6, u7]
+        )
         L_c7 = LinearSubspace(zeros(ComplexF64, 0, 7), ComplexF64[])
-        W_c7, rep_c7 = NumericalAlgebraicGeometry._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
+        W_c7, rep_c7 = NumericalAlgebraicGeometry._direct_slice(
+            F_c7, F_c7, L_c7, Random.Xoshiro(17);
             alg = TotalDegree(), seed = 17, workers = 1, checkpoints = nothing,
-            checkpoint_revision = 1, max_paths = 100, batch_size = 64)
+            checkpoint_revision = 1, max_paths = 100, batch_size = 64
+        )
         @test any(==(:singular), rep_c7.statuses)
-        D_c7 = NumericalDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
-            WitnessSet[], NamedTuple[rep_c7], UInt64(17))
+        D_c7 = NumericalDecomposition(
+            F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
+            WitnessSet[], NamedTuple[rep_c7], UInt64(17)
+        )
         res_c7 = resolve_singular(D_c7; use_lvz = true, dd_ldt = true, seed = 33)
         @test res_c7.deflated == 2
         @test res_c7.remaining_singular == 0
@@ -276,8 +300,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         D_inc = decompose(W_inc; seed = 17, max_loops_no_progress = 0, retry = false, recover = false)
         @test audit(D_inc).status === :needs_resolution
 
-        ref_p = refine_partition(D_inc; more_loops = 30, recover_missing = true,
-            certify_merges = true, seed = 29)
+        ref_p = refine_partition(
+            D_inc; more_loops = 30, recover_missing = true,
+            certify_merges = true, seed = 29
+        )
         @test 1 in ref_p.refined_sets
         @test ref_p.recovered_witnesses == 1
         D_ref = ref_p.decomposition
@@ -297,8 +323,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         F_tc = System([x^2 - y, x * y - z, y^2 - x * z], [x, y, z])
         D_tc = nid(F_tc, TotalDegree(); method = :u_regeneration, seed = 17, certify_overdetermined = false, progress = false)
         ref_od = refine_partition(D_tc; confirm_overdetermined = true, seed = 37)
-        @test any(r -> r.stage === :overdet_confirmation && all(==(:confirmed_dd), r.verdicts),
-            ref_od.decomposition.reports)
+        @test any(
+            r -> r.stage === :overdet_confirmation && all(==(:confirmed_dd), r.verdicts),
+            ref_od.decomposition.reports
+        )
         @test all(c -> c.equations === :squaring_invariant_dd, evidence_cards(ref_od.decomposition))
 
         # Workers write the flags of neighboring points at the same time
@@ -310,7 +338,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         end
 
         # 3. retrack: surgically retrack a path of a :u_regeneration cut stage non-destructively
-        D_ug = regenerate(System([x^2 + y^2 - 4, x*y - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
+        D_ug = regenerate(System([x^2 + y^2 - 4, x * y - 1], [x, y]); method = :u_regeneration, seed = 17, progress = false)
         ug_idx = findlast(r -> r.stage === :u_regeneration && haskey(r, :starts), D_ug.reports)
         @test !isnothing(ug_idx)
         # Simulate a collision on path 1 so audit flags it and retrack(D, ug_idx) repairs it

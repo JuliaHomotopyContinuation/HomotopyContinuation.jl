@@ -6,23 +6,23 @@ using MultiFloats: Float64x2, Float64x4
     @testset "Batch 1: Certification & Interval Soundness" begin
         # C2: CDisk / DDDisk inv near floatmax (hypot overflow)
         z_big = ComplexF64(1.3e308, 1.3e308)
-        d_big = ModelKit.CDisk(z_big, 1e306)
+        d_big = ModelKit.CDisk(z_big, 1.0e306)
         inv_d = inv(d_big)
         @test isfinite(inv_d.m) && isfinite(inv_d.r)
         # Exact reciprocal 1/z_big must lie strictly inside inv_d
         exact_inv = inv(Complex{BigFloat}(real(z_big), imag(z_big)))
         @test abs(Complex{BigFloat}(real(inv_d.m), imag(inv_d.m)) - exact_inv) <= BigFloat(inv_d.r)
         # Check perturbed point z_big + 0.9e306 is also enclosed
-        exact_pert = inv(Complex{BigFloat}(real(z_big) + 9e305, imag(z_big)))
+        exact_pert = inv(Complex{BigFloat}(real(z_big) + 9.0e305, imag(z_big)))
         @test abs(Complex{BigFloat}(real(inv_d.m), imag(inv_d.m)) - exact_pert) <= BigFloat(inv_d.r)
 
-        dd_big = ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        dd_big = ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1.0e306)
         inv_dd = inv(dd_big)
         @test isfinite(inv_dd.rh) && isfinite(inv_dd.rl) && isfinite(inv_dd.ih) && isfinite(inv_dd.il) && isfinite(inv_dd.r)
         dd_mid = Complex{BigFloat}(BigFloat(inv_dd.rh) + BigFloat(inv_dd.rl), BigFloat(inv_dd.ih) + BigFloat(inv_dd.il))
         @test abs(dd_mid - exact_inv) <= BigFloat(inv_dd.r)
 
-        b_big = ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        b_big = ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1.0e306)
         inv_b = inv(b_big)
         @test isfinite(inv_b.rh) && isfinite(inv_b.rl) && isfinite(inv_b.ih) && isfinite(inv_b.il) && isfinite(inv_b.r)
         b_mid = Complex{BigFloat}(BigFloat(inv_b.rh) + BigFloat(inv_b.rl), BigFloat(inv_b.ih) + BigFloat(inv_b.il))
@@ -43,8 +43,10 @@ using MultiFloats: Float64x2, Float64x4
         @test ndistinct_certified(C_dd) == 1
         c1 = only(certificates(C_dd))
         @test c1.arb_enclosure !== nothing
-        @test Arblib.contains(Arblib.realref(c1.arb_enclosure[1]),
-            Arblib.Arb(BigFloat(1.0) + ldexp(BigFloat(1.0), -140); prec = 512))
+        @test Arblib.contains(
+            Arblib.realref(c1.arb_enclosure[1]),
+            Arblib.Arb(BigFloat(1.0) + ldexp(BigFloat(1.0), -140); prec = 512)
+        )
 
         # C5: certify_parallel_trace downgrades non-parallel-slice family to :inconclusive
         # instead of false :certified_incomplete on a complete sub-Bézout fiber!
@@ -55,7 +57,8 @@ using MultiFloats: Float64x2, Float64x4
         r1 = (1 + sqrt(5)) / 2
         r2 = (1 - sqrt(5)) / 2
         tr_nl = certify_parallel_trace(
-            F_nl, [[r1, 1 / r1], [r2, 1 / r2]], [1.0], [1.0]; workers = 1)
+            F_nl, [[r1, 1 / r1], [r2, 1 / r2]], [1.0], [1.0]; workers = 1
+        )
         @test tr_nl.status === :inconclusive
         @test tr_nl.defect_lower_bound > 0.0
 
@@ -135,21 +138,21 @@ using MultiFloats: Float64x2, Float64x4
         @test u_ch[1] ≈ 3.5
 
         # Extended transcendental edge cases
-        x_acosh = Float64x2((1.0, -1e-20))
+        x_acosh = Float64x2((1.0, -1.0e-20))
         @test isnan(HomotopyContinuation.ModelKit.xacosh(x_acosh))
-        @test isfinite(HomotopyContinuation.ModelKit.xacosh(Float64x2((1.0, 1e-20))))
-        @test isfinite(HomotopyContinuation.ModelKit.xatanh(Float64x2((1.0, -1e-20))))
-        @test abs(Float64(HomotopyContinuation.ModelKit.xatan(Float64x2(1.5e308), Float64x2(1.5e308))) - π / 4) < 1e-12
+        @test isfinite(HomotopyContinuation.ModelKit.xacosh(Float64x2((1.0, 1.0e-20))))
+        @test isfinite(HomotopyContinuation.ModelKit.xatanh(Float64x2((1.0, -1.0e-20))))
+        @test abs(Float64(HomotopyContinuation.ModelKit.xatan(Float64x2(1.5e308), Float64x2(1.5e308))) - π / 4) < 1.0e-12
         @test !isfinite(HomotopyContinuation.ModelKit.op_pow(HomotopyContinuation.ComplexDF64(0.0), HomotopyContinuation.ComplexDF64(-0.5)))
         # Consistent complex principal cube root for negative real literal
-        @test abs(ComplexF64(HomotopyContinuation.ModelKit.to_number(cbrt(Expression(-8.0)))) - ComplexF64(1.0, sqrt(3.0))) < 1e-14
+        @test abs(ComplexF64(HomotopyContinuation.ModelKit.to_number(cbrt(Expression(-8.0)))) - ComplexF64(1.0, sqrt(3.0))) < 1.0e-14
         # lit_pow typemin(Int64)
         @test HomotopyContinuation.ModelKit.to_number(Expression(1 // 1)^typemin(Int64)) === Int64(1)
 
         # symbolic_det on 30 interleaved 2x2 blocks (previously 2^30 OOM!)
         @var dv[1:60]
         M60 = zeros(Expression, 60, 60)
-        for k = 1:30
+        for k in 1:30
             a, b = k, k + 30
             M60[a, a] = dv[a]; M60[a, b] = Expression(1)
             M60[b, a] = Expression(1); M60[b, b] = dv[b]
@@ -159,7 +162,7 @@ using MultiFloats: Float64x2, Float64x4
 
         # matroid_circuit_squaring on uniformly scaled system (1e-12)
         @var sx sy
-        F_sc = System([1e-12 * (sx^2 + sy^2 - 1), 1e-12 * (sx - sy), 1e-12 * (sx^2 - sy^2)], [sx, sy])
+        F_sc = System([1.0e-12 * (sx^2 + sy^2 - 1), 1.0e-12 * (sx - sy), 1.0e-12 * (sx^2 - sy^2)], [sx, sy])
         ms = HomotopyContinuation.ModelKit.matroid_circuit_squaring(F_sc)
         @test length(ms.basis) == 2
 
@@ -187,8 +190,10 @@ using MultiFloats: Float64x2, Float64x4
         # 1B.1: targets = :regular hitting confirm_budget at DD pause (no MethodError)
         @var rx
         F_reg = System([(rx - 1)^3], [rx])
-        R_reg = solve(F_reg; targets = :regular,
-            endgame = EndgameOptions(:regular, :fast; confirm_budget = 20, finish_budget = 5))
+        R_reg = solve(
+            F_reg; targets = :regular,
+            endgame = EndgameOptions(:regular, :fast; confirm_budget = 20, finish_budget = 5)
+        )
         @test R_reg isa SolveResult
 
         # 1B.3: _build_chart_system_with_degs keeps all m > n equations
@@ -202,27 +207,31 @@ using MultiFloats: Float64x2, Float64x4
         # 1B.4: Tearing cache key distinguishes :safe vs :aggressive on same InterpretedSystem
         @var ta tb tc
         F_tear = InterpretedSystem(System([ta - tb^2 - 1, tb - tc^2 - 1, tc^2 + ta - 3], [ta, tb, tc]))
-        R_safe = solve(ParameterHomotopy(F_tear, ComplexF64[], ComplexF64[]),
-            [[1.0, 1.0, 1.0]]; tearing = :safe, certify = :none)
-        R_agg = solve(ParameterHomotopy(F_tear, ComplexF64[], ComplexF64[]),
-            [[1.0, 1.0, 1.0]]; tearing = :aggressive, certify = :none)
+        R_safe = solve(
+            ParameterHomotopy(F_tear, ComplexF64[], ComplexF64[]),
+            [[1.0, 1.0, 1.0]]; tearing = :safe, certify = :none
+        )
+        R_agg = solve(
+            ParameterHomotopy(F_tear, ComplexF64[], ComplexF64[]),
+            [[1.0, 1.0, 1.0]]; tearing = :aggressive, certify = :none
+        )
         @test R_safe isa SolveResult && R_agg isa SolveResult
 
         # Tight regular cluster (Δ = 1e-12): _dd_linear_singular_check! must NOT drop regular roots
         @var clx
-        F_cl = System([clx^2 - 1e-24], [clx])
+        F_cl = System([clx^2 - 1.0e-24], [clx])
         R_cl = solve(F_cl; targets = :regular, certify = :full)
         @test nsolutions(R_cl) == 2
 
         # BandedLU safe complex inversion at 1e-200
-        A_tiny = ComplexF64[1e-200 2e-200 0; 3e-200 1e-200 2e-200; 0 1e-200 4e-200]
+        A_tiny = ComplexF64[1.0e-200 2.0e-200 0; 3.0e-200 1.0e-200 2.0e-200; 0 1.0e-200 4.0e-200]
         b_tiny = A_tiny * ComplexF64[1.0, 2.0, -1.0]
         lu_band = HomotopyContinuationCore.BandedLU((; m = 3, nb = 0, kl = 1, ku = 1, rperm = [1, 2, 3], cperm = [1, 2, 3]), 3)
         HomotopyContinuation.factorize!(lu_band, A_tiny)
         @test issuccess(lu_band)
         x_band = similar(b_tiny)
         ldiv!(x_band, lu_band, b_tiny)
-        @test norm(x_band - ComplexF64[1.0, 2.0, -1.0]) < 1e-12
+        @test norm(x_band - ComplexF64[1.0, 2.0, -1.0]) < 1.0e-12
     end
 
     @testset "Batch 4: Overdetermined QR, Geodesics & Start Systems" begin
@@ -231,14 +240,22 @@ using MultiFloats: Float64x2, Float64x4
         V_r = LinearSubspace(Matrix(qr(randn(rng, 5, 2)).Q)', randn(rng, 2))
         W_r = LinearSubspace(Matrix(qr(randn(rng, 5, 2)).Q)', randn(rng, 2))
         @var gv[1:5]
-        F_g = InterpretedSystem(System([gv[1]^2 + gv[2]^2 - 1, gv[3]^2 + gv[4]^2 - 1,
-            gv[5]^2 + gv[1] - 1, gv[2] + gv[4] - 1]; variables = gv))
+        F_g = InterpretedSystem(
+            System(
+                [
+                    gv[1]^2 + gv[2]^2 - 1, gv[3]^2 + gv[4]^2 - 1,
+                    gv[5]^2 + gv[1] - 1, gv[2] + gv[4] - 1,
+                ]; variables = gv
+            )
+        )
         H_e = ExtrinsicSubspaceHomotopy(F_g, V_r, W_r; complex_twist = :auto, rng)
         A_m = zeros(ComplexF64, 2, 5); b_m = zeros(ComplexF64, 2)
-        HomotopyContinuationCore._eval_extrinsic_Ab!(A_m, b_m, H_e.P_cos, H_e.P_sin, H_e.Θ, H_e.b0, H_e.b1,
-            ComplexF64(0.5), H_e.arc_alpha)
+        HomotopyContinuationCore._eval_extrinsic_Ab!(
+            A_m, b_m, H_e.P_cos, H_e.P_sin, H_e.Θ, H_e.b0, H_e.b1,
+            ComplexF64(0.5), H_e.arc_alpha
+        )
         P_m = A_m' * ((A_m * A_m') \ A_m)
-        @test maximum(abs ∘ imag, P_m) > 1e-3
+        @test maximum(abs ∘ imag, P_m) > 1.0e-3
 
         # Projective intrinsic also leaves Gr_R(k+1, n+1)
         H_p = IntrinsicSubspaceProjectiveHomotopy(F_g, V_r, W_r; complex_twist = :auto, rng)
@@ -246,11 +263,11 @@ using MultiFloats: Float64x2, Float64x4
         γ_m = zeros(ComplexF64, 6, 4)
         HomotopyContinuationCore._eval_proj_γ!(γ_m, H_p.Q_cos, H_p.Q_sin, H_p.Θ, ComplexF64(0.5), H_p.arc_alpha)
         Pp_m = γ_m * ((γ_m' * γ_m) \ γ_m')
-        @test maximum(abs ∘ imag, Pp_m) > 1e-3
+        @test maximum(abs ∘ imag, Pp_m) > 1.0e-3
 
         # 1C.2: Opposing large affine offsets on non-homogeneous F do NOT pick projective geodesic through H_∞
         @var lx[1:3]
-        F_nh = System([lx[1]^2 + lx[2]^2 + lx[3]^2 - 2e6, lx[2] - lx[3]], lx)
+        F_nh = System([lx[1]^2 + lx[2]^2 + lx[3]^2 - 2.0e6, lx[2] - lx[3]], lx)
         V_opp = LinearSubspace(Float64[1 0 0], [1000.0])
         W_opp = LinearSubspace(Float64[1 0 0], [-1000.0])
         H_auto = linear_subspace_homotopy(F_nh, V_opp, W_opp; intrinsic = true, projective = :auto)
@@ -258,7 +275,7 @@ using MultiFloats: Float64x2, Float64x4
 
         # 1C.7: Rectangular equilibrated_condest_f64 matches true κ(D_r⁻¹ U D_c)
         U_rect = ComplexF64[1 1; 0 1; 1 0]
-        w_rect = Float64[1e8, 1.0]
+        w_rect = Float64[1.0e8, 1.0]
         @var qx qy
         F_q = InterpretedSystem(System([qx + qy, qy, qx], [qx, qy]))
         T_q = Tracker(ParameterHomotopy(F_q, ComplexF64[], ComplexF64[]))
@@ -270,17 +287,19 @@ using MultiFloats: Float64x2, Float64x4
         # 1C.6: Overdetermined projective solve preserves fixed chart rows (4 quadrics in P^3 => 8 paths, not 16)
         @var px1 px2 px3 px4
         pvs = [px1, px2, px3, px4]
-        F_4q = System([
-            px1^2 + 2*px2^2 - px3^2 - 2*px4^2,
-            2*px1^2 - px2^2 + 3*px3^2 - 4*px4^2,
-            px1^2 + px2^2 + px3^2 - 3*px4^2,
-            3*px1^2 + px2^2 - 2*px3^2 - 2*px4^2,
-        ], pvs)
+        F_4q = System(
+            [
+                px1^2 + 2 * px2^2 - px3^2 - 2 * px4^2,
+                2 * px1^2 - px2^2 + 3 * px3^2 - 4 * px4^2,
+                px1^2 + px2^2 + px3^2 - 3 * px4^2,
+                3 * px1^2 + px2^2 - 2 * px3^2 - 2 * px4^2,
+            ], pvs
+        )
         @test paths_to_track(F_4q; projective = true, start_system = :total_degree, seed = 1) == 8
 
         # 1C.8: TotalDegree chart homotopy with leading-term cancellation in DAG
         @var tx_c ty_c
-        F_can = System([(tx_c + 1)^2 - tx_c^2 - 2*ty_c, ty_c^2 - 1], [tx_c, ty_c])
+        F_can = System([(tx_c + 1)^2 - tx_c^2 - 2 * ty_c, ty_c^2 - 1], [tx_c, ty_c])
         R_can = solve(F_can; start_system = :total_degree, certify = :full)
         @test nsolutions(R_can) == 2
 
@@ -295,30 +314,36 @@ using MultiFloats: Float64x2, Float64x4
         # 1C.3: Automatic conjugation keeps a real node active across mesh refreshes
         @var mx mp
         F_conj = System([mx^2 + mp^2], [mx], [mp])
-        R_c = monodromy_solve(F_conj; graph = :arc_grid, max_active_nodes = 2, edges_per_pair = 3,
-            conjugation = true, stopping = :rounds, max_loops_no_progress = 2, seed = 7, workers = 1)
+        R_c = monodromy_solve(
+            F_conj; graph = :arc_grid, max_active_nodes = 2, edges_per_pair = 3,
+            conjugation = true, stopping = :rounds, max_loops_no_progress = 2, seed = 7, workers = 1
+        )
         @test nsolutions(R_c) == 2
         # Directly verify _refresh_mesh! preserves a real parameter node across Round 2+ refreshes
         o_rf = MonodromyOptions(graph = :arc_grid, max_active_nodes = 2, edges_per_pair = 3, conjugation = true)
         rng_rf = Xoshiro(11)
-        G_rf = MonodromyHomotopy._build_initial_graph(1, ComplexF64[1.0 + 0.5im], o_rf, rng_rf;
+        G_rf = MonodromyHomotopy._build_initial_graph(
+            1, ComplexF64[1.0 + 0.5im], o_rf, rng_rf;
             pool_mode = :certified, cert_level = :mild, auto_escalate_arb = true,
-            F_cert = InterpretedSystem(F_conj), homogeneous_p = false, graph_kind = :arc_grid, protected_node = 0)
+            F_cert = InterpretedSystem(F_conj), homogeneous_p = false, graph_kind = :arc_grid, protected_node = 0
+        )
         @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
-        for _ = 1:3
+        for _ in 1:3
             MonodromyHomotopy._refresh_mesh!(G_rf, MonodromyHomotopy._call_param_sampler(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
             @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         end
 
         # 1C.4: stopping = :connected rejects edges_per_pair < 3, and retired :adaptive is rejected
-        @test_throws ArgumentError MonodromyOptions(graph = :arc_grid, stopping = :connected,
-            edges_per_pair = 2, max_active_nodes = 2)
+        @test_throws ArgumentError MonodromyOptions(
+            graph = :arc_grid, stopping = :connected,
+            edges_per_pair = 2, max_active_nodes = 2
+        )
         @test_throws ArgumentError MonodromyOptions(graph = :arc_grid, stopping = :adaptive)
 
         # 1C.5: solve(G, F, starts; projective = true, gamma = -1.0) has no mid-path chart singularity
         @var gx gy gz
         G_p = System([gx^2 - gz^2, gy^2 - gz^2], [gx, gy, gz])
-        F_p2 = System([gx^2 + gy^2 - 2*gz^2, gx^2 - gy^2], [gx, gy, gz])
+        F_p2 = System([gx^2 + gy^2 - 2 * gz^2, gx^2 - gy^2], [gx, gy, gz])
         starts_p = [[1.0, 1.0, 1.0], [1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [-1.0, -1.0, 1.0]]
         R_gp = solve(G_p, F_p2, starts_p; projective = true, gamma = -1.0, seed = 1)
         @test nsolutions(R_gp) == 4
@@ -354,7 +379,7 @@ using MultiFloats: Float64x2, Float64x4
         @test sum(degree, D_int.sets) == 2
 
         # deflate_witness scale-invariant rank check on 1e-12 * (x - 1)^2
-        F_tiny_def = System([1e-12 * (ix - 1)^2], [ix, iy])
+        F_tiny_def = System([1.0e-12 * (ix - 1)^2], [ix, iy])
         L_tiny_def = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
         res_tiny_def = deflate_witness(F_tiny_def, L_tiny_def, [ComplexF64[1.0, 0.0]])
         @test res_tiny_def.ranks == [0, 1]
@@ -363,8 +388,10 @@ using MultiFloats: Float64x2, Float64x4
         # HCCompat fixes: codim, partial monodromy_options, extended_certificate, SliceSolver PathRecord
         H = HomotopyContinuation.HCCompat
         @var hcx hcy hcz
-        D_hc = H.nid(System([hcx^2 + hcy^2 - 5 * hcz^2], [hcx, hcy, hcz]);
-            seed = 21, monodromy_options = (; max_loops_no_progress = 5))
+        D_hc = H.nid(
+            System([hcx^2 + hcy^2 - 5 * hcz^2], [hcx, hcy, hcz]);
+            seed = 21, monodromy_options = (; max_loops_no_progress = 5)
+        )
         W_hc = only(H.witness_sets(D_hc)[1])
         @test HomotopyContinuation.codim(W_hc) == 1
         F_it = System([hcx^2 - 4], [hcx])
@@ -377,36 +404,44 @@ using MultiFloats: Float64x2, Float64x4
         S_sl, X_sl = solver_startsolutions(slice(F_sl, L1), slice(F_sl, L2); seed = 31)
         r_sl = track(S_sl, first(X_sl))
         @test r_sl isa HomotopyContinuation.PathRecord
-        @test norm(L2(solution(r_sl))) < 1e-8
+        @test norm(L2(solution(r_sl))) < 1.0e-8
     end
 
     @testset "Batch 6: Batch Polish, Chart Scale Floor & 1-Arg Size Wrapper" begin
         # 1. The scalar driver must restore the segment before polishing a batch lane.
         #    Both copies of the same start must use the same parameters.
         @var bp_x bp_y bp_p
-        ε_bp = 1e-10
-        F_bp = InterpretedSystem(System([
-            (bp_p + ε_bp) * bp_x - 1,
-            (bp_p + ε_bp) * bp_y - bp_x - 1,
-        ], [bp_x, bp_y], [bp_p]))
+        ε_bp = 1.0e-10
+        F_bp = InterpretedSystem(
+            System(
+                [
+                    (bp_p + ε_bp) * bp_x - 1,
+                    (bp_p + ε_bp) * bp_y - bp_x - 1,
+                ], [bp_x, bp_y], [bp_p]
+            )
+        )
         H_bp = ParameterHomotopy(F_bp, ComplexF64[1.0], ComplexF64[0.0])
         x0_bp = ComplexF64[1 / (1 + ε_bp), (1 + 1 / (1 + ε_bp)) / (1 + ε_bp)]
-        opts_bp = TrackerOptions(; polish_cond = 1e2, β_τ = 0.8, max_precision = :double_double)
+        opts_bp = TrackerOptions(; polish_cond = 1.0e2, β_τ = 0.8, max_precision = :double_double)
         for lim in (10, 20, 30)
             T1 = HomotopyContinuation.set_scale!(Tracker(H_bp; options = opts_bp), [x0_bp])
             W1 = HomotopyContinuationCore.BatchWorkspace(H_bp)
             E1 = Endgame(H_bp, [x0_bp]; options = opts_bp)
             r1 = [HomotopyContinuation.PathRecord(1, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing)]
             d1 = Vector{Any}(nothing, 1)
-            HomotopyContinuationCore.batch_track_chunk!(W1, E1.confirm, HomotopyContinuationCore.EndgameFinishSink(r1, E1, nothing, d1),
-                [x0_bp], [1], 1.0, 0.0, lim, true)
+            HomotopyContinuationCore.batch_track_chunk!(
+                W1, E1.confirm, HomotopyContinuationCore.EndgameFinishSink(r1, E1, nothing, d1),
+                [x0_bp], [1], 1.0, 0.0, lim, true
+            )
 
             W2 = HomotopyContinuationCore.BatchWorkspace(H_bp)
             E2 = Endgame(H_bp, [x0_bp, x0_bp]; options = opts_bp)
             r2 = [HomotopyContinuation.PathRecord(i, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing) for i in 1:2]
             d2 = Vector{Any}(nothing, 2)
-            HomotopyContinuationCore.batch_track_chunk!(W2, E2.confirm, HomotopyContinuationCore.EndgameFinishSink(r2, E2, nothing, d2),
-                [x0_bp, x0_bp], [1, 2], 1.0, 0.0, lim, true)
+            HomotopyContinuationCore.batch_track_chunk!(
+                W2, E2.confirm, HomotopyContinuationCore.EndgameFinishSink(r2, E2, nothing, d2),
+                [x0_bp, x0_bp], [1, 2], 1.0, 0.0, lim, true
+            )
             if d1[1] isa HomotopyContinuationCore.PausedTrackerState && d2[1] isa HomotopyContinuationCore.PausedTrackerState && d2[2] isa HomotopyContinuationCore.PausedTrackerState
                 @test d2[1].st.r == d2[2].st.r == d1[1].st.r
                 @test d2[1].st.x == d2[2].st.x == d1[1].st.x
@@ -442,20 +477,22 @@ using MultiFloats: Float64x2, Float64x4
         # 3. Chart confirmation recovers a huge finite regular root where both pivot and
         #    non-pivots shrink 16+ decades below chart entry on a singular boundary.
         @var cf_x1 cf_x2 cf_x3 cf_p
-        ε_cf = 1e-17
-        S_cf = System([
-            (cf_p + ε_cf) * cf_x2 - 1,
-            cf_x3 * cf_x2 - 1,
-            cf_x1 - 10 - cf_p * cf_x2,
-        ], [cf_x1, cf_x2, cf_x3], [cf_p])
+        ε_cf = 1.0e-17
+        S_cf = System(
+            [
+                (cf_p + ε_cf) * cf_x2 - 1,
+                cf_x3 * cf_x2 - 1,
+                cf_x1 - 10 - cf_p * cf_x2,
+            ], [cf_x1, cf_x2, cf_x3], [cf_p]
+        )
         H_cf = ParameterHomotopy(InterpretedSystem(S_cf), ComplexF64[1.0], ComplexF64[0.0])
         x2_0 = 1.0 / (1.0 + ε_cf)
         s_cf = ComplexF64[10.0 + x2_0, x2_0, 1.0 / x2_0]
         _, r_cf = track_endgame(Endgame(H_cf, [s_cf]), s_cf)
         @test r_cf.kind === :regular
-        @test isapprox(r_cf.x[1], 10.0; rtol = 1e-10)
-        @test isapprox(r_cf.x[2], 1e17; rtol = 1e-10)
-        @test isapprox(r_cf.x[3], 1e-17; rtol = 1e-10)
+        @test isapprox(r_cf.x[1], 10.0; rtol = 1.0e-10)
+        @test isapprox(r_cf.x[2], 1.0e17; rtol = 1.0e-10)
+        @test isapprox(r_cf.x[3], 1.0e-17; rtol = 1.0e-10)
     end
 
     @testset "Batch 8: GitHub Issues (#476, #498, #518, #522, #543, #591, #596, #716)" begin
@@ -484,7 +521,7 @@ using MultiFloats: Float64x2, Float64x4
         for ex in (cp_x^2 - sqrt(cp_a), cp_x^2 - cp_a^(1 // 2), cp_x^2 - cp_a^(1 / 2))
             R_neg = solve(System([ex], [cp_x], [cp_a]); target_parameters = [-4.0], seed = 7)
             @test nsolutions(R_neg) == 2
-            @test all(s -> isapprox(only(s)^2, 2.0im; atol = 1e-12), solutions(R_neg))
+            @test all(s -> isapprox(only(s)^2, 2.0im; atol = 1.0e-12), solutions(R_neg))
         end
         R_cube = solve(System([cp_x^2 - cp_a^(1 // 3)], [cp_x], [cp_a]); target_parameters = [8.0], seed = 7)
         @test sort(only.(real_solutions(R_cube))) ≈ [-sqrt(2), sqrt(2)]

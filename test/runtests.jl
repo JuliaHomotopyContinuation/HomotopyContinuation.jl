@@ -6,7 +6,7 @@ using HomotopyContinuation: ComplexDF64
 
 Random.seed!(0x8b868a97)
 
-const TEST_SHARDS = Pair{String,Vector{String}}[
+const TEST_SHARDS = Pair{String, Vector{String}}[
     "interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
@@ -32,7 +32,7 @@ function _select_test_files(spec::AbstractString)
     if isempty(s) || s == "all"
         return [f for (_, files) in TEST_SHARDS for f in files]
     end
-    shard_map = Dict{String,Vector{String}}(TEST_SHARDS)
+    shard_map = Dict{String, Vector{String}}(TEST_SHARDS)
     selected = String[]
     for part in split(s, ',')
         key = strip(part)

@@ -16,7 +16,7 @@ Base.@kwdef struct DeflationOptions
     enabled::Bool = true
     max_stages::Int = 3
     max_vars::Int = 48
-    corank_tol::Float64 = 1e-6
+    corank_tol::Float64 = 1.0e-6
     drop_positive_dim::Bool = false
     polish_positive_dim::Bool = true
 end
@@ -43,26 +43,28 @@ function DeflationOptions(targets::Symbol, profile::Symbol = :default; kw...)
     else
         (enabled = true, drop_positive_dim = false, polish_positive_dim = true)
     end
-    DeflationOptions(; merge(merge(prof, targ), values(kw))...)
+    return DeflationOptions(; merge(merge(prof, targ), values(kw))...)
 end
 
 struct DeflationResult
     converged::Bool
-    isolated::Union{Nothing,Bool}
+    isolated::Union{Nothing, Bool}
     x::Vector{ComplexF64}
     stages::Int
     residual::Float64
     coranks::Vector{Int}
-    dim::Union{Nothing,Int}
+    dim::Union{Nothing, Int}
 end
-function DeflationResult(converged::Bool, isolated::Union{Nothing,Bool},
-        x::Vector{ComplexF64}, stages::Int, residual::Float64, coranks::Vector{Int})
+function DeflationResult(
+        converged::Bool, isolated::Union{Nothing, Bool},
+        x::Vector{ComplexF64}, stages::Int, residual::Float64, coranks::Vector{Int}
+    )
     d = isolated === true ? 0 :
         (isolated === false && converged ? (isempty(coranks) ? 1 : max(1, coranks[end])) : nothing)
-    DeflationResult(converged, isolated, x, stages, residual, coranks, d)
+    return DeflationResult(converged, isolated, x, stages, residual, coranks, d)
 end
 
-const DeflationKey = Tuple{Vararg{Tuple{Int,Int}}}
+const DeflationKey = Tuple{Vararg{Tuple{Int, Int}}}
 
 struct DeflationStage
     key::DeflationKey
@@ -70,8 +72,8 @@ struct DeflationStage
     eval_f64::ModelKit.Interpreter{Vector{ComplexF64}}
     eval_dd::ModelKit.Interpreter{Vector{ComplexDF64}}
     taylor_f64::ModelKit.TaylorTape{ComplexF64}
-    ad_ws::Union{Nothing,ModelKit.DirectionalADWorkspace{ComplexF64}}
-    base_F::Union{Nothing,ModelKit.InterpretedSystem} # non-nothing only for stage 0
+    ad_ws::Union{Nothing, ModelKit.DirectionalADWorkspace{ComplexF64}}
+    base_F::Union{Nothing, ModelKit.InterpretedSystem} # non-nothing only for stage 0
     n_orig::Int
     n_vars::Int
     n_eqs::Int
@@ -80,7 +82,7 @@ struct DeflationStage
     u::Vector{ComplexF64}
     J::Matrix{ComplexF64}
     jcol::Vector{ComplexF64}
-    tx2::ModelKit.TaylorVector{2,ComplexF64}
+    tx2::ModelKit.TaylorVector{2, ComplexF64}
     x_dd::Vector{ComplexDF64}
     p_dd::Vector{ComplexDF64}
     u_dd::Vector{ComplexDF64}
@@ -91,7 +93,7 @@ struct DeflationStageTemplate
     eval_f64::ModelKit.Interpreter{Vector{ComplexF64}}
     blocks::Vector{UnitRange{Int}}
 end
-const DeflationTemplateDict = SingleFlightCache{DeflationKey,DeflationStageTemplate}
+const DeflationTemplateDict = SingleFlightCache{DeflationKey, DeflationStageTemplate}
 
 mutable struct DeflationCache
     base_sys::ModelKit.System
@@ -99,22 +101,28 @@ mutable struct DeflationCache
     q::Vector{ComplexF64}
     σ::Vector{Float64}
     n_orig::Int
-    stages::Dict{DeflationKey,DeflationStage}
+    stages::Dict{DeflationKey, DeflationStage}
     templates::DeflationTemplateDict
-    vanishing_stages::Dict{Vector{Int32},DeflationStage}
-    grad_cache::Dict{Int32,Vector{ModelKit.Expression}}
+    vanishing_stages::Dict{Vector{Int32}, DeflationStage}
+    grad_cache::Dict{Int32, Vector{ModelKit.Expression}}
 end
 
-function _compute_base_row_ref(F::ModelKit.InterpretedSystem, q::Vector{ComplexF64},
-        σ::Vector{Float64})
+function _compute_base_row_ref(
+        F::ModelKit.InterpretedSystem, q::Vector{ComplexF64},
+        σ::Vector{Float64}
+    )
     m, n = size(F)
-    compute_row_ref!(zeros(Float64, m), F, q, σ,
-        Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n), Vector{ComplexF64}(undef, n))
+    return compute_row_ref!(
+        zeros(Float64, m), F, q, σ,
+        Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n), Vector{ComplexF64}(undef, n)
+    )
 end
 
-function DeflationCache(S::ModelKit.System, F::ModelKit.InterpretedSystem, q::AbstractVector;
+function DeflationCache(
+        S::ModelKit.System, F::ModelKit.InterpretedSystem, q::AbstractVector;
         σ::AbstractVector{<:Real} = ones(Float64, size(F, 2)),
-        templates::DeflationTemplateDict = DeflationTemplateDict())
+        templates::DeflationTemplateDict = DeflationTemplateDict()
+    )
     m, n = size(F)
     qv = Vector{ComplexF64}(q)
     σv = Float64[s > 0 && isfinite(s) ? Float64(s) : 1.0 for s in σ]
@@ -122,18 +130,24 @@ function DeflationCache(S::ModelKit.System, F::ModelKit.InterpretedSystem, q::Ab
     evdd = ModelKit.tapes(F.cache, Vector{ComplexDF64}).eval
     tt64 = ModelKit.taylor_tape(F.cache.f64)
     row_ref = _compute_base_row_ref(F, qv, σv)
-    base_stage = DeflationStage((), S, ev64, evdd, tt64, nothing, F, n, n, m, UnitRange{Int}[1:m],
+    base_stage = DeflationStage(
+        (), S, ev64, evdd, tt64, nothing, F, n, n, m, UnitRange{Int}[1:m],
         row_ref, zeros(ComplexF64, m), zeros(ComplexF64, m, n), zeros(ComplexF64, m),
         ModelKit.TaylorVector{2}(ComplexF64, n),
-        zeros(ComplexDF64, n), ComplexDF64.(qv), zeros(ComplexDF64, m))
-    cache = DeflationCache(S, F, qv, σv, n, Dict{DeflationKey,DeflationStage}(), templates,
-        Dict{Vector{Int32},DeflationStage}(), Dict{Int32,Vector{ModelKit.Expression}}())
+        zeros(ComplexDF64, n), ComplexDF64.(qv), zeros(ComplexDF64, m)
+    )
+    cache = DeflationCache(
+        S, F, qv, σv, n, Dict{DeflationKey, DeflationStage}(), templates,
+        Dict{Vector{Int32}, DeflationStage}(), Dict{Int32, Vector{ModelKit.Expression}}()
+    )
     cache.stages[()] = base_stage
-    cache
+    return cache
 end
 
-function _make_local_stage(key::DeflationKey, sys::ModelKit.System, n_orig::Int,
-        blocks::Vector{UnitRange{Int}}, row_ref::Vector{Float64})
+function _make_local_stage(
+        key::DeflationKey, sys::ModelKit.System, n_orig::Int,
+        blocks::Vector{UnitRange{Int}}, row_ref::Vector{Float64}
+    )
     ev64 = ModelKit.interpreter(ComplexF64, sys)
     evdd = ModelKit.interpreter(ComplexDF64, ev64)
     tt64 = ModelKit.TaylorTape{ComplexF64}(ev64.sequence)
@@ -141,66 +155,78 @@ function _make_local_stage(key::DeflationKey, sys::ModelKit.System, n_orig::Int,
     N = length(ModelKit.variables(sys))
     np = length(ModelKit.parameters(sys))
     ad_ws = ModelKit.DirectionalADWorkspace{ComplexF64}(ev64.sequence; lanes = max(1, N))
-    DeflationStage(key, sys, ev64, evdd, tt64, ad_ws, nothing, n_orig, N, M, blocks, row_ref,
+    return DeflationStage(
+        key, sys, ev64, evdd, tt64, ad_ws, nothing, n_orig, N, M, blocks, row_ref,
         zeros(ComplexF64, M), zeros(ComplexF64, M, N), zeros(ComplexF64, M),
         ModelKit.TaylorVector{2}(ComplexF64, N),
-        zeros(ComplexDF64, N), zeros(ComplexDF64, np), zeros(ComplexDF64, M))
+        zeros(ComplexDF64, N), zeros(ComplexDF64, np), zeros(ComplexDF64, M)
+    )
 end
 
 # Evaluate u = F_stage(z; p) and exact Jacobian J = DF_stage(z; p).
 # Stage 0 uses the prebuilt InterpretedSystem Jacobian; stages ≥ 1 use fused multi-lane
 # forward JVP on `eval_f64` (zero symbolic Jacobian differentiation, single x-sweep).
-function _eval_stage_and_jac!(st::DeflationStage, z::Vector{ComplexF64},
-        p_all::Vector{ComplexF64})
+function _eval_stage_and_jac!(
+        st::DeflationStage, z::Vector{ComplexF64},
+        p_all::Vector{ComplexF64}
+    )
     if st.base_F !== nothing
         ModelKit.evaluate_and_jacobian!(st.u, st.J, st.base_F, z, p_all)
         return nothing
     end
-    ModelKit.execute_jvp!(st.u, st.J, st.eval_f64, st.ad_ws::ModelKit.DirectionalADWorkspace{ComplexF64},
-        z, LinearAlgebra.UniformScaling(one(ComplexF64)), nothing, p_all)
-    nothing
+    ModelKit.execute_jvp!(
+        st.u, st.J, st.eval_f64, st.ad_ws::ModelKit.DirectionalADWorkspace{ComplexF64},
+        z, LinearAlgebra.UniformScaling(one(ComplexF64)), nothing, p_all
+    )
+    return nothing
 end
 
-function _eval_stage_dd_residual!(st::DeflationStage, z::Vector{ComplexF64},
-        p_all::Vector{ComplexF64})
-    @inbounds for i = 1:st.n_vars
+function _eval_stage_dd_residual!(
+        st::DeflationStage, z::Vector{ComplexF64},
+        p_all::Vector{ComplexF64}
+    )
+    @inbounds for i in 1:st.n_vars
         st.x_dd[i] = ComplexDF64(z[i])
     end
     @inbounds for i in eachindex(p_all)
         st.p_dd[i] = ComplexDF64(p_all[i])
     end
     ModelKit.execute!(st.u_dd, st.eval_dd, st.x_dd, st.p_dd)
-    @inbounds for i = 1:st.n_eqs
+    @inbounds for i in 1:st.n_eqs
         st.u[i] = ComplexF64(st.u_dd[i])
     end
-    nothing
+    return nothing
 end
 
 # Compute Δ_eq = Σ_{k=1}^{k_max} (s_k / (s_k² + μ)) (U[:,k]' u_eq) V[:,k] for s_k > min_sv.
-@inline function _svd_lm_step!(Δ_eq::Vector{ComplexF64}, Fsvd, u_eq::Vector{ComplexF64},
-        k_max::Int, min_sv::Float64, μ::Float64)
+@inline function _svd_lm_step!(
+        Δ_eq::Vector{ComplexF64}, Fsvd, u_eq::Vector{ComplexF64},
+        k_max::Int, min_sv::Float64, μ::Float64
+    )
     M = length(u_eq)
     N = length(Δ_eq)
     U, S, V = Fsvd.U, Fsvd.S, Fsvd.V
     fill!(Δ_eq, zero(ComplexF64))
-    @inbounds for k = 1:k_max
+    @inbounds for k in 1:k_max
         sk = S[k]
         sk > min_sv || break
         dot_ku = zero(ComplexF64)
-        for i = 1:M
+        for i in 1:M
             dot_ku = muladd(conj(U[i, k]), u_eq[i], dot_ku)
         end
         coeff = (μ == 0.0 ? inv(sk) : sk / muladd(sk, sk, μ)) * dot_ku
-        for j = 1:N
+        for j in 1:N
             Δ_eq[j] = muladd(coeff, V[j, k], Δ_eq[j])
         end
     end
-    Δ_eq
+    return Δ_eq
 end
 
 # Build `(eval_dd!, eval_dd_ext!)` closures reusing `st`'s preallocated DD buffers.
-function _make_stage_dd_eval_fns(st::DeflationStage,
-        p_all::Union{Nothing,Vector{ComplexF64}} = nothing)
+function _make_stage_dd_eval_fns(
+        st::DeflationStage,
+        p_all::Union{Nothing, Vector{ComplexF64}} = nothing
+    )
     M_st, N_st = st.n_eqs, st.n_vars
     if p_all !== nothing
         @inbounds for j in eachindex(p_all)
@@ -208,11 +234,11 @@ function _make_stage_dd_eval_fns(st::DeflationStage,
         end
     end
     eval_dd! = (u_out::Vector{ComplexF64}, zv::Vector{ComplexF64}) -> begin
-        @inbounds for j = 1:N_st
+        @inbounds for j in 1:N_st
             st.x_dd[j] = ComplexDF64(zv[j])
         end
         ModelKit.execute!(st.u_dd, st.eval_dd, st.x_dd, st.p_dd)
-        @inbounds for i = 1:M_st
+        @inbounds for i in 1:M_st
             u_out[i] = ComplexF64(st.u_dd[i])
         end
         u_out
@@ -221,14 +247,16 @@ function _make_stage_dd_eval_fns(st::DeflationStage,
         ModelKit.execute!(u_dd, st.eval_dd, z_dd, st.p_dd)
         u_dd
     end
-    (eval_dd!, eval_dd_ext!)
+    return (eval_dd!, eval_dd_ext!)
 end
 
 # Build or fetch a 2N-variable LVZ stage of directional order `order` ∈ {1, 2, 3}.
 # order = 1 appends J_prev * λ; order = p > 1 recursively appends (λ · ∇_z)^k F_prev for
 # k = 1..p (holding λ fixed), reusing the same N multiplier variables λ and d linear slices.
-function _get_or_build_stage!(cache::DeflationCache, prev::DeflationStage, d::Int,
-        order::Int = 1)
+function _get_or_build_stage!(
+        cache::DeflationCache, prev::DeflationStage, d::Int,
+        order::Int = 1
+    )
     key = (prev.key..., (d, order))
     haskey(cache.stages, key) && return cache.stages[key]
 
@@ -245,17 +273,21 @@ function _get_or_build_stage!(cache::DeflationCache, prev::DeflationStage, d::In
         end
 
         λ_vars = ModelKit.Variable[]
-        for j = 1:N
+        for j in 1:N
             nm = Symbol(:__hc_dl_, stage_idx, :_, order, :_, j)
-            while nm in taken; nm = Symbol(nm, :_); end
+            while nm in taken
+                nm = Symbol(nm, :_)
+            end
             push!(taken, nm)
             push!(λ_vars, ModelKit.Variable(nm))
         end
 
         h_params = ModelKit.Variable[]
-        for k = 1:d, j = 1:N
+        for k in 1:d, j in 1:N
             hm = Symbol(:__hc_dh_, stage_idx, :_, order, :_, k, :_, j)
-            while hm in taken; hm = Symbol(hm, :_); end
+            while hm in taken
+                hm = Symbol(hm, :_)
+            end
             push!(taken, hm)
             push!(h_params, ModelKit.Variable(hm))
         end
@@ -263,17 +295,17 @@ function _get_or_build_stage!(cache::DeflationCache, prev::DeflationStage, d::In
         # Sparse symbolic directional blocks: g^(ord) = (λ · ∇_z)^ord F_prev (holding λ fixed)
         M_old = length(old_eqs)
         aug_eqs = Vector{ModelKit.Expression}(undef, (1 + order) * M_old + d)
-        for i = 1:M_old
+        for i in 1:M_old
             aug_eqs[i] = old_eqs[i]
         end
         g_cur = old_eqs
-        for ord = 1:order
+        for ord in 1:order
             J_dir = ord == 1 ? ModelKit.jacobian(prev.sys) : ModelKit.differentiate(g_cur, old_vars)
             g_next = Vector{ModelKit.Expression}(undef, M_old)
             base_row = ord * M_old
-            for i = 1:M_old
+            for i in 1:M_old
                 terms = ModelKit.Expression[]
-                for j = 1:N
+                for j in 1:N
                     jij = J_dir[i, j]
                     iszero(jij) && continue
                     push!(terms, jij * λ_vars[j])
@@ -285,9 +317,9 @@ function _get_or_build_stage!(cache::DeflationCache, prev::DeflationStage, d::In
         end
         # d orthonormal linear slice equations: h₁ᵀ λ = 1, h₂ᵀ λ = 0, …, h_dᵀ λ = 0
         slice_base = (1 + order) * M_old
-        for k = 1:d
+        for k in 1:d
             base_idx = (k - 1) * N
-            lin = ModelKit.dag_sum(h_params[base_idx + j] * λ_vars[j] for j = 1:N)
+            lin = ModelKit.dag_sum(h_params[base_idx + j] * λ_vars[j] for j in 1:N)
             aug_eqs[slice_base + k] = k == 1 ? lin - ModelKit.Expression(1) : lin
         end
 
@@ -296,7 +328,7 @@ function _get_or_build_stage!(cache::DeflationCache, prev::DeflationStage, d::In
         new_sys = ModelKit.System(aug_eqs, new_vars, new_params)
         ev64_tmpl = ModelKit.interpreter(ComplexF64, new_sys)
         new_blocks = copy(prev.blocks)
-        for ord = 1:order
+        for ord in 1:order
             push!(new_blocks, (ord * M_old + 1):((ord + 1) * M_old))
         end
         push!(new_blocks, (slice_base + 1):(slice_base + d))
@@ -313,29 +345,33 @@ function _get_or_build_stage!(cache::DeflationCache, prev::DeflationStage, d::In
     # Since λ has the same units as z, (λ · ∇_z)^k F_prev has the exact same row_ref as F_prev.
     row_ref = vcat(prev.row_ref, repeat(prev.row_ref, order), ones(Float64, d))
     ad_ws = ModelKit.DirectionalADWorkspace{ComplexF64}(ev64.sequence; lanes = max(1, N_new))
-    st = DeflationStage(key, tmpl.sys, ev64, evdd, tt64, ad_ws, nothing, cache.n_orig, N_new, M_new,
+    st = DeflationStage(
+        key, tmpl.sys, ev64, evdd, tt64, ad_ws, nothing, cache.n_orig, N_new, M_new,
         tmpl.blocks, row_ref, zeros(ComplexF64, M_new), zeros(ComplexF64, M_new, N_new),
         zeros(ComplexF64, M_new), ModelKit.TaylorVector{2}(ComplexF64, N_new),
-        zeros(ComplexDF64, N_new), zeros(ComplexDF64, np_new), zeros(ComplexDF64, M_new))
+        zeros(ComplexDF64, N_new), zeros(ComplexDF64, np_new), zeros(ComplexDF64, M_new)
+    )
     cache.stages[key] = st
-    st
+    return st
 end
 
 # Per-row and per-column equilibration of `(J, u)` using intrinsic row scales `st.row_ref`
 # and column scales `sc[j] = max(|z[j]|, col_floor[j])`.
 # Strictly invariant under independent row scaling `Fᵢ ↦ cᵢ Fᵢ` and column scaling
 # `xⱼ ↦ xⱼ / dⱼ` WITHOUT magnifying vanishing singular rows (since `rm ≥ st.row_ref[i]`).
-function _equilibrate_system!(Je::Matrix{ComplexF64}, ue::Union{Nothing,Vector{ComplexF64}},
+function _equilibrate_system!(
+        Je::Matrix{ComplexF64}, ue::Union{Nothing, Vector{ComplexF64}},
         sc::Vector{Float64}, st::DeflationStage, z::Vector{ComplexF64},
-        col_floor::Vector{Float64}, rm_out::Union{Nothing,Vector{Float64}} = nothing)
+        col_floor::Vector{Float64}, rm_out::Union{Nothing, Vector{Float64}} = nothing
+    )
     J, u = st.J, st.u
     M, N = st.n_eqs, st.n_vars
-    @inbounds for j = 1:N
+    @inbounds for j in 1:N
         sc[j] = max(abs(z[j]), col_floor[j])
     end
-    @inbounds for i = 1:M
+    @inbounds for i in 1:M
         rm = st.row_ref[i]
-        for j = 1:N
+        for j in 1:N
             a = abs(J[i, j]) * sc[j]
             a > rm && (rm = a)
         end
@@ -345,15 +381,17 @@ function _equilibrate_system!(Je::Matrix{ComplexF64}, ue::Union{Nothing,Vector{C
         if ue !== nothing
             ue[i] = u[i] * invm
         end
-        for j = 1:N
+        for j in 1:N
             Je[i, j] = (J[i, j] * sc[j]) * invm
         end
     end
-    nothing
+    return nothing
 end
 
-function _equilibrated_svd(st::DeflationStage, z::Vector{ComplexF64},
-        col_floor::Vector{Float64})
+function _equilibrated_svd(
+        st::DeflationStage, z::Vector{ComplexF64},
+        col_floor::Vector{Float64}
+    )
     M, N = st.n_eqs, st.n_vars
     Je = Matrix{ComplexF64}(undef, M, N)
     sc = Vector{Float64}(undef, N)
@@ -361,15 +399,17 @@ function _equilibrated_svd(st::DeflationStage, z::Vector{ComplexF64},
     sv = _svdvals(Je)
     smax = isempty(sv) ? 0.0 : sv[1]
     sv_rel = smax > 0 ? sv ./ smax : sv
-    (sv_rel, smax, Je, sc)
+    return (sv_rel, smax, Je, sc)
 end
 
 # Construct a deterministic, column-scale-invariant orthonormal basis of the d-dimensional
 # equilibrated nullspace `V_null = Fsvd.V[:, (N - d + 1):N]`:
 #   v₀ = V_null * q₁  (generic combination across all d nullspace directions)
 #   h_k = conj.(V_null * q_k) ./ sc  for k = 1..d, satisfying h_kᵀ (sc .* v₀) = δ_{k1}.
-function _generic_nullspace_basis(Fsvd::LinearAlgebra.SVD, sc::Vector{Float64}, d::Int;
-        phase_a::Float64 = 1.234567, phase_b::Float64 = 0.713)
+function _generic_nullspace_basis(
+        Fsvd::LinearAlgebra.SVD, sc::Vector{Float64}, d::Int;
+        phase_a::Float64 = 1.234567, phase_b::Float64 = 0.713
+    )
     N = size(Fsvd.V, 1)
     (1 ≤ d ≤ N) || return nothing
     if d == 1
@@ -378,7 +418,7 @@ function _generic_nullspace_basis(Fsvd::LinearAlgebra.SVD, sc::Vector{Float64}, 
         vn > 0 || return nothing
         v0 ./= vn
         h_all = Vector{ComplexF64}(undef, N)
-        @inbounds for j = 1:N
+        @inbounds for j in 1:N
             h_all[j] = conj(v0[j]) / sc[j]
         end
         return (v0, h_all, reshape(v0, N, 1))
@@ -386,12 +426,12 @@ function _generic_nullspace_basis(Fsvd::LinearAlgebra.SVD, sc::Vector{Float64}, 
     V_null = @view Fsvd.V[:, (N - d + 1):N]
     w = Vector{ComplexF64}(undef, d)
     inv_sd = inv(sqrt(Float64(d)))
-    @inbounds for j = 1:d
+    @inbounds for j in 1:d
         w[j] = cis(phase_a * j + phase_b * j * j) * inv_sd
     end
     A = zeros(ComplexF64, d, d)
     A[:, 1] .= w
-    @inbounds for j = 2:d
+    @inbounds for j in 2:d
         A[j, j] = one(ComplexF64)
     end
     Q = Matrix(_dense_qr(A).Q)
@@ -401,44 +441,48 @@ function _generic_nullspace_basis(Fsvd::LinearAlgebra.SVD, sc::Vector{Float64}, 
     vn > 0 || return nothing
     v0 ./= vn
     h_all = Vector{ComplexF64}(undef, d * N)
-    @inbounds for k = 1:d
+    @inbounds for k in 1:d
         base_idx = (k - 1) * N
-        for j = 1:N
+        for j in 1:N
             h_all[base_idx + j] = conj(B[j, k]) / sc[j]
         end
     end
-    @inbounds for j = 1:N
+    @inbounds for j in 1:N
         h_all[j] = conj(v0[j]) / sc[j]
     end
-    (v0, h_all, B)
+    return (v0, h_all, B)
 end
 
 # Row- and column-scale-invariant relative residual of F(z; p) against row-wise first-order
 # linearization scale, floored by `1e-6 * st.row_ref[i]` so vanishing singular rows
 # (∇Fᵢ(x*) = 0) never divide by 0 while remaining invariant under row scaling cᵢ.
-function _deflation_rel_residual(st::DeflationStage, z::AbstractVector,
-        col_floor::Vector{Float64})
+function _deflation_rel_residual(
+        st::DeflationStage, z::AbstractVector,
+        col_floor::Vector{Float64}
+    )
     u, J = st.u, st.J
     M, N = st.n_eqs, st.n_vars
     rmax = 0.0
-    @inbounds for i = 1:M
+    @inbounds for i in 1:M
         t = 0.0
-        for j = 1:N
+        for j in 1:N
             t += abs(J[i, j]) * max(abs(z[j]), col_floor[j])
         end
-        r = abs(u[i]) / max(t, 1e-6 * st.row_ref[i], floatmin())
+        r = abs(u[i]) / max(t, 1.0e-6 * st.row_ref[i], floatmin())
         r > rmax && (rmax = r)
     end
-    rmax
+    return rmax
 end
 
 # Shift-monitored equilibrated rank-r truncated-SVD Newton polish (up to `max_iters` steps,
 # switching to DD residual from iter 3 onward). Converges quadratically to machine precision
 # on semiregular positive-dimensional components and tightens intermediate LVZ stages.
-function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
+function _polish_rank_deficient!(
+        st::DeflationStage, z::Vector{ComplexF64},
         p_all::Vector{ComplexF64}, x_anchor::Vector{ComplexF64}, σ::Vector{Float64},
         col_floor::Vector{Float64}, r_num::Int;
-        max_iters::Int = 8, tol::Float64 = 1e-12, max_drift::Float64 = 0.05)
+        max_iters::Int = 8, tol::Float64 = 1.0e-12, max_drift::Float64 = 0.05
+    )
     (r_num ≥ 1 && r_num < st.n_vars) || return (false, copy(z), Inf)
     M, N = st.n_eqs, st.n_vars
     n0 = st.n_orig
@@ -450,7 +494,7 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
     Δ_eq = Vector{ComplexF64}(undef, N)
     svd_w = _get_svd_workspace(M, N)
     converged = false
-    for iter = 1:max_iters
+    for iter in 1:max_iters
         _eval_stage_and_jac!(st, z_cur, p_all)
         if iter ≥ 3
             _eval_stage_dd_residual!(st, z_cur, p_all)
@@ -478,9 +522,9 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
         end
         all(isfinite, st.u) || break
         res_after = _deflation_rel_residual(st, z_try, col_floor)
-        if res_after < res_before || res_after < 1e-13
+        if res_after < res_before || res_after < 1.0e-13
             z_cur = z_try
-            if step_rel < tol && res_after < 1e-11
+            if step_rel < tol && res_after < 1.0e-11
                 converged = true
                 break
             end
@@ -502,9 +546,8 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
     _eval_stage_and_jac!(st, z_cur, p_all)
     _eval_stage_dd_residual!(st, z_cur, p_all)
     last_res = all(isfinite, st.u) ? _deflation_rel_residual(st, z_cur, col_floor) : Inf
-    if last_res < 1e-11
+    if last_res < 1.0e-11
         converged = true
     end
-    (converged, z_cur, last_res)
+    return (converged, z_cur, last_res)
 end
-

@@ -52,20 +52,22 @@ mutable struct ChordSegment
     c::ComplexF64
     omc::ComplexF64
     dc::ComplexF64
-    seg::Tuple{ComplexF64,ComplexF64}
+    seg::Tuple{ComplexF64, ComplexF64}
     chord::Bool
 end
 
 make_chord_segment() =
-    ChordSegment(ComplexF64(1.0), ComplexF64(0.0), ComplexF64(-1.0),
-        (ComplexF64(1.0), ComplexF64(0.0)), false)
+    ChordSegment(
+    ComplexF64(1.0), ComplexF64(0.0), ComplexF64(-1.0),
+    (ComplexF64(1.0), ComplexF64(0.0)), false
+)
 
 function set_segment!(S::ChordSegment, H::AbstractSolverHomotopy, ca::Number, cb::Number)
     ca_c, cb_c = ComplexF64(ca), ComplexF64(cb)
     S.seg = (ca_c, cb_c)
     S.chord = !(ca_c == ComplexF64(1.0) && cb_c == ComplexF64(0.0))
     S.dc = cb_c - ca_c
-    set_remaining!(S, H, 1.0)
+    return set_remaining!(S, H, 1.0)
 end
 
 @inline function set_remaining!(S::ChordSegment, ::AbstractSolverHomotopy, r::Float64)
@@ -80,7 +82,7 @@ end
         S.omc = ComplexF64(1.0 - r)
         S.dc = ComplexF64(-1.0)
     end
-    S
+    return S
 end
 
 @inline function set_remaining!(S::ChordSegment, ::AbstractSolverHomotopy, clock::StartTime)
@@ -95,7 +97,7 @@ end
         S.omc = ComplexF64(clock.t)
         S.dc = ComplexF64(-1.0)
     end
-    S
+    return S
 end
 
 @inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at::StartTime) where {E}
@@ -133,7 +135,7 @@ end
 
 @inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at) where {E}
     at isa Real && return _chord_c_omc_dc(E, S, Float64(at))
-    (convert(E, S.c), convert(E, S.omc), convert(E, S.dc))
+    return (convert(E, S.c), convert(E, S.omc), convert(E, S.dc))
 end
 
 # Multi-precision evaluation & Taylor hooks
@@ -163,12 +165,14 @@ homotopy_lu(H::AbstractSolverHomotopy, m::Integer, n::Integer) =
 function target_system_and_params end
 slice_system_and_params(H::AbstractSolverHomotopy, r_e::Real) = target_system_and_params(H)
 slice_params_ext(H::AbstractSolverHomotopy, r_e::Real) = last(slice_system_and_params(H, r_e))
-function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
-        H::AbstractSolverHomotopy, ::Float64)
+function homotopy_params_and_deriv!(
+        p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
+        H::AbstractSolverHomotopy, ::Float64
+    )
     _, q = target_system_and_params(H)
     q === nothing || copyto!(p_out, q)
     fill!(dp_dc, zero(ComplexF64))
-    nothing
+    return nothing
 end
 # Per-path active state hooks (used by multi-cell ToricHomotopy; no-op elsewhere)
 @inline set_active_path!(::AbstractSolverHomotopy, ::Int) = nothing

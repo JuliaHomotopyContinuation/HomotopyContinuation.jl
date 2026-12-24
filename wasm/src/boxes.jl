@@ -7,32 +7,36 @@ end
 # and coefficient ordering, including dynamically parsed systems.
 function proof_workspace(n, F)
     tapes = ModelKit.build_tapes(F.cache, Vector{CDisk})
-    @static if HomotopyContinuation.EXTENDED_TRACKING
+    return @static if HomotopyContinuation.EXTENDED_TRACKING
         tapes_dd = ModelKit.build_tapes(F.cache, Vector{DDDisk})
-        (; F, tapes,
-         x = zeros(ComplexF64, n), xb = zeros(CDisk, n),
-         matrix = zeros(ComplexF64, n, n), lu = HomotopyContinuation.SplitLU(n),
-         rhs = zeros(ComplexF64, n), column = zeros(ComplexF64, n),
-         inverse = zeros(ComplexF64, n, n), jac = zeros(CDisk, n, n),
-         values = zeros(CDisk, n),
-         tapes_dd,
-         xdd = zeros(ComplexDF64, n), xdd_real = zeros(ComplexDF64, n),
-         xddb = zeros(DDDisk, n),
-         u_dd = zeros(ComplexDF64, n),
-         matrix_dd = zeros(ComplexDF64, n, n),
-         lu_dd = HomotopyContinuation.ExtendedLU{ComplexDF64}(n),
-         rhs_dd = zeros(ComplexDF64, n), column_dd = zeros(ComplexDF64, n),
-         inverse_dd = zeros(ComplexDF64, n, n),
-         jac_dd = zeros(DDDisk, n, n),
-         values_dd = zeros(DDDisk, n),
-         deltas_dd = zeros(Float64, n))
+        (;
+            F, tapes,
+            x = zeros(ComplexF64, n), xb = zeros(CDisk, n),
+            matrix = zeros(ComplexF64, n, n), lu = HomotopyContinuation.SplitLU(n),
+            rhs = zeros(ComplexF64, n), column = zeros(ComplexF64, n),
+            inverse = zeros(ComplexF64, n, n), jac = zeros(CDisk, n, n),
+            values = zeros(CDisk, n),
+            tapes_dd,
+            xdd = zeros(ComplexDF64, n), xdd_real = zeros(ComplexDF64, n),
+            xddb = zeros(DDDisk, n),
+            u_dd = zeros(ComplexDF64, n),
+            matrix_dd = zeros(ComplexDF64, n, n),
+            lu_dd = HomotopyContinuation.ExtendedLU{ComplexDF64}(n),
+            rhs_dd = zeros(ComplexDF64, n), column_dd = zeros(ComplexDF64, n),
+            inverse_dd = zeros(ComplexDF64, n, n),
+            jac_dd = zeros(DDDisk, n, n),
+            values_dd = zeros(DDDisk, n),
+            deltas_dd = zeros(Float64, n),
+        )
     else
-        (; F, tapes,
-         x = zeros(ComplexF64, n), xb = zeros(CDisk, n),
-         matrix = zeros(ComplexF64, n, n), lu = HomotopyContinuation.SplitLU(n),
-         rhs = zeros(ComplexF64, n), column = zeros(ComplexF64, n),
-         inverse = zeros(ComplexF64, n, n), jac = zeros(CDisk, n, n),
-         values = zeros(CDisk, n))
+        (;
+            F, tapes,
+            x = zeros(ComplexF64, n), xb = zeros(CDisk, n),
+            matrix = zeros(ComplexF64, n, n), lu = HomotopyContinuation.SplitLU(n),
+            rhs = zeros(ComplexF64, n), column = zeros(ComplexF64, n),
+            inverse = zeros(ComplexF64, n, n), jac = zeros(CDisk, n, n),
+            values = zeros(CDisk, n),
+        )
     end
 end
 
@@ -40,7 +44,7 @@ function factor_jacobian!(w, x, coefficients)
     ModelKit.jacobian!(w.matrix, w.F, x, coefficients)
     all(isfinite, w.matrix) || return false
     HomotopyContinuation.factorize!(w.lu, w.matrix)
-    HomotopyContinuation.LinearAlgebra.issuccess(w.lu)
+    return HomotopyContinuation.LinearAlgebra.issuccess(w.lu)
 end
 
 # For a square complex box X, bound the real infinity norm of I - C J(X).
@@ -78,7 +82,7 @@ function certify_box!(w, coefficients, radius)
         delta = up(max(abs(real(correction.m)), abs(imag(correction.m))) + correction.r)
         norm < 1 && up(delta + up(norm * radius)) < radius || return false
     end
-    true
+    return true
 end
 
 struct ProofBox
@@ -132,7 +136,7 @@ end
             w.deltas_dd[i] = di
             di > delta_max && (delta_max = di)
         end
-        radius = max(4.0 * delta_max, 1e-26 * size_dd)
+        radius = max(4.0 * delta_max, 1.0e-26 * size_dd)
         for _ in 1:6
             (isfinite(radius) && radius > 0.0) || return 0.0
             for j in 1:n
@@ -169,7 +173,7 @@ end
                 next_r > radius || return 0.0
                 radius = next_r
             else
-                floor_r = max(2.0 * delta_max, 1e-30 * size_dd)
+                floor_r = max(2.0 * delta_max, 1.0e-30 * size_dd)
                 next_r = max(floor_r, 0.0625 * radius)
                 next_r < radius || return 0.0
                 radius = next_r
@@ -191,7 +195,7 @@ end
             max_shift = max(max_shift, ddup(max(abs(drh) + abs(drl), abs(dih) + abs(dil))))
             if real_status_override < 0
                 ih, il = imag(z)._limbs
-                im_lb = (abs(ih) - abs(il)) * (1.0 - 1e-14)
+                im_lb = (abs(ih) - abs(il)) * (1.0 - 1.0e-14)
                 im_lb > ddup(r_dd) && (proven_nonreal = true)
             end
         end
@@ -245,11 +249,11 @@ end
                     end
                     step_norm = max(step_norm, abs(ComplexF64(dz)))
                 end
-                (ok && step_norm <= 1e-4 * size_pt) || break
+                (ok && step_norm <= 1.0e-4 * size_pt) || break
                 for j in 1:n
                     w.xdd[j] = w.xdd[j] - w.column_dd[j]
                 end
-                step_norm <= 1e-29 * size_pt && break
+                step_norm <= 1.0e-29 * size_pt && break
             end
         end
 
@@ -264,7 +268,7 @@ end
             imax_dd = max(imax_dd, abs(ih) + abs(il))
         end
 
-        if all(isreal, coefficients) && imax_dd <= 1e-12 * size_dd
+        if all(isreal, coefficients) && imax_dd <= 1.0e-12 * size_dd
             for j in 1:n
                 w.xdd_real[j] = ComplexDF64(real(w.xdd[j]), zero(Float64x2))
             end
@@ -292,7 +296,7 @@ function check_box!(w, coefficients, point, x_ext = nothing)
         size = max(size, abs(real(z)), abs(imag(z)))
         imax = max(imax, abs(imag(z)))
     end
-    radius = 1e-12 * size
+    radius = 1.0e-12 * size
     real_center = imax < 0.25radius && all(isreal, coefficients)
     for j in eachindex(point)
         w.x[j] = real_center ? complex(real(point[j])) : point[j]
@@ -313,5 +317,5 @@ function separate(a::ProofBox, b::ProofBox)
         d = a.center[i] - b.center[i]
         max(abs(real(d)), abs(imag(d))) > gap && return true
     end
-    false
+    return false
 end

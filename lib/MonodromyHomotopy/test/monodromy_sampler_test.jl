@@ -19,8 +19,10 @@ using HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, Monodr
         end
     end
     for sampler in ((rng, p) -> 2p, rng -> 2base, () -> 2base)
-        custom = MonodromyHomotopy.MonodromyOptions(graph = :petal, workers = 1, seed = 17,
-                                       parameter_sampler = sampler)
+        custom = MonodromyHomotopy.MonodromyOptions(
+            graph = :petal, workers = 1, seed = 17,
+            parameter_sampler = sampler
+        )
         loop = MonodromyHomotopy._make_petal(2, base, custom, Xoshiro(17), false, 1)
         @test loop.legs == [(base, 2base), (2base, 2base), (2base, base)]
     end
@@ -28,7 +30,7 @@ end
 
 @testset "Monodromy solution pool" begin
     @var x p
-    F = InterpretedSystem(System([x^3-p], [x], [p]))
+    F = InterpretedSystem(System([x^3 - p], [x], [p]))
     params = ComplexF64[1]
     dc = MonodromyHomotopy.DuplicateCache(F)
     for mode in (:kantorovich, :certified)
@@ -36,9 +38,11 @@ end
         cc = mode === :certified ? MonodromyHomotopy.certify_cache(F) : nothing
         buf = Int[]
         for i in 1:3, repeat in (false, true)
-            point = ComplexF64[cispi(2*(i-1)/3)]
-            c = MonodromyHomotopy._prepare_candidate(mode, :mild, false, false, pool.scale,
-                                        pool.scale_init, cc, dc, point, nothing, params)
+            point = ComplexF64[cispi(2 * (i - 1) / 3)]
+            c = MonodromyHomotopy._prepare_candidate(
+                mode, :mild, false, false, pool.scale,
+                pool.scale_init, cc, dc, point, nothing, params
+            )
             if mode === :certified
                 @test_throws ArgumentError MonodromyHomotopy._commit_numerical_candidate!(pool, c, 1, buf)
             end
@@ -60,8 +64,10 @@ end
     comparison = MonodromyHomotopy.MonodromyOptions(distance = (a, b) -> abs(a[1]^2 - b[1]^2)).comparison
     dc = MonodromyHomotopy.DuplicateCache(F)
     for (point, expected) in ((1, :new), (-1, :duplicate))
-        candidate = MonodromyHomotopy._prepare_candidate(:kantorovich, :mild, false, false,
-            pool.scale, pool.scale_init, nothing, dc, ComplexF64[point], nothing, params)
+        candidate = MonodromyHomotopy._prepare_candidate(
+            :kantorovich, :mild, false, false,
+            pool.scale, pool.scale_init, nothing, dc, ComplexF64[point], nothing, params
+        )
         @test MonodromyHomotopy._commit_candidate!(pool, candidate, 1, nothing, Int[], comparison) ==
             (expected, 1, 0)
     end

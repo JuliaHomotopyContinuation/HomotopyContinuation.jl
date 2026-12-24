@@ -14,7 +14,7 @@ production(cs) = invoke(HomotopyContinuation.distinct_classes, Tuple{AbstractVec
 function incremental(cs)
     n = length(cs)
     classes = zeros(Int, n)
-    unresolved = Tuple{Int,Int}[]
+    unresolved = Tuple{Int, Int}[]
     start = findfirst(is_certified, cs)
     isnothing(start) && return classes, unresolved
     index = HomotopyContinuation._RootIndex(length(cs[start].solution))
@@ -45,30 +45,32 @@ function incremental(cs)
         classes[id] = HomotopyContinuation.uf_find(classes, id)
     end
     filter!(p -> classes[p[1]] != classes[p[2]], unresolved)
-    classes, unresolved
+    return classes, unresolved
 end
 
 function grid(n, d; coupled = false)
     @var x[1:n]
     eqs = [x[i]^d - 1 for i in 1:n]
     if coupled
-        eqs = [eqs[i] + 0.125x[mod1(i+1, n)] for i in 1:n]
+        eqs = [eqs[i] + 0.125x[mod1(i + 1, n)] for i in 1:n]
     end
-    System(eqs, x)
+    return System(eqs, x)
 end
 
 function cyclic(n)
     @var z[1:n]
-    F = [sum(prod(z[mod1(i+j, n)] for j in 0:k-1) for i in 1:n) for k in 1:n-1]
-    System([F; prod(z)-1], z)
+    F = [sum(prod(z[mod1(i + j, n)] for j in 0:(k - 1)) for i in 1:n) for k in 1:(n - 1)]
+    return System([F; prod(z) - 1], z)
 end
 
 function cases()
-    [("small", grid(2, 4), 16), ("cyclic5", cyclic(5), 70),
+    return [
+        ("small", grid(2, 4), 16), ("cyclic5", cyclic(5), 70),
         ("coupled", grid(8, 2; coupled = true), 256), ("grid32", grid(2, 32), 1024),
         ("sign10", grid(10, 2), 1024), ("sign12", grid(12, 2), 4096),
         ("grid128", grid(2, 128), 16384), ("sign14", grid(14, 2), 16384),
-        ("grid256", grid(2, 256), 65536), ("sign16", grid(16, 2), 65536)]
+        ("grid256", grid(2, 256), 65536), ("sign16", grid(16, 2), 65536),
+    ]
 end
 
 function same_results(ref, r)
@@ -79,9 +81,9 @@ function same_results(ref, r)
     @assert all(zip(a.certificates, b.certificates)) do (x, y)
         (is_certified(x), HomotopyContinuation.is_real(x), x.precision) == (is_certified(y), HomotopyContinuation.is_real(y), y.precision)
     end
-    @assert all(zip(ref.records, r.records)) do (x, y)
+    return @assert all(zip(ref.records, r.records)) do (x, y)
         (x.start, x.status, x.kind) == (y.start, y.status, y.kind) &&
-            (isequal(x.x, y.x) || isapprox(x.x, y.x; rtol = 1e-12, atol = 1e-14))
+            (isequal(x.x, y.x) || isapprox(x.x, y.x; rtol = 1.0e-12, atol = 1.0e-14))
     end
 end
 
@@ -89,7 +91,7 @@ function check_timing(fn, cs, repetitions)
     t = @timed for i in 1:repetitions
         fn(cs)
     end
-    (t.time/repetitions, t.bytes/repetitions)
+    return (t.time / repetitions, t.bytes / repetitions)
 end
 
 function measure(name, f, expected, workers, methods, rounds)
@@ -103,8 +105,14 @@ function measure(name, f, expected, workers, methods, rounds)
     end
     baseline = sweep(cs)
     iters = clamp(cld(16384, length(cs)), 1, 1000)
-    println(join(("case", name, workers, length(ref.records), nregular(ref), ncertified(C),
-        ndistinct_certified(C), is_complete(ref), distinctness_proven(C)), ","))
+    println(
+        join(
+            (
+                "case", name, workers, length(ref.records), nregular(ref), ncertified(C),
+                ndistinct_certified(C), is_complete(ref), distinctness_proven(C),
+            ), ","
+        )
+    )
     for (method, fn) in methods
         HomotopyContinuation._bench_index[] = fn
         @assert baseline == fn(cs)
@@ -123,8 +131,14 @@ function measure(name, f, expected, workers, methods, rounds)
             t = @timed f(workers)
             hi = time_ns()
             same_results(ref, t.value)
-            println(join(("solve", name, workers, method, i, t.time, t.bytes, t.gctime,
-                t.compile_time, t.value.seconds[:certify], lo, hi), ","))
+            println(
+                join(
+                    (
+                        "solve", name, workers, method, i, t.time, t.bytes, t.gctime,
+                        t.compile_time, t.value.seconds[:certify], lo, hi,
+                    ), ","
+                )
+            )
             flush(stdout)
         end
     end
@@ -137,7 +151,7 @@ function measure(name, f, expected, workers, methods, rounds)
     end
     flush(stdout)
     HomotopyContinuation._bench_index[] = sweep
-    nothing
+    return nothing
 end
 
 function run_comparison()
@@ -157,17 +171,20 @@ function run_comparison()
         F = build_system(load_system(data.system), Variable, System)
         H = ParameterHomotopy(InterpretedSystem(F), data.p₀, data.p₁)
         for w in workers
-            measure(name, k -> solve(H, data.start; workers = k, progress = false),
-                nothing, w, methods, rounds)
+            measure(
+                name, k -> solve(H, data.start; workers = k, progress = false),
+                nothing, w, methods, rounds
+            )
         end
     end
+    return
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     @eval HomotopyContinuation begin
         const _bench_index = Ref{Function}(_distinct_classes_sweep)
         distinct_classes(c::Vector{Certificate}) =
-            _bench_index[](c)::Tuple{Vector{Int},Vector{Tuple{Int,Int}}}
+            _bench_index[](c)::Tuple{Vector{Int}, Vector{Tuple{Int, Int}}}
     end
     run_comparison()
 end

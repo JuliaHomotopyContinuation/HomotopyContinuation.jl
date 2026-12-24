@@ -11,18 +11,20 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         # True degree = 12 (Macaulay resultant of three quadrics in 3 variables).
         @var c[1:6] d[1:6] e[1:6] x y
         all_vars = vcat(c, d, e, [x, y])
-        mon = [x^2, x*y, x, y^2, y, one(Expression)]
-        F_res3 = System([
-            sum(c[i] * mon[i] for i in 1:6),
-            sum(d[i] * mon[i] for i in 1:6),
-            sum(e[i] * mon[i] for i in 1:6),
-        ], all_vars)
+        mon = [x^2, x * y, x, y^2, y, one(Expression)]
+        F_res3 = System(
+            [
+                sum(c[i] * mon[i] for i in 1:6),
+                sum(d[i] * mon[i] for i in 1:6),
+                sum(e[i] * mon[i] for i in 1:6),
+            ], all_vars
+        )
 
         # Build an explicit generic smooth seed point at (x0, y0) = (0.7 + 0.3im, -0.5 + 0.4im)
         rng = Random.Xoshiro(701)
         x0 = ComplexF64(0.7 + 0.3im)
         y0 = ComplexF64(-0.5 + 0.4im)
-        m0 = ComplexF64[x0^2, x0*y0, x0, y0^2, y0, 1.0]
+        m0 = ComplexF64[x0^2, x0 * y0, x0, y0^2, y0, 1.0]
         function rand_coeff_vanishing()
             v = randn(rng, ComplexF64, 6)
             v[6] = -sum(v[i] * m0[i] for i in 1:5)
@@ -39,13 +41,13 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         @test fiber_dim(PW_res3) == 0
         @test degree(PW_res3) == 12
         @test PW_res3.trace_status === :heuristic_complete
-        @test PW_res3.trace_error < 1e-10
+        @test PW_res3.trace_error < 1.0e-10
         @test audit(PW_res3).status === :clean
 
         # Membership test (Chen-Kileel Ex. 6): on-resultant point vs generic off-resultant point!
         x1 = ComplexF64(-0.4 + 0.8im)
         y1 = ComplexF64(1.1 - 0.2im)
-        m1 = ComplexF64[x1^2, x1*y1, x1, y1^2, y1, 1.0]
+        m1 = ComplexF64[x1^2, x1 * y1, x1, y1^2, y1, 1.0]
         function rand_coeff_vanishing_1()
             v = randn(rng, ComplexF64, 6)
             v[6] = -sum(v[i] * m1[i] for i in 1:5)
@@ -68,8 +70,8 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         @var w1 w2 c1 s1 c2 s2
         g1 = c1^2 + s1^2 - 1
         g2 = c2^2 + s2^2 - 1
-        g3 = s1 + (s1*c2 - c1*s2) - 3*w1
-        g4 = s2 + (s2*c1 - c2*s1) - 3*w2
+        g3 = s1 + (s1 * c2 - c1 * s2) - 3 * w1
+        g4 = s2 + (s2 * c1 - c2 * s1) - 3 * w2
         G_sys = System([g1, g2, g3, g4], [c1, s1, c2, s2], [w1, w2])
         J_z = ModelKit.jacobian(G_sys)
         det_J = LinearAlgebra.det(J_z)
@@ -80,15 +82,15 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         S_seed = System([g1, g2, det_J, c1 - 0.6 - 0.1im], [c1, s1, c2, s2])
         R_seed = solve(S_seed, TotalDegree(); seed = 710, progress = nothing)
         z_seed = first(r.x for r in R_seed.records if is_success(r))
-        w1_0 = (z_seed[2] + (z_seed[2]*z_seed[3] - z_seed[1]*z_seed[4])) / 3
-        w2_0 = (z_seed[4] + (z_seed[4]*z_seed[1] - z_seed[3]*z_seed[2])) / 3
+        w1_0 = (z_seed[2] + (z_seed[2] * z_seed[3] - z_seed[1] * z_seed[4])) / 3
+        w2_0 = (z_seed[4] + (z_seed[4] * z_seed[1] - z_seed[3] * z_seed[2])) / 3
         kur_seed = vcat(ComplexF64[w1_0, w2_0], z_seed)
 
         PW_kur = pseudo_witness_set(F_kur, [w1, w2]; seed_point = kur_seed, seed = 711)
         @test image_dim(PW_kur) == 1 && fiber_dim(PW_kur) == 0
         @test degree(PW_kur) == 12
         @test PW_kur.trace_status === :heuristic_complete
-        @test PW_kur.trace_error < 1e-10
+        @test PW_kur.trace_error < 1.0e-10
         @test audit(PW_kur).status === :clean
 
         # Verify Newton polytope of Kuramoto N=3 discriminant (symmetric 6-gon inside degree 12!)
@@ -114,13 +116,15 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         #   (x*y - x*z)^2 = 16*y*z, and x*y + x*z = 2*(t^2 + 1) = 2*(y*z + 1)!
         # Check at t = 2: x = 3/2, y = 6, z = 2/3 => yz = 4, xy = 9, xz = 1:
         #   (9 - 1)^2 = 64 == 16*4, 9 + 1 = 10 == 2*(4 + 1)! EXACT!
-        F_chan = System([
-            x*y + x*z - 2*y*z - 2,
-            (x*y - x*z)^2 - 16*y*z,
-        ], [x, y, z])
+        F_chan = System(
+            [
+                x * y + x * z - 2 * y * z - 2,
+                (x * y - x * z)^2 - 16 * y * z,
+            ], [x, y, z]
+        )
         D_chan = nid(F_chan, TotalDegree(); dimensions = (1,), seed = 720)
         # Select the irreducible degree-4 component containing (3/2, 6, 2/3)
-        W_chan = only(filter(W -> membership(W, [1.5, 6.0, 2.0/3.0]; seed = 721) === :member, components(D_chan, 1)))
+        W_chan = only(filter(W -> membership(W, [1.5, 6.0, 2.0 / 3.0]; seed = 721) === :member, components(D_chan, 1)))
 
         # True ray (+1, +1, +1) ∈ trop(C): passes BOTH coordinate and generic toric!
         tm_true_coord = tropical_membership(W_chan, [1.0, 1.0, 1.0]; seed = 722)
@@ -128,8 +132,10 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         @test tm_true_coord.status === :member_coordinate_projections_only
 
         A_brys = [1 1 1; 0 1 0; 0 0 1]
-        tm_true_toric = tropical_membership(W_chan, [1.0, 1.0, 1.0];
-            monomial_matrix = A_brys, seed = 723)
+        tm_true_toric = tropical_membership(
+            W_chan, [1.0, 1.0, 1.0];
+            monomial_matrix = A_brys, seed = 723
+        )
         @test tm_true_toric.in_trop === true
         @test tm_true_toric.status === :member_certified_generic_toric
 
@@ -140,8 +146,10 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         @test tm_fp_coord.in_trop === true
         @test tm_fp_coord.status === :member_coordinate_projections_only
 
-        tm_fp_sep = tropical_membership(W_chan, [-1.0, -1.0, -1.0];
-            monomial_matrix = A_brys, seed = 725)
+        tm_fp_sep = tropical_membership(
+            W_chan, [-1.0, -1.0, -1.0];
+            monomial_matrix = A_brys, seed = 725
+        )
         @test tm_fp_sep.in_trop === false
         @test tm_fp_sep.status === :nonmember_certified
     end
@@ -151,29 +159,33 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
         # Conormal variety V ⊂ P^2_x × P^2_y: {(x, y) : f(x) = 0, y ∝ ∇f(x) = (3x0^2, 3x1^2, 3x2^2)}.
         # Dimension 1, multidegrees: d_{1,0} = deg(C) = 3, d_{0,1} = deg(C^*) = 3*(3 - 1) = 6!
         @var x0 x1 x2 y0 y1 y2
-        F_con = System([
-            x0^3 + x1^3 + x2^3,
-            y0 * x1^2 - y1 * x0^2,
-            y0 * x2^2 - y2 * x0^2,
-            y1 * x2^2 - y2 * x1^2,
-        ], [x0, x1, x2, y0, y1, y2])
-        MC_con = multiprojective_witness_collection(F_con, 1;
-            groups = [[x0, x1, x2], [y0, y1, y2]], seed = 730)
+        F_con = System(
+            [
+                x0^3 + x1^3 + x2^3,
+                y0 * x1^2 - y1 * x0^2,
+                y0 * x2^2 - y2 * x0^2,
+                y1 * x2^2 - y2 * x1^2,
+            ], [x0, x1, x2, y0, y1, y2]
+        )
+        MC_con = multiprojective_witness_collection(
+            F_con, 1;
+            groups = [[x0, x1, x2], [y0, y1, y2]], seed = 730
+        )
         @test degrees(MC_con) == Dict((1, 0) => 3, (0, 1) => 6)
         tr_con = multiprojective_trace_test(MC_con; seed = 731)
-        @test tr_con.passed && tr_con.max_error < 1e-10
+        @test tr_con.passed && tr_con.max_error < 1.0e-10
     end
 
     @testset "Breiding et al. (2026) §4.2: 3RPR parallel manipulator discriminants (2p deg 12, 3pc deg 12, 3pA deg 24)" begin
         @var p1 p2 phi1 phi2 c1 c2 c3 A2
         a2 = 1.4; a3 = 0.7; b3 = 1.0; A3 = 0.9; B3 = 0.6
         g1 = phi1^2 + phi2^2 - 1
-        g2 = p1^2 + p2^2 - 2*(a3*p1 + b3*p2)*phi1 + 2*(b3*p1 - a3*p2)*phi2 + a3^2 + b3^2 - c1
-        g3 = p1^2 + p2^2 - 2*A2*p1 +
-             2*((a2 - a3)*p1 - b3*p2 + A2*a3 - A2*a2)*phi1 +
-             2*(b3*p1 + (a2 - a3)*p2 - A2*b3)*phi2 +
-             (a2 - a3)^2 + b3^2 + A2^2 - c2
-        g4 = p1^2 + p2^2 - 2*(A3*p1 + B3*p2) + A3^2 + B3^2 - c3
+        g2 = p1^2 + p2^2 - 2 * (a3 * p1 + b3 * p2) * phi1 + 2 * (b3 * p1 - a3 * p2) * phi2 + a3^2 + b3^2 - c1
+        g3 = p1^2 + p2^2 - 2 * A2 * p1 +
+            2 * ((a2 - a3) * p1 - b3 * p2 + A2 * a3 - A2 * a2) * phi1 +
+            2 * (b3 * p1 + (a2 - a3) * p2 - A2 * b3) * phi2 +
+            (a2 - a3)^2 + b3^2 + A2^2 - c2
+        g4 = p1^2 + p2^2 - 2 * (A3 * p1 + B3 * p2) + A3^2 + B3^2 - c3
         z_vars = [p1, p2, phi1, phi2]
 
         # Exact smooth critical seed shared across all 3 variants
@@ -188,49 +200,61 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
 
         # 1. 2-parameter (c1, c2): deg(Δ) = 12
         F_2p = System([g_2p; detJ_2p], [c1, c2, p1, p2, phi1, phi2])
-        PW_2p = pseudo_witness_set(F_2p, [c1, c2];
-            seed_point = vcat(ComplexF64[c1_0, c2_0], z0), seed = 740)
+        PW_2p = pseudo_witness_set(
+            F_2p, [c1, c2];
+            seed_point = vcat(ComplexF64[c1_0, c2_0], z0), seed = 740
+        )
         @test image_dim(PW_2p) == 1 && fiber_dim(PW_2p) == 0
         @test degree(PW_2p) == 12
         @test PW_2p.trace_status === :heuristic_complete
-        @test PW_2p.trace_error < 1e-10
+        @test PW_2p.trace_error < 1.0e-10
         @test audit(PW_2p).status === :clean
 
         # 2. 3-parameter (c1, c2, c3): deg(Δ) = 12 (455 terms)
         g_3pc = [subs(e, [A2] => [1.6]) for e in (g1, g2, g3, g4)]
         G_3pc = System(g_3pc, z_vars, [c1, c2, c3])
-        F_3pc = System([g_3pc; LinearAlgebra.det(ModelKit.jacobian(G_3pc))],
-            [c1, c2, c3, p1, p2, phi1, phi2])
-        PW_3pc = pseudo_witness_set(F_3pc, [c1, c2, c3];
-            seed_point = vcat(ComplexF64[c1_0, c2_0, 1.0], z0), seed = 742)
+        F_3pc = System(
+            [g_3pc; LinearAlgebra.det(ModelKit.jacobian(G_3pc))],
+            [c1, c2, c3, p1, p2, phi1, phi2]
+        )
+        PW_3pc = pseudo_witness_set(
+            F_3pc, [c1, c2, c3];
+            seed_point = vcat(ComplexF64[c1_0, c2_0, 1.0], z0), seed = 742
+        )
         @test image_dim(PW_3pc) == 2 && fiber_dim(PW_3pc) == 0
         @test degree(PW_3pc) == 12
         @test PW_3pc.trace_status === :heuristic_complete
-        @test PW_3pc.trace_error < 1e-10
+        @test PW_3pc.trace_error < 1.0e-10
         @test audit(PW_3pc).status === :clean
 
         # 3. 3-parameter (c1, c2, A2): deg(Δ) = 24 (symbolic Δ unknown, Breiding et al. 14-day benchmark)
         g_3pA = [subs(e, [c3] => [1.0]) for e in (g1, g2, g3, g4)]
         G_3pA = System(g_3pA, z_vars, [c1, c2, A2])
-        F_3pA = System([g_3pA; LinearAlgebra.det(ModelKit.jacobian(G_3pA))],
-            [c1, c2, A2, p1, p2, phi1, phi2])
-        PW_3pA = pseudo_witness_set(F_3pA, [c1, c2, A2];
-            seed_point = vcat(ComplexF64[c1_0, c2_0, 1.6], z0), seed = 743)
+        F_3pA = System(
+            [g_3pA; LinearAlgebra.det(ModelKit.jacobian(G_3pA))],
+            [c1, c2, A2, p1, p2, phi1, phi2]
+        )
+        PW_3pA = pseudo_witness_set(
+            F_3pA, [c1, c2, A2];
+            seed_point = vcat(ComplexF64[c1_0, c2_0, 1.6], z0), seed = 743
+        )
         @test image_dim(PW_3pA) == 2 && fiber_dim(PW_3pA) == 0
         @test degree(PW_3pA) == 24
         @test PW_3pA.trace_status === :heuristic_complete
-        @test PW_3pA.trace_error < 1e-10
+        @test PW_3pA.trace_error < 1.0e-10
         @test audit(PW_3pA).status === :clean
     end
 
     @testset "Zero method ambiguities in HomotopyContinuation" begin
         ambs = Test.detect_ambiguities(NumericalAlgebraicGeometry)
         # Filter to ambiguities involving our newly introduced types
-        new_types = (AbstractProjectionMap, LinearProjection, PolynomialMap, RationalMap,
+        new_types = (
+            AbstractProjectionMap, LinearProjection, PolynomialMap, RationalMap,
             PseudoWitnessSet, ProjectedDecomposition, PseudoVerificationReport,
             PseudoMembershipResult, MultiprojectiveWitnessCollection,
             NewtonPolytopeOracle, PolytopeOracleResult, NewtonPolytopeResult,
-            TropicalMembershipResult, NumericalInterpolationTable, ImplicitEquationsResult)
+            TropicalMembershipResult, NumericalInterpolationTable, ImplicitEquationsResult,
+        )
         pw_ambs = filter(ambs) do (m1, m2)
             s = string(m1) * " " * string(m2)
             any(T -> occursin(string(nameof(T)), s), new_types)

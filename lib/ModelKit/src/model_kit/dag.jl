@@ -30,8 +30,8 @@ struct Node
     pool_len::Int32
 end
 
-const _EMPTY_ADD_VEC = Tuple{Int32,LitNum}[]
-const _EMPTY_MUL_VEC = Tuple{Int32,Int64}[]
+const _EMPTY_ADD_VEC = Tuple{Int32, LitNum}[]
+const _EMPTY_MUL_VEC = Tuple{Int32, Int64}[]
 const _EMPTY_ADD_VIEW = @view _EMPTY_ADD_VEC[1:0]
 const _EMPTY_MUL_VIEW = @view _EMPTY_MUL_VEC[1:0]
 
@@ -41,10 +41,10 @@ Base.@nospecializeinfer @noinline _lit_hash(@nospecialize(a::LitNum), h::UInt) =
     hash(a, hash(typeof(a), hash(is_exact_num(a), h)))
 
 const POOL_CHUNK_SHIFT = 14
-const POOL_CHUNK_SIZE  = 1 << POOL_CHUNK_SHIFT
-const POOL_CHUNK_MASK  = POOL_CHUNK_SIZE - 1
-const POOL_MAX_CHUNKS  = 32768
-const POOL_SCRATCH_INIT_CHUNKS  = 16
+const POOL_CHUNK_SIZE = 1 << POOL_CHUNK_SHIFT
+const POOL_CHUNK_MASK = POOL_CHUNK_SIZE - 1
+const POOL_MAX_CHUNKS = 32768
+const POOL_SCRATCH_INIT_CHUNKS = 16
 const ARENA_SCRATCH_INIT_CHUNKS = 16
 
 mutable struct ChunkedPool{T}
@@ -56,18 +56,20 @@ mutable struct ChunkedPool{T}
     n_chunks::Int
 end
 
-ChunkedPool{T}(base_off::Int64 = Int64(0), base_oversized::Int = 0,
-    init_chunks::Int = POOL_MAX_CHUNKS) where {T} =
+ChunkedPool{T}(
+    base_off::Int64 = Int64(0), base_oversized::Int = 0,
+    init_chunks::Int = POOL_MAX_CHUNKS
+) where {T} =
     ChunkedPool{T}(Memory{Vector{T}}(undef, init_chunks), Int64(0), base_off, Vector{T}[], base_oversized, 0)
 
 function _grow_chunk_mem(old::Memory{Vector{T}}, c_idx::Int, max_chunks::Int) where {T}
     new_len = min(max_chunks, max(c_idx, 2 * length(old)))
     c_idx <= new_len || error("DAGArena capacity exceeded")
     grown = Memory{Vector{T}}(undef, new_len)
-    @inbounds for i = 1:length(old)
+    @inbounds for i in 1:length(old)
         isassigned(old, i) && (grown[i] = old[i])
     end
-    grown
+    return grown
 end
 
 function _pool_alloc_slot_unlocked!(pool::ChunkedPool{T}, L::Int) where {T}
@@ -84,7 +86,7 @@ function _pool_alloc_slot_unlocked!(pool::ChunkedPool{T}, L::Int) where {T}
         pool.n_chunks += 1
     end
     pool.len = pos + L
-    (@inbounds(pool.chunks[c_idx]), slot, Int32(global_off))
+    return (@inbounds(pool.chunks[c_idx]), slot, Int32(global_off))
 end
 
 function _pool_alloc_unlocked!(pool::ChunkedPool{T}, src::AbstractVector{T}) where {T}
@@ -95,56 +97,58 @@ function _pool_alloc_unlocked!(pool::ChunkedPool{T}, src::AbstractVector{T}) whe
         return (Int32(-(pool.base_oversized + length(pool.oversized))), Int32(L))
     end
     vec, slot, goff = _pool_alloc_slot_unlocked!(pool, L)
-    @inbounds for i = 1:L; vec[slot + i - 1] = src[i]; end
-    (goff, Int32(L))
+    @inbounds for i in 1:L
+        vec[slot + i - 1] = src[i]
+    end
+    return (goff, Int32(L))
 end
 
 function _pool_alloc1_unlocked!(pool::ChunkedPool{T}, item::T) where {T}
     vec, slot, goff = _pool_alloc_slot_unlocked!(pool, 1)
     @inbounds vec[slot] = item
-    (goff, Int32(1))
+    return (goff, Int32(1))
 end
 
 const ARENA_CHUNK_SHIFT = 12
-const ARENA_CHUNK_SIZE  = 1 << ARENA_CHUNK_SHIFT
-const ARENA_CHUNK_MASK  = ARENA_CHUNK_SIZE - 1
-const ARENA_MAX_CHUNKS  = 16384
+const ARENA_CHUNK_SIZE = 1 << ARENA_CHUNK_SHIFT
+const ARENA_CHUNK_MASK = ARENA_CHUNK_SIZE - 1
+const ARENA_MAX_CHUNKS = 16384
 
 mutable struct DAGArena
     lock::ReentrantLock
-    parent::Union{Nothing,DAGArena}
+    parent::Union{Nothing, DAGArena}
     base_nnodes::Int32
     base_nvars::Int32
     chunks::Memory{Vector{Node}}
     nnodes::Int32
     n_node_chunks::Int
-    add_pool::ChunkedPool{Tuple{Int32,LitNum}}
-    mul_pool::ChunkedPool{Tuple{Int32,Int64}}
+    add_pool::ChunkedPool{Tuple{Int32, LitNum}}
+    mul_pool::ChunkedPool{Tuple{Int32, Int64}}
     intern_ids::Vector{Int32}
     intern_hashes::Vector{UInt64}
     intern_count::Int
     var_names::Vector{Symbol}
-    var_by_name::Dict{Symbol,Int32}
+    var_by_name::Dict{Symbol, Int32}
     var_expr_id::Vector{Int32}
     unique_counter::Int64
 end
 
 function _make_arena(
-    parent::Union{Nothing,DAGArena} = nothing,
-    base_nnodes::Int32 = Int32(0), base_nvars::Int32 = Int32(0),
-    base_add_off::Int64 = Int64(0), base_mul_off::Int64 = Int64(0),
-    base_add_ov::Int = 0, base_mul_ov::Int = 0,
-    init_unique::Int64 = Int64(0), init_cap::Int = 1024,
-)
+        parent::Union{Nothing, DAGArena} = nothing,
+        base_nnodes::Int32 = Int32(0), base_nvars::Int32 = Int32(0),
+        base_add_off::Int64 = Int64(0), base_mul_off::Int64 = Int64(0),
+        base_add_ov::Int = 0, base_mul_ov::Int = 0,
+        init_unique::Int64 = Int64(0), init_cap::Int = 1024,
+    )
     node_cap = parent === nothing ? ARENA_MAX_CHUNKS : ARENA_SCRATCH_INIT_CHUNKS
     pool_cap = parent === nothing ? POOL_MAX_CHUNKS : POOL_SCRATCH_INIT_CHUNKS
-    DAGArena(
+    return DAGArena(
         ReentrantLock(), parent, base_nnodes, base_nvars,
         Memory{Vector{Node}}(undef, node_cap), Int32(0), 0,
-        ChunkedPool{Tuple{Int32,LitNum}}(base_add_off, base_add_ov, pool_cap),
-        ChunkedPool{Tuple{Int32,Int64}}(base_mul_off, base_mul_ov, pool_cap),
+        ChunkedPool{Tuple{Int32, LitNum}}(base_add_off, base_add_ov, pool_cap),
+        ChunkedPool{Tuple{Int32, Int64}}(base_mul_off, base_mul_ov, pool_cap),
         zeros(Int32, init_cap), zeros(UInt64, init_cap), 0,
-        Symbol[], Dict{Symbol,Int32}(), Int32[], init_unique,
+        Symbol[], Dict{Symbol, Int32}(), Int32[], init_unique,
     )
 end
 
@@ -153,7 +157,7 @@ const _ACTIVE_SCRATCH_COUNT = Threads.Atomic{Int}(0)
 
 @inline function _current_arena()::DAGArena
     _ACTIVE_SCRATCH_COUNT[] == 0 && return ARENA
-    get(task_local_storage(), :_hc_dag_arena, ARENA)::DAGArena
+    return get(task_local_storage(), :_hc_dag_arena, ARENA)::DAGArena
 end
 
 @inline function _node_in(arena::DAGArena, id::Int32)
@@ -161,7 +165,7 @@ end
         arena = arena.parent::DAGArena
     end
     idx0 = Int(id - arena.base_nnodes) - 1
-    @inbounds arena.chunks[(idx0 >>> ARENA_CHUNK_SHIFT) + 1][(idx0 & ARENA_CHUNK_MASK) + 1]
+    return @inbounds arena.chunks[(idx0 >>> ARENA_CHUNK_SHIFT) + 1][(idx0 & ARENA_CHUNK_MASK) + 1]
 end
 @inline _node(id::Int32) = _node_in(_current_arena(), id)
 
@@ -186,7 +190,7 @@ end
     pos0 = off64 - pool.base_off - 1
     c_idx = Int(pos0 >>> POOL_CHUNK_SHIFT) + 1
     slot = Int(pos0 & POOL_CHUNK_MASK) + 1
-    @inbounds @view pool.chunks[c_idx][slot:(slot + Int(len) - 1)]
+    return @inbounds @view pool.chunks[c_idx][slot:(slot + Int(len) - 1)]
 end
 @inline _add_terms_in(arena::DAGArena, off::Int32, len::Int32) =
     _pool_slice_in(arena, Val(:add_pool), _EMPTY_ADD_VIEW, off, len)
@@ -196,7 +200,7 @@ end
 @inline function Base.getproperty(nd::Node, s::Symbol)
     s === :add_terms && return _add_terms_in(_current_arena(), getfield(nd, :pool_off), getfield(nd, :pool_len))
     s === :mul_factors && return _mul_factors_in(_current_arena(), getfield(nd, :pool_off), getfield(nd, :pool_len))
-    getfield(nd, s)
+    return getfield(nd, s)
 end
 
 # Structural hashing & unified open-addressed hash-consing
@@ -204,35 +208,47 @@ const _DAG_HASH_SEED = 0x9e3779b97f4a7c15 % UInt
 Base.@nospecializeinfer function _hash_header(kind::NodeKind, @nospecialize(num::LitNum), sym::Symbol, aux::Int32, aux2::Int32)::UInt64
     UInt64(hash(aux2, hash(aux, hash(sym, _lit_hash(num, hash(kind, _DAG_HASH_SEED))))))
 end
-Base.@nospecializeinfer function _hash_add(@nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32,LitNum}})::UInt64
+Base.@nospecializeinfer function _hash_add(@nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32, LitNum}})::UInt64
     h = _hash_header(NK_ADD, offset, :none, Int32(0), Int32(0)) % UInt
-    @inbounds for (id, c) in terms; h = _lit_hash(c, hash(id, h)); end
+    @inbounds for (id, c) in terms
+        h = _lit_hash(c, hash(id, h))
+    end
     UInt64(h)
 end
-Base.@nospecializeinfer function _hash_mul(@nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32,Int64}})::UInt64
+Base.@nospecializeinfer function _hash_mul(@nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32, Int64}})::UInt64
     h = _hash_header(NK_MUL, c, :none, Int32(0), Int32(0)) % UInt
-    @inbounds for (id, e) in facs; h = hash(e, hash(id, h)); end
+    @inbounds for (id, e) in facs
+        h = hash(e, hash(id, h))
+    end
     UInt64(h)
 end
 Base.@nospecializeinfer _hash_mul1(@nospecialize(c::LitNum), bid::Int32, bexp::Int64)::UInt64 =
     UInt64(hash(bexp, hash(bid, _hash_header(NK_MUL, c, :none, Int32(0), Int32(0)) % UInt)))
 
-Base.@nospecializeinfer function _match_add(arena::DAGArena, nd::Node, @nospecialize(offset::LitNum),
-        terms::AbstractVector{Tuple{Int32,LitNum}})
-    (getfield(nd, :kind) === NK_ADD && Int(getfield(nd, :pool_len)) == length(terms) &&
-        _lit_same(getfield(nd, :num), offset)) || return false
+Base.@nospecializeinfer function _match_add(
+        arena::DAGArena, nd::Node, @nospecialize(offset::LitNum),
+        terms::AbstractVector{Tuple{Int32, LitNum}}
+    )
+    (
+        getfield(nd, :kind) === NK_ADD && Int(getfield(nd, :pool_len)) == length(terms) &&
+            _lit_same(getfield(nd, :num), offset)
+    ) || return false
     existing = _add_terms_in(arena, getfield(nd, :pool_off), getfield(nd, :pool_len))
-    @inbounds for i = 1:length(terms)
+    @inbounds for i in 1:length(terms)
         (existing[i][1] == terms[i][1] && _lit_same(existing[i][2], terms[i][2])) || return false
     end
     true
 end
-Base.@nospecializeinfer function _match_mul(arena::DAGArena, nd::Node, @nospecialize(c::LitNum),
-        facs::AbstractVector{Tuple{Int32,Int64}})
-    (getfield(nd, :kind) === NK_MUL && Int(getfield(nd, :pool_len)) == length(facs) &&
-        _lit_same(getfield(nd, :num), c)) || return false
+Base.@nospecializeinfer function _match_mul(
+        arena::DAGArena, nd::Node, @nospecialize(c::LitNum),
+        facs::AbstractVector{Tuple{Int32, Int64}}
+    )
+    (
+        getfield(nd, :kind) === NK_MUL && Int(getfield(nd, :pool_len)) == length(facs) &&
+            _lit_same(getfield(nd, :num), c)
+    ) || return false
     existing = _mul_factors_in(arena, getfield(nd, :pool_off), getfield(nd, :pool_len))
-    @inbounds for i = 1:length(facs)
+    @inbounds for i in 1:length(facs)
         existing[i] == facs[i] || return false
     end
     true
@@ -243,17 +259,19 @@ function _rehash_intern_unlocked!(arena::DAGArena)
     new_cap = length(old_ids) << 1
     new_ids, new_hashes = zeros(Int32, new_cap), zeros(UInt64, new_cap)
     mask = new_cap - 1
-    @inbounds for i = 1:length(old_ids)
+    @inbounds for i in 1:length(old_ids)
         id = old_ids[i]
         id == Int32(0) && continue
         h = old_hashes[i]
         pos = Int(h & mask) + 1
-        while new_ids[pos] != Int32(0); pos = (pos & mask) + 1; end
+        while new_ids[pos] != Int32(0)
+            pos = (pos & mask) + 1
+        end
         new_ids[pos] = id; new_hashes[pos] = h
     end
     arena.intern_ids = new_ids
     arena.intern_hashes = new_hashes
-    nothing
+    return nothing
 end
 
 function _insert_node_unlocked!(arena::DAGArena, nd::Node, h::UInt64)::Int32
@@ -274,10 +292,12 @@ function _insert_node_unlocked!(arena::DAGArena, nd::Node, h::UInt64)::Int32
     ids, hashes = arena.intern_ids, arena.intern_hashes
     mask = length(ids) - 1
     pos = Int(h & mask) + 1
-    @inbounds while ids[pos] != Int32(0); pos = (pos & mask) + 1; end
+    @inbounds while ids[pos] != Int32(0)
+        pos = (pos & mask) + 1
+    end
     @inbounds ids[pos] = new_id; @inbounds hashes[pos] = h
     arena.intern_count += 1
-    new_id
+    return new_id
 end
 
 @inline function _probe_unlocked(match_fn::F, arena::DAGArena, max_id::Int32, h::UInt64)::Int32 where {F}
@@ -288,34 +308,40 @@ end
         hashes[pos] == h && cid <= max_id && match_fn(arena, _node_in(arena, cid)) && return cid
         pos = (pos & mask) + 1
     end
-    Int32(0)
+    return Int32(0)
 end
 
-@inline function _intern_unlocked!(match_fn::F, build_fn::G, arena::DAGArena,
-        h::UInt64, check_parent::Bool)::Int32 where {F,G}
+@inline function _intern_unlocked!(
+        match_fn::F, build_fn::G, arena::DAGArena,
+        h::UInt64, check_parent::Bool
+    )::Int32 where {F, G}
     cid = _probe_unlocked(match_fn, arena, typemax(Int32), h)
     cid != Int32(0) && return cid
     if check_parent && arena.parent !== nothing
         cur = arena
         while cur.parent !== nothing
             lim, anc = cur.base_nnodes, cur.parent::DAGArena
-            found = lock(anc.lock) do; _probe_unlocked(match_fn, anc, lim, h); end
+            found = lock(anc.lock) do;
+                _probe_unlocked(match_fn, anc, lim, h)
+            end
             found != Int32(0) && return found
             cur = anc
         end
     end
-    _insert_node_unlocked!(arena, build_fn(arena), h)
+    return _insert_node_unlocked!(arena, build_fn(arena), h)
 end
 
-Base.@nospecializeinfer function _intern_leaf_unlocked!(arena::DAGArena, kind::NodeKind, @nospecialize(num::LitNum),
-        sym::Symbol, aux::Int32, aux2::Int32)::Int32
+Base.@nospecializeinfer function _intern_leaf_unlocked!(
+        arena::DAGArena, kind::NodeKind, @nospecialize(num::LitNum),
+        sym::Symbol, aux::Int32, aux2::Int32
+    )::Int32
     h = _hash_header(kind, num, sym, aux, aux2)
     in_parent = kind === NK_NUM || kind === NK_CONST ||
         (kind === NK_UNARY && aux2 <= arena.base_nnodes) ||
         (kind === NK_POW && aux <= arena.base_nnodes && aux2 <= arena.base_nnodes)
     _intern_unlocked!(
         (_, nd) -> getfield(nd, :kind) === kind && getfield(nd, :aux) == aux && getfield(nd, :aux2) == aux2 &&
-                   getfield(nd, :sym) === sym && _lit_same(getfield(nd, :num), num),
+            getfield(nd, :sym) === sym && _lit_same(getfield(nd, :num), num),
         _ -> Node(kind, num, sym, aux, aux2, Int32(0), Int32(0)),
         arena, h, in_parent,
     )
@@ -323,10 +349,12 @@ end
 
 Base.@nospecializeinfer function _intern_leaf!(kind::NodeKind, @nospecialize(num::LitNum), sym::Symbol, aux::Int32, aux2::Int32)::Int32
     arena = _current_arena()
-    lock(arena.lock) do; _intern_leaf_unlocked!(arena, kind, num, sym, aux, aux2); end
+    lock(arena.lock) do;
+        _intern_leaf_unlocked!(arena, kind, num, sym, aux, aux2)
+    end
 end
 
-Base.@nospecializeinfer function _intern_add!(@nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32,LitNum}})::Int32
+Base.@nospecializeinfer function _intern_add!(@nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32, LitNum}})::Int32
     arena = _current_arena()
     h = _hash_add(offset, terms)
     lock(arena.lock) do
@@ -339,7 +367,7 @@ Base.@nospecializeinfer function _intern_add!(@nospecialize(offset::LitNum), ter
     end
 end
 
-Base.@nospecializeinfer function _intern_mul!(@nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32,Int64}})::Int32
+Base.@nospecializeinfer function _intern_mul!(@nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32, Int64}})::Int32
     arena = _current_arena()
     h = _hash_mul(c, facs)
     lock(arena.lock) do
@@ -359,8 +387,8 @@ Base.@nospecializeinfer function _intern_mul_single!(@nospecialize(c::LitNum), b
         in_p = arena.parent !== nothing && bid <= arena.base_nnodes
         _intern_unlocked!(
             (a, nd) -> getfield(nd, :kind) === NK_MUL && getfield(nd, :pool_len) == Int32(1) &&
-                       _lit_same(getfield(nd, :num), c) &&
-                       @inbounds(_mul_factors_in(a, getfield(nd, :pool_off), Int32(1))[1] == (bid, bexp)),
+                _lit_same(getfield(nd, :num), c) &&
+                @inbounds(_mul_factors_in(a, getfield(nd, :pool_off), Int32(1))[1] == (bid, bexp)),
             a -> ((off, len) = _pool_alloc1_unlocked!(a.mul_pool, (bid, bexp)); Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len)),
             arena, h, in_p,
         )
@@ -384,24 +412,28 @@ end
 
 function arena_stats()
     arena = _current_arena()
-    lock(arena.lock) do
-        (nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
-         add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
-         variables = length(arena.var_names), intern_capacity = length(arena.intern_ids),
-         is_scratch = arena.parent !== nothing)
+    return lock(arena.lock) do
+        (
+            nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
+            add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
+            variables = length(arena.var_names), intern_capacity = length(arena.intern_ids),
+            is_scratch = arena.parent !== nothing,
+        )
     end
 end
 
 function with_arena(f::F) where {F}
     parent = _current_arena()
     snap = lock(parent.lock) do
-        (parent.base_nnodes + parent.nnodes,
-         parent.base_nvars + Int32(length(parent.var_names)),
-         parent.add_pool.base_off + parent.add_pool.len,
-         parent.mul_pool.base_off + parent.mul_pool.len,
-         parent.add_pool.base_oversized + length(parent.add_pool.oversized),
-         parent.mul_pool.base_oversized + length(parent.mul_pool.oversized),
-         parent.unique_counter)
+        (
+            parent.base_nnodes + parent.nnodes,
+            parent.base_nvars + Int32(length(parent.var_names)),
+            parent.add_pool.base_off + parent.add_pool.len,
+            parent.mul_pool.base_off + parent.mul_pool.len,
+            parent.add_pool.base_oversized + length(parent.add_pool.oversized),
+            parent.mul_pool.base_oversized + length(parent.mul_pool.oversized),
+            parent.unique_counter,
+        )
     end
     scratch = _make_arena(parent, snap..., 256)
     tls = task_local_storage()
@@ -418,10 +450,10 @@ function with_arena(f::F) where {F}
 end
 
 const ID_ZERO = _intern_leaf!(NK_NUM, Int64(0), :none, Int32(0), Int32(0))
-const ID_ONE  = _intern_leaf!(NK_NUM, Int64(1), :none, Int32(0), Int32(0))
+const ID_ONE = _intern_leaf!(NK_NUM, Int64(1), :none, Int32(0), Int32(0))
 const ID_MONE = _intern_leaf!(NK_NUM, Int64(-1), :none, Int32(0), Int32(0))
-const ID_TWO  = _intern_leaf!(NK_NUM, Int64(2), :none, Int32(0), Int32(0))
-const ID_IM   = _intern_leaf!(NK_NUM, Complex{Int64}(0, 1), :none, Int32(0), Int32(0))
+const ID_TWO = _intern_leaf!(NK_NUM, Int64(2), :none, Int32(0), Int32(0))
+const ID_IM = _intern_leaf!(NK_NUM, Complex{Int64}(0, 1), :none, Int32(0), Int32(0))
 
 ########################
 ## Variable & Expression
@@ -438,12 +470,12 @@ struct Variable <: Number
     global _make_var(vid::Int32, eid::Int32) = new(vid, eid)
 end
 
-const Symbolic = Union{Expression,Variable}
+const Symbolic = Union{Expression, Variable}
 const Basic = Symbolic
 
 function Variable(s::Symbol)
     arena = _current_arena()
-    lock(arena.lock) do
+    return lock(arena.lock) do
         vid = get(arena.var_by_name, s, Int32(0))
         vid != 0 && return _make_var(vid, arena.var_expr_id[Int(vid - arena.base_nvars)])
         if arena.parent !== nothing
@@ -469,11 +501,11 @@ end
 Variable(s::AbstractString) = Variable(Symbol(s))
 
 const SUBSCRIPTS = ('₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉')
-const SUBSCRIPT_MAP = Dict{Char,Char}(first(string(i)) => SUBSCRIPTS[i + 1] for i = 0:9)
-const SUBSCRIPT_TO_INT_MAP = Dict{Char,Int}(SUBSCRIPTS[i + 1] => i for i = 0:9)
+const SUBSCRIPT_MAP = Dict{Char, Char}(first(string(i)) => SUBSCRIPTS[i + 1] for i in 0:9)
+const SUBSCRIPT_TO_INT_MAP = Dict{Char, Int}(SUBSCRIPTS[i + 1] => i for i in 0:9)
 _map_subscripts(index::Integer) = join(SUBSCRIPT_MAP[c] for c in string(index))
 
-Variable(prefix::Union{Symbol,AbstractString}, indices::Integer...) =
+Variable(prefix::Union{Symbol, AbstractString}, indices::Integer...) =
     Variable("$(prefix)$(join(_map_subscripts.(indices), "₋"))")
 
 name(v::Variable) = _node(v.expr_id).sym
@@ -491,10 +523,12 @@ function sort_key(v::Variable)
     var_base = nm[1:prevind(nm, sub_start)]
     indices = map(split(suffix, "₋")) do s
         acc = 0
-        for c in s; acc = acc * 10 + SUBSCRIPT_TO_INT_MAP[c]; end
+        for c in s
+            acc = acc * 10 + SUBSCRIPT_TO_INT_MAP[c]
+        end
         acc
     end
-    (var_base, reverse(indices))
+    return (var_base, reverse(indices))
 end
 
 Base.isless(a::Variable, b::Variable) = isless(sort_key(a), sort_key(b))
@@ -505,11 +539,11 @@ Base.:(==)(a::Variable, b::Variable) = a.var_id == b.var_id
 Base.:(==)(a::Expression, b::Expression) = a.id == b.id
 Base.:(==)(a::Variable, b::Expression) = a.expr_id == b.id
 Base.:(==)(a::Expression, b::Variable) = a.id == b.expr_id
-function Base.:(==)(a::Symbolic, b::Union{Real,Complex})
+function Base.:(==)(a::Symbolic, b::Union{Real, Complex})
     nd = _node(Expression(a).id)
-    nd.kind === NK_NUM && nd.num == b
+    return nd.kind === NK_NUM && nd.num == b
 end
-Base.:(==)(a::Union{Real,Complex}, b::Symbolic) = (b == a)
+Base.:(==)(a::Union{Real, Complex}, b::Symbolic) = (b == a)
 
 Base.hash(v::Variable, h::UInt) = hash(v.expr_id, h)
 Base.hash(e::Expression, h::UInt) = hash(e.id, h)
@@ -533,14 +567,14 @@ Base.@nospecializeinfer function _num_expr(@nospecialize(x::LitNum))
     end
     _expr_from_id(_intern_leaf!(NK_NUM, c, :none, Int32(0), Int32(0)))
 end
-Expression(x::Union{Real,Complex}) = _num_expr(canonical_lit(x))
+Expression(x::Union{Real, Complex}) = _num_expr(canonical_lit(x))
 for sym in (:π, :ℯ, :γ, :catalan)
     @eval Expression(::Irrational{$(QuoteNode(sym))}) =
         _expr_from_id(_intern_leaf!(NK_CONST, Int64(0), $(QuoteNode(sym)), Int32(0), Int32(0)))
 end
 
 Base.promote_rule(::Type{Expression}, ::Type{Variable}) = Expression
-Base.promote_rule(::Type{<:Symbolic}, ::Type{<:Union{Real,Complex}}) = Expression
+Base.promote_rule(::Type{<:Symbolic}, ::Type{<:Union{Real, Complex}}) = Expression
 Base.convert(::Type{Expression}, e::Expression) = e
 Base.convert(::Type{Expression}, v::Variable) = Expression(v)
 Base.convert(::Type{Expression}, x::Real) = Expression(x)
@@ -556,7 +590,7 @@ Base.isone(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM &&
 is_number(x::Symbolic) = _node(Expression(x).id).kind in (NK_NUM, NK_CONST)
 is_number(::Number) = true
 
-const MATH_CONST_VALS = Dict{Symbol,Irrational}(
+const MATH_CONST_VALS = Dict{Symbol, Irrational}(
     :π => Base.MathConstants.π, :ℯ => Base.MathConstants.ℯ,
     :γ => Base.MathConstants.γ, :catalan => Base.MathConstants.catalan,
 )
@@ -565,22 +599,22 @@ function to_number(x::Symbolic)
     nd = _node(Expression(x).id)
     nd.kind === NK_NUM && return nd.num
     nd.kind === NK_CONST && return MATH_CONST_VALS[nd.sym]
-    Expression(x)
+    return Expression(x)
 end
 to_number(x) = x
 
 const _BaseNumericTypes = Union{
-    Float16,Float32,Float64,BigFloat,
-    Int8,Int16,Int32,Int64,Int128,
-    UInt8,UInt16,UInt32,UInt64,UInt128,BigInt,
-    Rational,Complex,
+    Float16, Float32, Float64, BigFloat,
+    Int8, Int16, Int32, Int64, Int128,
+    UInt8, UInt16, UInt32, UInt64, UInt128, BigInt,
+    Rational, Complex,
 }
-function (::Type{T})(x::Symbolic) where {T<:_BaseNumericTypes}
+function (::Type{T})(x::Symbolic) where {T <: _BaseNumericTypes}
     y = to_number(x)
     y isa Symbolic && throw(InexactError(nameof(T), T, x))
-    T(y)
+    return T(y)
 end
-Base.convert(::Type{T}, x::Symbolic) where {T<:_BaseNumericTypes} = T(x)
+Base.convert(::Type{T}, x::Symbolic) where {T <: _BaseNumericTypes} = T(x)
 
 Base.real(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM ? Expression(real(nd.num)) : Expression(x))
 Base.imag(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM ? Expression(imag(nd.num)) : zero(Expression))
@@ -592,18 +626,22 @@ Base.complex(x::Real, y::Symbolic) = Expression(x) + Expression(y) * _expr_from_
 ## Variable Helper Macros
 ##########################
 
-variables(prefix::Union{Symbol,AbstractString}, indices...) =
+variables(prefix::Union{Symbol, AbstractString}, indices...) =
     map(i -> Variable(prefix, i...), Iterators.product(indices...))
 
 function unique_variable(base::Symbol = :w)
     arena = _current_arena()
-    k = lock(arena.lock) do; arena.unique_counter += 1; end
-    Variable(Symbol(base, "#", k))
+    k = lock(arena.lock) do;
+        arena.unique_counter += 1
+    end
+    return Variable(Symbol(base, "#", k))
 end
 function unique_variable(var, vars::Vector{Variable}, params::Vector{Variable})
     v = Variable(var); k = 0
-    while (v in vars || v in params); v = Variable("$var##$k"); k += 1; end
-    v
+    while (v in vars || v in params)
+        v = Variable("$var##$k"); k += 1
+    end
+    return v
 end
 
 function _buildvar(var; unique::Bool = false)
@@ -614,7 +652,7 @@ function _buildvar(var; unique::Bool = false)
         error("Expected variable declaration name or name[idx...], got $var")
     vn = var.args[1]
     pfx = unique ? :(string($unique_variable($(QuoteNode(vn))))) : string(vn)
-    vn, :($(esc(vn)) = $variables($pfx, $(esc.(var.args[2:end])...)))
+    return vn, :($(esc(vn)) = $variables($pfx, $(esc.(var.args[2:end])...)))
 end
 
 function _buildvars(args; unique::Bool = false)
@@ -626,16 +664,16 @@ function _buildvars(args; unique::Bool = false)
             push!(vars, v); push!(exprs, ex)
         end
     end
-    vars, exprs
+    return vars, exprs
 end
 
 macro var(args...)
     vars, exprs = _buildvars(args; unique = false)
-    :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
+    return :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
 end
 macro unique_var(args...)
     vars, exprs = _buildvars(args; unique = true)
-    :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
+    return :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
 end
 
 ################################################
@@ -649,7 +687,7 @@ function _split_coeff_core(id::Int32)
         length(nd.mul_factors) == 1 && nd.mul_factors[1][2] == 1 && return (nd.num, nd.mul_factors[1][1])
         return (nd.num, _intern_mul_reuse!(Int64(1), nd))
     end
-    (Int64(1), id)
+    return (Int64(1), id)
 end
 
 Base.@nospecializeinfer function _build_scaled_term(core_id::Int32, @nospecialize(c::LitNum))
@@ -667,12 +705,12 @@ Base.@nospecializeinfer function _build_scaled_term(core_id::Int32, @nospecializ
     _intern_mul_single!(c, core_id, Int64(1))
 end
 
-Base.@nospecializeinfer function _make_add(@nospecialize(offset::LitNum), pairs::Vector{Tuple{Int32,LitNum}})
+Base.@nospecializeinfer function _make_add(@nospecialize(offset::LitNum), pairs::Vector{Tuple{Int32, LitNum}})
     isempty(pairs) && return Expression(offset).id
     sort!(pairs; by = first)
-    merged = Tuple{Int32,LitNum}[]; sizehint!(merged, length(pairs))
+    merged = Tuple{Int32, LitNum}[]; sizehint!(merged, length(pairs))
     cur_id, cur_c = pairs[1]
-    for k = 2:length(pairs)
+    for k in 2:length(pairs)
         id, c = pairs[k]
         if id == cur_id
             cur_c = lit_add(cur_c, c)
@@ -687,15 +725,19 @@ Base.@nospecializeinfer function _make_add(@nospecialize(offset::LitNum), pairs:
     _intern_add!(offset, merged)
 end
 
-Base.@nospecializeinfer function _push_add_operand!(offset::Base.RefValue{LitNum}, pairs::Vector{Tuple{Int32,LitNum}},
-        id::Int32, @nospecialize(scale::LitNum))
+Base.@nospecializeinfer function _push_add_operand!(
+        offset::Base.RefValue{LitNum}, pairs::Vector{Tuple{Int32, LitNum}},
+        id::Int32, @nospecialize(scale::LitNum)
+    )
     lit_iszero(scale) && return
     nd = _node(id)
     if nd.kind === NK_NUM
         offset[] = lit_add(offset[], lit_mul(scale, nd.num))
     elseif nd.kind === NK_ADD && length(nd.add_terms) <= MAX_FLAT_TERMS
         lit_iszero(nd.num) || (offset[] = lit_add(offset[], lit_mul(scale, nd.num)))
-        for (tid, tc) in nd.add_terms; push!(pairs, (tid, lit_mul(scale, tc))); end
+        for (tid, tc) in nd.add_terms
+            push!(pairs, (tid, lit_mul(scale, tc)))
+        end
     else
         c, core = _split_coeff_core(id)
         push!(pairs, (core, lit_mul(scale, c)))
@@ -707,11 +749,15 @@ function Base.:-(x::Symbolic)
     id = Expression(x).id; nd = _node(id)
     nd.kind === NK_NUM && return Expression(lit_neg(nd.num))
     if nd.kind === NK_ADD && length(nd.add_terms) <= MAX_FLAT_TERMS
-        return _expr_from_id(_intern_add!(lit_neg(nd.num),
-            Tuple{Int32,LitNum}[(tid, lit_neg(tc)) for (tid, tc) in nd.add_terms]))
+        return _expr_from_id(
+            _intern_add!(
+                lit_neg(nd.num),
+                Tuple{Int32, LitNum}[(tid, lit_neg(tc)) for (tid, tc) in nd.add_terms]
+            )
+        )
     end
     c, core = _split_coeff_core(id)
-    _expr_from_id(_build_scaled_term(core, lit_neg(c)))
+    return _expr_from_id(_build_scaled_term(core, lit_neg(c)))
 end
 
 function Base.:+(a::Symbolic, b::Symbolic)
@@ -720,10 +766,10 @@ function Base.:+(a::Symbolic, b::Symbolic)
     ib == ID_ZERO && return _expr_from_id(ia)
     na, nb = _node(ia), _node(ib)
     (na.kind === NK_NUM && nb.kind === NK_NUM) && return Expression(lit_add(na.num, nb.num))
-    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32,LitNum}[]
+    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32, LitNum}[]
     _push_add_operand!(offset, pairs, ia, Int64(1))
     _push_add_operand!(offset, pairs, ib, Int64(1))
-    _expr_from_id(_make_add(offset[], pairs))
+    return _expr_from_id(_make_add(offset[], pairs))
 end
 
 function Base.:-(a::Symbolic, b::Symbolic)
@@ -733,21 +779,25 @@ function Base.:-(a::Symbolic, b::Symbolic)
     ia == ID_ZERO && return -_expr_from_id(ib)
     na, nb = _node(ia), _node(ib)
     (na.kind === NK_NUM && nb.kind === NK_NUM) && return Expression(lit_sub(na.num, nb.num))
-    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32,LitNum}[]
+    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32, LitNum}[]
     _push_add_operand!(offset, pairs, ia, Int64(1))
     _push_add_operand!(offset, pairs, ib, Int64(-1))
-    _expr_from_id(_make_add(offset[], pairs))
+    return _expr_from_id(_make_add(offset[], pairs))
 end
 
-function _push_mul_operand!(coeff::Base.RefValue{LitNum}, facs::Vector{Tuple{Int32,Int64}},
-        id::Int32, power::Int64)
+function _push_mul_operand!(
+        coeff::Base.RefValue{LitNum}, facs::Vector{Tuple{Int32, Int64}},
+        id::Int32, power::Int64
+    )
     power == 0 && return
     nd = _node(id)
-    if nd.kind === NK_NUM
+    return if nd.kind === NK_NUM
         coeff[] = lit_mul(coeff[], lit_pow(nd.num, power))
     elseif nd.kind === NK_MUL && length(nd.mul_factors) <= MAX_FLAT_TERMS
         lit_isone(nd.num) || (coeff[] = lit_mul(coeff[], lit_pow(nd.num, power)))
-        for (bid, bexp) in nd.mul_factors; push!(facs, (bid, Base.Checked.checked_mul(bexp, power))); end
+        for (bid, bexp) in nd.mul_factors
+            push!(facs, (bid, Base.Checked.checked_mul(bexp, power)))
+        end
     elseif nd.kind === NK_UNARY && nd.aux == Int32(UOP_SQRT) && abs(power) >= 2
         q, r = fldmod(power, 2)
         q != 0 && _push_mul_operand!(coeff, facs, nd.aux2, q)
@@ -757,13 +807,13 @@ function _push_mul_operand!(coeff::Base.RefValue{LitNum}, facs::Vector{Tuple{Int
     end
 end
 
-Base.@nospecializeinfer function _make_mul(@nospecialize(c::LitNum), facs::Vector{Tuple{Int32,Int64}})
+Base.@nospecializeinfer function _make_mul(@nospecialize(c::LitNum), facs::Vector{Tuple{Int32, Int64}})
     lit_iszero(c) && return ID_ZERO
     isempty(facs) && return Expression(c).id
     sort!(facs; by = first)
-    merged = Tuple{Int32,Int64}[]; sizehint!(merged, length(facs))
+    merged = Tuple{Int32, Int64}[]; sizehint!(merged, length(facs))
     cur_b, cur_e = facs[1]
-    for k = 2:length(facs)
+    for k in 2:length(facs)
         b, e = facs[k]
         if b == cur_b
             cur_e = Base.Checked.checked_add(cur_e, e)
@@ -774,7 +824,7 @@ Base.@nospecializeinfer function _make_mul(@nospecialize(c::LitNum), facs::Vecto
     end
     cur_e != 0 && push!(merged, (cur_b, cur_e))
 
-    pow_merges = Dict{Int32,Int}()
+    pow_merges = Dict{Int32, Int}()
     for (idx, (b, e)) in enumerate(merged)
         e == 1 || continue
         nb = _node(b)
@@ -783,7 +833,7 @@ Base.@nospecializeinfer function _make_mul(@nospecialize(c::LitNum), facs::Vecto
         end
     end
     consumed = isempty(pow_merges) ? nothing : falses(length(merged))
-    cleaned = Tuple{Int32,Int64}[]
+    cleaned = Tuple{Int32, Int64}[]
     coeff = Ref{LitNum}(c)
     changed = false
     for (idx, (b, e)) in enumerate(merged)
@@ -820,9 +870,9 @@ function Base.:*(a::Symbolic, b::Symbolic)
     ib == ID_ONE && return _expr_from_id(ia)
     na, nb = _node(ia), _node(ib)
     (na.kind === NK_NUM && nb.kind === NK_NUM) && return Expression(lit_mul(na.num, nb.num))
-    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32,Int64}[]
+    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32, Int64}[]
     _push_mul_operand!(coeff, facs, ia, 1); _push_mul_operand!(coeff, facs, ib, 1)
-    _expr_from_id(_make_mul(coeff[], facs))
+    return _expr_from_id(_make_mul(coeff[], facs))
 end
 
 function Base.:/(a::Symbolic, b::Symbolic)
@@ -834,15 +884,15 @@ function Base.:/(a::Symbolic, b::Symbolic)
     ia == ib && return _expr_from_id(ID_ONE)
     na = _node(ia)
     (na.kind === NK_NUM && nb.kind === NK_NUM) && return Expression(lit_div(na.num, nb.num))
-    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32,Int64}[]
+    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32, Int64}[]
     _push_mul_operand!(coeff, facs, ia, 1); _push_mul_operand!(coeff, facs, ib, -1)
-    _expr_from_id(_make_mul(coeff[], facs))
+    return _expr_from_id(_make_mul(coeff[], facs))
 end
 
 Base.:(//)(a::Symbolic, b::Symbolic) = a / b
 Base.:(//)(a::Symbolic, b::Real) = a / Expression(b)
 Base.:(//)(a::Symbolic, b::Complex) = a / Expression(b)
-Base.:(//)(a::Union{Real,Complex}, b::Symbolic) = Expression(a) / b
+Base.:(//)(a::Union{Real, Complex}, b::Symbolic) = Expression(a) / b
 
 function Base.:^(a::Symbolic, k::Integer)
     ia = Expression(a).id
@@ -853,15 +903,15 @@ function Base.:^(a::Symbolic, k::Integer)
         lit_iszero(na.num) && k < 0 && throw(DivideError())
         return Expression(lit_pow(na.num, k))
     end
-    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32,Int64}[]
+    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32, Int64}[]
     _push_mul_operand!(coeff, facs, ia, Int64(k))
-    _expr_from_id(_make_mul(coeff[], facs))
+    return _expr_from_id(_make_mul(coeff[], facs))
 end
 
 function Base.:^(a::Symbolic, k::Rational)
     denominator(k) == 1 && return a^numerator(k)
     denominator(k) == 2 && return sqrt(a)^numerator(k)
-    _expr_from_id(_intern_leaf!(NK_POW, Int64(0), :none, Expression(a).id, Expression(k).id))
+    return _expr_from_id(_intern_leaf!(NK_POW, Int64(0), :none, Expression(a).id, Expression(k).id))
 end
 
 function Base.:^(a::Symbolic, b::Symbolic)
@@ -873,91 +923,95 @@ function Base.:^(a::Symbolic, b::Symbolic)
     end
     na = _node(ia)
     (na.kind === NK_CONST && na.sym === :ℯ) && return exp(_expr_from_id(ib))
-    _expr_from_id(_intern_leaf!(NK_POW, Int64(0), :none, ia, ib))
+    return _expr_from_id(_intern_leaf!(NK_POW, Int64(0), :none, ia, ib))
 end
 Base.:^(a::Symbolic, b::Real) = a^Expression(b)
 Base.:^(a::Real, b::Symbolic) = Expression(a)^b
 Base.:^(::Irrational{:ℯ}, b::Symbolic) = exp(b)
 
 function dag_sum(exs)
-    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32,LitNum}[]
-    for e in exs; _push_add_operand!(offset, pairs, Expression(e).id, Int64(1)); end
-    _expr_from_id(_make_add(offset[], pairs))
+    offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32, LitNum}[]
+    for e in exs
+        _push_add_operand!(offset, pairs, Expression(e).id, Int64(1))
+    end
+    return _expr_from_id(_make_add(offset[], pairs))
 end
 function dag_prod(exs)
-    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32,Int64}[]
+    coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32, Int64}[]
     for e in exs
         _push_mul_operand!(coeff, facs, Expression(e).id, 1)
         lit_iszero(coeff[]) && return _expr_from_id(ID_ZERO)
     end
-    _expr_from_id(_make_mul(coeff[], facs))
+    return _expr_from_id(_make_mul(coeff[], facs))
 end
 
 @inline _complex_real(x::Real) = (fx = float(x); Complex(fx, zero(fx)))
-@inline _dag_sqrt(x::Real)  = x >= 0 ? sqrt(x)  : sqrt(_complex_real(x))
-@inline _dag_sqrt(z)        = sqrt(z)
-@inline _dag_log(x::Real)   = x >= 0 ? log(x)   : log(_complex_real(x))
-@inline _dag_log(z)         = log(z)
+@inline _dag_sqrt(x::Real) = x >= 0 ? sqrt(x) : sqrt(_complex_real(x))
+@inline _dag_sqrt(z) = sqrt(z)
+@inline _dag_log(x::Real) = x >= 0 ? log(x) : log(_complex_real(x))
+@inline _dag_log(z) = log(z)
 @inline _dag_log1p(x::Real) = x >= -1 ? log1p(x) : log1p(_complex_real(x))
-@inline _dag_log1p(z)       = log1p(z)
-@inline _dag_asin(x::Real)  = abs(x) <= 1 ? asin(x) : asin(_complex_real(x))
-@inline _dag_asin(z)        = asin(z)
-@inline _dag_acos(x::Real)  = abs(x) <= 1 ? acos(x) : acos(_complex_real(x))
-@inline _dag_acos(z)        = acos(z)
+@inline _dag_log1p(z) = log1p(z)
+@inline _dag_asin(x::Real) = abs(x) <= 1 ? asin(x) : asin(_complex_real(x))
+@inline _dag_asin(z) = asin(z)
+@inline _dag_acos(x::Real) = abs(x) <= 1 ? acos(x) : acos(_complex_real(x))
+@inline _dag_acos(z) = acos(z)
 @inline _dag_acosh(x::Real) = x >= 1 ? acosh(x) : acosh(_complex_real(x))
-@inline _dag_acosh(z)       = acosh(z)
+@inline _dag_acosh(z) = acosh(z)
 @inline _dag_atanh(x::Real) = abs(x) <= 1 ? atanh(x) : atanh(_complex_real(x))
-@inline _dag_atanh(z)       = atanh(z)
+@inline _dag_atanh(z) = atanh(z)
 
 @inline function _dag_cbrt(x::Real)
     x >= 0 && return cbrt(x)
-    _dag_cbrt(_complex_real(x))
+    return _dag_cbrt(_complex_real(x))
 end
 @inline function _dag_cbrt(z::Complex)
     iszero(z) && return zero(z)
     r = cbrt(hypot(real(z), imag(z)))
     s, c = sincos(atan(imag(z), real(z)) / 3)
-    Complex(r * c, r * s)
+    return Complex(r * c, r * s)
 end
 @inline _dag_cbrt(z) = cbrt(z)
 
 # Unified 18-op unary metadata: (uop, fn_sym, num_eval_fn, at_zero_id, at_one_id)
 const _UNARY_SPEC = (
-    (UOP_SIN,   :sin,   :sin,        ID_ZERO, Int32(0)),
-    (UOP_COS,   :cos,   :cos,        Int32(0), ID_ONE),
-    (UOP_TAN,   :tan,   :tan,        ID_ZERO, Int32(0)),
-    (UOP_ASIN,  :asin,  :_dag_asin,  ID_ZERO, Int32(0)),
-    (UOP_ACOS,  :acos,  :_dag_acos,  Int32(0), Int32(0)),
-    (UOP_SINH,  :sinh,  :sinh,       ID_ZERO, Int32(0)),
-    (UOP_COSH,  :cosh,  :cosh,       Int32(0), ID_ONE),
-    (UOP_TANH,  :tanh,  :tanh,       ID_ZERO, Int32(0)),
-    (UOP_EXP,   :exp,   :exp,        ID_ONE,  Int32(0)),
-    (UOP_LOG,   :log,   :_dag_log,   Int32(0), ID_ZERO),
-    (UOP_SQRT,  :sqrt,  :_dag_sqrt,  ID_ZERO, ID_ONE),
-    (UOP_ATAN,  :atan,  :atan,       ID_ZERO, Int32(0)),
-    (UOP_ASINH, :asinh, :asinh,      ID_ZERO, Int32(0)),
+    (UOP_SIN, :sin, :sin, ID_ZERO, Int32(0)),
+    (UOP_COS, :cos, :cos, Int32(0), ID_ONE),
+    (UOP_TAN, :tan, :tan, ID_ZERO, Int32(0)),
+    (UOP_ASIN, :asin, :_dag_asin, ID_ZERO, Int32(0)),
+    (UOP_ACOS, :acos, :_dag_acos, Int32(0), Int32(0)),
+    (UOP_SINH, :sinh, :sinh, ID_ZERO, Int32(0)),
+    (UOP_COSH, :cosh, :cosh, Int32(0), ID_ONE),
+    (UOP_TANH, :tanh, :tanh, ID_ZERO, Int32(0)),
+    (UOP_EXP, :exp, :exp, ID_ONE, Int32(0)),
+    (UOP_LOG, :log, :_dag_log, Int32(0), ID_ZERO),
+    (UOP_SQRT, :sqrt, :_dag_sqrt, ID_ZERO, ID_ONE),
+    (UOP_ATAN, :atan, :atan, ID_ZERO, Int32(0)),
+    (UOP_ASINH, :asinh, :asinh, ID_ZERO, Int32(0)),
     (UOP_ACOSH, :acosh, :_dag_acosh, Int32(0), ID_ZERO),
     (UOP_ATANH, :atanh, :_dag_atanh, ID_ZERO, Int32(0)),
-    (UOP_CBRT,  :cbrt,  :_dag_cbrt,  ID_ZERO, ID_ONE),
+    (UOP_CBRT, :cbrt, :_dag_cbrt, ID_ZERO, ID_ONE),
     (UOP_LOG1P, :log1p, :_dag_log1p, ID_ZERO, Int32(0)),
-    (UOP_EXPM1, :expm1, :expm1,      ID_ZERO, Int32(0)),
+    (UOP_EXPM1, :expm1, :expm1, ID_ZERO, Int32(0)),
 )
 for (uop, fn, eval_fn, z_id, o_id) in _UNARY_SPEC
     @eval function Base.$fn(x::Symbolic)
         id = Expression(x).id; nd = _node(id)
         if nd.kind === NK_NUM && !is_exact_num(nd.num)
-            return _with_bf_prec(nd.num) do; Expression($eval_fn(nd.num)); end
+            return _with_bf_prec(nd.num) do;
+                Expression($eval_fn(nd.num))
+            end
         end
         ($z_id != Int32(0) && id == ID_ZERO) && return _expr_from_id($z_id)
         ($o_id != Int32(0) && id == ID_ONE) && return _expr_from_id($o_id)
-        _expr_from_id(_intern_leaf!(NK_UNARY, Int64(0), :none, Int32($uop), id))
+        return _expr_from_id(_intern_leaf!(NK_UNARY, Int64(0), :none, Int32($uop), id))
     end
 end
 Base.sincos(x::Symbolic) = (sin(x), cos(x))
 
 const _UNARY_EXPR_FNS = Tuple(getfield(Base, s[2]) for s in _UNARY_SPEC)
-const _UNARY_NUM_FNS  = Tuple(getfield(@__MODULE__, s[3]) for s in _UNARY_SPEC)
-const _UOP_NAMES      = Tuple(string(s[2]) for s in _UNARY_SPEC)
+const _UNARY_NUM_FNS = Tuple(getfield(@__MODULE__, s[3]) for s in _UNARY_SPEC)
+const _UOP_NAMES = Tuple(string(s[2]) for s in _UNARY_SPEC)
 _apply_unary_expr(uop::UnaryOp, arg::Expression) = _UNARY_EXPR_FNS[Int(uop)](arg)
 
 #####################################################
@@ -968,16 +1022,16 @@ const _LAPLACE_MEMO_LIMIT = 8192
 
 function _memoized_laplace_det(S::Matrix{Expression})
     k = size(S, 1)
-    rnnz = [count(j -> !iszero(S[i, j]), 1:k) for i = 1:k]
-    cnnz = [count(i -> !iszero(S[i, j]), 1:k) for j = 1:k]
+    rnnz = [count(j -> !iszero(S[i, j]), 1:k) for i in 1:k]
+    cnnz = [count(i -> !iszero(S[i, j]), 1:k) for j in 1:k]
     if sort(cnnz) < sort(rnnz)
         S = permutedims(S); rnnz = cnnz
     end
-    col_masks = [foldl((m, j) -> iszero(S[i, j]) ? m : (m | (UInt64(1) << (j - 1))), 1:k; init = UInt64(0)) for i = 1:k]
+    col_masks = [foldl((m, j) -> iszero(S[i, j]) ? m : (m | (UInt64(1) << (j - 1))), 1:k; init = UInt64(0)) for i in 1:k]
     used = falses(k); perm = Vector{Int}(undef, k); active_cols = UInt64(0)
-    for pos = 1:k
+    for pos in 1:k
         best, best_new, best_deg = 0, typemax(Int), typemax(Int)
-        for i = 1:k
+        for i in 1:k
             used[i] && continue
             nc, dg = count_ones(col_masks[i] & ~active_cols), rnnz[i]
             if nc < best_new || (nc == best_new && dg < best_deg)
@@ -986,10 +1040,10 @@ function _memoized_laplace_det(S::Matrix{Expression})
         end
         used[best] = true; perm[pos] = best; active_cols |= col_masks[best]
     end
-    inv_cnt = count(p -> perm[p[1]] > perm[p[2]], ((i, j) for i = 1:k for j = (i + 1):k))
+    inv_cnt = count(p -> perm[p[1]] > perm[p[2]], ((i, j) for i in 1:k for j in (i + 1):k))
     Sp = S[perm, :]
 
-    memo = Dict{UInt64,Expression}(); aborted = Ref(false)
+    memo = Dict{UInt64, Expression}(); aborted = Ref(false)
     function rec(r::Int, col_mask::UInt64)::Expression
         aborted[] && return zero(Expression)
         rem = k - r + 1
@@ -1014,31 +1068,35 @@ function _memoized_laplace_det(S::Matrix{Expression})
             push!(terms, isodd(pos) ? t : -t)
         end
         val = isempty(terms) ? zero(Expression) : dag_sum(terms)
-        memo[col_mask] = val
+        return memo[col_mask] = val
     end
 
     res = rec(1, (UInt64(1) << k) - UInt64(1))
     aborted[] && return nothing
-    isodd(inv_cnt) ? -res : res
+    return isodd(inv_cnt) ? -res : res
 end
 
 function _det_bipartite_components(S::Matrix{Expression})
     k = size(S, 1)
     r_vis, c_vis = falses(k), falses(k)
     r_perm, c_perm = Int[], Int[]
-    blocks = Tuple{Vector{Int},Vector{Int}}[]
-    for r0 = 1:k
+    blocks = Tuple{Vector{Int}, Vector{Int}}[]
+    for r0 in 1:k
         r_vis[r0] && continue
         rq = Int[r0]; r_vis[r0] = true; cq = Int[]
         ri, ci = 1, 1
         while ri <= length(rq) || ci <= length(cq)
             while ri <= length(rq)
                 r = rq[ri]; ri += 1
-                for c = 1:k; (!c_vis[c] && !iszero(S[r, c])) && (c_vis[c] = true; push!(cq, c)); end
+                for c in 1:k
+                    (!c_vis[c] && !iszero(S[r, c])) && (c_vis[c] = true; push!(cq, c))
+                end
             end
             while ci <= length(cq)
                 c = cq[ci]; ci += 1
-                for r = 1:k; (!r_vis[r] && !iszero(S[r, c])) && (r_vis[r] = true; push!(rq, r)); end
+                for r in 1:k
+                    (!r_vis[r] && !iszero(S[r, c])) && (r_vis[r] = true; push!(rq, r))
+                end
             end
         end
         length(rq) == length(cq) || return (nothing, false)
@@ -1047,9 +1105,11 @@ function _det_bipartite_components(S::Matrix{Expression})
         push!(blocks, (rq, cq))
     end
     (length(r_perm) == k && length(c_perm) == k) || return (nothing, false)
-    inv_cnt = sum(i -> count(j -> r_perm[i] > r_perm[j], (i+1):k) +
-                       count(j -> c_perm[i] > c_perm[j], (i+1):k), 1:k; init = 0)
-    (blocks, isodd(inv_cnt))
+    inv_cnt = sum(
+        i -> count(j -> r_perm[i] > r_perm[j], (i + 1):k) +
+            count(j -> c_perm[i] > c_perm[j], (i + 1):k), 1:k; init = 0
+    )
+    return (blocks, isodd(inv_cnt))
 end
 
 function _det_core_expr(S::Matrix{Expression})
@@ -1061,14 +1121,14 @@ function _det_core_expr(S::Matrix{Expression})
         lap = _memoized_laplace_det(S)
         lap !== nothing && return lap
     end
-    _mahajan_vinay_det_expr(S)
+    return _mahajan_vinay_det_expr(S)
 end
 
 function _peel_single_nz!(E::Matrix{Expression}, rows::Vector{Int}, cols::Vector{Int}, by_row::Bool)
     k = length(rows)
-    for p1 = 1:k
+    for p1 in 1:k
         nz_cnt = 0; last_p2 = 0
-        for p2 = 1:k
+        for p2 in 1:k
             e = by_row ? E[rows[p1], cols[p2]] : E[rows[p2], cols[p1]]
             if !iszero(e)
                 nz_cnt += 1; last_p2 = p2; nz_cnt > 1 && break
@@ -1082,7 +1142,7 @@ function _peel_single_nz!(E::Matrix{Expression}, rows::Vector{Int}, cols::Vector
             return (:peeled, val, isodd(pr + pc))
         end
     end
-    (:none, one(Expression), false)
+    return (:none, one(Expression), false)
 end
 
 function symbolic_det(M::AbstractMatrix)
@@ -1094,12 +1154,12 @@ function symbolic_det(M::AbstractMatrix)
 
     E = Matrix{Expression}(undef, m, m)
     all_num = true
-    @inbounds for j = 1:m, i = 1:m
+    @inbounds for j in 1:m, i in 1:m
         e = Expression(M[i, j]); E[i, j] = e
         _node(e.id).kind === NK_NUM || (all_num = false)
     end
     if all_num
-        A = [_node(E[i, j].id).num for i = 1:m, j = 1:m]
+        A = [_node(E[i, j].id).num for i in 1:m, j in 1:m]
         return all(is_exact_num, A) ? _mahajan_vinay_det_expr(E) : Expression(_mk_dense_det(ComplexF64.(A)))
     end
 
@@ -1140,7 +1200,7 @@ function symbolic_det(M::AbstractMatrix)
         end
     end
     res = factor * core
-    neg ? -res : res
+    return neg ? -res : res
 end
 LinearAlgebra.det(M::AbstractMatrix{<:Symbolic}) = symbolic_det(M)
 
@@ -1152,31 +1212,35 @@ function _mahajan_vinay_det_expr(M::AbstractMatrix)
     m == 2 && return Expression(M[1, 1]) * Expression(M[2, 2]) - Expression(M[1, 2]) * Expression(M[2, 1])
     Z = zero(Expression)
     dp = fill(Z, m, m)
-    for h = 1:m; dp[h, h] = one(Expression); end
+    for h in 1:m
+        dp[h, h] = one(Expression)
+    end
     nxt = fill(Z, m, m)
-    for _ = 1:(m - 1)
+    for _ in 1:(m - 1)
         fill!(nxt, Z)
-        for h = 1:m, u = h:m
+        for h in 1:m, u in h:m
             w = dp[h, u]; w.id == ID_ZERO && continue
-            for v = (h + 1):m
+            for v in (h + 1):m
                 e = Expression(M[u, v]); e.id == ID_ZERO && continue
                 nxt[h, v] = nxt[h, v] + w * e
             end
             eh = Expression(M[u, h])
             if eh.id != ID_ZERO && h < m
                 closed = -(w * eh)
-                for h2 = (h + 1):m; nxt[h2, h2] = nxt[h2, h2] + closed; end
+                for h2 in (h + 1):m
+                    nxt[h2, h2] = nxt[h2, h2] + closed
+                end
             end
         end
         dp, nxt = nxt, dp
     end
     total = Z
-    for h = 1:m, u = h:m
+    for h in 1:m, u in h:m
         w = dp[h, u]; w.id == ID_ZERO && continue
         eh = Expression(M[u, h]); eh.id == ID_ZERO && continue
         total = total - w * eh
     end
-    isodd(m) ? -total : total
+    return isodd(m) ? -total : total
 end
 mahajan_vinay_det(M::AbstractMatrix) = _mahajan_vinay_det_expr(M)
 
@@ -1187,15 +1251,19 @@ mahajan_vinay_det(M::AbstractMatrix) = _mahajan_vinay_det_expr(M)
 @inline function _each_dag_child(f::F, nd::Node) where {F}
     k = nd.kind
     if k === NK_ADD
-        for (tid, _) in nd.add_terms; f(tid); end
+        for (tid, _) in nd.add_terms
+            f(tid)
+        end
     elseif k === NK_MUL
-        for (bid, _) in nd.mul_factors; f(bid); end
+        for (bid, _) in nd.mul_factors
+            f(bid)
+        end
     elseif k === NK_POW
         f(nd.aux); f(nd.aux2)
     elseif k === NK_UNARY
         f(nd.aux2)
     end
-    nothing
+    return nothing
 end
 
 function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
@@ -1207,7 +1275,7 @@ function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
         push!(seen, id)
         _each_dag_child(cid -> cid >= min_id && push!(stack, cid), _node(id))
     end
-    seen
+    return seen
 end
 
 _has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
@@ -1224,7 +1292,7 @@ function variables(exs::AbstractArray{<:Symbolic}; parameters = Variable[])
         nd.kind === NK_VAR && push!(vset, _make_var(nd.aux, id))
     end
     out = sort!(collect(vset))
-    isempty(parameters) ? out : setdiff!(out, parameters)
+    return isempty(parameters) ? out : setdiff!(out, parameters)
 end
 nvariables(x::Symbolic; kwargs...) = length(variables(x; kwargs...))
 nvariables(exs::AbstractArray{<:Symbolic}; kwargs...) = length(variables(exs; kwargs...))
@@ -1233,24 +1301,28 @@ nvariables(exs::AbstractArray{<:Symbolic}; kwargs...) = length(variables(exs; kw
 ## DAG-Memoized `subs` & `rationalize_literals`
 ########################
 
-function _seed_id_map!(d::Dict{Int32,V}, val_conv::F, rules...) where {V,F}
+function _seed_id_map!(d::Dict{Int32, V}, val_conv::F, rules...) where {V, F}
     for r in rules
         if r isa Pair
             k, v = r.first, r.second
             if k isa AbstractArray && v isa AbstractArray
                 size(k) == size(v) || throw(ArgumentError("Substitution arrays must have matching sizes"))
-                for (ki, vi) in zip(k, v); d[Expression(ki).id] = val_conv(vi); end
+                for (ki, vi) in zip(k, v)
+                    d[Expression(ki).id] = val_conv(vi)
+                end
             else
                 d[Expression(k).id] = val_conv(v)
             end
         elseif r isa AbstractDict
-            for (k, v) in r; d[Expression(k).id] = val_conv(v); end
+            for (k, v) in r
+                d[Expression(k).id] = val_conv(v)
+            end
         end
     end
-    d
+    return d
 end
 
-function _rewrite_dag!(memo::Dict{Int32,Expression}, id::Int32, exactify::Bool)::Expression
+function _rewrite_dag!(memo::Dict{Int32, Expression}, id::Int32, exactify::Bool)::Expression
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     res = if nd.kind === NK_NUM
@@ -1261,7 +1333,7 @@ function _rewrite_dag!(memo::Dict{Int32,Expression}, id::Int32, exactify::Bool):
         n_t = length(nd.add_terms)
         changed = exactify
         sub_ids = Vector{Int32}(undef, n_t)
-        for k = 1:n_t
+        for k in 1:n_t
             tid = nd.add_terms[k][1]
             st = _rewrite_dag!(memo, tid, exactify)
             sub_ids[k] = st.id
@@ -1271,8 +1343,8 @@ function _rewrite_dag!(memo::Dict{Int32,Expression}, id::Int32, exactify::Bool):
             _expr_from_id(id)
         else
             offset = Ref{LitNum}(exactify ? exactify_lit(nd.num) : nd.num)
-            pairs = Tuple{Int32,LitNum}[]; sizehint!(pairs, n_t)
-            for k = 1:n_t
+            pairs = Tuple{Int32, LitNum}[]; sizehint!(pairs, n_t)
+            for k in 1:n_t
                 tc = exactify ? exactify_lit(nd.add_terms[k][2]) : nd.add_terms[k][2]
                 _push_add_operand!(offset, pairs, sub_ids[k], tc)
             end
@@ -1282,7 +1354,7 @@ function _rewrite_dag!(memo::Dict{Int32,Expression}, id::Int32, exactify::Bool):
         n_f = length(nd.mul_factors)
         changed = exactify
         sub_ids = Vector{Int32}(undef, n_f)
-        for k = 1:n_f
+        for k in 1:n_f
             bid = nd.mul_factors[k][1]
             sb = _rewrite_dag!(memo, bid, exactify)
             sub_ids[k] = sb.id
@@ -1292,8 +1364,8 @@ function _rewrite_dag!(memo::Dict{Int32,Expression}, id::Int32, exactify::Bool):
             _expr_from_id(id)
         else
             coeff = Ref{LitNum}(exactify ? exactify_lit(nd.num) : nd.num)
-            facs = Tuple{Int32,Int64}[]; sizehint!(facs, n_f)
-            for k = 1:n_f
+            facs = Tuple{Int32, Int64}[]; sizehint!(facs, n_f)
+            for k in 1:n_f
                 _push_mul_operand!(coeff, facs, sub_ids[k], nd.mul_factors[k][2])
                 lit_iszero(coeff[]) && break
             end
@@ -1305,28 +1377,28 @@ function _rewrite_dag!(memo::Dict{Int32,Expression}, id::Int32, exactify::Bool):
         arg = _rewrite_dag!(memo, nd.aux2, exactify)
         arg.id == nd.aux2 ? _expr_from_id(id) : _apply_unary_expr(UnaryOp(nd.aux), arg)
     end
-    memo[id] = res
+    return memo[id] = res
 end
-_subs_dag!(memo::Dict{Int32,Expression}, id::Int32) = _rewrite_dag!(memo, id, false)
-_exactify_dag!(memo::Dict{Int32,Expression}, id::Int32) = _rewrite_dag!(memo, id, true)
+_subs_dag!(memo::Dict{Int32, Expression}, id::Int32) = _rewrite_dag!(memo, id, false)
+_exactify_dag!(memo::Dict{Int32, Expression}, id::Int32) = _rewrite_dag!(memo, id, true)
 
-const SymbolicSubRule = Union{Pair{<:Symbolic},Pair{<:AbstractArray{<:Symbolic}},AbstractDict}
+const SymbolicSubRule = Union{Pair{<:Symbolic}, Pair{<:AbstractArray{<:Symbolic}}, AbstractDict}
 
 subs(ex::Symbolic) = Expression(ex)
 function subs(ex::Symbolic, r1::SymbolicSubRule, rules::SymbolicSubRule...)
-    memo = _seed_id_map!(Dict{Int32,Expression}(), Expression, r1, rules...)
-    isempty(memo) ? Expression(ex) : _subs_dag!(memo, Expression(ex).id)
+    memo = _seed_id_map!(Dict{Int32, Expression}(), Expression, r1, rules...)
+    return isempty(memo) ? Expression(ex) : _subs_dag!(memo, Expression(ex).id)
 end
 subs(exs::AbstractArray{<:Symbolic}) = Expression.(exs)
 function subs(exs::AbstractArray{<:Symbolic}, r1::SymbolicSubRule, rules::SymbolicSubRule...)
-    memo = _seed_id_map!(Dict{Int32,Expression}(), Expression, r1, rules...)
-    isempty(memo) ? Expression.(exs) : map(e -> _subs_dag!(memo, Expression(e).id), exs)
+    memo = _seed_id_map!(Dict{Int32, Expression}(), Expression, r1, rules...)
+    return isempty(memo) ? Expression.(exs) : map(e -> _subs_dag!(memo, Expression(e).id), exs)
 end
 
-rationalize_literals(ex::Symbolic) = _exactify_dag!(Dict{Int32,Expression}(), Expression(ex).id)
+rationalize_literals(ex::Symbolic) = _exactify_dag!(Dict{Int32, Expression}(), Expression(ex).id)
 function rationalize_literals(exs::AbstractArray{<:Symbolic})
-    memo = Dict{Int32,Expression}()
-    map(e -> _exactify_dag!(memo, Expression(e).id), exs)
+    memo = Dict{Int32, Expression}()
+    return map(e -> _exactify_dag!(memo, Expression(e).id), exs)
 end
 
 #########################################
@@ -1342,10 +1414,10 @@ end
 
 @inline function _eval_gen_pow(a, b)
     (a isa Real && a < 0 && b isa Real && !isinteger(b)) && return _complex_real(a)^b
-    a^b
+    return a^b
 end
 
-function _eval_dag!(memo::Dict{Int32,Any}, id::Int32)
+function _eval_dag!(memo::Dict{Int32, Any}, id::Int32)
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     val = if nd.kind === NK_NUM
@@ -1371,34 +1443,36 @@ function _eval_dag!(memo::Dict{Int32,Any}, id::Int32)
     else # NK_UNARY
         v = _eval_dag!(memo, nd.aux2)
         v_num = v isa ExactReal ? Float64(v) :
-                v isa ExactNum ? Float64(real(v)) + (iszero(imag(v)) ? 0 : im * Float64(imag(v))) : v
+            v isa ExactNum ? Float64(real(v)) + (iszero(imag(v)) ? 0 : im * Float64(imag(v))) : v
         _UNARY_NUM_FNS[Int(nd.aux)](v_num)
     end
-    memo[id] = val
+    return memo[id] = val
 end
 
-_seed_eval_memo(rules...) = _seed_id_map!(Dict{Int32,Any}(), identity, rules...)
+_seed_eval_memo(rules...) = _seed_id_map!(Dict{Int32, Any}(), identity, rules...)
 
 function _narrow_array(A::AbstractArray)
     isempty(A) && return A
     T = typeof(first(A))
-    for a in A; typeof(a) <: T || (T = promote_type(T, typeof(a))); end
-    convert.(T, A)
+    for a in A
+        typeof(a) <: T || (T = promote_type(T, typeof(a)))
+    end
+    return convert.(T, A)
 end
 
 evaluate(ex::Symbolic, rules...) = _eval_dag!(_seed_eval_memo(rules...), Expression(ex).id)
 function evaluate(exs::AbstractArray{<:Symbolic}, rules...)
     memo = _seed_eval_memo(rules...)
     out = map(e -> _eval_dag!(memo, Expression(e).id), exs)
-    isconcretetype(eltype(out)) ? out : _narrow_array(out)
+    return isconcretetype(eltype(out)) ? out : _narrow_array(out)
 end
 function evaluate!(u::AbstractArray, exs::AbstractArray{<:Symbolic}, rules...)
     memo = _seed_eval_memo(rules...)
-    map!(e -> _eval_dag!(memo, Expression(e).id), u, exs)
+    return map!(e -> _eval_dag!(memo, Expression(e).id), u, exs)
 end
 
 function _is_sym_sub_args(args)
-    any(args) do a
+    return any(args) do a
         a isa Pair || return false
         v = a.second
         v isa Symbolic || (v isa AbstractArray && !isempty(v) && any(x -> x isa Symbolic, v))
@@ -1409,19 +1483,21 @@ end
 
 function _needs_parens(id::Int32)
     nd = _node(id)
-    nd.kind === NK_ADD || (nd.kind === NK_NUM && (nd.num isa Complex || (nd.num isa Real && nd.num < 0) || nd.num isa Rational))
+    return nd.kind === NK_ADD || (nd.kind === NK_NUM && (nd.num isa Complex || (nd.num isa Real && nd.num < 0) || nd.num isa Rational))
 end
 function _print_wrapped(io::IO, id::Int32, wrap::Bool)
-    wrap && print(io, "("); _print_expr(io, id); wrap && print(io, ")")
+    wrap && print(io, "("); _print_expr(io, id)
+    return wrap && print(io, ")")
 end
 function _print_lit_coeff(io::IO, c)
     need_p = c isa Complex || c isa Rational
-    need_p && print(io, "("); print(io, c); need_p && print(io, ")")
+    need_p && print(io, "("); print(io, c)
+    return need_p && print(io, ")")
 end
 
 function _print_expr(io::IO, id::Int32)
     nd = _node(id)
-    if nd.kind === NK_NUM
+    return if nd.kind === NK_NUM
         print(io, nd.num)
     elseif nd.kind === NK_CONST || nd.kind === NK_VAR
         print(io, nd.sym)
@@ -1431,8 +1507,8 @@ function _print_expr(io::IO, id::Int32)
         _print_wrapped(io, nd.aux, _needs_parens(nd.aux) || _node(nd.aux).kind === NK_MUL)
         print(io, "^("); _print_expr(io, nd.aux2); print(io, ")")
     elseif nd.kind === NK_MUL
-        num_facs = Tuple{Int32,Int64}[(b, e) for (b, e) in nd.mul_factors if e > 0]
-        den_facs = Tuple{Int32,Int64}[(b, -e) for (b, e) in nd.mul_factors if e < 0]
+        num_facs = Tuple{Int32, Int64}[(b, e) for (b, e) in nd.mul_factors if e > 0]
+        den_facs = Tuple{Int32, Int64}[(b, -e) for (b, e) in nd.mul_factors if e < 0]
         first_tok = true
         if lit_isminusone(nd.num) && !isempty(num_facs)
             print(io, "-")
@@ -1455,7 +1531,9 @@ function _print_expr(io::IO, id::Int32)
         end
     else # NK_ADD
         first_term = true
-        if !lit_iszero(nd.num); print(io, nd.num); first_term = false; end
+        if !lit_iszero(nd.num)
+            print(io, nd.num); first_term = false
+        end
         for (tid, tc) in nd.add_terms
             is_neg_real = tc isa Real && tc < 0
             if first_term
@@ -1501,7 +1579,7 @@ struct _SerializedDAG
 end
 
 function _pack_dag_roots(root_ids::AbstractVector{Int32})::_SerializedDAG
-    orig_to_local = Dict{Int32,Int32}()
+    orig_to_local = Dict{Int32, Int32}()
     kinds, nums, syms = UInt8[], LitNum[], Symbol[]
     auxs, aux2s = Int32[], Int32[]
     add_ids, add_coeffs, add_lens = Int32[], LitNum[], Int32[]
@@ -1522,27 +1600,31 @@ function _pack_dag_roots(root_ids::AbstractVector{Int32})::_SerializedDAG
             terms = nd.add_terms; num = nd.num
             l_ids = Int32[visit(t[1]) for t in terms]
             push!(add_lens, Int32(length(terms)))
-            for i in eachindex(terms); push!(add_ids, l_ids[i]); push!(add_coeffs, terms[i][2]); end
+            for i in eachindex(terms)
+                push!(add_ids, l_ids[i]); push!(add_coeffs, terms[i][2])
+            end
         else # NK_MUL
             facs = nd.mul_factors; num = nd.num
             l_ids = Int32[visit(f[1]) for f in facs]
             push!(mul_lens, Int32(length(facs)))
-            for i in eachindex(facs); push!(mul_ids, l_ids[i]); push!(mul_exps, facs[i][2]); end
+            for i in eachindex(facs)
+                push!(mul_ids, l_ids[i]); push!(mul_exps, facs[i][2])
+            end
         end
         push!(kinds, UInt8(k)); push!(nums, num); push!(syms, sym)
         push!(auxs, a1); push!(aux2s, a2)
-        orig_to_local[id] = Int32(length(kinds))
+        return orig_to_local[id] = Int32(length(kinds))
     end
 
     roots = Int32[visit(rid) for rid in root_ids]
-    _SerializedDAG(kinds, nums, syms, auxs, aux2s, add_ids, add_coeffs, add_lens, mul_ids, mul_exps, mul_lens, roots)
+    return _SerializedDAG(kinds, nums, syms, auxs, aux2s, add_ids, add_coeffs, add_lens, mul_ids, mul_exps, mul_lens, roots)
 end
 
 function _unpack_dag_roots(packed::_SerializedDAG)::Vector{Int32}
     n = length(packed.kinds)
     local_to_arena = Vector{Int32}(undef, n)
     add_cursor = 1; add_node_idx = 0; mul_cursor = 1; mul_node_idx = 0
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         k = NodeKind(packed.kinds[i])
         aid = if k === NK_NUM
             _intern_leaf!(NK_NUM, packed.nums[i], :none, Int32(0), Int32(0))
@@ -1554,7 +1636,9 @@ function _unpack_dag_roots(packed::_SerializedDAG)::Vector{Int32}
                 pn = tryparse(Int64, @view s_str[nextind(s_str, hi):end])
                 if pn !== nothing
                     arena = _current_arena()
-                    lock(arena.lock) do; pn > arena.unique_counter && (arena.unique_counter = pn); end
+                    lock(arena.lock) do;
+                        pn > arena.unique_counter && (arena.unique_counter = pn)
+                    end
                 end
             end
             Variable(sym).expr_id
@@ -1564,20 +1648,28 @@ function _unpack_dag_roots(packed::_SerializedDAG)::Vector{Int32}
             _intern_leaf!(NK_POW, Int64(0), :none, local_to_arena[packed.auxs[i]], local_to_arena[packed.aux2s[i]])
         elseif k === NK_ADD
             len = Int(packed.add_lens[add_node_idx += 1])
-            terms = Tuple{Int32,LitNum}[(local_to_arena[packed.add_ids[add_cursor + j - 1]],
-                                         packed.add_coeffs[add_cursor + j - 1]) for j = 1:len]
+            terms = Tuple{Int32, LitNum}[
+                (
+                    local_to_arena[packed.add_ids[add_cursor + j - 1]],
+                    packed.add_coeffs[add_cursor + j - 1],
+                ) for j in 1:len
+            ]
             add_cursor += len
             _intern_add!(packed.nums[i], sort!(terms; by = first))
         else # NK_MUL
             len = Int(packed.mul_lens[mul_node_idx += 1])
-            facs = Tuple{Int32,Int64}[(local_to_arena[packed.mul_ids[mul_cursor + j - 1]],
-                                       packed.mul_exps[mul_cursor + j - 1]) for j = 1:len]
+            facs = Tuple{Int32, Int64}[
+                (
+                    local_to_arena[packed.mul_ids[mul_cursor + j - 1]],
+                    packed.mul_exps[mul_cursor + j - 1],
+                ) for j in 1:len
+            ]
             mul_cursor += len
             _intern_mul!(packed.nums[i], sort!(facs; by = first))
         end
         local_to_arena[i] = aid
     end
-    Int32[local_to_arena[r] for r in packed.roots]
+    return Int32[local_to_arena[r] for r in packed.roots]
 end
 
 Serialization.serialize(s::Serialization.AbstractSerializer, v::Variable) =
@@ -1595,59 +1687,73 @@ function _ser_container(s, C, ::Type{CT}, payload_fn) where {CT}
     Serialization.serialize_cycle(s, C) && return
     Serialization.serialize_type(s, CT, true)
     C isa Array && Serialization.serialize(s, size(C))
-    payload_fn(s, C)
+    return payload_fn(s, C)
 end
-function _deser_container(s, ::Type{Array{T,N}}, build_fn) where {T,N}
-    dims = Serialization.deserialize(s)::NTuple{N,Int}
+function _deser_container(s, ::Type{Array{T, N}}, build_fn) where {T, N}
+    dims = Serialization.deserialize(s)::NTuple{N, Int}
     out = reshape(build_fn(s), dims)
-    Serialization.deserialize_cycle(s, out); out
+    Serialization.deserialize_cycle(s, out)
+    return out
 end
 function _deser_container(s, ::Type{Memory{T}}, build_fn) where {T}
     v = build_fn(s)
     out = Memory{T}(undef, length(v))
-    @inbounds for i in eachindex(v); out[i] = v[i]; end
-    Serialization.deserialize_cycle(s, out); out
+    @inbounds for i in eachindex(v)
+        out[i] = v[i]
+    end
+    Serialization.deserialize_cycle(s, out)
+    return out
 end
 
-for CT in (:(Array{Variable,N} where N), :(Memory{Variable}))
+for CT in (:(Array{Variable, N} where {N}), :(Memory{Variable}))
     @eval Serialization.serialize(s::Serialization.AbstractSerializer, A::$CT) =
         _ser_container(s, A, typeof(A), (io, c) -> Serialization.serialize(io, Symbol[name(v) for v in vec(c)]))
 end
-Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Variable,N}}) where {N} =
-    _deser_container(s, Array{Variable,N}, io -> Variable[Variable(sym) for sym in Serialization.deserialize(io)::Vector{Symbol}])
+Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Variable, N}}) where {N} =
+    _deser_container(s, Array{Variable, N}, io -> Variable[Variable(sym) for sym in Serialization.deserialize(io)::Vector{Symbol}])
 Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Memory{Variable}}) =
     _deser_container(s, Memory{Variable}, io -> Variable[Variable(sym) for sym in Serialization.deserialize(io)::Vector{Symbol}])
 
-for CT in (:(Array{Expression,N} where N), :(Memory{Expression}))
+for CT in (:(Array{Expression, N} where {N}), :(Memory{Expression}))
     @eval Serialization.serialize(s::Serialization.AbstractSerializer, A::$CT) =
         _ser_container(s, A, typeof(A), (io, c) -> Serialization.serialize(io, _pack_dag_roots(Int32[e.id for e in vec(c)])))
 end
-Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Expression,N}}) where {N} =
-    _deser_container(s, Array{Expression,N}, io -> Expression[_expr_from_id(id) for id in _unpack_dag_roots(Serialization.deserialize(io)::_SerializedDAG)])
+Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Expression, N}}) where {N} =
+    _deser_container(s, Array{Expression, N}, io -> Expression[_expr_from_id(id) for id in _unpack_dag_roots(Serialization.deserialize(io)::_SerializedDAG)])
 Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Memory{Expression}}) =
     _deser_container(s, Memory{Expression}, io -> Expression[_expr_from_id(id) for id in _unpack_dag_roots(Serialization.deserialize(io)::_SerializedDAG)])
 
-Serialization.serialize(s::Serialization.AbstractSerializer, A::Array{Pair{Variable,Expression},N}) where {N} =
-    _ser_container(s, A, Array{Pair{Variable,Expression},N}, (io, c) -> begin
+Serialization.serialize(s::Serialization.AbstractSerializer, A::Array{Pair{Variable, Expression}, N}) where {N} =
+    _ser_container(
+    s, A, Array{Pair{Variable, Expression}, N}, (io, c) -> begin
         v = vec(c)
         Serialization.serialize(io, Symbol[name(first(p)) for p in v])
         Serialization.serialize(io, _pack_dag_roots(Int32[last(p).id for p in v]))
-    end)
-Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Pair{Variable,Expression},N}}) where {N} =
-    _deser_container(s, Array{Pair{Variable,Expression},N}, io -> begin
+    end
+)
+Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Pair{Variable, Expression}, N}}) where {N} =
+    _deser_container(
+    s, Array{Pair{Variable, Expression}, N}, io -> begin
         syms = Serialization.deserialize(io)::Vector{Symbol}
         ids = _unpack_dag_roots(Serialization.deserialize(io)::_SerializedDAG)
-        Pair{Variable,Expression}[Variable(syms[i]) => _expr_from_id(ids[i]) for i in eachindex(syms)]
-    end)
+        Pair{Variable, Expression}[Variable(syms[i]) => _expr_from_id(ids[i]) for i in eachindex(syms)]
+    end
+)
 
-Serialization.serialize(s::Serialization.AbstractSerializer, A::Array{Pair{Expression,Expression},N}) where {N} =
-    _ser_container(s, A, Array{Pair{Expression,Expression},N}, (io, c) -> begin
+Serialization.serialize(s::Serialization.AbstractSerializer, A::Array{Pair{Expression, Expression}, N}) where {N} =
+    _ser_container(
+    s, A, Array{Pair{Expression, Expression}, N}, (io, c) -> begin
         v = vec(c); rids = Vector{Int32}(undef, 2 * length(v))
-        for (i, p) in enumerate(v); rids[2i - 1] = first(p).id; rids[2i] = last(p).id; end
+        for (i, p) in enumerate(v)
+            rids[2i - 1] = first(p).id; rids[2i] = last(p).id
+        end
         Serialization.serialize(io, _pack_dag_roots(rids))
-    end)
-Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Pair{Expression,Expression},N}}) where {N} =
-    _deser_container(s, Array{Pair{Expression,Expression},N}, io -> begin
+    end
+)
+Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{Array{Pair{Expression, Expression}, N}}) where {N} =
+    _deser_container(
+    s, Array{Pair{Expression, Expression}, N}, io -> begin
         ids = _unpack_dag_roots(Serialization.deserialize(io)::_SerializedDAG)
-        Pair{Expression,Expression}[_expr_from_id(ids[2i - 1]) => _expr_from_id(ids[2i]) for i = 1:(length(ids) ÷ 2)]
-    end)
+        Pair{Expression, Expression}[_expr_from_id(ids[2i - 1]) => _expr_from_id(ids[2i]) for i in 1:(length(ids) ÷ 2)]
+    end
+)

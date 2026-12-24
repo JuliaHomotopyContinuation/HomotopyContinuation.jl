@@ -22,44 +22,54 @@ struct RecoveryReport
     events::Vector{NamedTuple}
 end
 
-function _event!(events, stage, reason, action, outcome;
-    report = nothing, dimension = nothing, leg = nothing, indices = Int[])
-    push!(events, (; stage, report, dimension, leg, indices, reason, action, outcome))
+function _event!(
+        events, stage, reason, action, outcome;
+        report = nothing, dimension = nothing, leg = nothing, indices = Int[]
+    )
+    return push!(events, (; stage, report, dimension, leg, indices, reason, action, outcome))
 end
 
 function _recovery_report(events)
     status = any(e -> e.outcome === :blocked, events) ? :blocked :
         any(e -> e.outcome === :unresolved, events) ? :partial :
         isempty(events) ? :ok : :recovered
-    RecoveryReport(status, events)
+    return RecoveryReport(status, events)
 end
 
 function _path_events!(events, history, stage; kwargs...)
     for batch in history
         if batch.source === :repaired
-            _event!(events, stage, :invalid_checkpoint, :recompute_batch, :accepted;
-                leg = batch.leg, indices = batch.indices, kwargs...)
+            _event!(
+                events, stage, :invalid_checkpoint, :recompute_batch, :accepted;
+                leg = batch.leg, indices = batch.indices, kwargs...
+            )
         end
         for r in batch.retries
-            _event!(events, stage, r.reason, :change_predictor, :certified;
-                leg = batch.leg, indices = [r.index], kwargs...)
+            _event!(
+                events, stage, r.reason, :change_predictor, :certified;
+                leg = batch.leg, indices = [r.index], kwargs...
+            )
         end
     end
+    return
 end
 
 diagnose(run::CertifiedPaths) = diagnose(_data(run))
 function diagnose(run::NamedTuple{(:boxes, :history)})
     events = NamedTuple[]
     _path_events!(events, run.history, :certified_paths)
-    _recovery_report(events)
+    return _recovery_report(events)
 end
 
 function _cut_events!(events, r; kwargs...)
     for t in r.retries
-        _event!(events, r.stage, t.reason, :certify_path,
+        _event!(
+            events, r.stage, t.reason, :certify_path,
             t.result.certified ? :certified : :unresolved;
-            indices = [t.index], leg = r.leg, kwargs...)
+            indices = [t.index], leg = r.leg, kwargs...
+        )
     end
+    return
 end
 
 function diagnose(err::CheckpointRejected)
@@ -69,17 +79,21 @@ function diagnose(err::CheckpointRejected)
     leg = get(r, :leg, nothing)
     if haskey(r, :results) && haskey(r, :retries)
         for t in r.retries
-            _event!(events, err.stage, t.reason, :change_predictor,
+            _event!(
+                events, err.stage, t.reason, :change_predictor,
                 t.outcome === :certified ? :tracked : :unresolved;
-                dimension, leg, indices = [t.index])
+                dimension, leg, indices = [t.index]
+            )
         end
     elseif haskey(r, :ready) && haskey(r, :retries)
         _cut_events!(events, r; dimension)
     end
     indices = haskey(r, :index) ? [r.index] : get(r, :indices, Int[])
-    _event!(events, err.stage, get(r, :reason, :validation_failed), :stop, :blocked;
-        dimension, leg, indices)
-    _recovery_report(events)
+    _event!(
+        events, err.stage, get(r, :reason, :validation_failed), :stop, :blocked;
+        dimension, leg, indices
+    )
+    return _recovery_report(events)
 end
 
 function diagnose(D::NumericalDecomposition)
@@ -89,21 +103,27 @@ function diagnose(D::NumericalDecomposition)
         stage = r.stage
         if stage === :recovery || (stage === :partition && haskey(r.result, :recovery))
             t = stage === :recovery ? r : r.result.recovery
-            _event!(events, stage, :trace_defect, :recover_witnesses,
+            _event!(
+                events, stage, :trace_defect, :recover_witnesses,
                 t.accepted ? :accepted : :kept_original;
-                indices = t.accepted ? collect(t.initial+1:t.found) : Int[], where_...)
+                indices = t.accepted ? collect((t.initial + 1):t.found) : Int[], where_...
+            )
         end
         if stage === :partition
             info = r.result
             if haskey(info, :retry)
                 t = info.retry
-                _event!(events, stage, :trace_inconclusive, t.square ? :square_system : :new_loops,
-                    t.accepted ? :trace_passed : :unresolved; where_...)
+                _event!(
+                    events, stage, :trace_inconclusive, t.square ? :square_system : :new_loops,
+                    t.accepted ? :trace_passed : :unresolved; where_...
+                )
             end
             if haskey(info, :trace_unions)
                 for u in info.trace_unions
-                    _event!(events, stage, :stalled_orbits, :combinatorial_trace_union, :trace_union;
-                        indices = u.indices, where_...)
+                    _event!(
+                        events, stage, :stalled_orbits, :combinatorial_trace_union, :trace_union;
+                        indices = u.indices, where_...
+                    )
                 end
             end
             for (j, group) in enumerate(info.components)
@@ -112,15 +132,19 @@ function diagnose(D::NumericalDecomposition)
                 _event!(events, stage, reason, :inspect_witnesses, :unresolved; indices = group, where_...)
             end
         elseif stage === :retry_slice
-            _event!(events, stage, get(r, :reason, :incomplete_move), get(r, :action, :new_slice), :restarted;
-                leg = r.leg, where_...)
+            _event!(
+                events, stage, get(r, :reason, :incomplete_move), get(r, :action, :new_slice), :restarted;
+                leg = r.leg, where_...
+            )
         elseif stage === :slice
             if haskey(r, :retry)
-                _event!(events, stage, :unresolved_paths, r.retry.action,
-                    r.retry.accepted ? :accepted : :kept_original; where_...)
+                _event!(
+                    events, stage, :unresolved_paths, r.retry.action,
+                    r.retry.accepted ? :accepted : :kept_original; where_...
+                )
             end
             if haskey(r, :decisions)
-                groups = Dict{Tuple{Symbol,Symbol},Vector{Int}}()
+                groups = Dict{Tuple{Symbol, Symbol}, Vector{Int}}()
                 for decision in r.decisions
                     reason = r.raw_statuses[first(decision.indices)]
                     append!(get!(groups, (reason, decision.action), Int[]), decision.indices)
@@ -132,15 +156,19 @@ function diagnose(D::NumericalDecomposition)
             end
             for status in unique(r.statuses)
                 _resolved_path(status) && continue
-                _event!(events, stage, status, :inspect_paths, :unresolved;
-                    indices = findall(==(status), r.statuses), where_...)
+                _event!(
+                    events, stage, status, :inspect_paths, :unresolved;
+                    indices = findall(==(status), r.statuses), where_...
+                )
             end
         elseif haskey(r, :retries)
             _cut_events!(events, r; where_...)
             for t in get(r, :decisions, NamedTuple[])
-                _event!(events, stage, :singular, t.action,
+                _event!(
+                    events, stage, :singular, t.action,
                     t.action in (:membership, :line_membership) ? :higher_dimensional : :regularized;
-                    leg = r.leg, indices = t.indices, where_...)
+                    leg = r.leg, indices = t.indices, where_...
+                )
             end
             if r.coverage === :partial
                 # A singular or infinite endpoint can be expected. Record
@@ -149,7 +177,7 @@ function diagnose(D::NumericalDecomposition)
                 for t in get(r, :decisions, NamedTuple[])
                     union!(recovered, t.indices)
                 end
-                groups = Dict{Symbol,Vector{Int}}()
+                groups = Dict{Symbol, Vector{Int}}()
                 index = 0
                 for batch in r.result, path in batch.records
                     index += 1
@@ -159,14 +187,20 @@ function diagnose(D::NumericalDecomposition)
                     push!(get!(groups, path.status, Int[]), index)
                 end
                 for reason in sort!(collect(keys(groups)))
-                    _event!(events, stage, reason, :inspect_paths, :unresolved;
-                        leg = r.leg, indices = groups[reason], where_...)
+                    _event!(
+                        events, stage, reason, :inspect_paths, :unresolved;
+                        leg = r.leg, indices = groups[reason], where_...
+                    )
                 end
                 cols = get(r, :collisions, Int[])
-                !isempty(cols) && _event!(events, stage, :duplicate_collision, :inspect_paths,
-                    :unresolved; leg = r.leg, indices = cols, where_...)
-                isempty(groups) && isempty(cols) && _event!(events, stage, :missing_endpoint,
-                    :inspect_paths, :unresolved; leg = r.leg, where_...)
+                !isempty(cols) && _event!(
+                    events, stage, :duplicate_collision, :inspect_paths,
+                    :unresolved; leg = r.leg, indices = cols, where_...
+                )
+                isempty(groups) && isempty(cols) && _event!(
+                    events, stage, :missing_endpoint,
+                    :inspect_paths, :unresolved; leg = r.leg, where_...
+                )
             end
         elseif haskey(r, :result) && hasproperty(r.result, :history)
             _path_events!(events, r.result.history, stage; where_...)
@@ -174,12 +208,16 @@ function diagnose(D::NumericalDecomposition)
             if get(r, :torn, false)
                 _event!(events, stage, :torn_containment, :inspect_witnesses, :unresolved; where_...)
             elseif !isempty(get(r, :grey_zone, Int[]))
-                _event!(events, stage, :grey_zone_split, :inspect_witnesses, :unresolved;
-                    indices = r.grey_zone, where_...)
+                _event!(
+                    events, stage, :grey_zone_split, :inspect_witnesses, :unresolved;
+                    indices = r.grey_zone, where_...
+                )
             end
         elseif stage === :split && !isempty(get(r, :grey_zone, Int[]))
-            _event!(events, stage, :grey_zone_split, :inspect_witnesses, :unresolved;
-                indices = r.grey_zone, where_...)
+            _event!(
+                events, stage, :grey_zone_split, :inspect_witnesses, :unresolved;
+                indices = r.grey_zone, where_...
+            )
         elseif stage === :cascade_starts_dropped
             _event!(events, stage, :dropped_starts, :inspect_paths, :unresolved; where_...)
         elseif stage === :merge && !isempty(r.unresolved)
@@ -189,11 +227,13 @@ function diagnose(D::NumericalDecomposition)
     # A caller can pass a partial witness set to decompose without the
     # reports from the original solve. New points cannot resolve lost paths.
     if !any(e -> e.outcome === :unresolved, events) &&
-            (any(W -> W.coverage === :partial, D.sets) ||
-             any(r -> get(r, :coverage, nothing) === :partial, D.reports))
+            (
+            any(W -> W.coverage === :partial, D.sets) ||
+                any(r -> get(r, :coverage, nothing) === :partial, D.reports)
+        )
         _event!(events, :coverage, :partial, :inspect_paths, :unresolved)
     end
-    _recovery_report(events)
+    return _recovery_report(events)
 end
 
 # The layout of v2. Give the user a visible warning at the REPL without
@@ -211,7 +251,7 @@ function _degree_table(io::IO, dd; title = "degrees of components")
             "(" * join(degs[1:10], ", ") * ", ...)"
         push!(rows, [d, text])
     end
-    _box_table(io, ["dimension", title], rows)
+    return _box_table(io, ["dimension", title], rows)
 end
 
 function _show_decomposition(io::IO, D::NumericalDecomposition)
@@ -242,16 +282,18 @@ function _show_decomposition(io::IO, D::NumericalDecomposition)
     end
     # Information that v2 did not have.
     report = diagnose(D)
-    if report.status in (:partial, :blocked)
+    return if report.status in (:partial, :blocked)
         nunres = count(e -> e.outcome in (:unresolved, :blocked), report.events)
-        _println_warning(io, "• status: $(report.status) ($nunres unresolved " *
-            "$(_plural("event", nunres))), see diagnose(D)")
+        _println_warning(
+            io, "• status: $(report.status) ($nunres unresolved " *
+                "$(_plural("event", nunres))), see diagnose(D)"
+        )
         show(io, MIME"text/plain"(), report)
     end
 end
 
 function Base.show(io::IO, report::RecoveryReport)
-    print(io, "RecoveryReport(", report.status, ", ", length(report.events), " events)")
+    return print(io, "RecoveryReport(", report.status, ", ", length(report.events), " events)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", report::RecoveryReport)
@@ -268,7 +310,7 @@ function Base.show(io::IO, ::MIME"text/plain", report::RecoveryReport)
         print(io, "   ", e.reason, " → ", e.action, " → ", e.outcome)
     end
     length(report.events) > 12 && print(io, "\n  See .events for all entries.")
-    if report.status in (:blocked, :partial)
+    return if report.status in (:blocked, :partial)
         reasons = Set(e.reason for e in report.events if e.outcome in (:blocked, :unresolved))
         hint = if :step_limit in reasons
             "Increase max_steps only on the failed leg with leg_options."
@@ -282,10 +324,12 @@ function Base.show(io::IO, ::MIME"text/plain", report::RecoveryReport)
             "Retrack colliding paths with tighter steps or certified path tracking."
         elseif :torn_containment in reasons || :grey_zone_split in reasons
             "Resample the slice or repeat with a fresh seed to resolve ambiguous containment."
-        elseif any(e -> e.reason === :singular && e.outcome === :unresolved &&
-                e.stage in (:u_regeneration, :regeneration), report.events)
+        elseif any(
+                e -> e.reason === :singular && e.outcome === :unresolved &&
+                    e.stage in (:u_regeneration, :regeneration), report.events
+            )
             "Regeneration discarded singular endpoints. Components with multiplicities can be missing. " *
-            "Use nid(F; method = :slices). If all components are reduced, sorted = :randomized is enough."
+                "Use nid(F; method = :slices). If all components are reduced, sorted = :randomized is enough."
         elseif :singular in reasons
             "Check the singular locus and higher dimensions before counting isolated roots."
         elseif report.status === :blocked

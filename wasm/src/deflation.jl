@@ -9,14 +9,14 @@ end
 const deflated = Ref(Deflation(Int[], ComplexF64[], Inf))
 function deflation_rank(k::Int32)
     seq = deflated[].ranks
-    0 <= k < length(seq) ? Int32(seq[k+1]) : Int32(-1)
+    return 0 <= k < length(seq) ? Int32(seq[k + 1]) : Int32(-1)
 end
 function deflation_value(k::Int32)
     r = deflated[]
     k == -1 && return r.residual
     0 <= k < 2length(r.x) || return NaN
-    z = r.x[1+(k>>1)]
-    iseven(k) ? real(z) : imag(z)
+    z = r.x[1 + (k >> 1)]
+    return iseven(k) ? real(z) : imag(z)
 end
 
 function normalize_row!(row)
@@ -27,9 +27,9 @@ function normalize_row!(row)
     0 < scale < Inf || return false
     for k in eachindex(row)
         t = row[k]
-        row[k] = Term(t.powers, 0, t.value/scale)
+        row[k] = Term(t.powers, 0, t.value / scale)
     end
-    true
+    return true
 end
 function derivative(row, j)
     out = Row()
@@ -41,12 +41,12 @@ function derivative(row, j)
             if d == 1
                 deleteat!(p, k)
             else
-                p[k] = (j, d-1)
+                p[k] = (j, d - 1)
             end
-            push!(out, Term(p, 0, t.value*d))
+            push!(out, Term(p, 0, t.value * d))
         end
     end
-    out
+    return out
 end
 function evaluate_row(row, x)
     value = zero(ComplexF64)
@@ -59,20 +59,20 @@ function evaluate_row(row, x)
         value += z
         scale += abs(z)
     end
-    value, max(1.0, scale)
+    return value, max(1.0, scale)
 end
 function evaluate_rows!(values, J, rows, derivatives, x)
     worst = 0.0
     for i in eachindex(rows)
         v, scale = evaluate_row(rows[i], x)
         isfinite(v) && isfinite(scale) || return Inf
-        worst = max(worst, abs(v)/scale)
+        worst = max(worst, abs(v) / scale)
         values[i] = v
         for j in eachindex(x)
-            J[i,j] = first(evaluate_row(derivatives[i,j], x))
+            J[i, j] = first(evaluate_row(derivatives[i, j], x))
         end
     end
-    all(isfinite, J) ? worst : Inf
+    return all(isfinite, J) ? worst : Inf
 end
 
 # Expand only nonzero cofactors. Bound the total number of minors and
@@ -86,25 +86,25 @@ function minor_row(s, D, I, K, i)::Row
         entry = D[I[i], K[j]]
         isempty(entry) && continue
         K[i], K[j] = K[j], K[i]
-        sub = minor_row(s, D, I, K, i+1)
+        sub = minor_row(s, D, I, K, i + 1)
         K[i], K[j] = K[j], K[i]
         s.error == 0 || return Row()
         combine!(s, row, product(s, entry, sub), i == j ? 1 : -1)
         s.error == 0 || return Row()
     end
-    row
+    return row
 end
 function minor_count(n, k)
     c = 1
-    for j in 1:min(k, n-k)
-        c = div(c*(n-j+1), j)
+    for j in 1:min(k, n - k)
+        c = div(c * (n - j + 1), j)
         c > 10000 && return 10001
     end
-    c
+    return c
 end
 function augment!(s, rows, D, k)
     m, n = size(D)
-    minor_count(m, k)*minor_count(n, k) <= 10000 || return fail!(s, -33)
+    minor_count(m, k) * minor_count(n, k) <= 10000 || return fail!(s, -33)
     subsets = HomotopyContinuation._index_subsets(n, k)
     for I in HomotopyContinuation._index_subsets(m, k), K in subsets
         # The 1x1 case borrows a derivative. Never rescale it in place.
@@ -114,7 +114,7 @@ function augment!(s, rows, D, k)
         normalize_row!(row) || return fail!(s, -15)
         push!(rows, row)
     end
-    Row()
+    return Row()
 end
 
 function _equilibrate_deflation_jac!(J_eq, J, rows, D, x)
@@ -122,7 +122,7 @@ function _equilibrate_deflation_jac!(J_eq, J, rows, D, x)
     x_ref = Vector{ComplexF64}(undef, n)
     for j in 1:n
         sc = max(1.0, abs(x[j]))
-        x_ref[j] = x[j] + 1e-2 * sc * cis(2π * j / 7)
+        x_ref[j] = x[j] + 1.0e-2 * sc * cis(2π * j / 7)
     end
     v_ref = zeros(ComplexF64, m)
     J_ref = zeros(ComplexF64, m, n)
@@ -140,7 +140,7 @@ function _equilibrate_deflation_jac!(J_eq, J, rows, D, x)
             J_eq[i, j] = J[i, j] * inv_r
         end
     end
-    J_eq
+    return J_eq
 end
 
 function deflate_point(a, c, x, max_depth)
@@ -160,15 +160,15 @@ function deflate_point(a, c, x, max_depth)
     ranks = Int[]
     for depth in 0:Int(max_depth)
         m = length(rows)
-        m*n <= 100000 || return Int32(-33)
+        m * n <= 100000 || return Int32(-33)
         D = [derivative(rows[i], j) for i in 1:m, j in 1:n]
         J = zeros(ComplexF64, m, n)
         J_eq = zeros(ComplexF64, m, n)
         values = zeros(ComplexF64, m)
         err = evaluate_rows!(values, J, rows, D, x)
-        (isfinite(err) && err <= 1e-4) || return Int32(-36)
+        (isfinite(err) && err <= 1.0e-4) || return Int32(-36)
         _equilibrate_deflation_jac!(J_eq, J, rows, D, x)
-        rank = HomotopyContinuation._numerical_rank(J_eq; atol = 1e-3)
+        rank = HomotopyContinuation._numerical_rank(J_eq; atol = 1.0e-3)
         if rank == n
             # Verify regular full-rank deflation via Gauss–Newton polish with contraction check.
             # On a premature singular stage (linear contraction ~ 0.5 and shrinking J_eq),
@@ -178,10 +178,10 @@ function deflate_point(a, c, x, max_depth)
             J_try = copy(J)
             v_try = copy(values)
             prev_step = Inf
-            quadratic = err_try <= 1e-13
+            quadratic = err_try <= 1.0e-13
             polish_ok = true
             for iter in 1:10
-                err_try <= 1e-14 && (quadratic = true; break)
+                err_try <= 1.0e-14 && (quadratic = true; break)
                 F = HomotopyContinuation._least_squares_factor(J_try)
                 if !HomotopyContinuation.LinearAlgebra.issuccess(F)
                     polish_ok = false
@@ -189,7 +189,7 @@ function deflate_point(a, c, x, max_depth)
                 end
                 step = HomotopyContinuation._least_squares_solve(F, v_try)
                 sn = all(isfinite, step) ? maximum(abs, step) : Inf
-                if !(isfinite(sn) && sn <= 1e-2)
+                if !(isfinite(sn) && sn <= 1.0e-2)
                     polish_ok = false
                     break
                 end
@@ -200,14 +200,14 @@ function deflate_point(a, c, x, max_depth)
                     break
                 end
                 if (iter > 1 && prev_step > 0.0 && sn <= 0.15 * prev_step) ||
-                        (sn <= 1e-12 && err_try <= 1e-13)
+                        (sn <= 1.0e-12 && err_try <= 1.0e-13)
                     quadratic = true
                 end
                 prev_step = sn
             end
             _equilibrate_deflation_jac!(J_eq, J_try, rows, D, x_try)
-            rank_after = polish_ok ? HomotopyContinuation._numerical_rank(J_eq; atol = 1e-3) : 0
-            if polish_ok && quadratic && err_try <= 1e-10 && rank_after == n
+            rank_after = polish_ok ? HomotopyContinuation._numerical_rank(J_eq; atol = 1.0e-3) : 0
+            if polish_ok && quadratic && err_try <= 1.0e-10 && rank_after == n
                 copyto!(x, x_try)
                 err = err_try
                 copyto!(J, J_try)
@@ -225,11 +225,11 @@ function deflate_point(a, c, x, max_depth)
         push!(ranks, rank)
         deflated[] = Deflation(ranks, x, err)
         (rank == n || depth == max_depth) && break
-        augment!(s, rows, D, rank+1)
+        augment!(s, rows, D, rank + 1)
         s.error == 0 || return s.error
         length(rows) > m || break
     end
-    Int32(length(ranks))
+    return Int32(length(ranks))
 end
 function wasm_deflate(len::Int32, max_depth::Int32)
     deflated[] = Deflation(Int[], ComplexF64[], Inf)
@@ -237,10 +237,12 @@ function wasm_deflate(len::Int32, max_depth::Int32)
     n = read_system(len)
     n < 0 && return n
     length(staged) == n || return Int32(-24)
-    deflate_point(active[].support, active[].q, copy(staged), max_depth)
+    return deflate_point(active[].support, active[].q, copy(staged), max_depth)
 end
-push!(prepared_exports, (wasm_deflate, (Int32, Int32)), (deflation_rank, (Int32,)),
-      (deflation_value, (Int32,)))
+push!(
+    prepared_exports, (wasm_deflate, (Int32, Int32)), (deflation_rank, (Int32,)),
+    (deflation_value, (Int32,))
+)
 
 # Use the saved original slice, even after tracking the witnesses elsewhere.
 function deflate_witness_point(max_depth::Int32)
@@ -248,6 +250,6 @@ function deflate_witness_point(max_depth::Int32)
     max_depth >= 0 || return Int32(-37)
     isempty(witness_slice) && return Int32(-35)
     length(staged) == length(family[].names) || return Int32(-24)
-    deflate_point(prepared_system[].support, base_coefficients[], copy(staged), max_depth)
+    return deflate_point(prepared_system[].support, base_coefficients[], copy(staged), max_depth)
 end
 push!(prepared_exports, (deflate_witness_point, (Int32,)))

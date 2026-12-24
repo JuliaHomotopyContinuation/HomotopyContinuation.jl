@@ -19,7 +19,7 @@ function _parse_json_ws(s::AbstractString, i::Int)
     while i <= n && (codeunit(s, i) in (UInt8(' '), UInt8('\t'), UInt8('\r'), UInt8('\n')))
         i += 1
     end
-    i
+    return i
 end
 
 function _parse_json_str(s::AbstractString, i::Int)
@@ -34,10 +34,14 @@ function _parse_json_str(s::AbstractString, i::Int)
         elseif c == UInt8('\\')
             i += 1
             e = codeunit(s, i)
-            if e == UInt8('n'); write(buf, '\n')
-            elseif e == UInt8('t'); write(buf, '\t')
-            elseif e == UInt8('r'); write(buf, '\r')
-            else; write(buf, Char(e))
+            if e == UInt8('n')
+                write(buf, '\n')
+            elseif e == UInt8('t')
+                write(buf, '\t')
+            elseif e == UInt8('r')
+                write(buf, '\r')
+            else
+                write(buf, Char(e))
             end
             i += 1
         else
@@ -70,7 +74,7 @@ function _parse_json_val(s::AbstractString, i::Int)
             i += 1
         end
     elseif c == UInt8('{')
-        obj = Dict{String,Any}()
+        obj = Dict{String, Any}()
         i = _parse_json_ws(s, i + 1)
         if codeunit(s, i) == UInt8('}')
             return (obj, i + 1)
@@ -132,13 +136,14 @@ mutable struct _ExprParser
     s::String
     i::Int
     n::Int
-    sym_map::Dict{String,Any}
+    sym_map::Dict{String, Any}
 end
 
 function _skip_ws!(p::_ExprParser)
     while p.i <= p.n && (codeunit(p.s, p.i) in (UInt8(' '), UInt8('\t'), UInt8('\r'), UInt8('\n')))
         p.i += 1
     end
+    return
 end
 
 _peek(p::_ExprParser) = p.i <= p.n ? Char(codeunit(p.s, p.i)) : '\0'
@@ -158,6 +163,7 @@ function _parse_add!(p::_ExprParser)
             return v
         end
     end
+    return
 end
 
 function _parse_mul!(p::_ExprParser)
@@ -171,8 +177,8 @@ function _parse_mul!(p::_ExprParser)
         elseif c == '/'
             p.i += 1
             rhs = _parse_unary!(p)
-            if v isa Union{Integer,Rational,Complex{<:Union{Integer,Rational}}} &&
-               rhs isa Union{Integer,Rational,Complex{<:Union{Integer,Rational}}}
+            if v isa Union{Integer, Rational, Complex{<:Union{Integer, Rational}}} &&
+                    rhs isa Union{Integer, Rational, Complex{<:Union{Integer, Rational}}}
                 v = v // rhs
             else
                 v = v / rhs
@@ -181,6 +187,7 @@ function _parse_mul!(p::_ExprParser)
             return v
         end
     end
+    return
 end
 
 function _parse_unary!(p::_ExprParser)
@@ -193,7 +200,7 @@ function _parse_unary!(p::_ExprParser)
         p.i += 1
         return -_parse_unary!(p)
     end
-    _parse_pow!(p)
+    return _parse_pow!(p)
 end
 
 function _parse_pow!(p::_ExprParser)
@@ -202,9 +209,9 @@ function _parse_pow!(p::_ExprParser)
     if _peek(p) == '^'
         p.i += 1
         e = _parse_unary!(p)
-        return v ^ Int(e)
+        return v^Int(e)
     end
-    v
+    return v
 end
 
 function _parse_atom!(p::_ExprParser)
@@ -247,12 +254,12 @@ function _parse_atom!(p::_ExprParser)
     end
 end
 
-function parse_exact_expr(s::AbstractString, sym_map::Dict{String,Any})
+function parse_exact_expr(s::AbstractString, sym_map::Dict{String, Any})
     p = _ExprParser(String(s), 1, ncodeunits(s), sym_map)
     v = _parse_add!(p)
     _skip_ws!(p)
     @assert p.i > p.n "trailing chars at pos $(p.i) in $s"
-    v
+    return v
 end
 
 function load_algpath_json(path::AbstractString)
@@ -261,16 +268,20 @@ function load_algpath_json(path::AbstractString)
     par_names = String[String(p) for p in data["parameters"]]
     vars = ModelKit.Variable[ModelKit.Variable(Symbol(v)) for v in var_names]
     pars = ModelKit.Variable[ModelKit.Variable(Symbol(p)) for p in par_names]
-    sym_map = Dict{String,Any}()
-    for (nm, v) in zip(var_names, vars); sym_map[nm] = ModelKit.Expression(v); end
-    for (nm, p) in zip(par_names, pars); sym_map[nm] = ModelKit.Expression(p); end
+    sym_map = Dict{String, Any}()
+    for (nm, v) in zip(var_names, vars)
+        sym_map[nm] = ModelKit.Expression(v)
+    end
+    for (nm, p) in zip(par_names, pars)
+        sym_map[nm] = ModelKit.Expression(p)
+    end
     exprs = ModelKit.Expression[ModelKit.Expression(parse_exact_expr(s, sym_map)) for s in data["system"]]
     F = ModelKit.System(exprs, vars, pars)
 
-    num_map = Dict{String,Any}()
+    num_map = Dict{String, Any}()
     path_pts = [Any[parse_exact_expr(entry, num_map) for entry in wp] for wp in data["path"]]
     fiber = [Any[parse_exact_expr(entry, num_map) for entry in pt] for pt in data["fiber"]]
-    (; F, path = path_pts, fiber, vars, pars)
+    return (; F, path = path_pts, fiber, vars, pars)
 end
 
 const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
@@ -281,13 +292,13 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # 1. CDisk / DDDisk containment against dense boundary sampling
         z1 = 1.3 - 0.7im
         z2 = -0.4 + 2.1im
-        d1 = CDisk(z1, 1e-4)
-        d2 = CDisk(z2, 2e-4)
+        d1 = CDisk(z1, 1.0e-4)
+        d2 = CDisk(z2, 2.0e-4)
         dd1 = DDDisk(d1)
         dd2 = DDDisk(d2)
-        for θ1 in range(0, 2π, length=17), θ2 in range(0, 2π, length=17)
-            w1 = z1 + 1e-4 * cis(θ1)
-            w2 = z2 + 2e-4 * cis(θ2)
+        for θ1 in range(0, 2π, length = 17), θ2 in range(0, 2π, length = 17)
+            w1 = z1 + 1.0e-4 * cis(θ1)
+            w2 = z2 + 2.0e-4 * cis(θ2)
             @test abs((w1 + w2) - (d1 + d2).m) <= (d1 + d2).r
             @test abs((w1 - w2) - (d1 - d2).m) <= (d1 - d2).r
             @test abs((w1 * w2) - (d1 * d2).m) <= (d1 * d2).r
@@ -306,8 +317,8 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # 2. Exact Rational{BigInt} and ComplexDF64 preservation
         q_tiny = 1 - 1 // big(10)^87
         dd_q = DDDisk(q_tiny)
-        @test isfinite(dd_q) && dd_q.r < 1e-30
-        x_df = ComplexDF64(Float64x2(1.0) + Float64x2(1e-22), Float64x2(-2.0) + Float64x2(3e-25))
+        @test isfinite(dd_q) && dd_q.r < 1.0e-30
+        x_df = ComplexDF64(Float64x2(1.0) + Float64x2(1.0e-22), Float64x2(-2.0) + Float64x2(3.0e-25))
         @test DDDisk(x_df).r == 0.0
         @test isfinite(CDisk(1 // big(10)^324))
         @test !isfinite(inv(CDisk(0.0, 0.1)))
@@ -320,16 +331,20 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         I_cd = interpreter(TaylorModel3{CDisk}, seq; variables = [:x, :y], parameters = [:t])
         I_dd = interpreter(TaylorModel3{DDDisk}, seq; variables = [:x, :y], parameters = [:t])
 
-        xtm = [TaylorModel3(CDisk(0.5 + 0.2im), CDisk(0.1), CDisk(-0.02im), CDisk(0.005), CDisk(0.0, 1e-6)),
-               TaylorModel3(CDisk(-0.3 + 0.4im), CDisk(-0.05im), CDisk(0.03), CDisk(-0.004), CDisk(0.0, 1e-6))]
+        xtm = [
+            TaylorModel3(CDisk(0.5 + 0.2im), CDisk(0.1), CDisk(-0.02im), CDisk(0.005), CDisk(0.0, 1.0e-6)),
+            TaylorModel3(CDisk(-0.3 + 0.4im), CDisk(-0.05im), CDisk(0.03), CDisk(-0.004), CDisk(0.0, 1.0e-6)),
+        ]
         ptm = [TaylorModel3(CDisk(0.2), CDisk(0.3), zero(CDisk), zero(CDisk), zero(CDisk))]
         out = Vector{TaylorModel3{CDisk}}(undef, 2)
         execute!(out, I_cd, xtm, ptm)
         @test (@allocated execute!(out, I_cd, xtm, ptm)) == 0
         @test all(isfinite, out)
 
-        xtm_dd = [TaylorModel3(DDDisk(0.5 + 0.2im), DDDisk(0.1), DDDisk(-0.02im), DDDisk(0.005), DDDisk(0.0, 0.0, 0.0, 0.0, 1e-6)),
-                  TaylorModel3(DDDisk(-0.3 + 0.4im), DDDisk(-0.05im), DDDisk(0.03), DDDisk(-0.004), DDDisk(0.0, 0.0, 0.0, 0.0, 1e-6))]
+        xtm_dd = [
+            TaylorModel3(DDDisk(0.5 + 0.2im), DDDisk(0.1), DDDisk(-0.02im), DDDisk(0.005), DDDisk(0.0, 0.0, 0.0, 0.0, 1.0e-6)),
+            TaylorModel3(DDDisk(-0.3 + 0.4im), DDDisk(-0.05im), DDDisk(0.03), DDDisk(-0.004), DDDisk(0.0, 0.0, 0.0, 0.0, 1.0e-6)),
+        ]
         ptm_dd = [TaylorModel3(DDDisk(0.2), DDDisk(0.3), zero(DDDisk), zero(DDDisk), zero(DDDisk))]
         out_dd = Vector{TaylorModel3{DDDisk}}(undef, 2)
         execute!(out_dd, I_dd, xtm_dd, ptm_dd)
@@ -354,7 +369,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         out_a = [TaylorModel3{Acb}(Acb(prec = 512))]
         execute!(out_a, I_arb, [TaylorModel3{Acb}(Acb(0, prec = 512))], [TaylorModel3{Acb}(Acb(1, prec = 512))])
         @test Bool(Arblib.isfinite(out_a[1].c0))
-        @test abs(Float64(real(out_a[1].c0)) + 1e-87) < 1e-100
+        @test abs(Float64(real(out_a[1].c0)) + 1.0e-87) < 1.0e-100
     end
 
     @testset "Certified products on both sides of the BLAS threshold" begin
@@ -362,7 +377,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @var p
         for n in (27, 28)
             @var x[1:n]
-            F = System([x[i]^2 - p + x[i] - x[mod1(i+1, n)] for i in 1:n], x, [p])
+            F = System([x[i]^2 - p + x[i] - x[mod1(i + 1, n)] for i in 1:n], x, [p])
             r = certify_path(F, ones(n), [1.0], [4.0])
             @test r.certified
             @test all(i -> abs(r.end_box.center[i] - 2) <= r.end_box.radius[i], 1:n)
@@ -377,9 +392,9 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @test all(r -> r.certified, res_p1)
         @test all(r -> r.max_tier !== :cdisk, res_p1)
         # Rigorously check every certified end_box encloses ±sqrt(10^-87) = ±3.1622776601683795e-44!
-        true_mag = sqrt(1e-87)
+        true_mag = sqrt(1.0e-87)
         for (idx, r) in enumerate(res_p1)
-            for j = 1:2
+            for j in 1:2
                 sgn = real(d_p1.fiber[idx][j]) >= 0 ? 1.0 : -1.0
                 @test abs(r.end_box.center[j] - sgn * true_mag) <= r.end_box.radius[j]
             end
@@ -425,12 +440,12 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @test !isempty(seps)
         @test all(s -> s.certified, seps)
         # Verify complete coverage of [0, 1] for each piece and each strand pair
-        for piece = 1:3, i = 1:3, j = (i + 1):4
+        for piece in 1:3, i in 1:3, j in (i + 1):4
             sub = filter(s -> s.piece == piece && s.strand_a == i && s.strand_b == j, seps)
             @test !isempty(sub)
             @test sub[1].t_start == 0.0
             @test sub[end].t_end == 1.0
-            for k = 1:(length(sub) - 1)
+            for k in 1:(length(sub) - 1)
                 @test sub[k].t_end == sub[k + 1].t_start
             end
         end
@@ -445,11 +460,11 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
 
         # 7. Straight-line homotopy fixtures: 2-2_1, 3-3-3-3_1, 2-2-2-2-2-2_1, deg3-n4-l3
         for (fname, expected_n) in (
-            ("2-2_1.json", 4),
-            ("2-2-2-2-2-2_1.json", 64),
-            ("3-3-3-3_1.json", 81),
-            ("deg3-n4-l3.json", 81),
-        )
+                ("2-2_1.json", 4),
+                ("2-2-2-2-2-2_1.json", 64),
+                ("3-3-3-3_1.json", 81),
+                ("deg3-n4-l3.json", 81),
+            )
             df = load_algpath_json(joinpath(ALGPATH_DATA_DIR, fname))
             @test length(df.fiber) == expected_n
             res = certify_paths(df.F, df.fiber, df.path)
@@ -460,8 +475,10 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # 8. NEGATIVE TEST: deg3-n4-l3-SINGULAR.json MUST fail cleanly (ZERO false positives!)
         d_sing = load_algpath_json(joinpath(ALGPATH_DATA_DIR, "deg3-n4-l3-SINGULAR.json"))
         # Test a subset + full check with bounded max_steps & max_precision so test runs quickly
-        res_sing = certify_paths(d_sing.F, d_sing.fiber[1:8], d_sing.path;
-            max_steps = 400, max_precision = 256)
+        res_sing = certify_paths(
+            d_sing.F, d_sing.fiber[1:8], d_sing.path;
+            max_steps = 400, max_precision = 256
+        )
         @test any(r -> !r.certified, res_sing)
         @test all(r -> r.certified || r.return_code in (:singular, :precision_exhausted, :step_limit), res_sing)
     end
@@ -470,10 +487,10 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # 1. Near-singular pinch trap: x^2 - (t - 0.5)^2 - 1e-10 = 0
         @var x t
         F_pinch = System([x^2 - (t - 1 // 2)^2 - 1 // big(10)^10], [x], [t])
-        x0_p = [sqrt(0.25 + 1e-10)]
+        x0_p = [sqrt(0.25 + 1.0e-10)]
         r_pinch = certify_path(F_pinch, x0_p, [0.0], [1.0])
         @test r_pinch.certified
-        @test abs(r_pinch.end_box.center[1] - sqrt(0.25 + 1e-10)) < 1e-12
+        @test abs(r_pinch.end_box.center[1] - sqrt(0.25 + 1.0e-10)) < 1.0e-12
 
         # 2. Extreme pinch traps: 10^-24 (tracks cleanly) & 10^-36 (forces DD/Arb escalation!)
         F_pinch24 = System([x^2 - (t - 1 // 2)^2 - 1 // big(10)^24], [x], [t])
@@ -487,15 +504,15 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # 3. 12-decade multi-scale anisotropic system: x1^2 - (1 + t), (1e12*x2)^2 - (1 + 2t)
         @var x1 x2
         F_ms = System([x1^2 - (1 + t), (big(10)^12 * x2)^2 - (1 + 2 * t)], [x1, x2], [t])
-        r_ms = certify_path(F_ms, [1.0, 1e-12], [0.0], [1.0])
+        r_ms = certify_path(F_ms, [1.0, 1.0e-12], [0.0], [1.0])
         @test r_ms.certified
         @test r_ms.max_tier === :cdisk # Anisotropic polydisk handles 12 decades in Float64!
-        @test abs(r_ms.end_box.center[1] - sqrt(2.0)) < 1e-12
-        @test abs(r_ms.end_box.center[2] - sqrt(3.0) * 1e-12) < 1e-24
+        @test abs(r_ms.end_box.center[1] - sqrt(2.0)) < 1.0e-12
+        @test abs(r_ms.end_box.center[2] - sqrt(3.0) * 1.0e-12) < 1.0e-24
 
         # 4. Wilkinson-14 homotopy: prod_{k=1}^14 (x - k) - t * 1e-8 * x^13 = 0
         @var w
-        wilk = prod(w - k for k = 1:14) - t * (1 // big(10)^8) * w^13
+        wilk = prod(w - k for k in 1:14) - t * (1 // big(10)^8) * w^13
         F_wilk = System([wilk], [w], [t])
         # Track root near w = 10 (cond ~ 10^10)
         r_wilk = certify_path(F_wilk, [10.0], [0.0], [1.0]; max_precision = 512)
@@ -505,7 +522,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         F_exp = System([exp(x) - (1 + t)], [x], [t])
         r_exp = certify_path(F_exp, [0.0], [0.0], [1.0])
         @test r_exp.certified
-        @test abs(r_exp.end_box.center[1] - log(2.0)) < 1e-12
+        @test abs(r_exp.end_box.center[1] - log(2.0)) < 1.0e-12
 
         # 6. Preconditioner :secant1 option
         r_sec = certify_path(F_pinch, x0_p, [0.0], [1.0]; preconditioner = :secant1)
@@ -549,12 +566,16 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @test !([2, 1, 3, 4] in G_d4) # transposition (-2 <-> -1) breaks {-2,2} block!
 
         # 2. Sound (d-1)-of-d straggler cancellation check
-        loop_dm1 = certify_monodromy_loop(F_d4, fiber_d4, loops_d4[1];
-            complete_proper_fiber = true, workers = 1)
+        loop_dm1 = certify_monodromy_loop(
+            F_d4, fiber_d4, loops_d4[1];
+            complete_proper_fiber = true, workers = 1
+        )
         @test loop_dm1.certified
         @test loop_dm1.inferred_last_root == 4 # 1 worker tracks 1, 2, 3 then cancels 4!
-        loop_full = certify_monodromy_loop(F_d4, fiber_d4, loops_d4[1];
-            complete_proper_fiber = false, workers = 1)
+        loop_full = certify_monodromy_loop(
+            F_d4, fiber_d4, loops_d4[1];
+            complete_proper_fiber = false, workers = 1
+        )
         @test loop_full.certified
         @test loop_full.inferred_last_root == 0
         @test loop_dm1.permutation == loop_full.permutation
@@ -608,11 +629,13 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # 3. Overdetermined (m > n) certified monodromy loop & excess root rejection
         # 3 equations in 2 variables: circle x^2 + y^2 = t, line x - y = 1, redundant (x^2 + y^2 - t) + (x - y - 1)^2 = 0
         @var ox oy ot
-        F_od = System([
-            ox^2 + oy^2 - ot,
-            ox - oy - 1,
-            (ox^2 + oy^2 - ot) * (ox + 2) + (ox - oy - 1) * (oy - 3),
-        ], [ox, oy], [ot])
+        F_od = System(
+            [
+                ox^2 + oy^2 - ot,
+                ox - oy - 1,
+                (ox^2 + oy^2 - ot) * (ox + 2) + (ox - oy - 1) * (oy - 3),
+            ], [ox, oy], [ot]
+        )
         # At t = 2: x - y = 1, x^2 + (x-1)^2 = 2 => 2x^2 - 2x - 1 = 0 => x = (1 ± √3)/2
         r1 = (1 + sqrt(3)) / 2
         r2 = (1 - sqrt(3)) / 2
@@ -632,7 +655,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
 
     @testset "WP-CERT Review Regressions (Items 1-6)" begin
         # Item 1: Downward 30-bit Arblib.Mag rounding on inner uniqueness boxes (never protrudes outside Disk!)
-        b1 = CertifiedBox([1.0 + 0.0im], [1e-14], [1.0], 0)
+        b1 = CertifiedBox([1.0 + 0.0im], [1.0e-14], [1.0], 0)
         _, ua1 = CertifiedPathTracking._box_as_arb(b1, 128)
         rad_re = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(ua1[1]))), RoundUp)
         rad_im = Float64(Arblib.Arf(Arblib.radref(Arblib.imagref(ua1[1]))), RoundUp)
@@ -640,14 +663,15 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @test sqrt(big(2)) * big(rad_im) <= big(1)
 
         # Also test non-dyadic r_uniq and _dd_disk_box_to_arb / _make_inner_uniq_acb
-        for ru_val in (1.0, 0.3, 1e-7, 1e-15)
-            b_u = CertifiedBox([0.5 - 0.25im], [1e-16 * ru_val], [ru_val], 0)
+        for ru_val in (1.0, 0.3, 1.0e-7, 1.0e-15)
+            b_u = CertifiedBox([0.5 - 0.25im], [1.0e-16 * ru_val], [ru_val], 0)
             _, uu = CertifiedPathTracking._box_as_arb(b_u, 128)
             rr_hi = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(uu[1]))), RoundUp)
             @test sqrt(big(2)) * big(rr_hi) <= big(ru_val)
             b_dd = CertifiedPathTracking._dd_disk_box_to_arb(
                 HomotopyContinuationCore.ModelKit.ComplexDF64[HomotopyContinuationCore.ModelKit.ComplexDF64(0.5, -0.25)],
-                [1e-16 * ru_val], [ru_val], 0, 128)
+                [1.0e-16 * ru_val], [ru_val], 0, 128
+            )
             rr_dd = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(b_dd.uniqueness_arb[1]))), RoundUp)
             @test sqrt(big(2)) * big(rr_dd) <= big(ru_val)
         end
@@ -668,8 +692,10 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @var px pt
         F_arb256 = System([px^2 + pt * (1 // 3 - 1 // big(10)^87) - 1 // 3], [px], [pt])
         s3 = sqrt(1.0 / 3.0)
-        res_a256 = certify_paths(F_arb256, [ComplexF64[s3], ComplexF64[-s3]], [0.0], [1.0];
-            save_tubes = true, max_precision = 512, workers = 1)
+        res_a256 = certify_paths(
+            F_arb256, [ComplexF64[s3], ComplexF64[-s3]], [0.0], [1.0];
+            save_tubes = true, max_precision = 512, workers = 1
+        )
         @test all(r -> r.certified, res_a256)
         @test count(s -> s.t0_arb !== nothing && Float64(s.t0_arb) == 1.0, res_a256[1].tubes[1]) > 0
         evs_a256 = separate_strands(res_a256; coordinate = 1)
@@ -698,9 +724,9 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
             z_bf = BigFloat(0)
             for s in res_a256[1].tubes[1]
                 bf_t0 = s.t0_arb !== nothing ? (z_bf + BigFloat(Arblib.midref(s.t0_arb))) :
-                        (BigFloat(s.t0._limbs[1]) + BigFloat(s.t0._limbs[2]))
+                    (BigFloat(s.t0._limbs[1]) + BigFloat(s.t0._limbs[2]))
                 bf_t1 = s.t1_arb !== nothing ? (z_bf + BigFloat(Arblib.midref(s.t1_arb))) :
-                        (BigFloat(s.t1._limbs[1]) + BigFloat(s.t1._limbs[2]))
+                    (BigFloat(s.t1._limbs[1]) + BigFloat(s.t1._limbs[2]))
                 bf_h = s.h_arb !== nothing ? (z_bf + BigFloat(Arblib.midref(s.h_arb))) : BigFloat(s.h)
                 ratio = (bf_t1 - bf_t0) / bf_h
                 @test ratio > 0
@@ -709,13 +735,13 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
             end
             @var x_st t_st
             F_st = System([x_st^2 - (t_st - 1 // 2)^2 - 1 // big(10)^18], [x_st], [t_st])
-            r_st = certify_path(F_st, [sqrt(0.25 + 1e-18)], [0.0], [1.0]; save_tubes = true)
+            r_st = certify_path(F_st, [sqrt(0.25 + 1.0e-18)], [0.0], [1.0]; save_tubes = true)
             @test r_st.certified && length(r_st.tubes[1]) > 5
             for s in r_st.tubes[1]
                 bf_t0 = s.t0_arb !== nothing ? (z_bf + BigFloat(Arblib.midref(s.t0_arb))) :
-                        (BigFloat(s.t0._limbs[1]) + BigFloat(s.t0._limbs[2]))
+                    (BigFloat(s.t0._limbs[1]) + BigFloat(s.t0._limbs[2]))
                 bf_t1 = s.t1_arb !== nothing ? (z_bf + BigFloat(Arblib.midref(s.t1_arb))) :
-                        (BigFloat(s.t1._limbs[1]) + BigFloat(s.t1._limbs[2]))
+                    (BigFloat(s.t1._limbs[1]) + BigFloat(s.t1._limbs[2]))
                 bf_h = s.h_arb !== nothing ? (z_bf + BigFloat(Arblib.midref(s.h_arb))) : BigFloat(s.h)
                 ratio = (bf_t1 - bf_t0) / bf_h
                 @test ratio > 0
@@ -737,13 +763,13 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
 
         # Item 5: Higham complex FMA γ_k constants in _point_mat_disk_vec_mul! & _apply_precond_vec_cd!
         n_h = 4
-        A_h = ComplexF64[1.0 + 0.5im for _ = 1:n_h, _ = 1:n_h]
-        v_h = HomotopyContinuationCore.ModelKit.CDisk[HomotopyContinuationCore.ModelKit.CDisk(ComplexF64(1.0, -1.0), 0.0) for _ = 1:n_h]
+        A_h = ComplexF64[1.0 + 0.5im for _ in 1:n_h, _ in 1:n_h]
+        v_h = HomotopyContinuationCore.ModelKit.CDisk[HomotopyContinuationCore.ModelKit.CDisk(ComplexF64(1.0, -1.0), 0.0) for _ in 1:n_h]
         out_h = Vector{HomotopyContinuationCore.ModelKit.CDisk}(undef, n_h)
         CertifiedPathTracking._point_mat_disk_vec_mul!(out_h, A_h, v_h, n_h)
         u_2n4 = (2 * n_h + 4) * HomotopyContinuationCore.ModelKit.BALL_U
         γ_min = (2.0 * u_2n4) / (1.0 - u_2n4)
-        expected_min_r = sum(abs(A_h[1, j]) * abs(v_h[j].m) for j = 1:n_h) * γ_min
+        expected_min_r = sum(abs(A_h[1, j]) * abs(v_h[j].m) for j in 1:n_h) * γ_min
         @test all(isfinite, out_h)
         @test out_h[1].r >= 0.99 * expected_min_r
 
@@ -756,15 +782,16 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         @test ok_a0
         copyto!(ws_a.r_core, box_a0.radius)
         copyto!(ws_a.r_uniq, box_a0.uniqueness_radius)
-        for i = 1:ws_a.n
-            ws_a.r_vec[i] = max(4.0 * ws_a.r_core[i], 1e-12 * max(1.0, abs(box_a0.center[i])))
+        for i in 1:ws_a.n
+            ws_a.r_vec[i] = max(4.0 * ws_a.r_core[i], 1.0e-12 * max(1.0, abs(box_a0.center[i])))
         end
         function _measure_cd_fast_alloc(ws, cw, seg, x0, t_dd)
             CertifiedPathTracking._try_step_cd_fast!(ws, cw, seg, x0, t_dd, 0.25, 1.0, Inf, :taylor1, false)
             @allocated CertifiedPathTracking._try_step_cd_fast!(ws, cw, seg, x0, t_dd, 0.25, 1.0, Inf, :taylor1, false)
         end
         alloc_bytes = _measure_cd_fast_alloc(
-            ws_a, ws_a.chart_ws[1], seg_a, copy(box_a0.center), HomotopyContinuationCore.ModelKit.Float64x2(0.0))
+            ws_a, ws_a.chart_ws[1], seg_a, copy(box_a0.center), HomotopyContinuationCore.ModelKit.Float64x2(0.0)
+        )
         @test alloc_bytes == 0
     end
 end

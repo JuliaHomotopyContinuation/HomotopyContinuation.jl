@@ -8,7 +8,7 @@ using LinearAlgebra, Test, Random
 
 Random.seed!(0x8b868a97)
 
-const NAG_TEST_SHARDS = Pair{String,Vector{String}}[
+const NAG_TEST_SHARDS = Pair{String, Vector{String}}[
     "geometry" => [
         "geometry_test.jl",
         "component_groups_test.jl",
@@ -31,7 +31,7 @@ const NAG_TEST_SHARDS = Pair{String,Vector{String}}[
     ],
 ]
 
-const NAG_OPTIONAL_SHARDS = Dict{String,Vector{String}}(
+const NAG_OPTIONAL_SHARDS = Dict{String, Vector{String}}(
     "literature" => ["literature_test.jl"],
     "benchmarks" => ["pseudo_witness_benchmarks_test.jl"],
 )
@@ -41,7 +41,7 @@ function _select_nag_test_files(spec::AbstractString)
     if isempty(s) || s == "all"
         return [f for (_, files) in NAG_TEST_SHARDS for f in files]
     end
-    shard_map = merge(Dict{String,Vector{String}}(NAG_TEST_SHARDS), NAG_OPTIONAL_SHARDS)
+    shard_map = merge(Dict{String, Vector{String}}(NAG_TEST_SHARDS), NAG_OPTIONAL_SHARDS)
     selected = String[]
     for part in split(s, ',')
         key = strip(part)

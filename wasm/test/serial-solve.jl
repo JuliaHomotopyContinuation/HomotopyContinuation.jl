@@ -4,9 +4,9 @@ const W = CubicSystems
 
 function run_text(text, mode)
     for (i, c) in enumerate(text)
-        @assert W.put_char(Int32(i-1), Int32(c)) == 0
+        @assert W.put_char(Int32(i - 1), Int32(c)) == 0
     end
-    W.wasm_solve(Int32(length(text)), Int32(mode), Int32(0), Int32(17))
+    return W.wasm_solve(Int32(length(text)), Int32(mode), Int32(0), Int32(17))
 end
 
 @testset "Serial Julia solver" begin
@@ -20,7 +20,7 @@ end
         @test r.certified && r.bound == 9 && r.stats.failed == 0
         @test (r.stats.loops > 0) == (mode == 0)
         for z in [0; cispi.((0:7) ./ 4)]
-            @test any(a -> maximum(abs, last(a.path) .- [z, z^3]) < 1e-10, r.roots)
+            @test any(a -> maximum(abs, last(a.path) .- [z, z^3]) < 1.0e-10, r.roots)
         end
         @test run_text("x^3+y=1; y^3+z=1; z^3+x=1", mode) == 27
         @test W.answer[].certified
@@ -28,10 +28,14 @@ end
         @test W.answer[].certified
         @test run_text("x^3-3x+2", mode) == 2
         @test !W.answer[].certified
-        @test any(a -> a.kind == 1 && a.box.radius > 0 &&
-                       abs(only(last(a.path))+2) < 1e-10, W.answer[].roots)
-        @test any(a -> a.kind == 2 && a.box.radius == 0 &&
-                       abs(only(last(a.path))-1) < 1e-10, W.answer[].roots)
+        @test any(
+            a -> a.kind == 1 && a.box.radius > 0 &&
+                abs(only(last(a.path)) + 2) < 1.0e-10, W.answer[].roots
+        )
+        @test any(
+            a -> a.kind == 2 && a.box.radius == 0 &&
+                abs(only(last(a.path)) - 1) < 1.0e-10, W.answer[].roots
+        )
         @test run_text("x^3=0", mode) == 1
         @test W.answer[].stats.loops == 0 && W.answer[].stats.failed == 0
         @test run_text("x*y=1;x*y=2", mode) == 0

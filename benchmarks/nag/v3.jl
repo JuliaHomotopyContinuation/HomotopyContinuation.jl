@@ -11,21 +11,23 @@ function slice_trial(F, name, k, seed)
     m, n = size(F)
     vars = variables(F)
     L = rand_subspace(n; dim = k, rng)
-    slices = [sum(L.A[i,j] * vars[j] for j in 1:n) - L.b[i] for i in 1:(n-k)]
+    slices = [sum(L.A[i, j] * vars[j] for j in 1:n) - L.b[i] for i in 1:(n - k)]
     original = InterpretedSystem(System([expressions(F); slices], vars))
 
     # Randomize the equations only. Keep the slice equations unchanged.
     f = expressions(F)[sortperm(degrees(F); rev = true)]
     g = copy(f[1:k])
-    for i in 1:k, j in (k+1):m
+    for i in 1:k, j in (k + 1):m
         g[i] += randn(rng, ComplexF64) * f[j]
     end
     target = System([g; slices], vars)
     strategy = :total_degree
     count = paths_to_track(target; start_system = strategy, tearing = :none)
     0 < count <= 1000 || error("Expected a small polynomial system")
-    R = solve(target; start_system = strategy, seed, targets = :all, certify = :full,
-        workers = 1, tearing = :none)
+    R = solve(
+        target; start_system = strategy, seed, targets = :all, certify = :full,
+        workers = 1, tearing = :none
+    )
     @assert length(R.records) == count
     @assert nregular(R) == length(certificates(R.certification))
 
@@ -61,9 +63,11 @@ function slice_trial(F, name, k, seed)
     end
     profile = isempty(groups) ? "-" : join(sort(length.(groups)), ",")
     verified || (profile *= "?")
-    matches = verified && matches_components(name, n-k, groups)
-    return (n-k, count, nregular(R), nsingular(R), nat_infinity(R), nfailed(R),
-        excess, undecided, rechecked, length(R.conflicts), length(R.unsure), profile, matches)
+    matches = verified && matches_components(name, n - k, groups)
+    return (
+        n - k, count, nregular(R), nsingular(R), nat_infinity(R), nfailed(R),
+        excess, undecided, rechecked, length(R.conflicts), length(R.unsure), profile, matches,
+    )
 end
 
 println("system\tseed\tdim\tstarts\tregular\tsingular\tinfinity\tfailed\texcess\tundecided\trechecked\tconflicts\tunsure\tdegrees\tmatch")

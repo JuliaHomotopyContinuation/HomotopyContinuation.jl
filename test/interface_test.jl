@@ -4,45 +4,47 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
 
 @testset "Solver interface" begin
     @var x p t
-    G = System([x^2-1], [x])
-    F = System([x^2-4], [x])
-    A = System([x^2-p], [x], [p])
-    H = Homotopy([x^2-(4-3t)], [x], t)
+    G = System([x^2 - 1], [x])
+    F = System([x^2 - 4], [x])
+    A = System([x^2 - p], [x], [p])
+    H = Homotopy([x^2 - (4 - 3t)], [x], t)
     starts = [[-1.0], [1.0]]
-    opts = (; seed=UInt32(17), threading=false, show_progress=false)
-    par = (; start_parameters=[1.0], target_parameters=[4.0])
+    opts = (; seed = UInt32(17), threading = false, show_progress = false)
+    par = (; start_parameters = [1.0], target_parameters = [4.0])
     roots(r) = sort(real.(only.(collect(solutions(r)))))
-    for run in ((; kw...) -> solve(G, F, starts; opts..., kw...),
-                (; kw...) -> solve(A, starts; opts..., par..., kw...),
-                (; kw...) -> solve(H, starts; opts..., kw...),
-                (; kw...) -> solve(F; opts..., kw...))
-        it = run(; iterator_only=true)
+    for run in (
+            (; kw...) -> solve(G, F, starts; opts..., kw...),
+            (; kw...) -> solve(A, starts; opts..., par..., kw...),
+            (; kw...) -> solve(H, starts; opts..., kw...),
+            (; kw...) -> solve(F; opts..., kw...),
+        )
+        it = run(; iterator_only = true)
         @test roots(it) ≈ [-2, 2]
         @test nsolutions(it) == nresults(it) == ntracked(it) == 2
         @test bitmask(it) === nothing
         @test count(bitmask(is_real, it)) == 2
-        @test sort(only.(collect(real_solutions(it)))) ≈ [-2,2]
-        mask = Bool[false,true]
-        it2 = run(; iterator_only=true, bitmask=mask)
+        @test sort(only.(collect(real_solutions(it)))) ≈ [-2, 2]
+        mask = Bool[false, true]
+        it2 = run(; iterator_only = true, bitmask = mask)
         mask[2] = false
-        @test bitmask(it2) == [false,true]
+        @test bitmask(it2) == [false, true]
         @test path_number(only(bitmask_filter(is_real, it2))) == 2
         @test length(bitmask_filter(_ -> false, it2)) == 0
-        @test nresults(it2; only_real=true, only_nonsingular=true) == 1
+        @test nresults(it2; only_real = true, only_nonsingular = true) == 1
         @test length(start_solutions(it2)) == 2
-        @test ndistinct_certified(certify(F, it; threading=true, show_progress=false)) == 2
-        R = run(; stop_early_cb=_ -> true)
+        @test ndistinct_certified(certify(F, it; threading = true, show_progress = false)) == 2
+        R = run(; stop_early_cb = _ -> true)
         @test R.stopped && !is_complete(R) && length(R) == 1
         @test path_number(first(R)) == 1
         @test ncertified(certification(R)) == 1
-        @test roots(run(; stop_early_cb=_ -> false)) ≈ [-2,2]
-        @test_throws ArgumentError run(; bitmask=mask)
-        @test_throws DimensionMismatch run(; iterator_only=true, bitmask=[true])
-        @test_throws ArgumentError run(; iterator_only=true, stop_early_cb=_ -> true)
+        @test roots(run(; stop_early_cb = _ -> false)) ≈ [-2, 2]
+        @test_throws ArgumentError run(; bitmask = mask)
+        @test_throws DimensionMismatch run(; iterator_only = true, bitmask = [true])
+        @test_throws ArgumentError run(; iterator_only = true, stop_early_cb = _ -> true)
     end
     @test only(roots(solve(A, [1.0]; opts..., par...))) ≈ 2
-    @test_throws ArgumentError solve(F; progress=false, show_progress=false)
-    @test_throws ArgumentError solve(F; threading=true, workers=1)
+    @test_throws ArgumentError solve(F; progress = false, show_progress = false)
+    @test_throws ArgumentError solve(F; threading = true, workers = 1)
     # As in v2, all threads are used unless `threading = false`.
     HC = HomotopyContinuation
     n = Threads.nthreads(:default)
@@ -51,45 +53,51 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
     # A custom homotopy is copied for each thread, unless it opts out.
     @test HC._default_workers(_CopiedHomotopy()) == n
     @test HC._default_workers(_NoWorkerHomotopy()) == 1
-    @test_throws ArgumentError solve(F; options=TrackerOptions(), tracker_options=TrackerOptions())
-    @test_throws ArgumentError solve(A, starts; par..., iterator_only=true, catch_interrupt=true)
-    @test_throws DimensionMismatch solve(A, starts; start_parameters=[1.0], target_parameters=[2,3])
-    @test_throws ErrorException solve(A, starts; par..., stop_early_cb=_ -> error("callback"))
-    paused = solve(A, starts; par..., catch_interrupt=true, stop_early_cb=_ -> throw(InterruptException()))
+    @test_throws ArgumentError solve(F; options = TrackerOptions(), tracker_options = TrackerOptions())
+    @test_throws ArgumentError solve(A, starts; par..., iterator_only = true, catch_interrupt = true)
+    @test_throws DimensionMismatch solve(A, starts; start_parameters = [1.0], target_parameters = [2, 3])
+    @test_throws ErrorException solve(A, starts; par..., stop_early_cb = _ -> error("callback"))
+    paused = solve(A, starts; par..., catch_interrupt = true, stop_early_cb = _ -> throw(InterruptException()))
     @test paused.stopped && !is_complete(paused) && nregular(paused) == 1
 
-    @test roots(solve([x^2-1], [x^2-4], starts; opts...)) ≈ [-2,2]
-    @test paths_to_track([x^2-4]) == 2
-    @test ncertified(certify([x^2-4], [2.0])) == 1
-    @test_throws DimensionMismatch solve(A, [[1.0,2.0]]; par...)
-    @test_throws DimensionMismatch first(solve(A, [[1.0,2.0]]; par..., iterator_only=true))
+    @test roots(solve([x^2 - 1], [x^2 - 4], starts; opts...)) ≈ [-2, 2]
+    @test paths_to_track([x^2 - 4]) == 2
+    @test ncertified(certify([x^2 - 4], [2.0])) == 1
+    @test_throws DimensionMismatch solve(A, [[1.0, 2.0]]; par...)
+    @test_throws DimensionMismatch first(solve(A, [[1.0, 2.0]]; par..., iterator_only = true))
     @test_throws DimensionMismatch solve(A, [Float64[]]; par...)
-    @test nsolutions(solve(F; tracker_options=TrackerOptions(), endgame_options=EndgameOptions())) == 2
+    @test nsolutions(solve(F; tracker_options = TrackerOptions(), endgame_options = EndgameOptions())) == 2
 
     @testset "Independent targets" begin
-        for targets in ([[4.0],[9.0]], [[9.0],[4.0]])
-            its = solve(A, starts; opts..., start_parameters=[1.0], target_parameters=targets,
-                        iterator_only=true)
+        for targets in ([[4.0], [9.0]], [[9.0], [4.0]])
+            its = solve(
+                A, starts; opts..., start_parameters = [1.0], target_parameters = targets,
+                iterator_only = true
+            )
             @test all(it -> it isa ResultIterator, its)
             @test solver(its[1]) !== solver(its[2])
-            for i in [2,1,2]
+            for i in [2, 1, 2]
                 z = sqrt(only(targets[i]))
-                @test roots(its[i]) ≈ [-z,z]
+                @test roots(its[i]) ≈ [-z, z]
             end
         end
-        its = solve(A, starts; opts..., start_parameters=[1.0], target_parameters=[2,3],
-            transform_parameters=q -> [q^2], iterator_only=true, bitmask=[false,true])
-        @test [only(roots(it)) for it in its] ≈ [2,3]
-        pairs = solve(A, starts; start_parameters=[1.0], target_parameters=[[4.0],[9.0]],
-            stop_early_cb=_ -> true, show_progress=false)
+        its = solve(
+            A, starts; opts..., start_parameters = [1.0], target_parameters = [2, 3],
+            transform_parameters = q -> [q^2], iterator_only = true, bitmask = [false, true]
+        )
+        @test [only(roots(it)) for it in its] ≈ [2, 3]
+        pairs = solve(
+            A, starts; start_parameters = [1.0], target_parameters = [[4.0], [9.0]],
+            stop_early_cb = _ -> true, show_progress = false
+        )
         @test all(pair -> first(pair).stopped && nsolutions(first(pair)) == 1, pairs)
-        S = Solver(A; par..., threading=false)
-        it = solve(S, starts; iterator_only=true)
-        @test roots(solve(S, starts; target_parameters=[9.0])) ≈ [-3,3]
-        @test roots(it) ≈ [-2,2]
-        @test roots(solve(Solver(F); iterator_only=true)) ≈ [-2,2]
+        S = Solver(A; par..., threading = false)
+        it = solve(S, starts; iterator_only = true)
+        @test roots(solve(S, starts; target_parameters = [9.0])) ≈ [-3, 3]
+        @test roots(it) ≈ [-2, 2]
+        @test roots(solve(Solver(F); iterator_only = true)) ≈ [-2, 2]
         io = IOBuffer()
-        solve(A, starts; start_parameters=[1.0], target_parameters=[[4.0],[9.0]], progress=io)
+        solve(A, starts; start_parameters = [1.0], target_parameters = [[4.0], [9.0]], progress = io)
         @test occursin("# parameters solved: 2", String(take!(io)))
     end
 
@@ -97,23 +105,23 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
         R = solve(F; opts...)
         @test path_results(R) == collect(R) == R.records
         @test path_number(R[end]) == 2
-        @test results(solution,R; only_real=true, only_nonsingular=true) == solutions(R)
-        @test nresults(R; only_real=true) == nreal(R; atol=1e-6) == length(nonsingular(R)) == 2
+        @test results(solution, R; only_real = true, only_nonsingular = true) == solutions(R)
+        @test nresults(R; only_real = true) == nreal(R; atol = 1.0e-6) == length(nonsingular(R)) == 2
         @test isempty(singular(R)) && isempty(at_infinity(R)) && isempty(failed(R))
         @test nnonsingular(R) == nfinite(R) == ntracked(R) == 2
-        @test_throws ArgumentError real_solutions(R; atol=-1)
+        @test_throws ArgumentError real_solutions(R; atol = -1)
         @test is_real(R[1]) && is_nonsingular(R[1]) && is_finite(R[1])
         @test !is_failed(R[1]) && !is_singular(R[1]) && !is_at_infinity(R[1])
-        @test nsolutions(solve([x^2+1]; opts...); only_real=true) == 0
-        @test ncertified(certify(F, R; show_progress=false, threading=false)) == 2
-        @test ncertified(certify(A, [2.0]; target_parameters=[4.0])) == 1
+        @test nsolutions(solve([x^2 + 1]; opts...); only_real = true) == 0
+        @test ncertified(certify(F, R; show_progress = false, threading = false)) == 2
+        @test ncertified(certify(A, [2.0]; target_parameters = [4.0])) == 1
         @test ncertified(certify(F, R[1])) == 1
         @test ncertified(certify(F, path_results(R))) == 2
-        @test_throws ArgumentError certify(A, [[2.0]], [4.0]; target_parameters=[9.0])
-        repeated = solve(A, [[1.0],[1.0],[-1.0]]; par..., opts...)
+        @test_throws ArgumentError certify(A, [[2.0]], [4.0]; target_parameters = [9.0])
+        repeated = solve(A, [[1.0], [1.0], [-1.0]]; par..., opts...)
         @test nsolutions(repeated) == 2
-        @test nsolutions(repeated; multiple_results=true) == 3
-        @test length(solutions(repeated; multiple_results=true)) == 3
+        @test nsolutions(repeated; multiple_results = true) == 3
+        @test length(solutions(repeated; multiple_results = true)) == 3
     end
 
     @testset "Typed start-system algorithm dispatch" begin

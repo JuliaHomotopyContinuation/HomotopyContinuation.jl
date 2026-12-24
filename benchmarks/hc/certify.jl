@@ -14,8 +14,10 @@ include(joinpath(@__DIR__, "..", "harness", "load_system.jl"))
 
 const CACHE = joinpath(@__DIR__, "..", "cache")
 const LOG = joinpath(@__DIR__, "..", "log", "certification.tsv")
-const COLUMNS = ["date", "run", "system", "tracker", "paths", "success", "certified",
-    "distinct_certified", "real_certified", "distinct_real_certified", "seconds"]
+const COLUMNS = [
+    "date", "run", "system", "tracker", "paths", "success", "certified",
+    "distinct_certified", "real_certified", "distinct_real_certified", "seconds",
+]
 
 # v2's certify throws (LAPACKException) when an endpoint's Jacobian is exactly singular
 # in Float64. Such endpoints are not certifiable: drop them and certify the rest together.
@@ -24,7 +26,7 @@ function certify_robust(F, xs, p)
     try
         return certify(F, xs, p; kw...)
     catch e
-        e isa Union{CompositeException,TaskFailedException,LinearAlgebra.LAPACKException} || rethrow()
+        e isa Union{CompositeException, TaskFailedException, LinearAlgebra.LAPACKException} || rethrow()
         ok = filter(xs) do x
             try
                 certify(F, [x], p; show_progress = false, threading = false)
@@ -40,26 +42,30 @@ end
 
 function certify_row(F, xs, p, run, name, tracker, npaths)
     t = @elapsed C = isempty(xs) ? nothing : certify_robust(F, xs, p)
-    row = (; date = Dates.format(now(), "yyyy-mm-ddTHH:MM"), run, system = name, tracker,
+    row = (;
+        date = Dates.format(now(), "yyyy-mm-ddTHH:MM"), run, system = name, tracker,
         paths = npaths, success = length(xs),
         certified = isnothing(C) ? 0 : ncertified(C),
         distinct_certified = isnothing(C) ? 0 : ndistinct_certified(C),
         real_certified = isnothing(C) ? 0 : nreal_certified(C),
         distinct_real_certified = isnothing(C) ? 0 : ndistinct_real_certified(C),
-        seconds = round(t, digits = 2))
+        seconds = round(t, digits = 2),
+    )
     @assert collect(string.(keys(row))) == COLUMNS
-    row
+    return row
 end
 
 function log_rows(rows)
     new = !isfile(LOG)
-    open(LOG, "a") do io
+    return open(LOG, "a") do io
         new && println(io, join(COLUMNS, '\t'))
         for r in rows
             println(io, join(values(r), '\t'))
-            println(rpad(r.system, 34), rpad(r.tracker, 11), r.success, " ok, ", r.certified,
+            println(
+                rpad(r.system, 34), rpad(r.tracker, 11), r.success, " ok, ", r.certified,
                 " certified, ", r.distinct_certified, " distinct, ",
-                r.distinct_real_certified, " distinct real  (", r.seconds, " s)")
+                r.distinct_real_certified, " distinct real  (", r.seconds, " s)"
+            )
         end
     end
 end
@@ -69,8 +75,10 @@ system_of(path) = build_system(load_system(path), Variable, System)
 if ARGS == ["--solsets"]
     rows = map(sort(filter(endswith(".jls"), readdir(joinpath(CACHE, "solsets"))))) do f
         set = deserialize(joinpath(CACHE, "solsets", f))
-        certify_row(system_of(set.system), set.solutions, set.p, "solset",
-            replace(f, ".jls" => ""), "monodromy", set.expected)
+        certify_row(
+            system_of(set.system), set.solutions, set.p, "solset",
+            replace(f, ".jls" => ""), "monodromy", set.expected
+        )
     end
     log_rows(rows)
 else

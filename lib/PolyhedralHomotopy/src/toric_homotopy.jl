@@ -9,7 +9,7 @@ struct _ToricScratch{T}
     m_val::Vector{T}     # n_uniq
     m_dval::Vector{T}    # length(monom_var)
     pref::Vector{T}      # n + 1
-    pjet::Array{T,3}     # 4 × max_pow_tbl × n
+    pjet::Array{T, 3}     # 4 × max_pow_tbl × n
     m_jet::Matrix{T}     # 4 × n_uniq
     w_jet::Matrix{T}     # 4 × M_tot (used for SIMD prepacked lane weights)
 end
@@ -17,7 +17,7 @@ end
 function _ToricScratch(::Type{T}, tbl::_UniqueMonomialTable) where {T}
     mp = max(1, tbl.max_pow_tbl)
     z = zero(T)
-    _ToricScratch{T}(
+    return _ToricScratch{T}(
         fill(z, mp, tbl.n),
         fill(z, tbl.n_uniq),
         fill(z, max(1, length(tbl.monom_var))),
@@ -48,14 +48,14 @@ mutable struct ToricHomotopy <: AbstractSolverHomotopy
     cell_of_path::Vector{Int32}    # MV
     active_cell::Base.RefValue{Int32}
     F_generic::ModelKit.InterpretedSystem
-    F_target_scaled::Union{Nothing,ModelKit.InterpretedSystem}
+    F_target_scaled::Union{Nothing, ModelKit.InterpretedSystem}
     scratch_f64::_ToricScratch{ComplexF64}
-    batch::Union{Nothing,_ToricScratch{ComplexVec8}}
+    batch::Union{Nothing, _ToricScratch{ComplexVec8}}
 end
 
 Base.size(H::ToricHomotopy) = (H.table.n, H.table.n)
 function worker_homotopy(H::ToricHomotopy)
-    ToricHomotopy(
+    return ToricHomotopy(
         H.table, H.cell_c_hat, H.cell_m_hat, H.cell_ρ, H.cell_e, H.has_cell_gauge,
         H.cell_of_path,
         Ref(H.active_cell[]),
@@ -78,43 +78,43 @@ chart_source_system(::ToricHomotopy) = nothing
 
 @inline function set_active_start!(H::ToricHomotopy, x₀::ToricStartPoint)
     H.active_cell[] = x₀.cell_id
-    nothing
+    return nothing
 end
 
 @inline function set_active_path!(H::ToricHomotopy, pid::Int)
     if 1 <= pid <= length(H.cell_of_path)
         @inbounds H.active_cell[] = H.cell_of_path[pid]
     end
-    nothing
+    return nothing
 end
 
 make_segment(::ToricHomotopy) = make_chord_segment()
 
 @inline function _toric_s0_s1(::Type{E}, S::ChordSegment, at) where {E}
     _, omc, dc = _chord_c_omc_dc(E, S, at)
-    (omc, -dc)
+    return (omc, -dc)
 end
 
 make_extended_aux(::Type{E}, H::ToricHomotopy) where {E} = _ToricScratch(E, H.table)
 
 # Evaluate unique monomial values (and partials if `need_jac`) into `sc` (zero allocations)
 function _eval_unique_monomials!(
-    sc::_ToricScratch{T},
-    tbl::_UniqueMonomialTable,
-    y::AbstractVector{T},
-    need_jac::Bool,
-) where {T}
+        sc::_ToricScratch{T},
+        tbl::_UniqueMonomialTable,
+        y::AbstractVector{T},
+        need_jac::Bool,
+    ) where {T}
     n = tbl.n
     pow_tbl = sc.pow_tbl
     max_deg = tbl.max_deg_var
     mp = tbl.max_pow_tbl
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         dj = min(Int(max_deg[j]), mp)
         dj == 0 && continue
         yj = y[j]
         pow_tbl[1, j] = yj
         p = yj
-        for e = 2:dj
+        for e in 2:dj
             p = p * yj
             pow_tbl[e, j] = p
         end
@@ -127,7 +127,7 @@ function _eval_unique_monomials!(
     m_dval = sc.m_dval
     pref = sc.pref
 
-    @inbounds for u = 1:tbl.n_uniq
+    @inbounds for u in 1:tbl.n_uniq
         s0 = Int(mptr[u])
         s1 = Int(mptr[u + 1]) - 1
         na = s1 - s0 + 1
@@ -141,7 +141,7 @@ function _eval_unique_monomials!(
             need_jac && (m_dval[s0] = e * p_em1)
         else
             pref[1] = one(T)
-            for q = 1:na
+            for q in 1:na
                 slot = s0 + q - 1
                 j = Int(mvar[slot])
                 e = Int(mexp[slot])
@@ -151,7 +151,7 @@ function _eval_unique_monomials!(
             m_val[u] = pref[na + 1]
             if need_jac
                 suff = one(T)
-                for q = na:-1:1
+                for q in na:-1:1
                     slot = s0 + q - 1
                     j = Int(mvar[slot])
                     e = Int(mexp[slot])
@@ -163,17 +163,17 @@ function _eval_unique_monomials!(
             end
         end
     end
-    nothing
+    return nothing
 end
 
 function _eval_toric_scalar!(
-    u::AbstractVector{T},
-    U::Union{Nothing,AbstractMatrix{T}},
-    H::ToricHomotopy,
-    sc::_ToricScratch{T},
-    y::AbstractVector{T},
-    s0::T,
-) where {T}
+        u::AbstractVector{T},
+        U::Union{Nothing, AbstractMatrix{T}},
+        H::ToricHomotopy,
+        sc::_ToricScratch{T},
+        y::AbstractVector{T},
+        s0::T,
+    ) where {T}
     tbl = H.table
     cid = Int(H.active_cell[])
     need_jac = U !== nothing
@@ -191,11 +191,11 @@ function _eval_toric_scalar!(
     mptr = tbl.monom_ptr
     mvar = tbl.monom_var
 
-    @inbounds for i = 1:tbl.n
+    @inbounds for i in 1:tbl.n
         acc = zero(T)
         t_lo = Int(eq_ptr[i])
         t_hi = Int(eq_ptr[i + 1]) - 1
-        for t = t_lo:t_hi
+        for t in t_lo:t_hi
             μ = m_hat[t, cid]
             w = convert(T, c_hat[t, cid]) * _toric_cpow_hoisted(τ0, μ, at_zero, is_pos_real, log_τ0_r, log_τ0_c)
             iszero(w) && continue
@@ -204,7 +204,7 @@ function _eval_toric_scalar!(
             if need_jac
                 s_lo = Int(mptr[uid])
                 s_hi = Int(mptr[uid + 1]) - 1
-                for slot = s_lo:s_hi
+                for slot in s_lo:s_hi
                     j = Int(mvar[slot])
                     U[i, j] = U[i, j] + w * m_dval[slot]
                 end
@@ -212,16 +212,16 @@ function _eval_toric_scalar!(
         end
         u[i] = acc
     end
-    nothing
+    return nothing
 end
 
 # Compute deduplicated unique-monomial truncated jets `sc.m_jet[1:(K+1), u]` from `tx_mat`
 function _taylor_unique_monomials!(
-    sc::_ToricScratch{T},
-    ::Val{K},
-    tbl::_UniqueMonomialTable,
-    tx_mat::AbstractMatrix{T},
-) where {K,T}
+        sc::_ToricScratch{T},
+        ::Val{K},
+        tbl::_UniqueMonomialTable,
+        tx_mat::AbstractMatrix{T},
+    ) where {K, T}
     n = tbl.n
     mp = tbl.max_pow_tbl
     max_deg = tbl.max_deg_var
@@ -232,13 +232,13 @@ function _taylor_unique_monomials!(
     if K == 1
         # At K = 1, only x_0 is nonzero (x_1 = 0), so m_jet[1, u] = y^{a_u} and m_jet[2, u] = 0!
         pow_tbl = sc.pow_tbl
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             dj = min(Int(max_deg[j]), mp)
             dj == 0 && continue
             yj = tx_mat[1, j]
             pow_tbl[1, j] = yj
             p = yj
-            for e = 2:dj
+            for e in 2:dj
                 p = p * yj
                 pow_tbl[e, j] = p
             end
@@ -246,11 +246,11 @@ function _taylor_unique_monomials!(
         mptr = tbl.monom_ptr
         mvar = tbl.monom_var
         mexp = tbl.monom_exp
-        @inbounds for u = 1:tbl.n_uniq
+        @inbounds for u in 1:tbl.n_uniq
             s0 = Int(mptr[u])
             s1 = Int(mptr[u + 1]) - 1
             v = one(T)
-            for slot = s0:s1
+            for slot in s0:s1
                 j = Int(mvar[slot])
                 e = Int(mexp[slot])
                 pq = e <= mp ? pow_tbl[e, j] : _td_pow(tx_mat[1, j], e)
@@ -263,7 +263,7 @@ function _taylor_unique_monomials!(
     end
 
     # Precompute 1D variable power jets (y_j(s))^e mod s^(K+1) for e = 1..min(max_deg[j], mp)
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         dj = min(Int(max_deg[j]), mp)
         dj == 0 && continue
         x0 = tx_mat[1, j]
@@ -275,7 +275,7 @@ function _taylor_unique_monomials!(
         pjet[4, 1, j] = zT
         q0, q1, q2, q3 = x0, x1, x2, zT
         if K == 2
-            for e = 2:dj
+            for e in 2:dj
                 nq2 = q2 * x0 + q1 * x1
                 nq1 = q1 * x0 + q0 * x1
                 nq0 = q0 * x0
@@ -285,7 +285,7 @@ function _taylor_unique_monomials!(
                 pjet[3, e, j] = q2
             end
         else # K == 3
-            for e = 2:dj
+            for e in 2:dj
                 nq3 = q3 * x0 + q2 * x1 + q1 * x2
                 nq2 = q2 * x0 + q1 * x1 + q0 * x2
                 nq1 = q1 * x0 + q0 * x1
@@ -303,12 +303,12 @@ function _taylor_unique_monomials!(
     mptr = tbl.monom_ptr
     mvar = tbl.monom_var
     mexp = tbl.monom_exp
-    @inbounds for u = 1:tbl.n_uniq
+    @inbounds for u in 1:tbl.n_uniq
         s0 = Int(mptr[u])
         s1 = Int(mptr[u + 1]) - 1
         p0 = one(T); p1 = zT; p2 = zT; p3 = zT
         if K == 2
-            for slot = s0:s1
+            for slot in s0:s1
                 j = Int(mvar[slot])
                 e = Int(mexp[slot])
                 if e <= mp
@@ -323,7 +323,7 @@ function _taylor_unique_monomials!(
             end
             m_jet[1, u] = p0; m_jet[2, u] = p1; m_jet[3, u] = p2
         else # K == 3
-            for slot = s0:s1
+            for slot in s0:s1
                 j = Int(mvar[slot])
                 e = Int(mexp[slot])
                 if e <= mp
@@ -340,18 +340,18 @@ function _taylor_unique_monomials!(
             m_jet[1, u] = p0; m_jet[2, u] = p1; m_jet[3, u] = p2; m_jet[4, u] = p3
         end
     end
-    nothing
+    return nothing
 end
 
 function _taylor_toric_scalar!(
-    u::AbstractVector{T},
-    ::Val{K},
-    H::ToricHomotopy,
-    sc::_ToricScratch{T},
-    tx_mat::AbstractMatrix{T},
-    s0::T,
-    s1::T,
-) where {K,T}
+        u::AbstractVector{T},
+        ::Val{K},
+        H::ToricHomotopy,
+        sc::_ToricScratch{T},
+        tx_mat::AbstractMatrix{T},
+        s0::T,
+        s1::T,
+    ) where {K, T}
     tbl = H.table
     cid = Int(H.active_cell[])
     _taylor_unique_monomials!(sc, Val(K), tbl, tx_mat)
@@ -368,79 +368,97 @@ function _taylor_toric_scalar!(
     t_mon = tbl.term_monom
     m_jet = sc.m_jet
 
-    @inbounds for i = 1:tbl.n
+    @inbounds for i in 1:tbl.n
         acc = zero(T)
         t_lo = Int(eq_ptr[i])
         t_hi = Int(eq_ptr[i + 1]) - 1
-        for t = t_lo:t_hi
+        for t in t_lo:t_hi
             μ = m_hat[t, cid]
-            w0, w1, w2, w3 = _toric_weight_jet(convert(T, c_hat[t, cid]), μ, τ0, τ1, τ2, τ3,
-                at_zero, is_pos_real, log_τ0_r, log_τ0_c, u1, u2, u3)
+            w0, w1, w2, w3 = _toric_weight_jet(
+                convert(T, c_hat[t, cid]), μ, τ0, τ1, τ2, τ3,
+                at_zero, is_pos_real, log_τ0_r, log_τ0_c, u1, u2, u3
+            )
             uid = Int(t_mon[t])
             if K == 1
                 acc = acc + w1 * m_jet[1, uid]
             elseif K == 2
                 acc = acc + (w0 * m_jet[3, uid] + w1 * m_jet[2, uid] + w2 * m_jet[1, uid])
             else
-                acc = acc + (w0 * m_jet[4, uid] + w1 * m_jet[3, uid] +
-                    w2 * m_jet[2, uid] + w3 * m_jet[1, uid])
+                acc = acc + (
+                    w0 * m_jet[4, uid] + w1 * m_jet[3, uid] +
+                        w2 * m_jet[2, uid] + w3 * m_jet[1, uid]
+                )
             end
         end
         u[i] = acc
     end
-    nothing
+    return nothing
 end
 
-function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-        H::ToricHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
+function homotopy_eval_and_jac!(
+        u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+        H::ToricHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing
+    )
     set_remaining!(S, H, at)
     _eval_toric_scalar!(u, U, H, H.scratch_f64, x, S.omc)
-    nothing
+    return nothing
 end
 
-function homotopy_eval!(u::Vector{ComplexF64}, H::ToricHomotopy, S::ChordSegment,
-        x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
+function homotopy_eval!(
+        u::Vector{ComplexF64}, H::ToricHomotopy, S::ChordSegment,
+        x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false
+    )
     reuse_at || set_remaining!(S, H, at)
     _eval_toric_scalar!(u, nothing, H, H.scratch_f64, x, S.omc)
-    nothing
+    return nothing
 end
 
-function homotopy_eval!(u::Vector{ComplexDF64}, H::ToricHomotopy, S::ChordSegment,
-        x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
+function homotopy_eval!(
+        u::Vector{ComplexDF64}, H::ToricHomotopy, S::ChordSegment,
+        x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false
+    )
     s0, _ = _toric_s0_s1(ComplexDF64, S, at)
     _eval_toric_scalar!(u, nothing, H, B.aux::_ToricScratch{ComplexDF64}, x, s0)
-    nothing
+    return nothing
 end
 
-function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::ToricHomotopy,
-        S::ChordSegment, x::Vector{E}, at, B::Extended{E}) where {E}
+function homotopy_eval_and_jac!(
+        u::Vector{E}, U::Matrix{E}, H::ToricHomotopy,
+        S::ChordSegment, x::Vector{E}, at, B::Extended{E}
+    ) where {E}
     s0, _ = _toric_s0_s1(E, S, at)
     _eval_toric_scalar!(u, U, H, B.aux::_ToricScratch{E}, x, s0)
-    nothing
+    return nothing
 end
 
-function homotopy_eval!(u::Vector{E}, H::ToricHomotopy, S::ChordSegment,
-        x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E}
+function homotopy_eval!(
+        u::Vector{E}, H::ToricHomotopy, S::ChordSegment,
+        x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false
+    ) where {E}
     s0, _ = _toric_s0_s1(E, S, at)
     _eval_toric_scalar!(u, nothing, H, B.aux::_ToricScratch{E}, x, s0)
-    nothing
+    return nothing
 end
 
 homotopy_prepare_taylor!(H::ToricHomotopy, S::ChordSegment, at, ::Nothing) =
     (set_remaining!(S, H, at); nothing)
 homotopy_prepare_taylor!(::ToricHomotopy, ::ChordSegment, at, ::Extended) = nothing
 
-function homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K}, H::ToricHomotopy,
-        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false) where {K}
+function homotopy_taylor!(
+        u::Vector{ComplexF64}, ::Val{K}, H::ToricHomotopy,
+        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+    ) where {K}
     _taylor_toric_scalar!(u, Val(K), H, H.scratch_f64, tx.data, S.omc, -S.dc)
-    nothing
+    return nothing
 end
 
-function homotopy_taylor!(u::Vector{E}, ::Val{K}, H::ToricHomotopy,
-        S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false) where {K,E}
+function homotopy_taylor!(
+        u::Vector{E}, ::Val{K}, H::ToricHomotopy,
+        S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
+    ) where {K, E}
     s0, s1 = _toric_s0_s1(E, S, at)
     _taylor_toric_scalar!(u, Val(K), H, B.aux::_ToricScratch{E}, tx.data, s0, s1)
-    nothing
+    return nothing
 end
 
 # Cross-Cell 8-Wide `ComplexVec8` SIMD Batch Tracking for `ToricHomotopy`!
@@ -450,7 +468,7 @@ function can_batch_track(H::ToricHomotopy, options::TrackerOptions)
     options.residual === :double_double && return false
     options.predictor_order == 3 || return false
     n = H.table.n
-    n >= 1 && (n <= BATCH_MAX_DENSE_N || schur_layout(F_int) !== nothing)
+    return n >= 1 && (n <= BATCH_MAX_DENSE_N || schur_layout(F_int) !== nothing)
 end
 
 batch_eval_target(H::ToricHomotopy) = batch_eval_system(H.F_generic)
@@ -460,13 +478,15 @@ function init_batch_homotopy!(::BatchWorkspace, H::ToricHomotopy)
     if H.batch === nothing
         H.batch = _ToricScratch(ComplexVec8, H.table)
     end
-    nothing
+    return nothing
 end
 
 set_batch_chord!(::BatchWorkspace, ::ToricHomotopy, ::Float64, ::Float64, ::Bool) = nothing
 
-function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
+function pack_batch_homotopy!(
+        W::BatchWorkspace, H::ToricHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
+    )
     sc = H.batch::_ToricScratch{ComplexVec8}
     tbl = H.table
     M_tot = tbl.M_tot
@@ -485,7 +505,7 @@ function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
 
     n_slots = length(slots)
     n_paths = length(cell_of_path)
-    @inbounds for w = 1:BATCH_W
+    @inbounds for w in 1:BATCH_W
         wi = BATCH_W + w
         sid = batch_ids[w]
         pid = (1 <= sid <= n_slots) ? slots[sid].path_idx : 0
@@ -495,10 +515,10 @@ function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
         τ0, τ1, τ2, τ3 = _mobius_jet(s0_c, s1_c, cell_ρ[cid])
         at_zero, is_pos_real, log_τ0_r, log_τ0_c = _toric_hoist_log(τ0)
         if !for_taylor
-            for t = 1:M_tot
+            for t in 1:M_tot
                 μ = m_hat[t, cid]
                 wt = c_hat[t, cid] * _toric_cpow_hoisted(τ0, μ, at_zero, is_pos_real, log_τ0_r, log_τ0_c)
-                raw_w[w, 1, t]  = real(wt)
+                raw_w[w, 1, t] = real(wt)
                 raw_w[wi, 1, t] = imag(wt)
             end
         else
@@ -506,18 +526,20 @@ function pack_batch_homotopy!(W::BatchWorkspace, H::ToricHomotopy,
             u1 = τ1 * inv_τ0
             u2 = τ2 * inv_τ0
             u3 = τ3 * inv_τ0
-            for t = 1:M_tot
+            for t in 1:M_tot
                 μ = m_hat[t, cid]
-                w0, w1, w2, w3 = _toric_weight_jet(c_hat[t, cid], μ, τ0, τ1, τ2, τ3,
-                    at_zero, is_pos_real, log_τ0_r, log_τ0_c, u1, u2, u3)
-                raw_w[w, 1, t]  = real(w0); raw_w[wi, 1, t] = imag(w0)
-                raw_w[w, 2, t]  = real(w1); raw_w[wi, 2, t] = imag(w1)
-                raw_w[w, 3, t]  = real(w2); raw_w[wi, 3, t] = imag(w2)
-                raw_w[w, 4, t]  = real(w3); raw_w[wi, 4, t] = imag(w3)
+                w0, w1, w2, w3 = _toric_weight_jet(
+                    c_hat[t, cid], μ, τ0, τ1, τ2, τ3,
+                    at_zero, is_pos_real, log_τ0_r, log_τ0_c, u1, u2, u3
+                )
+                raw_w[w, 1, t] = real(w0); raw_w[wi, 1, t] = imag(w0)
+                raw_w[w, 2, t] = real(w1); raw_w[wi, 2, t] = imag(w1)
+                raw_w[w, 3, t] = real(w2); raw_w[wi, 3, t] = imag(w2)
+                raw_w[w, 4, t] = real(w3); raw_w[wi, 4, t] = imag(w3)
             end
         end
     end
-    nothing
+    return nothing
 end
 
 function batch_eval_and_jac!(W::BatchWorkspace, H::ToricHomotopy)
@@ -534,28 +556,30 @@ function batch_eval_and_jac!(W::BatchWorkspace, H::ToricHomotopy)
     mvar = tbl.monom_var
     w_jet = sc.w_jet
 
-    @inbounds for i = 1:tbl.n
+    @inbounds for i in 1:tbl.n
         acc = zero(ComplexVec8)
         t_lo = Int(eq_ptr[i])
         t_hi = Int(eq_ptr[i + 1]) - 1
-        for t = t_lo:t_hi
+        for t in t_lo:t_hi
             wt = w_jet[1, t]
             uid = Int(t_mon[t])
             acc = acc + wt * m_val[uid]
             s_lo = Int(mptr[uid])
             s_hi = Int(mptr[uid + 1]) - 1
-            for slot = s_lo:s_hi
+            for slot in s_lo:s_hi
                 j = Int(mvar[slot])
                 U8[i, j] = U8[i, j] + wt * m_dval[slot]
             end
         end
         u8[i] = acc
     end
-    nothing
+    return nothing
 end
 
-function batch_taylor!(W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
-        incremental::Bool = false) where {K}
+function batch_taylor!(
+        W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
+        incremental::Bool = false
+    ) where {K}
     sc = H.batch::_ToricScratch{ComplexVec8}
     tbl = H.table
     _taylor_unique_monomials!(sc, Val(K), tbl, tx.data)
@@ -565,28 +589,33 @@ function batch_taylor!(W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
     m_jet = sc.m_jet
     w_jet = sc.w_jet
 
-    @inbounds for i = 1:tbl.n
+    @inbounds for i in 1:tbl.n
         acc = zero(ComplexVec8)
         t_lo = Int(eq_ptr[i])
         t_hi = Int(eq_ptr[i + 1]) - 1
-        for t = t_lo:t_hi
+        for t in t_lo:t_hi
             uid = Int(t_mon[t])
             if K == 1
                 acc = acc + w_jet[2, t] * m_jet[1, uid]
             elseif K == 2
-                acc = acc + (w_jet[1, t] * m_jet[3, uid] +
-                    w_jet[2, t] * m_jet[2, uid] + w_jet[3, t] * m_jet[1, uid])
+                acc = acc + (
+                    w_jet[1, t] * m_jet[3, uid] +
+                        w_jet[2, t] * m_jet[2, uid] + w_jet[3, t] * m_jet[1, uid]
+                )
             else
-                acc = acc + (w_jet[1, t] * m_jet[4, uid] + w_jet[2, t] * m_jet[3, uid] +
-                    w_jet[3, t] * m_jet[2, uid] + w_jet[4, t] * m_jet[1, uid])
+                acc = acc + (
+                    w_jet[1, t] * m_jet[4, uid] + w_jet[2, t] * m_jet[3, uid] +
+                        w_jet[3, t] * m_jet[2, uid] + w_jet[4, t] * m_jet[1, uid]
+                )
             end
         end
         u8[i] = acc
     end
-    nothing
+    return nothing
 end
 
 @inline _has_reuse_homotopy_eval(::ToricHomotopy) = true
-_start_data(H::ToricHomotopy) = (:toric, H.table, H.cell_c_hat, H.cell_m_hat,
-    H.cell_ρ, H.cell_e, H.has_cell_gauge, H.cell_of_path, _checkpoint_hash(H.F_generic.system))
-
+_start_data(H::ToricHomotopy) = (
+    :toric, H.table, H.cell_c_hat, H.cell_m_hat,
+    H.cell_ρ, H.cell_e, H.has_cell_gauge, H.cell_of_path, _checkpoint_hash(H.F_generic.system),
+)

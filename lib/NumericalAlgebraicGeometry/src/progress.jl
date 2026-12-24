@@ -5,7 +5,9 @@ _finish_progress_mode!(::Val{:pseudo_witness}, D) = _finish_pseudo_witness_progr
 function _finish_progress_mode!(::Val{:geometry}, D)
     report = diagnose(D)
     issues = [e.reason for e in report.events if e.outcome === :unresolved]
-    _progress(:finish; status = report.status, issues = length(issues), reasons = unique(issues),
-        witnesses = sum(degree, D.sets; init = 0), components = length(D.components))
-    D
+    _progress(
+        :finish; status = report.status, issues = length(issues), reasons = unique(issues),
+        witnesses = sum(degree, D.sets; init = 0), components = length(D.components)
+    )
+    return D
 end

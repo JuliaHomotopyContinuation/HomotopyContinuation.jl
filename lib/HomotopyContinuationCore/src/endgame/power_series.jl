@@ -1,4 +1,4 @@
-const PATCH_CANCEL_TOL = 1e-3
+const PATCH_CANCEL_TOL = 1.0e-3
 
 @inline function _patch_cancelled(a::Vector{ComplexF64}, x::AbstractVector)
     s = zero(ComplexF64)
@@ -8,7 +8,7 @@ const PATCH_CANCEL_TOL = 1e-3
         s += t
         abssum += abs(t)
     end
-    abs(1.0 + s) < PATCH_CANCEL_TOL * abssum
+    return abs(1.0 + s) < PATCH_CANCEL_TOL * abssum
 end
 
 # Deterministically construct a scale-invariant safe patch aligned constructively with `x`
@@ -16,7 +16,7 @@ end
 @noinline function _safe_patch(E::Endgame, x::AbstractVector)
     n = length(E.σ)
     a_safe = Vector{ComplexF64}(undef, n)
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         mag = (1 + i / (2n)) / n / E.σ[i]
         xi = ComplexF64(x[i])
         axi = abs(xi)
@@ -26,14 +26,16 @@ end
             a_safe[i] = E.a[i]
         end
     end
-    a_safe
+    return a_safe
 end
 
 # Z = (z₀, z₀ u) with u = x ./ σ and z₀ = 1 / (1 + a·x), and dZ/dc from ẋ = dx/dc.
 # Dimensionless: |z₀| / ‖Z‖∞ = 1 / max(1, ‖x ./ σ‖∞), so the infinity test compares
 # |xᵢ / σᵢ| with `infinity_threshold` (not the raw size of x).
-function projective_dd(E::Endgame, x::AbstractVector{ComplexDF64},
-        ẋ::AbstractVector{ComplexDF64}, a_patch::Vector{ComplexF64} = E.a)
+function projective_dd(
+        E::Endgame, x::AbstractVector{ComplexDF64},
+        ẋ::AbstractVector{ComplexDF64}, a_patch::Vector{ComplexF64} = E.a
+    )
     σ = E.σ
     s = zero(ComplexDF64)
     ds = zero(ComplexDF64)
@@ -49,12 +51,12 @@ function projective_dd(E::Endgame, x::AbstractVector{ComplexDF64},
     dZ = Vector{ComplexDF64}(undef, n + 1)
     Z[1] = z₀
     dZ[1] = dz₀
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         invσ = inv(Float64x2(σ[i]))
         Z[i + 1] = z₀ * x[i] * invσ
         dZ[i + 1] = (dz₀ * x[i] + z₀ * ẋ[i]) * invσ
     end
-    (Z, dZ)
+    return (Z, dZ)
 end
 
 # the affine point of a projective estimate (preserves DD ratio accuracy before rounding)
@@ -66,23 +68,23 @@ affine(E::Endgame, Z) =
 function hermite(s, X, D, s₀)
     N = 2 * length(s)
     T = promote_type(eltype(X[1]), eltype(D[1]), typeof(s₀))
-    z = [s[(j+1)÷2] for j = 1:N]
+    z = [s[(j + 1) ÷ 2] for j in 1:N]
     out = Vector{T}(undef, length(X[1]))
     coef = Vector{T}(undef, N)
     @inbounds for i in eachindex(out)
-        for j = 1:N
-            coef[j] = X[(j+1)÷2][i]
+        for j in 1:N
+            coef[j] = X[(j + 1) ÷ 2][i]
         end
-        for l = 1:N-1, j = N:-1:l+1
-            coef[j] = l == 1 && iseven(j) ? D[j÷2][i] : (coef[j] - coef[j-1]) / (z[j] - z[j-l])
+        for l in 1:(N - 1), j in N:-1:(l + 1)
+            coef[j] = l == 1 && iseven(j) ? D[j ÷ 2][i] : (coef[j] - coef[j - 1]) / (z[j] - z[j - l])
         end
         v = coef[N]
-        for j = N-1:-1:1
+        for j in (N - 1):-1:1
             v = coef[j] + (s₀ - z[j]) * v
         end
         out[i] = v
     end
-    out
+    return out
 end
 
 function s_of_dd(c::Float64, m::Int)
@@ -92,22 +94,24 @@ function s_of_dd(c::Float64, m::Int)
     s = Float64x2(c^(1 / m))
     inv_m = inv(Float64x2(m))
     # 2 Newton steps for s^m = c lift 53-bit seed to full 106-bit accuracy
-    for _ = 1:2
+    for _ in 1:2
         sm1 = s^(m - 1)
         s = s - (sm1 * s - c_dd) * inv_m / sm1
     end
-    s
+    return s
 end
 function dds_dd(dZ::Vector{ComplexDF64}, c::Float64, m::Int, s::Float64x2)
     scale = (Float64x2(m) * Float64x2(c)) / s
-    ComplexDF64[dZ[i] * scale for i in eachindex(dZ)]
+    return ComplexDF64[dZ[i] * scale for i in eachindex(dZ)]
 end
 
 # For the winding test there are always two Hermite nodes. Use the same
 # divided differences and nested evaluation as hermite, one coordinate at
 # a time. This avoids allocating node, coefficient and prediction vectors.
-function _winding_error!(work::Vector{ComplexDF64}, cs::Vector{Float64}, Zs::Vector{Vector{ComplexDF64}},
-        dZs::Vector{Vector{ComplexDF64}}, j::Int, Δ::Int, μ::Int)
+function _winding_error!(
+        work::Vector{ComplexDF64}, cs::Vector{Float64}, Zs::Vector{Vector{ComplexDF64}},
+        dZs::Vector{Vector{ComplexDF64}}, j::Int, Δ::Int, μ::Int
+    )
     a, b = j - 2 * Δ, j - Δ
     s₁, s₂, s = s_of_dd(cs[a], μ), s_of_dd(cs[b], μ), s_of_dd(cs[j], μ)
     h = s₂ - s₁
@@ -124,16 +128,18 @@ function _winding_error!(work::Vector{ComplexDF64}, cs::Vector{Float64}, Zs::Vec
         pred = x[i] + t₁ * (d₁ + t₁ * (c₂ + t₂ * c₃))
         work[i] = pred - z[i]
     end
-    Float64(maximum(abs, work))
+    return Float64(maximum(abs, work))
 end
 
-function _hermite_dd_eval(cs::Vector{Float64}, Xs::Vector{Vector{ComplexDF64}},
-        dXs::Vector{Vector{ComplexDF64}}, idxs, μ::Int, s_target::Float64x2)
+function _hermite_dd_eval(
+        cs::Vector{Float64}, Xs::Vector{Vector{ComplexDF64}},
+        dXs::Vector{Vector{ComplexDF64}}, idxs, μ::Int, s_target::Float64x2
+    )
     s_nodes = Float64x2[s_of_dd(cs[i], μ) for i in idxs]
     D_nodes = [dds_dd(dXs[i], cs[i], μ, s_nodes[k]) for (k, i) in enumerate(idxs)]
-    hermite(s_nodes, [Xs[i] for i in idxs], D_nodes, s_target)
+    return hermite(s_nodes, [Xs[i] for i in idxs], D_nodes, s_target)
 end
-reldiff(a, b) = Float64(maximum(abs, a .- b) / max(maximum(abs, a), 1e-300))
+reldiff(a, b) = Float64(maximum(abs, a .- b) / max(maximum(abs, a), 1.0e-300))
 
 # Adaptive radial stride for winding μ across `L` samples and `n_steps` intervals:
 # Δk = clamp(cld(μ, 8), 1, (L - 1) ÷ n_steps) keeps λ^{Δk/μ} ∈ [0.70, 0.84] up to μ ≤ 128.
@@ -144,9 +150,11 @@ reldiff(a, b) = Float64(maximum(abs, a .- b) / max(maximum(abs, a), 1e-300))
 # Combines (1) cRATIO logarithmic derivative ratios ρ → k₁/m AND (2) coordinate decay slope
 # denominators α_i = log(|x_i(c_k)|/|x_i(c_{k-1})|) / log(λ) (including pairwise lcm),
 # returning `(candidates::Vector{Int}, α_max::Float64)` where `α_max` informs Hermite order.
-function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
+function _propose_high_winding_candidates(
+        E::Endgame, cs::Vector{Float64},
         xs_dd::Vector{Vector{ComplexDF64}}, dxs_dd::Vector{Vector{ComplexDF64}},
-        max_w::Int)
+        max_w::Int
+    )
     L = length(cs)
     (L ≥ 5 && max_w > WINDING_BASE) || return (Int[], 0.0)
     σ = E.σ
@@ -167,7 +175,7 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
             a > num && (num = a)
             b > den && (den = b)
         end
-        (den > 0.0 && isfinite(num) && isfinite(den)) ? num / den : NaN
+        return (den > 0.0 && isfinite(num) && isfinite(den)) ? num / den : NaN
     end
 
     ρ = _rho_at(L)
@@ -182,7 +190,7 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
                 (WINDING_BASE < μ ≤ max_w && !(μ in extra)) && push!(extra, μ)
             end
         end
-        for k1 = 1:5
+        for k1 in 1:5
             μ0 = round(Int, k1 / ρ)
             if k1 == 1
                 for δ in (-1, 0, 1)
@@ -200,7 +208,7 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
     logλ = log(cs[L] / cs[L - 1])
     if isfinite(logλ) && logλ < -0.1
         uniform = true
-        for j = (L - 3):L
+        for j in (L - 3):L
             if abs(log(cs[j] / cs[j - 1]) - logλ) > 0.05 * abs(logλ)
                 uniform = false
                 break
@@ -215,7 +223,7 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
                 a2 = Float64(abs(xs_dd[L - 2][i]))
                 a3 = Float64(abs(xs_dd[L - 1][i]))
                 a4 = Float64(abs(xs_dd[L][i]))
-                if a0 > 0.0 && a1 > 0.0 && a2 > 0.0 && a3 > 0.0 && a4 > 1e-12 * σi &&
+                if a0 > 0.0 && a1 > 0.0 && a2 > 0.0 && a3 > 0.0 && a4 > 1.0e-12 * σi &&
                         a4 < 0.96 * a0
                     α1 = log(a1 / a0) / logλ
                     α2 = log(a2 / a1) / logλ
@@ -234,7 +242,7 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
                             end
                         end
                         if α4 < 0.3
-                            for k1 = 1:8
+                            for k1 in 1:8
                                 μ0 = round(Int, k1 / α4)
                                 if WINDING_BASE < μ0 ≤ max_w &&
                                         abs(α4 * μ0 - k1) ≤ 0.03 && !(μ0 in extra)
@@ -246,7 +254,7 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
                 end
             end
             # Pairwise lcm across coordinate denominators (e.g. c^{1/5}, c^{1/7} -> m = 35)
-            for a = 1:length(dens), b = (a + 1):length(dens)
+            for a in 1:length(dens), b in (a + 1):length(dens)
                 L_ab = lcm(dens[a], dens[b])
                 if WINDING_BASE < L_ab ≤ max_w && !(L_ab in extra)
                     push!(extra, L_ab)
@@ -257,16 +265,18 @@ function _propose_high_winding_candidates(E::Endgame, cs::Vector{Float64},
 
     sort!(extra)
     length(extra) > 12 && resize!(extra, 12)
-    (extra, α_max)
+    return (extra, α_max)
 end
 
 # Unified Adaptive-Stride DD Hermite high-winding estimator for μ ∈ (WINDING_BASE, max_w]:
 # Subsamples `cs[L - K*Δk : Δk : L]` with `Δk = clamp(cld(μ, 8), 1, (L - 1) ÷ K)` so
 # `λ^{Δk/μ} ∈ [0.70, 0.84]` stays well-conditioned up to μ ≤ 128, and returns true integer
 # winding `m_hi` (replacing both `_cratio_high_winding_check` and `_power_law_singular_limit`).
-function _adaptive_stride_high_winding(E::Endgame, cs::Vector{Float64},
+function _adaptive_stride_high_winding(
+        E::Endgame, cs::Vector{Float64},
         xs_dd::Vector{Vector{ComplexDF64}}, dxs_dd::Vector{Vector{ComplexDF64}},
-        x::Vector{ComplexF64}, c::Float64, max_w::Int; tol::Float64 = E.options.tol)
+        x::Vector{ComplexF64}, c::Float64, max_w::Int; tol::Float64 = E.options.tol
+    )
     EXTENDED_TRACKING || return nothing  # This refinement requires a 106-bit tracker.
     L = length(cs)
     (L ≥ 5 && max_w > WINDING_BASE) || return nothing
@@ -277,7 +287,7 @@ function _adaptive_stride_high_winding(E::Endgame, cs::Vector{Float64},
         isfinite(ai) || return nothing
         ai > x_scale && (x_scale = ai)
     end
-    x_scale < 1e4 || return nothing
+    x_scale < 1.0e4 || return nothing
 
     @endgame_route E high_winding
     extra, α_max = _propose_high_winding_candidates(E, cs, xs_dd, dxs_dd, max_w)
@@ -294,11 +304,11 @@ function _adaptive_stride_high_winding(E::Endgame, cs::Vector{Float64},
             ei = Float64(abs(pred[i] - xs_dd[L][i])) / σ[i]
             ei > em && (em = ei)
         end
-        em
+        return em
     end
 
     min_base = Inf
-    for μ = 1:min(WINDING_BASE, max_w)
+    for μ in 1:min(WINDING_BASE, max_w)
         e = _aff_pred_err(μ, 1)
         e < min_base && (min_base = e)
     end
@@ -317,15 +327,17 @@ function _adaptive_stride_high_winding(E::Endgame, cs::Vector{Float64},
 
     # Upgrade strided nodes to native 106-bit DOUBLE_DOUBLE (cached by sample index `idx`)
     # so both winding disambiguation and s = 0 extrapolation stay clean well past 1e-12.
-    dd_cache = Dict{Int,Tuple{Vector{ComplexDF64},Vector{ComplexDF64}}}()
+    dd_cache = Dict{Int, Tuple{Vector{ComplexDF64}, Vector{ComplexDF64}}}()
     function _get_dd_node(idx::Int)
         haskey(dd_cache, idx) && return dd_cache[idx]
-        L_dd = local_derivative_dd!(E, ComplexF64.(xs_dd[idx]), cs[idx];
-            rung = DOUBLE_DOUBLE, use_buffer = false)
+        L_dd = local_derivative_dd!(
+            E, ComplexF64.(xs_dd[idx]), cs[idx];
+            rung = DOUBLE_DOUBLE, use_buffer = false
+        )
         L_dd === nothing && return nothing
         pair = (L_dd[2], L_dd[3])
         dd_cache[idx] = pair
-        pair
+        return pair
     end
 
     best_d = Inf
@@ -380,8 +392,8 @@ function _adaptive_stride_high_winding(E::Endgame, cs::Vector{Float64},
     (best_idx > 0 && best_d < tol) || return nothing
 
     # Prefer an exact proper divisor if it also agrees within WINDING_TRIAL * best_d
-    noise_dd = 1e-24
-    for idx = 1:(best_idx - 1)
+    noise_dd = 1.0e-24
+    for idx in 1:(best_idx - 1)
         if passing[best_idx] % passing[idx] == 0 &&
                 d_list[idx] ≤ WINDING_TRIAL * best_d + noise_dd
             best_idx = idx
@@ -396,13 +408,15 @@ function _adaptive_stride_high_winding(E::Endgame, cs::Vector{Float64},
     if residual_ratio(E, x_est) > 10 * best_d + RESIDUAL_FLOOR
         return nothing
     end
-    EndgameResult(:singular, x_est, m_hi, best_d, NaN, c, E.steps)
+    return EndgameResult(:singular, x_est, m_hi, best_d, NaN, c, E.steps)
 end
 
-function power_series_endgame(E::Endgame, x, c;
-        ray_cs::Union{Nothing,Vector{Float64}} = nothing,
-        ray_xs::Union{Nothing,Vector{Vector{ComplexF64}}} = nothing,
-        ray_xs_ext::Union{Nothing,Vector{ExtPoint},Vector{Any}} = nothing)
+function power_series_endgame(
+        E::Endgame, x, c;
+        ray_cs::Union{Nothing, Vector{Float64}} = nothing,
+        ray_xs::Union{Nothing, Vector{Vector{ComplexF64}}} = nothing,
+        ray_xs_ext::Union{Nothing, Vector{ExtPoint}, Vector{Any}} = nothing
+    )
     o = E.options
     @endgame_route E power_series
     λ = o.sample_ratio
@@ -436,14 +450,16 @@ function power_series_endgame(E::Endgame, x, c;
     k = 0
     while k < MAX_SAMPLES && E.cost_units < o.max_total_cost
         min_r_eff = (m ≥ 4 && last_seg_steps ≤ 8) ?
-            max(o.min_radius * 1e-16, 1e-30) : o.min_radius
+            max(o.min_radius * 1.0e-16, 1.0e-30) : o.min_radius
         c * λ ≥ min_r_eff || break
         k += 1
         r = seg!(E, E.segment, x, c, c * λ)
         if !is_success(r)
             last_seg_ok = false
-            if ray_cs !== nothing && (!all(isfinite, r.x) ||
-                    any(j -> abs(r.x[j]) > o.chart_blowup_thresh * E.σ[j], eachindex(E.σ)))
+            if ray_cs !== nothing && (
+                    !all(isfinite, r.x) ||
+                        any(j -> abs(r.x[j]) > o.chart_blowup_thresh * E.σ[j], eachindex(E.σ))
+                )
                 push!(ray_cs, c * (1.0 - r.t + r.t * λ))
                 push!(ray_xs, copy(r.x))
                 ray_xs_ext === nothing || push!(ray_xs_ext, r.x_ext)
@@ -453,8 +469,10 @@ function power_series_endgame(E::Endgame, x, c;
         last_seg_steps = r.accepted_steps + r.rejected_steps
         c *= λ
         seg_rung = max(_ENDGAME_RESIDUAL, E.segment.rung[])
-        L = local_derivative_dd!(E, r.x, c; rung = seg_rung,
-            use_buffer = E.segment.rung[] ≥ DOUBLE_DOUBLE)
+        L = local_derivative_dd!(
+            E, r.x, c; rung = seg_rung,
+            use_buffer = E.segment.rung[] ≥ DOUBLE_DOUBLE
+        )
         if L === nothing
             if ray_cs !== nothing
                 push!(ray_cs, c)
@@ -467,7 +485,7 @@ function power_series_endgame(E::Endgame, x, c;
         # Scale-safe rational denominator collapse check on every radial sample (never gated
         # by |x_j| ≤ 1e4 σ_j): catches denominator poles in <15 steps without burning Cauchy.
         if !_polynomial_target(E) && E.denom_state !== nothing && all(isfinite, x) &&
-                is_rational_denom_collapse(E, x; dx_dc = ẋ_dd, c = c, thresh = 1e-4)
+                is_rational_denom_collapse(E, x; dx_dc = ẋ_dd, c = c, thresh = 1.0e-4)
             return EndgameResult(:at_infinity, copy(x), max(m, 1), NaN, NaN, c, E.steps, :rational_pole)
         end
         if ray_cs !== nothing
@@ -479,7 +497,7 @@ function power_series_endgame(E::Endgame, x, c;
         push!(dxs_dd_buf, ẋ_dd)
         if _patch_cancelled(a_patch, x_dd)
             a_patch = _safe_patch(E, x_dd)
-            for idx = 1:(length(xs_dd_buf) - 1)
+            for idx in 1:(length(xs_dd_buf) - 1)
                 Zs[idx], dZs[idx] = projective_dd(E, xs_dd_buf[idx], dxs_dd_buf[idx], a_patch)
             end
             est_prev = nothing
@@ -527,8 +545,8 @@ function power_series_endgame(E::Endgame, x, c;
                 f = finish_attempt(E, x, c)
                 f === nothing || return f
             end
-            try_hi && (m == WINDING_BASE || nstable < 2 || d ≥ 1e-6) || (try_hi = false)
-            worse ≥ 3 && (best[1] < 1e-3 || k ≥ 18) && break
+            try_hi && (m == WINDING_BASE || nstable < 2 || d ≥ 1.0e-6) || (try_hi = false)
+            worse ≥ 3 && (best[1] < 1.0e-3 || k ≥ 18) && break
         elseif m != m_prev
             nstable = 0
             worse = 0
@@ -548,19 +566,21 @@ function power_series_endgame(E::Endgame, x, c;
         R.kind === :failed || return R
     end
     if max_w > WINDING_BASE && length(cs) ≥ 5
-        R_hi = _adaptive_stride_high_winding(E, cs, xs_dd_buf, dxs_dd_buf, x, c, max_w;
-            tol = BEST_AGREEMENT)
+        R_hi = _adaptive_stride_high_winding(
+            E, cs, xs_dd_buf, dxs_dd_buf, x, c, max_w;
+            tol = BEST_AGREEMENT
+        )
         R_hi === nothing || return R_hi
     end
     # exhausted without a converged estimate: a stable positive valuation of z₀ with a
     # decrease of |z₀| / ‖Z‖ by 20× says infinity
     if length(cs) ≥ 4
-        l = [log(Float64(abs(Z[1]) / maximum(abs, Z))) for Z in Zs[end-3:end]]
-        v = [(l[j+1] - l[j]) / log(λ) for j = 1:3]
+        l = [log(Float64(abs(Z[1]) / maximum(abs, Z))) for Z in Zs[(end - 3):end]]
+        v = [(l[j + 1] - l[j]) / log(λ) for j in 1:3]
         if all(>(VALUATION_MIN), v) && maximum(v) - minimum(v) < VALUATION_SPREAD * maximum(v) &&
-           Float64(abs(Zs[end][1]) / maximum(abs, Zs[end])) <
-           VALUATION_DECREASE * Float64(abs(Zs[1][1]) / maximum(abs, Zs[1]))
-            clean_frac_inf = (c * λ < o.min_radius || (c ≤ 1e-9 && d < 1e-4)) &&
+                Float64(abs(Zs[end][1]) / maximum(abs, Zs[end])) <
+                VALUATION_DECREASE * Float64(abs(Zs[1][1]) / maximum(abs, Zs[1]))
+            clean_frac_inf = (c * λ < o.min_radius || (c ≤ 1.0e-9 && d < 1.0e-4)) &&
                 mb > 1 && d < 0.1 &&
                 minimum(v) > 0.05 &&
                 all(vi -> abs(vi - round(vi)) > 0.08, v) &&
@@ -572,9 +592,9 @@ function power_series_endgame(E::Endgame, x, c;
     # On non-polynomial (rational) systems, detect a finite denominator pole D(x) → 0
     # directly before burning Cauchy loops around a pole outside the domain.
     if !_polynomial_target(E) && length(cs) ≥ 4 && all(isfinite, x) &&
-            (c ≤ 1e-4 || !last_seg_ok) &&
-            is_rational_denom_collapse(E, x; dx_dc = dxs_dd_buf[end], c = c, thresh = 1e-4)
+            (c ≤ 1.0e-4 || !last_seg_ok) &&
+            is_rational_denom_collapse(E, x; dx_dc = dxs_dd_buf[end], c = c, thresh = 1.0e-4)
         return EndgameResult(:at_infinity, copy(x), max(mb, 1), NaN, NaN, c, E.steps, :rational_pole)
     end
-    fail(x, c, mb, d)
+    return fail(x, c, mb, d)
 end

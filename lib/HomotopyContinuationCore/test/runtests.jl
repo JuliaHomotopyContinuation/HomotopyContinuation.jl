@@ -12,7 +12,7 @@ end
 HomotopyContinuationCore._endpoint_copy!(sink::_CoreTestBatchSink, k, x) = (sink.endpoints[k] = copy(x))
 function HomotopyContinuationCore._emit_done!(sink::_CoreTestBatchSink, k::Int, r::PathResult)
     sink.results[k] = r
-    nothing
+    return nothing
 end
 
 const CORE_TEST_FILES = [

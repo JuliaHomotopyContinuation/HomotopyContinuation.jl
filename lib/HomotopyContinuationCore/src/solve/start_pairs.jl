@@ -18,7 +18,7 @@ Base.show(io::IO, p::_StartPaths) = show(io, p.source)
 Base.show(io::IO, ::MIME"text/plain", p::_StartPaths) = show(io, p.source)
 function Base.getindex(p::_StartPaths, i::Int)
     checkbounds(p, i)
-    _StartPath(p.source, i)
+    return _StartPath(p.source, i)
 end
 Base.broadcastable(S::Solver) = Ref(S)
 function track(S::Solver, p::_StartPath)
@@ -26,22 +26,22 @@ function track(S::Solver, p::_StartPath)
         throw(ArgumentError("start belongs to a different solver"))
     r = only(_solve_reusing(S; path_range = p.index:p.index).records)
     r.start = p.index
-    r
+    return r
 end
 function track(S::Solver, x::AbstractVector)
     isnothing(S.ab_initio) || throw(ArgumentError("use a start from solver_startsolutions"))
-    only(solve(S, [x]; progress = false).records)
+    return only(solve(S, [x]; progress = false).records)
 end
 
 function start_parameters!(S::Solver, p)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     retarget_homotopy!(S.base_H, p, S.base_H.q)
-    S
+    return S
 end
 function target_parameters!(S::Solver, q)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     retarget_homotopy!(S.base_H, S.base_H.p, q)
-    S
+    return S
 end
 
 """
@@ -51,19 +51,25 @@ Return a reusable solver and its starts. Use `track.(solver, starts)` for
 individual paths. Keep each indexed start with its solver. For parameter
 tracking, supply the initial fiber in `generic_parameters`.
 """
-function solver_startsolutions(F::_StartSystemInput, alg::AbstractStartSystemAlgorithm;
+function solver_startsolutions(
+        F::_StartSystemInput, alg::AbstractStartSystemAlgorithm;
         generic_parameters = nothing, target_parameters = nothing, projective = :auto,
         seed = nothing, variable_groups = nothing, only_non_zero = false,
-        only_torus = only_non_zero, show_progress = false, kwargs...)
+        only_torus = only_non_zero, show_progress = false, kwargs...
+    )
     sys = _unwrap_modelkit_system(F)
     patched = _projective_input(sys, variable_groups, seed, projective)
     fixed = length(patched) - length(sys)
     if !isnothing(generic_parameters)
-        R = solve(sys, alg; target_parameters = generic_parameters, seed, projective,
-            variable_groups, only_torus, show_progress, kwargs...)
-        S = Solver(sys, alg; eager_bootstrap = false, start_parameters = generic_parameters,
+        R = solve(
+            sys, alg; target_parameters = generic_parameters, seed, projective,
+            variable_groups, only_torus, show_progress, kwargs...
+        )
+        S = Solver(
+            sys, alg; eager_bootstrap = false, start_parameters = generic_parameters,
             seed, projective, variable_groups,
-            target_parameters = something(target_parameters, generic_parameters), kwargs...)
+            target_parameters = something(target_parameters, generic_parameters), kwargs...
+        )
         return S, solutions(R)
     end
     target = _specialize_parameters(patched, target_parameters)
@@ -75,16 +81,20 @@ function solver_startsolutions(F::_StartSystemInput, alg::AbstractStartSystemAlg
     square = m > n && (_prefers_degree_squaring(mode) || fixed > 0) ?
         square_up(target; mode = :degree, fixed, seed) : nothing
     opts = _solve_options(; kwargs...)
-    S = _build_nonparametric_solver(target, mode; variable_groups,
-        seed, only_torus, tearing = :none, square, opts...)
-    S, _StartPaths(S.ab_initio.starts)
+    S = _build_nonparametric_solver(
+        target, mode; variable_groups,
+        seed, only_torus, tearing = :none, square, opts...
+    )
+    return S, _StartPaths(S.ab_initio.starts)
 end
 solver_startsolutions(rows::AbstractVector{<:Symbolic}, alg::AbstractStartSystemAlgorithm; kwargs...) =
     solver_startsolutions(System(rows), alg; kwargs...)
-solver_startsolutions(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
-        alg::AbstractStartSystemAlgorithm;
-        parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
-        variable_groups = nothing, kwargs...) =
+solver_startsolutions(
+    rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
+    alg::AbstractStartSystemAlgorithm;
+    parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
+    variable_groups = nothing, kwargs...
+) =
     solver_startsolutions(System(rows; parameters, variables, variable_groups), alg; kwargs...)
 total_degree(F; kwargs...) = solver_startsolutions(F, TotalDegree(); kwargs...)
 
@@ -103,15 +113,17 @@ struct SliceSolver{T}
     target::LinearSubspace
 end
 Base.broadcastable(S::SliceSolver) = Ref(S)
-function solver_startsolutions(G::Slice, F::Slice, alg::AbstractStartSystemAlgorithm;
-        intrinsic = :auto, seed = nothing, kwargs...)
+function solver_startsolutions(
+        G::Slice, F::Slice, alg::AbstractStartSystemAlgorithm;
+        intrinsic = :auto, seed = nothing, kwargs...
+    )
     G.system === F.system || throw(ArgumentError("slice moves require the same system"))
     H = linear_subspace_homotopy(F.system, G.subspace, F.subspace; intrinsic, rng = Random.Xoshiro(seed))
     R = solve(G.system, alg; target_subspace = G.subspace, seed, kwargs...)
     opts = _solve_options(; kwargs...)
     t_opts = get(opts, :options, nothing)
     T = isnothing(t_opts) ? Tracker(H) : Tracker(H; options = t_opts)
-    SliceSolver([(; tracker = T)], F.subspace), solutions(R)
+    return SliceSolver([(; tracker = T)], F.subspace), solutions(R)
 end
 function track(S::SliceSolver, x::AbstractVector)
     T = only(S.trackers).tracker
@@ -122,13 +134,17 @@ function track(S::SliceSolver, x::AbstractVector)
         r = track(T, start_coordinates(H, x))
         x_ext = r.x_ext === nothing ? nothing : target_extrinsic(H, r.x_ext)
         x_f64 = x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(x_ext)
-        PathResult(r.status, x_f64, r.t, r.accuracy,
+        PathResult(
+            r.status, x_f64, r.t, r.accuracy,
             r.accepted_steps, r.rejected_steps, r.factorizations, r.solves, x_ext,
-            r.reason, r.cost_units, r.chk_t, nothing)
+            r.reason, r.cost_units, r.chk_t, nothing
+        )
     end
     ok = is_success(r_amb)
-    PathRecord(1, r_amb.status, copy(r_amb.x), 1, PathResult[r_amb], :none,
-        ok ? :regular : :failed, ok ? 1 : 0, 0, nothing, r_amb.x_ext)
+    return PathRecord(
+        1, r_amb.status, copy(r_amb.x), 1, PathResult[r_amb], :none,
+        ok ? :regular : :failed, ok ? 1 : 0, 0, nothing, r_amb.x_ext
+    )
 end
 
 
@@ -141,8 +157,8 @@ _slice_system(F) = _unwrap_modelkit_system(F)
 
 Return the system with the equations of `F` and the linear equations of `L`.
 """
-Base.intersect(F::Union{System,InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
-Base.intersect(L::LinearSubspace, F::Union{System,InterpretedSystem}) = F ∩ L
+Base.intersect(F::Union{System, InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
+Base.intersect(L::LinearSubspace, F::Union{System, InterpretedSystem}) = F ∩ L
 is_real(S::Slice) = is_real(_slice_system(S.system)) && isreal(S.subspace.A) && isreal(S.subspace.b)
 certify(S::Slice, points; kwargs...) =
     certify(_sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)

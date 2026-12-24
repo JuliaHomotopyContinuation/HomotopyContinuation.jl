@@ -1,4 +1,3 @@
-
 @testset "Tracking limits on regular fibers and in the endgame" begin
     @var x p
     F = System([x^2 - p], [x], [p])
@@ -46,8 +45,10 @@
     @test MonodromyHomotopy._monodromy_tracker_options(MonodromyOptions(options = custom)) === custom
     @test_throws ArgumentError MonodromyOptions(options = TrackerOptions(mode = :endgame_sampler))
     @test_throws ArgumentError MonodromyOptions(endgame = EndgameOptions())
-    eo = EndgameOptions(finish_budget = 11, segment_budget = 13, confirm_budget = 17,
-        max_dd_steps = 5, max_qd_steps = 3, max_cost_units = 97)
+    eo = EndgameOptions(
+        finish_budget = 11, segment_budget = 13, confirm_budget = 17,
+        max_dd_steps = 5, max_qd_steps = 3, max_cost_units = 97
+    )
     E = Endgame(H, starts; options = custom, endgame = eo)
     @test limits(E.tracker.options) == (1, 1, 1, 1)
     for (tracker, cap) in ((E.finish, 11), (E.segment, 13), (E.confirm, 17))
@@ -59,8 +60,10 @@
         @test is_complete(R) && R.endgame === nothing
         @test all(r -> isnothing(r.endgame) && r.kind === :none, R.records)
         @test all(r -> only(r.attempts).t == 1, R.records)
-        MR = monodromy_solve(F, starts, [1]; endgame, graph = :petal, expected = 2,
-            seed = 41, workers = 1)
+        MR = monodromy_solve(
+            F, starts, [1]; endgame, graph = :petal, expected = 2,
+            seed = 41, workers = 1
+        )
         @test is_complete(MR) && nsolutions(MR) == 2
     end
     R = solve(H, starts; endgame = false, options = custom, retrack = (), verify = :none)
@@ -71,7 +74,7 @@
     # Keep the trust region fixed so that only the limits change.
     G = System([(x - 10) * (x^2 - p)], [x], [p])
     Hmix = ParameterHomotopy(G, [1.0], [64.0])
-    slow(o) = HomotopyContinuationCore.with_options(o; β_τ = 8e-4)
+    slow(o) = HomotopyContinuationCore.with_options(o; β_τ = 8.0e-4)
     short = slow(HomotopyContinuationCore.first_pass_options(:fast))
     long = slow(MonodromyHomotopy._monodromy_tracker_options(MonodromyOptions()))
     stop = track(Tracker(Hmix; options = short), starts[1])
@@ -83,8 +86,10 @@
     # A budget increase can help the slow path. Repeating the constant
     # paths with the same numerical settings cannot resolve their conflict.
     @test is_success(track(Tracker(Hmix; options = short), [10.0]))
-    R = solve(Hmix, [[10.0], [10.0], [1.0]]; options = short, retrack = (long,),
-        endgame = false, verify = :none, detours = :none, certify = :none)
+    R = solve(
+        Hmix, [[10.0], [10.0], [1.0]]; options = short, retrack = (long,),
+        endgame = false, verify = :none, detours = :none, certify = :none
+    )
     @test R.conflicts == [[1, 2]]
     @test [length(r.attempts) for r in R.records] == [1, 1, 2]
     @test is_success(R.records[3]) && only(R.records[3].x) ≈ 8

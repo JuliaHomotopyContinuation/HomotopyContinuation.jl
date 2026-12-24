@@ -19,19 +19,19 @@ PrecompileTools.@setup_workload begin
     r2 = p0[2]^(1 / 3)
     ω = cis(2π / 3)
     starts8 = Vector{ComplexF64}[
-        ComplexF64[r1 * ω^i, r2 * ω^j] for i = 0:2 for j = 0:2
+        ComplexF64[r1 * ω^i, r2 * ω^j] for i in 0:2 for j in 0:2
     ][1:8]
 
     q0 = ComplexF64[1.0, 1.0]
     q1 = ComplexF64[1.05 + 0.02im, 0.96 - 0.03im]
     z0 = ones(ComplexF64, 6)
-    starts6 = Vector{ComplexF64}[copy(z0) for _ = 1:8]
+    starts6 = Vector{ComplexF64}[copy(z0) for _ in 1:8]
 
     p3_0 = ComplexF64[1.0 + 0.1im, 1.0 - 0.1im, 1.2 + 0.05im]
     p3_1 = ComplexF64[1.2 - 0.2im, 0.8 + 0.15im, 0.9 - 0.1im]
     starts8_od = Vector{ComplexF64}[
         ComplexF64[s1 * sqrt(p3_0[1]), s2 * sqrt(p3_0[2]), s3 * sqrt(p3_0[3])]
-        for s1 in (-1, 1) for s2 in (-1, 1) for s3 in (-1, 1)
+            for s1 in (-1, 1) for s2 in (-1, 1) for s3 in (-1, 1)
     ]
 
     PrecompileTools.@compile_workload begin
@@ -77,7 +77,7 @@ PrecompileTools.@setup_workload begin
         S5 = ModelKit.System(
             ModelKit.Expression[
                 _dp[i] * _dx[i] * _dx[mod1(i + 1, 5)]^2 - 1.1 * _dx[i] +
-                sum(_dx[j] for j = 1:5) for i = 1:5
+                    sum(_dx[j] for j in 1:5) for i in 1:5
             ],
             _dx,
             _dp,

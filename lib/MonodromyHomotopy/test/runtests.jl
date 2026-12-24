@@ -11,11 +11,11 @@ struct _MonodromyDenseTag
 end
 function HomotopyContinuationCore.factorization_workspace(tag::_MonodromyDenseTag, H, default)
     work = zeros(ComplexF64, size(H))
-    HomotopyContinuationCore.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
+    return HomotopyContinuationCore.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
 end
 function HomotopyContinuationCore.factorize_jacobian!(w::HomotopyContinuationCore.FactorizationWorkspace{_MonodromyDenseTag}, J)
     Threads.atomic_add!(w.tag.calls, 1)
-    lu!(copyto!(w.data, J); check = false)
+    return lu!(copyto!(w.data, J); check = false)
 end
 
 const MONODROMY_TEST_FILES = [

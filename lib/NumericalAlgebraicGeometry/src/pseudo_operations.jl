@@ -25,21 +25,25 @@ function _product_slice_system(PW::PseudoWitnessSet, rng::Random.AbstractRNG)
     a_f = [_aux(Symbol(:_pw_fa_, i, :_, j), vars) for j in 1:n for i in 1:f]
     b_f = [_aux(Symbol(:_pw_fb_, i), vars) for i in 1:f]
     eq_fib = Expression[sum(a_f[(j - 1) * f + i] * vars[j] for j in 1:n) - b_f[i] for i in 1:f]
-    InterpretedSystem(System([eq_src; eq_im; eq_fib], vars, [im_params; a_f; b_f]))
+    return InterpretedSystem(System([eq_src; eq_im; eq_fib], vars, [im_params; a_f; b_f]))
 end
 
 _product_params(M::LinearSubspace, N::LinearSubspace) =
     [_subspace_to_params(M); codim(N) == 0 ? ComplexF64[] : _subspace_to_params(N)]
 
 # Copy a pseudo-witness set and replace some fields.
-function _pw_with(PW::PseudoWitnessSet; image_slice = PW.image_slice, fiber_slice = PW.fiber_slice,
+function _pw_with(
+        PW::PseudoWitnessSet; image_slice = PW.image_slice, fiber_slice = PW.fiber_slice,
         images = PW.images, lifts = PW.lifts, fiber_degree = PW.fiber_degree,
         certification = PW.certification, image_boxes = PW.image_boxes, coverage = PW.coverage,
         trace_status = PW.trace_status, trace_error = PW.trace_error, square = PW.square,
-        reports = PW.reports)
-    PseudoWitnessSet(PW.system, PW.support, PW.map, PW.source_dim, PW.image_dim, PW.fiber_dim,
+        reports = PW.reports
+    )
+    return PseudoWitnessSet(
+        PW.system, PW.support, PW.map, PW.source_dim, PW.image_dim, PW.fiber_dim,
         image_slice, fiber_slice, images, lifts, PW.lift_mode, fiber_degree, certification,
-        image_boxes, coverage, trace_status, trace_error, square, reports)
+        image_boxes, coverage, trace_status, trace_error, square, reports
+    )
 end
 
 """
@@ -49,9 +53,11 @@ Track the lifts of `PW` to the image slice `M` (and the fiber slice `N`) and
 return the pseudo-witness set on the new slice. The slice keeps the product form
 π⁻¹(M) ∩ N. Every lift needs a regular endpoint, otherwise an error is thrown.
 """
-function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::LinearSubspace = PW.fiber_slice;
+function move_slice(
+        PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::LinearSubspace = PW.fiber_slice;
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1.0e-8
+    )
     ambient_dim(M) == target_dim(PW) && codim(M) == PW.image_dim ||
         throw(DimensionMismatch("expected an image slice of codimension $(PW.image_dim) in ℂ^$(target_dim(PW))"))
     codim(fiber_slice) == PW.fiber_dim ||
@@ -69,21 +75,26 @@ function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::Linear
     C = certify(F, pts, p1; workers)
     imgs, glifts, _, boxes, _, ambiguous, _ =
         _group_projected_points(PW.map, pts, dd, trues(length(pts)), certificates(C); tol, workers)
-    length(imgs) == degree(PW) || throw(ArgumentError(
-        "the moved lifts have $(length(imgs)) distinct images, expected $(degree(PW))"))
+    length(imgs) == degree(PW) || throw(
+        ArgumentError(
+            "the moved lifts have $(length(imgs)) distinct images, expected $(degree(PW))"
+        )
+    )
     cnts = length.(glifts)
     fdeg = PW.lift_mode === :all_lifts && allequal(cnts) ? first(cnts) : PW.fiber_degree
-    _pw_with(PW; image_slice = M, fiber_slice, images = imgs, lifts = glifts, fiber_degree = fdeg,
+    return _pw_with(
+        PW; image_slice = M, fiber_slice, images = imgs, lifts = glifts, fiber_degree = fdeg,
         certification = C, image_boxes = boxes, square = nothing,
         coverage = ambiguous ? :partial : PW.coverage,
-        reports = [PW.reports; (; stage = :move_slice, ambiguous_grouping = ambiguous)])
+        reports = [PW.reports; (; stage = :move_slice, ambiguous_grouping = ambiguous)]
+    )
 end
 
 function _random_slice(PW::PseudoWitnessSet, rng)
     M = rand_subspace(target_dim(PW); codim = PW.image_dim, rng)
     N = PW.fiber_dim == 0 ? PW.fiber_slice :
         rand_subspace(source_dim(PW.map); codim = PW.fiber_dim, rng)
-    (M, N)
+    return (M, N)
 end
 
 """
@@ -100,19 +111,23 @@ struct _ProductSlices <: _SliceFamily
     d::Int
     f::Int
 end
-_ProductSlices(PW::PseudoWitnessSet, rng) = _ProductSlices(PW.map, _product_slice_system(PW, rng),
-    source_dim(PW.map), target_dim(PW), PW.image_dim, PW.fiber_dim)
+_ProductSlices(PW::PseudoWitnessSet, rng) = _ProductSlices(
+    PW.map, _product_slice_system(PW, rng),
+    source_dim(PW.map), target_dim(PW), PW.image_dim, PW.fiber_dim
+)
 
 _slice_system(fam::_ProductSlices, F_orig, rng) = fam.system
 _slice_trace_indices(fam::_ProductSlices) = (fam.d * fam.m + 1):(fam.d * (fam.m + 1))
 function _slice_sample(fam::_ProductSlices, scale, rng)
     p_im = _subspace_to_params(_sample_scaled_subspace(fam.m, fam.d, scale, rng))
     fam.f == 0 && return p_im
-    [p_im; _subspace_to_params(_sample_scaled_subspace(fam.n, fam.f, scale, rng))]
+    return [p_im; _subspace_to_params(_sample_scaled_subspace(fam.n, fam.f, scale, rng))]
 end
 _slice_trace_point(fam::_ProductSlices, x) = fam.map(x)
-_slice_key(fam::_ProductSlices) = (:product_slices, fam.d, fam.f,
-    _checkpoint_hash(_extract_modelkit_system(fam.system)))
+_slice_key(fam::_ProductSlices) = (
+    :product_slices, fam.d, fam.f,
+    _checkpoint_hash(_extract_modelkit_system(fam.system)),
+)
 _slice_loop_template(::_ProductSlices, F_orig, F_slice, p0, rng) = nothing
 # A single lift passes the trace test only on a linear image component. Accept it only
 # after the early loops, as for curved witness sets.
@@ -131,67 +146,88 @@ _equations(X::_LiftSet) = X.PW.support
 
 function _slice_data(X::_LiftSet, rng)
     family = _ProductSlices(X.PW, rng)
-    (; family, F = family.system, p0 = _product_params(X.PW.image_slice, X.PW.fiber_slice), X.points)
+    return (; family, F = family.system, p0 = _product_params(X.PW.image_slice, X.PW.fiber_slice), X.points)
 end
 # One lift per image point suffices for the image.
 _slice_data(PW::PseudoWitnessSet, rng) =
     _slice_data(_LiftSet(PW, _representative_lifts(PW), PW.coverage), rng)
 
-Base.@nospecializeinfer function _run_partition(X::_LiftSet, @nospecialize(discoveries),
+Base.@nospecializeinfer function _run_partition(
+        X::_LiftSet, @nospecialize(discoveries),
         conjugation::Bool, trace_tol::Float64, limit::Int, workers::Int, @nospecialize(checkpoints),
-        checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool)
-    certified_tracking && throw(ArgumentError(
-        "certified tracking is not available for pseudo-witness sets"))
+        checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool
+    )
+    certified_tracking && throw(
+        ArgumentError(
+            "certified tracking is not available for pseudo-witness sets"
+        )
+    )
     S = _slice_data(X, Random.Xoshiro(seed))
-    _family_decompose_impl!(S.family, _evaluator(X.PW.support), copy.(X.points), S.p0,
+    _family_decompose_impl!(
+        S.family, _evaluator(X.PW.support), copy.(X.points), S.p0,
         nothing, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, seed, :auto, :certified, combinatorial)
+        checkpoint_revision, seed, :auto, :certified, combinatorial
+    )
 end
 
-function _retry_partition_impl(X::_LiftSet, first, seed::UInt64, certified_tracking::Bool,
+function _retry_partition_impl(
+        X::_LiftSet, first, seed::UInt64, certified_tracking::Bool,
         max_loops_no_progress::Int, workers::Int, checkpoints, checkpoint_revision::Int,
-        trace_tol::Float64)
-    _retry_partition_with(first, degree(X), max_loops_no_progress,
-            xor(seed, 0x7d826a2745d19b31)) do s, limit
-        _run_partition(X, nothing, false, trace_tol, limit, workers, checkpoints,
-            checkpoint_revision, s, certified_tracking, true)
+        trace_tol::Float64
+    )
+    return _retry_partition_with(
+        first, degree(X), max_loops_no_progress,
+        xor(seed, 0x7d826a2745d19b31)
+    ) do s, limit
+        _run_partition(
+            X, nothing, false, trace_tol, limit, workers, checkpoints,
+            checkpoint_revision, s, certified_tracking, true
+        )
     end
 end
 
 # Random product slices for `monodromy_solve`.
-struct _FamilySampler{F<:_SliceFamily}
+struct _FamilySampler{F <: _SliceFamily}
     family::F
     scale::Float64
 end
-_call_param_sampler(s::_FamilySampler, rng::Random.AbstractRNG, ::AbstractVector;
-    scale_mult::Float64 = 1.0, wide::Bool = false) = _slice_sample(s.family, s.scale * scale_mult, rng)
+_call_param_sampler(
+    s::_FamilySampler, rng::Random.AbstractRNG, ::AbstractVector;
+    scale_mult::Float64 = 1.0, wide::Bool = false
+) = _slice_sample(s.family, s.scale * scale_mult, rng)
 
 # Add the points that are new, regular lifts of X on this slice.
 function _extend_lifts(X::_LiftSet, S, points; workers)
     PW = X.PW
     full = _build_upstairs_sliced_system(PW.support, PW.map, PW.image_slice, PW.fiber_slice)
-    cands = _Point[x for x in points if _on_system(full, x) && _off_map_poles(PW.map, x; tol = 1e-10)]
+    cands = _Point[x for x in points if _on_system(full, x) && _off_map_poles(PW.map, x; tol = 1.0e-10)]
     isempty(cands) && return X
     combined = [X.points; cands]
     keep = _new_certified_points(_ -> true, certify(S.F, combined, S.p0; workers), degree(X))
-    isnothing(keep) ? X : _LiftSet(PW, combined[keep], X.coverage)
+    return isnothing(keep) ? X : _LiftSet(PW, combined[keep], X.coverage)
 end
 
-function _search_witnesses_impl(X::_LiftSet, defect::Float64, workers::Int,
+function _search_witnesses_impl(
+        X::_LiftSet, defect::Float64, workers::Int,
         max_loops_no_progress::Int, equations::System, discoveries, seed::UInt64,
-        trace_tol::Float64, checkpoints, checkpoint_revision::Int)
+        trace_tol::Float64, checkpoints, checkpoint_revision::Int
+    )
     _progress(:retry; action = :recover_witnesses, limit = max_loops_no_progress)
     S = _slice_data(X, Random.Xoshiro(seed))
     extended = isnothing(discoveries) || isempty(discoveries) ? X :
         _extend_lifts(X, S, [X.points; discoveries]; workers)
     scale = max(1.0, LinearAlgebra.norm(view(S.p0, _slice_trace_indices(S.family))))
-    M = monodromy_solve(S.F, extended.points, S.p0; workers, max_loops_no_progress,
+    M = monodromy_solve(
+        S.F, extended.points, S.p0; workers, max_loops_no_progress,
         parameter_sampler = _FamilySampler(S.family, scale), progress = false, seed, checkpoints,
-        checkpoint_revision)
+        checkpoint_revision
+    )
     V = _extend_lifts(extended, S, solutions(M); workers)
-    (degree(V) == degree(X) ? nothing : V), (; initial = degree(X), seeded = degree(extended),
-        found = degree(V), status = M.status, trace_error = defect,
-        paths = M.statistics.tracked_paths, cycles = M.statistics.completed_cycles)
+    return (degree(V) == degree(X) ? nothing : V), (;
+            initial = degree(X), seeded = degree(extended),
+            found = degree(V), status = M.status, trace_error = defect,
+            paths = M.statistics.tracked_paths, cycles = M.statistics.completed_cycles,
+        )
 end
 
 # Restrict a certification to the given lifts by matching certified solutions.
@@ -200,12 +236,14 @@ function _subset_certification(C, lifts::Vector{_Point})
     certs = certificates(C)
     out = Certificate[]
     for x in lifts
-        k = findfirst(c -> LinearAlgebra.norm(c.solution - x, Inf) <=
-            1e-6 * max(1.0, LinearAlgebra.norm(x, Inf)), certs)
+        k = findfirst(
+            c -> LinearAlgebra.norm(c.solution - x, Inf) <=
+                1.0e-6 * max(1.0, LinearAlgebra.norm(x, Inf)), certs
+        )
         isnothing(k) && return nothing
         push!(out, _reindex_certificate(certs[k], length(out) + 1))
     end
-    CertificationResult(out, collect(eachindex(out)), Tuple{Int,Int}[])
+    return CertificationResult(out, collect(eachindex(out)), Tuple{Int, Int}[])
 end
 
 function _pw_component(PW::PseudoWitnessSet, group::Vector{Int}, images, lifts, status, err, report)
@@ -213,13 +251,17 @@ function _pw_component(PW::PseudoWitnessSet, group::Vector{Int}, images, lifts, 
     flat = reduce(vcat, sub_lifts; init = _Point[])
     boxes = isnothing(PW.image_boxes) || maximum(group) > length(PW.image_boxes) ? nothing :
         PW.image_boxes[group]
-    sq = isnothing(PW.square) ? nothing : (C = _subset_certification(PW.square.certification, flat);
-        isnothing(C) ? nothing : (; system = PW.square.system, certification = C))
-    _pw_with(PW; images = [copy(images[k]) for k in group], lifts = sub_lifts,
+    sq = isnothing(PW.square) ? nothing : (
+            C = _subset_certification(PW.square.certification, flat);
+            isnothing(C) ? nothing : (; system = PW.square.system, certification = C)
+        )
+    return _pw_with(
+        PW; images = [copy(images[k]) for k in group], lifts = sub_lifts,
         certification = _subset_certification(PW.certification, flat), image_boxes = boxes,
         square = sq, trace_status = status, trace_error = err,
         coverage = PW.image_dim == 0 || PW.coverage === :partial ? PW.coverage : :numerical,
-        reports = [PW.reports; report])
+        reports = [PW.reports; report]
+    )
 end
 
 """
@@ -239,14 +281,19 @@ component.
 Returns a vector of pseudo-witness sets, one per component, with trace status
 `:heuristic_complete`, `:trace_union` or `:inconclusive`.
 """
-function decompose(PW::PseudoWitnessSet; seed::Integer = 0,
+function decompose(
+        PW::PseudoWitnessSet; seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading),
-        trace_tol::Real = 1e-8, max_loops_no_progress::Union{Nothing,Int} = nothing,
+        trace_tol::Real = 1.0e-8, max_loops_no_progress::Union{Nothing, Int} = nothing,
         conjugation::Bool = true, retry::Bool = true, recover::Bool = retry,
         @nospecialize(checkpoints = nothing),
-        checkpoint_revision::Int = 1, certified_tracking::Bool = false, tol::Real = 1e-6)
-    certified_tracking && throw(ArgumentError(
-        "certified tracking is not available for pseudo-witness sets"))
+        checkpoint_revision::Int = 1, certified_tracking::Bool = false, tol::Real = 1.0e-6
+    )
+    certified_tracking && throw(
+        ArgumentError(
+            "certified tracking is not available for pseudo-witness sets"
+        )
+    )
     D0, d = degree(PW), PW.image_dim
     D0 == 0 && return PseudoWitnessSet[]
     s = UInt64(seed)
@@ -254,15 +301,19 @@ function decompose(PW::PseudoWitnessSet; seed::Integer = 0,
         # Points, or the whole target space, are irreducible already.
         groups = d == 0 ? [[k] for k in 1:D0] : [collect(1:D0)]
         report = (; stage = :pseudo_decompose, loops = 0, tracked_paths = 0)
-        return [_pw_component(PW, g, PW.images, PW.lifts, :not_applicable, 0.0, report)
-            for g in groups]
+        return [
+            _pw_component(PW, g, PW.images, PW.lifts, :not_applicable, 0.0, report)
+                for g in groups
+        ]
     end
     # With one lift per image point the lifts can be incomplete even if the image is complete.
     coverage = PW.lift_mode === :all_lifts ? PW.coverage : :numerical
     X, info = with_single_blas_thread() do
-        _partition_witness(_LiftSet(PW, _all_lifts_flat(PW), coverage), s, workers, checkpoints,
+        _partition_witness(
+            _LiftSet(PW, _all_lifts_flat(PW), coverage), s, workers, checkpoints,
             checkpoint_revision, retry, recover, certified_tracking, Float64(trace_tol),
-            something(max_loops_no_progress, -1), conjugation)
+            something(max_loops_no_progress, -1), conjugation
+        )
     end
     points = X.points
 
@@ -291,12 +342,14 @@ function decompose(PW::PseudoWitnessSet; seed::Integer = 0,
             uf_union!(parent, owner[k], g)
         end
     end
-    joined = Dict{Int,Vector{Int}}()
+    joined = Dict{Int, Vector{Int}}()
     foreach(g -> push!(get!(joined, uf_find(parent, g), Int[]), g), eachindex(parent))
     order = sort!(collect(values(joined)); by = gs -> minimum(image_of[first(info.components[g])] for g in gs))
-    report = (; stage = :pseudo_decompose, loops = info.loops, tracked_paths = info.tracked_paths,
-        added_lifts = length(points) - length(_all_lifts_flat(PW)), partition = info)
-    map(order) do gs
+    report = (;
+        stage = :pseudo_decompose, loops = info.loops, tracked_paths = info.tracked_paths,
+        added_lifts = length(points) - length(_all_lifts_flat(PW)), partition = info,
+    )
+    return map(order) do gs
         image_idx = sort!(unique(image_of[j] for g in gs for j in info.components[g]))
         st = statuses[gs]
         status = all(==(:heuristic_complete), st) ? :heuristic_complete :
@@ -316,7 +369,7 @@ function decompose(pws::AbstractVector{PseudoWitnessSet}; kwargs...)
     for PW in pws
         append!(out, decompose(PW; kwargs...))
     end
-    out
+    return out
 end
 
 ##########################################################################
@@ -337,14 +390,14 @@ function is_irreducible(PW::PseudoWitnessSet)
     decomposed = !isempty(PW.reports) && get(last(PW.reports), :stage, nothing) === :pseudo_decompose
     decomposed && PW.trace_status in (:heuristic_complete, :trace_union) && return true
     degree(PW) == 1 && PW.trace_status in (:heuristic_complete, :not_applicable) && return true
-    :undecided
+    return :undecided
 end
 
 # The target variables of a coordinate projection, otherwise nothing.
 function _target_variables(PW::PseudoWitnessSet)
     π = PW.map
     π isa LinearProjection && !isnothing(π.coordinate_indices) && !isempty(π.variables) || return nothing
-    π.variables[π.coordinate_indices]
+    return π.variables[π.coordinate_indices]
 end
 
 # The map x ↦ A π(x). `map` is a matrix, coordinate indices or target variables.
@@ -356,8 +409,11 @@ function _compose_map(PW::PseudoWitnessSet, f)
         Matrix{ComplexF64}(LinearAlgebra.I(m)[f, :])
     elseif f isa AbstractVector{Variable}
         tv = _target_variables(PW)
-        isnothing(tv) && throw(ArgumentError(
-            "target variables are only known for coordinate projections; pass a matrix or indices"))
+        isnothing(tv) && throw(
+            ArgumentError(
+                "target variables are only known for coordinate projections; pass a matrix or indices"
+            )
+        )
         idx = Int[]
         for v in f
             j = findfirst(==(v), tv)
@@ -371,7 +427,7 @@ function _compose_map(PW::PseudoWitnessSet, f)
     size(A, 2) == m || throw(DimensionMismatch("expected a matrix with $m columns"))
     π = PW.map
     vars = variables(PW.support)
-    if π isa LinearProjection
+    return if π isa LinearProjection
         LinearProjection(A * π.matrix; variables = isempty(π.variables) ? vars : π.variables)
     elseif π isa PolynomialMap
         g = _map_expressions(π, vars)
@@ -390,8 +446,10 @@ coordinate indices or (for coordinate projections) target variables. The compose
 `x ↦ A π(x)` is used with the lifts of `PW` as seed points.
 """
 function pseudo_witness_set(PW::PseudoWitnessSet, map; kwargs...)
-    pseudo_witness_set(PW.system, _compose_map(PW, map); seed_points = _representative_lifts(PW),
-        kwargs...)
+    return pseudo_witness_set(
+        PW.system, _compose_map(PW, map); seed_points = _representative_lifts(PW),
+        kwargs...
+    )
 end
 
 """
@@ -409,15 +467,21 @@ Dimension of the image of `closure(π(X))` under a further linear map, estimated
 lifts of `PW`.
 """
 image_dimension(PW::PseudoWitnessSet, map; kwargs...) =
-    image_dimension(PW.support, _compose_map(PW, map), _representative_lifts(PW);
-        expected_source_dim = PW.source_dim, kwargs...)
+    image_dimension(
+    PW.support, _compose_map(PW, map), _representative_lifts(PW);
+    expected_source_dim = PW.source_dim, kwargs...
+)
 
 # The original equations of the source together with both slices.
 function _sliced_system(PW::PseudoWitnessSet)
     F = PW.system
     vars = variables(F)
-    System([ModelKit.inline_defs(F); _pullback_slice_rows(PW.map, PW.image_slice, vars);
-        _slice_rows(PW.fiber_slice, vars)], vars, F.parameters; variable_groups = F.variable_groups)
+    return System(
+        [
+            ModelKit.inline_defs(F); _pullback_slice_rows(PW.map, PW.image_slice, vars);
+            _slice_rows(PW.fiber_slice, vars)
+        ], vars, F.parameters; variable_groups = F.variable_groups
+    )
 end
 
 """
@@ -448,11 +512,13 @@ Intersect the image with the hypersurface `h = 0`, given in the target coordinat
 `variables`. For coordinate projections these default to the projected variables.
 Returns the components as pseudo-witness sets, see [`slice_pseudo_witness`](@ref).
 """
-function intersect_hypersurface(PW::PseudoWitnessSet, h; variables = _target_variables(PW),
+function intersect_hypersurface(
+        PW::PseudoWitnessSet, h; variables = _target_variables(PW),
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7, kwargs...)
+        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1.0e-7, kwargs...
+    )
     isnothing(variables) && throw(ArgumentError("pass the target coordinates as `variables`"))
-    slice_pseudo_witness(PW, h, variables; seed, workers, tol, kwargs...).components
+    return slice_pseudo_witness(PW, h, variables; seed, workers, tol, kwargs...).components
 end
 
 """

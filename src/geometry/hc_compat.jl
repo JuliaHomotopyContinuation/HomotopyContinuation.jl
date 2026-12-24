@@ -14,10 +14,10 @@ struct NumericalIrreducibleDecomposition
     native::NumericalDecomposition
     system::System
     projective::Bool
-    seed::Union{Nothing,Integer}
+    seed::Union{Nothing, Integer}
 end
 seed(D::NumericalIrreducibleDecomposition) = D.seed
-system(W::Union{WitnessSet,NumericalIrreducibleDecomposition}) = W.system
+system(W::Union{WitnessSet, NumericalIrreducibleDecomposition}) = W.system
 HomotopyContinuation.degrees(D::NumericalIrreducibleDecomposition; only_irreducible = true, kwargs...) =
     degrees(D.native; only_irreducible, kwargs...)
 HomotopyContinuation.ncomponents(D::NumericalIrreducibleDecomposition, args...; only_irreducible = true, kwargs...) =
@@ -43,11 +43,11 @@ function _geometry(F, projective, seed)
     !isnothing(groups) && length(groups) > 1 &&
         throw(ArgumentError("use projective_witness_sets for a product of projective spaces"))
     chart = HomotopyContinuation._homogeneous_chart(sys, nothing, seed)
-    sys, System([chart.rows; chart.patches], chart.vars, sys.parameters), true
+    return sys, System([chart.rows; chart.patches], chart.vars, sys.parameters), true
 end
 function _limit(max_codim, projective)
     max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
-    max_codim == typemax(Int) ? max_codim : max_codim + Int(projective)
+    return max_codim == typemax(Int) ? max_codim : max_codim + Int(projective)
 end
 function EndgameOptions(; max_endgame_steps = nothing, kwargs...)
     isnothing(max_endgame_steps) && return HomotopyContinuation.EndgameOptions(; kwargs...)
@@ -55,12 +55,16 @@ function EndgameOptions(; max_endgame_steps = nothing, kwargs...)
     # Trackers have a positive per-segment step cap. A zero total budget
     # stops the calculation before any tracker enters the endgame.
     cap = max(1, max_endgame_steps)
-    HomotopyContinuation.EndgameOptions(; finish_budget = cap, segment_budget = cap,
-        confirm_budget = cap, max_total_cost = max_endgame_steps, kwargs...)
+    return HomotopyContinuation.EndgameOptions(;
+        finish_budget = cap, segment_budget = cap,
+        confirm_budget = cap, max_total_cost = max_endgame_steps, kwargs...
+    )
 end
-function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
+function numerical_irreducible_decomposition(
+        F; projective = :auto, seed = 0,
         max_codim = typemax(Int), sorted = true, monodromy_options = nothing,
-        show_monodromy_progress = false, warning = true, kwargs...)
+        show_monodromy_progress = false, warning = true, kwargs...
+    )
     rngseed = isnothing(seed) ? rand(UInt64) : seed
     original, sys, proj = _geometry(F, projective, rngseed)
     method = something(get(kwargs, :method, nothing), HomotopyContinuation.NumericalAlgebraicGeometry._default_nid_method(; kwargs...))
@@ -77,13 +81,15 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
     elseif sorted === false
         if n_patch > 0 && method in (:regeneration, :u_regeneration)
             body_end = length(rows_sys) - n_patch
-            sys = System(vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
-                variables(sys), parameters(sys))
+            sys = System(
+                vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
+                variables(sys), parameters(sys)
+            )
         end
     elseif sorted !== true
         throw(ArgumentError("expected true, false or :randomized for sorted"))
     end
-    opts_pairs = Pair{Symbol,Any}[]
+    opts_pairs = Pair{Symbol, Any}[]
     if !isnothing(monodromy_options)
         hasproperty(monodromy_options, :trace_tol) &&
             push!(opts_pairs, :trace_tol => monodromy_options.trace_tol)
@@ -98,14 +104,16 @@ function numerical_irreducible_decomposition(F; projective = :auto, seed = 0,
     elseif method === :slices && n_patch > 0
         push!(opts_pairs, :fixed_rows => n_patch)
     end
-    D = HomotopyContinuation.nid(sys; seed = rngseed, max_codim = _limit(max_codim, proj), warning,
-        (; opts_pairs...)..., kwargs...)
-    NumericalIrreducibleDecomposition(D, original, proj, seed)
+    D = HomotopyContinuation.nid(
+        sys; seed = rngseed, max_codim = _limit(max_codim, proj), warning,
+        (; opts_pairs...)..., kwargs...
+    )
+    return NumericalIrreducibleDecomposition(D, original, proj, seed)
 end
 const nid = numerical_irreducible_decomposition
 function witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
     groups = HomotopyContinuation._components_by_dimension(D.native, dim, dims; only_irreducible)
-    Dict(k => [WitnessSet(W, D.system, D.projective) for W in group] for (k, group) in groups)
+    return Dict(k => [WitnessSet(W, D.system, D.projective) for W in group] for (k, group) in groups)
 end
 witness_sets(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
 witness_sets(D::NumericalDecomposition; kwargs...) = HomotopyContinuation.witness_sets(D; kwargs...)
@@ -117,45 +125,56 @@ function regeneration(F; max_codim = typemax(Int), projective = :auto, seed = 0,
         rows_sys = inline_defs(sys)
         n_patch = length(sys) - length(original)
         body_end = length(rows_sys) - n_patch
-        sys = System(vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
-            variables(sys), parameters(sys))
+        sys = System(
+            vcat(rows_sys[(body_end + 1):end], rows_sys[1:body_end]),
+            variables(sys), parameters(sys)
+        )
     end
     sets = HomotopyContinuation.regeneration(sys; seed, max_codim = _limit(max_codim, proj), kwargs...)
-    [WitnessSet(W, original, proj) for W in sets]
+    return [WitnessSet(W, original, proj) for W in sets]
 end
 function HomotopyContinuation.decompose(W::WitnessSet; kwargs...)
     D = decompose(W.native; kwargs...)
-    [WitnessSet(V, W.system, W.projective) for V in components(D)]
+    return [WitnessSet(V, W.system, W.projective) for V in components(D)]
 end
 HomotopyContinuation.decompose(sets::AbstractVector{WitnessSet}; kwargs...) =
     reduce(vcat, (decompose(W; kwargs...) for W in sets); init = WitnessSet[])
 
 function witness_set(F, L::LinearSubspace, points::AbstractVector; kwargs...)
     sys = HomotopyContinuation._slice_system(F)
-    WitnessSet(HomotopyContinuation.witness_set(sys, L, points; kwargs...), sys, false)
+    return WitnessSet(HomotopyContinuation.witness_set(sys, L, points; kwargs...), sys, false)
 end
 WitnessSet(F, L::LinearSubspace, points::AbstractVector) = witness_set(F, L, points)
 
-function witness_set(F; dim = nothing, codim = nothing, projective = :auto,
-        seed = 0, threading = nothing, workers = nothing, show_progress = false, kwargs...)
+function witness_set(
+        F; dim = nothing, codim = nothing, projective = :auto,
+        seed = 0, threading = nothing, workers = nothing, show_progress = false, kwargs...
+    )
     isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
     original, sys, proj = _geometry(F, projective, seed)
     d = !isnothing(dim) ? dim :
         isnothing(codim) ? HomotopyContinuation.NumericalAlgebraicGeometry._generic_corank(
-            HomotopyContinuation.HomotopyContinuationCore._specialize_parameters(original, get(kwargs, :target_parameters, nothing)), seed) - Int(proj) :
+            HomotopyContinuation.HomotopyContinuationCore._specialize_parameters(original, get(kwargs, :target_parameters, nothing)), seed
+        ) - Int(proj) :
         nvariables(sys) - Int(proj) - codim
     d >= 0 || throw(ArgumentError("specify a nonnegative dimension"))
-    D = witness_superset(sys; seed, dimensions = (d,), workers = HomotopyContinuation._worker_count(workers, threading),
-        progress = show_progress, kwargs...)
-    _with_records(D, original, proj, d)
+    D = witness_superset(
+        sys; seed, dimensions = (d,), workers = HomotopyContinuation._worker_count(workers, threading),
+        progress = show_progress, kwargs...
+    )
+    return _with_records(D, original, proj, d)
 end
-function witness_set(F, L::LinearSubspace; projective = :auto, seed = 0, threading = nothing,
-        workers = nothing, show_progress = false, kwargs...)
+function witness_set(
+        F, L::LinearSubspace; projective = :auto, seed = 0, threading = nothing,
+        workers = nothing, show_progress = false, kwargs...
+    )
     # An affine slice belongs to the affine cone.
     original, sys, proj = _geometry(F, is_linear(L) ? projective : false, seed)
-    D = witness_superset(sys; seed, slice = L, workers = HomotopyContinuation._worker_count(workers, threading),
-        progress = show_progress, kwargs...)
-    _with_records(D, original, proj, HomotopyContinuation.codim(L))
+    D = witness_superset(
+        sys; seed, slice = L, workers = HomotopyContinuation._worker_count(workers, threading),
+        progress = show_progress, kwargs...
+    )
+    return _with_records(D, original, proj, HomotopyContinuation.codim(L))
 end
 function _with_records(D, original, proj, d)
     W = HomotopyContinuation.NumericalAlgebraicGeometry._only_witness_set(D, d)
@@ -165,32 +184,38 @@ function _with_records(D, original, proj, d)
         report.stage === :slice || continue
         append!(records, (r for r in report.result.records if r.x in W.points))
     end
-    WitnessSet(W, original, proj, records)
+    return WitnessSet(W, original, proj, records)
 end
 
 function _patch(W)
     vars = variables(W.system)
     patch = only(f for f in inline_defs(W.native.system) if !is_homogeneous(f, vars)) + 1
-    ComplexF64.(System([differentiate(patch, x) for x in vars], vars)(zeros(length(vars))))
+    return ComplexF64.(System([differentiate(patch, x) for x in vars], vars)(zeros(length(vars))))
 end
 function linear_subspace(W::WitnessSet)
     L = W.native.slice
-    !W.projective || is_linear(L) ? L : LinearSubspace(L.A - L.b * transpose(_patch(W)))
+    return !W.projective || is_linear(L) ? L : LinearSubspace(L.A - L.b * transpose(_patch(W)))
 end
-function witness_set(W::WitnessSet, L::LinearSubspace;
-        threading = nothing, workers = nothing, show_progress = false, kwargs...)
+function witness_set(
+        W::WitnessSet, L::LinearSubspace;
+        threading = nothing, workers = nothing, show_progress = false, kwargs...
+    )
     W.projective && !is_linear(L) && error("a projective slice must be linear")
     V = move_slice(W.native, L; workers = HomotopyContinuation._worker_count(workers, threading), kwargs...)
-    WitnessSet(V, W.system, W.projective)
+    return WitnessSet(V, W.system, W.projective)
 end
 function HomotopyContinuation.membership(x::AbstractVector{<:Number}, W::WitnessSet; kwargs...)
     y = _on_chart(W, x)
-    isnothing(y) ? missing : membership(y, W.native; kwargs...)
+    return isnothing(y) ? missing : membership(y, W.native; kwargs...)
 end
-function HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
-        show_progress = false, kwargs...)
-    HomotopyContinuation.HomotopyContinuationCore._with_progress(show_progress, :membership, W.system, nothing;
-            mode = :membership) do
+function HomotopyContinuation.membership(
+        xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
+        show_progress = false, kwargs...
+    )
+    return HomotopyContinuation.HomotopyContinuationCore._with_progress(
+        show_progress, :membership, W.system, nothing;
+        mode = :membership
+    ) do
         n = length(xs)
         map(enumerate(xs)) do (i, x)
             r = membership(x, W; kwargs...)
@@ -211,37 +236,37 @@ Base.isempty(D::NumericalIrreducibleDecomposition) = isempty(D.native)
 Base.eltype(::Type{NumericalIrreducibleDecomposition}) = WitnessSet
 function Base.iterate(D::NumericalIrreducibleDecomposition, state...)
     r = iterate(D.native, state...)
-    isnothing(r) ? nothing : (_wrap(D, first(r)), last(r))
+    return isnothing(r) ? nothing : (_wrap(D, first(r)), last(r))
 end
 
 # A representative on the chart, or `nothing` if the point is at infinity.
 function _on_chart(W::WitnessSet, x)
     W.projective || return x
     a = transpose(_patch(W)) * x
-    iszero(a) ? nothing : x ./ a
+    return iszero(a) ? nothing : x ./ a
 end
 function HomotopyContinuation.membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition; kwargs...)
     isempty(D) && return WitnessSet[]
     y = _on_chart(first(D), x)
     isnothing(y) && throw(ArgumentError("the point is not on the projective chart"))
-    [_wrap(D, W) for W in membership(y, D.native; kwargs...)]
+    return [_wrap(D, W) for W in membership(y, D.native; kwargs...)]
 end
 HomotopyContinuation.membership(xs::AbstractVector{<:AbstractVector}, D::NumericalIrreducibleDecomposition; kwargs...) =
     [membership(x, D; kwargs...) for x in xs]
 function Base.in(x::AbstractVector{<:Number}, W::WitnessSet)
     y = _on_chart(W, x)
     isnothing(y) && throw(ArgumentError("the point is not on the projective chart"))
-    y in W.native
+    return y in W.native
 end
 function Base.in(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecomposition)
     isempty(D) && return false
     y = _on_chart(first(D), x)
     isnothing(y) && throw(ArgumentError("the point is not on the projective chart"))
-    y in D.native
+    return y in D.native
 end
 function HomotopyContinuation.tangent_space(W::WitnessSet, x::AbstractVector; kwargs...)
     W.projective && throw(ArgumentError("use an affine witness set"))
-    tangent_space(W.native, x; kwargs...)
+    return tangent_space(W.native, x; kwargs...)
 end
 
 trace_test(W::WitnessSet, args...; kwargs...) = trace_test(W.native, args...; kwargs...)
@@ -253,11 +278,11 @@ function _cut(W, h; show_progress = false, kwargs...)
         throw(ArgumentError("expected a homogeneous equation"))
     D = intersect_hypersurface(W.native, h; kwargs...)
     F = System([inline_defs(W.system); h], vars)
-    [WitnessSet(V, F, W.projective) for V in D.sets]
+    return [WitnessSet(V, F, W.projective) for V in D.sets]
 end
 function Base.intersect(W::WitnessSet, h::Symbolic; kwargs...)
     parts = _cut(W, h; kwargs...)
-    length(parts) == 1 ? only(parts) : parts
+    return length(parts) == 1 ? only(parts) : parts
 end
 Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwargs...)
@@ -269,5 +294,5 @@ function Base.intersect(X::WitnessSet, Y::WitnessSet; show_progress = false, kwa
     result = HomotopyContinuation.NumericalAlgebraicGeometry._intersect_witness_sets_report(X.native, Y.native; show_progress, kwargs...)
     isempty(result.unresolved) || error("inconclusive intersection membership")
     HomotopyContinuation.NumericalAlgebraicGeometry._warn_hidden(result)
-    [WitnessSet(W, W.system, false) for W in result.components]
+    return [WitnessSet(W, W.system, false) for W in result.components]
 end

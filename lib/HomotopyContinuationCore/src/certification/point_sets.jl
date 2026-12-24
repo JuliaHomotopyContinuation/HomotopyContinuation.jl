@@ -17,14 +17,14 @@ function sigma_reldist(a::AbstractVector, b::AbstractVector, σ::AbstractVector)
         m = abs(b[i]) / s
         m > den && (den = m)
     end
-    num / den
+    return num / den
 end
 sigma_reldist(a::AbstractVector, b::AbstractVector, ::Nothing) = reldist(a, b)
 
 # Scale-invariant relative difference of `a` and `b` in the units of `σ` (no unit floor).
 function sigma_reldiff(a::AbstractVector, b::AbstractVector, σ::AbstractVector)
     num = 0.0
-    den = 1e-300
+    den = 1.0e-300
     @inbounds for i in eachindex(a)
         s = σ[i]
         s > 0.0 || (s = 1.0)
@@ -33,7 +33,7 @@ function sigma_reldiff(a::AbstractVector, b::AbstractVector, σ::AbstractVector)
         m = abs(a[i]) / s
         m > den && (den = m)
     end
-    num / den
+    return num / den
 end
 
 # Weyl sequences mod(WEYL_A i, 1), mod(WEYL_B i, 1): deterministic, equidistributed
@@ -43,7 +43,7 @@ const WEYL_B = 0.4142135623730951
 
 # a deterministic generic projection ℓ(x) = Σᵢ aᵢ Re xᵢ + bᵢ Im xᵢ
 projection_coefficients(n) =
-    ([1 + mod(WEYL_A * i, 1) for i = 1:n], [1 + mod(WEYL_B * i + 0.5, 1) for i = 1:n])
+    ([1 + mod(WEYL_A * i, 1) for i in 1:n], [1 + mod(WEYL_B * i + 0.5, 1) for i in 1:n])
 
 # union-find with path halving; the root of a class is its smallest index
 function uf_find(parent, i)
@@ -51,7 +51,7 @@ function uf_find(parent, i)
         parent[i] = parent[parent[i]]
         i = parent[i]
     end
-    i
+    return i
 end
 uf_union!(parent, i, j) = (a = uf_find(parent, i); b = uf_find(parent, j); a != b && (parent[max(a, b)] = min(a, b)); nothing)
 
@@ -67,4 +67,5 @@ function overlapping_pairs(f, idx::AbstractVector{Int}, lo::Vector{Float64}, hi:
         end
         push!(active, k)
     end
+    return
 end

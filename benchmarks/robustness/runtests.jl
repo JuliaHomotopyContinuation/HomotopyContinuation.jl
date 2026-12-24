@@ -3,8 +3,8 @@ include("compare.jl")
 BLAS.set_num_threads(1)
 
 @testset "Certified tracking reference" begin
-    golden = Dict{Tuple{String,Int},Vector{ComplexF64}}()
-    inputs = Dict{String,String}()
+    golden = Dict{Tuple{String, Int}, Vector{ComplexF64}}()
+    inputs = Dict{String, String}()
     for line in Iterators.drop(eachline(joinpath(@__DIR__, "golden.tsv")), 1)
         fields = split(line, '\t')
         @test fields[4] == "certified"
@@ -22,30 +22,30 @@ BLAS.set_num_threads(1)
             @test length(boxes) == length(ids)
             for i in ids
                 target = pop!(golden, (d.name, i))
-                @test distance(target, d.target[i]) < 1e-12
+                @test distance(target, d.target[i]) < 1.0e-12
                 candidate = point_box(ws, target, d.p₁)
                 @test classify(boxes[i], candidate, target) == :match
                 # A permutation preserves every residual and the complete set of roots.
                 j = mod1(i + 1, length(ids))
                 @test classify(boxes[j], candidate, target) == :wrong_root
             end
-            @test_throws ErrorException generate(dir, merge(d, (; start=reverse(d.start))), ids)
-            @test_throws ErrorException generate(dir, merge(d, (; p₁=d.p₀)), ids)
-            invalid = merge(ref, (; paths=reverse(ref.paths)))
+            @test_throws ErrorException generate(dir, merge(d, (; start = reverse(d.start))), ids)
+            @test_throws ErrorException generate(dir, merge(d, (; p₁ = d.p₀)), ids)
+            invalid = merge(ref, (; paths = reverse(ref.paths)))
             @test_throws ErrorException validate_reference(ws, d, ids, invalid)
         end
         @test isempty(golden)
         d = first(examples())
-        ref = generate(joinpath(dir, "limited"), d, [1,2]; max_steps=1)
+        ref = generate(joinpath(dir, "limited"), d, [1, 2]; max_steps = 1)
         @test all(p -> !p.certified, ref.paths)
         ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
-        @test_throws ErrorException validate_reference(ws, d, [1,2], ref)
+        @test_throws ErrorException validate_reference(ws, d, [1, 2], ref)
     end
 end
 
 @testset "Classification does not use a distance to identify a root" begin
     box(x, r) = CertifiedBox(ComplexF64[x], [r], [1.5r])
-    a, b = box(1, 1e-14), box(1 + 1e-11, 1e-14)
+    a, b = box(1, 1.0e-14), box(1 + 1.0e-11, 1.0e-14)
     @test distance(a.center, b.center) < REPORT_TOL
     @test classify(a, b, b.center) == :wrong_root
     @test classify(a, nothing, a.center) == :unproven

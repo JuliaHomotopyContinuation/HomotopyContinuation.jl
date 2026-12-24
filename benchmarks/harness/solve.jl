@@ -20,11 +20,13 @@ include(joinpath(@__DIR__, "scaled.jl"))
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const CACHE = joinpath(ROOT, "benchmarks", "cache")
 const RUNS = get(ENV, "HC_RUNS", joinpath(ROOT, "benchmarks", "log", "solve_runs.tsv"))
-const COLUMNS = ["date", "commit", "label", "system", "paths", "success", "distinct",
+const COLUMNS = [
+    "date", "commit", "label", "system", "paths", "success", "distinct",
     "complete", "conflicts0", "failed0", "retracked", "unresolved", "unsure",
     "reverse_checked", "reverse_mismatch", "reverse_failed", "t_first", "t_retrack",
     "t_verify", "t_certify", "t_total", "endgame", "regular", "singular", "at_infinity",
-    "failed", "clusters", "inconsistent", "t_endgame"]
+    "failed", "clusters", "inconsistent", "t_endgame",
+]
 
 const USAGE = "usage: solve.jl <label> [interpreted] [scaled] [option=value ...]"
 pos = filter(a -> !occursin('=', a), ARGS)
@@ -48,8 +50,12 @@ endgame = isempty(eg) ? EndgameOptions() : eg[end] == "endgame=none" ? nothing :
 if endgame !== nothing && get(ENV, "HC_BOUNDARY_FORCING", "1") == "0"
     endgame = HomotopyContinuation.with_options(endgame; boundary_forcing = false)
 end
-opts = map(filter(a -> occursin('=', a) && !startswith(a, "endgame=") &&
-        !startswith(a, "normalize"), ARGS)) do a
+opts = map(
+    filter(
+        a -> occursin('=', a) && !startswith(a, "endgame=") &&
+            !startswith(a, "normalize"), ARGS
+    )
+) do a
     k, v = Symbol.(split(a, '='; limit = 2))
     F = fieldtype(TrackerOptions, k)
     k => (F === Symbol ? Symbol(v) : parse(F, String(v)))
@@ -61,7 +67,7 @@ date = Dates.format(now(), "yyyy-mm-ddTHH:MM")
 new = !isfile(RUNS)
 io = open(RUNS, "a")
 new && println(io, join(COLUMNS, '\t'))
-endpoints = Dict{String,Any}()
+endpoints = Dict{String, Any}()
 # `HC_ONLY=<regex>` restricts the scenarios (smoke tests)
 only = Regex(get(ENV, "HC_ONLY", ""))
 for f in sort(filter(f -> endswith(f, ".jls") && occursin(only, f), readdir(CACHE)))
@@ -78,15 +84,18 @@ for f in sort(filter(f -> endswith(f, ".jls") && occursin(only, f), readdir(CACH
     H = ParameterHomotopy(G, data.p₀, data.p₁)
     starts = [s ./ d for s in data.start]
     # options: solve's default first pass unless set on the command line
-    kw = (; endgame, certify = :mild,
+    kw = (;
+        endgame, certify = :mild,
         options = isempty(opts) ? HomotopyContinuation.DEFAULT_FIRST_PASS : TrackerOptions(; opts...),
         (normalize === nothing ? (;) : (; normalize))...,
-        (normalize_path === nothing ? (;) : (; normalize_path))...)
+        (normalize_path === nothing ? (;) : (; normalize_path))...,
+    )
     solve(H, starts[1:1]; expected = nothing, kw...) # compile
     t = @elapsed R = solve(H, starts; kw...)
     xs = [d .* r.x for r in R.records]
     endpoints[name] = (; status = [r.status for r in R.records], x = xs)
-    row = (; date, commit, label = mode == "interpreted" ? label : "$label@$mode", system = scaled ? name * "~scaled" : name,
+    row = (;
+        date, commit, label = mode == "interpreted" ? label : "$label@$mode", system = scaled ? name * "~scaled" : name,
         paths = length(starts), success = count(is_success, R.records),
         distinct = length(solutions(R)), complete = is_complete(R),
         conflicts0 = count(r -> r.attempts[1].status === :success && length(r.attempts) > 1, R.records),
@@ -105,15 +114,20 @@ for f in sort(filter(f -> endswith(f, ".jls") && occursin(only, f), readdir(CACH
         regular = nregular(R), singular = nsingular(R), at_infinity = nat_infinity(R),
         failed = nfailed(R), clusters = length(R.clusters),
         inconsistent = count(c -> !c.consistent, R.clusters),
-        t_endgame = round(R.seconds[:endgame], sigdigits = 4))
+        t_endgame = round(R.seconds[:endgame], sigdigits = 4),
+    )
     println(io, join(values(row), '\t'))
     flush(io)
-    @printf("%-40s %6d %6d distinct %6d %-5s retracked %-10s unsure %d rev mismatch %d/%d  %.2f s\n",
+    @printf(
+        "%-40s %6d %6d distinct %6d %-5s retracked %-10s unsure %d rev mismatch %d/%d  %.2f s\n",
         row.system, row.paths, row.success, row.distinct, row.complete, row.retracked,
-        row.unsure, row.reverse_mismatch, row.reverse_checked, t)
-    endgame === nothing || @printf("    endgame %s: regular %d singular %d (%d clusters, %d inconsistent) at infinity %d failed %d unconfirmed %d, endgame %.2f s\n",
+        row.unsure, row.reverse_mismatch, row.reverse_checked, t
+    )
+    endgame === nothing || @printf(
+        "    endgame %s: regular %d singular %d (%d clusters, %d inconsistent) at infinity %d failed %d unconfirmed %d, endgame %.2f s\n",
         row.endgame, row.regular, row.singular, row.clusters, row.inconsistent, row.at_infinity,
-        row.failed, nunconfirmed(R), row.t_endgame)
+        row.failed, nunconfirmed(R), row.t_endgame
+    )
 end
 close(io)
 serialize(joinpath(CACHE, "endpoints", "$(commit)_solve-$(label)_$(mode)$(scaled ? "_scaled" : "").jls"), endpoints)

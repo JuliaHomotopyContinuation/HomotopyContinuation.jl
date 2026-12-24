@@ -6,11 +6,13 @@ function _chart_actions(actions, chart)
     generators = map(eachindex(group.generators)) do j
         HomotopyContinuation._ChartSymmetryAction(group.generators[j], group.is_param_dependent[j], chart)
     end
-    SymmetryGroup(generators...; max_orbit = group.max_orbit)
+    return SymmetryGroup(generators...; max_orbit = group.max_orbit)
 end
 
-function monodromy_solve(F, args...; group_action = nothing, group_actions = group_action,
-        max_loops_no_progress = nothing, kwargs...)
+function monodromy_solve(
+        F, args...; group_action = nothing, group_actions = group_action,
+        max_loops_no_progress = nothing, kwargs...
+    )
     # Preserve v2's fixed limit. Validation can require 20 clean rounds.
     slice = (!isempty(args) && last(args) isa HomotopyContinuation.LinearSubspace) ||
         !isnothing(get(kwargs, :dim, nothing)) || !isnothing(get(kwargs, :codim, nothing))
@@ -33,14 +35,18 @@ function monodromy_solve(F, args...; group_action = nothing, group_actions = gro
             end
         end
     end
-    HomotopyContinuation.monodromy_solve(F, args...; group_actions, max_loops_no_progress, kwargs...)
+    return HomotopyContinuation.monodromy_solve(F, args...; group_actions, max_loops_no_progress, kwargs...)
 end
 
-function monodromy_solve(rows::AbstractVector{<:Symbolic}, args...;
-        variables = nothing, parameters = nothing, kwargs...)
-    monodromy_solve(System(rows; variables, parameters), args...; kwargs...)
+function monodromy_solve(
+        rows::AbstractVector{<:Symbolic}, args...;
+        variables = nothing, parameters = nothing, kwargs...
+    )
+    return monodromy_solve(System(rows; variables, parameters), args...; kwargs...)
 end
-function monodromy_solve(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
-        variable_ordering = nothing, variables = variable_ordering, parameters = nothing, kwargs...)
-    monodromy_solve(System(rows; variables, parameters), args...; kwargs...)
+function monodromy_solve(
+        rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
+        variable_ordering = nothing, variables = variable_ordering, parameters = nothing, kwargs...
+    )
+    return monodromy_solve(System(rows; variables, parameters), args...; kwargs...)
 end

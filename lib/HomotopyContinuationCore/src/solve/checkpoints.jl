@@ -16,8 +16,10 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
             r.start == i && length(r.x) == n && r.stage == 0 &&
                 length(r.attempts) == 1 && (!is_success(r) || all(isfinite, r.x))
         end
-        snapshot = checkpoint!(batches.store, :first_pass, inputs;
-            validate = check, revision = batches.revision) do _
+        snapshot = checkpoint!(
+            batches.store, :first_pass, inputs;
+            validate = check, revision = batches.revision
+        ) do _
             run!(ids)
             records[ids]
         end
@@ -25,6 +27,7 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
         _progress(:checkpoint; stage = :first_pass, snapshot.source)
         _progress_batch(:tracking, last(ids), length(records))
     end
+    return
 end
 
 function _checkpoint_endgames!(run!, batches, H, records, certs, indices, options, scale, eo, level)
@@ -41,11 +44,15 @@ function _checkpoint_endgames!(run!, batches, H, records, certs, indices, option
             row.id == i && r isa EndgameResult && length(r.x) == n &&
                 (r.kind !== :regular || all(isfinite, r.x))
         end
-        snapshot = checkpoint!(batches.store, :initial_endgames, inputs;
-            validate = check, revision = batches.revision) do _
+        snapshot = checkpoint!(
+            batches.store, :initial_endgames, inputs;
+            validate = check, revision = batches.revision
+        ) do _
             run!(ids)
-            [(id = i, result = records[i].endgame, cert = isnothing(certs) ? nothing : certs[i])
-                for i in ids]
+            [
+                (id = i, result = records[i].endgame, cert = isnothing(certs) ? nothing : certs[i])
+                    for i in ids
+            ]
         end
         done += length(ids)
         _progress(:checkpoint; stage = :endgame, snapshot.source)
@@ -57,4 +64,5 @@ function _checkpoint_endgames!(run!, batches, H, records, certs, indices, option
             end
         end
     end
+    return
 end

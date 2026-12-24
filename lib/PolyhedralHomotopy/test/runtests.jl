@@ -15,7 +15,7 @@ Random.seed!(0x8b868a97)
     R_poly = solve(F, Polyhedral(); seed = 17, show_progress = false)
     @test nsolutions(R_poly) == 4
     @test is_complete(R_poly)
-    @test all(q -> norm(F(q), Inf) < 1e-8, solutions(R_poly))
+    @test all(q -> norm(F(q), Inf) < 1.0e-8, solutions(R_poly))
 
     R_auto = solve(F, AutoPolyhedral(); seed = 17, show_progress = false)
     @test nsolutions(R_auto) == 4

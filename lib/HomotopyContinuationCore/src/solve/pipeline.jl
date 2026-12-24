@@ -1,4 +1,3 @@
-
 # Ignore zero endpoints when comparing the start and target scales.
 function _param_scale_ratio(p::AbstractVector, q::AbstractVector)
     ρ = 1.0
@@ -8,13 +7,13 @@ function _param_scale_ratio(p::AbstractVector, q::AbstractVector)
         (iszero(ap) || iszero(aq)) && continue
         ρ = max(ρ, max(ap, aq) / min(ap, aq))
     end
-    ρ
+    return ρ
 end
 
 function _generic_intermediate_params(p::AbstractVector, q::AbstractVector)
     # deterministic generic factors γᵢ (Weyl sequences): angle uniform, |γᵢ| in [e^-0.5, e^0.5]
     γ(i) = cis(2π * mod(WEYL_A * i, 1)) * exp(mod(WEYL_B * i, 1) - 0.5)
-    ComplexF64[q[i] == 0 ? p[i] : q[i] * γ(i) for i in eachindex(q)]
+    return ComplexF64[q[i] == 0 ? p[i] : q[i] * γ(i) for i in eachindex(q)]
 end
 
 # the generic intermediate parameters p̃ for `solve(...; normalize)`, or nothing if no
@@ -22,13 +21,15 @@ end
 function normalized_parameters(H::ParameterHomotopy, normalize::Real)
     p, q = H.p, H.q
     _param_scale_ratio(p, q) > normalize || return nothing
-    _generic_intermediate_params(p, q)
+    return _generic_intermediate_params(p, q)
 end
 
-Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::ParameterHomotopy), @nospecialize(p̃), @nospecialize(starts); verify, endgame, expected, certify,
+Base.@nospecializeinfer @noinline function solve_normalized(
+        @nospecialize(H::ParameterHomotopy), @nospecialize(p̃), @nospecialize(starts); verify, endgame, expected, certify,
         targets::Symbol = :isolated, profile::Symbol = :default,
-        deflation::Union{Nothing,DeflationOptions} = nothing,
-        detours::Union{Symbol,DetourOptions} = :default, kw...)
+        deflation::Union{Nothing, DeflationOptions} = nothing,
+        detours::Union{Symbol, DetourOptions} = :default, kw...
+    )
     t0 = time()
     # Stage 1 (p → p̃): generic intermediate fiber only needs regular roots; use
     # `targets = :regular` so huge intermediate roots get chart rescue without Cauchy/LVZ.
@@ -42,18 +43,22 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
         EndgameOptions(:regular, profile; max_qd_retries = 1, max_qd_detours = 1)
     end
     F_stage1 = H.F isa SquaredSystem ? H.F.squared : H.F
-    R1 = _solve_homotopy(ParameterHomotopy(F_stage1, H.p, p̃), starts; targets = :regular, profile,
+    R1 = _solve_homotopy(
+        ParameterHomotopy(F_stage1, H.p, p̃), starts; targets = :regular, profile,
         verify = :none, endgame = eg1, expected = nothing, certify = :none,
-        normalize = Inf, tearing = :none, detours, kw...)
+        normalize = Inf, tearing = :none, detours, kw...
+    )
     R1.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
     t1 = time() - t0
     idx = [r.start for r in R1.records if is_success(r)]
     stage2_starts = any(i -> R1.records[i].x_ext !== nothing, idx) ?
         Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in idx] :
         Vector{ComplexF64}[R1.records[i].x for i in idx]
-    R2 = _solve_homotopy(ParameterHomotopy(H.F, p̃, H.q), stage2_starts;
+    R2 = _solve_homotopy(
+        ParameterHomotopy(H.F, p̃, H.q), stage2_starts;
         targets, profile, verify, endgame, expected, certify, deflation, detours,
-        normalize = Inf, tearing = :none, kw...)
+        normalize = Inf, tearing = :none, kw...
+    )
     records = Vector{PathRecord}(undef, length(starts))
     for r in R1.records
         is_success(r) && continue
@@ -66,45 +71,63 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
     end
     seconds = copy(R2.seconds)
     seconds[:normalize] = t1
-    clusters = [SingularCluster(idx[c.members], c.point, c.multiplicity, c.windings,
-        c.consistent, c.dim, c.isolated) for c in R2.clusters]
-    retracked = [get(R1.retracked, k, 0) + get(R2.retracked, k, 0)
-        for k = 1:max(length(R1.retracked), length(R2.retracked))]
-    with_fields(R2; records, conflicts = [idx[c] for c in R2.conflicts],
+    clusters = [
+        SingularCluster(
+            idx[c.members], c.point, c.multiplicity, c.windings,
+            c.consistent, c.dim, c.isolated
+        ) for c in R2.clusters
+    ]
+    retracked = [
+        get(R1.retracked, k, 0) + get(R2.retracked, k, 0)
+            for k in 1:max(length(R1.retracked), length(R2.retracked))
+    ]
+    with_fields(
+        R2; records, conflicts = [idx[c] for c in R2.conflicts],
         unsure = idx[R2.unsure], expected, retracked, seconds, clusters,
-        normalized = :two_stage)
+        normalized = :two_stage
+    )
 end
 
 # The path must be independent of start order, batch size and tracker performance.
-Base.@nospecializeinfer @noinline function _run_normalize_large(@nospecialize(H::ParameterHomotopy),
+Base.@nospecializeinfer @noinline function _run_normalize_large(
+        @nospecialize(H::ParameterHomotopy),
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
         @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
-        @nospecialize(expected), rtol::Float64, normalize_path::Symbol, workers::Int)
+        @nospecialize(expected), rtol::Float64, normalize_path::Symbol, workers::Int
+    )
     chosen = normalize_path === :auto ? :two_stage : normalize_path
     if chosen === :geometric
-        R = _solve_homotopy(ParameterHomotopy(H.F, H.p, H.q; path = :geometric), starts;
+        R = _solve_homotopy(
+            ParameterHomotopy(H.F, H.p, H.q; path = :geometric), starts;
             targets, profile, options, retrack, verify, certify, endgame,
-            deflation, detours, expected, rtol, workers, normalize = Inf, tearing = :none)
+            deflation, detours, expected, rtol, workers, normalize = Inf, tearing = :none
+        )
         return with_fields(R; normalized = :geometric)
     end
     p̃ = _generic_intermediate_params(H.p, H.q)
-    solve_normalized(H, p̃, starts; targets, profile, options, retrack, verify,
-        certify, endgame, deflation, detours, expected, rtol, workers)
+    solve_normalized(
+        H, p̃, starts; targets, profile, options, retrack, verify,
+        certify, endgame, deflation, detours, expected, rtol, workers
+    )
 end
 
-Base.@nospecializeinfer @noinline function _maybe_normalize_solve(@nospecialize(H::ParameterHomotopy),
+Base.@nospecializeinfer @noinline function _maybe_normalize_solve(
+        @nospecialize(H::ParameterHomotopy),
         @nospecialize(starts::AbstractVector);
         targets::Symbol, profile::Symbol, @nospecialize(options), @nospecialize(retrack),
         verify::Symbol, certify::Symbol, @nospecialize(endgame),
         deflation::DeflationOptions, detours::DetourOptions,
         @nospecialize(expected), rtol::Float64, normalize::Float64,
-        normalize_path::Symbol, workers::Int)
+        normalize_path::Symbol, workers::Int
+    )
     H.path === :linear && normalize < Inf && !isempty(starts) || return nothing
     _param_scale_ratio(H.p, H.q) > normalize || return nothing
-    Base.inferencebarrier(_run_normalize_large)(H, starts, targets, profile, options,
+    Base.inferencebarrier(_run_normalize_large)(
+        H, starts, targets, profile, options,
         retrack, verify, certify, endgame, deflation, detours, expected, rtol,
-        normalize_path, workers)::SolveResult
+        normalize_path, workers
+    )::SolveResult
 end
 
 # Choose the default before squaring or projecting to intrinsic coordinates.
@@ -116,15 +139,17 @@ function _solve_certification(F, profile, certify)
     applicable(size, target) || throw(ArgumentError("expected a system with equation and variable counts"))
     m, n = size(target)
     m > n && return :none
-    profile === :thorough ? :full : :mild
+    return profile === :thorough ? :full : :mild
 end
 
-Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
-        @nospecialize(options::Union{Nothing,TrackerOptions}), @nospecialize(retrack),
-        @nospecialize(certify::Union{Nothing,Symbol}),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol}),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions}),
-        @nospecialize(detours::Union{Symbol,DetourOptions}))
+Base.@nospecializeinfer @noinline function _resolve_solve_options(
+        @nospecialize(F), targets::Symbol, profile::Symbol,
+        @nospecialize(options::Union{Nothing, TrackerOptions}), @nospecialize(retrack),
+        @nospecialize(certify::Union{Nothing, Symbol}),
+        @nospecialize(endgame::Union{Nothing, EndgameOptions, Symbol}),
+        @nospecialize(deflation::Union{Nothing, DeflationOptions}),
+        @nospecialize(detours::Union{Symbol, DetourOptions})
+    )
     targets in (:regular, :isolated, :all) ||
         throw(ArgumentError("targets must be :regular, :isolated or :all, got :$targets"))
     profile in (:fast, :default, :thorough) ||
@@ -272,21 +297,28 @@ starts, the default also permits disjoint products `z = ±x*y` of retained varia
 unit pivots when the maximum degree increases by at most 50% and at least two variables
 and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
 """
-Base.@nospecializeinfer function solve(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
+Base.@nospecializeinfer function solve(
+        @nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         catch_interrupt::Bool = false, iterator_only::Bool = false,
-        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing), kw...)
-    _solve_homotopy_entry(H, starts, _solve_options_dict(kw),
+        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing), kw...
+    )
+    _solve_homotopy_entry(
+        H, starts, _solve_options_dict(kw),
         _progress_option(progress, show_progress), catch_interrupt, iterator_only,
-        bitmask, stop_early_cb)
+        bitmask, stop_early_cb
+    )
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(H::ParameterHomotopy,
-        @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
+Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(
+        H::ParameterHomotopy,
+        @nospecialize(starts::AbstractVector), d::Dict{Symbol, Any}
+    )
     _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_PARAM_KWS)
     eg = get(d, :endgame, :auto)
     exp_default = eg === nothing ? length(starts) : nothing
-    _solve_homotopy_param_impl(H, starts,
+    _solve_homotopy_param_impl(
+        H, starts,
         get(d, :targets, :isolated)::Symbol,
         get(d, :profile, :default)::Symbol,
         get(d, :options, nothing),
@@ -297,19 +329,23 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(H::Para
         get(d, :deflation, nothing),
         get(d, :detours, :default),
         get(d, :expected, exp_default),
-        Float64(get(d, :rtol, 1e-6)),
-        Float64(get(d, :normalize, 1e6)),
+        Float64(get(d, :rtol, 1.0e-6)),
+        Float64(get(d, :normalize, 1.0e6)),
         get(d, :normalize_path, :auto)::Symbol,
         Int(get(() -> _default_workers(H), d, :workers)),
-        get(d, :tearing, :safe)::Symbol)
+        get(d, :tearing, :safe)::Symbol
+    )
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospecialize(H::AbstractSolverHomotopy),
-        @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
+Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(
+        @nospecialize(H::AbstractSolverHomotopy),
+        @nospecialize(starts::AbstractVector), d::Dict{Symbol, Any}
+    )
     _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
     eg = get(d, :endgame, :auto)
     exp_default = eg === nothing ? length(starts) : nothing
-    _solve_homotopy_generic_impl(H, starts,
+    _solve_homotopy_generic_impl(
+        H, starts,
         get(d, :targets, :isolated)::Symbol,
         get(d, :profile, :default)::Symbol,
         get(d, :options, nothing),
@@ -320,18 +356,23 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
         get(d, :deflation, nothing),
         get(d, :detours, :default),
         get(d, :expected, exp_default),
-        Float64(get(d, :rtol, 1e-6)),
-        Int(get(() -> _default_workers(H), d, :workers)))
+        Float64(get(d, :rtol, 1.0e-6)),
+        Int(get(() -> _default_workers(H), d, :workers))
+    )
 end
 
-Base.@nospecializeinfer @noinline _stream_homotopy_dict(@nospecialize(H), @nospecialize(starts),
-        @nospecialize(stop_early_cb), @nospecialize(bitmask), d::Dict{Symbol,Any}) =
+Base.@nospecializeinfer @noinline _stream_homotopy_dict(
+    @nospecialize(H), @nospecialize(starts),
+    @nospecialize(stop_early_cb), @nospecialize(bitmask), d::Dict{Symbol, Any}
+) =
     _stream_homotopy(H, starts, stop_early_cb; bitmask, pairs(d)...)
 
-Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H::AbstractSolverHomotopy),
-        @nospecialize(starts_in::AbstractVector), d::Dict{Symbol,Any},
+Base.@nospecializeinfer @noinline function _solve_homotopy_entry(
+        @nospecialize(H::AbstractSolverHomotopy),
+        @nospecialize(starts_in::AbstractVector), d::Dict{Symbol, Any},
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
-        @nospecialize(bitmask), @nospecialize(stop_early_cb))
+        @nospecialize(bitmask), @nospecialize(stop_early_cb)
+    )
     starts = _starts(starts_in)
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     targets = get(d, :targets, :isolated)
@@ -346,41 +387,54 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
     end
 end
 
-Base.@nospecializeinfer @noinline function _solve_torn_dispatch(@nospecialize(H::ParameterHomotopy),
+Base.@nospecializeinfer @noinline function _solve_torn_dispatch(
+        @nospecialize(H::ParameterHomotopy),
         @nospecialize(torn), @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol, certify::Symbol,
         @nospecialize(endgame), deflation::DeflationOptions, detours::DetourOptions,
         @nospecialize(expected), rtol::Float64, normalize::Float64,
-        normalize_path::Symbol, workers::Int)
-    _solve_torn(H, torn, starts; targets, profile, options, retrack, verify, certify, endgame,
-        deflation, detours, expected, rtol, normalize, normalize_path, workers)
+        normalize_path::Symbol, workers::Int
+    )
+    _solve_torn(
+        H, torn, starts; targets, profile, options, retrack, verify, certify, endgame,
+        deflation, detours, expected, rtol, normalize, normalize_path, workers
+    )
 end
 
-Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::ParameterHomotopy), @nospecialize(starts::AbstractVector);
+Base.@nospecializeinfer function _solve_homotopy(
+        @nospecialize(H::ParameterHomotopy), @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+        @nospecialize(options::Union{Nothing, TrackerOptions} = nothing),
         @nospecialize(retrack = nothing),
-        verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = :auto),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
-        @nospecialize(expected::Union{Nothing,Int} = endgame === nothing ? length(starts) : nothing),
-        rtol::Float64 = 1e-6, @nospecialize(normalize::Real = 1e6),
-        normalize_path::Symbol = :auto, workers::Int = 1, tearing::Symbol = :safe)
-    _solve_homotopy_param_impl(H, starts, targets, profile, options, retrack, verify,
+        verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing, Symbol} = nothing),
+        @nospecialize(endgame::Union{Nothing, EndgameOptions, Symbol} = :auto),
+        @nospecialize(deflation::Union{Nothing, DeflationOptions} = nothing),
+        @nospecialize(detours::Union{Symbol, DetourOptions} = :default),
+        @nospecialize(expected::Union{Nothing, Int} = endgame === nothing ? length(starts) : nothing),
+        rtol::Float64 = 1.0e-6, @nospecialize(normalize::Real = 1.0e6),
+        normalize_path::Symbol = :auto, workers::Int = 1, tearing::Symbol = :safe
+    )
+    _solve_homotopy_param_impl(
+        H, starts, targets, profile, options, retrack, verify,
         certify, endgame, deflation, detours, expected, rtol, Float64(normalize),
-        normalize_path, workers, tearing)
+        normalize_path, workers, tearing
+    )
 end
 
-Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecialize(H::ParameterHomotopy),
+Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(
+        @nospecialize(H::ParameterHomotopy),
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol,
         @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64,
-        normalize::Float64, normalize_path::Symbol, workers::Int, tearing::Symbol)
+        normalize::Float64, normalize_path::Symbol, workers::Int, tearing::Symbol
+    )
     workers > 0 || throw(ArgumentError("workers must be positive"))
-    workers == 1 || has_worker_homotopy(H) || throw(ArgumentError(
-        "no task-owned evaluator for $(typeof(H.F)); use workers = 1"))
+    workers == 1 || has_worker_homotopy(H) || throw(
+        ArgumentError(
+            "no task-owned evaluator for $(typeof(H.F)); use workers = 1"
+        )
+    )
     verify in (:none, :retracked, :all) ||
         throw(ArgumentError("verify must be :none, :retracked or :all"))
     normalize_path in (:auto, :two_stage, :geometric) ||
@@ -389,53 +443,71 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
         throw(ArgumentError("tearing must be :safe, :aggressive, :none or :auto"))
     tear_mode = tearing === :auto ? :safe : tearing
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
-        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
-            deflation, detours)
+        _resolve_solve_options(
+        H, targets, profile, options, retrack, certify, endgame,
+        deflation, detours
+    )
     # Tearing selects coordinates, so check the length before.
     H.F isa ModelKit.InterpretedSystem && _check_starts(starts, size(H, 2))
     if tear_mode !== :none && H.F isa ModelKit.InterpretedSystem
         torn = _maybe_tear_system(H.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
-            return Base.inferencebarrier(_solve_torn_dispatch)(H, torn, starts, targets, profile,
+            return Base.inferencebarrier(_solve_torn_dispatch)(
+                H, torn, starts, targets, profile,
                 opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol,
-                normalize, normalize_path, workers)::SolveResult
+                normalize, normalize_path, workers
+            )::SolveResult
         end
     end
-    R_norm = _maybe_normalize_solve(H, starts; targets, profile, options = opts_eff,
+    R_norm = _maybe_normalize_solve(
+        H, starts; targets, profile, options = opts_eff,
         retrack = retrack_eff, verify, certify = cert_eff, endgame = eg_eff,
         deflation = def_eff, detours = det_eff, expected, rtol, normalize,
-        normalize_path, workers)
+        normalize_path, workers
+    )
     R_norm === nothing || return R_norm
-    _solve_core(H, starts; targets, profile, options = opts_eff, retrack = retrack_eff, verify,
+    _solve_core(
+        H, starts; targets, profile, options = opts_eff, retrack = retrack_eff, verify,
         certify = cert_eff, endgame = eg_eff, deflation = def_eff, detours = det_eff,
-        expected, rtol, workers)
+        expected, rtol, workers
+    )
 end
 
-Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer function _solve_homotopy(
+        @nospecialize(H::AbstractSolverHomotopy),
         @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+        @nospecialize(options::Union{Nothing, TrackerOptions} = nothing),
         @nospecialize(retrack = nothing),
-        verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = :auto),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
-        @nospecialize(expected::Union{Nothing,Int} = endgame === nothing ? length(starts) : nothing),
-        rtol::Float64 = 1e-6, workers::Int = 1)
-    _solve_homotopy_generic_impl(H, starts, targets, profile, options, retrack, verify,
-        certify, endgame, deflation, detours, expected, rtol, workers)
+        verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing, Symbol} = nothing),
+        @nospecialize(endgame::Union{Nothing, EndgameOptions, Symbol} = :auto),
+        @nospecialize(deflation::Union{Nothing, DeflationOptions} = nothing),
+        @nospecialize(detours::Union{Symbol, DetourOptions} = :default),
+        @nospecialize(expected::Union{Nothing, Int} = endgame === nothing ? length(starts) : nothing),
+        rtol::Float64 = 1.0e-6, workers::Int = 1
+    )
+    _solve_homotopy_generic_impl(
+        H, starts, targets, profile, options, retrack, verify,
+        certify, endgame, deflation, detours, expected, rtol, workers
+    )
 end
 
-Base.@nospecializeinfer @noinline function _solve_homotopy_generic_impl(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer @noinline function _solve_homotopy_generic_impl(
+        @nospecialize(H::AbstractSolverHomotopy),
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol,
         @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
-        @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int)
+        @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int
+    )
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
-        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
-            deflation, detours)
-    _solve_core_impl(solver_homotopy(H), starts, targets, profile, opts_eff, retrack_eff,
-        verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, nothing, nothing)
+        _resolve_solve_options(
+        H, targets, profile, options, retrack, certify, endgame,
+        deflation, detours
+    )
+    _solve_core_impl(
+        solver_homotopy(H), starts, targets, profile, opts_eff, retrack_eff,
+        verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, nothing, nothing
+    )
 end
 
 """
@@ -447,17 +519,22 @@ Track ambient solutions `starts ⊂ V(F) ∩ start_subspace` to `V(F) ∩ target
 [`linear_subspace_homotopy`](@ref), automatically mapping between ambient coordinates `ℂⁿ`
 and intrinsic subspace coordinates when intrinsic tracking is selected.
 """
-Base.@nospecializeinfer function solve(@nospecialize(F::Union{ModelKit.System,ModelKit.InterpretedSystem}),
+Base.@nospecializeinfer function solve(
+        @nospecialize(F::Union{ModelKit.System, ModelKit.InterpretedSystem}),
         @nospecialize(starts::AbstractVector); @nospecialize(progress = :auto),
-        @nospecialize(show_progress = nothing), catch_interrupt::Bool = false, kw...)
-    _solve_from_starts_entry(F, starts, _solve_options_dict(kw),
-        _progress_option(progress, show_progress), catch_interrupt)
+        @nospecialize(show_progress = nothing), catch_interrupt::Bool = false, kw...
+    )
+    _solve_from_starts_entry(
+        F, starts, _solve_options_dict(kw),
+        _progress_option(progress, show_progress), catch_interrupt
+    )
 end
 
 Base.@nospecializeinfer @noinline function _solve_from_starts_entry(
-        @nospecialize(F::Union{ModelKit.System,ModelKit.InterpretedSystem}),
-        @nospecialize(starts_in::AbstractVector), d::Dict{Symbol,Any},
-        @nospecialize(progress), catch_interrupt::Bool)
+        @nospecialize(F::Union{ModelKit.System, ModelKit.InterpretedSystem}),
+        @nospecialize(starts_in::AbstractVector), d::Dict{Symbol, Any},
+        @nospecialize(progress), catch_interrupt::Bool
+    )
     iterator = Bool(get(d, :iterator_only, false))
     _stream_requested(iterator, get(d, :bitmask, nothing), get(d, :stop_early_cb, nothing), catch_interrupt)
     targets = get(d, :targets, :isolated)
@@ -471,21 +548,23 @@ Base.@nospecializeinfer @noinline function _solve_from_starts_entry(
 end
 
 function _solve_subspace(
-    F::Union{ModelKit.System,ModelKit.InterpretedSystem},
-    starts::AbstractVector;
-    start_subspace::LinearSubspace,
-    target_subspace::LinearSubspace,
-    parameters = nothing,
-    intrinsic::Union{Bool,Symbol} = :auto,
-    projective::Union{Bool,Symbol} = :auto,
-    complex_twist::Symbol = :auto,
-    rng::Random.AbstractRNG = Random.Xoshiro(),
-    certify::Union{Nothing,Symbol} = nothing,
-    profile::Symbol = :default,
-    kwargs...,
-)
-    H = linear_subspace_homotopy(F, start_subspace, target_subspace;
-        intrinsic, projective, p = parameters, complex_twist, rng)
+        F::Union{ModelKit.System, ModelKit.InterpretedSystem},
+        starts::AbstractVector;
+        start_subspace::LinearSubspace,
+        target_subspace::LinearSubspace,
+        parameters = nothing,
+        intrinsic::Union{Bool, Symbol} = :auto,
+        projective::Union{Bool, Symbol} = :auto,
+        complex_twist::Symbol = :auto,
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+        certify::Union{Nothing, Symbol} = nothing,
+        profile::Symbol = :default,
+        kwargs...,
+    )
+    H = linear_subspace_homotopy(
+        F, start_subspace, target_subspace;
+        intrinsic, projective, p = parameters, complex_twist, rng
+    )
     if H isa ExtrinsicSubspaceHomotopy
         return solve(H, starts; certify, profile, kwargs...)
     end
@@ -494,25 +573,33 @@ function _solve_subspace(
     end
     starts_H = Vector{ComplexF64}[start_coordinates(H, s) for s in starts]
     R_in = solve(H, starts_H; certify, profile, kwargs...)
-    _ambient_result(R_in, H, target_subspace, certify, profile)
+    return _ambient_result(R_in, H, target_subspace, certify, profile)
 end
 
-function _ambient_result(R_in, H, target_subspace, certify, profile;
-        F_ext_target = nothing, cert_cache = nothing)
+function _ambient_result(
+        R_in, H, target_subspace, certify, profile;
+        F_ext_target = nothing, cert_cache = nothing
+    )
     # Map endpoints, attempt endpoints, and singular clusters back to ambient ℂⁿ
-    records_amb, clusters_amb = _map_records_and_clusters(R_in,
+    records_amb, clusters_amb = _map_records_and_clusters(
+        R_in,
         r -> begin
             x_ext = r.x_ext === nothing ? nothing : target_extrinsic(H, r.x_ext)
             (x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(x_ext), x_ext)
         end,
-        a -> PathResult(a.status, target_extrinsic(H, a.x), a.t, a.accuracy,
+        a -> PathResult(
+            a.status, target_extrinsic(H, a.x), a.t, a.accuracy,
             a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
             a.x_ext === nothing ? nothing : target_extrinsic(H, a.x_ext),
-            a.reason, a.cost_units, a.chk_t, nothing),
-        (eg, x_amb, x_amb_ext) -> EndgameResult(eg.kind, copy(x_amb), eg.winding, eg.accuracy,
+            a.reason, a.cost_units, a.chk_t, nothing
+        ),
+        (eg, x_amb, x_amb_ext) -> EndgameResult(
+            eg.kind, copy(x_amb), eg.winding, eg.accuracy,
             eg.cond, eg.radius, eg.steps, eg.confirmation,
-            eg.x_ext === nothing ? x_amb_ext : target_extrinsic(H, eg.x_ext)),
-        pt -> target_extrinsic(H, pt))
+            eg.x_ext === nothing ? x_amb_ext : target_extrinsic(H, eg.x_ext)
+        ),
+        pt -> target_extrinsic(H, pt)
+    )
     # Re-certify surviving ambient endpoints on the exact extrinsic target `[F(x); W.A x - W.b]`
     # so `R.certification` encloses the ambient n-dimensional coordinates directly.
     cert_eff = _solve_certification(H, profile, certify)
@@ -521,7 +608,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
     else
         ok_pts = AbstractVector[r.x_ext === nothing ? r.x : r.x_ext for r in records_amb if is_success(r)]
         if isempty(ok_pts)
-            CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+            CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
         else
             F_ext = F_ext_target === nothing ?
                 _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
@@ -530,58 +617,74 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
             (@__MODULE__).certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
         end
     end
-    with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)
+    return with_fields(R_in; records = records_amb, certification = cert_amb, clusters = clusters_amb)
 end
 
-Base.@nospecializeinfer function _solve_core(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
+Base.@nospecializeinfer function _solve_core(
+        @nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
         @nospecialize(options::TrackerOptions), @nospecialize(retrack),
         verify::Symbol, certify::Symbol,
-        @nospecialize(endgame::Union{Nothing,EndgameOptions}),
+        @nospecialize(endgame::Union{Nothing, EndgameOptions}),
         deflation::DeflationOptions = DeflationOptions(targets, profile),
         detours::DetourOptions = DetourOptions(profile),
-        @nospecialize(expected::Union{Nothing,Int}),
+        @nospecialize(expected::Union{Nothing, Int}),
         rtol::Float64, workers::Int,
-        @nospecialize(pool = nothing), @nospecialize(batches = nothing))
+        @nospecialize(pool = nothing), @nospecialize(batches = nothing)
+    )
     with_single_blas_thread() do
-        _solve_core_impl(solver_homotopy(H), starts, targets, profile, options, retrack,
-            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool, batches)
+        _solve_core_impl(
+            solver_homotopy(H), starts, targets, profile, options, retrack,
+            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool, batches
+        )
     end
 end
 
 Base.@nospecializeinfer @noinline function _make_worker_homotopies(@nospecialize(H::AbstractSolverHomotopy), n::Int)
-    [k == 1 ? H : worker_homotopy(H) for k = 1:n]
+    [k == 1 ? H : worker_homotopy(H) for k in 1:n]
 end
 
-Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHomotopy,
+Base.@nospecializeinfer @noinline function _solve_core_impl(
+        H::AbstractSolverHomotopy,
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options::TrackerOptions), @nospecialize(retrack),
         verify::Symbol, certify::Symbol,
-        @nospecialize(endgame::Union{Nothing,EndgameOptions}),
+        @nospecialize(endgame::Union{Nothing, EndgameOptions}),
         deflation::DeflationOptions, detours::DetourOptions,
-        @nospecialize(expected::Union{Nothing,Int}),
+        @nospecialize(expected::Union{Nothing, Int}),
         rtol::Float64, workers::Int,
-        @nospecialize(pool), @nospecialize(batches))
+        @nospecialize(pool), @nospecialize(batches)
+    )
     workers > 0 || throw(ArgumentError("workers must be positive"))
-    workers == 1 || has_worker_homotopy(H) || throw(ArgumentError(
-        "no task-owned worker_homotopy for $(typeof(H)); use workers = 1"))
+    workers == 1 || has_worker_homotopy(H) || throw(
+        ArgumentError(
+            "no task-owned worker_homotopy for $(typeof(H)); use workers = 1"
+        )
+    )
     verify in (:none, :retracked, :all) ||
         throw(ArgumentError("verify must be :none, :retracked or :all"))
     certify in (:none, :mild, :full) ||
         throw(ArgumentError("certify must be :none, :mild or :full"))
     F_t, q_t = target_system_and_params(H)
     csys = certifiable(F_t)
-    certify === :none || csys !== nothing || throw(ArgumentError(
-        "certify = :$certify needs an InterpretedSystem; pass certify = :none"))
-    seconds = Dict(:first => 0.0, :retrack => 0.0, :verify => 0.0, :certify => 0.0,
-        :endgame => 0.0)
+    certify === :none || csys !== nothing || throw(
+        ArgumentError(
+            "certify = :$certify needs an InterpretedSystem; pass certify = :none"
+        )
+    )
+    seconds = Dict(
+        :first => 0.0, :retrack => 0.0, :verify => 0.0, :certify => 0.0,
+        :endgame => 0.0
+    )
     # nothing to track (also the second stage of `normalize` when every path failed the
     # first): an empty result instead of a scale taken over no start
     if isempty(starts)
         cert = certify === :none ? nothing :
-            CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
-        return SolveResult(PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
-            endgame, SingularCluster[], :none, targets)
+            CertificationResult(Certificate[], Int[], Tuple{Int, Int}[])
+        return SolveResult(
+            PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
+            endgame, SingularCluster[], :none, targets
+        )
     end
     _check_starts(starts, size(H, 2))
     # end of the tracking stages: the target, or the endgame boundary and its parameters
@@ -607,58 +710,79 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
     opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
     records = Vector{PathRecord}(undef, length(starts))
     try
-        first_pass(Hs, starts, opts_first, r_e, seconds, forcing; records, scale, Ws_ref, batches,
-            Ts_pool = pool === nothing ? nothing : pool.Ts_first)
+        first_pass(
+            Hs, starts, opts_first, r_e, seconds, forcing; records, scale, Ws_ref, batches,
+            Ts_pool = pool === nothing ? nothing : pool.Ts_first
+        )
         # With forcing, even a retrack at identical TrackerOptions is a stricter pass.
         conflicts, unsure, paired, retracked, detour_waypoints =
-            retrack_stages!(records, Hs, starts, forcing ? nothing : opts_first, retrack, r_e, params,
-                rtol, seconds; scale, Ws_ref, detours,
-                Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs)
+            retrack_stages!(
+            records, Hs, starts, forcing ? nothing : opts_first, retrack, r_e, params,
+            rtol, seconds; scale, Ws_ref, detours,
+            Ts_retrack = pool === nothing ? nothing : pool.Ts_retrack, dup_caches = dcs
+        )
         verify === :none ||
-            reverse_check!(records, Hs, starts, verify, endgame !== nothing, r_e, rtol, seconds;
-                scale, Ws_ref, detour_waypoints, pool, factorization = options.factorization)
+            reverse_check!(
+            records, Hs, starts, verify, endgame !== nothing, r_e, rtol, seconds;
+            scale, Ws_ref, detour_waypoints, pool, factorization = options.factorization
+        )
         sclusters = SingularCluster[]
         certs = certify === :none || csys === nothing ? nothing :
-            Vector{Union{Nothing,Certificate}}(nothing, length(starts))
+            Vector{Union{Nothing, Certificate}}(nothing, length(starts))
         if endgame !== nothing
             t0 = time()
             sclusters, conflicts, unsure, paired =
-                endgame_stage!(records, Hs, starts, options, retrack, endgame, r_e, rtol,
-                    certify, certs; scale, Ws_ref, deflation, batches,
-                    Es_pool = pool === nothing ? nothing : pool.Es,
-                    chart_templates_pool = pool === nothing ? nothing : pool.chart_templates,
-                    dup_caches = dcs)
+                endgame_stage!(
+                records, Hs, starts, options, retrack, endgame, r_e, rtol,
+                certify, certs; scale, Ws_ref, deflation, batches,
+                Es_pool = pool === nothing ? nothing : pool.Es,
+                chart_templates_pool = pool === nothing ? nothing : pool.chart_templates,
+                dup_caches = dcs
+            )
             seconds[:endgame] += time() - t0
         end
-        if !isempty(unsure) && (certify !== :none || (csys !== nothing && let (mc, nc) = size(csys); mc == nc; end))
+        if !isempty(unsure) && (
+                certify !== :none || (
+                    csys !== nothing && let (mc, nc) = size(csys)
+                        mc == nc
+                    end
+                )
+            )
             Base.inferencebarrier(certify_lone!)(unsure, paired, records, csys, q_t, seconds, certs)
         end
-        cert = _certify_records!(records, conflicts, unsure, csys, q_t, endgame, certify, rtol,
+        cert = _certify_records!(
+            records, conflicts, unsure, csys, q_t, endgame, certify, rtol,
             seconds; Hs, ccs_pool = pool === nothing ? nothing : pool.ccs,
-            pre_certs = certs, reuse_square_only = true, progress = true)
+            pre_certs = certs, reuse_square_only = true, progress = true
+        )
         if F_t isa SquaredSystem && size(F_t.original, 1) > size(F_t.original, 2)
             conflicts, unsure, cert, sclusters = Base.inferencebarrier(_filter_excess_solutions!)(
-                records, conflicts, unsure, cert, sclusters, F_t.original, q_t, workers)::Tuple{Vector{Vector{Int}},Vector{Int},Union{Nothing,CertificationResult},Vector{SingularCluster}}
+                records, conflicts, unsure, cert, sclusters, F_t.original, q_t, workers
+            )::Tuple{Vector{Vector{Int}}, Vector{Int}, Union{Nothing, CertificationResult}, Vector{SingularCluster}}
         end
         _fill_residuals!(records, csys, q_t)
-        SolveResult(records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
-            sclusters, :none, targets)
+        SolveResult(
+            records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
+            sclusters, :none, targets
+        )
     catch err
         _catch_interrupt(err) || rethrow()
-        Base.inferencebarrier(_partial_solve)(records, n_sys, F_t, q_t, csys, targets, expected, endgame,
-            certify, rtol, seconds)::SolveResult
+        Base.inferencebarrier(_partial_solve)(
+            records, n_sys, F_t, q_t, csys, targets, expected, endgame,
+            certify, rtol, seconds
+        )::SolveResult
     end
 end
 
 # Post-filter excess solutions of a `SquaredSystem` inside `_solve_core`.
 @inline function _check_one_excess_record(
-    cache::CertifyCache,
-    F_orig::ModelKit.InterpretedSystem,
-    r::PathRecord,
-    c_i::Union{Nothing,Certificate},
-    @nospecialize(q),
-    need_cert::Bool,
-)
+        cache::CertifyCache,
+        F_orig::ModelKit.InterpretedSystem,
+        r::PathRecord,
+        c_i::Union{Nothing, Certificate},
+        @nospecialize(q),
+        need_cert::Bool,
+    )
     if is_success(r)
         st = _excess_solution_check(cache, F_orig, r.x, q; cert = c_i, prove = false)
         st === :excess && return (:excess, nothing)
@@ -671,25 +795,25 @@ end
         return (:keep, nothing)
     else
         tol_s = (r.endgame !== nothing && isfinite(r.endgame.accuracy)) ?
-            max(1e-4, 100.0 * r.endgame.accuracy) : 1e-4
+            max(1.0e-4, 100.0 * r.endgame.accuracy) : 1.0e-4
         st = _excess_solution_check(cache, F_orig, r.x, q; tol = tol_s, prove = false)
         return (st === :excess ? :excess : :keep, nothing)
     end
 end
 
 Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
-    records::Vector{PathRecord},
-    conflicts::Vector{Vector{Int}},
-    unsure::Vector{Int},
-    cert::Union{Nothing,CertificationResult},
-    sclusters::Vector{SingularCluster},
-    F_orig::ModelKit.InterpretedSystem,
-    @nospecialize(q),
-    workers::Int = 1,
-)
+        records::Vector{PathRecord},
+        conflicts::Vector{Vector{Int}},
+        unsure::Vector{Int},
+        cert::Union{Nothing, CertificationResult},
+        sclusters::Vector{SingularCluster},
+        F_orig::ModelKit.InterpretedSystem,
+        @nospecialize(q),
+        workers::Int = 1,
+    )
     size(F_orig, 1) > size(F_orig, 2) || return (conflicts, unsure, cert, sclusters)
     ok_before = Int[r.start for r in records if is_success(r)]
-    cert_map = Dict{Int,Certificate}()
+    cert_map = Dict{Int, Certificate}()
     if cert !== nothing
         for (k, idx) in enumerate(ok_before)
             k ≤ length(cert.certificates) && (cert_map[idx] = cert.certificates[k])
@@ -702,12 +826,12 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
     nw = max(1, min(workers, Threads.nthreads(:default), length(cand_idx)))
     min_par = need_cert ? 128 : 1024
     if nw > 1 && length(cand_idx) >= min_par
-        ccs = _make_certify_caches([k == 1 ? F_orig : worker_system(F_orig) for k = 1:nw], nw)
+        ccs = _make_certify_caches([k == 1 ? F_orig : worker_system(F_orig) for k in 1:nw], nw)
         verdicts = Vector{Symbol}(undef, length(cand_idx))
-        new_certs = Vector{Union{Nothing,Certificate}}(nothing, length(cand_idx))
-        orig_certs = Union{Nothing,Certificate}[
+        new_certs = Vector{Union{Nothing, Certificate}}(nothing, length(cand_idx))
+        orig_certs = Union{Nothing, Certificate}[
             is_success(records[i]) ? get(cert_map, records[i].start, nothing) : nothing
-            for i in cand_idx
+                for i in cand_idx
         ]
         each_path(ccs, length(cand_idx)) do ccw, j
             r = records[cand_idx[j]]
@@ -754,16 +878,20 @@ Base.@nospecializeinfer @noinline function _filter_excess_solutions!(
         end
     end
     isempty(removed) && isnothing(cert) && return (conflicts, unsure, cert, sclusters)
-    _prune_dropped_records!(records, conflicts, unsure, cert, sclusters, removed, cert_map;
-        extra_unsure = unverified, merge_cert_conflicts = true)
+    _prune_dropped_records!(
+        records, conflicts, unsure, cert, sclusters, removed, cert_map;
+        extra_unsure = unverified, merge_cert_conflicts = true
+    )
 end
 
 
-Base.@nospecializeinfer @noinline function _checkpoint_first_pass_run!(@nospecialize(batches),
+Base.@nospecializeinfer @noinline function _checkpoint_first_pass_run!(
+        @nospecialize(batches),
         @nospecialize(Hs), records::Vector{PathRecord}, @nospecialize(starts),
         @nospecialize(starts_v), @nospecialize(Ts), @nospecialize(options::TrackerOptions),
         @nospecialize(scale), r_e::Float64, forcing::Bool,
-        Ws_ref::Union{Nothing,Base.RefValue{Any}})
+        Ws_ref::Union{Nothing, Base.RefValue{Any}}
+    )
     _checkpoint_first_pass!(batches, Hs[1], records, starts, options, scale, r_e, forcing) do ids
         _initial_tracks!(records, Ts, Hs, starts, starts_v, ids, options, r_e, Ws_ref)
     end
@@ -775,12 +903,14 @@ Base.@nospecializeinfer @noinline function _report_solve_plan(@nospecialize(Hs),
 end
 
 # Step 1 of `solve`: every start tracked to r_e with the first-pass options (stage 0)
-Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
+Base.@nospecializeinfer function first_pass(
+        @nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
         r_e::Float64, seconds, forcing::Bool;
-        scale::Union{Nothing,Vector{Float64}} = nothing,
-        Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing,
+        scale::Union{Nothing, Vector{Float64}} = nothing,
+        Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing,
         @nospecialize(Ts_pool = nothing), @nospecialize(batches = nothing),
-        records::Vector{PathRecord} = Vector{PathRecord}(undef, length(starts)))
+        records::Vector{PathRecord} = Vector{PathRecord}(undef, length(starts))
+    )
     Ts = _make_scaled_trackers(Hs, options, starts, scale; forcing, Ts_pool)
     nstarts = length(starts)
     t0 = time()
@@ -796,21 +926,27 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     _progress_batch(:tracking, 0, nstarts)
     if isnothing(batches)
         counter = _path_progress(:tracking, nstarts)
-        _initial_tracks!(records, Ts, Hs, starts, starts_v, 1:nstarts, options, r_e, Ws_ref,
-            counter)
+        _initial_tracks!(
+            records, Ts, Hs, starts, starts_v, 1:nstarts, options, r_e, Ws_ref,
+            counter
+        )
         counter === nothing ? _progress_batch(:tracking, nstarts, nstarts) : _finish_paths!(counter)
     else
-        Base.inferencebarrier(_checkpoint_first_pass_run!)(batches, Hs, records, starts, starts_v,
-            Ts, options, scale, r_e, forcing, Ws_ref)
+        Base.inferencebarrier(_checkpoint_first_pass_run!)(
+            batches, Hs, records, starts, starts_v,
+            Ts, options, scale, r_e, forcing, Ws_ref
+        )
     end
     seconds[:first] += time() - t0
     records
 end
 
-Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @nospecialize(Ts), @nospecialize(Hs),
+Base.@nospecializeinfer function _initial_tracks!(
+        records::Vector{PathRecord}, @nospecialize(Ts), @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(starts_v), @nospecialize(indices),
-        @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing,Base.RefValue{Any}},
-        @nospecialize(counter = nothing))
+        @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing, Base.RefValue{Any}},
+        @nospecialize(counter = nothing)
+    )
     nstarts = length(indices)
     can_batch = r_e < 1.0 && _can_batch_track(Ts)
     has_ext = can_batch && !(starts isa AbstractVector{<:AbstractVector{ComplexF64}}) &&
@@ -820,10 +956,16 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
     elseif !has_ext
         nstarts ≥ BATCH_MIN_PATHS ? (indices, Int[]) : (Int[], indices)
     else
-        f64 = Int[i for i in indices if !(starts[i] isa AbstractVector{ComplexDF64} ||
-            starts[i] isa AbstractVector{ComplexQD})]
-        ext = Int[i for i in indices if starts[i] isa AbstractVector{ComplexDF64} ||
-            starts[i] isa AbstractVector{ComplexQD}]
+        f64 = Int[
+            i for i in indices if !(
+                    starts[i] isa AbstractVector{ComplexDF64} ||
+                    starts[i] isa AbstractVector{ComplexQD}
+                )
+        ]
+        ext = Int[
+            i for i in indices if starts[i] isa AbstractVector{ComplexDF64} ||
+                starts[i] isa AbstractVector{ComplexQD}
+        ]
         length(f64) ≥ BATCH_MIN_PATHS ? (f64, ext) : (Int[], indices)
     end
     if !isempty(batch_idx)
@@ -834,13 +976,17 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
         chunks = _first_pass_chunks(nb)
         each_chunk(work, chunks.count) do (T, W), c
             paths = _first_pass_range(chunks, c)
-            batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, paths), 1.0, Float64(r_e),
-                options.max_steps, false)
+            batch_track_chunk!(
+                W, T, sink, starts_v, view(batch_idx, paths), 1.0, Float64(r_e),
+                options.max_steps, false
+            )
             # Without an endgame a successful path ends at a regular solution.
             if counter === nothing
             elseif r_e == 0
-                _advance_paths!(counter, length(paths);
-                    _outcome_counts(records, view(batch_idx, paths))...)
+                _advance_paths!(
+                    counter, length(paths);
+                    _outcome_counts(records, view(batch_idx, paths))...
+                )
             else
                 _advance_paths!(counter, length(paths))
             end
@@ -850,8 +996,10 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
         each_path(Ts, length(scalar_idx)) do T, j
             i = scalar_idx[j]
             r = track(T, starts[i]; to = r_e)
-            records[i] = PathRecord(i, r.status, copy(r.x), 0, [r], :none, :none, 0, 0,
-                nothing, r.x_ext)
+            records[i] = PathRecord(
+                i, r.status, copy(r.x), 0, [r], :none, :none, 0, 0,
+                nothing, r.x_ext
+            )
             if counter === nothing
             elseif r_e == 0
                 _advance_paths!(counter; _outcome_counts(records, i:i)...)
@@ -863,54 +1011,66 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathRecord}, @
     nothing
 end
 
-_expanded_limits(o::TrackerOptions) = with_options(o;
+_expanded_limits(o::TrackerOptions) = with_options(
+    o;
     max_steps = max(o.max_steps, 6_000), max_dd_steps = max(o.max_dd_steps, 4_000),
-    max_qd_steps = max(o.max_qd_steps, 1_500))
+    max_qd_steps = max(o.max_qd_steps, 1_500)
+)
 
 function _retry_with_extension(T::Tracker, x, r_e, limits)
     set_segment!(T.seg, T.homotopy, 1.0, r_e)
     ext = RetryExtension(limits, nothing)
     o = T.options
     r = track_line(T, x, o.max_steps, false, nothing, Inf, o.max_dd_steps, ext)
-    ext.stop === nothing ? (r, nothing) : (ext.stop, r)
+    return ext.stop === nothing ? (r, nothing) : (ext.stop, r)
 end
 
 # Step 2 of `solve`: the members of duplicate clusters, the endpoints the detector cannot
 # decide that have a neighbour, and (at stage 1 only) the failed paths, tracked again with
 # the `retrack` settings. Returns the conflicts, unsure and paired records after the last
 # stage, and the number of records tracked at each stage.
-Base.@nospecializeinfer function retrack_stages!(records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(starts),
+Base.@nospecializeinfer function retrack_stages!(
+        records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(starts),
         @nospecialize(options), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
-        rtol::Float64, seconds::Dict{Symbol,Float64};
-        @nospecialize(scale::Union{Nothing,Vector{Float64}} = nothing),
-        @nospecialize(Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing),
+        rtol::Float64, seconds::Dict{Symbol, Float64};
+        @nospecialize(scale::Union{Nothing, Vector{Float64}} = nothing),
+        @nospecialize(Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing),
         detours::DetourOptions = DetourOptions(),
         @nospecialize(Ts_retrack = nothing),
-        @nospecialize(dup_caches = nothing))
-    _retrack_stages_impl!(records, Hs, starts, options, retrack, r_e, params, rtol, seconds,
-        scale, Ws_ref, detours, Ts_retrack, dup_caches)
+        @nospecialize(dup_caches = nothing)
+    )
+    _retrack_stages_impl!(
+        records, Hs, starts, options, retrack, r_e, params, rtol, seconds,
+        scale, Ws_ref, detours, Ts_retrack, dup_caches
+    )
 end
 
-Base.@nospecializeinfer @noinline function _retrack_stages_impl!(records::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer @noinline function _retrack_stages_impl!(
+        records::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(options), @nospecialize(retrack),
-        r_e::Float64, @nospecialize(params), rtol::Float64, seconds::Dict{Symbol,Float64},
+        r_e::Float64, @nospecialize(params), rtol::Float64, seconds::Dict{Symbol, Float64},
         @nospecialize(scale), @nospecialize(Ws_ref), detours::DetourOptions,
-        @nospecialize(Ts_retrack), @nospecialize(dup_caches))
+        @nospecialize(Ts_retrack), @nospecialize(dup_caches)
+    )
     conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches)
     if isempty(conflicts) && isempty(paired) && all(is_success, records)
-        return (conflicts, unsure, paired, Int[], Dict{Int,Vector{ComplexF64}}())
+        return (conflicts, unsure, paired, Int[], Dict{Int, Vector{ComplexF64}}())
     end
-    Base.inferencebarrier(_retrack_stages_active!)(records, Hs, starts, options, retrack, r_e,
+    Base.inferencebarrier(_retrack_stages_active!)(
+        records, Hs, starts, options, retrack, r_e,
         params, rtol, seconds, scale, Ws_ref, detours, Ts_retrack, dup_caches,
-        conflicts, unsure, paired)
+        conflicts, unsure, paired
+    )
 end
 
-Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer @noinline function _retrack_stages_active!(
+        records::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(options), @nospecialize(retrack),
-        r_e::Float64, @nospecialize(params), rtol::Float64, seconds::Dict{Symbol,Float64},
+        r_e::Float64, @nospecialize(params), rtol::Float64, seconds::Dict{Symbol, Float64},
         @nospecialize(scale), @nospecialize(Ws_ref), detours::DetourOptions,
         @nospecialize(Ts_retrack), @nospecialize(dup_caches),
-        conflicts::Vector{Vector{Int}}, unsure::Vector{Int}, paired::Vector{Int})
+        conflicts::Vector{Vector{Int}}, unsure::Vector{Int}, paired::Vector{Int}
+    )
     H = Hs[1]
     retracked = Int[]
     prev = options
@@ -918,8 +1078,8 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
     defer_pinch = detours.mode !== :none && !isempty(retrack) &&
         supports_complex_detours(H) && r_e < 1.0 && retrack[1].max_steps ≥ 100
     pinched_deferred = Int[]
-    continued = Dict{Int,PathResult}()
-    detour_waypoints = Dict{Int,Vector{ComplexF64}}()
+    continued = Dict{Int, PathResult}()
+    detour_waypoints = Dict{Int, Vector{ComplexF64}}()
     for (k, o) in enumerate(retrack)
         failed = if k == 1
             f = Int[]
@@ -942,20 +1102,26 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         o == prev && (push!(retracked, 0); continue)
         # A larger budget cannot change a completed first pass. Only retry
         # failures until a stage changes the numerical settings as well.
-        if k == 1 && prev !== nothing && with_options(prev; o.max_steps, o.max_dd_steps,
-                o.max_qd_steps, o.max_cost_units) == o
+        if k == 1 && prev !== nothing && with_options(
+                prev; o.max_steps, o.max_dd_steps,
+                o.max_qd_steps, o.max_cost_units
+            ) == o
             todo = failed
             isempty(todo) && (push!(retracked, 0); continue)
         end
         prev = o
         _solve_stage(:retracking, length(todo))
         nw = min(length(Hs), length(todo))
-        Tks = _make_scaled_trackers(Hs, o, starts, scale, nw;
-            Ts_pool = Ts_retrack !== nothing && k ≤ length(Ts_retrack) ? Ts_retrack[k] : nothing)
+        Tks = _make_scaled_trackers(
+            Hs, o, starts, scale, nw;
+            Ts_pool = Ts_retrack !== nothing && k ≤ length(Ts_retrack) ? Ts_retrack[k] : nothing
+        )
         t0 = time()
         todo_has_ext = !(starts isa AbstractVector{<:AbstractVector{ComplexF64}}) &&
-            any(i -> starts[i] isa AbstractVector{ComplexDF64} ||
-                starts[i] isa AbstractVector{ComplexQD}, todo)
+            any(
+            i -> starts[i] isa AbstractVector{ComplexDF64} ||
+                starts[i] isa AbstractVector{ComplexQD}, todo
+        )
         H_raw = unwrap_homotopy(H)
         geo_resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
             H_raw.path === :geometric && !isempty(failed)
@@ -966,18 +1132,20 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             end
             sink = RetrackSink(records, k)
             Ws = _get_batch_workspaces(Hs, Ws_ref)
-            work = [(Tks[w], Ws[w]) for w = 1:nw]
+            work = [(Tks[w], Ws[w]) for w in 1:nw]
             nchunks = cld(length(todo), BATCH_CHUNK)
             each_chunk(work, nchunks) do (T, W), c
                 lo = (c - 1) * BATCH_CHUNK + 1
                 hi = min(c * BATCH_CHUNK, length(todo))
-                batch_track_chunk!(W, T, sink, starts_v, view(todo, lo:hi),
-                    1.0, Float64(r_e), o.max_steps, false)
+                batch_track_chunk!(
+                    W, T, sink, starts_v, view(todo, lo:hi),
+                    1.0, Float64(r_e), o.max_steps, false
+                )
             end
         else
             # Continue only the failed paths of an eligible geometric retry.
             limits = geo_resume ? _expanded_limits(o) : nothing
-            pending = geo_resume ? Vector{Union{Nothing,PathResult}}(nothing, length(todo)) : nothing
+            pending = geo_resume ? Vector{Union{Nothing, PathResult}}(nothing, length(todo)) : nothing
             each_path(Tks, length(todo)) do Tk, j
                 i = todo[j]
                 rec = records[i]
@@ -999,14 +1167,18 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         push!(retracked, length(todo))
         conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches)
     end
-    function _scalar_retrack_pass!(ids::Vector{Int}, opts_p::TrackerOptions, stage::Int;
-            cached = nothing, clear_detours::Bool = false, overwrite_on_fail::Bool = true)
+    function _scalar_retrack_pass!(
+            ids::Vector{Int}, opts_p::TrackerOptions, stage::Int;
+            cached = nothing, clear_detours::Bool = false, overwrite_on_fail::Bool = true
+        )
         Ts_p = _make_scaled_trackers(Hs, opts_p, starts, scale, min(length(Hs), length(ids)))
         t0 = time()
         each_path(Ts_p, length(ids)) do Tp, j
             i = ids[j]
             r = cached === nothing ? track(Tp, starts[i]; to = r_e) :
-                get(cached, i) do; track(Tp, starts[i]; to = r_e); end
+                get(cached, i) do;
+                    track(Tp, starts[i]; to = r_e)
+            end
             _apply_retrack_result!(records[i], r, stage; overwrite_on_fail)
             clear_detours && is_success(r) && delete!(detour_waypoints, i)
         end
@@ -1018,11 +1190,14 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
     # straight-line budget pass so healthy long DD/QD paths finish without detouring.
     post_recovered = false
     if !isempty(retrack) && retrack[1].max_steps ≥ 100
-        prog_paths = Int[r.start for r in records if !is_success(r) && !isempty(r.attempts) &&
-            _can_extend(r.attempts[end])]
+        prog_paths = Int[
+            r.start for r in records if !is_success(r) && !isempty(r.attempts) &&
+                _can_extend(r.attempts[end])
+        ]
         if !isempty(prog_paths)
             conflicts, unsure, paired = _scalar_retrack_pass!(
-                prog_paths, _expanded_limits(retrack[1]), 1; cached = continued)
+                prog_paths, _expanded_limits(retrack[1]), 1; cached = continued
+            )
             post_recovered = true
         end
     end
@@ -1036,8 +1211,10 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
         post_recovered = true
     end
     if detours.mode !== :none && any(!is_success, records) &&
-            Base.inferencebarrier(_recover_midpath_detours_impl!)(records, Hs, starts, retrack, r_e,
-                params, rtol, seconds, scale, detour_waypoints, detours)::Bool
+            Base.inferencebarrier(_recover_midpath_detours_impl!)(
+            records, Hs, starts, retrack, r_e,
+            params, rtol, seconds, scale, detour_waypoints, detours
+        )::Bool
         conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e)
         post_recovered = true
     end
@@ -1064,8 +1241,10 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             # Skip members that already succeeded at stage ≥ k during this pass
             todo_k = Int[i for i in todo if records[i].stage < k]
             isempty(todo_k) && (todo_k = todo)
-            conflicts, unsure, paired = _scalar_retrack_pass!(todo_k, o, k;
-                clear_detours = true, overwrite_on_fail = false)
+            conflicts, unsure, paired = _scalar_retrack_pass!(
+                todo_k, o, k;
+                clear_detours = true, overwrite_on_fail = false
+            )
             while length(retracked) < k
                 push!(retracked, 0)
             end
@@ -1077,9 +1256,11 @@ end
 
 # Retry straight paths that exhaust Float64 clock resolution mid-segment.
 # The same recovery applies to each start, regardless of the number of paths.
-@noinline function _recover_straight_reanchor!(records::Vector{PathRecord}, @nospecialize(H),
-        @nospecialize(starts), @nospecialize(retrack), r_e::Float64, seconds::Dict{Symbol,Float64},
-        @nospecialize(scale))::Bool
+@noinline function _recover_straight_reanchor!(
+        records::Vector{PathRecord}, @nospecialize(H),
+        @nospecialize(starts), @nospecialize(retrack), r_e::Float64, seconds::Dict{Symbol, Float64},
+        @nospecialize(scale)
+    )::Bool
     H_raw = unwrap_homotopy(H)
     (H_raw isa ParameterHomotopy && H_raw.path === :linear && !isempty(retrack)) || return false
     cands = Int[]
@@ -1101,32 +1282,42 @@ end
         end
     end
     seconds[:retrack] += time() - t0
-    any_ok
+    return any_ok
 end
 
 
 # Step 3 of `solve` (`verify`): the endpoints tracked back to the start parameters with
 # default settings; with an endgame from the boundary back along the same line, without one
 # along the reverse homotopy.
-Base.@nospecializeinfer function reverse_check!(records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(starts),
+Base.@nospecializeinfer function reverse_check!(
+        records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(starts),
         verify::Symbol, from_boundary::Bool, r_e::Float64, rtol::Float64, seconds;
-        scale::Union{Nothing,Vector{Float64}} = nothing,
-        Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing,
-        detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}} = nothing,
+        scale::Union{Nothing, Vector{Float64}} = nothing,
+        Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing,
+        detour_waypoints::Union{Nothing, Dict{Int, Vector{ComplexF64}}} = nothing,
         @nospecialize(pool = nothing),
-        @nospecialize(factorization = nothing))
-    check = [r for r in records if is_success(r) && (verify === :all || r.stage > 0 ||
-        length(r.attempts) > 1)]
+        @nospecialize(factorization = nothing)
+    )
+    check = [
+        r for r in records if is_success(r) && (
+                verify === :all || r.stage > 0 ||
+                length(r.attempts) > 1
+            )
+    ]
     isempty(check) && return
-    Base.inferencebarrier(_reverse_check_active!)(check, Hs, starts, from_boundary, r_e, rtol,
-        seconds, scale, Ws_ref, detour_waypoints, pool, factorization)
+    Base.inferencebarrier(_reverse_check_active!)(
+        check, Hs, starts, from_boundary, r_e, rtol,
+        seconds, scale, Ws_ref, detour_waypoints, pool, factorization
+    )
 end
 
-Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer @noinline function _reverse_check_active!(
+        check::Vector{PathRecord}, @nospecialize(Hs),
         @nospecialize(starts), from_boundary::Bool, r_e::Float64, rtol::Float64, seconds,
-        scale::Union{Nothing,Vector{Float64}}, Ws_ref::Union{Nothing,Base.RefValue{Any}},
-        detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}},
-        @nospecialize(pool), @nospecialize(factorization))
+        scale::Union{Nothing, Vector{Float64}}, Ws_ref::Union{Nothing, Base.RefValue{Any}},
+        detour_waypoints::Union{Nothing, Dict{Int, Vector{ComplexF64}}},
+        @nospecialize(pool), @nospecialize(factorization)
+    )
     _solve_stage(:reverse_check, length(check))
     t0 = time()
     nw = min(length(Hs), length(check))
@@ -1142,7 +1333,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
                 W_rev = _make_batch_workspaces(pool.Hs_rev)
                 pool.Ws_rev_ref[] = W_rev
             end
-            for w = 1:nw
+            for w in 1:nw
                 hr = unwrap_homotopy(H_rev[w])
                 hw = unwrap_homotopy(Hs[w])
                 retarget_homotopy!(hr, hw.q, hw.p)
@@ -1157,8 +1348,8 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         Tbs = nw == length(pool.Ts_rev) ? pool.Ts_rev : view(pool.Ts_rev, 1:nw)
     else
         rev_opts = _reverse_options(factorization)
-        H_rev = use_reversed ? [reverse(Hs[w]) for w = 1:nw] : Hs
-        Tbs = [Tracker(H_rev[w]; options = rev_opts) for w = 1:nw]
+        H_rev = use_reversed ? [reverse(Hs[w]) for w in 1:nw] : Hs
+        Tbs = [Tracker(H_rev[w]; options = rev_opts) for w in 1:nw]
     end
     check_xs = [r.x for r in check]
     if from_boundary && scale !== nothing
@@ -1167,7 +1358,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         set_scale!(Tbs[1], from_boundary ? starts : check_xs)
     end
     _refresh_tracker_log_ratios!(Tbs[1])
-    for w = 2:nw
+    for w in 2:nw
         copyto!(Tbs[w].s, Tbs[1].s)
         _refresh_tracker_log_ratios!(Tbs[w])
     end
@@ -1175,7 +1366,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     s_max = isempty(Tbs[1].s) ? 0.0 : maximum(Tbs[1].s)
     # Compare with the size of the whole point. The start points are only accurate up to
     # errors of this size, also in a coordinate that is small.
-    σ_rev = s_max > 0.0 ? max.(Tbs[1].s, 1e-4 * s_max) : ones(length(Tbs[1].s))
+    σ_rev = s_max > 0.0 ? max.(Tbs[1].s, 1.0e-4 * s_max) : ones(length(Tbs[1].s))
     check_has_ext = any(r -> r.x_ext !== nothing, check)
     has_detours = detour_waypoints !== nothing && !isempty(detour_waypoints)
     # A restart runs along the line from its start. The way back from the endgame boundary is
@@ -1187,21 +1378,23 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
     back = from_boundary ? _line_segment(1 - Float64x4(r_e), 0.0) : _line_segment(1.0, 0.0)
     if !check_has_ext && !has_detours && ncheck ≥ BATCH_MIN_PATHS &&
             _can_batch_track(Tbs)
-        pinched = can_rev_reanchor ? Vector{Union{Nothing,PathResult}}(nothing, ncheck) : nothing
+        pinched = can_rev_reanchor ? Vector{Union{Nothing, PathResult}}(nothing, ncheck) : nothing
         sink = ReverseCheckSink(check, starts, rtol, σ_rev, pinched)
         Ws = use_reversed ?
             (use_pool_rev ? _get_batch_workspaces(H_rev, pool.Ws_rev_ref) : _make_batch_workspaces(H_rev)) :
             _get_batch_workspaces(Hs, Ws_ref)
-        work = [(Tbs[w], Ws[w]) for w = 1:nw]
+        work = [(Tbs[w], Ws[w]) for w in 1:nw]
         nchunks = cld(ncheck, BATCH_CHUNK)
         each_chunk(work, nchunks) do (T, W), c
             lo = (c - 1) * BATCH_CHUNK + 1
             hi = min(c * BATCH_CHUNK, ncheck)
-            batch_track_chunk!(W, T, sink, check_xs, lo:hi, Float64(from), Float64(to),
-                T.options.max_steps, false)
+            batch_track_chunk!(
+                W, T, sink, check_xs, lo:hi, Float64(from), Float64(to),
+                T.options.max_steps, false
+            )
         end
         if pinched !== nothing
-            for j = 1:ncheck
+            for j in 1:ncheck
                 a_p = pinched[j]
                 a_p === nothing && continue
                 r2 = _track_straight_reanchor(H_back::ParameterHomotopy, a_p, Tbs[1].options, Tbs[1].s, back)
@@ -1220,8 +1413,10 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
             r = if wps === nothing || isempty(wps)
                 r0 = track(Tb, x_rev; from, to)
                 if !is_success(r0) && can_rev_reanchor && _is_straight_reanchor_candidate(r0)
-                    _track_straight_reanchor(from_boundary ? reverse(unwrap_homotopy(Tb.homotopy)) :
-                        unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s, back)
+                    _track_straight_reanchor(
+                        from_boundary ? reverse(unwrap_homotopy(Tb.homotopy)) :
+                            unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s, back
+                    )
                 else
                     r0
                 end
@@ -1230,13 +1425,13 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
                 x_cur = x_rev
                 c_cur = ComplexF64(from)
                 r_last = nothing
-                for k = length(wps):-1:0
+                for k in length(wps):-1:0
                     nxt = if k ≥ 1
                         use_reversed ? (ComplexF64(1.0) - wps[k]) : wps[k]
                     else
                         ComplexF64(to)
                     end
-                    abs(nxt - c_cur) < 1e-12 && continue
+                    abs(nxt - c_cur) < 1.0e-12 && continue
                     r_leg = track(Tb, x_cur; from = c_cur, to = nxt)
                     r_last = r_leg
                     is_success(r_leg) || break

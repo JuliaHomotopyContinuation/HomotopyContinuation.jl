@@ -21,8 +21,10 @@ end
 SchnabelEstimator(cap::Int = 64) =
     SchnabelEstimator(zeros(Float64, cap), zeros(Float64, cap), 0, 0, cap, 0.0, NaN)
 
-function _update_schnabel!(est::SchnabelEstimator, M_unm::Int, C_k::Int, R_k::Int, m_e::Int,
-        min_orbits::Int)
+function _update_schnabel!(
+        est::SchnabelEstimator, M_unm::Int, C_k::Int, R_k::Int, m_e::Int,
+        min_orbits::Int
+    )
     (M_unm > 0 && C_k > 0) || return est.estimate
     est.head = mod1(est.head + 1, est.cap)
     est.count = min(est.count + 1, est.cap)
@@ -30,12 +32,12 @@ function _update_schnabel!(est::SchnabelEstimator, M_unm::Int, C_k::Int, R_k::In
     est.R_buf[est.head] = Float64(R_k)
     sum_num = 0.0
     sum_R = 0.0
-    @inbounds for i = 1:est.count
+    @inbounds for i in 1:est.count
         sum_num += est.num_buf[i]
         sum_R += est.R_buf[i]
     end
     est.total_R = sum_R
-    est.estimate = sum_R < 3.0 ? NaN : max(Float64(min_orbits), sum_num / sum_R)
+    return est.estimate = sum_R < 3.0 ? NaN : max(Float64(min_orbits), sum_num / sum_R)
 end
 
 ##########################################################################
@@ -69,24 +71,26 @@ mutable struct MonodromyEdge
     matched_count::Int
     inflight_fwd::Int
     inflight_bwd::Int
-    repair_queue::Vector{Tuple{Bool,Int}}
+    repair_queue::Vector{Tuple{Bool, Int}}
     repaired_fwd::BitVector
     repaired_bwd::BitVector
     failed_fwd::Int
     failed_bwd::Int
 end
 
-function MonodromyEdge(id::Int, u::Int, v::Int, nu::Int, nv::Int;
-        γ_u::ComplexF64 = one(ComplexF64), γ_v::ComplexF64 = one(ComplexF64))
+function MonodromyEdge(
+        id::Int, u::Int, v::Int, nu::Int, nv::Int;
+        γ_u::ComplexF64 = one(ComplexF64), γ_v::ComplexF64 = one(ComplexF64)
+    )
     fwd = zeros(Int, nu)
     bwd = zeros(Int, nv)
     pfwd = collect(1:nu)
     pbwd = collect(1:nv)
-    MonodromyEdge(
+    return MonodromyEdge(
         id, u, v, γ_u, γ_v, true,
         fwd, bwd, pfwd, pbwd,
         0, 0, 0,
-        Tuple{Bool,Int}[], falses(nu), falses(nv),
+        Tuple{Bool, Int}[], falses(nu), falses(nv),
         0, 0,
     )
 end
@@ -99,12 +103,12 @@ function _edge_sync_node_size!(e::MonodromyEdge, is_u::Bool, new_n::Int)
     new_n <= old_n && return nothing
     resize!(arr, new_n)
     resize!(rep, new_n)
-    @inbounds for id = (old_n + 1):new_n
+    @inbounds for id in (old_n + 1):new_n
         arr[id] = 0
         rep[id] = false
         push!(pend, id)
     end
-    nothing
+    return nothing
 end
 
 function _edge_pending_count(e::MonodromyEdge, is_fwd::Bool, limit::Int = typemax(Int))
@@ -117,7 +121,7 @@ function _edge_pending_count(e::MonodromyEdge, is_fwd::Bool, limit::Int = typema
             c >= limit && break
         end
     end
-    c
+    return c
 end
 
 function _edge_parameter!(dest, p, γ)
@@ -127,7 +131,7 @@ function _edge_parameter!(dest, p, γ)
     else
         dest .= γ .* p
     end
-    dest
+    return dest
 end
 
 # Used for unknown-count mesh searches. This is part of
@@ -177,37 +181,41 @@ mutable struct MonodromyGraph
     # Keep MonodromyEdge compatible with existing serialized checkpoints.
     # Only curved graphs store a signed bend for each edge.
     bends::Vector{Float64}
-    validation::Union{Nothing,_ConnectedValidation}
+    validation::Union{Nothing, _ConnectedValidation}
     # Count insertions across all nodes, including nodes later recycled.
-    conjugate_orbits::Union{Nothing,Int}
+    conjugate_orbits::Union{Nothing, Int}
     # Rounds at the common scale of all parameters, see `_has_small_parameter`.
     wide_rounds::Int
 end
 
 @inline function _edge_bend(G, eid, fwd)
     isempty(G.bends) && return 0.0
-    fwd ? G.bends[eid] : -G.bends[eid]
+    return fwd ? G.bends[eid] : -G.bends[eid]
 end
 
 function _make_graph_node(G::MonodromyGraph, p::Vector{ComplexF64}, nid::Int)
     real_sys = (G.pool_mode === :certified || !isnothing(G.conjugate_orbits)) && G.F_cert !== nothing &&
         is_real_cert_system(G.F_cert, p)
-    pool = FiberPool(G.n_core, p;
+    pool = FiberPool(
+        G.n_core, p;
         mode = G.pool_mode, cert_level = G.cert_level,
-        auto_escalate_arb = G.auto_escalate_arb, real_system = real_sys)
-    MonodromyNode(nid, copy(p), pool, true, Int[])
+        auto_escalate_arb = G.auto_escalate_arb, real_system = real_sys
+    )
+    return MonodromyNode(nid, copy(p), pool, true, Int[])
 end
 
 function _add_node!(G::MonodromyGraph, p::Vector{ComplexF64})
     nid = length(G.nodes) + 1
     push!(G.nodes, _make_graph_node(G, p, nid))
     push!(G.active_node_ids, nid)
-    nid
+    return nid
 end
 
-function _add_edge!(G::MonodromyGraph, u::Int, v::Int;
+function _add_edge!(
+        G::MonodromyGraph, u::Int, v::Int;
         γ_u::ComplexF64 = one(ComplexF64), γ_v::ComplexF64 = one(ComplexF64),
-        bend::Float64 = 0.0)
+        bend::Float64 = 0.0
+    )
     eid = length(G.edges) + 1
     nu = _pool_norbits(G.nodes[u].pool)
     nv = _pool_norbits(G.nodes[v].pool)
@@ -217,7 +225,7 @@ function _add_edge!(G::MonodromyGraph, u::Int, v::Int;
     push!(G.active_edge_ids, eid)
     push!(G.nodes[u].incident_edges, eid)
     push!(G.nodes[v].incident_edges, eid)
-    eid
+    return eid
 end
 
 function _notify_new_orbit!(G::MonodromyGraph, nid::Int, new_oid::Int, source_edge_id::Int)
@@ -233,7 +241,7 @@ function _notify_new_orbit!(G::MonodromyGraph, nid::Int, new_oid::Int, source_ed
             if new_oid > old_n
                 resize!(arr, new_oid)
                 resize!(rep, new_oid)
-                @inbounds for id = (old_n + 1):new_oid
+                @inbounds for id in (old_n + 1):new_oid
                     arr[id] = 0
                     rep[id] = false
                 end
@@ -242,7 +250,7 @@ function _notify_new_orbit!(G::MonodromyGraph, nid::Int, new_oid::Int, source_ed
             _edge_sync_node_size!(e, is_u, new_oid)
         end
     end
-    nothing
+    return nothing
 end
 
 include("conjugation.jl")
@@ -260,7 +268,7 @@ function _best_active_node(G::MonodromyGraph)
             best_sols = ns
         end
     end
-    (best_id, best_orbs, best_sols)
+    return (best_id, best_orbs, best_sols)
 end
 
 function _has_active_edge(G::MonodromyGraph, u::Int, v::Int)
@@ -270,7 +278,7 @@ function _has_active_edge(G::MonodromyGraph, u::Int, v::Int)
             return true
         end
     end
-    false
+    return false
 end
 
 # Sample a well-separated phase `cis(θ)` away from `1` for homogeneous-in-p multi-edges.
@@ -283,7 +291,7 @@ end
     if a < 0.35 || a > 2π - 0.35
         θ += π
     end
-    cis(θ)
+    return cis(θ)
 end
 
 # Connect a new parameter value to every other node. The line and each
@@ -297,7 +305,7 @@ function _grow_mesh!(G, p, k)
         end
     end
     G.round_cycles = (v - 1) * k - 1
-    nothing
+    return nothing
 end
 
 # Called only at saturation with no outstanding jobs. Preserve all matches
@@ -310,8 +318,10 @@ function _refresh_mesh!(G, p, opts; hold = false)
     newest = last(G.active_node_ids)
     # Leave the scale of the base point. Otherwise all loops contain a node of this scale.
     G.wide_rounds > 0 && _pool_norbits(G.nodes[newest].pool) == orbits && (keep = newest)
-    drop = first(u for u in G.active_node_ids if u != keep &&
-        (n == 2 || u != G.protected_node))
+    drop = first(
+        u for u in G.active_node_ids if u != keep &&
+            (n == 2 || u != G.protected_node)
+    )
     # Keep at least one real parameter node active across mesh refreshes when conjugation
     # is active on the default sampler so complex-conjugate discovery stays live after Round 1.
     if opts.conjugation && isnothing(opts.parameter_sampler) &&
@@ -331,23 +341,23 @@ function _refresh_mesh!(G, p, opts; hold = false)
         G.edges[slot] = MonodromyEdge(serial, u, drop, _pool_norbits(G.nodes[u].pool), 0)
     end
     G.round_cycles = length(slots) - 1
-    nothing
+    return nothing
 end
 
 # Build the initial graph at node 1 (the base parameter).
 function _build_initial_graph(
-    n_core::Int,
-    p_base::Vector{ComplexF64},
-    opts::MonodromyOptions,
-    rng::Random.AbstractRNG;
-    pool_mode::Symbol,
-    cert_level::Symbol,
-    auto_escalate_arb::Bool,
-    F_cert,
-    homogeneous_p::Bool,
-    graph_kind::Symbol,
-    protected_node::Int,
-)
+        n_core::Int,
+        p_base::Vector{ComplexF64},
+        opts::MonodromyOptions,
+        rng::Random.AbstractRNG;
+        pool_mode::Symbol,
+        cert_level::Symbol,
+        auto_escalate_arb::Bool,
+        F_cert,
+        homogeneous_p::Bool,
+        graph_kind::Symbol,
+        protected_node::Int,
+    )
     G = MonodromyGraph(
         n_core, MonodromyNode[], MonodromyEdge[], Int[], Int[],
         pool_mode, cert_level, auto_escalate_arb, F_cert,
@@ -384,27 +394,33 @@ function _build_initial_graph(
         end
         G.round_cycles = 3
     end
-    G
+    return G
 end
 
 # Augment the graph by +1 independent fundamental cycle when all active edges saturate.
 # Respects `opts.max_active_nodes` via memory-bounded node recycling and applies
 # multi-scale radius breathing on stagnant rounds (when using the default sampler).
-function _augment_graph!(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.AbstractRNG,
+function _augment_graph!(
+        G::MonodromyGraph, opts::MonodromyOptions, rng::Random.AbstractRNG,
         p_base::Vector{ComplexF64}; prefer_fresh_node::Bool = false, stagnant_round::Int = 0,
-        hold::Bool = false)
+        hold::Bool = false
+    )
     scale_mult = stagnant_round > 0 ? _STAGNANT_SCALES[mod1(stagnant_round, length(_STAGNANT_SCALES))] : G.active_scale
     G.last_trial_scale = scale_mult
 
     if _arc_mesh(G.graph_kind)
-        return _refresh_mesh!(G, _call_param_sampler(opts.parameter_sampler, rng,
-            p_base; scale_mult, wide = G.wide_rounds > 0), opts; hold)
+        return _refresh_mesh!(
+            G, _call_param_sampler(
+                opts.parameter_sampler, rng,
+                p_base; scale_mult, wide = G.wide_rounds > 0
+            ), opts; hold
+        )
     end
 
     # 1. If not stagnated and a non-adjacent active pair exists, add 1 chord edge (Δβ_1 = +1 in 1d paths)
     ranked = sort(G.active_node_ids; by = nid -> -_pool_norbits(G.nodes[nid].pool))
     if !prefer_fresh_node
-        for i in eachindex(ranked), j = (i + 1):length(ranked)
+        for i in eachindex(ranked), j in (i + 1):length(ranked)
             u, v = ranked[i], ranked[j]
             if !_has_active_edge(G, u, v)
                 _add_edge!(G, u, v)
@@ -462,7 +478,7 @@ function _augment_graph!(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.
         end
     end
     G.round_cycles = 1
-    nothing
+    return nothing
 end
 
 # Bliss et al. (`1805.12212` Prop. 3) in-flight `potential_E` with SIMD lane-packing factor `η_SIMD`.
@@ -494,7 +510,7 @@ function _select_best_edge(G::MonodromyGraph, opts::MonodromyOptions)
             N_v = _pool_norbits(G.nodes[v].pool)
             infl = is_fwd ? e.inflight_fwd : e.inflight_bwd
             p_new = max(0.0, d_hat - N_v - infl) / max(1.0, d_hat - e.matched_count)
-            p_eff = max(p_new, 1e-6)
+            p_eff = max(p_new, 1.0e-6)
             # A full batch has the highest possible score. Keep the first
             # edge on ties. Repairs can reactivate entries, so leave the
             # queue intact and count only enough live IDs to fill one batch.
@@ -510,7 +526,7 @@ function _select_best_edge(G::MonodromyGraph, opts::MonodromyOptions)
             end
         end
     end
-    (best_eid, best_fwd, best_score)
+    return (best_eid, best_fwd, best_score)
 end
 
 function _pop_edge_batch!(e::MonodromyEdge, is_fwd::Bool, max_batch::Int, ids::Vector{Int} = Int[])
@@ -530,7 +546,7 @@ function _pop_edge_batch!(e::MonodromyEdge, is_fwd::Bool, max_batch::Int, ids::V
     else
         e.inflight_bwd += length(ids)
     end
-    ids
+    return ids
 end
 
 function _target_reached(G::MonodromyGraph, opts::MonodromyOptions)
@@ -541,7 +557,7 @@ function _target_reached(G::MonodromyGraph, opts::MonodromyOptions)
         opts.expected !== nothing && length(pool.points) < opts.expected && continue
         return nid
     end
-    0
+    return 0
 end
 
 # Permutations are only complete after all solutions have been tracked along all loops. Finish
@@ -551,8 +567,10 @@ _stop_at_target(G::MonodromyGraph, opts::MonodromyOptions) =
 
 # Record a successful edge transition `src_oid -> dst_oid` on edge `e` (direction `is_fwd`),
 # updating `fwd`/`bwd` and queueing 2-to-1 correspondence collisions for lazy strict repair.
-function _record_edge_match!(e::MonodromyEdge, is_fwd::Bool, src_oid::Int, dst_oid::Int,
-        is_repair::Bool)
+function _record_edge_match!(
+        e::MonodromyEdge, is_fwd::Bool, src_oid::Int, dst_oid::Int,
+        is_repair::Bool
+    )
     _edge_sync_node_size!(e, is_fwd, src_oid)
     _edge_sync_node_size!(e, !is_fwd, dst_oid)
     f_arr = is_fwd ? e.fwd : e.bwd
@@ -596,7 +614,7 @@ function _record_edge_match!(e::MonodromyEdge, is_fwd::Bool, src_oid::Int, dst_o
     end
     f_arr[src_oid] = dst_oid
     b_arr[dst_oid] = src_oid
-    false
+    return false
 end
 
 # Extract monodromy permutations along fundamental cycles of a spanning tree rooted at `root_nid`
@@ -611,7 +629,7 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
             length(π) == d || continue
             fill!(seen, false)
             ok = true
-            @inbounds for i = 1:d
+            @inbounds for i in 1:d
                 v = π[i]
                 if !(1 <= v <= d) || seen[v]
                     ok = false
@@ -623,7 +641,7 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         end
         return out
     end
-    path_to = Dict{Int,Vector{Int}}(root_nid => collect(1:d))
+    path_to = Dict{Int, Vector{Int}}(root_nid => collect(1:d))
     tree_edges = Set{Int}()
     queue = Int[root_nid]
     function edge_bij(e::MonodromyEdge, is_fwd::Bool)
@@ -631,13 +649,13 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         length(arr) >= d || return nothing
         out = Vector{Int}(undef, d)
         seen = falses(d)
-        @inbounds for i = 1:d
+        @inbounds for i in 1:d
             t = arr[i]
             (1 <= t <= d && !seen[t]) || return nothing
             seen[t] = true
             out[i] = t
         end
-        out
+        return out
     end
     while !isempty(queue)
         u = popfirst!(queue)
@@ -651,7 +669,7 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
             bij === nothing && continue
             rev = edge_bij(e, !is_fwd)
             rev === nothing && continue
-            path_to[v] = Int[bij[pu[i]] for i = 1:d]
+            path_to[v] = Int[bij[pu[i]] for i in 1:d]
             push!(tree_edges, e.id)
             push!(queue, v)
         end
@@ -665,13 +683,13 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         pu = path_to[e.u]
         pv = path_to[e.v]
         pv_inv = zeros(Int, d)
-        @inbounds for i = 1:d
+        @inbounds for i in 1:d
             pv_inv[pv[i]] = i
         end
-        π = Int[pv_inv[bij_uv[pu[i]]] for i = 1:d]
+        π = Int[pv_inv[bij_uv[pu[i]]] for i in 1:d]
         push!(perms, π)
     end
-    perms
+    return perms
 end
 
 ##########################################################################
@@ -680,17 +698,19 @@ end
 
 function _monodromy_tracker_options(opts::MonodromyOptions)
     opts.options !== nothing && return opts.options
-    _regular_tracking_options(first_pass_options(opts.profile))
+    return _regular_tracking_options(first_pass_options(opts.profile))
 end
 
 function _monodromy_strict_options(opts::MonodromyOptions)
     base = _monodromy_tracker_options(opts)
-    with_options(base;
+    return with_options(
+        base;
         β_τ = min(base.β_τ, 0.15),
         max_steps = max(base.max_steps, 5_000),
         max_dd_steps = max(base.max_dd_steps, 1_000),
         max_qd_steps = max(base.max_qd_steps, 150),
-        regular = _safety_only(base.regular))
+        regular = _safety_only(base.regular)
+    )
 end
 
 # Worker-private storage. Allocate a vector only when the chunk first
@@ -699,7 +719,7 @@ function _copy_chunk_point!(buffers, k, x)
     if !isassigned(buffers, k)
         buffers[k] = similar(x)
     end
-    copyto!(resize!(buffers[k], length(x)), x)
+    return copyto!(resize!(buffers[k], length(x)), x)
 end
 
 struct MonodromyBatchSink <: AbstractBatchSink
@@ -713,10 +733,10 @@ _endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoi
 
 function _emit_done!(sink::MonodromyBatchSink, k::Int, r::PathResult)
     sink.results[k] = r
-    nothing
+    return nothing
 end
 
-mutable struct _MonodromyWorker{H<:AbstractSolverHomotopy,T<:Tracker,DC}
+mutable struct _MonodromyWorker{H <: AbstractSolverHomotopy, T <: Tracker, DC}
     id::Int
     H::H
     T_fast::T
@@ -724,12 +744,12 @@ mutable struct _MonodromyWorker{H<:AbstractSolverHomotopy,T<:Tracker,DC}
     W::Any # Union{Nothing,BatchWorkspace}
     can_batch_fast::Bool
     can_batch_strict::Bool
-    cc::Union{Nothing,CertifyCache}
+    cc::Union{Nothing, CertifyCache}
     dc::DC
     sink::MonodromyBatchSink
     scale_buf::Vector{Float64}
     cand_buf::Vector{Int}
-    lift_ctx::Union{Nothing,_SymmetryLiftCtx,_ClassLift}
+    lift_ctx::Union{Nothing, _SymmetryLiftCtx, _ClassLift}
     rng::Random.Xoshiro
     # Per-worker timing & telemetry (aggregated on join -> zero lock overhead)
     track_secs::Float64
@@ -737,18 +757,18 @@ mutable struct _MonodromyWorker{H<:AbstractSolverHomotopy,T<:Tracker,DC}
 end
 
 @noinline function _build_monodromy_workers_typed(
-    H1::H,
-    @nospecialize(F_core),
-    is_param_default::Bool,
-    @nospecialize(opts_fast::TrackerOptions),
-    @nospecialize(opts_strict::TrackerOptions),
-    need_cert::Bool,
-    eff_workers::Int,
-    plan::Union{Nothing,_TornPlan},
-    need_sym::Bool,
-    @nospecialize(comparison),
-    seed::UInt64,
-) where {H<:AbstractSolverHomotopy}
+        H1::H,
+        @nospecialize(F_core),
+        is_param_default::Bool,
+        @nospecialize(opts_fast::TrackerOptions),
+        @nospecialize(opts_strict::TrackerOptions),
+        need_cert::Bool,
+        eff_workers::Int,
+        plan::Union{Nothing, _TornPlan},
+        need_sym::Bool,
+        @nospecialize(comparison),
+        seed::UInt64,
+    ) where {H <: AbstractSolverHomotopy}
     m_H, n_H = size(H1)
     # Warm cached structural LU / certification sequences once serially before spawning workers
     homotopy_lu(H1, m_H, n_H)
@@ -757,10 +777,10 @@ end
         need_cert && certification_system(F_core)
     end
     nw = max(1, min(eff_workers, Threads.nthreads(:default)))
-    Hs = H[k == 1 ? H1 : worker_homotopy(H1) for k = 1:nw]
+    Hs = H[k == 1 ? H1 : worker_homotopy(H1) for k in 1:nw]
     Fs_dedup = is_param_default ?
         [Hk.F for Hk in Hs] :
-        [k == 1 ? F_core : worker_system(F_core) for k = 1:nw]
+        [k == 1 ? F_core : worker_system(F_core) for k in 1:nw]
 
     function build_one(k::Int)
         Hk = Hs[k]
@@ -774,8 +794,10 @@ end
         sink = MonodromyBatchSink(Vector{PathResult}(undef, BATCH_CHUNK))
         lctx = _make_lift_ctx(plan, need_sym, comparison, k)
         wrk_rng = Random.Xoshiro(seed ⊻ (UInt64(k) * 0x9e3779b97f4a7c15))
-        _MonodromyWorker(k, Hk, Tf, Ts, Wk, bfast, bstrict, cck, dck, sink,
-            ones(Float64, n_H), Int[], lctx, wrk_rng, 0.0, 0.0)
+        return _MonodromyWorker(
+            k, Hk, Tf, Ts, Wk, bfast, bstrict, cck, dck, sink,
+            ones(Float64, n_H), Int[], lctx, wrk_rng, 0.0, 0.0
+        )
     end
 
     w1 = build_one(1)
@@ -783,37 +805,41 @@ end
     workers[1] = w1
     if nw > 1
         with_single_blas_thread() do
-            @sync for k = 2:nw
+            @sync for k in 2:nw
                 Threads.@spawn :default begin
                     workers[k] = build_one(k)
                 end
             end
         end
     end
-    workers
+    return workers
 end
 
 Base.@nospecializeinfer @noinline function _make_monodromy_workers(
-    @nospecialize(F_core),
-    p_base::Vector{ComplexF64},
-    @nospecialize(opts_fast::TrackerOptions),
-    @nospecialize(opts_strict::TrackerOptions),
-    need_cert::Bool,
-    eff_workers::Int,
-    plan::Union{Nothing,_TornPlan},
-    need_sym::Bool;
-    @nospecialize(comparison = nothing),
-    @nospecialize(H_template::Union{Nothing,AbstractSolverHomotopy} = nothing),
-    seed::UInt64 = UInt64(1),
-    arc::Bool = false,
-)
+        @nospecialize(F_core),
+        p_base::Vector{ComplexF64},
+        @nospecialize(opts_fast::TrackerOptions),
+        @nospecialize(opts_strict::TrackerOptions),
+        need_cert::Bool,
+        eff_workers::Int,
+        plan::Union{Nothing, _TornPlan},
+        need_sym::Bool;
+        @nospecialize(comparison = nothing),
+        @nospecialize(H_template::Union{Nothing, AbstractSolverHomotopy} = nothing),
+        seed::UInt64 = UInt64(1),
+        arc::Bool = false,
+    )
     if H_template === nothing
         H1 = ParameterHomotopy(F_core, copy(p_base), copy(p_base); path = arc ? :arc : :linear)
-        return _build_monodromy_workers_typed(H1, F_core, true, opts_fast, opts_strict,
-            need_cert, eff_workers, plan, need_sym, comparison, seed)
+        return _build_monodromy_workers_typed(
+            H1, F_core, true, opts_fast, opts_strict,
+            need_cert, eff_workers, plan, need_sym, comparison, seed
+        )
     end
-    Base.inferencebarrier(_build_monodromy_workers_typed)(H_template, F_core, false, opts_fast,
-        opts_strict, need_cert, eff_workers, plan, need_sym, comparison, seed)
+    Base.inferencebarrier(_build_monodromy_workers_typed)(
+        H_template, F_core, false, opts_fast,
+        opts_strict, need_cert, eff_workers, plan, need_sym, comparison, seed
+    )
 end
 
 # Repair scale entries that collapsed to numerical zero (`~1e-22` / `~1e-68`) because every
@@ -822,8 +848,10 @@ end
 # `2^{±30}` column scaling is preserved bit-for-bit while true zero coordinates inherit their
 # natural Jacobian scale `c_max / ‖J[:, j]‖₂`. Fast-path O(n) with zero evaluations whenever
 # `min(s) ≥ 1e-12 * max(s)`.
-function _repair_zero_coord_scale!(s::Vector{Float64}, T::Tracker, H::AbstractSolverHomotopy,
-        x1::AbstractVector)
+function _repair_zero_coord_scale!(
+        s::Vector{Float64}, T::Tracker, H::AbstractSolverHomotopy,
+        x1::AbstractVector
+    )
     isempty(s) && return s
     smin = Inf
     smax = 0.0
@@ -831,32 +859,32 @@ function _repair_zero_coord_scale!(s::Vector{Float64}, T::Tracker, H::AbstractSo
         v < smin && (smin = v)
         v > smax && (smax = v)
     end
-    (smax > 0.0 && smin < 1e-12 * smax) || return s
+    (smax > 0.0 && smin < 1.0e-12 * smax) || return s
     set_segment!(T.seg, H, 1.0, 0.0)
     homotopy_eval_and_jac!(T.u, T.U, H, T.seg, x1, 1.0, nothing)
     m_U, n_U = size(T.U)
     n_U == length(s) || return s
     cmax = 0.0
-    @inbounds for j = 1:n_U
+    @inbounds for j in 1:n_U
         cn2 = 0.0
-        for i = 1:m_U
+        for i in 1:m_U
             cn2 += abs2(T.U[i, j])
         end
         cj = s[j] * sqrt(cn2)
         isfinite(cj) && cj > cmax && (cmax = cj)
     end
     cmax > 0.0 || return s
-    @inbounds for j = 1:n_U
+    @inbounds for j in 1:n_U
         cn2 = 0.0
-        for i = 1:m_U
+        for i in 1:m_U
             cn2 += abs2(T.U[i, j])
         end
         cn = sqrt(cn2)
-        if cn > 0.0 && isfinite(cn) && s[j] * cn < 1e-12 * cmax
+        if cn > 0.0 && isfinite(cn) && s[j] * cn < 1.0e-12 * cmax
             s[j] = cmax / cn
         end
     end
-    s
+    return s
 end
 
 # A poorly conditioned start can corrupt the initial Taylor coefficients.
@@ -864,16 +892,16 @@ end
 # Keep the original diagnostics if restarting the same segment does not help.
 @noinline function _retry_small_step(T::Tracker, start, failed::PathResult)
     retry = track(T, ComplexDF64.(start))
-    @debug "monodromy_precision_retry" status=retry.status
-    is_success(retry) ? retry : failed
+    @debug "monodromy_precision_retry" status = retry.status
+    return is_success(retry) ? retry : failed
 end
 
 function _track_prepared_chunk!(
-    w::_MonodromyWorker,
-    starts::Vector{Vector{ComplexF64}},
-    is_strict::Bool;
-    init_batch::Bool = false,
-)
+        w::_MonodromyWorker,
+        starts::Vector{Vector{ComplexF64}},
+        is_strict::Bool;
+        init_batch::Bool = false,
+    )
     m = length(starts)
     T = is_strict ? w.T_strict : w.T_fast
     compute_scale!(w.scale_buf, starts)
@@ -886,23 +914,23 @@ function _track_prepared_chunk!(
         init_batch && init_batch_homotopy!(w.W, w.W.homotopy)
         batch_track_chunk!(w.W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
-        @inbounds for k = 1:m
+        @inbounds for k in 1:m
             w.sink.results[k] = track(T, starts[k])
         end
     end
-    T
+    return T
 end
 
 # Track a chunk of `m <= BATCH_CHUNK` start points along `(p_src -> p_dst)` completely UNLOCKED
 # using 8-wide SIMD `BatchWorkspace` when eligible, else scalar `Tracker`.
 function _worker_track_chunk!(
-    w::_MonodromyWorker{<:ParameterHomotopy},
-    starts::Vector{Vector{ComplexF64}},
-    p_src::Vector{ComplexF64},
-    p_dst::Vector{ComplexF64},
-    is_strict::Bool,
-    bend::Float64 = 0.0,
-)
+        w::_MonodromyWorker{<:ParameterHomotopy},
+        starts::Vector{Vector{ComplexF64}},
+        p_src::Vector{ComplexF64},
+        p_dst::Vector{ComplexF64},
+        is_strict::Bool,
+        bend::Float64 = 0.0,
+    )
     m = length(starts)
     w.H.bend[] = bend
     retarget_homotopy!(w.H, p_src, p_dst)
@@ -916,17 +944,17 @@ function _worker_track_chunk!(
             w.sink.results[k] = Base.inferencebarrier(_retry_small_step)(T, starts[k], r)::PathResult
         end
     end
-    m
+    return m
 end
 
 @noinline function _worker_track_subspace_chunk!(
-    w::_MonodromyWorker{<:AbstractSubspaceHomotopy},
-    starts::Vector{Vector{ComplexF64}},
-    p_src::Vector{ComplexF64},
-    p_dst::Vector{ComplexF64},
-    is_strict::Bool,
-    bend::Float64,
-)::Int
+        w::_MonodromyWorker{<:AbstractSubspaceHomotopy},
+        starts::Vector{Vector{ComplexF64}},
+        p_src::Vector{ComplexF64},
+        p_dst::Vector{ComplexF64},
+        is_strict::Bool,
+        bend::Float64,
+    )::Int
     iszero(bend) || throw(ArgumentError("arcs require parameter vectors"))
     m = length(starts)
     H = w.H
@@ -939,28 +967,30 @@ end
     starts_H = is_ext ? starts : Vector{ComplexF64}[start_coordinates(H, s) for s in starts]
     _track_prepared_chunk!(w, starts_H, is_strict)
     if !is_ext
-        @inbounds for k = 1:m
+        @inbounds for k in 1:m
             r = w.sink.results[k]
             if is_success(r)
                 x_amb = target_extrinsic(H, r.x)
-                w.sink.results[k] = PathResult(r.status, x_amb, r.t, r.accuracy,
+                w.sink.results[k] = PathResult(
+                    r.status, x_amb, r.t, r.accuracy,
                     r.accepted_steps, r.rejected_steps, r.factorizations, r.solves,
-                    nothing, r.reason, r.cost_units, r.chk_t, nothing)
+                    nothing, r.reason, r.cost_units, r.chk_t, nothing
+                )
             end
         end
     end
-    m
+    return m
 end
 
 function _worker_track_chunk!(
-    w::_MonodromyWorker{<:AbstractSubspaceHomotopy},
-    starts::Vector{Vector{ComplexF64}},
-    p_src::Vector{ComplexF64},
-    p_dst::Vector{ComplexF64},
-    is_strict::Bool,
-    bend::Float64 = 0.0,
-)
-    Base.inferencebarrier(_worker_track_subspace_chunk!)(w, starts, p_src, p_dst, is_strict, bend)::Int
+        w::_MonodromyWorker{<:AbstractSubspaceHomotopy},
+        starts::Vector{Vector{ComplexF64}},
+        p_src::Vector{ComplexF64},
+        p_dst::Vector{ComplexF64},
+        is_strict::Bool,
+        bend::Float64 = 0.0,
+    )
+    return Base.inferencebarrier(_worker_track_subspace_chunk!)(w, starts, p_src, p_dst, is_strict, bend)::Int
 end
 
 # One snapshot per worker. The scheduler can release its lock as soon as
@@ -973,8 +1003,10 @@ struct _ChunkStarts
     p_src::Vector{ComplexF64}
     p_dst::Vector{ComplexF64}
 end
-_ChunkStarts(n = BATCH_CHUNK) = _ChunkStarts(Int[], Vector{ComplexF64}[],
-    Vector{Vector{ComplexF64}}(undef, n), ComplexF64[], ComplexF64[])
+_ChunkStarts(n = BATCH_CHUNK) = _ChunkStarts(
+    Int[], Vector{ComplexF64}[],
+    Vector{Vector{ComplexF64}}(undef, n), ComplexF64[], ComplexF64[]
+)
 
 function _load_starts!(batch::_ChunkStarts, pool::FiberPool)
     resize!(batch.points, length(batch.ids))
@@ -982,7 +1014,7 @@ function _load_starts!(batch::_ChunkStarts, pool::FiberPool)
         x = pool.points[pool.orbit_rep_point[id]]
         batch.points[k] = _copy_chunk_point!(batch.buffers, k, x)
     end
-    batch
+    return batch
 end
 
 struct _EdgeChunkJob
@@ -1005,8 +1037,10 @@ function _edge_job!(batch, G, slot, fwd, repair)
     _load_starts!(batch, G.nodes[src].pool)
     _edge_parameter!(batch.p_src, G.nodes[src].p, fwd ? e.γ_u : e.γ_v)
     _edge_parameter!(batch.p_dst, G.nodes[dst].p, fwd ? e.γ_v : e.γ_u)
-    _EdgeChunkJob(slot, fwd, repair, src, dst, batch.ids, batch.points,
-        batch.p_src, batch.p_dst, _edge_bend(G, slot, fwd))
+    return _EdgeChunkJob(
+        slot, fwd, repair, src, dst, batch.ids, batch.points,
+        batch.p_src, batch.p_dst, _edge_bend(G, slot, fwd)
+    )
 end
 
 # Checkout up to `max_batch` pending repair items (caller holds sched.lock).
@@ -1029,23 +1063,25 @@ function _checkout_repair_job!(G::MonodromyGraph, max_batch::Int, batch = _Chunk
         isempty(batch.ids) && continue
         return _edge_job!(batch, G, eid, dir, true)
     end
-    nothing
+    return nothing
 end
 
 # Checkout pending paths from the highest-priority edge (caller holds sched.lock).
-function _checkout_edge_job!(G::MonodromyGraph, opts::MonodromyOptions, max_batch::Int,
-        batch = _ChunkStarts(max_batch))
+function _checkout_edge_job!(
+        G::MonodromyGraph, opts::MonodromyOptions, max_batch::Int,
+        batch = _ChunkStarts(max_batch)
+    )
     eid, is_fwd, _ = _select_best_edge(G, opts)
     eid == 0 && return nothing
     e = G.edges[eid]
     _pop_edge_batch!(e, is_fwd, max_batch, batch.ids)
     isempty(batch.ids) && return nothing
-    _edge_job!(batch, G, eid, is_fwd, false)
+    return _edge_job!(batch, G, eid, is_fwd, false)
 end
 
 include("loop_validation.jl")
 
-mutable struct _SchedulerState{O<:MonodromyOptions}
+mutable struct _SchedulerState{O <: MonodromyOptions}
     G::MonodromyGraph
     opts::O
     rng::Random.Xoshiro
@@ -1062,25 +1098,29 @@ mutable struct _SchedulerState{O<:MonodromyOptions}
     trace_err::Float64
 end
 
-function _SchedulerState(G::MonodromyGraph, opts::MonodromyOptions, rng::Random.Xoshiro,
+function _SchedulerState(
+        G::MonodromyGraph, opts::MonodromyOptions, rng::Random.Xoshiro,
         p_base::Vector{ComplexF64}, stats::MonodromyStatistics, t_start::Float64;
-        trace_hook = nothing)
+        trace_hook = nothing
+    )
     lk = ReentrantLock()
-    _SchedulerState(G, opts, rng, p_base, stats, t_start, lk, Threads.Condition(lk),
-        0, false, :heuristic_stop, 0, trace_hook, NaN)
+    return _SchedulerState(
+        G, opts, rng, p_base, stats, t_start, lk, Threads.Condition(lk),
+        0, false, :heuristic_stop, 0, trace_hook, NaN
+    )
 end
 
 # Shared Step 3a fast-match + scale snapshot for graph edges and petal hubs.
 function _fast_match_batch!(
-    matched_oids::Vector{Int},
-    unmatched_idx::Vector{Int},
-    scale_snap::Vector{Float64},
-    node::MonodromyNode,
-    results::Vector{PathResult},
-    m::Int,
-    comparison,
-    lift_ctx,
-)
+        matched_oids::Vector{Int},
+        unmatched_idx::Vector{Int},
+        scale_snap::Vector{Float64},
+        node::MonodromyNode,
+        results::Vector{PathResult},
+        m::Int,
+        comparison,
+        lift_ctx,
+    )
     pool = node.pool
     empty!(unmatched_idx)
     fast_hits = 0
@@ -1091,7 +1131,7 @@ function _fast_match_batch!(
     try
         active = node.active
         if active
-            for k = 1:m
+            for k in 1:m
                 matched_oids[k] = 0
                 r = results[k]
                 if !is_success(r)
@@ -1120,65 +1160,68 @@ function _fast_match_batch!(
     finally
         unlock(pool.lock)
     end
-    (active, fast_hits, n_fail, scale_init_snap)
+    return (active, fast_hits, n_fail, scale_init_snap)
 end
 
 # Shared Step 3c prepared-candidate commit + stats accounting (caller holds `pool.lock`).
 @inline function _commit_prepared!(
-    pool::FiberPool,
-    prep::_PreparedCandidate,
-    origin::Int,
-    stats::MonodromyStatistics,
-    cc,
-    cand_buf::Vector{Int},
-    comparison,
-    lift_ctx,
-)
+        pool::FiberPool,
+        prep::_PreparedCandidate,
+        origin::Int,
+        stats::MonodromyStatistics,
+        cc,
+        cand_buf::Vector{Int},
+        comparison,
+        lift_ctx,
+    )
     stats.krawczyk_certifications += prep.krawczyk_calls
     stats.arb_escalations += prep.arb_calls
     verdict, oid_dst, extra_arb = _commit_candidate!(
-        pool, prep, origin, cc, cand_buf, comparison, lift_ctx)
+        pool, prep, origin, cc, cand_buf, comparison, lift_ctx
+    )
     stats.arb_escalations += extra_arb
     if verdict === :rejected
         prep.krawczyk_calls > 0 && (stats.discarded_uncertified += 1)
         stats.tracking_failures += 1
     end
-    (verdict, oid_dst)
+    return (verdict, oid_dst)
 end
 
 @inline function _record_schnabel_estimate!(
-    G::MonodromyGraph,
-    stats::MonodromyStatistics,
-    M::Int,
-    C_k::Int,
-    R_k::Int,
-    m_e::Int,
-    cur_orbs::Int,
-    cur_sols::Int,
-)
+        G::MonodromyGraph,
+        stats::MonodromyStatistics,
+        M::Int,
+        C_k::Int,
+        R_k::Int,
+        m_e::Int,
+        cur_orbs::Int,
+        cur_sols::Int,
+    )
     est_orb = _update_schnabel!(G.schnabel, M, C_k, R_k, m_e, cur_orbs)
     if !isnan(est_orb)
         orb_mult = cur_orbs > 0 ? (cur_sols / cur_orbs) : 1.0
         stats.estimated_solutions = est_orb * orb_mult
     end
-    nothing
+    return nothing
 end
 
 @inline function _record_petal_perm!(pet_u, so::Int, oid_dst::Int)
     old_l = length(pet_u.perm)
     if old_l < so
         resize!(pet_u.perm, so)
-        @inbounds for ii = (old_l + 1):so
+        @inbounds for ii in (old_l + 1):so
             pet_u.perm[ii] = 0
         end
     end
     pet_u.perm[so] = oid_dst
     pet_u.n_ok += 1
-    nothing
+    return nothing
 end
 
-function _check_stop_conditions(G::MonodromyGraph, opts::MonodromyOptions,
-        stats::MonodromyStatistics, t_start::Float64)
+function _check_stop_conditions(
+        G::MonodromyGraph, opts::MonodromyOptions,
+        stats::MonodromyStatistics, t_start::Float64
+    )
     hit_nid = _stop_at_target(G, opts)
     hit_nid != 0 && return (:complete, hit_nid)
     time() - t_start >= opts.timeout && return (:timeout, 0)
@@ -1186,13 +1229,13 @@ function _check_stop_conditions(G::MonodromyGraph, opts::MonodromyOptions,
         _, co, cs = _best_active_node(G)
         opts.stop_callback(cs, co, stats) === true && return (:callback_stop, 0)
     end
-    (nothing, 0)
+    return (nothing, 0)
 end
 
 # Keep the calling task free, so that it receives the interrupt. Then `stop!` lets the workers
 # finish their current batch.
 function _launch_interruptible(f, stop!, workers)
-    with_single_blas_thread() do
+    return with_single_blas_thread() do
         tasks = [Threads.@spawn(:default, f(w)) for w in workers]
         try
             foreach(wait, tasks)
@@ -1206,7 +1249,7 @@ function _launch_interruptible(f, stop!, workers)
 end
 
 function _launch_workers(f, workers)
-    if length(workers) == 1
+    return if length(workers) == 1
         f(workers[1])
     else
         with_single_blas_thread() do
@@ -1218,9 +1261,11 @@ function _launch_workers(f, workers)
     end
 end
 
-Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWorker,
+Base.@nospecializeinfer @noinline function _worker_graph_loop!(
+        w::_MonodromyWorker,
         @nospecialize(sched::_SchedulerState), @nospecialize(F_core),
-        @nospecialize(progress), @nospecialize(monitor))
+        @nospecialize(progress), @nospecialize(monitor)
+    )
     G = sched.G
     opts = sched.opts
     stats = sched.stats
@@ -1312,9 +1357,11 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                     end
                     G.round_start_best_orbits = cur_orbs
                     G.round_start_best_sols = cur_sols
-                    _augment_graph!(G, opts, sched.rng, sched.p_base;
+                    _augment_graph!(
+                        G, opts, sched.rng, sched.p_base;
                         prefer_fresh_node = stats.stagnant_cycles > 0,
-                        stagnant_round = stats.stagnant_cycles, hold)
+                        stagnant_round = stats.stagnant_cycles, hold
+                    )
                     notify(sched.cond; all = true)
                 end
             finally
@@ -1342,12 +1389,15 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
 
             dst_active, fast_hits, n_fail, scale_init_snap = _fast_match_batch!(
                 matched_oids, unmatched_idx, scale_snap, dst_node,
-                w.sink.results, m, opts.comparison, w.lift_ctx)
+                w.sink.results, m, opts.comparison, w.lift_ctx
+            )
             if !isnothing(opts.failure_log) && n_fail > 0
                 for k in 1:m
                     is_success(w.sink.results[k]) && continue
-                    Base.inferencebarrier(_log_failure)(opts.failure_log, opts.seed, w, j.is_fwd ? :forward : :backward,
-                        G.edges[j.eid].id, 1, j.is_repair, j.src_oids, j.starts, j.p_src, j.p_dst, k, :tracking)
+                    Base.inferencebarrier(_log_failure)(
+                        opts.failure_log, opts.seed, w, j.is_fwd ? :forward : :backward,
+                        G.edges[j.eid].id, 1, j.is_repair, j.src_oids, j.starts, j.p_src, j.p_dst, k, :tracking
+                    )
                 end
             end
 
@@ -1358,7 +1408,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             orbit_batches = opts.symmetry === nothing ? nothing :
                 Vector{Vector{_PreparedCandidate}}(undef, n_unm)
             if dst_active && n_unm > 0
-                for idx = 1:n_unm
+                for idx in 1:n_unm
                     k = unmatched_idx[idx]
                     r = w.sink.results[k]
                     p_cand = _prepare_candidate(
@@ -1369,9 +1419,11 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                     )
                     preps[idx] = p_cand
                     if !p_cand.ok && !isnothing(opts.failure_log)
-                        Base.inferencebarrier(_log_failure)(opts.failure_log, opts.seed, w, j.is_fwd ? :forward : :backward,
+                        Base.inferencebarrier(_log_failure)(
+                            opts.failure_log, opts.seed, w, j.is_fwd ? :forward : :backward,
                             G.edges[j.eid].id, 1, j.is_repair, j.src_oids, j.starts, j.p_src, j.p_dst,
-                            k, _failure_stage(p_cand, r))
+                            k, _failure_stage(p_cand, r)
+                        )
                     end
                     if orbit_batches !== nothing
                         orbit_batches[idx] = Base.inferencebarrier(_expand_and_prepare_orbit)(
@@ -1410,7 +1462,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                         M_unm = 0
                         if !j.is_repair
                             b_arr_snap = j.is_fwd ? e.bwd : e.fwd
-                            @inbounds for oid = 1:_pool_norbits(dst_pool)
+                            @inbounds for oid in 1:_pool_norbits(dst_pool)
                                 unm = oid > length(b_arr_snap) || b_arr_snap[oid] <= 0
                                 if unm && dst_pool.discovered_via[oid] != e.id
                                     M_unm += 1
@@ -1422,7 +1474,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                         C_k = 0
                         R_k = 0
                         f_arr = j.is_fwd ? e.fwd : e.bwd
-                        for k = 1:m
+                        for k in 1:m
                             r = w.sink.results[k]
                             if !is_success(r)
                                 if !j.is_repair
@@ -1443,11 +1495,12 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                             end
                             _record_edge_match!(e, j.is_fwd, j.src_oids[k], oid_dst, j.is_repair)
                         end
-                        for idx = 1:n_unm
+                        for idx in 1:n_unm
                             k = unmatched_idx[idx]
                             prep = preps[idx]
                             verdict, oid_dst = _commit_prepared!(
-                                dst_pool, prep, e.id, stats, w.cc, w.cand_buf, opts.comparison, w.lift_ctx)
+                                dst_pool, prep, e.id, stats, w.cc, w.cand_buf, opts.comparison, w.lift_ctx
+                            )
                             if verdict === :rejected
                                 !j.is_repair && (f_arr[j.src_oids[k]] = -2)
                                 continue
@@ -1460,17 +1513,20 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                             else # :new
                                 if orbit_batches !== nothing
                                     ob = orbit_batches[idx]
-                                    for oi = 2:length(ob)
+                                    for oi in 2:length(ob)
                                         stats.krawczyk_certifications += ob[oi].krawczyk_calls
                                         stats.arb_escalations += ob[oi].arb_calls
                                     end
                                     stats.arb_escalations += Base.inferencebarrier(_commit_orbit_members!)(
-                                        dst_pool, oid_dst, ob, w.cc, w.cand_buf)::Int
+                                        dst_pool, oid_dst, ob, w.cc, w.cand_buf
+                                    )::Int
                                 end
                                 _notify_new_orbit!(G, j.dst_nid, oid_dst, j.eid)
                                 if opts.conjugation && dst_real_sys
-                                    Base.inferencebarrier(_insert_conjugate!)(G, j.dst_nid, oid_dst, e.id, F_core,
-                                        opts, stats, w.cc, w.dc, w.cand_buf, w.lift_ctx)
+                                    Base.inferencebarrier(_insert_conjugate!)(
+                                        G, j.dst_nid, oid_dst, e.id, F_core,
+                                        opts, stats, w.cc, w.dc, w.cand_buf, w.lift_ctx
+                                    )
                                 end
                             end
                             _record_edge_match!(e, j.is_fwd, j.src_oids[k], oid_dst, j.is_repair)
@@ -1514,7 +1570,7 @@ function _stop_scheduler!(sched, err)
         sched.done = true
         notify(sched.cond; all = true)
     end
-    caught
+    return caught
 end
 
 ##########################################################################
@@ -1523,41 +1579,45 @@ end
 
 mutable struct _PetalLoop
     id::Int
-    legs::Vector{Tuple{Vector{ComplexF64},Vector{ComplexF64}}} # 2 legs (hom-p) or 3 legs
+    legs::Vector{Tuple{Vector{ComplexF64}, Vector{ComplexF64}}} # 2 legs (hom-p) or 3 legs
     next_oid::Int
     inflight::Int
     perm::Vector{Int}
     n_ok::Int
 end
 
-function _make_petal(id::Int, p_base::Vector{ComplexF64}, opts::MonodromyOptions,
-        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int, wide::Bool = false)
-    _make_petal_with_sampler(id, p_base, opts.parameter_sampler, rng, homogeneous_p, stagnant_round, wide)
+function _make_petal(
+        id::Int, p_base::Vector{ComplexF64}, opts::MonodromyOptions,
+        rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int, wide::Bool = false
+    )
+    return _make_petal_with_sampler(id, p_base, opts.parameter_sampler, rng, homogeneous_p, stagnant_round, wide)
 end
 
 # Specialize the loop construction on the actual sampler. An ahead-of-time
 # caller can pass nothing without reaching the user callback in MonodromyOptions.
-function _make_petal_with_sampler(id::Int, p_base::Vector{ComplexF64}, sampler::S,
+function _make_petal_with_sampler(
+        id::Int, p_base::Vector{ComplexF64}, sampler::S,
         rng::Random.AbstractRNG, homogeneous_p::Bool, stagnant_round::Int,
-        wide::Bool = false) where {S}
+        wide::Bool = false
+    ) where {S}
     scale_mult = stagnant_round > 0 ? _STAGNANT_SCALES[mod1(stagnant_round, length(_STAGNANT_SCALES))] : 1.0
     if homogeneous_p
         pa = _call_param_sampler(sampler, rng, p_base; scale_mult = 1.0)
         γ = _rand_twist_phase(rng, id)
-        legs = Tuple{Vector{ComplexF64},Vector{ComplexF64}}[
+        legs = Tuple{Vector{ComplexF64}, Vector{ComplexF64}}[
             (p_base, pa),
             (γ .* pa, p_base),
         ]
     else
         pa = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
         pb = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
-        legs = Tuple{Vector{ComplexF64},Vector{ComplexF64}}[
+        legs = Tuple{Vector{ComplexF64}, Vector{ComplexF64}}[
             (p_base, pa),
             (pa, pb),
             (pb, p_base),
         ]
     end
-    _PetalLoop(id, legs, 1, 0, Int[], 0)
+    return _PetalLoop(id, legs, 1, 0, Int[], 0)
 end
 
 # Called with the scheduler lock held. Give the first loop priority. Once it
@@ -1574,7 +1634,7 @@ function _next_petal!(petals, norb, round_start, p_base, opts, rng, homogeneous_
         push!(petals, petal)
         return petal
     end
-    nothing
+    return nothing
 end
 
 function _finish_petals!(G, petals, stats, record_permutations)
@@ -1585,7 +1645,7 @@ function _finish_petals!(G, petals, stats, record_permutations)
     for petal in petals
         stats.completed_cycles += 1
         if record_permutations && petal.n_ok == norb && length(petal.perm) == norb &&
-           isperm(petal.perm)
+                isperm(petal.perm)
             push!(G.petal_perms, copy(petal.perm))
         end
         added = any(==(petal.id), @view pool.discovered_via[(G.round_start_best_orbits + 1):norb])
@@ -1593,20 +1653,20 @@ function _finish_petals!(G, petals, stats, record_permutations)
         push!(stats.solutions, norb)
     end
     G.round_start_best_orbits = norb
-    nothing
+    return nothing
 end
 
 Base.@nospecializeinfer @noinline function _run_petal_loop!(
-    @nospecialize(workers::Vector{<:_MonodromyWorker}),
-    G::MonodromyGraph,
-    @nospecialize(F_core),
-    @nospecialize(opts::MonodromyOptions),
-    rng::Random.Xoshiro,
-    p_base::Vector{ComplexF64},
-    stats::MonodromyStatistics,
-    t_start::Float64,
-    @nospecialize(progress), @nospecialize(monitor),
-)
+        @nospecialize(workers::Vector{<:_MonodromyWorker}),
+        G::MonodromyGraph,
+        @nospecialize(F_core),
+        @nospecialize(opts::MonodromyOptions),
+        rng::Random.Xoshiro,
+        p_base::Vector{ComplexF64},
+        stats::MonodromyStatistics,
+        t_start::Float64,
+        @nospecialize(progress), @nospecialize(monitor),
+    )
     hub_pool = G.nodes[1].pool
     lk = ReentrantLock()
     cond = Threads.Condition(lk)
@@ -1656,8 +1716,10 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             _save_discovery!(progress, petals)
                         end
                         norb = _pool_norbits(hub_pool)
-                        found_p = _next_petal!(petals, norb, G.round_start_best_orbits,
-                            p_base, opts, rng, G.homogeneous_p)
+                        found_p = _next_petal!(
+                            petals, norb, G.round_start_best_orbits,
+                            p_base, opts, rng, G.homogeneous_p
+                        )
                         if found_p !== nothing
                             pet = found_p
                             lo = pet.next_oid
@@ -1694,8 +1756,12 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             notify(cond; all = true); return nothing
                         end
                         empty!(petals)
-                        push!(petals, _make_petal(stats.completed_cycles + 1, p_base, opts, rng,
-                            G.homogeneous_p, stats.stagnant_cycles, G.wide_rounds > 0))
+                        push!(
+                            petals, _make_petal(
+                                stats.completed_cycles + 1, p_base, opts, rng,
+                                G.homogeneous_p, stats.stagnant_cycles, G.wide_rounds > 0
+                            )
+                        )
                         notify(cond; all = true)
                     end
                 finally
@@ -1708,7 +1774,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                 n_legs = length(pet_u.legs)
                 legs_tracked = 0
                 legs_failed = 0
-                for li = 1:n_legs
+                for li in 1:n_legs
                     isempty(cur_pts) && break
                     p_src, p_dst = pet_u.legs[li]
                     m_leg = _worker_track_chunk!(w, cur_pts, p_src, p_dst, false)
@@ -1716,15 +1782,17 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                     if !isnothing(opts.failure_log)
                         for k in 1:m_leg
                             is_success(w.sink.results[k]) && continue
-                            _log_failure(opts.failure_log, opts.seed, w, :petal, pet_u.id,
-                                li, false, cur_oids, cur_pts, p_src, p_dst, k, :tracking)
+                            _log_failure(
+                                opts.failure_log, opts.seed, w, :petal, pet_u.id,
+                                li, false, cur_oids, cur_pts, p_src, p_dst, k, :tracking
+                            )
                         end
                     end
                     if li < n_legs
                         # Compact successes in order. Copy out of the sink
                         # before the next leg reuses its endpoint buffers.
                         kept = 0
-                        for k = 1:m_leg
+                        for k in 1:m_leg
                             r = w.sink.results[k]
                             if is_success(r)
                                 kept += 1
@@ -1746,13 +1814,14 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                 m_end = length(cur_pts)
                 _, fast_hits, end_fail, scale_init_snap = _fast_match_batch!(
                     matched_oids, unmatched_idx, scale_snap, G.nodes[1],
-                    w.sink.results, m_end, opts.comparison, w.lift_ctx)
+                    w.sink.results, m_end, opts.comparison, w.lift_ctx
+                )
                 legs_failed += end_fail
 
                 n_unm = length(unmatched_idx)
                 resize!(preps, n_unm)
                 if n_unm > 0
-                    for idx = 1:n_unm
+                    for idx in 1:n_unm
                         k = unmatched_idx[idx]
                         r = w.sink.results[k]
                         preps[idx] = _prepare_candidate(
@@ -1761,9 +1830,11 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             w.cc, w.dc, r.x, r.x_ext, hub_pool.p; pre_refined = true,
                         )
                         if !preps[idx].ok && !isnothing(opts.failure_log)
-                            _log_failure(opts.failure_log, opts.seed, w, :petal, pet_u.id,
+                            _log_failure(
+                                opts.failure_log, opts.seed, w, :petal, pet_u.id,
                                 n_legs, false, cur_oids, cur_pts, pet_u.legs[end]...,
-                                k, _failure_stage(preps[idx], r))
+                                k, _failure_stage(preps[idx], r)
+                            )
                         end
                     end
                 end
@@ -1780,7 +1851,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         M_before = _pool_norbits(hub_pool)
                         C_k = 0
                         R_k = 0
-                        for k = 1:m_end
+                        for k in 1:m_end
                             oid_dst = matched_oids[k]
                             oid_dst > 0 || continue
                             C_k += 1
@@ -1789,19 +1860,22 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             end
                             opts.record_permutations && _record_petal_perm!(pet_u, cur_oids[k], oid_dst)
                         end
-                        for idx = 1:n_unm
+                        for idx in 1:n_unm
                             k = unmatched_idx[idx]
                             prep = preps[idx]
                             verdict, oid_dst = _commit_prepared!(
-                                hub_pool, prep, pet_u.id, stats, w.cc, w.cand_buf, opts.comparison, w.lift_ctx)
+                                hub_pool, prep, pet_u.id, stats, w.cc, w.cand_buf, opts.comparison, w.lift_ctx
+                            )
                             verdict === :rejected && continue
                             C_k += 1
                             if verdict === :duplicate
                                 oid_dst != cur_oids[k] && (R_k += 1)
                             else
                                 if opts.symmetry !== nothing
-                                    _, kc_sym, ac_sym = _close_orbit!(hub_pool, oid_dst,
-                                        opts.symmetry, F_core, w.cc, w.dc, w.cand_buf, w.lift_ctx)
+                                    _, kc_sym, ac_sym = _close_orbit!(
+                                        hub_pool, oid_dst,
+                                        opts.symmetry, F_core, w.cc, w.dc, w.cand_buf, w.lift_ctx
+                                    )
                                     stats.krawczyk_certifications += kc_sym
                                     stats.arb_escalations += ac_sym
                                 end
@@ -1848,29 +1922,31 @@ Base.@nospecializeinfer @noinline _init_failure_log_pos(log, arc::Bool) =
 
 # Main entry point for WP-M2 multi-edge SIMD scheduler (and `:petal` mode).
 Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
-    G::MonodromyGraph,
-    @nospecialize(F_core),
-    @nospecialize(opts::MonodromyOptions),
-    rng::Random.Xoshiro,
-    p_base::Vector{ComplexF64},
-    stats::MonodromyStatistics,
-    t_start::Float64;
-    eff_workers::Int,
-    plan::Union{Nothing,_TornPlan} = nothing,
-    @nospecialize(trace_hook = nothing),
-    @nospecialize(trace_rng = nothing),
-    @nospecialize(checkpoint_system = F_core),
-    @nospecialize(checkpoint_context = nothing),
-    @nospecialize(H_template::Union{Nothing,AbstractSolverHomotopy} = nothing),
-)
+        G::MonodromyGraph,
+        @nospecialize(F_core),
+        @nospecialize(opts::MonodromyOptions),
+        rng::Random.Xoshiro,
+        p_base::Vector{ComplexF64},
+        stats::MonodromyStatistics,
+        t_start::Float64;
+        eff_workers::Int,
+        plan::Union{Nothing, _TornPlan} = nothing,
+        @nospecialize(trace_hook = nothing),
+        @nospecialize(trace_rng = nothing),
+        @nospecialize(checkpoint_system = F_core),
+        @nospecialize(checkpoint_context = nothing),
+        @nospecialize(H_template::Union{Nothing, AbstractSolverHomotopy} = nothing),
+    )
     isnothing(opts.failure_log) || Base.inferencebarrier(_init_failure_log_pos)(opts.failure_log, _arc_mode(opts.graph))
     opts_fast = _monodromy_tracker_options(opts)
     opts_strict = _monodromy_strict_options(opts)
     need_cert = G.pool_mode === :certified
-    workers = _make_monodromy_workers(F_core, p_base, opts_fast, opts_strict,
+    workers = _make_monodromy_workers(
+        F_core, p_base, opts_fast, opts_strict,
         need_cert, eff_workers, plan, opts.symmetry !== nothing;
         H_template, seed = opts.seed, comparison = opts.comparison,
-        arc = _arc_mode(opts.graph))
+        arc = _arc_mode(opts.graph)
+    )
 
     t_run0 = time()
     _, G.round_start_best_orbits, G.round_start_best_sols = _best_active_node(G)
@@ -1878,8 +1954,10 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
     monitor = _discovery_monitor()
     _publish_discovery!(monitor, _discovery_snapshot_ui(monitor, G, opts, stats, progress; force = true))
     if G.graph_kind === :petal
-        win_nid, status = Base.inferencebarrier(_run_petal_loop!)(workers, G, F_core, opts, rng,
-            p_base, stats, t_start, progress, monitor)::Tuple{Int,Symbol}
+        win_nid, status = Base.inferencebarrier(_run_petal_loop!)(
+            workers, G, F_core, opts, rng,
+            p_base, stats, t_start, progress, monitor
+        )::Tuple{Int, Symbol}
         trace_err = NaN
     else
         sched = _SchedulerState(G, opts, rng, p_base, stats, t_start; trace_hook)
@@ -1896,7 +1974,7 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
     end
     _publish_discovery!(monitor, _discovery_snapshot_ui(monitor, G, opts, stats, progress; force = true); force = true)
     wall_run = time() - t_run0
-    @debug "monodromy_graph" graph=G
+    @debug "monodromy_graph" graph = G
     # Attribute wall time proportionally between tracking and dedup based on worker CPU sum
     sum_tr = sum(w -> w.track_secs, workers)
     sum_dd = sum(w -> w.dedup_secs, workers)

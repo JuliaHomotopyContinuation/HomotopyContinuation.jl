@@ -3,7 +3,7 @@
 function _progress_option(progress, show_progress)
     isnothing(show_progress) && return progress
     progress === :auto || throw(ArgumentError("use either progress or show_progress"))
-    show_progress::Bool
+    return show_progress::Bool
 end
 
 # As in v2: use every thread unless `threading = false`.
@@ -14,7 +14,7 @@ _default_workers(H::AbstractSolverHomotopy) = has_worker_homotopy(H) ? _default_
 function _worker_count(workers, threading, default = _default_workers())
     isnothing(threading) && return something(workers, default)
     isnothing(workers) || throw(ArgumentError("use either workers or threading"))
-    (threading::Bool) ? Threads.nthreads(:default) : 1
+    return (threading::Bool) ? Threads.nthreads(:default) : 1
 end
 
 function _tracker_options(; parameters = :default, automatic_differentiation = 3, kwargs...)
@@ -27,11 +27,13 @@ function _tracker_options(; parameters = :default, automatic_differentiation = 3
     else
         throw(ArgumentError("unsupported tracker parameters $parameters"))
     end
-    TrackerOptions(; defaults..., kwargs...)
+    return TrackerOptions(; defaults..., kwargs...)
 end
 
-function _solve_options(; threading = nothing, tracker_options = nothing,
-        endgame_options = nothing, kwargs...)
+function _solve_options(;
+        threading = nothing, tracker_options = nothing,
+        endgame_options = nothing, kwargs...
+    )
     opts = (; kwargs...)
     if !isnothing(threading)
         opts = (; opts..., workers = _worker_count(get(opts, :workers, nothing), threading))
@@ -48,11 +50,11 @@ function _solve_options(; threading = nothing, tracker_options = nothing,
     if haskey(opts, :endgame) && opts.endgame isa Bool
         opts = (; opts..., endgame = opts.endgame ? :auto : nothing)
     end
-    opts
+    return opts
 end
 
-@noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol,Any}
-    d = Dict{Symbol,Any}()
+@noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol, Any}
+    d = Dict{Symbol, Any}()
     for (k, v) in pairs(kw)
         d[k] = v
     end
@@ -73,23 +75,28 @@ end
     if haskey(d, :endgame) && d[:endgame] isa Bool
         d[:endgame] = d[:endgame] ? :auto : nothing
     end
-    d
+    return d
 end
 
-@noinline function _check_known_kwargs(@nospecialize(fn), d::Dict{Symbol,Any},
-        allowed::Tuple{Vararg{Symbol}})
+@noinline function _check_known_kwargs(
+        @nospecialize(fn), d::Dict{Symbol, Any},
+        allowed::Tuple{Vararg{Symbol}}
+    )
     for k in keys(d)
         k in allowed || throw(MethodError(fn, ()))
     end
-    nothing
+    return nothing
 end
 
 _starts(x::AbstractVector{<:Number}) = [x]
 _starts(xs::AbstractVector) = xs
 
-_throw_underdetermined(m, n) = throw(ArgumentError(
-    "the system has $m equations and $n variables, thus its solution set is not finite. " *
-    "Add $(n - m) equations, or intersect with a linear subspace of codimension $(n - m)"))
+_throw_underdetermined(m, n) = throw(
+    ArgumentError(
+        "the system has $m equations and $n variables, thus its solution set is not finite. " *
+            "Add $(n - m) equations, or intersect with a linear subspace of codimension $(n - m)"
+    )
+)
 
 # Check supplied points before the tracking kernels use unchecked indexing.
 # Do not enumerate a lazy start collection when constructing its iterator.
@@ -97,7 +104,7 @@ function _check_start(x, n)
     x isa AbstractVector && length(x) == n ||
         throw(DimensionMismatch("expected a start solution with $n coordinates"))
     Base.require_one_based_indexing(x)
-    x
+    return x
 end
 # Lazy collections are checked path by path.
 _check_starts(xs, n) = nothing
@@ -110,5 +117,5 @@ function _stream_requested(iterator_only, bitmask, callback, catch_interrupt)
     else
         isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
     end
-    iterator_only || !isnothing(callback)
+    return iterator_only || !isnothing(callback)
 end

@@ -34,8 +34,10 @@ using HomotopyContinuationCore
 
     # ParameterHomotopy directly in Core
     Fp = System([x^2 - p]; variables = [x], parameters = [p])
-    R_p = solve(Fp, [[-1.0], [1.0]]; start_parameters = [1.0], target_parameters = [4.0],
-        show_progress = false, seed = 17)
+    R_p = solve(
+        Fp, [[-1.0], [1.0]]; start_parameters = [1.0], target_parameters = [4.0],
+        show_progress = false, seed = 17
+    )
     @test sort(real.(first.(solutions(R_p)))) ≈ [-2.0, 2.0]
 
     # Straight-line start->target solve directly in Core

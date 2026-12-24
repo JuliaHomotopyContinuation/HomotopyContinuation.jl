@@ -9,7 +9,7 @@ _only_interrupt(err) = err isa InterruptException
 _only_interrupt(e::CompositeException) = !isempty(e.exceptions) && all(_only_interrupt, e.exceptions)
 function _only_interrupt(e::TaskFailedException)
     exceptions = Base.current_exceptions(e.task; backtrace = false)
-    !isempty(exceptions) && all(item -> _only_interrupt(item.exception), exceptions)
+    return !isempty(exceptions) && all(item -> _only_interrupt(item.exception), exceptions)
 end
 
 Base.@nospecializeinfer @noinline function _catch_interrupt_active(scope::_InterruptScope, @nospecialize(err))::Bool
@@ -21,13 +21,15 @@ end
 function _catch_interrupt(@nospecialize(err))
     scope = get(task_local_storage(), _InterruptScope, nothing)
     isnothing(scope) && return false
-    Base.inferencebarrier(_catch_interrupt_active)(scope::_InterruptScope, err)::Bool
+    return Base.inferencebarrier(_catch_interrupt_active)(scope::_InterruptScope, err)::Bool
 end
 
 _stopped(R::SolveResult) = with_fields(R; stopped = true)
 
-Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(@nospecialize(f), targets::Symbol,
-        @nospecialize(expected))
+Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(
+        @nospecialize(f), targets::Symbol,
+        @nospecialize(expected)
+    )
     scope = _InterruptScope(false)
     task_local_storage(_InterruptScope, scope) do
         R = try
@@ -41,8 +43,10 @@ Base.@nospecializeinfer @noinline function _with_interrupt_recovery_active(@nosp
     end
 end
 
-Base.@nospecializeinfer function _with_interrupt_recovery(@nospecialize(f), enabled::Bool, targets::Symbol,
-        @nospecialize(expected))
+Base.@nospecializeinfer function _with_interrupt_recovery(
+        @nospecialize(f), enabled::Bool, targets::Symbol,
+        @nospecialize(expected)
+    )
     if !enabled
         # A nested solve can rebuild its result after scaling or tearing.
         # Preserve the outer interrupt flag through these transformations.
@@ -67,8 +71,10 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
                 continue
             end
         end
-        records[i] = PathRecord(i, :interrupted, fill(ComplexF64(NaN), n), 0,
-            PathResult[], :none, :interrupted, 0, 0, nothing)
+        records[i] = PathRecord(
+            i, :interrupted, fill(ComplexF64(NaN), n), 0,
+            PathResult[], :none, :interrupted, 0, 0, nothing
+        )
     end
     ok = findall(is_success, records)
     groups = singular_clusters!(records, rtol)
@@ -85,7 +91,7 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
         for i in ok
             r = records[i]
             x = isnothing(r.x_ext) ? r.x : r.x_ext
-            push!(certs, certify_endpoint!(cache, x, q, length(certs)+1; level))
+            push!(certs, certify_endpoint!(cache, x, q, length(certs) + 1; level))
         end
         C = CertificationResult(certs, distinct_classes(certs)...)
         _reconcile_cert_conflicts!(conflicts, unsure, C, ok, records, endgame, level, rtol)
@@ -93,8 +99,11 @@ function _partial_solve(records, n, F_t, q, csys, targets, expected, endgame, le
     end
     if F_t isa SquaredSystem
         conflicts, unsure, C, groups = _filter_excess_solutions!(
-            records, conflicts, unsure, C, groups, F_t.original, q)
+            records, conflicts, unsure, C, groups, F_t.original, q
+        )
     end
-    SolveResult(records, conflicts, unsure, expected, Int[], seconds, C, endgame,
-        groups, :none, targets, true)
+    return SolveResult(
+        records, conflicts, unsure, expected, Int[], seconds, C, endgame,
+        groups, :none, targets, true
+    )
 end

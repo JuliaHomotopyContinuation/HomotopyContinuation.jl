@@ -1,8 +1,12 @@
-function chart_boundary_residual(bundle::ChartBundle, z::AbstractVector{ComplexF64},
-        P₀::Vector{Int}, q::Union{Nothing,Vector{ComplexF64}})
+function chart_boundary_residual(
+        bundle::ChartBundle, z::AbstractVector{ComplexF64},
+        P₀::Vector{Int}, q::Union{Nothing, Vector{ComplexF64}}
+    )
     m, n = size(bundle.F)
     zb = copy(z)
-    for p in P₀; zb[p] = 0.0; end
+    for p in P₀
+        zb[p] = 0.0
+    end
     u = Vector{ComplexF64}(undef, m)
     J = Matrix{ComplexF64}(undef, m, n)
     ModelKit.evaluate_and_jacobian!(u, J, bundle.F, zb, q)
@@ -10,7 +14,7 @@ function chart_boundary_residual(bundle::ChartBundle, z::AbstractVector{ComplexF
     # prevents a singular boundary row where BOTH F̃ᵢ(zb) and ∇F̃ᵢ(zb) vanish from
     # returning 0/0 = O(1) (e.g. hankel_corank1_r4_ed_drop, toric_4cycle_ml_drop).
     zb_ref = Vector{ComplexF64}(undef, n)
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         θ = 2.0 * pi * mod(j * 0.6180339887498949, 1.0)
         zb_ref[j] = zb[j] + 0.1 * max(abs(zb[j]), 1.0) * ComplexF64(cos(θ), sin(θ))
     end
@@ -19,14 +23,14 @@ function chart_boundary_residual(bundle::ChartBundle, z::AbstractVector{ComplexF
     ModelKit.evaluate_and_jacobian!(u_ref, J_ref, bundle.F, zb_ref, q)
     ref_ok = all(isfinite, J_ref)
     rmax = 0.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         t = 0.0
-        for j = 1:n
+        for j in 1:n
             t += abs(J[i, j]) * max(abs(zb[j]), 1.0)
         end
         if ref_ok
             t_ref = 0.0
-            for j = 1:n
+            for j in 1:n
                 t_ref += abs(J_ref[i, j]) * max(abs(zb_ref[j]), 1.0)
             end
             isfinite(t_ref) && t_ref > t && (t = t_ref)
@@ -34,26 +38,34 @@ function chart_boundary_residual(bundle::ChartBundle, z::AbstractVector{ComplexF
         r = abs(u[i]) / (t + floatmin())
         r > rmax && (rmax = r)
     end
-    rmax
+    return rmax
 end
 
 # Smooth positive-dimensional boundary probe on `{z_{P₀} = 0}` delegating to the unified
 # LM + Local-Euler + Step-Out engine (`probe_positive_dim_branch!` in `tangent_probe.jl`).
-function _chart_boundary_is_positive_dim(bundle::ChartBundle, z::AbstractVector{ComplexF64},
-        P₀::Vector{Int}, q::Union{Nothing,Vector{ComplexF64}})
+function _chart_boundary_is_positive_dim(
+        bundle::ChartBundle, z::AbstractVector{ComplexF64},
+        P₀::Vector{Int}, q::Union{Nothing, Vector{ComplexF64}}
+    )
     n = length(z)
     P₀_set = Set(P₀)
-    R = Int[j for j = 1:n if !(j in P₀_set)]
+    R = Int[j for j in 1:n if !(j in P₀_set)]
     isempty(R) && return false
     zb = Vector{ComplexF64}(z)
-    for p in P₀; zb[p] = zero(ComplexF64); end
-    σ_c = Float64[max(abs(zb[j]), 1.0) for j = 1:n]
-    row_ref = compute_row_ref!(zeros(Float64, n), bundle.F, q, σ_c,
+    for p in P₀
+        zb[p] = zero(ComplexF64)
+    end
+    σ_c = Float64[max(abs(zb[j]), 1.0) for j in 1:n]
+    row_ref = compute_row_ref!(
+        zeros(Float64, n), bundle.F, q, σ_c,
         Vector{ComplexF64}(undef, n), Matrix{ComplexF64}(undef, n, n),
-        Vector{ComplexF64}(undef, n))
+        Vector{ComplexF64}(undef, n)
+    )
     eval_dd! = _make_dd_eval_fn(bundle.F, q)
-    probe_positive_dim_branch!(bundle.F, eval_dd!, zb, q, σ_c, row_ref;
-        free_vars = R, corank_tol = 1e-6)[1]
+    return probe_positive_dim_branch!(
+        bundle.F, eval_dd!, zb, q, σ_c, row_ref;
+        free_vars = R, corank_tol = 1.0e-6
+    )[1]
 end
 
 _is_exact_zero_expr(ex::ModelKit.Expression) = iszero(ex)
@@ -63,11 +75,13 @@ function _exact_param_expr(qj::ComplexF64)
         ModelKit.Expression(Rational{BigInt}(real(qj)))
     imag(qj) == 0.0 && return re
     im_e = ModelKit.Expression(Rational{BigInt}(imag(qj)))
-    real(qj) == 0.0 ? im_e * ModelKit.Expression(im) : re + im_e * ModelKit.Expression(im)
+    return real(qj) == 0.0 ? im_e * ModelKit.Expression(im) : re + im_e * ModelKit.Expression(im)
 end
 
-function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
-        q::Union{Nothing,Vector{ComplexF64}})
+function _build_boundary_cache(
+        bundle::ChartBundle, P₀::Vector{Int},
+        q::Union{Nothing, Vector{ComplexF64}}
+    )
     haskey(bundle.boundary_cache, P₀) && return bundle.boundary_cache[P₀]
     # Always build boundary proof expressions over exact Rational{BigInt} atoms
     # (matching `certification_system`) so exact `expand` never rounds a tiny nonzero residue to 0.
@@ -78,7 +92,7 @@ function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
     params = ModelKit.parameters(exact_sys)
     n = length(zvars)
     P₀_set = Set(P₀)
-    R = [j for j = 1:n if !(j in P₀_set)]
+    R = [j for j in 1:n if !(j in P₀_set)]
     n_R = length(R)
 
     sub_vars = ModelKit.Variable[zvars[p] for p in P₀]
@@ -89,9 +103,11 @@ function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
             push!(sub_vals, _exact_param_expr(q[j]))
         end
     end
-    exprs_q = ModelKit.Expression[ModelKit.subs(ex, sub_vars => sub_vals)
-        for ex in ModelKit.expressions(exact_sys)]
-    active = [i for i = 1:n if !_is_exact_zero_expr(exprs_q[i])]
+    exprs_q = ModelKit.Expression[
+        ModelKit.subs(ex, sub_vars => sub_vals)
+            for ex in ModelKit.expressions(exact_sys)
+    ]
+    active = [i for i in 1:n if !_is_exact_zero_expr(exprs_q[i])]
 
     cache = if n_R == 0
         mode = isempty(active) ? :exact_zero : :none
@@ -101,8 +117,10 @@ function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
         bsys = ModelKit.System(exprs_q[active], rvars)
         bF = ModelKit.InterpretedSystem(bsys)
         bcc = certify_cache(bF)
-        BoundaryProofCache(P₀, R, bcc === nothing ? :none : :square,
-            active, bsys, bF, bcc, exprs_q)
+        BoundaryProofCache(
+            P₀, R, bcc === nothing ? :none : :square,
+            active, bsys, bF, bcc, exprs_q
+        )
     elseif length(active) > n_R
         # Redundant equations on {z_{P₀} = 0}: checked dynamically against independent rows
         BoundaryProofCache(P₀, R, :dependent, active, nothing, nothing, nothing, exprs_q)
@@ -111,7 +129,7 @@ function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
     end
     tmpl !== nothing && _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates, g0)
     bundle.boundary_cache[P₀] = cache
-    cache
+    return cache
 end
 
 # Check whether an enclosure polydisk `enc` of length n_R lies strictly inside `uniq[R]`.
@@ -122,13 +140,15 @@ function _box_inside_uniqueness(enc::Vector{CDisk}, uniq::Vector{CDisk}, R::Vect
         u.r > 0 || return false
         up(_disk_dist_up(e.m, u.m) + e.r) < u.r || return false
     end
-    true
+    return true
 end
 
 # Verify that every redundant boundary equation r ∈ setdiff(active, I) is an exact symbolic
 # linear combination of `exprs_q[I]`, using the numerical row-dependence vector at `z_R`.
-function _verify_symbolic_row_dependence(exprs_q::Vector{ModelKit.Expression},
-        I::Vector{Int}, redundant::Vector{Int}, J_R::Matrix{ComplexF64})
+function _verify_symbolic_row_dependence(
+        exprs_q::Vector{ModelKit.Expression},
+        I::Vector{Int}, redundant::Vector{Int}, J_R::Matrix{ComplexF64}
+    )
     # Only attempt symbolic expansion on modest-sized boundary systems
     length(exprs_q) ≤ 16 || return false
     JI = J_R[I, :]
@@ -141,11 +161,11 @@ function _verify_symbolic_row_dependence(exprs_q::Vector{ModelKit.Expression},
         comb = exprs_q[r]
         for (k, i) in enumerate(I)
             ck = c[k]
-            abs(ck) < 1e-12 && continue
-            re_r = abs(real(ck)) < 1e-12 ? zero(Rational{BigInt}) :
-                rationalize(BigInt, real(ck); tol = 1e-11)
-            im_r = abs(imag(ck)) < 1e-12 ? zero(Rational{BigInt}) :
-                rationalize(BigInt, imag(ck); tol = 1e-11)
+            abs(ck) < 1.0e-12 && continue
+            re_r = abs(real(ck)) < 1.0e-12 ? zero(Rational{BigInt}) :
+                rationalize(BigInt, real(ck); tol = 1.0e-11)
+            im_r = abs(imag(ck)) < 1.0e-12 ? zero(Rational{BigInt}) :
+                rationalize(BigInt, imag(ck); tol = 1.0e-11)
             (iszero(re_r) && iszero(im_r)) && continue
             coeff = iszero(im_r) ? ModelKit.Expression(re_r) :
                 iszero(re_r) ? ModelKit.Expression(im_r) * ModelKit.Expression(im) :
@@ -155,7 +175,7 @@ function _verify_symbolic_row_dependence(exprs_q::Vector{ModelKit.Expression},
         ex_comb = ModelKit.expand(comb)
         iszero(ex_comb) || return false
     end
-    true
+    return true
 end
 
 # Rigorously classify and certify a chart endpoint `z` of `F̃(z; q) = 0`:
@@ -165,15 +185,19 @@ end
 # - `(:near_infinity, cert, P₀)`: certified simple root of F̃ with 0 ∈ enc[P₀] (e.g. nonlinear
 #     boundary ideal membership not verified symbolically)
 # - `(:uncertified, cert, P₀)`: F̃ failed simple certification (e.g. singular point at infinity)
-function certify_chart_endpoint!(bundle::ChartBundle, z::Vector{ComplexF64},
-        q::Union{Nothing,Vector{ComplexF64}}; level::Symbol = :full, max_precision::Int = 512,
-        prove_boundary::Bool = true)
+function certify_chart_endpoint!(
+        bundle::ChartBundle, z::Vector{ComplexF64},
+        q::Union{Nothing, Vector{ComplexF64}}; level::Symbol = :full, max_precision::Int = 512,
+        prove_boundary::Bool = true
+    )
     cc = _chart_cert_cache!(bundle)
     cc === nothing && return (:uncertified, nothing, Int[])
-    cert = certify_endpoint!(cc, z, q, 0; level, max_precision,
-        real_system = bundle.real_system)
+    cert = certify_endpoint!(
+        cc, z, q, 0; level, max_precision,
+        real_system = bundle.real_system
+    )
     if !is_certified(cert)
-        P₀_est = [p for p in bundle.spec.pivots if abs(z[p]) < 1e-6]
+        P₀_est = [p for p in bundle.spec.pivots if abs(z[p]) < 1.0e-6]
         return (:uncertified, cert, P₀_est)
     end
     P₀ = [p for p in bundle.spec.pivots if !_box_excludes_zero(cert.enclosure[p])]
@@ -197,7 +221,9 @@ function certify_chart_endpoint!(bundle::ChartBundle, z::Vector{ComplexF64},
             u_tmp = Vector{ComplexF64}(undef, m_b)
             J_tmp = Matrix{ComplexF64}(undef, m_b, n_b)
             z_bdry = copy(cert.solution)
-            for p in P₀; z_bdry[p] = 0.0; end
+            for p in P₀
+                z_bdry[p] = 0.0
+            end
             ModelKit.evaluate_and_jacobian!(u_tmp, J_tmp, bundle.F, z_bdry, q)
             J_R = J_tmp[:, bc.R]
             n_R = length(bc.R)
@@ -245,10 +271,13 @@ function certify_chart_endpoint!(bundle::ChartBundle, z::Vector{ComplexF64},
         while prec ≤ max_precision
             ok_a, real_a, prec_a, enc_a, uniq_a, arb_enc_a, arb_uniq_a = arb_certify!(
                 cc, z_cur, q, bundle.real_system, prec;
-                has_f64_C = false, start_precision = prec)
+                has_f64_C = false, start_precision = prec
+            )
             if ok_a
-                cert = Certificate(0, true, real_a, prec_a, [b.m for b in enc_a], enc_a, uniq_a,
-                    arb_enc_a, arb_uniq_a)
+                cert = Certificate(
+                    0, true, real_a, prec_a, [b.m for b in enc_a], enc_a, uniq_a,
+                    arb_enc_a, arb_uniq_a
+                )
                 P₀ = [p for p in bundle.spec.pivots if !_box_excludes_zero(cert.enclosure[p])]
                 isempty(P₀) && return (:finite_certified, cert, P₀)
                 z_cur = cert.solution
@@ -256,5 +285,5 @@ function certify_chart_endpoint!(bundle::ChartBundle, z::Vector{ComplexF64},
             prec *= 2
         end
     end
-    (:near_infinity, cert, P₀)
+    return (:near_infinity, cert, P₀)
 end

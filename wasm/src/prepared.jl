@@ -23,7 +23,7 @@ function declare_variable(id::Int32)
         id > 0 && id != 8 && id != 12 && !(id in ambient_names) || return Int32(-28)
         push!(ambient_names, Int(id))
     end
-    Int32(0)
+    return Int32(0)
 end
 const base_coefficients = Ref(ComplexF64[])
 const starts = Ref(Point[])
@@ -32,12 +32,12 @@ const batch = BatchEntry[]
 
 function clear_values()
     empty!(staged)
-    Int32(0)
+    return Int32(0)
 end
 function put_value(re::Float64, im::Float64)
     isfinite(re) && isfinite(im) || return Int32(-26)
     push!(staged, complex(re, im))
-    Int32(0)
+    return Int32(0)
 end
 
 # The parameter mask uses one bit per lower-case letter, starting at a.
@@ -53,11 +53,11 @@ function wasm_prepare(len::Int32, params::Int32, ambient::Int32)
     empty!(staged)
     answer[] = Result()
     equation_index[] = 0
-    -1 <= ambient <= 7 && 0 <= params < 1<<26 || return Int32(-27)
+    -1 <= ambient <= 7 && 0 <= params < 1 << 26 || return Int32(-27)
     letters = Char[]
     for k in 0:25
-        params & (1<<k) == 0 && continue
-        letter = Char(97+k)
+        params & (1 << k) == 0 && continue
+        letter = Char(97 + k)
         letter in ('e', 'i', 'x', 'y', 'z') && return Int32(-27)
         push!(letters, letter)
     end
@@ -66,14 +66,14 @@ function wasm_prepare(len::Int32, params::Int32, ambient::Int32)
     status = read_rows!(rows, names, len, letters)
     status < 0 && return status
     if ambient != 0
-        declared = ambient == -1 ? copy(ambient_names) : [k for k in 1:3 if ambient & (1<<(k-1)) != 0]
+        declared = ambient == -1 ? copy(ambient_names) : [k for k in 1:3 if ambient & (1 << (k - 1)) != 0]
         all(j -> j in declared, names) || return Int32(-28)
         names = declared
     end
     n = length(names)
     m = length(rows)
     n > 0 && m <= n || return Int32(-28)
-    width = length(letters) + (n-m)*(n+1)
+    width = length(letters) + (n - m) * (n + 1)
     width > 0 || return Int32(-28)
     status = configure!(rows, names)
     status < 0 && return status
@@ -85,8 +85,8 @@ function wasm_prepare(len::Int32, params::Int32, ambient::Int32)
         push!(blocks, c)
     end
     prepared_system[] = active[]
-    family[] = Family(names, blocks, n-m, width)
-    Int32(width)
+    family[] = Family(names, blocks, n - m, width)
+    return Int32(width)
 end
 
 # Check the row rank before starting any paths. Each row is [A..., b].
@@ -96,7 +96,7 @@ function independent_rows(a, off, n, d)
     for i in 1:d
         scale = 0.0
         for j in 1:n
-            v = a[off+(i-1)*(n+1)+j]
+            v = a[off + (i - 1) * (n + 1) + j]
             rows[i, j] = v
             scale = max(scale, abs(v))
         end
@@ -105,7 +105,7 @@ function independent_rows(a, off, n, d)
             rows[i, j] /= scale
         end
     end
-    d == 1 || HomotopyContinuation._numerical_rank(rows; atol = 1e-14) == d
+    return d == 1 || HomotopyContinuation._numerical_rank(rows; atol = 1.0e-14) == d
 end
 
 function bind!(model, off)
@@ -119,28 +119,28 @@ function bind!(model, off)
     dest = active[].q
     copyto!(dest, model.blocks[1])
     for k in 2:length(model.blocks)
-        v = staged[off+k-1]
+        v = staged[off + k - 1]
         slope = model.blocks[k]
         for j in eachindex(dest)
-            dest[j] += slope[j]*v
+            dest[j] += slope[j] * v
         end
     end
-    off += length(model.blocks)-1
+    off += length(model.blocks) - 1
     d = model.slices
     independent_rows(staged, off, n, d) || return Int32(-29)
     a = active[].support
     for i in 1:d
-        row = n-d+i
-        dest[a.offsets[row]] = -staged[off+n+1]
+        row = n - d + i
+        dest[a.offsets[row]] = -staged[off + n + 1]
         for k in slots(a, row)
             sum(a.powers[k]) == 1 || continue
             for j in 1:n
-                a.powers[k][j] == 1 && (dest[k] = staged[off+j])
+                a.powers[k][j] == 1 && (dest[k] = staged[off + j])
             end
         end
-        off += n+1
+        off += n + 1
     end
-    Int32(0)
+    return Int32(0)
 end
 
 # With zero supplied points, solve the start system once. Require a full
@@ -150,7 +150,7 @@ function wasm_set_start(count::Int32, method::Int32, seed::Int32)
     n = length(model.names)
     n > 0 || return Int32(-30)
     0 <= method <= 2 || return Int32(-22)
-    0 <= count <= path_budget[] && length(staged) == model.width+n*Int(count) || return Int32(-26)
+    0 <= count <= path_budget[] && length(staged) == model.width + n * Int(count) || return Int32(-26)
     status = bind!(model, 0)
     status < 0 && return status
     f = polynomial(n)
@@ -167,12 +167,12 @@ function wasm_set_start(count::Int32, method::Int32, seed::Int32)
     else
         proof = active[].proof
         for i in 1:Int(count)
-            off = model.width + (i-1)*n
+            off = model.width + (i - 1) * n
             x = staged[(off + 1):(off + n)]
             # The raw residual alone can accept arbitrary points when a row
             # has very small coefficients. Check the normalized equations too.
-            last(residual(f.coefficients, x)) <= 1e-10 || return Int32(-32)
-            last(residual(f.target, x)) <= 1e-10 || return Int32(-32)
+            last(residual(f.coefficients, x)) <= 1.0e-10 || return Int32(-32)
+            last(residual(f.target, x)) <= 1.0e-10 || return Int32(-32)
             factor_jacobian!(proof, x, f.coefficients) || return Int32(-32)
             push!(points, x)
         end
@@ -183,7 +183,7 @@ function wasm_set_start(count::Int32, method::Int32, seed::Int32)
     starts[] = points
     empty!(batch)
     answer[] = Result()
-    Int32(length(points))
+    return Int32(length(points))
 end
 
 function solve_target(model, off, method)
@@ -197,9 +197,9 @@ function solve_target(model, off, method)
     legs = Leg[(base_coefficients[], f.coefficients)]
     indices = Int[]
     for (i, x) in enumerate(starts[])
-        push!(indices, path!(roots, stats, f, method, x, legs, i-1))
+        push!(indices, path!(roots, stats, f, method, x, legs, i - 1))
     end
-    BatchEntry(finish(f, roots, stats), indices, Int32(0))
+    return BatchEntry(finish(f, roots, stats), indices, Int32(0))
 end
 
 function wasm_solve_many(method::Int32)
@@ -210,33 +210,35 @@ function wasm_solve_many(method::Int32)
     0 <= method <= 2 || return Int32(-22)
     length(staged) % model.width == 0 || return Int32(-26)
     for i in 1:div(length(staged), model.width)
-        push!(batch, solve_target(model, (i-1)*model.width, method))
+        push!(batch, solve_target(model, (i - 1) * model.width, method))
     end
-    Int32(length(batch))
+    return Int32(length(batch))
 end
 function select_target(i::Int32)
     answer[] = Result()
     0 <= i < length(batch) || return Int32(-26)
-    entry = batch[i+1]
+    entry = batch[i + 1]
     answer[] = entry.result
-    entry.error < 0 ? entry.error : Int32(length(entry.result.roots))
+    return entry.error < 0 ? entry.error : Int32(length(entry.result.roots))
 end
 function path_outcome(i::Int32, j::Int32)
     0 <= i < length(batch) || return Int32(-26)
-    paths = batch[i+1].paths
+    paths = batch[i + 1].paths
     0 <= j < length(paths) || return Int32(-26)
-    idx = paths[j+1]
-    Int32(idx > 0 ? idx-1 : idx)
+    idx = paths[j + 1]
+    return Int32(idx > 0 ? idx - 1 : idx)
 end
 prepared_dimension() = Int32(length(family[].names))
 
-const prepared_exports = Tuple{Function,Tuple}[(wasm_prepare, (Int32, Int32, Int32)),
-                                               (prepared_dimension, ()), (clear_values, ()),
-                                               (put_value, (Float64, Float64)),
-                                               (wasm_set_start, (Int32, Int32, Int32)),
-                                               (wasm_solve_many, (Int32,)),
-                                               (select_target, (Int32,)),
-                                               (path_outcome, (Int32, Int32))]
+const prepared_exports = Tuple{Function, Tuple}[
+    (wasm_prepare, (Int32, Int32, Int32)),
+    (prepared_dimension, ()), (clear_values, ()),
+    (put_value, (Float64, Float64)),
+    (wasm_set_start, (Int32, Int32, Int32)),
+    (wasm_solve_many, (Int32,)),
+    (select_target, (Int32,)),
+    (path_outcome, (Int32, Int32)),
+]
 
 function verify_staged(len::Int32)
     checked[] = ProofBox(ComplexF64[], 0.0, Int32(-1))
@@ -245,6 +247,6 @@ function verify_staged(len::Int32)
     length(staged) == n || return Int32(-24)
     s = active[]
     checked[] = check_box!(s.proof, s.q, staged)
-    Int32(checked[].radius > 0)
+    return Int32(checked[].radius > 0)
 end
 push!(prepared_exports, (declare_variable, (Int32,)), (verify_staged, (Int32,)))

@@ -10,11 +10,13 @@ import Random
 
 # Keep one implementation of the APIs with identical semantics.
 for name in names(HomotopyContinuation)
-    name in (:HomotopyContinuation, :HCCompat, :solve, :nsingular, :paths_to_track, :bezout_number,
+    name in (
+        :HomotopyContinuation, :HCCompat, :solve, :nsingular, :paths_to_track, :bezout_number,
         :total_degree, :polyhedral, :solver_startsolutions, :nid, :witness_set,
         :witness_sets, :numerical_irreducible_decomposition, :WitnessSet, :EndgameOptions, :PathResult,
         :monodromy_solve, :permutations, :certify, :regeneration,
-        :UniquePoints, :search_in_radius, :add!) && continue
+        :UniquePoints, :search_in_radius, :add!,
+    ) && continue
     @eval import ..HomotopyContinuation: $name
     @eval export $name
 end
@@ -34,7 +36,7 @@ function _coordinates(F, projective, variable_groups = nothing)
     use_chart = projective === :auto ? !isnothing(groups) && n > length(groups) : projective
     deficit = n - m - (use_chart === true && !isnothing(groups) ? length(groups) : 0)
     deficit > 0 && throw(FiniteException(deficit))
-    use_chart
+    return use_chart
 end
 
 solve(args...; kwargs...) = HomotopyContinuation.solve(args...; kwargs...)
@@ -50,69 +52,87 @@ function solve(F::HomotopyContinuation._StartSystemInput, args...; projective = 
     if isempty(args) && !haskey(kwargs, :seed)
         return HomotopyContinuation.solve(F; projective, seed = rand(Random.RandomDevice(), UInt32), kwargs...)
     end
-    HomotopyContinuation.solve(F, args...; projective, kwargs...)
+    return HomotopyContinuation.solve(F, args...; projective, kwargs...)
 end
 # A reverse solve must use the same path as the forward solve. v2 scripts
 # often include the random phase in the supplied start system itself.
-function solve(G::HomotopyContinuation._StartSystemInput, F::HomotopyContinuation._StartSystemInput, starts;
-        projective = :auto, gamma = 1, kwargs...)
+function solve(
+        G::HomotopyContinuation._StartSystemInput, F::HomotopyContinuation._StartSystemInput, starts;
+        projective = :auto, gamma = 1, kwargs...
+    )
     projective = _coordinates(G, projective)
-    HomotopyContinuation.solve(G, F, starts; projective, gamma, kwargs...)
+    return HomotopyContinuation.solve(G, F, starts; projective, gamma, kwargs...)
 end
-function solve(G::AbstractVector{<:Symbolic}, F::AbstractVector{<:Symbolic}, starts;
-        variables = nothing, kwargs...)
+function solve(
+        G::AbstractVector{<:Symbolic}, F::AbstractVector{<:Symbolic}, starts;
+        variables = nothing, kwargs...
+    )
     vars = isnothing(variables) ? ModelKit.variables([G; F]) : variables
-    solve(System(G, vars), System(F, vars), starts; kwargs...)
+    return solve(System(G, vars), System(F, vars), starts; kwargs...)
 end
-function solve(rows::AbstractVector{<:Symbolic}, args...;
-        variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...)
-    solve(System(rows; variables, parameters, variable_groups), args...; kwargs...)
+function solve(
+        rows::AbstractVector{<:Symbolic}, args...;
+        variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...
+    )
+    return solve(System(rows; variables, parameters, variable_groups), args...; kwargs...)
 end
-function solve(G::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
+function solve(
+        G::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
         F::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, starts;
-        variable_ordering = nothing, variables = variable_ordering, kwargs...)
+        variable_ordering = nothing, variables = variable_ordering, kwargs...
+    )
     vars = isnothing(variables) ? ModelKit._mp_variables([collect(G); collect(F)]) : variables
-    solve(System(G; variables = vars), System(F; variables = vars), starts; kwargs...)
+    return solve(System(G; variables = vars), System(F; variables = vars), starts; kwargs...)
 end
-function solve(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
+function solve(
+        rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
         parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
-        variable_groups = nothing, kwargs...)
-    solve(System(rows; parameters, variables, variable_groups), args...; kwargs...)
+        variable_groups = nothing, kwargs...
+    )
+    return solve(System(rows; parameters, variables, variable_groups), args...; kwargs...)
 end
 nsingular(R::SolveResult; counting_multiplicities = false, kwargs...) =
     HomotopyContinuation.nsingular(R; counting_multiplicities, kwargs...)
 nsingular(R; kwargs...) = HomotopyContinuation.nsingular(R; kwargs...)
 function bezout_number(F; kwargs...)
     Base.depwarn("bezout_number is deprecated, use paths_to_track(F; start_system = :total_degree)", :bezout_number)
-    HomotopyContinuation.bezout_number(F; kwargs...)
+    return HomotopyContinuation.bezout_number(F; kwargs...)
 end
-function paths_to_track(F::HomotopyContinuation._StartSystemInput; target_parameters = nothing,
-        projective = :auto, kwargs...)
+function paths_to_track(
+        F::HomotopyContinuation._StartSystemInput; target_parameters = nothing,
+        projective = :auto, kwargs...
+    )
     if isnothing(target_parameters) && nparameters(F) > 0
         target_parameters = HomotopyContinuation._generic_base_parameters(nparameters(F), get(kwargs, :seed, nothing))
     end
     projective = _coordinates(F, projective, get(kwargs, :variable_groups, nothing))
-    HomotopyContinuation.paths_to_track(F; projective, target_parameters, kwargs...)
+    return HomotopyContinuation.paths_to_track(F; projective, target_parameters, kwargs...)
 end
-function paths_to_track(rows::AbstractVector{<:Symbolic};
-        variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...)
-    paths_to_track(System(rows; variables, parameters, variable_groups); kwargs...)
+function paths_to_track(
+        rows::AbstractVector{<:Symbolic};
+        variables = nothing, parameters = nothing, variable_groups = nothing, kwargs...
+    )
+    return paths_to_track(System(rows; variables, parameters, variable_groups); kwargs...)
 end
-function paths_to_track(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike};
+function paths_to_track(
+        rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike};
         parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
-        variable_groups = nothing, kwargs...)
-    paths_to_track(System(rows; parameters, variables, variable_groups); kwargs...)
+        variable_groups = nothing, kwargs...
+    )
+    return paths_to_track(System(rows; parameters, variables, variable_groups); kwargs...)
 end
 paths_to_track(args...; kwargs...) = HomotopyContinuation.paths_to_track(args...; kwargs...)
 function solver_startsolutions(F::HomotopyContinuation._StartSystemInput; projective = :auto, kwargs...)
     projective = _coordinates(F, projective, get(kwargs, :variable_groups, nothing))
-    HomotopyContinuation.solver_startsolutions(F; projective, kwargs...)
+    return HomotopyContinuation.solver_startsolutions(F; projective, kwargs...)
 end
 solver_startsolutions(rows::AbstractVector{<:Symbolic}; kwargs...) =
     solver_startsolutions(System(rows); kwargs...)
-solver_startsolutions(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike};
-        parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
-        variable_groups = nothing, kwargs...) =
+solver_startsolutions(
+    rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike};
+    parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
+    variable_groups = nothing, kwargs...
+) =
     solver_startsolutions(System(rows; parameters, variables, variable_groups); kwargs...)
 total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
 polyhedral(F; kwargs...) = solver_startsolutions(F; start_system = :polyhedral, kwargs...)
@@ -132,7 +152,7 @@ export permutations, certify, nnotcertified, start_iterator_length, target_itera
 function permutations(R::MonodromyResult; reduced = true)
     # v2 removes repeated columns but keeps a recorded identity permutation.
     ps = reduced ? unique(R.permutations) : R.permutations
-    isempty(ps) ? zeros(Int, nsolutions(R), 0) : stack(ps)
+    return isempty(ps) ? zeros(Int, nsolutions(R), 0) : stack(ps)
 end
 # Retain the actual path and endpoint counts. HomotopyContinuation uses its own spatial
 # index and has no binary space partition to expose.
@@ -141,10 +161,12 @@ struct IteratorCertificationResult
     starts::Int
     paths::Int
 end
-Base.show(io::IO, R::IteratorCertificationResult) = print(io, "IteratorCertificationResult(",
-    ncertified(R.result), " certified of ", R.paths, " paths)")
+Base.show(io::IO, R::IteratorCertificationResult) = print(
+    io, "IteratorCertificationResult(",
+    ncertified(R.result), " certified of ", R.paths, " paths)"
+)
 function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
-    HomotopyContinuation._print_block(io) do io
+    return HomotopyContinuation._print_block(io) do io
         HomotopyContinuation._print_header(io, "IteratorCertificationResult")
         println(io, "• start iterator length: ", R.starts)
         println(io, "• tracked paths: ", R.paths)
@@ -159,22 +181,26 @@ start_iterator_length(R::IteratorCertificationResult) = R.starts
 target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.result))
 npaths(R::IteratorCertificationResult) = R.paths
 nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
-for f in (:certificates, :ncertified, :ndistinct_certified, :nreal_certified,
-          :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
-          :distinctness_proven, :duplicate_groups)
+for f in (
+        :certificates, :ncertified, :ndistinct_certified, :nreal_certified,
+        :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
+        :distinctness_proven, :duplicate_groups,
+    )
     @eval HomotopyContinuation.$f(R::IteratorCertificationResult) = HomotopyContinuation.$f(R.result)
 end
 # HomotopyContinuation retains the proof enclosures in every full certificate.
 function certify(args...; extended_certificate::Bool = false, kwargs...)
-    HomotopyContinuation.certify(args...; kwargs...)
+    return HomotopyContinuation.certify(args...; kwargs...)
 end
-function certify(F, it::ResultIterator, p = nothing; leaf_size_bound = 256,
+function certify(
+        F, it::ResultIterator, p = nothing; leaf_size_bound = 256,
         batch_size = leaf_size_bound, boundaries = nothing, coordinate = nothing,
         certify_oversized_leaves = true, max_depth = nothing,
-        extended_certificate::Bool = false, kwargs...)
+        extended_certificate::Bool = false, kwargs...
+    )
     result = HomotopyContinuation.certify(F, it, p; batch_size, kwargs...)
     result isa CertificationSummary && return result
-    IteratorCertificationResult(result, length(start_solutions(it)), length(it))
+    return IteratorCertificationResult(result, length(start_solutions(it)), length(it))
 end
 
 end

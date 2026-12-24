@@ -12,7 +12,7 @@ function _terms!(acc, ex, sign = 1)
     else
         push!(acc, sign == 1 ? ex : :(-$ex))
     end
-    acc
+    return acc
 end
 
 """
@@ -32,9 +32,9 @@ function load_system(path)
         eqs = map(eqs) do e
             Expr(:call, :+, [(k += 1; :($(Symbol(c, k)) * $t)) for t in _terms!(Any[], e)]...)
         end
-        params = [Symbol(c, i) for i = 1:k]
+        params = [Symbol(c, i) for i in 1:k]
     end
-    (; name = replace(basename(path), ".toml" => ""), vars, params, eqs)
+    return (; name = replace(basename(path), ".toml" => ""), vars, params, eqs)
 end
 
 _ev(x::Number, env) = x
@@ -47,11 +47,11 @@ function _ev(ex::Expr, env)
     op === :* && return reduce(*, a)
     op === :- && return length(a) == 1 ? -a[1] : a[1] - a[2]
     op === :/ && return a[1] / a[2]
-    op === :sqrt && return a[1] isa Union{Real,Complex} ? sqrt(complex(a[1])) : sqrt(a[1])
+    op === :sqrt && return a[1] isa Union{Real, Complex} ? sqrt(complex(a[1])) : sqrt(a[1])
     error("unsupported op $op")
 end
 
-_parse_param(s) = ComplexF64(_ev(Meta.parse(string(s)), Dict{Symbol,Any}()))
+_parse_param(s) = ComplexF64(_ev(Meta.parse(string(s)), Dict{Symbol, Any}()))
 
 """
     instance_parameters(path) -> Vector{ComplexF64}
@@ -62,7 +62,7 @@ for a coefficient family (the stored equations themselves).
 function instance_parameters(path)
     d = TOML.parsefile(joinpath(SYSROOT, path))
     haskey(d, "target_parameters") && return _parse_param.(d["target_parameters"])
-    ones(ComplexF64, length(load_system(path).params))
+    return ones(ComplexF64, length(load_system(path).params))
 end
 
 """
@@ -79,14 +79,14 @@ function tier_systems(tiers = ("tier_a", "tier_b", "tier_c", "tier_d", "hcjl"))
             endswith(f, ".toml") && push!(out, joinpath(t, f))
         end
     end
-    out
+    return out
 end
 
 function build_system(sys, Variable, System)
     xs = Variable[Variable(v) for v in sys.vars]
     ps = Variable[Variable(v) for v in sys.params]
-    env = Dict{Symbol,Any}(zip(sys.vars, xs)); merge!(env, Dict(zip(sys.params, ps)))
-    System([_ev(e, env) for e in sys.eqs]; variables = xs, parameters = ps)
+    env = Dict{Symbol, Any}(zip(sys.vars, xs)); merge!(env, Dict(zip(sys.params, ps)))
+    return System([_ev(e, env) for e in sys.eqs]; variables = xs, parameters = ps)
 end
 
 # Systems in the harness: path relative to benchmarks/systems.

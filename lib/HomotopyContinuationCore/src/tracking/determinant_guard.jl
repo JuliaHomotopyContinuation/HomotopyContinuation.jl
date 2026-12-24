@@ -16,7 +16,7 @@
     p.had_has_past = false
     p.had_has_ppast = false
     p.had_has_trial = false
-    nothing
+    return nothing
 end
 
 function _det_init!(st, F, w::Int)
@@ -45,16 +45,16 @@ function _det_init!(st, F, w::Int)
         return _det_store_init!(st, ok, pr, pi, a2, e)
     end
     ok, pr, pi, a2, e = _det_raw(F, w)
-    _det_store_init!(st, ok, pr, pi, a2, e)
+    return _det_store_init!(st, ok, pr, pi, a2, e)
 end
 
 @noinline function _det_init_ext!(st, T, rung::Int)
     B = rung == DOUBLE_DOUBLE ? dd_buffer(T) : qd_buffer(T)
-    _det_init!(st, B.LU, 1)
+    return _det_init!(st, B.LU, 1)
 end
 
 @inline function _det_init_scalar!(st, T)
-    if T.rung[] <= F64_DD_RESIDUAL
+    return if T.rung[] <= F64_DD_RESIDUAL
         _det_init!(st, _guard_factors!(st, T.LU, T.U), 1)
     else
         _det_init_ext!(st, T, T.rung[])
@@ -73,7 +73,7 @@ end
     (p === nothing || !p.det_has_curr) && return nothing
     if (F isa SolverLU && F.tag == LU_QR) ||
             ((F isa SolverDDLA || F isa SolverExtLA) && F.is_qr) ||
-            F isa Union{SplitQR,BatchQR,ExtQR}
+            F isa Union{SplitQR, BatchQR, ExtQR}
         _qr_maybe_reanchor!(st, F, w)
         return nothing
     end
@@ -86,7 +86,7 @@ end
         p.det_iter_k = 0
         return nothing
     end
-    _det_rescale_history!(p, nr, ni, na2, en)
+    return _det_rescale_history!(p, nr, ni, na2, en)
 end
 
 # If a batch workspace and scalar tracker ever select different structural LU families
@@ -96,27 +96,29 @@ end
     p = st.history
     (p === nothing || !p.det_has_curr) && return nothing
     bt, stg = lu8.tag, lu.tag
-    (bt == BLU_SLOT ||
-     (bt == BLU_SPLIT && stg == LU_SPLIT) ||
-     (bt == BLU_QR && stg == LU_QR) ||
-     (bt == BLU_SCHUR && stg == LU_SCHUR) ||
-     (bt == BLU_BLOCK_SCHUR && stg == LU_BLOCK_SCHUR) ||
-     (bt == BLU_CONST_ROW && stg == LU_CONST_ROW) ||
-     (bt == BLU_TRI_SCHUR && stg == LU_TRI_SCHUR) ||
-     (bt == BLU_BANDED && stg == LU_BANDED)) && return nothing
-    _det_sync_handoff_slow!(p, lu8, lu)
+    (
+        bt == BLU_SLOT ||
+            (bt == BLU_SPLIT && stg == LU_SPLIT) ||
+            (bt == BLU_QR && stg == LU_QR) ||
+            (bt == BLU_SCHUR && stg == LU_SCHUR) ||
+            (bt == BLU_BLOCK_SCHUR && stg == LU_BLOCK_SCHUR) ||
+            (bt == BLU_CONST_ROW && stg == LU_CONST_ROW) ||
+            (bt == BLU_TRI_SCHUR && stg == LU_TRI_SCHUR) ||
+            (bt == BLU_BANDED && stg == LU_BANDED)
+    ) && return nothing
+    return _det_sync_handoff_slow!(p, lu8, lu)
 end
 
 @noinline function _det_sync_handoff_slow!(p::_RegularHistory, lu8::BatchSolverLU, lu::SolverLU)
     bt, stg = lu8.tag, lu.tag
     odd_b = bt == BLU_SCHUR ? _schur_static_odd((lu8.schur::BatchSchurLU{8}).groups, (lu8.schur::BatchSchurLU{8}).globals) :
-            bt == BLU_BLOCK_SCHUR ? _block_schur_static_odd(lu8.block_schur::BatchBlockSchurLU{8}) :
-            bt == BLU_TRI_SCHUR ? _tri_schur_static_odd((lu8.tri_schur::BatchTriSchurLU{8}).spec) :
-            bt == BLU_BANDED ? _banded_static_odd(lu8.banded::BatchBandedLU{8}) : false
+        bt == BLU_BLOCK_SCHUR ? _block_schur_static_odd(lu8.block_schur::BatchBlockSchurLU{8}) :
+        bt == BLU_TRI_SCHUR ? _tri_schur_static_odd((lu8.tri_schur::BatchTriSchurLU{8}).spec) :
+        bt == BLU_BANDED ? _banded_static_odd(lu8.banded::BatchBandedLU{8}) : false
     odd_s = stg == LU_SCHUR ? _schur_static_odd((lu.schur::SchurLU).groups, (lu.schur::SchurLU).globals) :
-            stg == LU_BLOCK_SCHUR ? _block_schur_static_odd(lu.block_schur::BlockSchurLU) :
-            stg == LU_TRI_SCHUR ? _tri_schur_static_odd((lu.tri_schur::TriSchurLU).spec) :
-            stg == LU_BANDED ? _banded_static_odd(lu.banded::BandedLU) : false
+        stg == LU_BLOCK_SCHUR ? _block_schur_static_odd(lu.block_schur::BlockSchurLU) :
+        stg == LU_TRI_SCHUR ? _tri_schur_static_odd((lu.tri_schur::TriSchurLU).spec) :
+        stg == LU_BANDED ? _banded_static_odd(lu.banded::BandedLU) : false
     if bt == BLU_CONST_ROW || stg == LU_CONST_ROW
         p.det_has_curr = false
         p.det_has_past = false
@@ -135,7 +137,7 @@ end
             p.det_trial_i = -p.det_trial_i
         end
     end
-    nothing
+    return nothing
 end
 
 @inline function _det_unstable_for_chord(st)
@@ -146,11 +148,13 @@ end
     r2 = _det_ratio2(p.det_trial_a2, p.det_trial_e, p.det_curr_a2, p.det_curr_e)
     (r2 < 0.5 || r2 > 2.0) && return true
     dot = muladd(p.det_curr_r, p.det_trial_r, p.det_curr_i * p.det_trial_i)
-    dot <= 0.0 || dot * dot < 0.25 * p.det_curr_a2 * p.det_trial_a2
+    return dot <= 0.0 || dot * dot < 0.25 * p.det_curr_a2 * p.det_trial_a2
 end
 
-@inline function _det_newton_update_state!(st, ok::Bool, pr::Float64, pi::Float64,
-        a2::Float64, e::Int, k::Int, rules::RegularPathOptions)
+@inline function _det_newton_update_state!(
+        st, ok::Bool, pr::Float64, pi::Float64,
+        a2::Float64, e::Int, k::Int, rules::RegularPathOptions
+    )
     p = _regular_history!(st)
     # Until commit the trial determinant is the last Newton linearization.
     consecutive = k > 1 && p.det_iter_k == k - 1
@@ -186,11 +190,13 @@ end
 # Zero transcendental calls: 1 FMA + 2 multiplies in the common same-exponent path.
 @inline function _det_newton_step!(st, F, w::Int, k::Int, rules::RegularPathOptions)
     ok, pr, pi, a2, e = _det_raw(F, w)
-    _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+    return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
 end
 
-@inline function _det_newton_step!(st, F::SolverLU, U::AbstractMatrix, w::Int, k::Int,
-        rules::RegularPathOptions)
+@inline function _det_newton_step!(
+        st, F::SolverLU, U::AbstractMatrix, w::Int, k::Int,
+        rules::RegularPathOptions
+    )
     if F.tag == LU_QR
         p = st.history
         proj = p === nothing ? nothing : p.qr_proj
@@ -198,11 +204,13 @@ end
             _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
         return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
     end
-    _det_newton_step!(st, F, w, k, rules)
+    return _det_newton_step!(st, F, w, k, rules)
 end
 
-@inline function _det_newton_step!(st, F::Union{SolverDDLA,SolverExtLA}, U::AbstractMatrix,
-        w::Int, k::Int, rules::RegularPathOptions)
+@inline function _det_newton_step!(
+        st, F::Union{SolverDDLA, SolverExtLA}, U::AbstractMatrix,
+        w::Int, k::Int, rules::RegularPathOptions
+    )
     if F.is_qr
         p = st.history
         proj = p === nothing ? nothing : p.qr_proj
@@ -210,16 +218,18 @@ end
             _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
         return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
     end
-    _det_newton_step!(st, F, w, k, rules)
+    return _det_newton_step!(st, F, w, k, rules)
 end
 
-@inline function _det_newton_step!(st, F::Union{SplitQR,ExtQR}, U::AbstractMatrix,
-        w::Int, k::Int, rules::RegularPathOptions)
+@inline function _det_newton_step!(
+        st, F::Union{SplitQR, ExtQR}, U::AbstractMatrix,
+        w::Int, k::Int, rules::RegularPathOptions
+    )
     p = st.history
     proj = p === nothing ? nothing : p.qr_proj
     ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
         _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
-    _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+    return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
 end
 
 @inline _det_newton_step!(st, F, ::AbstractMatrix, w::Int, k::Int, rules::RegularPathOptions) =
@@ -236,31 +246,33 @@ end
     n = size(M, 1)
     p = ModelKit.ComplexVec8(1.0)
     odd = UInt8(0)
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         p = p * M[k, k]
         odd ⊻= (UInt8(ipiv[1, k] != k)) |
-               (UInt8(ipiv[2, k] != k) << 1) |
-               (UInt8(ipiv[3, k] != k) << 2) |
-               (UInt8(ipiv[4, k] != k) << 3) |
-               (UInt8(ipiv[5, k] != k) << 4) |
-               (UInt8(ipiv[6, k] != k) << 5) |
-               (UInt8(ipiv[7, k] != k) << 6) |
-               (UInt8(ipiv[8, k] != k) << 7)
+            (UInt8(ipiv[2, k] != k) << 1) |
+            (UInt8(ipiv[3, k] != k) << 2) |
+            (UInt8(ipiv[4, k] != k) << 3) |
+            (UInt8(ipiv[5, k] != k) << 4) |
+            (UInt8(ipiv[6, k] != k) << 5) |
+            (UInt8(ipiv[7, k] != k) << 6) |
+            (UInt8(ipiv[8, k] != k) << 7)
     end
-    (p.r, p.i, odd)
+    return (p.r, p.i, odd)
 end
 
-@inline _piv3_odd_lane(piv::Array{Int,3}, w::Int, i::Int) = @inbounds begin
+@inline _piv3_odd_lane(piv::Array{Int, 3}, w::Int, i::Int) = @inbounds begin
     a, b, c = piv[w, 1, i], piv[w, 2, i], piv[w, 3, i]
     UInt8((a > b) ⊻ (a > c) ⊻ (b > c))
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchSplitLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(
+        slots, batch_ids::Vector{Int}, F::BatchSplitLU{8},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
     pr8, pi8, odd8 = _simd_det_split8(F)
     hard_mask = UInt8(0)
     early_mask = UInt8(0)
-    @inbounds for w = 1:m
+    @inbounds for w in 1:m
         ok_vec[w] || continue
         slot = slots[batch_ids[w]]
         bit = UInt8(1) << (w - 1)
@@ -278,16 +290,18 @@ end
         hard && (hard_mask |= bit)
         early && (early_mask |= bit)
     end
-    (hard_mask, early_mask)
+    return (hard_mask, early_mask)
 end
 
-@inline function _batch_det_newton_schur_finish!(slots, batch_ids::Vector{Int}, F,
-        cr8::NTuple{8,Float64}, ci8::NTuple{8,Float64}, lr8::NTuple{8,Float64}, li8::NTuple{8,Float64},
+@inline function _batch_det_newton_schur_finish!(
+        slots, batch_ids::Vector{Int}, F,
+        cr8::NTuple{8, Float64}, ci8::NTuple{8, Float64}, lr8::NTuple{8, Float64}, li8::NTuple{8, Float64},
         odd8::UInt8, fb::Vector{Bool}, c_ok::Vector{Bool}, ok_vec::Vector{Bool},
-        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+        m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
     hard_mask = UInt8(0)
     early_mask = UInt8(0)
-    @inbounds for w = 1:m
+    @inbounds for w in 1:m
         ok_vec[w] || continue
         slot = slots[batch_ids[w]]
         bit = UInt8(1) << (w - 1)
@@ -315,67 +329,79 @@ end
         hard && (hard_mask |= bit)
         early && (early_mask |= bit)
     end
-    (hard_mask, early_mask)
+    return (hard_mask, early_mask)
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchSchurLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(
+        slots, batch_ids::Vector{Int}, F::BatchSchurLU{8},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
     cr8, ci8, codd8 = _simd_det_split8(F.lu)
     K = F.K
     ip_v, iq_v, piv = F.ip, F.iq, F.piv
     lp = ModelKit.ComplexVec8(1.0)
     lodd = UInt8(0)
-    @inbounds for i = 1:K
+    @inbounds for i in 1:K
         lp = (lp * ip_v[i]) * iq_v[i]
         lodd ⊻= _piv3_odd_lane(piv, 1, i) |
-                (_piv3_odd_lane(piv, 2, i) << 1) |
-                (_piv3_odd_lane(piv, 3, i) << 2) |
-                (_piv3_odd_lane(piv, 4, i) << 3) |
-                (_piv3_odd_lane(piv, 5, i) << 4) |
-                (_piv3_odd_lane(piv, 6, i) << 5) |
-                (_piv3_odd_lane(piv, 7, i) << 6) |
-                (_piv3_odd_lane(piv, 8, i) << 7)
+            (_piv3_odd_lane(piv, 2, i) << 1) |
+            (_piv3_odd_lane(piv, 3, i) << 2) |
+            (_piv3_odd_lane(piv, 4, i) << 3) |
+            (_piv3_odd_lane(piv, 5, i) << 4) |
+            (_piv3_odd_lane(piv, 6, i) << 5) |
+            (_piv3_odd_lane(piv, 7, i) << 6) |
+            (_piv3_odd_lane(piv, 8, i) << 7)
     end
-    _batch_det_newton_schur_finish!(slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
-        codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules)
+    return _batch_det_newton_schur_finish!(
+        slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
+        codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules
+    )
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchBlockSchurLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(
+        slots, batch_ids::Vector{Int}, F::BatchBlockSchurLU{8},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
     cr8, ci8, codd8 = _simd_det_split8(F.lu)
     lp = ModelKit.ComplexVec8(1.0)
     lodd = UInt8(0)
     @inbounds for blk in F.blocks
         l = length(blk.lcols)
         L, piv = blk.L, blk.piv
-        for k = 1:l
+        for k in 1:l
             lp = lp * L[k, k]
             lodd ⊻= (UInt8(piv[1, k] != k)) |
-                    (UInt8(piv[2, k] != k) << 1) |
-                    (UInt8(piv[3, k] != k) << 2) |
-                    (UInt8(piv[4, k] != k) << 3) |
-                    (UInt8(piv[5, k] != k) << 4) |
-                    (UInt8(piv[6, k] != k) << 5) |
-                    (UInt8(piv[7, k] != k) << 6) |
-                    (UInt8(piv[8, k] != k) << 7)
+                (UInt8(piv[2, k] != k) << 1) |
+                (UInt8(piv[3, k] != k) << 2) |
+                (UInt8(piv[4, k] != k) << 3) |
+                (UInt8(piv[5, k] != k) << 4) |
+                (UInt8(piv[6, k] != k) << 5) |
+                (UInt8(piv[7, k] != k) << 6) |
+                (UInt8(piv[8, k] != k) << 7)
         end
     end
-    _batch_det_newton_schur_finish!(slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
-        codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules)
+    return _batch_det_newton_schur_finish!(
+        slots, batch_ids, F, cr8, ci8, lp.r, lp.i,
+        codd8 ⊻ lodd, F.fallback, F.lu.nonsingular, ok_vec, m, rules
+    )
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F::BatchConstRowSchurLU{8},
-        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(
+        slots, batch_ids::Vector{Int}, F::BatchConstRowSchurLU{8},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
     lu = F.use_dense[] ? F.dense_lu : F.lu
     lu === nothing && return (UInt8(0), UInt8(0xff))
-    _batch_det_newton_typed!(slots, batch_ids, lu::BatchSplitLU{8}, ok_vec, m, rules)
+    return _batch_det_newton_typed!(slots, batch_ids, lu::BatchSplitLU{8}, ok_vec, m, rules)
 end
 
-@inline function _batch_det_newton_typed!(slots, batch_ids::Vector{Int}, F, ok_vec::Vector{Bool},
-        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
+@inline function _batch_det_newton_typed!(
+        slots, batch_ids::Vector{Int}, F, ok_vec::Vector{Bool},
+        m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
     hard_mask = UInt8(0)
     early_mask = UInt8(0)
-    @inbounds for w = 1:m
+    @inbounds for w in 1:m
         ok_vec[w] || continue
         slot = slots[batch_ids[w]]
         ok, pr, pi, a2, e = _det_raw(F, w)
@@ -384,11 +410,13 @@ end
         hard && (hard_mask |= bit)
         early && (early_mask |= bit)
     end
-    (hard_mask, early_mask)
+    return (hard_mask, early_mask)
 end
 
-@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU,
-        m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0))::Tuple{UInt8,UInt8}
+@noinline function _batch_det_newton!(
+        slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU,
+        m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0)
+    )::Tuple{UInt8, UInt8}
     t = lu8.tag
     ok_vec = lu8.nonsingular
     if t == BLU_SPLIT
@@ -409,7 +437,7 @@ end
     elseif t == BLU_SLOT
         hard_mask = UInt8(0)
         early_mask = UInt8(0)
-        @inbounds for w = 1:m
+        @inbounds for w in 1:m
             ok_vec[w] || continue
             bit = UInt8(1) << (w - 1)
             if !iszero(reused & bit)
@@ -423,31 +451,37 @@ end
         end
         return (hard_mask, early_mask)
     end
-    (UInt8(0), UInt8(0xff))
+    return (UInt8(0), UInt8(0xff))
 end
 
-@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU,
-        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8}
-    _batch_det_newton!(slots, batch_ids, nothing, lu8, m, rules)
+@noinline function _batch_det_newton!(
+        slots, batch_ids::Vector{Int}, lu8::BatchSolverLU,
+        m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8}
+    return _batch_det_newton!(slots, batch_ids, nothing, lu8, m, rules)
 end
 
-@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, ::Any, lu8::BatchSplitLU{W},
-        m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0))::Tuple{UInt8,UInt8} where {W}
-    _batch_det_newton_typed!(slots, batch_ids, lu8, lu8.nonsingular, m, rules)
+@noinline function _batch_det_newton!(
+        slots, batch_ids::Vector{Int}, ::Any, lu8::BatchSplitLU{W},
+        m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0)
+    )::Tuple{UInt8, UInt8} where {W}
+    return _batch_det_newton_typed!(slots, batch_ids, lu8, lu8.nonsingular, m, rules)
 end
 
-@noinline function _batch_det_newton!(slots, batch_ids::Vector{Int}, lu8::BatchSplitLU{W},
-        m::Int, rules::RegularPathOptions)::Tuple{UInt8,UInt8} where {W}
-    _batch_det_newton_typed!(slots, batch_ids, lu8, lu8.nonsingular, m, rules)
+@noinline function _batch_det_newton!(
+        slots, batch_ids::Vector{Int}, lu8::BatchSplitLU{W},
+        m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8} where {W}
+    return _batch_det_newton_typed!(slots, batch_ids, lu8, lu8.nonsingular, m, rules)
 end
 
 @inline function _batch_det_init_typed!(slots, batch_ids::Vector{Int}, F, ok_vec::Vector{Bool}, m::Int)
-    @inbounds for w = 1:m
+    @inbounds for w in 1:m
         ok_vec[w] || continue
         ok, pr, pi, a2, e = _det_raw(F, w)
         _det_store_init!(slots[batch_ids[w]].st, ok, pr, pi, a2, e)
     end
-    nothing
+    return nothing
 end
 
 @noinline function _batch_det_init!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU, m::Int)
@@ -468,13 +502,13 @@ end
     elseif t == BLU_QR
         _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{8}, ok_vec, m)
     elseif t == BLU_SLOT
-        @inbounds for w = 1:m
+        @inbounds for w in 1:m
             ok_vec[w] || continue
             slot = slots[batch_ids[w]]
             _det_init!(slot.st, slot.lu, 1)
         end
     end
-    nothing
+    return nothing
 end
 
 # =========================================================================
@@ -489,41 +523,45 @@ end
 
 @inline function _had_ensure_vec!(v::Vector{Float64}, n::Int)
     length(v) == n || resize!(v, n)
-    v
+    return v
 end
 
-@inline function _had_fill_from_matrix!(dst::Vector{Float64}, U::AbstractMatrix{ComplexF64},
-        m_eq::Int, n_var::Int = m_eq)
+@inline function _had_fill_from_matrix!(
+        dst::Vector{Float64}, U::AbstractMatrix{ComplexF64},
+        m_eq::Int, n_var::Int = m_eq
+    )
     fill!(dst, 0.0)
-    @inbounds for j = 1:n_var
-        for i = 1:m_eq
+    @inbounds for j in 1:n_var
+        for i in 1:m_eq
             z = U[i, j]
             zr, zi = real(z), imag(z)
             dst[i] = muladd(zr, zr, muladd(zi, zi, dst[i]))
         end
     end
-    @inbounds for i = 1:m_eq
+    @inbounds for i in 1:m_eq
         s = dst[i]
         (0x1p-900 < s < 0x1p900) || return false
     end
-    true
+    return true
 end
 
-@noinline function _had_fill_from_ext!(dst::Vector{Float64}, U::Matrix,
-        m_eq::Int, n_var::Int = m_eq)
+@noinline function _had_fill_from_ext!(
+        dst::Vector{Float64}, U::Matrix,
+        m_eq::Int, n_var::Int = m_eq
+    )
     fill!(dst, 0.0)
-    @inbounds for j = 1:n_var
-        for i = 1:m_eq
+    @inbounds for j in 1:n_var
+        for i in 1:m_eq
             z = ComplexF64(U[i, j])
             zr, zi = real(z), imag(z)
             dst[i] = muladd(zr, zr, muladd(zi, zi, dst[i]))
         end
     end
-    @inbounds for i = 1:m_eq
+    @inbounds for i in 1:m_eq
         s = dst[i]
         (0x1p-900 < s < 0x1p900) || return false
     end
-    true
+    return true
 end
 
 @inline function _had_record_scalar!(st, T, is_init::Bool = false)
@@ -546,7 +584,7 @@ end
     else
         p.had_has_trial = ok
     end
-    nothing
+    return nothing
 end
 
 # Cold Hadamard + vanishing-row outlier decomposition (called ONLY when raw det_slope
@@ -555,8 +593,10 @@ end
 # can never mask a genuine vanishing-row collapse (e.g. steiner_conics_real_g1 #2894).
 # For rectangular m_rows > n_var, sum_δ is weighted by n_var / m_rows so uniform
 # drift J -> α J cancels exactly (Δ ln|Δ_P| = n_var ln α = (n_var/m_rows) Σ δ_i).
-@noinline function _had_effective_dL(dL_raw::Float64, r2_prev::Vector{Float64},
-        r2_next::Vector{Float64}, buf::Vector{Float64}, n_var::Int = length(r2_prev))
+@noinline function _had_effective_dL(
+        dL_raw::Float64, r2_prev::Vector{Float64},
+        r2_next::Vector{Float64}, buf::Vector{Float64}, n_var::Int = length(r2_prev)
+    )
     m_rows = length(r2_prev)
     (m_rows >= 5 && n_var >= 1 && length(r2_next) == m_rows) || return dL_raw
     length(buf) == m_rows || resize!(buf, m_rows)
@@ -564,7 +604,7 @@ end
     e_q = 0
     q_min = Inf
     q_max = 0.0
-    @inbounds for i = 1:m_rows
+    @inbounds for i in 1:m_rows
         a, b = r2_prev[i], r2_next[i]
         (0x1p-900 < a < 0x1p900 && 0x1p-900 < b < 0x1p900) || return dL_raw
         q = a / b
@@ -592,7 +632,7 @@ end
         return max(dL_had, dL_avg)
     end
     # Zero-alloc insertion sort on raw ratios q_i (ln is strictly monotonic)
-    @inbounds for i = 2:m_rows
+    @inbounds for i in 2:m_rows
         v = buf[i]
         j = i - 1
         while j >= 1 && buf[j] > v
@@ -613,7 +653,7 @@ end
         outlier = out1 + (out2 > 0.5 * out1 ? out2 : 0.0)
         return max(dL_had + outlier, dL_avg)
     end
-    max(dL_had, dL_avg)
+    return max(dL_had, dL_avg)
 end
 
 # Pre-step exact multiplicity- and dimension-invariant log|det J| cap (runs BEFORE
@@ -659,12 +699,14 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
                 (dL1 > 0.25 && 2.0 * dL1 > log_ratio_A) || return step
                 dL0 = (p.had_has_past && p.had_has_ppast) ?
                     min(dL0_raw, _had_effective_dL(dL0_raw, p.had_ppast, p.had_past, p.had_buf, n_var)) : dL0_raw
-                (dL0 > 0.0 && dL1 * g0 > 1.25 * dL0 * g1 && 2.2 * dL0 > log_ratio_0 &&
-                    dL0 * log_ratio_A < dL1 * log_ratio_0) || return step
+                (
+                    dL0 > 0.0 && dL1 * g0 > 1.25 * dL0 * g1 && 2.2 * dL0 > log_ratio_0 &&
+                        dL0 * log_ratio_A < dL1 * log_ratio_0
+                ) || return step
                 hi = A
                 a_min = dL1 > 25.0 ? g1 * exp(-50.0) : g1 / expm1(2.0 * dL1)
-                lo = min(0.5 * hi, max(a_min, 1e-300))
-                for _ = 1:8
+                lo = min(0.5 * hi, max(a_min, 1.0e-300))
+                for _ in 1:8
                     mid = sqrt(lo * hi)
                     if dL0 * log1p(g1 / mid) < dL1 * log1p(g0 / (mid + g1))
                         hi = mid
@@ -675,7 +717,7 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
                 cap = 0.72 * max(a_min, sqrt(lo * hi))
                 # Only flag danger for mid-path W arming when the estimated singularity
                 # is genuinely imminent (<0.45*step ahead with >40% effective collapse).
-                p.det_cap_active = (cap < 0.45 * step && dL1 > 0.50)
+                p.det_cap_active = (cap < 0.45 * step && dL1 > 0.5)
                 return min(step, cap)
             end
         end
@@ -698,13 +740,15 @@ function _det_step_cap(st, step::Float64, rules::RegularPathOptions)
             end
         end
     end
-    step
+    return step
 end
 
 # Subtract the phase change predicted from the previous step. This cancels
 # steady rotation even when the two steps have different lengths.
-@noinline function _det_excess_flip_cut(p::_RegularHistory, h::Float64,
-        dot::Float64, prod_a2::Float64, r2::Float64)
+@noinline function _det_excess_flip_cut(
+        p::_RegularHistory, h::Float64,
+        dot::Float64, prod_a2::Float64, r2::Float64
+    )
     im1 = muladd(p.det_curr_r, p.det_trial_i, -p.det_curr_i * p.det_trial_r)
     Δθ1 = atan(im1, dot)
     c_ex = dot / sqrt(prod_a2)
@@ -715,16 +759,18 @@ end
         c_ex = cos(Δθ1 - (Δθ0 / p.last_h) * h)
     end
     if c_ex < -0.5
-        r1 = sqrt(clamp(r2, 1e-16, 1e16))
+        r1 = sqrt(clamp(r2, 1.0e-16, 1.0e16))
         t = 1.0 / (1.0 + r1)
         return (clamp(0.75 * t, 0.125, 0.5), true)
     end
-    (1.0, c_ex < -0.25)
+    return (1.0, c_ex < -0.25)
 end
 
 # Post-step determinant check and danger detection for event-driven W arming.
-function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::RegularPathOptions,
-        tol::Float64 = 1e-8)
+function _det_trial_check(
+        st, h::Float64, n::Int, τ_fwd::Float64, rules::RegularPathOptions,
+        tol::Float64 = 1.0e-8
+    )
     p = st.history
     p === nothing && return (1.0, false)
     p.probe_keep_armed = false
@@ -742,7 +788,7 @@ function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::Regula
     r2_lo = n <= 4 ? 0.42 : (n <= 12 ? 0.04 : 0.0025)
     drop_danger = if r2 < r2_lo
         if n >= 5 && p.had_has_curr && p.had_has_trial
-            dL_raw = -0.5 * log(max(r2, 1e-300))
+            dL_raw = -0.5 * log(max(r2, 1.0e-300))
             dL_raw > 0.45 * n || min(dL_raw, _had_effective_dL(dL_raw, p.had_curr, p.had_trial, p.had_buf, n)) > 1.2
         else
             true
@@ -750,7 +796,7 @@ function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::Regula
     else
         false
     end
-    danger = p.det_cap_active || drop_danger || (_small_radius(τ_fwd, tol) && r2 < (n <= 4 ? 0.50 : 0.16))
+    danger = p.det_cap_active || drop_danger || (_small_radius(τ_fwd, tol) && r2 < (n <= 4 ? 0.5 : 0.16))
     # A rotating equation can mask the sign change across a fold. When the
     # probe is armed, check the change relative to the previous rotation
     # even if the absolute phase change is small. The probe can miss a fold
@@ -763,7 +809,7 @@ function _det_trial_check(st, h::Float64, n::Int, τ_fwd::Float64, rules::Regula
     if danger && p.probe_armed
         p.probe_keep_armed = true
     end
-    (1.0, danger)
+    return (1.0, danger)
 end
 
 function _det_commit!(st, h::Float64, rules::RegularPathOptions = _REGULAR_OFF)
@@ -805,5 +851,5 @@ function _det_commit!(st, h::Float64, rules::RegularPathOptions = _REGULAR_OFF)
     p.had_has_trial = false
     p.det_trial_ok = false
     p.det_iter_k = 0
-    nothing
+    return nothing
 end

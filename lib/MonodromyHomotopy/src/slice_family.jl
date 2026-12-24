@@ -20,7 +20,7 @@ Affine slices `{A x = b}` of codimension `c` in `ℂⁿ` with parameters `[vec(A
 struct _LinearSlices <: _SliceFamily
     n::Int
     c::Int
-    L0::Union{Nothing,LinearSubspace}
+    L0::Union{Nothing, LinearSubspace}
 end
 
 # The square or overdetermined system [F; slice rows] with the slice parameters.
@@ -37,7 +37,7 @@ function _certifiable_slice_system(fam::_LinearSlices, F_orig, F_slice, points)
     k = fam.n - fam.c
     rows = _regular_rows(F, k, points)
     G = isnothing(rows) ? _integer_combinations(F, k) : F.expressions[rows]
-    _build_slice_system(ModelKit.System(G, ModelKit.variables(F)), fam.c)
+    return _build_slice_system(ModelKit.System(G, ModelKit.variables(F)), fam.c)
 end
 
 # `k` equations of `F` whose gradients are independent at all `points`, or `nothing`.
@@ -54,21 +54,25 @@ function _regular_rows(F::ModelKit.System, k::Int, points)
         end
         U
     end
-    independent(rows) = all(U -> _svdvals(U[rows, :])[end] > 1e-4, J)
+    independent(rows) = all(U -> _svdvals(U[rows, :])[end] > 1.0e-4, J)
     rows = Int[]
     for i in sortperm(ModelKit.degrees(F))
         independent([rows; i]) && push!(rows, i)
         length(rows) == k && return rows
     end
-    nothing
+    return nothing
 end
 
 # Combinations with small integers keep the coefficients exact and short.
 function _integer_combinations(F::ModelKit.System, k::Int)
     m, rng = size(F, 1), Random.Xoshiro(0)
     order = sortperm(ModelKit.degrees(F); rev = true)
-    [F.expressions[order[i]] + sum(rand(rng, (-3, -2, -1, 1, 2, 3)) * F.expressions[order[j]]
-        for j in (k + 1):m) for i in 1:k]
+    return [
+        F.expressions[order[i]] + sum(
+            rand(rng, (-3, -2, -1, 1, 2, 3)) * F.expressions[order[j]]
+                for j in (k + 1):m
+        ) for i in 1:k
+    ]
 end
 
 # The slice parameters that a trace translation moves.
@@ -88,7 +92,7 @@ _slice_key(::_LinearSlices) = nothing
 function _slice_loop_template(fam::_LinearSlices, F_orig, F_slice, p0, rng)
     size(F_slice, 1) == fam.n && return nothing
     L0 = something(fam.L0, _params_to_subspace(p0, fam.c, fam.n))
-    linear_subspace_homotopy(F_orig, L0, L0; complex_twist = :auto, rng)
+    return linear_subspace_homotopy(F_orig, L0, L0; complex_twist = :auto, rng)
 end
 
 # Whether a single point already lies on a linear component (then its trace is exact).

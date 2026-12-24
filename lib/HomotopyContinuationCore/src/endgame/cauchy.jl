@@ -1,26 +1,32 @@
-_qd_segment_tracker(T::Tracker) = Tracker(T.homotopy;
-    options = with_options(T.options; β_τ = min(T.options.β_τ, 0.4),
-        max_precision = :quad_double, max_qd_steps = 200))
+_qd_segment_tracker(T::Tracker) = Tracker(
+    T.homotopy;
+    options = with_options(
+        T.options; β_τ = min(T.options.β_τ, 0.4),
+        max_precision = :quad_double, max_qd_steps = 200
+    )
+)
 
 @noinline function _qd_segment!(E::Endgame, current)
     current === nothing || return current
     @endgame_route E cauchy_retry
     T = _qd_segment_tracker(E.segment)
     copyto!(T.s, E.segment.s)
-    T
+    return T
 end
 
 # For a Puiseux monomial the sheet-to-sheet displacements rotate by a fixed root of
 # unity. Use this only to buy extra chords: the measured closure still decides m.
 function try_more_turns(xs, n, w)
-    i = argmax(i -> abs(xs[n+1][i] - xs[1][i]) / w[i], eachindex(w))
-    Δ = xs[n+1][i] - xs[1][i]
+    i = argmax(i -> abs(xs[n + 1][i] - xs[1][i]) / w[i], eachindex(w))
+    Δ = xs[n + 1][i] - xs[1][i]
     iszero(Δ) && return false
-    q = (xs[2n+1][i] - xs[n+1][i]) / Δ
+    q = (xs[2n + 1][i] - xs[n + 1][i]) / Δ
     abs(abs(q) - 1) < CLOSURE_SEPARATION || return false
-    any(m -> abs(q^m - 1) < CLOSURE_SEPARATION, WINDING_BASE+1:2WINDING_BASE) || return false
-    all(j -> abs((xs[j*n+1][i] - xs[(j-1)*n+1][i]) / Δ - q^(j-1)) < CLOSURE_SEPARATION,
-        3:WINDING_BASE-1)
+    any(m -> abs(q^m - 1) < CLOSURE_SEPARATION, (WINDING_BASE + 1):2WINDING_BASE) || return false
+    return all(
+        j -> abs((xs[j * n + 1][i] - xs[(j - 1) * n + 1][i]) / Δ - q^(j - 1)) < CLOSURE_SEPARATION,
+        3:(WINDING_BASE - 1)
+    )
 end
 
 # One loop set at radius ρ from x (at c = ρ).
@@ -29,8 +35,10 @@ end
 # One loop set at radius ρ from x (at c = ρ) collecting both DD points `xs_dd` and
 # cancellation-free scaled derivatives `c_dxs_dd[k] = c_k * dx_k/dc` via zero-extra-LU
 # Taylor reuse on each completed chord. Returns `(m, xs, xs_dd, c_dxs_dd, derivs_ok)`.
-function cauchy_loops_hermite!(E::Endgame, x, ρ; seg_T::Tracker = E.segment,
-        x_ext = nothing)
+function cauchy_loops_hermite!(
+        E::Endgame, x, ρ; seg_T::Tracker = E.segment,
+        x_ext = nothing
+    )
     @endgame_route E cauchy
     n, max_m = E.options.cauchy_points, something(E.options.max_winding, 2WINDING_BASE)
     ρf = Float64(ρ)
@@ -40,9 +48,9 @@ function cauchy_loops_hermite!(E::Endgame, x, ρ; seg_T::Tracker = E.segment,
     xs_dd = Vector{ComplexDF64}[ComplexDF64.(x)]
     c_dxs_dd = Vector{ComplexDF64}[zeros(ComplexDF64, length(x))]
     derivs_ok = true
-    keep_ext = EXTENDED_TRACKING && (seg_T !== E.segment || ρf ≥ 1e-3)
+    keep_ext = EXTENDED_TRACKING && (seg_T !== E.segment || ρf ≥ 1.0e-3)
     y_cur, y_ext = copy(x), x_ext
-    for k = 1:n*max_m
+    for k in 1:(n * max_m)
         E.cost_units ≥ E.options.max_total_cost && return (-1, xs, xs_dd, c_dxs_dd, false)
         c_prev = ρf * cis(2π * mod(k - 1, n) / n)
         c_k = ρf * cis(2π * mod(k, n) / n)
@@ -51,12 +59,14 @@ function cauchy_loops_hermite!(E::Endgame, x, ρ; seg_T::Tracker = E.segment,
         y = r.x
         y_cur, y_ext = y, r.x_ext
         seg_rung = max(_ENDGAME_RESIDUAL, seg_T.rung[])
-        reuse_lu = isfinite(r.accuracy) && r.accuracy < 1e-12 && all(isfinite, y)
-        L = scaled_derivative_dd!(seg_T, y, c_k; rung = seg_rung,
-            use_buffer = seg_T.rung[] ≥ DOUBLE_DOUBLE, reuse_lu)
+        reuse_lu = isfinite(r.accuracy) && r.accuracy < 1.0e-12 && all(isfinite, y)
+        L = scaled_derivative_dd!(
+            seg_T, y, c_k; rung = seg_rung,
+            use_buffer = seg_T.rung[] ≥ DOUBLE_DOUBLE, reuse_lu
+        )
         if k % n == 0
             d = dist(y, x)
-            others = [dist(xs[j], x) for j = n+1:n:length(xs)]
+            others = [dist(xs[j], x) for j in (n + 1):n:length(xs)]
             if d < CLOSURE_DISTANCE && all(o -> d < CLOSURE_SEPARATION * o, others)
                 if L !== nothing
                     xs_dd[1] = L[2]
@@ -82,12 +92,12 @@ function cauchy_loops_hermite!(E::Endgame, x, ρ; seg_T::Tracker = E.segment,
             end
         end
     end
-    (0, xs, xs_dd, c_dxs_dd, false)
+    return (0, xs, xs_dd, c_dxs_dd, false)
 end
 
 function cauchy_loops!(E::Endgame, x, ρ)
     m, xs, _, _, _ = cauchy_loops_hermite!(E, x, ρ)
-    (m, xs)
+    return (m, xs)
 end
 
 # negative-mode ("pole") mass over positive-mode mass of loop samples (equally spaced in
@@ -103,7 +113,7 @@ function pole_fraction(xs)
     tw_r = Vector{Float64}(undef, N)
     tw_i = Vector{Float64}(undef, N)
     θ = 2π * invN
-    @inbounds for k = 0:N-1
+    @inbounds for k in 0:(N - 1)
         s, c = sincos(θ * k)
         tw_r[k + 1] = c
         tw_i[k + 1] = s
@@ -113,15 +123,15 @@ function pole_fraction(xs)
         neg = 0.0
         pos = 0.0
         xmax = 1.0
-        for k = 1:N
+        for k in 1:N
             a = abs(xs[k][i])
             a > xmax && (xmax = a)
         end
-        for j = 1:m
+        for j in 1:m
             pr = 0.0; pi = 0.0
             nr = 0.0; ni = 0.0
             idx = 0
-            for k = 1:N
+            for k in 1:N
                 z = xs[k][i]
                 xr, xi = real(z), imag(z)
                 c = tw_r[idx + 1]; s = tw_i[idx + 1]
@@ -141,11 +151,13 @@ function pole_fraction(xs)
         e = POLE_NOISE * xmax
         pos + neg > 10e && (η = max(η, neg / (pos + 10e)))
     end
-    η
+    return η
 end
 
-function _cauchy_ray_start_index(E::Endgame, ray_cs::Vector{Float64},
-        ray_xs::Vector{Vector{ComplexF64}})
+function _cauchy_ray_start_index(
+        E::Endgame, ray_cs::Vector{Float64},
+        ray_xs::Vector{Vector{ComplexF64}}
+    )
     L = length(ray_cs)
     L ≥ 4 || return 1
     # Project ray points to unit-normalized projective coordinates (1, x ./ σ) so both
@@ -153,89 +165,95 @@ function _cauchy_ray_start_index(E::Endgame, ray_cs::Vector{Float64},
     # while pre-operating-zone wild swings show large or non-monotone projective jumps.
     n = length(E.σ)
     Zs = Vector{Vector{ComplexF64}}(undef, L)
-    @inbounds for j = 1:L
+    @inbounds for j in 1:L
         xj = ray_xs[j]
         z = Vector{ComplexF64}(undef, n + 1)
         z[1] = 1.0
         s2 = 1.0
-        for i = 1:n
+        for i in 1:n
             u = xj[i] / E.σ[i]
             z[i + 1] = u
             s2 += abs2(u)
         end
         invs = isfinite(s2) && s2 > 0 ? inv(sqrt(s2)) : 1.0
-        for i = 1:n + 1
+        for i in 1:(n + 1)
             z[i] *= invs
         end
         Zs[j] = z
     end
-    δs = Float64[reldiff(Zs[j + 1], Zs[j]) for j = 1:L - 1]
+    δs = Float64[reldiff(Zs[j + 1], Zs[j]) for j in 1:(L - 1)]
     j_wild = 0
     max_j = L - 3
     calmed = L ≥ 6 && δs[end] < 0.05
-    jump_thresh = calmed ? 0.10 : 0.25
-    for j = 1:max_j
-        if !calmed && ray_cs[j + 1] < 1e-8
+    jump_thresh = calmed ? 0.1 : 0.25
+    for j in 1:max_j
+        if !calmed && ray_cs[j + 1] < 1.0e-8
             break
         end
         if δs[j] > jump_thresh || (j ≥ 2 && δs[j] > 1.5 * δs[j - 1] && δs[j] > 0.05)
             j_wild = j
         end
     end
-    j_wild > 0 ? min(j_wild + 1, max(1, L - 3)) : 1
+    return j_wild > 0 ? min(j_wild + 1, max(1, L - 3)) : 1
 end
 
 # Compute projective (or affine when `a_patch === nothing`) Cauchy loop mean with optional
 # Hermite derivative correction `Z_plain - (m / N²) Σ c_j dZ_j/dc`.
-function _cauchy_loop_means(E::Endgame, xs_dd::Vector{Vector{ComplexDF64}},
+function _cauchy_loop_means(
+        E::Endgame, xs_dd::Vector{Vector{ComplexDF64}},
         c_dxs_dd::Vector{Vector{ComplexDF64}}, m::Int,
-        a_patch::Union{Nothing,Vector{ComplexF64}}, use_herm::Bool;
-        collect_f64::Bool = false)
+        a_patch::Union{Nothing, Vector{ComplexF64}}, use_herm::Bool;
+        collect_f64::Bool = false
+    )
     N = length(xs_dd)
     n_out = a_patch === nothing ? length(xs_dd[1]) : length(E.σ) + 1
     Z_sum = zeros(ComplexDF64, n_out)
     dZ_sum = zeros(ComplexDF64, n_out)
     Zs_f64 = collect_f64 ? Vector{Vector{ComplexF64}}(undef, N) : nothing
-    @inbounds for j = 1:N
+    @inbounds for j in 1:N
         Zj, c_dZj = a_patch === nothing ? (xs_dd[j], c_dxs_dd[j]) :
             projective_dd(E, xs_dd[j], c_dxs_dd[j], a_patch)
         Zs_f64 === nothing || (Zs_f64[j] = ComplexF64.(Zj))
-        for i = 1:n_out
+        for i in 1:n_out
             Z_sum[i] += Zj[i]
             dZ_sum[i] += c_dZj[i]
         end
     end
     invN = inv(Float64x2(N))
-    Z_plain = ComplexDF64[Z_sum[i] * invN for i = 1:n_out]
+    Z_plain = ComplexDF64[Z_sum[i] * invN for i in 1:n_out]
     Z_herm = if use_herm
         coeff = Float64x2(m) * invN * invN
-        ComplexDF64[Z_plain[i] - dZ_sum[i] * coeff for i = 1:n_out]
+        ComplexDF64[Z_plain[i] - dZ_sum[i] * coeff for i in 1:n_out]
     else
         Z_plain
     end
-    (Z_plain, Z_herm, Zs_f64)
+    return (Z_plain, Z_herm, Zs_f64)
 end
 
 # Track a single bisected radial chord `ρ_from -> ρ_mid`, escalating once to non-sticky QD
 # if DD hits `:step_size_too_small` at moderate radius `ρ_mid ≥ 1e-3`.
-function _cauchy_radial_step_qd!(E::Endgame, x_from, ρ_from::Float64, ρ_mid::Float64,
-        x_from_ext, allow_qd_retry::Bool, qd_seg_T, qd_radii_left::Int)
+function _cauchy_radial_step_qd!(
+        E::Endgame, x_from, ρ_from::Float64, ρ_mid::Float64,
+        x_from_ext, allow_qd_retry::Bool, qd_seg_T, qd_radii_left::Int
+    )
     seg_T = E.segment
     r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
     if !is_success(r_b) && allow_qd_retry && qd_radii_left > 0 &&
-            ρ_mid ≥ 1e-3 && r_b.status === :step_size_too_small
+            ρ_mid ≥ 1.0e-3 && r_b.status === :step_size_too_small
         qd_radii_left -= 1
         seg_T = qd_seg_T = @static WASM_BUILD ? _qd_segment!(E, qd_seg_T) :
             Base.inferencebarrier(_qd_segment!)(E, qd_seg_T)
         r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
     end
-    (r_b, seg_T, qd_seg_T, qd_radii_left)
+    return (r_b, seg_T, qd_seg_T, qd_radii_left)
 end
 
 # Replay from `(x_in, r_e)` with blowup pause hook so chart switching can resolve it at clean
 # scale. Returns `(endgame_result_or_nothing, path_result_or_nothing)`.
-Base.@nospecializeinfer @noinline function _replay_chart_blowup!(E::Endgame, @nospecialize(x_in::AbstractVector), r_e::Float64,
-        blowup_thresh::Float64; return_seed_on_fail::Bool = false)
+Base.@nospecializeinfer @noinline function _replay_chart_blowup!(
+        E::Endgame, @nospecialize(x_in::AbstractVector), r_e::Float64,
+        blowup_thresh::Float64; return_seed_on_fail::Bool = false
+    )
     r_bl = _confirm_segment!(E, x_in, r_e, false, E.σ, blowup_thresh, E.confirm.options.max_dd_steps)
     if r_bl isa TrackState
         seed_R = EndgameResult(:at_infinity, copy(r_bl.x), 1, Inf, NaN, r_e * r_bl.r, E.steps)
@@ -245,10 +263,12 @@ Base.@nospecializeinfer @noinline function _replay_chart_blowup!(E::Endgame, @no
     (nothing, r_bl)
 end
 
-Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{ComplexF64}, ρ_in::Real;
+Base.@nospecializeinfer @noinline function cauchy_endgame(
+        E::Endgame, x::Vector{ComplexF64}, ρ_in::Real;
         ray_cs::Vector{Float64} = Float64[],
         ray_xs::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
-        @nospecialize(ray_xs_ext::Union{Nothing,Vector{ExtPoint},Vector{Any}} = nothing))
+        @nospecialize(ray_xs_ext::Union{Nothing, Vector{ExtPoint}, Vector{Any}} = nothing)
+    )
     o = E.options
     ρ = Float64(ρ_in)
     ray_idx = 0
@@ -257,7 +277,7 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
         ray_idx = _cauchy_ray_start_index(E, ray_cs, ray_xs)
         ρ = ray_cs[ray_idx]
         x = copy(ray_xs[ray_idx])
-        EXTENDED_TRACKING && ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ ≥ 1e-3 && (x_ext = ray_xs_ext[ray_idx])
+        EXTENDED_TRACKING && ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ ≥ 1.0e-3 && (x_ext = ray_xs_ext[ray_idx])
     end
     prev = nothing
     prev_loop = nothing # (xs_dd, c_dxs_dd, m, derivs_ok) for consistent re-projection on patch switch
@@ -305,12 +325,14 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
                     _, prev, _ = _cauchy_loop_means(E, pxs_dd, pcdxs_dd, pm, a_patch, pdok)
                 end
             end
-            Z_plain, Z_herm, Zs_f64 = _cauchy_loop_means(E, xs_dd, c_dxs_dd, m, a_patch,
-                derivs_ok; collect_f64 = true)
+            Z_plain, Z_herm, Zs_f64 = _cauchy_loop_means(
+                E, xs_dd, c_dxs_dd, m, a_patch,
+                derivs_ok; collect_f64 = true
+            )
             used_herm = false
             Zc = if derivs_ok
-                if reldiff(Z_herm, Z_plain) > 1e-12 &&
-                        Float64(abs(Z_plain[1])) > 1e-6 * Float64(maximum(abs, Z_plain)) &&
+                if reldiff(Z_herm, Z_plain) > 1.0e-12 &&
+                        Float64(abs(Z_plain[1])) > 1.0e-6 * Float64(maximum(abs, Z_plain)) &&
                         residual_ratio(E, affine(E, Z_plain)) < 0.1 * residual_ratio(E, affine(E, Z_herm))
                     Z_plain
                 else
@@ -345,8 +367,8 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
                 # dominant negative modes at two radii in a row AND actual scaled norm growth
                 # as ρ shrinks: a pole at c = 0 (infinity), not a bounded loop enclosing a
                 # nearby finite branch point / perturbation (e.g. Zeng empirical Ex. 1).
-                if length(poles) ≥ 2 && poles[end] > 1 && poles[end-1] > 1 &&
-                        norms[end] > 1.05 * norms[end-1] && norms[end] > 1.05 * norms[1]
+                if length(poles) ≥ 2 && poles[end] > 1 && poles[end - 1] > 1 &&
+                        norms[end] > 1.05 * norms[end - 1] && norms[end] > 1.05 * norms[1]
                     pole = EndgameResult(:at_infinity, copy(x), m, d, NaN, ρ, E.steps)
                     zone && (E.suspect = true; return pole)
                 end
@@ -358,18 +380,20 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
             # DD cancellation wall at moderate ρ ≥ 1e-3 (e.g. Bethe ansatz at u = ±1), try
             # one non-sticky bounded QD pass at ρ first, then bisect halfway in log-space.
             # Skip for m_prev > 1 or tiny ρ < 1e-3 (shattered empirical clusters like Zeng).
-            if allow_qd_retry && !used_qd_here && qd_radii_left > 0 && ρ ≥ 1e-3 &&
+            if allow_qd_retry && !used_qd_here && qd_radii_left > 0 && ρ ≥ 1.0e-3 &&
                     has_ok && m_prev == 1
                 qd_radii_left -= 1
                 seg_T = qd_seg_T = @static WASM_BUILD ? _qd_segment!(E, qd_seg_T) :
                     Base.inferencebarrier(_qd_segment!)(E, qd_seg_T)
                 continue
-            elseif has_ok && m_prev == 1 && ρ ≥ 1e-3 && bisect_left > 0
+            elseif has_ok && m_prev == 1 && ρ ≥ 1.0e-3 && bisect_left > 0
                 ρ_mid = sqrt(ρ_ok * ρ)
                 bisect_left -= 1
                 ray_idx = 0
-                r_b, seg_T, qd_seg_T, qd_radii_left = _cauchy_radial_step_qd!(E, x_ok, ρ_ok, ρ_mid,
-                    x_ok_ext, allow_qd_retry, qd_seg_T, qd_radii_left)
+                r_b, seg_T, qd_seg_T, qd_radii_left = _cauchy_radial_step_qd!(
+                    E, x_ok, ρ_ok, ρ_mid,
+                    x_ok_ext, allow_qd_retry, qd_seg_T, qd_radii_left
+                )
                 if is_success(r_b)
                     x, x_ext, ρ = r_b.x, r_b.x_ext, ρ_mid
                     continue
@@ -386,19 +410,21 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
                 abs(ray_cs[ray_idx + step_k] - ρ_next) ≤ 8 * eps(ρ_next)
             ray_idx += step_k
             x = copy(ray_xs[ray_idx])
-            x_ext = (EXTENDED_TRACKING && ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ_next ≥ 1e-3) ? ray_xs_ext[ray_idx] : nothing
+            x_ext = (EXTENDED_TRACKING && ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ_next ≥ 1.0e-3) ? ray_xs_ext[ray_idx] : nothing
             ρ = ρ_next
         else
             ray_idx = 0
             r = seg!(E, E.segment, x, ρ, ρ_next, x_ext)
-            if !is_success(r) && has_ok && m_prev == 1 && ρ ≥ 1e-3 && bisect_left > 0
+            if !is_success(r) && has_ok && m_prev == 1 && ρ ≥ 1.0e-3 && bisect_left > 0
                 ρ_try = ρ_next
                 advanced = false
                 while bisect_left > 0
                     ρ_mid = sqrt(ρ * ρ_try)
                     bisect_left -= 1
-                    r_b, seg_T, qd_seg_T, qd_radii_left = _cauchy_radial_step_qd!(E, x, ρ, ρ_mid,
-                        x_ext, allow_qd_retry, qd_seg_T, qd_radii_left)
+                    r_b, seg_T, qd_seg_T, qd_radii_left = _cauchy_radial_step_qd!(
+                        E, x, ρ, ρ_mid,
+                        x_ext, allow_qd_retry, qd_seg_T, qd_radii_left
+                    )
                     if is_success(r_b)
                         x, x_ext, ρ = r_b.x, r_b.x_ext, ρ_mid
                         advanced = true
@@ -410,7 +436,7 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
                 advanced || break
             elseif is_success(r)
                 x = r.x
-                x_ext = ρ_next ≥ 1e-3 ? r.x_ext : nothing
+                x_ext = ρ_next ≥ 1.0e-3 ? r.x_ext : nothing
                 ρ = ρ_next
             else
                 break
@@ -462,7 +488,7 @@ Base.@nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::A
             m > 1 && m == m_prev && k % m == 0 &&
                 return EndgameResult(:singular, x̂, m, diff, R.cond, ρ, R.steps + E.steps)
             # Converged winding-1 loop can never yield m > 1 dividing k: stop early
-            m == 1 && m_prev == 1 && diff < 1e-10 && break
+            m == 1 && m_prev == 1 && diff < 1.0e-10 && break
             m_prev, x_prev = m, x̂
         else
             m_prev = m
@@ -473,9 +499,11 @@ Base.@nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::A
     R
 end
 
-Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
+Base.@nospecializeinfer @noinline function _regular_only_result(
+        E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
         r_e::Float64, res::PathResult, allow_endgame_detour::Bool; check_reg::Bool = true,
-        confirm_valid::Bool = true)
+        confirm_valid::Bool = true
+    )
     o = E.options
     use_chart = _has_charts(E)
     blowup_σ = use_chart ? E.σ : nothing
@@ -489,19 +517,23 @@ Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nos
             f = regular_finish(E, res, E.confirm)
             f === nothing || return f
         end
-        ch = _try_chart_certify_huge_endpoint(E, res.x, E.steps;
-            prove_boundary = false, return_inf = true)
+        ch = _try_chart_certify_huge_endpoint(
+            E, res.x, E.steps;
+            prove_boundary = false, return_inf = true
+        )
         ch === nothing || return ch
         if E.certsys !== nothing && all(isfinite, res.x) &&
-                (!isfinite(res.accuracy) || res.accuracy < 1e-5) &&
-                residual_ratio(E, res.x) < 1e-6
+                (!isfinite(res.accuracy) || res.accuracy < 1.0e-5) &&
+                residual_ratio(E, res.x) < 1.0e-6
             _, q_t = target_system_and_params(E.homotopy)
             if _try_certify_regular!(E, res.x, q_t; level = :full, max_precision = 512) === :certified
-                return EndgameResult(:regular, copy(E.last_cert.solution), 1, 0.0, NaN,
-                    0.0, E.steps, :success)
+                return EndgameResult(
+                    :regular, copy(E.last_cert.solution), 1, 0.0, NaN,
+                    0.0, E.steps, :success
+                )
             end
         end
-        rp = _try_rational_pole_result(E, res, r_e, 1, E.steps; thresh = 1e-4)
+        rp = _try_rational_pole_result(E, res, r_e, 1, E.steps; thresh = 1.0e-4)
         rp === nothing || return with_fields(rp; radius = 0.0)
         return EndgameResult(:singular, copy(res.x), 1, res.accuracy, Inf, 0.0, E.steps, :regular_drop)
     end
@@ -519,24 +551,34 @@ Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nos
     # Rational denominator pole or diverging rational infinity drop (BEFORE QD escalation!)
     if !_polynomial_target(E) && all(isfinite, res.x) &&
             res.status in (:step_size_too_small, :max_steps)
-        rp = _try_rational_pole_result(E, res, r_e, 1, E.steps; thresh = 1e-4)
+        rp = _try_rational_pole_result(E, res, r_e, 1, E.steps; thresh = 1.0e-4)
         rp === nothing || return rp
         is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
         if !is_ext_in && res.t > 0.5
             r_rem = max(0.0, 1.0 - res.t)
-            if (res.reason === :divisor_blowup &&
-                    _above_scale(res.x, E.σ, 1e5)) ||
-                    (confirm_valid && r_rem > 0.0 &&
-                     _hit_diverging_blowup(E.confirm, res.x, r_rem, E.σ, 1e5)) ||
-                    (_above_scale(res.x, E.σ, 1e6) &&
-                     residual_ratio(E, res.x) > 1e-4)
-                return EndgameResult(:at_infinity, copy(res.x), 1, NaN, NaN,
-                    Float64(r_e) * max(0.0, 1.0 - res.t), E.steps, :projective_infinity)
+            if (
+                    res.reason === :divisor_blowup &&
+                        _above_scale(res.x, E.σ, 1.0e5)
+                ) ||
+                    (
+                    confirm_valid && r_rem > 0.0 &&
+                        _hit_diverging_blowup(E.confirm, res.x, r_rem, E.σ, 1.0e5)
+                ) ||
+                    (
+                    _above_scale(res.x, E.σ, 1.0e6) &&
+                        residual_ratio(E, res.x) > 1.0e-4
+                )
+                return EndgameResult(
+                    :at_infinity, copy(res.x), 1, NaN, NaN,
+                    Float64(r_e) * max(0.0, 1.0 - res.t), E.steps, :projective_infinity
+                )
             end
         end
     end
-    seed_fail = EndgameResult(:failed, copy(res.x), 1, res.accuracy, NaN,
-        Float64(r_e) * max(0.0, 1.0 - res.t), E.steps, res.status)
+    seed_fail = EndgameResult(
+        :failed, copy(res.x), 1, res.accuracy, NaN,
+        Float64(r_e) * max(0.0, 1.0 - res.t), E.steps, res.status
+    )
     # Bounded stall at a finite zero of F(x; q) = 0 -> drop as singular without burning QD
     fb = _singular_residual_fallback(E, res, seed_fail, E.steps)
     fb === nothing || return fb
@@ -544,26 +586,36 @@ Base.@nospecializeinfer @noinline function _regular_only_result(E::Endgame, @nos
     # genuinely huge regular-candidate coordinate (never run 12 complex QD doglegs on a
     # diverging F64 rational blowup in `:regular`).
     allow_qd_detour = allow_endgame_detour &&
-        (_polynomial_target(E) || x_in isa AbstractVector{ComplexDF64} ||
-         x_in isa AbstractVector{ComplexQD})
+        (
+        _polynomial_target(E) || x_in isa AbstractVector{ComplexDF64} ||
+            x_in isa AbstractVector{ComplexQD}
+    )
     qd_res = @static WASM_BUILD ?
         _try_qd_confirm_failed(E, x_in, r_e, seed_fail, res, E.steps; allow_detour = allow_qd_detour) :
-        Base.inferencebarrier(_try_qd_confirm_failed_pos)(E, x_in, r_e, seed_fail, res, E.steps,
-            allow_qd_detour)::Union{Nothing,EndgameResult}
+        Base.inferencebarrier(_try_qd_confirm_failed_pos)(
+            E, x_in, r_e, seed_fail, res, E.steps,
+            allow_qd_detour
+        )::Union{Nothing, EndgameResult}
     qd_res === nothing || return qd_res
     seed_fail
 end
 
-Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
-        r_e::Float64, st::TrackState, blowup_σ::Union{Nothing,Vector{Float64}}, blowup_thresh::Float64,
-        allow_endgame_detour::Bool; allow_second_pause::Bool = true)
+Base.@nospecializeinfer @noinline function _regular_handle_pause!(
+        E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
+        r_e::Float64, st::TrackState, blowup_σ::Union{Nothing, Vector{Float64}}, blowup_thresh::Float64,
+        allow_endgame_detour::Bool; allow_second_pause::Bool = true
+    )
     o = E.options
     use_chart = _has_charts(E)
-    hit_blowup = blowup_σ !== nothing && (!all(isfinite, st.x) ||
-        any(j -> abs(st.x[j]) ≥ blowup_thresh * blowup_σ[j], eachindex(blowup_σ)))
+    hit_blowup = blowup_σ !== nothing && (
+        !all(isfinite, st.x) ||
+            any(j -> abs(st.x[j]) ≥ blowup_thresh * blowup_σ[j], eachindex(blowup_σ))
+    )
     if hit_blowup
-        seed_R = EndgameResult(:at_infinity, copy(st.x), 1, Inf, NaN,
-            Float64(r_e) * st.r, E.steps, :projective_infinity)
+        seed_R = EndgameResult(
+            :at_infinity, copy(st.x), 1, Inf, NaN,
+            Float64(r_e) * st.r, E.steps, :projective_infinity
+        )
         if use_chart
             out = try_chart_confirm!(E, st, r_e, seed_R, E.steps)
             out === nothing || return out
@@ -573,28 +625,34 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
     # Paused at the regular DD checkpoint: drop bounded singular crawls near t = 1 early
     # (after verifying via check_regular + DD polish + scale-invariant DD homogeneous
     # contraction that the point is genuinely singular and not a tightly-clustered regular zero).
-    if st.r < 1e-2 && all(isfinite, st.x) &&
+    if st.r < 1.0e-2 && all(isfinite, st.x) &&
             all(j -> abs(st.x[j]) ≤ 100.0 * E.σ[j], eachindex(E.σ))
         rr = residual_ratio(E, st.x)
-        if rr < 1e-4
+        if rr < 1.0e-4
             ok_r, y_r, acc_r, κ_r = check_regular(E, st.x; max_cert_precision = 512)
-            ok_r && sigma_reldist(y_r, st.x, E.σ) ≤ 1e-2 &&
+            ok_r && sigma_reldist(y_r, st.x, E.σ) ≤ 1.0e-2 &&
                 return EndgameResult(:regular, y_r, 1, acc_r, κ_r, 0.0, E.steps, :success)
             if _can_extend(E) && E.certsys !== nothing
                 if _dd_linear_singular_check!(E, st.x)
-                    return EndgameResult(:singular, copy(st.x), 1, rr, Inf,
-                        Float64(r_e) * st.r, E.steps, :regular_drop)
+                    return EndgameResult(
+                        :singular, copy(st.x), 1, rr, Inf,
+                        Float64(r_e) * st.r, E.steps, :regular_drop
+                    )
                 end
                 res_dd, xd = _try_dd_polish_regular!(E, st.x, E.steps, :success)
                 res_dd === nothing || return res_dd
                 if xd !== nothing && _dd_linear_singular_check!(E, xd)
-                    return EndgameResult(:singular, copy(st.x), 1, rr, Inf,
-                        Float64(r_e) * st.r, E.steps, :regular_drop)
+                    return EndgameResult(
+                        :singular, copy(st.x), 1, rr, Inf,
+                        Float64(r_e) * st.r, E.steps, :regular_drop
+                    )
                 end
             end
-            if st.r < 1e-12 && rr < 1e-10 && (!isfinite(κ_r) || κ_r > 1e12)
-                return EndgameResult(:singular, copy(st.x), 1, rr, Inf,
-                    Float64(r_e) * st.r, E.steps, :regular_drop)
+            if st.r < 1.0e-12 && rr < 1.0e-10 && (!isfinite(κ_r) || κ_r > 1.0e12)
+                return EndgameResult(
+                    :singular, copy(st.x), 1, rr, Inf,
+                    Float64(r_e) * st.r, E.steps, :regular_drop
+                )
             end
         end
     end
@@ -611,24 +669,34 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
         end
         chk_t = isfinite(st.chk_t2) ? st.chk_t2 : st.chk_t1
         chk_x = isfinite(st.chk_t2) ? copy(st.chk_x2) :
-                isfinite(st.chk_t1) ? copy(st.chk_x1) : nothing
-        res_max = PathResult(:max_steps, copy(st.x), 1.0 - st.r, NaN,
+            isfinite(st.chk_t1) ? copy(st.chk_x1) : nothing
+        res_max = PathResult(
+            :max_steps, copy(st.x), 1.0 - st.r, NaN,
             st.accepted, st.rejected, st.factorizations, st.solves,
-            x_ext_max, :budget_progressing, st.cost_units, chk_t, chk_x)
-        return _regular_only_result(E, x_in, x, r_e, res_max, allow_endgame_detour;
-            check_reg = true, confirm_valid = true)
+            x_ext_max, :budget_progressing, st.cost_units, chk_t, chk_x
+        )
+        return _regular_only_result(
+            E, x_in, x, r_e, res_max, allow_endgame_detour;
+            check_reg = true, confirm_valid = true
+        )
     end
-    next_dd = (allow_second_pause && st.r ≥ 1e-2 && st.dd_steps < 90) ?
+    next_dd = (allow_second_pause && st.r ≥ 1.0e-2 && st.dd_steps < 90) ?
         min(E.confirm.options.max_dd_steps, 90) : E.confirm.options.max_dd_steps
-    res2 = _confirm_segment!(E, st, r_e, next_dd < E.confirm.options.max_dd_steps,
-        blowup_σ, blowup_thresh, next_dd)
+    res2 = _confirm_segment!(
+        E, st, r_e, next_dd < E.confirm.options.max_dd_steps,
+        blowup_σ, blowup_thresh, next_dd
+    )
     if res2 isa TrackState
         if next_dd < E.confirm.options.max_dd_steps
-            return _regular_handle_pause!(E, x_in, x, r_e, res2, blowup_σ, blowup_thresh,
-                allow_endgame_detour; allow_second_pause = false)
+            return _regular_handle_pause!(
+                E, x_in, x, r_e, res2, blowup_σ, blowup_thresh,
+                allow_endgame_detour; allow_second_pause = false
+            )
         end
-        seed_R = EndgameResult(:at_infinity, copy(res2.x), 1, Inf, NaN,
-            Float64(r_e) * res2.r, E.steps, :projective_infinity)
+        seed_R = EndgameResult(
+            :at_infinity, copy(res2.x), 1, Inf, NaN,
+            Float64(r_e) * res2.r, E.steps, :projective_infinity
+        )
         if use_chart
             out = try_chart_confirm!(E, res2, r_e, seed_R, E.steps)
             out === nothing || return out
@@ -648,7 +716,7 @@ _within_scale(x, σ, factor) = all(j -> abs(x[j]) ≤ factor * σ[j], eachindex(
 function _check_positive_dimensional_ray(E, R, cs, xs)
     failed = R.kind === :failed
     y = if failed && length(xs) ≥ 2 && all(isfinite, xs[end]) &&
-            _within_scale(xs[end], E.σ, 100.0) && sigma_reldist(xs[end], xs[end - 1], E.σ) < 1e-4
+            _within_scale(xs[end], E.σ, 100.0) && sigma_reldist(xs[end], xs[end - 1], E.σ) < 1.0e-4
         xs[end]
     elseif R.kind === :singular && R.winding == 1 && all(isfinite, R.x) &&
             _within_scale(R.x, E.σ, 100.0)
@@ -657,12 +725,14 @@ function _check_positive_dimensional_ray(E, R, cs, xs)
         return nothing
     end
     rr = residual_ratio(E, y)
-    rr < 1e-8 || return nothing
+    rr < 1.0e-8 || return nothing
     ok, root, acc, κ = check_regular(E, y)
     ok && return EndgameResult(:regular, root, 1, acc, κ, 0.0, E.steps, :success)
     Base.inferencebarrier(_probe_endgame_posdim)(E, y)[1]::Bool || return nothing
-    EndgameResult(:singular, copy(y), 1, failed ? rr : R.accuracy, Inf,
-        failed ? cs[end] : R.radius, E.steps, :positive_dim_drop)
+    return EndgameResult(
+        :singular, copy(y), 1, failed ? rr : R.accuracy, Inf,
+        failed ? cs[end] : R.radius, E.steps, :positive_dim_drop
+    )
 end
 
 _ray_size(x, σ) = all(isfinite, x) ? maximum(j -> abs(x[j]) / σ[j], eachindex(σ)) : Inf
@@ -683,26 +753,32 @@ function _series_fallback(E, R, xs)
             return o.confirm === :none ? :none : :confirm_first
         end
     end
-    o.method === :auto && o.run_cauchy ? :cauchy : :none
+    return o.method === :auto && o.run_cauchy ? :cauchy : :none
 end
 
 function _needs_confirmation(E, R, defer_singular)
     E.suspect && return true
     R.kind === :singular && return !defer_singular && R.winding ≤ 1
     R.kind === :at_infinity || return true
-    R.confirmation in (:certified_infinity, :singular_infinity, :chart_infinity,
-        :rational_pole, :projective_infinity) && return false
+    R.confirmation in (
+        :certified_infinity, :singular_infinity, :chart_infinity,
+        :rational_pole, :projective_infinity,
+    ) && return false
     o = E.options
     reliable = R.winding > 1 && R.accuracy < 0.1 && o.confirm_budget ≥ o.finish_budget &&
-        ((!_polynomial_target(E) && R.accuracy < 1e-8) ||
-         _within_scale(R.x, E.σ, o.chart_blowup_thresh))
-    !reliable
+        (
+        (!_polynomial_target(E) && R.accuracy < 1.0e-8) ||
+            _within_scale(R.x, E.σ, o.chart_blowup_thresh)
+    )
+    return !reliable
 end
 
-Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
+Base.@nospecializeinfer @noinline function _endgame_nonregular!(
+        E::Endgame,
         @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64}, r_e::Float64,
         @nospecialize(prefix), confirm_valid::Bool, defer_singular::Bool,
-        allow_endgame_detour::Bool)::EndgameResult
+        allow_endgame_detour::Bool
+    )::EndgameResult
     o = E.options
     if prefix isa PathResult
         if o.confirm !== :none && _is_straight_reanchor_candidate(prefix)
@@ -714,16 +790,20 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
             out_bl, _ = _replay_chart_blowup!(E, x_in, r_e, CHART_BLOWUP_THRESH)
             out_bl === nothing || return out_bl
         end
-        if o.method === :auto && prefix.t > 1.0 - 1e-4
+        if o.method === :auto && prefix.t > 1.0 - 1.0e-4
             rp = _try_rational_pole_result(E, prefix, r_e, 1, E.steps)
             rp === nothing || return rp
         end
     elseif prefix isa TrackState
         if o.method === :auto && o.confirm !== :none && _has_charts(E) &&
-                prefix.r > 0.0 && _hit_diverging_blowup(E.confirm, prefix.x,
-                    prefix.r, E.σ, CHART_BLOWUP_THRESH)
-            seed_R = EndgameResult(:at_infinity, copy(prefix.x), 1, Inf, NaN,
-                Float64(r_e) * prefix.r, E.steps)
+                prefix.r > 0.0 && _hit_diverging_blowup(
+                E.confirm, prefix.x,
+                prefix.r, E.σ, CHART_BLOWUP_THRESH
+            )
+            seed_R = EndgameResult(
+                :at_infinity, copy(prefix.x), 1, Inf, NaN,
+                Float64(r_e) * prefix.r, E.steps
+            )
             out = try_chart_confirm!(E, prefix, r_e, seed_R, E.steps)
             out === nothing || return out
             # A second search from the boundary is reserved for full confirmation.
@@ -743,9 +823,11 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
             @inbounds for j in eachindex(dx_dc)
                 dx_dc[j] = -_tracker_tangent_j(E.confirm, j) * inv_re
             end
-            if is_rational_denom_collapse(E, prefix.x; dx_dc, c = c_now, thresh = 1e-4)
-                return EndgameResult(:at_infinity, copy(prefix.x), 1, NaN, NaN,
-                    c_now, E.steps, :rational_pole)
+            if is_rational_denom_collapse(E, prefix.x; dx_dc, c = c_now, thresh = 1.0e-4)
+                return EndgameResult(
+                    :at_infinity, copy(prefix.x), 1, NaN, NaN,
+                    c_now, E.steps, :rational_pole
+                )
             end
         end
     end
@@ -754,18 +836,22 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
     # chart rescue so huge or tightly-clustered regular roots are NEVER lost while singular
     # and diverging paths drop immediately.
     if !o.run_puiseux && !o.run_cauchy
-        prefix isa PathResult && return _regular_only_result(E, x_in, x, r_e, prefix,
-            allow_endgame_detour; check_reg = false, confirm_valid)
+        prefix isa PathResult && return _regular_only_result(
+            E, x_in, x, r_e, prefix,
+            allow_endgame_detour; check_reg = false, confirm_valid
+        )
         use_chart = _has_charts(E)
         is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
         blowup_σ = (use_chart || (!is_ext_in && !_polynomial_target(E))) ? E.σ : nothing
-        blowup_thresh = blowup_σ === nothing ? Inf : (use_chart ? o.chart_blowup_thresh : 1e12)
+        blowup_thresh = blowup_σ === nothing ? Inf : (use_chart ? o.chart_blowup_thresh : 1.0e12)
         reg_dd_pause = min(E.confirm.options.max_dd_steps, 45)
         start = prefix isa TrackState ? prefix : x_in
         res = _confirm_segment!(E, start, r_e, true, blowup_σ, blowup_thresh, reg_dd_pause)
         if res isa TrackState
-            return _regular_handle_pause!(E, x_in, x, r_e, res, blowup_σ, blowup_thresh,
-                allow_endgame_detour)
+            return _regular_handle_pause!(
+                E, x_in, x, r_e, res, blowup_σ, blowup_thresh,
+                allow_endgame_detour
+            )
         end
         return _regular_only_result(E, x_in, x, r_e, res, allow_endgame_detour; check_reg = true)
     end
@@ -785,8 +871,10 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(E::Endgame,
             @endgame_route E series_to_cauchy
             cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
         elseif fallback === :confirm_first
-            R_try = confirm(E, x_in, r_e, with_fields(R; steps = E.steps); prefix,
-                allow_detour = allow_endgame_detour)
+            R_try = confirm(
+                E, x_in, r_e, with_fields(R; steps = E.steps); prefix,
+                allow_detour = allow_endgame_detour
+            )
             prefix = nothing
             if R_try.kind === :failed && o.method === :auto && o.run_cauchy
                 R_c = cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
@@ -815,7 +903,7 @@ function _finish_limits(E, extended::Bool)
     max_dd = E.confirm.options.max_dd_steps
     dd_cap = extended ? max_dd : min(FINISH_DD_LIMIT, max_dd)
     watch = E.options.method === :auto && !extended
-    (watch ? E.σ : nothing, watch ? FINISH_BLOWUP_THRESH : Inf, dd_cap)
+    return (watch ? E.σ : nothing, watch ? FINISH_BLOWUP_THRESH : Inf, dd_cap)
 end
 
 """
@@ -825,9 +913,11 @@ Endgame from the point `x` of a path at remaining time `r_e` (see [`EndgameOptio
 With `defer_singular`, a singular verdict the endgame does not doubt is returned without
 the confirmation (`solve` confirms it if its cluster is not complete).
 """
-Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::AbstractVector), r_e_in::Real = E.options.boundary;
+Base.@nospecializeinfer function endgame(
+        E::Endgame, @nospecialize(x_arg::AbstractVector), r_e_in::Real = E.options.boundary;
         defer_singular::Bool = false, @nospecialize(prefix_in = :compute),
-        skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true)
+        skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true
+    )
     r_e = Float64(r_e_in)
     E.steps = 0
     E.cost_units = 0
@@ -842,7 +932,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
     # E.finish for its own probes, so this tracker keeps its own SegmentState and can
     # later resume the identical chord without touching E.homotopy.
     prefix = if prefix_in !== :compute
-        prefix_in::Union{Nothing,PathResult,TrackState}
+        prefix_in::Union{Nothing, PathResult, TrackState}
     elseif _can_resume_finish(o)
         set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
         extended = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
@@ -866,11 +956,15 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
     # A completed batch lane no longer owns the confirmation tracker's factors.
     confirm_valid = prefix_in === :compute
     @static if WASM_BUILD
-        return _endgame_nonregular!(E, x_in, x, r_e, prefix, confirm_valid, defer_singular,
-            allow_endgame_detour)
+        return _endgame_nonregular!(
+            E, x_in, x, r_e, prefix, confirm_valid, defer_singular,
+            allow_endgame_detour
+        )
     else
-        return Base.inferencebarrier(_endgame_nonregular!)(E, x_in, x, r_e, prefix, confirm_valid,
-            defer_singular, allow_endgame_detour)::EndgameResult
+        return Base.inferencebarrier(_endgame_nonregular!)(
+            E, x_in, x, r_e, prefix, confirm_valid,
+            defer_singular, allow_endgame_detour
+        )::EndgameResult
     end
 end
 
@@ -894,4 +988,3 @@ Base.@nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::A
     end
     (r, result)
 end
-

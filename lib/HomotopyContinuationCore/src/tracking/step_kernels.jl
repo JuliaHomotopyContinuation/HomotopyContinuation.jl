@@ -1,5 +1,5 @@
 # Padé(2,1) only where x₂ᵢh² and x₃ᵢh³ exceed this fraction of max(|xᵢ|, |x₁ᵢh|, …)
-const PADE_NEGLIGIBLE = 1e-12
+const PADE_NEGLIGIBLE = 1.0e-12
 
 @inline _cmax(z::ComplexF64) = max(abs(real(z)), abs(imag(z)))
 
@@ -21,11 +21,13 @@ const PADE_NEGLIGIBLE = 1e-12
         q = (b - ar) * t
         return ComplexF64((a + br) * t, ifelse(swap, -q, q))
     end
-    z / w
+    return z / w
 end
 
-@inline function _predict_vec!(x̂::Vector{E}, x̂_f64::Union{Nothing,Vector{ComplexF64}},
-        X::Matrix{E}, K::Int, pade::Bool, h::Float64) where {E}
+@inline function _predict_vec!(
+        x̂::Vector{E}, x̂_f64::Union{Nothing, Vector{ComplexF64}},
+        X::Matrix{E}, K::Int, pade::Bool, h::Float64
+    ) where {E}
     hR = convert(real(E), h)
     ah = abs(h)
     ah2 = ah * ah
@@ -44,7 +46,7 @@ end
                 if E === ComplexF64
                     δ = 1 - _pade_div(h * X[4, i], X[3, i])
                     dm = _cmax(δ)
-                    if 1e-4 <= dm < Inf
+                    if 1.0e-4 <= dm < Inf
                         v = X[1, i] + h * (X[2, i] + _pade_div(h * X[3, i], δ))
                         if isfinite(v)
                             x̂[i] = v
@@ -55,7 +57,7 @@ end
                 else
                     δ = one(E) - hR * (X[4, i] / X[3, i])
                     dm = _cmax(ComplexF64(δ))
-                    if 1e-4 <= dm < Inf
+                    if 1.0e-4 <= dm < Inf
                         v = X[1, i] + hR * (X[2, i] + hR * (X[3, i] / δ))
                         vf = ComplexF64(v)
                         if isfinite(vf)
@@ -69,13 +71,13 @@ end
         end
         # x̂ = x + h x₁ + … + h^K x_K (Horner; FMA in Float64)
         v = X[K + 1, i]
-        for k = K:-1:1
+        for k in K:-1:1
             v = E === ComplexF64 ? muladd(h, v, X[k, i]) : (X[k, i] + hR * v)
         end
         x̂[i] = v
         x̂_f64 === nothing || (x̂_f64[i] = ComplexF64(v))
     end
-    x̂_f64 === nothing ? x̂ : x̂_f64
+    return x̂_f64 === nothing ? x̂ : x̂_f64
 end
 
 # x̂ from the Taylor coefficients in T.tx (or B.tx on extended rungs) over the step h
@@ -84,13 +86,17 @@ function predict!(T::Tracker, h::Float64)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return predict_extended!(T, dd_buffer(T), h)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(predict_extended!)(T, qd_buffer(T), h)
-    _predict_vec!(T.x̂, nothing, T.tx.data, T.options.predictor_order,
-        _pade_predictor(T.options), h)
+    return _predict_vec!(
+        T.x̂, nothing, T.tx.data, T.options.predictor_order,
+        _pade_predictor(T.options), h
+    )
 end
 
 predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
-    _predict_vec!(B.x̂, T.x̂, B.tx.data, T.options.predictor_order,
-        _pade_predictor(T.options), h)
+    _predict_vec!(
+    B.x̂, T.x̂, B.tx.data, T.options.predictor_order,
+    _pade_predictor(T.options), h
+)
 
 # Factor H_x at (x, t) and return the Newton update solving H_x Δx = H in T.Δx (and B.Δx
 # on extended rungs), in the precision of the current rung. `r = 1 - t` or `StartTime(t)`.
@@ -102,8 +108,10 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
 @inline _reuse_dd_residual(H, reuse_at, valid) =
     valid && reuse_at && _is_solver_homotopy(H) && _is_param_homotopy(H)
 
-function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
-        have_dd_residual::Bool = false)
+function newton_update!(
+        T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
+        have_dd_residual::Bool = false
+    )
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_newton_update!)(T, x, r, st, reuse_at)::Bool
@@ -125,7 +133,7 @@ function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false
     LinearAlgebra.issuccess(T.LU) || return false
     LinearAlgebra.ldiv!(T.Δx, T.LU, T.u)
     st.solves += 1
-    all(isfinite, T.Δx)
+    return all(isfinite, T.Δx)
 end
 
 # Custom homotopies can provide only the joint Float64 residual and Jacobian.
@@ -137,12 +145,14 @@ end
         applicable(homotopy_eval!, u, H, S, x, at, B) || return false
         homotopy_eval!(u, H, S, x, at, B)
     end
-    true
+    return true
 end
 
 # Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
-function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = true,
-        have_dd_residual::Bool = false)
+function chord_newton_update!(
+        T::Tracker, x, r, st::TrackState; reuse_at::Bool = true,
+        have_dd_residual::Bool = false
+    )
     rung = T.rung[]
     H, S = T.homotopy, T.seg
     if rung == F64_DD_RESIDUAL
@@ -157,11 +167,13 @@ function chord_newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool =
     end
     LinearAlgebra.ldiv!(T.Δx, T.LU, T.u)
     st.solves += 1
-    all(isfinite, T.Δx)
+    return all(isfinite, T.Δx)
 end
 
-function extended_chord_newton_update!(T::Tracker, B::Extended{E}, @nospecialize(x_in::AbstractVector), at,
-        st::TrackState; reuse_at::Bool = true) where {E}
+function extended_chord_newton_update!(
+        T::Tracker, B::Extended{E}, @nospecialize(x_in::AbstractVector), at,
+        st::TrackState; reuse_at::Bool = true
+    ) where {E}
     H, S = T.homotopy, T.seg
     xe = if x_in === B.x || x_in === B.x̂
         x_in::Vector{E}
@@ -175,11 +187,13 @@ function extended_chord_newton_update!(T::Tracker, B::Extended{E}, @nospecialize
     @inbounds for i in eachindex(T.Δx)
         T.Δx[i] = ComplexF64(B.Δx[i])
     end
-    all(isfinite, T.Δx)
+    return all(isfinite, T.Δx)
 end
 
-function extended_newton_update!(T::Tracker, B::Extended{E}, @nospecialize(x_in::AbstractVector), at,
-        st::TrackState; reuse_at::Bool = false) where {E}
+function extended_newton_update!(
+        T::Tracker, B::Extended{E}, @nospecialize(x_in::AbstractVector), at,
+        st::TrackState; reuse_at::Bool = false
+    ) where {E}
     H, S = T.homotopy, T.seg
     xe = if x_in === B.x || x_in === B.x̂
         x_in::Vector{E}
@@ -196,7 +210,7 @@ function extended_newton_update!(T::Tracker, B::Extended{E}, @nospecialize(x_in:
     @inbounds for i in eachindex(T.Δx)
         T.Δx[i] = ComplexF64(B.Δx[i])
     end
-    all(isfinite, T.Δx)
+    return all(isfinite, T.Δx)
 end
 
 # Taylor coefficients x₁, …, x_K of the path x(t + s) = x₀ + x₁s + … at (x, t), K =
@@ -204,12 +218,16 @@ end
 #   x_k = -H_x⁻¹ [s^k] H(x₀ + x₁s + … + x_{k-1}s^{k-1}, t + s),
 # one incremental Taylor pass and one solve per order, in the precision of the current
 # rung. Stored in rows 2:K+1 of T.tx (and B.tx on extended rungs). `r = 1 - t`.
-@noinline _qd_taylor_coefficients!(T::Tracker, x, r, st::TrackState, order::Int,
-        reuse_at::Bool)::Bool =
+@noinline _qd_taylor_coefficients!(
+    T::Tracker, x, r, st::TrackState, order::Int,
+    reuse_at::Bool
+)::Bool =
     extended_taylor_coefficients!(T, qd_buffer(T), x, r, st; order, reuse_at)
 
-function taylor_coefficients!(T::Tracker, x, r, st::TrackState;
-        order::Int = T.options.predictor_order, reuse_at::Bool = false)
+function taylor_coefficients!(
+        T::Tracker, x, r, st::TrackState;
+        order::Int = T.options.predictor_order, reuse_at::Bool = false
+    )
     rung = T.rung[]
     ok = if rung == DOUBLE_DOUBLE
         extended_taylor_coefficients!(T, dd_buffer(T), x, r, st; order, reuse_at)
@@ -224,16 +242,16 @@ function taylor_coefficients!(T::Tracker, x, r, st::TrackState;
     end
     ok || return false
     T.options.trust_region && order == 3 && (T.τ[] = pole_distance(T))
-    true
+    return true
 end
 
-@inline function _copy_tx_rows!(dst::Matrix{T}, src::Matrix{T}, ::Val{K}) where {K,T}
+@inline function _copy_tx_rows!(dst::Matrix{T}, src::Matrix{T}, ::Val{K}) where {K, T}
     @inbounds for i in axes(src, 2)
         dst[1, i] = src[1, i]
         K >= 2 && (dst[2, i] = src[2, i])
         K >= 3 && (dst[3, i] = src[3, i])
     end
-    nothing
+    return nothing
 end
 
 @inline function _f64_taylor_order!(T::Tracker, ::Val{K}, tx_k, at, st::TrackState) where {K}
@@ -245,7 +263,7 @@ end
     @inbounds for i in eachindex(T.ẋ)
         X[K + 1, i] = -T.ẋ[i]
     end
-    true
+    return true
 end
 
 @noinline function _f64_taylor_full!(T::Tracker, st::TrackState, ord::Int, at)::Bool
@@ -253,11 +271,13 @@ end
     ord == 1 && return true
     _f64_taylor_order!(T, Val(2), T.tx, at, st) || return false
     ord == 2 && return true
-    _f64_taylor_order!(T, Val(3), T.tx, at, st)
+    return _f64_taylor_order!(T, Val(3), T.tx, at, st)
 end
 
-function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
-        ord::Int = T.options.predictor_order)
+function float64_taylor_coefficients!(
+        T::Tracker, at, st::TrackState,
+        ord::Int = T.options.predictor_order
+    )
     X = T.tx.data
     if homotopy_is_linear_t(T.homotopy)
         _copy_tx_rows!(T.tx1.data, X, Val(1))
@@ -269,22 +289,24 @@ function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
         _copy_tx_rows!(T.tx3.data, X, Val(3))
         return _f64_taylor_order!(T, Val(3), T.tx3, at, st)
     end
-    _f64_taylor_full!(T, st, ord, _is_solver_homotopy(T.homotopy) ? 0.0 : at)
+    return _f64_taylor_full!(T, st, ord, _is_solver_homotopy(T.homotopy) ? 0.0 : at)
 end
 
 @noinline function _ext_taylor_seed_other!(L::Extended, @nospecialize(x_in::AbstractVector))
     XL = L.tx.data
     @inbounds for i in axes(XL, 2)
         XL[1, i] = x_in[i]
-        for r = 2:size(XL, 1)
+        for r in 2:size(XL, 1)
             XL[r, i] = zero(eltype(XL))
         end
     end
-    nothing
+    return nothing
 end
 
-@noinline function _ext_taylor_solve_other!(L::Extended, B::Extended{E}, XB::Matrix{E},
-        X::Matrix{ComplexF64}, k::Int, st::TrackState) where {E}
+@noinline function _ext_taylor_solve_other!(
+        L::Extended, B::Extended{E}, XB::Matrix{E},
+        X::Matrix{ComplexF64}, k::Int, st::TrackState
+    ) where {E}
     XL = L.tx.data
     L.u .= B.u
     LinearAlgebra.ldiv!(L.Δx, L.LU, L.u)
@@ -292,15 +314,17 @@ end
     all(isfinite, L.Δx) || return false
     @inbounds for i in eachindex(L.Δx)
         v = -L.Δx[i]
-        XL[k+1, i] = v
-        XB[k+1, i] = convert(E, v)
-        X[k+1, i] = ComplexF64(v)
+        XL[k + 1, i] = v
+        XB[k + 1, i] = convert(E, v)
+        X[k + 1, i] = ComplexF64(v)
     end
-    true
+    return true
 end
 
-@inline function _ext_taylor_seed_bx!(XB::Matrix{E}, X::Matrix{ComplexF64},
-        @nospecialize(x_in::AbstractVector)) where {E}
+@inline function _ext_taylor_seed_bx!(
+        XB::Matrix{E}, X::Matrix{ComplexF64},
+        @nospecialize(x_in::AbstractVector)
+    ) where {E}
     zE = zero(E)
     zF = zero(ComplexF64)
     nr = size(XB, 1)
@@ -309,7 +333,7 @@ end
             xi = x_in[i]
             XB[1, i] = xi
             X[1, i] = ComplexF64(xi)
-            for r = 2:nr
+            for r in 2:nr
                 XB[r, i] = zE
                 X[r, i] = zF
             end
@@ -319,7 +343,7 @@ end
             xi = x_in[i]
             XB[1, i] = convert(E, xi)
             X[1, i] = xi
-            for r = 2:nr
+            for r in 2:nr
                 XB[r, i] = zE
                 X[r, i] = zF
             end
@@ -329,30 +353,36 @@ end
             xi = x_in[i]
             XB[1, i] = convert(E, xi)
             X[1, i] = ComplexF64(xi)
-            for r = 2:nr
+            for r in 2:nr
                 XB[r, i] = zE
                 X[r, i] = zF
             end
         end
     end
-    nothing
+    return nothing
 end
 
-function extended_taylor_coefficients!(T::Tracker, B::Extended{E,LA},
+function extended_taylor_coefficients!(
+        T::Tracker, B::Extended{E, LA},
         @nospecialize(x_in::AbstractVector), at, st::TrackState;
-        order::Int = T.options.predictor_order, reuse_at::Bool = false) where {E,LA}
-    _extended_taylor_coefficients_same!(T, B, x_in, at, st, order, reuse_at)
+        order::Int = T.options.predictor_order, reuse_at::Bool = false
+    ) where {E, LA}
+    return _extended_taylor_coefficients_same!(T, B, x_in, at, st, order, reuse_at)
 end
 
-function extended_taylor_coefficients!(T::Tracker, B::Extended{E,LA},
+function extended_taylor_coefficients!(
+        T::Tracker, B::Extended{E, LA},
         @nospecialize(x_in::AbstractVector), at, st::TrackState, L::Extended;
-        order::Int = T.options.predictor_order, reuse_at::Bool = false) where {E,LA}
+        order::Int = T.options.predictor_order, reuse_at::Bool = false
+    ) where {E, LA}
     L === B && return _extended_taylor_coefficients_same!(T, B, x_in, at, st, order, reuse_at)
-    Base.inferencebarrier(_extended_taylor_coefficients_mixed!)(T, B, x_in, at, st, L, order, reuse_at)::Bool
+    return Base.inferencebarrier(_extended_taylor_coefficients_mixed!)(T, B, x_in, at, st, L, order, reuse_at)::Bool
 end
 
-@inline function _ext_taylor_solve_same!(B::Extended{E}, XB::Matrix{E},
-        X::Matrix{ComplexF64}, k::Int, st::TrackState) where {E}
+@inline function _ext_taylor_solve_same!(
+        B::Extended{E}, XB::Matrix{E},
+        X::Matrix{ComplexF64}, k::Int, st::TrackState
+    ) where {E}
     LinearAlgebra.ldiv!(B.Δx, B.LU, B.u)
     st.solves += 1
     all(isfinite, B.Δx) || return false
@@ -361,29 +391,35 @@ end
         XB[k + 1, i] = v
         X[k + 1, i] = ComplexF64(v)
     end
-    true
+    return true
 end
 
-@inline function _ext_taylor_order!(T::Tracker, B::Extended{E}, ::Val{K}, tx_k, at,
-        st::TrackState, L) where {E,K}
+@inline function _ext_taylor_order!(
+        T::Tracker, B::Extended{E}, ::Val{K}, tx_k, at,
+        st::TrackState, L
+    ) where {E, K}
     homotopy_taylor!(B.u, Val(K), T.homotopy, T.seg, tx_k, at, B; incremental = (K > 1))
-    L === nothing ?
+    return L === nothing ?
         _ext_taylor_solve_same!(B, B.tx.data, T.tx.data, K, st) :
         _ext_taylor_solve_other!(L, B, B.tx.data, T.tx.data, K, st)
 end
 
-@noinline function _extended_taylor_curved_same!(T::Tracker, B::Extended{E,LA}, at_arg,
-        st::TrackState, order::Int) where {E,LA}
+@noinline function _extended_taylor_curved_same!(
+        T::Tracker, B::Extended{E, LA}, at_arg,
+        st::TrackState, order::Int
+    ) where {E, LA}
     at = at_arg === nothing ? B.at_f64 : at_arg
     _ext_taylor_order!(T, B, Val(1), B.tx, at, st, nothing) || return false
     order == 1 && return true
     _ext_taylor_order!(T, B, Val(2), B.tx, at, st, nothing) || return false
     order == 2 && return true
-    _ext_taylor_order!(T, B, Val(3), B.tx, at, st, nothing)
+    return _ext_taylor_order!(T, B, Val(3), B.tx, at, st, nothing)
 end
 
-@inline function _ext_taylor_linear_orders!(T::Tracker, B::Extended{E}, at, st::TrackState,
-        order::Int, L) where {E}
+@inline function _ext_taylor_linear_orders!(
+        T::Tracker, B::Extended{E}, at, st::TrackState,
+        order::Int, L
+    ) where {E}
     XB = B.tx.data
     _copy_tx_rows!(B.tx1.data, XB, Val(1))
     _ext_taylor_order!(T, B, Val(1), B.tx1, at, st, L) || return false
@@ -392,12 +428,14 @@ end
     _ext_taylor_order!(T, B, Val(2), B.tx2, at, st, L) || return false
     order == 2 && return true
     _copy_tx_rows!(B.tx3.data, XB, Val(3))
-    _ext_taylor_order!(T, B, Val(3), B.tx3, at, st, L)
+    return _ext_taylor_order!(T, B, Val(3), B.tx3, at, st, L)
 end
 
-@noinline function _extended_taylor_coefficients_same!(T::Tracker, B::Extended{E,LA},
+@noinline function _extended_taylor_coefficients_same!(
+        T::Tracker, B::Extended{E, LA},
         @nospecialize(x_in::AbstractVector), at, st::TrackState,
-        order::Int, reuse_at::Bool) where {E,LA}
+        order::Int, reuse_at::Bool
+    ) where {E, LA}
     _ext_taylor_seed_bx!(B.tx.data, T.tx.data, x_in)
     _homotopy_prepare_taylor!(T.homotopy, T.seg, at, B, reuse_at)
     homotopy_is_linear_t(T.homotopy) && return _ext_taylor_linear_orders!(T, B, at, st, order, nothing)
@@ -405,12 +443,14 @@ end
         B.at_f64 = at
         return Base.inferencebarrier(_extended_taylor_curved_same!)(T, B, nothing, st, order)::Bool
     end
-    Base.inferencebarrier(_extended_taylor_curved_same!)(T, B, at, st, order)::Bool
+    return Base.inferencebarrier(_extended_taylor_curved_same!)(T, B, at, st, order)::Bool
 end
 
-@noinline function _extended_taylor_coefficients_mixed!(T::Tracker, B::Extended{E,LA},
+@noinline function _extended_taylor_coefficients_mixed!(
+        T::Tracker, B::Extended{E, LA},
         @nospecialize(x_in::AbstractVector), at, st::TrackState,
-        @nospecialize(L::Extended), order::Int, reuse_at::Bool) where {E,LA}
+        @nospecialize(L::Extended), order::Int, reuse_at::Bool
+    ) where {E, LA}
     _ext_taylor_seed_bx!(B.tx.data, T.tx.data, x_in)
     _ext_taylor_seed_other!(L, x_in)
     _homotopy_prepare_taylor!(T.homotopy, T.seg, at, B, reuse_at)
@@ -419,7 +459,7 @@ end
     order == 1 && return true
     _ext_taylor_order!(T, B, Val(2), B.tx, at, st, L) || return false
     order == 2 && return true
-    _ext_taylor_order!(T, B, Val(3), B.tx, at, st, L)
+    return _ext_taylor_order!(T, B, Val(3), B.tx, at, st, L)
 end
 
 # τ = minᵢ |x₂ᵢ| / |x₃ᵢ| over coordinates whose x₂ᵢ is not negligible (v2's guard,
@@ -439,7 +479,7 @@ pole_distance(T::Tracker) = pole_distance(T.tx.data, T.w)
         r2 = abs2(X[3, i]) / s²
         isfinite(r2) && r2 > max_rel_c2 && (max_rel_c2 = r2)
     end
-    max_rel_c2
+    return max_rel_c2
 end
 
 function pole_distance(X::AbstractMatrix, w::AbstractVector)
@@ -454,14 +494,14 @@ function pole_distance(X::AbstractMatrix, w::AbstractVector)
         # Never skip a genuinely exploding high-order term (|x₂| > λ, e.g. cancelled DD Taylor
         # or tight pole τ ≪ 1), while ignoring pure Float64 LU roundoff noise when x₁ ≈ x₂ ≈ 0.
         if !_pole_significant(c¹, c², c³, λ²)
-            isfinite(c²) && isfinite(c³) && c³ > 0 && c² > max(λ², 1e-16 * s²) || continue
+            isfinite(c²) && isfinite(c³) && c³ > 0 && c² > max(λ², 1.0e-16 * s²) || continue
             max_rel_c2 < 0 && (max_rel_c2 = _max_relative_c2(X, w))
-            c² > 1e-20 * s² * max_rel_c2 || continue
+            c² > 1.0e-20 * s² * max_rel_c2 || continue
         end
         τ², imin = q, i
     end
     imin == 0 && return NO_POLE
-    @inbounds abs(X[3, imin]) / abs(X[4, imin])
+    return @inbounds abs(X[3, imin]) / abs(X[4, imin])
 end
 
 ## Single points of the path, outside of `track`
@@ -469,13 +509,15 @@ end
 # One Newton update of x at the target (t = 1, the whole line) with the corrector of the
 # final refinement: Float64 Jacobian and LU, double-double residual. The update is in T.Δx;
 # false if it is not finite.
-function target_newton_update!(T::Tracker, x, st::TrackState = T.scratch_st;
-        init_segment::Bool = true)
+function target_newton_update!(
+        T::Tracker, x, st::TrackState = T.scratch_st;
+        init_segment::Bool = true
+    )
     if init_segment
         set_segment!(T.seg, T.homotopy, 1, 0)
         T.rung[] = _ENDGAME_RESIDUAL
     end
-    newton_update!(T, x, 0.0, st)
+    return newton_update!(T, x, 0.0, st)
 end
 
 # x refined by one Newton update at (complex) remaining time c of the whole path, and dx/dc
@@ -483,8 +525,10 @@ end
 # auto-upgrades to DOUBLE_DOUBLE if Float64 LU is singular/nonfinite and allowed.
 # Uses order-1 Taylor only (no wasted k = 2, 3 passes or pole_distance) and evaluates real c
 # on the exact whole line (1, 0) to avoid (c + 1) - c cancellation at tiny c.
-@noinline function _refine_with_derivative_ext!(T::Tracker, B::Extended{E}, x::AbstractVector,
-        at, use_buffer::Bool, st::TrackState, c_div, ::Val{dd_out}) where {E,dd_out}
+@noinline function _refine_with_derivative_ext!(
+        T::Tracker, B::Extended{E}, x::AbstractVector,
+        at, use_buffer::Bool, st::TrackState, c_div, ::Val{dd_out}
+    ) where {E, dd_out}
     use_buffer || (B.x .= x)
     extended_newton_update!(T, B, B.x, at, st) || return nothing
     B.x .-= B.Δx
@@ -508,22 +552,26 @@ end
         inv_c = inv(cE)
         ComplexF64[ComplexF64(-B.tx.data[2, i] * inv_c) for i in eachindex(x1)]
     end
-    (x1, dx1)
+    return (x1, dx1)
 end
 
-@noinline function _scaled_derivative_qd_reuse!(T::Tracker, Q::Extended, x::AbstractVector,
-        use_buffer::Bool, st::TrackState)
+@noinline function _scaled_derivative_qd_reuse!(
+        T::Tracker, Q::Extended, x::AbstractVector,
+        use_buffer::Bool, st::TrackState
+    )
     LinearAlgebra.issuccess(Q.LU) || return nothing
     use_buffer || (Q.x .= x)
     extended_taylor_coefficients!(T, Q, Q.x, 1.0, st; order = 1) || return nothing
     x1 = ComplexF64.(Q.x)
     x_dd = ComplexDF64.(Q.x)
     c_dx_dd = ComplexDF64[convert(ComplexDF64, -Q.tx.data[2, i]) for i in eachindex(x1)]
-    (x1, x_dd, c_dx_dd)
+    return (x1, x_dd, c_dx_dd)
 end
 
-function _refine_with_derivative_impl!(T::Tracker, x::AbstractVector, c::Number,
-        rung::Int, use_buffer::Bool, ::Val{dd_out}, ::Val{scaled_out}) where {dd_out,scaled_out}
+function _refine_with_derivative_impl!(
+        T::Tracker, x::AbstractVector, c::Number,
+        rung::Int, use_buffer::Bool, ::Val{dd_out}, ::Val{scaled_out}
+    ) where {dd_out, scaled_out}
     old_rung = T.rung[]
     st = T.scratch_st
     # Segment setup:
@@ -579,12 +627,16 @@ function _refine_with_derivative_impl!(T::Tracker, x::AbstractVector, c::Number,
     end
 end
 
-refine_with_derivative!(T::Tracker, x::AbstractVector, c::Number;
-    rung::Int = max(_ENDGAME_RESIDUAL, T.rung[]), use_buffer::Bool = false) =
+refine_with_derivative!(
+    T::Tracker, x::AbstractVector, c::Number;
+    rung::Int = max(_ENDGAME_RESIDUAL, T.rung[]), use_buffer::Bool = false
+) =
     _refine_with_derivative_impl!(T, x, c, rung, use_buffer, Val(false), Val(false))
 
-refine_with_derivative_dd!(T::Tracker, x::AbstractVector, c::Number;
-    rung::Int = max(_ENDGAME_RESIDUAL, T.rung[]), use_buffer::Bool = false) =
+refine_with_derivative_dd!(
+    T::Tracker, x::AbstractVector, c::Number;
+    rung::Int = max(_ENDGAME_RESIDUAL, T.rung[]), use_buffer::Bool = false
+) =
     _refine_with_derivative_impl!(T, x, c, rung, use_buffer, Val(true), Val(false))
 
 # Return `(x1, x_dd, c_dx_dd)` where `c_dx_dd = c * dx/dc` in `ComplexDF64` with zero
@@ -592,9 +644,11 @@ refine_with_derivative_dd!(T::Tracker, x::AbstractVector, c::Number;
 # converged `track` chord ending at `c`, reuses the tracker's factored Jacobian at `(x, c)`
 # with a single order-1 Taylor pass (0 extra LU factorizations), falling back to full
 # Newton + Taylor if the cached LU is unavailable or nonfinite.
-function scaled_derivative_dd!(T::Tracker, x::AbstractVector, c::Number;
+function scaled_derivative_dd!(
+        T::Tracker, x::AbstractVector, c::Number;
         rung::Int = max(_ENDGAME_RESIDUAL, T.rung[]), use_buffer::Bool = false,
-        reuse_lu::Bool = false)
+        reuse_lu::Bool = false
+    )
     if reuse_lu && !iszero(c)
         old_rung = T.rung[]
         st = T.scratch_st
@@ -626,7 +680,7 @@ function scaled_derivative_dd!(T::Tracker, x::AbstractVector, c::Number;
             set_segment!(T.seg, T.homotopy, 1, 0)
         end
     end
-    _refine_with_derivative_impl!(T, x, c, rung, use_buffer, Val(true), Val(true))
+    return _refine_with_derivative_impl!(T, x, c, rung, use_buffer, Val(true), Val(true))
 end
 
 # The Taylor coefficients of the path at the point x at remaining time r (rows 1:K+1 of
@@ -638,7 +692,7 @@ function path_series(T::Tracker, x, r; h = nothing)
     rf = Float64(r)
     newton_update!(T, x, rf, st) && taylor_coefficients!(T, x, rf, st) ||
         return nothing
-    (; X = copy(T.tx.data), τ = T.τ[], x̂ = h === nothing ? nothing : copy(predict!(T, h)))
+    return (; X = copy(T.tx.data), τ = T.τ[], x̂ = h === nothing ? nothing : copy(predict!(T, h)))
 end
 
 """
@@ -653,23 +707,27 @@ is followed along the straight chord from `from` to `to` in the complex `c`-plan
 may be complex, e.g. arcs of a Cauchy loop). `PathResult.t` is then the fraction of the
 chord covered (1 on success). `track(T, x₀)` is the whole line, as before.
 """
-function track(T::Tracker, @nospecialize(x₀::AbstractVector);
-        @nospecialize(from::Number = 1.0), @nospecialize(to::Number = 0.0))
+function track(
+        T::Tracker, @nospecialize(x₀::AbstractVector);
+        @nospecialize(from::Number = 1.0), @nospecialize(to::Number = 0.0)
+    )
     from == to && throw(ArgumentError("`from` and `to` must differ"))
     if from isa Real && to isa Real
         set_segment!(T.seg, T.homotopy, Float64(from), Float64(to))
     else
         set_segment!(T.seg, T.homotopy, ComplexF64(from), ComplexF64(to))
     end
-    track_line(T, x₀)::PathResult
+    return track_line(T, x₀)::PathResult
 end
 
 # Lower bound of the relative condition number ‖J̃⁻¹‖ (J̃ = J·diag(w)) from the Newton
 # update just computed: its weighted size `nrm` over the largest residual relative to the
 # weighted 2-norm of its Jacobian row. Works on both Float64 rungs (T.U, T.u) and extended
 # rungs (leading limbs of B.U, B.u, preserved because ldiv! writes B.Δx).
-@noinline function _scaled_cond_lower_bound(U::AbstractMatrix, u::AbstractVector,
-        w::Vector{Float64}, nrm::Float64)
+@noinline function _scaled_cond_lower_bound(
+        U::AbstractMatrix, u::AbstractVector,
+        w::Vector{Float64}, nrm::Float64
+    )
     den = 0.0
     @inbounds for i in eachindex(u)
         ui = abs(ComplexF64(u[i]))
@@ -695,7 +753,7 @@ end
         den = max(den, d)
     end
     isnan(den) && return NaN
-    den > 0.0 ? nrm / den : 0.0
+    return den > 0.0 ? nrm / den : 0.0
 end
 
 extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64) =
@@ -719,7 +777,7 @@ function cond_lower_bound(T::Tracker, nrm)
             return _scaled_cond_lower_bound(U, u, w, Float64(nrm))
         end
     end
-    den2 > 0.0 ? Float64(nrm) / sqrt(den2) : 0.0
+    return den2 > 0.0 ? Float64(nrm) / sqrt(den2) : 0.0
 end
 
 # A rejected attempt that ends with ‖Δx‖_w ≤ stall_factor · newton_tol while Newton
@@ -737,24 +795,26 @@ const POLISH_DD_FACTOR = 10
 #   |u_i| / (Σ_j |J_{i,j}| w_j) ≤ ‖Δx‖_w
 # independent of κ, row scaling D_r, and column scaling D_c. At an off-variety least-squares
 # stationary point (Jᴴ D_r² u = 0, u ≠ 0), ‖Δx‖_w → 0 while the row-normalized residual stays O(1).
-@inline function _overdet_consistent_step(U::AbstractMatrix, u::AbstractVector, LU,
-        w::Vector{Float64}, nrm::Float64, tol::Float64; endpoint::Bool = false)
+@inline function _overdet_consistent_step(
+        U::AbstractMatrix, u::AbstractVector, LU,
+        w::Vector{Float64}, nrm::Float64, tol::Float64; endpoint::Bool = false
+    )
     m, n = size(U)
     m == n && return true
     ores = orth_residual(LU)
     ores == 0.0 && return true
     min_w = Inf
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         wj = w[j]
         wj < min_w && (min_w = wj)
     end
-    ores ≤ 1e-12 * min_w && return true
+    ores ≤ 1.0e-12 * min_w && return true
     r_eq = 0.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         ai = abs(ComplexF64(u[i]))
         ai == 0.0 && continue
         s = 0.0
-        for j = 1:n
+        for j in 1:n
             s += abs(ComplexF64(U[i, j])) * w[j]
         end
         if s > 0.0
@@ -764,16 +824,16 @@ const POLISH_DD_FACTOR = 10
             return false
         end
     end
-    bound = endpoint ? max(1e-8, 64.0 * max(nrm, 1e-12)) : max(1e-4, 64.0 * max(nrm, tol))
-    r_eq ≤ bound
+    bound = endpoint ? max(1.0e-8, 64.0 * max(nrm, 1.0e-12)) : max(1.0e-4, 64.0 * max(nrm, tol))
+    return r_eq ≤ bound
 end
 
 const CHORD_CORRECT_MIN_N = 8
 
 # A reused factorization cannot supply a new determinant or probe signature.
 @inline function _try_chord(opts, n, iters, prev, rules, st)
-    opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 &&
-        prev <= 1e-3 && !(_check_probe(rules, st) && _has_probe(st)) &&
+    return opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 &&
+        prev <= 1.0e-3 && !(_check_probe(rules, st) && _has_probe(st)) &&
         !(_use_det(rules) && _det_unstable_for_chord(st))
 end
 
@@ -782,8 +842,10 @@ end
 
 # Use a single stopping test for scalar, packed and chord corrections. A
 # boundary allowance may relax the error tolerance, never the determinant test.
-@inline function _newton_decision(opts, rules, forcing, interior, k, nrm, prev,
-        det_hard = false, det_early_ok = true)
+@inline function _newton_decision(
+        opts, rules, forcing, interior, k, nrm, prev,
+        det_hard = false, det_early_ok = true
+    )
     tol = opts.newton_tol
     isfinite(nrm) || return (:reject, NaN)
     nrm <= tol && return (det_hard ? :reject : :accept, NaN)
@@ -798,7 +860,7 @@ end
         det_hard && return (:reject, Θ)
         det_early_ok && return (:accept, Θ)
     end
-    (:continue, Θ)
+    return (:continue, Θ)
 end
 
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:
@@ -806,14 +868,14 @@ end
 function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = _REGULAR_OFF)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st, rules)::Tuple{Bool,Float64,Float64,Int}
+    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st, rules)::Tuple{Bool, Float64, Float64, Int}
     opts = T.options
     interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
     use_det = _use_det(rules)
     need_remember = _check_probe(rules, st) || rules.triggered_probe
     prev = Inf
     nrm = Θ = NaN
-    for k = 1:opts.max_newton
+    for k in 1:opts.max_newton
         used_chord = false
         have_dd_residual = false
         if _try_chord(opts, size(T.U, 2), k - 1, prev, rules, st)
@@ -838,15 +900,17 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
             need_remember && _remember_probe!(T, st)
         end
         T.x̂ .-= T.Δx
-        decision, Θ = _newton_decision(opts, rules, T.boundary_forcing, interior,
-            k, nrm, prev, det_hard, det_early_ok)
+        decision, Θ = _newton_decision(
+            opts, rules, T.boundary_forcing, interior,
+            k, nrm, prev, det_hard, det_early_ok
+        )
         decision === :reject && return (false, nrm, Θ, k)
         if decision === :accept
             return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
         end
         prev = nrm
     end
-    (false, nrm, Θ, opts.max_newton)
+    return (false, nrm, Θ, opts.max_newton)
 end
 
 # Contraction threshold for simplified Newton check on k = 1 in `correct_extended!`:
@@ -854,19 +918,21 @@ end
 # (e.g. radius << newton_tol) with zero extra LU on well-converged steps.
 const EXT_SIMP_CONTRACTION = 0.05
 
-function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
-        rules::RegularPathOptions = _REGULAR_OFF) where {E}
+function correct_extended!(
+        T::Tracker, B::Extended{E}, r′, st::TrackState,
+        rules::RegularPathOptions = _REGULAR_OFF
+    ) where {E}
     opts = T.options
     H = T.homotopy
-    eval_floor = E === ComplexDF64 ? 1e-18 : 1e-44
-    cond_eps = E === ComplexDF64 ? 1e-26 : 1e-54
+    eval_floor = E === ComplexDF64 ? 1.0e-18 : 1.0e-44
+    cond_eps = E === ComplexDF64 ? 1.0e-26 : 1.0e-54
     in_eg = opts.mode !== :main
     max_it = in_eg ? max(opts.max_newton, 4) : max(opts.max_newton, 5)
     use_det = _use_det(rules)
     need_remember = (st.accepted == 0 || _fixed_probe(st) !== nothing || rules.triggered_probe) && (_has_probe(st) || rules.triggered_probe)
     prev = Inf
     nrm = Θ = NaN
-    for k = 1:max_it
+    for k in 1:max_it
         extended_newton_update!(T, B, B.x̂, r′, st; reuse_at = k > 1) || return (false, nrm, Θ, k)
         det_hard = false
         if use_det
@@ -878,7 +944,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
         isfinite(nrm) || return (false, nrm, Θ, k)
         noise_E = max(eval_floor, cond_eps * extended_cond_lower_bound(B, T.w, nrm))
         tol_ext = (in_eg && E === ComplexDF64) ? opts.newton_tol :
-            min(opts.newton_tol, max(E === ComplexQD ? 1e-16 : 1e-14, 10.0 * noise_E))
+            min(opts.newton_tol, max(E === ComplexQD ? 1.0e-16 : 1.0e-14, 10.0 * noise_E))
         if k > 1
             Θ = nrm / prev
             # On strongly coupled rational/determinantal systems (e.g. dpp_n4, κ ~ 10^6),
@@ -886,8 +952,10 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
             # k=2 (it2 ~ 1e-9, Θ ~ 8) before crushing quadratically at k=3,4 (1e-13 -> 1e-21).
             # Grant a single grace iteration at k=2 when already within 1e-5 (or 1e-4 with
             # Θ < 3); k≥3 still enforces strict contraction Θ < max_contraction.
-            allow_grace = (k == 2 && k < max_it &&
-                (nrm ≤ 1e-5 || (max(nrm, prev) ≤ 1e-4 && Θ < 3.0)))
+            allow_grace = (
+                k == 2 && k < max_it &&
+                    (nrm ≤ 1.0e-5 || (max(nrm, prev) ≤ 1.0e-4 && Θ < 3.0))
+            )
             (nrm > noise_E && !(Θ < opts.max_contraction) && !allow_grace) && return (false, nrm, Θ, k)
         end
         if nrm ≤ tol_ext
@@ -905,7 +973,9 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
                     nrm_s = weighted_norm(T.Δx, T.w)
                     if nrm_s ≤ max(EXT_SIMP_CONTRACTION * nrm, noise_E)
                         if _overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm_s, tol_ext)
-                            @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
+                            @inbounds for i in eachindex(T.x̂)
+                                T.x̂[i] = ComplexF64(B.x̂[i])
+                            end
                             return (true, nrm_s, nrm_s ≤ noise_E ? NaN : nrm_s / nrm, k)
                         end
                         return (false, nrm_s, Θ, k)
@@ -919,7 +989,9 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
                 if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                     return (false, nrm, Θ, k)
                 end
-                @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
+                @inbounds for i in eachindex(T.x̂)
+                    T.x̂[i] = ComplexF64(B.x̂[i])
+                end
                 return (true, nrm, Θ, k)
             end
         elseif k > 1 && Θ / (1 - Θ) * nrm ≤ tol_ext &&
@@ -928,20 +1000,26 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
             if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                 return (false, nrm, Θ, k)
             end
-            @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
+            @inbounds for i in eachindex(T.x̂)
+                T.x̂[i] = ComplexF64(B.x̂[i])
+            end
             return (true, nrm, Θ, k)
-        elseif k == max_it && (nrm ≤ opts.newton_tol ||
-                (k > 1 && Θ / (1 - Θ) * nrm ≤ opts.newton_tol))
+        elseif k == max_it && (
+                nrm ≤ opts.newton_tol ||
+                    (k > 1 && Θ / (1 - Θ) * nrm ≤ opts.newton_tol)
+            )
             det_hard && return (false, nrm, Θ, k)
             if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, opts.newton_tol)
                 return (false, nrm, Θ, k)
             end
-            @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
+            @inbounds for i in eachindex(T.x̂)
+                T.x̂[i] = ComplexF64(B.x̂[i])
+            end
             return (true, nrm, Θ, k)
         end
         prev = nrm
     end
-    (false, nrm, Θ, max_it)
+    return (false, nrm, Θ, max_it)
 end
 
 # Polish of a converged point T.x̂ on an ill-conditioned Float64 path (see TrackerOptions
@@ -952,7 +1030,7 @@ function polish!(T::Tracker, r′, nrm, st::TrackState; reuse_at::Bool = true)
     κ̂ > POLISH_DD_FACTOR * opts.polish_cond && opts.residual === :adaptive &&
         T.rung[] == F64 && (T.rung[] = F64_DD_RESIDUAL)
     last = nrm
-    for k = 1:POLISH_UPDATES
+    for k in 1:POLISH_UPDATES
         newton_update!(T, T.x̂, r′, st; reuse_at = k > 1 || reuse_at) || break
         pn = weighted_norm(T.Δx, T.w)
         pn > last && break
@@ -960,36 +1038,39 @@ function polish!(T::Tracker, r′, nrm, st::TrackState; reuse_at::Bool = true)
         (pn ≤ opts.polish_tol || pn ≥ POLISH_CONTRACTION * last) && break
         last = pn
     end
+    return
 end
 
 # Native DD/QD polish when either `opts.polish_cond < Inf && κ̂ > opts.polish_cond && κ̂*nrm > 1e-3`
 # OR the accepted well-conditioned step has stale-Jacobian curvature (`Θ > 0.05` above `noise_E`),
 # keeping Taylor coefficients x₁, x₂, x₃ and τ accurate near tight rational/branch-point pinches.
 # Never rejects.
-function polish_extended!(T::Tracker, B::Extended{E}, r′, nrm::Float64, κ̂::Float64,
-        Θ::Float64, st::TrackState) where {E}
+function polish_extended!(
+        T::Tracker, B::Extended{E}, r′, nrm::Float64, κ̂::Float64,
+        Θ::Float64, st::TrackState
+    ) where {E}
     opts = T.options
     in_eg = opts.mode !== :main
-    cond_trigger = opts.polish_cond < Inf && κ̂ > opts.polish_cond && κ̂ * nrm > 1e-3
-    eval_floor = E === ComplexDF64 ? 1e-18 : 1e-44
-    cond_eps = E === ComplexDF64 ? 1e-26 : 1e-54
+    cond_trigger = opts.polish_cond < Inf && κ̂ > opts.polish_cond && κ̂ * nrm > 1.0e-3
+    eval_floor = E === ComplexDF64 ? 1.0e-18 : 1.0e-44
+    cond_eps = E === ComplexDF64 ? 1.0e-26 : 1.0e-54
     noise_E = max(eval_floor, cond_eps * extended_cond_lower_bound(B, T.w, nrm))
-    curv_trigger = !in_eg && nrm > max(1e-12, 10.0 * noise_E)
+    curv_trigger = !in_eg && nrm > max(1.0e-12, 10.0 * noise_E)
     (cond_trigger || curv_trigger) || return
-    floor_E = E === ComplexDF64 ? 1e-30 : 1e-60
-    cond_target = (in_eg && E === ComplexDF64) ? 1e-6 : (E === ComplexQD ? 1e-12 : 1e-10)
+    floor_E = E === ComplexDF64 ? 1.0e-30 : 1.0e-60
+    cond_target = (in_eg && E === ComplexDF64) ? 1.0e-6 : (E === ComplexQD ? 1.0e-12 : 1.0e-10)
     ptol = cond_trigger ? min(opts.polish_tol, max(floor_E, cond_target / max(κ̂, 1.0))) :
-        max(E === ComplexDF64 ? 1e-14 : 1e-24, 10.0 * noise_E)
+        max(E === ComplexDF64 ? 1.0e-14 : 1.0e-24, 10.0 * noise_E)
     nrm ≤ ptol && return
     max_it = cond_trigger ? (E === ComplexQD ? 6 : POLISH_UPDATES) : 2
     last = nrm
     allow_chord = size(T.U, 2) >= CHORD_CORRECT_MIN_N
-    for k = 1:max_it
+    for k in 1:max_it
         # Iteration 1 refreshes B.LU at the converged point (keeps Taylor LU fresh near singularities);
         # subsequent iterations reuse B.LU via chord Newton, falling back if contraction slows.
         used_chord = false
         pn = NaN
-        if allow_chord && k > 1 && last <= 1e-4
+        if allow_chord && k > 1 && last <= 1.0e-4
             if extended_chord_newton_update!(T, B, B.x̂, r′, st; reuse_at = true)
                 pn_c = weighted_norm(T.Δx, T.w)
                 if isfinite(pn_c) && pn_c < 0.05 * last
@@ -1004,9 +1085,11 @@ function polish_extended!(T::Tracker, B::Extended{E}, r′, nrm::Float64, κ̂::
         end
         pn > last && break
         B.x̂ .-= B.Δx
-        @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
+        @inbounds for i in eachindex(T.x̂)
+            T.x̂[i] = ComplexF64(B.x̂[i])
+        end
         (pn ≤ ptol || pn ≥ POLISH_CONTRACTION * last) && break
         last = pn
     end
+    return
 end
-

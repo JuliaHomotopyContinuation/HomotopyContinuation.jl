@@ -13,10 +13,10 @@ function summarize(N, name, n)
     groups = sort!(collect(sets); by = first, rev = true)
     profile = isempty(groups) ? "empty" :
         join(("$d:" * join(sort(degree.(W)), ",") for (d, W) in groups), " ")
-    matches = unresolved == 0 && all(0:(n-1)) do d
+    matches = unresolved == 0 && all(0:(n - 1)) do d
         matches_components(name, d, solutions.(get(sets, d, [])))
     end
-    profile, matches, unresolved
+    return profile, matches, unresolved
 end
 
 println("julia\thc\tsystem\tsorted\tseed\tdimension:degrees\tmatch\tunresolved")

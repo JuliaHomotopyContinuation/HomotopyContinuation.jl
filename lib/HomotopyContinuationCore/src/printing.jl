@@ -8,16 +8,16 @@ _plural(word::AbstractString, n::Integer) = n == 1 ? word :
 # Print `title` and a line of `=` of the same width.
 function _print_header(io::IO, title::AbstractString)
     println(io, title)
-    println(io, repeat("=", textwidth(title)))
+    return println(io, repeat("=", textwidth(title)))
 end
 
 # Yellow text for problems on a color terminal, plain text otherwise.
 function _print_warning(io::IO, s::AbstractString)
-    get(io, :color, false) ? printstyled(io, s; color = :yellow) : print(io, s)
+    return get(io, :color, false) ? printstyled(io, s; color = :yellow) : print(io, s)
 end
 function _println_warning(io::IO, s::AbstractString)
     _print_warning(io, s)
-    println(io)
+    return println(io)
 end
 
 _field_value_string(val::AbstractFloat) = string(round(val; sigdigits = 5))
@@ -26,7 +26,7 @@ _field_value_string(val) = string(val)
 # ` • name → value` for one field. Skip fields whose value is `nothing`.
 function _print_fieldname(io::IO, name, val)
     val === nothing && return
-    println(io, " • ", name, " → ", _field_value_string(val))
+    return println(io, " • ", name, " → ", _field_value_string(val))
 end
 _print_field(io::IO, obj, name::Symbol) = _print_fieldname(io, name, getfield(obj, name))
 
@@ -36,6 +36,7 @@ function _print_fieldnames(io::IO, obj; title = string(typeof(obj)))
     for name in fieldnames(typeof(obj))
         _print_field(io, obj, name)
     end
+    return
 end
 
 function _align_cell(s::AbstractString, width::Int, align::Symbol)
@@ -44,7 +45,7 @@ function _align_cell(s::AbstractString, width::Int, align::Symbol)
     align === :right && return repeat(" ", pad) * s
     align === :left && return s * repeat(" ", pad)
     left = div(pad, 2)
-    repeat(" ", left) * s * repeat(" ", pad - left)
+    return repeat(" ", left) * s * repeat(" ", pad - left)
 end
 
 """
@@ -55,8 +56,10 @@ Print a table with rounded corners in the layout of v2's PrettyTables output.
 column. `highlight(i, j)` can return a color symbol for the cell in row `i`,
 column `j`; colors are used only if `io` supports them.
 """
-function _box_table(io::IO, headers::AbstractVector, rows::AbstractVector;
-        align = :center, highlight = nothing)
+function _box_table(
+        io::IO, headers::AbstractVector, rows::AbstractVector;
+        align = :center, highlight = nothing
+    )
     ncols = length(headers)
     h = String[string(x) for x in headers]
     data = [String[string(x) for x in row] for row in rows]
@@ -85,22 +88,24 @@ function _box_table(io::IO, headers::AbstractVector, rows::AbstractVector;
         end
         println(io)
     end
-    print(io, "╰", join((repeat("─", w + 2) for w in widths), "┴"), "╯")
+    return print(io, "╰", join((repeat("─", w + 2) for w in widths), "┴"), "╯")
 end
 
 # Right-aligned `label: value` lines, as in v2's progress meters.
 function _label_value_lines(pairs; indent::Int = 2)
     isempty(pairs) && return String[]
     width = maximum(p -> textwidth(string(first(p))), pairs)
-    String[repeat(" ", indent) * lpad(string(first(p)), width) * ": " * string(last(p))
-           for p in pairs]
+    return String[
+        repeat(" ", indent) * lpad(string(first(p)), width) * ": " * string(last(p))
+            for p in pairs
+    ]
 end
 
 # Render a multi-line block with `f(io)` and print it without a trailing
 # newline, so that the REPL does not show an empty line after it.
 function _print_block(f, io::IO)
     s = sprint(f; context = io)
-    print(io, rstrip(s, '\n'))
+    return print(io, rstrip(s, '\n'))
 end
 
 # Result types that keep the interface of the NamedTuple they replace.
@@ -134,9 +139,9 @@ Define `struct Name{T<:NamedTuple} <: NamedResult` with one field `data`.
 `Name(nt)` wraps a NamedTuple, `Name(nothing)` returns `nothing`.
 """
 macro named_result(name)
-    quote
+    return quote
         export $(esc(name))
-        Base.@__doc__ struct $(esc(name)){T<:NamedTuple} <: NamedResult
+        Base.@__doc__ struct $(esc(name)){T <: NamedTuple} <: NamedResult
             data::T
         end
         $(esc(name))(::Nothing) = nothing
@@ -152,14 +157,14 @@ _size_string(A::AbstractMatrix) = string(size(A, 1), "×", size(A, 2), " matrix"
 function _point_string(x::AbstractVector; digits::Int = 4, maxlen::Int = 6)
     fmt(z::Real) = string(round(z; sigdigits = digits))
     function fmt(z::Complex)
-        abs(imag(z)) <= 1e-12 * max(1.0, abs(z)) && return fmt(real(z))
-        abs(real(z)) <= 1e-12 * max(1.0, abs(z)) && return fmt(imag(z)) * "im"
-        string(fmt(real(z)), imag(z) < 0 ? " - " : " + ", fmt(abs(imag(z))), "im")
+        abs(imag(z)) <= 1.0e-12 * max(1.0, abs(z)) && return fmt(real(z))
+        abs(real(z)) <= 1.0e-12 * max(1.0, abs(z)) && return fmt(imag(z)) * "im"
+        return string(fmt(real(z)), imag(z) < 0 ? " - " : " + ", fmt(abs(imag(z))), "im")
     end
     fmt(z) = string(z)
     items = [fmt(z) for z in Iterators.take(x, maxlen)]
     length(x) > maxlen && push!(items, "…")
-    "[" * join(items, ", ") * "]"
+    return "[" * join(items, ", ") * "]"
 end
 
 # Up to `max` points, one per line, then "⋮ (n more)".
@@ -167,25 +172,25 @@ function _print_points(io::IO, xs; indent = "   ", max::Int = 5)
     for x in Iterators.take(xs, max)
         println(io, indent, _point_string(x))
     end
-    length(xs) > max && println(io, indent, "⋮ (", length(xs) - max, " more)")
+    return length(xs) > max && println(io, indent, "⋮ (", length(xs) - max, " more)")
 end
 
 # A list of short items on one line, truncated.
 function _short_list(xs; max::Int = 10)
     items = string.(collect(Iterators.take(xs, max)))
     length(xs) > max && push!(items, "…")
-    join(items, ", ")
+    return join(items, ", ")
 end
 
 # A number with `digits` significant digits and no rounding noise: 1.42e-31, 0.0123, 42.
 function _num(x::Real; digits::Int = 3)
     isfinite(x) || return string(x)
     iszero(x) && return "0"
-    abs(x) >= 1e200 && return "∞"
+    abs(x) >= 1.0e200 && return "∞"
     e = floor(Int, log10(abs(x)))
     -3 <= e <= 5 && return string(round(x; sigdigits = digits))
     m = round(x / 10.0^e; sigdigits = digits)
     abs(m) >= 10 && (m /= 10; e += 1)
-    string(m, "e", e)
+    return string(m, "e", e)
 end
 _num(x; kwargs...) = string(x)

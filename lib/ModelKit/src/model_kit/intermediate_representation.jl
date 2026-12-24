@@ -4,38 +4,40 @@ struct IRStatementRef
     i::Int
 end
 
-const IRStatementArg = Union{Nothing,Number,Symbol,IRStatementRef}
+const IRStatementArg = Union{Nothing, Number, Symbol, IRStatementRef}
 
 struct IRStatement
     op::OpType
     target::IRStatementRef
-    args::NTuple{4,IRStatementArg}
-    Base.@nospecializeinfer IRStatement(op::OpType, target::IRStatementRef,
-            @nospecialize(args::NTuple{4,IRStatementArg})) =
+    args::NTuple{4, IRStatementArg}
+    Base.@nospecializeinfer IRStatement(
+        op::OpType, target::IRStatementRef,
+        @nospecialize(args::NTuple{4, IRStatementArg})
+    ) =
         new(op, target, args)
 end
 
-const _IRVN = Dict{Tuple{OpType,IRStatementArg,IRStatementArg,IRStatementArg,IRStatementArg},IRStatementRef}
+const _IRVN = Dict{Tuple{OpType, IRStatementArg, IRStatementArg, IRStatementArg, IRStatementArg}, IRStatementRef}
 
 struct IntermediateRepresentation
     statements::Vector{IRStatement}
-    assignments::Vector{Tuple{Int,IRStatementArg}}
+    assignments::Vector{Tuple{Int, IRStatementArg}}
     output_dim::Int
-    vn::Union{Nothing,_IRVN}
+    vn::Union{Nothing, _IRVN}
 end
 IntermediateRepresentation() =
-    IntermediateRepresentation(IRStatement[], Tuple{Int,IRStatementArg}[], 0, nothing)
+    IntermediateRepresentation(IRStatement[], Tuple{Int, IRStatementArg}[], 0, nothing)
 IntermediateRepresentation(output_dim::Integer) =
-    IntermediateRepresentation(IRStatement[], Tuple{Int,IRStatementArg}[], Int(output_dim), _IRVN())
+    IntermediateRepresentation(IRStatement[], Tuple{Int, IRStatementArg}[], Int(output_dim), _IRVN())
 
 Base.show(io::IO, i::IRStatementRef) = print(io, "ι_", i.i)
 
 for (n, sig, tup) in (
-    (1, (:(a::IRStatementArg),), :(a, nothing, nothing, nothing)),
-    (2, (:(a::IRStatementArg), :(b::IRStatementArg)), :(a, b, nothing, nothing)),
-    (3, (:(a::IRStatementArg), :(b::IRStatementArg), :(c::IRStatementArg)), :(a, b, c, nothing)),
-    (4, (:(a::IRStatementArg), :(b::IRStatementArg), :(c::IRStatementArg), :(d::IRStatementArg)), :(a, b, c, d)),
-)
+        (1, (:(a::IRStatementArg),), :(a, nothing, nothing, nothing)),
+        (2, (:(a::IRStatementArg), :(b::IRStatementArg)), :(a, b, nothing, nothing)),
+        (3, (:(a::IRStatementArg), :(b::IRStatementArg), :(c::IRStatementArg)), :(a, b, c, nothing)),
+        (4, (:(a::IRStatementArg), :(b::IRStatementArg), :(c::IRStatementArg), :(d::IRStatementArg)), :(a, b, c, d)),
+    )
     nsig = [:(@nospecialize($s)) for s in sig]
     @eval Base.@nospecializeinfer function IRStatement(op::OpType, target::IRStatementRef, $(nsig...))
         arity(op) == $n || error("IRStatement has arity $(arity(op)) but called with $($n) arg(s)")
@@ -50,11 +52,12 @@ function Base.show(io::IO, ir::IntermediateRepresentation)
     for stmt in ir
         println(io, "$(stmt.target) <- $(Expr(:call, Symbol(stmt.op), filter(!isnothing, stmt.args)...))")
     end
+    return
 end
 
 function Base.push!(ir::IntermediateRepresentation, x::IRStatement)
     push!(ir.statements, x)
-    IRStatementRef(length(ir))
+    return IRStatementRef(length(ir))
 end
 
 @inline _ir_arg_rank(::Nothing) = 0
@@ -74,16 +77,22 @@ Base.@nospecializeinfer @inline _ord2(@nospecialize(a), @nospecialize(b)) = _ir_
 
 Base.@nospecializeinfer add_op!(ir::IntermediateRepresentation, op::OpType, @nospecialize(a1::IRStatementArg)) =
     add_op!(ir, op, a1, nothing, nothing, nothing)
-Base.@nospecializeinfer add_op!(ir::IntermediateRepresentation, op::OpType, @nospecialize(a1::IRStatementArg),
-        @nospecialize(a2::IRStatementArg)) =
+Base.@nospecializeinfer add_op!(
+    ir::IntermediateRepresentation, op::OpType, @nospecialize(a1::IRStatementArg),
+    @nospecialize(a2::IRStatementArg)
+) =
     add_op!(ir, op, a1, a2, nothing, nothing)
-Base.@nospecializeinfer add_op!(ir::IntermediateRepresentation, op::OpType, @nospecialize(a1::IRStatementArg),
-        @nospecialize(a2::IRStatementArg), @nospecialize(a3::IRStatementArg)) =
+Base.@nospecializeinfer add_op!(
+    ir::IntermediateRepresentation, op::OpType, @nospecialize(a1::IRStatementArg),
+    @nospecialize(a2::IRStatementArg), @nospecialize(a3::IRStatementArg)
+) =
     add_op!(ir, op, a1, a2, a3, nothing)
 
-Base.@nospecializeinfer @noinline function add_op!(ir::IntermediateRepresentation, op::OpType,
+Base.@nospecializeinfer @noinline function add_op!(
+        ir::IntermediateRepresentation, op::OpType,
         @nospecialize(a1::IRStatementArg), @nospecialize(a2::IRStatementArg),
-        @nospecialize(a3::IRStatementArg), @nospecialize(a4::IRStatementArg))
+        @nospecialize(a3::IRStatementArg), @nospecialize(a4::IRStatementArg)
+    )
     vn = ir.vn
     if vn !== nothing && op !== OP_IDENTITY
         k1, k2, k3, k4 = a1, a2, a3, a4
@@ -133,10 +142,10 @@ Base.@nospecializeinfer function add!(ir::IntermediateRepresentation, @nospecial
 end
 Base.@nospecializeinfer neg!(ir::IntermediateRepresentation, @nospecialize(a)) =
     (a === nothing || _ir_is_zero(a)) ? nothing :
-        a isa LitNum ? lit_neg(a) : add_op!(ir, OP_NEG, a)
+    a isa LitNum ? lit_neg(a) : add_op!(ir, OP_NEG, a)
 Base.@nospecializeinfer function sub!(ir::IntermediateRepresentation, @nospecialize(a), @nospecialize(b))
     (a === nothing || _ir_is_zero(a)) ? neg!(ir, b) :
-    (b === nothing || _ir_is_zero(b)) ? a : add_op!(ir, OP_SUB, a, b)
+        (b === nothing || _ir_is_zero(b)) ? a : add_op!(ir, OP_SUB, a, b)
 end
 
 Base.@nospecializeinfer function mul!(ir::IntermediateRepresentation, @nospecialize(a), @nospecialize(b))
@@ -176,8 +185,10 @@ Base.@nospecializeinfer function submul!(ir::IntermediateRepresentation, @nospec
     add_op!(ir, OP_SUBMUL, a, b, c)
 end
 
-mulmuladd!(ir::IntermediateRepresentation, @nospecialize(a), @nospecialize(b),
-           @nospecialize(c), @nospecialize(d)) = add_op!(ir, OP_MULMULADD, a, b, c, d)
+mulmuladd!(
+    ir::IntermediateRepresentation, @nospecialize(a), @nospecialize(b),
+    @nospecialize(c), @nospecialize(d)
+) = add_op!(ir, OP_MULMULADD, a, b, c, d)
 div!(ir::IntermediateRepresentation, @nospecialize(a), @nospecialize(b)) =
     (a === nothing || _ir_is_zero(a)) ? nothing :
     _ir_is_one(b) ? a : _ir_is_minus_one(b) ? neg!(ir, a) : add_op!(ir, OP_DIV, a, b)
@@ -212,8 +223,10 @@ function pow!(ir::IntermediateRepresentation, @nospecialize(a), @nospecialize(b)
     end
 end
 
-function _reduce_nary!(ir::IntermediateRepresentation, parts::Vector{IRStatementArg},
-                       op2::OpType, op3::OpType, op4::OpType)
+function _reduce_nary!(
+        ir::IntermediateRepresentation, parts::Vector{IRStatementArg},
+        op2::OpType, op3::OpType, op4::OpType
+    )
     while length(parts) > 1
         if length(parts) >= 4
             a = pop!(parts); b = pop!(parts); c = pop!(parts); d = pop!(parts)
@@ -226,28 +239,28 @@ function _reduce_nary!(ir::IntermediateRepresentation, parts::Vector{IRStatement
             push!(parts, op2 === OP_MUL ? mul!(ir, a, b) : add_op!(ir, op2, a, b))
         end
     end
-    parts[1]
+    return parts[1]
 end
 
 prod_parts!(ir::IntermediateRepresentation, exs::Vector{IRStatementArg}) =
     isempty(exs) ? nothing : _reduce_nary!(ir, reverse(exs), OP_MUL, OP_MUL3, OP_MUL4)
 
-function sum_products!(ir::IntermediateRepresentation, tuples::Vector{Tuple{IRStatementArg,IRStatementArg}})
+function sum_products!(ir::IntermediateRepresentation, tuples::Vector{Tuple{IRStatementArg, IRStatementArg}})
     isempty(tuples) && return nothing
     singles = IRStatementArg[]
-    pairs = Tuple{IRStatementArg,IRStatementArg}[]
+    pairs = Tuple{IRStatementArg, IRStatementArg}[]
     for (a, b) in tuples
         b === nothing ? push!(singles, a) : push!(pairs, (a, b))
     end
     n = length(pairs)
-    for k = 1:2:(n - 1)
+    for k in 1:2:(n - 1)
         push!(singles, mulmuladd!(ir, pairs[k][1], pairs[k][2], pairs[k + 1][1], pairs[k + 1][2]))
     end
     if isodd(n)
         isempty(singles) && return mul!(ir, pairs[n][1], pairs[n][2])
         push!(singles, muladd!(ir, pairs[n][1], pairs[n][2], pop!(singles)))
     end
-    _reduce_nary!(ir, singles, OP_ADD, OP_ADD3, OP_ADD4)
+    return _reduce_nary!(ir, singles, OP_ADD, OP_ADD3, OP_ADD4)
 end
 
 const _UOP_TO_OP = (
@@ -258,13 +271,13 @@ const _UOP_TO_OP = (
 
 # Count parent references to each reachable DAG node (including through `defs`) so single-use
 # `NK_MUL` children inside `NK_ADD` fuse into `OP_MULADD` / `OP_MULMULADD`.
-function _count_dag_uses(exprs::Vector{Expression}, def_map::Dict{Int32,Expression})
-    uses = Dict{Int32,Int}()
+function _count_dag_uses(exprs::Vector{Expression}, def_map::Dict{Int32, Expression})
+    uses = Dict{Int32, Int}()
     visited = Set{Int32}()
     stack = Int32[]
     @inline function _touch!(cid::Int32)
         uses[cid] = get(uses, cid, 0) + 1
-        if !(cid in visited)
+        return if !(cid in visited)
             push!(visited, cid); push!(stack, cid)
         end
     end
@@ -279,23 +292,27 @@ function _count_dag_uses(exprs::Vector{Expression}, def_map::Dict{Int32,Expressi
         end
         nd = _node(id)
         if nd.kind === NK_ADD
-            for (tid, _) in nd.add_terms; _touch!(tid); end
+            for (tid, _) in nd.add_terms
+                _touch!(tid)
+            end
         elseif nd.kind === NK_MUL
-            for (bid, _) in nd.mul_factors; _touch!(bid); end
+            for (bid, _) in nd.mul_factors
+                _touch!(bid)
+            end
         elseif nd.kind === NK_POW
             _touch!(nd.aux); _touch!(nd.aux2)
         elseif nd.kind === NK_UNARY
             _touch!(nd.aux2)
         end
     end
-    uses
+    return uses
 end
 
 # Candidate order for flat monomials. Leave powers, reciprocals and composite
 # operands alone. The most frequently used factors form the prefix. A single-use
 # product in a sum can still fuse its last multiplication into the addition.
 struct _ProductOrder
-    counts::Dict{Int32,Int}
+    counts::Dict{Int32, Int}
     reorder::Bool
 end
 
@@ -303,14 +320,14 @@ function _can_reorder_product(nd::Node, counts)
     nd.kind === NK_MUL || return false
     facs = nd.mul_factors
     length(facs) >= 3 || return false
-    all(f -> last(f) == 1 && _node(first(f)).kind === NK_VAR, facs) &&
+    return all(f -> last(f) == 1 && _node(first(f)).kind === NK_VAR, facs) &&
         !issorted(facs; by = f -> -counts[first(f)])
 end
 
 function _lower_mul_factors!(
-    ir::IntermediateRepresentation, nd::Node, memo::Dict{Int32,IRStatementArg},
-    def_map::Dict{Int32,Expression}, uses::_ProductOrder,
-)
+        ir::IntermediateRepresentation, nd::Node, memo::Dict{Int32, IRStatementArg},
+        def_map::Dict{Int32, Expression}, uses::_ProductOrder,
+    )
     nums, denoms = IRStatementArg[], IRStatementArg[]
     sign, c = 1, nd.num
     if c isa Real && c < 0
@@ -325,13 +342,13 @@ function _lower_mul_factors!(
         bref = _lower_dag_node!(ir, bid, memo, def_map, uses)
         bexp > 0 ? push!(nums, pow!(ir, bref, bexp)) : push!(denoms, pow!(ir, bref, -bexp))
     end
-    sign, nums, denoms
+    return sign, nums, denoms
 end
 
 function _lower_dag_node!(
-    ir::IntermediateRepresentation, id::Int32, memo::Dict{Int32,IRStatementArg},
-    def_map::Dict{Int32,Expression}, uses::_ProductOrder,
-)::IRStatementArg
+        ir::IntermediateRepresentation, id::Int32, memo::Dict{Int32, IRStatementArg},
+        def_map::Dict{Int32, Expression}, uses::_ProductOrder,
+    )::IRStatementArg
     haskey(memo, id) && return memo[id]
     if haskey(def_map, id)
         return (memo[id] = _lower_dag_node!(ir, def_map[id].id, memo, def_map, uses))
@@ -346,18 +363,20 @@ function _lower_dag_node!(
     elseif nd.kind === NK_UNARY
         add_op!(ir, _UOP_TO_OP[Int(nd.aux)], _lower_dag_node!(ir, nd.aux2, memo, def_map, uses))
     elseif nd.kind === NK_POW
-        pow!(ir, _lower_dag_node!(ir, nd.aux, memo, def_map, uses),
-             _lower_dag_node!(ir, nd.aux2, memo, def_map, uses))
+        pow!(
+            ir, _lower_dag_node!(ir, nd.aux, memo, def_map, uses),
+            _lower_dag_node!(ir, nd.aux2, memo, def_map, uses)
+        )
     elseif nd.kind === NK_MUL
         sign, nums, denoms = _lower_mul_factors!(ir, nd, memo, def_map, uses)
         np, dp = prod_parts!(ir, nums), prod_parts!(ir, denoms)
         ref = (np === nothing && dp === nothing) ? Int64(1) :
-              np === nothing ? add_op!(ir, OP_INV, dp) :
-              dp === nothing ? np : div!(ir, np, dp)
+            np === nothing ? add_op!(ir, OP_INV, dp) :
+            dp === nothing ? np : div!(ir, np, dp)
         sign == -1 ? neg!(ir, ref) : ref
     else # NK_ADD
-        pos = Tuple{IRStatementArg,IRStatementArg}[]
-        neg = Tuple{IRStatementArg,IRStatementArg}[]
+        pos = Tuple{IRStatementArg, IRStatementArg}[]
+        neg = Tuple{IRStatementArg, IRStatementArg}[]
         for (tid, tc) in nd.add_terms
             is_neg = (tc isa Real && tc < 0)
             mag_c = is_neg ? lit_neg(tc) : tc
@@ -375,7 +394,7 @@ function _lower_dag_node!(
                     elseif length(nums_m) == 2
                         push!(dest, (nums_m[1], nums_m[2]))
                     else
-                        push!(dest, (nums_m[end], prod_parts!(ir, nums_m[1:end-1])))
+                        push!(dest, (nums_m[end], prod_parts!(ir, nums_m[1:(end - 1)])))
                     end
                 else
                     push!(tlist, (_lower_dag_node!(ir, tid, memo, def_map, uses), nothing))
@@ -397,8 +416,8 @@ function _lower_dag_node!(
         acc = if length(pos) == 1 && length(neg) == 1
             (a, b), (c, d) = pos[1], neg[1]
             (b !== nothing && d !== nothing) ? add_op!(ir, OP_MULMULSUB, a, b, c, d) :
-            b !== nothing ? mulsub!(ir, a, b, c) :
-            d !== nothing ? submul!(ir, c, d, a) : sub!(ir, a, c)
+                b !== nothing ? mulsub!(ir, a, b, c) :
+                d !== nothing ? submul!(ir, c, d, a) : sub!(ir, a, c)
         elseif length(neg) == 1 && !isempty(pos)
             a = sum_products!(ir, pos); (c, d) = neg[1]
             d !== nothing ? submul!(ir, c, d, a) : sub!(ir, a, c)
@@ -414,30 +433,36 @@ function _lower_dag_node!(
             acc
         end
     end
-    memo[id] = val
+    return memo[id] = val
 end
 
-@inline function _assign_ir_output!(ir::IntermediateRepresentation,
-        slot::Int, @nospecialize(val::IRStatementArg))
+@inline function _assign_ir_output!(
+        ir::IntermediateRepresentation,
+        slot::Int, @nospecialize(val::IRStatementArg)
+    )
     push!(ir.assignments, (slot, val))
-    nothing
+    return nothing
 end
 
 intermediate_representation(ex::Symbolic; kwargs...) =
     intermediate_representation(Expression[Expression(ex)]; kwargs...)
 
 function intermediate_representation(
-    exprs::AbstractVector{<:Symbolic};
-    output_dim::Integer = length(exprs),
-    defs::AbstractVector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
-    subexpressions::Dict{Expression,Expression} = Dict{Expression,Expression}(),
-    perform_cse::Bool = true,
-    optimize_products::Bool = false,
-)
+        exprs::AbstractVector{<:Symbolic};
+        output_dim::Integer = length(exprs),
+        defs::AbstractVector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
+        subexpressions::Dict{Expression, Expression} = Dict{Expression, Expression}(),
+        perform_cse::Bool = true,
+        optimize_products::Bool = false,
+    )
     exs = exprs isa Vector{Expression} ? exprs : Expression[Expression(e) for e in exprs]
-    def_map = Dict{Int32,Expression}()
-    for (lhs, rhs) in defs; def_map[lhs.expr_id] = rhs; end
-    for (k, v) in subexpressions; def_map[k.id] = v; end
+    def_map = Dict{Int32, Expression}()
+    for (lhs, rhs) in defs
+        def_map[lhs.expr_id] = rhs
+    end
+    for (k, v) in subexpressions
+        def_map[k.id] = v
+    end
     counts = _count_dag_uses(exs, def_map)
     ir = _lower_ir(exs, defs, def_map, output_dim, _ProductOrder(counts, false))
     if optimize_products && length(ir) >= 16 &&
@@ -445,12 +470,12 @@ function intermediate_representation(
         ordered = _lower_ir(exs, defs, def_map, output_dim, _ProductOrder(counts, true))
         length(ordered) < length(ir) && return ordered
     end
-    ir
+    return ir
 end
 
 function _lower_ir(exs, defs, def_map, output_dim, uses)
     ir = IntermediateRepresentation(output_dim)
-    memo = Dict{Int32,IRStatementArg}()
+    memo = Dict{Int32, IRStatementArg}()
     for (lhs, rhs) in defs
         get(uses.counts, lhs.expr_id, 0) > 0 || continue
         memo[lhs.expr_id] = _lower_dag_node!(ir, rhs.id, memo, def_map, uses)
@@ -459,7 +484,7 @@ function _lower_ir(exs, defs, def_map, output_dim, uses)
         iszero(ex) && continue
         _assign_ir_output!(ir, k, _lower_dag_node!(ir, ex.id, memo, def_map, uses))
     end
-    ir
+    return ir
 end
 
 ############################################################################
@@ -472,19 +497,19 @@ function _ir_build_line_masks(sp::BitMatrix, by_row::Bool)
     nwords = cld(max(nbits, 1), 64)
     masks = zeros(UInt64, nwords, nlines)
     nnz = zeros(Int, nlines)
-    @inbounds for j = 1:n, i = 1:m
+    @inbounds for j in 1:n, i in 1:m
         sp[i, j] || continue
         line, bit_idx = by_row ? (i, j) : (j, i)
         nnz[line] += 1
         masks[((bit_idx - 1) >> 6) + 1, line] |= (UInt64(1) << ((bit_idx - 1) & 63))
     end
-    masks, nnz
+    return masks, nnz
 end
 
 function _ir_color_lines_masked(
-    full_masks::Matrix{UInt64}, req_masks::Matrix{UInt64},
-    req_nnz::Vector{Int}, full_nnz::Vector{Int},
-)
+        full_masks::Matrix{UInt64}, req_masks::Matrix{UInt64},
+        req_nnz::Vector{Int}, full_nnz::Vector{Int},
+    )
     nwords, nlines = size(full_masks)
     order = sortperm(1:nlines; by = i -> (-req_nnz[i], -full_nnz[i], i))
     colors = zeros(Int, nlines)
@@ -493,52 +518,52 @@ function _ir_color_lines_masked(
     for i in order
         req_nnz[i] == 0 && continue
         placed = 0
-        for c = 1:length(color_full)
+        for c in 1:length(color_full)
             cf, cr = color_full[c], color_req[c]
             ok = true
-            @inbounds for w = 1:nwords
+            @inbounds for w in 1:nwords
                 if ((req_masks[w, i] & cf[w]) != 0) || ((full_masks[w, i] & cr[w]) != 0)
                     ok = false; break
                 end
             end
             if ok
                 placed = c
-                @inbounds for w = 1:nwords
+                @inbounds for w in 1:nwords
                     cf[w] |= full_masks[w, i]; cr[w] |= req_masks[w, i]
                 end
                 break
             end
         end
         if placed == 0
-            push!(color_full, UInt64[full_masks[w, i] for w = 1:nwords])
-            push!(color_req, UInt64[req_masks[w, i] for w = 1:nwords])
+            push!(color_full, UInt64[full_masks[w, i] for w in 1:nwords])
+            push!(color_req, UInt64[req_masks[w, i] for w in 1:nwords])
             placed = length(color_full)
         end
         colors[i] = placed
     end
-    colors, length(color_full)
+    return colors, length(color_full)
 end
 
 function _ir_bicolor_sparsity(
-    sp::BitMatrix, full_row_masks::Matrix{UInt64}, full_row_nnz::Vector{Int},
-    full_col_masks::Matrix{UInt64}, full_col_nnz::Vector{Int}, cap_cost::Int,
-)
+        sp::BitMatrix, full_row_masks::Matrix{UInt64}, full_row_nnz::Vector{Int},
+        full_col_masks::Matrix{UInt64}, full_col_nnz::Vector{Int}, cap_cost::Int,
+    )
     m, n = size(sp)
     sp_rem = copy(sp)
     req_fwd_peel, req_rev_peel = falses(m, n), falses(m, n)
     rdeg, cdeg = copy(full_row_nnz), copy(full_col_nnz)
     best_cost, best_res = typemax(Int), nothing
-    for _ = 1:min(max(cap_cost - 2, 0), 16, m + n)
+    for _ in 1:min(max(cap_cost - 2, 0), 16, m + n)
         rmax, ridx = findmax(rdeg)
         cmax, cidx = findmax(cdeg)
         max(rmax, cmax) <= 2 && break
         if cmax >= rmax
-            for i = 1:m
+            for i in 1:m
                 sp_rem[i, cidx] && (sp_rem[i, cidx] = false; req_fwd_peel[i, cidx] = true; rdeg[i] -= 1)
             end
             cdeg[cidx] = 0
         else
-            for j = 1:n
+            for j in 1:n
                 sp_rem[ridx, j] && (sp_rem[ridx, j] = false; req_rev_peel[ridx, j] = true; cdeg[j] -= 1)
             end
             rdeg[ridx] = 0
@@ -556,54 +581,56 @@ function _ir_bicolor_sparsity(
             end
         end
     end
-    best_res
+    return best_res
 end
 
-function _ir_fwd_needed(ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector,
-        fwd_entries::Vector{Tuple{Int,Int}}, out_ref_by_eq::Vector{IRStatementArg})
+function _ir_fwd_needed(
+        ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector,
+        fwd_entries::Vector{Tuple{Int, Int}}, out_ref_by_eq::Vector{IRStatementArg}
+    )
     needed = falses(primal_len)
     for (i, _) in fwd_entries
         ref = out_ref_by_eq[i]
         (ref isa IRStatementRef && dep_x[ref.i]) && (needed[ref.i] = true)
     end
-    @inbounds for idx = primal_len:-1:1
+    @inbounds for idx in primal_len:-1:1
         needed[idx] || continue
         stmt = ir.statements[idx]
-        for k = 1:arity(stmt.op)
+        for k in 1:arity(stmt.op)
             should_use_index_not_reference(stmt.op, k) && continue
             arg = stmt.args[k]
             arg isa IRStatementRef && dep_x[arg.i] && (needed[arg.i] = true)
         end
     end
-    needed
+    return needed
 end
 
-function _ir_rev_dep_x(dep_masks::Matrix{UInt64}, primal_len::Int, rev_entries::Vector{Tuple{Int,Int}})
+function _ir_rev_dep_x(dep_masks::Matrix{UInt64}, primal_len::Int, rev_entries::Vector{Tuple{Int, Int}})
     nwords = size(dep_masks, 1)
     rev_col_mask = zeros(UInt64, nwords)
     for (_, j) in rev_entries
         rev_col_mask[((j - 1) >> 6) + 1] |= (UInt64(1) << ((j - 1) & 63))
     end
     rdep = falses(primal_len)
-    @inbounds for idx = 1:primal_len
-        for w = 1:nwords
+    @inbounds for idx in 1:primal_len
+        for w in 1:nwords
             if (dep_masks[w, idx] & rev_col_mask[w]) != 0
                 rdep[idx] = true; break
             end
         end
     end
-    rdep, rev_col_mask
+    return rdep, rev_col_mask
 end
 
 # Shared local partial derivatives for BOTH forward and reverse static AD IR.
 # Returns `(n_active_args, (s1, p1), (s2, p2), (s3, p3), (s4, p4))` where `s_k ∈ (+1, -1)`
 # gives the sign and `p_k::IRStatementArg` gives the magnitude partial (only emitted if `k_i != 0`).
 Base.@nospecializeinfer @noinline function _ir_local_partials!(
-    ir::IntermediateRepresentation, op::OpType, o_ref::IRStatementRef,
-    @nospecialize(a::IRStatementArg), @nospecialize(b::IRStatementArg),
-    @nospecialize(d::IRStatementArg), @nospecialize(e::IRStatementArg),
-    ka::Int, kb::Int, kd::Int, ke::Int,
-)
+        ir::IntermediateRepresentation, op::OpType, o_ref::IRStatementRef,
+        @nospecialize(a::IRStatementArg), @nospecialize(b::IRStatementArg),
+        @nospecialize(d::IRStatementArg), @nospecialize(e::IRStatementArg),
+        ka::Int, kb::Int, kd::Int, ke::Int,
+    )
     ONE = Int64(1)
     z = (1, nothing)
     if op === OP_IDENTITY
@@ -638,10 +665,12 @@ Base.@nospecializeinfer @noinline function _ir_local_partials!(
     elseif op === OP_MUL4
         ab = (kd != 0 || ke != 0) ? mul!(ir, a, b) : nothing
         de = (ka != 0 || kb != 0) ? mul!(ir, d, e) : nothing
-        return (4, (1, ka != 0 ? mul!(ir, b, de) : nothing),
-                   (1, kb != 0 ? mul!(ir, a, de) : nothing),
-                   (1, kd != 0 ? mul!(ir, ab, e) : nothing),
-                   (1, ke != 0 ? mul!(ir, ab, d) : nothing))
+        return (
+            4, (1, ka != 0 ? mul!(ir, b, de) : nothing),
+            (1, kb != 0 ? mul!(ir, a, de) : nothing),
+            (1, kd != 0 ? mul!(ir, ab, e) : nothing),
+            (1, ke != 0 ? mul!(ir, ab, d) : nothing),
+        )
     elseif op === OP_DIV
         inv_b = add_op!(ir, OP_INV, b)
         db = kb != 0 ? neg!(ir, mul!(ir, o_ref, inv_b)) : nothing
@@ -696,9 +725,13 @@ Base.@nospecializeinfer @noinline function _ir_local_partials!(
         elseif op === OP_ASINH
             add_op!(ir, OP_INV, add_op!(ir, OP_SQRT, add!(ir, ONE, sqr!(ir, a))))
         elseif op === OP_ACOSH
-            add_op!(ir, OP_INV, mul!(ir,
-                add_op!(ir, OP_SQRT, sub!(ir, a, ONE)),
-                add_op!(ir, OP_SQRT, add!(ir, a, ONE))))
+            add_op!(
+                ir, OP_INV, mul!(
+                    ir,
+                    add_op!(ir, OP_SQRT, sub!(ir, a, ONE)),
+                    add_op!(ir, OP_SQRT, add!(ir, a, ONE))
+                )
+            )
         elseif op === OP_ATANH
             add_op!(ir, OP_INV, sub!(ir, ONE, sqr!(ir, a)))
         elseif op === OP_CBRT
@@ -713,17 +746,17 @@ Base.@nospecializeinfer @noinline function _ir_local_partials!(
 end
 
 function _emit_forward_ad_ir!(
-    ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector, fwd_needed::BitVector,
-    var_sym_to_idx::Dict{Symbol,Int}, col_color::Vector{Int}, nfwd::Int,
-    fwd_entries::Vector{Tuple{Int,Int}}, out_ref_by_eq::Vector{IRStatementArg},
-    assigned_refs::Set{IRStatementRef}, odim::Int,
-)
+        ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector, fwd_needed::BitVector,
+        var_sym_to_idx::Dict{Symbol, Int}, col_color::Vector{Int}, nfwd::Int,
+        fwd_entries::Vector{Tuple{Int, Int}}, out_ref_by_eq::Vector{IRStatementArg},
+        assigned_refs::Set{IRStatementRef}, odim::Int,
+    )
     n = length(col_color)
-    tang = Dict{Tuple{Int,Int},IRStatementArg}()
+    tang = Dict{Tuple{Int, Int}, IRStatementArg}()
     nwords = cld(nfwd, 64)
     node_cmask = zeros(UInt64, nwords, primal_len)
     var_cmask = zeros(UInt64, nwords, n)
-    for j = 1:n
+    for j in 1:n
         c = col_color[j]
         if c > 0
             tang[(c, -j)] = Int64(1)
@@ -737,30 +770,34 @@ function _emit_forward_ad_ir!(
             j = get(var_sym_to_idx, arg, 0)
             return (j > 0 && col_color[j] > 0) ? -j : 0
         end
-        0
+        return 0
     end
     cs = Int[]; sizehint!(cs, nfwd)
 
-    for idx = 1:primal_len
+    for idx in 1:primal_len
         (dep_x[idx] && fwd_needed[idx]) || continue
         stmt = ir.statements[idx]
         op = stmt.op
         a, b, d, e = stmt.args
         keys4 = (_key_of(a), _key_of(b), _key_of(d), _key_of(e))
 
-        for k = 1:arity(op)
+        for k in 1:arity(op)
             should_use_index_not_reference(op, k) && continue
             kk = keys4[k]
             kk == 0 && continue
             if kk > 0
-                @inbounds for w = 1:nwords; node_cmask[w, idx] |= node_cmask[w, kk]; end
+                @inbounds for w in 1:nwords
+                    node_cmask[w, idx] |= node_cmask[w, kk]
+                end
             else
-                @inbounds for w = 1:nwords; node_cmask[w, idx] |= var_cmask[w, -kk]; end
+                @inbounds for w in 1:nwords
+                    node_cmask[w, idx] |= var_cmask[w, -kk]
+                end
             end
         end
 
         empty!(cs)
-        @inbounds for w = 1:nwords
+        @inbounds for w in 1:nwords
             m = node_cmask[w, idx]; base = (w - 1) << 6
             while m != 0
                 push!(cs, base + trailing_zeros(m) + 1)
@@ -774,9 +811,9 @@ function _emit_forward_ad_ir!(
         for c in cs
             acc::IRStatementArg = nothing
             # Accumulate positive terms first so `d - a*b` fuses into `submul!` cleanly
-            for pass = 1:2
+            for pass in 1:2
                 want = pass == 1 ? 1 : -1
-                for k = 1:n_act
+                for k in 1:n_act
                     s, pk = ps[k]
                     (s == want && keys4[k] != 0 && pk !== nothing) || continue
                     tk = get(tang, (c, keys4[k]), nothing)
@@ -800,17 +837,17 @@ function _emit_forward_ad_ir!(
         (val === nothing || _ir_is_zero(val)) && continue
         _assign_ir_output!(ir, odim + (j - 1) * odim + i, val)
     end
-    ir
+    return ir
 end
 
 Base.@nospecializeinfer @noinline function _acc_adj_ir!(
-    ir::IntermediateRepresentation,
-    adj::Dict{Tuple{Int,Int},IRStatementArg},
-    node_colors::Vector{Vector{Int}},
-    c::Int, key::Int, s::Int,
-    @nospecialize(g::IRStatementArg),
-    @nospecialize(p::IRStatementArg),
-)
+        ir::IntermediateRepresentation,
+        adj::Dict{Tuple{Int, Int}, IRStatementArg},
+        node_colors::Vector{Vector{Int}},
+        c::Int, key::Int, s::Int,
+        @nospecialize(g::IRStatementArg),
+        @nospecialize(p::IRStatementArg),
+    )
     (key == 0 || g === nothing || p === nothing || _ir_is_zero(g) || _ir_is_zero(p)) && return nothing
     cur = get(adj, (c, key), nothing)
     if cur === nothing && key > 0
@@ -821,13 +858,13 @@ Base.@nospecializeinfer @noinline function _acc_adj_ir!(
 end
 
 function _emit_reverse_ad_ir!(
-    ir::IntermediateRepresentation, primal_len::Int, rev_dep_x::BitVector,
-    rev_col_mask::Vector{UInt64}, var_sym_to_idx::Dict{Symbol,Int}, row_color::Vector{Int},
-    rev_entries::Vector{Tuple{Int,Int}}, primal_assignments::Vector{Tuple{Int,IRStatementArg}},
-    assigned_refs::Set{IRStatementRef}, odim::Int,
-)
-    adj = Dict{Tuple{Int,Int},IRStatementArg}()
-    node_colors = [Int[] for _ = 1:primal_len]
+        ir::IntermediateRepresentation, primal_len::Int, rev_dep_x::BitVector,
+        rev_col_mask::Vector{UInt64}, var_sym_to_idx::Dict{Symbol, Int}, row_color::Vector{Int},
+        rev_entries::Vector{Tuple{Int, Int}}, primal_assignments::Vector{Tuple{Int, IRStatementArg}},
+        assigned_refs::Set{IRStatementRef}, odim::Int,
+    )
+    adj = Dict{Tuple{Int, Int}, IRStatementArg}()
+    node_colors = [Int[] for _ in 1:primal_len]
 
     @inline function _key_of(arg::IRStatementArg)::Int
         arg isa IRStatementRef && return rev_dep_x[arg.i] ? arg.i : 0
@@ -837,7 +874,7 @@ function _emit_reverse_ad_ir!(
                 return -j
             end
         end
-        0
+        return 0
     end
 
     for (eq_idx, ref) in primal_assignments
@@ -851,7 +888,7 @@ function _emit_reverse_ad_ir!(
         end
     end
 
-    for idx = primal_len:-1:1
+    for idx in primal_len:-1:1
         rev_dep_x[idx] || continue
         cs = node_colors[idx]
         isempty(cs) && continue
@@ -862,7 +899,7 @@ function _emit_reverse_ad_ir!(
         ps = (p1, p2, p3, p4)
         for c in cs
             g = adj[(c, idx)]
-            for k = 1:n_act
+            for k in 1:n_act
                 s, pk = ps[k]
                 _acc_adj_ir!(ir, adj, node_colors, c, keys4[k], s, g, pk)
             end
@@ -874,13 +911,13 @@ function _emit_reverse_ad_ir!(
         (val === nothing || _ir_is_zero(val)) && continue
         _assign_ir_output!(ir, odim + (j - 1) * odim + i, val)
     end
-    ir
+    return ir
 end
 
 function _ir_count_fwd_work(
-    ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector, fwd_needed::BitVector,
-    var_sym_to_idx::Dict{Symbol,Int}, col_color::Vector{Int}, nfwd::Int,
-)
+        ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector, fwd_needed::BitVector,
+        var_sym_to_idx::Dict{Symbol, Int}, col_color::Vector{Int}, nfwd::Int,
+    )
     nfwd == 0 && return 0
     nwords = cld(nfwd, 64)
     node_cmask = zeros(UInt64, nwords, primal_len)
@@ -889,30 +926,36 @@ function _ir_count_fwd_work(
         c > 0 && (var_cmask[((c - 1) >> 6) + 1, j] |= (UInt64(1) << ((c - 1) & 63)))
     end
     work = 0
-    @inbounds for idx = 1:primal_len
+    @inbounds for idx in 1:primal_len
         (dep_x[idx] && fwd_needed[idx]) || continue
         stmt = ir.statements[idx]
-        for k = 1:arity(stmt.op)
+        for k in 1:arity(stmt.op)
             should_use_index_not_reference(stmt.op, k) && continue
             arg = stmt.args[k]
             if arg isa IRStatementRef && dep_x[arg.i] && fwd_needed[arg.i]
-                for w = 1:nwords; node_cmask[w, idx] |= node_cmask[w, arg.i]; end
+                for w in 1:nwords
+                    node_cmask[w, idx] |= node_cmask[w, arg.i]
+                end
             elseif arg isa Symbol
                 j = get(var_sym_to_idx, arg, 0)
                 if j > 0 && col_color[j] > 0
-                    for w = 1:nwords; node_cmask[w, idx] |= var_cmask[w, j]; end
+                    for w in 1:nwords
+                        node_cmask[w, idx] |= var_cmask[w, j]
+                    end
                 end
             end
         end
-        for w = 1:nwords; work += count_ones(node_cmask[w, idx]); end
+        for w in 1:nwords
+            work += count_ones(node_cmask[w, idx])
+        end
     end
-    work
+    return work
 end
 
 function _ir_count_rev_work(
-    ir::IntermediateRepresentation, primal_len::Int, rev_dep_x::BitVector,
-    row_color::Vector{Int}, nrev::Int, primal_assignments::Vector{Tuple{Int,IRStatementArg}},
-)
+        ir::IntermediateRepresentation, primal_len::Int, rev_dep_x::BitVector,
+        row_color::Vector{Int}, nrev::Int, primal_assignments::Vector{Tuple{Int, IRStatementArg}},
+    )
     nrev == 0 && return 0
     nwords = cld(nrev, 64)
     node_cmask = zeros(UInt64, nwords, primal_len)
@@ -923,59 +966,67 @@ function _ir_count_rev_work(
         end
     end
     work = 0
-    @inbounds for idx = primal_len:-1:1
+    @inbounds for idx in primal_len:-1:1
         rev_dep_x[idx] || continue
         cnt = 0
-        for w = 1:nwords; cnt += count_ones(node_cmask[w, idx]); end
+        for w in 1:nwords
+            cnt += count_ones(node_cmask[w, idx])
+        end
         cnt == 0 && continue
         work += cnt
         stmt = ir.statements[idx]
-        for k = 1:arity(stmt.op)
+        for k in 1:arity(stmt.op)
             should_use_index_not_reference(stmt.op, k) && continue
             arg = stmt.args[k]
             if arg isa IRStatementRef && rev_dep_x[arg.i]
-                for w = 1:nwords; node_cmask[w, arg.i] |= node_cmask[w, idx]; end
+                for w in 1:nwords
+                    node_cmask[w, arg.i] |= node_cmask[w, idx]
+                end
             end
         end
     end
-    work
+    return work
 end
 
 function _colored_jacobian_ir(
-    exprs::Vector{Expression}, vars::Vector{Variable};
-    defs::Vector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
-    primal_ir::Union{Nothing,IntermediateRepresentation} = nothing,
-    mode::Symbol = :auto,
-)
+        exprs::Vector{Expression}, vars::Vector{Variable};
+        defs::Vector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
+        primal_ir::Union{Nothing, IntermediateRepresentation} = nothing,
+        mode::Symbol = :auto,
+    )
     mode in (:auto, :forward, :reverse, :bicolored) ||
         throw(ArgumentError("AD mode must be :auto, :forward, :reverse, or :bicolored"))
 
     odim, n = length(exprs), length(vars)
     ir = primal_ir === nothing ?
         _best_ir(exprs, vars; defs, output_dim = odim) :
-        IntermediateRepresentation(copy(primal_ir.statements), copy(primal_ir.assignments),
-            odim, primal_ir.vn === nothing ? _IRVN() : copy(primal_ir.vn))
+        IntermediateRepresentation(
+            copy(primal_ir.statements), copy(primal_ir.assignments),
+            odim, primal_ir.vn === nothing ? _IRVN() : copy(primal_ir.vn)
+        )
 
     primal_len = length(ir.statements)
     n == 0 && return ir
-    var_sym_to_idx = Dict{Symbol,Int}(Symbol(v) => j for (j, v) in enumerate(vars))
+    var_sym_to_idx = Dict{Symbol, Int}(Symbol(v) => j for (j, v) in enumerate(vars))
 
     nwords = cld(n, 64)
     dep_masks = zeros(UInt64, nwords, primal_len)
     dep_x = falses(primal_len)
-    @inbounds for idx = 1:primal_len
+    @inbounds for idx in 1:primal_len
         stmt = ir.statements[idx]
-        for k = 1:arity(stmt.op)
+        for k in 1:arity(stmt.op)
             should_use_index_not_reference(stmt.op, k) && continue
             arg = stmt.args[k]
             if arg isa IRStatementRef
-                for w = 1:nwords; dep_masks[w, idx] |= dep_masks[w, arg.i]; end
+                for w in 1:nwords
+                    dep_masks[w, idx] |= dep_masks[w, arg.i]
+                end
             elseif arg isa Symbol
                 j = get(var_sym_to_idx, arg, 0)
                 j > 0 && (dep_masks[((j - 1) >> 6) + 1, idx] |= (UInt64(1) << ((j - 1) & 63)))
             end
         end
-        for w = 1:nwords
+        for w in 1:nwords
             dep_masks[w, idx] != 0 && (dep_x[idx] = true; break)
         end
     end
@@ -985,7 +1036,7 @@ function _colored_jacobian_ir(
     @inbounds for (eq_idx, ref) in ir.assignments
         out_ref_by_eq[eq_idx] = ref
         if ref isa IRStatementRef && dep_x[ref.i]
-            for w = 1:nwords
+            for w in 1:nwords
                 m = dep_masks[w, ref.i]; base = (w - 1) << 6
                 while m != 0
                     sp[eq_idx, base + trailing_zeros(m) + 1] = true
@@ -998,7 +1049,7 @@ function _colored_jacobian_ir(
         end
     end
 
-    nnz_entries = Tuple{Int,Int}[(i, j) for j = 1:n for i = 1:odim if sp[i, j]]
+    nnz_entries = Tuple{Int, Int}[(i, j) for j in 1:n for i in 1:odim if sp[i, j]]
     isempty(nnz_entries) && return ir
 
     full_row_masks, full_row_nnz = _ir_build_line_masks(sp, true)
@@ -1007,8 +1058,8 @@ function _colored_jacobian_ir(
 
     row_color, col_color = zeros(Int, odim), zeros(Int, n)
     nrev = nfwd = 0
-    fwd_entries = Tuple{Int,Int}[]
-    rev_entries = Tuple{Int,Int}[]
+    fwd_entries = Tuple{Int, Int}[]
+    rev_entries = Tuple{Int, Int}[]
 
     if mode === :reverse
         row_color, nrev = _ir_color_lines_masked(full_row_masks, full_row_masks, full_row_nnz, full_row_nnz)
@@ -1025,16 +1076,18 @@ function _colored_jacobian_ir(
         best_work, best_kind = work_fwd < work_rev ? (work_fwd, :forward) : (work_rev, :reverse)
 
         bires = (mode === :bicolored || (odim >= 4 && n >= 4 && min(nr_pure, nf_pure) >= 5)) ?
-            _ir_bicolor_sparsity(sp, full_row_masks, full_row_nnz, full_col_masks, full_col_nnz,
-                mode === :bicolored ? max(odim, n) + 2 : min(nr_pure, nf_pure)) : nothing
+            _ir_bicolor_sparsity(
+                sp, full_row_masks, full_row_nnz, full_col_masks, full_col_nnz,
+                mode === :bicolored ? max(odim, n) + 2 : min(nr_pure, nf_pure)
+            ) : nothing
         if bires !== nothing
             bi_rc, bi_cc, bi_nr, bi_nf, req_f, _ = bires
-            bi_fe = Tuple{Int,Int}[e for e in nnz_entries if req_f[e[1], e[2]]]
-            bi_re = Tuple{Int,Int}[e for e in nnz_entries if !req_f[e[1], e[2]]]
+            bi_fe = Tuple{Int, Int}[e for e in nnz_entries if req_f[e[1], e[2]]]
+            bi_re = Tuple{Int, Int}[e for e in nnz_entries if !req_f[e[1], e[2]]]
             bi_fneed = _ir_fwd_needed(ir, primal_len, dep_x, bi_fe, out_ref_by_eq)
             bi_rdep, _ = _ir_rev_dep_x(dep_masks, primal_len, bi_re)
             work_bi = _ir_count_rev_work(ir, primal_len, bi_rdep, bi_rc, bi_nr, primal_assignments) +
-                      _ir_count_fwd_work(ir, primal_len, dep_x, bi_fneed, var_sym_to_idx, bi_cc, bi_nf)
+                _ir_count_fwd_work(ir, primal_len, dep_x, bi_fneed, var_sym_to_idx, bi_cc, bi_nf)
             if mode === :bicolored || (bi_nf > 0 && bi_nr > 0 && work_bi < best_work)
                 best_kind = :bicolored
                 row_color, col_color, nrev, nfwd = bi_rc, bi_cc, bi_nr, bi_nf
@@ -1051,13 +1104,17 @@ function _colored_jacobian_ir(
     assigned_refs = Set{IRStatementRef}(ref for (_, ref) in primal_assignments if ref isa IRStatementRef)
     if nfwd > 0
         fwd_needed = _ir_fwd_needed(ir, primal_len, dep_x, fwd_entries, out_ref_by_eq)
-        _emit_forward_ad_ir!(ir, primal_len, dep_x, fwd_needed, var_sym_to_idx, col_color, nfwd,
-            fwd_entries, out_ref_by_eq, assigned_refs, odim)
+        _emit_forward_ad_ir!(
+            ir, primal_len, dep_x, fwd_needed, var_sym_to_idx, col_color, nfwd,
+            fwd_entries, out_ref_by_eq, assigned_refs, odim
+        )
     end
     if nrev > 0
         rev_dep_x, rev_col_mask = _ir_rev_dep_x(dep_masks, primal_len, rev_entries)
-        _emit_reverse_ad_ir!(ir, primal_len, rev_dep_x, rev_col_mask, var_sym_to_idx, row_color,
-            rev_entries, primal_assignments, assigned_refs, odim)
+        _emit_reverse_ad_ir!(
+            ir, primal_len, rev_dep_x, rev_col_mask, var_sym_to_idx, row_color,
+            rev_entries, primal_assignments, assigned_refs, odim
+        )
     end
-    ir
+    return ir
 end

@@ -17,10 +17,12 @@ end
 
 @testset "Automatic recovery of a certified leg" begin
     @var x p
-    F = System([x^2-p], [x], [p])
+    F = System([x^2 - p], [x], [p])
     st = MemoryCheckpoints()
-    track(; kwargs...) = checkpointed_certify_paths(st, F, [[1],[-1]], [1,4,9];
-        leg_options = Dict(1 => (initial_step = 1e-12, max_steps = 12)), kwargs...)
+    track(; kwargs...) = checkpointed_certify_paths(
+        st, F, [[1], [-1]], [1, 4, 9];
+        leg_options = Dict(1 => (initial_step = 1.0e-12, max_steps = 12)), kwargs...
+    )
     err = try
         track(; retry = false)
     catch e
@@ -33,10 +35,10 @@ end
     @test occursin("leg 1, path 1", sprint(showerror, err))
     @test isempty(st.records)
     run = track()
-    @test [only(b.center) for b in run.boxes] ≈ [3,-3]
+    @test [only(b.center) for b in run.boxes] ≈ [3, -3]
     report = diagnose(run)
     @test report.status === :recovered
-    @test [only(e.indices) for e in report.events] == [1,2]
+    @test [only(e.indices) for e in report.events] == [1, 2]
     @test all(e -> e.reason === :step_limit && e.outcome === :certified, report.events)
     @test all(t -> t.options.max_steps == 12 && !t.previous.certified, run.history[1].retries)
     @test isempty(run.history[2].retries)
@@ -50,23 +52,23 @@ end
 
     # A path that already passed must not be repeated. Exhaustion of the
     # retry budget must block the next leg and leave the store unchanged.
-    G = System([(x-10)*(x^2-p)], [x], [p])
+    G = System([(x - 10) * (x^2 - p)], [x], [p])
     store = MemoryCheckpoints()
     failed = try
-        checkpointed_certify_paths(store, G, [[10],[1],[-1]], [1,9,16]; max_steps = 4)
+        checkpointed_certify_paths(store, G, [[10], [1], [-1]], [1, 9, 16]; max_steps = 4)
     catch e
         e
     end
     @test failed isa CheckpointRejected
     @test failed.value.index == 2 && failed.value.leg == 1
-    @test [r.index for r in failed.value.retries] == [2,3]
+    @test [r.index for r in failed.value.retries] == [2, 3]
     @test diagnose(failed).status === :blocked
     @test isempty(store.records)
 end
 
 @testset "Numerical recovery and evidence" begin
     @var x
-    F = System([x^2-1], [x])
+    F = System([x^2 - 1], [x])
     W = witness_set(F, TotalDegree(); dim = 0)
     @test diagnose(nid(F, TotalDegree())).status === :ok
     left = witness_set(F, W.slice, [W.points[1]])
@@ -80,7 +82,7 @@ end
     @test info.status === :recovered
     @test any(e -> e.outcome === :higher_dimensional, info.events)
     @test all(e -> e.report !== nothing, info.events)
-    @test sort(degree.(components(D, 1))) == [1,1,1,3]
+    @test sort(degree.(components(D, 1))) == [1, 1, 1, 3]
     for e in info.events
         if e.action === :square_system && e.outcome === :trace_passed
             t = D.reports[e.report].result.retry
@@ -96,9 +98,9 @@ end
     # Some paths of the cut end on the retained component, where the equations are singular.
     @var x y z w
     for seed in 1:3
-        D = nid(System([x*z, x*w], [x,y,z,w]), TotalDegree(); method = :u_regeneration, seed, progress = false)
+        D = nid(System([x * z, x * w], [x, y, z, w]), TotalDegree(); method = :u_regeneration, seed, progress = false)
         @test sort([(dim(W), degree(W)) for W in components(D)]) == [(2, 1), (3, 1)]
-        D = nid(System([x*z, x*w, y*z, y*w], [x,y,z,w]), TotalDegree(); method = :u_regeneration, seed, progress = false)
+        D = nid(System([x * z, x * w, y * z, y * w], [x, y, z, w]), TotalDegree(); method = :u_regeneration, seed, progress = false)
         @test [(dim(W), degree(W)) for W in components(D)] == [(2, 1), (2, 1)]
     end
 end
@@ -135,14 +137,14 @@ end
     end
     # Every point of x = 0 lies in the variety. Adding equations y = 0
     # can isolate the origin artificially.
-    G = System([x^2, x*y], [x,y])
-    @test isnothing(NumericalAlgebraicGeometry._local_multiplicity(G, ComplexF64[0,0], 2))
-    @test isnothing(NumericalAlgebraicGeometry._local_multiplicity(G, ComplexF64[1,0], 2))
-    circle = witness_set(System([x^2+y^2-1], [x,y]), TotalDegree(); dim = 1, seed = 17)
-    @test !NumericalAlgebraicGeometry._line_member(circle, ComplexF64[1,0])
-    quartic = System([y-x^4], [x,y])
-    start = witness_set(quartic, LinearSubspace([1 0], [0]), [[0,0]])
-    @test !NumericalAlgebraicGeometry._line_member(start, ComplexF64[1e-4,1e-16])
+    G = System([x^2, x * y], [x, y])
+    @test isnothing(NumericalAlgebraicGeometry._local_multiplicity(G, ComplexF64[0, 0], 2))
+    @test isnothing(NumericalAlgebraicGeometry._local_multiplicity(G, ComplexF64[1, 0], 2))
+    circle = witness_set(System([x^2 + y^2 - 1], [x, y]), TotalDegree(); dim = 1, seed = 17)
+    @test !NumericalAlgebraicGeometry._line_member(circle, ComplexF64[1, 0])
+    quartic = System([y - x^4], [x, y])
+    start = witness_set(quartic, LinearSubspace([1 0], [0]), [[0, 0]])
+    @test !NumericalAlgebraicGeometry._line_member(start, ComplexF64[1.0e-4, 1.0e-16])
 end
 
 end

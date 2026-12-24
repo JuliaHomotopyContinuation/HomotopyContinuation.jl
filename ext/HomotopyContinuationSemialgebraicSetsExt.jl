@@ -11,9 +11,9 @@ end
 SAS.default_gröbner_basis_algorithm(_, ::HomotopyContinuationSolver) = SAS.NoAlgorithm()
 SAS.promote_for(::Type{T}, ::Type{<:HomotopyContinuationSolver}) where {T} = float(T)
 
-function HomotopyContinuation.semialgebraic_solver(; real_tol::Real = 1e-8, kwargs...)
+function HomotopyContinuation.semialgebraic_solver(; real_tol::Real = 1.0e-8, kwargs...)
     isfinite(real_tol) && real_tol >= 0 || throw(ArgumentError("invalid real tolerance"))
-    HomotopyContinuationSolver(Float64(real_tol), (; kwargs...))
+    return HomotopyContinuationSolver(Float64(real_tol), (; kwargs...))
 end
 
 HomotopyContinuation.ModelKit.System(V::SAS.AbstractAlgebraicSet; kwargs...) =
@@ -25,7 +25,7 @@ function SAS.solve(V::SAS.AbstractAlgebraicSet, solver::HomotopyContinuationSolv
     R = HomotopyContinuation.solve(F; solver.options...)
     HomotopyContinuation.is_complete(R) && iszero(HomotopyContinuation.nsingular(R)) &&
         iszero(HomotopyContinuation.nfailed(R)) || return nothing
-    HomotopyContinuation.real_solutions(R; tol = solver.real_tol)
+    return HomotopyContinuation.real_solutions(R; tol = solver.real_tol)
 end
 
 end

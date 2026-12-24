@@ -5,7 +5,7 @@
 function _extract_rational_denom_exprs(S::ModelKit.System)
     eqs = isempty(ModelKit.definitions(S)) ? ModelKit.expressions(S) : ModelKit.inline_defs(S)
     var_ids = Set{Int32}(v.var_id for v in ModelKit.variables(S))
-    dep_cache = Dict{Int32,Bool}()
+    dep_cache = Dict{Int32, Bool}()
     denom_ids = Int32[]
     denom_set = Set{Int32}()
 
@@ -43,25 +43,25 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
             dep = visit(nd.aux2)
         end
         dep_cache[id] = dep
-        dep
+        return dep
     end
 
     for ex in eqs
         visit(ex.id)
     end
-    ModelKit.Expression[ModelKit._expr_from_id(id) for id in denom_ids]
+    return ModelKit.Expression[ModelKit._expr_from_id(id) for id in denom_ids]
 end
 
 struct SystemGeometry
     is_polynomial::Bool
-    denom_seq::Union{Nothing,ModelKit.InstructionSequence}
+    denom_seq::Union{Nothing, ModelKit.InstructionSequence}
     denom_vars::Vector{Symbol}
     denom_params::Vector{Symbol}
     n_denoms::Int
 end
 
 function system_geometry(S::ModelKit.System)::SystemGeometry
-    ModelKit.solver_cache!(S, :geometry) do
+    return ModelKit.solver_cache!(S, :geometry) do
         ana = ModelKit.analyze_system(S)
         if ana.is_polynomial
             return SystemGeometry(true, nothing, Symbol[], Symbol[], 0)
@@ -72,8 +72,10 @@ function system_geometry(S::ModelKit.System)::SystemGeometry
         end
         dsys = ModelKit.System(dex, ModelKit.variables(S), ModelKit.parameters(S))
         seq = ModelKit.instruction_sequence(dsys; output_dim = length(dex))
-        SystemGeometry(false, seq, Symbol.(ModelKit.variables(S)),
-            Symbol.(ModelKit.parameters(S)), length(dex))
+        SystemGeometry(
+            false, seq, Symbol.(ModelKit.variables(S)),
+            Symbol.(ModelKit.parameters(S)), length(dex)
+        )
     end::SystemGeometry
 end
 
@@ -84,10 +86,10 @@ mutable struct DenomEvalState
     geom::SystemGeometry
     eval::ModelKit.Interpreter{Vector{ComplexF64}}
     taylor::ModelKit.TaylorTape{ComplexF64}
-    eval_ball::Base.RefValue{Union{Nothing,ModelKit.Interpreter{Vector{CDisk}}}}
-    tx2::ModelKit.TaylorVector{2,ComplexF64}
-    tp2::ModelKit.TaylorVector{2,ComplexF64}
-    dtay::ModelKit.TaylorVector{2,ComplexF64}
+    eval_ball::Base.RefValue{Union{Nothing, ModelKit.Interpreter{Vector{CDisk}}}}
+    tx2::ModelKit.TaylorVector{2, ComplexF64}
+    tp2::ModelKit.TaylorVector{2, ComplexF64}
+    dtay::ModelKit.TaylorVector{2, ComplexF64}
     d0::Vector{ComplexF64}
     d_pert1::Vector{ComplexF64}
     d_pert2::Vector{ComplexF64}
@@ -101,12 +103,14 @@ mutable struct DenomEvalState
     ball_d::Vector{CDisk}
 end
 
-function update_denom_sigma_ref!(ds::DenomEvalState, σ::Vector{Float64},
-        q::Union{Nothing,Vector{ComplexF64}},
-        coord_scale::Union{Nothing,Vector{Float64}},
-        phase::Vector{ComplexF64})
+function update_denom_sigma_ref!(
+        ds::DenomEvalState, σ::Vector{Float64},
+        q::Union{Nothing, Vector{ComplexF64}},
+        coord_scale::Union{Nothing, Vector{Float64}},
+        phase::Vector{ComplexF64}
+    )
     n = length(σ)
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         dj = coord_scale === nothing ? 1.0 : coord_scale[j]
         ds.xref1[j] = dj * (σ[j] * phase[j])
         ds.xref2[j] = dj * (σ[j] * conj(phase[j]))
@@ -118,22 +122,26 @@ function update_denom_sigma_ref!(ds::DenomEvalState, σ::Vector{Float64},
         a2 = abs(ds.d_pert2[i])
         ds.d_ref_sigma[i] = max(isfinite(a1) ? a1 : 0.0, isfinite(a2) ? a2 : 0.0)
     end
-    ds
+    return ds
 end
 
-function DenomEvalState(geom::SystemGeometry, σ::Vector{Float64},
-        q::Union{Nothing,Vector{ComplexF64}},
-        coord_scale::Union{Nothing,Vector{Float64}},
-        phase::Vector{ComplexF64})
+function DenomEvalState(
+        geom::SystemGeometry, σ::Vector{Float64},
+        q::Union{Nothing, Vector{ComplexF64}},
+        coord_scale::Union{Nothing, Vector{Float64}},
+        phase::Vector{ComplexF64}
+    )
     seq = geom.denom_seq::ModelKit.InstructionSequence
-    ev = ModelKit.interpreter(Vector{ComplexF64}, seq;
-        variables = geom.denom_vars, parameters = geom.denom_params)
+    ev = ModelKit.interpreter(
+        Vector{ComplexF64}, seq;
+        variables = geom.denom_vars, parameters = geom.denom_params
+    )
     tt = ModelKit.TaylorTape{ComplexF64}(seq)
     n = length(geom.denom_vars)
     np = length(geom.denom_params)
     k = geom.n_denoms
     ds = DenomEvalState(
-        geom, ev, tt, Ref{Union{Nothing,ModelKit.Interpreter{Vector{CDisk}}}}(nothing),
+        geom, ev, tt, Ref{Union{Nothing, ModelKit.Interpreter{Vector{CDisk}}}}(nothing),
         ModelKit.TaylorVector{2}(ComplexF64, n),
         ModelKit.TaylorVector{2}(ComplexF64, np),
         ModelKit.TaylorVector{2}(ComplexF64, k),
@@ -149,7 +157,7 @@ function DenomEvalState(geom::SystemGeometry, σ::Vector{Float64},
         Vector{CDisk}(undef, n),
         Vector{CDisk}(undef, k),
     )
-    update_denom_sigma_ref!(ds, σ, q, coord_scale, phase)
+    return update_denom_sigma_ref!(ds, σ, q, coord_scale, phase)
 end
 
 # Rigorous Euclidean disk zero-exclusion / interior-containment predicates.
@@ -158,9 +166,11 @@ end
 
 # Rigorous ball-enclosure non-vanishing check 0 ∉ D_k(X; q) for certifying regular roots
 # of rational systems (prevents removable 0/0 poles from ever certifying as regular).
-function denom_enclosure_nonzero(ds::DenomEvalState, enc::AbstractVector{CDisk},
-        q::Union{Nothing,Vector{ComplexF64}},
-        coord_scale::Union{Nothing,Vector{Float64}})
+function denom_enclosure_nonzero(
+        ds::DenomEvalState, enc::AbstractVector{CDisk},
+        q::Union{Nothing, Vector{ComplexF64}},
+        coord_scale::Union{Nothing, Vector{Float64}}
+    )
     ev_b = ds.eval_ball[]
     if ev_b === nothing
         ev_b = ModelKit.interpreter(Vector{CDisk}, ds.eval)
@@ -179,25 +189,27 @@ function denom_enclosure_nonzero(ds::DenomEvalState, enc::AbstractVector{CDisk},
         b = ds.ball_d[i]
         _box_excludes_zero(b) || return false
     end
-    true
+    return true
 end
 
 # Shared deterministic two-point generic-point intrinsic row scales `row_ref[1:m]` at unit
 # σ-scale: invariant under independent row scaling c_i and column scaling d_j, ensuring
 # vanishing singular rows (∇F_i(x*) = 0) never divide by 0 across regularity, charts,
 # tangent probing, and deflation.
-function compute_row_ref!(row_ref::Vector{Float64}, F, q, σ::Vector{Float64},
-        u_tmp::Vector{ComplexF64}, J_tmp::Matrix{ComplexF64}, x_tmp::Vector{ComplexF64})
+function compute_row_ref!(
+        row_ref::Vector{Float64}, F, q, σ::Vector{Float64},
+        u_tmp::Vector{ComplexF64}, J_tmp::Matrix{ComplexF64}, x_tmp::Vector{ComplexF64}
+    )
     m, n = size(F)
     fill!(row_ref, 0.0)
-    for k = 1:2
-        @inbounds for j = 1:n
+    for k in 1:2
+        @inbounds for j in 1:n
             x_tmp[j] = σ[j] * cis(2π * (j + 0.37 * k) / (n + 1) + 0.29 * k)
         end
         ModelKit.evaluate_and_jacobian!(u_tmp, J_tmp, F, x_tmp, q)
-        @inbounds for i = 1:m
+        @inbounds for i in 1:m
             rm = row_ref[i]
-            for j = 1:n
+            for j in 1:n
                 a = abs(J_tmp[i, j]) * σ[j]
                 if isfinite(a) && a > rm
                     rm = a
@@ -206,8 +218,8 @@ function compute_row_ref!(row_ref::Vector{Float64}, F, q, σ::Vector{Float64},
             row_ref[i] = rm
         end
     end
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         row_ref[i] > 0.0 || (row_ref[i] = 1.0)
     end
-    row_ref
+    return row_ref
 end

@@ -16,22 +16,22 @@ export certify_path, certify_paths,
 
 @inline function _normalize_param_vec(p::AbstractVector, k::Int)
     length(p) == k || throw(DimensionMismatch("expected parameter vector of length $k, got $(length(p))"))
-    p
+    return p
 end
 @inline function _normalize_param_vec(p::Number, k::Int)
     k == 1 || throw(DimensionMismatch("scalar parameter passed to system with $k parameters"))
-    Any[p]
+    return Any[p]
 end
 
 function _build_segments(waypoints::AbstractVector, k::Int)
     length(waypoints) >= 2 || throw(ArgumentError("path must have at least 2 waypoints"))
     segs = Vector{_ExactSegment}(undef, length(waypoints) - 1)
-    for i = 1:(length(waypoints) - 1)
+    for i in 1:(length(waypoints) - 1)
         p0 = _normalize_param_vec(waypoints[i], k)
         p1 = _normalize_param_vec(waypoints[i + 1], k)
         segs[i] = _make_exact_segment(p0, p1)
     end
-    segs
+    return segs
 end
 
 """
@@ -53,17 +53,17 @@ Keyword options:
 - `save_tubes::Bool = false`: record certified `TaylorModel3` tubes for [`separate_strands`](@ref).
 """
 function certify_path(
-    F,
-    x0::AbstractVector,
-    p_start::Union{AbstractVector,Number},
-    p_end::Union{AbstractVector,Number};
-    kwargs...,
-)
-    certify_path(F, x0, Any[p_start, p_end]; kwargs...)
+        F,
+        x0::AbstractVector,
+        p_start::Union{AbstractVector, Number},
+        p_end::Union{AbstractVector, Number};
+        kwargs...,
+    )
+    return certify_path(F, x0, Any[p_start, p_end]; kwargs...)
 end
 
 @inline function _check_preconditioner(preconditioner::Symbol)
-    preconditioner in (:taylor1, :secant1) ||
+    return preconditioner in (:taylor1, :secant1) ||
         throw(ArgumentError("preconditioner must be :taylor1 or :secant1, got :$preconditioner"))
 end
 
@@ -71,33 +71,39 @@ function _validate_fiber_dims(xs::AbstractVector{<:AbstractVector}, n::Int, labe
     for (idx, x0) in enumerate(xs)
         length(x0) == n || throw(DimensionMismatch("$label[$idx] has length $(length(x0)), expected $n"))
     end
+    return
 end
 
 function _cert_workers(prob::_CertifiedProblem, workers::Int, d::Int)
     nw = max(1, min(workers, Threads.nthreads(:default), d))
-    [CertifiedTrackerWorkspace(prob) for _ = 1:nw]
+    return [CertifiedTrackerWorkspace(prob) for _ in 1:nw]
 end
 
 function certify_path(
-    F,
-    x0::AbstractVector,
-    waypoints::AbstractVector;
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    min_step::Float64 = 1e-14,
-    initial_step::Float64 = 0.25,
-    save_tubes::Bool = false,
-)
+        F,
+        x0::AbstractVector,
+        waypoints::AbstractVector;
+        projective::Bool = false,
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14,
+        initial_step::Float64 = 0.25,
+        save_tubes::Bool = false,
+    )
     _check_preconditioner(preconditioner)
     prob = _prepare_certified_problem(F; projective = projective)
-    length(x0) == prob.n || throw(DimensionMismatch(
-        "expected start vector of length $(prob.n), got $(length(x0))"))
+    length(x0) == prob.n || throw(
+        DimensionMismatch(
+            "expected start vector of length $(prob.n), got $(length(x0))"
+        )
+    )
     segs = _build_segments(waypoints, prob.k)
     ws = CertifiedTrackerWorkspace(prob)
-    _track_certified_path!(ws, x0, segs;
-        preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes)
+    return _track_certified_path!(
+        ws, x0, segs;
+        preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes
+    )
 end
 
 """
@@ -109,76 +115,82 @@ Track a batch of roots `starts` along a straight line or polygonal path on ONE c
 system across `workers` threads using thread-private zero-allocation workspaces.
 """
 function certify_paths(
-    F,
-    starts::AbstractVector{<:AbstractVector},
-    p_start::Union{AbstractVector,Number},
-    p_end::Union{AbstractVector,Number};
-    kwargs...,
-)
-    certify_paths(F, starts, Any[p_start, p_end]; kwargs...)
+        F,
+        starts::AbstractVector{<:AbstractVector},
+        p_start::Union{AbstractVector, Number},
+        p_end::Union{AbstractVector, Number};
+        kwargs...,
+    )
+    return certify_paths(F, starts, Any[p_start, p_end]; kwargs...)
 end
 
 function certify_paths(
-    F,
-    starts::AbstractVector{<:AbstractVector},
-    waypoints::AbstractVector;
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    min_step::Float64 = 1e-14,
-    initial_step::Float64 = 0.25,
-    save_tubes::Bool = false,
-)
+        F,
+        starts::AbstractVector{<:AbstractVector},
+        waypoints::AbstractVector;
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        projective::Bool = false,
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14,
+        initial_step::Float64 = 0.25,
+        save_tubes::Bool = false,
+    )
     _check_preconditioner(preconditioner)
     isempty(starts) && return CertifiedPathResult[]
     prob = _prepare_certified_problem(F; projective = projective)
     _validate_fiber_dims(starts, prob.n, "start")
     segs = _build_segments(waypoints, prob.k)
-    _certify_paths_compiled(prob, starts, segs;
-        workers, preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes)
+    return _certify_paths_compiled(
+        prob, starts, segs;
+        workers, preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes
+    )
 end
 
 Base.@nospecializeinfer function _certify_paths_compiled(
-    prob::_CertifiedProblem,
-    @nospecialize(starts::AbstractVector{<:AbstractVector}),
-    segs::Vector{_ExactSegment};
-    workers::Int = Threads.nthreads(:default),
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    min_step::Float64 = 1e-14,
-    initial_step::Float64 = 0.25,
-    save_tubes::Bool = false,
-    @nospecialize(start_boxes::Union{Nothing,Vector{CertifiedBox}} = nothing),
-    @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}} = nothing),
-)
-    _certify_paths_compiled_impl(prob, starts, segs, workers, preconditioner, max_steps,
-        max_precision, min_step, initial_step, save_tubes, start_boxes, cancel)
+        prob::_CertifiedProblem,
+        @nospecialize(starts::AbstractVector{<:AbstractVector}),
+        segs::Vector{_ExactSegment};
+        workers::Int = Threads.nthreads(:default),
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14,
+        initial_step::Float64 = 0.25,
+        save_tubes::Bool = false,
+        @nospecialize(start_boxes::Union{Nothing, Vector{CertifiedBox}} = nothing),
+        @nospecialize(cancel::Union{Nothing, Threads.Atomic{Bool}} = nothing),
+    )
+    _certify_paths_compiled_impl(
+        prob, starts, segs, workers, preconditioner, max_steps,
+        max_precision, min_step, initial_step, save_tubes, start_boxes, cancel
+    )
 end
 
 Base.@nospecializeinfer @noinline function _certify_paths_compiled_impl(
-    prob::_CertifiedProblem,
-    @nospecialize(starts::AbstractVector{<:AbstractVector}),
-    segs::Vector{_ExactSegment},
-    workers::Int,
-    preconditioner::Symbol,
-    max_steps::Int,
-    max_precision::Int,
-    min_step::Float64,
-    initial_step::Float64,
-    save_tubes::Bool,
-    @nospecialize(start_boxes::Union{Nothing,Vector{CertifiedBox}}),
-    @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}}),
-)
+        prob::_CertifiedProblem,
+        @nospecialize(starts::AbstractVector{<:AbstractVector}),
+        segs::Vector{_ExactSegment},
+        workers::Int,
+        preconditioner::Symbol,
+        max_steps::Int,
+        max_precision::Int,
+        min_step::Float64,
+        initial_step::Float64,
+        save_tubes::Bool,
+        @nospecialize(start_boxes::Union{Nothing, Vector{CertifiedBox}}),
+        @nospecialize(cancel::Union{Nothing, Threads.Atomic{Bool}}),
+    )
     d = length(starts)
     results = Vector{CertifiedPathResult}(undef, d)
     each_path(_cert_workers(prob, workers, d), d) do ws_w, i
         sb = start_boxes === nothing ? nothing : start_boxes[i]
-        results[i] = _track_certified_path_impl!(ws_w, starts[i], segs,
+        results[i] = _track_certified_path_impl!(
+            ws_w, starts[i], segs,
             preconditioner, max_steps, max_precision, min_step, initial_step,
-            save_tubes, sb, cancel)
+            save_tubes, sb, cancel
+        )
     end
     results
 end
@@ -207,20 +219,22 @@ end
 
 function Base.show(io::IO, r::CertifiedMonodromyLoop)
     d = length(r.base_boxes)
-    print(io, "CertifiedMonodromyLoop(certified=", r.certified, ", code=:", r.return_code,
-        ", degree=", d, ", steps=", r.total_steps, ", rej=", r.total_rejections)
+    print(
+        io, "CertifiedMonodromyLoop(certified=", r.certified, ", code=:", r.return_code,
+        ", degree=", d, ", steps=", r.total_steps, ", rej=", r.total_rejections
+    )
     r.inferred_last_root > 0 && print(io, ", inferred=", r.inferred_last_root)
-    print(io, ")")
+    return print(io, ")")
 end
 
 # Certify all `d` base fiber points at `p0_exact` and prove pairwise disjointness!
 function _certify_disjoint_base_fiber(
-    prob::_CertifiedProblem,
-    fiber::AbstractVector{<:AbstractVector},
-    p0_exact::AbstractVector;
-    workers::Int = Threads.nthreads(:default),
-    max_precision::Int = 1024,
-)
+        prob::_CertifiedProblem,
+        fiber::AbstractVector{<:AbstractVector},
+        p0_exact::AbstractVector;
+        workers::Int = Threads.nthreads(:default),
+        max_precision::Int = 1024,
+    )
     d = length(fiber)
     boxes = Vector{CertifiedBox}(undef, d)
     ok_flags = fill(false, d)
@@ -244,14 +258,14 @@ function _certify_disjoint_base_fiber(
     # Prove ALL d(d-1)/2 pairs are strictly disjoint!
     # Tightening an overlapping pair must preserve root identity (`enclosure_in_uniqueness`)
     # and re-verify prior pairs / sweep bounds so replacing a box can never create a hidden duplicate.
-    ws_retry::Union{Nothing,CertifiedTrackerWorkspace} = nothing
+    ws_retry::Union{Nothing, CertifiedTrackerWorkspace} = nothing
     function _box_re1_bounds(b::CertifiedBox)
         if b.chart != 0 || !isfinite(b.center[1]) || !isfinite(b.radius[1])
             return (false, -Inf, Inf)
         end
         re1 = real(b.center[1])
         pad = up(b.radius[1] + 2 * BALL_U * abs(re1))
-        (true, re1 - pad, re1 + pad)
+        return (true, re1 - pad, re1 + pad)
     end
     function _tighten_pair_disjoint!(i::Int, j::Int)
         boxes_disjoint(boxes[i], boxes[j]) && return (true, false)
@@ -260,27 +274,29 @@ function _certify_disjoint_base_fiber(
         for idx in (i, j)
             old_b = boxes[idx]
             p_start = old_b.center_arb === nothing ? 128 :
-                      min(max_precision, precision(old_b.center_arb[1]) * 2)
+                min(max_precision, precision(old_b.center_arb[1]) * 2)
             seed_x = old_b.center_arb !== nothing ? old_b.center_arb : old_b.center
-            ok_t, b_t, _, _ = _certify_point_box!(ws_retry, old_b.chart, seed_x, p0_exact;
-                max_precision = max_precision, start_precision = p_start)
+            ok_t, b_t, _, _ = _certify_point_box!(
+                ws_retry, old_b.chart, seed_x, p0_exact;
+                max_precision = max_precision, start_precision = p_start
+            )
             if ok_t && (enclosure_in_uniqueness(b_t, old_b) || enclosure_in_uniqueness(old_b, b_t))
                 boxes[idx] = b_t
                 changed = true
             end
         end
-        (boxes_disjoint(boxes[i], boxes[j]), changed)
+        return (boxes_disjoint(boxes[i], boxes[j]), changed)
     end
 
     idx_all = collect(1:d)
     lo = Vector{Float64}(undef, d)
     hi = Vector{Float64}(undef, d)
-    for _pass = 1:(2 * d + 2)
+    for _pass in 1:(2 * d + 2)
         any_changed = false
         failed = false
         use_sweep = d > 64
         if use_sweep
-            for i = 1:d
+            for i in 1:d
                 ok_b, li, hi_i = _box_re1_bounds(boxes[i])
                 ok_b || (use_sweep = false; break)
                 lo[i] = li; hi[i] = hi_i
@@ -295,7 +311,7 @@ function _certify_disjoint_base_fiber(
             end
             failed && return (false, :disjointness_failed, boxes)
         else
-            for i = 1:(d - 1), j = (i + 1):d
+            for i in 1:(d - 1), j in (i + 1):d
                 ok_p, ch = _tighten_pair_disjoint!(i, j)
                 ok_p || return (false, :disjointness_failed, boxes)
                 any_changed |= ch
@@ -304,27 +320,27 @@ function _certify_disjoint_base_fiber(
         !any_changed && return (true, :certified, boxes)
     end
     # Final verification pass with zero mutations allowed
-    for i = 1:(d - 1), j = (i + 1):d
+    for i in 1:(d - 1), j in (i + 1):d
         boxes_disjoint(boxes[i], boxes[j]) || return (false, :disjointness_failed, boxes)
     end
-    (true, :certified, boxes)
+    return (true, :certified, boxes)
 end
 
 # Match a certified endpoint box `end_box` against pairwise-disjoint `base_boxes` via
 # symmetric uniqueness-disk inclusion: `end_box ⊆ U(base_boxes[j])` OR `base_boxes[j] ⊆ U(end_box)`.
 # Returns matched index `j ∈ 1:d`, or `0` if unmatched / ambiguous.
 function _match_end_box_to_base(
-    ws::CertifiedTrackerWorkspace,
-    end_box::CertifiedBox,
-    base_boxes::Vector{CertifiedBox},
-    p0_exact::AbstractVector,
-    max_precision::Int,
-)
+        ws::CertifiedTrackerWorkspace,
+        end_box::CertifiedBox,
+        base_boxes::Vector{CertifiedBox},
+        p0_exact::AbstractVector,
+        max_precision::Int,
+    )
     d = length(base_boxes)
     match_j = 0
-    for j = 1:d
+    for j in 1:d
         if enclosure_in_uniqueness(end_box, base_boxes[j]) ||
-           enclosure_in_uniqueness(base_boxes[j], end_box)
+                enclosure_in_uniqueness(base_boxes[j], end_box)
             match_j != 0 && return 0 # ambiguous (should never happen for disjoint base boxes)
             match_j = j
         end
@@ -334,18 +350,20 @@ function _match_end_box_to_base(
     # If end_box was wider than base_boxes[j].uniqueness, tighten end_box at p0 while proving
     # `tight ⊆ U(end_box)` (same root!) and then check `tight ⊆ U(base_boxes[j])`.
     x_guess = end_box.center_arb === nothing ? end_box.center : end_box.center_arb
-    ok_t, tight_box, _, _ = _certify_point_box!(ws, end_box.chart, x_guess, p0_exact;
-        max_precision = max_precision)
+    ok_t, tight_box, _, _ = _certify_point_box!(
+        ws, end_box.chart, x_guess, p0_exact;
+        max_precision = max_precision
+    )
     if ok_t && (enclosure_in_uniqueness(tight_box, end_box) || enclosure_in_uniqueness(end_box, tight_box))
-        for j = 1:d
+        for j in 1:d
             if enclosure_in_uniqueness(tight_box, base_boxes[j]) ||
-               enclosure_in_uniqueness(base_boxes[j], tight_box)
+                    enclosure_in_uniqueness(base_boxes[j], tight_box)
                 match_j != 0 && return 0
                 match_j = j
             end
         end
     end
-    match_j
+    return match_j
 end
 
 function _is_same_waypoint(a::AbstractVector, b::AbstractVector)
@@ -353,7 +371,7 @@ function _is_same_waypoint(a::AbstractVector, b::AbstractVector)
     for i in eachindex(a)
         a[i] == b[i] || return false
     end
-    true
+    return true
 end
 
 function _normalize_loop_waypoints(waypoints::AbstractVector, k::Int)
@@ -362,7 +380,7 @@ function _normalize_loop_waypoints(waypoints::AbstractVector, k::Int)
     if !_is_same_waypoint(wps[1], wps[end])
         push!(wps, wps[1])
     end
-    wps
+    return wps
 end
 
 """
@@ -385,19 +403,19 @@ Guarantees:
    fiber with no roots escaping to infinity on the loop) AND `save_tubes == false`.
 """
 function certify_monodromy_loop(
-    F,
-    fiber::AbstractVector{<:AbstractVector},
-    loop_waypoints::AbstractVector;
-    complete_proper_fiber::Bool = false,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    min_step::Float64 = 1e-14,
-    initial_step::Float64 = 0.25,
-    save_tubes::Bool = false,
-)
+        F,
+        fiber::AbstractVector{<:AbstractVector},
+        loop_waypoints::AbstractVector;
+        complete_proper_fiber::Bool = false,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        projective::Bool = false,
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14,
+        initial_step::Float64 = 0.25,
+        save_tubes::Bool = false,
+    )
     _check_preconditioner(preconditioner)
     d = length(fiber)
     d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
@@ -406,30 +424,35 @@ function certify_monodromy_loop(
     wps = _normalize_loop_waypoints(loop_waypoints, prob.k)
     segs = _build_segments(wps, prob.k)
     ok_base, base_code, base_boxes = _certify_disjoint_base_fiber(
-        prob, fiber, segs[1].p0_exact; workers, max_precision)
+        prob, fiber, segs[1].p0_exact; workers, max_precision
+    )
     if !ok_base
-        return CertifiedMonodromyLoop(false, base_code, Int[], base_boxes,
-            CertifiedPathResult[], 0, 0, 0)
+        return CertifiedMonodromyLoop(
+            false, base_code, Int[], base_boxes,
+            CertifiedPathResult[], 0, 0, 0
+        )
     end
-    _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs;
+    return _certify_monodromy_loop_compiled(
+        prob, fiber, base_boxes, segs;
         complete_proper_fiber, workers, preconditioner, max_steps, max_precision,
-        min_step, initial_step, save_tubes)
+        min_step, initial_step, save_tubes
+    )
 end
 
 Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
-    prob::_CertifiedProblem,
-    @nospecialize(fiber::AbstractVector{<:AbstractVector}),
-    base_boxes::Vector{CertifiedBox},
-    segs::Vector{_ExactSegment};
-    complete_proper_fiber::Bool = false,
-    workers::Int = Threads.nthreads(:default),
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    min_step::Float64 = 1e-14,
-    initial_step::Float64 = 0.25,
-    save_tubes::Bool = false,
-)
+        prob::_CertifiedProblem,
+        @nospecialize(fiber::AbstractVector{<:AbstractVector}),
+        base_boxes::Vector{CertifiedBox},
+        segs::Vector{_ExactSegment};
+        complete_proper_fiber::Bool = false,
+        workers::Int = Threads.nthreads(:default),
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14,
+        initial_step::Float64 = 0.25,
+        save_tubes::Bool = false,
+    )
     d = length(fiber)
     p0_exact = segs[1].p0_exact
     allow_d_minus_1 = complete_proper_fiber && d >= 2 && !save_tubes
@@ -444,9 +467,11 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
     nw = max(1, min(workers, Threads.nthreads(:default), d))
 
     function _run_one!(ws_w::CertifiedTrackerWorkspace, i::Int)
-        res = _track_certified_path!(ws_w, fiber[i], segs;
+        res = _track_certified_path!(
+            ws_w, fiber[i], segs;
             preconditioner, max_steps, max_precision, min_step, initial_step,
-            save_tubes, start_box_pre = base_boxes[i], cancel = cancel)
+            save_tubes, start_box_pre = base_boxes[i], cancel = cancel
+        )
         path_results[i] = res
         if res.certified
             j = _match_end_box_to_base(ws_w, res.end_box, base_boxes, p0_exact, max_precision)
@@ -470,8 +495,10 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
 
     each_path(_cert_workers(prob, workers, d), d) do ws_w, i
         if allow_d_minus_1 && cancel !== nothing && cancel[]
-            path_results[i] = CertifiedPathResult(false, :cancelled, base_boxes[i], base_boxes[i],
-                0, 0, :cdisk, 53, 0, nothing)
+            path_results[i] = CertifiedPathResult(
+                false, :cancelled, base_boxes[i], base_boxes[i],
+                0, 0, :cdisk, 53, 0, nothing
+            )
             return
         end
         _run_one!(ws_w, i)
@@ -486,11 +513,15 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
     if n_matched == d
         # Verify strict bijection
         if sort(perm) == collect(1:d)
-            return CertifiedMonodromyLoop(true, :certified, perm, base_boxes,
-                path_results, tot_steps, tot_rej, 0)
+            return CertifiedMonodromyLoop(
+                true, :certified, perm, base_boxes,
+                path_results, tot_steps, tot_rej, 0
+            )
         end
-        return CertifiedMonodromyLoop(false, :matching_failed, perm, base_boxes,
-            path_results, tot_steps, tot_rej, 0)
+        return CertifiedMonodromyLoop(
+            false, :matching_failed, perm, base_boxes,
+            path_results, tot_steps, tot_rej, 0
+        )
     elseif allow_d_minus_1 && n_matched == d - 1 && !target_collision[]
         # Sound (d-1)-of-d deduction ONLY if the remaining path was genuinely cancelled
         # (never if it completed and certified to an external or conflicting root!).
@@ -501,16 +532,20 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
             perm[i_rem] = j_rem
             inferred_root = i_rem
             if sort(perm) == collect(1:d)
-                return CertifiedMonodromyLoop(true, :certified, perm, base_boxes,
-                    path_results, tot_steps, tot_rej, inferred_root)
+                return CertifiedMonodromyLoop(
+                    true, :certified, perm, base_boxes,
+                    path_results, tot_steps, tot_rej, inferred_root
+                )
             end
         end
     end
 
     any_path_fail = any(r -> !r.certified && r.return_code !== :cancelled, path_results)
     code = any_path_fail ? :path_failed : :matching_failed
-    CertifiedMonodromyLoop(false, code, perm, base_boxes,
-        path_results, tot_steps, tot_rej, inferred_root)
+    CertifiedMonodromyLoop(
+        false, code, perm, base_boxes,
+        path_results, tot_steps, tot_rej, inferred_root
+    )
 end
 
 ###############################################################################
@@ -518,40 +553,40 @@ end
 ###############################################################################
 
 @inline function _perm_id(d::Int)
-    collect(1:d)
+    return collect(1:d)
 end
 
 @inline function _perm_is_id(p::Vector{Int})
     @inbounds for i in eachindex(p)
         p[i] == i || return false
     end
-    true
+    return true
 end
 
 # Composition (a ∘ b)[i] = a[b[i]]
 @inline function _perm_mul(a::Vector{Int}, b::Vector{Int})
     d = length(a)
     out = Vector{Int}(undef, d)
-    @inbounds for i = 1:d
+    @inbounds for i in 1:d
         out[i] = a[b[i]]
     end
-    out
+    return out
 end
 
 @inline function _perm_inv(a::Vector{Int})
     d = length(a)
     out = Vector{Int}(undef, d)
-    @inbounds for i = 1:d
+    @inbounds for i in 1:d
         out[a[i]] = i
     end
-    out
+    return out
 end
 
 mutable struct _StabLevel
     beta::Int
     gens::Vector{Vector{Int}}
     orbit::Vector{Int}
-    transversal::Dict{Int,Vector{Int}} # ω => u_ω with u_ω[beta] == ω
+    transversal::Dict{Int, Vector{Int}} # ω => u_ω with u_ω[beta] == ω
 end
 
 function _rebuild_orbit!(lvl::_StabLevel, d::Int)
@@ -572,12 +607,12 @@ function _rebuild_orbit!(lvl::_StabLevel, d::Int)
             end
         end
     end
-    lvl
+    return lvl
 end
 
 function _sift_chain(chain::Vector{_StabLevel}, g::Vector{Int})
     cur = g
-    for l = 1:length(chain)
+    for l in 1:length(chain)
         lvl = chain[l]
         ω = cur[lvl.beta]
         u = get(lvl.transversal, ω, nothing)
@@ -585,14 +620,14 @@ function _sift_chain(chain::Vector{_StabLevel}, g::Vector{Int})
         # u[beta] == ω => (u^-1 ∘ cur)[beta] == beta
         cur = _perm_mul(_perm_inv(u), cur)
     end
-    (cur, length(chain) + 1)
+    return (cur, length(chain) + 1)
 end
 
 function _first_moved(g::Vector{Int})
     @inbounds for i in eachindex(g)
         g[i] != i && return i
     end
-    0
+    return 0
 end
 
 # Deterministic Schreier–Sims strong generating set construction (exact BigInt order!)
@@ -617,7 +652,7 @@ function _schreier_sims(d::Int, raw_gens::Vector{Vector{Int}})
     function _insert_gen!(g::Vector{Int}, start_lvl::Int)
         cur = g
         ins_lvl = 0
-        for l = start_lvl:length(chain)
+        for l in start_lvl:length(chain)
             lvl = chain[l]
             ω = cur[lvl.beta]
             u = get(lvl.transversal, ω, nothing)
@@ -631,7 +666,7 @@ function _schreier_sims(d::Int, raw_gens::Vector{Vector{Int}})
         if ins_lvl == 0
             β = _first_moved(cur)
             β == 0 && return 0
-            new_lvl = _StabLevel(β, Vector{Int}[cur], Int[], Dict{Int,Vector{Int}}())
+            new_lvl = _StabLevel(β, Vector{Int}[cur], Int[], Dict{Int, Vector{Int}}())
             _rebuild_orbit!(new_lvl, d)
             push!(chain, new_lvl)
             ins_lvl = length(chain)
@@ -640,13 +675,13 @@ function _schreier_sims(d::Int, raw_gens::Vector{Vector{Int}})
             _rebuild_orbit!(chain[ins_lvl], d)
         end
         # Propagate `cur` (which fixes β_1..β_{ins_lvl-1}) into all shallower levels 1:(ins_lvl-1)
-        for k = 1:(ins_lvl - 1)
+        for k in 1:(ins_lvl - 1)
             if !(cur in chain[k].gens)
                 push!(chain[k].gens, cur)
                 _rebuild_orbit!(chain[k], d)
             end
         end
-        ins_lvl
+        return ins_lvl
     end
 
     # Seed initial generators at level 1
@@ -691,13 +726,13 @@ function _schreier_sims(d::Int, raw_gens::Vector{Vector{Int}})
     for lvl in chain
         ord *= BigInt(length(lvl.orbit))
     end
-    (chain, ord)
+    return (chain, ord)
 end
 
 function _perm_orbits(d::Int, gens::Vector{Vector{Int}})
     visited = falses(d)
     orbs = Vector{Int}[]
-    for start = 1:d
+    for start in 1:d
         visited[start] && continue
         orb = Int[start]
         visited[start] = true
@@ -716,7 +751,7 @@ function _perm_orbits(d::Int, gens::Vector{Vector{Int}})
         sort!(orb)
         push!(orbs, orb)
     end
-    orbs
+    return orbs
 end
 
 # Atkinson's O(d^2 |S|) algorithm for all minimal nontrivial block systems of a transitive group
@@ -726,9 +761,11 @@ function _atkinson_minimal_blocks(d::Int, gens::Vector{Vector{Int}})
     seen_sys = Set{Vector{Vector{Int}}}()
 
     parent = Vector{Int}(undef, d)
-    queue = Tuple{Int,Int}[]
-    for ω = 2:d
-        for i = 1:d; parent[i] = i; end
+    queue = Tuple{Int, Int}[]
+    for ω in 2:d
+        for i in 1:d
+            parent[i] = i
+        end
         empty!(queue)
         parent[ω] = 1
         push!(queue, (1, ω))
@@ -749,8 +786,8 @@ function _atkinson_minimal_blocks(d::Int, gens::Vector{Vector{Int}})
             end
         end
         if 1 < nclasses < d
-            buckets = Dict{Int,Vector{Int}}()
-            for i = 1:d
+            buckets = Dict{Int, Vector{Int}}()
+            for i in 1:d
                 push!(get!(buckets, uf_find(parent, i), Int[]), i)
             end
             sys = sort!([sort!(v) for v in values(buckets)]; by = first)
@@ -776,7 +813,7 @@ function _atkinson_minimal_blocks(d::Int, gens::Vector{Vector{Int}})
                 cmap[x] == c0 || return false
             end
         end
-        true
+        return true
     end
 
     minimal = Vector{Vector{Vector{Int}}}()
@@ -792,7 +829,7 @@ function _atkinson_minimal_blocks(d::Int, gens::Vector{Vector{Int}})
         is_min && push!(minimal, s)
     end
     sort!(minimal; by = s -> (length(s[1]), s))
-    minimal
+    return minimal
 end
 
 """
@@ -833,14 +870,16 @@ function _in_group(π, G)
         seen[x] = true
     end
     rem, _ = _sift_chain(G.chain, p)
-    _perm_is_id(rem)
+    return _perm_is_id(rem)
 end
 
 function Base.show(io::IO, G::CertifiedMonodromyGroup)
-    print(io, "CertifiedMonodromyGroup(certified=", G.certified,
+    return print(
+        io, "CertifiedMonodromyGroup(certified=", G.certified,
         ", degree=", G.degree, ", order=", G.order,
         ", transitive=", G.transitive, ", primitive=", G.primitive,
-        ", gens=", length(G.generators), ")")
+        ", gens=", length(G.generators), ")"
+    )
 end
 
 function _build_certified_group(d::Int, perms::Vector{Vector{Int}}, loops::Vector{CertifiedMonodromyLoop}, ok::Bool)
@@ -849,7 +888,7 @@ function _build_certified_group(d::Int, perms::Vector{Vector{Int}}, loops::Vecto
     trans = length(orbs) == 1
     mblocks = trans ? _atkinson_minimal_blocks(d, perms) : Vector{Vector{Vector{Int}}}()
     prim = trans && isempty(mblocks)
-    CertifiedMonodromyGroup(ok, d, perms, chain, ord, orbs, trans, prim, mblocks, loops)
+    return CertifiedMonodromyGroup(ok, d, perms, chain, ord, orbs, trans, prim, mblocks, loops)
 end
 
 """
@@ -861,21 +900,21 @@ Certify a subgroup of the monodromy/Galois group by certifying each closed loop 
 and running exact Schreier–Sims + Atkinson block analysis.
 """
 function certify_monodromy_group(
-    F,
-    fiber::AbstractVector{<:AbstractVector},
-    loops::AbstractVector;
-    checkpoints::Union{Nothing,_CheckpointDestination} = nothing,
-    checkpoint_revision::Int = 1,
-    complete_proper_fiber::Bool = false,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    min_step::Float64 = 1e-14,
-    initial_step::Float64 = 0.25,
-    save_tubes::Bool = false,
-)
+        F,
+        fiber::AbstractVector{<:AbstractVector},
+        loops::AbstractVector;
+        checkpoints::Union{Nothing, _CheckpointDestination} = nothing,
+        checkpoint_revision::Int = 1,
+        complete_proper_fiber::Bool = false,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        projective::Bool = false,
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        min_step::Float64 = 1.0e-14,
+        initial_step::Float64 = 0.25,
+        save_tubes::Bool = false,
+    )
     d = length(fiber)
     d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
     isempty(loops) && return _build_certified_group(d, Vector{Int}[], CertifiedMonodromyLoop[], true)
@@ -886,24 +925,32 @@ function certify_monodromy_group(
     all_segs = [_build_segments(wps, prob.k) for wps in norm_loops]
     p0_exact = all_segs[1][1].p0_exact
     for (li, segs) in enumerate(all_segs)
-        _is_same_waypoint(segs[1].p0_exact, p0_exact) || throw(ArgumentError(
-            "loop $li does not start at the same base parameter as loop 1"))
+        _is_same_waypoint(segs[1].p0_exact, p0_exact) || throw(
+            ArgumentError(
+                "loop $li does not start at the same base parameter as loop 1"
+            )
+        )
     end
 
     # Prove base fiber pairwise disjoint ONCE across all loops
     ok_base, base_code, base_boxes = _certify_disjoint_base_fiber(
-        prob, fiber, p0_exact; workers, max_precision)
+        prob, fiber, p0_exact; workers, max_precision
+    )
     if !ok_base
-        bad_loop = CertifiedMonodromyLoop(false, base_code, Int[], base_boxes,
-            CertifiedPathResult[], 0, 0, 0)
+        bad_loop = CertifiedMonodromyLoop(
+            false, base_code, Int[], base_boxes,
+            CertifiedPathResult[], 0, 0, 0
+        )
         return _build_certified_group(d, Vector{Int}[], [bad_loop], false)
     end
 
     loop_results = Vector{CertifiedMonodromyLoop}(undef, length(all_segs))
     perms = Vector{Int}[]
     all_ok = true
-    settings = (; complete_proper_fiber, preconditioner, max_steps, max_precision,
-        min_step, initial_step, save_tubes)
+    settings = (;
+        complete_proper_fiber, preconditioner, max_steps, max_precision,
+        min_step, initial_step, save_tubes,
+    )
     problem_id = isnothing(checkpoints) ? nothing :
         _checkpoint_hash((_checkpoint_hash(_extract_modelkit_system(F)), fiber, projective, settings))
     ws = isnothing(checkpoints) ? nothing : CertifiedTrackerWorkspace(prob)
@@ -924,11 +971,13 @@ function certify_monodromy_group(
                     j = _match_end_box_to_base(ws, path.end_box, base_boxes, p0_exact, max_precision)
                     j == loop.permutation[i] || return false
                 end
-                true
+                return true
             end
             lr = try
-                c = checkpoint!(run, checkpoints, :certified_loop, (problem_id, norm_loops[li]);
-                    validate, revision = checkpoint_revision)
+                c = checkpoint!(
+                    run, checkpoints, :certified_loop, (problem_id, norm_loops[li]);
+                    validate, revision = checkpoint_revision
+                )
                 checkpoint_value(c)
             catch err
                 # Preserve the ordinary failure result, but never save a failed loop.
@@ -943,7 +992,7 @@ function certify_monodromy_group(
             all_ok = false
         end
     end
-    _build_certified_group(d, perms, loop_results, all_ok)
+    return _build_certified_group(d, perms, loop_results, all_ok)
 end
 
 ###############################################################################
@@ -979,17 +1028,17 @@ end
         return a
     end
     t_dd = is_end ? seg.t1 : seg.t0
-    ModelKit._arb_from_dd_exact(t_dd, prec)
+    return ModelKit._arb_from_dd_exact(t_dd, prec)
 end
 
 # Compute a tight, rigorous Arb enclosure of `τ ∈ [(t_lo - t0)/h, (t_hi - t0)/h]` at precision `prec`.
 # Uses `(a_lo + b_hi)/2 ± (b_hi - a_lo)/2` (NEVER `Arblib.union!`, which over-inflates!).
 @noinline function _subinterval_tau_arb(
-    seg::CertifiedTubeSegment,
-    t_lo::Arblib.Arb,
-    t_hi::Arblib.Arb,
-    prec::Int,
-)
+        seg::CertifiedTubeSegment,
+        t_lo::Arblib.Arb,
+        t_hi::Arblib.Arb,
+        prec::Int,
+    )
     t0_a = _seg_endpoint_arb(seg, false, prec)
     t1_a = _seg_endpoint_arb(seg, true, prec)
     (Bool(Arblib.ge(t_lo, t0_a)) && Bool(Arblib.le(t_hi, t1_a)) && Bool(Arblib.le(t_lo, t_hi))) ||
@@ -1021,18 +1070,18 @@ end
     half_m = Arblib.Mag()
     Arblib.get!(half_m, half_arb)
     Arblib.add_error!(mid_arb, half_m)
-    mid_arb
+    return mid_arb
 end
 
 # Rigorously enclose coordinate `coord` (mapped to affine chart 0) of a Disk tube segment
 # over exact Arb sub-interval `[t_lo, t_hi] ⊆ [seg.t0, seg.t1]` as a `CDisk`.
 function _enclose_tube_subinterval_disk(
-    seg::CertifiedTubeSegment,
-    t_lo::Arblib.Arb,
-    t_hi::Arblib.Arb,
-    coord::Int,
-    prec::Int,
-)
+        seg::CertifiedTubeSegment,
+        t_lo::Arblib.Arb,
+        t_hi::Arblib.Arb,
+        coord::Int,
+        prec::Int,
+    )
     n = length(seg.tm)
     τ_arb = _subinterval_tau_arb(seg, t_lo, t_hi, prec)
     τ_mid = Float64(Arblib.midref(τ_arb))
@@ -1044,24 +1093,24 @@ function _enclose_tube_subinterval_disk(
         return CDisk(p_disk.m, up(p_disk.r + seg.tube_radius[coord]))
     end
     disks = Vector{CDisk}(undef, n)
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         pk = eval_tm_at(seg.tm[k], τ_disk)
         disks[k] = CDisk(pk.m, up(pk.r + seg.tube_radius[k]))
     end
     mapped = _map_chart_disks(disks, seg.chart, 0)
-    mapped[coord]
+    return mapped[coord]
 end
 
 # Rigorously enclose coordinate `coord` (mapped to affine chart 0) of any tube segment
 # over exact Arb sub-interval `[t_lo, t_hi]` as an `Acb` at full precision `prec` (never
 # downcasts Arb tubes to Float64, preserving arbitrary-precision strand separation!).
 @noinline function _enclose_tube_subinterval_arb(
-    seg::CertifiedTubeSegment,
-    t_lo::Arblib.Arb,
-    t_hi::Arblib.Arb,
-    coord::Int,
-    prec::Int,
-)
+        seg::CertifiedTubeSegment,
+        t_lo::Arblib.Arb,
+        t_hi::Arblib.Arb,
+        coord::Int,
+        prec::Int,
+    )
     if seg.tm_arb === nothing
         d_out = _enclose_tube_subinterval_disk(seg, t_lo, t_hi, coord, prec)
         return ModelKit._acb_from_exact(d_out, prec)
@@ -1077,9 +1126,13 @@ end
         Arblib.add_error!(v, r_a[coord])
         return v
     end
-    vals = Acb[let v = eval_tm_at(tm_a[k], τ_a); Arblib.add_error!(v, r_a[k]); v end for k = 1:n]
+    vals = Acb[
+        let v = eval_tm_at(tm_a[k], τ_a)
+            Arblib.add_error!(v, r_a[k]); v
+        end for k in 1:n
+    ]
     mapped = _map_chart_arb(vals, seg.chart, 0)
-    mapped[coord]
+    return mapped[coord]
 end
 
 @inline function _check_disks_separated(ei::CDisk, ej::CDisk)
@@ -1095,7 +1148,7 @@ end
     elseif im_j + up(ej.r + 2 * BALL_U * abs(im_j)) < im_i - up(ei.r + 2 * BALL_U * abs(im_i))
         return (:imag, :gt)
     end
-    (:none, :none)
+    return (:none, :none)
 end
 
 @noinline function _check_acb_separated(ei::Acb, ej::Acb)
@@ -1112,13 +1165,13 @@ end
     elseif Bool(Arblib.gt(im_i, im_j))
         return (:imag, :gt)
     end
-    (:none, :none)
+    return (:none, :none)
 end
 
 function _tube_pair_precision(
-    segs_i::Vector{CertifiedTubeSegment},
-    segs_j::Vector{CertifiedTubeSegment},
-)
+        segs_i::Vector{CertifiedTubeSegment},
+        segs_j::Vector{CertifiedTubeSegment},
+    )
     prec = 128
     for s in segs_i
         s.t0_arb !== nothing && (prec = max(prec, precision(s.t0_arb)))
@@ -1130,23 +1183,23 @@ function _tube_pair_precision(
         s.t1_arb !== nothing && (prec = max(prec, precision(s.t1_arb)))
         s.tm_arb !== nothing && (prec = max(prec, precision(s.tm_arb[1].c0)))
     end
-    prec
+    return prec
 end
 
 # Shared exact-Arb binary bisection finding the largest certified separation subinterval
 # `[t_cur, t_hi]` within overlapping tube segments `(si, sj)` (mutates `t_hi` in place).
 function _bisect_strand_separation!(
-    si::CertifiedTubeSegment,
-    sj::CertifiedTubeSegment,
-    t_cur::Arblib.Arb,
-    t_hi::Arblib.Arb,
-    t_mid::Arblib.Arb,
-    coordinate::Int,
-    prec::Int,
-    max_bisections::Int,
-)
+        si::CertifiedTubeSegment,
+        sj::CertifiedTubeSegment,
+        t_cur::Arblib.Arb,
+        t_hi::Arblib.Arb,
+        t_mid::Arblib.Arb,
+        coordinate::Int,
+        prec::Int,
+        max_bisections::Int,
+    )
     use_arb = (si.tm_arb !== nothing) || (sj.tm_arb !== nothing)
-    for _ = 0:max_bisections
+    for _ in 0:max_bisections
         ax, ord = if use_arb
             _check_acb_separated(
                 _enclose_tube_subinterval_arb(si, t_cur, t_hi, coordinate, prec),
@@ -1165,7 +1218,7 @@ function _bisect_strand_separation!(
         (Bool(Arblib.le(t_mid, t_cur)) || Bool(Arblib.ge(t_mid, t_hi))) && break
         Arblib.set!(t_hi, t_mid)
     end
-    (false, :none, :none)
+    return (false, :none, :none)
 end
 
 """
@@ -1178,15 +1231,15 @@ zero re-tracking) over which strands `i` and `j` are strictly ordered along `Re`
 coordinate `coordinate`.
 """
 function separate_pair_at(
-    res_i::CertifiedPathResult,
-    res_j::CertifiedPathResult,
-    piece::Int,
-    t::Real;
-    strand_a::Int = 1,
-    strand_b::Int = 2,
-    coordinate::Int = 1,
-    max_bisections::Int = 50,
-)
+        res_i::CertifiedPathResult,
+        res_j::CertifiedPathResult,
+        piece::Int,
+        t::Real;
+        strand_a::Int = 1,
+        strand_b::Int = 2,
+        coordinate::Int = 1,
+        max_bisections::Int = 50,
+    )
     (res_i.tubes !== nothing && res_j.tubes !== nothing) ||
         throw(ArgumentError("separate_strands requires paths tracked with `save_tubes = true`"))
     segs_i = res_i.tubes[piece]
@@ -1209,17 +1262,22 @@ function separate_pair_at(
         throw(ArgumentError("t must lie in [0, 1], got $t"))
 
     ki = 1; nsi = length(segs_i)
-    while ki < nsi && Bool(Arblib.ge(t_cur, t1_i[ki])); ki += 1; end
+    while ki < nsi && Bool(Arblib.ge(t_cur, t1_i[ki]))
+        ki += 1
+    end
     kj = 1; nsj = length(segs_j)
-    while kj < nsj && Bool(Arblib.ge(t_cur, t1_j[kj])); kj += 1; end
+    while kj < nsj && Bool(Arblib.ge(t_cur, t1_j[kj]))
+        kj += 1
+    end
     t_hi = Arblib.Arb(prec = prec)
     Arblib.set!(t_hi, Bool(Arblib.le(t1_i[ki], t1_j[kj])) ? t1_i[ki] : t1_j[kj])
     Bool(Arblib.gt(t_hi, one_a)) && Arblib.set!(t_hi, one_a)
     t_mid = Arblib.Arb(prec = prec)
     found, ax, ord = _bisect_strand_separation!(
-        segs_i[ki], segs_j[kj], t_cur, t_hi, t_mid, coordinate, prec, max_bisections)
+        segs_i[ki], segs_j[kj], t_cur, t_hi, t_mid, coordinate, prec, max_bisections
+    )
     t_hi_f = Bool(Arblib.ge(t_hi, one_a)) ? 1.0 : Float64(t_hi)
-    StrandSeparation(found, piece, Float64(t_cur), t_hi_f, strand_a, strand_b, ax, ord)
+    return StrandSeparation(found, piece, Float64(t_cur), t_hi_f, strand_a, strand_b, ax, ord)
 end
 
 """
@@ -1233,26 +1291,26 @@ skipping sub-ULP segments) and coalesces consecutive identical `(axis, order)` s
 Evaluates only the saved `TaylorModel3` tubes (zero re-tracking).
 """
 function separate_strands(
-    loop::CertifiedMonodromyLoop;
-    coordinate::Int = 1,
-    max_bisections::Int = 50,
-)
-    separate_strands(loop.path_results; coordinate, max_bisections)
+        loop::CertifiedMonodromyLoop;
+        coordinate::Int = 1,
+        max_bisections::Int = 50,
+    )
+    return separate_strands(loop.path_results; coordinate, max_bisections)
 end
 
 function separate_strands(
-    paths::AbstractVector{CertifiedPathResult};
-    coordinate::Int = 1,
-    max_bisections::Int = 50,
-)
+        paths::AbstractVector{CertifiedPathResult};
+        coordinate::Int = 1,
+        max_bisections::Int = 50,
+    )
     d = length(paths)
     d >= 2 || return StrandSeparation[]
     all(p -> p.certified && p.tubes !== nothing, paths) ||
         throw(ArgumentError("separate_strands requires all paths to be certified with `save_tubes = true`"))
     npieces = length(paths[1].tubes)
     events = StrandSeparation[]
-    for piece = 1:npieces
-        for i = 1:(d - 1), j = (i + 1):d
+    for piece in 1:npieces
+        for i in 1:(d - 1), j in (i + 1):d
             segs_i = paths[i].tubes[piece]
             segs_j = paths[j].tubes[piece]
             prec = _tube_pair_precision(segs_i, segs_j)
@@ -1265,8 +1323,12 @@ function separate_strands(
             ki = 1; nsi = length(segs_i)
             kj = 1; nsj = length(segs_j)
             while Bool(Arblib.lt(t_cur, one_a))
-                while ki < nsi && Bool(Arblib.ge(t_cur, t1_i[ki])); ki += 1; end
-                while kj < nsj && Bool(Arblib.ge(t_cur, t1_j[kj])); kj += 1; end
+                while ki < nsi && Bool(Arblib.ge(t_cur, t1_i[ki]))
+                    ki += 1
+                end
+                while kj < nsj && Bool(Arblib.ge(t_cur, t1_j[kj]))
+                    kj += 1
+                end
                 Arblib.set!(t_hi, Bool(Arblib.le(t1_i[ki], t1_j[kj])) ? t1_i[ki] : t1_j[kj])
                 Bool(Arblib.gt(t_hi, one_a)) && Arblib.set!(t_hi, one_a)
                 if !Bool(Arblib.gt(t_hi, t_cur))
@@ -1274,14 +1336,15 @@ function separate_strands(
                     break
                 end
                 found, ax_out, ord_out = _bisect_strand_separation!(
-                    segs_i[ki], segs_j[kj], t_cur, t_hi, t_mid, coordinate, prec, max_bisections)
+                    segs_i[ki], segs_j[kj], t_cur, t_hi, t_mid, coordinate, prec, max_bisections
+                )
                 t_lo_f = Float64(t_cur)
                 t_hi_f = Bool(Arblib.ge(t_hi, one_a)) ? 1.0 : Float64(t_hi)
                 if found && !isempty(events)
                     prev = events[end]
                     if prev.certified && prev.piece == piece &&
-                       prev.strand_a == i && prev.strand_b == j &&
-                       prev.axis === ax_out && prev.order === ord_out
+                            prev.strand_a == i && prev.strand_b == j &&
+                            prev.axis === ax_out && prev.order === ord_out
                         events[end] = StrandSeparation(true, piece, prev.t_start, t_hi_f, i, j, ax_out, ord_out)
                     else
                         push!(events, StrandSeparation(true, piece, t_lo_f, t_hi_f, i, j, ax_out, ord_out))
@@ -1294,7 +1357,7 @@ function separate_strands(
             end
         end
     end
-    events
+    return events
 end
 
 ###############################################################################
@@ -1319,20 +1382,22 @@ Mathematically honest result of the certified parallel-slice trace test
 struct CertifiedTraceResult
     status::Symbol
     defect_enclosure::Vector{CDisk}
-    defect_arb::Union{Nothing,Vector{Acb}}
+    defect_arb::Union{Nothing, Vector{Acb}}
     defect_lower_bound::Float64
     defect_upper_bound::Float64
     certified_paths::Int
     total_paths::Int
-    bezout_bound::Union{Nothing,BigInt}
+    bezout_bound::Union{Nothing, BigInt}
 end
 
 function Base.show(io::IO, r::CertifiedTraceResult)
-    print(io, "CertifiedTraceResult(status=:", r.status,
+    print(
+        io, "CertifiedTraceResult(status=:", r.status,
         ", defect∈[", r.defect_lower_bound, ", ", r.defect_upper_bound, "]",
-        ", paths=", r.certified_paths, "/", r.total_paths)
+        ", paths=", r.certified_paths, "/", r.total_paths
+    )
     r.bezout_bound !== nothing && print(io, ", bezout=", r.bezout_bound)
-    print(io, ")")
+    return print(io, ")")
 end
 
 # Compute deterministic Bézout bound ∏ d_i for a square polynomial system (or nothing if non-polynomial)
@@ -1341,7 +1406,7 @@ function _bezout_bound(F_sys::ModelKit.System)
     (m == n && ModelKit.is_polynomial(F_sys)) || return nothing
     degs = ModelKit.degrees(F_sys)
     any(d -> d < 0, degs) && return nothing
-    prod(BigInt(d) for d in degs; init = BigInt(1))
+    return prod(BigInt(d) for d in degs; init = BigInt(1))
 end
 
 # Convert any finite scalar (Float64, Float64x2, Rational, Integer, BigFloat, Complex) to
@@ -1352,22 +1417,22 @@ end
     x isa Integer && return Rational{BigInt}(BigInt(x), BigInt(1))
     x isa Float64x2 && return Rational{BigInt}(x._limbs[1]) + Rational{BigInt}(x._limbs[2])
     x isa AbstractFloat && return Rational{BigInt}(x)
-    Rational{BigInt}(BigFloat(x))
+    return Rational{BigInt}(BigFloat(x))
 end
 @inline function _to_exact_complex_rat(z::Number)
-    Complex{Rational{BigInt}}(_to_exact_real_rat(real(z)), _to_exact_real_rat(imag(z)))
+    return Complex{Rational{BigInt}}(_to_exact_real_rat(real(z)), _to_exact_real_rat(imag(z)))
 end
 
 # Rigorous enclosure of asymmetric affine trace slope difference:
 #   Δ_slope(S) = (s(δ₁) - s(0)) / δ₁ - (s(δ₂) - s(0)) / δ₂,   s(δ) = ∑_{x ∈ S} x(δ)
 # Computed at 128+ bit Arb precision so cancellation never masks a genuine missing root!
 function _compute_asymmetric_trace_defect(
-    boxes0::Vector{CertifiedBox},
-    boxes1::Vector{CertifiedBox},
-    boxes2::Vector{CertifiedBox},
-    δ1::Number,
-    δ2::Number,
-)
+        boxes0::Vector{CertifiedBox},
+        boxes1::Vector{CertifiedBox},
+        boxes2::Vector{CertifiedBox},
+        δ1::Number,
+        δ2::Number,
+    )
     d = length(boxes0)
     n = length(boxes0[1].center)
     prec = 128
@@ -1377,14 +1442,14 @@ function _compute_asymmetric_trace_defect(
         end
     end
 
-    s0 = [Acb(prec = prec) for _ = 1:n]
-    s1 = [Acb(prec = prec) for _ = 1:n]
-    s2 = [Acb(prec = prec) for _ = 1:n]
-    for j = 1:d
+    s0 = [Acb(prec = prec) for _ in 1:n]
+    s1 = [Acb(prec = prec) for _ in 1:n]
+    s2 = [Acb(prec = prec) for _ in 1:n]
+    for j in 1:d
         e0, _ = _box_as_arb(boxes0[j], prec); e0 = _map_chart_arb(e0, boxes0[j].chart, 0)
         e1, _ = _box_as_arb(boxes1[j], prec); e1 = _map_chart_arb(e1, boxes1[j].chart, 0)
         e2, _ = _box_as_arb(boxes2[j], prec); e2 = _map_chart_arb(e2, boxes2[j].chart, 0)
-        for i = 1:n
+        for i in 1:n
             Arblib.add!(s0[i], s0[i], e0[i])
             Arblib.add!(s1[i], s1[i], e1[i])
             Arblib.add!(s2[i], s2[i], e2[i])
@@ -1407,7 +1472,7 @@ function _compute_asymmetric_trace_defect(
     ub_arf = Arblib.Arf(prec = prec)
     proven_nonzero = false
 
-    for i = 1:n
+    for i in 1:n
         Arblib.sub!(tmp1, s1[i], s0[i])
         Arblib.mul!(tmp1, tmp1, inv_δ1)
         Arblib.sub!(tmp2, s2[i], s0[i])
@@ -1427,7 +1492,7 @@ function _compute_asymmetric_trace_defect(
         ubi > max_ub && (max_ub = ubi)
         defect_cd[i] = outer_ball(Δi)
     end
-    (proven_nonzero, defect_cd, defect_arb, max_lb, max_ub)
+    return (proven_nonzero, defect_cd, defect_arb, max_lb, max_ub)
 end
 
 # Keep the original label order even when transport to the other slice fails.
@@ -1446,15 +1511,16 @@ function _certified_partition_traces(base, r1, r2; indices = eachindex(base), mo
         valid[j] = r1[i].certified && r2[i].certified
         first[j], second[j] = r1[i].end_box, r2[i].end_box
     end
-    _CertifiedPartitionTraces(base, first, second, valid, moved + 2length(indices))
+    return _CertifiedPartitionTraces(base, first, second, valid, moved + 2length(indices))
 end
 
 function _certified_trace_verdict(t::_CertifiedPartitionTraces, group, δ1, δ2, tol)
     all(j -> t.valid[j], group) || return (:inconclusive, NaN)
     nonzero, _, _, lb, ub = _compute_asymmetric_trace_defect(
-        t.base[group], t.first[group], t.second[group], δ1, δ2)
+        t.base[group], t.first[group], t.second[group], δ1, δ2
+    )
     nonzero && return (:certified_incomplete, lb)
-    (ub < tol ? :heuristic_complete : :inconclusive, ub)
+    return (ub < tol ? :heuristic_complete : :inconclusive, ub)
 end
 
 # Construct both translations in exact arithmetic so that they remain
@@ -1466,15 +1532,19 @@ function _certified_trace_parameters(p, b_indices, scale, δ1, δ2, rng)
         p1[j] = p[j] + δ1 * d
         p2[j] = p[j] + δ2 * d
     end
-    p1, p2
+    return p1, p2
 end
 
 function _certified_trace_moves(prob, points, boxes, p, p1, p2, workers)
-    r1 = _certify_paths_compiled(prob, points, [_make_exact_segment(p, p1)];
-        workers, start_boxes = boxes)
-    r2 = _certify_paths_compiled(prob, points, [_make_exact_segment(p, p2)];
-        workers, start_boxes = boxes)
-    r1, r2
+    r1 = _certify_paths_compiled(
+        prob, points, [_make_exact_segment(p, p1)];
+        workers, start_boxes = boxes
+    )
+    r2 = _certify_paths_compiled(
+        prob, points, [_make_exact_segment(p, p2)];
+        workers, start_boxes = boxes
+    )
+    return r1, r2
 end
 
 function _certified_tilted_traces(prob, points, boxes, p, b_indices, scale, δ1, δ2, seed, workers)
@@ -1486,8 +1556,10 @@ function _certified_tilted_traces(prob, points, boxes, p, b_indices, scale, δ1,
     # This changes the orientation without a long trip to a distant fiber.
     target = _subspace_to_params(L)
     q = Any[(3 * p[j] + _to_exact_complex_rat(target[j])) / 4 for j in eachindex(p)]
-    moved = _certify_paths_compiled(prob, points, [_make_exact_segment(p, q)];
-        workers, start_boxes = boxes)
+    moved = _certify_paths_compiled(
+        prob, points, [_make_exact_segment(p, q)];
+        workers, start_boxes = boxes
+    )
     indices = findall(r -> r.certified, moved)
     base = CertifiedBox[r.end_box for r in moved]
     isempty(indices) && return _CertifiedPartitionTraces(base, base, base, falses(length(base)), length(base))
@@ -1499,7 +1571,7 @@ function _certified_tilted_traces(prob, points, boxes, p, b_indices, scale, δ1,
     qscale = max(1.0, LinearAlgebra.norm(ComplexF64.(view(q, b_indices))))
     q1, q2 = _certified_trace_parameters(q, b_indices, qscale, δ1, δ2, rng)
     r1, r2 = _certified_trace_moves(prob, xs, starts, q, q1, q2, workers)
-    _certified_partition_traces(base, r1, r2; indices, moved = length(points))
+    return _certified_partition_traces(base, r1, r2; indices, moved = length(points))
 end
 
 """
@@ -1552,27 +1624,27 @@ function _is_parallel_affine_slice_family(sys::ModelKit.System, direction::Abstr
             any(v -> v.expr_id in var_ids, ModelKit.variables(da)) && return false
         end
     end
-    true
+    return true
 end
 
 function certify_parallel_trace(
-    F,
-    subset::AbstractVector{<:AbstractVector},
-    p0::AbstractVector,
-    direction::AbstractVector;
-    δ1::Number = 0.13 + 0.17im,
-    δ2::Number = -0.19 + 0.11im,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    assume_valid_pencil::Bool = false,
-)
+        F,
+        subset::AbstractVector{<:AbstractVector},
+        p0::AbstractVector,
+        direction::AbstractVector;
+        δ1::Number = 0.13 + 0.17im,
+        δ2::Number = -0.19 + 0.11im,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        projective::Bool = false,
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+        assume_valid_pencil::Bool = false,
+    )
     d = length(subset)
     d >= 1 || throw(ArgumentError("subset must contain at least one root"))
     δ1_f = ComplexF64(δ1); δ2_f = ComplexF64(δ2)
-    (abs(δ1_f) > 0 && abs(δ2_f) > 0 && abs(δ1_f - δ2_f) > 0 && abs(δ1_f + δ2_f) > 1e-6 * max(abs(δ1_f), abs(δ2_f))) ||
+    (abs(δ1_f) > 0 && abs(δ2_f) > 0 && abs(δ1_f - δ2_f) > 0 && abs(δ1_f + δ2_f) > 1.0e-6 * max(abs(δ1_f), abs(δ2_f))) ||
         throw(ArgumentError("δ1 and δ2 must be distinct, nonzero, and asymmetric (δ1 + δ2 ≠ 0)"))
     prob = _prepare_certified_problem(F; projective = projective)
     k = prob.k
@@ -1584,11 +1656,11 @@ function certify_parallel_trace(
     # escalates to 128+ bit Arb!
     δ1_rat = _to_exact_complex_rat(δ1)
     δ2_rat = _to_exact_complex_rat(δ2)
-    p0_rat = Complex{Rational{BigInt}}[_to_exact_complex_rat(p0[j]) for j = 1:k]
-    dir_rat = Complex{Rational{BigInt}}[_to_exact_complex_rat(direction[j]) for j = 1:k]
-    p0_ex = Any[p0_rat[j] for j = 1:k]
-    p1_ex = Any[p0_rat[j] + δ1_rat * dir_rat[j] for j = 1:k]
-    p2_ex = Any[p0_rat[j] + δ2_rat * dir_rat[j] for j = 1:k]
+    p0_rat = Complex{Rational{BigInt}}[_to_exact_complex_rat(p0[j]) for j in 1:k]
+    dir_rat = Complex{Rational{BigInt}}[_to_exact_complex_rat(direction[j]) for j in 1:k]
+    p0_ex = Any[p0_rat[j] for j in 1:k]
+    p1_ex = Any[p0_rat[j] + δ1_rat * dir_rat[j] for j in 1:k]
+    p2_ex = Any[p0_rat[j] + δ2_rat * dir_rat[j] for j in 1:k]
 
     # 1. Prove all d base solutions are certified and pairwise disjoint!
     ok_base, _, boxes0 = _certify_disjoint_base_fiber(prob, subset, p0_ex; workers, max_precision)
@@ -1599,17 +1671,23 @@ function certify_parallel_trace(
 
     # 2. Deterministic global root-count saturation (ONLY source of `:certified_complete`!)
     if bez !== nothing && BigInt(d) == bez
-        return CertifiedTraceResult(:certified_complete, zeros(CDisk, prob.n), nothing,
-            0.0, 0.0, 0, 0, bez)
+        return CertifiedTraceResult(
+            :certified_complete, zeros(CDisk, prob.n), nothing,
+            0.0, 0.0, 0, 0, bez
+        )
     end
 
     # 3. Track all d roots along 0 -> δ1 and 0 -> δ2 with certified polydisk tracker
     seg1 = _ExactSegment[_make_exact_segment(p0_ex, p1_ex)]
     seg2 = _ExactSegment[_make_exact_segment(p0_ex, p2_ex)]
-    res1 = _certify_paths_compiled(prob, subset, seg1;
-        workers, preconditioner, max_steps, max_precision, start_boxes = boxes0)
-    res2 = _certify_paths_compiled(prob, subset, seg2;
-        workers, preconditioner, max_steps, max_precision, start_boxes = boxes0)
+    res1 = _certify_paths_compiled(
+        prob, subset, seg1;
+        workers, preconditioner, max_steps, max_precision, start_boxes = boxes0
+    )
+    res2 = _certify_paths_compiled(
+        prob, subset, seg2;
+        workers, preconditioner, max_steps, max_precision, start_boxes = boxes0
+    )
     n_cert = count(r -> r.certified, res1) + count(r -> r.certified, res2)
     if n_cert < 2 * d
         return CertifiedTraceResult(:inconclusive, CDisk[], nothing, 0.0, Inf, n_cert, 2 * d, bez)
@@ -1618,7 +1696,8 @@ function certify_parallel_trace(
     boxes1 = CertifiedBox[r.end_box for r in res1]
     boxes2 = CertifiedBox[r.end_box for r in res2]
     proven_nonzero, def_cd, def_arb, lb, ub = _compute_asymmetric_trace_defect(
-        boxes0, boxes1, boxes2, δ1_rat, δ2_rat)
+        boxes0, boxes1, boxes2, δ1_rat, δ2_rat
+    )
 
     valid_slice = assume_valid_pencil || _is_parallel_affine_slice_family(prob.charts[1].sys_exact, direction)
     status = if proven_nonzero
@@ -1626,23 +1705,23 @@ function certify_parallel_trace(
     else
         valid_slice ? :heuristic_complete : :inconclusive
     end
-    CertifiedTraceResult(status, def_cd, def_arb, lb, ub, n_cert, 2 * d, bez)
+    return CertifiedTraceResult(status, def_cd, def_arb, lb, ub, n_cert, 2 * d, bez)
 end
 
 # Convenience overload for `LinearSubspace` slices: shifts `b -> b + δ * v_b` in `A x = b`.
 function certify_parallel_trace(
-    F_orig,
-    subset::AbstractVector{<:AbstractVector},
-    L0::LinearSubspace;
-    direction::Union{Nothing,AbstractVector} = nothing,
-    δ1::Number = 0.13 + 0.17im,
-    δ2::Number = -0.19 + 0.11im,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-)
+        F_orig,
+        subset::AbstractVector{<:AbstractVector},
+        L0::LinearSubspace;
+        direction::Union{Nothing, AbstractVector} = nothing,
+        δ1::Number = 0.13 + 0.17im,
+        δ2::Number = -0.19 + 0.11im,
+        threading::Bool = true, workers::Int = _default_workers(threading),
+        projective::Bool = false,
+        preconditioner::Symbol = :taylor1,
+        max_steps::Int = 50_000,
+        max_precision::Int = 1024,
+    )
     c = codim(L0)
     n = ambient_dim(L0)
     F_slice = _build_slice_system(F_orig, c)
@@ -1651,7 +1730,7 @@ function certify_parallel_trace(
     dir_b = if direction === nothing
         # Deterministic complex generic direction in b-space (never purely real/axis-aligned)
         rng = Random.Xoshiro(0x9e3779b97f4a7c15)
-        ComplexF64[b_scale * cis(2π * rand(rng)) for _ = 1:c]
+        ComplexF64[b_scale * cis(2π * rand(rng)) for _ in 1:c]
     else
         length(direction) == c || throw(DimensionMismatch("expected slice direction of length $c"))
         ComplexF64.(direction)
@@ -1661,6 +1740,8 @@ function certify_parallel_trace(
     @inbounds for (k, idx) in enumerate(b_indices)
         full_dir[idx] = dir_b[k]
     end
-    certify_parallel_trace(F_slice, subset, p0, full_dir;
-        δ1, δ2, workers, projective, preconditioner, max_steps, max_precision)
+    return certify_parallel_trace(
+        F_slice, subset, p0, full_dir;
+        δ1, δ2, workers, projective, preconditioner, max_steps, max_precision
+    )
 end
