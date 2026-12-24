@@ -580,6 +580,18 @@ function Base.show(io::IO, P::NewtonPolytopeResult)
         ", confirmed=", P.all_facets_confirmed, ")")
 end
 
+# A floating-point change of basis can turn an axis normal into (ε, 1).
+# For a plane edge, the integer vertices give the exact normal. Only use
+# this for directions computed from the hull, never for a user query.
+function _hull_query_normal(n, vertices)
+    length(n) == 2 && length(vertices) >= 2 || return n
+    a, b = vertices[1], vertices[2]
+    dx, dy = b[1] - a[1], b[2] - a[2]
+    scale = hypot(dx, dy)
+    scale > 0 && abs(n[1] * dx + n[2] * dy) <= 1e-10 * scale || return n
+    n[1] * dy - n[2] * dx > 0 ? [dy, -dx] : [-dy, dx]
+end
+
 """
     newton_polytope(PW_or_oracle; symmetries=nothing, seed=0, max_queries=300, ...)
 
@@ -723,7 +735,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
             for sgn in (1.0, -1.0)
                 # Query exact orthogonal direction first (should give :eep if truly affine-flat!)
                 n_queries += 1
-                res = query_newton_polytope(O, sgn .* u_orth; workers)
+                res = query_newton_polytope(O, _hull_query_normal(sgn .* u_orth, verts); workers)
                 if res.status === :vertex && !isnothing(res.vertex)
                     if add_vertex!(res.vertex)
                         found_new_dim = true
@@ -819,8 +831,8 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
             # Leverage Brysiewicz Thm. 2 exact-tropical speedup: query the EXACT outward facet
             # normal `n_amb` first (O(1) gap, avoiding Fig. 3's slow near-tropical band!).
             n_queries += 1
-            res_ex = query_newton_polytope(O, n_amb; workers)
             facet_verts = [v for v in verts if LinearAlgebra.dot(n_amb, Float64.(v)) >= b_ineq_amb[fi] - 1e-4]
+            res_ex = query_newton_polytope(O, _hull_query_normal(n_amb, facet_verts); workers)
 
             if res_ex.status === :vertex && !isnothing(res_ex.vertex)
                 val_hit = LinearAlgebra.dot(n_amb, Float64.(res_ex.vertex))

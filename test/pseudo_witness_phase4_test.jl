@@ -36,6 +36,14 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         NP_cyl = newton_polytope(O_cyl; seed = 4)
         @test NP_cyl.affine_dim == 2 && NP_cyl.all_facets_confirmed
         @test Set(NP_cyl.vertices) == Set([[0, 0], [2, 0], [0, 2]])
+        # A computed normal can have a tiny nonzero coordinate. Recover the
+        # exact direction from the edge without rounding nearby user queries.
+        edge = [[0, 0], [0, 2]]
+        @test HomotopyContinuation._hull_query_normal([-1.0, eps()], edge) == [-2, 0]
+        for seed in (17, 29, 43)
+            P = newton_polytope(O_cyl; seed)
+            @test P.all_facets_confirmed && Set(P.vertices) == Set(NP_cyl.vertices)
+        end
         # Lattice points of triangle conv{(0,0),(2,0),(0,2)}: 6 points
         @test size(polytope_lattice_points(NP_cyl), 2) == 6
 
