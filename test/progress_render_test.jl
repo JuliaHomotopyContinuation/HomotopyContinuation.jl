@@ -78,7 +78,7 @@ using Test, HomotopyContinuation
             String(take!(buffer))
         end
         clean(s) = replace(s, r"\e\[[0-9;]*[AKm]|\r" => "")
-        @test occursin("Phase ETA 00:10", frame(24, 80, batch(5, 33)))
+        @test occursin("33/100  33%  ETA: 0:00:10", frame(24, 80, batch(5, 33)))
         @test occursin("\e[1A", frame(24, 80, batch(6, 40)))
         nested = (; batch(7, 0)..., eta_scope = :leg, eta_seconds = 30.0)
         HomotopyContinuation._display_progress!(panel, nested)
@@ -91,14 +91,18 @@ using Test, HomotopyContinuation
             @test all(row -> textwidth(row) < w, rows)
         end
         stopped = frame(3, 18, (; kind = :stopped, elapsed = 11.0, error = :InterruptException))
-        @test occursin("STOPPED", stopped) && !occursin("ETA", stopped)
+        @test occursin("Stopped", stopped) && !occursin("ETA", stopped)
         panel = HomotopyContinuation._ProgressPanel(output(10, 36))
+        frame(10, 36, (; kind = :partition, elapsed = 12.0, dimension = 1,
+            total = 1, step = 1, count = 100))
+        # A new report for a dimension replaces its previous row.
         for d in 1:100
-            frame(10, 36, (; kind = :components, elapsed = 15.0, dimension = d,
-                degrees = fill(2, 100), tested = true, passed = false))
+            rows = split(clean(frame(10, 36, (; kind = :components, elapsed = 15.0,
+                dimension = 1, degrees = fill(2, d), tested = true, passed = false))), '\n')
+            @test all(s -> textwidth(s) < 36, rows)
         end
-        @test length(panel.completed) == 7
-        @test occursin("trace unresolved", last(panel.completed))
+        @test only(panel.degrees) == (1 => fill(2, 100))
+        @test panel.warning && panel.decomposition_status == "trace test unresolved"
     end
 end
 end

@@ -78,6 +78,9 @@ Override tracking options on individual legs with e.g.
 `leg_options = Dict(2 => (max_precision = 2048,))`. Earlier legs remain reusable.
 Change `revision` after a change to the tracker or the validation policy.
 
+Use `progress` as in [`certify_path`](@ref). The meter restarts for each leg
+and counts saved and reused checkpoints separately.
+
 Return `(; boxes, history)`. The boxes certify distinct endpoints for the supplied
 starts. This does not establish that the starts exhaust the fiber. Prior path
 certificates are trusted on reuse. For independent tracking repeat from leg 1.
@@ -90,7 +93,19 @@ function checkpointed_certify_paths(
     retry::Bool = true,
     preconditioner::Symbol = :taylor1, max_steps::Int = 50_000, max_precision::Int = 1024,
     min_step::Float64 = 1e-14, initial_step::Float64 = 0.25,
+    progress = :auto, show_progress = nothing,
 )
+    option = _progress_option(progress, show_progress)
+    _with_progress(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+        _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, restart_from,
+            workers, revision, leg_options, retry, preconditioner, max_steps,
+            max_precision, min_step, initial_step)
+    end
+end
+
+function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, restart_from,
+        workers, revision, leg_options, retry, preconditioner, max_steps,
+        max_precision, min_step, initial_step)
     store = _checkpoint_store(store)
     sys = _extract_modelkit_system(F)
     m, n = size(sys)

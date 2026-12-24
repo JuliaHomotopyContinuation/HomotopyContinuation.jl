@@ -49,6 +49,9 @@ Keyword options:
 - `min_step::Float64 = 1e-14`: minimum step floor before flagging `:singular`.
 - `initial_step::Float64 = 0.25`: initial trial step length per segment.
 - `save_tubes::Bool = false`: record certified `TaylorModel3` tubes for [`separate_strands`](@ref).
+- `progress = :auto` shows the current segment and the accepted and rejected steps
+  on a live terminal. Use `true`, `false`, a stream, [`TerminalProgress`](@ref) or
+  an event callback. The Boolean keyword `show_progress` is an alternative.
 """
 function certify_path(
     F,
@@ -87,15 +90,20 @@ function certify_path(
     min_step::Float64 = 1e-14,
     initial_step::Float64 = 0.25,
     save_tubes::Bool = false,
+    progress = :auto, show_progress = nothing,
 )
-    _check_preconditioner(preconditioner)
-    prob = _prepare_certified_problem(F; projective = projective)
-    length(x0) == prob.n || throw(DimensionMismatch(
-        "expected start vector of length $(prob.n), got $(length(x0))"))
-    segs = _build_segments(waypoints, prob.k)
-    ws = CertifiedTrackerWorkspace(prob)
-    _track_certified_path!(ws, x0, segs;
-        preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes)
+    option = _progress_option(progress, show_progress)
+    _with_progress(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+        _check_preconditioner(preconditioner)
+        prob = _prepare_certified_problem(F; projective = projective)
+        length(x0) == prob.n || throw(DimensionMismatch(
+            "expected start vector of length $(prob.n), got $(length(x0))"))
+        segs = _build_segments(waypoints, prob.k)
+        ws = CertifiedTrackerWorkspace(prob)
+        _track_certified_path!(ws, x0, segs;
+            preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes,
+            report_steps = _observing(:certified_tracking))
+    end
 end
 
 """
@@ -105,6 +113,8 @@ end
 
 Track a batch of roots `starts` along a straight line or polygonal path on ONE compiled
 system across `workers` threads using thread-private zero-allocation workspaces.
+Use `progress` as in [`certify_path`](@ref). The meter counts processed paths
+and reports certified, failed and cancelled paths separately.
 """
 function certify_paths(
     F,
@@ -128,14 +138,19 @@ function certify_paths(
     min_step::Float64 = 1e-14,
     initial_step::Float64 = 0.25,
     save_tubes::Bool = false,
+    progress = :auto, show_progress = nothing,
 )
-    _check_preconditioner(preconditioner)
-    isempty(starts) && return CertifiedPathResult[]
-    prob = _prepare_certified_problem(F; projective = projective)
-    _validate_fiber_dims(starts, prob.n, "start")
-    segs = _build_segments(waypoints, prob.k)
-    _certify_paths_compiled(prob, starts, segs;
-        workers, preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes)
+    option = _progress_option(progress, show_progress)
+    _with_progress(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+        _check_preconditioner(preconditioner)
+        isempty(starts) && return CertifiedPathResult[]
+        prob = _prepare_certified_problem(F; projective = projective)
+        _validate_fiber_dims(starts, prob.n, "start")
+        segs = _build_segments(waypoints, prob.k)
+        _certify_paths_compiled(prob, starts, segs;
+            workers, preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes,
+            counter = _proof_counter(length(starts)))
+    end
 end
 
 Base.@nospecializeinfer function _certify_paths_compiled(
@@ -151,9 +166,10 @@ Base.@nospecializeinfer function _certify_paths_compiled(
     save_tubes::Bool = false,
     @nospecialize(start_boxes::Union{Nothing,Vector{CertifiedBox}} = nothing),
     @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}} = nothing),
+    counter = nothing,
 )
     _certify_paths_compiled_impl(prob, starts, segs, workers, preconditioner, max_steps,
-        max_precision, min_step, initial_step, save_tubes, start_boxes, cancel)
+        max_precision, min_step, initial_step, save_tubes, start_boxes, cancel, counter)
 end
 
 Base.@nospecializeinfer @noinline function _certify_paths_compiled_impl(
@@ -169,6 +185,7 @@ Base.@nospecializeinfer @noinline function _certify_paths_compiled_impl(
     save_tubes::Bool,
     @nospecialize(start_boxes::Union{Nothing,Vector{CertifiedBox}}),
     @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}}),
+    counter,
 )
     d = length(starts)
     results = Vector{CertifiedPathResult}(undef, d)
@@ -177,6 +194,7 @@ Base.@nospecializeinfer @noinline function _certify_paths_compiled_impl(
         results[i] = _track_certified_path_impl!(ws_w, starts[i], segs,
             preconditioner, max_steps, max_precision, min_step, initial_step,
             save_tubes, sb, cancel)
+        counter === nothing || _proof_completed!(counter, results[i])
     end
     results
 end
@@ -223,6 +241,7 @@ function _certify_disjoint_base_fiber(
     boxes = Vector{CertifiedBox}(undef, d)
     ok_flags = fill(false, d)
     excess_flags = fill(false, d)
+    base_progress = _base_progress(d)
     each_path(_cert_workers(prob, workers, d), d) do ws_w, i
         ok, b, _, _ = _certify_point_box!(ws_w, 0, fiber[i], p0_exact; max_precision)
         boxes[i] = b
@@ -230,7 +249,9 @@ function _certify_disjoint_base_fiber(
             excess_flags[i] = true
         end
         ok_flags[i] = ok && _proves_path_rows(prob, b)
+        _advance_paths!(base_progress)
     end
+    _finish_paths!(base_progress)
 
     if any(excess_flags)
         return (false, :excess_solution, boxes)
@@ -239,6 +260,7 @@ function _certify_disjoint_base_fiber(
         return (false, :start_uncertified, boxes)
     end
 
+    _proof_stage(:checking_disjointness)
     # Prove ALL d(d-1)/2 pairs are strictly disjoint!
     # Tightening an overlapping pair must preserve root identity (`enclosure_in_uniqueness`)
     # and re-verify prior pairs / sweep bounds so replacing a box can never create a hidden duplicate.
@@ -372,6 +394,8 @@ end
 
 Certify the monodromy permutation induced by tracking all roots of `fiber` around the
 closed piecewise-linear parameter loop `loop_waypoints`.
+Use `progress` as in [`certify_path`](@ref) to monitor the base roots, path proofs
+and endpoint matches. Inferred destinations do not count as certified paths.
 
 Guarantees:
 1. Proves every base root in `fiber` is isolated and ALL `d(d-1)/2` pairs are strictly
@@ -395,23 +419,27 @@ function certify_monodromy_loop(
     min_step::Float64 = 1e-14,
     initial_step::Float64 = 0.25,
     save_tubes::Bool = false,
+    progress = :auto, show_progress = nothing,
 )
-    _check_preconditioner(preconditioner)
-    d = length(fiber)
-    d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
-    prob = _prepare_certified_problem(F; projective = projective)
-    _validate_fiber_dims(fiber, prob.n, "fiber")
-    wps = _normalize_loop_waypoints(loop_waypoints, prob.k)
-    segs = _build_segments(wps, prob.k)
-    ok_base, base_code, base_boxes = _certify_disjoint_base_fiber(
-        prob, fiber, segs[1].p0_exact; workers, max_precision)
-    if !ok_base
-        return CertifiedMonodromyLoop(false, base_code, Int[], base_boxes,
-            CertifiedPathResult[], 0, 0, 0)
+    option = _progress_option(progress, show_progress)
+    _with_progress(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
+        _check_preconditioner(preconditioner)
+        d = length(fiber)
+        d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
+        prob = _prepare_certified_problem(F; projective = projective)
+        _validate_fiber_dims(fiber, prob.n, "fiber")
+        wps = _normalize_loop_waypoints(loop_waypoints, prob.k)
+        segs = _build_segments(wps, prob.k)
+        ok_base, base_code, base_boxes = _certify_disjoint_base_fiber(
+            prob, fiber, segs[1].p0_exact; workers, max_precision)
+        if !ok_base
+            return CertifiedMonodromyLoop(false, base_code, Int[], base_boxes,
+                CertifiedPathResult[], 0, 0, 0)
+        end
+        _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs;
+            complete_proper_fiber, workers, preconditioner, max_steps, max_precision,
+            min_step, initial_step, save_tubes)
     end
-    _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs;
-        complete_proper_fiber, workers, preconditioner, max_steps, max_precision,
-        min_step, initial_step, save_tubes)
 end
 
 Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
@@ -427,6 +455,7 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
     min_step::Float64 = 1e-14,
     initial_step::Float64 = 0.25,
     save_tubes::Bool = false,
+    leg::Int = 1, legs::Int = 1,
 )
     d = length(fiber)
     p0_exact = segs[1].p0_exact
@@ -439,7 +468,7 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
     matched_count = Threads.Atomic{Int}(0)
     match_lock = ReentrantLock()
     target_collision = Threads.Atomic{Bool}(false)
-    nw = max(1, min(workers, Threads.nthreads(:default), d))
+    counter = _proof_counter(d, leg, legs)
 
     function _run_one!(ws_w::CertifiedTrackerWorkspace, i::Int)
         res = _track_certified_path!(ws_w, fiber[i], segs;
@@ -470,9 +499,10 @@ Base.@nospecializeinfer @noinline function _certify_monodromy_loop_compiled(
         if allow_d_minus_1 && cancel !== nothing && cancel[]
             path_results[i] = CertifiedPathResult(false, :cancelled, base_boxes[i], base_boxes[i],
                 0, 0, :cdisk, 53, 0, nothing)
-            return
+        else
+            _run_one!(ws_w, i)
         end
-        _run_one!(ws_w, i)
+        counter === nothing || _proof_completed!(counter, path_results[i], perm[i] != 0)
     end
 
     tot_steps = sum(r -> r.steps, path_results; init = 0)
@@ -877,6 +907,8 @@ end
 Certify a subgroup of the monodromy/Galois group by certifying each closed loop in `loops`
 (sharing ONE compiled system and ONE pairwise-disjoint base fiber proof across all loops)
 and running exact Schreier–Sims + Atkinson block analysis.
+Use `progress` as in [`certify_path`](@ref). Each loop has a separate bar.
+The final panel totals the proofs for all loops, including reused checkpoints.
 """
 function certify_monodromy_group(
     F,
@@ -893,7 +925,19 @@ function certify_monodromy_group(
     min_step::Float64 = 1e-14,
     initial_step::Float64 = 0.25,
     save_tubes::Bool = false,
+    progress = :auto, show_progress = nothing,
 )
+    option = _progress_option(progress, show_progress)
+    _with_progress(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
+        _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revision,
+            complete_proper_fiber, workers, projective, preconditioner, max_steps,
+            max_precision, min_step, initial_step, save_tubes)
+    end
+end
+
+function _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revision,
+        complete_proper_fiber, workers, projective, preconditioner, max_steps,
+        max_precision, min_step, initial_step, save_tubes)
     d = length(fiber)
     d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
     isempty(loops) && return _build_certified_group(d, Vector{Int}[], CertifiedMonodromyLoop[], true)
@@ -926,7 +970,8 @@ function certify_monodromy_group(
         _checkpoint_hash((_checkpoint_hash(_extract_modelkit_system(F)), fiber, projective, settings))
     ws = isnothing(checkpoints) ? nothing : CertifiedTrackerWorkspace(prob)
     for (li, segs) in enumerate(all_segs)
-        run = _ -> _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs; workers, settings...)
+        run = _ -> _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs;
+            workers, leg = li, legs = length(all_segs), settings...)
         if isnothing(checkpoints)
             lr = run(nothing)
         else
@@ -947,6 +992,7 @@ function certify_monodromy_group(
             lr = try
                 c = checkpoint!(run, checkpoints, :certified_loop, (problem_id, norm_loops[li]);
                     validate, revision = checkpoint_revision)
+                _observing(:certified_monodromy) && _progress(:checkpoint; stage = :certified_loop, c.source)
                 checkpoint_value(c)
             catch err
                 # Preserve the ordinary failure result, but never save a failed loop.
@@ -961,6 +1007,7 @@ function certify_monodromy_group(
             all_ok = false
         end
     end
+    _proof_stage(:computing_group)
     _build_certified_group(d, perms, loop_results, all_ok)
 end
 
@@ -976,6 +1023,7 @@ function certify_monodromy_group(
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
     max_precision::Int = 1024,
+    progress = :auto, show_progress = nothing,
 )
     fiber = solutions(R)
     isempty(fiber) && throw(ArgumentError("MonodromyResult has no solutions"))
@@ -995,7 +1043,8 @@ function certify_monodromy_group(
             for _ = 1:nloops
         ]
         return certify_monodromy_group(F_slice, fiber, loops;
-            checkpoints, checkpoint_revision, complete_proper_fiber, workers, projective, preconditioner, max_steps, max_precision)
+            checkpoints, checkpoint_revision, complete_proper_fiber, workers, projective,
+            preconditioner, max_steps, max_precision, progress, show_progress)
     end
     p0 = Vector{ComplexF64}(R.parameters)
     loops = [
@@ -1003,7 +1052,8 @@ function certify_monodromy_group(
         for _ = 1:nloops
     ]
     certify_monodromy_group(R.system, fiber, loops;
-        checkpoints, checkpoint_revision, complete_proper_fiber, workers, projective, preconditioner, max_steps, max_precision)
+        checkpoints, checkpoint_revision, complete_proper_fiber, workers, projective,
+        preconditioner, max_steps, max_precision, progress, show_progress)
 end
 
 ###############################################################################

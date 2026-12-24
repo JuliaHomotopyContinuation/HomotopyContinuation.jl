@@ -84,7 +84,9 @@ The notebook replaces each progress panel in the cell when the counts change.
 It retains the last panel. A terminal shows the native animation. Redirected
 output uses a plain text log. A solve panel times the current phase.
 The demo also measures the full call, including compilation.
-The certified tracking functions have no live meter.
+Certified tracking shows processed paths, successful proofs and step counts.
+Certified monodromy also shows the loop number and endpoint matches.
+Each loop starts at zero. The final panel combines both loops.
 
 The final section lists all measured times and the output directory.
 Each run keeps its own temporary directory. It contains `points.txt`,

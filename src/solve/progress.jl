@@ -62,7 +62,8 @@ end
 
 function _path_progress(stage, total)
     observer = _observer()
-    (isnothing(observer) || observer.mode === :monodromy || total <= 1 ||
+    (isnothing(observer) || observer.mode === :monodromy ||
+        (total <= 1 && stage !== :base_fiber) ||
         (stage === :certification && observer.mode !== :solve) ||
         observer.estimate.scope === :leg) && return nothing
     _PathProgress(observer, stage, total, Threads.Atomic{Int}(0), ReentrantLock(), Ref(0),
@@ -77,7 +78,7 @@ Base.@nospecializeinfer @noinline function _advance_paths_active!(c::_PathProgre
     n > 0 || return
     old = Threads.atomic_add!(c.done, n)
     # Bound callback volume and serialize observations in completion order.
-    step = max(1, cld(c.total, 500))
+    step = _progress_stride(c.total)
     div(old, step) == div(old+n, step) && return
     trylock(c.lock) || return
     try
@@ -225,7 +226,7 @@ function _update_solver_panel!(p, e, width)
         isempty(p.homotopy) && (p.homotopy = _label(e.graph))
         p.saved, p.reused = e.saved, Int(e.reused)
         return first(_monodromy_head(p, e)) * "   " *
-            join((a * ": " * b for (a, b) in _monodromy_values(p)), "   ")
+            _progress_log(_monodromy_values(p))
     elseif k === :retry
         p.retries += 1
         return "Retry: " * _label(e.action)
@@ -234,9 +235,9 @@ function _update_solver_panel!(p, e, width)
         p.final = e
         if p.mode === :monodromy
             return first(_monodromy_head(p, e)) * "   " *
-                join((a * ": " * b for (a, b) in _monodromy_values(p)), "   ")
+                _progress_log(_monodromy_values(p))
         end
-        return join((a * ": " * b for (a, b) in _solver_values(p)), "   ")
+        return _progress_log(_solver_values(p))
     end
     ""
 end
@@ -352,23 +353,14 @@ function _solver_lines!(add, p, e, width)
     if p.mode === :monodromy
         label, timing = _monodromy_head(p, e)
         add(label * "    " * timing, final ? "32" : "1")
-        foreach(l -> add(l), _label_value_lines(_monodromy_values(p)))
+        _progress_values!(add, _monodromy_values(p))
         if final && p.final.status in (:invalid_start, :failed)
             add("No valid start solution", "1;33")
         end
         return
     end
-    desc = _phase_description(p)
-    done = final ? p.total : p.done
-    bar = ""
-    if p.total > 0
-        bar = "  " * _meter(done, p.total, max(6, width - textwidth(desc) - 30)) *
-            "  " * string(_progress_units(done, p.total, 100)) * "%"
-    end
-    finished = final || (p.total > 0 && done >= p.total)
-    timing = _v2_timing(e, e.elapsed - p.phase_start; finished)
-    add(desc * bar * "  " * timing, final ? "32" : "1")
-    foreach(l -> add(l), _label_value_lines(_solver_values(p)))
+    _progress_meter!(add, p, e, width, _phase_description(p))
+    _progress_values!(add, _solver_values(p))
     f = p.final
     if f !== nothing && haskey(f, :status) && f.status === :incomplete
         add("The result is incomplete, see is_complete and path_results", "33")

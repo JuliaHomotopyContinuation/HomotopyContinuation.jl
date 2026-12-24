@@ -175,6 +175,7 @@ include("certification/checkpointed_paths.jl")
 
 include("geometry/progress.jl")
 include("solve/progress.jl")
+include("certification/progress.jl")
 include("geometry/witness.jl")
 include("geometry/verify.jl")
 include("geometry/regeneration.jl")

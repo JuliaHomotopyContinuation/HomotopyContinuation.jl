@@ -70,12 +70,15 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     "certification" => [
         "certification_test.jl",
         "certified_tracking_test.jl",
+        "certified_progress_test.jl",
         "checkpoints_test.jl",
         "streaming_certification_test.jl",
         "batch_distinctness_test.jl",
         "improvements_test.jl",
     ],
     "nag_geometry" => [
+        "progress_test.jl",
+        "progress_render_test.jl",
         "geometry_test.jl",
         "intersection_compat_test.jl",
         "component_groups_test.jl",

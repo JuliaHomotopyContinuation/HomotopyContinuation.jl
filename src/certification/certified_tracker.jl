@@ -2714,9 +2714,10 @@ Base.@nospecializeinfer function _track_certified_path!(
     save_tubes::Bool = false,
     @nospecialize(start_box_pre::Union{Nothing,CertifiedBox} = nothing),
     @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}} = nothing),
+    report_steps::Bool = false,
 )
     _track_certified_path_impl!(ws, x_start, segments, preconditioner, max_steps,
-        max_precision, min_step, initial_step, save_tubes, start_box_pre, cancel)
+        max_precision, min_step, initial_step, save_tubes, start_box_pre, cancel, report_steps)
 end
 
 Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
@@ -2731,6 +2732,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
     save_tubes::Bool,
     @nospecialize(start_box_pre::Union{Nothing,CertifiedBox}),
     @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}}),
+    report_steps::Bool = false,
 )
     prob = ws.prob; n = ws.n; nseg = length(segments)
     nseg >= 1 || throw(ArgumentError("at least one path segment is required"))
@@ -2940,6 +2942,11 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         consec_rejects = 0
 
         while true
+            if report_steps
+                position = tier === :arb ? Float64(arb_st.t_arb) : Float64(t_dd)
+                _progress(:step; leg = seg_idx, legs = nseg, position,
+                    steps = total_steps, rejections = total_rejections)
+            end
             cancel !== nothing && cancel[] && return _fail(:cancelled)
             if total_steps >= max_steps || total_rejections >= max(1000, 4 * max_steps)
                 return _fail(total_steps >= max_steps ? :step_limit : :singular)

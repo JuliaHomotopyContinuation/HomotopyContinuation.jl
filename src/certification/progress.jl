@@ -1,0 +1,163 @@
+# The observer belongs to the outermost call. A path worker may run on another
+# task, so pass the counter to it explicitly and publish after endpoint matching.
+_proof_mode(mode) = mode === :certified_tracking || mode === :certified_monodromy
+_observing_proofs() = (o = _observer(); !isnothing(o) && _proof_mode(o.mode))
+_proof_stage(stage) = _observing_proofs() && _progress(:stage; stage)
+
+function _base_progress(d)
+    _observing_proofs() || return nothing
+    counter = _path_progress(:base_fiber, d)
+    _progress_batch(:base_fiber, 0, d)
+    counter
+end
+
+const _EMPTY_PROOF_COUNTS = (paths = 0, certified = 0, failed = 0, cancelled = 0,
+    steps = 0, rejections = 0, matched = 0)
+
+function _add_proof(c, r::CertifiedPathResult, matched = false)
+    cancelled = r.return_code === :cancelled
+    (; paths = c.paths + 1, certified = c.certified + r.certified,
+        failed = c.failed + (!r.certified && !cancelled), cancelled = c.cancelled + cancelled,
+        steps = c.steps + r.steps, rejections = c.rejections + r.rejections,
+        matched = c.matched + matched)
+end
+
+mutable struct _ProofCounter
+    observer::_ProgressObserver
+    total::Int
+    leg::Int
+    legs::Int
+    counts::typeof(_EMPTY_PROOF_COUNTS)
+end
+
+function _proof_counter(total, leg = 1, legs = 1)
+    _observing_proofs() || return nothing
+    counts = _EMPTY_PROOF_COUNTS
+    _progress(:batch; stage = :certified_paths, done = 0, total, leg, legs, counts)
+    _ProofCounter(_observer(), total, leg, legs, counts)
+end
+
+function _proof_completed!(counter::_ProofCounter, result, matched = false)
+    # Update the outcome and the progress position together. A snapshot must
+    # never include results from a later batch or arrive out of order.
+    lock(counter.observer.lock) do
+        counts = counter.counts = _add_proof(counter.counts, result, matched)
+        done, total = counts.paths, counter.total
+        if done == total || done % _progress_stride(total) == 0
+            _emit_progress(counter.observer, :batch; stage = :certified_paths,
+                done, total, counter.leg, counter.legs, counts)
+        end
+    end
+end
+
+# Recount the actual records, including proofs read from a checkpoint. An
+# inferred permutation entry is a valid destination but has no path proof.
+function _finish_proof_progress(r::Union{CertifiedPathResult,Vector{CertifiedPathResult}})
+    records = r isa CertifiedPathResult ? (r,) : r
+    counts = foldl(_add_proof, records; init = _EMPTY_PROOF_COUNTS)
+    status = counts.certified == counts.paths ? :certified : :incomplete
+    code = status === :certified ? status : first(p.return_code for p in records if !p.certified)
+    _progress(:finish; status, counts..., return_code = code)
+    r
+end
+
+function _finish_proof_progress(r::Union{CertifiedMonodromyLoop,CertifiedMonodromyGroup})
+    records = r isa CertifiedMonodromyLoop ? (r,) : r.loops
+    counts = _EMPTY_PROOF_COUNTS
+    loops = certified_loops = inferred = 0
+    code = :certified
+    for loop in records
+        !loop.certified && code === :certified && (code = loop.return_code)
+        isempty(loop.path_results) && continue  # base fiber check failed
+        loops += 1
+        certified_loops += loop.certified
+        inferred += loop.inferred_last_root != 0
+        for (i, path) in enumerate(loop.path_results)
+            counts = _add_proof(counts, path, path.certified && loop.permutation[i] != 0)
+        end
+    end
+    _progress(:finish; status = r.certified ? :certified : :incomplete, return_code = code,
+        counts..., loops, certified_loops, inferred)
+    r
+end
+
+function _finish_proof_progress(r::CertifiedPaths)
+    # Checkpointed batches verify each leg before advancing to the next.
+    paths = length(r.boxes)
+    _progress(:finish; status = :certified, return_code = :certified, paths,
+        certified = paths, failed = 0, cancelled = 0)
+    r
+end
+
+function _update_proof_panel!(p, e)
+    if e.kind === :stage
+        p.stage = _label(e.stage)
+        p.phase = e.stage
+    elseif e.kind === :step
+        p.stage = "segment $(e.leg) of $(e.legs)"
+        p.phase = :step
+        p.done = clamp(floor(Int, 100 * e.position), 0, 100)
+        p.total = 100
+        p.counts[:steps], p.counts[:rejections] = e.steps, e.rejections
+    elseif e.kind === :batch
+        p.phase, p.done, p.total = e.stage, e.done, e.total
+        if e.stage === :base_fiber
+            p.stage = "checking base roots"
+        else
+            p.stage = p.mode === :certified_monodromy ? "loop $(e.leg) of $(e.legs)" :
+                e.legs > 1 ? "leg $(e.leg) of $(e.legs)" : "checking enclosures"
+            if haskey(e, :counts)
+                for (key, value) in pairs(e.counts)
+                    p.counts[key] = value
+                end
+            else
+                p.counts[:certified] = e.done
+            end
+        end
+        e.done == e.total && return _progress_title(p) * "   $(e.done)/$(e.total)"
+    elseif e.kind === :retry
+        p.retries += 1
+    elseif e.kind === :finish
+        p.finished = true
+        p.final = e
+        p.warning = e.status !== :certified
+        p.done = p.total = e.paths
+        return _progress_title(p) * "   " * _progress_log(_proof_values(p))
+    end
+    ""
+end
+
+function _proof_values(p)
+    vals = Pair{String,String}[]
+    f = p.final
+    counts = isnothing(f) ? p.counts : f
+    if p.finished || p.phase === :certified_paths
+        get(counts, :loops, 0) > 0 && push!(vals, "# loops certified" => "$(f.certified_loops)/$(f.loops)")
+        push!(vals, "# paths certified" => string(get(counts, :certified, 0)))
+        if p.mode === :certified_monodromy
+            push!(vals, "# endpoints matched" => string(get(counts, :matched, 0)))
+            get(counts, :inferred, 0) > 0 && push!(vals, "# inferred destinations" => string(f.inferred))
+        end
+        for (key, label) in ((:failed, "# failed paths"), (:cancelled, "# cancelled paths"))
+            get(counts, key, 0) > 0 && push!(vals, label => string(counts[key]))
+        end
+        p.finished && p.warning && push!(vals, "First failure" => _label(f.return_code))
+    end
+    if (p.finished || p.phase in (:step, :certified_paths)) && haskey(counts, :steps)
+        push!(vals, "Steps (accepted / rejected)" => "$(counts[:steps]) / $(counts[:rejections])")
+    end
+    _extra_values!(vals, p)
+end
+
+function _proof_lines!(add, p, e, width)
+    final = p.finished
+    if p.total > 0 && (final || p.phase in (:base_fiber, :certified_paths, :step))
+        title = final ? "Paths processed" : p.phase === :base_fiber ? "Checking roots" :
+            p.phase === :step ? "Segment progress" :
+            haskey(p.counts, :steps) ? "Tracking paths" : "Checking paths"
+        _progress_meter!(add, p, e, width, title * "..."; show_counts = final || p.phase !== :step)
+    else
+        add("Time: " * _v2_time(e.elapsed))
+    end
+    _progress_values!(add, _proof_values(p))
+end
