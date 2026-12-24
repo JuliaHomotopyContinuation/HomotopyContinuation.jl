@@ -520,8 +520,10 @@ certification. HomotopyContinuation always stores proof enclosures
 in full certificates.
 
 **Files from v2.** Keep using `read_solutions` and `read_parameters`.
-The corresponding writers retain the v2 count, blank lines and two numeric
-columns. The v3 readers check the counts and the dimensions of the points.
+The writers keep the v2 count, blank lines and two columns for each coordinate.
+Both readers accept the Boolean values `false` and `true` that Julia writes
+for some coordinates. For example, `im` can appear as `false true`.
+The v3 readers check the counts and the dimensions of the points.
 Correct inconsistent files before you import them. See the
 [file example](src/misc.md#storing-solutions-and-parameters).
 

@@ -5,7 +5,6 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 # Keep integer coordinates exact. Other numeric types (e.g. rationals) must
 # have a decimal representation that the two-column reader can parse.
 _file_number(x::Union{Integer,AbstractFloat}) = x
-_file_number(x::Bool) = Int(x)
 _file_number(x) = Float64(x)
 
 function _write_points(filename, count, points)
@@ -46,14 +45,18 @@ Write the parameters `p` to a text file. Use [`read_parameters`](@ref) to read i
 """
 write_parameters(filename, p::AbstractVector{<:Number}) = _write_points(filename, length(p), (p,))
 
+function _read_file_number(s)
+    # The v2 writer prints Bool components literally, including those of im.
+    s == "true" && return 1
+    s == "false" && return 0
+    n = tryparse(Int, s)
+    isnothing(n) ? parse(Float64, s) : n
+end
+
 function _read_coordinate(line)
     parts = split(line)
     length(parts) == 2 || throw(ArgumentError("expected two numeric columns"))
-    a, b = tryparse(Int, parts[1]), tryparse(Int, parts[2])
-    if a !== nothing && b !== nothing
-        return complex(a, b)
-    end
-    complex(parse(Float64, parts[1]), parse(Float64, parts[2]))
+    complex(_read_file_number(parts[1]), _read_file_number(parts[2]))
 end
 
 _read_points(filename) = open(_read_points, filename)
