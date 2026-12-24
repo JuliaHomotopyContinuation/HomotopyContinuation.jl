@@ -5,6 +5,14 @@ using HomotopyContinuation: ComplexDF64
 
 Random.seed!(0x8b868a97)
 
+const V2_SHARDS = [
+    "v2_solve" => ["v2/solve.jl", "v2/related.jl"],
+    "v2_certification" => ["v2/certification.jl"],
+    "v2_nid" => ["v2/nid.jl"],
+    "v2_bricard" => ["v2/bricard.jl"],
+    "v2_monodromy" => ["v2/monodromy.jl"],
+]
+
 const TEST_SHARDS = Pair{String,Vector{String}}[
     "model_kit" => [
         "model_kit/symbolic_test.jl",
@@ -54,7 +62,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "monodromy_failure_log_test.jl",
         "review_bugfixes_test.jl",
     ],
-    "v2" => ["v2/runtests.jl", "v2/related.jl"],
+    V2_SHARDS...,
     "compat_interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
@@ -116,6 +124,7 @@ function _select_test_files(spec::AbstractString)
         return [f for (name, files) in TEST_SHARDS if name != "model_kit" for f in files]
     end
     shard_map = Dict{String,Vector{String}}(TEST_SHARDS)
+    shard_map["v2"] = [f for (_, files) in V2_SHARDS for f in files]
     shard_map["benchmarks"] = BENCHMARK_TESTS
     shard_map["v2_extensive"] = ["v2/extensive.jl"]
     selected = String[]
@@ -125,7 +134,7 @@ function _select_test_files(spec::AbstractString)
         if haskey(shard_map, key)
             append!(selected, shard_map[key])
         else
-            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "v2_extensive", "non_model_kit", "all"]), ", ")
+            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "v2", "v2_extensive", "non_model_kit", "all"]), ", ")
             error("Unknown HC_TESTSET entry $(repr(key)). Valid values: $valid")
         end
     end

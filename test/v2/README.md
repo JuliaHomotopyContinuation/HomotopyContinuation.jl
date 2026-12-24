@@ -8,14 +8,32 @@ HC_TESTSET=v2 julia --project=. --startup-file=no test/runtests.jl
 HC_TESTSET=v2_extensive julia --project=. --startup-file=no test/runtests.jl
 ```
 
-The first command also runs as part of the default suite and in CI.
+The default suite includes all tests in the first command.
 The second command runs the nine large quintic and conic checks. The release
 excluded this file from its default suite. The optional SemialgebraicSets
 tests run in the extension job.
 
-## The six main files
+## Parallel CI jobs
 
-Each file has the same name as the release file. The 427 release checks include
+Each CI job runs one group. To repeat a job locally, replace `v2` in the
+first command with the group name. The `v2` selector runs all five groups.
+
+| Group | Tests | Checks |
+| --- | --- | ---: |
+| `v2_solve` | Solve, results and related files | 293 |
+| `v2_certification` | Certification and witness sets | 145 |
+| `v2_nid` | Decomposition except Bricard6R | 56 |
+| `v2_bricard` | Both Bricard6R decompositions | 3 |
+| `v2_monodromy` | Monodromy | 86 |
+| **Total** | | **583** |
+
+The two Bricard6R calculations use the same system. They take nearly half
+the time of the decomposition tests on the review machine. They run together
+in `bricard_test.jl`. All other decomposition cases stay in `nid_test.jl`.
+
+## The six main release files
+
+The 427 release checks include
 repeated assertions in loops. The v3 tests add two checks. Julia did not record
 the v2 deprecation macro in the comparison run. The release also evaluated an
 ACR degree without an assertion.

@@ -27,7 +27,11 @@ jobs:
           - symbolic_la
           - core_solver
           - monodromy
-          - v2
+          - v2_solve
+          - v2_certification
+          - v2_nid
+          - v2_bricard
+          - v2_monodromy
           - compat_interface
           - certification
           - nag_geometry
