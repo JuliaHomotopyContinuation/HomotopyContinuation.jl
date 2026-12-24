@@ -829,9 +829,20 @@ membership(y::AbstractVector{<:Number}, PW::PseudoWitnessSet; kwargs...) =
 
 function membership(ys::AbstractVector{<:AbstractVector}, PW::PseudoWitnessSet; kwargs...)
     length(ys) <= 1 && return [membership(y, PW; kwargs...) for y in ys]
-    _with_slice_blas() do
-        cache = Ref{Union{Nothing,_PseudoMembershipSetup}}(nothing)
-        [_pseudo_membership_value(y, PW, cache; kwargs...) for y in ys]
+    cache = Ref{Union{Nothing,_PseudoMembershipSetup}}(nothing)
+    # Stored points, finite images and dominant closures need no solver.
+    # Start the outer BLAS guard only after the first actual transport.
+    guarded::Bool = false
+    try
+        map(ys) do y
+            if !guarded && !isnothing(cache[]) && isnothing(_observer())
+                _blas_guard_enter!()
+                guarded = true
+            end
+            _pseudo_membership_value(y, PW, cache; kwargs...)
+        end
+    finally
+        guarded && _blas_guard_exit!()
     end
 end
 

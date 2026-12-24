@@ -44,7 +44,10 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         PW_over = pseudo_witness_set(W_over, [x, y]; seed = 26)
         mixed = [[0.25, 0.0625], [0.5, 1.25], [-0.5, 0.25], [0.25, 0.0625]]
         @test membership(mixed, PW_over; seed = 31) == [true, false, true, true]
+        before = HomotopyContinuation._BLAS_GUARD_COUNT[]
         @test_throws DimensionMismatch membership([mixed[1], [1.0]], PW_over)
+        @test HomotopyContinuation._BLAS_GUARD_COUNT[] == before
+        @test all(membership(repeat(image_points(PW_over), 2), PW_over))
 
         # 3. Singular & branch point membership (NO false negatives unlike M2 isOnImage!)
         # (a) Cuspidal cubic t -> (t^2, t^3): smooth, cusp (0,0), off-curve
