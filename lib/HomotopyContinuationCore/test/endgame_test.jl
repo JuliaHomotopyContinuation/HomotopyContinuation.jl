@@ -1221,7 +1221,7 @@ end
     @test HomotopyContinuationCore._box_interior_contains_zero(ball(0.6 + 0.6im, 1.0))
     @test !HomotopyContinuationCore._box_interior_contains_zero(ball(0.8 + 0.8im, 1.0))
     @test !HomotopyContinuationCore._box_interior_contains_zero(ball(1.0 + 0im, 1.0))
-    @test !HomotopyContinuationCore._box_interior_contains_zero(HomotopyContinuationCore.NODISK)
+    @test !HomotopyContinuationCore._box_interior_contains_zero(ModelKit.NODISK)
     @test HomotopyContinuationCore.denom_enclosure_nonzero(ds, [ball(0.1)], H.q, [3.0])
     b = ds.ball_x[1]
     @test abs(BigFloat(real(b.m)) - 3 * BigFloat(0.1)) ≤ b.r

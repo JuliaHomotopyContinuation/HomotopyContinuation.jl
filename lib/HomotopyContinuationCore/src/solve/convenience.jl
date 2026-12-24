@@ -391,10 +391,9 @@ function newton(F::_StartSystemInput, x::AbstractVector, p = nothing;
     end
 end
 
-export compose, fix_parameters, FixedParameterSystem, Result
+export fix_parameters, FixedParameterSystem, Result
 
 const Result = SolveResult
-Base.:∘(outer::System, inner::System) = compose(outer, inner)
 FixedParameterSystem(F::_StartSystemInput, p::AbstractVector) = fix_parameters(F, p)
 
 function _polynomial_system(rows; parameters = nothing, variables = nothing, variable_groups = nothing)
@@ -415,15 +414,11 @@ for op in (:solve, :certify, :paths_to_track)
     end
 end
 
-"""Substitute the outputs of the inner system into the outer system in variable order."""
-function compose(outer::_StartSystemInput, inner::_StartSystemInput)
-    g, f = _unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner)
-    nvariables(g) == length(f) || throw(DimensionMismatch("outer input and inner output sizes differ"))
-    params = union(f.parameters, g.parameters)
-    isempty(intersect(f.variables, params)) ||
-        throw(ArgumentError("a parameter cannot also be an input variable"))
-    rows = ModelKit.subs(ModelKit.inline_defs(g), g.variables => ModelKit.inline_defs(f))
-    System(rows, f.variables, params; variable_groups = f.variable_groups)
+function ModelKit.compose(outer::SquaredSystem, inner::_StartSystemInput)
+    ModelKit.compose(_unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner))
+end
+function ModelKit.compose(outer::Union{System,InterpretedSystem}, inner::SquaredSystem)
+    ModelKit.compose(_unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner))
 end
 
 """Set all parameters in a system. Retain the exact binary value of each floating point input."""

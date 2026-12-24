@@ -6,12 +6,7 @@ import LinearAlgebra
 import Random
 using MultiFloats: Float64x2
 
-using HomotopyContinuationCore
-using HomotopyContinuationCore: ModelKit
 import HomotopyContinuationCore.ModelKit: degree, degrees
-using CertifiedPathTracking
-using MonodromyHomotopy
-
 import HomotopyContinuationCore:
     _finish_progress_mode!, _slice_system, _sliced_system, _update_panel_mode!,
     ambient_dim, certification, codim, dim, seed, solutions
@@ -23,10 +18,17 @@ import MonodromyHomotopy:
     _slice_sample, _slice_trace_indices, _slice_trace_point
 
 using HomotopyContinuationCore:
-    @named_result, CDisk, ComplexDF64, Endgame, IntrinsicSubspaceHomotopy,
-    SolverDDLA, SplitDDLU, SplitDDQR,
-    _CheckpointDestination, _ProgressPanel, _RowScaleSpec,
-    _ambient_result, _box_excludes_zero, _box_table, _build_slice_system,
+    HomotopyContinuationCore, ModelKit,
+    @named_result, AbstractSolverHomotopy, AbstractStartSystemAlgorithm,
+    CDisk, Certificate,
+    CertificationResult, CheckpointRejected, ComplexDF64, Endgame,
+    EndgameOptions, Expression, ExtrinsicSubspaceHomotopy,
+    InterpretedSystem, IntrinsicSubspaceHomotopy,
+    LinearSubspace, MemoryCheckpoints, ParameterHomotopy, PathRecord,
+    PathResult, SingularCluster, SolveResult, SolverDDLA, SplitDDLU,
+    SplitDDQR, Symbolic, System, TotalDegree, Tracker, TrackerOptions,
+    Variable, _CheckpointDestination, _ProgressPanel, _RowScaleSpec,
+    _ambient_result, _box_table, _build_slice_system,
     _build_solver_pool, _cball_to_acb!, _checkpoint_hash,
     _count_string, _data, _dd_scaled_residual, _default_workers,
     _estimate_expanded_terms, _evaluator, _extract_modelkit_system,
@@ -37,32 +39,42 @@ using HomotopyContinuationCore:
     _point_string, _print_block, _print_fieldname, _print_header,
     _print_points, _print_warning, _println_warning, _progress,
     _progress_batch, _progress_option, _quantity, _quick_evaluator,
-    _refine_dd_batch, _refresh_endgame_worker!, _regular_tracking_options,
+    _refine_dd_batch, _refresh_endgame_worker!,
     _reindex_certificate, _replace_noise_scales!,
     _resolve_solve_options, _resolve_start_alg, _row_scale_spec,
     _row_scales_at, _sample_scaled_subspace, _short_list, _size_string,
     _slice_equations, _slice_rows, _solve_core,
     _specialize_parameters, _subspace_to_params, _svd, _svdvals,
     _syzygy_row_basis, _throughput, _trace_parameters, _trace_translate,
-    _with_progress, _worker_count, cauchy_endgame, clusters, disjoint,
-    each_path, factorize!, first_pass_options, inside, overlapping_pairs,
-    projection_coefficients, projection_interval, retarget_homotopy!,
-    retarget_subspaces!, set_verdict!, singular_clusters!,
-    start_coordinates, target_extrinsic, target_system_and_params,
-    track_endgame, uf_find, uf_union!, unwrap_homotopy, with_fields,
-    with_options, with_single_blas_thread, worker_homotopy, worker_system
+    _with_progress, _worker_count, add!, certificates, certify, clusters,
+    disjoint, distinctness_proven, each_path, endgame,
+    evaluate_and_jacobian!,
+    excess_solution_check, exponents_coefficients, expressions, factorize!,
+    inside, intrinsic, is_certified, is_real,
+    is_success, linear_subspace_homotopy, ncertified, ndistinct_certified,
+    nparameters, nregular, nsolutions, nvariables, orbits,
+    overlapping_pairs, paths_to_track, projection_coefficients,
+    projection_interval, rand_subspace, retarget_homotopy!,
+    retarget_subspaces!, set_verdict!,
+    singular_clusters!, solve, start_coordinates, subs, target_extrinsic,
+    target_system_and_params, track, track_endgame,
+    uf_find, uf_union!, unique_variable, unwrap_homotopy, variables,
+    with_fields, with_single_blas_thread, worker_homotopy,
+    worker_system
 
 using CertifiedPathTracking:
-    CertifiedTrackerWorkspace, _StabLevel, _bezout_bound,
-    _certify_disjoint_base_fiber, _in_group, _match_end_box_to_base,
-    _perm_orbits, _prepare_certified_problem, _schreier_sims,
-    boxes_disjoint
+    CertifiedPathTracking,
+    CertifiedMonodromyGroup, CertifiedPaths, CertifiedTrackerWorkspace,
+    _StabLevel, _bezout_bound, _certify_disjoint_base_fiber, _in_group,
+    _match_end_box_to_base, _perm_orbits, _prepare_certified_problem,
+    _schreier_sims, certify_monodromy_group, certify_paths,
+    checkpointed_certify_paths
 
 using MonodromyHomotopy:
-    _LinearSlices, _SliceFamily, _family_decompose_impl!,
+    MonodromyHomotopy, _LinearSlices, _SliceFamily, _family_decompose_impl!,
     _monodromy_decompose!, _monodromy_decompose_dispatch!,
     _partition_trace_error, _partition_traces, _partition_translate,
-    _tilted_traces, _to_monodromy_system
+    _tilted_traces, monodromy_solve
 
 include("progress.jl")
 include("witness.jl")

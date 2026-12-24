@@ -9,11 +9,14 @@ import Random
 
 @reexport using ModelKit
 import ModelKit: is_real, worker_system, certification_system
-using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+using ModelKit: ModelKit, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     ComplexDF64, ComplexQD, _quick_evaluator,
-    BALL_U, up, down, ddup, l1, rot_i,
-    CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
-    _disk_dist_up, _disk_dist_down, disk_mag, dddisk_mag
+    BALL_U, up, l1,
+    CDisk, DDDisk, abs_up, abs_down, dd_abs_down,
+    _disk_dist_up, _disk_dist_down, disk_mag, dddisk_mag,
+    Expression, InterpretedSystem, Symbolic, System, Variable,
+    degrees, exponents_coefficients, expressions, nparameters, nvariables,
+    parameters, variable_groups, variables
 
 # Printing & linear algebra
 include("printing.jl")

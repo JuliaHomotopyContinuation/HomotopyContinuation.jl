@@ -840,7 +840,8 @@ function Base.:/(a::Symbolic, b::Symbolic)
 end
 
 Base.:(//)(a::Symbolic, b::Symbolic) = a / b
-Base.:(//)(a::Symbolic, b::Union{Real,Complex}) = a / Expression(b)
+Base.:(//)(a::Symbolic, b::Real) = a / Expression(b)
+Base.:(//)(a::Symbolic, b::Complex) = a / Expression(b)
 Base.:(//)(a::Union{Real,Complex}, b::Symbolic) = Expression(a) / b
 
 function Base.:^(a::Symbolic, k::Integer)

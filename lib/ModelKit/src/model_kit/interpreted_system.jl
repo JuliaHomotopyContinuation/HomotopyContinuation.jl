@@ -102,12 +102,12 @@ _bf_elem_prec(x::AbstractArray{Complex{BigFloat}}) =
 _bf_acb_prec(x::AbstractArray{<:BigFloatLike}) = max(precision(BigFloat), _bf_elem_prec(x)) + 64
 coefficient_type(::Type{T}) where {T} = T
 coefficient_type(::Type{TruncatedTaylorSeries{N,T}}) where {N,T} = T
-coefficient_type(::Type{<:NTuple{N,T}}) where {N,T} = T
+coefficient_type(::Type{Tuple{T,Vararg{T,N}}}) where {N,T} = T
 input_eltype(::Nothing) = ComplexF64
 input_eltype(x::Number) = typeof(x)
 input_eltype(::ComplexVec{W}) where {W} = ComplexVec{W}
 input_eltype(::TruncatedTaylorSeries{N,T}) where {N,T} = T
-input_eltype(::NTuple{N,T}) where {N,T} = T
+input_eltype(::Tuple{T,Vararg{T,N}}) where {N,T} = T
 @inline input_eltype(x::Tuple) = promote_type(map(input_eltype, x)...)
 input_eltype(::AbstractArray{T}) where {T} = coefficient_type(T)
 input_eltype(::TaylorVector{N,T}) where {N,T} = T
@@ -290,3 +290,7 @@ function _quick_evaluator(F::System)
     G.certification_system = certification_system(P)
     G
 end
+
+compose(outer::InterpretedSystem, inner::System) = compose(outer.system, inner)
+compose(outer::System, inner::InterpretedSystem) = compose(outer, inner.system)
+compose(outer::InterpretedSystem, inner::InterpretedSystem) = compose(outer.system, inner.system)
