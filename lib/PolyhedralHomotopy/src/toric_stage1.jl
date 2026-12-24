@@ -515,7 +515,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(
     _recertify_on_original(R, H.F_generic, nothing; certify = cert_eff, workers, rtol)
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
+Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(
         H::ToricHomotopy,
         @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
     )::SolveResult

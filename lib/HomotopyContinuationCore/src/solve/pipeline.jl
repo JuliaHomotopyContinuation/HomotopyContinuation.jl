@@ -397,7 +397,8 @@ Base.@constprop :aggressive function solve(
     return _solve_homotopy_entry(H, starts, opts, prog, catch_interrupt)
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
+"""Dispatch an eager homotopy solve for `H`, `starts`, and `opts` to its specialized solver implementation."""
+Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(
         H::ParameterHomotopy,
         @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
     )::SolveResult
@@ -424,7 +425,7 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
     )
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy(
+Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(
         @nospecialize(H::AbstractSolverHomotopy),
         @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
     )::SolveResult
@@ -457,7 +458,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(
     expected = _expected_or_nothing(opts)
     return _with_progress(progress, :solve, H, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, opts.targets, expected) do
-            _dispatch_solve_homotopy(H, starts, opts)
+            dispatch_solve_homotopy(H, starts, opts)
         end
     end
 end

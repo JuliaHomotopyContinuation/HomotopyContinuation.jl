@@ -115,8 +115,8 @@
 
     # A stalled search changes the offset without rescaling its normal.
     sampler = MonodromyHomotopy._SliceSampler(2, 1, 1.0)
-    a = MonodromyHomotopy._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[])
-    b = MonodromyHomotopy._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[]; scale_mult = 4.0)
+    a = MonodromyHomotopy.sample_parameters(sampler, Random.Xoshiro(17), ComplexF64[])
+    b = MonodromyHomotopy.sample_parameters(sampler, Random.Xoshiro(17), ComplexF64[]; scale_mult = 4.0)
     @test a[1:2] == b[1:2]
     @test 4a[3] == b[3]
 end

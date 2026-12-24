@@ -90,7 +90,7 @@ SolverSeg(s::ChordSegment) = SolverSeg(SEG_CHORD, s.seg, nothing, s)
 @inline _segment_ends_at_target(S::SolverSeg) =
     S.tag == SEG_PARAM ? _segment_ends_at_target(S.param::SegmentState) : S.seg[2] == 0
 
-_start_data(H::SolverHomotopy) = _start_data(unwrap_homotopy(H))
+start_data(H::SolverHomotopy) = start_data(unwrap_homotopy(H))
 
 # ---------------------------------------------------------------------------
 # Structural, lifecycle, segment, LU, target & batch hooks
@@ -156,7 +156,7 @@ _probe_inputs(H::SolverHomotopy, S::SolverSeg) =
 @inline _is_curved_param(H::SolverHomotopy) =
     H.tag == SH_PARAM && _is_curved_param(H.param::_ParamIntH)
 @inline _is_solver_homotopy(::SolverHomotopy) = true
-@inline _has_reuse_homotopy_eval(::SolverHomotopy) = true
+@inline has_reuse_homotopy_eval(::SolverHomotopy) = true
 
 function retarget_homotopy!(H::SolverHomotopy, p::AbstractVector, q::AbstractVector)
     H.tag == SH_PARAM || throw(ArgumentError("retarget_homotopy! requires ParameterHomotopy"))

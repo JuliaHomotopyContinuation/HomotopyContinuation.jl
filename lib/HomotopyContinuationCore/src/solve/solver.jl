@@ -407,7 +407,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
             nothing, nothing, plan, nothing
         )
     elseif spec.bundle !== nothing
-        H_stage1, pool1, pool2, bstarts = _build_bundle_solver_pools(
+        H_stage1, pool1, pool2, bstarts = build_bundle_solver_pools(
             spec.bundle,
             opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers
         )
@@ -864,7 +864,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(
         inner_cert = (need_recert && S.endgame === nothing) ? CertifyMode.None : S.certify
         R_sc = if plan.bundle !== nothing
             pool1 = S.pool::_SolverPool
-            _solve_bundle(
+            solve_start_bundle(
                 plan.bundle;
                 targets = S.targets, profile = S.profile, options = S.options,
                 retrack = S.retrack, verify = S.verify, certify = inner_cert,

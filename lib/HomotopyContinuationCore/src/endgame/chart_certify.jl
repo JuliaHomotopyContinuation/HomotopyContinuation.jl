@@ -138,7 +138,7 @@ function _box_inside_uniqueness(enc::Vector{CDisk}, uniq::Vector{CDisk}, R::Vect
         e = enc[k]
         u = uniq[j]
         u.r > 0 || return false
-        up(_disk_dist_up(e.m, u.m) + e.r) < u.r || return false
+        up(disk_dist_up(e.m, u.m) + e.r) < u.r || return false
     end
     return true
 end

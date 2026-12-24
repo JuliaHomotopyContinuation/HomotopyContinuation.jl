@@ -7,17 +7,20 @@ authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com
 HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MixedSubdivisions = "291d046c-3347-11e9-1e74-c3d251d406c6"
+ModelKit = "15e1f96b-f15a-4a6c-8bb8-b8047915ec64"
 MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 
 [sources]
 HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
 MixedSubdivisions = {url = "https://github.com/saschatimme/MixedSubdivisions.jl.git", rev = "67889741ede7d7c86cf53a35dec955cd8d067bb3"}
+ModelKit = {path = "../ModelKit"}
 
 [compat]
 HomotopyContinuationCore = "0.1"
 LinearAlgebra = "1"
 MixedSubdivisions = "2"
+ModelKit = "0.1"
 MultiFloats = "3.3"
 Random = "1"
 Test = "1"

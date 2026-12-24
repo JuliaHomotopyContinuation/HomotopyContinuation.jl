@@ -1,8 +1,8 @@
 # NAG progress panel hooks (extend Core's `Val{mode}`-dispatched progress engine).
 
-_update_panel_mode!(::Val{:pseudo_witness}, p, e, width) = _update_pseudo_witness_panel!(p, e, width)
-_finish_progress_mode!(::Val{:pseudo_witness}, D) = _finish_pseudo_witness_progress(D)
-function _finish_progress_mode!(::Val{:geometry}, D)
+update_progress_panel!(::Val{:pseudo_witness}, p, e, width) = _update_pseudo_witness_panel!(p, e, width)
+finish_progress_mode!(::Val{:pseudo_witness}, D) = _finish_pseudo_witness_progress(D)
+function finish_progress_mode!(::Val{:geometry}, D)
     report = diagnose(D)
     issues = [e.reason for e in report.events if e.outcome === :unresolved]
     _progress(

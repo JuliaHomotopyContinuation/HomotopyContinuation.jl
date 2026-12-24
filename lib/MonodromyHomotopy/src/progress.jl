@@ -1,6 +1,6 @@
 # Monodromy progress monitoring and completion hooks (extends Core progress engine).
 
-function _finish_solver_progress(R::MonodromyResult)
+function finish_solver_progress(R::MonodromyResult)
     s = R.statistics
     _progress(
         :finish; R.status, solutions = nsolutions(R), orbits = norbits(R),

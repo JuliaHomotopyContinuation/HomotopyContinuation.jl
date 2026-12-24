@@ -91,7 +91,7 @@ function projection_fiber(
     size(A) == (length(y), nvariables(sys)) || throw(DimensionMismatch("invalid projection"))
     x = variables(sys)
     cuts = Expression[sum(A[i, j] * x[j] for j in eachindex(x)) - y[i] for i in eachindex(y)]
-    return nid(System([ModelKit.inline_defs(sys); cuts], x), _resolve_start_alg(start_system); kwargs...)
+    return nid(System([ModelKit.inline_defs(sys); cuts], x), resolve_start_algorithm(start_system); kwargs...)
 end
 
 """
@@ -161,7 +161,7 @@ function _intersect_witness_sets(
         X, Y, F, seed, checkpoints, workers, assume_complete;
         start_system = TotalDegree(), kwargs...
     )
-    D = nid(F, _resolve_start_alg(start_system); seed, checkpoints, workers, kwargs...)
+    D = nid(F, resolve_start_algorithm(start_system); seed, checkpoints, workers, kwargs...)
     accepted, unresolved = WitnessSet[], WitnessSet[]
     contradictions = NamedTuple[]
     # Every component of the intersection has at least this dimension. A larger component of
@@ -218,7 +218,7 @@ function projective_nid(
     )
     chart = _projective_chart(F, groups, seed)
     patched = System([chart.rows; chart.patches], chart.vars)
-    D = nid(patched, _resolve_start_alg(start_system); seed, fixed_rows = length(chart.patches), kwargs...)
+    D = nid(patched, resolve_start_algorithm(start_system); seed, fixed_rows = length(chart.patches), kwargs...)
     return ProjectiveDecomposition(
         (;
             system = F, groups = chart.blocks, patches = chart.patches,
@@ -240,7 +240,7 @@ function projective_witness_sets(
         start_system = TotalDegree(), kwargs...
     )
     (; vars, blocks, rows, patches, linear, rng) = _projective_chart(F, groups, seed)
-    alg = _resolve_start_alg(start_system)
+    alg = resolve_start_algorithm(start_system)
     answers = NamedTuple[]
     for counts in dimensions
         c = counts isa Integer ? (counts,) : Tuple(counts)
@@ -342,7 +342,7 @@ function singular_locus(
         throw(ArgumentError("too many Jacobian minors"))
     J = ModelKit.jacobian(sys)
     minors = Expression[LinearAlgebra.det(J[I, K]) for I in _index_subsets(m, k) for K in _index_subsets(n, k)]
-    return nid(System([ModelKit.inline_defs(sys); minors], variables(sys)), _resolve_start_alg(start_system); kwargs...)
+    return nid(System([ModelKit.inline_defs(sys); minors], variables(sys)), resolve_start_algorithm(start_system); kwargs...)
 end
 
 """
@@ -384,7 +384,7 @@ function ed_critical_points(
     J = ModelKit.jacobian(sys)
     stationarity = [xs[i] - center[i] + sum(λ[j] * J[j, i] for j in 1:m) for i in 1:n]
     S = System([ModelKit.inline_defs(sys); stationarity], [xs; λ])
-    D = witness_superset(S, _resolve_start_alg(start_system); dimensions = (0,), kwargs...)
+    D = witness_superset(S, resolve_start_algorithm(start_system); dimensions = (0,), kwargs...)
     pts, real_pts = _Point[], _Point[]
     for W in D.sets, (x, cert) in zip(W.points, certificates(W.certification))
         push!(pts, x[1:n])

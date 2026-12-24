@@ -8,10 +8,10 @@ struct ComponentGroupAction
     order::BigInt
     symmetric::Bool
     name::String
-    chain::Vector{_StabLevel}
+    chain::Vector{StabilizerLevel}
 end
 group_order(a::ComponentGroupAction) = a.order
-Base.in(π::AbstractVector{<:Integer}, a::ComponentGroupAction) = _in_group(π, a)
+Base.in(π::AbstractVector{<:Integer}, a::ComponentGroupAction) = in_group(π, a)
 Base.show(io::IO, a::ComponentGroupAction) =
     print(io, a.name, " (degree ", a.degree, ", order ", a.order, ")")
 
@@ -152,13 +152,13 @@ function _component_action(indices, G)
     local_index = Dict(j => i for (i, j) in enumerate(indices))
     generators = [[local_index[g[j]] for j in indices] for g in G.generators]
     d = length(indices)
-    chain, order = _schreier_sims(d, generators)
+    chain, order = schreier_sims(d, generators)
     bound = factorial(big(d))
     name = if order == 1
         "trivial"
     elseif order == bound
         "S$d"
-    elseif order == d && any(g -> length(_perm_orbits(d, [g])) == 1, generators)
+    elseif order == d && any(g -> length(perm_orbits(d, [g])) == 1, generators)
         "C$d"
     elseif 2order == bound
         # The unique index-two subgroup of S_d is A_d.
@@ -218,10 +218,10 @@ function _certify_layer(
     G.certified || return result(:inconclusive, :uncertified_loop; group = G, routes)
     membership = isnothing(proposed) ? nothing : [g in G for g in proposed]
     same_group = isnothing(proposed) ? nothing :
-        all(membership) && last(_schreier_sims(d, proposed)) == group_order(G)
+        all(membership) && last(schreier_sims(d, proposed)) == group_order(G)
     # A degree bound applies to the whole sliced system, never to one
     # guessed component just because a trace test passed.
-    fiber_complete = _bezout_bound(F) == d
+    fiber_complete = bezout_bound(F) == d
     full_symmetric = group_order(G) == factorial(big(d))
     details = (; group = G, routes, membership, same_group, fiber_complete, full_symmetric)
     if !isnothing(loops) && !isnothing(proposed) && proposed != G.generators

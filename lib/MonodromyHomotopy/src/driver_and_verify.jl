@@ -454,7 +454,7 @@ Base.@nospecializeinfer @noinline function _recenter_monodromy_starts(
         @nospecialize(opts::MonodromyOptions), rng::Random.AbstractRNG,
         stats::MonodromyStatistics, eff_workers::Int
     )
-    p_cand = _call_param_sampler(opts.parameter_sampler, rng, p0_vec)
+    p_cand = sample_parameters(opts.parameter_sampler, rng, p0_vec)
     H_rec = ParameterHomotopy(F_core, p0_vec, p_cand)
     R_rec = solve(
         H_rec, starts_core;
@@ -1201,10 +1201,10 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(
 
     # Fast deterministic Bézout saturation check (ONLY valid proof of `:certified_complete`!)
     F_raw = _extract_modelkit_system(F_sys)
-    bez = _bezout_bound(F_raw)
+    bez = bezout_bound(F_raw)
     if bez !== nothing && BigInt(length(sols)) == bez
-        prob0 = _prepare_certified_problem(F_sys; projective = false)
-        ok_b, _, _ = _certify_disjoint_base_fiber(prob0, sols, p0; workers = eff_workers)
+        prob0 = prepare_certified_problem(F_sys; projective = false)
+        ok_b, _, _ = certify_disjoint_base_fiber(prob0, sols, p0; workers = eff_workers)
         if ok_b
             return CertifiedTraceResult(
                 :certified_complete, zeros(CDisk, prob0.n), nothing,
@@ -1230,8 +1230,8 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(
     # box of `sols`; otherwise we refine `Y_aux` or honestly downgrade to `:inconclusive`!
     exhibited_missing_orig = false
     if res.status === :certified_incomplete
-        prob_orig = _prepare_certified_problem(F_sys; projective = false)
-        ok_orig, _, base_boxes_orig = _certify_disjoint_base_fiber(
+        prob_orig = prepare_certified_problem(F_sys; projective = false)
+        ok_orig, _, base_boxes_orig = certify_disjoint_base_fiber(
             prob_orig, sols, p0; workers = eff_workers
         )
         if ok_orig
@@ -1293,7 +1293,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(
                             )
                         end
                         all(isfinite, x_full) || continue
-                        ok_new, box_new, _, _ = _certify_point_box!(
+                        ok_new, box_new, _, _ = certify_point_box!(
                             ws_orig, 0, x_full, p0;
                             max_precision = 1024
                         )

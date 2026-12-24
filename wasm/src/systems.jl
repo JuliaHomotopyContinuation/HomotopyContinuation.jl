@@ -180,7 +180,7 @@ module CubicSystems
         result = WasmCodegen.compile(exports; config)
         if HomotopyContinuation.EXTENDED_TRACKING
             cp(
-                pkgdir(parentmodule(HomotopyContinuation.Float64x2), "LICENSE"),
+                pkgdir(parentmodule(HomotopyContinuation.ModelKit.Float64x2), "LICENSE"),
                 joinpath(dirname(path), "LICENSE-MultiFloats"); force = true
             )
         end

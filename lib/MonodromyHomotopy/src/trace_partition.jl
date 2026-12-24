@@ -94,13 +94,13 @@ end
 # affine slices of codimension `length(b_indices)`.
 function _tilted_traces(
         F, points, p0, b_indices, seed, workers; salt::UInt64 = 0x8db43fa23ce913b7,
-        family::_SliceFamily = _LinearSlices(size(F, 2), length(b_indices), nothing)
+        family::AbstractSliceFamily = LinearSlices(size(F, 2), length(b_indices), nothing)
     )
     rng = Random.Xoshiro(UInt64(seed) ⊻ salt)
     D = length(points)
     total_moved = 0
     for attempt in 1:2
-        q = _slice_sample(family, max(1.0, LinearAlgebra.norm(view(p0, b_indices))), rng)
+        q = slice_sample(family, max(1.0, LinearAlgebra.norm(view(p0, b_indices))), rng)
         # Track p0 -> q AND verify the return trip q -> p0 so a path swap during
         # the tilt cannot silently corrupt both subsequent trace samples.
         moved = _partition_translate(F, points, p0, q, workers)
@@ -131,7 +131,7 @@ function _tilted_traces(
         r2 = isempty(xs) ? PathRecord[] : _partition_translate(F, xs, q, q2, workers)
         return _partition_traces(
             F, xs, base, q1, q2, ρ, r1, r2, workers;
-            indices, D, moved = total_moved, trace_point = x -> _slice_trace_point(family, x)
+            indices, D, moved = total_moved, trace_point = x -> slice_trace_point(family, x)
         )
     end
     return

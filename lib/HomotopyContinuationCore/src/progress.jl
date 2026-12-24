@@ -153,16 +153,17 @@ Base.@nospecializeinfer @noinline function _progress_stopped!(@nospecialize(err)
 end
 
 Base.@nospecializeinfer @noinline function _progress_finish!(mode::Symbol, @nospecialize(D))::Nothing
-    _finish_progress_mode!(Val(mode), D)
+    finish_progress_mode!(Val(mode), D)
     return nothing
 end
 
-_finish_progress_mode!(::Val, D) = _finish_solver_progress(D)
-function _finish_progress_mode!(::Val{:intersect}, D)
+"""Emit the terminal progress-finish event for progress mode `Val(mode)` and result `D`."""
+finish_progress_mode!(::Val, D) = finish_solver_progress(D)
+function finish_progress_mode!(::Val{:intersect}, D)
     _progress(:finish; status = :done)
     return D
 end
-function _finish_progress_mode!(::Val{:membership}, D)
+function finish_progress_mode!(::Val{:membership}, D)
     _progress(:finish; status = :done)
     return D
 end
@@ -443,7 +444,8 @@ end
 
 _is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
 
-_update_panel_mode!(::Val, p, e, width) = _update_solver_panel!(p, e, width)
+"""Update the progress panel state `p` for event `e` under progress mode `Val(mode)`."""
+update_progress_panel!(::Val, p, e, width) = _update_solver_panel!(p, e, width)
 
 # Return the line for a redirected log. Suppress transient batch updates.
 function _update_panel!(p, e, width)
@@ -468,7 +470,7 @@ function _update_panel!(p, e, width)
     elseif p.mode === :intersect || p.mode === :membership
         return _update_intersect_panel!(p, e)
     end
-    return _update_panel_mode!(Val(p.mode), p, e, width)
+    return update_progress_panel!(Val(p.mode), p, e, width)
 end
 
 function _set_entry!(v::Vector{Pair{Int, T}}, d::Int, x::T) where {T}

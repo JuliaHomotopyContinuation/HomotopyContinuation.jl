@@ -1,14 +1,13 @@
-# Only save numerical work. A restored batch must still go through the global
-# duplicate, retrack, cycle and certification checks with all other batches.
-_start_data(H::TotalDegreeHomotopy) =
+"""Return a stable, hashable descriptor of `H` used to key solve checkpoints."""
+start_data(H::TotalDegreeHomotopy) =
     (:total_degree, _checkpoint_hash(H.F.system), H.degrees, H.γ)
-_start_data(H::MultiHomogeneousHomotopy) =
+start_data(H::MultiHomogeneousHomotopy) =
     (:multihomogeneous, _checkpoint_hash(H.F.system), H.G)
-_start_data(H::CoefficientHomotopy) =
+start_data(H::CoefficientHomotopy) =
     (:coefficient, _checkpoint_hash(H.F.system), _checkpoint_hash(H.G.system))
 
 function _checkpoint_first_pass!(run!, batches, H, records, starts, options, scale, r_e, forcing)
-    signature = _checkpoint_hash((_start_data(H), options, scale, r_e, forcing))
+    signature = _checkpoint_hash((start_data(H), options, scale, r_e, forcing))
     n = size(H, 2)
     for ids in Iterators.partition(1:length(records), batches.size)
         inputs = (signature, ids, [starts[i] for i in ids])
@@ -31,7 +30,7 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
 end
 
 function _checkpoint_endgames!(run!, batches, H, records, certs, indices, options, scale, eo, level::CertifyMode.T)
-    signature = _checkpoint_hash((_start_data(H), options, scale, eo, _to_symbol(level)))
+    signature = _checkpoint_hash((start_data(H), options, scale, eo, _to_symbol(level)))
     n = size(H, 2)
     done = 0
     for chunk in Iterators.partition(indices, batches.size)

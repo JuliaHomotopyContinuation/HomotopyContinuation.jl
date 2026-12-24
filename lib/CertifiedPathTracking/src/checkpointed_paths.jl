@@ -27,7 +27,7 @@ function _check_path_batch!(dest, ws, batch, spec, anchors)
         # the new enclosure into the next leg, including after a disk restart.
         b = r.end_box
         guess = isnothing(b.center_arb) ? b.center : b.center_arb
-        ok, fresh, _, _ = _certify_point_box!(
+        ok, fresh, _, _ = certify_point_box!(
             ws, 0, guess, spec.to;
             max_precision = spec.options.max_precision
         )
@@ -54,7 +54,7 @@ function _retry_certified_paths!(results, prob, boxes, seg, input, workers)
         other = opts.preconditioner === :taylor1 ? :secant1 : :taylor1
         options = merge(opts, (; preconditioner = other, initial_step = step))
         subset = boxes[ids]
-        fresh = _certify_paths_compiled(
+        fresh = certify_paths_compiled(
             prob, [b.center for b in subset], [seg];
             workers, start_boxes = subset, options...
         )
@@ -120,8 +120,8 @@ function checkpointed_certify_paths(
         )
     end
 
-    prob = _prepare_certified_problem(sys)
-    ok, code, initial = _certify_disjoint_base_fiber(
+    prob = prepare_certified_problem(sys)
+    ok, code, initial = certify_disjoint_base_fiber(
         prob, starts, first(segments).p0_exact;
         workers, max_precision = first(options).max_precision
     )
@@ -156,7 +156,7 @@ function checkpointed_certify_paths(
             c = try
                 checkpoint!(store, :certified_paths, spec; parents, refresh, validate, revision) do input, _...
                     boxes = anchors[input.indices]
-                    results = _certify_paths_compiled(
+                    results = certify_paths_compiled(
                         prob, [b.center for b in boxes], [seg];
                         workers, start_boxes = boxes, input.options...
                     )

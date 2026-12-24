@@ -15,19 +15,16 @@ using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     ComplexDF64, ComplexQD, Symbolic, System, variable_groups, worker_system
 
 import HomotopyContinuationCore:
-    Solver, _resolve_start_alg, paths_to_track, read_checkpoint, solve,
+    Solver, paths_to_track, read_checkpoint, solve,
     solver_startsolutions, write_checkpoint!
-
-import NumericalAlgebraicGeometry:
-    numerical_irreducible_decomposition, witness_set, witness_superset
 
 # Explicit imports for the root facade, HCCompat, precompile workload, and wasm/
 using HomotopyContinuationCore:
     HomotopyContinuationCore,
     @endgame_route, AbstractStartSystemAlgorithm, DOUBLE_DOUBLE,
-    DuplicateCache, ExtPoint, ExtendedLU, Float64x2, LinearSubspace,
-    MultiHomogeneous, ParameterHomotopy, PathKind, ScalingMode, Slice,
-    SplitLU, TearingMode, TotalDegree, TrackState, Tracker,
+    DuplicateCache, ExtPoint, ExtendedLU, LinearSubspace, MultiHomogeneous,
+    ParameterHomotopy, PathKind, ScalingMode, Slice, SplitLU, TearingMode,
+    TotalDegree, TrackState, Tracker,
     _StartSystemInput, _chart_groups, _chart_scaling, _chart_starts,
     _default_workers,
     _generic_base_parameters, _has_charts, _homogeneous_chart,
@@ -37,8 +34,8 @@ using HomotopyContinuationCore:
     _unwrap_modelkit_system,
     _worker_count, dd_buffer, extended_newton_update!, factorize!,
     has_worker_homotopy, real_solutions, retarget_homotopy!, seed, set_scale!,
-    set_segment!, solutions, taylor_coefficients!, track, track_line,
-    update_weights!
+    set_segment!,
+    solutions, taylor_coefficients!, track, track_line, update_weights!
 
 using PolyhedralHomotopy:
     PolyhedralHomotopy, AutoPolyhedral, Polyhedral

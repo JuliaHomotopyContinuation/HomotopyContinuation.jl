@@ -396,7 +396,8 @@ function _build_projective_chart_systems(F_exact::ModelKit.System)
     return charts
 end
 
-function _prepare_certified_problem(F_in; projective::Bool = false)
+"""Compile a square or overdetermined parameterized system `F_in` into a certified tracking problem."""
+function prepare_certified_problem(F_in; projective::Bool = false)
     F_raw = _extract_modelkit_system(F_in)
     m, n = size(F_raw)
     m >= n || throw(ArgumentError("certified path tracking requires m ≥ n equations (got $m × $n)"))
@@ -555,6 +556,7 @@ end
     )
 end
 
+"""Preallocated per-worker workspace for certified Krawczyk and Taylor-model path tracking."""
 mutable struct CertifiedTrackerWorkspace
     prob::_CertifiedProblem
     n::Int
@@ -972,7 +974,8 @@ end
 ## Exact Parameter Evaluation Helpers Along Segment [p_start, p_end]
 ###############################################################################
 
-struct _ExactSegment
+"""Exact parameter segment connecting `p0` to `p1` with precomputed Float64, DD, and rational endpoints."""
+struct ExactSegment
     p0_exact::Vector{Any}
     p1_exact::Vector{Any}
     p0_dd::Vector{DDDisk}
@@ -987,7 +990,8 @@ end
 @inline _cdf_from_dddisk(d::DDDisk) = ComplexDF64(_dd_hl(d.rh, d.rl), _dd_hl(d.ih, d.il))
 @inline _f64_from_dddisk(d::DDDisk) = ComplexF64(d.rh + d.rl, d.ih + d.il)
 
-function _make_exact_segment(p0::AbstractVector, p1::AbstractVector)
+"""Construct an `ExactSegment` from parameter endpoints `p0` and `p1`."""
+function make_exact_segment(p0::AbstractVector, p1::AbstractVector)
     k = length(p0)
     length(p1) == k || throw(DimensionMismatch("segment endpoints must have equal length"))
     p0_ex = Any[p0[j] for j in 1:k]
@@ -999,30 +1003,30 @@ function _make_exact_segment(p0::AbstractVector, p1::AbstractVector)
     dp_f64 = ComplexF64[_f64_from_dddisk(dp_dd[j]) for j in 1:k]
     p0_cdf = ComplexDF64[_cdf_from_dddisk(p0_dd[j]) for j in 1:k]
     dp_cdf = ComplexDF64[_cdf_from_dddisk(dp_dd[j]) for j in 1:k]
-    return _ExactSegment(p0_ex, p1_ex, p0_dd, dp_dd, p0_f64, dp_f64, p0_cdf, dp_cdf)
+    return ExactSegment(p0_ex, p1_ex, p0_dd, dp_dd, p0_f64, dp_f64, p0_cdf, dp_cdf)
 end
 
-@inline function _fill_param_f64!(dst::Vector{ComplexF64}, seg::_ExactSegment, t_dd::Float64x2)
+@inline function _fill_param_f64!(dst::Vector{ComplexF64}, seg::ExactSegment, t_dd::Float64x2)
     t_f = Float64(t_dd)
     @inbounds for j in eachindex(dst)
         dst[j] = seg.p0_f64[j] + t_f * seg.dp_f64[j]
     end
     return dst
 end
-@inline function _fill_param_cdf!(dst::Vector{ComplexDF64}, seg::_ExactSegment, t_dd::Float64x2)
+@inline function _fill_param_cdf!(dst::Vector{ComplexDF64}, seg::ExactSegment, t_dd::Float64x2)
     @inbounds for j in eachindex(dst)
         dst[j] = seg.p0_cdf[j] + t_dd * seg.dp_cdf[j]
     end
     return dst
 end
-@inline function _fill_param_pt_cd!(dst::Vector{CDisk}, seg::_ExactSegment, t_dd::Float64x2)
+@inline function _fill_param_pt_cd!(dst::Vector{CDisk}, seg::ExactSegment, t_dd::Float64x2)
     td = DDDisk(t_dd)
     @inbounds for j in eachindex(dst)
         dst[j] = CDisk(seg.p0_dd[j] + td * seg.dp_dd[j])
     end
     return dst
 end
-@inline function _fill_param_tm!(dst::Vector{TaylorModel3{B}}, seg::_ExactSegment, t_dd::Float64x2, h::Float64) where {B <: ModelKit.AbstractDisk}
+@inline function _fill_param_tm!(dst::Vector{TaylorModel3{B}}, seg::ExactSegment, t_dd::Float64x2, h::Float64) where {B <: ModelKit.AbstractDisk}
     td = DDDisk(t_dd); hd = DDDisk(h); z = zero(B)
     @inbounds for j in eachindex(dst)
         c0 = B === CDisk ? CDisk(seg.p0_dd[j] + td * seg.dp_dd[j]) : (seg.p0_dd[j] + td * seg.dp_dd[j])
@@ -1032,7 +1036,7 @@ end
     return dst
 end
 
-@noinline function _fill_param_pt_arb!(dst::AcbRefVector, seg::_ExactSegment, t_arb::Arblib.Arb, prec::Int)
+@noinline function _fill_param_pt_arb!(dst::AcbRefVector, seg::ExactSegment, t_arb::Arblib.Arb, prec::Int)
     k = length(dst)
     t_acb = Acb(prec = prec); Arblib.set!(Arblib.realref(t_acb), t_arb)
     one_acb = Acb(prec = prec); Arblib.one!(one_acb)
@@ -1046,7 +1050,7 @@ end
     return dst
 end
 
-@noinline function _fill_param_tm_arb(seg::_ExactSegment, t_arb::Arblib.Arb, h_arb::Arblib.Arb, prec::Int)
+@noinline function _fill_param_tm_arb(seg::ExactSegment, t_arb::Arblib.Arb, h_arb::Arblib.Arb, prec::Int)
     k = length(seg.p0_exact)
     out = Vector{TaylorModel3{Acb}}(undef, k)
     t_acb = Acb(prec = prec); Arblib.set!(Arblib.realref(t_acb), t_arb)
@@ -1158,7 +1162,8 @@ function _check_pt_jac_cd!(
     return (all_ok, ρ_max, d_max)
 end
 
-function _certify_point_box!(
+"""Certify an approximate root `x_in` at exact parameters `p_exact` on chart `chart`, returning `(ok, box, status, prec)`."""
+function certify_point_box!(
         ws::CertifiedTrackerWorkspace,
         chart::Int,
         x_in::AbstractVector,
@@ -1624,7 +1629,7 @@ end
 function _compute_unscaled_jet_f64!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         x0::Vector{ComplexF64},
         t_dd::Float64x2,
     )
@@ -1643,7 +1648,7 @@ end
 function _compute_jet_dd!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         x0::Vector{ComplexDF64},
         t_dd::Float64x2,
         h::Float64,
@@ -1782,7 +1787,7 @@ end
 function _fallback_refine_cd!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         x_old::Vector{ComplexF64},
         t_dd::Float64x2;
         τ_target::Float64 = 0.16,
@@ -1921,7 +1926,7 @@ end
 function _try_step_cd_fast!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         x_old::Vector{ComplexF64},
         t_dd::Float64x2,
         h_prev::Float64,
@@ -2066,7 +2071,7 @@ end
 @noinline function _try_step_mixed_dd!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         x0::Vector{ComplexF64},
         x0_dd::Vector{ComplexDF64},
         t_dd::Float64x2,
@@ -2112,7 +2117,7 @@ end
 @noinline function _try_step_dddisk!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         x0_dd::Vector{ComplexDF64},
         t_dd::Float64x2,
         h_in::Float64,
@@ -2224,7 +2229,7 @@ end
 @noinline function _fallback_refine_arb!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         st::_ArbTrackState;
         τ_target::Float64 = 0.16,
     )
@@ -2442,7 +2447,7 @@ end
 @noinline function _try_step_arb!(
         ws::CertifiedTrackerWorkspace,
         cw::_ChartWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         st::_ArbTrackState,
         save_tubes::Bool,
     )
@@ -2723,7 +2728,7 @@ end
 
 @noinline function _switch_chart_certified!(
         ws::CertifiedTrackerWorkspace,
-        seg::_ExactSegment,
+        seg::ExactSegment,
         cur_chart::Int,
         new_chart::Int,
         x0_f64::Vector{ComplexF64},
@@ -2750,7 +2755,7 @@ end
                 Arblib.get_mid!(m, m); m
             end for i in 1:n
         ]
-        ok, new_box, _, _ = _certify_point_box!(ws, new_chart, x_guess, p_ex; max_precision, start_precision = prec)
+        ok, new_box, _, _ = certify_point_box!(ws, new_chart, x_guess, p_ex; max_precision, start_precision = prec)
         ok || return (false, nothing)
         u_new_arb = new_box.uniqueness_arb === nothing ? _box_as_arb(new_box, prec)[2] : new_box.uniqueness_arb
         all(i -> _acb_contains_interior(u_new_arb[i], E_img[i]), 1:n) || return (false, nothing)
@@ -2771,11 +2776,11 @@ end
     end
     E_img = _map_chart_disks(E_old, cur_chart, new_chart)
     all(isfinite, E_img) || return (false, nothing)
-    ok, new_box, _, _ = _certify_point_box!(ws, new_chart, ComplexF64[e.m for e in E_img], p_ex; max_precision)
+    ok, new_box, _, _ = certify_point_box!(ws, new_chart, ComplexF64[e.m for e in E_img], p_ex; max_precision)
     ok || return (false, nothing)
     img_box = CertifiedBox(ComplexF64[e.m for e in E_img], Float64[e.r for e in E_img], Float64[e.r for e in E_img], new_chart)
     enclosure_in_uniqueness(img_box, new_box) && return (true, new_box)
-    ok_t, tight_old, _, _ = _certify_point_box!(ws, cur_chart, tier === :cdisk ? x0_f64 : x0_dd, p_ex; max_precision)
+    ok_t, tight_old, _, _ = certify_point_box!(ws, cur_chart, tier === :cdisk ? x0_f64 : x0_dd, p_ex; max_precision)
     if ok_t
         old_box = _make_disk_or_dd_box(tier, x0_f64, x0_dd, ws.r_core, ws.r_uniq, cur_chart)
         if (enclosure_in_uniqueness(tight_old, old_box) || enclosure_in_uniqueness(old_box, tight_old)) &&
@@ -2855,7 +2860,7 @@ end
 Base.@nospecializeinfer function _track_certified_path!(
         ws::CertifiedTrackerWorkspace,
         @nospecialize(x_start::AbstractVector),
-        segments::Vector{_ExactSegment};
+        segments::Vector{ExactSegment};
         preconditioner::Symbol = :taylor1,
         max_steps::Int = 50_000,
         max_precision::Int = 1024,
@@ -2874,7 +2879,7 @@ end
 Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         ws::CertifiedTrackerWorkspace,
         @nospecialize(x_start::AbstractVector),
-        segments::Vector{_ExactSegment},
+        segments::Vector{ExactSegment},
         preconditioner::Symbol,
         max_steps::Int,
         max_precision::Int,
@@ -2899,7 +2904,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         end
         start_box_pre
     else
-        ok0, b0, _, _ = _certify_point_box!(ws, 0, x_start, segments[1].p0_exact; max_precision)
+        ok0, b0, _, _ = certify_point_box!(ws, 0, x_start, segments[1].p0_exact; max_precision)
         ok0 || return CertifiedPathResult(false, :start_uncertified, b0, b0, 0, 0, :arb, max_precision, 0, nothing)
         if prob.is_overdetermined && _verify_overdetermined_box!(ws, b0, segments[1].p0_exact) === :excess
             return CertifiedPathResult(false, :excess_solution, b0, b0, 0, 0, :cdisk, 53, 0, nothing)
@@ -2975,13 +2980,13 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
     end
 
     function _retighten_arb_at!(
-            seg::_ExactSegment, cw::_ChartWorkspace, t_dd::Float64x2, h_cur::Float64,
+            seg::ExactSegment, cw::_ChartWorkspace, t_dd::Float64x2, h_cur::Float64,
             max_p::Int, start_p::Int
         )
         st_a = arb_st::_ArbTrackState
         p_v = AcbRefVector(ws.k; prec = start_p); _fill_param_pt_arb!(p_v, seg, st_a.t_arb, start_p)
         p_ex = Any[copy(p_v[j]) for j in 1:ws.k]
-        ok_r, box_r, _, _ = _certify_point_box!(ws, cur_chart, st_a.x_mid, p_ex; max_precision = max_p, start_precision = start_p)
+        ok_r, box_r, _, _ = certify_point_box!(ws, cur_chart, st_a.x_mid, p_ex; max_precision = max_p, start_precision = start_p)
         if ok_r && box_r.center_arb !== nothing
             old_u = Acb[_make_inner_uniq_acb(st_a.x_mid[i], st_a.r_uniq[i]) for i in 1:n]
             new_e, _ = _box_as_arb(box_r, start_p)
@@ -2991,7 +2996,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         nothing
     end
 
-    function _polish_dd_at!(seg::_ExactSegment, t_dd::Float64x2)
+    function _polish_dd_at!(seg::ExactSegment, t_dd::Float64x2)
         cw = ws.chart_ws[cur_chart + 1]
         dd = _ensure_dd_work!(ws)
         _fill_param_cdf!(dd.p_tmp, seg, t_dd)
@@ -3013,7 +3018,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         nothing
     end
 
-    function _escalate_to_arb!(seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64, target_prec::Int)
+    function _escalate_to_arb!(seg::ExactSegment, t_dd::Float64x2, h_cur::Float64, target_prec::Int)
         prec_a = max(128, target_prec)
         t_a = ModelKit._arb_from_dd_exact(t_dd, prec_a)
         h_a = Arblib.Arb(prec = prec_a); Arblib.set!(h_a, max(h_cur, 1.0e-12))
@@ -3038,7 +3043,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         _retighten_arb_at!(seg, ws.chart_ws[cur_chart + 1], t_dd, h_cur, min(max_precision, prec_a * 2), prec_a)
     end
 
-    function _escalate_disk_tier!(seg::_ExactSegment, t_cur::Float64x2, h_cur::Float64; allow_arb::Bool = true)
+    function _escalate_disk_tier!(seg::ExactSegment, t_cur::Float64x2, h_cur::Float64; allow_arb::Bool = true)
         if tier === :cdisk
             @inbounds for i in 1:n
                 x0_dd[i] = ComplexDF64(x0_f64[i])
@@ -3080,7 +3085,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         steps, rejections, mt, mb, cs, tubes
     )
 
-    function _maybe_projective_switch!(seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64)
+    function _maybe_projective_switch!(seg::ExactSegment, t_dd::Float64x2, h_cur::Float64)
         prob.projective || return true
         if tier === :arb && arb_st !== nothing
             mag = Arblib.Mag()
@@ -3385,7 +3390,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
     p_end_ex = segments[end].p1_exact
     let x_end_guess = end_box.center_arb === nothing ? end_box.center : end_box.center_arb,
             p_hint = end_box.center_arb === nothing ? 128 : precision(end_box.center_arb[1])
-        ok_p, tight_b, _, _ = _certify_point_box!(
+        ok_p, tight_b, _, _ = certify_point_box!(
             ws, end_box.chart, x_end_guess, p_end_ex;
             max_precision, start_precision = p_hint
         )
@@ -3397,14 +3402,14 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         if end_box.center_arb === nothing
             de0 = _map_chart_disks(CDisk[CDisk(end_box.center[i], end_box.radius[i]) for i in 1:n], end_box.chart, 0)
             if all(d -> isfinite(d) && disk_mag(d) < 1.0e12, de0)
-                ok_a, box0, _, _ = _certify_point_box!(ws, 0, ComplexF64[d.m for d in de0], p_end_ex; max_precision)
+                ok_a, box0, _, _ = certify_point_box!(ws, 0, ComplexF64[d.m for d in de0], p_end_ex; max_precision)
                 ok_a && enclosure_in_uniqueness(end_box, box0) && (end_box = box0)
             end
         else
             ea, _ = _box_as_arb(end_box, precision(end_box.center_arb[1]))
             ea0 = _map_chart_arb(ea, end_box.chart, 0)
             if all(z -> Bool(Arblib.isfinite(z)), ea0)
-                ok_a, box0, _, _ = _certify_point_box!(
+                ok_a, box0, _, _ = certify_point_box!(
                     ws, 0, ea0, p_end_ex;
                     max_precision, start_precision = precision(end_box.center_arb[1])
                 )

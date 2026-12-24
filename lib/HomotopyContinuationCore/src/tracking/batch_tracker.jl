@@ -550,7 +550,7 @@ end
 
 Base.@nospecializeinfer @noinline function _retire_result!(W::BatchWorkspace, @nospecialize(sink), sid::Int, @nospecialize(res))
     k = _release_batch_slot!(W, sid)
-    _emit_done!(sink, k, res)
+    emit_done!(sink, k, res)
     nothing
 end
 
@@ -587,7 +587,7 @@ Base.@nospecializeinfer function _emit_endpoint!(
     else
         _batch_path_result(st, status, x, accuracy, s::Vector{Float64}, opts::TrackerOptions, τ)
     end
-    _emit_done!(sink, k, res)
+    emit_done!(sink, k, res)
 end
 
 # Only pass the two chord bounds through the dynamic tracker dispatch.

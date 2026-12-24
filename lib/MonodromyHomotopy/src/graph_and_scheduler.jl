@@ -378,7 +378,7 @@ function _build_initial_graph(
         k = opts.edges_per_pair
         n = opts.max_active_nodes
         for i in 2:n
-            p = _call_param_sampler(opts.parameter_sampler, rng, p_base)
+            p = sample_parameters(opts.parameter_sampler, rng, p_base)
             if i == 2 && opts.conjugation && !G.nodes[1].pool.real_system &&
                     isnothing(opts.parameter_sampler)
                 # Reuse the same complex sample so later probes use exactly
@@ -415,7 +415,7 @@ function _augment_graph!(
 
     if _arc_mesh(G.graph_kind)
         return _refresh_mesh!(
-            G, _call_param_sampler(
+            G, sample_parameters(
                 opts.parameter_sampler, rng,
                 p_base; scale_mult, wide = G.wide_rounds > 0
             ), opts; hold
@@ -465,7 +465,7 @@ function _augment_graph!(
     # Add 1 fresh node (with multi-scale breathing when stagnant) connected to a rotating anchor pair
     ranked2 = sort(G.active_node_ids; by = nid -> -_pool_norbits(G.nodes[nid].pool))
     wide = G.wide_rounds > 0
-    p_new = _call_param_sampler(opts.parameter_sampler, rng, p_base; scale_mult, wide)
+    p_new = sample_parameters(opts.parameter_sampler, rng, p_base; scale_mult, wide)
     v_new = _add_node!(G, p_new)
     _add_edge!(G, ranked2[1], v_new)
     if length(ranked2) >= 2
@@ -736,7 +736,7 @@ MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF
 # These endpoints are borrowed until the next chunk on this worker.
 _endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoints, k, x)
 
-function _emit_done!(sink::MonodromyBatchSink, k::Int, r::PathResult)
+function emit_done!(sink::MonodromyBatchSink, k::Int, r::PathResult)
     sink.results[k] = r
     return nothing
 end
@@ -1607,15 +1607,15 @@ function _make_petal_with_sampler(
     ) where {S}
     scale_mult = stagnant_round > 0 ? _STAGNANT_SCALES[mod1(stagnant_round, length(_STAGNANT_SCALES))] : 1.0
     if homogeneous_p
-        pa = _call_param_sampler(sampler, rng, p_base; scale_mult = 1.0)
+        pa = sample_parameters(sampler, rng, p_base; scale_mult = 1.0)
         γ = _rand_twist_phase(rng, id)
         legs = Tuple{Vector{ComplexF64}, Vector{ComplexF64}}[
             (p_base, pa),
             (γ .* pa, p_base),
         ]
     else
-        pa = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
-        pb = _call_param_sampler(sampler, rng, p_base; scale_mult, wide)
+        pa = sample_parameters(sampler, rng, p_base; scale_mult, wide)
+        pb = sample_parameters(sampler, rng, p_base; scale_mult, wide)
         legs = Tuple{Vector{ComplexF64}, Vector{ComplexF64}}[
             (p_base, pa),
             (pa, pb),

@@ -329,7 +329,7 @@ using MultiFloats: Float64x2, Float64x4
         )
         @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         for _ in 1:3
-            MonodromyHomotopy._refresh_mesh!(G_rf, MonodromyHomotopy._call_param_sampler(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
+            MonodromyHomotopy._refresh_mesh!(G_rf, MonodromyHomotopy.sample_parameters(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
             @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         end
 

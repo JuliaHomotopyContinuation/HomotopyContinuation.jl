@@ -12,7 +12,7 @@ struct Polyhedral <: AbstractStartSystemAlgorithm end
 """Automatic start-system selector including polyhedral mixed-volume homotopy."""
 struct AutoPolyhedral <: AbstractStartSystemAlgorithm end
 
-_needs_unlimited_support(::Polyhedral) = true
+needs_unlimited_support(::Polyhedral) = true
 
 struct _PolyhedralBundle <: AbstractStartSystemBundle
     H_toric::ToricHomotopy
@@ -994,7 +994,7 @@ end
 # ---------------------------------------------------------------------------
 # Typed `AbstractStartSystemAlgorithm` / `AbstractStartSystemBundle` hooks
 # ---------------------------------------------------------------------------
-function _choose_start_strategy(
+function choose_start_strategy(
         ::Polyhedral, sys::ModelKit.System, n::Int,
         supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool
     )
@@ -1004,17 +1004,17 @@ function _choose_start_strategy(
     )
 end
 
-function _choose_start_strategy(
+function choose_start_strategy(
         ::AutoPolyhedral, sys::ModelKit.System, n::Int,
         supports, coeffs, degs, explicit_groups, has_explicit_kw::Bool
     )
-    return Base.inferencebarrier(_analyze_start_strategy_auto_shortcircuit)(
+    return Base.inferencebarrier(analyze_start_strategy_auto)(
         sys, n, supports, coeffs,
         degs, explicit_groups, has_explicit_kw, Polyhedral()
     )
 end
 
-function _count_strategy_paths(
+function count_strategy_paths(
         alg::AbstractStartSystemAlgorithm, ::Polyhedral, st;
         only_torus::Bool, workers::Int
     )
@@ -1029,7 +1029,7 @@ function _count_strategy_paths(
     return mv
 end
 
-function _build_start_for_chosen(
+function build_start_system(
         alg::AbstractStartSystemAlgorithm, ::Polyhedral,
         sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
         only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int
@@ -1051,7 +1051,7 @@ function _build_start_for_chosen(
             bundle = nothing, shifted_torus = false,
         )
     elseif pstat === :ge_mh
-        return _build_start_for_chosen(
+        return build_start_system(
             alg, MultiHomogeneous(), sys_work, st, sc, scaled_coeffs;
             only_torus, balance, rng, workers
         )
@@ -1064,7 +1064,7 @@ function _build_start_for_chosen(
         D_TD = _checked_bezout_product(st.degs)
         D_mH = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
         fallback = D_mH < D_TD ? MultiHomogeneous() : TotalDegree()
-        return _build_start_for_chosen(
+        return build_start_system(
             alg, fallback, sys_work, st, sc, scaled_coeffs;
             only_torus, balance, rng, workers
         )
@@ -1073,9 +1073,9 @@ function _build_start_for_chosen(
     end
 end
 
-_solve_bundle(bundle::_PolyhedralBundle; kwargs...)::SolveResult = _solve_polyhedral_core(bundle; kwargs...)
+solve_start_bundle(bundle::_PolyhedralBundle; kwargs...)::SolveResult = _solve_polyhedral_core(bundle; kwargs...)
 
-function _build_bundle_solver_pools(
+function build_bundle_solver_pools(
         bundle::_PolyhedralBundle, opts_eff, retrack_eff,
         verify::VerifyMode.T, inner_cert::CertifyMode.T, eg_eff, workers::Int
     )

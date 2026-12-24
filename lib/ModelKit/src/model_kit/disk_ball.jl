@@ -75,10 +75,10 @@ round-to-nearest operations (returns `0.0` if non-positive or underflowing).
     return v > 0.0 ? v : 0.0
 end
 
-# Sound upper/lower Euclidean distance bounds |u - v| using IEEE 754 exactness of subnormal
-# subtraction (Higham Thm 2.3: |fl(a - b) - (a - b)| ≤ u |fl(a - b)| for all finite a, b).
-@inline _disk_dist_up(u::ComplexF64, v::ComplexF64) = abs_up(u - v) * (1.0 + 2 * BALL_U)
-@inline function _disk_dist_down(u::ComplexF64, v::ComplexF64)
+"""Sound upper bound on the Euclidean distance `|u - v|` between two `ComplexF64` points."""
+@inline disk_dist_up(u::ComplexF64, v::ComplexF64) = abs_up(u - v) * (1.0 + 2 * BALL_U)
+"""Sound lower bound on the Euclidean distance `|u - v|` between two `ComplexF64` points."""
+@inline function disk_dist_down(u::ComplexF64, v::ComplexF64)
     d = u - v
     return (isfinite(real(d)) && isfinite(imag(d))) ? abs_down(d) * (1.0 - 2 * BALL_U) :
         (isfinite(u) && isfinite(v) ? floatmax(Float64) : NaN)

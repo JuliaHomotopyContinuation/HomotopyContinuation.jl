@@ -214,9 +214,9 @@ function _assemble_lifted_boxes!(
         wj = W_uniq[j]
         (isfinite(kj) && isfinite(wj)) || return false
         m_x = real_full ? complex(real(wj.m), 0.0) : wj.m
-        r_w = up(_disk_dist_up(wj.m, m_x) + wj.r)
-        dk = _disk_dist_up(kj.m, m_x)
-        dk_c = real_full ? _disk_dist_up(conj(kj.m), m_x) : 0.0
+        r_w = up(disk_dist_up(wj.m, m_x) + wj.r)
+        dk = disk_dist_up(kj.m, m_x)
+        dk_c = real_full ? disk_dist_up(conj(kj.m), m_x) : 0.0
         r_k = up(max(dk, dk_c) + kj.r)
         r_x = up(max(r_w, r_k) * (1.0 + 1.0e-7) + floatmin(Float64))
         isfinite(r_x) || return false
