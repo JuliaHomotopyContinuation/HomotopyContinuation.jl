@@ -346,7 +346,6 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb))
     starts = _starts(starts_in)
-    _check_starts(starts, size(H, 2))
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
@@ -405,6 +404,8 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
         _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
             deflation, detours)
+    # Tearing selects coordinates, so check the length before.
+    H.F isa ModelKit.InterpretedSystem && _check_starts(starts, size(H, 2))
     if tear_mode !== :none && H.F isa ModelKit.InterpretedSystem
         torn = _maybe_tear_system(H.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
@@ -595,6 +596,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHom
         return SolveResult(PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
             endgame, SingularCluster[], :none, targets)
     end
+    _check_starts(starts, size(H, 2))
     # end of the tracking stages: the target, or the endgame boundary and its parameters
     r_e = endgame === nothing ? 0.0 : endgame.boundary
     _, params = endgame === nothing ? target_system_and_params(H) : slice_system_and_params(H, r_e)
