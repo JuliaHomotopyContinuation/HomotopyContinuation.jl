@@ -744,6 +744,23 @@ end
     @test last(points)[2] == 0.4im
     @test all(((z, c),) -> z[1]^2 ≈ 4 - 3c, points)
 
+    @testset "PathInfo records the attempted step after limits" begin
+        square_root = Homotopy([x^2 - t], [x], t)
+        opts = (; initial_step = 1.0, β_τ = 0.125)
+        target = -0.5im
+        info = path_info(Tracker(square_root; options = opts), [1], 1, target)
+        @test is_success(info.result)
+        @test info.Δt[info.accepted] ≈ abs.(diff([info.t[info.accepted]; target]))
+
+        # At t = 1 the Taylor coefficients of sqrt(t) give |x₂/x₃| = 2.
+        # The trust region limits the first trial to 1/4, even if Newton fails.
+        limited = Tracker(square_root; options = (; opts..., max_newton = 1, max_steps = 2))
+        rejected = path_info(limited, [1], 1, target)
+        @test rejected.accepted == [false, false]
+        @test rejected.t == [1, 1]
+        @test rejected.Δt ≈ [0.25, 0.125]
+    end
+
     @testset "Invalid starts stop before the first step" begin
         for (start, code) in (([100], TrackerCode.terminated_invalid_startvalue),
                               ([0], TrackerCode.terminated_invalid_startvalue_singular_jacobian))

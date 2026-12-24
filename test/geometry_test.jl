@@ -105,6 +105,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test all(x -> any(y -> x ≈ y, back.points), W.points)
         @test membership(W, [1,0]) === :member
         @test membership(W, [0,0]) === :nonmember
+        io = IOBuffer()
+        panel = TerminalProgress(io; live = true, color = false, interval = 600)
+        @test membership([[1, 0]], W; show_progress = panel) == [true]
+        @test occursin("Points checked: 1 / 1", String(take!(io)))
         D = singular_locus(W; seed = 17)
         @test isempty(D)
         @test diagnose(D).status === :ok

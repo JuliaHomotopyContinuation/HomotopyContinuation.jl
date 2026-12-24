@@ -90,20 +90,20 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
         @test roots(solve(Solver(F); iterator_only=true)) ≈ [-2,2]
         io = IOBuffer()
         solve(A, starts; start_parameters=[1.0], target_parameters=[[4.0],[9.0]], progress=io)
-        @test occursin("# parameters solved: 2", String(take!(io)))
+        @test occursin("# parameter sets solved: 2", String(take!(io)))
 
         # No intermediate redraw. The final panel still needs the last batch.
         live = TerminalProgress(io; live=true, color=false, interval=600)
         solve(A, starts; start_parameters=[1.0], target_parameters=[[4.0],[9.0]], progress=live)
         panel = last(split(String(take!(io)), " /  done"))
-        @test occursin("# parameters solved: 2", panel)
+        @test occursin("# parameter sets solved: 2", panel)
         @test occursin("# paths tracked: 4", panel)
-        @test occursin("# results: 4", panel)
+        @test occursin("# solutions: 4", panel)
         paths = solve(F; opts..., iterator_only=true, start_system=:total_degree, certify=:none)
         C = certify(F, paths; batch_size=1, show_progress=live)
         panel = last(split(String(take!(io)), " /  done"))
         @test occursin("Total # paths tracked: $(npaths(C))", panel)
-        @test occursin("Start iterator length: $(start_iterator_length(C))", panel)
+        @test occursin("Selected paths: $(npaths(C))", panel)
     end
 
     @testset "Result operations" begin

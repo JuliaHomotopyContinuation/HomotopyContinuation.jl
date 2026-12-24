@@ -450,7 +450,8 @@ display((; members = count(isequal(true), geo_members), nonmembers = count(isequ
 #
 # This polynomial map sends eight coordinates to nine coordinates.
 # A pseudo-witness set records points on a slice of the image and their
-# preimages. Each preimage is called a lift. The solver certifies the lifts.
+# preimages. Each preimage is called a lift. This example certifies one lift
+# per image point. That does not establish that the lift is unique.
 # We test the trace in 24 directions for numerical evidence of completeness.
 # Reduce `trace_orientations` for a faster check.
 
@@ -537,6 +538,7 @@ display(first(ct_meeting))
 #
 # Stop again at $2-2^{-8}$. Save the enclosures for each step.
 # Use them to check the separation of the last coordinates over the entire segment.
+# Strands 1 and 2 in this pair start at roots 2 and 3 of the original list.
 
 # %%
 ct_pair = certify_paths(ct_small, ct_eight[2:3], ct_start, ct_near;

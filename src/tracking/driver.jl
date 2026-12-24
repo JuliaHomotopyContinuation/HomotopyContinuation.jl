@@ -359,6 +359,8 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         r′ = use_sc ? 1 - t′ : max(0.0, st.r - Δs)
         at = SC ? (st.start_clock ? StartTime(t′) : r′) : r′
         h = use_sc ? t′ - st.t : st.r - r′
+        # Record the limited trial for path_info, even if the corrector rejects it.
+        st.last_trial_step = h
         if regular_f64 && rules.shared_predictor
             _regular_predict!(T.x̂, T.tx.data, h, q, has_q)
         else

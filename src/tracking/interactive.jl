@@ -108,12 +108,13 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
     while !is_finished(path)
         s = path.state
         n, rejected = s.accepted, s.rejected
-        push!(t, _path_parameter(T, s))
-        push!(Δt, min(s.Δt, s.start_clock ? 1 - s.t : s.r) * abs(t₀ - t₁))
+        start = _path_parameter(T, s)
         step!(path)
         st = path.state
         a = st isa TrackerResult ? st.accepted_steps : st.accepted
-        st isa TrackerResult && a == n && st.rejected_steps == rejected && (pop!(t); pop!(Δt); break)
+        st isa TrackerResult && a == n && st.rejected_steps == rejected && break
+        push!(t, start)
+        push!(Δt, s.last_trial_step * abs(t₀ - t₁))
         push!(accepted, a > n)
         push!(norm_x, maximum(abs, st.x; init = 0.0))
         push!(precision, precision_level(T))

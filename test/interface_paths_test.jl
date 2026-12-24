@@ -54,7 +54,7 @@ end
     @test trace(R) == [0]
     @test statistics(R).solutions == statistics(R).real == 0
     @test statistics(R).unsure == 2
-    @test sprint(show, R) == "Result with 0 solutions"
+    @test sprint(show, R) == "Result with 0 solutions (2 unsure endpoints)"
     text = sprint(show, MIME"text/plain"(), R)
     @test startswith(text, "Result with 0 solutions") && occursin("2 unsure endpoints", text)
     @test last(events).regular == last(events).real_regular == last(events).distinct == 0
@@ -77,6 +77,7 @@ end
         seed = 17, threading = false, show_progress = false)
     @test repeated.conflicts == [[1, 2]]
     partial = HomotopyContinuation.with_fields(repeated; unsure = [1])
+    @test sprint(show, partial) == "Result with 2 solutions (1 unsure endpoint)"
     @test path_number.(results(partial)) == [2, 3]
     @test nsolutions(partial) == length(solutions(partial)) == 2
     @test nsolutions(partial; multiple_results = true) == 2
@@ -95,6 +96,19 @@ end
     onward = solve(F, masked; target_parameters = [1.0], iterator_only = true,
         show_progress = false)
     @test is_invalid_startvalue(only(onward))
+end
+
+@testset "Solver and path summaries" begin
+    @var x p
+    S, starts = total_degree(System([x^2 - 1], [x]); seed = 17, certify = :none)
+    full(r) = sprint(show, MIME"text/plain"(), r)
+    @test occursin("start system → total_degree", full(S))
+    R = solve(S, starts; progress = false)
+    @test sprint(show, R) == "Result with 2 solutions"
+    F = System([x^2 - p], [x], [p])
+    for r in (first(results(R)), certify_path(F, [1], 1, 4))
+        @test occursin("steps (accepted / rejected)", full(r))
+    end
 end
 
 @testset "v2 evaluation and iterator options" begin

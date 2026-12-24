@@ -365,7 +365,7 @@ function _show_record(io::IO, r::PathResult)
     end
     accepted = sum(a -> a.accepted_steps, r.attempts; init = 0)
     rejected = sum(a -> a.rejected_steps, r.attempts; init = 0)
-    println(io, " • steps → ", accepted, " / ", rejected)
+    _print_steps(io, accepted, rejected)
     _print_fieldname(io, :extended_precision, _extended_precision(r))
     _print_fieldname(io, :path_number, r.start)
     isnothing(r.start_solution) || _print_fieldname(io, :start_solution, r.start_solution)
@@ -394,6 +394,7 @@ _solutions_header(n) = "Result with $n $(_plural("solution", n))"
 function Base.show(io::IO, R::Result)
     c = _result_counts(R)
     print(io, _solutions_header(c.nonsingular + c.singular))
+    isempty(R.unsure) || print(io, " (", _count_string(length(R.unsure), "unsure endpoint"), ")")
 end
 
 Base.show(io::IO, ::MIME"text/plain", R::Result) = _print_block(io -> _show_result(io, R), io)

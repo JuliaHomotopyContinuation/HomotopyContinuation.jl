@@ -226,7 +226,7 @@ function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
         line = " • return_code → " * string(r.return_code)
         r.certified ? println(io, line) : _println_warning(io, line)
         println(io, " • certified → ", r.certified)
-        println(io, " • steps → ", r.steps, " (", r.rejections, " rejected)")
+        _print_steps(io, r.steps, r.rejections)
         println(io, " • arithmetic → ", r.max_tier, " (", r.max_precision_bits, " bits)")
         r.chart_switches > 0 && println(io, " • chart switches → ", r.chart_switches)
         println(io, " • start → ", sprint(show, r.start_box))
@@ -306,7 +306,11 @@ function Base.show(io::IO, ::MIME"text/plain", S::Solver)
         println(io, " • system → ", _count_string(m, "equation"), " in ", _count_string(n, "variable"))
         println(io, " • homotopy → ", nameof(typeof(unwrap_homotopy(S.base_H))))
         S.base_H isa ParameterHomotopy && println(io, " • parameters → ", length(S.base_H.p))
-        S.ab_initio === nothing || println(io, " • start system → ", S.ab_initio.mode)
+        if S.ab_initio !== nothing
+            mode = S.ab_initio.mode
+            name = mode === :single_stage ? _start_system_name((; mode, H = unwrap_homotopy(S.base_H))) : mode
+            name === :none || println(io, " • start system → ", name)
+        end
         println(io, " • targets → ", S.targets)
         println(io, " • profile → ", S.profile)
         println(io, " • endgame → ", isnothing(S.endgame) ? "none" : "yes")

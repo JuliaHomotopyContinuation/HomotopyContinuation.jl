@@ -30,6 +30,9 @@ function _print_fieldname(io::IO, name, val)
 end
 _print_field(io::IO, obj, name::Symbol) = _print_fieldname(io, name, getfield(obj, name))
 
+_print_steps(io, accepted, rejected) =
+    println(io, " • steps (accepted / rejected) → ", accepted, " / ", rejected)
+
 # A `TypeName:` header followed by one line per field.
 function _print_fieldnames(io::IO, obj; title = string(typeof(obj)))
     println(io, title, ":")

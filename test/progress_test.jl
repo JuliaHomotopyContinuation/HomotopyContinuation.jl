@@ -145,6 +145,34 @@ using Test, HomotopyContinuation
         @test last(events).distinct == 2
     end
 
+    @testset "Iterator certificates and parameter sets" begin
+        # The certified boxes meet the real axis. Neither verdict is proven.
+        near = System([x^2 + 1e-16im * x - 1], [x])
+        it = solve(near; iterator_only = true, start_system = :total_degree, seed = 17,
+            certify = :none, bitmask = BitVector([true, false]))
+        io = IOBuffer()
+        live = TerminalProgress(io; live = true, color = false, interval = 0)
+        C = certify(near, it; show_progress = live)
+        @test start_iterator_length(C) == 2 && npaths(C) == 1
+        @test ncertified(C) == 1 && nreal_certified(C) == ncomplex_certified(C) == 0
+        frames = String(take!(io))
+        @test !occursin("real/complex", frames)
+        panel = last(split(frames, " /  done"))
+        @test occursin("Selected paths: 1", panel)
+        @test occursin("# certified (real): 1 (0)", panel)
+        @test occursin("# distinct (real): 1 (0)", panel)
+
+        # Each parameter set produces one output row and two solutions.
+        rows = solve(F, [[1.0], [-1.0]]; start_parameters = [1.0],
+            target_parameters = [4.0, 9.0], transform_parameters = q -> [q],
+            transform_result = (R, q) -> (q, nsolutions(R)), progress = live)
+        @test rows == [(4.0, 2), (9.0, 2)]
+        panel = last(split(String(take!(io)), " /  done"))
+        @test occursin("Solving for 2 parameter sets", panel)
+        @test occursin("# parameter sets solved: 2", panel)
+        @test occursin("# solutions: 4", panel)
+    end
+
     @testset "Discovery graph and petal" begin
         for graph in (:K4, :petal), workers in (1, 2)
             opts = (; graph, seed = 3, workers, checkpoints = MemoryCheckpoints(),

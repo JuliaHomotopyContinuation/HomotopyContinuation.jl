@@ -252,7 +252,7 @@ function _phase_description(p)
         get(p.counts, :iterator, 0) == 1 && return "Certifying iterator:"
         return "Certifying $n $(_plural("solution", n))..."
     end
-    p.phase === :parameters && return "Solving for $n parameters..."
+    p.phase === :parameters && return "Solving for $n $(_plural("parameter set", n))..."
     p.phase === :none && return _certify_only(p) ? "Certifying..." : "Preparing..."
     uppercasefirst(_label(p.phase)) * " $n..."
 end
@@ -269,20 +269,19 @@ function _solver_values(p)
         failed = f === nothing ? _count(p, :failed) : f.failed
         distinct = f === nothing ? get(p.counts, :distinct, nothing) : f.distinct
         distinct_real = f === nothing ? get(p.counts, :distinct_real, 0) : f.distinct_real
-        if get(p.counts, :iterator, 0) == 1
+        iterator = get(p.counts, :iterator, 0) == 1
+        if iterator
             push!(vals, "Phase" => (f === nothing ? (p.done < p.total ? "Track paths and certify" :
                 "Check distinctness") : "Finished"))
             push!(vals, "Total # paths tracked" => string(p.done))
-            push!(vals, "Start iterator length" => string(p.total))
-            push!(vals, "Individual certified (real/complex)" => "$c ($r/$(c - r))")
-            push!(vals, "Not certified" => string(failed))
-            distinct === nothing ||
-                push!(vals, "Total distinct (real/complex)" => "$distinct ($distinct_real/$(distinct - distinct_real))")
+            push!(vals, "Selected paths" => string(p.total))
         else
             push!(vals, "# processed" => string(f === nothing ? p.done : c + failed))
-            push!(vals, "# certified (real)" => "$c ($r)")
-            distinct === nothing || push!(vals, "# distinct (real)" => "$distinct ($distinct_real)")
         end
+        # A certificate with no proof of reality can still be undecided.
+        push!(vals, "# certified (real)" => "$c ($r)")
+        iterator && push!(vals, "Not certified" => string(failed))
+        distinct === nothing || push!(vals, "# distinct (real)" => "$distinct ($distinct_real)")
         # Information that v2 did not have.
         if f !== nothing && f.undecided > 0
             push!(vals, "# undecided pairs" => string(f.undecided))
@@ -293,9 +292,9 @@ function _solver_values(p)
             push!(vals, "Certificates moved to disk" => "$spilled ($(Base.format_bytes(bytes)))")
         end
     elseif p.phase === :parameters || (f !== nothing && haskey(f, :outputs))
-        push!(vals, "# parameters solved" => string(f === nothing ? p.done : p.total))
+        push!(vals, "# parameter sets solved" => string(f === nothing ? p.done : p.total))
         push!(vals, "# paths tracked" => string(_count(p, :paths)))
-        _count(p, :results) > 0 && push!(vals, "# results" => string(_count(p, :results)))
+        _count(p, :results) > 0 && push!(vals, "# solutions" => string(_count(p, :results)))
     else
         regular = f === nothing ? _count(p, :regular) : f.regular
         real_regular = f === nothing ? _count(p, :real_regular) : f.real_regular

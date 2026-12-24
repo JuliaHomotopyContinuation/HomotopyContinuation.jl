@@ -275,7 +275,7 @@ Base.show(io::IO, ::MIME"text/plain", r::TrackerResult) = _print_block(io) do io
     _print_fieldname(io, :solution, r.x)
     _print_fieldname(io, "segment fraction", r.t)
     _print_fieldname(io, :accuracy, r.accuracy)
-    println(io, " • steps → ", r.accepted_steps, " / ", r.rejected_steps)
+    _print_steps(io, r.accepted_steps, r.rejected_steps)
     _print_fieldname(io, :factorizations, r.factorizations)
     _print_fieldname(io, :extended_precision, r.extended_precision)
     _print_fieldname(io, :extended_precision_used, r.extended_precision_used)
@@ -505,6 +505,7 @@ mutable struct TrackState
     x::Vector{ComplexF64}
     r::Float64
     Δt::Float64
+    last_trial_step::Float64
     factorizations::Int
     solves::Int
     accepted::Int
@@ -538,7 +539,7 @@ mutable struct TrackState
     history::Union{Nothing,_RegularHistory}
 end
 TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
-    TrackState(x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
+    TrackState(x, 1.0, Δt, 0.0, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
         β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing)
 
 _path_steps(st::TrackState) = st.accepted + st.rejected
@@ -548,6 +549,7 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
     copyto!(st.x, x₀)
     st.r = 1.0
     st.Δt = opts.initial_step
+    st.last_trial_step = 0.0
     st.factorizations = 0
     st.solves = 0
     st.accepted = 0
@@ -591,7 +593,7 @@ end
 end
 
 @inline function copy_track_state(st::TrackState, Δt::Float64 = st.Δt)
-    TrackState(copy(st.x), st.r, Δt, st.factorizations, st.solves, st.accepted, st.rejected,
+    TrackState(copy(st.x), st.r, Δt, st.last_trial_step, st.factorizations, st.solves, st.accepted, st.rejected,
         st.successes, st.failures, st.last_change, st.stalls, st.start_clock, st.t,
         st.mixed_predictor, st.clean_steps, st.deesc_threshold, st.last_deesc, st.β_eff,
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,

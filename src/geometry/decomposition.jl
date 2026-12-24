@@ -323,7 +323,7 @@ function membership(xs::AbstractVector{<:AbstractVector}, W::WitnessSet;
         n = length(xs)
         map(enumerate(xs)) do (i, x)
             r = membership(x, W; kwargs...)
-            n > 1 && _progress_batch(:membership, i, n)
+            _progress_batch(:membership, i, n)
             r
         end
     end
@@ -821,7 +821,7 @@ stagnation limit for both partition attempts (default 15, up to 30 on retry). It
 given as `monodromy_options = (; max_loops_no_progress = 10)`. There is only one progress display,
 so `show_monodromy_progress` has no effect.
 """
-Base.@nospecializeinfer function numerical_irreducible_decomposition(@nospecialize(F);
+Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
     @nospecialize(method::Union{Nothing,Symbol} = nothing), seed::Union{Nothing,Integer} = nothing,
     @nospecialize(progress = :auto),
     @nospecialize(show_progress = nothing), @nospecialize(threading = nothing),

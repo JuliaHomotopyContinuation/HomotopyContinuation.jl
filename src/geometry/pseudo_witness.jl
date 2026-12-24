@@ -2112,8 +2112,8 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
         rep_pts = _Point[first(g) for g in single_lifts]
 
         # Run remaining DD projected trace orientation(s)
-        _progress(:pw_stage; stage = :trace, count = length(rep_pts), paths = total_tracked_all)
         tr = if do_trace && !isempty(rep_pts)
+            _progress(:pw_stage; stage = :trace, count = length(rep_pts), paths = total_tracked_all)
             if !isnothing(early_trace) && early_trace_node == chosen_node && length(rep_pts) == early_trace_n
                 rem_orient = max(0, trace_orientations - 1)
                 if rem_orient == 0
@@ -2729,11 +2729,18 @@ function _fmt_sci(x::Float64)
 end
 
 function _finish_pseudo_witness_progress(PW::PseudoWitnessSet)
-    tr_str = PW.trace_status === :heuristic_complete ?
-        "trace $(_fmt_sci(PW.trace_error))" : string(PW.trace_status)
+    tr_str = PW.trace_status === :heuristic_complete ? "passed (numerical)" :
+        PW.trace_status === :untested ? "not run" : _label(PW.trace_status)
+    if PW.trace_status in (:heuristic_complete, :failed) && isfinite(PW.trace_error)
+        tr_str *= "   error $(_fmt_sci(PW.trace_error))"
+    end
+    C = _witness_certificates(PW)
     _progress(:finish; degree = degree(PW), image_dim = image_dim(PW),
         fiber_dim = fiber_dim(PW), trace_status = PW.trace_status,
-        trace_error = PW.trace_error, trace_label = tr_str,
+        trace_error = PW.trace_error, trace_label = "Trace test: " * tr_str,
+        certified_lifts = isnothing(C) ? nothing : ncertified(C),
+        lift_count = isnothing(C) ? nothing : length(certificates(C)),
+        square_subsystem = !isnothing(PW.square),
         coverage = PW.coverage)
     PW
 end
@@ -2762,10 +2769,15 @@ function _update_pseudo_witness_panel!(p::_ProgressPanel, e, width::Int)
     elseif k === :finish
         p.stage = "done"
         p.layer = p.activity = p.detail = p.preview = ""
-        p.warning = e.coverage === :partial
+        p.warning = e.coverage === :partial || e.trace_status in (:failed, :untested)
         empty!(p.completed)
-        push!(p.completed, "image dim $(e.image_dim)   fiber dim $(e.fiber_dim)   $(e.trace_label)")
-        p.summary = (p.warning ? "PARTIAL   " : "COMPLETE   ") * "degree $(e.degree)"
+        push!(p.completed, "Image dimension: $(e.image_dim)   Fiber dimension: $(e.fiber_dim)")
+        push!(p.completed, "Degree found: $(e.degree)" * (e.coverage === :partial ? " (partial)" : ""))
+        if !isnothing(e.certified_lifts)
+            scope = e.square_subsystem ? " (square subsystem)" : ""
+            push!(p.completed, "Certified lifts$scope: $(e.certified_lifts) of $(e.lift_count)")
+        end
+        p.summary = e.trace_label
         return join([p.completed; p.summary], "   ")
     end
     ""
