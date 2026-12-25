@@ -49,6 +49,46 @@
     @test membership(part, W.points[2]) === :inconclusive
 end
 
+@testset "Boolean membership uses the v2 comparison radius" begin
+    @var x y
+    F = System([y], [x, y])
+    W = witness_set(F, LinearSubspace([1 0], [1]), [[1, 0]])
+    p = [1.0, 1.15e-8]
+    @test membership(p, W) === membership(p, W; atol = 1e-14, rtol = sqrt(eps())) === true
+    @test membership([p, [1.0, 2e-8]], W) == [true, false]
+    @test membership(W, p) === :nonmember
+    @test membership(p, W; tol = 1e-8) === false
+    @test membership([1, 0], W; atol = 0, rtol = 0) === true
+    @test membership([1, eps()], W; atol = 0, rtol = 0) === false
+    V = witness_set(F, LinearSubspace([1 0], [0]), [[0, 0]]; projective = false)
+    @test membership([0, 0], V; atol = 0) === true
+    @test membership([0, 1e-12], V) === false
+    @test membership(V, [0, 1e-12]) === :member
+    @test_throws ArgumentError membership(p, W; tol = 0)
+    @test_throws ArgumentError membership(p, W; tol = Inf)
+    @test_throws ArgumentError membership(p, W; atol = -1)
+    @test_throws ArgumentError membership(p, W; rtol = 0, tol = 1e-8)
+end
+
+@testset "Membership moves keep start order at batch and worker boundaries" begin
+    HC = HomotopyContinuation
+    @var x y
+    L = LinearSubspace([1 0], [1])
+    M = LinearSubspace([1 0], [2])
+    for n in (8, 9, 47, 48, 49)
+        starts = [ComplexF64[1, cispi(2j/n)] for j in 0:n-1]
+        W = witness_set(System([y^n-1], [x, y]), L, starts)
+        for workers in (1, 2)
+            move(near) = HC._transport_membership(W, M, near, 1e-8, UInt64(17), workers,
+                nothing, 1, :auto)
+            points, ok, hit = move(_ -> false)
+            @test ok && !hit && length(points) == n
+            @test all(i -> points[i] ≈ [2, starts[i][2]], eachindex(starts))
+            @test last(move(p -> abs(p[2] - starts[end][2]) < 1e-8))
+        end
+    end
+end
+
 @testset "Batch membership and individual slice moves" begin
     HC = HomotopyContinuation
     @var x y z

@@ -215,27 +215,51 @@ function _certified_membership(proof::_MembershipProof, y, radius)
     :member
 end
 
+function _membership_solver(H, workers)
+    options, retrack, _, endgame, deflation, detours =
+        _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
+    pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, workers)
+    (; H, pool, options, retrack, endgame, deflation, detours)
+end
+
+function _membership_move(solver, starts, workers)
+    (; H, pool, options, retrack, endgame, deflation, detours) = solver
+    _solve_core(H, starts; targets = :all, profile = :default, options, retrack,
+        verify = :all, certify = :none, endgame, deflation, detours, expected = nothing,
+        rtol = 1e-6, workers, pool)
+end
+
 # Reuse one private homotopy and solver pool for successive small membership moves.
 # The same seed gives the same slice twist on every worker, as in the one-shot solve.
 function _membership_records!(cache, W, L, seed, workers, intrinsic = :auto)
     if isnothing(cache[])
         H = linear_subspace_homotopy(W.support, W.slice, L; intrinsic, rng = Random.Xoshiro(seed))
-        options, retrack, _, endgame, deflation, detours =
-            _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
-        pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, min(workers, degree(W)))
-        cache[] = (; H, pool, options, retrack, endgame, deflation, detours)
+        cache[] = _membership_solver(H, min(workers, degree(W)))
     else
         for H in cache[].pool.Hs
             retarget_subspaces!(unwrap_homotopy(H), W.slice, L; rng = Random.Xoshiro(seed))
         end
     end
-    (; H, pool, options, retrack, endgame, deflation, detours) = cache[]
+    H = cache[].H
     ext = H isa ExtrinsicSubspaceHomotopy
     starts = ext ? W.points : _Point[start_coordinates(H, p) for p in W.points]
-    R = _solve_core(H, starts; targets = :all, profile = :default, options, retrack,
-        verify = :all, certify = :none, endgame, deflation, detours, expected = nothing,
-        rtol = 1e-6, workers, pool)
+    R = _membership_move(cache[], starts, workers)
     ext ? R.records : _ambient_result(R, H, L, :none, :default; starts = W.points).records
+end
+
+function _membership_chunk!(regular, solver, coords, ci, chk, @nospecialize(near), tol)
+    H = solver.H
+    lo = (ci - 1) * BATCH_W + 1
+    hi = min(length(coords), ci * BATCH_W)
+    R = _membership_move(solver, coords[lo:hi], 1)
+    for r in R.records
+        x = H isa ExtrinsicSubspaceHomotopy ? r.x :
+            (isnothing(r.x_ext) ? target_extrinsic(H, r.x) : ComplexF64.(target_extrinsic(H, r.x_ext)))
+        is_reg, hit = _membership_check_record(r, x, chk, near, tol)
+        hit && return true
+        is_reg && push!(regular, x)
+    end
+    false
 end
 
 Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, L::LinearSubspace,
@@ -245,82 +269,32 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
     dim(W) == ambient_dim(W) && return _Point[L.u0], true, near(L.u0)
     D = degree(W)
 
-    # SIMD-batched early-exit transport when no checkpoint replay is needed:
-    # tracks 8-wide chunks reusing one compiled homotopy + solver pool, stopping immediately
-    # on a `:member` hit while tracking all `D` paths at full SIMD/parallel speed on `:nonmember`.
-    if isnothing(checkpoints) && D > 8
+    # Stop on the first verified match. Otherwise keep every endpoint in start order.
+    if isnothing(checkpoints) && D > BATCH_W
         H = linear_subspace_homotopy(W.support, W.slice, L; intrinsic, rng = Random.Xoshiro(seed))
-        is_ext = H isa ExtrinsicSubspaceHomotopy
-        coords = is_ext ? W.points : Vector{ComplexF64}[start_coordinates(H, s) for s in W.points]
-        options, retrack, _, endgame, deflation, detours =
-            _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
-        chunk = 8
-        n_chunks = cld(D, chunk)
+        coords = H isa ExtrinsicSubspaceHomotopy ? W.points : _Point[start_coordinates(H, s) for s in W.points]
+        n_chunks = cld(D, BATCH_W)
         nw = D >= 48 ? max(1, min(workers, Threads.nthreads(:default), cld(n_chunks, 2))) : 1
+        solver = _membership_solver(H, 1)
+        chk = _OnSystemChecker(W.support, L)
+        regular = sizehint!(_Point[], D)
         if nw == 1
-            chk = _OnSystemChecker(W.support, L)
-            pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, 1)
-            regular = _Point[]
-            sizehint!(regular, D)
             for ci = 1:n_chunks
-                lo = (ci - 1) * chunk + 1
-                hi = min(D, ci * chunk)
-                R_c = _solve_core(H, coords[lo:hi]; targets = :all, profile = :default,
-                    options, retrack, verify = :all, certify = :none, endgame, deflation,
-                    detours, expected = nothing, rtol = 1e-6, workers = 1, pool)
-                for r in R_c.records
-                    x_amb = is_ext ? r.x :
-                        (r.x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(target_extrinsic(H, r.x_ext)))
-                    is_reg, hit = _membership_check_record(r, x_amb, chk, near, tol)
-                    hit && return _Point[], false, true
-                    is_reg && push!(regular, x_amb)
-                end
+                _membership_chunk!(regular, solver, coords, ci, chk, near, tol) && return _Point[], false, true
             end
-            return regular, length(regular) == D, false
         else
             found = Threads.Atomic{Bool}(false)
-            chunk_regular = Vector{Vector{_Point}}(undef, n_chunks)
-            for ci = 1:n_chunks
-                chunk_regular[ci] = _Point[]
-            end
-            chk0 = _OnSystemChecker(W.support, L)
-            work = [
-                begin
-                    Hw = k == 1 ? H : worker_homotopy(H)
-                    pw = _build_solver_pool(Hw, options, retrack, :all, :none, endgame, 1)
-                    chkw = k == 1 ? chk0 : _worker_on_system_checker(chk0)
-                    (Hw, pw, chkw)
-                end
-                for k = 1:nw
-            ]
-            each_path(work, n_chunks) do wt, ci
+            parts = [_Point[] for _ in 1:n_chunks]
+            work = [k == 1 ? (solver, chk) :
+                (_membership_solver(worker_homotopy(H), 1), _worker_on_system_checker(chk)) for k in 1:nw]
+            each_chunk(work, n_chunks) do (sw, cw), ci
                 found[] && return
-                Hw, pw, chkw = wt
-                lo = (ci - 1) * chunk + 1
-                hi = min(D, ci * chunk)
-                R_c = _solve_core(Hw, coords[lo:hi]; targets = :all, profile = :default,
-                    options, retrack, verify = :all, certify = :none, endgame, deflation,
-                    detours, expected = nothing, rtol = 1e-6, workers = 1, pool = pw)
-                reg_c = chunk_regular[ci]
-                for r in R_c.records
-                    x_amb = is_ext ? r.x :
-                        (r.x_ext === nothing ? target_extrinsic(Hw, r.x) : ComplexF64.(target_extrinsic(Hw, r.x_ext)))
-                    is_reg, hit = _membership_check_record(r, x_amb, chkw, near, tol)
-                    if hit
-                        found[] = true
-                        return
-                    end
-                    is_reg && push!(reg_c, x_amb)
-                end
+                _membership_chunk!(parts[ci], sw, coords, ci, cw, near, tol) && (found[] = true)
             end
             found[] && return _Point[], false, true
-            regular = _Point[]
-            sizehint!(regular, D)
-            for ci = 1:n_chunks
-                append!(regular, chunk_regular[ci])
-            end
-            return regular, length(regular) == D, false
+            foreach(part -> append!(regular, part), parts)
         end
+        return regular, length(regular) == D, false
     end
 
     # A linear pair can require a new chart. Large shifts can change the coordinate system.
@@ -377,29 +351,41 @@ function _membership_one(f, W, progress, show_progress)
     end
 end
 
-Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize(x::AbstractVector), @nospecialize(cache = nothing);
+Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize(x::AbstractVector),
+    @nospecialize(cache = nothing), comparison = nothing;
     assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0,
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
     length(x) == ambient_dim(W) || throw(DimensionMismatch("invalid point dimension"))
     tol_f = Float64(tol)
-    tol_f > 0 && all(isfinite, x) || throw(ArgumentError("expected finite point and positive tolerance"))
+    isfinite(tol_f) && tol_f > 0 && all(isfinite, x) ||
+        throw(ArgumentError("expected finite point and positive finite tolerance"))
     x = _on_chart(W, x)
     isnothing(x) && return :inconclusive
+    tolerance = something(comparison, tol_f)
     with_single_blas_thread() do
-        _membership_impl(W, _Point(x), assume_complete, tol_f, UInt64(seed), workers, checkpoints,
+        _membership_impl(W, _Point(x), assume_complete, tolerance, UInt64(seed), workers, checkpoints,
             checkpoint_revision, cache)
     end
 end
 
 Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Vector{ComplexF64},
-    assume_complete::Bool, tol::Float64, seed::UInt64, workers::Int, @nospecialize(checkpoints),
-    checkpoint_revision::Int, @nospecialize(cache = nothing))
+    assume_complete::Bool, tolerance::Union{Float64,Tuple{Float64,Float64}}, seed::UInt64,
+    workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, @nospecialize(cache = nothing))
+    # The status API applies a unit scale floor. The Boolean API uses the v2 radius.
+    scale = LinearAlgebra.norm(y, Inf)
+    if tolerance isa Float64
+        tol = tolerance
+        radius = tol * max(1.0, scale)
+    else
+        atol, rtol = tolerance
+        radius = max(atol, rtol * scale)
+        tol = radius / max(1.0, scale)
+    end
     if !ModelKit.is_polynomial(W.system)
         # A pole of the original equations can belong to the polynomial closure; enclose a
         # tol-scaled ball around y so irrational poles cannot escape Float64 rounding.
-        rad = tol * max(1.0, LinearAlgebra.norm(y, Inf))
-        mag = Arblib.Mag(rad)
+        mag = Arblib.Mag(radius)
         Y_ball = AcbRefVector(length(y); prec = 192)
         for i in eachindex(y)
             Y_ball[i] = Acb(y[i]; prec = 192)
@@ -409,7 +395,6 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
     end
     terms = isnothing(cache) ? nothing : _row_terms(W.support)
     _on_system(W.support, y; tol, terms) || return :nonmember
-    radius = tol * max(1.0, LinearAlgebra.norm(y, Inf))
     near(p) = all(i -> abs(p[i] - y[i]) <= radius, eachindex(p, y))
     any(near, W.points) && return :member
     if isnothing(checkpoints)
@@ -478,14 +463,16 @@ function _passes_trace_test(W::WitnessSet, seed, workers::Int)
 end
 
 """
-    membership(point, W)
-    membership(points, W)
+    membership(point, W; atol=1e-14, rtol=sqrt(eps()))
+    membership(points, W; atol=1e-14, rtol=sqrt(eps()))
 
 Return a Boolean or `missing` if the test is inconclusive. Use `membership(W, point)`
 for the explicit status. An incomplete slice cannot establish nonmembership.
 `point in W` returns a Boolean and throws an error if the test is inconclusive.
-Use `atol` and `rtol` for the v2 point comparison. Its radius is
-`max(atol, rtol * norm(point, Inf))` on the affine chart.
+By default, the comparison radius is `max(atol, rtol * norm(point, Inf))` on
+the affine chart, as in v2. A zero radius requires exact equality of the computed
+coordinates. To use the status API's tolerance instead, specify a positive finite
+`tol` and omit `atol` and `rtol`.
 """
 function membership(x::AbstractVector{<:Number}, W::WitnessSet;
         progress = nothing, show_progress = nothing, kwargs...)
@@ -496,19 +483,16 @@ end
 
 function _membership_answer(x, W::WitnessSet, cache = nothing;
         workers = nothing, threading = nothing, atol = nothing, rtol = nothing, kwargs...)
-    if !isnothing(atol) || !isnothing(rtol)
-        haskey(kwargs, :tol) && throw(ArgumentError("use either tol or atol and rtol"))
-        a, b = something(atol, 1e-14), something(rtol, sqrt(eps()))
+    comparison = if haskey(kwargs, :tol)
+        isnothing(atol) && isnothing(rtol) || throw(ArgumentError("use either tol or atol and rtol"))
+        nothing
+    else
+        a, b = Float64(something(atol, 1e-14)), Float64(something(rtol, sqrt(eps())))
         isfinite(a) && a >= 0 && isfinite(b) && b >= 0 ||
             throw(ArgumentError("expected finite nonnegative tolerances"))
-        y = _on_chart(W, x)
-        isnothing(y) && return missing
-        scale = LinearAlgebra.norm(y, Inf)
-        # The status API uses a relative tolerance with a unit scale floor.
-        tol = max(a, b * scale) / max(1.0, scale)
-        kwargs = (; kwargs..., tol)
+        (a, b)
     end
-    status = _membership_status(W, x, cache; workers = _worker_count(workers, threading), kwargs...)
+    status = _membership_status(W, x, cache, comparison; workers = _worker_count(workers, threading), kwargs...)
     status === :inconclusive ? missing : status === :member
 end
 function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,NumericalIrreducibleDecomposition};
