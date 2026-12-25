@@ -51,7 +51,7 @@ end
 # Conflict clusters (records whose endpoints are the same zero) and unsure records among the
 # successful records, from the Newton–Kantorovich duplicate detector (`duplicates!`, which
 # also refines the endpoints in place).
-endpoint_conflicts(H::AbstractSolverHomotopy, records, rtol,
+endpoint_conflicts(H::AbstractHomotopy, records, rtol,
         params = last(target_system_and_params(H)), r_e::Real = 0.0) =
     endpoint_conflicts([H], records, rtol, params, r_e)
 

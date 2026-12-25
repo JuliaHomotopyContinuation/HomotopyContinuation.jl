@@ -1,6 +1,6 @@
-struct _NoWorkerHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
+struct _NoWorkerHomotopy <: HomotopyContinuation.AbstractHomotopy end
 HomotopyContinuation.has_worker_homotopy(::_NoWorkerHomotopy) = false
-struct _CopiedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy end
+struct _CopiedHomotopy <: HomotopyContinuation.AbstractHomotopy end
 
 @testset "Solver interface" begin
     @var x p t

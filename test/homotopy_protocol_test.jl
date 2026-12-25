@@ -1,6 +1,6 @@
 module _HomotopyProtocolTest
     using HomotopyContinuation, HomotopyContinuation.ModelKit
-    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractSolverHomotopy
+    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractHomotopy
 
     # General non-parameter homotopy H(x, c) = γ * c * G(x) + (1 - c) * F(x)
     # where c = 1 is the start system G(x) = 0 and c = 0 is the target system F(x) = 0.
@@ -11,7 +11,7 @@ module _HomotopyProtocolTest
         chord::Bool
     end
 
-    struct GeneralInterpretedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy
+    struct GeneralInterpretedHomotopy <: HomotopyContinuation.AbstractHomotopy
         H_int::ModelKit.InterpretedHomotopy
         F_target::ModelKit.InterpretedSystem
         q_target::Union{Nothing,Vector{ComplexF64}}
@@ -172,38 +172,33 @@ module _HomotopyProtocolTest
     end
 
     # isbitstype custom homotopy + GC stress test (proves Ref/Ptr ABI + GC.@preserve safety)
-    struct IsBitsLinearQuad <: HomotopyContinuation.AbstractSolverHomotopy
+    struct IsBitsLinearQuad <: HomotopyContinuation.AbstractHomotopy
         target::Float64
         trigger_gc::Bool
     end
     Base.size(::IsBitsLinearQuad) = (1, 1)
-    HomotopyContinuation.make_segment(::IsBitsLinearQuad) = HomotopyContinuation.make_chord_segment()
-    function HomotopyContinuation.homotopy_eval!(u::Vector{E}, H::IsBitsLinearQuad,
-            S::HomotopyContinuation.ChordSegment, x::Vector{E}, at, B) where {E}
-        c, omc, _ = HomotopyContinuation._chord_c_omc_dc(E, S, at)
+    function HomotopyContinuation.homotopy_eval_t!(u::Vector{E}, H::IsBitsLinearQuad,
+            x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
         u[1] = x[1]^2 - (c + omc * convert(E, H.target))
         nothing
     end
-    function HomotopyContinuation.homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E},
-            H::IsBitsLinearQuad, S::HomotopyContinuation.ChordSegment, x::Vector{E}, at, B) where {E}
+    function HomotopyContinuation.homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
+            H::IsBitsLinearQuad, x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
         H.trigger_gc && GC.gc(false)
-        HomotopyContinuation.homotopy_eval!(u, H, S, x, at, B)
+        u[1] = x[1]^2 - (c + omc * convert(E, H.target))
         U[1, 1] = 2 * x[1]
         nothing
     end
-    HomotopyContinuation.homotopy_prepare_taylor!(::IsBitsLinearQuad,
-            ::HomotopyContinuation.ChordSegment, at, B) = nothing
-    function HomotopyContinuation.homotopy_taylor!(u::Vector{E}, ::Val{K}, H::IsBitsLinearQuad,
-            S::HomotopyContinuation.ChordSegment, tx, at, B; incremental = false) where {E,K}
-        _, _, dc = HomotopyContinuation._chord_c_omc_dc(E, S, at)
+    function HomotopyContinuation.homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::IsBitsLinearQuad,
+            tx, c::E, omc::E, dc::E, ::Nothing; incremental::Bool = false) where {E,K}
         u[1] = K == 1 ? -(convert(E, 1.0 - H.target)) * dc :
                K == 2 ? tx[1, 2]^2 : 2 * tx[1, 2] * tx[1, 3]
         nothing
     end
 
-    # Minimal Tier-1 generic-E AbstractChordHomotopy (NO batch_eval_target, NO manual DD/QD/SIMD!)
+    # Minimal generic-E AbstractHomotopy (NO batch_eval_target, NO manual DD/QD/SIMD!)
     # H_i(x, c) = x_i^2 - (c + (1 - c) * a_i) = x_i^2 - c - omc * a_i
-    struct MinimalTier1Chord <: HomotopyContinuation.AbstractChordHomotopy
+    struct MinimalTier1Chord <: HomotopyContinuation.AbstractHomotopy
         a::Vector{ComplexF64}
     end
     Base.size(H::MinimalTier1Chord) = (length(H.a), length(H.a))
@@ -240,8 +235,8 @@ module _HomotopyProtocolTest
         nothing
     end
 
-    # Minimal Tier-1 AbstractChordHomotopy omitting optional homotopy_eval_t!
-    struct MinimalTier1NoRes <: HomotopyContinuation.AbstractChordHomotopy
+    # Minimal generic-E AbstractHomotopy omitting optional homotopy_eval_t!
+    struct MinimalTier1NoRes <: HomotopyContinuation.AbstractHomotopy
         target::Float64
     end
     Base.size(::MinimalTier1NoRes) = (1, 1)
@@ -419,7 +414,7 @@ end
     end
 end
 
-@testset "AbstractSolverHomotopy protocol (GeneralInterpretedHomotopy)" begin
+@testset "AbstractHomotopy protocol (GeneralInterpretedHomotopy)" begin
     make_general_homotopy = _HomotopyProtocolTest.make_general_homotopy
 
     @testset "SIMD batch tracking + :full Krawczyk + workers=1 vs 4 determinism" begin
@@ -538,7 +533,7 @@ end
     end
 end
 
-@testset "Tier-1 generic-E AbstractChordHomotopy & InterpretedHomotopyWrapper" begin
+@testset "Generic-E AbstractHomotopy chord protocol & InterpretedHomotopyWrapper" begin
     HC = HomotopyContinuation
     # 1. Minimal Tier-1 custom homotopy with NO batch_eval_target gets automatic F64/DD/QD + 2/4/8-wide SIMD + chord Newton!
     H1 = _HomotopyProtocolTest.MinimalTier1Chord(ComplexF64[4.0, 9.0, 16.0])

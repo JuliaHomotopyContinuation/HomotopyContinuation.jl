@@ -29,7 +29,7 @@ function _ToricScratch(::Type{T}, tbl::_UniqueMonomialTable) where {T}
 end
 
 """
-    ToricHomotopy <: AbstractSolverHomotopy
+    ToricHomotopy <: AbstractHomotopy
 
 Stage-1 polyhedral toric homotopy over all fine mixed cells with:
 - deduplicated unique-monomial power table (`y_j = 0` safe prefix-suffix),
@@ -38,7 +38,7 @@ Stage-1 polyhedral toric homotopy over all fine mixed cells with:
 - cross-cell SIMD batching (`cell_of_path[slot.path_idx]`),
 - full `ComplexDF64` and `ComplexQD` precision ladder support.
 """
-mutable struct ToricHomotopy <: AbstractSolverHomotopy
+mutable struct ToricHomotopy <: AbstractHomotopy
     table::_UniqueMonomialTable
     cell_c_hat::Matrix{ComplexF64} # M_tot × n_cells (per-cell binary-gauged coefficients)
     cell_m_hat::Matrix{Float64}    # M_tot × n_cells

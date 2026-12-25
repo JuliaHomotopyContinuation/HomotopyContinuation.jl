@@ -142,7 +142,7 @@ Base.@nospecializeinfer @noinline function snapshot_paused_tracker(st::TrackStat
 end
 
 Base.@nospecializeinfer @noinline function restore_paused_tracker!(T::Tracker, p::PausedTrackerState,
-        H::AbstractSolverHomotopy, r_e::Float64)
+        H::AbstractHomotopy, r_e::Float64)
     set_segment!(T.seg, H, r_e, 0.0)
     T.rung[] = p.rung
     copyto!(T.M, p.M)

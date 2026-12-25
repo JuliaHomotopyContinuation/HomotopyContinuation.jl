@@ -19,7 +19,7 @@ export ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
 ##   parameterized target systems (`CertifyCache`, `DuplicateCache`, `Solver`).
 ##########################################################################
 
-abstract type AbstractSubspaceHomotopy <: AbstractSolverHomotopy end
+abstract type AbstractSubspaceHomotopy <: AbstractHomotopy end
 
 @inline _sincos_val(z::Float64) = sincos(z)
 @inline function _sincos_val(z::ComplexF64)

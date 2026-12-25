@@ -482,7 +482,7 @@ function _probe_lane!(slot, A, lane, is_init, arm_only::Bool = false)
 end
 
 @noinline function _restore_scalar_tracker!(T_sc::Tracker, slot::BatchSlot,
-        H::AbstractSolverHomotopy, ca::Float64, cb::Float64; rung::Int = F64)
+        H::AbstractHomotopy, ca::Float64, cb::Float64; rung::Int = F64)
     set_active_path!(H, slot.path_idx)
     set_segment!(T_sc.seg, H, ca, cb)
     T_sc.rung[] = rung

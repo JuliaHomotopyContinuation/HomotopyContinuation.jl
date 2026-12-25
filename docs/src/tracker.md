@@ -26,7 +26,7 @@ to reduce the initial step size and to increase the step size more slowly.
 On native Julia, [`Tracker`](@ref) automatically wraps every homotopy in
 `HomotopyContinuation.OpaqueHomotopy`, which dispatches evaluation and Taylor
 callbacks through native `@cfunction` vtables. Different custom implementations
-of `HomotopyContinuation.AbstractSolverHomotopy` therefore share the exact same
+of [`AbstractHomotopy`](@ref) therefore share the exact same
 compiled scalar tracker without recompiling `Tracker`, `Endgame`, or `solve`.
 The first call for a new concrete type compiles only its small callbacks. Each
 worker owns its segment and evaluation buffers.

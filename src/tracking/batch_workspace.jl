@@ -221,12 +221,12 @@ end
 @inline extract_lane!(slot::SolverLU, lu::BatchSplitLU, w::Int) =
     extract_lane!(slot.split::SplitLU, lu, w)
 
-init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
-@inline set_batch_chord!(::BatchWorkspace, ::AbstractSolverHomotopy,
-        ::Float64, ::Float64, ::Bool) = nothing
+init_batch_homotopy!(::BatchWorkspace, ::AbstractHomotopy) = nothing
 
-# Automatic 2/4/8-wide SIMD batch bridge for any `AbstractChordHomotopy`
-function can_batch_track(H::AbstractChordHomotopy, options::TrackerOptions)
+# Automatic 2/4/8-wide SIMD batch bridge for any `AbstractHomotopy` implementing the
+# generic-`E` `(c, omc, dc)` chord kernels (`_has_chord_kernel(H) == true`).
+function can_batch_track(H::AbstractHomotopy, options::TrackerOptions)
+    _has_chord_kernel(H) || return false
     options.residual === :double_double && return false
     options.predictor_order == 3 || return false
     m, n = size(H)
@@ -239,13 +239,13 @@ function can_batch_track(H::AbstractChordHomotopy, options::TrackerOptions)
         (F_int isa ModelKit.InterpretedSystem && allow_batch_schur(H) && schur_layout(F_int) !== nothing)
 end
 
-@inline function set_batch_chord!(W::BatchWorkspace{N}, ::AbstractChordHomotopy,
+@inline function set_batch_chord!(W::BatchWorkspace{N}, ::AbstractHomotopy,
         ca::Float64, cb::Float64, ::Bool) where {N}
     W.dt8[] = ComplexVec{N}(ComplexF64(cb - ca))
     nothing
 end
 
-@inline function pack_batch_homotopy!(W::BatchWorkspace{N}, ::AbstractChordHomotopy,
+@inline function pack_batch_homotopy!(W::BatchWorkspace{N}, ::AbstractHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, ::Bool) where {N}
     r_buf = W.r_buf
     d = ca - cb
@@ -258,13 +258,13 @@ end
     nothing
 end
 
-@inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::AbstractChordHomotopy) where {N}
+@inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::AbstractHomotopy) where {N}
     homotopy_eval_and_jac_t!(W.u8, W.U8, H, W.x8, W.t8[], W.omc8[],
         _as_work(ComplexVec{N}, H, W.batch_work))
     nothing
 end
 
-@inline function batch_taylor!(W::BatchWorkspace{N}, H::AbstractChordHomotopy, ::Val{K}, tx;
+@inline function batch_taylor!(W::BatchWorkspace{N}, H::AbstractHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {N,K}
     homotopy_taylor_t!(W.u8, Val(K), H, tx, W.t8[], W.omc8[], W.dt8[],
         _as_work(ComplexVec{N}, H, W.batch_work); incremental)
@@ -273,7 +273,7 @@ end
 
 @static if WASM_BUILD
 
-@inline _make_batch_vtable(::AbstractSolverHomotopy, ::Any, ::Val{N}) where {N} = nothing
+@inline _make_batch_vtable(::AbstractHomotopy, ::Any, ::Val{N}) where {N} = nothing
 
 else # !WASM_BUILD
 
@@ -413,8 +413,8 @@ end
     end
 end
 
-@noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT<:AbstractSolverHomotopy,WK,N}
-    if HT <: AbstractChordHomotopy
+@noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT<:AbstractHomotopy,WK,N}
+    if _has_chord_kernel(HT)
         has_ev = hasmethod(homotopy_eval_t!,
             Tuple{Vector{ComplexVec{N}},HT,Vector{ComplexVec{N}},ComplexVec{N},ComplexVec{N},WK})
         return has_ev ? _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(true)) :
@@ -480,9 +480,9 @@ end
 
 end # !WASM_BUILD
 
-BatchWorkspace(H::AbstractSolverHomotopy) = BatchWorkspace(H, Val(BATCH_W))
+BatchWorkspace(H::AbstractHomotopy) = BatchWorkspace(H, Val(BATCH_W))
 
-function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
+function BatchWorkspace(H::AbstractHomotopy, ::Val{N}) where {N}
     N isa Int && N in (2, 4, 8) || throw(ArgumentError("SIMD width must be 2, 4 or 8"))
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
@@ -490,7 +490,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
     H_op = solver_homotopy(H)
     H_raw = unwrap_homotopy(H_op)
     F_int = batch_eval_target(H_op)
-    (F_int === nothing && !(H_raw isa AbstractChordHomotopy)) &&
+    (F_int === nothing && !_has_chord_kernel(H_raw)) &&
         throw(ArgumentError("homotopy $(typeof(H_raw)) does not support batch tracking"))
     F_sys = F_int isa ModelKit.InterpretedSystem ? F_int : nothing
     m, n = size(H_op)
@@ -615,7 +615,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
         jac_tape = jac8.tape
         jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
-    batch_work = H_raw isa AbstractChordHomotopy ? make_homotopy_work(ComplexVec{N}, H_raw) : nothing
+    batch_work = _has_chord_kernel(H_raw) ? make_homotopy_work(ComplexVec{N}, H_raw) : nothing
     @static if WASM_BUILD
         bw_ref, bw_ptr = nothing, C_NULL
     else

@@ -16,7 +16,7 @@ and `c(1) = p`, `c(0) = q`.
   a constant rate, so parameters that change by many orders of magnitude reach the size
   of their targets together instead of one at a time near `r ≈ |qᵢ| / |pᵢ - qᵢ|`.
 """
-struct ParameterHomotopy{S} <: AbstractSolverHomotopy
+struct ParameterHomotopy{S} <: AbstractHomotopy
     F::S
     p::Vector{ComplexF64}
     q::Vector{ComplexF64}

@@ -1,6 +1,6 @@
-# First-class `AbstractChordHomotopy` adapter around `ModelKit.InterpretedHomotopy`.
+# First-class `AbstractHomotopy` adapter around `ModelKit.InterpretedHomotopy`.
 #
-# Implements the Tier-1 generic-`E` protocol (`homotopy_eval_and_jac_t!`, `homotopy_eval_t!`,
+# Implements the generic-`E` chord kernels (`homotopy_eval_and_jac_t!`, `homotopy_eval_t!`,
 # `homotopy_taylor_t!`, `make_homotopy_work`) once over `E ∈ {ComplexF64, ComplexDF64,
 # ComplexQD, ComplexVec{2}, ComplexVec{4}, ComplexVec{8}}`, automatically inheriting
 # zero-allocation scalar F64/DD/QD tracking, mixed-precision DD residual polish, 2/4/8-wide
@@ -11,11 +11,11 @@
     InterpretedHomotopyWrapper(H::ModelKit.InterpretedHomotopy; parameters = nothing)
     InterpretedHomotopyWrapper(H::ModelKit.Homotopy; parameters = nothing)
 
-First-class [`AbstractChordHomotopy`](@ref) wrapper around a symbolic `ModelKit.Homotopy`
+First-class [`AbstractHomotopy`](@ref) wrapper around a symbolic `ModelKit.Homotopy`
 or compiled `ModelKit.InterpretedHomotopy`. Evaluates directly on `H`'s compiled tapes
 across `ComplexF64`, `ComplexDF64`, `ComplexQD`, and `ComplexVec{2,4,8}`.
 """
-struct InterpretedHomotopyWrapper <: AbstractChordHomotopy
+struct InterpretedHomotopyWrapper <: AbstractHomotopy
     H::ModelKit.InterpretedHomotopy
     p_f64::Union{Nothing,Vector{ComplexF64}}
     F_target::ModelKit.InterpretedSystem
@@ -109,4 +109,9 @@ function chart_homotopy(W::InterpretedHomotopyWrapper, ::ChartSpec,
         ps[1], ps[2:end]; defs = ModelKit.definitions(csys))
     InterpretedHomotopyWrapper(ModelKit.InterpretedHomotopy(H_mk), W.p_f64,
         F_chart, W.q_target)
+end
+
+@static if !WASM_BUILD
+    @inline solver_homotopy(H::ModelKit.InterpretedHomotopy) =
+        OpaqueHomotopy(InterpretedHomotopyWrapper(H))
 end

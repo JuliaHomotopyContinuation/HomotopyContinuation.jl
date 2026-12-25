@@ -6,7 +6,7 @@ using MultiFloats: Float64x2
 import Random
 
 using ..HomotopyContinuation: ModelKit, ComplexDF64, ComplexQD,
-    AbstractSolverHomotopy, ChordSegment, make_chord_segment, _chord_c_omc_dc,
+    AbstractHomotopy, ChordSegment, make_chord_segment, _chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, _HomotopyBatch,
     _init_batch_work!, _batch_work, _width, BATCH_MAX_DENSE_N, batch_eval_system,
     schur_layout, HomotopySliceSystem, unwrap_homotopy, solver_lu, worker_system,

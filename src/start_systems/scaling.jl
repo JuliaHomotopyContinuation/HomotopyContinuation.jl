@@ -637,7 +637,7 @@ end
 # 4. Shared `AbstractLinearBlendHomotopy` Protocol (`H = (1 - c) F + c G`)
 ##############################################################################
 
-abstract type AbstractLinearBlendHomotopy <: AbstractChordHomotopy end
+abstract type AbstractLinearBlendHomotopy <: AbstractHomotopy end
 
 Base.size(H::AbstractLinearBlendHomotopy) = size(H.F)
 can_reverse(::AbstractLinearBlendHomotopy) = false
@@ -770,7 +770,7 @@ batch_scaling(H::AbstractLinearBlendHomotopy) = batch_scaling(H.F)
 """
     HomotopySliceSystem(H, r_e)
 
-Fixed-time fiber `x ↦ H(x, r_e)` of any non-parametric `AbstractSolverHomotopy`, used by
+Fixed-time fiber `x ↦ H(x, r_e)` of any non-parametric `AbstractHomotopy`, used by
 [`slice_system_and_params`](@ref) so boundary duplicate detection refines endpoints in
 double-double precision on the exact `c = r_e` homotopy fiber rather than `c = 0`.
 """
@@ -781,7 +781,7 @@ struct HomotopySliceSystem
     dd_buf::DDResidualBuf
 end
 
-function HomotopySliceSystem(H::AbstractSolverHomotopy, r_e::Real)
+function HomotopySliceSystem(H::AbstractHomotopy, r_e::Real)
     Hs = solver_homotopy(H)
     m, n = size(Hs)
     seg = make_segment(Hs)
@@ -818,11 +818,11 @@ function ModelKit.evaluate!(u, S::HomotopySliceSystem,
     u
 end
 
-# Default target & boundary-slice fiber for any custom `AbstractChordHomotopy` without
+# Default target & boundary-slice fiber for any custom `AbstractHomotopy` without
 # a symbolic target system (enables `DuplicateCache`, `Endgame`, and `solve` out of the box).
-target_system_and_params(H::AbstractChordHomotopy) = (HomotopySliceSystem(H, 0.0), nothing)
-slice_system_and_params(H::AbstractChordHomotopy, r_e::Real) =
-    (HomotopySliceSystem(H, Float64(r_e)), nothing)
+target_system_and_params(H::AbstractHomotopy) = (HomotopySliceSystem(H, 0.0), nothing)
+slice_system_and_params(H::AbstractHomotopy, r_e::Real) =
+    r_e == 0 ? target_system_and_params(H) : (HomotopySliceSystem(H, Float64(r_e)), nothing)
 
 # Post-filter coordinate-hyperplane endpoints {x_j = 0} when `only_torus = true`:
 # On the algebraic torus (ℂ*)^n, {x_j = 0} lies on the boundary at infinity (∂(ℂ*)^n).
