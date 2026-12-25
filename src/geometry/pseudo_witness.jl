@@ -2787,6 +2787,18 @@ function _update_pseudo_witness_panel!(p::_ProgressPanel, e, width::Int)
     ""
 end
 
+struct _PseudoWitnessProgress <: _ProgressMode end
+_register_progress_mode!(:pseudo_witness, _PseudoWitnessProgress())
+
+function _progress_start_event(::_PseudoWitnessProgress, mode::Symbol, method::Symbol, F, seed)
+    _progress(:start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
+        workers = F.workers, seed)
+end
+_progress_finish(::_PseudoWitnessProgress, ::Symbol, D) = _finish_pseudo_witness_progress(D)
+_on_progress_start!(::_PseudoWitnessProgress, p, e) = (p.stage = "preparing"; nothing)
+_progress_stage(::_PseudoWitnessProgress, p) = p.finished ? "done" : p.stage
+_update_mode_panel!(::_PseudoWitnessProgress, p, e, width::Int) = _update_pseudo_witness_panel!(p, e, width)
+
 """
     ImageDimension
 

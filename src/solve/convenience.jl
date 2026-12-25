@@ -645,17 +645,6 @@ regular solutions could not be established.
 """
 function semialgebraic_solver end
 
-function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters = nothing,
-        target_subspace = nothing, kwargs...)
-    isnothing(target_parameters) && isnothing(target_subspace) &&
-        throw(ArgumentError("supply target_parameters or target_subspace"))
-    if parameters(R) isa LinearSubspace
-        return solve(F, solutions(R); start_subspace = parameters(R),
-            target_subspace = something(target_subspace, target_parameters), kwargs...)
-    end
-    solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
-end
-
 """
     solve(f; options...)
 

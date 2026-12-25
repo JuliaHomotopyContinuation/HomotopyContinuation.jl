@@ -6,8 +6,7 @@ _start_data(H::MultiHomogeneousHomotopy) =
     (:multihomogeneous, _checkpoint_hash(H.F.system), H.G)
 _start_data(H::CoefficientHomotopy) =
     (:coefficient, _checkpoint_hash(H.F.system), _checkpoint_hash(H.G.system))
-_start_data(H::ToricHomotopy) = (:toric, H.table, H.cell_c_hat, H.cell_m_hat,
-    H.cell_ρ, H.cell_e, H.has_cell_gauge, H.cell_of_path, _checkpoint_hash(H.F_generic.system))
+_start_data(H::SolverHomotopy) = _start_data(unwrap_homotopy(H))
 
 function _checkpoint_first_pass!(run!, batches, H, records, starts, options, scale, r_e, forcing)
     signature = _checkpoint_hash((_start_data(H), options, scale, r_e, forcing))

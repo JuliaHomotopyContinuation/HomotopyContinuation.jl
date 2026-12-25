@@ -131,7 +131,7 @@ end
 # Custom homotopies can provide only the joint Float64 residual and Jacobian.
 # Return false to request a full Newton step when the residual hook is absent.
 @inline function _chord_residual!(u, H, S, x, at, B, reuse_at::Bool)
-    if _is_solver_homotopy(H)
+    if _has_reuse_homotopy_eval(H)
         homotopy_eval!(u, H, S, x, at, B; reuse_at)
     else
         applicable(homotopy_eval!, u, H, S, x, at, B) || return false
@@ -269,7 +269,7 @@ function float64_taylor_coefficients!(T::Tracker, at, st::TrackState,
         _copy_tx_rows!(T.tx3.data, X, Val(3))
         return _f64_taylor_order!(T, Val(3), T.tx3, at, st)
     end
-    _f64_taylor_full!(T, st, ord, _is_solver_homotopy(T.homotopy) ? 0.0 : at)
+    _f64_taylor_full!(T, st, ord, _has_reuse_homotopy_eval(T.homotopy) ? 0.0 : at)
 end
 
 @noinline function _ext_taylor_seed_other!(L::Extended, @nospecialize(x_in::AbstractVector))

@@ -281,34 +281,6 @@ function _projective_chart(F, groups, seed)
     _homogeneous_chart(_geometry_system(F), groups, seed)
 end
 
-function _homogeneous_chart(sys, groups, seed; coefficient_type = ComplexF64)
-    vars = variables(sys)
-    blocks = isnothing(groups) ? [vars] : [collect(Variable, g) for g in groups]
-    flat = reduce(vcat, blocks; init = Variable[])
-    length(flat) == length(vars) && Set(flat) == Set(vars) && all(!isempty, blocks) ||
-        throw(ArgumentError("groups must partition the variables"))
-    rows = ModelKit.inline_defs(sys)
-    all(g -> all(f -> ModelKit.is_homogeneous(f, g), rows), blocks) ||
-        throw(ArgumentError("expected multihomogeneous equations"))
-    rng = _chart_rng(seed)
-    linear(g) = sum(randn(rng, coefficient_type)*x for x in g)
-    patches = [linear(g) - 1 for g in blocks]
-    (; vars, blocks, rows, patches, linear, rng)
-end
-
-export on_affine_chart
-"""
-    on_affine_chart(F::System; seed)
-
-Add the equation `ℓ(x) = 1` with a random linear form `ℓ` for each variable group of the homogeneous
-system `F`. The solutions are representatives of the solutions in projective space.
-[`solve`](@ref) and the other functions do this automatically.
-"""
-function on_affine_chart(F::System; seed::Integer = rand(Random.RandomDevice(), UInt32))
-    chart = _homogeneous_chart(F, F.variable_groups, seed)
-    System([chart.rows; chart.patches], F.variables, F.parameters; F.variable_groups)
-end
-
 """
     projective_nid(F; groups=nothing, seed=0, ...)
 

@@ -5,7 +5,7 @@
 # 7. Support Preparation, Archimedean Subdivision, `mixed_volume`, `polyhedral_start_system`
 ##############################################################################
 
-struct _PolyhedralBundle
+struct _PolyhedralBundle <: _StartSystemBundle
     H_toric::ToricHomotopy
     starts::PolyhedralStartSolutionsIterator
     F_generic::ModelKit.InterpretedSystem
@@ -913,110 +913,4 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         merged_retracked, seconds, nothing, merged_eg, merged_clusters, :two_stage, merged_targets)
     certify === :none && return R_merged
     _recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
-end
-
-# Post-filter coordinate-hyperplane endpoints {x_j = 0} when `only_torus = true`:
-# On the algebraic torus (ℂ*)^n, {x_j = 0} lies on the boundary at infinity (∂(ℂ*)^n).
-Base.@nospecializeinfer @noinline function _coord_zero_residual_ok(
-    F_cert::ModelKit.InterpretedSystem,
-    q_cert::Union{Nothing,Vector{ComplexF64}},
-    x_pt::AbstractVector{E},
-    j::Int,
-) where {E}
-    m, n = size(F_cert)
-    q_e = q_cert === nothing ? nothing : (E === ComplexF64 ? q_cert : E.(q_cert))
-    u_x = Vector{E}(undef, m)
-    J_x = Matrix{E}(undef, m, n)
-    ModelKit.evaluate_and_jacobian!(u_x, J_x, F_cert, x_pt, q_e)
-    x_zero = copy(x_pt)
-    x_zero[j] = zero(E)
-    u_z = Vector{E}(undef, m)
-    ModelKit.evaluate!(u_z, F_cert, x_zero, q_e)
-    ε_base = E === ComplexF64 ? 1e-10 : 1e-24
-    @inbounds for i = 1:m
-        uz_i = Float64(abs(u_z[i]))
-        isfinite(uz_i) || return false
-        ux_i = Float64(abs(u_x[i]))
-        row_scale = ux_i
-        for k = 1:n
-            row_scale += Float64(abs(J_x[i, k])) * Float64(abs(x_pt[k]))
-        end
-        uz_i <= 100.0 * ux_i + ε_base * row_scale || return false
-    end
-    true
-end
-
-Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
-    r::PathResult,
-    cert::Union{Nothing,SolutionCertificate},
-    d_scale::Union{Nothing,Vector{Float64}} = nothing,
-    F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
-    q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
-)
-    if cert !== nothing && is_certified(cert)
-        if cert.arb_enclosure !== nothing
-            n_c = size(cert.arb_enclosure, 1)
-            for j = 1:n_c
-                Arblib.contains_zero(cert.arb_enclosure[j, 1]) && return true
-            end
-            return false
-        end
-        for (j, b) in enumerate(cert.enclosure)
-            if !_box_excludes_zero(b)
-                if F_cert === nothing || _coord_zero_residual_ok(F_cert, q_cert, cert.solution, j)
-                    return true
-                end
-            end
-        end
-        return false
-    end
-    x_pt = r.x_ext !== nothing ? r.x_ext : r.x
-    for j in eachindex(x_pt)
-        sj = (d_scale !== nothing && j <= length(d_scale) && d_scale[j] > 0.0) ?
-            d_scale[j] : max(1.0, Float64(LinearAlgebra.norm(x_pt, Inf)))
-        if Float64(abs(x_pt[j])) <= 1e-12 * sj
-            if F_cert === nothing || _coord_zero_residual_ok(F_cert, q_cert, x_pt, j)
-                return true
-            end
-        end
-    end
-    false
-end
-
-Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
-    R::Result;
-    d_scale::Union{Nothing,Vector{Float64}} = nothing,
-    F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
-    q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
-)
-    ok_before = Int[r.start for r in R.records if is_nonsingular(r)]
-    cert_map = Dict{Int,SolutionCertificate}()
-    if R.certification !== nothing
-        for (k, idx) in enumerate(ok_before)
-            k <= length(R.certification.certificates) && (cert_map[idx] = R.certification.certificates[k])
-        end
-    end
-    dropped = Set{Int}()
-    for r in R.records
-        if is_nonsingular(r)
-            if _endpoint_on_coord_hyperplane(r, get(cert_map, r.start, nothing), d_scale, F_cert, q_cert)
-                r.status = :at_infinity
-                r.kind = :at_infinity
-                r.cluster = 0
-                push!(dropped, r.start)
-            end
-        elseif r.kind === :singular
-            if _endpoint_on_coord_hyperplane(r, nothing, d_scale, F_cert, q_cert)
-                r.status = :at_infinity
-                r.kind = :at_infinity
-                r.cluster = 0
-                push!(dropped, r.start)
-            end
-        end
-    end
-    isempty(dropped) && return R
-    new_conflicts, new_unsure, new_cert, new_clusters = _prune_dropped_records!(
-        R.records, R.conflicts, R.unsure, R.certification, R.clusters, dropped, cert_map)
-    with_fields(R; conflicts = new_conflicts, unsure = new_unsure,
-        certification = new_cert, clusters = new_clusters)
 end

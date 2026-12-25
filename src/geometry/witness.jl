@@ -30,10 +30,6 @@ _replace_equations(sys::System, rows) = _is_charted(sys) ?
 # The rows of a system without the equation of the chart.
 _equation_rows(sys::System) = ModelKit.inline_defs(_original_system(sys))
 
-# Use a stream independent of the slices. A slice parallel to the chart
-# has all its points at infinity.
-_chart_rng(seed) = Random.Xoshiro(seed ⊻ 0x9b05688c2b3e6c1f)
-
 # The system for the geometric algorithms: on a chart if the variety is projective.
 function _projective_system(F, projective, seed, target_parameters = nothing)
     projective === :auto || projective isa Bool ||
@@ -373,94 +369,6 @@ end
 _affine_slice_error() = throw(ArgumentError("the variety is projective. Use a linear subspace " *
     "without constant terms"))
 
-_slice_rows(L, vars) = Expression[sum(L.A[i,j]*vars[j] for j in eachindex(vars)) -
-    L.b[i] for i in 1:codim(L)]
-
-function _sliced_system(F, L)
-    vars = variables(F)
-    length(vars) == ambient_dim(L) || throw(DimensionMismatch("invalid ambient dimension"))
-    System([ModelKit.inline_defs(F); _slice_rows(L, vars)], vars, F.parameters;
-        variable_groups = F.variable_groups)
-end
-
-# The evaluator of `support` together with the equations of the slice, and its parameters.
-# All slices of the same dimension share it.
-_slice_equations(support::System, L::LinearSubspace) = codim(L) == 0 ? (_evaluator(support), nothing) :
-    (_build_slice_system(support, codim(L)), _subspace_to_params(L))
-
-# An evaluator, its parameters and the absolute values of the coefficients of each row.
-struct _RowScaleSpec
-    sys::System
-    interp::InterpretedSystem
-    p::Union{Nothing,Vector{ComplexF64}}
-    terms::Union{Nothing,Vector{Tuple{Matrix{Int},Vector{Float64}}}}
-end
-
-_row_scale_spec(sys::System) = _RowScaleSpec(sys, _evaluator(sys), nothing, _row_terms(sys))
-
-# The rows of `support` followed by those of the slice `L`.
-function _row_scale_spec(support::System, L::LinearSubspace)
-    F, p = _slice_equations(support, L)
-    terms = _row_terms(support)
-    if !isnothing(terms)
-        n = ambient_dim(L)
-        E = [Matrix{Int}(LinearAlgebra.I, n, n) zeros(Int, n)]
-        terms = [terms; [(E, [abs.(ComplexF64.(L.A[i, :])); abs(ComplexF64(L.b[i]))]) for i in 1:codim(L)]]
-    end
-    _RowScaleSpec(F.system, F, p, terms)
-end
-
-_row_terms(sys::System) = something(ModelKit.solver_cache!(sys, :row_terms) do
-    ModelKit.is_polynomial(sys) && _estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
-    vars = variables(sys)
-    try
-        Some(Tuple{Matrix{Int},Vector{Float64}}[
-            let (E, C) = exponents_coefficients(f, vars)
-                (E, Float64[abs(ComplexF64(c)) for c in C])
-            end for f in expressions(sys)
-        ])
-    catch err
-        err isa ModelKit.PolynomialError || rethrow()
-        Some(nothing)
-    end
-end)
-
-function _row_scales_at(spec::_RowScaleSpec, x::AbstractVector)
-    m, n = size(spec.sys)
-    scales = Vector{Float64}(undef, m)
-    if spec.terms !== nothing
-        ax = Float64[max(1.0, Float64(abs(x[i]))) for i in 1:n]
-        @inbounds for r in 1:m
-            E, C = spec.terms[r]
-            s = 0.0
-            for j in eachindex(C)
-                t = C[j]
-                for i in 1:n
-                    e = E[i, j]
-                    e == 0 || (t *= ax[i]^e)
-                end
-                s += t
-            end
-            scales[r] = s
-        end
-        return scales
-    end
-    # Fallback for huge DAGs: scale by Jacobian row norm * max(1, ‖x‖_∞).
-    u = Vector{ComplexF64}(undef, m)
-    U = Matrix{ComplexF64}(undef, m, n)
-    xf = ComplexF64[ComplexF64(z) for z in x]
-    ModelKit.evaluate_and_jacobian!(u, U, spec.interp, xf, spec.p)
-    xnorm = max(1.0, LinearAlgebra.norm(xf, Inf))
-    @inbounds for r in 1:m
-        rn = 0.0
-        for c in 1:n
-            rn += abs2(U[r, c])
-        end
-        scales[r] = max(1.0, sqrt(rn) * xnorm, abs(u[r]))
-    end
-    scales
-end
-
 # Residual check with the scale of each row for many points.
 struct _OnSystemChecker
     spec::_RowScaleSpec
@@ -645,16 +553,6 @@ function WitnessSet(F, L::LinearSubspace, points::AbstractVector; is_irreducible
     witness_set(F, L, points; kwargs...)
 end
 
-Base.@nospecializeinfer @noinline function _geometry_stage(@nospecialize(f),
-    @nospecialize(store), name::Symbol, @nospecialize(inputs), @nospecialize(validate);
-    revision::Int = 1)
-    isnothing(store) && return f()
-    c = checkpoint!(_ -> f(), store, name, inputs;
-        validate = (result, _) -> validate(result), revision)
-    _progress(:checkpoint; stage = name, c.source)
-    checkpoint_value(c)
-end
-
 # Keep the highest-degree rows and mix the remaining rows into them.
 # Preserve any `fixed` trailing rows (e.g. projective patches/cuts) untouched.
 # The coefficients of `k` generic combinations of the rows of `support`. The first rows are
@@ -703,21 +601,6 @@ function _dedup_certified_indices(C::CertificationResult, positions = eachindex(
         end
     end
     keep, unresolved, duplicates
-end
-
-# An `:at_infinity` path whose affine confirmation ran out of `confirm_budget`
-# is genuinely unconfirmed whenever it could still be a large finite regular
-# zero (winding == 1) or its endgame divergence estimate did not converge.
-# Converged higher-winding poles at infinity (winding > 1, accurate cycle at
-# tiny radius) naturally hit `:max_steps` if chased to t = 0 in affine coordinates.
-function _is_unconfirmed_infinity(r)
-    r.kind === :at_infinity || return false
-    eg = r.endgame
-    isnothing(eg) && return false
-    eg.confirmation === :unconfirmed_infinity && return true
-    eg.confirmation === :max_steps || return false
-    eg.winding <= 1 || !isfinite(eg.accuracy) || eg.accuracy >= 1e-2 ||
-        !isfinite(eg.radius) || eg.radius > 1e-3
 end
 
 Base.@nospecializeinfer function _direct_slice(sys::System, support::System, L::LinearSubspace,

@@ -1011,51 +1011,6 @@ function _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revis
     _build_certified_group(d, perms, loop_results, all_ok)
 end
 
-function certify_monodromy_group(
-    R::MonodromyResult;
-    checkpoints::Union{Nothing,_CheckpointDestination} = nothing,
-    checkpoint_revision::Int = 1,
-    nloops::Int = 5,
-    seed::Integer = R.seed,
-    complete_proper_fiber::Bool = false,
-    workers::Int = R.workers,
-    projective::Bool = false,
-    preconditioner::Symbol = :taylor1,
-    max_steps::Int = 50_000,
-    max_precision::Int = 1024,
-    progress = :auto, show_progress = nothing,
-)
-    fiber = solutions(R)
-    isempty(fiber) && throw(ArgumentError("MonodromyResult has no solutions"))
-    rng = Random.Xoshiro(UInt64(seed) ⊻ 0x243f6a8885a308d3)
-    if R.parameters isa LinearSubspace
-        L0 = R.parameters::LinearSubspace
-        F_slice = _build_slice_system(R.system, codim(L0), rng)
-        p0 = _subspace_to_params(L0)
-        n = ambient_dim(L0)
-        c = codim(L0)
-        b_scale = max(1.0, LinearAlgebra.norm(L0.b), maximum(LinearAlgebra.norm, fiber))
-        loops = [
-            Any[p0,
-                _subspace_to_params(_sample_scaled_subspace(n, c, b_scale, rng)),
-                _subspace_to_params(_sample_scaled_subspace(n, c, b_scale, rng)),
-                p0]
-            for _ = 1:nloops
-        ]
-        return certify_monodromy_group(F_slice, fiber, loops;
-            checkpoints, checkpoint_revision, complete_proper_fiber, workers, projective,
-            preconditioner, max_steps, max_precision, progress, show_progress)
-    end
-    p0 = Vector{ComplexF64}(R.parameters)
-    loops = [
-        Any[p0, _default_param_sampler(rng, p0), _default_param_sampler(rng, p0), p0]
-        for _ = 1:nloops
-    ]
-    certify_monodromy_group(R.system, fiber, loops;
-        checkpoints, checkpoint_revision, complete_proper_fiber, workers, projective,
-        preconditioner, max_steps, max_precision, progress, show_progress)
-end
-
 ###############################################################################
 ## 4. Certified Braid Strand Separation (`separate_strands`, `save_tubes = true`)
 ###############################################################################

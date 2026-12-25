@@ -4,6 +4,27 @@
 export paths_to_track
 
 ##############################################################################
+# 0. Extensible Start-System Strategy & Multi-Stage Bundle Hooks
+##############################################################################
+
+abstract type _StartSystemAlgorithm end
+struct _TotalDegreeAlg <: _StartSystemAlgorithm end
+struct _MultiHomogeneousAlg <: _StartSystemAlgorithm end
+struct _AutoStartAlg <: _StartSystemAlgorithm end
+
+abstract type _StartSystemBundle end
+
+function _resolve_start_system end
+_needs_unlimited_support(::_StartSystemAlgorithm) = false
+_is_cheap_path_count(::_StartSystemAlgorithm) = false
+_is_cheap_path_count(::_TotalDegreeAlg) = true
+_is_cheap_path_count(::_MultiHomogeneousAlg) = true
+
+function _solve_bundle end
+function _build_bundle_solver_pools end
+_bundle_start_system_name(::_StartSystemBundle) = :none
+
+##############################################################################
 # 1. Exact Polytope Short-Circuit Predicates for `:auto` Selection
 ##############################################################################
 
@@ -89,7 +110,9 @@ function _is_product_of_simplices_system(
     true
 end
 
-Base.@nospecializeinfer @noinline function _analyze_start_strategy_auto(
+# Pure-Core `:auto` short-circuits (steps 1..5b). Returns `(chosen_strategy, groups_mh)`
+# where `chosen_strategy === nothing` when no Core short-circuit applies.
+Base.@nospecializeinfer @noinline function _auto_core_short_circuit(
     sys::ModelKit.System,
     n::Int,
     supports::Union{Nothing,Vector{Matrix{Int32}}},
@@ -98,19 +121,18 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy_auto(
     explicit_groups::Union{Nothing,Vector{Vector{Int}}},
     has_explicit_kw::Bool,
 )
-    # `:auto` strategy with exact polytope short-circuits:
     # 1. Explicit `variable_groups` kwarg -> honor multi-homogeneous structure directly.
     if has_explicit_kw && explicit_groups !== nothing
         D_mh = supports !== nothing ? group_degree_matrix(supports, explicit_groups) :
             dag_group_degree_matrix(sys, explicit_groups)
-        return (; status = :ok, chosen = :multihomogeneous, supports, coeffs, degs,
-            groups = explicit_groups, D_mh, is_large_dag = supports === nothing)
+        return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+            groups = explicit_groups, D_mh, is_large_dag = supports === nothing), explicit_groups
     end
 
     # 2. Univariate systems (n == 1) -> 1-stage :total_degree
     if n == 1
-        return (; status = :ok, chosen = :total_degree, supports, coeffs, degs,
-            groups = [Int[1]], D_mh = reshape(degs, 1, 1), is_large_dag = supports === nothing)
+        return (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+            groups = [Int[1]], D_mh = reshape(degs, 1, 1), is_large_dag = supports === nothing), [Int[1]]
     end
 
     D_TD = _checked_bezout_product(degs)
@@ -122,18 +144,18 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy_auto(
             find_optimal_partition(sys)
         if D_mH < D_TD
             D_mat = dag_group_degree_matrix(sys, groups_mh)
-            return (; status = :ok, chosen = :multihomogeneous, supports = nothing, coeffs = nothing,
-                degs, groups = groups_mh, D_mh = D_mat, is_large_dag = true)
+            return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports = nothing, coeffs = nothing,
+                degs, groups = groups_mh, D_mh = D_mat, is_large_dag = true), groups_mh
         else
-            return (; status = :ok, chosen = :total_degree, supports = nothing, coeffs = nothing,
-                degs, groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = true)
+            return (; status = :ok, chosen = _TotalDegreeAlg(), supports = nothing, coeffs = nothing,
+                degs, groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = true), groups_mh
         end
     end
 
     # 4. Full degree-d_i simplex on every equation => MV == D_TD -> 1-stage :total_degree
     if _is_full_simplex_system(supports, degs)
-        return (; status = :ok, chosen = :total_degree, supports, coeffs, degs,
-            groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = false)
+        return (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+            groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = false), [collect(1:n)]
     end
 
     # 5. Full product of group simplices with D_mH < D_TD => MV_aff == D_mH -> 1-stage :multihomogeneous
@@ -146,22 +168,20 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy_auto(
     if D_mH < D_TD
         D_mat = group_degree_matrix(supports, groups_mh)
         if _is_product_of_simplices_system(supports, groups_mh, D_mat)
-            return (; status = :ok, chosen = :multihomogeneous, supports, coeffs, degs,
-                groups = groups_mh, D_mh = D_mat, is_large_dag = false)
+            return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+                groups = groups_mh, D_mh = D_mat, is_large_dag = false), groups_mh
         end
     end
 
     # 5b. High-dimensional compact m-homogeneous guard (n >= 25 and D_mH <= 5_000):
-    # select 1-stage :multihomogeneous directly without MixedSubdivisions overhead/overflow.
+    # select 1-stage :multihomogeneous directly without subdivision overhead/overflow.
     if n >= 25 && D_mH <= 5_000 && D_mH <= D_TD
         D_mat = group_degree_matrix(supports, groups_mh)
-        return (; status = :ok, chosen = :multihomogeneous, supports, coeffs, degs,
-            groups = groups_mh, D_mh = D_mat, is_large_dag = false)
+        return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+            groups = groups_mh, D_mh = D_mat, is_large_dag = false), groups_mh
     end
 
-    # 6. General sparse polynomial system -> 2-stage :polyhedral
-    return (; status = :ok, chosen = :polyhedral, supports, coeffs, degs,
-        groups = groups_mh, D_mh = group_degree_matrix(supports, groups_mh), is_large_dag = false)
+    return nothing, groups_mh
 end
 
 @noinline function _mh_strategy_dag(sys::ModelKit.System,
@@ -169,6 +189,40 @@ end
     groups = explicit_groups !== nothing ? explicit_groups : first(find_optimal_partition(sys))
     D_mh = dag_group_degree_matrix(sys, groups)
     (groups, D_mh)
+end
+
+function _choose_start_strategy(::_TotalDegreeAlg, sys::ModelKit.System, n::Int,
+        supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
+    (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+        groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = supports === nothing)
+end
+
+function _choose_start_strategy(::_MultiHomogeneousAlg, sys::ModelKit.System, n::Int,
+        supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
+    if supports !== nothing
+        groups = explicit_groups !== nothing ? explicit_groups : first(find_optimal_partition(supports))
+        D_mh = group_degree_matrix(supports, groups)
+    else
+        groups, D_mh = Base.inferencebarrier(_mh_strategy_dag)(sys, explicit_groups)::Tuple{Vector{Vector{Int}},Matrix{Int}}
+    end
+    (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+        groups, D_mh, is_large_dag = supports === nothing)
+end
+
+function _choose_start_strategy(::_AutoStartAlg, sys::ModelKit.System, n::Int,
+        supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
+    res, groups_mh = _auto_core_short_circuit(sys, n, supports, coeffs, degs,
+        explicit_groups, has_explicit_kw)
+    res === nothing || return res
+    D_TD = _checked_bezout_product(degs)
+    D_mat = group_degree_matrix(supports, groups_mh)
+    D_mH = mbezout_dp(D_mat, Int[length(g) for g in groups_mh])
+    if D_mH < D_TD
+        return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+            groups = groups_mh, D_mh = D_mat, is_large_dag = false)
+    end
+    (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+        groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = false)
 end
 
 # Analyze a square polynomial system `sys` and decide the start system strategy.
@@ -179,9 +233,7 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
     only_torus::Bool = false,
     @nospecialize(variable_groups::Union{Nothing,AbstractVector} = nothing),
 )
-    start_system in (:auto, :total_degree, :multihomogeneous, :polyhedral) ||
-        throw(ArgumentError(
-            "start_system must be :auto, :total_degree, :multihomogeneous, or :polyhedral, got :$start_system"))
+    alg = _resolve_start_system(start_system)
     ana = _check_polynomial_and_dims(sys)
     m, n = size(sys)
     m == n || throw(ArgumentError("Expected square system for start-system selection, got $m × $n."))
@@ -189,7 +241,7 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
     has_explicit_kw = variable_groups !== nothing
 
     # Extract supports unless unexpanded huge DAG
-    need_unlimited = start_system === :polyhedral
+    need_unlimited = _needs_unlimited_support(alg)
     supports = nothing
     coeffs = nothing
     if need_unlimited
@@ -203,36 +255,19 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
 
     if supports !== nothing
         if _check_degree_zero(supports, coeffs) === :inconsistent
-            return (; status = :inconsistent, chosen = :total_degree, supports, coeffs,
+            return (; status = :inconsistent, chosen = _TotalDegreeAlg(), supports, coeffs,
                 degs = Int[], groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = false)
         end
         degs = _exact_total_degrees(sys; supports)
     else
         if Base.inferencebarrier(_check_degree_zero_analysis)(sys, ana) === :inconsistent
-            return (; status = :inconsistent, chosen = :total_degree, supports = nothing, coeffs = nothing,
+            return (; status = :inconsistent, chosen = _TotalDegreeAlg(), supports = nothing, coeffs = nothing,
                 degs = Int[], groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = true)
         end
         degs = copy(ana.total_degrees)
     end
 
-    if start_system === :total_degree
-        return (; status = :ok, chosen = :total_degree, supports, coeffs, degs,
-            groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = supports === nothing)
-    elseif start_system === :multihomogeneous
-        if supports !== nothing
-            groups = explicit_groups !== nothing ? explicit_groups : first(find_optimal_partition(supports))
-            D_mh = group_degree_matrix(supports, groups)
-        else
-            groups, D_mh = Base.inferencebarrier(_mh_strategy_dag)(sys, explicit_groups)::Tuple{Vector{Vector{Int}},Matrix{Int}}
-        end
-        return (; status = :ok, chosen = :multihomogeneous, supports, coeffs, degs,
-            groups, D_mh, is_large_dag = supports === nothing)
-    elseif start_system === :polyhedral
-        return (; status = :ok, chosen = :polyhedral, supports, coeffs, degs,
-            groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = false)
-    end
-
-    Base.inferencebarrier(_analyze_start_strategy_auto)(sys, n, supports, coeffs, degs,
+    Base.inferencebarrier(_choose_start_strategy)(alg, sys, n, supports, coeffs, degs,
         explicit_groups, has_explicit_kw)
 end
 
@@ -240,23 +275,16 @@ end
 # 2. Public `paths_to_track`
 ##############################################################################
 
+_count_strategy_paths(::_TotalDegreeAlg, ::_StartSystemAlgorithm, st;
+        only_torus::Bool, workers::Int) = _checked_bezout_product(st.degs)
+
+_count_strategy_paths(::_MultiHomogeneousAlg, ::_StartSystemAlgorithm, st;
+        only_torus::Bool, workers::Int) =
+    multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
+
 function _count_strategy_paths(st; start_system::Symbol, only_torus::Bool, workers::Int)
     st.status === :inconsistent && return 0
-    if st.chosen === :total_degree
-        return _checked_bezout_product(st.degs)
-    elseif st.chosen === :multihomogeneous
-        return multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
-    else
-        prep = _prepare_polyhedral_supports(st.supports, st.coeffs; only_torus)
-        prep === nothing && return 0
-        use_threads = workers > 1 && Threads.nthreads(:default) > 1
-        mv = Int(MixedSubdivisions.mixed_volume(prep[1]; show_progress = false, threads = use_threads))
-        if start_system === :auto
-            d_mh = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
-            return min(mv, d_mh)
-        end
-        return mv
-    end
+    _count_strategy_paths(st.chosen, _resolve_start_system(start_system), st; only_torus, workers)
 end
 
 # Fast path-count helper for an already-square (or overdetermined -> squared) system without tearing
@@ -373,8 +401,8 @@ Base.@nospecializeinfer @noinline function _validate_ab_initio_tearing(
         return torn
     end
     # For multi-variable coupled eliminations: only check path count when no expensive
-    # high-dim mixed_volume is needed (`n <= 8` or non-polyhedral start system).
-    if start_system in (:total_degree, :multihomogeneous) || size(sys_q, 2) <= 8
+    # high-dim mixed volume is needed (`n <= 8` or cheap start system).
+    if _is_cheap_path_count(_resolve_start_system(start_system)) || size(sys_q, 2) <= 8
         p_orig = _paths_count_untorn(sys_q; start_system, only_torus, variable_groups, workers)
         p_torn = _paths_count_untorn(torn.system; start_system, only_torus, variable_groups = nothing, workers)
         return p_torn <= p_orig ? torn : nothing
@@ -538,50 +566,33 @@ function _recertify_on_original(
     with_fields(R; conflicts, unsure, seconds, certification = cert_out)
 end
 
-Base.@nospecializeinfer @noinline function _build_ab_initio_start(sys_work::ModelKit.System,
-        @nospecialize(st), sc::TorusScaling, @nospecialize(scaled_coeffs);
-        start_system::Symbol, only_torus::Bool, balance::Bool,
-        rng::Random.AbstractRNG, workers::Int)
+function _build_single_stage_start(chosen::_StartSystemAlgorithm, sys_work::ModelKit.System,
+        st, sc::TorusScaling, scaled_coeffs, rng::Random.AbstractRNG)
     n = ModelKit.nvariables(sys_work)
-    chosen = st.chosen
-    if chosen === :polyhedral
-        # In `:auto` affine mode with a multi-homogeneous partition (k >= 2, D_mH < D_TD),
-        # switch immediately to 1-stage `:multihomogeneous` whenever MV >= D_mH!
-        abort_mv = if start_system === :auto && !only_torus && length(st.groups) >= 2
-            D_mH_chk = mbezout_dp(st.D_mh, Int[length(g) for g in st.groups])
-            D_TD_chk = _checked_bezout_product(st.degs)
-            (D_mH_chk < D_TD_chk && D_mH_chk <= Int128(typemax(Int))) ? Int(D_mH_chk) : typemax(Int)
-        else
-            typemax(Int)
-        end
-        built, pstat = _build_polyhedral_components(sys_work, st.supports, scaled_coeffs;
-            sc, raw_coeffs = st.coeffs, only_torus, abort_if_mv_ge = abort_mv, rng, workers, balance)
-        if pstat === :zero_mv
-            return (mode = :zero_mv, H = nothing, starts = Vector{ComplexF64}[],
-                built = nothing, shifted_torus = false)
-        elseif pstat === :ge_mh
-            chosen = :multihomogeneous
-        elseif pstat === :ok
-            return (mode = :polyhedral, H = built.H_toric, starts = built.starts,
-                built = built, shifted_torus = only_torus)
-        elseif start_system === :auto
-            D_TD = _checked_bezout_product(st.degs)
-            D_mH = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
-            chosen = D_mH < D_TD ? :multihomogeneous : :total_degree
-        else
-            error("MixedSubdivisions.fine_mixed_cells failed to compute a mixed subdivision.")
-        end
-    end
     sys_sc = build_scaled_system(sys_work, sc; supports = st.supports, scaled_coeffs, raw_coeffs = st.coeffs)
     F_sc = ModelKit.InterpretedSystem(sys_sc)
-    H, starts = if chosen === :multihomogeneous
+    H, starts = if chosen isa _MultiHomogeneousAlg
         G = LinearProductStartSystem(st.groups, st.D_mh; rng)
         (MultiHomogeneousHomotopy(F_sc, G), MultiHomogeneousStartSolutionsIterator(G))
     else
         γ = ComplexF64[cis(2π * rand(rng)) for _ = 1:n]
         (TotalDegreeHomotopy(F_sc, st.degs, γ), TotalDegreeStartSolutionsIterator(st.degs))
     end
-    (mode = :single_stage, H = H, starts = starts, built = nothing, shifted_torus = false)
+    (mode = :single_stage, H = H, starts = starts, bundle = nothing, shifted_torus = false)
+end
+
+_build_start_for_chosen(chosen::Union{_TotalDegreeAlg,_MultiHomogeneousAlg},
+        ::_StartSystemAlgorithm, sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
+        only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int) =
+    _build_single_stage_start(chosen, sys_work, st, sc, scaled_coeffs, rng)
+
+Base.@nospecializeinfer @noinline function _build_ab_initio_start(sys_work::ModelKit.System,
+        @nospecialize(st), sc::TorusScaling, @nospecialize(scaled_coeffs);
+        start_system::Symbol, only_torus::Bool, balance::Bool,
+        rng::Random.AbstractRNG, workers::Int)
+    alg = _resolve_start_system(start_system)
+    _build_start_for_chosen(st.chosen, alg, sys_work, st, sc, scaled_coeffs;
+        only_torus, balance, rng, workers)
 end
 
 Base.@nospecializeinfer @noinline _filter_torus_boundary_dispatch!(R::Result,
@@ -719,8 +730,8 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         spec = _build_ab_initio_start(sys_sq, st, sc, scaled_coeffs;
             start_system, only_torus, balance, rng, workers)
         spec.mode === :zero_mv && return _empty_solve_result(targets, certify, endgame; expected = 0)
-        R_sc = if spec.mode === :polyhedral
-            _solve_polyhedral_core(spec.built::_PolyhedralBundle;
+        R_sc = if spec.bundle !== nothing
+            _solve_bundle(spec.bundle;
                 targets, profile, options, retrack, verify, certify = inner_cert,
                 endgame, deflation, detours, expected, rtol, workers, batches)
         else
@@ -733,7 +744,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
     end
 end
 
-_start_system_name(spec) = spec.mode === :polyhedral ? :polyhedral :
+_start_system_name(spec) = spec.bundle !== nothing ? _bundle_start_system_name(spec.bundle) :
     spec.H isa MultiHomogeneousHomotopy ? :multihomogeneous :
     spec.H isa TotalDegreeHomotopy ? :total_degree : :none
 
@@ -1019,7 +1030,7 @@ function _generic_base_parameters(np::Int, seed::Union{Nothing,Integer} = nothin
 end
 
 struct _AbInitioSolverPlan
-    mode::Symbol                     # :single_stage, :polyhedral, :inconsistent, :zero_mv
+    mode::Symbol                     # :single_stage, :bundle, :inconsistent, :zero_mv
     F_orig::ModelKit.InterpretedSystem
     F_sys_q::ModelKit.InterpretedSystem
     torn::Union{Nothing,ModelKit.TornSystem}
@@ -1028,7 +1039,7 @@ struct _AbInitioSolverPlan
     only_torus::Bool
     F_cert_core::ModelKit.InterpretedSystem
     starts::Any
-    # Polyhedral bundle & Stage-2 pool (when mode === :polyhedral)
-    poly_bundle::Union{Nothing,_PolyhedralBundle}
+    # Multi-stage start-system bundle & Stage-2 pool (when mode === :bundle)
+    bundle::Union{Nothing,_StartSystemBundle}
     pool_stage2::Any
 end

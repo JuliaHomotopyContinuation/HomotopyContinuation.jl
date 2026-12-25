@@ -354,3 +354,13 @@ Base.@nospecializeinfer @noinline function _save_rolling!(log::_RollingCheckpoin
     log.generation = generation
     nothing
 end
+
+Base.@nospecializeinfer @noinline function _geometry_stage(@nospecialize(f),
+    @nospecialize(store), name::Symbol, @nospecialize(inputs), @nospecialize(validate);
+    revision::Int = 1)
+    isnothing(store) && return f()
+    c = checkpoint!(_ -> f(), store, name, inputs;
+        validate = (result, _) -> validate(result), revision)
+    _progress(:checkpoint; stage = name, c.source)
+    checkpoint_value(c)
+end
