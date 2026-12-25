@@ -229,7 +229,7 @@ struct _ScaledSysWork{E}
     tx4::ModelKit.TaylorVector{4,E}
 end
 
-"""
+@doc """
     ScaledSystem(F, row_scale, col_scale)
     ScaledSystem(F; row_scale = ones(size(F, 1)), col_scale = ones(size(F, 2)))
 
@@ -248,19 +248,21 @@ mutable struct ScaledSystem <: AbstractRuntimeSystem
     cert_cache::Union{Nothing,ModelKit.InterpretedSystem}
 end
 
-function ScaledSystem(F, row_scale::AbstractVector, col_scale::AbstractVector)
-    F_op = opaque_system(F)
+function _build_scaled_system(F_op::OpaqueSystem, row_scale::AbstractVector,
+        col_scale::AbstractVector)
     m, n = size(F_op)
     c = _check_scale_vec(row_scale, m, "row_scale")
     d = _check_scale_vec(col_scale, n, "col_scale")
     ScaledSystem(F_op, c, d, _ElemSlots(_ScaledSysWork), nothing)
 end
+ScaledSystem(F, row_scale::AbstractVector, col_scale::AbstractVector) =
+    _build_scaled_system(opaque_system(F), row_scale, col_scale)
 function ScaledSystem(F; row_scale = nothing, col_scale = nothing)
     F_op = opaque_system(F)
     m, n = size(F_op)
     c = row_scale === nothing ? ones(ComplexF64, m) : row_scale
     d = col_scale === nothing ? ones(ComplexF64, n) : col_scale
-    ScaledSystem(F_op, c, d)
+    _build_scaled_system(F_op, c, d)
 end
 
 Base.show(io::IO, S::ScaledSystem) =
@@ -397,7 +399,7 @@ mutable struct _FixedParamWork{E}
     ver::Int
 end
 
-"""
+@doc """
     FixedParamSystem(F, p)
 
 Non-parametric runtime wrapper fixing parameters `p` of any [`OpaqueSystem`](@ref) or
@@ -416,13 +418,13 @@ mutable struct FixedParamSystem <: AbstractRuntimeSystem
     cert_cache::Union{Nothing,ModelKit.InterpretedSystem}
 end
 
-function FixedParamSystem(F, p::AbstractVector)
-    F_op = opaque_system(F)
+function _build_fixed_param_system(F_op::OpaqueSystem, p::AbstractVector)
     np = ModelKit.nparameters(F_op)
     length(p) == np || throw(DimensionMismatch("expected $np parameters, got $(length(p))"))
     pv = ComplexF64[ComplexF64(v) for v in p]
     FixedParamSystem(F_op, pv, 1, _ElemSlots(_FixedParamWork), nothing)
 end
+FixedParamSystem(F, p::AbstractVector) = _build_fixed_param_system(opaque_system(F), p)
 
 function set_parameters!(S::FixedParamSystem, p_new::AbstractVector)
     length(p_new) == length(S.p) || throw(DimensionMismatch(
@@ -517,7 +519,7 @@ mutable struct _PatchedSysWork{E}
     ver::Int
 end
 
-"""
+@doc """
     PatchedSystem(F, A[, b])
     PatchedSystem(F, v::AbstractVector[, b = 1.0])
     PatchedSystem(F, patches::AbstractVector{<:AbstractVector})
@@ -555,22 +557,24 @@ function _normalize_patch_Ab(A::AbstractMatrix, b::AbstractVector, n::Int)
     Am, bv
 end
 
-function PatchedSystem(F, A::AbstractMatrix, b::AbstractVector = ones(ComplexF64, size(A, 1)))
-    F_op = opaque_system(F)
+function _build_patched_system(F_op::OpaqueSystem, A::AbstractMatrix, b::AbstractVector)
     m_in, n = size(F_op)
     Am, bv = _normalize_patch_Ab(A, b, n)
     PatchedSystem(F_op, Am, bv, (m_in + size(Am, 1), n), 1, _ElemSlots(_PatchedSysWork), nothing)
 end
+PatchedSystem(F, A::AbstractMatrix, b::AbstractVector = ones(ComplexF64, size(A, 1))) =
+    _build_patched_system(opaque_system(F), A, b)
 function PatchedSystem(F, v::AbstractVector{<:Number}, b::Number = 1.0)
     n = length(v)
     A = Matrix{ComplexF64}(undef, 1, n)
     @inbounds for j = 1:n
         A[1, j] = ComplexF64(v[j])
     end
-    PatchedSystem(F, A, ComplexF64[ComplexF64(b)])
+    _build_patched_system(opaque_system(F), A, ComplexF64[ComplexF64(b)])
 end
 function PatchedSystem(F, patches::AbstractVector{<:AbstractVector})
-    isempty(patches) && return PatchedSystem(F, zeros(ComplexF64, 0, size(F, 2)), ComplexF64[])
+    F_op = opaque_system(F)
+    isempty(patches) && return _build_patched_system(F_op, zeros(ComplexF64, 0, size(F_op, 2)), ComplexF64[])
     k = length(patches)
     n = length(patches[1])
     A = Matrix{ComplexF64}(undef, k, n)
@@ -580,7 +584,7 @@ function PatchedSystem(F, patches::AbstractVector{<:AbstractVector})
             A[i, j] = ComplexF64(patches[i][j])
         end
     end
-    PatchedSystem(F, A, ones(ComplexF64, k))
+    _build_patched_system(F_op, A, ones(ComplexF64, k))
 end
 
 function set_patches!(S::PatchedSystem, A_new::AbstractMatrix,
@@ -796,7 +800,7 @@ struct _ComposedSysWork{E}
     tp_out4::ModelKit.TaylorVector{4,E}
 end
 
-"""
+@doc """
     ComposedSystem(outer, inner)
 
 Non-parametric runtime wrapper representing `x ↦ outer(inner(x))` with exact chain-rule
@@ -821,9 +825,8 @@ mutable struct ComposedSystem <: AbstractRuntimeSystem
     cert_cache::Union{Nothing,ModelKit.InterpretedSystem}
 end
 
-function ComposedSystem(outer, inner)
-    F_out = opaque_system(outer)
-    F_in = opaque_system(inner)
+ComposedSystem(outer, inner) = ComposedSystem(opaque_system(outer), opaque_system(inner))
+function ComposedSystem(F_out::OpaqueSystem, F_in::OpaqueSystem)
     m_out, n_out = size(F_out)
     m_in, n_in = size(F_in)
     n_out == m_in || throw(DimensionMismatch(
@@ -1210,7 +1213,7 @@ struct _LinearBlendWork{E}
     tg::ModelKit.TaylorVector{4,E}
 end
 
-"""
+@doc """
     LinearBlendHomotopy(G, F; gamma = 1)
 
 Non-parametric [`AbstractHomotopy`](@ref) representing the straight-line homotopy
@@ -1226,17 +1229,16 @@ struct LinearBlendHomotopy <: AbstractHomotopy
     dims::Tuple{Int,Int}
 end
 
-function LinearBlendHomotopy(G, F; gamma::Number = 1)
-    G_op = opaque_system(G)
-    F_op = opaque_system(F)
+function _build_linear_blend_homotopy(G_op::OpaqueSystem, F_op::OpaqueSystem, gamma::ComplexF64)
     size(G_op) == size(F_op) || throw(DimensionMismatch(
         "start system size $(size(G_op)) differs from target system size $(size(F_op))"))
     ModelKit.nparameters(G_op) == 0 && ModelKit.nparameters(F_op) == 0 ||
         throw(ArgumentError("fix parameters before constructing LinearBlendHomotopy"))
-    γ = ComplexF64(gamma)
-    isfinite(γ) && !iszero(γ) || throw(ArgumentError("expected a finite nonzero gamma"))
-    LinearBlendHomotopy(G_op, F_op, γ, size(F_op))
+    isfinite(gamma) && !iszero(gamma) || throw(ArgumentError("expected a finite nonzero gamma"))
+    LinearBlendHomotopy(G_op, F_op, gamma, size(F_op))
 end
+LinearBlendHomotopy(G, F; gamma::Number = 1) =
+    _build_linear_blend_homotopy(opaque_system(G), opaque_system(F), ComplexF64(gamma))
 
 Base.show(io::IO, H::LinearBlendHomotopy) =
     print(io, "LinearBlendHomotopy(", H.dims[1], " equations, ", H.dims[2], " variables)")
@@ -1434,7 +1436,7 @@ struct _ScaledBatchWork{N}
     d::Vector{ModelKit.ComplexVec{N}}
 end
 
-"""
+@doc """
     ScaledHomotopy(H, row_scale, col_scale)
     ScaledHomotopy(H; row_scale = ones(size(H, 1)), col_scale = ones(size(H, 2)))
 
@@ -1450,20 +1452,21 @@ struct ScaledHomotopy <: AbstractHomotopy
     d::Vector{ComplexF64}
 end
 
-function ScaledHomotopy(H::AbstractHomotopy, row_scale::AbstractVector,
+function _build_scaled_homotopy(H_op::OpaqueHomotopy, row_scale::AbstractVector,
         col_scale::AbstractVector)
-    H_op = solver_homotopy(H)
     m, n = size(H_op)
     c = _check_scale_vec(row_scale, m, "row_scale")
     d = _check_scale_vec(col_scale, n, "col_scale")
     ScaledHomotopy(H_op, c, d)
 end
+ScaledHomotopy(H::AbstractHomotopy, row_scale::AbstractVector, col_scale::AbstractVector) =
+    _build_scaled_homotopy(solver_homotopy(H), row_scale, col_scale)
 function ScaledHomotopy(H::AbstractHomotopy; row_scale = nothing, col_scale = nothing)
     H_op = solver_homotopy(H)
     m, n = size(H_op)
     c = row_scale === nothing ? ones(ComplexF64, m) : row_scale
     d = col_scale === nothing ? ones(ComplexF64, n) : col_scale
-    ScaledHomotopy(H_op, c, d)
+    _build_scaled_homotopy(H_op, c, d)
 end
 
 scale_point(H::ScaledHomotopy, x::AbstractVector) = ComplexF64[ComplexF64(x[j]) / H.d[j] for j in eachindex(H.d)]
@@ -1815,7 +1818,7 @@ mutable struct _PatchedBatchWork{N}
     ver::Int
 end
 
-"""
+@doc """
     PatchedHomotopy(H, A[, b])
     PatchedHomotopy(H, v::AbstractVector[, b = 1.0])
     PatchedHomotopy(H, patches::AbstractVector{<:AbstractVector})
@@ -1832,23 +1835,25 @@ mutable struct PatchedHomotopy <: AbstractHomotopy
     version::Int
 end
 
-function PatchedHomotopy(H::AbstractHomotopy, A::AbstractMatrix,
-        b::AbstractVector = ones(ComplexF64, size(A, 1)))
-    H_op = solver_homotopy(H)
+function _build_patched_homotopy(H_op::OpaqueHomotopy, A::AbstractMatrix, b::AbstractVector)
     m_in, n = size(H_op)
     Am, bv = _normalize_patch_Ab(A, b, n)
     PatchedHomotopy(H_op, Am, bv, (m_in + size(Am, 1), n), 1)
 end
+PatchedHomotopy(H::AbstractHomotopy, A::AbstractMatrix,
+        b::AbstractVector = ones(ComplexF64, size(A, 1))) =
+    _build_patched_homotopy(solver_homotopy(H), A, b)
 function PatchedHomotopy(H::AbstractHomotopy, v::AbstractVector{<:Number}, b::Number = 1.0)
     n = length(v)
     A = Matrix{ComplexF64}(undef, 1, n)
     @inbounds for j = 1:n
         A[1, j] = ComplexF64(v[j])
     end
-    PatchedHomotopy(H, A, ComplexF64[ComplexF64(b)])
+    _build_patched_homotopy(solver_homotopy(H), A, ComplexF64[ComplexF64(b)])
 end
 function PatchedHomotopy(H::AbstractHomotopy, patches::AbstractVector{<:AbstractVector})
-    isempty(patches) && return PatchedHomotopy(H, zeros(ComplexF64, 0, size(H, 2)), ComplexF64[])
+    H_op = solver_homotopy(H)
+    isempty(patches) && return _build_patched_homotopy(H_op, zeros(ComplexF64, 0, size(H_op, 2)), ComplexF64[])
     k = length(patches)
     n = length(patches[1])
     A = Matrix{ComplexF64}(undef, k, n)
@@ -1858,7 +1863,7 @@ function PatchedHomotopy(H::AbstractHomotopy, patches::AbstractVector{<:Abstract
             A[i, j] = ComplexF64(patches[i][j])
         end
     end
-    PatchedHomotopy(H, A, ones(ComplexF64, k))
+    _build_patched_homotopy(H_op, A, ones(ComplexF64, k))
 end
 
 function set_patches!(H::PatchedHomotopy, A_new::AbstractMatrix,
@@ -2247,7 +2252,7 @@ mutable struct _SlicedBatchWork{N}
     ver::Int
 end
 
-"""
+@doc """
     SlicedHomotopy(H, L::LinearSubspace; mode = :auto)
 
 Non-parametric runtime homotopy wrapper restricting any [`AbstractHomotopy`](@ref) `H`
@@ -2270,10 +2275,9 @@ mutable struct SlicedHomotopy <: AbstractHomotopy
     version::Int
 end
 
-function SlicedHomotopy(H::AbstractHomotopy, L::LinearSubspace; mode::Symbol = :auto)
+function _build_sliced_homotopy(H_op::OpaqueHomotopy, L::LinearSubspace, mode::Symbol)
     mode in (:auto, :intrinsic, :extrinsic) ||
         throw(ArgumentError("mode must be :auto, :intrinsic, or :extrinsic, got :$mode"))
-    H_op = solver_homotopy(H)
     m_in, n_in = size(H_op)
     ambient_dim(L) == n_in || throw(DimensionMismatch(
         "subspace ambient_dim $(ambient_dim(L)) != homotopy variable count $n_in"))
@@ -2288,6 +2292,8 @@ function SlicedHomotopy(H::AbstractHomotopy, L::LinearSubspace; mode::Symbol = :
     dims = use_int ? (m_in, k) : (m_in + c, n_in)
     SlicedHomotopy(H_op, Y, u0, A, b, use_int, dims, 1)
 end
+SlicedHomotopy(H::AbstractHomotopy, L::LinearSubspace; mode::Symbol = :auto) =
+    _build_sliced_homotopy(solver_homotopy(H), L, mode)
 
 function set_subspace!(H::SlicedHomotopy, L::LinearSubspace)
     size(H.Y) == size(L.Y) && size(H.A) == size(L.A) || throw(DimensionMismatch(

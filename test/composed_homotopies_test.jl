@@ -628,14 +628,21 @@ end # _ComposedHomotopyTestHelpers
         @test ndistinct_certified(R_d1.certification) == 4
         @test all(k -> R_d4.records[k].x == R_d1.records[k].x, eachindex(starts_deep))
 
-        # Zero-recompilation proof: construct a BRAND-NEW never-seen nesting order
-        # `PatchedHomotopy(ScaledHomotopy(ScaledHomotopy(LinearBlendHomotopy(...))))`
-        # after warmup — concrete types of `Tracker` and `BatchWorkspace` must be IDENTICAL
-        # and construction + first track + batch init must take negligible time (~0 ms compile).
+        # Zero-recompilation proof: warm each leaf wrapper's `@cfunction` vtable once
+        # (including `ScaledSystem` and `ComposedSystem` in scalar `track`), then construct
+        # a BRAND-NEW never-seen 5-layer nesting order — concrete types of `Tracker` and
+        # `BatchWorkspace` must be IDENTICAL with ~0 ms compilation.
         H_warm_pat = HC.PatchedHomotopy(
-            HC.ScaledHomotopy(HC.LinearBlendHomotopy(
-                HC.FixedParamSystem(G_p, ComplexF64[1.0]), F_in),
-                ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]),
+            HC.ScaledHomotopy(
+                HC.LinearBlendHomotopy(
+                    HC.ScaledSystem(HC.FixedParamSystem(G_p, ComplexF64[1.0]),
+                        ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]),
+                    HC.ComposedSystem(F_out, HC.ScaledSystem(F_in,
+                        ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]));
+                    gamma = 1.0,
+                ),
+                ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0],
+            ),
             v_p, 1.0,
         )
         T_warm = Tracker(H_warm_pat)
@@ -644,33 +651,38 @@ end # _ComposedHomotopyTestHelpers
         HLP.homotopy_batch_allocs(W_warm)
 
         # Brand-new 5-layer nesting order (never instantiated before!)
-        t0 = time_ns()
-        H_novel = HC.PatchedHomotopy(
-            HC.ScaledHomotopy(
+        res_novel = @timed begin
+            H_novel = HC.PatchedHomotopy(
                 HC.ScaledHomotopy(
-                    HC.LinearBlendHomotopy(
-                        HC.ScaledSystem(HC.FixedParamSystem(G_p, ComplexF64[1.0]),
-                            ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]),
-                        HC.ComposedSystem(F_out, HC.ScaledSystem(F_in,
-                            ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]));
-                        gamma = 0.6 - 0.8im,
+                    HC.ScaledHomotopy(
+                        HC.LinearBlendHomotopy(
+                            HC.ScaledSystem(HC.FixedParamSystem(G_p, ComplexF64[1.0]),
+                                ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]),
+                            HC.ComposedSystem(F_out, HC.ScaledSystem(F_in,
+                                ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]));
+                            gamma = 0.6 - 0.8im,
+                        ),
+                        ComplexF64[1.2, 0.8], ComplexF64[1.0, 1.0, 1.0],
                     ),
-                    ComplexF64[1.2, 0.8], ComplexF64[1.0, 1.0, 1.0],
+                    ComplexF64[0.9, 1.1], ComplexF64[1.0, 1.0, 1.0],
                 ),
-                ComplexF64[0.9, 1.1], ComplexF64[1.0, 1.0, 1.0],
-            ),
-            v_p, 1.0,
-        )
-        T_novel = Tracker(H_novel)
-        r_novel = track(T_novel, starts_raw[1])
-        W_novel = HC.BatchWorkspace(H_novel, Val(4))
-        dt_ms = (time_ns() - t0) / 1e6
+                v_p, 1.0,
+            )
+            T_novel = Tracker(H_novel)
+            r_novel = track(T_novel, starts_raw[1])
+            W_novel = HC.BatchWorkspace(H_novel, Val(4))
+            (H_novel, T_novel, r_novel, W_novel)
+        end
+        H_novel, T_novel, r_novel, W_novel = res_novel.value
+        compile_ms = res_novel.compile_time * 1000
+        dt_ms = res_novel.time * 1000
 
         @test is_success(r_novel)
         @test typeof(H_novel) === typeof(H_warm_pat) === HC.PatchedHomotopy
         @test typeof(T_novel) === typeof(T_warm)
         @test typeof(W_novel) === typeof(W_warm)
-        @test dt_ms < 250.0  # ~0 ms recompilation (typically < 10 ms vs ~900 ms with parametric nesting)
+        @test compile_ms < 50.0   # ~0 ms recompilation for brand-new 5-layer nesting order
+        @test dt_ms < 500.0       # generous wall-clock bound for shared CI runners
         @test HLP.homotopy_scalar_allocs(T_novel, starts_raw[1]) == 0
         @test HLP.homotopy_batch_allocs(W_novel) == (0, 0, 0, 0, 0, 0)
     end

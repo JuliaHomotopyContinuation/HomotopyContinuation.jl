@@ -154,7 +154,7 @@ end
     end
 end
 
-"""
+@doc """
     OpaqueSystem(F)
 
 Type-erased wrapper around any numerical system implementing `ModelKit.evaluate!`,
