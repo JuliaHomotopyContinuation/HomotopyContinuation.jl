@@ -284,8 +284,21 @@ definitions(F::_SymContainer) = F.defs
 variable_groups(F::System) = F.variable_groups
 variable_groups(::Homotopy) = nothing
 
-Base.copy(F::System) = System(copy(F.expressions), copy(F.variables), copy(F.parameters),
-    F.variable_groups === nothing ? nothing : [copy(g) for g in F.variable_groups], copy(F.defs))
+# Only equivalent rewrites preserve the normalization equation and its
+# original homogeneous system. Keep mutable rows and coefficients separate.
+function _copy_chart!(G::System, F::System)
+    chart = F._chart[]
+    if !isnothing(chart)
+        G._chart[] = (; system = copy(chart.system), coefficients = copy(chart.coefficients))
+    end
+    G
+end
+
+function Base.copy(F::System)
+    groups = isnothing(F.variable_groups) ? nothing : copy.(F.variable_groups)
+    G = System(copy(F.expressions), copy(F.variables), copy(F.parameters), groups, copy(F.defs))
+    _copy_chart!(G, F)
+end
 Base.:(==)(A::System, B::System) =
     A.expressions == B.expressions && A.variables == B.variables && A.parameters == B.parameters && A.defs == B.defs
 Base.:(==)(H::Homotopy, G::Homotopy) =
@@ -357,6 +370,20 @@ function inline_defs(F::_SymContainer)
     Expression[_subs_dag!(memo, e.id) for e in F.expressions]
 end
 
+export support_coefficients
+"""
+    support_coefficients(F::System)
+
+The supports and the coefficients of the equations of `F`. The columns of the matrix
+`supports[i]` are the exponent vectors of equation `i`, and `coefficients[i]` holds the
+corresponding coefficients.
+"""
+function support_coefficients(F::System)
+    rows = isempty(F.defs) ? F.expressions : inline_defs(F)
+    data = [exponents_coefficients(f, F.variables) for f in rows]
+    first.(data), last.(data)
+end
+
 function solver_cache!(f::F, S::System, key::Symbol) where {F}
     lock(S._cache_lock)
     try
@@ -411,8 +438,13 @@ function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
         Pair{Variable,Expression}[S.defs[k] for k in eachindex(S.defs) if needed[k]])
 end
 
-Base.push!(F::System, f::Symbolic) = (push!(F.expressions, Expression(f)); _invalidate_caches!(F))
-Base.append!(F::System, fs::AbstractVector{<:Symbolic}) = (append!(F.expressions, Expression.(fs)); _invalidate_caches!(F))
+function _mutable_equations(F::System)
+    isnothing(F._chart[]) || throw(ArgumentError(
+        "cannot add equations after the chart equation. Add them before choosing a chart."))
+    F.expressions
+end
+Base.push!(F::System, f::Symbolic) = (push!(_mutable_equations(F), Expression(f)); _invalidate_caches!(F))
+Base.append!(F::System, fs::AbstractVector{<:Symbolic}) = (append!(_mutable_equations(F), Expression.(fs)); _invalidate_caches!(F))
 function Base.intersect(F::System, G::System)
     (isempty(F.defs) && isempty(G.defs)) || error("intersect on Systems with defs is not supported; inline_defs first")
     System([F.expressions; G.expressions], [F.variables; setdiff(G.variables, F.variables)],
@@ -442,14 +474,12 @@ Rewrite the equations of a system or homotopy with [`horner`](@ref) for faster e
 Keep the variable and parameter order and any intermediate definitions.
 """
 function optimize(F::System)
-    all_pref = vcat(F.variables, Variable[first(d) for d in F.defs])
-    System(Expression[horner(e, all_pref) for e in F.expressions], F.variables, F.parameters,
-           F.variable_groups, Pair{Variable,Expression}[lhs => horner(rhs, all_pref) for (lhs, rhs) in F.defs])
+    rows, defs, _ = _horner_rows(F.expressions, F.variables, F.defs)
+    _copy_chart!(System(rows, F.variables, F.parameters, F.variable_groups, defs), F)
 end
 function optimize(H::Homotopy)
-    vars = vcat(H.variables, Variable[first(d) for d in H.defs])
-    Homotopy(Expression[horner(e, vars) for e in H.expressions], H.variables, H.t,
-        H.parameters, Pair{Variable,Expression}[lhs => horner(rhs, vars) for (lhs, rhs) in H.defs])
+    rows, defs, _ = _horner_rows(H.expressions, H.variables, H.defs)
+    Homotopy(rows, H.variables, H.t, H.parameters, defs)
 end
 
 # `F` itself if all its numbers are exact already.
@@ -464,8 +494,9 @@ function exact_system(F::System)
     all(id -> _has_exact_literals(_node(id)), _reachable_dag_ids(roots)) && return F
     memo = Dict{Int32,Expression}()
     new_defs = Pair{Variable,Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
-    System(Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
-           F.variables, F.parameters, F.variable_groups, new_defs)
+    G = System(Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
+               F.variables, F.parameters, F.variable_groups, new_defs)
+    _copy_chart!(G, F)
 end
 
 is_polynomial(F::System) = analyze_system(F).is_polynomial

@@ -35,6 +35,17 @@ end
     @test variable_groups(grouped) == variable_groups(G)
     @test linear_subspace(V) == linear_subspace(W)
     @test membership(V, 2 .* first(solutions(W))) === :member
+    p = first(solutions(W))
+    @test system(W) !== F
+    push!(F, x^2)
+    @test length(system(W)) == 1
+    @test maximum(abs, system(W)(p)) < 1e-10
+    @test membership(W, p) === :member
+    editable = copy(system(V))
+    append!(editable, [z])
+    @test length(system(V)) == 1
+    push!(original, z)
+    @test_throws ArgumentError system(V)
 end
 
 @testset "Witnesses and rational domains" begin

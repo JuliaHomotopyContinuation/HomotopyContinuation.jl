@@ -769,16 +769,3 @@ function _horner_dag!(memo::Dict{Int32,Expression}, id::Int32, prefer::Set{Int32
     end
     memo[id] = res
 end
-
-export support_coefficients
-"""
-    support_coefficients(F::System)
-
-The supports and the coefficients of the equations of `F`. The columns of the matrix
-`supports[i]` are the exponent vectors of equation `i`, and `coefficients[i]` holds the
-corresponding coefficients.
-"""
-function support_coefficients(F)
-    data = [exponents_coefficients(f, variables(F)) for f in inline_defs(F)]
-    first.(data), last.(data)
-end

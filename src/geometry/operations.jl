@@ -290,8 +290,7 @@ function _homogeneous_chart(sys, groups, seed; coefficient_type = ComplexF64)
     rows = ModelKit.inline_defs(sys)
     all(g -> all(f -> ModelKit.is_homogeneous(f, g), rows), blocks) ||
         throw(ArgumentError("expected multihomogeneous equations"))
-    # Other random choices use the same seed: keep the chart independent of them.
-    rng = Random.Xoshiro(seed ⊻ 0x9b05688c2b3e6c1f)
+    rng = _chart_rng(seed)
     linear(g) = sum(randn(rng, coefficient_type)*x for x in g)
     patches = [linear(g) - 1 for g in blocks]
     (; vars, blocks, rows, patches, linear, rng)

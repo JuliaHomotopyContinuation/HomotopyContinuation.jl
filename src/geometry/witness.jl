@@ -9,11 +9,19 @@ const _Point = Vector{ComplexF64}
 # equation and the vector c.
 _chart(sys::System) = sys._chart[]
 _is_charted(sys::System) = !isnothing(_chart(sys))
-_original_system(sys::System) = _is_charted(sys) ? _chart(sys).system : sys
+function _original_system(sys::System)
+    chart = _chart(sys)
+    isnothing(chart) && return sys
+    length(chart.system) + 1 == length(sys) || throw(ArgumentError(
+        "the equations of the projective witness changed. Create a new witness set."))
+    chart.system
+end
 function _charted_system(sys::System, c::Vector{ComplexF64})
-    vars = variables(sys)
-    S = System([ModelKit.inline_defs(sys); sum(c[i] * vars[i] for i in eachindex(vars)) - 1], vars)
-    S._chart[] = (; system = sys, coefficients = c)
+    # The caller can still add equations to sys after the chart has been fixed.
+    original = copy(sys)
+    vars = variables(original)
+    S = System([ModelKit.inline_defs(original); sum(c[i] * vars[i] for i in eachindex(vars)) - 1], vars)
+    S._chart[] = (; system = original, coefficients = c)
     S
 end
 # A system with other equations `rows` on the same chart as `sys`.
@@ -22,26 +30,25 @@ _replace_equations(sys::System, rows) = _is_charted(sys) ?
 # The rows of a system without the equation of the chart.
 _equation_rows(sys::System) = ModelKit.inline_defs(_original_system(sys))
 
+# Use a stream independent of the slices. A slice parallel to the chart
+# has all its points at infinity.
+_chart_rng(seed) = Random.Xoshiro(seed ⊻ 0x9b05688c2b3e6c1f)
+
 # The system for the geometric algorithms: on a chart if the variety is projective.
 function _projective_system(F, projective, seed, target_parameters = nothing)
     projective === :auto || projective isa Bool ||
         throw(ArgumentError("projective must be true, false or :auto"))
     sys = _specialize_parameters(_slice_system(F), target_parameters)
     (projective === false || _is_charted(sys)) && return sys
-    if projective === :auto
-        length(sys) > 0 && nvariables(sys) > 1 && ModelKit.is_polynomial(sys) && is_homogeneous(sys) ||
-            return sys
-    end
+    projective === :auto && (isempty(sys.expressions) || nvariables(sys) <= 1) && return sys
+    homogeneous = ModelKit.is_polynomial(sys) && is_homogeneous(sys)
+    projective === :auto && !homogeneous && return sys
     groups = ModelKit.variable_groups(sys)
     isnothing(groups) || length(groups) == 1 || throw(ArgumentError("the variety lies in a product of " *
         "projective spaces. Use projective_nid(F; groups) or projective_witness_sets, or " *
         "`projective = false` for the affine cone"))
-    ModelKit.is_polynomial(sys) && is_homogeneous(sys) ||
-        throw(ArgumentError("expected homogeneous polynomial equations"))
-    # The random slices use the same seed. A separate stream keeps the chart independent of
-    # them: a slice parallel to the chart has all its points at infinity.
-    rng = Random.Xoshiro(seed ⊻ 0x9b05688c2b3e6c1f)
-    _charted_system(sys, LinearAlgebra.normalize(randn(rng, ComplexF64, nvariables(sys))))
+    homogeneous || throw(ArgumentError("expected homogeneous polynomial equations"))
+    _charted_system(sys, LinearAlgebra.normalize(randn(_chart_rng(seed), ComplexF64, nvariables(sys))))
 end
 # The equation of the chart is one more equation. It is never mixed with the others.
 function _chart_options(sys::System, max_codim, fixed_rows)
@@ -1341,6 +1348,7 @@ seed(D::NumericalIrreducibleDecomposition) = D.seed
 
 Return the system of a witness set, a pseudo-witness set or a decomposition. For a projective
 variety these are the homogeneous equations without the affine chart.
+Treat the returned system as read-only. Use `copy(system(W))` to edit the equations.
 """
 system(W::Union{WitnessSet,NumericalIrreducibleDecomposition}) = _original_system(W.system)
 """

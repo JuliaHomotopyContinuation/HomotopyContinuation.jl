@@ -279,13 +279,14 @@
         @test nparameters(F) == 2
         @test variables(F) == [x, y]
         @test parameters(F) == [b, a]
+        # Earlier calls can change the order of terms in an expression.
         show_F = """
         System of length 2
          2 variables: x, y
          2 parameters: b, a
 
-         3*a + x + 5*y + x^2 + (x + y)^3
-         b + 2*x^2"""
+         $(f[1])
+         $(f[2])"""
         @test sprint(show, F) == show_F
         @test degrees(F) == [3, 2]
 
@@ -466,6 +467,16 @@ end
     Hopt = optimize(H)
     @test Hopt([1, 2], 0.5, [4]) == H([1, 2], 0.5, [4]) == [15]
     @test first.(definitions(Hopt)) == [w]
+    @test !applicable(support_coefficients, H)
+    @test !applicable(support_coefficients, 1)
+    G = System([w^2 + a*w, w^2 + w], [x, y], [a]; defs = b.defs)
+    Gopt = optimize(G)
+    @test Gopt([2, 3], [4]) == G([2, 3], [4]) == [45, 30]
+    @test first.(definitions(Gopt)) == [w]
+    supports, coeffs = support_coefficients(G)
+    for (i, row) in enumerate(inline_defs(G))
+        @test (supports[i], coeffs[i]) == exponents_coefficients(row, variables(G))
+    end
 
     F = System([x - y, y^2 - 1], [x, y])
     analysis = analyze_system(F)
@@ -521,4 +532,24 @@ end
     jobs = [Threads.@spawn exercise_scratch(i) for i in 1:2]
     @test all(fetch.(jobs))
     @test arena_stats() == before
+end
+
+@testset "Equivalent system rewrites keep the projective chart" begin
+    @var x y
+    original = System([x^2 - y^2], [x, y])
+    c = ComplexF64[0.125, 0.375]
+    F = HomotopyContinuation._charted_system(original, c)
+    rows = copy(expressions(F))
+    @test_throws ArgumentError push!(F, y)
+    @test_throws ArgumentError append!(F, [x, y])
+    @test expressions(F) == rows
+    for G in (copy(F), optimize(F), exact_system(F))
+        @test G !== F
+        @test G([2, 2]) == F([2, 2])
+        @test G._chart[].system == original
+        @test length(G._chart[].system) + 1 == length(G)
+        @test G._chart[].system !== F._chart[].system
+        @test G._chart[].coefficients == c
+        @test G._chart[].coefficients !== F._chart[].coefficients
+    end
 end
