@@ -862,6 +862,24 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     records
 end
 
+# Regeneration selects the starts before this pass and writes local path indices.
+# A solve writes the original indices, including when some paths run separately.
+Base.@nospecializeinfer function _track_first_batches!(@nospecialize(work), chunks, sink,
+        @nospecialize(starts), @nospecialize(indices), r_e, max_steps, @nospecialize(counter = nothing))
+    each_chunk(work, chunks.count) do (T, W), c
+        paths = _first_pass_range(chunks, c)
+        ids = isnothing(indices) ? paths : view(indices, paths)
+        batch_track_chunk!(W, T, sink, starts, ids, 1.0, r_e, max_steps, false)
+        isnothing(counter) && return
+        # Without an endgame a successful path ends at a regular solution.
+        if r_e == 0
+            _advance_paths!(counter, length(paths); _outcome_counts(sink.records, ids)...)
+        else
+            _advance_paths!(counter, length(paths))
+        end
+    end
+end
+
 Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathResult}, @nospecialize(Ts), @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(starts_v), @nospecialize(indices),
         @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing,Base.RefValue{Any}},
@@ -886,20 +904,8 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathResult}, @
         sink = FirstPassSink(records)
         Ws = _get_batch_workspaces(Hs, Ws_ref, nb)
         work = [(Ts[k], Ws[k]) for k in eachindex(Hs)]
-        chunks = _first_pass_chunks(nb)
-        each_chunk(work, chunks.count) do (T, W), c
-            paths = _first_pass_range(chunks, c)
-            batch_track_chunk!(W, T, sink, starts_v, view(batch_idx, paths), 1.0, Float64(r_e),
-                options.max_steps, false)
-            # Without an endgame a successful path ends at a regular solution.
-            if counter === nothing
-            elseif r_e == 0
-                _advance_paths!(counter, length(paths);
-                    _outcome_counts(records, view(batch_idx, paths))...)
-            else
-                _advance_paths!(counter, length(paths))
-            end
-        end
+        _track_first_batches!(work, _first_pass_chunks(nb), sink, starts_v, batch_idx,
+            r_e, options.max_steps, counter)
     end
     if !isempty(scalar_idx)
         each_path(Ts, length(scalar_idx)) do T, j

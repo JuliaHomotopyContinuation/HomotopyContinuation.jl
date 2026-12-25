@@ -19,6 +19,19 @@
     # Compare branches in start order across the SIMD and worker boundaries.
     scalar, ok, _ = run_leg(tracker(1), starts, 1)
     @test ok && all(isapprox.(scalar, target))
+    # Split a permuted subset across workers and check local path indices.
+    T = tracker(2)
+    @test length(T.workers) == min(2, Threads.nthreads(:default))
+    if length(T.workers) == 2
+        @test T.workers[1].tracker !== T.workers[2].tracker
+        @test T.workers[1].homotopy !== T.workers[2].homotopy
+    end
+    ids = vcat(2:2:64, 1:2:57)
+    HC._set_leg_scale!(T, starts)
+    reference = HC._leg_boundaries(T, starts, 1:64, Ref{Any}(nothing))
+    subset = HC._leg_boundaries(T, starts, ids, Ref{Any}(nothing))
+    @test all(is_success, subset)
+    @test all(i -> subset[i].x ≈ reference[ids[i]].x, eachindex(ids))
     for (workers, width) in ((1, 2), (1, 3), (2, 4), (2, 6), (1, 13), (2, 64))
         ends, ok, report = run_leg(tracker(workers), starts, width)
         @test ok && all(isapprox.(ends, scalar))

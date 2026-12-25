@@ -123,12 +123,9 @@ function _leg_boundaries(T::_LegTracker, coordinates, ids, workspaces)
     workers = view(T.workers, 1:min(length(T.workers), chunks.count))
     Ws = _get_batch_workspaces([w.homotopy for w in workers], workspaces, n)
     sink = _CheckedBatchSink(Vector{TrackerResult}(undef, n))
-    each_chunk(eachindex(workers), chunks.count) do w, c
-        worker = workers[w]
-        tracker = worker.tracker
-        batch_track_chunk!(Ws[w], tracker, sink, starts, _first_pass_range(chunks, c),
-            1.0, worker.options.boundary, tracker.options.max_steps, false)
-    end
+    work = [(workers[k].tracker, Ws[k]) for k in eachindex(workers)]
+    _track_first_batches!(work, chunks, sink, starts, nothing, E.options.boundary,
+        E.tracker.options.max_steps)
     sink.results
 end
 
