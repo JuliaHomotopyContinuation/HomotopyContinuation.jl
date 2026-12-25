@@ -196,15 +196,19 @@ most one for each dimension and system of equations.
 """
 witness_supersets(D::NumericalIrreducibleDecomposition) = D.sets
 
-function _components_by_dimension(D, d, dims; only_irreducible = false)
+function _selected_components(D, d, dims, only_irreducible)
+    isnothing(d) && isnothing(dims) && !only_irreducible && return D.components
     isnothing(d) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
-    groups = Dict{Int,Vector{WitnessSet}}()
-    for W in components(D)
-        only_irreducible && is_irreducible(W) !== true && continue
+    Iterators.filter(D.components) do W
         k = dim(W)
-        !isnothing(d) && k != d && continue
-        !isnothing(dims) && !(k in dims) && continue
-        push!(get!(Vector{WitnessSet}, groups, k), W)
+        (isnothing(d) || k == d) && (isnothing(dims) || k in dims) &&
+            (!only_irreducible || is_irreducible(W) === true)
+    end
+end
+function _components_by_dimension(D, d, dims; only_irreducible = false)
+    groups = Dict{Int,Vector{WitnessSet}}()
+    for W in _selected_components(D, d, dims, only_irreducible)
+        push!(get!(Vector{WitnessSet}, groups, dim(W)), W)
     end
     groups
 end
@@ -228,7 +232,7 @@ considered. With `only_irreducible = true` count only components with a passed t
 `n_components` is the same function.
 """
 ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
-    sum(length, values(_components_by_dimension(D, dim, dims; only_irreducible)); init = 0)
+    count(Returns(true), _selected_components(D, dim, dims, only_irreducible))
 
 ncomponents(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
 """
@@ -244,13 +248,8 @@ You can also use `D` as a collection of its components: `for W in D`, `length(D)
 [`regenerate`](@ref), these functions use the witness sets before the decomposition.
 """
 function components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    isnothing(dim) && isnothing(dims) && !only_irreducible && return D.components
-    isnothing(dim) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
-    filter(D.components) do W
-        k = codim(W.slice)
-        (isnothing(dim) || k == dim) && (isnothing(dims) || k in dims) &&
-            (!only_irreducible || is_irreducible(W) === true)
-    end
+    selected = _selected_components(D, dim, dims, only_irreducible)
+    selected === D.components ? selected : collect(selected)
 end
 components(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
 
@@ -282,8 +281,11 @@ dim(D::NumericalIrreducibleDecomposition) = maximum(dim, _parts(D); init = -1)
 Return the degree of the variety: the sum of the degrees of the components of dimension
 `dim(D)`. The multiplicities do not count. Use [`degrees`](@ref) for all components.
 """
-ModelKit.degree(D::NumericalIrreducibleDecomposition) =
-    sum(degree, Iterators.filter(W -> dim(W) == dim(D), _parts(D)); init = 0)
+function ModelKit.degree(D::NumericalIrreducibleDecomposition)
+    parts = _parts(D)
+    top = maximum(dim, parts; init = -1)
+    sum(degree, Iterators.filter(W -> dim(W) == top, parts); init = 0)
+end
 function Base.show(io::IO, D::NumericalIrreducibleDecomposition)
     n = length(D.components)
     if _use_supersets(D)
@@ -630,7 +632,11 @@ function witness_set(F, L::LinearSubspace, points::AbstractVector;
     end
     _checked_set(sys, reduced_support(sys), L, [_check_on_chart(sys, x) for x in points]; workers, records)
 end
-WitnessSet(F, L::LinearSubspace, points::AbstractVector; kwargs...) = witness_set(F, L, points; kwargs...)
+function WitnessSet(F, L::LinearSubspace, points::AbstractVector; is_irreducible = nothing, kwargs...)
+    isnothing(is_irreducible) || throw(ArgumentError(
+        "WitnessSet cannot accept an is_irreducible flag. Use decompose(W) to test the components."))
+    witness_set(F, L, points; kwargs...)
+end
 
 Base.@nospecializeinfer @noinline function _geometry_stage(@nospecialize(f),
     @nospecialize(store), name::Symbol, @nospecialize(inputs), @nospecialize(validate);
@@ -1118,24 +1124,23 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     F = isnothing(slice) ? _projective_system(F, projective, seed, target_parameters) :
         _projective_slice_system(F, slice, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(F, max_codim, fixed_rows)
-    _witness_superset_entry(F, progress, nothing, UInt64(seed), start_system, workers,
+    _witness_superset_entry(F, progress, UInt64(seed), start_system, workers,
         checkpoints, checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions),
         batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows, slice)
 end
 
-Base.@nospecializeinfer @noinline function _witness_superset_entry(@nospecialize(F),
-    @nospecialize(progress), @nospecialize(target_parameters), seed::UInt64,
+Base.@nospecializeinfer @noinline function _witness_superset_entry(original::System,
+    @nospecialize(progress), seed::UInt64,
     start_system::Symbol, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
     max_paths::Int, @nospecialize(dimensions::Union{Nothing,Vector{Int}}), batch_size::Int,
     retry::Bool, certify_overdetermined::Bool, max_codim::Int,
     @nospecialize(endgame_options), fixed_rows::Int, slice::Union{Nothing,LinearSubspace})
-    original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
     sys = _numerator_system(original)
     rational = sys !== original
     # The exclusion of poles needs boxes for all equations.
     cert_od = certify_overdetermined || rational
     with_single_blas_thread() do
-        _with_progress(progress, :slices, F, seed) do
+        _with_progress(progress, :slices, original, seed) do
             D = if isnothing(slice)
                 _witness_superset_impl(sys, nothing, seed, start_system, workers, checkpoints,
                     checkpoint_revision, max_paths, dimensions, batch_size, retry,
@@ -1323,7 +1328,7 @@ function witness_set(F; dim::Union{Nothing,Integer} = nothing,
     _only_witness_set(witness_superset(sys; dimensions = (d,), seed, projective = false, kwargs...), d)
 end
 witness_set(F, L::LinearSubspace; kwargs...) =
-    _only_witness_set(witness_superset(_slice_system(F); slice = L, kwargs...), codim(L))
+    _only_witness_set(witness_superset(F; slice = L, kwargs...), codim(L))
 function witness_set(W::WitnessSet, L::LinearSubspace; compile = nothing, kwargs...)
     isnothing(compile) || _legacy_compile(compile, :witness_set)
     _move_slice(W, L, false; kwargs...)

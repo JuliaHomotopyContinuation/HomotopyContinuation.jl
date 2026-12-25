@@ -838,13 +838,16 @@ Base.@nospecializeinfer @noinline function _split_witness_impl(W::WitnessSet, se
         checked, info = _partition_witness(checked, seed, workers, checkpoints, checkpoint_revision,
             retry, recover, certified_tracking, trace_tol, max_loops_no_progress, conjugation)
     end
+    # A later hypersurface cut must still account for the larger parent components.
+    W.residual && (checked = _residual_witness(checked))
     out = WitnessSet[]
     statuses = _partition_statuses(info)
     for (i, group) in enumerate(info.components)
         status = statuses[i]
         coverage = dim(W) == 0 && !projected ? :degree_bound : W.coverage == :partial ? :partial : :numerical
-        push!(out, _witness_subset(W.system, W.support, W.slice, checked.points,
-            _witness_certificates(checked), group, coverage, status; square, records = checked.records))
+        V = _witness_subset(W.system, W.support, W.slice, checked.points,
+            _witness_certificates(checked), group, coverage, status; square, records = checked.records)
+        push!(out, W.residual ? _residual_witness(V) : V)
     end
     checked, out, info
 end
@@ -907,24 +910,12 @@ Base.@nospecializeinfer @noinline function _decompose_impl(D::NumericalIrreducib
     NumericalIrreducibleDecomposition(D.system, sets, out, reports, D.seed)
 end
 
-Base.@nospecializeinfer function decompose(W::WitnessSet; seed::Union{Nothing,Integer} = nothing,
-    @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
-    @nospecialize(workers = nothing), @nospecialize(threading = nothing),
-    @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
-    certified_tracking::Bool = false, retry::Bool = true, recover::Bool = retry,
-    conjugation::Bool = true, trace_tol::Real = 1e-6,
-    max_loops_no_progress::Union{Nothing,Int} = nothing, certify_overdetermined::Bool = false)
-    progress = _progress_option(progress, show_progress)
-    mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[],
-        UInt64(_solve_seed(seed, checkpoints)))
-    _decompose_entry(D, progress, _worker_count(workers, threading), checkpoints,
-        checkpoint_revision, certified_tracking, retry, recover, conjugation,
-        Float64(trace_tol), mlnp, certify_overdetermined)
-end
-
-"""Split a vector of witness sets and return the component witnesses in input order."""
-Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; seed::Union{Nothing,Integer} = nothing,
+"""
+Split one witness set and return a decomposition with the path reports.
+For a vector of witness sets, return the component witnesses in input order.
+"""
+Base.@nospecializeinfer function decompose(sets::Union{WitnessSet,AbstractVector{WitnessSet}};
+    seed::Union{Nothing,Integer} = nothing,
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
     @nospecialize(workers = nothing), @nospecialize(threading = nothing),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
@@ -936,11 +927,15 @@ Base.@nospecializeinfer function decompose(sets::AbstractVector{WitnessSet}; see
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     s = UInt64(_solve_seed(seed, checkpoints))
     tol = Float64(trace_tol)
+    function split_one(W)
+        D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[], s)
+        _decompose_entry(D, progress, nw, checkpoints, checkpoint_revision,
+            certified_tracking, retry, recover, conjugation, tol, mlnp, certify_overdetermined)
+    end
+    sets isa WitnessSet && return split_one(sets)
     out = WitnessSet[]
     for W in sets
-        D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[], s)
-        append!(out, components(_decompose_entry(D, progress, nw, checkpoints, checkpoint_revision,
-            certified_tracking, retry, recover, conjugation, tol, mlnp, certify_overdetermined)))
+        append!(out, components(split_one(W)))
     end
     out
 end
@@ -1068,23 +1063,22 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
         # `:slices` always uses random combinations of all equations.
         method === :slices || (order = sorted === false ? :input : :randomized)
     end
-    F_sys = F isa ModelKit.Symbolic ? System([F]) : (F isa AbstractVector{<:ModelKit.Symbolic} || F isa AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}) ? System(F) : F
     if hasproperty(monodromy_options, :max_loops_no_progress) && isnothing(max_loops_no_progress)
         max_loops_no_progress = monodromy_options.max_loops_no_progress
     end
     hasproperty(monodromy_options, :trace_tol) && (trace_tol = monodromy_options.trace_tol)
-    F_sys = _projective_system(F_sys, projective, seed, target_parameters)
+    F_sys = _projective_system(F, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(F_sys, max_codim, fixed_rows)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    _nid_entry(F_sys, progress_opt, method, UInt64(seed), nothing, nw, checkpoints,
+    _nid_entry(F_sys, progress_opt, method, UInt64(seed), nw, checkpoints,
         checkpoint_revision, certified_tracking, certify_overdetermined, Float64(trace_tol),
         mlnp, retry, recover, conjugation, fixed_rows, verify, start_system, Int(max_paths),
         _normalize_dimensions(dimensions), batch_size, Int(max_codim), endgame_options, order,
         max_trials_u_homotopy, warning)
 end
 
-Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospecialize(progress),
-    method::Symbol, seed::UInt64, @nospecialize(target_parameters), workers::Int,
+Base.@nospecializeinfer @noinline function _nid_entry(F::System, @nospecialize(progress),
+    method::Symbol, seed::UInt64, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, certified_tracking::Bool,
     certify_overdetermined::Bool, trace_tol::Float64, max_loops_no_progress::Int, retry::Bool,
     recover::Bool, conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol,
@@ -1093,7 +1087,7 @@ Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospeci
     warning::Bool)
     with_single_blas_thread() do
         _with_progress(progress, method, F, seed) do
-            _nid_impl(F, method, seed, target_parameters, workers, checkpoints, checkpoint_revision,
+            _nid_impl(F, method, seed, workers, checkpoints, checkpoint_revision,
                 certified_tracking, certify_overdetermined, trace_tol, max_loops_no_progress, retry,
                 recover, conjugation, fixed_rows, verify, start_system, max_paths, dimensions,
                 batch_size, max_codim, endgame_options, order, max_trials, warning)
@@ -1101,8 +1095,8 @@ Base.@nospecializeinfer @noinline function _nid_entry(@nospecialize(F), @nospeci
     end
 end
 
-Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::Symbol,
-    seed::UInt64, @nospecialize(target_parameters), workers::Int, @nospecialize(checkpoints),
+Base.@nospecializeinfer @noinline function _nid_impl(original::System, method::Symbol,
+    seed::UInt64, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, certified_tracking::Bool, certify_overdetermined::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, retry::Bool, recover::Bool,
     conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol, max_paths::Int,
@@ -1110,7 +1104,6 @@ Base.@nospecializeinfer @noinline function _nid_impl(@nospecialize(F), method::S
     @nospecialize(endgame_options), @nospecialize(order), max_trials::Int, warning::Bool)
     verify in (:none, :standard, :thorough, :paranoid) ||
         throw(ArgumentError("unknown verify level :$verify; expected :none, :standard, :thorough, or :paranoid"))
-    original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
     F_num = _numerator_system(original)
     rational = F_num !== original
     # Certified paths and pole exclusion require full endpoint boxes.

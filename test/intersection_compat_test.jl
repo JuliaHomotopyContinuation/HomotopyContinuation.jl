@@ -36,6 +36,14 @@
     @test matches(solutions(line ∩ h), [[2,1,1]])
     @test matches(solutions(intersect(line, h; residual = false)), [[0,1,1], [2,1,1]])
     @test matches(solutions(sample(line; seed = 42) ∩ h), [[2,1,1]])
+    opts = (; seed = 17, workers = 1, show_progress = false)
+    split = decompose(line; opts...)
+    @test only(witness_supersets(split)).residual
+    for V in (only(split), only(decompose([line]; opts...)))
+        @test V.residual
+        @test matches(solutions(intersect(V, h; opts...)), [[2,1,1]])
+        @test matches(solutions(intersect(V, h; residual = false, opts...)), [[0,1,1], [2,1,1]])
+    end
     @test_throws ArgumentError intersect(plane, h; residual = true)
 end
 

@@ -167,3 +167,36 @@ end
     @test all(p -> any(q -> q ≈ p, recovered), pts)
     @test degree(partial) == 3
 end
+
+@testset "Witness selection and decomposition evidence" begin
+    @var x y p
+    F = System([x * (x - 1), x * y], [x, y])
+    L = LinearSubspace([0 1], [1])
+    line = WitnessSet(F, L, [[0, 1]]; is_irreducible = nothing)
+    @test is_irreducible(line) === :undecided
+    for flag in (true, false)
+        @test_throws ArgumentError WitnessSet(F, L, [[0, 1]]; is_irreducible = flag)
+    end
+    opts = (; seed = 17, workers = 1, show_progress = false)
+    D = nid(F; opts...)
+    @test degree(D) == 1
+    @test dim.(decompose(reverse(components(D)); opts...)) == reverse(dim.(components(D)))
+    for dims in ([0], [1], [0,1], Int[]), only_irreducible in (true, false)
+        ws = components(D; dims, only_irreducible)
+        @test all(w -> dim(w) in dims, ws)
+        @test length(ws) == ncomponents(D; dims, only_irreducible) ==
+            sum(length, values(witness_sets(D; dims, only_irreducible)); init = 0)
+    end
+    for f in (components, witness_sets, ncomponents, degrees)
+        @test_throws ArgumentError f(D; dim = 1, dims = [1])
+    end
+    # Specialize the parameter and adjust for the chart exactly once.
+    P = System([x^2 - p*y^2], [x,y], [p])
+    for (sorted, order) in ((true, nothing), (false, :input), (:randomized, :randomized))
+        flags = (; opts..., target_parameters = [1], max_codim = 1)
+        A = only(regeneration(P; sorted, flags...))
+        B = only(witness_supersets(HomotopyContinuation.regenerate(P; order, flags...)))
+        @test A.projective && codim(A) == 1 && degree(A) == 2
+        @test solutions(A) == solutions(B)
+    end
+end

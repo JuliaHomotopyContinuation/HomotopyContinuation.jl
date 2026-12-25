@@ -726,22 +726,21 @@ Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :
     F = _projective_system(F, projective, seed, target_parameters)
     max_codim, fixed_rows = _chart_options(F, max_codim, fixed_rows)
     progress = _progress_option(progress, show_progress)
-    _regenerate_entry(F, progress, method, UInt64(seed), nothing, workers, checkpoints,
+    _regenerate_entry(F, progress, method, UInt64(seed), workers, checkpoints,
         checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size, order,
         certify_overdetermined, Int(max_codim), recover, Float64(trace_tol), mlnp, fixed_rows,
         max_trials_u_homotopy, warning)
 end
 
-Base.@nospecializeinfer @noinline function _regenerate_entry(@nospecialize(F),
-    @nospecialize(progress), method::Symbol, seed::UInt64, @nospecialize(target_parameters),
+Base.@nospecializeinfer @noinline function _regenerate_entry(original::System,
+    @nospecialize(progress), method::Symbol, seed::UInt64,
     workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int,
     certified_tracking::Bool, retry::Bool, batch_size::Int, @nospecialize(order),
     certify_overdetermined::Bool, max_codim::Int, recover::Bool, trace_tol::Float64,
     max_loops_no_progress::Int, fixed_rows::Int, max_trials::Int, warning::Bool)
     with_single_blas_thread() do
-        _with_progress(progress, method, F, seed) do
+        _with_progress(progress, method, original, seed) do
             # Apply the same domain checks as nid before returning any witness sets.
-            original = _specialize_parameters(_extract_modelkit_system(F), target_parameters)
             polynomial = _numerator_system(original)
             rational = polynomial !== original
             D = _regenerate_impl(polynomial, method, seed, nothing, workers, checkpoints,
@@ -757,28 +756,16 @@ end
 Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(sorted = true),
         @nospecialize(threading = nothing), @nospecialize(workers = nothing),
         @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
-        method::Symbol = :u_regeneration,
-        seed::Union{Nothing,Integer} = nothing, @nospecialize(target_parameters = nothing),
+        seed::Union{Nothing,Integer} = nothing,
         @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
-        checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
-        certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
-        certify_overdetermined::Bool = false, max_codim::Union{Nothing,Integer} = nothing,
-        recover::Bool = retry, trace_tol::Real = 1e-6,
-        max_loops_no_progress::Union{Nothing,Int} = nothing, fixed_rows::Int = 0,
-        max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
-        @nospecialize(projective::Union{Bool,Symbol} = :auto))
+        max_codim::Union{Nothing,Integer} = nothing, kwargs...)
+    haskey(kwargs, :order) && throw(ArgumentError("use sorted to set the equation order in regeneration"))
     order = sorted === true ? nothing : sorted === false ? :input :
         sorted === :randomized ? sorted : throw(ArgumentError("invalid equation order"))
-    mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     seed = _solve_seed(seed, checkpoints)
-    sys = _projective_system(F, projective, seed, target_parameters)
-    max_codim, fixed_rows = _chart_options(sys, max_codim, fixed_rows)
     progress = _progress_option(progress, show_progress, false)
-    D = _regenerate_entry(sys, progress, method, UInt64(seed),
-        nothing, _worker_count(workers, threading), checkpoints, checkpoint_revision,
-        Int(max_paths), certified_tracking, retry, batch_size, order, certify_overdetermined,
-        Int(max_codim), recover, Float64(trace_tol), mlnp, fixed_rows,
-        max_trials_u_homotopy, warning)
+    D = regenerate(F; seed, progress, order, checkpoints, workers = _worker_count(workers, threading),
+        max_codim = something(max_codim, typemax(Int)), kwargs...)
     witness_supersets(D)
 end
 
