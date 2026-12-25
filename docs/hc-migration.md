@@ -78,6 +78,11 @@ cone = witness_set(C; projective = false, seed = 17, show_progress = false)
 For this projective conic, `total_degree(C)` reports one missing equation.
 The chart already fixes the scale. The curve still needs one slice.
 
+The projective witness keeps a copy of the homogeneous system. You can
+add equations to `C` later without changing `curve`. Treat `system(curve)`
+as read-only. Use `copy(system(curve))` to edit the equations. Create a
+new witness set for the changed system.
+
 For homogeneous equations in several declared groups, `solve` can use one
 chart per group. For a product of projective spaces, use `projective_nid`
 or `projective_witness_sets`. The ordinary `nid` and `witness_set` require
@@ -90,6 +95,7 @@ can cut the line at a point on the surface. If that point belongs to a
 curve or surface in the full intersection, it is not isolated. As in v2,
 `intersect` keeps the full equations for the next hypersurface cut on
 the lower-dimensional part. In v3, look for `W.residual` in this case.
+The components of `decompose(W)` keep this flag.
 Use `intersect(W, h; residual = false)` to cut the selected set alone.
 The [witness set example](src/witness_sets.md) shows why the counts differ.
 
@@ -523,12 +529,23 @@ The result has `coverage === :partial`. Its point count is one. The degree
 of the original surface is still two. Use `move_slice(W, L)` to require one
 regular endpoint for every start. Both calls reject unresolved paths.
 
+The numerical geometry algorithms can classify a path as going to
+infinity without a separate confirmation. This decision is a heuristic.
+Such a path contributes no finite solution. An uncertain endpoint
+also contributes no solution.
+
 Use `witness_sets(D, d)[d]` for components of dimension `d`.
 Use `ncomponents(D, d)` for their count. The field `D.reports` contains
 the path outcomes. Set `only_irreducible = false` in `witness_sets`,
 `degrees` or `ncomponents` to include undecided groups.
 `is_irreducible(W)` returns `true` or `:undecided`. Test with
 `is_irreducible(W) === true` when you need a Boolean.
+
+Remove the v2 keyword `is_irreducible` when you construct a witness set.
+V3 checks the partition with a trace test. For one witness set, use
+`D = decompose(W)` to keep the reports. Use `components(D)` for the
+vector that v2 returned. For a vector of sets, `decompose(sets)` still
+returns a vector.
 
 Use `regeneration(F; max_codim = k)` to get a vector of witness sets
 through codimension `k`. Use `decompose` to split these sets. For affine
@@ -609,6 +626,17 @@ Check `ismissing` before using this result as a Boolean. The HomotopyContinuatio
 `membership(W, point)` returns `:member`, `:nonmember` or `:inconclusive`.
 `point in W` returns a Boolean and throws an error if the test is inconclusive.
 `membership(point, D)` returns the components of a decomposition that contain the point.
+
+For `membership(point, W)`, the v2 defaults are `atol = 1e-14` and
+`rtol = sqrt(eps())`. The comparison radius is
+`max(atol, rtol * norm(point, Inf))` in chart coordinates. A zero radius
+requires exact equality of the computed coordinates. V2 used a strict
+comparison that excluded even an exact match at zero radius.
+
+The status call `membership(W, point)` uses
+`tol * max(1, norm(point, Inf))` with `tol = 1e-8` by default.
+To use this rule in both calls, specify the same positive `tol` and
+omit `atol` and `rtol`.
 
 Use `membership(points, W)` to check a list in input order. For affine
 queries, v2 chose one random slice direction for the list. It moved the

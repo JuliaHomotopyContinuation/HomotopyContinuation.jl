@@ -18,6 +18,9 @@ The detailed display also gives the ambient dimension. For example, three
 homogeneous coordinates describe a projective plane of dimension two.
 The representative points lie on an affine chart. Use `solutions(W)` for
 the complete coordinates.
+For a projective witness, `system(W)` gives the original homogeneous
+equations without the chart equation. Use `copy(system(W))` if you
+want to change these equations.
 
 To compute a [`WitnessSet`](@ref) call [`witness_set`](@ref).
 
@@ -114,6 +117,8 @@ plane, line = intersect(witness_set(F), x * (z - 1))
 h = x * (x - 2)
 isolated = intersect(line, h)
 both = intersect(line, h; residual = false)
+component = only(components(decompose(line; seed = 17)))
+@assert component.residual && degree(intersect(component, h)) == 1 #hide
 @assert line.residual && degree(isolated) == 1 && degree(both) == 2 #hide
 degree(isolated), degree(both)
 ```
