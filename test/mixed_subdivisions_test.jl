@@ -66,6 +66,26 @@ end
     H, _ = polyhedral_start_system(F; seed = 3)
     @test HomotopyContinuation.solver_homotopy(H) === H
     @test HomotopyContinuation._has_reuse_homotopy_eval(H)
+    # SIMD batch kernels on ToricHomotopy must allocate 0 bytes after init.
+    let W = HomotopyContinuation.BatchWorkspace(H, Val(8))
+        HomotopyContinuation.init_batch_homotopy!(W, H)
+        for w = 1:8
+            W.slots[w].path_idx = min(w, length(H.cell_of_path))
+            W.batch_ids[w] = w
+            W.r_buf[w] = 0.5
+        end
+        function _toric_batch_allocs(W, H)
+            HomotopyContinuation.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
+            HomotopyContinuation.batch_eval_and_jac!(W, H)
+            HomotopyContinuation.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
+            (
+                @allocated(HomotopyContinuation.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)),
+                @allocated(HomotopyContinuation.batch_eval_and_jac!(W, H)),
+                @allocated(HomotopyContinuation.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)),
+            )
+        end
+        @test _toric_batch_allocs(W, H) == (0, 0, 0)
+    end
     S, _ = polyhedral(F; seed = 3)
     @test S isa PolyhedralTracker
     mods = (HomotopyContinuation, HomotopyContinuation.ModelKit, PH)

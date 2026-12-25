@@ -4,14 +4,14 @@
 # 5. Stage-1 `ToricHomotopy` (Deduplicated Table + Cross-Cell SIMD)
 ##############################################################################
 
-struct _ToricScratch{T}
-    pow_tbl::Matrix{T}   # max_pow_tbl × n
-    m_val::Vector{T}     # n_uniq
-    m_dval::Vector{T}    # length(monom_var)
-    pref::Vector{T}      # n + 1
-    pjet::Array{T,3}     # 4 × max_pow_tbl × n
-    m_jet::Matrix{T}     # 4 × n_uniq
-    w_jet::Matrix{T}     # 4 × M_tot (used for SIMD prepacked lane weights)
+mutable struct _ToricScratch{T}
+    const pow_tbl::Matrix{T}   # max_pow_tbl × n
+    const m_val::Vector{T}     # n_uniq
+    const m_dval::Vector{T}    # length(monom_var)
+    const pref::Vector{T}      # n + 1
+    const pjet::Array{T,3}     # 4 × max_pow_tbl × n
+    const m_jet::Matrix{T}     # 4 × n_uniq
+    const w_jet::Matrix{T}     # 4 × M_tot (used for SIMD prepacked lane weights)
 end
 
 function _ToricScratch(::Type{T}, tbl::_UniqueMonomialTable) where {T}
