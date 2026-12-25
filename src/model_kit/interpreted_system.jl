@@ -72,6 +72,7 @@ mutable struct TapeCache
     simd2::Union{Nothing,Tapes{Vector{ComplexVec2},ComplexVec2}}
     simd4::Union{Nothing,Tapes{Vector{ComplexVec4},ComplexVec4}}
     simd8::Union{Nothing,Tapes{Vector{ComplexVec8},ComplexVec8}}
+    predictor_plan::Union{Nothing,_PredictorPlan}
     predictor2::Union{Nothing,TaylorTape{ComplexVec2}}
     predictor4::Union{Nothing,TaylorTape{ComplexVec4}}
     predictor::Union{Nothing,TaylorTape{ComplexVec8}}
@@ -81,7 +82,7 @@ _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
 TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) = TapeCache(
     Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing,
-    nothing, nothing, nothing, nothing, nothing, nothing, Dict{Type,Any}(),
+    nothing, nothing, nothing, nothing, nothing, nothing, nothing, Dict{Type,Any}(),
 )
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
@@ -92,6 +93,14 @@ tapes(C::TapeCache, ::Type{Vector{ComplexQD}}) =
 # Allocate only the active widths. The pruned predictor must not replace the
 # full Taylor tape, which needs all rows for higher derivatives.
 _predictor_tape(C::TapeCache) = _predictor_tape(C, ComplexVec8)
+function _new_predictor_tape(C::TapeCache, ::Type{T}) where {T<:_BatchScalar}
+    seq = C.f64.eval.sequence
+    (seq.is_poly_ops || seq.is_rat_ops) || return TaylorTape{T}(seq)
+    plan = C.predictor_plan
+    isnothing(plan) && (C.predictor_plan = plan = _predictor_plan(seq))
+    _predictor_tape(seq, T, plan)
+end
+
 for (T, simd, pred) in (
     (ComplexVec2, :simd2, :predictor2),
     (ComplexVec4, :simd4, :predictor4),
@@ -100,7 +109,7 @@ for (T, simd, pred) in (
     @eval begin
         function _predictor_tape(C::TapeCache, ::Type{$T})
             t = C.$pred
-            t === nothing ? (C.$pred = _predictor_tape(C.f64.eval.sequence, $T)) : t
+            t === nothing ? (C.$pred = _new_predictor_tape(C, $T)) : t
         end
         function tapes(C::TapeCache, ::Type{Vector{$T}})
             t = C.$simd

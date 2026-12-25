@@ -66,7 +66,10 @@
         C = F.cache
         @test C.simd2 === C.simd4 === C.simd8 === nothing
         @test C.predictor2 === C.predictor4 === C.predictor === nothing
+        @test isnothing(C.predictor_plan)
         out = packed_outputs(F, X, P, slope, Val(2))
+        plan = C.predictor_plan
+        @test plan isa ModelKit._PredictorPlan
         @test C.simd4 === C.simd8 === C.predictor4 === C.predictor === nothing
         # The compiler can fuse muladd differently for each width.
         out4 = packed_outputs(F, X, P, slope, Val(4))
@@ -76,6 +79,21 @@
         @test all(isapprox.(out, out8; atol = 2e-14, rtol = 2e-14))
         @test C.predictor === ModelKit._predictor_tape(C)
         @test isempty(C.other)
+        @test C.predictor_plan === plan
+        for (t, other) in ((C.predictor2, C.predictor4), (C.predictor4, C.predictor))
+            @test t.lin_k2 === other.lin_k2 === plan.k2
+            @test t.tape !== other.tape
+            @test t.pred_scalars !== other.pred_scalars
+            @test t.dirty_high !== other.dirty_high
+            @test t.slope_tag !== other.slope_tag
+        end
+        full = ModelKit.taylor_tape(C.simd2)
+        @test full !== C.predictor2 && full.lin_k2 !== plan.k2
+        @test size(full.tape, 1) == ModelKit.TAYLOR_MAX_ORDER + 1
+        worker = HomotopyContinuation.worker_system(F)
+        fresh = ModelKit._predictor_tape(worker.cache, ModelKit.ComplexVec4)
+        @test fresh.tape !== C.predictor4.tape
+        @test fresh.pred_scalars !== C.predictor4.pred_scalars
         # Compare each lane with a scalar evaluation on the original system.
         u, J = zeros(ComplexF64, 4), zeros(ComplexF64, 4, 4)
         for i in 1:8

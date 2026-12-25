@@ -2524,6 +2524,25 @@ function _build_k1s_fast(
     (fast, runs, zero_cols)
 end
 
+# The completed schedule is read-only and independent of the SIMD width.
+# Keep only the columns needed to initialize constants, not the full remap.
+struct _PredictorPlan
+    instructions::Vector{Instruction}
+    outputs::Vector{Int}
+    ncols::Int
+    constant_cols::Vector{Int32}
+    k1s_fast::Vector{LinTaylorInstr}
+    k1s_runs::Vector{Tuple{Int32,UInt8}}
+    k1_zero_cols::Vector{Int32}
+    k1_mixed::Vector{LinTaylorInstr}
+    k2::Vector{LinTaylorInstr}
+    k3::Vector{LinTaylorInstr}
+    runs::NTuple{3,Vector{Tuple{Int32,UInt8}}}
+    dot_specs::Vector{_LinDotSpec}
+    dot_args::Vector{Int32}
+    live_params::Vector{Tuple{Int32,Int32}}
+end
+
 function _compact_predictor_plan(
     tt,
     raw_specs::Vector{NTuple{8,Int32}},
@@ -2719,8 +2738,9 @@ function _compact_predictor_plan(
     _optimize_predictor_dot2!(tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3, tt.lin_runs,
         dot_specs, dot_args, nc)
 
-    (; tt, remap, new_ncols, new_outputs, k1s_fast, k1s_runs, new_k1_zero_cols,
-       dot_specs, dot_args, pred_live_params)
+    _PredictorPlan(tt.instructions, new_outputs, new_ncols, remap[cr],
+        k1s_fast, k1s_runs, new_k1_zero_cols, tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3,
+        tt.lin_runs, dot_specs, dot_args, pred_live_params)
 end
 
 function _spec_all_rows_lt(sp::_LinDotSpec, dot_args::Vector{Int32}, K::Int)::Bool
@@ -2975,20 +2995,21 @@ end
 
 function _predictor_tape(seq::InstructionSequence, ::Type{T} = ComplexVec8) where {T<:_BatchScalar}
     (seq.is_poly_ops || seq.is_rat_ops) || return TaylorTape{T}(seq)
-    plan = _predictor_plan(seq)
-    tt = plan.tt
-    tape = zeros(T, 4, plan.new_ncols)
+    _predictor_tape(seq, T, _predictor_plan(seq))
+end
+
+function _predictor_tape(seq::InstructionSequence, ::Type{T}, plan::_PredictorPlan) where {T<:_BatchScalar}
+    tape = zeros(T, 4, plan.ncols)
     scalars = zeros(ComplexF64, length(seq.constants_range) + length(seq.parameters_range))
-    for (i, (j, c)) in enumerate(zip(seq.constants_range, seq.constants))
+    for (i, c) in enumerate(seq.constants)
         cv = ComplexF64(c)
         scalars[i] = cv
-        rc = plan.remap[j]
+        rc = plan.constant_cols[i]
         rc != 0 && (tape[1, rc] = T(cv))
     end
-    TaylorTape{T}(seq, tt.instructions, plan.new_outputs, tape,
-        Instruction[], plan.k1s_fast, plan.k1s_runs, plan.new_k1_zero_cols,
-        tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3, tt.lin_runs,
-        plan.dot_specs, plan.dot_args, scalars, plan.pred_live_params,
+    TaylorTape{T}(seq, plan.instructions, plan.outputs, tape, Instruction[],
+        plan.k1s_fast, plan.k1s_runs, plan.k1_zero_cols, plan.k1_mixed, plan.k2,
+        plan.k3, plan.runs, plan.dot_specs, plan.dot_args, scalars, plan.live_params,
         Ref(false), Ref((UInt(0), 0)))
 end
 
