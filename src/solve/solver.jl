@@ -571,15 +571,15 @@ Base.@nospecializeinfer function _solve_reusing(@nospecialize(S::Solver);
         @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
         @nospecialize(target_parameters::Union{Nothing,AbstractVector} = nothing),
         @nospecialize(expected::Union{Nothing,Int} = nothing),
-        rtol::Float64 = S.rtol)
+        rtol::Float64 = S.rtol, @nospecialize(stream_pools = nothing))
     _solve_reusing_noparam_impl(S, path_range, iterator_only, bitmask, stop_early_cb,
-        target_parameters, expected, rtol)
+        target_parameters, expected, rtol, stream_pools)
 end
 
 Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecialize(S::Solver),
         @nospecialize(path_range), iterator_only::Bool, @nospecialize(bitmask),
         @nospecialize(stop_early_cb), @nospecialize(target_parameters),
-        @nospecialize(expected), rtol::Float64)
+        @nospecialize(expected), rtol::Float64, @nospecialize(stream_pools = nothing))
     plan = S.ab_initio
     if plan !== nothing
         target_parameters === nothing || throw(ArgumentError(
@@ -590,15 +590,14 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
         starts = isnothing(path_range) ? plan.starts : view(plan.starts, path_range)
         need_recert = !plan.sc.is_identity
         inner_cert = (need_recert && S.endgame === nothing) ? :none : S.certify
+        pool, pool2 = isnothing(stream_pools) ? (S.pool, plan.pool_stage2) : stream_pools
         R_sc = if plan.mode === :polyhedral
-            pool1 = S.pool::_SolverPool
             _solve_polyhedral_core(plan.poly_bundle::_PolyhedralBundle;
                 targets = S.targets, profile = S.profile, options = S.options,
                 retrack = S.retrack, verify = S.verify, certify = inner_cert,
                 endgame = S.endgame, deflation = S.deflation, detours = S.detours,
-                expected, rtol, workers = S.workers, pool1, pool2 = plan.pool_stage2, starts)
+                expected, rtol, workers = S.workers, pool1 = pool, pool2, starts)
         else
-            pool = S.pool::_SolverPool
             _solve_core(pool.Hs[1], starts; targets = S.targets, profile = S.profile,
                 options = S.options, retrack = S.retrack, verify = S.verify, certify = inner_cert,
                 endgame = S.endgame, deflation = S.deflation, detours = S.detours,

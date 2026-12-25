@@ -483,8 +483,9 @@
         parameters = a,
     )
     params = [0.257, -0.139, -1.73, -0.199, 1.79, -1.32]
+    # Compare both filters on exactly the same seven start paths.
     @testset "Iterator certification: parameterized iterator" begin
-        iter = solve(F; iterator_only = true, target_parameters = params)
+        iter = solve(F; iterator_only = true, target_parameters = params, seed = 578)
         res = certify(F, iter, params)
         indexed = HC._indexed_classes(certificates(res))  # Cross-check the small input sweep.
         @test indexed == (res.result.classes, res.result.undecided) == ([1, 2, 3], [])
@@ -499,7 +500,7 @@
     @testset "Iterator certification: bitmasked iterator" begin
         iter = bitmask_filter(
             isfinite,
-            solve(F; iterator_only = true, target_parameters = params),
+            solve(F; iterator_only = true, target_parameters = params, seed = 578),
         )
         res = certify(F, iter, params; coordinate = 2, certify_oversized_leaves = true)
 

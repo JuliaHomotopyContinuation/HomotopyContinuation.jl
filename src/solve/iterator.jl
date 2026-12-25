@@ -7,7 +7,8 @@ export ResultIterator, bitmask, bitmask_filter, solver, start_solutions
 
 Track one start at a time with a reusable solver. A Boolean mask selects
 start indices. The iterator retains no earlier path records. Individual
-paths have no cross-path checks. Use `certify(F, iterator)` to compare
+paths have no cross-path checks. With the default start system tracking
+options, the iterator uses the strict predictor and step rules. Use `certify(F, iterator)` to compare
 their regular endpoints. Use a single task for each iterator.
 The iterator retains the same seed and start system information as a
 [`Result`](@ref), including after [`bitmask_filter`](@ref).
@@ -143,14 +144,29 @@ function _stream_solve(F, callback; bitmask, expected = nothing, target_paramete
     with_fields(R; start_system = S.start_system)
 end
 
+# Streaming cannot detect two paths that reach the same endpoint. Keep
+# the normal work budgets and branch guards, but use the strict predictor
+# and radius for the first pass. Do not change the reusable solver's pool.
+function _stream_pool(pool::_SolverPool)
+    T = first(pool.Ts_first)
+    opts = with_options(T.options; regular = _STRICT_RULES)
+    tracker = Tracker(T.homotopy, opts, T.boundary_forcing)
+    _SolverPool(pool.Hs, pool.Ws_ref, [tracker], pool.Ts_retrack, pool.Hs_rev,
+        pool.Ts_rev, pool.Ws_rev_ref, pool.Es, pool.chart_templates, pool.ccs,
+        pool.dcs, pool.scale_buf)
+end
+_stream_pool(::Nothing) = nothing
+
 function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol,
         target_parameters = nothing, path_range = nothing)
     starts = S.ab_initio.starts
     indices = isnothing(path_range) ? eachindex(starts) : path_range
     selected = isnothing(path_range) ? starts : view(starts, indices)
+    pools = S.options === DEFAULT_FIRST_PASS ?
+        (_stream_pool(S.pool), _stream_pool(S.ab_initio.pool_stage2)) : nothing
     _stream_paths(S, selected, callback; bitmask, expected, rtol, target_parameters) do i
         j = indices[i]
-        _solve_reusing(S; path_range = j:j, rtol)
+        _solve_reusing(S; path_range = j:j, rtol, stream_pools = pools)
     end
 end
 

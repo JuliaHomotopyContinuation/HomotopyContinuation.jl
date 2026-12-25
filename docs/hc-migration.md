@@ -356,6 +356,12 @@ positive = bitmask_filter(is_positive, iters[1])
 @assert only(only(collect(solutions(positive)))) ≈ 2
 ```
 
+An iterator tracks one start at a time. It cannot compare paths to
+detect collisions. For automatically generated starts, v3 uses the
+strict predictor and step rules with the default tracking options.
+Use `ndistinct_certified(certify(F, it))` to count distinct certified
+roots. This count cannot prove that the iterator found every root.
+
 Supply both parameter vectors when you track an explicit list of points.
 For `solve(A, starts; target_parameters = q)` with a vector of starts
 and no start parameters, both versions discard the vector and solve
