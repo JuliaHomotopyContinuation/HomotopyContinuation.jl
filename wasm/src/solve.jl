@@ -284,7 +284,7 @@ end
 
 function start_points(f)
     unity = [ComplexF64[cispi(2*k/d) for k in 0:(d-1)] for d in f.degrees]
-    TotalDegreeStartSolutionsIterator(f.degrees, unity, f.bound)
+    HomotopyContinuation.TotalDegreeStartSolutionsIterator(f.degrees, unity, f.bound)
 end
 
 # Use HomotopyContinuation's mixed-radix start iterator. A retry gets a new set of

@@ -180,7 +180,14 @@ end
     ok = extended_newton_update!(T, D, D.x, at, st)
     if ok
         a = weighted_norm(T.Δx, T.w)
-        ok = a ≤ opts.newton_tol && equilibrated_condest_dd(D, T.w) < DEESC_QD_COND &&
+        # A well-conditioned Jacobian can hide cancellation in the DD residual.
+        # The numerical Wasm endgame has no certificate fallback. Keep QD if
+        # the DD probe moves any coordinate by more than half a Float64 ulp
+        # at its current scale.
+        if WASM_BUILD && opts.mode === :endgame_sampler
+            ok = all(i -> abs(T.Δx[i]) ≤ 0.5 * eps(T.w[i]), eachindex(T.w))
+        end
+        ok = ok && a ≤ opts.newton_tol && equilibrated_condest_dd(D, T.w) < DEESC_QD_COND &&
             extended_taylor_coefficients!(T, D, D.x, at, st)
         if ok && opts.trust_region
             new_τ = pole_distance(T)

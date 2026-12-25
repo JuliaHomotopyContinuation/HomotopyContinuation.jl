@@ -24,7 +24,7 @@ end
 # The expression graph uses ModelKit's own instruction nodes. Leaves are
 # parameter and variable slots. Each inner node references earlier slots.
 # Compile once per support. The tracker executes standard ModelKit tapes.
-using HomotopyContinuation.ModelKit: Instruction, InstructionSequence, OP_ADD, OP_MUL, OP_STOP
+using HomotopyContinuation.ModelKit: Instruction, OP_ADD, OP_MUL
 mutable struct Graph
     nodes::Vector{Instruction}
     next::Int
@@ -55,9 +55,8 @@ function instructions(support)
         end
         push!(outputs, (i, value))
     end
-    stop = Int32(g.next)
-    push!(g.nodes, Instruction((stop, stop, stop, stop), OP_STOP, stop))
-    InstructionSequence(g.nodes, Float64[], 1:0, 1:np, (np+1):(np+n), nothing,
-                        outputs, n, g.next, outputs, Tuple{Int,Int}[], true, false,
-                        false, false, false, Instruction[], Instruction[], Instruction[], Instruction[])
+    ModelKit._finish_instruction_sequence!(
+        g.nodes, Float64[], 1:0, 1:np, (np+1):(np+n), nothing,
+        outputs, n, g.next; is_poly_ops = true, is_rat_ops = false,
+    )
 end

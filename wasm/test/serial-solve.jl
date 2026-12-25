@@ -9,6 +9,12 @@ function run_text(text, mode)
     W.wasm_solve(Int32(length(text)), Int32(mode), Int32(0), Int32(17))
 end
 
+@testset "Total-degree start order" begin
+    degrees = [2, 3]
+    starts = W.start_points((; degrees, bound = prod(degrees)))
+    @test collect(starts) == collect(W.HomotopyContinuation.TotalDegreeStartSolutionsIterator(degrees))
+end
+
 @testset "Serial Julia solver" begin
     @test all(m -> m.module !== W, methods(W.HomotopyContinuation.solve))
     @test all(m -> m.module !== W, methods(W.HomotopyContinuation.monodromy_solve))
@@ -38,6 +44,23 @@ end
         @test !W.answer[].certified && W.answer[].stats.infinite > 0
         @test run_text("x=1;y^1.5=2", mode) == -13
         @test isempty(W.answer[].roots) && W.equation_index[] == 2
+    end
+end
+
+@testset "Complex disk containment" begin
+    w = W.systems[1].proof
+    w.x[1] = 0
+    # Each component fits in [-1, 1], but the root lies outside the unit disk.
+    coefficients = ComplexF64[-0.8 - 0.8im, 1, 0, 0]
+    @test !W.certify_box!(w, coefficients, 1.0)
+    @test W.certify_box!(w, coefficients, 1.2)
+    if W.HomotopyContinuation.EXTENDED_TRACKING
+        # Rounding both components moves the center along the diagonal.
+        lo = 2.0^-55
+        a = W.Float64x2((1.0, lo))
+        box = W._export_dd_box!(w, [complex(a, a)], lo, -1)
+        @test only(box.center) == 1 + im
+        @test box.radius >= lo + hypot(lo, lo)
     end
 end
 
