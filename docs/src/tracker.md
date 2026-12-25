@@ -140,6 +140,11 @@ used extended precision. The tracker can return to `Float64` after that.
 Check `r.extended_precision` to see if `r.x_ext` contains a copy of the
 last point in extended precision.
 
+To continue a path, pass the result directly to `track(T, r, t₁, t₀)`
+or use `track!(T, t₀)` on the same tracker. These calls use the saved
+extended point when available. Two distinct roots can round to the same
+point in `r.x`.
+
 Use [`path_info`](@ref) to inspect the precision of each step. For
 `info = path_info(T, x₀)`, `info.contraction[i]` gives the last available ratio
 of successive weighted Newton correction norms on trial `i`. A value of

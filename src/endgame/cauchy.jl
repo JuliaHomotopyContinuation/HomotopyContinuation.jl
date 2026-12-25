@@ -602,13 +602,7 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(E::Endgame, @n
     # t = 1 at the first checkpoint, allow one second checkpoint at 90 DD steps (catches
     # slower high-multiplicity crawls like cyclic9) before granting the full DD budget.
     if _path_steps(st) ≥ o.confirm_budget
-        x_ext_max = if EXTENDED_TRACKING && E.confirm.rung[] == DOUBLE_DOUBLE
-            copy(dd_buffer(E.confirm).x)
-        elseif EXTENDED_TRACKING && E.confirm.rung[] == QUAD_DOUBLE
-            Base.inferencebarrier(_qd_copy_x)(qd_buffer(E.confirm))::ExtPoint
-        else
-            nothing
-        end
+        x_ext_max = _copy_extended_point(E.confirm)
         chk_t = isfinite(st.chk_t2) ? st.chk_t2 : st.chk_t1
         chk_x = isfinite(st.chk_t2) ? copy(st.chk_x2) :
                 isfinite(st.chk_t1) ? copy(st.chk_x1) : nothing
@@ -872,7 +866,6 @@ function _boundary_start!(E::Endgame, r::TrackerResult)
     # The new chord has a different time scale. Rebuild the derivatives,
     # trust region and step proposal, then apply the usual branch checks.
     taylor_coefficients!(T, st.x, st.r, st) || return :compute
-    _apply_local_start!(T, st)
     _BoundaryStart(st)
 end
 

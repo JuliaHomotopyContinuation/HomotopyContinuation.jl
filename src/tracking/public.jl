@@ -134,13 +134,16 @@ function state(T::Tracker)
 end
 solution(T::Tracker) = copy(_current_path(T).x)
 
+_resume_point(T::Tracker, s::TrackerResult) = something(s.x_ext, s.x)
+_resume_point(T::Tracker, s::TrackState) = something(_copy_extended_point(T), s.x)
+
 init!(T::Tracker, x::AbstractVector, t₁::Number, t₀::Number = 0.0) =
     !is_finished(init!(T, x; from = t₁, to = t₀))
 init!(T::Tracker, r::TrackerResult, t₁::Number = 1.0, t₀::Number = 0.0) =
-    init!(T, solution(r), t₁, t₀)
+    init!(T, _resume_point(T, r), t₁, t₀)
 function init!(T::Tracker, t₀::Number)
     s = _current_path(T)
-    init!(T, s.x, _path_parameter(T, s), t₀)
+    init!(T, _resume_point(T, s), _path_parameter(T, s), t₀)
     T
 end
 
@@ -158,7 +161,8 @@ end
 
 Track from `x` at `t₁` to `t₀` and return the final [`TrackerCode`](@ref). Use
 `solution(T)` to read the endpoint. With only `t₀`, start a new segment from the
-current point of the tracker.
+current point of the tracker. A saved result or a live tracker supplies the
+point in extended precision when available.
 """
 function track!(T::Tracker, x::Union{AbstractVector,TrackerResult},
         t₁::Number = 1.0, t₀::Number = 0.0)
@@ -166,9 +170,9 @@ function track!(T::Tracker, x::Union{AbstractVector,TrackerResult},
 end
 function track!(T::Tracker, t₀::Number)
     s = _current_path(T)
-    track!(T, s.x, _path_parameter(T, s), t₀)
+    track!(T, _resume_point(T, s), _path_parameter(T, s), t₀)
 end
-track(T::Tracker, r::TrackerResult, args...; kwargs...) = track(T, solution(r), args...; kwargs...)
+track(T::Tracker, r::TrackerResult, args...; kwargs...) = track(T, _resume_point(T, r), args...; kwargs...)
 
 Tracker(H::InterpretedHomotopy; kwargs...) = Tracker(H.homotopy; kwargs...)
 

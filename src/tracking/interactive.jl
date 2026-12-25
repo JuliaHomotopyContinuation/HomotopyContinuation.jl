@@ -168,14 +168,14 @@ end
 
 Base.broadcastable(T::Tracker) = Ref(T)
 
-struct _PathIterator{T,R}
+struct _PathIterator{T,R,P}
     tracker::T
-    x::Vector{ComplexF64}
+    x::Vector{P}
     t₁::R
     t₀::R
 end
 Base.IteratorSize(::Type{<:_PathIterator}) = Base.SizeUnknown()
-Base.eltype(::Type{_PathIterator{T,R}}) where {T,R} = Tuple{Vector{ComplexF64},R}
+Base.eltype(::Type{_PathIterator{T,R,P}}) where {T,R,P} = Tuple{Vector{P},R}
 Base.show(io::IO, it::_PathIterator) =
     print(io, "PathIterator(", it.t₁, " → ", it.t₀, ", ", it.tracker, ")")
 
@@ -183,6 +183,7 @@ Base.show(io::IO, it::_PathIterator) =
     iterator(T::Tracker, x₁, t₁ = 1.0, t₀ = 0.0)
 
 Iterate over the points `(x, t)` of the path from `x₁` at `t₁` to `t₀`, one for each accepted step.
+For double-double or quad-double complex starts, the points keep the input precision.
 If the path fails, the last value of `t` is not `t₀`.
 
 ```julia
@@ -193,22 +194,29 @@ end
 """
 function iterator(T::Tracker, x₁::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0)
     R = t₁ isa Real && t₀ isa Real ? Float64 : ComplexF64
-    _PathIterator(T, Vector{ComplexF64}(x₁), R(t₁), R(t₀))
+    P = eltype(x₁) in (ComplexDF64, ComplexQD) ? eltype(x₁) : ComplexF64
+    _PathIterator(T, Vector{P}(x₁), R(t₁), R(t₀))
 end
 
 function Base.iterate(it::_PathIterator)
     path = init!(it.tracker, it.x; from = it.t₁, to = it.t₀)
     (copy(it.x), it.t₁), path
 end
-function Base.iterate(it::_PathIterator, path)
+function Base.iterate(it::_PathIterator{T,R,P}, path) where {T,R,P}
     accepted(s) = s isa TrackerResult ? s.accepted_steps : s.accepted
     while !is_finished(path)
         n = accepted(path.state)
         step!(path)
         s = path.state
-        s isa TrackerResult && is_success(s) && return (copy(s.x), it.t₀), path
-        !(s isa TrackerResult) && accepted(s) > n || continue
-        return (copy(s.x), typeof(it.t₁)(_path_parameter(it.tracker, s))), path
+        if s isa TrackerResult
+            is_success(s) || break
+            t = it.t₀
+        else
+            accepted(s) > n || continue
+            t = R(_path_parameter(it.tracker, s))
+        end
+        x = P === ComplexF64 ? copy(s.x) : Vector{P}(_resume_point(it.tracker, s))
+        return (x, t), path
     end
     nothing
 end

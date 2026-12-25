@@ -208,28 +208,6 @@ end
 @inline _singular_target(z::ComplexF64, r, at_target::Bool) =
     at_target && abs2(1 - r * z) < 0.0625 * abs2(r * z)
 
-# Taylor coefficients already contain the chord length. On a short chord
-# limit the predicted displacement to 1/8 of the coordinate scale and the
-# nonlinear terms to 1/4 of the tangent term. Keep an interior sample. The
-# usual pole, determinant and corrector guards still limit every trial.
-function _local_start_step(X, w, τ, initial)
-    h = min(0.5, 0.25 * τ)
-    h > initial && isfinite(τ) || return initial
-    moving = false
-    @inbounds for i in eachindex(w)
-        a, b, c = abs(X[2, i]), abs(X[3, i]), abs(X[4, i])
-        scale = w[i]
-        0 < scale < Inf && isfinite(a + b + c) || return initial
-        max(a, b, c) <= 16eps() * scale && continue
-        a > 16eps() * scale || return initial
-        moving = true
-        # For h <= 1/2, b*h + c*h^2 <= (b + c/2)*h.
-        h = min(h, 0.1 * scale / a, 0.25 * a / (b + 0.5c))
-        h > initial || return initial
-    end
-    moving ? h : initial
-end
-
 # Both drivers use the same proposal, including on the last step of a segment.
 @inline function _step_plan(X, w, st, τ, opts, rules, at_target, rung)
     step = opts.trust_region ? min(st.Δt, st.β_eff * τ) : st.Δt

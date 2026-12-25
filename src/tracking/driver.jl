@@ -32,17 +32,6 @@ function _consistent_start(T::Tracker, x)
     true
 end
 
-@inline function _apply_local_start!(T, st)
-    opts = T.options
-    if T.local_start_step && T.rung[] == F64 && opts.trust_region && opts.predictor_order == 3
-        a, b = segment_endpoints(T.seg)
-        if 0 < abs(a - b) <= 0.1
-            st.Δt = _local_start_step(T.tx.data, T.w, T.τ[], st.Δt)
-        end
-    end
-    nothing
-end
-
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
 Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
@@ -109,7 +98,6 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         return TrackerResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
             st.factorizations, st.solves)
     end
-    _apply_local_start!(T, st)
     drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension)
 end
 Base.@nospecializeinfer @inline track_line(T::Tracker, @nospecialize(x₀::AbstractVector),
@@ -682,18 +670,23 @@ end
     (NaN, nothing)
 end
 
+# A new segment can overwrite the active buffer during initialization.
+function _copy_extended_point(T::Tracker)
+    if EXTENDED_TRACKING && T.rung[] == DOUBLE_DOUBLE
+        copy(dd_buffer(T).x)
+    elseif EXTENDED_TRACKING && T.rung[] == QUAD_DOUBLE
+        Base.inferencebarrier(_qd_copy_x)(qd_buffer(T))::ExtPoint
+    else
+        nothing
+    end
+end
+
 function _line_result(T::Tracker, st::TrackState, status, steps_entry)
     opts, x = T.options, st.x
     # last Newton update of the final (rejected) attempt if tracking stopped
     status, accuracy = status === :success ? refine_endpoint!(T, x, st) :
         (status, weighted_norm(T.Δx, T.w))
-    x_ext = if T.rung[] == DOUBLE_DOUBLE
-        copy(dd_buffer(T).x)
-    elseif T.rung[] == QUAD_DOUBLE
-        Base.inferencebarrier(_qd_copy_x)(qd_buffer(T))::ExtPoint
-    else
-        nothing
-    end
+    x_ext = _copy_extended_point(T)
     t_end = st.start_clock ? st.t : 1.0 - st.r
     r_end = st.start_clock ? 1.0 - st.t : st.r
     stalled_now = status === :max_steps &&

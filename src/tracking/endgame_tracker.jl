@@ -87,7 +87,7 @@ end
     track(T::EndgameTracker, r::PathResult, t₁ = 1.0; path_number = 1)
 
 Track the given solution from `t₁ > 0` to `0` and return a [`PathResult`](@ref).
-A previous path result supplies the point `solution(r)`.
+A previous path result supplies its point in extended precision when available.
 """
 function track(T::EndgameTracker, x::AbstractVector, t₁::Real = 1.0; path_number = nothing)
     init!(T, x, t₁; path_number)
@@ -96,7 +96,8 @@ function track(T::EndgameTracker, x::AbstractVector, t₁::Real = 1.0; path_numb
     end
     T.result::PathResult
 end
-track(T::EndgameTracker, r::PathResult, args...; kwargs...) = track(T, solution(r), args...; kwargs...)
+track(T::EndgameTracker, r::PathResult, args...; kwargs...) =
+    track(T, something(r.x_ext, r.x), args...; kwargs...)
 function track!(T::EndgameTracker, x, t₁::Real = 1.0; kwargs...)
     track(T, x, t₁; kwargs...)
     status(T)

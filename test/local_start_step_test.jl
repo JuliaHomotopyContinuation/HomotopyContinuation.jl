@@ -1,30 +1,10 @@
-@testset "Local first step on short regeneration segments" begin
+@testset "Path identity on short regeneration segments" begin
     HC = HomotopyContinuation
-    X = zeros(ComplexF64, 4, 2)
-    w = ones(2)
-    step(τ = 4.0) = HC._local_start_step(X, w, τ, 0.05)
-    @test step() == 0.05 # no speed estimate
-    X[2, 1] = 0.01
-    @test step() == 0.5
-    @test step(0.1) == 0.05
-    X[3, 1] = 0.1
-    @test step() == 0.05 # sharp turn
-    X[3, 1] = 0.01
-    @test step() == 0.25
-    X[4, 2] = 1
-    @test step() == 0.05 # a flat coordinate can hide a turn
-    X[4, 2] = NaN
-    @test step() == 0.05
-
-    @var x p
+    @var x p u
     F = System([x^2 - p], [x], [p])
     E = only(HC._LegTracker(ParameterHomotopy(F, [1.0], [1.5]), 1).workers)
-    local_step = track(E.tracker, [1.0], 1.0, 0.99)
-    E.tracker.local_start_step = false
-    ordinary = track(E.tracker, [1.0], 1.0, 0.99)
-    @test is_success(local_step) && is_success(ordinary)
-    @test solution(local_step) ≈ solution(ordinary) ≈ [sqrt(1.005)]
-    @test local_step.accepted_steps < ordinary.accepted_steps
+    probe = track(E.tracker, [1.0], 1.0, 0.99)
+    @test is_success(probe) && solution(probe) ≈ [sqrt(1.005)]
 
     # Pass close to the branch point on either side. An unordered comparison
     # of the two roots at the end cannot detect a branch swap.
@@ -32,9 +12,6 @@
         a, b = 0.05 + δ, -0.05 + δ
         H = ParameterHomotopy(F, [a], [a + 10*(b-a)])
         E = only(HC._LegTracker(H, 1).workers)
-        @test E.tracker.local_start_step && E.confirm.local_start_step
-        @test !E.segment.local_start_step
-        @test !only(HC._LegTracker(H, 1; retracking = true).workers).tracker.local_start_step
         for sign in (-1, 1)
             start = [sign * sqrt(a)]
             proof = certify_path(F, start, [a], [b])
@@ -47,5 +24,32 @@
             @test is_success(back)
             @test solution(back) ≈ start
         end
+    end
+
+    # Move the linear cut from u = 11 to u = 21. At the endgame boundary
+    # u = 20, the first three derivatives of the turning term vanish.
+    # The two continuous branches stay exactly two units apart.
+    b = 0.11
+    e = 0.015 * b^5
+    s(t) = t^5 - b^5
+    m(t) = 2 + t/8 + 0.01 * (t^2 + 0.9t^3)
+    branch(t, sign) = ComplexF64[m(t) + sign * (s(t) - im*e) / hypot(s(t), e), t + 20]
+    t = u - 20
+    f = (s(t)^2 + e^2) * (x - m(t))^2 - (s(t) - im*e)^2
+    S = HC._StepSystems(:regeneration, System([f], [x, u]), u - 21)
+    K = LinearSubspace(zeros(ComplexF64, 0, 2), ComplexF64[])
+    frame = [vec(K.Y); K.u0]
+    ℓ = ComplexF64[0, 1, 11]
+    H = ParameterHomotopy(HC._on_slice(S, 2), [frame; 1; 0; ℓ], [frame; 0; 1; ℓ])
+    starts = [branch(-9.0, sign) for sign in (-1, 1)]
+    target = [branch(1.0, sign) for sign in (-1, 1)]
+    for batch_size in (1, 2)
+        opts = (; batch_size, checkpoints = nothing, checkpoint_revision = 1)
+        info = (; stage = :regeneration, dimension = 0, leg = 1)
+        ends, ok = HC.track_leg!(NamedTuple[], HC._LegTracker(H, 1), starts, opts;
+            info, key = nothing, to_start = (_, x) -> K.Y' * (x - K.u0),
+            to_ambient = (_, v) -> K.Y * v + K.u0)
+        @test ok && length(ends) == 2
+        @test all(isapprox.(ends, target))
     end
 end

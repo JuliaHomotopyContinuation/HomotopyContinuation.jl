@@ -97,6 +97,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "nag_verification_test.jl",
         "regeneration_batch_test.jl",
         "local_start_step_test.jl",
+        "tracking_precision_test.jl",
         "endgame_reuse_test.jl",
         "direct_composition_test.jl",
         "nag_phase3_test.jl",

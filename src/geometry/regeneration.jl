@@ -85,12 +85,6 @@ function _LegTracker(H::AbstractSolverHomotopy, workers::Int; retracking::Bool =
     E = Endgame(H, _Point[]; options, endgame, scale = s)
     pool = Endgame[k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
         for k in 1:max(1, min(workers, Threads.nthreads(:default)))]
-    if !retracking
-        for worker in pool
-            worker.tracker.local_start_step = true
-            worker.confirm.local_start_step = true
-        end
-    end
     _LegTracker(pool)
 end
 
