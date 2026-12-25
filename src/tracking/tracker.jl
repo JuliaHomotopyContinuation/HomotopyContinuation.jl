@@ -103,9 +103,12 @@ const MAX_LEVEL = (float64 = 0, double_double = 1, quad_double = 2)
 initial_rung(o::TrackerOptions) = o.residual === :double_double ? F64_DD_RESIDUAL : F64
 
 Tracker(H::AbstractHomotopy; options = TrackerOptions()) =
-    Tracker(H, options isa NamedTuple ? _tracker_options(; options...) : options, false)
-function Tracker(H::AbstractHomotopy, options::TrackerOptions, boundary_forcing::Bool)
-    H = solver_homotopy(H)
+    Tracker(solver_homotopy(H), options isa NamedTuple ? _tracker_options(; options...) : options, false)
+@static if !WASM_BUILD
+    Tracker(H::AbstractHomotopy, options::TrackerOptions, boundary_forcing::Bool) =
+        Tracker(solver_homotopy(H), options, boundary_forcing)
+end
+function Tracker(H::_TrackerHomotopy, options::TrackerOptions, boundary_forcing::Bool)
     if !EXTENDED_TRACKING && (options.residual !== :float64 || options.max_precision !== :float64)
         _extended_tracking_disabled()
     end

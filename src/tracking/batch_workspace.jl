@@ -506,12 +506,18 @@ end # !WASM_BUILD
 
 BatchWorkspace(H::AbstractHomotopy) = BatchWorkspace(H, Val(BATCH_W))
 
-function BatchWorkspace(H::AbstractHomotopy, ::Val{N}) where {N}
+const _BatchWorkspaceHomotopy = WASM_BUILD ? AbstractHomotopy : _TrackerHomotopy
+
+@static if !WASM_BUILD
+    BatchWorkspace(H::AbstractHomotopy, ::Val{N}) where {N} =
+        BatchWorkspace(solver_homotopy(H), Val(N))
+end
+
+function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     N isa Int && N in (2, 4, 8) || throw(ArgumentError("SIMD width must be 2, 4 or 8"))
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
     pool = N == BATCH_W ? BATCH_POOL : 2N - 1
-    H_op = solver_homotopy(H)
     H_raw = unwrap_homotopy(H_op)
     F_int = batch_eval_target(H_op)
     (F_int === nothing && !_supports_custom_batch(H_raw)) &&

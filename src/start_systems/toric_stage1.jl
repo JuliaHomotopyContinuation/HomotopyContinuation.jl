@@ -398,7 +398,8 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     if pool === nothing
         homotopy_lu(H1, n_sys, n_sys)
         scale = compute_scale!(zeros(Float64, n_sys), starts)
-        Hs = ToricHomotopy[k == 1 ? H1 : worker_homotopy(H1) for k = 1:nw]
+        H1_op = solver_homotopy(H1)
+        Hs = nw == 1 ? [H1_op] : [k == 1 ? H1_op : solver_homotopy(worker_homotopy(H1)) for k = 1:nw]
         Ws_ref = Ref{Any}(nothing)
         Ts_first = nothing
         Ts_retrack = nothing
