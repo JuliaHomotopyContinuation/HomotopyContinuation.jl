@@ -1,16 +1,14 @@
 module HCCertificationTests
-using Test
-import HomotopyContinuation
-using HomotopyContinuation.HCCompat
+using Test, HomotopyContinuation
 
 @testset "Reuse the public certification cache" begin
     @var x p
     F = System([x^2-p], [x], [p])
     G = System([x^2+p], [x], [p])
-    @test HomotopyContinuation.CertificationCache === CertificationCache
     @test certification_parameters(nothing) === nothing
     for f in (F, fixed(F))
         cache = CertificationCache(f)
+        @test cache isa CertificationCache
         p0 = [1.0]
         q = certification_parameters(p0)
         p0[1] = 4
@@ -65,7 +63,7 @@ end
 @testset "Check the root independently of a singular path label" begin
     @var x p
     F = System([x^2-p], [x], [p])
-    record(t) = PathResult(1, :singular, ComplexF64[t], 0, HomotopyContinuation.PathResult[],
+    record(t) = HomotopyContinuation.PathResult(1, :singular, ComplexF64[t], 0, HomotopyContinuation.TrackerResult[],
         :none, :singular, 2, 0, nothing)
     r = record(1)
     @test is_singular(r)

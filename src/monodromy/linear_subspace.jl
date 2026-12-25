@@ -242,6 +242,19 @@ end
     opts.certify in (:auto, :full),
 )
 
+# On the chart cᵀx = 1 the equations Ax = 0 and (A + bcᵀ)x = b are the same. The loops use the
+# second form with a random b, because all their other slices also have constant terms.
+Base.@nospecializeinfer function _monodromy_solve_projective_subspace(@nospecialize(sys::System),
+        @nospecialize(starts), L0::LinearSubspace, @nospecialize(opts::MonodromyOptions),
+        @nospecialize(intrinsic))
+    rng = Random.Xoshiro(opts.seed ⊻ 0x5be0cd19137e2179)
+    b = randn(rng, ComplexF64, codim(L0)) ./ LinearAlgebra.norm(_chart(sys).coefficients)
+    L = LinearSubspace(L0.A + b * transpose(_chart(sys).coefficients), b)
+    R = _monodromy_solve_subspace(sys, starts, L; opts, intrinsic, projective = false)
+    with_fields(R; parameters = L0)
+end
+_is_projective_slice(F, L::LinearSubspace) = F isa System && _is_charted(F) && is_linear(L)
+
 Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
     @nospecialize(F_in),
     @nospecialize(starts_in::AbstractVector{<:AbstractVector{<:Number}}),
@@ -383,7 +396,9 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_unseeded(
         return _empty_monodromy_result(F_slice, L0, :invalid_start, opts,
             MonodromyStatistics(), min(opts.workers, Threads.nthreads(:default)); tearing = :none)
     end
-    L0 = rand_subspace(x0; codim = c_slice, rng)
+    L0 = rand_subspace(x0; codim = c_slice, affine = !(F_in isa System && _is_charted(F_in)), rng)
+    _is_projective_slice(F_in, L0) &&
+        return _monodromy_solve_projective_subspace(F_in, Vector{ComplexF64}[x0], L0, opts, intrinsic)
     _monodromy_solve_subspace(F_orig, Vector{ComplexF64}[x0], L0;
         opts, intrinsic, projective)
 end
@@ -400,6 +415,8 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_entry(@nosp
         @nospecialize(progress), @nospecialize(intrinsic), @nospecialize(projective))
     with_single_blas_thread() do
         _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+            _is_projective_slice(F, L₀) &&
+                return _monodromy_solve_projective_subspace(F, starts, L₀, opts, intrinsic)
             _monodromy_solve_subspace(F, starts, L₀; opts, intrinsic, projective)
         end
     end
@@ -413,6 +430,11 @@ Base.@nospecializeinfer function monodromy_solve(@nospecialize(F),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing), kwargs...)
     progress_opt = _progress_option(progress, show_progress)
     F_in, opts = _monodromy_input(F, :slice; kwargs...)
+    F_in = _projective_slice_system(F_in, L₀, projective, opts.seed, nothing)
+    if _is_charted(F_in)
+        starts = [_check_on_chart(F_in, x) for x in starts]
+        projective = false
+    end
     _monodromy_solve_subspace_entry(F_in, starts, L₀, opts, progress_opt, intrinsic, projective)
 end
 
@@ -432,7 +454,8 @@ Decompose a complete equidimensional witness set `witness_points ⊂ V_k ∩ L` 
 irreducible components using monodromy orbit breakup paired with the upfront parallel-
 translation affine trace test. Cache each point's slope difference at two asymmetric
 translations. Both tracking methods check each proper group on a second
-slice orientation before accepting it. Numerical tracking also looks for
+slice orientation. They also check the full set of supplied points unless
+its size reaches the total-degree bound. Numerical tracking also looks for
 smaller passing subsets in groups of up to 64 points. A true
 entry in `verified` indicates a numerical trace pass for that orbit. A union
 of components can also pass. The test cannot detect a missing whole component.
@@ -744,20 +767,27 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
     @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, seed::UInt64, certify::Symbol, certified_tracking::Bool,
-    verify_merges::Symbol, combinatorial_trace::Bool,
+    verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = true;
+    projective::Bool = false,
 )
     verify_merges in (:reverse, :certified, :none) ||
         throw(ArgumentError("verify_merges must be :reverse, :certified or :none"))
     D = length(witness_points)
     D == 0 && return (; components = Vector{Int}[], verified = Bool[],
         trace_errors = Float64[], tracked_paths = 0, loops = 0)
+    # The slice contributes only linear equations. If these regular, distinct
+    # witnesses reach the Bézout bound, there cannot be any missing labels.
+    if check_whole && F_orig isa InterpretedSystem && size(F_orig, 1) == dim(L0) &&
+            ModelKit.is_polynomial(F_orig.system)
+        check_whole = D != _checked_bezout_product(degrees(F_orig.system))
+    end
     if certified_tracking
         return _monodromy_decompose_certified_impl!(F_orig, witness_points, L0, trace_tol,
-            max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed)
+            max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, check_whole)
     end
     _monodromy_decompose_impl!(F_orig, witness_points, L0, base_square, discoveries, conjugation,
         trace_tol, max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed,
-        certify, verify_merges, combinatorial_trace)
+        certify, verify_merges, combinatorial_trace, check_whole, projective)
 end
 
 Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
@@ -765,7 +795,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
     trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, seed::UInt64, certify::Symbol, verify_merges::Symbol,
-    combinatorial_trace::Bool,
+    combinatorial_trace::Bool, check_whole::Bool, projective::Bool = false,
 )
     _, n = size(F_orig)
     ambient_dim(L0) == n || throw(DimensionMismatch(
@@ -773,7 +803,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     _family_decompose_impl!(_LinearSlices(n, codim(L0), L0), F_orig, witness_points,
         _subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
         max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, certify,
-        verify_merges, combinatorial_trace)
+        verify_merges, combinatorial_trace, check_whole, projective)
 end
 
 # Numerical monodromy decomposition of the points `witness_points` on the slice with
@@ -783,7 +813,8 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     p0::Vector{ComplexF64}, @nospecialize(base_square), @nospecialize(discoveries),
     conjugation::Bool, trace_tol::Float64, max_loops_no_progress::Int, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int, seed::UInt64, certify::Symbol,
-    verify_merges::Symbol, combinatorial_trace::Bool,
+    verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = false,
+    projective::Bool = false,
 )
     D = length(witness_points)
     D == 0 && return (; components = Vector{Int}[], verified = Bool[],
@@ -847,6 +878,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         isnothing(base_square) || isnothing(checkpoints) ? nothing : _checkpoint_hash(base_square.system))
     family_key = _slice_key(fam)
     isnothing(family_key) || (mode = (mode..., family_key))
+    projective && (mode = (mode..., :projective_slice_scale))
     (r1, r2), trace_id = _trace_samples(checkpoints, F_orig, W0, (p0, p1, p2),
         mode, seed, eff_workers, trace_tol, checkpoint_revision; mirror = !isnothing(partners)) do
         first = _partition_translate(F_slice, W0, p0, p1, eff_workers)
@@ -896,17 +928,20 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         for (root, mem) in groups
             all(j -> is_ver[j], mem) && continue
             err = _partition_trace_error(primary, mem)
-            if err < trace_tol && length(mem) < D
+            if err < trace_tol && (length(mem) < D || check_whole)
                 err = max(err, _partition_trace_error(second_trace(), mem))
                 # A weakly-passing proper subset (far above DD accuracy ~1e-30) gets a 3rd orientation.
-                if err < trace_tol && err > 1e-18 && length(mem) > 1
+                if err < trace_tol && err > 1e-18 && 1 < length(mem) < D
                     err = max(err, _partition_trace_error(third_trace(), mem))
                 end
             end
             comp_err[root] = err
             if err < trace_tol
-                if length(mem) == 1 && !allow_curved_singleton && max_loops_no_progress > 0 &&
-                        current_loops < min(3, max_loops_no_progress)
+                # With just one supplied point, a weak pass on a nearly flat
+                # curve can persist for every loop. Require the tangent check.
+                weak_singleton = check_whole && D == 1 && err > 1e-18
+                if length(mem) == 1 && (weak_singleton || (!allow_curved_singleton &&
+                        current_loops < min(3, max_loops_no_progress)))
                     idx1 = only(mem)
                     is_lin = get!(linear_proved, idx1) do
                         _slice_is_linear(fam, F_orig, F_slice, p0, W0[idx1], UInt64(seed))
@@ -927,7 +962,9 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     opts_loop = _regular_tracking_options(_PARTITION_OPTIONS)
     loop_workers = _make_monodromy_workers(F_slice, p0, opts_loop, opts_loop, false,
         eff_workers, nothing, false; H_template = H_loop_tmpl, seed = UInt64(seed))
-    b_scale = max(1.0, b_norm, maximum(LinearAlgebra.norm, W0))
+    # A point near the edge of a projective chart can have arbitrarily
+    # large coordinates. Use the base slice offset as in the trace test.
+    b_scale = projective ? b_norm : max(b_norm, maximum(LinearAlgebra.norm, W0))
 
     # Lazily constructed certified verifier for spanning-tree merge edges ("certify the glue").
     cert_built = Ref(false)
@@ -1109,10 +1146,15 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     errs = Float64[is_ver[first(g)] && length(g) < D ?
         max(_partition_trace_error(primary, g), _partition_trace_error(second_trace(), g)) :
         comp_err[uf_find(parent, first(g))] for g in comps]
-    tracked_paths += orientation_paths()
     # A missing path gives NaN. Only a measured defect on the whole
     # sample is evidence for searching beyond the supplied labels.
     whole_trace_error = _partition_trace_error(primary, eachindex(W0))
+    if check_whole && whole_trace_error < trace_tol
+        # A symmetric subset can pass every parallel translation. Report
+        # the tilted defect as well so the caller can recover missing points.
+        whole_trace_error = max(whole_trace_error, _partition_trace_error(second_trace(), eachindex(W0)))
+    end
+    tracked_paths += orientation_paths()
     # Keep the low-level partition on the supplied labels. The geometry
     # caller can validate newly reached points before assigning new labels.
     if !isnothing(discoveries) && length(pool_L.points) > D
@@ -1158,6 +1200,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
     @nospecialize(checkpoints),
     checkpoint_revision::Int,
     seed::UInt64,
+    check_whole::Bool = true,
 )
     D = length(witness_points)
     _, n = size(F_orig)
@@ -1225,7 +1268,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
             # The old trace verdict does not apply to their union.
             all(j -> is_ver[j], mem) && continue
             status, err = _certified_trace_verdict(primary, mem, δ1, δ2, trace_tol)
-            if status === :heuristic_complete && length(mem) < D
+            if status === :heuristic_complete && (length(mem) < D || check_whole)
                 status, err2 = _certified_trace_verdict(second_trace(), mem, δ1, δ2, trace_tol)
                 err = status === :heuristic_complete ? max(err, err2) : err2
             end

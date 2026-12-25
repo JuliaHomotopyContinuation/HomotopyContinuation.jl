@@ -16,8 +16,8 @@ sort(only.(real_solutions(R)))  # [-2.0, 2.0]
 ```
 
 Most HomotopyContinuation.jl v2 scripts run directly with `using HomotopyContinuation`.
-If a script depends on v2 defaults for projective coordinates, singular
-root counts or witness sets, use `import HomotopyContinuation` and `using HomotopyContinuation.HCCompat`.
+As in v2, homogeneous equations define projective varieties. Use `projective = false` for the
+affine cone.
 The [migration guide](hc-migration.md) lists the differences.
 
 ## Browser solver

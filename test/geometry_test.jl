@@ -78,7 +78,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
     @testset "Inputs and evidence" begin
         @var x y p
         @test isempty(components(nid(System([1], [x, y]))))
-        ambient = only(components(nid(System([0], [x, y]))))
+        ambient = only(components(nid(System([0], [x, y]); projective = false)))
         @test dim(ambient) == 2 && degree(ambient) == 1
         @test_throws ArgumentError nid(System([x^2-p], [x], [p]))
         d = nid(System([x^2-p], [x], [p]); target_parameters = [1])
@@ -105,6 +105,42 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test all(x -> any(y -> x ≈ y, back.points), W.points)
         @test membership(W, [1,0]) === :member
         @test membership(W, [0,0]) === :nonmember
+        events = NamedTuple[]
+        observed = sample(W; seed = 12, progress = e -> push!(events, e))
+        @test degree(observed) == degree(V)
+        @test count(e -> e.kind === :start, events) == 1
+        @test first(events).method === :move_slice
+        @test last(events).kind === :finish && last(events).witnesses == 2
+        @test_throws ArgumentError sample(W; progress = true, show_progress = false)
+        empty!(events)
+        HomotopyContinuation._with_progress(e -> push!(events, e), :membership, W.system,
+            nothing; mode = :membership) do
+            sample(W; seed = 12, show_progress = false)
+        end
+        @test [e.kind for e in events] == [:start, :finish]
+        io = IOBuffer()
+        panel = TerminalProgress(io; live = true, color = false, interval = 600)
+        @test membership([[1, 0]], W; show_progress = panel) == [true]
+        @test occursin("Points checked: 1 / 1", String(take!(io)))
+        D = singular_locus(W; seed = 17)
+        @test isempty(D)
+        @test diagnose(D).status === :ok
+        @test occursin("random_seed", sprint(show, MIME"text/plain"(), D))
+        # The isolated singularity (1,1) of the other factor is off x = 0.
+        Fline = System([expand(x * ((x*y - 1)^2 + (x - 1)^2))], [x, y])
+        line = witness_set(Fline, LinearSubspace([0.0 1.0], [0.0]), [[0, 0]])
+        restricted = singular_locus(line; seed = 17, show_progress = false)
+        @test !isempty(witness_supersets(restricted)) && isempty(components(restricted))
+        @test isempty(restricted) && isempty(collect(restricted))
+        @test occursin("0 components", sprint(show, MIME"text/plain"(), restricted))
+
+        # A restriction report has one vector of membership results per component.
+        r = (; stage = :restriction, status = [[:nonmember], [:member, :inconclusive]])
+        partial = NumericalIrreducibleDecomposition(D.system, D.sets, D.components, [r], D.seed)
+        report = diagnose(partial)
+        @test report.status === :partial
+        @test only(report.events).indices == [2]
+        @test occursin("membership_inconclusive", sprint(show, MIME"text/plain"(), partial))
         part = witness_set(W.system, W.slice, W.points[1:1])
         @test membership(part, W.points[2]) === :inconclusive
         @test_throws ArgumentError witness_set(W.system, W.slice, [W.points[1], W.points[1]])
@@ -114,7 +150,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test degree(only(own.sets)) == 2 && dim(only(own.sets)) == 1
         cut = intersect_hypersurface(W, y)
         @test dim(only(cut.sets)) == 0 && degree(only(cut.sets)) == 2
-        V = witness_set(System([y], [x,y]); dim = 1)
+        V = witness_set(System([y], [x,y]); dim = 1, projective = false)
         @test length(intersect_witness_sets(W, V)) == 2
     end
 

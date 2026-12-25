@@ -195,7 +195,7 @@ perform the following steps.
    Process each old set once per equation. Store the input and output sets
    separately or process codimensions in descending order.
 
-One direct *u*-homotopy uses q e paths. v2 divides this operation into
+One direct *u*-homotopy uses q e paths. Both v2 and v3 divide this operation into
 three legs. Count each leg, all rejected trials and any subsequent
 monodromy loops when comparing work. The path savings in the original
 construction do not automatically apply to this implementation.
@@ -207,8 +207,16 @@ continue from the auxiliary slice in a second process.
 [v2.24.1 source](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl)
 has separate functions for `initialize_hypersurfaces`, `intersect_all!`,
 `track_intersection!`, `fill_up!` and `decompose`. After the last trial
-it can continue with the accepted starts and a warning. Make that condition
-a machine-readable partial result in HomotopyContinuation.
+it can continue with the accepted starts and a warning. In v3, check
+`diagnose(D)` for unresolved paths. When two paths reach the same regular
+point, v3 uses the last setting of the solver's strict retry schedule.
+For the first leg, the new endpoints must pass the start check for the
+second leg. If a path fails or a collision persists on any leg, v3 can repeat
+the entire intersection. Singular endpoints and paths to infinity in the
+second leg do not by themselves trigger a restart. The limit is five attempts
+by default. A replacement slice supersedes the earlier attempt. The original reports remain available
+for inspection. A numerical retry has outcome `:numerical`. Only a successful
+path certificate gives the outcome `:certified`.
 
 **Equation order matters.** [Breiding, Theorem 5.1](https://arxiv.org/abs/2608.01966) assumes that every intermediate
 component needed for a reduced final component is itself reduced at the

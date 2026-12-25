@@ -36,7 +36,7 @@ end
 """
     certify_solution(F, x, p, cache, index = 1, check_real = true; kwargs...)
 
-Return one [`Certificate`](@ref) for the candidate `x`. Set `check_real` to
+Return one [`SolutionCertificate`](@ref) for the candidate `x`. Set `check_real` to
 false to skip the reality test. A true value still requires a real system
 and real parameters. Set `refine_solution = false` to skip initial Newton
 refinement. HomotopyContinuation retains the proof boxes for every successful certificate.
@@ -54,5 +54,5 @@ function certify_solution(F::_CertificationSystem, x::AbstractVector,
     isnothing(p) || Base.require_one_based_indexing(p)
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     real_system = check_real && is_real_cert_system(f, p)
-    certify_endpoint!(cache, x, p, Int(index); level, max_precision, refine_solution, real_system)
+    _with_candidate(certify_endpoint!(cache, x, p, Int(index); level, max_precision, refine_solution, real_system), x)
 end

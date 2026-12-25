@@ -1,18 +1,20 @@
 # Exact structural multivariate Horner factoring & IR selection before InstructionSequence lowering.
 
 function horner_factor_expressions(exprs::Vector{Expression}, vars::AbstractVector{Variable})
-    out = Vector{Expression}(undef, length(exprs))
-    changed = false
-    # All rows have the same preferred variables. Reuse shared subexpressions
-    # and avoid constructing a new preference set for every Jacobian entry.
+    rows, _, changed = _horner_rows(exprs, vars, nothing)
+    (rows, changed)
+end
+
+# Equations and definitions can use the same subexpressions. Factor each
+# node once, with the same preferred variables for the whole system.
+function _horner_rows(exprs, vars, defs)
     prefer = Set{Int32}(v.expr_id for v in vars)
+    isnothing(defs) || foreach(d -> push!(prefer, first(d).expr_id), defs)
     memo = Dict{Int32,Expression}()
-    for i in eachindex(exprs)
-        fe = _horner_dag!(memo, exprs[i].id, prefer)
-        out[i] = fe
-        changed |= (fe.id != exprs[i].id)
-    end
-    (out, changed)
+    rows = Expression[_horner_dag!(memo, e.id, prefer) for e in exprs]
+    hdefs = isnothing(defs) ? nothing : Pair{Variable,Expression}[
+        lhs => _horner_dag!(memo, rhs.id, prefer) for (lhs, rhs) in defs]
+    (rows, hdefs, rows != exprs || hdefs != defs)
 end
 
 function _best_ir(
@@ -24,18 +26,7 @@ function _best_ir(
 )
     with_arena() do
         ir_raw = intermediate_representation(exprs; output_dim, defs, optimize_products)
-        pref = isempty(defs) ? vars : vcat(vars, Variable[first(d) for d in defs])
-        hexprs, changed = horner_factor_expressions(exprs, pref)
-        hdefs = defs
-        if !isempty(defs)
-            hd = Vector{Pair{Variable,Expression}}(undef, length(defs))
-            for (i, (lhs, rhs)) in enumerate(defs)
-                hr = horner(rhs, pref)
-                hd[i] = lhs => hr
-                changed |= (hr.id != rhs.id)
-            end
-            hdefs = hd
-        end
+        hexprs, hdefs, changed = _horner_rows(exprs, vars, defs)
         changed || return ir_raw
         ir_h = intermediate_representation(hexprs; output_dim, defs = hdefs, optimize_products)
         length(ir_h) < length(ir_raw) ? ir_h : ir_raw

@@ -2,9 +2,7 @@
 # Partition Discovery, Haar Bombieri-Weyl Linear-Product Start System (Zero-Safe
 # Prefix-Suffix + 8-Wide SIMD + ∏ ℙ^{m_g} Charts), and Block-Factorized Start Iterator.
 
-export MultiHomogeneousHomotopy, MultiHomogeneousStartSolutionsIterator,
-    LinearProductStartSystem, multihomogeneous_bezout_number,
-    multihomogeneous_start_system
+export multihomogeneous_bezout_number
 
 ##############################################################################
 # 1. Exact Multidegree Matrix (Support-Based & Unexpanded DAG Fallback)

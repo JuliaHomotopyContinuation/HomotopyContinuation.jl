@@ -89,7 +89,7 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         # The source system of `circle` contains both circles. The other one is filtered out.
         cut = slice_pseudo_witness(circle, x - y, [x, y]; seed = 5)
         @test length(cut.components) == 2 && isempty(cut.unresolved)
-        Wl = witness_set(System([x - y], [x, y, z]); dim = 2, seed = 6)
+        Wl = witness_set(System([x - y], [x, y, z]); dim = 2, projective = false, seed = 6)
         line = pseudo_witness_set(Wl, [x, y]; seed = 7)
         @test sum(degree, intersect_witness_sets(circle, line; seed = 8)) == 2
         @test sum(degree, diagonal_intersection(circle, line; seed = 9)) == 2

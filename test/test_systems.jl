@@ -727,7 +727,7 @@ function six_revolute()
 end
 
 
-function fano_quintic()
+function fano_quintic(; with_parameters = false)
     q₀ = Complex{Float64}[
         0.3836468979754316+0.48294854343585913im,
         -0.3997845927222694-0.1872020963239582im,
@@ -855,7 +855,6 @@ function fano_quintic()
         -0.4513212474271783-1.0674194728486397im,
         -0.40897512850909873+0.054576738818524116im,
     ]
-    gamma = 0.63 - 0.52im
 
     n = 4
     @var x[1:n]
@@ -866,7 +865,8 @@ function fano_quintic()
     @var a[1:n-1] b[1:n-1] t
     L = [a; 1] .* t + [b; 0]
     FcapL = last(ModelKit.exponents_coefficients(subs(F, x => L), [t]))
-    System(ModelKit.horner.(FcapL), [a; b], q)
+    system = System(ModelKit.horner.(FcapL), [a; b], q)
+    with_parameters ? (system, q₀) : system
 end
 
 

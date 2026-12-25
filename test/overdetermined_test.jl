@@ -1,3 +1,4 @@
+using HomotopyContinuation: retarget_subspaces!, SquaredSystem
 @testset "Overdetermined Systems, Subspaces & Geodesic Monodromy (WP-OD1..OD5)" begin
 
     # ------------------------------------------------------------------
@@ -225,6 +226,18 @@
         g_tiny = HomotopyContinuation.grassmannian_svd(U_base, U_pert)
         @test abs(maximum(g_tiny.Θ) - θ_tiny) / θ_tiny < 1e-3
 
+        # Two different angles whose cosines both round to one.
+        V_close = intrinsic_subspace(Matrix{Float64}(I, 4, 2))
+        W_close = intrinsic_subspace([I(2); 1e-9 .* [5 5; 1 -1]])
+        g_close = geodesic(V_close, W_close)
+        @test norm(W_close.A * g_close(1).Y) < 1e-14
+        @test g_close.svd.Θ ≈ atan.(sqrt(2) * 1e-9 .* [1, 5]) atol = 1e-15
+        @var xc[1:4]
+        F_close = System([xc[1] - 1, xc[2] - 2]; variables = xc)
+        H_close = IntrinsicSubspaceHomotopy(F_close, V_close, W_close; complex_twist = :none)
+        frame = H_close.Q_cos * Diagonal(cos.(H_close.Θ)) + H_close.Q_sin * Diagonal(sin.(H_close.Θ))
+        @test norm(frame - H_close.γ_start) < 1e-14
+
         # 3c. Real pair complex unitary twist escapes Gr_R(k, n) while keeping endpoints exact
         V_real = LinearSubspace(Matrix(qr(randn(rng, 5, 2)).Q)', randn(rng, 2))
         W_real = LinearSubspace(Matrix(qr(randn(rng, 5, 2)).Q)', randn(rng, 2))
@@ -269,6 +282,9 @@
         @test length(solutions(R_ext)) == 16 && count(is_certified, R_ext.certification.certificates) == 16
         @test length(solutions(R_int)) == 16 && count(is_certified, R_int.certification.certificates) == 16
         @test length(solutions(R_prj)) == 16 && count(is_certified, R_prj.certification.certificates) == 16
+        for R in (R_ext, R_int, R_prj)
+            @test all(r -> start_solution(r) == starts_16[path_number(r)], path_results(R))
+        end
         # Verify all three formulations find the exact same 16 target points
         sols_ext = solutions(R_ext)
         for s in solutions(R_int)
@@ -323,17 +339,22 @@
         @var t0 t1 t2 t3
         F_tc = System([t0*t2 - t1^2, t1*t3 - t2^2, t0*t3 - t1*t2];
             variables = [t0, t1, t2, t3])
-        R_tc = monodromy_solve(F_tc; dim = 2, workers = 1, seed = 1)
+        R_tc = monodromy_solve(F_tc; dim = 2, projective = false, workers = 1, seed = 1)
         @test nsolutions(R_tc) == 3
         @test is_complete(R_tc)
         @test trace_error(R_tc) < 1e-12
         @test count(is_certified, certification(R_tc).certificates) == 3
+        # The projective curve has dimension 1
+        @test nsolutions(monodromy_solve(F_tc; dim = 1, workers = 1, seed = 1)) == 3
         # Downstream geodesic specialization solve(R_tc, L_new)
         L_tc_new = rand_subspace(4; codim = 2, rng = Random.Xoshiro(99))
         @test isnothing(solve(R_tc, L_tc_new; workers = 1).certification)
         S_tc = solve(R_tc, L_tc_new; workers = 1, certify = :full)
         @test length(solutions(S_tc)) == 3
         @test count(is_certified, S_tc.certification.certificates) == 3
+        # Certification on the exact slice can resolve uncertainty in intrinsic coordinates.
+        @test ndistinct_certified(S_tc.certification) == 3
+        @test isempty(S_tc.unsure)
 
         # 4d. Homogeneous overdetermined Grassmannian Gr(2, 6) in P^14 (15 Plucker quadrics, dim 9, deg 14)
         @var g[1:15]
@@ -347,7 +368,7 @@
             c_*o_ - d_*n_ + e_*m_, f_*m_ - g_*k_ + h_*j_, f_*n_ - g_*l_ + i2*j_,
             f_*o_ - h_*l_ + i2*k_, g_*o_ - h_*n_ + i2*m_, j_*o_ - k_*n_ + l_*m_,
         ]; variables = g)
-        R_gr26 = monodromy_solve(F_gr26; dim = 9, workers = 1, seed = 1)
+        R_gr26 = monodromy_solve(F_gr26; dim = 9, projective = false, workers = 1, seed = 1)
         @test nsolutions(R_gr26) == 14
         @test is_complete(R_gr26)
         @test trace_error(R_gr26) < 1e-12

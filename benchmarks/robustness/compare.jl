@@ -108,7 +108,7 @@ function compare_case(summary, details, d, ref, trials)
     ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
     verified = validate_reference(ws, d, ref.ids, ref)
     proof = Dict(zip(ref.ids, ref.paths))
-    base = Dict{Int,PathRecord}()
+    base = Dict{Int,PathResult}()
     for v in trials
         R = run_trial(d, v)
         complete = is_complete(R)

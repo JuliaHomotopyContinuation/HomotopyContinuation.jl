@@ -446,7 +446,7 @@ function _param_pullback_slice_rows(π::AbstractProjectionMap, d::Int, vars::Vec
     end
 end
 
-# Interval-arithmetic projection of an upstairs certified box `c::Certificate` -> `(box::Vector{CDisk}, ok::Bool)`.
+# Interval-arithmetic projection of an upstairs certified box `c::SolutionCertificate` -> `(box::Vector{CDisk}, ok::Bool)`.
 # For `RationalMap`, `ok == false` if any denominator enclosure contains 0 (potential pole).
 function _acb_vec_to_cballs(V::AcbRefVector)
     m = length(V)
@@ -466,7 +466,7 @@ function _acb_vec_to_cballs(V::AcbRefVector)
     out
 end
 
-function _project_cert_box(π::LinearProjection, c::Certificate; prec::Int = 192)
+function _project_cert_box(π::LinearProjection, c::SolutionCertificate; prec::Int = 192)
     is_certified(c) || return nothing, false
     n = source_dim(π)
     m = target_dim(π)
@@ -491,7 +491,7 @@ function _project_cert_box(π::LinearProjection, c::Certificate; prec::Int = 192
     _acb_vec_to_cballs(Y), true
 end
 
-function _project_cert_box(π::PolynomialMap, c::Certificate;
+function _project_cert_box(π::PolynomialMap, c::SolutionCertificate;
         interp_acb = nothing, prec::Int = 192)
     is_certified(c) || return nothing, false
     n = source_dim(π)
@@ -508,7 +508,7 @@ function _project_cert_box(π::PolynomialMap, c::Certificate;
     _acb_vec_to_cballs(Y), true
 end
 
-function _project_cert_box(π::RationalMap, c::Certificate;
+function _project_cert_box(π::RationalMap, c::SolutionCertificate;
         num_acb = nothing, den_acb = nothing, prec::Int = 192)
     is_certified(c) || return nothing, false
     n = source_dim(π)
@@ -534,7 +534,7 @@ function _project_cert_box(π::RationalMap, c::Certificate;
     _acb_vec_to_cballs(Y), true
 end
 
-function _project_cert_boxes(π::AbstractProjectionMap, certs::AbstractVector{Certificate};
+function _project_cert_boxes(π::AbstractProjectionMap, certs::AbstractVector{SolutionCertificate};
         prec::Int = 192, workers::Int = 1)
     K = length(certs)
     boxes = Vector{Union{Nothing,Vector{CDisk}}}(undef, K)
@@ -818,10 +818,10 @@ end
     ProjectedDecomposition
 
 Collection of `PseudoWitnessSet`s obtained by projecting a reducible or
-mixed-dimension `NumericalDecomposition` under a map `π`.
+mixed-dimension `NumericalIrreducibleDecomposition` under a map `π`.
 """
 struct ProjectedDecomposition
-    source::NumericalDecomposition
+    source::NumericalIrreducibleDecomposition
     map::AbstractProjectionMap
     components::Vector{PseudoWitnessSet}
     pruned::Vector{NamedTuple}
@@ -984,6 +984,7 @@ function _image_dimension_impl(F, map, points::AbstractVector;
 end
 
 function image_dimension(W::WitnessSet, map; kwargs...)
+    _require_affine(W, "image_dimension")
     image_dimension(W.support, map, W.points; expected_source_dim = dim(W), kwargs...)
 end
 
@@ -997,7 +998,7 @@ function _group_projected_points(π::AbstractProjectionMap,
         upstairs::Vector{_Point},
         upstairs_dd::Vector{Vector{ComplexDF64}},
         dd_converged::AbstractVector{Bool},
-        certs::Union{Nothing,Vector{Certificate}};
+        certs::Union{Nothing,Vector{SolutionCertificate}};
         tol::Real = 1e-8, workers::Int = 1)
     K = length(upstairs)
     K == 0 && return _Point[], Vector{_Point}[], Vector{Int}[],
@@ -1205,10 +1206,10 @@ function _projected_trace_on_param_system(F_param::InterpretedSystem, π::Abstra
             base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, sc)
             r1 = _trace_translate(F_param, reps, p0, p1, workers, :default)
             tracked += N
-            all(is_success, r1) || continue
+            all(is_nonsingular, r1) || continue
             r2 = _trace_translate(F_param, reps, p0, p2, workers, :default)
             tracked += N
-            all(is_success, r2) || continue
+            all(is_nonsingular, r2) || continue
 
             x1_raw = _Point[r.x for r in r1]
             x2_raw = _Point[r.x for r in r2]
@@ -1329,10 +1330,10 @@ function _fiber_trace_test_impl(PW::PseudoWitnessSet;
                 _, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, sc)
                 r1 = _trace_translate(F_param, pts, p0, p1, workers, :default)
                 tracked += length(pts)
-                all(is_success, r1) || continue
+                all(is_nonsingular, r1) || continue
                 r2 = _trace_translate(F_param, pts, p0, p2, workers, :default)
                 tracked += length(pts)
-                all(is_success, r2) || continue
+                all(is_nonsingular, r2) || continue
                 x1_dd = polish_dd ? _refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers) :
                     [ComplexDF64.(r.x) for r in r1]
                 x2_dd = polish_dd ? _refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers) :
@@ -1503,10 +1504,10 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
         F_full_interp = InterpretedSystem(S_full)
         F_track_interp = track_support === W.support ? F_full_interp : InterpretedSystem(S_track)
         for (i, r) in enumerate(R.records)
-            if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+            if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
                 push!(raw_pts, r.x)
                 push!(raw_indices, i)
-            elseif is_success(r)
+            elseif is_nonsingular(r)
                 # Forward track succeeded, but reverse check failed or mismatched -> suspicious
                 n_susp += 1
                 push!(handles, _record_replay_handle(attempt, :pseudo_specialize, d, nothing, i,
@@ -1555,7 +1556,7 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
 
         cert_sys = (was_overdet && !certify_overdetermined) ? S_sq : S_track
         C_up = isempty(kept_pts) ?
-            CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+            CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
             certify(cert_sys, kept_pts; workers)
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
         n_susp += length(unres_ids) + length(dup_ids)
@@ -1674,7 +1675,7 @@ function _align_seeds_to_fiber_slice(support::System, π::AbstractProjectionMap,
         H = ParameterHomotopy(F_f, p_start, p_end)
         R = solve(H, [x]; targets = :regular, certify = :none, verify = :none,
             workers, progress = nothing)
-        if length(R.records) == 1 && is_success(R.records[1])
+        if length(R.records) == 1 && is_nonsingular(R.records[1])
             push!(aligned, R.records[1].x)
         end
     end
@@ -1817,7 +1818,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
                 targets = :regular, certify = :none, verify = :none, endgame = nothing,
                 workers, progress = nothing)
             total_tracked_all += length(cur_reps)
-            moved = _Point[r.x for r in R_move.records if is_success(r)]
+            moved = _Point[r.x for r in R_move.records if is_nonsingular(r)]
             if !isempty(moved)
                 L_im = L_im_new
                 p0 = p_new
@@ -1901,7 +1902,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
             succeeded = 0
             for (k, r) in enumerate(R.records)
                 s_idx = src_indices[k]
-                if !is_success(r)
+                if !is_nonsingular(r)
                     loop_failures += 1
                     fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                     continue
@@ -2111,8 +2112,8 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
         rep_pts = _Point[first(g) for g in single_lifts]
 
         # Run remaining DD projected trace orientation(s)
-        _progress(:pw_stage; stage = :trace, count = length(rep_pts), paths = total_tracked_all)
         tr = if do_trace && !isempty(rep_pts)
+            _progress(:pw_stage; stage = :trace, count = length(rep_pts), paths = total_tracked_all)
             if !isnothing(early_trace) && early_trace_node == chosen_node && length(rep_pts) == early_trace_n
                 rem_orient = max(0, trace_orientations - 1)
                 if rem_orient == 0
@@ -2197,8 +2198,10 @@ Base.@nospecializeinfer function pseudo_witness_set(W::WitnessSet, @nospecialize
         certify_overdetermined::Bool = false,
         max_loops_no_progress::Int = 4, max_loops::Int = 200,
         max_points::Int = 100_000, max_attempts::Int = 4,
-        @nospecialize(progress = nothing),
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+    progress = _progress_option(progress, show_progress)
+    _require_affine(W, "pseudo_witness_set")
     _pseudo_witness_from_witness_entry(W, map, method, UInt64(seed), Float64(tol), workers,
         do_trace, trace_orientations, Float64(trace_tol), retry, certify_overdetermined,
         max_loops_no_progress, max_loops, max_points, max_attempts, progress, checkpoints,
@@ -2246,7 +2249,8 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(F::Union{Nothi
         max_attempts::Int = 4, do_trace::Bool = true,
         trace_orientations::Int = 2, trace_tol::Real = 1e-8,
         tol::Real = 1e-8, certify_overdetermined::Bool = false,
-        @nospecialize(progress = nothing))
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
+    progress = _progress_option(progress, show_progress)
     _pseudo_witness_from_system_entry(F, map, seed_point, seed_points, target_parameters,
         UInt64(seed), workers, max_loops_no_progress, max_loops, max_points, max_attempts,
         do_trace, trace_orientations, Float64(trace_tol), Float64(tol),
@@ -2290,7 +2294,7 @@ Base.@nospecializeinfer @noinline function _pseudo_witness_from_system_entry(
             end
             _Point[x0]
         else
-            D = nid(sys; seed = rand(rng, UInt64), workers)
+            D = nid(sys; projective = false, seed = rand(rng, UInt64), workers)
             comps = components(D)
             isempty(comps) && throw(ArgumentError("source variety V(F) is empty"))
             length(comps) == 1 || throw(ArgumentError(
@@ -2315,7 +2319,8 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractPr
         max_attempts::Int = 4, do_trace::Bool = true,
         trace_orientations::Int = 2, trace_tol::Real = 1e-8,
         tol::Real = 1e-8, certify_overdetermined::Bool = false,
-        @nospecialize(progress = nothing))
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
+    progress = _progress_option(progress, show_progress)
     _pseudo_witness_from_system_entry(nothing, π, seed_point, seed_points, target_parameters,
         UInt64(seed), workers, max_loops_no_progress, max_loops, max_points, max_attempts,
         do_trace, trace_orientations, Float64(trace_tol), Float64(tol),
@@ -2323,12 +2328,12 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractPr
 end
 
 """
-    project_decomposition(D::NumericalDecomposition, map; seed=0, threading=true, method=:auto, prune=false, ...)
+    project_decomposition(D::NumericalIrreducibleDecomposition, map; seed=0, threading=true, method=:auto, prune=false, ...)
 
-Project every irreducible component of a `NumericalDecomposition` under `map`, supporting
+Project every irreducible component of a `NumericalIrreducibleDecomposition` under `map`, supporting
 reducible and mixed-image-dimension varieties.
 """
-Base.@nospecializeinfer function project_decomposition(D::NumericalDecomposition,
+Base.@nospecializeinfer function project_decomposition(D::NumericalIrreducibleDecomposition,
         @nospecialize(map); seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading), method::Symbol = :auto,
         do_trace::Bool = true, trace_orientations::Int = 2,
@@ -2336,15 +2341,17 @@ Base.@nospecializeinfer function project_decomposition(D::NumericalDecomposition
         prune::Bool = false, certify_overdetermined::Bool = false,
         max_loops_no_progress::Int = 4, max_loops::Int = 200,
         max_points::Int = 100_000, max_attempts::Int = 4,
-        @nospecialize(progress = nothing), @nospecialize(checkpoints = nothing),
-        checkpoint_revision::Int = 1)
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
+        @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
+    progress = _progress_option(progress, show_progress)
+    _require_affine(D, "project_decomposition")
     _project_decomposition_impl(D, map, UInt64(seed), workers, method, do_trace,
         trace_orientations, Float64(trace_tol), Float64(tol), retry, prune,
         certify_overdetermined, max_loops_no_progress, max_loops, max_points, max_attempts,
         progress, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _project_decomposition_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _project_decomposition_impl(D::NumericalIrreducibleDecomposition,
         @nospecialize(map), seed::UInt64, workers::Int, method::Symbol, do_trace::Bool,
         trace_orientations::Int, trace_tol::Float64, tol::Float64, retry::Bool, prune::Bool,
         certify_overdetermined::Bool, max_loops_no_progress::Int, max_loops::Int,
@@ -2602,9 +2609,9 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
                 R = solve(ParameterHomotopy(F_param, p0, p1), reps;
                     targets = :regular, certify = :none, verify = :all,
                     workers, progress = nothing)
-                moved = _Point[r.x for r in R.records if is_success(r) && r.reverse ∉ (:mismatch, :failed)]
+                moved = _Point[r.x for r in R.records if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)]
                 S_new = _specialize_parameters(S_param, p1)
-                C_new = isempty(moved) ? CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+                C_new = isempty(moved) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
                     certify(S_new, moved; workers)
                 keep_ids, _, _ = _dedup_certified_indices(C_new)
                 ref_new = _refine_dd_batch(F_param, moved[keep_ids], ComplexDF64.(p1), workers)
@@ -2726,11 +2733,18 @@ function _fmt_sci(x::Float64)
 end
 
 function _finish_pseudo_witness_progress(PW::PseudoWitnessSet)
-    tr_str = PW.trace_status === :heuristic_complete ?
-        "trace $(_fmt_sci(PW.trace_error))" : string(PW.trace_status)
+    tr_str = PW.trace_status === :heuristic_complete ? "passed (numerical)" :
+        PW.trace_status === :untested ? "not run" : _label(PW.trace_status)
+    if PW.trace_status in (:heuristic_complete, :failed) && isfinite(PW.trace_error)
+        tr_str *= "   error $(_fmt_sci(PW.trace_error))"
+    end
+    C = _witness_certificates(PW)
     _progress(:finish; degree = degree(PW), image_dim = image_dim(PW),
         fiber_dim = fiber_dim(PW), trace_status = PW.trace_status,
-        trace_error = PW.trace_error, trace_label = tr_str,
+        trace_error = PW.trace_error, trace_label = "Trace test: " * tr_str,
+        certified_lifts = isnothing(C) ? nothing : ncertified(C),
+        lift_count = isnothing(C) ? nothing : length(certificates(C)),
+        square_subsystem = !isnothing(PW.square),
         coverage = PW.coverage)
     PW
 end
@@ -2759,10 +2773,15 @@ function _update_pseudo_witness_panel!(p::_ProgressPanel, e, width::Int)
     elseif k === :finish
         p.stage = "done"
         p.layer = p.activity = p.detail = p.preview = ""
-        p.warning = e.coverage === :partial
+        p.warning = e.coverage === :partial || e.trace_status in (:failed, :untested)
         empty!(p.completed)
-        push!(p.completed, "image dim $(e.image_dim)   fiber dim $(e.fiber_dim)   $(e.trace_label)")
-        p.summary = (p.warning ? "PARTIAL   " : "COMPLETE   ") * "degree $(e.degree)"
+        push!(p.completed, "Image dimension: $(e.image_dim)   Fiber dimension: $(e.fiber_dim)")
+        push!(p.completed, "Degree found: $(e.degree)" * (e.coverage === :partial ? " (partial)" : ""))
+        if !isnothing(e.certified_lifts)
+            scope = e.square_subsystem ? " (square subsystem)" : ""
+            push!(p.completed, "Certified lifts$scope: $(e.certified_lifts) of $(e.lift_count)")
+        end
+        p.summary = e.trace_label
         return join([p.completed; p.summary], "   ")
     end
     ""

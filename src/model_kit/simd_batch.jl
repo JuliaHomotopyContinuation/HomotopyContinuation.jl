@@ -1,5 +1,5 @@
 # Cross-path SIMD complex value type for W-wide batched Float64 evaluation and Taylor
-# series. Stored as split real/imaginary NTuples (64 bytes for W = 4, 128 bytes for W = 8)
+# series. Stored as split real/imaginary NTuples (16 bytes per lane)
 # so LLVM lowers elementwise muladd/add/mul to native NEON/AVX2 vector instructions with
 # zero external dependencies and zero per-system LLVM compilation cost.
 
@@ -8,8 +8,9 @@ struct ComplexVec{W}
     i::NTuple{W,Float64}
 end
 
-const ComplexVec8 = ComplexVec{8}
+const ComplexVec2 = ComplexVec{2}
 const ComplexVec4 = ComplexVec{4}
+const ComplexVec8 = ComplexVec{8}
 
 @inline ComplexVec{W}(z::ComplexF64) where {W} =
     ComplexVec{W}(ntuple(_ -> real(z), Val(W)), ntuple(_ -> imag(z), Val(W)))

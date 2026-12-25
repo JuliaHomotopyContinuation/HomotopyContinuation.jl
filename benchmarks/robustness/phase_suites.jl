@@ -1,3 +1,4 @@
+using HomotopyContinuation: set_scale!
 # The analytic sign is the reference, even if both endpoints are certified
 # and a reverse pass returns to the start. See phase_folds.jl and golden.tsv.
 function run_S13(opts)

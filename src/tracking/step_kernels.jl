@@ -103,12 +103,12 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
     valid && reuse_at && _is_solver_homotopy(H) && _is_param_homotopy(H)
 
 function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
-        have_dd_residual::Bool = false)
+        have_dd_residual::Bool = false, float_residual::Vector{ComplexF64} = T.u)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
     rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_newton_update!)(T, x, r, st, reuse_at)::Bool
     H, S = T.homotopy, T.seg
-    _homotopy_eval_and_jac!(T.u, T.U, H, S, x, r, nothing, reuse_at)
+    _homotopy_eval_and_jac!(float_residual, T.U, H, S, x, r, nothing, reuse_at)
     if rung == F64_DD_RESIDUAL
         # the same Float64 point x, evaluated without residual rounding error
         B = dd_res_buffer(T)
@@ -642,26 +642,37 @@ function path_series(T::Tracker, x, r; h = nothing)
 end
 
 """
-    track(T::Tracker, x₀; from = 1.0, to = 0.0) -> PathResult
+    track(T::Tracker, x₀; from = 1.0, to = 0.0) -> TrackerResult
 
-Track the solution `x₀` of `H(x, 0) = 0` to `t = 1`.
+Track a solution of a symbolic homotopy from `t = 1` to `t = 0`. A parameter
+homotopy moves from the start parameters to the target parameters. If the
+start fails the numerical check, [`is_invalid_startvalue`](@ref) returns `true`.
 
 With `from`/`to`, track between two values of the remaining time `c` (`c = 1 - t` on
 the whole path, parameters `q + c (p - q)` on the line, `qᵢ exp(c Lᵢ)` on the geometric
 path): `x₀` solves the system at `c = from` and the path
 is followed along the straight chord from `from` to `to` in the complex `c`-plane (both
-may be complex, e.g. arcs of a Cauchy loop). `PathResult.t` is then the fraction of the
+may be complex, e.g. arcs of a Cauchy loop). `TrackerResult.t` is then the fraction of the
 chord covered (1 on success). `track(T, x₀)` is the whole line, as before.
 """
 function track(T::Tracker, @nospecialize(x₀::AbstractVector);
         @nospecialize(from::Number = 1.0), @nospecialize(to::Number = 0.0))
+    _check_start(x₀, length(T.x̂))
+    T.current = _track_segment(T, x₀; from, to, check_start = true)
+end
+
+# Internal segments start at a previously tracked point or a generated start.
+# The solve entry point checks supplied starts before dispatching to workers.
+function _track_segment(T::Tracker, @nospecialize(x₀::AbstractVector);
+        @nospecialize(from::Number = 1.0), @nospecialize(to::Number = 0.0),
+        check_start::Bool = false)
     from == to && throw(ArgumentError("`from` and `to` must differ"))
     if from isa Real && to isa Real
         set_segment!(T.seg, T.homotopy, Float64(from), Float64(to))
     else
         set_segment!(T.seg, T.homotopy, ComplexF64(from), ComplexF64(to))
     end
-    track_line(T, x₀)::PathResult
+    track_line(T, x₀; check_start)::TrackerResult
 end
 
 # Lower bound of the relative condition number ‖J̃⁻¹‖ (J̃ = J·diag(w)) from the Newton
@@ -786,7 +797,12 @@ end
         det_hard = false, det_early_ok = true)
     tol = opts.newton_tol
     isfinite(nrm) || return (:reject, NaN)
-    nrm <= tol && return (det_hard ? :reject : :accept, NaN)
+    if nrm <= tol
+        det_hard && return (:reject, NaN)
+        # Absolute convergence does not erase the measured contraction.
+        Θ = k > 1 && 0.0 < prev < Inf ? nrm / prev : NaN
+        return (:accept, Θ)
+    end
     k > 1 || return (:continue, NaN)
     Θ = nrm / prev
     Θ < opts.max_contraction || return (:reject, Θ)
@@ -799,6 +815,14 @@ end
         det_early_ok && return (:accept, Θ)
     end
     (:continue, Θ)
+end
+
+# The correction ratio measures convergence at a fixed parameter. When the
+# absolute tolerance already suffices, it cannot justify a longer predictor
+# step or a precision change if a subsequent check rejects the point.
+@inline function _record_contraction!(st, nrm, Θ, opts)
+    st.last_contraction = Θ
+    nrm <= opts.newton_tol ? NaN : Θ
 end
 
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:

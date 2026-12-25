@@ -1,6 +1,6 @@
 
 # the record's verdict from an endgame result
-function set_verdict!(rec::PathRecord, res::EndgameResult)
+function set_verdict!(rec::PathResult, res::EndgameResult)
     rec.endgame, rec.kind, rec.winding, rec.x, rec.x_ext =
         res, res.kind, res.winding, res.x, res.x_ext
     rec.status = res.kind === :regular ? :success :
@@ -30,11 +30,11 @@ Base.@nospecializeinfer @noinline function _make_endgame_workers(@nospecialize(H
 end
 
 Base.@nospecializeinfer @noinline function _checkpoint_endgames_run!(@nospecialize(batches),
-        @nospecialize(Hs), @nospecialize(Es), records::Vector{PathRecord},
+        @nospecialize(Hs), @nospecialize(Es), records::Vector{PathResult},
         boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         ok_idx::Vector{Int}, @nospecialize(options), s_eg::Vector{Float64},
         eo::EndgameOptions, certify::Symbol, r_e::Float64,
-        certs::Union{Nothing,Vector{Union{Nothing,Certificate}}},
+        certs::Union{Nothing,Vector{Union{Nothing,SolutionCertificate}}},
         Ws_ref::Union{Nothing,Base.RefValue{Any}},
         scratch::Base.RefValue{Union{Nothing,Vector{Any}}})
     _checkpoint_endgames!(batches, Hs[1], records, certs, ok_idx, options, s_eg, eo, certify) do ids
@@ -46,10 +46,10 @@ end
 # boundary, then the checks of the set (doubtful singular clusters, clusters that are not
 # complete cycles, regular endpoints that coincide). Returns the singular clusters and the
 # conflicts, unsure and paired records of the regular endpoints.
-Base.@nospecializeinfer function endgame_stage!(records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(starts),
+Base.@nospecializeinfer function endgame_stage!(records::Vector{PathResult}, @nospecialize(Hs), @nospecialize(starts),
         @nospecialize(options::TrackerOptions), @nospecialize(retrack), eo::EndgameOptions, r_e::Float64,
         rtol::Float64, certify::Symbol = :none,
-        certs::Union{Nothing,Vector{Union{Nothing,Certificate}}} = nothing;
+        certs::Union{Nothing,Vector{Union{Nothing,SolutionCertificate}}} = nothing;
         scale::Union{Nothing,Vector{Float64}} = nothing,
         Ws_ref::Union{Nothing,Base.RefValue{Any}} = nothing,
         deflation::DeflationOptions = DeflationOptions(),
@@ -60,7 +60,7 @@ Base.@nospecializeinfer function endgame_stage!(records::Vector{PathRecord}, @no
         scale, Ws_ref, deflation, Es_pool, chart_templates_pool, dup_caches, batches)
 end
 
-Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(records::Vector{PathResult},
         @nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
         @nospecialize(retrack), eo::EndgameOptions, r_e::Float64, rtol::Float64,
         certify::Symbol, @nospecialize(s_eg), @nospecialize(chart_templates),
@@ -91,10 +91,10 @@ Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(records::
     sclusters, conflicts, unsure, paired
 end
 
-Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{PathResult},
         @nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
         @nospecialize(retrack), eo::EndgameOptions, r_e::Float64, rtol::Float64,
-        certify::Symbol, @nospecialize(certs::Union{Nothing,Vector{Union{Nothing,Certificate}}}),
+        certify::Symbol, @nospecialize(certs::Union{Nothing,Vector{Union{Nothing,SolutionCertificate}}}),
         @nospecialize(scale::Union{Nothing,Vector{Float64}}),
         @nospecialize(Ws_ref::Union{Nothing,Base.RefValue{Any}}),
         deflation::DeflationOptions, @nospecialize(Es_pool),
@@ -102,7 +102,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
         @nospecialize(dup_caches), @nospecialize(batches))
     if iszero(eo.max_total_cost)
         for rec in records
-            if is_success(rec)
+            if is_nonsingular(rec)
                 set_verdict!(rec, EndgameResult(:failed, rec.x, 0, Inf, NaN, r_e, 0, :budget_exhausted))
             else
                 rec.kind = :failed
@@ -139,7 +139,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
     sizehint!(ok_idx, length(records))
     for i in eachindex(records)
         rec = records[i]
-        if is_success(rec)
+        if is_nonsingular(rec)
             boundary[rec.start] = copy(rec.x)
             boundary_ext[rec.start] = rec.x_ext
             push!(ok_idx, i)
@@ -244,7 +244,7 @@ end
 
 # A trial must have a distinct certified root. Decline both candidates if two
 # trials overlap, so scheduling or the order of the starts cannot choose an owner.
-Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records::Vector{PathResult},
         @nospecialize(Es), boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         r_e::Float64, @nospecialize(opts), @nospecialize(certs))
     E = first(Es)
@@ -269,7 +269,7 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
         (Ew, T)
     end
     params = slice_params_ext(H, r_e)
-    trials = Vector{Union{Nothing,Tuple{PathResult,Certificate}}}(nothing, length(ids))
+    trials = Vector{Union{Nothing,Tuple{TrackerResult,SolutionCertificate}}}(nothing, length(ids))
     each_path(work, length(ids)) do (Ew, T), j
         i = ids[j]
         x = boundary_ext[i] === nothing ? boundary[i] : boundary_ext[i]
@@ -283,11 +283,11 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
     # Some regular paths only get a certificate in the final solve pass.
     # Check them now. The duplicate detector can also refine Float64 points
     # in place. If a point left its uniqueness box, check both enclosures.
-    owners = Certificate[]
+    owners = SolutionCertificate[]
     uncertified_owners = Vector{ComplexF64}[]
-    pending = Pair{Int,Certificate}[]
+    pending = Pair{Int,SolutionCertificate}[]
     for rec in records
-        is_success(rec) || continue
+        is_nonsingular(rec) || continue
         c = certs[rec.start]
         have_cert = c !== nothing && is_certified(c)
         if have_cert
@@ -327,34 +327,35 @@ Base.@nospecializeinfer @noinline function _recover_rational_endpoints!(records:
     nothing
 end
 
-function _run_endgame_record!(rec::PathRecord, Ew::Endgame, xb, r_e::Float64,
+function _run_endgame_record!(rec::PathResult, Ew::Endgame, xb, r_e::Float64,
         certs, counter; defer_singular::Bool = true, prefix_in = :compute,
         skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true)
     res = endgame(Ew, xb, r_e; defer_singular, prefix_in, skip_regular_finish, allow_endgame_detour)
+    rec.valuation = Ew.valuation
     set_verdict!(rec, res)
     certs === nothing || (certs[rec.start] = res.kind === :regular ? Ew.last_cert : nothing)
     counter === nothing || _advance_paths!(counter; _outcome_counts((rec,), 1:1)...)
     res
 end
 
-Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord}, @nospecialize(Hs), @nospecialize(Es),
+Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathResult}, @nospecialize(Hs), @nospecialize(Es),
         boundary::Vector{Vector{ComplexF64}}, boundary_ext::Vector{ExtPoint},
         ok_idx::Vector{Int}, r_e::Float64, eo::EndgameOptions,
-        certs::Union{Nothing,Vector{Union{Nothing,Certificate}}},
+        certs::Union{Nothing,Vector{Union{Nothing,SolutionCertificate}}},
         Ws_ref::Union{Nothing,Base.RefValue{Any}},
         scratch::Base.RefValue{Union{Nothing,Vector{Any}}},
         @nospecialize(counter = nothing))
     E = Es[1]
     scalar = ok_idx
     f64_ok = Int[i for i in ok_idx if boundary_ext[records[i].start] === nothing]
-    if length(f64_ok) ≥ BATCH_MIN_PATHS && r_e > 0.0 && _can_resume_finish(eo) &&
+    if _batch_group(first(Hs), length(f64_ok)) && r_e > 0.0 && _can_resume_finish(eo) &&
             can_batch_track(E.confirm) && all(e -> e.confirm.LU isa SolverLU, Es)
         scalar = Int[i for i in ok_idx if boundary_ext[records[i].start] !== nothing]
         if isnothing(scratch[])
             scratch[] = Vector{Any}(nothing, length(records))
         end
         deferred = scratch[]
-        Ws = _get_batch_workspaces(Hs, Ws_ref)
+        Ws = _get_batch_workspaces(Hs, Ws_ref, length(f64_ok))
         work = [(Es[k], Ws[k],
                  EndgameFinishSink(records, Es[k], certs, deferred,
                      _can_batch_regular(Es[k], Ws[k])))
@@ -384,7 +385,7 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathRecord},
                     prefix = prefix.st
                 end
                 _run_endgame_record!(rec, Ew, boundary[rec.start], r_e, certs, counter;
-                    prefix_in = prefix, skip_regular_finish = prefix isa PathResult)
+                    prefix_in = prefix, skip_regular_finish = prefix isa TrackerResult)
             end
         end
     end
@@ -480,7 +481,7 @@ confirm_doubtful!(records, sclusters, @nospecialize(Es::AbstractVector), boundar
     _confirm_doubtful_impl!(records, sclusters, Es, boundary, Float64(r_e), Float64(cluster_rtol),
         certs, boundary_ext)
 
-Base.@nospecializeinfer @noinline function _confirm_doubtful_impl!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function _confirm_doubtful_impl!(records::Vector{PathResult},
         sclusters::Vector{SingularCluster}, @nospecialize(Es::AbstractVector),
         boundary::Vector{Vector{ComplexF64}}, r_e::Float64, cluster_rtol::Float64,
         @nospecialize(certs), @nospecialize(boundary_ext))
@@ -524,7 +525,7 @@ end
 # Clusters that are still not complete cycles: a cycle merged with the sheets of nearby
 # zeros down to a small radius; smaller Cauchy loops separate them (`rewind`). Returns the
 # new clusters.
-Base.@nospecializeinfer @noinline function rewind_inconsistent!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function rewind_inconsistent!(records::Vector{PathResult},
         sclusters::Vector{SingularCluster}, @nospecialize(Es::AbstractVector),
         boundary::Vector{Vector{ComplexF64}}, r_e::Float64, cluster_rtol::Float64,
         @nospecialize(certs = nothing))
@@ -561,7 +562,7 @@ end
 # Caprasse, Bertini's deficient pole: the owner reaches it in 9–12 steps, the others in
 # 350–510). Members that reach it only through confirmation get their unconfirmed verdict
 # back, if a member keeps the zero without confirmation.
-Base.@nospecializeinfer @noinline function keep_owners!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function keep_owners!(records::Vector{PathResult},
         conflicts::Vector{Vector{Int}}, @nospecialize(H), @nospecialize(starts),
         @nospecialize(options), eo::EndgameOptions, boundary::Vector{Vector{ComplexF64}},
         r_e::Float64, @nospecialize(certs = nothing))
@@ -583,7 +584,7 @@ end
 # they are few); a certified one is a regular zero and leaves `unsure`. Arb only for those
 # the Float64 and double-double balls cannot certify. Needs a `certifiable` system `csys`.
 Base.@nospecializeinfer @noinline function certify_lone!(unsure::Vector{Int}, paired::Vector{Int},
-        records::Vector{PathRecord}, @nospecialize(csys), @nospecialize(q),
+        records::Vector{PathResult}, @nospecialize(csys), @nospecialize(q),
         seconds::Dict{Symbol,Float64}, @nospecialize(certs = nothing))
     lone = setdiff(unsure, paired)
     (isempty(lone) || csys === nothing) && return

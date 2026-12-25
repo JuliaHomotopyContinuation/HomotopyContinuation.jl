@@ -579,14 +579,14 @@ end
     (false, 0.0, 0.0, 0.0, 0)
 end
 
-@inline function _det_raw(F::BatchSolverLU, w::Int)
+@inline function _det_raw(F::BatchSolverLU{W}, w::Int) where {W}
     t = F.tag
-    t == BLU_SPLIT && return _det_raw(F.split::BatchSplitLU{8}, w)
-    t == BLU_SCHUR && return _det_raw(F.schur::BatchSchurLU{8}, w)
-    t == BLU_BLOCK_SCHUR && return _det_raw(F.block_schur::BatchBlockSchurLU{8}, w)
-    t == BLU_CONST_ROW && return _det_raw(F.const_row::BatchConstRowSchurLU{8}, w)
-    t == BLU_TRI_SCHUR && return _det_raw(F.tri_schur::BatchTriSchurLU{8}, w)
-    t == BLU_BANDED && return _det_raw(F.banded::BatchBandedLU{8}, w)
+    t == BLU_SPLIT && return _det_raw(F.split::BatchSplitLU{W}, w)
+    t == BLU_SCHUR && return _det_raw(F.schur::BatchSchurLU{W}, w)
+    t == BLU_BLOCK_SCHUR && return _det_raw(F.block_schur::BatchBlockSchurLU{W}, w)
+    t == BLU_CONST_ROW && return _det_raw(F.const_row::BatchConstRowSchurLU{W}, w)
+    t == BLU_TRI_SCHUR && return _det_raw(F.tri_schur::BatchTriSchurLU{W}, w)
+    t == BLU_BANDED && return _det_raw(F.banded::BatchBandedLU{W}, w)
     (false, 0.0, 0.0, 0.0, 0)
 end
 

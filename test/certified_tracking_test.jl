@@ -10,6 +10,47 @@ using HomotopyContinuation.ModelKit: CDisk, DDDisk, TaylorModel3, NODISK, NODDDI
     mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered, eval_tm_at,
     arb_tm_interpreter, instruction_sequence, interpreter, execute!
 
+@testset "Certified path, enclosure and loop displays" begin
+    hc = HomotopyContinuation
+    plain(x) = sprint(show, MIME"text/plain"(), x)
+    a = CertifiedBox(ComplexF64[1], [1e-14], [1e-11])
+    center = Acb(1; prec = 128)
+    outer = hc._make_inner_uniq_acb(center, 1e-23)
+    b = hc._disk_box_from_arb_vec([center], [outer], 0)
+    @test only(b.uniqueness_radius) == 0
+    @test occursin("Arb (128 bits)", sprint(show, b))
+    @test occursin("Float64 uniqueness bound rounded down to zero", plain(b))
+    @test occursin("uniqueness_arb", plain(b))
+    c = CertifiedPathResult(true, :certified, a, b, 599, 1, :mixed_dd, 106, 0, nothing)
+    f = CertifiedPathResult(false, :start_uncertified, a, a, 0, 0, :arb, 1024, 0, nothing)
+    @test occursin("599 accepted, 1 rejected", sprint(show, c))
+    details = plain(c)
+    @test occursin("peak tracking arithmetic → Mixed double-double (106 bits)", details)
+    @test occursin("start enclosure → Float64 (53 bits)", details)
+    @test occursin("endpoint enclosure → Arb (128 bits)", details)
+    @test !occursin("enclosure", plain(f)) && !occursin("1024 bits", plain(f))
+    paths = plain([c, f])
+    @test occursin("Path", paths) && occursin(r"2 │ +Start uncertified", paths)
+    ctx = IOContext(IOBuffer(), :limit => true, :displaysize => (10, 80))
+    @test occursin("16 more", sprint(show, MIME"text/plain"(), fill(c, 20); context = ctx))
+    @test plain(CertifiedPathResult[]) == "CertifiedPathResult[]"
+
+    skipped = CertifiedPathResult(false, :cancelled, a, a, 0, 0, :cdisk, 53, 0, nothing)
+    loop = CertifiedMonodromyLoop(true, :certified, [2, 1], [a, b], [c, skipped], 599, 1, 2)
+    @test occursin("inferred destination → path 2 → 1", plain(loop))
+    @test occursin("certified paths → 1", plain(loop))
+    loops = plain([loop])
+    @test all(col -> occursin(col, loops), ("Loop", "Degree", "Status", "Paths certified", "Endpoints matched"))
+    @test occursin(r"1 │ +2 │ +Certified\* │ +1 │ +1", loops)
+    @test !occursin("599", loops) && !occursin("599", repr(loop))
+    @test occursin("599 / 1", plain(loop))
+    unmatched = CertifiedMonodromyLoop(false, :matching_failed, [2, 0], [a, b], [c, c], 1198, 2, 0)
+    @test occursin(r"Matching failed │ +2 │ +1", plain([unmatched]))
+    @test occursin("* One destination was inferred.", loops)
+    sep = hc.StrandSeparation(true, 1, 0.0, 1.0, 1, 2, :real, :gt)
+    @test occursin("real parts → strand 1 > strand 2", plain(sep))
+end
+
 ###############################################################################
 ## Zero-Dependency Exact JSON & Arbitrary-Precision Expression Parser
 ## (Preserves 300-digit decimals & huge Rational{BigInt} without Float64 loss)

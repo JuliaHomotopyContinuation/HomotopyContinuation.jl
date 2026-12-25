@@ -1,4 +1,5 @@
-const _FastPolynomialScalar = Union{ComplexF64,ComplexVec{2},ComplexVec4,ComplexVec8}
+const _BatchScalar = Union{ComplexVec2,ComplexVec4,ComplexVec8}
+const _FastPolynomialScalar = Union{ComplexF64,_BatchScalar}
 
 # A private program for polynomial values and Jacobians. An input may be a single-use
 # instruction instead of a tape read. Preserve the order of every operand.
@@ -657,6 +658,12 @@ function _fuse_instructions(seq::InstructionSequence, refs::Vector{Int32}, src::
     _FusedProgram(prog, runs, dot_args, consts, next)
 end
 
+"""
+    Interpreter
+
+An instruction sequence and its numerical workspace. Use [`interpreter`](@ref)
+to prepare an interpreter for a specific arithmetic type.
+"""
 mutable struct Interpreter{V<:AbstractVector}
     sequence::InstructionSequence
     fused::Union{Nothing,_FusedProgram}
@@ -673,6 +680,12 @@ end
 Base.show(io::IO, I::Interpreter{T}) where {T} =
     print(io, "Interpreter{$T} for $(length(I.sequence)) instructions")
 
+"""
+    interpreter(T, F)
+
+Construct an [`Interpreter`](@ref) with a workspace of element type `T`
+for the system or homotopy `F`.
+"""
 interpreter(::Type{T}, F::Union{System,Homotopy}; kwargs...) where {T} =
     interpreter(Vector{T}, F; kwargs...)
 
@@ -1326,12 +1339,12 @@ end
 
 # Fast-path execution when parameters have already been packed directly into `I.tape[params_range]`.
 @noinline function execute_preloaded_p!(
-    u::Vector{ComplexVec8},
-    U::Union{Nothing,Matrix{ComplexVec8}},
-    I::Interpreter{Vector{ComplexVec8}},
-    x::Vector{ComplexVec8};
+    u::Vector{T},
+    U::Union{Nothing,Matrix{T}},
+    I::Interpreter{Vector{T}},
+    x::Vector{T};
     structural_zeros_clean::Bool = false,
-)
+) where {T<:_BatchScalar}
     seq = I.sequence
     _copy_tape_range!(I.tape, seq.variables_range, x)
     _exec_fused!(I.tape, I.fused::_FusedProgram)
@@ -1822,33 +1835,43 @@ function _build_lin_runs(pass::Vector{LinTaylorInstr})
     runs
 end
 
-function _make_taylor_tape(::Type{T}, seq::InstructionSequence, nrows::Int;
-        lower_mul::Bool = false, lower_rat::Bool = false, predictor::Bool = false) where {T}
-    instructions, column, n = _to_ssa_instructions(seq; lower_mul, lower_rat)
+# Plan the instructions independently of the scalar type. A batch predictor
+# needs storage only for the columns that survive the compaction pass.
+function _taylor_plan(seq::InstructionSequence; predictor::Bool = false)
+    instructions, column, n = _to_ssa_instructions(seq;
+        lower_mul = predictor, lower_rat = predictor && seq.is_rat_ops)
     outputs = zeros(Int, seq.output_dim)
     for (i, k) in seq.u_assignments
         outputs[i] = column[k]
     end
-    tape = zeros(T, nrows, n)
-    for (j, c) in zip(seq.constants_range, seq.constants)
-        tape[1, j] = _convert_tape_const(T, c)
-    end
-    lower = predictor && (seq.is_poly_ops || seq.is_rat_ops) ? _predictor_dependencies(instructions, n) : nothing
+    lower = predictor ? _predictor_dependencies(instructions, n) : nothing
     k1s, k1m, k2, k3, degs, dep_x = _build_linear_passes(seq, instructions, Int(n), lower)
     _schedule_lin_pass!(k1m, Int(n))
     _schedule_lin_pass!(k2, Int(n))
     _schedule_lin_pass!(k3, Int(n))
     runs = (_build_lin_runs(k1m), _build_lin_runs(k2), _build_lin_runs(k3))
-    tt = TaylorTape{T}(seq, instructions, outputs, tape, k1s,
-        LinTaylorInstr[], Tuple{Int32,UInt8}[], Int32[],
-        k1m, k2, k3, runs,
-        _LinDotSpec[], Int32[], ComplexF64[], Tuple{Int32,Int32}[],
-        Ref(false), Ref((UInt(0), 0)))
-    (tt, degs, dep_x, lower)
+    plan = (; sequence = seq, instructions, outputs, ncols = Int(n),
+        lin_k1_scalar = k1s, lin_k1_mixed = k1m, lin_k2 = k2, lin_k3 = k3, lin_runs = runs)
+    (plan, degs, dep_x, lower)
 end
 
-TaylorTape{T}(seq::InstructionSequence; nrows::Int = TAYLOR_MAX_ORDER + 1) where {T} =
-    _make_taylor_tape(T, seq, nrows)[1]
+function TaylorTape{T}(seq::InstructionSequence; nrows::Int = TAYLOR_MAX_ORDER + 1) where {T}
+    plan = first(_taylor_plan(seq))
+    tape = zeros(T, nrows, plan.ncols)
+    for (j, c) in zip(seq.constants_range, seq.constants)
+        tape[1, j] = _convert_tape_const(T, c)
+    end
+    TaylorTape{T}(seq, plan.instructions, plan.outputs, tape, plan.lin_k1_scalar,
+        LinTaylorInstr[], Tuple{Int32,UInt8}[], Int32[],
+        plan.lin_k1_mixed, plan.lin_k2, plan.lin_k3, plan.lin_runs,
+        _LinDotSpec[], Int32[], ComplexF64[], Tuple{Int32,Int32}[],
+        Ref(false), Ref((UInt(0), 0)))
+end
+
+function Base.show(io::IO, A::TaylorTape{T}) where {T}
+    print(io, "TaylorTape{", T, "} through order ", size(A.tape, 1) - 1, " for ",
+        _count_noun(length(A.outputs), "output"))
+end
 
 # On a curved path the predictor needs only row K+1 of each output.
 # Keep both rows for products and their dependencies. Since the tape
@@ -1859,6 +1882,11 @@ struct ArcPredictor{T}
     tape::Matrix{T}
     full::Vector{Instruction}
     high::Vector{Instruction}
+end
+
+function Base.show(io::IO, A::ArcPredictor{T}) where {T}
+    print(io, "ArcPredictor{", T, "} for ", _count_noun(length(A.outputs), "output"),
+        " with ", _count_noun(length(A.full) + length(A.high), "instruction"))
 end
 
 function ArcPredictor{T}(seq::InstructionSequence) where {T}
@@ -2330,11 +2358,11 @@ function _collect_k1s_dot!(
 end
 
 function _build_k1s_fast(
-    tt::TaylorTape{ComplexVec8},
-    ncols::Int,
+    tt,
     raw_specs::Vector{NTuple{8,Int32}},
     raw_args::Vector{Int32},
 )
+    ncols = tt.ncols
     k1s = tt.lin_k1_scalar
     m = length(k1s) - 1 # exclude trailing OP_STOP
     stop_ins = LinTaylorInstr((Int32(0), Int32(0), Int32(0), Int32(0)), OP_STOP, _LIN_STOP, Int32(0))
@@ -2496,8 +2524,27 @@ function _build_k1s_fast(
     (fast, runs, zero_cols)
 end
 
-function _compact_predictor_tape(
-    tt::TaylorTape{ComplexVec8},
+# The completed schedule is read-only and independent of the SIMD width.
+# Keep only the columns needed to initialize constants, not the full remap.
+struct _PredictorPlan
+    instructions::Vector{Instruction}
+    outputs::Vector{Int}
+    ncols::Int
+    constant_cols::Vector{Int32}
+    k1s_fast::Vector{LinTaylorInstr}
+    k1s_runs::Vector{Tuple{Int32,UInt8}}
+    k1_zero_cols::Vector{Int32}
+    k1_mixed::Vector{LinTaylorInstr}
+    k2::Vector{LinTaylorInstr}
+    k3::Vector{LinTaylorInstr}
+    runs::NTuple{3,Vector{Tuple{Int32,UInt8}}}
+    dot_specs::Vector{_LinDotSpec}
+    dot_args::Vector{Int32}
+    live_params::Vector{Tuple{Int32,Int32}}
+end
+
+function _compact_predictor_plan(
+    tt,
     raw_specs::Vector{NTuple{8,Int32}},
     raw_args::Vector{Int32},
     k1s_fast::Vector{LinTaylorInstr},
@@ -2505,12 +2552,11 @@ function _compact_predictor_tape(
     k1_zero_cols::Vector{Int32},
 )
     seq = tt.sequence
-    ncols = size(tt.tape, 2)
+    ncols = tt.ncols
     vr = seq.variables_range
     pr = seq.parameters_range
     cr = seq.constants_range
     nv = length(vr)
-    np = length(pr)
     nc = length(cr)
     pr_lo = isempty(pr) ? 1 : first(pr)
     pr_hi = isempty(pr) ? 0 : last(pr)
@@ -2593,14 +2639,6 @@ function _compact_predictor_tape(
         end
     end
 
-    new_tape = zeros(ComplexVec8, 4, new_ncols)
-    pred_scalars = zeros(ComplexF64, nc + np)
-    for (i, (c_col, c_val)) in enumerate(zip(cr, seq.constants))
-        cv = ComplexF64(c_val)
-        pred_scalars[i] = cv
-        rc = remap[c_col]
-        rc != 0 && (new_tape[1, rc] = ComplexVec8(cv))
-    end
     pred_live_params = Tuple{Int32,Int32}[]
     for (i, p_col) in enumerate(pr)
         rc = remap[p_col]
@@ -2700,11 +2738,9 @@ function _compact_predictor_tape(
     _optimize_predictor_dot2!(tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3, tt.lin_runs,
         dot_specs, dot_args, nc)
 
-    TaylorTape{ComplexVec8}(seq, tt.instructions, new_outputs, new_tape,
-        Instruction[], k1s_fast, k1s_runs, new_k1_zero_cols,
-        tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3, tt.lin_runs,
-        dot_specs, dot_args, pred_scalars, pred_live_params,
-        Ref(false), Ref((UInt(0), 0)))
+    _PredictorPlan(tt.instructions, new_outputs, new_ncols, remap[cr],
+        k1s_fast, k1s_runs, new_k1_zero_cols, tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3,
+        tt.lin_runs, dot_specs, dot_args, pred_live_params)
 end
 
 function _spec_all_rows_lt(sp::_LinDotSpec, dot_args::Vector{Int32}, K::Int)::Bool
@@ -2957,14 +2993,29 @@ function _optimize_predictor_dot2!(
     nothing
 end
 
-function _predictor_tape(seq::InstructionSequence)
-    use_fast = seq.is_poly_ops || seq.is_rat_ops
-    nrows = use_fast ? 4 : TAYLOR_MAX_ORDER + 1
-    tape, degs, dep_x, needs_lower = _make_taylor_tape(ComplexVec8, seq, nrows;
-        lower_mul = use_fast, lower_rat = seq.is_rat_ops, predictor = use_fast)
-    use_fast || return tape
-    ncols = size(tape.tape, 2)
-    needs_lower === nothing && (needs_lower = _predictor_dependencies(tape.instructions, ncols))
+function _predictor_tape(seq::InstructionSequence, ::Type{T} = ComplexVec8) where {T<:_BatchScalar}
+    (seq.is_poly_ops || seq.is_rat_ops) || return TaylorTape{T}(seq)
+    _predictor_tape(seq, T, _predictor_plan(seq))
+end
+
+function _predictor_tape(seq::InstructionSequence, ::Type{T}, plan::_PredictorPlan) where {T<:_BatchScalar}
+    tape = zeros(T, 4, plan.ncols)
+    scalars = zeros(ComplexF64, length(seq.constants_range) + length(seq.parameters_range))
+    for (i, c) in enumerate(seq.constants)
+        cv = ComplexF64(c)
+        scalars[i] = cv
+        rc = plan.constant_cols[i]
+        rc != 0 && (tape[1, rc] = T(cv))
+    end
+    TaylorTape{T}(seq, plan.instructions, plan.outputs, tape, Instruction[],
+        plan.k1s_fast, plan.k1s_runs, plan.k1_zero_cols, plan.k1_mixed, plan.k2,
+        plan.k3, plan.runs, plan.dot_specs, plan.dot_args, scalars, plan.live_params,
+        Ref(false), Ref((UInt(0), 0)))
+end
+
+function _predictor_plan(seq::InstructionSequence)
+    tape, degs, dep_x, needs_lower = _taylor_plan(seq; predictor = true)
+    ncols = tape.ncols
     is_output = falses(ncols)
     for o in tape.outputs
         o > 0 && (is_output[o] = true)
@@ -3047,8 +3098,8 @@ function _predictor_tape(seq::InstructionSequence)
     end
     k1s[w_s + 1] = k1s[end] # trailing OP_STOP
     resize!(k1s, w_s + 1)
-    k1s_fast, k1s_runs, k1_zero_cols = _build_k1s_fast(tape, ncols, raw_specs, raw_args)
-    _compact_predictor_tape(tape, raw_specs, raw_args, k1s_fast, k1s_runs, k1_zero_cols)
+    k1s_fast, k1s_runs, k1_zero_cols = _build_k1s_fast(tape, raw_specs, raw_args)
+    _compact_predictor_plan(tape, raw_specs, raw_args, k1s_fast, k1s_runs, k1_zero_cols)
 end
 
 taylor_coefficient(v::Number, k) = k == 0 ? v : zero(v)
@@ -3134,30 +3185,32 @@ end
     _store_taylor!(tape, o, r.val, L, V)
 end
 
-@inline function _load_cv2(p::Ptr{UInt8}, idx::Int, hoff::Int)
-    q = p + ((idx - 1) << 7) + hoff
-    ComplexVec{2}(
+# ComplexVec stores W real parts followed by W imaginary parts. Load a
+# pair from each half of a single element, with the stride fixed by W.
+@inline function _load_cv2(p::Ptr{ComplexVec{W}}, idx::Int, hoff::Int) where {W}
+    q = Ptr{UInt8}(p) + (idx - 1) * sizeof(ComplexVec{W}) + hoff
+    ComplexVec2(
         unsafe_load(Ptr{NTuple{2,Float64}}(q)),
-        unsafe_load(Ptr{NTuple{2,Float64}}(q + 64)),
+        unsafe_load(Ptr{NTuple{2,Float64}}(q + W * sizeof(Float64))),
     )
 end
-@inline function _store_cv2(p::Ptr{UInt8}, idx::Int, hoff::Int, v::ComplexVec{2})
-    q = p + ((idx - 1) << 7) + hoff
+@inline function _store_cv2(p::Ptr{ComplexVec{W}}, idx::Int, hoff::Int, v::ComplexVec2) where {W}
+    q = Ptr{UInt8}(p) + (idx - 1) * sizeof(ComplexVec{W}) + hoff
     unsafe_store!(Ptr{NTuple{2,Float64}}(q), v.r)
-    unsafe_store!(Ptr{NTuple{2,Float64}}(q + 64), v.i)
+    unsafe_store!(Ptr{NTuple{2,Float64}}(q + W * sizeof(Float64)), v.i)
     nothing
 end
 
-@inline function _exec_lin_dot_vec8(
-    tape::Matrix{ComplexVec8},
-    p0::Vector{ComplexVec8},
+@inline function _exec_lin_dot(
+    tape::Matrix{T},
+    p0::Vector{T},
     p0_off::Int,
     scalars::Vector{ComplexF64},
     args::Vector{Int32},
     sp::_LinDotSpec,
-)
+) where {T<:_BatchScalar}
     @inbounds begin
-        acc = zero(ComplexVec8)
+        acc = zero(T)
         j = Int(sp.i0)
         if j < Int(sp.i3)
             e = Int(sp.i1)
@@ -3230,62 +3283,62 @@ end
 end
 
 @noinline function _exec_lin_dot_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
+    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
     dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
     lo::Int, hi::Int, row_hi::Int,
-)
+) where {T<:_BatchScalar}
     @inbounds for k = lo:hi
         instr = instructions[k]
         o = Int(instr.output)
-        tape[row_hi + 4 * (o - 1)] = _exec_lin_dot_vec8(tape, p0, p0_off, scalars, dot_args,
+        tape[row_hi + 4 * (o - 1)] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
             dot_specs[Int(instr.input[1])])
     end
     nothing
 end
 
 @noinline function _exec_lin_dot2_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
+    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
     dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
     lo::Int, hi::Int, row_lo::Int,
-)
+) where {T<:_BatchScalar}
     @inbounds for k = lo:hi
         instr = instructions[k]
         o = Int(instr.output)
         base = row_lo + 4 * (o - 1)
-        tape[base] = _exec_lin_dot_vec8(tape, p0, p0_off, scalars, dot_args,
+        tape[base] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
             dot_specs[Int(instr.input[1])])
-        tape[base + 1] = _exec_lin_dot_vec8(tape, p0, p0_off, scalars, dot_args,
+        tape[base + 1] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
             dot_specs[Int(instr.input[2])])
     end
     nothing
 end
 
 @noinline function _exec_lin_dot2_acc_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
+    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
     dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
     lo::Int, hi::Int, row_lo::Int,
-)
+) where {T<:_BatchScalar}
     @inbounds for k = lo:hi
         instr = instructions[k]
         o = Int(instr.output)
         base = row_lo + 4 * (o - 1)
         tape[base] = op_add(tape[base],
-            _exec_lin_dot_vec8(tape, p0, p0_off, scalars, dot_args, dot_specs[Int(instr.input[1])]))
-        tape[base + 1] = _exec_lin_dot_vec8(tape, p0, p0_off, scalars, dot_args,
+            _exec_lin_dot(tape, p0, p0_off, scalars, dot_args, dot_specs[Int(instr.input[1])]))
+        tape[base + 1] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
             dot_specs[Int(instr.input[2])])
     end
     nothing
 end
 
 @noinline function _exec_lin_dot2_ppair_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
+    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
     args::Vector{Int32}, lo::Int, hi::Int, row_lo::Int, nc::Int, ::Val{ACC},
-) where {ACC}
-    z = zero(ComplexVec8)
+) where {T<:_BatchScalar,ACC}
+    z = zero(T)
     @inbounds for k = lo:hi
         instr = instructions[k]
         o = Int(instr.output)
@@ -3297,12 +3350,12 @@ end
         if init_pi > 0
             pinit = p0[p0_off + init_pi]
             acc_lo = ACC ? op_add(tape[base], pinit) : pinit
-            acc_hi = ComplexVec8(scalars[nc + init_pi])
+            acc_hi = T(scalars[nc + init_pi])
         elseif init_pi < 0
             pi0 = -init_pi
             pinit = p0[p0_off + pi0]
             acc_lo = ACC ? op_sub(tape[base], pinit) : op_neg(pinit)
-            acc_hi = ComplexVec8(-scalars[nc + pi0])
+            acc_hi = T(-scalars[nc + pi0])
         else
             acc_lo = ACC ? tape[base] : z
             acc_hi = z
@@ -3329,8 +3382,8 @@ end
 end
 
 @noinline function _exec_k1s_inv_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int,
-)
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int,
+) where {T<:_BatchScalar}
     @inbounds begin
         k = lo
         while k + 3 <= hi
@@ -3363,8 +3416,8 @@ end
 end
 
 @noinline function _exec_lin_inv_k1_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int,
-)
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int,
+) where {T<:_BatchScalar}
     @inbounds begin
         k = lo
         while k + 3 <= hi
@@ -3406,8 +3459,8 @@ end
 
 # Zero-division incremental `OP_INV` Taylor recurrence at K = 2 (`y0` already on tape[1, o]).
 @noinline function _exec_lin_inv_k2_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int, ::Val{D1},
-) where {D1}
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int, ::Val{D1},
+) where {T<:_BatchScalar,D1}
     @inbounds for k = lo:hi
         ins = instructions[k]
         p = 1 + 4 * (Int(ins.input[1]) - 1)
@@ -3428,8 +3481,8 @@ end
 
 # Zero-division incremental `OP_INV` Taylor recurrence at K = 3 (`y0, y1` already on tape[1:2, o]).
 @noinline function _exec_lin_inv_k3_run!(
-    tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int, ::Val{D1},
-) where {D1}
+    tape::Matrix{T}, instructions::Vector{LinTaylorInstr}, lo::Int, hi::Int, ::Val{D1},
+) where {T<:_BatchScalar,D1}
     @inbounds for k = lo:hi
         ins = instructions[k]
         p = 1 + 4 * (Int(ins.input[1]) - 1)
@@ -3458,7 +3511,7 @@ end
 
 # Compile-time AST generator for `execute_linear_k1!`, `execute_linear_k2!`, `execute_linear_k3!`
 # (5-row general `TaylorTape`) and `execute_linear_k1_4!`, `execute_linear_k2_4!`, `execute_linear_k3_4!`
-# (4-row `ComplexVec8` batch predictor tape). Uses fused `op_mulmuladd` product trees,
+# (4-row `ComplexVec` batch predictor tape). Uses fused `op_mulmuladd` product trees,
 # 2-lane NEON (`ComplexVec{2}`) fused `lo + hi` updates for shared-read `!high_only` ops (zero
 # stack spills + half the L1 loads), `_LIN_DOT`/`_LIN_DOT2` for flattened sum-of-products trees,
 # and precomputed RLE `(stop, code)` runs for counted inner loops.
@@ -3593,12 +3646,11 @@ let
         e_lo = high_only ? nothing : row_rhs(K - 1)
         e_hi = row_rhs(K)
 
-        # For 4-row ComplexVec8 `!high_only` ops with shared reads across rows K and K+1,
-        # process 2 lanes (`ComplexVec{2}`, 2 NEON regs/value) at a time so shared operands
-        # stay in registers across both rows with zero spills and ~40% fewer L1 loads.
+        # Process two lanes at a time so operands shared between rows K and K+1
+        # can stay in registers for both updates.
         n_shared = count(>(1), values(reads))
         if allow_2lane && !WASM_BUILD && !high_only && e_lo !== nothing && 1 <= n_shared <= 10
-            inlines2 = Dict{Symbol,Any}(:_z_val => :(zero(ComplexVec{2})))
+            inlines2 = Dict{Symbol,Any}(:_z_val => :(zero(ComplexVec2)))
             preludes2 = Expr[]
             for ((slot, deg), cnt) in sort!(collect(reads))
                 sym = Symbol(:_t_, slot, :_, deg)
@@ -3612,8 +3664,8 @@ let
             subst2(x) = x isa Symbol ? get(inlines2, x, x) :
                 x isa Expr ? Expr(x.head, map(subst2, x.args)...) : x
             return quote
-                for h = 0:3
-                    hoff = h << 4
+                for h = 0:(sizeof(T) ÷ sizeof(ComplexVec2) - 1)
+                    hoff = h * 2 * sizeof(Float64)
                     $(preludes2...)
                     _store_cv2(p_tape, $K + $stride * (o - 1), hoff, $(subst2(e_lo)))
                     _store_cv2(p_tape, $(K + 1) + $stride * (o - 1), hoff, $(subst2(e_hi)))
@@ -3624,9 +3676,8 @@ let
         tape_ref(row, col) = :(tape[$row + $stride * ($col - 1)])
 
         # For scalar tapes (`hoist_reads = true`), hoist multi-use reads into local vars.
-        # For 8-wide SIMD (`hoist_reads = false`), inline reads directly so `e_lo` and `e_hi`
-        # never hold 8 × ComplexVec8 (64 NEON regs) simultaneously across both rows.
-        inlines = Dict{Symbol,Any}(:_z_val => (prune_zero ? :(zero(ComplexVec8)) : :(zero(T))))
+        # Inline SIMD reads to reduce register pressure across both rows.
+        inlines = Dict{Symbol,Any}(:_z_val => :(zero(T)))
         preludes = Expr[]
         for ((slot, deg), cnt) in sort!(collect(reads))
             sym = Symbol(:_t_, slot, :_, deg)
@@ -3658,7 +3709,7 @@ let
         end
     end
 
-    # General 5-row TaylorTape kernels (scalar ComplexF64/DD/QD and 5-row ComplexVec8).
+    # General 5-row TaylorTape kernels (scalar ComplexF64/DD/QD and 5-row ComplexVec).
     for (K, fname) in ((1, :execute_linear_k1!), (2, :execute_linear_k2!), (3, :execute_linear_k3!))
         specs = _LIN_PASS_SPECS[K]
         n = length(specs)
@@ -3668,7 +3719,7 @@ let
         high = [(:(c == $(UInt8(i + n))), emit_run_loop(emit_case(K, op, b, true, TAYLOR_MAX_ORDER + 1, false)))
                 for (i, (op, b)) in enumerate(specs)]
         fb = emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
-        fallback = :(T === ComplexVec8 ? $(nested_ifs(high, fb)) : $fb)
+        fallback = :(T <: _BatchScalar ? $(nested_ifs(high, fb)) : $fb)
         @eval @noinline function $fname(tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
                 runs::Vector{Tuple{Int32,UInt8}}) where {T}
             size(tape, 1) == TAYLOR_MAX_ORDER + 1 || throw(DimensionMismatch("invalid Taylor tape stride"))
@@ -3693,12 +3744,12 @@ let
             push!(k1s_branches, (:(c == $(UInt8(i))), emit_run_loop(:(tape[1 + 4 * (o - 1)] = $call))))
         end
         @eval @noinline function execute_k1_scalar_4!(
-            tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
+            tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
             runs::Vector{Tuple{Int32,UInt8}},
-            p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
+            p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
             dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
             zero_cols::Vector{Int32},
-        )
+        ) where {T<:_BatchScalar}
             size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
             lo = 1
             @inbounds for (stop, c) in runs
@@ -3707,7 +3758,7 @@ let
                 lo = hi + 1
             end
             if !isempty(zero_cols)
-                z = zero(ComplexVec8)
+                z = zero(T)
                 @inbounds for o in zero_cols
                     tape[2 + 4 * (Int(o) - 1)] = z
                 end
@@ -3716,7 +3767,7 @@ let
         end
     end
 
-    # Dedicated 4-row ComplexVec8 batch predictor kernels (stride 4 = `<< 2`, zero-spill!).
+    # Dedicated 4-row ComplexVec batch predictor kernels (stride 4 = `<< 2`, zero-spill!).
     for (K, fname) in ((1, :execute_linear_k1_4!), (2, :execute_linear_k2_4!), (3, :execute_linear_k3_4!))
         specs = _LIN_PASS_SPECS[K]
         n = length(specs)
@@ -3748,14 +3799,14 @@ let
             push!(all_branches, (:(c == $(UInt8(i + n))), emit_run_loop(emit_case(K, op, b, true, 4, false, false, true))))
         end
         fb = emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
-        @eval @noinline function $fname(tape::Matrix{ComplexVec8}, instructions::Vector{LinTaylorInstr},
+        @eval @noinline function $fname(tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
                 runs::Vector{Tuple{Int32,UInt8}},
-                p0::Vector{ComplexVec8}, p0_off::Int, scalars::Vector{ComplexF64},
-                dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32}, nc::Int)
+                p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
+                dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32}, nc::Int) where {T<:_BatchScalar}
             size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
             lo = 1
             GC.@preserve tape begin
-                p_tape = Ptr{UInt8}(pointer(tape))
+                p_tape = pointer(tape)
                 @inbounds for (stop, c) in runs
                     hi = Int(stop)
                     $(nested_ifs(all_branches, fb))
@@ -4001,20 +4052,20 @@ end
 # (variables in `1:nv`), reads `p0` directly from `W.p8`, and keeps uniform chord
 # slopes + constants in the tiny L1d-resident `I.pred_scalars::Vector{ComplexF64}`.
 function execute_linear_predictor_fast!(
-    u::AbstractVector{ComplexVec8},
+    u::AbstractVector{T},
     ::Val{K},
-    I::TaylorTape{ComplexVec8},
-    x::TaylorVector{K,ComplexVec8},
-    p0::Vector{ComplexVec8},
+    I::TaylorTape{T},
+    x::TaylorVector{K,T},
+    p0::Vector{T},
     p_slope_sc::Vector{ComplexF64},
     slope_tag::Tuple{UInt,Int},
     incremental::Bool,
     p0_off::Int = 0,
-) where {K}
+) where {T<:_BatchScalar,K}
     seq = I.sequence
     tape = I.tape
     nv = length(seq.variables_range)
-    z = zero(ComplexVec8)
+    z = zero(T)
     xd = x.data
     r1, r2, r3 = I.lin_runs
     ds, da = I.lin_dot_specs, I.lin_dot_args
@@ -4047,7 +4098,7 @@ function execute_linear_predictor_fast!(
                 c = Int(col)
                 pidx = Int(pi)
                 tape[1, c] = p0[p0_off + pidx]
-                tape[2, c] = ComplexVec8(p_slope_sc[pidx])
+                tape[2, c] = T(p_slope_sc[pidx])
             end
             I.slope_tag[] = slope_tag
         end

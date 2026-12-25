@@ -221,7 +221,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
     best_rho = NaN
 
     for ρ in radii
-        r_step = track(T, x_cur; from = t_cur, to = ComplexF64(ρ))
+        r_step = _track_segment(T, x_cur; from = t_cur, to = ComplexF64(ρ))
         is_success(r_step) || break
         x_cur = copy(r_step.x)
         t_cur = ComplexF64(ρ)
@@ -241,7 +241,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
             for k in 1:loop_points
                 c_prev = ρ * cis(2 * Base.pi * (k - 1) / loop_points)
                 c_next = ρ * cis(2 * Base.pi * k / loop_points)
-                rl = track(T, x_loop; from = c_prev, to = c_next)
+                rl = _track_segment(T, x_loop; from = c_prev, to = c_next)
                 if !is_success(rl)
                     ok_loop = false
                     break
@@ -353,7 +353,7 @@ function _fiber_homogenized_closure_check(PW::PseudoWitnessSet, y::Vector{Comple
     limits = _Point[]
     all_res = true
     for r in R.records
-        if is_success(r) || ((r.status === :singular || r.kind === :singular) && all(isfinite, r.x))
+        if is_nonsingular(r) || ((r.status === :singular || r.kind === :singular) && all(isfinite, r.x))
             u_end = r.x[1:m]
             push!(limits, copy(u_end))
             if LinearAlgebra.norm(u_end - y, Inf) <= max(Float64(tol), 1e-5) * y_scale
@@ -396,7 +396,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
             g = _map_expressions(PW.map, vars)
             Expression[g[i] - y[i] for i in 1:m]
         end
-        D_fib = nid(System(fiber_eqs, vars); seed = rand(rng, UInt64), workers)
+        D_fib = nid(System(fiber_eqs, vars); projective = false, seed = rand(rng, UInt64), workers)
         found_lifts = _Point[]
         for Wc in components(D_fib)
             for x in Wc.points
@@ -419,7 +419,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
     # Obtain generic witness set W_0 for the specific irreducible component X containing PW's lifts.
     W0 = source_witness
     if isnothing(W0)
-        D_src = nid(PW.support; dimensions = (ℓ,), seed = rand(rng, UInt64), workers)
+        D_src = nid(PW.support; projective = false, dimensions = (ℓ,), seed = rand(rng, UInt64), workers)
         comps = components(D_src, ℓ)
         if length(comps) == 1
             W0 = only(comps)
@@ -472,7 +472,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
             next_spec = _row_scale_spec(S_next)
             next_pts = _Point[]
             for r in R.records
-                if is_success(r) && all(isfinite, r.x)
+                if is_nonsingular(r) && all(isfinite, r.x)
                     ref_r = _refine_dd_system(F_next, [r.x]; workers = 1)
                     x_dd = ref_r.points[1]
                     x_f = ComplexF64.(x_dd)
@@ -525,7 +525,7 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
         Expression[g[i] - y[i] for i in 1:m]
     end
     S_fib = System([expressions(PW.support); fiber_eqs], vars)
-    D_fib = nid(S_fib; seed = rand(rng, UInt64), workers)
+    D_fib = nid(S_fib; projective = false, seed = rand(rng, UInt64), workers)
     found_lifts = _Point[]
     for Wc in components(D_fib)
         for x in Wc.points
@@ -548,6 +548,14 @@ end
 ## 4. Main Entry Points: `pseudo_membership` & `membership`
 ##########################################################################
 
+# Local to one ordered batch. The system can contain random row combinations,
+# so each query needs its own copy of the RNG just after construction.
+struct _PseudoMembershipSetup
+    F::InterpretedSystem
+    p0::Vector{ComplexF64}
+    rng::Random.Xoshiro
+end
+
 """
     pseudo_membership(PW::PseudoWitnessSet, y; mode=:auto, seed=0, threading=true, tol=1e-7, ...)
 
@@ -558,8 +566,11 @@ Test whether `y ∈ ℂᵐ` belongs to `closure(π(X))` and/or `π(X)` using Hau
   (`y ∈ closure(π(X)) \\ π(X)`), `:nonmember`, and `:inconclusive`, automatically invoking
   Hauenstein-Sommese Lemma 4 (regenerative slice cascade) when `y ∈ P_y \\ C_y` and `dim(Y) > 1`.
 """
-Base.@nospecializeinfer function pseudo_membership(PW::PseudoWitnessSet,
-        @nospecialize(y_in::AbstractVector);
+pseudo_membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...) =
+    _pseudo_membership(PW, y, nothing; kwargs...)
+
+Base.@nospecializeinfer function _pseudo_membership(PW::PseudoWitnessSet,
+        @nospecialize(y_in::AbstractVector), cache;
         mode::Symbol = :auto, seed::Integer = 0,
         threading::Bool = true, workers::Int = _default_workers(threading),
         tol::Real = 1e-7, assume_complete::Bool = false,
@@ -571,12 +582,12 @@ Base.@nospecializeinfer function pseudo_membership(PW::PseudoWitnessSet,
     tol_f = Float64(tol)
     tol_f > 0 && all(isfinite, y_in) || throw(ArgumentError("expected finite query point and positive tol"))
     _pseudo_membership_impl(PW, ComplexF64[ComplexF64(z) for z in y_in], mode, UInt64(seed),
-        workers, tol_f, assume_complete, source_witness)
+        workers, tol_f, assume_complete, source_witness, cache)
 end
 
 Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWitnessSet,
         y::Vector{ComplexF64}, mode::Symbol, seed::UInt64, workers::Int, tol::Float64,
-        assume_complete::Bool, @nospecialize(source_witness::Union{Nothing,WitnessSet}))
+        assume_complete::Bool, @nospecialize(source_witness::Union{Nothing,WitnessSet}), cache)
     m = target_dim(PW)
     y_scale = max(1.0, LinearAlgebra.norm(y, Inf))
     near_y(q) = all(isfinite, q) && LinearAlgebra.norm(q - y, Inf) <= tol * y_scale
@@ -610,16 +621,22 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
             _Point[], [copy(y)], nothing, false, false, false, (; dominant = true))
     end
 
-    rng = Random.Xoshiro(seed)
     reps = _representative_lifts(PW)
     isempty(reps) && return PseudoMembershipResult(:inconclusive, missing, missing, y,
         _Point[], _Point[], nothing, false, false, false, (; reason = :empty_pw))
 
     # Tier 1: Basic Membership Test (HS 2013 Lem. 1 & Rem. 2) — deg(Y) paths!
-    S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
-        PW.fiber_slice, d, rng)
-    F_param = InterpretedSystem(S_param)
-    p0 = _subspace_to_params(PW.image_slice)
+    setup = isnothing(cache) ? nothing : cache[]
+    if isnothing(setup)
+        rng = Random.Xoshiro(seed)
+        S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
+            PW.fiber_slice, d, rng)
+        F_param = InterpretedSystem(S_param)
+        p0 = _subspace_to_params(PW.image_slice)
+        isnothing(cache) || (cache[] = _PseudoMembershipSetup(F_param, p0, copy(rng)))
+    else
+        F_param, p0, rng = setup.F, setup.p0, copy(setup.rng)
+    end
     L_y = _slice_through_point(y, d, rng)
     p_y = _subspace_to_params(L_y)
 
@@ -645,7 +662,7 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     # Guard against divergent paths (e.g. s ~ t^{-2} ~ 1e16) masquerading as finite singular lifts
     lift_norm_cap = 1e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), reps))
     for (i, r) in enumerate(R.records)
-        if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+        if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
             x_dd = only(_refine_dd_batch(F_param, [r.x], p_y_dd, 1))
             x_f = ComplexF64.(x_dd)
             r_dd = _dd_scaled_residual(full_spec, x_dd)
@@ -801,14 +818,32 @@ function membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...)
     pseudo_membership(PW, y; kwargs...).status
 end
 
-function membership(y::AbstractVector{<:Number}, PW::PseudoWitnessSet;
+function _pseudo_membership_value(y::AbstractVector{<:Number}, PW::PseudoWitnessSet, cache;
         mode::Symbol = :closure, kwargs...)
-    res = pseudo_membership(PW, y; mode, kwargs...)
+    res = _pseudo_membership(PW, y, cache; mode, kwargs...)
     mode === :image ? res.in_image : res.in_closure
 end
 
+membership(y::AbstractVector{<:Number}, PW::PseudoWitnessSet; kwargs...) =
+    _pseudo_membership_value(y, PW, nothing; kwargs...)
+
 function membership(ys::AbstractVector{<:AbstractVector}, PW::PseudoWitnessSet; kwargs...)
-    [membership(y, PW; kwargs...) for y in ys]
+    length(ys) <= 1 && return [membership(y, PW; kwargs...) for y in ys]
+    cache = Ref{Union{Nothing,_PseudoMembershipSetup}}(nothing)
+    # Stored points, finite images and dominant closures need no solver.
+    # Start the outer BLAS guard only after the first actual transport.
+    guarded::Bool = false
+    try
+        map(ys) do y
+            if !guarded && !isnothing(cache[]) && isnothing(_observer())
+                _blas_guard_enter!()
+                guarded = true
+            end
+            _pseudo_membership_value(y, PW, cache; kwargs...)
+        end
+    finally
+        guarded && _blas_guard_exit!()
+    end
 end
 
 function membership(PD::ProjectedDecomposition, y::AbstractVector;
@@ -919,7 +954,7 @@ function _projection_boundary_impl(PW::PseudoWitnessSet;
     target_src_dim >= 0 || return (; boundary_components = PseudoWitnessSet[],
         candidates = PseudoWitnessSet[], decomposition = nothing)
 
-    D_inf = nid(S_inf; dimensions = (target_src_dim,), seed = rand(rng, UInt64), workers)
+    D_inf = nid(S_inf; projective = false, dimensions = (target_src_dim,), seed = rand(rng, UInt64), workers)
     P_u = LinearProjection(fh.u_vars, fh.vars)
 
     candidates = PseudoWitnessSet[]
@@ -991,7 +1026,7 @@ function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::Abst
         iszero(num) || push!(pulled, num)
     end
     S_cut = System([expressions(PW.support); pulled], vars)
-    D_cut = nid(S_cut; seed, workers)
+    D_cut = nid(S_cut; projective = false, seed, workers)
     # Filter to components lying off RationalMap poles, then project
     rng = Random.Xoshiro(seed)
     pws, unresolved = PseudoWitnessSet[], PseudoWitnessSet[]
@@ -1179,7 +1214,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         raw_pts = _Point[]
         n_reg = n_exc = n_inf = n_susp = n_fail = 0
         for r in R.records
-            if is_success(r) && r.reverse ∉ (:mismatch, :failed)
+            if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
                 x1_e = r.x[1:n1]
                 x2_e = r.x[(n1 + m + 1):(n1 + m + n2)]
                 push!(raw_pts, vcat(x1_e, x2_e))
@@ -1218,7 +1253,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
 
         S_sq_target, _ = _build_upstairs_square_system(S_prod_supp, π_prod, d_exp + PW1.fiber_dim + PW2.fiber_dim,
             L_common, L_fib_prod, rng)
-        C_up = isempty(kept) ? CertificationResult(Certificate[], Int[], Tuple{Int,Int}[]) :
+        C_up = isempty(kept) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
             certify(S_sq_target, kept; workers)
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
         n_susp += length(unres_ids) + length(dup_ids)
@@ -1276,7 +1311,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
             end
         end
         S_prod = System([expressions(PW1.support); eq2_all; diag_eqs], all_vars)
-        D_prod = nid(S_prod; seed = rand(rng, UInt64), workers)
+        D_prod = nid(S_prod; projective = false, seed = rand(rng, UInt64), workers)
         accepted = PseudoWitnessSet[]
         for Wc in components(D_prod)
             isempty(Wc.points) && continue

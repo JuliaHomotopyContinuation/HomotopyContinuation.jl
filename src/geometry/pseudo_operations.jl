@@ -62,7 +62,7 @@ function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::Linear
     p1 = _product_params(M, fiber_slice)
     starts = _all_lifts_flat(PW)
     records = _trace_translate(F, starts, p0, p1, workers, :default)
-    ok = count(is_success, records)
+    ok = count(is_nonsingular, records)
     ok == length(starts) || throw(ArgumentError("incomplete slice move ($ok/$(length(starts)))"))
     pts = _Point[r.x for r in records]
     dd = _refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
@@ -198,7 +198,7 @@ end
 function _subset_certification(C, lifts::Vector{_Point})
     isnothing(C) && return nothing
     certs = certificates(C)
-    out = Certificate[]
+    out = SolutionCertificate[]
     for x in lifts
         k = findfirst(c -> LinearAlgebra.norm(c.solution - x, Inf) <=
             1e-6 * max(1.0, LinearAlgebra.norm(x, Inf)), certs)

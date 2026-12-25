@@ -36,6 +36,13 @@ and `witness_supersets(D)` the sets before the split. Each `WitnessSet` stores t
 system, the equations for tracking, the slice, the points and the
 certification result. `degree(W)` counts the distinct witnesses found.
 If the set is incomplete, that count can underestimate the degree.
+Use `results(W)` for the retained path records or `solutions(W)` for the points.
+A set without path records returns `nothing` from `results(W)`.
+By default, `degrees(D)` and `ncomponents(D)` count only groups classified
+as irreducible. Set `only_irreducible = false` to include undecided groups.
+
+Without checkpoints, `nid` draws a random seed for each call. Specify
+`seed = seed(D)` to repeat the computation.
 
 Use `max_codim = k` to search through codimension `k`. All methods
 apply the limit before they track paths at higher codimension. Regeneration
@@ -280,11 +287,17 @@ degree(only(witness_supersets(D))) # 2
 last(D.reports).result.recovery.accepted  # true
 ```
 
-In `nid` and `decompose`, HomotopyContinuation can search for missing points when a
-group remains undecided. The trace error for the full sample must be
-finite and at least `trace_tol`. HomotopyContinuation checks new points from the first
-loops and uses `monodromy_solve` to search for more points on the same
-slice. A component with no starting point can remain undetected.
+In `nid` and `decompose`, the first loops can find new points. A finite
+trace error of at least `trace_tol` on an undecided sample can also start a
+search. HomotopyContinuation checks the new points and uses `monodromy_solve`
+to search for more points on the same slice. A component with no starting
+point can remain undetected.
+
+For supplied and partial samples, a parallel trace can miss a symmetric
+subset. Unless the points reach the total degree bound, the solver checks
+a second slice direction. It also checks a recovered sample before it
+accepts new points. The [migration guide](hc-migration.md#how-does-v3-check-the-witness-sets)
+gives an example.
 
 HomotopyContinuation checks the equations and certifies distinct roots with the same
 system that it used for the input sample. A square certificate still
@@ -294,8 +307,11 @@ groups and known orbits. If a check fails, HomotopyContinuation keeps the origin
 sample. The input stays unchanged. For a partial set, `diagnose(D).status`
 remains `:partial` even after a successful search.
 
-During regeneration HomotopyContinuation can also check a partial set before the next
-cut. Only the equations already applied enter this check. Use
+With numerical tracking, regeneration checks positive-dimensional sets
+before the next cut. Standalone regeneration also checks the last intersection.
+Only the equations already applied enter this check. If a translation
+fails, recovery first tries another translation. If the check still fails
+and recovery cannot verify a larger sample, the set stays partial. Use
 `diagnose(D).events` to find `:recover_witnesses` events. For a partition
 report `r`, inspect `r.result.recovery` if a search occurred.
 
@@ -623,8 +639,8 @@ intersecting also accept pseudo-witness sets. See
 | `membership(W, x)` | Move the slice through x. The result is `:member` or `:nonmember` if all paths arrive and W passes the trace test. A failed path or missing witness points give `:inconclusive`. `x in W` returns a Boolean and throws an error if the test is inconclusive. |
 | `membership(x, D)` | Return the components of the decomposition D that contain x. `x in D` returns a Boolean. |
 | `diagonal_intersection(X,Y)` | Move product witnesses to the diagonal for a proper intersection. |
-| `intersect_witness_sets(X,Y)` or `X ∩ Y` | Solve the combined equations and test each component against both inputs. Return the accepted components as a vector of witness sets. Inconclusive components are left out with a warning. See [intersections](#intersect-components-of-one-system). |
-| `W ∩ h` | Return the irreducible components of the intersection with the hypersurface `h = 0`. `intersect_hypersurface(W, h)` also returns the path reports. |
+| `intersect_witness_sets(X,Y)` | Solve the combined equations and test each component against both inputs. Return the accepted components as a vector of witness sets. Inconclusive components are left out with a warning. See [intersections](#intersect-components-of-one-system). |
+| `X ∩ Y` or `W ∩ h` | Intersect two witness sets or intersect a witness set with the hypersurface `h = 0`. The result is a single witness set for one nonempty slice and a vector otherwise. `intersect_hypersurface(W, h)` also returns the path reports. |
 | `project_witness(W,A)` | Estimate the image dimension from the tangent space. Keep the cuts, source lifts and groups of coincident images. |
 | `projection_fiber(F,A,y)` | Solve for affine lifts. For xy = 1, zero lies in the closure of the projection to x but has no affine lift. |
 | `projective_nid(F; groups)` | Split components in a generic affine chart with one patch per projective factor. Read `decomposition` and `patches` from the result. A component outside the chart is invisible. |
@@ -788,18 +804,25 @@ intersect two components, describe them by separate equations if possible.
 
 ## Work in projective space
 
+Homogeneous equations define a variety in projective space. Dimensions, codimensions and
+slices are then projective:
+
 ```julia
 using HomotopyContinuation
 @var x y z w
 C = System([x*z-y^2, x*w-y*z, y*w-z^2], [x,y,z,w])
-P = projective_nid(C; seed = 17)
-degree(only(components(P.decomposition)))  # 3
+D = nid(C)
+degrees(D)                        # Dict(1 => [3]), a curve of degree 3
+W = witness_set(C; dim = 1)
+is_linear(linear_subspace(W))     # true, the slice has no constant terms
 ```
 
-The example uses a generic chart of projective three-space. Repeat the
-calculation with another seed to check the choice of chart. For a product
-of projective spaces, a degree in the chart can differ from a multidegree.
-Use `projective_witness_sets` for the specified slice types.
+The points of a witness set are representatives on a random affine chart. Use
+`projective = false` for the affine cone. Its dimension is larger by one.
+
+For a product of projective spaces use `HomotopyContinuation.projective_nid(F; groups)` or, for the
+specified slice types, `HomotopyContinuation.projective_witness_sets`. A degree in the chart can
+differ from a multidegree.
 
 ## Restart a run
 

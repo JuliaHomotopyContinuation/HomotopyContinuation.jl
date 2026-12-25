@@ -1,4 +1,4 @@
-export SquaredSystem, square_up, excess_solution_check, is_excess_solution
+export square_up, excess_solution_check, is_excess_solution
 
 """
     SquaredSystem
@@ -162,6 +162,11 @@ function square_up(F::Union{ModelKit.System,ModelKit.InterpretedSystem};
     else
         _dense_squaring_matrix(sys, seed_u64)
     end
+    _squared_system(sys, F_orig, A, mode, basis)
+end
+
+function _squared_system(sys, F_orig, A, mode, basis)
+    m = length(sys)
     r = size(A, 1)
     squared_exprs = Vector{ModelKit.Expression}(undef, r)
     for k = 1:r
@@ -190,7 +195,7 @@ Test whether a solution `x` (typically of a squared-up system `A * F_orig = 0`) 
 solution of the original overdetermined system `F_orig(x; p) = 0` or an excess solution.
 
 Returns `:excess`, `:true_solution`, or `:undecided`:
-- When a certified [`Certificate`](@ref) `cert` (enclosing `x` on the squared-up system) is
+- When a certified [`SolutionCertificate`](@ref) `cert` (enclosing `x` on the squared-up system) is
   provided, evaluates the exact rationalized `F_orig` on `cert.enclosure` /
   `cert.arb_enclosure` in `DDDisk` and `Arb`: any row with `0 ∉ F_orig,i(K; p)` rigorously
   proves `:excess`. Overlap alone is `:undecided`.
@@ -205,7 +210,7 @@ function excess_solution_check(S::SquaredSystem, x::AbstractVector, p = nothing;
     excess_solution_check(S.original, x, p; kw...)
 end
 function excess_solution_check(F_orig::ModelKit.InterpretedSystem, x::AbstractVector,
-        p = nothing; cert::Union{Nothing,Certificate} = nothing,
+        p = nothing; cert::Union{Nothing,SolutionCertificate} = nothing,
         tol::Float64 = 1e-6, max_precision::Int = CERTIFY_MAX_PRECISION)
     size(F_orig, 1) == size(F_orig, 2) && return :true_solution
     _excess_solution_check(certify_cache(F_orig), F_orig, x, p; cert, tol, max_precision, prove = true)

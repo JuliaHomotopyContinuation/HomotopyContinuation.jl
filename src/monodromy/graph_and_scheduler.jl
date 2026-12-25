@@ -23,7 +23,12 @@ SchnabelEstimator(cap::Int = 64) =
 
 function _update_schnabel!(est::SchnabelEstimator, M_unm::Int, C_k::Int, R_k::Int, m_e::Int,
         min_orbits::Int)
-    (M_unm > 0 && C_k > 0) || return est.estimate
+    # A batch can add solutions without supplying a recapture sample.
+    # Keep the sample history, but advance the lower bound. NaN stays NaN.
+    if M_unm <= 0 || C_k <= 0
+        est.estimate = max(est.estimate, Float64(min_orbits))
+        return est.estimate
+    end
     est.head = mod1(est.head + 1, est.cap)
     est.count = min(est.count + 1, est.cap)
     est.num_buf[est.head] = muladd(Float64(m_e), Float64(R_k), Float64(M_unm) * Float64(C_k))
@@ -182,6 +187,8 @@ mutable struct MonodromyGraph
     conjugate_orbits::Union{Nothing,Int}
     # Rounds at the common scale of all parameters, see `_has_small_parameter`.
     wide_rounds::Int
+    # `petal_perms` permutes the solutions of this node. Meshes keep the loops of earlier rounds.
+    perm_node::Int
 end
 
 @inline function _edge_bend(G, eid, fwd)
@@ -318,6 +325,7 @@ function _refresh_mesh!(G, p, opts; hold = false)
             !any(u -> u != drop && G.nodes[u].pool.real_system, G.active_node_ids)
         p .= sqrt(2.0) .* real.(p)
     end
+    opts.record_permutations && _record_loops!(G, keep)
     slots = G.nodes[drop].incident_edges
     G.nodes[drop] = _make_graph_node(G, p, drop)
     G.nodes[drop].incident_edges = slots
@@ -354,7 +362,7 @@ function _build_initial_graph(
         homogeneous_p, graph_kind, protected_node,
         SchnabelEstimator(), 0, 0, 0, 1.0, 1.0, Vector{Int}[], Float64[],
         opts.stopping === :connected ? _ConnectedValidation() : nothing,
-        opts.conjugation ? 0 : nothing, 0,
+        opts.conjugation ? 0 : nothing, 0, protected_node,
     )
     n1 = _add_node!(G, p_base)
     if graph_kind === :petal
@@ -599,8 +607,8 @@ function _record_edge_match!(e::MonodromyEdge, is_fwd::Bool, src_oid::Int, dst_o
     false
 end
 
-# Extract monodromy permutations along fundamental cycles of a spanning tree rooted at `root_nid`
-# (or directly from `G.petal_perms` in `:petal` mode).
+# Extract monodromy permutations along fundamental cycles of a spanning tree rooted at `root_nid`,
+# after those of the earlier rounds (or directly from `G.petal_perms` in `:petal` mode).
 function _extract_permutations(G::MonodromyGraph, root_nid::Int)
     d = _pool_norbits(G.nodes[root_nid].pool)
     d == 0 && return Vector{Int}[]
@@ -623,6 +631,31 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         end
         return out
     end
+    copy(_record_loops!(G, root_nid))
+end
+
+# Add the loops of the current mesh to `G.petal_perms`. The labels of the solutions differ from
+# node to node, so move the loops of earlier rounds to `root_nid` first.
+function _record_loops!(G::MonodromyGraph, root_nid::Int)
+    d = _pool_norbits(G.nodes[root_nid].pool)
+    path_to, perms = _mesh_loops(G, root_nid, d)
+    if G.perm_node != root_nid
+        P = get(path_to, G.perm_node, nothing)
+        if isnothing(P)
+            empty!(G.petal_perms)
+        else
+            Pinv = invperm(P)
+            filter!(π -> length(π) == d, G.petal_perms)
+            map!(π -> Int[Pinv[π[P[i]]] for i in 1:d], G.petal_perms, G.petal_perms)
+        end
+        G.perm_node = root_nid
+    end
+    # A loop from a round with fewer solutions does not act on all of them.
+    filter!(π -> length(π) == d, G.petal_perms)
+    append!(G.petal_perms, perms)
+end
+
+function _mesh_loops(G::MonodromyGraph, root_nid::Int, d::Int)
     path_to = Dict{Int,Vector{Int}}(root_nid => collect(1:d))
     tree_edges = Set{Int}()
     queue = Int[root_nid]
@@ -671,7 +704,7 @@ function _extract_permutations(G::MonodromyGraph, root_nid::Int)
         π = Int[pv_inv[bij_uv[pu[i]]] for i = 1:d]
         push!(perms, π)
     end
-    perms
+    path_to, perms
 end
 
 ##########################################################################
@@ -703,7 +736,7 @@ function _copy_chunk_point!(buffers, k, x)
 end
 
 struct MonodromyBatchSink <: AbstractBatchSink
-    results::Vector{PathResult}
+    results::Vector{TrackerResult}
     endpoints::Vector{Vector{ComplexF64}}
 end
 MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF64}}(undef, length(results)))
@@ -711,7 +744,7 @@ MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF
 # These endpoints are borrowed until the next chunk on this worker.
 _endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoints, k, x)
 
-function _emit_done!(sink::MonodromyBatchSink, k::Int, r::PathResult)
+function _emit_done!(sink::MonodromyBatchSink, k::Int, r::TrackerResult)
     sink.results[k] = r
     nothing
 end
@@ -721,7 +754,7 @@ mutable struct _MonodromyWorker{H<:AbstractSolverHomotopy,T<:Tracker,DC}
     H::H
     T_fast::T
     T_strict::T
-    W::Any # Union{Nothing,BatchWorkspace}
+    workspaces::Vector{Any} # Lazy per-worker buffers for widths 2, 4 and 8.
     can_batch_fast::Bool
     can_batch_strict::Bool
     cc::Union{Nothing,CertifyCache}
@@ -768,10 +801,10 @@ end
         Tf = Tracker(Hk, opts_fast, false)
         Ts = Tracker(Hk, opts_strict, false)
         bfast, bstrict = can_batch_track(Tf), can_batch_track(Ts)
-        Wk = bfast || bstrict ? BatchWorkspace(Hk) : nothing
+        Wk = Vector{Any}(nothing, 3)
         cck = need_cert ? certify_cache(certifiable(Fk)) : nothing
         dck = DuplicateCache(Fk)
-        sink = MonodromyBatchSink(Vector{PathResult}(undef, BATCH_CHUNK))
+        sink = MonodromyBatchSink(Vector{TrackerResult}(undef, BATCH_CHUNK))
         lctx = _make_lift_ctx(plan, need_sym, comparison, k)
         wrk_rng = Random.Xoshiro(seed ⊻ (UInt64(k) * 0x9e3779b97f4a7c15))
         _MonodromyWorker(k, Hk, Tf, Ts, Wk, bfast, bstrict, cck, dck, sink,
@@ -862,8 +895,8 @@ end
 # A poorly conditioned start can corrupt the initial Taylor coefficients.
 # Raising precision near the failed step cannot repair the earlier trajectory.
 # Keep the original diagnostics if restarting the same segment does not help.
-@noinline function _retry_small_step(T::Tracker, start, failed::PathResult)
-    retry = track(T, ComplexDF64.(start))
+@noinline function _retry_small_step(T::Tracker, start, failed::TrackerResult)
+    retry = _track_segment(T, ComplexDF64.(start))
     @debug "monodromy_precision_retry" status=retry.status
     is_success(retry) ? retry : failed
 end
@@ -881,20 +914,27 @@ function _track_prepared_chunk!(
     copyto!(T.s, w.scale_buf)
     _refresh_tracker_log_ratios!(T)
     use_batch = (is_strict ? w.can_batch_strict : w.can_batch_fast) &&
-        w.W !== nothing && m >= BATCH_MIN_PATHS
+        _batch_group(w.H, m)
     if use_batch
-        init_batch && init_batch_homotopy!(w.W, w.W.homotopy)
-        batch_track_chunk!(w.W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+        width = _batch_width(w.H, m)
+        index = trailing_zeros(width)
+        W = w.workspaces[index]
+        if W === nothing
+            W = w.workspaces[index] = BatchWorkspace(w.H, Val(width))
+        elseif init_batch
+            init_batch_homotopy!(W, W.homotopy)
+        end
+        batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
         @inbounds for k = 1:m
-            w.sink.results[k] = track(T, starts[k])
+            w.sink.results[k] = _track_segment(T, starts[k])
         end
     end
     T
 end
 
 # Track a chunk of `m <= BATCH_CHUNK` start points along `(p_src -> p_dst)` completely UNLOCKED
-# using 8-wide SIMD `BatchWorkspace` when eligible, else scalar `Tracker`.
+# using SIMD `BatchWorkspace` when eligible, else scalar `Tracker`.
 function _worker_track_chunk!(
     w::_MonodromyWorker{<:ParameterHomotopy},
     starts::Vector{Vector{ComplexF64}},
@@ -913,7 +953,7 @@ function _worker_track_chunk!(
         @inbounds for k in 1:m
             r = w.sink.results[k]
             r.status === :step_size_too_small || continue
-            w.sink.results[k] = Base.inferencebarrier(_retry_small_step)(T, starts[k], r)::PathResult
+            w.sink.results[k] = Base.inferencebarrier(_retry_small_step)(T, starts[k], r)::TrackerResult
         end
     end
     m
@@ -943,7 +983,7 @@ end
             r = w.sink.results[k]
             if is_success(r)
                 x_amb = target_extrinsic(H, r.x)
-                w.sink.results[k] = PathResult(r.status, x_amb, r.t, r.accuracy,
+                w.sink.results[k] = TrackerResult(r.status, x_amb, r.t, r.accuracy,
                     r.accepted_steps, r.rejected_steps, r.factorizations, r.solves,
                     nothing, r.reason, r.cost_units, r.chk_t, nothing)
             end
@@ -1076,7 +1116,7 @@ function _fast_match_batch!(
     unmatched_idx::Vector{Int},
     scale_snap::Vector{Float64},
     node::MonodromyNode,
-    results::Vector{PathResult},
+    results::Vector{TrackerResult},
     m::Int,
     comparison,
     lift_ctx,
@@ -1147,7 +1187,7 @@ end
 end
 
 @inline function _record_schnabel_estimate!(
-    G::MonodromyGraph,
+    estimator::SchnabelEstimator,
     stats::MonodromyStatistics,
     M::Int,
     C_k::Int,
@@ -1156,11 +1196,11 @@ end
     cur_orbs::Int,
     cur_sols::Int,
 )
-    est_orb = _update_schnabel!(G.schnabel, M, C_k, R_k, m_e, cur_orbs)
-    if !isnan(est_orb)
-        orb_mult = cur_orbs > 0 ? (cur_sols / cur_orbs) : 1.0
-        stats.estimated_solutions = est_orb * orb_mult
-    end
+    est_orb = _update_schnabel!(estimator, M, C_k, R_k, m_e, cur_orbs)
+    orb_mult = cur_orbs > 0 ? (cur_sols / cur_orbs) : 1.0
+    # Propagate NaN when the last recaptures leave the sampling window.
+    # Otherwise the statistics keep a finite estimate from an older batch.
+    stats.estimated_solutions = max(Float64(cur_sols), est_orb * orb_mult)
     nothing
 end
 
@@ -1324,7 +1364,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             j = job::_EdgeChunkJob
             m = length(j.starts)
 
-            # 2. Track chunk completely UNLOCKED (8-wide SIMD `BatchWorkspace`)
+            # 2. Track chunk completely UNLOCKED (SIMD `BatchWorkspace`)
             t_tr0 = time()
             _worker_track_chunk!(w, j.starts, j.p_src, j.p_dst, j.is_repair, j.bend)
             w.track_secs += time() - t_tr0
@@ -1458,6 +1498,7 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                                     R_k += 1
                                 end
                             else # :new
+                                _save_arrival!(dst_pool, oid_dst, j.starts[k], w.sink.results[k])
                                 if orbit_batches !== nothing
                                     ob = orbit_batches[idx]
                                     for oi = 2:length(ob)
@@ -1476,10 +1517,9 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
                             _record_edge_match!(e, j.is_fwd, j.src_oids[k], oid_dst, j.is_repair)
                         end
 
-                        if !j.is_repair
-                            _, cur_orbs, cur_sols = _best_active_node(G)
-                            _record_schnabel_estimate!(G, stats, M_unm, C_k, R_k, m_e_before, cur_orbs, cur_sols)
-                        end
+                        # Repair batches have M_unm == 0. They only update the bound.
+                        _, cur_orbs, cur_sols = _best_active_node(G)
+                        _record_schnabel_estimate!(G.schnabel, stats, M_unm, C_k, R_k, m_e_before, cur_orbs, cur_sols)
                     finally
                         unlock(dst_pool.lock)
                     end
@@ -1499,6 +1539,9 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(w::_MonodromyWork
             end
             _publish_discovery!(monitor, snapshot)
             w.dedup_secs += time() - t_dd0
+            # On one thread the caller needs a turn with the scheduler lock
+            # released to handle an interrupt before the next batch.
+            opts.catch_interrupt && yield()
         end
     catch err
         _stop_scheduler!(sched, err) || rethrow()
@@ -1665,7 +1708,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             chunk = BATCH_CHUNK
                             if pet !== first(petals)
                                 free = length(workers) - total_inflight[]
-                                chunk = clamp(cld(norb - lo + 1, free), BATCH_MIN_PATHS, BATCH_CHUNK)
+                                chunk = clamp(cld(norb - lo + 1, free), BATCH_W, BATCH_CHUNK)
                             end
                             hi = min(norb, lo + chunk - 1)
                             pet.next_oid = hi + 1
@@ -1799,6 +1842,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                             if verdict === :duplicate
                                 oid_dst != cur_oids[k] && (R_k += 1)
                             else
+                                _save_arrival!(hub_pool, oid_dst, cur_pts[k], w.sink.results[k])
                                 if opts.symmetry !== nothing
                                     _, kc_sym, ac_sym = _close_orbit!(hub_pool, oid_dst,
                                         opts.symmetry, F_core, w.cc, w.dc, w.cand_buf, w.lift_ctx)
@@ -1810,9 +1854,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                         end
                         cur_orbs = _pool_norbits(hub_pool)
                         cur_sols = length(hub_pool.points)
-                        if M_before > 1
-                            _record_schnabel_estimate!(G, stats, M_before - 1, C_k, R_k, 0, cur_orbs, cur_sols)
-                        end
+                        _record_schnabel_estimate!(G.schnabel, stats, M_before - 1, C_k, R_k, 0, cur_orbs, cur_sols)
                     finally
                         unlock(hub_pool.lock)
                     end
@@ -1827,6 +1869,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
                 end
                 _publish_discovery!(monitor, snapshot)
                 w.dedup_secs += time() - t_dd0
+                opts.catch_interrupt && yield()
             end
         catch err
             stop!(err) || rethrow()

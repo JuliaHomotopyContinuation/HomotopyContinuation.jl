@@ -1,7 +1,7 @@
 export retrack, resolve_singular, refine_partition, retry_stage,
     compare_decompositions, DecompositionComparison
 
-function _latest_partition_map(D::NumericalDecomposition)
+function _latest_partition_map(D::NumericalIrreducibleDecomposition)
     parts = [r for r in D.reports if r.stage === :partition]
     by_ws = Dict{Int,NamedTuple}()
     if length(parts) >= length(D.sets)
@@ -33,7 +33,7 @@ function _rebuild_components_for_set(W::WitnessSet, info::NamedTuple)
         coverage = dim(W) == 0 && !projected ? :degree_bound :
             W.coverage === :partial ? :partial : :numerical
         push!(out, _witness_subset(W.system, W.support, W.slice, W.points,
-            _witness_certificates(W), group, coverage, status; square))
+            _witness_certificates(W), group, coverage, status; square, records = W.records))
     end
     out
 end
@@ -45,9 +45,11 @@ end
 Non-destructively retrack specific failed, colliding, or unconfirmed-infinity paths of
 `D.reports[stage_id]` without redoing the full decomposition. When `path_ids === nothing`,
 automatically targets every suspicious or failed path returned by `audit(D)` for that stage.
+For a moving slice, the tracker follows the original geodesic numerically.
+The result of this step is a numerical endpoint even when `certified = true`.
 Returns `(; decomposition, stage_id, retracked, recovered, still_unresolved, new_points)`.
 """
-Base.@nospecializeinfer function retrack(D::NumericalDecomposition, stage_id::Int,
+Base.@nospecializeinfer function retrack(D::NumericalIrreducibleDecomposition, stage_id::Int,
         @nospecialize(path_ids::Union{Nothing,AbstractVector{<:Integer}} = nothing);
         certified::Bool = true, profile::Symbol = :thorough, scaling::Symbol = :none,
         threading::Bool = true, workers::Int = _default_workers(threading),
@@ -59,7 +61,7 @@ Base.@nospecializeinfer function retrack(D::NumericalDecomposition, stage_id::In
         checkpoint_revision, eff_seed)
 end
 
-Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecomposition, stage_id::Int,
+Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalIrreducibleDecomposition, stage_id::Int,
         @nospecialize(path_ids::Union{Nothing,Vector{Int}}), certified::Bool, profile::Symbol,
         scaling::Symbol, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
         eff_seed::UInt64)
@@ -100,7 +102,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
                     delete!(new_collisions, id)
                     push!(new_points, copy(rec.x))
                     push!(new_retries, (; index = id, reason = :surgical_retrack,
-                        result = (; certified = true, return_code = :retracked)))
+                        result = (; certified = false, return_code = :retracked)))
                 else
                     push!(still_unresolved, id)
                 end
@@ -182,7 +184,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
             still_unresolved = copy(ids)
         end
     elseif stage === :cascade_start && haskey(r, :system)
-        R2 = solve(r.system; start_system = :total_degree, targets = :all, certify = :full,
+        R2 = solve(r.system; projective = false, start_system = :total_degree, targets = :all, certify = :full,
             profile, scaling, workers, seed = eff_seed, tearing = :none, checkpoints,
             checkpoint_revision)
         acc1 = path_accounting(r)
@@ -200,7 +202,7 @@ Base.@nospecializeinfer @noinline function _retrack_impl(D::NumericalDecompositi
         throw(ArgumentError("stage [$stage_id] (:$stage) does not support surgical retracking"))
     end
 
-    D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
+    D_new = NumericalIrreducibleDecomposition(D.system, sets, comps, reports, D.seed)
     DecompositionUpdate((; operation = :retrack, decomposition = D_new, stage_id,
         retracked = ids, recovered, still_unresolved, new_points))
 end
@@ -224,7 +226,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
     decisions = NamedTuple[d for d in get(report, :decisions, NamedTuple[])]
     lvz_deflations = NamedTuple[]
     recovered_sets = WitnessSet[]
-    existing_boxes = isnothing(W) ? Certificate[] : copy(certificates(_witness_certificates(W)))
+    existing_boxes = isnothing(W) ? SolutionCertificate[] : copy(certificates(_witness_certificates(W)))
     n_higher_resolved = 0
     n_deflated = 0
 
@@ -327,7 +329,7 @@ DD Macaulay LDT, higher-dimensional membership (up to `max_forward_degree`), amb
 regularization, and slice-constrained LVZ lifted deflation (`deflate_lvz`).
 Non-destructive: returns `(; decomposition, resolved_stages, higher_dimensional, deflated, lvz_deflations, remaining_singular)`.
 """
-Base.@nospecializeinfer function resolve_singular(D::NumericalDecomposition,
+Base.@nospecializeinfer function resolve_singular(D::NumericalIrreducibleDecomposition,
         stage_id::Union{Nothing,Int} = nothing;
         max_forward_degree::Int = 64, use_lvz::Bool = true, dd_ldt::Bool = true,
         threading::Bool = true, workers::Int = _default_workers(threading),
@@ -340,7 +342,7 @@ Base.@nospecializeinfer function resolve_singular(D::NumericalDecomposition,
         checkpoint_revision, has_seed, seed_u64)
 end
 
-Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalIrreducibleDecomposition,
         stage_id_raw::Int, max_forward_degree::Int, use_lvz::Bool, dd_ldt::Bool, workers::Int,
         @nospecialize(checkpoints), checkpoint_revision::Int, has_seed::Bool, seed_u64::UInt64)
     stage_id = stage_id_raw < 0 ? nothing : stage_id_raw
@@ -368,7 +370,7 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
     for sid in target_ids
         r = reports[sid]
         eff_seed = isnothing(seed) ? xor(D.seed, UInt64(sid) * 0x517cc1b727220a95) : UInt64(seed)
-        if r.stage === :slice && haskey(r, :statuses) && haskey(r, :result) && r.result isa SolveResult
+        if r.stage === :slice && haskey(r, :statuses) && haskey(r, :result) && r.result isa Result
             higher = WitnessSet[W for W in sets if dim(W) > r.dimension]
             W_match = findfirst(W -> W.slice.A == r.slice.A && W.slice.b == r.slice.b && dim(W) == r.dimension, sets)
             W_cur = isnothing(W_match) ? nothing : sets[W_match]
@@ -388,8 +390,8 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
             total_rem_sing += res.remaining_singular
             append!(all_lvz, res.lvz_deflations)
         elseif r.stage in (:u_regeneration, :regeneration, :cascade, :cascade_start) && haskey(r, :result)
-            batches = r.result isa SolveResult ? SolveResult[r.result] :
-                r.result isa AbstractVector{SolveResult} ? r.result : SolveResult[]
+            batches = r.result isa Result ? Result[r.result] :
+                r.result isa AbstractVector{Result} ? r.result : Result[]
             isempty(batches) && continue
             decisions = NamedTuple[d for d in get(r, :decisions, NamedTuple[])]
             already = Set{Int}()
@@ -453,7 +455,7 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalDe
         end
     end
 
-    D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
+    D_new = NumericalIrreducibleDecomposition(D.system, sets, comps, reports, D.seed)
     DecompositionUpdate((; operation = :resolve_singular, decomposition = D_new,
         resolved_stages, higher_dimensional = total_higher, deflated = total_deflated,
         lvz_deflations = all_lvz, remaining_singular = total_rem_sing))
@@ -471,7 +473,7 @@ spanning-tree merge certification, overdetermined DD QR confirmation, and option
 orientation DD combinatorial orbit unions. Rebuilds `D.components` and records updated
 `:partition` reports non-destructively.
 """
-Base.@nospecializeinfer function refine_partition(D::NumericalDecomposition,
+Base.@nospecializeinfer function refine_partition(D::NumericalIrreducibleDecomposition,
         ws_idx::Union{Nothing,Int} = nothing;
         more_loops::Int = 30, recover_missing::Bool = true, certify_merges::Bool = true,
         combinatorial_trace::Bool = true, confirm_overdetermined::Bool = false,
@@ -486,7 +488,7 @@ Base.@nospecializeinfer function refine_partition(D::NumericalDecomposition,
         workers, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalIrreducibleDecomposition,
         ws_idx_raw::Int, more_loops::Int, recover_missing::Bool, certify_merges::Bool,
         combinatorial_trace::Bool, confirm_overdetermined::Bool, trace_tol::Float64,
         has_seed::Bool, seed_u64::UInt64, workers::Int, @nospecialize(checkpoints),
@@ -605,7 +607,7 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalDe
         append!(new_comps, D.components)
     end
 
-    D_new = NumericalDecomposition(D.system, sets, new_comps, reports, D.seed)
+    D_new = NumericalIrreducibleDecomposition(D.system, sets, new_comps, reports, D.seed)
     DecompositionUpdate((; operation = :refine_partition, decomposition = D_new,
         refined_sets, upgraded_components, recovered_witnesses))
 end
@@ -621,7 +623,7 @@ re-running unrelated stages:
 - `:cascade_start`: thorough unscaled re-solve with fresh seed
 - `:u_regeneration` / `:regeneration` / `:prepare`: re-runs the cut leg via `retrack` with certified paths.
 """
-Base.@nospecializeinfer function retry_stage(D::NumericalDecomposition, stage_id::Int;
+Base.@nospecializeinfer function retry_stage(D::NumericalIrreducibleDecomposition, stage_id::Int;
         action::Symbol = :auto, seed::Union{Nothing,Integer} = nothing,
         threading::Bool = true, workers::Int = _default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
@@ -631,7 +633,7 @@ Base.@nospecializeinfer function retry_stage(D::NumericalDecomposition, stage_id
         Float64(trace_tol))
 end
 
-Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalIrreducibleDecomposition,
         stage_id::Int, action::Symbol, eff_seed::UInt64, workers::Int,
         @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64)
     1 <= stage_id <= length(D.reports) || throw(ArgumentError("invalid stage_id $stage_id"))
@@ -759,7 +761,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalDecompo
         throw(ArgumentError("stage [$stage_id] (:$stage) does not support retry_stage"))
     end
 
-    D_new = NumericalDecomposition(D.system, sets, comps, reports, D.seed)
+    D_new = NumericalIrreducibleDecomposition(D.system, sets, comps, reports, D.seed)
     DecompositionUpdate((; operation = :retry_stage, decomposition = D_new, stage_id,
         action = eff_action, improved))
 end
@@ -767,7 +769,7 @@ end
 """
     DecompositionComparison
 
-Geometric component-level comparison between two `NumericalDecomposition`s (potentially
+Geometric component-level comparison between two `NumericalIrreducibleDecomposition`s (potentially
 computed with different slices, seeds, or discovery methods).
 """
 struct DecompositionComparison
@@ -801,7 +803,7 @@ function _component_contained_in(W_src::WitnessSet, W_dst::WitnessSet;
         return any(q -> LinearAlgebra.norm(p - q, Inf) <= tol * s, W_dst.points) ? :member : :nonmember
     end
     # Positive-dim: test witness points of W_src for membership in W_dst across slices.
-    verdicts = Symbol[membership(W_dst, p; seed, tol, workers, assume_complete) for p in W_src.points]
+    verdicts = _membership_statuses(W_dst, W_src.points; seed, tol, workers, assume_complete)
     all(==(:member), verdicts) && return :member
     all(==(:nonmember), verdicts) && return :nonmember
     (:member in verdicts && :nonmember in verdicts) && return :partial_overlap
@@ -811,12 +813,12 @@ end
 """
     compare_decompositions(D1, D2; seed=0, tol=1e-8, threading=true, assume_complete=true)
 
-Compare two `NumericalDecomposition`s geometrically across slices and methods by testing
+Compare two `NumericalIrreducibleDecomposition`s geometrically across slices and methods by testing
 mutual component membership at every dimension. Returns a `DecompositionComparison`
 identifying exact 1-to-1 bijections, components present in only one decomposition,
 splits/merges (e.g. one solver fused two components), and inconclusive comparisons.
 """
-function compare_decompositions(D1::NumericalDecomposition, D2::NumericalDecomposition;
+function compare_decompositions(D1::NumericalIrreducibleDecomposition, D2::NumericalIrreducibleDecomposition;
         seed::Integer = 0, tol::Real = 1e-8,
         threading::Bool = true, workers::Int = _default_workers(threading), assume_complete::Bool = true)
     degs1 = Dict{Int,Vector{Int}}()
@@ -922,7 +924,7 @@ end
 
 Result of [`retrack`](@ref), [`resolve_singular`](@ref), [`refine_partition`](@ref),
 [`retry_stage`](@ref) and `cross_check(D)`. The field `decomposition` holds the updated
-[`NumericalDecomposition`](@ref) and `operation` names the function. The other fields
+[`NumericalIrreducibleDecomposition`](@ref) and `operation` names the function. The other fields
 describe the changes; they depend on the operation.
 """
 @named_result DecompositionUpdate

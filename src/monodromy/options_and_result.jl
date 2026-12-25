@@ -61,9 +61,61 @@ function SymmetryGroup(generators...; max_orbit::Int = 1024)
     SymmetryGroup(gens, pdeps, max_orbit)
 end
 
+"""
+    GroupActions(actions::Function...)
+
+Store a bunch of group actions `(f1, f2, f3, ...)`. An action returns one point, or a tuple or
+vector of points. The actions are applied in the following sense:
+1. `f1` is applied on the original solution `s`
+2. `f2` is applied on `s` and the results of 1
+3. `f3` is applied on `s` and the results of 1 and 2
+and so on. `GroupActions(f1, f2)(s)` returns all these points, starting with `s`.
+
+[`monodromy_solve`](@ref) and [`unique_points`](@ref) accept it as `group_actions`. They use the
+whole group that the actions generate.
+
+```julia-repl
+julia> GroupActions(s -> (s * s,), s -> (2s, -s, 5s))(3)
+8-element Vector{Int64}:
+  3
+  9
+ 18
+ -9
+ 45
+  6
+ -3
+ 15
+```
+"""
+struct GroupActions{T<:Tuple}
+    actions::T
+end
+GroupActions(::Nothing) = GroupActions(())
+GroupActions(actions::GroupActions) = actions
+GroupActions(actions::Function...) = GroupActions(actions)
+GroupActions(actions::AbstractVector) = GroupActions(Tuple(actions))
+function (G::GroupActions)(s::T) where {T}
+    S = T[s]
+    _apply_actions(y -> y != s && push!(S, convert(T, y)), G.actions, s)
+    S
+end
+function _apply_actions(f, actions::Tuple, x)
+    y = first(actions)(x)
+    rest = Base.tail(actions)
+    for z in (y isa AbstractVector{<:Number} || y isa Number ? (y,) : y)
+        f(z)
+        _apply_actions(f, rest, z)
+    end
+    _apply_actions(f, rest, x)
+end
+_apply_actions(f, ::Tuple{}, x) = nothing
+Base.show(io::IO, G::GroupActions) =
+    print(io, "GroupActions(", _count_string(length(G.actions), "action"), ")")
+
 function _normalize_symmetry(sym)
     sym === nothing && return nothing
     sym isa SymmetryGroup && return sym
+    sym isa GroupActions && return SymmetryGroup(sym.actions...)
     if sym isa Tuple || sym isa AbstractVector
         return SymmetryGroup(sym...)
     end
@@ -350,7 +402,9 @@ function _monodromy_options(system, mode::Symbol;
     unique_points_atol = nothing,
     unique_points_rtol = nothing,
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
+    kwargs...,
 )
+    _no_more_keywords(:monodromy_solve, _monodromy_options, kwargs)
     trace_test isa Bool && (trace_test = trace_test ? :always : :never)
     endgame === nothing || endgame === false || throw(ArgumentError(
         "monodromy tracks regular fibers without an endgame. Use solve for singular targets."))
@@ -463,7 +517,10 @@ function _monodromy_options(system, mode::Symbol;
     # A start or a target can describe the full fiber. Component searches
     # must opt out. Reflection itself supplies no loop permutation.
     if isnothing(conjugation)
-        conjugation = automatic && mode !== :slice && _arc_mesh(graph) &&
+        # For an unseeded projective family, keep a generic complex base.
+        # A forced real node can make a later real parameter path singular.
+        projective_search = mode === :unseeded && size(system, 1) < size(system, 2)
+        conjugation = automatic && mode !== :slice && !projective_search && _arc_mesh(graph) &&
             isnothing(sym) && isnothing(comparison) &&
             isnothing(parameter_sampler) && !record_permutations &&
             is_real_cert_system(certifiable(system), nothing)
@@ -515,10 +572,15 @@ Telemetry collected during [`monodromy_solve`](@ref):
 - `duplicate_fast_hits`: endpoints resolved by the `O(n)` contraction-basin short-circuit
 - `krawczyk_certifications`: Krawczyk certifications executed
 - `arb_escalations`: Arb `:full` escalations triggered
-- `estimated_solutions`: advisory cross-edge Schnabel capture-mark-recapture estimate (`NaN` if unavailable)
+- `estimated_solutions`: Schnabel estimate of the total solution count. A finite
+  estimate is at least the number already found. It is `NaN` when the current
+  sample has fewer than three recaptures. Use the certification result for a proved count.
 - `trace_error`: affine trace test residual (`NaN` if not run)
 - `seconds`: wall-time breakdown (`:seed`, `:track`, `:dedup`, `:lift`, `:total`)
-- `solutions`: the number of solutions (orbits with symmetry) after each completed loop
+- `solutions`: cumulative solution counts (orbit counts with symmetry) after each
+  completed loop. Loops completed in the same round share a count. The search
+  can reach its target before recording another round. The result then shows
+  how many additional solutions or classes it returned.
 """
 mutable struct MonodromyStatistics
     tracked_paths::Int
@@ -573,7 +635,8 @@ Base.propertynames(::MonodromyStatistics, private::Bool = false) =
     MonodromyResult
 
 Self-contained result of [`monodromy_solve`](@ref). Owns the original system `system`,
-the discovered fiber `solutions` at `parameters`, any already-proven `certification`,
+the discovered fiber `solutions` at `parameters`, the [`results`](@ref) for those
+solutions, any already-proven `certification`,
 orbit decomposition (`orbit_representatives`, `orbits`), recorded `permutations`,
 and [`MonodromyStatistics`](@ref).
 
@@ -602,6 +665,29 @@ struct MonodromyResult
     workers::Int
     seed::UInt64
     tearing::Symbol
+    results::Vector{PathResult}
+end
+
+function _monodromy_records(sols, ids = eachindex(sols), arrivals = nothing)
+    map(eachindex(sols)) do i
+        rec = PathResult(i, :success, sols[i], 0, TrackerResult[], :none)
+        rec.multiplicity = 1
+        arrival = isnothing(arrivals) ? nothing : get(arrivals, ids[i], nothing)
+        if !isnothing(arrival)
+            rec.start_solution = first(arrival)
+            isnothing(last(arrival)) || push!(rec.attempts, last(arrival))
+        end
+        rec
+    end
+end
+
+# Preserve the constructor for a fiber supplied without tracking data.
+function MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
+        symmetry, expand_orbits, certification, permutations, trace_error, statistics,
+        workers, seed, tearing)
+    MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
+        symmetry, expand_orbits, certification, permutations, trace_error, statistics,
+        workers, seed, tearing, _monodromy_records(solutions))
 end
 
 function with_fields(R::MonodromyResult;
@@ -610,10 +696,11 @@ function with_fields(R::MonodromyResult;
         orbits = R.orbits, symmetry = R.symmetry, expand_orbits = R.expand_orbits,
         certification = R.certification, permutations = R.permutations,
         trace_error = R.trace_error, statistics = R.statistics,
-        workers = R.workers, seed = R.seed, tearing = R.tearing)
+        workers = R.workers, seed = R.seed, tearing = R.tearing,
+        results = solutions === R.solutions ? R.results : _monodromy_records(solutions))
     MonodromyResult(system, solutions, parameters, status, orbit_representatives, orbits,
         symmetry, expand_orbits, certification, permutations, trace_error, statistics,
-        workers, seed, tearing)
+        workers, seed, tearing, results)
 end
 
 _empty_monodromy_result(F_sys, params, status::Symbol, opts::MonodromyOptions,
@@ -632,33 +719,57 @@ solutions(R::MonodromyResult) = R.solutions
 nsolutions(R::MonodromyResult) = length(R.solutions)
 ModelKit.parameters(R::MonodromyResult) = R.parameters
 is_complete(R::MonodromyResult) = R.status === :complete
+"""
+    orbits(M::MonodromyResult)
+
+The orbits of the solutions under the group action, as vectors of indices of `solutions(M)`.
+"""
 orbits(R::MonodromyResult) = R.orbits
+"""
+    norbits(M::MonodromyResult)
+
+The number of orbits of solutions under the group action.
+"""
 norbits(R::MonodromyResult) = length(R.orbit_representatives)
 """Return the number of solution classes represented in a monodromy result."""
 nclasses(R::MonodromyResult) = norbits(R)
+"""
+    orbit_representatives(M::MonodromyResult)
+
+One solution for each orbit of the group action.
+"""
 orbit_representatives(R::MonodromyResult) = R.orbit_representatives
 certification(R::MonodromyResult) = R.certification
+"""
+    trace_error(M::MonodromyResult)
+
+The error of the trace test, or `NaN` if there was no trace test. A value close to zero indicates
+that all solutions were found.
+"""
 trace_error(R::MonodromyResult) = R.trace_error
 
+"""
+    permutations(M::MonodromyResult; reduced = true)
+
+The permutations of the solutions along the monodromy loops, as a matrix with one column per loop.
+The loop `j` moves solution `i` to solution `permutations(M)[i, j]`. With `reduced = true` every
+permutation occurs only once. Compute `M` with the option `permutations = true`.
+
+```julia
+@var x[1:2] a b c
+c1 = (x[1] - 2)^2 + x[2]^2 - 1
+c2 = (x[1] + 2)^2 + x[2]^2 - 1
+F = [c1 * c2; a * x[1] + b * x[2] - c]
+M = monodromy_solve(F, [[1, 0]], [1, 1, 1]; parameters = [a, b, c], permutations = true)
+permutations(M)
+```
+
+The start solution lies on the circle `c1 = 0`. The loops permute its two intersection points with
+the line and never reach the other circle.
+"""
 function permutations(R::MonodromyResult; reduced::Bool = true)
-    reduced || return copy(R.permutations)
-    out = Vector{Int}[]
-    seen = Set{Vector{Int}}()
-    for π in R.permutations
-        is_id = true
-        @inbounds for i in eachindex(π)
-            if π[i] != i
-                is_id = false
-                break
-            end
-        end
-        is_id && continue
-        if !(π in seen)
-            push!(seen, π)
-            push!(out, copy(π))
-        end
-    end
-    out
+    ps = reduced ? unique(R.permutations) : R.permutations
+    isempty(ps) ? zeros(Int, norbits(R), 0) : stack(ps)
 end
 
 # With symmetry or `duplicate_check = :class` v2 counted classes of solutions.
@@ -666,7 +777,7 @@ _counts_classes(R::MonodromyResult) = R.duplicate_check === :class || R.symmetry
 
 function Base.show(io::IO, R::MonodromyResult)
     if _counts_classes(R)
-        print(io, "MonodromyResult(", nclasses(R), " classes of solutions)")
+        print(io, "MonodromyResult(", nclasses(R), nclasses(R) == 1 ? " class" : " classes", " of solutions)")
     else
         print(io, "MonodromyResult(", nsolutions(R), " ", _plural("solution", nsolutions(R)), ")")
     end
@@ -680,11 +791,19 @@ function _show_monodromy_result(io::IO, R::MonodromyResult)
     println(io, "• return_code → :", R.status)
     st = R.statistics
     if _counts_classes(R)
-        println(io, "• ", nclasses(R), " classes of solutions (modulo group action)")
+        println(io, "• ", nclasses(R), nclasses(R) == 1 ? " class" : " classes", " of solutions (modulo group action)")
     else
         println(io, "• ", nsolutions(R), " ", _plural("solution", nsolutions(R)))
     end
     println(io, "• ", st.completed_cycles, " tracked ", _plural("loop", st.completed_cycles))
+    if !isempty(st.solutions)
+        # The history counts orbits, even when the result expands each orbit.
+        extra = norbits(R) - last(st.solutions)
+        if extra > 0
+            unit = _counts_classes(R) ? (extra == 1 ? "class" : "classes") : _plural("solution", extra)
+            println(io, "• ", extra, " additional ", unit, " since the last recorded loop")
+        end
+    end
     println(io, "• random_seed → ", sprint(show, R.seed))
     isnan(R.trace_error) || println(io, "• trace → ", round(R.trace_error; sigdigits = 5))
     # Information that v2 did not have.
@@ -707,7 +826,22 @@ Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = _print_block(io)
     println(io, "MonodromyStatistics")
     _print_fieldname(io, :tracked_loops, S.completed_cycles)
     _print_fieldname(io, :tracking_failures, S.tracking_failures)
-    _print_fieldname(io, :solutions, S.solutions)
+    if !isempty(S.solutions)
+        println(io, " • solutions after each completed loop (orbits with symmetry)")
+        col = 3
+        print(io, "   ")
+        for (i, n) in enumerate(S.solutions)
+            text = i == length(S.solutions) ? string(n) : string(n, ',')
+            if col > 3 && col + 1 + textwidth(text) > displaysize(io)[2]
+                print(io, "\n   ")
+                col = 3
+            end
+            col > 3 && print(io, ' ')
+            print(io, text)
+            col += textwidth(text) + (col > 3)
+        end
+        println(io)
+    end
     # Information that v2 did not have.
     _print_fieldname(io, :tracked_paths, S.tracked_paths)
     _print_fieldname(io, :loops_without_new_solutions, S.stagnant_cycles)
@@ -718,30 +852,95 @@ export is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct
 
 seed(R::MonodromyResult) = R.seed
 is_success(R::MonodromyResult) = is_complete(R)
+"""
+    is_heuristic_stop(M::MonodromyResult)
+
+Returns `true` if the search stopped because it found no new solutions for some time.
+"""
 is_heuristic_stop(R::MonodromyResult) = R.status === :heuristic_stop
 trace(R::MonodromyResult) = trace_error(R)
-nresults(R::MonodromyResult) = nsolutions(R)
-results(R::MonodromyResult) = solutions(R)
+nresults(R::MonodromyResult) = length(R.results)
+# A monodromy result is a list of its solutions.
+Base.length(R::MonodromyResult) = nsolutions(R)
+Base.eltype(::Type{MonodromyResult}) = Vector{ComplexF64}
+Base.iterate(R::MonodromyResult, state...) = iterate(solutions(R), state...)
+Base.getindex(R::MonodromyResult, i) = solutions(R)[i]
+Base.firstindex(R::MonodromyResult) = 1
+Base.lastindex(R::MonodromyResult) = length(R)
+"""
+    results(M::MonodromyResult)
+
+Return one [`PathResult`](@ref) for each accepted solution in the order of
+`solutions(M)`. A record holds the last segment that first reached the solution.
+With variable elimination, the saved start and attempt use the reduced coordinates.
+The solution itself uses the original coordinates and can include refinement.
+If the solver tracked back to the requested parameters, the records come from
+that return solve, with its path numbers and attempts.
+
+Seeds, symmetry images and other points without a recorded incoming path have
+empty `attempts`, zero steps and `NaN` accuracy. A seed keeps its initial coordinates
+after validation in `start_solution(r)`. A symmetry or conjugate image without
+a tracked path has `start_solution(r) === nothing`.
+The records exclude duplicates and failed paths. Iterating over `M` gives coordinates.
+"""
+results(R::MonodromyResult) = R.results
+"""
+    ndiscarded_uncertified(M::MonodromyResult)
+
+The number of solutions that were discarded because they could not be certified.
+"""
 ndiscarded_uncertified(R::MonodromyResult) = R.statistics.discarded_uncertified
 function ncertified_distinct(R::MonodromyResult)
     C = certification(R)
     isnothing(C) ? 0 : ndistinct_certified(C)
 end
 
-export SymmetricGroup
+export SymmetricGroup, GroupActions
 
-# Factoradic unranking lets a relabeling function enumerate permutations
-# repeatedly without retaining the whole group.
-function SymmetricGroup(n::Integer)
-    n >= 0 || throw(ArgumentError("negative permutation size"))
-    function permutation(k)
-        remaining = collect(1:n)
-        perm = similar(remaining)
-        for i in eachindex(perm)
-            j, k = divrem(k, factorial(n-i))
-            perm[i] = popat!(remaining, j+1)
-        end
-        perm
+"""
+    SymmetricGroup(n)
+
+The symmetric group on `n` elements. Iterate it to get all permutations of `1:n` as vectors.
+
+```julia
+relabeling(v) = map(p -> v[p], SymmetricGroup(3))
+```
+"""
+struct SymmetricGroup
+    n::Int
+    function SymmetricGroup(n::Integer)
+        n >= 0 || throw(ArgumentError("negative permutation size"))
+        new(n)
     end
-    (permutation(k) for k in 0:factorial(n)-1)
+end
+Base.length(G::SymmetricGroup) = factorial(G.n)
+Base.eltype(::Type{SymmetricGroup}) = Vector{Int}
+Base.show(io::IO, G::SymmetricGroup) = print(io, "SymmetricGroup(", G.n, ")")
+# Factoradic unranking lists the permutations without storing the group.
+function Base.iterate(G::SymmetricGroup, k::Int = 0)
+    k < length(G) || return nothing
+    remaining = collect(1:G.n)
+    perm = similar(remaining)
+    r = k
+    for i in eachindex(perm)
+        j, r = divrem(r, factorial(G.n - i))
+        perm[i] = popat!(remaining, j + 1)
+    end
+    perm, k + 1
+end
+
+export independent_normal, weighted_normal
+
+"""Draw independent standard complex normal parameters or a random subspace of the same dimension."""
+independent_normal(p) = independent_normal(Random.default_rng(), p)
+independent_normal(rng::Random.AbstractRNG, p::AbstractVector) = randn(rng, ComplexF64, length(p))
+independent_normal(rng::Random.AbstractRNG, L::LinearSubspace) =
+    rand_subspace(ambient_dim(L); dim = dim(L), rng)
+
+"""Draw complex normal parameters scaled by the absolute values of the original entries."""
+weighted_normal(p) = weighted_normal(Random.default_rng(), p)
+weighted_normal(rng::Random.AbstractRNG, p::AbstractVector) = independent_normal(rng, p) .* abs.(p)
+function weighted_normal(rng::Random.AbstractRNG, L::LinearSubspace)
+    A, b = extrinsic(L)
+    LinearSubspace(randn(rng, ComplexF64, size(A)) .* abs.(A), weighted_normal(rng, b))
 end

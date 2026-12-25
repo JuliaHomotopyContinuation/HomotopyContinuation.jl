@@ -3,10 +3,34 @@
 # the attempt log and for conflict checks before the expanded-budget stage.
 mutable struct RetryExtension{Tag}
     limits::TrackerOptions{Tag}
-    stop::Union{Nothing,PathResult}
+    stop::Union{Nothing,TrackerResult}
 end
 
-_can_extend(r::PathResult) = r.reason === :budget_progressing && r.t ≥ 0.5
+_can_extend(r::TrackerResult) = r.reason === :budget_progressing && r.t ≥ 0.5
+
+# Test each coordinate separately. A large coordinate must not hide a bad
+# start in another variable. Allow absolute errors near a zero coordinate.
+function _valid_start_correction(x, Δx)
+    for i in eachindex(x, Δx)
+        isfinite(x[i]) && abs(Δx[i]) <= 1e-6 * max(1.0, abs(x[i])) || return false
+    end
+    true
+end
+
+# For more equations than variables a least-squares correction can vanish
+# even if the residual is large. Check the original rows in this case.
+function _consistent_start(T::Tracker, x)
+    length(T.u) == length(x) && return true
+    _homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, 1.0, nothing, false)
+    for i in eachindex(T.u)
+        scale = 0.0
+        for j in eachindex(x)
+            scale += abs(T.U[i, j]) * max(1.0, abs(x[j]))
+        end
+        abs(T.u[i]) <= 1e-6 * scale || return false
+    end
+    true
+end
 
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
@@ -18,14 +42,14 @@ Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
         @nospecialize(extension::Union{Nothing,RetryExtension{Tag}} = nothing);
-        @nospecialize(workspace::Union{Nothing,TrackState} = nothing)) where {H,Seg,L,Tag}
-    _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace)
+        @nospecialize(workspace::Union{Nothing,TrackState} = nothing), check_start::Bool = false) where {H,Seg,L,Tag}
+    _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start)
 end
 
 Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         @nospecialize(x₀::AbstractVector), limit::Int, pause::Bool,
         @nospecialize(blowup_σ), blowup_thresh::Float64, dd_limit::Int,
-        @nospecialize(extension), @nospecialize(workspace))
+        @nospecialize(extension), @nospecialize(workspace), check_start::Bool)
     set_active_start!(T.homotopy, x₀)
     opts = T.options
     st = if workspace === nothing
@@ -53,8 +77,25 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         ok || (@static WASM_BUILD ? _init_escalate!(T, st) :
             Base.inferencebarrier(_init_escalate!)(T, st)::Bool)
     end
-    if !init_ok
-        return PathResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
+    if check_start
+        # The Taylor solves leave the initial Newton correction in T.Δx.
+        # A large correction can be rounding error on an ill-conditioned start.
+        valid = init_ok && _valid_start_correction(st.x, T.Δx)
+        if init_ok && !valid && precision_level(T) == 0 && _is_solver_homotopy(T.homotopy) &&
+                T.options.max_precision !== :float64
+            init_ok = @static WASM_BUILD ? _init_escalate!(T, st) :
+                Base.inferencebarrier(_init_escalate!)(T, st)::Bool
+            valid = init_ok && _valid_start_correction(st.x, T.Δx)
+        end
+        if !valid || !_consistent_start(T, st.x)
+            singular = !init_ok && st.solves == 0 && all(isfinite, st.x) && all(isfinite, T.U)
+            code = singular ? :terminated_invalid_startvalue_singular_jacobian :
+                :terminated_invalid_startvalue
+            return TrackerResult(code, st.x, 0.0, NaN, 0, 0, st.factorizations, st.solves,
+                nothing, :invalid_start, 0, NaN, nothing)
+        end
+    elseif !init_ok
+        return TrackerResult(:terminated_nonfinite, st.x, 0.0, NaN, 0, 0,
             st.factorizations, st.solves)
     end
     drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension)
@@ -318,12 +359,19 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(T::Tracker, st::Tra
         r′ = use_sc ? 1 - t′ : max(0.0, st.r - Δs)
         at = SC ? (st.start_clock ? StartTime(t′) : r′) : r′
         h = use_sc ? t′ - st.t : st.r - r′
+        # Record the limited trial for path_info, even if the corrector rejects it.
+        st.last_trial_step = h
         if regular_f64 && rules.shared_predictor
             _regular_predict!(T.x̂, T.tx.data, h, q, has_q)
         else
             predict!(T, h)
         end
         converged, nrm, Θ, iters = correct!(T, at, st, rules)
+        if rung_now < DOUBLE_DOUBLE
+            Θ = _record_contraction!(st, nrm, Θ, opts)
+        else
+            st.last_contraction = Θ
+        end
         if converged && (use_det || _use_probe(rules))
             factor = 1.0
             danger = false
@@ -622,25 +670,30 @@ end
     (NaN, nothing)
 end
 
+# A new segment can overwrite the active buffer during initialization.
+function _copy_extended_point(T::Tracker)
+    if EXTENDED_TRACKING && T.rung[] == DOUBLE_DOUBLE
+        copy(dd_buffer(T).x)
+    elseif EXTENDED_TRACKING && T.rung[] == QUAD_DOUBLE
+        Base.inferencebarrier(_qd_copy_x)(qd_buffer(T))::ExtPoint
+    else
+        nothing
+    end
+end
+
 function _line_result(T::Tracker, st::TrackState, status, steps_entry)
     opts, x = T.options, st.x
     # last Newton update of the final (rejected) attempt if tracking stopped
     status, accuracy = status === :success ? refine_endpoint!(T, x, st) :
         (status, weighted_norm(T.Δx, T.w))
-    x_ext = if T.rung[] == DOUBLE_DOUBLE
-        copy(dd_buffer(T).x)
-    elseif T.rung[] == QUAD_DOUBLE
-        Base.inferencebarrier(_qd_copy_x)(qd_buffer(T))::ExtPoint
-    else
-        nothing
-    end
+    x_ext = _copy_extended_point(T)
     t_end = st.start_clock ? st.t : 1.0 - st.r
     r_end = st.start_clock ? 1.0 - st.t : st.r
     stalled_now = status === :max_steps &&
         _budget_stalled(st, opts, T.τ[], t_end, T.rung[], steps_entry)
     reason = _classify_exit_reason(status, x, T.s, stalled_now)
     chk_t, chk_x = _pick_checkpoint(st, status, t_end)
-    PathResult(status, x, t_end, accuracy, st.accepted,
+    TrackerResult(status, x, t_end, accuracy, st.accepted,
         st.rejected, st.factorizations, st.solves, x_ext,
         reason, st.cost_units, chk_t, chk_x, r_end)
 end

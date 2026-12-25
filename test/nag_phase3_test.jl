@@ -211,7 +211,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         @test any(==(:singular), rep_d1.statuses)
-        D_dbl = NumericalDecomposition(F_dbl_curve, isempty(W_d1.points) ? WitnessSet[] : [W_d1],
+        D_dbl = NumericalIrreducibleDecomposition(F_dbl_curve, isempty(W_d1.points) ? WitnessSet[] : [W_d1],
             WitnessSet[], NamedTuple[rep_d1], UInt64(17))
         aud_before = audit(D_dbl)
         @test aud_before.status === :needs_resolution
@@ -243,7 +243,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         @test any(==(:singular), rep_c7.statuses)
-        D_c7 = NumericalDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
+        D_c7 = NumericalIrreducibleDecomposition(F_c7, isempty(W_c7.points) ? WitnessSet[] : [W_c7],
             WitnessSet[], NamedTuple[rep_c7], UInt64(17))
         res_c7 = resolve_singular(D_c7; use_lvz = true, dd_ldt = true, seed = 33)
         @test res_c7.deflated == 2
@@ -261,7 +261,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             r0 = D_hz_raw.reports[s0_idx]
             reps_raw = copy(D_hz_raw.reports)
             reps_raw[s0_idx] = merge(r0, (; statuses = copy(r0.raw_statuses), decisions = NamedTuple[], coverage = :partial))
-            D_hz_unres = NumericalDecomposition(D_hz_raw.system, D_hz_raw.sets, D_hz_raw.components, reps_raw, D_hz_raw.seed)
+            D_hz_unres = NumericalIrreducibleDecomposition(D_hz_raw.system, D_hz_raw.sets, D_hz_raw.components, reps_raw, D_hz_raw.seed)
             res_hz = resolve_singular(D_hz_unres, s0_idx; seed = 41)
             @test res_hz.higher_dimensional > 0
             @test res_hz.remaining_singular == 0
@@ -317,7 +317,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Simulate a collision on path 1 so audit flags it and retrack(D, ug_idx) repairs it
         reps_col = copy(D_ug.reports)
         reps_col[ug_idx] = merge(reps_col[ug_idx], (; collisions = [1], coverage = :partial))
-        D_ug_col = NumericalDecomposition(D_ug.system, D_ug.sets, D_ug.components, reps_col, D_ug.seed)
+        D_ug_col = NumericalIrreducibleDecomposition(D_ug.system, D_ug.sets, D_ug.components, reps_col, D_ug.seed)
         aud_col = audit(D_ug_col)
         @test aud_col.status === :loss
         @test any(f -> f.kind === :duplicate_collision && f.path_indices == [1], aud_col.findings)
@@ -339,7 +339,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Mark containment as torn to confirm retry_stage(:containment) rechecks and clears it
         reps_torn = copy(D_ih.reports)
         reps_torn[c_idx] = merge(reps_torn[c_idx], (; torn = true))
-        D_ih_torn = NumericalDecomposition(D_ih.system, D_ih.sets, D_ih.components, reps_torn, D_ih.seed)
+        D_ih_torn = NumericalIrreducibleDecomposition(D_ih.system, D_ih.sets, D_ih.components, reps_torn, D_ih.seed)
         @test audit(D_ih_torn).status === :contradiction
         rs_c = retry_stage(D_ih_torn, c_idx; action = :recheck_containment, seed = 43)
         @test rs_c.action === :recheck_containment
@@ -369,7 +369,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test occursin("agree=true", sprint(show, cmp))
 
         # 2. Missing component detection
-        D_miss = NumericalDecomposition(D2.system, D2.sets, D2.components[1:(end - 1)], D2.reports, D2.seed)
+        D_miss = NumericalIrreducibleDecomposition(D2.system, D2.sets, D2.components[1:(end - 1)], D2.reports, D2.seed)
         cmp_miss = compare_decompositions(D1, D_miss; seed = 53)
         @test !cmp_miss.agree
         @test length(cmp_miss.only_in_first) == 1
@@ -382,7 +382,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test length(components(D_split)) == 2
         W_fused = only(nid(F_two; method = :slices, seed = 31, progress = false).sets)
         # Construct a decomposition where the two degree-2 parabolas were mistakenly fused into 1 degree-4 component
-        D_fused = NumericalDecomposition(F_two, [W_fused], [W_fused], NamedTuple[], UInt64(31))
+        D_fused = NumericalIrreducibleDecomposition(F_two, [W_fused], [W_fused], NamedTuple[], UInt64(31))
 
         cmp_merged = compare_decompositions(D_split, D_fused; seed = 61)
         @test !cmp_merged.agree

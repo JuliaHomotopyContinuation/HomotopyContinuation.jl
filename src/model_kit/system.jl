@@ -1,11 +1,33 @@
 # DAG-native `System`, `Homotopy`, `DAGBuilder`, bottom-up `O(|DAG|)` structural analysis,
 # non-expanding algebraic tearing (`tear`), and matroid-circuit-localized squaring.
 
+"""
+    DAGBuilder()
+
+Collect intermediate expressions for a system or homotopy. Add each definition
+with `ModelKit.let_var!` and pass `defs = builder.defs` to the constructor.
+"""
 mutable struct DAGBuilder
     defs::Vector{Pair{Variable,Expression}}
 end
 DAGBuilder() = DAGBuilder(Pair{Variable,Expression}[])
 
+Base.show(io::IO, b::DAGBuilder) =
+    print(io, "DAGBuilder with ", _count_noun(length(b.defs), "definition"))
+function Base.show(io::IO, ::MIME"text/plain", b::DAGBuilder)
+    show(io, b)
+    for (variable, rhs) in b.defs
+        print(io, "\n ", variable, " = ", rhs)
+    end
+end
+
+"""
+    let_var!(builder, rhs; name = :w)
+    let_var!(builder, name, rhs)
+
+Create a fresh variable for `rhs`, append its definition to `builder` and
+return the variable. Definitions can refer to earlier definitions.
+"""
 function let_var!(b::DAGBuilder, rhs::Symbolic; name::Symbol = :w)
     v = unique_variable(name)
     push!(b.defs, v => Expression(rhs))
@@ -62,6 +84,8 @@ struct System
     _analysis::Base.RefValue{Any}
     solver_cache::Dict{Symbol,Any}
     _cache_lock::ReentrantLock
+    # Set for a homogeneous system with the last row cᵀx = 1: the original system and c.
+    _chart::Base.RefValue{Any}
 
     function System(
         exprs::Vector{Expression}, vars::Vector{Variable},
@@ -79,10 +103,27 @@ struct System
         end
         new(exprs, vars, params, variable_groups, defs,
             Ref{Union{Nothing,Matrix{Expression}}}(nothing), Ref{Any}(nothing),
-            Dict{Symbol,Any}(), ReentrantLock())
+            Dict{Symbol,Any}(), ReentrantLock(), Ref{Any}(nothing))
     end
 end
 
+"""
+    Homotopy(expressions, variables, t; parameters = Variable[])
+
+The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref HomotopyContinuation.solve) and
+[`track`](@ref HomotopyContinuation.track) follow the solutions from `t = 1` to `t = 0`.
+
+```julia-repl
+julia> @var x t;
+
+julia> H = Homotopy([x^2 - (4 - 3t)], [x], t);
+
+julia> solutions(solve(H, [[1.0], [-1.0]]))
+2-element Vector{Vector{ComplexF64}}:
+ [2.0 + 0.0im]
+ [-2.0 + 0.0im]
+```
+"""
 struct Homotopy
     expressions::Vector{Expression}
     variables::Vector{Variable}
@@ -219,17 +260,45 @@ Base.size(F::_SymContainer) = (length(F.expressions), length(F.variables))
 Base.size(F::_SymContainer, i::Integer) = size(F)[i]
 Base.length(F::_SymContainer) = length(F.expressions)
 Base.iterate(F::System, st...) = iterate(F.expressions, st...)
+Base.eltype(::Type{System}) = Expression
+Base.getindex(F::System, i) = F.expressions[i]
+Base.firstindex(::System) = 1
+Base.lastindex(F::System) = length(F)
 nvariables(F::_SymContainer) = length(F.variables)
 nparameters(F::_SymContainer) = length(F.parameters)
+"""
+    expressions(F)
+
+The expressions of the system or homotopy `F`.
+"""
 expressions(F::_SymContainer) = F.expressions
 variables(F::_SymContainer) = F.variables
 parameters(F::_SymContainer) = F.parameters
+"""
+    definitions(F)
+
+The intermediate variables of `F` as pairs `variable => expression`. Use [`inline_defs`](@ref) to
+remove them.
+"""
 definitions(F::_SymContainer) = F.defs
 variable_groups(F::System) = F.variable_groups
 variable_groups(::Homotopy) = nothing
 
-Base.copy(F::System) = System(copy(F.expressions), copy(F.variables), copy(F.parameters),
-    F.variable_groups === nothing ? nothing : [copy(g) for g in F.variable_groups], copy(F.defs))
+# Only equivalent rewrites preserve the normalization equation and its
+# original homogeneous system. Keep mutable rows and coefficients separate.
+function _copy_chart!(G::System, F::System)
+    chart = F._chart[]
+    if !isnothing(chart)
+        G._chart[] = (; system = copy(chart.system), coefficients = copy(chart.coefficients))
+    end
+    G
+end
+
+function Base.copy(F::System)
+    groups = isnothing(F.variable_groups) ? nothing : copy.(F.variable_groups)
+    G = System(copy(F.expressions), copy(F.variables), copy(F.parameters), groups, copy(F.defs))
+    _copy_chart!(G, F)
+end
 Base.:(==)(A::System, B::System) =
     A.expressions == B.expressions && A.variables == B.variables && A.parameters == B.parameters && A.defs == B.defs
 Base.:(==)(H::Homotopy, G::Homotopy) =
@@ -237,6 +306,7 @@ Base.:(==)(H::Homotopy, G::Homotopy) =
 Base.hash(S::System, h::UInt) = hash(S.defs, hash(S.expressions, hash(S.variables, hash(S.parameters, h))))
 Base.hash(H::Homotopy, h::UInt) = hash(H.defs, hash(H.expressions, hash(H.variables, hash(H.t, hash(H.parameters, h)))))
 
+_count_noun(n, word) = string(n, " ", word, n == 1 ? "" : "s")
 function Base.show(io::IO, F::_SymContainer)
     if get(io, :compact, false)
         print(io, "[", join(F.expressions, ", "), "]")
@@ -244,17 +314,17 @@ function Base.show(io::IO, F::_SymContainer)
     end
     if F isa Homotopy
         println(io, "Homotopy in ", F.t, " of length ", length(F.expressions))
-        print(io, " $(length(F.variables)) variables: ", join(F.variables, ", "))
+        print(io, " ", _count_noun(length(F.variables), "variable"), ": ", join(F.variables, ", "))
     else
         println(io, "System of length $(length(F.expressions))")
         if F.variable_groups === nothing
-            print(io, " $(length(F.variables)) variables: ", join(F.variables, ", "))
+            print(io, " ", _count_noun(length(F.variables), "variable"), ": ", join(F.variables, ", "))
         else
-            print(io, length(F.variables), " variables (", length(F.variable_groups), " groups): ",
+            print(io, _count_noun(length(F.variables), "variable"), " (", _count_noun(length(F.variable_groups), "group"), "): ",
                 join(["[" * join(g, ", ") * "]" for g in F.variable_groups], ", "))
         end
     end
-    isempty(F.parameters) || print(io, "\n $(length(F.parameters)) parameters: ", join(F.parameters, ", "))
+    isempty(F.parameters) || print(io, "\n ", _count_noun(length(F.parameters), "parameter"), ": ", join(F.parameters, ", "))
     isempty(F.defs) || print(io, "\n $(length(F.defs)) shared defs: ", join([string(first(d)) for d in F.defs], ", "))
     print(io, "\n\n")
     for (v, rhs) in F.defs; println(io, " let ", v, " = ", rhs); end
@@ -288,11 +358,30 @@ evaluate(H::Homotopy, x::AbstractVector, t_val, p::Union{Nothing,AbstractVector}
 (H::Homotopy)(x::AbstractVector, t_val, p::Nothing = nothing) = evaluate(H, x, t_val)
 (H::Homotopy)(x::AbstractVector, t_val, p::AbstractVector) = evaluate(H, x, t_val, p)
 
+"""
+    inline_defs(F)
+
+The expressions of `F` after the substitution of all intermediate variables.
+"""
 function inline_defs(F::_SymContainer)
     isempty(F.defs) && return copy(F.expressions)
     memo = Dict{Int32,Expression}()
     for (lhs, rhs) in F.defs; memo[lhs.expr_id] = _subs_dag!(memo, rhs.id); end
     Expression[_subs_dag!(memo, e.id) for e in F.expressions]
+end
+
+export support_coefficients
+"""
+    support_coefficients(F::System)
+
+The supports and the coefficients of the equations of `F`. The columns of the matrix
+`supports[i]` are the exponent vectors of equation `i`, and `coefficients[i]` holds the
+corresponding coefficients.
+"""
+function support_coefficients(F::System)
+    rows = isempty(F.defs) ? F.expressions : inline_defs(F)
+    data = [exponents_coefficients(f, F.variables) for f in rows]
+    first.(data), last.(data)
 end
 
 function solver_cache!(f::F, S::System, key::Symbol) where {F}
@@ -318,6 +407,11 @@ function _invalidate_caches!(F::System)
     F
 end
 
+"""
+    sub_system(F::System, indices)
+
+The system of the equations of `F` with the given indices, in the same variables.
+"""
 function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
     sub_exprs = Expression[S.expressions[i] for i in eq_indices]
     vg = S.variable_groups === nothing ? nothing : [copy(g) for g in S.variable_groups]
@@ -344,8 +438,13 @@ function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
         Pair{Variable,Expression}[S.defs[k] for k in eachindex(S.defs) if needed[k]])
 end
 
-Base.push!(F::System, f::Symbolic) = (push!(F.expressions, Expression(f)); _invalidate_caches!(F))
-Base.append!(F::System, fs::AbstractVector{<:Symbolic}) = (append!(F.expressions, Expression.(fs)); _invalidate_caches!(F))
+function _mutable_equations(F::System)
+    isnothing(F._chart[]) || throw(ArgumentError(
+        "cannot add equations after the chart equation. Add them before choosing a chart."))
+    F.expressions
+end
+Base.push!(F::System, f::Symbolic) = (push!(_mutable_equations(F), Expression(f)); _invalidate_caches!(F))
+Base.append!(F::System, fs::AbstractVector{<:Symbolic}) = (append!(_mutable_equations(F), Expression.(fs)); _invalidate_caches!(F))
 function Base.intersect(F::System, G::System)
     (isempty(F.defs) && isempty(G.defs)) || error("intersect on Systems with defs is not supported; inline_defs first")
     System([F.expressions; G.expressions], [F.variables; setdiff(G.variables, F.variables)],
@@ -367,21 +466,37 @@ jacobian(F::System, x::AbstractVector, p::Union{Nothing,AbstractVector} = nothin
     p === nothing ? evaluate(jacobian(F), F.variables => x) :
         evaluate(jacobian(F), F.variables => x, F.parameters => p)
 
+"""
+    optimize(F::System)
+    optimize(H::Homotopy)
+
+Rewrite the equations of a system or homotopy with [`horner`](@ref) for faster evaluation.
+Keep the variable and parameter order and any intermediate definitions.
+"""
 function optimize(F::System)
-    all_pref = vcat(F.variables, Variable[first(d) for d in F.defs])
-    System(Expression[horner(e, all_pref) for e in F.expressions], F.variables, F.parameters,
-           F.variable_groups, Pair{Variable,Expression}[lhs => horner(rhs, all_pref) for (lhs, rhs) in F.defs])
+    rows, defs, _ = _horner_rows(F.expressions, F.variables, F.defs)
+    _copy_chart!(System(rows, F.variables, F.parameters, F.variable_groups, defs), F)
+end
+function optimize(H::Homotopy)
+    rows, defs, _ = _horner_rows(H.expressions, H.variables, H.defs)
+    Homotopy(rows, H.variables, H.t, H.parameters, defs)
 end
 
 # `F` itself if all its numbers are exact already.
+"""
+    exact_system(F::System)
+
+The system `F` with all floating point numbers replaced by exact numbers of the same value.
+"""
 function exact_system(F::System)
     roots = Int32[e.id for e in F.expressions]
     append!(roots, (rhs.id for (_, rhs) in F.defs))
     all(id -> _has_exact_literals(_node(id)), _reachable_dag_ids(roots)) && return F
     memo = Dict{Int32,Expression}()
     new_defs = Pair{Variable,Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
-    System(Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
-           F.variables, F.parameters, F.variable_groups, new_defs)
+    G = System(Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
+               F.variables, F.parameters, F.variable_groups, new_defs)
+    _copy_chart!(G, F)
 end
 
 is_polynomial(F::System) = analyze_system(F).is_polynomial
@@ -389,6 +504,12 @@ degrees(F::System) = analyze_system(F).total_degrees
 
 _with_inlined_exprs(f, F::System) = isempty(F.defs) ? f(F.expressions) : with_arena(() -> f(inline_defs(F)))
 
+"""
+    multi_degrees(F::System)
+
+The degrees of the equations of `F` in each variable group. The result has one row per group and one
+column per equation.
+"""
 multi_degrees(F::System) = _with_inlined_exprs(F) do inlined
     F.variable_groups === nothing ? reshape(degrees(inlined, F.variables), 1, length(F.expressions)) :
         reduce(vcat, [reshape(degrees(inlined, g), 1, length(F.expressions)) for g in F.variable_groups])
@@ -402,6 +523,13 @@ end
 ## Bottom-Up `O(|DAG|)` Structural Analysis
 ########################################################################
 
+"""
+Structural information from `ModelKit.analyze_system`. The entry `row_vars[i]`
+lists the variable indices in equation `i` and `col_rows[j]` lists equations
+that use variable `j`. The fields `total_degrees` and `var_degrees` give
+degree bounds per equation and per variable. A negative entry indicates
+that the analysis found no polynomial bound.
+"""
 struct SystemAnalysis
     row_vars::Vector{Vector{Int}}
     col_rows::Vector{Vector{Int}}
@@ -410,6 +538,18 @@ struct SystemAnalysis
     var_degrees::Matrix{Int}
     linear_in_parameters::Bool
     dag_nodes::Int
+end
+
+function Base.show(io::IO, A::SystemAnalysis)
+    print(io, "SystemAnalysis of ", _count_noun(length(A.row_vars), "equation"),
+        " in ", _count_noun(length(A.col_rows), "variable"),
+        A.is_polynomial ? " (polynomial)" : " (nonpolynomial)")
+end
+function Base.show(io::IO, ::MIME"text/plain", A::SystemAnalysis)
+    show(io, A)
+    A.is_polynomial && print(io, "\n• degrees: ", A.total_degrees)
+    print(io, "\n• linear in parameters: ", A.linear_in_parameters,
+        "\n• expression graph nodes: ", A.dag_nodes)
 end
 
 const _DEG_CAP = Int(min(Int64(10)^12, Int64(typemax(Int)) ÷ 2))
@@ -501,6 +641,13 @@ function _analyze_node!(memo::Dict{Int32,_NodeInfo}, id::Int32, n::Int)
     memo[id] = info
 end
 
+"""
+    analyze_system(F::System)
+
+Return a cached `ModelKit.SystemAnalysis` of the expression graph, including
+variable dependencies, degree bounds and the number of nodes. The analysis
+does not expand products, so cancellations can reduce the actual degrees.
+"""
 function analyze_system(F::System)
     lock(F._cache_lock) do
         cached = F._analysis[]
@@ -538,6 +685,10 @@ end
 ## Non-Expanding Algebraic Tearing (`tear` -> `TornSystem`)
 #################################################################
 
+"""
+One equation used by `ModelKit.tear`. The field `pivot` is the coefficient
+of the eliminated `variable`. The field `rhs` gives its replacement.
+"""
 struct TornElimination
     equation_index::Int
     variable::Variable
@@ -547,12 +698,35 @@ struct TornElimination
     constant_pivot::Bool
 end
 
+"""
+The result of `ModelKit.tear`. The fields `original` and `system` contain
+the original and reduced systems. The index vectors `core_var_indices` and
+`core_eq_indices` identify the retained variables and equations.
+"""
 struct TornSystem
     original::System
     system::System
     core_var_indices::Vector{Int}
     core_eq_indices::Vector{Int}
     eliminations::Vector{TornElimination}
+end
+
+function Base.show(io::IO, e::TornElimination)
+    print(io, "Equation ", e.equation_index, " gives ", e.variable, " = ", e.rhs)
+    e.constant_pivot || print(io, " when ", e.pivot, " ≠ 0")
+end
+function Base.show(io::IO, T::TornSystem)
+    m, n = size(T.original)
+    r, s = size(T.system)
+    print(io, "TornSystem from ", m, "×", n, " to ", r, "×", s, " with ",
+        _count_noun(length(T.eliminations), "elimination"))
+end
+function Base.show(io::IO, ::MIME"text/plain", T::TornSystem)
+    show(io, T)
+    for e in T.eliminations
+        print(io, "\n• ", e)
+    end
+    isempty(T.core_var_indices) || print(io, "\n• remaining variables: ", join(variables(T.system), ", "))
 end
 
 function _topo_sort_defs(defs::Vector{Pair{Variable,Expression}})
@@ -573,6 +747,15 @@ function _topo_sort_defs(defs::Vector{Pair{Variable,Expression}})
     ordered
 end
 
+"""
+    tear(F::System; allow_rational = false, preserve_bezout = false)
+
+Eliminate variables that occur linearly in an equation and return a
+`ModelKit.TornSystem`. The default uses nonzero constant pivots.
+With `allow_rational = true` the reduced equations may involve division
+and can miss solutions where a pivot vanishes. For a polynomial system,
+`preserve_bezout = true` rejects eliminations that increase the Bézout bound.
+"""
 function tear(F::System; allow_rational::Bool = false, preserve_bezout::Bool = false)
     if !allow_rational && !preserve_bezout
         return solver_cache!(F, :torn) do; _tear_impl(F, false, false); end::TornSystem
@@ -673,6 +856,12 @@ function _tear_impl(F::System, allow_rational::Bool, preserve_bezout::Bool)
         core_var_idx, core_eq_idx, elims)
 end
 
+"""
+    reconstruct(T::TornSystem, x_core, p = nothing)
+
+Evaluate the saved definitions at a point of `T.system`. Return all coordinates
+in the variable order of `T.original`. Supply `p` for a parameterized system.
+"""
 function reconstruct(T::TornSystem, x_core::AbstractVector, p::Union{Nothing,AbstractVector} = nothing)
     length(x_core) == length(T.core_var_indices) ||
         throw(DimensionMismatch("Expected $(length(T.core_var_indices)) core coordinates, got $(length(x_core))"))
@@ -690,12 +879,26 @@ end
 ## Matroid-Circuit-Localized Squaring for Overdetermined (`m > n`) Systems
 ##########################################################################
 
+"""
+A numerical row basis, the remaining row indices (`excess`) and their
+dependencies (`circuits`). The matrix `A` gives the linear combinations of
+equations computed by `ModelKit.matroid_circuit_squaring`.
+"""
 struct MatroidSquaring
     basis::Vector{Int}
     excess::Vector{Int}
     circuits::Dict{Int,Vector{Int}}
     A::Matrix{ComplexF64}
     preserved_row_vars::Vector{Vector{Int}}
+end
+
+function Base.show(io::IO, M::MatroidSquaring)
+    print(io, "MatroidSquaring from ", size(M.A, 2), " to ",
+        _count_noun(size(M.A, 1), "equation"), " with ", _count_noun(length(M.circuits), "circuit"))
+end
+function Base.show(io::IO, ::MIME"text/plain", M::MatroidSquaring)
+    show(io, M)
+    print(io, "\n• basis rows: ", M.basis, "\n• excess rows: ", M.excess)
 end
 
 @inline function _det_complex(seed::UInt64, idx::Int)
@@ -706,6 +909,13 @@ end
     (0.6 + 0.8 * ((z >> 32) / 4294967296.0)) * cis(2π * ((z & 0xffffffff) / 4294967296.0))
 end
 
+"""
+    matroid_circuit_squaring(F::System; seed, tol = 1e-9)
+
+Sample the Jacobian of an overdetermined system and use numerical row
+dependencies to combine equations. Return a `ModelKit.MatroidSquaring`.
+Check candidate solutions against all the original equations.
+"""
 function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, tol::Float64 = 1e-9)
     m, n = size(F); np = nparameters(F)
     ana = analyze_system(F); FI = InterpretedSystem(F)
@@ -818,6 +1028,12 @@ function _homogenize_node!(memo::Dict{Int32,Tuple{Expression,Vector{Int}}}, id::
     memo[id] = res
 end
 
+"""
+    homogenize(F::System; variable_groups, hom_vars)
+
+Homogenize the equations of `F` with a new variable, or with one new variable for each variable group.
+`hom_vars` are the names of the new variables. See also [`dehomogenize`](@ref).
+"""
 function homogenize(F::System;
         variable_groups::Union{Nothing,AbstractVector{<:AbstractVector{Variable}}} = nothing,
         hom_vars::Union{Nothing,AbstractVector{Variable}} = nothing)
@@ -849,6 +1065,12 @@ function homogenize(F::System;
         System(new_eqs, vcat(new_vars, unlisted), F.parameters, nothing, new_defs)
 end
 
+"""
+    dehomogenize(F::System; hom_vars)
+
+Set the variables `hom_vars` to one. By default this is the last variable, or the last variable of each
+variable group. The inverse of [`homogenize`](@ref).
+"""
 function dehomogenize(F::System; hom_vars::Union{Nothing,Variable,AbstractVector{Variable}} = nothing)
     hvars = hom_vars isa Variable ? Variable[hom_vars] :
             hom_vars !== nothing ? collect(Variable, hom_vars) :
@@ -874,6 +1096,12 @@ function _dir_deriv_via_grad(ex::Expression, tang_map::Dict{Int32,Variable})
     isempty(terms) ? zero(Expression) : dag_sum(terms)
 end
 
+"""
+    deflate_system(F::System; patch = nothing, v_vars = nothing)
+
+Extend `F(x) = 0` by the equations `J(x) * v = 0` and `transpose(patch) * v = 1`,
+where `J` is the Jacobian of `F`. Supply `v_vars` to name the tangent variables.
+"""
 function deflate_system(F::System; patch::Union{Nothing,AbstractVector} = nothing,
         v_vars::Union{Nothing,AbstractVector{Variable}} = nothing)
     n = nvariables(F)
@@ -938,13 +1166,18 @@ function Serialization.serialize(s::Serialization.AbstractSerializer, F::System)
     _ser_sym_common(s, F) || return
     vg_syms = F.variable_groups === nothing ? nothing :
         Vector{Symbol}[Symbol[name(v) for v in g] for g in F.variable_groups]
-    Serialization.serialize(s, vg_syms)
+    # Keep the original last field for systems without a projective chart.
+    # An extra field would consume the next object when reading older streams.
+    chart = F._chart[]
+    Serialization.serialize(s, isnothing(chart) ? vg_syms : (; vg_syms, chart))
 end
 function Serialization.deserialize(s::Serialization.AbstractSerializer, ::Type{System})
     exprs, vars, params, defs = _deser_sym_common(s)
-    vg_syms = Serialization.deserialize(s)::Union{Nothing,Vector{Vector{Symbol}}}
+    data = Serialization.deserialize(s)
+    vg_syms = (data isa NamedTuple ? data.vg_syms : data)::Union{Nothing,Vector{Vector{Symbol}}}
     vgroups = vg_syms === nothing ? nothing : Vector{Variable}[Variable[Variable(sym) for sym in g] for g in vg_syms]
     F = System(exprs, vars, params, vgroups, defs)
+    data isa NamedTuple && (F._chart[] = data.chart)
     Serialization.deserialize_cycle(s, F); F
 end
 

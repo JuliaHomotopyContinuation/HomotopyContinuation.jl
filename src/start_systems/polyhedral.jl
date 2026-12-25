@@ -760,7 +760,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
     R1.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
     t_toric = time() - t0
 
-    idx1 = Int[r.start for r in R1.records if is_success(r)]
+    idx1 = Int[r.start for r in R1.records if is_nonsingular(r)]
     if !has_extreme
         s1_starts = any(i -> R1.records[i].x_ext !== nothing, idx1) ?
             Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in idx1] :
@@ -770,9 +770,9 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         R2 = _solve_core(H_stage2, s1_starts; targets, profile, options, retrack,
             verify, certify, endgame, deflation, detours, expected, rtol, workers, pool = pool2, batches)
 
-        records = Vector{PathRecord}(undef, length(starts))
+        records = Vector{PathResult}(undef, length(starts))
         for r in R1.records
-            is_success(r) && continue
+            is_nonsingular(r) && continue
             endgame === nothing || (r.kind = :failed)
             records[r.start] = r
         end
@@ -789,17 +789,17 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         ]
         retracked = Int[get(R1.retracked, k, 0) + get(R2.retracked, k, 0)
             for k = 1:max(length(R1.retracked), length(R2.retracked))]
-        return SolveResult(records, [idx1[c] for c in R2.conflicts], idx1[R2.unsure], expected,
+        return Result(records, [idx1[c] for c in R2.conflicts], idx1[R2.unsure], expected,
             retracked, seconds, R2.certification, R2.endgame, clusters, :two_stage, R2.targets)
     end
 
     Base.inferencebarrier(_solve_polyhedral_extreme)(bundle, H1, R1, idx1, path_cids,
         extreme_cells, n_sys, t_toric, targets, profile, options, retrack, verify, certify,
-        endgame, deflation, detours, expected, rtol, workers, pool2, batches, starts)::SolveResult
+        endgame, deflation, detours, expected, rtol, workers, pool2, batches, starts)::Result
 end
 
 Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
-    bundle::_PolyhedralBundle, H1::ToricHomotopy, R1::SolveResult, idx1::Vector{Int},
+    bundle::_PolyhedralBundle, H1::ToricHomotopy, R1::Result, idx1::Vector{Int},
     path_cids::Vector{Int32}, extreme_cells::BitVector, n_sys::Int, t_toric::Float64,
     targets::Symbol, profile::Symbol, @nospecialize(options::TrackerOptions),
     @nospecialize(retrack), verify::Symbol, certify::Symbol, @nospecialize(endgame),
@@ -828,9 +828,9 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
     end
     extreme_keys = sort!(collect(keys(extreme_map)))
 
-    records = Vector{PathRecord}(undef, length(starts))
+    records = Vector{PathResult}(undef, length(starts))
     for r in R1.records
-        is_success(r) && continue
+        is_nonsingular(r) && continue
         endgame === nothing || (r.kind = :failed)
         records[r.start] = r
     end
@@ -843,7 +843,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
     merged_targets = targets
     merged_eg = endgame
 
-    function _absorb_group!(R_grp::SolveResult, grp_idx::Vector{Int}, e_vec::Union{Nothing,Vector{Int}})
+    function _absorb_group!(R_grp::Result, grp_idx::Vector{Int}, e_vec::Union{Nothing,Vector{Int}})
         recs, cls = e_vec === nothing ? (R_grp.records, R_grp.clusters) :
             _unscale_records_and_clusters(R_grp, e_vec)
         for r in recs
@@ -909,7 +909,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
 
     sort!(merged_conflicts; by = first)
     sort!(merged_unsure)
-    R_merged = SolveResult(records, merged_conflicts, merged_unsure, expected,
+    R_merged = Result(records, merged_conflicts, merged_unsure, expected,
         merged_retracked, seconds, nothing, merged_eg, merged_clusters, :two_stage, merged_targets)
     certify === :none && return R_merged
     _recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
@@ -947,8 +947,8 @@ Base.@nospecializeinfer @noinline function _coord_zero_residual_ok(
 end
 
 Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
-    r::PathRecord,
-    cert::Union{Nothing,Certificate},
+    r::PathResult,
+    cert::Union{Nothing,SolutionCertificate},
     d_scale::Union{Nothing,Vector{Float64}} = nothing,
     F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
     q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
@@ -984,13 +984,13 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
 end
 
 Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
-    R::SolveResult;
+    R::Result;
     d_scale::Union{Nothing,Vector{Float64}} = nothing,
     F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
     q_cert::Union{Nothing,Vector{ComplexF64}} = nothing,
 )
-    ok_before = Int[r.start for r in R.records if is_success(r)]
-    cert_map = Dict{Int,Certificate}()
+    ok_before = Int[r.start for r in R.records if is_nonsingular(r)]
+    cert_map = Dict{Int,SolutionCertificate}()
     if R.certification !== nothing
         for (k, idx) in enumerate(ok_before)
             k <= length(R.certification.certificates) && (cert_map[idx] = R.certification.certificates[k])
@@ -998,7 +998,7 @@ Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
     end
     dropped = Set{Int}()
     for r in R.records
-        if is_success(r)
+        if is_nonsingular(r)
             if _endpoint_on_coord_hyperplane(r, get(cert_map, r.start, nothing), d_scale, F_cert, q_cert)
                 r.status = :at_infinity
                 r.kind = :at_infinity

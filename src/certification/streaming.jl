@@ -9,29 +9,39 @@ With `summary = true`, return counts and the distinctness verdict. Keep at
 most one batch of representative certificates in memory, in addition to the
 current input batch. A temporary file holds older proof boxes. The spatial
 index and file offsets grow with the number of distinct representatives.
-Use `distinctness_proven` before using the distinct count.
+Use `distinctness_proven` before using the distinct count. The field
+`undecided` refers to equality between roots. Use `nreal_certified` and
+`ncomplex_certified` for proofs of reality and nonreality. The remaining
+certified roots have undecided reality.
 """
 struct CertificationSummary
     certified::Int
     real::Int
+    nonreal::Int
     failed::Int
     distinct::Int
     distinct_real::Int
+    distinct_nonreal::Int
     undecided::Bool
     spilled::Int
     file_bytes::Int64
 end
+# Older summaries retained only proofs of reality.
+CertificationSummary(c, real, failed, d, dr, undecided, spilled, bytes) =
+    CertificationSummary(c, real, 0, failed, d, dr, 0, undecided, spilled, bytes)
 function Base.show(io::IO, s::CertificationSummary)
-    print(io, "CertificationSummary(", s.certified, " certified, ", s.distinct, " distinct)")
+    bound = s.undecided ? "at most " : ""
+    print(io, "CertificationSummary(", s.certified, " certified, ", bound, s.distinct, " distinct)")
 end
 
 Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = _print_block(io) do io
     _print_header(io, "CertificationSummary")
     println(io, "• $(s.certified) certified $(_plural("interval", s.certified)) ",
-        "($(s.real) real, $(s.certified - s.real) complex)")
+        _reality_counts(s.certified, s.real, s.nonreal))
     println(io, "• $(s.failed) not certified")
-    println(io, "• $(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
-        "($(s.distinct_real) real, $(s.distinct - s.distinct_real) complex)")
+    bound = s.undecided ? "at most " : ""
+    println(io, "• $bound$(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
+        _reality_counts(s.distinct, s.distinct_real, s.distinct_nonreal))
     # Information that v2 did not have.
     s.undecided && _println_warning(io,
         "• distinctness not proven (overlapping intervals), see distinctness_proven")
@@ -41,9 +51,25 @@ end
 
 ncertified(s::CertificationSummary) = s.certified
 nreal_certified(s::CertificationSummary) = s.real
+ncomplex_certified(s::CertificationSummary) = s.nonreal
 ndistinct_certified(s::CertificationSummary) = s.distinct
 ndistinct_real_certified(s::CertificationSummary) = s.distinct_real
+ndistinct_complex_certified(s::CertificationSummary) = s.distinct_nonreal
 nfailed(s::CertificationSummary) = s.failed
+export nnotcertified, certificate_index
+"""
+    nnotcertified(C)
+
+The number of given solutions that could not be certified.
+"""
+nnotcertified(s::CertificationSummary) = s.failed
+nnotcertified(C::CertificationResult) = length(certificates(C)) - ncertified(C)
+"""
+    certificate_index(c::SolutionCertificate)
+
+The index of the solution that `c` belongs to in the list given to [`certify`](@ref).
+"""
+certificate_index(c::SolutionCertificate) = c.index
 nduplicates(s::CertificationSummary) = s.certified - s.distinct
 distinctness_proven(s::CertificationSummary) = !s.undecided
 
@@ -54,11 +80,11 @@ struct _RootStore
     dimension::Int
     capacity::Int
     offsets::Vector{Int64}
-    recent::Vector{Certificate}
+    recent::Vector{SolutionCertificate}
 end
 Base.length(r::_RootStore) = length(r.offsets) + length(r.recent)
 
-function Base.push!(r::_RootStore, c::Certificate)
+function Base.push!(r::_RootStore, c::SolutionCertificate)
     if length(r.recent) == r.capacity
         seekend(r.io)
         for old in r.recent
@@ -82,11 +108,11 @@ end
 function Base.getindex(r::_RootStore, i::Int)
     i > length(r.offsets) && return r.recent[i-length(r.offsets)]
     seek(r.io, r.offsets[i])
-    read(r.io, Bool) && return Serialization.deserialize(r.io)::Certificate
+    read(r.io, Bool) && return Serialization.deserialize(r.io)::SolutionCertificate
     index, real, precision = read(r.io, Int), read(r.io, Bool), read(r.io, Int)
     enc = read!(r.io, Vector{CDisk}(undef, r.dimension))
     uniq = read!(r.io, similar(enc))
-    Certificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
+    SolutionCertificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
 end
 
 @inline function _kd_store_coord(r::_RootStore, id::Int, ax::Int32)::Float64
@@ -117,7 +143,7 @@ function _kd_snapshot(r::_RootStore, pts::Vector{Int32}, lo::Int, hi::Int)
         ids[i] = pts[lo + i - 1]
     end
     sort!(ids)
-    certs = Vector{Certificate}(undef, cnt)
+    certs = Vector{SolutionCertificate}(undef, cnt)
     id_to_pos = Dict{Int32,Int}()
     sizehint!(id_to_pos, cnt)
     @inbounds for i = 1:cnt
@@ -138,7 +164,7 @@ end
 
 Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
         level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
-        show_progress::Bool, @nospecialize(cache), refine_solution::Bool)
+        show_progress::Bool, @nospecialize(cache), refine_solution::Bool, @nospecialize(chart = nothing))
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     workers > 0 && batch_size > 0 || throw(ArgumentError("workers and batch_size must be positive"))
     if length(F.system.parameters) != (isnothing(p) ? 0 : length(p))
@@ -155,26 +181,25 @@ Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F)
     options = (; level, max_precision, refine_solution, real_system = is_real_cert_system(F, p))
     if summary
         return mktemp() do _, io
-            store = _RootStore(io, size(F, 2), batch_size, Int64[], Certificate[])
+            store = _RootStore(io, size(F, 2), batch_size, Int64[], SolutionCertificate[])
             d = DistinctCertifiedSolutions(F, p, store, _RootIndex(size(F, 2)), Int[], 0, 0, false)
-            _certify_batches(xs, p, caches, options, batch_size, d, show_progress)
+            _certify_batches(xs, p, caches, options, batch_size, d, show_progress, chart)
         end
     end
-    _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress)
+    _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress, chart)
 end
 
 # Keep one producer for ResultIterator. Its solver owns mutable workspaces.
 _cert_candidates(it::ResultIterator) =
-    (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_success(r))
+    (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_nonsingular(r))
 _cert_candidates(xs) = xs
 
 Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @nospecialize(p),
         @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
-        show_progress::Bool)
-    cs = Certificate[]
-    real = 0
-    real_ids = BitSet()
-    ncert = nreal_cert = nfailed = 0
+        show_progress::Bool, @nospecialize(chart))
+    cs = SolutionCertificate[]
+    real_ids, nonreal_ids = BitSet(), BitSet()
+    ncert = nreal_cert = nnonreal_cert = nfailed = 0
     done = 0
     seen = 0
     total = length(xs)
@@ -188,42 +213,50 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         base = isnothing(d) ? done : 0
         resize!(cs, base + n)
         each_path(view(caches, 1:min(n, length(caches))), n) do cc, j
-            cs[base + j] = certify_endpoint!(cc, points[j], p, done + j; options...)
+            c = certify_endpoint!(cc, points[j], p, done + j; options...)
+            cs[base + j] = isnothing(d) ? _with_candidate(c, points[j]) : c
         end
         done += n
         empty!(points)
+        isnothing(d) && !show_progress && return
         for j in base+1:base+n
             c = cs[j]
-            is_certified(c) ? (ncert += 1; nreal_cert += is_real(c)) : (nfailed += 1)
-        end
-        isnothing(d) && (show_progress && report(); return)
-        for c in cs
             if !is_certified(c)
-                d.failed += 1
+                nfailed += 1
                 continue
             end
-            _, _, representative, _ = _insert_certificate!(d, c;
-                level = options.level, max_precision = options.max_precision, cache = first(caches))
+            ncert += 1
+            if !isnothing(d)
+                _, _, representative, _ = _insert_certificate!(d, c;
+                    level = options.level, max_precision = options.max_precision, cache = first(caches))
+            end
             if is_real(c)
-                real += 1
-                push!(real_ids, representative)
+                nreal_cert += 1
+                isnothing(d) || push!(real_ids, representative)
+            elseif _proven_nonreal(c)
+                nnonreal_cert += 1
+                isnothing(d) || push!(nonreal_ids, representative)
             end
         end
         show_progress && report()
     end
     function report()
         _observing(:monodromy) && return
-        counts = (; certified = ncert, real_certified = nreal_cert, failed = nfailed,
+        counts = (; certified = ncert, real_certified = nreal_cert,
+            nonreal_certified = nnonreal_cert, failed = nfailed,
             paths = seen, iterator = Int(xs isa ResultIterator),
             (isnothing(d) ? (;) : (; distinct = length(d), distinct_real = length(real_ids),
+                distinct_nonreal = length(nonreal_ids),
                 spilled = length(d.roots.offsets), file_bytes = position(d.roots.io)))...)
         _progress(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
     end
+    # Normalize on the producer. Keep iterator order, skipped paths and memory bounds.
+    candidate(x) = isnothing(chart) ? x : _normalize_start(chart, x)
     if xs isa ResultIterator
         for r in xs
             seen += 1
-            if is_success(r)
-                push!(points, isnothing(r.x_ext) ? r.x : r.x_ext)
+            if is_nonsingular(r)
+                push!(points, candidate(isnothing(r.x_ext) ? r.x : r.x_ext))
                 length(points) == batch_size && flush_batch!()
             elseif show_progress && seen % batch_size == 0
                 report()
@@ -234,7 +267,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
     else
         for x in xs
             seen += 1
-            push!(points, x)
+            push!(points, candidate(x))
             length(points) == batch_size && flush_batch!()
         end
         flush_batch!()
@@ -245,10 +278,10 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
             classes, undecided = _tighten_undecided_certificates!(
                 cs, undecided, first(caches), p, options.real_system, options.max_precision)
         end
-        return CertificationResult(cs, classes, undecided)
+        return CertificationResult(cs, classes, undecided, first(caches).F.cache.f64.eval.sequence)
     end
     store = d.roots
     seekend(store.io)
-    CertificationSummary(done - d.failed, real, d.failed, length(d), length(real_ids),
-        d.undecided, length(store.offsets), position(store.io))
+    CertificationSummary(ncert, nreal_cert, nnonreal_cert, nfailed, length(d),
+        length(real_ids), length(nonreal_ids), d.undecided, length(store.offsets), position(store.io))
 end

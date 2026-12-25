@@ -12,8 +12,10 @@
             S = certify(F, pts; workers = w, batch_size, summary = true)
             @test distinctness_proven(S)
             @test ncertified(S) == 32 && nfailed(S) == 1
-            @test nreal_certified(S) == nreal_certified(C)
-            @test ndistinct_real_certified(S) == ndistinct_real_certified(C)
+            @test nreal_certified(S) == nreal_certified(C) == 4
+            @test ncomplex_certified(S) == ncomplex_certified(C) == 28
+            @test ndistinct_real_certified(S) == ndistinct_real_certified(C) == 2
+            @test ndistinct_complex_certified(S) == ndistinct_complex_certified(C) == 14
             @test ndistinct_certified(S) == nduplicates(S) == 16
             @test (S.file_bytes > 0) == (S.spilled > 0) == (batch_size < 16)
         end
@@ -43,13 +45,14 @@
     @test ncertified(C) == 40
     @test distinctness_proven(C) && ndistinct_certified(C) == nduplicates(C) == 20
     @test C.spilled >= 18
+    @test ncomplex_certified(C) == ndistinct_complex_certified(C) == 0
     @testset "Hash collisions and unresolved proof boxes" begin
         # Both intervals cross a cell boundary. Overlap alone cannot merge them.
         G = System([x^2-1], [x])
         A = DistinctCertifiedSolutions(G)
         function box(i, center, radius)
             b = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(ComplexF64(center), radius)]
-            HomotopyContinuation.Certificate(i, true, true, 53, ComplexF64[center], b, b)
+            HomotopyContinuation.SolutionCertificate(i, true, true, 53, ComplexF64[center], b, b)
         end
         a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
         @test HomotopyContinuation._insert_certificate!(A,a)[2] == :certified_distinct
@@ -61,6 +64,54 @@
         # A failed attempt at higher precision must preserve the open question.
         singular = HomotopyContinuation.certify_cache(InterpretedSystem(System([x^2], [x])))
         @test first(HomotopyContinuation._compare_certified!(pool, 1, b, singular)) == :undecided
+    end
+end
+
+@testset "Proof counts and progress for certificates" begin
+    @var x
+    # These two roots lie too close to the real axis to classify.
+    F = System([x^2 + 1e-16im * x - 1], [x])
+    pts = [[1.0], [-1.0], [1.0], [0.0]]
+    for batch_size in (1, 8)
+        S = certify(F, pts; summary = true, batch_size, progress = false)
+        @test distinctness_proven(S) && ndistinct_certified(S) == 2
+        @test ncertified(S) == 3 && nnotcertified(S) == 1
+        @test nreal_certified(S) == ncomplex_certified(S) == 0
+        @test ndistinct_real_certified(S) == ndistinct_complex_certified(S) == 0
+        text = repr("text/plain", S)
+        @test occursin("0 real, 0 proven nonreal, 3 undecided", text)
+        @test occursin("0 real, 0 proven nonreal, 2 undecided", text)
+    end
+    legacy = CertificationSummary(2, 1, 0, 2, 1, true, 0, 0)
+    @test !distinctness_proven(legacy)
+    @test occursin("at most 2 distinct", repr("text/plain", legacy))
+    @test ncomplex_certified(legacy) == ndistinct_complex_certified(legacy) == 0
+
+    events = NamedTuple[]
+    observe(e) = push!(events, e)
+    G = System([x^2 + 1], [x])
+    for opts in ((; progress = observe), (; show_progress = observe)), summary in (false, true)
+        empty!(events)
+        C = certify(G, [[im], [-im], [im]]; opts..., summary, batch_size = 1)
+        @test first(events).kind == :start && last(events).kind == :finish
+        batch = last(filter(e -> e.kind == :batch, events))
+        @test batch.counts.nonreal_certified == ncomplex_certified(C) == 3
+        @test haskey(batch.counts, :distinct_nonreal) == summary
+        if summary
+            @test batch.counts.distinct_nonreal == ndistinct_complex_certified(C) == 2
+        end
+    end
+    @test_throws ArgumentError certify(G, [[im]]; progress = observe, show_progress = false)
+
+    it = solve(F; iterator_only = true, start_system = :total_degree, seed = 17,
+        certify = :none, progress = false)
+    for summary in (false, true)
+        empty!(events)
+        C = certify(F, it; progress = observe, summary, batch_size = 1)
+        @test first(events).kind == :start && last(events).kind == :finish
+        @test ncertified(C) == ndistinct_certified(C) == 2
+        @test nreal_certified(C) == ncomplex_certified(C) == 0
+        @test count("0 real, 0 proven nonreal, 2 undecided", repr("text/plain", C)) == 2
     end
 end
 

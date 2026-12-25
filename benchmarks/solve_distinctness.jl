@@ -7,7 +7,7 @@ include(joinpath(@__DIR__, "harness", "load_system.jl"))
 BLAS.set_num_threads(1)
 
 sweep(cs) = HomotopyContinuation._distinct_classes_sweep(cs)
-production(cs) = invoke(HomotopyContinuation.distinct_classes, Tuple{AbstractVector{Certificate}}, cs)
+production(cs) = invoke(HomotopyContinuation.distinct_classes, Tuple{AbstractVector{SolutionCertificate}}, cs)
 
 # Compare the original incremental index too. All endpoints must participate
 # in union-find, even repeated roots. A later box can resolve an earlier pair.
@@ -166,7 +166,7 @@ end
 if abspath(PROGRAM_FILE) == @__FILE__
     @eval HomotopyContinuation begin
         const _bench_index = Ref{Function}(_distinct_classes_sweep)
-        distinct_classes(c::Vector{Certificate}) =
+        distinct_classes(c::Vector{SolutionCertificate}) =
             _bench_index[](c)::Tuple{Vector{Int},Vector{Tuple{Int,Int}}}
     end
     run_comparison()

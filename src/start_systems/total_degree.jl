@@ -1,8 +1,7 @@
-# WP-SS2: Total-Degree Homotopy, Direct O(n) Start Kernel, 8-Wide SIMD,
+# WP-SS2: Total-Degree Homotopy, Direct O(n) Start Kernel, SIMD,
 # Unweighted ℙ^n Chart Compactification, and Memoryless Start Solutions Iterator.
 
-export TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator,
-    bezout_number, total_degree_start_system
+export bezout_number
 
 ##############################################################################
 # 1. Exact 1D Power & Closed-Form 3-Jet (Division-Free, z₀ = 0 Safe)
@@ -28,7 +27,7 @@ export TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator,
 end
 
 # Exact coefficients ([s^0], [s^1], [s^2], [s^3]) of (z0 + z1*s + z2*s^2)^d (mod s^4).
-# Zero divisions, zero allocations, works for ComplexF64, ComplexVec8, ComplexDF64, ComplexQD.
+# Zero divisions, zero allocations, works for ComplexF64, ComplexVec, ComplexDF64, ComplexQD.
 @noinline function _td_pow_jet(z0::T, z1::T, z2::T, d::Int, ::Val{K}) where {T,K}
     zT = zero(T)
     if d == 0
@@ -148,14 +147,14 @@ function compute_scale!(s::Vector{Float64}, ::TotalDegreeStartSolutionsIterator)
 end
 
 ##############################################################################
-# 3. TotalDegreeHomotopy (F64, DD, QD, 8-Wide SIMD, Unweighted ℙ^n Chart)
+# 3. TotalDegreeHomotopy (F64, DD, QD, SIMD, Unweighted ℙ^n Chart)
 ##############################################################################
 
-mutable struct _TotalDegreeBatchBuf
-    c8::ComplexVec8
-    omc8::ComplexVec8
-    dc8::ComplexVec8
-    tf8::ModelKit.TaylorVector{4,ComplexVec8}
+mutable struct _TotalDegreeBatchBuf{T}
+    c8::T
+    omc8::T
+    dc8::T
+    tf8::ModelKit.TaylorVector{4,T}
 end
 
 """
@@ -166,7 +165,7 @@ Linear-in-`c` total-degree homotopy in the remaining-time convention (`c: 1 → 
 
 Preserves `F`'s unexpanded DAG (including `defs`), evaluates the
 diagonal start system directly in `O(n)` without a second `InterpretedSystem`, supports
-8-wide `ComplexVec8` SIMD batch tracking, `ComplexDF64`/`ComplexQD` rungs, and unweighted
+SIMD batch tracking, `ComplexDF64`/`ComplexQD` rungs, and unweighted
 `ℙ^n` projective chart compactification.
 """
 mutable struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
@@ -176,7 +175,7 @@ mutable struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
     chart_spec::Union{Nothing,ChartSpec}
     jac_subset_F::Bool
     tf_f64::ModelKit.TaylorVector{4,ComplexF64}
-    batch::Union{Nothing,_TotalDegreeBatchBuf}
+    batch::Union{Nothing,_HomotopyBatch{_TotalDegreeBatchBuf}}
 end
 
 function _td_jac_subset_F(F, chart_spec::Union{Nothing,ChartSpec})
@@ -219,7 +218,6 @@ _is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
 @inline _blend_ext_aux(::Type{E}, ::TotalDegreeHomotopy, B) where {E} =
     B.aux::ModelKit.TaylorVector{4,E}
 @inline _blend_tf(::TotalDegreeHomotopy, aux) = aux
-@inline _blend_batch_buf(H::TotalDegreeHomotopy) = H.batch::_TotalDegreeBatchBuf
 
 function homotopy_chart_spec(H::TotalDegreeHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
@@ -416,12 +414,11 @@ end
         incremental::Bool = false) where {K} =
     _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
 
-function init_batch_homotopy!(::BatchWorkspace, H::TotalDegreeHomotopy)
-    if H.batch === nothing
-        z = zero(ComplexVec8)
-        H.batch = _TotalDegreeBatchBuf(z, z, z, ModelKit.TaylorVector{4}(ComplexVec8, length(H.degrees)))
+function init_batch_homotopy!(W::BatchWorkspace, H::TotalDegreeHomotopy)
+    _init_batch_work!(W, H, _TotalDegreeBatchBuf) do T
+        z = zero(T)
+        _TotalDegreeBatchBuf(z, z, z, ModelKit.TaylorVector{4}(T, length(H.degrees)))
     end
-    nothing
 end
 
 ##############################################################################

@@ -200,7 +200,7 @@ function _chart_retrack_tight!(E::Endgame, bundle::ChartBundle, spec::ChartSpec,
     seg!(E, T_tight, z_start, c_start, 0.0)
 end
 
-function _chart_lift_regular(E::Endgame, cert_c::Certificate, spec::ChartSpec,
+function _chart_lift_regular(E::Endgame, cert_c::SolutionCertificate, spec::ChartSpec,
         d::Union{Nothing,Vector{Float64}}, steps::Int)
     x_aff_dd = chart_to_affine(ComplexDF64.(cert_c.solution), spec)
     y_aff = d === nothing ? ComplexF64.(x_aff_dd) : ComplexF64.(x_aff_dd ./ d)
@@ -256,7 +256,7 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(E::Endgame, spec:
     end
 
     # Bounded pass with at most 1 re-pivot on non-pivot blowup
-    local rc::PathResult
+    local rc::TrackerResult
     for attempt = 1:2
         all_tiny = maximum(abs, z₀) < 1e-4
         for j in eachindex(z₀)
@@ -549,7 +549,7 @@ function _try_dd_polish_regular!(E::Endgame, x_ref::Vector{ComplexF64}, steps::I
     (res, xd)
 end
 
-@inline function _try_rational_pole_result(E::Endgame, r::PathResult, r_e::Float64,
+@inline function _try_rational_pole_result(E::Endgame, r::TrackerResult, r_e::Float64,
         winding::Int, steps::Int; thresh::Float64 = 1e-7)
     if !_polynomial_target(E) && all(isfinite, r.x) &&
             r.status in (:step_size_too_small, :max_steps, :success) &&
@@ -560,7 +560,7 @@ end
     nothing
 end
 
-@noinline function _singular_residual_fallback(E::Endgame, r::PathResult, R::EndgameResult,
+@noinline function _singular_residual_fallback(E::Endgame, r::TrackerResult, R::EndgameResult,
         steps::Int)
     R.kind === :failed && all(isfinite, r.x) &&
         (is_success(r) || (r.t > 1.0 - 1e-7 &&
@@ -615,7 +615,7 @@ end
 
 # Preserve the assignment from the boundary. A certified root reached by a
 # different path can belong to another start, even if its reverse check passed.
-@noinline function _restart_finish!(E::Endgame, stop::PathResult, from::Float64)
+@noinline function _restart_finish!(E::Endgame, stop::TrackerResult, from::Float64)
     H = unwrap_homotopy(E.homotopy)
     H isa ParameterHomotopy && H.path === :linear || return nothing
     o = E.confirm.options
@@ -643,7 +643,7 @@ end
 end
 
 Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @nospecialize(x_in::AbstractVector),
-        r_e::Float64, R::EndgameResult, r_last::PathResult, s₀::Int; allow_detour::Bool = true)
+        r_e::Float64, R::EndgameResult, r_last::TrackerResult, s₀::Int; allow_detour::Bool = true)
     is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
     suspect_inf_only = R.kind === :at_infinity && R.confirmation === :none &&
         !is_ext_in && R.accuracy ≤ 1e-6 && E.suspect
@@ -784,11 +784,11 @@ end
 
 Base.@nospecializeinfer @noinline _try_qd_confirm_failed_pos(E::Endgame,
         @nospecialize(x_in::AbstractVector), r_e::Float64, R::EndgameResult,
-        r_last::PathResult, s₀::Int, allow_detour::Bool) =
+        r_last::TrackerResult, s₀::Int, allow_detour::Bool) =
     _try_qd_confirm_failed(E, x_in, r_e, R, r_last, s₀; allow_detour)
 
 Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_in::AbstractVector), r_e_in::Real, R::EndgameResult;
-        @nospecialize(prefix::Union{Nothing,PathResult,TrackState} = nothing),
+        @nospecialize(prefix::Union{Nothing,TrackerResult,TrackState} = nothing),
         allow_detour::Bool = true)
     r_e = Float64(r_e_in)
     @endgame_route E confirm
@@ -832,7 +832,7 @@ Base.@nospecializeinfer @noinline function confirm(E::Endgame, @nospecialize(x_i
         out isa EndgameResult && return out
         out
     else
-        # `prefix isa PathResult`: replay with blowup pause hook if huge coordinates appeared
+        # `prefix isa TrackerResult`: replay with blowup pause hook if huge coordinates appeared
         if use_chart && all(isfinite, prefix.x) &&
                 any(j -> abs(prefix.x[j]) > 100.0 * E.σ[j], eachindex(E.σ))
             res = _confirm_segment!(E, x_in, r_e, false, blowup_σ, blowup_thresh,

@@ -322,12 +322,12 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             while !is_finished(path)
                 step!(path)
             end
-            @test all(k -> isequal(getfield(a, k), getfield(path.state, k)), fieldnames(PathResult))
+            @test all(k -> isequal(getfield(a, k), getfield(path.state, k)), fieldnames(TrackerResult))
             prefix = hc.track_line(t, ComplexF64[1], 1, true)
             @test prefix isa hc.TrackState
             @test prefix.history !== nothing && prefix.history.det_has_curr
             b = hc.drive_line(t, prefix, opts.max_steps, false)
-            @test all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(PathResult))
+            @test all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(TrackerResult))
         end
         for n in (7, 8, 9, 49)
             starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:n]
@@ -883,6 +883,7 @@ end
             starts = [ComplexF64[s * root(-b, gap)] for s in (1, -1)]
             for endgame in (nothing, :auto)
                 R = solve(H_p, starts; endgame, verify = :all, tearing = :none)
+                @test all(r -> r.reverse === :ok, R.records)
                 @test all(j -> is_success(R.records[j]) &&
                     R.records[j].x[1] ≈ (1, -1)[j] * root(1 - b, gap), 1:2)
             end

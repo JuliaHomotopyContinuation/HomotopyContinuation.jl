@@ -132,7 +132,7 @@ end
         # Non-complete intersections: twisted cubic cone (3 quadrics in C^4) & affine twisted cubic
         @var t0 t1 t2 t3 z
         tc_cone = System([t0*t2 - t1^2, t1*t3 - t2^2, t0*t3 - t1*t2], [t0, t1, t2, t3])
-        D_cone = nid(tc_cone; dimensions = (2,), seed = 19, progress = false)
+        D_cone = nid(tc_cone; projective = false, dimensions = (2,), seed = 19, progress = false)
         cg_cone = certify_component_groups(D_cone; seed = 19, nloops = 6)
         @test cg_cone.status === :verified
         @test only(cg_cone.layers).full_symmetric && !only(cg_cone.layers).fiber_complete

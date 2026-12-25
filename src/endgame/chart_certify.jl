@@ -247,7 +247,7 @@ function certify_chart_endpoint!(bundle::ChartBundle, z::Vector{ComplexF64},
                 cc, z_cur, q, bundle.real_system, prec;
                 has_f64_C = false, start_precision = prec)
             if ok_a
-                cert = Certificate(0, true, real_a, prec_a, [b.m for b in enc_a], enc_a, uniq_a,
+                cert = SolutionCertificate(0, true, real_a, prec_a, [b.m for b in enc_a], enc_a, uniq_a,
                     arb_enc_a, arb_uniq_a)
                 P₀ = [p for p in bundle.spec.pivots if !_box_excludes_zero(cert.enclosure[p])]
                 isempty(P₀) && return (:finite_certified, cert, P₀)

@@ -187,7 +187,7 @@ function _certify_layer(W, expected; generators = nothing, loops = nothing, nloo
     # Reject underdetermined supports; overdetermined supports (including non-complete
     # intersections like the twisted cubic) are accepted whenever exact polynomial
     # syzygies prove that the tracked square subsystem implies all original rows.
-    length(W.support) >= codim(W) || return result(:unsupported, :nonsquare_slice)
+    length(W.support) >= dim(W.slice) || return result(:unsupported, :nonsquare_slice)
     support = reduced_support(W.system)
     variables(support) == variables(W.support) &&
         issetequal(expressions(support), expressions(W.support)) ||
@@ -198,7 +198,7 @@ function _certify_layer(W, expected; generators = nothing, loops = nothing, nloo
         throw(ArgumentError("supply one proposed permutation per explicit loop"))
     end
     F = _component_slice_system(W)
-    if length(W.support) > codim(W)
+    if length(W.support) > dim(W.slice)
         S_od, _, _ = _syzygy_row_basis(ModelKit.exact_system(F))
         isnothing(S_od) && return result(:unsupported, :nonsquare_slice)
     end
@@ -290,7 +290,7 @@ not dimension. Generator permutations act on the entire set in stored point
 order. See [`certify_component_group`](@ref). Successful loops can be reused
 with `checkpoints`. No discovery result or trace status is changed.
 """
-function certify_component_groups(D::NumericalDecomposition; seed::Integer = D.seed,
+function certify_component_groups(D::NumericalIrreducibleDecomposition; seed::Integer = D.seed,
     generators::AbstractDict = Dict(), loops::AbstractDict = Dict(),
     use_recorded_loops::Bool = true, kwargs...)
     parts = _component_partitions(D)

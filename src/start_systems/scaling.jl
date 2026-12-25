@@ -60,7 +60,8 @@ function _specialize_parameters(sys::ModelKit.System, p_val::Union{Nothing,Abstr
     params = ModelKit.parameters(sys)
     isempty(params) && return sys
     p_val === nothing && throw(ArgumentError(
-        "System has $(length(params)) parameter(s); pass `target_parameters` to solve or count roots."))
+        "the system has $(_count_string(length(params), "parameter")). Specify the values with `target_parameters = p`, " *
+        "or use `monodromy_solve` to solve for random parameters"))
     length(p_val) == length(params) || throw(DimensionMismatch(
         "Expected $(length(params)) target_parameters, got $(length(p_val))."))
     sub_dict = Dict{ModelKit.Symbolic,Any}(params[k] => ComplexF64(p_val[k]) for k in eachindex(params))
@@ -267,8 +268,8 @@ end
 function _empty_solve_result(targets::Symbol, certify::Symbol,
         endgame::Union{Nothing,EndgameOptions}; expected::Union{Nothing,Int} = 0)
     seconds = Dict(:first => 0.0, :retrack => 0.0, :verify => 0.0, :certify => 0.0, :endgame => 0.0)
-    cert = certify === :none ? nothing : CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
-    SolveResult(PathRecord[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
+    cert = certify === :none ? nothing : CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
+    Result(PathResult[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
         endgame, SingularCluster[], :none, targets)
 end
 
@@ -536,10 +537,10 @@ function build_scaled_system(
     ModelKit.System(new_eqs, vars, ModelKit.Variable[], ModelKit.variable_groups(sys_spec), new_defs)
 end
 
-function _unscale_records_and_clusters(R::SolveResult, e_var::Vector{Int})
+function _unscale_records_and_clusters(R::Result, e_var::Vector{Int})
     _map_records_and_clusters(R,
         r -> (_ldexp_vec(r.x, e_var), r.x_ext === nothing ? nothing : _ldexp_vec(r.x_ext, e_var)),
-        a -> PathResult(a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
+        a -> TrackerResult(a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
             a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
             a.x_ext === nothing ? nothing : _ldexp_vec(a.x_ext, e_var),
             a.reason, a.cost_units, a.chk_t,
@@ -550,10 +551,10 @@ function _unscale_records_and_clusters(R::SolveResult, e_var::Vector{Int})
         pt -> _ldexp_vec(pt, e_var))
 end
 
-# Bit-exact unscaling of a SolveResult tracked on F̃(y) back to original coordinates x_j = ldexp(y_j, e_j),
+# Bit-exact unscaling of a Result tracked on F̃(y) back to original coordinates x_j = ldexp(y_j, e_j),
 # followed by Krawczyk certification directly on the unscaled system `F_cert` at `q_cert`.
 function _unscale_solve_result(
-    R::SolveResult,
+    R::Result,
     sc::TorusScaling,
     F_cert::ModelKit.InterpretedSystem,
     q_cert::Union{Nothing,Vector{ComplexF64}};
@@ -572,10 +573,10 @@ function _unscale_solve_result(
         certification = cert_out, clusters = unscaled_clusters)
 end
 
-# Lift an ab-initio SolveResult solved on `torn.system` back to the full `n`-variable space
+# Lift an ab-initio Result solved on `torn.system` back to the full `n`-variable space
 # and certify rigorously on the full system `(F_full, q_full)`.
 function _lift_ab_initio_torn_result(
-    R_core::SolveResult,
+    R_core::Result,
     torn::ModelKit.TornSystem,
     F_sys_q::ModelKit.InterpretedSystem,
     F_orig::ModelKit.InterpretedSystem,
@@ -600,12 +601,12 @@ function _lift_ab_initio_torn_result(
     conflicts = [copy(c) for c in R_core.conflicts]
     unsure = copy(R_core.unsure)
     seconds = copy(R_core.seconds)
-    ok_idx = Int[i for i in eachindex(lifted_records) if is_success(lifted_records[i])]
+    ok_idx = Int[i for i in eachindex(lifted_records) if is_nonsingular(lifted_records[i])]
 
     lifted_cert = if certify === :none
         nothing
     elseif isempty(ok_idx)
-        CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+        CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
     elseif q_orig === nothing && R_core.certification !== nothing &&
             size(F_orig, 1) == size(F_orig, 2)
         t0 = time()
@@ -719,9 +720,9 @@ function _align_chart_degrees(
     ModelKit.System(eqs_c, zvars, ModelKit.parameters(S_chart))
 end
 
-# Unified F64 / DD / QD / 8-wide SIMD evaluation & Taylor dispatch for all linear-blend
+# Unified F64 / DD / QD / SIMD evaluation & Taylor dispatch for all linear-blend
 # homotopies. Concrete subtypes only implement `_blend_eval_and_jac!`, `_blend_taylor!`,
-# `_blend_ext_aux`, `_blend_batch_buf`, and `init_batch_homotopy!`.
+# `_blend_ext_aux`, and `init_batch_homotopy!`.
 function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
         H::AbstractLinearBlendHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
     set_remaining!(S, H, at)
@@ -814,29 +815,29 @@ end
 batch_eval_target(H::AbstractLinearBlendHomotopy) = batch_eval_system(H.F)
 batch_scaling(H::AbstractLinearBlendHomotopy) = batch_scaling(H.F)
 
-@inline function set_batch_chord!(::BatchWorkspace, H::AbstractLinearBlendHomotopy,
+@inline function set_batch_chord!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy,
         ca::Float64, cb::Float64, ::Bool)
-    B = _blend_batch_buf(H)
-    B.dc8 = ComplexVec8(ComplexF64(cb - ca))
+    B = _batch_work(W, H)
+    B.dc8 = eltype(W.x8)(ComplexF64(cb - ca))
     nothing
 end
 
 @inline function pack_batch_homotopy!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, ::Bool)
-    B = _blend_batch_buf(H)
+    B = _batch_work(W, H)
     r_buf = W.r_buf
     d = ca - cb
     om_cb = 1.0 - cb
-    cr = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(BATCH_W))
-    omr = ntuple(w -> @inbounds(is_chord ? (om_cb - r_buf[w] * d) : (1.0 - r_buf[w])), Val(BATCH_W))
-    zi = ntuple(_ -> 0.0, Val(BATCH_W))
-    B.c8 = ComplexVec8(cr, zi)
-    B.omc8 = ComplexVec8(omr, zi)
+    cr = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(_width(W)))
+    omr = ntuple(w -> @inbounds(is_chord ? (om_cb - r_buf[w] * d) : (1.0 - r_buf[w])), Val(_width(W)))
+    zi = ntuple(_ -> 0.0, Val(_width(W)))
+    B.c8 = ComplexVec(cr, zi)
+    B.omc8 = ComplexVec(omr, zi)
     nothing
 end
 
 @inline function batch_eval_and_jac!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy)
-    B = _blend_batch_buf(H)
+    B = _batch_work(W, H)
     ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, nothing)
     _blend_eval_and_jac!(W.u8, W.U8, H, W.x8, B.c8, B.omc8, B)
     nothing
@@ -844,7 +845,7 @@ end
 
 @inline function batch_taylor!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {K}
-    B = _blend_batch_buf(H)
+    B = _batch_work(W, H)
     ModelKit.taylor!(B.tf8, Val(K), W.F_int, tx, nothing; incremental, assign_highest_order_only = false)
     _blend_taylor!(W.u8, Val(K), H, B.tf8.data, tx, B.c8, B.omc8, B.dc8, B; incremental)
     nothing

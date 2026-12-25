@@ -20,9 +20,9 @@
         mid = ComplexF64(z)
         enc = [HomotopyContinuation.CDisk(mid, radius)]
         uniq = [HomotopyContinuation.CDisk(mid, uniqueness)]
-        Certificate(i, true, true, 53, [mid], enc, uniq)
+        SolutionCertificate(i, true, true, 53, [mid], enc, uniq)
     end
-    failed = Certificate(1, [0.0])
+    failed = SolutionCertificate(1, [0.0])
     blank = fill(failed, 1024)
     @test HomotopyContinuation.distinct_classes(blank) == (zeros(Int, 1024), Tuple{Int,Int}[])
     # Check closely straddling boxes across split thresholds.
@@ -77,7 +77,7 @@
     HomotopyContinuation._kd_gather_scaled!(cand_id, pool_k.index, x_huge, 1e-10, pool_k.scale)
     @test 1 in cand_id
     pool_c = HomotopyContinuation.FiberPool(1, ComplexF64[]; mode = :certified)
-    c_ov = Certificate(1, true, false, 53, ComplexF64[1e308],
+    c_ov = SolutionCertificate(1, true, false, 53, ComplexF64[1e308],
         [HomotopyContinuation.CDisk(ComplexF64(1e308, 0.0), 1e290)],
         [HomotopyContinuation.CDisk(ComplexF64(-1e308, 0.0), 1e307)])
     HomotopyContinuation._insert_pool_point!(pool_c, ComplexF64[1e308], c_ov,

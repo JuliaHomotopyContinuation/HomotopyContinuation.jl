@@ -105,7 +105,7 @@ end
     @test resumed.statistics.completed_cycles == 2
     @test resumed.statistics.stagnant_cycles == 1
     @test nsolutions(resumed) == ndistinct_certified(certification(resumed)) == 2
-    perms = permutations(resumed; reduced = false)
+    perms = collect.(eachcol(permutations(resumed; reduced = false)))
     @test length(perms) == 2 && all(isperm, perms)
     @test first(perms) == first_loop.perm
     latest = argmax(r -> r.generation, [HomotopyContinuation._read_rolling(store, k) for k in keys(store.records)])
@@ -114,13 +114,13 @@ end
     replay = monodromy_solve(F, starts, base; opts...)
     @test replay.statistics.tracked_paths == 12
     @test replay.statistics.completed_cycles == 2
-    @test permutations(replay; reduced = false) == perms
+    @test collect.(eachcol(permutations(replay; reduced = false))) == perms
 end
 
 @testset "Petal loops finish short batches" begin
     @var x p
     chunk = HomotopyContinuation.BATCH_CHUNK
-    for n in (1, HomotopyContinuation.BATCH_MIN_PATHS - 1, chunk - 1, chunk, chunk + 1, 2chunk + 3)
+    for n in (1, 2, 4, 7, 8, chunk - 1, chunk, chunk + 1, 2chunk + 3)
         # All roots are already present. A short loop away from zero gives the
         # identity permutation, so a missing or repeated start is detectable.
         F = System([x^n - p], [x], [p])
@@ -133,7 +133,7 @@ end
         @test result.statistics.completed_cycles == 1
         @test result.statistics.tracked_paths == 3n
         @test result.statistics.tracking_failures == 0
-        @test permutations(result; reduced = false) == [collect(1:n)]
+        @test permutations(result; reduced = false) == reshape(1:n, n, 1)
     end
 end
 

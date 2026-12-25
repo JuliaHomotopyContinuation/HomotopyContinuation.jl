@@ -37,6 +37,7 @@ For more see [our user guides](https://www.juliahomotopycontinuation.org/guides/
 ## V3
 
 We are preparing [HomotopyContinuation.jl v3](docs/README_v3.md) on the main branch.
+Run the [Julia or Jupyter demo](examples/README.md) to inspect progress, plot solutions and check certificates.
 
 ## Citing HomotopyContinuation.jl
 

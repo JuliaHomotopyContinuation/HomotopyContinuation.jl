@@ -41,7 +41,7 @@ struct RepairReport
     final_status::Symbol
     rounds::Int
     steps::Vector{RepairStep}
-    decomposition::NumericalDecomposition
+    decomposition::NumericalIrreducibleDecomposition
     audit::AuditReport
 end
 
@@ -56,7 +56,7 @@ struct VerificationReport
     status::Symbol # :verified, :repaired_and_verified, :needs_resolution, :contradiction
     evidence_level::Symbol
     level::Symbol  # :standard, :thorough, :paranoid
-    decomposition::NumericalDecomposition
+    decomposition::NumericalIrreducibleDecomposition
     audit::AuditReport
     repairs::Vector{RepairStep}
     cross_checks::Vector{CrossCheckResult}
@@ -96,7 +96,7 @@ end
 ## Independent Cross-Check Verifiers
 ##########################################################################
 
-function _infer_discovery_method(D::NumericalDecomposition)
+function _infer_discovery_method(D::NumericalIrreducibleDecomposition)
     stages = Set{Symbol}(r.stage for r in D.reports)
     :u_regeneration in stages && return :u_regeneration
     (:regeneration in stages || :prepare in stages) && return :regeneration
@@ -104,7 +104,7 @@ function _infer_discovery_method(D::NumericalDecomposition)
     :slices
 end
 
-function _choose_alternate_method(D::NumericalDecomposition, alt_method::Union{Nothing,Symbol})
+function _choose_alternate_method(D::NumericalIrreducibleDecomposition, alt_method::Union{Nothing,Symbol})
     if !isnothing(alt_method)
         alt_method in (:slices, :u_regeneration, :regeneration) ||
             throw(ArgumentError("unknown alternate method $alt_method"))
@@ -114,11 +114,11 @@ function _choose_alternate_method(D::NumericalDecomposition, alt_method::Union{N
     orig === :u_regeneration ? :regeneration : :u_regeneration
 end
 
-function _cross_check_overdetermined_dd(D::NumericalDecomposition, base_seed::UInt64, workers::Int)
+function _cross_check_overdetermined_dd(D::NumericalIrreducibleDecomposition, base_seed::UInt64, workers::Int)
     out = CrossCheckResult[]
     any_overdet = false
     for (ws_i, W) in enumerate(D.sets)
-        length(W.support) > codim(W) || continue
+        length(W.support) > dim(W.slice) || continue
         isempty(W.points) && continue
         any_overdet = true
         s_i = xor(base_seed, UInt64(ws_i) * 0x9e3779b97f4a7c15)
@@ -150,7 +150,7 @@ function _cross_check_overdetermined_dd(D::NumericalDecomposition, base_seed::UI
     out
 end
 
-function _cross_check_degree_slice(D::NumericalDecomposition, base_seed::UInt64,
+function _cross_check_degree_slice(D::NumericalIrreducibleDecomposition, base_seed::UInt64,
         workers::Int, trace_tol::Real, checkpoints, checkpoint_revision::Int)
     out = CrossCheckResult[]
     by_ws = _latest_partition_map(D)
@@ -191,7 +191,7 @@ function _cross_check_degree_slice(D::NumericalDecomposition, base_seed::UInt64,
         for attempt in 1:2
             s_try = xor(base_seed, UInt64(ws_i) * 0x517cc1b727220a95, UInt64(attempt) * 0x6a09e667f3bcc909)
             rng_try = Random.Xoshiro(s_try)
-            L2 = rand_subspace(n; codim = d, rng = rng_try)
+            L2 = rand_subspace(n; codim = d, affine = !W.projective, rng = rng_try)
             extra += degree(W)
             V2 = try
                 move_slice(W, L2; seed = rand(rng_try, UInt64), workers, checkpoints,
@@ -246,7 +246,7 @@ function _cross_check_degree_slice(D::NumericalDecomposition, base_seed::UInt64,
     out
 end
 
-function _cross_check_component_groups(D::NumericalDecomposition, base_seed::UInt64,
+function _cross_check_component_groups(D::NumericalIrreducibleDecomposition, base_seed::UInt64,
         nloops::Int, workers::Int, checkpoints, checkpoint_revision::Int)
     out = CrossCheckResult[]
     if isempty(D.components) || !any(W -> 0 < dim(W) < ambient_dim(W), D.sets)
@@ -309,7 +309,7 @@ function _point_in_witness_list(W_list::Vector{WitnessSet}, x::_Point, d::Int;
     any_inc ? :inconclusive : :nonmember
 end
 
-function _cross_check_fresh_slice_count(D::NumericalDecomposition, base_seed::UInt64,
+function _cross_check_fresh_slice_count(D::NumericalIrreducibleDecomposition, base_seed::UInt64,
         max_slice_paths::Int, workers::Int, checkpoints, checkpoint_revision::Int)
     out = CrossCheckResult[]
     if !ModelKit.is_polynomial(D.system)
@@ -331,7 +331,7 @@ function _cross_check_fresh_slice_count(D::NumericalDecomposition, base_seed::UI
         L2 = rand_subspace(n; codim = d, rng = rng_d)
         sq_rows = m == k ? expressions(support) : _square_rows(support, k, rng_d)
         probe_sys = _sliced_system(System(sq_rows, vars), L2)
-        n_paths = paths_to_track(probe_sys; start_system = :total_degree, tearing = :none)
+        n_paths = paths_to_track(probe_sys; start_system = :total_degree, projective = false, tearing = :none)
         if n_paths > max_slice_paths
             push!(out, CrossCheckResult(:fresh_slice_count, d, false, :skipped,
                 "fresh slice skipped: total-degree bound $n_paths exceeds max_slice_paths=$max_slice_paths",
@@ -390,7 +390,7 @@ function _cross_check_fresh_slice_count(D::NumericalDecomposition, base_seed::UI
     out
 end
 
-function _cross_check_alternate_method(D::NumericalDecomposition, base_seed::UInt64,
+function _cross_check_alternate_method(D::NumericalIrreducibleDecomposition, base_seed::UInt64,
         alt_method::Union{Nothing,Symbol}, max_alt_paths::Integer,
         workers::Int, checkpoints, checkpoint_revision::Int)
     chosen = _choose_alternate_method(D, alt_method)
@@ -443,7 +443,7 @@ Run one or more independent verification cross-checks on `D` without mutating `D
 Appends `:cross_check` reports to the returned non-destructive `decomposition` so `audit` and
 `evidence_cards` reflect the new evidence. Returns `(; decomposition, passed, results, extra_paths)`.
 """
-Base.@nospecializeinfer function cross_check(D::NumericalDecomposition;
+Base.@nospecializeinfer function cross_check(D::NumericalIrreducibleDecomposition;
         @nospecialize(checks = (:overdetermined_dd, :degree_slice)),
         seed::Union{Nothing,Integer} = nothing,
         threading::Bool = true, workers::Int = _default_workers(threading),
@@ -457,7 +457,7 @@ Base.@nospecializeinfer function cross_check(D::NumericalDecomposition;
         max_slice_paths, Int(max_alt_paths), alt_method, checkpoints, checkpoint_revision)
 end
 
-Base.@nospecializeinfer @noinline function _cross_check_decomp_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _cross_check_decomp_impl(D::NumericalIrreducibleDecomposition,
         chk_list::Vector{Symbol}, base_seed::UInt64, workers::Int, trace_tol::Float64,
         nloops::Int, max_slice_paths::Int, max_alt_paths::Int,
         @nospecialize(alt_method::Union{Nothing,Symbol}), @nospecialize(checkpoints),
@@ -501,7 +501,7 @@ Base.@nospecializeinfer @noinline function _cross_check_decomp_impl(D::Numerical
             passed = res.passed, severity = res.severity, summary = res.summary,
             details = lean_details, extra_paths = res.extra_paths))
     end
-    D_new = NumericalDecomposition(D.system, copy(D.sets), copy(D.components), reports, D.seed)
+    D_new = NumericalIrreducibleDecomposition(D.system, copy(D.sets), copy(D.components), reports, D.seed)
     passed = all(r -> r.passed || r.severity === :skipped, results)
     extra_paths = sum(r -> r.extra_paths, results; init = 0)
     DecompositionUpdate((; operation = :cross_check, decomposition = D_new, passed, results,
@@ -512,7 +512,7 @@ end
 ## Automatic Budgeted Repair Loop
 ##########################################################################
 
-function _merge_missing_witness_points(D::NumericalDecomposition, d::Int,
+function _merge_missing_witness_points(D::NumericalIrreducibleDecomposition, d::Int,
         source_W::WitnessSet, pts_on_source::Vector{_Point};
         seed::UInt64, workers::Int, checkpoints, checkpoint_revision::Int)
     isempty(pts_on_source) && return D, false, nothing
@@ -528,7 +528,7 @@ function _merge_missing_witness_points(D::NumericalDecomposition, d::Int,
                 coverage = :numerical, workers, square)
         end
         push!(sets, W_sub)
-        D_ext = NumericalDecomposition(D.system, sets, copy(D.components), copy(D.reports), D.seed)
+        D_ext = NumericalIrreducibleDecomposition(D.system, sets, copy(D.components), copy(D.reports), D.seed)
         return D_ext, true, length(sets)
     end
     W_dst = sets[ws_idx]
@@ -536,7 +536,7 @@ function _merge_missing_witness_points(D::NumericalDecomposition, d::Int,
         V_ext = _recovered_witness(W_dst, [W_dst.points; pts_on_source]; workers)
         if !isnothing(V_ext) && degree(V_ext) > degree(W_dst)
             sets[ws_idx] = V_ext
-            return NumericalDecomposition(D.system, sets, copy(D.components), copy(D.reports), D.seed),
+            return NumericalIrreducibleDecomposition(D.system, sets, copy(D.components), copy(D.reports), D.seed),
                 true, ws_idx
         end
         return D, false, ws_idx
@@ -563,13 +563,13 @@ function _merge_missing_witness_points(D::NumericalDecomposition, d::Int,
     V_ext = _recovered_witness(W_dst, [W_dst.points; moved]; workers)
     if !isnothing(V_ext) && degree(V_ext) > degree(W_dst)
         sets[ws_idx] = V_ext
-        return NumericalDecomposition(D.system, sets, copy(D.components), copy(D.reports), D.seed),
+        return NumericalIrreducibleDecomposition(D.system, sets, copy(D.components), copy(D.reports), D.seed),
             true, ws_idx
     end
     D, false, ws_idx
 end
 
-function _reconcile_cross_checks(D::NumericalDecomposition, xcs::Vector{CrossCheckResult},
+function _reconcile_cross_checks(D::NumericalIrreducibleDecomposition, xcs::Vector{CrossCheckResult},
         round::Int, seed::UInt64, workers::Int, checkpoints, checkpoint_revision::Int, trace_tol::Real)
     steps = RepairStep[]
     D_cur = D
@@ -661,7 +661,7 @@ Automatically drive Phase 3 surgical repair primitives (`retrack`, `resolve_sing
 `refine_partition`, `retry_stage`) and optional cross-check reconciliation in a bounded
 non-destructive loop until `audit(D)` is `:clean` or progress stagnates.
 """
-Base.@nospecializeinfer function repair_decomposition(D::NumericalDecomposition;
+Base.@nospecializeinfer function repair_decomposition(D::NumericalIrreducibleDecomposition;
         max_rounds::Int = 3, upgrade_weak::Bool = false,
         cross_checks::Vector{CrossCheckResult} = CrossCheckResult[],
         seed::Union{Nothing,Integer} = nothing,
@@ -673,7 +673,7 @@ Base.@nospecializeinfer function repair_decomposition(D::NumericalDecomposition;
         checkpoints, checkpoint_revision, Float64(trace_tol))
 end
 
-Base.@nospecializeinfer @noinline function _repair_decomposition_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _repair_decomposition_impl(D::NumericalIrreducibleDecomposition,
         max_rounds::Int, upgrade_weak::Bool, cross_checks::Vector{CrossCheckResult},
         base_seed::UInt64, workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
         trace_tol::Float64)
@@ -901,7 +901,7 @@ cross-check `D` according to a verification profile:
 - `:thorough`: repair + weak-evidence upgrades + `:overdetermined_dd`, `:degree_slice`, `:component_groups`, and budget-bounded `:fresh_slice_count`
 - `:paranoid`: full repair + `:overdetermined_dd`, `:degree_slice`, `:component_groups`, and full independent `:alternate_method` (`compare_decompositions`) with automatic reconciliation if discrepancies are found.
 """
-Base.@nospecializeinfer function verify_decomposition(D::NumericalDecomposition;
+Base.@nospecializeinfer function verify_decomposition(D::NumericalIrreducibleDecomposition;
         level::Symbol = :thorough,
         max_rounds::Union{Nothing,Int} = nothing,
         max_slice_paths::Int = 512,
@@ -919,7 +919,7 @@ Base.@nospecializeinfer function verify_decomposition(D::NumericalDecomposition;
         Float64(trace_tol), base_seed, workers, checkpoints, checkpoint_revision, alt_method)
 end
 
-Base.@nospecializeinfer @noinline function _verify_decomposition_impl(D::NumericalDecomposition,
+Base.@nospecializeinfer @noinline function _verify_decomposition_impl(D::NumericalIrreducibleDecomposition,
         level::Symbol, max_rounds_raw::Int, max_slice_paths::Int, max_alt_paths::Int,
         nloops::Int, trace_tol::Float64, base_seed::UInt64, workers::Int,
         @nospecialize(checkpoints), checkpoint_revision::Int,

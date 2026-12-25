@@ -1,11 +1,12 @@
 module HomotopyContinuation
 
-using Reexport: @reexport
 using MultiFloats: Float64x2, Float64x4
 import Arblib
 using Arblib: Acb, AcbRefVector, AcbRefMatrix
 import LinearAlgebra
-import MixedSubdivisions
+using DynamicPolynomials: @polyvar
+export @polyvar
+import MixedSubdivisions: MixedSubdivisions, mixed_volume
 import Preferences
 import Random
 
@@ -34,6 +35,19 @@ export LocalAlgebra, LocalBranches, ProjectedWitness,
     TraceTestResult, PseudoWitnessCollection, MultiprojectiveMembership, Implicitization,
     MonodromyDecomposition
 include("ModelKit.jl")
+using .ModelKit
+# Tools for the work on the expression graph stay in the module ModelKit.
+const _MODEL_KIT_ONLY = (
+    :Symbolic, :DAGBuilder, :DirectionalEvaluator, Symbol("let_var!"), :definitions,
+    :inline_defs, :SystemAnalysis, :TornSystem, :TornElimination, :MatroidSquaring,
+    :analyze_system, :arena_stats, :dag_node_count, :dag_prod, :dag_sum, :deflate_system,
+    :exact_system, Symbol("jvp!"), :mahajan_vinay_det, :matroid_circuit_squaring,
+    :rationalize_literals, :reconstruct, :sub_system, :symbolic_adjugate, :symbolic_det,
+    :symbolic_gradient, :tear, :unique_variable, Symbol("vjp!"), :with_arena,
+)
+for name in names(ModelKit)
+    name in _MODEL_KIT_ONLY || @eval export $name
+end
 using .ModelKit: ComplexDF64, ComplexQD,
     BALL_U, up, down, ddup, l1, rot_i,
     CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
@@ -71,6 +85,7 @@ include("tracking/remainder_probe.jl")
 include("homotopies/parameter_homotopy.jl")
 include("homotopies/linear_subspaces.jl")
 include("tracking/step_kernels.jl")
+!WASM_BUILD && include("homotopies/anonymous_homotopy.jl")
 include("tracking/precision_ladder.jl")
 include("tracking/driver.jl")
 include("tracking/restart.jl")
@@ -147,10 +162,11 @@ include("monodromy/trace_partition.jl")
 include("monodromy/conjugate_partition.jl")
 include("monodromy/linear_subspace.jl")
 include("monodromy/driver_and_verify.jl")
+include("solve/point_search.jl")
 include("solve/convenience.jl")
 include("solve/filters.jl")
+include("solve/accessors.jl")
 include("solve/solution_files.jl")
-include("solve/point_search.jl")
 
 # Certified polydisk path tracking, monodromy groups & honest trace verification
 include("certification/certified_tracker.jl")
@@ -160,6 +176,7 @@ include("certification/checkpointed_paths.jl")
 
 include("geometry/progress.jl")
 include("solve/progress.jl")
+include("certification/progress.jl")
 include("geometry/witness.jl")
 include("geometry/verify.jl")
 include("geometry/regeneration.jl")
@@ -179,9 +196,11 @@ include("geometry/multiproj_trace.jl")
 include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 
+include("solve/start_validation.jl")
 include("solve/start_pairs.jl")
 include("displays.jl")
-include("hc_compat.jl")
+include("tracking/endgame_tracker.jl")
+include("solve/system_constructors.jl")
 
 # Native pkgimage precompilation workload
 !WASM_BUILD && include("precompile.jl")

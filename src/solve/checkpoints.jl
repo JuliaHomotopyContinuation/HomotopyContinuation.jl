@@ -16,7 +16,7 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
         inputs = (signature, ids, [starts[i] for i in ids])
         check(rs, _) = length(rs) == length(ids) && all(zip(rs, ids)) do (r, i)
             r.start == i && length(r.x) == n && r.stage == 0 &&
-                length(r.attempts) == 1 && (!is_success(r) || all(isfinite, r.x))
+                length(r.attempts) == 1 && (!is_nonsingular(r) || all(isfinite, r.x))
         end
         snapshot = checkpoint!(batches.store, :first_pass, inputs;
             validate = check, revision = batches.revision) do _

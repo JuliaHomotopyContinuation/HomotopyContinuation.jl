@@ -107,7 +107,7 @@ struct AuditFinding
     actions::Vector{RepairAction}
 end
 
-"""Complete structured audit of a `NumericalDecomposition`."""
+"""Complete structured audit of a `NumericalIrreducibleDecomposition`."""
 struct AuditReport
     status::Symbol
     evidence_level::Symbol
@@ -117,7 +117,7 @@ struct AuditReport
     handles::Vector{PathReplayHandle}
 end
 
-function _solve_record_buckets(R::SolveResult; collisions::Set{Int} = Set{Int}(),
+function _solve_record_buckets(R::Result; rejected::Set{Int} = Set{Int}(),
         recovered::Set{Int} = Set{Int}(), decisions::Vector{NamedTuple} = NamedTuple[],
         offset::Int = 0)
     reg = exc = hdim = defl = cinf = susp = fail = 0
@@ -137,11 +137,11 @@ function _solve_record_buckets(R::SolveResult; collisions::Set{Int} = Set{Int}()
             hdim += 1
         elseif id in deflated_ids
             defl += 1
-        elseif id in collisions
+        elseif id in rejected
             fail += 1
         elseif id in recovered
             reg += 1
-        elseif is_success(r)
+        elseif is_nonsingular(r)
             if r.reverse in (:mismatch, :failed) || local_i in R.unsure
                 susp += 1
             else
@@ -188,15 +188,16 @@ function path_accounting(r::NamedTuple)
         end
         return PathAccounting(length(r.statuses), reg, exc, hdim, defl, cinf, susp, fail)
     elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) && haskey(r, :result)
-        if r.result isa AbstractVector{SolveResult}
+        if r.result isa AbstractVector{Result}
             total = r.paths
-            recovered = Set{Int}(t.index for t in get(r, :retries, NamedTuple[]) if t.result.certified)
-            collisions = Set{Int}(get(r, :collisions, Int[]))
+            recovered = _recovered_cut_indices(r)
+            rejected = Set{Int}(get(r, :collisions, ()))
+            union!(rejected, get(r, :probe_failed, ()))
             decisions = NamedTuple[d for d in get(r, :decisions, NamedTuple[])]
             reg = exc = hdim = defl = cinf = susp = fail = 0
             offset = 0
             for batch in r.result
-                a, b, c, d, e, f, g = _solve_record_buckets(batch; collisions, recovered, decisions, offset)
+                a, b, c, d, e, f, g = _solve_record_buckets(batch; rejected, recovered, decisions, offset)
                 reg += a; exc += b; hdim += c; defl += d; cinf += e; susp += f; fail += g
                 offset += length(batch.records)
             end
@@ -210,7 +211,7 @@ function path_accounting(r::NamedTuple)
             fail = max(0, total - reg)
             return PathAccounting(total, reg, 0, 0, 0, 0, 0, fail)
         end
-    elseif stage in (:cascade_start, :diagonal) && haskey(r, :result) && r.result isa SolveResult
+    elseif stage in (:cascade_start, :diagonal) && haskey(r, :result) && r.result isa Result
         total = length(r.result.records)
         decisions = NamedTuple[d for d in get(r, :decisions, NamedTuple[])]
         reg, exc, hdim, defl, cinf, susp, fail = _solve_record_buckets(r.result; decisions)
@@ -220,7 +221,7 @@ function path_accounting(r::NamedTuple)
 end
 
 function _record_replay_handle(stage_id::Int, stage::Symbol, dim::Int, leg, path_idx::Int,
-        r::PathRecord, status::Symbol, reason::Symbol;
+        r::PathResult, status::Symbol, reason::Symbol;
         x_start = nothing, p_start = nothing, p_target = nothing, eval_sys = nothing)
     t_stop = isempty(r.attempts) ? NaN : Float64(last(r.attempts).t)
     x_stop = isempty(r.x) ? nothing : copy(r.x)
@@ -246,8 +247,8 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
     handles = PathReplayHandle[]
     stage = r.stage
     dim = get(r, :dimension, -1)
-    if stage === :slice && haskey(r, :statuses) && haskey(r, :result) && r.result isa SolveResult
-        eval_sys = haskey(r, :square) ? InterpretedSystem(r.square) : nothing
+    if stage === :slice && haskey(r, :statuses) && haskey(r, :result) && r.result isa Result
+        eval_sys = get(r, :square, nothing)
         for (i, s) in enumerate(r.statuses)
             _resolved_path(s) && continue
             rec = r.result.records[i]
@@ -258,16 +259,16 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
             push!(handles, _record_replay_handle(stage_id, stage, dim, nothing, i, rec, s, reason; eval_sys))
         end
     elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) &&
-            haskey(r, :result) && r.result isa AbstractVector{SolveResult}
+            haskey(r, :result) && r.result isa AbstractVector{Result}
         subspaces = get(r, :subspaces, nothing)
-        eval_sys = !isnothing(subspaces) ? InterpretedSystem(_sliced_system(r.system, subspaces[2])) :
-            haskey(r, :system) ? InterpretedSystem(r.system) : nothing
+        eval_sys = isnothing(subspaces) ? get(r, :system, nothing) : _sliced_system(r.system, subspaces[2])
         p_s = get(r, :p, nothing)
         p_t = get(r, :q, nothing)
         leg = get(r, :leg, nothing)
         starts_vec = get(r, :starts, nothing)
-        recovered = Set{Int}(t.index for t in get(r, :retries, NamedTuple[]) if t.result.certified)
+        recovered = _recovered_cut_indices(r)
         collisions = Set{Int}(get(r, :collisions, Int[]))
+        probe_failed = Set{Int}(get(r, :probe_failed, ()))
         resolved_ids = Set{Int}()
         for dec in get(r, :decisions, NamedTuple[])
             union!(resolved_ids, dec.indices)
@@ -281,7 +282,10 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
                 if id in collisions
                     push!(handles, _record_replay_handle(stage_id, stage, dim, leg, id, rec,
                         :duplicate, :duplicate_collision; x_start = xs, p_start = p_s, p_target = p_t, eval_sys))
-                elseif is_success(rec) && rec.reverse ∉ (:mismatch, :failed) && !(local_i in batch.unsure)
+                elseif id in probe_failed
+                    push!(handles, _record_replay_handle(stage_id, stage, dim, leg, id, rec,
+                        :invalid_start, :probe_failed; x_start = xs, p_start = p_s, p_target = p_t, eval_sys))
+                elseif is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(local_i in batch.unsure)
                     continue
                 elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&
                         rec.reverse ∉ (:mismatch, :failed)
@@ -297,15 +301,15 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
             end
             offset += length(batch.records)
         end
-    elseif stage === :cascade_start && haskey(r, :result) && r.result isa SolveResult
-        eval_sys = haskey(r, :system) ? InterpretedSystem(r.system) : nothing
+    elseif stage === :cascade_start && haskey(r, :result) && r.result isa Result
+        eval_sys = get(r, :system, nothing)
         resolved_ids = Set{Int}()
         for dec in get(r, :decisions, NamedTuple[])
             union!(resolved_ids, dec.indices)
         end
         for (i, rec) in enumerate(r.result.records)
             i in resolved_ids && continue
-            if is_success(rec) && rec.reverse ∉ (:mismatch, :failed) && !(i in r.result.unsure)
+            if is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(i in r.result.unsure)
                 continue
             elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&
                     rec.reverse ∉ (:mismatch, :failed)
@@ -341,7 +345,7 @@ function _worst_dd_residual_on_witness(W::WitnessSet)
     worst
 end
 
-function _component_evidence_cards(D::NumericalDecomposition)
+function _component_evidence_cards(D::NumericalIrreducibleDecomposition)
     cards = EvidenceCard[]
     isempty(D.components) && return cards
     # Map each component back to its parent witness set and latest :partition report.
@@ -488,22 +492,22 @@ function _component_evidence_cards(D::NumericalDecomposition)
 end
 
 """
-    evidence_cards(D::NumericalDecomposition) -> Vector{EvidenceCard}
+    evidence_cards(D::NumericalIrreducibleDecomposition) -> Vector{EvidenceCard}
 
 Return one `EvidenceCard` per component in `components(D)` summarizing its equation,
 distinctness, merge, trace, multiplicity, and cross-check evidence.
 """
-evidence_cards(D::NumericalDecomposition) = _component_evidence_cards(D)
+evidence_cards(D::NumericalIrreducibleDecomposition) = _component_evidence_cards(D)
 
 """
-    audit(D::NumericalDecomposition) -> AuditReport
+    audit(D::NumericalIrreducibleDecomposition) -> AuditReport
 
 Perform a full structured audit of `D`, checking path conservation (`PathAccounting`)
 across every tracking stage, extracting `PathReplayHandle`s for every failed or
 suspicious path, building per-component `EvidenceCard`s, and emitting typed
 `AuditFinding`s with ranked surgical `RepairAction`s.
 """
-function audit(D::NumericalDecomposition)
+function audit(D::NumericalIrreducibleDecomposition)
     accounting = Pair{Int,PathAccounting}[]
     findings = AuditFinding[]
     all_handles = PathReplayHandle[]
@@ -711,7 +715,7 @@ function audit(D::NumericalDecomposition)
         if isnothing(W.certification) && !isnothing(W.square)
             push!(findings, AuditFinding(:overdetermined_uncertified, :weak_evidence, nothing,
                 :witness_set, dim(W), ws_i, collect(1:degree(W)), PathReplayHandle[],
-                (; n_equations = length(W.support), codim = codim(W)), [
+                (; n_equations = length(W.support), codim = dim(W.slice)), [
                     RepairAction(:refine_partition, "Re-confirm overdetermined roots with DD QR + second squaring or full certification",
                         (; ws_idx = ws_i, confirm_overdetermined = true)),
                 ]))

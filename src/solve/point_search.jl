@@ -231,6 +231,7 @@ function UniquePoints(x::AbstractVector{T}, id::I; distance = _point_distance,
 end
 
 Base.length(P::UniquePoints) = P.n_pts
+Base.broadcastable(P::UniquePoints) = Ref(P)
 Base.show(io::IO, P::UniquePoints) =
     print(io, "UniquePoints with ", length(P), " ", _plural("point", length(P)))
 
@@ -1102,3 +1103,100 @@ multiplicities(points::AbstractVector; kwargs...) =
     filter(g -> length(g) > 1, _point_groups(points; kwargs...))
 multiplicities(f, points::AbstractVector; kwargs...) =
     multiplicities(map(f, points); kwargs...)
+
+export AbstractNorm, EuclideanNorm, InfNorm, distance
+
+"""
+    AbstractNorm
+
+A norm `N`. Use it as the option `distance`, for example in [`unique_points`](@ref), or call
+`distance(u, v, N)` and `norm(u, N)`. Available are [`EuclideanNorm`](@ref) and [`InfNorm`](@ref).
+"""
+abstract type AbstractNorm <: Function end
+"""
+    EuclideanNorm()
+
+The Euclidean norm. See [`AbstractNorm`](@ref).
+"""
+struct EuclideanNorm <: AbstractNorm end
+"""
+    InfNorm()
+
+The maximum norm. See [`AbstractNorm`](@ref).
+"""
+struct InfNorm <: AbstractNorm end
+"""
+    distance(u, v, N::AbstractNorm)
+
+The distance of `u` and `v` in the norm `N`.
+"""
+distance(u, v, N::AbstractNorm) = norm(u - v, N)
+distance(u, v, ::EuclideanNorm) = _point_distance(u, v)
+distance(u, v, ::InfNorm) = maximum(((a, b),) -> abs(a - b), zip(u, v); init = 0.0)
+"""
+    norm(u, N::AbstractNorm)
+
+Compute the norm of `u` with respect to the given norm `N`. The call `N(u)` is equivalent.
+"""
+LinearAlgebra.norm(u, ::EuclideanNorm) = LinearAlgebra.norm(u)
+LinearAlgebra.norm(u, ::InfNorm) = LinearAlgebra.norm(u, Inf)
+
+import LinearAlgebra: norm
+export norm, WeightedNorm, update!
+
+"""Compute the norm of `x` with the supplied norm object."""
+(N::AbstractNorm)(x) = norm(x, N)
+(N::AbstractNorm)(x, y) = distance(x, y, N)
+
+"""
+    WeightedNorm(weights, norm)
+    WeightedNorm(norm, n)
+    WeightedNorm(norm, x)
+
+Scale each coordinate by the inverse of its weight before computing the norm.
+The last two constructors use unit weights. Use [`init!`](@ref) and [`update!`](@ref)
+to adjust them to the coordinates of a path.
+"""
+struct WeightedNorm{N<:AbstractNorm} <: AbstractNorm
+    weights::Vector{Float64}
+    norm::N
+    scale_min::Float64
+    scale_abs_min::Float64
+    scale_max::Float64
+end
+function WeightedNorm(d::AbstractVector, N::AbstractNorm; scale_min = 1e-4,
+        scale_abs_min = 1e-6, scale_max = exp2(511.0))
+    all(x -> isfinite(x) && x > 0, d) || throw(ArgumentError("weights must be finite and positive"))
+    0 <= scale_min <= scale_max && scale_abs_min > 0 || throw(ArgumentError("invalid scale limits"))
+    WeightedNorm(Float64.(d), N, Float64(scale_min), Float64(scale_abs_min), Float64(scale_max))
+end
+WeightedNorm(N::AbstractNorm, n::Integer; kwargs...) = WeightedNorm(ones(n), N; kwargs...)
+WeightedNorm(N::AbstractNorm, x::AbstractVector; kwargs...) = WeightedNorm(N, length(x); kwargs...)
+Base.length(w::WeightedNorm) = length(w.weights)
+Base.size(w::WeightedNorm) = size(w.weights)
+Base.ndims(::Type{<:WeightedNorm}) = 1
+Base.getindex(w::WeightedNorm, i::Integer) = w.weights[i]
+Base.setindex!(w::WeightedNorm, x, i::Integer) = setindex!(w.weights, x, i)
+Base.copyto!(w::WeightedNorm, x) = (copyto!(w.weights, x); w)
+function norm(x, w::WeightedNorm)
+    length(x) == length(w) || throw(DimensionMismatch("one weight per coordinate required"))
+    w.norm(x ./ w.weights)
+end
+distance(x, y, w::WeightedNorm) = norm(x - y, w)
+
+function _update_weights!(w::WeightedNorm, x, initial)
+    length(x) == length(w) || throw(DimensionMismatch("one weight per coordinate required"))
+    s = initial ? w.norm(x) : w(x)
+    for i in eachindex(x)
+        v = initial ? abs(x[i]) : (abs(x[i]) + w[i]) / 2
+        v = max(w.scale_abs_min, clamp(v, w.scale_min * s, w.scale_max * s))
+        isfinite(v) && (w[i] = v)
+    end
+    w
+end
+"""Initialize the weights from the magnitudes of the coordinates of `x`."""
+init!(w::WeightedNorm, x) = _update_weights!(w, x, true)
+init!(N::AbstractNorm, x) = N
+"""Average the previous weights and the magnitudes of the coordinates of `x`."""
+update!(w::WeightedNorm, x) = _update_weights!(w, x, false)
+update!(N::AbstractNorm, x) = N

@@ -429,8 +429,8 @@ end
     F.tag == LU_QR && _qr_maybe_reanchor!(st, F.qr::SplitQR, 1)
     nothing
 end
-@inline function _qr_maybe_reanchor!(st, F::BatchSolverLU, w::Int)
-    F.tag == BLU_QR && _qr_maybe_reanchor!(st, F.qr::BatchQR{8}, w)
+@inline function _qr_maybe_reanchor!(st, F::BatchSolverLU{W}, w::Int) where {W}
+    F.tag == BLU_QR && _qr_maybe_reanchor!(st, F.qr::BatchQR{W}, w)
     nothing
 end
 @inline function _qr_maybe_reanchor!(st, F::SolverDDLA, w::Int = 1)

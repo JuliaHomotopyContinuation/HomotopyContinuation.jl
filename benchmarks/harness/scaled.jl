@@ -79,7 +79,7 @@ function ModelKit.evaluate!(u, G::Scaled, y::AbstractVector{ComplexF64}, p = not
 end
 
 # certification of G's zeros y: certify x = d .* y on F, then map the resulting
-# Certificate rigorously back to G's y-coordinates (y = x ./ d) so check_regular,
+# SolutionCertificate rigorously back to G's y-coordinates (y = x ./ d) so check_regular,
 # regular_conflicts, and solve all observe consistent y-space solutions and boxes.
 struct ScaledCertifyCache{C}
     inner::C
@@ -121,10 +121,10 @@ function _scaled_arb_div_inward!(out::HomotopyContinuation.Arblib.Arb, u, dj::Fl
     end
     out
 end
-function _unscale_cert(c::HomotopyContinuation.Certificate, d::Vector{Float64})
+function _unscale_cert(c::HomotopyContinuation.SolutionCertificate, d::Vector{Float64})
     n = length(d)
     if !c.certified
-        return HomotopyContinuation.Certificate(c.index, false, false, c.precision,
+        return HomotopyContinuation.SolutionCertificate(c.index, false, false, c.precision,
             c.solution ./ d, HomotopyContinuation.CDisk[], HomotopyContinuation.CDisk[], nothing, nothing)
     end
     A = HomotopyContinuation.Arblib
@@ -152,18 +152,18 @@ function _unscale_cert(c::HomotopyContinuation.Certificate, d::Vector{Float64})
             HomotopyContinuation.CDisk[HomotopyContinuation.inner_ball(au_y[j, 1]) for j = 1:n] :
             HomotopyContinuation.CDisk[_scaled_cball_div_inward(c.uniqueness[j], d[j]) for j = 1:n]
         sol_y = ComplexF64[b.m for b in enc_y]
-        return HomotopyContinuation.Certificate(c.index, true, c.real, c.precision, sol_y, enc_y, uniq_y, ae_y, au_y)
+        return HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, sol_y, enc_y, uniq_y, ae_y, au_y)
     end
     enc_y = HomotopyContinuation.CDisk[_scaled_cball_div_outward(c.enclosure[j], d[j]) for j = 1:n]
     uniq_y = HomotopyContinuation.CDisk[_scaled_cball_div_inward(c.uniqueness[j], d[j]) for j = 1:n]
     sol_y = ComplexF64[b.m for b in enc_y]
-    HomotopyContinuation.Certificate(c.index, true, c.real, c.precision, sol_y, enc_y, uniq_y, nothing, nothing)
+    HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, sol_y, enc_y, uniq_y, nothing, nothing)
 end
 
 HomotopyContinuation.certify_endpoint!(sc::ScaledCertifyCache, y::AbstractVector, p, index::Int; kwargs...) =
     _unscale_cert(HomotopyContinuation.certify_endpoint!(sc.inner, sc.d .* y, p, index; kwargs...), sc.d)
 function HomotopyContinuation.certify(G::Scaled, ys::AbstractVector{<:AbstractVector}, p = nothing; kwargs...)
     res = HomotopyContinuation.certify(G.F, [G.d .* y for y in ys], p; kwargs...)
-    HomotopyContinuation.CertificationResult(HomotopyContinuation.Certificate[_unscale_cert(c, G.d) for c in res.certificates],
+    HomotopyContinuation.CertificationResult(HomotopyContinuation.SolutionCertificate[_unscale_cert(c, G.d) for c in res.certificates],
         res.classes, res.undecided)
 end

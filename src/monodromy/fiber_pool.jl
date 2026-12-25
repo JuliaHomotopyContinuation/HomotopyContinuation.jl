@@ -18,6 +18,8 @@ struct _DistanceIndex{U}
     synced::Base.RefValue{Int}
 end
 
+const _PoolArrival = Tuple{Vector{ComplexF64},Union{Nothing,TrackerResult}}
+
 mutable struct FiberPool
     n::Int
     p::Vector{ComplexF64}
@@ -28,12 +30,14 @@ mutable struct FiberPool
     scale::Vector{Float64}
     scale_init::Bool
     points::Vector{Vector{ComplexF64}}
-    certs::Vector{Certificate}
+    certs::Vector{SolutionCertificate}
     estimates::Vector{NewtonEstimate}
     point_to_orbit::Vector{Int}
     orbit_rep_point::Vector{Int}
     orbit_members::Vector{Vector{Int}}
     discovered_via::Vector{Int}
+    # Point id => (start, last incoming segment), or (seed, nothing).
+    arrivals::Dict{Int,_PoolArrival}
     index::PackedKDTree
     class_index::Union{Nothing,_BlockClassIndex,_DistanceIndex}
     lock::ReentrantLock
@@ -57,12 +61,13 @@ function FiberPool(
         ones(Float64, n),
         false,
         Vector{ComplexF64}[],
-        Certificate[],
+        SolutionCertificate[],
         NewtonEstimate[],
         Int[],
         Int[],
         Vector{Int}[],
         Int[],
+        Dict{Int,_PoolArrival}(),
         PackedKDTree(n; is_complex = true, has_radii = true),
         nothing,
         ReentrantLock(),
@@ -173,10 +178,18 @@ function _clear_pool!(pool::FiberPool)
     empty!(pool.orbit_rep_point)
     empty!(pool.orbit_members)
     empty!(pool.discovered_via)
+    empty!(pool.arrivals)
     empty!(pool.index)
     pool.class_index = nothing
     pool.scale_init = false
     pool
+end
+
+# The next batch on this worker can overwrite both the start and the endpoint.
+# Copy only a new representative, before releasing the pool lock.
+function _save_arrival!(pool::FiberPool, oid::Int, start, r::TrackerResult)
+    pool.arrivals[pool.orbit_rep_point[oid]] = (copy(start), deepcopy(r))
+    nothing
 end
 
 @inline function _wnorm_diff(a::AbstractVector{ComplexF64}, b::AbstractVector{ComplexF64},
@@ -234,11 +247,11 @@ function _fast_match_orbit(pool::FiberPool, x::AbstractVector{ComplexF64}, accur
     end
 end
 
-# Rigorously widen the uniqueness box of a newly certified prec=53 `Certificate`
+# Rigorously widen the uniqueness box of a newly certified prec=53 `SolutionCertificate`
 # (reusing `cc.C` and `cc.Δb` already populated by `ball_krawczyk!`), keeping the
 # tight `cert.enclosure` untouched so subsequent duplicate arrivals hit `0.5 * uniqueness`
 # in `O(n)` time with ~99.9% hit rate.
-function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Certificate)
+function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::SolutionCertificate)
     (cert.certified && cert.precision == 53) || return cert
     od = cc.overdet
     od !== nothing && isempty(od.last_basis) && return cert
@@ -293,14 +306,14 @@ end
 struct _PreparedCandidate
     ok::Bool
     x::Vector{ComplexF64}
-    cert::Union{Nothing,Certificate}
+    cert::Union{Nothing,SolutionCertificate}
     est::NewtonEstimate
     krawczyk_calls::Int
     arb_calls::Int
 end
 
 @noinline function _escalate_candidate_arb(cc::CertifyCache, @nospecialize(xin),
-        p::Vector{ComplexF64}, real_system::Bool)::Certificate
+        p::Vector{ComplexF64}, real_system::Bool)::SolutionCertificate
     certify_endpoint!(cc, xin, p, 0; level = :full, max_precision = 512, real_system)
 end
 
@@ -327,7 +340,7 @@ function _prepare_candidate(
         kc = 1
         ac = lvl === :full ? 1 : 0
         if !is_certified(cert) && lvl === :mild && auto_escalate_arb
-            cert = Base.inferencebarrier(_escalate_candidate_arb)(cc, xin, p, real_system)::Certificate
+            cert = Base.inferencebarrier(_escalate_candidate_arb)(cc, xin, p, real_system)::SolutionCertificate
             ac += 1
         end
         if is_certified(cert)
@@ -344,7 +357,7 @@ function _prepare_candidate(
             w = scale_init ? scale : Float64[max(abs(xi), 1e-12) for xi in xc]
             est = newton_estimate!(dc, xc, p, w)
             if is_converged(est)
-                return _PreparedCandidate(true, xc, Certificate(0, xc), est, kc, ac)
+                return _PreparedCandidate(true, xc, SolutionCertificate(0, xc), est, kc, ac)
             end
         end
         return _PreparedCandidate(false, x, cert, NewtonEstimate(Inf, Inf, Inf, 0.0), kc, ac)
@@ -362,7 +375,7 @@ end
 function _insert_pool_point!(
     pool::FiberPool,
     x::Vector{ComplexF64},
-    cert::Union{Nothing,Certificate},
+    cert::Union{Nothing,SolutionCertificate},
     est::NewtonEstimate,
     orbit_id::Int,
     edge_id::Int,
@@ -371,8 +384,8 @@ function _insert_pool_point!(
     pid = length(pool.points) + 1
     push!(pool.points, copy(x))
     if pool.mode === :certified
-        c_ins = cert === nothing ? Certificate(pid, x) :
-            Certificate(pid, cert.certified, cert.real, cert.precision,
+        c_ins = cert === nothing ? SolutionCertificate(pid, x) :
+            SolutionCertificate(pid, cert.certified, cert.real, cert.precision,
                 copy(cert.solution), cert.enclosure, cert.uniqueness,
                 cert.arb_enclosure, cert.arb_uniqueness)
         push!(pool.certs, c_ins)
@@ -393,7 +406,7 @@ function _insert_pool_point!(
     (pid, oid)
 end
 
-_cert_seed_point(c::Certificate) = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
+_cert_seed_point(c::SolutionCertificate) = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
 
 # Increasing max_precision alone can return the same 53-bit certificate on
 # every attempt. Start the square-system Arb check at the requested precision.
@@ -404,17 +417,17 @@ function _refine_monodromy_certificate(cc, c, p, index, prec, real_system)
     end
     ok, real, bits, enc, uniq, arb_enc, arb_uniq = arb_certify!(
         cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec)
-    ok || return Certificate(index, c.solution)
-    Certificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
+    ok || return SolutionCertificate(index, c.solution)
+    SolutionCertificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
 @noinline function _resolve_undecided_arb!(
     pool::FiberPool,
     pid::Int,
-    cert::Certificate,
-    existing::Certificate,
+    cert::SolutionCertificate,
+    existing::SolutionCertificate,
     cc::CertifyCache,
-)::Tuple{Symbol,Certificate,Int}
+)::Tuple{Symbol,SolutionCertificate,Int}
     prec = max(256, max(cert.precision, existing.precision) + 64)
     arb_calls = 0
     while prec <= 1024
@@ -439,7 +452,7 @@ end
 function _compare_certified!(
     pool::FiberPool,
     pid::Int,
-    cert::Certificate,
+    cert::SolutionCertificate,
     cc::Union{Nothing,CertifyCache},
 )
     existing = pool.certs[pid]
@@ -448,7 +461,7 @@ function _compare_certified!(
         relation === :undecided || return (relation, cert, 0)
         # Undecided overlap: escalate BOTH boxes in Arb to decide rigorously (never falsely merge!).
         if cc !== nothing
-            return Base.inferencebarrier(_resolve_undecided_arb!)(pool, pid, cert, existing, cc)::Tuple{Symbol,Certificate,Int}
+            return Base.inferencebarrier(_resolve_undecided_arb!)(pool, pid, cert, existing, cc)::Tuple{Symbol,SolutionCertificate,Int}
         end
         return (:undecided, cert, 0)
     end
@@ -492,7 +505,7 @@ function _match_or_insert_certified!(pool::FiberPool, prep::_PreparedCandidate,
         orbit_id::Int, edge_id::Int, cc::Union{Nothing,CertifyCache}, cand_buf::Vector{Int})
     _ensure_scale!(pool, prep.x)
     extra_arb = 0
-    cert = prep.cert::Certificate
+    cert = prep.cert::SolutionCertificate
     if cert.certified && !isempty(cert.enclosure)
         _kd_gather_cert!(cand_buf, pool.index, cert.enclosure)
     else
@@ -798,13 +811,13 @@ function _pool_certification_result(pool::FiberPool, expand_orbits::Bool)
     else
         copy(pool.orbit_rep_point)
     end
-    isempty(pids) && return CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
-    certs = Vector{Certificate}(undef, length(pids))
+    isempty(pids) && return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
+    certs = Vector{SolutionCertificate}(undef, length(pids))
     all_cert = true
     @inbounds for (k, pid) in enumerate(pids)
         c = pool.certs[pid]
         all_cert &= c.certified
-        certs[k] = Certificate(k, c.certified, c.real, c.precision,
+        certs[k] = SolutionCertificate(k, c.certified, c.real, c.precision,
             copy(c.solution), c.enclosure, c.uniqueness,
             c.arb_enclosure, c.arb_uniqueness)
     end

@@ -11,9 +11,18 @@ function _print_header(io::IO, title::AbstractString)
     println(io, repeat("=", textwidth(title)))
 end
 
-# Yellow text for problems on a color terminal, plain text otherwise.
+# Keep the warning legible on a light background. Color only its marker.
 function _print_warning(io::IO, s::AbstractString)
-    get(io, :color, false) ? printstyled(io, s; color = :yellow) : print(io, s)
+    if get(io, :color, false)
+        marker = findfirst('•', s)
+        if !isnothing(marker)
+            print(io, SubString(s, 1, prevind(s, marker)))
+            printstyled(io, '•'; color = :yellow, bold = true)
+            return print(io, SubString(s, nextind(s, marker)))
+        end
+        return printstyled(io, s; bold = true)
+    end
+    print(io, s)
 end
 function _println_warning(io::IO, s::AbstractString)
     _print_warning(io, s)
@@ -29,6 +38,9 @@ function _print_fieldname(io::IO, name, val)
     println(io, " • ", name, " → ", _field_value_string(val))
 end
 _print_field(io::IO, obj, name::Symbol) = _print_fieldname(io, name, getfield(obj, name))
+
+_print_steps(io, accepted, rejected) =
+    println(io, " • steps (accepted / rejected) → ", accepted, " / ", rejected)
 
 # A `TypeName:` header followed by one line per field.
 function _print_fieldnames(io::IO, obj; title = string(typeof(obj)))
@@ -161,10 +173,56 @@ function _point_string(x::AbstractVector; digits::Int = 4, maxlen::Int = 6)
     "[" * join(items, ", ") * "]"
 end
 
+# Keep small nonzero components in diagnostic previews, even near a singularity.
+_preview_number(z, digits) = string(z)
+_preview_number(z::AbstractFloat, digits) = string(round(z; sigdigits = digits))
+function _preview_number(z::Complex, digits)
+    a, b = reim(z)
+    iszero(b) && return _preview_number(a, digits)
+    iszero(a) && return _preview_number(b, digits) * "im"
+    string(_preview_number(a, digits), b < 0 ? " - " : " + ", _preview_number(abs(b), digits), "im")
+end
+
+# Fit whole coordinates on one line. Count the prefix in the available width.
+function _point_preview(io::IO, x::AbstractVector; prefix = "", suffix = "", digits::Int = 7, maxlen::Int = 3)
+    width = displaysize(io)[2]
+    items = [_preview_number(z, digits) for z in Iterators.take(x, maxlen)]
+    while true
+        omitted = length(x) - length(items)
+        tail = omitted == 0 ? "" : (isempty(items) ? "" : ", ") * "… $omitted more"
+        line = string(prefix, "[", join(items, ", "), tail, "]", suffix)
+        textwidth(line) <= width && return line
+        isempty(items) && break
+        pop!(items)
+    end
+    textwidth(prefix) + 3 + textwidth(suffix) <= width && return prefix * "[…]" * suffix
+    width >= 3 ? "[…]" : "…"
+end
+
+function _print_coordinates(io::IO, label, x, accessor)
+    n = length(x)
+    prefix = " • $label → "
+    if n <= 3
+        preview = _point_preview(io, x; prefix)
+        if !occursin('…', preview)
+            println(io, preview)
+            return
+        end
+    end
+    println(io, prefix, _count_string(n, "coordinate"))
+    for (i, z) in enumerate(Iterators.take(x, 3))
+        println(io, "   ", i, "   ", _preview_number(z, 7))
+    end
+    if n > 3
+        println(io, "   …   ", n - 3, " more")
+        println(io, "   Use ", accessor, " for all coordinates.")
+    end
+end
+
 # Up to `max` points, one per line, then "⋮ (n more)".
-function _print_points(io::IO, xs; indent = "   ", max::Int = 5)
+function _print_points(io::IO, xs; indent = "   ", max::Int = 5, digits::Int = 4, maxlen::Int = 6)
     for x in Iterators.take(xs, max)
-        println(io, indent, _point_string(x))
+        println(io, _point_preview(io, x; prefix = indent, digits, maxlen))
     end
     length(xs) > max && println(io, indent, "⋮ (", length(xs) - max, " more)")
 end

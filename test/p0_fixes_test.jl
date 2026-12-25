@@ -364,10 +364,10 @@ import Arblib
         # Directly construct two overlapping coarse certificates whose boxes overlap without
         # containment (undecided) and verify _tighten_undecided_certificates! resolves them.
         F_sep = InterpretedSystem(System([x^2 - 1e-6], [x]))
-        c1 = Certificate(1, true, true, 53, [1e-3 + 0im],
+        c1 = SolutionCertificate(1, true, true, 53, [1e-3 + 0im],
             [HomotopyContinuation.CDisk(1e-3 + 0im, 1.5e-3)],
             [HomotopyContinuation.CDisk(1e-3 + 0im, 1.8e-3)])
-        c2 = Certificate(2, true, true, 53, [-1e-3 + 0im],
+        c2 = SolutionCertificate(2, true, true, 53, [-1e-3 + 0im],
             [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.5e-3)],
             [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.8e-3)])
         @test HomotopyContinuation._certificate_relation(c1, c2) === :undecided

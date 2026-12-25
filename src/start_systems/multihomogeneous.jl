@@ -306,7 +306,7 @@ function _lp_blend_taylor!(
 end
 
 ##############################################################################
-# 5. MultiHomogeneousHomotopy (F64, DD, QD, 8-Wide SIMD, ∏ ℙ^{m_g} Charts)
+# 5. MultiHomogeneousHomotopy (F64, DD, QD, SIMD, ∏ ℙ^{m_g} Charts)
 ##############################################################################
 
 struct _MHExtendedAux{E}
@@ -315,13 +315,13 @@ struct _MHExtendedAux{E}
     pref::Vector{E}
 end
 
-mutable struct _MHBatchBuf
-    c8::ComplexVec8
-    omc8::ComplexVec8
-    dc8::ComplexVec8
-    tf8::ModelKit.TaylorVector{4,ComplexVec8}
-    vals8::Vector{ComplexVec8}
-    pref8::Vector{ComplexVec8}
+mutable struct _MHBatchBuf{T}
+    c8::T
+    omc8::T
+    dc8::T
+    tf8::ModelKit.TaylorVector{4,T}
+    vals8::Vector{T}
+    pref8::Vector{T}
 end
 
 """
@@ -329,7 +329,7 @@ end
 
 Linear-in-`c` multi-homogeneous homotopy `H(y, c) = (1 - c) F(y) + c G(y)` (`c: 1 → 0`),
 with Haar Bombieri-Weyl linear-product start system `G`, zero-safe prefix-suffix
-evaluation/Jacobian, 8-wide `ComplexVec8` SIMD batch tracking, `ComplexDF64`/`ComplexQD`
+evaluation/Jacobian, SIMD batch tracking, `ComplexDF64`/`ComplexQD`
 rungs, and multi-projective `∏ ℙ^{m_g}` chart compactification.
 """
 mutable struct MultiHomogeneousHomotopy{S} <: AbstractLinearBlendHomotopy
@@ -340,7 +340,7 @@ mutable struct MultiHomogeneousHomotopy{S} <: AbstractLinearBlendHomotopy
     tf_f64::ModelKit.TaylorVector{4,ComplexF64}
     vals_f64::Vector{ComplexF64}
     pref_f64::Vector{ComplexF64}
-    batch::Union{Nothing,_MHBatchBuf}
+    batch::Union{Nothing,_HomotopyBatch{_MHBatchBuf}}
 end
 
 function _mh_jac_subset_F(F, G::LinearProductStartSystem)
@@ -395,7 +395,6 @@ _is_chart_homotopy(H::MultiHomogeneousHomotopy) = H.is_chart
 @inline _blend_ext_aux(::Type{E}, ::MultiHomogeneousHomotopy, B) where {E} =
     B.aux::_MHExtendedAux{E}
 @inline _blend_tf(::MultiHomogeneousHomotopy, aux) = aux.tf
-@inline _blend_batch_buf(H::MultiHomogeneousHomotopy) = H.batch::_MHBatchBuf
 
 function homotopy_chart_spec(H::MultiHomogeneousHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
@@ -490,16 +489,15 @@ end
         incremental::Bool = false) where {K} =
     _lp_blend_taylor!(u, Val(K), H.G, tf, tx.data, c0, omc0, c1)
 
-function init_batch_homotopy!(::BatchWorkspace, H::MultiHomogeneousHomotopy)
-    if H.batch === nothing
-        z = zero(ComplexVec8)
+function init_batch_homotopy!(W::BatchWorkspace, H::MultiHomogeneousHomotopy)
+    _init_batch_work!(W, H, _MHBatchBuf) do T
+        z = zero(T)
         mf = max(1, H.G.max_eq_facs)
-        H.batch = _MHBatchBuf(z, z, z,
-            ModelKit.TaylorVector{4}(ComplexVec8, H.G.n),
-            Vector{ComplexVec8}(undef, mf),
-            Vector{ComplexVec8}(undef, mf + 1))
+        _MHBatchBuf(z, z, z,
+            ModelKit.TaylorVector{4}(T, H.G.n),
+            Vector{T}(undef, mf),
+            Vector{T}(undef, mf + 1))
     end
-    nothing
 end
 
 ##############################################################################

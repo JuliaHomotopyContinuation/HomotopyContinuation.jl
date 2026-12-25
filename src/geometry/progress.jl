@@ -3,7 +3,8 @@ export TerminalProgress
 """
     TerminalProgress(io=stderr; live=..., color=..., interval=0.1)
 
-Display solve, monodromy or decomposition progress. Live mode redraws a small panel in place.
+Display solve, tracking, monodromy, certification or decomposition progress.
+Live mode redraws a small panel in place.
 Redirected streams receive plain text. Set `interval` in seconds between
 intermediate frames. The ETA covers the current phase, leg, target or trace
 test. The display shows `--:--` when no estimate is available. A resize
@@ -122,7 +123,9 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
         delay = automatic && mode !== :geometry ? 0.4 : 0.0
         event -> _display_progress!(panel, event, delay)
     elseif option isa Function
-        option
+        # A calculation started by the callback must not publish to this
+        # observer. Its workers would wait for the lock held by the callback.
+        event -> task_local_storage(() -> option(event), _ProgressObserver, nothing)
     else
         throw(ArgumentError("progress must be :auto, a Bool, an IO, TerminalProgress or a function"))
     end
@@ -131,7 +134,7 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
             _progress(:start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,
                 workers = F.workers, seed)
         else
-            m, n = size(mode === :geometry ? _extract_modelkit_system(F) : F)
+            m, n = size(mode === :geometry || _proof_mode(mode) ? _extract_modelkit_system(F) : F)
             _progress(:start; mode, method, equations = m, variables = n, seed)
         end
         D = try
@@ -141,11 +144,19 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
             rethrow()
         end
         mode === :pseudo_witness && return _finish_pseudo_witness_progress(D)
+        _proof_mode(mode) && return _finish_proof_progress(D)
         if mode === :intersect || mode === :membership
             _progress(:finish; status = :done)
             return D
         end
         mode === :geometry || return _finish_solver_progress(D)
+        if method === :move_slice
+            _progress(:witnesses; dimension = dim(D), count = degree(D), D.coverage, remaining = nothing)
+            _progress(:finish; status = D.coverage === :partial ? :partial : :done,
+                issues = 0, reasons = Symbol[],
+                witnesses = degree(D), components = 0)
+            return D
+        end
         report = diagnose(D)
         issues = [e.reason for e in report.events if e.outcome === :unresolved]
         _progress(:finish; status = report.status, issues = length(issues), reasons = unique(issues),
@@ -234,7 +245,9 @@ _progress_title(p) = p.method * (isempty(p.homotopy) ? "" : " · " * p.homotopy)
 
 function _progress_stage(p)
     isempty(p.stopped) || return "stopped"
+    _proof_mode(p.mode) && p.warning && return "incomplete"
     p.finished && return "done"
+    _proof_mode(p.mode) && return isempty(p.stage) ? "preparing" : p.stage
     p.mode === :pseudo_witness && return p.stage
     p.mode === :monodromy && return "finding solutions"
     p.mode === :membership && return "checking points"
@@ -276,13 +289,44 @@ end
 _progress_units(done, total, units) = total <= 0 ? 0 :
     Int(fld(widemul(units, clamp(done, 0, total)), total))
 
-function _meter(done, total, width)
-    width -= max(0, length("$done/$total") - 9)
-    width < 6 && return "$done/$total"
+# Bound the number of intermediate observations for a path batch.
+_progress_stride(total) = max(1, cld(total, 500))
+
+function _meter(done, total, width; show_counts = true)
+    counts = show_counts ? "$done/$total" : ""
+    width -= max(0, length(counts) - 9)
+    width < 6 && return counts
     slots = min(width, 16)
     n = _progress_units(done, total, slots)
-    repeat("━", n) * repeat("─", slots - n) * "  $done/$total"
+    bar = repeat("━", n) * repeat("─", slots - n)
+    show_counts ? bar * "  " * counts : bar
 end
+
+# All panels with a known target use the same line, including timing and color.
+# For an adaptive path only the segment position is known, not its step count.
+function _progress_meter!(add, p, e, width, desc; show_counts = true)
+    done = p.finished ? p.total : p.done
+    finished = p.finished || (p.total > 0 && done >= p.total)
+    timing = _v2_timing(e, e.elapsed - p.phase_start; finished, phase = p.mode === :solve)
+    line = desc
+    if p.total > 0
+        percent = string(_progress_units(done, p.total, 100), "%")
+        space = width - textwidth(desc) - textwidth(timing) - textwidth(percent) - 6
+        bar = _meter(done, p.total, space - (show_counts ? 11 : 0); show_counts)
+        isempty(bar) || (line *= "  " * bar)
+        line *= "  " * percent
+        # On narrow screens retain the position before the label or the clock.
+        if textwidth(line) > width
+            short = bar * "  " * percent
+            line = !isempty(bar) && textwidth(short) <= width ? short : percent
+        end
+    end
+    textwidth(line) + 2 + textwidth(timing) <= width && (line *= "  " * timing)
+    add(line, p.warning ? "33" : p.finished ? "32" : "1")
+end
+
+_progress_values!(add, vals) = foreach(line -> add(line), _label_value_lines(vals))
+_progress_log(vals) = join((a * ": " * b for (a, b) in vals), "   ")
 
 function _counts(panel)
     join(("$n $name" for (n,name) in ((panel.saved,"saved"), (panel.reused,"reused"),
@@ -316,11 +360,11 @@ function _v2_time(seconds)
 end
 
 # `ETA: h:mm:ss` while an estimate exists, otherwise the elapsed time.
-function _v2_timing(e, elapsed; finished::Bool = false)
-    finished && return "Time: " * _v2_time(elapsed)
+function _v2_timing(e, elapsed; finished::Bool = false, phase::Bool = false)
     s = e.eta_seconds
-    e.eta_scope !== :none && !isnothing(s) && isfinite(s) && return "ETA: " * _v2_time(ceil(s))
-    "Time: " * _v2_time(elapsed)
+    !finished && e.eta_scope !== :none && !isnothing(s) && isfinite(s) &&
+        return "ETA: " * _v2_time(ceil(s))
+    (phase ? "Phase time: " : "Time: ") * _v2_time(elapsed)
 end
 
 _is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
@@ -345,6 +389,8 @@ function _update_panel!(p, e, width)
         return ""
     elseif p.mode === :pseudo_witness
         return _update_pseudo_witness_panel!(p, e, width)
+    elseif _proof_mode(p.mode)
+        return _update_proof_panel!(p, e)
     elseif p.mode === :geometry
         return _update_geometry_panel!(p, e)
     elseif p.mode === :intersect || p.mode === :membership
@@ -442,6 +488,9 @@ function _update_geometry_panel!(p, e)
         p.decomposition_status = "done"
         isnan(p.witness_time) && (p.witness_time = e.elapsed)
         p.warning |= e.status in (:partial, :blocked)
+        if e.status === :partial && p.method == _method_label(:move_slice)
+            return "Status: partial slice   " * _quantity(e.witnesses, "witness point")
+        end
         line = "Status: done   " * _quantity(e.witnesses, "witness point")
         p.decomposing && (line *= "   " * _quantity(e.components, "component"))
         if e.status in (:partial, :blocked)
@@ -492,7 +541,7 @@ function _intersect_lines!(add, p, e)
         push!(vals, "Points checked" => "$(p.total) / $(p.total)")
     end
     _extra_values!(vals, p)
-    foreach(l -> add(l), _label_value_lines(vals))
+    _progress_values!(add, vals)
 end
 
 # Counters added in v3: retries and checkpoints.
@@ -512,10 +561,14 @@ function _geometry_lines!(add, p, e)
     witnesses_done = p.decomposing || p.finished
     spin = string(_spinner(e.elapsed), " ")
     head = (witnesses_done ? "✓ " : spin) * "Computing witness sets...    " *
-        _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed; finished = witnesses_done)
+        _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed;
+            finished = witnesses_done, phase = p.decomposing)
     add(head, witnesses_done ? "32" : "1")
     vals = Pair{String,String}[]
-    if witnesses_done
+    partial_slice = p.geometry_status === :partial && p.method == _method_label(:move_slice)
+    if partial_slice
+        push!(vals, "Status" => "partial slice")
+    elseif witnesses_done
         push!(vals, "Status" => "done")
     else
         push!(vals, "Status" => "")
@@ -527,11 +580,11 @@ function _geometry_lines!(add, p, e)
         n > 0 && push!(vals, "Dimension $d" => string(n))
     end
     p.decomposing || _extra_values!(vals, p)
-    foreach(l -> add(l), _label_value_lines(vals))
+    _progress_values!(add, vals)
     if p.decomposing
         t = e.elapsed - p.witness_time
         head = (p.finished ? "✓ " : spin) * "Decomposing $(p.nsets) witness " *
-            _plural("set", p.nsets) * "    " * "Time: " * _v2_time(t)
+            _plural("set", p.nsets) * "    Phase time: " * _v2_time(t)
         add(head, p.finished ? "32" : "1")
         left = p.points_left > 0 && !p.finished ? " ($(p.points_left) points left to classify)" : ""
         vals = Pair{String,String}["Decomposing witness set" => "$(p.set_index)/$(p.nsets)$left",
@@ -546,9 +599,9 @@ function _geometry_lines!(add, p, e)
             push!(vals, "Degrees of components of dim. $d" => s)
         end
         _extra_values!(vals, p)
-        foreach(l -> add(l), _label_value_lines(vals))
+        _progress_values!(add, vals)
     end
-    if p.finished && p.geometry_status in (:partial, :blocked)
+    if p.finished && !partial_slice && p.geometry_status in (:partial, :blocked)
         add("Status: $(p.geometry_status) ($(p.issues) unresolved), see diagnose(D)", "1;33")
         isempty(p.reasons) || add("Check " * join(p.reasons, ", "), "33")
     end
@@ -593,7 +646,9 @@ function _display_progress!(p, e, delay = 0.0)
     out = p.output
     # Check live-TTY delay and frame-interval throttle BEFORE displaysize/formatting on
     # high-frequency `:batch` events so hot loops never pay terminal ioctls per batch.
-    if out.live && e.kind === :batch && !_is_final(p)
+    # The finish event uses the last batch counts for parameter sweeps and
+    # iterators. Always apply those counts, even when we skip the redraw.
+    if out.live && (e.kind === :step || (e.kind === :batch && e.done < e.total)) && !_is_final(p)
         (e.elapsed < delay || e.elapsed - p.last_frame < out.interval) && return
     end
     height, columns = out.live ? displaysize(out.io) : (24, 100)
@@ -621,19 +676,31 @@ function _display_progress!(p, e, delay = 0.0)
         push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
     end
     # The method line of v3, then the blocks of v2.
-    add(_progress_title(p), "1;36")
+    title = _progress_title(p)
+    add(textwidth(title) > width ? _progress_stage(p) : title, "1;36")
     if p.mode === :geometry
         _geometry_lines!(add, p, e)
     elseif p.mode === :intersect || p.mode === :membership
         _intersect_lines!(add, p, e)
     elseif p.mode === :solve || p.mode === :monodromy
         _solver_lines!(add, p, e, width)
+    elseif _proof_mode(p.mode)
+        _proof_lines!(add, p, e, width)
     else
         _generic_lines!(add, p, e)
     end
     isempty(p.stopped) || add(p.stopped * "   " * _counts(p), "1;33")
     # Leave the cursor visible. Erase only the rows owned by this panel.
-    lines = last(lines, height - 1)
+    # Keep the stage visible on short screens. A stop message takes priority.
+    if length(lines) >= height
+        if !isempty(p.stopped)
+            lines = last(lines, height - 1)
+        elseif p.warning
+            lines = [first(lines); last(lines, height - 2)]
+        else
+            resize!(lines, height - 1)
+        end
+    end
     frame = IOBuffer()
     for _ in 1:p.lines
         print(frame, "\e[1A\r\e[2K")

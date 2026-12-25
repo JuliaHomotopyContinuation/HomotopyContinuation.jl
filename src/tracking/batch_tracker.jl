@@ -1,8 +1,6 @@
-# 8-wide SIMD anchor construction for BatchQR{8} initialization at t = 0:
-# applies H_1^* ... H_j^* e_j across all 8 lanes in one ComplexVec8 pass (~7x faster
-# than 8 scalar strided passes).
+# Anchor construction for every active QR lane at the start of a path.
 @noinline function _batch_qr_anchor_all!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
-        F::BatchQR{8}, ok_vec::Vector{Bool}, m_lanes::Int)
+        F::BatchQR{N}, ok_vec::Vector{Bool}, m_lanes::Int) where {N}
     m_eq, n = F.m, F.n
     M, τ, bbuf, rs_src = F.M, F.τ, F.bbuf, F.row_scale
     raw_b = reinterpret(reshape, Float64, bbuf)
@@ -22,8 +20,8 @@
         proj.rs_exp_sum = esum
         proj.valid = true
     end
-    z8 = zero(ModelKit.ComplexVec8)
-    o8 = ModelKit.ComplexVec8(1.0)
+    z8 = zero(ComplexVec{N})
+    o8 = ComplexVec{N}(1.0)
     @inbounds for j = 1:n
         fill!(bbuf, z8)
         bbuf[j] = o8
@@ -34,7 +32,7 @@
             ok_vec[w] || continue
             proj = slots[batch_ids[w]].st.history.qr_proj::_QRDetProj
             Qr, Qi = proj.Qr, proj.Qi
-            wi = 8 + w
+            wi = N + w
             for i = 1:m_eq
                 Qr[j, i] = raw_b[w, i]
                 Qi[j, i] = -raw_b[wi, i]
@@ -53,7 +51,7 @@ end
 @inline function _qr_fill_batch_lu_lane!(raw_M, proj::_QRDetProj, w::Int)
     n = proj.n
     Mr, Mi = proj.Mr, proj.Mi
-    wi = BATCH_W + w
+    wi = (size(raw_M, 1) ÷ 2) + w
     @inbounds for c = 1:n, j = 1:n
         raw_M[w, j, c]  = Mr[j, c]
         raw_M[wi, j, c] = Mi[j, c]
@@ -62,7 +60,7 @@ end
 end
 
 @inline function _qr_fill_batch_lu_ident!(raw_M, n::Int, w::Int)
-    wi = BATCH_W + w
+    wi = (size(raw_M, 1) ÷ 2) + w
     @inbounds for c = 1:n, j = 1:n
         raw_M[w, j, c]  = (j == c) ? 1.0 : 0.0
         raw_M[wi, j, c] = 0.0
@@ -70,12 +68,11 @@ end
     nothing
 end
 
-# Zero-alloc anchored Plücker QR determinant evaluation for BatchQR{8} Newton steps.
-# Uses 8-wide SIMD BatchSplitLU{8} when >= 3 lanes are active (and scalar SplitLU for 1-2 lanes).
+# Anchored Plücker QR determinant. Use scalar SplitLU for one or two active lanes.
 @inline function _batch_det_newton_qr_simd_tape!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
-        blu::BatchSplitLU{8}, tape::Vector{ModelKit.ComplexVec8},
+        blu::BatchSplitLU{N}, tape::Vector{ComplexVec{N}},
         rp::Vector{Int32}, ci::Vector{Int32}, si::Vector{Int32},
-        ok_vec::Vector{Bool}, m::Int, n::Int)::UInt8
+        ok_vec::Vector{Bool}, m::Int, n::Int)::UInt8 where {N}
     raw_M = reinterpret(reshape, Float64, blu.M)
     raw_t = reinterpret(reshape, Float64, tape)
     active_mask = UInt8(0)
@@ -84,22 +81,22 @@ end
         p = slot.st.history
         proj = p === nothing ? nothing : p.qr_proj
         if ok_vec[w] && proj !== nothing && proj.valid
-            _qr_proj_mul_tape!(proj, raw_t, rp, ci, si, w, BATCH_W)
+            _qr_proj_mul_tape!(proj, raw_t, rp, ci, si, w, N)
             _qr_fill_batch_lu_lane!(raw_M, proj, w)
             active_mask |= UInt8(1) << (w - 1)
         else
             _qr_fill_batch_lu_ident!(raw_M, n, w)
         end
     end
-    @inbounds for w = (m + 1):BATCH_W
+    @inbounds for w = (m + 1):N
         _qr_fill_batch_lu_ident!(raw_M, n, w)
     end
     active_mask
 end
 
 @inline function _batch_det_newton_qr_simd_U8!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
-        blu::BatchSplitLU{8}, U8::Matrix{ModelKit.ComplexVec8},
-        ok_vec::Vector{Bool}, m::Int, n::Int)::UInt8
+        blu::BatchSplitLU{N}, U8::Matrix{ComplexVec{N}},
+        ok_vec::Vector{Bool}, m::Int, n::Int)::UInt8 where {N}
     raw_M = reinterpret(reshape, Float64, blu.M)
     raw_U = reinterpret(reshape, Float64, U8)
     active_mask = UInt8(0)
@@ -108,14 +105,14 @@ end
         p = slot.st.history
         proj = p === nothing ? nothing : p.qr_proj
         if ok_vec[w] && proj !== nothing && proj.valid
-            _qr_proj_mul_U8!(proj, raw_U, w, BATCH_W)
+            _qr_proj_mul_U8!(proj, raw_U, w, N)
             _qr_fill_batch_lu_lane!(raw_M, proj, w)
             active_mask |= UInt8(1) << (w - 1)
         else
             _qr_fill_batch_lu_ident!(raw_M, n, w)
         end
     end
-    @inbounds for w = (m + 1):BATCH_W
+    @inbounds for w = (m + 1):N
         _qr_fill_batch_lu_ident!(raw_M, n, w)
     end
     active_mask
@@ -170,7 +167,7 @@ end
             p = slot.st.history
             proj = p === nothing ? nothing : p.qr_proj
             ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
-                _qr_det_eval_tape!(proj, raw_t, rp, ci, si, w, BATCH_W) :
+                _qr_det_eval_tape!(proj, raw_t, rp, ci, si, w, _width(W)) :
                 (false, 0.0, 0.0, 0.0, 0)
             hard, early = _det_newton_update_state!(slot.st, ok, pr, pi, a2, e, slot.iters + 1, rules)
             bit = UInt8(1) << (w - 1)
@@ -185,7 +182,7 @@ end
             p = slot.st.history
             proj = p === nothing ? nothing : p.qr_proj
             ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
-                _qr_det_eval_U8!(proj, raw_U, w, BATCH_W) :
+                _qr_det_eval_U8!(proj, raw_U, w, _width(W)) :
                 (false, 0.0, 0.0, 0.0, 0)
             hard, early = _det_newton_update_state!(slot.st, ok, pr, pi, a2, e, slot.iters + 1, rules)
             bit = UInt8(1) << (w - 1)
@@ -319,7 +316,7 @@ end
     nothing
 end
 
-@noinline function _batch_had_from_tape_arc!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
+@noinline function _batch_had_from_tape_lanes!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
         tape::Vector{ModelKit.ComplexVec{AW}}, rp::Vector{Int32}, si::Vector{Int32},
         m::Int, n::Int, is_init::Bool) where {AW}
     raw_t = reinterpret(reshape, Float64, tape)
@@ -342,6 +339,10 @@ end
     end
     nothing
 end
+
+# Only the eight-lane tape uses the unrolled row norm kernel.
+_batch_had_from_tape!(slots, ids, tape::Vector{ComplexVec{N}}, rp, si, m, n, init) where {N} =
+    _batch_had_from_tape_lanes!(slots, ids, tape, rp, si, m, n, init)
 
 @noinline function _batch_had_all!(slots::Vector{BatchSlot}, batch_ids::Vector{Int},
         W::BatchWorkspace, ::BatchWorkspace, m::Int, is_init::Bool)
@@ -366,7 +367,7 @@ end
     n = A.n
     n >= 5 || return nothing
     if !isempty(W.jac_row_ptr)
-        _batch_had_from_tape_arc!(slots, batch_ids, A.tapes.jac.tape,
+        _batch_had_from_tape_lanes!(slots, batch_ids, A.tapes.jac.tape,
             W.jac_row_ptr, W.jac_slot_idx, m, n, is_init)
     else
         @inbounds for w = 1:m
@@ -399,12 +400,12 @@ end
         end
     end
     if A isa BatchWorkspace && A.lu8.tag == BLU_QR
-        # A probe for one lane solves all eight right-hand sides. Later
+        # A probe for one lane solves all right-hand sides. Later
         # lanes still need their Newton residual for the consistency check.
-        res = (A.lu8.qr::BatchQR{BATCH_W}).orth_res
-        saved = ntuple(i -> @inbounds(res[i]), Val(BATCH_W))
+        res = (A.lu8.qr::BatchQR{_width(A)}).orth_res
+        saved = ntuple(i -> @inbounds(res[i]), Val(_width(A)))
         batch_ldiv!(A.dy1, A.lu8, A.dy2)
-        @inbounds for i in 1:BATCH_W
+        @inbounds for i in 1:_width(A)
             res[i] = saved[i]
         end
     elseif !_slot_factors(A)
@@ -425,7 +426,7 @@ end
     arm_only && _fixed_probe(slot.st) === nothing && _freeze_probe!(slot.st, slot.w)
     scale = _probe_scale(slot.st, slot.w)
     d_sc = W.scale_d
-    li = BATCH_W + lane
+    li = _width(W) + lane
     @inbounds for i = 1:n
         di = d_sc === nothing ? 1.0 : d_sc[i]
         v = di * scale[i] * _probe_dir(i)
@@ -454,7 +455,7 @@ end
     extract_lane!(slot.lu, W.lu8, lane)
     LinearAlgebra.ldiv!(slot.ẋ, slot.lu, slot.u)
     slot.st.solves += 1
-    _probe_test_scalar_lane!(slot.st, slot.w, slot.ẋ, raw_dx, lane, BATCH_W, arm_only)
+    _probe_test_scalar_lane!(slot.st, slot.w, slot.ẋ, raw_dx, lane, _width(W), arm_only)
 end
 
 function _probe_lane!(slot, A, lane, is_init, arm_only::Bool = false)
@@ -516,7 +517,7 @@ _endpoint_copy!(sink, k, x) = copy(x)
     stalled_now = status === :max_steps && _budget_stalled(st, opts, τ, t_end, F64, 0)
     reason = _classify_exit_reason(status, x, s, stalled_now)
     chk_t, chk_x = _pick_checkpoint(st, status, t_end)
-    PathResult(status, x, t_end, accuracy, st.accepted, st.rejected, st.factorizations,
+    TrackerResult(status, x, t_end, accuracy, st.accepted, st.rejected, st.factorizations,
         st.solves, nothing, reason, st.accepted + st.rejected, chk_t, chk_x, st.r)
 end
 
@@ -526,7 +527,7 @@ Base.@nospecializeinfer function _emit_endpoint!(@nospecialize(sink), k::Int, st
         τ::Float64 = NO_POLE)
     x = _endpoint_copy!(sink, k, st.x)
     res = if status === :success || s === nothing || opts === nothing
-        PathResult(status, x, 1.0, accuracy, st.accepted, st.rejected, st.factorizations,
+        TrackerResult(status, x, 1.0, accuracy, st.accepted, st.rejected, st.factorizations,
             st.solves, nothing, _default_exit_reason(status), st.accepted + st.rejected, NaN, nothing)
     else
         _batch_path_result(st, status, x, accuracy, s::Vector{Float64}, opts::TrackerOptions, τ)
@@ -575,12 +576,23 @@ Base.@nospecializeinfer @noinline function _retire_early!(W::BatchWorkspace, @no
     _retire_result!(W, sink, sid, res)
 end
 
+# A checked square start must pass the same correction test as track. Hand a
+# large or singular correction to the scalar tracker for its precision retry.
+struct _CheckedBatchSink <: AbstractBatchSink
+    results::Vector{TrackerResult}
+end
+function _emit_done!(sink::_CheckedBatchSink, k::Int, r::TrackerResult)
+    sink.results[k] = r
+    nothing
+end
+
 Base.@nospecializeinfer @noinline function _handoff_init_failed!(W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
         cfg::BatchCfg, sid::Int)
     slot = W.slots[sid]
     set_active_path!(T_sc.homotopy, slot.path_idx)
     set_segment!(T_sc.seg, T_sc.homotopy, cfg.ca, cfg.cb)
-    res = track_line(T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh, cfg.dd_limit)
+    res = track_line(T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh,
+        cfg.dd_limit; check_start = sink isa _CheckedBatchSink)
     _retire_result!(W, sink, sid, res)
 end
 
@@ -943,7 +955,7 @@ struct _JacobianLane{T} <: AbstractMatrix{ComplexF64}
 end
 Base.size(A::_JacobianLane) = (size(A.data, 2), size(A.data, 3))
 Base.@propagate_inbounds function Base.getindex(A::_JacobianLane, i::Int, j::Int)
-    ComplexF64(A.data[A.lane, i, j], A.data[A.lane + BATCH_W, i, j])
+    ComplexF64(A.data[A.lane, i, j], A.data[A.lane + size(A.data, 1) ÷ 2, i, j])
 end
 
 @inline _slot_factors(W::BatchWorkspace) = W.lu8.tag == BLU_SLOT
@@ -1008,7 +1020,7 @@ end
             reused |= UInt8(1) << (w - 1)
         end
         for i = 1:W.n
-            raw_dx[w, i], raw_dx[w + BATCH_W, i] = reim(slot.ẋ[i])
+            raw_dx[w, i], raw_dx[w + _width(W), i] = reim(slot.ẋ[i])
         end
     end
     reused
@@ -1050,7 +1062,7 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
         ok = lu8.nonsingular[w]
         if ok
             _slot_factors(W) || (slot.st.solves += 1)
-            wi = BATCH_W + w
+            wi = _width(W) + w
             for i = 1:n
                 dr, di = raw_dx[w, i], raw_dx[wi, i]
                 if !(isfinite(dr) && isfinite(di))
@@ -1059,12 +1071,18 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
                 end
             end
         end
+        if ok && sink isa _CheckedBatchSink
+            for i = 1:n
+                slot.Δx[i] = ComplexF64(raw_dx[w, i], raw_dx[w + _width(W), i])
+            end
+            ok = _valid_start_correction(slot.st.x, slot.Δx)
+        end
         if ok
             push!(conv_lanes, w)
         elseif cfg.max_level > 0 && all(isfinite, slot.st.x)
             Base.inferencebarrier(_handoff_init_failed!)(W, T_sc, sink, cfg, sid)
         else
-            res = PathResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
+            res = TrackerResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
                 0, 0, slot.st.factorizations, slot.st.solves)
             _retire_result!(W, sink, sid, res)
         end
@@ -1106,7 +1124,7 @@ Base.@nospecializeinfer function _fire_init!(W::BatchWorkspace, @nospecialize(T_
         elseif cfg.max_level > 0 && all(isfinite, slot.st.x)
             Base.inferencebarrier(_handoff_init_failed!)(W, T_sc, sink, cfg, sid)
         else
-            res = PathResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
+            res = TrackerResult(:terminated_nonfinite, copy(slot.st.x), 0.0, NaN,
                 0, 0, slot.st.factorizations, slot.st.solves)
             _retire_result!(W, sink, sid, res)
         end
@@ -1119,7 +1137,7 @@ end
     W.m == W.n && return true
     lu8 = W.lu8
     lu8.tag == BLU_QR || return true
-    ores = (lu8.qr::BatchQR{8}).orth_res[w]
+    ores = (lu8.qr::BatchQR{_width(W)}).orth_res[w]
     ores == 0.0 && return true
     min_w = Inf
     @inbounds for j = 1:W.n
@@ -1128,10 +1146,10 @@ end
     end
     ores ≤ 1e-12 * min_w && return true
     raw_u = reinterpret(reshape, Float64, W.u8)
-    wi = BATCH_W + w
+    wi = _width(W) + w
     r_eq = 0.0
     if W.direct_jac && !isempty(W.jac_row_ptr) && W.F_int isa ModelKit.InterpretedSystem
-        tape = ModelKit.tapes(W.F_int.cache, Vector{ComplexVec8}).jac.tape
+        tape = ModelKit.tapes(W.F_int.cache, typeof(W.x8)).jac.tape
         raw_t = reinterpret(reshape, Float64, tape)
         rp, ci, si = W.jac_row_ptr, W.jac_col_idx, W.jac_slot_idx
         @inbounds for i = 1:W.m
@@ -1312,6 +1330,7 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
                 end
                 decision, Θ = _newton_decision(opts, cfg.regular, forcing,
                     slot.r′ > 0, k, nrm_c, prev)
+                Θ = _record_contraction!(st, nrm_c, Θ, opts)
                 if decision === :accept
                     if _use_det(cfg.regular)
                         factor, danger = _det_trial_check(st, slot.h, n, slot.τ_fwd, cfg.regular, ntol)
@@ -1435,6 +1454,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         det_early_ok = ((det_early_mask >> (w - 1)) & UInt8(1)) != UInt8(0)
         decision, Θ = _newton_decision(opts, cfg.regular, forcing, slot.r′ > 0,
             k, nrm, slot.prev_nrm, det_hard, det_early_ok)
+        Θ = _record_contraction!(st, nrm, Θ, opts)
         conv = decision === :accept
         rejected = decision === :reject
         if conv && !_batch_overdet_consistent(W, w, wt, nrm, ntol)
@@ -1561,7 +1581,7 @@ Base.@nospecializeinfer function _fire_taylor!(W::BatchWorkspace, @nospecialize(
     nothing
 end
 
-# Core unified 8-wide batch driver over a chunk of start vectors `starts[idx_range[p]]`.
+# Core unified batch driver over a chunk of start vectors `starts[idx_range[p]]`.
 Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
         @nospecialize(starts::AbstractVector), @nospecialize(idx_range::AbstractVector{Int}),
         from::Float64, to::Float64, limit::Int, pause::Bool,
@@ -1583,7 +1603,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
             (W.schur_input !== nothing || W.block_schur_input !== nothing ||
              W.tri_schur_input !== nothing || W.banded_input !== nothing ||
              W.lu8.tag == BLU_SPLIT || W.lu8.tag == BLU_QR || W.lu8.tag == BLU_CONST_ROW)
-        direct_only || fill!(W.U8, zero(ComplexVec8))
+        direct_only || fill!(W.U8, zero(eltype(W.x8)))
     end
     cfg = BatchCfg(opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
         pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit)
@@ -1594,7 +1614,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
     batch_ids = W.batch_ids
 
     empty!(free_slots)
-    for sid = BATCH_POOL:-1:1
+    for sid = length(slots):-1:1
         push!(free_slots, sid)
     end
     empty!(q_init); empty!(q_iter1); empty!(q_iter2); empty!(q_taylor)
@@ -1602,9 +1622,10 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
 
     next_pos = 1
     total = length(idx_range)
+    width = _width(W)
     # Below break-even lane count during chunk draining, scalar tracking is 1.5x–9x faster
-    # per path-step than firing underfilled 8-wide SIMD factorizations and Taylor passes.
-    drain_thresh = (_keep_batch_tail(W.homotopy) || W.n < 11 || total < 32) ? 0 :
+    # per path-step than firing underfilled SIMD factorizations and Taylor passes.
+    drain_thresh = (width < 8 || _keep_batch_tail(W.homotopy) || W.n < 11 || total < 32) ? 0 :
         ((W.lu8.tag == BLU_BLOCK_SCHUR || (W.lu8.tag == BLU_SPLIT && W.n >= 24)) ? 5 : 4)
 
     while true
@@ -1640,26 +1661,26 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
             continue
         end
 
-        if length(q_init) ≥ BATCH_W
-            _fire_init!(W, T_sc, sink, cfg, BATCH_W)
-        elseif length(q_iter2) ≥ BATCH_W
-            @inbounds for w = 1:BATCH_W; batch_ids[w] = pop!(q_iter2); end
-            _fire_newton!(W, W, T_sc, sink, cfg, BATCH_W, draining)
-        elseif length(q_iter1) ≥ BATCH_W
-            @inbounds for w = 1:BATCH_W; batch_ids[w] = pop!(q_iter1); end
-            _fire_newton!(W, W, T_sc, sink, cfg, BATCH_W, draining)
-        elseif length(q_taylor) ≥ BATCH_W
-            _fire_taylor!(W, T_sc, sink, cfg, BATCH_W)
+        if length(q_init) ≥ width
+            _fire_init!(W, T_sc, sink, cfg, width)
+        elseif length(q_iter2) ≥ width
+            @inbounds for w = 1:width; batch_ids[w] = pop!(q_iter2); end
+            _fire_newton!(W, W, T_sc, sink, cfg, width, draining)
+        elseif length(q_iter1) ≥ width
+            @inbounds for w = 1:width; batch_ids[w] = pop!(q_iter1); end
+            _fire_newton!(W, W, T_sc, sink, cfg, width, draining)
+        elseif length(q_taylor) ≥ width
+            _fire_taylor!(W, T_sc, sink, cfg, width)
         elseif !isempty(q_init)
             _fire_init!(W, T_sc, sink, cfg, length(q_init))
-        elseif W.n >= 12 && length(q_taylor) ≥ 4 && (length(q_iter2) + length(q_iter1) < BATCH_W)
-            _fire_taylor!(W, T_sc, sink, cfg, min(BATCH_W, length(q_taylor)))
+        elseif W.n >= 12 && length(q_taylor) ≥ 4 && (length(q_iter2) + length(q_iter1) < width)
+            _fire_taylor!(W, T_sc, sink, cfg, min(width, length(q_taylor)))
         elseif !isempty(q_iter2) || !isempty(q_iter1)
             m = 0
-            while m < BATCH_W && !isempty(q_iter2)
+            while m < width && !isempty(q_iter2)
                 m += 1; batch_ids[m] = pop!(q_iter2)
             end
-            while m < BATCH_W && !isempty(q_iter1)
+            while m < width && !isempty(q_iter1)
                 m += 1; batch_ids[m] = pop!(q_iter1)
             end
             _fire_newton!(_batch_buffers(W, m, opts), W, T_sc, sink, cfg, m, draining)

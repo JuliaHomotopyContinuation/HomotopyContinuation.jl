@@ -1,4 +1,8 @@
-export Tracker, TrackerOptions, PathResult, track, is_success, set_scale!
+export Tracker, TrackerOptions, TrackerResult, track, is_success, AbstractPathTracker
+
+"""Supertype for path trackers that return a path result, such as [`EndgameTracker`](@ref)."""
+abstract type AbstractPathTracker end
+Base.broadcastable(T::AbstractPathTracker) = Ref(T)
 
 # Internal switches of the step control, all on by default. They exist to measure one rule
 # at a time; `_active_rules` decides where they apply
@@ -55,9 +59,13 @@ const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
 Options of the tracker: `predictor = :taylor` of order `predictor_order` (1 = Euler, at
 most 3), or `predictor = :pade21`, the coordinate-wise Padé(2,1) approximant
 `xᵢ + h x₁ᵢ + h² x₂ᵢ / (1 − h x₃ᵢ/x₂ᵢ)` (needs `predictor_order = 3`; falls back to Taylor
-in coordinates where `x₂ᵢ` or `x₃ᵢ` is negligible over the step), Newton corrector with at
-most `max_newton` iterations, step size doubled after `successes_to_grow` accepted steps
-in a row and halved on every rejection.
+in coordinates where `x₂ᵢ` or `x₃ᵢ` is negligible over the step). The Newton corrector
+uses at most `max_newton` iterations. The usual first trial uses `initial_step`
+(default `0.05`) as an upper limit. The tracker can estimate a local first step on
+short segments and double the step after `successes_to_grow` consecutive successes.
+On regular Float64 paths it can grow sooner after one correction or when a
+contraction estimate establishes convergence. If the correction already meets
+`newton_tol`, its ratio alone does not trigger earlier growth.
 
 With `trust_region = true` (needs `predictor_order = 3`) the initial step limit is
 `β_τ · τ`. Here `τ` is the minimum of `|x₂ᵢ| / |x₃ᵢ|` over significant coordinates.
@@ -216,19 +224,6 @@ end
     with_options(options; regular = with_options(options.regular; early_newton = forcing))
 end
 
-"""
-    PathResult
-
-`status` is `:success`, `:step_size_too_small`, `:max_steps`, `:accuracy_limit` (Newton
-stalls at `max_precision`) or `:terminated_nonfinite`.
-`reason` classifies the exit cleanly as `:ok`, `:pinched_singularity`, `:divisor_blowup`,
-`:budget_progressing`, `:accuracy_limit`, or `:nonfinite`.
-`cost_units` records total weighted step work `1*N_f64 + 2*N_ddres + 15*N_dd + 150*N_qd`.
-On non-`:success` exits, `(chk_t, chk_x)` holds the last clean pre-stall checkpoint (if any)
-so local bypass detours can branch right ahead of the obstacle without re-tracking from `t = 0`.
-`accuracy` is the last Newton update in the weighted norm: at the endpoint on success,
-at the point where tracking stopped otherwise.
-"""
 const ExtPoint = Union{Nothing,Vector{ComplexDF64},Vector{ComplexQD}}
 
 @inline function _default_exit_reason(status::Symbol)
@@ -240,7 +235,23 @@ const ExtPoint = Union{Nothing,Vector{ComplexDF64},Vector{ComplexQD}}
     :budget_progressing
 end
 
-struct PathResult
+"""
+    TrackerResult
+
+`status` is `:success`, `:step_size_too_small`, `:max_steps`, `:accuracy_limit` (Newton
+stalls at `max_precision`), `:terminated_nonfinite` or an invalid start code. Use
+[`is_invalid_startvalue`](@ref) to test the latter. The properties `return_code` and
+`solution` give the v2 code and coordinates. The field `t` is the fraction of the
+segment completed. For the actual path parameter, use `state(tracker).t`.
+`reason` classifies the exit cleanly as `:ok`, `:pinched_singularity`, `:divisor_blowup`,
+`:budget_progressing`, `:accuracy_limit`, `:invalid_start`, or `:nonfinite`.
+`cost_units` records total weighted step work `1*N_f64 + 2*N_ddres + 15*N_dd + 150*N_qd`.
+On non-`:success` exits, `(chk_t, chk_x)` holds the last clean pre-stall checkpoint (if any)
+so local bypass detours can branch right ahead of the obstacle without re-tracking from `t = 0`.
+`accuracy` is the last Newton update in the weighted norm: at the endpoint on success,
+at the point where tracking stopped otherwise.
+"""
+struct TrackerResult
     status::Symbol
     x::Vector{ComplexF64}
     t::Float64
@@ -259,30 +270,35 @@ end
 Base.show(io::IO, ::MIME"text/plain", o::TrackerOptions) =
     _print_block(io -> _print_fieldnames(io, o; title = "TrackerOptions"), io)
 
-function Base.show(io::IO, r::PathResult)
-    print(io, "PathResult(:", r.status, ", t = ", round(r.t; sigdigits = 5), ")")
+function Base.show(io::IO, r::TrackerResult)
+    print(io, "TrackerResult(:", r.return_code, ", fraction = ", round(r.t; sigdigits = 5), ")")
 end
-Base.show(io::IO, ::MIME"text/plain", r::PathResult) = _print_block(io) do io
-    println(io, "PathResult:")
-    println(io, " • return_code → :", r.status)
-    _print_fieldname(io, :solution, r.x)
-    _print_fieldname(io, :t, r.t)
-    _print_fieldname(io, :accuracy, r.accuracy)
-    println(io, " • steps → ", r.accepted_steps, " / ", r.rejected_steps)
+function _print_tracking_precision(io, r)
+    _print_fieldname(io, "extended precision during tracking", r.extended_precision_used)
+    _print_fieldname(io, "point stored in extended precision", r.extended_precision)
+end
+Base.show(io::IO, ::MIME"text/plain", r::TrackerResult) = _print_block(io) do io
+    println(io, "TrackerResult:")
+    println(io, " • return_code → :", r.return_code)
+    is_success(r) || _print_fieldname(io, :reason, r.reason)
+    _print_fieldname(io, "segment fraction", r.t)
+    isnan(r.accuracy) || _print_fieldname(io, "estimated accuracy", r.accuracy)
+    _print_steps(io, r.accepted_steps, r.rejected_steps)
     _print_fieldname(io, :factorizations, r.factorizations)
-    _print_fieldname(io, :extended_precision, r.x_ext !== nothing)
+    _print_tracking_precision(io, r)
+    _print_coordinates(io, is_success(r) ? "solution" : "last point", r.x, "solution(r)")
 end
-PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
-    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
+    TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
         nothing, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t))
-PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves, x_ext) =
-    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves, x_ext) =
+    TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
         x_ext, _default_exit_reason(status), accepted_steps + rejected_steps, NaN, nothing, 1.0 - Float64(t))
-PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
         x_ext, reason, cost_units, chk_t, chk_x) =
-    PathResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
+    TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,
         x_ext, reason, cost_units, chk_t, chk_x, 1.0 - Float64(t))
-is_success(r::PathResult) = r.status === :success
+is_success(r::TrackerResult) = r.status === :success
 
 # Newton and Taylor buffers in element type E: accepted point, predicted/corrector point,
 # Newton update, parameters, cached geometric log-ratios, H(x, t), H_x, its LU, and Taylor
@@ -497,6 +513,8 @@ mutable struct TrackState
     x::Vector{ComplexF64}
     r::Float64
     Δt::Float64
+    last_trial_step::Float64
+    last_contraction::Float64
     factorizations::Int
     solves::Int
     accepted::Int
@@ -530,16 +548,18 @@ mutable struct TrackState
     history::Union{Nothing,_RegularHistory}
 end
 TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
-    TrackState(x, 1.0, Δt, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
+    TrackState(x, 1.0, Δt, 0.0, NaN, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
         β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing)
 
 _path_steps(st::TrackState) = st.accepted + st.rejected
-_path_steps(r::PathResult) = r.accepted_steps + r.rejected_steps
+_path_steps(r::TrackerResult) = r.accepted_steps + r.rejected_steps
 
 function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerOptions)
     copyto!(st.x, x₀)
     st.r = 1.0
     st.Δt = opts.initial_step
+    st.last_trial_step = 0.0
+    st.last_contraction = NaN
     st.factorizations = 0
     st.solves = 0
     st.accepted = 0
@@ -583,7 +603,7 @@ end
 end
 
 @inline function copy_track_state(st::TrackState, Δt::Float64 = st.Δt)
-    TrackState(copy(st.x), st.r, Δt, st.factorizations, st.solves, st.accepted, st.rejected,
+    TrackState(copy(st.x), st.r, Δt, st.last_trial_step, st.last_contraction, st.factorizations, st.solves, st.accepted, st.rejected,
         st.successes, st.failures, st.last_change, st.stalls, st.start_clock, st.t,
         st.mixed_predictor, st.clean_steps, st.deesc_threshold, st.last_deesc, st.β_eff,
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,
@@ -660,6 +680,12 @@ const _QDBuffer = Extended{ComplexQD,SolverExtLA{ComplexQD}}
 const _QDStorage = !EXTENDED_TRACKING ? Nothing :
     WASM_BUILD ? Base.RefValue{Union{Nothing,_QDBuffer}} : Base.RefValue{Any}
 
+"""
+    Tracker(H; options = TrackerOptions())
+
+A tracker for the paths of the homotopy `H`. Use [`track`](@ref) to follow a path. See also
+[`TrackerOptions`](@ref) and [`path_info`](@ref).
+"""
 mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const homotopy::H
     const seg::Seg
@@ -693,6 +719,8 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const rung::_PrecisionState
     # reusable scratch TrackState for one-off derivative/refinement helpers
     const scratch_st::TrackState
+    # Public tracking owns the current path. Internal solver kernels use their own workspaces.
+    current::Union{Nothing,TrackState,TrackerResult}
 end
 
 # A SIMD batch has its own fixed LU layout. A tag that declines a
@@ -752,7 +780,8 @@ const MAX_LEVEL = (float64 = 0, double_double = 1, quad_double = 2)
 # the rung a path starts on
 initial_rung(o::TrackerOptions) = o.residual === :double_double ? F64_DD_RESIDUAL : F64
 
-Tracker(H::AbstractSolverHomotopy; options::TrackerOptions = TrackerOptions()) = Tracker(H, options, false)
+Tracker(H::AbstractSolverHomotopy; options = TrackerOptions()) =
+    Tracker(H, options isa NamedTuple ? _tracker_options(; options...) : options, false)
 function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_forcing::Bool)
     H = solver_homotopy(H)
     if !EXTENDED_TRACKING && (options.residual !== :float64 || options.max_precision !== :float64)
@@ -792,15 +821,9 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
-        TrackState(zeros(ComplexF64, n), 0.0))
+        TrackState(zeros(ComplexF64, n), 0.0), nothing)
 end
 
-"""
-    set_scale!(T::Tracker, starts)
-
-Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, used by
-`floor = :start_set`.
-"""
 # Specialize on the collection so indexing and taking the magnitude of
 # each start coordinate do not require dynamic dispatch or boxing.
 function compute_scale!(s::Vector{Float64}, starts)
@@ -834,6 +857,12 @@ function compute_scale!(s::Vector{Float64}, starts)
     s
 end
 
+"""
+    set_scale!(T::Tracker, starts)
+
+Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, used by
+`floor = :start_set`.
+"""
 function set_scale!(T::Tracker, @nospecialize(starts))
     _start_scale!(T.s, T.homotopy, starts)
     T

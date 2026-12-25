@@ -1,9 +1,5 @@
-export AbstractSubspaceHomotopy,
-    ExtrinsicSubspaceHomotopy,
-    IntrinsicSubspaceHomotopy,
-    IntrinsicSubspaceProjectiveHomotopy,
-    linear_subspace_homotopy,
-    retarget_subspaces!
+export ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
+    IntrinsicSubspaceProjectiveHomotopy, linear_subspace_homotopy
 
 ##########################################################################
 ## Stiefel–Grassmannian Geodesic Linear-Subspace Homotopies (WP-OD4)
@@ -18,7 +14,7 @@ export AbstractSubspaceHomotopy,
 ## - True complex discriminant avoidance on real subspace pairs via per-column
 ##   unitary twist U_γ ∈ U(p) (p ≥ 2) or holomorphic arc z(c) = c + i α c(1-c) (p = 1).
 ## - Exact order-3 Taylor jets through γ(c(t + s)) in Float64, ComplexDF64,
-##   ComplexQD, and 8-wide ComplexVec8 SIMD (`BatchQR{8}` / `BatchSplitLU{8}`).
+##   ComplexQD, and SIMD batches of two, four or eight paths.
 ## - Zero-recompilation `retarget_subspaces!(H, V_new, W_new)` preserving cached
 ##   parameterized target systems (`CertifyCache`, `DuplicateCache`, `Solver`).
 ##########################################################################
@@ -81,24 +77,23 @@ function _fixed_param_defs(sys::ModelKit.System, p_fixed::Union{Nothing,Vector{C
     new_defs
 end
 
-_pack_p_vec8(p_fixed::Union{Nothing,Vector{ComplexF64}}) =
-    p_fixed === nothing ? nothing : ComplexVec8[ComplexVec8(z) for z in p_fixed]
-
-# Unified per-precision workspace shared across F64, DD/QD Extended, and 8-wide SIMD
+# Unified per-precision workspace shared across F64, DD/QD Extended, and SIMD
 # for all three subspace homotopies (Extrinsic, Intrinsic, Projective).
-struct _SubspaceWork{T}
-    G0::Matrix{T}
-    G1::Matrix{T}
-    G2::Matrix{T}
-    G3::Matrix{T}
-    v0::Vector{T}
-    v1::Vector{T}
-    v2::Vector{T}
-    x_amb::Vector{T}
-    uF::Vector{T}
-    UF::Matrix{T}
-    tx_amb::ModelKit.TaylorVector{4,T}
-    p::Union{Nothing,Vector{T}}
+# Give the buffer a stable address. An immutable value in the width cache
+# otherwise allocates a copy of the field references on each pack.
+mutable struct _SubspaceWork{T}
+    const G0::Matrix{T}
+    const G1::Matrix{T}
+    const G2::Matrix{T}
+    const G3::Matrix{T}
+    const v0::Vector{T}
+    const v1::Vector{T}
+    const v2::Vector{T}
+    const x_amb::Vector{T}
+    const uF::Vector{T}
+    const UF::Matrix{T}
+    const tx_amb::ModelKit.TaylorVector{4,T}
+    const p::Union{Nothing,Vector{T}}
 end
 
 function _SubspaceWork(::Type{T}, g_rows::Int, g_cols::Int, v_len::Int,
@@ -223,12 +218,12 @@ function _eval_proj_γ!(γ0::Matrix{T}, Q_cos::Matrix{T}, Q_sin::Matrix{T}, Θ, 
     _eval_geodesic!(γ0, Q_cos, Q_sin, Θ, z0, Val(false))
 end
 
-# Unified 8-wide SIMD lane packer across Extrinsic (row_wise = true), Intrinsic, and Projective
-function _pack_subspace_batch!(work::_SubspaceWork{ComplexVec8},
+# Unified SIMD lane packer across Extrinsic (row_wise = true), Intrinsic, and Projective
+function _pack_subspace_batch!(work::_SubspaceWork{ComplexVec{N}},
         M_cos::Matrix{ComplexF64}, M_sin::Matrix{ComplexF64}, Θ::Vector{Float64},
         off0::Union{Nothing,Vector{ComplexF64}}, off1::Union{Nothing,Vector{ComplexF64}},
         α::Float64, r_buf::Vector{Float64}, ca::Float64, cb::Float64,
-        is_chord::Bool, for_taylor::Bool, ::Val{row_wise}) where {row_wise}
+        is_chord::Bool, for_taylor::Bool, ::Val{row_wise}) where {N,row_wise}
     nrow, ncol = size(M_cos)
     d = ca - cb
     dc_c = ComplexF64(is_chord ? (cb - ca) : -1.0)
@@ -236,8 +231,8 @@ function _pack_subspace_batch!(work::_SubspaceWork{ComplexVec8},
     has_off = off0 !== nothing
     raw_v0 = has_off ? reinterpret(reshape, Float64, work.v0) : nothing
     if !for_taylor
-        @inbounds for w = 1:BATCH_W
-            wi = BATCH_W + w
+        @inbounds for w = 1:N
+            wi = N + w
             cw = ComplexF64(is_chord ? (cb + r_buf[w] * d) : r_buf[w])
             z0, _, _ = _arc_jet(cw, zero(ComplexF64), α)
             if row_wise
@@ -271,8 +266,8 @@ function _pack_subspace_batch!(work::_SubspaceWork{ComplexVec8},
         raw_G3 = reinterpret(reshape, Float64, work.G3)
         raw_v1 = has_off ? reinterpret(reshape, Float64, work.v1) : nothing
         raw_v2 = has_off ? reinterpret(reshape, Float64, work.v2) : nothing
-        @inbounds for w = 1:BATCH_W
-            wi = BATCH_W + w
+        @inbounds for w = 1:N
+            wi = N + w
             cw = ComplexF64(is_chord ? (cb + r_buf[w] * d) : r_buf[w])
             z0, z1, z2 = _arc_jet(cw, dc_c, α)
             if row_wise
@@ -429,24 +424,26 @@ homotopy_taylor!(u::Vector{E}, ::Val{K}, H::AbstractSubspaceHomotopy,
         ::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false) where {K,E} =
     _subspace_taylor!(u, Val(K), H, tx, (B.aux::_SubspaceExtAux{E}).work; incremental)
 
-function init_batch_homotopy!(::BatchWorkspace, H::AbstractSubspaceHomotopy)
-    H.batch === nothing && (H.batch = _make_subspace_work(ComplexVec8, H, _pack_p_vec8(H.p_fixed)))
-    nothing
+function init_batch_homotopy!(W::BatchWorkspace, H::AbstractSubspaceHomotopy)
+    _init_batch_work!(W, H, _SubspaceWork) do T
+        p = isnothing(H.p_fixed) ? nothing : T.(H.p_fixed)
+        _make_subspace_work(T, H, p)
+    end
 end
 
 function pack_batch_homotopy!(W::BatchWorkspace, H::AbstractSubspaceHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
     M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
-    _pack_subspace_batch!(H.batch::_SubspaceWork{ComplexVec8}, M_cos, M_sin, Θ, off0, off1,
+    _pack_subspace_batch!(_batch_work(W, H), M_cos, M_sin, Θ, off0, off1,
         H.arc_alpha, W.r_buf, ca, cb, is_chord, for_taylor, _subspace_row_wise(H))
 end
 
 batch_eval_and_jac!(W::BatchWorkspace, H::AbstractSubspaceHomotopy) =
-    _subspace_eval_and_jac!(W.u8, W.U8, H, W.x8, H.batch::_SubspaceWork{ComplexVec8})
+    _subspace_eval_and_jac!(W.u8, W.U8, H, W.x8, _batch_work(W, H))
 
 batch_taylor!(W::BatchWorkspace, H::AbstractSubspaceHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {K} =
-    _subspace_taylor!(W.u8, Val(K), H, tx, H.batch::_SubspaceWork{ComplexVec8}; incremental)
+    _subspace_taylor!(W.u8, Val(K), H, tx, _batch_work(W, H); incremental)
 
 function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
         H::AbstractSubspaceHomotopy, c::Float64)
@@ -521,7 +518,7 @@ mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     b0::Vector{ComplexF64}        # c (= U' * W.b)
     b1::Vector{ComplexF64}        # c (= V_svd' * U_gamma' * V.b)
     work::_SubspaceWork{ComplexF64}
-    batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
+    batch::Union{Nothing,_HomotopyBatch{_SubspaceWork}}
     version::Base.RefValue{Int}
     geo_scratch::_GrassmannScratch
 end
@@ -550,8 +547,12 @@ function _build_extrinsic_target_system(sys::ModelKit.System, c_dim::Int,
         end
         slice_eqs[i] = acc
     end
-    _quick_evaluator(ModelKit.System(vcat(sys.expressions, slice_eqs),
-        sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs))
+    target = ModelKit.System(vcat(sys.expressions, slice_eqs),
+        sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs)
+    isnothing(p_fixed) && isempty(sys.parameters) || return _quick_evaluator(target)
+    exact = ModelKit.exact_system(target)
+    P = ModelKit._affine_evaluator(exact, sys, Symbol.(A_vars), Symbol.(b_vars))
+    _with_exact_program(target, P)
 end
 
 function _compute_subspace_geodesic!(H::ExtrinsicSubspaceHomotopy, V::LinearSubspace,
@@ -920,7 +921,7 @@ mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     u0_W::Vector{ComplexF64}      # n
     u0_V::Vector{ComplexF64}      # n
     work::_SubspaceWork{ComplexF64}
-    batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
+    batch::Union{Nothing,_HomotopyBatch{_SubspaceWork}}
     version::Base.RefValue{Int}
     geo_scratch::_GrassmannScratch
 end
@@ -1089,7 +1090,7 @@ mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
     Θ::Vector{Float64}            # k+1
     γ_start::Matrix{ComplexF64}   # (n+1) × (k+1)
     work::_SubspaceWork{ComplexF64}
-    batch::Union{Nothing,_SubspaceWork{ComplexVec8}}
+    batch::Union{Nothing,_HomotopyBatch{_SubspaceWork}}
     version::Base.RefValue{Int}
     geo_scratch::_GrassmannScratch
 end
@@ -1303,11 +1304,7 @@ function linear_subspace_homotopy(
         if is_hom
             true
         else
-            nV = LinearAlgebra.norm(V.u0)
-            nW = LinearAlgebra.norm(W.u0)
-            large_shift = max(nV, nW) > 1e2 * max(1.0, min(nV, nW)) ||
-                LinearAlgebra.norm(V.u0 .- W.u0) > 1e3
-            if large_shift && real(LinearAlgebra.dot(ComplexF64.(V.u0), ComplexF64.(W.u0))) >= 0.0
+            if _large_subspace_shift(V, W) && real(LinearAlgebra.dot(ComplexF64.(V.u0), ComplexF64.(W.u0))) >= 0.0
                 g_chk = grassmannian_svd(ComplexF64.(W.Y_proj), ComplexF64.(V.Y_proj))
                 np1 = n + 1
                 end_min = min(
@@ -1339,4 +1336,17 @@ function linear_subspace_homotopy(
     use_proj ?
         IntrinsicSubspaceProjectiveHomotopy(F, V, W; p, complex_twist, rng) :
         IntrinsicSubspaceHomotopy(F, V, W; p, complex_twist, rng)
+end
+
+function _large_subspace_shift(V, W)
+    nV = LinearAlgebra.norm(V.u0)
+    nW = LinearAlgebra.norm(W.u0)
+    max(nV, nW) > 1e2 * max(1.0, min(nV, nW)) || LinearAlgebra.norm(V.u0 .- W.u0) > 1e3
+end
+
+export set_subspaces!
+"""Change the start and target subspaces of a subspace homotopy."""
+function set_subspaces!(H::AbstractSubspaceHomotopy, V::LinearSubspace, W::LinearSubspace; kwargs...)
+    retarget_subspaces!(H, V, W; kwargs...)
+    H
 end

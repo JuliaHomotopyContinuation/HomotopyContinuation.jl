@@ -56,7 +56,7 @@ end
     @testset "$name" for (name, mult) in multiple
         p = system(name)
         # Regeneration discards components with multiplicities.
-        D = nid(p.F; method = :slices, seed = 17, workers = 1, max_paths = 1024, progress = false,
+        D = nid(p.F; projective = false, method = :slices, seed = 17, workers = 1, max_paths = 1024, progress = false,
             certify_overdetermined = true)
         r = check_decomposition(p, D)
         @test r.checked && r.trace && r.status === :recovered
@@ -105,7 +105,7 @@ end
     # Limit the test to this layer. No higher sets are available here,
     # so the remaining singular paths must still be reported.
     F = system("c3z3_quiver_moduli_generic").F
-    D = witness_superset(F; seed = 43, dimensions = (2,), workers = 1, max_paths = 128)
+    D = witness_superset(F; projective = false, seed = 43, dimensions = (2,), workers = 1, max_paths = 128)
     s = only(D.reports)
     @test s.retry.accepted && s.retry.action in (:unscaled_solve, :unscaled_cauchy)
     @test :unresolved in s.retry.first.statuses
@@ -118,7 +118,7 @@ end
 @testset "Component identity and isolated solutions" begin
     p = system("pierced_spheres")
     for method in (:slices, :u_regeneration, :regeneration)
-        D = nid(p.F; seed = 17, method, progress = false, certify_overdetermined = true)
+        D = nid(p.F; projective = false, seed = 17, method, progress = false, certify_overdetermined = true)
         result = check_decomposition(p, D)
         @test result.checked && result.trace && result.profile == p.data["profile"]
         # Three degree-two groups alone cannot establish the partition.
@@ -127,7 +127,7 @@ end
             @test count(W -> all(q -> abs(factors(q)[i]) < 1e-7, W.points), D.components) == 1
         end
     end
-    D = nid(system("discriminant_fiber").F; seed = 17, progress = false)
+    D = nid(system("discriminant_fiber").F; projective = false, seed = 17, progress = false)
     for p in ([-2,1], [2,-1])
         @test any(W -> norm(only(W.points) - p) < 1e-9, components(D,0))
     end
@@ -135,7 +135,7 @@ end
 
 @testset "Parallel trace, tangent kernel and local branches" begin
     # Leykin, Rodriguez and Sottile, Example 5. The sum of x+1 is (13-t)/3.
-    W = only(nid(system("folium").F; seed = 17, progress = false).components)
+    W = only(nid(system("folium").F; projective = false, seed = 17, progress = false).components)
     for t in (1,2,3)
         V = move_slice(W, LinearSubspace([-1 2],[t]); seed = 17)
         @test degree(V) == 3
@@ -167,12 +167,12 @@ end
     # A default retry may continue that partition from its last saved loop.
     store = MemoryCheckpoints()
     opts = (; seed = 17, dimensions = (1,), checkpoints = store, progress = false)
-    limited = nid(p.F; opts..., max_loops_no_progress = 15)
+    limited = nid(p.F; projective = false, opts..., max_loops_no_progress = 15)
     first_attempt = last(limited.reports).result
     if haskey(first_attempt, :retry)
         @test first_attempt.retry.limit == 15
     end
-    resumed = nid(p.F; opts...)
+    resumed = nid(p.F; projective = false, opts...)
     result = last(resumed.reports).result
     @test sort(degree.(components(resumed))) == [1,1,1,10]
     @test all(result.verified)

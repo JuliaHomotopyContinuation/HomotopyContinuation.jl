@@ -1,3 +1,9 @@
+"""
+    TruncatedTaylorSeries(coefficients)
+
+A Taylor series with `N` coefficients of type `T`. Index the series by
+order, starting at `0` for the constant term.
+"""
 struct TruncatedTaylorSeries{N,T}
     val::NTuple{N,T}
 end

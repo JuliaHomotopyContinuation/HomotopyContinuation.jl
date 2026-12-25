@@ -55,7 +55,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
             direct=monodromy_solve(F,v,[a];opts...)
             @test nsolutions(direct)==3
             @test iszero(direct.statistics.tracking_failures)
-            @test any(π->isperm(π) && all(i->π[i]!=i,1:3),permutations(direct;reduced=false))
+            @test any(π->isperm(π) && all(i->π[i]!=i,1:3),eachcol(permutations(direct;reduced=false)))
             store=MemoryCheckpoints()
             args=(;opts...,checkpoints=store,checkpoint_interval=0)
             paused=monodromy_solve(F,v,[a];args...,stop_callback=(_,_,s)->s.stagnant_cycles>=2)

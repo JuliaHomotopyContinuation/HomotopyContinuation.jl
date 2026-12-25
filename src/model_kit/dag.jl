@@ -46,6 +46,15 @@ const POOL_CHUNK_MASK  = POOL_CHUNK_SIZE - 1
 const POOL_MAX_CHUNKS  = 32768
 const POOL_SCRATCH_INIT_CHUNKS  = 16
 const ARENA_SCRATCH_INIT_CHUNKS = 16
+const SCRATCH_FIRST_CHUNK = 128
+
+# Most temporary arenas need only a few nodes. Grow their first chunk on
+# demand. Copy instead of resizing so that previously returned views stay
+# valid. Global chunks remain full sized and never move under readers.
+function _grow_first_chunk(old::Vector{T}, needed::Int, limit::Int) where {T}
+    buf = Vector{T}(undef, min(limit, max(needed, 8 * length(old))))
+    copyto!(buf, 1, old, 1, length(old))
+end
 
 mutable struct ChunkedPool{T}
     chunks::Memory{Vector{T}}
@@ -54,11 +63,12 @@ mutable struct ChunkedPool{T}
     oversized::Vector{Vector{T}}
     base_oversized::Int
     n_chunks::Int
+    const first_capacity::Int
 end
 
 ChunkedPool{T}(base_off::Int64 = Int64(0), base_oversized::Int = 0,
-    init_chunks::Int = POOL_MAX_CHUNKS) where {T} =
-    ChunkedPool{T}(Memory{Vector{T}}(undef, init_chunks), Int64(0), base_off, Vector{T}[], base_oversized, 0)
+    init_chunks::Int = POOL_MAX_CHUNKS, first_capacity::Int = POOL_CHUNK_SIZE) where {T} =
+    ChunkedPool{T}(Memory{Vector{T}}(undef, init_chunks), Int64(0), base_off, Vector{T}[], base_oversized, 0, first_capacity)
 
 function _grow_chunk_mem(old::Memory{Vector{T}}, c_idx::Int, max_chunks::Int) where {T}
     new_len = min(max_chunks, max(c_idx, 2 * length(old)))
@@ -80,8 +90,11 @@ function _pool_alloc_slot_unlocked!(pool::ChunkedPool{T}, L::Int) where {T}
     slot = Int(pos & POOL_CHUNK_MASK) + 1
     c_idx > length(pool.chunks) && (pool.chunks = _grow_chunk_mem(pool.chunks, c_idx, POOL_MAX_CHUNKS))
     if !isassigned(pool.chunks, c_idx)
-        pool.chunks[c_idx] = Vector{T}(undef, POOL_CHUNK_SIZE)
+        capacity = c_idx == 1 ? max(L, pool.first_capacity) : POOL_CHUNK_SIZE
+        pool.chunks[c_idx] = Vector{T}(undef, capacity)
         pool.n_chunks += 1
+    elseif c_idx == 1 && slot + L - 1 > length(pool.chunks[1])
+        pool.chunks[1] = _grow_first_chunk(pool.chunks[1], slot + L - 1, POOL_CHUNK_SIZE)
     end
     pool.len = pos + L
     (@inbounds(pool.chunks[c_idx]), slot, Int32(global_off))
@@ -138,11 +151,12 @@ function _make_arena(
 )
     node_cap = parent === nothing ? ARENA_MAX_CHUNKS : ARENA_SCRATCH_INIT_CHUNKS
     pool_cap = parent === nothing ? POOL_MAX_CHUNKS : POOL_SCRATCH_INIT_CHUNKS
+    first_capacity = parent === nothing ? POOL_CHUNK_SIZE : SCRATCH_FIRST_CHUNK
     DAGArena(
         ReentrantLock(), parent, base_nnodes, base_nvars,
         Memory{Vector{Node}}(undef, node_cap), Int32(0), 0,
-        ChunkedPool{Tuple{Int32,LitNum}}(base_add_off, base_add_ov, pool_cap),
-        ChunkedPool{Tuple{Int32,Int64}}(base_mul_off, base_mul_ov, pool_cap),
+        ChunkedPool{Tuple{Int32,LitNum}}(base_add_off, base_add_ov, pool_cap, first_capacity),
+        ChunkedPool{Tuple{Int32,Int64}}(base_mul_off, base_mul_ov, pool_cap, first_capacity),
         zeros(Int32, init_cap), zeros(UInt64, init_cap), 0,
         Symbol[], Dict{Symbol,Int32}(), Int32[], init_unique,
     )
@@ -264,8 +278,11 @@ function _insert_node_unlocked!(arena::DAGArena, nd::Node, h::UInt64)::Int32
     slot = (idx0 & ARENA_CHUNK_MASK) + 1
     c_idx > length(arena.chunks) && (arena.chunks = _grow_chunk_mem(arena.chunks, c_idx, ARENA_MAX_CHUNKS))
     if !isassigned(arena.chunks, c_idx)
-        arena.chunks[c_idx] = Vector{Node}(undef, ARENA_CHUNK_SIZE)
+        capacity = c_idx == 1 && arena.parent !== nothing ? SCRATCH_FIRST_CHUNK : ARENA_CHUNK_SIZE
+        arena.chunks[c_idx] = Vector{Node}(undef, capacity)
         arena.n_node_chunks += 1
+    elseif c_idx == 1 && slot > length(arena.chunks[1])
+        arena.chunks[1] = _grow_first_chunk(arena.chunks[1], slot, ARENA_CHUNK_SIZE)
     end
     @inbounds arena.chunks[c_idx][slot] = nd
     arena.nnodes = new_local
@@ -382,8 +399,14 @@ Base.@nospecializeinfer function _intern_mul_reuse!(@nospecialize(c::LitNum), sr
     end
 end
 
-function arena_stats()
-    arena = _current_arena()
+"""
+    arena_stats()
+
+Return a named tuple with the node, variable and storage counts of the
+current expression arena. The field `is_scratch` marks a temporary arena.
+"""
+arena_stats() = _arena_stats(_current_arena())
+function _arena_stats(arena::DAGArena)
     lock(arena.lock) do
         (nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
          add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
@@ -392,6 +415,20 @@ function arena_stats()
     end
 end
 
+function Base.show(io::IO, arena::DAGArena)
+    stats = _arena_stats(arena)
+    print(io, stats.is_scratch ? "Temporary DAGArena" : "DAGArena",
+        " with ", _count_noun(stats.nodes, "node"), " and ", _count_noun(stats.variables, "variable"))
+end
+
+"""
+    with_arena(f)
+
+Run `f()` in a temporary expression arena for this task. The arena can read
+the expressions present on entry. Only return values that are independent
+of the temporary nodes, such as numbers. Expressions and variables created
+inside the call are invalid after the call returns.
+"""
 function with_arena(f::F) where {F}
     parent = _current_arena()
     snap = lock(parent.lock) do
@@ -427,17 +464,30 @@ const ID_IM   = _intern_leaf!(NK_NUM, Complex{Int64}(0, 1), :none, Int32(0), Int
 ## Variable & Expression
 ########################
 
+"""
+    Expression <: Number
+
+A symbolic expression in [`Variable`](@ref)s. Arithmetic with variables gives expressions.
+"""
 struct Expression <: Number
     id::Int32
     global _expr_from_id(id::Int32) = new(id)
 end
 
+"""
+    Variable(name::Union{Symbol,String}, indices...) <: Number
+
+A variable. Usually variables are declared with [`@var`](@ref).
+"""
 struct Variable <: Number
     var_id::Int32
     expr_id::Int32
     global _make_var(vid::Int32, eid::Int32) = new(vid, eid)
 end
 
+"""
+The union of `Expression` and `Variable`. Use `ModelKit.Symbolic` to accept either type.
+"""
 const Symbolic = Union{Expression,Variable}
 const Basic = Symbolic
 
@@ -515,6 +565,30 @@ Base.hash(v::Variable, h::UInt) = hash(v.expr_id, h)
 Base.hash(e::Expression, h::UInt) = hash(e.id, h)
 Base.copy(x::Symbolic) = x
 Base.broadcastable(x::Symbolic) = Ref(x)
+"""
+    conj(expr::Expression)
+
+Return `expr` unchanged. Complex conjugation is not an algebraic operation.
+To conjugate the coefficients of a polynomial, extract them first.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y;
+
+julia> f = x + im*y;
+
+julia> conj(f) == f
+true
+
+julia> vars = variables(f);
+
+julia> e, c = exponents_coefficients(f, vars);
+
+julia> poly_from_exponents_coefficients(e, conj.(c), vars) == x - im*y
+true
+```
+"""
 Base.conj(x::Symbolic) = x
 Base.adjoint(x::Symbolic) = x
 Base.transpose(x::Symbolic) = x
@@ -553,6 +627,11 @@ Base.one(::Symbolic) = _expr_from_id(ID_ONE)
 
 Base.iszero(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM && lit_iszero(nd.num))
 Base.isone(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM && lit_isone(nd.num))
+"""
+    is_number(x)
+
+Returns `true` if the expression `x` is a number.
+"""
 is_number(x::Symbolic) = _node(Expression(x).id).kind in (NK_NUM, NK_CONST)
 is_number(::Number) = true
 
@@ -561,6 +640,11 @@ const MATH_CONST_VALS = Dict{Symbol,Irrational}(
     :γ => Base.MathConstants.γ, :catalan => Base.MathConstants.catalan,
 )
 
+"""
+    to_number(x)
+
+Convert the expression `x` to a number if possible. Otherwise return `x`.
+"""
 function to_number(x::Symbolic)
     nd = _node(Expression(x).id)
     nd.kind === NK_NUM && return nd.num
@@ -592,9 +676,20 @@ Base.complex(x::Real, y::Symbolic) = Expression(x) + Expression(y) * _expr_from_
 ## Variable Helper Macros
 ##########################
 
+"""
+    variables(prefix::Union{Symbol,AbstractString}, indices...)
+
+Create an array of variables with the given `prefix` and indices.
+The expression `@var x[1:3, 1:2]` is equivalent to `x = variables(:x, 1:3, 1:2)`.
+"""
 variables(prefix::Union{Symbol,AbstractString}, indices...) =
     map(i -> Variable(prefix, i...), Iterators.product(indices...))
 
+"""
+    unique_variable(name::Symbol)
+
+A new variable whose name starts with `name`. No other variable has this name.
+"""
 function unique_variable(base::Symbol = :w)
     arena = _current_arena()
     k = lock(arena.lock) do; arena.unique_counter += 1; end
@@ -629,10 +724,27 @@ function _buildvars(args; unique::Bool = false)
     vars, exprs
 end
 
+"""
+    @var variable1 variable2 ...
+
+Declare variables with the given names and bind them to these names. Indices create arrays of
+variables.
+
+```julia-repl
+julia> @var a b x[1:2] y[1:2,1:3]
+(a, b, Variable[x₁, x₂], Variable[y₁₋₁ y₁₋₂ y₁₋₃; y₂₋₁ y₂₋₂ y₂₋₃])
+```
+"""
 macro var(args...)
     vars, exprs = _buildvars(args; unique = false)
     :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
 end
+"""
+    @unique_var variable1 variable2 ...
+
+Like [`@var`](@ref), but the names get a unique suffix. The variables are still bound to the declared
+names. This avoids name collisions.
+"""
 macro unique_var(args...)
     vars, exprs = _buildvars(args; unique = true)
     :($(foldl((x, y) -> :($x; $y), exprs; init = :())); $(Expr(:tuple, esc.(vars)...)))
@@ -878,11 +990,21 @@ Base.:^(a::Symbolic, b::Real) = a^Expression(b)
 Base.:^(a::Real, b::Symbolic) = Expression(a)^b
 Base.:^(::Irrational{:ℯ}, b::Symbolic) = exp(b)
 
+"""
+    dag_sum(exs)
+
+Construct a symbolic sum from an iterable in one pass. An empty sum is zero.
+"""
 function dag_sum(exs)
     offset = Ref{LitNum}(Int64(0)); pairs = Tuple{Int32,LitNum}[]
     for e in exs; _push_add_operand!(offset, pairs, Expression(e).id, Int64(1)); end
     _expr_from_id(_make_add(offset[], pairs))
 end
+"""
+    dag_prod(exs)
+
+Construct a symbolic product from an iterable. An empty product is one.
+"""
 function dag_prod(exs)
     coeff = Ref{LitNum}(Int64(1)); facs = Tuple{Int32,Int64}[]
     for e in exs
@@ -1084,6 +1206,12 @@ function _peel_single_nz!(E::Matrix{Expression}, rows::Vector{Int}, cols::Vector
     (:none, one(Expression), false)
 end
 
+"""
+    symbolic_det(M)
+
+Compute the determinant of a square matrix as an expression. A matrix
+of inexact numerical constants can use a floating-point factorization.
+"""
 function symbolic_det(M::AbstractMatrix)
     m, n = size(M)
     m == n || throw(DimensionMismatch("Determinant requires a square matrix, got $m × $n"))
@@ -1177,6 +1305,12 @@ function _mahajan_vinay_det_expr(M::AbstractMatrix)
     end
     isodd(m) ? -total : total
 end
+"""
+    mahajan_vinay_det(M)
+
+Compute the determinant of a square matrix with the division-free
+Mahajan–Vinay algorithm.
+"""
 mahajan_vinay_det(M::AbstractMatrix) = _mahajan_vinay_det_expr(M)
 
 ####################################
@@ -1212,9 +1346,32 @@ end
 _has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
     (nd.kind !== NK_ADD || all(t -> is_exact_num(last(t)), nd.add_terms))
 
+"""
+    dag_node_count(ex)
+    dag_node_count(exs)
+
+Count distinct expression nodes reachable from one expression or a collection.
+Shared subexpressions count once.
+"""
 dag_node_count(ex::Symbolic) = length(_reachable_dag_ids((Expression(ex).id,)))
 dag_node_count(exs) = length(_reachable_dag_ids(Expression(e).id for e in exs))
 
+"""
+    variables(expr; parameters = Variable[])
+    variables(F::Union{System,Homotopy})
+
+Obtain all variables in an expression or an array of expressions except those declared
+in `parameters`. For a system or homotopy, return the variables in their specified order.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y a;
+
+julia> variables(x^2 + a*y; parameters = [a]) == [x, y]
+true
+```
+"""
 variables(x::Symbolic; parameters = Variable[]) = variables([Expression(x)]; parameters)
 function variables(exs::AbstractArray{<:Symbolic}; parameters = Variable[])
     vset = Set{Variable}()
@@ -1312,6 +1469,28 @@ _exactify_dag!(memo::Dict{Int32,Expression}, id::Int32) = _rewrite_dag!(memo, id
 const SymbolicSubRule = Union{Pair{<:Symbolic},Pair{<:AbstractArray{<:Symbolic}},AbstractDict}
 
 subs(ex::Symbolic) = Expression(ex)
+"""
+    subs(expr, substitutions...)
+    subs(exprs::AbstractArray, substitutions...)
+
+Apply the given substitutions to the expressions. Specify the substitutions
+with pairs or a dictionary. The substitutions are simultaneous.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y;
+
+julia> subs(x^2, x => y) == y^2
+true
+
+julia> subs(x*y, [x, y] => [x+2, y+2]) == (x*y)([x, y] => [x+2, y+2])
+true
+
+julia> subs([x+y, x^2], x => y+2, y => x+2) == [4+x+y, (2+y)^2]
+true
+```
+"""
 function subs(ex::Symbolic, r1::SymbolicSubRule, rules::SymbolicSubRule...)
     memo = _seed_id_map!(Dict{Int32,Expression}(), Expression, r1, rules...)
     isempty(memo) ? Expression(ex) : _subs_dag!(memo, Expression(ex).id)
@@ -1322,6 +1501,11 @@ function subs(exs::AbstractArray{<:Symbolic}, r1::SymbolicSubRule, rules::Symbol
     isempty(memo) ? Expression.(exs) : map(e -> _subs_dag!(memo, Expression(e).id), exs)
 end
 
+"""
+    rationalize_literals(f)
+
+Replace the floating point numbers in the expression `f` by exact numbers of the same value.
+"""
 rationalize_literals(ex::Symbolic) = _exactify_dag!(Dict{Int32,Expression}(), Expression(ex).id)
 function rationalize_literals(exs::AbstractArray{<:Symbolic})
     memo = Dict{Int32,Expression}()
@@ -1385,6 +1569,14 @@ function _narrow_array(A::AbstractArray)
     convert.(T, A)
 end
 
+"""
+    evaluate(expr, substitutions...)
+    evaluate(exprs::AbstractArray, substitutions...)
+
+Evaluate an expression or an array of expressions at the specified values.
+For example, `evaluate(x*y, [x, y] => [2, 3])` returns `6`.
+Use [`subs`](@ref) for symbolic substitutions.
+"""
 evaluate(ex::Symbolic, rules...) = _eval_dag!(_seed_eval_memo(rules...), Expression(ex).id)
 function evaluate(exs::AbstractArray{<:Symbolic}, rules...)
     memo = _seed_eval_memo(rules...)
@@ -1406,9 +1598,13 @@ end
 (f::Symbolic)(args...) = _is_sym_sub_args(args) ? subs(f, args...) : evaluate(f, args...)
 (F::AbstractArray{<:Symbolic})(args...) = _is_sym_sub_args(args) ? subs(F, args...) : evaluate(F, args...)
 
-function _needs_parens(id::Int32)
+function _needs_parens(id::Int32; power_base::Bool = false, denominator::Bool = false)
     nd = _node(id)
-    nd.kind === NK_ADD || (nd.kind === NK_NUM && (nd.num isa Complex || (nd.num isa Real && nd.num < 0) || nd.num isa Rational))
+    # Julia parses x^y^z as x^(y^z). Preserve a power used as the base.
+    nd.kind === NK_ADD ||
+        (nd.kind === NK_POW && power_base) ||
+        (nd.kind === NK_MUL && (power_base || denominator)) ||
+        (nd.kind === NK_NUM && (nd.num isa Complex || (nd.num isa Real && nd.num < 0) || nd.num isa Rational))
 end
 function _print_wrapped(io::IO, id::Int32, wrap::Bool)
     wrap && print(io, "("); _print_expr(io, id); wrap && print(io, ")")
@@ -1427,7 +1623,7 @@ function _print_expr(io::IO, id::Int32)
     elseif nd.kind === NK_UNARY
         print(io, _UOP_NAMES[Int(nd.aux)], "("); _print_expr(io, nd.aux2); print(io, ")")
     elseif nd.kind === NK_POW
-        _print_wrapped(io, nd.aux, _needs_parens(nd.aux) || _node(nd.aux).kind === NK_MUL)
+        _print_wrapped(io, nd.aux, _needs_parens(nd.aux; power_base = true))
         print(io, "^("); _print_expr(io, nd.aux2); print(io, ")")
     elseif nd.kind === NK_MUL
         num_facs = Tuple{Int32,Int64}[(b, e) for (b, e) in nd.mul_factors if e > 0]
@@ -1440,14 +1636,14 @@ function _print_expr(io::IO, id::Int32)
         end
         for (b, e) in num_facs
             first_tok || print(io, "*"); first_tok = false
-            _print_wrapped(io, b, _needs_parens(b) || (e != 1 && _node(b).kind === NK_MUL))
+            _print_wrapped(io, b, _needs_parens(b; power_base = e != 1))
             e != 1 && print(io, "^", e)
         end
         if !isempty(den_facs)
             print(io, "/"); wrap_den = length(den_facs) > 1; wrap_den && print(io, "(")
             for (idx, (b, e)) in enumerate(den_facs)
                 idx > 1 && print(io, "*")
-                _print_wrapped(io, b, _needs_parens(b) || _node(b).kind === NK_MUL)
+                _print_wrapped(io, b, _needs_parens(b; power_base = e != 1, denominator = true))
                 e != 1 && print(io, "^", e)
             end
             wrap_den && print(io, ")")

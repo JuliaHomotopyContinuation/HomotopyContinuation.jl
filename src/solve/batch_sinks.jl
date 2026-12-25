@@ -100,20 +100,20 @@ end
 
 # Concrete result sinks for `batch_track_chunk!` (avoid closure-type specialization)
 struct FirstPassSink <: AbstractBatchSink
-    records::Vector{PathRecord}
+    records::Vector{PathResult}
 end
 
 struct RetrackSink <: AbstractBatchSink
-    records::Vector{PathRecord}
+    records::Vector{PathResult}
     stage::Int
 end
 
 struct ReverseCheckSink <: AbstractBatchSink
-    check::Vector{PathRecord}
+    check::Vector{PathResult}
     starts::Any
     rtol::Float64
     σ::Vector{Float64}
-    pinched::Union{Nothing,Vector{Union{Nothing,PathResult}}}
+    pinched::Union{Nothing,Vector{Union{Nothing,TrackerResult}}}
 end
 ReverseCheckSink(check, starts, rtol, σ) = ReverseCheckSink(check, starts, rtol, σ, nothing)
 
@@ -181,23 +181,23 @@ Base.@nospecializeinfer @noinline function restore_paused_tracker!(T::Tracker, p
 end
 
 struct EndgameFinishSink{E} <: AbstractBatchSink
-    records::Vector{PathRecord}
+    records::Vector{PathResult}
     E::E
-    certs::Union{Nothing,Vector{Union{Nothing,Certificate}}}
+    certs::Union{Nothing,Vector{Union{Nothing,SolutionCertificate}}}
     deferred::Vector{Any}
-    pending_reg::Vector{Tuple{Int,PathResult,Float64}}
+    pending_reg::Vector{Tuple{Int,TrackerResult,Float64}}
     batch_regular::Bool
 end
 EndgameFinishSink(records, E, certs, deferred, batch_regular::Bool = false) =
     EndgameFinishSink(records, E, certs, deferred,
-        sizehint!(Tuple{Int,PathResult,Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular)
+        sizehint!(Tuple{Int,TrackerResult,Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular)
 
-@noinline function _emit_done!(sink::FirstPassSink, k::Int, r::PathResult)
-    sink.records[k] = PathRecord(k, r.status, copy(r.x), 0, [r], :none, :none, 0, 0, nothing, r.x_ext)
+@noinline function _emit_done!(sink::FirstPassSink, k::Int, r::TrackerResult)
+    sink.records[k] = PathResult(k, r.status, copy(r.x), 0, [r], :none, :none, 0, 0, nothing, r.x_ext)
     nothing
 end
 
-@inline function _apply_retrack_result!(rec::PathRecord, r::PathResult, stage::Int;
+@inline function _apply_retrack_result!(rec::PathResult, r::TrackerResult, stage::Int;
         overwrite_on_fail::Bool = true)
     push!(rec.attempts, r)
     if is_success(r)
@@ -208,14 +208,14 @@ end
     nothing
 end
 
-@noinline function _emit_done!(sink::RetrackSink, k::Int, r::PathResult)
+@noinline function _emit_done!(sink::RetrackSink, k::Int, r::TrackerResult)
     _apply_retrack_result!(sink.records[k], r, sink.stage)
 end
 
 @inline _reverse_status(x, start, σ, rtol) =
     sigma_reldist(x, start, σ) < rtol ? :ok : :mismatch
 
-@noinline function _emit_done!(sink::ReverseCheckSink, j::Int, r::PathResult)
+@noinline function _emit_done!(sink::ReverseCheckSink, j::Int, r::TrackerResult)
     rec = sink.check[j]
     if !is_success(r)
         rec.reverse = :failed
@@ -233,7 +233,7 @@ function _emit_done!(sink::EndgameFinishSink, i::Int, st::TrackState)
     nothing
 end
 
-@noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix::PathResult)
+@noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix::TrackerResult)
     if !is_success(prefix)
         sink.deferred[i] = prefix
         return nothing
@@ -267,8 +267,8 @@ end
 # A single remaining path uses the same scalar test as any unconfirmed lane.
 @noinline function _flush_endgame_sink!(sink::EndgameFinishSink, W::BatchWorkspace)
     pending = sink.pending_reg
-    for lo in 1:BATCH_W:length(pending)
-        m = min(BATCH_W, length(pending) - lo + 1)
+    for lo in 1:_width(W):length(pending)
+        m = min(_width(W), length(pending) - lo + 1)
         mask = m == 1 ? 0 : _batch_regular_mask!(sink.E, W, pending, lo, m)
         @inbounds for w in 1:m
             i, prefix, acc = pending[lo + w - 1]
@@ -286,16 +286,16 @@ end
     nothing
 end
 
-function _make_batch_workspaces(Hs)
+function _make_batch_workspaces(Hs, width::Int = BATCH_W)
     nw = length(Hs)
-    W1 = BatchWorkspace(Hs[1])
+    W1 = BatchWorkspace(Hs[1], Val(width))
     Ws = Vector{typeof(W1)}(undef, nw)
     Ws[1] = W1
     if nw > 1
         with_single_blas_thread() do
             @sync for k = 2:nw
                 Threads.@spawn :default begin
-                    Ws[k] = BatchWorkspace(Hs[k])
+                    Ws[k] = BatchWorkspace(Hs[k], Val(width))
                 end
             end
         end
@@ -303,15 +303,17 @@ function _make_batch_workspaces(Hs)
     Ws
 end
 
-function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing,Base.RefValue{Any}})
+function _get_batch_workspaces(Hs, Ws_ref::Union{Nothing,Base.RefValue{Any}}, n::Int = BATCH_W)
+    width = _batch_width(first(Hs), n)
     if Ws_ref !== nothing
         cached = Ws_ref[]
-        cached === nothing || return cached
-        Ws = _make_batch_workspaces(Hs)
-        Ws_ref[] = Ws
-        return Ws
+        if cached !== nothing && length(cached) >= length(Hs) && _width(first(cached)) == width
+            return cached
+        end
     end
-    _make_batch_workspaces(Hs)
+    Ws = _make_batch_workspaces(Hs, width)
+    Ws_ref === nothing || (Ws_ref[] = Ws)
+    Ws
 end
 
 Base.@nospecializeinfer @noinline function _make_scaled_trackers(@nospecialize(Hs),

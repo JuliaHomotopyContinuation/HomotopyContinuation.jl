@@ -41,13 +41,13 @@ CertifiedBox(center::Vector{ComplexF64}, radius::Vector{Float64},
              uniqueness_radius::Vector{Float64}, chart::Int = 0) =
     CertifiedBox(center, radius, uniqueness_radius, chart, nothing, nothing)
 
+function _box_precision(b::CertifiedBox)
+    isnothing(b.center_arb) && return "Float64 (53 bits)"
+    isempty(b.center_arb) ? "Arb" : "Arb ($(precision(first(b.center_arb))) bits)"
+end
 function Base.show(io::IO, b::CertifiedBox)
-    n = length(b.center)
-    rmax = isempty(b.radius) ? 0.0 : maximum(b.radius)
-    umax = isempty(b.uniqueness_radius) ? 0.0 : maximum(b.uniqueness_radius)
-    prec_str = b.center_arb === nothing ? "f64" : "arb($(precision(b.center_arb[1]))b)"
-    print(io, "CertifiedBox(dim=", n, ", chart=", b.chart, ", ", prec_str,
-        ", max_r=", rmax, ", max_uniq=", umax, ")")
+    print(io, "CertifiedBox(dim=", length(b.center), ", chart=", b.chart, ", ",
+        _box_precision(b), ", max radius=", _preview_number(maximum(b.radius; init = 0.0), 6), ")")
 end
 
 """
@@ -90,11 +90,8 @@ struct CertifiedPathResult
 end
 
 function Base.show(io::IO, r::CertifiedPathResult)
-    print(io, "CertifiedPathResult(certified=", r.certified, ", code=:", r.return_code,
-        ", steps=", r.steps, ", rej=", r.rejections, ", tier=:", r.max_tier,
-        "(", r.max_precision_bits, "b)")
-    r.chart_switches > 0 && print(io, ", switches=", r.chart_switches)
-    print(io, ")")
+    print(io, "CertifiedPathResult(:", r.return_code, ", ", r.steps, " accepted, ",
+        r.rejections, " rejected)")
 end
 
 ###############################################################################
@@ -2714,9 +2711,10 @@ Base.@nospecializeinfer function _track_certified_path!(
     save_tubes::Bool = false,
     @nospecialize(start_box_pre::Union{Nothing,CertifiedBox} = nothing),
     @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}} = nothing),
+    report_steps::Bool = false,
 )
     _track_certified_path_impl!(ws, x_start, segments, preconditioner, max_steps,
-        max_precision, min_step, initial_step, save_tubes, start_box_pre, cancel)
+        max_precision, min_step, initial_step, save_tubes, start_box_pre, cancel, report_steps)
 end
 
 Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
@@ -2731,6 +2729,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
     save_tubes::Bool,
     @nospecialize(start_box_pre::Union{Nothing,CertifiedBox}),
     @nospecialize(cancel::Union{Nothing,Threads.Atomic{Bool}}),
+    report_steps::Bool = false,
 )
     prob = ws.prob; n = ws.n; nseg = length(segments)
     nseg >= 1 || throw(ArgumentError("at least one path segment is required"))
@@ -2940,6 +2939,11 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         consec_rejects = 0
 
         while true
+            if report_steps
+                position = tier === :arb ? Float64(arb_st.t_arb) : Float64(t_dd)
+                _progress(:step; leg = seg_idx, legs = nseg, position,
+                    steps = total_steps, rejections = total_rejections)
+            end
             cancel !== nothing && cancel[] && return _fail(:cancelled)
             if total_steps >= max_steps || total_rejections >= max(1000, 4 * max_steps)
                 return _fail(total_steps >= max_steps ? :step_limit : :singular)

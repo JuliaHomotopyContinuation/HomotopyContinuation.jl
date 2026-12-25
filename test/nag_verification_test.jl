@@ -122,6 +122,23 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test r_g.components == [[1, 2]]
         @test all(r_g.verified)
         @test r_g.merges_certified
+
+        # A supplied point near the vertex can pass both trace tests even
+        # when the other intersection is far away.
+        M = LinearSubspace([1 1], [1])
+        a = 2 / (1 + sqrt(1 + 4e-8))
+        lone = witness_set(F_flat, M, [ComplexF64[a, 1e-8 * a^2]])
+        D = decompose(lone; seed = 17, workers = 1, recover = false)
+        @test isempty(degrees(D))
+        @test diagnose(D).status === :partial
+        other = -1e8 - a
+        @test membership(lone, [other, 1 - other]; seed = 0, workers = 1) !== :nonmember
+
+        # One point suffices for a genuine line in a reducible curve.
+        mixed = System([(y - 1) * (x^2 - y)], [x, y])
+        line = witness_set(mixed, M, [ComplexF64[0, 1]])
+        @test degrees(decompose(line; seed = 17, workers = 1)) == Dict(1 => [1])
+        @test membership(line, [2, 4]; seed = 17, workers = 1) === :nonmember
     end
 
     @testset "Certified spanning-tree merges, jump rejection, and group loop reuse" begin
@@ -183,7 +200,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         H = HomotopyContinuation
         # Cone over the twisted cubic: three equations of codimension two
         F = System([x * z - y^2, x * w - y * z, y * w - z^2], [x, y, z, w])
-        D = nid(F; seed = 3, progress = false)
+        D = nid(F; projective = false, seed = 3, progress = false)
         info = last(r for r in D.reports if r.stage === :partition).result
         @test degrees(D) == Dict(2 => [3]) && info.merges_certified
         @test all(m -> m.certified && m.method === :certified_subsystem, info.merge_loops)
@@ -285,6 +302,67 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test :slice in stages(D) && degrees(D) == Dict(1 => [2])
     end
 
+    @testset "Full equations in regeneration and partition" begin
+        @var x y z u
+        opts = (; seed = 17, workers = 1, sorted = true, show_progress = false)
+        cuts(D) = [r.paths for r in D.reports if r.stage === :u_regeneration && r.leg == 1]
+        function check_recovery(D, expected_dims)
+            report = diagnose(D)
+            @test report.status === :recovered
+            @test all(e -> e.stage === :u_regeneration && e.leg == 2 &&
+                e.reason === :singular && e.action === :membership &&
+                e.outcome === :higher_dimensional, report.events)
+            @test sort([e.dimension for e in report.events for _ in e.indices]) == expected_dims
+            for W in witness_supersets(D)
+                C = HomotopyContinuation._witness_certificates(W)
+                @test ndistinct_certified(C) == degree(W) && distinctness_proven(C)
+            end
+        end
+        a = x^2 + y^2 + z^2 + u^2
+        b = x^3 + y^3 + z^3 + 3u^3
+        c = x^4 + y^4 + 4z^4 - u^4
+        P = nid(System([a*c, b*c], [x, y, z, u]); opts...)
+        @test degrees(P) == Dict(2 => [4], 1 => [6])
+        # Two witnesses remain after containment. Each uses the full degree of b*c.
+        @test cuts(P) == [6, 2 * 7]
+        check_recovery(P, ones(Int, 8))
+        @test all(w -> w.projective && length(w.support) == 3, components(P))
+        p = x*y - x^2 - z + 1
+        q = x^4 + x^2 - y - 1
+        F = System([p*q*(x-3)*(x-5), p*q*(y-3)*(y-5), p*(z-3)*(z-5)], [x,y,z])
+        M = nid(F; opts...)
+        @test degrees(M) == Dict(2 => [2], 1 => [4,4], 0 => ones(Int, 8))
+        @test cuts(M) == [2 * 8, 4 * 8]
+        check_recovery(M, [zeros(Int, 8); ones(Int, 4)])
+        Z = only(filter(w -> dim(w) == 0, witness_supersets(M)))
+        @test ndistinct_certified(certification(Z)) == 8
+        @test all(t -> count(x -> x ≈ collect(t), solutions(Z)) == 1,
+            Iterators.product((3,5), (3,5), (3,5)))
+        for D in (P, M)
+            for r in D.reports
+                r.stage === :partition && r.dimension > 0 || continue
+                @test !isempty(r.result.merge_loops)
+                @test all(r.result.verified) && r.result.merges_certified
+                @test all(m -> m.certified, r.result.merge_loops)
+            end
+        end
+        # Both forms give an isolated point (1, 0) and the line x = 0.
+        for h in (x*(x+y-1), x^2+x*y-x)
+            D = nid(System([x*y, h], [x, y]); opts...)
+            @test cuts(D) == [2]
+            @test degrees(D) == Dict(1 => [1], 0 => [1])
+            @test only(only(solutions(W) for W in D if dim(W) == 0)) ≈ [1, 0]
+            check_recovery(D, [0])
+        end
+        # The reduced system y = x+y = 0 has a regular root. It is
+        # singular on the full system and belongs to the retained line.
+        for vars in ([x,y], [x,y,z])
+            D = nid(System([x*y, x*(x+y)], vars); projective = length(vars) == 3, opts...)
+            @test degrees(D) == Dict(1 => [1])
+            @test last(cuts(D)) == 2
+        end
+    end
+
     @testset "Intermediate numerical layer recovery" begin
         # Live intermediate trace check must catch an incomplete :numerical layer (not only :partial).
         @var x y
@@ -307,7 +385,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test membership(W_node, [0.0, 0.0]) === :member
 
         # Singular vertex of a cone must return :member.
-        W_cone = witness_set(System([x^2 + y^2 - z^2], [x, y, z]); dim = 2, seed = 17)
+        W_cone = witness_set(System([x^2 + y^2 - z^2], [x, y, z]); dim = 2, projective = false, seed = 17)
         @test membership(W_cone, [0.0, 0.0, 0.0]) === :member
 
         # :unconfirmed_infinity is NOT treated as a resolved path, and distinguishes
@@ -322,7 +400,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Clean intersect_witness_sets reports zero contradictions.
         Wc = witness_set(System([x^2 + y^2 - 1], [x, y]); dim = 1, seed = 17)
-        Wl = witness_set(System([y], [x, y]); dim = 1, seed = 17)
+        Wl = witness_set(System([y], [x, y]); dim = 1, projective = false, seed = 17)
         res = HomotopyContinuation._intersect_witness_sets_report(Wc, Wl; seed = 17)
         @test length(res.components) == 2
         @test isempty(res.contradictions)
@@ -355,6 +433,50 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test last(T) == "membership  /  done"
     end
 
+    @testset "Numerical retries on a moving slice" begin
+        HC = HomotopyContinuation
+        @var x p
+        F = System([x - p], [x], [p])
+        H = ParameterHomotopy(InterpretedSystem(F), [1], [2])
+        opts = HC._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 2, false)
+        # Identical starts force a collision. The first replacement fails the Hom2 probe.
+        calls = Ref(0)
+        check(w, x) = (calls[] += 1) != 3
+        starts = [ComplexF64[1], ComplexF64[1]]
+        info = (; stage = :u_regeneration, dimension = 0, leg = 1)
+        reports = NamedTuple[]
+        ends, ok = HC.track_leg!(reports, HC._LegTracker(H, 1), starts, opts;
+            info, key = nothing, to_start = (_, x) -> x, to_ambient = (_, x) -> x, check)
+        @test calls[] == 4 && !ok
+        @test only(ends) ≈ [2]
+        @test only(reports).probe_failed == [1]
+        @test !only(only(reports).retries).result.certified
+        @test path_accounting(only(reports)).failed == 1
+        @test only(HC._stage_replay_handles(1, only(reports))).reason === :probe_failed
+        failed = NumericalIrreducibleDecomposition(F, WitnessSet[], WitnessSet[], reports, UInt64(1))
+        @test any(e -> e.reason === :probe_failed && e.indices == [1] &&
+            e.outcome === :unresolved, diagnose(failed).events)
+
+        # If both replacements pass but still coincide, try another intermediate slice.
+        @var y
+        S = System([x - 1], [x, y])
+        L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
+        systems = HC._StepSystems(:u_regeneration, S, y - 2)
+        empty!(reports)
+        HC.intersect_with_hypersurface!(reports, systems, L, [ComplexF64[1, 0], ComplexF64[1, 0]],
+            Random.Xoshiro(1), opts)
+        @test count(r -> r.stage === :u_regeneration && r.leg == 1, reports) == 2
+        @test only(filter(r -> r.stage === :retry_slice, reports)).failed_report == 1
+        @test first(reports).collisions == [1, 2]
+        @test length(HC._stage_replay_handles(1, first(reports))) == 2
+        D = NumericalIrreducibleDecomposition(S, WitnessSet[], WitnessSet[], reports, UInt64(1))
+        events = diagnose(D).events
+        @test all(e -> e.report != 1, events)
+        @test any(e -> e.reason === :collision && e.action === :retrack && e.outcome === :numerical, events)
+        @test any(e -> e.reason === :duplicate_collision && e.outcome === :unresolved, events)
+        @test all(e -> e.outcome !== :certified, events)
+    end
+
     @testset "Intersection with a hypersurface" begin
         HC = HomotopyContinuation
         @var x y z
@@ -385,9 +507,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             k = findfirst(r -> get(r, :leg, 0) == leg, D.reports)
             reps = copy(D.reports)
             reps[k] = merge(reps[k], (; collisions = [2], coverage = :partial))
-            rt = retrack(NumericalDecomposition(D.system, D.sets, D.components, reps, D.seed), k)
+            rt = retrack(NumericalIrreducibleDecomposition(D.system, D.sets, D.components, reps, D.seed), k)
             @test rt.recovered == [2]
             @test only(rt.new_points) ≈ [r.x for b in D.reports[k].result for r in b.records][2]
+            updated = rt.decomposition.reports[k]
+            @test !last(updated.retries).result.certified
+            @test path_accounting(updated).status === :clean
+            @test any(e -> e.reason === :surgical_retrack && e.action === :retrack &&
+                e.outcome === :numerical, diagnose(rt.decomposition).events)
         end
 
         # Paths that end on a retained component are singular. They are dropped. Seeds 1826
@@ -397,8 +524,20 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             D_ug = nid(example(:mixed); method = :u_regeneration, seed, progress = false)
             @test [sort(degree.(components(D_ug, d))) for d in (2, 1, 0)] == [[2], [4, 4], ones(Int, 8)]
         end
+        # On seed 8044, two regular Hom2 endpoints can still coincide after
+        # retracking. Losing the intermediate line x = 3, z = 5 costs two points.
+        # The exact path of a retry can vary across platforms.
+        for seed in (24, 8044)
+            D = nid(example(:mixed); seed, workers = 1, progress = false)
+            expected = Dict(2 => [2], 1 => [4, 4], 0 => ones(Int, 8))
+            @test degrees(D) == degrees(D; only_irreducible = false) == expected
+            grid = [only(solutions(W)) for W in components(D, 0)]
+            @test all(count(v -> norm(v - [i, j, k], Inf) < 1e-8, grid) == 1
+                for i in (3, 5), j in (3, 5), k in (3, 5))
+            @test diagnose(D).status in (:ok, :recovered)
+        end
         for method in (:u_regeneration, :regeneration), seed in 1:20
-            D_p = nid(example(:planes); method, seed, progress = false)
+            D_p = nid(example(:planes); projective = false, method, seed, progress = false)
             @test [(dim(W), degree(W)) for W in D_p.components] == [(2, 1), (2, 1)]
         end
 
@@ -420,6 +559,66 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test HC._row_scales_at(spec, q) ≈ HC._row_scales_at(HC._row_scale_spec(literal), q)
     end
 
+    @testset "Composed slice, projection and regeneration programs" begin
+        HC = HomotopyContinuation
+        @var x y z
+        function check_program(E, v, p = nothing)
+            # E(v,p) uses the symbolic system. Exercise both programs explicitly.
+            u, J = fill(one(eltype(v)), size(E, 1)), fill(one(eltype(v)), size(E))
+            evaluate!(u, E, v, p)
+            @test u ≈ E.system(v, p)
+            fill!(u, one(eltype(v)))
+            evaluate_and_jacobian!(u, J, E, v, p)
+            @test u ≈ E.system(v, p)
+            @test J ≈ jacobian(E.system, v, p)
+        end
+        v = ComplexF64[1 + im, 0.5, 2 - im]
+        F = System([x^5 + y - x*z], [x, y, z])
+        E = HC._build_slice_system(F, 2)
+        worker = HC._build_slice_system(F, 2)
+        @test worker.eval_ComplexF64 !== E.eval_ComplexF64
+        @test worker.eval_ComplexF64.sequence === E.eval_ComplexF64.sequence
+        A = ComplexF64[0 1 0; 0 0 1]
+        p = [vec(A); 0; 1]
+        check_program(E, v, p)
+        check_program(E, v, [vec(ComplexF64[1 im 3; 4 0 5]); 2; 3im])
+        @test nreal_certified(certify(E, [ComplexF64[1, 0, 1]], p)) == 1
+
+        program = HC.ModelKit._row_programs(F)
+        push!(F, x + z)
+        @test HC.ModelKit._row_programs(F) !== program
+        check_program(HC._build_slice_system(F, 1), v, ComplexF64[2, 1, 0, 3])
+
+        L = LinearSubspace([0 0 1], [1])
+        support = System([(x-1)*(y+1), (y-1)*(x+1), (x-1)*(y-1)], [x, y, z])
+        Q = HC._witness_square(support, L, false)
+        @test haskey(Q.solver_cache, :evaluator)
+        G = HC._evaluator(Q)
+        check_program(G, v)
+        c = only(certificates(certify(G, [ComplexF64[1, 1, 1]])))
+        @test is_certified(c)
+        hi = HC._refine_certificate_arb!(HC.certify_cache(G), c, nothing, 1, 192, false)
+        @test is_certified(hi) && HC._certificate_relation(hi, c) === :same
+
+        # Combining the x terms rounds the coefficient. Certify the stored polynomial.
+        B = HC._witness_square(System([x, y, 0.1x], [x, y, z]), L, false)
+        @test !haskey(B.solver_cache, :evaluator)
+        d = HC.ComplexDF64.(v)
+        u, w = similar(d), similar(d)
+        evaluate!(u, HC._evaluator(B), d)
+        evaluate!(w, HC._quick_evaluator(B), d)
+        @test u == w
+        @test ncertified(certify(HC._evaluator(B), [ComplexF64[0, 0, 1]])) == 1
+
+        base = System([x^5 + y - x*z, z], [x, y, z])
+        for method in (:u_regeneration, :regeneration)
+            S = HC._StepSystems(method, base, y^3 + x*z - 1)
+            H = HC.set_up_homotopy_system(S)
+            t = ComplexF64.(1:nparameters(H))
+            check_program(H, isnothing(S.u) ? v : [v; 2im], t)
+        end
+    end
+
     @testset "Slice endgame of a system with parameters" begin
         HC = HomotopyContinuation
         @var x y a
@@ -430,6 +629,31 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             G, q = HC.slice_system_and_params(H, r_e)
             @test length(q) == length(HC.ModelKit.parameters(G))
             @test last(q) == 4
+        end
+    end
+
+    @testset "A symmetric pair can be the entire supplied sample" begin
+        @var x y
+        F = System([x^4 - y], [x, y])
+        L = LinearSubspace([0 1], [1])
+        W = witness_set(F, L, [ComplexF64[1, 1], ComplexF64[-1, 1]])
+        # The two x coordinates cancel on every parallel translate of y = 1.
+        # The missing witnesses are (i, 1) and (-i, 1).
+        @test trace_test(W; seed = 17, polish = true) < 1e-12
+        @test membership(W, [im, 1]; seed = 17, workers = 1) === :inconclusive
+        @test isequal(membership([[1, 1], [im, 1], [0, 1]], W; workers = 1),
+            [true, missing, false])
+        for seed in (2, 7)
+            D = decompose(W; seed, workers = 1)
+            @test degrees(D) == Dict(1 => [4])
+            @test all(t -> count(p -> norm(p - [t, 1], Inf) < 1e-8,
+                solutions(only(components(D)))) == 1, (1, -1, im, -im))
+        end
+        # With fixed labels, neither tracking mode may accept the pair as a component.
+        for certified_tracking in (false, true)
+            D = decompose(W; seed = 2, workers = 1, certified_tracking, recover = false)
+            @test isempty(degrees(D))
+            @test diagnose(D).status === :partial
         end
     end
 
@@ -492,7 +716,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             whole_trace_error = 1e-30, tracked_paths = 10, loops = 1,
             merge_loops = NamedTuple[], trace_unions = unions4,
             merges_certified = false, certified_merge_paths = 0, rejected_jumps = 0))
-        D_tu = NumericalDecomposition(F4, [W_base], [W_tu], NamedTuple[fake_part], UInt64(17))
+        D_tu = NumericalIrreducibleDecomposition(F4, [W_base], [W_tu], NamedTuple[fake_part], UInt64(17))
         diag_tu = diagnose(D_tu)
         @test diag_tu.status === :recovered
         @test any(e -> e.action === :combinatorial_trace_union && e.outcome === :trace_union, diag_tu.events)

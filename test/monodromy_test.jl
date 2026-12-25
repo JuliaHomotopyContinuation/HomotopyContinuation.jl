@@ -54,6 +54,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test R_bad.status === :invalid_start
         @test !is_complete(R_bad)
         @test nsolutions(R_bad) == 0
+        @test results(R_bad) isa Vector{PathResult} && isempty(results(R_bad))
 
         # Dimension mismatches
         @test_throws DimensionMismatch monodromy_solve(F_sq, ComplexF64[1.0], ComplexF64[1.0, 1.0])
@@ -198,6 +199,35 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         legacy = monodromy_solve(F9; graph = :K4, workers = 1, seed = 5,
             max_loops_no_progress = 4)
         @test legacy.status === :heuristic_stop && nsolutions(legacy) == 9
+
+        @testset "Path evidence for the accepted fiber" begin
+            F3 = System([x^3 - a], [x], [a])
+            petal = monodromy_solve(F3, [-im], [im];
+                graph = :petal, workers = 1, seed = 5, expected = 3)
+            @test is_complete(petal)
+            seed_record = first(results(petal))
+            @test solution(seed_record) ≈ [-im]
+            @test isempty(seed_record.attempts) && steps(seed_record) == 0
+            @test start_solution(seed_record) ≈ [-im] && isnan(accuracy(seed_record))
+            @test all(r -> steps(r) > 0, results(petal)[2:end])
+            for R in (R1, R_none, legacy, petal)
+                @test results(R) isa Vector{PathResult}
+                @test nresults(R) == nsolutions(R) == length(results(R))
+                @test solution.(results(R)) == solutions(R) == collect(R)
+                @test all(is_nonsingular, results(R))
+                tracked = filter(r -> !isempty(r.attempts), results(R))
+                @test !isempty(tracked)
+                # The automatic graph can find the other roots by conjugation.
+                @test all(results(R)) do r
+                    !isempty(r.attempts) || !isnothing(start_solution(r)) ||
+                        any(t -> solution(t) ≈ conj.(solution(r)), tracked)
+                end
+                @test all(r -> steps(r) > 0 && !isnothing(start_solution(r)), tracked)
+                # The worker reuses its buffers after every chunk and loop.
+                @test all(r -> solution(only(r.attempts)) ≈ solution(r), tracked)
+                @test all(r -> isfinite(accuracy(r)), tracked)
+            end
+        end
         for seed in (15, 22, 34, 38, 42)
             # Five empty rounds used to end these searches before the target.
             target = monodromy_solve(F9; workers = 1, seed, expected = 9)
@@ -232,6 +262,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test nsolutions(R_rec) == 4
         @test parameters(R_rec) == ComplexF64.(p_real)
         @test all(s -> norm(F_real(s, p_real)) < 1e-12, solutions(R_rec))
+        @test solution.(results(R_rec)) == solutions(R_rec)
+        @test all(r -> steps(r) > 0 && residual(r) < 1e-12, results(R_rec))
         @test certification(R_rec) !== nothing
         @test ncertified(certification(R_rec)) == 4
 
@@ -250,6 +282,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         R_torn = monodromy_solve(F_tear; expected = 4, tearing = :safe, workers = 1, seed = 13)
         @test is_complete(R_torn)
         @test nsolutions(R_torn) == 4
+        @test solution.(results(R_torn)) == solutions(R_torn)
         @test all(s -> length(s) == 4 && norm(F_tear(s, parameters(R_torn))) < 1e-12,
             solutions(R_torn))
         C_torn = certification(R_torn)
@@ -282,6 +315,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             @test R.status === :incomplete_return && !is_complete(R)
             @test nsolutions(R) == norbits(R) == 1
             @test only(solutions(R)) ≈ [1, 2]
+            @test solution(only(results(R))) ≈ [1, 2]
+            @test steps(only(results(R))) > 0
             @test orbits(R) == [[1]]
             @test mode === :none ? isnothing(certification(R)) : ncertified(certification(R)) == 1
         end
@@ -292,6 +327,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             R = monodromy_solve(merge, [1.0, 2.0], [0.0]; expected = 3,
                 graph = :K4, workers = 1, seed = 1, tearing = tear, record_permutations = true)
             @test R.status === :incomplete_return && !is_success(R)
+            @test solution.(results(R)) == solutions(R)
             @test ndistinct_certified(certification(R)) < 3
             @test isempty(permutations(R; reduced = false))
         end
@@ -308,7 +344,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         # Widen just the root enclosures to exercise a pair whose original
         # uniqueness boxes still identify the two roots.
         original = certification(R)
-        wide = [HomotopyContinuation.Certificate(c.index, true, c.real, c.precision, c.solution,
+        wide = [HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, c.solution,
             [HomotopyContinuation.CDisk(x, 2.0) for x in c.solution], c.uniqueness)
             for c in certificates(original)]
         overlap = HomotopyContinuation.CertificationResult(wide, HomotopyContinuation.distinct_classes(wide)...)
@@ -341,6 +377,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test length(orbits(R_sym)) == 4
         @test all(o -> length(o) == 4, orbits(R_sym))
         @test ncertified(certification(R_sym)) == 16
+        @test solution.(results(R_sym)) == solutions(R_sym)
+        @test all(o -> all(i -> isempty(results(R_sym)[i].attempts), o[2:end]), orbits(R_sym))
 
         # Symmetry-breaking target `q_break`: `expand_orbits = true` preserves ALL 4 roots,
         # even when `R` itself was constructed with `expand_orbits = false`!
@@ -443,20 +481,39 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test is_complete(R_grid) && nsolutions(R_grid) == 4
         perms_red = permutations(R_grid; reduced = true)
         perms_all = permutations(R_grid; reduced = false)
-        @test length(perms_all) >= length(perms_red)
-        for π in perms_all
+        @test size(perms_all, 2) >= size(perms_red, 2)
+        for π in eachcol(perms_all)
             @test sort(π) == collect(1:4)
         end
-        for π in perms_red
-            @test π != collect(1:4)
-        end
+        @test allunique(eachcol(perms_red))
 
         # `:petal` mode + permutations
         R_pet = monodromy_solve(F_hom; expected = 4, graph = :petal,
             record_permutations = true, workers = 1, seed = 53)
         @test is_complete(R_pet) && nsolutions(R_pet) == 4
-        for π in permutations(R_pet; reduced = false)
+        for π in eachcol(permutations(R_pet; reduced = false))
             @test sort(π) == collect(1:4)
+        end
+
+        @testset "New solutions without a recapture sample" begin
+            HC = HomotopyContinuation
+            est = HC.SchnabelEstimator()
+            @test isnan(HC._update_schnabel!(est, 0, 3, 0, 0, 3))
+            @test HC._update_schnabel!(est, 8, 6, 3, 0, 9) == 16
+            @test HC._update_schnabel!(est, 0, 4, 0, 0, 12) == 16
+            @test HC._update_schnabel!(est, 0, 5, 0, 0, 17) == 17
+            @test HC._update_schnabel!(est, 5, 0, 0, 0, 18) == 18
+            @test est.count == 1 && est.total_R == 3
+
+            # Use a one-batch window to force the last recaptures to expire.
+            est = HC.SchnabelEstimator(1)
+            stats = MonodromyStatistics()
+            HC._record_schnabel_estimate!(est, stats, 8, 6, 3, 0, 9, 18)
+            @test stats.estimated_solutions == 32
+            HC._record_schnabel_estimate!(est, stats, 9, 10, 0, 0, 19, 38)
+            @test isnan(stats.estimated_solutions)
+            HC._record_schnabel_estimate!(est, stats, 19, 4, 4, 0, 19, 38)
+            @test stats.estimated_solutions == 38
         end
 
         # Node recycling (`max_active_nodes = 3`) & cross-edge Schnabel CMR telemetry on 12-root system
@@ -468,7 +525,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             workers = min(2, Threads.nthreads()), seed = 61)
         @test nsolutions(R12) == 12
         @test isfinite(R12.statistics.estimated_solutions)
-        @test 6.0 <= R12.statistics.estimated_solutions <= 24.0
+        @test nsolutions(R12) <= R12.statistics.estimated_solutions <= 24.0
         @test R12.statistics.duplicate_fast_hits > 0
     end
 
@@ -534,6 +591,8 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test is_complete(R_tc)
         @test nsolutions(R_tc) == 3
         @test parameters(R_tc) === L_tc
+        @test solution.(results(R_tc)) == solutions(R_tc)
+        @test any(r -> steps(r) > 0, results(R_tc))
         @test trace_error(R_tc) < 1e-10
         @test verify_completeness(R_tc; trace_tol = 1e-12, workers = 1) === true
 

@@ -69,28 +69,54 @@ mutable struct TapeCache
     f64::Tapes{Vector{ComplexF64},ComplexF64}
     dd::Tapes{Vector{ComplexDF64},ComplexDF64}
     qd::Union{Nothing,Tapes{Vector{ComplexQD},ComplexQD}}
+    simd2::Union{Nothing,Tapes{Vector{ComplexVec2},ComplexVec2}}
+    simd4::Union{Nothing,Tapes{Vector{ComplexVec4},ComplexVec4}}
     simd8::Union{Nothing,Tapes{Vector{ComplexVec8},ComplexVec8}}
+    predictor_plan::Union{Nothing,_PredictorPlan}
+    predictor2::Union{Nothing,TaylorTape{ComplexVec2}}
+    predictor4::Union{Nothing,TaylorTape{ComplexVec4}}
     predictor::Union{Nothing,TaylorTape{ComplexVec8}}
     other::Dict{Type,Any}
 end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
-TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) =
-    TapeCache(Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing, nothing, nothing, Dict{Type,Any}())
-
-# Cache the pruned tape separately. A full Taylor series needs every row.
-function _predictor_tape(C::TapeCache)
-    t = C.predictor
-    t === nothing ? (C.predictor = _predictor_tape(C.f64.eval.sequence)) : t
-end
+TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) = TapeCache(
+    Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing,
+    nothing, nothing, nothing, nothing, nothing, nothing, nothing, Dict{Type,Any}(),
+)
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
 tapes(C::TapeCache, ::Type{Vector{ComplexF64}}) = C.f64
 tapes(C::TapeCache, ::Type{Vector{ComplexDF64}}) = C.dd
 tapes(C::TapeCache, ::Type{Vector{ComplexQD}}) =
     (T = C.qd; T === nothing ? (C.qd = build_tapes(C, Vector{ComplexQD})) : T)
-tapes(C::TapeCache, ::Type{Vector{ComplexVec8}}) =
-    (T = C.simd8; T === nothing ? (C.simd8 = build_tapes(C, Vector{ComplexVec8})) : T)
+# Allocate only the active widths. The pruned predictor must not replace the
+# full Taylor tape, which needs all rows for higher derivatives.
+_predictor_tape(C::TapeCache) = _predictor_tape(C, ComplexVec8)
+function _new_predictor_tape(C::TapeCache, ::Type{T}) where {T<:_BatchScalar}
+    seq = C.f64.eval.sequence
+    (seq.is_poly_ops || seq.is_rat_ops) || return TaylorTape{T}(seq)
+    plan = C.predictor_plan
+    isnothing(plan) && (C.predictor_plan = plan = _predictor_plan(seq))
+    _predictor_tape(seq, T, plan)
+end
+
+for (T, simd, pred) in (
+    (ComplexVec2, :simd2, :predictor2),
+    (ComplexVec4, :simd4, :predictor4),
+    (ComplexVec8, :simd8, :predictor),
+)
+    @eval begin
+        function _predictor_tape(C::TapeCache, ::Type{$T})
+            t = C.$pred
+            t === nothing ? (C.$pred = _new_predictor_tape(C, $T)) : t
+        end
+        function tapes(C::TapeCache, ::Type{Vector{$T}})
+            t = C.$simd
+            t === nothing ? (C.$simd = build_tapes(C, Vector{$T})) : t
+        end
+    end
+end
 tapes(C::TapeCache, ::Type{V}) where {V} =
     get!(() -> build_tapes(C, V), C.other, V)::Tapes{V,eltype(V)}
 
@@ -128,6 +154,12 @@ tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
 ## InterpretedSystem ##
 #######################
 
+"""
+    InterpretedSystem(F::System)
+
+The system `F` prepared for a fast numerical evaluation. `solve` and the other functions do this step
+themselves. It is useful if you evaluate `F` many times.
+"""
 mutable struct InterpretedSystem <: AbstractSystem
     @static if WASM_BUILD
         system::Union{System,InstructionSequence}
@@ -157,8 +189,19 @@ InterpretedSystem(F::System; optimize::Bool = true) =
 end
 
 (F::InterpretedSystem)(x, p = nothing) = F.system(x, p)
+"""
+    evaluate!(u, F, x, p = nothing)
+
+Evaluate the system `F` at `x` and the parameters `p`. Store the values in `u`.
+"""
 evaluate!(u, F::InterpretedSystem, x, p = nothing) =
     execute!(u, tapes(F.cache, x, p).eval, x, p)
+"""
+    evaluate_and_jacobian!(u, U, F, x, p = nothing)
+
+Evaluate the system `F` and its Jacobian matrix at `x` and the parameters `p`. Store the values in `u`
+and `U`.
+"""
 evaluate_and_jacobian!(u, U, F::InterpretedSystem, x, p = nothing) =
     evaluate_and_jacobian!(u, U, tapes(F.cache, x, p), x, p)
 
@@ -174,6 +217,11 @@ function evaluate_and_jacobian!(u, U, tp::Tapes, x, p)
     end
     nothing
 end
+"""
+    jacobian!(U, F, x, p = nothing)
+
+Store the Jacobian matrix of `F` at `x` and the parameters `p` in `U`.
+"""
 jacobian!(U, F::InterpretedSystem, x, p = nothing) = (evaluate_and_jacobian!(nothing, U, F, x, p); U)
 
 function jvp!(u::Union{Nothing,AbstractVector}, V::AbstractVecOrMat, F::InterpretedSystem,
@@ -188,6 +236,13 @@ function vjp!(u::Union{Nothing,AbstractVector}, W::AbstractVecOrMat, F::Interpre
     tp = tapes(F.cache, x, A, p)
     execute_vjp!(u, W, tp.eval, ad_workspace(tp), x, A, nothing, p)
 end
+"""
+    taylor!(u, Val(M), F::InterpretedSystem, x, p = nothing)
+    taylor!(u, Val(M), H::InterpretedHomotopy, x, t, p = nothing)
+
+Evaluate the Taylor series through order `M`. A plain vector `u` receives
+the coefficient of order `M`. Use a [`TaylorVector`](@ref) for all coefficients.
+"""
 function taylor!(u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p = nothing;
         incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector) where {M}
     execute_taylor!(u, Order, taylor_tape(tapes(F.cache, x, p)), x, nothing, p;

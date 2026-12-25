@@ -187,7 +187,7 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
                   for s1 in (1, -1), s2 in (1, -1), _ in 1:3][:]
         T = Tracker(H2)
         W = HomotopyContinuation.BatchWorkspace(H2)
-        sink = HomotopyContinuation.MonodromyBatchSink(Vector{PathResult}(undef, length(starts)))
+        sink = HomotopyContinuation.MonodromyBatchSink(Vector{TrackerResult}(undef, length(starts)))
         HomotopyContinuation.batch_track_chunk!(W, T, sink, starts, 1:length(starts), 1.0, 0.0,
             T.options.max_steps, false)
         for k in eachindex(starts)
@@ -205,7 +205,7 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         T_sing = Tracker(H_sing; options = opts_f64)
         W_sing = HomotopyContinuation.BatchWorkspace(H_sing)
         st_sing = [ComplexF64[(isodd(k) ? 1.0 : -1.0) * sqrt(0.5)] for k = 1:8]
-        sink_s = HomotopyContinuation.MonodromyBatchSink(Vector{PathResult}(undef, 8))
+        sink_s = HomotopyContinuation.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
         HomotopyContinuation.batch_track_chunk!(W_sing, T_sing, sink_s, st_sing, 1:8, 1.0, 0.0,
             opts_f64.max_steps, false)
         for res in sink_s.results
@@ -272,7 +272,7 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
             starts_v = [HomotopyContinuation.start_coordinates(Hsub, s) for s in starts_amb]
             T = Tracker(Hsub)
             Wb = HomotopyContinuation.BatchWorkspace(Hsub)
-            sink = HomotopyContinuation.MonodromyBatchSink(Vector{PathResult}(undef, 8))
+            sink = HomotopyContinuation.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
             HomotopyContinuation.batch_track_chunk!(Wb, T, sink, starts_v, 1:8, 1.0, 0.0, T.options.max_steps, false)
             for k = 1:8
                 rs = track(T, starts_v[k])

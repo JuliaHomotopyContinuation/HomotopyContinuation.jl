@@ -1,4 +1,4 @@
-# 8-wide SIMD regular-endpoint verification for `EndgameFinishSink`: batches the three
+# SIMD regular-endpoint verification for `EndgameFinishSink`: batches the three
 # per-endpoint Jacobian + LU stages (equilibrated `J`/`J_ref` + `condest_1norm!`, and the
 # two `δ = PERTURBATIONS[1]` perturbation Newton updates) across up to 8 finished paths at
 # once using the idle `BatchWorkspace`. Any lane that is singular, ill-conditioned, or fails
@@ -14,12 +14,12 @@ end
 function _pack_regular_points!(W, mask)
     first = trailing_zeros(mask) + 1
     raw_x = reinterpret(reshape, Float64, W.x8)
-    @inbounds for w = 1:BATCH_W
+    @inbounds for w = 1:_width(W)
         src = isodd(mask >> (w - 1)) ? w : first
         x = W.slots[src].x̂
         for j in eachindex(x)
             raw_x[w, j] = real(x[j])
-            raw_x[BATCH_W + w, j] = imag(x[j])
+            raw_x[_width(W) + w, j] = imag(x[j])
         end
     end
 end
@@ -33,7 +33,7 @@ end
     mx = 0.0
     @inbounds for p = Int(W.jac_row_ptr[i]):(Int(W.jac_row_ptr[i + 1]) - 1)
         k = Int(W.jac_slot_idx[p])
-        re, im = raw_t[w, k], raw_t[BATCH_W + w, k]
+        re, im = raw_t[w, k], raw_t[_width(W) + w, k]
         isfinite(re) && isfinite(im) || return (false, 0.0)
         a = _batch_jac_abs(re, im) * sc[Int(W.jac_col_idx[p])]
         a > mx && (mx = a)
@@ -46,7 +46,7 @@ end
 function _regular_condition_mask!(Ew, W, pending, lo, m)
     n = W.n
     F_int = W.F_int::ModelKit.InterpretedSystem
-    jac8 = ModelKit.tapes(F_int.cache, Vector{ModelKit.ComplexVec8}).jac
+    jac8 = ModelKit.tapes(F_int.cache, typeof(W.x8)).jac
     slots = W.slots
     row_ptr, col_idx = W.jac_row_ptr, W.jac_col_idx
     mask = (1 << m) - 1
@@ -76,7 +76,7 @@ function _regular_condition_mask!(Ew, W, pending, lo, m)
         sc = slots[w].M
         mref = slots[w].w
         inv_row = slots[w].inv_w
-        wi = BATCH_W + w
+        wi = _width(W) + w
         ref_ok = ((ref_ok_mask >> (w - 1)) & 1) != 0
         ok_eq = true
         for i = 1:n
@@ -110,14 +110,14 @@ function _regular_condition_mask!(Ew, W, pending, lo, m)
         W.s_buf[w] = maximum(col_sum)
         ok_eq && (eq_ok_mask |= 1 << (w - 1))
     end
-    if m < BATCH_W
-        @inbounds for w = (m + 1):BATCH_W
-            wi = BATCH_W + w
+    if m < _width(W)
+        @inbounds for w = (m + 1):_width(W)
+            wi = _width(W) + w
             for i = 1:n
                 for p = Int(row_ptr[i]):(Int(row_ptr[i + 1]) - 1)
                     c = Int(col_idx[p])
                     raw_U[w, i, c]  = raw_U[1, i, c]
-                    raw_U[wi, i, c] = raw_U[BATCH_W + 1, i, c]
+                    raw_U[wi, i, c] = raw_U[_width(W) + 1, i, c]
                 end
             end
         end
@@ -159,7 +159,7 @@ function _regular_newton_batch!(W, opts, B, mask, m)
             for i = 1:W.n
                 ui = ComplexF64(B.u[i])
                 raw_u[w, i] = real(ui)
-                raw_u[BATCH_W + w, i] = imag(ui)
+                raw_u[_width(W) + w, i] = imag(ui)
             end
         end
     end
@@ -170,7 +170,7 @@ function _regular_newton_batch!(W, opts, B, mask, m)
         isodd(mask >> (w - 1)) || continue
         Δx = W.slots[w].Δx
         for j in eachindex(Δx)
-            Δx[j] = ComplexF64(raw_dx[w, j], raw_dx[BATCH_W + w, j])
+            Δx[j] = ComplexF64(raw_dx[w, j], raw_dx[_width(W) + w, j])
         end
     end
     mask
@@ -179,11 +179,11 @@ end
 # Accept only lanes that pass the first perturbation. All other lanes go
 # through the full scalar check, including smaller perturbations.
 @noinline function _batch_regular_mask!(Ew::Endgame, W::BatchWorkspace,
-        pending::Vector{Tuple{Int,PathResult,Float64}}, lo::Int, m::Int)
+        pending::Vector{Tuple{Int,TrackerResult,Float64}}, lo::Int, m::Int)
     m == 0 && return 0
     _, q_t = target_system_and_params(Ew.homotopy)
     @inbounds for j in eachindex(W.p8)
-        W.p8[j] = ModelKit.ComplexVec8(ComplexF64(q_t[j]))
+        W.p8[j] = eltype(W.p8)(ComplexF64(q_t[j]))
     end
     mask = _regular_condition_mask!(Ew, W, pending, lo, m)
     mask == 0 && return 0

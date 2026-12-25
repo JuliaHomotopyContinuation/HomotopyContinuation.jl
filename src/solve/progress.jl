@@ -1,15 +1,14 @@
 # Solver observers share the terminal renderer with numerical decomposition.
 # Only the outermost call emits start/finish events. Worker tasks receive a
 # counter explicitly because Julia task-local storage is not inherited.
-function _finish_solver_progress(R::SolveResult)
+function _finish_solver_progress(R::Result)
     cert = R.certification
-    recs = R.records
+    c = _result_counts(R)
     _progress(:finish; status = is_complete(R) ? :complete : :incomplete,
-        paths = length(recs), regular = nregular(R), singular = nsingular(R),
-        real_regular = count(r -> is_success(r) && is_real(r), recs),
-        real_singular = count(r -> is_singular(r) && is_real(r), recs),
+        paths = length(R.records), regular = c.nonsingular, singular = c.singular,
+        real_regular = c.real_nonsingular, real_singular = c.real_singular,
         infinite = nat_infinity(R), failed = nfailed(R), excess = nexcess_solutions(R),
-        distinct = length(solutions(R)), retracked = sum(R.retracked),
+        distinct = c.nonsingular, retracked = sum(R.retracked),
         conflicts = length(R.conflicts), unsure = length(R.unsure), unconfirmed = nunconfirmed(R),
         ncertified = isnothing(cert) ? nothing : ncertified(cert),
         certified = isnothing(cert) ? nothing : ndistinct_certified(cert))
@@ -18,6 +17,7 @@ end
 
 function _finish_solver_progress(C::CertificationResult)
     _progress(:finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
+        nonreal = ncomplex_certified(C), distinct_nonreal = ndistinct_complex_certified(C),
         failed = length(C.certificates) - ncertified(C), distinct = ndistinct_certified(C),
         distinct_real = ndistinct_real_certified(C), undecided = length(C.undecided),
         spilled = 0, file_bytes = 0)
@@ -26,8 +26,9 @@ end
 
 function _finish_solver_progress(C::CertificationSummary)
     _progress(:finish; status = :finished, certified = C.certified, real = C.real,
+        nonreal = C.nonreal, distinct_nonreal = C.distinct_nonreal,
         failed = C.failed, distinct = C.distinct, distinct_real = C.distinct_real,
-        undecided = Int(C.undecided), spilled = C.spilled, file_bytes = C.file_bytes)
+        undecided = C.undecided, spilled = C.spilled, file_bytes = C.file_bytes)
     C
 end
 
@@ -63,7 +64,8 @@ end
 
 function _path_progress(stage, total)
     observer = _observer()
-    (isnothing(observer) || observer.mode === :monodromy || total <= 1 ||
+    (isnothing(observer) || observer.mode === :monodromy ||
+        (total <= 1 && stage !== :base_fiber) ||
         (stage === :certification && observer.mode !== :solve) ||
         observer.estimate.scope === :leg) && return nothing
     _PathProgress(observer, stage, total, Threads.Atomic{Int}(0), ReentrantLock(), Ref(0),
@@ -78,7 +80,7 @@ Base.@nospecializeinfer @noinline function _advance_paths_active!(c::_PathProgre
     n > 0 || return
     old = Threads.atomic_add!(c.done, n)
     # Bound callback volume and serialize observations in completion order.
-    step = max(1, cld(c.total, 500))
+    step = _progress_stride(c.total)
     div(old, step) == div(old+n, step) && return
     trylock(c.lock) || return
     try
@@ -215,7 +217,7 @@ function _update_solver_panel!(p, e, width)
                 p.counts[key] = getfield(e.counts, key)
             end
             haskey(e.counts, :iterator) && (p.counts[:iterator] = Int(e.counts.iterator))
-            for key in (:distinct, :distinct_real, :spilled, :file_bytes)
+            for key in (:nonreal_certified, :distinct, :distinct_real, :distinct_nonreal, :spilled, :file_bytes)
                 haskey(e.counts, key) && (p.counts[key] = getfield(e.counts, key))
             end
         end
@@ -226,7 +228,7 @@ function _update_solver_panel!(p, e, width)
         isempty(p.homotopy) && (p.homotopy = _label(e.graph))
         p.saved, p.reused = e.saved, Int(e.reused)
         return first(_monodromy_head(p, e)) * "   " *
-            join((a * ": " * b for (a, b) in _monodromy_values(p)), "   ")
+            _progress_log(_monodromy_values(p))
     elseif k === :retry
         p.retries += 1
         return "Retry: " * _label(e.action)
@@ -235,9 +237,9 @@ function _update_solver_panel!(p, e, width)
         p.final = e
         if p.mode === :monodromy
             return first(_monodromy_head(p, e)) * "   " *
-                join((a * ": " * b for (a, b) in _monodromy_values(p)), "   ")
+                _progress_log(_monodromy_values(p))
         end
-        return join((a * ": " * b for (a, b) in _solver_values(p)), "   ")
+        return _progress_log(_solver_values(p))
     end
     ""
 end
@@ -252,7 +254,7 @@ function _phase_description(p)
         get(p.counts, :iterator, 0) == 1 && return "Certifying iterator:"
         return "Certifying $n $(_plural("solution", n))..."
     end
-    p.phase === :parameters && return "Solving for $n parameters..."
+    p.phase === :parameters && return "Solving for $n $(_plural("parameter set", n))..."
     p.phase === :none && return _certify_only(p) ? "Certifying..." : "Preparing..."
     uppercasefirst(_label(p.phase)) * " $n..."
 end
@@ -269,23 +271,34 @@ function _solver_values(p)
         failed = f === nothing ? _count(p, :failed) : f.failed
         distinct = f === nothing ? get(p.counts, :distinct, nothing) : f.distinct
         distinct_real = f === nothing ? get(p.counts, :distinct_real, 0) : f.distinct_real
-        if get(p.counts, :iterator, 0) == 1
+        iterator = get(p.counts, :iterator, 0) == 1
+        if iterator
             push!(vals, "Phase" => (f === nothing ? (p.done < p.total ? "Track paths and certify" :
                 "Check distinctness") : "Finished"))
             push!(vals, "Total # paths tracked" => string(p.done))
-            push!(vals, "Start iterator length" => string(p.total))
-            push!(vals, "Individual certified (real/complex)" => "$c ($r/$(c - r))")
-            push!(vals, "Not certified" => string(failed))
-            distinct === nothing ||
-                push!(vals, "Total distinct (real/complex)" => "$distinct ($distinct_real/$(distinct - distinct_real))")
+            push!(vals, "Selected paths" => string(p.total))
         else
             push!(vals, "# processed" => string(f === nothing ? p.done : c + failed))
+        end
+        # Only report a nonreal count when the certifier supplied it.
+        nr = f === nothing ? get(p.counts, :nonreal_certified, nothing) : f.nonreal
+        if isnothing(nr)
             push!(vals, "# certified (real)" => "$c ($r)")
-            distinct === nothing || push!(vals, "# distinct (real)" => "$distinct ($distinct_real)")
+        else
+            push!(vals, "# certified" => "$c " * _reality_counts(c, r, nr))
+        end
+        iterator && push!(vals, "Not certified" => string(failed))
+        if !isnothing(distinct)
+            dn = f === nothing ? get(p.counts, :distinct_nonreal, nothing) : f.distinct_nonreal
+            label = f !== nothing && f.undecided > 0 ? "# distinct (at most)" : "# distinct"
+            proof = isnothing(dn) ? "($distinct_real real)" : _reality_counts(distinct, distinct_real, dn)
+            push!(vals, label => "$distinct $proof")
         end
         # Information that v2 did not have.
         if f !== nothing && f.undecided > 0
-            push!(vals, "# undecided pairs" => string(f.undecided))
+            # A streaming summary retains the verdict, not the list of pairs.
+            push!(vals, f.undecided isa Bool ? ("Distinctness" => "not proven") :
+                ("# undecided pairs" => string(f.undecided)))
         end
         spilled = f === nothing ? get(p.counts, :spilled, 0) : f.spilled
         if spilled > 0
@@ -293,9 +306,9 @@ function _solver_values(p)
             push!(vals, "Certificates moved to disk" => "$spilled ($(Base.format_bytes(bytes)))")
         end
     elseif p.phase === :parameters || (f !== nothing && haskey(f, :outputs))
-        push!(vals, "# parameters solved" => string(f === nothing ? p.done : p.total))
+        push!(vals, "# parameter sets solved" => string(f === nothing ? p.done : p.total))
         push!(vals, "# paths tracked" => string(_count(p, :paths)))
-        _count(p, :results) > 0 && push!(vals, "# results" => string(_count(p, :results)))
+        _count(p, :results) > 0 && push!(vals, "# solutions" => string(_count(p, :results)))
     else
         regular = f === nothing ? _count(p, :regular) : f.regular
         real_regular = f === nothing ? _count(p, :real_regular) : f.real_regular
@@ -311,6 +324,7 @@ function _solver_values(p)
         elseif p.phase === :certification
             push!(vals, "# certified" => string(_count(p, :certified)))
         end
+        f !== nothing && f.unsure > 0 && push!(vals, "# unsure endpoints" => string(f.unsure))
         f !== nothing && f.failed > 0 && push!(vals, "# failed paths" => string(f.failed))
     end
     _extra_values!(vals, p)
@@ -352,23 +366,14 @@ function _solver_lines!(add, p, e, width)
     if p.mode === :monodromy
         label, timing = _monodromy_head(p, e)
         add(label * "    " * timing, final ? "32" : "1")
-        foreach(l -> add(l), _label_value_lines(_monodromy_values(p)))
+        _progress_values!(add, _monodromy_values(p))
         if final && p.final.status in (:invalid_start, :failed)
             add("No valid start solution", "1;33")
         end
         return
     end
-    desc = _phase_description(p)
-    done = final ? p.total : p.done
-    bar = ""
-    if p.total > 0
-        bar = "  " * _meter(done, p.total, max(6, width - textwidth(desc) - 30)) *
-            "  " * string(_progress_units(done, p.total, 100)) * "%"
-    end
-    finished = final || (p.total > 0 && done >= p.total)
-    timing = _v2_timing(e, e.elapsed - p.phase_start; finished)
-    add(desc * bar * "  " * timing, final ? "32" : "1")
-    foreach(l -> add(l), _label_value_lines(_solver_values(p)))
+    _progress_meter!(add, p, e, width, _phase_description(p))
+    _progress_values!(add, _solver_values(p))
     f = p.final
     if f !== nothing && haskey(f, :status) && f.status === :incomplete
         add("The result is incomplete, see is_complete and path_results", "33")

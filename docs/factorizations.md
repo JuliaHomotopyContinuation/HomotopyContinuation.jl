@@ -43,9 +43,8 @@ M = monodromy_solve(F, [1, 1], [1, 1]; options, workers = 2,
 ```
 
 The reusable `Solver(H; options)` also accepts these options.
-For the compatibility interface, use
-`tracker_options = (; factorization = DenseTag())` on `solve` or
-`monodromy_solve`.
+Both `solve` and `monodromy_solve` also accept the named tuple
+`tracker_options = (; factorization = DenseTag())`.
 
 ## Workspace and matrix operations
 

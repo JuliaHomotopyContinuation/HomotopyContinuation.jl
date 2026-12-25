@@ -9,8 +9,8 @@ _reflect_box(::Nothing) = nothing
     B
 end
 
-function _reflected_certificate(c::Certificate, x)
-    Certificate(0, c.certified, c.real, c.precision, x,
+function _reflected_certificate(c::SolutionCertificate, x)
+    SolutionCertificate(0, c.certified, c.real, c.precision, x,
         _reflect_box.(c.enclosure), _reflect_box.(c.uniqueness),
         _reflect_box(c.arb_enclosure), _reflect_box(c.arb_uniqueness))
 end

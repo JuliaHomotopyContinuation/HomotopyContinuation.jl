@@ -39,3 +39,6 @@ benchmarks/hc/Manifest.toml
 
 # Local arXiv paper corpus (PDFs and citation catalogs)
 papers/
+
+# Jupyter saves local copies of the examples.
+.ipynb_checkpoints/

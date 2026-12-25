@@ -1,3 +1,4 @@
+using HomotopyContinuation: set_scale!
 # Find out whether a wrong assignment is already present at the endgame boundary.
 include("compare.jl")
 

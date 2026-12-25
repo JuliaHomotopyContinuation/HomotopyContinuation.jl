@@ -1,4 +1,4 @@
-export ParameterHomotopy
+export ParameterHomotopy, parameter_homotopy
 
 """
     ParameterHomotopy(F, p, q; path = :linear, bend = 0.0)
@@ -30,7 +30,9 @@ struct ParameterHomotopy{S} <: AbstractSolverHomotopy
     geo::BitVector
     version::Base.RefValue{Int}
 end
-function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector; path::Symbol = :linear, bend::Real = 0.0)
+function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
+        path::Symbol = :linear, bend::Real = 0.0, compile = nothing)
+    isnothing(compile) || _legacy_compile(compile, :ParameterHomotopy)
     F isa ModelKit.System && return ParameterHomotopy(ModelKit.InterpretedSystem(F), p, q; path, bend)
     length(p) == length(q) || throw(DimensionMismatch("parameter vector lengths differ"))
     F isa ModelKit.InterpretedSystem &&
@@ -521,7 +523,7 @@ function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
         return v
     end
     if H.path === :geometric
-        Base.inferencebarrier(_eval_geo_params_ext!)(v, S, H, r, L)
+        _eval_geo_params_ext!(v, S, H, r, L)
         return v
     end
     if !S.chord
@@ -768,3 +770,10 @@ end
     nothing
 end
 
+"""
+    parameter_homotopy(F::System; start_parameters, target_parameters)
+
+The [`ParameterHomotopy`](@ref) from `start_parameters` to `target_parameters`.
+"""
+parameter_homotopy(F; start_parameters::AbstractVector, target_parameters::AbstractVector) =
+    ParameterHomotopy(F, start_parameters, target_parameters)

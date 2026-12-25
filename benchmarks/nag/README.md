@@ -1,5 +1,30 @@
 # Numerical decomposition experiments
 
+Run the [NAG interface benchmark](api_sweep.jl) from the repository root.
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --threads=1 --startup-file=no --project=. benchmarks/nag/api_sweep.jl
+```
+
+The script checks each result before it reports the median time and
+allocated bytes. It omits two warm-up calls. The input order, seeds,
+and number of threads are fixed. Run the same script on both revisions
+on an idle machine. A timing difference alone does not establish that
+the solvers did the same work.
+
+Run the same two decompositions and the intersection of two witness sets
+on v2.24.1 and v3 with [shared_factors.jl](shared_factors.jl).
+The command below uses six seeds. To test v2, change `--project=.` to
+the path of an environment with v2.24.1.
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --threads=1 --startup-file=no --project=. benchmarks/nag/shared_factors.jl 17 0 1 18 19 20
+```
+
+The script checks dimensions, degrees, component status and residuals.
+It reports the median of 11 calls after two warmup calls. It excludes
+the construction of the two input witness sets and the result checks.
+
 See the [paper survey](literature/README.md) for 114 systems, the test commands
 and the [results for each system](results/literature.tsv).
 The [large-system runs](literature/large.md) cover the six systems above
@@ -259,3 +284,23 @@ and six times with two points. The separate verification rejected each
 partial result. For all 20 seeds, partitioning the supplied three points
 gave one group that passed the trace test. Only the experiment and the
 regression test use the larger limit. The solver default remains 5.
+
+## Membership in a witness set
+
+Run [membership.jl](membership.jl) with Julia 1.13 and each project in turn.
+
+```sh
+julia --startup-file=no --threads=1 --project=. benchmarks/nag/membership.jl > v3.tsv
+julia --startup-file=no --threads=1 --project=/path/to/v2.24.1 benchmarks/nag/membership.jl > v2.tsv
+```
+
+Each row gives the time and memory for 64 queries. The script checks
+every answer in input order. It runs each batch three times before it
+records 15 measurements. Compare the median time for each case and mode.
+Check that the compilation time is zero.
+
+The first case uses 64 different points on the parabola. None are on
+the witness slice. The other cases include points off the equations,
+known witnesses and points on a different component of the same system.
+Compare `two_parabolas` and `expanded` to see the cost of path tracking
+when the equations do not give explicit factors.

@@ -3,6 +3,37 @@ struct OpaqueSystem{S}
     F::S
 end
 
+@testset "Target parameters without a starting parameter vector" begin
+    @var x y a b c
+    F = System([x^2 + y^2 - 1, a*x + b*y + c]; parameters = [a, b, c])
+    start = [-0.6-0.8im, -1.2+0.4im]
+    opts = (; seed = 41, show_progress = false)
+    R = solve(F, start; target_parameters = [1, 2, 3], opts...)
+    @test nsolutions(R) == 2
+    @test all(q -> norm(F(q, [1, 2, 3]), Inf) < 1e-10, solutions(R))
+    @test verify_solution_completeness(F, solutions(R), [1, 2, 3]) === true
+
+    A = System([x^2 - a], [x], [a])
+    it = solve(InterpretedSystem(A), [[2.0]]; target_parameters = [4.0], iterator_only = true, opts...)
+    @test sort(only.(collect(real_solutions(it)))) ≈ [-2, 2]
+    @test only(solutions(solve(A, [1.0]; p₁ = [1.0], target_parameters = [4.0], opts...))) ≈ [2]
+    @test_throws ArgumentError solve(A, [1.0]; start_parameters = [1.0], opts...)
+    @test_throws ArgumentError solve(System([x^2 - 4]), [2.0]; target_parameters = [4.0], opts...)
+end
+
+@testset "Parameter homotopies need enough equations in each coordinate system" begin
+    @var x y z u v a b
+    opts = (; p₁ = [1, 0], p₀ = [2, 4], show_progress = false)
+    F = System([x^2 - a], [x, y], [a, b])
+    @test_throws FiniteException(1) solve(F, [[1, 1]]; opts...)
+    P = System([x*y + (b-a)*z^2], [x, y, z], [a, b])
+    @test_throws FiniteException(1) solve(P, [[1, 1, 1]]; opts...)
+    @test_throws FiniteException(2) solve(P, [[1, 1, 1]]; projective = false, opts...)
+    M = System([x*y - a*u*v]; parameters = [a,b], variable_groups = [[x,u], [y,v]])
+    @test_throws FiniteException(1) solve(M, [[1, 1, 1, 1]]; opts...)
+    @test_throws FiniteException(1) total_degree(System([x^2 + y^2 - z^2], [x, y, z]))
+end
+
 @testset "boundary finish preserves sheet order" begin
     # ±A/D² never meet on the real path. Both have zero first three derivatives
     # at p=0, but each reaches its opposite at p=1/2 and p=1. A half-chord from
@@ -142,7 +173,7 @@ end
         # Griewank–Osborne: a triple root at 0 (one cycle of winding number 3), 3 at infinity
         H, S = td(u -> [29 // 16 * u[1]^3 - 2u[1] * u[2], u[1]^2 - u[2]], [3, 2])
         R = solve(H, S; endgame = EndgameOptions())
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (0, 3, 3, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (0, 3, 3, 0)
         @test length(R.clusters) == 1
         @test R.clusters[1].multiplicity == 3 && R.clusters[1].windings == [3, 3, 3]
         @test R.clusters[1].consistent && R.clusters[1].isolated === true
@@ -153,7 +184,7 @@ end
         # (#574): the 3 singular paths form a complete 3-cycle, the 4th path is regular
         H, S = td(u -> [u[1]^3 * (u[1] - 0.01)], [4])
         R = solve(H, S)
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (1, 3, 0, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (1, 3, 0, 0)
         @test length(R.clusters) == 1 && R.clusters[1].windings == [3, 3, 3]
         @test is_complete(R) && abs(only(only(solutions(R))) - 0.01) < 1e-12
         # stress test sparse6: 8 regular, 10 at infinity. The confirmation of diverging
@@ -172,7 +203,7 @@ end
             (-1.3504535606020072 + 0.0732522567310765im) * u[1]^2 +
             (0.17302006113631987 - 0.9041354372078858im) * u[1]], [2, 3, 3])
         R = solve(H, S)
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (8, 0, 10, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (8, 0, 10, 0)
         @test is_complete(R)
         # parameters that change by up to 1e30 relative to their targets: solve runs through
         # a generic intermediate point (normalize), with the same records and counts
@@ -212,7 +243,7 @@ end
         H, S = td(u -> [2.3u[1]^2 + 1.2u[2]^2 + 3u[1] - 2u[2] + 3,
             2.3u[1]^2 + 1.2u[2]^2 + 5u[1] + 2u[2] - 5], [2, 2])
         R = solve(H, S; endgame = EndgameOptions(), expected = 2, certify = :mild)
-        @test (nregular(R), nsingular(R), nat_infinity(R), nfailed(R)) == (2, 0, 2, 0)
+        @test (nregular(R), nsingular(R; counting_multiplicities = true), nat_infinity(R), nfailed(R)) == (2, 0, 2, 0)
         @test is_complete(R)
         @test ndistinct_certified(R.certification) == 2
         # Valuation-guided projective chart + Krawczyk boundary proof certifies both
@@ -429,7 +460,7 @@ end
 
     # Post-deflation cluster merge: two pre-deflation split clusters near triple root (0,0)
     Ego = Endgame(Hgo, Sgo)
-    recs_go = [PathRecord(i, :singular, ComplexF64[0, 0], 0, PathResult[], :none, :singular, 3,
+    recs_go = [PathResult(i, :singular, ComplexF64[0, 0], 0, TrackerResult[], :none, :singular, 3,
         i <= 2 ? 1 : 2, nothing) for i = 1:3]
     split_cl = [
         SingularCluster([1, 2], ComplexF64[2e-4, 1e-5], 2, [3, 3], false, nothing),
@@ -448,7 +479,7 @@ end
         [su, sv], [sp]))
     E_semi = Endgame(ParameterHomotopy(F_semi, ComplexF64[1.0], ComplexF64[0.0]),
         [ComplexF64[1.0, 0.0]])
-    recs_semi = [PathRecord(1, :singular, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 0, PathResult[],
+    recs_semi = [PathResult(1, :singular, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 0, TrackerResult[],
         :none, :singular, 2, 1, nothing)]
     cl_semi = [SingularCluster([1], ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 1, [2], false, nothing)]
     out_semi = HomotopyContinuation.deflate_clusters!(cl_semi, recs_semi, E_semi, 1e-4)
@@ -943,7 +974,7 @@ end
     p0_snap, pa_snap = copy(H_orig.p), copy(H_orig.q)
     R_oneshot = solve(H_orig, starts8; targets = :isolated, certify = :mild, verify = :all, workers = 1)
     S_reuse = Solver(H_orig; targets = :isolated, certify = :mild, verify = :all, workers = 1)
-    @test occursin("Solver(3×3", repr(S_reuse))
+    @test occursin("Solver(3 equations in 3 variables", repr(S_reuse))
     R_reuse = solve(S_reuse, starts8)
     @test is_complete(R_reuse) && ndistinct_certified(R_reuse.certification) == 8
     @test all(i -> R_reuse.records[i].x == R_oneshot.records[i].x, 1:8)

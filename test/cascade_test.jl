@@ -18,7 +18,7 @@ end
 @testset "Intersection, deflation and real samples" begin
     @var x y
     X = witness_set(System([x^2+y^2-1], [x,y]); dim = 1)
-    Y = witness_set(System([y], [x,y]); dim = 1)
+    Y = witness_set(System([y], [x,y]); dim = 1, projective = false)
     D = diagonal_intersection(X,Y)
     @test degree(only(D.sets)) == 2
     @test all(p -> abs(p[2]) < 1e-10, only(D.sets).points)
@@ -59,7 +59,7 @@ end
 @testset "Shared factors and components in the local catalog" begin
     planes, adjacent, svw = example.(catalog_examples)
     for method in (:slices, :regeneration, :u_regeneration)
-        opts = (; method, seed = 17, checkpoints = MemoryCheckpoints())
+        opts = (; method, seed = 17, projective = false, checkpoints = MemoryCheckpoints())
         P = nid(planes; opts...)
         @test [(dim(W), degree(W)) for W in components(P)] == [(2,1), (2,1)]
         @test count(W -> norm(only(W.points)[1:2]) < 1e-8, P.components) == 1

@@ -33,6 +33,21 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test r_rc_miss.in_closure === true && r_rc_miss.in_image === false
         @test membership(PW_rc, [2.0, 2.0]; mode = :auto, seed = 9) === :nonmember
         @test membership([2.0, 2.0], PW_rc; mode = :closure, seed = 9) === false
+        queries = [[-1.0, 0.0], [1.0, 0.0], [2.0, 2.0], [-1.0, 0.0]]
+        for mode in (:closure, :image, :auto)
+            expected = [membership(q, PW_rc; mode, seed = 8) for q in queries]
+            @test isequal(membership(queries, PW_rc; mode, seed = 8), expected)
+        end
+
+        # Random row combinations must consume the same draws for each query.
+        W_over = witness_set(System([y-x^2, z-y^2, z-x^4], [x, y, z]); dim = 1, seed = 25)
+        PW_over = pseudo_witness_set(W_over, [x, y]; seed = 26)
+        mixed = [[0.25, 0.0625], [0.5, 1.25], [-0.5, 0.25], [0.25, 0.0625]]
+        @test membership(mixed, PW_over; seed = 31) == [true, false, true, true]
+        before = HomotopyContinuation._BLAS_GUARD_COUNT[]
+        @test_throws DimensionMismatch membership([mixed[1], [1.0]], PW_over)
+        @test HomotopyContinuation._BLAS_GUARD_COUNT[] == before
+        @test all(membership(repeat(image_points(PW_over), 2), PW_over))
 
         # 3. Singular & branch point membership (NO false negatives unlike M2 isOnImage!)
         # (a) Cuspidal cubic t -> (t^2, t^3): smooth, cusp (0,0), off-curve

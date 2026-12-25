@@ -362,18 +362,19 @@ end
 
 Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSet,
     x::Vector{ComplexF64}, seed::UInt64, alternate::Bool, workers::Int,
-    @nospecialize(checkpoints), checkpoint_revision::Int)
+    @nospecialize(checkpoints), checkpoint_revision::Int, tol::Float64 = 1e-8,
+    @nospecialize(intrinsic = :auto))
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     square = _witness_square(W.support, L, isnothing(W.square))
     C = certify(isnothing(square) ? _sliced_system(W.support, L) : square, [x])
     cert = only(certificates(C))
     is_certified(cert) || return false
-    LinearAlgebra.norm(cert.solution - x, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(x, Inf)) ||
+    LinearAlgebra.norm(cert.solution - x, Inf) <= tol * max(1, LinearAlgebra.norm(x, Inf)) ||
         return false
     tracking = W.support
-    intrinsic = alternate ? true : :auto
-    if alternate && length(tracking) > codim(W)
-        rows = _square_rows(tracking, codim(W), Random.Xoshiro(seed))
+    alternate && (intrinsic = true)
+    if alternate && length(tracking) > dim(W.slice)
+        rows = _square_rows(tracking, dim(W.slice), Random.Xoshiro(seed))
         tracking = System(rows, variables(tracking))
         C = certify(_sliced_system(tracking, L), [cert.solution])
         ncertified(C) == 1 || return false
@@ -382,7 +383,7 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
         tracking === W.support ? square : nothing)
     r = only(_transport_records_impl(start, W.slice, seed, workers, checkpoints,
         checkpoint_revision, intrinsic))
-    is_success(r) && r.reverse === :ok || return false
+    is_nonsingular(r) && r.reverse === :ok || return false
     p = r.x
     q = argmin(y -> LinearAlgebra.norm(p - y, Inf), W.points)
     LinearAlgebra.norm(p - q, Inf) <= 1e-8 * max(1, LinearAlgebra.norm(q, Inf)) || return false
@@ -406,8 +407,8 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
     for square in (false, true)
         V = W
         if square
-            length(W.support) > codim(W) || break
-            rows = _square_rows(W.support, codim(W), Random.Xoshiro(seed))
+            length(W.support) > dim(W.slice) || break
+            rows = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
             F = System(rows, variables(W.support))
             C = certify(_sliced_system(F, W.slice), W.points; workers = 1)
             ndistinct_certified(C) == degree(W) && distinctness_proven(C) || break
@@ -419,7 +420,7 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
                 (r.endgame.confirmation in (:singular_verified, :success) ||
                  (r.status === :singular && r.endgame.confirmation === :none &&
                   isfinite(r.endgame.accuracy) && r.endgame.accuracy <= 1e-8))
-            (is_success(r) || verified) && _on_system(full, r.x; tol = 1e-10) || continue
+            (is_nonsingular(r) || verified) && _on_system(full, r.x; tol = 1e-10) || continue
             LinearAlgebra.norm(r.x - x, Inf) <= 1e-9 * max(1, LinearAlgebra.norm(x, Inf)) &&
                 return true
         end
@@ -521,7 +522,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
     coverage = all(_resolved_path, statuses) ? :numerical : :partial
     result = WitnessSet[]
     isempty(W.points) || push!(result, WitnessSet(sys, support, L, W.points, W.certification,
-        coverage, W.trace_status, W.square))
+        coverage, W.trace_status, W.square, W.records))
     for group in groups
         push!(result, _checked_set(sys, group.tracking, L, group.points; coverage, workers))
     end

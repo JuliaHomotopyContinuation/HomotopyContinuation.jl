@@ -342,6 +342,47 @@ end
     end
 end
 
+@testset "Certificate display and saved report" begin
+    @var x y
+    F = System([x^2 + 1, y - 2], [x, y])
+    C = certify(F, [[im, 2.0], [0.0, 2.0]]; progress = false)
+    c, failed = certificates(C)
+    header, data = split(repr("text/plain", c), "\n\n"; limit = 2)
+    @test startswith(header, "Certificate 1   ·   Certified nonreal root")
+    @test occursin("2 coordinates", header) && occursin("53 bits of precision", header)
+    @test occursin("before the Krawczyk step   $(maximum(d.r for d in c.uniqueness))", header)
+    @test occursin("after the Krawczyk step    $(maximum(d.r for d in c.enclosure))", header)
+    @test startswith(data, "solution_candidate = [")
+    @test occursin("certified_solution_interval_after_krawczyk = [", data)
+    text = repr("text/plain", failed)
+    @test startswith(text, "Certificate 2   ·   Not certified")
+    @test !occursin("precision", text) && !occursin("radius", text)
+    near = certify(System([x^2 + 1e-16im * x - 1]), [[1.0]]; progress = false)
+    @test occursin("Certified root (reality undecided)", repr("text/plain", only(certificates(near))))
+
+    mktempdir() do dir
+        report = read(save(joinpath(dir, "report.txt"), C), String)
+        @test occursin("## Certificates\nSolutionCertificate:\nsolution_candidate = [", report)
+        @test occursin("precision = 53\nis_real = false\nindex = 1", report)
+        @test occursin("is_certified = false\nindex = 2\n\n## Classes", report)
+        @test !occursin("Largest radius", report)
+
+        # A long interactive preview must not truncate the saved proof regions.
+        @var z[1:17]
+        large = certify(System([v - im for v in z], z), [fill(im, 17)]; progress = false)
+        cert = only(certificates(large))
+        preview = repr("text/plain", cert)
+        @test occursin("17 coordinates", preview) && occursin("14 more", preview)
+        @test occursin(":limit => false", preview)
+        @test !occursin("certified_solution_interval", preview)
+        full = repr("text/plain", cert; context = :limit => false)
+        @test count(" ± ", full) == 34
+        saved = read(save(joinpath(dir, "large.txt"), large), String)
+        @test count(" ± ", saved) == 34
+        @test !occursin("…", saved)
+    end
+end
+
 @testset "Mixed Arb test after a chord inverse update" begin
     # The first Newton step goes from 1.5 to 1.25, where the inverse
     # derivative is 1. Chord iteration then stalls and changes the inverse.
@@ -353,6 +394,14 @@ end
     @test cert.precision == 128
     @test Bool(Arblib.contains(cert.arb_uniqueness[1], Arblib.Acb(1)))
     @test Bool(Arblib.contains(cert.arb_enclosure[1], Arblib.Acb(1)))
+    header = first(split(repr("text/plain", cert), "\n\n"))
+    @test startswith(header, "Certificate 1   ·   Certified real root")
+    @test occursin("128 bits of precision", header)
+    for (box, stage) in ((cert.arb_uniqueness, "before"), (cert.arb_enclosure, "after"))
+        r = max(Arblib.radref(Arblib.realref(box[1])), Arblib.radref(Arblib.imagref(box[1])))
+        @test occursin("Largest component radius $stage", header)
+        @test occursin(string(r), header)
+    end
 end
 
 @testset "Keep the Arb inverse when the chord update fails" begin

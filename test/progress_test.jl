@@ -8,7 +8,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         events = NamedTuple[]
         observe(e) = push!(events, e)
         checkpoints = MemoryCheckpoints()
-        D = nid(F; seed = 17, progress = observe, checkpoints, batch_size = 2)
+        # Slice events report dimensions. Regeneration events report equation indices.
+        opts = (; method = :slices, seed = 17, progress = observe, checkpoints, batch_size = 2)
+        D = nid(F; opts...)
         @test first(events).kind == :start
         @test last(events).kind == :finish && last(events).status == diagnose(D).status
         @test issorted(getproperty.(events, :elapsed))
@@ -23,12 +25,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test all(e -> isnothing(e.eta_seconds) || (isfinite(e.eta_seconds) && e.eta_seconds >= 0), events)
         @test last(events).eta_scope === :none && isnothing(last(events).eta_seconds)
         empty!(events)
-        R = nid(F; seed = 17, progress = observe, checkpoints, batch_size = 2)
-        @test [W.points for W in R.components] == [W.points for W in D.components]
+        R = nid(F; opts...)
+        @test solutions.(components(R)) == solutions.(components(D))
         @test any(e -> e.kind === :checkpoint && e.source === :reused, events)
         @test any(e -> e.kind === :loop && e.resumed, events)
         @test HomotopyContinuation._observer() === nothing
-        @test_throws ArgumentError nid(F; progress = observe, max_paths = 1)
+        @test_throws ArgumentError nid(F; opts..., max_paths = 1)
         @test last(events).kind == :stopped
         @test HomotopyContinuation._observer() === nothing
         @test_throws ArgumentError nid(F; progress = :bad)
@@ -39,11 +41,13 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             io = IOBuffer()
             nid(F; method, order = [2,1], progress = io, seed = 17)
             log = String(take!(io))
-            @test occursin("Layer 1/2   Equation 2   degree 3", log)
-            @test occursin("Layer 2/2   Equation 1   degree 3", log)
-            @test occursin("Partition", log) && occursin("trace passed", log)
+            @test occursin("Intersect with hypersurface: 1 / 2 (equation 2, degree 3)", log)
+            @test occursin("Intersect with hypersurface: 2 / 2 (equation 1, degree 3)", log)
+            @test occursin("Decomposing witness set: 1/2 (dimension 1, 2 points)", log)
+            @test occursin("Degrees of components of dim. 1: 2 (trace test passed)", log)
+            @test occursin("Status: done   3 witness points   2 components", log)
             @test !occursin('\e', log) && !occursin('\r', log)
-            method === :u_regeneration && @test occursin("leg 3/3", log)
+            method === :u_regeneration && @test occursin("Track paths (segment 3/3): 1 / 1", log)
         end
     end
     @testset "Live display and redirected output" begin
@@ -55,14 +59,30 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             frames = String(take!(buf))
             @test occursin("\e[1A", frames)
             @test occursin("\e[0m", frames) == color
-            clean = replace(frames, r"\e\[[0-9;]*[AKm]|\r" => "")
-            @test all(s -> textwidth(s) < width, split(clean, '\n'))
-            width == 55 && @test occursin("Dim 1   deg 2   trace passed", clean)
-            width == 82 && @test occursin("Provisional sizes", clean)
+            clean = replace(frames, r"\e\[[0-9;]*m" => "")
+            panels = split(clean, r"(?:\e\[1A\r\e\[2K)+")
+            @test all(panel -> count(==('\n'), panel) < height, panels)
+            @test all(panel -> all(s -> textwidth(s) < width, split(panel, '\n')), panels)
+            @test endswith(first(split(last(panels), '\n')), "done")
+            if width >= 55
+                @test occursin("Status: trace test passed", clean)
+                @test occursin("Degrees of components of dim. 1: 2", last(panels))
+                @test occursin("Status: done", last(panels))
+            end
+            width == 82 && @test occursin(r"running monodromy \(\d+ loops generated, \d+ group", clean)
             @test !occursin("Group", clean) && !occursin("Order", clean)
-            @test occursin(uppercase(string(diagnose(D).status)), last(readlines(IOBuffer(clean))))
-            @test_throws ArgumentError nid(F; progress = output, max_paths = 1)
-            @test occursin("STOPPED", String(take!(buf)))
+            # Two singular endpoints of the full equations lie on the circle.
+            report = diagnose(D)
+            @test report.status === :recovered
+            @test sum(e -> length(e.indices), report.events) == 2
+            @test all(e -> e.stage === :u_regeneration && e.leg == 2 &&
+                e.reason === :singular && e.action === :membership &&
+                e.outcome === :higher_dimensional, report.events)
+            @test degrees(D) == Dict(1 => [2], 0 => [1])
+            @test_throws ArgumentError nid(F; progress = output, seed = 17, max_paths = 1)
+            stopped = last(readlines(IOBuffer(take!(buf))))
+            @test occursin("Stopped", stopped)
+            width >= 34 && @test occursin("Stopped (ArgumentError)", stopped)
         end
         io = IOBuffer()
         @test !TerminalProgress(io).live
@@ -107,7 +127,7 @@ using Test, HomotopyContinuation
             r = solve(G; opts..., progress = observe, checkpoints)
             check_run(:solve)
             @test last(events).regular == nregular(r) == 101
-            @test last(events).certified == ndistinct_certified(r.certification)
+            @test last(events).certified == ndistinct_certified(certification(r))
             @test last(events).failed == nfailed(r)
             @test any(e -> e.kind === :checkpoint && e.source === :reused, events) == cached
             for stage in (:tracking, :endgame, :certification)
@@ -130,6 +150,45 @@ using Test, HomotopyContinuation
         solve(H, [[1.0],[-1.0]]; progress = observe)
         check_run(:solve)
         @test last(events).distinct == 2
+    end
+
+    @testset "Iterator certificates and parameter sets" begin
+        # The certified boxes meet the real axis. Neither verdict is proven.
+        near = System([x^2 + 1e-16im * x - 1], [x])
+        it = solve(near; iterator_only = true, start_system = :total_degree, seed = 17,
+            certify = :none, bitmask = BitVector([true, false]))
+        io = IOBuffer()
+        live = TerminalProgress(io; live = true, color = false, interval = 0)
+        C = certify(near, it; show_progress = live)
+        @test start_iterator_length(C) == 2 && npaths(C) == 1
+        @test ncertified(C) == 1 && nreal_certified(C) == ncomplex_certified(C) == 0
+        frames = String(take!(io))
+        @test !occursin("real/complex", frames)
+        panel = last(split(frames, " /  done"))
+        @test occursin("Selected paths: 1", panel)
+        @test occursin("# certified: 1 (0 real, 0 proven nonreal, 1 undecided)", panel)
+        @test occursin("# distinct: 1 (0 real, 0 proven nonreal, 1 undecided)", panel)
+        @test occursin("Phase time:", panel)
+
+        # A summary cannot say how many pairs overlap.
+        HomotopyContinuation._with_progress(live, :certification, F, nothing; mode = :solve) do
+            HomotopyContinuation._solve_stage(:certification, 3)
+            CertificationSummary(3, 0, 0, 3, 0, true, 0, 0)
+        end
+        panel = last(split(String(take!(io)), " /  done"))
+        @test occursin("# distinct (at most): 3", panel)
+        @test occursin("Distinctness: not proven", panel)
+        @test !occursin("# undecided pairs", panel)
+
+        # Each parameter set produces one output row and two solutions.
+        rows = solve(F, [[1.0], [-1.0]]; start_parameters = [1.0],
+            target_parameters = [4.0, 9.0], transform_parameters = q -> [q],
+            transform_result = (R, q) -> (q, nsolutions(R)), progress = live)
+        @test rows == [(4.0, 2), (9.0, 2)]
+        panel = last(split(String(take!(io)), " /  done"))
+        @test occursin("Solving for 2 parameter sets", panel)
+        @test occursin("# parameter sets solved: 2", panel)
+        @test occursin("# solutions: 4", panel)
     end
 
     @testset "Discovery graph and petal" begin
@@ -171,13 +230,18 @@ using Test, HomotopyContinuation
     end
 
     @testset "Output, error handling and cleanup" begin
-        for run in (o -> solve(G; progress = o, start_system = :total_degree, seed = 43),
-                    o -> monodromy_solve(F, [1], [1]; expected = 2, seed = 3, progress = o))
+        for (run, header, summary) in (
+            (o -> solve(G; progress = o, start_system = :total_degree, seed = 43),
+                "solve  /  preparing", "# certified (distinct): 101 (101)"),
+            (o -> monodromy_solve(F, [1], [1]; expected = 2, seed = 3, progress = o),
+                "monodromy  /  finding solutions", "certified solutions: 2"),
+        )
             io = IOBuffer()
             run(io)
             log = String(take!(io))
             @test !occursin('\e', log) && !occursin('\r', log)
-            @test occursin("COMPLETE", log) && occursin("HomotopyContinuation", log)
+            @test occursin(header, first(eachline(IOBuffer(log))))
+            @test occursin(summary, last(readlines(IOBuffer(log))))
             live = TerminalProgress(IOContext(io, :displaysize => (9, 39)); live = true, color = false, interval = 0)
             run(live)
             raw = String(take!(io))
@@ -199,7 +263,7 @@ using Test, HomotopyContinuation
         @test isnothing(HomotopyContinuation._observer())
         io = IOBuffer()
         @test_throws ArgumentError monodromy_solve(G; progress = io)
-        @test occursin("STOPPED", String(take!(io)))
+        @test occursin("Stopped (ArgumentError)", String(take!(io)))
         @test isnothing(HomotopyContinuation._observer())
     end
 end

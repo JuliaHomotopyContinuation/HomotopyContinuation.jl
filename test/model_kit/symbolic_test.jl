@@ -279,13 +279,14 @@
         @test nparameters(F) == 2
         @test variables(F) == [x, y]
         @test parameters(F) == [b, a]
+        # Earlier calls can change the order of terms in an expression.
         show_F = """
         System of length 2
          2 variables: x, y
          2 parameters: b, a
 
-         3*a + x + 5*y + x^2 + (x + y)^3
-         b + 2*x^2"""
+         $(f[1])
+         $(f[2])"""
         @test sprint(show, F) == show_F
         @test degrees(F) == [3, 2]
 
@@ -447,5 +448,108 @@ end
         M.evaluate_and_jacobian!(u1, U1, InterpretedSystem(K), v)
         M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation._quick_evaluator(K), v)
         @test u1 ≈ u2 && U1 ≈ U2
+    end
+end
+
+@testset "ModelKit displays and homotopy optimization" begin
+    @var x y t a
+    plain(obj) = sprint(show, MIME"text/plain"(), obj)
+    @test Meta.parse(repr((x^y)^2)) == :((x^y)^2)
+    @test Meta.parse(plain((x^y)^t)) == :((x^y)^t)
+    @test Meta.parse(repr(1 / (x^y)^2)) == :(1 / (x^y)^2)
+    @test repr(x^y) == "x^(y)"
+
+    b = DAGBuilder()
+    w = let_var!(b, x + y)
+    @test sprint(show, b) == "DAGBuilder with 1 definition"
+    @test occursin(string(w, " = "), plain(b))
+    H = Homotopy([w^2 + t*a*w], [x, y], t; parameters = [a], defs = b.defs)
+    Hopt = optimize(H)
+    @test Hopt([1, 2], 0.5, [4]) == H([1, 2], 0.5, [4]) == [15]
+    @test first.(definitions(Hopt)) == [w]
+    @test !applicable(support_coefficients, H)
+    @test !applicable(support_coefficients, 1)
+    G = System([w^2 + a*w, w^2 + w], [x, y], [a]; defs = b.defs)
+    Gopt = optimize(G)
+    @test Gopt([2, 3], [4]) == G([2, 3], [4]) == [45, 30]
+    @test first.(definitions(Gopt)) == [w]
+    supports, coeffs = support_coefficients(G)
+    for (i, row) in enumerate(inline_defs(G))
+        @test (supports[i], coeffs[i]) == exponents_coefficients(row, variables(G))
+    end
+
+    F = System([x - y, y^2 - 1], [x, y])
+    analysis = analyze_system(F)
+    @test occursin("2 equations in 2 variables", sprint(show, analysis))
+    @test occursin("degrees: [1, 2]", plain(analysis))
+    @test occursin("nonpolynomial", plain(analyze_system(System([x/y]))))
+    T = tear(F)
+    @test occursin("2×2 to 1×1 with 1 elimination", sprint(show, T))
+    @test occursin("Equation 1 gives", sprint(show, only(T.eliminations)))
+    @test occursin("remaining variables", plain(T))
+    M = matroid_circuit_squaring(System([x^2, y^2, x*y], [x, y]))
+    @test occursin("from 3 to 2 equations", sprint(show, M))
+    @test occursin("basis rows:", plain(M)) && occursin("excess rows:", plain(M))
+    E = DirectionalEvaluator(F; max_lanes = 3)
+    @test occursin("2 equations in 2 variables with 3 lanes", plain(E))
+    @test with_arena() do
+        startswith(sprint(show, ModelKit._current_arena()), "Temporary DAGArena")
+    end
+
+    seq = interpreter(ComplexF64, F).sequence
+    tape = ModelKit.TaylorTape{ComplexF64}(seq; nrows = 5)
+    @test occursin("through order 4 for 2 outputs", plain(tape))
+    @test occursin("mixed:", plain(ModelKit.analyze_taylor_tape(tape)))
+    @test occursin("for 2 outputs", plain(ModelKit.ArcPredictor{ComplexF64}(seq)))
+end
+
+@testset "Scratch expression storage grows without invalidating earlier terms" begin
+    function exercise_scratch(offset)
+        with_arena() do
+            @var tmpx tmpy
+            a, b = tmpx + tmpy, tmpx * tmpy
+            terms = ModelKit._node(a.id).add_terms
+            factors = ModelKit._node(b.id).mul_factors
+            initial = (copy(terms), copy(factors))
+            # Cross the first node chunk and both term pool boundaries.
+            n = ModelKit.POOL_CHUNK_SIZE ÷ 2 + 2
+            for i in 1:n
+                k = i + offset
+                tmpx + k * tmpy
+                tmpx * tmpy^k
+            end
+            stats = arena_stats()
+            stats.node_chunks > 1 && stats.add_pool_entries > ModelKit.POOL_CHUNK_SIZE &&
+                stats.mul_pool_entries > ModelKit.POOL_CHUNK_SIZE || return false
+            (terms, factors) == initial || return false
+            (ModelKit._node(a.id).add_terms, ModelKit._node(b.id).mul_factors) == initial || return false
+            with_arena() do
+                evaluate(a + b, tmpx => 2, tmpy => 3) == 11
+            end
+        end
+    end
+    before = arena_stats()
+    jobs = [Threads.@spawn exercise_scratch(i) for i in 1:2]
+    @test all(fetch.(jobs))
+    @test arena_stats() == before
+end
+
+@testset "Equivalent system rewrites keep the projective chart" begin
+    @var x y
+    original = System([x^2 - y^2], [x, y])
+    c = ComplexF64[0.125, 0.375]
+    F = HomotopyContinuation._charted_system(original, c)
+    rows = copy(expressions(F))
+    @test_throws ArgumentError push!(F, y)
+    @test_throws ArgumentError append!(F, [x, y])
+    @test expressions(F) == rows
+    for G in (copy(F), optimize(F), exact_system(F))
+        @test G !== F
+        @test G([2, 2]) == F([2, 2])
+        @test G._chart[].system == original
+        @test length(G._chart[].system) + 1 == length(G)
+        @test G._chart[].system !== F._chart[].system
+        @test G._chart[].coefficients == c
+        @test G._chart[].coefficients !== F._chart[].coefficients
     end
 end

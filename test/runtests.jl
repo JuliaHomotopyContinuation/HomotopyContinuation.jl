@@ -5,18 +5,29 @@ using HomotopyContinuation: ComplexDF64
 
 Random.seed!(0x8b868a97)
 
+const V2_SHARDS = [
+    "v2_solve" => ["v2/solve.jl", "v2/related.jl"],
+    "v2_certification" => ["v2/certification.jl"],
+    "v2_nid" => ["v2/nid.jl"],
+    "v2_bricard" => ["v2/bricard.jl"],
+    "v2_monodromy" => ["v2/monodromy.jl"],
+]
+
 const TEST_SHARDS = Pair{String,Vector{String}}[
     "model_kit" => [
         "model_kit/symbolic_test.jl",
         "model_kit/operations_test.jl",
         "model_kit/e2e_test.jl",
         "model_kit/slp_test.jl",
+        "simd_interpreter_test.jl",
     ],
     "symbolic_la" => [
         "linear_algebra_test.jl",
+        "simd_la_test.jl",
         "factorization_test.jl",
         "svd_test.jl",
         "homotopy_protocol_test.jl",
+        "simd_homotopies_test.jl",
         "symbolic_kit_integration_test.jl",
     ],
     "core_solver" => [
@@ -24,6 +35,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "regular_tracking_test.jl",
         "guarded_pade_test.jl",
         "tracking_parity_test.jl",
+        "simd_tracking_test.jl",
         "endgame_test.jl",
         "duplicates_test.jl",
         "noise_safeguards_test.jl",
@@ -54,28 +66,43 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "monodromy_failure_log_test.jl",
         "review_bugfixes_test.jl",
     ],
+    V2_SHARDS...,
     "compat_interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
         "interface_paths_test.jl",
-        "hc_compat_test.jl",
+        "api_test.jl",
+        "native_interface_test.jl",
         "hc_monodromy_test.jl",
         "hc_certification_test.jl",
+        "compatibility/surface.jl",
+        "compatibility/shared.jl",
+        "compatibility/regressions.jl",
     ],
     "certification" => [
         "certification_test.jl",
         "certified_tracking_test.jl",
+        "certified_progress_test.jl",
         "checkpoints_test.jl",
         "streaming_certification_test.jl",
         "batch_distinctness_test.jl",
         "improvements_test.jl",
     ],
     "nag_geometry" => [
+        "progress_test.jl",
+        "progress_render_test.jl",
         "geometry_test.jl",
+        "intersection_compat_test.jl",
         "component_groups_test.jl",
         "nag_verification_test.jl",
+        "regeneration_batch_test.jl",
+        "local_start_step_test.jl",
+        "tracking_precision_test.jl",
+        "endgame_reuse_test.jl",
+        "direct_composition_test.jl",
         "nag_phase3_test.jl",
         "projective_rational_test.jl",
+        "projective_retry_test.jl",
     ],
     "nag_cascade" => [
         "cascade_test.jl",
@@ -92,6 +119,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
     ],
     "literature" => [
         "literature_test.jl",
+        "nid_examples.jl",
     ],
 ]
 
@@ -107,7 +135,9 @@ function _select_test_files(spec::AbstractString)
         return [f for (name, files) in TEST_SHARDS if name != "model_kit" for f in files]
     end
     shard_map = Dict{String,Vector{String}}(TEST_SHARDS)
+    shard_map["v2"] = [f for (_, files) in V2_SHARDS for f in files]
     shard_map["benchmarks"] = BENCHMARK_TESTS
+    shard_map["v2_extensive"] = ["v2/extensive.jl"]
     selected = String[]
     for part in split(s, ',')
         key = strip(part)
@@ -115,7 +145,7 @@ function _select_test_files(spec::AbstractString)
         if haskey(shard_map, key)
             append!(selected, shard_map[key])
         else
-            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "non_model_kit", "all"]), ", ")
+            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "v2", "v2_extensive", "non_model_kit", "all"]), ", ")
             error("Unknown HC_TESTSET entry $(repr(key)). Valid values: $valid")
         end
     end

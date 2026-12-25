@@ -228,6 +228,18 @@ Base.@nospecializeinfer function _sparse_poly_to_expr(@nospecialize(poly::Sparse
     (_expr_from_id(_make_add(offset[], pairs)), needs_reexpand)
 end
 
+"""
+    expand(f)
+
+Expand the expression `f`.
+
+```julia-repl
+julia> @var x y;
+
+julia> expand((x + y)^2)
+x^2 + 2*x*y + y^2
+```
+"""
 function expand(ex::Symbolic)
     id = Expression(ex).id
     _node(id).kind in (NK_NUM, NK_VAR, NK_CONST) && return _expr_from_id(id)
@@ -319,6 +331,12 @@ function _to_sparse_poly_clean(f::Symbolic)
     _expand_to_sparse_poly(expand(f).id; allow_sqrt = true)
 end
 
+"""
+    to_dict(f, vars)
+
+The coefficients of the polynomial `f` in the variables `vars`, as a dictionary with the exponent
+vectors as keys.
+"""
 function to_dict(expr::Symbolic, vars::AbstractVector{Variable})
     poly, gens = _to_sparse_poly_clean(expr)
     _sparse_poly_to_dict(poly, gens, vars)
@@ -357,6 +375,13 @@ function _dict_to_exp_coeff(D::Dict{Vector{Int},Expression}, n::Int, unpack_coef
     M, (isconcretetype(eltype(raw_c)) ? raw_c : _narrow_array(raw_c))
 end
 
+"""
+    exponents_coefficients(f, vars)
+
+A matrix `M` with the exponents of all terms of the polynomial `f` in the variables `vars` (one column
+per term) and a vector `c` with the corresponding coefficients. The inverse is
+[`poly_from_exponents_coefficients`](@ref).
+"""
 function exponents_coefficients(f::Symbolic, vars::AbstractVector{Variable};
         expanded::Bool = false, unpack_coeffs::Bool = true)
     poly, gens = _to_sparse_poly_clean(f)
@@ -386,6 +411,11 @@ function exponents_coefficients(f::Symbolic, vars::AbstractVector{Variable};
     _dict_to_exp_coeff(_sparse_poly_to_dict(poly, gens, vars), n, unpack_coeffs)
 end
 
+"""
+    poly_from_exponents_coefficients(M, c, vars)
+
+The polynomial in `vars` with the exponents in the columns of `M` and the coefficients `c`.
+"""
 function poly_from_exponents_coefficients(M::AbstractMatrix{<:Integer}, c::AbstractVector,
         vars::AbstractVector{<:Symbolic})
     size(M, 1) == length(vars) || throw(DimensionMismatch("Exponent rows must match length(vars)"))
@@ -397,16 +427,41 @@ function poly_from_exponents_coefficients(M::AbstractMatrix{<:Integer}, c::Abstr
     )
 end
 
+"""
+    coefficients(f, vars; expanded = false)
+
+Return all coefficients of the polynomial `f` in the variables `vars`.
+Their order is the same as in [`exponents_coefficients`](@ref).
+"""
 coefficients(f::Symbolic, vars::AbstractVector{Variable}; expanded::Bool = false) =
     exponents_coefficients(f, vars; expanded)[2]
 
+"""
+    degree(f, vars = variables(f); expanded = false)
+
+Compute the total degree of the polynomial `f` in `vars`.
+"""
 function degree(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
     _poly_direct_deg_range(poly, gens, vars)[2]
 end
+"""
+    degrees(fs, vars = variables(fs); expanded = false)
+    degrees(F::System)
+
+Return the degrees of the polynomials in `fs` or the equations in `F`.
+The order is the same as in the input.
+"""
 degrees(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable} = variables(fs); expanded::Bool = false) =
     [degree(f, vars; expanded) for f in fs]
 
+"""
+    is_homogeneous(f, vars = variables(f))
+    is_homogeneous(F::System)
+
+Returns `true` if the polynomial `f`, or every equation of the system `F`, is homogeneous. If `F` has
+variable groups, it must be homogeneous in each group.
+"""
 function is_homogeneous(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
     lo, hi = _poly_direct_deg_range(poly, gens, vars)
@@ -418,24 +473,69 @@ function monomials_exponents(n::Integer, d::Integer; affine::Bool = true)
     sort!([collect(Int, e) for e in Iterators.filter(pred, Iterators.product(Iterators.repeated(0:d, n)...))]; lt = td_order)
 end
 
+"""
+    monomials(vars, d; affine = true, homogeneous = !affine)
+
+Create all monomials of degree at most `d` in `vars`. Use `affine = false` or
+`homogeneous = true` for monomials of degree exactly `d`.
+
+```jldoctest
+julia> using HomotopyContinuation
+
+julia> @var x y;
+
+julia> Set(monomials([x, y], 2; affine = false)) == Set([x^2, x*y, y^2])
+true
+
+julia> length(monomials([x, y], 2))
+6
+```
+"""
 function monomials(vars::AbstractVector{<:Symbolic}, d::Integer; affine::Bool = true, homogeneous::Bool = !affine)
     n = length(vars)
     [dag_prod(Expression(vars[i])^e[i] for i = 1:n if e[i] != 0)
      for e in monomials_exponents(n, d; affine = !homogeneous)]
 end
 
+"""
+    dense_poly(vars, d; homogeneous = false, coeff_name = gensym(:c))
+
+A polynomial of degree `d` in `vars` with all monomials. Its coefficients are new variables. Returns the
+polynomial and the vector of the coefficients.
+
+```julia-repl
+julia> @var x y;
+
+julia> f, c = dense_poly([x, y], 2; coeff_name = :q);
+
+julia> length(c)
+6
+```
+"""
 function dense_poly(vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false, coeff_name::Symbol = gensym(:c))
     M = monomials(vars, d; affine = !homogeneous)
     c = [Variable(coeff_name, i) for i = 1:length(M)]
     dag_sum(c[i] * M[i] for i in eachindex(M)), c
 end
 
+"""
+    coeffs_as_dense_poly(f, vars, d; homogeneous = false)
+
+The coefficients of `f` in the order of the coefficients of [`dense_poly`](@ref)`(vars, d)`. Missing terms
+have the coefficient zero.
+"""
 function coeffs_as_dense_poly(f::Symbolic, vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false)
     vvars = Variable[v isa Variable ? v : error("Expected Variable") for v in vars]
     D = to_dict(f, vvars)
     _narrow_array([haskey(D, e) ? to_number(D[e]) : 0 for e in monomials_exponents(length(vvars), d; affine = !homogeneous)])
 end
 
+"""
+    rand_poly(T = ComplexF64, vars, d; homogeneous = false)
+
+A random polynomial of degree `d` in `vars` with all monomials. The coefficients are independent samples
+of `randn(T)`.
+"""
 rand_poly(::Type{T}, vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false) where {T} =
     dag_sum(randn(T) * m for m in monomials(vars, d; affine = !homogeneous))
 rand_poly(vars::AbstractVector{<:Symbolic}, d::Integer; kwargs...) = rand_poly(ComplexF64, vars, d; kwargs...)
@@ -457,6 +557,11 @@ function _den_factor_pows(id::Int32)
     c_den, pows
 end
 
+"""
+    get_num_den(f)
+
+The numerator and the denominator of the rational expression `f`.
+"""
 function get_num_den(expr::Symbolic)
     id = Expression(expr).id; nd = _node(id)
     if nd.kind === NK_ADD
@@ -508,6 +613,11 @@ function get_num_den(expr::Symbolic)
     (_expr_from_id(id), one(Expression))
 end
 
+"""
+    is_polynomial(f)
+
+Returns `true` if the expression, or every equation of the system `f`, is a polynomial.
+"""
 is_polynomial(ex::Symbolic) = _is_poly_dag!(Dict{Int32,Bool}(), Expression(ex).id)
 is_polynomial(fs::AbstractArray{<:Symbolic}) = all(is_polynomial, fs)
 
@@ -603,6 +713,11 @@ function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int32})
     isempty(without_v) ? prod_ex : (prod_ex + _horner_terms(without_v, prefer))
 end
 
+"""
+    horner(f, vars = variables(f))
+
+Rewrite `f` with a multivariate Horner scheme. This reduces the number of multiplications.
+"""
 horner(ex::Symbolic, vars::AbstractVector{Variable} = variables(ex)) =
     _horner_dag!(Dict{Int32,Expression}(), Expression(ex).id, Set{Int32}(v.expr_id for v in vars))
 

@@ -1,3 +1,36 @@
+@testset "A trace translation can meet an exceptional slice" begin
+    HC = HomotopyContinuation
+    @var x y
+    L = LinearSubspace([1 0], [0])
+    # Put the pole at the first trace sample. Only one of the two points
+    # on the initial slice is supplied.
+    _, translated, _, _ = HC._trace_parameters(HC._subspace_to_params(L), 3:3,
+        Random.Xoshiro(0), 0.2)
+    c = ComplexF64(translated[3])
+    F = System([(x - c)*y^2 - 1], [x, y])
+    W = witness_set(F, L, [[0, sqrt(-1/c)]])
+    @test !isfinite(trace_test(W; seed = 0, polish = true))
+    for recover in (false, true)
+        layer = [W]
+        reports = NamedTuple[]
+        HC._recover_layer!(reports, layer; seed = 0, workers = 1, trace_tol = 1e-6, recover)
+        r = only(reports)
+        @test !r.accepted
+        @test only(layer).coverage === :partial
+        @test degree(only(layer)) == 1
+        if recover
+            # This cubic has two points on x = 0 but three on a generic line.
+            # The pair passes the parallel trace only. Keep the original data.
+            @test isfinite(r.trace_error) && r.trace_error > 1e-6
+            @test r.paths > 0 && r.found == 2
+        else
+            @test !isfinite(r.trace_error) && r.status === :skipped
+        end
+    end
+    D = decompose(W; seed = 0, workers = 1, progress = false)
+    @test ncomponents(D) == 0
+end
+
 @testset "Recover incomplete witness sets" begin
     @var x y
     L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
@@ -115,20 +148,55 @@
     @test 4a[3] == b[3]
 end
 
-@testset "Recover the missing circle and cubic witnesses through HCCompat" begin
-    H = HomotopyContinuation.HCCompat
+@testset "Recover the missing circle and cubic witnesses" begin
     @var x y
     circle, cubic = x^2+y^2-1, y-x^3+2x-1
     F = System([circle*cubic], [x,y])
     opts = (; seed = 0x2d4c1a73, threading = false, show_progress = false)
-    W = only(H.regeneration(F; opts...))
+    W = only(regeneration(F; opts...))
     C = System([circle], [x,y])
     pts = solutions(W)
     a = findall(p -> abs(only(C(p))) < 1e-8, pts)
     b = setdiff(eachindex(pts), a)
-    partial = H.WitnessSet(F, H.linear_subspace(W), pts[[first(a), b[1], b[2]]])
-    parts = H.decompose(partial; opts...)
+    partial = WitnessSet(F, linear_subspace(W), pts[[first(a), b[1], b[2]]])
+    parts = decompose(partial; opts...)
     @test sort(degree.(parts)) == [2,3]
     @test all(V -> is_irreducible(V) === true && trace_test(V) < 1e-6, parts)
+    recovered = solutions(only(witness_supersets(parts)))
+    @test length(recovered) == length(pts) == 5
+    @test all(p -> any(q -> q ≈ p, recovered), pts)
     @test degree(partial) == 3
+end
+
+@testset "Witness selection and decomposition evidence" begin
+    @var x y p
+    F = System([x * (x - 1), x * y], [x, y])
+    L = LinearSubspace([0 1], [1])
+    line = WitnessSet(F, L, [[0, 1]]; is_irreducible = nothing)
+    @test is_irreducible(line) === :undecided
+    for flag in (true, false)
+        @test_throws ArgumentError WitnessSet(F, L, [[0, 1]]; is_irreducible = flag)
+    end
+    opts = (; seed = 17, workers = 1, show_progress = false)
+    D = nid(F; opts...)
+    @test degree(D) == 1
+    @test dim.(decompose(reverse(components(D)); opts...)) == reverse(dim.(components(D)))
+    for dims in ([0], [1], [0,1], Int[]), only_irreducible in (true, false)
+        ws = components(D; dims, only_irreducible)
+        @test all(w -> dim(w) in dims, ws)
+        @test length(ws) == ncomponents(D; dims, only_irreducible) ==
+            sum(length, values(witness_sets(D; dims, only_irreducible)); init = 0)
+    end
+    for f in (components, witness_sets, ncomponents, degrees)
+        @test_throws ArgumentError f(D; dim = 1, dims = [1])
+    end
+    # Specialize the parameter and adjust for the chart exactly once.
+    P = System([x^2 - p*y^2], [x,y], [p])
+    for (sorted, order) in ((true, nothing), (false, :input), (:randomized, :randomized))
+        flags = (; opts..., target_parameters = [1], max_codim = 1)
+        A = only(regeneration(P; sorted, flags...))
+        B = only(witness_supersets(HomotopyContinuation.regenerate(P; order, flags...)))
+        @test A.projective && codim(A) == 1 && degree(A) == 2
+        @test solutions(A) == solutions(B)
+    end
 end

@@ -32,3 +32,73 @@
     @test is_success(newton(A, [3.1], [9.0]))
     @test !is_success(newton(System([x-1,x+1], [x]), [0.0]))
 end
+
+@testset "Newton convergence at different coordinate scales" begin
+    @var x y
+    inconsistent = System([x - 1, x + 1], [x])
+    r = newton(inconsistent, [1e15])
+    @test !is_success(r) && residual(r) >= 1
+    for scale in (1.0, 1e-14)
+        # With the small scale the residual alone would pass at y = 0.
+        F = System([x - 1e15, scale * (y - 1)], [x, y])
+        r = newton(F, [1e15, 0.0])
+        @test is_success(r) && r.iterations == 1
+        @test solution(r)[2] ≈ 1 && residual(r) <= 1e-12
+    end
+    F = System([x^2 - 2], [x])
+    @test is_success(newton(F, [1.4]; atol = 0.0, rtol = 1e-10))
+    @test is_success(newton(F, [1.4]; atol = 1e-10, rtol = 0.0))
+end
+
+# Run a second Newton call after the first correction has been computed,
+# before it updates the point. This also works with a single Julia thread.
+mutable struct _InterleavedNewtonNorm{F} <: HomotopyContinuation.AbstractNorm
+    callback::F
+    calls::Int
+end
+function (n::_InterleavedNewtonNorm)(x)
+    step = InfNorm()(x)
+    n.calls += 1
+    n.calls == 2 && fetch(@async n.callback())
+    step
+end
+
+@testset "Independent Newton workspaces" begin
+    @var x
+    F = InterpretedSystem(System([x^2 - 1], [x]))
+    a, b = NewtonCache(F), NewtonCache(F)
+    @test a.work !== b.work
+    @test a.work.F.cache !== b.work.F.cache
+    other() = newton(F, [-5.0], nothing, InfNorm(), b; max_iters = 0)
+    N = _InterleavedNewtonNorm(other, 0)
+    r = newton(F, [3.0], nothing, N, a)
+    @test N.calls >= 2
+    @test is_success(r) && only(solution(r)) ≈ 1
+end
+
+@testset "Overdetermined tracker checks the original target" begin
+    @var x t p
+    H = Homotopy([x - 1 - t], [x], t)
+    F = System([x - p, x^2 - p^2], [x], [p])
+    S = RandomizedSystem(F, zeros(1, 1))
+    valid = RandomizedSystem(fix_parameters(F, [1.0]), zeros(1, 1))
+    excess = RandomizedSystem(System([x - 1, x + 1], [x]), zeros(1, 1))
+    square = RandomizedSystem(System([x - 1], [x]), 1)
+    for T in (Tracker(H), EndgameTracker(H))
+        r = track(OverdeterminedTracker(T, valid), [2.0]; path_number = 3)
+        @test r isa PathResult && is_success(r) && path_number(r) == 3
+        @test solution(r) ≈ [1.0] && start_solution(r) == [2.0]
+        @test multiplicity(r) == 1 && steps(r) == steps(only(r.attempts)) > 0
+        @test residual(r) <= 1e-12
+        @test is_invalid_startvalue(track(OverdeterminedTracker(T, valid), [100.0]))
+        @test is_excess_solution(track(OverdeterminedTracker(T, excess), [2.0]))
+        @test is_success(track(OverdeterminedTracker(T, square), [2.0]))
+        @test_throws ArgumentError OverdeterminedTracker(T, S)
+        # A previous call must never supply missing parameters to this check.
+        for q in (1.0, 2.0)
+            @test (excess_solution_check(S, [1.0], [q]) === :excess) == (q == 2)
+            @test_throws ArgumentError excess_solution_check!(r, S)
+            @test is_success(r)
+        end
+    end
+end

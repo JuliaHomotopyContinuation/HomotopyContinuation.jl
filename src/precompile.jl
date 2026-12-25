@@ -4,7 +4,7 @@
 # Because `SolverHomotopy`, `SolverLU`, and `BatchSolverLU` unify built-in homotopies and
 # factorizations across `Tracker`, `BatchWorkspace`, `Endgame`, `CertifyCache`, and the
 # de-specialized `solve` pipeline, a compact workload warms the hot solver stack
-# (`InterpretedSystem`, scalar & 8-wide SIMD tracking, `BatchSplitLU`/`BatchSchurLU`/`BatchQR`,
+# (`InterpretedSystem`, scalar and SIMD tracking, `BatchSplitLU`/`BatchSchurLU`/`BatchQR`,
 # `Endgame`, `certify`, `Solver`, `monodromy_solve`, DD precision escalation, and ab-initio
 # start systems) without eagerly serializing cold-path kernels (`ComplexQD`, `CDisk`
 # certified path tracking, or linear subspace homotopies) into the pkgimage.
@@ -44,6 +44,10 @@ PrecompileTools.@setup_workload begin
         H2 = ParameterHomotopy(F2, p0, p1)
         T2 = set_scale!(Tracker(H2), starts8)
         track(T2, starts8[1])
+        # Warm the three widths on the same polynomial and parameter path.
+        for n in (2, 4)
+            solve(H2, starts8[1:n]; certify = :mild, workers = 1)
+        end
         R2 = solve(H2, starts8; certify = :mild, workers = 1)
         solutions(R2)
         real_solutions(R2)

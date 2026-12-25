@@ -1,5 +1,6 @@
 # Observe the steps without changing their acceptance or retry decisions.
 using HomotopyContinuation, LinearAlgebra, Test
+using HomotopyContinuation: set_scale!
 include("phase_folds.jl")
 const HC = HomotopyContinuation
 BLAS.set_num_threads(1)

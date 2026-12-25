@@ -108,7 +108,7 @@ julia> [1 0 3; 2 1 3] * x ≈ [5, -2]
 true
 ```
 
-Use [`×`](@ref) for the product of two subspaces and [`intersect`](@ref) for their
+Use [`×`](@ref HomotopyContinuation.LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
 intersection.
 """
 struct LinearSubspace{T<:Union{Float64,ComplexF64}}
@@ -311,6 +311,32 @@ function Base.show(io::IO, L::LinearSubspace{T}) where {T}
     print(io, "LinearSubspace{", T, "}(dim=", dim(L), ", codim=", codim(L),
         ", ambient=", ambient_dim(L), is_linear(L) ? ", linear" : "", ")")
 end
+Base.show(io::IO, ::MIME"text/plain", L::LinearSubspace) = _print_block(io) do io
+    k = dim(L)
+    println(io, k, "-dimensional ", is_linear(L) ? "linear" : "affine", " subspace {x | A x = b} of ",
+        eltype(L) <: Real ? "ℝ" : "ℂ", "^", ambient_dim(L), ":")
+    _show_named_arrays(io, :A => L.A, :b => L.b)
+end
+Base.show(io::IO, d::ExtrinsicDescription) =
+    print(io, "ExtrinsicDescription(", size(d.A, 1), " equations in ", size(d.A, 2), " variables)")
+Base.show(io::IO, ::MIME"text/plain", d::ExtrinsicDescription) = _print_block(io) do io
+    println(io, "ExtrinsicDescription {x | A x = b}:")
+    _show_named_arrays(io, :A => d.A, :b => d.b)
+end
+Base.show(io::IO, d::IntrinsicDescription) =
+    print(io, "IntrinsicDescription(dimension ", size(d.Y, 2), " in ", size(d.Y, 1), " variables)")
+Base.show(io::IO, ::MIME"text/plain", d::IntrinsicDescription) = _print_block(io) do io
+    println(io, "IntrinsicDescription {Y v + u0}:")
+    _show_named_arrays(io, :Y => d.Y, :u0 => d.u0)
+end
+function _show_named_arrays(io::IO, arrays::Pair...)
+    ctx = IOContext(io, :limit => true, :compact => true)
+    for (name, M) in arrays
+        print(io, name, ": ")
+        show(ctx, MIME"text/plain"(), M)
+        println(io)
+    end
+end
 
 """
     coord_change(L::LinearSubspace, from, to, v)
@@ -505,6 +531,24 @@ struct GrassmannSVD{T<:Union{Float64,ComplexF64}}
     V::Matrix{T}         # p × p unitary: γ(1) = B * V
 end
 
+# Cosines of different small principal angles can round to the same value.
+# Resolve their directions from the projected frame, whose singular values
+# are the sines. Reverse the order to match the descending cosines and
+# apply the same change of basis to both endpoints and their coordinates.
+function _resolve_small_angles!(Σ, MV, Q_cos, BV, U, V)
+    k = searchsortedlast(Σ, 1 - sqrt(eps()); rev = true)
+    k < 2 && return
+    block = @view MV[:, 1:k]
+    maximum(abs, block) <= 8eps() && return
+    R = _svd(block).V[:, k:-1:1]
+    for X in (Q_cos, BV, MV, U, V)
+        isnothing(X) && continue
+        cols = @view X[:, 1:k]
+        cols .= cols * R
+    end
+    nothing
+end
+
 """
     grassmannian_svd(A, B) -> GrassmannSVD
 
@@ -537,6 +581,7 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
     # Double projection onto ker(Q_cosᴴ) for full machine accuracy down to θ_j ~ 1e-15
     MV = BV - Q_cos * (Q_cos' * BV)
     MV .-= Q_cos * (Q_cos' * MV)
+    _resolve_small_angles!(Σ, MV, Q_cos, BV, U, V)
 
     Θ = Vector{Float64}(undef, p)
     s_norms = Vector{Float64}(undef, p)
@@ -653,6 +698,7 @@ function _grassmannian_svd!(
     LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
     LinearAlgebra.mul!(C_pp, Q_cos', MV)
     LinearAlgebra.mul!(MV, Q_cos, C_pp, -one(ComplexF64), one(ComplexF64))
+    _resolve_small_angles!(Σ, MV, Q_cos, BV, U_out, V_out)
 
     s_norms = sc.s_norms
     @inbounds for j = 1:p
@@ -851,3 +897,28 @@ Return the point `u0 + Y * v` of `L`.
 (d::IntrinsicDescription)(v::AbstractVector, ::Union{Type{Intrinsic},Intrinsic} = Intrinsic) =
     d.Y * v + d.u0
 rand_subspace(vars::AbstractVector{<:Variable}; kwargs...) = rand_subspace(length(vars); kwargs...)
+
+export rand_subspace!
+
+"""
+    rand_subspace!(A, b, [x]; affine = true, rng = Random.default_rng())
+
+Fill `A` and `b` with equations for a random subspace. If supplied, the point
+`x` lies in the subspace. Set `affine = false` for a subspace through the origin.
+"""
+function rand_subspace!(A::AbstractMatrix, b::AbstractVector, x = nothing;
+        affine::Bool = true, rng = Random.default_rng())
+    size(A, 1) == length(b) || throw(ArgumentError("incompatible sizes of A and b"))
+    isnothing(x) || size(A, 2) == length(x) || throw(ArgumentError("incompatible sizes of A and x"))
+    Random.randn!(rng, A)
+    if affine
+        isnothing(x) ? Random.randn!(rng, b) : LinearAlgebra.mul!(b, A, x)
+    else
+        fill!(b, zero(eltype(b)))
+        if !isnothing(x) && !all(iszero, x)
+            u = LinearAlgebra.normalize(x)
+            A .-= (A * u) * u'
+        end
+    end
+    LinearSubspace(Matrix(A), Vector(b))
+end

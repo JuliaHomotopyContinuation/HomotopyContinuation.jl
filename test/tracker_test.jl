@@ -1,3 +1,4 @@
+using HomotopyContinuation: set_scale!
 @testset "tracker" begin
     @var x y a b
     F = System([x^2 + y^2 - a, x * y - b], [x, y], [a, b])
@@ -193,7 +194,7 @@
             HomotopyContinuation.set_segment!(T2.seg, H, 0.5im, 0.25)
             HomotopyContinuation.set_remaining!(T2.seg, H, 0.8)
             resumed = HomotopyContinuation.drive_line(T, prefix, T.options.max_steps, Val(false))
-            @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(PathResult))
+            @test all(f -> isequal(getfield(resumed, f), getfield(replay, f)), fieldnames(TrackerResult))
         end
     end
     @testset "lazy extended buffers" begin
@@ -562,7 +563,7 @@ end
     for path in (:linear, :arc)
         Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
         T = Tracker(Hpath; options = opts)
-        sink = HC.MonodromyBatchSink(Vector{PathResult}(undef, length(starts)))
+        sink = HC.MonodromyBatchSink(Vector{TrackerResult}(undef, length(starts)))
         HC.batch_track_chunk!(HC.BatchWorkspace(Hpath), T, sink, starts,
             eachindex(starts), 1.0, 0.0, opts.max_steps, false)
         @test !is_success(sink.results[4])
@@ -593,7 +594,7 @@ end
     H = ParameterHomotopy(F, [1], [1e6]; path = :geometric)
     start = ComplexF64[1]
     run(o) = track(Tracker(H; options = o), start; to = 0.1)
-    same(a, b) = all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(PathResult))
+    same(a, b) = all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(TrackerResult))
     full = run(TrackerOptions())
     @test is_success(full)
     n = full.accepted_steps + full.rejected_steps
@@ -606,7 +607,7 @@ end
         for limits in (HomotopyContinuation._expanded_limits(o), TrackerOptions(; max_steps = n - 1))
             a, b = HomotopyContinuation._retry_with_extension(Tracker(H; options = o), start, 0.1, limits)
             @test same(a, original)
-            @test b isa PathResult
+            @test b isa TrackerResult
             @test a.x !== b.x
             @test same(b, run(limits))
             @test b.status === (limits.max_steps == n - 1 ? :max_steps : :success)
@@ -705,4 +706,140 @@ end
     Random.seed!(42)
     res_mt = solve(H_geo, starts; workers = 2, certify = :none, show_progress = false)
     @test [r.x for r in res_batch.records] == [r.x for r in res_mt.records]
+end
+
+@testset "Public tracker interface from v2" begin
+    @var x y a t
+    H = Homotopy([x^2 - (4 - 3t)], [x], t)
+    T = Tracker(InterpretedHomotopy(H))
+    @test init!(T, [1.0], 1, 0.25)
+    first_state = state(T)
+    @test first_state.t == 1 && first_state.code == TrackerCode.tracking
+    @test first_state.segment_fraction == 0
+    @test steps(first_state) == 0
+    @test occursin("TrackerState", sprint(show, MIME"text/plain"(), first_state))
+    while is_tracking(status(T))
+        previous = state(T)
+        accepted = step!(T)
+        current = state(T)
+        @test accepted == (current.accepted_steps > previous.accepted_steps)
+        @test current.x[1]^2 ≈ 4 - 3 * current.t
+        @test current.t ≈ 1 - 0.75 * current.segment_fraction
+    end
+    @test first_state.x == [1]
+    @test status(T) == TrackerCode.success
+    @test !is_terminated(status(T)) && !step!(T)
+    @test state(T).t == 0.25
+    snapshot = sprint(show, MIME"text/plain"(), state(T))
+    @test occursin("path parameter t → 0.25", snapshot)
+    @test occursin("segment fraction → 1.0", snapshot)
+    @test track!(T, 0) == TrackerCode.success
+    @test solution(T) ≈ [2]
+    r = track(T, [2.0], 0, 1)
+    @test r.return_code === :success && r.solution ≈ [1]
+    @test init!(T, r, 1, 0)
+    @test is_success(track!(T, r, 1, 0)) && solution(T) ≈ [2]
+    @test track(T, r, 1, 0).solution ≈ [2]
+    details = sprint(show, MIME"text/plain"(), r)
+    @test occursin("extended precision during tracking → $(r.extended_precision_used)", details)
+    @test occursin("point stored in extended precision → $(r.extended_precision)", details)
+    @test occursin("segment fraction → 1.0", details)
+    @test occursin("PathIterator", sprint(show, iterator(T, [1])))
+    points = collect(iterator(T, [1]))
+    @test eltype(points) == Tuple{Vector{ComplexF64},Float64}
+    @test status(T) == TrackerCode.success && last(points)[2] == 0
+    points = collect(iterator(T, [1], 1, 0.4im))
+    @test last(points)[2] == 0.4im
+    @test all(((z, c),) -> z[1]^2 ≈ 4 - 3c, points)
+
+    @testset "PathInfo records the attempted step after limits" begin
+        square_root = Homotopy([x^2 - t], [x], t)
+        opts = (; initial_step = 1.0, β_τ = 0.125)
+        target = -0.5im
+        info = path_info(Tracker(square_root; options = opts), [1], 1, target)
+        @test is_success(info.result)
+        @test info.Δt[info.accepted] ≈ abs.(diff([info.t[info.accepted]; target]))
+
+        # At t = 1 the Taylor coefficients of sqrt(t) give |x₂/x₃| = 2.
+        # The trust region limits the first trial to 1/4, even if Newton fails.
+        limited = Tracker(square_root; options = (; opts..., max_newton = 1, max_steps = 2))
+        rejected = path_info(limited, [1], 1, target)
+        @test rejected.accepted == [false, false]
+        @test rejected.t == [1, 1]
+        @test rejected.Δt ≈ [0.25, 0.125]
+    end
+
+    @testset "Invalid starts stop before the first step" begin
+        for (start, code) in (([100], TrackerCode.terminated_invalid_startvalue),
+                              ([0], TrackerCode.terminated_invalid_startvalue_singular_jacobian))
+            bad = track(T, start, 1, 0)
+            @test is_invalid_startvalue(bad) && steps(bad) == 0
+            @test occursin("last point", sprint(show, MIME"text/plain"(), bad))
+            @test bad.return_code === Symbol(code) && solution(bad) == start
+            @test is_terminated(status(T)) && status(T) == code
+            @test !init!(T, start, 1, 0) && !step!(T)
+            @test is_finished(init!(T, start)) && is_invalid_startvalue(status(T))
+            @test length(collect(iterator(T, start))) == 1 && status(T) == code
+        end
+        @test_throws DimensionMismatch track(T, [1, 2])
+        @test is_success(track(T, [1.0 + 1e-10]))
+        # A least-squares correction of zero cannot certify an inconsistent start.
+        inconsistent = Tracker(Homotopy([x - 1, x + 1], [x], t))
+        @test is_invalid_startvalue(track(inconsistent, [0.0]))
+        # A very large coordinate must not hide an error in the other coordinate.
+        scaled = Tracker(Homotopy([x - 1e12, y - 1], [x, y], t))
+        @test is_invalid_startvalue(track(scaled, [1e12, 2.0]))
+        limited = Tracker(H; options = (; max_steps = 1))
+        @test track!(limited, [1]) == TrackerCode.terminated_max_steps
+        @test is_terminated(status(limited)) && !is_invalid_startvalue(status(limited))
+    end
+
+    @testset "Parameter changes and endgame tracking" begin
+        F = System([x^2 - a], [x], [a])
+        P = Tracker(ParameterHomotopy(F, [2], [3]); options = (; automatic_differentiation = 3))
+        start_parameters!(P, [1])
+        target_parameters!(P, [4])
+        @test track(P, [1]).solution ≈ [2]
+        E = EndgameTracker(P)
+        @test E isa AbstractPathTracker && occursin("EndgameTracker", sprint(show, E))
+        records = track.(E, [[1.0], [-1.0]])
+        @test all(is_success, records) && solution.(records) ≈ [[2.0], [-2.0]]
+        @test start_solution.(records) == [[1.0], [-1.0]]
+        @test all(r -> last_path_point(r)[2] == E.options.boundary, records)
+        @test is_invalid_startvalue(track(E, [5.0]))
+        @test is_invalid_startvalue(status(E))
+        target_parameters!(E, [9])
+        @test is_success(track!(E, [1.0])) && solution(E) ≈ [3.0]
+        E = EndgameTracker(Homotopy([x^2 - t], [x], t))
+        s = track(E, [0.5], 0.25; path_number = 7)
+        @test s isa PathResult && path_number(s) == 7 && start_solution(s) == [0.5]
+        @test is_singular(s) && winding_number(s) == 2 && residual(s) < 1e-12
+        @test only(valuation(s)) ≈ 0.5 atol = 1e-6
+        details = sprint(show, MIME"text/plain"(), s)
+        @test occursin("singular → true", details) && occursin("winding_number → 2", details)
+        @test occursin("valuation(r)", details)
+    end
+end
+
+@testset "Path displays keep diagnostics and limit coordinates" begin
+    x = fill(1.2737389677324469 - 0.47819715780357086im, 17)
+    x[1] = 1 + 1e-18im
+    attempt = TrackerResult(:success, x, 1.0, 1e-14, 2, 1, 3, 4, nothing, :ok, 4, NaN, nothing)
+    r = PathResult(17, :success, x, 0, [attempt], :ok)
+    r.residual = 1e-16
+    r.start_solution = copy(x)
+    ctx = IOContext(IOBuffer(), :displaysize => (24, 64))
+    details = sprint(show, MIME"text/plain"(), r; context = ctx)
+    @test occursin("path_number → 17", details)
+    @test occursin("steps (accepted / rejected) → 2 / 1", details)
+    @test occursin("extended precision during tracking → true", details)
+    @test occursin("point stored in extended precision → false", details)
+    @test first(findfirst("residual", details)) < first(findfirst("17 coordinates", details))
+    @test occursin("…   14 more", details) && occursin("1.0e-18im", details)
+    @test occursin("solution(r)", details) && occursin("start_solution(r)", details)
+    @test maximum(textwidth, split(details, '\n')) <= 64
+    compact = sprint(show, r; context = ctx)
+    @test startswith(compact, "PathResult(path 17, :success")
+    @test textwidth(compact) <= 64 && !occursin('\n', compact)
+    @test solution(r) == x && start_solution(r) == x
 end

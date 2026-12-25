@@ -1,3 +1,4 @@
+using HomotopyContinuation: set_scale!
 # A direct scalar control. Use the same start-set scale as the full solve.
 include("compare.jl")
 

@@ -8,22 +8,20 @@ export project_witness, projection_fiber, projective_witness_sets, projective_ni
 Return a basis of the kernel of the Jacobian matrix at the zero `x`. Its dimension can exceed
 the local dimension. For a witness set, `x` must lie on the variety of `W`. Factors of the
 equations that do not vanish on `W` are left out. At a point on two components, the kernel can
-still be larger than the tangent space of `W`.
+still be larger than the tangent space of `W`. If `W` is projective, the result is the tangent
+space on its affine chart. It has the projective dimension.
 """
 function tangent_space(F, point::AbstractVector; rtol::Real = 1e-10)
     sys = _geometry_system(F)
     length(point) == nvariables(sys) || throw(DimensionMismatch("invalid point dimension"))
     _on_system(sys, point) || throw(ArgumentError("point is off the equations"))
     isempty(expressions(sys)) && return Matrix{ComplexF64}(LinearAlgebra.I, nvariables(sys), nvariables(sys))
-    m, n = size(sys)
-    u = Vector{ComplexF64}(undef, m)
-    A = Matrix{ComplexF64}(undef, m, n)
-    ModelKit.evaluate_and_jacobian!(u, A, InterpretedSystem(sys), ComplexF64.(point))
-    _nullspace(A; rtol)
+    _nullspace(_geometry_jacobian(sys, Vector{ComplexF64}(point)); rtol)
 end
 function tangent_space(W::WitnessSet, x::AbstractVector; rtol::Real = 1e-10)
     x in W || throw(ArgumentError("the point is not on the variety of the witness set"))
-    tangent_space(reduced_support(_component_system(W)), x; rtol)
+    F = reduced_support(_component_system(W))
+    tangent_space(F == W.support ? W.support : F, _on_chart(W, x); rtol)
 end
 
 """
@@ -36,6 +34,7 @@ Keep the lifts of each image point. The image can omit points of its closure.
 function project_witness(W::WitnessSet, A::AbstractMatrix; seed::Integer = 0, tol::Real = 1e-8,
     threading::Bool = true, workers::Int = _default_workers(threading),
     checkpoints = nothing, checkpoint_revision::Int = 1)
+    _require_affine(W, "project_witness")
     m, n = size(A)
     m > 0 && n == ambient_dim(W) || throw(DimensionMismatch("invalid projection matrix"))
     isempty(W.points) && throw(ArgumentError("projection requires witnesses"))
@@ -76,7 +75,7 @@ function projection_fiber(F, A::AbstractMatrix, y::AbstractVector; kwargs...)
     size(A) == (length(y), nvariables(sys)) || throw(DimensionMismatch("invalid projection"))
     x = variables(sys)
     cuts = Expression[sum(A[i,j]*x[j] for j in eachindex(x)) - y[i] for i in eachindex(y)]
-    nid(System([ModelKit.inline_defs(sys); cuts], x); kwargs...)
+    nid(System([ModelKit.inline_defs(sys); cuts], x); projective = false, kwargs...)
 end
 
 """
@@ -91,9 +90,14 @@ Factors of the equations that do not vanish on the variety of an input are left 
 Otherwise two components of the same system would have the same equations. If the equations
 have no such factors, a part of the intersection can stay hidden in a larger component of
 the combined equations. A warning tells you about this case.
-`X ∩ Y` is the same function.
+Use `X ∩ Y` to collect the accepted components on each slice into one witness set.
+For a lower dimensional set from a mixed intersection, `intersect_witness_sets`
+intersects that set alone, including points it shares with the larger components.
 """
-function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...)
+intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...) =
+    _accepted_intersection(X, Y; kwargs...).components
+
+function _accepted_intersection(X, Y; kwargs...)
     r = _intersect_witness_sets_report(X, Y; kwargs...)
     if !isempty(r.unresolved)
         k = length(r.unresolved)
@@ -103,7 +107,7 @@ function intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...)
             ". Pass `assume_complete = true` only with independent evidence of complete witness sets.")
     end
     _warn_hidden(r)
-    r.components
+    r
 end
 _warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be incomplete: ",
     _count_string(length(r.hiding), "component"), " of the combined equations ",
@@ -111,48 +115,151 @@ _warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be inc
     "a part of it. Use equations that only one of the varieties satisfies")
 
 """
-    W ∩ h
+    intersect(W::WitnessSet, V::WitnessSet)
     W ∩ V
 
-Intersect the variety of a witness set with the hypersurface `h = 0` or with the variety of
-another witness set. Return the irreducible components as a vector of witness sets. See
-[`intersect_hypersurface`](@ref) and [`intersect_witness_sets`](@ref) for options and reports.
+Intersect the varieties of two witness sets. Collect the accepted components on
+each slice into one [`WitnessSet`](@ref). Return that set when there is only one,
+or a vector for an empty intersection or several sets. If you intersect each set
+in a mixed-dimensional result with a hypersurface, points on a larger component
+of the full intersection do not count as isolated points. A lower dimensional
+set is then marked `W.residual`. Use `intersect(W, V; residual = false)` to
+intersect that set independently, or [`intersect_witness_sets`](@ref) to get
+its individual components.
 """
-Base.intersect(X::WitnessSet, Y::WitnessSet; kwargs...) = intersect_witness_sets(X, Y; kwargs...)
-Base.intersect(W::WitnessSet, h::Symbolic; kwargs...) =
-    components(decompose(intersect_hypersurface(W, h; kwargs...)))
+function Base.intersect(X::WitnessSet, Y::WitnessSet;
+        residual::Bool = (X.residual && codim(Y) == 1) || (Y.residual && codim(X) == 1), kwargs...)
+    if residual
+        if Y.residual && codim(X) == 1
+            X, Y = Y, X
+        end
+        X.residual && codim(Y) == 1 ||
+            throw(ArgumentError("expected a residual witness set and a hypersurface"))
+    end
+    r = _accepted_intersection(X, Y; residual, kwargs...)
+    _group_intersection(r, residual)
+end
+
+function _group_intersection(r, residual)
+    # All components retain the points and slice of their source. Select by exact
+    # coordinates, so a nearby point rejected by membership cannot be included.
+    accepted = Set((W.slice, x) for W in r.components for x in W.points)
+    sets = WitnessSet[]
+    for W in witness_supersets(r.decomposition)
+        ids = findall(x -> (W.slice, x) in accepted, W.points)
+        isempty(ids) && continue
+        if length(ids) == degree(W)
+            push!(sets, W)
+        else
+            square = isnothing(W.square) ? nothing : W.square.system
+            push!(sets, _witness_subset(W.system, W.support, W.slice, W.points,
+                _witness_certificates(W), ids, W.coverage; square, records = W.records))
+        end
+    end
+    # Only use the parent equations if all their components belonged to
+    # the inputs. A rejected component must not suppress a later cut.
+    all_sets = witness_supersets(r.decomposition)
+    full = length(accepted) == sum(degree, all_sets; init = 0)
+    _intersection_result(sets, residual || full ? all_sets : WitnessSet[])
+end
+
+function _intersection_result(sets, all_sets = sets)
+    top = maximum((dim(W) for W in all_sets if degree(W) > 0); init = -1)
+    for (i, W) in pairs(sets)
+        dim(W) < top && (sets[i] = _residual_witness(W))
+    end
+    length(sets) == 1 ? only(sets) : sets
+end
+
+"""
+    intersect(W::WitnessSet, h::Expression)
+    W ∩ h
+
+Intersect the variety of `W` with the hypersurface `h = 0`. Return one witness
+set if the intersection has one nonempty slice, or a vector otherwise. If
+`W.residual` is true, the cut keeps the equations of the larger components.
+Use `intersect(W, h; residual = false)` to cut `W` alone.
+See `intersect_hypersurface` for the options and path reports.
+"""
+function Base.intersect(W::WitnessSet, h::Symbolic; residual::Bool = W.residual, kwargs...)
+    if residual
+        W.residual || throw(ArgumentError("expected a residual witness set"))
+        r = _accepted_intersection(W, h; residual = true, kwargs...)
+        return _group_intersection(r, true)
+    end
+    D = intersect_hypersurface(W, h; kwargs...)
+    sets = filter(V -> degree(V) > 0, witness_supersets(D))
+    _intersection_result(sets)
+end
 Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 
-function _intersect_witness_sets_report(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
-    checkpoints = nothing, workers::Int = 1, assume_complete::Bool = false,
-    show_progress = false, kwargs...)
-    variables(X.system) == variables(Y.system) || throw(ArgumentError("different variable orders"))
-    F = System([ModelKit.inline_defs(_component_system(X)); ModelKit.inline_defs(_component_system(Y))],
-        variables(X.system))
-    _with_progress(show_progress, :intersection, F, seed; mode = :intersect) do
-        _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; kwargs...)
+"""
+    intersect_witness_sets(W::WitnessSet, h::Expression)
+
+Return the components of `W ∩ h` as a vector of witness sets.
+"""
+function intersect_witness_sets(W::WitnessSet, h::Symbolic; progress = nothing, show_progress = nothing,
+        seed::Integer = 0, kwargs...)
+    progress = _progress_option(progress, show_progress, false)
+    _with_progress(progress, :intersection, W.system, seed; mode = :intersect) do
+        components(decompose(intersect_hypersurface(W, h; seed, kwargs...)))
     end
 end
 
-function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; kwargs...)
-    D = nid(F; seed, checkpoints, workers, kwargs...)
+function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbolic}; seed::Integer = 0,
+    checkpoints = nothing, workers = nothing, threading = nothing, assume_complete::Bool = false,
+    progress = nothing, show_progress = nothing, residual = false, kwargs...)
+    workers = _worker_count(workers, threading, 1)
+    vars = variables(X.system)
+    rows = if Y isa WitnessSet
+        vars == variables(Y.system) || throw(ArgumentError("different variable orders"))
+        X.projective == Y.projective ||
+            throw(ArgumentError("one of the varieties is affine and the other one is projective"))
+        _equation_rows(_component_system(Y))
+    else
+        X.projective && !is_homogeneous(Y, vars) &&
+            throw(ArgumentError("the variety is projective. Use a homogeneous equation"))
+        Expression[Y]
+    end
+    # Dropping factors here can turn points on a larger component into
+    # regular isolated solutions of the restricted equations.
+    system_X = residual ? X.system : _component_system(X)
+    F = System([_equation_rows(system_X); rows], vars)
+    progress = _progress_option(progress, show_progress, false)
+    _with_progress(progress, :intersection, F, seed; mode = :intersect) do
+        _with_slice_blas(checkpoints) do
+            _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; residual, kwargs...)
+        end
+    end
+end
+
+function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete;
+        residual = false, kwargs...)
+    D = nid(F; seed, checkpoints, workers, projective = X.projective, kwargs...)
     accepted, unresolved = WitnessSet[], WitnessSet[]
     contradictions = NamedTuple[]
     # Every component of the intersection has at least this dimension. A larger component of
     # the combined equations that is not in both varieties can contain a component of it.
-    expected = max(dim(X) + dim(Y) - ambient_dim(X), 0)
+    expected = max(dim(X) - (Y isa WitnessSet ? codim(Y) : 1), 0)
     hiding = WitnessSet[]
-    ntests = 2 * sum(W -> length(W.points), components(D); init = 0)
+    npoints = sum(degree, components(D); init = 0)
+    ntests = (Y isa WitnessSet ? 2 : 1) * npoints
+    # Keep one workspace per input. Progress callbacks can change the input
+    # points. Checkpoints must preserve the work of each individual test.
+    reuse = npoints > 1 && isnothing(checkpoints) && isnothing(_observer())
+    batch_X = reuse ? _MembershipBatch(X) : nothing
+    batch_Y = reuse && Y isa WitnessSet ? _MembershipBatch(Y) : nothing
     tested = 0
-    function test(Z, x)
-        r = membership(Z, x; seed, workers, checkpoints, assume_complete)
+    function test(Z, x, batch)
+        r = isnothing(batch) ? membership(Z, x; seed, workers, checkpoints, assume_complete) :
+            _membership_status(Z, x, batch; seed, workers, assume_complete)
         tested += 1
         _progress_batch(:membership, tested, ntests)
         r
     end
     for (idx, W) in enumerate(components(D))
-        checks_X = [test(X, x) for x in W.points]
-        checks_Y = [test(Y, x) for x in W.points]
+        checks_X = [test(X, x, batch_X) for x in W.points]
+        checks_Y = Y isa WitnessSet ? [test(Y, x, batch_Y) for x in W.points] : Symbol[]
         mixed_X = (:member in checks_X) && (:nonmember in checks_X)
         mixed_Y = (:member in checks_Y) && (:nonmember in checks_Y)
         if mixed_X || mixed_Y
@@ -163,7 +270,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
             push!(accepted, W)
         elseif !(:nonmember in checks_X) && !(:nonmember in checks_Y)
             push!(unresolved, W)
-        elseif dim(W) > expected
+        elseif dim(W) > expected && !(residual && all(==(:member), checks_Y))
             push!(hiding, W)
         end
     end
@@ -174,7 +281,7 @@ function _projective_chart(F, groups, seed)
     _homogeneous_chart(_geometry_system(F), groups, seed)
 end
 
-function _homogeneous_chart(sys, groups, seed)
+function _homogeneous_chart(sys, groups, seed; coefficient_type = ComplexF64)
     vars = variables(sys)
     blocks = isnothing(groups) ? [vars] : [collect(Variable, g) for g in groups]
     flat = reduce(vcat, blocks; init = Variable[])
@@ -183,10 +290,23 @@ function _homogeneous_chart(sys, groups, seed)
     rows = ModelKit.inline_defs(sys)
     all(g -> all(f -> ModelKit.is_homogeneous(f, g), rows), blocks) ||
         throw(ArgumentError("expected multihomogeneous equations"))
-    rng = Random.Xoshiro(seed)
-    linear(g) = sum(randn(rng, ComplexF64)*x for x in g)
+    rng = _chart_rng(seed)
+    linear(g) = sum(randn(rng, coefficient_type)*x for x in g)
     patches = [linear(g) - 1 for g in blocks]
     (; vars, blocks, rows, patches, linear, rng)
+end
+
+export on_affine_chart
+"""
+    on_affine_chart(F::System; seed)
+
+Add the equation `ℓ(x) = 1` with a random linear form `ℓ` for each variable group of the homogeneous
+system `F`. The solutions are representatives of the solutions in projective space.
+[`solve`](@ref) and the other functions do this automatically.
+"""
+function on_affine_chart(F::System; seed::Integer = rand(Random.RandomDevice(), UInt32))
+    chart = _homogeneous_chart(F, F.variable_groups, seed)
+    System([chart.rows; chart.patches], F.variables, F.parameters; F.variable_groups)
 end
 
 """
@@ -287,16 +407,18 @@ of `expected_rank` is `codim(W)`. The intersection of `W` with other components 
 equations also belongs to the result.
 """
 function singular_locus(W::WitnessSet; expected_rank::Int = codim(W), workers::Int = 1, kwargs...)
-    D = singular_locus(_component_system(W); expected_rank, workers, kwargs...)
+    D = singular_locus(_original_system(_component_system(W)); expected_rank, workers,
+        projective = W.projective, kwargs...)
     _restrict_to(D, W; workers)
 end
 # Keep the components of `D` that lie on the variety of `W`.
-function _restrict_to(D::NumericalDecomposition, W::WitnessSet; workers::Int)
-    status = [[membership(W, x; workers) for x in V.points] for V in components(D)]
+function _restrict_to(D::NumericalIrreducibleDecomposition, W::WitnessSet; workers::Int)
+    cache = _MembershipBatch(W)
+    status = [_membership_statuses(W, V.points, cache; workers) for V in components(D)]
     keep = [all(==(:member), s) for s in status]
     any(s -> :inconclusive in s, status) &&
         @warn "the membership test is inconclusive for a component of the singular locus"
-    NumericalDecomposition(D.system, D.sets, components(D)[keep],
+    NumericalIrreducibleDecomposition(D.system, D.sets, components(D)[keep],
         [D.reports; (; stage = :restriction, status)], D.seed)
 end
 function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000, kwargs...)
@@ -324,12 +446,14 @@ equations of `W` must still present a complete intersection.
 """
 function ed_critical_points(W::WitnessSet, center::AbstractVector;
         workers::Int = 1, kwargs...)
+    _require_affine(W, "ed_critical_points")
     r = ed_critical_points(_component_system(W), center; workers, kwargs...)
-    on(x) = membership(W, x; workers)
-    status = on.(r.points)
+    status = _membership_statuses(W, r.points; workers)
     :inconclusive in status && @warn "the membership test is inconclusive for a critical point"
-    EDCriticalPoints((; points = r.points[status .=== :member],
-        real_points = filter(x -> on(x) === :member, r.real_points), r.result, r.center))
+    points = r.points[status .=== :member]
+    # The real points are copies of a subset of r.points in the same order.
+    real_points = filter(in(Set(points)), r.real_points)
+    EDCriticalPoints((; points, real_points, r.result, r.center))
 end
 function ed_critical_points(F, center::AbstractVector; kwargs...)
     sys = _geometry_system(F)
@@ -341,7 +465,7 @@ function ed_critical_points(F, center::AbstractVector; kwargs...)
     J = ModelKit.jacobian(sys)
     stationarity = [xs[i] - center[i] + sum(λ[j]*J[j,i] for j in 1:m) for i in 1:n]
     S = System([ModelKit.inline_defs(sys); stationarity], [xs; λ])
-    D = witness_superset(S; dimensions = (0,), kwargs...)
+    D = witness_superset(S; projective = false, dimensions = (0,), kwargs...)
     pts, real_pts = _Point[], _Point[]
     for W in D.sets, (x, cert) in zip(W.points, certificates(W.certification))
         push!(pts, x[1:n])
@@ -368,7 +492,7 @@ function real_points_per_component(F, center::AbstractVector{<:Real}; seed::Inte
         throw(ArgumentError("real samples require real coefficients"))
     opts = (; seed, workers, checkpoints, checkpoint_revision)
     critical = ed_critical_points(sys, center; opts...)
-    singular = singular_locus(sys; expected_rank = length(sys), certify_overdetermined = true, opts...)
+    singular = singular_locus(sys; projective = false, expected_rank = length(sys), certify_overdetermined = true, opts...)
     points = copy(critical.real_points)
     for W in components(singular, 0)
         for (x,c) in zip(W.points, certificates(W.certification))
@@ -388,6 +512,7 @@ path report. Use `intersect_witness_sets` to search for excess dimensions.
 function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     checkpoints = nothing,
     threading::Bool = true, workers::Int = _default_workers(threading), checkpoint_revision::Int = 1)
+    foreach(W -> _require_affine(W, "diagonal_intersection"), (X, Y))
     vars = variables(X.support)
     vars == variables(Y.support) || throw(ArgumentError("different variable orders"))
     n = length(vars)
@@ -403,13 +528,14 @@ function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     L = rand_subspace(n; codim = d, rng)
     I = Matrix{ComplexF64}(LinearAlgebra.I,n,n)
     target = LinearSubspace([I -I; L.A zeros(d,n)], [zeros(n); L.b])
-    inputs = (_checkpoint_hash(product), starts, start.A, start.b, target.A, target.b, seed)
+    inputs = isnothing(checkpoints) ? nothing :
+        (_checkpoint_hash(product), starts, start.A, start.b, target.A, target.b, seed)
     R = _geometry_stage(checkpoints, :diagonal, inputs, r -> length(r.records) == length(starts);
         revision = checkpoint_revision) do
         solve(product, starts; start_subspace = start, target_subspace = target, rng,
             workers, targets = :all, certify = :none, verify = :all)
     end
-    candidates = _Point[r.x[1:n] for r in R.records if is_success(r) &&
+    candidates = _Point[r.x[1:n] for r in R.records if is_nonsingular(r) &&
         r.reverse ∉ (:mismatch,:failed) && isapprox(r.x[1:n], r.x[n+1:end]; atol = 1e-8, rtol = 1e-8)]
     sys = System([ModelKit.inline_defs(X.system); ModelKit.inline_defs(Y.system)], vars)
     supp_xy = reduced_support(System([expressions(X.support); expressions(Y.support)], vars))
@@ -418,7 +544,7 @@ function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     W = _collect_cut!(reports, sys, supp_xy, L, candidates, length(candidates) != length(starts);
         workers, certify_overdetermined = rational)
     sets = isempty(W.points) ? WitnessSet[] : [W]
-    D = NumericalDecomposition(sys, sets, WitnessSet[], reports, UInt64(seed))
+    D = NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, UInt64(seed))
     rational ? _restrict_rational_domain(D, sys) : D
 end
 

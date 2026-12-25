@@ -1,3 +1,4 @@
+using HomotopyContinuation: polyhedral_start_system, endpoint_weights
 @testset "Duplicates" begin
     @var x y p
     # zeros 1 ± q of a near pair, plus endpoints of the same zero

@@ -1,27 +1,45 @@
-export PathStepper, init!, step!, path_info, is_finished, PathInfo, path_table
+export PathStepper, init!, step!, iterator, path_info, is_finished, PathInfo, path_table
 
 """State of a paused scalar path. The path has exclusive use of its tracker."""
 mutable struct PathStepper{T<:Tracker}
     tracker::T
-    state::Union{TrackState,PathResult}
+    state::Union{TrackState,TrackerResult}
 end
 
-"""Initialize one path. Inspect the returned path with `path_info` and advance it with `step!`."""
+"""
+    init!(T::Tracker, x; from = 1, to = 0)
+    init!(T::Tracker, x, t₁, t₀ = 0)
+    init!(T::Tracker, t₀)
+
+Initialize a path from `x` at `t₁` to `t₀`. With keyword bounds the result is a
+[`PathStepper`](@ref). With positional bounds the result is `true` if tracking can
+start. Use [`status`](@ref) to inspect the tracker and [`step!`](@ref) to advance it.
+With only `t₀`, continue from the current point on a new segment.
+"""
 function init!(T::Tracker, x::AbstractVector; from::Number = 1.0, to::Number = 0.0)
     from == to && throw(ArgumentError("from and to must differ"))
-    length(x) == size(T.homotopy, 2) || throw(DimensionMismatch("invalid point dimension"))
+    _check_start(x, length(T.x̂))
     set_segment!(T.seg, T.homotopy, from, to)
-    PathStepper(T, track_line(T, x, 0, true))
+    T.current = track_line(T, x, 0, true; check_start = true)
+    PathStepper(T, T.current)
 end
 
-is_finished(path::PathStepper) = path.state isa PathResult
+"""Return `true` when a [`PathStepper`](@ref) has reached a final status, including a failure."""
+is_finished(path::PathStepper) = path.state isa TrackerResult
 is_success(path::PathStepper) = is_finished(path) && is_success(path.state)
 
-"""Attempt one step. The regular tracking limits also apply to paused paths."""
+"""
+    step!(path::PathStepper)
+    step!(T::Tracker)
+
+Attempt one step. The first form returns the path. The second returns `true` if
+the tracker accepted the step. The regular tracking limits also apply to paused paths.
+"""
 function step!(path::PathStepper)
     s = path.state
-    s isa PathResult && return path
+    s isa TrackerResult && return path
     T = path.tracker
+    T.current === s || throw(ArgumentError("another path now uses this tracker"))
     steps = s.accepted + s.rejected
     if steps + 1 >= T.options.max_steps
         path.state = drive_line(T, s, T.options.max_steps, false)
@@ -32,13 +50,14 @@ function step!(path::PathStepper)
             path.state = drive_line(T, s, steps, false)
         end
     end
+    T.current = path.state
     path
 end
 
 """Return a snapshot. The value of t is the fraction of the segment completed."""
 function path_info(path::PathStepper)
     s = path.state
-    if s isa PathResult
+    if s isa TrackerResult
         status, t, accepted, rejected = s.status, s.t, s.accepted_steps, s.rejected_steps
     else
         status, t = :tracking, s.start_clock ? s.t : 1.0-s.r
@@ -61,9 +80,14 @@ struct PathInfo
     accepted::Vector{Bool}
     norm_x::Vector{Float64}
     precision::Vector{Int}
+    contraction::Vector{Float64}
     # the whole path
-    result::PathResult
+    result::TrackerResult
 end
+
+# Records constructed without correction data retain their original meaning.
+PathInfo(t, Δt, accepted, norm_x, precision, result) =
+    PathInfo(t, Δt, accepted, norm_x, precision, fill(NaN, length(accepted)), result)
 
 const _PRECISION_NAMES = ("F64", "DD", "QD")
 
@@ -76,6 +100,9 @@ Track the path from `x₀` at `t₁` to `t₀` one step at a time and return a
 [`PathInfo`](@ref) with one row per attempted step: whether it was accepted,
 the time `t` where it started, its step size `Δt`, the norm `|x|` after the
 step and the precision of the step (`F64`, `DD` or `QD`).
+`info.contraction[i]` gives the last available ratio of successive weighted Newton
+correction norms on trial `i`, or `NaN` when no estimate is available. The ratio
+describes convergence at one parameter value. It does not certify path identity.
 For a solver, track the path of the `i`-th start solution with a fresh tracker
 for the solver's homotopy and tracker options.
 """
@@ -86,21 +113,23 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
     accepted = Bool[]
     norm_x = Float64[]
     precision = Int[]
+    contraction = Float64[]
     while !is_finished(path)
         s = path.state
-        frac = s.start_clock ? s.t : 1.0 - s.r
-        n = s.accepted
-        push!(t, t₁ + frac * (t₀ - t₁))
-        push!(Δt, min(s.Δt, 1.0 - frac) * abs(t₀ - t₁))
+        n, rejected = s.accepted, s.rejected
+        start = _path_parameter(T, s)
         step!(path)
         st = path.state
-        a = st isa PathResult ? st.accepted_steps : st.accepted
-        st isa PathResult && a == n && st.rejected_steps == s.rejected && (pop!(t); pop!(Δt); break)
+        a = st isa TrackerResult ? st.accepted_steps : st.accepted
+        st isa TrackerResult && a == n && st.rejected_steps == rejected && break
+        push!(t, start)
+        push!(Δt, s.last_trial_step * abs(t₀ - t₁))
         push!(accepted, a > n)
         push!(norm_x, maximum(abs, st.x; init = 0.0))
         push!(precision, precision_level(T))
+        push!(contraction, s.last_contraction)
     end
-    PathInfo(t, Δt, accepted, norm_x, precision, path.state)
+    PathInfo(t, Δt, accepted, norm_x, precision, contraction, path.state)
 end
 
 path_table(info::PathInfo) = path_table(stdout, info)
@@ -136,3 +165,60 @@ function Base.show(io::IO, ::MIME"text/plain", info::PathInfo)
     ext > 0 && _print_fieldname(io, "# extended precision steps", ext)
     isempty(info.accepted) || path_table(io, info)
 end
+
+Base.broadcastable(T::Tracker) = Ref(T)
+
+struct _PathIterator{T,R,P}
+    tracker::T
+    x::Vector{P}
+    t₁::R
+    t₀::R
+end
+Base.IteratorSize(::Type{<:_PathIterator}) = Base.SizeUnknown()
+Base.eltype(::Type{_PathIterator{T,R,P}}) where {T,R,P} = Tuple{Vector{P},R}
+Base.show(io::IO, it::_PathIterator) =
+    print(io, "PathIterator(", it.t₁, " → ", it.t₀, ", ", it.tracker, ")")
+
+"""
+    iterator(T::Tracker, x₁, t₁ = 1.0, t₀ = 0.0)
+
+Iterate over the points `(x, t)` of the path from `x₁` at `t₁` to `t₀`, one for each accepted step.
+For double-double or quad-double complex starts, the points keep the input precision.
+If the path fails, the last value of `t` is not `t₀`.
+
+```julia
+for (x, t) in iterator(T, x₁, 1.0, 0.25)
+    println("x at t = \$t: \$x")
+end
+```
+"""
+function iterator(T::Tracker, x₁::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0)
+    R = t₁ isa Real && t₀ isa Real ? Float64 : ComplexF64
+    P = eltype(x₁) in (ComplexDF64, ComplexQD) ? eltype(x₁) : ComplexF64
+    _PathIterator(T, Vector{P}(x₁), R(t₁), R(t₀))
+end
+
+function Base.iterate(it::_PathIterator)
+    path = init!(it.tracker, it.x; from = it.t₁, to = it.t₀)
+    (copy(it.x), it.t₁), path
+end
+function Base.iterate(it::_PathIterator{T,R,P}, path) where {T,R,P}
+    accepted(s) = s isa TrackerResult ? s.accepted_steps : s.accepted
+    while !is_finished(path)
+        n = accepted(path.state)
+        step!(path)
+        s = path.state
+        if s isa TrackerResult
+            is_success(s) || break
+            t = it.t₀
+        else
+            accepted(s) > n || continue
+            t = R(_path_parameter(it.tracker, s))
+        end
+        x = P === ComplexF64 ? copy(s.x) : Vector{P}(_resume_point(it.tracker, s))
+        return (x, t), path
+    end
+    nothing
+end
+
+include("public.jl")

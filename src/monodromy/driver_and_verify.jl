@@ -11,9 +11,8 @@ function _validate_monodromy_system(F)
     m, n = size(F)
     if m < n
         k = n - m
-        hint = m > 0 && k == 1 ? ". For a homogeneous system, use `HCCompat.monodromy_solve`, which adds an affine chart" : ""
         throw(ArgumentError("the system has $m equations and $n variables, thus its fibers are " *
-            "not finite. To intersect with linear subspaces, pass `dim = $k` or `codim = $m`" * hint))
+            "not finite. To intersect with linear subspaces, pass `dim = $k` or `codim = $m`"))
     end
     k = ModelKit.nparameters(F)
     k > 0 || throw(ArgumentError(
@@ -182,6 +181,7 @@ function _seed_initial_pool!(
         verdict === :rejected && prep.krawczyk_calls > 0 && (stats.discarded_uncertified += 1)
         stats.arb_escalations += extra_arb
         if verdict === :new
+            pool.arrivals[pool.orbit_rep_point[oid]] = (copy(x), nothing)
             if opts.symmetry !== nothing
                 _, kc_sym, ac_sym = Base.inferencebarrier(_close_orbit!)(pool, oid, opts.symmetry,
                     F_core, cc, dc, cand_buf, lift_ctx)::Tuple{Int,Int,Int}
@@ -266,34 +266,35 @@ Base.@nospecializeinfer @noinline function _transport_monodromy_return(@nospecia
         workers = eff_workers, tearing = :none)
     stats.seconds[:track] += time() - t_tr
     stats.tracked_paths += nstarts
-    stats.tracking_failures += count(!is_success, R_back.records)
+    stats.tracking_failures += count(!is_nonsingular, R_back.records)
 
     # A complete generic fiber can still lose paths or coalesce at the
     # requested parameters. Keep partial results, with consistent indices.
-    sols_out = solutions(R_back)
+    records = nonsingular(R_back)
+    sols_out = solution.(records)
     cert_out = R_back.certification
     groups_out = groups
     if length(sols_out) != nstarts
-        dup = BitSet(i for c in R_back.conflicts for i in Iterators.drop(c, 1))
+        accepted = BitSet(r.start for r in records)
         old_to_new = zeros(Int, nstarts)
         kept = Int[]
         ok_pos = 0
         for rec in R_back.records
-            is_success(rec) || continue
+            is_nonsingular(rec) || continue
             ok_pos += 1
-            rec.start in dup && continue
+            rec.start in accepted || continue
             push!(kept, ok_pos)
             old_to_new[rec.start] = length(kept)
         end
         groups_out = [Int[old_to_new[i] for i in grp if old_to_new[i] != 0] for grp in groups]
         filter!(!isempty, groups_out)
-        if cert_out !== nothing && !isempty(dup)
-            cs = Certificate[_reindex_certificate(cert_out.certificates[i], k)
+        if cert_out !== nothing && length(kept) != length(cert_out.certificates)
+            cs = SolutionCertificate[_reindex_certificate(cert_out.certificates[i], k)
                 for (k, i) in enumerate(kept)]
             cert_out = CertificationResult(cs, distinct_classes(cs)...)
         end
     end
-    p_out, sols_out, groups_out, cert_out, is_complete(R_back)
+    p_out, sols_out, groups_out, cert_out, is_complete(R_back), records
 end
 
 # Assemble final solutions, orbits, and lifted certification from the winning node `win_nid`
@@ -333,19 +334,31 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
     p_out = p_win
     return_ok = true
     if need_transport
-        p_out, sols, groups, cert, return_ok = Base.inferencebarrier(_transport_monodromy_return)(
-            F_orig, G, sols, groups, p_win, p0_target::Vector{ComplexF64}, stats, eff_workers)::Tuple{Vector{ComplexF64},Vector{Vector{ComplexF64}},Vector{Vector{Int}},Union{Nothing,CertificationResult},Bool}
+        p_out, sols, groups, cert, return_ok, records = Base.inferencebarrier(_transport_monodromy_return)(
+            F_orig, G, sols, groups, p_win, p0_target::Vector{ComplexF64}, stats, eff_workers)::Tuple{
+                Vector{ComplexF64},Vector{Vector{ComplexF64}},Vector{Vector{Int}},
+                Union{Nothing,CertificationResult},Bool,Vector{PathResult}}
+    else
+        records = _monodromy_records(sols, ids, win_pool.arrivals)
     end
-    # Distinct ordered roots can represent the same class after lifting or
-    # return transport. Never report a complete result after losing a class.
-    if opts.comparison isa _ClassComparison && (need_transport || plan !== nothing)
-        kept = _class_representatives(sols, p_out, opts.comparison.same_class)
+    # Lifting and transport can identify points that were distinct in the
+    # discovery fiber. Apply the requested comparison at the returned points.
+    comparison = opts.comparison
+    if comparison !== nothing && (need_transport || plan !== nothing)
+        kept = if comparison isa _ClassComparison
+            _class_representatives(sols, p_out, comparison.same_class)
+        else
+            first.(_point_groups(sols; distance = comparison.distance,
+                triangle_inequality = comparison.triangle_inequality,
+                atol = comparison.atol, rtol = comparison.rtol))
+        end
         if length(kept) != length(sols)
             return_ok = false
             sols = sols[kept]
+            records = records[kept]
             groups = [Int[i] for i in eachindex(sols)]
             if cert !== nothing
-                cs = Certificate[_reindex_certificate(cert.certificates[i], k)
+                cs = SolutionCertificate[_reindex_certificate(cert.certificates[i], k)
                     for (k, i) in enumerate(kept)]
                 cert = CertificationResult(cs, distinct_classes(cs)...)
             end
@@ -366,6 +379,9 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
     reps = Vector{ComplexF64}[sols[first(grp)] for grp in groups]
     perms = opts.record_permutations && return_ok ? _extract_permutations(G, win_nid) : Vector{Int}[]
     stats.trace_error = trace_err
+    # With unequal orbit sizes, the target can be reached at a different
+    # node from the one with the most orbits. Preserve NaN if unavailable.
+    stats.estimated_solutions = max(stats.estimated_solutions, Float64(length(sols)))
 
     MonodromyResult(
         F_orig,
@@ -383,6 +399,7 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
         eff_workers,
         opts.seed,
         opts.tearing,
+        records,
     )
 end
 
@@ -421,7 +438,7 @@ Base.@nospecializeinfer @noinline function _recenter_monodromy_starts(@nospecial
         targets = :regular, profile = :default,
         certify = :none, verify = :none, endgame = nothing,
         workers = eff_workers, tearing = :none)
-    moved = Vector{ComplexF64}[r.x for r in R_rec.records if is_success(r)]
+    moved = Vector{ComplexF64}[r.x for r in R_rec.records if is_nonsingular(r)]
     stats.tracked_paths += length(starts_core)
     if !isempty(moved)
         return p_cand, moved, true
@@ -582,28 +599,50 @@ end
 ##########################################################################
 
 Base.@nospecializeinfer function _monodromy_input(@nospecialize(F), mode::Symbol = :parameters;
-        @nospecialize(variables = nothing), @nospecialize(parameters = nothing), kwargs...)
+        @nospecialize(variables = nothing), @nospecialize(parameters = nothing),
+        @nospecialize(options = nothing), kwargs...)
     if F isa AbstractVector{<:Symbolic} || F isa AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}
         F = System(F; variables, parameters)
     elseif !isnothing(variables) || !isnothing(parameters)
         throw(ArgumentError("specify variables and parameters when constructing the system"))
     end
     mode !== :slice && (F = _to_monodromy_system(F))
-    F, _monodromy_options(F, mode; _solve_options(; kwargs...)...)
+    # As in v2, `options` can also contain the options of the search.
+    isnothing(options) && return F, _monodromy_options(F, mode; _solve_options(; kwargs...)...)
+    options isa NamedTuple && return F, _monodromy_options(F, mode; _solve_options(; options..., kwargs...)...)
+    options isa MonodromyOptions || return F, _monodromy_options(F, mode; _solve_options(; options, kwargs...)...)
+    changes = _solve_options(; kwargs...)
+    for name in keys(changes)
+        name in fieldnames(MonodromyOptions) ||
+            throw(ArgumentError("pass `$name` to MonodromyOptions"))
+    end
+    F, _replace_options(options; changes...)
 end
 
-"""
-    monodromy_solve(F; kwargs...) -> MonodromyResult
-    monodromy_solve(F, x₀::AbstractVector{<:Number}, p₀; kwargs...) -> MonodromyResult
-    monodromy_solve(F, starts::AbstractVector{<:AbstractVector{<:Number}}, p₀; kwargs...) -> MonodromyResult
+# As in v2, homogeneous equations define solutions in projective space. Compute them on a random
+# affine chart. The starts and the images of the group actions are moved to the chart.
+Base.@nospecializeinfer function _monodromy_projective_input(@nospecialize(F),
+        @nospecialize(starts), @nospecialize(opts::MonodromyOptions), @nospecialize(projective))
+    projective === :auto || projective isa Bool ||
+        throw(ArgumentError("projective must be true, false or :auto"))
+    projective === false && return F, starts, opts, nothing
+    F isa _StartSystemInput || F isa ModelKit.InterpretedSystem || return F, starts, opts, nothing
+    sys = _unwrap_modelkit_system(F)
+    patched, _, groups = _projective_patch_info(sys, nothing, opts.seed, projective)
+    isnothing(groups) && return F, starts, opts, nothing
+    scaling = _chart_scaling(sys, patched)
+    isnothing(starts) || (starts = _chart_starts(scaling, starts))
+    S = opts.symmetry
+    if !isnothing(S)
+        generators = [_ChartSymmetryAction(S.generators[j], S.is_param_dependent[j], scaling)
+            for j in eachindex(S.generators)]
+        opts = _replace_options(opts; symmetry = SymmetryGroup(generators...; max_orbit = S.max_orbit))
+    end
+    _to_monodromy_system(patched), starts, opts, groups
+end
+_replace_options(opts::MonodromyOptions; changes...) = MonodromyOptions(
+    (get(changes, name, getfield(opts, name)) for name in fieldnames(MonodromyOptions))...)
 
-Discover generic fiber solutions of a square (`m == n`) parameterized system `F(x; p) = 0`
-(`nparameters(F) > 0`) via monodromy loops over a decorated parameter graph with
-`ComplexVec8` SIMD tracking and rigorous Krawczyk / Kantorovich deduplication.
-
-Use `progress = true` for the terminal panel, `false` for silence, or pass an IO,
-`TerminalProgress` or event callback. Other keywords match [`MonodromyOptions`](@ref).
-"""
 Base.@nospecializeinfer @noinline _monodromy_slice_dispatch(@nospecialize(F),
         @nospecialize(dim), @nospecialize(codim), @nospecialize(intrinsic),
         @nospecialize(projective), @nospecialize(opts::MonodromyOptions)) =
@@ -623,6 +662,64 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_entry(@nospecialize(
     end
 end
 
+"""
+    monodromy_solve(F; options...) -> MonodromyResult
+    monodromy_solve(F, starts, p; options...) -> MonodromyResult
+
+Solve the system `F(x; p) = 0` with parameters `p` by monodromy: move known solutions along loops in
+the parameter space to find new solutions. `starts` is one solution or a vector of solutions for
+the parameters `p`. Without `starts` and `p` a start pair is computed. Then `parameters(M)`
+returns the parameters.
+
+    monodromy_solve(F; dim, options...)
+    monodromy_solve(F; codim, options...)
+    monodromy_solve(F, starts, L::LinearSubspace; options...)
+
+Compute the points of `F = 0` on a linear subspace by moving the subspace. `dim` and `codim` are
+the dimension and codimension of the component. See [`linear_subspace_homotopy`](@ref) for the
+option `intrinsic`.
+
+If the equations are homogeneous in the variables, the solutions are points in projective space,
+and `dim` and `codim` are projective. The result contains representatives on a random affine
+chart. Use `projective = false` for affine coordinates.
+
+```julia-repl
+julia> @var x a b;
+
+julia> F = System([x^4 - a * x + b]; parameters = [a, b]);
+
+julia> M = monodromy_solve(F; target_solutions_count = 4);
+
+julia> R = solve(M, [1, -2]); # the solutions for a = 1 and b = -2
+```
+
+The result behaves like a list of its solutions: `length(M)`, `M[1]` and `for x in M` work.
+
+# Options
+
+- `target_solutions_count`: stop at this number of solutions. `expected` is the same option.
+- `max_loops_no_progress`: stop after this number of rounds without a new solution.
+- `min_solutions = 1`: the number of solutions before a heuristic can stop the search.
+- `timeout = Inf`: the maximal time in seconds.
+- `stop_callback`: a function `(nsolutions, norbits, statistics) -> Bool`.
+- `catch_interrupt = false`: if `true`, Ctrl+C returns the solutions found so far.
+- `show_progress`: `true` or `false`. By default the progress is shown on an interactive terminal.
+- `threading = true`: use all Julia threads. `workers = n` sets a limit.
+- `seed`: an integer for the random choices. By default it is random. `seed(M)` returns it.
+- `group_action`, `group_actions`: functions that map a solution to other solutions. See
+  [`GroupActions`](@ref). Then one solution per orbit is tracked. Use `equivalence_classes = false`
+  to get all solutions.
+- `permutations = false`: if `true`, record the permutations of the solutions along the loops. See
+  [`permutations`](@ref).
+- `parameter_sampler`: a function that maps parameters to new random parameters.
+- `trace_test = :auto`: test the completeness on linear subspaces with the trace test. The tolerance
+  is `trace_test_tol = 1e-6`.
+- `certify = :auto`: `:mild`, `:full` or `:none`.
+- `distance`, `unique_points_atol`, `unique_points_rtol`: compare the solutions numerically.
+- `check_starts = true`: refine the given solutions and remove invalid ones.
+
+[`MonodromyOptions`](@ref) describes these and further options in detail.
+"""
 Base.@nospecializeinfer function monodromy_solve(
     @nospecialize(F);
     @nospecialize(dim::Union{Nothing,Int} = nothing),
@@ -634,8 +731,20 @@ Base.@nospecializeinfer function monodromy_solve(
     progress = _progress_option(progress, show_progress)
     slice = dim !== nothing || codim !== nothing
     F_in, opts = _monodromy_input(F, slice ? :slice : :unseeded; kwargs...)
-    _monodromy_solve_entry(F_in, nothing, nothing, opts, progress, slice, dim, codim,
+    groups = nothing
+    if slice
+        F_in = _projective_system(F_in, projective, opts.seed)
+        if _is_charted(F_in)
+            groups = [collect(1:nvariables(F_in))]
+            isnothing(codim) || (codim += 1)
+        end
+        projective = false
+    else
+        F_in, _, opts, groups = _monodromy_projective_input(F_in, nothing, opts, projective)
+    end
+    R = _monodromy_solve_entry(F_in, nothing, nothing, opts, progress, slice, dim, codim,
         intrinsic, projective)
+    _with_projective_groups(R, groups)
 end
 
 Base.@nospecializeinfer function monodromy_solve(@nospecialize(F), x₀::AbstractVector{<:Number},
@@ -646,10 +755,21 @@ end
 Base.@nospecializeinfer function monodromy_solve(@nospecialize(F),
         @nospecialize(starts::AbstractVector{<:AbstractVector{<:Number}}),
         @nospecialize(p₀::AbstractVector);
+        @nospecialize(projective::Union{Bool,Symbol} = :auto),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing), kwargs...)
     progress = _progress_option(progress, show_progress)
     F_in, opts = _monodromy_input(F; kwargs...)
-    _monodromy_solve_entry(F_in, starts, p₀, opts, progress, false, nothing, nothing, :auto, :auto)
+    F_in, starts, opts, groups = _monodromy_projective_input(F_in, starts, opts, projective)
+    R = _monodromy_solve_entry(F_in, starts, p₀, opts, progress, false, nothing, nothing, :auto, :auto)
+    _with_projective_groups(R, groups)
+end
+
+function _with_projective_groups(R::MonodromyResult, groups)
+    isnothing(groups) && return R
+    for r in results(R)
+        r.projective_groups = groups
+    end
+    R
 end
 
 ##########################################################################
@@ -734,30 +854,39 @@ function solve(S::Solver, R::MonodromyResult, target_subspace::LinearSubspace;
 end
 
 function certify(R::MonodromyResult;
-        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION)
+        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
+        progress = :auto, show_progress = nothing, summary::Bool = false, kwargs...)
+    option = _progress_option(progress, show_progress)
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     csys = certifiable(R.system)
     csys === nothing && throw(ArgumentError(
         "certify requires an InterpretedSystem, got $(typeof(R.system))"))
     sols = R.solutions
     N = length(sols)
-    N == 0 && return CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
     p = R.parameters isa LinearSubspace ? _subspace_to_params(R.parameters) : R.parameters
     C = R.certification
-    # O(1) reuse when already completely certified and proven distinct
-    if C !== nothing && length(C.certificates) == N &&
-       ncertified(C) == N && distinctness_proven(C)
-        return C
+    # A failed start can leave the parameter vector empty. There are no
+    # endpoints to evaluate in that case. Forward custom certification
+    # options to the regular entry point so it can validate and apply them.
+    if N > 0 && (isnothing(C) || length(C.certificates) != N || summary || !isempty(kwargs))
+        return certify(csys, sols, p; level, max_precision, progress = option, summary, kwargs...)
     end
-    # Partial reuse: keep already-certified endpoints, only certify uncertified / undecided ones
-    if C !== nothing && length(C.certificates) == N
+    _with_progress(option, :certification, csys, nothing; mode = :solve) do
+        _solve_stage(:certification, N)
+        if N == 0
+            summary && return CertificationSummary(0, 0, 0, 0, 0, 0, 0, false, 0, 0)
+            return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
+        end
+        # Reuse a complete certificate set without recomputing the roots.
+        ncertified(C) == N && distinctness_proven(C) && return C
         cc = certify_cache(csys)
         real_sys = is_real_cert_system(csys, p)
         undec_set = Set{Int}()
         for (a, b) in C.undecided
             push!(undec_set, a); push!(undec_set, b)
         end
-        certs = Vector{Certificate}(undef, N)
+        certs = Vector{SolutionCertificate}(undef, N)
+        counter = _path_progress(:certification, N)
         for i = 1:N
             ci = C.certificates[i]
             if ci.certified && !(i in undec_set)
@@ -766,11 +895,15 @@ function certify(R::MonodromyResult;
                 certs[i] = certify_endpoint!(cc, sols[i], p, i;
                     level, max_precision, real_system = real_sys)
             end
+            if !isnothing(counter)
+                _advance_paths!(counter; certified = is_certified(certs[i]),
+                    real_certified = is_real(certs[i]), failed = !is_certified(certs[i]))
+            end
         end
+        _finish_paths!(counter)
         classes, undecided = distinct_classes(certs)
-        return CertificationResult(certs, classes, undecided)
+        CertificationResult(certs, classes, undecided)
     end
-    certify(csys, sols, p; level, max_precision)
 end
 
 ##########################################################################
@@ -881,7 +1014,7 @@ Base.@nospecializeinfer @noinline function _build_bilinear_trace_fiber(F_sys::Mo
             targets = :regular, profile = :default,
             certify = :none, verify = :none, endgame = nothing,
             workers = eff_workers, tearing = :none, normalize = Inf)
-        Y_qq = Vector{ComplexF64}[r.x for r in R_qq.records if is_success(r)]
+        Y_qq = Vector{ComplexF64}[r.x for r in R_qq.records if is_nonsingular(r)]
         isempty(Y_qq) && continue
         M_t = Matrix{ComplexF64}(undef, n, length(Y_qq))
         @inbounds for (c_i, y) in enumerate(Y_qq), r_i = 1:n
@@ -934,7 +1067,7 @@ Base.@nospecializeinfer @noinline function _build_bilinear_trace_fiber(F_sys::Mo
         end
         q
     end
-    R_aux = monodromy_solve(G_aux, Y_aux0, base_aux_p;
+    R_aux = monodromy_solve(G_aux, Y_aux0, base_aux_p; projective = false,
         parameter_sampler = aux_sampler, max_loops_no_progress = 6,
         certify = :auto, profile = :fast, tearing = :none,
         workers = eff_workers, seed = seed ⊻ 0x517cc1b727220a95)
@@ -991,13 +1124,13 @@ Base.@nospecializeinfer @noinline function _numerical_completeness(@nospecialize
             targets = :regular, profile = :default,
             certify = :none, verify = :none, endgame = nothing,
             workers = eff_workers, tearing = :none, normalize = Inf)
-        all(is_success, R1.records) || continue
+        all(is_nonsingular, R1.records) || continue
         pts1 = Vector{ComplexF64}[r.x for r in R1.records]
         R2 = solve(ParameterHomotopy(G_bilin, p_1, p_2), pts1;
             targets = :regular, profile = :default,
             certify = :none, verify = :none, endgame = nothing,
             workers = eff_workers, tearing = :none, normalize = Inf)
-        all(is_success, R2.records) || continue
+        all(is_nonsingular, R2.records) || continue
         X1_f64 = pts1
         X2_f64 = Vector{ComplexF64}[r.x for r in R2.records]
         γ_used = γ
@@ -1126,9 +1259,9 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
                     targets = :regular, profile = :default,
                     certify = :none, verify = :none, endgame = nothing,
                     workers = eff_workers, tearing = :none, normalize = Inf)
-                starts_d = Vector{ComplexF64}[r.x for r in R_d.records if is_success(r)]
+                starts_d = Vector{ComplexF64}[r.x for r in R_d.records if is_nonsingular(r)]
                 isempty(starts_d) && break
-                R_bilin = monodromy_solve(G_bilin, starts_d, p_d;
+                R_bilin = monodromy_solve(G_bilin, starts_d, p_d; projective = false,
                     parameter_sampler = bilin_sampler, max_loops_no_progress = 6,
                     certify = :auto, profile = :fast, tearing = :none,
                     workers = eff_workers, seed = R.seed ⊻ (0x9e3779b97f4a7c15 * UInt64(round)))
@@ -1140,7 +1273,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
                     workers = eff_workers, tearing = :none, normalize = Inf)
                 added_aux = false
                 for rec in R_back.records
-                    is_success(rec) || continue
+                    is_nonsingular(rec) || continue
                     yb = rec.x
                     if abs(yb[end]) < 1e-4
                         x_cand = ComplexF64[yb[i] for i = 1:n]
@@ -1194,6 +1327,12 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
 end
 
 export find_start_pair, verify_solution_completeness
+"""
+    find_start_pair(F; options...)
+
+Try to find a pair `(x, p)` such that `F(x, p) = 0`.
+See [`start_pair`](@ref) for the sampling methods and options.
+"""
 const find_start_pair = start_pair
 
 """Run the numerical trace test on a supplied regular parameter fiber."""
@@ -1204,10 +1343,16 @@ function verify_solution_completeness(F, points, p; trace_tol = 1e-12, seed = 0,
     sys = _unwrap_interpreted_system(F)
     length(p) == nparameters(sys) || throw(DimensionMismatch("invalid parameter count"))
     for opts in (monodromy_options, parameter_homotopy_options)
-        isempty(opts) || throw(ArgumentError("unsupported trace test option"))
+        _no_more_keywords(:verify_solution_completeness, (), opts)
     end
     xs = Vector{ComplexF64}[_check_start(x, nvariables(sys)) for x in points]
     isempty(xs) && return false
+    original = _unwrap_modelkit_system(sys)
+    patched = _projective_input(original, nothing, seed)
+    if patched !== original
+        xs = _chart_starts(original, patched, xs)
+        sys = InterpretedSystem(patched)
+    end
     nw = _worker_count(workers, threading)
     C = certify(sys, xs, p; workers = nw, show_progress)
     ncertified(C) == length(xs) && distinctness_proven(C) || return nothing
@@ -1215,3 +1360,14 @@ function verify_solution_completeness(F, points, p; trace_tol = 1e-12, seed = 0,
     _numerical_completeness(sys, xs, p, :safe, UInt64(seed), Random.Xoshiro(seed),
         min(nw, Threads.nthreads(:default)), trace_tol)
 end
+
+"""
+    verify_solution_completeness(F, M::MonodromyResult; options...)
+    verify_solution_completeness(M::MonodromyResult; options...)
+
+Run the numerical trace test for the solutions and parameters of `M`.
+"""
+verify_solution_completeness(F, M::MonodromyResult; kwargs...) =
+    verify_solution_completeness(F, solutions(M), parameters(M); kwargs...)
+verify_solution_completeness(M::MonodromyResult; kwargs...) =
+    verify_solution_completeness(M.system, M; kwargs...)

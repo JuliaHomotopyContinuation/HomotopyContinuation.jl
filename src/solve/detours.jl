@@ -1,7 +1,7 @@
 
-@inline function _combine_bypass_result(r_last::PathResult,
+@inline function _combine_bypass_result(r_last::TrackerResult,
         acc::Int, rej::Int, fac::Int, sol::Int, cost::Int)
-    PathResult(:success, copy(r_last.x), 1.0, r_last.accuracy,
+    TrackerResult(:success, copy(r_last.x), 1.0, r_last.accuracy,
         acc + r_last.accepted_steps, rej + r_last.rejected_steps,
         fac + r_last.factorizations, sol + r_last.solves,
         r_last.x_ext, :ok, cost + r_last.cost_units, NaN, nothing)
@@ -10,7 +10,7 @@ end
 # Local 2-chord checkpoint bypass: `c_chk -> c_star + i*δ_im -> c_re -> r_e` where
 # `c_re = max(r_e, c_star - |δ_im|)`. If `c_re -> r_e` encounters a second mid-path pinch
 # and `max_chords ≥ 4`, chains at most one additional local bypass around the second pinch.
-# Returns `(PathResult, waypoints)` where `waypoints` are the exact intermediate c-points
+# Returns `(TrackerResult, waypoints)` where `waypoints` are the exact intermediate c-points
 # between `1.0` and `r_e` so `reverse_check!` can trace the identical bypass backward.
 Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospecialize(x_chk::AbstractVector), c_chk::Float64,
         c_star::Float64, δ_im::Float64, re_f::Float64; max_chords::Int = 4)
@@ -19,7 +19,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
     c_det = ComplexF64(c_star, δ_im)
     c_re = c_star - δ_mag
     c_re ≤ re_f + 1e-4 * span && (c_re = re_f)
-    r1 = track(Td, x_chk; from = ComplexF64(c_chk), to = c_det)
+    r1 = _track_segment(Td, x_chk; from = ComplexF64(c_chk), to = c_det)
     is_success(r1) || return nothing
     x1 = r1.x_ext !== nothing ? r1.x_ext : r1.x
     wps_base = ComplexF64[]
@@ -29,7 +29,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
     # single obstacle); if `c_re` lies in a real-axis pole corridor, reuse `x1` and exit
     # smoothly off the real axis via direct `c_det -> r_e`.
     if c_re > re_f + 1e-12
-        r2 = track(Td, x1; from = c_det, to = ComplexF64(c_re))
+        r2 = _track_segment(Td, x1; from = c_det, to = ComplexF64(c_re))
         if is_success(r2)
             tot_acc = r1.accepted_steps + r2.accepted_steps
             tot_rej = r1.rejected_steps + r2.rejected_steps
@@ -37,7 +37,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
             tot_sol = r1.solves + r2.solves
             tot_cost = r1.cost_units + r2.cost_units
             x2 = r2.x_ext !== nothing ? r2.x_ext : r2.x
-            r3 = track(Td, x2; from = ComplexF64(c_re), to = ComplexF64(re_f))
+            r3 = _track_segment(Td, x2; from = ComplexF64(c_re), to = ComplexF64(re_f))
             if is_success(r3)
                 wps = push!(copy(wps_base), ComplexF64(c_re))
                 return (_combine_bypass_result(r3, tot_acc, tot_rej, tot_fac, tot_sol, tot_cost), wps)
@@ -55,10 +55,10 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
                 δ2 = clamp(max(c_chk2 - c_star2, 0.5 * δ_mag), 5e-4 * span, 0.08 * span)
                 for sgn2 in (sign(δ_im), -sign(δ_im))
                     c_det2 = ComplexF64(c_star2, sgn2 * δ2)
-                    r4 = track(Td, x_chk2; from = ComplexF64(c_chk2), to = c_det2)
+                    r4 = _track_segment(Td, x_chk2; from = ComplexF64(c_chk2), to = c_det2)
                     is_success(r4) || continue
                     x4 = r4.x_ext !== nothing ? r4.x_ext : r4.x
-                    r5 = track(Td, x4; from = c_det2, to = ComplexF64(re_f))
+                    r5 = _track_segment(Td, x4; from = c_det2, to = ComplexF64(re_f))
                     is_success(r5) || continue
                     wps = push!(copy(wps_base), ComplexF64(c_re))
                     c_chk2 < c_re - 1e-12 && push!(wps, ComplexF64(c_chk2))
@@ -72,7 +72,7 @@ Base.@nospecializeinfer @noinline function _try_local_bypass(Td::Tracker, @nospe
         end
     end
     # Direct 2-chord exit `c_chk -> c_det -> r_e` (reusing `x1` at `c_det`)
-    r_dir = track(Td, x1; from = c_det, to = ComplexF64(re_f))
+    r_dir = _track_segment(Td, x1; from = c_det, to = ComplexF64(re_f))
     is_success(r_dir) || return nothing
     pr = _combine_bypass_result(r_dir, r1.accepted_steps, r1.rejected_steps,
         r1.factorizations, r1.solves, r1.cost_units)
@@ -81,12 +81,12 @@ end
 
 # Rescue mid-path stalled/failed paths via a local 2-chord complex checkpoint bypass
 # `c_chk -> c_star ± i*δ -> max(r_e, c_star - |δ|) -> r_e` around the stall point in c-space.
-# Uses the clean pre-stall checkpoint `(chk_t, chk_x)` from `PathResult` (or a single cheap
+# Uses the clean pre-stall checkpoint `(chk_t, chk_x)` from `TrackerResult` (or a single cheap
 # F64 advance to `c_pre` when batch tracking crawled into the pinch without a scalar checkpoint).
 # If a bypass lands in conflict with another path (crossed a branch cut), retries on the
 # opposite half-plane (homotopic to the real segment) and tighter/wider scales, reverting
 # any conflict that remains after the exact audit so straight-line fallback runs.
-Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol,Float64};
         @nospecialize(scale::Union{Nothing,Vector{Float64}} = nothing),
@@ -96,24 +96,36 @@ Base.@nospecializeinfer function recover_midpath_detours!(records::Vector{PathRe
         scale, detour_waypoints, detours)
 end
 
-Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(records::Vector{PathRecord}, @nospecialize(Hs),
+Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(records::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol,Float64}, @nospecialize(scale),
-        @nospecialize(detour_waypoints), detours::DetourOptions)
+        @nospecialize(detour_waypoints), detours::DetourOptions,
+        retry::Union{Nothing,BitSet} = nothing)
     H = Hs[1]
     (detours.mode !== :none && !isempty(retrack) &&
         supports_complex_detours(H) && r_e < 1.0) || return false
     o1 = retrack[1]
     o1.max_steps ≥ 100 || return false
     stalled = Int[]
+    anchors = TrackerResult[]
     for r in records
-        is_success(r) && continue
         isempty(r.attempts) && continue
         a = r.attempts[end]
-        if a.reason in (:pinched_singularity, :divisor_blowup, :accuracy_limit) ||
-                a.x_ext !== nothing || (a.accepted_steps + a.rejected_steps ≥ 100)
-            push!(stalled, r.start)
+        if retry === nothing
+            is_success(r) && continue
+            a.reason in (:pinched_singularity, :divisor_blowup, :accuracy_limit) ||
+                a.x_ext !== nothing || a.accepted_steps + a.rejected_steps ≥ 100 || continue
+        else
+            is_success(r) && r.start in retry || continue
+            haskey(detour_waypoints, r.start) && continue
+            if is_success(a)
+                length(r.attempts) ≥ 2 || continue
+                a = r.attempts[end - 1]
+            end
+            a.reason === :pinched_singularity && _is_straight_reanchor_candidate(a) || continue
         end
+        push!(stalled, r.start)
+        push!(anchors, a)
     end
     isempty(stalled) && return false
     t0 = time()
@@ -143,11 +155,11 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
     used_δ = zeros(Float64, n_st)
     used_wps = Vector{Union{Nothing,Vector{ComplexF64}}}(nothing, n_st)
     saved = Vector{Tuple{Symbol,Vector{ComplexF64},ExtPoint,Int}}(undef, n_st)
-    results = Vector{Union{Nothing,PathResult}}(nothing, n_st)
+    results = Vector{Union{Nothing,TrackerResult}}(nothing, n_st)
     for j = 1:n_st
         rec = records[stalled[j]]
         saved[j] = (rec.status, rec.x, rec.x_ext, rec.stage)
-        a = rec.attempts[end]
+        a = anchors[j]
         c_stall = re_f + (1.0 - a.t) * span
         c_stars[j] = clamp(c_stall, re_f + 1e-4 * span, 1.0 - 1e-4 * span)
         c_chks[j] = 1.0
@@ -156,8 +168,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
     end
     each_path(Tds, n_st) do Td, j
         i = stalled[j]
-        rec = records[i]
-        a = rec.attempts[end]
+        a = anchors[j]
         cs = c_stars[j]
         # Obtain clean local launch checkpoint `(c_chk, x_chk)` right before `c_star`.
         have_chk = false
@@ -175,7 +186,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
             d_up = 1.0 - cs
             if d_up > 0.05 * span
                 c_pre = cs + min(0.03 * span, 0.5 * d_up)
-                r_pre = track(Td, starts[i]; from = 1.0, to = c_pre)
+                r_pre = _track_segment(Td, starts[i]; from = 1.0, to = c_pre)
                 if is_success(r_pre)
                     c_chks[j] = c_pre
                     x_chks[j] = r_pre.x_ext !== nothing ? r_pre.x_ext : r_pre.x
@@ -352,7 +363,7 @@ Base.@nospecializeinfer @noinline function _recover_midpath_detours_impl!(record
             nw_r = min(nw, length(retry_j))
             Tds_deep = _make_scaled_trackers(Hs, o_det_deep, starts, Tds[1].s, nw_r)
         end
-        retry_res = Vector{Union{Nothing,PathResult}}(nothing, length(retry_j))
+        retry_res = Vector{Union{Nothing,TrackerResult}}(nothing, length(retry_j))
         retry_wps = Vector{Union{Nothing,Vector{ComplexF64}}}(nothing, length(retry_j))
         retry_δ = zeros(Float64, length(retry_j))
         each_path(view(Tds_deep, 1:min(length(Tds_deep), length(retry_j))), length(retry_j)) do Td, k
@@ -408,7 +419,7 @@ end
 
 # Rescue paths that still failed after all `retrack` stages due to a mid-path blowup
 # before `r_e`, by switching through a valuation-guided multi-projective chart.
-Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vector{PathRecord},
+Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vector{PathResult},
         @nospecialize(H), @nospecialize(starts), r_e::Float64, @nospecialize(retrack),
         @nospecialize(options), seconds::Dict{Symbol,Float64})
     failed = [r.start for r in records if !is_success(r)]
@@ -446,7 +457,7 @@ Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vec
         end
         bundle === nothing && continue
         z₀ = affine_to_chart(x_bl, spec)
-        rc = track(bundle.tracker, z₀; from = c_sw, to = r_e)
+        rc = _track_segment(bundle.tracker, z₀; from = c_sw, to = r_e)
         is_success(rc) || continue
         x_end_dd = chart_to_affine(ComplexDF64.(rc.x), spec)
         x_end = d === nothing ? ComplexF64.(x_end_dd) : ComplexF64.(x_end_dd ./ d)
@@ -466,7 +477,7 @@ Base.@nospecializeinfer @noinline function recover_midpath_blowups!(records::Vec
         end
         if ok_ref && all(isfinite, x_end)
             rec = records[i]
-            pr = PathResult(:success, x_end, 1.0, weighted_norm(Tk.Δx, Tk.w),
+            pr = TrackerResult(:success, x_end, 1.0, weighted_norm(Tk.Δx, Tk.w),
                 res.accepted + rc.accepted_steps, res.rejected + rc.rejected_steps,
                 res.factorizations + rc.factorizations, res.solves + rc.solves,
                 nothing, :ok, res.cost_units + rc.cost_units, NaN, nothing)

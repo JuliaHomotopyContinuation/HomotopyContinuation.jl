@@ -18,7 +18,7 @@ _aux(name, vars) = unique_variable(name, vars, Variable[])
 ## Hom2 moves h₀ to h on the fixed slice K.
 ## Hom3 moves K to L′ ∩ {u = c}. It is not necessary for :regeneration, where K = L′.
 ##
-## Hom1 is run first. If Hom2 cannot start from its endpoints, K or the ℓⱼ are sampled again.
+## Resample K or the ℓⱼ if Hom2 cannot start or any leg loses a path or has a collision.
 ##########################################################################
 
 const HOM2_START_CHECK_TARGET = 0.99
@@ -60,7 +60,9 @@ function set_up_homotopy_system(S::_StepSystems)
     else
         h0 = S.u^S.d - 1
     end
-    S.E[] = _quick_evaluator(System([expressions(S.f); s[1] * h0 + s[2] * S.h], x, s))
+    target = System([expressions(S.f); s[1] * h0 + s[2] * S.h], x, s)
+    P = ModelKit._appended_evaluator(ModelKit.exact_system(target), S.f)
+    S.E[] = _with_exact_program(target, P)
 end
 
 # Hom2 in the coordinates v of the slice {Yv + x₀}. The parameters are (Y, x₀, s).
@@ -72,13 +74,18 @@ _on_slice(S::_StepSystems, k::Int) = _intrinsic_target_system(set_up_homotopy_sy
 struct _LegTracker
     workers::Vector{Endgame}
 end
-function _LegTracker(H::AbstractSolverHomotopy, workers::Int; profile::Symbol = :default)
-    options, _, _, endgame, _, _ = _resolve_solve_options(H, :all, profile, nothing, nothing,
+function _LegTracker(H::AbstractSolverHomotopy, workers::Int; retracking::Bool = false)
+    profile = retracking ? :thorough : :default
+    options, retries, _, endgame, _, _ = _resolve_solve_options(H, :all, profile, nothing, nothing,
         :none, :auto, nothing, :default)
+    # A collision gets one more pass. Use the strictest settings of the
+    # solver's retry schedule, including its homotopy-specific limits.
+    retracking && (options = last(retries))
     s = ones(size(H, 2))
     E = Endgame(H, _Point[]; options, endgame, scale = s)
-    _LegTracker(Endgame[k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
-        for k in 1:max(1, min(workers, Threads.nthreads(:default)))])
+    pool = Endgame[k == 1 ? E : Endgame(worker_homotopy(H), _Point[]; options, endgame, scale = s)
+        for k in 1:max(1, min(workers, Threads.nthreads(:default)))]
+    _LegTracker(pool)
 end
 
 _leg_homotopy(E::Endgame) = unwrap_homotopy(E.homotopy)
@@ -99,12 +106,43 @@ function _set_leg_scale!(T::_LegTracker, starts)
 end
 
 # A verdict that is accepted, as in `is_success(code) && !singular`.
-is_accepted(r::PathRecord) = r.kind === :regular
+is_accepted(r::PathResult) = r.kind === :regular
 
-function _track_leg_path(E::Endgame, x, id::Int, to_ambient)
-    path, res = track_endgame(E, x)
+# Only the boundary move is batched. Keep the original index of each start,
+# independent of the order in which the SIMD lanes and workers finish.
+function _leg_boundaries(T::_LegTracker, coordinates, ids, workspaces)
+    n = length(ids)
+    E = first(T.workers)
+    _batch_group(E.homotopy, n) || return nothing
+    # Overdetermined starts require a separate consistency check on all rows.
+    size(E.homotopy, 1) == size(E.homotopy, 2) || return nothing
+    can_batch_track(E.tracker) || return nothing
+    starts = view(coordinates, ids)
+    foreach(x -> _check_start(x, length(E.tracker.x̂)), starts)
+    chunks = _first_pass_chunks(n)
+    workers = view(T.workers, 1:min(length(T.workers), chunks.count))
+    Ws = _get_batch_workspaces([w.homotopy for w in workers], workspaces, n)
+    sink = _CheckedBatchSink(Vector{TrackerResult}(undef, n))
+    work = [(workers[k].tracker, Ws[k]) for k in eachindex(workers)]
+    _track_first_batches!(work, chunks, sink, starts, nothing, E.options.boundary,
+        E.tracker.options.max_steps)
+    sink.results
+end
+
+function _track_leg_path(E::Endgame, x, id::Int, to_ambient, boundary = nothing)
+    if !isnothing(boundary) && is_success(boundary)
+        E.tracker.rung[] = initial_rung(E.tracker.options)
+        path = boundary
+        res = _with_path_point(path) do point
+            endgame(E, point, E.options.boundary)
+        end
+        # Confirm a nonregular verdict on the original scalar path.
+        res.kind === :regular || ((path, res) = track_endgame(E, x))
+    else
+        path, res = track_endgame(E, x)
+    end
     y = to_ambient(_leg_homotopy(E), isnothing(res) ? path.x : res.x)
-    rec = PathRecord(id, path.status, y, 1, PathResult[], :none, :failed, 0, 0, nothing)
+    rec = PathResult(id, path.status, y, 1, TrackerResult[], :none, :failed, 0, 0, nothing)
     isnothing(res) || set_verdict!(rec, with_fields(res; x = y, x_ext = nothing))
     rec
 end
@@ -118,20 +156,23 @@ function track_leg!(reports, T::_LegTracker, starts::Vector{_Point}, opts; info,
     failed = Threads.Atomic{Bool}(false)
     coordinates = _Point[to_start(_leg_homotopy(T), x) for x in starts]
     _set_leg_scale!(T, coordinates)
-    results = SolveResult[]
+    results = Result[]
     rejected = Int[]
+    workspaces = Ref{Any}(nothing)
     legs = info.stage === :u_regeneration ? 3 : 1
     _progress_batch(info.stage, 0, n; info.leg, legs)
     for ids in Iterators.partition(1:n, opts.batch_size)
         R = _geometry_stage(opts.checkpoints, info.stage, (key, info.leg, starts[ids]),
                 r -> length(r.records) == length(ids); revision = opts.checkpoint_revision) do
-            records = Vector{PathRecord}(undef, length(ids))
+            records = Vector{PathResult}(undef, length(ids))
+            boundaries = _leg_boundaries(T, coordinates, ids, workspaces)
             each_path(view(T.workers, 1:min(length(T.workers), length(ids))), length(ids)) do E, k
                 if fail_fast && failed[]
-                    records[k] = PathRecord(k, :interrupted, starts[ids[k]], 1, PathResult[], :none)
+                    records[k] = PathResult(k, :interrupted, starts[ids[k]], 1, TrackerResult[], :none)
                     return
                 end
-                r = _track_leg_path(E, coordinates[ids[k]], k, to_ambient)
+                boundary = isnothing(boundaries) ? nothing : boundaries[k]
+                r = _track_leg_path(E, coordinates[ids[k]], k, to_ambient, boundary)
                 records[k] = r
                 is_accepted(r) || (failed[] = true)
             end
@@ -156,53 +197,62 @@ function track_leg!(reports, T::_LegTracker, starts::Vector{_Point}, opts; info,
         _progress_batch(info.stage, last(ids), n; info.leg, legs)
         fail_fast && failed[] && break
     end
-    records = PathRecord[r for R in results for r in R.records]
+    records = PathResult[r for R in results for r in R.records]
     retries, collisions = fail_fast && failed[] ? (NamedTuple[], Int[]) :
-        _separate_endpoints!(records, accepted, T, coordinates, to_ambient)
+        _separate_endpoints!(records, accepted, T, coordinates, to_ambient, check, rejected)
     lost = count(r -> r.kind === :failed || r.kind === :none, records) + n - length(records) + length(rejected)
     singular = any(r -> r.kind === :singular, records)
     push!(reports, (; info..., paths = n, starts, result = results, retries,
         coverage = lost == 0 && !singular && isempty(collisions) ? :numerical : :partial,
         ready = lost == 0, collisions, probe_failed = rejected,
         aborted_early = fail_fast && failed[]))
-    _Point[records[i].x for i in eachindex(records) if accepted[i]], all(accepted)
+    # Only the preparatory move needs a regular start for every path.
+    complete = lost == 0 && isempty(collisions) && (isnothing(check) || all(accepted))
+    _Point[records[i].x for i in eachindex(records) if accepted[i]], complete
 end
 
 # Different paths have different regular endpoints. If two of them agree, one path jumped.
 # Track these paths again with strict settings. Return the retries and the paths that still
 # agree. A lost point can lie on a line. Then the trace test does not see that it is missing.
-function _separate_endpoints!(records, accepted, T::_LegTracker, coordinates, to_ambient)
+function _separate_endpoints!(records, accepted, T::_LegTracker, coordinates, to_ambient, check, rejected)
     colliding() = sort!(reduce(vcat, clusters([r.x for r in records], findall(accepted); rtol = 1e-8);
         init = Int[]))
     ids = colliding()
     retries = NamedTuple[]
     isempty(ids) && return retries, ids
-    strict = _LegTracker(worker_homotopy(first(T.workers).homotopy), 1; profile = :thorough)
+    strict = _LegTracker(worker_homotopy(first(T.workers).homotopy), 1; retracking = true)
     _set_leg_scale!(strict, coordinates)
     for i in ids
         r = _track_leg_path(only(strict.workers), coordinates[i], records[i].start, to_ambient)
         is_accepted(r) || continue
+        # A new Hom1 endpoint must also pass the Hom2 start check.
+        if !isnothing(check) && !check(1, r.x)
+            accepted[i] = false
+            push!(rejected, i)
+            continue
+        end
         records[i] = r
         push!(retries, (; index = i, reason = :collision,
-            result = (; certified = true, return_code = :retracked, x = r.x)))
+            result = (; certified = false, return_code = :retracked, x = r.x)))
     end
     retries, colliding()
 end
 
-_leg_result(records) = SolveResult(records, Vector{Int}[], Int[], nothing, Int[],
+_leg_result(records) = Result(records, Vector{Int}[], Int[], nothing, Int[],
     Dict{Symbol,Float64}(), nothing, nothing, singular_clusters!(records, 1e-6), :none, :all, false)
 
 # A singular endpoint is not a witness point. It either lies on a component of larger
 # dimension or on a component that is not reduced, which regeneration cannot represent.
 # `candidates[e]` are the witness points of dimension e on `slices[e]`. Move them to a slice
 # through the endpoint. If one path ends there, the endpoint is explained.
-function _explain_singular_endpoints!(reports, range, support, slices, candidates, rng, opts)
+function _explain_singular_endpoints!(reports, range, superseded, sys, support, slices, candidates, rng, opts)
     n = nvariables(support)
     trackers = Dict{Int,_LegTracker}()
     for i in range
+        i in superseded && continue
         r = reports[i]
         get(r, :coverage, :none) === :partial && haskey(r, :probe_failed) && !r.aborted_early || continue
-        records = PathRecord[q for R in r.result for q in R.records]
+        records = PathResult[q for R in r.result for q in R.records]
         singular = findall(q -> q.kind === :singular, records)
         isempty(singular) && continue
         dims = sort!([e for e in keys(candidates) if r.dimension < e < n && !isempty(candidates[e])])
@@ -212,6 +262,11 @@ function _explain_singular_endpoints!(reports, range, support, slices, candidate
             _on_system(support, x; tol = 1e-8) || continue
             j = findfirst(dims) do e
                 _ends_at(trackers, support, slices[e], candidates[e], x, rng, opts.workers)
+            end
+            if isnothing(j) && opts.retry && _is_charted(sys)
+                j = findfirst(dims) do e
+                    _ends_at_on_new_chart(sys, support, slices[e], candidates[e], x, copy(rng), opts.workers)
+                end
             end
             isnothing(j) || push!(decisions, (; indices = ids, action = :membership, higher = dims[j]))
         end
@@ -228,7 +283,35 @@ function _endpoint_groups(records, ids)
     [groups; [[i] for i in ids if !(i in grouped)]]
 end
 
-function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers)
+# A point near the edge of the chart can be hard to reach. Center a new chart on x
+# only if the current equations are homogeneous apart from the original chart.
+function _ends_at_on_new_chart(sys, support, L, points, x, rng, workers)
+    rows = filter(!=(last(expressions(sys))), expressions(support))
+    length(rows) + 1 == length(support) || return false
+    F = System(rows, variables(support))
+    is_homogeneous(F) || return false
+    G = _charted_system(F, LinearAlgebra.normalize(conj(x)))
+    y = _on_chart(G, x)
+    isnothing(y) && return false
+    _on_system(G, y) || return false
+    # On cᵀx = 1, Ax = b is the homogeneous slice (A - bcᵀ)x = 0.
+    V = try
+        LinearSubspace(L.A - L.b * transpose(_chart(sys).coefficients))
+    catch err
+        err isa ArgumentError || rethrow()
+        return false
+    end
+    check = _OnSystemChecker(G, V)
+    starts = _Point[]
+    for p in points
+        q = _on_chart(G, p)
+        (isnothing(q) || !_on_system(check, q)) && return false
+        push!(starts, q)
+    end
+    _ends_at(Dict{Int,_LegTracker}(), G, V, starts, y, rng, workers; original = (sys, x))
+end
+
+function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers; original = nothing)
     V = rand_subspace(x; codim = codim(L), real = false, rng)
     seed = rand(rng, UInt64)
     T = get!(trackers, codim(L)) do
@@ -242,7 +325,10 @@ function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers)
         found[] && return
         r = _track_leg_path(E, starts[k], k, target_extrinsic)
         r.kind in (:regular, :singular) || return
-        LinearAlgebra.norm(r.x - x, Inf) <= 1e-6 * max(1, LinearAlgebra.norm(x, Inf)) && (found[] = true)
+        # Compare in the original coordinates with the original tolerance.
+        p, target = isnothing(original) ? (r.x, x) : (_on_chart(original[1], r.x), original[2])
+        isnothing(p) && return
+        LinearAlgebra.norm(p - target, Inf) <= 1e-6 * max(1, LinearAlgebra.norm(target, Inf)) && (found[] = true)
     end
     found[]
 end
@@ -292,22 +378,22 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
     geodesic_start(H, x) = start_coordinates(H, x)
     geodesic_end(H, v) = target_extrinsic(H, v)
 
-    x1 = _Point[]
-    local t, key
-    complete = false
+    x = use_u ? [S.vars; S.u] : S.vars
     first_report = length(reports) + 1
     trials = opts.retry ? opts.max_trials : 1
     for trial in 1:trials
         t = sample()
         fail_fast = trial < trials
-        key = (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
-        q, r = [in_K(t); s_start(t)], [in_K(t); s_target(t)]
+        key = isnothing(opts.checkpoints) ? nothing :
+            (_checkpoint_hash(E.system), start.A, start.b, target.A, target.b, t)
+        frame = in_K(t)
+        q, r = [frame; s_start(t)], [frame; s_target(t)]
         if isnothing(hom2)
             hom2 = _LegTracker(ParameterHomotopy(_on_slice(S, k), q, r), opts.workers)
         else
             _set_leg_target!(H -> retarget_homotopy!(H, q, r), hom2)
         end
-        check(w, x) = is_success(track(hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
+        check(w, x) = is_success(_track_segment(hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
             to = HOM2_START_CHECK_TARGET))
         x1 = _Point[]
         complete = true
@@ -330,31 +416,43 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
             complete &= ok
             complete || !fail_fast || break
         end
-        complete && break
-        fail_fast || break
-        _progress(:retry; action = use_u ? :new_slice : :new_factors)
-        for i in first_report:length(reports)
-            reports[i].stage === :retry_slice && continue
-            push!(reports, (; stage = :retry_slice, action = use_u ? :new_slice : :new_factors,
+        # Singular endpoints and paths at infinity can be legitimate in Hom2.
+        # Retry only for lost paths or collisions that survive strict retracking.
+        # A new auxiliary slice requires restarting the entire intersection.
+        points_out = _Point[]
+        if !isempty(x1) && (complete || !fail_fast)
+            info = (; stage = S.method, dimension, leg = use_u ? 2 : 1,
+                system = System([expressions(E.system); _slice_rows(t.K, x)], x, E.system.parameters),
+                p = s_start(t), q = s_target(t), subspaces = nothing)
+            x2, ok = track_leg!(reports, hom2, x1, opts; info, key, to_start = to_K(t), to_ambient = from_K(t))
+            complete &= ok
+            if !use_u
+                points_out = x2
+            elseif !isempty(x2) && (complete || !fail_fast)
+                hom3 = _LegTracker(_leg_geodesic(E, t.K, target, t.seeds[2]; p = s_target(t)), opts.workers)
+                info = (; stage = S.method, dimension, leg = 3, system = E.system,
+                    p = s_target(t), q = s_target(t), subspaces = (t.K, target, t.seeds[2]))
+                x3, ok = track_leg!(reports, hom3, x2, opts; info, key,
+                    to_start = geodesic_start, to_ambient = geodesic_end)
+                complete &= ok
+                points_out = _Point[y[1:n] for y in x3]
+            end
+        end
+        if complete || !fail_fast
+            complete || !opts.warning || @warn string("Some homotopy paths of the intersection step failed. The witness set for dimension ",
+                dimension, " can be incomplete.")
+            return points_out
+        end
+        action = use_u ? :new_slice : :new_factors
+        _progress(:retry; action)
+        reason = isempty(last(reports).collisions) ? :incomplete_move : :duplicate_collision
+        trigger = length(reports)
+        for i in first_report:trigger
+            push!(reports, (; stage = :retry_slice, action, reason, trigger,
                 dimension, leg = reports[i].leg, failed_report = i))
         end
         first_report = length(reports) + 1
     end
-    complete || !opts.warning || @warn string("Some homotopy paths of the intersection step failed. The witness set for dimension ",
-        dimension, " can be incomplete.")
-    isempty(x1) && return x1
-
-    x = isnothing(S.u) ? S.vars : [S.vars; S.u]
-    info = (; stage = S.method, dimension, leg = use_u ? 2 : 1,
-        system = System([expressions(E.system); _slice_rows(t.K, x)], x, E.system.parameters),
-        p = s_start(t), q = s_target(t), subspaces = nothing)
-    x2, _ = track_leg!(reports, hom2, x1, opts; info, key, to_start = to_K(t), to_ambient = from_K(t))
-    (use_u && !isempty(x2)) || return x2
-    hom3 = _LegTracker(_leg_geodesic(E, t.K, target, t.seeds[2]; p = s_target(t)), opts.workers)
-    info = (; stage = S.method, dimension, leg = 3, system = E.system, p = s_target(t), q = s_target(t),
-        subspaces = (t.K, target, t.seeds[2]))
-    x3, _ = track_leg!(reports, hom3, x2, opts; info, key, to_start = geodesic_start, to_ambient = geodesic_end)
-    _Point[y[1:n] for y in x3]
 end
 
 # Track one path of a leg again. Used by `retrack`.
@@ -369,7 +467,7 @@ end
 function _certified_intersection!(reports, W, points, h, method, rng, opts)
     vars = variables(W.support)
     e, d = degree(h, vars), dim(W) - 1
-    fixed = _square_rows(W.support, codim(W), rng)
+    fixed = _square_rows(W.support, dim(W.slice), rng)
     slices = _slice_rows(W.slice, vars)
     fixed, old = [fixed; slices[1:end-1]], last(slices)
     t = _aux(:cut_t, vars)
@@ -422,12 +520,12 @@ function _collect_cut!(reports, sys, support, L, points, partial; workers = 1,
             candidates = points, excluded = length(points),
             proved_excess = 0, excess_dd = 0, duplicates = Int[], unresolved = _Point[],
             overdet_confirmation = nothing, coverage))
-        empty_cert = CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+        empty_cert = CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
         return _witness_with_proof(sys, support, L, _Point[], empty_cert, coverage, :untested, nothing)
     end
     checker = _OnSystemChecker(support, L)
     eligible = _Point[x for x in points if _on_system(checker, x)]
-    square = _witness_square(support, L, certify_overdetermined)
+    square, projection = _witness_projection(support, L, certify_overdetermined)
     overdet_confirmation = nothing
     excess_dd_count = 0
     if !isnothing(square) && !isempty(eligible)
@@ -437,11 +535,11 @@ function _collect_cut!(reports, sys, support, L, points, partial; workers = 1,
         excess_dd_count = length(eligible) - length(keep_e)
         excess_dd_count > 0 && (eligible = eligible[keep_e])
     end
-    C = _certify_witnesses(checker.spec, square, eligible; workers)
+    C = _certify_witnesses(checker.spec, square, eligible; workers, projection)
     # Also rigorously reject any certified point whose root enclosure excludes zero on full.
     proved_excess = 0
     if !isnothing(square) && !isempty(eligible)
-        excl = _interval_excludes_zero(support, certificates(C))
+        excl = _interval_excludes_zero(support, certificates(C); slice = checker.spec)
         proved_excess = count(excl)
     else
         excl = falses(length(eligible))
@@ -569,9 +667,9 @@ Base.@nospecializeinfer @noinline function _intersect_level!(reports::Vector{Nam
         end
         append!(get!(candidates, d-1, _Point[]), new_points)
     end
-    opts.certified_tracking ||
-        _explain_singular_endpoints!(reports, start+1:length(reports), support, slices, candidates, rng, opts)
     superseded = Set{Int}(r.failed_report for r in @view(reports[start+1:end]) if r.stage === :retry_slice)
+    opts.certified_tracking ||
+        _explain_singular_endpoints!(reports, start+1:length(reports), superseded, sys, support, slices, candidates, rng, opts)
     partial = containment_partial || any(W -> W.coverage === :partial, sets) ||
         any(i -> !(i in superseded) && get(reports[i], :coverage, nothing) === :partial,
             start+1:length(reports))
@@ -599,14 +697,18 @@ must have this property, too. The result is marked as partial if singular endpoi
 discarded that do not lie on a component of larger dimension. `order = :randomized`
 replaces the equations by a random triangular system of the same degrees. This removes
 the condition on the first equations, but it starts with the equations of largest degree.
-Use `nid(F; method = :slices)` for components with multiplicities.
+Use `nid(F; method = :slices)` for components with multiplicities. For homogeneous equations the
+variety is projective, see [`nid`](@ref).
+For rational input, use the polynomial numerators and exclude witnesses whose
+certified boxes can meet a pole. The `:domain` reports list the exclusions.
 
-If the first part of an intersection step fails, a new random slice is used, at most
-`max_trials_u_homotopy` times. `warning = false` hides the warning after the last attempt.
+If a start check fails, a path fails or two regular endpoints still coincide after
+retracking, repeat the intersection with new random data. The limit is
+`max_trials_u_homotopy` attempts. `warning = false` hides the warning after the last attempt.
 See Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
 """
 Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :u_regeneration,
-    seed::Integer = 0, @nospecialize(progress = nothing),
+    seed::Integer = 0, @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
     @nospecialize(target_parameters = nothing),
     threading::Bool = true, workers::Int = _default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
@@ -615,55 +717,57 @@ Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :
     @nospecialize(order = nothing), certify_overdetermined::Bool = false,
     max_codim::Integer = typemax(Int), recover::Bool = retry, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, fixed_rows::Int = 0,
-    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
+    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
+    @nospecialize(projective::Union{Bool,Symbol} = :auto))
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    _regenerate_entry(F, progress, method, UInt64(seed), target_parameters, workers, checkpoints,
+    F = _projective_system(F, projective, seed, target_parameters)
+    max_codim, fixed_rows = _chart_options(F, max_codim, fixed_rows)
+    progress = _progress_option(progress, show_progress)
+    _regenerate_entry(F, progress, method, UInt64(seed), workers, checkpoints,
         checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size, order,
         certify_overdetermined, Int(max_codim), recover, Float64(trace_tol), mlnp, fixed_rows,
         max_trials_u_homotopy, warning)
 end
 
-Base.@nospecializeinfer @noinline function _regenerate_entry(@nospecialize(F),
-    @nospecialize(progress), method::Symbol, seed::UInt64, @nospecialize(target_parameters),
+Base.@nospecializeinfer @noinline function _regenerate_entry(original::System,
+    @nospecialize(progress), method::Symbol, seed::UInt64,
     workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int,
     certified_tracking::Bool, retry::Bool, batch_size::Int, @nospecialize(order),
     certify_overdetermined::Bool, max_codim::Int, recover::Bool, trace_tol::Float64,
     max_loops_no_progress::Int, fixed_rows::Int, max_trials::Int, warning::Bool)
     with_single_blas_thread() do
-        _with_progress(progress, method, F, seed) do
-            _regenerate_impl(F, method, seed, target_parameters, workers, checkpoints,
+        _with_progress(progress, method, original, seed) do
+            # Apply the same domain checks as nid before returning any witness sets.
+            polynomial = _numerator_system(original)
+            rational = polynomial !== original
+            D = _regenerate_impl(polynomial, method, seed, nothing, workers, checkpoints,
                 checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
-                certify_overdetermined, max_codim, recover, trace_tol, max_loops_no_progress, fixed_rows,
-                max_trials, warning)
+                certify_overdetermined || rational, max_codim, recover, trace_tol,
+                max_loops_no_progress, fixed_rows, max_trials, warning; check_final = true)
+            rational ? _restrict_rational_domain(D, original) : D
         end
     end
 end
 
-"""Return a vector of affine witness sets. Use `regenerate` to retain the path reports."""
+"""Return a vector of witness sets. Use `regenerate` to retain the path reports."""
 Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(sorted = true),
         @nospecialize(threading = nothing), @nospecialize(workers = nothing),
-        @nospecialize(show_progress = false), method::Symbol = :u_regeneration,
-        seed::Integer = 0, @nospecialize(target_parameters = nothing),
+        @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
+        seed::Union{Nothing,Integer} = nothing,
         @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
-        checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
-        certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
-        certify_overdetermined::Bool = false, max_codim::Integer = typemax(Int),
-        recover::Bool = retry, trace_tol::Real = 1e-6,
-        max_loops_no_progress::Union{Nothing,Int} = nothing, fixed_rows::Int = 0,
-        max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
+        max_codim::Union{Nothing,Integer} = nothing, kwargs...)
+    haskey(kwargs, :order) && throw(ArgumentError("use sorted to set the equation order in regeneration"))
     order = sorted === true ? nothing : sorted === false ? :input :
         sorted === :randomized ? sorted : throw(ArgumentError("invalid equation order"))
-    mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    D = _regenerate_entry(_slice_system(F), show_progress, method, UInt64(seed),
-        target_parameters, _worker_count(workers, threading), checkpoints, checkpoint_revision,
-        Int(max_paths), certified_tracking, retry, batch_size, order, certify_overdetermined,
-        Int(max_codim), recover, Float64(trace_tol), mlnp, fixed_rows,
-        max_trials_u_homotopy, warning)
+    seed = _solve_seed(seed, checkpoints)
+    progress = _progress_option(progress, show_progress, false)
+    D = regenerate(F; seed, progress, order, checkpoints, workers = _worker_count(workers, threading),
+        max_codim = something(max_codim, typemax(Int)), kwargs...)
     witness_supersets(D)
 end
 
-# Check every positive-dimensional intermediate layer before it supplies starts
-# for the next equation (not only :partial layers, so silent losses are caught early).
+# Check each positive-dimensional layer before it supplies starts to the next
+# equation or is returned to the user. A silent loss can affect any coverage.
 # Require a two-orientation trace pass before accepting recovered witnesses.
 Base.@nospecializeinfer function _recover_layer!(reports::Vector{NamedTuple},
     sets::Vector{WitnessSet}; seed::Integer, workers::Int, trace_tol::Real,
@@ -677,26 +781,33 @@ Base.@nospecializeinfer @noinline function _recover_layer_impl!(reports::Vector{
     sets::Vector{WitnessSet}, seed::UInt64, workers::Int, trace_tol::Float64, recover::Bool,
     @nospecialize(checkpoints), checkpoint_revision::Int, max_loops_no_progress::Int)
     for (i, W) in pairs(sets)
-        0 < dim(W) < ambient_dim(W) || continue
-        err = trace_test(W; seed, workers, polish = true)
-        isfinite(err) && err >= trace_tol || continue
+        0 < dim(W) < ambient_dim(W) && degree(W) > 0 || continue
+        trace_seed = seed
+        err = trace_test(W; seed = trace_seed, workers, polish = true)
+        if !isfinite(err) && recover
+            # A translation can hit an exceptional slice. Use a new translation
+            # for the retry and for verification of any recovered witnesses.
+            trace_seed = xor(seed, 0xbb67ae8584caa73b)
+            err = trace_test(W; seed = trace_seed, workers, polish = true)
+        end
+        isfinite(err) && err < trace_tol && continue
         if !recover
             sets[i] = WitnessSet(W.system, W.support, W.slice, W.points, W.certification,
-                :partial, W.trace_status, W.square)
+                :partial, W.trace_status, W.square, W.records)
             push!(reports, (; stage = :recovery, dimension = dim(W), initial = degree(W),
                 seeded = degree(W), found = degree(W), status = :skipped, trace_error = err,
                 paths = 0, cycles = 0, accepted = false))
             continue
         end
         V, search = _search_witnesses_impl(W, err, workers, max_loops_no_progress, W.support,
-            nothing, seed, trace_tol, checkpoints, checkpoint_revision)
+            nothing, trace_seed, trace_tol, checkpoints, checkpoint_revision)
         accepted = !isnothing(V) &&
-            _two_orientation_trace_error(V.support, V.points, V.slice; seed, workers, trace_tol) < trace_tol
+            _two_orientation_trace_error(V.support, V.points, V.slice; seed = trace_seed, workers, trace_tol) < trace_tol
         if accepted
             sets[i] = V
         elseif W.coverage !== :partial
             sets[i] = WitnessSet(W.system, W.support, W.slice, W.points, W.certification,
-                :partial, W.trace_status, W.square)
+                :partial, W.trace_status, W.square, W.records)
         end
         push!(reports, (; stage = :recovery, dimension = dim(W), search..., accepted))
     end
@@ -722,7 +833,7 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
     checkpoint_revision::Int, max_paths::Int, certified_tracking::Bool, retry::Bool,
     batch_size::Int, @nospecialize(order), certify_overdetermined::Bool, max_codim::Int,
     recover::Bool, trace_tol::Float64, max_loops_no_progress::Int, fixed_rows::Int = 0,
-    max_trials::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
+    max_trials::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true; check_final::Bool = false)
     max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
     sys = _geometry_system(F, target_parameters)
     support = reduced_support(sys)
@@ -742,7 +853,8 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
         order === :input ? collect(1:m) :
         order === :randomized ? sortperm(degrees(support); rev = true) : collect(order)
     # Chart equations come last in `F`. Intersect them first and keep them as they are.
-    if fixed_rows > 0 && m == length(sys)
+    keep = fixed_rows == 1 || (fixed_rows > 0 && m == length(sys))
+    if keep
         chart = m-fixed_rows+1:m
         perm = [chart; filter(!in(chart), perm)]
     end
@@ -752,7 +864,7 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
     # arXiv:2608.01966), but gᵢ has the degree of fᵢ.
     equations = copy(expressions(support))
     if order === :randomized
-        body = fixed_rows > 0 && m == length(sys) ? filter(<=(m - fixed_rows), perm) : perm
+        body = keep ? filter(<=(m - fixed_rows), perm) : perm
         for i in eachindex(body)
             equations[body[i]] = sum(randn(rng, ComplexF64) * equations[body[j]] for j in i:length(body))
         end
@@ -767,12 +879,14 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
         current = order === :randomized && step == m ? support : System(copy(rows), vars)
         sets = _intersect_level!(reports, sets, sys, current, h, method, rng, opts)
         isempty(sets) && break
-        if step < m && !certified_tracking
+        # Standalone regeneration needs the last check too (v2 fill_up!).
+        # nid already checks the last layer during decomposition.
+        if (step < m || (check_final && m > 1)) && !certified_tracking
             _recover_layer_impl!(reports, sets, seed + UInt64(step), workers, trace_tol,
                 recover && limit > 0, checkpoints, checkpoint_revision, max(limit, 1))
         end
     end
-    NumericalDecomposition(sys, sets, WitnessSet[], reports, seed)
+    NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
 """Intersect with a polynomial or rational equation. Exclude poles of all original rows."""
@@ -783,10 +897,14 @@ Base.@nospecializeinfer function intersect_hypersurface(W::WitnessSet, h; seed::
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
     certify_overdetermined::Bool = false, trace_tol::Real = 1e-6,
-    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true)
-    _intersect_hypersurface_impl(W, Expression(h), UInt64(seed), method, workers, checkpoints,
-        checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size,
-        certify_overdetermined, Float64(trace_tol), max_trials_u_homotopy, warning)
+    max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
+    @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
+    progress = _progress_option(progress, show_progress)
+    _with_progress(progress, :intersection, W.system, seed; mode = :intersect) do
+        _intersect_hypersurface_impl(W, Expression(h), UInt64(seed), method, workers, checkpoints,
+            checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size,
+            certify_overdetermined, Float64(trace_tol), max_trials_u_homotopy, warning)
+    end
 end
 
 Base.@nospecializeinfer @noinline function _intersect_hypersurface_impl(W::WitnessSet,
@@ -795,14 +913,16 @@ Base.@nospecializeinfer @noinline function _intersect_hypersurface_impl(W::Witne
     batch_size::Int, certify_overdetermined::Bool, trace_tol::Float64, max_trials::Int, warning::Bool)
     W = _component_witness(W; workers)
     vars = variables(W.system)
-    sys = System([ModelKit.inline_defs(W.system); h], vars)
+    W.projective && !is_homogeneous(h, vars) &&
+        throw(ArgumentError("the variety is projective. Use a homogeneous equation"))
+    sys = _replace_equations(W.system, [_equation_rows(W.system); h])
     polynomial = _numerator_system(sys)
     rational = polynomial !== sys
     reports = NamedTuple[]
     opts = _RegenOpts(workers, checkpoints, checkpoint_revision, retry, certified_tracking,
         max_paths, batch_size, typemax(Int), trace_tol,
         certified_tracking || certify_overdetermined || rational, max(max_trials, 1), warning)
-    h_red = _remove_powers(last(expressions(polynomial)))
+    h_red = _remove_powers(expressions(polynomial)[end - W.projective])
     sets = _intersect_level!(reports, [W], polynomial, reduced_support(polynomial),
         h_red, method, Random.Xoshiro(seed), opts)
     # The trace test detects lost points. Fill them up with monodromy.
@@ -810,6 +930,6 @@ Base.@nospecializeinfer @noinline function _intersect_hypersurface_impl(W::Witne
         checkpoints, checkpoint_revision, 15)
     warning && any(r -> r.stage === :merge && r.coverage === :partial, reports) &&
         @warn "the intersection can be incomplete: singular or failed paths were left out. See the field `reports`"
-    D = NumericalDecomposition(polynomial, sets, WitnessSet[], reports, seed)
+    D = NumericalIrreducibleDecomposition(polynomial, sets, WitnessSet[], reports, seed)
     rational ? _restrict_rational_domain(D, sys) : D
 end

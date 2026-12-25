@@ -281,7 +281,7 @@ mutable struct Endgame{H<:AbstractSolverHomotopy,T<:Tracker{H}}
     cert_cache::Any
     real_system::Bool
     cert_level::Symbol
-    last_cert::Union{Nothing,Certificate}
+    last_cert::Union{Nothing,SolutionCertificate}
     # preallocated scratch for zero-allocation check_regular and residual_ratio
     ybuf::Vector{ComplexF64}
     y2buf::Vector{ComplexF64}
@@ -305,6 +305,7 @@ mutable struct Endgame{H<:AbstractSolverHomotopy,T<:Tracker{H}}
     row_ref::Vector{Float64}
     charts::Dict{ChartKey,Union{Nothing,ChartBundle}}
     chart_templates::Union{Nothing,ChartTemplateDict}
+    valuation::Union{Nothing,Vector{Float64}}
     @static if WASM_BUILD
         routes::Int32
     end
@@ -428,7 +429,7 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverH
         Jbuf, m_eq == n ? homotopy_lu(H, m_eq, n) : SolverLU(SplitQR(m_eq, n; equilibrate = false)),
         zeros(ComplexF64, n),
         zeros(ComplexF64, n), zeros(ComplexF64, m_eq), TrackState(T.x̂, 0.0), poly_sys,
-        chart_sys, coord_scale, geom, denom_state, row_ref, charts, chart_templates, trace...)
+        chart_sys, coord_scale, geom, denom_state, row_ref, charts, chart_templates, nothing, trace...)
 end
 
 Base.@nospecializeinfer @noinline function _refresh_endgame_charts!(Ew::Endgame, H, q_t)
@@ -528,11 +529,11 @@ function get_chart!(E::Endgame, spec::ChartSpec)
     bundle
 end
 
-@inline _seg_cost_units(r::PathResult, ::Int) = r.cost_units
+@inline _seg_cost_units(r::TrackerResult, ::Int) = r.cost_units
 
 # Pass each point to the next segment with a concrete element type. Joining
 # all three vector types first can leave the static compiler with just Vector.
-@inline _with_path_point(f::F, r::PathResult) where {F} = _with_path_point(f, r.x, r.x_ext)
+@inline _with_path_point(f::F, r::TrackerResult) where {F} = _with_path_point(f, r.x, r.x_ext)
 @inline function _with_path_point(f::F, base, x) where {F}
     @static if WASM_BUILD && EXTENDED_TRACKING
         x isa Vector{ComplexQD} && return f(x)
@@ -553,7 +554,7 @@ function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number, x_ext)
 end
 
 function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number)
-    r = track(T, x; from = ca, to = cb)
+    r = _track_segment(T, x; from = ca, to = cb)
     E.steps += _path_steps(r)
     E.cost_units += _seg_cost_units(r, T.rung[])
     r
@@ -588,7 +589,7 @@ end
 # ≈ 1 - 1/μ). When `E.cert_level !== :none` and a certificate cache is available, a
 # weighted Krawczyk certificate proves regularity directly (nonsingular C and J(X), unique
 # simple root) and is saved in `E.last_cert` for reuse by `solve`.
-Base.@nospecializeinfer function _verify_cert_denoms!(E::Endgame, cert::Certificate, cc, @nospecialize(y), @nospecialize(q_t), rs::Bool,
+Base.@nospecializeinfer function _verify_cert_denoms!(E::Endgame, cert::SolutionCertificate, cc, @nospecialize(y), @nospecialize(q_t), rs::Bool,
         max_cert_precision::Int)
     ds = E.denom_state
     ds === nothing && return cert
@@ -620,7 +621,7 @@ Base.@nospecializeinfer function _try_certify_regular!(E::Endgame, @nospecialize
     is_certified(cert) || return :unproven
     cert_ok = E.denom_state === nothing ? cert :
         (@static WASM_BUILD ? _verify_cert_denoms!(E, cert, cc, y, q_t, rs, max_precision) :
-            Base.inferencebarrier(_verify_cert_denoms!)(E, cert, cc, y, q_t, rs, max_precision)::Union{Nothing,Certificate})
+            Base.inferencebarrier(_verify_cert_denoms!)(E, cert, cc, y, q_t, rs, max_precision)::Union{Nothing,SolutionCertificate})
     if cert_ok !== nothing
         E.last_cert = cert_ok
         return :certified
@@ -715,7 +716,7 @@ function _equilibrate_jac_with_ref!(J::Matrix{ComplexF64}, J_ref::Matrix{Complex
     (all(isfinite, J), ref_ok, row_min)
 end
 
-@inline function _check_pre_refined(T_src, r::PathResult, σ::Vector{Float64})
+@inline function _check_pre_refined(T_src, r::TrackerResult, σ::Vector{Float64})
     if T_src !== nothing && isfinite(r.accuracy) && r.accuracy < REGULAR_ACCURACY &&
             all(isfinite, r.x)
         a = sigma_accuracy(T_src.Δx, r.x, σ)

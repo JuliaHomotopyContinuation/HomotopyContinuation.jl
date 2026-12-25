@@ -189,7 +189,7 @@ using MultiFloats: Float64x2, Float64x4
         F_reg = System([(rx - 1)^3], [rx])
         R_reg = solve(F_reg; targets = :regular,
             endgame = EndgameOptions(:regular, :fast; confirm_budget = 20, finish_budget = 5))
-        @test R_reg isa SolveResult
+        @test R_reg isa Result
 
         # 1B.3: _build_chart_system_with_degs keeps all m > n equations
         @var cx cy
@@ -206,7 +206,7 @@ using MultiFloats: Float64x2, Float64x4
             [[1.0, 1.0, 1.0]]; tearing = :safe, certify = :none)
         R_agg = solve(ParameterHomotopy(F_tear, ComplexF64[], ComplexF64[]),
             [[1.0, 1.0, 1.0]]; tearing = :aggressive, certify = :none)
-        @test R_safe isa SolveResult && R_agg isa SolveResult
+        @test R_safe isa Result && R_agg isa Result
 
         # Tight regular cluster (Δ = 1e-12): _dd_linear_singular_check! must NOT drop regular roots
         @var clx
@@ -291,7 +291,7 @@ using MultiFloats: Float64x2, Float64x4
         @test nsolutions(R_tor) == 0
     end
 
-    @testset "Batch 5: Monodromy, Projective, NAG & HCCompat" begin
+    @testset "Batch 5: Monodromy, Projective, NAG & Slices" begin
         # 1C.3: Automatic conjugation keeps a real node active across mesh refreshes
         @var mx mp
         F_conj = System([mx^2 + mp^2], [mx], [mp])
@@ -360,23 +360,25 @@ using MultiFloats: Float64x2, Float64x4
         @test res_tiny_def.ranks == [0, 1]
         @test degree(res_tiny_def.witnesses) == 1
 
-        # HCCompat fixes: codim, partial monodromy_options, extended_certificate, SliceSolver PathRecord
-        H = HomotopyContinuation.HCCompat
+        # A partial set of monodromy options must preserve the witness codimension.
         @var hcx hcy hcz
-        D_hc = H.nid(System([hcx^2 + hcy^2 - 5 * hcz^2], [hcx, hcy, hcz]);
+        D_quadric = nid(System([hcx^2 + hcy^2 - 5 * hcz^2], [hcx, hcy, hcz]);
             seed = 21, monodromy_options = (; max_loops_no_progress = 5))
-        W_hc = only(H.witness_sets(D_hc)[1])
-        @test HomotopyContinuation.codim(W_hc) == 1
+        W_quadric = only(witness_sets(D_quadric)[1])
+        @test codim(W_quadric) == 1
+
+        # Iterator certification accepts extended certificates.
         F_it = System([hcx^2 - 4], [hcx])
-        it_hc = solve(F_it; iterator_only = true)
-        C_hc = H.certify(F_it, it_hc; extended_certificate = true)
-        @test ndistinct_certified(C_hc) == 2
-        # SliceSolver returns PathRecord supporting solution(r)
+        it = solve(F_it; iterator_only = true)
+        C_it = certify(F_it, it; extended_certificate = true)
+        @test ndistinct_certified(C_it) == 2
+
+        # SliceSolver returns PathResult supporting solution(r)
         F_sl = System([hcx^2 + hcy^2 - 5], [hcx, hcy])
         L1, L2 = LinearSubspace([1 1], [-1]), LinearSubspace([1 -1], [1])
         S_sl, X_sl = solver_startsolutions(slice(F_sl, L1), slice(F_sl, L2); seed = 31)
         r_sl = track(S_sl, first(X_sl))
-        @test r_sl isa HomotopyContinuation.PathRecord
+        @test r_sl isa PathResult
         @test norm(L2(solution(r_sl))) < 1e-8
     end
 
@@ -396,14 +398,14 @@ using MultiFloats: Float64x2, Float64x4
             T1 = HomotopyContinuation.set_scale!(Tracker(H_bp; options = opts_bp), [x0_bp])
             W1 = HomotopyContinuation.BatchWorkspace(H_bp)
             E1 = Endgame(H_bp, [x0_bp]; options = opts_bp)
-            r1 = [HomotopyContinuation.PathRecord(1, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing)]
+            r1 = [HomotopyContinuation.PathResult(1, :success, copy(x0_bp), 0, HomotopyContinuation.TrackerResult[], :none, :none, 0, 0, nothing, nothing)]
             d1 = Vector{Any}(nothing, 1)
             HomotopyContinuation.batch_track_chunk!(W1, E1.confirm, HomotopyContinuation.EndgameFinishSink(r1, E1, nothing, d1),
                 [x0_bp], [1], 1.0, 0.0, lim, true)
 
             W2 = HomotopyContinuation.BatchWorkspace(H_bp)
             E2 = Endgame(H_bp, [x0_bp, x0_bp]; options = opts_bp)
-            r2 = [HomotopyContinuation.PathRecord(i, :success, copy(x0_bp), 0, HomotopyContinuation.PathResult[], :none, :none, 0, 0, nothing, nothing) for i in 1:2]
+            r2 = [HomotopyContinuation.PathResult(i, :success, copy(x0_bp), 0, HomotopyContinuation.TrackerResult[], :none, :none, 0, 0, nothing, nothing) for i in 1:2]
             d2 = Vector{Any}(nothing, 2)
             HomotopyContinuation.batch_track_chunk!(W2, E2.confirm, HomotopyContinuation.EndgameFinishSink(r2, E2, nothing, d2),
                 [x0_bp, x0_bp], [1, 2], 1.0, 0.0, lim, true)
@@ -482,9 +484,19 @@ using MultiFloats: Float64x2, Float64x4
         @test evaluate(sqrt(cp_a), cp_a => -4) ≈ 2.0im
         @test evaluate(cbrt(cp_x), cp_y => 1) == cbrt(cp_x)
         for ex in (cp_x^2 - sqrt(cp_a), cp_x^2 - cp_a^(1 // 2), cp_x^2 - cp_a^(1 / 2))
-            R_neg = solve(System([ex], [cp_x], [cp_a]); target_parameters = [-4.0], seed = 7)
-            @test nsolutions(R_neg) == 2
-            @test all(s -> isapprox(only(s)^2, 2.0im; atol = 1e-12), solutions(R_neg))
+            F_neg = System([ex], [cp_x], [cp_a])
+            R_neg = solve(F_neg; target_parameters = [-4.0], seed = 7)
+            # The parameter is on the branch cut. Check both computed points even
+            # when the interval evaluator cannot certify the square root.
+            points = sort(only.(solution.(path_results(R_neg))); by = real)
+            @test points ≈ [-1 - im, 1 + im] atol = 1e-12
+            @test all(is_success, path_results(R_neg))
+            @test R_neg.unsure == [1, 2]
+            @test nsolutions(R_neg) == 0 && isempty(results(R_neg))
+
+            numerical = solve(F_neg; target_parameters = [-4.0], seed = 7, certify = :none)
+            @test nsolutions(numerical) == 2 && isempty(numerical.unsure)
+            @test all(s -> isapprox(only(s)^2, 2.0im; atol = 1e-12), solutions(numerical))
         end
         R_cube = solve(System([cp_x^2 - cp_a^(1 // 3)], [cp_x], [cp_a]); target_parameters = [8.0], seed = 7)
         @test sort(only.(real_solutions(R_cube))) ≈ [-sqrt(2), sqrt(2)]
@@ -502,9 +514,9 @@ using MultiFloats: Float64x2, Float64x4
         @var h_x h_y
         @test only.(real_solutions(solve(System([h_x]); seed = 1))) ≈ [0.0]
         @test only.(real_solutions(solve(System([-2 * h_x]); seed = 1))) ≈ [0.0]
-        @test real_solutions(solve(System([h_x, h_y]); seed = 1)) ≈ [[0.0, 0.0]]
-        @test only.(real_solutions(HomotopyContinuation.HCCompat.solve(System([h_x]); seed = 1))) ≈ [0.0]
-        @test only.(real_solutions(HomotopyContinuation.HCCompat.solve(System([-2 * h_x]); seed = 1))) ≈ [0.0]
+        @test real_solutions(solve(System([h_x, h_y]); projective = false, seed = 1)) ≈ [[0.0, 0.0]]
+        # As in v2, homogeneous equations are solved in projective space. The display says so.
+        @test occursin("projective = false", sprint(show, MIME"text/plain"(), solve(System([h_x, h_y]); seed = 1)))
 
         # #716: Unsupported Number subtypes throw clean TypeError / MethodError (no StackOverflowError)
         struct _ForeignNum716 <: Number
@@ -548,31 +560,28 @@ using MultiFloats: Float64x2, Float64x4
         @test size(S_abs) == (2, 2)
         R_abs = solve(abs_polys; seed = 11)
         @test sort(first.(real_solutions(R_abs))) ≈ [-2.0, 2.0]
-        @test nsolutions(HomotopyContinuation.HCCompat.solve(abs_polys; seed = 11)) == 2
+        @test nsolutions(R_abs) == 2
         @test paths_to_track(abs_polys) == 2
-        @test HomotopyContinuation.HCCompat.paths_to_track(abs_polys) == 2
 
         # AbstractPolynomialLike vectors (variables, monomials, mixed) & empty polynomial vector
         @test size(System([vx, vy])) == (2, 2)
         @test size(System(MP.AbstractPolynomialLike[vx, p_int])) == (2, 2)
         @test size(System(MP.AbstractPolynomial[])) == (0, 0)
-        @test real_solutions(solve([vx, vy]; seed = 11)) ≈ [[0.0, 0.0]]
+        @test real_solutions(solve([vx, vy]; projective = false, seed = 11)) ≈ [[0.0, 0.0]]
 
         # Tuple-valued variables/parameters (TypedPolynomials style)
         S_tup = System(abs_polys; variables = (vx, vy), parameters = ())
         @test size(S_tup) == (2, 2)
 
-        # HCCompat.solve applies projective convention consistently to MP polynomials
+        # The projective convention also holds for MP polynomials
         h1 = MP.polynomial([1, 1], [_tm591([vx, vy], [1, 0]), _tm591([vx, vy], [0, 1])])
         h2 = MP.polynomial([1, -1], [_tm591([vx, vy], [1, 0]), _tm591([vx, vy], [0, 1])])
-        @test nsolutions(solve(MP.AbstractPolynomial[h1, h2]; seed = 11)) == 1
-        @test nsolutions(HomotopyContinuation.HCCompat.solve(MP.AbstractPolynomial[h1, h2]; seed = 11)) == 0
+        @test nsolutions(solve(MP.AbstractPolynomial[h1, h2]; projective = false, seed = 11)) == 1
+        @test nsolutions(solve(MP.AbstractPolynomial[h1, h2]; seed = 11)) == 0
 
         # monodromy_solve accepts AbstractVector{<:MP.AbstractPolynomialLike}
         p_param = MP.polynomial([1, -1], [_tm591([vx, va], [2, 0]), _tm591([vx, va], [0, 1])])
         R_mp_mono = monodromy_solve(MP.AbstractPolynomial[p_param]; parameters = [va], expected = 2, workers = 1, seed = 17)
         @test is_complete(R_mp_mono) && nsolutions(R_mp_mono) == 2
-        R_mp_hc = HomotopyContinuation.HCCompat.monodromy_solve(MP.AbstractPolynomial[p_param]; parameters = [va], expected = 2, workers = 1, seed = 17)
-        @test is_complete(R_mp_hc) && nsolutions(R_mp_hc) == 2
     end
 end

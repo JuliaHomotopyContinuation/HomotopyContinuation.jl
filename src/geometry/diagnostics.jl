@@ -54,11 +54,19 @@ function diagnose(run::NamedTuple{(:boxes, :history)})
     _recovery_report(events)
 end
 
+# A successful numerical retrack can resolve a path without a path certificate.
+_numerical_retrack(t) = t.result isa NamedTuple && get(t.result, :return_code, nothing) === :retracked
+function _recovered_cut_indices(r)
+    ids = Set{Int}(t.index for t in get(r, :retries, ()) if t.result.certified || _numerical_retrack(t))
+    setdiff!(ids, get(r, :collisions, ()), get(r, :probe_failed, ()))
+end
+
 function _cut_events!(events, r; kwargs...)
     for t in r.retries
-        _event!(events, r.stage, t.reason, :certify_path,
-            t.result.certified ? :certified : :unresolved;
-            indices = [t.index], leg = r.leg, kwargs...)
+        numerical = _numerical_retrack(t)
+        action = numerical ? :retrack : :certify_path
+        outcome = numerical ? :numerical : t.result.certified ? :certified : :unresolved
+        _event!(events, r.stage, t.reason, action, outcome; indices = [t.index], leg = r.leg, kwargs...)
     end
 end
 
@@ -82,11 +90,22 @@ function diagnose(err::CheckpointRejected)
     _recovery_report(events)
 end
 
-function diagnose(D::NumericalDecomposition)
+function diagnose(D::NumericalIrreducibleDecomposition)
     events = NamedTuple[]
+    # A new slice replaces the entire previous attempt. Keep the restart event.
+    superseded = Set{Int}(r.failed_report for r in D.reports if
+        r.stage === :retry_slice && haskey(r, :failed_report))
     for (i, r) in enumerate(D.reports)
-        where_ = (; report = i, dimension = r.dimension)
+        i in superseded && continue
         stage = r.stage
+        if stage === :restriction
+            # The membership test covers components of potentially different dimensions.
+            indices = findall(s -> :inconclusive in s, r.status)
+            isempty(indices) || _event!(events, stage, :membership_inconclusive,
+                :inspect_witnesses, :unresolved; report = i, indices)
+            continue
+        end
+        where_ = (; report = i, dimension = r.dimension)
         if stage === :recovery || (stage === :partition && haskey(r.result, :recovery))
             t = stage === :recovery ? r : r.result.recovery
             _event!(events, stage, :trace_defect, :recover_witnesses,
@@ -112,6 +131,8 @@ function diagnose(D::NumericalDecomposition)
                 _event!(events, stage, reason, :inspect_witnesses, :unresolved; indices = group, where_...)
             end
         elseif stage === :retry_slice
+            # One restart can supersede several legs. Report its cause once.
+            haskey(r, :trigger) && r.trigger != r.failed_report && continue
             _event!(events, stage, get(r, :reason, :incomplete_move), get(r, :action, :new_slice), :restarted;
                 leg = r.leg, where_...)
         elseif stage === :slice
@@ -144,17 +165,19 @@ function diagnose(D::NumericalDecomposition)
             end
             if r.coverage === :partial
                 # A singular or infinite endpoint can be expected. Record
-                # it separately from paths recovered by certified tracking.
-                recovered = Set(t.index for t in r.retries if t.result.certified)
+                # it separately from paths recovered by retracking.
+                recovered = _recovered_cut_indices(r)
                 for t in get(r, :decisions, NamedTuple[])
                     union!(recovered, t.indices)
                 end
                 groups = Dict{Symbol,Vector{Int}}()
+                probes = get(r, :probe_failed, Int[])
+                isempty(probes) || (groups[:probe_failed] = probes)
                 index = 0
                 for batch in r.result, path in batch.records
                     index += 1
                     index in recovered && continue
-                    is_success(path) && continue
+                    is_nonsingular(path) && continue
                     path.kind === :at_infinity && !_is_unconfirmed_infinity(path) && continue
                     push!(get!(groups, path.status, Int[]), index)
                 end
@@ -190,7 +213,8 @@ function diagnose(D::NumericalDecomposition)
     # reports from the original solve. New points cannot resolve lost paths.
     if !any(e -> e.outcome === :unresolved, events) &&
             (any(W -> W.coverage === :partial, D.sets) ||
-             any(r -> get(r, :coverage, nothing) === :partial, D.reports))
+             any(i -> !(i in superseded) && get(D.reports[i], :coverage, nothing) === :partial,
+                 eachindex(D.reports)))
         _event!(events, :coverage, :partial, :inspect_paths, :unresolved)
     end
     _recovery_report(events)
@@ -198,7 +222,7 @@ end
 
 # The layout of v2. Give the user a visible warning at the REPL without
 # printing every path.
-Base.show(io::IO, ::MIME"text/plain", D::NumericalDecomposition) =
+Base.show(io::IO, ::MIME"text/plain", D::NumericalIrreducibleDecomposition) =
     _print_block(io -> _show_decomposition(io, D), io)
 
 # v2's table of dimensions and degrees for `(dimension, degree)` pairs.
@@ -214,32 +238,31 @@ function _degree_table(io::IO, dd; title = "degrees of components")
     _box_table(io, ["dimension", title], rows)
 end
 
-function _show_decomposition(io::IO, D::NumericalDecomposition)
+function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     comps = components(D)
-    if isempty(comps)
-        n = length(D.sets)
-        _print_header(io, "Numerical decomposition with $n witness $(_plural("set", n)) (not decomposed)")
+    if _use_supersets(D)
+        _print_header(io, sprint(show, D))
         for W in sort(D.sets; by = dim, rev = true)
             println(io, "• ", sprint(show, W))
         end
     else
-        total = length(comps)
-        _print_header(io, "Numerical irreducible decomposition with $total $(_plural("component", total))")
-        dims = sort!(unique(dim.(comps)); rev = true)
-        for d in dims
+        _print_header(io, sprint(show, D))
+        for d in sort!(unique(dim.(comps)); rev = true)
             Ws = filter(W -> dim(W) == d, comps)
             nund = count(W -> is_irreducible(W) !== true, Ws)
-            line = "• $(length(Ws)) component(s) of dimension $d."
-            if nund > 0
-                _println_warning(io, line * " ($nund undecided)")
-            else
-                println(io, line)
-            end
+            n = length(Ws) - nund
+            n > 0 && println(io, "• ", _count_string(n, "component"), " of dimension $d.")
+            nund > 0 && _println_warning(io,
+                "• $(_count_string(nund, "undecided group")) of dimension $d.")
         end
-        println(io, "\n degree table of components:")
-        _degree_table(io, [(dim(W), degree(W)) for W in comps])
-        println(io)
+        accepted = components(D; only_irreducible = true)
+        if !isempty(accepted)
+            println(io, "\n degree table of components:")
+            _degree_table(io, [(dim(W), degree(W)) for W in accepted])
+            println(io)
+        end
     end
+    println(io, "• random_seed: ", sprint(show, seed(D)))
     # Information that v2 did not have.
     report = diagnose(D)
     if report.status in (:partial, :blocked)

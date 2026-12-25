@@ -1,4 +1,4 @@
-export AbstractSolverHomotopy
+
 
 # Homotopy abstraction protocol separating solver algorithms (`Tracker`, `BatchWorkspace`,
 # `Endgame`, `ChartBundle`, `solve`) from concrete homotopy representations
@@ -177,7 +177,7 @@ chart_source_system(::AbstractSolverHomotopy) = nothing
 chart_homotopy(::AbstractSolverHomotopy, spec, F_chart) = nothing
 function homotopy_chart_spec end
 
-# 8-wide SIMD batch tracking hooks
+# SIMD batch tracking hooks
 can_batch_track(::AbstractSolverHomotopy, ::Any) = false
 allow_batch_schur(::AbstractSolverHomotopy) = true
 batch_eval_target(::AbstractSolverHomotopy) = nothing

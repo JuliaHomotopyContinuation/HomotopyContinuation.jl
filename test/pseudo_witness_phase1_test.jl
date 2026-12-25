@@ -77,7 +77,10 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
 
         # 1. Dominant 2-to-1 cover: parabola y^2 - x = 0 -> x
         W_par = witness_set(System([y^2 - x], [x, y]); dim = 1, seed = 1)
-        PW_par = pseudo_witness_set(W_par, [1 0]; seed = 2)
+        io = IOBuffer()
+        PW_par = pseudo_witness_set(W_par, [1 0]; seed = 2, progress = io)
+        log = String(take!(io))
+        @test occursin("Degree found: 1", log) && occursin("Certified lifts: 2 of 2", log)
         @test image_dim(PW_par) == 1 && fiber_dim(PW_par) == 0
         @test degree(PW_par) == 1 && fiber_degree(PW_par) == 2
         @test PW_par.lift_mode === :all_lifts
@@ -155,7 +158,8 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
 
         # 8. 0-dim image (vertical line projected to its base point)
         W_vline = witness_set(System([x - 3, y - 5], [x, y, z]); dim = 1, seed = 24)
-        PW_vline = pseudo_witness_set(W_vline, [x, y]; seed = 25)
+        PW_vline = pseudo_witness_set(W_vline, [x, y]; seed = 25, progress = io)
+        @test occursin("Trace test: not applicable", String(take!(io)))
         @test image_dim(PW_vline) == 0 && fiber_dim(PW_vline) == 1
         @test degree(PW_vline) == 1 && fiber_degree(PW_vline) == 1
         @test image_points(PW_vline)[1] ≈ ComplexF64[3.0, 5.0]
@@ -165,7 +169,8 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         # 9. Overdetermined source system projected to (y, z)
         F_od = System([y - x^2, z - x^3, y^2 - x*z, y*z - x^5], [x, y, z])
         W_od = only(components(nid(F_od; dimensions = (1,), seed = 26)))
-        PW_od = pseudo_witness_set(W_od, [y, z]; seed = 27)
+        PW_od = pseudo_witness_set(W_od, [y, z]; seed = 27, progress = io)
+        @test occursin("Certified lifts (square subsystem): 3 of 3", String(take!(io)))
         @test image_dim(PW_od) == 1 && degree(PW_od) == 3 && fiber_degree(PW_od) == 1
         @test PW_od.trace_status === :heuristic_complete
         @test verify_pseudo_witness(PW_od; level = :thorough, seed = 28).status === :verified
@@ -352,12 +357,32 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test degree(PW_prog) == 4 && PW_prog.trace_status === :heuristic_complete
         @test :start in events && :pw_monodromy in events && :pw_stage in events && :finish in events
 
-        PW_term = pseudo_witness_set(PolynomialMap([p1^2 + p2, p2^2 + p1, p1 * p2], [p1, p2]);
-            seed = 402, progress = TerminalProgress(io))
+        π = PolynomialMap([p1^2 + p2, p2^2 + p1, p1 * p2], [p1, p2])
+        PW_term = pseudo_witness_set(π; seed = 402, progress = TerminalProgress(io))
         rendered = String(take!(io))
         @test degree(PW_term) == 4
         @test occursin("pseudo witness set  /  preparing", rendered)
-        @test occursin("COMPLETE", rendered)
+        @test occursin("Trace test: passed (numerical)", rendered)
+        @test occursin("Certified lifts: 4 of 4", rendered)
+        @test !occursin("COMPLETE", rendered)
+
+        # Stop after one image point. Its lift can be certified even if the image is incomplete.
+        for do_trace in (true, false)
+            panel = TerminalProgress(io; live = true, color = false, interval = 0)
+            partial = pseudo_witness_set(π; seed = 402, max_points = 1, max_attempts = 1,
+                do_trace, progress = panel)
+            frames = String(take!(io))
+            @test occursin("Degree found: 1", frames) && occursin("Certified lifts: 1 of 1", frames)
+            @test !occursin("COMPLETE", frames)
+            if do_trace
+                @test partial.trace_status === :failed && partial.coverage === :partial
+                @test occursin("Trace test: failed", frames) && occursin("(partial)", frames)
+            else
+                @test partial.trace_status === :untested
+                @test occursin("Trace test: not run", frames)
+                @test !occursin("projected trace test", frames)
+            end
+        end
 
         # Degree-81 map in 4 vars (all cubics -> well-conditioned):
         # Exercises both parallel Arblib box projection (K >= 32, thread-safe InstructionSequence)

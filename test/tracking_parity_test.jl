@@ -1,4 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Test
+using HomotopyContinuation: set_scale!
 include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
 
 @testset "Matching scalar and batch decisions" begin
@@ -63,7 +64,7 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
             @test hc.can_batch_track(T)
             set_scale!(T, starts)
             ref = [track(T, x; to = b) for x in starts]
-            for n in (7, 8, 9, 17)
+            for n in (1, 2, 3, 4, 6, 7, 8, 9, 17)
                 rec = hc.first_pass([H], starts[1:n], o, b, Dict(:first => 0.0), forcing)
                 for i = 1:n
                     a, r = ref[i], only(rec[i].attempts)
@@ -79,11 +80,11 @@ end
 @testset "Rotating folds with a cancelling remainder" begin
     hc = HomotopyContinuation
     opts = hc._regular_tracking_options(hc.first_pass_options(:default))
-    for (; system, start, goal, p₀, p₁) in direction_cases()
+    for (; system, start, goal, p₀, p₁) in direction_cases(), width in (2, 4, 8)
         H = ParameterHomotopy(InterpretedSystem(system), p₀, p₁; path = :linear)
         T = Tracker(H; options = opts)
         @test hc.can_batch_track(T)
-        starts = [copy(start) for _ in 1:hc.BATCH_MIN_PATHS]
+        starts = [copy(start) for _ in 1:width]
         set_scale!(T, starts)
         scalar = track(T, start)
         @test is_success(scalar) && norm(scalar.x - goal, Inf) < 1e-8
@@ -123,10 +124,12 @@ end
     F = System([x^2 - (p - im * e) / (p + im * e), y^4 - 1], [x, y], [p, e])
     H = ParameterHomotopy(F, [-0.5, gap], [0.5, gap])
     starts, targets = roots(-0.5, gap), roots(0.5, gap)
-    scalar = check(H, starts, targets, 7)
-    batch = check(H, starts, targets, 8)
-    @test (scalar.status, scalar.accepted_steps, scalar.rejected_steps) ==
-          (batch.status, batch.accepted_steps, batch.rejected_steps)
+    scalar = check(H, starts, targets, 1)
+    for n in (2, 4, 7, 8)
+        batch = check(H, starts, targets, n)
+        @test (scalar.status, scalar.accepted_steps, scalar.rejected_steps) ==
+              (batch.status, batch.accepted_steps, batch.rejected_steps)
+    end
 
     hc = HomotopyContinuation
     opts = hc._regular_tracking_options(hc.first_pass_options(:default))
@@ -158,7 +161,7 @@ end
     roots(s) = [ComplexF64[sign * (s - im*g) / hypot(s, g), cispi(k / 4)]
                 for k = 0:7 for sign in (1, -1)]
     starts, goals = roots(start), roots(target)
-    for n in (2, 15, 16), boundary in (0.1, 1/32), forcing in (true, false)
+    for n in (1, 2, 4, 7, 8, 15, 16), boundary in (0.1, 1/32), forcing in (true, false)
         eg = EndgameOptions(; boundary, boundary_forcing = forcing, max_qd_detours = 0)
         R = solve(H, starts[1:n]; endgame = eg, detours = :none, verify = :all, workers = 1)
         @test ndistinct_certified(R.certification) == n
@@ -242,7 +245,7 @@ end
     @test hc._can_batch_regular(E, W)
     # The first lane is singular. The active lanes have holes and the last group is short.
     xs = [ComplexF64[v] for v in (1, 0, 1, 0, 1, 0, 0, 1, 1)]
-    pending = [(i, hc.PathResult(:success, y, 1.0, 0.0, 2, 1, 4, 5), 0.0)
+    pending = [(i, hc.TrackerResult(:success, y, 1.0, 0.0, 2, 1, 4, 5), 0.0)
                for (i, y) in enumerate(xs)]
     for (lo, m) in ((2, 8), (2, 6), (4, 3), (6, 2))
         mask = hc._batch_regular_mask!(E, W, pending, lo, m)
@@ -285,7 +288,7 @@ end
     @test ref.kind === :at_infinity
     for n in (8, 9)
         starts = [copy(xb) for _ in 1:n]
-        records = [hc.PathRecord(i, :success, copy(xb), 0, hc.PathResult[],
+        records = [hc.PathResult(i, :success, copy(xb), 0, hc.TrackerResult[],
             :none, :none, 0, 0, nothing, nothing) for i in 1:n]
         scratch = Ref{Union{Nothing,Vector{Any}}}(nothing)
         hc._initial_endgames!(records, [H], [E], starts, Vector{hc.ExtPoint}(nothing, n),
@@ -294,6 +297,112 @@ end
             result = rec.endgame
             @test (result.kind, result.steps, result.confirmation, result.radius) ==
                 (ref.kind, ref.steps, ref.confirmation, ref.radius)
+        end
+    end
+end
+
+@testset "Contraction after a small second correction" begin
+    hc = HomotopyContinuation
+    opts = TrackerOptions()
+    tol = opts.newton_tol
+    decide(k, prev; hard = false, interior = true) =
+        hc._newton_decision(opts, opts.regular, false, interior, k, tol, prev, hard)
+    @test decide(2, 100tol) == (:accept, tol / (100tol))
+    @test isequal(decide(2, 100tol; hard = true), (:reject, NaN))
+    @test decide(2, 100tol; interior = false) == decide(2, 100tol)
+    @test decide(3, 100tol) == decide(2, 100tol)
+    for (k, prev) in ((1, Inf), (2, Inf), (2, NaN), (2, 0.0), (2, -1.0))
+        @test isequal(decide(k, prev), (:accept, NaN))
+    end
+
+    # Absolute convergence and contraction-based convergence are different
+    # reasons to accept a step. Only the latter supplies a growth estimate.
+    st = hc.TrackState(ComplexF64[1], 0.05)
+    @test isnan(hc._record_contraction!(st, tol, 0.01, opts))
+    @test st.last_contraction == 0.01
+    @test hc.copy_track_state(st).last_contraction == 0.01
+    @test hc._record_contraction!(st, 2tol, 0.01, opts) == 0.01
+    hc.reset_track_state!(st, ComplexF64[1], opts)
+    @test isnan(st.last_contraction)
+
+    # A coupled system with a known branch. The first Padé prediction is
+    # 1 + h/2 - h²/(8 + 4h). The ratio of the first two Newton corrections
+    # for the square root is |Δx₁| / (2 |x₁|).
+    @var x y p
+    G = ParameterHomotopy(System([x^2 - p, y - x], [x, y], [p]), [1], [2])
+    settings = (; initial_step = 0.16)
+    T = Tracker(G; options = settings)
+    info = path_info(T, [1, 1])
+    @test is_success(info.result)
+    @test length(info.contraction) == length(info.Δt)
+    h = first(info.Δt)
+    pred = 1 + h / 2 - h^2 / (8 + 4h)
+    δ = (pred^2 - (1 + h)) / (2pred)
+    @test first(info.contraction) ≈ abs(δ) / (2abs(pred - δ)) rtol = 1e-3
+    @test info.Δt[2] ≈ h
+    @test info.result.x ≈ fill(sqrt(2), 2)
+
+    # Replacing the dependent copy of x with a constant root leaves the
+    # active equation unchanged. Both trials must use the same growth rule.
+    P = ParameterHomotopy(System([x^2 - p, y^2 - 1], [x, y], [p]), [1], [2])
+    independent = path_info(Tracker(P; options = settings), [1, 1])
+    @test independent.contraction[1] ≈ info.contraction[1] rtol = 1e-3
+    @test independent.Δt[1:2] ≈ info.Δt[1:2]
+    @test independent.result.x ≈ [sqrt(2), 1]
+
+    legacy = PathInfo(info.t, info.Δt, info.accepted, info.norm_x, info.precision, info.result)
+    @test all(isnan, legacy.contraction)
+    @test all(isnan, path_info(Tracker(G; options = (; max_newton = 1, max_steps = 2)),
+        [1, 1]).contraction)
+
+    # Compare ordered scalar and packed endpoints, including partial batches.
+    F = InterpretedSystem(System([x^16 - p, y^16 - 1], [x, y], [p]))
+    H = ParameterHomotopy(F, [1], [im])
+    starts = [ComplexF64[cispi(i / 8), cispi(-i / 8)] for i in 0:7]
+    T = Tracker(H; options = opts)
+    set_scale!(T, starts)
+    ref = [track(T, x₀) for x₀ in starts]
+    for width in (2, 3, 4, 7, 8)
+        batch = hc.first_pass([H], starts[1:width], opts, 0.0, Dict(:first => 0.0), false)
+        for (i, rec) in enumerate(batch)
+            a, b = ref[i], only(rec.attempts)
+            u, v = starts[i]
+            @test is_success(a) && is_success(b)
+            @test a.accepted_steps == b.accepted_steps
+            @test a.rejected_steps == b.rejected_steps == 0
+            @test norm(a.x - [u * cispi(1 / 32), v], Inf) < 1e-10
+            @test norm(b.x - a.x, Inf) < 1e-10
+        end
+    end
+end
+
+@testset "Two sharp turns can swap roots in both directions" begin
+    # The signs label distinct continuous branches. A reverse pass alone
+    # can miss a swap if it follows the same shortcut on the way back.
+    @var x y p b e c
+    s = (p * (1 - p))^4 - b^4
+    m(t, a) = 2 + t / 8 + a * (t^2 + 0.9t^3)
+    f = (s^2 + e^2) * (x - m(p, c))^2 - (s - im * e)^2
+    F = InterpretedSystem(System([f, y^4 - 1], [x, y], [p, b, e, c]))
+    for gap in (0.015, 0.001)
+        offset = 0.11
+        δ = gap * offset^4
+        H = ParameterHomotopy(F, [0, offset, δ, 0.01], [1, offset, δ, 0.01])
+        function roots(t)
+            d = (t * (1 - t))^4 - offset^4
+            w = (d - im * δ) / hypot(d, δ)
+            [ComplexF64[m(t, 0.01) + σ * w, im^j] for j in 0:3 for σ in (-1, 1)]
+        end
+        a, b₁ = roots(0.0), roots(1.0)
+        for (G, starts, targets) in ((H, a, b₁), (reverse(H), b₁, a)), n in (1, 2, 4, 8)
+            R = solve(G, starts[1:n]; workers = 1, show_progress = false, verify = :all,
+                tearing = :none, detours = :none, targets = :regular, normalize = Inf,
+                endgame = nothing, certify = :none, retrack = ())
+            @test length(R.records) == n
+            for (i, r) in enumerate(R.records)
+                @test r.start == i && r.status == :success && r.reverse == :ok
+                @test norm(r.x - targets[i], Inf) < 1e-8
+            end
         end
     end
 end

@@ -638,7 +638,7 @@ function homotopy_chart_spec(H::SolverHomotopy, x::AbstractVector{ComplexF64},
 end
 
 # ---------------------------------------------------------------------------
-# 8-wide SIMD batch tracking hooks
+# SIMD batch tracking hooks
 # ---------------------------------------------------------------------------
 @eval @noinline function _sh_can_batch_subspace(H::SolverHomotopy, @nospecialize(options::TrackerOptions))::Bool
     t = H.tag
@@ -746,7 +746,7 @@ end
 end
 
 # Separate subspace SIMD Taylor evaluation behind a runtime barrier so precompilation
-# does not pull in subspace geodesic / generic `execute_taylor_tape!` for `Matrix{ComplexVec8}`.
+# does not pull in subspace geodesic / generic `execute_taylor_tape!` for SIMD matrices.
 @noinline function _batch_taylor_subspace!(W::BatchWorkspace, K::Int, incremental::Bool)
     H = W.homotopy::SolverHomotopy
     t = H.tag

@@ -27,6 +27,11 @@ jobs:
           - symbolic_la
           - core_solver
           - monodromy
+          - v2_solve
+          - v2_certification
+          - v2_nid
+          - v2_bricard
+          - v2_monodromy
           - compat_interface
           - certification
           - nag_geometry
@@ -64,3 +69,25 @@ jobs:
             Pkg.add(["SemialgebraicSets", "DynamicPolynomials"])
             include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
           '
+
+  release_comparison:
+    name: Compare public interfaces with v2.24.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the notebook matches the Julia script
+        run: python3 examples/build_review.py --check
+      - run: git fetch --depth=1 origin tag v2.24.1
+      - uses: julia-actions/setup-julia@latest
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - run: bash test/compatibility/check.sh "$RUNNER_TEMP/comparison"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-public-interface-comparison
+          path: ${{ runner.temp }}/comparison

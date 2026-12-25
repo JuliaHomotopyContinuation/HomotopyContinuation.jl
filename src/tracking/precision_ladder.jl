@@ -232,6 +232,11 @@ const FINAL_TAIL_CONTRACTION = 0.8
     accuracy = NaN
     prev_a = NaN
     allow_chord = size(T.U, 2) >= CHORD_CORRECT_MIN_N
+    # Keep the Float64 residual from the same evaluation as the final
+    # Jacobian. The DD residual goes to T.u. The Taylor scratch vector
+    # is free after the last step and has the right size on square systems.
+    float_residual = B === nothing && T.rung[] == F64_DD_RESIDUAL &&
+        length(T.u) == length(T.ẋ) ? T.ẋ : T.u
     unchanged = false
     for k = 1:max_iters
         if k > opts.final_newton
@@ -253,7 +258,8 @@ const FINAL_TAIL_CONTRACTION = 0.8
             end
         end
         if !used_chord
-            ok = B === nothing ? newton_update!(T, x, 0.0, st; reuse_at = k > 1, have_dd_residual = ok_c || unchanged) :
+            ok = B === nothing ? newton_update!(T, x, 0.0, st; reuse_at = k > 1,
+                have_dd_residual = ok_c || unchanged, float_residual) :
                 extended_newton_update!(T, B, B.x, 0.0, st; reuse_at = k > 1)
             ok || break
             a = weighted_norm(T.Δx, T.w)

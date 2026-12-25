@@ -232,7 +232,7 @@ function _lift_certificates(
     out_dd_buf::Vector{ComplexDF64},
 )
     N = length(cert_core.certificates)
-    N == 0 && return CertificationResult(Certificate[], Int[], Tuple{Int,Int}[])
+    N == 0 && return CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
 
     n_full = length(torn.original.variables)
     n_core = length(torn.core_var_indices)
@@ -262,7 +262,7 @@ function _lift_certificates(
         end
     end
 
-    lifted = Vector{Certificate}(undef, N)
+    lifted = Vector{SolutionCertificate}(undef, N)
     for k = 1:N
         cc = cert_core.certificates[k]
         if !cc.certified || size(F_orig, 1) > size(F_orig, 2)
@@ -275,7 +275,7 @@ function _lift_certificates(
                 lifted[k] = certify_endpoint!(full_cc_ref[]::CertifyCache, xf, q, cc.index;
                     level, real_system = full_real_ref[]::Bool)
             else
-                lifted[k] = Certificate(cc.index, xf)
+                lifted[k] = SolutionCertificate(cc.index, xf)
             end
             continue
         end
@@ -317,14 +317,14 @@ function _lift_certificates(
                     Arblib.set!(arb_enc_full[j, 1], K_a[j])
                     Arblib.set!(arb_uniq_full[j, 1], W_a[j])
                 end
-                lifted[k] = Certificate(cc.index, true, real_full, lift_prec, sol_full,
+                lifted[k] = SolutionCertificate(cc.index, true, real_full, lift_prec, sol_full,
                     copy(K_full), copy(X_full), arb_enc_full, arb_uniq_full)
                 continue
             end
         end
         if ok_lift
             sol_full = ComplexF64[b.m for b in K_full]
-            lifted[k] = Certificate(cc.index, true, real_full, lift_prec, sol_full,
+            lifted[k] = SolutionCertificate(cc.index, true, real_full, lift_prec, sol_full,
                 copy(K_full), copy(X_full))
         else
             # Ultra-rare fallback: certify directly in full n-space using high-precision
@@ -384,14 +384,14 @@ function _torn_plan(F::ModelKit.InterpretedSystem, torn::ModelKit.TornSystem)
     _TornPlan(base.torn, worker_system(base.F_core), worker_system(base.F_lift))
 end
 
-function _lift_torn_records_and_clusters(R_core::SolveResult, F_lift::ModelKit.InterpretedSystem,
+function _lift_torn_records_and_clusters(R_core::Result, F_lift::ModelKit.InterpretedSystem,
         ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}}, core_idx::Vector{Int}, n_full::Int,
         q::Vector{ComplexF64}, q_dd::Vector{ComplexDF64}, att_p_dd::Vector{ComplexDF64},
         x_dd_buf::Vector{ComplexDF64}, out_dd_buf::Vector{ComplexDF64})
     _map_records_and_clusters(R_core,
         r -> _lift_point_ext(F_lift, ev_dd, r.x_ext !== nothing ? r.x_ext : r.x,
             core_idx, n_full, q, q_dd, x_dd_buf, out_dd_buf),
-        a -> PathResult(a.status,
+        a -> TrackerResult(a.status,
             _lift_point_dd(ev_dd, a.x, core_idx, n_full, att_p_dd, x_dd_buf, out_dd_buf),
             a.t, a.accuracy, a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
             nothing, a.reason, a.cost_units, NaN, nothing),
@@ -400,7 +400,7 @@ function _lift_torn_records_and_clusters(R_core::SolveResult, F_lift::ModelKit.I
         pt -> _lift_point_dd(ev_dd, pt, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf))
 end
 
-function _merge_torn_clusters!(records::Vector{PathRecord},
+function _merge_torn_clusters!(records::Vector{PathResult},
         core_clusters::Vector{SingularCluster}, fb_clusters::Vector{SingularCluster},
         bad_set::Set{Int}, I_bad::Vector{Int}, rtol::Float64, σ::Vector{Float64})
     merged = SingularCluster[]
@@ -483,7 +483,7 @@ end
         R_core, F_lift, ev_dd, core_idx, n_full, H.q, q_dd, att_p_dd, x_dd_buf, out_dd_buf)
 
     seconds = copy(R_core.seconds)
-    ok_idx = Int[i for i in eachindex(lifted_records) if is_success(lifted_records[i])]
+    ok_idx = Int[i for i in eachindex(lifted_records) if is_nonsingular(lifted_records[i])]
     lifted_cert = if R_core.certification === nothing
         nothing
     else
@@ -507,7 +507,7 @@ end
     # path indices `I_bad`, solve `H` untorn on `starts[I_bad]`, and merge back cleanly.
     bad_set = Set{Int}()
     for r in lifted_records
-        if is_success(r)
+        if is_nonsingular(r)
             # A product can overflow even when all retained coordinates are finite.
             all(isfinite, r.x) || push!(bad_set, r.start)
         elseif r.kind !== :singular && r.kind !== :at_infinity &&
@@ -553,7 +553,7 @@ end
         workers, tearing = :none)
 
     # Preserve already-lifted certificates for untouched paths and fallback certificates for I_bad
-    cert_by_rec = Dict{Int,Certificate}()
+    cert_by_rec = Dict{Int,SolutionCertificate}()
     if lifted_cert !== nothing
         for (k, i) in enumerate(ok_idx)
             if !(i in bad_set) && k ≤ length(lifted_cert.certificates)
@@ -562,7 +562,7 @@ end
         end
     end
     if R_fb.certification !== nothing
-        ok_fb = Int[j for j in eachindex(R_fb.records) if is_success(R_fb.records[j])]
+        ok_fb = Int[j for j in eachindex(R_fb.records) if is_nonsingular(R_fb.records[j])]
         for (k, j) in enumerate(ok_fb)
             if k ≤ length(R_fb.certification.certificates)
                 cert_by_rec[I_bad[j]] = R_fb.certification.certificates[k]

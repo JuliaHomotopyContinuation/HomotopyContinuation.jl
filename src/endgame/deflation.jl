@@ -371,14 +371,6 @@ end
 
 const DEFLATION_CORANK_TOL = 1e-4
 
-"""
-    deflate_singular!(cache::DeflationCache, x₀; max_stages = 3, max_vars = 48) -> DeflationResult
-
-Attempt iterated LVZ deflation from an approximate singular zero `x₀` of `F₀(x; q) = 0`.
-Returns `DeflationResult` with `converged = true` and machine-precision `x` whenever the
-endpoint converges (either to an isolated zero with `isolated = true` or to a polished
-semiregular / embedded point on a positive-dimensional component with `isolated = false`).
-"""
 # Exact normalized-derivative deflation for a univariate polynomial equation f(x; q) = 0.
 # Every root of a non-identically-zero univariate polynomial in ℂ is mathematically isolated,
 # and normalized Taylor derivatives c_k = (1/k!) d^k f / dx^k avoid k! overflow while
@@ -448,6 +440,14 @@ function _deflate_univariate!(cache::DeflationCache, st::DeflationStage,
     DeflationResult(false, true, x0, max_order, Inf, fill(1, max_order))
 end
 
+"""
+    deflate_singular!(cache::DeflationCache, x₀; max_stages = 3, max_vars = 48) -> DeflationResult
+
+Attempt iterated LVZ deflation from an approximate singular zero `x₀` of `F₀(x; q) = 0`.
+Returns `DeflationResult` with `converged = true` and machine-precision `x` whenever the
+endpoint converges (either to an isolated zero with `isolated = true` or to a polished
+semiregular / embedded point on a positive-dimensional component with `isolated = false`).
+"""
 function deflate_singular!(cache::DeflationCache, x₀::AbstractVector;
         options::DeflationOptions = DeflationOptions(),
         max_stages::Int = options.max_stages, max_vars::Int = options.max_vars,
