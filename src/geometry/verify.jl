@@ -5,23 +5,6 @@
 # - Exact DD affine-plane check for degree-1 linear components
 # - Cached parallel trace helper for intermediate subset checks
 
-function _dd_scaled_residual(spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
-        u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1)))
-    all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) || return Inf
-    ModelKit.evaluate!(u_dd, spec.interp, x_dd, spec.p)
-    scales = _row_scales_at(spec, x_dd)
-    worst = 0.0
-    @inbounds for i in eachindex(u_dd)
-        v = Float64(abs(u_dd[i]))
-        iszero(v) && continue
-        s = scales[i]
-        isfinite(v) && isfinite(s) && s > 0.0 || return Inf
-        r = v / s
-        r > worst && (worst = r)
-    end
-    worst
-end
-
 # Polish sliced points in ComplexDF64 using LU (square) or QR (overdetermined).
 _refine_dd_system(spec::_RowScaleSpec, xs::Vector{_Point}; kwargs...) =
     _refine_dd_system(spec.interp, xs; spec.p, kwargs...)
@@ -366,105 +349,6 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
         end
     end
     (; verdicts, residuals, steps, refined)
-end
-
-# Exact DD affine-plane check for degree-1 components:
-# Test whether `x0 + T_{x0} V` is contained in `V(F_orig)` by refining `x0` and its tangent
-# basis `T` in ComplexDF64 and evaluating `F_orig` at `deg_max + 1` roots of unity along
-# generic directions in `T`. Returns `true` only when every evaluation vanishes to ~1e-22.
-function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSystem,
-        p0::Vector{ComplexF64}, x0::Vector{ComplexF64}, d::Int; seed::UInt64 = UInt64(0))
-    m, n = size(F_orig)
-    (1 <= d < n && m > 0) || return false
-    ModelKit.is_polynomial(F_orig.system) || return false
-    deg_max = maximum(degrees(F_orig.system); init = 0)
-    (1 <= deg_max <= 64) || return false
-
-    p0_dd = ComplexDF64.(p0)
-    x0_dd = only(_refine_dd_batch(F_slice, [x0], p0_dd, 1))
-    all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x0_dd) || return false
-
-    u_dd = Vector{ComplexDF64}(undef, m)
-    J_dd = Matrix{ComplexDF64}(undef, m, n)
-    ModelKit.evaluate_and_jacobian!(u_dd, J_dd, F_orig, x0_dd, nothing)
-    J_f64 = ComplexF64.(J_dd)
-    all(isfinite, J_f64) || return false
-    T_f64 = _nullspace(J_f64; rtol = 1e-10)
-    size(T_f64, 2) == d || return false
-
-    # Refine each tangent basis vector to DD precision via constrained DD QR least squares.
-    T_dd = Matrix{ComplexDF64}(undef, n, d)
-    A_aug = Matrix{ComplexDF64}(undef, m + d, n)
-    A_aug[1:m, :] .= J_dd
-    for q in 1:d, c in 1:n
-        A_aug[m + q, c] = ComplexDF64(conj(T_f64[c, q]))
-    end
-    la = SolverDDLA(SplitDDQR(m + d, n))
-    factorize!(la, A_aug)
-    LinearAlgebra.issuccess(la) || return false
-    rhs = Vector{ComplexDF64}(undef, m + d)
-    Δ = Vector{ComplexDF64}(undef, n)
-    j_norm = max(1.0, LinearAlgebra.norm(J_f64))
-    for q in 1:d
-        v = ComplexDF64.(T_f64[:, q])
-        for _ in 1:3
-            for r in 1:m
-                s = zero(ComplexDF64)
-                for c in 1:n
-                    s += J_dd[r, c] * v[c]
-                end
-                rhs[r] = s
-            end
-            for k in 1:d
-                s = zero(ComplexDF64)
-                for c in 1:n
-                    s += A_aug[m + k, c] * v[c]
-                end
-                rhs[m + k] = k == q ? s - one(ComplexDF64) : s
-            end
-            LinearAlgebra.ldiv!(Δ, la, rhs)
-            v .-= Δ
-            maximum(z -> Float64(abs(z)), Δ) <= 1e-29 && break
-        end
-        # Confirm refined tangent vector lies accurately in ker(J_dd).
-        err_j = 0.0
-        for r in 1:m
-            s = zero(ComplexDF64)
-            for c in 1:n
-                s += J_dd[r, c] * v[c]
-            end
-            err_j = max(err_j, Float64(abs(s)))
-        end
-        err_j <= 1e-24 * j_norm || return false
-        T_dd[:, q] .= v
-    end
-
-    spec = _row_scale_spec(F_orig.system)
-    rng = Random.Xoshiro(xor(seed, 0x3b7a19e42d85c601))
-    n_lines = d == 1 ? 1 : min(d + 1, 3)
-    n_pts = deg_max + 1
-    x_scale = max(1.0, Float64(LinearAlgebra.norm(x0, Inf)))
-    probe = Vector{ComplexDF64}(undef, n)
-    dir = Vector{ComplexDF64}(undef, n)
-    for _ in 1:n_lines
-        coeffs = ComplexDF64[ComplexDF64(randn(rng, ComplexF64)) for _ in 1:d]
-        fill!(dir, zero(ComplexDF64))
-        for q in 1:d, i in 1:n
-            dir[i] += T_dd[i, q] * coeffs[q]
-        end
-        dnorm = maximum(z -> Float64(abs(z)), dir)
-        dnorm > 0.0 || return false
-        scale_fac = ComplexDF64(x_scale / dnorm)
-        dir .*= scale_fac
-        for j in 0:(n_pts - 1)
-            ω = ComplexDF64(cispi(2 * j / n_pts))
-            @inbounds for i in 1:n
-                probe[i] = x0_dd[i] + ω * dir[i]
-            end
-            _dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
-        end
-    end
-    true
 end
 
 # Compute ONE pair of parallel translations on (support, L) and return `_PartitionTraces`

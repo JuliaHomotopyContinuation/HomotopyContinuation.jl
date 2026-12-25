@@ -2,7 +2,7 @@
 # Binomial Cell Solver + Exact Rational Cell Normal + Minimax Möbius Warper + Shared
 # Unique-Monomial Cross-Cell 8-Wide SIMD `ToricHomotopy` + Stage-2 `CoefficientHomotopy`).
 
-export CoefficientHomotopy, PolyhedralStartSolutionsIterator, mixed_volume
+export PolyhedralStartSolutionsIterator, mixed_volume
 
 ##############################################################################
 # 1. Exact Column Hermite Normal Form (`V * U = L`, Int128 + BigInt Fallback)

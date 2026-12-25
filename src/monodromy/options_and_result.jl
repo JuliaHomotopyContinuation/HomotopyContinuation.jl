@@ -1,126 +1,9 @@
 export monodromy_solve, start_pair,
     MonodromyOptions, MonodromyStatistics, MonodromyResult,
-    SymmetryGroup, block_symmetric_group, block_permutation_classes, nclasses,
-    nsolutions, orbits, norbits, orbit_representatives, certification,
+    block_permutation_classes, nclasses,
+    nsolutions, norbits, orbit_representatives, certification,
     permutations, trace_error,
     verify_completeness, monodromy_decompose!
-
-##########################################################################
-## First-Class Symmetry & Deck Transformations (`SymmetryGroup`)
-##########################################################################
-
-"""
-    SymmetryGroup(generators...; max_orbit = 1024)
-
-Finite group of fiber symmetries or deck transformations defined by generator callables.
-Each generator `g` may have signature `g(x)` or `g(x, p)` and return either a single
-point (`AbstractVector{<:Number}`) or an iterable of points.
-
-During [`monodromy_solve`](@ref), `FiberPool` closes orbits via BFS over `generators`
-(capped at `max_orbit`), tracking only one canonical representative per orbit. By default
-(`expand_orbits = true`), full orbits are materialized in `solutions(R)` and tracked in
-`solve(R, q)` so symmetry-breaking target parameters `q` never silently drop solutions.
-"""
-struct SymmetryGroup
-    generators::Vector{Any}
-    is_param_dependent::Vector{Bool}
-    max_orbit::Int
-end
-
-function _detect_generator_arity(g)
-    has_2 = applicable(g, ComplexF64[], ComplexF64[])
-    has_1 = applicable(g, ComplexF64[])
-    if has_2
-        return true
-    elseif has_1
-        return false
-    else
-        throw(ArgumentError(
-            "SymmetryGroup generator $(typeof(g)) must be callable as g(x) or g(x, p)"))
-    end
-end
-
-function SymmetryGroup(generators...; max_orbit::Int = 1024)
-    max_orbit >= 1 || throw(ArgumentError("max_orbit must be positive, got $max_orbit"))
-    if length(generators) == 1 && generators[1] isa SymmetryGroup
-        G = generators[1]::SymmetryGroup
-        return G.max_orbit == max_orbit ? G :
-            SymmetryGroup(copy(G.generators), copy(G.is_param_dependent), max_orbit)
-    end
-    gens = Any[]
-    pdeps = Bool[]
-    for g in generators
-        if g isa SymmetryGroup
-            append!(gens, g.generators)
-            append!(pdeps, g.is_param_dependent)
-        else
-            push!(gens, g)
-            push!(pdeps, _detect_generator_arity(g))
-        end
-    end
-    SymmetryGroup(gens, pdeps, max_orbit)
-end
-
-"""
-    GroupActions(actions::Function...)
-
-Store a bunch of group actions `(f1, f2, f3, ...)`. An action returns one point, or a tuple or
-vector of points. The actions are applied in the following sense:
-1. `f1` is applied on the original solution `s`
-2. `f2` is applied on `s` and the results of 1
-3. `f3` is applied on `s` and the results of 1 and 2
-and so on. `GroupActions(f1, f2)(s)` returns all these points, starting with `s`.
-
-[`monodromy_solve`](@ref) and [`unique_points`](@ref) accept it as `group_actions`. They use the
-whole group that the actions generate.
-
-```julia-repl
-julia> GroupActions(s -> (s * s,), s -> (2s, -s, 5s))(3)
-8-element Vector{Int64}:
-  3
-  9
- 18
- -9
- 45
-  6
- -3
- 15
-```
-"""
-struct GroupActions{T<:Tuple}
-    actions::T
-end
-GroupActions(::Nothing) = GroupActions(())
-GroupActions(actions::GroupActions) = actions
-GroupActions(actions::Function...) = GroupActions(actions)
-GroupActions(actions::AbstractVector) = GroupActions(Tuple(actions))
-function (G::GroupActions)(s::T) where {T}
-    S = T[s]
-    _apply_actions(y -> y != s && push!(S, convert(T, y)), G.actions, s)
-    S
-end
-function _apply_actions(f, actions::Tuple, x)
-    y = first(actions)(x)
-    rest = Base.tail(actions)
-    for z in (y isa AbstractVector{<:Number} || y isa Number ? (y,) : y)
-        f(z)
-        _apply_actions(f, rest, z)
-    end
-    _apply_actions(f, rest, x)
-end
-_apply_actions(f, ::Tuple{}, x) = nothing
-Base.show(io::IO, G::GroupActions) =
-    print(io, "GroupActions(", _count_string(length(G.actions), "action"), ")")
-
-function _normalize_symmetry(sym)
-    sym === nothing && return nothing
-    sym isa SymmetryGroup && return sym
-    sym isa GroupActions && return SymmetryGroup(sym.actions...)
-    if sym isa Tuple || sym isa AbstractVector
-        return SymmetryGroup(sym...)
-    end
-    SymmetryGroup(sym)
-end
 
 struct _ChartSymmetryAction{G,C}
     gen::G
@@ -131,66 +14,6 @@ function (act::_ChartSymmetryAction)(x::AbstractVector, p)
     images = Vector{ComplexF64}[]
     _apply_symmetry_gen!(images, act.gen, act.is_param_dep, x, p, length(x))
     _chart_starts(act.chart, images)
-end
-
-struct _BlockPermAction
-    src::Vector{Int}
-    dst::Vector{Int}
-end
-
-function (act::_BlockPermAction)(x::AbstractVector)
-    y = Vector{ComplexF64}(x)
-    src, dst = act.src, act.dst
-    @inbounds for k in eachindex(src)
-        y[dst[k]] = x[src[k]]
-    end
-    y
-end
-
-"""
-    block_symmetric_group(blocks::AbstractVector{<:AbstractVector{<:Integer}}; max_orbit = 1024)
-
-Construct the symmetric group `S_k` permuting `k = length(blocks)` equal-sized variable
-blocks while leaving all other coordinates fixed. Generated by the adjacent transposition
-`(1 2)` and the `k`-cycle `(1 2 … k)`.
-"""
-function block_symmetric_group(
-    blocks::AbstractVector{<:AbstractVector{<:Integer}};
-    max_orbit::Int = 1024,
-)
-    k = length(blocks)
-    k == 0 && return SymmetryGroup(; max_orbit)
-    L = length(blocks[1])
-    L >= 1 || throw(ArgumentError("blocks must be non-empty"))
-    seen = Set{Int}()
-    bvecs = Vector{Vector{Int}}(undef, k)
-    for (bi, blk) in enumerate(blocks)
-        length(blk) == L || throw(ArgumentError("all blocks must have equal length $L"))
-        bv = Int[Int(i) for i in blk]
-        for idx in bv
-            idx >= 1 || throw(ArgumentError("block indices must be positive, got $idx"))
-            idx in seen && throw(ArgumentError("block indices must be disjoint; duplicate $idx"))
-            push!(seen, idx)
-        end
-        bvecs[bi] = bv
-    end
-    eff_max = k <= 12 ? max(max_orbit, factorial(k)) : max_orbit
-    k == 1 && return SymmetryGroup(; max_orbit = eff_max)
-    # Generator 1: swap block 1 and block 2
-    src1 = vcat(bvecs[1], bvecs[2])
-    dst1 = vcat(bvecs[2], bvecs[1])
-    g1 = _BlockPermAction(src1, dst1)
-    k == 2 && return SymmetryGroup(g1; max_orbit = eff_max)
-    # Generator 2: k-cycle 1 -> 2 -> ... -> k -> 1
-    src2 = reduce(vcat, bvecs)
-    dst2 = reduce(vcat, [bvecs[mod1(i + 1, k)] for i = 1:k])
-    g2 = _BlockPermAction(src2, dst2)
-    SymmetryGroup(g1, g2; max_orbit = eff_max)
-end
-
-function Base.show(io::IO, G::SymmetryGroup)
-    print(io, "SymmetryGroup(", length(G.generators), " generator",
-        length(G.generators) == 1 ? "" : "s", ", max_orbit=", G.max_orbit, ")")
 end
 
 ##########################################################################
@@ -895,7 +718,7 @@ function ncertified_distinct(R::MonodromyResult)
     isnothing(C) ? 0 : ndistinct_certified(C)
 end
 
-export SymmetricGroup, GroupActions
+export SymmetricGroup
 
 """
     SymmetricGroup(n)
@@ -944,3 +767,24 @@ function weighted_normal(rng::Random.AbstractRNG, L::LinearSubspace)
     A, b = extrinsic(L)
     LinearSubspace(randn(rng, ComplexF64, size(A)) .* abs.(A), weighted_normal(rng, b))
 end
+
+function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters = nothing,
+        target_subspace = nothing, kwargs...)
+    isnothing(target_parameters) && isnothing(target_subspace) &&
+        throw(ArgumentError("supply target_parameters or target_subspace"))
+    if parameters(R) isa LinearSubspace
+        return solve(F, solutions(R); start_subspace = parameters(R),
+            target_subspace = something(target_subspace, target_parameters), kwargs...)
+    end
+    solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
+end
+
+function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
+    [_real_representative(r) for r in results(R) if is_real(r; tol, rtol)]
+end
+nreal(R::MonodromyResult; kwargs...) = count(r -> is_real(r; kwargs...), results(R))
+
+certify(F::InterpretedSystem, R::MonodromyResult, ::Nothing = nothing; kwargs...) =
+    certify(F, solutions(R), parameters(R); kwargs...)
+certify(F::InterpretedSystem, R::MonodromyResult, cache::CertifyCache; kwargs...) =
+    certify(F, solutions(R), parameters(R); cache, kwargs...)

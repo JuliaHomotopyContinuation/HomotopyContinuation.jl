@@ -759,3 +759,18 @@ end
 const LONE_CERTIFY_LEVEL = :full
 const LONE_CERTIFY_MAX_PRECISION = 1024
 
+# An `:at_infinity` path whose affine confirmation ran out of `confirm_budget`
+# is genuinely unconfirmed whenever it could still be a large finite regular
+# zero (winding == 1) or its endgame divergence estimate did not converge.
+# Converged higher-winding poles at infinity (winding > 1, accurate cycle at
+# tiny radius) naturally hit `:max_steps` if chased to t = 0 in affine coordinates.
+function _is_unconfirmed_infinity(r)
+    r.kind === :at_infinity || return false
+    eg = r.endgame
+    isnothing(eg) && return false
+    eg.confirmation === :unconfirmed_infinity && return true
+    eg.confirmation === :max_steps || return false
+    eg.winding <= 1 || !isfinite(eg.accuracy) || eg.accuracy >= 1e-2 ||
+        !isfinite(eg.radius) || eg.radius > 1e-3
+end
+

@@ -167,3 +167,20 @@ function _proof_lines!(add, p, e, width)
     end
     _progress_values!(add, _proof_values(p))
 end
+
+struct _ProofProgress <: _ProgressMode end
+_register_progress_mode!(:certified_tracking, _ProofProgress())
+_register_progress_mode!(:certified_monodromy, _ProofProgress())
+
+function _progress_start_event(::_ProofProgress, mode::Symbol, method::Symbol, F, seed)
+    m, n = size(_extract_modelkit_system(F))
+    _progress(:start; mode, method, equations = m, variables = n, seed)
+end
+_progress_finish(::_ProofProgress, ::Symbol, D) = _finish_proof_progress(D)
+function _progress_stage(::_ProofProgress, p)
+    p.warning && return "incomplete"
+    p.finished && return "done"
+    isempty(p.stage) ? "preparing" : p.stage
+end
+_update_mode_panel!(::_ProofProgress, p, e, ::Int) = _update_proof_panel!(p, e)
+_render_mode_lines!(::_ProofProgress, add, p, e, width::Int) = _proof_lines!(add, p, e, width)

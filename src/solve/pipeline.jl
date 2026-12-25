@@ -303,21 +303,6 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospec
             get(d, :normalize_path, :auto)::Symbol,
             Int(get(() -> _default_workers(H), d, :workers)),
             get(d, :tearing, :safe)::Symbol)
-    elseif H isa ToricHomotopy
-        _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
-        return Base.inferencebarrier(_solve_homotopy_toric_impl)(H, starts,
-            get(d, :targets, :regular)::Symbol,
-            get(d, :profile, :default)::Symbol,
-            get(d, :options, nothing),
-            get(d, :retrack, nothing),
-            get(d, :verify, :none)::Symbol,
-            get(d, :certify, nothing),
-            get(d, :endgame, nothing),
-            get(d, :deflation, nothing),
-            get(d, :detours, :default),
-            get(d, :expected, length(starts)),
-            Float64(get(d, :rtol, 1e-6)),
-            Int(get(() -> _default_workers(H), d, :workers)))
     end
     _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
     eg = get(d, :endgame, :auto)

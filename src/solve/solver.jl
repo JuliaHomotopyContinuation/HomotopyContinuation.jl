@@ -321,17 +321,15 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
             eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
             workers, tear_mode, nothing, torn, nothing, nothing, nothing,
             nothing, nothing, plan, nothing, seed, :none)
-    elseif spec.mode === :polyhedral
-        built = spec.built::_PolyhedralBundle
-        pool1 = _build_solver_pool(built.H_toric, opts_eff, retrack_eff, :none, :none, nothing, workers)
-        H_stage2 = CoefficientHomotopy(built.F_target_scaled, built.F_generic)
-        pool2 = _build_solver_pool(H_stage2, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
-        plan = _AbInitioSolverPlan(:polyhedral, F_orig_interp, F_orig_interp, torn, S_sq,
-            sc, only_torus, F_cert_core, built.starts, built, pool2)
-        return Solver(built.H_toric, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
+    elseif spec.bundle !== nothing
+        built = spec.bundle::_StartSystemBundle
+        pool1, pool2 = _build_bundle_solver_pools(built, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
+        plan = _AbInitioSolverPlan(:bundle, F_orig_interp, F_orig_interp, torn, S_sq,
+            sc, only_torus, F_cert_core, spec.starts, built, pool2)
+        return Solver(spec.H, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
             eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
             workers, tear_mode, pool1, torn, nothing, nothing, nothing,
-            built.starts, nothing, plan, nothing, seed, :polyhedral)
+            spec.starts, nothing, plan, nothing, seed, _bundle_start_system_name(built))
     end
     pool = _build_solver_pool(spec.H, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
     plan = _AbInitioSolverPlan(:single_stage, F_orig_interp, F_orig_interp, torn, S_sq,
@@ -591,8 +589,8 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
         need_recert = !plan.sc.is_identity
         inner_cert = (need_recert && S.endgame === nothing) ? :none : S.certify
         pool, pool2 = isnothing(stream_pools) ? (S.pool, plan.pool_stage2) : stream_pools
-        R_sc = if plan.mode === :polyhedral
-            _solve_polyhedral_core(plan.poly_bundle::_PolyhedralBundle;
+        R_sc = if plan.bundle !== nothing
+            _solve_bundle(plan.bundle;
                 targets = S.targets, profile = S.profile, options = S.options,
                 retrack = S.retrack, verify = S.verify, certify = inner_cert,
                 endgame = S.endgame, deflation = S.deflation, detours = S.detours,

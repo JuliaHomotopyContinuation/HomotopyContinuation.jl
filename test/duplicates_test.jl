@@ -47,10 +47,10 @@ end
         @test HC.is_converged(est)
     end
     H, starts = polyhedral_start_system(F; seed = 7)
-    tc = HC._ToricCellDupCache(H)
+    tc = HC.PolyhedralHomotopy._ToricCellDupCache(H)
     zt = collect(starts[1])
     for probes in (2, 3)
-        HC._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
+        HC.PolyhedralHomotopy._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
         δ = [ρ * tc.w[i] * HC.probe_phase(i, probes) for i in eachindex(zt)]
         @test tc.y == zt + δ
         @test tc.v == zt - δ

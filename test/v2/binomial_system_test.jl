@@ -5,14 +5,14 @@
     # The iterator computes all roots from this cell.
     function binomial_starts(A, b)
         V = Matrix{Int32}(transpose(A))
-        L, U = HC.column_hnf(V)
+        L, U = HC.PolyhedralHomotopy.column_hnf(V)
         d = Int.(diag(L))
         D = HC.Float64x2
         radii = exp.(Float64.(V) \ log.(abs.(b)))
         turns = [HC.ModelKit.xatan(D(imag(z)), D(real(z))) /
             (2 * HC.ModelKit._XCONSTS_DD.pi) for z in b]
         fast = max(maximum(abs, L), maximum(abs, U)) <= 64
-        cell = HC._ToricCellSolver(
+        cell = HC.PolyhedralHomotopy._ToricCellSolver(
             Float64.(L), Float64.(U), D.(L), D.(U), inv.(D.(d)), d, radii,
             angle.(b), turns, V, b, nothing, nothing, fast, maximum(abs, V),
             prod(d), 0, Int32(1),
@@ -24,12 +24,12 @@
 
     @testset "Hermite Normal Form" begin
         A = [0 3 1 0; -2 2 -1 2; 1 -1 2 3; -3 3 3 2]
-        H, U = HC.column_hnf(A)
+        H, U = HC.PolyhedralHomotopy.column_hnf(A)
         @test A * U == H
 
         D = zeros(Int, 1, 1)
         D[1, 1] = -2
-        H, U = HC.column_hnf(D)
+        H, U = HC.PolyhedralHomotopy.column_hnf(D)
         @test H[1, 1] == 2
         @test U[1, 1] == -1
 
@@ -46,8 +46,8 @@
             -5 -4 -5 3 1 5 0 -3 -3 -1
             2 -5 -3 -1 -1 5 -4 5 -3 1
         ]
-        @test HC.column_hnf(A) == HC._column_hnf_typed(BigInt, A)
-        H, U = HC.column_hnf(A)
+        @test HC.PolyhedralHomotopy.column_hnf(A) == HC.PolyhedralHomotopy._column_hnf_typed(BigInt, A)
+        H, U = HC.PolyhedralHomotopy.column_hnf(A)
         @test BigInt.(A) * U == H
     end
 
@@ -132,8 +132,8 @@
     @testset "Int128 overflow and automatic BigInt fallback" begin
         # The inverse contains twice the largest representable Int128.
         A = Int128[1 typemax(Int128) 0; 0 1 2; 0 0 1]
-        @test_throws OverflowError HC._column_hnf_typed(Int128, A)
-        H, U = HC.column_hnf(A)
+        @test_throws OverflowError HC.PolyhedralHomotopy._column_hnf_typed(Int128, A)
+        H, U = HC.PolyhedralHomotopy.column_hnf(A)
         @test eltype(U) == BigInt
         @test BigInt.(A) * U == H == I
     end

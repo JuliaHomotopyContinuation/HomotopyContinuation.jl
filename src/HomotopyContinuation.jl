@@ -6,9 +6,9 @@ using Arblib: Acb, AcbRefVector, AcbRefMatrix
 import LinearAlgebra
 using DynamicPolynomials: @polyvar
 export @polyvar
-import MixedSubdivisions: MixedSubdivisions, mixed_volume
 import Random
 
+# Layer 0: Self-contained symbolic DAG & expression-evaluation kernel
 include("ModelKit.jl")
 import .ModelKit: is_real, worker_system, certification_system
 using .ModelKit
@@ -33,6 +33,8 @@ using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered,
     eval_tm_at, arb_tm_interpreter
 
+# Layer 1: Core — Linear algebra, homotopy protocol, tracking, Krawczyk certification,
+# endgames, checkpoints, progress engine, solve pipeline, and core start systems
 include("la/svd.jl")
 include("la/factorizations.jl")
 
@@ -104,7 +106,11 @@ include("endgame/chart_confirm.jl")
 include("endgame/power_series.jl")
 include("endgame/cauchy.jl")
 
-# High-level solve pipeline
+# Checkpoints & core progress engine
+include("checkpoints.jl")
+include("progress.jl")
+
+# High-level solve pipeline & core ab-initio start systems
 include("solve/interface.jl")
 include("solve/result.jl")
 include("solve/conflicts.jl")
@@ -115,32 +121,58 @@ include("solve/endgame_stage.jl")
 include("solve/tearing.jl")
 include("solve/pipeline.jl")
 
-# Black-box ab-initio start systems (WP-SS1 .. WP-SS5)
 include("start_systems/scaling.jl")
 include("start_systems/total_degree.jl")
 include("start_systems/mbezout.jl")
 include("start_systems/multihomogeneous.jl")
-include("start_systems/binomial_hnf.jl")
-include("start_systems/toric_homotopy.jl")
-include("start_systems/toric_stage1.jl")
 include("start_systems/coefficient_homotopy.jl")
-include("start_systems/polyhedral.jl")
+include("homotopies/solver_homotopy.jl")
+include("homotopies/slice_trace.jl")
 include("start_systems/auto_solve.jl")
 
+include("solve/checkpoints.jl")
 include("solve/solver.jl")
 include("solve/iterator.jl")
 include("certification/root_index.jl")
 include("certification/incremental.jl")
 include("certification/streaming.jl")
 include("certification/cache_api.jl")
+include("solve/point_search.jl")
+include("solve/convenience.jl")
+include("solve/filters.jl")
+include("solve/accessors.jl")
+include("solve/solution_files.jl")
+include("solve/start_validation.jl")
+include("solve/start_pairs.jl")
+include("tracking/endgame_tracker.jl")
+include("solve/system_constructors.jl")
+include("solve/progress.jl")
 
-# Parameterized monodromy solver
-include("checkpoints.jl")
-include("solve/checkpoints.jl")
+# Layer 2: Polyhedral start-system submodule (isolates MixedSubdivisions)
+include("PolyhedralHomotopy.jl")
+using .PolyhedralHomotopy
+using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
+export PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
+
+function _resolve_start_system(s::Symbol)::_StartSystemAlgorithm
+    s === :total_degree && return _TotalDegreeAlg()
+    s === :multihomogeneous && return _MultiHomogeneousAlg()
+    s === :polyhedral && return PolyhedralHomotopy._PolyhedralAlg()
+    s === :auto && return PolyhedralHomotopy._AutoPolyhedralAlg()
+    throw(ArgumentError(
+        "start_system must be :auto, :total_degree, :multihomogeneous, or :polyhedral, got :$s"))
+end
+
+# Layer 3: Certified polydisk path tracking, monodromy groups & honest trace verification
+include("certification/certified_tracker.jl")
+include("certification/certified_monodromy.jl")
+include("certification/checkpointed_paths.jl")
+include("certification/progress.jl")
+
+# Layer 4: Parameterized & slice monodromy solver
 include("monodromy/options_and_result.jl")
 include("monodromy/classes.jl")
 include("monodromy/seed.jl")
-include("homotopies/solver_homotopy.jl")
 include("monodromy/fiber_pool.jl")
 include("monodromy/failure_log.jl")
 include("monodromy/graph_and_scheduler.jl")
@@ -150,21 +182,10 @@ include("monodromy/trace_partition.jl")
 include("monodromy/conjugate_partition.jl")
 include("monodromy/linear_subspace.jl")
 include("monodromy/driver_and_verify.jl")
-include("solve/point_search.jl")
-include("solve/convenience.jl")
-include("solve/filters.jl")
-include("solve/accessors.jl")
-include("solve/solution_files.jl")
+include("monodromy/progress.jl")
 
-# Certified polydisk path tracking, monodromy groups & honest trace verification
-include("certification/certified_tracker.jl")
-include("certification/certified_monodromy.jl")
-
-include("certification/checkpointed_paths.jl")
-
+# Layer 5: Numerical algebraic geometry (witness sets, NID, projections, implicitization)
 include("geometry/progress.jl")
-include("solve/progress.jl")
-include("certification/progress.jl")
 include("geometry/witness.jl")
 include("geometry/verify.jl")
 include("geometry/regeneration.jl")
@@ -184,13 +205,8 @@ include("geometry/multiproj_trace.jl")
 include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 
-include("solve/start_validation.jl")
-include("solve/start_pairs.jl")
+# Layer 6: Text displays & pkgimage precompilation workload
 include("displays.jl")
-include("tracking/endgame_tracker.jl")
-include("solve/system_constructors.jl")
-
-# Native pkgimage precompilation workload
 !WASM_BUILD && include("precompile.jl")
 
 end # module

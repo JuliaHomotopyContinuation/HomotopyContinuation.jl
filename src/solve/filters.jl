@@ -272,10 +272,6 @@ function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rt
     results(_real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
         only_singular, only_nonsingular, kwargs...)
 end
-function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
-    [_real_representative(r) for r in results(R) if is_real(r; tol, rtol)]
-end
-nreal(R::MonodromyResult; kwargs...) = count(r -> is_real(r; kwargs...), results(R))
 
 """
     nreal(R; atol = 1e-6, rtol = 0.0, options...)
@@ -287,10 +283,6 @@ nreal(R::_PathResults; atol = 1e-6, tol = atol, rtol = 0.0, real_atol = tol, rea
 
 certify(F::InterpretedSystem, R::Result, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
-certify(F::InterpretedSystem, R::MonodromyResult, ::Nothing = nothing; kwargs...) =
-    certify(F, solutions(R), parameters(R); kwargs...)
-certify(F::InterpretedSystem, R::MonodromyResult, cache::CertifyCache; kwargs...) =
-    certify(F, solutions(R), parameters(R); cache, kwargs...)
 certify(F::InterpretedSystem, r::PathResult, p = nothing; kwargs...) =
     certify(F, [r], p; kwargs...)
 function certify(F::InterpretedSystem, records::AbstractVector{PathResult}, p = nothing; kwargs...)

@@ -465,13 +465,9 @@ end
 # Indexed starts and lazy starts must not cause another solve when displayed.
 Base.show(io::IO, p::_StartPath) = print(io, "Start ", p.index, " ", _point_string(p.source[p.index]))
 Base.show(io::IO, ::MIME"text/plain", p::_StartPath) = show(io, p)
-Base.show(io::IO, p::ToricStartPoint) = print(io, "Toric start in cell ", p.cell_id, " ", _point_string(p.y))
-Base.show(io::IO, ::MIME"text/plain", p::ToricStartPoint) = show(io, p)
 Base.show(io::IO, a::_EndpointStarts) = print(io, "Start solutions from ",
     _count_string(length(a), "path"), " (computed on demand)")
 Base.show(io::IO, ::MIME"text/plain", a::_EndpointStarts) = show(io, a)
-Base.show(io::IO, H::ToricHomotopy) = print(io, "ToricHomotopy(",
-    _count_string(size(H, 2), "variable"), ", ", _count_string(length(H.cell_of_path), "path"), ")")
 Base.show(io::IO, H::TotalDegreeHomotopy) =
     print(io, "TotalDegreeHomotopy(degrees = ", _short_list(H.degrees), ")")
 Base.show(io::IO, H::MultiHomogeneousHomotopy) = print(io, "MultiHomogeneousHomotopy(",

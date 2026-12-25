@@ -1,4 +1,4 @@
-export total_degree, polyhedral, solver_startsolutions, start_parameters!, target_parameters!
+export total_degree, solver_startsolutions, start_parameters!, target_parameters!
 
 # A start's coordinates alone can be ambiguous. In particular two mixed
 # cells can have the same binomial root. Keep the index and the owning plan.
@@ -175,22 +175,6 @@ results = track.(S, starts)
 ```
 """
 total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
-"""
-    polyhedral(F; options...)
-    polyhedral(support, coefficients; options...)
-
-A solver for the polyhedral start system and its start solutions. The same as
-`solver_startsolutions(F; start_system = :polyhedral, options...)`.
-"""
-polyhedral(F; kwargs...) = solver_startsolutions(F; start_system = :polyhedral, kwargs...)
-function polyhedral(support, coeffs; kwargs...)
-    for row in coeffs, c in row
-        z = ComplexF64(c)
-        isfinite(z) && (!iszero(z) || iszero(c)) ||
-            throw(ArgumentError("coefficient outside the range of ComplexF64"))
-    end
-    polyhedral(System(support, coeffs); kwargs...)
-end
 
 export slice, total_degree_start_solutions, fixed
 

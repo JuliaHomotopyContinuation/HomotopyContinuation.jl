@@ -86,3 +86,54 @@ end
         _blas_guard_exit!()
     end
 end
+
+# Equilibrated truncated-SVD / Levenberg–Marquardt solver for arbitrary m × N matrices
+# (handles underdetermined m < N, overdetermined m > N, and rank-deficient manifolds like
+# Demazure essential matrix or SO(3) cleanly).
+function _damped_svd_solve(A::AbstractMatrix{ComplexF64}, rhs::AbstractVector{ComplexF64};
+        tol::Float64 = 1e-11, reg::Float64 = 0.0)
+    m, N = size(A)
+    m == 0 && return (zeros(ComplexF64, N), true, 1.0, 0)
+    # Row-equilibrate A and rhs so multi-scale equations don't distort rank truncation
+    Ae = Matrix{ComplexF64}(undef, m, N)
+    be = Vector{ComplexF64}(undef, m)
+    @inbounds for i = 1:m
+        rm = 0.0
+        for j = 1:N
+            a = abs(A[i, j])
+            a > rm && (rm = a)
+        end
+        if rm > 0.0 && isfinite(rm)
+            s = inv(rm)
+            for j = 1:N
+                Ae[i, j] = A[i, j] * s
+            end
+            be[i] = rhs[i] * s
+        else
+            for j = 1:N
+                Ae[i, j] = zero(ComplexF64)
+            end
+            be[i] = rhs[i]
+        end
+    end
+    sv = _svd(Ae)
+    S = sv.S
+    (isempty(S) || !isfinite(S[1]) || S[1] == 0.0) &&
+        return (zeros(ComplexF64, N), false, Inf, 0)
+    thresh = tol * S[1]
+    rk = count(>(thresh), S)
+    utr = sv.U' * be
+    @inbounds for i in eachindex(S)
+        si = S[i]
+        if reg > 0.0
+            utr[i] *= si / (si * si + reg)
+        elseif si > thresh
+            utr[i] /= si
+        else
+            utr[i] = zero(ComplexF64)
+        end
+    end
+    sol = sv.V * utr
+    cond_est = rk > 0 ? (S[1] / S[rk]) : Inf
+    (sol, all(isfinite, sol), cond_est, rk)
+end

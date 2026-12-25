@@ -1,6 +1,6 @@
 export AffineChartSystem, AffineChartHomotopy, CompositionSystem, FixedParameterHomotopy,
-    SlicedSystem, RandomizedSystem, PolyhedralTracker, OverdeterminedTracker,
-    excess_solution_check!, SemialgebraicSetsHCSolver
+    SlicedSystem, RandomizedSystem, OverdeterminedTracker,
+    excess_solution_check!, SemialgebraicSetsHCSolver, on_affine_chart
 
 """Prepare a homotopy for repeated numerical evaluation."""
 function fixed(H::Homotopy; compile = nothing)
@@ -30,6 +30,18 @@ function _chart_blocks(vars, dims)
         throw(DimensionMismatch("the chart dimensions do not match the variables"))
     ends = cumsum(collect(dims) .+ 1)
     [vars[k - d:k] for (k, d) in zip(ends, dims)]
+end
+
+"""
+    on_affine_chart(F::System; seed)
+
+Add the equation `ℓ(x) = 1` with a random linear form `ℓ` for each variable group of the homogeneous
+system `F`. The solutions are representatives of the solutions in projective space.
+[`solve`](@ref) and the other functions do this automatically.
+"""
+function on_affine_chart(F::System; seed::Integer = rand(Random.RandomDevice(), UInt32))
+    chart = _homogeneous_chart(F, F.variable_groups, seed)
+    System([chart.rows; chart.patches], F.variables, F.parameters; F.variable_groups)
 end
 
 function on_affine_chart(F::System, dims; kwargs...)
@@ -75,9 +87,6 @@ ModelKit.variables(S::Slice) = variables(S.system)
 ModelKit.parameters(S::Slice) = parameters(S.system)
 (S::Slice)(x, p = nothing) = (S.system ∩ S.subspace)(x, p)
 solve(S::Slice; kwargs...) = solve(S.system; target_subspace = S.subspace, kwargs...)
-
-"""The reusable solver for a polyhedral start system. See [`polyhedral`](@ref)."""
-const PolyhedralTracker = Solver{ToricHomotopy}
 
 """
     RandomizedSystem(F, k; identity_block = true)

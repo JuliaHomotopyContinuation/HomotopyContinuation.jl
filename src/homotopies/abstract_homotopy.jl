@@ -24,6 +24,7 @@ _can_probe(::AbstractSolverHomotopy) = false
 @inline _is_geo_param(::AbstractSolverHomotopy) = false
 @inline _is_curved_param(::AbstractSolverHomotopy) = false
 @inline _is_solver_homotopy(::AbstractSolverHomotopy) = false
+@inline _has_reuse_homotopy_eval(::AbstractSolverHomotopy) = false
 
 # Lifecycle & concurrency
 # Each thread uses its own copy. A custom type can define a cheaper copy, or set
