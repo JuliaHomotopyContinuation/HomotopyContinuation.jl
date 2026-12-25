@@ -71,8 +71,13 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             end
             width == 82 && @test occursin(r"running monodromy \(\d+ loops generated, \d+ group", clean)
             @test !occursin("Group", clean) && !occursin("Order", clean)
-            # The common circle is retained before the two lines are cut.
-            @test diagnose(D).status === :ok
+            # Two singular endpoints of the full equations lie on the circle.
+            report = diagnose(D)
+            @test report.status === :recovered
+            @test sum(e -> length(e.indices), report.events) == 2
+            @test all(e -> e.stage === :u_regeneration && e.leg == 2 &&
+                e.reason === :singular && e.action === :membership &&
+                e.outcome === :higher_dimensional, report.events)
             @test degrees(D) == Dict(1 => [2], 0 => [1])
             @test_throws ArgumentError nid(F; progress = output, seed = 17, max_paths = 1)
             stopped = last(readlines(IOBuffer(take!(buf))))

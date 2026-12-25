@@ -233,41 +233,9 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbo
     end
 end
 
-# For a curve and a hypersurface, start from the supplied curve instead of
-# reconstructing it. Only a full set of distinct certified roots of the
-# combined square system can rule out missed points or larger components.
-function _try_curve_cut(X, Y, F, seed, workers)
-    # A plane curve would only save the initial line solve.
-    !X.projective && !X.residual && !Y.residual && dim(X) == 1 && codim(Y) == 1 &&
-        length(X.support) > 1 && length(Y.support) == 1 &&
-        length(F) == ambient_dim(X) || return nothing
-    for W in (X, Y)
-        W.coverage === :degree_bound && W.support == W.system &&
-            isempty(W.system.defs) && ModelKit.is_polynomial(W.system) || return nothing
-    end
-    bound = _checked_bezout_product(degrees(F))
-    bound > 0 && bound == widemul(degree(X), degree(Y)) || return nothing
-    # The points and slice can have changed since construction.
-    isnothing(_membership_proof(X, UInt64(seed))) && return nothing
-    length(certificates(X.certification)) == degree(X) || return nothing
-    D = intersect_hypersurface(X, only(expressions(Y.support)); seed, workers, warning = false)
-    D.system == F && length(D.sets) == 1 || return nothing
-    Z = only(D.sets)
-    dim(Z) == 0 && Z.coverage !== :partial && Z.support == F &&
-        degree(Z) == bound && !isnothing(Z.certification) &&
-        ndistinct_certified(Z.certification) == bound &&
-        distinctness_proven(Z.certification) || return nothing
-    decompose(D; workers)
-end
-
 function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete;
         residual = false, kwargs...)
-    D = if Y isa WitnessSet && !residual && isempty(kwargs) && isnothing(checkpoints)
-        _try_curve_cut(X, Y, F, seed, workers)
-    end
-    if isnothing(D)
-        D = nid(F; seed, checkpoints, workers, projective = X.projective, kwargs...)
-    end
+    D = nid(F; seed, checkpoints, workers, projective = X.projective, kwargs...)
     accepted, unresolved = WitnessSet[], WitnessSet[]
     contradictions = NamedTuple[]
     # Every component of the intersection has at least this dimension. A larger component of

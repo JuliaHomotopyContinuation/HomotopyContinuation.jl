@@ -302,35 +302,57 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test :slice in stages(D) && degrees(D) == Dict(1 => [2])
     end
 
-    @testset "Certified factors in regeneration and partition" begin
+    @testset "Full equations in regeneration and partition" begin
         @var x y z u
         opts = (; seed = 17, workers = 1, sorted = true, show_progress = false)
         cuts(D) = [r.paths for r in D.reports if r.stage === :u_regeneration && r.leg == 1]
+        function check_recovery(D, expected_dims)
+            report = diagnose(D)
+            @test report.status === :recovered
+            @test all(e -> e.stage === :u_regeneration && e.leg == 2 &&
+                e.reason === :singular && e.action === :membership &&
+                e.outcome === :higher_dimensional, report.events)
+            @test sort([e.dimension for e in report.events for _ in e.indices]) == expected_dims
+            for W in witness_supersets(D)
+                C = HomotopyContinuation._witness_certificates(W)
+                @test ndistinct_certified(C) == degree(W) && distinctness_proven(C)
+            end
+        end
         a = x^2 + y^2 + z^2 + u^2
         b = x^3 + y^3 + z^3 + 3u^3
         c = x^4 + y^4 + 4z^4 - u^4
         P = nid(System([a*c, b*c], [x, y, z, u]); opts...)
         @test degrees(P) == Dict(2 => [4], 1 => [6])
-        @test cuts(P) == [6, 6]
+        # Two witnesses remain after containment. Each uses the full degree of b*c.
+        @test cuts(P) == [6, 2 * 7]
+        check_recovery(P, ones(Int, 8))
         @test all(w -> w.projective && length(w.support) == 3, components(P))
         p = x*y - x^2 - z + 1
         q = x^4 + x^2 - y - 1
         F = System([p*q*(x-3)*(x-5), p*q*(y-3)*(y-5), p*(z-3)*(z-5)], [x,y,z])
         M = nid(F; opts...)
         @test degrees(M) == Dict(2 => [2], 1 => [4,4], 0 => ones(Int, 8))
-        @test cuts(M) == [12, 8]
+        @test cuts(M) == [2 * 8, 4 * 8]
+        check_recovery(M, [zeros(Int, 8); ones(Int, 4)])
         Z = only(filter(w -> dim(w) == 0, witness_supersets(M)))
         @test ndistinct_certified(certification(Z)) == 8
         @test all(t -> count(x -> x ≈ collect(t), solutions(Z)) == 1,
             Iterators.product((3,5), (3,5), (3,5)))
         for D in (P, M)
-            @test diagnose(D).status === :ok
             for r in D.reports
                 r.stage === :partition && r.dimension > 0 || continue
-                @test haskey(r.result, :cofactor_system)
+                @test !isempty(r.result.merge_loops)
                 @test all(r.result.verified) && r.result.merges_certified
                 @test all(m -> m.certified, r.result.merge_loops)
             end
+        end
+        # Both forms give an isolated point (1, 0) and the line x = 0.
+        for h in (x*(x+y-1), x^2+x*y-x)
+            D = nid(System([x*y, h], [x, y]); opts...)
+            @test cuts(D) == [2]
+            @test degrees(D) == Dict(1 => [1], 0 => [1])
+            @test only(only(solutions(W) for W in D if dim(W) == 0)) ≈ [1, 0]
+            check_recovery(D, [0])
         end
         # The reduced system y = x+y = 0 has a regular root. It is
         # singular on the full system and belongs to the retained line.

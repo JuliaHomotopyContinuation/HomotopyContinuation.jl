@@ -163,21 +163,6 @@ function _membership_trace(W, seed, workers, batch)
     batch.trace::Bool
 end
 
-function _attains_membership_bound(F, d, D)
-    bound = _checked_bezout_product(degrees(F))
-    D == bound && return true
-    # For graph equations such as y=x², z=xy, eliminate constant pivots
-    # before counting. Keep a generic slice with symbolic coefficients.
-    # This gives degree 3 instead of 4 for the twisted cubic.
-    D < bound && length(F) > 1 && _sys_has_linear_pivot_cand(F) || return false
-    G = _build_slice_system(F, d).system
-    reduced_bound = ModelKit.solver_cache!(G, :membership_bound) do
-        T = ModelKit.tear(ModelKit.exact_system(G))
-        _checked_bezout_product(degrees(T.system))
-    end
-    D == reduced_bound
-end
-
 # D distinct regular points persist under a small generic slice perturbation.
 # If D attains the upper bound, no component of the expected dimension can be
 # missing. A regular root of another square slice belongs to the represented set.
@@ -188,31 +173,13 @@ function _membership_proof(W::WitnessSet, seed::UInt64)
         length(W.support) == dim(W.slice) && ModelKit.is_polynomial(W.system) &&
         W.system == W.support || return nothing
     F = W.support
-    if !_attains_membership_bound(F, dim(W), degree(W))
-        # A product may describe other components. Factor selection is only a
-        # proposal. Check the selected roots against the original equations below.
-        isempty(F.defs) || return nothing
-        F = _component_system(W; tol = eps())
-        F !== W.system && length(F) == dim(W.slice) || return nothing
-        _attains_membership_bound(F, dim(W), degree(W)) || return nothing
-    end
+    degree(W) == _checked_bezout_product(degrees(F)) || return nothing
     G, p = _slice_equations(F, W.slice)
     cache = certify_cache(G)
     # Recheck the current points and slice. Both contain mutable arrays.
     C = certify(G, W.points, p; cache, level = :mild, refine_solution = false,
         workers = 1, show_progress = false)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return nothing
-    if F !== W.support
-        # Each reduced equation divides its original row. A root inside the
-        # original uniqueness box must be that witness, even for close factors.
-        H, q = _slice_equations(W.support, W.slice)
-        original = certify(H, W.points, q; level = :mild, refine_solution = false,
-            workers = 1, show_progress = false)
-        for (c, a) in zip(certificates(C), certificates(original))
-            is_certified(a) && isnothing(a.arb_uniqueness) && isnothing(c.arb_enclosure) &&
-                inside(c.enclosure, a.uniqueness) || return nothing
-        end
-    end
     L = rand_subspace(zeros(ComplexF64, ambient_dim(W)); codim = dim(W), real = false,
         rng = Random.Xoshiro(seed))
     _MembershipProof(cache, L.A, _subspace_to_params(L))
@@ -695,22 +662,7 @@ Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(dis
         checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
         system::System = W.support, @nospecialize(square = W.square),
         check_whole::Bool = W.coverage in (:supplied, :partial))
-    # A complete square slice of divisors has no other labels to discover.
-    # Keep the original witnesses. Record the system that proved the merges.
-    if !certified_tracking && system === W.support && square === W.square && !combinatorial &&
-            !check_whole && degree(W) > 1 && length(system) > 1
-        proposal = _factor_slice(W, eachindex(W.points), workers)
-        if !isnothing(proposal)
-            R = first(proposal)
-            info = _monodromy_decompose_dispatch!(_evaluator(R), copy.(W.points), W.slice,
-                nothing, nothing, conjugation, trace_tol, limit, workers, checkpoints,
-                checkpoint_revision, seed, :auto, false, :certified, false, false;
-                projective = W.projective)
-            if all(info.verified) && info.merges_certified
-                return (; info..., cofactor_system = R)
-            end
-        end
-    end
+
     _monodromy_decompose_dispatch!(_evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
         checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole;

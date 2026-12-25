@@ -548,19 +548,15 @@ These differences can change the work and the result of a numerical test.
 
 For `[a*c, b*c]`, the solutions are the union of `c = 0` and
 `a = b = 0`. In Example 5.3, the first part is the quartic surface.
-After v3 retains that surface, it can track the six paths for the curve
-instead of fourteen paths in the last cut. This requires explicit factors,
-passing trace tests, and certified start points. The cut must give the
-full expected number of distinct regular roots on the original equations.
-Otherwise v3 repeats the cut with the original equations.
+After v3 retains that surface, two witnesses remain. The next equation
+`b*c` has degree seven. The solver tracks fourteen paths. Six endpoints
+give the curve witnesses. The membership test places the eight singular
+endpoints on the surface. In this case, `diagnose(D)` reports `:recovered`.
 
-For numerical decomposition, v3 can also use factors to split a witness set.
-It checks each new root against the original uniqueness box and requires
-the full degree bound. The partition report then includes `cofactor_system`.
-The original witness equations stay in `W.support`. The trace test still
-gives numerical evidence. For projective loops, v3 uses the base slice
-offset to set the scale. A point close to the chart boundary can have
-very large coordinates.
+The solver checks the partition with a trace test. This test gives
+numerical evidence. A certificate for a merge loop applies to the paths
+in that loop. For projective loops, v3 uses the base slice offset to set
+the scale. A point close to the chart boundary can have very large coordinates.
 
 For example, the line `y = 1` cuts `y = x^4` at four points. If you supply
 only `x = 1` and `x = -1`, the two x coordinates still sum to zero on
@@ -584,11 +580,8 @@ witness set before using its slice. Older readers cannot read the new chart data
 set if the intersection has one nonempty slice, or a vector otherwise.
 Use `intersect_witness_sets` to get a vector of individual components.
 
-For an affine curve and a hypersurface, `intersect(W, V)` can reuse
-the curve witnesses. Both inputs must attain their degree bounds.
-The result must attain the bound for the combined system with distinct
-certified roots. Otherwise v3 decomposes the combined system. Both routes
-check membership in each input. Point order can differ between routes.
+For two witness sets, `intersect(W, V)` decomposes the combined system.
+It checks the resulting components for membership in both inputs.
 
 The solver keeps square certificates in `W.square` when the
 slice has extra equations. In this case `certification(W)` returns

@@ -49,7 +49,7 @@ end
     W = witness_set(System([q, h], [x, y, z]); dim = 1, opts...)
     H = witness_set(System([sphere], [x, y, z]); dim = 2, opts...)
     A = intersect(W, H; opts...)
-    # An explicit method requests decomposition of all the combined equations.
+    # The default and explicit method both decompose the combined equations.
     B = intersect(W, H; method = :u_regeneration, opts...)
     @test dim(A) == dim(B) == 0
     @test degree(A) == degree(B) == 16
@@ -66,15 +66,16 @@ end
     @test only.(solutions.(intersect_witness_sets(W, H; opts...))) == solutions(A)
     @test_throws ArgumentError intersect(W, H; method = :unsupported, opts...)
 
-    # The two circles have only two affine intersections. The degree bound
-    # is four, so the trial cut must defer to the full calculation.
+    # The circles have two affine intersections, below the degree bound of four.
     f = x^2 + y^2 - 1
     g = (x - 1)^2 + y^2 - 1
     X = witness_set(System([z - 1, f], [x, y, z]); dim = 1, opts...)
     Y = witness_set(System([g], [x, y, z]); dim = 2, opts...)
     G = System([z - 1, f, g], [x, y, z])
-    @test isnothing(HomotopyContinuation._try_curve_cut(X, Y, G, 17, 1))
     C = intersect(X, Y; opts...)
     @test degree(C) == 2
+    @test system(C) == G
+    @test ndistinct_certified(certification(C)) == 2 && distinctness_proven(certification(C))
+    @test all(s -> any(p -> p ≈ [0.5, s * sqrt(3)/2, 1], solutions(C)), (-1, 1))
     @test solutions(C) == solutions(intersect(X, Y; method = :u_regeneration, opts...))
 end

@@ -98,12 +98,19 @@ end
     W.points[2] .= W.points[1]
     @test isnothing(HC._membership_proof(W, UInt64(0)))
 
-    # The generic slice of the graph has degree three after elimination.
+    # Three witnesses do not attain the degree bound of four for these equations.
     G = System([y-x^2, z-x*y], [x, y, z])
     starts = [ComplexF64[a, a^2, 1] for a in (cispi(2k/3) for k in 0:2)]
     T = witness_set(G, LinearSubspace([0 0 1], [1]), starts)
-    @test !isnothing(HC._membership_proof(T, UInt64(0)))
+    @test isnothing(HC._membership_proof(T, UInt64(0)))
     @test membership([[2, 4, 8], [2, 4, 9]], T) == [true, false]
+
+    # The supplied witness represents only the line in either form.
+    for f in (y*(y-x^2), y^2 - x^2*y)
+        line = witness_set(System([f], [x, y]), LinearSubspace([1 0], [1]), [[1, 0]])
+        @test isnothing(HC._membership_proof(line, UInt64(0)))
+        @test membership([[2, 0], [2, 4]], line; workers = 1) == [true, false]
+    end
 
     # Different floating-point evaluation orders can straddle the tolerance.
     C = witness_set(System([y-x^3], [x,y]), L, [[p[1], 1] for p in starts])

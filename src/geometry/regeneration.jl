@@ -585,43 +585,9 @@ struct _RegenOpts
     warning::Bool
 end
 
-# V(g*f, g*h, ...) = V(g, ...) ∪ V(f, h, ...). Only a sweep of
-# the whole system has the retained branch. A supplied witness set
-# can omit it. In that case the intersection with g is still required.
-function _try_factor_cut!(reports, W, h, support, L, cls, trace, method, rng, opts)
-    isnothing(W.square) && length(W.support) == dim(W.slice) &&
-        opts.retry && !isnothing(trace) && isempty(cls.grey_zone) &&
-        max(trace.err_all, trace.err_cut, trace.err_keep) < opts.trace_tol &&
-        all(i -> cls.verdicts[i] === :off_proved, cls.off) || return nothing
-    proposal = _factor_slice(W, cls.off, opts.workers; h)
-    isnothing(proposal) && return nothing
-    F, g = proposal
-    d = degree(g, variables(F))
-    0 < d < degree(h, variables(F)) || return nothing
-    trial, local_rng = NamedTuple[], copy(rng)
-    points = intersect_with_hypersurface!(trial, _StepSystems(method, F, g), W.slice,
-        W.points[cls.off], local_rng, opts)
-    # A regular zero of the reduced equations may be singular on the
-    # retained branch. Require the entire bound on the ORIGINAL square
-    # system. Otherwise retry with the original equations and random state.
-    expected = d * length(cls.off)
-    if length(points) == expected && all(r -> get(r, :coverage, :partial) === :numerical, trial)
-        checker = _OnSystemChecker(support, L)
-        C = _certify_witnesses(checker.spec, nothing, points; workers = opts.workers)
-        if ndistinct_certified(C) == expected && distinctness_proven(C) &&
-                all(x -> _on_system(checker, x), points)
-            append!(reports, trial)
-            copy!(rng, local_rng)
-            return points
-        end
-    end
-    _progress(:retry; action = :new_slice)
-    nothing
-end
-
 Base.@nospecializeinfer @noinline function _intersect_level!(reports::Vector{NamedTuple},
     sets::Vector{WitnessSet}, sys::System, support::System, h::Expression, method::Symbol,
-    rng::Random.Xoshiro, opts::_RegenOpts; sweep::Bool = false)
+    rng::Random.Xoshiro, opts::_RegenOpts)
     candidates = Dict{Int,Vector{_Point}}()
     slices = Dict{Int,LinearSubspace}()
     start = length(reports)
@@ -692,12 +658,6 @@ Base.@nospecializeinfer @noinline function _intersect_level!(reports::Vector{Nam
             if opts.certified_tracking
                 _certified_intersection!(reports, W, cut, h, method, rng, opts)
             else
-                reduced = sweep && !containment_partial ? _try_factor_cut!(reports, W, h,
-                    support, slices[d-1], cls, trace_info, method, rng, opts) : nothing
-                if !isnothing(reduced)
-                    append!(get!(candidates, d-1, _Point[]), reduced)
-                    continue
-                end
                 if isnothing(step_systems) || step_systems.f !== W.support
                     # Without a line there is no slice to move for :regeneration.
                     step_systems = _StepSystems(d == ambient_dim(W) ? :u_regeneration : method, W.support, h)
@@ -933,8 +893,7 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(@nospecialize(F), me
         push!(rows, h)
         # All combinations together have the same zeros as F.
         current = order === :randomized && step == m ? support : System(copy(rows), vars)
-        sets = _intersect_level!(reports, sets, sys, current, h, method, rng, opts;
-            sweep = order !== :randomized)
+        sets = _intersect_level!(reports, sets, sys, current, h, method, rng, opts)
         isempty(sets) && break
         # Standalone regeneration needs the last check too (v2 fill_up!).
         # nid already checks the last layer during decomposition.
