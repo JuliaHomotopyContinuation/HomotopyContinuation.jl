@@ -20,6 +20,36 @@ Random.seed!(0x8b868a97)
     @test length(ms.basis) == 2
     @test length(ms.excess) == 1
     @test size(ms.A) == (2, 3)
+    @test ms.circuits[3] == ms.basis
+
+    @testset "Nearly parallel Jacobian rows" begin
+        b = x + 14.000001y
+        duplicate = System([x + 14y, b, b], [x, y])
+        @test ModelKit.matroid_circuit_squaring(duplicate).circuits[3] == [2]
+
+        # The gradient of b^4 is a multiple of the second row alone.
+        b = 3x + 10.000001y
+        F = System([3x + 10y, b, b^4], [x, y])
+        @test ModelKit.matroid_circuit_squaring(F).circuits[3] == [2]
+        @test degrees(square_up(F).squared.system) == [1, 4]
+        @test paths_to_track(F; projective = false, tearing = :none, start_system = :total_degree) == 4
+    end
+
+    @testset "Scaled least squares" begin
+        for t in (nextfloat(0.0), 1e-309, 1e308)
+            factor = ModelKit._mk_ls_factor(ComplexF64[t;;])
+            @test ModelKit._mk_ls_solve(factor, ComplexF64[t]) ≈ [1.0]
+            @test ModelKit._mk_ls_solve(factor, ComplexF64[im * t]) ≈ [im]
+        end
+        # A common scale for the RHS must retain the smaller component.
+        A = ComplexF64[1e-309 0; 0 1e308]
+        @test ModelKit._mk_ls_solve(ModelKit._mk_ls_factor(A), ComplexF64[1e-309, 1e308]) ≈ [1, 1]
+
+        # Row scaling would change the minimizer of this inconsistent system.
+        A = ComplexF64[1 im; 0 2; 3 1-im]
+        b = ComplexF64[1, 2im, -1]
+        @test ModelKit._mk_ls_solve(ModelKit._mk_ls_factor(A), b) ≈ A \ b
+    end
 end
 
 include("../../test/svd_test.jl")

@@ -132,68 +132,65 @@ else
     Base.@propagate_inbounds Base.setindex!(A::_MKJuliaMatrix, v, i::Int) = (A.data[i] = v)
     _mk_dense_det(A) = LinearAlgebra.det(LinearAlgebra.lu!(_MKJuliaMatrix(Matrix(A)); check = false))
 
+    # Scale each column and the right-hand side independently by powers of two.
+    # This preserves the least-squares objective and avoids forming a reciprocal
+    # that could overflow for a subnormal input.
+    _mk_ldexp(z::ComplexF64, e) = complex(ldexp(real(z), e), ldexp(imag(z), e))
+    function _mk_scale!(v)
+        a = maximum(z -> max(abs(real(z)), abs(imag(z))), v; init = 0.0)
+        iszero(a) && return 0
+        shift = -exponent(a)
+        if shift < 0
+            # Keep small components normal when possible. Reserve headroom
+            # for the Householder updates at the top of the Float64 range.
+            limit = min(0, shift + exponent(floatmax(Float64)) - 8)
+            for z in v, t in reim(z)
+                iszero(t) && continue
+                shift = clamp(exponent(floatmin(Float64)) - exponent(t), shift, limit)
+            end
+        end
+        iszero(shift) && return 0
+        v .= _mk_ldexp.(v, shift)
+        shift
+    end
+
     function _mk_ls_factor(A::AbstractMatrix{ComplexF64})
         m, n = size(A)
-        Q = Matrix{ComplexF64}(A)
-        R = zeros(ComplexF64, n, n)
-        @inbounds for j = 1:n
-            for _ = 1:2
-                for i = 1:j-1
-                    r_ij = zero(ComplexF64)
-                    for k = 1:m
-                        r_ij += conj(Q[k, i]) * Q[k, j]
-                    end
-                    R[i, j] += r_ij
-                    for k = 1:m
-                        Q[k, j] -= r_ij * Q[k, i]
-                    end
-                end
-            end
-            mmax = 0.0
-            for k = 1:m
-                z = Q[k, j]
-                a = max(abs(real(z)), abs(imag(z)))
-                a > mmax && (mmax = a)
-            end
-            if mmax > 0.0 && isfinite(mmax)
-                inv_m = inv(mmax)
-                s2 = 0.0
-                for k = 1:m
-                    z = Q[k, j] * inv_m
-                    s2 += abs2(z)
-                end
-                r_jj = mmax * sqrt(s2)
-                R[j, j] = r_jj
-                inv_r = inv(r_jj)
-                for k = 1:m
-                    Q[k, j] *= inv_r
-                end
-            else
-                R[j, j] = mmax
-            end
-        end
-        (Q, R)
+        m >= n || throw(DimensionMismatch("expected a square or tall matrix"))
+        B = Matrix(A)
+        shifts = [_mk_scale!(col) for col in eachcol(B)]
+        # Non-strided storage selects Julia's generic Householder QR.
+        F = LinearAlgebra.qr!(_MKJuliaMatrix(copy(B)))
+        (; F, B, shifts)
     end
-    function _mk_ls_solve(QR::Tuple{Matrix{ComplexF64},Matrix{ComplexF64}}, b::AbstractVector{ComplexF64})
-        Q, R = QR
-        m, n = size(Q)
-        rhs = Vector{ComplexF64}(undef, n)
-        @inbounds for i = 1:n
-            s = zero(ComplexF64)
-            for k = 1:m
-                s += conj(Q[k, i]) * b[k]
+
+    # Apply the reflectors and solve R x = Q' b explicitly. The generic QR
+    # backslash also compiles a LAPACK branch for wide matrices.
+    function _mk_qr_solve!(F, rhs)
+        n = size(F, 2)
+        LinearAlgebra.lmul!(F.Q', rhs)
+        resize!(rhs, n)
+        LinearAlgebra.ldiv!(LinearAlgebra.UpperTriangular(view(F.factors, 1:n, :)), rhs)
+    end
+
+    function _mk_ls_solve(qr, b::AbstractVector{ComplexF64})
+        (; F, B, shifts) = qr
+        rhs = Vector(b)
+        shift = _mk_scale!(rhs)
+        x = _mk_qr_solve!(F, copy(rhs))
+
+        # Nearly parallel rows amplify rounding errors enough to change which
+        # equations belong to a circuit. Refine once with a double-double residual.
+        for i in eachindex(rhs)
+            r = ComplexDF64(rhs[i])
+            for j in eachindex(x)
+                r -= ComplexDF64(B[i, j]) * ComplexDF64(x[j])
             end
-            rhs[i] = s
+            rhs[i] = ComplexF64(r)
         end
-        x = zeros(ComplexF64, n)
-        @inbounds for i = n:-1:1
-            s = rhs[i]
-            for j = i+1:n
-                s -= R[i, j] * x[j]
-            end
-            d = R[i, i]
-            d == 0 && throw(LinearAlgebra.SingularException(i))
-            x[i] = s / d
+        x .+= _mk_qr_solve!(F, rhs)
+        for j in eachindex(x)
+            x[j] = _mk_ldexp(x[j], shifts[j] - shift)
         end
         x
     end
