@@ -81,8 +81,13 @@ async function run({ source, tracker, systems, adaptive }) {
     // Dividing the expanded cubic by 3 changes its coefficient ratios in
     // Float64. The adaptive solver must keep the original binary inputs.
     const r = await solve('x=1000000; (y-x)^3=2', { mode: 'total' })
-    if (r.roots.length !== 3 || r.certified || r.stats.failedLegs !== 0)
-      throw Error('Expected three unverified numerical roots')
+    if (r.roots.length !== 3 || !r.certified || !r.reachedBound || r.stats.failedLegs !== 0)
+      throw Error('Expected three certified roots from the double-double disk check')
+    if (
+      r.roots.filter((root) => root.certificate?.real === true).length !== 1 ||
+      r.roots.filter((root) => root.certificate?.real === false).length !== 2
+    )
+      throw Error('Expected one real root and two nonreal roots')
     for (const { point } of r.roots) {
       const a = point[1][0] - point[0][0],
         b = point[1][1] - point[0][1]

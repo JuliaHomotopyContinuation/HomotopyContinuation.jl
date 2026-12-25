@@ -282,7 +282,9 @@ end
     end
 end
 
-function check_box!(w, coefficients, point, x_ext = nothing)
+# Solver endpoints can use a DD refinement. An external point check must
+# keep the supplied point and the fixed Float64 radius.
+function check_box!(w, coefficients, point, x_ext = nothing; allow_dd = true)
     size = 1.0
     imax = 0.0
     for z in point
@@ -299,10 +301,9 @@ function check_box!(w, coefficients, point, x_ext = nothing)
         return ProofBox(copy(w.x), radius, Int32(real_center ? 1 : imax > radius ? 0 : -1))
     end
     @static if HomotopyContinuation.EXTENDED_TRACKING
-        return check_box_dd!(w, coefficients, point, x_ext)
-    else
-        return ProofBox(point, 0.0, Int32(-1))
+        allow_dd && return check_box_dd!(w, coefficients, point, x_ext)
     end
+    ProofBox(point, 0.0, Int32(-1))
 end
 
 function separate(a::ProofBox, b::ProofBox)

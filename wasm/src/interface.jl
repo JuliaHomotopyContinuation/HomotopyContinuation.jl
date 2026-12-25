@@ -46,7 +46,7 @@ function verify_text(len::Int32, n::Int32, xr::Float64, xi::Float64, yr::Float64
     status == n && n <= 3 || return Int32(-24)
     x = ComplexF64[complex(xr, xi), complex(yr, yi), complex(zr, zi)]
     s = active[]
-    checked[] = check_box!(s.proof, s.q, x[1:n])
+    checked[] = check_box!(s.proof, s.q, x[1:n]; allow_dd = false)
     Int32(checked[].radius > 0)
 end
 
