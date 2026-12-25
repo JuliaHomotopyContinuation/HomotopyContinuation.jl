@@ -83,14 +83,26 @@ export @var,
 
 import MultiFloats
 using MultiFloats: Float64x2, Float64x4
+import Preferences
+
+# Keep the browser settings in the build projects. Preferences records these
+# choices in Julia's cache key. A direct include has no package UUID.
+function _build_option(key::String, default)
+    root = Base.moduleroot(@__MODULE__)
+    Base.PkgId(root).uuid === nothing && return default
+    Preferences.load_preference(root, key, default)
+end
+
+const WASM_PROFILE = _build_option("wasm_profile", "native")::String
+WASM_PROFILE in ("native", "float64", "adaptive") ||
+    throw(ArgumentError("wasm_profile must be native, float64 or adaptive"))
+const WASM_BUILD = WASM_PROFILE != "native"
+const EXTENDED_TRACKING = WASM_PROFILE != "float64"
+const USE_LAPACK = !WASM_BUILD && _build_option("lapack", true)::Bool
 
 # Extended precision for on-demand evaluation (double-double and quad-double).
 const ComplexDF64 = Complex{Float64x2}
 const ComplexQD = Complex{Float64x4}
-
-import ..WASM_BUILD
-import .._svdvals, .._least_squares_factor, .._least_squares_solve, .._dense_det, .._dense_inv
-import ..is_real # ModelKit and HomotopyContinuation define methods of the same `is_real` function
 
 import Arblib: Arblib, Acb, AcbRef, AcbRefVector
 import LinearAlgebra
@@ -105,6 +117,87 @@ import MultivariatePolynomials:
     subs,
     variables
 const MP = MultivariatePolynomials
+
+@static if USE_LAPACK
+    _mk_dense_det(A) = LinearAlgebra.det(A)
+    _mk_ls_factor(A) = LinearAlgebra.qr(A)
+    _mk_ls_solve(F, b) = F \ b
+else
+    struct _MKJuliaMatrix{T} <: AbstractMatrix{T}
+        data::Matrix{T}
+    end
+    Base.size(A::_MKJuliaMatrix) = size(A.data)
+    Base.IndexStyle(::Type{<:_MKJuliaMatrix}) = IndexLinear()
+    Base.@propagate_inbounds Base.getindex(A::_MKJuliaMatrix, i::Int) = A.data[i]
+    Base.@propagate_inbounds Base.setindex!(A::_MKJuliaMatrix, v, i::Int) = (A.data[i] = v)
+    _mk_dense_det(A) = LinearAlgebra.det(LinearAlgebra.lu!(_MKJuliaMatrix(Matrix(A)); check = false))
+
+    function _mk_ls_factor(A::AbstractMatrix{ComplexF64})
+        m, n = size(A)
+        Q = Matrix{ComplexF64}(A)
+        R = zeros(ComplexF64, n, n)
+        @inbounds for j = 1:n
+            for _ = 1:2
+                for i = 1:j-1
+                    r_ij = zero(ComplexF64)
+                    for k = 1:m
+                        r_ij += conj(Q[k, i]) * Q[k, j]
+                    end
+                    R[i, j] += r_ij
+                    for k = 1:m
+                        Q[k, j] -= r_ij * Q[k, i]
+                    end
+                end
+            end
+            mmax = 0.0
+            for k = 1:m
+                z = Q[k, j]
+                a = max(abs(real(z)), abs(imag(z)))
+                a > mmax && (mmax = a)
+            end
+            if mmax > 0.0 && isfinite(mmax)
+                inv_m = inv(mmax)
+                s2 = 0.0
+                for k = 1:m
+                    z = Q[k, j] * inv_m
+                    s2 += abs2(z)
+                end
+                r_jj = mmax * sqrt(s2)
+                R[j, j] = r_jj
+                inv_r = inv(r_jj)
+                for k = 1:m
+                    Q[k, j] *= inv_r
+                end
+            else
+                R[j, j] = mmax
+            end
+        end
+        (Q, R)
+    end
+    function _mk_ls_solve(QR::Tuple{Matrix{ComplexF64},Matrix{ComplexF64}}, b::AbstractVector{ComplexF64})
+        Q, R = QR
+        m, n = size(Q)
+        rhs = Vector{ComplexF64}(undef, n)
+        @inbounds for i = 1:n
+            s = zero(ComplexF64)
+            for k = 1:m
+                s += conj(Q[k, i]) * b[k]
+            end
+            rhs[i] = s
+        end
+        x = zeros(ComplexF64, n)
+        @inbounds for i = n:-1:1
+            s = rhs[i]
+            for j = i+1:n
+                s -= R[i, j] * x[j]
+            end
+            d = R[i, i]
+            d == 0 && throw(LinearAlgebra.SingularException(i))
+            x[i] = s / d
+        end
+        x
+    end
+end
 
 include("./model_kit/numbers.jl")
 include("./model_kit/dag.jl")

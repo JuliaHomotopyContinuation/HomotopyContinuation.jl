@@ -1,23 +1,3 @@
-"""
-    worker_system(F)
-
-Return a copy of the system `F` for another thread. The default is `deepcopy`. Define a method
-for your own system type if it uses data that `deepcopy` does not copy, for example a global
-buffer or the memory of a C library, or if a cheaper copy is possible.
-"""
-worker_system(F) = deepcopy(F)
-# Only the instruction sequences and read-only symbolic metadata can be shared. In
-# particular, the Float64 Jacobian/residual and incremental Taylor tapes are writable.
-function worker_system(F::InterpretedSystem)
-    cache = ModelKit.TapeCache(ModelKit.interpreter(ComplexF64, F.eval_ComplexF64),
-        ModelKit.interpreter(ComplexF64, F.jac_ComplexF64))
-    worker = InterpretedSystem(F.system, cache)
-    # Prepare certification sequences once serially before spawning workers; CertifyCache
-    # forks private evaluation tapes from these immutable sequences.
-    P = certification_system(F)
-    worker.certification_system = P === F ? worker : P
-    worker
-end
 worker_system(S::SquaredSystem) =
     SquaredSystem(worker_system(S.squared), worker_system(S.original), S.A, S.mode, S.basis)
 worker_homotopy(H::ParameterHomotopy) =
