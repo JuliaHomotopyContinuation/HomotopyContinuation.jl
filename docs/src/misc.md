@@ -41,6 +41,8 @@ NewtonCache
 ```
 
 Use [`is_success`](@ref) to check whether the iteration converged.
+The method checks the residual and the correction in each coordinate.
+Use one cache per task when you refine several points at the same time.
 
 ```@example
 using HomotopyContinuation #hide

@@ -514,7 +514,11 @@ Use a separate cache for each concurrent call.
 struct NewtonCache
     work::CertifyCache
 end
-NewtonCache(F::_StartSystemInput) = NewtonCache(certify_cache(_unwrap_interpreted_system(F)))
+NewtonCache(F::System) = NewtonCache(CertifyCache(F))
+# An interpreted input already has writable tapes and a shared certification cache.
+# Each Newton workspace needs its own tapes as well as its own correction vector.
+NewtonCache(F::Union{InterpretedSystem,SquaredSystem}) =
+    NewtonCache(CertifyCache(worker_system(_unwrap_interpreted_system(F))))
 Base.show(io::IO, c::NewtonCache) = print(io, "NewtonCache(", join(size(c.work.F), "×"), ")")
 
 """
@@ -523,8 +527,12 @@ Base.show(io::IO, c::NewtonCache) = print(io, "NewtonCache(", join(size(c.work.F
 Refine a point by Newton or least squares steps. Require both a small
 coordinate correction and a small residual. This is a numerical test.
 
-Use `atol` and `rtol` for the tolerances, `max_iters` for the iteration limit,
-and `max_abs_norm_first_update` or `max_rel_norm_first_update` to reject a
+The residual must be at most `atol` in the infinity norm. Each correction
+must be at most `max(atol, rtol * abs(x[i]))` in its coordinate. The same
+bound applies to the norm of the correction with `norm(x)` as the scale.
+If `atol = 0`, use `rtol` as the residual limit.
+Use `max_iters` for the iteration limit and
+`max_abs_norm_first_update` or `max_rel_norm_first_update` to reject a
 large initial step. `contraction_factor` sets the required decrease between
 successive steps for the first `min_contraction_iters` iterations.
 """
@@ -543,7 +551,7 @@ function newton(F::_StartSystemInput, x::AbstractVector, p = nothing,
     y = Vector{ComplexF64}(x)
     isnothing(p) || (c.pd .= p)
     scale = N(y)
-    threshold = max(atol, rtol * scale)
+    residual_limit = iszero(atol) ? rtol : atol
     previous = ratio = NaN
     a = contraction_factor
     for k in 0:max_iters
@@ -564,7 +572,10 @@ function newton(F::_StartSystemInput, x::AbstractVector, p = nothing,
         if k == 0 && (step > max_abs_norm_first_update || step > max_rel_norm_first_update * scale)
             return NewtonResult(:rejected, y, k, residual, step, ratio)
         end
-        if residual <= threshold && step <= threshold
+        # A large starting value or one large coordinate must not hide a
+        # bad residual or a large correction in another coordinate.
+        if residual <= residual_limit && step <= max(atol, rtol * N(y)) &&
+                all(i -> abs(c.Δ[i]) <= max(atol, rtol * abs(y[i])), eachindex(y))
             return NewtonResult(:success, y, k, residual, step, ratio)
         end
         k == max_iters && return NewtonResult(:max_iters, y, k, residual, step, ratio)

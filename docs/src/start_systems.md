@@ -46,6 +46,27 @@ m = count(is_success, track.(tracker, starts))
 
 ## Overdetermined
 
+A solution of a square subsystem can fail one of the original equations.
+Use [`OverdeterminedTracker`](@ref) to check each endpoint. If the original
+system has parameters, set their target values with [`fix_parameters`](@ref)
+before you construct the randomized system.
+
+```@example
+using HomotopyContinuation #hide
+@var x t p
+F = System([x^2 - p, x - 1], [x], [p])
+S = RandomizedSystem(fix_parameters(F, [1.0]), zeros(1, 1))
+H = Homotopy([x^2 - 1 - 3t], [x], t)
+T = OverdeterminedTracker(Tracker(H), S)
+positive = track(T, [2.0])
+negative = track(T, [-2.0])
+@assert is_success(positive) && is_excess_solution(negative) #hide
+solution(positive), is_excess_solution(negative)
+```
+
+The square subsystem uses the first equation. Both paths reach roots of
+that equation. Only the positive root satisfies `x - 1 = 0`.
+
 ```@docs
 OverdeterminedTracker
 square_up
