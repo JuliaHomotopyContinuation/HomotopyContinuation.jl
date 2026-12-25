@@ -1,6 +1,6 @@
-using HomotopyContinuation.ModelKit: CDisk, up, l1
+using HomotopyContinuation.ModelKit: CDisk, up, disk_mag
 @static if HomotopyContinuation.EXTENDED_TRACKING
-    using HomotopyContinuation.ModelKit: DDDisk, ddup, dd_l1, ComplexDF64, ComplexQD, Float64x2
+    using HomotopyContinuation.ModelKit: DDDisk, ddup, dddisk_mag, ComplexDF64, ComplexQD, Float64x2
 end
 
 # The interval interpreters and the tracker use the same instructions
@@ -43,7 +43,7 @@ function factor_jacobian!(w, x, coefficients)
     HomotopyContinuation.LinearAlgebra.issuccess(w.lu)
 end
 
-# For a square complex box X, bound the real infinity norm of I - C J(X).
+# For a product of complex disks X, bound the complex infinity norm of I - C J(X).
 # Strict contraction and containment in the interior prove a unique zero.
 # Scalar products keep BLAS out of this fixed-radius check.
 function certify_box!(w, coefficients, radius)
@@ -73,9 +73,9 @@ function certify_box!(w, coefficients, radius)
             for k in 1:n
                 m -= CDisk(w.inverse[i, k]) * w.jac[k, j]
             end
-            norm = up(norm + up(l1(m.m) + 2m.r))
+            norm = up(norm + disk_mag(m))
         end
-        delta = up(max(abs(real(correction.m)), abs(imag(correction.m))) + correction.r)
+        delta = disk_mag(correction)
         norm < 1 && up(delta + up(norm * radius)) < radius || return false
     end
     true
@@ -127,7 +127,7 @@ end
                 corr += DDDisk(w.inverse_dd[i, j]) * w.values_dd[j]
             end
             isfinite(corr) || return 0.0
-            di = ddup(max(abs(corr.rh) + abs(corr.rl), abs(corr.ih) + abs(corr.il)) + corr.r)
+            di = dddisk_mag(corr)
             isfinite(di) || return 0.0
             w.deltas_dd[i] = di
             di > delta_max && (delta_max = di)
@@ -155,7 +155,7 @@ end
                         max_norm = Inf
                         break
                     end
-                    norm = ddup(norm + ddup(dd_l1(m) + 2.0 * m.r))
+                    norm = ddup(norm + dddisk_mag(m))
                 end
                 isfinite(max_norm) || break
                 norm > max_norm && (max_norm = norm)
@@ -185,10 +185,8 @@ end
             z = xdd[j]
             c = ComplexF64(z)
             w.x[j] = c
-            Δ = z - ComplexDF64(c)
-            drh, drl = real(Δ)._limbs
-            dih, dil = imag(Δ)._limbs
-            max_shift = max(max_shift, ddup(max(abs(drh) + abs(drl), abs(dih) + abs(dil))))
+            # The rounded center must enclose the entire original disk.
+            max_shift = max(max_shift, dddisk_mag(DDDisk(z - ComplexDF64(c))))
             if real_status_override < 0
                 ih, il = imag(z)._limbs
                 im_lb = (abs(ih) - abs(il)) * (1.0 - 1e-14)
@@ -284,7 +282,9 @@ end
     end
 end
 
-function check_box!(w, coefficients, point, x_ext = nothing)
+# Solver endpoints can use a DD refinement. An external point check must
+# keep the supplied point and the fixed Float64 radius.
+function check_box!(w, coefficients, point, x_ext = nothing; allow_dd = true)
     size = 1.0
     imax = 0.0
     for z in point
@@ -301,10 +301,9 @@ function check_box!(w, coefficients, point, x_ext = nothing)
         return ProofBox(copy(w.x), radius, Int32(real_center ? 1 : imax > radius ? 0 : -1))
     end
     @static if HomotopyContinuation.EXTENDED_TRACKING
-        return check_box_dd!(w, coefficients, point, x_ext)
-    else
-        return ProofBox(point, 0.0, Int32(-1))
+        allow_dd && return check_box_dd!(w, coefficients, point, x_ext)
     end
+    ProofBox(point, 0.0, Int32(-1))
 end
 
 function separate(a::ProofBox, b::ProofBox)

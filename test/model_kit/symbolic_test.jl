@@ -553,3 +553,24 @@ end
         @test G._chart[].coefficients !== F._chart[].coefficients
     end
 end
+
+@testset "ModelKit is self-contained (no parent back-imports)" begin
+    M = HomotopyContinuation.ModelKit
+    src_dir = joinpath(@__DIR__, "..", "..", "src")
+    mk_files = vcat([joinpath(src_dir, "ModelKit.jl")],
+        sort(filter(f -> endswith(f, ".jl"), readdir(joinpath(src_dir, "model_kit"); join = true))))
+    for path in mk_files
+        for line in eachline(path)
+            @test !occursin(r"^\s*(?:import|using)\s+\.\.", line)
+        end
+    end
+    @test HomotopyContinuation.is_real === M.is_real
+    @test HomotopyContinuation.worker_system === M.worker_system
+    @test HomotopyContinuation.certification_system === M.certification_system
+    @test HomotopyContinuation._quick_evaluator === M._quick_evaluator
+    @test HomotopyContinuation._with_exact_program === M._with_exact_program
+    @test HomotopyContinuation.WASM_PROFILE === M.WASM_PROFILE
+    @test HomotopyContinuation.WASM_BUILD === M.WASM_BUILD
+    @test HomotopyContinuation.EXTENDED_TRACKING === M.EXTENDED_TRACKING
+    @test HomotopyContinuation.USE_LAPACK === M.USE_LAPACK
+end

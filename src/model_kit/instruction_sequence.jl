@@ -193,7 +193,22 @@ function instruction_sequence(
         ]
     end
 
-    n = Int32(max(tape_space_needed, input_block_size, 1))
+    _finish_instruction_sequence!(
+        instructions, constants, constants_range, parameters_range, variables_range,
+        continuation_parameter_index, updated_assignments, ir.output_dim,
+        max(tape_space_needed, input_block_size);
+        is_poly_ops, is_rat_ops, const_end, param_end, t_end,
+    )
+end
+
+# Both the symbolic compiler and the runtime polynomial builder supply indexed
+# instructions. Add the stop marker and derive all interpreter metadata here.
+function _finish_instruction_sequence!(
+    instructions::Vector{Instruction}, constants, constants_range, parameters_range,
+    variables_range, continuation_parameter_index, updated_assignments, odim,
+    tape_space_needed; is_poly_ops, is_rat_ops, const_end = 0, param_end = 0, t_end = 0,
+)
+    n = Int32(max(tape_space_needed, 1))
     stop_instr = Instruction((n, n, n, n), OP_STOP, n)
     n_instrs = length(instructions)
     has_param_stage = param_end > const_end
@@ -212,7 +227,6 @@ function instruction_sequence(
     t_runs = _build_op_runs(t_instrs)
     x_runs = _build_op_runs(x_instrs)
 
-    odim = ir.output_dim
     u_assignments = Tuple{Int,Int}[(i, k) for (i, k) in updated_assignments if i <= odim]
     U_assignments = Tuple{Int,Int}[(i - odim, k) for (i, k) in updated_assignments if i > odim]
     U_rc_assignments = Vector{Tuple{Int32,Int32,Int32}}(undef, length(U_assignments))
@@ -224,7 +238,7 @@ function instruction_sequence(
     InstructionSequence(
         instructions, constants, constants_range, parameters_range, variables_range,
         continuation_parameter_index, updated_assignments, odim,
-        max(tape_space_needed, input_block_size), u_assignments, U_assignments, U_rc_assignments,
+        tape_space_needed, u_assignments, U_assignments, U_rc_assignments,
         length(u_assignments) == odim, length(U_assignments) == odim * length(variables_range),
         is_poly_ops, is_rat_ops, has_stages, has_param_stage, has_t_stage,
         const_instrs, param_instrs, t_instrs, x_instrs,

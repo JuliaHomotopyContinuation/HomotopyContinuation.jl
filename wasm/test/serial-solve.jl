@@ -2,11 +2,18 @@ using Test
 include("../src/systems.jl")
 const W = CubicSystems
 
-function run_text(text, mode)
+function send_text(text)
     for (i, c) in enumerate(text)
         @assert W.put_char(Int32(i-1), Int32(c)) == 0
     end
-    W.wasm_solve(Int32(length(text)), Int32(mode), Int32(0), Int32(17))
+    Int32(length(text))
+end
+run_text(text, mode) = W.wasm_solve(send_text(text), Int32(mode), Int32(0), Int32(17))
+
+@testset "Total-degree start order" begin
+    degrees = [2, 3]
+    starts = W.start_points((; degrees, bound = prod(degrees)))
+    @test collect(starts) == collect(W.HomotopyContinuation.TotalDegreeStartSolutionsIterator(degrees))
 end
 
 @testset "Serial Julia solver" begin
@@ -38,6 +45,54 @@ end
         @test !W.answer[].certified && W.answer[].stats.infinite > 0
         @test run_text("x=1;y^1.5=2", mode) == -13
         @test isempty(W.answer[].roots) && W.equation_index[] == 2
+    end
+end
+
+@testset "Complex disk containment" begin
+    w = W.systems[1].proof
+    w.x[1] = 0
+    # Each component fits in [-1, 1], but the root lies outside the unit disk.
+    coefficients = ComplexF64[-0.8 - 0.8im, 1, 0, 0]
+    @test !W.certify_box!(w, coefficients, 1.0)
+    @test W.certify_box!(w, coefficients, 1.2)
+    if W.HomotopyContinuation.EXTENDED_TRACKING
+        # Rounding both components moves the center along the diagonal.
+        lo = 2.0^-55
+        a = W.Float64x2((1.0, lo))
+        box = W._export_dd_box!(w, [complex(a, a)], lo, -1)
+        @test only(box.center) == 1 + im
+        @test box.radius >= lo + hypot(lo, lo)
+    end
+end
+
+@testset "Verify the supplied point without Newton refinement" begin
+    len = send_text("x^3=1")
+    for (x, expected) in ((1.0, 1), (1.00001, 0))
+        W.clear_values()
+        W.put_value(x, 0.0)
+        @test W.verify_staged(len) == expected
+        @test W.verify_text(len, Int32(1), x, 0.0, 0.0, 0.0, 0.0, 0.0) == expected
+    end
+end
+
+if W.HomotopyContinuation.EXTENDED_TRACKING
+    @testset "Double-double certificates after cancellation" begin
+        @test run_text("x=1000000; (y-x)^3=2", 1) == 3
+        result = W.answer[]
+        @test result.certified && result.stats.failed == 0
+        # Check all three exported disks against the analytic roots before
+        # rounding the large coordinates to Float64.
+        d = BigFloat(10)^6
+        a = cbrt(BigFloat(2))
+        b = a * (-1 + im * sqrt(BigFloat(3))) / 2
+        for z in (a, b, conj(b))
+            @test any(result.roots) do root
+                box = root.box
+                box.real_status == isreal(z) &&
+                    abs(box.center[1] - d) <= box.radius &&
+                    abs(box.center[2] - (d + z)) <= box.radius
+            end
+        end
     end
 end
 

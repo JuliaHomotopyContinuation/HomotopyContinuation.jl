@@ -7,34 +7,10 @@ import LinearAlgebra
 using DynamicPolynomials: @polyvar
 export @polyvar
 import MixedSubdivisions: MixedSubdivisions, mixed_volume
-import Preferences
 import Random
 
-# Keep the browser settings in the build projects. Preferences records these
-# choices in Julia's cache key. A direct include has no package UUID.
-_build_option(key, default) = Base.PkgId(@__MODULE__).uuid === nothing ?
-    default : Preferences.load_preference(@__MODULE__, key, default)
-
-const WASM_PROFILE = _build_option("wasm_profile", "native")
-WASM_PROFILE in ("native", "float64", "adaptive") ||
-    throw(ArgumentError("wasm_profile must be native, float64 or adaptive"))
-const WASM_BUILD = WASM_PROFILE != "native"
-const EXTENDED_TRACKING = WASM_PROFILE != "float64"
-const USE_LAPACK = !WASM_BUILD && _build_option("lapack", true)::Bool
-
-include("la/svd.jl")
-include("la/factorizations.jl")
-
-# ModelKit and HomotopyContinuation define methods of the same `is_real` function.
-function is_real end
-
-include("printing.jl")
-export LocalAlgebra, LocalBranches, ProjectedWitness,
-    ProjectiveDecomposition, MultidegreeWitness, EDCriticalPoints, RealPointsPerComponent,
-    DeflatedWitness, LVZDeflation, DecompositionUpdate, CertifiedPaths, ImageDimension,
-    TraceTestResult, PseudoWitnessCollection, MultiprojectiveMembership, Implicitization,
-    MonodromyDecomposition
 include("ModelKit.jl")
+import .ModelKit: is_real, worker_system, certification_system
 using .ModelKit
 # Tools for the work on the expression graph stay in the module ModelKit.
 const _MODEL_KIT_ONLY = (
@@ -48,12 +24,24 @@ const _MODEL_KIT_ONLY = (
 for name in names(ModelKit)
     name in _MODEL_KIT_ONLY || @eval export $name
 end
-using .ModelKit: ComplexDF64, ComplexQD,
+using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+    _quick_evaluator, _with_exact_program,
+    ComplexDF64, ComplexQD,
     BALL_U, up, down, ddup, l1, rot_i,
     CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
     _disk_dist_up, _disk_dist_down, disk_mag, dddisk_mag, TaylorModel3,
     mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered,
     eval_tm_at, arb_tm_interpreter
+
+include("la/svd.jl")
+include("la/factorizations.jl")
+
+include("printing.jl")
+export LocalAlgebra, LocalBranches, ProjectedWitness,
+    ProjectiveDecomposition, MultidegreeWitness, EDCriticalPoints, RealPointsPerComponent,
+    DeflatedWitness, LVZDeflation, DecompositionUpdate, CertifiedPaths, ImageDimension,
+    TraceTestResult, PseudoWitnessCollection, MultiprojectiveMembership, Implicitization,
+    MonodromyDecomposition
 
 # Linear algebra
 include("la/dense_lu.jl")

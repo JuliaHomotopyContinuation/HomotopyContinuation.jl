@@ -244,7 +244,7 @@ function verify_staged(len::Int32)
     n < 0 && return n
     length(staged) == n || return Int32(-24)
     s = active[]
-    checked[] = check_box!(s.proof, s.q, staged)
+    checked[] = check_box!(s.proof, s.q, staged; allow_dd = false)
     Int32(checked[].radius > 0)
 end
 push!(prepared_exports, (declare_variable, (Int32,)), (verify_staged, (Int32,)))

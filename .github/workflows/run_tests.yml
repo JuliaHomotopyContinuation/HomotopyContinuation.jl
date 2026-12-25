@@ -70,6 +70,21 @@ jobs:
             include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
           '
 
+  wasm_no_lapack:
+    name: Julia 1 - ubuntu-latest - lapack_free
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@latest
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Run LAPACK-free ModelKit, SVD, and endgame tests
+        run: |
+          julia --project=wasm/lapackfree --color=yes -e 'using Pkg; Pkg.instantiate()'
+          julia --project=wasm/lapackfree --color=yes wasm/test/no-lapack.jl
+
   release_comparison:
     name: Compare public interfaces with v2.24.1
     runs-on: ubuntu-latest

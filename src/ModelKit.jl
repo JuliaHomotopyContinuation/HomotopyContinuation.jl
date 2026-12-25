@@ -83,14 +83,26 @@ export @var,
 
 import MultiFloats
 using MultiFloats: Float64x2, Float64x4
+import Preferences
+
+# Keep the browser settings in the build projects. Preferences records these
+# choices in Julia's cache key. A direct include has no package UUID.
+function _build_option(key::String, default)
+    root = Base.moduleroot(@__MODULE__)
+    Base.PkgId(root).uuid === nothing && return default
+    Preferences.load_preference(root, key, default)
+end
+
+const WASM_PROFILE = _build_option("wasm_profile", "native")::String
+WASM_PROFILE in ("native", "float64", "adaptive") ||
+    throw(ArgumentError("wasm_profile must be native, float64 or adaptive"))
+const WASM_BUILD = WASM_PROFILE != "native"
+const EXTENDED_TRACKING = WASM_PROFILE != "float64"
+const USE_LAPACK = !WASM_BUILD && _build_option("lapack", true)::Bool
 
 # Extended precision for on-demand evaluation (double-double and quad-double).
 const ComplexDF64 = Complex{Float64x2}
 const ComplexQD = Complex{Float64x4}
-
-import ..WASM_BUILD
-import .._svdvals, .._least_squares_factor, .._least_squares_solve, .._dense_det, .._dense_inv
-import ..is_real # ModelKit and HomotopyContinuation define methods of the same `is_real` function
 
 import Arblib: Arblib, Acb, AcbRef, AcbRefVector
 import LinearAlgebra
@@ -105,6 +117,84 @@ import MultivariatePolynomials:
     subs,
     variables
 const MP = MultivariatePolynomials
+
+@static if USE_LAPACK
+    _mk_dense_det(A) = LinearAlgebra.det(A)
+    _mk_ls_factor(A) = LinearAlgebra.qr(A)
+    _mk_ls_solve(F, b) = F \ b
+else
+    struct _MKJuliaMatrix{T} <: AbstractMatrix{T}
+        data::Matrix{T}
+    end
+    Base.size(A::_MKJuliaMatrix) = size(A.data)
+    Base.IndexStyle(::Type{<:_MKJuliaMatrix}) = IndexLinear()
+    Base.@propagate_inbounds Base.getindex(A::_MKJuliaMatrix, i::Int) = A.data[i]
+    Base.@propagate_inbounds Base.setindex!(A::_MKJuliaMatrix, v, i::Int) = (A.data[i] = v)
+    _mk_dense_det(A) = LinearAlgebra.det(LinearAlgebra.lu!(_MKJuliaMatrix(Matrix(A)); check = false))
+
+    # Scale each column and the right-hand side independently by powers of two.
+    # This preserves the least-squares objective and avoids forming a reciprocal
+    # that could overflow for a subnormal input.
+    _mk_ldexp(z::ComplexF64, e) = complex(ldexp(real(z), e), ldexp(imag(z), e))
+    function _mk_scale!(v)
+        a = maximum(z -> max(abs(real(z)), abs(imag(z))), v; init = 0.0)
+        iszero(a) && return 0
+        shift = -exponent(a)
+        if shift < 0
+            # Keep small components normal when possible. Reserve headroom
+            # for the Householder updates at the top of the Float64 range.
+            limit = min(0, shift + exponent(floatmax(Float64)) - 8)
+            for z in v, t in reim(z)
+                iszero(t) && continue
+                shift = clamp(exponent(floatmin(Float64)) - exponent(t), shift, limit)
+            end
+        end
+        iszero(shift) && return 0
+        v .= _mk_ldexp.(v, shift)
+        shift
+    end
+
+    function _mk_ls_factor(A::AbstractMatrix{ComplexF64})
+        m, n = size(A)
+        m >= n || throw(DimensionMismatch("expected a square or tall matrix"))
+        B = Matrix(A)
+        shifts = [_mk_scale!(col) for col in eachcol(B)]
+        # Non-strided storage selects Julia's generic Householder QR.
+        F = LinearAlgebra.qr!(_MKJuliaMatrix(copy(B)))
+        (; F, B, shifts)
+    end
+
+    # Apply the reflectors and solve R x = Q' b explicitly. The generic QR
+    # backslash also compiles a LAPACK branch for wide matrices.
+    function _mk_qr_solve!(F, rhs)
+        n = size(F, 2)
+        LinearAlgebra.lmul!(F.Q', rhs)
+        resize!(rhs, n)
+        LinearAlgebra.ldiv!(LinearAlgebra.UpperTriangular(view(F.factors, 1:n, :)), rhs)
+    end
+
+    function _mk_ls_solve(qr, b::AbstractVector{ComplexF64})
+        (; F, B, shifts) = qr
+        rhs = Vector(b)
+        shift = _mk_scale!(rhs)
+        x = _mk_qr_solve!(F, copy(rhs))
+
+        # Nearly parallel rows amplify rounding errors enough to change which
+        # equations belong to a circuit. Refine once with a double-double residual.
+        for i in eachindex(rhs)
+            r = ComplexDF64(rhs[i])
+            for j in eachindex(x)
+                r -= ComplexDF64(B[i, j]) * ComplexDF64(x[j])
+            end
+            rhs[i] = ComplexF64(r)
+        end
+        x .+= _mk_qr_solve!(F, rhs)
+        for j in eachindex(x)
+            x[j] = _mk_ldexp(x[j], shifts[j] - shift)
+        end
+        x
+    end
+end
 
 include("./model_kit/numbers.jl")
 include("./model_kit/dag.jl")

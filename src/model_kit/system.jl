@@ -951,13 +951,13 @@ function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, 
     A = zeros(ComplexF64, r, m)
     for (k, b) in enumerate(basis); A[k, b] = one(ComplexF64); end
 
-    qr_BT = _least_squares_factor(Matrix{ComplexF64}(transpose(@view J_eq[basis, :])))
+    qr_BT = _mk_ls_factor(Matrix{ComplexF64}(transpose(@view J_eq[basis, :])))
     circuits = Dict{Int,Vector{Int}}()
     for (e_idx, j) in enumerate(excess)
         if row_norms[j] <= rn_tol || r == 0
             circuits[j] = Int[]; continue
         end
-        c_vec = _least_squares_solve(qr_BT, Vector{ComplexF64}(@view J_eq[j, :]))
+        c_vec = _mk_ls_solve(qr_BT, Vector{ComplexF64}(@view J_eq[j, :]))
         cmax = maximum(abs, c_vec; init = 0.0)
         circ = Int[basis[k] for k = 1:r if abs(c_vec[k]) > tol * max(cmax, 1.0)]
         circuits[j] = circ
