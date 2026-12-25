@@ -24,6 +24,7 @@
 
 const _TrackerHomotopy = ParameterHomotopy{ModelKit.InterpretedSystem}
 const _TrackerSeg      = SegmentState
+const _BatchVTable{N}  = Nothing
 @inline solver_homotopy(H::AbstractSolverHomotopy) = H
 
 else # !WASM_BUILD
@@ -47,6 +48,16 @@ end
 struct _SegmentOps
     set_segment::Ptr{Cvoid}
     set_remaining::Ptr{Cvoid}
+end
+
+# Immutable `isbits` SIMD batch vtable for lane width `N ∈ {2, 4, 8}`.
+struct _BatchVTable{N}
+    set_chord::Ptr{Cvoid}
+    pack::Ptr{Cvoid}
+    eval_jac::Ptr{Cvoid}
+    taylor::NTuple{3,Ptr{Cvoid}}
+    pack_geo_taylor::Ptr{Cvoid}
+    eval_values::Ptr{Cvoid}
 end
 
 # ---------------------------------------------------------------------------

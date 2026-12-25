@@ -445,7 +445,12 @@ end
             p_tmp[j] = ComplexF64(raw_p[lane, j], raw_p[li, j])
         end
     end
-    ModelKit.evaluate!(slot.u, W.F_int, x_tmp, p_tmp)
+    F_sys = W.F_sys
+    if F_sys !== nothing
+        ModelKit.evaluate!(slot.u, F_sys, x_tmp, p_tmp)
+    else
+        ModelKit.evaluate!(slot.u, W.F_int, x_tmp, p_tmp)
+    end
     c_sc = W.scale_c
     if c_sc !== nothing
         @inbounds for i = 1:W.m
@@ -986,7 +991,7 @@ end
         batch_eval_and_jac!(W, W.homotopy)
         _scale_u_and_U!(W)
     else
-        ModelKit.evaluate!(W.u8, W.F_int, W.x8, W.p8)
+        ModelKit.evaluate!(W.u8, W.F_sys::ModelKit.InterpretedSystem, W.x8, W.p8)
         _scale_u!(W)
     end
     raw_u = reinterpret(reshape, Float64, W.u8)
@@ -1148,8 +1153,9 @@ end
     raw_u = reinterpret(reshape, Float64, W.u8)
     wi = _width(W) + w
     r_eq = 0.0
-    if W.direct_jac && !isempty(W.jac_row_ptr) && W.F_int isa ModelKit.InterpretedSystem
-        tape = ModelKit.tapes(W.F_int.cache, typeof(W.x8)).jac.tape
+    F_sys = W.F_sys
+    if W.direct_jac && !isempty(W.jac_row_ptr) && F_sys !== nothing
+        tape = ModelKit.tapes(F_sys.cache, typeof(W.x8)).jac.tape
         raw_t = reinterpret(reshape, Float64, tape)
         rp, ci, si = W.jac_row_ptr, W.jac_col_idx, W.jac_slot_idx
         @inbounds for i = 1:W.m
@@ -1381,7 +1387,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
     # The slot backend handles chord corrections in _slot_newton!. For a
     # backend without a packed residual kernel the scalar driver takes over.
     packed_chord = W.m == n && !_slot_factors(A) &&
-        (A isa _ArcBatch || (_is_param_homotopy(A.homotopy) && A.F_int isa ModelKit.InterpretedSystem))
+        (A isa _ArcBatch || (_is_param_homotopy(A.homotopy) && A.F_sys !== nothing))
     _pack_batch_x!(A, m, true)
     reused = UInt8(0)
     if _slot_factors(A)
@@ -1476,7 +1482,7 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
             if action !== :skip
                 arm = action === :arm
                 use_sc_probe = !probed && st.accepted > 0 && scalar_probes < 2 &&
-                    A isa BatchWorkspace && !_slot_factors(A) && A.F_int isa ModelKit.InterpretedSystem
+                    A isa BatchWorkspace && !_slot_factors(A) && A.F_sys !== nothing
                 hit = if use_sc_probe
                     scalar_probes += 1
                     _scalar_lane_probe!(A, slot, w, arm)
@@ -1598,8 +1604,8 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
     set_batch_chord!(W, W.homotopy, from, to, is_chord)
     # The unscaled parameter Jacobian has fixed sparsity. Clear unassigned entries once per chunk
     # only when `W.U8` may be written by the non-direct Jacobian path.
-    if _is_param_homotopy(W.homotopy) && W.F_int isa ModelKit.InterpretedSystem && W.scale_c === nothing
-        direct_only = !WASM_BUILD && opts.polish_cond == Inf && _is_solver_homotopy(W.homotopy) &&
+    if _is_param_homotopy(W.homotopy) && W.F_sys !== nothing && W.scale_c === nothing
+        direct_only = !WASM_BUILD && opts.polish_cond == Inf && W.has_direct_param_tape &&
             (W.schur_input !== nothing || W.block_schur_input !== nothing ||
              W.tri_schur_input !== nothing || W.banded_input !== nothing ||
              W.lu8.tag == BLU_SPLIT || W.lu8.tag == BLU_QR || W.lu8.tag == BLU_CONST_ROW)

@@ -5,9 +5,7 @@
 # first-perturbation quadratic contraction falls back identically to scalar `check_regular`.
 @inline function _can_batch_regular(Ew::Endgame, W::BatchWorkspace)
     !WASM_BUILD && Ew.cert_level === :none && _polynomial_target(Ew) &&
-        W.m == W.n && W.scale_c === nothing &&
-        _is_solver_homotopy(W.homotopy) && _is_param_homotopy(W.homotopy) &&
-        W.F_int isa ModelKit.InterpretedSystem && !isempty(W.jac_row_ptr)
+        W.m == W.n && W.has_direct_param_tape && !isempty(W.jac_row_ptr)
 end
 
 # Inactive lanes repeat a live point. Only bits in mask can produce a result.
@@ -45,7 +43,7 @@ end
 # condition estimates in r_buf for the caller and the variable scales in M.
 function _regular_condition_mask!(Ew, W, pending, lo, m)
     n = W.n
-    F_int = W.F_int::ModelKit.InterpretedSystem
+    F_int = W.F_sys::ModelKit.InterpretedSystem
     jac8 = ModelKit.tapes(F_int.cache, typeof(W.x8)).jac
     slots = W.slots
     row_ptr, col_idx = W.jac_row_ptr, W.jac_col_idx
@@ -155,7 +153,7 @@ function _regular_newton_batch!(W, opts, B, mask, m)
             for j in eachindex(x)
                 B.x[j] = ComplexDF64(x[j])
             end
-            ModelKit.evaluate!(B.u, W.F_int, B.x, B.p)
+            ModelKit.evaluate!(B.u, W.F_sys::ModelKit.InterpretedSystem, B.x, B.p)
             for i = 1:W.n
                 ui = ComplexF64(B.u[i])
                 raw_u[w, i] = real(ui)

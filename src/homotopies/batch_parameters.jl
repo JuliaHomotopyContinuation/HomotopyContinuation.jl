@@ -286,16 +286,18 @@ function _pack_geo_params!(W::BatchWorkspace, H::ParameterHomotopy,
                 eltype(p8)((fp ? pj : qj) + (fp ? c1 - 1.0 : c1) * dq)
             else
                 pjr, pji = reim(pj); qjr, qji = reim(qj); dqr, dqi = reim(dq)
-                ComplexVec(
-                    ntuple(w -> begin
-                        cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
-                        muladd(ifelse(fp, cw - 1.0, cw), dqr, ifelse(fp, pjr, qjr))
-                    end, lanes),
-                    ntuple(w -> begin
-                        cw = c[w]; fp = (cw - 1.0)^2 < cw * cw
-                        muladd(ifelse(fp, cw - 1.0, cw), dqi, ifelse(fp, pji, qji))
-                    end, lanes),
-                )
+                let pjr = pjr, pji = pji, qjr = qjr, qji = qji, dqr = dqr, dqi = dqi
+                    ComplexVec(
+                        ntuple(w -> begin
+                            cw = c[w]; fpw = (cw - 1.0)^2 < cw * cw
+                            muladd(ifelse(fpw, cw - 1.0, cw), dqr, ifelse(fpw, pjr, qjr))
+                        end, lanes),
+                        ntuple(w -> begin
+                            cw = c[w]; fpw = (cw - 1.0)^2 < cw * cw
+                            muladd(ifelse(fpw, cw - 1.0, cw), dqi, ifelse(fpw, pji, qji))
+                        end, lanes),
+                    )
+                end
             end
             p8[j] = a8
             if for_taylor
@@ -320,8 +322,9 @@ end
         return nothing
     end
     _pack_batch_params!(W, ca, cb, is_chord)
-    if for_taylor && !(W.F_int isa ModelKit.InterpretedSystem &&
-            (W.F_int.cache.f64.eval.sequence.is_poly_ops || W.F_int.cache.f64.eval.sequence.is_rat_ops))
+    F_sys = W.F_sys
+    if for_taylor && !(F_sys !== nothing &&
+            (F_sys.cache.f64.eval.sequence.is_poly_ops || F_sys.cache.f64.eval.sequence.is_rat_ops))
         @inbounds for j = 1:W.np
             W.tp_lin.data[1, j] = W.p8[j]
         end
@@ -329,12 +332,15 @@ end
     nothing
 end
 
-@inline function batch_eval_and_jac!(W::BatchWorkspace, ::ParameterHomotopy)
-    if W.F_int isa ModelKit.InterpretedSystem && W.scale_c === nothing
-        jac = ModelKit.tapes(W.F_int.cache, typeof(W.p8)).jac
+@inline function batch_eval_and_jac!(W::BatchWorkspace, H::ParameterHomotopy)
+    F_sys = W.F_sys
+    if F_sys !== nothing && W.scale_c === nothing
+        jac = ModelKit.tapes(F_sys.cache, typeof(W.p8)).jac
         ModelKit.execute!(W.u8, W.U8, jac, W.x8, W.p8; structural_zeros_clean = true)
+    elseif F_sys !== nothing
+        ModelKit.evaluate_and_jacobian!(W.u8, W.U8, F_sys, W.x8, W.p8)
     else
-        ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, W.p8)
+        ModelKit.evaluate_and_jacobian!(W.u8, W.U8, batch_eval_system(H.F), W.x8, W.p8)
     end
     nothing
 end
@@ -343,8 +349,9 @@ end
 # parameter batch tracking does not eagerly compile generic `execute_taylor_tape!` for
 # each SIMD width during precompilation (compiled lazily on first curved-arc track).
 @noinline function _batch_taylor_arc!(W::BatchWorkspace, K::Int, incremental::Bool)
-    if W.F_int isa ModelKit.InterpretedSystem && W.F_int.cache.f64.eval.sequence.is_poly_ops
-        t = ModelKit.tapes(W.F_int.cache, typeof(W.p8))
+    F_sys = W.F_sys
+    if F_sys !== nothing && F_sys.cache.f64.eval.sequence.is_poly_ops
+        t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
         if K == 1
             ModelKit._arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
         elseif K == 2
@@ -352,25 +359,37 @@ end
         else
             ModelKit._arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
         end
-    elseif K == 1
-        ModelKit.taylor!(W.u8, Val(1), W.F_int, W.tx1, W.tp_arc; incremental)
-    elseif K == 2
-        ModelKit.taylor!(W.u8, Val(2), W.F_int, W.tx2, W.tp_arc; incremental)
+    elseif F_sys !== nothing
+        if K == 1
+            ModelKit.taylor!(W.u8, Val(1), F_sys, W.tx1, W.tp_arc; incremental)
+        elseif K == 2
+            ModelKit.taylor!(W.u8, Val(2), F_sys, W.tx2, W.tp_arc; incremental)
+        else
+            ModelKit.taylor!(W.u8, Val(3), F_sys, W.tx3, W.tp_arc; incremental)
+        end
     else
-        ModelKit.taylor!(W.u8, Val(3), W.F_int, W.tx3, W.tp_arc; incremental)
+        F_ev = W.F_int
+        if K == 1
+            ModelKit.taylor!(W.u8, Val(1), F_ev, W.tx1, W.tp_arc; incremental)
+        elseif K == 2
+            ModelKit.taylor!(W.u8, Val(2), F_ev, W.tx2, W.tp_arc; incremental)
+        else
+            ModelKit.taylor!(W.u8, Val(3), F_ev, W.tx3, W.tp_arc; incremental)
+        end
     end
     nothing
 end
 
 @inline function batch_taylor!(W::BatchWorkspace, H::ParameterHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {K}
+    F_sys = W.F_sys
     if _curved(H) || H.path === :geometric
         Base.inferencebarrier(_batch_taylor_arc!)(W, K, incremental)
-    elseif W.F_int isa ModelKit.InterpretedSystem
-        tape = ModelKit._predictor_tape(W.F_int.cache, eltype(W.p8))
+    elseif F_sys !== nothing
+        tape = ModelKit._predictor_tape(F_sys.cache, eltype(W.p8))
         if W.slope_gen > 0 && (tape.sequence.is_poly_ops || tape.sequence.is_rat_ops)
             if W.p_in_jac
-                jac = ModelKit.tapes(W.F_int.cache, typeof(W.p8)).jac
+                jac = ModelKit.tapes(F_sys.cache, typeof(W.p8)).jac
                 p0_off = first(jac.sequence.parameters_range) - 1
                 ModelKit.execute_linear_predictor_fast!(W.u8, Val(K), tape, tx, jac.tape,
                     W.p_slope_sc, (objectid(W), W.slope_gen), incremental, p0_off)
@@ -379,10 +398,10 @@ end
                     W.p_slope_sc, (objectid(W), W.slope_gen), incremental, 0)
             end
         else
-            ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, W.tp_lin; incremental)
+            ModelKit.taylor!(W.u8, Val(K), F_sys, tx, W.tp_lin; incremental)
         end
     else
-        ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, W.tp_lin; incremental)
+        ModelKit.taylor!(W.u8, Val(K), batch_eval_system(H.F), tx, W.tp_lin; incremental)
     end
     nothing
 end
@@ -395,11 +414,23 @@ end
 end
 
 @inline function _batch_values!(W::BatchWorkspace, u, x, first_call)
-    if !(W.F_int isa ModelKit.InterpretedSystem)
+    F_sys = W.F_sys
+    if F_sys === nothing
+        @static if !WASM_BUILD
+            ptr = W.vtable.eval_values
+            if ptr != C_NULL
+                H = W.homotopy
+                GC.@preserve W H u x ccall(ptr, Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool),
+                    pointer_from_objref(W), H.inner_ptr,
+                    pointer_from_objref(u), pointer_from_objref(x), first_call)
+                return nothing
+            end
+        end
         ModelKit.evaluate!(u, W.F_int, x, W.p8)
         return nothing
     end
-    t8 = ModelKit.tapes(W.F_int.cache, typeof(W.p8))
+    t8 = ModelKit.tapes(F_sys.cache, typeof(W.p8))
     ev = t8.eval
     if W.p_in_jac
         jac = t8.jac
@@ -427,8 +458,9 @@ end
 
 @inline batch_eval_probe!(W::_BatchBuffers, u, x) = _batch_values!(W, u, x, true)
 
-@inline _incremental_batch_rows(W) =
-    _is_param_homotopy(W.homotopy) && W.F_int isa ModelKit.InterpretedSystem
+@inline _incremental_batch_rows(W::BatchWorkspace) =
+    _is_param_homotopy(W.homotopy) && W.F_sys !== nothing
+@inline _incremental_batch_rows(::_ArcBatch) = true
 
 @inline function _prepare_batch_taylor!(W, ca, cb, is_chord, is_init, first_slot)
     H, r_buf = W.homotopy, W.r_buf
@@ -440,7 +472,8 @@ end
         # `_fire_newton!` / `_fire_init!` already packed valid parameters for every
         # lane in `W.p8` (or `jac.tape` when `W.p_in_jac`). Only non-polynomial tapes
         # read `W.tp_lin.data[1, :]`.
-        if !(W.F_int.cache.f64.eval.sequence.is_poly_ops || W.F_int.cache.f64.eval.sequence.is_rat_ops)
+        F_sys = W isa BatchWorkspace ? (W.F_sys::ModelKit.InterpretedSystem) : W.F_int
+        if !(F_sys.cache.f64.eval.sequence.is_poly_ops || F_sys.cache.f64.eval.sequence.is_rat_ops)
             @inbounds for j in eachindex(W.p8)
                 W.tp_lin.data[1, j] = W.p8[j]
             end
@@ -462,15 +495,15 @@ end
 @inline function _prepare_batch_jacobian!(A, cfg)
     lu8 = A.lu8
     direct_p = !WASM_BUILD && A isa BatchWorkspace && A.np >= 32 &&
-        A.scale_c === nothing && _is_solver_homotopy(A.homotopy) &&
-        _is_param_homotopy(A.homotopy) && !_is_curved_param(A.homotopy) &&
-        A.F_int isa ModelKit.InterpretedSystem &&
-        (A.F_int.cache.f64.eval.sequence.is_poly_ops || A.F_int.cache.f64.eval.sequence.is_rat_ops) &&
+        A.has_direct_param_tape && !_is_curved_param(A.homotopy) &&
+        let F_sys = A.F_sys::ModelKit.InterpretedSystem
+            F_sys.cache.f64.eval.sequence.is_poly_ops || F_sys.cache.f64.eval.sequence.is_rat_ops
+        end &&
         (lu8.tag == BLU_SPLIT || lu8.tag == BLU_QR || lu8.tag == BLU_CONST_ROW ||
          A.tri_schur_input !== nothing || A.block_schur_input !== nothing ||
          A.schur_input !== nothing || A.banded_input !== nothing)
     if direct_p
-        jac = ModelKit.tapes(A.F_int.cache, typeof(A.p8)).jac
+        jac = ModelKit.tapes((A.F_sys::ModelKit.InterpretedSystem).cache, typeof(A.p8)).jac
         if jac.fused !== nothing && !jac.sequence.has_param_stage && !jac.sequence.has_t_stage
             _pack_batch_params_into!(jac.tape, first(jac.sequence.parameters_range) - 1,
                 A, cfg.ca, cfg.cb, cfg.is_chord)

@@ -1,7 +1,7 @@
 # PrecompileTools workload (respects local `"precompile_workload" => false` and
 # global `PrecompileTools` `"precompile_workloads" => false` preferences).
 #
-# Because `SolverHomotopy`, `SolverLU`, and `BatchSolverLU` unify built-in homotopies and
+# Because `OpaqueHomotopy`, `SolverLU`, and `BatchSolverLU` unify built-in and custom homotopies and
 # factorizations across `Tracker`, `BatchWorkspace`, `Endgame`, `CertifyCache`, and the
 # de-specialized `solve` pipeline, a compact workload warms the hot solver stack
 # (`InterpretedSystem`, scalar and SIMD tracking, `BatchSplitLU`/`BatchSchurLU`/`BatchQR`,

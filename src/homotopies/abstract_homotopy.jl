@@ -18,14 +18,12 @@ Base.size(H::AbstractSolverHomotopy, d::Integer) = size(H)[d]
 function solver_homotopy end
 @inline unwrap_homotopy(H::AbstractSolverHomotopy) = H
 @inline unwrap_segment(S) = S
-@inline _batch_homotopy(H::AbstractSolverHomotopy) = H
 @inline _is_param_homotopy(::AbstractSolverHomotopy) = false
 _can_probe(::AbstractSolverHomotopy) = false
 # The solver can retain partial groups on a packed backend until the queue is empty.
 @inline _keep_batch_tail(::AbstractSolverHomotopy) = false
 @inline _is_geo_param(::AbstractSolverHomotopy) = false
 @inline _is_curved_param(::AbstractSolverHomotopy) = false
-@inline _is_solver_homotopy(::AbstractSolverHomotopy) = false
 @inline _has_reuse_homotopy_eval(::AbstractSolverHomotopy) = false
 @inline supports_extended_precision(::AbstractSolverHomotopy) = false
 @inline _noise_level(::AbstractSolverHomotopy) = 1e-12
@@ -194,3 +192,4 @@ function set_batch_chord! end
 function pack_batch_homotopy! end
 function batch_eval_and_jac! end
 function batch_taylor! end
+function _pack_geo_taylor_from_p8! end
