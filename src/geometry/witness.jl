@@ -196,18 +196,18 @@ most one for each dimension and system of equations.
 """
 witness_supersets(D::NumericalIrreducibleDecomposition) = D.sets
 
-function _selected_components(D, d, dims, only_irreducible)
-    isnothing(d) && isnothing(dims) && !only_irreducible && return D.components
+function _component_filter(d, dims, only_irreducible)
     isnothing(d) || isnothing(dims) || throw(ArgumentError("use either dim or dims"))
-    Iterators.filter(D.components) do W
-        k = dim(W)
-        (isnothing(d) || k == d) && (isnothing(dims) || k in dims) &&
+    return function (W)
+        (isnothing(d) || dim(W) == d) && (isnothing(dims) || dim(W) in dims) &&
             (!only_irreducible || is_irreducible(W) === true)
     end
 end
 function _components_by_dimension(D, d, dims; only_irreducible = false)
     groups = Dict{Int,Vector{WitnessSet}}()
-    for W in _selected_components(D, d, dims, only_irreducible)
+    keep = _component_filter(d, dims, only_irreducible)
+    for W in D.components
+        keep(W) || continue
         push!(get!(Vector{WitnessSet}, groups, dim(W)), W)
     end
     groups
@@ -232,7 +232,7 @@ considered. With `only_irreducible = true` count only components with a passed t
 `n_components` is the same function.
 """
 ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
-    count(Returns(true), _selected_components(D, dim, dims, only_irreducible))
+    count(_component_filter(dim, dims, only_irreducible), D.components)
 
 ncomponents(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
 """
@@ -248,8 +248,8 @@ You can also use `D` as a collection of its components: `for W in D`, `length(D)
 [`regenerate`](@ref), these functions use the witness sets before the decomposition.
 """
 function components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    selected = _selected_components(D, dim, dims, only_irreducible)
-    selected === D.components ? selected : collect(selected)
+    isnothing(dim) && isnothing(dims) && !only_irreducible && return D.components
+    filter(_component_filter(dim, dims, only_irreducible), D.components)
 end
 components(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = components(D; dim = d, kwargs...)
 
@@ -282,9 +282,16 @@ Return the degree of the variety: the sum of the degrees of the components of di
 `dim(D)`. The multiplicities do not count. Use [`degrees`](@ref) for all components.
 """
 function ModelKit.degree(D::NumericalIrreducibleDecomposition)
-    parts = _parts(D)
-    top = maximum(dim, parts; init = -1)
-    sum(degree, Iterators.filter(W -> dim(W) == top, parts); init = 0)
+    top, total = -1, 0
+    for W in _parts(D)
+        d = dim(W)
+        if d > top
+            top, total = d, degree(W)
+        elseif d == top
+            total += degree(W)
+        end
+    end
+    total
 end
 function Base.show(io::IO, D::NumericalIrreducibleDecomposition)
     n = length(D.components)
