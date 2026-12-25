@@ -637,14 +637,11 @@ end
 # 4. Shared `AbstractLinearBlendHomotopy` Protocol (`H = (1 - c) F + c G`)
 ##############################################################################
 
-abstract type AbstractLinearBlendHomotopy <: AbstractSolverHomotopy end
+abstract type AbstractLinearBlendHomotopy <: AbstractChordHomotopy end
 
 Base.size(H::AbstractLinearBlendHomotopy) = size(H.F)
 can_reverse(::AbstractLinearBlendHomotopy) = false
 supports_complex_detours(::AbstractLinearBlendHomotopy) = true
-@inline _has_reuse_homotopy_eval(::AbstractLinearBlendHomotopy) = true
-@inline supports_extended_precision(::AbstractLinearBlendHomotopy) = true
-@inline _supports_narrow_batch(::AbstractLinearBlendHomotopy) = true
 homotopy_is_linear_t(::AbstractLinearBlendHomotopy) = true
 homotopy_param_dim(::AbstractLinearBlendHomotopy) = 0
 homotopy_lu(H::AbstractLinearBlendHomotopy, n::Integer) =
@@ -656,10 +653,6 @@ allow_batch_schur(H::AbstractLinearBlendHomotopy) = H.jac_subset_F
 target_system_and_params(H::AbstractLinearBlendHomotopy) = (H.F, nothing)
 slice_system_and_params(H::AbstractLinearBlendHomotopy, r_e::Real) =
     r_e == 0 ? (H.F, nothing) : (HomotopySliceSystem(H, Float64(r_e)), nothing)
-make_segment(::AbstractLinearBlendHomotopy) = make_chord_segment()
-homotopy_prepare_taylor!(H::AbstractLinearBlendHomotopy, S::ChordSegment, at, ::Nothing) =
-    (set_remaining!(S, H, at); nothing)
-homotopy_prepare_taylor!(::AbstractLinearBlendHomotopy, ::ChordSegment, at, ::Extended) = nothing
 
 _is_chart_homotopy(::AbstractLinearBlendHomotopy) = false
 function chart_source_system(H::AbstractLinearBlendHomotopy)
@@ -723,85 +716,37 @@ function _align_chart_degrees(
     ModelKit.System(eqs_c, zvars, ModelKit.parameters(S_chart))
 end
 
-# Unified F64 / DD / QD / SIMD evaluation & Taylor dispatch for all linear-blend
-# homotopies. Concrete subtypes only implement `_blend_eval_and_jac!`, `_blend_taylor!`,
-# `_blend_ext_aux`, and `init_batch_homotopy!`.
-function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-        H::AbstractLinearBlendHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
-    set_remaining!(S, H, at)
-    c, omc = S.c, S.omc
-    if iszero(c)
+# Unified generic-`E` evaluation & Taylor kernel (`E ∈ {ComplexF64, ComplexDF64, ComplexQD,
+# ComplexVec{2}, ComplexVec{4}, ComplexVec{8}}`) for all linear-blend homotopies.
+# Concrete subtypes only implement `make_homotopy_work`, `homotopy_work_type`, `_blend_tf`,
+# `_blend_eval_and_jac!`, and `_blend_taylor!`.
+@inline function homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
+        H::AbstractLinearBlendHomotopy, x::AbstractVector, c::E, omc::E, work) where {E}
+    if E <: Complex && iszero(c)
         ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
         return nothing
     end
-    iszero(omc) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
-    _blend_eval_and_jac!(u, U, H, x, c, omc, nothing)
+    (E <: Complex && iszero(omc)) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
+    _blend_eval_and_jac!(u, U, H, x, c, omc, work)
     nothing
 end
 
-function homotopy_eval!(u::Vector{ComplexF64}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
-        x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
-    reuse_at || set_remaining!(S, H, at)
-    c, omc = S.c, S.omc
-    if iszero(c)
+@inline function homotopy_eval_t!(u::Vector{E}, H::AbstractLinearBlendHomotopy,
+        x::AbstractVector, c::E, omc::E, work) where {E}
+    if E <: Complex && iszero(c)
         ModelKit.evaluate!(u, H.F, x, nothing)
         return nothing
     end
-    iszero(omc) || ModelKit.evaluate!(u, H.F, x, nothing)
-    _blend_eval_and_jac!(u, nothing, H, x, c, omc, nothing)
+    (E <: Complex && iszero(omc)) || ModelKit.evaluate!(u, H.F, x, nothing)
+    _blend_eval_and_jac!(u, nothing, H, x, c, omc, work)
     nothing
 end
 
-function homotopy_eval!(u::Vector{ComplexDF64}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
-        x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
-    cE, omcE, _ = _chord_c_omc_dc(ComplexDF64, S, at)
-    if iszero(cE)
-        ModelKit.evaluate!(u, H.F, x, nothing)
-        return nothing
-    end
-    iszero(omcE) || ModelKit.evaluate!(u, H.F, x, nothing)
-    _blend_eval_and_jac!(u, nothing, H, x, cE, omcE, _blend_ext_aux(ComplexDF64, H, B))
-    nothing
-end
-
-function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::AbstractLinearBlendHomotopy,
-        S::ChordSegment, x::Vector{E}, at, B::Extended{E}) where {E}
-    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
-    if iszero(cE)
-        ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
-        return nothing
-    end
-    iszero(omcE) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
-    _blend_eval_and_jac!(u, U, H, x, cE, omcE, _blend_ext_aux(E, H, B))
-    nothing
-end
-
-function homotopy_eval!(u::Vector{E}, H::AbstractLinearBlendHomotopy, S::ChordSegment,
-        x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E}
-    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
-    if iszero(cE)
-        ModelKit.evaluate!(u, H.F, x, nothing)
-        return nothing
-    end
-    iszero(omcE) || ModelKit.evaluate!(u, H.F, x, nothing)
-    _blend_eval_and_jac!(u, nothing, H, x, cE, omcE, _blend_ext_aux(E, H, B))
-    nothing
-end
-
-function homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K}, H::AbstractLinearBlendHomotopy,
-        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false) where {K}
-    ModelKit.taylor!(H.tf_f64, Val(K), H.F, tx, nothing; incremental, assign_highest_order_only = false)
-    _blend_taylor!(u, Val(K), H, H.tf_f64.data, tx, S.c, S.omc, S.dc, nothing; incremental)
-    nothing
-end
-
-function homotopy_taylor!(u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
-        S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false) where {K,E}
-    c0, omc0, c1 = _chord_c_omc_dc(E, S, at)
-    aux = _blend_ext_aux(E, H, B)
-    tf = _blend_tf(H, aux)
+@inline function homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
+        tx, c0::E, omc0::E, c1::E, work; incremental::Bool = false) where {K,E}
+    tf = _blend_tf(H, work)
     ModelKit.taylor!(tf, Val(K), H.F, tx, nothing; incremental, assign_highest_order_only = false)
-    _blend_taylor!(u, Val(K), H, tf.data, tx, c0, omc0, c1, aux; incremental)
+    _blend_taylor!(u, Val(K), H, tf.data, tx, c0, omc0, c1, work; incremental)
     nothing
 end
 
@@ -817,44 +762,6 @@ end
 
 batch_eval_target(H::AbstractLinearBlendHomotopy) = batch_eval_system(H.F)
 batch_scaling(H::AbstractLinearBlendHomotopy) = batch_scaling(H.F)
-
-@inline function set_batch_chord!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy,
-        ca::Float64, cb::Float64, ::Bool)
-    B = _batch_work(W, H)
-    B.dc8 = eltype(W.x8)(ComplexF64(cb - ca))
-    nothing
-end
-
-@inline function pack_batch_homotopy!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, ::Bool)
-    B = _batch_work(W, H)
-    r_buf = W.r_buf
-    d = ca - cb
-    om_cb = 1.0 - cb
-    cr = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(_width(W)))
-    omr = ntuple(w -> @inbounds(is_chord ? (om_cb - r_buf[w] * d) : (1.0 - r_buf[w])), Val(_width(W)))
-    zi = ntuple(_ -> 0.0, Val(_width(W)))
-    B.c8 = ComplexVec(cr, zi)
-    B.omc8 = ComplexVec(omr, zi)
-    nothing
-end
-
-@inline function batch_eval_and_jac!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy)
-    B = _batch_work(W, H)
-    F_sys = W.F_sys
-    ModelKit.evaluate_and_jacobian!(W.u8, W.U8, F_sys !== nothing ? F_sys : W.F_int, W.x8, nothing)
-    _blend_eval_and_jac!(W.u8, W.U8, H, W.x8, B.c8, B.omc8, B)
-    nothing
-end
-
-@inline function batch_taylor!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy, ::Val{K}, tx;
-        incremental::Bool = false) where {K}
-    B = _batch_work(W, H)
-    F_sys = W.F_sys
-    ModelKit.taylor!(B.tf8, Val(K), F_sys !== nothing ? F_sys : W.F_int, tx, nothing; incremental, assign_highest_order_only = false)
-    _blend_taylor!(W.u8, Val(K), H, B.tf8.data, tx, B.c8, B.omc8, B.dc8, B; incremental)
-    nothing
-end
 
 ##############################################################################
 # 5. Boundary Fiber `HomotopySliceSystem` (`c = r_e`) for `DuplicateCache`
@@ -910,6 +817,12 @@ function ModelKit.evaluate!(u, S::HomotopySliceSystem,
     homotopy_eval!(u, S.H, S.seg, x, S.r_e, S.dd_buf)
     u
 end
+
+# Default target & boundary-slice fiber for any custom `AbstractChordHomotopy` without
+# a symbolic target system (enables `DuplicateCache`, `Endgame`, and `solve` out of the box).
+target_system_and_params(H::AbstractChordHomotopy) = (HomotopySliceSystem(H, 0.0), nothing)
+slice_system_and_params(H::AbstractChordHomotopy, r_e::Real) =
+    (HomotopySliceSystem(H, Float64(r_e)), nothing)
 
 # Post-filter coordinate-hyperplane endpoints {x_j = 0} when `only_torus = true`:
 # On the algebraic torus (ℂ*)^n, {x_j = 0} lies on the boundary at infinity (∂(ℂ*)^n).

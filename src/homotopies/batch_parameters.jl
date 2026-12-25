@@ -415,7 +415,7 @@ end
 
 @inline function _batch_values!(W::BatchWorkspace, u, x, first_call)
     F_sys = W.F_sys
-    if F_sys === nothing
+    if !(_is_param_homotopy(W.homotopy) && F_sys !== nothing)
         @static if !WASM_BUILD
             ptr = W.vtable.eval_values
             if ptr != C_NULL

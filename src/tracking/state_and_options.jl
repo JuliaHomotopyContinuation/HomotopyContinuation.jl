@@ -655,6 +655,33 @@ function DDResidualBuf(H::AbstractSolverHomotopy, m::Integer, n::Integer)
 end
 DDResidualBuf(H::AbstractSolverHomotopy, n::Integer) = DDResidualBuf(H, n, n)
 
+# Extended-precision & mixed-DD scalar bridges for `AbstractChordHomotopy`
+# (placed here after `Extended` and `DDResidualBuf` are defined).
+function homotopy_eval!(u::Vector{ComplexDF64}, H::AbstractChordHomotopy, S::ChordSegment,
+        x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
+    cE, omcE, _ = _chord_c_omc_dc(ComplexDF64, S, at)
+    homotopy_eval_t!(u, H, x, cE, omcE, _as_work(ComplexDF64, H, B.aux))
+    nothing
+end
+function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::AbstractChordHomotopy,
+        S::ChordSegment, x::Vector{E}, at, B::Extended{E}) where {E}
+    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
+    homotopy_eval_and_jac_t!(u, U, H, x, cE, omcE, _as_work(E, H, B.aux))
+    nothing
+end
+function homotopy_eval!(u::Vector{E}, H::AbstractChordHomotopy, S::ChordSegment,
+        x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E}
+    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
+    homotopy_eval_t!(u, H, x, cE, omcE, _as_work(E, H, B.aux))
+    nothing
+end
+function homotopy_taylor!(u::Vector{E}, ::Val{K}, H::AbstractChordHomotopy, S::ChordSegment,
+        tx, at, B::Extended{E}; incremental::Bool = false) where {K,E}
+    cE, omcE, dcE = _chord_c_omc_dc(E, S, at)
+    homotopy_taylor_t!(u, Val(K), H, tx, cE, omcE, dcE, _as_work(E, H, B.aux); incremental)
+    nothing
+end
+
 # Rungs of the precision ladder: Float64 (Jacobian, residual, LU, Taylor coefficients);
 # Float64 with the residual H(x, t) in double-double (mixed-precision iterative
 # refinement); everything in double-double; everything in quad-double. Rungs escalate on

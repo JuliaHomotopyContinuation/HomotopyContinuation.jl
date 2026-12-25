@@ -22,7 +22,15 @@ function fix_parameters(H::Homotopy, p::AbstractVector)
     Homotopy(rows, variables(H), H.t)
 end
 fix_parameters(H::InterpretedHomotopy, p::AbstractVector) = fixed(fix_parameters(H.homotopy, p))
-solve(H::InterpretedHomotopy, starts::AbstractVector; kwargs...) = solve(H.homotopy, starts; kwargs...)
+@static if WASM_BUILD
+    solve(H::InterpretedHomotopy, starts::AbstractVector; kwargs...) = solve(H.homotopy, starts; kwargs...)
+else
+    function solve(H::InterpretedHomotopy, starts::AbstractVector;
+            parameters = ComplexF64[], seed = nothing, kwargs...)
+        R = solve(InterpretedHomotopyWrapper(H; parameters), starts; kwargs...)
+        isnothing(seed) ? R : _with_seed(R, seed)
+    end
+end
 
 # A projective dimension d corresponds to d + 1 homogeneous coordinates.
 function _chart_blocks(vars, dims)

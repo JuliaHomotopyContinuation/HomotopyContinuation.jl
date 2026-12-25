@@ -58,11 +58,12 @@ mutable struct ChordSegment
     dc::ComplexF64
     seg::Tuple{ComplexF64,ComplexF64}
     chord::Bool
+    const work::Any
 end
 
-make_chord_segment() =
+make_chord_segment(work = nothing) =
     ChordSegment(ComplexF64(1.0), ComplexF64(0.0), ComplexF64(-1.0),
-        (ComplexF64(1.0), ComplexF64(0.0)), false)
+        (ComplexF64(1.0), ComplexF64(0.0)), false, work)
 
 function set_segment!(S::ChordSegment, H::AbstractSolverHomotopy, ca::Number, cb::Number)
     ca_c, cb_c = ComplexF64(ca), ComplexF64(cb)
@@ -193,3 +194,61 @@ function pack_batch_homotopy! end
 function batch_eval_and_jac! end
 function batch_taylor! end
 function _pack_geo_taylor_from_p8! end
+
+# ---------------------------------------------------------------------------
+# Tier-1 unified generic-`E` chord homotopy protocol (`AbstractChordHomotopy`)
+# ---------------------------------------------------------------------------
+# Any homotopy parameterized by chord time `c(r) ∈ ℂ` (with `omc = 1 - c` preserved
+# accurately near `c = 1` under `StartTime`) can subtype `AbstractChordHomotopy` and
+# implement just three generic-`E` kernels over `E ∈ {ComplexF64, ComplexDF64, ComplexQD,
+# ComplexVec{2}, ComplexVec{4}, ComplexVec{8}}`:
+#   - `homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E}, H, x::AbstractVector, c::E, omc::E, work)`
+#   - `homotopy_eval_t!(u::Vector{E}, H, x::AbstractVector, c::E, omc::E, work)` (optional; enables chord Newton)
+#   - `homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H, tx, c::E, omc::E, dc::E, work; incremental::Bool = false)`
+# plus optional `make_homotopy_work(::Type{E}, H)` (and optional `homotopy_work_type(::Type{E}, ::Type{H})`)
+# to automatically inherit zero-allocation scalar F64/DD/QD/mixed-DD tracking AND 2/4/8-wide
+# SIMD batch tracking (including packed SIMD chord Newton).
+abstract type AbstractChordHomotopy <: AbstractSolverHomotopy end
+
+@inline make_homotopy_work(::Type{E}, ::AbstractSolverHomotopy) where {E} = nothing
+@inline homotopy_work_type(::Type{E}, ::Type{<:AbstractSolverHomotopy}) where {E} = Nothing
+@inline _as_work(::Type{E}, ::H, w) where {E,H<:AbstractSolverHomotopy} =
+    w::homotopy_work_type(E, H)
+
+function homotopy_eval_and_jac_t! end
+function homotopy_eval_t! end
+function homotopy_taylor_t! end
+
+make_segment(H::AbstractChordHomotopy) =
+    make_chord_segment(make_homotopy_work(ComplexF64, H))
+make_extended_aux(::Type{E}, H::AbstractChordHomotopy) where {E} =
+    make_homotopy_work(E, H)
+
+@inline supports_extended_precision(::AbstractChordHomotopy) = true
+@inline _supports_narrow_batch(::AbstractChordHomotopy) = true
+@inline _has_reuse_homotopy_eval(::AbstractChordHomotopy) = true
+
+@inline homotopy_prepare_taylor!(H::AbstractChordHomotopy, S::ChordSegment, at, ::Nothing) =
+    (set_remaining!(S, H, at); nothing)
+@inline homotopy_prepare_taylor!(::AbstractChordHomotopy, ::ChordSegment, at, ::Any) = nothing
+
+function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+        H::AbstractChordHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
+    set_remaining!(S, H, at)
+    homotopy_eval_and_jac_t!(u, U, H, x, S.c, S.omc, _as_work(ComplexF64, H, S.work))
+    nothing
+end
+
+function homotopy_eval!(u::Vector{ComplexF64}, H::AbstractChordHomotopy, S::ChordSegment,
+        x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
+    reuse_at || set_remaining!(S, H, at)
+    homotopy_eval_t!(u, H, x, S.c, S.omc, _as_work(ComplexF64, H, S.work))
+    nothing
+end
+
+function homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K}, H::AbstractChordHomotopy,
+        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false) where {K}
+    homotopy_taylor_t!(u, Val(K), H, tx, S.c, S.omc, S.dc, _as_work(ComplexF64, H, S.work);
+        incremental)
+    nothing
+end

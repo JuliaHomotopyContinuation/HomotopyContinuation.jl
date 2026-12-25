@@ -130,7 +130,11 @@ mutable struct BatchWorkspace{N}
     x8::Vector{ComplexVec{N}}
     p8::Vector{ComplexVec{N}}
     t8::Base.RefValue{ComplexVec{N}}
+    omc8::Base.RefValue{ComplexVec{N}}
     dt8::Base.RefValue{ComplexVec{N}}
+    batch_work::Any
+    batch_work_ref::Any
+    batch_work_ptr::Ptr{Cvoid}
     u8::Vector{ComplexVec{N}}
     U8::Matrix{ComplexVec{N}}
     Δx8::Vector{ComplexVec{N}}
@@ -221,9 +225,55 @@ init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
 @inline set_batch_chord!(::BatchWorkspace, ::AbstractSolverHomotopy,
         ::Float64, ::Float64, ::Bool) = nothing
 
+# Automatic 2/4/8-wide SIMD batch bridge for any `AbstractChordHomotopy`
+function can_batch_track(H::AbstractChordHomotopy, options::TrackerOptions)
+    options.residual === :double_double && return false
+    options.predictor_order == 3 || return false
+    m, n = size(H)
+    n >= 1 && m >= n || return false
+    if m > n
+        return n <= BATCH_MAX_DENSE_N && m <= BATCH_MAX_OVERDET_M
+    end
+    F_int = batch_eval_target(H)
+    n <= BATCH_MAX_DENSE_N ||
+        (F_int isa ModelKit.InterpretedSystem && allow_batch_schur(H) && schur_layout(F_int) !== nothing)
+end
+
+@inline function set_batch_chord!(W::BatchWorkspace{N}, ::AbstractChordHomotopy,
+        ca::Float64, cb::Float64, ::Bool) where {N}
+    W.dt8[] = ComplexVec{N}(ComplexF64(cb - ca))
+    nothing
+end
+
+@inline function pack_batch_homotopy!(W::BatchWorkspace{N}, ::AbstractChordHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, ::Bool) where {N}
+    r_buf = W.r_buf
+    d = ca - cb
+    om_cb = 1.0 - cb
+    cr = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(N))
+    omr = ntuple(w -> @inbounds(is_chord ? (om_cb - r_buf[w] * d) : (1.0 - r_buf[w])), Val(N))
+    zi = ntuple(_ -> 0.0, Val(N))
+    W.t8[] = ComplexVec(cr, zi)
+    W.omc8[] = ComplexVec(omr, zi)
+    nothing
+end
+
+@inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::AbstractChordHomotopy) where {N}
+    homotopy_eval_and_jac_t!(W.u8, W.U8, H, W.x8, W.t8[], W.omc8[],
+        _as_work(ComplexVec{N}, H, W.batch_work))
+    nothing
+end
+
+@inline function batch_taylor!(W::BatchWorkspace{N}, H::AbstractChordHomotopy, ::Val{K}, tx;
+        incremental::Bool = false) where {N,K}
+    homotopy_taylor_t!(W.u8, Val(K), H, tx, W.t8[], W.omc8[], W.dt8[],
+        _as_work(ComplexVec{N}, H, W.batch_work); incremental)
+    nothing
+end
+
 @static if WASM_BUILD
 
-@inline _make_batch_vtable(::AbstractSolverHomotopy, ::Val{N}) where {N} = nothing
+@inline _make_batch_vtable(::AbstractSolverHomotopy, ::Any, ::Val{N}) where {N} = nothing
 
 else # !WASM_BUILD
 
@@ -250,6 +300,15 @@ function (::_BatchEvalJacTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid wher
     nothing
 end
 
+struct _BatchChordEvalJacTramp{H,WK,N} <: Function end
+function (::_BatchChordEvalJacTramp{H,WK,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid where {H,WK,N}
+    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+    H_inner = _unbox_handle(H, hp)
+    wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
+    homotopy_eval_and_jac_t!(W.u8, W.U8, H_inner, W.x8, W.t8[], W.omc8[], wk)
+    nothing
+end
+
 struct _BatchTaylorTramp{H,N,K} <: Function end
 function (::_BatchTaylorTramp{H,N,K})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
         txp::Ptr{Cvoid}, inc::Bool)::Cvoid where {H,N,K}
@@ -257,6 +316,17 @@ function (::_BatchTaylorTramp{H,N,K})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
     H_inner = _unbox_handle(H, hp)
     tx = TaylorVector{K,ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
     batch_taylor!(W, H_inner, Val(K), tx; incremental = inc)
+    nothing
+end
+
+struct _BatchChordTaylorTramp{H,WK,N,K} <: Function end
+function (::_BatchChordTaylorTramp{H,WK,N,K})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        txp::Ptr{Cvoid}, inc::Bool)::Cvoid where {H,WK,N,K}
+    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+    H_inner = _unbox_handle(H, hp)
+    wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
+    tx = TaylorVector{K,ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
+    homotopy_taylor_t!(W.u8, Val(K), H_inner, tx, W.t8[], W.omc8[], W.dt8[], wk; incremental = inc)
     nothing
 end
 
@@ -276,6 +346,18 @@ function (::_BatchEvalValuesTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
     u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
     x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
     ModelKit.evaluate!(u, batch_eval_target(H_inner), x, W.p8)
+    nothing
+end
+
+struct _BatchChordEvalTramp{H,WK,N} <: Function end
+function (::_BatchChordEvalTramp{H,WK,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        up::Ptr{Cvoid}, xp::Ptr{Cvoid}, ::Bool)::Cvoid where {H,WK,N}
+    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+    H_inner = _unbox_handle(H, hp)
+    wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
+    u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
+    x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
+    homotopy_eval_t!(u, H_inner, x, W.t8[], W.omc8[], wk)
     nothing
 end
 
@@ -306,7 +388,38 @@ end
     end
 end
 
-@noinline function _make_batch_vtable(H::HT, ::Val{N})::_BatchVTable{N} where {HT<:AbstractSolverHomotopy,N}
+@generated function _batch_chord_vtable_ptrs(::Type{H}, ::Type{WK}, ::Val{N}, ::Val{HAS_EV}) where {H,WK,N,HAS_EV}
+    ev_ex = HAS_EV ? :(@cfunction($(_BatchChordEvalTramp{H,WK,N}()), Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) : :C_NULL
+    quote
+        _BatchVTable{N}(
+            @cfunction($(_BatchSetChordTramp{H,N}()), Cvoid,
+                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool)),
+            @cfunction($(_BatchPackTramp{H,N}()), Cvoid,
+                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool)),
+            @cfunction($(_BatchChordEvalJacTramp{H,WK,N}()), Cvoid,
+                (Ptr{Cvoid}, Ptr{Cvoid})),
+            (
+                @cfunction($(_BatchChordTaylorTramp{H,WK,N,1}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
+                @cfunction($(_BatchChordTaylorTramp{H,WK,N,2}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
+                @cfunction($(_BatchChordTaylorTramp{H,WK,N,3}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
+            ),
+            C_NULL,
+            $ev_ex,
+        )
+    end
+end
+
+@noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT<:AbstractSolverHomotopy,WK,N}
+    if HT <: AbstractChordHomotopy
+        has_ev = hasmethod(homotopy_eval_t!,
+            Tuple{Vector{ComplexVec{N}},HT,Vector{ComplexVec{N}},ComplexVec{N},ComplexVec{N},WK})
+        return has_ev ? _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(true)) :
+                        _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(false))
+    end
     is_geo = _is_geo_param(H)
     need_ev = HT <: ParameterHomotopy && !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
     if is_geo
@@ -377,7 +490,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
     H_op = solver_homotopy(H)
     H_raw = unwrap_homotopy(H_op)
     F_int = batch_eval_target(H_op)
-    F_int === nothing &&
+    (F_int === nothing && !(H_raw isa AbstractChordHomotopy)) &&
         throw(ArgumentError("homotopy $(typeof(H_raw)) does not support batch tracking"))
     F_sys = F_int isa ModelKit.InterpretedSystem ? F_int : nothing
     m, n = size(H_op)
@@ -502,12 +615,19 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
         jac_tape = jac8.tape
         jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
-    vtable = _make_batch_vtable(H_raw, Val(N))
+    batch_work = H_raw isa AbstractChordHomotopy ? make_homotopy_work(ComplexVec{N}, H_raw) : nothing
+    @static if WASM_BUILD
+        bw_ref, bw_ptr = nothing, C_NULL
+    else
+        bw_ref, bw_ptr = batch_work === nothing ? (nothing, C_NULL) : _box_handle(batch_work)
+    end
+    vtable = _make_batch_vtable(H_raw, batch_work, Val(N))
     W = BatchWorkspace{N}(
         H_op, m, n, np, F_int, F_sys, has_direct_param_tape, vtable,
         lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
         immediate_thresh, 0,
-        fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
+        fill(z, n), fill(z, np), Ref(z), Ref(z), Ref(z), batch_work, bw_ref, bw_ptr,
+        fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, m),
         TaylorVector{1}(ComplexVec{N}, n),
         TaylorVector{2}(ComplexVec{N}, n),

@@ -317,18 +317,23 @@ end
 end
 
 # Runtime method-availability check (called once per `(H, S, E, B)` rung, never in hot loops)
-function _has_eval_res_method(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}) where {H,S,E,B}
+function _has_eval_res_method(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B},
+        ::Type{WK} = Any) where {H,S,E,B,WK}
+    if H <: AbstractChordHomotopy
+        return hasmethod(homotopy_eval_t!, Tuple{Vector{E},H,Vector{E},E,E,WK})
+    end
     hasmethod(homotopy_eval!, Tuple{Vector{E},H,S,Vector{E},Float64,B})
 end
 
-function _build_scalar_vtable(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}, linear::Bool) where {H,S,E,B}
-    res_ptr = _has_eval_res_method(H, S, E, B) ? _eval_res_ptr(H, S, E, B) : C_NULL
+function _build_scalar_vtable(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}, linear::Bool,
+        ::Type{WK} = Any) where {H,S,E,B,WK}
+    res_ptr = _has_eval_res_method(H, S, E, B, WK) ? _eval_res_ptr(H, S, E, B) : C_NULL
     tptrs = linear ? _taylor_ptrs(H, S, E, B, Val(true)) : _taylor_ptrs(H, S, E, B, Val(false))
     _ScalarVTable{E,B}(_eval_jac_ptr(H, S, E, B), res_ptr, _prep_taylor_ptr(H, S, B), tptrs)
 end
 
-function _build_mixed_res_ptr(::Type{H}, ::Type{S}) where {H,S}
-    _has_eval_res_method(H, S, ComplexDF64, DDResidualBuf) ?
+function _build_mixed_res_ptr(::Type{H}, ::Type{S}, ::Type{WK} = Any) where {H,S,WK}
+    _has_eval_res_method(H, S, ComplexDF64, DDResidualBuf, WK) ?
         _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf) : C_NULL
 end
 
@@ -528,7 +533,8 @@ function _make_opaque_segment(H::HT, linear::Bool) where {HT<:AbstractSolverHomo
     ST = typeof(S)
     sref, sptr = _box_handle(S)
     ops = _make_segment_ops(HT, ST)
-    f64 = _build_scalar_vtable(HT, ST, ComplexF64, Nothing, linear)
+    wk_type = S isa ChordSegment ? typeof(S.work) : Nothing
+    f64 = _build_scalar_vtable(HT, ST, ComplexF64, Nothing, linear, wk_type)
     null3 = (C_NULL, C_NULL, C_NULL)
     OpaqueSegment(segment_endpoints(S), S, sref, sptr, S isa SegmentState, linear,
         ops, f64, null3, false, C_NULL, nothing, null3, nothing, null3)
@@ -565,33 +571,35 @@ end
 
 # Lazy rung vtable getters
 @inline _vtable(S::OpaqueSegment, ::OpaqueHomotopy, ::Nothing) = S.f64
-@noinline function _init_dd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy)::_ScalarVTable{ComplexDF64,_DDBuffer}
-    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexDF64, _DDBuffer, S.f64_taylor_is_linear)
+@noinline function _init_dd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_DDBuffer)::_ScalarVTable{ComplexDF64,_DDBuffer}
+    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexDF64, _DDBuffer,
+        S.f64_taylor_is_linear, typeof(B.aux))
     S.dd = vt
     vt
 end
-@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, ::_DDBuffer)::_ScalarVTable{ComplexDF64,_DDBuffer}
+@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, B::_DDBuffer)::_ScalarVTable{ComplexDF64,_DDBuffer}
     vt = S.dd
-    vt === nothing ? _init_dd_vtable!(S, H) : vt
+    vt === nothing ? _init_dd_vtable!(S, H, B) : vt
 end
-@noinline function _init_qd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy)::_ScalarVTable{ComplexQD,_QDBuffer}
-    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexQD, _QDBuffer, S.f64_taylor_is_linear)
+@noinline function _init_qd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD,_QDBuffer}
+    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexQD, _QDBuffer,
+        S.f64_taylor_is_linear, typeof(B.aux))
     S.qd = vt
     vt
 end
-@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, ::_QDBuffer)::_ScalarVTable{ComplexQD,_QDBuffer}
+@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD,_QDBuffer}
     vt = S.qd
-    vt === nothing ? _init_qd_vtable!(S, H) : vt
+    vt === nothing ? _init_qd_vtable!(S, H, B) : vt
 end
 
-@noinline function _init_mixed_res!(S::OpaqueSegment, H::OpaqueHomotopy)::Ptr{Cvoid}
-    ptr = _build_mixed_res_ptr(typeof(H.inner), typeof(S.inner))
+@noinline function _init_mixed_res!(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
+    ptr = _build_mixed_res_ptr(typeof(H.inner), typeof(S.inner), typeof(B.aux))
     S.mixed_res = ptr
     S.mixed_init = true
     ptr
 end
-@inline function _mixed_res_ptr(S::OpaqueSegment, H::OpaqueHomotopy)::Ptr{Cvoid}
-    S.mixed_init ? S.mixed_res : _init_mixed_res!(S, H)
+@inline function _mixed_res_ptr(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
+    S.mixed_init ? S.mixed_res : _init_mixed_res!(S, H, B)
 end
 
 @noinline function _init_taylor_full!(S::OpaqueSegment, H::OpaqueHomotopy, ::Type{E},
@@ -667,7 +675,7 @@ end
 end
 @inline function _chord_residual!(u::Vector{ComplexDF64}, H::OpaqueHomotopy, S::OpaqueSegment,
         x::Vector{ComplexDF64}, at, B::DDResidualBuf, reuse_at::Bool)
-    ptr = _mixed_res_ptr(S, H)
+    ptr = _mixed_res_ptr(S, H, B)
     ptr == C_NULL && return false
     at_val, at_start = _split_time(at)
     GC.@preserve H S u x B ccall(ptr, Cvoid,
