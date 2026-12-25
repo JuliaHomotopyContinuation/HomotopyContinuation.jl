@@ -46,13 +46,13 @@ mutable struct SolverHomotopy <: AbstractSolverHomotopy
 end
 
 SolverHomotopy(H::SolverHomotopy) = H
-@inline solver_homotopy(H::SolverHomotopy) = H
+@inline _batch_homotopy(H::SolverHomotopy) = H
 
 for (idx, (tag_sym, _, T_sym, _, _)) in enumerate(_SH_ALL)
     args = Any[i == idx ? :H : :nothing for i = 1:length(_SH_ALL)]
     @eval begin
         SolverHomotopy(H::$T_sym) = SolverHomotopy($tag_sym, $(args...))
-        @inline solver_homotopy(H::$T_sym) = SolverHomotopy(H)
+        @inline _batch_homotopy(H::$T_sym) = SolverHomotopy(H)
     end
 end
 

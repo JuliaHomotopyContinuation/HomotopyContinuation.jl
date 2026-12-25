@@ -100,7 +100,7 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
 # Only the built-in parameter homotopy keeps its double-double residual in
 # an independent buffer. A repeated time alone does not imply a repeated x.
 @inline _reuse_dd_residual(H, reuse_at, valid) =
-    valid && reuse_at && _is_solver_homotopy(H) && _is_param_homotopy(H)
+    valid && reuse_at && _is_param_homotopy(H)
 
 function newton_update!(T::Tracker, x, r, st::TrackState; reuse_at::Bool = false,
         have_dd_residual::Bool = false, float_residual::Vector{ComplexF64} = T.u)

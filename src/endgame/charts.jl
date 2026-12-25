@@ -403,11 +403,11 @@ struct ChartTemplate
     parent_templates::Any
 end
 
-mutable struct ChartBundle{H<:AbstractSolverHomotopy,T<:Tracker{H}}
+mutable struct ChartBundle{T<:Tracker}
     spec::ChartSpec
     sys::ModelKit.System
     F::ModelKit.InterpretedSystem
-    H::H
+    H::_TrackerHomotopy
     tracker::T
     cert_cache::Union{Nothing,CertifyCache}
     real_system::Bool
@@ -416,13 +416,11 @@ mutable struct ChartBundle{H<:AbstractSolverHomotopy,T<:Tracker{H}}
 end
 
 function ChartBundle(spec::ChartSpec, sys::ModelKit.System, F::ModelKit.InterpretedSystem,
-        H::AbstractSolverHomotopy, tracker::Tracker{H2}, cert_cache::Union{Nothing,CertifyCache},
+        H::AbstractSolverHomotopy, tracker::Tracker, cert_cache::Union{Nothing,CertifyCache},
         real_system::Bool, boundary_cache::Dict{Vector{Int}, BoundaryProofCache},
-        template::Union{Nothing,ChartTemplate}) where {H2<:AbstractSolverHomotopy}
+        template::Union{Nothing,ChartTemplate})
     Hs = solver_homotopy(H)
-    Hs isa H2 || throw(MethodError(ChartBundle, (spec, sys, F, H, tracker, cert_cache,
-        real_system, boundary_cache, template)))
-    ChartBundle{H2,typeof(tracker)}(spec, sys, F, Hs, tracker, cert_cache, real_system,
+    ChartBundle{typeof(tracker)}(spec, sys, F, Hs, tracker, cert_cache, real_system,
         boundary_cache, template)
 end
 
@@ -437,6 +435,13 @@ chart_homotopy(H::ParameterHomotopy, ::ChartSpec, F_chart::ModelKit.InterpretedS
     ParameterHomotopy(F_chart, H.p, H.q; path = H.path, bend = H.bend[])
 chart_homotopy(H::AbstractSolverHomotopy, spec::ChartSpec, F_chart::ModelKit.InterpretedSystem,
         ::Vector{Vector{Int}}) = chart_homotopy(H, spec, F_chart)
+@static if !WASM_BUILD
+    function chart_homotopy(H::OpaqueHomotopy, spec::ChartSpec,
+            F_chart::ModelKit.InterpretedSystem, degs::Vector{Vector{Int}})
+        Hc = chart_homotopy(H.inner, spec, F_chart, degs)
+        Hc === nothing ? nothing : solver_homotopy(Hc)
+    end
+end
 
 @inline homotopy_chart_spec(::AbstractSolverHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,

@@ -43,7 +43,7 @@ function _failure_diagnostics(H, r)
     J = Matrix{ComplexF64}(undef, m, n)
     homotopy_eval_and_jac!(u, J, H, seg, r.x, 1.0 - r.t, nothing)
     H_raw = unwrap_homotopy(H)
-    p = H_raw isa ParameterHomotopy ? (seg isa SolverSeg ? (seg.param::SegmentState).pt : seg.pt) : nothing
+    p = H_raw isa ParameterHomotopy ? (unwrap_segment(seg)::SegmentState).pt : nothing
     κ = if all(isfinite, J)
         _cond2(J)
     else

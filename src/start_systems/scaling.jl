@@ -642,6 +642,9 @@ abstract type AbstractLinearBlendHomotopy <: AbstractSolverHomotopy end
 Base.size(H::AbstractLinearBlendHomotopy) = size(H.F)
 can_reverse(::AbstractLinearBlendHomotopy) = false
 supports_complex_detours(::AbstractLinearBlendHomotopy) = true
+@inline _has_reuse_homotopy_eval(::AbstractLinearBlendHomotopy) = true
+@inline supports_extended_precision(::AbstractLinearBlendHomotopy) = true
+@inline _supports_narrow_batch(::AbstractLinearBlendHomotopy) = true
 homotopy_is_linear_t(::AbstractLinearBlendHomotopy) = true
 homotopy_param_dim(::AbstractLinearBlendHomotopy) = 0
 homotopy_lu(H::AbstractLinearBlendHomotopy, n::Integer) =
@@ -862,21 +865,21 @@ Fixed-time fiber `x ↦ H(x, r_e)` of any non-parametric `AbstractSolverHomotopy
 [`slice_system_and_params`](@ref) so boundary duplicate detection refines endpoints in
 double-double precision on the exact `c = r_e` homotopy fiber rather than `c = 0`.
 """
-struct HomotopySliceSystem{H<:AbstractSolverHomotopy,Seg}
-    H::H
+struct HomotopySliceSystem
+    H::_TrackerHomotopy
     r_e::Float64
-    seg::Seg
+    seg::_TrackerSeg
     dd_buf::DDResidualBuf
 end
 
 function HomotopySliceSystem(H::AbstractSolverHomotopy, r_e::Real)
-    H = solver_homotopy(H)
-    m, n = size(H)
-    seg = make_segment(H)
-    set_segment!(seg, H, 1.0, 0.0)
-    set_remaining!(seg, H, Float64(r_e))
-    ddb = DDResidualBuf(H, m, n)
-    HomotopySliceSystem(H, Float64(r_e), seg, ddb)
+    Hs = solver_homotopy(H)
+    m, n = size(Hs)
+    seg = make_segment(Hs)
+    set_segment!(seg, Hs, 1.0, 0.0)
+    set_remaining!(seg, Hs, Float64(r_e))
+    ddb = DDResidualBuf(Hs, m, n)
+    HomotopySliceSystem(Hs, Float64(r_e), seg, ddb)
 end
 
 Base.size(S::HomotopySliceSystem) = size(S.H)

@@ -820,12 +820,13 @@ end
 
 function _boundary_start!(E::Endgame, r::TrackerResult)
     B, T, H = E.tracker, E.confirm, E.homotopy
+    H_raw = unwrap_homotopy(H)
     c = E.options.boundary
     # A chord solve can leave the Jacobian at an earlier iterate.
     # The DD residual buffer records the input to the last full Newton step.
     _can_resume_finish(E.options) && E.options.max_total_cost > 0 && 0 < c < 1 &&
-        H isa SolverHomotopy && H === B.homotopy === T.homotopy &&
-        (H.tag == SH_PARAM || H.tag in (SH_INTR, SH_EXTR, SH_PROJ)) &&
+        H === B.homotopy === T.homotopy &&
+        (H_raw isa ParameterHomotopy || H_raw isa AbstractSubspaceHomotopy) &&
         B.current === r && is_success(r) && r.x_ext === nothing &&
         segment_endpoints(B.seg) == (1, c) && r.accuracy <= B.options.newton_tol &&
         B.rung[] == F64_DD_RESIDUAL && B.options.final_newton > 0 &&
@@ -836,11 +837,14 @@ function _boundary_start!(E::Endgame, r::TrackerResult)
     buf !== nothing && all(i -> isequal(ComplexF64(buf.x[i]), r.x[i]), eachindex(r.x)) ||
         return :compute
     set_segment!(T.seg, H, c, 0.0)
-    if H.tag == SH_PARAM
+    if H_raw isa ParameterHomotopy
         set_remaining!(T.seg, H, 1.0)
-        isequal(T.seg.param.pt, B.seg.param.pt) || return :compute
+        isequal((unwrap_segment(T.seg)::SegmentState).pt,
+                (unwrap_segment(B.seg)::SegmentState).pt) || return :compute
     else
-        isequal(T.seg.chord.c, B.seg.chord.c) && isequal(T.seg.chord.omc, B.seg.chord.omc) ||
+        st_c = unwrap_segment(T.seg)::ChordSegment
+        sb_c = unwrap_segment(B.seg)::ChordSegment
+        isequal(st_c.c, sb_c.c) && isequal(st_c.omc, sb_c.omc) ||
             return :compute
     end
     # Keep the new segment independent. A paused finish needs its own

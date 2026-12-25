@@ -20,9 +20,9 @@ const BATCH_MIN_PATHS = 2
 # Custom homotopies can have external hooks that assume eight lanes.
 @inline _batch_width(n::Int) = n >= 8 ? 8 : n >= 4 ? 4 : 2
 @inline _batch_width(H, n::Int) =
-    n >= BATCH_W || !_is_solver_homotopy(solver_homotopy(H)) ? BATCH_W : _batch_width(n)
+    n >= BATCH_W || !_supports_narrow_batch(H) ? BATCH_W : _batch_width(n)
 @inline _batch_group(H, n::Int) = n >= BATCH_W ||
-    (n >= BATCH_MIN_PATHS && _is_solver_homotopy(solver_homotopy(H)))
+    (n >= BATCH_MIN_PATHS && _supports_narrow_batch(H))
 
 const BATCH_MAX_DENSE_N = 56
 const BATCH_MAX_BLOCK_SCHUR_G = 80
@@ -212,6 +212,9 @@ end
     extract_lane!(slot.split::SplitLU, lu, w)
 
 init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
+@static if !WASM_BUILD
+    init_batch_homotopy!(W::BatchWorkspace, ::OpaqueHomotopy) = init_batch_homotopy!(W, W.homotopy)
+end
 
 BatchWorkspace(H::AbstractSolverHomotopy) = BatchWorkspace(H, Val(BATCH_W))
 
@@ -220,7 +223,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
     pool = N == BATCH_W ? BATCH_POOL : 2N - 1
-    H = solver_homotopy(H)
+    H = _batch_homotopy(unwrap_homotopy(H))
     F_int = batch_eval_target(H)
     F_int === nothing &&
         throw(ArgumentError("homotopy $(typeof(H)) does not support batch tracking"))

@@ -13,10 +13,12 @@
 abstract type AbstractSolverHomotopy end
 Base.size(H::AbstractSolverHomotopy, d::Integer) = size(H)[d]
 
-# Unified built-in homotopy wrapper hooks (specialized in `solver_homotopy.jl` after all
-# built-in homotopy types are defined; custom user subtypes pass through untouched).
-@inline solver_homotopy(H::AbstractSolverHomotopy) = H
+# Unified built-in homotopy wrapper hooks (specialized in `vtable.jl` for native Julia and
+# direct pass-through for `WASM_BUILD`).
+function solver_homotopy end
 @inline unwrap_homotopy(H::AbstractSolverHomotopy) = H
+@inline unwrap_segment(S) = S
+@inline _batch_homotopy(H::AbstractSolverHomotopy) = H
 @inline _is_param_homotopy(::AbstractSolverHomotopy) = false
 _can_probe(::AbstractSolverHomotopy) = false
 # The solver can retain partial groups on a packed backend until the queue is empty.
@@ -25,6 +27,9 @@ _can_probe(::AbstractSolverHomotopy) = false
 @inline _is_curved_param(::AbstractSolverHomotopy) = false
 @inline _is_solver_homotopy(::AbstractSolverHomotopy) = false
 @inline _has_reuse_homotopy_eval(::AbstractSolverHomotopy) = false
+@inline supports_extended_precision(::AbstractSolverHomotopy) = false
+@inline _noise_level(::AbstractSolverHomotopy) = 1e-12
+@inline _supports_narrow_batch(::AbstractSolverHomotopy) = false
 
 # Lifecycle & concurrency
 # Each thread uses its own copy. A custom type can define a cheaper copy, or set

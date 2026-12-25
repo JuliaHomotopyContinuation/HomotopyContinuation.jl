@@ -261,8 +261,8 @@ EndgameResult(kind, x, winding, accuracy, cond, radius, steps, confirmation) =
 Endgame state for the homotopy `H` (trackers for the endgame segments and the finish
 attempt, the projective patch). `starts` sets the problem scale (see [`set_scale!`](@ref)).
 """
-mutable struct Endgame{H<:AbstractSolverHomotopy,T<:Tracker{H}}
-    homotopy::H
+mutable struct Endgame{T<:Tracker}
+    homotopy::_TrackerHomotopy
     options::EndgameOptions
     tracker::T # to the boundary
     finish::T  # finish attempt, max_steps = finish_budget

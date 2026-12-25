@@ -170,21 +170,54 @@ module _HomotopyProtocolTest
         ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, (W.t8[], W.dt8[]); incremental)
         nothing
     end
+
+    # isbitstype custom homotopy + GC stress test (proves Ref/Ptr ABI + GC.@preserve safety)
+    struct IsBitsLinearQuad <: HomotopyContinuation.AbstractSolverHomotopy
+        target::Float64
+        trigger_gc::Bool
+    end
+    Base.size(::IsBitsLinearQuad) = (1, 1)
+    HomotopyContinuation.make_segment(::IsBitsLinearQuad) = HomotopyContinuation.make_chord_segment()
+    function HomotopyContinuation.homotopy_eval!(u::Vector{E}, H::IsBitsLinearQuad,
+            S::HomotopyContinuation.ChordSegment, x::Vector{E}, at, B) where {E}
+        c, omc, _ = HomotopyContinuation._chord_c_omc_dc(E, S, at)
+        u[1] = x[1]^2 - (c + omc * convert(E, H.target))
+        nothing
+    end
+    function HomotopyContinuation.homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E},
+            H::IsBitsLinearQuad, S::HomotopyContinuation.ChordSegment, x::Vector{E}, at, B) where {E}
+        H.trigger_gc && GC.gc(false)
+        HomotopyContinuation.homotopy_eval!(u, H, S, x, at, B)
+        U[1, 1] = 2 * x[1]
+        nothing
+    end
+    HomotopyContinuation.homotopy_prepare_taylor!(::IsBitsLinearQuad,
+            ::HomotopyContinuation.ChordSegment, at, B) = nothing
+    function HomotopyContinuation.homotopy_taylor!(u::Vector{E}, ::Val{K}, H::IsBitsLinearQuad,
+            S::HomotopyContinuation.ChordSegment, tx, at, B; incremental = false) where {E,K}
+        _, _, dc = HomotopyContinuation._chord_c_omc_dc(E, S, at)
+        u[1] = K == 1 ? -(convert(E, 1.0 - H.target)) * dc :
+               K == 2 ? tx[1, 2]^2 : 2 * tx[1, 2] * tx[1, 3]
+        nothing
+    end
 end
 
-@testset "Shared scalar tracker for custom homotopies" begin
+@testset "OpaqueHomotopy native @cfunction vtable & shared scalar tracker" begin
     @var x p
     custom = _HomotopyProtocolTest.make_general_homotopy(System([x^2-4], [x]), System([x^2-1], [x]))
     G = ParameterHomotopy(System([x^2-p], [x], [p]), [1], [4]; path = :geometric)
-    T = Tracker(HomotopyContinuation.AnonymousHomotopy(custom))
-    V = Tracker(HomotopyContinuation.AnonymousHomotopy(G))
+    T = Tracker(custom)
+    V = Tracker(G)
+    @test HomotopyContinuation.AnonymousHomotopy === HomotopyContinuation.OpaqueHomotopy
+    @test T.homotopy isa HomotopyContinuation.OpaqueHomotopy
     @test typeof(T) === typeof(V)
     @test typeof(T.seg.inner) !== typeof(V.seg.inner)
-    @test !HomotopyContinuation.can_batch_track(T)
+    @test HomotopyContinuation.can_batch_track(T)
     @test HomotopyContinuation.worker_homotopy(T.homotopy).inner.H_int !== custom.H_int
 
     function callback_pass(T, u, U, x, tx, at, buf)
         H, S = T.homotopy, T.seg
+        HomotopyContinuation.set_remaining!(S, H, at)
         HomotopyContinuation.homotopy_eval_and_jac!(u, U, H, S, x, at, buf)
         HomotopyContinuation.homotopy_prepare_taylor!(H, S, at, buf)
         HomotopyContinuation.homotopy_taylor!(u, Val(1), H, S, tx, at, buf)
@@ -199,24 +232,50 @@ end
         HomotopyContinuation.homotopy_eval!(D.u, A.homotopy, A.seg, D.x, 0.2, D)
         @test (@allocated HomotopyContinuation.homotopy_eval!(D.u, A.homotopy, A.seg, D.x, 0.2, D)) == 0
     end
-    for A in (T, V)
+    for (idx, A) in enumerate((T, V))
         start = ComplexF64[1]
         r = track(A, start)
-        raw = track(Tracker(A.homotopy.inner), start)
         @test is_success(r) && solution(r) ≈ ComplexF64[2]
-        @test solution(r) ≈ solution(raw)
         @test track(A, solution(r), 0, 1).solution ≈ start
-        # The custom type has no residual-only Float64 method.
-        @test !HomotopyContinuation._chord_residual!(A.u, A.homotopy, A.seg, start, 0.25, nothing, false)
+        # Custom GeneralInterpretedHomotopy omits Float64 residual; ParameterHomotopy implements it.
+        has_res = HomotopyContinuation._chord_residual!(A.u, A.homotopy, A.seg, start, 0.25, nothing, false)
+        @test has_res == (idx == 2)
+        is_lin = HomotopyContinuation.homotopy_is_linear_t(A.homotopy)
         for at in (0.25, HomotopyContinuation.StartTime(1e-20))
-            check_calls(A, A, start, A.homotopy.linear ? A.tx1 : A.tx, at, nothing)
+            check_calls(A, A, start, is_lin ? A.tx1 : A.tx, at, nothing)
             for B in (HomotopyContinuation.dd_buffer(A), HomotopyContinuation.qd_buffer(A))
                 B.x .= start
-                check_calls(A, B, B.x, A.homotopy.linear ? B.tx1 : B.tx, at, B)
+                check_calls(A, B, B.x, is_lin ? B.tx1 : B.tx, at, B)
             end
         end
         check_mixed(A)
     end
+
+    # isbitstype custom homotopy + GC stress test (proves Ref/Ptr ABI + GC.@preserve safety)
+    @test isbitstype(_HomotopyProtocolTest.IsBitsLinearQuad)
+    T_bits = Tracker(_HomotopyProtocolTest.IsBitsLinearQuad(9.0, false))
+    @test typeof(T_bits) === typeof(T)
+    r_bits = track(T_bits, ComplexF64[1.0])
+    @test is_success(r_bits) && solution(r_bits)[1] ≈ 3.0
+    check_calls(T_bits, T_bits, ComplexF64[1.0], T_bits.tx1, 0.5, nothing)
+
+    T_gc = Tracker(_HomotopyProtocolTest.IsBitsLinearQuad(9.0, true))
+    r_gc = track(T_gc, ComplexF64[1.0])
+    @test is_success(r_gc) && solution(r_gc)[1] ≈ 3.0
+
+    # Dynamic bend[] toggling on ParameterHomotopy(..., path = :arc)
+    H_arc = ParameterHomotopy(System([x^2 - p], [x], [p]), [1], [4]; path = :arc, bend = 0.0)
+    T_arc = Tracker(H_arc)
+    @test HomotopyContinuation.homotopy_is_linear_t(T_arc.homotopy)
+    @test is_success(track(T_arc, ComplexF64[1.0]))
+    H_arc.bend[] = 0.25
+    @test !HomotopyContinuation.homotopy_is_linear_t(T_arc.homotopy)
+    r_arc = track(T_arc, ComplexF64[1.0])
+    @test is_success(r_arc) && solution(r_arc)[1] ≈ 2.0
+    check_calls(T_arc, T_arc, ComplexF64[1.0], T_arc.tx, 0.5, nothing)
+    H_arc.bend[] = 0.0
+    @test HomotopyContinuation.homotopy_is_linear_t(T_arc.homotopy)
+    check_calls(T_arc, T_arc, ComplexF64[1.0], T_arc.tx1, 0.5, nothing)
 end
 
 @testset "Float64 chord corrections" begin
@@ -306,22 +365,28 @@ end
         end
 
         # Zero-allocation Tracker inner step verification on GeneralInterpretedHomotopy
+        # (measured inside a compiled helper so `@allocated` does not define fresh top-level
+        # closure types between warmup and measurement, which would bump Julia's world age).
         T = Tracker(H)
         HomotopyContinuation.set_scale!(T, starts)
         st = HomotopyContinuation.TrackState(copy(starts[1]), 0.05)
         HomotopyContinuation.set_segment!(T.seg, H, 1.0, 0.0)
-        T.rung[] = HomotopyContinuation.F64
-        HomotopyContinuation.newton_update!(T, st.x, 1.0, st)
-        HomotopyContinuation.taylor_coefficients!(T, st.x, 1.0, st)
-        @test (@allocated HomotopyContinuation.newton_update!(T, st.x, 0.9, st)) == 0
-        @test (@allocated HomotopyContinuation.taylor_coefficients!(T, st.x, 0.9, st)) == 0
-        T.rung[] = HomotopyContinuation.DOUBLE_DOUBLE
         D = HomotopyContinuation.dd_buffer(T)
         D.x .= HomotopyContinuation.ComplexDF64.(starts[1])
-        HomotopyContinuation.extended_newton_update!(T, D, D.x, 1.0, st)
-        HomotopyContinuation.taylor_coefficients!(T, D.x, 1.0, st)
-        @test (@allocated HomotopyContinuation.extended_newton_update!(T, D, D.x, 0.9, st)) == 0
-        @test (@allocated HomotopyContinuation.taylor_coefficients!(T, D.x, 0.9, st)) == 0
+        function _tracker_step_allocs(T, D, st)
+            T.rung[] = HomotopyContinuation.F64
+            HomotopyContinuation.newton_update!(T, st.x, 1.0, st)
+            HomotopyContinuation.taylor_coefficients!(T, st.x, 1.0, st)
+            a1 = @allocated HomotopyContinuation.newton_update!(T, st.x, 0.9, st)
+            a2 = @allocated HomotopyContinuation.taylor_coefficients!(T, st.x, 0.9, st)
+            T.rung[] = HomotopyContinuation.DOUBLE_DOUBLE
+            HomotopyContinuation.extended_newton_update!(T, D, D.x, 1.0, st)
+            HomotopyContinuation.taylor_coefficients!(T, D.x, 1.0, st)
+            a3 = @allocated HomotopyContinuation.extended_newton_update!(T, D, D.x, 0.9, st)
+            a4 = @allocated HomotopyContinuation.taylor_coefficients!(T, D.x, 0.9, st)
+            (a1, a2, a3, a4)
+        end
+        @test _tracker_step_allocs(T, D, st) == (0, 0, 0, 0)
     end
 
     @testset "Projective charts (certified infinity + large finite root)" begin

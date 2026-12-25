@@ -7,6 +7,9 @@ _start_data(H::MultiHomogeneousHomotopy) =
 _start_data(H::CoefficientHomotopy) =
     (:coefficient, _checkpoint_hash(H.F.system), _checkpoint_hash(H.G.system))
 _start_data(H::SolverHomotopy) = _start_data(unwrap_homotopy(H))
+@static if !WASM_BUILD
+    _start_data(H::OpaqueHomotopy) = _start_data(unwrap_homotopy(H))
+end
 
 function _checkpoint_first_pass!(run!, batches, H, records, starts, options, scale, r_e, forcing)
     signature = _checkpoint_hash((_start_data(H), options, scale, r_e, forcing))

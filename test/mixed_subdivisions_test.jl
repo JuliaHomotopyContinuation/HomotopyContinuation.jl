@@ -64,7 +64,8 @@ end
     @var x y
     F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
     H, _ = polyhedral_start_system(F; seed = 3)
-    @test HomotopyContinuation.solver_homotopy(H) === H
+    @test HomotopyContinuation.solver_homotopy(H) isa HomotopyContinuation.OpaqueHomotopy
+    @test HomotopyContinuation.unwrap_homotopy(HomotopyContinuation.solver_homotopy(H)) === H
     @test HomotopyContinuation._has_reuse_homotopy_eval(H)
     # SIMD batch kernels on ToricHomotopy must allocate 0 bytes after init.
     let W = HomotopyContinuation.BatchWorkspace(H, Val(8))
