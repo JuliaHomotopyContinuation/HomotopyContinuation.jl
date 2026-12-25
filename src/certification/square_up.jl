@@ -39,6 +39,7 @@ ModelKit.taylor!(u, ::Val{K}, S::SquaredSystem, tx, tp = nothing; kwargs...) whe
 solver_lu(S::SquaredSystem, n::Integer) = solver_lu(S.squared, n)
 solver_lu(S::SquaredSystem, m::Integer, n::Integer) = solver_lu(S.squared, m, n)
 certifiable(S::SquaredSystem) = S.squared
+symbolic_system(S::SquaredSystem) = S.squared.system
 
 function Base.show(io::IO, S::SquaredSystem)
     m, n = size(S.original)

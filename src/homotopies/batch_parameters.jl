@@ -36,9 +36,11 @@ function can_batch_track(H::ParameterHomotopy, options::TrackerOptions)
     if m > n
         return n ≤ BATCH_MAX_DENSE_N && m ≤ BATCH_MAX_OVERDET_M
     end
-    if n ≤ BATCH_MAX_DENSE_N || schur_layout(F_int) !== nothing
+    if n ≤ BATCH_MAX_DENSE_N
         return true
     end
+    F_int isa ModelKit.InterpretedSystem || return false
+    schur_layout(F_int) !== nothing && return true
     bsl = block_schur_layout(F_int)
     bsl !== nothing && length(bsl.globals) ≤ BATCH_MAX_BLOCK_SCHUR_G && return true
     crl = const_row_layout(F_int)
@@ -366,6 +368,15 @@ end
             ModelKit.taylor!(W.u8, Val(2), F_sys, W.tx2, W.tp_arc; incremental)
         else
             ModelKit.taylor!(W.u8, Val(3), F_sys, W.tx3, W.tp_arc; incremental)
+        end
+    elseif !WASM_BUILD && W.F_int isa OpaqueSystem
+        F_op = W.F_int::OpaqueSystem
+        if K == 1
+            ModelKit.taylor!(W.u8, Val(1), F_op, W.tx1, W.tp_arc; incremental)
+        elseif K == 2
+            ModelKit.taylor!(W.u8, Val(2), F_op, W.tx2, W.tp_arc; incremental)
+        else
+            ModelKit.taylor!(W.u8, Val(3), F_op, W.tx3, W.tp_arc; incremental)
         end
     else
         F_ev = W.F_int

@@ -213,6 +213,10 @@ function batch_eval_and_jac! end
 function batch_taylor! end
 function _pack_geo_taylor_from_p8! end
 
+@inline _supports_custom_batch(H::AbstractHomotopy) = _has_chord_kernel(H)
+@inline make_batch_work(::Type{E}, H::AbstractHomotopy) where {E} = make_homotopy_work(E, H)
+function batch_eval_values! end
+
 # Default scalar F64 bridges for `AbstractHomotopy` subtypes implementing the generic-`E`
 # `(c, omc, dc)` chord kernels (`homotopy_eval_and_jac_t!`, optional `homotopy_eval_t!`,
 # `homotopy_taylor_t!`). Low-level homotopies using custom segments or overriding
