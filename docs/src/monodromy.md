@@ -9,6 +9,11 @@ Make sure to check out our
 [monodromy guide](https://www.juliahomotopycontinuation.org/guides/monodromy/)
 for a more in depth introduction into this method.
 
+For a projective result `M`, `real_solutions(M)` returns one real
+representative for each numerically real point. It divides each group
+of homogeneous coordinates by a coordinate of largest magnitude.
+Use `certify(M)` to check the roots on the chart used by monodromy.
+
 ```@docs
 monodromy_solve
 MonodromyOptions

@@ -77,3 +77,36 @@ end
     U = intersect_hypersurface(L, (x^2-1)/(x-1))
     @test only(only(U.sets).points) ≈ [-1,0]
 end
+@testset "Real projective points in monodromy and certification" begin
+    @var x y u v p
+    F = System([x^2 - p*y^2], [x, y], [p])
+    opts = (; seed = 13, workers = 1, show_progress = false)
+    for (a, z, count_real) in ((1.0, 1.0, 2), (-1.0, im, 0))
+        # Complex scalings must not change the reality of a direction.
+        starts = [[im*z, im], [-2im*z, 2im]]
+        M = monodromy_solve(F, starts, [a]; target_solutions_count = 2, opts...)
+        @test all(r -> r.projective_groups == [[1, 2]], results(M))
+        @test nreal(M) == count(is_real, results(M)) == length(real_solutions(M)) == count_real
+        if a == 1
+            @test sort([x / y for (x,y) in real_solutions(M)]) ≈ [-1, 1]
+        end
+        R = solve(F; target_parameters = [a], opts...)
+        it = solve(F; target_parameters = [a], iterator_only = true, opts...)
+        for C in (certify(F, starts, [a]), certify(M), certify(F, M), R.certification,
+                  certify(F, it; batch_size = 1), certify(F, it; summary = true, batch_size = 1))
+            @test ncertified(C) == ndistinct_certified(C) == 2
+            @test nreal_certified(C) == count_real
+            @test ncomplex_certified(C) == 2 - count_real
+        end
+    end
+    G = System([x^2 - y^2, u - v]; variable_groups = [[x,y], [u,v]])
+    it = solve(G; iterator_only = true, opts...)
+    @test nreal_certified(certify(G, it; batch_size = 1)) == 2
+    @test nreal_certified(certify(G, [[im, im, 1-im, 1-im], [1,-1,im,im]])) == 2
+    # The groups can also be supplied to solve instead of the system.
+    H = System([x^2 - y^2, u - v], [x, y, u, v])
+    for iterator_only in (true, false)
+        R = solve(H; variable_groups = [[x,y], [u,v]], iterator_only, opts...)
+        @test nreal_certified(certify(H, R; batch_size = 1)) == 2
+    end
+end

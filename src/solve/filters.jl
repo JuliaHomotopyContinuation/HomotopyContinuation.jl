@@ -273,8 +273,10 @@ function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rt
         only_singular, only_nonsingular, kwargs...)
 end
 function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
-    [real.(x) for x in solutions(R) if _real_point(x, tol, rtol)]
+    [_real_representative(r) for r in results(R) if is_real(r; tol, rtol)]
 end
+nreal(R::MonodromyResult; kwargs...) = count(r -> is_real(r; kwargs...), results(R))
+
 """
     nreal(R; atol = 1e-6, rtol = 0.0, options...)
 
@@ -294,8 +296,11 @@ certify(F::InterpretedSystem, r::PathResult, p = nothing; kwargs...) =
 function certify(F::InterpretedSystem, records::AbstractVector{PathResult}, p = nothing; kwargs...)
     all(is_finite, records) || throw(ArgumentError("only finite endpoints can be certified"))
     points = [isnothing(r.x_ext) ? r.x : r.x_ext for r in records]
-    projective = size(F, 1) < size(F, 2) || any(r -> !isnothing(r.projective_groups), records)
-    _certify_inputs(F, points, p; projective, kwargs...)
+    groups = isempty(records) ? nothing : first(records).projective_groups
+    all(r -> r.projective_groups == groups, records) ||
+        throw(ArgumentError("inconsistent projective variable groups"))
+    projective = size(F, 1) < size(F, 2) || !isnothing(groups)
+    _certify_inputs(F, points, p; projective, variable_groups = groups, kwargs...)
 end
 
 export seed, trace

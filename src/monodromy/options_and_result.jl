@@ -517,7 +517,10 @@ function _monodromy_options(system, mode::Symbol;
     # A start or a target can describe the full fiber. Component searches
     # must opt out. Reflection itself supplies no loop permutation.
     if isnothing(conjugation)
-        conjugation = automatic && mode !== :slice && _arc_mesh(graph) &&
+        # For an unseeded projective family, keep a generic complex base.
+        # A forced real node can make a later real parameter path singular.
+        projective_search = mode === :unseeded && size(system, 1) < size(system, 2)
+        conjugation = automatic && mode !== :slice && !projective_search && _arc_mesh(graph) &&
             isnothing(sym) && isnothing(comparison) &&
             isnothing(parameter_sampler) && !record_permutations &&
             is_real_cert_system(certifiable(system), nothing)

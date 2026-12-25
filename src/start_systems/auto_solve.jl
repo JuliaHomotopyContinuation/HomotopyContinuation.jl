@@ -421,7 +421,10 @@ Base.@nospecializeinfer @noinline function _projective_patch_system(@nospecializ
     end
     projective === :auto && n <= length(groups) && return (F, 0, nothing)
     m + length(groups) >= n || _throw_underdetermined(m + length(groups), n)
-    chart = _homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0))
+    # A real patch commutes with complex conjugation. A nonreal representative
+    # on this chart proves that the projective point is nonreal.
+    chart = _homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0);
+        coefficient_type = Float64)
     patched = ModelKit.System([chart.rows; chart.patches], chart.vars, sys.parameters;
         variable_groups = sys.variable_groups)
     (patched, length(chart.patches), groups)

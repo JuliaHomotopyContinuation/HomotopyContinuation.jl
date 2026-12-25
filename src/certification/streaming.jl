@@ -164,7 +164,7 @@ end
 
 Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
         level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
-        show_progress::Bool, @nospecialize(cache), refine_solution::Bool)
+        show_progress::Bool, @nospecialize(cache), refine_solution::Bool, @nospecialize(chart = nothing))
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     workers > 0 && batch_size > 0 || throw(ArgumentError("workers and batch_size must be positive"))
     if length(F.system.parameters) != (isnothing(p) ? 0 : length(p))
@@ -183,10 +183,10 @@ Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F)
         return mktemp() do _, io
             store = _RootStore(io, size(F, 2), batch_size, Int64[], SolutionCertificate[])
             d = DistinctCertifiedSolutions(F, p, store, _RootIndex(size(F, 2)), Int[], 0, 0, false)
-            _certify_batches(xs, p, caches, options, batch_size, d, show_progress)
+            _certify_batches(xs, p, caches, options, batch_size, d, show_progress, chart)
         end
     end
-    _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress)
+    _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress, chart)
 end
 
 # Keep one producer for ResultIterator. Its solver owns mutable workspaces.
@@ -196,7 +196,7 @@ _cert_candidates(xs) = xs
 
 Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @nospecialize(p),
         @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
-        show_progress::Bool)
+        show_progress::Bool, @nospecialize(chart))
     cs = SolutionCertificate[]
     real_ids, nonreal_ids = BitSet(), BitSet()
     ncert = nreal_cert = nnonreal_cert = nfailed = 0
@@ -250,11 +250,13 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
                 spilled = length(d.roots.offsets), file_bytes = position(d.roots.io)))...)
         _progress(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
     end
+    # Normalize on the producer. Keep iterator order, skipped paths and memory bounds.
+    candidate(x) = isnothing(chart) ? x : _normalize_start(chart, x)
     if xs isa ResultIterator
         for r in xs
             seen += 1
             if is_nonsingular(r)
-                push!(points, isnothing(r.x_ext) ? r.x : r.x_ext)
+                push!(points, candidate(isnothing(r.x_ext) ? r.x : r.x_ext))
                 length(points) == batch_size && flush_batch!()
             elseif show_progress && seen % batch_size == 0
                 report()
@@ -265,7 +267,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
     else
         for x in xs
             seen += 1
-            push!(points, x)
+            push!(points, candidate(x))
             length(points) == batch_size && flush_batch!()
         end
         flush_batch!()

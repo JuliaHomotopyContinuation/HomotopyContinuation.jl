@@ -281,7 +281,7 @@ function _projective_chart(F, groups, seed)
     _homogeneous_chart(_geometry_system(F), groups, seed)
 end
 
-function _homogeneous_chart(sys, groups, seed)
+function _homogeneous_chart(sys, groups, seed; coefficient_type = ComplexF64)
     vars = variables(sys)
     blocks = isnothing(groups) ? [vars] : [collect(Variable, g) for g in groups]
     flat = reduce(vcat, blocks; init = Variable[])
@@ -292,7 +292,7 @@ function _homogeneous_chart(sys, groups, seed)
         throw(ArgumentError("expected multihomogeneous equations"))
     # Other random choices use the same seed: keep the chart independent of them.
     rng = Random.Xoshiro(seed ⊻ 0x9b05688c2b3e6c1f)
-    linear(g) = sum(randn(rng, ComplexF64)*x for x in g)
+    linear(g) = sum(randn(rng, coefficient_type)*x for x in g)
     patches = [linear(g) - 1 for g in blocks]
     (; vars, blocks, rows, patches, linear, rng)
 end

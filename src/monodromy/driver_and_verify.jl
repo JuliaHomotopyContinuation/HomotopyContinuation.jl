@@ -625,27 +625,20 @@ Base.@nospecializeinfer function _monodromy_projective_input(@nospecialize(F),
         @nospecialize(starts), @nospecialize(opts::MonodromyOptions), @nospecialize(projective))
     projective === :auto || projective isa Bool ||
         throw(ArgumentError("projective must be true, false or :auto"))
-    projective === false && return F, starts, opts
-    F isa _StartSystemInput || F isa ModelKit.InterpretedSystem || return F, starts, opts
+    projective === false && return F, starts, opts, nothing
+    F isa _StartSystemInput || F isa ModelKit.InterpretedSystem || return F, starts, opts, nothing
     sys = _unwrap_modelkit_system(F)
-    if !(nvariables(sys) > 1 && ModelKit.is_polynomial(sys) && is_homogeneous(sys))
-        projective === true && throw(ArgumentError("expected homogeneous polynomial equations"))
-        return F, starts, opts
-    end
-    chart = _homogeneous_chart(sys, ModelKit.variable_groups(sys), opts.seed)
-    patched = System([chart.rows; chart.patches], sys.variables, sys.parameters;
-        variable_groups = sys.variable_groups)
+    patched, _, groups = _projective_patch_info(sys, nothing, opts.seed, projective)
+    isnothing(groups) && return F, starts, opts, nothing
     scaling = _chart_scaling(sys, patched)
     isnothing(starts) || (starts = _chart_starts(scaling, starts))
-    # The chart has complex coefficients, so conjugate points do not lie on it.
-    opts = _replace_options(opts; conjugation = false)
     S = opts.symmetry
     if !isnothing(S)
         generators = [_ChartSymmetryAction(S.generators[j], S.is_param_dependent[j], scaling)
             for j in eachindex(S.generators)]
         opts = _replace_options(opts; symmetry = SymmetryGroup(generators...; max_orbit = S.max_orbit))
     end
-    _to_monodromy_system(patched), starts, opts
+    _to_monodromy_system(patched), starts, opts, groups
 end
 _replace_options(opts::MonodromyOptions; changes...) = MonodromyOptions(
     (get(changes, name, getfield(opts, name)) for name in fieldnames(MonodromyOptions))...)
@@ -738,15 +731,20 @@ Base.@nospecializeinfer function monodromy_solve(
     progress = _progress_option(progress, show_progress)
     slice = dim !== nothing || codim !== nothing
     F_in, opts = _monodromy_input(F, slice ? :slice : :unseeded; kwargs...)
+    groups = nothing
     if slice
         F_in = _projective_system(F_in, projective, opts.seed)
-        _is_charted(F_in) && !isnothing(codim) && (codim += 1)
+        if _is_charted(F_in)
+            groups = [collect(1:nvariables(F_in))]
+            isnothing(codim) || (codim += 1)
+        end
         projective = false
     else
-        F_in, _, opts = _monodromy_projective_input(F_in, nothing, opts, projective)
+        F_in, _, opts, groups = _monodromy_projective_input(F_in, nothing, opts, projective)
     end
-    _monodromy_solve_entry(F_in, nothing, nothing, opts, progress, slice, dim, codim,
+    R = _monodromy_solve_entry(F_in, nothing, nothing, opts, progress, slice, dim, codim,
         intrinsic, projective)
+    _with_projective_groups(R, groups)
 end
 
 Base.@nospecializeinfer function monodromy_solve(@nospecialize(F), x₀::AbstractVector{<:Number},
@@ -761,8 +759,17 @@ Base.@nospecializeinfer function monodromy_solve(@nospecialize(F),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing), kwargs...)
     progress = _progress_option(progress, show_progress)
     F_in, opts = _monodromy_input(F; kwargs...)
-    F_in, starts, opts = _monodromy_projective_input(F_in, starts, opts, projective)
-    _monodromy_solve_entry(F_in, starts, p₀, opts, progress, false, nothing, nothing, :auto, :auto)
+    F_in, starts, opts, groups = _monodromy_projective_input(F_in, starts, opts, projective)
+    R = _monodromy_solve_entry(F_in, starts, p₀, opts, progress, false, nothing, nothing, :auto, :auto)
+    _with_projective_groups(R, groups)
+end
+
+function _with_projective_groups(R::MonodromyResult, groups)
+    isnothing(groups) && return R
+    for r in results(R)
+        r.projective_groups = groups
+    end
+    R
 end
 
 ##########################################################################

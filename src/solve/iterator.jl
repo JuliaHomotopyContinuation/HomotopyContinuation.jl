@@ -312,7 +312,9 @@ function certify(F::InterpretedSystem, it::ResultIterator, p = nothing;
     if isnothing(p) && !haskey(kwargs, :target_parameters) && nparameters(F) > 0
         p = it.target_parameters
     end
-    C = _certify_inputs(F, it, p; batch_size, default_workers = it.solver.workers, kwargs...)
+    projective = size(F, 1) < size(F, 2) || !isnothing(it.projective_groups)
+    C = _certify_inputs(F, it, p; projective, variable_groups = it.projective_groups,
+        batch_size, default_workers = it.solver.workers, kwargs...)
     C isa CertificationSummary && return C
     IteratorCertificationResult(C, length(start_solutions(it)), length(it))
 end

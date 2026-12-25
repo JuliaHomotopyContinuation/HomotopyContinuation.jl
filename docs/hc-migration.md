@@ -44,12 +44,21 @@ directions = System([x^2 - y^2], [x, y])
 R = solve(directions; seed = UInt32(17), show_progress = false)
 ratios = [q[1] / q[2] for q in solutions(R)]
 @assert sort(ratios; by = real) ≈ [-1, 1]
+@assert nreal(R) == 2
+@assert nreal_certified(certify(directions, R; show_progress = false)) == 2
 
 origin = System([x, y], [x, y])
 @assert nresults(solve(origin; show_progress = false)) == 0
 A = solve(origin; projective = false, show_progress = false)
 @assert maximum(abs, only(solutions(A))) < 1e-10
 ```
+
+For isolated projective roots, `solve`, `monodromy_solve` and `certify`
+use a random linear equation with real coefficients to fix the scale
+of each group. This preserves real directions. Two calls can use different
+scales. Compare ratios within each group, or normalize both points before
+you compare coordinates. A numerical test with `is_real` uses a tolerance.
+Use `nreal_certified` to count only the roots with a proof of reality.
 
 ### Dimensions and witness sets
 

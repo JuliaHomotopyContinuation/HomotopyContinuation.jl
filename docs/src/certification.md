@@ -6,6 +6,14 @@ See the following article for details of the method.
 Breiding, P., Rose, K. and Timme, S. "Certifying zeros of polynomial systems using interval arithmetic." arXiv:2011.05000
 
 ## Certify
+
+For projective solutions, the certificate describes a representative on
+an affine chart. The normalization equation has real coefficients in each
+group of homogeneous variables. Thus a real projective point has real
+coordinates on this chart, even if the input uses a complex scale.
+For a result iterator, the producer normalizes each candidate before it
+passes the batch to the certification workers.
+
 ```@docs
 certify
 ```

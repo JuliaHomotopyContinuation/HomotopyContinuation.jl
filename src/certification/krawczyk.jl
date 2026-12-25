@@ -1671,10 +1671,10 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
         summary::Bool = false, batch_size::Int = 256, extended_certificate::Bool = false,
         @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
-        refine_solution::Bool = true, projective::Bool = size(F, 1) < size(F, 2), kwargs...)
+        refine_solution::Bool = true, projective::Bool = size(F, 1) < size(F, 2),
+        @nospecialize(variable_groups = nothing), kwargs...)
     _no_more_keywords(:certify, _certify_inputs, kwargs)
-    # Representatives of projective solutions are certified on an affine chart.
-    projective && xs isa AbstractVector && !isempty(xs) && ((F, xs) = _certify_on_chart(F, xs))
+    F, chart = projective ? _certify_on_chart(F, variable_groups) : (F, nothing)
     # As in v2, show progress by default, but only on a live terminal and
     # never inside another computation with its own progress display.
     option = _progress_option(progress, show_progress)
@@ -1683,32 +1683,32 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         isnothing(option) ? false : option
     with_single_blas_thread() do
         _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
-            target_parameters, default_workers, summary, batch_size, cache, refine_solution)
+            target_parameters, default_workers, summary, batch_size, cache, refine_solution, chart)
     end
 end
 
-Base.@nospecializeinfer @noinline function _certify_on_chart(@nospecialize(F), @nospecialize(xs))
+Base.@nospecializeinfer @noinline function _certify_on_chart(@nospecialize(F), @nospecialize(groups))
     sys = _unwrap_modelkit_system(F)
-    patched = _projective_input(sys, nothing, 0)
-    patched === sys && return F, xs
-    InterpretedSystem(patched), _chart_starts(sys, patched, xs)
+    patched = _projective_input(sys, groups, 0)
+    patched === sys && return F, nothing
+    InterpretedSystem(patched), _chart_scaling(sys, patched, groups)
 end
 
 Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
         level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
         @nospecialize(show_progress), @nospecialize(target_parameters),
         default_workers::Int, summary::Bool, batch_size::Int, @nospecialize(cache),
-        refine_solution::Bool)
+        refine_solution::Bool, @nospecialize(chart))
     isnothing(p) || isnothing(target_parameters) ||
         throw(ArgumentError("provide parameters either by position or with target_parameters"))
     q = isnothing(p) ? target_parameters : p
     nw = _worker_count(workers, threading, default_workers)
     show_progress === false && return _certify_points_impl(F, xs, q, level, max_precision, nw,
-        summary, batch_size, false, cache, refine_solution)
+        summary, batch_size, false, cache, refine_solution, chart)
     _with_progress(show_progress, :certification, F, nothing; mode = :solve) do
         _solve_stage(:certification, length(xs))
         _certify_points_impl(F, xs, q, level, max_precision, nw, summary, batch_size,
-            true, cache, refine_solution)
+            true, cache, refine_solution, chart)
     end
 end
 
