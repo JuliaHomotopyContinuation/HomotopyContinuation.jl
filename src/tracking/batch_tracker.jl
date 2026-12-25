@@ -942,7 +942,7 @@ Base.@nospecializeinfer @inline function _batch_accept_and_advance!(W::BatchWork
     _commit_history!(st, slot.h, cfg.regular)
     _use_det(cfg.regular) && _qr_maybe_reanchor!(st, qr_F, qr_w)
     _advance_step!(st, t, opts, slot.τ, slot.conv_iters, slot.last_nrm,
-        slot.conv_Θ, F64, slot.h, cfg.regular, opts.mode !== :main, 0.0, cfg.power_path)
+        slot.conv_Θ, F64, slot.h, cfg.regular, opts.mode !== :main, 0.0)
     _enqueue_or_retire!(W, T_sc, sink, cfg, sid)
     nothing
 end
@@ -1330,6 +1330,7 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(A::_BatchBuffers, W
                 end
                 decision, Θ = _newton_decision(opts, cfg.regular, forcing,
                     slot.r′ > 0, k, nrm_c, prev)
+                Θ = _record_contraction!(st, nrm_c, Θ, opts)
                 if decision === :accept
                     if _use_det(cfg.regular)
                         factor, danger = _det_trial_check(st, slot.h, n, slot.τ_fwd, cfg.regular, ntol)
@@ -1453,10 +1454,10 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
         det_early_ok = ((det_early_mask >> (w - 1)) & UInt8(1)) != UInt8(0)
         decision, Θ = _newton_decision(opts, cfg.regular, forcing, slot.r′ > 0,
             k, nrm, slot.prev_nrm, det_hard, det_early_ok)
+        Θ = _record_contraction!(st, nrm, Θ, opts)
         conv = decision === :accept
         rejected = decision === :reject
         if conv && !_batch_overdet_consistent(W, w, wt, nrm, ntol)
-            nrm <= ntol && (Θ = NaN)
             conv = false
             rejected = true
         end
@@ -1604,7 +1605,7 @@ Base.@nospecializeinfer function batch_track_chunk!(W::BatchWorkspace, @nospecia
              W.lu8.tag == BLU_SPLIT || W.lu8.tag == BLU_QR || W.lu8.tag == BLU_CONST_ROW)
         direct_only || fill!(W.U8, zero(eltype(W.x8)))
     end
-    cfg = BatchCfg(T_sc.power_path::Bool, opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
+    cfg = BatchCfg(opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
         pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit)
 
     free_slots = W.free_slots

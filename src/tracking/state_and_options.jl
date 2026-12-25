@@ -59,15 +59,13 @@ const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
 Options of the tracker: `predictor = :taylor` of order `predictor_order` (1 = Euler, at
 most 3), or `predictor = :pade21`, the coordinate-wise Padé(2,1) approximant
 `xᵢ + h x₁ᵢ + h² x₂ᵢ / (1 − h x₃ᵢ/x₂ᵢ)` (needs `predictor_order = 3`; falls back to Taylor
-in coordinates where `x₂ᵢ` or `x₃ᵢ` is negligible over the step), Newton corrector with at
-most `max_newton` iterations. The usual first trial uses `initial_step` (default `0.05`)
-as an upper limit. The tracker can estimate a local first step on short segments.
-After `successes_to_grow` consecutive successes it can double the step. On regular
-Float64 paths it can grow sooner after one correction or fast Newton contraction.
-If the second correction already meets the tolerance, the tracker uses its ratio
-for early growth only on independent equations `aᵢ xᵢ^dᵢ = Lᵢ(p)` with affine
-`Lᵢ` and a straight parameter path. The proposed doubled step must fit within
-`τ / 4`. This affects only the next step. It does not relax the acceptance tests.
+in coordinates where `x₂ᵢ` or `x₃ᵢ` is negligible over the step). The Newton corrector
+uses at most `max_newton` iterations. The usual first trial uses `initial_step`
+(default `0.05`) as an upper limit. The tracker can estimate a local first step on
+short segments and double the step after `successes_to_grow` consecutive successes.
+On regular Float64 paths it can grow sooner after one correction or when a
+contraction estimate establishes convergence. If the correction already meets
+`newton_tol`, its ratio alone does not trigger earlier growth.
 
 With `trust_region = true` (needs `predictor_order = 3`) the initial step limit is
 `β_τ · τ`. Here `τ` is the minimum of `|x₂ᵢ| / |x₃ᵢ|` over significant coordinates.
@@ -516,6 +514,7 @@ mutable struct TrackState
     r::Float64
     Δt::Float64
     last_trial_step::Float64
+    last_contraction::Float64
     factorizations::Int
     solves::Int
     accepted::Int
@@ -549,7 +548,7 @@ mutable struct TrackState
     history::Union{Nothing,_RegularHistory}
 end
 TrackState(x::Vector{ComplexF64}, Δt::Float64, β_eff::Float64 = 0.4) =
-    TrackState(x, 1.0, Δt, 0.0, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
+    TrackState(x, 1.0, Δt, 0.0, NaN, 0, 0, 0, 0, 0, 0, -1, 0, false, 0.0, false, 0, DEESC_INITIAL, -1,
         β_eff, 0, 8, 0, 2, 0, 0, 0, 0, 0.0, 0.0, NaN, NaN, similar(x), similar(x), nothing)
 
 _path_steps(st::TrackState) = st.accepted + st.rejected
@@ -560,6 +559,7 @@ function reset_track_state!(st::TrackState, x₀::AbstractVector, opts::TrackerO
     st.r = 1.0
     st.Δt = opts.initial_step
     st.last_trial_step = 0.0
+    st.last_contraction = NaN
     st.factorizations = 0
     st.solves = 0
     st.accepted = 0
@@ -603,7 +603,7 @@ end
 end
 
 @inline function copy_track_state(st::TrackState, Δt::Float64 = st.Δt)
-    TrackState(copy(st.x), st.r, Δt, st.last_trial_step, st.factorizations, st.solves, st.accepted, st.rejected,
+    TrackState(copy(st.x), st.r, Δt, st.last_trial_step, st.last_contraction, st.factorizations, st.solves, st.accepted, st.rejected,
         st.successes, st.failures, st.last_change, st.stalls, st.start_clock, st.t,
         st.mixed_predictor, st.clean_steps, st.deesc_threshold, st.last_deesc, st.β_eff,
         st.tau_refresh_skip, st.tau_refresh_backoff, st.mixed_skip, st.mixed_backoff,
@@ -721,7 +721,6 @@ mutable struct Tracker{H<:AbstractSolverHomotopy,Seg,L,Tag}
     const scratch_st::TrackState
     # Short probes and regular finishes during regeneration only.
     local_start_step::Bool
-    const power_path::Bool
     # Public tracking owns the current path. Internal solver kernels use their own workspaces.
     current::Union{Nothing,TrackState,TrackerResult}
 end
@@ -824,7 +823,7 @@ function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_fo
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
-        TrackState(zeros(ComplexF64, n), 0.0), false, _power_path(unwrap_homotopy(H)), nothing)
+        TrackState(zeros(ComplexF64, n), 0.0), false, nothing)
 end
 
 # Specialize on the collection so indexing and taking the magnitude of

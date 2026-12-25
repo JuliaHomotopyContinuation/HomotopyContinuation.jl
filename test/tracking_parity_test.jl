@@ -309,12 +309,53 @@ end
         hc._newton_decision(opts, opts.regular, false, interior, k, tol, prev, hard)
     @test decide(2, 100tol) == (:accept, tol / (100tol))
     @test isequal(decide(2, 100tol; hard = true), (:reject, NaN))
-    @test isequal(decide(2, 100tol; interior = false), (:accept, NaN))
-    for (k, prev) in ((1, Inf), (2, Inf), (2, NaN), (2, 0.0), (3, 100tol))
+    @test decide(2, 100tol; interior = false) == decide(2, 100tol)
+    @test decide(3, 100tol) == decide(2, 100tol)
+    for (k, prev) in ((1, Inf), (2, Inf), (2, NaN), (2, 0.0), (2, -1.0))
         @test isequal(decide(k, prev), (:accept, NaN))
     end
 
+    # Absolute convergence and contraction-based convergence are different
+    # reasons to accept a step. Only the latter supplies a growth estimate.
+    st = hc.TrackState(ComplexF64[1], 0.05)
+    @test isnan(hc._record_contraction!(st, tol, 0.01, opts))
+    @test st.last_contraction == 0.01
+    @test hc.copy_track_state(st).last_contraction == 0.01
+    @test hc._record_contraction!(st, 2tol, 0.01, opts) == 0.01
+    hc.reset_track_state!(st, ComplexF64[1], opts)
+    @test isnan(st.last_contraction)
+
+    # A coupled system with a known branch. The first Padé prediction is
+    # 1 + h/2 - h²/(8 + 4h). The ratio of the first two Newton corrections
+    # for the square root is |Δx₁| / (2 |x₁|).
     @var x y p
+    G = ParameterHomotopy(System([x^2 - p, y - x], [x, y], [p]), [1], [2])
+    settings = (; initial_step = 0.16)
+    T = Tracker(G; options = settings)
+    info = path_info(T, [1, 1])
+    @test is_success(info.result)
+    @test length(info.contraction) == length(info.Δt)
+    h = first(info.Δt)
+    pred = 1 + h / 2 - h^2 / (8 + 4h)
+    δ = (pred^2 - (1 + h)) / (2pred)
+    @test first(info.contraction) ≈ abs(δ) / (2abs(pred - δ)) rtol = 1e-3
+    @test info.Δt[2] ≈ h
+    @test info.result.x ≈ fill(sqrt(2), 2)
+
+    # Replacing the dependent copy of x with a constant root leaves the
+    # active equation unchanged. Both trials must use the same growth rule.
+    P = ParameterHomotopy(System([x^2 - p, y^2 - 1], [x, y], [p]), [1], [2])
+    independent = path_info(Tracker(P; options = settings), [1, 1])
+    @test independent.contraction[1] ≈ info.contraction[1] rtol = 1e-3
+    @test independent.Δt[1:2] ≈ info.Δt[1:2]
+    @test independent.result.x ≈ [sqrt(2), 1]
+
+    legacy = PathInfo(info.t, info.Δt, info.accepted, info.norm_x, info.precision, info.result)
+    @test all(isnan, legacy.contraction)
+    @test all(isnan, path_info(Tracker(G; options = (; max_newton = 1, max_steps = 2)),
+        [1, 1]).contraction)
+
+    # Compare ordered scalar and packed endpoints, including partial batches.
     F = InterpretedSystem(System([x^16 - p, y^16 - 1], [x, y], [p]))
     H = ParameterHomotopy(F, [1], [im])
     starts = [ComplexF64[cispi(i / 8), cispi(-i / 8)] for i in 0:7]
@@ -327,7 +368,7 @@ end
             a, b = ref[i], only(rec.attempts)
             u, v = starts[i]
             @test is_success(a) && is_success(b)
-            @test a.accepted_steps == b.accepted_steps < 9
+            @test a.accepted_steps == b.accepted_steps
             @test a.rejected_steps == b.rejected_steps == 0
             @test norm(a.x - [u * cispi(1 / 32), v], Inf) < 1e-10
             @test norm(b.x - a.x, Inf) < 1e-10
@@ -363,25 +404,5 @@ end
                 @test norm(r.x - targets[i], Inf) < 1e-8
             end
         end
-    end
-end
-
-@testset "Scope of early growth from a small second correction" begin
-    hc = HomotopyContinuation
-    @var x y p q
-    eligible(rows) = hc.ModelKit._is_diagonal_power_system(System(rows, [x, y], [p, q]))
-    @test eligible([3y^3 + p - 2q, x^2 - 1])
-    @test eligible([x - p, y^3 + 2q])
-    @test !eligible([x^2 - p, x^3 - q])
-    @test !eligible([x^2 - p, x * y - q])
-    @test !eligible([x^2 - p, y^3 - x])
-    @test !eligible([x^2 - p * q, y^3 - 1])
-    @test !eligible([x^2 - p^2, y^3 - 1])
-    @test !eligible([x^2 + x - p, y^3 - 1])
-    @test !eligible([x^2 - p, y^3 - q, x - 1])
-    F = InterpretedSystem(System([x^3 - p], [x], [p]))
-    for path in (:linear, :geometric, :arc)
-        H = ParameterHomotopy(F, [1], [im]; path)
-        @test Tracker(H).power_path == (path === :linear)
     end
 end

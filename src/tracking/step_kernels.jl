@@ -799,9 +799,8 @@ end
     isfinite(nrm) || return (:reject, NaN)
     if nrm <= tol
         det_hard && return (:reject, NaN)
-        # A small second correction still gives the step controller a
-        # contraction estimate. The tolerance alone decides convergence here.
-        Θ = interior && k == 2 && 0.0 < prev < Inf ? nrm / prev : NaN
+        # Absolute convergence does not erase the measured contraction.
+        Θ = k > 1 && 0.0 < prev < Inf ? nrm / prev : NaN
         return (:accept, Θ)
     end
     k > 1 || return (:continue, NaN)
@@ -816,6 +815,14 @@ end
         det_early_ok && return (:accept, Θ)
     end
     (:continue, Θ)
+end
+
+# The correction ratio measures convergence at a fixed parameter. When the
+# absolute tolerance already suffices, it cannot justify a longer predictor
+# step or a precision change if a subsequent check rejects the point.
+@inline function _record_contraction!(st, nrm, Θ, opts)
+    st.last_contraction = Θ
+    nrm <= opts.newton_tol ? NaN : Θ
 end
 
 # Newton from the predicted point T.x̂ (or B.x̂ on extended rungs) at remaining time r′:

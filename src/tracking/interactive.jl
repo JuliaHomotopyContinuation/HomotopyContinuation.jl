@@ -80,9 +80,14 @@ struct PathInfo
     accepted::Vector{Bool}
     norm_x::Vector{Float64}
     precision::Vector{Int}
+    contraction::Vector{Float64}
     # the whole path
     result::TrackerResult
 end
+
+# Records constructed without correction data retain their original meaning.
+PathInfo(t, Δt, accepted, norm_x, precision, result) =
+    PathInfo(t, Δt, accepted, norm_x, precision, fill(NaN, length(accepted)), result)
 
 const _PRECISION_NAMES = ("F64", "DD", "QD")
 
@@ -95,6 +100,9 @@ Track the path from `x₀` at `t₁` to `t₀` one step at a time and return a
 [`PathInfo`](@ref) with one row per attempted step: whether it was accepted,
 the time `t` where it started, its step size `Δt`, the norm `|x|` after the
 step and the precision of the step (`F64`, `DD` or `QD`).
+`info.contraction[i]` gives the last available ratio of successive weighted Newton
+correction norms on trial `i`, or `NaN` when no estimate is available. The ratio
+describes convergence at one parameter value. It does not certify path identity.
 For a solver, track the path of the `i`-th start solution with a fresh tracker
 for the solver's homotopy and tracker options.
 """
@@ -105,6 +113,7 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
     accepted = Bool[]
     norm_x = Float64[]
     precision = Int[]
+    contraction = Float64[]
     while !is_finished(path)
         s = path.state
         n, rejected = s.accepted, s.rejected
@@ -118,8 +127,9 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
         push!(accepted, a > n)
         push!(norm_x, maximum(abs, st.x; init = 0.0))
         push!(precision, precision_level(T))
+        push!(contraction, s.last_contraction)
     end
-    PathInfo(t, Δt, accepted, norm_x, precision, path.state)
+    PathInfo(t, Δt, accepted, norm_x, precision, contraction, path.state)
 end
 
 path_table(info::PathInfo) = path_table(stdout, info)

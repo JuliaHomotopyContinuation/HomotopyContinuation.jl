@@ -610,36 +610,6 @@ function _analyze_node!(memo::Dict{Int32,_NodeInfo}, id::Int32, n::Int)
     memo[id] = info
 end
 
-# Recognize independent equations aᵢ xⱼ^dᵢ = Lᵢ(p) with affine Lᵢ.
-# Inspect the existing sums and products without expanding the system.
-function _is_diagonal_power_system(F::System)
-    isempty(F.defs) && length(F.expressions) == length(F.variables) || return false
-    seen = falses(length(F.variables))
-    for f in F.expressions
-        row = _node(f.id)
-        row.kind === NK_ADD || return false
-        found = false
-        for (id, _) in row.add_terms
-            term = _node(id)
-            if term.kind === NK_VAR
-                any(p -> p.expr_id == id, F.parameters) && continue
-                base = id
-            elseif term.kind === NK_MUL && term.pool_len == 1
-                base, degree = only(term.mul_factors)
-                degree > 0 || return false
-            else
-                return false
-            end
-            found && return false
-            j = findfirst(x -> x.expr_id == base, F.variables)
-            (j === nothing || seen[j]) && return false
-            seen[j] = found = true
-        end
-        found || return false
-    end
-    true
-end
-
 """
     analyze_system(F::System)
 

@@ -140,7 +140,15 @@ used extended precision. The tracker can return to `Float64` after that.
 Check `r.extended_precision` to see if `r.x_ext` contains a copy of the
 last point in extended precision.
 
-Use [`path_info`](@ref) to inspect the precision of each step. The memory
+Use [`path_info`](@ref) to inspect the precision of each step. For
+`info = path_info(T, x₀)`, `info.contraction[i]` gives the last available ratio
+of successive weighted Newton correction norms on trial `i`. A value of
+`NaN` means that no ratio was available, for example after one correction.
+A small ratio describes Newton convergence at the trial point. It cannot
+exclude a sharp turn between points. When the correction already meets
+the tolerance, this measurement alone does not increase the next step.
+
+The memory
 for extended precision is allocated on first use and reused for later paths.
 
 ### Paths that get stuck in extended precision
