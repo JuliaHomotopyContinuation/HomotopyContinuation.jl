@@ -176,10 +176,21 @@ function _resolve_start_system(s::Symbol)::_StartSystemAlgorithm
 end
 
 # Layer 3: Certified polydisk path tracking, monodromy groups & honest trace verification
-include("certification/certified_tracker.jl")
-include("certification/certified_monodromy.jl")
-include("certification/checkpointed_paths.jl")
-include("certification/progress.jl")
+include("CertifiedPathTracking.jl")
+import .CertifiedPathTracking: certify_monodromy_group, group_order
+using .CertifiedPathTracking
+using .CertifiedPathTracking: CertifiedTrackerWorkspace, _CertifiedPartitionTraces,
+    _ExactSegment, _StabLevel, _bezout_bound, _certified_partition_traces,
+    _certified_tilted_traces, _certified_trace_moves, _certified_trace_parameters,
+    _certified_trace_verdict, _certify_disjoint_base_fiber, _certify_paths_compiled,
+    _certify_point_box!, _in_group, _make_exact_segment, _match_end_box_to_base,
+    _perm_orbits, _prepare_certified_problem, _schreier_sims, _to_exact_complex_rat,
+    boxes_disjoint
+export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult,
+    certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
+    CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
+    is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
+    CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
 
 # Layer 4: Parameterized & slice monodromy solver
 include("monodromy/options_and_result.jl")
