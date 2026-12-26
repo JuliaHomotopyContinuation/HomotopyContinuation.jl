@@ -361,10 +361,24 @@ function (::_BatchChordEvalTramp{H,WK,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
     nothing
 end
 
-@generated function _batch_vtable_ptrs(::Type{H}, ::Val{N}, ::Val{GEO}, ::Val{EV}) where {H,N,GEO,EV}
+struct _BatchCustomEvalValuesTramp{H,N} <: Function end
+function (::_BatchCustomEvalValuesTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        up::Ptr{Cvoid}, xp::Ptr{Cvoid}, first_call::Bool)::Cvoid where {H,N}
+    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+    H_inner = _unbox_handle(H, hp)
+    u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
+    x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
+    batch_eval_values!(W, H_inner, u, x, first_call)
+    nothing
+end
+
+@generated function _batch_vtable_ptrs(::Type{H}, ::Val{N}, ::Val{GEO}, ::Val{EV},
+        ::Val{CUST_EV} = Val(false)) where {H,N,GEO,EV,CUST_EV}
     geo_ex = GEO ? :(@cfunction($(_BatchGeoTaylorTramp{H,N}()), Cvoid,
         (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64))) : :C_NULL
-    ev_ex = EV ? :(@cfunction($(_BatchEvalValuesTramp{H,N}()), Cvoid,
+    ev_ex = CUST_EV ? :(@cfunction($(_BatchCustomEvalValuesTramp{H,N}()), Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) :
+            EV ? :(@cfunction($(_BatchEvalValuesTramp{H,N}()), Cvoid,
         (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) : :C_NULL
     quote
         _BatchVTable{N}(
@@ -413,12 +427,22 @@ end
     end
 end
 
+@inline _has_batch_eval_values(W::BatchWorkspace) =
+    (_is_param_homotopy(W.homotopy) && W.F_sys !== nothing) ||
+    (!WASM_BUILD && W.vtable.eval_values != C_NULL) ||
+    W.F_int !== nothing
+@inline _supports_batch_eval_values(::AbstractHomotopy, ::Any) = true
+
 @noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT<:AbstractHomotopy,WK,N}
     if _has_chord_kernel(HT)
         has_ev = hasmethod(homotopy_eval_t!,
             Tuple{Vector{ComplexVec{N}},HT,Vector{ComplexVec{N}},ComplexVec{N},ComplexVec{N},WK})
         return has_ev ? _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(true)) :
                         _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(false))
+    end
+    if _supports_custom_batch(H) && _supports_batch_eval_values(H, batch_work) && hasmethod(batch_eval_values!,
+            Tuple{BatchWorkspace{N},HT,Vector{ComplexVec{N}},Vector{ComplexVec{N}},Bool})
+        return _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false), Val(true))
     end
     is_geo = _is_geo_param(H)
     need_ev = HT <: ParameterHomotopy && !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
@@ -482,15 +506,21 @@ end # !WASM_BUILD
 
 BatchWorkspace(H::AbstractHomotopy) = BatchWorkspace(H, Val(BATCH_W))
 
-function BatchWorkspace(H::AbstractHomotopy, ::Val{N}) where {N}
+const _BatchWorkspaceHomotopy = WASM_BUILD ? AbstractHomotopy : _TrackerHomotopy
+
+@static if !WASM_BUILD
+    BatchWorkspace(H::AbstractHomotopy, ::Val{N}) where {N} =
+        BatchWorkspace(solver_homotopy(H), Val(N))
+end
+
+function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     N isa Int && N in (2, 4, 8) || throw(ArgumentError("SIMD width must be 2, 4 or 8"))
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
     pool = N == BATCH_W ? BATCH_POOL : 2N - 1
-    H_op = solver_homotopy(H)
     H_raw = unwrap_homotopy(H_op)
     F_int = batch_eval_target(H_op)
-    (F_int === nothing && !_has_chord_kernel(H_raw)) &&
+    (F_int === nothing && !_supports_custom_batch(H_raw)) &&
         throw(ArgumentError("homotopy $(typeof(H_raw)) does not support batch tracking"))
     F_sys = F_int isa ModelKit.InterpretedSystem ? F_int : nothing
     m, n = size(H_op)
@@ -615,7 +645,7 @@ function BatchWorkspace(H::AbstractHomotopy, ::Val{N}) where {N}
         jac_tape = jac8.tape
         jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
-    batch_work = _has_chord_kernel(H_raw) ? make_homotopy_work(ComplexVec{N}, H_raw) : nothing
+    batch_work = _supports_custom_batch(H_raw) ? make_batch_work(ComplexVec{N}, H_raw) : nothing
     @static if WASM_BUILD
         bw_ref, bw_ptr = nothing, C_NULL
     else

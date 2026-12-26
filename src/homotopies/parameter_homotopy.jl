@@ -30,13 +30,18 @@ struct ParameterHomotopy{S} <: AbstractHomotopy
     geo::BitVector
     version::Base.RefValue{Int}
 end
+@inline function _check_param_homotopy_count(F::ModelKit.InterpretedSystem, np::Int)
+    ModelKit.nparameters(F) == np || throw(DimensionMismatch("invalid parameter count"))
+    nothing
+end
+@inline _check_param_homotopy_count(::Any, ::Int) = nothing
+
 function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
         path::Symbol = :linear, bend::Real = 0.0, compile = nothing)
     isnothing(compile) || _legacy_compile(compile, :ParameterHomotopy)
     F isa ModelKit.System && return ParameterHomotopy(ModelKit.InterpretedSystem(F), p, q; path, bend)
     length(p) == length(q) || throw(DimensionMismatch("parameter vector lengths differ"))
-    F isa ModelKit.InterpretedSystem &&
-        ModelKit.nparameters(F) != length(p) && throw(DimensionMismatch("invalid parameter count"))
+    _check_param_homotopy_count(F, length(p))
     path in (:linear, :geometric, :arc) || throw(ArgumentError("invalid parameter path $path"))
     isfinite(Float64(bend)) && (path === :arc || iszero(bend)) ||
         throw(ArgumentError("bend must be finite and requires path = :arc"))

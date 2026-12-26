@@ -185,6 +185,9 @@ results = track.(T, [[1, 1], [-1, 1], [1, -1], [-1, -1]])
 """
 function StraightLineHomotopy(G, F; gamma::Number = 1, compile = nothing)
     isnothing(compile) || _legacy_compile(compile, :StraightLineHomotopy)
+    if !WASM_BUILD && (G isa _RuntimeSystem || F isa _RuntimeSystem)
+        return LinearBlendHomotopy(G, F; gamma)
+    end
     g, f = _unwrap_modelkit_system(G), _unwrap_modelkit_system(F)
     g.variables == f.variables || throw(ArgumentError("the systems have different variables"))
     isempty(g.parameters) && isempty(f.parameters) ||
