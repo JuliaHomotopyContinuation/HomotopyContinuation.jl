@@ -4,7 +4,7 @@ export Solver
 # `(start_parameters, target_parameters)` updates `Hs`, `Ws`, `Hs_rev`, `Ws_rev`, `Es`,
 # and cached chart bundles in place, eliminating repeated preprocessing, symbolic analysis,
 # LU planning, and buffer allocation across repeated solves.
-mutable struct _SolverPool{T <: Tracker, R, V}
+mutable struct _SolverPool{T <: Tracker, R, V, EG, DC}
     Hs::Vector{_TrackerHomotopy}
     Ws_ref::Base.RefValue{Any}
     Ts_first::Vector{T}
@@ -12,10 +12,10 @@ mutable struct _SolverPool{T <: Tracker, R, V}
     Hs_rev::Union{Nothing, Vector{_TrackerHomotopy}}
     Ts_rev::V
     Ws_rev_ref::Base.RefValue{Any}
-    Es::Any
+    Es::EG
     chart_templates::Union{Nothing, ChartTemplateDict}
-    ccs::Any
-    dcs::Any
+    ccs::Union{Nothing, Vector{CertifyCache}}
+    dcs::Vector{DC}
     scale_buf::Vector{Float64}
 end
 
@@ -76,7 +76,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
         nothing
     elseif Es !== nothing && Es[1].cert_cache !== nothing
         # Reuse task-private CertifyCache already allocated inside each Endgame worker.
-        [Ew.cert_cache for Ew in Es]
+        CertifyCache[Ew.cert_cache::CertifyCache for Ew in Es]
     else
         _make_certify_caches([certifiable(first(target_system_and_params(Hs[k]))) for k in 1:nw], nw)
     end
@@ -86,6 +86,22 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
         Es, chart_templates, ccs, dcs, scale_buf
     )
 end
+
+struct _SolverBootstrapOpts{A <: AbstractStartSystemAlgorithm, VG}
+    alg::A
+    only_torus::Bool
+    variable_groups::VG
+    scaling::Symbol
+    seed::_SeedType
+    balance::Bool
+    chart::Union{Nothing, @NamedTuple{groups::Vector{Vector{Int}}, forms::ModelKit.System}}
+    fixed_rows::Int
+    projective_groups::Union{Nothing, Vector{Vector{Int}}}
+end
+
+const _LiftBufs = Tuple{
+    ModelKit.Interpreter{Vector{ComplexDF64}}, Vector{ComplexDF64}, Vector{ComplexDF64},
+}
 
 """
     Solver(H::ParameterHomotopy; targets = :isolated, profile = :default, ...)
@@ -105,7 +121,7 @@ Set `seed` when you construct the solver. Each call to `solve(S)` or
 If the solver generates its starts, the result records the start system it
 selected, including when you use `:auto`.
 """
-mutable struct Solver{H <: AbstractHomotopy, R, Tag}
+mutable struct Solver{H <: AbstractHomotopy, R, Tag, P, CS, BS, AB, BO}
     base_H::H
     targets::Symbol
     profile::Symbol
@@ -121,17 +137,26 @@ mutable struct Solver{H <: AbstractHomotopy, R, Tag}
     normalize_path::Symbol
     workers::Int
     tearing::Symbol
-    pool::Any # _SolverPool or nothing (when torn delegates to core_solver)
+    pool::P # _SolverPool or nothing (when torn delegates to core_solver)
     torn::Union{Nothing, ModelKit.TornSystem}
     torn_plan::Union{Nothing, _TornPlan}
-    core_solver::Any # Union{Nothing,Solver}
-    lift_bufs::Any
-    base_starts::Any # Cached generic-fiber starts for parametric bootstrap
+    core_solver::CS # Union{Nothing,Solver}
+    lift_bufs::Union{Nothing, _LiftBufs}
+    base_starts::BS # Cached generic-fiber starts for parametric bootstrap
     base_p0::Union{Nothing, Vector{ComplexF64}}
-    ab_initio::Union{Nothing, _AbInitioSolverPlan}
-    bootstrap_opts::Any
-    construction_seed::Union{Nothing, Integer}
+    ab_initio::AB
+    bootstrap_opts::BO
+    construction_seed::_SeedType
     start_system::Symbol  # Method that generated the solver's own starts.
+end
+
+function _with_bootstrap_opts(S::Solver{H, R, Tag, P, CS, BS, AB}, bo::BO) where {H, R, Tag, P, CS, BS, AB, BO}
+    return Solver{H, R, Tag, P, CS, BS, AB, BO}(
+        S.base_H, S.targets, S.profile, S.options, S.retrack, S.verify, S.certify,
+        S.endgame, S.deflation, S.detours, S.rtol, S.normalize, S.normalize_path,
+        S.workers, S.tearing, S.pool, S.torn, S.torn_plan, S.core_solver, S.lift_bufs,
+        S.base_starts, S.base_p0, S.ab_initio, bo, S.construction_seed, S.start_system
+    )
 end
 
 Base.@nospecializeinfer function Solver(
@@ -152,7 +177,7 @@ Base.@nospecializeinfer function Solver(
         H, targets, profile, options, retrack, verify, certify, endgame,
         deflation, detours, rtol, Float64(normalize), normalize_path, workers, tearing
     )
-    S.construction_seed = seed
+    S.construction_seed = _normalize_seed(seed)
     S
 end
 
@@ -175,7 +200,10 @@ Base.@nospecializeinfer @noinline function _build_torn_param_solver(
     n_full = length(torn.original.variables)
     ev_dd = ModelKit.tapes(plan.F_lift.cache, Vector{ComplexDF64}).eval
     lift_bufs = (ev_dd, zeros(ComplexDF64, n_core), zeros(ComplexDF64, n_full))
-    Solver(
+    Solver{
+        typeof(H_own), typeof(retrack_eff), typeof(opts_eff.factorization), Nothing,
+        typeof(core_solver), Union{Nothing, Vector{Vector{ComplexF64}}}, Nothing, Nothing,
+    }(
         H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, nothing, torn, plan, core_solver, lift_bufs,
@@ -223,7 +251,10 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(
         end
     end
     pool = _build_solver_pool(H_own, opts_eff, retrack_eff, verify, cert_eff, eg_eff, workers)
-    Solver(
+    Solver{
+        typeof(H_own), typeof(retrack_eff), typeof(opts_eff.factorization), typeof(pool),
+        Nothing, Union{Nothing, Vector{Vector{ComplexF64}}}, Nothing, Nothing,
+    }(
         H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, pool, nothing, nothing, nothing, nothing,
@@ -342,7 +373,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
             H_dummy, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
             eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
             workers, tear_mode, nothing, torn, nothing, nothing, nothing,
-            nothing, nothing, plan, nothing, seed, :none
+            nothing, nothing, plan, nothing, _normalize_seed(seed), :none
         )
     end
 
@@ -368,7 +399,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
             H_dummy, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
             eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
             workers, tear_mode, nothing, torn, nothing, nothing, nothing,
-            nothing, nothing, plan, nothing, seed, :none
+            nothing, nothing, plan, nothing, _normalize_seed(seed), :none
         )
     elseif spec.bundle !== nothing
         built = spec.bundle::AbstractStartSystemBundle
@@ -381,7 +412,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
             spec.H, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
             eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
             workers, tear_mode, pool1, torn, nothing, nothing, nothing,
-            spec.starts, nothing, plan, nothing, seed, _bundle_start_system_name(built)
+            spec.starts, nothing, plan, nothing, _normalize_seed(seed), _bundle_start_system_name(built)
         )
     end
     pool = _build_solver_pool(spec.H, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
@@ -393,7 +424,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
         spec.H, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, pool, torn, nothing, nothing, nothing,
-        spec.starts, nothing, plan, nothing, seed, _start_system_name(spec)
+        spec.starts, nothing, plan, nothing, _normalize_seed(seed), _start_system_name(spec)
     )
 end
 
@@ -423,7 +454,13 @@ Base.@nospecializeinfer function Solver(
             variable_groups, scaling, seed, balance, fixed_rows = n_fixed, kw...
         )
         if proj_groups !== nothing
-            S.bootstrap_opts = (; chart = nothing, projective_groups = proj_groups)
+            S = _with_bootstrap_opts(
+                S,
+                _SolverBootstrapOpts(
+                    alg, only_torus, nothing, scaling, _normalize_seed(seed),
+                    balance, nothing, n_fixed, proj_groups
+                )
+            )
         end
         return S
     end
@@ -435,9 +472,12 @@ Base.@nospecializeinfer function Solver(
     if np > 0 || proj_groups !== nothing
         chart = F === input ? nothing :
             _chart_scaling(_unwrap_modelkit_system(input), F, variable_groups)
-        S.bootstrap_opts = (;
-            only_torus, variable_groups, scaling, balance, chart,
-            fixed_rows = n_fixed, projective_groups = proj_groups, bootstrap_alg = alg,
+        S = _with_bootstrap_opts(
+            S,
+            _SolverBootstrapOpts(
+                alg, only_torus, variable_groups, scaling, _normalize_seed(seed),
+                balance, chart, n_fixed, proj_groups
+            )
         )
     end
     if np > 0 && eager_bootstrap
@@ -518,7 +558,7 @@ Base.@nospecializeinfer function solve(
 end
 
 @inline _solver_projective_groups(S::Solver) =
-    S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :projective_groups, nothing)
+    S.bootstrap_opts === nothing ? nothing : S.bootstrap_opts.projective_groups
 
 function _with_solver_info(R, S::Solver, start_system::Symbol)
     groups = _solver_projective_groups(S)
@@ -545,7 +585,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(
         )
     end
     starts = _starts(starts_in)
-    bo_chart = S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :chart, nothing)
+    bo_chart = S.bootstrap_opts === nothing ? nothing : S.bootstrap_opts.chart
     if bo_chart !== nothing && starts !== S.base_starts
         starts = _chart_starts(bo_chart, starts)
     end
@@ -734,11 +774,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(
     bo = S.bootstrap_opts
     bo_torus = bo === nothing ? false : bo.only_torus
     if S.base_starts === nothing
+        bo_alg = bo === nothing ? AutoStartSystem() : bo.alg
         bo_vg = bo === nothing ? nothing : bo.variable_groups
         bo_sc = bo === nothing ? :auto : bo.scaling
         bo_seed = S.construction_seed
-        bo_fixed = bo === nothing ? 0 : get(bo, :fixed_rows, 0)
-        bo_alg = bo === nothing ? AutoStartSystem() : get(bo, :bootstrap_alg, AutoStartSystem())
+        bo_fixed = bo === nothing ? 0 : bo.fixed_rows
         p0 = _generic_base_parameters(np, bo_seed)
         R0 = _solve_ab_initio(
             S.base_H.F, bo_alg; target_parameters = p0,

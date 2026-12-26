@@ -7,13 +7,13 @@ export CrossCheckResult, RepairStep, RepairReport, VerificationReport,
 Outcome of one independent verification cross-check (`:overdetermined_dd`,
 `:degree_slice`, `:component_groups`, `:fresh_slice_count`, or `:alternate_method`).
 """
-struct CrossCheckResult
+struct CrossCheckResult{D <: NamedTuple}
     kind::Symbol
     dimension::Union{Nothing, Int}
     passed::Bool
     severity::Symbol # :ok, :skipped, :inconclusive, :contradiction
     summary::String
-    details::NamedTuple
+    details::D
     extra_paths::Int
 end
 

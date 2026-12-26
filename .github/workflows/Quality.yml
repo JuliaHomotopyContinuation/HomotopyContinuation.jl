@@ -10,6 +10,7 @@ on:
       - 'src/**'
       - 'ext/**'
       - 'test/**'
+      - 'workloads/**'
       - 'lib/**'
   pull_request:
     branches:
@@ -20,6 +21,7 @@ on:
       - 'src/**'
       - 'ext/**'
       - 'test/**'
+      - 'workloads/**'
       - 'lib/**'
 
 concurrency:
@@ -45,25 +47,25 @@ jobs:
         include:
           - package: HomotopyContinuation
             dir: test/quality
-            contracts: 'aqua explicit_imports invalidations'
+            contracts: 'aqua explicit_imports concrete_types invalidations'
           - package: ModelKit
             dir: lib/ModelKit/test/quality
-            contracts: 'aqua explicit_imports'
+            contracts: 'aqua explicit_imports concrete_types'
           - package: HomotopyContinuationCore
             dir: lib/HomotopyContinuationCore/test/quality
-            contracts: 'aqua explicit_imports'
+            contracts: 'aqua explicit_imports concrete_types'
           - package: PolyhedralHomotopy
             dir: lib/PolyhedralHomotopy/test/quality
-            contracts: 'aqua explicit_imports'
+            contracts: 'aqua explicit_imports concrete_types'
           - package: CertifiedPathTracking
             dir: lib/CertifiedPathTracking/test/quality
-            contracts: 'aqua explicit_imports'
+            contracts: 'aqua explicit_imports concrete_types'
           - package: MonodromyHomotopy
             dir: lib/MonodromyHomotopy/test/quality
-            contracts: 'aqua explicit_imports'
+            contracts: 'aqua explicit_imports concrete_types'
           - package: NumericalAlgebraicGeometry
             dir: lib/NumericalAlgebraicGeometry/test/quality
-            contracts: 'aqua explicit_imports'
+            contracts: 'aqua explicit_imports concrete_types'
     steps:
       - uses: actions/checkout@v7
         with:

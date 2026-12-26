@@ -49,10 +49,10 @@ end
 ## MonodromyNode, MonodromyEdge & MonodromyGraph
 ##########################################################################
 
-mutable struct MonodromyNode
+mutable struct MonodromyNode{D}
     id::Int
     p::Vector{ComplexF64}
-    pool::FiberPool
+    pool::FiberPool{D}
     active::Bool
     incident_edges::Vector{Int}
 end
@@ -163,16 +163,16 @@ _ConnectedValidation() = _ConnectedValidation(_LoopValidation(), Int[], 0, 0)
 _loop_checks(v) = v
 _loop_checks(v::_ConnectedValidation) = v.checks
 
-mutable struct MonodromyGraph
+mutable struct MonodromyGraph{D}
     n_core::Int
-    nodes::Vector{MonodromyNode}
+    nodes::Vector{MonodromyNode{D}}
     edges::Vector{MonodromyEdge}
     active_node_ids::Vector{Int}
     active_edge_ids::Vector{Int}
     pool_mode::Symbol
     cert_level::Symbol
     auto_escalate_arb::Bool
-    F_cert::Any
+    F_cert::Union{Nothing, ModelKit.InterpretedSystem}
     homogeneous_p::Bool
     graph_kind::Symbol
     protected_node::Int
@@ -195,18 +195,21 @@ mutable struct MonodromyGraph
     perm_node::Int
 end
 
+@inline _graph_distance_type(::MonodromyGraph{D}) where {D} = D
+
 @inline function _edge_bend(G, eid, fwd)
     isempty(G.bends) && return 0.0
     return fwd ? G.bends[eid] : -G.bends[eid]
 end
 
-function _make_graph_node(G::MonodromyGraph, p::Vector{ComplexF64}, nid::Int)
+function _make_graph_node(G::MonodromyGraph{D}, p::Vector{ComplexF64}, nid::Int) where {D}
     real_sys = (G.pool_mode === :certified || !isnothing(G.conjugate_orbits)) && G.F_cert !== nothing &&
         is_real_cert_system(G.F_cert, p)
     pool = FiberPool(
         G.n_core, p;
         mode = G.pool_mode, cert_level = G.cert_level,
-        auto_escalate_arb = G.auto_escalate_arb, real_system = real_sys
+        auto_escalate_arb = G.auto_escalate_arb, real_system = real_sys,
+        distance_type = D,
     )
     return MonodromyNode(nid, copy(p), pool, true, Int[])
 end
@@ -366,8 +369,10 @@ function _build_initial_graph(
         graph_kind::Symbol,
         protected_node::Int,
     )
-    G = MonodromyGraph(
-        n_core, MonodromyNode[], MonodromyEdge[], Int[], Int[],
+    D = opts.comparison isa _PointComparison ? typeof(opts.comparison.distance) :
+        typeof(point_distance)
+    G = MonodromyGraph{D}(
+        n_core, MonodromyNode{D}[], MonodromyEdge[], Int[], Int[],
         pool_mode, cert_level, auto_escalate_arb, F_cert,
         homogeneous_p, graph_kind, protected_node,
         SchnabelEstimator(), 0, 0, 0, 1.0, 1.0, Vector{Int}[], Float64[],
@@ -774,7 +779,9 @@ mutable struct _MonodromyWorker{H <: AbstractHomotopy, T <: Tracker, DC}
     H::H
     T_fast::T
     T_strict::T
-    workspaces::Vector{Any} # Lazy per-worker buffers for widths 2, 4 and 8.
+    w2::Union{Nothing, BatchWorkspace{2}}
+    w4::Union{Nothing, BatchWorkspace{4}}
+    w8::Union{Nothing, BatchWorkspace{8}}
     can_batch_fast::Bool
     can_batch_strict::Bool
     cc::Union{Nothing, CertifyCache}
@@ -821,14 +828,13 @@ end
         Tf = Tracker(Hk, opts_fast, false)
         Ts = Tracker(Hk, opts_strict, false)
         bfast, bstrict = can_batch_track(Tf), can_batch_track(Ts)
-        Wk = Vector{Any}(nothing, 3)
         cck = need_cert ? certify_cache(certifiable(Fk)) : nothing
         dck = DuplicateCache(Fk)
         sink = MonodromyBatchSink(Vector{TrackerResult}(undef, BATCH_CHUNK))
         lctx = _make_lift_ctx(plan, need_sym, comparison, k)
         wrk_rng = Random.Xoshiro(seed ⊻ (UInt64(k) * 0x9e3779b97f4a7c15))
         return _MonodromyWorker(
-            k, Hk, Tf, Ts, Wk, bfast, bstrict, cck, dck, sink,
+            k, Hk, Tf, Ts, nothing, nothing, nothing, bfast, bstrict, cck, dck, sink,
             ones(Float64, n_H), Int[], lctx, wrk_rng, 0.0, 0.0
         )
     end
@@ -945,14 +951,31 @@ function _track_prepared_chunk!(
         batch_group(w.H, m)
     if use_batch
         width = batch_width(w.H, m)
-        index = trailing_zeros(width)
-        W = w.workspaces[index]
-        if W === nothing
-            W = w.workspaces[index] = BatchWorkspace(w.H, Val(width))
-        elseif init_batch
-            init_batch_homotopy!(W, W.homotopy)
+        if width == 2
+            W = w.w2
+            if W === nothing
+                W = w.w2 = BatchWorkspace(w.H, Val(2))
+            elseif init_batch
+                init_batch_homotopy!(W, W.homotopy)
+            end
+            batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+        elseif width == 4
+            W = w.w4
+            if W === nothing
+                W = w.w4 = BatchWorkspace(w.H, Val(4))
+            elseif init_batch
+                init_batch_homotopy!(W, W.homotopy)
+            end
+            batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+        else
+            W = w.w8
+            if W === nothing
+                W = w.w8 = BatchWorkspace(w.H, Val(8))
+            elseif init_batch
+                init_batch_homotopy!(W, W.homotopy)
+            end
+            batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
         end
-        batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
         @inbounds for k in 1:m
             w.sink.results[k] = track_segment(T, starts[k])
@@ -1121,8 +1144,8 @@ end
 
 include("loop_validation.jl")
 
-mutable struct _SchedulerState{O <: MonodromyOptions}
-    G::MonodromyGraph
+mutable struct _SchedulerState{GType <: MonodromyGraph, O <: MonodromyOptions, TH}
+    G::GType
     opts::O
     rng::Random.Xoshiro
     p_base::Vector{ComplexF64}
@@ -1134,7 +1157,7 @@ mutable struct _SchedulerState{O <: MonodromyOptions}
     done::Bool
     status::Symbol
     winning_nid::Int
-    trace_hook::Any
+    trace_hook::TH
     trace_err::Float64
 end
 

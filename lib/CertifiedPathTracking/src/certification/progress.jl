@@ -26,8 +26,8 @@ function _add_proof(c, r::CertifiedPathResult, matched = false)
     )
 end
 
-mutable struct _ProofCounter
-    observer::Progress.Observer
+mutable struct _ProofCounter{O <: Progress.Observer}
+    observer::O
     total::Int
     leg::Int
     legs::Int
@@ -145,22 +145,28 @@ end
 function _proof_values(p)
     vals = Pair{String, String}[]
     f = p.final
-    counts = isnothing(f) ? p.counts : f
     if p.finished || p.phase === :certified_paths
-        get(counts, :loops, 0) > 0 && push!(vals, "# loops certified" => "$(f.certified_loops)/$(f.loops)")
-        push!(vals, "# paths certified" => string(get(counts, :certified, 0)))
+        loops = isnothing(f) ? get(p.counts, :loops, 0) : f.loops
+        loops > 0 && push!(vals, "# loops certified" => "$(f.certified_loops)/$loops")
+        cert = isnothing(f) ? get(p.counts, :certified, 0) : something(f.certified, 0)
+        push!(vals, "# paths certified" => string(cert))
         if p.mode === :certified_monodromy
-            push!(vals, "# endpoints matched" => string(get(counts, :matched, 0)))
-            get(counts, :inferred, 0) > 0 && push!(vals, "# inferred destinations" => string(f.inferred))
+            matched = isnothing(f) ? get(p.counts, :matched, 0) : f.matched
+            push!(vals, "# endpoints matched" => string(matched))
+            inferred = isnothing(f) ? get(p.counts, :inferred, 0) : f.inferred
+            inferred > 0 && push!(vals, "# inferred destinations" => string(inferred))
         end
-        for (key, label) in ((:failed, "# failed paths"), (:cancelled, "# cancelled paths"))
-            get(counts, key, 0) > 0 && push!(vals, label => string(counts[key]))
-        end
+        failed = isnothing(f) ? get(p.counts, :failed, 0) : f.failed
+        failed > 0 && push!(vals, "# failed paths" => string(failed))
+        cancelled = isnothing(f) ? get(p.counts, :cancelled, 0) : f.cancelled
+        cancelled > 0 && push!(vals, "# cancelled paths" => string(cancelled))
         p.finished && p.warning && push!(vals, "First failure" => Progress.label(f.return_code))
     end
-    if p.mode === :certified_tracking && (p.finished || p.phase in (:step, :certified_paths)) &&
-            haskey(counts, :steps)
-        push!(vals, "Steps (accepted / rejected)" => "$(counts[:steps]) / $(counts[:rejections])")
+    has_steps = isnothing(f) ? haskey(p.counts, :steps) : f.has_steps
+    if p.mode === :certified_tracking && (p.finished || p.phase in (:step, :certified_paths)) && has_steps
+        steps = isnothing(f) ? p.counts[:steps] : f.steps
+        rejs = isnothing(f) ? p.counts[:rejections] : f.rejections
+        push!(vals, "Steps (accepted / rejected)" => "$steps / $rejs")
     end
     return Progress.extra_values!(vals, p)
 end

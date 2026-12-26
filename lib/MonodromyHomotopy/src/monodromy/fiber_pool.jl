@@ -20,7 +20,7 @@ end
 
 const _PoolArrival = Tuple{Vector{ComplexF64}, Union{Nothing, TrackerResult}}
 
-mutable struct FiberPool
+mutable struct FiberPool{D}
     n::Int
     p::Vector{ComplexF64}
     mode::Symbol                         # :certified or :kantorovich
@@ -39,7 +39,7 @@ mutable struct FiberPool
     # Point id => (start, last incoming segment), or (seed, nothing).
     arrivals::Dict{Int, _PoolArrival}
     index::PackedKDTree
-    class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex}
+    class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex{UniquePoints{ComplexF64, Int, D}}}
     lock::ReentrantLock
 end
 
@@ -50,8 +50,9 @@ function FiberPool(
         cert_level::Symbol = :mild,
         auto_escalate_arb::Bool = true,
         real_system::Bool = false,
-    )
-    return FiberPool(
+        distance_type::Type{D} = typeof(point_distance),
+    ) where {D}
+    return FiberPool{D}(
         n,
         copy(p),
         mode,
@@ -87,8 +88,8 @@ function _ensure_scale!(pool::FiberPool, x::AbstractVector{ComplexF64})
     return nothing
 end
 
-struct _FiberPoolStore
-    pool::FiberPool
+struct _FiberPoolStore{D}
+    pool::FiberPool{D}
 end
 
 @inline function kd_store_coord(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
@@ -492,7 +493,7 @@ end
 # Compare a numerical equivalence class using a persistent `UniquePoints` index cached
 # in `pool.class_index` (`PackedKDTree` for Euclidean, `VoronoiTree` for custom metrics
 # with the triangle inequality, linear scan otherwise). Synchronizes newly admitted points.
-function _distance_match(pool::FiberPool, x, comparison::_PointComparison)
+function _distance_match(pool::FiberPool{D}, x, comparison::_PointComparison) where {D}
     isempty(pool.points) && return nothing
     idx_obj = pool.class_index
     if !(idx_obj isa _DistanceIndex) || idx_obj.tree.distance !== comparison.distance ||
@@ -503,7 +504,9 @@ function _distance_match(pool::FiberPool, x, comparison::_PointComparison)
             triangle_inequality = comparison.triangle_inequality
         )
         idx_obj = _DistanceIndex(P, Ref(0))
-        pool.class_index = idx_obj
+        if comparison.distance isa D
+            pool.class_index = idx_obj
+        end
     end
     P = idx_obj.tree
     s = idx_obj.synced[]

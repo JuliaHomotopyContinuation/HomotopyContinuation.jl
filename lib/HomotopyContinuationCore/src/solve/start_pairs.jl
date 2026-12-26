@@ -116,7 +116,7 @@ function solver_startsolutions(
         target, mode_alg; variable_groups,
         seed, only_torus, tearing = :none, square, opts...
     )
-    isnothing(groups) || (S.bootstrap_opts = (; chart = nothing, projective_groups = groups))
+    isnothing(groups) || (S = _with_bootstrap_opts(S, (; chart = nothing, projective_groups = groups)))
     return S, _StartPaths(S.ab_initio.starts)
 end
 function solver_startsolutions(
@@ -173,7 +173,7 @@ function solver_startsolutions(
     ]
     S, _ = solver_startsolutions(Homotopy(rows, variables(g), t), starts; seed, kwargs...)
     if patched !== g
-        S.bootstrap_opts = (; chart = _chart_scaling(g, patched), projective_groups = groups)
+        S = _with_bootstrap_opts(S, (; chart = _chart_scaling(g, patched), projective_groups = groups))
     end
     return S, starts
 end
@@ -220,7 +220,7 @@ end
 
 struct Slice{F}
     system::F
-    subspace::LinearSubspace
+    subspace::_AnyLinearSubspace
 end
 """
     slice(F, L::LinearSubspace)
@@ -241,7 +241,7 @@ Base.show(io::IO, m::MIME"text/plain", S::Slice) = Printing.block(io) do io
 end
 struct SliceSolver{T}
     trackers::Vector{T}
-    target::LinearSubspace
+    target::_AnyLinearSubspace
 end
 Base.broadcastable(S::SliceSolver) = Ref(S)
 function solver_startsolutions(

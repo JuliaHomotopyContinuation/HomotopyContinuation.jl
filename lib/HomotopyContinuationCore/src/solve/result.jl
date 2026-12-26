@@ -162,6 +162,13 @@ function _fill_residuals!(records::AbstractVector{PathResult}, @nospecialize(F),
     return records
 end
 
+const _SeedType = Union{Nothing, UInt32, Int64}
+@inline _normalize_seed(::Nothing) = nothing
+@inline _normalize_seed(s::UInt32) = s
+@inline _normalize_seed(s::Int64) = s
+@inline _normalize_seed(s::Integer) =
+    typemin(Int64) <= s <= typemax(Int64) ? Int64(s) : UInt32(s & 0xffffffff)
+
 """
     Result
 
@@ -201,7 +208,7 @@ struct Result
     normalized::Symbol
     targets::Symbol
     stopped::Bool
-    seed::Union{Nothing, Integer}
+    seed::_SeedType
     projective_groups::Union{Nothing, Vector{Vector{Int}}}
     start_system::Symbol
     seed_from_solver::Bool
@@ -217,8 +224,8 @@ struct Result
         _set_multiplicities!(records, clusters)
         new(
             records, conflicts, unsure, expected, retracked, seconds, certification,
-            endgame, clusters, normalized, targets, stopped, seed, projective_groups,
-            start_system, seed_from_solver
+            endgame, clusters, normalized, targets, stopped, _normalize_seed(seed),
+            projective_groups, start_system, seed_from_solver
         )
     end
 end

@@ -40,7 +40,7 @@ import CertifiedPathTracking: certify_monodromy_group
 using HomotopyContinuationCore:
     AbstractBatchSink, AbstractSubspaceHomotopy, AutoStartSystem, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
-    ExtrinsicSubspaceHomotopy, LinearSubspace, MAX_LEVEL,
+    ExtrinsicSubspaceHomotopy, LinearSubspace, AnyLinearSubspace, MAX_LEVEL,
     ParameterHomotopy, PathResult,
     SegmentState, SymmetryGroup, Tracker,
     TrackerOptions, TrackerResult, UniquePoints,

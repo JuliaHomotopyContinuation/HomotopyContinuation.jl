@@ -14,8 +14,8 @@ intermediate frames. The ETA covers the current phase, leg, target or trace
 test. The display shows `--:--` when no estimate is available. A resize
 starts a new panel to avoid erasing earlier terminal output.
 """
-struct TerminalProgress
-    io::IO
+struct TerminalProgress{IOType <: IO}
+    io::IOType
     live::Bool
     color::Bool
     interval::Float64
@@ -116,14 +116,14 @@ function _update_estimate!(a, e)
 end
 
 # One observer per top-level calculation. A checkpoint never includes it.
-struct _ProgressObserver
-    emit::Function
+struct _ProgressObserver{F}
+    emit::F
     start::UInt64
     mode::Symbol
     estimate::_ProgressEstimate
     lock::ReentrantLock
 end
-_ProgressObserver(emit::Function, start::UInt64, mode::Symbol, estimate::_ProgressEstimate) =
+_ProgressObserver(emit, start::UInt64, mode::Symbol, estimate::_ProgressEstimate) =
     _ProgressObserver(emit, start, mode, estimate, ReentrantLock())
 _observer() = get(task_local_storage(), _ProgressObserver, nothing)
 _observing(mode) = (o = _observer(); !isnothing(o) && o.mode === mode)
@@ -194,8 +194,110 @@ Base.@nospecializeinfer function _with_progress(
     Base.inferencebarrier(_with_progress_active)(f, option, automatic, method, F, seed, mode)
 end
 
-Base.@kwdef mutable struct _ProgressPanel
-    output::TerminalProgress
+struct _ProgressSnapshot
+    # certification fields
+    certified::Union{Nothing, Int}
+    ncertified::Union{Nothing, Int}
+    real::Int
+    nonreal::Union{Nothing, Int}
+    failed::Int
+    distinct::Union{Nothing, Int}
+    distinct_real::Int
+    distinct_nonreal::Union{Nothing, Int}
+    undecided::Int
+    undecided_flag::Bool
+    spilled::Int
+    file_bytes::Int
+    # parameter sweep / solve fields
+    has_outputs::Bool
+    regular::Int
+    real_regular::Int
+    singular::Int
+    real_singular::Int
+    unsure::Int
+    paths::Int
+    status::Symbol
+    # monodromy fields
+    solutions::Int
+    orbits::Int
+    current_loop::Int
+    last_loop::Int
+    cycles::Int
+    no_change::Int
+    estimate::Float64
+    failures::Int
+    trace_error::Float64
+    # certified tracking / monodromy proof fields
+    loops::Int
+    certified_loops::Int
+    matched::Int
+    inferred::Int
+    cancelled::Int
+    return_code::Symbol
+    has_steps::Bool
+    steps::Int
+    rejections::Int
+end
+
+@inline function _snap_int(e::NamedTuple, k::Symbol)::Int
+    v = get(e, k, 0)
+    return v === nothing ? 0 : Int(v)
+end
+@inline function _snap_opt_int(e::NamedTuple, k::Symbol)::Union{Nothing, Int}
+    v = get(e, k, nothing)
+    return v === nothing ? nothing : Int(v)
+end
+@inline function _snap_float(e::NamedTuple, k::Symbol)::Float64
+    v = get(e, k, NaN)
+    return v === nothing ? NaN : Float64(v)
+end
+
+function _progress_snapshot(e::NamedTuple)
+    return _ProgressSnapshot(
+        _snap_opt_int(e, :certified),
+        _snap_opt_int(e, :ncertified),
+        _snap_int(e, :real),
+        _snap_opt_int(e, :nonreal),
+        _snap_int(e, :failed),
+        _snap_opt_int(e, :distinct),
+        _snap_int(e, :distinct_real),
+        _snap_opt_int(e, :distinct_nonreal),
+        _snap_int(e, :undecided),
+        get(e, :undecided, 0) isa Bool,
+        _snap_int(e, :spilled),
+        _snap_int(e, :file_bytes),
+        haskey(e, :outputs),
+        _snap_int(e, :regular),
+        _snap_int(e, :real_regular),
+        _snap_int(e, :singular),
+        _snap_int(e, :real_singular),
+        _snap_int(e, :unsure),
+        _snap_int(e, :paths),
+        Symbol(get(e, :status, :none)),
+        _snap_int(e, :solutions),
+        _snap_int(e, :orbits),
+        _snap_int(e, :current_loop),
+        _snap_int(e, :last_loop),
+        _snap_int(e, :cycles),
+        _snap_int(e, :no_change),
+        _snap_float(e, :estimate),
+        _snap_int(e, :failures),
+        _snap_float(e, :trace_error),
+        _snap_int(e, :loops),
+        _snap_int(e, :certified_loops),
+        _snap_int(e, :matched),
+        _snap_int(e, :inferred),
+        _snap_int(e, :cancelled),
+        Symbol(get(e, :return_code, :none)),
+        haskey(e, :steps),
+        _snap_int(e, :steps),
+        _snap_int(e, :rejections),
+    )
+end
+Base.convert(::Type{_ProgressSnapshot}, e::NamedTuple) = _progress_snapshot(e)
+
+Base.@kwdef mutable struct _ProgressPanel{IOType <: IO}
+    output::TerminalProgress{IOType}
     mode::Symbol = :geometry
     lines::Int = 0
     last_size::Tuple{Int, Int} = (0, 0)
@@ -228,9 +330,9 @@ Base.@kwdef mutable struct _ProgressPanel
     total::Int = 0
     tracked::Int = 0
     counts::Dict{Symbol, Int} = Dict{Symbol, Int}()
-    final::Union{Nothing, NamedTuple} = nothing
+    final::Union{Nothing, _ProgressSnapshot} = nothing
     # monodromy_solve
-    discovery::Union{Nothing, NamedTuple} = nothing
+    discovery::Union{Nothing, _ProgressSnapshot} = nothing
     # Decomposition: the witness set block and the decomposition block.
     layer_label::String = ""
     layer_value::String = ""
@@ -249,7 +351,8 @@ Base.@kwdef mutable struct _ProgressPanel
     issues::Int = 0
     reasons::Vector{String} = String[]
 end
-_ProgressPanel(output) = _ProgressPanel(; output)
+_ProgressPanel(output::TerminalProgress{IOType}) where {IOType <: IO} =
+    _ProgressPanel{IOType}(; output)
 
 _label(s) = replace(string(s), '_' => ' ')
 _method_label(m) = m === :u_regeneration ? "u-regeneration" : _label(m)
@@ -557,8 +660,8 @@ const _PROGRESS_COUNTS = (
     :real_certified, :failed, :paths, :results,
 )
 
-struct _PathProgress
-    observer::_ProgressObserver
+struct _PathProgress{O <: _ProgressObserver}
+    observer::O
     stage::Symbol
     total::Int
     done::Threads.Atomic{Int}

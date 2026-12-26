@@ -359,6 +359,9 @@ function retarget_subspaces!(
     return _compute_subspace_geodesic!(H, V, W, rng)
 end
 
+extended_aux_type(::Type{E}, ::Type{<:AbstractSubspaceHomotopy}) where {E} = _SubspaceExtAux{E}
+@inline _unwrap_sub_aux(::Type{E}, aux::_SubspaceExtAux{E}) where {E} = aux
+
 function make_extended_aux(::Type{E}, H::AbstractSubspaceHomotopy) where {E}
     M_cos, _, Θ, off0, _ = _subspace_frame_data(H)
     p_E = H.p_fixed === nothing ? nothing : convert.(E, H.p_fixed)
@@ -419,7 +422,7 @@ function homotopy_eval_and_jac!(
         u::Vector{E}, U::Matrix{E}, H::AbstractSubspaceHomotopy,
         S::ChordSegment, x::Vector{E}, at, B::Extended{E}
     ) where {E}
-    aux = _sync_subspace_aux!(B.aux::_SubspaceExtAux{E}, H)
+    aux = _sync_subspace_aux!(_unwrap_sub_aux(E, B.aux), H)
     cE, _, _ = _chord_c_omc_dc(E, S, at)
     _eval_subspace_frame!(
         aux.work, aux.M_cos, aux.M_sin, aux.Θ,
@@ -445,12 +448,12 @@ homotopy_eval!(
     u::Vector{ComplexDF64}, H::AbstractSubspaceHomotopy, S::ChordSegment,
     x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false
 ) =
-    _homotopy_eval_subspace_ext!(u, H, S, x, at, B.aux::_SubspaceExtAux{ComplexDF64})
+    _homotopy_eval_subspace_ext!(u, H, S, x, at, _unwrap_sub_aux(ComplexDF64, B.aux))
 homotopy_eval!(
     u::Vector{E}, H::AbstractSubspaceHomotopy, S::ChordSegment,
     x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false
 ) where {E} =
-    _homotopy_eval_subspace_ext!(u, H, S, x, at, B.aux::_SubspaceExtAux{E})
+    _homotopy_eval_subspace_ext!(u, H, S, x, at, _unwrap_sub_aux(E, B.aux))
 
 function homotopy_prepare_taylor!(H::AbstractSubspaceHomotopy, S::ChordSegment, at, ::Nothing)
     set_remaining!(S, H, at)
@@ -465,7 +468,7 @@ function homotopy_prepare_taylor!(
         H::AbstractSubspaceHomotopy, S::ChordSegment, at,
         B::Extended{E}
     ) where {E}
-    aux = _sync_subspace_aux!(B.aux::_SubspaceExtAux{E}, H)
+    aux = _sync_subspace_aux!(_unwrap_sub_aux(E, B.aux), H)
     cE, _, dcE = _chord_c_omc_dc(E, S, at)
     return _eval_subspace_frame_taylor!(
         aux.work, aux.M_cos, aux.M_sin, aux.Θ,
@@ -483,7 +486,7 @@ homotopy_taylor!(
     u::Vector{E}, ::Val{K}, H::AbstractSubspaceHomotopy,
     ::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
 ) where {K, E} =
-    _subspace_taylor!(u, Val(K), H, tx, (B.aux::_SubspaceExtAux{E}).work; incremental)
+    _subspace_taylor!(u, Val(K), H, tx, _unwrap_sub_aux(E, B.aux).work; incremental)
 
 function init_batch_homotopy!(W::BatchWorkspace, H::AbstractSubspaceHomotopy)
     return _init_batch_work!(W, H, _SubspaceWork) do T
@@ -573,8 +576,8 @@ mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
     F_target::Union{Nothing, ModelKit.InterpretedSystem}
     p_fixed::Union{Nothing, Vector{ComplexF64}}
-    V::LinearSubspace
-    W::LinearSubspace
+    V::_AnyLinearSubspace
+    W::_AnyLinearSubspace
     m::Int
     n::Int
     c_dim::Int
@@ -589,7 +592,7 @@ mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     b0::Vector{ComplexF64}        # c (= U' * W.b)
     b1::Vector{ComplexF64}        # c (= V_svd' * U_gamma' * V.b)
     work::_SubspaceWork{ComplexF64}
-    batch::Union{Nothing, _HomotopyBatch{_SubspaceWork}}
+    batch::Union{Nothing, _HomotopyBatch{_SubspaceWork{ComplexVec{2}}, _SubspaceWork{ComplexVec{4}}, _SubspaceWork{ComplexVec{8}}}}
     version::Base.RefValue{Int}
     geo_scratch::_GrassmannScratch
 end
@@ -1031,8 +1034,8 @@ mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
     F_target::Union{Nothing, ModelKit.InterpretedSystem}
     p_fixed::Union{Nothing, Vector{ComplexF64}}
-    V::LinearSubspace
-    W::LinearSubspace
+    V::_AnyLinearSubspace
+    W::_AnyLinearSubspace
     m::Int
     n::Int
     k::Int
@@ -1045,7 +1048,7 @@ mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     u0_W::Vector{ComplexF64}      # n
     u0_V::Vector{ComplexF64}      # n
     work::_SubspaceWork{ComplexF64}
-    batch::Union{Nothing, _HomotopyBatch{_SubspaceWork}}
+    batch::Union{Nothing, _HomotopyBatch{_SubspaceWork{ComplexVec{2}}, _SubspaceWork{ComplexVec{4}}, _SubspaceWork{ComplexVec{8}}}}
     version::Base.RefValue{Int}
     geo_scratch::_GrassmannScratch
 end
@@ -1226,8 +1229,8 @@ mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
     F_target::Union{Nothing, ModelKit.InterpretedSystem}
     p_fixed::Union{Nothing, Vector{ComplexF64}}
-    V::LinearSubspace
-    W::LinearSubspace
+    V::_AnyLinearSubspace
+    W::_AnyLinearSubspace
     m::Int
     n::Int
     kp1::Int              # k + 1
@@ -1238,7 +1241,7 @@ mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
     Θ::Vector{Float64}            # k+1
     γ_start::Matrix{ComplexF64}   # (n+1) × (k+1)
     work::_SubspaceWork{ComplexF64}
-    batch::Union{Nothing, _HomotopyBatch{_SubspaceWork}}
+    batch::Union{Nothing, _HomotopyBatch{_SubspaceWork{ComplexVec{2}}, _SubspaceWork{ComplexVec{4}}, _SubspaceWork{ComplexVec{8}}}}
     version::Base.RefValue{Int}
     geo_scratch::_GrassmannScratch
 end

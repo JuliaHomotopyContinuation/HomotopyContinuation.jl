@@ -15,14 +15,14 @@ end
 
 # Capture a coherent snapshot under the scheduler lock. Deliver it outside
 # that lock. Never pass mutable graph state to a user callback.
-mutable struct _DiscoveryMonitor
-    observer::Progress.Observer
+mutable struct _DiscoveryMonitor{O <: Progress.Observer}
+    observer::O
     lock::ReentrantLock
     sampled::UInt64
     last_paths::Int
 end
 _discovery_monitor() = Progress.observing(:monodromy) ?
-    _DiscoveryMonitor(Progress.observer(), ReentrantLock(), 0, -1) : nothing
+    _DiscoveryMonitor(Progress.observer(), ReentrantLock(), UInt64(0), -1) : nothing
 
 Base.@nospecializeinfer @noinline function _discovery_snapshot_ui_active(
         m::_DiscoveryMonitor, @nospecialize(G), @nospecialize(opts), @nospecialize(stats),

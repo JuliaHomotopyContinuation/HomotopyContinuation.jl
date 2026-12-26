@@ -5,25 +5,30 @@ const _SLOPE_GEN_COUNTER = Threads.Atomic{Int}(0)
 
 # A homotopy worker can alternate between widths. Allocate each buffer
 # only when that width is first used, and keep it private to the worker.
-mutable struct _HomotopyBatch{B}
-    two::Union{Nothing, B}
-    four::Union{Nothing, B}
-    eight::Union{Nothing, B}
+mutable struct _HomotopyBatch{B2, B4, B8}
+    two::Union{Nothing, B2}
+    four::Union{Nothing, B4}
+    eight::Union{Nothing, B8}
 end
 @inline _batch_field(::Type{ComplexVec{2}}) = :two
 @inline _batch_field(::Type{ComplexVec{4}}) = :four
 @inline _batch_field(::Type{ComplexVec{8}}) = :eight
 
 function _init_batch_work!(build, W, H, ::Type{B}) where {B}
-    H.batch === nothing && (H.batch = _HomotopyBatch{B}(nothing, nothing, nothing))
+    H.batch === nothing && (
+        H.batch = _HomotopyBatch{B{ComplexVec{2}}, B{ComplexVec{4}}, B{ComplexVec{8}}}(
+            nothing, nothing, nothing
+        )
+    )
     T = eltype(W.x8)
     key = _batch_field(T)
     getfield(H.batch, key) === nothing && setfield!(H.batch, key, build(T))
     return nothing
 end
 @inline _batch_work(W, H) = _batch_work(H.batch, eltype(W.x8))
-@inline _batch_work(cache::_HomotopyBatch{B}, ::Type{T}) where {B, T} =
-    getfield(cache, _batch_field(T))::B{T}
+@inline _batch_work(cache::_HomotopyBatch, ::Type{ComplexVec{2}}) = cache.two
+@inline _batch_work(cache::_HomotopyBatch, ::Type{ComplexVec{4}}) = cache.four
+@inline _batch_work(cache::_HomotopyBatch, ::Type{ComplexVec{8}}) = cache.eight
 
 function can_batch_track(H::ParameterHomotopy, options::TrackerOptions)
     H.path in (:linear, :arc, :geometric) || return false

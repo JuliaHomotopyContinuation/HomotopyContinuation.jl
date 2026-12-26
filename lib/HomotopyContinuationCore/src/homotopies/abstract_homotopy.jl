@@ -67,13 +67,13 @@ end
 
 # Shared remaining-time chord state (`c: 1 -> 0`) used by all non-parameter built-in
 # homotopies (total-degree, multi-homogeneous, coefficient, toric, and subspace).
-mutable struct ChordSegment
+mutable struct ChordSegment{W}
     c::ComplexF64
     omc::ComplexF64
     dc::ComplexF64
     seg::Tuple{ComplexF64, ComplexF64}
     chord::Bool
-    const work::Any
+    const work::W
 end
 
 make_chord_segment(work = nothing) =

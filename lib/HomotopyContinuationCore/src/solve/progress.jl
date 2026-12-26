@@ -189,7 +189,7 @@ function _solver_values(p)
         if f !== nothing && f.undecided > 0
             # A streaming summary retains the verdict, not the list of pairs.
             push!(
-                vals, f.undecided isa Bool ? ("Distinctness" => "not proven") :
+                vals, f.undecided_flag ? ("Distinctness" => "not proven") :
                     ("# undecided pairs" => string(f.undecided))
             )
         end
@@ -198,7 +198,7 @@ function _solver_values(p)
             bytes = f === nothing ? get(p.counts, :file_bytes, 0) : f.file_bytes
             push!(vals, "Certificates moved to disk" => "$spilled ($(Base.format_bytes(bytes)))")
         end
-    elseif p.phase === :parameters || (f !== nothing && haskey(f, :outputs))
+    elseif p.phase === :parameters || (f !== nothing && f.has_outputs)
         push!(vals, "# parameter sets solved" => string(f === nothing ? p.done : p.total))
         push!(vals, "# paths tracked" => string(_count(p, :paths)))
         _count(p, :results) > 0 && push!(vals, "# solutions" => string(_count(p, :results)))
@@ -227,7 +227,7 @@ function _solver_lines!(add, p, e, width)
     Progress.meter!(add, p, e, width, _phase_description(p))
     Progress.values!(add, _solver_values(p))
     f = p.final
-    return if f !== nothing && haskey(f, :status) && f.status === :incomplete
+    return if f !== nothing && f.status === :incomplete
         add("The result is incomplete, see is_complete and path_results", "33")
     end
 end

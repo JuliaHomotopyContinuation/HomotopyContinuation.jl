@@ -17,18 +17,31 @@ The callback receives each successful record. Return true to stop before
 the next start. A result with untracked paths has `stopped == true` and
 `is_complete(result) == false`.
 """
-struct ResultIterator{S, A, M, F}
+struct ResultIterator{S, A, M, F, TP}
     solver::S
     starts::A
     mask::M
     run::F
     rtol::Float64
-    seed::Union{Nothing, Integer}
+    seed::_SeedType
     projective_groups::Union{Nothing, Vector{Vector{Int}}}
     # A reusable solver can change its target between calls to iterate.
-    target_parameters::Union{Nothing, AbstractVector}
+    target_parameters::TP
     start_system::Symbol
     seed_from_solver::Bool
+    function ResultIterator(
+            solver::S, starts::A, mask::M, run::F, rtol::Float64,
+            seed::Union{Nothing, Integer},
+            projective_groups::Union{Nothing, Vector{Vector{Int}}},
+            target_parameters::TP,
+            start_system::Symbol,
+            seed_from_solver::Bool
+        ) where {S, A, M, F, TP}
+        return new{S, A, M, F, TP}(
+            solver, starts, mask, run, rtol, _normalize_seed(seed),
+            projective_groups, target_parameters, start_system, seed_from_solver
+        )
+    end
 end
 ResultIterator(S, starts, mask, run, rtol, seed = nothing, groups = nothing, target = nothing) =
     ResultIterator(S, starts, mask, run, rtol, seed, groups, target, :none, false)

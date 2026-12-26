@@ -32,7 +32,7 @@ a random affine chart `cᵀx = 1`. The field `system` contains this equation as 
 struct WitnessSet
     system::System
     support::System
-    slice::LinearSubspace
+    slice::AnyLinearSubspace
     points::Vector{_Point}
     certification::Union{Nothing, CertificationResult}
     coverage::Symbol

@@ -6,6 +6,7 @@
 # bindings from Core (enforced by `test/submodule_boundaries_test.jl`).
 
 # 1. Homotopy, batch tracking & endgame hooks
+const AnyLinearSubspace = _AnyLinearSubspace
 const HomotopyBatch = _HomotopyBatch
 const init_batch_work! = _init_batch_work!
 const batch_work = _batch_work

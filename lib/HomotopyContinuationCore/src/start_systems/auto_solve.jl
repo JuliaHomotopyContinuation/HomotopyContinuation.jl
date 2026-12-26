@@ -1205,8 +1205,8 @@ function _generic_base_parameters(np::Int, seed::Union{Nothing, Integer} = nothi
     return ComplexF64[cis(2π * rand(rng)) * exp(0.2 * (2 * rand(rng) - 1)) for _ in 1:np]
 end
 
-struct _AbInitioSolverPlan
-    mode::Symbol                     # :single_stage, :bundle, :inconsistent, :zero_mv
+struct _AbInitioSolverPlan{St, B <: Union{Nothing, AbstractStartSystemBundle}, P2}
+    mode::Symbol                     # :single_stage, :polyhedral, :inconsistent, :zero_mv
     F_orig::ModelKit.InterpretedSystem
     F_sys_q::ModelKit.InterpretedSystem
     torn::Union{Nothing, ModelKit.TornSystem}
@@ -1214,8 +1214,8 @@ struct _AbInitioSolverPlan
     sc::TorusScaling
     only_torus::Bool
     F_cert_core::ModelKit.InterpretedSystem
-    starts::Any
-    # Multi-stage start-system bundle & Stage-2 pool (when mode === :bundle)
-    bundle::Union{Nothing, AbstractStartSystemBundle}
-    pool_stage2::Any
+    starts::St
+    # Two-stage bundle & Stage-2 pool (when bundle !== nothing)
+    bundle::B
+    pool_stage2::P2
 end

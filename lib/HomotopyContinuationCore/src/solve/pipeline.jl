@@ -938,7 +938,7 @@ Base.@nospecializeinfer @noinline function _checkpoint_first_pass_run!(
         @nospecialize(Hs), records::Vector{PathResult}, @nospecialize(starts),
         @nospecialize(starts_v), @nospecialize(Ts), @nospecialize(options::TrackerOptions),
         @nospecialize(scale), r_e::Float64, forcing::Bool,
-        Ws_ref::Union{Nothing, Base.RefValue{Any}}
+        Ws_ref::Union{Nothing, Base.RefValue}
     )
     _checkpoint_first_pass!(batches, Hs[1], records, starts, options, scale, r_e, forcing) do ids
         _initial_tracks!(records, Ts, Hs, starts, starts_v, ids, options, r_e, Ws_ref)
@@ -955,7 +955,7 @@ Base.@nospecializeinfer function first_pass(
         @nospecialize(Hs), @nospecialize(starts), @nospecialize(options::TrackerOptions),
         r_e::Float64, seconds, forcing::Bool;
         scale::Union{Nothing, Vector{Float64}} = nothing,
-        Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing,
+        Ws_ref::Union{Nothing, Base.RefValue} = nothing,
         @nospecialize(Ts_pool = nothing), @nospecialize(batches = nothing),
         records::Vector{PathResult} = Vector{PathResult}(undef, length(starts))
     )
@@ -1012,7 +1012,7 @@ end
 Base.@nospecializeinfer function _initial_tracks!(
         records::Vector{PathResult}, @nospecialize(Ts), @nospecialize(Hs),
         @nospecialize(starts), @nospecialize(starts_v), @nospecialize(indices),
-        @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing, Base.RefValue{Any}},
+        @nospecialize(options::TrackerOptions), r_e::Float64, Ws_ref::Union{Nothing, Base.RefValue},
         @nospecialize(counter = nothing)
     )
     nstarts = length(indices)
@@ -1088,7 +1088,7 @@ Base.@nospecializeinfer function retrack_stages!(
         @nospecialize(options), @nospecialize(retrack), r_e::Float64, @nospecialize(params),
         rtol::Float64, seconds::Dict{Symbol, Float64};
         @nospecialize(scale::Union{Nothing, Vector{Float64}} = nothing),
-        @nospecialize(Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing),
+        @nospecialize(Ws_ref::Union{Nothing, Base.RefValue} = nothing),
         detours::DetourOptions = DetourOptions(),
         @nospecialize(Ts_retrack = nothing),
         @nospecialize(dup_caches = nothing)
@@ -1347,7 +1347,7 @@ Base.@nospecializeinfer function reverse_check!(
         records::Vector{PathResult}, @nospecialize(Hs), @nospecialize(starts),
         verify::Symbol, from_boundary::Bool, r_e::Float64, rtol::Float64, seconds;
         scale::Union{Nothing, Vector{Float64}} = nothing,
-        Ws_ref::Union{Nothing, Base.RefValue{Any}} = nothing,
+        Ws_ref::Union{Nothing, Base.RefValue} = nothing,
         detour_waypoints::Union{Nothing, Dict{Int, Vector{ComplexF64}}} = nothing,
         @nospecialize(pool = nothing),
         @nospecialize(factorization = nothing)
@@ -1368,7 +1368,7 @@ end
 Base.@nospecializeinfer @noinline function _reverse_check_active!(
         check::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), from_boundary::Bool, r_e::Float64, rtol::Float64, seconds,
-        scale::Union{Nothing, Vector{Float64}}, Ws_ref::Union{Nothing, Base.RefValue{Any}},
+        scale::Union{Nothing, Vector{Float64}}, Ws_ref::Union{Nothing, Base.RefValue},
         detour_waypoints::Union{Nothing, Dict{Int, Vector{ComplexF64}}},
         @nospecialize(pool), @nospecialize(factorization)
     )

@@ -50,7 +50,7 @@ mutable struct ToricHomotopy <: AbstractHomotopy
     F_generic::ModelKit.InterpretedSystem
     F_target_scaled::Union{Nothing, ModelKit.InterpretedSystem}
     scratch_f64::_ToricScratch{ComplexF64}
-    batch::Union{Nothing, HomotopyBatch{_ToricScratch}}
+    batch::Union{Nothing, HomotopyBatch{_ToricScratch{ModelKit.ComplexVec{2}}, _ToricScratch{ModelKit.ComplexVec{4}}, _ToricScratch{ModelKit.ComplexVec{8}}}}
 end
 
 Base.size(H::ToricHomotopy) = (H.table.n, H.table.n)

@@ -86,9 +86,9 @@ struct RetrackSink <: AbstractBatchSink
     stage::Int
 end
 
-struct ReverseCheckSink <: AbstractBatchSink
+struct ReverseCheckSink{S} <: AbstractBatchSink
     check::Vector{PathResult}
-    starts::Any
+    starts::S
     rtol::Float64
     σ::Vector{Float64}
     pinched::Union{Nothing, Vector{Union{Nothing, TrackerResult}}}
@@ -113,12 +113,12 @@ struct PausedTrackerState
 end
 
 @noinline function _snapshot_qd(T::Tracker)
-    Q = qd_buffer(T)::Extended{ComplexQD, SolverExtLA{ComplexQD}}
+    Q = qd_buffer(T)::_QDBuffer
     return (copy(Q.x), copy(Q.tx.data))
 end
 
 @noinline function _restore_qd!(T::Tracker, p::PausedTrackerState)
-    Q = qd_buffer(T)::Extended{ComplexQD, SolverExtLA{ComplexQD}}
+    Q = qd_buffer(T)::_QDBuffer
     copyto!(Q.x, p.qd_x::Vector{ComplexQD})
     copyto!(Q.tx.data, p.qd_tx::Matrix{ComplexQD})
     return nothing

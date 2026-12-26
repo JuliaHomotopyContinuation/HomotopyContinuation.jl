@@ -35,7 +35,7 @@ function _probe_stage_posdim!(
     M_st = st.n_eqs
     N_st = st.n_vars
     σ = cache.σ
-    base = cache.stages[()]
+    base = cache.stages[_EMPTY_DEFLATION_KEY]
     _eval_stage_and_jac!(st, z, p_all)
     _eval_stage_dd_residual!(st, z, p_all)
     res_st = _deflation_rel_residual(st, z, col_floor)
@@ -91,7 +91,7 @@ function _finalize_deflated_root!(
     )
     n0 = cache.n_orig
     x_ref = Vector{ComplexF64}(z_ref[1:n0])
-    base = cache.stages[()]
+    base = cache.stages[_EMPTY_DEFLATION_KEY]
     _eval_stage_and_jac!(base, x_ref, cache.q)
     _eval_stage_dd_residual!(base, x_ref, cache.q)
     res0 = _deflation_rel_residual(base, x_ref, cache.σ)
@@ -212,7 +212,7 @@ function _try_vanishing_row_deflation!(
         cache::DeflationCache, z_init::Vector{ComplexF64},
         x0::Vector{ComplexF64}, d0::Int, corank_tol::Float64
     )
-    base = cache.stages[()]
+    base = cache.stages[_EMPTY_DEFLATION_KEY]
     n0 = cache.n_orig
     M0 = base.n_eqs
     σ = cache.σ
@@ -258,7 +258,7 @@ function _try_vanishing_row_deflation!(
         vkey = Int32[e.id for e in cur_eqs]
         st_v = get!(cache.vanishing_stages, vkey) do
             sys_v = ModelKit.System(copy(cur_eqs), vars, params)
-            _make_local_stage((), sys_v, n0, UnitRange{Int}[1:length(cur_eqs)], copy(cur_row_ref))
+            _make_local_stage(_EMPTY_DEFLATION_KEY, sys_v, n0, UnitRange{Int}[1:length(cur_eqs)], copy(cur_row_ref))
         end
         _eval_stage_and_jac!(st_v, z_cur, cache.q)
         all(isfinite, st_v.J) || return nothing
@@ -351,7 +351,7 @@ function _try_bordered_minor_deflation!(
     sys_det = ModelKit.System(aug_eqs, old_vars, old_params)
     blocks_det = vcat(st.blocks, UnitRange{Int}[(M + 1):(M + c)])
     row_ref_det = vcat(st.row_ref, ones(Float64, c))
-    st_det = _make_local_stage((), sys_det, cache.n_orig, blocks_det, row_ref_det)
+    st_det = _make_local_stage(_EMPTY_DEFLATION_KEY, sys_det, cache.n_orig, blocks_det, row_ref_det)
 
     ok, z_ref, _ = _gauss_newton_stage!(st_det, z, p_all, x0, cache.σ, col_floor)
     ok || return nothing
@@ -486,7 +486,7 @@ function deflate_singular!(
     all(isfinite, x0) || return DeflationResult(false, nothing, x0, 0, Inf, Int[], nothing)
     n0 = cache.n_orig
 
-    st = cache.stages[()]
+    st = cache.stages[_EMPTY_DEFLATION_KEY]
     z = copy(x0)
     p_all = copy(cache.q)
     σ = cache.σ
