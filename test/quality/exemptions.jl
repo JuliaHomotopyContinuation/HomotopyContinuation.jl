@@ -8,10 +8,24 @@
 # numerical kernels (including an unlisted callee inside an already-exempted
 # function) and fails on any entry here that is no longer reached.
 
-const EXEMPTIONS = Dict{Tuple{Symbol, String, String}, String}(
+# Package call sites that intentionally cross `Base.inferencebarrier`. Both
+# `test/quality/jet.jl` (via `EXEMPTIONS`) and `test/quality/allocations.jl`
+# (via `INFERENCE_BARRIER_BOUNDARIES`) derive from this single table so
+# non-barrier runtime dispatch exemptions can never accidentally widen
+# `AllocCheck`'s barrier filter.
+const INFERENCE_BARRIER_EXEMPTIONS = Dict{Tuple{Symbol, String, String}, String}(
     (
         :_exec_stage!,
         "lib/ModelKit/src/model_kit/instruction_interpreter.jl",
         ":self",
     ) => "intentional Base.inferencebarrier isolating the non-polynomial transcendental interpreter from the polynomial hot path",
+)
+
+const EXEMPTIONS = merge(
+    INFERENCE_BARRIER_EXEMPTIONS,
+    Dict{Tuple{Symbol, String, String}, String}(),
+)
+
+const INFERENCE_BARRIER_BOUNDARIES = Set(
+    (fn, path) for (fn, path, _) in keys(INFERENCE_BARRIER_EXEMPTIONS)
 )

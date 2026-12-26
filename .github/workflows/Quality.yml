@@ -52,7 +52,7 @@ jobs:
           - package: HomotopyContinuation-analysis
             project: test/quality
             dir: test/quality
-            contracts: 'inference jet'
+            contracts: 'inference jet allocations budgets'
           - package: ModelKit
             project: test/quality/light
             dir: lib/ModelKit/test/quality
