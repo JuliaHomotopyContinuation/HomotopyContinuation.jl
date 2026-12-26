@@ -244,18 +244,20 @@ function _certified_membership(proof::_MembershipProof, y, radius)
 end
 
 function _membership_solver(H, workers)
-    options, retrack, _, endgame, deflation, detours =
-        resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
-    pool = build_solver_pool(H, options, retrack, :all, :none, endgame, workers)
+    options, retrack, _, endgame, deflation, detours = resolve_solve_options(
+        H, SolveTargets.All, SolveProfile.Default, nothing, nothing,
+        CertifyMode.None, EndgameMode.Auto, nothing, DetourMode.Default
+    )
+    pool = build_solver_pool(H, options, retrack, VerifyMode.All, CertifyMode.None, endgame, workers)
     return (; H, pool, options, retrack, endgame, deflation, detours)
 end
 
 function _membership_move(solver, starts, workers)
     (; H, pool, options, retrack, endgame, deflation, detours) = solver
     return solve_core(
-        H, starts; targets = :all, profile = :default, options, retrack,
-        verify = :all, certify = :none, endgame, deflation, detours, expected = nothing,
-        rtol = 1.0e-6, workers, pool
+        H, starts; targets = SolveTargets.All, profile = SolveProfile.Default, options, retrack,
+        verify = VerifyMode.All, certify = CertifyMode.None, endgame, deflation, detours,
+        expected = nothing, rtol = 1.0e-6, workers, pool
     )
 end
 
@@ -274,7 +276,7 @@ function _membership_records!(cache, W, L, seed, workers, intrinsic = :auto)
     ext = H isa ExtrinsicSubspaceHomotopy
     starts = ext ? W.points : _Point[start_coordinates(H, p) for p in W.points]
     R = _membership_move(cache[], starts, workers)
-    return ext ? R.records : ambient_result(R, H, L, :none, :default; starts = W.points).records
+    return ext ? R.records : ambient_result(R, H, L, CertifyMode.None, SolveProfile.Default; starts = W.points).records
 end
 
 function _membership_chunk!(regular, solver, coords, ci, chk, @nospecialize(near), tol)

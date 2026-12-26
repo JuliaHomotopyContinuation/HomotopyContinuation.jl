@@ -19,7 +19,8 @@ using HomotopyContinuationCore:
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, solver_homotopy, unwrap_homotopy, worker_system,
     Tracker, TrackerOptions, track_segment, try_local_bypass,
-    DetourOptions, PathResult, is_nonsingular, is_success,
+    DetourMode, DetourOptions, EndgameMode, PathResult, is_nonsingular, is_success,
+    SolveOptions, SolveProfile, SolveTargets, VerifyMode, CertifyMode,
     StartSystemBundle, StartSystemInput, TorusScaling, identity_torus_scaling,
     compute_torus_scaling, build_scaled_system, extract_polynomial_support,
     check_polynomial_and_dims, check_degree_zero, unwrap_modelkit_system,
@@ -33,8 +34,7 @@ using HomotopyContinuationCore:
     auto_core_short_circuit, group_degree_matrix, multihomogeneous_bezout_number,
     mbezout_dp, checked_bezout_product, build_single_stage_start,
     solve_core, empty_solve_result, stopped, recertify_on_original,
-    build_solver_pool, check_known_kwargs, SOLVE_HOMOTOPY_GENERIC_KWS,
-    resolve_solve_options, solve,
+    build_solver_pool, resolve_solve_options, resolve_expected, to_symbol,
     unscale_records_and_clusters, each_path, first_pass,
     HomotopyContinuationCore
 
@@ -49,7 +49,7 @@ import HomotopyContinuationCore: compute_scale!,
     supports_extended_precision,
     needs_unlimited_support, choose_start_strategy, count_strategy_paths,
     build_start_for_chosen, build_bundle_solver_pools, solve_bundle,
-    bundle_start_system_name, dispatch_solve_homotopy_dict, start_data
+    bundle_start_system_name, dispatch_solve_homotopy, default_solve_options, start_data
 
 include("start_systems/binomial_hnf.jl")
 include("start_systems/toric_homotopy.jl")

@@ -45,3 +45,20 @@ Use [`paths_to_track`](@ref) to find the number of paths before you start the ca
 ```@docs
 paths_to_track
 ```
+
+## Typed Core Options
+
+```@docs
+SolveOptions
+StartSystemOptions
+ScalingMode
+TearingMode
+PathKind
+SolveTargets
+SolveProfile
+VerifyMode
+CertifyMode
+EndgameMode
+DetourMode
+NormalizePath
+```

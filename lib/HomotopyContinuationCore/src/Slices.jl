@@ -11,6 +11,8 @@ using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_t
 
 using ..HomotopyContinuationCore: SquaredSystem, LinearSubspace,
     ExtrinsicDescription, IntrinsicDescription, ParameterHomotopy,
+    SolveOptions, SolveTargets, SolveProfile, VerifyMode, CertifyMode,
+    EndgameMode, TearingMode, as_solve_profile,
     ambient_dim, codim, is_linear, solve, is_success,
     specialize_parameters, slice_system, build_extrinsic_target_system,
     make_projective_frame

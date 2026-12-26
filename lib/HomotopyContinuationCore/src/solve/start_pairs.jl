@@ -79,7 +79,9 @@ function solver_startsolutions(
         generic_parameters = nothing, p₁ = nothing, start_parameters = p₁,
         p₀ = nothing, target_parameters = p₀, projective = :auto,
         seed = nothing, variable_groups = nothing, only_non_zero = false,
-        only_torus = only_non_zero, show_progress = false, kwargs...
+        only_torus = only_non_zero, show_progress = false,
+        balance::Bool = false, scaling = ScalingMode.Auto, fixed_rows::Integer = 0,
+        kwargs...
     )
     if !isnothing(start_parameters)
         return solver_startsolutions(
@@ -91,10 +93,12 @@ function solver_startsolutions(
     if !isnothing(generic_parameters)
         R = solve(
             sys, alg; target_parameters = generic_parameters, seed, projective,
-            variable_groups, only_torus, show_progress, kwargs...
+            variable_groups, only_torus, balance, scaling, fixed_rows,
+            show_progress, kwargs...
         )
         S = Solver(
-            sys, alg; start_parameters = generic_parameters, seed = R.seed, projective, variable_groups,
+            sys, alg; eager_bootstrap = false, start_parameters = generic_parameters,
+            seed = R.seed, projective, variable_groups, balance, scaling, fixed_rows,
             target_parameters = something(target_parameters, generic_parameters), kwargs...
         )
         S.base_starts = solutions(R)
@@ -111,10 +115,19 @@ function solver_startsolutions(
     # adds paths at infinity and changes the normalization during tracking.
     square = m > n && (mode_alg isa TotalDegree || mode_alg isa MultiHomogeneous || fixed > 0) ?
         square_up(target; mode = :degree, fixed, seed) : nothing
-    opts = _solve_options(; kwargs...)
-    S = _build_nonparametric_solver(
-        target, mode_alg; variable_groups,
-        seed, only_torus, tearing = :none, square, opts...
+    opts = SolveOptions(; tearing = TearingMode.None, kwargs...)
+    eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
+    det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
+    S = _build_nonparametric_solver_impl(
+        target, square, mode_alg, only_torus, balance, variable_groups,
+        _as_scaling_mode(scaling), seed,
+        opts.targets, opts.profile,
+        opts.use_custom_options ? opts.options : nothing,
+        opts.use_custom_retrack ? opts.retrack : nothing,
+        opts.verify, opts.certify, eg_in,
+        opts.use_custom_deflation ? opts.deflation : nothing,
+        det_in, opts.rtol, opts.normalize, opts.normalize_path,
+        opts.workers, opts.tearing, Int(fixed_rows)
     )
     isnothing(groups) || (S = _with_bootstrap_opts(S, (; chart = nothing, projective_groups = groups)))
     return S, _StartPaths(S.ab_initio.starts)

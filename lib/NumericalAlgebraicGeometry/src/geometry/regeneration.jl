@@ -77,10 +77,10 @@ struct _LegTracker{E <: Endgame}
     workers::Vector{E}
 end
 function _LegTracker(H::AbstractHomotopy, workers::Int; retracking::Bool = false)
-    profile = retracking ? :thorough : :default
+    profile = retracking ? SolveProfile.Thorough : SolveProfile.Default
     options, retries, _, endgame, _, _ = resolve_solve_options(
-        H, :all, profile, nothing, nothing,
-        :none, :auto, nothing, :default
+        H, SolveTargets.All, profile, nothing, nothing,
+        CertifyMode.None, EndgameMode.Auto, nothing, DetourMode.Default
     )
     # A collision gets one more pass. Use the strictest settings of the
     # solver's retry schedule, including its homotopy-specific limits.

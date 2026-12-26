@@ -14,12 +14,13 @@ import HomotopyContinuationCore
 using HomotopyContinuationCore:
     LA, Printing, Progress, Checkpoints, Certification, Slices,
     Float64x2, LinearAlgebra,
-    AbstractStartSystemAlgorithm, MultiHomogeneous, ParameterHomotopy, TotalDegree,
+    AbstractStartSystemAlgorithm, MultiHomogeneous, ParameterHomotopy, PathKind,
+    ScalingMode, TearingMode, TotalDegree,
     Tracker, real_solutions, seed, solutions, track,
     Slice, SliceSolver,
     SplitLU, factorize!, DuplicateCache, TrackState, ExtPoint,
     retarget_homotopy!, set_segment!, set_scale!,
-    StartSystemInput, default_workers, solve_ab_initio_entry, solve_options_dict
+    StartSystemInput, default_workers
 @static if WASM_BUILD
     using HomotopyContinuationCore: ENDGAME_ROUTES
 end

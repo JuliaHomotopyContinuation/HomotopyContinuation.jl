@@ -208,4 +208,130 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractHomotopy end
         @test nsolutions(repeated; multiple_results = true) == 3
         @test length(solutions(repeated; multiple_results = true)) == 3
     end
+
+    @testset "Typed start-system algorithm dispatch" begin
+        @var x y
+        F = System([x^2 + y^2 - 1, x * y - 0.2])
+        for alg in (TotalDegree(), MultiHomogeneous(), AutoStartSystem(), Polyhedral(), AutoPolyhedral())
+            @test paths_to_track(F, alg) == 4
+            R = solve(F, alg; progress = false)
+            @test nsolutions(R) == 4
+            S = Solver(F, alg)
+            @test nsolutions(solve(S)) == 4
+            S_st, starts = solver_startsolutions(F, alg)
+            @test length(starts) == 4
+            @test is_success(track(S_st, starts[1]))
+        end
+        G = System([x^2 + y^2 - 1])
+        W = witness_set(G, TotalDegree(); dim = 1)
+        @test degree(W) == 2
+        WS = witness_superset(G, TotalDegree(); dimensions = (1,))
+        @test length(WS.sets) == 1
+        D = nid(G, TotalDegree(); progress = false)
+        @test ncomponents(D) == 1
+
+        # Sparse system where mixed volume < Bezout/m-homogeneous bound distinguishes
+        # AutoPolyhedral() from AutoStartSystem().
+        @var u v
+        F_sparse = System([u^2 * v - 1, u * v^2 - 1], [u, v])
+        @test paths_to_track(F_sparse, Polyhedral()) < paths_to_track(F_sparse, TotalDegree())
+        @test paths_to_track(F_sparse, AutoPolyhedral()) <= paths_to_track(F_sparse, AutoStartSystem())
+
+        # Slice solver_startsolutions preserves start_system keyword forwarding.
+        L1 = rand_subspace(2; codim = 1)
+        L2 = rand_subspace(2; codim = 1)
+        S_sl, X_sl = solver_startsolutions(slice(G, L1), slice(G, L2); start_system = :total_degree, seed = 7)
+        @test length(X_sl) == 2
+        @test is_success(track(S_sl, X_sl[1]))
+
+        # NAG operations preserve start_system keyword forwarding.
+        crit = ed_critical_points(G, [2.0, 0.0]; start_system = :total_degree, seed = 7)
+        @test length(crit.points) == 2
+        @var p q r
+        P = projective_nid(System([p^2 + q^2 - r^2], [p, q, r]); start_system = :total_degree, seed = 7)
+        @test ncomponents(P.decomposition) == 1
+    end
+
+    @testset "Typed SolveOptions and EnumX modes" begin
+        @var x y a
+        F = System([x^2 + y^2 - 1, x * y - 0.2], [x, y])
+        sopts = SolveOptions(;
+            targets = SolveTargets.Regular,
+            profile = SolveProfile.Fast,
+            verify = VerifyMode.None,
+            certify = CertifyMode.Mild,
+            tearing = TearingMode.None,
+            endgame = EndgameMode.Disabled,
+            detours = DetourMode.Disabled,
+        )
+        @test sopts isa SolveOptions{Nothing, Tuple{}, Nothing}
+        start_opts = StartSystemOptions(; scaling = ScalingMode.Auto, seed = UInt32(17))
+        R_td = solve(F, TotalDegree(), sopts; start_options = start_opts, progress = false)
+        @test nsolutions(R_td) == 4
+        @test R_td.targets === :regular
+        R_poly = solve(F, Polyhedral(), sopts; start_options = start_opts, progress = false)
+        @test nsolutions(R_poly) == 4
+        S_td = Solver(F, TotalDegree(), sopts; start_options = start_opts)
+        @test S_td.targets === SolveTargets.Regular
+        @test S_td.profile === SolveProfile.Fast
+        @test S_td.verify === VerifyMode.None
+        @test S_td.certify === CertifyMode.Mild
+        @test nsolutions(solve(S_td)) == 4
+
+        # EnumX and Symbol preset constructors produce identical EndgameOptions / DeflationOptions
+        for (te, ts) in (
+                    (SolveTargets.Isolated, :isolated),
+                    (SolveTargets.Regular, :regular),
+                    (SolveTargets.All, :all),
+                ), (pe, ps) in (
+                    (SolveProfile.Default, :default),
+                    (SolveProfile.Fast, :fast),
+                    (SolveProfile.Thorough, :thorough),
+                )
+            @test EndgameOptions(te, pe) == EndgameOptions(ts, ps)
+            @test EndgameOptions(te, pe; confirm_budget = 5_000) == EndgameOptions(ts, ps; confirm_budget = 5_000)
+            @test HomotopyContinuationCore.DeflationOptions(te, pe) ==
+                HomotopyContinuationCore.DeflationOptions(ts, ps)
+        end
+        @test EndgameOptions(SolveTargets.Isolated, SolveProfile.Default).chart_mode === :fast_infinity
+
+        # solver_startsolutions accepts both EnumX and Symbol kwargs
+        S_ss, st_ss = solver_startsolutions(
+            F, TotalDegree(); targets = SolveTargets.Regular, profile = SolveProfile.Fast, seed = 17
+        )
+        @test S_ss.targets === SolveTargets.Regular
+        @test is_success(track(S_ss, st_ss[1]))
+        S_ss_sym, _ = solver_startsolutions(F, TotalDegree(); targets = :regular, profile = :fast, seed = 17)
+        @test S_ss_sym.targets === SolveTargets.Regular
+
+        # ToricHomotopy uses default_solve_options(::ToricHomotopy) and _dispatch_solve_homotopy
+        H_toric, st_toric = PolyhedralHomotopy.polyhedral_start_system(F)
+        R_toric = solve(H_toric, st_toric; progress = false)
+        @test nsolutions(R_toric) == 4
+        @test R_toric.targets === :regular
+
+        Fp = System([x^2 - a], [x], [a])
+        Hp = ParameterHomotopy(InterpretedSystem(Fp), ComplexF64[1.0], ComplexF64[4.0])
+        Rp = solve(Hp, [ComplexF64[-1.0], ComplexF64[1.0]], sopts; progress = false)
+        @test nsolutions(Rp) == 2
+        Sp = Solver(Hp, sopts)
+        @test nsolutions(solve(Sp, [ComplexF64[-1.0], ComplexF64[1.0]])) == 2
+        @test_throws ArgumentError solve(F, TotalDegree(); options = nothing, tracker_options = TrackerOptions())
+        @test_throws ArgumentError solve(F, TotalDegree(); flatten = true)
+    end
+
+    @testset "Zero internal method ambiguities" begin
+        pkgs = (
+            HomotopyContinuation,
+            HomotopyContinuation.ModelKit,
+            HomotopyContinuationCore,
+            PolyhedralHomotopy,
+            CertifiedPathTracking,
+            MonodromyHomotopy,
+            NumericalAlgebraicGeometry,
+        )
+        ambs = Test.detect_ambiguities(pkgs...)
+        internal = filter(a -> (a[1].module in pkgs) && (a[2].module in pkgs), ambs)
+        @test isempty(internal)
+    end
 end

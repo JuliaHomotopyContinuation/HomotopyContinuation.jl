@@ -1,5 +1,6 @@
 module HomotopyContinuationCore
 
+using EnumX: @enumx
 using MultiFloats: Float64x2, Float64x4
 import Arblib
 using Arblib: AcbRefVector
@@ -138,6 +139,7 @@ include("endgame/cauchy.jl")
 # High-level solve pipeline & core ab-initio start systems
 include("solve/interface.jl")
 include("solve/result.jl")
+include("options.jl")
 include("solve/conflicts.jl")
 include("solve/interrupts.jl")
 include("solve/batch_sinks.jl")

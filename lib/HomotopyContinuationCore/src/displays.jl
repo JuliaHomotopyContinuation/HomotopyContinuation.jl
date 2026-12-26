@@ -70,11 +70,11 @@ function Base.show(io::IO, ::MIME"text/plain", S::Solver)
         S.base_H isa ParameterHomotopy && println(io, " • parameters → ", length(S.base_H.p))
         S.start_system === :none || println(io, " • start system → ", S.start_system)
         isnothing(seed(S)) || println(io, " • construction seed → ", sprint(show, seed(S)))
-        println(io, " • targets → ", S.targets)
-        println(io, " • profile → ", S.profile)
+        println(io, " • targets → ", _to_symbol(S.targets))
+        println(io, " • profile → ", _to_symbol(S.profile))
         println(io, " • endgame → ", isnothing(S.endgame) ? "none" : "yes")
-        println(io, " • verify → ", S.verify)
-        println(io, " • certify → ", S.certify)
+        println(io, " • verify → ", _to_symbol(S.verify))
+        println(io, " • certify → ", _to_symbol(S.certify))
         S.torn === nothing || println(
             io, " • tearing → ", length(S.torn.core_var_indices), " of ",
             n, " variables in the core"

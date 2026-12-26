@@ -176,46 +176,6 @@ function _solve_options(;
     return opts
 end
 
-@noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol, Any}
-    d = Dict{Symbol, Any}()
-    for (k, v) in pairs(kw)
-        if k === :compile
-            _legacy_compile(v, :solve)
-        else
-            d[k] = v
-        end
-    end
-    if haskey(d, :only_non_zero)
-        haskey(d, :only_torus) && throw(ArgumentError("use either only_non_zero or only_torus"))
-        d[:only_torus] = pop!(d, :only_non_zero)
-    end
-    threading = pop!(d, :threading, nothing)
-    if !isnothing(threading)
-        d[:workers] = _worker_count(get(d, :workers, nothing), threading)
-    end
-    tracker_options = pop!(d, :tracker_options, nothing)
-    if !isnothing(tracker_options)
-        haskey(d, :options) && throw(ArgumentError("use either options or tracker_options"))
-        d[:options] = tracker_options isa NamedTuple ? _tracker_options(; tracker_options...) : tracker_options
-    end
-    endgame_options = pop!(d, :endgame_options, nothing)
-    if !isnothing(endgame_options)
-        haskey(d, :endgame) && throw(ArgumentError("use either endgame or endgame_options"))
-        if endgame_options isa NamedTuple
-            d[:targets], d[:endgame] = _endgame_options(
-                get(d, :targets, :isolated),
-                get(d, :profile, :default); endgame_options...
-            )
-        else
-            d[:endgame] = endgame_options
-        end
-    end
-    if haskey(d, :endgame) && d[:endgame] isa Bool
-        d[:endgame] = d[:endgame] ? :auto : nothing
-    end
-    return d
-end
-
 # Keywords that the entry points of `solve` handle themselves.
 const _SOLVE_ENTRY_KWS = (
     :show_progress, :progress, :threading, :tracker_options, :endgame_options,

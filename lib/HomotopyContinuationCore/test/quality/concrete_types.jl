@@ -13,6 +13,7 @@ const CORE_WORKLOADS = (
     :singular_endgame,
     :parameter_continuation,
     :reusable_solver,
+    :typed_solve_options,
     :result_iterator,
     :tracker_track,
     :newton_refine,

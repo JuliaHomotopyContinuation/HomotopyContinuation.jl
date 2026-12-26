@@ -24,6 +24,7 @@ const ROOT_COMPAT_BINDINGS = (
     :LA,
     :LinearAlgebra,
     :Printing,
+    :Progress,
     :SliceSolver,
     :Slices,
     :SplitLU,

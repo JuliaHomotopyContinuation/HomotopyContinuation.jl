@@ -44,7 +44,8 @@ import MonodromyHomotopy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
 using HomotopyContinuationCore: HomotopyContinuationCore,
-    AbstractStartSystemAlgorithm, TotalDegree,
+    AbstractStartSystemAlgorithm, CertifyMode, DetourMode, EndgameMode,
+    SolveProfile, SolveTargets, TotalDegree, VerifyMode,
     is_degree_bound_algorithm, resolve_start_algorithm,
     BATCH_W, Endgame,
     EndgameOptions, ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
