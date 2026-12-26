@@ -239,7 +239,7 @@ function Base.show(io::IO, D::NumericalIrreducibleDecomposition)
 end
 
 function _geometry_system(F, parameters = nothing)
-    sys = _specialize_parameters(F isa Union{Symbolic,AbstractVector} ? _slice_system(F) :
+    sys = specialize_parameters(F isa Union{Symbolic,AbstractVector} ? slice_system(F) :
         Slices.extract_modelkit_system(F), parameters)
     nvariables(sys) > 0 || throw(ArgumentError("expected at least one variable"))
     ModelKit.is_polynomial(sys) || throw(ArgumentError("expected polynomial equations"))
@@ -334,7 +334,7 @@ end
 function _in_rational_domain(evaluator, c)
     is_certified(c) || return false
     X = isnothing(c.arb_enclosure) ?
-        _cball_to_acb!(AcbRefVector(length(c.enclosure); prec = 192), c.enclosure, Arblib.Mag()) :
+        cball_to_acb!(AcbRefVector(length(c.enclosure); prec = 192), c.enclosure, Arblib.Mag()) :
         c.arb_enclosure
     all(isfinite, evaluator(X))
 end
@@ -343,7 +343,7 @@ end
 # Keep the original boxes and reindex them without building another evaluator.
 function _witness_subset(original, support, L, points, C, ids, coverage, trace_status = :untested;
         square = nothing, cert_ids = ids, records = nothing)
-    cs = [_reindex_certificate(C.certificates[j], k) for (k, j) in enumerate(cert_ids)]
+    cs = [reindex_certificate(C.certificates[j], k) for (k, j) in enumerate(cert_ids)]
     proof = CertificationResult(cs, collect(1:length(cs)), Tuple{Int,Int}[])
     P = _Point[copy(points[j]) for j in ids]
     selected = isnothing(records) ? nothing : records[ids]
@@ -396,7 +396,7 @@ end
 function _certify_witnesses(spec::Slices.RowScaleSpec, square, points; workers, projection = nothing)
     isnothing(square) && return certify(spec.interp, points, spec.p; workers)
     if !isnothing(projection)
-        C = _projected_certificates(spec.interp, spec.p, projection.R, points, workers)
+        C = projected_certificates(spec.interp, spec.p, projection.R, points, workers)
         isnothing(C) || return C
         # Use the original square program for the entire set if any endpoint
         # needs refinement, higher precision or a stronger distinctness test.
@@ -466,7 +466,7 @@ end
 
 # Check the given points against the system and the slice.
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
-    target_parameters = nothing, threading::Bool = true, workers::Int = _default_workers(threading),
+    target_parameters = nothing, threading::Bool = true, workers::Int = default_workers(threading),
     projective::Union{Bool,Symbol} = :auto, seed::Integer = 0)
     sys = _geometry_system(Slices.projective_slice_system(F, L, projective, seed, target_parameters))
     records = points isa AbstractVector{PathResult} ? collect(points) : nothing
@@ -733,7 +733,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     chk_full = _OnSystemChecker(support, L)
     statuses = [r.kind === :none ? r.status : r.kind for r in R.records]
     for (i, r) in enumerate(R.records)
-        _is_unconfirmed_infinity(r) && (statuses[i] = :unconfirmed_infinity)
+        is_unconfirmed_infinity(r) && (statuses[i] = :unconfirmed_infinity)
     end
     for c in R.clusters
         c.consistent || (statuses[c.members] .= :inconsistent_cycle)
@@ -930,7 +930,7 @@ The equations can be rational. Points at which a denominator can vanish are remo
 Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(progress = nothing), @nospecialize(target_parameters = nothing),
     seed::Integer = 0, start_system::Symbol = :total_degree,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,Checkpoints.Destination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     @nospecialize(dimensions = nothing), batch_size::Int = 64, retry::Bool = true,
@@ -938,7 +938,7 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(endgame_options = :auto), fixed_rows::Int = 0,
     slice::Union{Nothing,LinearSubspace} = nothing, @nospecialize(show_progress = nothing),
     @nospecialize(projective::Union{Bool,Symbol} = :auto), kwargs...)
-    _no_more_keywords(:witness_set, witness_superset, kwargs)
+    no_more_keywords(:witness_set, witness_superset, kwargs)
     progress = Progress.option(progress, show_progress)
     F = isnothing(slice) ? Slices.projective_system(F, projective, seed, target_parameters) :
         Slices.projective_slice_system(F, slice, projective, seed, target_parameters)
@@ -1149,7 +1149,7 @@ end
 witness_set(F, L::LinearSubspace; kwargs...) =
     _only_witness_set(witness_superset(F; slice = L, kwargs...), codim(L))
 function witness_set(W::WitnessSet, L::LinearSubspace; compile = nothing, kwargs...)
-    isnothing(compile) || _legacy_compile(compile, :witness_set)
+    isnothing(compile) || legacy_compile(compile, :witness_set)
     _move_slice(W, L, false; kwargs...)
 end
 
@@ -1217,7 +1217,7 @@ Measure the numerical trace error on two parallel translations of the slice. For
 pseudo-witness set the image slice is translated and the image points are summed.
 """
 function trace_test(W, points = nothing; seed = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), polish = false,
+        threading::Bool = true, workers::Int = default_workers(threading), polish = false,
         show_progress::Bool = false) # short enough for no display
     dim(W) == 0 && throw(ArgumentError("expected a positive-dimensional witness"))
     rng = Random.Xoshiro(seed)
@@ -1235,7 +1235,7 @@ Return `N` points on the variety of the witness set `W`. For a pseudo-witness se
 are points on the image. The slice is moved to random parallel slices.
 """
 function sample_points(W, N::Integer; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         show_progress::Bool = false) # short enough for no display
     N >= 0 || throw(ArgumentError("N must be nonnegative"))
     degree(W) > 0 || throw(ArgumentError("the witness set has no points"))

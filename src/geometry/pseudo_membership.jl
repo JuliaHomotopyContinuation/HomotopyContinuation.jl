@@ -221,7 +221,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
     best_rho = NaN
 
     for ρ in radii
-        r_step = _track_segment(T, x_cur; from = t_cur, to = ComplexF64(ρ))
+        r_step = track_segment(T, x_cur; from = t_cur, to = ComplexF64(ρ))
         is_success(r_step) || break
         x_cur = copy(r_step.x)
         t_cur = ComplexF64(ρ)
@@ -241,7 +241,7 @@ function _projected_cauchy_limit(H::ParameterHomotopy, proj::AbstractProjectionM
             for k in 1:loop_points
                 c_prev = ρ * cis(2 * Base.pi * (k - 1) / loop_points)
                 c_next = ρ * cis(2 * Base.pi * k / loop_points)
-                rl = _track_segment(T, x_loop; from = c_prev, to = c_next)
+                rl = track_segment(T, x_loop; from = c_prev, to = c_next)
                 if !is_success(rl)
                     ok_loop = false
                     break
@@ -572,7 +572,7 @@ pseudo_membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...) =
 Base.@nospecializeinfer function _pseudo_membership(PW::PseudoWitnessSet,
         @nospecialize(y_in::AbstractVector), cache;
         mode::Symbol = :auto, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         tol::Real = 1e-7, assume_complete::Bool = false,
         @nospecialize(source_witness::Union{Nothing,WitnessSet} = nothing))
     mode in (:auto, :closure, :image) ||
@@ -933,7 +933,7 @@ projection_boundary(PW::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :projection_boundary), _projection_boundary_impl(PW; kwargs...)))
 function _projection_boundary_impl(PW::PseudoWitnessSet;
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7)
+        threading::Bool = true, workers::Int = default_workers(threading), tol::Real = 1e-7)
     PW.image_dim >= 1 || return (; boundary_components = PseudoWitnessSet[],
         candidates = PseudoWitnessSet[], decomposition = nothing)
     rng = Random.Xoshiro(seed)
@@ -1003,7 +1003,7 @@ slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Vari
     PseudoWitnessCollection(merge((; operation = :slice), _slice_pseudo_witness_impl(PW, eqs, target_vars; kwargs...)))
 function _slice_pseudo_witness_impl(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable};
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         tol::Real = 1e-7, prune::Bool = true)
     m = target_dim(PW)
     length(target_vars) == m || throw(DimensionMismatch("expected $m target variables"))
@@ -1060,7 +1060,7 @@ intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; kwar
     PseudoWitnessCollection(merge((; operation = :intersection), _intersect_pseudo_witness_sets_impl(PW1, PW2; kwargs...)))
 Base.@nospecializeinfer function _intersect_pseudo_witness_sets_impl(PW1::PseudoWitnessSet,
         PW2::PseudoWitnessSet; method::Symbol = :auto, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         tol::Real = 1e-7, do_trace::Bool = true)
     _intersect_pseudo_witness_sets_impl(PW1, PW2, method, UInt64(seed), workers, Float64(tol),
         do_trace)
@@ -1260,7 +1260,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         final_pts = kept[keep_ids]
         final_dd = kept_dd[keep_ids]
         final_conv = kept_conv[keep_ids]
-        final_certs = [_reindex_certificate(C_up.certificates[j], k) for (k, j) in enumerate(keep_ids)]
+        final_certs = [reindex_certificate(C_up.certificates[j], k) for (k, j) in enumerate(keep_ids)]
         C_clean = CertificationResult(final_certs, collect(1:length(final_certs)), Tuple{Int,Int}[])
         n_reg = length(final_pts)
         acct = PathAccounting(length(starts), n_reg, n_exc, 0, 0, n_inf, n_susp, n_fail)
@@ -1341,6 +1341,7 @@ Result of [`projection_boundary`](@ref), [`slice_pseudo_witness`](@ref) and
 Other fields: `candidates`, `decomposition`, `accounting`, `method`.
 """
 @named_result PseudoWitnessCollection
+export PseudoWitnessCollection
 
 _pw_components(C::PseudoWitnessCollection) =
     haskey(C, :components) ? C.components : C.boundary_components

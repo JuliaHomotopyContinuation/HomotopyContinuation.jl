@@ -150,7 +150,7 @@ function _solve_record_buckets(R::Result; rejected::Set{Int} = Set{Int}(),
         elseif r.status === :excess_solution
             exc += 1
         elseif r.kind === :at_infinity
-            if _is_unconfirmed_infinity(r) || r.reverse in (:mismatch, :failed)
+            if is_unconfirmed_infinity(r) || r.reverse in (:mismatch, :failed)
                 susp += 1
             else
                 cinf += 1
@@ -287,11 +287,11 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
                         :invalid_start, :probe_failed; x_start = xs, p_start = p_s, p_target = p_t, eval_sys))
                 elseif is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(local_i in batch.unsure)
                     continue
-                elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&
+                elseif rec.kind === :at_infinity && !is_unconfirmed_infinity(rec) &&
                         rec.reverse ∉ (:mismatch, :failed)
                     continue
                 else
-                    st = _is_unconfirmed_infinity(rec) ? :unconfirmed_infinity :
+                    st = is_unconfirmed_infinity(rec) ? :unconfirmed_infinity :
                         rec.kind === :singular ? :singular :
                         rec.reverse in (:mismatch, :failed) ? :reverse_mismatch : rec.status
                     reason = st === :singular ? :unexplained_singular : st
@@ -311,11 +311,11 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
             i in resolved_ids && continue
             if is_nonsingular(rec) && rec.reverse ∉ (:mismatch, :failed) && !(i in r.result.unsure)
                 continue
-            elseif rec.kind === :at_infinity && !_is_unconfirmed_infinity(rec) &&
+            elseif rec.kind === :at_infinity && !is_unconfirmed_infinity(rec) &&
                     rec.reverse ∉ (:mismatch, :failed)
                 continue
             else
-                st = _is_unconfirmed_infinity(rec) ? :unconfirmed_infinity :
+                st = is_unconfirmed_infinity(rec) ? :unconfirmed_infinity :
                     rec.kind === :singular ? :singular :
                     rec.reverse in (:mismatch, :failed) ? :reverse_mismatch : rec.status
                 reason = st === :singular ? :unexplained_singular : st

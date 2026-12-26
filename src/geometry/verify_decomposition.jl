@@ -446,7 +446,7 @@ Appends `:cross_check` reports to the returned non-destructive `decomposition` s
 Base.@nospecializeinfer function cross_check(D::NumericalIrreducibleDecomposition;
         @nospecialize(checks = (:overdetermined_dd, :degree_slice)),
         seed::Union{Nothing,Integer} = nothing,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         trace_tol::Real = 1e-6, nloops::Int = 15,
         max_slice_paths::Int = 512, max_alt_paths::Integer = typemax(Int),
         @nospecialize(alt_method::Union{Nothing,Symbol} = nothing),
@@ -665,7 +665,7 @@ Base.@nospecializeinfer function repair_decomposition(D::NumericalIrreducibleDec
         max_rounds::Int = 3, upgrade_weak::Bool = false,
         cross_checks::Vector{CrossCheckResult} = CrossCheckResult[],
         seed::Union{Nothing,Integer} = nothing,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         trace_tol::Real = 1e-6)
     base_seed = isnothing(seed) ? xor(D.seed, 0xe9b5dba5b5c0fbcf) : UInt64(seed)
@@ -909,7 +909,7 @@ Base.@nospecializeinfer function verify_decomposition(D::NumericalIrreducibleDec
         nloops::Int = 15,
         trace_tol::Real = 1e-6,
         seed::Union{Nothing,Integer} = nothing,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints = nothing),
         checkpoint_revision::Int = 1,
         @nospecialize(alt_method::Union{Nothing,Symbol} = nothing))

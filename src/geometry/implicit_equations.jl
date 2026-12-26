@@ -237,7 +237,7 @@ function numerical_hilbert_function(target, d::Int;
         rtol::Real = 1e-9,
         gap_ratio::Real = 1e5,
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = default_workers(threading))
     rng = Random.Xoshiro(seed)
     m = if target isa PseudoWitnessSet
         target_dim(target)
@@ -621,7 +621,7 @@ function _implicitize_impl(PW::PseudoWitnessSet;
         use_polytope::Bool = true,
         exact::Symbol = :lll,
         symmetries::Union{Nothing,AbstractVector{<:AbstractVector{Int}}} = nothing,
-        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading), kwargs...)
+        seed::Integer = 0, threading::Bool = true, workers::Int = default_workers(threading), kwargs...)
     m = target_dim(PW)
     PW.image_dim == m - 1 || throw(ArgumentError(
         "implicitize(::PseudoWitnessSet) currently requires a hypersurface (image_dim == target_dim - 1); for higher codimension use numerical_hilbert_function + extract_image_equations"))
@@ -644,6 +644,7 @@ image), `result` (an [`ImplicitEquationsResult`](@ref)), `table` (the
 [`NumericalInterpolationTable`](@ref)) and `polytope` (the Newton polytope, or `nothing`).
 """
 @named_result Implicitization
+export Implicitization
 
 Base.show(io::IO, I::Implicitization) = print(io, "Implicitization(",
     Printing.count_string(length(I.equations), "equation"), ")")

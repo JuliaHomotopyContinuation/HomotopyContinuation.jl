@@ -77,7 +77,7 @@ multihomogeneous system `F` in `ℙ^{n₁} × … × ℙ^{n_k}` on a shared gene
 with shared factor hyperplanes (required by Leykin-Rodriguez-Sottile Algorithm 18).
 """
 function multiprojective_witness_collection(F, m::Int;
-        groups, seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading),
+        groups, seed::Integer = 0, threading::Bool = true, workers::Int = default_workers(threading),
         retry::Bool = true, kwargs...)
     m >= 0 || throw(ArgumentError("expected non-negative dimension"))
     sys = _geometry_system(F)
@@ -214,7 +214,7 @@ multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; kwargs...) =
     TraceTestResult(merge((; test = :multiprojective), _multiprojective_trace_test_impl(MC; kwargs...)))
 function _multiprojective_trace_test_impl(MC::MultiprojectiveWitnessCollection;
         orientations::Int = 2, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
+        threading::Bool = true, workers::Int = default_workers(threading), tol::Real = 1e-8)
     length(MC.groups) == 2 || throw(ArgumentError(
         "multiprojective_trace_test (LRS Algorithm 18) currently supports 2 projective factors (ℙ^{n₁} × ℙ^{n₂})"))
     m = MC.dim
@@ -420,7 +420,7 @@ multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::AbstractVec
     MultiprojectiveMembership(_multiprojective_membership_impl(MC, pt; kwargs...))
 function _multiprojective_membership_impl(MC::MultiprojectiveWitnessCollection, pt::AbstractVector;
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7)
+        threading::Bool = true, workers::Int = default_workers(threading), tol::Real = 1e-7)
     vars = variables(MC.support)
     n = length(vars)
     x_q = _normalize_to_patches(MC, pt)
@@ -512,6 +512,7 @@ Result of [`multiprojective_membership`](@ref). Fields: `status` (`:member`,
 the point) and `reason`.
 """
 @named_result MultiprojectiveMembership
+export MultiprojectiveMembership
 
 Base.show(io::IO, M::MultiprojectiveMembership) = print(io, "MultiprojectiveMembership(:",
     M.status, ", ", M.reason, ")")
