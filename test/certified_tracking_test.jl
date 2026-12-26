@@ -15,8 +15,8 @@ using HomotopyContinuation.ModelKit: CDisk, DDDisk, TaylorModel3, NODISK, NODDDI
     plain(x) = sprint(show, MIME"text/plain"(), x)
     a = CertifiedBox(ComplexF64[1], [1e-14], [1e-11])
     center = Acb(1; prec = 128)
-    outer = hc._make_inner_uniq_acb(center, 1e-23)
-    b = hc._disk_box_from_arb_vec([center], [outer], 0)
+    outer = hc.CertifiedPathTracking._make_inner_uniq_acb(center, 1e-23)
+    b = hc.CertifiedPathTracking._disk_box_from_arb_vec([center], [outer], 0)
     @test only(b.uniqueness_radius) == 0
     @test occursin("Arb (128 bits)", sprint(show, b))
     @test occursin("Float64 uniqueness bound rounded down to zero", plain(b))
@@ -609,7 +609,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # Under τ=(1,2): {1,2}->{1,2}=1, {3,4}->{3,4}=2, {1,3}->{2,3}=6, {2,4}->{1,4}=5, {1,4}->{2,4}=4, {2,3}->{1,3}=3
         g1 = [6, 5, 4, 3, 1, 2]
         g2 = [1, 2, 6, 5, 4, 3]
-        G_s4 = HomotopyContinuation._build_certified_group(6, [g1, g2], CertifiedMonodromyLoop[], true)
+        G_s4 = HomotopyContinuation.CertifiedPathTracking._build_certified_group(6, [g1, g2], CertifiedMonodromyLoop[], true)
         @test group_order(G_s4) == BigInt(24) # strictly < |S_2 ≀ S_3| = 48!
         @test is_transitive(G_s4)
         @test !is_primitive(G_s4)
@@ -719,7 +719,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
     @testset "WP-CERT Review Regressions (Items 1-6)" begin
         # Item 1: Downward 30-bit Arblib.Mag rounding on inner uniqueness boxes (never protrudes outside Disk!)
         b1 = CertifiedBox([1.0 + 0.0im], [1e-14], [1.0], 0)
-        _, ua1 = HomotopyContinuation._box_as_arb(b1, 128)
+        _, ua1 = HomotopyContinuation.CertifiedPathTracking._box_as_arb(b1, 128)
         rad_re = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(ua1[1]))), RoundUp)
         rad_im = Float64(Arblib.Arf(Arblib.radref(Arblib.imagref(ua1[1]))), RoundUp)
         @test sqrt(big(2)) * big(rad_re) <= big(1)
@@ -728,10 +728,10 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # Also test non-dyadic r_uniq and _dd_disk_box_to_arb / _make_inner_uniq_acb
         for ru_val in (1.0, 0.3, 1e-7, 1e-15)
             b_u = CertifiedBox([0.5 - 0.25im], [1e-16 * ru_val], [ru_val], 0)
-            _, uu = HomotopyContinuation._box_as_arb(b_u, 128)
+            _, uu = HomotopyContinuation.CertifiedPathTracking._box_as_arb(b_u, 128)
             rr_hi = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(uu[1]))), RoundUp)
             @test sqrt(big(2)) * big(rr_hi) <= big(ru_val)
-            b_dd = HomotopyContinuation._dd_disk_box_to_arb(
+            b_dd = HomotopyContinuation.CertifiedPathTracking._dd_disk_box_to_arb(
                 HomotopyContinuation.ModelKit.ComplexDF64[HomotopyContinuation.ModelKit.ComplexDF64(0.5, -0.25)],
                 [1e-16 * ru_val], [ru_val], 0, 128)
             rr_dd = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(b_dd.uniqueness_arb[1]))), RoundUp)
@@ -864,7 +864,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         A_h = ComplexF64[1.0 + 0.5im for _ = 1:n_h, _ = 1:n_h]
         v_h = HomotopyContinuation.ModelKit.CDisk[HomotopyContinuation.ModelKit.CDisk(ComplexF64(1.0, -1.0), 0.0) for _ = 1:n_h]
         out_h = Vector{HomotopyContinuation.ModelKit.CDisk}(undef, n_h)
-        HomotopyContinuation._point_mat_disk_vec_mul!(out_h, A_h, v_h, n_h)
+        HomotopyContinuation.CertifiedPathTracking._point_mat_disk_vec_mul!(out_h, A_h, v_h, n_h)
         u_2n4 = (2 * n_h + 4) * HomotopyContinuation.ModelKit.BALL_U
         γ_min = (2.0 * u_2n4) / (1.0 - u_2n4)
         expected_min_r = sum(abs(A_h[1, j]) * abs(v_h[j].m) for j = 1:n_h) * γ_min
@@ -884,21 +884,32 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
             ws_a.r_vec[i] = max(4.0 * ws_a.r_core[i], 1e-12 * max(1.0, abs(box_a0.center[i])))
         end
         function _measure_cd_fast_alloc(ws, cw, seg, x0, t_dd)
-            HomotopyContinuation._try_step_cd_fast!(ws, cw, seg, x0, t_dd, 0.25, 1.0, Inf, :taylor1, false)
-            @allocated HomotopyContinuation._try_step_cd_fast!(ws, cw, seg, x0, t_dd, 0.25, 1.0, Inf, :taylor1, false)
+            HomotopyContinuation.CertifiedPathTracking._try_step_cd_fast!(ws, cw, seg, x0, t_dd, 0.25, 1.0, Inf, :taylor1, false)
+            @allocated HomotopyContinuation.CertifiedPathTracking._try_step_cd_fast!(ws, cw, seg, x0, t_dd, 0.25, 1.0, Inf, :taylor1, false)
         end
         alloc_bytes = _measure_cd_fast_alloc(
             ws_a, ws_a.chart_ws[1], seg_a, copy(box_a0.center), HomotopyContinuation.ModelKit.Float64x2(0.0))
         @test alloc_bytes == 0
     end
 
-    @testset "WP-CERT5: Zero Internal Method Ambiguities" begin
-        ambs = Test.detect_ambiguities(HomotopyContinuation, HomotopyContinuation.ModelKit)
-        internal = filter(
-            a -> (a[1].module === HomotopyContinuation || a[1].module === HomotopyContinuation.ModelKit) &&
-                 (a[2].module === HomotopyContinuation || a[2].module === HomotopyContinuation.ModelKit),
-            ambs,
-        )
+    @testset "WP-CERT5: Zero Internal Method Ambiguities & Submodule Isolation" begin
+        HC = HomotopyContinuation
+        CPT = HC.CertifiedPathTracking
+        @test CPT isa Module && parentmodule(CPT) === HC
+        for T in (CertifiedBox, CertifiedTubeSegment, CertifiedPathResult,
+                  CertifiedMonodromyLoop, CertifiedMonodromyGroup,
+                  StrandSeparation, CertifiedTraceResult)
+            @test parentmodule(T) === CPT
+        end
+        for priv in (:_make_inner_uniq_acb, :_disk_box_from_arb_vec, :_build_certified_group,
+                     :_box_as_arb, :_dd_disk_box_to_arb, :_point_mat_disk_vec_mul!,
+                     :_try_step_cd_fast!)
+            @test isdefined(CPT, priv)
+            @test !isdefined(HC, priv)
+        end
+        internal_mods = (HC, HC.ModelKit, HC.LA, HC.PolyhedralHomotopy, CPT)
+        ambs = Test.detect_ambiguities(HC; recursive = true)
+        internal = filter(a -> a[1].module in internal_mods && a[2].module in internal_mods, ambs)
         @test isempty(internal)
     end
 end
