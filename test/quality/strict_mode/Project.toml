@@ -1,0 +1,30 @@
+[deps]
+CertifiedPathTracking = "ce3fa7ae-0326-411a-b33c-32af97503ff3"
+HomotopyContinuation = "f213a82b-91d6-5c5d-acf7-10f1c761b327"
+HomotopyContinuationCore = "1eebc487-c5f2-43d1-8a7b-07388eeaecab"
+JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+ModelKit = "15e1f96b-f15a-4a6c-8bb8-b8047915ec64"
+MonodromyHomotopy = "2c110318-41eb-4298-8cac-9239cfe71bab"
+NumericalAlgebraicGeometry = "3eb15740-fdcd-4b3a-9a7d-1117fc4089b6"
+PolyhedralHomotopy = "7eb6103d-1eff-4f71-9a0f-ad967b1d4874"
+StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
+StrictModeTest = "a64655d1-1e86-453c-b761-1219f9f51c2b"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+CertifiedPathTracking = {path = "../../../lib/CertifiedPathTracking"}
+HomotopyContinuation = {path = "../../.."}
+HomotopyContinuationCore = {path = "../../../lib/HomotopyContinuationCore"}
+ModelKit = {path = "../../../lib/ModelKit"}
+MonodromyHomotopy = {path = "../../../lib/MonodromyHomotopy"}
+NumericalAlgebraicGeometry = {path = "../../../lib/NumericalAlgebraicGeometry"}
+PolyhedralHomotopy = {path = "../../../lib/PolyhedralHomotopy"}
+
+[compat]
+JET = "0.12, 0.13"
+LinearAlgebra = "1"
+StrictMode = "0.5.25"
+StrictModeTest = "0.5"
+Test = "1"
+julia = "1.13"

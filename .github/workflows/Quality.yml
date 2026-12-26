@@ -119,3 +119,46 @@ jobs:
             echo "| \`${name}\` | ${status} | ${elapsed}s |" >> "$GITHUB_STEP_SUMMARY"
           done
           exit "${failed}"
+
+  strict-mode:
+    name: StrictMode (HomotopyContinuation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          show-versioninfo: true
+          version: '1.13'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+          include-matrix: false
+      - name: Set up StrictMode environment
+        run: julia --project=test/quality/strict_mode -e 'using Pkg; Pkg.instantiate()'
+      - name: Prove compiled kernel and type-stability guarantees
+        run: |
+          set -uo pipefail
+          start=$(date +%s)
+          if julia --project=test/quality/strict_mode --threads=1 --color=yes test/quality/strict_mode/strict_mode.jl; then
+            status="PASS"
+            rc=0
+          else
+            status="FAIL"
+            rc=1
+          fi
+          elapsed=$(( $(date +%s) - start ))
+          {
+            echo "### StrictMode: \`HomotopyContinuation\`"
+            echo ""
+            echo "| Suite | Status | Duration |"
+            echo "| --- | --- | ---: |"
+            echo "| \`strict_mode.jl\` | ${status} | ${elapsed}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "${rc}"
