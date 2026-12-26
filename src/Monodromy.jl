@@ -20,6 +20,7 @@ using ..Slices: Slices
 using ..CertifiedPathTracking: CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
     boxes_disjoint, certify_parallel_trace, certify_paths
+import ..CertifiedPathTracking: certify_monodromy_group
 
 using ..HomotopyContinuation:
     AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
@@ -61,7 +62,7 @@ using ..HomotopyContinuation:
 import ..HomotopyContinuation:
     Solver, emit_done!, endpoint_copy!,
     kd_store_coord, kd_store_rad, slice_system,
-    with_projective_groups, certification, certify, certify_monodromy_group,
+    with_projective_groups, certification, certify,
     is_complete, is_success, ncertified_distinct, nreal, nresults, nsolutions,
     orbits, real_solutions, results, seed, solutions, solve, trace, with_fields
 

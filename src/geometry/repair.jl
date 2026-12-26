@@ -52,7 +52,7 @@ Returns `(; decomposition, stage_id, retracked, recovered, still_unresolved, new
 Base.@nospecializeinfer function retrack(D::NumericalIrreducibleDecomposition, stage_id::Int,
         @nospecialize(path_ids::Union{Nothing,AbstractVector{<:Integer}} = nothing);
         certified::Bool = true, profile::Symbol = :thorough, scaling::Symbol = :none,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         seed::Union{Nothing,Integer} = nothing)
     pids = isnothing(path_ids) ? nothing : Int[Int(i) for i in path_ids]
@@ -332,7 +332,7 @@ Non-destructive: returns `(; decomposition, resolved_stages, higher_dimensional,
 Base.@nospecializeinfer function resolve_singular(D::NumericalIrreducibleDecomposition,
         stage_id::Union{Nothing,Int} = nothing;
         max_forward_degree::Int = 64, use_lvz::Bool = true, dd_ldt::Bool = true,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         seed::Union{Nothing,Integer} = nothing)
     sid = isnothing(stage_id) ? -1 : stage_id
@@ -478,7 +478,7 @@ Base.@nospecializeinfer function refine_partition(D::NumericalIrreducibleDecompo
         more_loops::Int = 30, recover_missing::Bool = true, certify_merges::Bool = true,
         combinatorial_trace::Bool = true, confirm_overdetermined::Bool = false,
         trace_tol::Real = 1e-6, seed::Union{Nothing,Integer} = nothing,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
     wi = isnothing(ws_idx) ? -1 : ws_idx
     has_seed = !isnothing(seed)
@@ -625,7 +625,7 @@ re-running unrelated stages:
 """
 Base.@nospecializeinfer function retry_stage(D::NumericalIrreducibleDecomposition, stage_id::Int;
         action::Symbol = :auto, seed::Union{Nothing,Integer} = nothing,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
         trace_tol::Real = 1e-6)
     eff_seed = isnothing(seed) ? xor(D.seed, UInt64(stage_id) * 0xa54ff53a5f1d36f1) : UInt64(seed)
@@ -820,7 +820,7 @@ splits/merges (e.g. one solver fused two components), and inconclusive compariso
 """
 function compare_decompositions(D1::NumericalIrreducibleDecomposition, D2::NumericalIrreducibleDecomposition;
         seed::Integer = 0, tol::Real = 1e-8,
-        threading::Bool = true, workers::Int = _default_workers(threading), assume_complete::Bool = true)
+        threading::Bool = true, workers::Int = default_workers(threading), assume_complete::Bool = true)
     degs1 = Dict{Int,Vector{Int}}()
     degs2 = Dict{Int,Vector{Int}}()
     c1_by_dim = Dict{Int,Vector{Tuple{Int,WitnessSet}}}()
@@ -928,6 +928,7 @@ Result of [`retrack`](@ref), [`resolve_singular`](@ref), [`refine_partition`](@r
 describe the changes; they depend on the operation.
 """
 @named_result DecompositionUpdate
+export DecompositionUpdate
 
 Base.show(io::IO, U::DecompositionUpdate) = print(io, "DecompositionUpdate(:", U.operation,
     ", ", _update_summary(U), ")")

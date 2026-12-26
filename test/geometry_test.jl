@@ -192,6 +192,25 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         crit = ed_critical_points(System([x^2+y^2-1],[x,y]), [2,0])
         @test sort([real(p[1]) for p in crit.real_points]) ≈ [-1,1]
     end
+
+    @testset "NumericalAlgebraicGeometry Submodule Isolation" begin
+        HC = HomotopyContinuation
+        @test HC.NumericalAlgebraicGeometry isa Module
+        @test parentmodule(WitnessSet) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(NumericalIrreducibleDecomposition) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(PseudoWitnessSet) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(AuditReport) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(NewtonPolytopeResult) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(Implicitization) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(nid) === HC.NumericalAlgebraicGeometry
+        @test parentmodule(witness_set) === HC.NumericalAlgebraicGeometry
+        # Private NumericalAlgebraicGeometry internals stay encapsulated inside HC.NumericalAlgebraicGeometry
+        for priv in (:_checked_set, :_LegTracker, :_StepSystems, :_witness_square,
+                     :_dd_rrqr_nullspace, :_two_approx_corank, :_hull_query_normal, :_pw_with)
+            @test isdefined(HC.NumericalAlgebraicGeometry, priv)
+            @test !isdefined(HC, priv)
+        end
+    end
 end
 
 end

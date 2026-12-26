@@ -32,7 +32,7 @@ slice rows and add complementary source rows to cut the generic fiber.
 Keep the lifts of each image point. The image can omit points of its closure.
 """
 function project_witness(W::WitnessSet, A::AbstractMatrix; seed::Integer = 0, tol::Real = 1e-8,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     checkpoints = nothing, checkpoint_revision::Int = 1)
     _require_affine(W, "project_witness")
     m, n = size(A)
@@ -209,7 +209,7 @@ end
 function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbolic}; seed::Integer = 0,
     checkpoints = nothing, workers = nothing, threading = nothing, assume_complete::Bool = false,
     progress = nothing, show_progress = nothing, residual = false, kwargs...)
-    workers = _worker_count(workers, threading, 1)
+    workers = worker_count(workers, threading, 1)
     vars = variables(X.system)
     rows = if Y isa WitnessSet
         vars == variables(Y.system) || throw(ArgumentError("different variable orders"))
@@ -304,7 +304,7 @@ Use one patch per projective factor. Each tuple of cut counts specifies
 one multidegree entry. Supply multihomogeneous equations.
 """
 function projective_witness_sets(F, dimensions; groups = nothing, seed::Integer = 0,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     checkpoints = nothing, retry::Bool = true, kwargs...)
     (; vars, blocks, rows, patches, linear, rng) = _projective_chart(F, groups, seed)
     answers = NamedTuple[]
@@ -458,7 +458,7 @@ Jacobian rank-drop locus. The output is a sample. It cannot certify
 emptiness or count connected components.
 """
 function real_points_per_component(F, center::AbstractVector{<:Real}; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
     checkpoints = nothing, checkpoint_revision::Int = 1)
     sys = _geometry_system(F)
     all(f -> all(isreal, last(exponents_coefficients(f, variables(sys)))), ModelKit.inline_defs(sys)) ||
@@ -484,7 +484,7 @@ path report. Use `intersect_witness_sets` to search for excess dimensions.
 """
 function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     checkpoints = nothing,
-    threading::Bool = true, workers::Int = _default_workers(threading), checkpoint_revision::Int = 1)
+    threading::Bool = true, workers::Int = default_workers(threading), checkpoint_revision::Int = 1)
     foreach(W -> _require_affine(W, "diagonal_intersection"), (X, Y))
     vars = variables(X.support)
     vars == variables(Y.support) || throw(ArgumentError("different variable orders"))
@@ -530,7 +530,7 @@ A special point can give a different rank sequence from the generic point.
 """
 function deflate_witness(F, L::LinearSubspace, points; max_depth::Int = 3,
     rtol::Real = 1e-9, max_minors::Int = 10_000,
-    threading::Bool = true, workers::Int = _default_workers(threading))
+    threading::Bool = true, workers::Int = default_workers(threading))
     sys = _geometry_system(F)
     vars = variables(sys)
     current = System(ModelKit.inline_defs(sys), vars)
@@ -587,6 +587,7 @@ image), `lifts` (their preimages), `groups` (indices of the lifts of each image 
 and `all_paths_regular`.
 """
 @named_result ProjectedWitness
+export ProjectedWitness
 
 Base.show(io::IO, P::ProjectedWitness) = print(io, "ProjectedWitness(dimension ",
     P.dimension, ", degree ", length(P.images), ")")
@@ -613,6 +614,7 @@ Result of [`projective_nid`](@ref). Fields: `system`, `groups` (the projective f
 `patches` (one affine chart equation per factor) and `decomposition`.
 """
 @named_result ProjectiveDecomposition
+export ProjectiveDecomposition
 
 Base.show(io::IO, P::ProjectiveDecomposition) = print(io, "ProjectiveDecomposition(",
     sprint(show, P.decomposition), ")")
@@ -638,6 +640,7 @@ One entry of [`projective_witness_sets`](@ref). Fields: `counts` (linear cuts pe
 projective factor), `patches`, `cuts`, `points`, `degree` and `reports`.
 """
 @named_result MultidegreeWitness
+export MultidegreeWitness
 
 Base.show(io::IO, M::MultidegreeWitness) = print(io, "MultidegreeWitness(cuts ",
     M.counts, ", degree ", M.degree, ")")
@@ -659,6 +662,7 @@ Result of [`ed_critical_points`](@ref). Fields: `points` (all isolated regular c
 points of the squared distance to `center`), `real_points`, `result` and `center`.
 """
 @named_result EDCriticalPoints
+export EDCriticalPoints
 
 Base.show(io::IO, C::EDCriticalPoints) = print(io, "EDCriticalPoints(",
     Printing.count_string(length(C.points), "point"), ", ", length(C.real_points), " real)")
@@ -680,6 +684,7 @@ Result of [`real_points_per_component`](@ref). Fields: `points` (real sample poi
 (a [`EDCriticalPoints`](@ref)) and `singular` (the decomposition of the rank-drop locus).
 """
 @named_result RealPointsPerComponent
+export RealPointsPerComponent
 
 Base.show(io::IO, R::RealPointsPerComponent) = print(io, "RealPointsPerComponent(",
     Printing.count_string(length(R.points), "point"), ")")
@@ -705,6 +710,7 @@ Result of [`deflate_witness`](@ref). Fields: `witnesses` (a witness set of the d
 system) and `ranks` (the Jacobian rank at each deflation step).
 """
 @named_result DeflatedWitness
+export DeflatedWitness
 
 Base.show(io::IO, D::DeflatedWitness) = print(io, "DeflatedWitness(", length(D.ranks) - 1,
     " deflation ", Printing.plural("step", length(D.ranks) - 1), ", ", sprint(show, D.witnesses), ")")
