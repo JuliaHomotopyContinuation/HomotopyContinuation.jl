@@ -1,4 +1,4 @@
-export checkpointed_certify_paths
+export checkpointed_certify_paths, CertifiedPaths
 
 # A stored path joins the preceding path only if their enclosures refer to the
 # same locally unique zero. Overlap or a small residual is insufficient.
