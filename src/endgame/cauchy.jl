@@ -1,12 +1,11 @@
-_qd_segment_tracker(T::Tracker) = Tracker(T.homotopy;
-    options = with_options(T.options; β_τ = min(T.options.β_τ, 0.4),
-        max_precision = :quad_double, max_qd_steps = 200))
-
 @noinline function _qd_segment!(E::Endgame, current)
     current === nothing || return current
+    _can_use_qd(E) || return E.segment
     @endgame_route E cauchy_retry
-    T = _qd_segment_tracker(E.segment)
-    copyto!(T.s, E.segment.s)
+    o = E.segment.options
+    T = Tracker(E.segment.homotopy; options = _recovery_options(o;
+        β_τ = min(o.β_τ, 0.4), max_precision = :quad_double, max_qd_steps = 200))
+    _set_tracker_scale!(T, E.segment.s)
     T
 end
 
@@ -276,7 +275,7 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(E::Endgame, x::Vector{
     qd_radii_left = 8
     seg_T = E.segment
     qd_seg_T = nothing
-    allow_qd_retry = o.allow_cauchy_qd && _can_extend(E)
+    allow_qd_retry = o.allow_cauchy_qd && _can_use_qd(E)
     while ρ ≥ o.min_radius && k < MAX_LOOP_RADII &&
             consec_unclosed < o.max_unclosed_radii && E.cost_units < o.max_total_cost
         k += 1
@@ -898,13 +897,13 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
     # E.finish for its own probes, so this tracker keeps its own SegmentState and can
     # later resume the identical chord without touching E.homotopy.
     prefix = if prefix_in isa _BoundaryStart
-        drive_line(E.confirm, prefix_in.state, o.finish_budget, true, _finish_limits(E, false)...)
+        drive_line(E.confirm, prefix_in.state, o.finish_budget, true, _finish_limits(E, false)...; cost_limit = o.max_total_cost)
     elseif prefix_in !== :compute
         prefix_in::Union{Nothing,TrackerResult,TrackState}
     elseif _can_resume_finish(o)
         set_segment!(E.confirm.seg, E.homotopy, r_e, 0.0)
         extended = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
-        track_line(E.confirm, x_in, o.finish_budget, true, _finish_limits(E, extended)...)
+        track_line(E.confirm, x_in, o.finish_budget, true, _finish_limits(E, extended)...; cost_limit = o.max_total_cost)
     else
         nothing
     end
@@ -913,6 +912,7 @@ Base.@nospecializeinfer function endgame(E::Endgame, @nospecialize(x_arg::Abstra
         f === nothing || return f
     else
         E.steps += _path_steps(prefix)
+        E.cost_units += prefix.cost_units
         if prefix isa TrackerResult && !skip_regular_finish
             f = regular_finish(E, prefix, E.confirm)
             if f !== nothing

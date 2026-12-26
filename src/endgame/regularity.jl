@@ -124,12 +124,15 @@ const REWIND_RATIO = 10
   only to recovery. They do not change tracking up to the boundary.
 - `max_dd_steps = 600`, `max_qd_steps = 100`, `max_cost_units = 25_000`:
   per-attempt precision and work limits for finish, sampling and confirmation.
-  The main tracker has separate limits. The cumulative Cauchy search uses
-  `max_total_cost`.
-- `max_precision = :double_double`: highest precision the direct finish, samples
-  and ordinary confirmation can select. The tracker can impose a lower limit.
+  The main tracker has separate limits. The initial finish and subsequent segments share
+  `max_total_cost` for one endgame call.
+- `max_precision = :double_double` (`:quad_double` for `:thorough`): highest precision
+  for the endgame. The tracker can impose a lower limit.
   If a path already needs quad-double precision at the boundary, the endgame
-  keeps that precision. Explicit quad-double recovery uses separate trackers.
+  keeps that precision. Quad-double recovery requires `max_precision = :quad_double` on both trackers.
+- `reserve_qd_for_retries = false`: the thorough profile sets this to `true`
+  by default. It uses at most double-double precision for ordinary attempts
+  and permits quad-double precision for confirmation and Cauchy retries.
 - `polish_cond = 1e5`: `polish_cond` of the endgame's trackers (see
   [`TrackerOptions`](@ref); `Inf` turns the polish off): their accepted points are
   converged to the arithmetic's floor once the path is ill-conditioned; below r ≈ 1e-6
@@ -161,6 +164,7 @@ Base.@kwdef struct EndgameOptions
     max_qd_steps::Int = 100
     max_cost_units::Int = 25_000
     max_precision::Symbol = EXTENDED_TRACKING ? :double_double : :float64
+    reserve_qd_for_retries::Bool = false
     polish_cond::Float64 = 1e5
     # Concrete policy & budget fields populated by `EndgameOptions(targets, profile; overrides...)`
     run_puiseux::Bool = true
@@ -171,7 +175,9 @@ Base.@kwdef struct EndgameOptions
     drop_positive_dim::Bool = false
     check_cycles::Bool = true
     max_unclosed_radii::Int = 3
-    max_total_cost::Int = 20_000
+    # Allow one full attempt for the search and one for confirmation.
+    # Both now draw on the same balance, including the initial finish.
+    max_total_cost::Int = 50_000
     max_winding_search::Int = 64
     allow_cauchy_qd::Bool = false
     rational_recovery_budget::Int = 0
@@ -185,11 +191,13 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
          max_dd_steps = 300, max_qd_steps = 30, max_cost_units = 8_000,
          max_winding_search = 32)
     elseif profile === :default
-        (confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 20_000,
+        (confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 50_000,
          max_winding_search = 64)
     elseif profile === :thorough
         (confirm = :all, confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
          max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
+         max_precision = EXTENDED_TRACKING ? :quad_double : :float64,
+         reserve_qd_for_retries = !haskey(kw, :max_precision),
          max_qd_retries = 2, max_qd_detours = 6,
          max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048)
     else
@@ -330,7 +338,9 @@ end
 # certify_level = :none on its own still allows certification to resolve ambiguity.
 _polynomial_target(E::Endgame) = WASM_BUILD || E.poly_sys !== nothing
 _has_charts(E::Endgame) = !WASM_BUILD && E.chart_sys !== nothing
-_can_extend(E::Endgame) = EXTENDED_TRACKING && MAX_LEVEL[E.options.max_precision] ≥ 1
+_can_extend(E::Endgame) = EXTENDED_TRACKING && MAX_LEVEL[E.confirm.options.max_precision] ≥ 1
+_can_use_qd(E::Endgame) = EXTENDED_TRACKING && E.options.max_precision === :quad_double &&
+    E.tracker.options.max_precision === :quad_double
 
 # a copy of the options `o` with the fields in `kw` replaced
 with_options(o::EndgameOptions; kw...) =
@@ -354,6 +364,9 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractHomotop
         !endgame.drop_positive_dim || throw(ArgumentError("The Wasm endgame cannot filter positive-dimensional components"))
         chart_templates === nothing || throw(ArgumentError("The Wasm endgame does not use chart templates"))
     end
+    0 <= endgame.boundary <= 1 || throw(ArgumentError("boundary must be in [0, 1]"))
+    0 < endgame.sample_ratio < 1 || throw(ArgumentError("sample_ratio must be in (0, 1)"))
+    endgame.max_total_cost ≥ 0 || throw(ArgumentError("max_total_cost must be nonnegative"))
     endgame.rational_recovery_budget ≥ 0 ||
         throw(ArgumentError("rational_recovery_budget must be nonnegative"))
     endgame.method in (:auto, :power_series, :cauchy) ||
@@ -369,6 +382,9 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractHomotop
     # relative stopping rule applies only to interior points.
     max_precision = MAX_LEVEL[endgame.max_precision] < MAX_LEVEL[options.max_precision] ?
         endgame.max_precision : options.max_precision
+    if endgame.reserve_qd_for_retries && max_precision === :quad_double
+        max_precision = :double_double
+    end
     options = with_options(options; endgame.polish_cond)
     strict = _safety_only(options.regular)
     finish = endgame.boundary_forcing ? options.regular : strict
@@ -380,7 +396,7 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractHomotop
     if scale === nothing
         set_scale!(T, starts)
     else
-        copyto!(T.s, scale)
+        _set_tracker_scale!(T, scale)
     end
     # Set all four limits together. Otherwise with_options can raise the
     # cost limit when it sees a larger step allowance on one of the samplers.
@@ -390,9 +406,9 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractHomotop
     Ts = Tracker(H; options = with_options(sampling; sampler...,
         initial_step = 1.0, max_steps = endgame.segment_budget))
     Tc = Tracker(H; options = with_options(options; sampler..., regular = finish, max_steps = endgame.confirm_budget))
-    copyto!(Tf.s, T.s)
-    copyto!(Ts.s, T.s)
-    copyto!(Tc.s, T.s)
+    _set_tracker_scale!(Tf, T.s)
+    _set_tracker_scale!(Ts, T.s)
+    _set_tracker_scale!(Tc, T.s)
     n = length(T.s)
     # fixed generic patch, divided by the start-set scale (scale invariant)
     σ = [T.s[k] > 0 ? T.s[k] : 1.0 for k = 1:n]
@@ -475,10 +491,10 @@ end
 # homotopy `Ew.homotopy` (keeping LU plans, CertifyCache, DenomEvalState, and chart caches).
 Base.@nospecializeinfer function _refresh_endgame_worker!(Ew::Endgame, scale::Vector{Float64}, @nospecialize(q_t))
     H = Ew.homotopy
-    copyto!(Ew.tracker.s, scale)
-    copyto!(Ew.finish.s, scale)
-    copyto!(Ew.confirm.s, scale)
-    copyto!(Ew.segment.s, scale)
+    _set_tracker_scale!(Ew.tracker, scale)
+    _set_tracker_scale!(Ew.finish, scale)
+    _set_tracker_scale!(Ew.confirm, scale)
+    _set_tracker_scale!(Ew.segment, scale)
     _refresh_tracker_log_ratios!(Ew.tracker)
     _refresh_tracker_log_ratios!(Ew.finish)
     _refresh_tracker_log_ratios!(Ew.confirm)
@@ -519,8 +535,7 @@ function get_chart!(E::Endgame, spec::ChartSpec)
     key = chart_key(spec)
     haskey(E.charts, key) && return E.charts[key]
     bundle = make_chart_bundle(E.chart_sys, E.homotopy, spec,
-        with_options(E.confirm.options; regular = E.segment.options.regular,
-            max_dd_steps = 500, max_qd_steps = 100);
+        with_options(E.confirm.options; regular = E.segment.options.regular);
         max_steps = E.options.chart_confirm_budget,
         templates = E.chart_templates,
         real_sys = (E.chart_sys === E.poly_sys && E.cert_cache !== nothing) ?
@@ -529,7 +544,21 @@ function get_chart!(E::Endgame, spec::ChartSpec)
     bundle
 end
 
-@inline _seg_cost_units(r::TrackerResult, ::Int) = r.cost_units
+# Charge only new work on resume. The state already includes the prefix.
+# A segment cannot spend more than the balance left for this endgame.
+function _endgame_line!(E, T, x, limit, pause = false, σ = nothing, threshold = Inf,
+        dd_limit = T.options.max_dd_steps)
+    previous = x isa TrackState ? x.cost_units : 0
+    remaining = max(0, E.options.max_total_cost - E.cost_units)
+    cost_limit = previous + min(remaining, T.options.max_cost_units - previous)
+    r = if x isa TrackState
+        drive_line(T, x, limit, pause, σ, threshold, dd_limit; cost_limit)
+    else
+        track_line(T, x, limit, pause, σ, threshold, dd_limit; cost_limit)
+    end
+    E.cost_units += r.cost_units - previous
+    r
+end
 
 # Pass each point to the next segment with a concrete element type. Joining
 # all three vector types first can leave the static compiler with just Vector.
@@ -554,9 +583,9 @@ function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number, x_ext)
 end
 
 function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number)
-    r = _track_segment(T, x; from = ca, to = cb)
+    set_segment!(T.seg, T.homotopy, ca, cb)
+    r = _endgame_line!(E, T, x, T.options.max_steps)::TrackerResult
     E.steps += _path_steps(r)
-    E.cost_units += _seg_cost_units(r, T.rung[])
     r
 end
 

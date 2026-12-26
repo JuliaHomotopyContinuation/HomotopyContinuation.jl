@@ -2,19 +2,19 @@
 
 using .ModelKit: ComplexVec, ComplexVec8
 
-# Exact FMA ordering matching `SplitLU` (`muladd(-ar, br, muladd(ai, bi, cr))`).
+# Match the nested fma operations in SplitLU. With muladd the compiler
+# can round different products first on different processor targets.
 @inline function _fnmadd(a::ComplexVec{W}, b::ComplexVec{W}, c::ComplexVec{W}) where {W}
-    ar, ai = a.r, a.i; br, bi = b.r, b.i; cr, ci = c.r, c.i
+    ar, ai = ModelKit._vneg(a.r), a.i
     ComplexVec{W}(
-        ntuple(w -> @inbounds(muladd(-ar[w], br[w], muladd(ai[w], bi[w], cr[w]))), Val(W)),
-        ntuple(w -> @inbounds(muladd(-ar[w], bi[w], muladd(-ai[w], br[w], ci[w]))), Val(W)),
+        ModelKit._vfma(ar, b.r, ModelKit._vfma(ai, b.i, c.r)),
+        ModelKit._vfma(ar, b.i, ModelKit._vfma(ModelKit._vneg(ai), b.r, c.i)),
     )
 end
 @inline function _cmul_vec(a::ComplexVec{W}, b::ComplexVec{W}) where {W}
-    ar, ai = a.r, a.i; br, bi = b.r, b.i
     ComplexVec{W}(
-        ntuple(w -> @inbounds(muladd(ar[w], br[w], -ai[w] * bi[w])), Val(W)),
-        ntuple(w -> @inbounds(muladd(ar[w], bi[w],  ai[w] * br[w])), Val(W)),
+        ModelKit._vfma(a.r, b.r, ModelKit._vneg(ModelKit._vmul(a.i, b.i))),
+        ModelKit._vfma(a.r, b.i, ModelKit._vmul(a.i, b.r)),
     )
 end
 
@@ -132,11 +132,8 @@ end
 
 # Exact FMA ordering matching `_fnmadd` on 2 lanes (1 NEON 128-bit vector per component).
 @inline function _fnmadd2(lr::_V2, li::_V2, ur::_V2, ui::_V2, cr::_V2, ci::_V2)
-    nr = (muladd(-lr[1], ur[1], muladd(li[1], ui[1], cr[1])),
-          muladd(-lr[2], ur[2], muladd(li[2], ui[2], cr[2])))
-    ni = (muladd(-lr[1], ui[1], muladd(-li[1], ur[1], ci[1])),
-          muladd(-lr[2], ui[2], muladd(-li[2], ur[2], ci[2])))
-    (nr, ni)
+    z = _fnmadd(ComplexVec{2}(lr, li), ComplexVec{2}(ur, ui), ComplexVec{2}(cr, ci))
+    (z.r, z.i)
 end
 
 # Column-outer swap across all W lanes: touches each column j once instead of W times.
@@ -366,7 +363,7 @@ end
         end
         invp = invd[k]
         for i = k+1:n
-            M[i, k] = _cmul_vec(M[i, k], invp)
+            M[i, k] = M[i, k] * invp
         end
     end
     nothing
@@ -981,7 +978,7 @@ function batch_factorize!(F::BatchSchurLU{W}, A::Matrix{ComplexVec{W}}) where {W
                 rawA[w, c0, h], rawA[wi, c0, h],
                 rawA[w, a0, k], rawA[wi, a0, k],
                 rawA[w, b0, k], rawA[wi, b0, k],
-                rawA[w, c0, k], rawA[wi, c0, k], Val(true),
+                rawA[w, c0, k], rawA[wi, c0, k],
             )
             if !ok
                 fb[w] = true

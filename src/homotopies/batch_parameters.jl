@@ -82,51 +82,17 @@ end
 function _pack_batch_params_into!(dest::Vector{ComplexVec{N}}, offset::Int,
         W::BatchWorkspace, ca::Float64, cb::Float64, is_chord::Bool) where {N}
     N == _width(W) || throw(DimensionMismatch("invalid parameter batch width"))
-    r_buf = W.r_buf
-    pq = W.pq
-    pH, qH = W.pH, W.qH
-    d = ca - cb
     lanes = Val(N)
-    @inbounds begin
-        c_tup = ntuple(w -> is_chord ? (cb + r_buf[w] * d) : r_buf[w], lanes)
-        fp_tup = ntuple(w -> (c_tup[w] - 1.0)^2 < c_tup[w] * c_tup[w], lanes)
-        s_tup = ntuple(w -> ifelse(fp_tup[w], c_tup[w] - 1.0, c_tup[w]), lanes)
-        all_fp = all(fp_tup)
-        any_fp = any(fp_tup)
-        if all_fp
-            for j in eachindex(pq)
-                pj = pH[j]; dq = pq[j]
-                pjr, pji = real(pj), imag(pj)
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, pjr), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, pji), lanes),
-                )
-            end
-        elseif !any_fp
-            for j in eachindex(pq)
-                qj = qH[j]; dq = pq[j]
-                qjr, qji = real(qj), imag(qj)
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, qjr), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, qji), lanes),
-                )
-            end
-        else
-            m_tup = ntuple(w -> fp_tup[w] ? ~UInt64(0) : UInt64(0), lanes)
-            for j in eachindex(pq)
-                pj = pH[j]; qj = qH[j]; dq = pq[j]
-                pjr_u = reinterpret(UInt64, real(pj)); qjr_u = reinterpret(UInt64, real(qj))
-                pji_u = reinterpret(UInt64, imag(pj)); qji_u = reinterpret(UInt64, imag(qj))
-                xr = pjr_u ⊻ qjr_u; xi = pji_u ⊻ qji_u
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, reinterpret(Float64, qjr_u ⊻ (xr & m_tup[w]))), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, reinterpret(Float64, qji_u ⊻ (xi & m_tup[w]))), lanes),
-                )
-            end
-        end
+    c = ntuple(w -> @inbounds(_segment_time(ca, cb, W.r_buf[w])), lanes)
+    fp = ntuple(w -> (c[w] - 1)^2 < c[w]^2, lanes)
+    s = ntuple(w -> fp[w] ? c[w] - 1 : c[w], lanes)
+    @inbounds for j in eachindex(W.pq)
+        pr, pi = reim(W.pH[j])
+        qr, qi = reim(W.qH[j])
+        dr, di = reim(W.pq[j])
+        vr = ntuple(w -> ifelse(fp[w], pr, qr) + s[w] * dr, lanes)
+        vi = ntuple(w -> ifelse(fp[w], pi, qi) + s[w] * di, lanes)
+        dest[offset + j] = ComplexVec{N}(vr, vi)
     end
     dest
 end
@@ -162,7 +128,7 @@ function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::
     d2 = d * d
     r = W.r_buf
     lanes = Val(_width(W))
-    c = ntuple(w -> @inbounds(r[w] == 1.0 ? ca : muladd(r[w], d, cb)), lanes)
+    c = ntuple(w -> @inbounds(_segment_time(ca, cb, r[w])), lanes)
     fp = ntuple(w -> c[w] > 0.5, lanes)
     s = ntuple(w -> ifelse(fp[w], c[w] - 1, c[w]), lanes)
     v = ntuple(w -> 1 - c[w], lanes)
@@ -173,12 +139,12 @@ function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::
         pr, pi = reim(W.pH[j])
         qr, qi = reim(W.qH[j])
         dr, di = reim(W.pq[j])
-        y = ntuple(w -> αj * c[w] * v[w], lanes)
+        y = ntuple(w -> αj * (c[w] * v[w]), lanes)
         vr = ntuple(w -> ifelse(fp[w], pr, qr) + (s[w] * dr + y[w] * di), lanes)
         vi = ntuple(w -> ifelse(fp[w], pi, qi) + (s[w] * di - y[w] * dr), lanes)
         W.p8[j] = ComplexVec(vr, vi)
         if for_taylor
-            sli = ntuple(w -> -d * αj * z[w], lanes)
+            sli = ntuple(w -> -d * (αj * z[w]), lanes)
             sr = ntuple(w -> -d * dr - sli[w] * di, lanes)
             si = ntuple(w -> -d * di + sli[w] * dr, lanes)
             qval = αj * d2
@@ -191,126 +157,37 @@ function _pack_arc_params!(W, ca, cb, α, weights::Vector{Float64}, for_taylor::
     W.p8
 end
 
-@inline function _geo_param_lane(pj::ComplexF64, qj::ComplexF64, Lj::ComplexF64, cw::Float64)
-    cw == 1.0 && return pj
-    cw == 0.0 && return qj
-    if cw <= 0.5
-        z = cw * Lj
-        return abs2(z) < 0.01 ? (qj + qj * expm1(z)) : (qj * exp(z))
-    else
-        z = (cw - 1.0) * Lj
-        return abs2(z) < 0.01 ? (pj + pj * expm1(z)) : (pj * exp(z))
-    end
-end
-
-function _pack_geo_taylor_from_p8!(W::BatchWorkspace, H::ParameterHomotopy,
-        ca::Float64, cb::Float64)
-    d = ca - cb
-    p8 = W.p8
+function _pack_geo_taylor_from_p8!(W::BatchWorkspace, H::ParameterHomotopy, ca, cb)
+    d = complex(ca - cb)
     tp = W.tp_arc.data
-    geo, L, pq = H.geo, H.L, W.pq
-    z = zero(eltype(p8))
-    @inbounds for j in eachindex(pq)
-        a8 = p8[j]
-        tp[1, j] = a8
-        if geo[j]
-            b = -d * L[j]
-            b2 = 0.5 * (b * b)
-            b3 = (1.0 / 6.0) * (b * (b * b))
-            tp[2, j] = ModelKit.op_mul(b, a8)
-            tp[3, j] = ModelKit.op_mul(b2, a8)
-            tp[4, j] = ModelKit.op_mul(b3, a8)
+    @inbounds for j in eachindex(W.pq)
+        a = tp[1, j] = W.p8[j]
+        if H.geo[j]
+            b = -d * H.L[j]
+            jets = ntuple(w -> _geometric_derivatives(ModelKit.lane(a, w), b), Val(_width(W)))
+            for k in 1:3
+                tp[k+1, j] = ModelKit._pack_cvec(ntuple(w -> jets[w][k], Val(_width(W))))
+            end
         else
-            tp[2, j] = eltype(p8)(-d * pq[j])
-            tp[3, j] = z
-            tp[4, j] = z
+            tp[2, j] = eltype(W.p8)(-d * W.pq[j])
+            tp[3, j] = tp[4, j] = zero(eltype(W.p8))
         end
     end
     nothing
 end
 
-# Keep the lane evaluations explicit. Replacing them with a tuple map
-# can change the rounding of the Taylor coefficients on ARM.
-@inline function _geo_param_lanes(p, q, L, c::NTuple{N,Float64}) where {N}
-    a1 = _geo_param_lane(p, q, L, c[1])
-    a2 = _geo_param_lane(p, q, L, c[2])
-    N == 2 && return ComplexVec((real(a1), real(a2)), (imag(a1), imag(a2)))
-    a3 = _geo_param_lane(p, q, L, c[3])
-    a4 = _geo_param_lane(p, q, L, c[4])
-    N == 4 && return ComplexVec((real(a1), real(a2), real(a3), real(a4)),
-        (imag(a1), imag(a2), imag(a3), imag(a4)))
-    a5 = _geo_param_lane(p, q, L, c[5])
-    a6 = _geo_param_lane(p, q, L, c[6])
-    a7 = _geo_param_lane(p, q, L, c[7])
-    a8 = _geo_param_lane(p, q, L, c[8])
-    ComplexVec(
-        (real(a1), real(a2), real(a3), real(a4), real(a5), real(a6), real(a7), real(a8)),
-        (imag(a1), imag(a2), imag(a3), imag(a4), imag(a5), imag(a6), imag(a7), imag(a8)),
-    )
-end
-
 function _pack_geo_params!(W::BatchWorkspace, H::ParameterHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)
-    d = ca - cb
-    r = W.r_buf
     lanes = Val(_width(W))
-    c = ntuple(w -> @inbounds(is_chord ? (r[w] == 1.0 ? ca : muladd(r[w], d, cb)) : r[w]), lanes)
-    c1 = c[1]
-    all_same = all(==(c1), c)
-    pH, qH, pq = W.pH, W.qH, W.pq
-    geo, L = H.geo, H.L
-    p8 = W.p8
-    tp = W.tp_arc.data
-    z = zero(eltype(p8))
-    @inbounds for j in eachindex(pq)
-        pj = pH[j]; qj = qH[j]
-        if geo[j]
-            Lj = L[j]
-            a8 = if all_same
-                eltype(p8)(_geo_param_lane(pj, qj, Lj, c1))
-            else
-                _geo_param_lanes(pj, qj, Lj, c)
-            end
-            p8[j] = a8
-            if for_taylor
-                b = -d * Lj
-                b2 = 0.5 * (b * b)
-                b3 = (1.0 / 6.0) * (b * (b * b))
-                tp[1, j] = a8
-                tp[2, j] = ModelKit.op_mul(b, a8)
-                tp[3, j] = ModelKit.op_mul(b2, a8)
-                tp[4, j] = ModelKit.op_mul(b3, a8)
-            end
-        else
-            dq = pq[j]
-            a8 = if all_same
-                fp = (c1 - 1.0)^2 < c1 * c1
-                eltype(p8)((fp ? pj : qj) + (fp ? c1 - 1.0 : c1) * dq)
-            else
-                pjr, pji = reim(pj); qjr, qji = reim(qj); dqr, dqi = reim(dq)
-                let pjr = pjr, pji = pji, qjr = qjr, qji = qji, dqr = dqr, dqi = dqi
-                    ComplexVec(
-                        ntuple(w -> begin
-                            cw = c[w]; fpw = (cw - 1.0)^2 < cw * cw
-                            muladd(ifelse(fpw, cw - 1.0, cw), dqr, ifelse(fpw, pjr, qjr))
-                        end, lanes),
-                        ntuple(w -> begin
-                            cw = c[w]; fpw = (cw - 1.0)^2 < cw * cw
-                            muladd(ifelse(fpw, cw - 1.0, cw), dqi, ifelse(fpw, pji, qji))
-                        end, lanes),
-                    )
-                end
-            end
-            p8[j] = a8
-            if for_taylor
-                tp[1, j] = a8
-                tp[2, j] = eltype(p8)(-d * dq)
-                tp[3, j] = z
-                tp[4, j] = z
-            end
-        end
+    c = ntuple(w -> @inbounds(complex(_segment_time(ca, cb, W.r_buf[w]))), lanes)
+    same = all(==(c[1]), c)
+    @inbounds for j in eachindex(W.pq)
+        p, q, L, geo = W.pH[j], W.qH[j], H.L[j], H.geo[j]
+        W.p8[j] = same ? eltype(W.p8)(first(_parameter_displacement(p, q, L, geo, c[1]))) :
+            ModelKit._pack_cvec(ntuple(w -> first(_parameter_displacement(p, q, L, geo, c[w])), lanes))
     end
-    p8
+    for_taylor && _pack_geo_taylor_from_p8!(W, H, ca, cb)
+    W.p8
 end
 
 @inline function pack_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy,

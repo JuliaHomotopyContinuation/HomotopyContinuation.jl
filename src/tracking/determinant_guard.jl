@@ -234,7 +234,7 @@ end
     p = ModelKit.ComplexVec{W}(1.0)
     odd = UInt8(0)
     @inbounds for k = 1:n
-        p = p * M[k, k]
+        p = _cmul_vec(p, M[k, k])
         for w = 1:W
             odd ⊻= UInt8(ipiv[w, k] != k) << (w - 1)
         end
@@ -257,8 +257,8 @@ end
         slot = slots[batch_ids[w]]
         bit = UInt8(1) << (w - 1)
         prw = pr8[w]; piw = pi8[w]
-        a2 = muladd(prw, prw, piw * piw)
-        if 0x1p-450 <= a2 <= 0x1p450
+        a2 = fma(prw, prw, piw * piw)
+        if _det_in_range(a2)
             neg = (odd8 & bit) != UInt8(0)
             pr = neg ? -prw : prw
             pi = neg ? -piw : piw
@@ -284,26 +284,14 @@ end
         slot = slots[batch_ids[w]]
         bit = UInt8(1) << (w - 1)
         cr = cr8[w]; ci = ci8[w]; lrw = lr8[w]; liw = li8[w]
-        ca2 = muladd(cr, cr, ci * ci)
-        la2 = muladd(lrw, lrw, liw * liw)
-        if !fb[w] && c_ok[w] && 0x1p-480 <= ca2 <= 0x1p480 && 0x1p-480 <= la2 <= 0x1p480
-            inv_la2 = inv(la2)
-            a2 = ca2 * inv_la2
-            if 0x1p-450 <= a2 <= 0x1p450
-                pr = muladd(cr, lrw, ci * liw) * inv_la2
-                pi = muladd(ci, lrw, -cr * liw) * inv_la2
-                if (odd8 & bit) != UInt8(0)
-                    pr = -pr; pi = -pi
-                end
-                hard, early = _det_newton_update_state!(slot.st, true, pr, pi, a2, 0, slot.iters + 1, rules)
-            else
-                ok, pr, pi, a2s, e = _det_raw(F, w)
-                hard, early = _det_newton_update_state!(slot.st, ok, pr, pi, a2s, e, slot.iters + 1, rules)
-            end
+        ca2 = fma(cr, cr, ci * ci)
+        la2 = fma(lrw, lrw, liw * liw)
+        ok, pr, pi, a2, e = if !fb[w] && c_ok[w] && _det_in_range(ca2) && _det_in_range(la2)
+            _det_div_raw(true, cr, ci, ca2, 0, true, lrw, liw, la2, 0, (odd8 & bit) != 0)
         else
-            ok, pr, pi, a2s, e = _det_raw(F, w)
-            hard, early = _det_newton_update_state!(slot.st, ok, pr, pi, a2s, e, slot.iters + 1, rules)
+            _det_raw(F, w)
         end
+        hard, early = _det_newton_update_state!(slot.st, ok, pr, pi, a2, e, slot.iters + 1, rules)
         hard && (hard_mask |= bit)
         early && (early_mask |= bit)
     end
@@ -318,7 +306,7 @@ end
     lp = ModelKit.ComplexVec{W}(1.0)
     lodd = UInt8(0)
     @inbounds for i = 1:K
-        lp = (lp * ip_v[i]) * iq_v[i]
+        lp = _cmul_vec(_cmul_vec(lp, ip_v[i]), iq_v[i])
         for w = 1:W
             lodd ⊻= _piv3_odd_lane(piv, w, i) << (w - 1)
         end
@@ -336,7 +324,7 @@ end
         l = length(blk.lcols)
         L, piv = blk.L, blk.piv
         for k = 1:l
-            lp = lp * L[k, k]
+            lp = _cmul_vec(lp, L[k, k])
             for w = 1:W
                 lodd ⊻= UInt8(piv[w, k] != k) << (w - 1)
             end
@@ -481,7 +469,7 @@ end
         for i = 1:m_eq
             z = U[i, j]
             zr, zi = real(z), imag(z)
-            dst[i] = muladd(zr, zr, muladd(zi, zi, dst[i]))
+            dst[i] = fma(zr, zr, fma(zi, zi, dst[i]))
         end
     end
     @inbounds for i = 1:m_eq
@@ -498,7 +486,7 @@ end
         for i = 1:m_eq
             z = ComplexF64(U[i, j])
             zr, zi = real(z), imag(z)
-            dst[i] = muladd(zr, zr, muladd(zi, zi, dst[i]))
+            dst[i] = fma(zr, zr, fma(zi, zi, dst[i]))
         end
     end
     @inbounds for i = 1:m_eq

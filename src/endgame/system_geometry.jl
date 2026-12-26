@@ -2,7 +2,7 @@
 # `ModelKit.solver_cache!(S, :geometry)`) plus task-private rational denominator evaluator
 # (`DenomEvalState`) and shared deterministic two-point intrinsic row scales (`compute_row_ref!`).
 
-function _extract_rational_denom_exprs(S::ModelKit.System)
+function _extract_rational_denom_exprs(S::ModelKit.System; parameter_only = false)
     eqs = isempty(ModelKit.definitions(S)) ? ModelKit.expressions(S) : ModelKit.inline_defs(S)
     var_ids = Set{Int32}(v.var_id for v in ModelKit.variables(S))
     dep_cache = Dict{Int32,Bool}()
@@ -25,7 +25,7 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
             for (bid, exp) in nd.mul_factors
                 bdep = visit(bid)
                 bdep && (dep = true)
-                if exp < 0 && bdep && !(bid in denom_set)
+                if exp < 0 && bdep != parameter_only && !(bid in denom_set)
                     push!(denom_set, bid)
                     push!(denom_ids, bid)
                 end
@@ -35,7 +35,7 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
             edep = visit(nd.aux2)
             dep = bdep || edep
             en = ModelKit._node(nd.aux2)
-            if bdep && en.kind === ModelKit.NK_NUM && real(en.num) < 0 && !(nd.aux in denom_set)
+            if bdep != parameter_only && en.kind === ModelKit.NK_NUM && real(en.num) < 0 && !(nd.aux in denom_set)
                 push!(denom_set, nd.aux)
                 push!(denom_ids, nd.aux)
             end

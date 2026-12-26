@@ -690,6 +690,7 @@ struct BatchCfg{Tag}
     opts::TrackerOptions{Tag}
     forcing::Bool
     regular::RegularPathOptions
+    poles::Union{Nothing,Vector{Tuple{ComplexF64,ComplexF64}}}
     s::Vector{Float64}
     ca::Float64
     cb::Float64

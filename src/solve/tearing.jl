@@ -463,7 +463,7 @@ end
         solve(core_solver, starts_core; start_parameters = H.p, target_parameters = H.q,
             expected, rtol)
     else
-        H_core = ParameterHomotopy(F_core, H.p, H.q; path = H.path, bend = H.bend[])
+        H_core = _with_system(H, F_core)
         _solve_homotopy(H_core, starts_core; targets, profile, options, retrack, verify, certify,
             endgame, deflation, detours, expected, rtol, normalize, normalize_path, workers,
             tearing = :none)

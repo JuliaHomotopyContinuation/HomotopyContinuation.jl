@@ -7,6 +7,18 @@
 const POLE_NEGLIGIBLE = 1e-14
 const NO_POLE = 1.0
 
+# The tests below contain products of four magnitudes. Change units
+# before squaring when the coordinate scale is extreme.
+@inline function _pole_terms(X, i, wi)
+    @inbounds x, a, b, c = X[1, i], X[2, i], X[3, i], X[4, i]
+    s = max(_cmax(x), wi)
+    if !(0x1p-100 <= s <= 0x1p100) && 0 < s < Inf
+        e = -Base.Math.exponent(s)
+        return _ldexp_c(x, e), _ldexp_c(a, e), _ldexp_c(b, e), _ldexp_c(c, e), ldexp(wi, e)
+    end
+    x, a, b, c, wi
+end
+
 @inline function _pole_scale(x0, c1, wi)
     s2 = max(abs2(x0), wi > 0 ? wi * wi : zero(wi))
     s2 > 0 || (s2 = one(s2))
@@ -94,7 +106,7 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
         cc += abs2(c)
         ab += conj(a) * b
         bc += conj(b) * c
-        u, v = X[3, i], X[4, i]
+        x0, x1, u, v, weight = _pole_terms(X, i, wi)
         z = real(conj(u) * v)
         if z > 0
             u2, v2 = abs2(u), abs2(v)
@@ -108,12 +120,12 @@ function _regular_step_fast(X, w, st, τ, rules = _REGULAR_DEFAULT)
                     # coherent algebraic-pole check (x2^2 / (x1*x3) ∈ [0.5, 2], forward cone,
                     # |x3| > 1e-13*s) so sharp tiny-amplitude poles are never dropped at the
                     # c1 > 1e-28*s2 cliff while roundoff noise remains filtered out.
-                    c1 = abs2(X[2, i])
-                    s2, λ2 = _pole_scale(X[1, i], c1, wi)
+                    c1 = abs2(x1)
+                    s2, λ2 = _pole_scale(x0, c1, weight)
                     if _pole_significant(c1, u2, v2, λ2) ||
                             (rules.forward_small_radius && v2 > 1e-26 * s2 &&
                              u2 > 4.0 * c1 && v2 > 4.0 * u2 &&
-                             real(conj(X[2, i]) * u) > 0.0 &&
+                             real(conj(x1) * u) > 0.0 &&
                              0.25 * c1 * v2 <= u2 * u2 <= 4.0 * c1 * v2)
                         fwd_half² = q2
                     end
@@ -208,8 +220,27 @@ end
 @inline _singular_target(z::ComplexF64, r, at_target::Bool) =
     at_target && abs2(1 - r * z) < 0.0625 * abs2(r * z)
 
+# Near a smooth inflection x₂/x₃ tends to zero although the tangent
+# remains finite. On the elapsed-time clock, test a local linear step.
+# Limit the displacement to sqrt(eps) of the coordinate scale and both
+# higher terms to eps of the linear term. Never override a rejected step.
+@noinline function _linear_step_bound(X, w, limit)
+    h = limit
+    @inbounds for i in eachindex(w)
+        a, b, c = abs(X[2, i]), abs(X[3, i]), abs(X[4, i])
+        if iszero(a)
+            iszero(b) && iszero(c) && continue
+            return 0.0
+        end
+        h = min(h, sqrt(eps()) * (w[i] / a))
+        b > 0 && (h = min(h, eps() * (a / b)))
+        c > 0 && (h = min(h, sqrt(eps() * (a / c))))
+    end
+    isfinite(h) ? h : 0.0
+end
+
 # Both drivers use the same proposal, including on the last step of a segment.
-@inline function _step_plan(X, w, st, τ, opts, rules, at_target, rung)
+@inline function _step_plan(X, w, st, τ, opts, rules, at_target, rung, poles = nothing)
     step = opts.trust_region ? min(st.Δt, st.β_eff * τ) : st.Δt
     q = z = zero(ComplexF64)
     has_q = false
@@ -228,7 +259,16 @@ end
     if rules.forward_small_radius && !_singular_target(z, st.r, at_target)
         step = _guarded_limit_fwd(step, τ_fwd, opts.newton_tol)
     end
+    if st.start_clock && step < 4eps() * st.r && step < st.Δt && opts.trust_region
+        step = max(step, _linear_step_bound(X, w, st.Δt))
+    end
     rules.det_slope && (step = _det_step_cap(st, step, rules))
+    if poles !== nothing
+        for (r, t) in poles
+            d = st.start_clock ? t - st.t : st.r - r
+            real(d) >= 0 && (step = min(step, 0.8abs(d)))
+        end
+    end
     step, q, has_q, τ_fwd, promote
 end
 
@@ -239,9 +279,11 @@ end
     !(step >= max(opts.min_step, 4eps() * (st.start_clock ? st.t : st.r))) ||
     (opts.mode !== :main && st.r < 1e-10 && step < min(1e-12, 1e-8 * st.r) && st.failures >= 12)
 
-@inline _work_limit(st, cost, opts, limit, dd_limit) =
-    st.accepted + st.rejected >= limit ||
-    (cost >= opts.max_cost_units && (dd_limit >= opts.max_dd_steps || st.r > 1e-12))
+@inline _limit_cost(opts, cost) =
+    cost < opts.max_cost_units ? with_options(opts; max_cost_units = cost) : opts
+
+@inline _work_limit(st, opts, limit) =
+    st.accepted + st.rejected >= limit || st.cost_units >= opts.max_cost_units
 
 @inline function _reject_step!(st, opts, h, τ, f64, noise_at_limit)
     _clear_trial_state!(st)

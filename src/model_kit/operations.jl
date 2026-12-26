@@ -112,7 +112,7 @@ op_identity(x) = identity(x)
 op_inv(x) = inv(x)
 @inline function op_inv(x::ComplexF64)
     a, b = reim(x)
-    d = muladd(a, a, b * b)
+    d = fma(a, a, b * b)
     if _in_fast_inv_window(d)
         return ComplexF64(a / d, -b / d)
     end
@@ -143,12 +143,13 @@ op_add(a, b) = a + b
 op_div(a, b) = a / b
 @inline function op_div(a::ComplexF64, b::ComplexF64)
     br, bi = reim(b)
-    d = muladd(br, br, bi * bi)
+    d = fma(br, br, bi * bi)
     if _in_fast_inv_window(d)
         inv_d = inv(d)
         ir, ii = br * inv_d, -bi * inv_d
         ar, ai = reim(a)
-        return ComplexF64(muladd(ar, ir, -ai * ii), muladd(ar, ii, ai * ir))
+        # muladd permits different rounding after vectorization.
+        return ComplexF64(fma(ar, ir, -ai * ii), fma(ar, ii, ai * ir))
     end
     _op_div_slow(a, b)
 end

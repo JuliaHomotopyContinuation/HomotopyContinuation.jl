@@ -384,6 +384,25 @@ function support_coefficients(F::System)
     first.(data), last.(data)
 end
 
+# Limit the parent arena to the prefix that contains the complete system.
+# The callback must not read later symbolic values or return scratch IDs.
+function _with_source_arena(f, S::System)
+    last = ID_IM
+    for v in S.variables
+        last = max(last, v.expr_id)
+    end
+    for p in S.parameters
+        last = max(last, p.expr_id)
+    end
+    for (v, e) in S.defs
+        last = max(last, v.expr_id, e.id)
+    end
+    for e in S.expressions
+        last = max(last, e.id)
+    end
+    _with_arena(f, last)
+end
+
 function solver_cache!(f::F, S::System, key::Symbol) where {F}
     lock(S._cache_lock)
     try

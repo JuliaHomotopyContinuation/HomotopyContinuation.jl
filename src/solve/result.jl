@@ -19,6 +19,8 @@ The outcome for one start solution of [`solve`](@ref).
   returned to the start solution, `:mismatch` if it returned to
   a different point (evidence of a jump), `:failed` if the reverse track did not finish
   (no evidence either way)
+- `reverse_interval` gives the interval checked in the original remaining time.
+- `waypoints` stores any detour before the endgame.
 
 With an endgame (`solve(...; endgame)`) the attempts end at the endgame boundary and:
 
@@ -63,7 +65,13 @@ mutable struct PathResult
     start_solution::Union{Nothing,Vector{ComplexF64}}
     valuation::Union{Nothing,Vector{Float64}}
     boundary::Float64
+    reverse_interval::Union{Nothing,Tuple{Float64,Float64}}
+    waypoints::Union{Nothing,Vector{ComplexF64}}
 end
+PathResult(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext,
+        projective_groups, residual, multiplicity, cond, start_solution, valuation, boundary) =
+    PathResult(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext,
+        projective_groups, residual, multiplicity, cond, start_solution, valuation, boundary, nothing, nothing)
 PathResult(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext,
         projective_groups, residual, multiplicity, cond) =
     PathResult(start, status, x, stage, attempts, reverse, kind, winding, cluster, endgame, x_ext,
@@ -286,11 +294,11 @@ nfailed(R::Result) = count(is_failed, R.records)
 """
     nunconfirmed(R::Result)
 
-Count nonregular paths where confirmation reached its step limit or the solver
+Count paths where confirmation reached its step limit or the solver
 skipped confirmation of an infinity estimate. These paths can still lead to
 finite regular roots.
 """
-nunconfirmed(R::Result) = count(r -> r.kind !== :regular && r.endgame !== nothing &&
+nunconfirmed(R::Result) = count(r -> r.endgame !== nothing &&
     r.endgame.confirmation in (:max_steps, :unconfirmed_infinity), R.records)
 
 """
@@ -313,21 +321,22 @@ solution came from; see the `verify` option of [`solve`](@ref).
 With an endgame: every path is decided (regular, singular or at infinity), the regular
 endpoints are distinct, every singular cluster is consistent (complete cycles), and the
 distinct regular solutions number `expected` if it is given. Regular endpoints are
-certified separately (`certification`); nothing certifies the other verdicts, and
-[`nunconfirmed`](@ref) counts skipped infinity checks and confirmations that hit the step limit.
+certified separately (`certification`). The other verdicts have no certificate.
+A skipped infinity check or an exhausted confirmation limit prevents completion.
+See [`nunconfirmed`](@ref).
 """
 function is_complete(R::Result)
     (R.stopped || any(is_invalid_startvalue, R.records)) && return false
-    ok = isempty(R.conflicts) && isempty(R.unsure)
+    ok = isempty(R.conflicts) && isempty(R.unsure) && nfailed(R) == 0 && nunconfirmed(R) == 0
     R.endgame === nothing && return ok && R.expected !== nothing && length(solutions(R)) == R.expected
     if R.targets === :regular
         return ok && (R.expected === nothing || length(solutions(R)) == R.expected)
     elseif R.targets === :isolated
-        return ok && nfailed(R) == 0 &&
+        return ok &&
             all(c -> (c.dim !== nothing && c.dim ≥ 1) || c.consistent, R.clusters) &&
             (R.expected === nothing || length(solutions(R)) == R.expected)
     end
-    ok && nfailed(R) == 0 &&
+    ok &&
         all(c -> (c.dim !== nothing && c.dim ≥ 1) || c.consistent, R.clusters) &&
         (R.expected === nothing || length(solutions(R)) == R.expected)
 end
@@ -547,12 +556,11 @@ function _map_records_and_clusters(R::Result, map_endpoint, map_attempt, map_end
         x, x_ext = map_endpoint(r)
         atts = TrackerResult[map_attempt(a) for a in r.attempts]
         eg = r.endgame === nothing ? nothing : map_endgame(r.endgame, x, x_ext)
-        records[i] = PathResult(r.start, r.status, x, r.stage, atts, r.reverse,
-            r.kind, r.winding, r.cluster, eg, x_ext, r.projective_groups)
-        records[i].start_solution = r.start_solution
-        records[i].boundary = r.boundary
         # A change in the number of coordinates requires a new valuation.
-        length(x) == length(r.x) && (records[i].valuation = r.valuation)
+        valuation = length(x) == length(r.x) ? r.valuation : nothing
+        records[i] = PathResult(r.start, r.status, x, r.stage, atts, r.reverse,
+            r.kind, r.winding, r.cluster, eg, x_ext, r.projective_groups, NaN, 0, NaN,
+            r.start_solution, valuation, r.boundary, r.reverse_interval, r.waypoints)
     end
     sclusters = SingularCluster[
         SingularCluster(cl.members, map_cluster(cl.point), cl.multiplicity,
@@ -698,9 +706,12 @@ function DetourOptions(profile::Symbol; mode::Union{Nothing,Symbol} = nothing, k
 end
 
 function resolve_detour_options(detours::Union{Symbol,DetourOptions}, profile::Symbol)
-    detours isa DetourOptions && return detours
-    detours === :default && return DetourOptions(profile)
-    DetourOptions(profile; mode = detours)
+    o = detours isa DetourOptions ? detours :
+        (detours === :default ? DetourOptions(profile) : DetourOptions(profile; mode = detours))
+    o.mode in (:none, :local) || throw(ArgumentError("detours mode must be :none or :local"))
+    o.max_radii ≥ 0 && o.max_chords ≥ 0 ||
+        throw(ArgumentError("detour limits must be nonnegative"))
+    o.max_radii == 0 || o.max_chords == 0 ? with_options(o; mode = :none) : o
 end
 
 # Base first-pass settings for solve. Short DD/QD budgets let a stalled
@@ -738,6 +749,38 @@ function _regular_tracking_options(o::TrackerOptions)
         max_dd_steps = max(o.max_dd_steps, 3_000),
         max_qd_steps = max(o.max_qd_steps, 400),
         max_cost_units = max(o.max_cost_units, 60_000))
+end
+
+# Detailed constructors describe an entire stage. A named tuple overrides
+# only the selected fields of the profile.
+function _solve_tracker_options(profile, regular, overrides)
+    overrides isa TrackerOptions && return overrides
+    o = first_pass_options(profile)
+    regular && (o = _regular_tracking_options(o))
+    overrides === nothing ? o : with_options(o; overrides...)
+end
+
+# Keep the optional extension with the resolved schedule. Normalization and
+# reusable solvers pass these stages on to another solve.
+struct _RetrySchedule{T<:TrackerOptions} <: AbstractVector{T}
+    stages::Vector{T}
+    extension::Union{Nothing,T}
+end
+Base.size(s::_RetrySchedule) = size(s.stages)
+Base.getindex(s::_RetrySchedule, i::Int) = s.stages[i]
+Base.IndexStyle(::Type{<:_RetrySchedule}) = IndexLinear()
+
+function _retry_options(o, main, overrides)
+    if overrides isa NamedTuple
+        # The retry has its own predictor and trust region. Keep user limits.
+        return with_options(o; factorization = main.factorization,
+            newton_tol = main.newton_tol, max_precision = main.max_precision,
+            max_steps = min(o.max_steps, get(overrides, :max_steps, o.max_steps)),
+            max_dd_steps = min(o.max_dd_steps, get(overrides, :max_dd_steps, o.max_dd_steps)),
+            max_qd_steps = min(o.max_qd_steps, get(overrides, :max_qd_steps, o.max_qd_steps)),
+            max_cost_units = min(o.max_cost_units, get(overrides, :max_cost_units, o.max_cost_units)))
+    end
+    with_options(o; factorization = main.factorization, max_precision = main.max_precision)
 end
 
 function default_retrack(profile::Symbol)

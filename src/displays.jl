@@ -450,6 +450,15 @@ function Base.show(io::IO, s::ResultStatistics)
     s.stopped && print(io, ", stopped")
     print(io, ")")
 end
+function Base.show(io::IO, path::Union{LinearPath,ArcPath,GeometricPath})
+    print(io, nameof(typeof(path)), "(")
+    show(io, path.p)
+    print(io, ", ")
+    show(io, path.q)
+    path isa ArcPath && print(io, ", bend = ", path.bend)
+    print(io, ")")
+end
+
 function Base.show(io::IO, H::Union{ParameterHomotopy,CoefficientHomotopy,AbstractSubspaceHomotopy})
     m, n = size(H)
     print(io, nameof(typeof(H)), "(", m, "×", n)

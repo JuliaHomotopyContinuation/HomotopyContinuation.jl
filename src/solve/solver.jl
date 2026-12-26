@@ -127,10 +127,10 @@ end
 
 Base.@nospecializeinfer function Solver(@nospecialize(H::ParameterHomotopy);
         targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+        @nospecialize(options::Union{Nothing,TrackerOptions,NamedTuple} = nothing),
         @nospecialize(retrack = nothing),
         verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol,Bool} = :auto),
+        @nospecialize(endgame::Union{Nothing,EndgameOptions,NamedTuple,Symbol,Bool} = :auto),
         @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
         @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
         rtol::Float64 = 1e-6, @nospecialize(normalize::Real = 1e6),
@@ -212,11 +212,11 @@ Base.@nospecializeinfer function _build_nonparametric_solver(
     @nospecialize(seed::Union{Nothing,Integer} = nothing),
     targets::Symbol = :isolated,
     profile::Symbol = :default,
-    @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+    @nospecialize(options::Union{Nothing,TrackerOptions,NamedTuple} = nothing),
     @nospecialize(retrack = nothing),
     verify::Symbol = :retracked,
     @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-    @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = :auto),
+    @nospecialize(endgame::Union{Nothing,EndgameOptions,NamedTuple,Symbol} = :auto),
     @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
     @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
     rtol::Float64 = 1e-6,
@@ -370,6 +370,7 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
     p = start_parameters === nothing ? ones(ComplexF64, np) : Vector{ComplexF64}(start_parameters)
     q = target_parameters === nothing ? ones(ComplexF64, np) : Vector{ComplexF64}(target_parameters)
     length(p) == np && length(q) == np || throw(DimensionMismatch("invalid parameter count"))
+    proj_groups === nothing || (kw = _chart_detours(kw))
     S = Solver(ParameterHomotopy(F_int, p, q; path); seed, kw...)
     if np > 0 || proj_groups !== nothing
         chart = F === input ? nothing :

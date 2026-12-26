@@ -184,7 +184,7 @@ function _chart_retrack_tight!(E::Endgame, bundle::ChartBundle, spec::ChartSpec,
         max_dd_steps::Int = bundle.tracker.options.max_dd_steps,
         check_shrink::Bool = false)
     T_tight = Tracker(bundle.H;
-        options = with_options(bundle.tracker.options;
+        options = _recovery_options(bundle.tracker.options;
             floor = :start_set, max_steps, max_dd_steps))
     for j in eachindex(z_start)
         aj = abs(z_start[j])
@@ -197,6 +197,7 @@ function _chart_retrack_tight!(E::Endgame, bundle::ChartBundle, spec::ChartSpec,
             T_tight.s[j] = 1.0
         end
     end
+    T_tight.scale_set = true
     seg!(E, T_tight, z_start, c_start, 0.0)
 end
 
@@ -266,7 +267,7 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(E::Endgame, spec:
         end
         set_segment!(bundle.tracker.seg, bundle.H, c_sw, 0.0)
         chart_blowup_σ = Float64[j in spec.pivots ? Inf : 1.0 for j in eachindex(z₀)]
-        res_c = track_line(bundle.tracker, z₀, step_cap, true,
+        res_c = _endgame_line!(E, bundle.tracker, z₀, step_cap, true,
             chart_blowup_σ, blowup_thresh, CHART_EARLY_PAUSE_DD)
         if res_c isa TrackState
             E.steps += res_c.accepted + res_c.rejected
@@ -326,7 +327,7 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(E::Endgame, spec:
             end
             # Resume bounded continuation (handles huge finite roots like #414 needing >60 DD steps)
             prev_c = res_c.accepted + res_c.rejected
-            rc = drive_line(bundle.tracker, res_c, bundle.tracker.options.max_steps, false)
+            rc = _endgame_line!(E, bundle.tracker, res_c, bundle.tracker.options.max_steps, false)
             E.steps += rc.accepted_steps + rc.rejected_steps - prev_c
         else
             E.steps += res_c.accepted_steps + res_c.rejected_steps
@@ -449,10 +450,10 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(E::Endgame, spec:
                 return with_fields(R; kind = :at_infinity, steps, confirmation = :singular_infinity)
             elseif rc.status === :max_steps && c_rem > 1e-4
                 T_sg = Tracker(bundle.H;
-                    options = with_options(bundle.tracker.options;
+                    options = _recovery_options(bundle.tracker.options;
                         newton_tol = 1e-12, max_newton = 4,
                         max_steps = 300, max_dd_steps = 300, max_qd_steps = 40))
-                copyto!(T_sg.s, bundle.tracker.s)
+                _set_tracker_scale!(T_sg, bundle.tracker.s)
                 rc_sg = seg!(E, T_sg, rc.x, c_rem, 0.0)
                 c_rem_sg = c_rem * (1.0 - rc_sg.t)
                 if all(isfinite, rc_sg.x)
@@ -484,7 +485,7 @@ Base.@nospecializeinfer @noinline function confirm_from_blowup!(E::Endgame, st_b
     out = try_chart_confirm!(E, st_bl, c_start, R, s₀)
     out === nothing || return out
     prev_bl = st_bl.accepted + st_bl.rejected
-    r = drive_line(E.confirm, st_bl, E.options.confirm_budget, false)
+    r = _endgame_line!(E, E.confirm, st_bl, E.options.confirm_budget, false)
     E.steps += r.accepted_steps + r.rejected_steps - prev_bl
     r
 end
@@ -590,10 +591,18 @@ end
     EndgameResult(:singular, copy(best_x), max(R.winding, 1), best_res, κ_s, 0.0, steps, r.status)
 end
 
-_qd_confirm_tracker(T::Tracker) = Tracker(T.homotopy;
-    options = with_options(T.options;
-        regular = _safety_only(T.options.regular), β_τ = min(T.options.β_τ, 0.4),
-        max_precision = :quad_double, max_steps = 1_500,
+# A recovery attempt can tighten limits. It cannot grant itself more work.
+function _recovery_options(o; max_steps = o.max_steps, max_dd_steps = o.max_dd_steps,
+        max_qd_steps = o.max_qd_steps, kw...)
+    with_options(o; max_steps = min(max_steps, o.max_steps),
+        max_dd_steps = min(max_dd_steps, o.max_dd_steps),
+        max_qd_steps = min(max_qd_steps, o.max_qd_steps), o.max_cost_units, kw...)
+end
+
+_qd_confirm_tracker(T::Tracker, max_precision = T.options.max_precision) = Tracker(T.homotopy;
+    options = _recovery_options(T.options;
+        regular = _safety_only(T.options.regular), β_τ = min(T.options.β_τ, 0.4), max_precision,
+        max_steps = 1_500,
         max_dd_steps = 800, max_qd_steps = 400))
 _qd_tight_tracker(T::Tracker) = Tracker(T.homotopy;
     options = with_options(T.options; β_τ = min(T.options.β_τ, 0.1)))
@@ -636,9 +645,9 @@ end
     EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :success, r.x_ext)
 end
 
-# A failed confirmation after a clock stop cannot establish a regular assignment.
+# A failed confirmation cannot establish a regular assignment.
 @inline function _unconfirmed_result(R, stop, steps)
-    unresolved = R.kind === :regular && _is_straight_reanchor_candidate(stop)
+    unresolved = R.kind === :regular && !is_success(stop)
     with_fields(R; kind = unresolved ? :failed : R.kind, steps, confirmation = stop.status)
 end
 
@@ -653,7 +662,7 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
          (suspect_inf_only && r_last.t > 1.0 - 1e-8))
     (R.kind === :failed || (R.kind === :singular && R.winding == 1) || allow_unconf_inf) ||
         return nothing
-    _can_extend(E) || return nothing
+    _can_use_qd(E) || return nothing
     r_last.status in (:step_size_too_small, :max_steps) || return nothing
     is_ext_or_huge = is_ext_in ||
         (all(isfinite, r_last.x) && any(j -> abs(r_last.x[j]) > 1e4 * E.σ[j], eachindex(E.σ)))
@@ -664,14 +673,14 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
         E.options.max_qd_detours : 0
     retries <= 0 && detours <= 0 && return nothing
     T_qd = if suspect_inf_only
-        Tracker(E.confirm.homotopy; options = with_options(E.confirm.options;
+        Tracker(E.confirm.homotopy; options = _recovery_options(E.confirm.options;
             regular = E.segment.options.regular,
-            β_τ = min(E.confirm.options.β_τ, 0.4), max_precision = :quad_double,
-            max_steps = 400, max_dd_steps = 250, max_qd_steps = 80))
+            β_τ = min(E.confirm.options.β_τ, 0.4),
+            max_precision = :quad_double, max_steps = 400, max_dd_steps = 250, max_qd_steps = 80))
     else
-        _qd_confirm_tracker(E.confirm)
+        _qd_confirm_tracker(E.confirm, :quad_double)
     end
-    copyto!(T_qd.s, E.confirm.s)
+    _set_tracker_scale!(T_qd, E.confirm.s)
     for it_q in 1:retries
         T_q = if it_q == 1
             @endgame_route E confirm_retry
@@ -679,7 +688,7 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
         else
             @endgame_route E tight_retry
             tight = _qd_tight_tracker(T_qd)
-            copyto!(tight.s, E.confirm.s)
+            _set_tracker_scale!(tight, E.confirm.s)
             tight
         end
         rq = seg!(E, T_q, x_in, r_e, 0.0)
@@ -763,12 +772,9 @@ end
 Base.@nospecializeinfer function _confirm_segment!(E::Endgame, @nospecialize(start), c_start,
         pause, blowup_σ, blowup_thresh, dd_limit)
     previous = start isa TrackState ? _path_steps(start) : 0
-    res = if start isa TrackState
-        drive_line(E.confirm, start, E.options.confirm_budget, pause, blowup_σ, blowup_thresh, dd_limit)
-    else
-        set_segment!(E.confirm.seg, E.homotopy, c_start, 0.0)
-        track_line(E.confirm, start, E.options.confirm_budget, pause, blowup_σ, blowup_thresh, dd_limit)
-    end
+    start isa TrackState || set_segment!(E.confirm.seg, E.homotopy, c_start, 0.0)
+    res = _endgame_line!(E, E.confirm, start, E.options.confirm_budget, pause,
+        blowup_σ, blowup_thresh, dd_limit)
     E.steps += _path_steps(res) - previous
     res
 end

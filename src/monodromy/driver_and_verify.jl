@@ -785,7 +785,8 @@ function solve(R::MonodromyResult, target_parameters::AbstractVector;
     starts = _result_starts_for_solve(R, expand_orbits)
     length(target_parameters) == length(R.parameters) || throw(DimensionMismatch("invalid target_parameters"))
     H = ParameterHomotopy(R.system, Vector{ComplexF64}(R.parameters), target_parameters)
-    solve(H, starts; workers, tearing, kwargs...)
+    # A monodromy result supplies a set of roots. Recover the set across singular crossings.
+    solve(H, starts; workers, tearing, detours = :local, kwargs...)
 end
 
 function solve(R::MonodromyResult, target_subspace::LinearSubspace;
@@ -812,7 +813,7 @@ function solve(R::MonodromyResult, target_subspace::LinearSubspace;
     end
     H = ParameterHomotopy(R.system, _subspace_to_params(L_start),
         _subspace_to_params(target_subspace))
-    solve(H, starts; workers, tearing = :none, kwargs...)
+    solve(H, starts; workers, tearing = :none, detours = :local, kwargs...)
 end
 
 function solve(R::MonodromyResult;
@@ -834,7 +835,7 @@ function Solver(R::MonodromyResult;
         Vector{ComplexF64}(R.parameters)
     tear_eff = R.parameters isa LinearSubspace ? :none : tearing
     Solver(R.system; start_parameters = p, target_parameters = p,
-        targets, profile, workers, tearing = tear_eff, kwargs...)
+        targets, profile, workers, tearing = tear_eff, detours = :local, kwargs...)
 end
 
 function solve(S::Solver, R::MonodromyResult, target_parameters::AbstractVector;

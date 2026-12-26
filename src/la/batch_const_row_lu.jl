@@ -3,31 +3,11 @@
 #   S = J₁₂ - J₁₁ K  (m × m, touching only the ~k/n nonzeros in pivot columns p₁),
 #   x₂ = S \ (u_nl - J₁₁ (B⁻¹ u_lin)),  x₁ = B⁻¹ u_lin - K x₂.
 
-@inline function _cmul_scalar(a::ComplexVec{W}, qr::Float64, qi::Float64) where {W}
-    ar, ai = a.r, a.i
-    ComplexVec{W}(
-        ntuple(w -> @inbounds(muladd(ar[w], qr, -ai[w] * qi)), Val(W)),
-        ntuple(w -> @inbounds(muladd(ar[w], qi,  ai[w] * qr)), Val(W)),
-    )
-end
-
-@inline function _cmul_scalar_add(a::ComplexVec{W}, qr::Float64, qi::Float64, c::ComplexVec{W}) where {W}
-    ar, ai = a.r, a.i
-    cr, ci = c.r, c.i
-    ComplexVec{W}(
-        ntuple(w -> @inbounds(muladd(ar[w], qr, muladd(-ai[w], qi, cr[w]))), Val(W)),
-        ntuple(w -> @inbounds(muladd(ar[w], qi, muladd( ai[w], qr, ci[w]))), Val(W)),
-    )
-end
-
-@inline function _cmul_scalar_sub(a::ComplexVec{W}, qr::Float64, qi::Float64, c::ComplexVec{W}) where {W}
-    ar, ai = a.r, a.i
-    cr, ci = c.r, c.i
-    ComplexVec{W}(
-        ntuple(w -> @inbounds(muladd(-ar[w], qr, muladd( ai[w], qi, cr[w]))), Val(W)),
-        ntuple(w -> @inbounds(muladd(-ar[w], qi, muladd(-ai[w], qr, ci[w]))), Val(W)),
-    )
-end
+# During elimination the varying Jacobian entry is the left factor.
+# During substitution the constant coefficient is on the left. Keep
+# that order so the same product is rounded in each complex component.
+@inline _cmul_scalar_sub(a::ComplexVec{W}, qr, qi, c::ComplexVec{W}) where {W} =
+    _fnmadd(a, ComplexVec{W}(complex(qr, qi)), c)
 
 @inline function _iszero_cv(a::ComplexVec{W}) where {W}
     ar, ai = a.r, a.i
@@ -189,15 +169,11 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchConstRowSchurLU{W},
         for c = 1:k
             bc = B[const_rows[c]]
             _iszero_cv(bc) && continue
-            if !has_w
-                for i = 1:k
-                    w1[i] = _cmul_scalar(bc, invBr[i, c], invBi[i, c])
-                end
-                has_w = true
-            else
-                for i = 1:k
-                    w1[i] = _cmul_scalar_add(bc, invBr[i, c], invBi[i, c], w1[i])
-                end
+            has_w || fill!(w1, zero(ComplexVec{W}))
+            has_w = true
+            for i = 1:k
+                q = ComplexVec{W}(complex(-invBr[i, c], -invBi[i, c]))
+                w1[i] = _fnmadd(q, bc, w1[i])
             end
         end
         if has_w
@@ -218,39 +194,13 @@ function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchConstRowSchurLU{W},
 
         _ldiv_batch_split_vec!(r_nl, F.lu)
 
-        # Write x₂ = z₂ directly, and compute x₁ = (has_w ? w1 : 0) - K * z₂ (2 cols at a time).
+        has_w || fill!(w1, zero(ComplexVec{W}))
         for j = 1:m
-            X[p2_cols[j]] = r_nl[j]
-        end
-        j = 1
-        if !has_w
-            if m >= 2
-                z0, z1 = r_nl[1], r_nl[2]
-                for i = 1:k
-                    t = _cmul_scalar(z0, -Kr[i, 1], -Ki[i, 1])
-                    w1[i] = _cmul_scalar_sub(z1, Kr[i, 2], Ki[i, 2], t)
-                end
-                j = 3
-            elseif m == 1
-                z0 = r_nl[1]
-                for i = 1:k
-                    w1[i] = _cmul_scalar(z0, -Kr[i, 1], -Ki[i, 1])
-                end
-                j = 2
-            end
-        end
-        while j + 1 <= m
-            z0, z1 = r_nl[j], r_nl[j + 1]
+            z = r_nl[j]
+            X[p2_cols[j]] = z
             for i = 1:k
-                t = _cmul_scalar_sub(z0, Kr[i, j], Ki[i, j], w1[i])
-                w1[i] = _cmul_scalar_sub(z1, Kr[i, j + 1], Ki[i, j + 1], t)
-            end
-            j += 2
-        end
-        if j <= m
-            z0 = r_nl[j]
-            for i = 1:k
-                w1[i] = _cmul_scalar_sub(z0, Kr[i, j], Ki[i, j], w1[i])
+                q = ComplexVec{W}(complex(Kr[i, j], Ki[i, j]))
+                w1[i] = _fnmadd(q, z, w1[i])
             end
         end
         for i = 1:k

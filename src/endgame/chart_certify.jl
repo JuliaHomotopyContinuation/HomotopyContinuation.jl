@@ -72,8 +72,6 @@ function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
     # Always build boundary proof expressions over exact Rational{BigInt} atoms
     # (matching `certification_system`) so exact `expand` never rounds a tiny nonzero residue to 0.
     exact_sys = _ensure_chart_cert_sys!(bundle).system
-    tmpl = bundle.template
-    g0 = tmpl !== nothing ? _chart_arena_gen() : -1
     zvars = ModelKit.variables(exact_sys)
     params = ModelKit.parameters(exact_sys)
     n = length(zvars)
@@ -109,7 +107,6 @@ function _build_boundary_cache(bundle::ChartBundle, P₀::Vector{Int},
     else
         BoundaryProofCache(P₀, R, :none, active, nothing, nothing, nothing, exprs_q)
     end
-    tmpl !== nothing && _record_chart_arena_growth!(tmpl.parent_sys, tmpl.parent_templates, g0)
     bundle.boundary_cache[P₀] = cache
     cache
 end

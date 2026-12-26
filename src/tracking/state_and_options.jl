@@ -312,7 +312,8 @@ mutable struct Extended{E,L}
     const u::Vector{E}
     const U::Matrix{E}
     const LU::L
-    const tx::ModelKit.TaylorVector{4,E}
+    tx::ModelKit.TaylorVector{4,E}
+    spare_tx::ModelKit.TaylorVector{4,E}
     const tp::ModelKit.TaylorVector{4,E}
     const tx1::ModelKit.TaylorVector{1,E}
     const tx2::ModelKit.TaylorVector{2,E}
@@ -336,7 +337,8 @@ function Extended{E}(H::AbstractHomotopy, m::Integer, n::Integer) where {E}
     np = homotopy_param_dim(H)
     Extended(zeros(E, ni), zeros(E, ni), zeros(E, ni),
         zeros(E, np), _extended_log_ratios(E, H), zeros(E, mi), zeros(E, mi, ni),
-        extended_lu(E, mi, ni), ModelKit.TaylorVector{4}(E, ni), ModelKit.TaylorVector{4}(E, np),
+        extended_lu(E, mi, ni), ModelKit.TaylorVector{4}(E, ni),
+        ModelKit.TaylorVector{4}(E, ni), ModelKit.TaylorVector{4}(E, np),
         ModelKit.TaylorVector{1}(E, ni), ModelKit.TaylorVector{2}(E, ni),
         ModelKit.TaylorVector{3}(E, ni), ModelKit.TaylorVector{2}(E, np),
         Ref((ComplexF64(NaN, NaN), ComplexF64(NaN, NaN), false, 0)),

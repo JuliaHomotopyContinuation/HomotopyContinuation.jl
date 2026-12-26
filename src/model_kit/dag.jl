@@ -429,11 +429,17 @@ the expressions present on entry. Only return values that are independent
 of the temporary nodes, such as numbers. Expressions and variables created
 inside the call are invalid after the call returns.
 """
-function with_arena(f::F) where {F}
+with_arena(f) = _with_arena(f, typemax(Int32))
+
+function _with_arena(f::F, last_node::Int32) where {F}
     parent = _current_arena()
     snap = lock(parent.lock) do
-        (parent.base_nnodes + parent.nnodes,
-         parent.base_nvars + Int32(length(parent.var_names)),
+        n = parent.base_nnodes + parent.nnodes
+        # A restricted snapshot exposes only the input system. Node IDs also
+        # order terms in sums and products. Later charts must not affect them.
+        limit = clamp(last_node, parent.base_nnodes, n)
+        nv = limit == n ? length(parent.var_names) : searchsortedlast(parent.var_expr_id, limit)
+        (limit, parent.base_nvars + Int32(nv),
          parent.add_pool.base_off + parent.add_pool.len,
          parent.mul_pool.base_off + parent.mul_pool.len,
          parent.add_pool.base_oversized + length(parent.add_pool.oversized),

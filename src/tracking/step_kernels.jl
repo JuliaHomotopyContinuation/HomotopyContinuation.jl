@@ -434,9 +434,9 @@ pole_distance(T::Tracker) = pole_distance(T.tx.data, T.w)
 @noinline function _max_relative_c2(X, w)
     max_rel_c2 = 0.0
     @inbounds for i in axes(X, 2)
-        s² = max(abs2(X[1, i]), w[i] > 0 ? w[i]^2 : 0.0)
-        s² > 0.0 || (s² = 1.0)
-        r2 = abs2(X[3, i]) / s²
+        x0, _, x2, _, wi = _pole_terms(X, i, w[i])
+        s², _ = _pole_scale(x0, 0.0, wi)
+        r2 = abs2(x2) / s²
         isfinite(r2) && r2 > max_rel_c2 && (max_rel_c2 = r2)
     end
     max_rel_c2
@@ -446,11 +446,12 @@ function pole_distance(X::AbstractMatrix, w::AbstractVector)
     τ², imin = Inf, 0
     max_rel_c2 = -1.0
     @inbounds for i in axes(X, 2)
-        c², c³ = abs2(X[3, i]), abs2(X[4, i])
+        x0, x1, x2, x3, wi = _pole_terms(X, i, w[i])
+        c², c³ = abs2(x2), abs2(x3)
         q = c² / c³
         q < τ² || continue
-        c¹ = abs2(X[2, i])
-        s², λ² = _pole_scale(X[1, i], c¹, w[i])
+        c¹ = abs2(x1)
+        s², λ² = _pole_scale(x0, c¹, wi)
         # Never skip a genuinely exploding high-order term (|x₂| > λ, e.g. cancelled DD Taylor
         # or tight pole τ ≪ 1), while ignoring pure Float64 LU roundoff noise when x₁ ≈ x₂ ≈ 0.
         if !_pole_significant(c¹, c², c³, λ²)
@@ -806,7 +807,8 @@ end
     k > 1 || return (:continue, NaN)
     Θ = nrm / prev
     Θ < opts.max_contraction || return (:reject, Θ)
-    if Θ / (1 - Θ) * nrm <= tol
+    # A large first correction can make a single ratio overstate convergence.
+    if (k > 2 || nrm <= 32tol) && Θ / (1 - Θ) * nrm <= tol
         return (det_hard ? :reject : :accept, Θ)
     end
     if interior && (rules.early_newton || (forcing && k == 2)) &&

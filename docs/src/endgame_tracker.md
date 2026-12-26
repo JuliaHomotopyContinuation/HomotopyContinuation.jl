@@ -22,9 +22,11 @@ Replace `max_endgame_steps` with the limits in [`EndgameOptions`](@ref).
 Use positive step counts for the direct finish (`finish_budget`), each
 sample interval or chord (`segment_budget`) and confirmation (`confirm_budget`).
 
-A positive `max_total_cost` limits the accumulated work of the Cauchy
-search. Higher precision costs more units per step. A segment can take
-the accumulated cost past the limit before the next check.
+The initial finish, sampling and confirmation share the same work limit
+for one endgame call. The default `max_total_cost` is 50,000 units.
+Each attempt also has a separate `max_cost_units` limit of 25,000 units.
+Higher precision costs more units per step. The tracker checks the
+remaining units before each step.
 
 With `max_total_cost = 0`, a path can reach the boundary, but the endgame
 stops there with `:budget_exhausted`. To track regular paths all the way to
