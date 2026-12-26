@@ -139,3 +139,7 @@ Base.show(io::IO, H::MultiHomogeneousHomotopy) = print(io, "MultiHomogeneousHomo
 Base.show(io::IO, r::DeflationResult) = print(io, "DeflationResult(",
     r.converged ? "converged" : "not converged", ", ", Printing.count_string(r.stages, "stage"),
     ", residual = ", Printing.num(r.residual), ")")
+
+Base.show(io::IO, ::TotalDegree) = print(io, "TotalDegree()")
+Base.show(io::IO, ::MultiHomogeneous) = print(io, "MultiHomogeneous()")
+Base.show(io::IO, ::AutoStartSystem) = print(io, "AutoStartSystem()")

@@ -2788,7 +2788,11 @@ function _update_pseudo_witness_panel!(p::Progress.Panel, e, width::Int)
 end
 
 struct _PseudoWitnessProgress <: Progress.Mode end
-Progress.register_mode!(:pseudo_witness, _PseudoWitnessProgress())
+function _register_pseudo_witness_progress_modes!()
+    Progress.register_mode!(:pseudo_witness, _PseudoWitnessProgress())
+    nothing
+end
+_register_pseudo_witness_progress_modes!()
 
 function Progress.start_event(::_PseudoWitnessProgress, mode::Symbol, method::Symbol, F, seed)
     Progress.emit(:start; mode, method, source_dim = F.source_dim, target_dim = F.target_dim,

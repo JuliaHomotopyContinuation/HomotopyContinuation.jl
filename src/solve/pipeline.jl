@@ -454,7 +454,7 @@ Base.@nospecializeinfer function solve(@nospecialize(F::Union{ModelKit.System,Mo
     # homotopy. Generate a start system for the target instead.
     if !isnothing(get(kw, :target_parameters, nothing)) && !haskey(kw, :start_parameters) &&
             !haskey(kw, :p₁) && !haskey(kw, :start_subspace) && nparameters(F) > 0
-        return solve(F; progress, show_progress, catch_interrupt, kw...)
+        return solve(F, AutoStartSystem(); progress, show_progress, catch_interrupt, kw...)
     end
     _solve_from_starts_entry(F, starts, _solve_options_dict(kw),
         Progress.option(progress, show_progress), catch_interrupt)

@@ -202,9 +202,9 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(@nospecialize(H::P
 end
 
 Base.@nospecializeinfer function _build_nonparametric_solver(
-    @nospecialize(F::_StartSystemInput);
+    @nospecialize(F::_StartSystemInput),
+    alg::AbstractStartSystemAlgorithm = AutoStartSystem();
     @nospecialize(square::Union{Nothing,SquaredSystem} = nothing),
-    start_system::Symbol = :auto,
     only_torus::Bool = false,
     balance::Bool = false,
     @nospecialize(variable_groups::Union{Nothing,AbstractVector} = nothing),
@@ -227,7 +227,7 @@ Base.@nospecializeinfer function _build_nonparametric_solver(
     fixed_rows::Int = 0, kwargs...,
 )
     _no_more_keywords(:solve, (_SOLVE_AB_INITIO_KWS..., _SOLVE_ENTRY_KWS...), kwargs)
-    _build_nonparametric_solver_impl(F, square, start_system, only_torus, balance,
+    _build_nonparametric_solver_impl(F, square, alg, only_torus, balance,
         variable_groups, scaling, seed, targets, profile, options, retrack, verify,
         certify, endgame, deflation, detours, rtol, Float64(normalize), normalize_path,
         workers, tearing, fixed_rows)
@@ -236,7 +236,7 @@ end
 Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
     @nospecialize(F::_StartSystemInput),
     @nospecialize(square),
-    start_system::Symbol,
+    alg::AbstractStartSystemAlgorithm,
     only_torus::Bool,
     balance::Bool,
     @nospecialize(variable_groups),
@@ -274,7 +274,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
         _resolve_solve_options(sys_orig, targets, profile, options, retrack, certify, endgame,
             deflation, detours)
 
-    torn = _maybe_tear_ab_initio(sys_orig; mode = tear_mode, start_system, only_torus,
+    torn = _maybe_tear_ab_initio(sys_orig, alg; mode = tear_mode, only_torus,
         variable_groups, workers)
     sys_work = torn === nothing ? sys_orig : torn.system
     torn !== nothing && (fixed_rows = 0)
@@ -291,7 +291,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
         F_cert_core = S_sq.squared
     end
 
-    st = _analyze_start_strategy(sys_work; start_system, only_torus, variable_groups)
+    st = _analyze_start_strategy(sys_work, alg; only_torus, variable_groups)
     rng = seed === nothing ? Random.Xoshiro(0x574e445253544152) : Random.Xoshiro(UInt64(hash(seed)))
     if st.status === :inconsistent
         H_dummy = ParameterHomotopy(F_cert_core, ComplexF64[], ComplexF64[])
@@ -311,8 +311,8 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
     need_recert = !sc.is_identity
     inner_cert = (need_recert && eg_eff === nothing) ? :none : cert_eff
 
-    spec = _build_ab_initio_start(sys_work, st, sc, scaled_coeffs;
-        start_system, only_torus, balance, rng, workers)
+    spec = _build_ab_initio_start(sys_work, st, sc, scaled_coeffs, alg;
+        only_torus, balance, rng, workers)
     if spec.mode === :zero_mv
         H_dummy = ParameterHomotopy(F_cert_core, ComplexF64[], ComplexF64[])
         plan = _AbInitioSolverPlan(:zero_mv, F_orig_interp, F_orig_interp, torn, S_sq,
@@ -322,7 +322,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
             workers, tear_mode, nothing, torn, nothing, nothing, nothing,
             nothing, nothing, plan, nothing, seed, :none)
     elseif spec.bundle !== nothing
-        built = spec.bundle::_StartSystemBundle
+        built = spec.bundle::AbstractStartSystemBundle
         pool1, pool2 = _build_bundle_solver_pools(built, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
         plan = _AbInitioSolverPlan(:bundle, F_orig_interp, F_orig_interp, torn, S_sq,
             sc, only_torus, F_cert_core, spec.starts, built, pool2)
@@ -340,11 +340,12 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
         spec.starts, nothing, plan, nothing, seed, _start_system_name(spec))
 end
 
-Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
+Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput),
+        alg::AbstractStartSystemAlgorithm;
         @nospecialize(start_parameters::Union{Nothing,AbstractVector} = nothing),
         @nospecialize(target_parameters::Union{Nothing,AbstractVector} = nothing),
         path::Symbol = :linear,
-        @nospecialize(start_system::Union{Nothing,Symbol} = nothing),
+        eager_bootstrap::Bool = false,
         only_torus::Bool = false,
         balance::Bool = false,
         @nospecialize(variable_groups::Union{Nothing,AbstractVector} = nothing),
@@ -358,8 +359,7 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
     n_fixed = n_fixed_proj > 0 ? n_fixed_proj : fixed_rows
     np = ModelKit.nparameters(F)
     if np == 0 && start_parameters === nothing && target_parameters === nothing
-        ss = start_system === nothing ? :auto : start_system
-        S = _build_nonparametric_solver(F; start_system = ss, only_torus,
+        S = _build_nonparametric_solver(F, alg; only_torus,
             variable_groups, scaling, seed, balance, fixed_rows = n_fixed, kw...)
         if proj_groups !== nothing
             S.bootstrap_opts = (; chart = nothing, projective_groups = proj_groups)
@@ -375,11 +375,11 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
         chart = F === input ? nothing :
             _chart_scaling(_unwrap_modelkit_system(input), F, variable_groups)
         S.bootstrap_opts = (; only_torus, variable_groups, scaling, balance, chart,
-            fixed_rows = n_fixed, projective_groups = proj_groups)
+            fixed_rows = n_fixed, projective_groups = proj_groups, bootstrap_alg = alg)
     end
-    if np > 0 && start_system !== nothing
+    if np > 0 && eager_bootstrap
         p0 = _generic_base_parameters(np, seed)
-        R0 = _solve_ab_initio(F; target_parameters = p0, start_system, only_torus,
+        R0 = _solve_ab_initio(F, alg; target_parameters = p0, only_torus,
             variable_groups, scaling, seed, balance, targets = :regular, certify = :none,
             workers = S.workers, fixed_rows = n_fixed)
         R0.stopped && throw(InterruptException())
@@ -621,8 +621,9 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
         bo_sc = bo === nothing ? :auto : bo.scaling
         bo_seed = S.construction_seed
         bo_fixed = bo === nothing ? 0 : get(bo, :fixed_rows, 0)
+        bo_alg = bo === nothing ? AutoStartSystem() : get(bo, :bootstrap_alg, AutoStartSystem())
         p0 = _generic_base_parameters(np, bo_seed)
-        R0 = _solve_ab_initio(S.base_H.F; target_parameters = p0, start_system = :auto,
+        R0 = _solve_ab_initio(S.base_H.F, bo_alg; target_parameters = p0,
             only_torus = bo_torus, variable_groups = bo_vg, scaling = bo_sc, seed = bo_seed,
             balance = !isnothing(bo) && bo.balance,
             targets = :regular, certify = :none, workers = S.workers, fixed_rows = bo_fixed)

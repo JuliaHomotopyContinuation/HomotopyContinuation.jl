@@ -43,6 +43,8 @@ import ..Monodromy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
 using ..HomotopyContinuation: HomotopyContinuation,
+    AbstractStartSystemAlgorithm, AutoStartSystem, MultiHomogeneous, TotalDegree,
+    is_degree_bound_algorithm, resolve_start_algorithm,
     BATCH_W, Endgame,
     EndgameOptions, ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
     LinearSubspace, ParameterHomotopy, PathResult, Result,
@@ -64,7 +66,7 @@ using ..HomotopyContinuation: HomotopyContinuation,
     multiplicities, multiplicity, newton, nonsingular, nsolutions, orbits,
     paths_to_track, rand_subspace, residual, retarget_homotopy!,
     retarget_subspaces!, set_verdict!, singular, singular_clusters!, slice,
-    solution, solve, solver, start_coordinates, steps, target_extrinsic,
+    solution, solve, solver, solver_startsolutions, start_coordinates, steps, target_extrinsic,
     target_system_and_params, total_degree, trace, track_endgame,
     unwrap_homotopy, with_fields, worker_homotopy
 import ..HomotopyContinuation:

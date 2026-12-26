@@ -85,6 +85,8 @@ AffineChartHomotopy(H::Homotopy, v::AbstractVector) =
 AffineChartSystem(F::InterpretedSystem, v::AbstractVector) = fixed(AffineChartSystem(F.system, v))
 AffineChartHomotopy(H::InterpretedHomotopy, v::AbstractVector) = fixed(AffineChartHomotopy(H.homotopy, v))
 
+export system, linear_subspace
+
 """A system with the equations of a linear subspace. Construct it with [`slice`](@ref)."""
 const SlicedSystem = Slice
 system(S::Slice) = S.system
@@ -95,6 +97,8 @@ ModelKit.variables(S::Slice) = variables(S.system)
 ModelKit.parameters(S::Slice) = parameters(S.system)
 (S::Slice)(x, p = nothing) = (S.system ∩ S.subspace)(x, p)
 solve(S::Slice; kwargs...) = solve(S.system; target_subspace = S.subspace, kwargs...)
+solve(S::Slice, alg::AbstractStartSystemAlgorithm; kwargs...) =
+    solve(S.system, alg; target_subspace = S.subspace, kwargs...)
 
 """
     RandomizedSystem(F, k; identity_block = true)

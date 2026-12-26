@@ -74,7 +74,7 @@ tracking, supply the initial fiber in `generic_parameters`.
 Set `seed` here to repeat the construction. Both `solve(solver)` and
 `solve(solver, starts)` report this seed when it is known.
 """
-function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
+function solver_startsolutions(F::_StartSystemInput, alg::AbstractStartSystemAlgorithm;
         generic_parameters = nothing, p₁ = nothing, start_parameters = p₁,
         p₀ = nothing, target_parameters = p₀, projective = :auto,
         seed = nothing, variable_groups = nothing, only_non_zero = false,
@@ -85,9 +85,9 @@ function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
     end
     sys = _unwrap_modelkit_system(F)
     if !isnothing(generic_parameters)
-        R = solve(sys; start_system, target_parameters = generic_parameters, seed, projective,
+        R = solve(sys, alg; target_parameters = generic_parameters, seed, projective,
             variable_groups, only_torus, show_progress, kwargs...)
-        S = Solver(sys; start_parameters = generic_parameters, seed = R.seed, projective, variable_groups,
+        S = Solver(sys, alg; start_parameters = generic_parameters, seed = R.seed, projective, variable_groups,
             target_parameters = something(target_parameters, generic_parameters), kwargs...)
         S.base_starts = solutions(R)
         S.base_p0 = copy(S.base_H.p)
@@ -98,13 +98,13 @@ function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
     target = _specialize_parameters(patched, target_parameters)
     m, n = size(target)
     grouped = !isnothing(_resolve_variable_groups(target, variable_groups))
-    mode = start_system === :total_degree && grouped ? :multihomogeneous : start_system
+    mode_alg = alg isa TotalDegree && grouped ? MultiHomogeneous() : alg
     # Keep chart equations separate. Mixing them into higher degree rows
     # adds paths at infinity and changes the normalization during tracking.
-    square = m > n && (mode in (:total_degree, :multihomogeneous) || fixed > 0) ?
+    square = m > n && (mode_alg isa TotalDegree || mode_alg isa MultiHomogeneous || fixed > 0) ?
         square_up(target; mode = :degree, fixed, seed) : nothing
     opts = _solve_options(; kwargs...)
-    S = _build_nonparametric_solver(target; start_system = mode, variable_groups,
+    S = _build_nonparametric_solver(target, mode_alg; variable_groups,
         seed, only_torus, tearing = :none, square, opts...)
     isnothing(groups) || (S.bootstrap_opts = (; chart = nothing, projective_groups = groups))
     S, _StartPaths(S.ab_initio.starts)
@@ -114,7 +114,7 @@ function solver_startsolutions(F::_StartSystemInput, starts::Union{Nothing,Abstr
         p₀ = generic_parameters, target_parameters = p₀, show_progress = false, kwargs...)
     isnothing(start_parameters) && return solver_startsolutions(F; target_parameters,
         show_progress, kwargs...)
-    S = Solver(F; start_parameters, target_parameters = something(target_parameters, start_parameters),
+    S = Solver(F, AutoStartSystem(); start_parameters, target_parameters = something(target_parameters, start_parameters),
         kwargs...)
     S, starts
 end
@@ -174,7 +174,7 @@ S, starts = total_degree(F)
 results = track.(S, starts)
 ```
 """
-total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
+total_degree(F; kwargs...) = solver_startsolutions(F, TotalDegree(); kwargs...)
 
 export slice, total_degree_start_solutions, fixed
 
@@ -218,10 +218,11 @@ struct SliceSolver{T}
     target::LinearSubspace
 end
 Base.broadcastable(S::SliceSolver) = Ref(S)
-function solver_startsolutions(G::Slice, F::Slice; intrinsic = :auto, seed = nothing, kwargs...)
+function solver_startsolutions(G::Slice, F::Slice, alg::AbstractStartSystemAlgorithm;
+        intrinsic = :auto, seed = nothing, kwargs...)
     G.system === F.system || throw(ArgumentError("slice moves require the same system"))
     H = linear_subspace_homotopy(F.system, G.subspace, F.subspace; intrinsic, rng = Random.Xoshiro(seed))
-    R = solve(G.system; target_subspace = G.subspace, seed, kwargs...)
+    R = solve(G.system, alg; target_subspace = G.subspace, seed, kwargs...)
     opts = _solve_options(; kwargs...)
     t_opts = get(opts, :options, nothing)
     T = isnothing(t_opts) ? Tracker(H) : Tracker(H; options = t_opts)

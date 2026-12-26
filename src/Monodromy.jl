@@ -36,11 +36,11 @@ using ..CertifiedPathTracking: CertifiedPathTracking,
 import ..CertifiedPathTracking: certify_monodromy_group
 
 using ..HomotopyContinuation:
-    AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
+    AbstractBatchSink, AbstractSubspaceHomotopy, AutoStartSystem, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
     ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
     ParameterHomotopy, PathResult, Result,
-    SegmentState, Slice, SymmetryGroup, Tracker,
+    SegmentState, Slice, SymmetryGroup, TotalDegree, Tracker,
     TrackerOptions, TrackerResult, UniquePoints,
     BlockPermAction, STRICT_RULES, StartSystemInput, TornPlan,
     batch_group, batch_width, chart_scaling, chart_starts,

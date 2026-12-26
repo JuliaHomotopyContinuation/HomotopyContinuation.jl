@@ -187,16 +187,10 @@ include("PolyhedralHomotopy.jl")
 using .PolyhedralHomotopy
 using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
 include("start_systems/polyhedral_solve.jl")
+export AbstractStartSystemAlgorithm, TotalDegree, MultiHomogeneous, AutoStartSystem,
+    Polyhedral, AutoPolyhedral
 export PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
-
-function _resolve_start_system(s::Symbol)::_StartSystemAlgorithm
-    s === :total_degree && return _TotalDegreeAlg()
-    s === :multihomogeneous && return _MultiHomogeneousAlg()
-    s === :polyhedral && return _PolyhedralAlg()
-    s === :auto && return _AutoPolyhedralAlg()
-    throw(ArgumentError(
-        "start_system must be :auto, :total_degree, :multihomogeneous, or :polyhedral, got :$s"))
-end
+include("interface.jl")
 
 # Layer 3: Certified polydisk path tracking, monodromy groups & honest trace verification
 include("CertifiedPathTracking.jl")

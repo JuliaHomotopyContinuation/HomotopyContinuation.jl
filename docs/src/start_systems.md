@@ -1,5 +1,16 @@
 # Start Systems
 
+## Start System Algorithms
+
+```@docs
+AbstractStartSystemAlgorithm
+AutoStartSystem
+TotalDegree
+MultiHomogeneous
+Polyhedral
+AutoPolyhedral
+```
+
 ## Total Degree
 
 ```@docs

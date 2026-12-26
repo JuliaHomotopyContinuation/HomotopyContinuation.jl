@@ -2,43 +2,58 @@
 # Keeps `MixedSubdivisions` and toric homotopy math isolated inside `PolyhedralHomotopy`
 # while keeping `solve`/`Solver` pipeline glue inside Core.
 
-struct _PolyhedralAlg <: _StartSystemAlgorithm end
-struct _AutoPolyhedralAlg <: _StartSystemAlgorithm end
+"""
+    Polyhedral()
 
-_needs_unlimited_support(::_PolyhedralAlg) = true
+Start-system algorithm using a polyhedral (toric) homotopy via `MixedSubdivisions`.
+"""
+struct Polyhedral <: AbstractStartSystemAlgorithm end
 
-function _choose_start_strategy(::_PolyhedralAlg, sys::ModelKit.System, n::Int,
+"""
+    AutoPolyhedral()
+
+Automatic start-system selector that prefers polyhedral homotopies when the mixed
+volume beats the total-degree and multi-homogeneous Bézout bounds.
+"""
+struct AutoPolyhedral <: AbstractStartSystemAlgorithm end
+
+Base.show(io::IO, ::Polyhedral) = print(io, "Polyhedral()")
+Base.show(io::IO, ::AutoPolyhedral) = print(io, "AutoPolyhedral()")
+
+_needs_unlimited_support(::Polyhedral) = true
+
+function _choose_start_strategy(::Polyhedral, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
-    (; status = :ok, chosen = _PolyhedralAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = Polyhedral(), supports, coeffs, degs,
         groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = false)
 end
 
-function _choose_start_strategy(::_AutoPolyhedralAlg, sys::ModelKit.System, n::Int,
+function _choose_start_strategy(::AutoPolyhedral, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
     res, groups_mh = _auto_core_short_circuit(sys, n, supports, coeffs, degs,
         explicit_groups, has_explicit_kw)
     res === nothing || return res
-    (; status = :ok, chosen = _PolyhedralAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = Polyhedral(), supports, coeffs, degs,
         groups = groups_mh, D_mh = group_degree_matrix(supports, groups_mh),
         is_large_dag = false)
 end
 
-function _count_strategy_paths(::_PolyhedralAlg, alg::_StartSystemAlgorithm, st;
+function _count_strategy_paths(::Polyhedral, alg::AbstractStartSystemAlgorithm, st;
         only_torus::Bool, workers::Int)
     prep = PolyhedralHomotopy.prepare_polyhedral_supports(st.supports, st.coeffs; only_torus)
     prep === nothing && return 0
     mv = PolyhedralHomotopy.count_mixed_volume(prep[1]; workers)
-    if alg isa _AutoPolyhedralAlg
+    if alg isa AutoPolyhedral
         d_mh = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
         return min(mv, d_mh)
     end
     mv
 end
 
-function _build_start_for_chosen(::_PolyhedralAlg, alg::_StartSystemAlgorithm,
+function _build_start_for_chosen(::Polyhedral, alg::AbstractStartSystemAlgorithm,
         sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
         only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int)
-    is_auto = alg isa _AutoPolyhedralAlg
+    is_auto = alg isa AutoPolyhedral
     # In `:auto` affine mode with a multi-homogeneous partition (k >= 2, D_mH < D_TD),
     # switch immediately to 1-stage `:multihomogeneous` whenever MV >= D_mH!
     abort_mv = if is_auto && !only_torus && length(st.groups) >= 2
@@ -54,14 +69,14 @@ function _build_start_for_chosen(::_PolyhedralAlg, alg::_StartSystemAlgorithm,
         return (mode = :zero_mv, H = nothing, starts = Vector{ComplexF64}[],
             bundle = nothing, shifted_torus = false)
     elseif pstat === :ge_mh
-        return _build_single_stage_start(_MultiHomogeneousAlg(), sys_work, st, sc, scaled_coeffs, rng)
+        return _build_single_stage_start(MultiHomogeneous(), sys_work, st, sc, scaled_coeffs, rng)
     elseif pstat === :ok
         return (mode = :bundle, H = built.H_toric, starts = built.starts,
             bundle = built, shifted_torus = only_torus)
     elseif is_auto
         D_TD = _checked_bezout_product(st.degs)
         D_mH = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
-        fallback = D_mH < D_TD ? _MultiHomogeneousAlg() : _TotalDegreeAlg()
+        fallback = D_mH < D_TD ? MultiHomogeneous() : TotalDegree()
         return _build_single_stage_start(fallback, sys_work, st, sc, scaled_coeffs, rng)
     else
         error("MixedSubdivisions.fine_mixed_cells failed to compute a mixed subdivision.")
@@ -483,7 +498,7 @@ const PolyhedralTracker = Solver{ToricHomotopy}
 A solver for the polyhedral start system and its start solutions. The same as
 `solver_startsolutions(F; start_system = :polyhedral, options...)`.
 """
-polyhedral(F; kwargs...) = solver_startsolutions(F; start_system = :polyhedral, kwargs...)
+polyhedral(F; kwargs...) = solver_startsolutions(F, Polyhedral(); kwargs...)
 function polyhedral(support, coeffs; kwargs...)
     for row in coeffs, c in row
         z = ComplexF64(c)

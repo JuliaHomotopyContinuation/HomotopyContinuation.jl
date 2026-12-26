@@ -21,10 +21,10 @@ function certify(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
     certify(System(rows; variables, parameters), args...; kwargs...)
 end
 
-function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic};
+function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
         variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
         variable_groups = nothing, kwargs...)
-    paths_to_track(System(rows; variables, parameters, variable_groups); kwargs...)
+    paths_to_track(System(rows; variables, parameters, variable_groups), args...; kwargs...)
 end
 
 """Track the supplied zeros of G to F. As in v2, `gamma = 1` preserves the supplied phase. Set `gamma = nothing` for a random phase."""
@@ -321,13 +321,13 @@ function _solve_many_parameters(F, starts, p, targets;
             nt = min(nw, n_targets)
             inner_w = max(1, nw ÷ nt)
             kw_in = _replace_workers_kw(kwargs, inner_w)
-            S1 = Solver(F; start_parameters = p, seed, kw_in...)
+            S1 = Solver(F, AutoStartSystem(); start_parameters = p, seed, kw_in...)
             Ss = Vector{typeof(S1)}(undef, nt)
             Ss[1] = S1
             with_single_blas_thread() do
                 @sync for k = 2:nt
                     Threads.@spawn :default begin
-                        Ss[k] = Solver(worker_system(S1.base_H.F); start_parameters = p, seed, kw_in...)
+                        Ss[k] = Solver(worker_system(S1.base_H.F), AutoStartSystem(); start_parameters = p, seed, kw_in...)
                     end
                 end
             end
@@ -345,12 +345,12 @@ function _solve_many_parameters(F, starts, p, targets;
         end
     end
     # Iterators can be consumed in any order. Never share a mutable target.
-    S = iterator_only ? nothing : Solver(F; start_parameters = p, seed, kwargs...)
+    S = iterator_only ? nothing : Solver(F, AutoStartSystem(); start_parameters = p, seed, kwargs...)
     _target_results(targets, transform_result, flatten) do target
         q = transform_parameters(target)
         length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
         if iterator_only
-            T = Solver(F; start_parameters = p, target_parameters = q, seed, kwargs...)
+            T = Solver(F, AutoStartSystem(); start_parameters = p, target_parameters = q, seed, kwargs...)
             return _with_run_info(
                 solve(T, starts; iterator_only, bitmask, expected, progress = false),
                 seed, proj_groups)
@@ -659,3 +659,5 @@ Compute the isolated points of `F = 0` on the linear subspace `L`. The same as
 `solve(F; target_subspace = L)`.
 """
 solve(F::_StartSystemInput, L::LinearSubspace; kwargs...) = solve(F; target_subspace = L, kwargs...)
+solve(F::_StartSystemInput, L::LinearSubspace, alg::AbstractStartSystemAlgorithm; kwargs...) =
+    solve(F, alg; target_subspace = L, kwargs...)

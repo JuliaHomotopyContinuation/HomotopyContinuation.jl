@@ -37,7 +37,7 @@ const build_extrinsic_target_system = _build_extrinsic_target_system
 end
 
 # 2. Start-system, scaling & power helpers
-const StartSystemBundle = _StartSystemBundle
+const StartSystemBundle = AbstractStartSystemBundle
 const StartSystemInput = _StartSystemInput
 const check_polynomial_and_dims = _check_polynomial_and_dims
 const check_degree_zero = _check_degree_zero
@@ -91,3 +91,17 @@ const regular_tracking_options = _regular_tracking_options
 const only_interrupt = _only_interrupt
 const legacy_compile = _legacy_compile
 const slice_system = _slice_system
+
+# 8. Start-system dispatch hooks
+const is_degree_bound_algorithm = _is_degree_bound_alg
+const needs_unlimited_support = _needs_unlimited_support
+const choose_start_strategy = _choose_start_strategy
+const count_strategy_paths = _count_strategy_paths
+const build_start_for_chosen = _build_start_for_chosen
+const build_bundle_solver_pools = _build_bundle_solver_pools
+const solve_bundle = _solve_bundle
+const auto_core_short_circuit = _auto_core_short_circuit
+const build_single_stage_start = _build_single_stage_start
+const empty_solve_result = _empty_solve_result
+const stopped = _stopped
+const recertify_on_original = _recertify_on_original

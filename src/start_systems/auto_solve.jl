@@ -1,28 +1,54 @@
 # WP-SS5: Smart `:auto` Start-System Selector, `paths_to_track`, Ab-Initio `solve(F; ...)`,
 # and Nonparametric/Parametric Reusable `Solver` Helpers.
 
-export paths_to_track
+export paths_to_track, AbstractStartSystemAlgorithm, TotalDegree, MultiHomogeneous,
+    AutoStartSystem
 
 ##############################################################################
 # 0. Extensible Start-System Strategy & Multi-Stage Bundle Hooks
 ##############################################################################
 
-abstract type _StartSystemAlgorithm end
-struct _TotalDegreeAlg <: _StartSystemAlgorithm end
-struct _MultiHomogeneousAlg <: _StartSystemAlgorithm end
-struct _AutoStartAlg <: _StartSystemAlgorithm end
+"""Abstract supertype for ab-initio start-system selection strategies."""
+abstract type AbstractStartSystemAlgorithm end
+"""Total-degree start system (`xᵢ^dᵢ - 1 = 0`)."""
+struct TotalDegree <: AbstractStartSystemAlgorithm end
+"""Multi-homogeneous linear-product start system."""
+struct MultiHomogeneous <: AbstractStartSystemAlgorithm end
+"""Automatic Core start-system selector (total-degree or multi-homogeneous)."""
+struct AutoStartSystem <: AbstractStartSystemAlgorithm end
 
-abstract type _StartSystemBundle end
+abstract type AbstractStartSystemBundle end
 
-function _resolve_start_system end
-_needs_unlimited_support(::_StartSystemAlgorithm) = false
-_is_cheap_path_count(::_StartSystemAlgorithm) = false
-_is_cheap_path_count(::_TotalDegreeAlg) = true
-_is_cheap_path_count(::_MultiHomogeneousAlg) = true
+"""
+    resolve_start_algorithm(alg::AbstractStartSystemAlgorithm) -> AbstractStartSystemAlgorithm
+    resolve_start_algorithm(s::Symbol) -> AbstractStartSystemAlgorithm
+
+Normalize a start-system algorithm specification (`AbstractStartSystemAlgorithm`
+or Core `Symbol` `:total_degree`, `:multihomogeneous`, `:auto`) to a concrete
+`AbstractStartSystemAlgorithm`.
+"""
+resolve_start_algorithm(alg::AbstractStartSystemAlgorithm) = alg
+function resolve_start_algorithm(s::Symbol)::AbstractStartSystemAlgorithm
+    s === :total_degree && return TotalDegree()
+    s === :multihomogeneous && return MultiHomogeneous()
+    s === :auto && return AutoStartSystem()
+    s === :polyhedral && throw(ArgumentError(
+        "start_system = :polyhedral requires PolyhedralHomotopy; pass `Polyhedral()` directly"))
+    throw(ArgumentError(
+        "start_system must be :auto, :total_degree, :multihomogeneous, or :polyhedral, got :$s"))
+end
+
+_needs_unlimited_support(::AbstractStartSystemAlgorithm) = false
+_is_cheap_path_count(::AbstractStartSystemAlgorithm) = false
+_is_cheap_path_count(::TotalDegree) = true
+_is_cheap_path_count(::MultiHomogeneous) = true
+_is_cheap_path_count(::AutoStartSystem) = true
+_is_degree_bound_alg(::AbstractStartSystemAlgorithm) = false
+_is_degree_bound_alg(::TotalDegree) = true
 
 function _solve_bundle end
 function _build_bundle_solver_pools end
-_bundle_start_system_name(::_StartSystemBundle) = :none
+_bundle_start_system_name(::AbstractStartSystemBundle) = :none
 
 ##############################################################################
 # 1. Exact Polytope Short-Circuit Predicates for `:auto` Selection
@@ -125,13 +151,13 @@ Base.@nospecializeinfer @noinline function _auto_core_short_circuit(
     if has_explicit_kw && explicit_groups !== nothing
         D_mh = supports !== nothing ? group_degree_matrix(supports, explicit_groups) :
             dag_group_degree_matrix(sys, explicit_groups)
-        return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+        return (; status = :ok, chosen = MultiHomogeneous(), supports, coeffs, degs,
             groups = explicit_groups, D_mh, is_large_dag = supports === nothing), explicit_groups
     end
 
     # 2. Univariate systems (n == 1) -> 1-stage :total_degree
     if n == 1
-        return (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+        return (; status = :ok, chosen = TotalDegree(), supports, coeffs, degs,
             groups = [Int[1]], D_mh = reshape(degs, 1, 1), is_large_dag = supports === nothing), [Int[1]]
     end
 
@@ -144,17 +170,17 @@ Base.@nospecializeinfer @noinline function _auto_core_short_circuit(
             find_optimal_partition(sys)
         if D_mH < D_TD
             D_mat = dag_group_degree_matrix(sys, groups_mh)
-            return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports = nothing, coeffs = nothing,
+            return (; status = :ok, chosen = MultiHomogeneous(), supports = nothing, coeffs = nothing,
                 degs, groups = groups_mh, D_mh = D_mat, is_large_dag = true), groups_mh
         else
-            return (; status = :ok, chosen = _TotalDegreeAlg(), supports = nothing, coeffs = nothing,
+            return (; status = :ok, chosen = TotalDegree(), supports = nothing, coeffs = nothing,
                 degs, groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = true), groups_mh
         end
     end
 
     # 4. Full degree-d_i simplex on every equation => MV == D_TD -> 1-stage :total_degree
     if _is_full_simplex_system(supports, degs)
-        return (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+        return (; status = :ok, chosen = TotalDegree(), supports, coeffs, degs,
             groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = false), [collect(1:n)]
     end
 
@@ -168,7 +194,7 @@ Base.@nospecializeinfer @noinline function _auto_core_short_circuit(
     if D_mH < D_TD
         D_mat = group_degree_matrix(supports, groups_mh)
         if _is_product_of_simplices_system(supports, groups_mh, D_mat)
-            return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+            return (; status = :ok, chosen = MultiHomogeneous(), supports, coeffs, degs,
                 groups = groups_mh, D_mh = D_mat, is_large_dag = false), groups_mh
         end
     end
@@ -177,7 +203,7 @@ Base.@nospecializeinfer @noinline function _auto_core_short_circuit(
     # select 1-stage :multihomogeneous directly without subdivision overhead/overflow.
     if n >= 25 && D_mH <= 5_000 && D_mH <= D_TD
         D_mat = group_degree_matrix(supports, groups_mh)
-        return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+        return (; status = :ok, chosen = MultiHomogeneous(), supports, coeffs, degs,
             groups = groups_mh, D_mh = D_mat, is_large_dag = false), groups_mh
     end
 
@@ -191,13 +217,13 @@ end
     (groups, D_mh)
 end
 
-function _choose_start_strategy(::_TotalDegreeAlg, sys::ModelKit.System, n::Int,
+function _choose_start_strategy(::TotalDegree, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
-    (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = TotalDegree(), supports, coeffs, degs,
         groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = supports === nothing)
 end
 
-function _choose_start_strategy(::_MultiHomogeneousAlg, sys::ModelKit.System, n::Int,
+function _choose_start_strategy(::MultiHomogeneous, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
     if supports !== nothing
         groups = explicit_groups !== nothing ? explicit_groups : first(find_optimal_partition(supports))
@@ -205,11 +231,11 @@ function _choose_start_strategy(::_MultiHomogeneousAlg, sys::ModelKit.System, n:
     else
         groups, D_mh = Base.inferencebarrier(_mh_strategy_dag)(sys, explicit_groups)::Tuple{Vector{Vector{Int}},Matrix{Int}}
     end
-    (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = MultiHomogeneous(), supports, coeffs, degs,
         groups, D_mh, is_large_dag = supports === nothing)
 end
 
-function _choose_start_strategy(::_AutoStartAlg, sys::ModelKit.System, n::Int,
+function _choose_start_strategy(::AutoStartSystem, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
     res, groups_mh = _auto_core_short_circuit(sys, n, supports, coeffs, degs,
         explicit_groups, has_explicit_kw)
@@ -218,22 +244,21 @@ function _choose_start_strategy(::_AutoStartAlg, sys::ModelKit.System, n::Int,
     D_mat = group_degree_matrix(supports, groups_mh)
     D_mH = mbezout_dp(D_mat, Int[length(g) for g in groups_mh])
     if D_mH < D_TD
-        return (; status = :ok, chosen = _MultiHomogeneousAlg(), supports, coeffs, degs,
+        return (; status = :ok, chosen = MultiHomogeneous(), supports, coeffs, degs,
             groups = groups_mh, D_mh = D_mat, is_large_dag = false)
     end
-    (; status = :ok, chosen = _TotalDegreeAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = TotalDegree(), supports, coeffs, degs,
         groups = [collect(1:n)], D_mh = reshape(degs, n, 1), is_large_dag = false)
 end
 
 # Analyze a square polynomial system `sys` and decide the start system strategy.
 # Returns `(; status, chosen, supports, coeffs, degs, groups, D_mh, is_large_dag)`.
 Base.@nospecializeinfer @noinline function _analyze_start_strategy(
-    sys::ModelKit.System;
-    start_system::Symbol = :auto,
+    sys::ModelKit.System,
+    alg::AbstractStartSystemAlgorithm = AutoStartSystem();
     only_torus::Bool = false,
     @nospecialize(variable_groups::Union{Nothing,AbstractVector} = nothing),
 )
-    alg = _resolve_start_system(start_system)
     ana = _check_polynomial_and_dims(sys)
     m, n = size(sys)
     m == n || throw(ArgumentError("Expected square system for start-system selection, got $m × $n."))
@@ -255,13 +280,13 @@ Base.@nospecializeinfer @noinline function _analyze_start_strategy(
 
     if supports !== nothing
         if _check_degree_zero(supports, coeffs) === :inconsistent
-            return (; status = :inconsistent, chosen = _TotalDegreeAlg(), supports, coeffs,
+            return (; status = :inconsistent, chosen = TotalDegree(), supports, coeffs,
                 degs = Int[], groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = false)
         end
         degs = _exact_total_degrees(sys; supports)
     else
         if Base.inferencebarrier(_check_degree_zero_analysis)(sys, ana) === :inconsistent
-            return (; status = :inconsistent, chosen = _TotalDegreeAlg(), supports = nothing, coeffs = nothing,
+            return (; status = :inconsistent, chosen = TotalDegree(), supports = nothing, coeffs = nothing,
                 degs = Int[], groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = true)
         end
         degs = copy(ana.total_degrees)
@@ -275,22 +300,22 @@ end
 # 2. Public `paths_to_track`
 ##############################################################################
 
-_count_strategy_paths(::_TotalDegreeAlg, ::_StartSystemAlgorithm, st;
+_count_strategy_paths(::TotalDegree, ::AbstractStartSystemAlgorithm, st;
         only_torus::Bool, workers::Int) = _checked_bezout_product(st.degs)
 
-_count_strategy_paths(::_MultiHomogeneousAlg, ::_StartSystemAlgorithm, st;
+_count_strategy_paths(::MultiHomogeneous, ::AbstractStartSystemAlgorithm, st;
         only_torus::Bool, workers::Int) =
     multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
 
-function _count_strategy_paths(st; start_system::Symbol, only_torus::Bool, workers::Int)
+function _count_strategy_paths(st, alg::AbstractStartSystemAlgorithm; only_torus::Bool, workers::Int)
     st.status === :inconsistent && return 0
-    _count_strategy_paths(st.chosen, _resolve_start_system(start_system), st; only_torus, workers)
+    _count_strategy_paths(st.chosen, alg, st; only_torus, workers)
 end
 
 # Fast path-count helper for an already-square (or overdetermined -> squared) system without tearing
 function _paths_count_untorn(
-    sys::ModelKit.System;
-    start_system::Symbol = :auto,
+    sys::ModelKit.System,
+    alg::AbstractStartSystemAlgorithm = AutoStartSystem();
     only_torus::Bool = false,
     variable_groups::Union{Nothing,AbstractVector} = nothing,
     workers::Int = 1,
@@ -301,8 +326,8 @@ function _paths_count_untorn(
         size(S_sq.squared, 1) == n || return typemax(Int)
         sys = S_sq.squared.system
     end
-    st = _analyze_start_strategy(sys; start_system, only_torus, variable_groups)
-    _count_strategy_paths(st; start_system, only_torus, workers)
+    st = _analyze_start_strategy(sys, alg; only_torus, variable_groups)
+    _count_strategy_paths(st, alg; only_torus, workers)
 end
 
 function _torn_has_zero_equation(sys::ModelKit.System)
@@ -383,7 +408,7 @@ end
 Base.@nospecializeinfer @noinline function _validate_ab_initio_tearing(
     sys_q::ModelKit.System,
     torn::ModelKit.TornSystem,
-    start_system::Symbol,
+    alg::AbstractStartSystemAlgorithm,
     only_torus::Bool,
     @nospecialize(variable_groups),
     workers::Int,
@@ -402,9 +427,9 @@ Base.@nospecializeinfer @noinline function _validate_ab_initio_tearing(
     end
     # For multi-variable coupled eliminations: only check path count when no expensive
     # high-dim mixed volume is needed (`n <= 8` or cheap start system).
-    if _is_cheap_path_count(_resolve_start_system(start_system)) || size(sys_q, 2) <= 8
-        p_orig = _paths_count_untorn(sys_q; start_system, only_torus, variable_groups, workers)
-        p_torn = _paths_count_untorn(torn.system; start_system, only_torus, variable_groups = nothing, workers)
+    if _is_cheap_path_count(alg) || size(sys_q, 2) <= 8
+        p_orig = _paths_count_untorn(sys_q, alg; only_torus, variable_groups, workers)
+        p_torn = _paths_count_untorn(torn.system, alg; only_torus, variable_groups = nothing, workers)
         return p_torn <= p_orig ? torn : nothing
     end
     nothing
@@ -413,9 +438,9 @@ end
 # Accept Tier-1 tearing in ab-initio solving only when it preserves validity and does not
 # inflate path count, WITHOUT calling `MixedSubdivisions.mixed_volume` for `n > 8`.
 Base.@nospecializeinfer @noinline function _maybe_tear_ab_initio(
-    sys_q::ModelKit.System;
+    sys_q::ModelKit.System,
+    alg::AbstractStartSystemAlgorithm;
     mode::Symbol,
-    start_system::Symbol,
     only_torus::Bool,
     @nospecialize(variable_groups::Union{Nothing,AbstractVector}),
     workers::Int = 1,
@@ -424,7 +449,7 @@ Base.@nospecializeinfer @noinline function _maybe_tear_ab_initio(
         ModelKit.variable_groups(sys_q) !== nothing || only_torus) && return nothing
     torn = _maybe_tear_system(sys_q; mode)
     torn === nothing && return nothing
-    Base.inferencebarrier(_validate_ab_initio_tearing)(sys_q, torn, start_system, only_torus,
+    Base.inferencebarrier(_validate_ab_initio_tearing)(sys_q, torn, alg, only_torus,
         variable_groups, workers)::Union{Nothing,ModelKit.TornSystem}
 end
 
@@ -507,8 +532,8 @@ complex parameter values. Supply `target_parameters` for the count at a specific
 target, where coefficients can vanish.
 """
 function paths_to_track(
-    F::_StartSystemInput;
-    start_system::Symbol = :auto,
+    F::_StartSystemInput,
+    alg::AbstractStartSystemAlgorithm;
     projective = :auto,
     only_non_zero::Bool = false,
     only_torus::Bool = only_non_zero,
@@ -528,7 +553,7 @@ function paths_to_track(
     end
     sys = _specialize_parameters(sys, target_parameters)
     _check_polynomial_and_dims(sys)
-    torn = _maybe_tear_ab_initio(sys; mode = tear_mode, start_system, only_torus,
+    torn = _maybe_tear_ab_initio(sys, alg; mode = tear_mode, only_torus,
         variable_groups, workers)
     if torn !== nothing
         sys = torn.system
@@ -541,8 +566,8 @@ function paths_to_track(
             "System is rank-deficient (generic rank $(size(S_sq.squared, 1)) < $n variables)."))
         sys = S_sq.squared.system
     end
-    st = _analyze_start_strategy(sys; start_system, only_torus, variable_groups)
-    _count_strategy_paths(st; start_system, only_torus, workers)
+    st = _analyze_start_strategy(sys, alg; only_torus, variable_groups)
+    _count_strategy_paths(st, alg; only_torus, workers)
 end
 
 ##############################################################################
@@ -566,12 +591,12 @@ function _recertify_on_original(
     with_fields(R; conflicts, unsure, seconds, certification = cert_out)
 end
 
-function _build_single_stage_start(chosen::_StartSystemAlgorithm, sys_work::ModelKit.System,
+function _build_single_stage_start(chosen::AbstractStartSystemAlgorithm, sys_work::ModelKit.System,
         st, sc::TorusScaling, scaled_coeffs, rng::Random.AbstractRNG)
     n = ModelKit.nvariables(sys_work)
     sys_sc = build_scaled_system(sys_work, sc; supports = st.supports, scaled_coeffs, raw_coeffs = st.coeffs)
     F_sc = ModelKit.InterpretedSystem(sys_sc)
-    H, starts = if chosen isa _MultiHomogeneousAlg
+    H, starts = if chosen isa MultiHomogeneous
         G = LinearProductStartSystem(st.groups, st.D_mh; rng)
         (MultiHomogeneousHomotopy(F_sc, G), MultiHomogeneousStartSolutionsIterator(G))
     else
@@ -581,16 +606,16 @@ function _build_single_stage_start(chosen::_StartSystemAlgorithm, sys_work::Mode
     (mode = :single_stage, H = H, starts = starts, bundle = nothing, shifted_torus = false)
 end
 
-_build_start_for_chosen(chosen::Union{_TotalDegreeAlg,_MultiHomogeneousAlg},
-        ::_StartSystemAlgorithm, sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
+_build_start_for_chosen(chosen::Union{TotalDegree,MultiHomogeneous},
+        ::AbstractStartSystemAlgorithm, sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
         only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int) =
     _build_single_stage_start(chosen, sys_work, st, sc, scaled_coeffs, rng)
 
 Base.@nospecializeinfer @noinline function _build_ab_initio_start(sys_work::ModelKit.System,
-        @nospecialize(st), sc::TorusScaling, @nospecialize(scaled_coeffs);
-        start_system::Symbol, only_torus::Bool, balance::Bool,
+        @nospecialize(st), sc::TorusScaling, @nospecialize(scaled_coeffs),
+        alg::AbstractStartSystemAlgorithm;
+        only_torus::Bool, balance::Bool,
         rng::Random.AbstractRNG, workers::Int)
-    alg = _resolve_start_system(start_system)
     _build_start_for_chosen(st.chosen, alg, sys_work, st, sc, scaled_coeffs;
         only_torus, balance, rng, workers)
 end
@@ -658,7 +683,7 @@ Base.@nospecializeinfer function _solve_ab_initio_square(
     sys_sq::ModelKit.System,
     F_cert_orig::ModelKit.InterpretedSystem,
     @nospecialize(q_cert_orig::Union{Nothing,Vector{ComplexF64}});
-    start_system::Symbol,
+    alg::AbstractStartSystemAlgorithm,
     only_torus::Bool,
     balance::Bool,
     @nospecialize(variable_groups::Union{Nothing,AbstractVector}),
@@ -678,7 +703,7 @@ Base.@nospecializeinfer function _solve_ab_initio_square(
     workers::Int,
     @nospecialize(batches = nothing),
 )
-    _solve_ab_initio_square_impl(sys_sq, F_cert_orig, q_cert_orig, start_system, only_torus,
+    _solve_ab_initio_square_impl(sys_sq, F_cert_orig, q_cert_orig, alg, only_torus,
         balance, variable_groups, scaling, seed, targets, profile, options, retrack, verify,
         certify, endgame, deflation, detours, expected, rtol, workers, batches)
 end
@@ -687,7 +712,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
     sys_sq::ModelKit.System,
     F_cert_orig::ModelKit.InterpretedSystem,
     @nospecialize(q_cert_orig),
-    start_system::Symbol,
+    alg::AbstractStartSystemAlgorithm,
     only_torus::Bool,
     balance::Bool,
     @nospecialize(variable_groups),
@@ -709,7 +734,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
 )
     with_single_blas_thread() do
         n = ModelKit.nvariables(sys_sq)
-        st = _analyze_start_strategy(sys_sq; start_system, only_torus, variable_groups)
+        st = _analyze_start_strategy(sys_sq, alg; only_torus, variable_groups)
         st.status === :inconsistent && return _empty_solve_result(targets, certify, endgame; expected = 0)
 
         sc, scaled_coeffs = if scaling === :auto && st.supports !== nothing
@@ -727,8 +752,8 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         need_recert = !sc.is_identity || q_cert_orig !== nothing
         inner_cert = (need_recert && endgame === nothing) ? :none : certify
 
-        spec = _build_ab_initio_start(sys_sq, st, sc, scaled_coeffs;
-            start_system, only_torus, balance, rng, workers)
+        spec = _build_ab_initio_start(sys_sq, st, sc, scaled_coeffs, alg;
+            only_torus, balance, rng, workers)
         spec.mode === :zero_mv && return _empty_solve_result(targets, certify, endgame; expected = 0)
         R_sc = if spec.bundle !== nothing
             _solve_bundle(spec.bundle;
@@ -755,16 +780,17 @@ const _SOLVE_AB_INITIO_KWS = (
     :checkpoint_revision, :fixed_rows,
 )
 
-Base.@nospecializeinfer @noinline _stream_solve_dict(@nospecialize(F), @nospecialize(stop_early_cb),
-        @nospecialize(bitmask), fixed_rows::Int, d::Dict{Symbol,Any}) =
-    _stream_solve(F, stop_early_cb; bitmask, fixed_rows, pairs(d)...)
+Base.@nospecializeinfer @noinline _stream_solve_dict(@nospecialize(F), alg::AbstractStartSystemAlgorithm,
+        @nospecialize(stop_early_cb), @nospecialize(bitmask), fixed_rows::Int, d::Dict{Symbol,Any}) =
+    _stream_solve(F, alg, stop_early_cb; bitmask, fixed_rows, pairs(d)...)
 
-Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput); @nospecialize(progress = :auto),
+Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput),
+        alg::AbstractStartSystemAlgorithm; @nospecialize(progress = :auto),
         @nospecialize(show_progress = nothing), iterator_only::Bool = false,
         @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
         catch_interrupt::Bool = false, @nospecialize(target_subspace = nothing),
         @nospecialize(projective = :auto), @nospecialize(intrinsic = :auto), kw...)
-    _solve_ab_initio_entry(F, _solve_options_dict(kw), Progress.option(progress, show_progress),
+    _solve_ab_initio_entry(F, alg, _solve_options_dict(kw), Progress.option(progress, show_progress),
         iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
         projective, intrinsic)
 end
@@ -793,6 +819,7 @@ const _SECOND_STEP_ONLY_KWS = (:transform_parameters, :transform_result, :flatte
 # solve once for random complex parameters from scratch, then track the solutions
 # from these parameters to each target with a parameter homotopy.
 Base.@nospecializeinfer @noinline function _solve_many_ab_initio(@nospecialize(F),
+        alg::AbstractStartSystemAlgorithm,
         d::Dict{Symbol,Any}, @nospecialize(progress), iterator_only::Bool,
         @nospecialize(stop_early_cb), catch_interrupt::Bool, @nospecialize(projective))
     F isa Union{ModelKit.System,ModelKit.InterpretedSystem} || throw(ArgumentError(
@@ -805,13 +832,14 @@ Base.@nospecializeinfer @noinline function _solve_many_ab_initio(@nospecialize(F
     first_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _SECOND_STEP_ONLY_KWS))
     second_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _FIRST_STEP_ONLY_KWS))
     Progress.with(iterator_only ? false : progress, :solve, F, seed; mode = :solve) do
-        R0 = solve(F; target_parameters = p0, projective, pairs(first_kws)...)
+        R0 = solve(F, alg; target_parameters = p0, projective, pairs(first_kws)...)
         solve(F, solutions(R0); start_parameters = p0, target_parameters = targets, projective,
             iterator_only, stop_early_cb, catch_interrupt, pairs(second_kws)...)
     end
 end
 
 Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(F_in::_StartSystemInput),
+        alg::AbstractStartSystemAlgorithm,
         d::Dict{Symbol,Any}, @nospecialize(progress), iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb), catch_interrupt::Bool,
         @nospecialize(target_subspace), @nospecialize(projective), @nospecialize(intrinsic))
@@ -820,7 +848,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
     if _many_targets(d)
         isnothing(target_subspace) ||
             throw(ArgumentError("use either target_parameters or target_subspace"))
-        return _solve_many_ab_initio(F_in, d, progress, iterator_only, stop_early_cb,
+        return _solve_many_ab_initio(F_in, alg, d, progress, iterator_only, stop_early_cb,
             catch_interrupt, projective)
     end
     intrinsic === :auto || !isnothing(target_subspace) ||
@@ -836,7 +864,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
     expected = get(d, :expected, nothing)
     if _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
         R = _with_interrupt_recovery(catch_interrupt, targets, expected) do
-            Base.inferencebarrier(_stream_solve_dict)(F, stop_early_cb, bitmask, n_fixed, d)
+            Base.inferencebarrier(_stream_solve_dict)(F, alg, stop_early_cb, bitmask, n_fixed, d)
         end
         return _with_run_info(R, seed, proj_groups)
     end
@@ -844,7 +872,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         _with_interrupt_recovery(catch_interrupt, targets, expected) do
             _check_known_kwargs(_solve_ab_initio, d, _SOLVE_AB_INITIO_KWS)
             _solve_ab_initio_impl(F,
-                get(d, :start_system, :auto)::Symbol,
+                alg,
                 Bool(get(d, :only_torus, false)),
                 Bool(get(d, :balance, false)),
                 get(d, :variable_groups, nothing),
@@ -874,8 +902,8 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
 end
 
 Base.@nospecializeinfer function _solve_ab_initio(
-    @nospecialize(F::_StartSystemInput);
-    start_system::Symbol = :auto,
+    @nospecialize(F::_StartSystemInput),
+    alg::AbstractStartSystemAlgorithm = AutoStartSystem();
     only_torus::Bool = false,
     balance::Bool = false,
     @nospecialize(variable_groups::Union{Nothing,AbstractVector} = nothing),
@@ -900,7 +928,7 @@ Base.@nospecializeinfer function _solve_ab_initio(
     checkpoint_revision::Int = 1,
     fixed_rows::Int = 0,
 )
-    _solve_ab_initio_impl(F, start_system, only_torus, balance, variable_groups, scaling,
+    _solve_ab_initio_impl(F, alg, only_torus, balance, variable_groups, scaling,
         target_parameters, seed, targets, profile, options, retrack, verify, certify,
         endgame, deflation, detours, expected, rtol, workers, tearing, checkpoints,
         batch_size, checkpoint_revision, fixed_rows)
@@ -909,14 +937,14 @@ end
 Base.@nospecializeinfer @noinline function _solve_ab_initio_torn(
     torn::ModelKit.TornSystem, sys_q::ModelKit.System,
     F_orig_interp::ModelKit.InterpretedSystem, q_orig::Union{Nothing,Vector{ComplexF64}},
-    start_system::Symbol, balance::Bool, scaling::Symbol, @nospecialize(seed),
+    alg::AbstractStartSystemAlgorithm, balance::Bool, scaling::Symbol, @nospecialize(seed),
     targets::Symbol, profile::Symbol, @nospecialize(opts_eff), @nospecialize(retrack_eff),
     verify::Symbol, cert_eff::Symbol, @nospecialize(eg_eff), def_eff::DeflationOptions,
     det_eff::DetourOptions, @nospecialize(expected), rtol::Float64, workers::Int,
     @nospecialize(checkpoints), batch_size::Int, checkpoint_revision::Int,
 )
     F_sys_q = q_orig === nothing ? F_orig_interp : ModelKit.InterpretedSystem(sys_q)
-    R_core = _solve_ab_initio_impl(torn.system, start_system, false, balance, nothing,
+    R_core = _solve_ab_initio_impl(torn.system, alg, false, balance, nothing,
         scaling, nothing, seed, targets, profile, opts_eff, retrack_eff, verify,
         cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, :none,
         checkpoints, batch_size, checkpoint_revision, 0)
@@ -926,7 +954,7 @@ end
 
 Base.@nospecializeinfer @noinline function _solve_ab_initio_overdet(
     sys_q::ModelKit.System, F_orig_interp::ModelKit.InterpretedSystem,
-    q_orig::Union{Nothing,Vector{ComplexF64}}, start_system::Symbol, only_torus::Bool,
+    q_orig::Union{Nothing,Vector{ComplexF64}}, alg::AbstractStartSystemAlgorithm, only_torus::Bool,
     balance::Bool, @nospecialize(variable_groups), scaling::Symbol, @nospecialize(seed),
     targets::Symbol, profile::Symbol, @nospecialize(opts_eff), @nospecialize(retrack_eff),
     verify::Symbol, cert_eff::Symbol, @nospecialize(eg_eff), def_eff::DeflationOptions,
@@ -938,7 +966,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_overdet(
     size(S_sq.squared, 1) == n || throw(ArgumentError(
         "Overdetermined system ($m × $n) is rank-deficient (generic rank $(size(S_sq.squared, 1)) < $n)."))
     R_sq = _solve_ab_initio_square_impl(S_sq.squared.system, S_sq.squared, nothing,
-        start_system, only_torus, balance, variable_groups, scaling, seed, targets,
+        alg, only_torus, balance, variable_groups, scaling, seed, targets,
         profile, opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff,
         expected, rtol, workers, batches)
     conflicts, unsure, cert_f, clusters = _filter_excess_solutions!(
@@ -949,7 +977,7 @@ end
 
 Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
     @nospecialize(F::_StartSystemInput),
-    start_system::Symbol,
+    alg::AbstractStartSystemAlgorithm,
     only_torus::Bool,
     balance::Bool,
     @nospecialize(variable_groups),
@@ -997,11 +1025,11 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
             deflation, detours)
 
     # Tier-1 safe tearing upfront (preserves explicit variable_groups, only_torus, and never inflates path count)
-    torn = _maybe_tear_ab_initio(sys_q; mode = tear_mode, start_system, only_torus,
+    torn = _maybe_tear_ab_initio(sys_q, alg; mode = tear_mode, only_torus,
         variable_groups, workers)
     if torn !== nothing
         return Base.inferencebarrier(_solve_ab_initio_torn)(torn, sys_q, F_orig_interp, q_orig,
-            start_system, balance, scaling, seed, targets, profile, opts_eff, retrack_eff, verify,
+            alg, balance, scaling, seed, targets, profile, opts_eff, retrack_eff, verify,
             cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, checkpoints, batch_size,
             checkpoint_revision)::Result
     end
@@ -1010,12 +1038,12 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
     m, n = size(sys_q)
     if m > n
         return Base.inferencebarrier(_solve_ab_initio_overdet)(sys_q, F_orig_interp, q_orig,
-            start_system, only_torus, balance, variable_groups, scaling, seed, targets, profile,
+            alg, only_torus, balance, variable_groups, scaling, seed, targets, profile,
             opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol,
             workers, batches, fixed_rows)::Result
     end
 
-    _solve_ab_initio_square_impl(sys_q, F_orig_interp, q_orig, start_system, only_torus,
+    _solve_ab_initio_square_impl(sys_q, F_orig_interp, q_orig, alg, only_torus,
         balance, variable_groups, scaling, seed, targets, profile, opts_eff, retrack_eff,
         verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, batches)
 end
@@ -1040,6 +1068,6 @@ struct _AbInitioSolverPlan
     F_cert_core::ModelKit.InterpretedSystem
     starts::Any
     # Multi-stage start-system bundle & Stage-2 pool (when mode === :bundle)
-    bundle::Union{Nothing,_StartSystemBundle}
+    bundle::Union{Nothing,AbstractStartSystemBundle}
     pool_stage2::Any
 end

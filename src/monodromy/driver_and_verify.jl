@@ -833,7 +833,7 @@ function Solver(R::MonodromyResult;
     p = R.parameters isa LinearSubspace ? Slices.subspace_to_params(R.parameters) :
         Vector{ComplexF64}(R.parameters)
     tear_eff = R.parameters isa LinearSubspace ? :none : tearing
-    Solver(R.system; start_parameters = p, target_parameters = p,
+    Solver(R.system, AutoStartSystem(); start_parameters = p, target_parameters = p,
         targets, profile, workers, tearing = tear_eff, kwargs...)
 end
 
