@@ -1,7 +1,7 @@
 module V2RelatedTests
 using HomotopyContinuation, LinearAlgebra, Test, Random
-import MixedSubdivisions
 const HC = HomotopyContinuation
+const MixedSubdivisions = HC.PolyhedralHomotopy.MixedSubdivisions
 include("../test_systems.jl")
 
 @testset verbose = true "Related tests from v2.24.1" begin

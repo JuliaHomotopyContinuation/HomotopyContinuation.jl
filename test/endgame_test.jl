@@ -758,11 +758,11 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             [ComplexF64[1.0 + 0.01k, 1e-34 * k] for k = 1:60],
             [ComplexF64[2.0 + 0.01k, 3.0 + 0.01k] for k = 1:40],
         )
-        s_hp = HomotopyContinuation.compute_scale!(zeros(2), starts_hp)
+        s_hp = HomotopyContinuation.HomotopyContinuationCore.compute_scale!(zeros(2), starts_hp)
         @test 1.0 < s_hp[1] < 2.5
         @test 3.0 < s_hp[2] < 3.5
         d_hp = [1e-6, 1e8]
-        s_hp_sc = HomotopyContinuation.compute_scale!(zeros(2), [d_hp .* v for v in starts_hp])
+        s_hp_sc = HomotopyContinuation.HomotopyContinuationCore.compute_scale!(zeros(2), [d_hp .* v for v in starts_hp])
         @test s_hp_sc ≈ d_hp .* s_hp rtol = 1e-12
     end
     @testset "Batch 2 & 3 regressions: vanishing-grad residual, pole-growth guard, fractional inf" begin

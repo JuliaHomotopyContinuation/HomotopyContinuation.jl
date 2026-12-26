@@ -3,7 +3,8 @@ using Documenter, HomotopyContinuation, LinearAlgebra
 # Documenter checks that exported docstrings appear in the manual. Also reject
 # exports with no docstring. DynamicPolynomials owns the re-exported @polyvar.
 const _SUBPACKAGE_MODULES = (
-    :HomotopyContinuation, :ModelKit, :HomotopyContinuationCore, Symbol("@polyvar"),
+    :HomotopyContinuation, :ModelKit, :HomotopyContinuationCore, :PolyhedralHomotopy,
+    Symbol("@polyvar"),
 )
 for mod in (HomotopyContinuation, HomotopyContinuation.ModelKit)
     exported = [n for n in names(mod) if Base.isexported(mod, n)]
@@ -56,6 +57,9 @@ makedocs(
         prettyurls = get(ENV, "CI", nothing) == "true",
         edit_link = "main",
     ),
-    modules = [HomotopyContinuation, HomotopyContinuation.ModelKit, HomotopyContinuation.HomotopyContinuationCore],
+    modules = [
+        HomotopyContinuation, HomotopyContinuation.ModelKit,
+        HomotopyContinuation.HomotopyContinuationCore, HomotopyContinuation.PolyhedralHomotopy,
+    ],
     checkdocs = :exports,
 )

@@ -133,7 +133,7 @@ end
             filter!(!isempty, groups)
             m = length.(groups)
             D = rand(rng, 0:3, n, length(groups))
-            @test HomotopyContinuation.mbezout_dp(D, m) == _ss_mbezout_ryser_ref(D, m)
+            @test HomotopyContinuation.HomotopyContinuationCore.mbezout_dp(D, m) == _ss_mbezout_ryser_ref(D, m)
             @test multihomogeneous_bezout_number(D, m) == Int(_ss_mbezout_ryser_ref(D, m))
         end
 
@@ -870,8 +870,8 @@ end
             H_mh_pb, _ = multihomogeneous_start_system(sys_pb; seed = 5)
             @test !H_td_pb.jac_subset_F
             @test !H_mh_pb.jac_subset_F
-            @test HomotopyContinuation.homotopy_lu(H_td_pb, 12).tag == HomotopyContinuation.HomotopyContinuationCore.LU_SPLIT
-            @test HomotopyContinuation.homotopy_lu(H_mh_pb, 12).tag == HomotopyContinuation.HomotopyContinuationCore.LU_SPLIT
+            @test HomotopyContinuation.HomotopyContinuationCore.homotopy_lu(H_td_pb, 12).tag == HomotopyContinuation.HomotopyContinuationCore.LU_SPLIT
+            @test HomotopyContinuation.HomotopyContinuationCore.homotopy_lu(H_mh_pb, 12).tag == HomotopyContinuation.HomotopyContinuationCore.LU_SPLIT
             @test !HomotopyContinuation.HomotopyContinuationCore.allow_batch_schur(H_td_pb)
             @test !HomotopyContinuation.HomotopyContinuationCore.allow_batch_schur(H_mh_pb)
             opts_f64_only = TrackerOptions(; max_precision = :float64)
@@ -896,7 +896,7 @@ end
         G_dn = InterpretedSystem(System([ca^2 + cb - 1, ca + cb^2 - 1], [ca, cb]))
         H_cf_mis = CoefficientHomotopy(F_sp, G_dn)
         @test !H_cf_mis.jac_subset_F
-        @test HomotopyContinuation.homotopy_lu(H_cf_mis, 2).tag == HomotopyContinuation.HomotopyContinuationCore.LU_SPLIT
+        @test HomotopyContinuation.HomotopyContinuationCore.homotopy_lu(H_cf_mis, 2).tag == HomotopyContinuation.HomotopyContinuationCore.LU_SPLIT
 
         # 13.2 Multiscale only_torus = true with certify = :none (no false drops on 1e-12..1e12 roots,
         # while still filtering true coordinate-hyperplane root (0, -1) on Hirzebruch H_2 at c = 1!)

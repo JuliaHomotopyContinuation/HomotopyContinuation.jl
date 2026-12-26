@@ -582,7 +582,7 @@ end
     @test HomotopyContinuation.HomotopyContinuationCore.can_batch_track(H, opts)
     for n in (7, 8, 9, 49)
         starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:n]
-        records = HomotopyContinuation.first_pass([H], starts, opts, 0.1, Dict(:first => 0.0), true)
+        records = HomotopyContinuation.HomotopyContinuationCore.first_pass([H], starts, opts, 0.1, Dict(:first => 0.0), true)
         @test length(records) == n
         @test all(r -> r.status === :max_steps && only(r.attempts).cost_units == 1, records)
     end

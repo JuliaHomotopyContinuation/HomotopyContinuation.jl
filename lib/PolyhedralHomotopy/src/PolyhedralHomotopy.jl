@@ -9,6 +9,7 @@ using ModelKit: ModelKit, ComplexDF64, ComplexQD
 using HomotopyContinuationCore.LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
     solver_lu, batch_eval_system
 using HomotopyContinuationCore.Printing: Printing
+using HomotopyContinuationCore.Checkpoints: Checkpoints
 using HomotopyContinuationCore.Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
@@ -25,7 +26,17 @@ using HomotopyContinuationCore:
     specialize_parameters,
     ldexp_exact, ldexp_complex, ldexp_vec, ldexp_vec!,
     CoefficientHomotopy, td_pow, td_pow_jet,
-    default_workers, worker_count
+    default_workers, worker_count,
+    AbstractStartSystemAlgorithm, TotalDegree, MultiHomogeneous,
+    EndgameOptions, DeflationOptions, Result, SingularCluster, Solver,
+    solver_startsolutions,
+    auto_core_short_circuit, group_degree_matrix, multihomogeneous_bezout_number,
+    mbezout_dp, checked_bezout_product, build_single_stage_start,
+    solve_core, empty_solve_result, stopped, recertify_on_original,
+    build_solver_pool, check_known_kwargs, SOLVE_HOMOTOPY_GENERIC_KWS,
+    resolve_solve_options, solve,
+    unscale_records_and_clusters, each_path, first_pass,
+    HomotopyContinuationCore
 
 import HomotopyContinuationCore: compute_scale!,
     worker_homotopy, can_reverse, supports_complex_detours, homotopy_is_linear_t,
@@ -35,7 +46,10 @@ import HomotopyContinuationCore: compute_scale!,
     homotopy_prepare_taylor!, homotopy_taylor!, can_batch_track, batch_eval_target,
     batch_scaling, init_batch_homotopy!, set_batch_chord!, pack_batch_homotopy!,
     batch_eval_and_jac!, batch_taylor!, has_reuse_homotopy_eval,
-    supports_extended_precision
+    supports_extended_precision,
+    needs_unlimited_support, choose_start_strategy, count_strategy_paths,
+    build_start_for_chosen, build_bundle_solver_pools, solve_bundle,
+    bundle_start_system_name, dispatch_solve_homotopy_dict, start_data
 
 include("start_systems/binomial_hnf.jl")
 include("start_systems/toric_homotopy.jl")
@@ -64,5 +78,10 @@ const ToricCellDupCache = _ToricCellDupCache
 const toric_gauged_duplicates! = _toric_gauged_duplicates!
 const retrack_toric_path! = _retrack_toric_path!
 const polish_and_unscale_toric_records! = _polish_and_unscale_toric_records!
+
+include("start_systems/polyhedral_solve.jl")
+
+export Polyhedral, AutoPolyhedral, PolyhedralStartSolutionsIterator,
+    mixed_volume, polyhedral, PolyhedralTracker
 
 end # module PolyhedralHomotopy

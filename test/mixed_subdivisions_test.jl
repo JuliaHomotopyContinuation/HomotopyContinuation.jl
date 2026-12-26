@@ -53,7 +53,7 @@ end
 
 @testset "PolyhedralHomotopy submodule boundary" begin
     PH = HomotopyContinuation.PolyhedralHomotopy
-    @test parentmodule(PH) === HomotopyContinuation
+    @test parentmodule(PH) === PH
     @test !isdefined(HomotopyContinuation, :MixedSubdivisions)
     @test HomotopyContinuation.mixed_volume === PH.MixedSubdivisions.mixed_volume
     @test parentmodule(HomotopyContinuation.ToricHomotopy) === PH
@@ -61,12 +61,11 @@ end
     @test parentmodule(HomotopyContinuation.PolyhedralStartSolutionsIterator) === PH
     @test HomotopyContinuation.PolyhedralTracker === HomotopyContinuation.Solver{HomotopyContinuation.ToricHomotopy}
     @test parentmodule(HomotopyContinuation.polyhedral_start_system) === PH
-    @test !isdefined(PH, :Solver)
     @var x y
     F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
     H, _ = polyhedral_start_system(F; seed = 3)
-    @test HomotopyContinuation.solver_homotopy(H) isa HomotopyContinuation.HomotopyContinuationCore.OpaqueHomotopy
-    @test HomotopyContinuation.unwrap_homotopy(HomotopyContinuation.solver_homotopy(H)) === H
+    @test HomotopyContinuation.HomotopyContinuationCore.solver_homotopy(H) isa HomotopyContinuation.HomotopyContinuationCore.OpaqueHomotopy
+    @test HomotopyContinuation.HomotopyContinuationCore.unwrap_homotopy(HomotopyContinuation.HomotopyContinuationCore.solver_homotopy(H)) === H
     @test HomotopyContinuation.HomotopyContinuationCore._has_reuse_homotopy_eval(H)
     # SIMD batch kernels on ToricHomotopy must allocate 0 bytes after init.
     let W = HomotopyContinuation.HomotopyContinuationCore.BatchWorkspace(H, Val(8))

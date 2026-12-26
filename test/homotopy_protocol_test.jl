@@ -51,7 +51,7 @@ module _HomotopyProtocolTest
 
     Base.size(H::GeneralInterpretedHomotopy) = size(H.H_int)
     HomotopyContinuation.HomotopyContinuationCore.has_worker_homotopy(::GeneralInterpretedHomotopy) = true
-    function HomotopyContinuation.worker_homotopy(H::GeneralInterpretedHomotopy)
+    function HomotopyContinuation.HomotopyContinuationCore.worker_homotopy(H::GeneralInterpretedHomotopy)
         cache_h = ModelKit.TapeCache(
             ModelKit.interpreter(ComplexF64, H.H_int.eval_ComplexF64),
             ModelKit.interpreter(ComplexF64, H.H_int.jac_ComplexF64),
@@ -202,7 +202,7 @@ module _HomotopyProtocolTest
         a::Vector{ComplexF64}
     end
     Base.size(H::MinimalTier1Chord) = (length(H.a), length(H.a))
-    HomotopyContinuation.worker_homotopy(H::MinimalTier1Chord) = H
+    HomotopyContinuation.HomotopyContinuationCore.worker_homotopy(H::MinimalTier1Chord) = H
     function HomotopyContinuation.HomotopyContinuationCore.homotopy_eval_t!(u::Vector{E}, H::MinimalTier1Chord,
             x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
         @inbounds for i in eachindex(u)
@@ -240,7 +240,7 @@ module _HomotopyProtocolTest
         target::Float64
     end
     Base.size(::MinimalTier1NoRes) = (1, 1)
-    HomotopyContinuation.worker_homotopy(H::MinimalTier1NoRes) = H
+    HomotopyContinuation.HomotopyContinuationCore.worker_homotopy(H::MinimalTier1NoRes) = H
     function HomotopyContinuation.HomotopyContinuationCore.homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
             H::MinimalTier1NoRes, x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
         xi = x[1]
@@ -267,7 +267,7 @@ end
     @test typeof(T) === typeof(V)
     @test typeof(T.seg.inner) !== typeof(V.seg.inner)
     @test HomotopyContinuation.HomotopyContinuationCore.can_batch_track(T)
-    @test HomotopyContinuation.worker_homotopy(T.homotopy).inner.H_int !== custom.H_int
+    @test HomotopyContinuation.HomotopyContinuationCore.worker_homotopy(T.homotopy).inner.H_int !== custom.H_int
 
     function callback_pass(T, u, U, x, tx, at, buf)
         H, S = T.homotopy, T.seg
@@ -636,7 +636,7 @@ end
     starts9 = [ComplexF64[u, v] for u in roots3 for v in roots3]
 
     T_ih = Tracker(IH_nl; parameters = [0.5])
-    @test HC.unwrap_homotopy(T_ih.homotopy) isa HC.HomotopyContinuationCore.InterpretedHomotopyWrapper
+    @test HC.HomotopyContinuationCore.unwrap_homotopy(T_ih.homotopy) isa HC.HomotopyContinuationCore.InterpretedHomotopyWrapper
     @test typeof(T_ih) === typeof(T1)
     @test _tier1_scalar_allocs(T_ih, starts9[1]) == 0
     W_ih8 = HC.HomotopyContinuationCore.BatchWorkspace(W_ih, Val(8))

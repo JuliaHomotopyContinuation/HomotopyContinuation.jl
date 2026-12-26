@@ -11,7 +11,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
     @test_throws ArgumentError ParameterHomotopy(F, [b], [a]; path = :arc, bend = Inf)
     @test length(H.p) == length(H.q) == nparameters(F) == 1
     @test HomotopyContinuation.HomotopyContinuationCore.can_batch_track(H, TrackerOptions())
-    @test HomotopyContinuation.worker_homotopy(H).bend !== H.bend
+    @test HomotopyContinuation.HomotopyContinuationCore.worker_homotopy(H).bend !== H.bend
     S = HomotopyContinuation.HomotopyContinuationCore.make_segment(H)
     for r in (0., 0.25, 0.5, 0.75, 1.)
         t = 1-r
@@ -101,7 +101,7 @@ end
         @test ParameterHomotopy(F, a, b; path).arc_weights === nothing
     end
     # Workers can start on a straight edge and then track arcs in either direction.
-    H = HC.worker_homotopy(ParameterHomotopy(F, a, b; path = :arc))
+    H = HC.HomotopyContinuationCore.worker_homotopy(ParameterHomotopy(F, a, b; path = :arc))
     weights = H.arc_weights
     @test weights == HC.HomotopyContinuationCore._arc_weight.(1:3)
     S = HC.HomotopyContinuationCore.make_segment(H)
