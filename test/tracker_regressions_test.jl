@@ -1,7 +1,7 @@
 module TrackerRegressions
 
 using HomotopyContinuation: set_scale!
-using Test, LinearAlgebra, HomotopyContinuation, HomotopyContinuation.ModelKit
+using Test, LinearAlgebra, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
 const HC = HomotopyContinuation
 @var x y p e
 function compare_roots(F, a, b, g, roots, n; kw...)
@@ -96,6 +96,8 @@ end
         roots(s) = [ComplexF64[s+sgn*(s-im*g)/hypot(s,g)] for sgn in (-1,1)]
         wrong, R = compare_roots(F, -0.5, 0.5, g, roots, 2; endgame=nothing)
         @test wrong == 0
+        @test nregular(R) == ndistinct_certified(R.certification) == 2
+        @test is_complete(R) && all(r -> r.reverse === :ok, R.records)
     end
     @testset "Confirmation limit" begin
         g = 1e-18
@@ -153,6 +155,26 @@ end
 end
 
 
+@testset "Fused dot products use the scalar summation order" begin
+    MK = ModelKit
+    @var z[1:12] c[1:12]
+    F = InterpretedSystem(System([sum(z .* c), sum(z[1:5] .* c[1:5]) -
+        sum(z[6:12] .* c[6:12])], z, c))
+    rng = Random.Xoshiro(779)
+    X, P = randn(rng, ComplexF64, 12, 8), randn(rng, ComplexF64, 12, 8)
+    ref = zeros(ComplexF64, 2)
+    for w in (2, 4, 8)
+        V = MK.ComplexVec{w}
+        pack(A) = [MK._pack_cvec(ntuple(j -> A[i, j], w)) for i in axes(A, 1)]
+        out = zeros(V, 2)
+        MK.execute!(out, MK.tapes(F.cache, Vector{V}).eval, pack(X), pack(P))
+        for j in 1:w
+            MK.execute!(ref, F.cache.f64.eval, X[:, j], P[:, j])
+            @test isequal(ref, MK.lane.(out, j))
+        end
+    end
+end
+
 @testset "One policy for the selected profile" begin
     F = System([x - p], [x], [p])
     starts = [ComplexF64[0]]
@@ -198,6 +220,21 @@ end
             @test (t.options.max_dd_steps, t.options.max_qd_steps) == (2,1)
         end
         @test retry.options.max_steps == 50
+    end
+end
+
+@testset "A progressing retry cannot increase an explicit work limit" begin
+    F = System([x^2 - p], [x], [p])
+    H = ParameterHomotopy(F, [1.0], [1e8]; path = :geometric)
+    settings = (; endgame = nothing, verify = :none, certify = :none, tearing = :none)
+    for o in ((; max_cost_units = 6), (; max_steps = 6))
+        S = Solver(H; options = o, settings...)
+        for R in (solve(H, [[1.0]]; options = o, settings...), solve(S, [[1.0]]))
+            r = only(R.records)
+            @test r.status === :max_steps
+            @test length(r.attempts) >= 2
+            @test all(a -> a.cost_units <= 6, r.attempts)
+        end
     end
 end
 

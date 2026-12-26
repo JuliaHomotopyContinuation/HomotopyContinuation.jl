@@ -133,15 +133,20 @@ Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(
         throw(ArgumentError("profile must be :fast, :default or :thorough, got :$profile"))
     regular = F isa ParameterHomotopy || (F isa AbstractSubspaceHomotopy && endgame === nothing)
     opts_eff = _solve_tracker_options(profile, regular, options)
-    retrack_eff = if retrack === nothing
-        map(default_retrack(profile)) do o
+    retrack_norm = if retrack === nothing
+        stages = map(default_retrack(profile)) do o
             regular && (o = _regular_tracking_options(o))
             _retry_options(o, opts_eff, options)
         end
-    else
+        # Extend only profile defaults. A retry must respect explicit limits.
+        capped = options isa NamedTuple && any(k -> haskey(options, k),
+            (:max_steps, :max_dd_steps, :max_qd_steps, :max_cost_units))
+        _RetrySchedule(collect(stages), capped ? nothing : _expanded_limits(first(stages)))
+    elseif retrack isa _RetrySchedule
         retrack
+    else
+        isempty(retrack) ? TrackerOptions{Nothing}[] : collect(retrack)
     end
-    retrack_norm = isempty(retrack_eff) ? TrackerOptions{Nothing}[] : collect(retrack_eff)
     cert_eff = _solve_certification(F, profile, certify)
     cert_eff in (:none, :mild, :full) ||
         throw(ArgumentError("certify must be :none, :mild or :full"))
@@ -152,7 +157,7 @@ Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(
     elseif endgame === nothing || endgame isa EndgameOptions
         endgame
     else
-        throw(ArgumentError("endgame must be :auto, nothing, or EndgameOptions"))
+        throw(ArgumentError("endgame must be :auto, nothing, a named tuple, or EndgameOptions"))
     end
     def_eff = deflation === nothing ? DeflationOptions(targets, profile) : deflation
     det_eff = if detours === :default && F isa ParameterHomotopy
@@ -233,7 +238,9 @@ is `:local`.
 A named tuple changes only the specified profile settings. For example,
 `options = (; max_steps = 3000)` sets the tracking step limit and
 `endgame = (; boundary = 0.1)` sets the remaining time at the boundary.
-A full `TrackerOptions` or `EndgameOptions` object specifies the entire stage.
+Explicit work limits in a named tuple also cap the default retries. A full
+`TrackerOptions` or `EndgameOptions` object specifies the entire stage.
+Use `retrack` to supply independent retry settings.
 
 `rtol` is the relative distance within which a reverse-checked path is back at its start,
 and within which an endpoint the detector cannot decide counts as next to another one.
@@ -984,6 +991,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
     defer_pinch = detours.mode !== :none && !isempty(retrack) &&
         supports_complex_detours(H) && r_e < 1.0 && retrack[1].max_steps ≥ 100
     pinched_deferred = Int[]
+    extension = retrack isa _RetrySchedule ? retrack.extension : nothing
     continued = Dict{Int,TrackerResult}()
     detour_waypoints = Dict{Int,Vector{ComplexF64}}()
     for (k, o) in enumerate(retrack)
@@ -1023,7 +1031,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             any(i -> starts[i] isa AbstractVector{ComplexDF64} ||
                 starts[i] isa AbstractVector{ComplexQD}, todo)
         H_raw = unwrap_homotopy(H)
-        geo_resume = k == 1 && o.max_steps ≥ 100 && H_raw isa ParameterHomotopy &&
+        geo_resume = k == 1 && extension !== nothing && H_raw isa ParameterHomotopy &&
             H_raw.path === :geometric && !isempty(failed)
         if !geo_resume && !todo_has_ext && _batch_group(first(Hs), length(todo)) && r_e < 1.0 && _can_batch_track(Tks)
             if starts_v === nothing
@@ -1042,13 +1050,12 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             end
         else
             # Continue only the failed paths of an eligible geometric retry.
-            limits = geo_resume ? _expanded_limits(o) : nothing
             pending = geo_resume ? Vector{Union{Nothing,TrackerResult}}(nothing, length(todo)) : nothing
             each_path(Tks, length(todo)) do Tk, j
                 i = todo[j]
                 rec = records[i]
                 r = if geo_resume && !is_success(rec)
-                    first_stop, pending[j] = Base.inferencebarrier(_retry_with_extension)(Tk, starts[i], r_e, limits)
+                    first_stop, pending[j] = Base.inferencebarrier(_retry_with_extension)(Tk, starts[i], r_e, extension)
                     first_stop
                 else
                     _track_segment(Tk, starts[i]; to = r_e)
@@ -1088,12 +1095,12 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
     # straight-line progress (`reason === :budget_progressing`, `t ≥ 0.5`) one expanded
     # straight-line budget pass so healthy long DD/QD paths finish without detouring.
     post_recovered = false
-    if !isempty(retrack) && retrack[1].max_steps ≥ 100
+    if extension !== nothing
         prog_paths = Int[r.start for r in records if !is_success(r) && !isempty(r.attempts) &&
             _can_extend(r.attempts[end])]
         if !isempty(prog_paths)
             conflicts, unsure, paired = _scalar_retrack_pass!(
-                prog_paths, _expanded_limits(retrack[1]), 1; cached = continued)
+                prog_paths, extension, 1; cached = continued)
             post_recovered = true
         end
     end

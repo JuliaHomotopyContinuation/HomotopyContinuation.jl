@@ -321,7 +321,7 @@ solution came from; see the `verify` option of [`solve`](@ref).
 With an endgame: every path is decided (regular, singular or at infinity), the regular
 endpoints are distinct, every singular cluster is consistent (complete cycles), and the
 distinct regular solutions number `expected` if it is given. Regular endpoints are
-certified separately (`certification`); nothing certifies the other verdicts, and
+certified separately (`certification`). The other verdicts have no certificate.
 A skipped infinity check or an exhausted confirmation limit prevents completion.
 See [`nunconfirmed`](@ref).
 """
@@ -556,13 +556,11 @@ function _map_records_and_clusters(R::Result, map_endpoint, map_attempt, map_end
         x, x_ext = map_endpoint(r)
         atts = TrackerResult[map_attempt(a) for a in r.attempts]
         eg = r.endgame === nothing ? nothing : map_endgame(r.endgame, x, x_ext)
-        records[i] = PathResult(r.start, r.status, x, r.stage, atts, r.reverse,
-            r.kind, r.winding, r.cluster, eg, x_ext, r.projective_groups, r.residual, r.multiplicity, r.cond,
-            r.start_solution, r.valuation, r.boundary, r.reverse_interval, r.waypoints)
-        records[i].start_solution = r.start_solution
-        records[i].boundary = r.boundary
         # A change in the number of coordinates requires a new valuation.
-        length(x) == length(r.x) && (records[i].valuation = r.valuation)
+        valuation = length(x) == length(r.x) ? r.valuation : nothing
+        records[i] = PathResult(r.start, r.status, x, r.stage, atts, r.reverse,
+            r.kind, r.winding, r.cluster, eg, x_ext, r.projective_groups, NaN, 0, NaN,
+            r.start_solution, valuation, r.boundary, r.reverse_interval, r.waypoints)
     end
     sclusters = SingularCluster[
         SingularCluster(cl.members, map_cluster(cl.point), cl.multiplicity,
@@ -762,15 +760,25 @@ function _solve_tracker_options(profile, regular, overrides)
     overrides === nothing ? o : with_options(o; overrides...)
 end
 
+# Keep the optional extension with the resolved schedule. Normalization and
+# reusable solvers pass these stages on to another solve.
+struct _RetrySchedule{T<:TrackerOptions} <: AbstractVector{T}
+    stages::Vector{T}
+    extension::Union{Nothing,T}
+end
+Base.size(s::_RetrySchedule) = size(s.stages)
+Base.getindex(s::_RetrySchedule, i::Int) = s.stages[i]
+Base.IndexStyle(::Type{<:_RetrySchedule}) = IndexLinear()
+
 function _retry_options(o, main, overrides)
     if overrides isa NamedTuple
         # The retry has its own predictor and trust region. Keep user limits.
         return with_options(o; factorization = main.factorization,
             newton_tol = main.newton_tol, max_precision = main.max_precision,
-            max_steps = min(o.max_steps, main.max_steps),
-            max_dd_steps = min(o.max_dd_steps, main.max_dd_steps),
-            max_qd_steps = min(o.max_qd_steps, main.max_qd_steps),
-            max_cost_units = min(o.max_cost_units, main.max_cost_units))
+            max_steps = min(o.max_steps, get(overrides, :max_steps, o.max_steps)),
+            max_dd_steps = min(o.max_dd_steps, get(overrides, :max_dd_steps, o.max_dd_steps)),
+            max_qd_steps = min(o.max_qd_steps, get(overrides, :max_qd_steps, o.max_qd_steps)),
+            max_cost_units = min(o.max_cost_units, get(overrides, :max_cost_units, o.max_cost_units)))
     end
     with_options(o; factorization = main.factorization, max_precision = main.max_precision)
 end
