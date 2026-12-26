@@ -32,14 +32,9 @@ using PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_syste
 include("interface.jl")
 
 # Layer 3: Certified polydisk path tracking, monodromy groups & honest trace verification
-include("CertifiedPathTracking.jl")
-using .CertifiedPathTracking
-using .CertifiedPathTracking: CertifiedTrackerWorkspace, boxes_disjoint
-export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
-    certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
-    CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
-    is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
-    CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
+import CertifiedPathTracking
+@reexport using CertifiedPathTracking
+using CertifiedPathTracking: CertifiedTrackerWorkspace, boxes_disjoint
 
 # Layer 4: Parameterized & slice monodromy solver
 include("Monodromy.jl")
@@ -90,7 +85,6 @@ export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
     witness_supersets
 
 function __init__()
-    CertifiedPathTracking.register_progress_modes!()
     Monodromy.register_progress_modes!()
     NumericalAlgebraicGeometry.register_progress_modes!()
     return nothing

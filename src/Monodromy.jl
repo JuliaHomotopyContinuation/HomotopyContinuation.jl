@@ -30,10 +30,10 @@ using HomotopyContinuationCore.Certification: Certification, CERTIFY_MAX_PRECISI
 import HomotopyContinuationCore.Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
 using HomotopyContinuationCore.Slices: Slices
 
-using ..CertifiedPathTracking: CertifiedPathTracking,
+using CertifiedPathTracking: CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
     boxes_disjoint, certify_parallel_trace, certify_paths
-import ..CertifiedPathTracking: certify_monodromy_group
+import CertifiedPathTracking: certify_monodromy_group
 
 using HomotopyContinuationCore:
     AbstractBatchSink, AbstractSubspaceHomotopy, AutoStartSystem, BATCH_CHUNK, BATCH_W,

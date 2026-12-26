@@ -55,6 +55,16 @@ const perm_orbits = _perm_orbits
 const prepare_certified_problem = _prepare_certified_problem
 const schreier_sims = _schreier_sims
 const to_exact_complex_rat = _to_exact_complex_rat
-const register_progress_modes! = _register_proof_progress_modes!
+
+export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
+    certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
+    CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
+    is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
+    CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
+
+function __init__()
+    _register_proof_progress_modes!()
+    return nothing
+end
 
 end # module CertifiedPathTracking

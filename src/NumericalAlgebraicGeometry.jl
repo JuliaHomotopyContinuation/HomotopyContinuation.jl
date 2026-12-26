@@ -28,11 +28,11 @@ using HomotopyContinuationCore.Certification: Certification, CertificationResult
 import HomotopyContinuationCore.Certification: ncertified, ndistinct_certified, solutions
 using HomotopyContinuationCore.Slices: Slices
 
-using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
+using CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
     CertifiedPaths, CertifiedTrackerWorkspace, boxes_disjoint,
     certify_monodromy_group, certify_path, certify_paths,
     checkpointed_certify_paths
-import ..CertifiedPathTracking: group_order
+import CertifiedPathTracking: group_order
 
 using ..Monodromy: Monodromy, LinearSlices, PartitionTraces, SliceFamily,
     family_decompose_impl!, is_linear_component, monodromy_decompose!,
