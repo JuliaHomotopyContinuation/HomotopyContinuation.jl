@@ -34,12 +34,13 @@ using CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
     checkpointed_certify_paths
 import CertifiedPathTracking: group_order
 
-using ..Monodromy: Monodromy, LinearSlices, PartitionTraces, SliceFamily,
+using MonodromyHomotopy: MonodromyHomotopy,
+     LinearSlices, PartitionTraces, SliceFamily,
     family_decompose_impl!, is_linear_component, monodromy_decompose!,
     monodromy_decompose_dispatch!, monodromy_decompose_impl!, monodromy_solve,
     partition_trace_error, partition_traces, partition_translate, permutations,
     tilted_traces, trace_error
-import ..Monodromy: call_param_sampler, slice_is_linear, slice_key,
+import MonodromyHomotopy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
 using HomotopyContinuationCore: HomotopyContinuationCore,

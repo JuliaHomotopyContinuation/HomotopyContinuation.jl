@@ -37,15 +37,10 @@ import CertifiedPathTracking
 using CertifiedPathTracking: CertifiedTrackerWorkspace, boxes_disjoint
 
 # Layer 4: Parameterized & slice monodromy solver
-include("Monodromy.jl")
-using .Monodromy
-using .Monodromy: FiberPool # Used by wasm/src/workspace.jl
-export find_start_pair, verify_solution_completeness, monodromy_solve, start_pair,
-    MonodromyOptions, MonodromyStatistics, MonodromyResult, MonodromyDecomposition,
-    block_permutation_classes, nclasses, nsolutions, norbits, orbit_representatives,
-    certification, permutations, trace_error, verify_completeness, monodromy_decompose!,
-    is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct,
-    SymmetricGroup, independent_normal, weighted_normal
+import MonodromyHomotopy
+@reexport using MonodromyHomotopy
+const Monodromy = MonodromyHomotopy
+using MonodromyHomotopy: FiberPool # Used by wasm/src/workspace.jl
 
 # Layer 5: Numerical algebraic geometry (witness sets, NID, projections, implicitization)
 include("NumericalAlgebraicGeometry.jl")
@@ -85,7 +80,6 @@ export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
     witness_supersets
 
 function __init__()
-    Monodromy.register_progress_modes!()
     NumericalAlgebraicGeometry.register_progress_modes!()
     return nothing
 end

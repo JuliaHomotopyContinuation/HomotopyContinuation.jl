@@ -465,7 +465,7 @@ and [`MonodromyStatistics`](@ref).
 
 For a seeded solve, `:incomplete_return` means discovery completed at another
 parameter value but the return to the requested parameters failed to preserve
-all distinct solutions or their requested certificates. Inspect `solutions(R)`
+all distinct solutions or their requested certificates. Inspect `HomotopyContinuationCore.solutions(R)`
 and `certification(R)` for the available results. Without a return path,
 `:incomplete_certification` indicates that the final certificates could
 not prove one distinct root per solution in automatic or full mode.
@@ -538,14 +538,14 @@ function Base.getproperty(R::MonodromyResult, name::Symbol)
 end
 Base.propertynames(::MonodromyResult, private::Bool = false) =
     (fieldnames(MonodromyResult)..., :duplicate_check)
-solutions(R::MonodromyResult) = R.solutions
+HomotopyContinuationCore.solutions(R::MonodromyResult) = R.solutions
 nsolutions(R::MonodromyResult) = length(R.solutions)
 ModelKit.parameters(R::MonodromyResult) = R.parameters
 is_complete(R::MonodromyResult) = R.status === :complete
 """
     orbits(M::MonodromyResult)
 
-The orbits of the solutions under the group action, as vectors of indices of `solutions(M)`.
+The orbits of the solutions under the group action, as vectors of indices of `HomotopyContinuationCore.solutions(M)`.
 """
 orbits(R::MonodromyResult) = R.orbits
 """
@@ -686,15 +686,15 @@ nresults(R::MonodromyResult) = length(R.results)
 # A monodromy result is a list of its solutions.
 Base.length(R::MonodromyResult) = nsolutions(R)
 Base.eltype(::Type{MonodromyResult}) = Vector{ComplexF64}
-Base.iterate(R::MonodromyResult, state...) = iterate(solutions(R), state...)
-Base.getindex(R::MonodromyResult, i) = solutions(R)[i]
+Base.iterate(R::MonodromyResult, state...) = iterate(HomotopyContinuationCore.solutions(R), state...)
+Base.getindex(R::MonodromyResult, i) = HomotopyContinuationCore.solutions(R)[i]
 Base.firstindex(R::MonodromyResult) = 1
 Base.lastindex(R::MonodromyResult) = length(R)
 """
     results(M::MonodromyResult)
 
 Return one [`PathResult`](@ref) for each accepted solution in the order of
-`solutions(M)`. A record holds the last segment that first reached the solution.
+`HomotopyContinuationCore.solutions(M)`. A record holds the last segment that first reached the solution.
 With variable elimination, the saved start and attempt use the reduced coordinates.
 The solution itself uses the original coordinates and can include refinement.
 If the solver tracked back to the requested parameters, the records come from
@@ -773,10 +773,10 @@ function solve(F::StartSystemInput, R::MonodromyResult; target_parameters = noth
     isnothing(target_parameters) && isnothing(target_subspace) &&
         throw(ArgumentError("supply target_parameters or target_subspace"))
     if parameters(R) isa LinearSubspace
-        return solve(F, solutions(R); start_subspace = parameters(R),
+        return solve(F, HomotopyContinuationCore.solutions(R); start_subspace = parameters(R),
             target_subspace = something(target_subspace, target_parameters), kwargs...)
     end
-    solve(F, solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
+    solve(F, HomotopyContinuationCore.solutions(R); start_parameters = parameters(R), target_parameters, kwargs...)
 end
 
 function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
@@ -785,6 +785,6 @@ end
 nreal(R::MonodromyResult; kwargs...) = count(r -> is_real(r; kwargs...), results(R))
 
 certify(F::InterpretedSystem, R::MonodromyResult, ::Nothing = nothing; kwargs...) =
-    certify(F, solutions(R), parameters(R); kwargs...)
+    certify(F, HomotopyContinuationCore.solutions(R), parameters(R); kwargs...)
 certify(F::InterpretedSystem, R::MonodromyResult, cache::CertifyCache; kwargs...) =
-    certify(F, solutions(R), parameters(R); cache, kwargs...)
+    certify(F, HomotopyContinuationCore.solutions(R), parameters(R); cache, kwargs...)

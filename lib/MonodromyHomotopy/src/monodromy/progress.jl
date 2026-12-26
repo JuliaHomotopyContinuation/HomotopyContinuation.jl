@@ -125,7 +125,6 @@ function _register_monodromy_progress_modes!()
     Progress.register_mode!(:monodromy, _MonodromyProgress())
     return nothing
 end
-_register_monodromy_progress_modes!()
 
 Progress.finish(::_MonodromyProgress, ::Symbol, D) = _finish_monodromy_progress(D)
 Progress.stage(::_MonodromyProgress, p) = p.finished ? "done" : "finding solutions"

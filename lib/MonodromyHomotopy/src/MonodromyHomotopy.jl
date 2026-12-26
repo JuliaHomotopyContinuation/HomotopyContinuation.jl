@@ -1,4 +1,6 @@
-module Monodromy
+module MonodromyHomotopy
+
+import HomotopyContinuationCore
 
 import Arblib
 import LinearAlgebra
@@ -27,7 +29,7 @@ using HomotopyContinuationCore.Certification: Certification, CERTIFY_MAX_PRECISI
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
     newton_estimate!, refine!, reindex_certificate, square_up, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
-import HomotopyContinuationCore.Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
+import HomotopyContinuationCore.Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct
 using HomotopyContinuationCore.Slices: Slices
 
 using CertifiedPathTracking: CertifiedPathTracking,
@@ -118,6 +120,17 @@ const commit_numerical_candidate! = _commit_numerical_candidate!
 const clear_pool! = _clear_pool!
 const make_petal_with_sampler = _make_petal_with_sampler
 const wnorm_diff = _wnorm_diff
-const register_progress_modes! = _register_monodromy_progress_modes!
 
-end # module Monodromy
+export find_start_pair, verify_solution_completeness, monodromy_solve, start_pair,
+    MonodromyOptions, MonodromyStatistics, MonodromyResult, MonodromyDecomposition,
+    block_permutation_classes, nclasses, nsolutions, norbits, orbit_representatives,
+    certification, permutations, trace_error, verify_completeness, monodromy_decompose!,
+    is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct,
+    SymmetricGroup, independent_normal, weighted_normal
+
+function __init__()
+    _register_monodromy_progress_modes!()
+    return nothing
+end
+
+end # module MonodromyHomotopy

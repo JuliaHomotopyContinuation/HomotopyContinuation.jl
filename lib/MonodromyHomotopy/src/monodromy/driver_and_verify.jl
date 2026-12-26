@@ -1073,7 +1073,7 @@ Base.@nospecializeinfer @noinline function _build_bilinear_trace_fiber(F_sys::Mo
         workers = eff_workers, seed = seed ⊻ 0x517cc1b727220a95)
     R_aux.status in (:invalid_start, :timeout, :interrupted, :incomplete_return,
         :incomplete_certification) && return nothing
-    Y_aux = Vector{ComplexF64}[y for y in solutions(R_aux) if abs(y[end]) > 1e-8]
+    Y_aux = Vector{ComplexF64}[y for y in HomotopyContinuationCore.solutions(R_aux) if abs(y[end]) > 1e-8]
     isempty(Y_aux) && return nothing
     S_all = vcat(Vector{ComplexF64}[vcat(x, zero(ComplexF64)) for x in S_core], Y_aux)
     p_0 = vcat(base_aux_p, zero(ComplexF64))
@@ -1265,7 +1265,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
                     parameter_sampler = bilin_sampler, max_loops_no_progress = 6,
                     certify = :auto, profile = :fast, tearing = :none,
                     workers = eff_workers, seed = R.seed ⊻ (0x9e3779b97f4a7c15 * UInt64(round)))
-                sols_d = solutions(R_bilin)
+                sols_d = HomotopyContinuationCore.solutions(R_bilin)
                 isempty(sols_d) && break
                 R_back = solve(ParameterHomotopy(G_bilin, p_d, p_0), sols_d;
                     targets = :regular, profile = :default,
@@ -1368,7 +1368,7 @@ end
 Run the numerical trace test for the solutions and parameters of `M`.
 """
 verify_solution_completeness(F, M::MonodromyResult; kwargs...) =
-    verify_solution_completeness(F, solutions(M), parameters(M); kwargs...)
+    verify_solution_completeness(F, HomotopyContinuationCore.solutions(M), parameters(M); kwargs...)
 verify_solution_completeness(M::MonodromyResult; kwargs...) =
     verify_solution_completeness(M.system, M; kwargs...)
 
@@ -1386,7 +1386,7 @@ function certify_monodromy_group(
     max_precision::Int = 1024,
     progress = :auto, show_progress = nothing,
 )
-    fiber = solutions(R)
+    fiber = HomotopyContinuationCore.solutions(R)
     isempty(fiber) && throw(ArgumentError("MonodromyResult has no solutions"))
     rng = Random.Xoshiro(UInt64(seed) ⊻ 0x243f6a8885a308d3)
     if R.parameters isa LinearSubspace
